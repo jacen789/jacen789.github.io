@@ -1,10 +1,10 @@
-const CACHE_NAME = 'camera-pwa-v1';
+const CACHE_NAME = 'camera-pwa-v2';
 const urlsToCache = [
-  '/',
-  '/camera-pwa/',
-  '/camera-pwa/index.html',
-  '/camera-pwa/manifest.json',
-  '/camera-pwa/sw.js'
+  './',
+  './index.html',
+  './css/camera.css',
+  './js/camera-app.js',
+  './manifest.webmanifest',
 ];
 
 // 安装事件

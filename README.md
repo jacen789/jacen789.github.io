@@ -1,18 +1,18 @@
 # Web 应用集合（PWA + 网页小游戏）
 
-一个极简的 Web 应用项目集合：PWA 应用与网页小游戏都放在同一个仓库，通过 GitHub Pages 直接访问，每个应用 / 游戏都提供独立子目录与原生般的体验。
+一个极简、零构建的 Web 应用项目集合：PWA 应用与网页小游戏均位于同一仓库，通过 GitHub Pages 直接提供访问，每个应用 / 游戏都拥有独立子目录与原生般的体验。
 
 ## 🎯 应用列表
 
 ### 📱 PWA 应用
 
 #### 摄像头 PWA 应用
-- **功能**: 调用设备摄像头并显示非镜像视角
+- **功能**: 调用设备摄像头并显示真实（非镜像）/ 镜像切换视角，支持一键拍照保存
 - **特性**:
   - 非镜像视角显示（真实视角）
-  - 响应式设计，支持移动设备
+  - 响应式设计，支持移动设备与页面退出自动释放摄像头
   - 完整的权限管理和错误处理
-  - PWA 支持，可安装到主屏幕
+  - PWA 支持，可安装到主屏幕与离线缓存
 - **访问**: [camera-pwa/](./camera-pwa/)
 
 ### 🎮 网页小游戏
@@ -20,32 +20,53 @@
 #### 星核竞技场 · 5v5 机甲争霸（star-core-arena）
 - **功能**: 10 位五大职业机甲英雄 5v5 对战，支持单人 AI 与 2–10 人实时联机，先达 20 杀获胜
 - **特性**:
-  - 单人 AI 代打 / 多人房间联机开黑
+  - 单人 AI 代打 / 2–10 人实时房间联机开黑
+  - 手动按住移动（松开即停）、桌面光标原地瞄准普攻、三轮换强化机制
   - 五职业差异化技能、装备与成长系统
-  - 移动端虚拟摇杆与技能按键，支持全屏
-  - 纯前端实现，浏览器即开即玩
+  - 移动端虚拟摇杆与扇形技能轮盘，支持全屏与离线生涯同步码
+  - 纯前端 ES Modules 实现，浏览器即开即玩
 - **访问**: [games/star-core-arena/](./games/star-core-arena/)
 
 ## 🚀 项目结构
 
-```
-├── index.html              # 门户首页（PWA + 小游戏卡片导航）
+```text
+├── .nojekyll                   # GitHub Pages 静态资源直出标识
+├── index.html                  # 门户首页（PWA + 小游戏卡片导航）
+├── package.json                # Node 原生单元测试入口（npm test）
 ├── README.md
-├── camera-pwa/             # 摄像头 PWA 应用
+├── camera-pwa/                 # 摄像头 PWA 应用
 │   ├── index.html
-│   ├── styles.css
-│   ├── app.js
-│   ├── manifest.json
+│   ├── manifest.webmanifest
 │   ├── sw.js
+│   ├── css/
+│   │   └── camera.css
+│   ├── js/
+│   │   └── camera-app.js
 │   └── icons/
-└── games/                  # 网页小游戏集合（每个游戏一个子目录）
+└── games/                      # 网页小游戏集合（每个游戏一个子目录）
     ├── README.md
-    └── star-core-arena/        # 星核竞技场
+    └── star-core-arena/        # 星核竞技场（v85 ES Modules）
         ├── index.html
-        ├── css/
-        ├── js/
-        ├── vendor/
-        └── manifest.webmanifest
+        ├── manifest.webmanifest
+        ├── README.md
+        ├── css/                # tokens / layout / hud / lobby / multiplayer
+        ├── js/                 # main / app / core / engine / render / net / ui / audio / platform
+        ├── tests/              # Node 原生 ESM 单元测试
+        └── vendor/             # PeerJS 1.5.5 (MIT)
+```
+
+## 🛠️ 本地运行与验证
+
+无需构建打包，仓库根目录启动静态服务即可直接运行：
+
+```bash
+python3 -m http.server 8765
+```
+
+运行 Node 原生单元测试（Node 22+）：
+
+```bash
+npm test
 ```
 
 ## 📝 新增小游戏
@@ -57,14 +78,14 @@
 
 ## 🛠️ 技术栈
 
-- **前端**: HTML5, CSS3, JavaScript (ES6+ Modules)
+- **前端**: HTML5, CSS3, JavaScript (零构建 ES6+ Modules)
 - **PWA**: Service Worker, Web App Manifest
-- **小游戏**: Canvas、原生 JS、PeerJS（联机）
-- **部署**: GitHub Pages（main 分支根目录）
+- **小游戏**: Canvas 2D、WebAudio、PeerJS（WebRTC 联机）
+- **部署**: GitHub Pages（`main` 分支根目录）
 
 ## 🌐 浏览器支持
 
-- Chrome 60+ / Edge 79+ / Firefox 55+ / Safari 11+
+- Chrome 61+ / Edge 79+ / Firefox 60+ / Safari 11+
 - 移动端建议使用最新版 Chrome / Safari 以获得最佳触控与全屏体验
 
 ## 📄 许可证

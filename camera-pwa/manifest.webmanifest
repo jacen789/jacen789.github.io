@@ -2,12 +2,12 @@
   "name": "摄像头PWA应用",
   "short_name": "摄像头PWA",
   "description": "一个简单的PWA应用，用于调用摄像头并显示非镜像视角",
-  "start_url": "/",
+  "start_url": "./",
   "display": "standalone",
   "background_color": "#667eea",
   "theme_color": "#2196F3",
   "orientation": "portrait-primary",
-  "scope": "/",
+  "scope": "./",
   "icons": [
     {
       "src": "icons/icon-72x72.svg",

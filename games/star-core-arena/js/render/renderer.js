@@ -2,24 +2,25 @@ import { CANVAS_H, CANVAS_W, TEAM_BLUE, WORLD_H, WORLD_W } from '../core/constan
 import { normalizeAngle } from '../core/math.js';
 import { SpriteAtlas } from './sprites.js';
 import {
-  drawBodyTeamMarkers,
   drawDecoySnake,
   drawNameplate,
   drawSnake,
   roundRectPath,
 } from './entities.js';
 import {
-  drawAimGuides,
   drawArenaBounds,
-  drawBarrageArrows,
-  drawBlazeZones,
   drawBoostRings,
   drawBushes,
   drawMeteorEvent,
-  drawParticles,
   drawPendingSpawns,
-  drawPopups,
   drawPortals,
+} from './arena.js';
+import {
+  drawAimGuides,
+  drawBarrageArrows,
+  drawBlazeZones,
+  drawParticles,
+  drawPopups,
   drawShockwaves,
   drawSlashArcs,
   drawSniperBeams,
@@ -32,7 +33,7 @@ import {
   drawMinimap,
   drawMultiplayerCanvasOverlay,
   drawScreenVignette,
-} from './minimap.js';
+} from './overlay.js';
 
 export class GameRenderer {
   constructor(canvas) {
@@ -156,10 +157,6 @@ export class GameRenderer {
 
   getRelationPalette(skin, relation) {
     return this.sprites.getRelationPalette(skin, relation);
-  }
-
-  drawBodyTeamMarkers(ctx, headX, headY, body, relation, scale = 1, inView = null) {
-    return drawBodyTeamMarkers(ctx, headX, headY, body, relation, scale, inView);
   }
 
   drawNameplate(ctx, x, y, opts) {

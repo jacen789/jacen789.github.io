@@ -17,7 +17,7 @@ import {
 } from '../core/constants.js';
 import { escapeHtml } from '../core/math.js';
 import { getLengthTier } from '../core/roster.js';
-import { getHeroSkillUltCooldown, getSnakeLength } from '../engine/snake.js';
+import { getHeroSkillUltCooldown, getSnakeLength } from '../engine/unit.js';
 
 export class HudView {
   constructor(doc = typeof document !== 'undefined' ? document : null) {
@@ -469,7 +469,7 @@ export class HudView {
     item.innerHTML =
       `<span class="kf-name ${kTeamCls}">${escapeHtml(entry.killerName || '英雄')}</span>` +
       `<span class="kf-vs">${badge || '⚔️'}</span>` +
-      `<span class="kf-name ${vTeamCls}">${escapeHtml(entry.victimName || '敌蛇')}</span>`;
+      `<span class="kf-name ${vTeamCls}">${escapeHtml(entry.victimName || '敌方')}</span>`;
     this.elKillFeed.appendChild(item);
     while (this.elKillFeed.children.length > 3) {
       this.elKillFeed.firstChild?.remove?.();

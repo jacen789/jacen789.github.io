@@ -10,7 +10,6 @@ import {
   MAX_ARENA_SNAKES,
   MAX_SNAKE_LENGTH,
   RAINBOW,
-  SEG_R,
   SKILL_CONFIG,
   SKILL_TYPES,
   SNAKE_BASE_SPEED,
@@ -32,7 +31,7 @@ import {
   getSnakeTier,
   stepBotUltWindup,
   stepSnakeTurnAndMove,
-} from './snake.js';
+} from './unit.js';
 import {
   checkGraze,
   growSnake,
@@ -41,19 +40,32 @@ import {
   syncSnakeMaxHp,
 } from './combat.js';
 import { stepBarrageArrows, stepSniperBeams } from './projectiles.js';
+import { performBasicAttack } from './basic-attack.js';
+import {
+  collectWorldPickups,
+  destroyDecoy as destroyDecoyImpl,
+  detonateBlazeMine as detonateBlazeMineImpl,
+  stepBlazeZones,
+  stepDecoys,
+} from './hazards.js';
 import {
   activateHeroSkill,
   activateRecover,
   applySkillToSnake,
-  collectWorldPickups,
-  destroyDecoy as destroyDecoyImpl,
-  detonateBlazeMine as detonateBlazeMineImpl,
   getFrostEffect,
-  performBasicAttack,
-  stepBlazeZones,
-  stepDecoys,
   stepSnakeSkillTimers,
 } from './skills.js';
+import {
+  isPointOccupied as isPointOccupiedImpl,
+  pickPointAroundAnchor as pickPointAroundAnchorImpl,
+  pickPointInWorld as pickPointInWorldImpl,
+  pickSafeSpawn as pickSafeSpawnImpl,
+  resolveMeteorImpact as resolveMeteorImpactImpl,
+  spawnBoostRing as spawnBoostRingImpl,
+  spawnPortals as spawnPortalsImpl,
+  stepWorldVFX,
+  triggerMeteorDrop as triggerMeteorDropImpl,
+} from './arena-events.js';
 import { ArenaAI } from './ai.js';
 import { SpatialGrid } from './spatial-grid.js';
 
@@ -773,196 +785,35 @@ export class SimulationWorld {
   }
 
   isPointOccupied(x, y, radius = 20) {
-    const headBound = radius + HEAD_R + 16;
-    const headBound2 = headBound * headBound;
-    const segBound = radius + SEG_R + 8;
-    const segBound2 = segBound * segBound;
-    const pendBound = radius + HEAD_R + 12;
-    const pendBound2 = pendBound * pendBound;
-    for (const sn of this.snakes) {
-      const hdx = x - sn.x;
-      const hdy = y - sn.y;
-      if (Math.abs(hdx) < headBound && Math.abs(hdy) < headBound && hdx * hdx + hdy * hdy < headBound2) {
-        return true;
-      }
-      for (const seg of sn.body) {
-        const sdx = x - seg.x;
-        const sdy = y - seg.y;
-        if (Math.abs(sdx) < segBound && Math.abs(sdy) < segBound && sdx * sdx + sdy * sdy < segBound2) {
-          return true;
-        }
-      }
-    }
-    for (const p of this.pendingSpawns) {
-      const pdx = x - p.x;
-      const pdy = y - p.y;
-      if (Math.abs(pdx) < pendBound && Math.abs(pdy) < pendBound && pdx * pdx + pdy * pdy < pendBound2) {
-        return true;
-      }
-    }
-    return false;
+    return isPointOccupiedImpl(this, x, y, radius);
   }
 
   pickPointInWorld(margin = 80, radius = 18, minLocalDist = 0) {
-    const minX = margin;
-    const maxX = Math.max(margin + 10, WORLD_W - margin);
-    const minY = margin;
-    const maxY = Math.max(margin + 10, WORLD_H - margin);
-    const local = this.getLocalSnake();
-    for (let attempt = 0; attempt < 90; attempt++) {
-      const x = minX + Math.random() * (maxX - minX);
-      const y = minY + Math.random() * (maxY - minY);
-      if (minLocalDist > 0 && local && Math.hypot(x - local.x, y - local.y) < minLocalDist) continue;
-      if (!this.isPointOccupied(x, y, radius)) return { x, y };
-    }
-    return null;
+    return pickPointInWorldImpl(this, margin, radius, minLocalDist);
   }
 
   pickPointAroundAnchor(minDist = 650, maxDist = 1400, radius = 18) {
-    const local = this.getLocalSnake();
-    const ax = local ? local.x : WORLD_W * 0.5;
-    const ay = local ? local.y : WORLD_H * 0.5;
-    const margin = 64;
-    for (let attempt = 0; attempt < 70; attempt++) {
-      const a = Math.random() * Math.PI * 2;
-      const r = minDist + Math.random() * (maxDist - minDist);
-      const x = ax + Math.cos(a) * r;
-      const y = ay + Math.sin(a) * r;
-      if (x < margin || x > WORLD_W - margin || y < margin || y > WORLD_H - margin) continue;
-      if (!this.isPointOccupied(x, y, radius)) return { x, y };
-    }
-    return this.pickPointInWorld(80, radius, Math.min(minDist, 320));
+    return pickPointAroundAnchorImpl(this, minDist, maxDist, radius);
   }
 
   pickSafeSpawn(avoid = null) {
-    let best = null;
-    let bestDist = -1;
-    for (let k = 0; k < 24; k++) {
-      const pt = this.pickPointInWorld(260, HEAD_R + 30, 0);
-      if (!pt) continue;
-      const d = avoid ? Math.hypot(pt.x - avoid.x, pt.y - avoid.y) : 1e9;
-      if (d > 700) return pt;
-      if (d > bestDist) {
-        bestDist = d;
-        best = pt;
-      }
-    }
-    return best || { x: WORLD_W * 0.5, y: WORLD_H * 0.5 };
+    return pickSafeSpawnImpl(this, avoid);
   }
 
   spawnBoostRing(initial = false) {
-    if (this.boostRings.length >= 6) return;
-    for (let attempt = 0; attempt < 48; attempt++) {
-      const pt = this.pickPointInWorld(180, 36, initial ? 180 : 240);
-      if (!pt) continue;
-      if (this.boostRings.some((r) => Math.hypot(pt.x - r.x, pt.y - r.y) < 420)) continue;
-      this.boostRings.push({ x: pt.x, y: pt.y, r: 34, cd: 0 });
-      return;
-    }
+    return spawnBoostRingImpl(this, initial);
   }
 
   spawnPortals() {
-    this.portals = [];
-    const pick = (minX, maxX) => {
-      for (let attempt = 0; attempt < 36; attempt++) {
-        const x = minX + Math.random() * (maxX - minX);
-        const y = 300 + Math.random() * (WORLD_H - 600);
-        if (Math.hypot(x - WORLD_W * 0.5, y - WORLD_H * 0.5) < 420) continue;
-        if (this.boostRings.some((rg) => Math.hypot(x - rg.x, y - rg.y) < 140)) continue;
-        return { x, y };
-      }
-      return { x: (minX + maxX) * 0.5, y: WORLD_H * 0.5 };
-    };
-    const p0 = pick(340, WORLD_W * 0.40);
-    const p1 = pick(WORLD_W * 0.60, WORLD_W - 340);
-    this.portals.push(
-      { id: 0, x: p0.x, y: p0.y, r: SKILL_CONFIG.portalR, cd: 0, color: '#22d3ee' },
-      { id: 1, x: p1.x, y: p1.y, r: SKILL_CONFIG.portalR, cd: 0, color: '#e879f9' }
-    );
+    return spawnPortalsImpl(this);
   }
 
   triggerMeteorDrop() {
-    let pt = null;
-    for (let i = 0; i < 12; i++) {
-      const cx = clamp(WORLD_W * 0.5 + (Math.random() - 0.5) * 320, 400, WORLD_W - 400);
-      const cy = clamp(WORLD_H * 0.5 + (Math.random() - 0.5) * 260, 400, WORLD_H - 400);
-      if (!this.isPointOccupied(cx, cy, 40)) {
-        pt = { x: cx, y: cy };
-        break;
-      }
-    }
-    if (!pt) pt = { x: WORLD_W * 0.5, y: WORLD_H * 0.5 };
-    this.meteorEvent = {
-      x: pt.x,
-      y: pt.y,
-      timer: SKILL_CONFIG.meteorTelegraph || 10.0,
-      maxTimer: SKILL_CONFIG.meteorTelegraph || 10.0,
-      r: SKILL_CONFIG.meteorRadius,
-    };
-    this.pushSound('warn');
-    this.showBanner('☄️ 星核将在 10 秒后降临中央星域！抢占星圈赢取赐福', '#fde047', 2.8);
-    if (this.duelMode) this.pushNetFx('meteorWarn', -1, pt.x, pt.y);
+    return triggerMeteorDropImpl(this);
   }
 
   resolveMeteorImpact(ev) {
-    if (!ev) return;
-    if (this.meteorEvent === ev) this.meteorEvent = null;
-    this.addShockwave(ev.x, ev.y, ev.r * 1.9, '#fde047', 'meteor', { radius: 18, alpha: 1, decay: 1.5, speed: 8.5 });
-    this.spawnBurst(ev.x, ev.y, '#fde047', 28, 1, { shape: 'spark', secondary: '#fb923c', speedMin: 110, speedSpan: 260 });
-    this.pushSound('meteor');
-    this.pushShake(11, 0.35);
-
-    const clearR = ev.r * 1.35;
-    for (let zi = this.blazeZones.length - 1; zi >= 0; zi--) {
-      const bz = this.blazeZones[zi];
-      if (Math.hypot(bz.x - ev.x, bz.y - ev.y) <= clearR) {
-        this.spawnBurst(bz.x, bz.y, 0, 5);
-        this.blazeZones.splice(zi, 1);
-      }
-    }
-
-    const blessR = SKILL_CONFIG.meteorBlessRadius || 180;
-    const blessGrowth = SKILL_CONFIG.meteorBlessGrowth || 6;
-    const blessHeal = SKILL_CONFIG.meteorBlessHeal || 25;
-    const blessCd = SKILL_CONFIG.meteorBlessCdRefund || 4.0;
-    const blessDur = SKILL_CONFIG.meteorBlessDur || 2.5;
-    let blessedCount = 0;
-    let blueBlessed = 0;
-    let redBlessed = 0;
-
-    for (const snake of this.snakes) {
-      if (Math.hypot(snake.x - ev.x, snake.y - ev.y) > blessR) continue;
-      blessedCount++;
-      if (snake.team === TEAM_BLUE) blueBlessed++;
-      else redBlessed++;
-      growSnake(this, snake, blessGrowth, 3);
-      healSnake(this, snake, blessHeal, '#fde047');
-      for (let s = 0; s < 3; s++) {
-        snake.skillCooldowns[s] = Math.max(0, (snake.skillCooldowns[s] || 0) - blessCd);
-      }
-      if (snake.kind === 'bot') snake.abilityCooldown = snake.skillCooldowns[2];
-      snake.shieldTimer = Math.max(snake.shieldTimer || 0, blessDur);
-      snake.shieldCharges = Math.max(snake.shieldCharges || 0, 1);
-      snake.hasteTimer = Math.max(snake.hasteTimer || 0, blessDur);
-      snake.voltStunTimer = 0;
-      if (snake.id === this.localSnakeId) {
-        this.addPopup(snake.x, snake.y - 24, `✨ 星核赐福 +${blessGrowth}节 · +${blessHeal}HP · -${blessCd}s CD!`, '#fde047', 1.24, 1.4);
-      }
-    }
-
-    const bannerMsg = blessedCount > 0
-      ? blueBlessed > 0 && redBlessed === 0
-        ? `✨ 蓝队抢占星核赐福！（${blueBlessed}位英雄 +${blessGrowth}节/+${blessHeal}HP）`
-        : redBlessed > 0 && blueBlessed === 0
-          ? `✨ 红队抢占星核赐福！（${redBlessed}位英雄 +${blessGrowth}节/+${blessHeal}HP）`
-          : `✨ 双方激战瓜分星核赐福！共 ${blessedCount} 位英雄获得强力强化`
-      : '☄️ 星核轰击完成！火雷清除并震荡星域';
-    this.showBanner(
-      bannerMsg,
-      blueBlessed > 0 && redBlessed === 0 ? '#38bdf8' : redBlessed > 0 && blueBlessed === 0 ? '#fb7185' : '#facc15',
-      2.8
-    );
-    if (this.duelMode) this.pushNetFx('meteor', -1, ev.x, ev.y);
+    return resolveMeteorImpactImpl(this, ev);
   }
 
   snapCameraToLocal() {
@@ -1019,56 +870,7 @@ export class SimulationWorld {
   }
 
   stepVFX(dt) {
-    for (let i = this.particles.length - 1; i >= 0; i--) {
-      const p = this.particles[i];
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.vx *= 0.93;
-      p.vy *= 0.93;
-      p.rot += p.vrot * dt;
-      p.life -= dt;
-      if (p.life <= 0) {
-        const last = this.particles.length - 1;
-        if (i !== last) this.particles[i] = this.particles[last];
-        this.particles.pop();
-      }
-    }
-    for (let i = this.popups.length - 1; i >= 0; i--) {
-      const pop = this.popups[i];
-      pop.y -= 36 * dt;
-      pop.life -= dt;
-      if (pop.life <= 0) this.popups.splice(i, 1);
-    }
-    for (let i = this.shockwaves.length - 1; i >= 0; i--) {
-      const sw = this.shockwaves[i];
-      sw.radius += (sw.maxRadius - sw.radius) * Math.min(1, dt * (sw.speed || 10.5));
-      if (sw.vrot) sw.rot = (sw.rot || 0) + sw.vrot * dt;
-      sw.alpha -= dt * (sw.decay || 2.1);
-      if (sw.alpha <= 0) this.shockwaves.splice(i, 1);
-    }
-    for (let i = this.vfxArcs.length - 1; i >= 0; i--) {
-      const arc = this.vfxArcs[i];
-      arc.life -= dt;
-      if (arc.life <= 0) {
-        const last = this.vfxArcs.length - 1;
-        if (i !== last) this.vfxArcs[i] = this.vfxArcs[last];
-        this.vfxArcs.pop();
-      }
-    }
-    for (let i = this.slashArcs.length - 1; i >= 0; i--) {
-      const sa = this.slashArcs[i];
-      sa.life -= dt;
-      if (sa.life <= 0) {
-        const last = this.slashArcs.length - 1;
-        if (i !== last) this.slashArcs[i] = this.slashArcs[last];
-        this.slashArcs.pop();
-      }
-    }
-    if (this.banner) {
-      this.banner.life -= dt;
-      if (this.banner.life <= 0) this.banner = null;
-    }
-    if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - dt);
+    stepWorldVFX(this, dt);
   }
 
   _stepPendingSpawns(dt) {

@@ -92,7 +92,7 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
 
   ctx.fillStyle = '#fde047';
   ctx.font = '800 22px system-ui, sans-serif';
-  ctx.fillText(`K/D/A: ${kills}/${deaths}/${assists}   输出: ${damage}   治疗: ${healing}   蛇长: ${maxLen}节   连杀: ×${maxCombo}`, 208, 406, W - 268);
+  ctx.fillText(`K/D/A: ${kills}/${deaths}/${assists}   输出: ${damage}   治疗: ${healing}   成长: ${maxLen}节   连杀: ×${maxCombo}`, 208, 406, W - 268);
 
   // Scoreboard
   ctx.fillStyle = '#94a3b8';

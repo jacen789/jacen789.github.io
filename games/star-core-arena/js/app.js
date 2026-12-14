@@ -5,6 +5,7 @@ import {
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
   HERO_ROSTER,
+  LEGACY_STORAGE_KEYS,
   SPEED_LEVELS,
   STORAGE_KEYS,
   TEAM_BLUE,
@@ -15,14 +16,23 @@ import { SimulationWorld } from './engine/world.js';
 import { MultiplayerController } from './net/multiplayer.js';
 import { CareerStore } from './platform/career.js';
 import { FullscreenController } from './platform/fullscreen.js';
-import { downloadBattlePoster } from './platform/poster.js';
 import { ScreenAwake } from './platform/screen-awake.js';
+import { readStorageItem, writeStorageItem } from './platform/storage.js';
 import { GameRenderer } from './render/renderer.js';
+import {
+  closeCareerModal,
+  exportCareerCode,
+  exportMultiplayerBattlePoster,
+  exportSoloBattlePoster,
+  importCareerCode,
+  openCareerModal,
+  renderCareerModal,
+} from './ui/career-modal.js';
 import { HudView } from './ui/hud.js';
 import { InputController } from './ui/input.js';
 import { LobbyView } from './ui/lobby.js';
 
-export class PrismSnakeApp {
+export class StarCoreArenaApp {
   constructor(canvas, opts = {}) {
     if (!canvas) throw new Error('Canvas element #game-canvas is required');
     this.canvas = canvas;
@@ -187,7 +197,7 @@ export class PrismSnakeApp {
 
   _loadBestKills() {
     try {
-      const val = Number.parseInt(localStorage.getItem(STORAGE_KEYS.bestKills) || '0', 10);
+      const val = Number.parseInt(readStorageItem(STORAGE_KEYS.bestKills, LEGACY_STORAGE_KEYS.bestKills) || '0', 10);
       return Number.isFinite(val) && val > 0 ? val : 0;
     } catch {
       return 0;
@@ -196,7 +206,7 @@ export class PrismSnakeApp {
 
   _loadPreferencesAndProfile() {
     try {
-      const raw = localStorage.getItem(STORAGE_KEYS.prefs);
+      const raw = readStorageItem(STORAGE_KEYS.prefs, LEGACY_STORAGE_KEYS.prefs);
       if (raw) {
         const prefs = JSON.parse(raw);
         if (typeof prefs.speedIdx === 'number' && prefs.speedIdx >= 0 && prefs.speedIdx < SPEED_LEVELS.length) {
@@ -215,7 +225,7 @@ export class PrismSnakeApp {
     } catch {}
 
     try {
-      const rawProf = JSON.parse(localStorage.getItem(STORAGE_KEYS.profile) || '{}');
+      const rawProf = JSON.parse(readStorageItem(STORAGE_KEYS.profile, LEGACY_STORAGE_KEYS.profile) || '{}');
       const idx = Number.isInteger(rawProf.hero) ? rawProf.hero : rawProf.color;
       if (Number.isInteger(idx) && idx >= 0 && idx < HERO_ROSTER.length) {
         this.soloHeroIdx = idx;
@@ -227,17 +237,15 @@ export class PrismSnakeApp {
   }
 
   _savePreferences() {
-    try {
-      localStorage.setItem(
-        STORAGE_KEYS.prefs,
-        JSON.stringify({
-          speedIdx: this.world.speedIdx,
-          soundEnabled: this.sound.enabled,
-          bgmEnabled: this.sound.bgmEnabled,
-          aiStance: this.world.aiStance,
-        })
-      );
-    } catch {}
+    writeStorageItem(
+      STORAGE_KEYS.prefs,
+      JSON.stringify({
+        speedIdx: this.world.speedIdx,
+        soundEnabled: this.sound.enabled,
+        bgmEnabled: this.sound.bgmEnabled,
+        aiStance: this.world.aiStance,
+      })
+    );
   }
 
   _bindToolbarAndOverlayButtons() {
@@ -802,9 +810,7 @@ export class PrismSnakeApp {
     if (kills > this.bestKills) {
       this.bestKills = kills;
       isNewBest = true;
-      try {
-        localStorage.setItem(STORAGE_KEYS.bestKills, String(this.bestKills));
-      } catch {}
+      writeStorageItem(STORAGE_KEYS.bestKills, String(this.bestKills));
     }
 
     const win = Boolean(this.world.gameoverVictory);
@@ -872,179 +878,34 @@ export class PrismSnakeApp {
   }
 
   _exportSoloPoster() {
-    const local = this.world.getLocalSnake?.();
-    const snakes = Array.isArray(this.world.snakes) ? this.world.snakes : [];
-    const win = Boolean(this.world.gameoverVictory);
-    const myTeam = local?.team ?? this.soloTeam;
-    const winTeam = win ? myTeam : 1 - myTeam;
-    const scoreOf = (p) =>
-      (p.kills || 0) * 3 + (p.assists || 0) * 1.2 - (p.deaths || 0) * 1.5 + (p.damageDealt || 0) * 0.015;
-    const mvp = snakes.filter((s) => s.team === winTeam).sort((a, b) => scoreOf(b) - scoreOf(a))[0];
-    const svp = snakes.filter((s) => s.team !== winTeam).sort((a, b) => scoreOf(b) - scoreOf(a))[0];
-    const players = snakes
-      .slice()
-      .sort((a, b) => scoreOf(b) - scoreOf(a))
-      .map((s) => ({
-        heroIdx: s.heroIdx,
-        team: s.team,
-        name: s.name,
-        kills: s.kills || 0,
-        deaths: s.deaths || 0,
-        assists: s.assists || 0,
-        damageDealt: s.damageDealt || 0,
-        length: Math.max(5, s.maxLen || (s.body ? s.body.length + 1 : 5)),
-        isSelf: Boolean(s === local),
-        mvpBadge: s === mvp ? 'MVP' : s === svp ? 'SVP' : '',
-      }));
-    const myRow = players.find((p) => p.isSelf);
-    downloadBattlePoster({
-      victory: win,
-      heroIdx: local?.heroIdx ?? this.soloHeroIdx,
-      playerName: local?.name || '我',
-      blueKills: this.world.teamKills?.[0] || 0,
-      redKills: this.world.teamKills?.[1] || 0,
-      kills: local?.kills || 0,
-      deaths: local?.deaths || 0,
-      assists: local?.assists || 0,
-      damageDealt: local?.damageDealt || 0,
-      healingDone: local?.healingDone || 0,
-      maxLen: Math.max(5, local?.maxLen || 5, local?.body ? local.body.length + 1 : 5),
-      maxCombo: this.world.maxCombo || 0,
-      durationSec: this.world.simTime || this.world.elapsed || 0,
-      reason: this.world.gameoverReason || '5v5 单人战役战报',
-      mvpBadge: myRow?.mvpBadge || '',
-      players,
-    });
+    exportSoloBattlePoster(this.world, this.soloHeroIdx, this.soloTeam);
   }
 
   _exportMultiplayerPoster(matchArg = null) {
-    const m = matchArg || this.multiplayer?.match;
-    if (!m) return;
-    const local = this.world.getLocalSnake?.();
-    const summaryPlayers = Array.isArray(m.summary?.players) ? m.summary.players : [];
-    const me = summaryPlayers.find((p) => p.id === this.multiplayer.localId);
-    const myTeam = me?.team ?? local?.team ?? this.soloTeam;
-    const win =
-      m.winnerTeam === 0 || m.winnerTeam === 1
-        ? myTeam === m.winnerTeam
-        : Boolean(m.winner === this.multiplayer.localId);
-    const players = summaryPlayers.map((p) => ({
-      heroIdx: p.heroIdx ?? p.color ?? 0,
-      team: p.team ?? 0,
-      name: p.name || '玩家',
-      kills: p.kills || 0,
-      deaths: p.deaths || 0,
-      assists: p.assists || 0,
-      damageDealt: p.damageDealt || 0,
-      length: Math.max(5, p.maxLen || p.length || 5),
-      isSelf: p.id === this.multiplayer.localId,
-      mvpBadge: p.id === m.summary?.mvpId ? 'MVP' : p.id === m.summary?.svpId ? 'SVP' : '',
-    }));
-    const myRow = players.find((p) => p.isSelf);
-    const rawDurationMs = m.summary?.duration || m.simTime || 0;
-    downloadBattlePoster({
-      victory: win,
-      heroIdx: me?.heroIdx ?? me?.color ?? local?.heroIdx ?? this.soloHeroIdx,
-      playerName: me?.name || this.multiplayer.playerName?.(this.multiplayer.localId) || '我',
-      blueKills: this.world.teamKills?.[0] || 0,
-      redKills: this.world.teamKills?.[1] || 0,
-      kills: me?.kills ?? local?.kills ?? 0,
-      deaths: me?.deaths ?? local?.deaths ?? 0,
-      assists: me?.assists ?? local?.assists ?? 0,
-      damageDealt: me?.damageDealt ?? local?.damageDealt ?? 0,
-      healingDone: me?.healingDone ?? local?.healingDone ?? 0,
-      maxLen: Math.max(5, me?.maxLen ?? me?.length ?? local?.maxLen ?? (local?.body ? local.body.length + 1 : 5)),
-      maxCombo: Math.max(me?.maxCombo || 0, this.world.maxCombo || 0),
-      durationSec: Math.round(rawDurationMs / 1000),
-      reason: m.reason || '5v5 好友联机战报',
-      mvpBadge: myRow?.mvpBadge || '',
-      players,
-    });
+    exportMultiplayerBattlePoster(this.world, this.multiplayer, this.soloHeroIdx, this.soloTeam, matchArg);
   }
 
   openCareerModal() {
-    if (typeof document === 'undefined') return;
-    this._renderCareerModal();
-    const el = document.getElementById('overlay-career');
-    if (el) {
-      el.classList.remove('hidden');
-      el.classList.add('visible');
-      el.setAttribute('aria-hidden', 'false');
-    }
+    openCareerModal(this.career);
   }
 
   closeCareerModal() {
-    if (typeof document === 'undefined') return;
-    const el = document.getElementById('overlay-career');
-    if (el) {
-      el.classList.add('hidden');
-      el.classList.remove('visible');
-      el.setAttribute('aria-hidden', 'true');
-    }
+    closeCareerModal();
   }
 
   _renderCareerModal() {
-    if (typeof document === 'undefined') return;
-    const s = this.career.getSummary();
-    const statsEl = document.getElementById('career-stats');
-    if (statsEl) {
-      const cards = [
-        ['总场次', `${s.matches}`],
-        ['胜率', `${s.winRate}% (${s.wins}胜)`],
-        ['总 K/D/A', `${s.totalKills}/${s.totalDeaths}/${s.totalAssists}`],
-        ['累计 MVP', `${s.totalMvps}`],
-        ['最高连杀', `×${s.bestCombo}`],
-        ['最长蛇身', `${s.bestLength}节`],
-        ['联机对局', `${s.mpMatches}`],
-        ['已解锁成就', `${s.unlockedCount}/${s.totalAchievements}`],
-      ];
-      statsEl.innerHTML = cards
-        .map(([label, val]) => `<div class="career-stat-box"><span>${label}</span><strong>${val}</strong></div>`)
-        .join('');
-    }
-    const achEl = document.getElementById('career-achievements');
-    if (achEl) {
-      achEl.innerHTML = s.achievements
-        .map(
-          (a) =>
-            `<div class="career-ach${a.done ? ' unlocked' : ''}"><div><strong>${a.icon} ${a.name}</strong></div><div style="color:#94a3b8;margin-top:2px;">${a.desc}</div></div>`
-        )
-        .join('');
-    }
+    renderCareerModal(this.career);
   }
 
   _exportCareerCode() {
-    if (typeof document === 'undefined') return;
-    const code = this.career.exportCode();
-    const input = document.getElementById('career-code-input');
-    const status = document.getElementById('career-transfer-status');
-    if (input) {
-      input.value = code;
-      input.select?.();
-    }
-    try {
-      navigator.clipboard?.writeText?.(code);
-    } catch {}
-    if (status) {
-      status.style.color = '#86efac';
-      status.textContent = '已生成离线同步码（并尝试复制到剪贴板），请妥善保存。';
-    }
+    exportCareerCode(this.career);
   }
 
   _importCareerCode() {
-    if (typeof document === 'undefined') return;
-    const input = document.getElementById('career-code-input');
-    const status = document.getElementById('career-transfer-status');
-    const res = this.career.importCode(input?.value || '');
-    if (status) {
-      status.style.color = res.ok ? '#86efac' : '#fda4af';
-      status.textContent = res.ok ? '✅ 战绩导入成功！已与本地档案合并最大值。' : `❌ ${res.error}`;
-    }
-    if (res.ok) {
-      this._renderCareerModal();
+    importCareerCode(this.career, () => {
       this.lobby.renderRoster();
       this.lobby.updateHeroSelection(this.soloHeroIdx);
-    }
+    });
   }
 
   _drainWorldAudioAndHaptics() {

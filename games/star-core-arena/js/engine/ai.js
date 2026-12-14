@@ -13,7 +13,7 @@ import {
   WORLD_W,
 } from '../core/constants.js';
 import { clamp, normalizeAngle, pointToSegmentDistSq } from '../core/math.js';
-import { getSnakeTier, isSnakeIntangible } from './snake.js';
+import { getSnakeTier, isSnakeIntangible } from './unit.js';
 
 function isAlly(aTeam, bTeam) {
   return aTeam !== undefined && bTeam !== undefined && aTeam === bTeam;
@@ -940,5 +940,3 @@ export class ArenaAI {
     }, self, { recomputeSteer: true });
   }
 }
-
-export { ArenaAI as PrismSnakeInfernoAI };

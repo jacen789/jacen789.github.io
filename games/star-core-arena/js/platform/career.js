@@ -1,6 +1,7 @@
-import { HERO_ROSTER, STORAGE_KEYS } from '../core/constants.js';
+import { HERO_ROSTER, LEGACY_STORAGE_KEYS, STORAGE_KEYS } from '../core/constants.js';
+import { readStorageItem, writeStorageItem } from './storage.js';
 
-export const CAREER_STORAGE_KEY = 'prism_snake_career_v1';
+export const CAREER_STORAGE_KEY = STORAGE_KEYS.career;
 
 export const ACHIEVEMENTS = Object.freeze([
   Object.freeze({ id: 'first_win', icon: '🏆', name: '星海首胜', desc: '赢下第 1 场 5v5 对局', check: (s) => s.wins >= 1 }),
@@ -92,7 +93,7 @@ export class CareerStore {
   load() {
     const base = emptyCareerState();
     try {
-      const raw = this.storage?.getItem?.(CAREER_STORAGE_KEY);
+      const raw = readStorageItem(CAREER_STORAGE_KEY, LEGACY_STORAGE_KEYS.career, this.storage);
       if (!raw) return base;
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object') return base;
@@ -122,9 +123,7 @@ export class CareerStore {
   }
 
   save() {
-    try {
-      this.storage?.setItem?.(CAREER_STORAGE_KEY, JSON.stringify(this.data));
-    } catch {}
+    writeStorageItem(CAREER_STORAGE_KEY, JSON.stringify(this.data), this.storage);
   }
 
   getHeroMastery(heroIdx) {
@@ -213,14 +212,14 @@ export class CareerStore {
     const json = JSON.stringify(this.data);
     const payload = toBase64Url(json);
     const sum = fnv1aHex(payload);
-    return `PS1-${sum}-${payload}`;
+    return `SC1-${sum}-${payload}`;
   }
 
   importCode(rawCode) {
     const code = String(rawCode || '').trim();
     const parts = code.split('-');
-    if (parts.length !== 3 || parts[0] !== 'PS1' || !/^[0-9a-f]{8}$/i.test(parts[1])) {
-      return { ok: false, error: '战绩口令格式无效（须以 PS1- 开头）。' };
+    if (parts.length !== 3 || (parts[0] !== 'SC1' && parts[0] !== 'PS1') || !/^[0-9a-f]{8}$/i.test(parts[1])) {
+      return { ok: false, error: '战绩口令格式无效（须以 SC1- 或旧版 PS1- 开头）。' };
     }
     const [, sum, payload] = parts;
     if (fnv1aHex(payload).toLowerCase() !== sum.toLowerCase()) {

@@ -7,7 +7,7 @@ import {
   WORLD_W,
 } from '../core/constants.js';
 import { clamp, clampRayEnd, normalizeAngle, pointToSegmentDistSq } from '../core/math.js';
-import { getSnakeTier, isSnakeIntangible } from './snake.js';
+import { getSnakeTier, isSnakeIntangible } from './unit.js';
 import {
   damageSnake,
   delayCasterCd,

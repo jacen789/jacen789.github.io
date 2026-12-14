@@ -10,6 +10,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>星核竞技场：5v5 机甲争霸 — 阵营自选 · 多人联机</title>
   <meta name="description" content="星核竞技场：5v5 机甲英雄争霸。10 位五大职业紧凑机甲英雄 5v5 平等组队对抗，支持五职业差异化普攻三环、单人与 2-10 人实时联机开黑，先达 20 杀获胜。" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2338bdf8'/%3E%3Cstop offset='1' stop-color='%23a855f7'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%230b1120'/%3E%3Cpath d='M16 42c6-18 14-24 26-20 8 3 10 12 4 18-5 5-13 4-16-2' fill='none' stroke='url(%23g)' stroke-width='7' stroke-linecap='round'/%3E%3Ccircle cx='46' cy='24' r='5' fill='%23fef08a'/%3E%3C/svg%3E" type="image/svg+xml" />
   <link rel="manifest" href="manifest.webmanifest?v=85" />
   <link rel="stylesheet" href="css/tokens.css?v=85" />
   <link rel="stylesheet" href="css/layout.css?v=85" />
@@ -323,7 +324,7 @@
                 <p id="go-team-summary" class="go-team-summary"></p>
                 <div class="summary-grid">
                   <div><span>阵营比分</span><strong id="go-score">🔵 0 : 0 🔴</strong></div>
-                  <div><span>最终蛇长</span><strong id="go-length">5</strong></div>
+                  <div><span>最高成长</span><strong id="go-length">5</strong></div>
                   <div><span>个人战绩</span><strong id="go-slays">0/0/0</strong></div>
                   <div><span>最高连杀</span><strong id="go-chain">×0</strong></div>
                 </div>
@@ -353,7 +354,7 @@
               <div class="career-transfer">
                 <div style="font-size:11px;color:var(--muted);">战绩同步码（无服务器纯前端导出 / 导入）</div>
                 <div class="career-transfer-row">
-                  <input id="career-code-input" type="text" placeholder="点击导出生成 PS1-... 同步码，或在此粘贴同步码导入" autocomplete="off" />
+                  <input id="career-code-input" type="text" placeholder="点击导出生成 SC1-... 同步码（兼容旧版 PS1-），或在此粘贴导入" autocomplete="off" />
                   <button id="btn-career-export" class="secondary-btn" type="button">导出</button>
                   <button id="btn-career-import" class="primary-btn" type="button">导入</button>
                 </div>

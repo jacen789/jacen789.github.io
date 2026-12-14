@@ -1,0 +1,86 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  HERO_ROSTER,
+  ROLE_ORDER,
+  getHeroKit,
+  getHeroMaxHp,
+} from '../js/core/constants.js';
+import { buildBalanced5v5Roster } from '../js/core/roster.js';
+import { SimulationWorld } from '../js/engine/world.js';
+import { performBasicAttack } from '../js/engine/basic-attack.js';
+import { destroyDecoy, detonateBlazeMine, dropBlazeMine, spawnDecoyFor } from '../js/engine/hazards.js';
+import { activateHeroSkill, activateRecover } from '../js/engine/skills.js';
+
+test('buildBalanced5v5Roster composes 5 blue vs 5 red covering all 5 roles per faction', () => {
+  const roster = buildBalanced5v5Roster([{ heroIdx: 4, team: 0 }]);
+  assert.equal(roster.humans.length, 1);
+  assert.equal(roster.bots.length, 9);
+
+  const all = [...roster.humans, ...roster.bots];
+  const blueRoles = new Set(all.filter((p) => p.team === 0).map((p) => p.role));
+  const redRoles = new Set(all.filter((p) => p.team === 1).map((p) => p.role));
+  for (const role of ROLE_ORDER) {
+    assert.ok(blueRoles.has(role), `blue missing role ${role}`);
+    assert.ok(redRoles.has(role), `red missing role ${role}`);
+  }
+});
+
+test('all 10 heroes expose valid 3-slot kits and scaling max HP', () => {
+  assert.equal(HERO_ROSTER.length, 10);
+  for (let idx = 0; idx < HERO_ROSTER.length; idx++) {
+    const kit = getHeroKit(idx);
+    assert.equal(kit.length, 3);
+    assert.equal(kit[0].key, 'Q');
+    assert.equal(kit[1].key, 'E');
+    assert.equal(kit[2].key, 'F');
+
+    const lv1Hp = getHeroMaxHp(idx, 5);
+    const lv10Hp = getHeroMaxHp(idx, 80);
+    assert.ok(lv10Hp > lv1Hp, 'max HP should scale with level');
+  }
+});
+
+test('basic attacks support all 5 roles with 3-hit empowered combo reset', () => {
+  const world = new SimulationWorld();
+  for (const heroIdx of [0, 1, 2, 3, 4]) {
+    world.startSolo({ heroIdx, team: 0, aiEnabled: false });
+    const local = world.getLocalSnake();
+    local.attackCombo = 0;
+
+    for (let hit = 1; hit <= 3; hit++) {
+      local.attackCd = 0;
+      const ok = performBasicAttack(world, local, 0);
+      assert.equal(ok, true);
+      const expectedCombo = hit === 3 ? 0 : hit;
+      assert.equal(local.attackCombo, expectedCombo);
+    }
+  }
+});
+
+test('skills, recover, decoys, blaze mines, and meteor drops execute cleanly', () => {
+  const world = new SimulationWorld();
+  world.startSolo({ heroIdx: 5, team: 0, aiEnabled: false }); // blaze mage
+  const local = world.getLocalSnake();
+  local.hp = Math.max(10, local.maxHp - 50);
+
+  assert.equal(activateRecover(world, local), true);
+  assert.equal(activateHeroSkill(world, local, 0, 0), true);
+  assert.equal(activateHeroSkill(world, local, 1, 0), true);
+  assert.equal(activateHeroSkill(world, local, 2, 0), true);
+
+  spawnDecoyFor(world, local.x, local.y, 0, local.id, 3, 10, 2, 1, 1, local.team);
+  assert.equal(world.decoys.length >= 2, true);
+  destroyDecoy(world, 0);
+
+  dropBlazeMine(world, { x: local.x + 80, y: local.y }, local.id, 96, 48, 0, 0.5, local.team, 24);
+  assert.equal(world.blazeZones.length >= 1, true);
+  const mine = world.blazeZones.pop();
+  detonateBlazeMine(world, mine);
+
+  world.triggerMeteorDrop();
+  assert.ok(world.meteorEvent);
+  world.resolveMeteorImpact(world.meteorEvent);
+  assert.equal(world.meteorEvent, null);
+});

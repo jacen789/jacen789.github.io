@@ -90,7 +90,7 @@ export function parseRoomCode(text) {
       }
     }
   }
-  const stripped = candidate.replace(/^#?room=/i, '').replace(/^prism45-/i, '').replace(/[\s-]+/g, '');
+  const stripped = candidate.replace(/^#?room=/i, '').replace(/^(?:starcore|prism45)-/i, '').replace(/[\s-]+/g, '');
   if (/^[a-f0-9]{16}$/i.test(stripped)) return stripped.toLowerCase();
   if (/^[A-Za-z0-9]{2,16}$/.test(stripped)) return stripped.toUpperCase();
   if (/^[A-Za-z0-9]{17,}$/.test(stripped)) return '';

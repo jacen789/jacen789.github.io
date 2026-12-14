@@ -2,6 +2,7 @@ import {
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
   HERO_ROSTER,
+  LEGACY_STORAGE_KEYS,
   MAX_ARENA_SNAKES,
   ROLE_ORDER,
   SKILL_ROLES,
@@ -13,6 +14,7 @@ import {
 import { escapeHtml } from '../core/math.js';
 import { buildBalanced5v5Roster, getHeroRole } from '../core/roster.js';
 import { renderQrSvg } from '../platform/qrcode.js';
+import { readStorageItem, writeStorageItem } from '../platform/storage.js';
 
 export const cleanName = (raw, fallback) =>
   String(raw || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 12) || fallback;
@@ -26,7 +28,7 @@ export function formatDuration(ms) {
 
 export function loadLocalProfile() {
   try {
-    const raw = JSON.parse(globalThis.localStorage?.getItem(STORAGE_KEYS.profile) || '{}');
+    const raw = JSON.parse(readStorageItem(STORAGE_KEYS.profile, LEGACY_STORAGE_KEYS.profile) || '{}');
     const idx = Number.isInteger(raw.hero) ? raw.hero : raw.color;
     const color = Number.isInteger(idx) && idx >= 0 && idx < HERO_ROSTER.length ? idx : null;
     const team = raw.team === TEAM_RED ? TEAM_RED : TEAM_BLUE;
@@ -38,9 +40,7 @@ export function loadLocalProfile() {
 
 export function saveLocalProfile(profile) {
   try {
-    const storage = globalThis.localStorage;
-    if (!storage) return;
-    const raw = JSON.parse(storage.getItem(STORAGE_KEYS.profile) || '{}');
+    const raw = JSON.parse(readStorageItem(STORAGE_KEYS.profile, LEGACY_STORAGE_KEYS.profile) || '{}');
     raw.name = profile.name || '';
     if (profile.color != null) {
       raw.color = profile.color;
@@ -49,11 +49,11 @@ export function saveLocalProfile(profile) {
     if (profile.team === TEAM_BLUE || profile.team === TEAM_RED) {
       raw.team = profile.team;
     }
-    storage.setItem(STORAGE_KEYS.profile, JSON.stringify(raw));
+    writeStorageItem(STORAGE_KEYS.profile, JSON.stringify(raw));
   } catch {}
 }
 
-export class LobbyDOMController {
+export class RoomViewController {
   constructor(dom = {}) {
     this.$ = dom.getById || ((id) => (typeof document !== 'undefined' ? document.getElementById(id) : null));
     this.qs = dom.querySelector || ((sel) => (typeof document !== 'undefined' ? document.querySelector(sel) : null));
@@ -442,7 +442,7 @@ export class LobbyDOMController {
       if (isTeamWin && Array.isArray(summary?.players) && summary.players.length >= 2) {
         const hdr = this.createElement('div');
         hdr.className = 'duel-stat-row duel-room-table-hdr';
-        hdr.innerHTML = '<span class="duel-stat-val left">阵营 · 玩家</span><span class="duel-stat-label">K/D/A</span><span class="duel-stat-val right">伤害 · 蛇长</span>';
+        hdr.innerHTML = '<span class="duel-stat-val left">阵营 · 玩家</span><span class="duel-stat-label">K/D/A</span><span class="duel-stat-val right">伤害 · 成长</span>';
         table.appendChild(hdr);
         const sorted = [...summary.players].sort((a, b) => (b.kills - a.kills) || ((b.assists || 0) - (a.assists || 0)) || (a.deaths - b.deaths) || (b.maxLen - a.maxLen));
         for (const p of sorted) {
@@ -476,9 +476,9 @@ export class LobbyDOMController {
         const rows = [
           ['总击杀', pMy.kills, pOpp.kills, 'high'],
           ['对决击杀', pMy.pvpKills, pOpp.pvpKills, 'high'],
-          ['击杀敌蛇', pMy.botKills, pOpp.botKills, 'high'],
+          ['击杀敌方', pMy.botKills, pOpp.botKills, 'high'],
           ['阵亡次数', pMy.deaths, pOpp.deaths, 'low'],
-          ['最高蛇长', pMy.maxLen, pOpp.maxLen, 'high'],
+          ['最高成长', pMy.maxLen, pOpp.maxLen, 'high'],
           ['最高连杀', `×${pMy.maxCombo}`, `×${pOpp.maxCombo}`, 'high', pMy.maxCombo, pOpp.maxCombo],
         ];
         for (const [label, vL, vR, rule, rawL = vL, rawR = vR] of rows) {

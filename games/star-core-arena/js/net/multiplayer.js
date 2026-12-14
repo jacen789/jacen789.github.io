@@ -7,31 +7,29 @@ import {
   HERO_ROSTER,
   MAX_ARENA_SNAKES,
   MAX_SNAKE_LENGTH,
-  RAINBOW,
   SKILL_CONFIG,
-  SKILL_TYPES,
   TEAM_BLUE,
   TEAM_RED,
   WIN_KILLS,
 } from '../core/constants.js';
 import { clamp, normalizeAngle, parseRoomCode } from '../core/math.js';
 import { findFreeHeroForTeam, getHeroRole, skinFromPalette } from '../core/roster.js';
-import { getSnakeLength } from '../engine/snake.js';
+import { getSnakeLength } from '../engine/unit.js';
+import { num, rnd } from './codec.js';
 import {
-  num,
-  rnd,
-  validEvent,
-  validHistory,
-  validMeta,
-  validOver,
-  validWorld,
-} from './codec.js';
+  flushWorldNetEvents,
+  processNetEvents,
+  pushNetEvent,
+  recordKillFeedEntry,
+} from './events.js';
+import { buildMatchSummary, evaluateMatchWin } from './match-summary.js';
+import { handleNetMessage } from './messages.js';
 import {
-  LobbyDOMController,
+  RoomViewController,
   cleanName,
   loadLocalProfile,
   saveLocalProfile,
-} from './lobby.js';
+} from './room-view.js';
 import {
   GuestSyncState,
   computeNetTier,
@@ -46,12 +44,11 @@ import {
 } from './transport.js';
 
 const INPUT_INTERVAL = 1 / 30;
-const PICK_KEYS = Object.keys(SKILL_TYPES);
 
 export class MultiplayerController {
   constructor(opts = {}) {
     this.world = opts.world || null;
-    this.lobby = opts.lobby || new LobbyDOMController(opts.dom);
+    this.lobby = opts.lobby || new RoomViewController(opts.dom);
     this.sync = opts.sync || new GuestSyncState();
 
     this.onSound = opts.onSound || (() => {});
@@ -917,415 +914,7 @@ export class MultiplayerController {
   }
 
   receive(m) {
-    if (!m || typeof m !== 'object') return;
-    if (m.type === 'reject') {
-      this.fail(typeof m.message === 'string' && m.message ? m.message : '该房间已满或版本不一致，请换一个房间号。');
-      return;
-    }
-    if (m.type === 'notice' && typeof m.message === 'string') {
-      this.status(m.message, Boolean(m.error));
-      return;
-    }
-    if (m.type === 'hello') {
-      if (m.protocol !== this.transport.protocol) {
-        this.fail('游戏版本不一致，请双方刷新网页后重新连接。');
-        return;
-      }
-      const senderId = Number.isInteger(m._fromId) ? m._fromId : 1;
-      if (!this.host && Number.isInteger(m.assignedId) && m.assignedId >= 1 && m.assignedId < MAX_ARENA_SNAKES) {
-        this.localId = m.assignedId;
-        this.profiles[this.localId] = {
-          name: cleanName(this.localProfile.name, `玩家 ${this.localId + 1}`),
-          color: this.localProfile.color ?? (this.localId % HERO_ROSTER.length),
-          team: this.localProfile.team === TEAM_RED ? TEAM_RED : TEAM_BLUE,
-        };
-      }
-      const firstConnect = !this.connected;
-      this.connected = true;
-      clearTimeout(this.transport.deadline);
-      this.transport.lastHeard = performance.now();
-      this.lastInput = this.transport.lastHeard;
-      this.ping = null;
-      this.pingToken = null;
-      if (this.host) {
-        const cl = this.transport.clients.get(senderId);
-        if (cl) {
-          cl.connected = true;
-          cl.lastHeard = this.transport.lastHeard;
-        }
-      }
-      this.localDevice = computeHostScore();
-      this.sync._lastBinSlowWorld = null;
-      if (this.lobby.$('duel-connect')) this.lobby.$('duel-connect').hidden = true;
-      if (this.lobby.$('duel-invite')) this.lobby.$('duel-invite').hidden = !this.host;
-      if (this.lobby.$('duel-players')) this.lobby.$('duel-players').hidden = false;
-      if (this.lobby.$('duel-teams-board')) this.lobby.$('duel-teams-board').hidden = false;
-      if (this.lobby.$('duel-ready')) this.lobby.$('duel-ready').hidden = false;
-
-      this.status(
-        this.host
-          ? `已有 ${this.players.length} 人进入房间（${this.code}），支持 2–10 人随时加入，全员准备即可开战。`
-          : '已连接房间！选择蓝/红阵营与英雄后点击“准备对战”。'
-      );
-
-      if (!this.host) {
-        this.transport.openFastChannel(this.code, this.localId);
-        this.sendProfile();
-      } else {
-        this._hostBroadcastLobby();
-      }
-      this.transport.send({ type: 'device', score: this.localDevice.score, label: this.localDevice.label }, true);
-      this.showReady();
-      if (firstConnect && !this.watchdog) {
-        this.watchdog = setInterval(() => this.heartbeat(), 1000);
-      }
-      return;
-    }
-
-    if (!this.connected) return;
-    const fromId = Number.isInteger(m._fromId) ? m._fromId : 1;
-
-    if (m.type === 'device' && num(m.score) && typeof m.label === 'string') {
-      const dev = { score: m.score, label: m.label.slice(0, 20) };
-      this.remoteDevice = dev;
-      if (this.host) {
-        const cl = this.transport.clients.get(fromId);
-        if (cl) cl.device = dev;
-      }
-      if (
-        this.host &&
-        this.players.length === 2 &&
-        !this.match &&
-        this.round === 0 &&
-        !this._autoSwapped &&
-        this.lastAction?.mode === 'auto' &&
-        dev.score - (this.localDevice?.score || 50) >= 30
-      ) {
-        this._autoSwapped = true;
-        this._initiateHostSwap(true);
-        return;
-      }
-      this.showReady();
-      return;
-    }
-
-    if (m.type === 'swap_host_req' && this.host && this.players.length === 2 && (!this.match || this.match.phase === 'over')) {
-      this._initiateHostSwap(false);
-      return;
-    }
-    if (m.type === 'swap_host' && !this.host && (!this.match || this.match.phase === 'over')) {
-      this._applyHostSwap(Boolean(m.auto));
-      return;
-    }
-
-    if (m.type === 'team' && this.host && (m.team === TEAM_BLUE || m.team === TEAM_RED)) {
-      if (this.match && this.match.phase !== 'over') return;
-      const p = this.players.find((x) => x.id === fromId);
-      const cl = this.transport.clients.get(fromId);
-      if (!p || p.team === m.team) return;
-      if (this._teamPlayers(m.team).length >= 5) {
-        if (cl) {
-          this.transport.sendOnChannel(cl, { type: 'notice', message: `${m.team === TEAM_BLUE ? '🔵 蓝队' : '🔴 红队'}已满（5/5），请选择另一阵营。`, error: true }, true);
-        }
-        return;
-      }
-      const { heroIdx, switched } = findFreeHeroForTeam(m.team, this.players, fromId, p.color);
-      p.team = m.team;
-      p.color = heroIdx;
-      p.ready = false;
-      if (switched && cl) {
-        const hero = HERO_ROSTER[heroIdx] || DEFAULT_HERO_SKIN;
-        this.transport.sendOnChannel(cl, { type: 'notice', message: `目标阵营已有相同职业，已自动切换为：${hero.roleIcon}${hero.name}` }, true);
-      }
-      this._hostBroadcastLobby();
-      this.showReady();
-      return;
-    }
-
-    if (m.type === 'profile' && typeof m.name === 'string' && Number.isInteger(m.color) && m.color >= 0 && m.color < HERO_ROSTER.length) {
-      if (this.host) {
-        const p = this.players.find((x) => x.id === fromId);
-        const cl = this.transport.clients.get(fromId);
-        let targetTeam = (m.team === TEAM_BLUE || m.team === TEAM_RED) ? m.team : (p?.team ?? TEAM_RED);
-        if (this.players.length === 2 && m.explicitCoop === true && typeof m.coop === 'boolean') {
-          this.duelCoop = m.coop;
-          const hostTeam = this.players.find((x) => x.id === 0)?.team ?? TEAM_BLUE;
-          targetTeam = m.coop ? hostTeam : (1 - hostTeam);
-        }
-        if (p && p.team !== targetTeam && this._teamPlayers(targetTeam).length >= 5) {
-          targetTeam = p.team;
-        }
-        const { heroIdx, switched } = findFreeHeroForTeam(targetTeam, this.players, fromId, m.color);
-        const nextName = cleanName(m.name, `玩家 ${fromId + 1}`);
-        if (p) {
-          p.name = nextName;
-          p.team = targetTeam;
-          p.color = heroIdx;
-        } else {
-          this.players.push({ id: fromId, name: nextName, team: targetTeam, color: heroIdx, ready: false, isHost: false });
-        }
-        if (switched && cl) {
-          const hero = HERO_ROSTER[heroIdx] || DEFAULT_HERO_SKIN;
-          this.transport.sendOnChannel(cl, { type: 'notice', message: `同阵营已有相同职业队友，已自动调整为：${hero.roleIcon}${hero.name}` }, true);
-        }
-        this._hostBroadcastLobby();
-      } else {
-        const otherId = fromId === this.localId ? 0 : fromId;
-        this.profiles[otherId] = {
-          name: cleanName(m.name, otherId === 0 ? '玩家 1' : `玩家 ${otherId + 1}`),
-          color: m.color,
-          team: m.team ?? (1 - this.localProfile.team),
-        };
-        if (typeof m.coop === 'boolean') {
-          this.duelCoop = m.coop;
-          this.refreshDuelModeUI();
-        }
-      }
-      if (this.match?.phase === 'over') this.renderScoreboard();
-      this.showReady();
-      return;
-    }
-
-    if (m.type === 'ev' && !this.host && m.round === this.round && Array.isArray(m.events) && m.events.every(validEvent)) {
-      this.processEvents(m.events);
-      return;
-    }
-
-    if (m.type === 'ping' && Number.isFinite(m.time)) {
-      if (this.host) {
-        const cl = this.transport.clients.get(fromId);
-        if (cl) this.transport.sendOnChannel(cl, { type: 'pong', time: m.time });
-      } else {
-        this.transport.send({ type: 'pong', time: m.time });
-      }
-      return;
-    }
-
-    if (m.type === 'pong' && Number.isFinite(m.time)) {
-      // Bug A fix: match host pong against the client's pingToken and update aggregate RTT
-      if (this.host) {
-        const cl = this.transport.clients.get(fromId);
-        if (cl && m.time === cl.pingToken) {
-          cl.ping = Math.max(0, Math.round(performance.now() - m.time));
-          const vals = [...this.transport.clients.values()].map((c) => c.ping).filter((v) => Number.isFinite(v));
-          this.ping = vals.length > 0 ? Math.round(vals.reduce((a, b) => a + b, 0) / vals.length) : cl.ping;
-        }
-      } else if (m.time === this.pingToken) {
-        this.ping = Math.max(0, Math.round(performance.now() - m.time));
-      }
-      return;
-    }
-
-    if (m.type === 'over_ack' && this.host && Number.isSafeInteger(m.round) && m.round === this.round) {
-      const cl = this.transport.clients.get(fromId);
-      if (cl) cl.overAcked = true;
-      this.overAcked = this.transport.clients.size === 0
-        ? true
-        : [...this.transport.clients.values()].every((c) => c.overAcked);
-      this.showReady();
-      return;
-    }
-
-    if (m.type === 'over' && !this.host && validOver(m)) {
-      if (m.round < this.round) return;
-      this.round = m.round;
-      const base = this.match && this.match.round === m.round ? this.match : this.newMeta(m.round);
-      this.match = {
-        ...base,
-        round: m.round,
-        phase: 'over',
-        winner: m.winner,
-        winnerTeam: m.winnerTeam,
-        isTeamWin: m.isTeamWin,
-        reason: m.reason,
-        summary: m.summary,
-      };
-      this.wins = m.wins;
-      if (Array.isArray(m.players) && m.players.length >= 2) {
-        const prevReady = new Map((this.players || []).map((p) => [p.id, Boolean(p.ready)]));
-        this.players = m.players.map((pr) => ({
-          ...pr,
-          ready: Boolean(pr.ready || prevReady.get(pr.id)),
-        }));
-        this._syncLegacyArraysFromPlayers();
-      }
-      if (validHistory(m.history)) this.history = m.history;
-      if (m.summary?.players?.length >= 2) {
-        this.hostKills = m.summary.players[0].kills;
-      }
-      this.overAcked = true;
-      this.syncState();
-      this.showReady();
-      this.transport.send({ type: 'over_ack', round: m.round }, true);
-      return;
-    }
-
-    if (m.type === 'ready' && this.host && m.round === this.round && typeof m.ready === 'boolean') {
-      if (this.match && this.match.phase !== 'over') return;
-      const p = this.players.find((x) => x.id === fromId);
-      if (p) p.ready = m.ready;
-      if (fromId === 1 || !p) this.readyFlags[1] = m.ready;
-      this.readyChanged();
-      return;
-    }
-
-    if (m.type === 'lobby' && !this.host && Number.isSafeInteger(m.round) && (m.round === this.round || (m.round > this.round && (!this.match || this.match.phase === 'over')))) {
-      if (m.round > this.round) this.round = m.round;
-      if (Array.isArray(m.players) && m.players.length >= 1) {
-        this.players = m.players.map((pr) => ({
-          id: pr.id,
-          name: cleanName(pr.name, `玩家 ${pr.id + 1}`),
-          color: Number.isInteger(pr.color) ? pr.color : 0,
-          team: pr.team === TEAM_RED ? TEAM_RED : TEAM_BLUE,
-          ready: Boolean(pr.ready),
-          isHost: Boolean(pr.isHost),
-        }));
-        const me = this.players.find((p) => p.id === this.localId);
-        if (me) {
-          this.localProfile.color = me.color;
-          this.localProfile.team = me.team;
-          this.refreshSwatches();
-        }
-        this._syncLegacyArraysFromPlayers();
-      }
-      if (typeof m.coop === 'boolean') {
-        this.duelCoop = m.coop;
-      }
-      if (m.rules && typeof m.rules === 'object') {
-        this.roomRules = {
-          winKills: Math.max(5, Math.min(50, Math.round(Number(m.rules.winKills) || WIN_KILLS))),
-          allowAI: m.rules.allowAI !== false,
-        };
-      }
-      this.refreshDuelModeUI();
-      this._syncRoomRulesUI();
-      if (this.match?.phase === 'over') this.renderScoreboard();
-      this.showReady();
-      return;
-    }
-
-    if (m.type === 'emote') {
-      const sender = this.host ? fromId : (Number.isInteger(m.from) ? m.from : fromId);
-      const maxIdx = Math.max(0, DUEL_EMOTES.length - 1);
-      const idx = Math.max(0, Math.min(maxIdx, Math.round(Number(m.idx) || 0)));
-      if (this.host && sender !== this.localId) {
-        const relay = { type: 'emote', from: sender, idx };
-        for (const c of this.transport.clients.values()) {
-          if (c.id !== sender) this.transport.sendOnChannel(c, relay, true);
-        }
-      }
-      this._showEmote(sender, idx);
-      return;
-    }
-
-    if (
-      m.type === 'input' &&
-      this.host &&
-      this.match?.phase === 'playing' &&
-      m.round === this.round &&
-      m.epoch === this.match.inputEpoch &&
-      !this.match.paused
-    ) {
-      if (
-        !num(m.angle) ||
-        Math.abs(m.angle) > Math.PI * 2 ||
-        (m.move !== undefined && (!num(m.move) || m.move < 0 || m.move > 1)) ||
-        typeof m.boost !== 'boolean' ||
-        !Number.isSafeInteger(m.phase) ||
-        m.phase < 0 ||
-        m.phase > 1e9
-      ) {
-        return;
-      }
-      const cl = this.transport.clients.get(fromId);
-      const rival = this.world?.getHumanSnake?.(fromId);
-      if (rival) {
-        rival.input.angle = m.angle;
-        rival.input.moveThrottle = num(m.move) ? clamp(m.move, 0, 1) : 0;
-        rival.input.attackHeld = Boolean(m.attack);
-        if (typeof m.aiAuto === 'boolean') rival.aiAuto = m.aiAuto;
-        const rPhase = cl ? cl.remotePhase : this.remotePhase;
-        const rS1 = cl ? cl.remoteS1 : this.remoteS1;
-        const rS2 = cl ? cl.remoteS2 : this.remoteS2;
-        const rRec = cl ? (cl.remoteRec || 0) : (this.remoteRec || 0);
-        const aim = num(m.aim) && Math.abs(m.aim) <= Math.PI * 2 ? m.aim : null;
-        if (m.phase > rPhase) {
-          rival.input.fQueued = true;
-          rival.input.aimAngle = aim;
-          if (cl) cl.remotePhase = m.phase;
-          else this.remotePhase = m.phase;
-        }
-        if (Number.isSafeInteger(m.s1) && m.s1 > rS1) {
-          rival.input.s1Queued = true;
-          rival.input.aimAngle = aim;
-          if (cl) cl.remoteS1 = m.s1;
-          else this.remoteS1 = m.s1;
-        }
-        if (Number.isSafeInteger(m.s2) && m.s2 > rS2) {
-          rival.input.s2Queued = true;
-          rival.input.aimAngle = aim;
-          if (cl) cl.remoteS2 = m.s2;
-          else this.remoteS2 = m.s2;
-        }
-        if (Number.isSafeInteger(m.rec) && m.rec > 0) {
-          const recDelta = (m.rec - rRec + 256) % 256;
-          if (recDelta > 0 && recDelta < 128) {
-            rival.input.recQueued = true;
-            if (cl) cl.remoteRec = m.rec;
-            else this.remoteRec = m.rec;
-          }
-        }
-      }
-      if (cl) cl.lastInput = performance.now();
-      this.lastInput = performance.now();
-      return;
-    }
-
-    if (m.type === 'pause' && this.host && m.round === this.round && typeof m.paused === 'boolean') {
-      this.setPaused(m.paused);
-      return;
-    }
-
-    if (m.type === 'state' && !this.host && validMeta(m.meta) && validWorld(m.world)) {
-      const meta = m.meta;
-      if (meta.round < this.round || (meta.round === this.round && this.match && meta.tick < this.match.tick && meta.phase !== 'over')) {
-        return;
-      }
-      if (this.match && meta.round === this.round && this.match.phase === 'over' && meta.phase !== 'over') {
-        return;
-      }
-      if (meta.round > this.round) this.begin(meta);
-      const pauseChanged = this.match?.paused !== meta.paused || this.match?.inputEpoch !== meta.inputEpoch;
-      if (pauseChanged) {
-        this.phaseSequence = 0;
-        this.s1Seq = 0;
-        this.s2Seq = 0;
-        this.recSeq = 0;
-      }
-      this.match = meta;
-      if (Array.isArray(m.wins) && m.wins.length === 2 && m.wins.every((n) => Number.isSafeInteger(n) && n >= 0)) {
-        this.wins = m.wins;
-      }
-      if (validHistory(m.history)) this.history = m.history;
-      if (pauseChanged) {
-        this.onResetInputs();
-        if (meta.paused || meta.phase === 'over') this.onStopBGM();
-        else if (meta.phase === 'playing') this.onStartBGM();
-      } else if (meta.phase === 'over') {
-        this.onStopBGM();
-      }
-
-      const now = performance.now();
-      this.sync.recordStateFrame(meta, m.world, now);
-      if (meta.phase === 'over') {
-        this._applySnapshotToWorld(m.world);
-        this.overAcked = true;
-        this.transport.send({ type: 'over_ack', round: meta.round }, true);
-      }
-      if (m.world.h && Number.isFinite(m.world.h.k)) this.hostKills = m.world.h.k;
-      this.processEvents(meta.events);
-      this.syncState();
-    }
+    return handleNetMessage(this, m);
   }
 
   _applySnapshotToWorld(w) {
@@ -1550,16 +1139,7 @@ export class MultiplayerController {
   }
 
   _pushEvent(ev) {
-    const m = this.match;
-    if (!this.active || !this.host || !m) return null;
-    const entry = { id: ++m.eventSeq, ...ev };
-    m.events.push(entry);
-    if (m.events.length > 16) m.events.splice(0, m.events.length - 16);
-    // Bug B fix: always deliver event reliably to ALL connected guests regardless of fastConn slot status
-    if (this.connected) {
-      this.transport.sendAll({ type: 'ev', round: this.round, events: [entry] }, true);
-    }
-    return entry;
+    return pushNetEvent(this, ev);
   }
 
   pushKill(killer, victim, x, y, combo = 1) {
@@ -1579,196 +1159,15 @@ export class MultiplayerController {
   }
 
   flushWorldNetEvents(netEvents) {
-    if (!this.host || !Array.isArray(netEvents)) return;
-    for (const ev of netEvents) {
-      if (ev.kind === 'fx') this.pushFx(ev.fx, ev.pid, ev.x, ev.y, ev.val || 0);
-      else if (ev.kind === 'kill') this.pushKill(ev.pid, ev.victim, ev.x, ev.y, ev.streak || 1);
-      else if (ev.kind === 'death') this.pushDeath(ev.pid, ev.reason, ev.x, ev.y);
-    }
+    return flushWorldNetEvents(this, netEvents);
   }
 
   _recordFeed(ev) {
-    const pal = this.playerPalette(ev.killer);
-    const kProf = this.players.find((p) => p.id === ev.killer);
-    const killerTeam = kProf?.team ?? (ev.killer === 0 ? TEAM_BLUE : TEAM_RED);
-    const victimTeam = killerTeam === TEAM_BLUE ? TEAM_RED : TEAM_BLUE;
-    const victimName = ev.victim === 'opp' ? '敌方英雄' : '敌蛇';
-    const comboText = ev.combo >= 2 ? ` ×${ev.combo}` : '';
-    const killerName = this.playerName(ev.killer);
-    this.killFeed.push({
-      id: ev.id,
-      killer: ev.killer,
-      victim: ev.victim,
-      combo: ev.combo || 1,
-      time: performance.now(),
-      color: pal.main,
-      msg: `⚔️ ${killerName} 截杀了 ${victimName}${comboText}`,
-    });
-    if (this.killFeed.length > 4) this.killFeed.shift();
-    if (!this.host) {
-      this.onKillFeed({
-        killerName,
-        killerTeam,
-        victimName,
-        victimTeam,
-        streak: ev.combo || 1,
-        firstBlood: false,
-        isLocalInvolved: ev.killer === this.localId || ev.victim === 'opp',
-      });
-    }
+    return recordKillFeedEntry(this, ev);
   }
 
   processEvents(events) {
-    const w = this.world;
-    if (!w) return;
-    const local = w.getLocalSnake();
-    const lx = local?.x ?? 0;
-    const ly = local?.y ?? 0;
-
-    for (const ev of events || []) {
-      if (!ev || ev.id <= this.seenEventId) continue;
-      this.seenEventId = ev.id;
-      if (ev.k === 'kill') {
-        this._recordFeed(ev);
-        w.spawnBurst(ev.x, ev.y, RAINBOW, 22);
-        w.shockwaves.push({ x: ev.x, y: ev.y, radius: 10, maxRadius: 128, color: '#fde047', alpha: 0.95 });
-        if (ev.killer === this.localId) {
-          this.onSound('slay');
-          this.onVibrate([25, 25, 40]);
-          w.pushShake(10, 0.32);
-          const mine = local?.kills ?? 0;
-          const verb = ev.victim === 'opp' ? '💥 截杀对手' : '💥 截杀敌蛇';
-          w.addPopup(ev.x, ev.y - 14, `${verb} ×${ev.combo || 1} (${mine}/${WIN_KILLS})`, '#fde047', 1.3, 1.45);
-        }
-      } else if (ev.k === 'die') {
-        w.spawnBurst(ev.x, ev.y, RAINBOW, 18);
-        w.shockwaves.push({ x: ev.x, y: ev.y, radius: 10, maxRadius: 110, color: '#94a3b8', alpha: 0.85 });
-        if (ev.who === this.localId) {
-          this.onSound('gameover');
-          this.onVibrate([30, 20, 40]);
-          w.pushShake(8, 0.3);
-          w.addPopup(ev.x, ev.y - 18, `💥 ${ev.reason} · 复活`, '#fda4af', 1.15, 1.35);
-        }
-      } else if (ev.k === 'fx') {
-        if (ev.fx === 'mine') {
-          w.shockwaves.push({ x: ev.x, y: ev.y, radius: 16, maxRadius: 95, color: '#f97316', alpha: 0.92 });
-          w.spawnBurst(ev.x, ev.y, 0, 18);
-          const intensity = Math.max(0, 1 - Math.hypot(ev.x - lx, ev.y - ly) / 1000);
-          if (intensity >= 0.08) this.onSound('explosion', intensity);
-          if (intensity > 0.25) w.pushShake(Math.min(3.5, 3.5 * intensity), 0.14);
-        } else if (ev.fx === 'pulse') {
-          w.shockwaves.push({ x: ev.x, y: ev.y, radius: 18, maxRadius: 240, color: '#fb7185', alpha: 0.88 });
-        } else if (ev.fx === 'shield') {
-          w.shockwaves.push({ x: ev.x, y: ev.y, radius: 16, maxRadius: 110, color: '#f59e0b', alpha: 0.95 });
-          if (ev.who === this.localId) {
-            this.onSound('slay');
-            this.onVibrate([18, 18, 28]);
-            w.pushShake(8, 0.25);
-            w.addPopup(ev.x, ev.y - 20, '🛡️ 护盾抵挡致命撞击!', '#fbbf24', 1.25, 1.35);
-          }
-        } else if (ev.fx === 'ring') {
-          w.shockwaves.push({ x: ev.x, y: ev.y, radius: 16, maxRadius: 96, color: '#38bdf8', alpha: 0.9 });
-          if (ev.who === this.localId) {
-            this.onSound('boostStart');
-            this.onVibrate(14);
-            w.spawnBurst(ev.x, ev.y, RAINBOW, 12);
-            w.addPopup(ev.x, ev.y - 16, '⚡ 星门加速!', '#7dd3fc', 1.18, 1.2);
-          }
-        } else if (ev.fx === 'skill') {
-          const skId = PICK_KEYS[ev.c] || 'shield';
-          const meta = SKILL_TYPES[skId];
-          if (meta) {
-            w.shockwaves.push({ x: ev.x, y: ev.y, radius: 14, maxRadius: 92, color: meta.color, alpha: 0.9 });
-            w.spawnBurst(ev.x, ev.y, RAINBOW, 12);
-            if (ev.who === this.localId) {
-              this.onSound('boostStart');
-              this.onVibrate(14);
-              w.addPopup(ev.x, ev.y - 18, `${meta.icon} ${meta.name} ${meta.duration || 6}s!`, meta.color, 1.22, 1.35);
-            }
-          }
-        } else if (ev.fx === 'kit') {
-          w.spawnBurst(ev.x, ev.y, RAINBOW, 10);
-          if (ev.who === this.localId) {
-            this.onSound('boostStart');
-            this.onVibrate(10);
-          }
-        } else if (ev.fx === 'firstBlood') {
-          this.onSound('streak', 3);
-          const fbName = ev.who >= 0 ? this.playerName(ev.who) : (HERO_ROSTER[ev.c]?.name || '英雄');
-          w.showBanner(`🩸 第一滴血 · ${fbName} 率先破局！`, '#fde047', 2.4);
-        } else if (ev.fx === 'botKill') {
-          const kIdx = (ev.c || 0) & 0x0f;
-          const kTeam = ((ev.c || 0) >> 4) & 1;
-          const vIdx = ((ev.c || 0) >> 5) & 0x0f;
-          const vTeam = ((ev.c || 0) >> 9) & 1;
-          const kHero = HERO_ROSTER[kIdx];
-          const vHero = HERO_ROSTER[vIdx];
-          const kName = kHero?.name || '英雄';
-          const vName = vHero?.name || '敌蛇';
-          w.pushKillFeed?.({
-            killerName: kName,
-            killerTeam: kTeam,
-            victimName: vName,
-            victimTeam: vTeam,
-            streak: 0,
-            firstBlood: false,
-            isLocalInvolved: false,
-          });
-          this.killFeed.push({ text: `${kTeam === 0 ? '🔵' : '🔴'}${kName} 击败 ${vName}`, color: kTeam === 0 ? '#7dd3fc' : '#fda4af', life: 3.0 });
-          if (this.killFeed.length > 4) this.killFeed.shift();
-        } else if (ev.fx === 'warp') {
-          w.shockwaves.push({ x: ev.x, y: ev.y, radius: 18, maxRadius: 120, color: '#e879f9', alpha: 0.95 });
-          w.spawnBurst(ev.x, ev.y, RAINBOW, 14);
-          if (ev.who === this.localId) {
-            this.onSound('warp');
-            this.onVibrate(18);
-            w.addPopup(ev.x, ev.y - 18, '🌌 空间跃迁!', '#e879f9', 1.2, 1.25);
-          }
-        } else if (ev.fx === 'barrage' && ev.who === this.localId) {
-          this.onSound('arrow');
-        } else if (ev.fx === 'sniper' && (ev.who === this.localId || Math.hypot(ev.x - lx, ev.y - ly) < 850)) {
-          this.onSound('sniper');
-        } else if (ev.fx === 'meteorWarn') {
-          this.onSound('warn');
-          w.showBanner('☄️ 星核即将在金色信标降临！抢占星圈获强力赐福', '#fde047', 2.8);
-        } else if (ev.fx === 'meteor') {
-          w.shockwaves.push({ x: ev.x, y: ev.y, radius: 18, maxRadius: 215, color: '#fde047', alpha: 1 });
-          w.spawnBurst(ev.x, ev.y, RAINBOW, 28);
-          this.onSound('meteor');
-          w.pushShake(11, 0.35);
-          w.showBanner('✨ 星核赐福降临！星圈内英雄获护盾、加速与强力成长', '#facc15', 2.8);
-        } else if (ev.fx === 'streak' && ev.who === this.localId) {
-          this.onSound('streak', ev.c || 3);
-          w.showBanner(
-            ev.c >= 8 ? `🌟 ${ev.c} 连杀 · 超神主宰!` :
-            ev.c >= 5 ? '👑 五连绝世 · 势不可挡!' :
-            ev.c === 4 ? '⚡ 四连超凡!' :
-            '🔥 三连决胜!',
-            '#fde047',
-            2.2
-          );
-        } else if (ev.fx === 'phase' && ev.who === this.localId) {
-          this.onSound('phase');
-          this.onVibrate(20);
-          w.pushShake(4.5, 0.14);
-        } else if ((ev.fx === 'slashHit' || ev.fx === 'slashCut') && ev.who === this.localId) {
-          this.onSound('slashCut');
-          this.onVibrate([22, 15, 28]);
-          w.pushShake(7, 0.2);
-          w.addPopup(ev.x, ev.y - 16, `⚔️ 被腰斩 -${ev.c || 0}节!`, '#fda4af', 1.15, 1.3);
-        } else if (ev.fx === 'phaseReady' && ev.who === this.localId && local) {
-          local.skillReadyTimers[2] = 1.1;
-        } else if (ev.fx === 'graze' && ev.who === this.localId) {
-          this.onSound('graze');
-          w.addPopup(ev.x, ev.y - 20, `⚡ 闪避 +${SKILL_CONFIG.grazeGrowth || 1}能 · -${SKILL_CONFIG.grazeCdRefund || 0.45}s CD`, '#7dd3fc', 0.95, 0.78);
-        } else if (ev.fx === 'aaSlash') {
-          const packed = Number(ev.c || 0);
-          const emp = (packed & 1) !== 0;
-          const ang = Math.floor(packed / 2) / 100;
-          w.addSlashArc?.(ev.x, ev.y, ang, emp ? 210 : 175, 1.92, emp ? '#fde047' : '#fb923c', emp, emp ? 0.25 : 0.18);
-        }
-      }
-    }
+    return processNetEvents(this, events);
   }
 
   setAttackHold(held) {
@@ -1993,44 +1392,7 @@ export class MultiplayerController {
   }
 
   buildSummary() {
-    const w = this.world;
-    const plist = Array.isArray(this.players) && this.players.length >= 2
-      ? this.players
-      : [
-          { id: 0, name: this.playerName(0), color: this.profiles?.[0]?.color ?? DEFAULT_HERO_IDX, team: TEAM_BLUE },
-          { id: 1, name: this.playerName(1), color: this.profiles?.[1]?.color ?? 1, team: this.duelCoop ? TEAM_BLUE : TEAM_RED },
-        ];
-    const scoreOf = (row) => (row.kills || 0) * 3 + (row.assists || 0) * 1.5 - (row.deaths || 0) * 1.2 + (row.damageDealt || 0) / 220 + (row.healingDone || 0) / 180;
-    const winTeam = Number.isInteger(this.match?.winnerTeam) ? this.match.winnerTeam : -1;
-    const players = plist.map((p) => {
-      const snake = w?.getHumanSnake?.(p.id);
-      const st = w?.duelStats?.[p.id] || {};
-      const len = snake ? getSnakeLength(snake) : 5;
-      return {
-        id: p.id,
-        name: p.name,
-        color: p.color,
-        heroIdx: p.color,
-        team: p.team,
-        kills: snake?.kills || 0,
-        pvpKills: st.pvpKills || 0,
-        botKills: st.botKills ?? (snake?.kills || 0),
-        deaths: st.deaths || snake?.deaths || 0,
-        assists: st.assists || snake?.assists || 0,
-        damageDealt: Math.round(st.damageDealt || snake?.damageDealt || 0),
-        healingDone: Math.round(st.healingDone || snake?.healingDone || 0),
-        maxLen: Math.max(st.maxLen || 5, len),
-        maxCombo: Math.max(st.maxCombo || 0, snake?.maxStreak || 0),
-      };
-    });
-    const sortedWin = players.filter((p) => p.team === winTeam).sort((a, b) => scoreOf(b) - scoreOf(a));
-    const sortedLose = players.filter((p) => winTeam >= 0 && p.team !== winTeam).sort((a, b) => scoreOf(b) - scoreOf(a));
-    return {
-      duration: Math.round(this.match?.simTime || 0),
-      mvpId: sortedWin[0]?.id ?? null,
-      svpId: sortedLose[0]?.id ?? null,
-      players,
-    };
+    return buildMatchSummary(this);
   }
 
   sendOver() {
@@ -2055,42 +1417,7 @@ export class MultiplayerController {
   }
 
   checkWin() {
-    const m = this.match;
-    const w = this.world;
-    if (!m || !w) return;
-    const win = Math.max(5, Math.min(50, Math.round(Number(this.roomRules?.winKills) || WIN_KILLS)));
-    const tk = Array.isArray(w.teamKills) ? w.teamKills : [0, 0];
-
-    let winTeam = null;
-    if (tk[0] >= win || tk[1] >= win) {
-      winTeam = tk[0] === tk[1] ? -1 : tk[0] > tk[1] ? TEAM_BLUE : TEAM_RED;
-      m.reason = winTeam === -1
-        ? `双方同时达成 ${win} 阵营击杀`
-        : `${winTeam === TEAM_BLUE ? '🔵 蓝队' : '🔴 红队'}率先达成 ${win} 击杀`;
-    } else {
-      return;
-    }
-
-    m.isTeamWin = true;
-    m.winnerTeam = winTeam;
-    m.winner = winTeam;
-    if (winTeam === TEAM_BLUE || winTeam === TEAM_RED) this.wins[winTeam]++;
-
-    m.phase = 'over';
-    m.summary = this.buildSummary();
-    this.onStopBGM();
-    this.readyFlags = [false, false];
-    for (const p of this.players || []) p.ready = false;
-    this.history.push({ round: m.round, winner: m.winner, k0: tk[0], k1: tk[1], reason: m.reason });
-    if (this.history.length > 6) this.history.shift();
-    this.overAcked = false;
-    for (const c of this.transport.clients.values()) c.overAcked = false;
-    this.overRetries = 12;
-    this.overRetryClock = 0;
-    this.overSyncLeft = 2;
-    this.syncState();
-    this.sendOver();
-    this.broadcast(true);
+    return evaluateMatchWin(this);
   }
 
   _maxFastBufferedAmount() {

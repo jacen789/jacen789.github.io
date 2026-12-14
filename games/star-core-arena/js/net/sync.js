@@ -22,7 +22,7 @@ import {
   createSnake,
   getSnakeLength,
   getSnakeTier,
-} from '../engine/snake.js';
+} from '../engine/unit.js';
 import { getFrostEffect } from '../engine/skills.js';
 import {
   OWNER_NAME,

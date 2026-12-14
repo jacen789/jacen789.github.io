@@ -52,9 +52,6 @@ export function strokeSmoothSpine(ctx, headX, headY, bodyPts) {
   ctx.stroke();
 }
 
-// Kept as a no-op export for API compatibility (compact mecha heroes have no trailing body segments)
-export function drawBodyTeamMarkers() {}
-
 function drawTierWings(ctx, scale, majorTier, heroSkin, elapsed) {
   if (majorTier <= 1) return;
   const r = 24 * scale;

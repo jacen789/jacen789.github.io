@@ -26,8 +26,7 @@ import {
   queuePulseKnockback,
   resetSnakeTrail,
   syncBodyToTrail,
-} from './snake.js';
-import { destroyDecoy } from './skills.js';
+} from './unit.js';
 
 export function syncSnakeMaxHp(snake, resetFull = false) {
   if (!snake) return 100;
@@ -506,7 +505,7 @@ export function grantKillRewards(world, killer, victim, mode = 'cut') {
   world.pushKillFeed?.({
     killerName: killer.name || '英雄',
     killerTeam,
-    victimName: victim?.name || '敌蛇',
+    victimName: victim?.name || '敌方',
     victimTeam,
     streak: activeCombo,
     firstBlood: isFirstBlood,
@@ -548,7 +547,7 @@ export function grantKillRewards(world, killer, victim, mode = 'cut') {
   }
 
   if (isLocal && victim && victim.id) {
-    const verb = mode === 'blaze' ? '🔥 火雷炸杀' : mode === 'sniper' ? '🎯 狙光击杀' : mode === 'barrage' ? '🏹 箭雨击杀' : '💥 截杀敌蛇';
+    const verb = mode === 'blaze' ? '🔥 火雷炸杀' : mode === 'sniper' ? '🎯 狙光击杀' : mode === 'barrage' ? '🏹 箭雨击杀' : '💥 击杀敌方';
     const greedTag = (killer.greedTimer || 0) > 0 ? ' · 👑+2节减CD' : '';
     const goalKills = world.winKills || WIN_KILLS;
     const teamScore = world.teamKills?.[killerTeam] || killer.kills;
@@ -927,7 +926,7 @@ export function resolveSnakeCollision(world, snake) {
         if (!world.snakes.includes(other)) continue;
         const evo = getSnakeTier(other).evoStage || 0;
         const bodyDmg = (SKILL_CONFIG.bodyCrashDmg || 36) + evo * 3;
-        const res = damageSnake(world, snake, bodyDmg, other.id, other.kind === 'bot' ? '撞上敌蛇身体' : '撞上对手身体', {
+        const res = damageSnake(world, snake, bodyDmg, other.id, other.kind === 'bot' ? '撞上敌方机体' : '撞上对手机体', {
           bounceOnSurvive: true,
           sourcePt: other,
           mode: 'cut',
@@ -951,7 +950,7 @@ export function resolveSnakeCollision(world, snake) {
         const sdx = snake.x - sg.x;
         const sdy = snake.y - sg.y;
         if (Math.abs(sdx) <= segHit && Math.abs(sdy) <= segHit && sdx * sdx + sdy * sdy <= segHit2) {
-          const res = damageSnake(world, snake, bodyDmg, other.id, other.kind === 'bot' ? '撞上敌蛇身体' : '撞上对手身体', {
+          const res = damageSnake(world, snake, bodyDmg, other.id, other.kind === 'bot' ? '撞上敌方机体' : '撞上对手机体', {
             bounceOnSurvive: true,
             sourcePt: other,
             mode: 'cut',
@@ -977,7 +976,7 @@ export function resolveSnakeCollision(world, snake) {
         return Math.abs(sdx) <= segHit && Math.abs(sdy) <= segHit && sdx * sdx + sdy * sdy <= segHit2;
       });
     if (hitDecoy) {
-      damageSnake(world, snake, 34, dc.owner, '撞上敌蛇诱饵分身', {
+      damageSnake(world, snake, 34, dc.owner, '撞上敌方诱饵分身', {
         bounceOnSurvive: true,
         sourcePt: dc,
         mode: 'cut',
@@ -985,7 +984,7 @@ export function resolveSnakeCollision(world, snake) {
       const liveIdx = world.decoys.indexOf(dc);
       if (liveIdx >= 0) {
         if (typeof world.destroyDecoy === 'function') world.destroyDecoy(liveIdx, '#818cf8', snake.id);
-        else destroyDecoy(world, liveIdx, '#818cf8', snake.id);
+        else world.decoys.splice(liveIdx, 1);
       }
       return;
     }

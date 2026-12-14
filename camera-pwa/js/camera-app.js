@@ -2,7 +2,7 @@
  * 摄像头PWA应用主类
  * 负责管理摄像头启动、停止、拍照和镜像切换功能
  */
-class CameraApp {
+export class CameraApp {
     constructor() {
         // DOM元素引用
         this.video = document.getElementById('video');
@@ -209,12 +209,13 @@ class CameraApp {
      */
     downloadPhoto(canvas) {
         canvas.toBlob((blob) => {
+            if (!blob) return;
             const url = URL.createObjectURL(blob);
             const link = document.createElement('a');
             link.href = url;
-            link.download = `photo_${new Date().getTime()}.jpg`;
+            link.download = `photo_${Date.now()}.jpg`;
             link.click();
-            URL.revokeObjectURL(url);
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
         }, 'image/jpeg', 0.9);
     }
     
@@ -223,6 +224,7 @@ class CameraApp {
      */
     showFlash() {
         const flashEl = document.getElementById('flash');
+        if (!flashEl) return;
         flashEl.style.opacity = '1';
         setTimeout(() => {
             flashEl.style.opacity = '0';
@@ -231,10 +233,17 @@ class CameraApp {
 }
 
 // 初始化应用
-document.addEventListener('DOMContentLoaded', () => new CameraApp());
+if (typeof document !== 'undefined') {
+    document.addEventListener('DOMContentLoaded', () => {
+        const app = new CameraApp();
+        if (typeof window !== 'undefined') {
+            window.addEventListener('pagehide', () => app.stopCamera());
+        }
+    });
+}
 
 // 注册Service Worker
-if ('serviceWorker' in navigator) {
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof window !== 'undefined') {
     window.addEventListener('load', () => {
         navigator.serviceWorker.register('sw.js');
     });

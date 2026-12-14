@@ -13,7 +13,7 @@ import {
   isArrayBuf,
 } from './codec.js';
 
-export const PEER_PREFIX = 'prism45-';
+export const PEER_PREFIX = 'starcore-';
 export const STUN_SERVERS = Object.freeze([
   Object.freeze({ urls: 'stun:stun.miwifi.com:3478' }),
   Object.freeze({ urls: 'stun:stun.qq.com:3478' }),

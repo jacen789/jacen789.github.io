@@ -1,0 +1,199 @@
+import {
+  DEFAULT_HERO_IDX,
+  HEAD_R,
+  HERO_ROSTER,
+  ROLE_BASIC_ATTACK,
+  SNAKE_BASE_SPEED,
+  TEAM_BLUE,
+  TEAM_RED,
+  WORLD_H,
+  WORLD_W,
+} from '../core/constants.js';
+import { clamp, normalizeAngle } from '../core/math.js';
+import { isSnakeIntangible, queuePulseKnockback } from './unit.js';
+import { damageSnake, healSnake } from './combat.js';
+
+export function getBasicAttackConfig(snake) {
+  const role = snake?.role || HERO_ROSTER[snake?.heroIdx ?? DEFAULT_HERO_IDX]?.role || 'mage';
+  return ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;
+}
+
+export function findBasicAttackAngle(world, caster, range = 360, projSpeed = 0) {
+  if (!world || !caster) return caster?.angle || 0;
+  const sx = caster.x;
+  const sy = caster.y;
+  const team = caster.team ?? TEAM_BLUE;
+  const maxD = range + 24;
+  let bestAng = Number.isFinite(caster.targetAngle) ? caster.targetAngle : (caster.angle || 0);
+  let bestScore = Infinity;
+
+  for (const target of world.snakes || []) {
+    if (!target || target === caster || (target.team ?? TEAM_RED) === team || isSnakeIntangible(target)) continue;
+    if (world.isSnakeStealthedFrom?.(target, team)) continue;
+    const dx = target.x - sx;
+    const dy = target.y - sy;
+    const dist = Math.hypot(dx, dy);
+    if (dist > maxD || dist < 1) continue;
+    const hpRatio = target.maxHp > 0 ? clamp((target.hp ?? target.maxHp) / target.maxHp, 0, 1) : 1;
+    // Prioritize low-HP finish targets and close threats
+    const score = dist + hpRatio * 150;
+    if (score < bestScore) {
+      bestScore = score;
+      let tx = target.x;
+      let ty = target.y;
+      if (projSpeed > 0 && Number.isFinite(target.dirX) && Number.isFinite(target.dirY)) {
+        const leadT = Math.min(0.28, (dist / projSpeed) * 0.65);
+        const spd = Number.isFinite(target.lastSpeed) ? target.lastSpeed : SNAKE_BASE_SPEED;
+        tx += target.dirX * spd * leadT;
+        ty += target.dirY * spd * leadT;
+      }
+      bestAng = Math.atan2(ty - sy, tx - sx);
+    }
+  }
+  return bestAng;
+}
+
+export function performBasicAttack(world, caster, aimAngle = null) {
+  if (!world || !caster || world.state !== 'playing') return false;
+  if ((caster.attackCd || 0) > 0) return false;
+
+  const role = caster.role || HERO_ROSTER[caster.heroIdx ?? DEFAULT_HERO_IDX]?.role || 'mage';
+  const cfg = ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;
+  const empowered = (caster.attackCombo || 0) >= 2;
+  caster.attackCombo = empowered ? 0 : (caster.attackCombo || 0) + 1;
+
+  caster.attackCd = cfg.cd;
+  caster.attackAnimTimer = 0.16;
+  caster.combatDelay = Math.max(caster.combatDelay || 0, 2.0);
+
+  const range = empowered && cfg.empoweredRange ? cfg.empoweredRange : cfg.range;
+  const ang = Number.isFinite(aimAngle)
+    ? normalizeAngle(aimAngle)
+    : findBasicAttackAngle(world, caster, range, cfg.melee ? 0 : cfg.speed);
+  caster.attackAimAngle = ang;
+
+  const hero = HERO_ROSTER[caster.heroIdx ?? DEFAULT_HERO_IDX] || HERO_ROSTER[DEFAULT_HERO_IDX];
+  const color = empowered ? (hero.light || '#fde047') : (hero.main || '#38bdf8');
+  const team = caster.team ?? TEAM_BLUE;
+  const local = world.getLocalSnake?.();
+  const nearLocal = caster.id === world.localSnakeId || (local && Math.hypot(caster.x - local.x, caster.y - local.y) < 620);
+
+  if (cfg.melee) {
+    const halfArc = (cfg.arcRad || 1.92) * 0.5;
+    const dmg = Math.round(cfg.dmg * (empowered ? (cfg.empoweredMult || 1.4) : 1.0));
+    const hitRange = range + HEAD_R + 4;
+    const hitRange2 = hitRange * hitRange;
+
+    world.addSlashArc?.(caster.x, caster.y, ang, range, cfg.arcRad || 1.92, color, empowered, empowered ? 0.25 : 0.18);
+    if (world.duelMode) {
+      const packed = Math.round(ang * 100) * 2 + (empowered ? 1 : 0);
+      world.pushNetFx('aaSlash', caster.playerId >= 0 ? caster.playerId : -1, caster.x, caster.y, packed);
+    }
+
+    let hitAny = false;
+    for (const target of [...world.snakes]) {
+      if (!world.snakes.includes(target) || target === caster || (target.team ?? TEAM_RED) === team || isSnakeIntangible(target)) continue;
+      const dx = target.x - caster.x;
+      const dy = target.y - caster.y;
+      if (dx * dx + dy * dy > hitRange2) continue;
+      const tAng = Math.atan2(dy, dx);
+      if (Math.abs(normalizeAngle(tAng - ang)) > halfArc + 0.14) continue;
+      hitAny = true;
+      const res = damageSnake(world, target, dmg, caster.id, '被光刃横扫击杀', {
+        color,
+        mode: 'cut',
+        ownerTeam: team,
+      });
+      if (!res.killed && !res.blocked && world.snakes.includes(target)) {
+        world.spawnBurst(target.x, target.y, color, empowered ? 6 : 3, 1, { shape: 'spark' });
+        if (empowered && cfg.empoweredPush) {
+          queuePulseKnockback(target, caster, cfg.empoweredPush, range + 40, caster.id);
+        }
+      }
+      if (world.state !== 'playing') return true;
+    }
+
+    // Destroy enemy decoys inside cleave arc
+    for (let di = world.decoys.length - 1; di >= 0; di--) {
+      const dc = world.decoys[di];
+      if (!dc || dc.owner === caster.id || (dc.team ?? world.getOwnerTeam(dc.owner)) === team) continue;
+      const dx = dc.x - caster.x;
+      const dy = dc.y - caster.y;
+      if (dx * dx + dy * dy <= hitRange2 && Math.abs(normalizeAngle(Math.atan2(dy, dx) - ang)) <= halfArc + 0.15) {
+        world.destroyDecoy(di, color);
+      }
+    }
+
+    // Empowered 3rd warrior cleave slices enemy projectiles in arc!
+    if (empowered && world.barrageArrows) {
+      for (let ai = world.barrageArrows.length - 1; ai >= 0; ai--) {
+        const ar = world.barrageArrows[ai];
+        if (!ar || ar.owner === caster.id || (ar.ownerTeam ?? world.getOwnerTeam(ar.owner)) === team) continue;
+        const dx = ar.x - caster.x;
+        const dy = ar.y - caster.y;
+        if (dx * dx + dy * dy <= hitRange2 && Math.abs(normalizeAngle(Math.atan2(dy, dx) - ang)) <= halfArc + 0.2) {
+          world.spawnBurst(ar.x, ar.y, '#fef08a', 3, 1, { shape: 'spark' });
+          world.barrageArrows.splice(ai, 1);
+        }
+      }
+    }
+
+    if (hitAny) {
+      const healAmt = empowered ? (cfg.empoweredHeal || 5) : (cfg.heal || 3);
+      healSnake(world, caster, healAmt, '#4ade80', caster);
+    }
+    if (nearLocal) world.pushSound(empowered ? 'cut' : 'graze');
+    return true;
+  }
+
+  // Ranged / Fast Bolt Basic Attack (Marksman / Mage / Assassin / Support)
+  const ox = clamp(caster.x + Math.cos(ang) * (HEAD_R + 6), 20, WORLD_W - 20);
+  const oy = clamp(caster.y + Math.sin(ang) * (HEAD_R + 6), 20, WORLD_H - 20);
+  const ownerIdx = caster.playerId >= 0 ? caster.playerId : 15;
+  const mult = empowered && cfg.empoweredMult ? cfg.empoweredMult : 1.0;
+
+  world.barrageArrows.push({
+    x: ox,
+    y: oy,
+    dirX: Math.cos(ang),
+    dirY: Math.sin(ang),
+    angle: ang,
+    dist: 0,
+    maxRange: range,
+    speed: cfg.speed,
+    radius: empowered ? (cfg.radius || 7) + 2 : (cfg.radius || 7),
+    dmg: Math.round(cfg.dmg * mult),
+    stripSegs: (role === 'marksman' && empowered) ? (cfg.empoweredStrip || 1) : 0,
+    slowDur: (role === 'marksman' && empowered) ? (cfg.empoweredSlow || 0.22) : 0,
+    headOnlySlow: false,
+    drainCd: 0,
+    woundDur: (role === 'assassin' && empowered) ? (cfg.empoweredWound || 1.2) : 0,
+    pierce: false,
+    explosive: false,
+    blastRadius: 0,
+    hitCdRefund: (role === 'assassin' && empowered) ? (cfg.empoweredCdRefund || 0.4) : 0,
+    hitCdExcludeSlot: 2, // Never refund ult cooldown
+    style: empowered ? (cfg.empoweredStyle || 'aa_heavy') : (cfg.style || 'aa_bolt'),
+    pierceDecoy: false,
+    isBasicAttack: true,
+    aaRole: role,
+    aaHero: caster.ownSkill,
+    empowered,
+    splashR: cfg.empoweredSplashR || 78,
+    execThreshold: cfg.empoweredExecThreshold || 0.45,
+    execMult: cfg.empoweredExecMult || 1.45,
+    allyHealR: cfg.empoweredHealR || 300,
+    allyHeal: cfg.empoweredAllyHeal || 8,
+    allyHaste: cfg.empoweredAllyHaste || 0.6,
+    owner: caster.id,
+    ownerIdx,
+    ownerTeam: team,
+    color,
+  });
+  while (world.barrageArrows.length > 64) world.barrageArrows.shift();
+
+  if (nearLocal) {
+    world.pushSound(role === 'marksman' || role === 'assassin' ? 'arrow' : 'graze');
+  }
+  return true;
+}
