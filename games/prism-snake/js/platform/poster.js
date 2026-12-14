@@ -1,0 +1,164 @@
+import { APP_VERSION, DEFAULT_HERO_SKIN, HERO_ROSTER, SKILL_TYPES } from '../core/constants.js';
+
+export function renderBattlePoster(matchData = {}, opts = {}) {
+  const createCanvas = opts.createCanvas || ((w, h) => {
+    if (typeof document === 'undefined' || !document.createElement) return null;
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
+  });
+
+  const W = 900;
+  const H = 1120;
+  const canvas = createCanvas(W, H);
+  if (!canvas) return null;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+
+  const victory = Boolean(matchData.victory);
+  const heroIdx = Number.isInteger(matchData.heroIdx) ? matchData.heroIdx : 4;
+  const hero = HERO_ROSTER[heroIdx % HERO_ROSTER.length] || DEFAULT_HERO_SKIN;
+  const skill = SKILL_TYPES[hero.skill] || {};
+  const blueKills = matchData.blueKills ?? 0;
+  const redKills = matchData.redKills ?? 0;
+  const kills = matchData.kills ?? 0;
+  const deaths = matchData.deaths ?? 0;
+  const assists = matchData.assists ?? 0;
+  const damage = Math.round(matchData.damageDealt ?? 0);
+  const healing = Math.round(matchData.healingDone ?? 0);
+  const maxLen = matchData.maxLen ?? 5;
+  const maxCombo = matchData.maxCombo ?? 0;
+  const players = Array.isArray(matchData.players) ? matchData.players.slice(0, 10) : [];
+
+  const bg = ctx.createLinearGradient(0, 0, 0, H);
+  bg.addColorStop(0, victory ? '#0b2239' : '#230d19');
+  bg.addColorStop(0.5, '#070d19');
+  bg.addColorStop(1, '#04070e');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, W, H);
+
+  ctx.strokeStyle = victory ? 'rgba(250, 204, 21, 0.5)' : 'rgba(244, 63, 94, 0.45)';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(24, 24, W - 48, H - 48);
+
+  // Header
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = victory ? '#fde047' : '#fda4af';
+  ctx.font = '900 44px system-ui, sans-serif';
+  ctx.fillText(victory ? '🏆 5v5 阵营凯旋' : '⚔️ 5v5 战绩档案', W * 0.5, 92);
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '600 18px system-ui, sans-serif';
+  ctx.fillText(matchData.reason || '棱镜蛇：星海角斗场', W * 0.5, 138);
+
+  // Team score pill
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+  ctx.fillRect(180, 174, W - 360, 74);
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+  ctx.lineWidth = 1.5;
+  ctx.strokeRect(180, 174, W - 360, 74);
+  ctx.font = '800 34px system-ui, sans-serif';
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillText(`🔵 ${blueKills}`, 310, 212);
+  ctx.fillStyle = '#fde047';
+  ctx.fillText('VS', W * 0.5, 212);
+  ctx.fillStyle = '#f43f5e';
+  ctx.fillText(`${redKills} 🔴`, 590, 212);
+
+  // Highlight hero card
+  ctx.fillStyle = 'rgba(15, 29, 48, 0.9)';
+  ctx.fillRect(54, 276, W - 108, 170);
+  ctx.strokeStyle = hero.main;
+  ctx.lineWidth = 2.5;
+  ctx.strokeRect(54, 276, W - 108, 170);
+
+  ctx.fillStyle = hero.main;
+  ctx.beginPath();
+  ctx.arc(138, 360, 44, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#ffffff';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#f8fafc';
+  ctx.font = '800 28px system-ui, sans-serif';
+  ctx.fillText(`${matchData.playerName || '我'} · ${hero.roleIcon}${hero.name}`, 208, 326);
+  ctx.fillStyle = '#cbd5e1';
+  ctx.font = '600 18px system-ui, sans-serif';
+  ctx.fillText(`终极奥义：${skill.icon || ''}${skill.name || ''}   ${matchData.mvpBadge ? `🏅 本局 ${matchData.mvpBadge}` : ''}`, 208, 364);
+
+  ctx.fillStyle = '#fde047';
+  ctx.font = '800 22px system-ui, sans-serif';
+  ctx.fillText(`K/D/A: ${kills}/${deaths}/${assists}   输出: ${damage}   治疗: ${healing}   蛇长: ${maxLen}节   连杀: ×${maxCombo}`, 208, 406, W - 268);
+
+  // Scoreboard
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = '700 17px system-ui, sans-serif';
+  ctx.fillText('全场 5v5 英雄表现', 60, 484);
+
+  let y = 514;
+  for (let i = 0; i < players.length; i++) {
+    const p = players[i];
+    const pHero = HERO_ROSTER[(p.heroIdx ?? 0) % HERO_ROSTER.length] || DEFAULT_HERO_SKIN;
+    ctx.fillStyle = p.isSelf ? 'rgba(250, 204, 21, 0.16)' : (i & 1 ? 'rgba(255, 255, 255, 0.03)' : 'rgba(15, 23, 42, 0.65)');
+    ctx.fillRect(54, y, W - 108, 46);
+    ctx.textAlign = 'left';
+    ctx.fillStyle = p.team === 0 ? '#7dd3fc' : '#fda4af';
+    ctx.font = '700 17px system-ui, sans-serif';
+    const badge = p.mvpBadge ? ` [${p.mvpBadge}]` : '';
+    ctx.fillText(`${p.team === 0 ? '🔵' : '🔴'} ${p.name || pHero.name} (${pHero.name})${badge}`, 72, y + 23, 410);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = '#fde047';
+    ctx.fillText(`${p.kills || 0}/${p.deaths || 0}/${p.assists || 0} KDA`, 610, y + 23);
+    ctx.fillStyle = '#fda4af';
+    ctx.fillText(`${Math.round(p.damageDealt || 0)}伤`, 735, y + 23);
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText(`${p.length || p.maxLen || 5}节`, 828, y + 23);
+    y += 52;
+  }
+
+  // Footer watermark
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#64748b';
+  ctx.font = '600 15px system-ui, sans-serif';
+  const dur = Math.max(0, Math.round(matchData.durationSec || 0));
+  ctx.fillText(`棱镜蛇 v${APP_VERSION} · 用时 ${Math.floor(dur / 60)}分${dur % 60}秒 · 纯前端零服务器极速对战`, W * 0.5, H - 56);
+
+  return canvas;
+}
+
+export function downloadBattlePoster(matchData, filename = `prism-snake-v${APP_VERSION}.png`) {
+  const canvas = renderBattlePoster(matchData);
+  if (!canvas) return false;
+  const trigger = (url, revoke = false) => {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = filename;
+    document.body?.appendChild?.(a);
+    a.click();
+    a.remove?.();
+    if (revoke && typeof URL !== 'undefined' && URL.revokeObjectURL) {
+      setTimeout(() => URL.revokeObjectURL(url), 1500);
+    }
+  };
+  if (typeof canvas.toBlob === 'function') {
+    canvas.toBlob((blob) => {
+      if (!blob) {
+        if (typeof canvas.toDataURL === 'function') trigger(canvas.toDataURL('image/png'), false);
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      trigger(url, true);
+    }, 'image/png');
+    return true;
+  }
+  if (typeof canvas.toDataURL === 'function') {
+    trigger(canvas.toDataURL('image/png'), false);
+    return true;
+  }
+  return false;
+}

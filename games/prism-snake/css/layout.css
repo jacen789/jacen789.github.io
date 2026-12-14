@@ -1,0 +1,175 @@
+.canvas-frame,
+.mobile-side,
+.joy-pad,
+.skill-pad,
+.boost-btn {
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.app-shell {
+  position: relative;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  container-type: size;
+}
+
+.app-shell[data-state="menu"] .top-bar,
+.app-shell[data-state="menu"] .mobile-side,
+.app-shell[data-state="menu"] .arena-leaderboard,
+.app-shell[data-state="menu"] .hud-hero-bar,
+.app-shell[data-state="gameover"] .top-bar,
+.app-shell[data-state="gameover"] .mobile-side,
+.app-shell[data-state="gameover"] .arena-leaderboard,
+.app-shell[data-state="gameover"] .hud-hero-bar {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.game-layout {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.stage-wrapper {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.canvas-slot {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.canvas-frame {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--bg);
+  border-radius: 0;
+  border: none;
+  overflow: hidden;
+}
+
+#game-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(7, 11, 20, 0.84);
+  backdrop-filter: blur(6px);
+  display: flex;
+  align-items: safe center;
+  justify-content: center;
+  overflow-y: auto;
+  padding: 16px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease;
+  z-index: var(--z-overlay);
+}
+
+.overlay.visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.overlay-card {
+  width: 100%;
+  max-width: 560px;
+  max-height: 100%;
+  overflow-y: auto;
+  background: rgba(16, 24, 41, 0.96);
+  border: 1px solid rgba(148, 163, 184, 0.24);
+  border-radius: 18px;
+  padding: 20px 22px;
+  text-align: center;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.overlay-card h2 {
+  font-size: 1.48rem;
+  margin-bottom: 6px;
+}
+
+.overlay-card.compact {
+  max-width: 420px;
+  border-color: var(--line);
+  border-radius: 24px;
+  background: #0b1928f5;
+  padding: 30px;
+}
+
+.overlay-card.compact .panel-eyebrow {
+  margin: 14px 0 8px;
+}
+
+.overlay-card.compact h2 {
+  font-size: 25px;
+  letter-spacing: -0.03em;
+}
+
+/* Auto-Landscape CSS 90deg Fallback for Touch Devices Held in Portrait */
+html.auto-landscape,
+html.auto-landscape body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  padding: 0;
+}
+
+html.auto-landscape .app-shell {
+  position: fixed;
+  top: 0;
+  left: 100vw;
+  left: 100dvw;
+  width: 100vh;
+  width: 100dvh;
+  height: 100vw;
+  height: 100dvw;
+  max-width: none;
+  transform-origin: 0 0;
+  transform: rotate(90deg);
+  padding: 0;
+}
+
+@media (max-width: 960px), (max-height: 620px) {
+  .overlay {
+    padding: 8px 12px;
+  }
+  .overlay-card {
+    max-width: 520px;
+    padding: 12px 15px;
+    border-radius: 14px;
+  }
+  .overlay-card h2 {
+    font-size: 1.15rem;
+    margin-bottom: 4px;
+  }
+}
+
+@container (max-height: 580px) {
+  .overlay-card.compact {
+    padding: 18px 24px;
+  }
+}
+
+@media (pointer: coarse) {
+  .overlay,
+  .side-panel {
+    backdrop-filter: none;
+  }
+}

@@ -3,64 +3,92 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>PWA应用集合</title>
+    <title>Web 应用集合 · PWA 与网页小游戏</title>
     <style>
         *{margin:0;padding:0;box-sizing:border-box}
         body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);min-height:100vh;color:#333}
         .container{max-width:1200px;margin:0 auto;padding:40px 20px}
-        header{text-align:center;margin-bottom:50px;color:white}
-        h1{font-size:3rem;margin-bottom:20px;text-shadow:2px 2px 4px rgba(0,0,0,0.3)}
-        p{font-size:1.3rem;opacity:0.9;max-width:600px;margin:0 auto}
-        .apps-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:30px;margin-bottom:50px}
+        header{text-align:center;margin-bottom:48px;color:white}
+        h1{font-size:3rem;margin-bottom:16px;text-shadow:2px 2px 4px rgba(0,0,0,0.3)}
+        header p{font-size:1.25rem;opacity:0.9;max-width:640px;margin:0 auto}
+        .section{margin-bottom:52px}
+        .section-title{color:#fff;font-size:1.7rem;margin-bottom:22px;display:flex;align-items:center;gap:10px;text-shadow:1px 1px 3px rgba(0,0,0,.25)}
+        .apps-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:30px}
         .app-card{background:white;border-radius:20px;padding:30px;box-shadow:0 10px 30px rgba(0,0,0,0.2);transition:transform 0.3s ease;text-decoration:none;color:inherit;display:block}
         .app-card:hover{transform:translateY(-5px);box-shadow:0 20px 40px rgba(0,0,0,0.3)}
         .app-icon{width:80px;height:80px;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);border-radius:20px;display:flex;align-items:center;justify-content:center;margin-bottom:20px;font-size:2rem}
-        .app-title{font-size:1.5rem;font-weight:600;margin-bottom:10px;color:#333}
-        .app-description{color:#666;line-height:1.6;margin-bottom:20px}
-        .app-features{list-style:none;margin-bottom:20px}
+        .app-title{font-size:1.45rem;font-weight:600;margin-bottom:10px;color:#333}
+        .app-description{color:#666;line-height:1.6;margin-bottom:16px}
+        .app-features{list-style:none;margin-bottom:18px}
         .app-features li{color:#555;margin-bottom:5px;padding-left:20px;position:relative}
         .app-features li:before{content:"✓";position:absolute;left:0;color:#4CAF50;font-weight:bold}
+        .app-tags{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+        .app-tags span{font-size:.75rem;background:#eef2ff;color:#5b4bd6;padding:4px 10px;border-radius:999px}
         .app-link{display:inline-block;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:white;padding:12px 24px;border-radius:25px;text-decoration:none;font-weight:600;transition:transform 0.2s ease}
-        .app-link:hover{transform:scale(1.05)}
+        .app-card:hover .app-link{transform:scale(1.05)}
         .disabled{opacity:0.6;cursor:default;pointer-events:none}
-        footer{text-align:center;color:white;opacity:0.8;margin-top:50px}
-        @media (max-width:768px){.container{padding:20px 15px}h1{font-size:2.5rem}.apps-grid{grid-template-columns:1fr;gap:20px}}
+        footer{text-align:center;color:white;opacity:0.85;margin-top:40px}
+        footer a{color:#fff}
+        @media (max-width:768px){.container{padding:24px 15px}h1{font-size:2.2rem}.apps-grid{grid-template-columns:1fr;gap:20px}.section-title{font-size:1.4rem}}
     </style>
 </head>
 <body>
     <div class="container">
         <header>
-            <h1>🚀 PWA应用集合</h1>
-            <p>精选的渐进式Web应用，提供原生应用般的体验</p>
+            <h1>🚀 我的 Web 应用集合</h1>
+            <p>PWA 应用与网页小游戏，打开浏览器即玩，无需安装</p>
         </header>
-        
-        <div class="apps-grid">
-            <a href="camera-pwa/" class="app-card">
-                <div class="app-icon">📷</div>
-                <h2 class="app-title">摄像头PWA</h2>
-                <p class="app-description">调用设备摄像头并显示非镜像视角</p>
-                <ul class="app-features">
-                    <li>非镜像视角显示</li>
-                    <li>响应式设计</li>
-                    <li>权限管理</li>
-                    <li>离线缓存</li>
-                </ul>
-                <span class="app-link">立即体验 →</span>
-            </a>
-            
-            <div class="app-card disabled">
-                <div class="app-icon">🔮</div>
-                <h2 class="app-title">更多应用</h2>
-                <p class="app-description">更多精彩的PWA应用正在开发中...</p>
-                <ul class="app-features">
-                    <li>敬请期待</li>
-                </ul>
-                <span class="app-link">即将推出</span>
+
+        <section class="section">
+            <h2 class="section-title">📱 PWA 应用</h2>
+            <div class="apps-grid">
+                <a href="camera-pwa/" class="app-card">
+                    <div class="app-icon">📷</div>
+                    <h3 class="app-title">摄像头 PWA</h3>
+                    <p class="app-description">调用设备摄像头并显示非镜像视角，支持安装到主屏幕与离线使用。</p>
+                    <ul class="app-features">
+                        <li>非镜像视角显示</li>
+                        <li>响应式设计，支持移动端</li>
+                        <li>权限管理与错误处理</li>
+                        <li>PWA 可安装、可离线</li>
+                    </ul>
+                    <span class="app-link">立即体验 →</span>
+                </a>
+                <div class="app-card disabled">
+                    <div class="app-icon">🔮</div>
+                    <h3 class="app-title">更多 PWA</h3>
+                    <p class="app-description">更多精彩的 PWA 应用正在开发中...</p>
+                    <span class="app-link">即将推出</span>
+                </div>
             </div>
-        </div>
-        
+        </section>
+
+        <section class="section">
+            <h2 class="section-title">🎮 网页小游戏</h2>
+            <div class="apps-grid">
+                <a href="games/prism-snake/" class="app-card">
+                    <div class="app-icon">🐍</div>
+                    <h3 class="app-title">棱镜战纪 · 5v5 机甲争霸</h3>
+                    <p class="app-description">10 位五大职业机甲英雄 5v5 对战，支持单人 AI 与 2–10 人实时联机，先达 20 杀获胜。</p>
+                    <div class="app-tags"><span>JavaScript</span><span>5v5 MOBA</span><span>多人联机</span><span>移动端触控</span></div>
+                    <ul class="app-features">
+                        <li>单人 AI 对战 / 多人联机开黑</li>
+                        <li>五职业技能、装备与成长系统</li>
+                        <li>浏览器即开即玩，支持全屏</li>
+                    </ul>
+                    <span class="app-link">开始游戏 →</span>
+                </a>
+                <div class="app-card disabled">
+                    <div class="app-icon">🕹️</div>
+                    <h3 class="app-title">更多小游戏</h3>
+                    <p class="app-description">更多网页小游戏正在整理中，敬请期待...</p>
+                    <span class="app-link">即将推出</span>
+                </div>
+            </div>
+        </section>
+
         <footer>
-            <p>© 2025 PWA应用集合</p>
+            <p>© 2026 Web 应用集合 · <a href="https://github.com/jacen789">GitHub</a></p>
         </footer>
     </div>
 </body>

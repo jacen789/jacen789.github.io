@@ -1,87 +1,71 @@
-# PWA应用集合
+# Web 应用集合（PWA + 网页小游戏）
 
-一个极简的PWA（渐进式Web应用）项目集合，每个应用都提供原生应用般的体验。
+一个极简的 Web 应用项目集合：PWA 应用与网页小游戏都放在同一个仓库，通过 GitHub Pages 直接访问，每个应用 / 游戏都提供独立子目录与原生般的体验。
 
 ## 🎯 应用列表
 
-### 📷 摄像头PWA应用
+### 📱 PWA 应用
+
+#### 摄像头 PWA 应用
 - **功能**: 调用设备摄像头并显示非镜像视角
-- **特性**: 
+- **特性**:
   - 非镜像视角显示（真实视角）
   - 响应式设计，支持移动设备
   - 完整的权限管理和错误处理
-  - PWA支持，可安装到主屏幕
+  - PWA 支持，可安装到主屏幕
 - **访问**: [camera-pwa/](./camera-pwa/)
+
+### 🎮 网页小游戏
+
+#### 棱镜战纪 · 5v5 机甲争霸（prism-snake）
+- **功能**: 10 位五大职业机甲英雄 5v5 对战，支持单人 AI 与 2–10 人实时联机，先达 20 杀获胜
+- **特性**:
+  - 单人 AI 代打 / 多人房间联机开黑
+  - 五职业差异化技能、装备与成长系统
+  - 移动端虚拟摇杆与技能按键，支持全屏
+  - 纯前端实现，浏览器即开即玩
+- **访问**: [games/prism-snake/](./games/prism-snake/)
 
 ## 🚀 项目结构
 
 ```
-├── index.html              # 主页面
-├── README.md              # 项目说明
-└── camera-pwa/            # 摄像头PWA应用
-    ├── index.html         # 摄像头应用主页面
-    ├── styles.css         # 样式文件
-    ├── app.js            # 应用逻辑
-    ├── manifest.json      # PWA清单文件
-    ├── sw.js             # Service Worker
-    └── icons/            # PWA图标文件夹
-        ├── icon-72x72.svg
-        ├── icon-96x96.svg
-        ├── icon-128x128.svg
-        ├── icon-144x144.svg
-        ├── icon-152x152.svg
-        ├── icon-192x192.svg
-        ├── icon-384x384.svg
-        └── icon-512x512.svg
+├── index.html              # 门户首页（PWA + 小游戏卡片导航）
+├── README.md
+├── camera-pwa/             # 摄像头 PWA 应用
+│   ├── index.html
+│   ├── styles.css
+│   ├── app.js
+│   ├── manifest.json
+│   ├── sw.js
+│   └── icons/
+└── games/                  # 网页小游戏集合（每个游戏一个子目录）
+    ├── README.md
+    └── prism-snake/        # 棱镜战纪
+        ├── index.html
+        ├── css/
+        ├── js/
+        ├── vendor/
+        └── manifest.webmanifest
 ```
 
-## 📱 PWA特性
+## 📝 新增小游戏
 
-- **可安装**: 支持添加到设备主屏幕
-- **离线使用**: Service Worker提供离线缓存
-- **响应式**: 适配各种设备尺寸
-- **原生体验**: 像原生应用一样运行
+1. 在 `games/` 下新建 `<英文短名>/` 目录，放入 `index.html` 及相关资源；
+2. 资源全部使用相对路径（`./`、`../`），避免写死根路径；
+3. 在根 `index.html` 的「🎮 网页小游戏」分区添加卡片；
+4. 提交推送到 `main`，GitHub Pages 自动部署。
 
 ## 🛠️ 技术栈
 
-- **前端**: HTML5, CSS3, JavaScript (ES6+)
+- **前端**: HTML5, CSS3, JavaScript (ES6+ Modules)
 - **PWA**: Service Worker, Web App Manifest
-- **摄像头**: WebRTC getUserMedia API
-- **样式**: CSS Grid, Flexbox, 响应式设计
+- **小游戏**: Canvas、原生 JS、PeerJS（联机）
+- **部署**: GitHub Pages（main 分支根目录）
 
 ## 🌐 浏览器支持
 
-- Chrome 60+
-- Firefox 55+
-- Safari 11+
-- Edge 79+
-
-## 📝 使用说明
-
-1. 在HTTPS环境下访问应用
-2. 选择想要使用的PWA应用
-3. 按照应用内的指引进行操作
-4. 可以安装为PWA应用使用
-
-## 🔧 开发说明
-
-### 📁 文件分离
-项目采用模块化设计，将代码分离到不同文件：
-- **HTML** - 页面结构和内容
-- **CSS** - 样式和布局
-- **JavaScript** - 应用逻辑和交互
-
-### 🎯 代码组织
-- **styles.css** - 包含所有样式定义，支持响应式设计
-- **app.js** - 包含CameraApp类和所有应用逻辑
-- **index.html** - 简洁的HTML结构，引用外部资源
-
-### 🚀 PWA功能
-每个PWA应用都是独立的，包含完整的PWA功能：
-- Service Worker用于离线缓存
-- Web App Manifest定义应用元数据
-- 响应式设计适配各种设备
-- 完整的错误处理和用户体验
+- Chrome 60+ / Edge 79+ / Firefox 55+ / Safari 11+
+- 移动端建议使用最新版 Chrome / Safari 以获得最佳触控与全屏体验
 
 ## 📄 许可证
 

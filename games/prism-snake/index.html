@@ -1,0 +1,507 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="application-version" content="84" />
+  <meta name="theme-color" content="#070b14" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>棱镜战纪：5v5 机甲争霸 — 阵营自选 · 多人联机</title>
+  <meta name="description" content="棱镜战纪：5v5 机甲英雄争霸。10 位五大职业紧凑机甲英雄 5v5 平等组队对抗，支持五职业差异化普攻三环、单人与 2-10 人实时联机开黑，先达 20 杀获胜。" />
+  <link rel="manifest" href="manifest.webmanifest?v=84" />
+  <link rel="stylesheet" href="css/tokens.css?v=84" />
+  <link rel="stylesheet" href="css/layout.css?v=84" />
+  <link rel="stylesheet" href="css/hud.css?v=84" />
+  <link rel="stylesheet" href="css/lobby.css?v=84" />
+  <link rel="stylesheet" href="css/multiplayer.css?v=84" />
+</head>
+<body>
+  <div class="app-shell" data-state="menu">
+    <!-- Top Floating Header: Honor of Kings Slim Top-Center Scoreboard & Compact Top-Right Utility Strip -->
+    <header class="top-bar">
+      <div class="hud-strip inferno-hud" id="hud-strip" role="button" tabindex="0" aria-label="点击展开或收起 5v5 战绩面板" title="点击或按 Tab 查看 5v5 战绩面板">
+        <div class="stat-pill hok-score-pill">
+          <span class="pill-row">
+            <strong id="hud-team-score">🔵 0 : 0 🔴</strong>
+          </span>
+          <small class="sub-val">先达 20 杀胜 · 战绩 ▾</small>
+        </div>
+        <div class="stat-pill hok-kd-pill" id="pill-slays">
+          <span class="pill-row">
+            <span class="label">⚔️</span>
+            <strong id="hud-score">0 杀 · 0 死</strong>
+          </span>
+          <small id="hud-decay" class="decay-val"></small>
+          <span id="hud-slays-label" hidden>连杀</span>
+          <strong id="hud-slays" hidden>×0</strong>
+          <small id="hud-best" hidden></small>
+        </div>
+      </div>
+      <nav class="top-actions" aria-label="游戏控制">
+        <span id="wake-status" class="wake-status" role="status" hidden></span>
+        <button id="btn-leave-duel" class="icon-btn" hidden>退出房间</button>
+        <button id="btn-ai" class="icon-btn ai-btn" title="AI 代打托管 (T)" aria-label="AI 代打">🤖<span class="btn-label"> AI</span></button>
+        <button id="btn-pause" class="icon-btn" title="暂停 / 继续 (P)" aria-label="暂停或继续">⏸<span class="btn-label"> 暂停</span></button>
+        <details class="arena-settings" id="arena-settings">
+          <summary class="icon-btn" title="更多控制与设置" aria-label="更多设置">⚙</summary>
+          <div class="toolbar-popover">
+            <div class="panel-eyebrow">战局控制</div>
+            <button id="btn-lb-open" class="icon-btn" title="5v5 实时战绩 (Tab)" aria-label="打开战绩面板">📊<span class="btn-label"> 战绩</span></button>
+            <button id="btn-speed" class="icon-btn" title="切换游戏速度 (V)" aria-label="游戏速度">⚡<span class="btn-label"> 1.0×</span></button>
+            <button id="btn-sound" class="icon-btn" title="音效开关 (M)" aria-label="音效开关">🔊<span class="btn-label"> 音效</span></button>
+            <button id="btn-bgm" class="icon-btn" title="背景音乐开关 (B)" aria-label="背景音乐开关">🎵<span class="btn-label"> 音乐</span></button>
+            <button id="btn-fullscreen" class="icon-btn" data-fullscreen-toggle title="切换全屏" aria-label="切换全屏">⛶<span class="btn-label"> 全屏</span></button>
+            <button id="btn-restart" class="icon-btn restart-action" title="重新开始 (R)" aria-label="重新开始">↻<span class="btn-label"> 重开</span></button>
+          </div>
+        </details>
+      </nav>
+    </header>
+
+    <!-- Main Full-Viewport Arena -->
+    <main class="game-layout" id="game-layout">
+      <!-- Center Fullscreen Canvas Stage -->
+      <section class="stage-wrapper" id="stage-wrapper">
+        <div class="canvas-slot" id="canvas-slot">
+          <div class="canvas-frame">
+            <canvas id="game-canvas" width="1600" height="900"></canvas>
+            <div id="hud-kill-feed" class="hud-kill-feed" aria-live="polite" aria-atomic="false"></div>
+            <div id="hud-ai-status" class="hud-ai-status" hidden>
+              <span id="hud-ai-reason">🤖 AI 托管中</span>
+              <button type="button" id="btn-ai-stance" class="ai-stance-btn" title="切换 AI 策略 (Y)">⚖️ 均衡</button>
+            </div>
+
+            <!-- Start Overlay: Honor of Kings Style Mobile-First 10-Hero Selection Stage -->
+            <div id="overlay-start" class="overlay visible">
+              <div class="overlay-card launch-card moba-select">
+                <!-- Top Bar: Brand + Team Toggle -->
+                <header class="moba-header">
+                  <div class="launch-brand">
+                    <span class="brand-prism">◇</span>
+                    <div><span>棱镜战纪</span><small>5v5 MECHA ARENA</small></div>
+                  </div>
+                  <div class="solo-team-row" id="solo-team-row">
+                    <button type="button" id="btn-lobby-fullscreen" class="career-btn" data-fullscreen-toggle title="进入或退出全屏" aria-label="切换全屏">⛶ 全屏</button>
+                    <button type="button" id="btn-career" class="career-btn" title="查看生涯档案与成就">🏅 生涯档案</button>
+                    <span class="solo-team-label">阵营</span>
+                    <div class="solo-team-btns" role="group" aria-label="选择出战阵营">
+                      <button type="button" id="solo-team-blue" class="solo-team-btn blue active" aria-pressed="true">🔵 蓝队</button>
+                      <button type="button" id="solo-team-red" class="solo-team-btn red" aria-pressed="false">🔴 红队</button>
+                    </div>
+                  </div>
+                </header>
+
+                <!-- Center Split: Left 5x2 All-Hero Portrait Wall / Right Unified Hero Showcase & Skill Kit -->
+                <div class="moba-stage">
+                  <div class="moba-left">
+                    <div class="moba-left-intro">
+                      <div class="launch-eyebrow"><span></span> 紧凑机甲英雄 · 五职业普攻三环 · 通用恢复 · 先达 20 杀胜</div>
+                      <h2>选择出战机甲 <em>· 5v5 制霸</em></h2>
+                    </div>
+                    <div id="hero-roster-grid" class="hero-roster-grid" role="radiogroup" aria-label="选择出战英雄"></div>
+                  </div>
+
+                  <div class="moba-right">
+                    <div id="hero-spotlight" class="hero-spotlight">
+                      <div class="hero-stage-banner">
+                        <div class="launch-art moba-art" aria-hidden="true">
+                          <div class="art-orbit orbit-one"></div><div class="art-orbit orbit-two"></div>
+                          <svg id="hero-showcase-svg" viewBox="40 16 320 208" class="hero-snake">
+                            <defs>
+                              <linearGradient id="hero-body" x1="0" y1="0" x2="1" y2="1"><stop id="hero-body-stop-start" stop-color="#bae6fd"/><stop id="hero-body-stop-end" offset="1" stop-color="#0369a1"/></linearGradient>
+                              <radialGradient id="hero-head"><stop id="hero-head-stop-start" stop-color="#e8fcff"/><stop id="hero-head-stop-end" offset="1" stop-color="#38bdf8"/></radialGradient>
+                              <filter id="hero-glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="10"/></filter>
+                            </defs>
+                            <circle id="hero-glow-path" cx="200" cy="120" r="64" fill="none" stroke="#38bdf8" stroke-width="18" opacity=".20" filter="url(#hero-glow)"/>
+                            <g fill="none" stroke-linecap="round">
+                              <circle id="hero-ring-outer" cx="200" cy="120" r="76" stroke="#38bdf8" stroke-width="1.8" stroke-dasharray="10 8" opacity=".55"/>
+                              <circle id="hero-ring-inner" cx="200" cy="120" r="56" stroke="#bae6fd" stroke-width="1.6" stroke-dasharray="16 9" opacity=".72"/>
+                            </g>
+                            <g id="hero-class-fx"></g>
+                            <g id="hero-body-scales"></g>
+                            <g id="hero-head-group"></g>
+                          </svg>
+                          <span id="launch-art-name" hidden>冰霜幻蛟</span>
+                        </div>
+                        <div class="hero-stage-info">
+                          <div class="hero-spot-head">
+                            <strong id="hero-spot-name">冰霜幻蛟</strong>
+                            <span id="hero-spot-role" class="hero-role-pill">🔮 法师</span>
+                          </div>
+                          <p id="hero-spot-title" class="hero-spot-title">绝对零度 · 减速压制</p>
+                          <div class="hero-spot-badges">
+                            <span id="hero-spot-hp" class="hero-hp-badge">❤️ 170 HP · +7/级</span>
+                            <span id="hero-spot-skill" class="hero-spot-skill">❄️ 极寒领域</span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <div id="hero-skill-orbs" class="hero-skill-orbs" role="tablist" aria-label="英雄三技能预览">
+                        <button type="button" class="hero-skill-orb active" data-skill-slot="0" role="tab" aria-selected="true">
+                          <span class="skill-orb-ring">
+                            <span class="skill-orb-icon" id="hero-orb-q-icon">🧊</span>
+                            <span class="skill-orb-cd" id="hero-orb-q-cd">7.5s</span>
+                          </span>
+                          <span class="skill-orb-slot">1技能</span>
+                          <span class="skill-orb-name" id="hero-orb-q-name">冰锥散射</span>
+                        </button>
+                        <button type="button" class="hero-skill-orb" data-skill-slot="1" role="tab" aria-selected="false">
+                          <span class="skill-orb-ring">
+                            <span class="skill-orb-icon" id="hero-orb-e-icon">💠</span>
+                            <span class="skill-orb-cd" id="hero-orb-e-cd">13.5s</span>
+                          </span>
+                          <span class="skill-orb-slot">2技能</span>
+                          <span class="skill-orb-name" id="hero-orb-e-name">寒冰新星</span>
+                        </button>
+                        <button type="button" class="hero-skill-orb is-ult" data-skill-slot="2" role="tab" aria-selected="false">
+                          <span class="skill-orb-ring">
+                            <span class="skill-orb-icon" id="hero-orb-f-icon">❄️</span>
+                            <span class="skill-orb-cd" id="hero-orb-f-cd">21s</span>
+                          </span>
+                          <span class="skill-orb-slot">大招</span>
+                          <span class="skill-orb-name" id="hero-orb-f-name">极寒领域</span>
+                        </button>
+                      </div>
+
+                      <div class="hero-kit-list" data-active-slot="0">
+                        <div class="hero-kit-row active" data-skill-slot="0">
+                          <div class="hero-kit-hdr"><strong id="hero-kit-q-name">Q 1技能</strong><span id="hero-kit-q-tag" class="kit-tag"></span><span id="hero-kit-q-meta" class="kit-meta"></span></div>
+                          <span id="hero-kit-q-desc"></span>
+                        </div>
+                        <div class="hero-kit-row" data-skill-slot="1">
+                          <div class="hero-kit-hdr"><strong id="hero-kit-e-name">E 2技能</strong><span id="hero-kit-e-tag" class="kit-tag"></span><span id="hero-kit-e-meta" class="kit-meta"></span></div>
+                          <span id="hero-kit-e-desc"></span>
+                        </div>
+                        <div class="hero-kit-row" data-skill-slot="2">
+                          <div class="hero-kit-hdr"><strong id="hero-kit-f-name">F 终极技</strong><span id="hero-kit-f-tag" class="kit-tag"></span><span id="hero-kit-f-meta" class="kit-meta"></span></div>
+                          <span id="hero-kit-f-desc"></span>
+                        </div>
+                      </div>
+
+                      <p id="hero-spot-growth" class="hero-spot-growth"></p>
+                      <div class="hero-spot-milestones">
+                        <div><span class="evo-tag evo-2">⭐ 2阶</span><span id="hero-spot-ms-2"></span></div>
+                        <div><span class="evo-tag evo-3">🌟 3阶</span><span id="hero-spot-ms-3"></span></div>
+                        <div><span class="evo-tag evo-4">🔥 4阶</span><span id="hero-spot-ms-4"></span></div>
+                        <div><span class="evo-tag evo-5">👑 5阶</span><span id="hero-spot-ms-5"></span></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Bottom Action Dock -->
+                <footer class="moba-footer">
+                  <p class="launch-note">5 蓝 vs 5 红全职业均衡 · 同队无伤 · 通用 💚 恢复 · 阵亡立即复活</p>
+                  <div class="start-actions">
+                    <button id="btn-start-ai" class="secondary-btn">🤖 AI 代打</button>
+                    <button id="btn-multiplayer" class="secondary-btn">联机开黑 (2–10人) ↗</button>
+                    <button id="btn-start" class="primary-btn"><span>开始 5v5 对战</span><span class="kbd-hint">Enter</span></button>
+                  </div>
+                </footer>
+              </div>
+            </div>
+
+            <div id="overlay-duel" class="overlay" role="dialog" aria-modal="true" aria-labelledby="duel-title">
+              <div class="overlay-card duel-card" data-view="lobby">
+                <div class="duel-heading"><span class="panel-eyebrow">PRISM / DUEL</span><button id="duel-back" class="icon-btn">返回首页</button></div>
+                <h2 id="duel-title">5v5 组队开黑</h2>
+                <p id="duel-status" role="status" aria-live="polite">输入任意房间号（如 8888），好友输同号即可开黑，全员准备后 5v5 开战。</p>
+                <section id="duel-result" class="duel-result" hidden>
+                  <div class="duel-result-top">
+                    <span id="duel-result-badge" class="badge"></span>
+                    <div class="duel-result-meta">
+                      <span id="duel-sync-state" class="duel-sync-state">⏳ 正在同步战绩…</span>
+                      <span id="duel-result-time" class="duel-result-time"></span>
+                      <button id="duel-poster-btn" type="button" class="icon-btn">📸 战报图</button>
+                      <button id="duel-edit-profile" type="button" class="icon-btn duel-edit-btn">改名/换英雄</button>
+                    </div>
+                  </div>
+                  <div id="duel-scoreboard" class="duel-scoreboard"></div>
+                  <div id="duel-stats-body" class="duel-stats-table"></div>
+                </section>
+                <div class="duel-profile">
+                  <div class="duel-name-row">
+                    <label for="duel-name">你的昵称</label>
+                    <input id="duel-name" autocomplete="off" spellcheck="false" maxlength="12" placeholder="输入昵称（默认：玩家）">
+                  </div>
+                  <div class="duel-color-row">
+                    <span>选择出战英雄（按 5 大职业分栏）</span>
+                    <div id="duel-colors" class="duel-swatches" role="radiogroup" aria-label="选择出战英雄"></div>
+                  </div>
+                  <div class="duel-mode-row" id="duel-mode-row">
+                    <span>选择你的阵营（同阵营队友职业不重复）</span>
+                    <div class="duel-mode-btns">
+                      <button type="button" id="duel-join-blue" class="role-tab-btn duel-faction-btn blue active">🔵 加入蓝队</button>
+                      <button type="button" id="duel-join-red" class="role-tab-btn duel-faction-btn red">🔴 加入红队</button>
+                      <button type="button" id="duel-mode-vs" class="role-tab-btn active" hidden>⚔️ 5v5 对抗</button>
+                      <button type="button" id="duel-mode-coop" class="role-tab-btn" hidden>🤝 5v5 组队开黑</button>
+                    </div>
+                  </div>
+                </div>
+                <div id="duel-connect">
+                  <form id="duel-join-form" class="duel-join">
+                    <label for="duel-room">好友输入相同房间号即可自动匹配</label>
+                    <div><input id="duel-room" autocomplete="off" spellcheck="false" maxlength="512" placeholder="输入任意房间号，如 8888 / 666 或粘贴链接"><button id="duel-paste" type="button" class="secondary-btn">粘贴</button><button id="duel-join" type="submit" class="primary-btn">进入房间</button></div>
+                  </form>
+                  <div class="duel-connect-actions">
+                    <button id="duel-create" type="button" class="secondary-btn">🎲 随机生成房间</button>
+                    <button id="duel-retry" type="button" class="secondary-btn" hidden>重连上次房间</button>
+                  </div>
+                </div>
+                <div id="duel-invite" hidden>
+                  <div class="duel-invite-grid">
+                    <div class="duel-invite-info">
+                      <div class="duel-code-row">
+                        <span class="duel-code-label">当前房间号</span>
+                        <div class="duel-code-pill">
+                          <strong id="duel-code"></strong>
+                          <button id="duel-copy-code" type="button" class="secondary-btn">复制房间号</button>
+                          <button id="duel-cancel-wait" type="button" class="secondary-btn">换房间号</button>
+                        </div>
+                      </div>
+                      <label for="duel-link">邀请链接（保持本页打开）</label>
+                      <div class="duel-copy">
+                        <input id="duel-link" readonly>
+                        <button id="duel-copy" type="button" class="secondary-btn">复制链接</button>
+                        <button id="duel-share" type="button" class="secondary-btn" hidden>分享</button>
+                      </div>
+                    </div>
+                    <div id="duel-qr" class="duel-qr" aria-label="扫码加入房间二维码"></div>
+                  </div>
+                </div>
+                <div id="duel-rules-bar" class="duel-rules-bar" hidden>
+                  <label class="duel-rule-item">胜场目标
+                    <select id="duel-rule-kills">
+                      <option value="15">15 杀快战</option>
+                      <option value="20" selected>20 杀标准</option>
+                      <option value="30">30 杀酣战</option>
+                    </select>
+                  </label>
+                  <label class="duel-rule-check">
+                    <input type="checkbox" id="duel-rule-ai" checked />
+                    <span>允许 AI 托管</span>
+                  </label>
+                  <span id="duel-rules-summary" class="duel-rules-summary">20 杀胜 · 允许 AI</span>
+                </div>
+                <p id="duel-host-hint" class="duel-host-hint" hidden></p>
+                <div id="duel-teams-board" class="duel-teams-board" hidden>
+                  <div class="duel-team-col blue">
+                    <div class="duel-team-hdr"><strong>🔵 蓝队阵营</strong><span id="duel-blue-count">0/5</span></div>
+                    <div id="duel-blue-roles" class="duel-role-strip"></div>
+                    <div id="duel-blue-list" class="duel-team-list"></div>
+                  </div>
+                  <div class="duel-team-col red">
+                    <div class="duel-team-hdr"><strong>🔴 红队阵营</strong><span id="duel-red-count">0/5</span></div>
+                    <div id="duel-red-roles" class="duel-role-strip"></div>
+                    <div id="duel-red-list" class="duel-team-list"></div>
+                  </div>
+                </div>
+                <div id="duel-emotes" class="duel-emotes" hidden aria-label="快捷表情"></div>
+                <div id="duel-emote-toast" class="duel-emote-toast" hidden></div>
+                <div id="duel-players" class="duel-players" hidden><span id="duel-me">你 · 未准备</span><span id="duel-other">好友 · 未准备</span></div>
+                <button id="duel-ready" class="primary-btn" hidden>准备对战</button>
+              </div>
+            </div>
+
+            <!-- Pause Floating Bar (non-blocking) -->
+            <div id="overlay-pause" class="overlay overlay-pause-bar">
+              <div class="pause-pill">
+                <span class="pause-pill-text">已暂停 · 先达 20 杀胜 · 阵亡即复活</span>
+                <div class="pause-pill-actions">
+                  <button id="btn-resume" class="pause-resume-btn" type="button">▶ 继续<span class="kbd-hint"> (P)</span></button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Game Over Overlay -->
+            <div id="overlay-gameover" class="overlay">
+              <div class="overlay-card compact">
+                <div class="badge" id="gameover-reason">5v5 阵营结算</div>
+                <p class="panel-eyebrow">5v5 阵营结算</p>
+                <h2>团队胜利！星海已被你们征服。</h2>
+                <p id="go-team-summary" class="go-team-summary"></p>
+                <div class="summary-grid">
+                  <div><span>阵营比分</span><strong id="go-score">🔵 0 : 0 🔴</strong></div>
+                  <div><span>最终蛇长</span><strong id="go-length">5</strong></div>
+                  <div><span>个人战绩</span><strong id="go-slays">0/0/0</strong></div>
+                  <div><span>最高连杀</span><strong id="go-chain">×0</strong></div>
+                </div>
+                <div id="go-mvp-table" class="go-mvp-table"></div>
+                <p id="go-new-best" class="new-best hidden">🏆 刷新个人最高击杀！</p>
+                <div class="go-actions">
+                  <button id="btn-play-again" class="primary-btn">再来一局<span class="kbd-hint"> (Enter / R)</span></button>
+                  <button id="btn-go-poster" class="secondary-btn" type="button">📸 保存战报图</button>
+                  <button id="btn-back-menu" class="secondary-btn" type="button">返回主页</button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div id="overlay-career" class="overlay hidden" aria-hidden="true">
+            <div class="career-card">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;">
+                <div>
+                  <h2 style="margin:0;font-size:18px;color:#fde68a;">🏆 生涯档案与成就</h2>
+                  <p style="margin:3px 0 0;font-size:11px;color:var(--muted);">纯本地保存 · 可导出离线迁移码跨设备备份</p>
+                </div>
+                <button id="btn-career-close" class="secondary-btn" type="button">关闭</button>
+              </div>
+              <div id="career-stats" class="career-stats-grid"></div>
+              <div style="font-size:12px;font-weight:700;color:#cbd5e1;margin-top:4px;">成就墙</div>
+              <div id="career-achievements" class="career-ach-grid"></div>
+              <div class="career-transfer">
+                <div style="font-size:11px;color:var(--muted);">战绩同步码（无服务器纯前端导出 / 导入）</div>
+                <div class="career-transfer-row">
+                  <input id="career-code-input" type="text" placeholder="点击导出生成 PS1-... 同步码，或在此粘贴同步码导入" autocomplete="off" />
+                  <button id="btn-career-export" class="secondary-btn" type="button">导出</button>
+                  <button id="btn-career-import" class="primary-btn" type="button">导入</button>
+                </div>
+                <div id="career-transfer-status" style="font-size:11px;color:#93c5fd;min-height:15px;"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Honor of Kings Centered 5v5 Scoreboard Modal (Collapsed by default; tap top score / 📊 / Tab to toggle) -->
+      <aside class="arena-leaderboard" id="arena-leaderboard" aria-label="实时战绩排行榜">
+        <div class="lb-panel" id="lb-panel">
+          <div class="lb-topbar">
+            <span id="lb-team-score" class="lb-team-score">🔵 我方 0 : 0 敌方 🔴</span>
+            <span class="lb-goal-hint">先达 20 杀获胜</span>
+            <button type="button" id="btn-lb-toggle" class="lb-toggle-btn" aria-expanded="false" title="关闭战绩面板 (Tab / Esc)">✕</button>
+          </div>
+          <div id="lb-body" class="lb-body"></div>
+        </div>
+      </aside>
+
+      <!-- Bottom-Center Honor of Kings Hero Status & Segmented HP Bar (non-blocking) -->
+      <div class="hud-hero-bar" id="hud-hero-bar" aria-label="当前英雄血量与成长状态">
+        <div class="hero-bar-meta">
+          <span class="hero-bar-identity">
+            <span id="hud-hero-dot" class="hero-bar-dot"></span>
+            <strong id="hud-snake-name">冰霜幻蛟</strong>
+            <span id="hud-tier-badge" class="hero-tier-badge">1阶1级</span>
+          </span>
+          <span class="hero-bar-right">
+            <span id="hud-recover-tag" class="hero-recover-tag" hidden>💚 恢复中</span>
+            <span class="hero-len-pill">⚡ <strong id="hud-length" class="accent-gold">5 / 200</strong></span>
+          </span>
+        </div>
+        <div class="hud-hp-track">
+          <div id="hud-hp-fill" class="hud-hp-fill"></div>
+          <div class="hud-hp-segments" aria-hidden="true"></div>
+          <strong id="hud-hp-text" class="hud-hp-text">170 / 170</strong>
+        </div>
+      </div>
+
+      <!-- Floating Bottom-Left 360° Joystick -->
+      <div class="mobile-side mobile-left" id="mobile-left">
+        <div class="joy-pad" id="joy-pad" aria-label="左下角浮动摇杆触控区">
+          <div class="joy-idle-guide" id="joy-idle-guide" aria-hidden="true">
+            <span class="joy-guide-arrow up" data-guide-dir="up">▲</span>
+            <span class="joy-guide-arrow left" data-guide-dir="left">◀</span>
+            <span class="joy-guide-center" id="joy-guide-center">🕹️ 360°</span>
+            <span class="joy-guide-arrow right" data-guide-dir="right">▶</span>
+            <span class="joy-guide-arrow down" data-guide-dir="down">▼</span>
+          </div>
+          <div class="joy-base" id="joy-base" aria-hidden="true">
+            <div class="joy-beam" id="joy-beam"></div>
+            <span class="joy-dir up" data-joy-dir="up">▲</span>
+            <span class="joy-dir left" data-joy-dir="left">◀</span>
+            <span class="joy-dir right" data-joy-dir="right">▶</span>
+            <span class="joy-dir down" data-joy-dir="down">▼</span>
+            <div class="joy-knob" id="joy-knob"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Honor of Kings Ergonomic Right-Thumb Skill Arc (Recover + Q / E / F clockwise fan) -->
+      <div class="mobile-side mobile-right" id="mobile-right">
+        <div class="skill-arc-guide" aria-hidden="true"></div>
+        <div class="skill-pad phase-pad recover-pad skill-slot-recover">
+          <button type="button" class="boost-btn phase-btn recover-btn" id="btn-recover" aria-label="恢复（H）：就绪" title="H 通用恢复：瞬回 +28 血并持续回血 3.5 秒，同时解除减速（16s 冷却）">
+            <span class="skill-keycap keycap-recover" aria-hidden="true">H</span>
+            <svg class="boost-ring-svg" viewBox="0 0 120 120" aria-hidden="true">
+              <circle class="boost-ring-bg" cx="60" cy="60" r="52"></circle>
+              <circle class="boost-ring-fill" id="recover-ring-fill" cx="60" cy="60" r="52"></circle>
+            </svg>
+            <span class="boost-core">
+              <span class="boost-icon hero-skill-emoji" id="recover-icon" aria-hidden="true">💚</span>
+              <span class="boost-title" id="recover-title">恢复</span>
+              <span class="boost-pct" id="recover-status">就绪</span>
+            </span>
+          </button>
+        </div>
+        <div class="skill-pad phase-pad tactical-pad skill-slot-q">
+          <button type="button" class="boost-btn phase-btn tactical-btn" id="btn-skill-1" aria-label="1技能（Q）：就绪" title="Q 释放 1 技能（7-9.5s 冷却）">
+            <span class="skill-keycap" aria-hidden="true">Q</span>
+            <svg class="boost-ring-svg" viewBox="0 0 120 120" aria-hidden="true">
+              <circle class="boost-ring-bg" cx="60" cy="60" r="52"></circle>
+              <circle class="boost-ring-fill" id="skill1-ring-fill" cx="60" cy="60" r="52"></circle>
+            </svg>
+            <span class="boost-core">
+              <span class="boost-icon hero-skill-emoji" id="skill1-icon" aria-hidden="true">🧊</span>
+              <span class="boost-title" id="skill1-title">1技能</span>
+              <span class="boost-pct" id="skill1-status">就绪</span>
+            </span>
+          </button>
+        </div>
+        <div class="skill-pad phase-pad tactical-pad skill-slot-e">
+          <button type="button" class="boost-btn phase-btn tactical-btn" id="btn-skill-2" aria-label="2技能（E）：就绪" title="E 释放 2 技能（12.5-15s 冷却）">
+            <span class="skill-keycap" aria-hidden="true">E</span>
+            <svg class="boost-ring-svg" viewBox="0 0 120 120" aria-hidden="true">
+              <circle class="boost-ring-bg" cx="60" cy="60" r="52"></circle>
+              <circle class="boost-ring-fill" id="skill2-ring-fill" cx="60" cy="60" r="52"></circle>
+            </svg>
+            <span class="boost-core">
+              <span class="boost-icon hero-skill-emoji" id="skill2-icon" aria-hidden="true">💠</span>
+              <span class="boost-title" id="skill2-title">2技能</span>
+              <span class="boost-pct" id="skill2-status">就绪</span>
+            </span>
+          </button>
+        </div>
+        <div class="skill-pad phase-pad skill-slot-f">
+          <button type="button" class="boost-btn phase-btn ult-btn" id="btn-phase" aria-label="终极技能（F）：就绪" title="F 释放所选英雄的终极技能（19-24s 冷却）">
+            <span class="skill-keycap keycap-ult" aria-hidden="true">F</span>
+            <svg class="boost-ring-svg" viewBox="0 0 120 120" aria-hidden="true">
+              <circle class="boost-ring-bg" cx="60" cy="60" r="52"></circle>
+              <circle class="boost-ring-fill" id="phase-ring-fill" cx="60" cy="60" r="52"></circle>
+            </svg>
+            <span class="boost-core">
+              <span class="boost-icon hero-skill-emoji" id="phase-icon" aria-hidden="true">❄️</span>
+              <span class="boost-title" id="phase-title">极寒领域</span>
+              <span class="boost-pct" id="phase-status">就绪</span>
+            </span>
+          </button>
+        </div>
+        <div class="skill-pad phase-pad attack-pad skill-slot-aa">
+          <button type="button" class="boost-btn phase-btn attack-btn" id="btn-attack" aria-label="普攻（J / 左键）：就绪" title="J 或 鼠标左键普攻（支持长按连发，第3击强化）">
+            <span class="skill-keycap keycap-aa" aria-hidden="true">J</span>
+            <svg class="boost-ring-svg" viewBox="0 0 120 120" aria-hidden="true">
+              <circle class="boost-ring-bg" cx="60" cy="60" r="52"></circle>
+              <circle class="boost-ring-fill" id="attack-ring-fill" cx="60" cy="60" r="52"></circle>
+            </svg>
+            <span class="boost-core">
+              <span class="boost-icon hero-skill-emoji" id="attack-icon" aria-hidden="true">⚔️</span>
+              <span class="boost-title" id="attack-title">普攻</span>
+              <span class="aa-combo-pips" id="attack-pips" aria-hidden="true">
+                <span class="aa-combo-pip"></span>
+                <span class="aa-combo-pip"></span>
+                <span class="aa-combo-pip"></span>
+              </span>
+            </span>
+          </button>
+        </div>
+        <div id="skill-cancel-zone" class="skill-cancel-zone" aria-hidden="true">
+          <span class="cancel-x">✕</span>
+          <span class="cancel-label">取消施法</span>
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="js/main.js?v=84"></script>
+</body>
+</html>
