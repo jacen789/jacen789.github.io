@@ -1,6 +1,6 @@
-# 机甲峡谷：5v5 英雄争霸（Mecha Canyon）
+# 星核竞技场：5v5 英雄争霸（Star Core Arena）
 
-[打开网页，立即游玩](https://jacen789.github.io/games/mecha-canyon/)
+[打开网页，立即游玩](https://jacen789.github.io/games/star-core-arena/)
 
 零构建原生 **ES Module (v81)** Canvas MOBA 机甲竞技游戏，支持电脑与手机自适应横屏。**血量系统取消一级必杀 · 快节奏上限 200 节 · 默认 20 杀获胜（联机可调 15/20/30 杀）· 战术草丛与星核争夺 · 纯前端零服务器生涯系统**。
 

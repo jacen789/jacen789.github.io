@@ -13,4 +13,4 @@
 
 ## 现有游戏
 
-- [mecha-canyon](./mecha-canyon/) — 机甲峡谷：5v5 机甲争霸（单人 AI / 2–10 人联机）
+- [star-core-arena](./star-core-arena/) — 星核竞技场：5v5 机甲争霸（单人 AI / 2–10 人联机）

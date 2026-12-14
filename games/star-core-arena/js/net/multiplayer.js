@@ -237,7 +237,7 @@ export class MultiplayerController {
     on('duel-share', 'onclick', async () => {
       try {
         await navigator.share({
-          title: '机甲峡谷：5v5 组队邀请',
+          title: '星核竞技场：5v5 组队邀请',
           text: `房间码 ${this.code}`,
           url: $('duel-link')?.value || '',
         });
@@ -607,7 +607,7 @@ export class MultiplayerController {
       link.hash = 'room=' + code;
       this.lobby.showInvite(code, link.href);
     } else {
-      this.lobby.showInvite(code, `https://mecha-canyon.invalid/#room=${code}`);
+      this.lobby.showInvite(code, `https://star-core-arena.invalid/#room=${code}`);
     }
     this.status(
       mode === 'auto'
