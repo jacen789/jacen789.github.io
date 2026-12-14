@@ -887,13 +887,19 @@ export class MultiplayerController {
     // wins stays team-indexed [BlueWins, RedWins]; 2P host swap only changes host slot, not team affiliation
     this.hostKills = prevK1;
     if (this.match && this.match.phase === 'over') {
-      if (this.match.winner === 0) this.match.winner = 1;
-      else if (this.match.winner === 1) this.match.winner = 0;
+      if (!this.match.isTeamWin) {
+        if (this.match.winner === 0) this.match.winner = 1;
+        else if (this.match.winner === 1) this.match.winner = 0;
+      }
       if (Array.isArray(this.match.summary?.players) && this.match.summary.players.length === 2) {
         this.match.summary.players = [
           { ...this.match.summary.players[1], id: 0 },
           { ...this.match.summary.players[0], id: 1 },
         ];
+        if (this.match.summary.mvpId === 0) this.match.summary.mvpId = 1;
+        else if (this.match.summary.mvpId === 1) this.match.summary.mvpId = 0;
+        if (this.match.summary.svpId === 0) this.match.summary.svpId = 1;
+        else if (this.match.summary.svpId === 1) this.match.summary.svpId = 0;
       }
       this.overSyncLeft = 0;
       this.overRetries = 0;
@@ -1355,6 +1361,9 @@ export class MultiplayerController {
     const nextState = m.phase === 'over' ? 'gameover' : m.paused ? 'paused' : m.phase === 'countdown' ? 'countdown' : 'playing';
     w.state = nextState;
     this._lastSyncedPaused = m.paused;
+    if (!m.paused || m.phase === 'over') {
+      this._stallPaused = false;
+    }
 
     if (nextState !== prevState || m.paused !== prevPaused || m.phase === 'over') {
       this.onSyncPauseUI();
@@ -1576,7 +1585,7 @@ export class MultiplayerController {
       w.stepVFX(dt);
 
       const me = w.getLocalSnake();
-      if (this.isAIEnabled() && m.phase === 'playing' && !m.paused && me) {
+      if (this.roomRules?.allowAI !== false && this.isAIEnabled() && m.phase === 'playing' && !m.paused && me) {
         const plan = w.ai.decideForSnake(w, me, { recomputeSteer: true });
         w.aiPlan = plan;
         if (num(plan.angle)) me.targetAngle = plan.angle;
@@ -1584,6 +1593,7 @@ export class MultiplayerController {
         if (plan.skill1 && (me.skillCooldowns[0] || 0) <= 0) this.triggerSkill(0);
         if (plan.skill2 && (me.skillCooldowns[1] || 0) <= 0) this.triggerSkill(1);
         if (plan.phase && (me.skillCooldowns[2] || 0) <= 0) this.triggerSkill(2);
+        if (plan.attack && (me.attackCd || 0) <= 0) this.triggerBasicAttack();
         if ((me.hp || 0) > 0 && me.hp <= (me.maxHp || 170) * 0.55 && (me.recoverCd || 0) <= 0 && (me.recoverTimer || 0) <= 0) {
           this.triggerRecover();
         }

@@ -291,7 +291,7 @@ export class HudView {
             : '';
         return (
           `<div class="go-mvp-row${e.isSelf ? ' is-self' : ''}">` +
-          `<span class="go-mvp-hero"><span class="lb-dot" style="background:${e.color}"></span><span>${e.isAlly ? '🔵' : '🔴'} ${e.icon}${escapeHtml(e.name)}</span>${badge}</span>` +
+          `<span class="go-mvp-hero"><span class="lb-dot" style="background:${e.color}"></span><span>${e.team === TEAM_RED ? '🔴' : '🔵'} ${e.icon}${escapeHtml(e.name)}</span>${badge}</span>` +
           `<span class="go-mvp-kda">${e.kills}/${e.deaths}/${e.assists || 0}</span>` +
           `<span class="go-mvp-dmg">${Math.round(e.damageDealt || 0)}伤</span>` +
           `</div>`
@@ -332,8 +332,8 @@ export class HudView {
       c.goalKills = goalKills;
       const subEl = this._qs('.hok-score-pill .sub-val');
       if (subEl) subEl.textContent = `先达 ${goalKills} 杀胜 · 战绩 ▾`;
-      const lbHint = this._qs('.lb-hint');
-      if (lbHint) lbHint.textContent = `先达 ${goalKills} 杀获胜 · 按 Tab 或点击关闭`;
+      const lbHint = this._qs('.lb-goal-hint') || this._qs('.lb-hint');
+      if (lbHint) lbHint.textContent = `先达 ${goalKills} 杀获胜`;
     }
 
     // Bottom-center Hero Status Bar & Segmented HP updates for both solo and multiplayer

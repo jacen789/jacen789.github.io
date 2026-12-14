@@ -230,6 +230,7 @@ export function detonateBlazeMine(world, z) {
     }
     if (hitDecoy) {
       destroyDecoy(world, di, '#f97316');
+      if (world.state !== 'playing') return;
     }
   }
 
@@ -368,6 +369,7 @@ export function stepDecoys(world, dt) {
       if (armedAge >= armTime && Math.hypot(dc.x - z.x, dc.y - z.y) <= proxR) {
         const liveDcIdx = world.decoys.indexOf(dc);
         if (liveDcIdx >= 0) destroyDecoy(world, liveDcIdx, '#f97316');
+        if (world.state !== 'playing') return;
         const liveZIdx = world.blazeZones.indexOf(z);
         if (liveZIdx >= 0) world.blazeZones.splice(liveZIdx, 1);
         detonateBlazeMine(world, z);

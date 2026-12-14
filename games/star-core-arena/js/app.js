@@ -12,6 +12,7 @@ import {
   TEAM_RED,
 } from './core/constants.js';
 import { SoundEngine } from './audio/sound-engine.js';
+import { getSnakeLength } from './engine/unit.js';
 import { SimulationWorld } from './engine/world.js';
 import { MultiplayerController } from './net/multiplayer.js';
 import { CareerStore } from './platform/career.js';
@@ -510,10 +511,10 @@ export class StarCoreArenaApp {
 
     if (persist) {
       try {
-        const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.profile) || '{}');
+        const raw = JSON.parse(readStorageItem(STORAGE_KEYS.profile, LEGACY_STORAGE_KEYS.profile) || '{}');
         raw.hero = resolvedIdx;
         raw.color = resolvedIdx;
-        localStorage.setItem(STORAGE_KEYS.profile, JSON.stringify(raw));
+        writeStorageItem(STORAGE_KEYS.profile, JSON.stringify(raw));
       } catch {}
     }
 
@@ -532,9 +533,9 @@ export class StarCoreArenaApp {
 
     if (persist) {
       try {
-        const raw = JSON.parse(localStorage.getItem(STORAGE_KEYS.profile) || '{}');
+        const raw = JSON.parse(readStorageItem(STORAGE_KEYS.profile, LEGACY_STORAGE_KEYS.profile) || '{}');
         raw.team = resolved;
-        localStorage.setItem(STORAGE_KEYS.profile, JSON.stringify(raw));
+        writeStorageItem(STORAGE_KEYS.profile, JSON.stringify(raw));
       } catch {}
     }
 
@@ -814,14 +815,11 @@ export class StarCoreArenaApp {
     }
 
     const win = Boolean(this.world.gameoverVictory);
-    const snakes = Array.isArray(this.world.snakes) ? this.world.snakes : [];
-    const scoreOf = (p) =>
-      (p.kills || 0) * 3 + (p.assists || 0) * 1.2 - (p.deaths || 0) * 1.5 + (p.damageDealt || 0) * 0.015;
-    const winTeam = win ? (local?.team ?? this.soloTeam) : (1 - (local?.team ?? this.soloTeam));
-    const mvpSnake = snakes.filter((s) => s.team === winTeam).sort((a, b) => scoreOf(b) - scoreOf(a))[0];
-    const isMvp = Boolean(local && mvpSnake && mvpSnake === local);
+    const entries = this.world.getLeaderboardEntries?.() || [];
+    const selfEntry = entries.find((e) => e.isSelf);
+    const isMvp = Boolean(selfEntry && selfEntry.mvpBadge === 'MVP');
 
-    const localPeakLen = Math.max(5, local?.maxLen || 5, local?.body ? local.body.length + 1 : 5);
+    const localPeakLen = Math.max(5, local?.maxLen || 5, local ? getSnakeLength(local) : 5);
     this.career.recordMatch({
       heroIdx: local?.heroIdx ?? this.soloHeroIdx,
       win,

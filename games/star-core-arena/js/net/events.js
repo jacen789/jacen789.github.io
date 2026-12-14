@@ -82,8 +82,11 @@ export function processNetEvents(ctrl, events) {
         ctrl.onVibrate([25, 25, 40]);
         w.pushShake(10, 0.32);
         const mine = local?.kills ?? 0;
+        const goalKills = ctrl.roomRules?.winKills || w.winKills || WIN_KILLS;
+        const myTeamIdx = local?.team === TEAM_RED ? 1 : 0;
+        const scoreVal = (local && Array.isArray(w.teamKills) && w.teamKills[myTeamIdx] > 0) ? w.teamKills[myTeamIdx] : mine;
         const verb = ev.victim === 'opp' ? '💥 击杀对手' : '💥 击杀敌方';
-        w.addPopup(ev.x, ev.y - 14, `${verb} ×${ev.combo || 1} (${mine}/${WIN_KILLS})`, '#fde047', 1.3, 1.45);
+        w.addPopup(ev.x, ev.y - 14, `${verb} ×${ev.combo || 1} (${scoreVal}/${goalKills})`, '#fde047', 1.3, 1.45);
       }
     } else if (ev.k === 'die') {
       w.spawnBurst(ev.x, ev.y, RAINBOW, 18);
@@ -159,7 +162,15 @@ export function processNetEvents(ctrl, events) {
           firstBlood: false,
           isLocalInvolved: false,
         });
-        ctrl.killFeed.push({ text: `${kTeam === 0 ? '🔵' : '🔴'}${kName} 击败 ${vName}`, color: kTeam === 0 ? '#7dd3fc' : '#fda4af', life: 3.0 });
+        ctrl.killFeed.push({
+          id: ev.id,
+          killer: -1,
+          victim: 'bot',
+          combo: 0,
+          time: performance.now(),
+          color: kTeam === 0 ? '#7dd3fc' : '#fda4af',
+          msg: `${kTeam === 0 ? '🔵' : '🔴'}${kName} 击败 ${vName}`,
+        });
         if (ctrl.killFeed.length > 4) ctrl.killFeed.shift();
       } else if (ev.fx === 'warp') {
         w.shockwaves.push({ x: ev.x, y: ev.y, radius: 18, maxRadius: 120, color: '#e879f9', alpha: 0.95 });

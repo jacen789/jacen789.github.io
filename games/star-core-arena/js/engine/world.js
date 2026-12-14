@@ -564,6 +564,9 @@ export class SimulationWorld {
     sn.skillCooldowns[2] = Math.max(sn.skillCooldowns[2] || 0, 2.0);
     sn.abilityCooldown = sn.skillCooldowns[2];
     sn.abilityWindup = 0;
+    if (Array.isArray(this.activeBotSpecs)) {
+      this.activeBotSpecs.push({ team: sn.team, heroIdx: sn.heroIdx, role: sn.role });
+    }
     this.showBanner(`🤖 ${oldName} 已离线，AI 接管 ${hero.name} 继续参战`, '#94a3b8', 2.4);
     this.leaderboardDirty = true;
     return true;
@@ -723,13 +726,13 @@ export class SimulationWorld {
     }
   }
 
-  recordTeamKill(killerId, fallbackTeam = null) {
+  recordTeamKill(killerId, fallbackTeam = null, deferVictoryCheck = false) {
     const kt = this.getOwnerTeam(killerId, fallbackTeam);
     const idx = kt === TEAM_RED ? 1 : 0;
     this.teamKills[idx] += 1;
     this.recordHeroKill(killerId);
     this.leaderboardDirty = true;
-    this.checkTeamVictory();
+    if (!deferVictoryCheck) this.checkTeamVictory();
   }
 
   checkTeamVictory() {
@@ -1045,6 +1048,7 @@ export class SimulationWorld {
     if (this.state !== 'playing') return;
 
     stepBarrageArrows(this, dt);
+    if (this.state !== 'playing') return;
     stepSniperBeams(this, dt);
     if (this.state !== 'playing') return;
 

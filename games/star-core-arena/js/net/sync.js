@@ -634,9 +634,9 @@ export class GuestSyncState {
     };
 
     const ownerNameToId = (o) => (o === 'r' ? `player_${localId}` : o === 'h' ? 'player_0' : 'ai');
-    const localProf = getPlayerProfile ? getPlayerProfile(localId) : null;
-    const localHeroIdx = localProf?.color ?? world.preferredHeroIdx ?? DEFAULT_HERO_IDX;
     const r = w.r;
+    const localProf = getPlayerProfile ? getPlayerProfile(localId) : null;
+    const localHeroIdx = localProf?.color ?? r.rm ?? world.preferredHeroIdx ?? DEFAULT_HERO_IDX;
     const myId = `player_${localId}`;
     const me = this._acquireSnake(myId, {
       kind: 'local',
@@ -707,11 +707,12 @@ export class GuestSyncState {
     if (num(localMoveThrottle)) {
       me.moveThrottle = clamp(localMoveThrottle, 0, 1);
     }
-    if (localAimAngle != null && Number.isFinite(localAimAngle)) {
-      me.targetAngle = localAimAngle;
-    } else if (num(prevX) && num(prevY) && Math.hypot(r.x - prevX, r.y - prevY) > 350) {
+    const jumped = num(prevX) && num(prevY) && Math.hypot(r.x - prevX, r.y - prevY) > 350;
+    if (jumped) {
       me.targetAngle = r.a;
       world.snapCameraToLocal();
+    } else if (localAimAngle != null && Number.isFinite(localAimAngle)) {
+      me.targetAngle = localAimAngle;
     }
 
     world.comboCount = r.cb || 0;

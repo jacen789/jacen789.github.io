@@ -450,7 +450,7 @@ export function grantKillRewards(world, killer, victim, mode = 'cut') {
   const victimTeam = victim?.team ?? (killerTeam === TEAM_BLUE ? TEAM_RED : TEAM_BLUE);
 
   killer.kills = (killer.kills || 0) + 1;
-  world.recordTeamKill(killer.id, killerTeam);
+  world.recordTeamKill(killer.id, killerTeam, true);
 
   let isFirstBlood = false;
   if (!world.firstBloodDone && world.state === 'playing') {
@@ -697,7 +697,7 @@ export function handleSnakeDeath(world, victim, killerId, reason = '被击杀', 
     world.pushNetDeath(victim.playerId, reason, deathX, deathY);
   }
 
-  if (world.checkTeamVictory()) return;
+  if (world.checkTeamVictory() || (!world.duelMode && world.state !== 'playing')) return;
 
   if (victim.kind === 'bot') {
     const retainLen = Math.max(5, Math.round(getSnakeLength(victim) * 0.6));
@@ -980,7 +980,9 @@ export function resolveSnakeCollision(world, snake) {
         bounceOnSurvive: true,
         sourcePt: dc,
         mode: 'cut',
+        ownerTeam: dc.team,
       });
+      if (world.state !== 'playing') return;
       const liveIdx = world.decoys.indexOf(dc);
       if (liveIdx >= 0) {
         if (typeof world.destroyDecoy === 'function') world.destroyDecoy(liveIdx, '#818cf8', snake.id);

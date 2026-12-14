@@ -1,30 +1,48 @@
+import { getSnakeLength } from '../engine/unit.js';
 import { downloadBattlePoster } from '../platform/poster.js';
 
 export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
   const local = world.getLocalSnake?.();
-  const snakes = Array.isArray(world.snakes) ? world.snakes : [];
   const win = Boolean(world.gameoverVictory);
-  const myTeam = local?.team ?? soloTeam;
-  const winTeam = win ? myTeam : 1 - myTeam;
   const scoreOf = (p) =>
     (p.kills || 0) * 3 + (p.assists || 0) * 1.2 - (p.deaths || 0) * 1.5 + (p.damageDealt || 0) * 0.015;
-  const mvp = snakes.filter((s) => s.team === winTeam).sort((a, b) => scoreOf(b) - scoreOf(a))[0];
-  const svp = snakes.filter((s) => s.team !== winTeam).sort((a, b) => scoreOf(b) - scoreOf(a))[0];
-  const players = snakes
-    .slice()
-    .sort((a, b) => scoreOf(b) - scoreOf(a))
-    .map((s) => ({
-      heroIdx: s.heroIdx,
-      team: s.team,
-      name: s.name,
-      kills: s.kills || 0,
-      deaths: s.deaths || 0,
-      assists: s.assists || 0,
-      damageDealt: s.damageDealt || 0,
-      length: Math.max(5, s.maxLen || (s.body ? s.body.length + 1 : 5)),
-      isSelf: Boolean(s === local),
-      mvpBadge: s === mvp ? 'MVP' : s === svp ? 'SVP' : '',
+  let players;
+  const entries = world.getLeaderboardEntries?.();
+  if (Array.isArray(entries) && entries.length > 0) {
+    players = entries.map((e) => ({
+      heroIdx: e.heroIdx,
+      team: e.team,
+      name: e.name,
+      kills: e.kills || 0,
+      deaths: e.deaths || 0,
+      assists: e.assists || 0,
+      damageDealt: e.damageDealt || 0,
+      length: Math.max(5, e.length || 5),
+      isSelf: Boolean(e.isSelf),
+      mvpBadge: e.mvpBadge || '',
     }));
+  } else {
+    const snakes = Array.isArray(world.snakes) ? world.snakes : [];
+    const myTeam = local?.team ?? soloTeam;
+    const winTeam = win ? myTeam : 1 - myTeam;
+    const mvp = snakes.filter((s) => s.team === winTeam).sort((a, b) => scoreOf(b) - scoreOf(a))[0];
+    const svp = snakes.filter((s) => s.team !== winTeam).sort((a, b) => scoreOf(b) - scoreOf(a))[0];
+    players = snakes
+      .slice()
+      .sort((a, b) => scoreOf(b) - scoreOf(a))
+      .map((s) => ({
+        heroIdx: s.heroIdx,
+        team: s.team,
+        name: s.name,
+        kills: s.kills || 0,
+        deaths: s.deaths || 0,
+        assists: s.assists || 0,
+        damageDealt: s.damageDealt || 0,
+        length: Math.max(5, s.maxLen || getSnakeLength(s)),
+        isSelf: Boolean(s === local),
+        mvpBadge: s === mvp ? 'MVP' : s === svp ? 'SVP' : '',
+      }));
+  }
   const myRow = players.find((p) => p.isSelf);
   downloadBattlePoster({
     victory: win,
@@ -37,7 +55,7 @@ export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
     assists: local?.assists || 0,
     damageDealt: local?.damageDealt || 0,
     healingDone: local?.healingDone || 0,
-    maxLen: Math.max(5, local?.maxLen || 5, local?.body ? local.body.length + 1 : 5),
+    maxLen: Math.max(5, local?.maxLen || 5, local ? getSnakeLength(local) : 5),
     maxCombo: world.maxCombo || 0,
     durationSec: world.simTime || world.elapsed || 0,
     reason: world.gameoverReason || '5v5 单人战役战报',

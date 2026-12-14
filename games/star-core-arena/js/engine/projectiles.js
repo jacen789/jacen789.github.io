@@ -144,6 +144,7 @@ export function stepBarrageArrows(world, dt) {
             mode: 'cut',
             ownerTeam: arTeam,
           });
+          if (world.state !== 'playing') return;
         }
       } else {
         other.voltStunTimer = Math.max(other.voltStunTimer || 0, 0.32);
@@ -181,6 +182,7 @@ export function stepBarrageArrows(world, dt) {
       detonateFireball(ar);
       triggerMageAaSplash(ar);
       removeArrow();
+      if (world.state !== 'playing') return;
       continue;
     }
 
@@ -204,6 +206,7 @@ export function stepBarrageArrows(world, dt) {
       }
       if (hitD) {
         world.destroyDecoy(d, ar.color || col);
+        if (world.state !== 'playing') return;
         if (!ar.pierceDecoy && !ar.pierce) {
           consumed = true;
           break;
@@ -214,6 +217,7 @@ export function stepBarrageArrows(world, dt) {
       detonateFireball(ar);
       triggerMageAaSplash(ar);
       removeArrow();
+      if (world.state !== 'playing') return;
       continue;
     }
 
@@ -261,6 +265,10 @@ export function stepBarrageArrows(world, dt) {
         mode: ar.style === 'arrow' ? 'barrage' : 'cut',
         ownerTeam: arTeam,
       });
+      if (world.state !== 'playing') {
+        if (!ar.pierce) removeArrow();
+        return;
+      }
 
       if (res.blocked) {
         world.spawnBurst(ar.x, ar.y, '#fbbf24', 6, 1, { shape: 'spark', secondary: '#fef08a' });
@@ -337,6 +345,7 @@ export function stepBarrageArrows(world, dt) {
       detonateFireball(ar, directHitSnakeId);
       triggerMageAaSplash(ar, directHitSnakeId);
       removeArrow();
+      if (world.state !== 'playing') return;
     }
   }
 }
@@ -501,6 +510,7 @@ export function stepSniperBeams(world, dt) {
           if (dcPt) {
             if (bm.pierceDecoy) {
               world.destroyDecoy(d, col);
+              if (world.state !== 'playing') return;
             } else if (dcHitProj < bestDecoyProj) {
               bestDecoyProj = dcHitProj;
               hitDecoyIdx = d;
@@ -512,6 +522,7 @@ export function stepSniperBeams(world, dt) {
           bm.x2 = bm.x1 + rayDx * bestDecoyProj;
           bm.y2 = bm.y1 + rayDy * bestDecoyProj;
           world.destroyDecoy(hitDecoyIdx, col);
+          if (world.state !== 'playing') return;
         }
 
         let blastX = bm.x2;
@@ -540,6 +551,7 @@ export function stepSniperBeams(world, dt) {
             ownerTeam: bmTeam,
             shieldLabel: '🛡️ 护盾抵挡狙光穿刺!',
           });
+          if (world.state !== 'playing') return;
           if (!res.blocked && !res.killed && world.snakes.includes(target)) {
             const stripped = stripTail(world, target, bodyStrip, bm.owner, col, '🎯 狙断敌尾 ');
             if (stripped > 0) {

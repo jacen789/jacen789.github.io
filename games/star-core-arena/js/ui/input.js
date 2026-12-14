@@ -500,7 +500,7 @@ export class InputController {
     // PointerEvent support (desktop mouse drag-to-aim & non-touch fallback)
     this._listen(padTarget, 'pointerdown', (e) => {
       if (this.getState() !== 'playing') return;
-      if (e.pointerType === 'touch' && typeof window !== 'undefined' && 'ontouchstart' in window) return;
+      if (e.pointerType === 'touch' && activeTouchId !== null) return;
       if (e.pointerType === 'mouse' && e.button !== 0) return;
       if (activePtrId !== null || activeTouchId !== null) return;
       e.preventDefault();

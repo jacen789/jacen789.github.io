@@ -1,9 +1,10 @@
-const CACHE_NAME = 'camera-pwa-v2';
+const CACHE_NAME = 'camera-pwa-v3';
 const urlsToCache = [
   './',
   './index.html',
   './css/camera.css',
   './js/camera-app.js',
+  './icons/icon-192x192.svg',
   './manifest.webmanifest',
 ];
 
@@ -15,6 +16,7 @@ self.addEventListener('install', event => {
         console.log('缓存已打开');
         return cache.addAll(urlsToCache);
       })
+      .then(() => self.skipWaiting())
   );
 });
 
@@ -30,12 +32,15 @@ self.addEventListener('activate', event => {
           }
         })
       );
-    })
+    }).then(() => self.clients.claim())
   );
 });
 
 // 获取事件
 self.addEventListener('fetch', event => {
+  if (event.request.method !== 'GET') return;
+  const reqUrl = new URL(event.request.url);
+  if (reqUrl.origin !== self.location.origin) return;
   event.respondWith(
     caches.match(event.request)
       .then(response => {

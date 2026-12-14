@@ -13,6 +13,8 @@ export class CameraApp {
         this.stream = null;
         this.isMirrored = false;
         this.isRunning = false;
+        this.isStarting = false;
+        this._startSession = 0;
         
         // 初始化应用
         this.init();
@@ -64,11 +66,19 @@ export class CameraApp {
      * 启动摄像头
      */
     async startCamera() {
+        if (this.isRunning || this.isStarting) return;
+        const getUserMedia = navigator?.mediaDevices?.getUserMedia;
+        if (typeof getUserMedia !== 'function') {
+            this.handleError(new Error('浏览器不支持摄像头功能'));
+            return;
+        }
+        const session = ++this._startSession;
+        this.isStarting = true;
         try {
             this.updateMainButton('启动中...', true);
             
             // 获取摄像头权限
-            this.stream = await navigator.mediaDevices.getUserMedia({
+            const stream = await navigator.mediaDevices.getUserMedia({
                 video: { 
                     width: { ideal: 1280 }, 
                     height: { ideal: 720 }, 
@@ -76,16 +86,33 @@ export class CameraApp {
                 },
                 audio: false
             });
+
+            if (session !== this._startSession) {
+                stream.getTracks().forEach(track => track.stop());
+                return;
+            }
             
+            this.stream = stream;
             // 设置视频源
             this.video.srcObject = this.stream;
-            this.video.onloadedmetadata = () => {
-                this.video.play();
-                this.isRunning = true;
-                this.updateMainButton('拍照', false);
-                this.mirrorBtn.disabled = false;
+            this.video.onloadedmetadata = async () => {
+                if (session !== this._startSession) return;
+                try {
+                    await this.video.play();
+                    if (session !== this._startSession) return;
+                    this.isRunning = true;
+                    this.isStarting = false;
+                    this.updateMainButton('拍照', false);
+                    this.mirrorBtn.disabled = false;
+                } catch (err) {
+                    if (session !== this._startSession) return;
+                    this.stopCamera();
+                    this.handleError(err);
+                }
             };
         } catch (error) {
+            if (session !== this._startSession) return;
+            this.isStarting = false;
             this.handleError(error);
         }
     }
@@ -94,11 +121,16 @@ export class CameraApp {
      * 停止摄像头
      */
     stopCamera() {
+        this._startSession++;
+        this.isStarting = false;
         if (this.stream) {
             this.stream.getTracks().forEach(track => track.stop());
             this.stream = null;
         }
-        this.video.srcObject = null;
+        if (this.video) {
+            this.video.onloadedmetadata = null;
+            this.video.srcObject = null;
+        }
         this.isRunning = false;
         this.updateMainButton('启动', false);
         this.mirrorBtn.disabled = true;
@@ -154,7 +186,7 @@ export class CameraApp {
      * 拍照功能
      */
     async takePhoto() {
-        if (!this.isRunning) return;
+        if (!this.isRunning || !this.video?.videoWidth || !this.video?.videoHeight) return;
         
         try {
             const canvas = this.createCanvas();

@@ -346,7 +346,9 @@ export function handleNetMessage(ctrl, m) {
       rival.input.angle = m.angle;
       rival.input.moveThrottle = num(m.move) ? clamp(m.move, 0, 1) : 0;
       rival.input.attackHeld = Boolean(m.attack);
-      if (typeof m.aiAuto === 'boolean') rival.aiAuto = m.aiAuto;
+      if (typeof m.aiAuto === 'boolean') {
+        rival.aiAuto = ctrl.roomRules?.allowAI === false ? false : m.aiAuto;
+      }
       const rPhase = cl ? cl.remotePhase : ctrl.remotePhase;
       const rS1 = cl ? cl.remoteS1 : ctrl.remoteS1;
       const rS2 = cl ? cl.remoteS2 : ctrl.remoteS2;
