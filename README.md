@@ -17,14 +17,14 @@
 
 ### 🎮 网页小游戏
 
-#### 棱镜战纪 · 5v5 机甲争霸（prism-snake）
+#### 机甲峡谷 · 5v5 机甲争霸（mecha-canyon）
 - **功能**: 10 位五大职业机甲英雄 5v5 对战，支持单人 AI 与 2–10 人实时联机，先达 20 杀获胜
 - **特性**:
   - 单人 AI 代打 / 多人房间联机开黑
   - 五职业差异化技能、装备与成长系统
   - 移动端虚拟摇杆与技能按键，支持全屏
   - 纯前端实现，浏览器即开即玩
-- **访问**: [games/prism-snake/](./games/prism-snake/)
+- **访问**: [games/mecha-canyon/](./games/mecha-canyon/)
 
 ## 🚀 项目结构
 
@@ -40,7 +40,7 @@
 │   └── icons/
 └── games/                  # 网页小游戏集合（每个游戏一个子目录）
     ├── README.md
-    └── prism-snake/        # 棱镜战纪
+    └── mecha-canyon/        # 机甲峡谷
         ├── index.html
         ├── css/
         ├── js/

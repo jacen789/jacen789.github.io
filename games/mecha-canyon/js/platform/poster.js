@@ -51,7 +51,7 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
 
   ctx.fillStyle = '#94a3b8';
   ctx.font = '600 18px system-ui, sans-serif';
-  ctx.fillText(matchData.reason || '棱镜蛇：星海角斗场', W * 0.5, 138);
+  ctx.fillText(matchData.reason || '机甲峡谷：星海角斗场', W * 0.5, 138);
 
   // Team score pill
   ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
@@ -126,12 +126,12 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
   ctx.fillStyle = '#64748b';
   ctx.font = '600 15px system-ui, sans-serif';
   const dur = Math.max(0, Math.round(matchData.durationSec || 0));
-  ctx.fillText(`棱镜蛇 v${APP_VERSION} · 用时 ${Math.floor(dur / 60)}分${dur % 60}秒 · 纯前端零服务器极速对战`, W * 0.5, H - 56);
+  ctx.fillText(`机甲峡谷 v${APP_VERSION} · 用时 ${Math.floor(dur / 60)}分${dur % 60}秒 · 纯前端零服务器极速对战`, W * 0.5, H - 56);
 
   return canvas;
 }
 
-export function downloadBattlePoster(matchData, filename = `prism-snake-v${APP_VERSION}.png`) {
+export function downloadBattlePoster(matchData, filename = `mecha-canyon-v${APP_VERSION}.png`) {
   const canvas = renderBattlePoster(matchData);
   if (!canvas) return false;
   const trigger = (url, revoke = false) => {

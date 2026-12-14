@@ -10,10 +10,10 @@ export const ACHIEVEMENTS = Object.freeze([
   Object.freeze({ id: 'veteran_10', icon: '🛡️', name: '百折不挠', desc: '完成至少 10 场完整对局', check: (s) => s.matches >= 10 }),
   Object.freeze({ id: 'angel_healer', icon: '💚', name: '团队守护', desc: '生涯累计治疗队友/自身 500 HP', check: (s) => s.totalHealing >= 500 }),
   Object.freeze({ id: 'mvp_3', icon: '⭐', name: '全场焦点', desc: '累计获得 3 次 MVP', check: (s) => s.totalMvps >= 3 }),
-  Object.freeze({ id: 'versatile', icon: '🎨', name: '全能蛇王', desc: '使用至少 5 位不同英雄出战', check: (s) => Object.keys(s.heroMatches || {}).length >= 5 }),
+  Object.freeze({ id: 'versatile', icon: '🎨', name: '全能英雄', desc: '使用至少 5 位不同英雄出战', check: (s) => Object.keys(s.heroMatches || {}).length >= 5 }),
   Object.freeze({ id: 'squad_up', icon: '🤝', name: '开黑先锋', desc: '完成至少 1 场好友联机对局', check: (s) => s.mpMatches >= 1 }),
   Object.freeze({ id: 'flawless', icon: '💎', name: '金身大捷', desc: '以 0 阵亡赢下 1 场胜利', check: (s) => s.flawlessWins >= 1 }),
-  Object.freeze({ id: 'colossus', icon: '🐍', name: '至尊巨蟒', desc: '单局蛇长突破 160 节', check: (s) => s.bestLength >= 160 }),
+  Object.freeze({ id: 'colossus', icon: '🤖', name: '机甲巨兽', desc: '单局成长长度突破 160 节', check: (s) => s.bestLength >= 160 }),
   Object.freeze({ id: 'ai_commander', icon: '🤖', name: '战术指挥官', desc: '指挥 AI 托管赢下 1 场对局', check: (s) => s.aiWins >= 1 }),
 ]);
 

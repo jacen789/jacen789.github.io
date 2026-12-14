@@ -1,7 +1,7 @@
 {
-  "name": "棱镜蛇：5v5 英雄争霸",
-  "short_name": "棱镜蛇",
-  "description": "10 位五大职业蛇王 5v5 实时竞技对抗，支持单人与 2-10 人联机开黑。",
+  "name": "机甲峡谷：5v5 英雄争霸",
+  "short_name": "机甲峡谷",
+  "description": "10 位五大职业机甲英雄 5v5 实时竞技对抗，支持单人与 2-10 人联机开黑。",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
