@@ -653,7 +653,7 @@ export function findAutoAimAngle(world, caster, maxRange = 580, projSpeed = 0) {
   if (!world || !caster) return caster?.angle || 0;
   const sx = caster.x;
   const sy = caster.y;
-  const fallback = caster.angle || 0;
+  const fallback = Number.isFinite(caster.targetAngle) ? caster.targetAngle : (caster.angle || 0);
   const casterTeam = caster.team ?? TEAM_BLUE;
   let bestDist = maxRange + 80;
   let bestAngle = fallback;
@@ -665,7 +665,7 @@ export function findAutoAimAngle(world, caster, maxRange = 580, projSpeed = 0) {
       bestDist = d;
       if (projSpeed > 0) {
         const leadT = clamp(d / projSpeed, 0, 0.50);
-        const spd = target.lastSpeed || SNAKE_BASE_SPEED;
+        const spd = Number.isFinite(target.lastSpeed) ? target.lastSpeed : SNAKE_BASE_SPEED;
         const vx = (Number.isFinite(target.dirX) ? target.dirX : Math.cos(target.angle || 0)) * spd;
         const vy = (Number.isFinite(target.dirY) ? target.dirY : Math.sin(target.angle || 0)) * spd;
         const px = clamp(target.x + vx * leadT, 30, WORLD_W - 30);
@@ -1625,7 +1625,7 @@ export function findBasicAttackAngle(world, caster, range = 360, projSpeed = 0) 
   const sy = caster.y;
   const team = caster.team ?? TEAM_BLUE;
   const maxD = range + 24;
-  let bestAng = caster.angle || 0;
+  let bestAng = Number.isFinite(caster.targetAngle) ? caster.targetAngle : (caster.angle || 0);
   let bestScore = Infinity;
 
   for (const target of world.snakes || []) {
@@ -1644,7 +1644,7 @@ export function findBasicAttackAngle(world, caster, range = 360, projSpeed = 0) 
       let ty = target.y;
       if (projSpeed > 0 && Number.isFinite(target.dirX) && Number.isFinite(target.dirY)) {
         const leadT = Math.min(0.28, (dist / projSpeed) * 0.65);
-        const spd = target.lastSpeed || SNAKE_BASE_SPEED;
+        const spd = Number.isFinite(target.lastSpeed) ? target.lastSpeed : SNAKE_BASE_SPEED;
         tx += target.dirX * spd * leadT;
         ty += target.dirY * spd * leadT;
       }

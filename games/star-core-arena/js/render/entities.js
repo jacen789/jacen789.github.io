@@ -4,6 +4,7 @@ import {
   HERO_ROSTER,
   SKILL_CONFIG,
   SKILL_TYPES,
+  SNAKE_BASE_SPEED,
   TILE,
 } from '../core/constants.js';
 import { getLengthTier } from '../core/roster.js';
@@ -416,16 +417,21 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
     ? snake.attackAimAngle
     : (snake.angle || 0);
 
-  // Clean short twin ion thruster jet (replaces long snake trail!)
+  // Clean short twin ion thruster jet (scales with movement speed, dims when stationary)
   if (playing) {
     ctx.save();
     ctx.translate(headPx, headPy);
     ctx.rotate(snake.angle || 0);
-    const jetLen = (isHasted ? 24 : 13) * heroScale;
+    const moveRatio = Math.min(1, Math.max(0, (snake.lastSpeed || 0) / SNAKE_BASE_SPEED));
+    const jetLen = (moveRatio > 0.05
+      ? (isHasted ? 24 : 13) * (0.35 + 0.65 * moveRatio)
+      : 3.5) * heroScale;
     ctx.globalCompositeOperation = 'lighter';
     ctx.strokeStyle = isHasted ? '#fde047' : (heroSkin.light || '#7dd3fc');
-    ctx.globalAlpha = isHasted ? 0.72 : 0.36;
-    ctx.lineWidth = isHasted ? 3.2 : 2.0;
+    ctx.globalAlpha = moveRatio > 0.05
+      ? (isHasted ? 0.72 : 0.36) * (0.45 + 0.55 * moveRatio)
+      : 0.22;
+    ctx.lineWidth = moveRatio > 0.05 ? (isHasted ? 3.2 : 2.0) : 1.5;
     ctx.lineCap = 'round';
     for (const dir of [-1, 1]) {
       ctx.beginPath();

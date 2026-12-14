@@ -366,7 +366,8 @@ export function createSnake({
     portalCd: 0,
     grazeCooldowns: new Map(),
 
-    lastSpeed: SNAKE_BASE_SPEED,
+    moveThrottle: isBot ? 1 : 0,
+    lastSpeed: isBot ? SNAKE_BASE_SPEED : 0,
     aiAuto: false,
 
     kills,
@@ -381,6 +382,7 @@ export function createSnake({
 
     input: {
       angle,
+      moveThrottle: 0,
       s1Queued: false,
       s2Queued: false,
       fQueued: false,
@@ -426,17 +428,40 @@ export function computeTurnRate(snake, baseSpeed, speed, frostFx = { frosted: fa
   return TURN_RATE * CONTROL_TUNING.playerTurnGain * speedGain * frenzyTurn * frostTurn;
 }
 
-export function stepSnakeTurnAndMove(snake, dt, baseSpeed, frostFx, desiredAngle) {
-  const speed = computeSnakeSpeed(snake, baseSpeed, frostFx);
-  const turnRate = computeTurnRate(snake, baseSpeed, speed, frostFx);
+export function stepSnakeTurnAndMove(snake, dt, baseSpeed, frostFx, desiredAngle, moveThrottle = 1) {
+  const throttle = Number.isFinite(moveThrottle) ? clamp(moveThrottle, 0, 1) : 1;
+  const maxSpeed = computeSnakeSpeed(snake, baseSpeed, frostFx);
+  const isCompactHuman = snake.kind !== 'bot' && (!snake.body || snake.body.length === 0);
+  const turnRate =
+    computeTurnRate(snake, baseSpeed, maxSpeed, frostFx) *
+    (isCompactHuman ? (CONTROL_TUNING.humanTurnBoost || 1.8) : 1);
   const target = Number.isFinite(desiredAngle) ? desiredAngle : snake.angle;
   const diff = normalizeAngle(target - snake.angle);
   const maxTurn = turnRate * dt;
   snake.angle = Math.abs(diff) <= maxTurn ? target : normalizeAngle(snake.angle + Math.sign(diff) * maxTurn);
-  snake.dirX = Math.cos(snake.angle);
-  snake.dirY = Math.sin(snake.angle);
-  snake.x += snake.dirX * speed * dt;
-  snake.y += snake.dirY * speed * dt;
+
+  if (throttle <= 0.001) {
+    snake.dirX = Math.cos(snake.angle);
+    snake.dirY = Math.sin(snake.angle);
+    snake.lastSpeed = 0;
+    return 0;
+  }
+
+  const speed = maxSpeed * throttle;
+  if (isCompactHuman) {
+    const moveDirX = Math.cos(target);
+    const moveDirY = Math.sin(target);
+    snake.dirX = moveDirX;
+    snake.dirY = moveDirY;
+    const minB = HEAD_R + 6;
+    snake.x = clamp(snake.x + moveDirX * speed * dt, minB, WORLD_W - minB);
+    snake.y = clamp(snake.y + moveDirY * speed * dt, minB, WORLD_H - minB);
+  } else {
+    snake.dirX = Math.cos(snake.angle);
+    snake.dirY = Math.sin(snake.angle);
+    snake.x += snake.dirX * speed * dt;
+    snake.y += snake.dirY * speed * dt;
+  }
 
   if (snake.body && snake.body.length > 0) {
     if (!snake.trail || snake.trail.length === 0) {

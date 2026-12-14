@@ -1,4 +1,4 @@
-import { CANVAS_H, CANVAS_W } from '../core/constants.js';
+import { CANVAS_H, CANVAS_W, CONTROL_TUNING } from '../core/constants.js';
 import { mapTouchPoint } from '../core/math.js';
 
 export class InputController {
@@ -22,6 +22,8 @@ export class InputController {
 
     this.onManualTakeover = opts.onManualTakeover || (() => {});
     this.onSteerAngle = opts.onSteerAngle || (() => {});
+    this.onMoveStop = opts.onMoveStop || (() => {});
+    this.onAimAngle = opts.onAimAngle || (() => {});
     this.onSkill = opts.onSkill || (() => {});
     this.onSkillAim = opts.onSkillAim || (() => {});
     this.onRecover = opts.onRecover || (() => {});
@@ -42,9 +44,15 @@ export class InputController {
 
     this._keysHeld = { up: false, down: false, left: false, right: false, attack: false };
     this._attackSources = { key: false, pad: false, mouse: false };
+    this._moveSources = {
+      key: { active: false, angle: 0, throttle: 0 },
+      joy: { active: false, angle: 0, throttle: 0 },
+      swipe: { active: false, angle: 0, throttle: 0 },
+    };
     this._resetters = [];
     this._cleanups = [];
     this._guideFlashTimer = null;
+    this._joyGuideLit = false;
 
     this._bindEvents();
   }
@@ -58,6 +66,21 @@ export class InputController {
     if (!target || typeof target.addEventListener !== 'function') return;
     target.addEventListener(type, fn, options);
     this._cleanups.push(() => target.removeEventListener(type, fn, options));
+  }
+
+  hasActiveMoveInput() {
+    return Boolean(this._moveSources.joy.active || this._moveSources.key.active || this._moveSources.swipe.active);
+  }
+
+  clearJoyGuide() {
+    if (!this._joyGuideLit && !this._guideFlashTimer) return;
+    if (this._guideFlashTimer) {
+      clearTimeout(this._guideFlashTimer);
+      this._guideFlashTimer = null;
+    }
+    this._joyGuideLit = false;
+    if (!this.joyPad) return;
+    this.joyPad.querySelectorAll('.joy-guide-arrow').forEach((el) => el.classList.remove('lit'));
   }
 
   flashJoyGuideFromAngle(angle) {
@@ -74,22 +97,48 @@ export class InputController {
         (d === 'right' && cx > 0.35);
       el.classList.toggle('lit', lit);
     });
+    this._joyGuideLit = true;
     if (this._guideFlashTimer) clearTimeout(this._guideFlashTimer);
     this._guideFlashTimer = setTimeout(() => {
       arrows.forEach((el) => el.classList.remove('lit'));
       this._guideFlashTimer = null;
+      this._joyGuideLit = false;
     }, 220);
   }
 
-  applyHeldKeys() {
+  syncMoveState(manual = false) {
+    if (this.getState() !== 'playing') return false;
+    const src = this._moveSources.joy.active
+      ? this._moveSources.joy
+      : this._moveSources.key.active
+        ? this._moveSources.key
+        : this._moveSources.swipe.active
+          ? this._moveSources.swipe
+          : null;
+    if (src) {
+      this.onSteerAngle(src.angle, manual, src.throttle);
+      return true;
+    }
+    this.onMoveStop();
+    return false;
+  }
+
+  applyHeldKeys(manual = false) {
     if (this.getState() !== 'playing') return false;
     const kx = (this._keysHeld.right ? 1 : 0) - (this._keysHeld.left ? 1 : 0);
     const ky = (this._keysHeld.down ? 1 : 0) - (this._keysHeld.up ? 1 : 0);
-    if (kx === 0 && ky === 0) return false;
+    if (kx === 0 && ky === 0) {
+      this._moveSources.key.active = false;
+      this._moveSources.key.throttle = 0;
+      this.clearJoyGuide();
+      return this.syncMoveState(false);
+    }
     const angle = Math.atan2(ky, kx);
-    this.onSteerAngle(angle, true);
+    this._moveSources.key.active = true;
+    this._moveSources.key.angle = angle;
+    this._moveSources.key.throttle = 1;
     this.flashJoyGuideFromAngle(angle);
-    return true;
+    return this.syncMoveState(manual);
   }
 
   resetInputs() {
@@ -101,8 +150,16 @@ export class InputController {
     this._attackSources.key = false;
     this._attackSources.pad = false;
     this._attackSources.mouse = false;
+    this._moveSources.key.active = false;
+    this._moveSources.key.throttle = 0;
+    this._moveSources.joy.active = false;
+    this._moveSources.joy.throttle = 0;
+    this._moveSources.swipe.active = false;
+    this._moveSources.swipe.throttle = 0;
+    this.clearJoyGuide();
     this._syncAttackHold();
     for (const reset of this._resetters) reset();
+    this.onMoveStop();
   }
 
   _bindEvents() {
@@ -221,11 +278,12 @@ export class InputController {
         return;
       }
 
-      if (key === 'arrowup' || key === 'w' || code === 'ArrowUp' || code === 'KeyW') this._keysHeld.up = true;
-      else if (key === 'arrowdown' || key === 's' || code === 'ArrowDown' || code === 'KeyS') this._keysHeld.down = true;
-      else if (key === 'arrowleft' || key === 'a' || code === 'ArrowLeft' || code === 'KeyA') this._keysHeld.left = true;
-      else if (key === 'arrowright' || key === 'd' || code === 'ArrowRight' || code === 'KeyD') this._keysHeld.right = true;
-      this.applyHeldKeys();
+      let isMoveKey = false;
+      if (key === 'arrowup' || key === 'w' || code === 'ArrowUp' || code === 'KeyW') { this._keysHeld.up = true; isMoveKey = true; }
+      else if (key === 'arrowdown' || key === 's' || code === 'ArrowDown' || code === 'KeyS') { this._keysHeld.down = true; isMoveKey = true; }
+      else if (key === 'arrowleft' || key === 'a' || code === 'ArrowLeft' || code === 'KeyA') { this._keysHeld.left = true; isMoveKey = true; }
+      else if (key === 'arrowright' || key === 'd' || code === 'ArrowRight' || code === 'KeyD') { this._keysHeld.right = true; isMoveKey = true; }
+      if (isMoveKey) this.applyHeldKeys(true);
     });
 
     this._listen(window, 'keyup', (e) => {
@@ -237,11 +295,12 @@ export class InputController {
         this._syncAttackHold();
         return;
       }
-      if (key === 'arrowup' || key === 'w' || code === 'ArrowUp' || code === 'KeyW') this._keysHeld.up = false;
-      else if (key === 'arrowdown' || key === 's' || code === 'ArrowDown' || code === 'KeyS') this._keysHeld.down = false;
-      else if (key === 'arrowleft' || key === 'a' || code === 'ArrowLeft' || code === 'KeyA') this._keysHeld.left = false;
-      else if (key === 'arrowright' || key === 'd' || code === 'ArrowRight' || code === 'KeyD') this._keysHeld.right = false;
-      this.applyHeldKeys();
+      let isMoveKey = false;
+      if (key === 'arrowup' || key === 'w' || code === 'ArrowUp' || code === 'KeyW') { this._keysHeld.up = false; isMoveKey = true; }
+      else if (key === 'arrowdown' || key === 's' || code === 'ArrowDown' || code === 'KeyS') { this._keysHeld.down = false; isMoveKey = true; }
+      else if (key === 'arrowleft' || key === 'a' || code === 'ArrowLeft' || code === 'KeyA') { this._keysHeld.left = false; isMoveKey = true; }
+      else if (key === 'arrowright' || key === 'd' || code === 'ArrowRight' || code === 'KeyD') { this._keysHeld.right = false; isMoveKey = true; }
+      if (isMoveKey) this.applyHeldKeys(false);
     });
 
     const ensureAudio = () => this.onUnlockAudio();
@@ -613,6 +672,9 @@ export class InputController {
       this.joyPad.classList.add('touching');
       if (this.joyBeam) this.joyBeam.classList.remove('active');
       if (this.joyKnob) this.joyKnob.style.transform = 'translate(0px, 0px)';
+      this._moveSources.joy.active = false;
+      this._moveSources.joy.throttle = 0;
+      this.syncMoveState(false);
     };
 
     const moveAt = (clientX, clientY) => {
@@ -637,13 +699,21 @@ export class InputController {
         this.joyKnob.style.transform = `translate(${kx.toFixed(1)}px, ${ky.toFixed(1)}px)`;
       }
 
-      if (dist < 5) {
+      const deadzone = CONTROL_TUNING.joyDeadzone || 6;
+      const fullR = CONTROL_TUNING.joyFullRadius || 28;
+      const minT = CONTROL_TUNING.joyMinThrottle || 0.28;
+
+      if (dist < deadzone) {
         setJoyDirLit(null);
         if (this.joyBeam) this.joyBeam.classList.remove('active');
+        this._moveSources.joy.active = false;
+        this._moveSources.joy.throttle = 0;
+        this.syncMoveState(false);
         return;
       }
 
       const angle = Math.atan2(oy, ox);
+      const throttle = Math.min(1, Math.max(minT, (dist - deadzone) / Math.max(1, fullR - deadzone)));
       if (this.joyBeam) {
         const deg = (angle * 180) / Math.PI;
         this.joyBeam.classList.add('active');
@@ -654,7 +724,10 @@ export class InputController {
         ? (ox > 0 ? 'right' : 'left')
         : (oy > 0 ? 'down' : 'up');
       setJoyDirLit(dirName);
-      this.onSteerAngle(angle, true);
+      this._moveSources.joy.active = true;
+      this._moveSources.joy.angle = angle;
+      this._moveSources.joy.throttle = throttle;
+      this.syncMoveState(true);
     };
 
     const endAll = () => {
@@ -665,6 +738,9 @@ export class InputController {
       this.joyPad.classList.remove('touching');
       if (this.joyBeam) this.joyBeam.classList.remove('active');
       if (this.joyKnob) this.joyKnob.style.transform = 'translate(0px, 0px)';
+      this._moveSources.joy.active = false;
+      this._moveSources.joy.throttle = 0;
+      this.syncMoveState(false);
     };
     this._resetters.push(endAll);
 
@@ -748,10 +824,13 @@ export class InputController {
       canvasAnchor = null;
       canvasRect = null;
       mouseSteerPointerId = null;
+      this._moveSources.swipe.active = false;
+      this._moveSources.swipe.throttle = 0;
       if (this._attackSources.mouse) {
         this._attackSources.mouse = false;
         this._syncAttackHold();
       }
+      this.syncMoveState(false);
     };
     this._resetters.push(resetSwipe);
 
@@ -761,16 +840,31 @@ export class InputController {
       const dx = pt.x - canvasAnchor.x;
       const dy = pt.y - canvasAnchor.y;
       const dist = Math.hypot(dx, dy);
-      if (dist < 6) return;
+      const deadzone = CONTROL_TUNING.joyDeadzone || 6;
+      const fullR = CONTROL_TUNING.joyFullRadius || 28;
+      const minT = CONTROL_TUNING.joyMinThrottle || 0.28;
+      if (dist < deadzone) {
+        if (this._moveSources.swipe.active) {
+          this._moveSources.swipe.active = false;
+          this._moveSources.swipe.throttle = 0;
+          this.syncMoveState(false);
+        }
+        return;
+      }
       if (dist > 34) {
         canvasAnchor.x += (dx / dist) * (dist - 34);
         canvasAnchor.y += (dy / dist) * (dist - 34);
       }
-      this.onSteerAngle(Math.atan2(dy, dx), true);
+      const throttle = Math.min(1, Math.max(minT, (dist - deadzone) / Math.max(1, fullR - deadzone)));
+      this._moveSources.swipe.active = true;
+      this._moveSources.swipe.angle = Math.atan2(dy, dx);
+      this._moveSources.swipe.throttle = throttle;
+      this.syncMoveState(true);
     };
 
-    const steerTowardMouse = (e) => {
+    const aimTowardMouse = (e) => {
       if (this.getState() !== 'playing') return;
+      if (this.hasActiveMoveInput()) return;
       const mRect = this.canvas.getBoundingClientRect();
       if (mRect.width <= 0 || mRect.height <= 0) return;
       const pt = mapTouchPoint(e.clientX, e.clientY, mRect, this.isRotated());
@@ -785,12 +879,12 @@ export class InputController {
         const dx = worldX - local.x;
         const dy = worldY - local.y;
         if (Math.hypot(dx, dy) < 8) return;
-        this.onSteerAngle(Math.atan2(dy, dx), true);
+        this.onAimAngle(Math.atan2(dy, dx), true);
       } else {
         const dx = pt.x - pt.width * 0.5;
         const dy = pt.y - pt.height * 0.5;
         if (Math.hypot(dx, dy) < 8) return;
-        this.onSteerAngle(Math.atan2(dy, dx), true);
+        this.onAimAngle(Math.atan2(dy, dx), true);
       }
     };
 
@@ -826,6 +920,9 @@ export class InputController {
           canvasTouchId = null;
           canvasAnchor = null;
           canvasRect = null;
+          this._moveSources.swipe.active = false;
+          this._moveSources.swipe.throttle = 0;
+          this.syncMoveState(false);
           break;
         }
       }
@@ -845,7 +942,8 @@ export class InputController {
         this.onUnlockAudio();
         if (e.button === 0) {
           mouseSteerPointerId = e.pointerId ?? 0;
-          steerTowardMouse(e);
+          this.onManualTakeover();
+          aimTowardMouse(e);
           this._attackSources.mouse = true;
           this._syncAttackHold();
           this.onAttackTap();
@@ -875,7 +973,7 @@ export class InputController {
           }
           return;
         }
-        steerTowardMouse(e);
+        aimTowardMouse(e);
         return;
       }
       if (this.getState() !== 'playing' || canvasTouchId !== null || canvasPointerId !== (e.pointerId ?? 0)) return;
@@ -908,6 +1006,9 @@ export class InputController {
         canvasPointerId = null;
         canvasAnchor = null;
         canvasRect = null;
+        this._moveSources.swipe.active = false;
+        this._moveSources.swipe.throttle = 0;
+        this.syncMoveState(false);
       }
     };
     this._listen(this.canvas, 'pointerup', endCanvasPointer);

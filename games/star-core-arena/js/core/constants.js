@@ -4,8 +4,8 @@ export const CANVAS_H = 900;
 export const WORLD_W = 3600;
 export const WORLD_H = 2400;
 
-export const APP_VERSION = '84';
-export const DUEL_PROTOCOL = 'prism-duel-84';
+export const APP_VERSION = '85';
+export const DUEL_PROTOCOL = 'prism-duel-85';
 export const TEAM_BLUE = 0;
 export const TEAM_RED = 1;
 export const ROLE_ORDER = Object.freeze(['marksman', 'mage', 'warrior', 'assassin', 'support']);
@@ -407,6 +407,10 @@ const HERO_ROSTER_BASE = [
 
 export const CONTROL_TUNING = Object.freeze({
   playerTurnGain: 1.2,
+  humanTurnBoost: 1.8,
+  joyDeadzone: 6,
+  joyFullRadius: 28,
+  joyMinThrottle: 0.28,
   phaseBuffer: 0.18,
 });
 

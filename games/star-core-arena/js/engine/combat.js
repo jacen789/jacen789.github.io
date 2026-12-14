@@ -621,6 +621,8 @@ export function respawnHumanSnake(world, snake, reason = '阵亡') {
   snake.spawnProtectTimer = SKILL_CONFIG.spawnProtect;
   snake.recentDamageTimer = 0;
   snake.recentHits = 0;
+  snake.moveThrottle = 0;
+  snake.lastSpeed = 0;
   snake.recoverCd = 0;
   snake.recoverReadyTimer = 0;
   snake.recoverDeniedTimer = 0;
@@ -628,6 +630,7 @@ export function respawnHumanSnake(world, snake, reason = '阵亡') {
   snake.skillBuffers = [0, 0, 0];
   if (snake.input) {
     snake.input.angle = angle;
+    snake.input.moveThrottle = 0;
     snake.input.s1Queued = false;
     snake.input.s2Queued = false;
     snake.input.fQueued = false;

@@ -14,7 +14,7 @@ import {
   TEAM_RED,
   WIN_KILLS,
 } from '../core/constants.js';
-import { normalizeAngle, parseRoomCode } from '../core/math.js';
+import { clamp, normalizeAngle, parseRoomCode } from '../core/math.js';
 import { findFreeHeroForTeam, getHeroRole, skinFromPalette } from '../core/roster.js';
 import { getSnakeLength } from '../engine/snake.js';
 import {
@@ -104,7 +104,7 @@ export class MultiplayerController {
     this.remoteS2 = 0;
     this.remoteRec = 0;
     this.lastInput = 0;
-    this.lastSentInput = { angle: 0, boost: false, time: 0 };
+    this.lastSentInput = { angle: 0, move: 0, boost: false, time: 0 };
 
     this.seenEventId = 0;
     this.killFeed = [];
@@ -1226,13 +1226,22 @@ export class MultiplayerController {
       m.epoch === this.match.inputEpoch &&
       !this.match.paused
     ) {
-      if (!num(m.angle) || Math.abs(m.angle) > Math.PI * 2 || typeof m.boost !== 'boolean' || !Number.isSafeInteger(m.phase) || m.phase < 0 || m.phase > 1e9) {
+      if (
+        !num(m.angle) ||
+        Math.abs(m.angle) > Math.PI * 2 ||
+        (m.move !== undefined && (!num(m.move) || m.move < 0 || m.move > 1)) ||
+        typeof m.boost !== 'boolean' ||
+        !Number.isSafeInteger(m.phase) ||
+        m.phase < 0 ||
+        m.phase > 1e9
+      ) {
         return;
       }
       const cl = this.transport.clients.get(fromId);
       const rival = this.world?.getHumanSnake?.(fromId);
       if (rival) {
         rival.input.angle = m.angle;
+        rival.input.moveThrottle = num(m.move) ? clamp(m.move, 0, 1) : 0;
         rival.input.attackHeld = Boolean(m.attack);
         if (typeof m.aiAuto === 'boolean') rival.aiAuto = m.aiAuto;
         const rPhase = cl ? cl.remotePhase : this.remotePhase;
@@ -1327,6 +1336,7 @@ export class MultiplayerController {
       getPlayerProfile: (pid) => this.profiles[pid],
       playerName: (pid) => this.playerName(pid),
       localAimAngle: local?.targetAngle,
+      localMoveThrottle: local?.moveThrottle,
     });
   }
 
@@ -1491,7 +1501,7 @@ export class MultiplayerController {
     this._lastSyncedPaused = null;
     this._slowCounter = 0;
     this._slowSeq = 1;
-    this.lastSentInput = { angle: 0, boost: false, time: 0 };
+    this.lastSentInput = { angle: 0, move: 0, boost: false, time: 0 };
 
     if (this.lobby.$('duel-host-bar')) this.lobby.$('duel-host-bar').hidden = true;
     if (this.lobby.$('duel-invite')) this.lobby.$('duel-invite').hidden = true;
@@ -1826,16 +1836,19 @@ export class MultiplayerController {
 
   sendInput(urgent = false) {
     if (!this.match) return;
-    const angle = this.world?.getLocalSnake?.()?.targetAngle ?? 0;
+    const local = this.world?.getLocalSnake?.();
+    const angle = local?.targetAngle ?? 0;
+    const move = clamp(Number.isFinite(local?.moveThrottle) ? local.moveThrottle : 0, 0, 1);
     const now = performance.now();
     const attack = Boolean(this._attackHeld || this._attackPulse);
     this._attackPulse = false;
-    this.lastSentInput = { angle, boost: false, attack, time: now };
+    this.lastSentInput = { angle, move, boost: false, attack, time: now };
     const payload = {
       type: 'input',
       round: this.round,
       epoch: this.match.inputEpoch,
       angle,
+      move,
       boost: false,
       attack,
       aiAuto: Boolean(this.isAIEnabled()),
@@ -1889,6 +1902,8 @@ export class MultiplayerController {
     }
     for (const sn of this.world?.snakes || []) {
       if (sn.kind === 'remote' && sn.input) {
+        sn.input.moveThrottle = 0;
+        sn.input.attackHeld = false;
         sn.input.fQueued = false;
         sn.input.s1Queued = false;
         sn.input.s2Queued = false;
@@ -2238,6 +2253,7 @@ export class MultiplayerController {
         const plan = w.ai.decideForSnake(w, me, { recomputeSteer: true });
         w.aiPlan = plan;
         if (num(plan.angle)) me.targetAngle = plan.angle;
+        me.moveThrottle = 1;
         if (plan.skill1 && (me.skillCooldowns[0] || 0) <= 0) this.triggerSkill(0);
         if (plan.skill2 && (me.skillCooldowns[1] || 0) <= 0) this.triggerSkill(1);
         if (plan.phase && (me.skillCooldowns[2] || 0) <= 0) this.triggerSkill(2);
@@ -2250,12 +2266,16 @@ export class MultiplayerController {
 
       if (m.phase === 'playing' && !m.paused && me) {
         const angleDelta = Math.abs(normalizeAngle((me.targetAngle || 0) - this.lastSentInput.angle));
+        const curMove = clamp(Number.isFinite(me.moveThrottle) ? me.moveThrottle : 0, 0, 1);
+        const prevMove = this.lastSentInput.move ?? 0;
+        const startOrStop = (curMove > 0) !== (prevMove > 0);
+        const moveChanged = startOrStop || Math.abs(curMove - prevMove) > 0.05;
         const now = performance.now();
-        const changed = angleDelta > 0.045;
+        const changed = angleDelta > 0.045 || moveChanged;
         this.sendClock += dt;
-        if ((changed && now - this.lastSentInput.time >= 16) || this.sendClock >= INPUT_INTERVAL) {
+        if (startOrStop || (changed && now - this.lastSentInput.time >= 16) || this.sendClock >= INPUT_INTERVAL) {
           this.sendClock = 0;
-          this.sendInput(false);
+          this.sendInput(startOrStop);
         }
       }
     }

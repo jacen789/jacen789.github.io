@@ -7,6 +7,7 @@ import {
   HERO_ROSTER,
   SKILL_CONFIG,
   SKILL_TYPES,
+  SNAKE_BASE_SPEED,
   TEAM_BLUE,
   TEAM_RED,
   WORLD_H,
@@ -454,7 +455,8 @@ export class GuestSyncState {
       if (!p || !q) return q;
       const dx = q.x - p.x;
       const dy = q.y - p.y;
-      if (dx * dx + dy * dy >= 32400) return q;
+      if (dx * dx + dy * dy >= 32400) return { ...q, _spd: 0 };
+      const spd = (Math.hypot(dx, dy) / span) * 1000;
       const lx = clampX(lerp(p.x, q.x, t));
       const ly = clampY(lerp(p.y, q.y, t));
       const ex = extT > t ? clampX(lerp(p.x, q.x, extT)) : lx;
@@ -477,6 +479,7 @@ export class GuestSyncState {
         y: ey,
         a: lerpAngle(p.a, q.a, t),
         b: flat,
+        _spd: spd,
       };
     };
 
@@ -597,6 +600,7 @@ export class GuestSyncState {
     getPlayerProfile = null,
     playerName = null,
     localAimAngle = null,
+    localMoveThrottle = null,
   } = {}) {
     const raw = w._raw || w;
     const staticChanged = raw !== this._lastAppliedRaw;
@@ -700,6 +704,9 @@ export class GuestSyncState {
     }
     if ((me.hitFlashTimer || 0) > 0) me.hitFlashTimer = Math.max(0, me.hitFlashTimer - 0.04);
     me.maxLen = Math.max(me.maxLen || 5, me.body.length + 1, me.netLen || 0);
+    if (num(localMoveThrottle)) {
+      me.moveThrottle = clamp(localMoveThrottle, 0, 1);
+    }
     if (localAimAngle != null && Number.isFinite(localAimAngle)) {
       me.targetAngle = localAimAngle;
     } else if (num(prevX) && num(prevY) && Math.hypot(r.x - prevX, r.y - prevY) > 350) {
@@ -753,6 +760,7 @@ export class GuestSyncState {
     hostSnake.kills = h.k || 0;
     hostSnake.deaths = h.d || 0;
     hostSnake.aiAuto = Boolean(h.ai);
+    hostSnake.lastSpeed = num(h._spd) ? h._spd : 0;
     hostSnake.voltStunTimer = h.st || 0;
     hostSnake.streak = h.cb || 0;
     hostSnake.maxHp = getHeroMaxHp(hostHeroIdx, hostSnake.netLen);
@@ -811,6 +819,7 @@ export class GuestSyncState {
       en.kills = e.k || 0;
       en.deaths = e.d || 0;
       en.aiAuto = isRemoteHuman ? Boolean(e.ai) : false;
+      en.lastSpeed = num(e._spd) ? e._spd : (isRemoteHuman ? 0 : SNAKE_BASE_SPEED);
       en.netLen = Math.max(en.body.length + 1, (e.len ?? en.body.length) + 1);
       en.powerLen = en.netLen;
       en.maxHp = getHeroMaxHp(hIdx, en.netLen);
@@ -970,28 +979,35 @@ export class GuestSyncState {
       pred.x = authX;
       pred.y = authY;
       pred.angle = authAngle;
+      me.lastSpeed = 0;
       return;
     }
 
     const base = world.getBaseSpeedPx();
     const frostFx = getFrostEffect(world, me);
-    const speed = computeSnakeSpeed(me, base, frostFx);
-    const turnRate = computeTurnRate(me, base, speed, frostFx);
+    const maxSpeed = computeSnakeSpeed(me, base, frostFx);
+    const throttle = num(me.moveThrottle) ? clamp(me.moveThrottle, 0, 1) : 0;
+    const moveSpeed = maxSpeed * throttle;
+    const turnRate =
+      computeTurnRate(me, base, maxSpeed, frostFx) *
+      (CONTROL_TUNING.humanTurnBoost || 1.8);
     const target = num(me.targetAngle) ? me.targetAngle : pred.angle;
     const diff = normalizeAngle(target - pred.angle);
     const maxTurn = turnRate * dt;
     pred.angle = Math.abs(diff) <= maxTurn ? target : normalizeAngle(pred.angle + Math.sign(diff) * maxTurn);
 
-    const minX = HEAD_R + 4;
-    const maxX = WORLD_W - HEAD_R - 4;
-    const minY = HEAD_R + 4;
-    const maxY = WORLD_H - HEAD_R - 4;
-    pred.x = clamp(pred.x + Math.cos(pred.angle) * speed * dt, minX, maxX);
-    pred.y = clamp(pred.y + Math.sin(pred.angle) * speed * dt, minY, maxY);
+    const minX = HEAD_R + 6;
+    const maxX = WORLD_W - HEAD_R - 6;
+    const minY = HEAD_R + 6;
+    const maxY = WORLD_H - HEAD_R - 6;
+    if (throttle > 0.001) {
+      pred.x = clamp(pred.x + Math.cos(target) * moveSpeed * dt, minX, maxX);
+      pred.y = clamp(pred.y + Math.sin(target) * moveSpeed * dt, minY, maxY);
+    }
 
     const leadSec = Math.min(0.16, ((ping || 30) * 0.5 + (this._lastDelayMs || 35)) / 1000);
-    const targetX = clamp(authX + Math.cos(authAngle) * speed * leadSec, minX, maxX);
-    const targetY = clamp(authY + Math.sin(authAngle) * speed * leadSec, minY, maxY);
+    const targetX = throttle > 0.001 ? clamp(authX + Math.cos(target) * moveSpeed * leadSec, minX, maxX) : authX;
+    const targetY = throttle > 0.001 ? clamp(authY + Math.sin(target) * moveSpeed * leadSec, minY, maxY) : authY;
     const err = Math.hypot(targetX - pred.x, targetY - pred.y);
     if (err > 180) {
       pred.x = authX;
@@ -1006,8 +1022,9 @@ export class GuestSyncState {
     me.x = pred.x;
     me.y = pred.y;
     me.angle = pred.angle;
-    me.dirX = Math.cos(pred.angle);
-    me.dirY = Math.sin(pred.angle);
+    me.lastSpeed = moveSpeed;
+    me.dirX = throttle > 0.001 ? Math.cos(target) : Math.cos(pred.angle);
+    me.dirY = throttle > 0.001 ? Math.sin(target) : Math.sin(pred.angle);
 
     const neckDx = pred.x - authX;
     const neckDy = pred.y - authY;

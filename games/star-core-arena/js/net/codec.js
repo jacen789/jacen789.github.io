@@ -201,11 +201,15 @@ function timerMaskAndVals(tArr) {
 
 export function encodeInputBin(m) {
   const hasAim = Number.isFinite(m.aim);
+  const moveQ = clamp(Math.round((Number.isFinite(m.move) ? m.move : 0) * 15), 0, 15);
   ensureTx(hasAim ? 19 : 17);
   const v = _txView;
   let off = 0;
   v.setUint8(off++, MSG_BIN_INPUT);
-  v.setUint8(off++, (m.boost ? 1 : 0) | (m.aiAuto ? 2 : 0) | (hasAim ? 4 : 0) | (m.attack ? 8 : 0));
+  v.setUint8(
+    off++,
+    (m.boost ? 1 : 0) | (m.aiAuto ? 2 : 0) | (hasAim ? 4 : 0) | (m.attack ? 8 : 0) | ((moveQ & 0x0f) << 4)
+  );
   v.setUint16(off, clamp(m.round || 0, 0, 65535), true); off += 2;
   v.setUint16(off, clamp(m.epoch || 0, 0, 65535), true); off += 2;
   v.setInt16(off, clampI16(normalizeAngle(m.angle || 0) * 10000), true); off += 2;
@@ -231,6 +235,7 @@ export function decodeInputBin(buf) {
     boost: (flags & 1) !== 0,
     aiAuto: (flags & 2) !== 0,
     attack: (flags & 8) !== 0,
+    move: ((flags >> 4) & 0x0f) / 15,
     round: view.getUint16(2, true),
     epoch: view.getUint16(4, true),
     angle: view.getInt16(6, true) / 10000,

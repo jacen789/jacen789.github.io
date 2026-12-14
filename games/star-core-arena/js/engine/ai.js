@@ -116,6 +116,10 @@ export class ArenaAI {
 
       const intangible = isSnakeIntangible(sn);
       const len = sn.body ? sn.body.length : 8;
+      const knownSpd = Number.isFinite(sn.lastSpeed) ? sn.lastSpeed : null;
+      const recFrosted = (sn.voltStunTimer || 0) > 0 || (sn.pulsePushTime || 0) > 0;
+      const recFrenzy = (sn.frenzyTimer || 0) > 0;
+      const estSpeed = knownSpd !== null && knownSpd < 10 ? 0 : (recFrosted ? 160 : recFrenzy ? 300 : 250);
       const rec = {
         id: sn.id,
         x: snX,
@@ -126,16 +130,16 @@ export class ArenaAI {
         hpPct,
         intangible,
         shield: (sn.shieldTimer || 0) > 0,
-        frenzy: (sn.frenzyTimer || 0) > 0,
+        frenzy: recFrenzy,
         frost: (sn.frostTimer || 0) > 0,
-        frosted: (sn.voltStunTimer || 0) > 0 || (sn.pulsePushTime || 0) > 0,
+        frosted: recFrosted,
+        speed: knownSpd !== null ? knownSpd : estSpeed,
         body: sn.body || [],
       };
       enemies.push(rec);
 
       if (!intangible) {
         if (dHead < maxRange + 140) {
-          const estSpeed = rec.frosted ? 160 : rec.frenzy ? 300 : 250;
           const ca = Math.cos(snA);
           const sa = Math.sin(snA);
           headPreds.push({
@@ -537,8 +541,9 @@ export class ArenaAI {
         nearestOpp = en;
       }
       if (en.dist > 820 || en.intangible) continue;
-      const ix = clamp(en.x + Math.cos(en.angle) * 115, 90, worldW - 90);
-      const iy = clamp(en.y + Math.sin(en.angle) * 115, 90, worldH - 90);
+      const leadDist = (en.speed ?? 175) < 10 ? 0 : 115;
+      const ix = clamp(en.x + Math.cos(en.angle) * leadDist, 90, worldW - 90);
+      const iy = clamp(en.y + Math.sin(en.angle) * leadDist, 90, worldH - 90);
       const dInter = Math.hypot(ix - hx, iy - hy);
       const lowHpBonus = en.hpPct < 0.45 ? 360 * (1 - en.hpPct) : (en.len <= 5 ? 240 : 0);
       const frozenBonus = en.frosted ? 190 : 0;

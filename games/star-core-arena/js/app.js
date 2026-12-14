@@ -93,7 +93,9 @@ export class PrismSnakeApp {
         camZoom: this.world.camZoom,
       }),
       onManualTakeover: () => this._handleManualTakeover(),
-      onSteerAngle: (angle, manual) => this._handleSteerAngle(angle, manual),
+      onSteerAngle: (angle, manual, throttle) => this._handleSteerAngle(angle, manual, throttle),
+      onMoveStop: () => this._handleMoveStop(),
+      onAimAngle: (angle, manual) => this._handleAimAngle(angle, manual),
       onSkill: (slot, aimAngle) => this.requestSkill(slot, aimAngle),
       onSkillAim: (aim) => this.renderer.setSkillAim?.(aim),
       onRecover: () => this.requestRecover(),
@@ -543,13 +545,32 @@ export class PrismSnakeApp {
     }
   }
 
-  _handleSteerAngle(angle, manual = false) {
+  _handleSteerAngle(angle, manual = false, throttle = 1) {
     if (this.world.state !== 'playing') return;
     if (manual) {
       this._handleManualTakeover();
     }
     const local = this.world.getLocalSnake();
     if (local) {
+      if (Number.isFinite(angle)) local.targetAngle = angle;
+      local.moveThrottle = Number.isFinite(throttle) ? Math.max(0, Math.min(1, throttle)) : 1;
+    }
+  }
+
+  _handleMoveStop() {
+    const local = this.world.getLocalSnake();
+    if (local && !this.world.aiEnabled) {
+      local.moveThrottle = 0;
+    }
+  }
+
+  _handleAimAngle(angle, manual = false) {
+    if (this.world.state !== 'playing') return;
+    if (manual) {
+      this._handleManualTakeover();
+    }
+    const local = this.world.getLocalSnake();
+    if (local && Number.isFinite(angle)) {
       local.targetAngle = angle;
     }
   }
@@ -683,7 +704,13 @@ export class PrismSnakeApp {
     else if (this.world) this.world.usedAIThisRun = true;
     this.world.aiEnabled = next;
     const local = this.world.getLocalSnake?.();
-    if (local) local.aiAuto = next;
+    if (local) {
+      local.aiAuto = next;
+      if (!next) {
+        local.moveThrottle = 0;
+        this.input?.syncMoveState?.(false);
+      }
+    }
     if (!silent) {
       this.syncToolbarUI();
       this._syncScreenAwake();
@@ -1065,7 +1092,7 @@ export class PrismSnakeApp {
   _tick(dt) {
     this.renderer.recordFrameTime(dt);
     if (this.world.state === 'playing' && !this.world.aiEnabled) {
-      this.input.applyHeldKeys();
+      this.input.applyHeldKeys(false);
     }
 
     if (this.multiplayer.active && this.multiplayer.connected && this.multiplayer.match) {

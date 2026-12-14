@@ -985,9 +985,12 @@ export class SimulationWorld {
     const targetZoom = clamp(baseZoom, 0.82, 1.0);
     this.camZoom += (targetZoom - this.camZoom) * (1 - Math.exp(-dt * 2.8));
 
-    const lookDist = 68;
-    const desiredLookX = Math.cos(local.angle) * lookDist;
-    const desiredLookY = Math.sin(local.angle) * lookDist;
+    const speedRatio = clamp((local.lastSpeed || 0) / Math.max(1, this.getBaseSpeedPx()), 0, 1);
+    const lookDist = 68 * speedRatio;
+    const lookDirX = speedRatio > 0.05 && Number.isFinite(local.dirX) ? local.dirX : Math.cos(local.angle);
+    const lookDirY = speedRatio > 0.05 && Number.isFinite(local.dirY) ? local.dirY : Math.sin(local.angle);
+    const desiredLookX = lookDirX * lookDist;
+    const desiredLookY = lookDirY * lookDist;
     const lookLerp = 1 - Math.exp(-dt * 3.8);
     this._camLookX += (desiredLookX - this._camLookX) * lookLerp;
     this._camLookY += (desiredLookY - this._camLookY) * lookLerp;
@@ -1308,8 +1311,11 @@ export class SimulationWorld {
       advancePulseKnockback(snake, dt, this.snakes);
 
       let desiredAngle = snake.kind === 'remote' ? (snake.input?.angle ?? snake.angle) : snake.targetAngle;
+      let moveThrottle = 0;
 
       if (snake.kind === 'local' && this.aiEnabled) {
+        moveThrottle = 1;
+        snake.moveThrottle = 1;
         const plan = this.ai.decideForSnake(this, snake, { recomputeSteer: true });
         this.aiPlan = plan;
         if (Number.isFinite(plan.angle)) {
@@ -1327,20 +1333,24 @@ export class SimulationWorld {
         if ((snake.recoverCd || 0) <= 0 && shouldRecover) {
           activateRecover(this, snake);
         }
-      } else if (snake.kind === 'bot' && botPlan) {
-        if (Number.isFinite(botPlan.angle)) {
-          snake.targetAngle = botPlan.angle;
-          desiredAngle = botPlan.angle;
-        }
-        if (botPlan.skill1 && snake.skillCooldowns[0] <= 0) activateHeroSkill(this, snake, 0);
-        if (botPlan.skill2 && snake.skillCooldowns[1] <= 0) activateHeroSkill(this, snake, 1);
-        if (botPlan.attack && (snake.attackCd || 0) <= 0) performBasicAttack(this, snake);
-        const hpRatio = snake.maxHp > 0 ? snake.hp / snake.maxHp : 1;
-        const inCombat = (snake.combatDelay || 0) > 0;
-        if ((snake.recoverCd || 0) <= 0 && ((inCombat && hpRatio <= 0.50) || hpRatio <= 0.32 || ((snake.voltStunTimer || 0) > 0.25 && hpRatio <= 0.68))) {
-          activateRecover(this, snake);
+      } else if (snake.kind === 'bot') {
+        moveThrottle = 1;
+        if (botPlan) {
+          if (Number.isFinite(botPlan.angle)) {
+            snake.targetAngle = botPlan.angle;
+            desiredAngle = botPlan.angle;
+          }
+          if (botPlan.skill1 && snake.skillCooldowns[0] <= 0) activateHeroSkill(this, snake, 0);
+          if (botPlan.skill2 && snake.skillCooldowns[1] <= 0) activateHeroSkill(this, snake, 1);
+          if (botPlan.attack && (snake.attackCd || 0) <= 0) performBasicAttack(this, snake);
+          const hpRatio = snake.maxHp > 0 ? snake.hp / snake.maxHp : 1;
+          const inCombat = (snake.combatDelay || 0) > 0;
+          if ((snake.recoverCd || 0) <= 0 && ((inCombat && hpRatio <= 0.50) || hpRatio <= 0.32 || ((snake.voltStunTimer || 0) > 0.25 && hpRatio <= 0.68))) {
+            activateRecover(this, snake);
+          }
         }
       } else if (snake.kind === 'remote') {
+        moveThrottle = Number.isFinite(snake.input?.moveThrottle) ? snake.input.moveThrottle : 0;
         const inp = snake.input || {};
         if (inp.s1Queued && snake.skillCooldowns[0] <= 0) {
           inp.s1Queued = false;
@@ -1373,6 +1383,7 @@ export class SimulationWorld {
         }
       } else {
         // Local human buffered inputs
+        moveThrottle = Number.isFinite(snake.moveThrottle) ? snake.moveThrottle : 0;
         for (let slot = 0; slot < 3; slot++) {
           if (snake.skillBuffers[slot] > 0 && snake.skillCooldowns[slot] <= 0) {
             activateHeroSkill(this, snake, slot);
@@ -1387,7 +1398,7 @@ export class SimulationWorld {
 
       if (!this.snakes.includes(snake) || this.state !== 'playing') continue;
 
-      stepSnakeTurnAndMove(snake, dt, baseSpeed, frostFx, desiredAngle);
+      stepSnakeTurnAndMove(snake, dt, baseSpeed, frostFx, desiredAngle, moveThrottle);
       collectWorldPickups(this, snake);
       if (snake.kind !== 'bot') checkGraze(this, snake, dt);
       resolveSnakeCollision(this, snake);
