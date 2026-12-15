@@ -328,6 +328,7 @@ export function stepStructuresAndNeutrals(world, dt) {
               ownerTeam: f.team,
               ignoreBurstCap: true,
               bypassShield: true,
+              dmgSource: 'env',
               color: '#ef4444',
             });
             if (world.state !== 'playing') return;
@@ -433,7 +434,7 @@ export function stepStructuresAndNeutrals(world, dt) {
             dmg,
             null,
             s.kind === 'base' ? '被敌方基地防御激光击毁' : '被敌方守护塔激光击毁',
-            { ownerTeam: s.team, ignoreBurstCap: true, color: s.targetHeatStacks >= 2 ? '#ef4444' : '#fb7185' }
+            { ownerTeam: s.team, ignoreBurstCap: true, dmgSource: 'env', color: s.targetHeatStacks >= 2 ? '#ef4444' : '#fb7185' }
           );
           if (world.state !== 'playing') return;
         } else {
@@ -520,6 +521,7 @@ export function stepStructuresAndNeutrals(world, dt) {
                 queuePulseKnockback(hero, camp, 110, aoeR, null);
                 damageSnake(world, hero, aoeDmg, null, `遭 ${camp.name} 震荡波击杀`, {
                   ignoreBurstCap: true,
+                  dmgSource: 'env',
                   color: camp.color || '#f59e0b',
                 });
               }
@@ -538,6 +540,7 @@ export function stepStructuresAndNeutrals(world, dt) {
         camp.atkCd = camp.atkInterval || 1.25;
         damageSnake(world, aggroTarget, camp.atkDmg || 16, null, `遭 ${camp.name} 击倒`, {
           ignoreBurstCap: true,
+          dmgSource: 'env',
           color: camp.color || '#f59e0b',
         });
       }

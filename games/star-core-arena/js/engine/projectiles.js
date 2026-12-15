@@ -290,6 +290,7 @@ export function stepBarrageArrows(world, dt) {
         empowered: Boolean(ar.empowered),
         spellblade: Boolean(ar.spellblade),
         ambush: Boolean(ar.ambush),
+        dmgSource: ar.isBasicAttack ? 'basic' : 'skill',
       });
       if (world.state !== 'playing') {
         if (!ar.pierce) removeArrow();
@@ -308,9 +309,10 @@ export function stepBarrageArrows(world, dt) {
         if (ar.hitCdRefund > 0 && caster) {
           refundCasterCd(caster, ar.hitCdRefund, ar.hitCdExcludeSlot ?? -1);
         }
-        // Support 3rd-hit empowered refraction: heal & haste lowest-HP ally within range
-        if (ar.isBasicAttack && ar.empowered && ar.aaRole === 'support' && caster) {
-          const healR = ar.allyHealR || 300;
+        // Support 3rd-hit empowered / Spellblade refraction: heal & haste lowest-HP ally within range
+        if (ar.isBasicAttack && (ar.empowered || ar.spellblade) && ar.aaRole === 'support' && caster) {
+          const healR = Math.max(ar.empowered ? (ar.allyHealR || 300) : 0, ar.spellblade ? (ar.spellbladeAllyHealR || 260) : 0);
+          const healAmt = (ar.empowered ? (ar.allyHeal || 8) : 0) + (ar.spellblade ? (ar.spellbladeAllyHeal || 10) : 0);
           const healR2 = healR * healR;
           let bestAlly = null;
           let bestScore = Infinity;
@@ -329,10 +331,11 @@ export function stepBarrageArrows(world, dt) {
             }
           }
           if (bestAlly) {
-            bestAlly.hasteTimer = Math.max(bestAlly.hasteTimer || 0, ar.allyHaste || 0.6);
-            // Direct lightweight heal without circular import by calling world/combat helper via healSnake
+            if (ar.empowered && (ar.allyHaste || 0) > 0) {
+              bestAlly.hasteTimer = Math.max(bestAlly.hasteTimer || 0, ar.allyHaste || 0.6);
+            }
             if (typeof world.healAlly === 'function') {
-              world.healAlly(bestAlly, ar.allyHeal || 8, '#fde047', caster);
+              world.healAlly(bestAlly, healAmt, '#fde047', caster);
             }
             world.addVfxArc?.(target.x, target.y, bestAlly.x, bestAlly.y, '#fde047', 'blessing', 0.28);
             world.spawnBurst(bestAlly.x, bestAlly.y, '#4ade80', 4, 1, { shape: 'cross' });

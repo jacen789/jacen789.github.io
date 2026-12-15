@@ -693,6 +693,8 @@ export function respawnHumanSnake(world, snake, reason = '阵亡') {
   snake.spawnProtectTimer = SKILL_CONFIG.spawnProtect;
   snake.recentDamageTimer = 0;
   snake.recentHits = 0;
+  snake.dmgRec = { basic: 0, skill: 0, env: 0, lastAt: world?.simTime || 0 };
+  snake.deathBreakdown = null;
   snake.moveThrottle = snake.kind === 'bot' ? 1 : 0;
   snake.lastSpeed = 0;
   snake.recoverCd = 0;
@@ -776,6 +778,19 @@ export function handleSnakeDeath(world, victim, killerId, reason = '被击杀', 
   const victimStreak = victim.streak || 0;
   victim.deathKillerName = killer?.name || '';
   victim.deathReason = reason || '';
+  const rec = victim.dmgRec || {};
+  const bDmg = Math.max(0, rec.basic || 0);
+  const sDmg = Math.max(0, rec.skill || 0);
+  const eDmg = Math.max(0, rec.env || 0);
+  const totDmg = bDmg + sDmg + eDmg;
+  if (totDmg > 0) {
+    const basicPct = Math.round((bDmg / totDmg) * 100);
+    const skillPct = Math.min(100 - basicPct, Math.round((sDmg / totDmg) * 100));
+    const envPct = Math.max(0, 100 - basicPct - skillPct);
+    victim.deathBreakdown = { basicPct, skillPct, envPct, total: Math.round(totDmg) };
+  } else {
+    victim.deathBreakdown = null;
+  }
 
   victim.deaths = (victim.deaths || 0) + 1;
   world.recordHeroDeath(victim.heroIdx, victim.team);
@@ -870,6 +885,14 @@ export function damageSnake(world, target, amount, attackerId = null, reason = '
   target.hp = Math.max(0, (target.hp ?? target.maxHp) - dmg);
   target.combatDelay = SKILL_CONFIG.outOfCombatDelay || 2.5;
   target.hitFlashTimer = 0.24;
+
+  const dmgSimNow = world ? (world.simTime || 0) : 0;
+  if (!target.dmgRec || (dmgSimNow - (target.dmgRec.lastAt || 0)) > 6.5) {
+    target.dmgRec = { basic: 0, skill: 0, env: 0, lastAt: dmgSimNow };
+  }
+  const dmgBucket = opts.dmgSource === 'basic' ? 'basic' : opts.dmgSource === 'env' ? 'env' : 'skill';
+  target.dmgRec[dmgBucket] = (target.dmgRec[dmgBucket] || 0) + dmg;
+  target.dmgRec.lastAt = dmgSimNow;
 
   const isLocalTarget = world && target.id === world.localSnakeId;
   const isLocalAttacker = world && attackerId === world.localSnakeId;

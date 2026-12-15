@@ -1869,3 +1869,100 @@ html.auto-landscape .skill-cancel-zone { right: 8px; bottom: 206px; width: 54px;
     opacity: 0.35;
   }
 }
+
+/* v94 Anti-Occlusion Ghost HUD & Hollow Touch Telemetry Rings */
+#btn-cam-mode.cam-clear {
+  border-color: rgba(56, 189, 248, 0.72);
+  background: rgba(56, 189, 248, 0.16);
+  color: #bae6fd;
+}
+
+.app-shell[data-cam-mode="clear"] .hud-hero-bar,
+.app-shell[data-cam-mode="wide"] .hud-hero-bar {
+  background: linear-gradient(180deg, rgba(10, 18, 32, 0.66), rgba(6, 11, 22, 0.76));
+}
+
+html.mobile-landscape .joy-idle-guide {
+  opacity: 0.44;
+  border: 1.5px dashed rgba(240, 192, 90, 0.28);
+  background: radial-gradient(circle, rgba(16, 36, 56, 0.24), rgba(7, 13, 24, 0.14));
+}
+
+html.mobile-landscape .joy-base {
+  background: rgba(8, 16, 28, 0.20);
+  border-width: 1.5px;
+  border-color: rgba(240, 192, 90, 0.48);
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.16);
+}
+
+html.mobile-landscape .joy-knob {
+  opacity: 0.74;
+}
+
+html.mobile-landscape .skill-arc-guide {
+  opacity: 0.50;
+}
+
+html.mobile-landscape .phase-btn {
+  opacity: 0.78;
+}
+
+html.mobile-landscape .phase-btn.tactical-btn {
+  background: radial-gradient(circle at 40% 28%, rgba(16, 36, 56, 0.58), rgba(7, 14, 26, 0.68) 78%);
+}
+
+html.mobile-landscape .phase-btn.attack-btn {
+  background: radial-gradient(circle at 40% 30%, rgba(250, 204, 21, 0.20), rgba(12, 20, 36, 0.68) 76%);
+}
+
+html.mobile-landscape .skill-slot-f .phase-btn {
+  background: radial-gradient(circle at 40% 28%, rgba(36, 32, 22, 0.64), rgba(10, 16, 28, 0.72) 78%);
+}
+
+html.mobile-landscape .phase-btn.recover-btn {
+  background: radial-gradient(circle at 40% 28%, rgba(12, 52, 34, 0.62), rgba(7, 22, 16, 0.70) 78%);
+}
+
+@media (pointer: coarse), (max-width: 960px), (max-height: 620px) {
+  .joy-idle-guide {
+    opacity: 0.44;
+    background: radial-gradient(circle, rgba(16, 36, 56, 0.24), rgba(7, 13, 24, 0.14));
+  }
+  .joy-base {
+    background: rgba(8, 16, 28, 0.20);
+    border-width: 1.5px;
+  }
+  .joy-knob {
+    opacity: 0.74;
+  }
+  .phase-btn {
+    opacity: 0.78;
+  }
+  .skill-arc-guide {
+    opacity: 0.50;
+  }
+}
+
+/* Active-Touch Ghosting: fade non-active controls & status bar while steering/aiming/peeking */
+.app-shell.touch-aiming .phase-btn:not(.aiming):not(.pressed) {
+  opacity: 0.20 !important;
+}
+.app-shell.touch-aiming .skill-arc-guide {
+  opacity: 0.08;
+}
+.app-shell.touch-aiming .hud-hero-bar {
+  opacity: 0.26;
+}
+.app-shell.touch-aiming .joy-idle-guide {
+  opacity: 0.12;
+}
+.app-shell.touch-steering .hud-hero-bar,
+.app-shell.touch-attacking .hud-hero-bar {
+  opacity: 0.50;
+}
+.app-shell.touch-peeking .mobile-side,
+.app-shell.touch-peeking .hud-hero-bar {
+  opacity: 0.16;
+}
+
+

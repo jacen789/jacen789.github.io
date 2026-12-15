@@ -4,8 +4,8 @@ export const CANVAS_H = 900;
 export const WORLD_W = 2800;
 export const WORLD_H = 2800;
 
-export const APP_VERSION = '93';
-export const ROOM_PROTOCOL = 'star-core-93';
+export const APP_VERSION = '94';
+export const ROOM_PROTOCOL = 'star-core-94';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const TEAM_BLUE = 0;
 export const TEAM_RED = 1;
@@ -199,6 +199,55 @@ export const COMBAT_DEPTH_CONFIG = Object.freeze({
   comebackLagThreshold: 16,
   overdrivePhaseSec: 180,
   meteorIntervalSec: 55,
+  spellbladeRoleBonus: Object.freeze({
+    warriorHeal: 10,
+    warriorStrip: 1,
+    assassinHasteDur: 0.45,
+    assassinCdRefund: 0.45,
+    marksmanRangeMult: 1.14,
+    marksmanSpeedMult: 1.14,
+    marksmanSlowDur: 0.35,
+    mageCdRefund: 0.75,
+    supportAllyHeal: 10,
+    supportAllyRadius: 260,
+  }),
+});
+
+export const CAMERA_VIEW_MODES = Object.freeze([
+  Object.freeze({
+    id: 'clear',
+    label: '防遮挡视野',
+    shortLabel: '防遮挡',
+    zoomScale: 0.90,
+    heroOffsetY: 66,
+    aimPanMax: 165,
+    aimZoomDelta: -0.07,
+  }),
+  Object.freeze({
+    id: 'wide',
+    label: '超广角视野',
+    shortLabel: '超广角',
+    zoomScale: 0.80,
+    heroOffsetY: 56,
+    aimPanMax: 190,
+    aimZoomDelta: -0.06,
+  }),
+  Object.freeze({
+    id: 'standard',
+    label: '标准居中',
+    shortLabel: '标准',
+    zoomScale: 1.0,
+    heroOffsetY: 0,
+    aimPanMax: 135,
+    aimZoomDelta: -0.05,
+  }),
+]);
+export const DEFAULT_CAMERA_MODE = 'standard';
+export const TOUCH_DEFAULT_CAMERA_MODE = 'clear';
+
+export const THUMB_OCCLUSION_ZONES = Object.freeze({
+  left: Object.freeze({ xMax: 350, yMin: 585, alertX: 205, alertY: 546 }),
+  right: Object.freeze({ xMin: 1180, yMin: 555, alertX: 1355, alertY: 516 }),
 });
 
 export const CORE_MODULES = Object.freeze([

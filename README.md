@@ -18,7 +18,7 @@
 2. **零构建原生直出**：默认使用原生 HTML5 + CSS3 + ES6+ Modules（`<script type="module">`），不依赖打包构建步骤即可直接打开运行；第三方库优先零依赖或使用浏览器可直接加载的本地 `vendor/` 单文件 / 稳定 ESM CDN。
 3. **独立子目录 + 严格相对路径**：每个作品独占一个独立子目录，入口固定为 `index.html`；所有静态资源、Manifest 与 Service Worker 均使用 `./` 或 `../` 相对路径，避免写死 `/...` 根路径；文件名严格区分大小写（Linux 托管环境），并保留根目录 `.nojekyll` 关闭 Jekyll 构建。
 4. **纯前端路由**：多视图切换或房间分享链接优先使用 Hash 路由（如 `#room=XXXX`）或查询参数（`?mode=...`），避免依赖服务端重写导致刷新 404。
-5. **HTTPS 安全上下文与缓存控制**：所有外链资源和请求必须使用 `https://` 或 `wss://`，充分利用 HTTPS 下的摄像头（`getUserMedia`）、PWA 安装、全屏与 Wake Lock 等原生能力；资源迭代时同步更新版本参数（如 `?v=93`）或 Service Worker 缓存名称。
+5. **HTTPS 安全上下文与缓存控制**：所有外链资源和请求必须使用 `https://` 或 `wss://`，充分利用 HTTPS 下的摄像头（`getUserMedia`）、PWA 安装、全屏与 Wake Lock 等原生能力；资源迭代时同步更新版本参数（如 `?v=94`）或 Service Worker 缓存名称。
 6. **公开安全边界与体量克制**：仓库完全公开，严禁硬编码任何私有 API Key、Token 或敏感凭证；优先采用 SVG、Canvas 绘制、WebAudio 合成等轻量化方案控制文件体积。
 
 ## 🎯 应用列表
@@ -74,7 +74,7 @@
 │   └── icons/
 └── games/                      # 网页小游戏集合（每个游戏一个子目录）
     ├── README.md
-    └── star-core-arena/        # 星核竞技场（v93 ES Modules）
+    └── star-core-arena/        # 星核竞技场（v94 ES Modules）
         ├── index.html
         ├── manifest.webmanifest
         ├── README.md

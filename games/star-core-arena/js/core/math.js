@@ -224,3 +224,106 @@ export function solveBallisticIntercept(
   };
 }
 
+function _rayCircleEntry(ox, oy, dx, dy, cx, cy, rad, maxT) {
+  const fx = ox - cx;
+  const fy = oy - cy;
+  const c = fx * fx + fy * fy - rad * rad;
+  if (c <= 0) return 0;
+  const b = fx * dx + fy * dy;
+  if (b >= 0) return Infinity;
+  const disc = b * b - c;
+  if (disc < 0) return Infinity;
+  const t = -b - Math.sqrt(disc);
+  return t >= 0 && t <= maxT ? t : Infinity;
+}
+
+/**
+ * Analytic ray-vs-capsule/circle entry test for wall-clipped skill aim previews.
+ */
+export function raycastWallHit(x1, y1, angle, maxRange, obstacles, pad = 0) {
+  const range = Math.max(0, maxRange || 0);
+  const dx = Math.cos(angle);
+  const dy = Math.sin(angle);
+  if (!Array.isArray(obstacles) || obstacles.length === 0 || range <= 0) {
+    return { hit: false, x: x1 + dx * range, y: y1 + dy * range, dist: range, obstacle: null };
+  }
+
+  let bestT = range;
+  let bestObs = null;
+
+  for (let i = 0; i < obstacles.length; i++) {
+    const obs = obstacles[i];
+    if (!obs) continue;
+    const rad = Math.max(1, (obs.r || 32) + pad);
+    const hasSeg = Number.isFinite(obs.x1) && Number.isFinite(obs.y1) && Number.isFinite(obs.x2) && Number.isFinite(obs.y2);
+
+    if (!hasSeg) {
+      const t = _rayCircleEntry(x1, y1, dx, dy, obs.x, obs.y, rad, bestT);
+      if (t < bestT) {
+        bestT = t;
+        bestObs = obs;
+        if (bestT <= 0) break;
+      }
+      continue;
+    }
+
+    const ax = obs.x1;
+    const ay = obs.y1;
+    const bx = obs.x2;
+    const by = obs.y2;
+
+    if (pointToSegmentDistSq(x1, y1, ax, ay, bx, by) <= rad * rad) {
+      bestT = 0;
+      bestObs = obs;
+      break;
+    }
+
+    const tA = _rayCircleEntry(x1, y1, dx, dy, ax, ay, rad, bestT);
+    if (tA < bestT) {
+      bestT = tA;
+      bestObs = obs;
+    }
+    const tB = _rayCircleEntry(x1, y1, dx, dy, bx, by, rad, bestT);
+    if (tB < bestT) {
+      bestT = tB;
+      bestObs = obs;
+    }
+
+    const abx = bx - ax;
+    const aby = by - ay;
+    const segLen2 = abx * abx + aby * aby;
+    if (segLen2 > 1e-6) {
+      const segLen = Math.sqrt(segLen2);
+      const ux = abx / segLen;
+      const uy = aby / segLen;
+      const nx = -uy;
+      const ny = ux;
+      const denom = dx * nx + dy * ny;
+      if (Math.abs(denom) > 1e-6) {
+        const projN = (x1 - ax) * nx + (y1 - ay) * ny;
+        for (const side of [-1, 1]) {
+          const t = (side * rad - projN) / denom;
+          if (t > 0 && t < bestT) {
+            const px = x1 + dx * t;
+            const py = y1 + dy * t;
+            const s = (px - ax) * ux + (py - ay) * uy;
+            if (s >= 0 && s <= segLen) {
+              bestT = t;
+              bestObs = obs;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  return {
+    hit: Boolean(bestObs),
+    x: x1 + dx * bestT,
+    y: y1 + dy * bestT,
+    dist: bestT,
+    obstacle: bestObs,
+  };
+}
+
+

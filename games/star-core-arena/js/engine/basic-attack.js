@@ -14,7 +14,7 @@ import {
 } from '../core/constants.js';
 import { clamp, lineBlockedByWalls, normalizeAngle, solveBallisticIntercept } from '../core/math.js';
 import { isSnakeIntangible, queuePulseKnockback } from './unit.js';
-import { damageSnake, healSnake } from './combat.js';
+import { damageSnake, healSnake, refundCasterCd, stripTail } from './combat.js';
 import { damageNeutral, damageStructure } from './objectives.js';
 
 export function getBasicAttackConfig(snake) {
@@ -116,6 +116,11 @@ export function performBasicAttack(world, caster, aimAngle = null) {
   if (isAmbush) {
     caster.hasteTimer = Math.max(caster.hasteTimer || 0, COMBAT_DEPTH_CONFIG.ambushHasteDur || 0.35);
   }
+  const sbRole = COMBAT_DEPTH_CONFIG.spellbladeRoleBonus || {};
+  if (hasSpellblade && role === 'assassin') {
+    caster.hasteTimer = Math.max(caster.hasteTimer || 0, sbRole.assassinHasteDur || 0.45);
+    refundCasterCd(caster, sbRole.assassinCdRefund || 0.45, 2);
+  }
 
   const range = empowered && cfg.empoweredRange ? cfg.empoweredRange : cfg.range;
   const ang = Number.isFinite(aimAngle)
@@ -147,6 +152,7 @@ export function performBasicAttack(world, caster, aimAngle = null) {
     }
 
     let hitAny = false;
+    let sbStripped = false;
     for (const target of [...world.snakes]) {
       if (!world.snakes.includes(target) || target === caster || target.dead || (target.team ?? TEAM_RED) === team || isSnakeIntangible(target)) continue;
       const dx = target.x - caster.x;
@@ -163,9 +169,14 @@ export function performBasicAttack(world, caster, aimAngle = null) {
         empowered,
         spellblade: hasSpellblade,
         ambush: isAmbush,
+        dmgSource: 'basic',
       });
       if (!res.killed && !res.blocked && world.snakes.includes(target)) {
         world.spawnBurst(target.x, target.y, color, empowered || hasSpellblade ? 7 : 3, 1, { shape: 'spark' });
+        if (hasSpellblade && !sbStripped) {
+          sbStripped = true;
+          stripTail(world, target, sbRole.warriorStrip || 1, caster.id, '#fde047', '⚡ 破甲 ');
+        }
         if (empowered && cfg.empoweredPush) {
           queuePulseKnockback(target, caster, cfg.empoweredPush, range + 40, caster.id);
         }
@@ -224,7 +235,7 @@ export function performBasicAttack(world, caster, aimAngle = null) {
     }
 
     if (hitAny) {
-      const healAmt = empowered ? (cfg.empoweredHeal || 5) : (cfg.heal || 3);
+      const healAmt = (empowered ? (cfg.empoweredHeal || 5) : (cfg.heal || 3)) + (hasSpellblade ? (sbRole.warriorHeal || 10) : 0);
       healSnake(world, caster, healAmt, '#4ade80', caster);
     }
     if (nearLocal) world.pushSound(empowered || hasSpellblade ? 'cut' : 'graze');
@@ -236,6 +247,12 @@ export function performBasicAttack(world, caster, aimAngle = null) {
   const oy = clamp(caster.y + Math.sin(ang) * (HEAD_R + 6), 20, WORLD_H - 20);
   const ownerIdx = caster.playerId >= 0 ? caster.playerId : 15;
   const mult = empowered && cfg.empoweredMult ? cfg.empoweredMult : 1.0;
+  const sbRangeMult = (hasSpellblade && role === 'marksman') ? (sbRole.marksmanRangeMult || 1.14) : 1;
+  const sbSpeedMult = (hasSpellblade && role === 'marksman') ? (sbRole.marksmanSpeedMult || 1.14) : 1;
+  const sbSlowDur = (hasSpellblade && role === 'marksman') ? (sbRole.marksmanSlowDur || 0.35) : 0;
+  const sbCdRefund = (hasSpellblade && role === 'mage') ? (sbRole.mageCdRefund || 0.75) : 0;
+  const sbAllyHeal = (hasSpellblade && role === 'support') ? (sbRole.supportAllyHeal || 10) : 0;
+  const sbAllyHealR = (hasSpellblade && role === 'support') ? (sbRole.supportAllyRadius || 260) : 0;
 
   world.barrageArrows.push({
     x: ox,
@@ -244,12 +261,12 @@ export function performBasicAttack(world, caster, aimAngle = null) {
     dirY: Math.sin(ang),
     angle: ang,
     dist: 0,
-    maxRange: range,
-    speed: cfg.speed,
+    maxRange: Math.round(range * sbRangeMult),
+    speed: Math.round(cfg.speed * sbSpeedMult),
     radius: (empowered || hasSpellblade) ? (cfg.radius || 7) + 2 : (cfg.radius || 7),
     dmg: Math.round(cfg.dmg * mult * spellbladeMult * ambushMult),
     stripSegs: (role === 'marksman' && empowered) ? (cfg.empoweredStrip || 1) : 0,
-    slowDur: (role === 'marksman' && empowered) ? (cfg.empoweredSlow || 0.22) : 0,
+    slowDur: Math.max((role === 'marksman' && empowered) ? (cfg.empoweredSlow || 0.22) : 0, sbSlowDur),
     headOnlySlow: false,
     drainCd: 0,
     woundDur: (role === 'assassin' && empowered) ? (cfg.empoweredWound || 1.2) : 0,
@@ -257,7 +274,7 @@ export function performBasicAttack(world, caster, aimAngle = null) {
     wallPierce,
     explosive: false,
     blastRadius: 0,
-    hitCdRefund: (role === 'assassin' && empowered) ? (cfg.empoweredCdRefund || 0.4) : 0,
+    hitCdRefund: ((role === 'assassin' && empowered) ? (cfg.empoweredCdRefund || 0.4) : 0) + sbCdRefund,
     hitCdExcludeSlot: 2, // Never refund ult cooldown
     style: empowered ? (cfg.empoweredStyle || 'aa_heavy') : (cfg.style || 'aa_bolt'),
     pierceDecoy: false,
@@ -273,6 +290,8 @@ export function performBasicAttack(world, caster, aimAngle = null) {
     allyHealR: cfg.empoweredHealR || 300,
     allyHeal: cfg.empoweredAllyHeal || 8,
     allyHaste: cfg.empoweredAllyHaste || 0.6,
+    spellbladeAllyHeal: sbAllyHeal,
+    spellbladeAllyHealR: sbAllyHealR,
     owner: caster.id,
     ownerIdx,
     ownerTeam: team,

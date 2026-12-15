@@ -12,6 +12,7 @@ import {
   MECHA_PICKUP_TYPES,
   SKILL_TYPES,
   TEAM_BLUE,
+  THUMB_OCCLUSION_ZONES,
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
@@ -120,6 +121,98 @@ export function drawEdgeRadar(ctx, world, myTeam, camX, camY, zoom) {
     const sn = offEnemies[i].sn;
     drawRadarMarker(ctx, sn.x, sn.y, camX, camY, zoom, 'rgba(244, 63, 94, 0.88)', 'rgba(76, 5, 25, 0.86)', 'enemy');
   }
+}
+
+export function drawThumbZoneAlerts(ctx, world, myTeam, camX, camY, zoom, enabled = true) {
+  if (!enabled || !world || world.state !== 'playing') return;
+  const zones = THUMB_OCCLUSION_ZONES;
+  if (!zones?.left || !zones?.right) return;
+
+  const leftHits = [];
+  const rightHits = [];
+  const checkPoint = (wx, wy, weight = 1) => {
+    const sx = CANVAS_W * 0.5 + (wx - camX) * zoom;
+    const sy = CANVAS_H * 0.5 + (wy - camY) * zoom;
+    if (sx < 10 || sx > CANVAS_W - 10 || sy < 10 || sy > CANVAS_H - 10) return;
+    if (sx <= zones.left.xMax && sy >= zones.left.yMin) {
+      leftHits.push({ sx, sy, weight });
+    } else if (sx >= zones.right.xMin && sy >= zones.right.yMin) {
+      rightHits.push({ sx, sy, weight });
+    }
+  };
+
+  for (const sn of world.snakes || []) {
+    if (!sn || sn.dead || sn.id === world.localSnakeId) continue;
+    if (sn.team === myTeam) continue;
+    if (world.isSnakeStealthedFrom?.(sn, myTeam)) continue;
+    checkPoint(sn.x, sn.y, 1);
+  }
+  for (const bz of world.blazeZones || []) {
+    if (!bz) continue;
+    const ownerTeam = Number.isInteger(bz.ownerTeam) ? bz.ownerTeam : world.getOwnerTeam?.(bz.owner);
+    if (ownerTeam === myTeam) continue;
+    checkPoint(bz.x, bz.y, 0.5);
+  }
+
+  const drawSideAlert = (hits, zone) => {
+    if (hits.length === 0) return;
+    const heroCount = hits.filter((h) => h.weight >= 1).length;
+    const label = heroCount > 0 ? `⚠ 盲区敌×${heroCount}` : `⚠ 盲区雷×${hits.length}`;
+    const pulse = 0.55 + 0.45 * Math.sin((world.elapsed || 0) * 11);
+    const pw = 114;
+    const ph = 24;
+    const ax = zone.alertX;
+    const ay = Math.min(zone.alertY, zone.yMin - 24);
+    const targetSx = clamp(hits[0].sx, ax - 36, ax + 36);
+
+    ctx.save();
+    ctx.fillStyle = `rgba(127, 29, 29, ${(0.78 + pulse * 0.14).toFixed(2)})`;
+    ctx.strokeStyle = heroCount > 0 ? '#fda4af' : '#fbbf24';
+    ctx.lineWidth = 1.6;
+    roundRectPath(ctx, ax - pw * 0.5, ay - ph * 0.5, pw, ph, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    // Downward chevron pointing toward occluded threat under finger
+    ctx.fillStyle = heroCount > 0 ? '#fda4af' : '#fbbf24';
+    ctx.beginPath();
+    ctx.moveTo(targetSx, ay + ph * 0.5 + 8);
+    ctx.lineTo(targetSx - 6, ay + ph * 0.5);
+    ctx.lineTo(targetSx + 6, ay + ph * 0.5);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = '#fff1f2';
+    ctx.font = '800 11.5px system-ui, -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, ax, ay + 0.5);
+    ctx.restore();
+  };
+
+  drawSideAlert(leftHits, zones.left);
+  drawSideAlert(rightHits, zones.right);
+}
+
+export function drawCameraPeekBadge(ctx, world, topBarClearance = 84) {
+  if (!world?._camPeek?.active) return;
+  ctx.save();
+  const w = 186;
+  const h = 24;
+  const x = CANVAS_W * 0.5 - w * 0.5;
+  const y = Math.max(76, Math.round((topBarClearance || 76) + 12));
+  ctx.fillStyle = 'rgba(7, 16, 28, 0.86)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
+  ctx.lineWidth = 1.4;
+  roundRectPath(ctx, x, y, w, h, 12);
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#bae6fd';
+  ctx.font = '700 11.5px system-ui, -apple-system, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('👁️ 侦察小地图 · 松手回位', CANVAS_W * 0.5, y + h * 0.5);
+  ctx.restore();
 }
 
 function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mmH) {
@@ -641,10 +734,11 @@ export function drawRespawnOverlay(ctx, localSnake, elapsed = 0) {
   ctx.fillStyle = 'rgba(2, 6, 23, 0.44)';
   ctx.fillRect(0, 0, W, H);
 
+  const db = localSnake.deathBreakdown && localSnake.deathBreakdown.total > 0 ? localSnake.deathBreakdown : null;
   const cx = W * 0.5;
   const cy = H * 0.44;
-  const cardW = Math.min(360, W - 40);
-  const cardH = 118;
+  const cardW = Math.min(368, W - 40);
+  const cardH = db ? 140 : 118;
   const x0 = cx - cardW * 0.5;
   const y0 = cy - cardH * 0.5;
 
@@ -656,7 +750,7 @@ export function drawRespawnOverlay(ctx, localSnake, elapsed = 0) {
   ctx.stroke();
 
   const ringX = x0 + 54;
-  const ringY = cy;
+  const ringY = db ? cy - 8 : cy;
   const ringR = 29;
   ctx.beginPath();
   ctx.arc(ringX, ringY, ringR, 0, Math.PI * 2);
@@ -677,10 +771,11 @@ export function drawRespawnOverlay(ctx, localSnake, elapsed = 0) {
   ctx.textBaseline = 'middle';
   ctx.fillText(rem.toFixed(1), ringX, ringY + 1);
 
+  const textTop = db ? cy - 28 : cy - 20;
   ctx.textAlign = 'left';
   ctx.fillStyle = accent;
   ctx.font = '800 14px system-ui, -apple-system, sans-serif';
-  ctx.fillText('核心毁损 · 泉水重构中', x0 + 98, cy - 20);
+  ctx.fillText('核心毁损 · 泉水重构中', x0 + 98, textTop);
 
   ctx.fillStyle = '#cbd5e1';
   ctx.font = '600 12px system-ui, -apple-system, sans-serif';
@@ -688,10 +783,10 @@ export function drawRespawnOverlay(ctx, localSnake, elapsed = 0) {
   const killerAttr = localSnake.deathKillerName
     ? `遭 ${localSnake.deathKillerName} 击败 · 泉水重构${pulse}`
     : `将在${isBlue ? '蓝方' : '红方'}泉水满血返场${pulse}`;
-  ctx.fillText(killerAttr, x0 + 98, cy + 5);
+  ctx.fillText(killerAttr, x0 + 98, textTop + 25);
 
   const barX = x0 + 98;
-  const barY = cy + 25;
+  const barY = textTop + 45;
   const barW = cardW - 118;
   ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
   roundRectPath(ctx, barX, barY, barW, 5, 3);
@@ -699,6 +794,32 @@ export function drawRespawnOverlay(ctx, localSnake, elapsed = 0) {
   ctx.fillStyle = accent;
   roundRectPath(ctx, barX, barY, Math.max(4, barW * pct), 5, 3);
   ctx.fill();
+
+  if (db) {
+    const dbY = y0 + cardH - 30;
+    const segW = cardW - 36;
+    const segX = x0 + 18;
+    const wBasic = Math.round((db.basicPct / 100) * segW);
+    const wSkill = Math.round((db.skillPct / 100) * segW);
+    const wEnv = Math.max(0, segW - wBasic - wSkill);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+    ctx.fillRect(segX, dbY, segW, 5);
+    if (wBasic > 0) {
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(segX, dbY, wBasic, 5);
+    }
+    if (wSkill > 0) {
+      ctx.fillStyle = '#38bdf8';
+      ctx.fillRect(segX + wBasic, dbY, wSkill, 5);
+    }
+    if (wEnv > 0) {
+      ctx.fillStyle = '#fb7185';
+      ctx.fillRect(segX + wBasic + wSkill, dbY, wEnv, 5);
+    }
+    ctx.font = '600 10px system-ui, -apple-system, sans-serif';
+    ctx.fillStyle = '#94a3b8';
+    ctx.fillText(`承伤 ${db.total}:  普攻 ${db.basicPct}% · 技能 ${db.skillPct}% · 塔野 ${db.envPct}%`, segX, dbY + 15);
+  }
   ctx.restore();
 }
 

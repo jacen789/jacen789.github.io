@@ -48,7 +48,7 @@ const PUBLIC_ARENA_URL = 'https://jacen789.github.io/games/star-core-arena/';
 
 export function buildRoomInviteUrl(
   code,
-  appVersion = '93',
+  appVersion = '94',
   loc = typeof location !== 'undefined' ? location : null,
   win = typeof window !== 'undefined' ? window : null
 ) {

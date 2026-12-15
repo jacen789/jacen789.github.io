@@ -37,11 +37,13 @@ import {
 import {
   drawActiveSkillsHUD,
   drawBanner,
+  drawCameraPeekBadge,
   drawEdgeRadar,
   drawMinimap,
   drawMultiplayerCanvasOverlay,
   drawRespawnOverlay,
   drawScreenVignette,
+  drawThumbZoneAlerts,
 } from './overlay.js';
 
 export class GameRenderer {
@@ -280,12 +282,14 @@ export class GameRenderer {
 
     drawScreenVignette(ctx, world, local, this.sprites);
     drawEdgeRadar(ctx, world, myTeam, camX, camY, zoom);
+    drawThumbZoneAlerts(ctx, world, myTeam, camX, camY, zoom, Boolean(viewState.showThumbAlerts));
     drawMinimap(ctx, this._minimapState, world, myTeam, camLeft, camTop, viewW, viewH, viewState.topBarClearance);
     drawActiveSkillsHUD(ctx, world, local);
     if (local?.dead && typeof drawRespawnOverlay === 'function') {
       drawRespawnOverlay(ctx, local, elapsed);
     }
     if (world.banner) drawBanner(ctx, world.banner, viewState.topBarClearance);
+    if (world._camPeek?.active) drawCameraPeekBadge(ctx, world, viewState.topBarClearance);
     if (viewState.multiplayer) drawMultiplayerCanvasOverlay(ctx, world, viewState.multiplayer);
 
     ctx.restore();

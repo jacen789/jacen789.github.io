@@ -6,9 +6,11 @@ import {
   ARENA_OBSTACLES,
   CANVAS_H,
   CANVAS_W,
+  CAMERA_VIEW_MODES,
   COMBAT_DEPTH_CONFIG,
   CONTROL_TUNING,
   CORE_MODULES,
+  DEFAULT_CAMERA_MODE,
   DEFAULT_HERO_IDX,
   ENERGY_ORB_CONFIG,
   HEAD_R,
@@ -171,11 +173,18 @@ export class SimulationWorld {
     this.firstBloodDone = false;
     this.aiPlan = null;
 
+    this.cameraMode = DEFAULT_CAMERA_MODE;
     this.camX = WORLD_W * 0.5;
     this.camY = WORLD_H * 0.5;
     this.camZoom = 1.0;
     this._camLookX = 0;
     this._camLookY = 0;
+    this._camBaseX = WORLD_W * 0.5;
+    this._camBaseY = WORLD_H * 0.5;
+    this._camAimPanX = 0;
+    this._camAimPanY = 0;
+    this._camSkillAim = null;
+    this._camPeek = null;
     this._camPunchX = 0;
     this._camPunchY = 0;
     this._camZoomPunch = 0;
@@ -584,6 +593,12 @@ export class SimulationWorld {
     this.firstBloodDone = false;
     this.aiPlan = null;
 
+    this._camBaseX = WORLD_W * 0.5;
+    this._camBaseY = WORLD_H * 0.5;
+    this._camAimPanX = 0;
+    this._camAimPanY = 0;
+    this._camSkillAim = null;
+    this._camPeek = null;
     this._camPunchX = 0;
     this._camPunchY = 0;
     this._camZoomPunch = 0;
@@ -1021,25 +1036,83 @@ export class SimulationWorld {
     return resolveMeteorImpactImpl(this, ev);
   }
 
+  getCameraModeConfig() {
+    const id = this.cameraMode || DEFAULT_CAMERA_MODE;
+    return CAMERA_VIEW_MODES.find((m) => m.id === id) || CAMERA_VIEW_MODES[CAMERA_VIEW_MODES.length - 1];
+  }
+
+  setCameraMode(modeId) {
+    const match = CAMERA_VIEW_MODES.find((m) => m.id === modeId);
+    this.cameraMode = match ? match.id : DEFAULT_CAMERA_MODE;
+    return this.cameraMode;
+  }
+
+  cycleCameraMode() {
+    const idx = CAMERA_VIEW_MODES.findIndex((m) => m.id === this.cameraMode);
+    const next = CAMERA_VIEW_MODES[(idx + 1) % CAMERA_VIEW_MODES.length] || CAMERA_VIEW_MODES[0];
+    this.cameraMode = next.id;
+    return this.cameraMode;
+  }
+
+  setCameraSkillAim(aim) {
+    if (aim && Number.isInteger(aim.slot)) {
+      this._camSkillAim = {
+        slot: aim.slot,
+        angle: Number.isFinite(aim.angle) ? aim.angle : null,
+        manual: Boolean(aim.manual),
+        cancelled: Boolean(aim.cancelled),
+        range: Number.isFinite(aim.range) ? aim.range : 320,
+        directional: aim.directional !== false,
+      };
+    } else {
+      this._camSkillAim = null;
+    }
+  }
+
+  setCameraPeek(peek) {
+    if (peek && peek.active && Number.isFinite(peek.x) && Number.isFinite(peek.y)) {
+      this._camPeek = {
+        active: true,
+        x: clamp(peek.x, 0, WORLD_W),
+        y: clamp(peek.y, 0, WORLD_H),
+      };
+    } else {
+      this._camPeek = null;
+    }
+  }
+
   snapCameraToLocal() {
     const local = this.getLocalSnake();
     if (!local) return;
+    const modeCfg = this.getCameraModeConfig();
     this._camLookX = 0;
     this._camLookY = 0;
-    const zoom = this.camZoom || 1;
+    this._camBaseX = local.x;
+    this._camBaseY = local.y;
+    this._camAimPanX = 0;
+    this._camAimPanY = 0;
+    const zoom = clamp(modeCfg.zoomScale || 1, 0.72, 1.0);
+    this.camZoom = zoom;
     const viewW = CANVAS_W / zoom;
     const viewH = CANVAS_H / zoom;
     this.camX = WORLD_W > viewW ? clamp(local.x, viewW * 0.5, WORLD_W - viewW * 0.5) : WORLD_W * 0.5;
-    this.camY = WORLD_H > viewH ? clamp(local.y, viewH * 0.5, WORLD_H - viewH * 0.5) : WORLD_H * 0.5;
+    this.camY = WORLD_H > viewH
+      ? clamp(local.y + (modeCfg.heroOffsetY || 0), viewH * 0.5, WORLD_H - viewH * 0.5)
+      : WORLD_H * 0.5;
   }
 
   updateCamera(dt) {
     const local = this.getLocalSnake();
     if (!local) return;
+    const modeCfg = this.getCameraModeConfig();
     const len = getSnakeLength(local);
-    const baseZoom = Math.max(0.84, 1.0 - Math.max(0, len - 12) * 0.0014);
-    const targetZoom = clamp(baseZoom, 0.82, 1.0);
-    this.camZoom += (targetZoom - this.camZoom) * (1 - Math.exp(-dt * 2.8));
+    const aim = this._camSkillAim;
+    const aimActive = Boolean(aim && !aim.cancelled && Number.isFinite(aim.angle) && aim.directional !== false);
+
+    const baseZoom = Math.max(0.84, 1.0 - Math.max(0, len - 12) * 0.0014) * (modeCfg.zoomScale || 1.0);
+    const aimZoom = aimActive ? (modeCfg.aimZoomDelta || -0.05) : 0;
+    const targetZoom = clamp(baseZoom + aimZoom, 0.68, 1.0);
+    this.camZoom += (targetZoom - this.camZoom) * (1 - Math.exp(-dt * (aimActive ? 5.2 : 2.8)));
 
     const speedRatio = clamp((local.lastSpeed || 0) / Math.max(1, this.getBaseSpeedPx()), 0, 1);
     const lookDist = 68 * speedRatio;
@@ -1051,23 +1124,58 @@ export class SimulationWorld {
     this._camLookX += (desiredLookX - this._camLookX) * lookLerp;
     this._camLookY += (desiredLookY - this._camLookY) * lookLerp;
 
-    const focusX = local.x + this._camLookX;
-    const focusY = local.y + this._camLookY;
-    const dzX = (CANVAS_W * 0.14) / this.camZoom;
-    const dzY = (CANVAS_H * 0.13) / this.camZoom;
-    let targetCamX = this.camX;
-    let targetCamY = this.camY;
-    if (focusX > this.camX + dzX) targetCamX = focusX - dzX;
-    else if (focusX < this.camX - dzX) targetCamX = focusX + dzX;
-    if (focusY > this.camY + dzY) targetCamY = focusY - dzY;
-    else if (focusY < this.camY - dzY) targetCamY = focusY + dzY;
+    let desiredPanX = 0;
+    let desiredPanY = 0;
+    if (aimActive) {
+      const panMax = modeCfg.aimPanMax || 145;
+      const panBase = clamp((aim.range || 320) * 0.34, 72, panMax);
+      const ax = Math.cos(aim.angle);
+      const ay = Math.sin(aim.angle);
+      desiredPanX = ax * panBase;
+      // Extra vertical compensation when aiming downward toward thumb control zone
+      const downBoost = ay > 0.15 ? 1 + ay * 0.35 : 1;
+      desiredPanY = clamp(ay * panBase * downBoost, -panMax, panMax * 1.28);
+    }
+    const panLerp = 1 - Math.exp(-dt * (aimActive ? 9.5 : 6.5));
+    this._camAimPanX = (this._camAimPanX || 0) + (desiredPanX - (this._camAimPanX || 0)) * panLerp;
+    this._camAimPanY = (this._camAimPanY || 0) + (desiredPanY - (this._camAimPanY || 0)) * panLerp;
 
     const viewW = CANVAS_W / this.camZoom;
     const viewH = CANVAS_H / this.camZoom;
-    targetCamX = WORLD_W > viewW ? clamp(targetCamX, viewW * 0.5, WORLD_W - viewW * 0.5) : WORLD_W * 0.5;
-    targetCamY = WORLD_H > viewH ? clamp(targetCamY, viewH * 0.5, WORLD_H - viewH * 0.5) : WORLD_H * 0.5;
+    let targetCamX = this.camX;
+    let targetCamY = this.camY;
+    let camLerpRate = 5.2;
 
-    const camLerp = 1 - Math.exp(-dt * 5.2);
+    if (this._camPeek?.active && Number.isFinite(this._camPeek.x) && Number.isFinite(this._camPeek.y)) {
+      this._camBaseX = local.x;
+      this._camBaseY = local.y;
+      targetCamX = WORLD_W > viewW ? clamp(this._camPeek.x, viewW * 0.5, WORLD_W - viewW * 0.5) : WORLD_W * 0.5;
+      targetCamY = WORLD_H > viewH ? clamp(this._camPeek.y, viewH * 0.5, WORLD_H - viewH * 0.5) : WORLD_H * 0.5;
+      camLerpRate = 12.0;
+    } else {
+      if (!Number.isFinite(this._camBaseX)) this._camBaseX = local.x;
+      if (!Number.isFinite(this._camBaseY)) this._camBaseY = local.y;
+      const offsetY = modeCfg.heroOffsetY || 0;
+      const baseFocusX = local.x + this._camLookX;
+      const baseFocusY = local.y + this._camLookY;
+      const dzX = (CANVAS_W * (aimActive ? 0.02 : 0.13)) / this.camZoom;
+      const dzY = (CANVAS_H * (aimActive ? 0.02 : 0.12)) / this.camZoom;
+      let baseTargetX = this._camBaseX;
+      let baseTargetY = this._camBaseY;
+      if (baseFocusX > this._camBaseX + dzX) baseTargetX = baseFocusX - dzX;
+      else if (baseFocusX < this._camBaseX - dzX) baseTargetX = baseFocusX + dzX;
+      if (baseFocusY > this._camBaseY + dzY) baseTargetY = baseFocusY - dzY;
+      else if (baseFocusY < this._camBaseY - dzY) baseTargetY = baseFocusY + dzY;
+      const baseLerp = 1 - Math.exp(-dt * (aimActive ? 7.5 : 5.2));
+      this._camBaseX += (baseTargetX - this._camBaseX) * baseLerp;
+      this._camBaseY += (baseTargetY - this._camBaseY) * baseLerp;
+
+      targetCamX = WORLD_W > viewW ? clamp(this._camBaseX + this._camAimPanX, viewW * 0.5, WORLD_W - viewW * 0.5) : WORLD_W * 0.5;
+      targetCamY = WORLD_H > viewH ? clamp(this._camBaseY + this._camAimPanY + offsetY, viewH * 0.5, WORLD_H - viewH * 0.5) : WORLD_H * 0.5;
+      camLerpRate = aimActive ? 9.0 : 8.0;
+    }
+
+    const camLerp = 1 - Math.exp(-dt * camLerpRate);
     this.camX += (targetCamX - this.camX) * camLerp;
     this.camY += (targetCamY - this.camY) * camLerp;
     this.camX = WORLD_W > viewW ? clamp(this.camX, viewW * 0.5, WORLD_W - viewW * 0.5) : WORLD_W * 0.5;

@@ -498,15 +498,15 @@ export function getSkillAimSpec(snake, slot = 2) {
   if (s === 2) {
     const id = sk.id;
     if (id === 'sniper') {
-      return { shape: 'line', range: Math.round((SKILL_CONFIG.sniperRange || 760) * scale), spread: 0, color, directional: true, projSpeed: 0, blastRadius: 0, teamRadius: 0, id };
+      return { shape: 'line', range: Math.round((SKILL_CONFIG.sniperRange || 760) * scale), spread: 0, color, directional: true, projSpeed: 0, blastRadius: 0, teamRadius: 0, wallPierce: true, id };
     }
     if (id === 'barrage') {
       const count = tier.barrageCount || SKILL_CONFIG.barrageCount || 3;
       const spread = (SKILL_CONFIG.barrageSpread || 0.24) * Math.max(1, count - 1) + 0.16;
-      return { shape: 'cone', range: Math.round((SKILL_CONFIG.barrageRange || 520) * scale), spread, color, directional: true, projSpeed: SKILL_CONFIG.barrageSpeed || 740, blastRadius: 0, teamRadius: 0, id };
+      return { shape: 'cone', range: Math.round((SKILL_CONFIG.barrageRange || 520) * scale), spread, color, directional: true, projSpeed: SKILL_CONFIG.barrageSpeed || 740, blastRadius: 0, teamRadius: 0, wallPierce: false, id };
     }
     if (id === 'decoy') {
-      return { shape: 'cone', range: 320, spread: 0.72, color, directional: true, projSpeed: 0, blastRadius: 115, teamRadius: 0, id };
+      return { shape: 'cone', range: 320, spread: 0.72, color, directional: true, projSpeed: 0, blastRadius: 115, teamRadius: 0, wallPierce: true, id };
     }
     const rMap = {
       frost: SKILL_CONFIG.frostRadius || 255,
@@ -518,7 +518,7 @@ export function getSkillAimSpec(snake, slot = 2) {
       greed: SKILL_CONFIG.greedAuraRadius || 340,
     };
     const r = Math.round((rMap[id] || 240) * scale);
-    return { shape: 'aura', range: r, spread: 0, color, directional: false, projSpeed: 0, blastRadius: r, teamRadius: id === 'greed' ? r : 0, id };
+    return { shape: 'aura', range: r, spread: 0, color, directional: false, projSpeed: 0, blastRadius: r, teamRadius: id === 'greed' ? r : 0, wallPierce: false, id };
   }
 
   const blastRadius = Math.round((sk.radius || sk.pulseRadius || sk.slashRadius || 0) * scale);
@@ -527,11 +527,12 @@ export function getSkillAimSpec(snake, slot = 2) {
     const count = sk.id === 'barrage_q' ? (tier.barrageCount || sk.count || 3) : (sk.count || 1);
     const range = Math.round((sk.range || 540) * scale);
     const projSpeed = sk.speed || SKILL_CONFIG.barrageSpeed || 740;
+    const wallPierce = Boolean(sk.wallPierce);
     if (count > 1) {
       const spread = (sk.spread || 0.24) * (count - 1) + 0.14;
-      return { shape: 'cone', range, spread, color, directional: true, projSpeed, blastRadius, teamRadius, kind: sk.kind, id: sk.id };
+      return { shape: 'cone', range, spread, color, directional: true, projSpeed, blastRadius, teamRadius, wallPierce, kind: sk.kind, id: sk.id };
     }
-    return { shape: 'line', range, spread: 0, color, directional: true, projSpeed, blastRadius, teamRadius, kind: sk.kind, id: sk.id };
+    return { shape: 'line', range, spread: 0, color, directional: true, projSpeed, blastRadius, teamRadius, wallPierce, kind: sk.kind, id: sk.id };
   }
   if ((sk.dashDist || 0) > 0) {
     return { shape: 'dash', range: sk.dashDist, spread: 0, color, directional: true, projSpeed: 0, blastRadius, teamRadius, kind: sk.kind, id: sk.id, wallPass: Boolean(sk.wallPass) };
@@ -540,7 +541,7 @@ export function getSkillAimSpec(snake, slot = 2) {
     return { shape: 'dash', range: 220, spread: 0, color, directional: true, projSpeed: 0, blastRadius, teamRadius, kind: sk.kind, id: sk.id, wallPass: Boolean(sk.wallPass) };
   }
   const auraR = Math.round((sk.radius || sk.teamRadius || sk.pulseRadius || 240) * scale);
-  return { shape: 'aura', range: auraR, spread: 0, color, directional: false, projSpeed: 0, blastRadius, teamRadius, kind: sk.kind, id: sk.id };
+  return { shape: 'aura', range: auraR, spread: 0, color, directional: false, projSpeed: 0, blastRadius, teamRadius, wallPierce: false, kind: sk.kind, id: sk.id };
 }
 
 export function executeTacticalSkill(world, caster, sk, aimAngle = null) {

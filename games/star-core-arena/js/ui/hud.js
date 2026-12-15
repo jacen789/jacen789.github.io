@@ -1,6 +1,7 @@
 import {
   AI_STANCE_LABELS,
   ARENA_BASES,
+  CAMERA_VIEW_MODES,
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
   HERO_ROSTER,
@@ -115,6 +116,7 @@ export class HudView {
     this.elBtnLeaveDuel = this._el('btn-leave-duel');
     this.elBtnPause = this._el('btn-pause');
     this.elBtnAI = this._el('btn-ai');
+    this.elBtnCamMode = this._el('btn-cam-mode');
     this.elBtnSpeed = this._el('btn-speed');
     this.elBtnSound = this._el('btn-sound');
     this.elBtnBgm = this._el('btn-bgm');
@@ -213,10 +215,11 @@ export class HudView {
       : 'AI 代打托管中，触碰摇杆即可随时手动接管';
   }
 
-  syncToolbar({ state, aiEnabled, speedIdx, soundEnabled, bgmEnabled, duelMode } = {}) {
+  syncToolbar({ state, aiEnabled, speedIdx, soundEnabled, bgmEnabled, duelMode, cameraMode } = {}) {
     if (this.shell) {
       if (state) this.shell.dataset.state = state;
       this.shell.dataset.duel = duelMode ? 'true' : 'false';
+      if (cameraMode) this.shell.dataset.camMode = cameraMode;
     }
     if (this.elBtnLeaveDuel) {
       this.elBtnLeaveDuel.hidden = !duelMode;
@@ -229,6 +232,14 @@ export class HudView {
     if (this.elBtnAI) {
       this.elBtnAI.classList.toggle('active', Boolean(aiEnabled));
       this._setBtnIconLabel(this.elBtnAI, '🤖', aiEnabled ? '代打中' : 'AI代打');
+    }
+    if (this.elBtnCamMode) {
+      const modeId = cameraMode || 'standard';
+      const modeCfg = CAMERA_VIEW_MODES.find((m) => m.id === modeId);
+      const icon = modeId === 'wide' ? '🔭' : modeId === 'standard' ? '🎯' : '👁️';
+      const label = modeCfg?.shortLabel || '防遮挡';
+      this.elBtnCamMode.classList.toggle('cam-clear', modeId !== 'standard');
+      this._setBtnIconLabel(this.elBtnCamMode, icon, label);
     }
     if (this.elBtnSpeed) {
       this.elBtnSpeed.hidden = Boolean(duelMode);

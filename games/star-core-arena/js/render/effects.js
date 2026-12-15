@@ -1,5 +1,5 @@
-import { ROLE_BASIC_ATTACK } from '../core/constants.js';
-import { normalizeAngle } from '../core/math.js';
+import { ARENA_OBSTACLES, HEAD_R, ROLE_BASIC_ATTACK } from '../core/constants.js';
+import { lineBlockedByWalls, normalizeAngle, raycastWallHit } from '../core/math.js';
 import { findAutoAimAngle, getSkillAimSpec } from '../engine/skills.js';
 import { isSnakeIntangible } from '../engine/unit.js';
 import { roundRectPath } from './entities.js';
@@ -989,6 +989,24 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
       ? skillAim.angle
       : findAutoAimAngle(world, localSnake, range, spec.projSpeed || 0);
     const pulse = 0.72 + 0.28 * Math.sin((world.elapsed || 0) * 10);
+    const obsList = world.obstacles || ARENA_OBSTACLES;
+
+    const drawWallImpactMark = (wx, wy) => {
+      ctx.save();
+      ctx.translate(wx, wy);
+      ctx.strokeStyle = '#fb7185';
+      ctx.fillStyle = 'rgba(9, 16, 30, 0.86)';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-4, -4); ctx.lineTo(4, 4);
+      ctx.moveTo(4, -4); ctx.lineTo(-4, 4);
+      ctx.stroke();
+      ctx.restore();
+    };
 
     ctx.save();
     // Subtle outer max-range boundary ring
@@ -1000,15 +1018,44 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
     ctx.stroke();
     ctx.setLineDash([]);
 
+    // Hero-centered direction collar (readable in clear center screen without looking down at thumb)
+    if (spec.directional && !skillAim.cancelled && Number.isFinite(ang)) {
+      ctx.save();
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = 0.92;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(localSnake.x, localSnake.y, HEAD_R + 18, ang - 0.52, ang + 0.52);
+      ctx.stroke();
+      ctx.fillStyle = '#fef08a';
+      ctx.beginPath();
+      ctx.arc(localSnake.x + Math.cos(ang) * (HEAD_R + 26), localSnake.y + Math.sin(ang) * (HEAD_R + 26), 3.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
     const lockedEnemies = [];
     const myTeam = localSnake.team ?? 0;
 
     if (spec.shape === 'line') {
+      const wallHit = !spec.wallPierce ? raycastWallHit(localSnake.x, localSnake.y, ang, range, obsList, 4) : { hit: false, dist: range };
+      const effRange = wallHit.hit ? Math.max(18, wallHit.dist) : range;
+
       ctx.save();
       ctx.translate(localSnake.x, localSnake.y);
       ctx.rotate(ang);
+      if (wallHit.hit && range - effRange > 14) {
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.moveTo(effRange, 0);
+        ctx.lineTo(range, 0);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
       ctx.fillStyle = fillCol;
-      roundRectPath(ctx, 14, -14, Math.max(24, range - 28), 28, 12);
+      roundRectPath(ctx, 14, -14, Math.max(20, effRange - 24), 28, 12);
       ctx.fill();
 
       ctx.strokeStyle = col;
@@ -1016,18 +1063,20 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
       ctx.lineWidth = 2.4;
       ctx.beginPath();
       ctx.moveTo(18, 0);
-      ctx.lineTo(range - 10, 0);
+      ctx.lineTo(Math.max(20, effRange - 10), 0);
       ctx.stroke();
 
       ctx.fillStyle = col;
       ctx.beginPath();
-      ctx.moveTo(range, 0);
-      ctx.lineTo(range - 22, -13);
-      ctx.lineTo(range - 16, 0);
-      ctx.lineTo(range - 22, 13);
+      ctx.moveTo(effRange, 0);
+      ctx.lineTo(effRange - 20, -12);
+      ctx.lineTo(effRange - 14, 0);
+      ctx.lineTo(effRange - 20, 12);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
+
+      if (wallHit.hit) drawWallImpactMark(wallHit.x, wallHit.y);
 
       const ux = Math.cos(ang);
       const uy = Math.sin(ang);
@@ -1038,15 +1087,30 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
         const dy = sn.y - localSnake.y;
         const proj = dx * ux + dy * uy;
         const perp = Math.abs(-dx * uy + dy * ux);
-        if (proj >= 0 && proj <= range + 26 && perp <= 34) {
+        if (proj >= 0 && proj <= effRange + 22 && perp <= 34) {
           lockedEnemies.push(sn);
         }
       }
     } else if (spec.shape === 'dash') {
-      const lx = localSnake.x + Math.cos(ang) * range;
-      const ly = localSnake.y + Math.sin(ang) * range;
+      const wallHit = !spec.wallPass ? raycastWallHit(localSnake.x, localSnake.y, ang, range, obsList, Math.max(6, HEAD_R - 4)) : { hit: false, dist: range };
+      const effRange = wallHit.hit ? Math.max(14, wallHit.dist) : range;
+      const lx = localSnake.x + Math.cos(ang) * effRange;
+      const ly = localSnake.y + Math.sin(ang) * effRange;
+      const crossWall = Boolean(spec.wallPass && lineBlockedByWalls(localSnake.x, localSnake.y, lx, ly, obsList, 0));
+
       ctx.save();
-      ctx.strokeStyle = col;
+      if (wallHit.hit && range - effRange > 14) {
+        const fx = localSnake.x + Math.cos(ang) * range;
+        const fy = localSnake.y + Math.sin(ang) * range;
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([5, 6]);
+        ctx.beginPath();
+        ctx.moveTo(lx, ly);
+        ctx.lineTo(fx, fy);
+        ctx.stroke();
+      }
+      ctx.strokeStyle = crossWall ? '#38bdf8' : col;
       ctx.globalAlpha = 0.88 * pulse;
       ctx.lineWidth = 3;
       ctx.setLineDash([10, 6]);
@@ -1062,8 +1126,8 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
       ctx.beginPath();
       ctx.arc(lx, ly, landR, 0, Math.PI * 2);
       ctx.fill();
-      ctx.strokeStyle = col;
-      ctx.lineWidth = 2.2;
+      ctx.strokeStyle = crossWall ? '#7dd3fc' : col;
+      ctx.lineWidth = crossWall ? 2.8 : 2.2;
       ctx.stroke();
 
       ctx.translate(lx, ly);
@@ -1078,6 +1142,8 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
       ctx.fill();
       ctx.restore();
 
+      if (wallHit.hit) drawWallImpactMark(wallHit.x, wallHit.y);
+
       if (spec.blastRadius > 0) {
         const hitR = spec.blastRadius + 24;
         for (const sn of world.snakes || []) {
@@ -1090,21 +1156,54 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
       }
     } else if (spec.shape === 'cone') {
       const half = Math.max(0.24, (spec.spread || 0.65) * 0.5);
-      ctx.fillStyle = fillCol;
-      ctx.beginPath();
-      ctx.moveTo(localSnake.x, localSnake.y);
-      ctx.arc(localSnake.x, localSnake.y, range, ang - half, ang + half);
-      ctx.closePath();
-      ctx.fill();
+      if (!spec.wallPierce) {
+        const steps = 6;
+        const hits = [];
+        for (let i = 0; i <= steps; i++) {
+          const rAng = ang - half + (half * 2 * i) / steps;
+          hits.push(raycastWallHit(localSnake.x, localSnake.y, rAng, range, obsList, 4));
+        }
+        ctx.fillStyle = fillCol;
+        ctx.beginPath();
+        ctx.moveTo(localSnake.x, localSnake.y);
+        for (const h of hits) ctx.lineTo(h.x, h.y);
+        ctx.closePath();
+        ctx.fill();
 
-      ctx.strokeStyle = col;
-      ctx.globalAlpha = 0.85 * pulse;
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.moveTo(localSnake.x, localSnake.y);
-      ctx.arc(localSnake.x, localSnake.y, range, ang - half, ang + half);
-      ctx.closePath();
-      ctx.stroke();
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = 0.85 * pulse;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(localSnake.x, localSnake.y);
+        for (const h of hits) ctx.lineTo(h.x, h.y);
+        ctx.closePath();
+        ctx.stroke();
+
+        for (const h of hits) {
+          if (h.hit) {
+            ctx.fillStyle = '#fb7185';
+            ctx.beginPath();
+            ctx.arc(h.x, h.y, 4, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+      } else {
+        ctx.fillStyle = fillCol;
+        ctx.beginPath();
+        ctx.moveTo(localSnake.x, localSnake.y);
+        ctx.arc(localSnake.x, localSnake.y, range, ang - half, ang + half);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = 0.85 * pulse;
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.moveTo(localSnake.x, localSnake.y);
+        ctx.arc(localSnake.x, localSnake.y, range, ang - half, ang + half);
+        ctx.closePath();
+        ctx.stroke();
+      }
 
       for (const sn of world.snakes || []) {
         if (!sn || sn === localSnake || sn.team === myTeam || isSnakeIntangible(sn)) continue;
@@ -1113,7 +1212,9 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
         const dy = sn.y - localSnake.y;
         const d = Math.hypot(dx, dy);
         if (d <= range + 28 && Math.abs(normalizeAngle(Math.atan2(dy, dx) - ang)) <= half + 0.14) {
-          lockedEnemies.push(sn);
+          if (spec.wallPierce || !lineBlockedByWalls(localSnake.x, localSnake.y, sn.x, sn.y, obsList, 2)) {
+            lockedEnemies.push(sn);
+          }
         }
       }
     } else {

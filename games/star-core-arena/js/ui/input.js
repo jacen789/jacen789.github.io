@@ -1,5 +1,5 @@
-import { CANVAS_H, CANVAS_W, CONTROL_TUNING } from '../core/constants.js';
-import { mapTouchPoint } from '../core/math.js';
+import { CANVAS_H, CANVAS_W, CONTROL_TUNING, WORLD_H, WORLD_W } from '../core/constants.js';
+import { clamp, mapTouchPoint } from '../core/math.js';
 
 export class InputController {
   constructor(opts = {}) {
@@ -19,6 +19,7 @@ export class InputController {
     this.getState = opts.getState || (() => 'menu');
     this.getLocalSnake = opts.getLocalSnake || (() => null);
     this.getCamera = opts.getCamera || (() => ({ camX: 0, camY: 0, camZoom: 1 }));
+    this.getMinimapRect = opts.getMinimapRect || (() => null);
 
     this.onManualTakeover = opts.onManualTakeover || (() => {});
     this.onSteerAngle = opts.onSteerAngle || (() => {});
@@ -31,6 +32,9 @@ export class InputController {
     this.onRecover = opts.onRecover || (() => {});
     this.onAttackHold = opts.onAttackHold || (() => {});
     this.onAttackTap = opts.onAttackTap || (() => {});
+    this.onCameraPeek = opts.onCameraPeek || (() => {});
+    this.onTouchActivity = opts.onTouchActivity || (() => {});
+    this.onCycleCameraMode = opts.onCycleCameraMode || (() => {});
     this.onPause = opts.onPause || (() => {});
     this.onRestart = opts.onRestart || (() => {});
     this.onToggleSound = opts.onToggleSound || (() => {});
@@ -51,6 +55,7 @@ export class InputController {
     this._keyAimSlot = null;
     this._keyAimCode = null;
     this._getMouseWorldAngle = null;
+    this._touchState = { steering: false, aimingSlot: -1, attacking: false, peeking: false };
     this._moveSources = {
       key: { active: false, angle: 0, throttle: 0 },
       joy: { active: false, angle: 0, throttle: 0 },
@@ -62,6 +67,20 @@ export class InputController {
     this._joyGuideLit = false;
 
     this._bindEvents();
+  }
+
+  _emitTouchActivity(patch) {
+    if (!patch) return;
+    let changed = false;
+    for (const k of ['steering', 'aimingSlot', 'attacking', 'peeking']) {
+      if (patch[k] !== undefined && this._touchState[k] !== patch[k]) {
+        this._touchState[k] = patch[k];
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.onTouchActivity({ ...this._touchState });
+    }
   }
 
   _syncAttackHold(aimAngle = null) {
@@ -216,8 +235,8 @@ export class InputController {
       if (
         e.repeat &&
         (
-          ['p', 'escape', 'r', 'm', 'b', 't', 'y', 'v', 'i', 'q', 'e', 'f', 'h', 'j', 'enter', ' '].includes(key) ||
-          ['KeyP', 'Escape', 'KeyR', 'KeyM', 'KeyB', 'KeyT', 'KeyY', 'KeyV', 'KeyI', 'KeyQ', 'Digit1', 'KeyE', 'Digit2', 'KeyF', 'Digit3', 'KeyH', 'Digit4', 'KeyJ', 'Space', 'ShiftLeft', 'ShiftRight', 'Enter'].includes(code)
+          ['p', 'escape', 'r', 'm', 'b', 't', 'y', 'v', 'c', 'i', 'q', 'e', 'f', 'h', 'j', 'enter', ' '].includes(key) ||
+          ['KeyP', 'Escape', 'KeyR', 'KeyM', 'KeyB', 'KeyT', 'KeyY', 'KeyV', 'KeyC', 'KeyI', 'KeyQ', 'Digit1', 'KeyE', 'Digit2', 'KeyF', 'Digit3', 'KeyH', 'Digit4', 'KeyJ', 'Space', 'ShiftLeft', 'ShiftRight', 'Enter'].includes(code)
         )
       ) {
         return;
@@ -276,6 +295,10 @@ export class InputController {
       }
       if (key === 'v' || code === 'KeyV') {
         this.onCycleSpeed();
+        return;
+      }
+      if (key === 'c' || code === 'KeyC') {
+        if (st === 'playing' || st === 'paused') this.onCycleCameraMode();
         return;
       }
       if (key === 'tab' || code === 'Tab') {
@@ -494,6 +517,7 @@ export class InputController {
       btnEl.classList.remove('pressed', 'aiming', 'cancel-hot');
       setNubOffset(0, 0);
       setCancelUI(false, false);
+      this._emitTouchActivity({ aimingSlot: -1 });
       this.onSkillAim(null);
     };
     this._resetters.push(clearState);
@@ -507,6 +531,7 @@ export class InputController {
       btnEl.classList.add('pressed');
       setNubOffset(0, 0);
       this.onUnlockAudio();
+      this._emitTouchActivity({ aimingSlot: slotIdx });
       this.onSkillAim({ slot: slotIdx, angle: null, manual: false, cancelled: false });
       setCancelUI(true, false);
     };
@@ -530,7 +555,7 @@ export class InputController {
         manual = true;
         aimAngle = Math.atan2(dy, dx);
         btnEl.classList.add('aiming');
-        const clampedR = Math.min(22, dist * 0.48);
+        const clampedR = Math.min(34, dist * 0.56);
         setNubOffset(Math.cos(aimAngle) * clampedR, Math.sin(aimAngle) * clampedR);
       } else {
         manual = false;
@@ -661,6 +686,7 @@ export class InputController {
       this.onUnlockAudio();
       this.onManualTakeover();
       btnEl.classList.add('pressed', 'holding');
+      this._emitTouchActivity({ attacking: true });
       this._attackSources.pad = true;
       this._syncAttackHold();
       this.onAttackTap();
@@ -670,6 +696,7 @@ export class InputController {
       activeTouchId = null;
       activePtrId = null;
       btnEl.classList.remove('pressed', 'holding');
+      this._emitTouchActivity({ attacking: false });
       if (this._attackSources.pad) {
         this._attackSources.pad = false;
         this._syncAttackHold();
@@ -771,6 +798,7 @@ export class InputController {
     const beginAt = (clientX, clientY) => {
       this.onUnlockAudio();
       this.onManualTakeover();
+      this._emitTouchActivity({ steering: true });
       setJoyDirLit(null);
       rect = this.joyPad.getBoundingClientRect();
       const pt = mapTouchPoint(clientX, clientY, rect, this.isRotated());
@@ -844,6 +872,7 @@ export class InputController {
       this.joyPad.classList.remove('touching');
       if (this.joyBeam) this.joyBeam.classList.remove('active');
       if (this.joyKnob) this.joyKnob.style.transform = 'translate(0px, 0px)';
+      this._emitTouchActivity({ steering: false });
       this._moveSources.joy.active = false;
       this._moveSources.joy.throttle = 0;
       this.syncMoveState(false);
@@ -923,6 +952,35 @@ export class InputController {
     let canvasAnchor = null;
     let canvasRect = null;
     let mouseSteerPointerId = null;
+    let peekTouchId = null;
+    let peekPointerId = null;
+    let peekRect = null;
+
+    const mapMinimapPoint = (clientX, clientY, rect, requireInside = true) => {
+      const mm = this.getMinimapRect?.();
+      if (!mm || !(mm.w > 0) || !(mm.h > 0) || !rect || !(rect.width > 0) || !(rect.height > 0)) return null;
+      const pt = mapTouchPoint(clientX, clientY, rect, this.isRotated());
+      const sx = (pt.x / pt.width) * CANVAS_W;
+      const sy = (pt.y / pt.height) * CANVAS_H;
+      if (requireInside) {
+        const pad = 6;
+        if (sx < mm.x - pad || sx > mm.x + mm.w + pad || sy < mm.y - pad || sy > mm.y + mm.h + pad) {
+          return null;
+        }
+      }
+      const fx = clamp((sx - mm.x) / mm.w, 0, 1);
+      const fy = clamp((sy - mm.y) / mm.h, 0, 1);
+      return { x: fx * WORLD_W, y: fy * WORLD_H };
+    };
+
+    const endPeek = () => {
+      if (peekTouchId === null && peekPointerId === null) return;
+      peekTouchId = null;
+      peekPointerId = null;
+      peekRect = null;
+      this._emitTouchActivity({ peeking: false });
+      this.onCameraPeek(null);
+    };
 
     const resetSwipe = () => {
       canvasTouchId = null;
@@ -930,12 +988,17 @@ export class InputController {
       canvasAnchor = null;
       canvasRect = null;
       mouseSteerPointerId = null;
+      peekTouchId = null;
+      peekPointerId = null;
+      peekRect = null;
       this._moveSources.swipe.active = false;
       this._moveSources.swipe.throttle = 0;
       if (this._attackSources.mouse) {
         this._attackSources.mouse = false;
         this._syncAttackHold();
       }
+      this._emitTouchActivity({ steering: false, aimingSlot: -1, attacking: false, peeking: false });
+      this.onCameraPeek(null);
       this.syncMoveState(false);
     };
     this._resetters.push(resetSwipe);
@@ -1006,33 +1069,69 @@ export class InputController {
       }
     };
 
-    // Multi-touch safe swipe: track ONLY the initiating finger
+    // Multi-touch safe swipe & minimap touch-peek
     this._listen(this.canvas, 'touchstart', (e) => {
-      if (this.getState() !== 'playing' || canvasTouchId !== null || canvasPointerId !== null) return;
+      if (this.getState() !== 'playing') return;
       const t = e.changedTouches?.[0];
       if (!t) return;
+      const r = this.canvas.getBoundingClientRect();
+      if (peekTouchId === null && peekPointerId === null) {
+        const mmHit = mapMinimapPoint(t.clientX, t.clientY, r, true);
+        if (mmHit) {
+          e.preventDefault();
+          this.onUnlockAudio();
+          peekTouchId = t.identifier;
+          peekRect = r;
+          this._emitTouchActivity({ peeking: true });
+          this.onCameraPeek({ active: true, x: mmHit.x, y: mmHit.y });
+          return;
+        }
+      }
+      if (canvasTouchId !== null || canvasPointerId !== null) return;
       e.preventDefault();
       this.onUnlockAudio();
       canvasTouchId = t.identifier;
-      canvasRect = this.canvas.getBoundingClientRect();
+      canvasRect = r;
       canvasAnchor = mapTouchPoint(t.clientX, t.clientY, canvasRect, this.isRotated());
     }, { passive: false });
 
     this._listen(this.canvas, 'touchmove', (e) => {
-      if (this.getState() !== 'playing' || canvasTouchId === null) return;
-      e.preventDefault();
+      if (this.getState() !== 'playing') return;
       const touches = e.changedTouches || e.touches || [];
-      for (let i = 0; i < touches.length; i++) {
-        if (touches[i].identifier === canvasTouchId) {
-          handleSwipeMove(touches[i].clientX, touches[i].clientY);
-          break;
+      let handled = false;
+      if (peekTouchId !== null) {
+        for (let i = 0; i < touches.length; i++) {
+          if (touches[i].identifier === peekTouchId) {
+            const pt = mapMinimapPoint(touches[i].clientX, touches[i].clientY, peekRect || this.canvas.getBoundingClientRect(), false);
+            if (pt) this.onCameraPeek({ active: true, x: pt.x, y: pt.y });
+            handled = true;
+            break;
+          }
         }
       }
+      if (canvasTouchId !== null) {
+        for (let i = 0; i < touches.length; i++) {
+          if (touches[i].identifier === canvasTouchId) {
+            handleSwipeMove(touches[i].clientX, touches[i].clientY);
+            handled = true;
+            break;
+          }
+        }
+      }
+      if (handled) e.preventDefault();
     }, { passive: false });
 
     const endTouchSwipe = (e) => {
-      if (canvasTouchId === null) return;
       const touches = e.changedTouches || [];
+      if (peekTouchId !== null) {
+        for (let i = 0; i < touches.length; i++) {
+          if (touches[i].identifier === peekTouchId) {
+            endPeek();
+            break;
+          }
+        }
+      }
+      if (canvasTouchId === null) return;
       for (let i = 0; i < touches.length; i++) {
         if (touches[i].identifier === canvasTouchId) {
           canvasTouchId = null;
@@ -1052,6 +1151,23 @@ export class InputController {
 
     this._listen(this.canvas, 'pointerdown', (e) => {
       if (this.getState() !== 'playing') return;
+      if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2) return;
+      if ((e.pointerType !== 'mouse' || e.button === 0) && peekPointerId === null && peekTouchId === null) {
+        const r = this.canvas.getBoundingClientRect();
+        const mmHit = mapMinimapPoint(e.clientX, e.clientY, r, true);
+        if (mmHit) {
+          e.preventDefault();
+          this.onUnlockAudio();
+          peekPointerId = e.pointerId ?? 0;
+          peekRect = r;
+          if (typeof this.canvas.setPointerCapture === 'function' && e.pointerId !== undefined) {
+            try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
+          }
+          this._emitTouchActivity({ peeking: true });
+          this.onCameraPeek({ active: true, x: mmHit.x, y: mmHit.y });
+          return;
+        }
+      }
       if (e.pointerType === 'mouse') {
         e.preventDefault();
         this._cursorClient = { active: true, x: e.clientX, y: e.clientY };
@@ -1092,6 +1208,12 @@ export class InputController {
     });
 
     this._listen(this.canvas, 'pointermove', (e) => {
+      if (this.getState() === 'playing' && peekPointerId !== null && peekTouchId === null && peekPointerId === (e.pointerId ?? 0)) {
+        e.preventDefault();
+        const pt = mapMinimapPoint(e.clientX, e.clientY, peekRect || this.canvas.getBoundingClientRect(), false);
+        if (pt) this.onCameraPeek({ active: true, x: pt.x, y: pt.y });
+        return;
+      }
       if (e.pointerType === 'mouse') {
         this._cursorClient = { active: true, x: e.clientX, y: e.clientY };
         if (this._keyAimSlot !== null) {
@@ -1122,6 +1244,10 @@ export class InputController {
     });
 
     const endCanvasPointer = (e) => {
+      if (peekPointerId !== null && (e.pointerId === undefined || e.pointerId === peekPointerId)) {
+        endPeek();
+        return;
+      }
       if (e.pointerType === 'mouse') {
         if (e.type === 'pointerup' && typeof e.buttons === 'number') {
           if (mouseSteerPointerId === (e.pointerId ?? 0) && (e.buttons & 1) === 0) {

@@ -2,7 +2,9 @@ import {
   AI_STANCES,
   AI_STANCE_LABELS,
   APP_VERSION,
+  CAMERA_VIEW_MODES,
   CORE_MODULES,
+  DEFAULT_CAMERA_MODE,
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
   HERO_ROSTER,
@@ -11,6 +13,7 @@ import {
   STORAGE_KEYS,
   TEAM_BLUE,
   TEAM_RED,
+  TOUCH_DEFAULT_CAMERA_MODE,
 } from './core/constants.js';
 import { SoundEngine } from './audio/sound-engine.js';
 import { getSkillAimSpec } from './engine/skills.js';
@@ -64,6 +67,8 @@ export class StarCoreArenaApp {
     this._cleanups = [];
     this._topBarClearance = 124;
     this._lastDuelModeForClearance = false;
+    this._cameraModeUserSet = false;
+    this._isTouchDevice = false;
 
     this.screenAwake = new ScreenAwake(
       typeof navigator !== 'undefined' ? navigator : undefined,
@@ -107,17 +112,21 @@ export class StarCoreArenaApp {
         camY: this.world.camY,
         camZoom: this.world.camZoom,
       }),
+      getMinimapRect: () => this.renderer.minimapRect,
       getSkillAimSpec: (slot) => getSkillAimSpec(this.world.getLocalSnake(), slot),
       onManualTakeover: () => this._handleManualTakeover(),
       onSteerAngle: (angle, manual, throttle) => this._handleSteerAngle(angle, manual, throttle),
       onMoveStop: () => this._handleMoveStop(),
       onAimAngle: (angle, manual) => this._handleAimAngle(angle, manual),
       onSkill: (slot, aimAngle) => this.requestSkill(slot, aimAngle),
-      onSkillAim: (aim) => this.renderer.setSkillAim?.(aim),
+      onSkillAim: (aim) => this._handleSkillAim(aim),
       onCancelSkill: () => this.sound.playCancel?.(),
       onRecover: () => this.requestRecover(),
       onAttackHold: (held, aimAngle) => this.setAttackHold(held, aimAngle),
       onAttackTap: (aimAngle) => this.requestBasicAttack(aimAngle),
+      onCameraPeek: (peek) => this.world.setCameraPeek?.(peek),
+      onTouchActivity: (act) => this._handleTouchActivity(act),
+      onCycleCameraMode: () => this.cycleCameraMode(),
       onPause: () => this.togglePause(),
       onRestart: () => {
         if (!this.multiplayer.active) this.startGame(this.world.aiEnabled);
@@ -229,6 +238,10 @@ export class StarCoreArenaApp {
         if (typeof prefs.aiStance === 'string' && AI_STANCES.includes(prefs.aiStance)) {
           this.world.aiStance = prefs.aiStance;
         }
+        if (typeof prefs.cameraMode === 'string' && CAMERA_VIEW_MODES.some((m) => m.id === prefs.cameraMode)) {
+          this.world.setCameraMode?.(prefs.cameraMode);
+          this._cameraModeUserSet = true;
+        }
       }
     } catch {}
 
@@ -256,6 +269,7 @@ export class StarCoreArenaApp {
         soundEnabled: this.sound.enabled,
         bgmEnabled: this.sound.bgmEnabled,
         aiStance: this.world.aiStance,
+        cameraMode: this.world.cameraMode,
       })
     );
   }
@@ -286,6 +300,7 @@ export class StarCoreArenaApp {
     bindBtn('btn-ai', () => this.toggleAI());
     bindBtn('btn-ai-stance', () => this.cycleAiStance());
     bindBtn('btn-speed', () => this.cycleSpeed());
+    bindBtn('btn-cam-mode', () => this.cycleCameraMode());
     bindBtn('btn-lb-open', () => this.toggleLeaderboard());
     bindBtn('btn-go-poster', () => this._exportSoloPoster());
     bindBtn('btn-career', () => this.openCareerModal());
@@ -407,6 +422,10 @@ export class StarCoreArenaApp {
     const isTouch =
       (typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0) ||
       Boolean(window.matchMedia?.('(pointer: coarse)')?.matches);
+    this._isTouchDevice = Boolean(isTouch);
+    if (!this._cameraModeUserSet && this.world?.setCameraMode) {
+      this.world.setCameraMode(isTouch ? TOUCH_DEFAULT_CAMERA_MODE : DEFAULT_CAMERA_MODE);
+    }
     const isMobileTwin = isTouch && Math.min(vw, vh) <= 900;
     const shouldRotate = isMobileTwin && vh > vw * 1.05;
 
@@ -415,6 +434,7 @@ export class StarCoreArenaApp {
     if (this.input?.joyGuideCenter) {
       this.input.joyGuideCenter.textContent = isTouch ? '360°' : 'WASD';
     }
+    this.syncToolbarUI?.();
     this.fitCanvasFrame();
   }
 
@@ -676,7 +696,8 @@ export class StarCoreArenaApp {
       this.multiplayer.leaveRoom();
     }
     this.input.resetInputs();
-    this.renderer.setSkillAim?.(null);
+    this._handleSkillAim(null);
+    this.world.setCameraPeek?.(null);
     this.toggleLeaderboard(false);
     this.closeCareerModal();
 
@@ -711,7 +732,8 @@ export class StarCoreArenaApp {
     this.closeCareerModal();
     this._menuRendered = false;
     this.input.resetInputs();
-    this.renderer.setSkillAim?.(null);
+    this._handleSkillAim(null);
+    this.world.setCameraPeek?.(null);
     this.hud.clearKillFeed?.();
     this.sound.stopBGM(0.15);
     this.world.duelMode = false;
@@ -730,7 +752,8 @@ export class StarCoreArenaApp {
     if (this.world.state === 'playing') {
       this.world.state = 'paused';
       this.input.resetInputs();
-      this.renderer.setSkillAim?.(null);
+      this._handleSkillAim(null);
+      this.world.setCameraPeek?.(null);
       this.sound.stopBGM(0.15);
     } else if (this.world.state === 'paused') {
       if (typeof document !== 'undefined' && document.hidden) return;
@@ -791,6 +814,43 @@ export class StarCoreArenaApp {
     this._savePreferences();
   }
 
+  cycleCameraMode() {
+    this._cameraModeUserSet = true;
+    const nextId = this.world.cycleCameraMode?.() || DEFAULT_CAMERA_MODE;
+    this.syncToolbarUI();
+    this._savePreferences();
+    if (this.world.state === 'playing') {
+      const cfg = CAMERA_VIEW_MODES.find((m) => m.id === nextId);
+      this.world.showBanner?.(`👁️ 视野模式：${cfg?.label || nextId}`, '#38bdf8', 1.4);
+    }
+    return nextId;
+  }
+
+  _handleSkillAim(aim) {
+    this.renderer.setSkillAim?.(aim);
+    if (!this.world?.setCameraSkillAim) return;
+    if (aim && Number.isInteger(aim.slot)) {
+      const spec = getSkillAimSpec(this.world.getLocalSnake(), aim.slot);
+      this.world.setCameraSkillAim({
+        ...aim,
+        range: spec?.range || 320,
+        directional: Boolean(spec?.directional),
+      });
+    } else {
+      this.world.setCameraSkillAim(null);
+    }
+  }
+
+  _handleTouchActivity(act) {
+    if (typeof document === 'undefined' || !act) return;
+    const shell = this.hud?.shell || document.querySelector('.app-shell');
+    if (!shell?.classList) return;
+    shell.classList.toggle('touch-steering', Boolean(act.steering));
+    shell.classList.toggle('touch-aiming', act.aimingSlot !== undefined && act.aimingSlot >= 0);
+    shell.classList.toggle('touch-attacking', Boolean(act.attacking));
+    shell.classList.toggle('touch-peeking', Boolean(act.peeking));
+  }
+
   toggleSound() {
     this.sound.toggle();
     if (this.sound.enabled) this.sound.unlock();
@@ -821,6 +881,7 @@ export class StarCoreArenaApp {
       soundEnabled: this.sound.enabled,
       bgmEnabled: this.sound.bgmEnabled,
       duelMode,
+      cameraMode: this.world.cameraMode,
     });
     if (duelMode !== this._lastDuelModeForClearance) {
       this._lastDuelModeForClearance = duelMode;
@@ -838,7 +899,8 @@ export class StarCoreArenaApp {
 
   _handleSoloGameOver() {
     this.input.resetInputs();
-    this.renderer.setSkillAim?.(null);
+    this._handleSkillAim(null);
+    this.world.setCameraPeek?.(null);
     this.sound.stopBGM(0.15);
     this.syncPauseUI();
     const local = this.world.getLocalSnake();
@@ -1042,6 +1104,7 @@ export class StarCoreArenaApp {
       this.renderer.render(this.world, {
         topBarClearance: this.getTopBarClearance(),
         multiplayer: this.multiplayer.getCanvasOverlayState(),
+        showThumbAlerts: this.world.cameraMode !== 'standard' || Boolean(this._isTouchDevice),
       });
     }
   }

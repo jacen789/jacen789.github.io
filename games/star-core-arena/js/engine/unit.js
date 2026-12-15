@@ -365,6 +365,8 @@ export function createSnake({
     lastHeroDmgY: 0,
     deathKillerName: '',
     deathReason: '',
+    dmgRec: { basic: 0, skill: 0, env: 0, lastAt: 0 },
+    deathBreakdown: null,
     dead: false,
     respawnTimer: 0,
     respawnMaxTimer: 0,
