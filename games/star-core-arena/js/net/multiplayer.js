@@ -44,6 +44,38 @@ import {
 } from './transport.js';
 
 const INPUT_INTERVAL = 1 / 30;
+const PUBLIC_ARENA_URL = 'https://jacen789.github.io/games/star-core-arena/';
+
+export function buildRoomInviteUrl(
+  code,
+  appVersion = '92',
+  loc = typeof location !== 'undefined' ? location : null,
+  win = typeof window !== 'undefined' ? window : null
+) {
+  const cleanCode = String(code || '').trim();
+  const ver = String(appVersion || '').trim();
+  const isCapacitorNative = Boolean(win?.Capacitor?.isNativePlatform?.());
+  if (loc && typeof loc.href === 'string') {
+    try {
+      const link = new URL(loc.href);
+      const isHttp = link.protocol === 'http:' || link.protocol === 'https:';
+      const isNativeLocal =
+        Boolean(win?.Capacitor) &&
+        (link.hostname === 'localhost' || link.hostname === '127.0.0.1');
+      if (isHttp && !isCapacitorNative && !isNativeLocal) {
+        link.search = ver ? `?v=${ver}` : '';
+        link.hash = `room=${cleanCode}`;
+        return link.href;
+      }
+    } catch {
+      // Fallback to public URL below
+    }
+  }
+  const fallback = new URL(PUBLIC_ARENA_URL);
+  if (ver) fallback.search = `?v=${ver}`;
+  fallback.hash = `room=${cleanCode}`;
+  return fallback.href;
+}
 
 export class MultiplayerController {
   constructor(opts = {}) {
@@ -598,14 +630,8 @@ export class MultiplayerController {
   }
 
   _handleHostOpen(code, mode) {
-    if (typeof location !== 'undefined') {
-      const link = new URL(location.href);
-      link.search = `?v=${this.getAppVersion()}`;
-      link.hash = 'room=' + code;
-      this.lobby.showInvite(code, link.href);
-    } else {
-      this.lobby.showInvite(code, `https://star-core-arena.invalid/#room=${code}`);
-    }
+    const inviteUrl = buildRoomInviteUrl(code, this.getAppVersion());
+    this.lobby.showInvite(code, inviteUrl);
     this.status(
       mode === 'auto'
         ? `已进入房间 ${code}，等待好友输入相同房间号（或扫码）加入…`

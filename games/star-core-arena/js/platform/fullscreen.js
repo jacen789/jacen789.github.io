@@ -85,7 +85,8 @@ export class FullscreenController {
     return Boolean(
       this.window?.matchMedia?.('(display-mode: fullscreen)')?.matches ||
       this.window?.matchMedia?.('(display-mode: standalone)')?.matches ||
-      this.navigator?.standalone
+      this.navigator?.standalone ||
+      this.window?.Capacitor?.isNativePlatform?.()
     );
   }
 

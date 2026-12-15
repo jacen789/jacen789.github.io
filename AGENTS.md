@@ -40,5 +40,6 @@ description: "jacen789.github.io 仓库定位、GitHub Pages 零构建直出约�
 ## 3. 门户接入、测试与发布流程
 
 - **门户与文档同步**：新增或重构独立应用/小游戏后，同步更新首页 [`index.html`](index.html)（延续深钛黑 + 黄铜金 + 冰蓝的 Orbital Titanium 视觉风格，避免紫色系）以及 [`README.md`](README.md)（游戏类同步更新 [`games/README.md`](games/README.md)）。
+- **原生打包解耦**：若需为子项目生成 Android / iOS 等原生安装包，打包外壳与构建脚本必须放在独立的 `apps/<app-name>-mobile/` 目录及 `.github/workflows/` 中，保持游戏/应用源码目录纯静态零构建直出不变，且不把生成的 `android/`、`ios/`、`www/`、`node_modules/` 等构建产物提交入库。
 - **测试要求**：涉及 `index.html`、`README.md` 或 `games/star-core-arena/` 的改动，提交前必须执行 `npm test` 并确保全部通过（`games/star-core-arena/tests/redesign.test.js` 会校验页面与文档的规范用词和禁止色值，包括避免出现 `数字+节` 格式）。
 - **自动发布**：验证通过后，按仓库约定提交有意义的 commit 并推送到 `origin main`（除非用户明确要求暂不推送）。

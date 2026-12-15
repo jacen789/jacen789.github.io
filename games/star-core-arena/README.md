@@ -121,6 +121,14 @@ python3 -m http.server 8765
 npm test
 ```
 
+## 移动端安装包（Android APK & iOS）
+
+本项目可通过仓库内的 Capacitor 8 打包工程 [`apps/star-core-arena-mobile/`](../../apps/star-core-arena-mobile/) 与 GitHub Actions 自动生成原生移动端安装包（不影响网页版零构建直接运行）：
+
+- **直接下载安装包**：前往 [GitHub Releases](https://github.com/jacen789/jacen789.github.io/releases) 下载对应版本的 Android `.apk`、iOS 未签名 `.ipa` 或 Xcode 工程压缩包。
+- **原生特性**：强制横屏全屏沉浸体验、屏幕常亮、内置完整静态资源实现断网单人 AI 游玩，联机时自动生成公开 HTTPS 邀请链接与二维码，支持 App 与网页跨端开黑。
+
 ## 发布
 
 GitHub Pages 从 `main` 分支根目录自动发布。前端静态资源使用 `?v=92` 版本参数。
+

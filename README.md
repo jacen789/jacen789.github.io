@@ -44,17 +44,21 @@
   - 蓝红双 Buff 与暴君/主宰野区 Boss、墙体阻挡与按英雄区分的穿墙弹道/越墙位移技能
   - 手动按住移动（松开即停）、桌面光标瞄准普攻、指向技能预瞄与双端摇杆/轮盘操控
   - 纯前端 ES Modules 实现，浏览器即开即玩
+- **移动端安装包**: 支持通过 Capacitor 8 自动打包为 Android APK 与 iOS 安装包，见 [`apps/star-core-arena-mobile/`](./apps/star-core-arena-mobile/) 与 [GitHub Releases](https://github.com/jacen789/jacen789.github.io/releases)
 - **访问**: [games/star-core-arena/](./games/star-core-arena/)
 
 ## 🚀 项目结构
 
 ```text
 ├── .nojekyll                   # GitHub Pages 静态资源直出标识
+├── .github/workflows/          # GitHub Actions 自动打包 Android / iOS 发布流
 ├── AGENTS.md                   # AI 编程助手自动加载的仓库前提与规范
 ├── CLAUDE.md                   # AGENTS.md 引用指针（兼容多模型读取）
 ├── index.html                  # 门户首页（Orbital Titanium 交互展示入口）
 ├── package.json                # Node 原生单元测试入口（npm test）
 ├── README.md
+├── apps/
+│   └── star-core-arena-mobile/ # 《星核竞技场》Capacitor 8 移动端打包工程（Android & iOS）
 ├── css/
 │   └── portal.css              # 门户首页样式系统
 ├── js/

@@ -1,0 +1,231 @@
+name: Build Star Core Arena Mobile Apps
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'games/star-core-arena/**'
+      - 'apps/star-core-arena-mobile/**'
+      - '.github/workflows/build-star-core-arena-apps.yml'
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Publish Android & iOS artifacts to GitHub Releases'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: star-core-arena-mobile-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Test & Resolve Version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Run repository unit tests
+        run: npm test
+
+      - name: Extract Star Core Arena APP_VERSION
+        id: meta
+        run: |
+          VER=$(node --input-type=module -e "import { readGameVersion } from './apps/star-core-arena-mobile/scripts/sync-web.mjs'; process.stdout.write(readGameVersion());")
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "Resolved APP_VERSION=$VER"
+
+  build-android:
+    name: Build Android APK
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: apps/star-core-arena-mobile/package-lock.json
+
+      - name: Setup Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Ensure Android SDK 36 & licenses
+        run: |
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f 2>/dev/null | head -n 1 || true)
+          if [ -z "$SDKMANAGER" ]; then
+            echo "sdkmanager not found under $ANDROID_HOME/cmdline-tools" >&2
+            exit 1
+          fi
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0"
+
+      - name: Install Capacitor dependencies
+        working-directory: apps/star-core-arena-mobile
+        run: npm ci
+
+      - name: Prepare Capacitor Android project
+        working-directory: apps/star-core-arena-mobile
+        run: npm run prepare:android
+
+      - name: Build Android APK
+        working-directory: apps/star-core-arena-mobile
+        env:
+          APP_VERSION: ${{ needs.test.outputs.version }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          mkdir -p dist
+          chmod +x android/gradlew
+          if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
+            printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.keystore"
+            (cd android && ./gradlew assembleRelease --no-daemon)
+            cp android/app/build/outputs/apk/release/app-release.apk "dist/StarCoreArena-v${APP_VERSION}-android-release.apk"
+          else
+            (cd android && ./gradlew assembleDebug --no-daemon)
+            cp android/app/build/outputs/apk/debug/app-debug.apk "dist/StarCoreArena-v${APP_VERSION}-android-debug.apk"
+          fi
+          ls -lh dist/
+
+      - name: Upload Android APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: star-core-arena-android-apk
+          path: apps/star-core-arena-mobile/dist/*.apk
+          if-no-files-found: error
+
+  build-ios:
+    name: Build iOS Packages
+    needs: test
+    runs-on: macos-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: apps/star-core-arena-mobile/package-lock.json
+
+      - name: Install Capacitor dependencies
+        working-directory: apps/star-core-arena-mobile
+        run: npm ci
+
+      - name: Prepare Capacitor iOS project
+        working-directory: apps/star-core-arena-mobile
+        run: npm run prepare:ios
+
+      - name: Build unsigned Release iOS app and package IPA + Xcode project
+        working-directory: apps/star-core-arena-mobile
+        env:
+          APP_VERSION: ${{ needs.test.outputs.version }}
+        run: |
+          mkdir -p dist build/DerivedData
+          xcodebuild \
+            -project ios/App/App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build/DerivedData \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            build
+
+          APP_PATH="build/DerivedData/Build/Products/Release-iphoneos/App.app"
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Built App.app not found at $APP_PATH" >&2
+            exit 1
+          fi
+
+          rm -rf build/Payload
+          mkdir -p build/Payload
+          cp -R "$APP_PATH" build/Payload/
+          (cd build && zip -qry "../dist/StarCoreArena-v${APP_VERSION}-ios-unsigned.ipa" Payload)
+          zip -qry "dist/StarCoreArena-v${APP_VERSION}-ios-xcode-project.zip" ios
+          ls -lh dist/
+
+      - name: Upload iOS packages artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: star-core-arena-ios-packages
+          path: apps/star-core-arena-mobile/dist/*
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: [test, build-android, build-ios]
+    if: github.event_name == 'push' || inputs.publish_release
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download Android APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: star-core-arena-android-apk
+          path: release-assets
+
+      - name: Download iOS packages artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: star-core-arena-ios-packages
+          path: release-assets
+
+      - name: Create or update GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APP_VERSION: ${{ needs.test.outputs.version }}
+        run: |
+          ls -lh release-assets/
+          TAG="star-core-arena-v${APP_VERSION}"
+          node -e '
+            const fs = require("fs");
+            const ver = process.env.APP_VERSION;
+            const out = process.env.RUNNER_TEMP + "/release-notes.md";
+            fs.writeFileSync(out, [
+              `## 星核竞技场 · 5v5 峡谷攻防（v${ver} 移动端安装包）`,
+              "",
+              "基于 Capacitor 8 自动构建的原生全屏横屏游戏安装包，支持离线单人 AI 战与 2–10 人跨端扫码联机。",
+              "",
+              "### 下载说明",
+              "- **Android 安装包**（`.apk`）：下载后在手机上允许安装未知来源应用即可直接安装（未配置正式签名密钥时输出 debug 版，功能完整可直接安装）。",
+              "- **iOS 未签名安装包**（`-ios-unsigned.ipa`）：为通用 Release 真机包，可使用 AltStore / Sideloadly / TrollStore 或个人/企业签名工具自签安装。",
+              "- **iOS Xcode 工程包**（`-ios-xcode-project.zip`）：在 macOS 上解压后用 Xcode 打开 `ios/App/App.xcodeproj`，选择个人 Apple ID Team 即可直接编译安装到 iPhone / iPad。",
+              "",
+              "> 网页在线免安装版：https://jacen789.github.io/games/star-core-arena/",
+            ].join("\n"));
+          '
+
+          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber --repo "${{ github.repository }}"
+            gh release edit "$TAG" --title "星核竞技场 v${APP_VERSION} 移动端安装包" --notes-file "$RUNNER_TEMP/release-notes.md" --repo "${{ github.repository }}"
+          else
+            gh release create "$TAG" release-assets/* --title "星核竞技场 v${APP_VERSION} 移动端安装包" --notes-file "$RUNNER_TEMP/release-notes.md" --target "${{ github.sha }}" --repo "${{ github.repository }}"
+          fi

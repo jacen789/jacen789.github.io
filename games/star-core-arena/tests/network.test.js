@@ -16,6 +16,7 @@ import {
   prepareBroadcastContext,
 } from '../js/net/sync.js';
 import { SimulationWorld } from '../js/engine/world.js';
+import { buildRoomInviteUrl } from '../js/net/multiplayer.js';
 
 test('binary input codec preserves 17B/19B size and 4-bit quantized move throttle', () => {
   const noAimBuf = encodeInputBin({
@@ -132,3 +133,28 @@ test('parseRoomCode normalizes starcore-, legacy prism45-, and URL room invites'
   assert.equal(parseRoomCode('https://jacen789.github.io/games/star-core-arena/#room=hero99'), 'HERO99');
   assert.equal(parseRoomCode('  666  '), '666');
 });
+
+test('buildRoomInviteUrl preserves web URLs and falls back to public HTTPS invite URL in Capacitor native shell', () => {
+  assert.equal(
+    buildRoomInviteUrl('AB12', '92', { href: 'https://jacen789.github.io/games/star-core-arena/' }, null),
+    'https://jacen789.github.io/games/star-core-arena/?v=92#room=AB12'
+  );
+  assert.equal(
+    buildRoomInviteUrl('AB12', '92', { href: 'http://localhost:8765/games/star-core-arena/' }, null),
+    'http://localhost:8765/games/star-core-arena/?v=92#room=AB12'
+  );
+  assert.equal(
+    buildRoomInviteUrl(
+      'AB12',
+      '92',
+      { href: 'https://localhost/' },
+      { Capacitor: { isNativePlatform: () => true } }
+    ),
+    'https://jacen789.github.io/games/star-core-arena/?v=92#room=AB12'
+  );
+  assert.equal(
+    buildRoomInviteUrl('AB12', '92', { href: 'capacitor://localhost/' }, null),
+    'https://jacen789.github.io/games/star-core-arena/?v=92#room=AB12'
+  );
+});
+

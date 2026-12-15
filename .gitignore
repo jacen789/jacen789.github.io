@@ -1,0 +1,12 @@
+node_modules/
+apps/*/android/
+apps/*/ios/
+apps/*/www/
+apps/*/dist/
+apps/*/build/
+*.apk
+*.aab
+*.ipa
+*.keystore
+*.jks
+.DS_Store
