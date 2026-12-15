@@ -250,6 +250,7 @@ export function clearSnakeSkillTimers(snake) {
   }
   snake.voltStunTimer = 0;
   snake._ghostUltTimer = 0;
+  snake.spellbladeTimer = 0;
 }
 
 export function isSnakeIntangible(snake) {
@@ -357,6 +358,13 @@ export function createSnake({
     skillDeniedTimers: [0, 0, 0],
     abilityWindup: 0,
     castAnimTimer: 0,
+    spellbladeTimer: 0,
+    lastHeroDmgTime: -999,
+    lastHeroDmgVictimTeam: -1,
+    lastHeroDmgX: 0,
+    lastHeroDmgY: 0,
+    deathKillerName: '',
+    deathReason: '',
     dead: false,
     respawnTimer: 0,
     respawnMaxTimer: 0,

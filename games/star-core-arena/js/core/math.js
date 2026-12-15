@@ -168,3 +168,59 @@ const HTML_ESCAPE_MAP = {
 export function escapeHtml(str) {
   return String(str ?? '').replace(/[&<>"']/g, (ch) => HTML_ESCAPE_MAP[ch]);
 }
+
+/**
+ * Exact quadratic ballistic intercept solver.
+ * Returns zero lead when target speed < 8 so stationary targets remain pixel-exact.
+ */
+export function solveBallisticIntercept(
+  sx,
+  sy,
+  tx,
+  ty,
+  vx,
+  vy,
+  projSpeed,
+  maxLeadSec = 0.55
+) {
+  const dx = tx - sx;
+  const dy = ty - sy;
+  const directAngle = Math.atan2(dy, dx);
+  const speed = Math.hypot(vx || 0, vy || 0);
+  if (!(projSpeed > 0) || speed < 8) {
+    return { x: tx, y: ty, t: 0, angle: directAngle };
+  }
+
+  const a = vx * vx + vy * vy - projSpeed * projSpeed;
+  const b = 2 * (dx * vx + dy * vy);
+  const c = dx * dx + dy * dy;
+
+  let t = 0;
+  if (Math.abs(a) < 1e-5) {
+    t = b < -1e-5 ? -c / b : 0;
+  } else {
+    const disc = b * b - 4 * a * c;
+    if (disc < 0) {
+      t = Math.min(maxLeadSec, Math.hypot(dx, dy) / projSpeed);
+    } else {
+      const sqrtDisc = Math.sqrt(disc);
+      const t1 = (-b - sqrtDisc) / (2 * a);
+      const t2 = (-b + sqrtDisc) / (2 * a);
+      if (t1 > 0 && t2 > 0) t = Math.min(t1, t2);
+      else if (t1 > 0) t = t1;
+      else if (t2 > 0) t = t2;
+      else t = 0;
+    }
+  }
+
+  t = clamp(t, 0, maxLeadSec);
+  const ix = tx + vx * t;
+  const iy = ty + vy * t;
+  return {
+    x: ix,
+    y: iy,
+    t,
+    angle: Math.atan2(iy - sy, ix - sx),
+  };
+}
+

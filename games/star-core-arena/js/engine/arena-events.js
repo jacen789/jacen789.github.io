@@ -361,9 +361,29 @@ export function stepWorldVFX(world, dt) {
   }
   for (let i = world.popups.length - 1; i >= 0; i--) {
     const pop = world.popups[i];
-    pop.y -= 36 * dt;
+    if (pop.vx) pop.x += pop.vx * dt;
+    if (pop.vy !== undefined) {
+      pop.vy += (pop.gravity || 0) * dt;
+      pop.y += pop.vy * dt;
+    } else {
+      pop.y -= 36 * dt;
+    }
     pop.life -= dt;
     if (pop.life <= 0) world.popups.splice(i, 1);
+  }
+  if (world.groundDecals) {
+    for (let i = world.groundDecals.length - 1; i >= 0; i--) {
+      const dc = world.groundDecals[i];
+      dc.life -= dt;
+      if (dc.life <= 0) world.groundDecals.splice(i, 1);
+    }
+  }
+  if (world.minimapPings) {
+    for (let i = world.minimapPings.length - 1; i >= 0; i--) {
+      const mp = world.minimapPings[i];
+      mp.life -= dt;
+      if (mp.life <= 0) world.minimapPings.splice(i, 1);
+    }
   }
   for (let i = world.shockwaves.length - 1; i >= 0; i--) {
     const sw = world.shockwaves[i];
@@ -419,4 +439,8 @@ export function stepWorldVFX(world, dt) {
     if (world.banner.life <= 0) world.banner = null;
   }
   if (world.shakeTime > 0) world.shakeTime = Math.max(0, world.shakeTime - dt);
+  if (world._camPunchX) world._camPunchX *= Math.exp(-dt * 16);
+  if (world._camPunchY) world._camPunchY *= Math.exp(-dt * 16);
+  if (world._camZoomPunch) world._camZoomPunch *= Math.exp(-dt * 14);
+  if (world._hitStopTimer > 0) world._hitStopTimer = Math.max(0, world._hitStopTimer - dt);
 }

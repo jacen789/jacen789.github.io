@@ -450,11 +450,41 @@ export class SoundEngine {
     if (now - (this._lastHitAt || -1) < 0.07) return;
     this._lastHitAt = now;
     if (isHeavy) {
-      this.playTone(150, 0.14, 'triangle', 0.12, 62);
-      this.playTone(320, 0.09, 'sawtooth', 0.075, 110, 0.01);
+      this.playTone(142, 0.16, 'triangle', 0.13, 52);
+      this.playTone(88, 0.14, 'sine', 0.11, 42);
+      this.playTone(320, 0.09, 'sawtooth', 0.07, 110, 0.01);
     } else {
       this.playTone(230, 0.08, 'triangle', 0.09, 105);
     }
+  }
+
+  isBGMPlaying() {
+    return Boolean(this._bgmWanted && this._bgmTimer);
+  }
+
+  playTurretLock() {
+    this.unlock();
+    this.playTone(880, 0.06, 'sawtooth', 0.085, 620);
+    this.playTone(1046.5, 0.08, 'sine', 0.075, 740, 0.045);
+  }
+
+  playShutdown() {
+    this.unlock();
+    this.playTone(587.33, 0.12, 'triangle', 0.13, 880);
+    this.playTone(880, 0.18, 'sine', 0.14, 1174.66, 0.08);
+    this.playTone(1174.66, 0.28, 'sine', 0.15, 1567.98, 0.16);
+  }
+
+  playSpellblade() {
+    this.unlock();
+    this.playTone(987.77, 0.055, 'sine', 0.042, 1318.5);
+  }
+
+  playBossSpawn() {
+    this.unlock();
+    this.playTone(146.83, 0.28, 'triangle', 0.12, 98);
+    this.playTone(440, 0.22, 'sine', 0.10, 587.33, 0.06);
+    this.playTone(659.25, 0.30, 'triangle', 0.11, 880, 0.14);
   }
 
   playShieldBlock() {
@@ -535,6 +565,10 @@ export class SoundEngine {
       case 'graze': this.playGraze(); break;
       case 'hit': this.playHit(false); break;
       case 'hitHeavy': this.playHit(true); break;
+      case 'turretLock': this.playTurretLock(); break;
+      case 'shutdown': this.playShutdown(); break;
+      case 'spellblade': this.playSpellblade(); break;
+      case 'bossSpawn': this.playBossSpawn(); break;
       case 'shieldBlock': this.playShieldBlock(); break;
       case 'heal': this.playHeal(); break;
       case 'frost': this.playFrost(); break;

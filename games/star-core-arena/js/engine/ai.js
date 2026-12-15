@@ -22,10 +22,11 @@ import {
   lineBlockedByWalls,
   normalizeAngle,
   pointToSegmentDistSq,
-  segmentIntersectsCapsule,
+  solveBallisticIntercept,
 } from '../core/math.js';
 import { getSnakeLength, getSnakeTier, isSnakeIntangible } from './unit.js';
 import { getTeamBase, getTeamTurret } from './objectives.js';
+import { findNavNextWaypoint } from './nav-graph.js';
 
 function isAlly(aTeam, bTeam) {
   return aTeam !== undefined && bTeam !== undefined && aTeam === bTeam;
@@ -58,14 +59,15 @@ export class ArenaAI {
     this._snakeState.clear();
   }
 
-  _getSnakeState(snakeId) {
+  _getSnakeState(snakeId, role = 'mage') {
     const key = snakeId ?? '__default__';
     let st = this._snakeState.get(key);
     if (!st) {
+      const roleLane = role === 'warrior' ? 0 : role === 'marksman' ? 2 : 1;
       st = {
         roamAngle: Math.random() * Math.PI * 2,
         roamTimer: 0,
-        laneIdx: Math.floor(Math.random() * 3), // 0 top, 1 mid, 2 bot
+        laneIdx: roleLane, // 0 top, 1 mid, 2 bot
         cachedPlan: null,
       };
       this._snakeState.set(key, st);
@@ -86,84 +88,12 @@ export class ArenaAI {
     if (ghostActive || !Array.isArray(ARENA_OBSTACLES) || ARENA_OBSTACLES.length === 0) {
       return { angle: Math.atan2(ty - hy, tx - hx), blockedByWall: false, wallDist: Infinity };
     }
-    if (!lineBlockedByWalls(hx, hy, tx, ty, ARENA_OBSTACLES, HEAD_R + 6)) {
-      return { angle: Math.atan2(ty - hy, tx - hx), blockedByWall: false, wallDist: Infinity };
-    }
-
-    let nearestWall = null;
-    let bestWallDist = Infinity;
-    for (let i = 0; i < ARENA_OBSTACLES.length; i++) {
-      const obs = ARENA_OBSTACLES[i];
-      if (!obs) continue;
-      const x1 = Number.isFinite(obs.x1) ? obs.x1 : obs.x;
-      const y1 = Number.isFinite(obs.y1) ? obs.y1 : obs.y;
-      const x2 = Number.isFinite(obs.x2) ? obs.x2 : x1;
-      const y2 = Number.isFinite(obs.y2) ? obs.y2 : y1;
-      const rad = (obs.r || 28) + HEAD_R + 6;
-      if (segmentIntersectsCapsule(hx, hy, tx, ty, x1, y1, x2, y2, rad)) {
-        const pt = closestPointOnSegment(hx, hy, x1, y1, x2, y2);
-        const d = Math.hypot(pt.x - hx, pt.y - hy);
-        if (d < bestWallDist) {
-          bestWallDist = d;
-          nearestWall = obs;
-        }
-      }
-    }
-
-    if (!nearestWall) {
-      return { angle: Math.atan2(ty - hy, tx - hx), blockedByWall: false, wallDist: Infinity };
-    }
-
-    const x1 = Number.isFinite(nearestWall.x1) ? nearestWall.x1 : nearestWall.x;
-    const y1 = Number.isFinite(nearestWall.y1) ? nearestWall.y1 : nearestWall.y;
-    const x2 = Number.isFinite(nearestWall.x2) ? nearestWall.x2 : x1;
-    const y2 = Number.isFinite(nearestWall.y2) ? nearestWall.y2 : y1;
-    const clear = (nearestWall.r || 28) + HEAD_R + 40;
-    const sx = x2 - x1;
-    const sy = y2 - y1;
-    const sLen = Math.hypot(sx, sy);
-
-    const candidates = [];
-    if (sLen > 1e-4) {
-      const ux = sx / sLen;
-      const uy = sy / sLen;
-      candidates.push(
-        { x: clamp(x1 - ux * clear, 70, worldW - 70), y: clamp(y1 - uy * clear, 70, worldH - 70) },
-        { x: clamp(x2 + ux * clear, 70, worldW - 70), y: clamp(y2 + uy * clear, 70, worldH - 70) }
-      );
-    } else {
-      const a = Math.atan2(ty - hy, tx - hx);
-      candidates.push(
-        { x: clamp(x1 + Math.cos(a + Math.PI * 0.5) * clear, 70, worldW - 70), y: clamp(y1 + Math.sin(a + Math.PI * 0.5) * clear, 70, worldH - 70) },
-        { x: clamp(x1 + Math.cos(a - Math.PI * 0.5) * clear, 70, worldW - 70), y: clamp(y1 + Math.sin(a - Math.PI * 0.5) * clear, 70, worldH - 70) }
-      );
-    }
-
-    let bestWp = null;
-    let bestCost = Infinity;
-    for (const wp of candidates) {
-      let insideWall = false;
-      for (let i = 0; i < ARENA_OBSTACLES.length; i++) {
-        const obs = ARENA_OBSTACLES[i];
-        if (!obs) continue;
-        const p = closestPointOnSegment(wp.x, wp.y, obs.x1 ?? obs.x, obs.y1 ?? obs.y, obs.x2 ?? obs.x, obs.y2 ?? obs.y);
-        if (Math.hypot(wp.x - p.x, wp.y - p.y) < (obs.r || 28) + HEAD_R + 8) {
-          insideWall = true;
-          break;
-        }
-      }
-      const wallPenalty = insideWall ? 400 : 0;
-      const cost = Math.hypot(wp.x - hx, wp.y - hy) + Math.hypot(tx - wp.x, ty - wp.y) + wallPenalty;
-      if (cost < bestCost) {
-        bestCost = cost;
-        bestWp = wp;
-      }
-    }
-
-    const detourAngle = bestWp
-      ? Math.atan2(bestWp.y - hy, bestWp.x - hx)
-      : Math.atan2(ty - hy, tx - hx);
-    return { angle: detourAngle, blockedByWall: true, wallDist: bestWallDist };
+    const nav = findNavNextWaypoint(hx, hy, tx, ty, ARENA_OBSTACLES, HEAD_R + 6);
+    return {
+      angle: nav.angle,
+      blockedByWall: nav.blockedByWall,
+      wallDist: nav.wallDist,
+    };
   }
 
   _collectLocalThreats(snapshot, self, hx, hy, maxRange) {
@@ -228,6 +158,8 @@ export class ArenaAI {
         x: snX,
         y: snY,
         angle: snA,
+        dirX: Number.isFinite(sn.dirX) ? sn.dirX : Math.cos(snA),
+        dirY: Number.isFinite(sn.dirY) ? sn.dirY : Math.sin(snA),
         dist: dHead,
         len,
         hpPct,
@@ -292,7 +224,7 @@ export class ArenaAI {
       }
     }
 
-    // Enemy tower/base collision & danger warning when low HP
+    // Enemy tower/base collision + heat ramp-up & low-HP turret lock danger
     const hpRatio = Number.isFinite(self.hp) ? clamp(self.hp / Math.max(1, self.maxHp || 100), 0, 1) : 1;
     const structs = snapshot.structures || [];
     for (let i = 0; i < structs.length; i++) {
@@ -302,7 +234,9 @@ export class ArenaAI {
       let laserDanger = false;
       if (st.team !== selfTeam) {
         const allyTanking = allies.some((a) => Math.hypot(a.x - st.x, a.y - st.y) <= (st.attackRange || 280));
-        laserDanger = !allyTanking && hpRatio < 0.48;
+        const lockedSelf = st.lockedTargetId === self.id;
+        const heatDanger = lockedSelf && ((st.targetHeatStacks || 0) >= 1 || hpRatio < 0.58);
+        laserDanger = heatDanger || (!allyTanking && hpRatio < 0.48);
       }
       structureHazards.push({
         x: st.x,
@@ -950,25 +884,33 @@ export class ArenaAI {
     if (nearestOpp && best?.kind !== 'defend_base' && best?.kind !== 'fountain') {
       const toOppAngle = Math.atan2(nearestOpp.y - hy, nearestOpp.x - hx);
       const oppDist = nearestOpp.dist;
+      const strafeDir = ((String(self.id || '').charCodeAt(0) || 1) & 1) === 0 ? 1 : -1;
       const ultActive =
         (self.frenzyTimer || 0) > 0 || (self.barrageTimer || 0) > 0 || (self.sniperTimer || 0) > 0 ||
         (self.shieldTimer || 0) > 0 || (self.pulseTimer || 0) > 0 || (self.ghostTimer || 0) > 0 ||
         (self.decoyTimer || 0) > 0 || (self.frostTimer || 0) > 0 || (self.blazeTimer || 0) > 0 || (self.greedTimer || 0) > 0;
 
-      if (role === 'marksman' && oppDist < 540 && (ultActive || best?.kind === 'intercept')) {
-        if (oppDist < 245) {
+      if ((role === 'marksman' || role === 'mage') && oppDist < aaCfg.range * 1.05 && (ultActive || best?.kind === 'intercept')) {
+        if (oppDist < aaCfg.range * 0.58) {
           roleDesiredAngle = normalizeAngle(toOppAngle + Math.PI);
-          roleLabel = '🏹 射手拉扯风筝';
+          roleLabel = role === 'marksman' ? '🏹 射手拉扯风筝' : '✨ 法师拉开身位';
+        } else if (oppDist <= aaCfg.range * 0.96 && !lineBlockedByWalls(hx, hy, nearestOpp.x, nearestOpp.y, ARENA_OBSTACLES)) {
+          roleDesiredAngle = normalizeAngle(toOppAngle + strafeDir * 1.15);
+          roleLabel = role === 'marksman' ? '🏹 射手走A拉扯' : '✨ 法师游走输出';
         }
       } else if (role === 'assassin' && (self.ghostTimer || 0) > 0 && oppDist < 540) {
         roleDesiredAngle = toOppAngle;
         roleLabel = '👻 幽影穿墙强袭';
-      } else if (role === 'support' && threats.allies.length > 0 && (!best || bestScore < 650)) {
+      } else if ((role === 'support' || role === 'warrior') && threats.allies.length > 0 && (!best || bestScore < 720)) {
         const ally = threats.allies[0];
-        if (oppDist < 165 && !((self.shieldTimer || 0) > 0)) {
+        const enemyDivingAlly = ally.hpPct < 0.55 && Math.hypot(nearestOpp.x - ally.x, nearestOpp.y - ally.y) < 300;
+        if (enemyDivingAlly) {
+          roleDesiredAngle = toOppAngle;
+          roleLabel = '🛡️ 协防反打护友';
+        } else if (role === 'support' && oppDist < 165 && !((self.shieldTimer || 0) > 0)) {
           roleDesiredAngle = normalizeAngle(toOppAngle + Math.PI * 0.85);
           roleLabel = '✨ 辅助拉扯保命';
-        } else if (ally.dist > 280) {
+        } else if (role === 'support' && ally.dist > 280) {
           roleDesiredAngle = Math.atan2(ally.y - hy, ally.x - hx);
           roleLabel = '✨ 辅助靠拢队友';
         }
@@ -976,16 +918,25 @@ export class ArenaAI {
     }
 
     if (!best) {
-      // Lane patrol fallback toward enemy side along mid diagonal or lane
+      // Role-aware early lane spread (Top/Mid/Bot) converging onto enemy base
+      const laneIdx = botState?.laneIdx ?? 1;
+      const laneWaypoints = [
+        { x: 520, y: 520, label: '⚔️ 上路边线支援' },
+        { x: 1400, y: 1400, label: '⚔️ 中路河道推进' },
+        { x: 2280, y: 2280, label: '⚔️ 下路边线推进' },
+      ];
+      const wp = laneWaypoints[laneIdx % 3];
+      const dWp = wp ? Math.hypot(wp.x - hx, wp.y - hy) : 0;
       const enemyTarget = getTeamBase(snapshot, enemyTeam) || ARENA_BASES?.[enemyTeam];
-      const lx = enemyTarget ? enemyTarget.x : worldW * 0.5;
-      const ly = enemyTarget ? enemyTarget.y : worldH * 0.5;
+      const earlyLanePhase = (snapshot.simTime || 0) < 42 && laneIdx !== 1 && dWp > 260;
+      const lx = earlyLanePhase ? wp.x : (enemyTarget ? enemyTarget.x : worldW * 0.5);
+      const ly = earlyLanePhase ? wp.y : (enemyTarget ? enemyTarget.y : worldH * 0.5);
       best = {
         x: lx,
         y: ly,
         dist: Math.hypot(lx - hx, ly - hy),
         kind: 'lane_push',
-        label: '⚔️ 兵线推进',
+        label: earlyLanePhase ? wp.label : '⚔️ 兵线推进',
       };
     }
 
@@ -1009,6 +960,20 @@ export class ArenaAI {
     };
   }
 
+  _computePredictiveAim(self, target, projSpeed = 0, wallPierce = false) {
+    if (!target) return null;
+    if (!wallPierce && lineBlockedByWalls(self.x, self.y, target.x, target.y, ARENA_OBSTACLES)) {
+      return null;
+    }
+    if (projSpeed > 0) {
+      const spd = Number.isFinite(target.speed) ? target.speed : 0;
+      const vx = (target.dirX ?? Math.cos(target.angle || 0)) * spd;
+      const vy = (target.dirY ?? Math.sin(target.angle || 0)) * spd;
+      return solveBallisticIntercept(self.x, self.y, target.x, target.y, vx, vy, projSpeed, 0.50).angle;
+    }
+    return Math.atan2(target.y - self.y, target.x - self.x);
+  }
+
   _evaluateSkills(self, steerInfo, threats, strat, curAngle, stance = 'balanced') {
     const cds = self.skillCooldowns || [0, 0, 0];
     const cd0 = cds[0] ?? 99;
@@ -1026,19 +991,30 @@ export class ArenaAI {
     const threatProjNear = threats.arrows.length + threats.mineZones.length;
     const oppAngle = nearestOpp ? Math.atan2(nearestOpp.y - self.y, nearestOpp.x - self.x) : curAngle;
     const oppAimDiff = Math.abs(normalizeAngle(oppAngle - curAngle));
-    const oppBlocked = nearestOpp ? lineBlockedByWalls(self.x, self.y, nearestOpp.x, nearestOpp.y) : false;
+    const oppBlocked = nearestOpp ? lineBlockedByWalls(self.x, self.y, nearestOpp.x, nearestOpp.y, ARENA_OBSTACLES) : false;
     const allyNear = threats.allies.some((a) => a.dist <= 340);
     const injuredAllyNear = threats.allies.some((a) => a.dist <= 360 && a.hpPct < 0.85);
     const selfHpPct = Number.isFinite(self.hp) ? clamp(self.hp / Math.max(1, self.maxHp || 100), 0, 1) : 1;
+    const selfTeam = self.team === 1 ? TEAM_RED : TEAM_BLUE;
     const stanceRange = stance === 'aggressive' ? 70 : stance === 'defensive' ? -60 : 0;
 
     const targetIsObj = strat.target?.kind === 'siege_turret' || strat.target?.kind === 'siege_base' || strat.target?.kind === 'neutral_boss' || strat.target?.kind === 'neutral_buff';
     const objDist = targetIsObj ? (strat.target.dist ?? Infinity) : Infinity;
 
+    const safeDashLanding = (dist) => {
+      const landX = clamp(self.x + Math.cos(steerInfo.angle) * dist, 50, WORLD_W - 50);
+      const landY = clamp(self.y + Math.sin(steerInfo.angle) * dist, 50, WORLD_H - 50);
+      const enemyF = ARENA_FOUNTAINS?.[1 - selfTeam];
+      if (enemyF && Math.hypot(landX - enemyF.x, landY - enemyF.y) <= (enemyF.r || 140) + 40) {
+        return false;
+      }
+      return true;
+    };
+
     const evalSlot = (sk) => {
       if (!sk || !sk.kind) return false;
       // Tactical wall-crossing dash when routing across a thin wall on urgent chase/escape/defense
-      if (sk.wallPass && strat.blockedByWall && strat.wallDist < (sk.dashDist || 200) && (strat.target?.kind === 'defend_base' || selfHpPct < 0.35 || (nearestOpp && nearestOpp.hpPct < 0.45))) {
+      if (sk.wallPass && strat.blockedByWall && strat.wallDist < (sk.dashDist || 200) && safeDashLanding(sk.dashDist || 200) && (strat.target?.kind === 'defend_base' || selfHpPct < 0.35 || (nearestOpp && nearestOpp.hpPct < 0.45))) {
         return true;
       }
       switch (sk.kind) {
@@ -1049,7 +1025,7 @@ export class ArenaAI {
           if (!nearestOpp || nearestOpp.intangible) return false;
           if (!sk.wallPierce && oppBlocked) return false;
           const maxR = (sk.range || 520) * (stance === 'aggressive' ? 0.96 : 0.92);
-          const coneTol = Math.max(0.16, (sk.spread || 0.2) * 0.95 + 0.14);
+          const coneTol = Math.max(0.24, (sk.spread || 0.2) * 0.95 + 0.22);
           return nearestOppDist <= maxR && oppAimDiff <= coneTol;
         }
         case 'dash_nova':
@@ -1119,7 +1095,7 @@ export class ArenaAI {
       } else if (ownSkill === 'frost' || ownSkill === 'pulse' || ownSkill === 'blaze') {
         wantsUlt = nearestOppDist < 380 + rangeMod || isUrgentDanger || (targetIsObj && objDist < 220 && strat.target?.kind === 'siege_base');
       } else if (ownSkill === 'sniper' || ownSkill === 'barrage') {
-        const oppOk = nearestOppDist < 580 + rangeMod && oppAimDiff < (stance === 'aggressive' ? 1.05 : 0.9) && (ownSkill === 'sniper' || !oppBlocked);
+        const oppOk = nearestOppDist < 580 + rangeMod && oppAimDiff < (stance === 'aggressive' ? 1.1 : 0.98) && (ownSkill === 'sniper' || !oppBlocked);
         wantsUlt = oppOk || (strat.target?.kind === 'siege_base' && objDist < 420);
       } else if (ownSkill === 'frenzy') {
         wantsUlt = isUrgentDanger || injuredAllyNear || nearestOppDist < 460 + rangeMod || (allyNear && nearestOppDist < 560) || selfHpPct < 0.68;
@@ -1128,20 +1104,22 @@ export class ArenaAI {
       }
     }
 
-    return { wantsS1, wantsS2, wantsUlt };
+    return { wantsS1, wantsS2, wantsUlt, sk0, sk1 };
   }
 
   decideForSnake(world, snake, { recomputeSteer = true } = {}) {
     if (!snake || snake.dead) {
-      return { angle: snake?.angle || 0, boost: false, attack: false, skill1: false, skill2: false, phase: false, target: null, reason: '' };
+      return { angle: snake?.angle || 0, boost: false, attack: false, skill1: false, skill2: false, phase: false, attackAim: null, skillAim1: null, skillAim2: null, ultAim: null, target: null, reason: '' };
     }
     const worldW = world.worldW || WORLD_W;
     const worldH = world.worldH || WORLD_H;
     const isHuman = snake.kind !== 'bot';
     const stance = isHuman ? (world.aiStance || 'balanced') : 'balanced';
     const sensorRange = isHuman ? 340 : 320;
+    const hero = HERO_ROSTER[snake.heroIdx ?? DEFAULT_HERO_IDX] || HERO_ROSTER[DEFAULT_HERO_IDX];
+    const role = snake.role || hero?.role || 'mage';
     const threats = this._collectLocalThreats(world, snake, snake.x, snake.y, sensorRange);
-    const botState = this._getSnakeState(snake.id);
+    const botState = this._getSnakeState(snake.id, role);
     const strat = this._selectStrategicTarget(world, snake, threats, botState);
     const ignoreHazards = isSnakeIntangible(snake);
 
@@ -1192,8 +1170,6 @@ export class ArenaAI {
       reason = `${SKILL_TYPES[snake.ownSkill]?.icon || '🌀'} 开启大招`;
     }
 
-    const hero = HERO_ROSTER[snake.heroIdx ?? DEFAULT_HERO_IDX] || HERO_ROSTER[DEFAULT_HERO_IDX];
-    const role = snake.role || hero?.role || 'mage';
     const aaCfg = ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;
     const aaPierceWalls = hero?.basicWallPierce ?? Boolean(aaCfg.wallPierce);
     const hpRatio = snake.maxHp > 0 ? clamp((snake.hp ?? snake.maxHp) / snake.maxHp, 0, 1) : 1;
@@ -1201,7 +1177,7 @@ export class ArenaAI {
 
     const oppVisible = Boolean(strat.nearestOpp && !strat.nearestOpp.intangible) &&
       strat.nearestOppDist <= aaCfg.range * 0.98 &&
-      (aaPierceWalls || !lineBlockedByWalls(snake.x, snake.y, strat.nearestOpp.x, strat.nearestOpp.y));
+      (aaPierceWalls || !lineBlockedByWalls(snake.x, snake.y, strat.nearestOpp.x, strat.nearestOpp.y, ARENA_OBSTACLES));
 
     const structInRange = Boolean(
       strat.primarySiegeStruct &&
@@ -1216,6 +1192,22 @@ export class ArenaAI {
     );
 
     const wantsAttack = !hidingLowHp && (oppVisible || structInRange || campInRange);
+    const primaryTarget = oppVisible
+      ? strat.nearestOpp
+      : (structInRange ? strat.primarySiegeStruct : (campInRange ? strat.target.campObj : strat.nearestOpp));
+
+    const attackAim = wantsAttack
+      ? this._computePredictiveAim(snake, primaryTarget, aaCfg.melee ? 0 : (aaCfg.speed || 1040), aaPierceWalls)
+      : null;
+    const skillAim1 = skills.wantsS1 && skills.sk0?.kind === 'volley'
+      ? this._computePredictiveAim(snake, strat.nearestOpp || primaryTarget, skills.sk0.speed || 760, Boolean(skills.sk0.wallPierce))
+      : null;
+    const skillAim2 = skills.wantsS2 && skills.sk1?.kind === 'volley'
+      ? this._computePredictiveAim(snake, strat.nearestOpp || primaryTarget, skills.sk1.speed || 760, Boolean(skills.sk1.wallPierce))
+      : null;
+    const ultAim = skills.wantsUlt && (snake.ownSkill === 'barrage' || snake.ownSkill === 'sniper' || snake.ownSkill === 'decoy')
+      ? this._computePredictiveAim(snake, strat.nearestOpp || primaryTarget, snake.ownSkill === 'barrage' ? (SKILL_CONFIG.barrageSpeed || 740) : 0, snake.ownSkill === 'sniper')
+      : null;
 
     return {
       angle: steerInfo.angle,
@@ -1224,6 +1216,10 @@ export class ArenaAI {
       skill1: skills.wantsS1,
       skill2: skills.wantsS2,
       phase: skills.wantsUlt,
+      attackAim,
+      skillAim1,
+      skillAim2,
+      ultAim,
       target: strat.target,
       reason,
     };

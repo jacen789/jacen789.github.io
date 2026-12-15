@@ -950,17 +950,26 @@ export function drawPopups(ctx, popups, inView = null) {
   for (const pop of popups) {
     if (inView && !inView(pop.x, pop.y, 120)) continue;
     const life = Math.max(0, pop.life || 0);
-    const spring = life > 0.65 ? (0.88 + (0.85 - Math.min(0.85, life)) * 0.9) : 1.0;
+    const maxLife = Math.max(0.2, pop.maxLife || 0.85);
+    const age = maxLife - life;
+    // Ease-out overshoot pop-in on first 140ms
+    const spring = age < 0.14 ? (0.72 + Math.sin((age / 0.14) * Math.PI * 0.72) * 0.44) : 1.0;
+    const isSpecial = typeof pop.text === 'string' && (pop.text.includes('⚡') || pop.text.includes('💰') || pop.text.includes('👁') || pop.text.endsWith('!'));
     ctx.save();
     ctx.translate(pop.x, pop.y);
     ctx.scale(spring, spring);
     ctx.globalAlpha = Math.min(1, life * 1.45);
-    ctx.font = `800 ${Math.round(15 * pop.scale)}px -apple-system, BlinkMacSystemFont, sans-serif`;
+    ctx.font = `850 ${Math.round(15 * pop.scale)}px -apple-system, BlinkMacSystemFont, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.lineWidth = 4;
-    ctx.strokeStyle = 'rgba(7, 11, 20, 0.9)';
+    ctx.lineWidth = isSpecial ? 5 : 4;
+    ctx.strokeStyle = 'rgba(4, 8, 16, 0.94)';
     ctx.strokeText(pop.text, 0, 0);
+    if (isSpecial) {
+      ctx.strokeStyle = 'rgba(253, 224, 71, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.strokeText(pop.text, 0, 0);
+    }
     ctx.fillStyle = pop.color;
     ctx.fillText(pop.text, 0, 0);
     ctx.restore();

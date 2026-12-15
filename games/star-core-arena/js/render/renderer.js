@@ -194,9 +194,9 @@ export class GameRenderer {
     const local = typeof world.getLocalSnake === 'function' ? world.getLocalSnake() : null;
     if (local) this.headAngle = local.angle;
 
-    const camX = world.camX ?? local?.x ?? CANVAS_W * 0.5;
-    const camY = world.camY ?? local?.y ?? CANVAS_H * 0.5;
-    const zoom = world.camZoom || 1;
+    const camX = (world.camX ?? local?.x ?? CANVAS_W * 0.5) + (world._camPunchX || 0);
+    const camY = (world.camY ?? local?.y ?? CANVAS_H * 0.5) + (world._camPunchY || 0);
+    const zoom = (world.camZoom || 1) + (world._camZoomPunch || 0);
     const viewW = CANVAS_W / zoom;
     const viewH = CANVAS_H / zoom;
     const camLeft = camX - viewW * 0.5;
@@ -234,13 +234,13 @@ export class GameRenderer {
     const elapsed = world.elapsed || 0;
     const inView = this._viewCtx.inView;
 
-    drawArenaDeck(ctx, world, camLeft, camTop, viewW, viewH, elapsed);
+    drawArenaDeck(ctx, world, camLeft, camTop, viewW, viewH, elapsed, this.sprites);
     drawArenaBounds(ctx, zoom, headPx, headPy, elapsed);
     drawFountains(ctx, world.fountains, myTeam, elapsed, inView);
     if (world.boostRings) drawBoostRings(ctx, world.boostRings, elapsed, inView, this.sprites);
     if (world.portals?.length) drawPortals(ctx, world.portals, elapsed, inView, this.sprites);
     drawBushes(ctx, world.bushes, elapsed, inView, local, world);
-    drawStructures(ctx, world.structures, myTeam, elapsed, inView);
+    drawStructures(ctx, world.structures, myTeam, elapsed, inView, world, local);
     drawNeutrals(ctx, world.neutrals, elapsed, inView);
     if (world.obstacles?.length) drawObstacles(ctx, world.obstacles, elapsed, inView);
     if (world.energyOrbs?.length) drawEnergyOrbs(ctx, world.energyOrbs, elapsed, inView);

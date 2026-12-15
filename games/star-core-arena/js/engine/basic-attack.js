@@ -1,4 +1,6 @@
 import {
+  ARENA_OBSTACLES,
+  COMBAT_DEPTH_CONFIG,
   DEFAULT_HERO_IDX,
   HEAD_R,
   HERO_ROSTER,
@@ -10,7 +12,7 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
-import { clamp, lineBlockedByWalls, normalizeAngle } from '../core/math.js';
+import { clamp, lineBlockedByWalls, normalizeAngle, solveBallisticIntercept } from '../core/math.js';
 import { isSnakeIntangible, queuePulseKnockback } from './unit.js';
 import { damageSnake, healSnake } from './combat.js';
 import { damageNeutral, damageStructure } from './objectives.js';
@@ -28,6 +30,7 @@ export function findBasicAttackAngle(world, caster, range = 360, projSpeed = 0, 
   const sx = caster.x;
   const sy = caster.y;
   const team = caster.team ?? TEAM_BLUE;
+  const obsList = world.obstacles || ARENA_OBSTACLES;
   const maxD = range + 24;
   let bestAng = Number.isFinite(caster.targetAngle) ? caster.targetAngle : (caster.angle || 0);
   let bestScore = Infinity;
@@ -39,21 +42,23 @@ export function findBasicAttackAngle(world, caster, range = 360, projSpeed = 0, 
     const dy = target.y - sy;
     const dist = Math.hypot(dx, dy);
     if (dist > maxD || dist < 1) continue;
-    const blocked = !wallPierce && lineBlockedByWalls(sx, sy, target.x, target.y);
+    const blocked = !wallPierce && lineBlockedByWalls(sx, sy, target.x, target.y, obsList);
     const hpRatio = target.maxHp > 0 ? clamp((target.hp ?? target.maxHp) / target.maxHp, 0, 1) : 1;
     // Prioritize unobstructed low-HP finish targets and close threats
     const score = dist + hpRatio * 150 + (blocked ? 260 : 0);
     if (score < bestScore) {
       bestScore = score;
-      let tx = target.x;
-      let ty = target.y;
-      if (projSpeed > 0 && Number.isFinite(target.dirX) && Number.isFinite(target.dirY)) {
-        const leadT = Math.min(0.28, (dist / projSpeed) * 0.65);
+      if (projSpeed > 0) {
         const spd = Number.isFinite(target.lastSpeed) ? target.lastSpeed : SNAKE_BASE_SPEED;
-        tx += target.dirX * spd * leadT;
-        ty += target.dirY * spd * leadT;
+        const dirX = Number.isFinite(target.dirX) ? target.dirX : Math.cos(target.angle || 0);
+        const dirY = Number.isFinite(target.dirY) ? target.dirY : Math.sin(target.angle || 0);
+        const sol = solveBallisticIntercept(sx, sy, target.x, target.y, dirX * spd, dirY * spd, projSpeed, 0.42);
+        const px = clamp(sol.x, 30, WORLD_W - 30);
+        const py = clamp(sol.y, 30, WORLD_H - 30);
+        bestAng = Math.atan2(py - sy, px - sx);
+      } else {
+        bestAng = Math.atan2(dy, dx);
       }
-      bestAng = Math.atan2(ty - sy, tx - sx);
     }
   }
 
@@ -61,7 +66,7 @@ export function findBasicAttackAngle(world, caster, range = 360, projSpeed = 0, 
     if (!s || s.destroyed || s.team === team) continue;
     const dist = Math.hypot(s.x - sx, s.y - sy) - (s.r || 36);
     if (dist > range + 18) continue;
-    const blocked = !wallPierce && lineBlockedByWalls(sx, sy, s.x, s.y);
+    const blocked = !wallPierce && lineBlockedByWalls(sx, sy, s.x, s.y, obsList);
     const score = Math.max(0, dist) + (s.kind === 'base' ? 90 : 105) + (blocked ? 280 : 0);
     if (score < bestScore) {
       bestScore = score;
@@ -73,7 +78,7 @@ export function findBasicAttackAngle(world, caster, range = 360, projSpeed = 0, 
     if (!camp || !camp.alive) continue;
     const dist = Math.hypot(camp.x - sx, camp.y - sy) - (camp.r || 28);
     if (dist > range + 16) continue;
-    const blocked = !wallPierce && lineBlockedByWalls(sx, sy, camp.x, camp.y);
+    const blocked = !wallPierce && lineBlockedByWalls(sx, sy, camp.x, camp.y, obsList);
     const aggroBonus = camp.aggroTargetId === caster.id ? -35 : 0;
     const score = Math.max(0, dist) + 135 + aggroBonus + (blocked ? 280 : 0);
     if (score < bestScore) {
@@ -93,6 +98,14 @@ export function performBasicAttack(world, caster, aimAngle = null) {
   const role = caster.role || hero?.role || 'mage';
   const cfg = ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;
   const wallPierce = hero?.basicWallPierce ?? Boolean(cfg.wallPierce);
+  const obsList = world.obstacles || ARENA_OBSTACLES;
+  const team = caster.team ?? TEAM_BLUE;
+
+  // Check ambush stealth BEFORE combatDelay triggers
+  const isAmbush = Boolean(world.isSnakeStealthedFrom?.(caster, 1 - team));
+  const hasSpellblade = (caster.spellbladeTimer || 0) > 0;
+  if (hasSpellblade) caster.spellbladeTimer = 0;
+
   const empowered = (caster.attackCombo || 0) >= 2;
   caster.attackCombo = empowered ? 0 : (caster.attackCombo || 0) + 1;
 
@@ -100,6 +113,9 @@ export function performBasicAttack(world, caster, aimAngle = null) {
   caster.attackCd = Number((cfg.cd * odCdMult).toFixed(3));
   caster.attackAnimTimer = 0.16;
   caster.combatDelay = Math.max(caster.combatDelay || 0, 2.0);
+  if (isAmbush) {
+    caster.hasteTimer = Math.max(caster.hasteTimer || 0, COMBAT_DEPTH_CONFIG.ambushHasteDur || 0.35);
+  }
 
   const range = empowered && cfg.empoweredRange ? cfg.empoweredRange : cfg.range;
   const ang = Number.isFinite(aimAngle)
@@ -107,18 +123,24 @@ export function performBasicAttack(world, caster, aimAngle = null) {
     : findBasicAttackAngle(world, caster, range, cfg.melee ? 0 : cfg.speed, wallPierce);
   caster.attackAimAngle = ang;
 
-  const color = empowered ? (hero.light || '#fde047') : (hero.main || '#38bdf8');
-  const team = caster.team ?? TEAM_BLUE;
+  const color = hasSpellblade ? '#fde047' : empowered ? (hero.light || '#fde047') : (hero.main || '#38bdf8');
   const local = world.getLocalSnake?.();
   const nearLocal = caster.id === world.localSnakeId || (local && Math.hypot(caster.x - local.x, caster.y - local.y) < 620);
 
+  const spellbladeMult = hasSpellblade ? (COMBAT_DEPTH_CONFIG.spellbladeDmgMult || 1.2) : 1;
+  const ambushMult = isAmbush ? (COMBAT_DEPTH_CONFIG.ambushDmgMult || 1.15) : 1;
+
+  if (hasSpellblade) {
+    world.addCastFlare?.(caster.x, caster.y, '#fde047', ang, 'spellblade', 0.24);
+  }
+
   if (cfg.melee) {
     const halfArc = (cfg.arcRad || 1.92) * 0.5;
-    const dmg = Math.round(cfg.dmg * (empowered ? (cfg.empoweredMult || 1.4) : 1.0));
+    const dmg = Math.round(cfg.dmg * (empowered ? (cfg.empoweredMult || 1.4) : 1.0) * spellbladeMult * ambushMult);
     const hitRange = range + HEAD_R + 4;
     const hitRange2 = hitRange * hitRange;
 
-    world.addSlashArc?.(caster.x, caster.y, ang, range, cfg.arcRad || 1.92, color, empowered, empowered ? 0.25 : 0.18);
+    world.addSlashArc?.(caster.x, caster.y, ang, range, cfg.arcRad || 1.92, color, empowered || hasSpellblade, empowered ? 0.25 : 0.18);
     if (world.duelMode) {
       const packed = Math.round(ang * 100) * 2 + (empowered ? 1 : 0);
       world.pushNetFx('aaSlash', caster.playerId >= 0 ? caster.playerId : -1, caster.x, caster.y, packed);
@@ -132,16 +154,18 @@ export function performBasicAttack(world, caster, aimAngle = null) {
       if (dx * dx + dy * dy > hitRange2) continue;
       const tAng = Math.atan2(dy, dx);
       if (Math.abs(normalizeAngle(tAng - ang)) > halfArc + 0.14) continue;
-      if (!wallPierce && lineBlockedByWalls(caster.x, caster.y, target.x, target.y)) continue;
+      if (!wallPierce && lineBlockedByWalls(caster.x, caster.y, target.x, target.y, obsList)) continue;
       hitAny = true;
       const res = damageSnake(world, target, dmg, caster.id, '被光刃横扫击杀', {
         color,
         mode: 'cut',
         ownerTeam: team,
         empowered,
+        spellblade: hasSpellblade,
+        ambush: isAmbush,
       });
       if (!res.killed && !res.blocked && world.snakes.includes(target)) {
-        world.spawnBurst(target.x, target.y, color, empowered ? 6 : 3, 1, { shape: 'spark' });
+        world.spawnBurst(target.x, target.y, color, empowered || hasSpellblade ? 7 : 3, 1, { shape: 'spark' });
         if (empowered && cfg.empoweredPush) {
           queuePulseKnockback(target, caster, cfg.empoweredPush, range + 40, caster.id);
         }
@@ -203,7 +227,7 @@ export function performBasicAttack(world, caster, aimAngle = null) {
       const healAmt = empowered ? (cfg.empoweredHeal || 5) : (cfg.heal || 3);
       healSnake(world, caster, healAmt, '#4ade80', caster);
     }
-    if (nearLocal) world.pushSound(empowered ? 'cut' : 'graze');
+    if (nearLocal) world.pushSound(empowered || hasSpellblade ? 'cut' : 'graze');
     return true;
   }
 
@@ -222,8 +246,8 @@ export function performBasicAttack(world, caster, aimAngle = null) {
     dist: 0,
     maxRange: range,
     speed: cfg.speed,
-    radius: empowered ? (cfg.radius || 7) + 2 : (cfg.radius || 7),
-    dmg: Math.round(cfg.dmg * mult),
+    radius: (empowered || hasSpellblade) ? (cfg.radius || 7) + 2 : (cfg.radius || 7),
+    dmg: Math.round(cfg.dmg * mult * spellbladeMult * ambushMult),
     stripSegs: (role === 'marksman' && empowered) ? (cfg.empoweredStrip || 1) : 0,
     slowDur: (role === 'marksman' && empowered) ? (cfg.empoweredSlow || 0.22) : 0,
     headOnlySlow: false,
@@ -241,6 +265,8 @@ export function performBasicAttack(world, caster, aimAngle = null) {
     aaRole: role,
     aaHero: caster.ownSkill,
     empowered,
+    spellblade: hasSpellblade,
+    ambush: isAmbush,
     splashR: cfg.empoweredSplashR || 78,
     execThreshold: cfg.empoweredExecThreshold || 0.45,
     execMult: cfg.empoweredExecMult || 1.45,

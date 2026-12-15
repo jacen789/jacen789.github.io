@@ -1,5 +1,6 @@
 import {
   ARENA_OBSTACLES,
+  COMBAT_DEPTH_CONFIG,
   CONTROL_TUNING,
   CORE_MODULES,
   DEFAULT_HERO_IDX,
@@ -16,7 +17,7 @@ import {
   WORLD_W,
   getHeroKit,
 } from '../core/constants.js';
-import { clamp, normalizeAngle } from '../core/math.js';
+import { clamp, normalizeAngle, solveBallisticIntercept } from '../core/math.js';
 import { isSameTeam } from '../core/roster.js';
 import {
   getHeroSkillUltCooldown,
@@ -90,6 +91,7 @@ export function emitFrostNova(world, caster) {
   } else {
     world.shockwaves.push({ x: caster.x, y: caster.y, radius: 18, maxRadius: fR, color: '#38bdf8', style: 'frost', alpha: 0.94 });
   }
+  world.addGroundDecal?.(caster.x, caster.y, fR * 0.72, 'frost', '#38bdf8', 5.5);
   world.spawnBurst(caster.x, caster.y, '#7dd3fc', 16, 1, { shape: 'shard', secondary: '#e0f2fe' });
   for (const target of world.snakes) {
     if (!target || target === caster || isSameTeam(caster, target) || isSnakeIntangible(target)) continue;
@@ -122,6 +124,7 @@ export function emitPulseWave(world, caster) {
       alpha: 0.94,
     });
   }
+  world.addGroundDecal?.(caster.x, caster.y, radius * 0.62, 'crack', '#e2a84b', 5.0);
   world.spawnBurst(caster.x, caster.y, '#fb7185', 14, 1, { shape: 'spark', secondary: '#fecdd3', speedMin: 110, speedSpan: 190 });
   if (caster.id === world.localSnakeId) {
     world.pushSound('slay');
@@ -433,12 +436,12 @@ export function findAutoAimAngle(world, caster, maxRange = 580, projSpeed = 0) {
     if (d > 10 && d < bestDist) {
       bestDist = d;
       if (projSpeed > 0) {
-        const leadT = clamp(d / projSpeed, 0, 0.50);
         const spd = Number.isFinite(target.lastSpeed) ? target.lastSpeed : SNAKE_BASE_SPEED;
         const vx = (Number.isFinite(target.dirX) ? target.dirX : Math.cos(target.angle || 0)) * spd;
         const vy = (Number.isFinite(target.dirY) ? target.dirY : Math.sin(target.angle || 0)) * spd;
-        const px = clamp(target.x + vx * leadT, 30, WORLD_W - 30);
-        const py = clamp(target.y + vy * leadT, 30, WORLD_H - 30);
+        const sol = solveBallisticIntercept(sx, sy, target.x, target.y, vx, vy, projSpeed, 0.50);
+        const px = clamp(sol.x, 30, WORLD_W - 30);
+        const py = clamp(sol.y, 30, WORLD_H - 30);
         bestAngle = Math.atan2(py - sy, px - sx);
       } else {
         bestAngle = Math.atan2(target.y - sy, target.x - sx);
@@ -465,12 +468,12 @@ export function applyMagneticAimAssist(world, caster, angle, maxRange = 560, pro
     let tx = target.x;
     let ty = target.y;
     if (projSpeed > 0) {
-      const leadT = clamp(d / projSpeed, 0, 0.45);
       const spd = Number.isFinite(target.lastSpeed) ? target.lastSpeed : SNAKE_BASE_SPEED;
       const vx = (Number.isFinite(target.dirX) ? target.dirX : Math.cos(target.angle || 0)) * spd;
       const vy = (Number.isFinite(target.dirY) ? target.dirY : Math.sin(target.angle || 0)) * spd;
-      tx = clamp(target.x + vx * leadT, 30, WORLD_W - 30);
-      ty = clamp(target.y + vy * leadT, 30, WORLD_H - 30);
+      const sol = solveBallisticIntercept(sx, sy, target.x, target.y, vx, vy, projSpeed, 0.45);
+      tx = clamp(sol.x, 30, WORLD_W - 30);
+      ty = clamp(sol.y, 30, WORLD_H - 30);
     }
     const candAng = Math.atan2(ty - sy, tx - sx);
     const diff = Math.abs(normalizeAngle(candAng - angle));
@@ -1062,6 +1065,8 @@ export function activateHeroSkill(world, snake, slot = 2, aimAngle = null) {
     snake.skillCooldowns[2] = cd;
     if (snake.kind === 'bot') snake.abilityCooldown = cd;
     applySkillToSnake(world, snake, skillId, aimAngle);
+    snake.spellbladeTimer = COMBAT_DEPTH_CONFIG.spellbladeDur || 3.0;
+    if (snake.id === world.localSnakeId) world.pushSound?.('spellblade');
     return true;
   }
 
@@ -1072,6 +1077,8 @@ export function activateHeroSkill(world, snake, slot = 2, aimAngle = null) {
   snake.skillDeniedTimers[s] = 0;
   snake.skillCooldowns[s] = Number(((skillDef.cd || 6.0) * cdrMult).toFixed(2));
   executeTacticalSkill(world, snake, skillDef, aimAngle);
+  snake.spellbladeTimer = COMBAT_DEPTH_CONFIG.spellbladeDur || 3.0;
+  if (snake.id === world.localSnakeId) world.pushSound?.('spellblade');
   return true;
 }
 
@@ -1128,6 +1135,7 @@ export function stepSnakeSkillTimers(world, snake, dt) {
     if (world?.structures) resolveStructureCollision(snake, world.structures, { force: true });
   }
   if ((snake._ghostUltTimer || 0) > 0) snake._ghostUltTimer = Math.max(0, snake._ghostUltTimer - dt);
+  if ((snake.spellbladeTimer || 0) > 0) snake.spellbladeTimer = Math.max(0, snake.spellbladeTimer - dt);
   if (snake.voltStunTimer > 0) snake.voltStunTimer = Math.max(0, snake.voltStunTimer - dt);
   if ((snake.hitFlashTimer || 0) > 0) snake.hitFlashTimer = Math.max(0, snake.hitFlashTimer - dt);
   if ((snake.combatDelay || 0) > 0) snake.combatDelay = Math.max(0, snake.combatDelay - dt);

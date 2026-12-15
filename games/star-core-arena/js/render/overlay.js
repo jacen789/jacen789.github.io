@@ -224,7 +224,7 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
     }
   }
 
-  // Neutral Buff & River Boss camps
+  // Neutral Buff & River Boss camps (with Boss countdown digits while dead)
   for (const camp of world.neutrals || ARENA_NEUTRAL_CAMPS) {
     if (!camp) continue;
     const cx = camp.x * sx;
@@ -234,8 +234,15 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
       ctx.lineWidth = 1;
       ctx.beginPath();
-      ctx.arc(cx, cy, isBoss ? 3.5 : 2.3, 0, Math.PI * 2);
+      ctx.arc(cx, cy, isBoss ? 4.2 : 2.3, 0, Math.PI * 2);
       ctx.stroke();
+      if (isBoss && (camp.respawnTimer || 0) > 0) {
+        ctx.font = '700 7.5px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = camp.color || '#f59e0b';
+        ctx.fillText(String(Math.ceil(camp.respawnTimer)), cx, cy + 0.5);
+      }
     } else {
       ctx.fillStyle = camp.color || '#f59e0b';
       ctx.beginPath();
@@ -313,6 +320,22 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
     ctx.fill();
   }
 
+  if (Array.isArray(world.minimapPings)) {
+    for (const mp of world.minimapPings) {
+      if (!mp || mp.life <= 0) continue;
+      const prog = 1 - Math.max(0, Math.min(1, mp.life / (mp.maxLife || 1.4)));
+      const rad = 3 + prog * (mp.maxRadius || 24) * 0.55;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0.05, 1 - prog);
+      ctx.strokeStyle = mp.color || '#38bdf8';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(mp.x * sx, mp.y * sy, rad, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
   for (const b of world.bushes || ARENA_BUSHES) {
     const br = Math.max(3.8, (b.r || 85) * sx);
     ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
@@ -323,7 +346,21 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
 
   let local = null;
   for (const sn of world.snakes || []) {
-    if (!sn || sn.dead) continue;
+    if (!sn) continue;
+    if (sn.dead) {
+      if (sn.id === world.localSnakeId) local = sn;
+      const dx = sn.x * sx;
+      const dy = sn.y * sy;
+      ctx.strokeStyle = sn.team === myTeam ? 'rgba(56, 189, 248, 0.55)' : 'rgba(251, 113, 133, 0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(dx - 2.4, dy - 2.4);
+      ctx.lineTo(dx + 2.4, dy + 2.4);
+      ctx.moveTo(dx + 2.4, dy - 2.4);
+      ctx.lineTo(dx - 2.4, dy + 2.4);
+      ctx.stroke();
+      continue;
+    }
     if (sn.id === world.localSnakeId) {
       local = sn;
       continue;
@@ -591,40 +628,39 @@ export function drawMultiplayerCanvasOverlay(ctx, world, mpView) {
 
 export function drawRespawnOverlay(ctx, localSnake, elapsed = 0) {
   if (!localSnake || !localSnake.dead) return;
-  const W = window.innerWidth;
-  const H = window.innerHeight;
+  const W = CANVAS_W;
+  const H = CANVAS_H;
   const rem = Math.max(0, localSnake.respawnTimer || 0);
   const maxT = Math.max(0.5, localSnake.respawnMaxTimer || 6);
   const pct = Math.max(0, Math.min(1, 1 - rem / maxT));
   const isBlue = localSnake.team === TEAM_BLUE;
   const accent = isBlue ? '#38bdf8' : '#f43f5e';
-  const glow = isBlue ? 'rgba(56, 189, 248, 0.35)' : 'rgba(244, 63, 94, 0.35)';
+  const glow = isBlue ? 'rgba(56, 189, 248, 0.42)' : 'rgba(244, 63, 94, 0.42)';
 
   ctx.save();
-  ctx.fillStyle = 'rgba(2, 6, 23, 0.42)';
+  ctx.fillStyle = 'rgba(2, 6, 23, 0.44)';
   ctx.fillRect(0, 0, W, H);
 
   const cx = W * 0.5;
   const cy = H * 0.44;
-  const cardW = Math.min(340, W - 40);
-  const cardH = 112;
+  const cardW = Math.min(360, W - 40);
+  const cardH = 118;
   const x0 = cx - cardW * 0.5;
   const y0 = cy - cardH * 0.5;
 
-  ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+  ctx.fillStyle = 'rgba(9, 16, 30, 0.90)';
   ctx.strokeStyle = glow;
-  ctx.lineWidth = 1.5;
-  ctx.beginPath();
-  ctx.roundRect(x0, y0, cardW, cardH, 16);
+  ctx.lineWidth = 1.6;
+  roundRectPath(ctx, x0, y0, cardW, cardH, 16);
   ctx.fill();
   ctx.stroke();
 
-  const ringX = x0 + 52;
+  const ringX = x0 + 54;
   const ringY = cy;
-  const ringR = 28;
+  const ringR = 29;
   ctx.beginPath();
   ctx.arc(ringX, ringY, ringR, 0, Math.PI * 2);
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
   ctx.lineWidth = 5;
   ctx.stroke();
 
@@ -644,23 +680,24 @@ export function drawRespawnOverlay(ctx, localSnake, elapsed = 0) {
   ctx.textAlign = 'left';
   ctx.fillStyle = accent;
   ctx.font = '800 14px system-ui, -apple-system, sans-serif';
-  ctx.fillText('核心毁损 · 泉水重构中', x0 + 96, cy - 16);
+  ctx.fillText('核心毁损 · 泉水重构中', x0 + 98, cy - 20);
 
   ctx.fillStyle = '#cbd5e1';
   ctx.font = '600 12px system-ui, -apple-system, sans-serif';
   const pulse = '.'.repeat(1 + Math.floor(elapsed * 2.5) % 3);
-  ctx.fillText(`将在${isBlue ? '蓝方' : '红方'}泉水满血重返战场${pulse}`, x0 + 96, cy + 8);
+  const killerAttr = localSnake.deathKillerName
+    ? `遭 ${localSnake.deathKillerName} 击败 · 泉水重构${pulse}`
+    : `将在${isBlue ? '蓝方' : '红方'}泉水满血返场${pulse}`;
+  ctx.fillText(killerAttr, x0 + 98, cy + 5);
 
-  const barX = x0 + 96;
+  const barX = x0 + 98;
   const barY = cy + 25;
-  const barW = cardW - 116;
+  const barW = cardW - 118;
   ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
-  ctx.beginPath();
-  ctx.roundRect(barX, barY, barW, 5, 3);
+  roundRectPath(ctx, barX, barY, barW, 5, 3);
   ctx.fill();
   ctx.fillStyle = accent;
-  ctx.beginPath();
-  ctx.roundRect(barX, barY, Math.max(4, barW * pct), 5, 3);
+  roundRectPath(ctx, barX, barY, Math.max(4, barW * pct), 5, 3);
   ctx.fill();
   ctx.restore();
 }

@@ -6,6 +6,7 @@ import {
   ARENA_OBSTACLES,
   CANVAS_H,
   CANVAS_W,
+  COMBAT_DEPTH_CONFIG,
   CONTROL_TUNING,
   CORE_MODULES,
   DEFAULT_HERO_IDX,
@@ -145,15 +146,18 @@ export class SimulationWorld {
     this.barrageArrows = [];
     this.sniperBeams = [];
     this.meteorEvent = null;
-    this._meteorTimer = SKILL_CONFIG.meteorInterval;
+    this._meteorTimer = COMBAT_DEPTH_CONFIG.meteorIntervalSec || SKILL_CONFIG.meteorInterval || 55;
+    this.overdrivePhaseActive = false;
     this._passiveGrowthAcc = 0;
     this._worldMaintainCd = 0;
     this._orbSpawnCd = ENERGY_ORB_CONFIG.respawnInterval || 3.5;
     this._steerTick = 0;
     this._aiPruneAcc = 0;
     this.segGrid = new SpatialGrid(160);
+    this.unitGrid = new SpatialGrid(200);
     this._segQueryScratch = [];
     this._segNodePool = [];
+    this._unitNodePool = [];
 
     this.activeBotSpecs = [];
     const makeHeroStat = () => ({ kills: 0, deaths: 0, assists: 0, damageDealt: 0, healingDone: 0 });
@@ -172,6 +176,10 @@ export class SimulationWorld {
     this.camZoom = 1.0;
     this._camLookX = 0;
     this._camLookY = 0;
+    this._camPunchX = 0;
+    this._camPunchY = 0;
+    this._camZoomPunch = 0;
+    this._hitStopTimer = 0;
 
     this.particles = [];
     this.shockwaves = [];
@@ -179,6 +187,8 @@ export class SimulationWorld {
     this.slashArcs = [];
     this.afterimages = [];
     this.castFlares = [];
+    this.groundDecals = [];
+    this.minimapPings = [];
     this.popups = [];
     this.banner = null;
     this.shakeMag = 0;
@@ -281,9 +291,64 @@ export class SimulationWorld {
     this.banner = { text, color, life: duration, maxLife: duration };
   }
 
-  addPopup(x, y, text, color = '#fde047', scale = 1.0, life = 0.82) {
-    this.popups.push({ x, y, text, color, scale, life });
-    if (this.popups.length > 16) this.popups.shift();
+  addPopup(x, y, text, color = '#fde047', scale = 1.0, life = 0.82, opts = null) {
+    this.popups.push({
+      x,
+      y,
+      text,
+      color,
+      scale,
+      life,
+      maxLife: life,
+      vx: opts?.vx || 0,
+      vy: opts?.vy,
+      gravity: opts?.gravity || 0,
+    });
+    if (this.popups.length > 18) this.popups.shift();
+  }
+
+  addGroundDecal(x, y, radius, style = 'scorch', color = '#fb923c', life = 8.0) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    if (!this.groundDecals) this.groundDecals = [];
+    const dc = {
+      x,
+      y,
+      radius: Math.max(12, radius || 36),
+      style: style || 'scorch',
+      color,
+      life,
+      maxLife: life,
+      rot: ((x * 13 + y * 7) % 628) / 100,
+    };
+    this.groundDecals.push(dc);
+    if (this.groundDecals.length > 28) {
+      const idx = this.groundDecals.findIndex((d) => d && d.style !== 'crater');
+      if (idx >= 0) this.groundDecals.splice(idx, 1);
+      else this.groundDecals.shift();
+    }
+    return dc;
+  }
+
+  addMinimapPing(x, y, color = '#38bdf8', maxRadius = 26, life = 1.4) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    if (!this.minimapPings) this.minimapPings = [];
+    const mp = { x, y, color, maxRadius, life, maxLife: life };
+    this.minimapPings.push(mp);
+    if (this.minimapPings.length > 12) this.minimapPings.shift();
+    return mp;
+  }
+
+  pushCameraPunch(dx, dy, mag = 6) {
+    const d = Math.hypot(dx || 0, dy || 0) || 1;
+    const ux = (dx || 0) / d;
+    const uy = (dy || 0) / d;
+    this._camPunchX = clamp((this._camPunchX || 0) + ux * mag, -18, 18);
+    this._camPunchY = clamp((this._camPunchY || 0) + uy * mag, -18, 18);
+    this._camZoomPunch = Math.min(0.025, (this._camZoomPunch || 0) + mag * 0.0018);
+  }
+
+  triggerHitStop(sec = 0.03) {
+    this._hitStopTimer = Math.max(this._hitStopTimer || 0, Math.min(0.045, sec));
   }
 
   addSlashArc(x, y, angle, radius = 175, spread = 1.92, color = '#fbbf24', empowered = false, life = 0.22) {
@@ -499,13 +564,15 @@ export class SimulationWorld {
     this.barrageArrows = [];
     this.sniperBeams = [];
     this.meteorEvent = null;
-    this._meteorTimer = SKILL_CONFIG.meteorInterval;
+    this._meteorTimer = COMBAT_DEPTH_CONFIG.meteorIntervalSec || SKILL_CONFIG.meteorInterval || 55;
+    this.overdrivePhaseActive = false;
     this._passiveGrowthAcc = 0;
     this._worldMaintainCd = 0;
     this._orbSpawnCd = ENERGY_ORB_CONFIG.respawnInterval || 3.5;
     this._steerTick = 0;
     this._aiPruneAcc = 0;
     this.segGrid?.clear();
+    this.unitGrid?.clear();
 
     const makeHeroStat = () => ({ kills: 0, deaths: 0, assists: 0, damageDealt: 0, healingDone: 0 });
     this.heroStats = HERO_ROSTER.map(makeHeroStat);
@@ -517,12 +584,19 @@ export class SimulationWorld {
     this.firstBloodDone = false;
     this.aiPlan = null;
 
+    this._camPunchX = 0;
+    this._camPunchY = 0;
+    this._camZoomPunch = 0;
+    this._hitStopTimer = 0;
+
     this.particles = [];
     this.shockwaves = [];
     this.vfxArcs = [];
     this.slashArcs = [];
     this.afterimages = [];
     this.castFlares = [];
+    this.groundDecals = [];
+    this.minimapPings = [];
     this.popups = [];
     this.banner = null;
     this.shakeMag = 0;
@@ -1075,6 +1149,27 @@ export class SimulationWorld {
   }
 
   rebuildSegGrid() {
+    if (this.unitGrid) {
+      this.unitGrid.clear();
+      const uPool = this._unitNodePool || (this._unitNodePool = []);
+      let uIdx = 0;
+      for (let i = 0; i < this.snakes.length; i++) {
+        const sn = this.snakes[i];
+        if (!sn || sn.dead) continue;
+        let uNode;
+        if (uIdx < uPool.length) {
+          uNode = uPool[uIdx];
+          uNode.snake = sn;
+          uNode.x = sn.x;
+          uNode.y = sn.y;
+        } else {
+          uNode = { snake: sn, x: sn.x, y: sn.y };
+          uPool.push(uNode);
+        }
+        uIdx++;
+        this.unitGrid.insert(sn.x, sn.y, uNode);
+      }
+    }
     if (!this.segGrid) return;
     this.segGrid.clear();
     const snakes = this.snakes;
@@ -1144,6 +1239,12 @@ export class SimulationWorld {
         const ev = this.meteorEvent;
         this.meteorEvent = null;
         this.resolveMeteorImpact(ev);
+      }
+    } else if (this.snakes.length >= 2 && this.simTime >= 30) {
+      this._meteorTimer -= dt;
+      if (this._meteorTimer <= 0) {
+        this._meteorTimer = COMBAT_DEPTH_CONFIG.meteorIntervalSec || SKILL_CONFIG.meteorInterval || 55;
+        this.triggerMeteorDrop();
       }
     }
 
@@ -1221,7 +1322,7 @@ export class SimulationWorld {
           recomputeSteer: ((this._steerTick + sIdx) & 1) === 0,
         });
         if (stepBotUltWindup(snake, dt, cdRate, Boolean(botPlan.phase))) {
-          applySkillToSnake(this, snake, snake.ownSkill);
+          applySkillToSnake(this, snake, snake.ownSkill, botPlan?.ultAim ?? null);
           if (this.state !== 'playing') return;
         }
       } else {
@@ -1269,10 +1370,10 @@ export class SimulationWorld {
           snake.targetAngle = plan.angle;
           desiredAngle = plan.angle;
         }
-        if (plan.skill1 && snake.skillCooldowns[0] <= 0) activateHeroSkill(this, snake, 0);
-        if (plan.skill2 && snake.skillCooldowns[1] <= 0) activateHeroSkill(this, snake, 1);
-        if (plan.phase && snake.skillCooldowns[2] <= 0) activateHeroSkill(this, snake, 2);
-        if (plan.attack && (snake.attackCd || 0) <= 0) performBasicAttack(this, snake);
+        if (plan.skill1 && snake.skillCooldowns[0] <= 0) activateHeroSkill(this, snake, 0, plan.skillAim1 ?? null);
+        if (plan.skill2 && snake.skillCooldowns[1] <= 0) activateHeroSkill(this, snake, 1, plan.skillAim2 ?? null);
+        if (plan.phase && snake.skillCooldowns[2] <= 0) activateHeroSkill(this, snake, 2, plan.ultAim ?? null);
+        if (plan.attack && (snake.attackCd || 0) <= 0) performBasicAttack(this, snake, plan.attackAim ?? null);
         const hpRatio = snake.maxHp > 0 ? snake.hp / snake.maxHp : 1;
         const recThreshold = this.aiStance === 'defensive' ? 0.62 : this.aiStance === 'aggressive' ? 0.48 : 0.55;
         const inCombat = (snake.combatDelay || 0) > 0;
@@ -1287,9 +1388,9 @@ export class SimulationWorld {
             snake.targetAngle = botPlan.angle;
             desiredAngle = botPlan.angle;
           }
-          if (botPlan.skill1 && snake.skillCooldowns[0] <= 0) activateHeroSkill(this, snake, 0);
-          if (botPlan.skill2 && snake.skillCooldowns[1] <= 0) activateHeroSkill(this, snake, 1);
-          if (botPlan.attack && (snake.attackCd || 0) <= 0) performBasicAttack(this, snake);
+          if (botPlan.skill1 && snake.skillCooldowns[0] <= 0) activateHeroSkill(this, snake, 0, botPlan.skillAim1 ?? null);
+          if (botPlan.skill2 && snake.skillCooldowns[1] <= 0) activateHeroSkill(this, snake, 1, botPlan.skillAim2 ?? null);
+          if (botPlan.attack && (snake.attackCd || 0) <= 0) performBasicAttack(this, snake, botPlan.attackAim ?? null);
           const hpRatio = snake.maxHp > 0 ? snake.hp / snake.maxHp : 1;
           const inCombat = (snake.combatDelay || 0) > 0;
           if ((snake.recoverCd || 0) <= 0 && ((inCombat && hpRatio <= 0.50) || hpRatio <= 0.32 || ((snake.voltStunTimer || 0) > 0.25 && hpRatio <= 0.68))) {
@@ -1365,8 +1466,21 @@ export class SimulationWorld {
     const pInt = SKILL_CONFIG.passiveGrowthInterval || 4.5;
     if (this._passiveGrowthAcc >= pInt) {
       this._passiveGrowthAcc -= pInt;
+      let totalLen = 0;
+      let aliveCount = 0;
       for (const sn of this.snakes) {
-        if (sn && !sn.dead) growSnake(this, sn, 1, 2);
+        if (sn && !sn.dead) {
+          totalLen += getSnakeLength(sn);
+          aliveCount++;
+        }
+      }
+      const avgLen = aliveCount > 0 ? totalLen / aliveCount : 0;
+      const lagThresh = COMBAT_DEPTH_CONFIG.comebackLagThreshold || 16;
+      for (const sn of this.snakes) {
+        if (sn && !sn.dead) {
+          const gain = getSnakeLength(sn) < avgLen - lagThresh ? 2 : 1;
+          growSnake(this, sn, gain, 2);
+        }
       }
     }
 

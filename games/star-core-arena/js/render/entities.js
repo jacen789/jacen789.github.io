@@ -479,6 +479,43 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
   const drawY = headPy + Math.sin(visualAngle) * recoil;
   drawHead(ctx, drawX, drawY, heroScale, visualAngle, teamSkin, heroSkin, sprites, relation);
 
+  // Spellblade weapon-charge golden arc
+  if ((snake.spellbladeTimer || 0) > 0 && playing) {
+    const sbPulse = 0.5 + 0.5 * Math.sin(elapsed * 16);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.translate(drawX, drawY);
+    ctx.rotate(visualAngle);
+    ctx.strokeStyle = `rgba(253, 224, 71, ${(0.58 + sbPulse * 0.36).toFixed(2)})`;
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.arc(0, 0, 23 * heroScale, -0.82, 0.82);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // High-streak Bounty Crown halo (>=3 kills without dying)
+  if ((snake.streak || 0) >= 3 && playing) {
+    const crR = 26 * heroScale;
+    ctx.save();
+    ctx.translate(headPx, headPy - crR - 8);
+    ctx.fillStyle = '#fde047';
+    ctx.strokeStyle = '#09101f';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(-6, 3);
+    ctx.lineTo(-7, -3);
+    ctx.lineTo(-2.5, 0);
+    ctx.lineTo(0, -5);
+    ctx.lineTo(2.5, 0);
+    ctx.lineTo(7, -3);
+    ctx.lineTo(6, 3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
   // 4. Clean Active Buff Visuals (minimal, crisp, never stacked mud)
   if ((snake.shieldTimer || 0) > 0 && playing) {
     const sR = 28 * heroScale;
@@ -855,11 +892,18 @@ export function drawAfterimages(ctx, afterimages, sprites, inView = () => true) 
     if (!af || !inView(af.x, af.y, 48)) continue;
     const ratio = Math.max(0, Math.min(1, af.life / (af.maxLife || 0.24)));
     const skin = HERO_ROSTER[(af.heroIdx || 0) % HERO_ROSTER.length] || DEFAULT_HERO_SKIN;
+    const sprite = sprites?.getHeadSprite?.(skin, 'self');
+    const sc = 0.86 + 0.14 * ratio;
     ctx.save();
     ctx.globalAlpha = ratio * 0.42;
     ctx.translate(af.x, af.y);
     ctx.rotate(af.angle || 0);
-    drawMechaRoleChassis(ctx, 20 * (0.86 + 0.14 * ratio), skin, af.color || skin.light || '#38bdf8');
+    if (sprite) {
+      const sz = 104 * sc;
+      ctx.drawImage(sprite, -sz * 0.5, -sz * 0.5, sz, sz);
+    } else {
+      drawMechaRoleChassis(ctx, 20 * sc, skin, af.color || skin.light || '#38bdf8');
+    }
     ctx.restore();
   }
   ctx.restore();

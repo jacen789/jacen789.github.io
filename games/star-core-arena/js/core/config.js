@@ -4,8 +4,8 @@ export const CANVAS_H = 900;
 export const WORLD_W = 2800;
 export const WORLD_H = 2800;
 
-export const APP_VERSION = '92';
-export const ROOM_PROTOCOL = 'star-core-92';
+export const APP_VERSION = '93';
+export const ROOM_PROTOCOL = 'star-core-93';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const TEAM_BLUE = 0;
 export const TEAM_RED = 1;
@@ -177,6 +177,28 @@ export const RESPAWN_CONFIG = Object.freeze({
   stepSec: 1.5,
   stepIntervalSec: 45,
   maxSec: 12.0,
+});
+
+export const TURRET_HEAT_CONFIG = Object.freeze({
+  maxStacks: 3,
+  dmgStep: 0.28,
+  resetSec: 2.5,
+  championAggroWindow: 1.2,
+  allyProtectPad: 110,
+});
+
+export const COMBAT_DEPTH_CONFIG = Object.freeze({
+  spellbladeDur: 3.0,
+  spellbladeDmgMult: 1.2,
+  ambushDmgMult: 1.15,
+  ambushHasteDur: 0.35,
+  shutdownMinStreak: 3,
+  shutdownMaxBonus: 8,
+  shutdownCdRefund: 1.5,
+  shutdownHeal: 22,
+  comebackLagThreshold: 16,
+  overdrivePhaseSec: 180,
+  meteorIntervalSec: 55,
 });
 
 export const CORE_MODULES = Object.freeze([

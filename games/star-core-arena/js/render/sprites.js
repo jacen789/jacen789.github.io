@@ -1,4 +1,4 @@
-import { CANVAS_H, CANVAS_W, DEFAULT_HERO_SKIN } from '../core/constants.js';
+import { CANVAS_H, CANVAS_W, DEFAULT_HERO_SKIN, WORLD_H, WORLD_W } from '../core/constants.js';
 
 const ALLY_PALETTE_OVERRIDE = Object.freeze({
   glow: 'rgba(56, 189, 248, 0.55)',
@@ -375,6 +375,7 @@ export function drawHeroCrestOnCtx(ctx, r, crest, skin) {
 export class SpriteAtlas {
   constructor() {
     this.gridCache = null;
+    this.arenaDeckCache = null;
     this.starTileFar = null;
     this.starTileNear = null;
     this._segCache = new Map();
@@ -597,5 +598,156 @@ export class SpriteAtlas {
       this.starTileFar = buildStarTile(600, 22, ['148, 163, 184', '186, 230, 253'], 0.6, 1.2, 0.05, 0.12);
       this.starTileNear = buildStarTile(680, 14, ['186, 230, 253', '224, 242, 254'], 0.8, 1.5, 0.07, 0.16);
     }
+  }
+
+  getArenaDeckCache() {
+    if (this.arenaDeckCache) return this.arenaDeckCache;
+    if (typeof document === 'undefined' || !document.createElement) return null;
+    const S = 0.5;
+    const W = Math.round(WORLD_W * S);
+    const H = Math.round(WORLD_H * S);
+    const c = document.createElement('canvas');
+    c.width = W;
+    c.height = H;
+    const g = c.getContext('2d');
+    if (!g) return null;
+    g.scale(S, S);
+
+    // Base deep titanium deck gradient
+    const baseGrad = g.createLinearGradient(0, WORLD_H, WORLD_W, 0);
+    baseGrad.addColorStop(0, '#070f1c');
+    baseGrad.addColorStop(0.5, '#09111e');
+    baseGrad.addColorStop(1, '#100c18');
+    g.fillStyle = baseGrad;
+    g.fillRect(0, 0, WORLD_W, WORLD_H);
+
+    // Subtle territory faction deck washes (Zero purple)
+    g.fillStyle = 'rgba(14, 165, 233, 0.032)';
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(0, WORLD_H);
+    g.lineTo(WORLD_W, WORLD_H);
+    g.closePath();
+    g.fill();
+
+    g.fillStyle = 'rgba(244, 63, 94, 0.030)';
+    g.beginPath();
+    g.moveTo(0, 0);
+    g.lineTo(WORLD_W, 0);
+    g.lineTo(WORLD_W, WORLD_H);
+    g.closePath();
+    g.fill();
+
+    // Brushed deck seams & sector rivets
+    g.strokeStyle = 'rgba(148, 163, 184, 0.045)';
+    g.lineWidth = 2;
+    g.beginPath();
+    for (let x = 0; x <= WORLD_W; x += 350) {
+      g.moveTo(x, 0);
+      g.lineTo(x, WORLD_H);
+    }
+    for (let y = 0; y <= WORLD_H; y += 350) {
+      g.moveTo(0, y);
+      g.lineTo(WORLD_W, y);
+    }
+    g.stroke();
+
+    g.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+    g.lineWidth = 2;
+    g.beginPath();
+    for (let x = 350; x < WORLD_W; x += 350) {
+      for (let y = 350; y < WORLD_H; y += 350) {
+        g.moveTo(x - 10, y);
+        g.lineTo(x + 10, y);
+        g.moveTo(x, y - 10);
+        g.lineTo(x, y + 10);
+      }
+    }
+    g.stroke();
+
+    // Armored Canyon Lanes: outer rail trim + titanium deck core
+    const strokeLanes = (width, color) => {
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      g.beginPath();
+      g.moveTo(200, WORLD_H - 200);
+      g.lineTo(200, 200);
+      g.lineTo(WORLD_W - 200, 200);
+      g.moveTo(200, WORLD_H - 200);
+      g.lineTo(WORLD_W - 200, WORLD_H - 200);
+      g.lineTo(WORLD_W - 200, 200);
+      g.moveTo(200, WORLD_H - 200);
+      g.lineTo(WORLD_W - 200, 200);
+      g.stroke();
+    };
+    strokeLanes(124, 'rgba(226, 168, 75, 0.10)');
+    strokeLanes(112, 'rgba(30, 41, 59, 0.56)');
+    strokeLanes(86, 'rgba(148, 163, 184, 0.06)');
+
+    // Mid lane dashed brass centerline
+    g.strokeStyle = 'rgba(226, 168, 75, 0.16)';
+    g.lineWidth = 3;
+    g.setLineDash([28, 24]);
+    g.beginPath();
+    g.moveTo(260, WORLD_H - 260);
+    g.lineTo(WORLD_W - 260, 260);
+    g.stroke();
+    g.setLineDash([]);
+
+    // River terraced embankment + glowing cryo-channel
+    g.lineCap = 'round';
+    g.strokeStyle = 'rgba(15, 23, 42, 0.72)';
+    g.lineWidth = 176;
+    g.beginPath();
+    g.moveTo(120, 120);
+    g.lineTo(WORLD_W - 120, WORLD_H - 120);
+    g.stroke();
+
+    g.strokeStyle = 'rgba(14, 116, 144, 0.22)';
+    g.lineWidth = 148;
+    g.beginPath();
+    g.moveTo(120, 120);
+    g.lineTo(WORLD_W - 120, WORLD_H - 120);
+    g.stroke();
+
+    // Central Octagonal Astrolabe Emblem
+    const midX = WORLD_W * 0.5;
+    const midY = WORLD_H * 0.5;
+    g.fillStyle = 'rgba(12, 20, 36, 0.72)';
+    g.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = Math.PI / 8 + (Math.PI * 2 * i) / 8;
+      const px = midX + Math.cos(a) * 175;
+      const py = midY + Math.sin(a) * 175;
+      if (i === 0) g.moveTo(px, py);
+      else g.lineTo(px, py);
+    }
+    g.closePath();
+    g.fill();
+    g.strokeStyle = 'rgba(226, 168, 75, 0.30)';
+    g.lineWidth = 3;
+    g.stroke();
+
+    // Pit geometric anchor rings for River Bosses & Buffs
+    const pits = [
+      [720, 720, 118, 'rgba(245, 158, 11, 0.16)'],
+      [2080, 2080, 124, 'rgba(34, 211, 238, 0.16)'],
+      [720, 1320, 74, 'rgba(56, 189, 248, 0.12)'],
+      [2080, 1480, 74, 'rgba(56, 189, 248, 0.12)'],
+      [1480, 2080, 74, 'rgba(239, 68, 68, 0.12)'],
+      [1320, 720, 74, 'rgba(239, 68, 68, 0.12)'],
+    ];
+    for (const [px, py, pr, col] of pits) {
+      g.strokeStyle = col;
+      g.lineWidth = 2.4;
+      g.beginPath();
+      g.arc(px, py, pr, 0, Math.PI * 2);
+      g.stroke();
+    }
+
+    this.arenaDeckCache = c;
+    return c;
   }
 }

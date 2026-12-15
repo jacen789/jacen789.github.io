@@ -541,17 +541,19 @@ export class HudView {
     const item = this.doc.createElement('div');
     const kTeamCls = entry.killerTeam === TEAM_RED ? 'red' : 'blue';
     const vTeamCls = entry.victimTeam === TEAM_RED ? 'red' : 'blue';
-    const badge = entry.streak >= 5
-      ? '👑 五杀'
-      : entry.streak === 4
-        ? '⚡ 四杀'
-        : entry.streak === 3
-          ? '🔥 三杀'
-          : entry.streak === 2
-            ? '🔥 双杀'
-            : entry.firstBlood
-              ? '🩸 首杀'
-              : '';
+    const badge = entry.shutdown >= 3
+      ? '💰 终结'
+      : entry.streak >= 5
+        ? '👑 五杀'
+        : entry.streak === 4
+          ? '⚡ 四杀'
+          : entry.streak === 3
+            ? '🔥 三杀'
+            : entry.streak === 2
+              ? '🔥 双杀'
+              : entry.firstBlood
+                ? '🩸 首杀'
+                : '';
     item.className = `kf-item${entry.isLocalInvolved ? ' kf-local' : ''}`;
     item.innerHTML =
       `<span class="kf-name ${kTeamCls}">${escapeHtml(entry.killerName || '英雄')}</span>` +
@@ -779,7 +781,7 @@ export class HudView {
       );
     };
 
-    const colHead = '<div class="lb-head-row"><span>英雄</span><span>阶</span><span>K/D/A</span><span>伤害</span><span>长</span></div>';
+    const colHead = '<div class="lb-head-row"><span>英雄</span><span>阶</span><span>K/D/A</span><span>伤害</span><span>星能</span></div>';
     const html =
       `<div class="lb-columns">` +
       `<div class="lb-col">` +

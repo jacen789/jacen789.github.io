@@ -167,6 +167,7 @@ export function detonateBlazeMine(world, z) {
       alpha: 0.96,
     });
   }
+  world.addGroundDecal?.(z.x, z.y, (z.r || SKILL_CONFIG.blazeRadius || 96) * 0.65, 'scorch', '#fb923c', 7.5);
   world.spawnBurst(z.x, z.y, '#f97316', 20, 1, { shape: 'spark', secondary: '#fde047', speedMin: 95, speedSpan: 220 });
 
   const local = world.getLocalSnake();
@@ -364,21 +365,6 @@ export function stepDecoys(world, dt) {
     if (ny < HEAD_R + 12 || ny > WORLD_H - HEAD_R - 12) dc.angle = -dc.angle;
     dc.x = clamp(nx, HEAD_R + 12, WORLD_W - HEAD_R - 12);
     dc.y = clamp(ny, HEAD_R + 12, WORLD_H - HEAD_R - 12);
-    for (let oi = 0; oi < ARENA_OBSTACLES.length; oi++) {
-      const obs = ARENA_OBSTACLES[oi];
-      if (!obs) continue;
-      const minD = (obs.r || 60) + HEAD_R;
-      const odx = dc.x - obs.x;
-      const ody = dc.y - obs.y;
-      if (odx * odx + ody * ody < minD * minD) {
-        const dist = Math.hypot(odx, ody);
-        const onx = dist > 1e-4 ? odx / dist : 1;
-        const ony = dist > 1e-4 ? ody / dist : 0;
-        dc.x = clamp(obs.x + onx * minD, HEAD_R + 12, WORLD_W - HEAD_R - 12);
-        dc.y = clamp(obs.y + ony * minD, HEAD_R + 12, WORLD_H - HEAD_R - 12);
-        dc.angle = normalizeAngle(Math.atan2(ony, onx) + (dc.turnRate >= 0 ? 0.9 : -0.9));
-      }
-    }
     if (dc.body && dc.body.length > 0) {
       const hasTrail = dc.trail && dc.trail.length > 0;
       const isRing = Boolean(dc.trail && typeof dc.trail.getX === 'function');

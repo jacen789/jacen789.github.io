@@ -3,11 +3,13 @@ import {
   ARENA_FOUNTAINS,
   ARENA_NEUTRAL_CAMPS,
   ARENA_TURRETS,
+  COMBAT_DEPTH_CONFIG,
   CORE_MODULES,
   MECHA_PICKUP_TYPES,
   MOBA_BUFF_CONFIG,
   TEAM_BLUE,
   TEAM_RED,
+  TURRET_HEAT_CONFIG,
 } from '../core/constants.js';
 import { isSnakeIntangible, queuePulseKnockback } from './unit.js';
 import { damageSnake, growSnake, healSnake } from './combat.js';
@@ -26,6 +28,12 @@ export function initArenaStructures(world) {
     laserTargetX: def.x,
     laserTargetY: def.y,
     lastTargetId: null,
+    targetHeatStacks: 0,
+    heatResetTimer: 0,
+    lockedTargetId: null,
+    lockX: 0,
+    lockY: 0,
+    prevLockedLocal: false,
   }));
   if (world) world.structures = structures;
   return structures;
@@ -138,6 +146,8 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
   if (struct.hp <= 0) {
     struct.hp = 0;
     struct.destroyed = true;
+    struct.lockedTargetId = null;
+    struct.targetHeatStacks = 0;
     const color = struct.team === TEAM_BLUE ? '#38bdf8' : '#fb7185';
     const blastR = struct.kind === 'base' ? 280 : 195;
     world.spawnBurst?.(struct.x, struct.y, color, struct.kind === 'base' ? 36 : 24, 1.35);
@@ -146,6 +156,8 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
     } else if (Array.isArray(world.shockwaves)) {
       world.shockwaves.push({ x: struct.x, y: struct.y, radius: 18, maxRadius: blastR, color, alpha: 0.96 });
     }
+    world.addGroundDecal?.(struct.x, struct.y, struct.kind === 'base' ? 110 : 72, 'crater', struct.kind === 'base' ? '#ef4444' : '#f59e0b', 999);
+    world.addMinimapPing?.(struct.x, struct.y, '#ef4444', 34, 1.9);
     world.pushShake?.(struct.kind === 'base' ? 14 : 9, 0.35);
 
     const winTeam = struct.team === TEAM_BLUE ? TEAM_RED : TEAM_BLUE;
@@ -218,6 +230,10 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
     if (typeof world.addShockwave === 'function') {
       world.addShockwave(camp.x, camp.y, isBoss ? 190 : 120, camp.color || '#38bdf8', 'ring');
     }
+    if (isBoss) {
+      world.addGroundDecal?.(camp.x, camp.y, 64, 'scorch', camp.color || '#f59e0b', 10.0);
+      world.addMinimapPing?.(camp.x, camp.y, camp.color || '#f59e0b', 32, 1.8);
+    }
 
     if (camp.kind === 'blue_buff' && attacker && !attacker.dead) {
       attacker.blueBuffTimer = Math.max(attacker.blueBuffTimer || 0, camp.buffDur || 35);
@@ -234,8 +250,8 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
         world.addPopup?.(attacker.x, attacker.y - 32, '❤️ 绯红之力：+20%伤害 / 灼烧重伤', '#fb7185', 1.15, 1.3);
       }
     } else if (camp.kind === 'tyrant' && (killerTeam === TEAM_BLUE || killerTeam === TEAM_RED)) {
-      const dur = camp.buffDur || 40;
-      const energy = MOBA_BUFF_CONFIG?.tyrantStarBonus ?? 5;
+      const dur = (camp.buffDur || 40) + (camp.overdrive ? 10 : 0);
+      const energy = (MOBA_BUFF_CONFIG?.tyrantStarBonus ?? 5) + (camp.overdrive ? 2 : 0);
       for (const s of world.snakes || []) {
         if (s && !s.dead && s.team === killerTeam) {
           s.tyrantBuffTimer = Math.max(s.tyrantBuffTimer || 0, dur);
@@ -244,10 +260,10 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
         }
       }
       const teamName = killerTeam === TEAM_BLUE ? '蓝方' : '红方';
-      world.showBanner?.(`🐲 ${teamName}击杀星核暴君！全队获暴君之怒 (+伤害/+移速/+${energy}星能)`, '#f59e0b', 2.4);
+      world.showBanner?.(`🐲 ${teamName}击杀${camp.overdrive ? '超载' : ''}星核暴君！全队获暴君之怒 (+伤害/+移速/+${energy}星能)`, '#f59e0b', 2.4);
     } else if (camp.kind === 'overlord' && (killerTeam === TEAM_BLUE || killerTeam === TEAM_RED)) {
-      const dur = camp.buffDur || 45;
-      const energy = MOBA_BUFF_CONFIG?.overlordStarBonus ?? 6;
+      const dur = (camp.buffDur || 45) + (camp.overdrive ? 10 : 0);
+      const energy = (MOBA_BUFF_CONFIG?.overlordStarBonus ?? 6) + (camp.overdrive ? 2 : 0);
       for (const s of world.snakes || []) {
         if (s && !s.dead && s.team === killerTeam) {
           s.overlordBuffTimer = Math.max(s.overlordBuffTimer || 0, dur);
@@ -256,7 +272,7 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
         }
       }
       const teamName = killerTeam === TEAM_BLUE ? '蓝方' : '红方';
-      world.showBanner?.(`👑 ${teamName}击杀暗影主宰！全队获主宰攻城之力 (+55%拆塔/+${energy}星能)`, '#38bdf8', 2.4);
+      world.showBanner?.(`👑 ${teamName}击杀${camp.overdrive ? '超载' : ''}暗影主宰！全队获主宰攻城之力 (+55%拆塔/+${energy}星能)`, '#38bdf8', 2.4);
     }
   }
 
@@ -265,6 +281,19 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
 
 export function stepStructuresAndNeutrals(world, dt) {
   if (!world || world.state !== 'playing' || !(dt > 0)) return;
+
+  // 0. 180s Arena Overdrive Phase transition
+  const overdriveSec = COMBAT_DEPTH_CONFIG?.overdrivePhaseSec ?? 180;
+  if ((world.simTime || 0) >= overdriveSec && !world.overdrivePhaseActive) {
+    world.overdrivePhaseActive = true;
+    world.showBanner?.('⚡ 星核超载阶段开启！暴君与主宰强化降临，决胜推塔节奏提速！', '#f59e0b', 3.0);
+    world.pushSound?.('bossSpawn');
+    for (const camp of world.neutrals || []) {
+      if (camp && (camp.kind === 'tyrant' || camp.kind === 'overlord')) {
+        world.addMinimapPing?.(camp.x, camp.y, camp.color || '#f59e0b', 34, 1.8);
+      }
+    }
+  }
 
   // 1. Fountain zones: ally high-speed regen + debuff cleanse; enemy fountain high-DPS defense laser
   const fountains = ARENA_FOUNTAINS || [];
@@ -311,7 +340,14 @@ export function stepStructuresAndNeutrals(world, dt) {
     }
   }
 
-  // 2. Turrets & Bases: slow out-of-combat regen on Base + defense laser targeting
+  // 2. Turrets & Bases: MOBA champion-aggro priority + consecutive laser heat ramp-up + live lock-on telegraph
+  const aggroWin = TURRET_HEAT_CONFIG?.championAggroWindow ?? 1.2;
+  const protectPad = TURRET_HEAT_CONFIG?.allyProtectPad ?? 110;
+  const maxHeat = TURRET_HEAT_CONFIG?.maxStacks ?? 3;
+  const heatStep = TURRET_HEAT_CONFIG?.dmgStep ?? 0.28;
+  const heatReset = TURRET_HEAT_CONFIG?.resetSec ?? 2.5;
+  const nowSim = world.simTime || 0;
+
   if (Array.isArray(world.structures)) {
     for (let i = 0; i < world.structures.length; i++) {
       const s = world.structures[i];
@@ -321,38 +357,75 @@ export function stepStructuresAndNeutrals(world, dt) {
       if (s.laserBeamTimer > 0) s.laserBeamTimer = Math.max(0, s.laserBeamTimer - dt);
       if (s.combatDelay > 0) s.combatDelay = Math.max(0, s.combatDelay - dt);
       if (s.atkCd > 0) s.atkCd = Math.max(0, s.atkCd - dt);
-      if (s.destroyed) continue;
+      if ((s.heatResetTimer || 0) > 0) {
+        s.heatResetTimer = Math.max(0, s.heatResetTimer - dt);
+        if (s.heatResetTimer === 0) {
+          s.targetHeatStacks = 0;
+          s.lastTargetId = null;
+        }
+      }
+      if (s.destroyed) {
+        s.lockedTargetId = null;
+        continue;
+      }
 
       if (s.kind === 'base' && s.combatDelay <= 0 && s.hp < s.maxHp) {
         const regen = s.regenRate ?? 6;
         s.hp = Math.min(s.maxHp, s.hp + regen * dt);
       }
 
-      if (s.atkCd <= 0) {
-        const range = s.attackRange || (s.kind === 'base' ? 310 : 270);
-        const r2 = range * range;
-        let target = null;
-        let bestScore = Infinity;
-        for (const e of world.snakes || []) {
-          if (!e || e.dead || e.team === s.team || isSnakeIntangible(e)) continue;
-          const dx = e.x - s.x;
-          const dy = e.y - s.y;
-          const d2 = dx * dx + dy * dy;
-          if (d2 <= r2) {
-            const stickBonus = e.id === s.lastTargetId ? 0.55 : 1.0;
-            const score = d2 * stickBonus;
-            if (score < bestScore) {
-              bestScore = score;
-              target = e;
-            }
-          }
+      const range = s.attackRange || (s.kind === 'base' ? 310 : 270);
+      const r2 = range * range;
+      const protectR2 = (range + protectPad) * (range + protectPad);
+      let target = null;
+      let bestScore = Infinity;
+
+      for (const e of world.snakes || []) {
+        if (!e || e.dead || e.team === s.team || isSnakeIntangible(e)) continue;
+        const dx = e.x - s.x;
+        const dy = e.y - s.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 > r2) continue;
+
+        // MOBA Champion-Aggro: enemy hero who recently hit an ally protected under turret gets top priority
+        const recentHeroHit = (nowSim - (e.lastHeroDmgTime ?? -999)) <= aggroWin && e.lastHeroDmgVictimTeam === s.team;
+        const vdx = (e.lastHeroDmgX ?? e.x) - s.x;
+        const vdy = (e.lastHeroDmgY ?? e.y) - s.y;
+        const isDivingAlly = recentHeroHit && (vdx * vdx + vdy * vdy <= protectR2);
+
+        const aggroMult = isDivingAlly ? 0.12 : (e.id === s.lastTargetId ? 0.62 : 1.0);
+        const score = d2 * aggroMult;
+        if (score < bestScore) {
+          bestScore = score;
+          target = e;
         }
+      }
+
+      s.lockedTargetId = target ? target.id : null;
+      s.lockX = target ? target.x : 0;
+      s.lockY = target ? target.y : 0;
+
+      const isLockingLocal = Boolean(target && target.id === world.localSnakeId);
+      if (isLockingLocal && !s.prevLockedLocal) {
+        world.pushSound?.('turretLock');
+      }
+      s.prevLockedLocal = isLockingLocal;
+
+      if (s.atkCd <= 0) {
         if (target) {
-          const dmg = s.attackDmg || (s.kind === 'base' ? 26 : 20);
+          if (target.id === s.lastTargetId && (s.heatResetTimer || 0) > 0) {
+            s.targetHeatStacks = Math.min(maxHeat, (s.targetHeatStacks || 0) + 1);
+          } else {
+            s.targetHeatStacks = 0;
+          }
+          s.lastTargetId = target.id;
+          s.heatResetTimer = heatReset;
+
+          const baseDmg = s.attackDmg || (s.kind === 'base' ? 26 : 20);
+          const dmg = Math.round(baseDmg * (1 + (s.targetHeatStacks || 0) * heatStep));
           s.laserTargetX = target.x;
           s.laserTargetY = target.y;
-          s.laserBeamTimer = 0.22;
-          s.lastTargetId = target.id;
+          s.laserBeamTimer = 0.24;
           s.atkCd = s.attackInterval || 0.95;
           damageSnake(
             world,
@@ -360,11 +433,13 @@ export function stepStructuresAndNeutrals(world, dt) {
             dmg,
             null,
             s.kind === 'base' ? '被敌方基地防御激光击毁' : '被敌方守护塔激光击毁',
-            { ownerTeam: s.team, ignoreBurstCap: true, color: '#fb7185' }
+            { ownerTeam: s.team, ignoreBurstCap: true, color: s.targetHeatStacks >= 2 ? '#ef4444' : '#fb7185' }
           );
           if (world.state !== 'playing') return;
         } else {
           s.lastTargetId = null;
+          s.targetHeatStacks = 0;
+          s.heatResetTimer = 0;
         }
       }
     }
@@ -390,12 +465,23 @@ export function stepStructuresAndNeutrals(world, dt) {
         }
         if (camp.respawnTimer === 0) {
           camp.alive = true;
+          const baseDef = ARENA_NEUTRAL_CAMPS?.find((c) => c.id === camp.id);
+          const baseMaxHp = baseDef?.maxHp || camp.maxHp;
+          if (isBoss && world.overdrivePhaseActive) {
+            camp.overdrive = true;
+            camp.maxHp = Math.round(baseMaxHp * 1.25);
+          } else {
+            camp.overdrive = false;
+            camp.maxHp = baseMaxHp;
+          }
           camp.hp = camp.maxHp;
           camp.aggroTargetId = null;
           camp.aoeWindup = 0;
           camp.warnSent = false;
           if (isBoss) {
-            world.showBanner?.(`${camp.kind === 'tyrant' ? '🐲' : '👑'} ${camp.name} 已降临河道！`, camp.color || '#f59e0b', 2.2);
+            world.pushSound?.('bossSpawn');
+            world.addMinimapPing?.(camp.x, camp.y, camp.color || '#f59e0b', 34, 1.8);
+            world.showBanner?.(`${camp.kind === 'tyrant' ? '🐲' : '👑'} ${camp.overdrive ? '超载' : ''}${camp.name} 已降临河道！`, camp.color || '#f59e0b', 2.2);
           }
         }
         continue;

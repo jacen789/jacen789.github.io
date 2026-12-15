@@ -1,5 +1,6 @@
 import {
   ARENA_FOUNTAINS,
+  COMBAT_DEPTH_CONFIG,
   CORE_MODULES,
   DEFAULT_HERO_IDX,
   ENERGY_ORB_CONFIG,
@@ -448,13 +449,14 @@ function streakLabel(c) {
   return '';
 }
 
-export function grantKillRewards(world, killer, victim, mode = 'cut') {
+export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVictimStreak = null) {
   if (!world || !killer) return;
   const isLocal = killer.id === world.localSnakeId;
   const isLocalVictim = Boolean(victim && victim.id === world.localSnakeId);
   const isPvp = Boolean(victim && victim.kind !== 'bot');
   const killerTeam = killer.team ?? TEAM_BLUE;
   const victimTeam = victim?.team ?? (killerTeam === TEAM_BLUE ? TEAM_RED : TEAM_BLUE);
+  const victimStreak = Number.isFinite(explicitVictimStreak) ? explicitVictimStreak : (victim?.streak || 0);
 
   killer.kills = (killer.kills || 0) + 1;
   world.recordTeamKill(killer.id, killerTeam, true);
@@ -480,17 +482,18 @@ export function grantKillRewards(world, killer, victim, mode = 'cut') {
     combo = stats.comboCount;
   }
 
-  let activeCombo = 0;
+  killer.streak = (killer.streak || 0) + 1;
+  if (killer.streak > (killer.maxStreak || 0)) killer.maxStreak = killer.streak;
+  refundCasterCd(killer, 1.0, 2);
+
+  let activeCombo = killer.streak;
   if (killer.kind !== 'bot') {
-    killer.streak = (killer.streak || 0) + 1;
-    if (killer.streak > (killer.maxStreak || 0)) killer.maxStreak = killer.streak;
     if (isLocal) {
       world.comboCount = killer.streak;
       world.comboTimer = 8.0;
       if (world.comboCount > world.maxCombo) world.maxCombo = world.comboCount;
     }
-    refundCasterCd(killer, 1.0, 2);
-    activeCombo = isLocal ? world.comboCount : combo;
+    activeCombo = isLocal ? world.comboCount : (combo || killer.streak);
     if (isLocal) {
       world.pushVibrate(activeCombo >= 2 ? [20, 30, 32] : 20);
     }
@@ -507,6 +510,23 @@ export function grantKillRewards(world, killer, victim, mode = 'cut') {
         world.pushNetFx('streak', killer.playerId, killer.x, killer.y, activeCombo);
       }
     }
+  } else {
+    if (activeCombo >= 3 && (killer.skillCooldowns[2] || 0) > 0) {
+      killer.skillCooldowns[2] = Math.max(0, killer.skillCooldowns[2] - 1.5);
+    }
+  }
+
+  const shutdownMin = COMBAT_DEPTH_CONFIG?.shutdownMinStreak ?? 3;
+  let shutdownBounty = 0;
+  if (victim && victimStreak >= shutdownMin) {
+    const maxBounty = COMBAT_DEPTH_CONFIG?.shutdownMaxBonus ?? 8;
+    shutdownBounty = Math.min(maxBounty, victimStreak * 2);
+    growSnake(world, killer, shutdownBounty, 3);
+    refundCasterCd(killer, COMBAT_DEPTH_CONFIG?.shutdownCdRefund ?? 1.5, -1);
+    healSnake(world, killer, COMBAT_DEPTH_CONFIG?.shutdownHeal ?? 22, '#fde047', killer);
+    world.showBanner?.(`💰 终结赏金！${killer.name} 终结了 ${victim.name}（${victimStreak}连杀）+${shutdownBounty}星能`, '#fde047', 2.6);
+    world.pushSound?.('shutdown');
+    world.addMinimapPing?.(victim.x, victim.y, '#fde047', 30, 1.6);
   }
 
   world.pushKillFeed?.({
@@ -516,6 +536,7 @@ export function grantKillRewards(world, killer, victim, mode = 'cut') {
     victimTeam,
     streak: activeCombo,
     firstBlood: isFirstBlood,
+    shutdown: victimStreak >= shutdownMin ? victimStreak : 0,
     isLocalInvolved: isLocal || isLocalVictim,
   });
 
@@ -561,13 +582,14 @@ export function grantKillRewards(world, killer, victim, mode = 'cut') {
   if (isLocal && victim && victim.id) {
     const verb = mode === 'blaze' ? '🔥 烈焰地雷炸杀' : mode === 'sniper' ? '🎯 狙光击杀' : mode === 'barrage' ? '🏹 箭雨击杀' : '💥 击杀敌方';
     const greedTag = (killer.greedTimer || 0) > 0 ? ' · 👑+2星能减CD' : '';
+    const bountyTag = shutdownBounty > 0 ? ` · 💰终结+${shutdownBounty}★` : '';
     world.addPopup(
       victim.x,
       victim.y - 12,
-      `${verb} ×${world.comboCount}${greedTag}`,
-      '#fde047',
-      1.28,
-      1.45
+      `${verb} ×${world.comboCount}${greedTag}${bountyTag}`,
+      shutdownBounty > 0 ? '#fde047' : '#fde047',
+      shutdownBounty > 0 ? 1.42 : 1.28,
+      1.5
     );
     world.pushSound('slay');
     world.pushVibrate([25, 25, 40]);
@@ -751,6 +773,9 @@ export function handleSnakeDeath(world, victim, killerId, reason = '被击杀', 
   const deathX = victim.x;
   const deathY = victim.y;
   const killer = killerId ? world.getSnakeById(killerId) : null;
+  const victimStreak = victim.streak || 0;
+  victim.deathKillerName = killer?.name || '';
+  victim.deathReason = reason || '';
 
   victim.deaths = (victim.deaths || 0) + 1;
   world.recordHeroDeath(victim.heroIdx, victim.team);
@@ -760,6 +785,7 @@ export function handleSnakeDeath(world, victim, killerId, reason = '被击杀', 
     world.duelStats[victim.playerId].comboTimer = 0;
   }
 
+  world.addGroundDecal?.(deathX, deathY, 34, 'scorch', victim.team === TEAM_BLUE ? '#38bdf8' : '#f97316', 9.0);
   world.spawnBurst(deathX, deathY, RAINBOW, victim.kind === 'bot' ? 16 : 18);
   world.shockwaves.push({
     x: deathX,
@@ -771,7 +797,7 @@ export function handleSnakeDeath(world, victim, killerId, reason = '被击杀', 
   });
 
   if (killer && killer !== victim && !isSameTeam(killer, victim)) {
-    grantKillRewards(world, killer, victim, mode);
+    grantKillRewards(world, killer, victim, mode, victimStreak);
   } else if (!killer && Number.isInteger(opts.ownerTeam) && opts.ownerTeam !== (victim.team ?? TEAM_RED)) {
     // Credit team kill & nearby/recent assists when a dead/respawning attacker's projectile/knockback scores a kill
     const fallbackTeam = opts.ownerTeam === TEAM_RED ? TEAM_RED : TEAM_BLUE;
@@ -857,6 +883,11 @@ export function damageSnake(world, target, amount, attackerId = null, reason = '
         target.lastAttackerTeam = attacker.team ?? TEAM_BLUE;
         target.lastAttackerHeroIdx = Number.isInteger(attacker.heroIdx) ? attacker.heroIdx : -1;
         target.lastAttackerTime = nowSim;
+        // Record hero-on-hero aggression for MOBA turret champion-aggro
+        attacker.lastHeroDmgTime = nowSim;
+        attacker.lastHeroDmgVictimTeam = target.team ?? TEAM_BLUE;
+        attacker.lastHeroDmgX = target.x;
+        attacker.lastHeroDmgY = target.y;
         if (!target._recentDamagers) target._recentDamagers = new Map();
         target._recentDamagers.set(attacker.id, nowSim);
         if ((attacker.redBuffTimer || 0) > 0 && !opts.noRedProc && target.hp > 0) {
@@ -885,15 +916,27 @@ export function damageSnake(world, target, amount, attackerId = null, reason = '
     }
   }
   if (world && (isLocalTarget || isLocalAttacker)) {
-    world.pushSound(dmg >= 28 || opts.empowered ? 'hitHeavy' : 'hit');
+    const heavy = dmg >= 28 || Boolean(opts.empowered) || Boolean(opts.spellblade);
+    world.pushSound(heavy ? 'hitHeavy' : 'hit');
+    const tag = opts.spellblade ? `⚡-${dmg}` : opts.ambush ? `👁-${dmg}` : (opts.empowered ? `-${dmg}!` : `-${dmg}`);
+    const popCol = isLocalTarget
+      ? '#fda4af'
+      : (opts.spellblade ? '#fde047' : opts.ambush ? '#7dd3fc' : opts.empowered ? (opts.color || '#f59e0b') : (opts.color || '#fde047'));
     world.addPopup(
       target.x + (Math.random() - 0.5) * 14,
       target.y - 24,
-      opts.empowered ? `-${dmg}!` : `-${dmg}`,
-      isLocalTarget ? '#fda4af' : (opts.empowered ? (opts.color || '#f59e0b') : (opts.color || '#fde047')),
-      dmg >= 30 || opts.empowered ? 1.18 : 1.0,
-      0.78
+      tag,
+      popCol,
+      heavy || target.hp <= 0 ? 1.24 : 1.0,
+      0.82,
+      { vx: (Math.random() - 0.5) * 44, vy: heavy ? -96 : -70, gravity: 150 }
     );
+    if (isLocalAttacker && attacker) {
+      if (heavy || target.hp <= 0) {
+        world.pushCameraPunch?.(target.x - attacker.x, target.y - attacker.y, target.hp <= 0 ? 10 : 6);
+        world.triggerHitStop?.(target.hp <= 0 ? 0.036 : 0.024);
+      }
+    }
   }
   if (world && isLocalTarget) {
     world.pushShake(Math.min(7, 2 + dmg * 0.1), 0.16);
@@ -963,7 +1006,7 @@ export function resolveSnakeCollision(world, snake) {
   const minSep2 = minSep * minSep;
   for (let i = 0; i < world.snakes.length; i++) {
     const other = world.snakes[i];
-    if (!other || other === snake || isSnakeIntangible(other)) continue;
+    if (!other || other === snake || other.dead || isSnakeIntangible(other)) continue;
     if ((snake.pulsePlayerSafe && snake.pulseSafeOwnerId === other.id) || (other.pulsePlayerSafe && other.pulseSafeOwnerId === snake.id)) {
       continue;
     }
@@ -1032,7 +1075,7 @@ export function checkGraze(world, snake, dt) {
   const coreGrazeR = HEAD_R * 2 + SKILL_CONFIG.grazeDist + 10;
   const coreGrazeR2 = coreGrazeR * coreGrazeR;
   for (const other of world.snakes) {
-    if (!other || other === snake || isSameTeam(snake, other) || isSnakeIntangible(other)) continue;
+    if (!other || other === snake || other.dead || isSameTeam(snake, other) || isSnakeIntangible(other)) continue;
     if ((snake.grazeCooldowns.get(other.id) || 0) > 0) continue;
     let close = false;
     const hdx = snake.x - other.x;

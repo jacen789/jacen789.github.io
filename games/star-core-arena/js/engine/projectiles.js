@@ -288,6 +288,8 @@ export function stepBarrageArrows(world, dt) {
         mode: ar.style === 'arrow' ? 'barrage' : 'cut',
         ownerTeam: arTeam,
         empowered: Boolean(ar.empowered),
+        spellblade: Boolean(ar.spellblade),
+        ambush: Boolean(ar.ambush),
       });
       if (world.state !== 'playing') {
         if (!ar.pierce) removeArrow();

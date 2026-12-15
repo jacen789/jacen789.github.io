@@ -331,7 +331,7 @@ export class StarCoreArenaApp {
     }
     this._listen(document, 'visibilitychange', () => {
       if (document.hidden) {
-        if (this.sound._bgmPlaying) {
+        if (this.sound.isBGMPlaying?.()) {
           this._bgmPausedByHidden = true;
           this.sound.stopBGM(0.08);
         }
@@ -470,7 +470,7 @@ export class StarCoreArenaApp {
         if (this.world.state === 'playing' && !this.multiplayer.match.paused && !this.world.aiEnabled) {
           this._blurAutoAi = true;
           this.setAI(true);
-          this.world.showBanner?.('🤖 切屏自动托管中（返回操作即接管）', '#a78bfa', 1.8);
+          this.world.showBanner?.('🤖 切屏自动托管中（返回操作即接管）', '#38bdf8', 1.8);
         }
         return;
       }
