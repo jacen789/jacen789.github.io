@@ -1,3 +1,6 @@
+import { computeCircularVelocity } from '../orbital-synth/js/physics/integrator.js';
+import { OrbitalWorld } from '../orbital-synth/js/physics/world.js';
+
 const WORLD_SIZE = 2800;
 
 const ARENA_FOUNTAINS = [
@@ -666,10 +669,281 @@ export function initCameraPreview() {
   syncMirrorState();
 }
 
+export function initOrbitalPreview() {
+  const canvas = document.getElementById('orbital-preview-canvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const captionEl = document.getElementById('orbital-stage-caption');
+  const launchBtn = document.getElementById('orbital-launch-comet');
+  const modeButtons = [
+    { el: document.getElementById('orbital-mode-laplace'), mode: 'laplace' },
+    { el: document.getElementById('orbital-mode-figure8'), mode: 'figure8' },
+    { el: document.getElementById('orbital-mode-binary'), mode: 'binary' },
+  ].filter((item) => item.el);
+
+  const world = new OrbitalWorld();
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let currentMode = 'laplace';
+  let baseBodyCount = 0;
+  let width = 460;
+  let height = 320;
+  let dpr = 1;
+  let viewScale = 0.34;
+  let inView = true;
+  let rafId = null;
+  let lastTime = performance.now();
+
+  const ORBITAL_CAPTIONS = {
+    laplace: '拉普拉斯 1:2:4:8 共振 · 点击沙盘投放彗星',
+    figure8: '三体八字舞特解 · 4阶辛积分能量守恒',
+    binary: '双恒星系统 · 点击沙盘投放彗星',
+  };
+
+  function resizeCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    width = Math.max(260, Math.round(rect.width || 460));
+    height = Math.max(190, Math.round(rect.height || 320));
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const tw = Math.round(width * dpr);
+    const th = Math.round(height * dpr);
+    if (canvas.width !== tw || canvas.height !== th) {
+      canvas.width = tw;
+      canvas.height = th;
+    }
+    const span = currentMode === 'figure8' ? 560 : 1020;
+    viewScale = Math.min(width, height) / span;
+  }
+
+  function loadMode(mode) {
+    currentMode = mode;
+    const preset = world.loadPreset(mode);
+    baseBodyCount = preset.bodies.length;
+    for (const btn of modeButtons) {
+      btn.el.setAttribute('aria-pressed', String(btn.mode === mode));
+    }
+    const span = mode === 'figure8' ? 560 : 1020;
+    viewScale = Math.min(width, height) / span;
+    // Warm up a few steps so trails appear immediately
+    for (let i = 0; i < 40; i++) world.step(1 / 60);
+    if (captionEl) captionEl.textContent = ORBITAL_CAPTIONS[mode] || ORBITAL_CAPTIONS.laplace;
+    render();
+  }
+
+  function spawnCometAt(wx, wy) {
+    if (world.bodies.length >= baseBodyCount + 10) {
+      // Remove oldest user-added comet to keep mini-preview light
+      const removeIdx = baseBodyCount;
+      const [old] = world.bodies.splice(removeIdx, 1);
+      if (old) world.trails.delete(old.id);
+    }
+    const circ = computeCircularVelocity(wx, wy, world.bodies, world.G, world.softening);
+    const colors = ['#7dd3fc', '#2dd4bf', '#fde68a', '#38bdf8'];
+    world.addBody(
+      {
+        x: wx,
+        y: wy,
+        vx: circ.vx,
+        vy: circ.vy,
+        mass: 7,
+        r: 4.8,
+        color: colors[world.bodies.length % colors.length],
+        fixed: false,
+      },
+      { recordUndo: false }
+    );
+    world.shockwaves.push({
+      x: wx,
+      y: wy,
+      r: 6,
+      maxR: 46,
+      color: '#5eead4',
+      life: 0.45,
+      maxLife: 0.45,
+    });
+    if (captionEl) {
+      captionEl.textContent = `当前 ${world.bodies.length} 天体 · 漂移 ΔE/E₀=${world.energyDrift.toExponential(1)}`;
+    }
+  }
+
+  function render() {
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    const bg = ctx.createRadialGradient(width * 0.5, height * 0.5, 16, width * 0.5, height * 0.5, width * 0.72);
+    bg.addColorStop(0, '#0c182b');
+    bg.addColorStop(1, '#050a12');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, width, height);
+
+    ctx.translate(width * 0.5, height * 0.5);
+    ctx.scale(viewScale, viewScale);
+
+    const invScale = 1 / Math.max(0.18, viewScale);
+
+    // Trails
+    ctx.lineCap = 'round';
+    for (const b of world.bodies) {
+      const pts = world.trails.get(b.id);
+      if (!pts || pts.length < 2) continue;
+      for (let i = 1; i < pts.length; i++) {
+        const alpha = Math.pow(i / pts.length, 1.5) * 0.68;
+        ctx.strokeStyle = b.mass >= 250 ? `rgba(226, 168, 75, ${alpha.toFixed(3)})` : `rgba(56, 189, 248, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = Math.max(1.1, b.r * 0.22) * invScale;
+        ctx.beginPath();
+        ctx.moveTo(pts[i - 1].x, pts[i - 1].y);
+        ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.stroke();
+      }
+    }
+
+    // Cosmic Strings
+    for (const str of world.strings) {
+      const dx = str.x2 - str.x1;
+      const dy = str.y2 - str.y1;
+      const len = Math.max(1, Math.hypot(dx, dy));
+      const nx = -dy / len;
+      const ny = dx / len;
+      const amp = str.vibration * Math.min(20, len * 0.08);
+
+      ctx.save();
+      ctx.strokeStyle = str.glow > 0.3 ? '#fef3c7' : str.color;
+      ctx.globalAlpha = 0.55 + str.glow * 0.45;
+      ctx.lineWidth = (1.5 + str.glow * 1.4) * invScale;
+      ctx.beginPath();
+      const segs = amp > 0.2 ? 18 : 2;
+      for (let i = 0; i <= segs; i++) {
+        const s = i / segs;
+        const disp = amp > 0.2 ? Math.sin(s * Math.PI) * Math.cos(str.phase) * amp : 0;
+        const px = str.x1 + dx * s + nx * disp;
+        const py = str.y1 + dy * s + ny * disp;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Shockwaves
+    for (const sw of world.shockwaves) {
+      ctx.save();
+      ctx.strokeStyle = sw.color;
+      ctx.globalAlpha = Math.max(0, sw.life / sw.maxLife) * 0.8;
+      ctx.lineWidth = 1.8 * invScale;
+      ctx.beginPath();
+      ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Bodies
+    for (const b of world.bodies) {
+      const isStar = b.mass >= 250;
+      if (isStar) {
+        const grad = ctx.createRadialGradient(b.x, b.y, b.r * 0.2, b.x, b.y, b.r * 2.5);
+        grad.addColorStop(0, '#fffbeb');
+        grad.addColorStop(0.35, b.color);
+        grad.addColorStop(1, 'rgba(226, 168, 75, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(b.x, b.y, b.r * 2.5, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = b.color;
+      ctx.beginPath();
+      ctx.arc(b.x, b.y, Math.max(b.r, 3.2 * invScale), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  function tick(now) {
+    const dt = Math.min(0.035, Math.max(0.004, (now - lastTime) * 0.001));
+    lastTime = now;
+    if (!reducedMotionQuery.matches) {
+      world.step(dt);
+    }
+    render();
+    if (!reducedMotionQuery.matches && inView) {
+      rafId = window.requestAnimationFrame(tick);
+    } else {
+      rafId = null;
+    }
+  }
+
+  function ensureRunning() {
+    if (reducedMotionQuery.matches) {
+      render();
+      return;
+    }
+    if (inView && rafId === null) {
+      lastTime = performance.now();
+      rafId = window.requestAnimationFrame(tick);
+    }
+  }
+
+  function stopLoop() {
+    if (rafId !== null) {
+      window.cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
+  for (const btn of modeButtons) {
+    btn.el.addEventListener('click', () => loadMode(btn.mode));
+  }
+
+  canvas.addEventListener('click', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    const wx = (sx - width * 0.5) / viewScale;
+    const wy = (sy - height * 0.5) / viewScale;
+    spawnCometAt(wx, wy);
+    render();
+  });
+
+  if (launchBtn) {
+    launchBtn.addEventListener('click', () => {
+      const ang = Math.random() * Math.PI * 2;
+      const dist = currentMode === 'figure8' ? 145 + Math.random() * 55 : 155 + Math.random() * 195;
+      spawnCometAt(Math.cos(ang) * dist, Math.sin(ang) * dist);
+      render();
+    });
+  }
+
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => {
+      resizeCanvas();
+      render();
+    });
+    ro.observe(canvas);
+  }
+
+  if (typeof IntersectionObserver !== 'undefined') {
+    const io = new IntersectionObserver(
+      (entries) => {
+        inView = Boolean(entries[0]?.isIntersecting);
+        if (inView) ensureRunning();
+        else stopLoop();
+      },
+      { threshold: 0.05 }
+    );
+    io.observe(canvas);
+  }
+
+  resizeCanvas();
+  loadMode('laplace');
+  ensureRunning();
+}
+
 if (typeof document !== 'undefined') {
   const boot = () => {
     initArenaPreview();
     initCameraPreview();
+    initOrbitalPreview();
   };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot, { once: true });

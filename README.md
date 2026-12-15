@@ -47,6 +47,18 @@
 - **移动端安装包**: 支持通过 Capacitor 8 自动打包为 Android APK 与 iOS 安装包，见 [`apps/star-core-arena-mobile/`](./apps/star-core-arena-mobile/) 与 [GitHub Releases](https://github.com/jacen789/jacen789.github.io/releases)
 - **访问**: [games/star-core-arena/](./games/star-core-arena/)
 
+### 🌌 交互式演示与创意应用
+
+#### 星轨共鸣 · 引力物理与 WebAudio 声景合成（orbital-synth）
+- **功能**: 基于四阶 Yoshida 辛积分器的纯前端 N 体引力沙盘与 WebAudio 天体竖琴合成器
+- **特性**:
+  - 6 套天体物理预设：拉普拉斯 1:2:4:8 共振、Chenciner–Montgomery 三体八字舞、双星华尔兹、星云坍缩盘、引力弹弓链、拉格朗日特洛伊
+  - 拖拽发射行星并实时预测椭圆/逃逸轨迹与星弦交点，支持圆轨切线速度一键辅助
+  - 扫掠线段碰撞检测宇宙星弦，按弦长映射五声/利底亚/多利亚/平调子/自然泛音列，4 种零依赖 WebAudio 合成音色 + 卷积混响与乒乓延迟
+  - 支持时间反演（-1× 辛积分可逆）、动量守恒吸积合并、Marching Squares 引力等势面等高线、Base64URL `#scene=` 分享与高分 PNG 海报导出
+  - PWA 支持，可离线安装运行
+- **访问**: [orbital-synth/](./orbital-synth/)
+
 ## 🚀 项目结构
 
 ```text
@@ -62,7 +74,7 @@
 ├── css/
 │   └── portal.css              # 门户首页样式系统
 ├── js/
-│   └── portal.js               # 首页战术地图 Canvas 与取景器交互预览脚本
+│   └── portal.js               # 首页战术地图 Canvas、星轨共鸣预览与取景器脚本
 ├── camera-pwa/                 # 摄像头 PWA 应用
 │   ├── index.html
 │   ├── manifest.webmanifest
@@ -71,6 +83,15 @@
 │   │   └── camera.css
 │   ├── js/
 │   │   └── camera-app.js
+│   └── icons/
+├── orbital-synth/              # 星轨共鸣 · 辛积分物理与 WebAudio 声景工坊
+│   ├── index.html
+│   ├── manifest.webmanifest
+│   ├── sw.js
+│   ├── css/
+│   │   └── orbital-synth.css
+│   ├── js/                     # physics / audio / render / io / ui
+│   ├── tests/                  # Node 原生 ESM 物理与序列化单元测试
 │   └── icons/
 └── games/                      # 网页小游戏集合（每个游戏一个子目录）
     ├── README.md
@@ -109,7 +130,7 @@ npm test
 
 - **前端**: HTML5, CSS3, JavaScript (零构建 ES6+ Modules)
 - **PWA**: Service Worker, Web App Manifest
-- **小游戏**: Canvas 2D、WebAudio、PeerJS（WebRTC 联机）
+- **小游戏与创意应用**: Canvas 2D、WebAudio（合成器 / 卷积混响）、PeerJS（WebRTC 联机）
 - **部署**: GitHub Pages（`main` 分支根目录）
 
 ## 🌐 浏览器支持

@@ -1,0 +1,918 @@
+import {
+  computeCircularVelocity,
+  predictOrbitPath,
+} from '../physics/integrator.js';
+import { BODY_PALETTE, MASS_PROFILES, getPreset } from '../physics/presets.js';
+import { stringLength } from '../physics/strings.js';
+import { OrbitalWorld } from '../physics/world.js';
+import { SCALES } from '../audio/scales.js';
+import { SynthEngine } from '../audio/synth-engine.js';
+import { OrbitalRenderer } from '../render/renderer.js';
+import { decodeScene, encodeScene } from '../io/serializer.js';
+import { exportScenePoster } from '../io/poster.js';
+
+export class OrbitalSynthApp {
+  constructor() {
+    this.world = new OrbitalWorld();
+    this.synth = new SynthEngine();
+    this.canvas = document.getElementById('orbital-canvas');
+    this.renderer = new OrbitalRenderer(this.canvas);
+
+    this.oscCanvas = document.getElementById('oscilloscope-canvas');
+    this.oscCtx = this.oscCanvas ? this.oscCanvas.getContext('2d') : null;
+    this.waveBuffer = new Uint8Array(128);
+
+    this.activeTool = 'launch';
+    this.massKey = 'planet';
+    this.circularAssist = false;
+    this.speedMultiplier = 1.0;
+    this.reversed = false;
+    this.userMuted = false;
+
+    this.dragState = null;
+    this.hoverWorld = null;
+    this.spaceDown = false;
+    this.pointers = new Map();
+    this.pinchDist = 0;
+
+    this._rafId = null;
+    this._lastTime = 0;
+    this._toastTimer = null;
+    this._telemetryCounter = 0;
+
+    this._bindDOM();
+    this._bindCanvasInput();
+    this._bindKeyboard();
+    this._initInitialScene();
+  }
+
+  _bindDOM() {
+    this.els = {
+      presetBtns: Array.from(document.querySelectorAll('.os-preset-btn')),
+      presetSelect: document.getElementById('preset-select'),
+      presetSubtitle: document.getElementById('preset-subtitle'),
+      presetDesc: document.getElementById('preset-desc'),
+      btnAudio: document.getElementById('btn-audio'),
+      audioStatusLabel: document.getElementById('audio-status-label'),
+      btnUndo: document.getElementById('btn-undo'),
+      btnShare: document.getElementById('btn-share'),
+      btnPoster: document.getElementById('btn-poster'),
+      btnInspector: document.getElementById('btn-inspector'),
+      btnCloseInspector: document.getElementById('btn-close-inspector'),
+      inspector: document.getElementById('inspector-drawer'),
+      toolBtns: Array.from(document.querySelectorAll('.os-tool-btn')),
+      launchOptions: document.getElementById('launch-options'),
+      massBtns: Array.from(document.querySelectorAll('.os-mass-btn')),
+      btnCircularAssist: document.getElementById('btn-circular-assist'),
+      btnPlay: document.getElementById('btn-play'),
+      btnStep: document.getElementById('btn-step'),
+      btnReverse: document.getElementById('btn-reverse'),
+      speedSlider: document.getElementById('speed-slider'),
+      speedValue: document.getElementById('speed-value'),
+      btnFit: document.getElementById('btn-fit'),
+      btnReset: document.getElementById('btn-reset'),
+      btnClear: document.getElementById('btn-clear'),
+      timbreBtns: Array.from(document.querySelectorAll('.os-chip')),
+      scaleSelect: document.getElementById('scale-select'),
+      rootBtns: Array.from(document.querySelectorAll('.os-root-btn')),
+      reverbSlider: document.getElementById('reverb-slider'),
+      reverbValue: document.getElementById('reverb-value'),
+      volumeSlider: document.getElementById('volume-slider'),
+      volumeValue: document.getElementById('volume-value'),
+      togglePeriapsis: document.getElementById('toggle-periapsis'),
+      gravitySlider: document.getElementById('gravity-slider'),
+      gravityValue: document.getElementById('gravity-value'),
+      toggleMergers: document.getElementById('toggle-mergers'),
+      toggleField: document.getElementById('toggle-field'),
+      toggleTrails: document.getElementById('toggle-trails'),
+      toggleVectors: document.getElementById('toggle-vectors'),
+      toggleBarycenter: document.getElementById('toggle-barycenter'),
+      statCounts: document.getElementById('stat-counts'),
+      statNotes: document.getElementById('stat-notes'),
+      statKinetic: document.getElementById('stat-kinetic'),
+      statPotential: document.getElementById('stat-potential'),
+      statTotal: document.getElementById('stat-total'),
+      statDrift: document.getElementById('stat-drift'),
+      statTime: document.getElementById('stat-time'),
+      statAngular: document.getElementById('stat-angular'),
+      hint: document.getElementById('os-hint'),
+      btnCloseHint: document.getElementById('btn-close-hint'),
+      toast: document.getElementById('os-toast'),
+    };
+
+    // Collapse inspector on narrower viewports by default
+    if (window.innerWidth < 1180) {
+      this._setInspectorOpen(false);
+    }
+
+    for (const btn of this.els.presetBtns) {
+      btn.addEventListener('click', () => {
+        this._unlockAudioOnGesture();
+        this.applyPreset(btn.dataset.preset);
+      });
+    }
+
+    this.els.presetSelect?.addEventListener('change', (e) => {
+      this._unlockAudioOnGesture();
+      this.applyPreset(e.target.value);
+    });
+
+    this.els.btnAudio?.addEventListener('click', async () => {
+      if (!this.synth.isReady()) {
+        this.userMuted = false;
+        this.synth.setEnabled(true);
+        await this.synth.unlock();
+        this.showToast('WebAudio 声景合成器已激活');
+      } else {
+        this.userMuted = !this.userMuted;
+        this.synth.setEnabled(!this.userMuted);
+        this.showToast(this.userMuted ? '声景已静音' : '声景已恢复');
+      }
+      this._syncAudioPill();
+    });
+
+    this.els.btnUndo?.addEventListener('click', () => {
+      if (this.world.undo()) {
+        this.showToast('已撤销上一步操作');
+      } else {
+        this.showToast('没有可撤销的操作');
+      }
+    });
+
+    this.els.btnShare?.addEventListener('click', async () => {
+      const hashToken = encodeScene(this.world, {
+        scaleId: this.synth.scaleId,
+        rootKey: this.synth.rootKey,
+        timbre: this.synth.timbre,
+      });
+      const url = `${window.location.origin}${window.location.pathname}#${hashToken}`;
+      window.history.replaceState(null, '', `#${hashToken}`);
+      try {
+        if (navigator.clipboard?.writeText) {
+          await navigator.clipboard.writeText(url);
+          this.showToast('已更新网址并复制场景分享链接');
+          return;
+        }
+      } catch {
+        // Clipboard permission denied; URL hash still updated
+      }
+      this.showToast('场景编码已写入当前网址栏');
+    });
+
+    this.els.btnPoster?.addEventListener('click', () => {
+      const preset = getPreset(this.world.presetId);
+      const scaleObj = SCALES[this.synth.scaleId] || SCALES.pentatonic;
+      exportScenePoster(this.canvas, {
+        presetName: this.world.presetId === 'custom' ? '自定义引力乐章' : preset.name,
+        bodiesCount: this.world.bodies.length,
+        stringsCount: this.world.strings.length,
+        scaleName: scaleObj.name,
+        rootKey: this.synth.rootKey,
+        energyDrift: this.world.energyDrift,
+      });
+      this.showToast('正在导出高分天体海报 PNG');
+    });
+
+    this.els.btnInspector?.addEventListener('click', () => {
+      const isOpen = this.els.inspector?.classList.contains('is-open');
+      this._setInspectorOpen(!isOpen);
+    });
+    this.els.btnCloseInspector?.addEventListener('click', () => {
+      this._setInspectorOpen(false);
+    });
+
+    for (const btn of this.els.toolBtns) {
+      btn.addEventListener('click', () => this.setTool(btn.dataset.tool));
+    }
+    for (const btn of this.els.massBtns) {
+      btn.addEventListener('click', () => this.setMassKey(btn.dataset.mass));
+    }
+
+    this.els.btnCircularAssist?.addEventListener('click', () => {
+      this.circularAssist = !this.circularAssist;
+      this.els.btnCircularAssist.setAttribute('aria-pressed', String(this.circularAssist));
+      this.showToast(this.circularAssist ? '已开启圆轨切线锁定' : '已切换为自由弹弓瞄准');
+    });
+
+    this.els.btnPlay?.addEventListener('click', () => this.togglePlay());
+    this.els.btnStep?.addEventListener('click', () => {
+      this.world.paused = false;
+      const events = this.world.step(1 / 60);
+      this._handleWorldEvents(events);
+      this.world.paused = true;
+      this._syncTransportUI();
+    });
+    this.els.btnReverse?.addEventListener('click', () => this.toggleReverse());
+
+    this.els.speedSlider?.addEventListener('input', (e) => {
+      this.speedMultiplier = Number(e.target.value) || 1;
+      this._syncTransportUI();
+    });
+
+    this.els.btnFit?.addEventListener('click', () => {
+      this.renderer.camera.followBodyId = null;
+      this.renderer.fitToWorld(this.world.bodies, this.world.strings);
+    });
+
+    this.els.btnReset?.addEventListener('click', () => {
+      if (this.world.presetId === 'custom') {
+        this.applyPreset('laplace');
+      } else {
+        this.applyPreset(this.world.presetId);
+      }
+      this.showToast('已重置为初始谐振状态');
+    });
+
+    this.els.btnClear?.addEventListener('click', () => {
+      this.world.clearAll();
+      this.renderer.camera.followBodyId = null;
+      this.showToast('已清空画布，可随时绘制星体与星弦');
+    });
+
+    for (const btn of this.els.timbreBtns) {
+      btn.addEventListener('click', () => {
+        this._unlockAudioOnGesture();
+        this.synth.setTimbre(btn.dataset.timbre);
+        for (const b of this.els.timbreBtns) {
+          b.classList.toggle('is-active', b === btn);
+        }
+      });
+    }
+
+    this.els.scaleSelect?.addEventListener('change', (e) => {
+      this.synth.setScale(e.target.value);
+    });
+
+    for (const btn of this.els.rootBtns) {
+      btn.addEventListener('click', () => {
+        this._unlockAudioOnGesture();
+        this.synth.setRoot(btn.dataset.root);
+        for (const b of this.els.rootBtns) {
+          b.classList.toggle('is-active', b === btn);
+        }
+      });
+    }
+
+    this.els.reverbSlider?.addEventListener('input', (e) => {
+      const pct = Number(e.target.value) || 0;
+      this.synth.setReverbMix(pct / 100);
+      if (this.els.reverbValue) this.els.reverbValue.textContent = `${pct}%`;
+    });
+
+    this.els.volumeSlider?.addEventListener('input', (e) => {
+      const pct = Number(e.target.value) || 0;
+      this.synth.setVolume(pct / 100);
+      if (this.els.volumeValue) this.els.volumeValue.textContent = `${pct}%`;
+    });
+
+    this.els.togglePeriapsis?.addEventListener('change', (e) => {
+      this.world.periapsisChimes = Boolean(e.target.checked);
+    });
+
+    this.els.gravitySlider?.addEventListener('input', (e) => {
+      const g = Number(e.target.value) || 4500;
+      this.world.G = g;
+      this.world.resetEnergyBaseline();
+      if (this.els.gravityValue) this.els.gravityValue.textContent = String(g);
+    });
+
+    this.els.toggleMergers?.addEventListener('change', (e) => {
+      this.world.mergers = Boolean(e.target.checked);
+    });
+
+    this.els.toggleField?.addEventListener('change', (e) => {
+      this.renderer.showField = Boolean(e.target.checked);
+    });
+
+    this.els.toggleTrails?.addEventListener('change', (e) => {
+      this.renderer.showTrails = Boolean(e.target.checked);
+    });
+
+    this.els.toggleVectors?.addEventListener('change', (e) => {
+      this.renderer.showVectors = Boolean(e.target.checked);
+    });
+
+    this.els.toggleBarycenter?.addEventListener('change', (e) => {
+      this.renderer.camera.lockBarycenter = Boolean(e.target.checked);
+      if (e.target.checked) this.renderer.camera.followBodyId = null;
+    });
+
+    this.els.btnCloseHint?.addEventListener('click', () => {
+      this.els.hint?.classList.add('is-hidden');
+    });
+
+    window.addEventListener('resize', () => this.renderer.resize());
+    window.addEventListener('hashchange', () => {
+      const decoded = decodeScene(window.location.hash);
+      if (decoded) {
+        this._loadDecodedScene(decoded);
+        this.showToast('已从链接加载自定义场景');
+      }
+    });
+  }
+
+  _bindCanvasInput() {
+    if (!this.canvas) return;
+
+    this.canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    this.canvas.addEventListener('pointerdown', (e) => {
+      this._unlockAudioOnGesture();
+      this.els.hint?.classList.add('is-hidden');
+      this.canvas.setPointerCapture?.(e.pointerId);
+
+      const rect = this.canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      this.pointers.set(e.pointerId, { sx, sy });
+
+      // Two-finger pinch/pan
+      if (this.pointers.size === 2) {
+        this.dragState = null;
+        const pts = Array.from(this.pointers.values());
+        this.pinchDist = Math.hypot(pts[1].sx - pts[0].sx, pts[1].sy - pts[0].sy);
+        return;
+      }
+
+      // Pan mode via middle/right button or Space+drag
+      if (e.button === 1 || e.button === 2 || this.spaceDown) {
+        this.dragState = {
+          kind: 'pan',
+          pointerId: e.pointerId,
+          lastSx: sx,
+          lastSy: sy,
+        };
+        return;
+      }
+
+      const wpt = this.renderer.screenToWorld(sx, sy);
+
+      if (this.activeTool === 'launch') {
+        const profile = MASS_PROFILES[this.massKey] || MASS_PROFILES.planet;
+        const circ = computeCircularVelocity(wpt.x, wpt.y, this.world.bodies, this.world.G, this.world.softening);
+        const useCirc = this.circularAssist || e.shiftKey;
+        const vx = useCirc ? circ.vx : 0;
+        const vy = useCirc ? circ.vy : 0;
+        this.dragState = {
+          kind: 'launch',
+          pointerId: e.pointerId,
+          startX: wpt.x,
+          startY: wpt.y,
+          curX: wpt.x,
+          curY: wpt.y,
+          dragPx: 0,
+          vx,
+          vy,
+          circularMode: useCirc,
+          massProfile: profile,
+          prediction: predictOrbitPath(
+            this.world.bodies,
+            { x: wpt.x, y: wpt.y, vx, vy, mass: profile.mass },
+            { G: this.world.G, softening: this.world.softening, strings: this.world.strings }
+          ),
+        };
+      } else if (this.activeTool === 'string') {
+        this.dragState = {
+          kind: 'string',
+          pointerId: e.pointerId,
+          x1: wpt.x,
+          y1: wpt.y,
+          x2: wpt.x,
+          y2: wpt.y,
+        };
+      } else if (this.activeTool === 'anchor') {
+        this.world.addBody({
+          x: wpt.x,
+          y: wpt.y,
+          vx: 0,
+          vy: 0,
+          mass: 480,
+          r: 23,
+          color: '#e2a84b',
+          fixed: true,
+        });
+        this.showToast('已放置固定引力锚点恒星');
+      } else if (this.activeTool === 'pluck') {
+        // Check if clicking a body to lock/unlock camera follow
+        const clickedBody = this.world.bodies.find(
+          (b) => Math.hypot(b.x - wpt.x, b.y - wpt.y) <= b.r + 14 / this.renderer.camera.zoom
+        );
+        if (clickedBody) {
+          this.renderer.camera.followBodyId =
+            this.renderer.camera.followBodyId === clickedBody.id ? null : clickedBody.id;
+          if (this.renderer.camera.followBodyId) {
+            this.renderer.camera.lockBarycenter = false;
+            if (this.els.toggleBarycenter) this.els.toggleBarycenter.checked = false;
+            this.showToast('已锁定跟随该天体（再次点击取消）');
+          } else {
+            this.showToast('已取消天体跟随');
+          }
+          return;
+        }
+        this.dragState = {
+          kind: 'pluck',
+          pointerId: e.pointerId,
+          prevX: wpt.x,
+          prevY: wpt.y,
+        };
+      } else if (this.activeTool === 'erase') {
+        this.world.removeNear(wpt.x, wpt.y, 26 / this.renderer.camera.zoom);
+        this.dragState = { kind: 'erase', pointerId: e.pointerId };
+      }
+    });
+
+    this.canvas.addEventListener('pointermove', (e) => {
+      const rect = this.canvas.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const wpt = this.renderer.screenToWorld(sx, sy);
+      this.hoverWorld = wpt;
+
+      if (this.pointers.has(e.pointerId)) {
+        const prevPt = this.pointers.get(e.pointerId);
+        this.pointers.set(e.pointerId, { sx, sy });
+
+        if (this.pointers.size === 2) {
+          const pts = Array.from(this.pointers.values());
+          const nextDist = Math.hypot(pts[1].sx - pts[0].sx, pts[1].sy - pts[0].sy);
+          if (this.pinchDist > 8 && nextDist > 8) {
+            const factor = nextDist / this.pinchDist;
+            this.renderer.camera.targetZoom = Math.max(
+              0.24,
+              Math.min(3.2, this.renderer.camera.targetZoom * factor)
+            );
+          }
+          this.pinchDist = nextDist;
+          if (prevPt) {
+            this.renderer.camera.x -= (sx - prevPt.sx) / this.renderer.camera.zoom;
+            this.renderer.camera.y -= (sy - prevPt.sy) / this.renderer.camera.zoom;
+          }
+          return;
+        }
+      }
+
+      if (!this.dragState || this.dragState.pointerId !== e.pointerId) return;
+
+      if (this.dragState.kind === 'pan') {
+        this.renderer.camera.followBodyId = null;
+        this.renderer.camera.x -= (sx - this.dragState.lastSx) / this.renderer.camera.zoom;
+        this.renderer.camera.y -= (sy - this.dragState.lastSy) / this.renderer.camera.zoom;
+        this.dragState.lastSx = sx;
+        this.dragState.lastSy = sy;
+      } else if (this.dragState.kind === 'launch') {
+        const d = this.dragState;
+        d.curX = wpt.x;
+        d.curY = wpt.y;
+        const startScreen = this.renderer.worldToScreen(d.startX, d.startY);
+        d.dragPx = Math.hypot(sx - startScreen.x, sy - startScreen.y);
+
+        const useCirc = this.circularAssist || e.shiftKey;
+        d.circularMode = useCirc;
+        if (useCirc) {
+          const circ = computeCircularVelocity(
+            d.startX,
+            d.startY,
+            this.world.bodies,
+            this.world.G,
+            this.world.softening,
+            e.altKey
+          );
+          d.vx = circ.vx;
+          d.vy = circ.vy;
+        } else {
+          d.vx = (d.curX - d.startX) * 2.1;
+          d.vy = (d.curY - d.startY) * 2.1;
+        }
+        d.prediction = predictOrbitPath(
+          this.world.bodies,
+          { x: d.startX, y: d.startY, vx: d.vx, vy: d.vy, mass: d.massProfile.mass },
+          { G: this.world.G, softening: this.world.softening, strings: this.world.strings }
+        );
+      } else if (this.dragState.kind === 'string') {
+        this.dragState.x2 = wpt.x;
+        this.dragState.y2 = wpt.y;
+      } else if (this.dragState.kind === 'pluck') {
+        const events = this.world.pluckAtSegment(
+          this.dragState.prevX,
+          this.dragState.prevY,
+          wpt.x,
+          wpt.y,
+          240
+        );
+        if (events.length > 0) {
+          this._handleWorldEvents({ stringEvents: events, periEvents: [], mergerEvents: [] });
+        }
+        this.dragState.prevX = wpt.x;
+        this.dragState.prevY = wpt.y;
+      } else if (this.dragState.kind === 'erase') {
+        this.world.removeNear(wpt.x, wpt.y, 26 / this.renderer.camera.zoom);
+      }
+    });
+
+    const endPointer = (e) => {
+      this.pointers.delete(e.pointerId);
+      if (this.pointers.size < 2) this.pinchDist = 0;
+
+      if (!this.dragState || this.dragState.pointerId !== e.pointerId) return;
+      const d = this.dragState;
+      this.dragState = null;
+
+      if (d.kind === 'launch') {
+        let vx = d.vx;
+        let vy = d.vy;
+        // Quick tap (< 8px) smoothly auto-locks circular orbit around dominant star
+        if (d.dragPx < 8 && !d.circularMode) {
+          const circ = computeCircularVelocity(
+            d.startX,
+            d.startY,
+            this.world.bodies,
+            this.world.G,
+            this.world.softening
+          );
+          vx = circ.vx;
+          vy = circ.vy;
+        }
+        this.world.addBody({
+          x: d.startX,
+          y: d.startY,
+          vx,
+          vy,
+          mass: d.massProfile.mass,
+          r: d.massProfile.radius,
+          color: d.massProfile.color,
+          fixed: false,
+        });
+      } else if (d.kind === 'string') {
+        const len = stringLength(d);
+        if (len >= 28) {
+          const color = BODY_PALETTE[(this.world.strings.length + 1) % BODY_PALETTE.length];
+          const str = this.world.addString({
+            x1: d.x1,
+            y1: d.y1,
+            x2: d.x2,
+            y2: d.y2,
+            color,
+          });
+          // Audible tactile preview pluck when string is created
+          str.vibration = 0.72;
+          str.glow = 1.0;
+          const note = this.synth.noteForStringLength(len);
+          str.lastNote = note.label;
+          this.synth.playStringPluck({ freq: note.freq, intensity: 0.55, pan: 0 });
+          this.world.addFloatingNote((d.x1 + d.x2) * 0.5, (d.y1 + d.y2) * 0.5, note.label, color);
+        }
+      }
+    };
+
+    this.canvas.addEventListener('pointerup', endPointer);
+    this.canvas.addEventListener('pointercancel', endPointer);
+
+    this.canvas.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault();
+        const rect = this.canvas.getBoundingClientRect();
+        const sx = e.clientX - rect.left;
+        const sy = e.clientY - rect.top;
+        const before = this.renderer.screenToWorld(sx, sy);
+
+        const factor = e.deltaY < 0 ? 1.12 : 0.89;
+        const nextZoom = Math.max(0.24, Math.min(3.2, this.renderer.camera.targetZoom * factor));
+        this.renderer.camera.targetZoom = nextZoom;
+        this.renderer.camera.zoom = nextZoom;
+
+        const after = this.renderer.screenToWorld(sx, sy);
+        this.renderer.camera.x += before.x - after.x;
+        this.renderer.camera.y += before.y - after.y;
+      },
+      { passive: false }
+    );
+  }
+
+  _bindKeyboard() {
+    window.addEventListener('keydown', (e) => {
+      const tag = e.target?.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+
+      if (e.code === 'Space') {
+        e.preventDefault();
+        this.spaceDown = true;
+        if (!e.repeat) this.togglePlay();
+      } else if (e.key === '1') {
+        this.setTool('launch');
+      } else if (e.key === '2') {
+        this.setTool('string');
+      } else if (e.key === '3') {
+        this.setTool('anchor');
+      } else if (e.key === '4') {
+        this.setTool('pluck');
+      } else if (e.key === '5') {
+        this.setTool('erase');
+      } else if (e.key === 'r' || e.key === 'R') {
+        this.toggleReverse();
+      } else if (e.key === 'f' || e.key === 'F') {
+        this.renderer.camera.followBodyId = null;
+        this.renderer.fitToWorld(this.world.bodies, this.world.strings);
+      } else if ((e.key === 'z' || e.key === 'Z') && !e.shiftKey) {
+        this.world.undo();
+      } else if (e.key === 'c' || e.key === 'C') {
+        this.els.btnCircularAssist?.click();
+      } else if (e.key === 'g' || e.key === 'G') {
+        if (this.els.toggleField) {
+          this.els.toggleField.checked = !this.els.toggleField.checked;
+          this.renderer.showField = this.els.toggleField.checked;
+        }
+      } else if (e.key === 'm' || e.key === 'M') {
+        this.els.btnAudio?.click();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      if (e.code === 'Space') this.spaceDown = false;
+    });
+  }
+
+  _initInitialScene() {
+    this.renderer.resize();
+    const decoded = decodeScene(window.location.hash);
+    if (decoded) {
+      this._loadDecodedScene(decoded);
+      return;
+    }
+
+    const params = new URLSearchParams(window.location.search);
+    const reqPreset = params.get('preset') || 'laplace';
+    this.applyPreset(reqPreset);
+  }
+
+  _loadDecodedScene(decoded) {
+    this.world.loadSerializedScene(decoded);
+    this.synth.setScale(decoded.scaleId);
+    this.synth.setRoot(decoded.rootKey);
+    this.synth.setTimbre(decoded.timbre);
+    this._syncInspectorControls({
+      subtitle: 'URL 共享自定义场景',
+      description: '从网址编码即时重建的 N 体系统与星弦编排，可继续编辑并导出。',
+    });
+    this.renderer.fitToWorld(this.world.bodies, this.world.strings);
+  }
+
+  applyPreset(presetId) {
+    const preset = this.world.loadPreset(presetId);
+    this.reversed = false;
+    this.speedMultiplier = 1.0;
+    this.world.paused = false;
+    this.renderer.camera.followBodyId = null;
+
+    this.synth.setScale(preset.scale);
+    this.synth.setRoot(preset.root);
+    this.synth.setTimbre(preset.timbre);
+
+    for (const btn of this.els.presetBtns) {
+      btn.classList.toggle('is-active', btn.dataset.preset === preset.id);
+    }
+    if (this.els.presetSelect) {
+      this.els.presetSelect.value = preset.id;
+    }
+
+    this._syncInspectorControls({
+      subtitle: preset.subtitle,
+      description: preset.description,
+    });
+    this._syncTransportUI();
+    this.renderer.fitToWorld(this.world.bodies, this.world.strings, preset.cameraZoom);
+  }
+
+  _syncInspectorControls({ subtitle, description }) {
+    if (this.els.presetSubtitle) this.els.presetSubtitle.textContent = subtitle;
+    if (this.els.presetDesc) this.els.presetDesc.textContent = description;
+
+    if (this.els.scaleSelect) this.els.scaleSelect.value = this.synth.scaleId;
+    for (const btn of this.els.timbreBtns) {
+      btn.classList.toggle('is-active', btn.dataset.timbre === this.synth.timbre);
+    }
+    for (const btn of this.els.rootBtns) {
+      btn.classList.toggle('is-active', btn.dataset.root === this.synth.rootKey);
+    }
+    if (this.els.gravitySlider) this.els.gravitySlider.value = String(this.world.G);
+    if (this.els.gravityValue) this.els.gravityValue.textContent = String(Math.round(this.world.G));
+    if (this.els.toggleMergers) this.els.toggleMergers.checked = this.world.mergers;
+  }
+
+  setTool(tool) {
+    this.activeTool = tool;
+    this.dragState = null;
+    for (const btn of this.els.toolBtns) {
+      btn.classList.toggle('is-active', btn.dataset.tool === tool);
+    }
+    this.els.launchOptions?.classList.toggle('is-hidden', tool !== 'launch');
+    if (this.canvas) {
+      this.canvas.style.cursor = tool === 'pluck' ? 'pointer' : 'crosshair';
+    }
+  }
+
+  setMassKey(key) {
+    if (!MASS_PROFILES[key]) return;
+    this.massKey = key;
+    for (const btn of this.els.massBtns) {
+      btn.classList.toggle('is-active', btn.dataset.mass === key);
+    }
+  }
+
+  togglePlay() {
+    this.world.paused = !this.world.paused;
+    this._syncTransportUI();
+  }
+
+  toggleReverse() {
+    this.reversed = !this.reversed;
+    this._syncTransportUI();
+    this.showToast(this.reversed ? '时间反演启动 (-1× 辛积分逆向回溯)' : '已恢复正向时间流动');
+  }
+
+  _syncTransportUI() {
+    this.world.timeScale = (this.reversed ? -1 : 1) * this.speedMultiplier;
+    if (this.els.btnPlay) {
+      this.els.btnPlay.textContent = this.world.paused ? '继续' : '暂停';
+    }
+    if (this.els.btnReverse) {
+      this.els.btnReverse.setAttribute('aria-pressed', String(this.reversed));
+      this.els.btnReverse.textContent = this.reversed ? '时间反演 -1×' : '时间反演';
+    }
+    if (this.els.speedSlider) {
+      this.els.speedSlider.value = String(this.speedMultiplier);
+    }
+    if (this.els.speedValue) {
+      const sign = this.reversed ? '-' : '';
+      this.els.speedValue.textContent = `${sign}${this.speedMultiplier.toFixed(2).replace(/\.00$/, '.0')}×`;
+    }
+  }
+
+  _setInspectorOpen(open) {
+    this.els.inspector?.classList.toggle('is-open', open);
+    this.els.btnInspector?.setAttribute('aria-expanded', String(open));
+  }
+
+  async _unlockAudioOnGesture() {
+    if (this.userMuted || this.synth.isReady()) return;
+    await this.synth.unlock();
+    this._syncAudioPill();
+  }
+
+  _syncAudioPill() {
+    const active = this.synth.isReady() && !this.userMuted;
+    this.els.btnAudio?.setAttribute('aria-pressed', String(active));
+    if (this.els.audioStatusLabel) {
+      this.els.audioStatusLabel.textContent = this.userMuted
+        ? '已静音'
+        : this.synth.isReady()
+          ? '声景实时'
+          : '点击开启声景';
+    }
+  }
+
+  _panForWorldX(wx) {
+    const span = Math.max(180, (this.renderer.width * 0.45) / this.renderer.camera.zoom);
+    return Math.max(-0.85, Math.min(0.85, (wx - this.renderer.camera.x) / span));
+  }
+
+  _handleWorldEvents({ stringEvents, periEvents, mergerEvents }) {
+    for (const ev of stringEvents) {
+      const len = stringLength(ev.string);
+      const note = this.synth.noteForStringLength(len);
+      ev.string.lastNote = note.label;
+      this.synth.playStringPluck({
+        freq: note.freq,
+        intensity: ev.intensity,
+        pan: this._panForWorldX(ev.x),
+      });
+      this.world.addFloatingNote(ev.x, ev.y - 10, note.label, ev.string.color);
+    }
+
+    for (const ev of periEvents) {
+      const note = this.synth.noteForRadius(ev.radius);
+      this.synth.playPeriapsisChime({
+        freq: note.freq,
+        intensity: 0.42,
+        pan: this._panForWorldX(ev.body.x),
+      });
+    }
+
+    for (const ev of mergerEvents) {
+      const note = this.synth.noteForRadius(Math.hypot(ev.x, ev.y) + 90);
+      this.synth.playMergerChord({
+        freq: note.freq,
+        pan: this._panForWorldX(ev.x),
+      });
+      this.world.addFloatingNote(ev.x, ev.y - 16, `${note.label} 吸积`, '#fde68a');
+    }
+  }
+
+  _updateTelemetryDOM() {
+    const t = this.world.telemetry;
+    if (this.els.statCounts) {
+      this.els.statCounts.textContent = `${this.world.bodies.length} / ${this.world.strings.length}`;
+    }
+    if (this.els.statNotes) {
+      this.els.statNotes.textContent = String(this.world.noteCount);
+    }
+    if (this.els.statKinetic) {
+      this.els.statKinetic.textContent = formatSci(t.kinetic);
+    }
+    if (this.els.statPotential) {
+      this.els.statPotential.textContent = formatSci(t.potential);
+    }
+    if (this.els.statTotal) {
+      this.els.statTotal.textContent = formatSci(t.total);
+    }
+    if (this.els.statDrift) {
+      const drift = this.world.energyDrift;
+      this.els.statDrift.textContent = drift.toExponential(2);
+      this.els.statDrift.classList.toggle('is-good', drift < 0.005);
+      this.els.statDrift.classList.toggle('is-warn', drift >= 0.005);
+    }
+    if (this.els.statTime) {
+      const dir = this.reversed ? 'REV' : 'FWD';
+      this.els.statTime.textContent = `${this.world.simTime.toFixed(1)}s ${dir}`;
+    }
+    if (this.els.statAngular) {
+      this.els.statAngular.textContent = formatSci(t.angularMomentum);
+    }
+  }
+
+  _drawOscilloscope() {
+    const ctx = this.oscCtx;
+    if (!ctx || !this.oscCanvas) return;
+    const w = this.oscCanvas.width;
+    const h = this.oscCanvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const active = this.synth.getWaveformData(this.waveBuffer);
+    ctx.strokeStyle = active ? '#7dd3fc' : 'rgba(148, 163, 184, 0.36)';
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    const step = w / this.waveBuffer.length;
+    for (let i = 0; i < this.waveBuffer.length; i++) {
+      const v = (this.waveBuffer[i] - 128) / 128;
+      const x = i * step;
+      const y = h * 0.5 + v * (h * 0.44);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+  }
+
+  showToast(msg) {
+    if (!this.els.toast) return;
+    this.els.toast.textContent = msg;
+    this.els.toast.classList.add('is-visible');
+    if (this._toastTimer) window.clearTimeout(this._toastTimer);
+    this._toastTimer = window.setTimeout(() => {
+      this.els.toast?.classList.remove('is-visible');
+      this._toastTimer = null;
+    }, 2200);
+  }
+
+  start() {
+    if (this._rafId !== null) return;
+    this._lastTime = performance.now();
+    const frame = (now) => {
+      const dt = Math.min(0.05, Math.max(0.001, (now - this._lastTime) * 0.001));
+      this._lastTime = now;
+
+      const events = this.world.step(dt);
+      this._handleWorldEvents(events);
+      this.renderer.updateCamera(this.world, dt);
+
+      const overlay = {};
+      if (this.dragState?.kind === 'launch') overlay.launch = this.dragState;
+      else if (this.dragState?.kind === 'string') overlay.stringDraft = this.dragState;
+      if (this.activeTool === 'erase' && this.hoverWorld) {
+        overlay.eraseCursor = {
+          x: this.hoverWorld.x,
+          y: this.hoverWorld.y,
+          radius: 26 / this.renderer.camera.zoom,
+        };
+      }
+
+      this.renderer.render(this.world, overlay, this.synth);
+      this._drawOscilloscope();
+
+      if ((this._telemetryCounter++ & 3) === 0) {
+        this._updateTelemetryDOM();
+      }
+
+      this._rafId = window.requestAnimationFrame(frame);
+    };
+    this._rafId = window.requestAnimationFrame(frame);
+  }
+}
+
+function formatSci(val) {
+  if (!Number.isFinite(val)) return '0';
+  const abs = Math.abs(val);
+  if (abs >= 1e6 || (abs > 0 && abs < 1e-2)) {
+    return val.toExponential(2);
+  }
+  return Math.round(val).toLocaleString('en-US');
+}

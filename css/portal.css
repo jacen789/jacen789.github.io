@@ -264,6 +264,10 @@ button {
   grid-template-columns: 1fr 1.05fr;
 }
 
+.showcase-card--orbital {
+  grid-template-columns: 1.06fr 1fr;
+}
+
 /* Card Copy Column */
 .card-content {
   display: flex;
@@ -283,6 +287,10 @@ button {
 
 .showcase-card--camera .card-eyebrow {
   color: var(--cyan-soft);
+}
+
+.showcase-card--orbital .card-eyebrow {
+  color: #5eead4;
 }
 
 .card-title {
@@ -305,6 +313,10 @@ button {
 
 .showcase-card--camera .title-link:hover {
   color: var(--cyan-soft);
+}
+
+.showcase-card--orbital .title-link:hover {
+  color: #5eead4;
 }
 
 .card-desc {
@@ -379,6 +391,10 @@ button {
   background: var(--cyan);
 }
 
+.showcase-card--orbital .feature-list li::before {
+  background: #2dd4bf;
+}
+
 /* Card Actions */
 .card-actions {
   display: flex;
@@ -413,6 +429,12 @@ button {
   background: linear-gradient(120deg, #7dd3fc 0%, #0ea5e9 100%);
   color: #06121e;
   box-shadow: 0 10px 26px rgba(56, 189, 248, 0.18);
+}
+
+.btn-primary--teal {
+  background: linear-gradient(120deg, #5eead4 0%, #0d9488 100%);
+  color: #041514;
+  box-shadow: 0 10px 26px rgba(45, 212, 191, 0.2);
 }
 
 .btn-arrow {
@@ -478,6 +500,31 @@ button {
   display: block;
   width: 100%;
   height: 100%;
+}
+
+/* Orbital Synth Stage */
+.orbital-canvas-wrap {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 11;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #050a12;
+  border: 1px solid rgba(148, 163, 184, 0.12);
+}
+
+#orbital-preview-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: crosshair;
+  touch-action: manipulation;
+}
+
+.mode-switch--orbital .mode-btn[aria-pressed="true"] {
+  background: rgba(45, 212, 191, 0.16);
+  border-color: rgba(45, 212, 191, 0.44);
+  color: #99f6e4;
 }
 
 .stage-toolbar {
@@ -945,7 +992,8 @@ button {
   }
 
   .showcase-card--arena,
-  .showcase-card--camera {
+  .showcase-card--camera,
+  .showcase-card--orbital {
     grid-template-columns: 1fr;
     gap: 24px;
     padding: 22px;
@@ -967,19 +1015,19 @@ button {
 
 @media (max-width: 560px) {
   .nav-inner {
-    padding: 0 14px;
-    height: 56px;
-    gap: 8px;
+    padding: 0 12px;
+    height: 54px;
+    gap: 6px;
   }
 
   .nav-brand {
-    gap: 7px;
-    font-size: 0.92rem;
+    gap: 6px;
+    font-size: 0.88rem;
   }
 
   .nav-brand-mark {
-    width: 22px;
-    height: 22px;
+    width: 20px;
+    height: 20px;
   }
 
   .nav-brand-sub {
@@ -991,13 +1039,12 @@ button {
   }
 
   .nav-link {
-    padding: 6px 7px;
-    font-size: 0.77rem;
+    padding: 5px 6px;
+    font-size: 0.72rem;
   }
 
   .nav-link--ext {
-    margin-left: 2px;
-    padding: 5px 9px;
+    display: none;
   }
 
   .nav-link--craft {
