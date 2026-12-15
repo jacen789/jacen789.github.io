@@ -92,9 +92,19 @@ function createMulberry32(seed) {
   };
 }
 
+function radialChord(rStart, rEnd, angle, color) {
+  return {
+    x1: Math.cos(angle) * rStart,
+    y1: Math.sin(angle) * rStart,
+    x2: Math.cos(angle) * rEnd,
+    y2: Math.sin(angle) * rEnd,
+    color,
+  };
+}
+
 function buildLaplacePreset() {
-  const starMass = 560;
-  const r0 = 115;
+  const starMass = 960;
+  const r0 = 96;
   // Exact 1 : 2 : 4 : 8 Keplerian orbital period resonance via r_k = r0 * (2^k)^(2/3)
   const radii = [
     r0,
@@ -102,12 +112,12 @@ function buildLaplacePreset() {
     r0 * Math.pow(4, 2 / 3),
     r0 * Math.pow(8, 2 / 3),
   ];
-  const masses = [12, 18, 28, 22];
-  const angles = [0, Math.PI * 0.52, Math.PI * 1.15, Math.PI * 1.65];
+  const masses = [3.2, 4.5, 6.2, 4.8];
+  const angles = [0.15, 1.72, 3.35, 4.95];
   const colors = ['#7dd3fc', '#38bdf8', '#2dd4bf', '#f0c474'];
 
   const bodies = [
-    { x: 0, y: 0, vx: 0, vy: 0, mass: starMass, r: 24, color: '#e2a84b', fixed: false },
+    { x: 0, y: 0, vx: 0, vy: 0, mass: starMass, r: 25, color: '#e2a84b', fixed: false },
   ];
 
   for (let i = 0; i < radii.length; i++) {
@@ -132,12 +142,13 @@ function buildLaplacePreset() {
 
   centerMomentum(bodies);
 
-  // 4 cosmic harp strings spanning orbital lanes in distinct musical lengths
+  // 5 distinct-length radial/oblique cosmic harp chords spanning the resonant lanes
   const strings = [
-    { x1: 95, y1: -230, x2: 330, y2: -65, color: '#7dd3fc' },
-    { x1: -285, y1: -115, x2: -105, y2: 195, color: '#2dd4bf' },
-    { x1: 115, y1: 145, x2: 430, y2: 235, color: '#e2a84b' },
-    { x1: -440, y1: 120, x2: -185, y2: -240, color: '#38bdf8' },
+    radialChord(78, 206, 0.52, '#fde68a'),    // ~128px (high chime)
+    radialChord(82, 268, 2.35, '#7dd3fc'),    // ~186px
+    radialChord(132, 396, 4.18, '#2dd4bf'),   // ~264px
+    radialChord(84, 408, -1.05, '#e2a84b'),   // ~324px
+    { x1: -204, y1: 235, x2: 204, y2: 235, color: '#38bdf8' }, // 408px (deep bass, non-overlapping)
   ];
 
   return {
@@ -151,7 +162,7 @@ function buildLaplacePreset() {
     scale: 'pentatonic',
     root: 'D',
     timbre: 'harp',
-    cameraZoom: 0.92,
+    cameraZoom: 0.96,
     bodies,
     strings,
   };
@@ -174,10 +185,11 @@ function buildFigure8Preset() {
     { x: 0, y: 0, vx: vx3, vy: vy3, mass: m, r: 17, color: '#2dd4bf', fixed: false },
   ];
 
+  // 3 distinct harmonic lengths across figure-8 waist and left/right lobes
   const strings = [
-    { x1: 0, y1: -180, x2: 0, y2: 180, color: '#f0c474' },
-    { x1: -155, y1: -140, x2: -155, y2: 140, color: '#7dd3fc' },
-    { x1: 155, y1: -140, x2: 155, y2: 140, color: '#2dd4bf' },
+    { x1: 0, y1: -84, x2: 0, y2: 84, color: '#f0c474' },          // 168px
+    { x1: -156, y1: -108, x2: -110, y2: 122, color: '#7dd3fc' }, // ~235px
+    { x1: 96, y1: -162, x2: 184, y2: 162, color: '#2dd4bf' },    // ~336px
   ];
 
   return {
@@ -199,7 +211,7 @@ function buildFigure8Preset() {
 
 function buildBinaryPreset() {
   const starMass = 360;
-  const R = 86; // separation = 172
+  const R = 92;
   const starV = Math.sqrt((DEFAULT_G * starMass) / (4 * R));
 
   const bodies = [
@@ -209,9 +221,9 @@ function buildBinaryPreset() {
 
   const totalM = starMass * 2;
   const circSpecs = [
-    { r: 270, ang: 0.4, mass: 18, color: '#38bdf8' },
-    { r: 365, ang: 2.35, mass: 26, color: '#2dd4bf' },
-    { r: 455, ang: -1.1, mass: 14, color: '#7dd3fc' },
+    { r: 255, ang: 0.45, mass: 7.5, color: '#38bdf8' },
+    { r: 340, ang: 2.35, mass: 10, color: '#2dd4bf' },
+    { r: 420, ang: -1.15, mass: 7, color: '#7dd3fc' },
   ];
 
   for (const p of circSpecs) {
@@ -230,11 +242,12 @@ function buildBinaryPreset() {
 
   centerMomentum(bodies);
 
+  // 4 distinct Dorian string lengths cutting both binary interior & circumbinary lanes
   const strings = [
-    { x1: 0, y1: -145, x2: 0, y2: 145, color: '#f0c474' },
-    { x1: -230, y1: -230, x2: -40, y2: -320, color: '#7dd3fc' },
-    { x1: 230, y1: 230, x2: 40, y2: 320, color: '#2dd4bf' },
-    { x1: 280, y1: -260, x2: 420, y2: -60, color: '#38bdf8' },
+    { x1: 0, y1: -108, x2: 0, y2: 108, color: '#f0c474' },        // 216px (stars sweep twice per rev)
+    radialChord(220, 360, 0.95, '#7dd3fc'),                       // 140px
+    radialChord(185, 455, -2.1, '#2dd4bf'),                       // 270px
+    { x1: 40, y1: -285, x2: 375, y2: -115, color: '#38bdf8' },    // ~376px
   ];
 
   return {
@@ -248,7 +261,7 @@ function buildBinaryPreset() {
     scale: 'dorian',
     root: 'E',
     timbre: 'harp',
-    cameraZoom: 0.88,
+    cameraZoom: 0.92,
     bodies,
     strings,
   };
@@ -256,17 +269,17 @@ function buildBinaryPreset() {
 
 function buildDiskPreset() {
   const rng = createMulberry32(7892026);
-  const starMass = 680;
+  const starMass = 740;
   const bodies = [
     { x: 0, y: 0, vx: 0, vy: 0, mass: starMass, r: 25, color: '#e2a84b', fixed: false },
   ];
 
   const palette = ['#38bdf8', '#7dd3fc', '#2dd4bf', '#34d399', '#f0c474'];
-  for (let i = 0; i < 32; i++) {
-    const r = 115 + (i / 31) * 305 + (rng() - 0.5) * 18;
-    const ang = rng() * Math.PI * 2;
-    const mass = 6 + rng() * 14;
-    const speedJitter = 0.94 + rng() * 0.12;
+  for (let i = 0; i < 28; i++) {
+    const r = 115 + (i / 27) * 300 + (rng() - 0.5) * 14;
+    const ang = (i * 2.399963) + (rng() - 0.5) * 0.3;
+    const mass = 6 + rng() * 12;
+    const speedJitter = 0.95 + rng() * 0.1;
     const v = Math.sqrt((DEFAULT_G * starMass) / r) * speedJitter;
     bodies.push({
       x: Math.cos(ang) * r,
@@ -283,16 +296,17 @@ function buildDiskPreset() {
   centerMomentum(bodies);
 
   const strings = [
-    { x1: 110, y1: -245, x2: 335, y2: -130, color: '#7dd3fc' },
-    { x1: -360, y1: 60, x2: -175, y2: 280, color: '#2dd4bf' },
-    { x1: -120, y1: -360, x2: 145, y2: -340, color: '#f0c474' },
+    radialChord(110, 260, -0.5, '#7dd3fc'),   // 150px
+    radialChord(140, 365, 2.25, '#2dd4bf'),   // 225px
+    radialChord(115, 425, 4.4, '#f0c474'),    // 310px
+    { x1: -280, y1: -290, x2: 120, y2: -210, color: '#38bdf8' }, // ~408px
   ];
 
   return {
     id: 'disk',
     name: '星云坍缩盘',
     subtitle: '动量守恒吸积演化',
-    description: '32 颗原行星碎片在开普勒盘中发生碰撞吸积，质量聚合触发和弦冲击波并留下清洁主序轨道。',
+    description: '28 颗原行星碎片在开普勒盘中发生碰撞吸积，质量聚合触发和弦冲击波并留下清洁主序轨道。',
     G: DEFAULT_G,
     softening: DEFAULT_SOFTENING,
     mergers: true,
@@ -306,21 +320,22 @@ function buildDiskPreset() {
 }
 
 function buildSlingshotPreset() {
-  const starMass = 580;
+  const starMass = 640;
   const bodies = [
     { x: 0, y: 0, vx: 0, vy: 0, mass: starMass, r: 24, color: '#e2a84b', fixed: false },
   ];
 
+  // Staggered periapsis radii with eccentric orbits that repeatedly whip through periapsis & harp fan
   const comets = [
-    { r: 105, ang: Math.PI, eccFactor: 1.24, mass: 9, color: '#7dd3fc' },
-    { r: 120, ang: Math.PI * 0.78, eccFactor: 1.26, mass: 11, color: '#38bdf8' },
-    { r: 138, ang: Math.PI * 1.22, eccFactor: 1.28, mass: 10, color: '#2dd4bf' },
-    { r: 162, ang: Math.PI * 0.55, eccFactor: 1.22, mass: 14, color: '#f0c474' },
-    { r: 185, ang: Math.PI * 1.48, eccFactor: 1.25, mass: 12, color: '#fb7185' },
+    { r: 88, ang: Math.PI * 0.92, eccFactor: 1.22, mass: 4.5, color: '#7dd3fc' },
+    { r: 102, ang: Math.PI * 0.68, eccFactor: 1.24, mass: 5.0, color: '#38bdf8' },
+    { r: 118, ang: Math.PI * 1.18, eccFactor: 1.25, mass: 4.8, color: '#2dd4bf' },
+    { r: 136, ang: Math.PI * 0.42, eccFactor: 1.21, mass: 5.5, color: '#f0c474' },
+    { r: 154, ang: Math.PI * 1.48, eccFactor: 1.23, mass: 5.2, color: '#fb7185' },
   ];
 
   for (const c of comets) {
-    const v = Math.sqrt((DEFAULT_G * starMass) / c.r) * c.eccFactor;
+    const v = Math.sqrt((DEFAULT_G * (starMass + c.mass)) / c.r) * c.eccFactor;
     bodies.push({
       x: Math.cos(c.ang) * c.r,
       y: Math.sin(c.ang) * c.r,
@@ -335,37 +350,38 @@ function buildSlingshotPreset() {
 
   centerMomentum(bodies);
 
-  // Fan of 6 graded-length cosmic harp strings on the aphelion side
+  // 6-string graded harp fan placed right across the comet trajectories
   const strings = [
-    { x1: 120, y1: -95, x2: 195, y2: 35, color: '#f0c474' },
-    { x1: 185, y1: -155, x2: 280, y2: 45, color: '#e2a84b' },
-    { x1: 255, y1: -215, x2: 375, y2: 55, color: '#7dd3fc' },
-    { x1: 325, y1: -275, x2: 470, y2: 65, color: '#38bdf8' },
-    { x1: -260, y1: -160, x2: -135, y2: 140, color: '#2dd4bf' },
-    { x1: -370, y1: -220, x2: -210, y2: 205, color: '#34d399' },
+    { x1: 90, y1: -80, x2: 175, y2: 6, color: '#fde68a' },      // ~121px
+    { x1: 135, y1: -120, x2: 260, y2: 4, color: '#f0c474' },     // ~176px
+    { x1: 175, y1: -165, x2: 345, y2: -2, color: '#7dd3fc' },    // ~236px
+    { x1: 205, y1: -215, x2: 420, y2: -10, color: '#38bdf8' },   // ~297px
+    { x1: -280, y1: -145, x2: -85, y2: 165, color: '#2dd4bf' },  // ~366px
+    { x1: -340, y1: 195, x2: 40, y2: 390, color: '#34d399' },    // ~427px
   ];
 
   return {
     id: 'slingshot',
     name: '引力弹弓链',
     subtitle: '偏心椭圆八音盒',
-    description: '高偏心率彗星群掠过恒星近日点获得加速，再依次拨动扇形分级星弦，奏出非对称天体琶音。',
+    description: '高偏心率彗星群掠过恒星近日点获得加速，触发脉冲微音并依次拨动扇形分级星弦奏出天体琶音。',
     G: DEFAULT_G,
     softening: DEFAULT_SOFTENING,
     mergers: false,
     scale: 'hirajoshi',
     root: 'A',
     timbre: 'bell',
-    cameraZoom: 0.86,
+    cameraZoom: 0.88,
     bodies,
     strings,
   };
 }
 
 function buildLagrangePreset() {
-  const starMass = 640;
-  const planetMass = 26;
-  const R = 245;
+  // Gascheau mass ratio mu = 20 / 840 ≈ 0.0238 (< 0.0385 threshold) ensures long-term L4/L5 stability
+  const starMass = 820;
+  const planetMass = 20;
+  const R = 240;
   const vPlanet = Math.sqrt((DEFAULT_G * (starMass + planetMass)) / R);
 
   const bodies = [
@@ -373,27 +389,24 @@ function buildLagrangePreset() {
     { x: R, y: 0, vx: 0, vy: vPlanet, mass: planetMass, r: radiusForMass(planetMass), color: '#38bdf8', fixed: false },
   ];
 
-  // L4 (+60 deg) and L5 (-60 deg) Trojan clusters
+  // L4 (+60 deg) and L5 (-60 deg) Trojan clusters separated cleanly along co-orbital ring
   const trojanAngles = [
-    Math.PI / 3 - 0.08,
+    Math.PI / 3 - 0.14,
     Math.PI / 3,
-    Math.PI / 3 + 0.08,
-    -Math.PI / 3 - 0.08,
+    Math.PI / 3 + 0.14,
+    -Math.PI / 3 - 0.14,
     -Math.PI / 3,
-    -Math.PI / 3 + 0.08,
+    -Math.PI / 3 + 0.14,
   ];
-  const trojanRadii = [R - 8, R, R + 8, R - 8, R, R + 8];
   for (let i = 0; i < trojanAngles.length; i++) {
     const ang = trojanAngles[i];
-    const r = trojanRadii[i];
-    const v = Math.sqrt((DEFAULT_G * starMass) / r);
     bodies.push({
-      x: Math.cos(ang) * r,
-      y: Math.sin(ang) * r,
-      vx: -Math.sin(ang) * v,
-      vy: Math.cos(ang) * v,
-      mass: 4.5,
-      r: 5.2,
+      x: Math.cos(ang) * R,
+      y: Math.sin(ang) * R,
+      vx: -Math.sin(ang) * vPlanet,
+      vy: Math.cos(ang) * vPlanet,
+      mass: 1.0,
+      r: 4.8,
       color: i < 3 ? '#2dd4bf' : '#7dd3fc',
       fixed: false,
     });
@@ -401,25 +414,26 @@ function buildLagrangePreset() {
 
   centerMomentum(bodies);
 
+  // 4 distinct harmonic-series strings intersecting the R=240 co-orbital ring cleanly
   const strings = [
-    { x1: 110, y1: -230, x2: 290, y2: -130, color: '#2dd4bf' },
-    { x1: 110, y1: 230, x2: 290, y2: 130, color: '#7dd3fc' },
-    { x1: -260, y1: -110, x2: -150, y2: 110, color: '#e2a84b' },
-    { x1: 215, y1: -55, x2: 275, y2: 55, color: '#38bdf8' },
+    radialChord(172, 308, Math.PI * 0.25, '#fde68a'),  // 136px
+    radialChord(142, 338, Math.PI * 0.75, '#7dd3fc'),  // 196px
+    radialChord(102, 378, Math.PI * 1.25, '#2dd4bf'),  // 276px
+    radialChord(62, 428, Math.PI * 1.75, '#38bdf8'),   // 366px
   ];
 
   return {
     id: 'lagrange',
     name: '拉格朗日特洛伊',
     subtitle: 'L4 / L5 稳定三角平动点',
-    description: '巨行星前后 ±60° 等边三角形顶点捕获两组特洛伊小行星群，随引力井共振同步前行。',
+    description: '满足 Gascheau 稳定性判据（μ ≈ 0.024）的 L4/L5 特洛伊小行星群，随巨行星稳态共轨绕行。',
     G: DEFAULT_G,
     softening: DEFAULT_SOFTENING,
     mergers: false,
     scale: 'harmonic',
     root: 'F',
     timbre: 'pad',
-    cameraZoom: 0.98,
+    cameraZoom: 0.96,
     bodies,
     strings,
   };

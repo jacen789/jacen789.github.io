@@ -2,8 +2,12 @@ import {
   computeCircularVelocity,
   predictOrbitPath,
 } from '../physics/integrator.js';
-import { BODY_PALETTE, MASS_PROFILES, getPreset } from '../physics/presets.js';
-import { stringLength } from '../physics/strings.js';
+import { BODY_PALETTE, MASS_PROFILES, getPreset, radiusForMass } from '../physics/presets.js';
+import {
+  findStringEndpointNear,
+  findStringNear,
+  stringLength,
+} from '../physics/strings.js';
 import { OrbitalWorld } from '../physics/world.js';
 import { SCALES } from '../audio/scales.js';
 import { SynthEngine } from '../audio/synth-engine.js';
@@ -22,6 +26,9 @@ export class OrbitalSynthApp {
     this.oscCtx = this.oscCanvas ? this.oscCanvas.getContext('2d') : null;
     this.waveBuffer = new Uint8Array(128);
 
+    this.sparkCanvas = document.getElementById('energy-sparkline');
+    this.sparkCtx = this.sparkCanvas ? this.sparkCanvas.getContext('2d') : null;
+
     this.activeTool = 'launch';
     this.massKey = 'planet';
     this.circularAssist = false;
@@ -31,7 +38,10 @@ export class OrbitalSynthApp {
 
     this.dragState = null;
     this.hoverWorld = null;
+    this.hoveredPin = null;
+    this.hoveredStringId = null;
     this.spaceDown = false;
+    this.spacePanned = false;
     this.pointers = new Map();
     this.pinchDist = 0;
 
@@ -46,6 +56,30 @@ export class OrbitalSynthApp {
     this._initInitialScene();
   }
 
+  _getViewInsets() {
+    const mobile = window.innerWidth <= 760;
+    const inspectorOpen = this.els.inspector?.classList.contains('is-open');
+    return {
+      top: mobile ? 114 : 78,
+      bottom: mobile ? 84 : 92,
+      left: 24,
+      right: !mobile && inspectorOpen ? 326 : 24,
+    };
+  }
+
+  _updateCursor() {
+    if (!this.canvas) return;
+    if (this.dragState?.kind === 'pan') {
+      this.canvas.style.cursor = 'grabbing';
+    } else if (this.spaceDown || this.hoveredPin) {
+      this.canvas.style.cursor = 'grab';
+    } else if (this.activeTool === 'pluck') {
+      this.canvas.style.cursor = 'pointer';
+    } else {
+      this.canvas.style.cursor = 'crosshair';
+    }
+  }
+
   _bindDOM() {
     this.els = {
       presetBtns: Array.from(document.querySelectorAll('.os-preset-btn')),
@@ -57,9 +91,18 @@ export class OrbitalSynthApp {
       btnUndo: document.getElementById('btn-undo'),
       btnShare: document.getElementById('btn-share'),
       btnPoster: document.getElementById('btn-poster'),
+      btnHelp: document.getElementById('btn-help'),
       btnInspector: document.getElementById('btn-inspector'),
       btnCloseInspector: document.getElementById('btn-close-inspector'),
       inspector: document.getElementById('inspector-drawer'),
+      shortcutsModal: document.getElementById('shortcuts-modal'),
+      btnCloseShortcuts: document.getElementById('btn-close-shortcuts'),
+      reverseBanner: document.getElementById('reverse-banner'),
+      btnReverseRestore: document.getElementById('btn-reverse-restore'),
+      bodyFocusPill: document.getElementById('body-focus-pill'),
+      focusBodyLabel: document.getElementById('focus-body-label'),
+      btnFocusBoost: document.getElementById('btn-focus-boost'),
+      btnFocusRelease: document.getElementById('btn-focus-release'),
       toolBtns: Array.from(document.querySelectorAll('.os-tool-btn')),
       launchOptions: document.getElementById('launch-options'),
       massBtns: Array.from(document.querySelectorAll('.os-mass-btn')),
@@ -100,10 +143,10 @@ export class OrbitalSynthApp {
       toast: document.getElementById('os-toast'),
     };
 
-    // Collapse inspector on narrower viewports by default
     if (window.innerWidth < 1180) {
       this._setInspectorOpen(false);
     }
+    this._syncAudioPill();
 
     for (const btn of this.els.presetBtns) {
       btn.addEventListener('click', () => {
@@ -173,12 +216,41 @@ export class OrbitalSynthApp {
       this.showToast('正在导出高分天体海报 PNG');
     });
 
+    this.els.btnHelp?.addEventListener('click', () => {
+      this._toggleShortcutsModal();
+    });
+    this.els.btnCloseShortcuts?.addEventListener('click', () => {
+      this._toggleShortcutsModal(false);
+    });
+    this.els.shortcutsModal?.addEventListener('click', (e) => {
+      if (e.target === this.els.shortcutsModal) this._toggleShortcutsModal(false);
+    });
+
     this.els.btnInspector?.addEventListener('click', () => {
       const isOpen = this.els.inspector?.classList.contains('is-open');
       this._setInspectorOpen(!isOpen);
     });
     this.els.btnCloseInspector?.addEventListener('click', () => {
       this._setInspectorOpen(false);
+    });
+
+    this.els.btnReverseRestore?.addEventListener('click', () => {
+      if (this.reversed) this.toggleReverse();
+    });
+
+    this.els.btnFocusBoost?.addEventListener('click', () => {
+      const body = this.world.bodies.find((b) => b.id === this.renderer.camera.followBodyId);
+      if (!body) return;
+      this.world.snapshotForUndo();
+      body.mass = Math.min(4000, body.mass * 1.5);
+      body.r = radiusForMass(body.mass);
+      this.world.resetEnergyBaseline();
+      this.showToast('已提升锁定天体质量 ×1.5');
+    });
+
+    this.els.btnFocusRelease?.addEventListener('click', () => {
+      this.renderer.camera.followBodyId = null;
+      this._syncFocusPill();
     });
 
     for (const btn of this.els.toolBtns) {
@@ -211,7 +283,8 @@ export class OrbitalSynthApp {
 
     this.els.btnFit?.addEventListener('click', () => {
       this.renderer.camera.followBodyId = null;
-      this.renderer.fitToWorld(this.world.bodies, this.world.strings);
+      this.renderer.fitToWorld(this.world.bodies, this.world.strings, null, this._getViewInsets());
+      this._syncFocusPill();
     });
 
     this.els.btnReset?.addEventListener('click', () => {
@@ -226,30 +299,35 @@ export class OrbitalSynthApp {
     this.els.btnClear?.addEventListener('click', () => {
       this.world.clearAll();
       this.renderer.camera.followBodyId = null;
+      this._syncFocusPill();
       this.showToast('已清空画布，可随时绘制星体与星弦');
     });
 
     for (const btn of this.els.timbreBtns) {
-      btn.addEventListener('click', () => {
-        this._unlockAudioOnGesture();
+      btn.addEventListener('click', async () => {
+        await this._unlockAudioOnGesture();
         this.synth.setTimbre(btn.dataset.timbre);
         for (const b of this.els.timbreBtns) {
           b.classList.toggle('is-active', b === btn);
         }
+        this.synth.playAuditionInterval();
       });
     }
 
-    this.els.scaleSelect?.addEventListener('change', (e) => {
+    this.els.scaleSelect?.addEventListener('change', async (e) => {
+      await this._unlockAudioOnGesture();
       this.synth.setScale(e.target.value);
+      this.synth.playAuditionInterval();
     });
 
     for (const btn of this.els.rootBtns) {
-      btn.addEventListener('click', () => {
-        this._unlockAudioOnGesture();
+      btn.addEventListener('click', async () => {
+        await this._unlockAudioOnGesture();
         this.synth.setRoot(btn.dataset.root);
         for (const b of this.els.rootBtns) {
           b.classList.toggle('is-active', b === btn);
         }
+        this.synth.playAuditionInterval();
       });
     }
 
@@ -295,6 +373,7 @@ export class OrbitalSynthApp {
     this.els.toggleBarycenter?.addEventListener('change', (e) => {
       this.renderer.camera.lockBarycenter = Boolean(e.target.checked);
       if (e.target.checked) this.renderer.camera.followBodyId = null;
+      this._syncFocusPill();
     });
 
     this.els.btnCloseHint?.addEventListener('click', () => {
@@ -309,6 +388,14 @@ export class OrbitalSynthApp {
         this.showToast('已从链接加载自定义场景');
       }
     });
+  }
+
+  _toggleShortcutsModal(force) {
+    if (!this.els.shortcutsModal) return;
+    const isHidden = this.els.shortcutsModal.classList.contains('is-hidden');
+    const nextOpen = force === undefined ? isHidden : Boolean(force);
+    this.els.shortcutsModal.classList.toggle('is-hidden', !nextOpen);
+    this.els.btnHelp?.setAttribute('aria-expanded', String(nextOpen));
   }
 
   _bindCanvasInput() {
@@ -326,7 +413,6 @@ export class OrbitalSynthApp {
       const sy = e.clientY - rect.top;
       this.pointers.set(e.pointerId, { sx, sy });
 
-      // Two-finger pinch/pan
       if (this.pointers.size === 2) {
         this.dragState = null;
         const pts = Array.from(this.pointers.values());
@@ -334,18 +420,41 @@ export class OrbitalSynthApp {
         return;
       }
 
-      // Pan mode via middle/right button or Space+drag
       if (e.button === 1 || e.button === 2 || this.spaceDown) {
+        if (this.spaceDown) this.spacePanned = true;
         this.dragState = {
           kind: 'pan',
           pointerId: e.pointerId,
           lastSx: sx,
           lastSy: sy,
         };
+        this._updateCursor();
         return;
       }
 
       const wpt = this.renderer.screenToWorld(sx, sy);
+
+      // Live string endpoint drag-tuning in string or pluck mode
+      if (this.activeTool === 'string' || this.activeTool === 'pluck') {
+        const hitPin = findStringEndpointNear(
+          this.world.strings,
+          wpt.x,
+          wpt.y,
+          16 / this.renderer.camera.zoom
+        );
+        if (hitPin) {
+          this.world.snapshotForUndo();
+          this.hoveredPin = hitPin;
+          this.dragState = {
+            kind: 'tunePin',
+            pointerId: e.pointerId,
+            string: hitPin.string,
+            end: hitPin.end,
+          };
+          this._updateCursor();
+          return;
+        }
+      }
 
       if (this.activeTool === 'launch') {
         const profile = MASS_PROFILES[this.massKey] || MASS_PROFILES.planet;
@@ -364,6 +473,7 @@ export class OrbitalSynthApp {
           vx,
           vy,
           circularMode: useCirc,
+          clockwise: e.altKey,
           massProfile: profile,
           prediction: predictOrbitPath(
             this.world.bodies,
@@ -393,7 +503,6 @@ export class OrbitalSynthApp {
         });
         this.showToast('已放置固定引力锚点恒星');
       } else if (this.activeTool === 'pluck') {
-        // Check if clicking a body to lock/unlock camera follow
         const clickedBody = this.world.bodies.find(
           (b) => Math.hypot(b.x - wpt.x, b.y - wpt.y) <= b.r + 14 / this.renderer.camera.zoom
         );
@@ -407,6 +516,7 @@ export class OrbitalSynthApp {
           } else {
             this.showToast('已取消天体跟随');
           }
+          this._syncFocusPill();
           return;
         }
         this.dragState = {
@@ -451,7 +561,28 @@ export class OrbitalSynthApp {
         }
       }
 
-      if (!this.dragState || this.dragState.pointerId !== e.pointerId) return;
+      if (!this.dragState) {
+        // Hover inspection for string pins & strings
+        if (this.activeTool === 'string' || this.activeTool === 'pluck') {
+          this.hoveredPin = findStringEndpointNear(
+            this.world.strings,
+            wpt.x,
+            wpt.y,
+            16 / this.renderer.camera.zoom
+          );
+          const nearStr = this.hoveredPin
+            ? null
+            : findStringNear(this.world.strings, wpt.x, wpt.y, 14 / this.renderer.camera.zoom);
+          this.hoveredStringId = nearStr ? nearStr.string.id : null;
+        } else {
+          this.hoveredPin = null;
+          this.hoveredStringId = null;
+        }
+        this._updateCursor();
+        return;
+      }
+
+      if (this.dragState.pointerId !== e.pointerId) return;
 
       if (this.dragState.kind === 'pan') {
         this.renderer.camera.followBodyId = null;
@@ -459,6 +590,11 @@ export class OrbitalSynthApp {
         this.renderer.camera.y -= (sy - this.dragState.lastSy) / this.renderer.camera.zoom;
         this.dragState.lastSx = sx;
         this.dragState.lastSy = sy;
+        this._syncFocusPill();
+      } else if (this.dragState.kind === 'tunePin') {
+        const { string, end } = this.dragState;
+        this.world.moveStringEndpoint(string.id, end, wpt.x, wpt.y);
+        this.hoveredStringId = string.id;
       } else if (this.dragState.kind === 'launch') {
         const d = this.dragState;
         d.curX = wpt.x;
@@ -468,6 +604,7 @@ export class OrbitalSynthApp {
 
         const useCirc = this.circularAssist || e.shiftKey;
         d.circularMode = useCirc;
+        d.clockwise = e.altKey;
         if (useCirc) {
           const circ = computeCircularVelocity(
             d.startX,
@@ -475,7 +612,7 @@ export class OrbitalSynthApp {
             this.world.bodies,
             this.world.G,
             this.world.softening,
-            e.altKey
+            d.clockwise
           );
           d.vx = circ.vx;
           d.vy = circ.vy;
@@ -516,11 +653,20 @@ export class OrbitalSynthApp {
       if (!this.dragState || this.dragState.pointerId !== e.pointerId) return;
       const d = this.dragState;
       this.dragState = null;
+      this._updateCursor();
 
-      if (d.kind === 'launch') {
+      if (d.kind === 'tunePin') {
+        const len = stringLength(d.string);
+        const note = this.synth.noteForStringLength(len);
+        d.string.lastNote = note.label;
+        d.string.vibration = 0.65;
+        d.string.glow = 1.0;
+        d.string.pluckU = 0.5;
+        this.synth.playStringPluck({ freq: note.freq, intensity: 0.5, pan: this._panForWorldX((d.string.x1 + d.string.x2) * 0.5), brightness: 0.45 });
+        this.world.addFloatingNote((d.string.x1 + d.string.x2) * 0.5, (d.string.y1 + d.string.y2) * 0.5 - 10, note.label, d.string.color);
+      } else if (d.kind === 'launch') {
         let vx = d.vx;
         let vy = d.vy;
-        // Quick tap (< 8px) smoothly auto-locks circular orbit around dominant star
         if (d.dragPx < 8 && !d.circularMode) {
           const circ = computeCircularVelocity(
             d.startX,
@@ -553,12 +699,11 @@ export class OrbitalSynthApp {
             y2: d.y2,
             color,
           });
-          // Audible tactile preview pluck when string is created
           str.vibration = 0.72;
           str.glow = 1.0;
           const note = this.synth.noteForStringLength(len);
           str.lastNote = note.label;
-          this.synth.playStringPluck({ freq: note.freq, intensity: 0.55, pan: 0 });
+          this.synth.playStringPluck({ freq: note.freq, intensity: 0.55, pan: 0, brightness: 0.5 });
           this.world.addFloatingNote((d.x1 + d.x2) * 0.5, (d.y1 + d.y2) * 0.5, note.label, color);
         }
       }
@@ -591,13 +736,20 @@ export class OrbitalSynthApp {
 
   _bindKeyboard() {
     window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        this._toggleShortcutsModal(false);
+        return;
+      }
       const tag = e.target?.tagName;
       if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
 
       if (e.code === 'Space') {
         e.preventDefault();
-        this.spaceDown = true;
-        if (!e.repeat) this.togglePlay();
+        if (!e.repeat) {
+          this.spaceDown = true;
+          this.spacePanned = false;
+          this._updateCursor();
+        }
       } else if (e.key === '1') {
         this.setTool('launch');
       } else if (e.key === '2') {
@@ -612,7 +764,8 @@ export class OrbitalSynthApp {
         this.toggleReverse();
       } else if (e.key === 'f' || e.key === 'F') {
         this.renderer.camera.followBodyId = null;
-        this.renderer.fitToWorld(this.world.bodies, this.world.strings);
+        this.renderer.fitToWorld(this.world.bodies, this.world.strings, null, this._getViewInsets());
+        this._syncFocusPill();
       } else if ((e.key === 'z' || e.key === 'Z') && !e.shiftKey) {
         this.world.undo();
       } else if (e.key === 'c' || e.key === 'C') {
@@ -624,11 +777,21 @@ export class OrbitalSynthApp {
         }
       } else if (e.key === 'm' || e.key === 'M') {
         this.els.btnAudio?.click();
+      } else if (e.key === '?' || (e.key === '/' && e.shiftKey)) {
+        this._toggleShortcutsModal();
       }
     });
 
     window.addEventListener('keyup', (e) => {
-      if (e.code === 'Space') this.spaceDown = false;
+      if (e.code === 'Space') {
+        const tag = e.target?.tagName;
+        if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+        const didPan = this.spacePanned;
+        this.spaceDown = false;
+        this.spacePanned = false;
+        this._updateCursor();
+        if (!didPan) this.togglePlay();
+      }
     });
   }
 
@@ -654,7 +817,7 @@ export class OrbitalSynthApp {
       subtitle: 'URL 共享自定义场景',
       description: '从网址编码即时重建的 N 体系统与星弦编排，可继续编辑并导出。',
     });
-    this.renderer.fitToWorld(this.world.bodies, this.world.strings);
+    this.renderer.fitToWorld(this.world.bodies, this.world.strings, null, this._getViewInsets());
   }
 
   applyPreset(presetId) {
@@ -680,7 +843,8 @@ export class OrbitalSynthApp {
       description: preset.description,
     });
     this._syncTransportUI();
-    this.renderer.fitToWorld(this.world.bodies, this.world.strings, preset.cameraZoom);
+    this._syncFocusPill();
+    this.renderer.fitToWorld(this.world.bodies, this.world.strings, preset.cameraZoom, this._getViewInsets());
   }
 
   _syncInspectorControls({ subtitle, description }) {
@@ -702,13 +866,13 @@ export class OrbitalSynthApp {
   setTool(tool) {
     this.activeTool = tool;
     this.dragState = null;
+    this.hoveredPin = null;
+    this.hoveredStringId = null;
     for (const btn of this.els.toolBtns) {
       btn.classList.toggle('is-active', btn.dataset.tool === tool);
     }
     this.els.launchOptions?.classList.toggle('is-hidden', tool !== 'launch');
-    if (this.canvas) {
-      this.canvas.style.cursor = tool === 'pluck' ? 'pointer' : 'crosshair';
-    }
+    this._updateCursor();
   }
 
   setMassKey(key) {
@@ -739,12 +903,28 @@ export class OrbitalSynthApp {
       this.els.btnReverse.setAttribute('aria-pressed', String(this.reversed));
       this.els.btnReverse.textContent = this.reversed ? '时间反演 -1×' : '时间反演';
     }
+    this.els.reverseBanner?.classList.toggle('is-hidden', !this.reversed);
     if (this.els.speedSlider) {
       this.els.speedSlider.value = String(this.speedMultiplier);
     }
     if (this.els.speedValue) {
       const sign = this.reversed ? '-' : '';
       this.els.speedValue.textContent = `${sign}${this.speedMultiplier.toFixed(2).replace(/\.00$/, '.0')}×`;
+    }
+  }
+
+  _syncFocusPill() {
+    const body = this.renderer.camera.followBodyId
+      ? this.world.bodies.find((b) => b.id === this.renderer.camera.followBodyId)
+      : null;
+    if (!body) {
+      this.els.bodyFocusPill?.classList.add('is-hidden');
+      return;
+    }
+    this.els.bodyFocusPill?.classList.remove('is-hidden');
+    if (this.els.focusBodyLabel) {
+      const spd = Math.round(Math.hypot(body.vx, body.vy));
+      this.els.focusBodyLabel.textContent = `追踪 #${body.id} · v=${spd} · m=${Math.round(body.mass)}`;
     }
   }
 
@@ -785,7 +965,9 @@ export class OrbitalSynthApp {
         freq: note.freq,
         intensity: ev.intensity,
         pan: this._panForWorldX(ev.x),
+        brightness: ev.brightness ?? 0.5,
       });
+      this.world.spawnCrossingRipple(ev.x, ev.y, ev.string.color);
       this.world.addFloatingNote(ev.x, ev.y - 10, note.label, ev.string.color);
     }
 
@@ -838,6 +1020,45 @@ export class OrbitalSynthApp {
     if (this.els.statAngular) {
       this.els.statAngular.textContent = formatSci(t.angularMomentum);
     }
+    this._syncFocusPill();
+    this._drawEnergySparkline();
+  }
+
+  _drawEnergySparkline() {
+    const ctx = this.sparkCtx;
+    if (!ctx || !this.sparkCanvas) return;
+    const w = this.sparkCanvas.width;
+    const h = this.sparkCanvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    const hist = this.world.energyHistory;
+    if (!hist || hist.length < 2) return;
+
+    let maxMag = 1;
+    for (const pt of hist) {
+      maxMag = Math.max(maxMag, pt.k, Math.abs(pt.u), Math.abs(pt.total));
+    }
+
+    const mapY = (val) => h - 4 - (Math.max(0, val) / maxMag) * (h - 8);
+    const drawLine = (getter, color, dash = null) => {
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.4;
+      if (dash) ctx.setLineDash(dash);
+      ctx.beginPath();
+      for (let i = 0; i < hist.length; i++) {
+        const x = (i / (hist.length - 1)) * w;
+        const y = mapY(getter(hist[i]));
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    drawLine((p) => Math.abs(p.u), 'rgba(226, 168, 75, 0.8)');
+    drawLine((p) => p.k, 'rgba(56, 189, 248, 0.9)');
+    drawLine((p) => Math.abs(p.total), 'rgba(45, 212, 191, 0.85)', [3, 3]);
   }
 
   _drawOscilloscope() {
@@ -848,7 +1069,7 @@ export class OrbitalSynthApp {
     ctx.clearRect(0, 0, w, h);
 
     const active = this.synth.getWaveformData(this.waveBuffer);
-    ctx.strokeStyle = active ? '#7dd3fc' : 'rgba(148, 163, 184, 0.36)';
+    ctx.strokeStyle = active ? '#7dd3fc' : 'rgba(226, 168, 75, 0.45)';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     const step = w / this.waveBuffer.length;
@@ -884,7 +1105,33 @@ export class OrbitalSynthApp {
       this._handleWorldEvents(events);
       this.renderer.updateCamera(this.world, dt);
 
-      const overlay = {};
+      // Re-predict slingshot orbit dynamically every 2 frames as planets move
+      if (this.dragState?.kind === 'launch' && !this.world.paused && (this._telemetryCounter & 1) === 0) {
+        const d = this.dragState;
+        if (d.circularMode) {
+          const circ = computeCircularVelocity(
+            d.startX,
+            d.startY,
+            this.world.bodies,
+            this.world.G,
+            this.world.softening,
+            d.clockwise
+          );
+          d.vx = circ.vx;
+          d.vy = circ.vy;
+        }
+        d.prediction = predictOrbitPath(
+          this.world.bodies,
+          { x: d.startX, y: d.startY, vx: d.vx, vy: d.vy, mass: d.massProfile.mass },
+          { G: this.world.G, softening: this.world.softening, strings: this.world.strings }
+        );
+      }
+
+      const overlay = {
+        strings: this.world.strings,
+        hoveredPin: this.hoveredPin,
+        hoveredStringId: this.hoveredStringId,
+      };
       if (this.dragState?.kind === 'launch') overlay.launch = this.dragState;
       else if (this.dragState?.kind === 'string') overlay.stringDraft = this.dragState;
       if (this.activeTool === 'erase' && this.hoverWorld) {

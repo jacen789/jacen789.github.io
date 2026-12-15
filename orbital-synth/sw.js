@@ -1,12 +1,12 @@
-const CACHE_NAME = 'orbital-synth-v1';
+const CACHE_NAME = 'orbital-synth-v2';
 
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './icons/icon.svg',
-  './css/orbital-synth.css?v=1',
-  './js/main.js?v=1',
+  './css/orbital-synth.css?v=2',
+  './js/main.js?v=2',
   './js/physics/integrator.js',
   './js/physics/strings.js',
   './js/physics/field.js',
@@ -42,6 +42,26 @@ self.addEventListener('fetch', (event) => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
+
+  const isHtmlNav =
+    req.mode === 'navigate' ||
+    url.pathname.endsWith('.html') ||
+    url.pathname.endsWith('/');
+
+  if (isHtmlNav) {
+    event.respondWith(
+      fetch(req)
+        .then((res) => {
+          if (res && res.status === 200 && res.type === 'basic') {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(req, copy));
+          }
+          return res;
+        })
+        .catch(() => caches.match(req))
+    );
+    return;
+  }
 
   event.respondWith(
     caches.match(req).then((cached) => {

@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#060b12" />
   <title>星轨共鸣 · Orbital Synth — 辛积分引力物理与 WebAudio 声景合成</title>
-  <meta name="description" content="零构建纯前端四阶辛积分 N 体引力沙盘与 WebAudio 星弦合成器：拖拽发射星体并实时预测轨道、绘制宇宙星弦谱曲、探索等势面与时间可逆物理。" />
+  <meta name="description" content="零构建纯前端四阶辛积分 N 体引力沙盘与 WebAudio 星弦合成器：拖拽发射星体并实时预测轨道、实时调音宇宙星弦、探索等势面与时间可逆物理。" />
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -14,7 +14,7 @@
   <noscript>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" />
   </noscript>
-  <link rel="stylesheet" href="./css/orbital-synth.css?v=1" />
+  <link rel="stylesheet" href="./css/orbital-synth.css?v=2" />
 </head>
 <body>
   <canvas id="orbital-canvas" aria-label="星轨共鸣引力模拟与星弦交互画布"></canvas>
@@ -52,16 +52,29 @@
     </label>
 
     <div class="os-top-actions">
-      <button type="button" class="os-audio-pill" id="btn-audio" aria-pressed="true" title="点击开启或静音 WebAudio 合成器 (M)">
-        <span class="os-audio-status" id="audio-status-label">声景就绪</span>
+      <button type="button" class="os-audio-pill" id="btn-audio" aria-pressed="false" title="点击开启或静音 WebAudio 合成器 (M)">
+        <span class="os-audio-status" id="audio-status-label">点击开启声景</span>
         <canvas id="oscilloscope-canvas" width="76" height="22" aria-hidden="true"></canvas>
       </button>
       <button type="button" class="os-icon-btn" id="btn-undo" title="撤销上一步操作 (Z)">撤销</button>
       <button type="button" class="os-icon-btn" id="btn-share" title="生成并复制当前场景分享链接">分享</button>
       <button type="button" class="os-icon-btn" id="btn-poster" title="导出高分天体海报 PNG">海报</button>
+      <button type="button" class="os-icon-btn os-icon-btn--square" id="btn-help" aria-expanded="false" title="快捷键与操作指南 (?)">?</button>
       <button type="button" class="os-icon-btn os-icon-btn--accent" id="btn-inspector" aria-expanded="true" title="展开/收起物理与合成器参数面板">面板</button>
     </div>
   </header>
+
+  <!-- Floating Status Pills -->
+  <div class="os-reverse-banner is-hidden" id="reverse-banner" role="status">
+    <span>↺ 时间反演进行中 · 辛积分逆向回溯</span>
+    <button type="button" id="btn-reverse-restore">恢复正向</button>
+  </div>
+
+  <div class="os-focus-pill is-hidden" id="body-focus-pill" role="status">
+    <span id="focus-body-label">追踪天体 · v=0 · m=0</span>
+    <button type="button" id="btn-focus-boost" title="使锁定天体质量提升 50%">质量 ×1.5</button>
+    <button type="button" id="btn-focus-release" title="取消视角锁定">释放</button>
+  </div>
 
   <!-- Collapsible Right Inspector Drawer -->
   <aside class="os-inspector is-open" id="inspector-drawer" aria-label="物理与声景控制台">
@@ -161,10 +174,18 @@
 
     <section class="os-panel-section os-telemetry">
       <h2>实时守恒遥测 · YOSHIDA-4</h2>
+      <div class="os-spark-wrap">
+        <canvas id="energy-sparkline" width="256" height="44" aria-label="动能与势能实时演化曲线"></canvas>
+        <div class="os-spark-legend">
+          <span class="is-k">K 动能</span>
+          <span class="is-u">|U| 势能</span>
+          <span class="is-e">E 守恒基线</span>
+        </div>
+      </div>
       <dl class="os-stat-grid">
         <div>
           <dt>天体 / 星弦</dt>
-          <dd id="stat-counts">5 / 4</dd>
+          <dd id="stat-counts">5 / 5</dd>
         </div>
         <div>
           <dt>已触发音符</dt>
@@ -200,8 +221,28 @@
 
   <!-- Subtle Non-Blocking Guide Whisper -->
   <div class="os-hint" id="os-hint" role="status">
-    <span>提示：在画布拖拽发射行星并实时预览轨道；切换到「绘弦」模式拉出星弦即可触发和声。</span>
+    <span>提示：拖拽画布发射行星并实时预测轨道；在「绘弦 / 拨弦」下可直接拖动弦端点实时调音。</span>
     <button type="button" id="btn-close-hint" aria-label="关闭提示">知道了</button>
+  </div>
+
+  <!-- Keyboard Shortcuts Modal -->
+  <div class="os-modal is-hidden" id="shortcuts-modal" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
+    <div class="os-modal-card">
+      <div class="os-modal-head">
+        <h2 id="shortcuts-title">键盘快捷键与操控说明</h2>
+        <button type="button" class="os-drawer-close" id="btn-close-shortcuts" aria-label="关闭快捷键说明">✕</button>
+      </div>
+      <ul class="os-shortcut-list">
+        <li><kbd>1</kbd>–<kbd>5</kbd><span>切换发射 / 绘弦 / 锚点 / 拨弦 / 擦除工具</span></li>
+        <li><kbd>Space</kbd><span>暂停或继续模拟（按住配合拖拽可平移画布）</span></li>
+        <li><kbd>滚轮</kbd><span>围绕指针位置平滑缩放视角（双指支持缩放平移）</span></li>
+        <li><kbd>C</kbd> / <kbd>Shift</kbd><span>开启圆轨切线辅助（或发射时按住临时锁定）</span></li>
+        <li><kbd>G</kbd><span>开关引力等势面等高线（Marching Squares）</span></li>
+        <li><kbd>R</kbd><span>时间反演（-1× 辛积分逆向回溯验证）</span></li>
+        <li><kbd>Z</kbd> / <kbd>F</kbd><span>撤销上一步操作 / 居中自适应全星系视角</span></li>
+        <li><kbd>M</kbd> / <kbd>?</kbd><span>切换声景静音 / 打开或关闭本面板</span></li>
+      </ul>
+    </div>
   </div>
 
   <!-- Bottom Action & Transport Dock -->
@@ -210,13 +251,13 @@
       <button type="button" class="os-tool-btn is-active" id="tool-launch" data-tool="launch" title="拖拽发射星体与预测轨道 (1)">
         <span>发射星体</span><kbd>1</kbd>
       </button>
-      <button type="button" class="os-tool-btn" id="tool-string" data-tool="string" title="拖拽绘制音高星弦 (2)">
+      <button type="button" class="os-tool-btn" id="tool-string" data-tool="string" title="拖拽绘制音高星弦，拖动端点可实时调音 (2)">
         <span>绘弦</span><kbd>2</kbd>
       </button>
       <button type="button" class="os-tool-btn" id="tool-anchor" data-tool="anchor" title="点击放置固定引力锚点恒星 (3)">
         <span>锚点恒星</span><kbd>3</kbd>
       </button>
-      <button type="button" class="os-tool-btn" id="tool-pluck" data-tool="pluck" title="滑动拨弦或点击天体锁定跟随视角 (4)">
+      <button type="button" class="os-tool-btn" id="tool-pluck" data-tool="pluck" title="滑动拨弦、拖动弦端点调音或点击天体锁定跟随 (4)">
         <span>拨弦/追踪</span><kbd>4</kbd>
       </button>
       <button type="button" class="os-tool-btn" id="tool-erase" data-tool="erase" title="点击或滑擦删除天体与星弦 (5)">
@@ -252,6 +293,6 @@
 
   <div class="os-toast" id="os-toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./js/main.js?v=1"></script>
+  <script type="module" src="./js/main.js?v=2"></script>
 </body>
 </html>

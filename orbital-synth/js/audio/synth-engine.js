@@ -26,6 +26,7 @@ export class SynthEngine {
     this.delaySend = null;
     this.compressor = null;
     this.analyser = null;
+    this.pluckNoiseBuffer = null;
   }
 
   isReady() {
@@ -75,6 +76,16 @@ export class SynthEngine {
     this.reverbSend.gain.value = this.reverbMix * 0.65;
     this.delaySend.gain.value = this.reverbMix * 0.3;
     this.masterGain.gain.value = this.enabled ? this.volume : 0;
+
+    // Tiny reusable 16ms noise buffer for tactile plucked-string attack
+    const noiseLen = Math.max(128, Math.floor(ctx.sampleRate * 0.016));
+    const noiseBuf = ctx.createBuffer(1, noiseLen, ctx.sampleRate);
+    const nData = noiseBuf.getChannelData(0);
+    for (let i = 0; i < noiseLen; i++) {
+      const env = 1 - i / noiseLen;
+      nData[i] = (Math.random() * 2 - 1) * env * env;
+    }
+    this.pluckNoiseBuffer = noiseBuf;
 
     // Procedural stereo hall impulse response (2.2s smooth exponential tail)
     const convolver = ctx.createConvolver();
@@ -174,13 +185,20 @@ export class SynthEngine {
     return mapRadiusToNote(radius, this.scaleId, this.rootKey);
   }
 
+  /**
+   * Wire voice output through optional StereoPannerNode and wet reverb/delay send,
+   * returning a deterministic cleanup function that disconnects all temporary nodes.
+   */
   _connectVoice(voiceOut, pan = 0, sendScale = 1.0) {
     const ctx = this.ctx;
-    if (!ctx || !this.dryGain) return;
+    if (!ctx || !this.dryGain) return () => {};
 
+    let panner = null;
+    let sendGain = null;
     let targetNode = voiceOut;
+
     if (typeof ctx.createStereoPanner === 'function') {
-      const panner = ctx.createStereoPanner();
+      panner = ctx.createStereoPanner();
       panner.pan.value = Math.max(-0.85, Math.min(0.85, pan));
       voiceOut.connect(panner);
       targetNode = panner;
@@ -188,45 +206,84 @@ export class SynthEngine {
 
     targetNode.connect(this.dryGain);
     if (this.reverbSend) {
-      const sendGain = ctx.createGain();
+      sendGain = ctx.createGain();
       sendGain.gain.value = sendScale;
       targetNode.connect(sendGain);
       sendGain.connect(this.reverbSend);
       if (this.delaySend) sendGain.connect(this.delaySend);
     }
+
+    return () => {
+      try {
+        voiceOut.disconnect();
+      } catch {
+        // Ignore already-disconnected nodes
+      }
+      if (panner) {
+        try {
+          panner.disconnect();
+        } catch {
+          // Ignore
+        }
+      }
+      if (sendGain) {
+        try {
+          sendGain.disconnect();
+        } catch {
+          // Ignore
+        }
+      }
+    };
   }
 
-  playStringPluck({ freq, intensity = 0.6, pan = 0 }) {
+  playStringPluck({ freq, intensity = 0.6, pan = 0, brightness = 0.5 }) {
     if (!this.enabled || !this.isReady()) return;
     if (this.activeVoices >= MAX_ACTIVE_VOICES) return;
 
     const ctx = this.ctx;
     const now = ctx.currentTime;
     const vel = Math.max(0.12, Math.min(1.0, intensity));
+    const bright = Math.max(0.15, Math.min(1.0, Number(brightness) || 0.5));
     const safeFreq = Math.max(55, Math.min(4200, freq));
 
     this.activeVoices++;
-    const cleanupDelay = this.timbre === 'pad' ? 2.4 : 1.7;
+    const cleanupDelay = this.timbre === 'pad' ? 2.3 : 1.65;
 
     if (this.timbre === 'bell') {
-      this._triggerBell(safeFreq, vel, pan, now, cleanupDelay);
+      this._triggerBell(safeFreq, vel, pan, bright, now, cleanupDelay);
     } else if (this.timbre === 'pluck') {
-      this._triggerAnalogPluck(safeFreq, vel, pan, now, cleanupDelay);
+      this._triggerAnalogPluck(safeFreq, vel, pan, bright, now, cleanupDelay);
     } else if (this.timbre === 'pad') {
-      this._triggerPad(safeFreq, vel, pan, now, cleanupDelay);
+      this._triggerPad(safeFreq, vel, pan, bright, now, cleanupDelay);
     } else {
-      this._triggerHarp(safeFreq, vel, pan, now, cleanupDelay);
+      this._triggerHarp(safeFreq, vel, pan, bright, now, cleanupDelay);
     }
   }
 
-  _triggerHarp(freq, vel, pan, now, dur) {
+  /**
+   * Play a gentle root + fifth audition interval when changing timbre, scale, or root key.
+   */
+  playAuditionInterval() {
+    if (!this.enabled || !this.isReady()) return;
+    const rootNote = this.noteForStringLength(410);
+    const fifthNote = this.noteForStringLength(245);
+    this.playStringPluck({ freq: rootNote.freq, intensity: 0.42, pan: -0.22, brightness: 0.4 });
+    if (typeof window !== 'undefined') {
+      window.setTimeout(() => {
+        this.playStringPluck({ freq: fifthNote.freq, intensity: 0.38, pan: 0.22, brightness: 0.65 });
+      }, 90);
+    }
+  }
+
+  _triggerHarp(freq, vel, pan, bright, now, dur) {
     const ctx = this.ctx;
+    const bScale = 0.65 + bright * 0.85;
     const vGain = ctx.createGain();
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.Q.value = 1.4;
-    filter.frequency.setValueAtTime(Math.min(9500, freq * (4 + vel * 5)), now);
-    filter.frequency.exponentialRampToValueAtTime(Math.max(180, freq * 1.4), now + 0.9);
+    filter.Q.value = 1.35 + bright * 0.9;
+    filter.frequency.setValueAtTime(Math.min(11000, freq * (3.6 + vel * 4.5) * bScale), now);
+    filter.frequency.exponentialRampToValueAtTime(Math.max(180, freq * 1.35), now + 0.85);
 
     const osc1 = ctx.createOscillator();
     osc1.type = 'triangle';
@@ -236,43 +293,78 @@ export class SynthEngine {
     osc2.type = 'sine';
     osc2.frequency.setValueAtTime(freq * 2, now);
     const overtoneGain = ctx.createGain();
-    overtoneGain.gain.setValueAtTime(0.26 * vel, now);
+    overtoneGain.gain.setValueAtTime((0.18 + bright * 0.2) * vel, now);
     overtoneGain.gain.exponentialRampToValueAtTime(0.001, now + 0.45);
 
     vGain.gain.setValueAtTime(0.0001, now);
     vGain.gain.linearRampToValueAtTime(0.22 * vel, now + 0.007);
     vGain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+    vGain.gain.linearRampToValueAtTime(0, now + dur + 0.02);
 
     osc1.connect(filter);
     osc2.connect(overtoneGain);
     overtoneGain.connect(filter);
+
+    // Tactile 16ms plucked string transient burst
+    let noiseSrc = null;
+    let noiseFilter = null;
+    let noiseGain = null;
+    if (this.pluckNoiseBuffer && typeof ctx.createBufferSource === 'function') {
+      noiseSrc = ctx.createBufferSource();
+      noiseSrc.buffer = this.pluckNoiseBuffer;
+      noiseFilter = ctx.createBiquadFilter();
+      noiseFilter.type = 'bandpass';
+      noiseFilter.Q.value = 2.0;
+      noiseFilter.frequency.setValueAtTime(Math.min(7200, freq * (2.4 + bright * 3.2)), now);
+      noiseGain = ctx.createGain();
+      noiseGain.gain.setValueAtTime(0.14 * vel * bScale, now);
+      noiseSrc.connect(noiseFilter);
+      noiseFilter.connect(noiseGain);
+      noiseGain.connect(vGain);
+      noiseSrc.start(now);
+    }
+
     filter.connect(vGain);
-    this._connectVoice(vGain, pan, 1.0);
+    const cleanup = this._connectVoice(vGain, pan, 1.0);
 
     osc1.start(now);
     osc2.start(now);
-    osc1.stop(now + dur + 0.05);
-    osc2.stop(now + dur + 0.05);
+    osc1.stop(now + dur + 0.04);
+    osc2.stop(now + dur + 0.04);
     osc1.onended = () => {
       this.activeVoices = Math.max(0, this.activeVoices - 1);
-      vGain.disconnect();
+      try {
+        osc1.disconnect();
+        osc2.disconnect();
+        overtoneGain.disconnect();
+        filter.disconnect();
+        noiseSrc?.disconnect();
+        noiseFilter?.disconnect();
+        noiseGain?.disconnect();
+      } catch {
+        // Ignore
+      }
+      cleanup();
     };
   }
 
-  _triggerBell(freq, vel, pan, now, dur) {
+  _triggerBell(freq, vel, pan, bright, now, dur) {
     const ctx = this.ctx;
+    const bScale = 0.65 + bright * 0.85;
     const vGain = ctx.createGain();
     vGain.gain.setValueAtTime(0.0001, now);
     vGain.gain.linearRampToValueAtTime(0.18 * vel, now + 0.004);
     vGain.gain.exponentialRampToValueAtTime(0.0006, now + dur);
+    vGain.gain.linearRampToValueAtTime(0, now + dur + 0.02);
 
     const partials = [
       { ratio: 1, amp: 0.72, decay: dur },
-      { ratio: 2.0, amp: 0.24, decay: dur * 0.7 },
-      { ratio: 2.756, amp: 0.12, decay: dur * 0.42 },
+      { ratio: 2.0, amp: 0.22 * bScale, decay: dur * 0.7 },
+      { ratio: 2.756, amp: 0.1 * bScale, decay: dur * 0.42 },
     ];
 
-    let primaryOsc = null;
+    const createdOscs = [];
+    const createdGains = [];
     for (const p of partials) {
       const osc = ctx.createOscillator();
       const pGain = ctx.createGain();
@@ -283,29 +375,41 @@ export class SynthEngine {
       osc.connect(pGain);
       pGain.connect(vGain);
       osc.start(now);
-      osc.stop(now + dur + 0.05);
-      if (!primaryOsc) primaryOsc = osc;
+      osc.stop(now + dur + 0.04);
+      createdOscs.push(osc);
+      createdGains.push(pGain);
     }
 
-    this._connectVoice(vGain, pan, 1.15);
-    primaryOsc.onended = () => {
+    const cleanup = this._connectVoice(vGain, pan, 1.15);
+    createdOscs[0].onended = () => {
       this.activeVoices = Math.max(0, this.activeVoices - 1);
-      vGain.disconnect();
+      for (let i = 0; i < createdOscs.length; i++) {
+        try {
+          createdOscs[i].disconnect();
+          createdGains[i].disconnect();
+        } catch {
+          // Ignore
+        }
+      }
+      cleanup();
     };
   }
 
-  _triggerAnalogPluck(freq, vel, pan, now, dur) {
+  _triggerAnalogPluck(freq, vel, pan, bright, now, dur) {
     const ctx = this.ctx;
+    const bScale = 0.65 + bright * 0.85;
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
-    filter.Q.value = 3.2;
-    filter.frequency.setValueAtTime(Math.min(8200, freq * 6.5), now);
+    filter.Q.value = 2.8 + bright * 1.4;
+    filter.frequency.setValueAtTime(Math.min(9200, freq * 5.8 * bScale), now);
     filter.frequency.exponentialRampToValueAtTime(Math.max(140, freq * 1.3), now + 0.52);
 
+    const actualDur = dur * 0.72;
     const vGain = ctx.createGain();
     vGain.gain.setValueAtTime(0.0001, now);
     vGain.gain.linearRampToValueAtTime(0.16 * vel, now + 0.005);
-    vGain.gain.exponentialRampToValueAtTime(0.0008, now + dur * 0.72);
+    vGain.gain.exponentialRampToValueAtTime(0.0008, now + actualDur);
+    vGain.gain.linearRampToValueAtTime(0, now + actualDur + 0.02);
 
     const oscA = ctx.createOscillator();
     const oscB = ctx.createOscillator();
@@ -319,24 +423,33 @@ export class SynthEngine {
     oscA.connect(filter);
     oscB.connect(filter);
     filter.connect(vGain);
-    this._connectVoice(vGain, pan, 0.9);
+    const cleanup = this._connectVoice(vGain, pan, 0.9);
 
     oscA.start(now);
     oscB.start(now);
-    oscA.stop(now + dur);
-    oscB.stop(now + dur);
+    oscA.stop(now + actualDur + 0.04);
+    oscB.stop(now + actualDur + 0.04);
     oscA.onended = () => {
       this.activeVoices = Math.max(0, this.activeVoices - 1);
-      vGain.disconnect();
+      try {
+        oscA.disconnect();
+        oscB.disconnect();
+        filter.disconnect();
+      } catch {
+        // Ignore
+      }
+      cleanup();
     };
   }
 
-  _triggerPad(freq, vel, pan, now, dur) {
+  _triggerPad(freq, vel, pan, bright, now, dur) {
     const ctx = this.ctx;
+    const bScale = 0.7 + bright * 0.7;
     const vGain = ctx.createGain();
     vGain.gain.setValueAtTime(0.0001, now);
     vGain.gain.linearRampToValueAtTime(0.14 * vel, now + 0.08);
     vGain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+    vGain.gain.linearRampToValueAtTime(0, now + dur + 0.02);
 
     const oscRoot = ctx.createOscillator();
     const oscFifth = ctx.createOscillator();
@@ -345,25 +458,33 @@ export class SynthEngine {
     oscFifth.type = 'sine';
     oscRoot.frequency.setValueAtTime(freq, now);
     oscFifth.frequency.setValueAtTime(freq * 1.5, now);
-    fifthGain.gain.value = 0.32;
+    fifthGain.gain.value = 0.28 * bScale;
 
     const lp = ctx.createBiquadFilter();
     lp.type = 'lowpass';
-    lp.frequency.setValueAtTime(Math.min(4800, freq * 3.2), now);
+    lp.frequency.setValueAtTime(Math.min(5400, freq * 3.0 * bScale), now);
 
     oscRoot.connect(lp);
     oscFifth.connect(fifthGain);
     fifthGain.connect(lp);
     lp.connect(vGain);
-    this._connectVoice(vGain, pan, 1.25);
+    const cleanup = this._connectVoice(vGain, pan, 1.25);
 
     oscRoot.start(now);
     oscFifth.start(now);
-    oscRoot.stop(now + dur + 0.05);
-    oscFifth.stop(now + dur + 0.05);
+    oscRoot.stop(now + dur + 0.04);
+    oscFifth.stop(now + dur + 0.04);
     oscRoot.onended = () => {
       this.activeVoices = Math.max(0, this.activeVoices - 1);
-      vGain.disconnect();
+      try {
+        oscRoot.disconnect();
+        oscFifth.disconnect();
+        fifthGain.disconnect();
+        lp.disconnect();
+      } catch {
+        // Ignore
+      }
+      cleanup();
     };
   }
 
@@ -375,21 +496,28 @@ export class SynthEngine {
     const safeFreq = Math.max(180, Math.min(4800, freq));
 
     this.activeVoices++;
+    const dur = 0.72;
     const osc = ctx.createOscillator();
     const vGain = ctx.createGain();
     osc.type = 'sine';
     osc.frequency.setValueAtTime(safeFreq, now);
     vGain.gain.setValueAtTime(0.0001, now);
     vGain.gain.linearRampToValueAtTime(0.055 * intensity, now + 0.012);
-    vGain.gain.exponentialRampToValueAtTime(0.0005, now + 0.75);
+    vGain.gain.exponentialRampToValueAtTime(0.0005, now + dur);
+    vGain.gain.linearRampToValueAtTime(0, now + dur + 0.02);
 
     osc.connect(vGain);
-    this._connectVoice(vGain, pan, 1.15);
+    const cleanup = this._connectVoice(vGain, pan, 1.15);
     osc.start(now);
-    osc.stop(now + 0.8);
+    osc.stop(now + dur + 0.04);
     osc.onended = () => {
       this.activeVoices = Math.max(0, this.activeVoices - 1);
-      vGain.disconnect();
+      try {
+        osc.disconnect();
+      } catch {
+        // Ignore
+      }
+      cleanup();
     };
   }
 
@@ -403,26 +531,35 @@ export class SynthEngine {
     const chord = [root, root * 1.5, root * 2];
 
     this.activeVoices++;
+    const dur = 1.75;
     const vGain = ctx.createGain();
     vGain.gain.setValueAtTime(0.0001, now);
     vGain.gain.linearRampToValueAtTime(0.18, now + 0.016);
-    vGain.gain.exponentialRampToValueAtTime(0.0008, now + 1.8);
+    vGain.gain.exponentialRampToValueAtTime(0.0008, now + dur);
+    vGain.gain.linearRampToValueAtTime(0, now + dur + 0.02);
 
-    let firstOsc = null;
+    const oscs = [];
     for (const f of chord) {
       const osc = ctx.createOscillator();
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(f, now);
       osc.connect(vGain);
       osc.start(now);
-      osc.stop(now + 1.85);
-      if (!firstOsc) firstOsc = osc;
+      osc.stop(now + dur + 0.04);
+      oscs.push(osc);
     }
 
-    this._connectVoice(vGain, pan, 1.3);
-    firstOsc.onended = () => {
+    const cleanup = this._connectVoice(vGain, pan, 1.3);
+    oscs[0].onended = () => {
       this.activeVoices = Math.max(0, this.activeVoices - 1);
-      vGain.disconnect();
+      for (const osc of oscs) {
+        try {
+          osc.disconnect();
+        } catch {
+          // Ignore
+        }
+      }
+      cleanup();
     };
   }
 

@@ -5,10 +5,16 @@ import {
   stepYoshida4,
 } from './integrator.js';
 import { BODY_PALETTE, getPreset, radiusForMass } from './presets.js';
-import { createString, detectStringCrossings, stepStrings } from './strings.js';
+import {
+  createString,
+  detectStringCrossings,
+  pointToSegmentDist,
+  stepStrings,
+} from './strings.js';
 
-const MAX_TRAIL_POINTS = 155;
+const MAX_TRAIL_POINTS = 160;
 const MAX_HISTORY = 35;
+const MAX_ENERGY_HISTORY = 96;
 
 export class OrbitalWorld {
   constructor() {
@@ -23,6 +29,7 @@ export class OrbitalWorld {
     this.floatingNotes = [];
     this.cooldownMap = new Map();
     this.periapsisState = new Map();
+    this.energyHistory = [];
     this.history = [];
 
     this.G = DEFAULT_G;
@@ -83,6 +90,7 @@ export class OrbitalWorld {
     this.trails.clear();
     this.periapsisState.clear();
     this.cooldownMap.clear();
+    this.energyHistory = [];
     this.resetEnergyBaseline();
     return true;
   }
@@ -91,6 +99,48 @@ export class OrbitalWorld {
     this.telemetry = computeSystemTelemetry(this.bodies, this.G, this.softening);
     this.initialEnergy = this.telemetry.total;
     this.energyDrift = 0;
+    this.energyHistory = [
+      {
+        k: this.telemetry.kinetic,
+        u: this.telemetry.potential,
+        total: this.telemetry.total,
+        drift: 0,
+      },
+    ];
+  }
+
+  _prewarmTrails(steps = 36, stepDt = 1 / 60) {
+    if (this.bodies.length === 0) return;
+    const ghosts = this.bodies.map((b) => ({
+      id: b.id,
+      x: b.x,
+      y: b.y,
+      vx: b.fixed ? 0 : b.vx,
+      vy: b.fixed ? 0 : b.vy,
+      mass: b.mass,
+      fixed: Boolean(b.fixed),
+    }));
+
+    const backPoints = new Map();
+    for (const g of ghosts) {
+      if (!g.fixed) {
+        backPoints.set(g.id, [{ x: g.x, y: g.y, speed: Math.hypot(g.vx, g.vy) }]);
+      }
+    }
+
+    const scratch = { ax: new Array(ghosts.length), ay: new Array(ghosts.length) };
+    for (let i = 0; i < steps; i++) {
+      stepYoshida4(ghosts, -stepDt, this.G, this.softening, scratch);
+      for (const g of ghosts) {
+        if (g.fixed) continue;
+        backPoints.get(g.id).push({ x: g.x, y: g.y, speed: Math.hypot(g.vx, g.vy) });
+      }
+    }
+
+    for (const [id, pts] of backPoints) {
+      pts.reverse();
+      this.trails.set(id, pts);
+    }
   }
 
   loadPreset(presetId) {
@@ -125,6 +175,7 @@ export class OrbitalWorld {
       this.addString(str, { recordUndo: false });
     }
 
+    this._prewarmTrails(36, 1 / 60);
     this.resetEnergyBaseline();
     return preset;
   }
@@ -159,6 +210,7 @@ export class OrbitalWorld {
       this.addString(s, { recordUndo: false });
     }
 
+    this._prewarmTrails(24, 1 / 60);
     this.resetEnergyBaseline();
     return true;
   }
@@ -199,8 +251,20 @@ export class OrbitalWorld {
     return str;
   }
 
+  moveStringEndpoint(stringId, end, x, y) {
+    const str = this.strings.find((s) => s.id === stringId);
+    if (!str) return null;
+    if (end === 'a') {
+      str.x1 = x;
+      str.y1 = y;
+    } else {
+      str.x2 = x;
+      str.y2 = y;
+    }
+    return str;
+  }
+
   removeNear(x, y, maxRadius = 28) {
-    // Check bodies first
     let bestBodyIdx = -1;
     let bestBodyDist = Infinity;
     for (let i = 0; i < this.bodies.length; i++) {
@@ -221,7 +285,6 @@ export class OrbitalWorld {
       return { type: 'body', item: removed };
     }
 
-    // Check strings by point-to-segment distance
     let bestStrIdx = -1;
     let bestStrDist = maxRadius;
     for (let i = 0; i < this.strings.length; i++) {
@@ -268,7 +331,7 @@ export class OrbitalWorld {
       mass: 24,
       fixed: false,
     };
-    const events = detectStringCrossings(
+    return detectStringCrossings(
       [virtualBody],
       [{ x: x1, y: y1 }],
       this.strings,
@@ -276,7 +339,6 @@ export class OrbitalWorld {
       this.cooldownMap,
       0.08
     );
-    return events;
   }
 
   addFloatingNote(x, y, label, color) {
@@ -293,6 +355,18 @@ export class OrbitalWorld {
     if (this.floatingNotes.length > 36) {
       this.floatingNotes.shift();
     }
+  }
+
+  spawnCrossingRipple(x, y, color) {
+    this.shockwaves.push({
+      x,
+      y,
+      r: 3,
+      maxR: 32,
+      color,
+      life: 0.42,
+      maxLife: 0.42,
+    });
   }
 
   _spawnBurst(x, y, color, count = 14, maxR = 90) {
@@ -380,7 +454,6 @@ export class OrbitalWorld {
 
   _detectPeriapsis(periEvents) {
     if (!this.periapsisChimes || this.bodies.length < 2) return;
-    // Find dominant central anchor
     let dominant = this.bodies[0];
     for (const b of this.bodies) {
       if (b.mass > dominant.mass) dominant = b;
@@ -396,24 +469,25 @@ export class OrbitalWorld {
       const rvy = b.vy - (dominant.fixed ? 0 : dominant.vy);
       const radialRate = (dx * rvx + dy * rvy) / r;
 
-      const prev = this.periapsisState.get(b.id);
-      if (prev && prev.radialRate < -18 && radialRate >= 0) {
-        const lastChime = prev.lastTime ?? -99;
-        if (this.absTime - lastChime > 0.65 && Math.hypot(rvx, rvy) > 95) {
-          prev.lastTime = this.absTime;
+      let st = this.periapsisState.get(b.id);
+      if (!st) {
+        st = { approaching: radialRate < -22, lastTime: -99 };
+        this.periapsisState.set(b.id, st);
+        continue;
+      }
+
+      if (radialRate < -22) {
+        st.approaching = true;
+      } else if (st.approaching && radialRate >= 0) {
+        st.approaching = false;
+        if (this.absTime - st.lastTime > 0.65 && Math.hypot(rvx, rvy) > 95) {
+          st.lastTime = this.absTime;
           periEvents.push({ body: b, radius: r, speed: Math.hypot(rvx, rvy) });
         }
       }
-      this.periapsisState.set(b.id, {
-        radialRate,
-        lastTime: prev?.lastTime ?? -99,
-      });
     }
   }
 
-  /**
-   * Advance the simulation by realDt seconds (modulated by timeScale).
-   */
   step(realDt) {
     const clampedReal = Math.max(0, Math.min(0.05, realDt));
     const absDt = clampedReal * Math.abs(this.timeScale);
@@ -449,7 +523,6 @@ export class OrbitalWorld {
         this._detectPeriapsis(periEvents);
       }
 
-      // Record trails
       for (const b of this.bodies) {
         if (b.fixed) continue;
         let trail = this.trails.get(b.id);
@@ -468,8 +541,7 @@ export class OrbitalWorld {
       }
     }
 
-    // Update visual effects regardless of physics direction using real delta
-    const fxDt = this.paused ? 0 : Math.max(0.008, clampedReal);
+    const fxDt = this.paused ? 0 : clampedReal > 0 ? Math.max(0.004, clampedReal) : 0;
     if (fxDt > 0) {
       stepStrings(this.strings, fxDt);
 
@@ -477,7 +549,7 @@ export class OrbitalWorld {
         const sw = this.shockwaves[i];
         sw.life -= fxDt;
         const p = 1 - Math.max(0, sw.life) / sw.maxLife;
-        sw.r = 8 + (sw.maxR - 8) * (1 - Math.pow(1 - p, 2));
+        sw.r = 4 + (sw.maxR - 4) * (1 - Math.pow(1 - p, 2));
         if (sw.life <= 0) this.shockwaves.splice(i, 1);
       }
 
@@ -499,20 +571,22 @@ export class OrbitalWorld {
       }
     }
 
-    // Update conservation telemetry
     this.telemetry = computeSystemTelemetry(this.bodies, this.G, this.softening);
     const denom = Math.max(1, Math.abs(this.initialEnergy));
     this.energyDrift = Math.abs(this.telemetry.total - this.initialEnergy) / denom;
 
+    if (!this.paused && absDt > 0) {
+      this.energyHistory.push({
+        k: this.telemetry.kinetic,
+        u: this.telemetry.potential,
+        total: this.telemetry.total,
+        drift: this.energyDrift,
+      });
+      if (this.energyHistory.length > MAX_ENERGY_HISTORY) {
+        this.energyHistory.shift();
+      }
+    }
+
     return { stringEvents, mergerEvents, periEvents };
   }
-}
-
-function pointToSegmentDist(px, py, x1, y1, x2, y2) {
-  const dx = x2 - x1;
-  const dy = y2 - y1;
-  const len2 = dx * dx + dy * dy;
-  if (len2 < 1e-9) return Math.hypot(px - x1, py - y1);
-  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / len2));
-  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
 }

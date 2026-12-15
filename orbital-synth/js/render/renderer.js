@@ -1,7 +1,7 @@
 import { computeEquipotentialContours } from '../physics/field.js';
-import { stringLength } from '../physics/strings.js';
+import { evalStringDisplacement, stringLength } from '../physics/strings.js';
 
-function createStarfield(count = 135) {
+function createStarfield(count = 150) {
   const stars = [];
   let s = 424242;
   const rand = () => {
@@ -13,9 +13,9 @@ function createStarfield(count = 135) {
     stars.push({
       nx: rand() * 2 - 1,
       ny: rand() * 2 - 1,
-      r: 0.6 + rand() * 1.35,
-      alpha: 0.14 + rand() * 0.42,
-      depth: 0.04 + rand() * 0.12,
+      r: 0.55 + rand() * 1.35,
+      alpha: 0.14 + rand() * 0.44,
+      depth: 0.035 + rand() * 0.12,
       tint: tints[i % tints.length],
     });
   }
@@ -23,7 +23,6 @@ function createStarfield(count = 135) {
 }
 
 function velocityColor(speed, alpha) {
-  // Interpolate Ice Cyan (#38bdf8) -> Emerald Teal (#2dd4bf) -> Brass Gold (#e2a84b) -> Amber (#fde68a)
   const t = Math.max(0, Math.min(1, (speed - 55) / 260));
   let r, g, b;
   if (t < 0.5) {
@@ -60,7 +59,7 @@ export class OrbitalRenderer {
     this.showField = false;
     this.showTrails = true;
     this.showVectors = false;
-    this.stars = createStarfield(140);
+    this.stars = createStarfield(150);
   }
 
   resize() {
@@ -96,12 +95,27 @@ export class OrbitalRenderer {
     };
   }
 
-  fitToWorld(bodies, strings, zoomOverride = null) {
+  /**
+   * Frame all bodies & strings centered optically inside unobstructed viewport insets.
+   */
+  fitToWorld(bodies, strings, zoomOverride = null, insets = null) {
+    const pad = {
+      top: insets?.top ?? 76,
+      right: insets?.right ?? 24,
+      bottom: insets?.bottom ?? 92,
+      left: insets?.left ?? 24,
+    };
+    const usableW = Math.max(200, this.width - pad.left - pad.right);
+    const usableH = Math.max(200, this.height - pad.top - pad.bottom);
+    const safeCx = pad.left + usableW * 0.5;
+    const safeCy = pad.top + usableH * 0.5;
+
     if ((!bodies || bodies.length === 0) && (!strings || strings.length === 0)) {
-      this.camera.x = 0;
-      this.camera.y = 0;
-      this.camera.zoom = zoomOverride || 1;
-      this.camera.targetZoom = this.camera.zoom;
+      const z = zoomOverride || 1;
+      this.camera.zoom = z;
+      this.camera.targetZoom = z;
+      this.camera.x = -(safeCx - this.width * 0.5) / z;
+      this.camera.y = -(safeCy - this.height * 0.5) / z;
       return;
     }
 
@@ -111,10 +125,10 @@ export class OrbitalRenderer {
     let maxY = -Infinity;
 
     for (const b of bodies) {
-      minX = Math.min(minX, b.x - b.r - 40);
-      maxX = Math.max(maxX, b.x + b.r + 40);
-      minY = Math.min(minY, b.y - b.r - 40);
-      maxY = Math.max(maxY, b.y + b.r + 40);
+      minX = Math.min(minX, b.x - b.r - 45);
+      maxX = Math.max(maxX, b.x + b.r + 45);
+      minY = Math.min(minY, b.y - b.r - 45);
+      maxY = Math.max(maxY, b.y + b.r + 45);
     }
     for (const s of strings || []) {
       minX = Math.min(minX, s.x1 - 30, s.x2 - 30);
@@ -123,21 +137,21 @@ export class OrbitalRenderer {
       maxY = Math.max(maxY, s.y1 + 30, s.y2 + 30);
     }
 
-    this.camera.x = (minX + maxX) * 0.5;
-    this.camera.y = (minY + maxY) * 0.5;
+    const boxCx = (minX + maxX) * 0.5;
+    const boxCy = (minY + maxY) * 0.5;
 
     const spanX = Math.max(360, maxX - minX);
     const spanY = Math.max(360, maxY - minY);
-    const usableW = Math.max(220, this.width - 120);
-    const usableH = Math.max(220, this.height - 190);
     const fitZoom = Math.min(usableW / spanX, usableH / spanY);
-    const z = zoomOverride ? Math.min(fitZoom * 1.06, zoomOverride) : fitZoom;
-    this.camera.zoom = Math.max(0.28, Math.min(2.4, z));
-    this.camera.targetZoom = this.camera.zoom;
+    const z = Math.max(0.28, Math.min(2.4, zoomOverride ? Math.min(fitZoom * 1.05, zoomOverride) : fitZoom));
+
+    this.camera.zoom = z;
+    this.camera.targetZoom = z;
+    this.camera.x = boxCx - (safeCx - this.width * 0.5) / z;
+    this.camera.y = boxCy - (safeCy - this.height * 0.5) / z;
   }
 
   updateCamera(world, dt) {
-    // Smooth zoom interpolation
     this.camera.zoom += (this.camera.targetZoom - this.camera.zoom) * Math.min(1, dt * 12);
 
     if (this.camera.followBodyId !== null) {
@@ -164,14 +178,14 @@ export class OrbitalRenderer {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
     // 1. Deep Orbital Titanium Background
-    const bgGrad = ctx.createRadialGradient(w * 0.5, h * 0.46, 30, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
-    bgGrad.addColorStop(0, '#0b1526');
+    const bgGrad = ctx.createRadialGradient(w * 0.45, h * 0.46, 30, w * 0.5, h * 0.5, Math.max(w, h) * 0.8);
+    bgGrad.addColorStop(0, '#0c182c');
     bgGrad.addColorStop(0.55, '#070e19');
     bgGrad.addColorStop(1, '#04080f');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, w, h);
 
-    // Subtle parallax stars (never a flat grid)
+    // Subtle parallax starfield
     for (const st of this.stars) {
       const px = ((st.nx * 0.5 + 0.5) * w - this.camera.x * st.depth) % w;
       const py = ((st.ny * 0.5 + 0.5) * h - this.camera.y * st.depth) % h;
@@ -183,7 +197,7 @@ export class OrbitalRenderer {
       ctx.fill();
     }
 
-    // Enter World Coordinate Space
+    // Enter World Space
     ctx.save();
     ctx.translate(w * 0.5, h * 0.5);
     ctx.scale(this.camera.zoom, this.camera.zoom);
@@ -199,13 +213,13 @@ export class OrbitalRenderer {
       this._drawBarycenter(ctx, world.telemetry.comX, world.telemetry.comY);
     }
 
-    // 4. Tapered Velocity-Colored Trails
+    // 4. Chunked Additive Velocity-Colored Trails
     if (this.showTrails) {
       this._drawTrails(ctx, world);
     }
 
-    // 5. Cosmic Harp Strings (with standing-wave vibration)
-    this._drawStrings(ctx, world, synth);
+    // 5. 3-Mode Standing-Wave Cosmic Harp Strings
+    this._drawStrings(ctx, world, overlay, synth);
 
     // 6. Shockwaves & Debris Particles
     this._drawParticles(ctx, world);
@@ -213,7 +227,7 @@ export class OrbitalRenderer {
     // 7. Gravitational Bodies
     this._drawBodies(ctx, world);
 
-    // 8. Interactive Tool Overlays (Launch Slingshot + Orbit Predictor, String Draft, Erase Cursor)
+    // 8. Interactive Tool Overlays
     this._drawOverlays(ctx, overlay, synth);
 
     // 9. Floating Musical Note Glyphs
@@ -245,11 +259,12 @@ export class OrbitalRenderer {
     ctx.save();
     ctx.lineCap = 'round';
     for (const lvl of levels) {
-      const alpha = 0.08 + lvl.levelNorm * 0.22;
-      ctx.strokeStyle = lvl.levelNorm > 0.62
-        ? `rgba(226, 168, 75, ${alpha.toFixed(3)})`
-        : `rgba(56, 189, 248, ${alpha.toFixed(3)})`;
-      ctx.lineWidth = (0.9 + lvl.levelNorm * 0.6) * invZoom;
+      const alpha = 0.08 + lvl.levelNorm * 0.24;
+      ctx.strokeStyle =
+        lvl.levelNorm > 0.62
+          ? `rgba(226, 168, 75, ${alpha.toFixed(3)})`
+          : `rgba(56, 189, 248, ${alpha.toFixed(3)})`;
+      ctx.lineWidth = (0.9 + lvl.levelNorm * 0.65) * invZoom;
       ctx.beginPath();
       for (const [x1, y1, x2, y2] of lvl.segments) {
         ctx.moveTo(x1, y1);
@@ -277,34 +292,45 @@ export class OrbitalRenderer {
   _drawTrails(ctx, world) {
     const invZoom = 1 / Math.max(0.4, this.camera.zoom);
     ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
 
+    const CHUNKS = 10;
     for (const b of world.bodies) {
       const pts = world.trails.get(b.id);
       if (!pts || pts.length < 2) continue;
 
-      const baseWidth = Math.max(1.2, Math.min(3.4, b.r * 0.24)) * invZoom;
+      const baseWidth = Math.max(1.3, Math.min(3.4, b.r * 0.24)) * invZoom;
       const len = pts.length;
-      // Draw in small batches of 2 segments for smooth color/alpha ramp
-      for (let i = 1; i < len; i++) {
-        const p0 = pts[i - 1];
-        const p1 = pts[i];
-        const progress = i / len;
-        const alpha = Math.pow(progress, 1.55) * 0.72;
-        ctx.strokeStyle = velocityColor(p1.speed, alpha);
+      const chunkCount = Math.min(CHUNKS, len - 1);
+
+      for (let c = 0; c < chunkCount; c++) {
+        const start = Math.floor((c * (len - 1)) / chunkCount);
+        const end = Math.min(len - 1, Math.ceil(((c + 1) * (len - 1)) / chunkCount));
+        if (end <= start) continue;
+
+        const progress = (c + 0.65) / chunkCount;
+        const sample = pts[end];
+        const alpha = Math.pow(progress, 1.55) * 0.56;
+        ctx.strokeStyle = velocityColor(sample.speed, alpha);
         ctx.lineWidth = baseWidth * (0.28 + 0.72 * progress);
+
         ctx.beginPath();
-        ctx.moveTo(p0.x, p0.y);
-        ctx.lineTo(p1.x, p1.y);
+        ctx.moveTo(pts[start].x, pts[start].y);
+        for (let k = start + 1; k <= end; k++) {
+          ctx.lineTo(pts[k].x, pts[k].y);
+        }
         ctx.stroke();
       }
     }
     ctx.restore();
   }
 
-  _drawStrings(ctx, world, synth) {
+  _drawStrings(ctx, world, overlay, synth) {
     const invZoom = 1 / Math.max(0.4, this.camera.zoom);
+    const hoveredStrId = overlay?.hoveredStringId ?? null;
+    const hoveredPin = overlay?.hoveredPin ?? null;
 
     for (const str of world.strings) {
       const dx = str.x2 - str.x1;
@@ -312,38 +338,41 @@ export class OrbitalRenderer {
       const len = Math.max(1, Math.hypot(dx, dy));
       const nx = -dy / len;
       const ny = dx / len;
-      const amp = str.vibration * Math.min(26, len * 0.085);
+      const isHovered = hoveredStrId === str.id;
 
       ctx.save();
-      // Vibrating glow bloom
-      if (str.glow > 0.03 || str.vibration > 0.02) {
+      // Additive vibrating bloom
+      if (str.glow > 0.03 || str.vibration > 0.02 || isHovered) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
         ctx.strokeStyle = str.color;
-        ctx.globalAlpha = Math.min(0.65, 0.22 + str.glow * 0.45);
-        ctx.lineWidth = (4.5 + str.glow * 5) * invZoom;
+        ctx.globalAlpha = isHovered ? 0.45 : Math.min(0.65, 0.2 + str.glow * 0.48);
+        ctx.lineWidth = (4.2 + str.glow * 5.2 + (isHovered ? 2.5 : 0)) * invZoom;
         ctx.lineCap = 'round';
         ctx.beginPath();
-        const segs = 22;
+        const segs = 26;
         for (let i = 0; i <= segs; i++) {
           const s = i / segs;
-          const disp = Math.sin(s * Math.PI) * Math.cos(str.phase) * amp;
+          const disp = evalStringDisplacement(str, s);
           const px = str.x1 + dx * s + nx * disp;
           const py = str.y1 + dy * s + ny * disp;
           if (i === 0) ctx.moveTo(px, py);
           else ctx.lineTo(px, py);
         }
         ctx.stroke();
+        ctx.restore();
       }
 
-      // Crisp core string filament
-      ctx.globalAlpha = 0.58 + str.glow * 0.42;
+      // Crisp core filament with 3-mode Fourier displacement
+      ctx.globalAlpha = isHovered ? 0.96 : 0.6 + str.glow * 0.4;
       ctx.strokeStyle = str.glow > 0.35 ? '#fef3c7' : str.color;
-      ctx.lineWidth = (1.6 + str.glow * 1.1) * invZoom;
+      ctx.lineWidth = (1.6 + str.glow * 1.15 + (isHovered ? 0.7 : 0)) * invZoom;
       ctx.lineCap = 'round';
       ctx.beginPath();
-      const segs = amp > 0.25 ? 24 : 2;
+      const segs = str.vibration > 0.005 ? 28 : 2;
       for (let i = 0; i <= segs; i++) {
         const s = i / segs;
-        const disp = amp > 0.25 ? Math.sin(s * Math.PI) * Math.cos(str.phase) * amp : 0;
+        const disp = str.vibration > 0.005 ? evalStringDisplacement(str, s) : 0;
         const px = str.x1 + dx * s + nx * disp;
         const py = str.y1 + dy * s + ny * disp;
         if (i === 0) ctx.moveTo(px, py);
@@ -351,31 +380,47 @@ export class OrbitalRenderer {
       }
       ctx.stroke();
 
-      // Anchor nodes at string ends
-      ctx.globalAlpha = 0.92;
-      const pinR = 4.2 * invZoom;
-      for (const [ax, ay] of [[str.x1, str.y1], [str.x2, str.y2]]) {
+      // Anchor pins with interactive grab ring when hovered/tuned
+      ctx.globalAlpha = 0.94;
+      const pinR = 4.3 * invZoom;
+      const ends = [
+        { key: 'a', x: str.x1, y: str.y1 },
+        { key: 'b', x: str.x2, y: str.y2 },
+      ];
+      for (const ep of ends) {
+        const pinActive = hoveredPin && hoveredPin.string?.id === str.id && hoveredPin.end === ep.key;
+        if (pinActive) {
+          ctx.strokeStyle = '#fde68a';
+          ctx.lineWidth = 1.6 * invZoom;
+          ctx.beginPath();
+          ctx.arc(ep.x, ep.y, pinR + 4.5 * invZoom, 0, Math.PI * 2);
+          ctx.stroke();
+        }
         ctx.fillStyle = '#070e18';
-        ctx.strokeStyle = str.color;
-        ctx.lineWidth = 1.6 * invZoom;
+        ctx.strokeStyle = pinActive ? '#fde68a' : str.color;
+        ctx.lineWidth = 1.7 * invZoom;
         ctx.beginPath();
-        ctx.arc(ax, ay, pinR, 0, Math.PI * 2);
+        ctx.arc(ep.x, ep.y, pinR, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
 
-      // Note label near midpoint
+      // Note badge near midpoint
       const noteInfo = synth ? synth.noteForStringLength(len) : null;
-      const label = noteInfo?.label || str.lastNote;
+      const label = noteInfo
+        ? isHovered
+          ? `${noteInfo.label} · ${Math.round(noteInfo.freq)}Hz`
+          : noteInfo.label
+        : str.lastNote;
       if (label) {
-        const midDisp = Math.cos(str.phase) * amp * 0.5;
-        const mx = (str.x1 + str.x2) * 0.5 + nx * (midDisp + 12 * invZoom);
-        const my = (str.y1 + str.y2) * 0.5 + ny * (midDisp + 12 * invZoom);
-        ctx.globalAlpha = 0.35 + str.glow * 0.65;
-        ctx.font = `700 ${Math.round(10.5 * invZoom)}px "JetBrains Mono", monospace`;
+        const midDisp = evalStringDisplacement(str, 0.5);
+        const mx = (str.x1 + str.x2) * 0.5 + nx * (midDisp + 13 * invZoom);
+        const my = (str.y1 + str.y2) * 0.5 + ny * (midDisp + 13 * invZoom);
+        ctx.globalAlpha = isHovered ? 0.95 : 0.4 + str.glow * 0.6;
+        ctx.font = `700 ${Math.round((isHovered ? 11.5 : 10.5) * invZoom)}px "JetBrains Mono", monospace`;
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillStyle = str.glow > 0.3 ? '#fde68a' : '#94a3b8';
+        ctx.fillStyle = isHovered || str.glow > 0.3 ? '#fde68a' : '#94a3b8';
         ctx.fillText(label, mx, my);
       }
       ctx.restore();
@@ -384,34 +429,33 @@ export class OrbitalRenderer {
 
   _drawParticles(ctx, world) {
     const invZoom = 1 / Math.max(0.45, this.camera.zoom);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+
     for (const sw of world.shockwaves) {
       const alpha = Math.max(0, sw.life / sw.maxLife) * 0.72;
-      ctx.save();
       ctx.strokeStyle = sw.color;
       ctx.globalAlpha = alpha;
-      ctx.lineWidth = 2.2 * invZoom;
+      ctx.lineWidth = 2.0 * invZoom;
       ctx.beginPath();
       ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.restore();
     }
 
     for (const p of world.particles) {
       const alpha = Math.max(0, p.life / p.maxLife);
-      ctx.save();
       ctx.fillStyle = p.color;
       ctx.globalAlpha = alpha;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.r * invZoom, 0, Math.PI * 2);
       ctx.fill();
-      ctx.restore();
     }
+    ctx.restore();
   }
 
   _drawBodies(ctx, world) {
     const invZoom = 1 / Math.max(0.45, this.camera.zoom);
 
-    // Find primary star for directional lighting on planets
     let mainStar = null;
     for (const b of world.bodies) {
       if (!mainStar || b.mass > mainStar.mass) mainStar = b;
@@ -422,32 +466,32 @@ export class OrbitalRenderer {
       ctx.save();
 
       if (isStar) {
-        // Multi-stop radiant stellar corona
-        const haloR = b.r * 2.85;
-        const grad = ctx.createRadialGradient(b.x, b.y, b.r * 0.2, b.x, b.y, haloR);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const haloR = b.r * 3.0;
+        const grad = ctx.createRadialGradient(b.x, b.y, b.r * 0.18, b.x, b.y, haloR);
         grad.addColorStop(0, '#fffbeb');
         grad.addColorStop(0.28, b.color);
-        grad.addColorStop(0.6, 'rgba(226, 168, 75, 0.16)');
+        grad.addColorStop(0.62, 'rgba(226, 168, 75, 0.18)');
         grad.addColorStop(1, 'rgba(226, 168, 75, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
         ctx.arc(b.x, b.y, haloR, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
 
-        // Crisp star disc
         ctx.fillStyle = b.color;
         ctx.beginPath();
         ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
         ctx.fill();
 
-        ctx.fillStyle = 'rgba(255, 251, 235, 0.72)';
+        ctx.fillStyle = 'rgba(255, 251, 235, 0.78)';
         ctx.beginPath();
         ctx.arc(b.x - b.r * 0.22, b.y - b.r * 0.22, b.r * 0.44, 0, Math.PI * 2);
         ctx.fill();
 
         if (b.fixed) {
-          // Fixed gravitational anchor lock ring
-          ctx.strokeStyle = 'rgba(240, 196, 116, 0.75)';
+          ctx.strokeStyle = 'rgba(240, 196, 116, 0.78)';
           ctx.lineWidth = 1.6 * invZoom;
           ctx.setLineDash([5 * invZoom, 4 * invZoom]);
           ctx.beginPath();
@@ -456,14 +500,12 @@ export class OrbitalRenderer {
           ctx.setLineDash([]);
         }
       } else {
-        // Subtle atmospheric outer glow
         ctx.fillStyle = b.color;
-        ctx.globalAlpha = 0.22;
+        ctx.globalAlpha = 0.24;
         ctx.beginPath();
-        ctx.arc(b.x, b.y, b.r * 1.65, 0, Math.PI * 2);
+        ctx.arc(b.x, b.y, b.r * 1.7, 0, Math.PI * 2);
         ctx.fill();
 
-        // Planet core illuminated toward primary star
         ctx.globalAlpha = 1;
         let lx = b.x - b.r * 0.35;
         let ly = b.y - b.r * 0.35;
@@ -487,23 +529,17 @@ export class OrbitalRenderer {
         ctx.stroke();
       }
 
-      // Optional velocity vector arrow
+      // Optional velocity vector arrow with arrowhead
       if (this.showVectors && !b.fixed) {
         const speed = Math.hypot(b.vx, b.vy);
         if (speed > 2) {
           const scale = 0.28;
           const tx = b.x + b.vx * scale;
           const ty = b.y + b.vy * scale;
-          ctx.strokeStyle = 'rgba(125, 211, 252, 0.72)';
-          ctx.lineWidth = 1.5 * invZoom;
-          ctx.beginPath();
-          ctx.moveTo(b.x, b.y);
-          ctx.lineTo(tx, ty);
-          ctx.stroke();
+          this._drawArrow(ctx, b.x, b.y, tx, ty, 'rgba(125, 211, 252, 0.78)', 1.5 * invZoom, 7 * invZoom);
         }
       }
 
-      // Follow reticle
       if (this.camera.followBodyId === b.id) {
         ctx.strokeStyle = '#e2a84b';
         ctx.lineWidth = 1.8 * invZoom;
@@ -516,6 +552,26 @@ export class OrbitalRenderer {
     }
   }
 
+  _drawArrow(ctx, x1, y1, x2, y2, color, lineW, headLen) {
+    const ang = Math.atan2(y2 - y1, x2 - x1);
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.fillStyle = color;
+    ctx.lineWidth = lineW;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(x2, y2);
+    ctx.lineTo(x2 - headLen * Math.cos(ang - 0.42), y2 - headLen * Math.sin(ang - 0.42));
+    ctx.lineTo(x2 - headLen * Math.cos(ang + 0.42), y2 - headLen * Math.sin(ang + 0.42));
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
   _drawOverlays(ctx, overlay, synth) {
     const invZoom = 1 / Math.max(0.45, this.camera.zoom);
 
@@ -525,54 +581,92 @@ export class OrbitalRenderer {
       const radius = massProfile?.radius || 9.5;
 
       ctx.save();
-      // Predicted trajectory spline
       if (prediction && prediction.points.length > 1) {
-        ctx.strokeStyle = prediction.bound ? 'rgba(56, 189, 248, 0.72)' : 'rgba(251, 113, 133, 0.75)';
-        ctx.lineWidth = 2 * invZoom;
-        ctx.setLineDash([7 * invZoom, 6 * invZoom]);
-        ctx.beginPath();
-        prediction.points.forEach((pt, idx) => {
-          if (idx === 0) ctx.moveTo(pt.x, pt.y);
-          else ctx.lineTo(pt.x, pt.y);
-        });
-        ctx.stroke();
+        const pts = prediction.points;
+        const chunks = 4;
+        for (let c = 0; c < chunks; c++) {
+          const sIdx = Math.floor((c * (pts.length - 1)) / chunks);
+          const eIdx = Math.min(pts.length - 1, Math.ceil(((c + 1) * (pts.length - 1)) / chunks));
+          const alpha = 0.85 - c * 0.18;
+          ctx.strokeStyle = prediction.bound
+            ? `rgba(56, 189, 248, ${alpha.toFixed(2)})`
+            : `rgba(251, 113, 133, ${alpha.toFixed(2)})`;
+          ctx.lineWidth = 2 * invZoom;
+          ctx.setLineDash([7 * invZoom, 5 * invZoom]);
+          ctx.beginPath();
+          ctx.moveTo(pts[sIdx].x, pts[sIdx].y);
+          for (let k = sIdx + 1; k <= eIdx; k++) {
+            ctx.lineTo(pts[k].x, pts[k].y);
+          }
+          ctx.stroke();
+        }
         ctx.setLineDash([]);
 
-        // Predicted string hit rings
+        // Periapsis diamond marker
+        if (prediction.periapsis && prediction.bound) {
+          const px = prediction.periapsis.x;
+          const py = prediction.periapsis.y;
+          const dSize = 5.5 * invZoom;
+          ctx.fillStyle = '#fde68a';
+          ctx.beginPath();
+          ctx.moveTo(px, py - dSize);
+          ctx.lineTo(px + dSize, py);
+          ctx.lineTo(px, py + dSize);
+          ctx.lineTo(px - dSize, py);
+          ctx.closePath();
+          ctx.fill();
+        }
+
+        // Predicted string crossing rings + note preview labels
+        const seenStr = new Set();
         for (const hit of prediction.stringHits || []) {
           ctx.strokeStyle = '#fde68a';
           ctx.lineWidth = 1.8 * invZoom;
           ctx.beginPath();
           ctx.arc(hit.x, hit.y, 7 * invZoom, 0, Math.PI * 2);
           ctx.stroke();
+
+          if (synth && overlay.strings && !seenStr.has(hit.stringId)) {
+            seenStr.add(hit.stringId);
+            const str = overlay.strings.find((s) => s.id === hit.stringId);
+            if (str) {
+              const note = synth.noteForStringLength(stringLength(str));
+              ctx.font = `700 ${Math.round(10 * invZoom)}px "JetBrains Mono", monospace`;
+              ctx.fillStyle = '#fde68a';
+              ctx.textAlign = 'left';
+              ctx.fillText(note.label, hit.x + 9 * invZoom, hit.y - 6 * invZoom);
+            }
+          }
         }
       }
 
-      // Slingshot velocity vector
+      // Slingshot velocity arrow with crisp arrowhead
       const tipX = startX + vx * 0.45;
       const tipY = startY + vy * 0.45;
-      ctx.strokeStyle = '#f0c474';
-      ctx.lineWidth = 2.2 * invZoom;
-      ctx.beginPath();
-      ctx.moveTo(startX, startY);
-      ctx.lineTo(tipX, tipY);
-      ctx.stroke();
+      if (Math.hypot(tipX - startX, tipY - startY) > 3) {
+        this._drawArrow(ctx, startX, startY, tipX, tipY, '#f0c474', 2.2 * invZoom, 9 * invZoom);
+      }
 
-      // Ghost body at launch point
       ctx.fillStyle = color;
-      ctx.globalAlpha = 0.85;
+      ctx.globalAlpha = 0.88;
       ctx.beginPath();
       ctx.arc(startX, startY, radius, 0, Math.PI * 2);
       ctx.fill();
 
-      // Compact orbital status badge
       const speed = Math.round(Math.hypot(vx, vy));
       const tag = circularMode
         ? `圆轨锁定 · v=${speed}`
         : prediction?.bound
           ? `椭圆束缚 · v=${speed}`
           : `逃逸轨道 · v=${speed}`;
-      this._drawWorldPill(ctx, tag, startX, startY - radius - 18 * invZoom, prediction?.bound ? '#38bdf8' : '#fb7185', invZoom);
+      this._drawWorldPill(
+        ctx,
+        tag,
+        startX,
+        startY - radius - 18 * invZoom,
+        prediction?.bound ? '#38bdf8' : '#fb7185',
+        invZoom
+      );
       ctx.restore();
     }
 
@@ -617,7 +711,7 @@ export class OrbitalRenderer {
     if (overlay.eraseCursor) {
       const { x, y, radius } = overlay.eraseCursor;
       ctx.save();
-      ctx.strokeStyle = 'rgba(244, 63, 94, 0.78)';
+      ctx.strokeStyle = 'rgba(244, 63, 94, 0.82)';
       ctx.lineWidth = 1.6 * invZoom;
       ctx.setLineDash([4 * invZoom, 4 * invZoom]);
       ctx.beginPath();

@@ -1,4 +1,5 @@
 import { computeCircularVelocity } from '../orbital-synth/js/physics/integrator.js';
+import { evalStringDisplacement } from '../orbital-synth/js/physics/strings.js';
 import { OrbitalWorld } from '../orbital-synth/js/physics/world.js';
 
 const WORLD_SIZE = 2800;
@@ -701,6 +702,16 @@ export function initOrbitalPreview() {
     binary: '双恒星系统 · 点击沙盘投放彗星',
   };
 
+  const previewStars = [];
+  let sSeed = 918273;
+  for (let i = 0; i < 42; i++) {
+    sSeed = (sSeed * 1664525 + 1013904223) >>> 0;
+    const rx = (sSeed >>> 16) / 65536;
+    sSeed = (sSeed * 1664525 + 1013904223) >>> 0;
+    const ry = (sSeed >>> 16) / 65536;
+    previewStars.push({ rx, ry, r: 0.6 + (i % 3) * 0.35, a: 0.16 + (i % 4) * 0.08 });
+  }
+
   function resizeCanvas() {
     const rect = canvas.getBoundingClientRect();
     width = Math.max(260, Math.round(rect.width || 460));
@@ -712,7 +723,7 @@ export function initOrbitalPreview() {
       canvas.width = tw;
       canvas.height = th;
     }
-    const span = currentMode === 'figure8' ? 560 : 1020;
+    const span = currentMode === 'figure8' ? 540 : 940;
     viewScale = Math.min(width, height) / span;
   }
 
@@ -723,17 +734,14 @@ export function initOrbitalPreview() {
     for (const btn of modeButtons) {
       btn.el.setAttribute('aria-pressed', String(btn.mode === mode));
     }
-    const span = mode === 'figure8' ? 560 : 1020;
+    const span = mode === 'figure8' ? 540 : 940;
     viewScale = Math.min(width, height) / span;
-    // Warm up a few steps so trails appear immediately
-    for (let i = 0; i < 40; i++) world.step(1 / 60);
     if (captionEl) captionEl.textContent = ORBITAL_CAPTIONS[mode] || ORBITAL_CAPTIONS.laplace;
     render();
   }
 
   function spawnCometAt(wx, wy) {
     if (world.bodies.length >= baseBodyCount + 10) {
-      // Remove oldest user-added comet to keep mini-preview light
       const removeIdx = baseBodyCount;
       const [old] = world.bodies.splice(removeIdx, 1);
       if (old) world.trails.delete(old.id);
@@ -771,51 +779,91 @@ export function initOrbitalPreview() {
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    const bg = ctx.createRadialGradient(width * 0.5, height * 0.5, 16, width * 0.5, height * 0.5, width * 0.72);
-    bg.addColorStop(0, '#0c182b');
+    const bg = ctx.createRadialGradient(width * 0.5, height * 0.5, 16, width * 0.5, height * 0.5, width * 0.74);
+    bg.addColorStop(0, '#0c182c');
     bg.addColorStop(1, '#050a12');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, width, height);
+
+    for (const st of previewStars) {
+      ctx.fillStyle = `rgba(226, 232, 240, ${st.a})`;
+      ctx.beginPath();
+      ctx.arc(st.rx * width, st.ry * height, st.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
 
     ctx.translate(width * 0.5, height * 0.5);
     ctx.scale(viewScale, viewScale);
 
     const invScale = 1 / Math.max(0.18, viewScale);
 
-    // Trails
+    // Chunked additive orbital trails
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    const CHUNKS = 8;
     for (const b of world.bodies) {
       const pts = world.trails.get(b.id);
       if (!pts || pts.length < 2) continue;
-      for (let i = 1; i < pts.length; i++) {
-        const alpha = Math.pow(i / pts.length, 1.5) * 0.68;
-        ctx.strokeStyle = b.mass >= 250 ? `rgba(226, 168, 75, ${alpha.toFixed(3)})` : `rgba(56, 189, 248, ${alpha.toFixed(3)})`;
-        ctx.lineWidth = Math.max(1.1, b.r * 0.22) * invScale;
+      const len = pts.length;
+      const chunkCount = Math.min(CHUNKS, len - 1);
+      for (let c = 0; c < chunkCount; c++) {
+        const start = Math.floor((c * (len - 1)) / chunkCount);
+        const end = Math.min(len - 1, Math.ceil(((c + 1) * (len - 1)) / chunkCount));
+        if (end <= start) continue;
+        const progress = (c + 0.65) / chunkCount;
+        const alpha = Math.pow(progress, 1.55) * 0.58;
+        ctx.strokeStyle = b.mass >= 250
+          ? `rgba(226, 168, 75, ${alpha.toFixed(3)})`
+          : `rgba(56, 189, 248, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = Math.max(1.2, b.r * 0.24) * invScale * (0.3 + 0.7 * progress);
         ctx.beginPath();
-        ctx.moveTo(pts[i - 1].x, pts[i - 1].y);
-        ctx.lineTo(pts[i].x, pts[i].y);
+        ctx.moveTo(pts[start].x, pts[start].y);
+        for (let k = start + 1; k <= end; k++) {
+          ctx.lineTo(pts[k].x, pts[k].y);
+        }
         ctx.stroke();
       }
     }
+    ctx.restore();
 
-    // Cosmic Strings
+    // 3-mode standing-wave Cosmic Strings
     for (const str of world.strings) {
       const dx = str.x2 - str.x1;
       const dy = str.y2 - str.y1;
       const len = Math.max(1, Math.hypot(dx, dy));
       const nx = -dy / len;
       const ny = dx / len;
-      const amp = str.vibration * Math.min(20, len * 0.08);
 
       ctx.save();
+      if (str.glow > 0.04 || str.vibration > 0.02) {
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.strokeStyle = str.color;
+        ctx.globalAlpha = Math.min(0.65, 0.2 + str.glow * 0.45);
+        ctx.lineWidth = (4 + str.glow * 4.5) * invScale;
+        ctx.beginPath();
+        for (let i = 0; i <= 20; i++) {
+          const s = i / 20;
+          const disp = evalStringDisplacement(str, s);
+          const px = str.x1 + dx * s + nx * disp;
+          const py = str.y1 + dy * s + ny * disp;
+          if (i === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
       ctx.strokeStyle = str.glow > 0.3 ? '#fef3c7' : str.color;
-      ctx.globalAlpha = 0.55 + str.glow * 0.45;
-      ctx.lineWidth = (1.5 + str.glow * 1.4) * invScale;
+      ctx.globalAlpha = 0.58 + str.glow * 0.42;
+      ctx.lineWidth = (1.5 + str.glow * 1.2) * invScale;
       ctx.beginPath();
-      const segs = amp > 0.2 ? 18 : 2;
+      const segs = str.vibration > 0.005 ? 22 : 2;
       for (let i = 0; i <= segs; i++) {
         const s = i / segs;
-        const disp = amp > 0.2 ? Math.sin(s * Math.PI) * Math.cos(str.phase) * amp : 0;
+        const disp = str.vibration > 0.005 ? evalStringDisplacement(str, s) : 0;
         const px = str.x1 + dx * s + nx * disp;
         const py = str.y1 + dy * s + ny * disp;
         if (i === 0) ctx.moveTo(px, py);
@@ -825,30 +873,34 @@ export function initOrbitalPreview() {
       ctx.restore();
     }
 
-    // Shockwaves
+    // Crossing & Shockwave Ripples
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
     for (const sw of world.shockwaves) {
-      ctx.save();
       ctx.strokeStyle = sw.color;
-      ctx.globalAlpha = Math.max(0, sw.life / sw.maxLife) * 0.8;
+      ctx.globalAlpha = Math.max(0, sw.life / sw.maxLife) * 0.78;
       ctx.lineWidth = 1.8 * invScale;
       ctx.beginPath();
       ctx.arc(sw.x, sw.y, sw.r, 0, Math.PI * 2);
       ctx.stroke();
-      ctx.restore();
     }
+    ctx.restore();
 
     // Bodies
     for (const b of world.bodies) {
       const isStar = b.mass >= 250;
       if (isStar) {
-        const grad = ctx.createRadialGradient(b.x, b.y, b.r * 0.2, b.x, b.y, b.r * 2.5);
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
+        const grad = ctx.createRadialGradient(b.x, b.y, b.r * 0.2, b.x, b.y, b.r * 2.8);
         grad.addColorStop(0, '#fffbeb');
         grad.addColorStop(0.35, b.color);
         grad.addColorStop(1, 'rgba(226, 168, 75, 0)');
         ctx.fillStyle = grad;
         ctx.beginPath();
-        ctx.arc(b.x, b.y, b.r * 2.5, 0, Math.PI * 2);
+        ctx.arc(b.x, b.y, b.r * 2.8, 0, Math.PI * 2);
         ctx.fill();
+        ctx.restore();
       }
       ctx.fillStyle = b.color;
       ctx.beginPath();
@@ -863,7 +915,10 @@ export function initOrbitalPreview() {
     const dt = Math.min(0.035, Math.max(0.004, (now - lastTime) * 0.001));
     lastTime = now;
     if (!reducedMotionQuery.matches) {
-      world.step(dt);
+      const { stringEvents } = world.step(dt);
+      for (const ev of stringEvents) {
+        world.spawnCrossingRipple(ev.x, ev.y, ev.string.color);
+      }
     }
     render();
     if (!reducedMotionQuery.matches && inView) {

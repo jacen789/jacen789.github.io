@@ -48,6 +48,73 @@ export function createString({ id, x1, y1, x2, y2, color = '#7dd3fc' }) {
 }
 
 /**
+ * Compute acoustic pluck brightness in [0.15, 1.0] from fractional pluck point u in [0, 1].
+ * Plucking near an anchor endpoint excites bright metallic upper harmonics; center plucks are warm.
+ */
+export function computePluckBrightness(u) {
+  const clamped = Math.max(0.05, Math.min(0.95, Number(u) || 0.5));
+  const raw = 1 - Math.sin(Math.PI * clamped);
+  return Math.max(0.15, Math.min(1.0, 0.15 + raw * 0.85));
+}
+
+/**
+ * Evaluate 3-mode Fourier standing-wave displacement at normalized string coordinate s in [0, 1].
+ */
+export function evalStringDisplacement(str, s) {
+  if (!str || str.vibration <= 0.002) return 0;
+  const len = Math.max(1, stringLength(str));
+  const amp = str.vibration * Math.min(26, len * 0.088);
+  const u = Math.max(0.05, Math.min(0.95, str.pluckU ?? 0.5));
+
+  let sum = 0;
+  for (let n = 1; n <= 3; n++) {
+    const modeWeight = Math.sin(n * Math.PI * u) / (n * n);
+    sum += modeWeight * Math.sin(n * Math.PI * s) * Math.cos(n * str.phase);
+  }
+  return amp * sum;
+}
+
+export function pointToSegmentDist(px, py, x1, y1, x2, y2) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len2 = dx * dx + dy * dy;
+  if (len2 < 1e-9) return Math.hypot(px - x1, py - y1);
+  const t = Math.max(0, Math.min(1, ((px - x1) * dx + (py - y1) * dy) / len2));
+  return Math.hypot(px - (x1 + t * dx), py - (y1 + t * dy));
+}
+
+export function findStringEndpointNear(strings, wx, wy, maxDist = 16) {
+  let best = null;
+  let bestDist = maxDist;
+  for (const str of strings) {
+    const dA = Math.hypot(wx - str.x1, wy - str.y1);
+    if (dA < bestDist) {
+      bestDist = dA;
+      best = { string: str, end: 'a', dist: dA };
+    }
+    const dB = Math.hypot(wx - str.x2, wy - str.y2);
+    if (dB < bestDist) {
+      bestDist = dB;
+      best = { string: str, end: 'b', dist: dB };
+    }
+  }
+  return best;
+}
+
+export function findStringNear(strings, wx, wy, maxDist = 14) {
+  let best = null;
+  let bestDist = maxDist;
+  for (const str of strings) {
+    const d = pointToSegmentDist(wx, wy, str.x1, str.y1, str.x2, str.y2);
+    if (d < bestDist) {
+      bestDist = d;
+      best = { string: str, dist: d };
+    }
+  }
+  return best;
+}
+
+/**
  * Detect swept intersections between moving bodies' step paths and cosmic harp strings.
  */
 export function detectStringCrossings(
@@ -67,7 +134,6 @@ export function detectStringCrossings(
     const prev = prevPositions[i];
     if (!prev) continue;
 
-    // Skip zero-displacement steps
     const stepDist = Math.hypot(body.x - prev.x, body.y - prev.y);
     if (stepDist < 1e-6) continue;
 
@@ -86,6 +152,7 @@ export function detectStringCrossings(
       const massFactor = Math.min(1.4, 0.55 + Math.log10(Math.max(4, body.mass)) * 0.35);
       const speedFactor = Math.min(1.0, Math.max(0.18, speed / 340));
       const intensity = Math.min(1.0, 0.25 + speedFactor * massFactor * 0.65);
+      const brightness = computePluckBrightness(hit.u);
 
       str.vibration = Math.min(1.25, Math.max(str.vibration, intensity));
       str.glow = 1.0;
@@ -99,6 +166,7 @@ export function detectStringCrossings(
         u: hit.u,
         speed,
         intensity,
+        brightness,
       });
     }
   }
@@ -111,8 +179,8 @@ export function detectStringCrossings(
  */
 export function stepStrings(strings, absDt) {
   if (absDt <= 0) return;
-  const vibDecay = Math.exp(-absDt * 3.2);
-  const glowDecay = Math.exp(-absDt * 2.5);
+  const vibDecay = Math.exp(-absDt * 3.1);
+  const glowDecay = Math.exp(-absDt * 2.4);
 
   for (const str of strings) {
     const len = Math.max(60, stringLength(str));

@@ -11,8 +11,11 @@ import {
   predictOrbitPath,
 } from '../js/physics/integrator.js';
 import {
+  computePluckBrightness,
   createString,
   detectStringCrossings,
+  evalStringDisplacement,
+  findStringEndpointNear,
   segmentIntersection,
   stepStrings,
   stringLength,
@@ -21,6 +24,7 @@ import { computeEquipotentialContours } from '../js/physics/field.js';
 import { listPresets } from '../js/physics/presets.js';
 import { OrbitalWorld } from '../js/physics/world.js';
 import { ROOT_NOTES, SCALES, mapLengthToNote, mapRadiusToNote } from '../js/audio/scales.js';
+import { SynthEngine } from '../js/audio/synth-engine.js';
 import { decodeScene, encodeScene } from '../js/io/serializer.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -249,3 +253,167 @@ test('all orbital-synth and portal ES modules import cleanly in Node and satisfy
     assert.equal(rootAbsHrefRe.test(content), false, `${rel} must not use root-absolute href/src paths`);
   }
 });
+
+test('all 5 conservative presets hold < 1e-6 energy drift over 15s, distinct string pitches, and >= 12 crossings', () => {
+  const conservativeIds = ['laplace', 'figure8', 'binary', 'slingshot', 'lagrange'];
+  const presets = listPresets();
+
+  for (const id of conservativeIds) {
+    const preset = presets.find((p) => p.id === id);
+    assert.ok(preset, `Preset ${id} should exist`);
+    const world = new OrbitalWorld();
+    world.loadPreset(id);
+
+    const noteLabels = world.strings.map((s) =>
+      mapLengthToNote(stringLength(s), preset.scale, preset.root).label
+    );
+    const uniqueNotes = new Set(noteLabels);
+    assert.equal(
+      uniqueNotes.size,
+      noteLabels.length,
+      `Preset ${id} should assign distinct pitches to every string (got ${noteLabels.join(',')})`
+    );
+
+    let hits = 0;
+    let peri = 0;
+    let maxDrift = 0;
+    for (let i = 0; i < 900; i++) {
+      const ev = world.step(1 / 60);
+      hits += ev.stringEvents.length;
+      peri += ev.periEvents.length;
+      if (world.energyDrift > maxDrift) maxDrift = world.energyDrift;
+    }
+
+    assert.ok(maxDrift < 1e-6, `Preset ${id} max energy drift should be < 1e-6 (got ${maxDrift})`);
+    assert.ok(hits >= 12, `Preset ${id} should produce >= 12 crossings in 15s (got ${hits})`);
+    if (id === 'slingshot') {
+      assert.ok(peri >= 2, `Slingshot preset should trigger >= 2 periapsis chimes (got ${peri})`);
+    }
+  }
+});
+
+test('loadPreset pre-warms frame-zero orbital trails while keeping simTime=0 and energyDrift=0', () => {
+  const world = new OrbitalWorld();
+  world.loadPreset('laplace');
+  assert.equal(world.simTime, 0);
+  assert.equal(world.energyDrift, 0);
+
+  for (const body of world.bodies) {
+    if (!body.fixed) {
+      const trail = world.trails.get(body.id);
+      assert.ok(trail && trail.length >= 20, `Body ${body.id} should have >= 20 pre-warmed trail points`);
+    }
+  }
+});
+
+test('3-mode Fourier string displacement is asymmetric for edge plucks and computePluckBrightness scales edge>center', () => {
+  const str = createString({ id: 1, x1: 0, y1: 0, x2: 200, y2: 0 });
+  str.vibration = 1.0;
+  str.phase = 0.35;
+  str.pluckU = 0.18;
+
+  const leftDisp = evalStringDisplacement(str, 0.2);
+  const rightDisp = evalStringDisplacement(str, 0.8);
+  assert.ok(Math.abs(leftDisp - rightDisp) > 0.5, 'Off-center pluck should excite asymmetric 2nd/3rd harmonics');
+
+  const edgeBright = computePluckBrightness(0.08);
+  const centerBright = computePluckBrightness(0.5);
+  assert.ok(edgeBright > centerBright + 0.4, `Edge pluck (${edgeBright}) must be brighter than center (${centerBright})`);
+});
+
+test('findStringEndpointNear locates pins and moveStringEndpoint tunes string geometry cleanly', () => {
+  const world = new OrbitalWorld();
+  const s = world.addString({ x1: -100, y1: 20, x2: 120, y2: 20 }, { recordUndo: false });
+  const hitA = findStringEndpointNear(world.strings, -94, 24, 16);
+  assert.ok(hitA && hitA.string.id === s.id && hitA.end === 'a');
+
+  const hitB = findStringEndpointNear(world.strings, 118, 16, 16);
+  assert.ok(hitB && hitB.string.id === s.id && hitB.end === 'b');
+  assert.equal(findStringEndpointNear(world.strings, 0, 120, 16), null);
+
+  world.moveStringEndpoint(s.id, 'b', 40, 20);
+  assert.equal(Math.round(stringLength(s)), 140);
+});
+
+test('SynthEngine disconnects every temporary audio graph node when voices end (zero leaked nodes)', () => {
+  const nodes = [];
+  const trackNode = (extra = {}) => {
+    const node = {
+      connectedCount: 0,
+      disconnected: false,
+      connect() {
+        this.connectedCount++;
+      },
+      disconnect() {
+        this.disconnected = true;
+      },
+      ...extra,
+    };
+    nodes.push(node);
+    return node;
+  };
+
+  const makeParam = () => ({
+    value: 0,
+    setValueAtTime() {},
+    linearRampToValueAtTime() {},
+    exponentialRampToValueAtTime() {},
+    setTargetAtTime() {},
+  });
+
+  const oscs = [];
+  const mockCtx = {
+    state: 'running',
+    currentTime: 0,
+    sampleRate: 44100,
+    destination: trackNode(),
+    createGain: () => trackNode({ gain: makeParam() }),
+    createBiquadFilter: () => trackNode({ type: 'lowpass', Q: makeParam(), frequency: makeParam() }),
+    createStereoPanner: () => trackNode({ pan: makeParam() }),
+    createDynamicsCompressor: () =>
+      trackNode({ threshold: makeParam(), knee: makeParam(), ratio: makeParam(), attack: makeParam(), release: makeParam() }),
+    createAnalyser: () => trackNode({ fftSize: 256, smoothingTimeConstant: 0.8 }),
+    createConvolver: () => trackNode({ buffer: null }),
+    createDelay: () => trackNode({ delayTime: makeParam() }),
+    createChannelMerger: () => trackNode(),
+    createBuffer: (_ch, len) => ({ getChannelData: () => new Float32Array(len) }),
+    createBufferSource: () => trackNode({ buffer: null, start() {}, stop() {} }),
+    createOscillator: () => {
+      const osc = trackNode({
+        type: 'sine',
+        frequency: makeParam(),
+        detune: makeParam(),
+        start() {},
+        stop() {},
+        onended: null,
+      });
+      oscs.push(osc);
+      return osc;
+    },
+  };
+
+  const synth = new SynthEngine();
+  synth.ctx = mockCtx;
+  synth._buildMasterBus();
+  const busNodeCount = nodes.length;
+
+  for (const timbre of ['harp', 'bell', 'pluck', 'pad']) {
+    synth.setTimbre(timbre);
+    synth.playStringPluck({ freq: 440, intensity: 0.8, pan: 0.2, brightness: 0.85 });
+  }
+  synth.playPeriapsisChime({ freq: 880, intensity: 0.5, pan: -0.2 });
+  synth.playMergerChord({ freq: 220, pan: 0 });
+
+  assert.equal(synth.activeVoices, 6);
+  for (const osc of oscs) {
+    if (typeof osc.onended === 'function') osc.onended();
+  }
+  assert.equal(synth.activeVoices, 0);
+
+  const voiceNodes = nodes.slice(busNodeCount);
+  assert.ok(voiceNodes.length >= 20);
+  for (const n of voiceNodes) {
+    assert.equal(n.disconnected, true, 'Every temporary voice node must disconnect onended');
+  }
+});
+
