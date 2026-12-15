@@ -1,14 +1,21 @@
 import {
   AI_STANCES,
+  ARENA_BASES,
   ARENA_BUSHES,
+  ARENA_FOUNTAINS,
+  ARENA_OBSTACLES,
   CANVAS_H,
   CANVAS_W,
   CONTROL_TUNING,
+  CORE_MODULES,
   DEFAULT_HERO_IDX,
+  ENERGY_ORB_CONFIG,
   HEAD_R,
   HERO_ROSTER,
   MAX_ARENA_SNAKES,
   MAX_SNAKE_LENGTH,
+  MECHA_PICKUP_TYPES,
+  MOBA_BUFF_CONFIG,
   RAINBOW,
   SKILL_CONFIG,
   SKILL_TYPES,
@@ -31,12 +38,14 @@ import {
   getSnakeTier,
   stepBotUltWindup,
   stepSnakeTurnAndMove,
+  stepUnitDash,
 } from './unit.js';
 import {
   checkGraze,
   growSnake,
   healSnake,
   resolveSnakeCollision,
+  respawnHumanSnake,
   syncSnakeMaxHp,
 } from './combat.js';
 import { stepBarrageArrows, stepSniperBeams } from './projectiles.js';
@@ -56,12 +65,20 @@ import {
   stepSnakeSkillTimers,
 } from './skills.js';
 import {
+  getTeamBase,
+  initArenaNeutrals,
+  initArenaStructures,
+  stepStructuresAndNeutrals,
+} from './objectives.js';
+import {
   isPointOccupied as isPointOccupiedImpl,
   pickPointAroundAnchor as pickPointAroundAnchorImpl,
   pickPointInWorld as pickPointInWorldImpl,
   pickSafeSpawn as pickSafeSpawnImpl,
   resolveMeteorImpact as resolveMeteorImpactImpl,
+  spawnAmbientEnergyOrb as spawnAmbientEnergyOrbImpl,
   spawnBoostRing as spawnBoostRingImpl,
+  spawnDeathOrbs as spawnDeathOrbsImpl,
   spawnPortals as spawnPortalsImpl,
   stepWorldVFX,
   triggerMeteorDrop as triggerMeteorDropImpl,
@@ -99,6 +116,7 @@ export class SimulationWorld {
 
     this.preferredHeroIdx = DEFAULT_HERO_IDX;
     this.preferredTeam = TEAM_BLUE;
+    this.preferredCoreMod = 0;
     this.localPlayerName = '我';
 
     this.simTime = 0;
@@ -116,6 +134,12 @@ export class SimulationWorld {
     this.boostRings = [];
     this.portals = [];
     this.bushes = ARENA_BUSHES;
+    this.obstacles = ARENA_OBSTACLES;
+    this.bases = ARENA_BASES;
+    this.fountains = ARENA_FOUNTAINS;
+    this.structures = [];
+    this.neutrals = [];
+    this.energyOrbs = [];
     this.blazeZones = [];
     this.decoys = [];
     this.barrageArrows = [];
@@ -124,6 +148,7 @@ export class SimulationWorld {
     this._meteorTimer = SKILL_CONFIG.meteorInterval;
     this._passiveGrowthAcc = 0;
     this._worldMaintainCd = 0;
+    this._orbSpawnCd = ENERGY_ORB_CONFIG.respawnInterval || 3.5;
     this._steerTick = 0;
     this._aiPruneAcc = 0;
     this.segGrid = new SpatialGrid(160);
@@ -152,6 +177,8 @@ export class SimulationWorld {
     this.shockwaves = [];
     this.vfxArcs = [];
     this.slashArcs = [];
+    this.afterimages = [];
+    this.castFlares = [];
     this.popups = [];
     this.banner = null;
     this.shakeMag = 0;
@@ -356,8 +383,43 @@ export class SimulationWorld {
     }
   }
 
-  destroyDecoy(idx, color = '#818cf8', excludeSnakeId = null) {
+  destroyDecoy(idx, color = '#38bdf8', excludeSnakeId = null) {
     return destroyDecoyImpl(this, idx, color, excludeSnakeId);
+  }
+
+  addAfterimage(snake, life = 0.24) {
+    if (!snake || !Number.isFinite(snake.x) || !Number.isFinite(snake.y)) return null;
+    if (!this.afterimages) this.afterimages = [];
+    const af = {
+      x: snake.x,
+      y: snake.y,
+      angle: snake.angle || 0,
+      heroIdx: snake.heroIdx ?? DEFAULT_HERO_IDX,
+      team: snake.team ?? TEAM_BLUE,
+      color: snake.skin?.main || '#38bdf8',
+      life,
+      maxLife: life,
+    };
+    this.afterimages.push(af);
+    if (this.afterimages.length > 36) this.afterimages.shift();
+    return af;
+  }
+
+  addCastFlare(x, y, color = '#38bdf8', angle = null, kind = 'burst', life = 0.28) {
+    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+    if (!this.castFlares) this.castFlares = [];
+    const cf = {
+      x,
+      y,
+      color,
+      angle: Number.isFinite(angle) ? angle : null,
+      kind,
+      life,
+      maxLife: life,
+    };
+    this.castFlares.push(cf);
+    if (this.castFlares.length > 24) this.castFlares.shift();
+    return cf;
   }
 
   detonateBlazeMine(z) {
@@ -369,9 +431,12 @@ export class SimulationWorld {
   }
 
   triggerBasicAttack(snake = this.getLocalSnake(), aimAngle = null) {
-    if (!snake || this.state !== 'playing') return false;
+    if (!snake || snake.dead || this.state !== 'playing') return false;
+    if (snake.input && aimAngle !== undefined) {
+      snake.input.attackAimAngle = Number.isFinite(aimAngle) ? aimAngle : null;
+    }
     if ((snake.attackCd || 0) <= 0) {
-      return performBasicAttack(this, snake, aimAngle);
+      return performBasicAttack(this, snake, Number.isFinite(aimAngle) ? aimAngle : (snake.input?.attackAimAngle ?? null));
     }
     if (snake.input) {
       snake.input.attackQueued = true;
@@ -379,12 +444,33 @@ export class SimulationWorld {
     return false;
   }
 
-  setBasicAttackHold(held, snake = this.getLocalSnake()) {
+  setBasicAttackHold(held, snake = this.getLocalSnake(), aimAngle = null) {
     if (!snake?.input) return;
     snake.input.attackHeld = Boolean(held);
-    if (held && this.state === 'playing' && (snake.attackCd || 0) <= 0) {
-      performBasicAttack(this, snake);
+    if (Number.isFinite(aimAngle)) {
+      snake.input.attackAimAngle = aimAngle;
+    } else if (!held) {
+      snake.input.attackAimAngle = null;
     }
+    if (held && !snake.dead && this.state === 'playing' && (snake.attackCd || 0) <= 0) {
+      performBasicAttack(this, snake, snake.input.attackAimAngle ?? null);
+    }
+  }
+
+  getFountainSpawnPoint(team, slotIndex = 0) {
+    const t = team === 1 ? 1 : 0;
+    const f = ARENA_FOUNTAINS?.[t] || ARENA_FOUNTAINS?.[0] || {
+      x: t === 1 ? WORLD_W - 200 : 200,
+      y: t === 1 ? 200 : WORLD_H - 200,
+      r: 140,
+    };
+    const centerAng = Math.atan2(WORLD_H * 0.5 - f.y, WORLD_W * 0.5 - f.x);
+    const fan = ((slotIndex % 5) - 2) * 0.34;
+    const rad = slotIndex === 0 ? 44 : 48 + (slotIndex % 2) * 30;
+    const minB = HEAD_R + 18;
+    const x = clamp(f.x + Math.cos(centerAng + fan) * rad, minB, WORLD_W - minB);
+    const y = clamp(f.y + Math.sin(centerAng + fan) * rad, minB, WORLD_H - minB);
+    return { x, y, angle: centerAng };
   }
 
   _resetMatchState() {
@@ -402,6 +488,12 @@ export class SimulationWorld {
     this.boostRings = [];
     this.portals = [];
     this.bushes = ARENA_BUSHES;
+    this.obstacles = ARENA_OBSTACLES;
+    this.bases = ARENA_BASES;
+    this.fountains = ARENA_FOUNTAINS;
+    initArenaStructures(this);
+    initArenaNeutrals(this);
+    this.energyOrbs = [];
     this.blazeZones = [];
     this.decoys = [];
     this.barrageArrows = [];
@@ -410,6 +502,7 @@ export class SimulationWorld {
     this._meteorTimer = SKILL_CONFIG.meteorInterval;
     this._passiveGrowthAcc = 0;
     this._worldMaintainCd = 0;
+    this._orbSpawnCd = ENERGY_ORB_CONFIG.respawnInterval || 3.5;
     this._steerTick = 0;
     this._aiPruneAcc = 0;
     this.segGrid?.clear();
@@ -428,6 +521,8 @@ export class SimulationWorld {
     this.shockwaves = [];
     this.vfxArcs = [];
     this.slashArcs = [];
+    this.afterimages = [];
+    this.castFlares = [];
     this.popups = [];
     this.banner = null;
     this.shakeMag = 0;
@@ -435,11 +530,12 @@ export class SimulationWorld {
     this.drainEvents();
   }
 
-  startSolo({ heroIdx = this.preferredHeroIdx, team = this.preferredTeam, aiEnabled = false, name = this.localPlayerName, winKills = WIN_KILLS } = {}) {
+  startSolo({ heroIdx = this.preferredHeroIdx, team = this.preferredTeam, coreMod = this.preferredCoreMod, aiEnabled = false, name = this.localPlayerName, winKills = WIN_KILLS } = {}) {
     this.duelMode = false;
     this.winKills = Number.isInteger(winKills) && winKills >= 5 ? winKills : WIN_KILLS;
     this.preferredHeroIdx = heroIdx;
     this.preferredTeam = team === 1 ? 1 : 0;
+    this.preferredCoreMod = Number.isInteger(coreMod) ? coreMod : (this.preferredCoreMod || 0);
     this.localPlayerName = name || '我';
     this.aiEnabled = Boolean(aiEnabled);
     this.usedAIThisRun = Boolean(aiEnabled);
@@ -447,6 +543,7 @@ export class SimulationWorld {
     this._resetMatchState();
     this.localSnakeId = 'player_0';
 
+    const spawn = this.getFountainSpawnPoint(this.preferredTeam, 0);
     const local = createSnake({
       id: this.localSnakeId,
       kind: 'local',
@@ -454,15 +551,17 @@ export class SimulationWorld {
       name: this.localPlayerName,
       team: this.preferredTeam,
       heroIdx: this.preferredHeroIdx,
-      x: WORLD_W * 0.5,
-      y: WORLD_H * 0.5,
-      angle: 0,
+      coreMod: this.preferredCoreMod,
+      x: spawn.x,
+      y: spawn.y,
+      angle: spawn.angle,
       length: 5,
     });
     syncSnakeMaxHp(local, true);
     this.snakes.push(local);
 
-    for (let i = 0; i < 6; i++) this.spawnBoostRing(true);
+    for (let i = 0; i < 2; i++) this.spawnBoostRing(true);
+    for (let i = 0; i < (ENERGY_ORB_CONFIG.maxAmbient || 6); i++) this.spawnAmbientEnergyOrb(true);
     this.spawnPortals();
     this.syncArenaRoster();
     this.snapCameraToLocal();
@@ -482,17 +581,14 @@ export class SimulationWorld {
     this._resetMatchState();
     const list = Array.isArray(players) && players.length > 0
       ? players
-      : [{ id: 0, name: this.localPlayerName, heroIdx: this.preferredHeroIdx, team: TEAM_BLUE }];
+      : [{ id: 0, name: this.localPlayerName, heroIdx: this.preferredHeroIdx, team: TEAM_BLUE, coreMod: this.preferredCoreMod }];
 
     const blueList = list.filter((p) => (p.team === 1 ? 1 : 0) === 0);
     const redList = list.filter((p) => (p.team === 1 ? 1 : 0) === 1);
 
     const placeSide = (sideList, team) => {
-      const count = sideList.length;
-      const baseX = team === 0 ? WORLD_W * 0.5 - 350 : WORLD_W * 0.5 + 350;
-      const angle = team === 0 ? 0 : Math.PI;
       sideList.forEach((p, idx) => {
-        const y = clamp(WORLD_H * 0.5 + (idx - (count - 1) * 0.5) * 160, 220, WORLD_H - 220);
+        const spawn = this.getFountainSpawnPoint(team, idx);
         const isLocal = p.id === localPlayerId;
         const id = isLocal ? `player_${p.id}` : `remote_${p.id}`;
         if (isLocal) this.localSnakeId = id;
@@ -503,9 +599,10 @@ export class SimulationWorld {
           name: p.name || `玩家 ${p.id + 1}`,
           team,
           heroIdx: Number.isInteger(p.heroIdx) ? p.heroIdx : (p.color ?? DEFAULT_HERO_IDX),
-          x: baseX,
-          y,
-          angle,
+          coreMod: Number.isInteger(p.coreMod) ? p.coreMod : (isLocal ? (this.preferredCoreMod || 0) : 0),
+          x: spawn.x,
+          y: spawn.y,
+          angle: spawn.angle,
           length: 5,
         });
         syncSnakeMaxHp(sn, true);
@@ -516,7 +613,8 @@ export class SimulationWorld {
     placeSide(blueList, 0);
     placeSide(redList, 1);
 
-    for (let i = 0; i < 6; i++) this.spawnBoostRing(true);
+    for (let i = 0; i < 2; i++) this.spawnBoostRing(true);
+    for (let i = 0; i < (ENERGY_ORB_CONFIG.maxAmbient || 6); i++) this.spawnAmbientEnergyOrb(true);
     this.spawnPortals();
     this.syncArenaRoster();
     this.snapCameraToLocal();
@@ -530,9 +628,11 @@ export class SimulationWorld {
     const fallbackIdx = (local?.heroIdx ?? 0) === 1 ? 0 : 1;
     const rIdx = Number.isInteger(heroIdx) ? ((heroIdx % HERO_ROSTER.length) + HERO_ROSTER.length) % HERO_ROSTER.length : fallbackIdx;
     const resolvedTeam = Number.isInteger(team) ? (team === 1 ? 1 : 0) : TEAM_RED;
-    const spawnX = Number.isFinite(x) ? x : (resolvedTeam === 0 ? WORLD_W * 0.5 - 350 : WORLD_W * 0.5 + 350);
-    const spawnY = Number.isFinite(y) ? y : WORLD_H * 0.5;
-    const spawnAng = Number.isFinite(angle) ? angle : (resolvedTeam === 0 ? 0 : Math.PI);
+    const teamHumans = this.snakes.filter((s) => s.kind !== 'bot' && s.team === resolvedTeam).length;
+    const fallbackSpawn = this.getFountainSpawnPoint(resolvedTeam, teamHumans);
+    const spawnX = Number.isFinite(x) ? x : fallbackSpawn.x;
+    const spawnY = Number.isFinite(y) ? y : fallbackSpawn.y;
+    const spawnAng = Number.isFinite(angle) ? angle : fallbackSpawn.angle;
 
     const sn = createSnake({
       id: `remote_${playerId}`,
@@ -585,6 +685,10 @@ export class SimulationWorld {
     }
 
     const activeByKey = new Map();
+    const teamSlotCount = [
+      humans.filter((h) => h.team === 0).length,
+      humans.filter((h) => h.team === 1).length,
+    ];
     this.snakes = this.snakes.filter((sn) => {
       if (sn.kind !== 'bot') return true;
       const k = `${sn.team}:${sn.heroIdx}`;
@@ -592,6 +696,7 @@ export class SimulationWorld {
       const have = activeByKey.get(k) || 0;
       if (have >= need) return false;
       activeByKey.set(k, have + 1);
+      teamSlotCount[sn.team === 1 ? 1 : 0] += 1;
       return true;
     });
 
@@ -610,12 +715,15 @@ export class SimulationWorld {
       const need = neededByKey.get(k) || 0;
       if (have >= need) continue;
       activeByKey.set(k, have + 1);
-      const pt = this.pickPointInWorld(180, HEAD_R + 10, 520) || this.pickPointInWorld(140, HEAD_R + 10, 320);
-      if (pt) {
-        this.snakes.push(this._createBot(pt.x, pt.y, b.heroIdx, b.team));
-      } else {
-        this.queueBotRespawn(b.heroIdx, b.team, 0.5);
-      }
+      const tIdx = b.team === 1 ? 1 : 0;
+      const slotIdx = teamSlotCount[tIdx]++;
+      const pt = this.getFountainSpawnPoint(b.team, slotIdx);
+      const bot = this._createBot(pt.x, pt.y, b.heroIdx, b.team);
+      bot.angle = pt.angle;
+      bot.targetAngle = pt.angle;
+      bot.dirX = Math.cos(pt.angle);
+      bot.dirY = Math.sin(pt.angle);
+      this.snakes.push(bot);
     }
   }
 
@@ -653,10 +761,8 @@ export class SimulationWorld {
     return bot;
   }
 
-  queueBotRespawn(heroIdx, team, delaySec = 3.0, retainLen = 5) {
-    const pt = this.pickPointAroundAnchor(680, 1180, HEAD_R + 10) ||
-      this.pickPointInWorld(140, HEAD_R + 10, 420) ||
-      { x: WORLD_W * 0.5, y: WORLD_H * 0.5 };
+  queueBotRespawn(heroIdx, team, delaySec = 4.5, retainLen = 5) {
+    const pt = this.getFountainSpawnPoint(team, this.pendingSpawns.length + 1);
     this.pendingSpawns.push({
       x: pt.x,
       y: pt.y,
@@ -678,13 +784,13 @@ export class SimulationWorld {
   }
 
   isSnakeStealthedFrom(snake, viewerTeam) {
-    if (!snake || (snake.team ?? TEAM_RED) === viewerTeam) return false;
+    if (!snake || snake.dead || (snake.team ?? TEAM_RED) === viewerTeam) return false;
     const bush = this.isSnakeInBush(snake);
     if (!bush) return false;
     if ((snake.combatDelay || 0) >= 1.5) return false;
     const revealR2 = (bush.r + 75) * (bush.r + 75);
     for (const s of this.snakes) {
-      if (!s || (s.team ?? TEAM_RED) !== viewerTeam) continue;
+      if (!s || s.dead || (s.team ?? TEAM_RED) !== viewerTeam) continue;
       const bdx = s.x - bush.x;
       const bdy = s.y - bush.y;
       if (bdx * bdx + bdy * bdy <= revealR2) return false;
@@ -735,19 +841,17 @@ export class SimulationWorld {
     if (!deferVictoryCheck) this.checkTeamVictory();
   }
 
-  checkTeamVictory() {
-    if (this.duelMode || this.state !== 'playing') return false;
-    const winTarget = this.winKills || WIN_KILLS;
-    const b = this.teamKills[0] || 0;
-    const r = this.teamKills[1] || 0;
-    if (Math.max(b, r) < winTarget) return false;
-    const winTeam = b >= r ? TEAM_BLUE : TEAM_RED;
-    const winName = winTeam === TEAM_BLUE ? '蓝队' : '红队';
+  triggerBaseVictory(winTeam) {
+    if (this.state === 'gameover') return false;
+    const resolvedWin = winTeam === TEAM_RED ? TEAM_RED : TEAM_BLUE;
+    const winName = resolvedWin === TEAM_BLUE ? '蓝方' : '红方';
     const localTeam = this.getLocalSnake()?.team ?? this.preferredTeam;
-    this.winnerTeam = winTeam;
-    this.gameoverReason = `${winName}率先达成 ${winTarget} 击杀，夺取胜利！`;
-    this.gameoverVictory = winTeam === localTeam;
+    this.winnerTeam = resolvedWin;
+    this.gameoverReason = `${winName}摧毁敌方基地水晶，夺取胜利！`;
+    this.gameoverVictory = resolvedWin === localTeam;
     this.state = 'gameover';
+    this.barrageArrows = [];
+    this.sniperBeams = [];
     this.pushSound(this.gameoverVictory ? 'victory' : 'gameover');
     this.pushVibrate(this.gameoverVictory ? [25, 25, 50] : [45, 30, 60]);
     this.pushShake(12, 0.4);
@@ -755,8 +859,21 @@ export class SimulationWorld {
     return true;
   }
 
+  checkTeamVictory() {
+    if (this.state !== 'playing') return false;
+    const blueBase = getTeamBase(this, TEAM_BLUE);
+    const redBase = getTeamBase(this, TEAM_RED);
+    if (redBase && (redBase.destroyed || redBase.hp <= 0)) {
+      return this.triggerBaseVictory(TEAM_BLUE);
+    }
+    if (blueBase && (blueBase.destroyed || blueBase.hp <= 0)) {
+      return this.triggerBaseVictory(TEAM_RED);
+    }
+    return false;
+  }
+
   requestSkill(snake, slot = 2, aimAngle = null) {
-    if (!snake || this.state !== 'playing') return false;
+    if (!snake || snake.dead || this.state !== 'playing') return false;
     const s = slot === 0 || slot === 1 || slot === 2 ? slot : 2;
     if (activateHeroSkill(this, snake, s, aimAngle)) {
       this.uiDirty = true;
@@ -765,6 +882,9 @@ export class SimulationWorld {
     const curCd = snake.skillCooldowns[s] || 0;
     if (curCd <= CONTROL_TUNING.phaseBuffer) {
       snake.skillBuffers[s] = CONTROL_TUNING.phaseBuffer;
+      if (snake.skillBufferAims) {
+        snake.skillBufferAims[s] = Number.isFinite(aimAngle) ? aimAngle : null;
+      }
     } else {
       snake.skillDeniedTimers[s] = 0.25;
     }
@@ -777,7 +897,7 @@ export class SimulationWorld {
   }
 
   requestRecover(snake) {
-    if (!snake || this.state !== 'playing') return false;
+    if (!snake || snake.dead || this.state !== 'playing') return false;
     if (activateRecover(this, snake)) {
       this.uiDirty = true;
       return true;
@@ -805,6 +925,14 @@ export class SimulationWorld {
 
   spawnBoostRing(initial = false) {
     return spawnBoostRingImpl(this, initial);
+  }
+
+  spawnAmbientEnergyOrb(initial = false) {
+    return spawnAmbientEnergyOrbImpl(this, initial);
+  }
+
+  spawnDeathOrbs(x, y, victimHeroIdx = -1) {
+    return spawnDeathOrbsImpl(this, x, y, victimHeroIdx);
   }
 
   spawnPortals() {
@@ -954,7 +1082,7 @@ export class SimulationWorld {
     let poolIdx = 0;
     for (let i = 0; i < snakes.length; i++) {
       const sn = snakes[i];
-      if (!sn || !sn.body || sn.body.length === 0) {
+      if (!sn || sn.dead || !sn.body || sn.body.length === 0) {
         if (sn) {
           sn._minX = Infinity;
           sn._maxX = -Infinity;
@@ -1017,12 +1145,6 @@ export class SimulationWorld {
         this.meteorEvent = null;
         this.resolveMeteorImpact(ev);
       }
-    } else {
-      this._meteorTimer -= dt;
-      if (this._meteorTimer <= 0) {
-        this._meteorTimer = SKILL_CONFIG.meteorInterval;
-        this.triggerMeteorDrop();
-      }
     }
 
     if (this.comboTimer > 0) {
@@ -1068,17 +1190,33 @@ export class SimulationWorld {
       const snake = snapshot[sIdx];
       if (!this.snakes.includes(snake) || this.state !== 'playing') continue;
 
+      if (snake.dead) {
+        snake.respawnTimer = Math.max(0, (snake.respawnTimer || 0) - dt);
+        if (snake.respawnTimer === 0) {
+          respawnHumanSnake(this, snake, '');
+          this.leaderboardDirty = true;
+        }
+        continue;
+      }
+
       const frostFx = getFrostEffect(this, snake);
-      const cdRate =
+      const coolantMult = (snake.coolantTimer || 0) > 0 ? (MECHA_PICKUP_TYPES.coolant.cdRateMult || 1.4) : 1;
+      const blueBuffMult = (snake.blueBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG?.blueCdRateMult || 1.35) : 1;
+      const maxCdRate = MOBA_BUFF_CONFIG?.maxCdRate || 2.4;
+      const cdRate = Math.min(
+        maxCdRate,
         (frostFx.frosted ? Math.max(0.35, 1 - (frostFx.cdSlow || 0.35)) : 1) *
-        ((snake.frenzyTimer || 0) > 0 ? (SKILL_CONFIG.frenzyCdRate || 1.6) : 1) *
-        (snake.kind === 'bot' && (snake.greedTimer || 0) > 0 ? SKILL_CONFIG.greedAiCdRate : 1);
+          ((snake.frenzyTimer || 0) > 0 ? (SKILL_CONFIG.frenzyCdRate || 1.6) : 1) *
+          coolantMult *
+          blueBuffMult *
+          (snake.kind === 'bot' && (snake.greedTimer || 0) > 0 ? SKILL_CONFIG.greedAiCdRate : 1)
+      );
 
       let botPlan = null;
       if (snake.kind === 'bot') {
         snake.skillCooldowns[0] = Math.max(0, (snake.skillCooldowns[0] || 0) - dt * cdRate);
         snake.skillCooldowns[1] = Math.max(0, (snake.skillCooldowns[1] || 0) - dt * cdRate);
-        snake.recoverCd = Math.max(0, (snake.recoverCd || 0) - dt);
+        snake.recoverCd = Math.max(0, (snake.recoverCd || 0) - dt * coolantMult);
         botPlan = this.ai.decideForSnake(this, snake, {
           recomputeSteer: ((this._steerTick + sIdx) & 1) === 0,
         });
@@ -1092,6 +1230,9 @@ export class SimulationWorld {
           snake.skillCooldowns[slot] = Math.max(0, prev - dt * cdRate);
           if (prev > 0 && snake.skillCooldowns[slot] === 0) {
             snake.skillReadyTimers[slot] = 1.1;
+            if (snake.id === this.localSnakeId) {
+              this.pushSound('skillReady');
+            }
             if (slot === 2 && snake.kind === 'remote') {
               this.pushNetFx('phaseReady', snake.playerId, snake.x, snake.y);
             }
@@ -1100,7 +1241,7 @@ export class SimulationWorld {
           snake.skillDeniedTimers[slot] = Math.max(0, (snake.skillDeniedTimers[slot] || 0) - dt);
         }
         const prevRec = snake.recoverCd || 0;
-        snake.recoverCd = Math.max(0, prevRec - dt);
+        snake.recoverCd = Math.max(0, prevRec - dt * coolantMult);
         if (prevRec > 0 && snake.recoverCd === 0) {
           snake.recoverReadyTimer = 1.1;
         }
@@ -1192,31 +1333,40 @@ export class SimulationWorld {
         moveThrottle = Number.isFinite(snake.moveThrottle) ? snake.moveThrottle : 0;
         for (let slot = 0; slot < 3; slot++) {
           if (snake.skillBuffers[slot] > 0 && snake.skillCooldowns[slot] <= 0) {
-            activateHeroSkill(this, snake, slot);
+            const bufAim = snake.skillBufferAims?.[slot] ?? null;
+            activateHeroSkill(this, snake, slot, bufAim);
           }
           snake.skillBuffers[slot] = Math.max(0, (snake.skillBuffers[slot] || 0) - dt);
+          if (snake.skillBuffers[slot] === 0 && snake.skillBufferAims) {
+            snake.skillBufferAims[slot] = null;
+          }
         }
         if ((snake.input?.attackHeld || snake.input?.attackQueued) && (snake.attackCd || 0) <= 0) {
+          const aaAim = snake.input?.attackAimAngle ?? null;
           if (snake.input) snake.input.attackQueued = false;
-          performBasicAttack(this, snake);
+          performBasicAttack(this, snake, aaAim);
         }
       }
 
       if (!this.snakes.includes(snake) || this.state !== 'playing') continue;
 
-      stepSnakeTurnAndMove(snake, dt, baseSpeed, frostFx, desiredAngle, moveThrottle);
+      stepUnitDash(this, snake, dt);
+      stepSnakeTurnAndMove(snake, dt, baseSpeed, frostFx, desiredAngle, moveThrottle, this.structures);
       collectWorldPickups(this, snake);
       if (snake.kind !== 'bot') checkGraze(this, snake, dt);
       resolveSnakeCollision(this, snake);
       if (this.state !== 'playing') return;
     }
 
+    stepStructuresAndNeutrals(this, dt);
+    if (this.state !== 'playing') return;
+
     this._passiveGrowthAcc += dt;
-    const pInt = SKILL_CONFIG.passiveGrowthInterval || 3.0;
+    const pInt = SKILL_CONFIG.passiveGrowthInterval || 4.5;
     if (this._passiveGrowthAcc >= pInt) {
       this._passiveGrowthAcc -= pInt;
       for (const sn of this.snakes) {
-        growSnake(this, sn, 1, 2);
+        if (sn && !sn.dead) growSnake(this, sn, 1, 2);
       }
     }
 
@@ -1229,10 +1379,15 @@ export class SimulationWorld {
     this._worldMaintainCd -= dt;
     if (this._worldMaintainCd <= 0) {
       this._worldMaintainCd = 0.4;
-      while (this.boostRings.length < 6) {
+      while (this.boostRings.length < 4) {
         const prevLen = this.boostRings.length;
         this.spawnBoostRing(false);
         if (this.boostRings.length === prevLen) break;
+      }
+      this._orbSpawnCd = (this._orbSpawnCd ?? 0) - 0.4;
+      if (this._orbSpawnCd <= 0) {
+        this._orbSpawnCd = ENERGY_ORB_CONFIG.respawnInterval || 3.5;
+        this.spawnAmbientEnergyOrb(false);
       }
     }
 
@@ -1283,7 +1438,8 @@ export class SimulationWorld {
         level: tier.level,
         majorTier: tier.majorTier,
         shortTier: tier.shortTier,
-        alive: this.state !== 'gameover',
+        alive: this.state !== 'gameover' && !sn.dead,
+        respawnTimer: sn.dead ? Number((sn.respawnTimer || 0).toFixed(1)) : 0,
         mvpBadge: '',
       };
       item.mvpScore = computeMvp(item);

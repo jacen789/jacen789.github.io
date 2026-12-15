@@ -1,5 +1,7 @@
+import { ROLE_BASIC_ATTACK } from '../core/constants.js';
 import { normalizeAngle } from '../core/math.js';
 import { findAutoAimAngle, getSkillAimSpec } from '../engine/skills.js';
+import { isSnakeIntangible } from '../engine/unit.js';
 import { roundRectPath } from './entities.js';
 
 export function drawBlazeZones(ctx, zones, world, myTeam, inView, sprites, elapsed = 0) {
@@ -85,37 +87,40 @@ export function drawSlashArcs(ctx, slashArcs, inView) {
     const maxLife = sa.maxLife || 0.22;
     const t = Math.max(0, Math.min(1, sa.life / maxLife));
     const prog = 1 - t;
-    const r = (sa.radius || 175) * (0.78 + 0.24 * prog);
+    const r = (sa.radius || 175) * (0.76 + 0.26 * Math.min(1, prog * 1.4));
     const half = (sa.spread || 1.92) * 0.5;
     const a0 = sa.angle - half;
-    const a1 = sa.angle + half;
+    const span = half * 2;
+    const sweepStart = a0 + span * Math.max(0, prog * 0.52 - 0.14);
+    const sweepEnd = a0 + span * Math.min(1, 0.28 + prog * 1.12);
+    if (sweepEnd <= sweepStart + 0.04) continue;
     const col = sa.empowered ? '#fde047' : (sa.color || '#fb923c');
 
     ctx.save();
     ctx.translate(sa.x, sa.y);
     // Soft swept crescent fill
-    ctx.globalAlpha = t * (sa.empowered ? 0.26 : 0.18);
+    ctx.globalAlpha = t * (sa.empowered ? 0.28 : 0.2);
     ctx.fillStyle = col;
     ctx.beginPath();
-    ctx.arc(0, 0, r, a0, a1);
-    ctx.arc(0, 0, r * 0.62, a1, a0, true);
+    ctx.arc(0, 0, r, sweepStart, sweepEnd);
+    ctx.arc(0, 0, r * 0.62, sweepEnd, sweepStart, true);
     ctx.closePath();
     ctx.fill();
 
     // Outer luminous blade edge
-    ctx.globalAlpha = t * 0.92;
+    ctx.globalAlpha = t * 0.94;
     ctx.strokeStyle = col;
-    ctx.lineWidth = (sa.empowered ? 9 : 6) * (0.55 + 0.45 * t);
+    ctx.lineWidth = (sa.empowered ? 9.5 : 6.2) * (0.55 + 0.45 * t);
     ctx.beginPath();
-    ctx.arc(0, 0, r, a0, a1);
+    ctx.arc(0, 0, r, sweepStart, sweepEnd);
     ctx.stroke();
 
     // White-hot inner leading edge
     ctx.globalAlpha = t;
     ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = (sa.empowered ? 3.5 : 2.2) * t;
+    ctx.lineWidth = (sa.empowered ? 3.6 : 2.3) * t;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 0.97, a0 + 0.08, a1 - 0.08);
+    ctx.arc(0, 0, r * 0.97, sweepStart + 0.06, Math.max(sweepStart + 0.08, sweepEnd - 0.04));
     ctx.stroke();
     ctx.restore();
   }
@@ -131,6 +136,16 @@ export function drawBarrageArrows(ctx, arrows, inView, elapsed = 0) {
     ctx.save();
     ctx.translate(ar.x, ar.y);
     ctx.rotate(ar.angle || 0);
+    if (ar.wallPierce) {
+      ctx.save();
+      ctx.globalAlpha = 0.36;
+      ctx.strokeStyle = ar.ownerTeam === 1 ? '#fde047' : '#38bdf8';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 14, 6, 0, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     if (ar.style === 'aa_bolt' || ar.style === 'aa_heavy') {
       const heavy = ar.style === 'aa_heavy' || ar.empowered;
@@ -287,9 +302,11 @@ export function drawBarrageArrows(ctx, arrows, inView, elapsed = 0) {
     }
 
     if (ar.style === 'javelin') {
-      // Violet railgun spear with crackling plasma helix
+      // Tactical plasma rail-javelin with helical arc
+      const javOuter = ar.color || '#38bdf8';
+      const javHelix = '#bae6fd';
       ctx.globalAlpha = 0.45;
-      ctx.strokeStyle = '#a855f7';
+      ctx.strokeStyle = javOuter;
       ctx.lineWidth = 10;
       ctx.lineCap = 'round';
       ctx.beginPath();
@@ -297,8 +314,8 @@ export function drawBarrageArrows(ctx, arrows, inView, elapsed = 0) {
       ctx.lineTo(16, 0);
       ctx.stroke();
 
-      ctx.globalAlpha = 0.85;
-      ctx.strokeStyle = '#f0abfc';
+      ctx.globalAlpha = 0.88;
+      ctx.strokeStyle = javHelix;
       ctx.lineWidth = 2.2;
       ctx.beginPath();
       for (let sx = -32; sx <= 10; sx += 7) {
@@ -388,7 +405,7 @@ export function drawSniperBeams(ctx, beams, elapsed, myTeam, sprites) {
       // Converging charge brackets at muzzle + target reticle
       ctx.globalCompositeOperation = 'lighter';
       const chargeR = 26 * (1 - p * 0.65);
-      ctx.strokeStyle = isAllyBeam ? '#7dd3fc' : '#f0abfc';
+      ctx.strokeStyle = isAllyBeam ? '#7dd3fc' : '#fda4af';
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(bm.x1, bm.y1, chargeR, 0, Math.PI * 2);
@@ -406,7 +423,7 @@ export function drawSniperBeams(ctx, beams, elapsed, myTeam, sprites) {
     const ratio = Math.max(0, Math.min(1, (bm.life || 0) / (bm.maxLife || 0.26)));
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = ratio * 0.52;
-    ctx.strokeStyle = isAllyBeam ? '#38bdf8' : '#a855f7';
+    ctx.strokeStyle = isAllyBeam ? '#38bdf8' : '#f43f5e';
     ctx.lineWidth = 26 * (0.65 + 0.35 * ratio);
     ctx.beginPath();
     ctx.moveTo(bm.x1, bm.y1);
@@ -414,7 +431,7 @@ export function drawSniperBeams(ctx, beams, elapsed, myTeam, sprites) {
     ctx.stroke();
 
     ctx.globalAlpha = ratio * 0.78;
-    ctx.strokeStyle = isAllyBeam ? '#bae6fd' : '#e879f9';
+    ctx.strokeStyle = isAllyBeam ? '#bae6fd' : '#fda4af';
     ctx.lineWidth = 11 * (0.65 + 0.35 * ratio);
     ctx.beginPath();
     ctx.moveTo(bm.x1, bm.y1);
@@ -439,7 +456,7 @@ export function drawSniperBeams(ctx, beams, elapsed, myTeam, sprites) {
       const ny = Math.cos(ang);
       const ringExpand = 14 + (1 - ratio) * 20;
       ctx.globalAlpha = ratio * 0.85;
-      ctx.strokeStyle = isAllyBeam ? '#e0f2fe' : '#f5d0fe';
+      ctx.strokeStyle = isAllyBeam ? '#e0f2fe' : '#fde68a';
       ctx.lineWidth = 2.4;
       ctx.beginPath();
       for (let k = 1; k <= 4; k++) {
@@ -911,19 +928,41 @@ export function drawParticles(ctx, particles, inView) {
   ctx.restore();
 }
 
+function _hexToRgba(hex, alpha = 0.2) {
+  if (typeof hex !== 'string' || !hex.startsWith('#')) return `rgba(56, 189, 248, ${alpha})`;
+  const clean = hex.slice(1);
+  if (clean.length === 3) {
+    const r = parseInt(clean[0] + clean[0], 16);
+    const g = parseInt(clean[1] + clean[1], 16);
+    const b = parseInt(clean[2] + clean[2], 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  if (clean.length === 6) {
+    const r = parseInt(clean.slice(0, 2), 16);
+    const g = parseInt(clean.slice(2, 4), 16);
+    const b = parseInt(clean.slice(4, 6), 16);
+    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+  }
+  return `rgba(56, 189, 248, ${alpha})`;
+}
+
 export function drawPopups(ctx, popups, inView = null) {
   for (const pop of popups) {
     if (inView && !inView(pop.x, pop.y, 120)) continue;
+    const life = Math.max(0, pop.life || 0);
+    const spring = life > 0.65 ? (0.88 + (0.85 - Math.min(0.85, life)) * 0.9) : 1.0;
     ctx.save();
-    ctx.globalAlpha = Math.min(1, pop.life * 1.4);
+    ctx.translate(pop.x, pop.y);
+    ctx.scale(spring, spring);
+    ctx.globalAlpha = Math.min(1, life * 1.45);
     ctx.font = `800 ${Math.round(15 * pop.scale)}px -apple-system, BlinkMacSystemFont, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.lineWidth = 4;
-    ctx.strokeStyle = 'rgba(7, 11, 20, 0.88)';
-    ctx.strokeText(pop.text, pop.x, pop.y);
+    ctx.strokeStyle = 'rgba(7, 11, 20, 0.9)';
+    ctx.strokeText(pop.text, 0, 0);
     ctx.fillStyle = pop.color;
-    ctx.fillText(pop.text, pop.x, pop.y);
+    ctx.fillText(pop.text, 0, 0);
     ctx.restore();
   }
 }
@@ -933,7 +972,9 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
 
   if (skillAim && Number.isInteger(skillAim.slot)) {
     const spec = getSkillAimSpec(localSnake, skillAim.slot);
-    const col = skillAim.cancelled ? '#f43f5e' : (spec.color || '#38bdf8');
+    const baseHex = skillAim.cancelled ? '#f43f5e' : (spec.color || '#38bdf8');
+    const col = baseHex;
+    const fillCol = skillAim.cancelled ? 'rgba(244, 63, 94, 0.22)' : _hexToRgba(baseHex, 0.18);
     const range = spec.range || 240;
     const ang = skillAim.manual && Number.isFinite(skillAim.angle)
       ? skillAim.angle
@@ -942,7 +983,7 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
 
     ctx.save();
     // Subtle outer max-range boundary ring
-    ctx.strokeStyle = skillAim.cancelled ? 'rgba(244, 63, 94, 0.42)' : 'rgba(186, 230, 253, 0.28)';
+    ctx.strokeStyle = skillAim.cancelled ? 'rgba(244, 63, 94, 0.48)' : _hexToRgba(baseHex, 0.32);
     ctx.lineWidth = 2;
     ctx.setLineDash([8, 6]);
     ctx.beginPath();
@@ -950,11 +991,14 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
     ctx.stroke();
     ctx.setLineDash([]);
 
+    const lockedEnemies = [];
+    const myTeam = localSnake.team ?? 0;
+
     if (spec.shape === 'line') {
       ctx.save();
       ctx.translate(localSnake.x, localSnake.y);
       ctx.rotate(ang);
-      ctx.fillStyle = skillAim.cancelled ? 'rgba(244, 63, 94, 0.24)' : 'rgba(56, 189, 248, 0.22)';
+      ctx.fillStyle = fillCol;
       roundRectPath(ctx, 14, -14, Math.max(24, range - 28), 28, 12);
       ctx.fill();
 
@@ -966,7 +1010,6 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
       ctx.lineTo(range - 10, 0);
       ctx.stroke();
 
-      // Chevron arrowhead at tip
       ctx.fillStyle = col;
       ctx.beginPath();
       ctx.moveTo(range, 0);
@@ -976,9 +1019,69 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
       ctx.closePath();
       ctx.fill();
       ctx.restore();
+
+      const ux = Math.cos(ang);
+      const uy = Math.sin(ang);
+      for (const sn of world.snakes || []) {
+        if (!sn || sn === localSnake || sn.team === myTeam || isSnakeIntangible(sn)) continue;
+        if (world.isSnakeStealthedFrom?.(sn, myTeam)) continue;
+        const dx = sn.x - localSnake.x;
+        const dy = sn.y - localSnake.y;
+        const proj = dx * ux + dy * uy;
+        const perp = Math.abs(-dx * uy + dy * ux);
+        if (proj >= 0 && proj <= range + 26 && perp <= 34) {
+          lockedEnemies.push(sn);
+        }
+      }
+    } else if (spec.shape === 'dash') {
+      const lx = localSnake.x + Math.cos(ang) * range;
+      const ly = localSnake.y + Math.sin(ang) * range;
+      ctx.save();
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = 0.88 * pulse;
+      ctx.lineWidth = 3;
+      ctx.setLineDash([10, 6]);
+      ctx.lineDashOffset = -(world.elapsed || 0) * 44;
+      ctx.beginPath();
+      ctx.moveTo(localSnake.x, localSnake.y);
+      ctx.lineTo(lx, ly);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const landR = Math.max(26, spec.blastRadius || 40);
+      ctx.fillStyle = fillCol;
+      ctx.beginPath();
+      ctx.arc(lx, ly, landR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      ctx.translate(lx, ly);
+      ctx.rotate(ang);
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.moveTo(14, 0);
+      ctx.lineTo(-4, -9);
+      ctx.lineTo(0, 0);
+      ctx.lineTo(-4, 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+
+      if (spec.blastRadius > 0) {
+        const hitR = spec.blastRadius + 24;
+        for (const sn of world.snakes || []) {
+          if (!sn || sn === localSnake || sn.team === myTeam || isSnakeIntangible(sn)) continue;
+          if (world.isSnakeStealthedFrom?.(sn, myTeam)) continue;
+          if (Math.hypot(sn.x - localSnake.x, sn.y - localSnake.y) <= hitR || Math.hypot(sn.x - lx, sn.y - ly) <= hitR) {
+            lockedEnemies.push(sn);
+          }
+        }
+      }
     } else if (spec.shape === 'cone') {
       const half = Math.max(0.24, (spec.spread || 0.65) * 0.5);
-      ctx.fillStyle = skillAim.cancelled ? 'rgba(244, 63, 94, 0.22)' : 'rgba(56, 189, 248, 0.20)';
+      ctx.fillStyle = fillCol;
       ctx.beginPath();
       ctx.moveTo(localSnake.x, localSnake.y);
       ctx.arc(localSnake.x, localSnake.y, range, ang - half, ang + half);
@@ -993,9 +1096,19 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
       ctx.arc(localSnake.x, localSnake.y, range, ang - half, ang + half);
       ctx.closePath();
       ctx.stroke();
+
+      for (const sn of world.snakes || []) {
+        if (!sn || sn === localSnake || sn.team === myTeam || isSnakeIntangible(sn)) continue;
+        if (world.isSnakeStealthedFrom?.(sn, myTeam)) continue;
+        const dx = sn.x - localSnake.x;
+        const dy = sn.y - localSnake.y;
+        const d = Math.hypot(dx, dy);
+        if (d <= range + 28 && Math.abs(normalizeAngle(Math.atan2(dy, dx) - ang)) <= half + 0.14) {
+          lockedEnemies.push(sn);
+        }
+      }
     } else {
-      // Aura / radial AoE skill preview
-      ctx.fillStyle = skillAim.cancelled ? 'rgba(244, 63, 94, 0.18)' : 'rgba(56, 189, 248, 0.14)';
+      ctx.fillStyle = fillCol;
       ctx.beginPath();
       ctx.arc(localSnake.x, localSnake.y, range, 0, Math.PI * 2);
       ctx.fill();
@@ -1006,13 +1119,63 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
       ctx.beginPath();
       ctx.arc(localSnake.x, localSnake.y, range, 0, Math.PI * 2);
       ctx.stroke();
+
+      if (spec.teamRadius > 0 && spec.teamRadius !== range) {
+        ctx.strokeStyle = 'rgba(74, 222, 128, 0.52)';
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.arc(localSnake.x, localSnake.y, spec.teamRadius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+
+      if (spec.blastRadius > 0) {
+        for (const sn of world.snakes || []) {
+          if (!sn || sn === localSnake || sn.team === myTeam || isSnakeIntangible(sn)) continue;
+          if (world.isSnakeStealthedFrom?.(sn, myTeam)) continue;
+          if (Math.hypot(sn.x - localSnake.x, sn.y - localSnake.y) <= spec.blastRadius + 24) {
+            lockedEnemies.push(sn);
+          }
+        }
+      }
     }
+
+    // Target lock brackets on enemies inside aim envelope
+    if (!skillAim.cancelled && lockedEnemies.length > 0) {
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.2;
+      for (const tgt of lockedEnemies) {
+        const br = 24;
+        const cl = 8;
+        ctx.beginPath();
+        ctx.moveTo(tgt.x - br, tgt.y - br + cl); ctx.lineTo(tgt.x - br, tgt.y - br); ctx.lineTo(tgt.x - br + cl, tgt.y - br);
+        ctx.moveTo(tgt.x + br - cl, tgt.y - br); ctx.lineTo(tgt.x + br, tgt.y - br); ctx.lineTo(tgt.x + br, tgt.y - br + cl);
+        ctx.moveTo(tgt.x - br, tgt.y + br - cl); ctx.lineTo(tgt.x - br, tgt.y + br); ctx.lineTo(tgt.x - br + cl, tgt.y + br);
+        ctx.moveTo(tgt.x + br - cl, tgt.y + br); ctx.lineTo(tgt.x + br, tgt.y + br); ctx.lineTo(tgt.x + br, tgt.y + br - cl);
+        ctx.stroke();
+      }
+    }
+
     ctx.restore();
+  } else if (!world.aiEnabled) {
+    // Subtle tactical auto-attack range reference ring
+    const roleCfg = ROLE_BASIC_ATTACK?.[localSnake.role] || ROLE_BASIC_ATTACK?.mage;
+    if (roleCfg?.range > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([6, 10]);
+      ctx.beginPath();
+      ctx.arc(localSnake.x, localSnake.y, roleCfg.range, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
   }
 
   if (world.aiEnabled && world.aiPlan && world.aiPlan.target) {
     ctx.save();
-    ctx.strokeStyle = 'rgba(192, 132, 252, 0.5)';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
     ctx.lineWidth = 2.2;
     ctx.setLineDash([6, 6]);
     ctx.lineDashOffset = -(world.elapsed || 0) * 32;
@@ -1021,7 +1184,7 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
     ctx.lineTo(world.aiPlan.target.x, world.aiPlan.target.y);
     ctx.stroke();
     ctx.setLineDash([]);
-    ctx.strokeStyle = 'rgba(216, 180, 254, 0.85)';
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.85)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(world.aiPlan.target.x, world.aiPlan.target.y, 18, 0, Math.PI * 2);

@@ -35,6 +35,60 @@ export function distToSegment(px, py, ax, ay, bx, by) {
   return Math.sqrt(pointToSegmentDistSq(px, py, ax, ay, bx, by));
 }
 
+export function closestPointOnSegment(px, py, ax, ay, bx, by) {
+  const abx = bx - ax;
+  const aby = by - ay;
+  const abLen2 = abx * abx + aby * aby;
+  if (abLen2 <= 1e-6) {
+    const dx = px - ax;
+    const dy = py - ay;
+    return { x: ax, y: ay, distSq: dx * dx + dy * dy, t: 0 };
+  }
+  const t = Math.max(0, Math.min(1, ((px - ax) * abx + (py - ay) * aby) / abLen2));
+  const x = ax + abx * t;
+  const y = ay + aby * t;
+  const dx = px - x;
+  const dy = py - y;
+  return { x, y, distSq: dx * dx + dy * dy, t };
+}
+
+function _segmentsIntersect2D(ax, ay, bx, by, cx, cy, dx, dy) {
+  const ccw = (p1x, p1y, p2x, p2y, p3x, p3y) =>
+    (p3y - p1y) * (p2x - p1x) - (p2y - p1y) * (p3x - p1x);
+  const d1 = ccw(cx, cy, dx, dy, ax, ay);
+  const d2 = ccw(cx, cy, dx, dy, bx, by);
+  const d3 = ccw(ax, ay, bx, by, cx, cy);
+  const d4 = ccw(ax, ay, bx, by, dx, dy);
+  if (((d1 > 0 && d2 < 0) || (d1 < 0 && d2 > 0)) && ((d3 > 0 && d4 < 0) || (d3 < 0 && d4 > 0))) {
+    return true;
+  }
+  return false;
+}
+
+export function segmentIntersectsCapsule(ax, ay, bx, by, wx1, wy1, wx2, wy2, radius = 32) {
+  const r2 = radius * radius;
+  if (pointToSegmentDistSq(ax, ay, wx1, wy1, wx2, wy2) <= r2) return true;
+  if (pointToSegmentDistSq(bx, by, wx1, wy1, wx2, wy2) <= r2) return true;
+  if (pointToSegmentDistSq(wx1, wy1, ax, ay, bx, by) <= r2) return true;
+  if (pointToSegmentDistSq(wx2, wy2, ax, ay, bx, by) <= r2) return true;
+  return _segmentsIntersect2D(ax, ay, bx, by, wx1, wy1, wx2, wy2);
+}
+
+export function lineBlockedByWalls(ax, ay, bx, by, obstacles, pad = 0) {
+  if (!Array.isArray(obstacles) || obstacles.length === 0) return false;
+  for (let i = 0; i < obstacles.length; i++) {
+    const obs = obstacles[i];
+    if (!obs) continue;
+    const rad = (obs.r || 32) + pad;
+    if (Number.isFinite(obs.x1) && Number.isFinite(obs.y1) && Number.isFinite(obs.x2) && Number.isFinite(obs.y2)) {
+      if (segmentIntersectsCapsule(ax, ay, bx, by, obs.x1, obs.y1, obs.x2, obs.y2, rad)) return true;
+    } else if (pointToSegmentDistSq(obs.x, obs.y, ax, ay, bx, by) <= rad * rad) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function clampRayEnd(x1, y1, ang, maxRange, worldW, worldH, margin = 16) {
   const dx = Math.cos(ang);
   const dy = Math.sin(ang);

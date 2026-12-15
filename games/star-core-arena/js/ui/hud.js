@@ -1,5 +1,6 @@
 import {
   AI_STANCE_LABELS,
+  ARENA_BASES,
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
   HERO_ROSTER,
@@ -17,6 +18,7 @@ import {
 } from '../core/constants.js';
 import { escapeHtml } from '../core/math.js';
 import { getLengthTier } from '../core/roster.js';
+import { getTeamBase, isBaseShielded } from '../engine/objectives.js';
 import { getHeroSkillUltCooldown, getSnakeLength } from '../engine/unit.js';
 
 export class HudView {
@@ -25,6 +27,15 @@ export class HudView {
     this.leaderboardExpanded = false;
     this._cache = {
       teamScore: null,
+      blueBaseHp: null,
+      blueBasePct: null,
+      blueBaseShield: null,
+      blueBaseAtk: null,
+      redBaseHp: null,
+      redBasePct: null,
+      redBaseShield: null,
+      redBaseAtk: null,
+      goalHint: null,
       score: null,
       length: null,
       decay: null,
@@ -34,6 +45,7 @@ export class HudView {
       hpPct: null,
       hpCol: null,
       hpState: null,
+      dead: null,
       recovering: null,
       heroDot: null,
       tierLabel: null,
@@ -75,6 +87,12 @@ export class HudView {
     if (!this.doc) return;
     this.shell = this._qs('.app-shell');
     this.elTeamScore = this._el('hud-team-score');
+    this.elBlueBaseBar = this._el('hud-blue-base-bar');
+    this.elBlueBaseFill = this._el('hud-blue-base-fill');
+    this.elBlueBaseHp = this._el('hud-blue-base-hp');
+    this.elRedBaseBar = this._el('hud-red-base-bar');
+    this.elRedBaseFill = this._el('hud-red-base-fill');
+    this.elRedBaseHp = this._el('hud-red-base-hp');
     this.elHeroBar = this._el('hud-hero-bar');
     this.elHeroDot = this._el('hud-hero-dot');
     this.elTierBadge = this._el('hud-tier-badge');
@@ -232,10 +250,9 @@ export class HudView {
       this.elOvPause.classList.toggle('visible', Boolean(paused));
     }
     if (this.elPauseText) {
-      const goal = Number.isInteger(winKills) && winKills >= 5 ? winKills : WIN_KILLS;
       this.elPauseText.textContent = isMultiplayer
         ? '对局已暂停 · 双方同步，点击继续'
-        : `已暂停 · 先达 ${goal} 杀胜 · 阵亡即复活`;
+        : '已暂停 · 攻陷敌方基地获胜 · 阵亡泉水计时复活';
     }
   }
 
@@ -260,6 +277,10 @@ export class HudView {
     const tk = Array.isArray(world.teamKills) ? world.teamKills : [0, 0];
     const bK = tk[0] || 0;
     const rK = tk[1] || 0;
+    const blueBase = getTeamBase(world, TEAM_BLUE);
+    const redBase = getTeamBase(world, TEAM_RED);
+    const bHp = Math.max(0, Math.ceil(blueBase?.hp ?? 0));
+    const rHp = Math.max(0, Math.ceil(redBase?.hp ?? 0));
     const len = local ? Math.max(getSnakeLength(local), local.maxLen || 5) : 5;
     const kills = local?.kills || 0;
     const deaths = local?.deaths || 0;
@@ -270,12 +291,12 @@ export class HudView {
       this.elOverReason.classList.toggle('danger', !victory);
     }
     if (this.elOverEyebrow) {
-      this.elOverEyebrow.textContent = victory ? '5v5 阵营大捷' : '5v5 阵营结算';
+      this.elOverEyebrow.textContent = victory ? '5v5 峡谷大捷' : '5v5 峡谷结算';
     }
     if (this.elOverHeading) {
       this.elOverHeading.textContent = victory
-        ? '团队胜利！星海已被你们征服。'
-        : '敌方率先达成目标，再来一局！';
+        ? '敌方基地水晶已毁！团队大捷。'
+        : '我方基地水晶被攻破，重整旗鼓再来一局！';
     }
     if (this.elGoScore) this.elGoScore.textContent = `🔵 ${bK} : ${rK} 🔴`;
     if (this.elGoSlays) this.elGoSlays.textContent = `${kills}/${deaths}/${assists}`;
@@ -299,11 +320,10 @@ export class HudView {
       }).join('');
     }
     if (this.elGoTeamSummary) {
-      const allyK = myTeam === TEAM_BLUE ? bK : rK;
-      const oppK = myTeam === TEAM_BLUE ? rK : bK;
+      const myBaseHp = myTeam === TEAM_BLUE ? bHp : rHp;
+      const oppBaseHp = myTeam === TEAM_BLUE ? rHp : bHp;
       const teamLabel = myTeam === TEAM_BLUE ? '🔵 蓝队' : '🔴 红队';
-      const goal = world.winKills || WIN_KILLS;
-      this.elGoTeamSummary.textContent = `你所在${teamLabel} ${allyK} 杀 vs 对手 ${oppK} 杀（率先达成 ${goal} 杀获胜）`;
+      this.elGoTeamSummary.textContent = `我方${teamLabel}基地剩余 ${myBaseHp} HP vs 敌方基地 ${oppBaseHp} HP · 总击杀 🔵 ${bK} : ${rK} 🔴（攻陷敌方基地获胜）`;
     }
     if (this.elGoNewBest) {
       this.elGoNewBest.classList.remove('ai-note');
@@ -317,6 +337,63 @@ export class HudView {
     this.elOvOver.classList.add('visible');
   }
 
+  _syncBaseCrystalBars(world) {
+    const c = this._cache;
+    const defaultMax = ARENA_BASES?.[0]?.maxHp || 2400;
+    const blueBase = getTeamBase(world, TEAM_BLUE);
+    const redBase = getTeamBase(world, TEAM_RED);
+    const bMax = blueBase?.maxHp || defaultMax;
+    const rMax = redBase?.maxHp || defaultMax;
+    const bHp = blueBase ? Math.max(0, Math.ceil(blueBase.hp || 0)) : bMax;
+    const rHp = redBase ? Math.max(0, Math.ceil(redBase.hp || 0)) : rMax;
+    const bPct = `${Math.max(0, Math.min(100, (bHp / Math.max(1, bMax)) * 100)).toFixed(1)}%`;
+    const rPct = `${Math.max(0, Math.min(100, (rHp / Math.max(1, rMax)) * 100)).toFixed(1)}%`;
+    const bShield = isBaseShielded(world, TEAM_BLUE);
+    const rShield = isBaseShielded(world, TEAM_RED);
+    const bAtk = Boolean(blueBase && !blueBase.destroyed && ((blueBase.hitFlashTimer || 0) > 0 || (blueBase.underAttackCd || 0) > 5.5));
+    const rAtk = Boolean(redBase && !redBase.destroyed && ((redBase.hitFlashTimer || 0) > 0 || (redBase.underAttackCd || 0) > 5.5));
+    const bTxt = bShield ? `🛡${bHp}` : `${bHp}`;
+    const rTxt = rShield ? `🛡${rHp}` : `${rHp}`;
+
+    if (this.elBlueBaseHp && c.blueBaseHp !== bTxt) {
+      c.blueBaseHp = bTxt;
+      this.elBlueBaseHp.textContent = bTxt;
+    }
+    if (this.elBlueBaseFill && c.blueBasePct !== bPct) {
+      c.blueBasePct = bPct;
+      this.elBlueBaseFill.style.width = bPct;
+    }
+    if (this.elBlueBaseBar) {
+      if (c.blueBaseShield !== bShield) {
+        c.blueBaseShield = bShield;
+        this.elBlueBaseBar.classList.toggle('shielded', bShield);
+      }
+      if (c.blueBaseAtk !== bAtk) {
+        c.blueBaseAtk = bAtk;
+        this.elBlueBaseBar.classList.toggle('under-attack', bAtk);
+      }
+    }
+
+    if (this.elRedBaseHp && c.redBaseHp !== rTxt) {
+      c.redBaseHp = rTxt;
+      this.elRedBaseHp.textContent = rTxt;
+    }
+    if (this.elRedBaseFill && c.redBasePct !== rPct) {
+      c.redBasePct = rPct;
+      this.elRedBaseFill.style.width = rPct;
+    }
+    if (this.elRedBaseBar) {
+      if (c.redBaseShield !== rShield) {
+        c.redBaseShield = rShield;
+        this.elRedBaseBar.classList.toggle('shielded', rShield);
+      }
+      if (c.redBaseAtk !== rAtk) {
+        c.redBaseAtk = rAtk;
+        this.elRedBaseBar.classList.toggle('under-attack', rAtk);
+      }
+    }
+  }
+
   syncHUD(world, { multiplayerActive = false, bestKills = 0 } = {}) {
     if (!world) return;
     const c = this._cache;
@@ -327,23 +404,30 @@ export class HudView {
     const tier = getLengthTier(len);
     const kills = local?.kills || 0;
     const deaths = local?.deaths || 0;
-    const goalKills = world.winKills || WIN_KILLS;
-    if (c.goalKills !== goalKills) {
-      c.goalKills = goalKills;
+    const goalHint = '攻陷敌方基地获胜';
+    if (c.goalHint !== goalHint) {
+      c.goalHint = goalHint;
       const subEl = this._qs('.hok-score-pill .sub-val');
-      if (subEl) subEl.textContent = `先达 ${goalKills} 杀胜 · 战绩 ▾`;
+      if (subEl) subEl.textContent = '攻陷敌方基地夺胜 · 战绩 ▾';
       const lbHint = this._qs('.lb-goal-hint') || this._qs('.lb-hint');
-      if (lbHint) lbHint.textContent = `先达 ${goalKills} 杀获胜`;
+      if (lbHint) lbHint.textContent = goalHint;
     }
 
-    // Bottom-center Hero Status Bar & Segmented HP updates for both solo and multiplayer
+    this._syncBaseCrystalBars(world);
+
+    // Bottom-center Hero Status Bar & Segmented HP Bar / Fountain Respawn Progress
+    const isDead = Boolean(local?.dead);
     const maxHp = local?.maxHp || getHeroMaxHp(hIdx, len);
     const hp = local ? Math.max(0, Math.min(maxHp, Math.ceil(local.hp ?? maxHp))) : maxHp;
-    const ratio = maxHp > 0 ? hp / maxHp : 1;
-    const hpStr = `${hp} / ${maxHp}`;
+    const ratio = isDead
+      ? Math.max(0, Math.min(1, 1 - (local.respawnTimer || 0) / Math.max(0.5, local.respawnMaxTimer || 6)))
+      : (maxHp > 0 ? hp / maxHp : 1);
+    const hpStr = isDead
+      ? `⏳ 泉水重构 ${(Math.max(0, local.respawnTimer || 0)).toFixed(1)}s`
+      : `${hp} / ${maxHp}`;
     const hpPct = `${Math.max(0, Math.min(100, ratio * 100)).toFixed(1)}%`;
-    const hpState = ratio <= 0.3 ? 'low' : ratio <= 0.6 ? 'mid' : 'high';
-    const recovering = Boolean(local && (local.recoverTimer || 0) > 0);
+    const hpState = isDead ? 'dead' : ratio <= 0.3 ? 'low' : ratio <= 0.6 ? 'mid' : 'high';
+    const recovering = !isDead && Boolean(local && (local.recoverTimer || 0) > 0);
     const tierBadgeStr = tier.icon ? `${tier.icon}${tier.label}` : tier.label;
 
     if (this.elHeroDot && c.heroDot !== hero.main) {
@@ -365,11 +449,13 @@ export class HudView {
     if (this.elRecoverTag && c.recovering !== recovering) {
       this.elRecoverTag.hidden = !recovering;
     }
-    if (this.elHeroBar && (c.recovering !== recovering || c.hpState !== hpState)) {
+    if (this.elHeroBar && (c.recovering !== recovering || c.hpState !== hpState || c.dead !== isDead)) {
       this.elHeroBar.classList.toggle('recovering', recovering);
-      this.elHeroBar.classList.toggle('low-hp', !recovering && hpState === 'low');
+      this.elHeroBar.classList.toggle('dead', isDead);
+      this.elHeroBar.classList.toggle('low-hp', !isDead && !recovering && hpState === 'low');
     }
     c.recovering = recovering;
+    c.dead = isDead;
 
     if (this.elHpText && c.hp !== hpStr) {
       c.hp = hpStr;
@@ -384,6 +470,7 @@ export class HudView {
         c.hpState = hpState;
         this.elHpFill.classList.toggle('hp-low', hpState === 'low');
         this.elHpFill.classList.toggle('hp-mid', hpState === 'mid');
+        this.elHpFill.classList.toggle('hp-dead', hpState === 'dead');
       }
     }
 
@@ -487,7 +574,7 @@ export class HudView {
     const hIdx = local?.heroIdx ?? world.preferredHeroIdx ?? DEFAULT_HERO_IDX;
     const hero = HERO_ROSTER[hIdx] || DEFAULT_HERO_SKIN;
     const kit = getHeroKit(hIdx);
-    const disabled = world.state !== 'playing';
+    const disabled = world.state !== 'playing' || Boolean(local?.dead);
     const ultCdBase = local ? getHeroSkillUltCooldown(local) : (kit[2]?.cd || 21);
 
     for (const ui of this.skillSlots) {
@@ -673,6 +760,9 @@ export class HudView {
     const renderRow = (e) => {
       const badge = e.isSelf ? '我' : e.isHuman ? '👤' : e.isAlly ? '友' : '敌';
       const rowCls = `lb-row${e.isSelf ? ' is-self' : ''}${e.isAlly ? ' is-ally' : ' is-enemy'}${e.alive ? '' : ' is-dead'}`;
+      const respawnTag = !e.alive && (e.respawnTimer || 0) > 0
+        ? `<span class="lb-respawn-tag">⏳${Math.ceil(e.respawnTimer)}s</span>`
+        : '';
       const mvp = e.mvpBadge === 'MVP'
         ? '<span class="mvp-tag">MVP</span>'
         : e.mvpBadge === 'SVP'
@@ -680,7 +770,7 @@ export class HudView {
           : '';
       return (
         `<div class="${rowCls}">` +
-        `<span class="lb-hero"><span class="lb-team-badge">${badge}</span><span class="lb-dot" style="background:${e.color}"></span><span class="lb-name">${e.icon}${escapeHtml(e.name)}</span>${mvp}</span>` +
+        `<span class="lb-hero"><span class="lb-team-badge">${badge}</span><span class="lb-dot" style="background:${e.color}"></span><span class="lb-name">${e.icon}${escapeHtml(e.name)}</span>${respawnTag}${mvp}</span>` +
         `<span class="lb-tier">${e.shortTier || '1-1'}</span>` +
         `<span class="lb-kda">${e.kills}/${e.deaths}/${e.assists || 0}</span>` +
         `<span class="lb-dmg">${Math.round(e.damageDealt || 0)}</span>` +

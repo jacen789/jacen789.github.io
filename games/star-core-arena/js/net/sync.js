@@ -3,8 +3,11 @@ import {
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
   ENEMY_SKILL_MAP,
+  ENERGY_ORB_CONFIG,
   HEAD_R,
   HERO_ROSTER,
+  MECHA_PICKUP_KIND_ORDER,
+  MECHA_PICKUP_TYPES,
   SKILL_CONFIG,
   SKILL_TYPES,
   SNAKE_BASE_SPEED,
@@ -23,6 +26,7 @@ import {
   getSnakeLength,
   getSnakeTier,
 } from '../engine/unit.js';
+import { initArenaNeutrals, initArenaStructures } from '../engine/objectives.js';
 import { getFrostEffect } from '../engine/skills.js';
 import {
   OWNER_NAME,
@@ -41,6 +45,19 @@ import {
   timersOf,
   unflatPoints,
 } from './codec.js';
+
+export function encodeOrbsFlat(world) {
+  const out = [];
+  const list = world?.energyOrbs || [];
+  for (let i = 0; i < list.length && i < 24; i++) {
+    const o = list[i];
+    if (!o) continue;
+    const kind = o.kind || (o.isDrop ? 'salvage' : 'repair');
+    const idx = MECHA_PICKUP_KIND_ORDER.indexOf(kind);
+    out.push(rnd(o.x), rnd(o.y), idx >= 0 ? idx : 0);
+  }
+  return out;
+}
 
 export function computeNetTier(world, { ping = 35, jitterMs = 8, bufferedAmount = 0 } = {}) {
   const humans = (world?.snakes || []).filter((s) => s.kind !== 'bot');
@@ -94,6 +111,7 @@ export function prepareBroadcastContext(world, opts = {}) {
   const portals = includeSlow && world.portals && world.portals.length === 2
     ? [rnd(world.portals[0].x), rnd(world.portals[0].y), rnd(world.portals[1].x), rnd(world.portals[1].y), r2(world.portals[0].cd)]
     : [];
+  const orbs = includeSlow ? encodeOrbsFlat(world) : [];
   const ar = (world.barrageArrows || []).slice(-24).flatMap((a) => {
     const packedMeta = ((a.ownerIdx ?? 2) & 0x0f) | (((a.ownerTeam ?? 1) & 1) << 4) | ((styleToCode(a.style) & 7) << 5);
     return [rnd(a.x), rnd(a.y), r2(a.angle), packedMeta];
@@ -116,7 +134,14 @@ export function prepareBroadcastContext(world, opts = {}) {
     l: r2(dc.life),
     ml: dc.maxLife || 5,
   }));
-  return { stride, includeSlow, getBody, getTimers, rings, pending, portals, ar, sn, mt, decoys };
+  const stH = (world.structures || []).map((s) => rnd(s.hp));
+  const nu = (world.neutrals || []).flatMap((n) => [
+    rnd(n.hp),
+    Math.ceil(n.respawnTimer || 0),
+    r2(n.aoeWindup || 0),
+    n.alive ? 1 : 0,
+  ]);
+  return { stride, includeSlow, getBody, getTimers, rings, pending, portals, orbs, ar, sn, mt, decoys, stH, nu };
 }
 
 export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
@@ -176,7 +201,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
 
   const encodeHuman = (s, flatBody, origLen, bStride, visible) => {
     if (!s) {
-      return { x: 0, y: 0, a: 0, b: [], t: 0, en: 100, d: 0, cd: 0, cd1: 0, cd2: 0, rc: 0, tm: 1, ai: false, k: 0, st: 0, cb: 0, rm: 0 };
+      return { x: 0, y: 0, a: 0, b: [], t: 0, en: 100, d: 0, cd: 0, cd1: 0, cd2: 0, rc: 0, tm: 1, ai: false, dead: false, rt: 0, k: 0, st: 0, cb: 0, rm: 0 };
     }
     const st = s.playerId >= 0 ? world.duelStats?.[s.playerId] : null;
     const isAi = Boolean(s.id === world.localSnakeId ? world.aiEnabled : s.aiAuto);
@@ -199,6 +224,8 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
       rc: r2(s.recoverCd || 0),
       tm: s.team === TEAM_RED ? 1 : 0,
       ai: isAi,
+      dead: Boolean(s.dead),
+      rt: r2(s.respawnTimer || 0),
       k: s.kills || 0,
       st: r2(s.voltStunTimer || 0),
       cb: s.id === world.localSnakeId ? (world.comboCount || 0) : (st?.comboCount || s.streak || 0),
@@ -243,6 +270,10 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
       len: Math.max(0, getSnakeLength(s) - 1),
       hp: hpPct(s),
     };
+    if (s.dead) {
+      item.dead = true;
+      item.rt = r2(s.respawnTimer || 0);
+    }
     if (isHuman && s.aiAuto) item.ai = 1;
     if (stride > 1 && near) {
       item._origLen = sOrig;
@@ -274,6 +305,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
   let rings = shared ? shared.rings : [];
   let pending = shared ? shared.pending : [];
   let portals = shared ? shared.portals : [];
+  let orbs = shared ? shared.orbs : [];
   if (!shared && includeSlow) {
     rings = (world.boostRings || []).flatMap((rg) => [rnd(rg.x), rnd(rg.y), rg.r, r2(rg.cd)]);
     pending = (world.pendingSpawns || []).flatMap((pe) => {
@@ -284,6 +316,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     portals = (world.portals && world.portals.length === 2)
       ? [rnd(world.portals[0].x), rnd(world.portals[0].y), rnd(world.portals[1].x), rnd(world.portals[1].y), r2(world.portals[0].cd)]
       : [];
+    orbs = encodeOrbsFlat(world);
   }
 
   const out = {
@@ -335,10 +368,18 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     ri: rings,
     pe: pending,
     po: portals,
+    ob: orbs,
     mt: shared ? shared.mt : (world.meteorEvent
       ? [rnd(world.meteorEvent.x), rnd(world.meteorEvent.y), r2(world.meteorEvent.timer), world.meteorEvent.maxTimer]
       : 0),
     st: stTable,
+    stH: shared ? shared.stH : (world.structures || []).map((s) => rnd(s.hp)),
+    nu: shared ? shared.nu : (world.neutrals || []).flatMap((n) => [
+      rnd(n.hp),
+      Math.ceil(n.respawnTimer || 0),
+      r2(n.aoeWindup || 0),
+      n.alive ? 1 : 0,
+    ]),
   };
   if (opts.slowSeq !== undefined) out._slowSeq = opts.slowSeq;
   return out;
@@ -349,7 +390,7 @@ const ARROW_STYLE_COLORS = Object.freeze({
   ice: '#38bdf8',
   poison: '#34d399',
   fireball: '#f97316',
-  javelin: '#a855f7',
+  javelin: '#3b82f6',
 });
 
 export class GuestSyncState {
@@ -689,11 +730,14 @@ export class GuestSyncState {
     }
     me.kills = r.k || 0;
     me.deaths = r.d || 0;
+    me.dead = Boolean(r.dead);
+    me.respawnTimer = me.dead ? (r.rt || 0) : 0;
+    if (me.dead) me.respawnMaxTimer = Math.max(me.respawnMaxTimer || 6, me.respawnTimer || 4.5);
     me.voltStunTimer = r.st || 0;
     me.streak = r.cb || 0;
     me.maxHp = getHeroMaxHp(localHeroIdx, me.netLen);
     const prevMeHp = me.hp;
-    me.hp = Math.round((me.maxHp * clamp(r.en ?? 100, 0, 100)) / 100);
+    me.hp = me.dead ? 0 : Math.round((me.maxHp * clamp(r.en ?? 100, 0, 100)) / 100);
     if (Number.isFinite(prevMeHp) && me.hp < prevMeHp && me.hp > 0) {
       me.hitFlashTimer = 0.24;
       me.combatDelay = Math.max(me.combatDelay || 0, 2.5);
@@ -760,13 +804,15 @@ export class GuestSyncState {
     hostSnake.powerLen = hostSnake.netLen;
     hostSnake.kills = h.k || 0;
     hostSnake.deaths = h.d || 0;
+    hostSnake.dead = Boolean(h.dead);
+    hostSnake.respawnTimer = hostSnake.dead ? (h.rt || 0) : 0;
     hostSnake.aiAuto = Boolean(h.ai);
     hostSnake.lastSpeed = num(h._spd) ? h._spd : 0;
     hostSnake.voltStunTimer = h.st || 0;
     hostSnake.streak = h.cb || 0;
     hostSnake.maxHp = getHeroMaxHp(hostHeroIdx, hostSnake.netLen);
     const prevHostHp = hostSnake.hp;
-    hostSnake.hp = Math.round((hostSnake.maxHp * clamp(h.en ?? 100, 0, 100)) / 100);
+    hostSnake.hp = hostSnake.dead ? 0 : Math.round((hostSnake.maxHp * clamp(h.en ?? 100, 0, 100)) / 100);
     if (Number.isFinite(prevHostHp) && hostSnake.hp < prevHostHp && hostSnake.hp > 0) {
       hostSnake.hitFlashTimer = 0.24;
       hostSnake.combatDelay = Math.max(hostSnake.combatDelay || 0, 2.5);
@@ -819,13 +865,15 @@ export class GuestSyncState {
       syncPointArray(en.body, e.b);
       en.kills = e.k || 0;
       en.deaths = e.d || 0;
+      en.dead = Boolean(e.dead);
+      en.respawnTimer = en.dead ? (e.rt || 0) : 0;
       en.aiAuto = isRemoteHuman ? Boolean(e.ai) : false;
       en.lastSpeed = num(e._spd) ? e._spd : (isRemoteHuman ? 0 : SNAKE_BASE_SPEED);
       en.netLen = Math.max(en.body.length + 1, (e.len ?? en.body.length) + 1);
       en.powerLen = en.netLen;
       en.maxHp = getHeroMaxHp(hIdx, en.netLen);
       const prevEnHp = en.hp;
-      en.hp = Math.round((en.maxHp * clamp(e.hp ?? 100, 0, 100)) / 100);
+      en.hp = en.dead ? 0 : Math.round((en.maxHp * clamp(e.hp ?? 100, 0, 100)) / 100);
       if (Number.isFinite(prevEnHp) && en.hp < prevEnHp && en.hp > 0) {
         en.hitFlashTimer = 0.24;
         en.combatDelay = Math.max(en.combatDelay || 0, 2.5);
@@ -938,6 +986,34 @@ export class GuestSyncState {
       }
     }
 
+    if (Array.isArray(w.stH) && w.stH.length > 0) {
+      if (!Array.isArray(world.structures) || world.structures.length === 0) {
+        initArenaStructures(world);
+      }
+      for (let i = 0; i < w.stH.length && i < world.structures.length; i++) {
+        const stObj = world.structures[i];
+        const nextHp = w.stH[i] ?? 0;
+        if (nextHp < stObj.hp) stObj.hitFlashTimer = 0.22;
+        stObj.hp = nextHp;
+        stObj.destroyed = nextHp <= 0;
+      }
+    }
+
+    if (Array.isArray(w.nu) && w.nu.length >= 4) {
+      if (!Array.isArray(world.neutrals) || world.neutrals.length === 0) {
+        initArenaNeutrals(world);
+      }
+      for (let i = 0; i * 4 + 3 < w.nu.length && i < world.neutrals.length; i++) {
+        const camp = world.neutrals[i];
+        const nextHp = w.nu[i * 4] ?? 0;
+        if (nextHp < camp.hp && nextHp > 0) camp.hitFlashTimer = 0.2;
+        camp.hp = nextHp;
+        camp.respawnTimer = w.nu[i * 4 + 1] ?? 0;
+        camp.aoeWindup = w.nu[i * 4 + 2] ?? 0;
+        camp.alive = Boolean(w.nu[i * 4 + 3]);
+      }
+    }
+
     if (!staticChanged) return me;
 
     world.meteorEvent = Array.isArray(w.mt) && w.mt.length >= 4
@@ -962,10 +1038,36 @@ export class GuestSyncState {
     if (Array.isArray(w.po) && w.po.length >= 5) {
       world.portals = [
         { id: 0, x: w.po[0], y: w.po[1], r: SKILL_CONFIG.portalR, cd: w.po[4] || 0, color: '#22d3ee' },
-        { id: 1, x: w.po[2], y: w.po[3], r: SKILL_CONFIG.portalR, cd: w.po[4] || 0, color: '#e879f9' },
+        { id: 1, x: w.po[2], y: w.po[3], r: SKILL_CONFIG.portalR, cd: w.po[4] || 0, color: '#f59e0b' },
       ];
     } else {
       world.portals = [];
+    }
+
+    if (Array.isArray(w.ob)) {
+      world.energyOrbs = [];
+      for (let i = 0; i + 2 < w.ob.length; i += 3) {
+        const ox = w.ob[i];
+        const oy = w.ob[i + 1];
+        const kIdx = w.ob[i + 2] || 0;
+        const kind = MECHA_PICKUP_KIND_ORDER[kIdx] || 'repair';
+        const spec = MECHA_PICKUP_TYPES[kind] || MECHA_PICKUP_TYPES.repair;
+        world.energyOrbs.push({
+          x: ox,
+          y: oy,
+          r: ENERGY_ORB_CONFIG.pickupRadius || 34,
+          kind,
+          color: spec.color,
+          accent: spec.accent,
+          value: spec.value,
+          healHp: spec.healHp,
+          cdRefund: spec.cdRefund,
+          isDrop: Boolean(spec.isDrop),
+          life: spec.isDrop ? 18 : 999,
+          maxLife: spec.isDrop ? 18 : 999,
+          phase: ((ox * 13 + oy * 7) & 255) * 0.05,
+        });
+      }
     }
 
     return me;
@@ -973,7 +1075,7 @@ export class GuestSyncState {
 
   stepGuestPrediction(world, dt, authX, authY, authAngle, ping = 30) {
     const me = world.getLocalSnake();
-    if (!me) return;
+    if (!me || me.dead) return;
     const pred = this.pred;
     if (!pred.active || Math.hypot(authX - pred.x, authY - pred.y) > 220) {
       pred.active = true;

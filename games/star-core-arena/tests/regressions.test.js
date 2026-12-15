@@ -50,122 +50,172 @@ function createFakeEl() {
   };
 }
 
-test('solo winning kill awards killer combo/feed and skips victim respawn when match ends', () => {
+test('Base Crystal destruction ends match cleanly while hero kills start Fountain respawn countdown', async () => {
+  const { damageStructure, getTeamBase, getTeamTurret } = await import('../js/engine/objectives.js');
+
   const world = new SimulationWorld();
-  world.startSolo({ heroIdx: 4, team: 0, aiEnabled: false, winKills: 20 });
+  world.startSolo({ heroIdx: 4, team: 0, aiEnabled: false });
   const local = world.getLocalSnake();
   const redBot = world.snakes.find((s) => s.team === 1 && s.kind === 'bot');
   world.snakes = [local, redBot];
   world.pendingSpawns = [];
-  world.teamKills = [19, 19];
   world.drainEvents();
 
   handleSnakeDeath(world, redBot, local.id, '被击杀');
-  assert.equal(world.state, 'gameover');
-  assert.equal(world.gameoverVictory, true);
+  assert.equal(world.state, 'playing');
+  assert.equal(redBot.dead, true);
+  assert.ok(redBot.respawnTimer >= 4.0);
   assert.equal(world.comboCount, 1);
   assert.equal(world.maxCombo, 1);
   assert.equal(world.pendingSpawns.length, 0);
   const evA = world.drainEvents();
   assert.equal(evA.killFeedEvents.length, 1);
 
+  const redTurret = getTeamTurret(world, 1);
+  const redBase = getTeamBase(world, 1);
+  damageStructure(world, redTurret, 5000, local.id);
+  damageStructure(world, redBase, 5000, local.id);
+  assert.equal(world.state, 'gameover');
+  assert.equal(world.gameoverVictory, true);
+  assert.equal(world.winnerTeam, 0);
+
   const world2 = new SimulationWorld();
-  world2.startSolo({ heroIdx: 4, team: 0, aiEnabled: false, winKills: 20 });
+  world2.startSolo({ heroIdx: 4, team: 0, aiEnabled: false });
   const local2 = world2.getLocalSnake();
   const bot2 = world2.snakes.find((s) => s.team === 1 && s.kind === 'bot');
-  local2.x = 123;
-  local2.y = 456;
   world2.snakes = [local2, bot2];
   world2.pendingSpawns = [];
-  world2.teamKills = [19, 19];
-  world2.firstBloodDone = true;
   world2.drainEvents();
 
-  handleSnakeDeath(world2, local2, bot2.id, '被击杀');
+  const blueTurret = getTeamTurret(world2, 0);
+  const blueBase = getTeamBase(world2, 0);
+  damageStructure(world2, blueTurret, 5000, bot2.id);
+  damageStructure(world2, blueBase, 5000, bot2.id);
   assert.equal(world2.state, 'gameover');
   assert.equal(world2.gameoverVictory, false);
-  assert.equal(local2.x, 123);
-  assert.equal(local2.y, 456);
-  assert.equal(world2.banner, null);
+  assert.equal(world2.winnerTeam, 1);
   const evB = world2.drainEvents();
   assert.equal(evB.soundEvents.filter((s) => s.type === 'gameover').length, 1);
 });
 
-test('stepBarrageArrows and stepSniperBeams halt immediately after a match-ending kill', () => {
+test('stepBarrageArrows and stepSniperBeams halt immediately after Base-destroying hit', async () => {
+  const { getTeamBase, getTeamTurret } = await import('../js/engine/objectives.js');
+
   const w1 = new SimulationWorld();
-  w1.startSolo({ heroIdx: 1, team: 0, aiEnabled: false, winKills: 20 });
+  w1.startSolo({ heroIdx: 1, team: 0, aiEnabled: false });
   const local1 = w1.getLocalSnake();
-  const bots1 = w1.snakes.filter((s) => s.team === 1 && s.kind === 'bot').slice(0, 2);
+  const bots1 = w1.snakes.filter((s) => s.team === 1 && s.kind === 'bot').slice(0, 1);
   w1.snakes = [local1, ...bots1];
   w1.pendingSpawns = [];
-  w1.teamKills = [19, 0];
-  bots1[0].x = local1.x + 80;
-  bots1[0].y = local1.y;
-  bots1[0].hp = 5;
+  const redTurret1 = getTeamTurret(w1, 1);
+  const redBase1 = getTeamBase(w1, 1);
+  redTurret1.destroyed = true;
+  redTurret1.hp = 0;
+  redBase1.hp = 5;
+  bots1[0].x = 1200;
+  bots1[0].y = 1400;
+  bots1[0].hp = 50;
   bots1[0].shieldTimer = 0;
   bots1[0].spawnProtectTimer = 0;
-  bots1[1].x = local1.x + 180;
-  bots1[1].y = local1.y;
-  bots1[1].hp = 50;
-  bots1[1].shieldTimer = 0;
-  bots1[1].spawnProtectTimer = 0;
 
-  w1.barrageArrows = [{
-    x: local1.x + 20,
-    y: local1.y,
-    dirX: 1,
-    dirY: 0,
-    angle: 0,
-    dist: 0,
-    maxRange: 500,
-    speed: 900,
-    radius: 14,
-    dmg: 30,
-    pierce: true,
-    owner: local1.id,
-    ownerTeam: 0,
-    style: 'javelin',
-  }];
-  stepBarrageArrows(w1, 0.25);
+  w1.barrageArrows = [
+    {
+      x: 1185,
+      y: 1400,
+      dirX: 1,
+      dirY: 0,
+      angle: 0,
+      dist: 0,
+      maxRange: 500,
+      speed: 900,
+      radius: 14,
+      dmg: 30,
+      pierce: true,
+      wallPierce: true,
+      owner: local1.id,
+      ownerTeam: 0,
+      style: 'javelin',
+    },
+    {
+      x: redBase1.x - 10,
+      y: redBase1.y,
+      dirX: 1,
+      dirY: 0,
+      angle: 0,
+      dist: 0,
+      maxRange: 500,
+      speed: 900,
+      radius: 14,
+      dmg: 30,
+      pierce: false,
+      wallPierce: true,
+      owner: local1.id,
+      ownerTeam: 0,
+      style: 'javelin',
+    },
+  ];
+  stepBarrageArrows(w1, 0.05);
   assert.equal(w1.state, 'gameover');
-  assert.equal(bots1[1].hp, 50);
+  assert.equal(redBase1.destroyed, true);
+  assert.equal(bots1[0].hp, 50);
 
   const w2 = new SimulationWorld();
-  w2.startSolo({ heroIdx: 1, team: 0, aiEnabled: false, winKills: 20 });
+  w2.startSolo({ heroIdx: 1, team: 0, aiEnabled: false });
   const local2 = w2.getLocalSnake();
-  const bots2 = w2.snakes.filter((s) => s.team === 1 && s.kind === 'bot').slice(0, 2);
+  const bots2 = w2.snakes.filter((s) => s.team === 1 && s.kind === 'bot').slice(0, 1);
   w2.snakes = [local2, ...bots2];
   w2.pendingSpawns = [];
-  w2.teamKills = [19, 0];
-  bots2[0].x = local2.x + 100;
-  bots2[0].y = local2.y;
-  bots2[0].hp = 5;
+  const redTurret2 = getTeamTurret(w2, 1);
+  const redBase2 = getTeamBase(w2, 1);
+  redTurret2.destroyed = true;
+  redTurret2.hp = 0;
+  local2.x = redBase2.x - 100;
+  local2.y = redBase2.y;
+  redBase2.hp = 5;
+  bots2[0].x = 1260;
+  bots2[0].y = 1400;
+  bots2[0].hp = 50;
   bots2[0].shieldTimer = 0;
   bots2[0].spawnProtectTimer = 0;
-  bots2[1].x = local2.x + 220;
-  bots2[1].y = local2.y;
-  bots2[1].hp = 50;
-  bots2[1].shieldTimer = 0;
-  bots2[1].spawnProtectTimer = 0;
 
-  w2.sniperBeams = [{
-    x1: local2.x,
-    y1: local2.y,
-    x2: local2.x + 400,
-    y2: local2.y,
-    angle: 0,
-    range: 500,
-    width: 18,
-    windup: 0.01,
-    life: 0.2,
-    fired: false,
-    owner: local2.id,
-    ownerIdx: 0,
-    ownerTeam: 0,
-  }];
+  w2.sniperBeams = [
+    {
+      x1: 1200,
+      y1: 1400,
+      x2: 1450,
+      y2: 1400,
+      angle: 0,
+      range: 500,
+      width: 18,
+      windup: 0.01,
+      life: 0.2,
+      fired: false,
+      manualAim: true,
+      owner: local2.id,
+      ownerIdx: 0,
+      ownerTeam: 0,
+    },
+    {
+      x1: local2.x,
+      y1: local2.y,
+      x2: redBase2.x + 80,
+      y2: local2.y,
+      angle: 0,
+      range: 500,
+      width: 18,
+      windup: 0.01,
+      life: 0.2,
+      fired: false,
+      manualAim: true,
+      owner: local2.id,
+      ownerIdx: 0,
+      ownerTeam: 0,
+    },
+  ];
   stepSniperBeams(w2, 0.05);
   assert.equal(w2.state, 'gameover');
-  assert.equal(bots2[1].hp, 50);
+  assert.equal(redBase2.destroyed, true);
+  assert.equal(bots2[0].hp, 50);
 });
 
 test('convertRemoteHumanToBot registers bot slot in activeBotSpecs', () => {
@@ -182,7 +232,7 @@ test('convertRemoteHumanToBot registers bot slot in activeBotSpecs', () => {
   assert.equal(world.activeBotSpecs.length, before + 1);
 });
 
-test('processNetEvents uses custom roomRules.winKills and normalized killFeed shape for botKill', () => {
+test('processNetEvents formats team-kill popup and normalized killFeed shape for botKill', () => {
   const world = new SimulationWorld();
   world.startMultiplayer({
     players: [
@@ -207,7 +257,7 @@ test('processNetEvents uses custom roomRules.winKills and normalized killFeed sh
   ]);
 
   const killPopup = world.popups.find((p) => p.text.includes('击杀对手'));
-  assert.ok(killPopup?.text.includes('(7/15)'), `expected (7/15), got ${killPopup?.text}`);
+  assert.ok(killPopup?.text.includes('团队 7 击杀'), `expected 团队 7 击杀, got ${killPopup?.text}`);
   assert.equal(ctrl.killFeed.length, 2);
   assert.equal(ctrl.killFeed[1].id, 2);
   assert.equal(typeof ctrl.killFeed[1].msg, 'string');
@@ -344,13 +394,15 @@ test('MultiplayerController swap/stall/allowAI/guest-AI-attack behaviors behave 
   assert.equal(attacked, 1);
 });
 
-test('HudView renders team-accurate orbs for Red Team and updates .lb-goal-hint', () => {
+test('HudView renders team-accurate orbs for Red Team, updates .lb-goal-hint and Base HP bars', () => {
   const byId = new Map();
   const bySel = new Map();
   const makeTrackedEl = () => createFakeEl();
   for (const id of [
     'overlay-gameover', 'gameover-reason', 'go-score', 'go-slays', 'go-length',
     'go-chain', 'go-mvp-table', 'go-team-summary', 'go-new-best', 'arena-leaderboard', 'lb-body',
+    'hud-blue-base-bar', 'hud-blue-base-fill', 'hud-blue-base-hp',
+    'hud-red-base-bar', 'hud-red-base-fill', 'hud-red-base-hp',
   ]) {
     byId.set(id, makeTrackedEl());
   }
@@ -363,9 +415,11 @@ test('HudView renders team-accurate orbs for Red Team and updates .lb-goal-hint'
   };
   const hud = new HudView(fakeDoc);
   const world = new SimulationWorld();
-  world.startSolo({ heroIdx: 4, team: 1, aiEnabled: false, winKills: 15 });
+  world.startSolo({ heroIdx: 4, team: 1, aiEnabled: false });
   hud.syncHUD(world, { multiplayerActive: false, bestKills: 0 });
-  assert.equal(lbGoalHint.textContent, '先达 15 杀获胜');
+  assert.equal(lbGoalHint.textContent, '攻陷敌方基地获胜');
+  assert.ok(byId.get('hud-blue-base-hp').textContent.includes('2400'));
+  assert.ok(byId.get('hud-red-base-hp').textContent.includes('2400'));
 
   world.state = 'gameover';
   world.gameoverVictory = true;

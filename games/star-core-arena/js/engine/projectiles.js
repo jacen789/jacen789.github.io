@@ -1,4 +1,5 @@
 import {
+  ARENA_OBSTACLES,
   HEAD_R,
   SEG_R,
   SKILL_CONFIG,
@@ -6,7 +7,7 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
-import { clamp, clampRayEnd, normalizeAngle, pointToSegmentDistSq } from '../core/math.js';
+import { clamp, clampRayEnd, normalizeAngle, pointToSegmentDistSq, segmentIntersectsCapsule } from '../core/math.js';
 import { getSnakeTier, isSnakeIntangible } from './unit.js';
 import {
   damageSnake,
@@ -14,6 +15,7 @@ import {
   refundCasterCd,
   stripTail,
 } from './combat.js';
+import { damageNeutral, damageStructure } from './objectives.js';
 
 export function fireBarrageSalvo(world, caster) {
   if (!world || !caster) return;
@@ -73,6 +75,7 @@ export function fireBarrageSalvo(world, caster) {
       headOnlySlow: true,
       drainCd: 0,
       pierce: false,
+      wallPierce: false,
       explosive: false,
       blastRadius: 96,
       hitCdRefund: 0,
@@ -176,9 +179,29 @@ export function stepBarrageArrows(world, dt) {
     ar.y += ar.dirY * step;
     ar.dist += step;
 
-    if (ar.dist >= ar.maxRange || ar.x < 12 || ar.x > WORLD_W - 12 || ar.y < 12 || ar.y > WORLD_H - 12) {
+    let hitCover = false;
+    if (!ar.pierce && !ar.wallPierce && ARENA_OBSTACLES && ARENA_OBSTACLES.length > 0) {
+      for (let oi = 0; oi < ARENA_OBSTACLES.length; oi++) {
+        const obs = ARENA_OBSTACLES[oi];
+        if (!obs) continue;
+        const x1 = Number.isFinite(obs.x1) ? obs.x1 : obs.x;
+        const y1 = Number.isFinite(obs.y1) ? obs.y1 : obs.y;
+        const x2 = Number.isFinite(obs.x2) ? obs.x2 : x1;
+        const y2 = Number.isFinite(obs.y2) ? obs.y2 : y1;
+        const hitR = (obs.r || 28) + rad * 0.45;
+        if (segmentIntersectsCapsule(prevX, prevY, ar.x, ar.y, x1, y1, x2, y2, hitR)) {
+          hitCover = true;
+          break;
+        }
+      }
+    }
+
+    if (hitCover || ar.dist >= ar.maxRange || ar.x < 12 || ar.x > WORLD_W - 12 || ar.y < 12 || ar.y > WORLD_H - 12) {
       ar.x = clamp(ar.x, 20, WORLD_W - 20);
       ar.y = clamp(ar.y, 20, WORLD_H - 20);
+      if (hitCover) {
+        world.spawnBurst(ar.x, ar.y, ar.color || '#cbd5e1', 5, 1, { shape: 'spark' });
+      }
       detonateFireball(ar);
       triggerMageAaSplash(ar);
       removeArrow();
@@ -264,6 +287,7 @@ export function stepBarrageArrows(world, dt) {
         color: ar.color || col,
         mode: ar.style === 'arrow' ? 'barrage' : 'cut',
         ownerTeam: arTeam,
+        empowered: Boolean(ar.empowered),
       });
       if (world.state !== 'playing') {
         if (!ar.pierce) removeArrow();
@@ -289,7 +313,7 @@ export function stepBarrageArrows(world, dt) {
           let bestAlly = null;
           let bestScore = Infinity;
           for (const ally of world.snakes) {
-            if (!ally || (ally.team ?? 0) !== arTeam) continue;
+            if (!ally || ally.dead || (ally.team ?? 0) !== arTeam) continue;
             const dx = ally.x - target.x;
             const dy = ally.y - target.y;
             const d2 = dx * dx + dy * dy;
@@ -321,12 +345,12 @@ export function stepBarrageArrows(world, dt) {
             target.voltStunTimer = Math.max(target.voltStunTimer || 0, slowDur);
           }
           if (stripCount > 0) {
-            stripTail(world, target, stripCount, ar.owner, ar.color || col, ar.isBasicAttack ? '🎯 穿甲 ' : '🏹 连弩 ');
+            stripTail(world, target, stripCount, ar.owner, ar.color || col, ar.isBasicAttack ? '🎯 穿甲 ' : '🏹 破能 ');
           }
           const hitShape = (ar.style === 'ice' || ar.style === 'poison') ? 'shard' : 'spark';
           world.spawnBurst(ar.x, ar.y, ar.color || col, ar.isBasicAttack ? (ar.empowered ? 6 : 3) : 8, 1, { shape: hitShape });
           if (ar.style === 'javelin') {
-            world.addShockwave?.(ar.x, ar.y, 58, ar.color || '#a855f7', 'emp', { radius: 8, alpha: 0.82, decay: 2.8 });
+            world.addShockwave?.(ar.x, ar.y, 58, ar.color || '#3b82f6', 'emp', { radius: 8, alpha: 0.82, decay: 2.8 });
           }
         }
       }
@@ -339,6 +363,50 @@ export function stepBarrageArrows(world, dt) {
       directHitSnakeId = target.id;
       consumed = true;
       break;
+    }
+
+    if (!consumed && Array.isArray(world.structures)) {
+      for (let si = 0; si < world.structures.length; si++) {
+        const s = world.structures[si];
+        if (!s || s.destroyed || s.team === arTeam) continue;
+        if (ar._piercedIds && ar._piercedIds.has(s.id)) continue;
+        const hitR = rad + (s.r || 36);
+        if (pointToSegmentDistSq(s.x, s.y, prevX, prevY, ar.x, ar.y) <= hitR * hitR) {
+          damageStructure(world, s, arDmgBase, ar.owner, { ownerTeam: arTeam });
+          world.spawnBurst(ar.x, ar.y, ar.color || col, 4, 1, { shape: 'spark' });
+          if (world.state !== 'playing') {
+            if (!ar.pierce) removeArrow();
+            return;
+          }
+          if (ar.pierce) {
+            if (!ar._piercedIds) ar._piercedIds = new Set();
+            ar._piercedIds.add(s.id);
+          } else {
+            consumed = true;
+            break;
+          }
+        }
+      }
+    }
+
+    if (!consumed && Array.isArray(world.neutrals)) {
+      for (let ci = 0; ci < world.neutrals.length; ci++) {
+        const camp = world.neutrals[ci];
+        if (!camp || !camp.alive) continue;
+        if (ar._piercedIds && ar._piercedIds.has(camp.id)) continue;
+        const hitR = rad + (camp.r || 28);
+        if (pointToSegmentDistSq(camp.x, camp.y, prevX, prevY, ar.x, ar.y) <= hitR * hitR) {
+          damageNeutral(world, camp, arDmgBase, ar.owner, { ownerTeam: arTeam });
+          world.spawnBurst(ar.x, ar.y, ar.color || col, 4, 1, { shape: 'spark' });
+          if (ar.pierce) {
+            if (!ar._piercedIds) ar._piercedIds = new Set();
+            ar._piercedIds.add(camp.id);
+          } else {
+            consumed = true;
+            break;
+          }
+        }
+      }
     }
 
     if (consumed) {
@@ -409,7 +477,7 @@ export function queueSniperShot(world, caster) {
     life,
     maxLife: life,
     fired: false,
-    color: SKILL_TYPES.sniper?.color || '#a855f7',
+    color: SKILL_TYPES.sniper?.color || '#3b82f6',
   });
   while (world.sniperBeams.length > 8) world.sniperBeams.shift();
 }
@@ -418,7 +486,7 @@ export function stepSniperBeams(world, dt) {
   if (!world.sniperBeams || world.sniperBeams.length === 0) return;
   const lockTail = SKILL_CONFIG.sniperLockTail || 0.18;
   const defaultStrip = SKILL_CONFIG.sniperBodyStrip || 2;
-  const col = SKILL_TYPES.sniper?.color || '#a855f7';
+  const col = SKILL_TYPES.sniper?.color || '#3b82f6';
 
   for (let i = world.sniperBeams.length - 1; i >= 0; i--) {
     if (i >= world.sniperBeams.length) {
@@ -553,13 +621,32 @@ export function stepSniperBeams(world, dt) {
           });
           if (world.state !== 'playing') return;
           if (!res.blocked && !res.killed && world.snakes.includes(target)) {
-            const stripped = stripTail(world, target, bodyStrip, bm.owner, col, '🎯 狙断敌尾 ');
+            const stripped = stripTail(world, target, bodyStrip, bm.owner, col, '🎯 狙击削能 ');
             if (stripped > 0) {
               if (target.id === world.localSnakeId) world.pushSound('cut');
             }
-            world.spawnBurst(target.x, target.y, col, 12, 1, { shape: 'spark', secondary: '#f5d0fe' });
+            world.spawnBurst(target.x, target.y, col, 12, 1, { shape: 'spark', secondary: '#bae6fd' });
             world.addShockwave?.(target.x, target.y, 64, col, 'emp', { radius: 8, alpha: 0.88, decay: 2.6 });
             target.voltStunTimer = Math.max(target.voltStunTimer || 0, 0.35);
+          }
+        }
+
+        const beamDmg = 32 + (bm.evoStage || 0) * 4;
+        for (const s of [...(world.structures || [])]) {
+          if (!s || s.destroyed || s.team === bmTeam) continue;
+          const sr = width + (s.r || 36);
+          if (pointToSegmentDistSq(s.x, s.y, bm.x1, bm.y1, bm.x2, bm.y2) <= sr * sr) {
+            damageStructure(world, s, beamDmg, bm.owner, { ownerTeam: bmTeam });
+            world.spawnBurst(s.x, s.y, col, 10, 1, { shape: 'spark', secondary: '#bae6fd' });
+            if (world.state !== 'playing') return;
+          }
+        }
+        for (const camp of [...(world.neutrals || [])]) {
+          if (!camp || !camp.alive) continue;
+          const cr = width + (camp.r || 28);
+          if (pointToSegmentDistSq(camp.x, camp.y, bm.x1, bm.y1, bm.x2, bm.y2) <= cr * cr) {
+            damageNeutral(world, camp, beamDmg, bm.owner, { ownerTeam: bmTeam });
+            world.spawnBurst(camp.x, camp.y, col, 10, 1, { shape: 'spark', secondary: '#bae6fd' });
           }
         }
 
@@ -572,7 +659,7 @@ export function stepSniperBeams(world, dt) {
           } else {
             world.shockwaves.push({ x: blastX, y: blastY, radius: 10, maxRadius: blastR, color: col, style: 'emp', alpha: 0.94 });
           }
-          world.spawnBurst(blastX, blastY, col, 14, 1, { shape: 'shard', secondary: '#f5d0fe' });
+          world.spawnBurst(blastX, blastY, col, 14, 1, { shape: 'shard', secondary: '#bae6fd' });
           for (const target of world.snakes) {
             if (!target || target.id === bm.owner || (target.team ?? 1) === bmTeam || isSnakeIntangible(target)) continue;
             const dx = target.x - blastX;

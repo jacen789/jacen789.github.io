@@ -3,86 +3,124 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%23667eea'/%3E%3Cstop offset='1' stop-color='%23764ba2'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='url(%23g)'/%3E%3Cpath d='M32 14l14 10v16L32 50 18 40V24z' fill='none' stroke='%23fff' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%23fde047'/%3E%3C/svg%3E" type="image/svg+xml">
+    <meta name="theme-color" content="#070c14">
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2338bdf8'/%3E%3Cstop offset='1' stop-color='%23e2a84b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%23070c14'/%3E%3Cpolygon points='32,10 50,21 50,43 32,54 14,43 14,21' fill='none' stroke='url(%23g)' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23e2a84b'/%3E%3C/svg%3E" type="image/svg+xml">
     <title>Web 应用集合 · PWA 与网页小游戏</title>
     <style>
+        :root{--bg:#070c14;--bg-elev:#0c1422;--panel:#101929;--panel-2:#131f33;--border:rgba(148,163,184,0.2);--cyan:#38bdf8;--brass:#e2a84b;--text:#e2e8f0;--muted:#94a3b8}
         *{margin:0;padding:0;box-sizing:border-box}
-        body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);min-height:100vh;color:#333}
-        .container{max-width:1200px;margin:0 auto;padding:40px 20px}
-        header{text-align:center;margin-bottom:48px;color:white}
-        h1{font-size:3rem;margin-bottom:16px;text-shadow:2px 2px 4px rgba(0,0,0,0.3)}
-        header p{font-size:1.25rem;opacity:0.9;max-width:640px;margin:0 auto}
+        body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;background:radial-gradient(ellipse at 72% 10%,rgba(56,189,248,0.09),transparent 52%),radial-gradient(ellipse at 20% 85%,rgba(226,168,75,0.06),transparent 48%),var(--bg);min-height:100vh;color:var(--text)}
+        .container{max-width:1160px;margin:0 auto;padding:48px 20px}
+        header{text-align:center;margin-bottom:52px}
+        .portal-eyebrow{font-size:12px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--brass);margin-bottom:10px}
+        h1{font-size:clamp(2rem,4vw,2.9rem);font-weight:850;letter-spacing:-.02em;margin-bottom:14px;color:#f8fafc}
+        header p{font-size:1.1rem;color:var(--muted);max-width:620px;margin:0 auto;line-height:1.6}
         .section{margin-bottom:52px}
-        .section-title{color:#fff;font-size:1.7rem;margin-bottom:22px;display:flex;align-items:center;gap:10px;text-shadow:1px 1px 3px rgba(0,0,0,.25)}
-        .apps-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:30px}
-        .app-card{background:white;border-radius:20px;padding:30px;box-shadow:0 10px 30px rgba(0,0,0,0.2);transition:transform 0.3s ease;text-decoration:none;color:inherit;display:block}
-        .app-card:hover{transform:translateY(-5px);box-shadow:0 20px 40px rgba(0,0,0,0.3)}
-        .app-icon{width:80px;height:80px;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);border-radius:20px;display:flex;align-items:center;justify-content:center;margin-bottom:20px;font-size:2rem}
-        .app-title{font-size:1.45rem;font-weight:600;margin-bottom:10px;color:#333}
-        .app-description{color:#666;line-height:1.6;margin-bottom:16px}
+        .section-title{color:#f1f5f9;font-size:1.35rem;font-weight:800;margin-bottom:20px;display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid rgba(148,163,184,0.16)}
+        .section-bar{width:4px;height:18px;border-radius:2px;background:var(--cyan)}
+        .section-bar.brass{background:var(--brass)}
+        .apps-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:24px}
+        .app-card{position:relative;background:linear-gradient(175deg,var(--panel),#0a121f);border:1px solid var(--border);border-radius:16px;padding:28px;box-shadow:0 16px 40px rgba(0,0,0,0.42),inset 0 1px rgba(255,255,255,0.05);transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease;text-decoration:none;color:inherit;display:flex;flex-direction:column}
+        .app-card:hover{transform:translateY(-4px);border-color:rgba(56,189,248,0.52);box-shadow:0 24px 52px rgba(0,0,0,0.55)}
+        .app-card.featured{border-color:rgba(226,168,75,0.34)}
+        .app-card.featured:hover{border-color:var(--brass)}
+        .app-icon{width:64px;height:64px;background:linear-gradient(135deg,rgba(56,189,248,0.14),rgba(16,25,41,0.95));border:1px solid rgba(56,189,248,0.34);border-radius:14px;display:flex;align-items:center;justify-content:center;margin-bottom:18px;color:var(--cyan)}
+        .app-card.featured .app-icon{background:linear-gradient(135deg,rgba(226,168,75,0.18),rgba(16,25,41,0.95));border-color:rgba(226,168,75,0.45);color:var(--brass)}
+        .app-icon svg{width:34px;height:34px;display:block}
+        .app-title{font-size:1.32rem;font-weight:750;margin-bottom:10px;color:#f8fafc}
+        .app-description{color:var(--muted);line-height:1.6;margin-bottom:16px;font-size:.96rem}
         .app-features{list-style:none;margin-bottom:18px}
-        .app-features li{color:#555;margin-bottom:5px;padding-left:20px;position:relative}
-        .app-features li:before{content:"✓";position:absolute;left:0;color:#4CAF50;font-weight:bold}
-        .app-tags{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
-        .app-tags span{font-size:.75rem;background:#eef2ff;color:#5b4bd6;padding:4px 10px;border-radius:999px}
-        .app-link{display:inline-block;background:linear-gradient(135deg,#667eea 0%,#764ba2 100%);color:white;padding:12px 24px;border-radius:25px;text-decoration:none;font-weight:600;transition:transform 0.2s ease}
-        .app-card:hover .app-link{transform:scale(1.05)}
-        .disabled{opacity:0.6;cursor:default;pointer-events:none}
-        footer{text-align:center;color:white;opacity:0.85;margin-top:40px}
-        footer a{color:#fff}
-        @media (max-width:768px){.container{padding:24px 15px}h1{font-size:2.2rem}.apps-grid{grid-template-columns:1fr;gap:20px}.section-title{font-size:1.4rem}}
+        .app-features li{color:#cbd5e1;margin-bottom:6px;padding-left:18px;position:relative;font-size:.9rem}
+        .app-features li:before{content:"";position:absolute;left:0;top:7px;width:6px;height:6px;border-radius:50%;background:var(--cyan)}
+        .app-card.featured .app-features li:before{background:var(--brass)}
+        .app-tags{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:16px}
+        .app-tags span{font-size:.74rem;font-weight:700;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.28);color:#bae6fd;padding:3px 10px;border-radius:999px}
+        .app-card.featured .app-tags span{background:rgba(226,168,75,0.12);border-color:rgba(226,168,75,0.34);color:#fde68a}
+        .app-link{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;margin-top:auto;background:linear-gradient(110deg,#38bdf8,#0284c7);color:#06111e;padding:10px 20px;border-radius:10px;text-decoration:none;font-weight:800;font-size:.9rem;transition:filter .15s ease,transform .15s ease}
+        .app-card.featured .app-link{background:linear-gradient(110deg,#eec06b,#d08c27);color:#101318}
+        .app-card:hover .app-link{filter:brightness(1.08);transform:translateX(2px)}
+        .disabled{opacity:0.55;cursor:default;pointer-events:none}
+        .disabled .app-link{background:rgba(148,163,184,0.16);color:var(--muted);border:1px solid var(--border)}
+        footer{text-align:center;color:var(--muted);padding-top:24px;border-top:1px solid rgba(148,163,184,0.14);font-size:.9rem}
+        footer a{color:var(--cyan);text-decoration:none}
+        footer a:hover{text-decoration:underline}
+        @media (max-width:768px){.container{padding:28px 15px}.apps-grid{grid-template-columns:1fr;gap:18px}.section-title{font-size:1.2rem}}
     </style>
 </head>
 <body>
     <div class="container">
         <header>
-            <h1>🚀 我的 Web 应用集合</h1>
-            <p>PWA 应用与网页小游戏，打开浏览器即玩，无需安装</p>
+            <div class="portal-eyebrow">Orbital Titanium Portal · PWA &amp; Arcade</div>
+            <h1>Web 应用与游戏工坊</h1>
+            <p>零构建原生 ES6+ 网页应用与 5v5 实时竞技游戏，打开浏览器即玩，支持离线安装</p>
         </header>
 
         <section class="section">
-            <h2 class="section-title">📱 PWA 应用</h2>
+            <h2 class="section-title"><span class="section-bar" aria-hidden="true"></span>PWA 效率工具</h2>
             <div class="apps-grid">
                 <a href="camera-pwa/" class="app-card">
-                    <div class="app-icon">📷</div>
+                    <div class="app-icon" aria-hidden="true">
+                        <svg viewBox="0 0 32 32" fill="none">
+                            <rect x="4" y="8" width="24" height="17" rx="3.5" stroke="currentColor" stroke-width="2"/>
+                            <path d="M11 8l2-3h6l2 3" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+                            <circle cx="16" cy="16.5" r="4.5" stroke="currentColor" stroke-width="2"/>
+                            <circle cx="23.5" cy="12" r="1.2" fill="currentColor"/>
+                        </svg>
+                    </div>
                     <h3 class="app-title">摄像头 PWA</h3>
-                    <p class="app-description">调用设备摄像头并显示非镜像视角，支持安装到主屏幕与离线使用。</p>
+                    <p class="app-description">调用设备摄像头并显示非镜像真实视角，支持安装到主屏幕与离线使用。</p>
                     <ul class="app-features">
-                        <li>非镜像视角显示</li>
+                        <li>非镜像真实视角显示</li>
                         <li>响应式设计，支持移动端</li>
-                        <li>权限管理与错误处理</li>
-                        <li>PWA 可安装、可离线</li>
+                        <li>完善权限管理与错误恢复</li>
+                        <li>PWA 可安装、支持离线运行</li>
                     </ul>
                     <span class="app-link">立即体验 →</span>
                 </a>
                 <div class="app-card disabled">
-                    <div class="app-icon">🔮</div>
-                    <h3 class="app-title">更多 PWA</h3>
-                    <p class="app-description">更多精彩的 PWA 应用正在开发中...</p>
+                    <div class="app-icon" aria-hidden="true">
+                        <svg viewBox="0 0 32 32" fill="none">
+                            <polygon points="16,4 27,10.5 27,21.5 16,28 5,21.5 5,10.5" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3"/>
+                            <circle cx="16" cy="16" r="3" fill="currentColor"/>
+                        </svg>
+                    </div>
+                    <h3 class="app-title">更多 PWA 工具</h3>
+                    <p class="app-description">更多高可用 PWA 实用工具正在打磨中，敬请期待。</p>
                     <span class="app-link">即将推出</span>
                 </div>
             </div>
         </section>
 
         <section class="section">
-            <h2 class="section-title">🎮 网页小游戏</h2>
+            <h2 class="section-title"><span class="section-bar brass" aria-hidden="true"></span>网页竞技游戏</h2>
             <div class="apps-grid">
-                <a href="games/star-core-arena/" class="app-card">
-                    <div class="app-icon">⚔️</div>
-                    <h3 class="app-title">星核竞技场 · 5v5 机甲争霸</h3>
-                    <p class="app-description">10 位五大职业机甲英雄 5v5 对战，支持单人 AI 与 2–10 人实时联机，先达 20 杀获胜。</p>
-                    <div class="app-tags"><span>JavaScript</span><span>5v5 MOBA</span><span>多人联机</span><span>移动端触控</span></div>
+                <a href="games/star-core-arena/" class="app-card featured">
+                    <div class="app-icon" aria-hidden="true">
+                        <svg viewBox="0 0 32 32" fill="none">
+                            <polygon points="16,2.5 28,9.5 28,22.5 16,29.5 4,22.5 4,9.5" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>
+                            <polygon points="16,8 23,12 23,20 16,24 9,20 9,12" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="1.6"/>
+                            <circle cx="16" cy="16" r="3.2" fill="currentColor"/>
+                        </svg>
+                    </div>
+                    <h3 class="app-title">星核竞技场 · 5v5 峡谷攻防</h3>
+                    <p class="app-description">10 位五大职业机甲英雄 5v5 对称方阵峡谷攻防：护塔推晶、泉水复活、蓝红 Buff 与暴君主宰、穿墙弹道与越墙位移博弈，支持单人 AI 与 2–10 人实时联机。</p>
+                    <div class="app-tags"><span>ES6 Canvas</span><span>5v5 峡谷推晶</span><span>Buff/Boss</span><span>WebRTC 联机</span></div>
                     <ul class="app-features">
-                        <li>单人 AI 对战 / 多人联机开黑</li>
-                        <li>五职业技能、装备与成长系统</li>
-                        <li>浏览器即开即玩，支持全屏</li>
+                        <li>2800×2800 对称方阵地图 · 泉水重构复活 · 攻陷基地获胜</li>
+                        <li>14 座墙体掩体 · 穿墙弹道/越墙技能 · 蓝红Buff/暴君主宰</li>
+                        <li>PC 键鼠双摇杆 / 手机横屏指向轮盘即开即玩</li>
                     </ul>
-                    <span class="app-link">开始游戏 →</span>
+                    <span class="app-link">进入竞技场 →</span>
                 </a>
                 <div class="app-card disabled">
-                    <div class="app-icon">🕹️</div>
+                    <div class="app-icon" aria-hidden="true">
+                        <svg viewBox="0 0 32 32" fill="none">
+                            <circle cx="16" cy="16" r="11" stroke="currentColor" stroke-width="2" stroke-dasharray="5 3"/>
+                            <circle cx="16" cy="16" r="3.5" stroke="currentColor" stroke-width="2"/>
+                        </svg>
+                    </div>
                     <h3 class="app-title">更多小游戏</h3>
-                    <p class="app-description">更多网页小游戏正在整理中，敬请期待...</p>
+                    <p class="app-description">更多网页竞技与策略作品正在整理中，敬请期待。</p>
                     <span class="app-link">即将推出</span>
                 </div>
             </div>

@@ -26,6 +26,8 @@ export class InputController {
     this.onAimAngle = opts.onAimAngle || (() => {});
     this.onSkill = opts.onSkill || (() => {});
     this.onSkillAim = opts.onSkillAim || (() => {});
+    this.onCancelSkill = opts.onCancelSkill || (() => {});
+    this.getSkillAimSpec = opts.getSkillAimSpec || (() => null);
     this.onRecover = opts.onRecover || (() => {});
     this.onAttackHold = opts.onAttackHold || (() => {});
     this.onAttackTap = opts.onAttackTap || (() => {});
@@ -44,6 +46,11 @@ export class InputController {
 
     this._keysHeld = { up: false, down: false, left: false, right: false, attack: false };
     this._attackSources = { key: false, pad: false, mouse: false };
+    this._cursorClient = { active: false, x: 0, y: 0 };
+    this._lastMouseAttackAngle = null;
+    this._keyAimSlot = null;
+    this._keyAimCode = null;
+    this._getMouseWorldAngle = null;
     this._moveSources = {
       key: { active: false, angle: 0, throttle: 0 },
       joy: { active: false, angle: 0, throttle: 0 },
@@ -57,9 +64,12 @@ export class InputController {
     this._bindEvents();
   }
 
-  _syncAttackHold() {
+  _syncAttackHold(aimAngle = null) {
     const held = Boolean(this._attackSources.key || this._attackSources.pad || this._attackSources.mouse);
-    this.onAttackHold(held);
+    const resolvedAim = held
+      ? (Number.isFinite(aimAngle) ? aimAngle : (this._attackSources.mouse ? this._lastMouseAttackAngle : null))
+      : null;
+    this.onAttackHold(held, resolvedAim);
   }
 
   _listen(target, type, fn, options) {
@@ -150,6 +160,7 @@ export class InputController {
     this._attackSources.key = false;
     this._attackSources.pad = false;
     this._attackSources.mouse = false;
+    this._lastMouseAttackAngle = null;
     this._moveSources.key.active = false;
     this._moveSources.key.throttle = 0;
     this._moveSources.joy.active = false;
@@ -157,9 +168,38 @@ export class InputController {
     this._moveSources.swipe.active = false;
     this._moveSources.swipe.throttle = 0;
     this.clearJoyGuide();
-    this._syncAttackHold();
+    this.cancelKeyAim(false);
+    this._syncAttackHold(null);
     for (const reset of this._resetters) reset();
     this.onMoveStop();
+  }
+
+  updateCursorAim() {
+    if (this.getState() !== 'playing') {
+      if (this._keyAimSlot !== null) this.cancelKeyAim(false);
+      return;
+    }
+    if (!this._cursorClient?.active || !this._getMouseWorldAngle) return;
+    const ang = this._getMouseWorldAngle(this._cursorClient.x, this._cursorClient.y);
+    if (!Number.isFinite(ang)) return;
+    if (this._keyAimSlot !== null) {
+      this.onSkillAim({ slot: this._keyAimSlot, angle: ang, manual: true, cancelled: false });
+    }
+    if (this._attackSources.mouse) {
+      this._lastMouseAttackAngle = ang;
+      this._syncAttackHold(ang);
+    }
+  }
+
+  cancelKeyAim(playAudio = false) {
+    if (this._keyAimSlot === null) return false;
+    const prevSlot = this._keyAimSlot;
+    this._keyAimSlot = null;
+    this._keyAimCode = null;
+    this.skillButtons[prevSlot]?.classList?.remove('aiming', 'pressed');
+    this.onSkillAim(null);
+    if (playAudio) this.onCancelSkill();
+    return true;
   }
 
   _bindEvents() {
@@ -184,6 +224,11 @@ export class InputController {
       }
 
       if (key === 'escape' || code === 'Escape') {
+        if (this._keyAimSlot !== null) {
+          e.preventDefault();
+          this.cancelKeyAim(true);
+          return;
+        }
         if (this.onClosePopovers()) return;
       }
 
@@ -243,22 +288,43 @@ export class InputController {
 
       if (st !== 'playing') return;
 
-      if (key === 'q' || code === 'KeyQ' || code === 'Digit1') {
+      const triggerOrBeginKeyAim = (slot, keyTag) => {
         e.preventDefault();
         this.onUnlockAudio();
-        this.onSkill(0, null);
+        const spec = this.getSkillAimSpec(slot);
+        const local = this.getLocalSnake();
+        const cd = local?.skillCooldowns?.[slot] ?? 0;
+        if (spec?.directional && cd <= CONTROL_TUNING.phaseBuffer) {
+          if (this._keyAimSlot !== null && this._keyAimSlot !== slot) {
+            this.skillButtons[this._keyAimSlot]?.classList?.remove('aiming', 'pressed');
+          }
+          this._keyAimSlot = slot;
+          this._keyAimCode = keyTag;
+          this.skillButtons[slot]?.classList?.add('aiming', 'pressed');
+          const ang = (this._cursorClient?.active && this._getMouseWorldAngle)
+            ? this._getMouseWorldAngle(this._cursorClient.x, this._cursorClient.y)
+            : null;
+          this.onSkillAim({
+            slot,
+            angle: Number.isFinite(ang) ? ang : null,
+            manual: Number.isFinite(ang),
+            cancelled: false,
+          });
+        } else {
+          this.onSkill(slot, null);
+        }
+      };
+
+      if (key === 'q' || code === 'KeyQ' || code === 'Digit1') {
+        triggerOrBeginKeyAim(0, code || key);
         return;
       }
       if (key === 'e' || code === 'KeyE' || code === 'Digit2') {
-        e.preventDefault();
-        this.onUnlockAudio();
-        this.onSkill(1, null);
+        triggerOrBeginKeyAim(1, code || key);
         return;
       }
       if (key === 'f' || code === 'KeyF' || code === 'Digit3' || code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight' || key === ' ') {
-        e.preventDefault();
-        this.onUnlockAudio();
-        this.onSkill(2, null);
+        triggerOrBeginKeyAim(2, code || key);
         return;
       }
       if (key === 'h' || code === 'KeyH' || code === 'Digit4') {
@@ -273,8 +339,8 @@ export class InputController {
         this.onManualTakeover();
         this._keysHeld.attack = true;
         this._attackSources.key = true;
-        this._syncAttackHold();
-        this.onAttackTap();
+        this._syncAttackHold(null);
+        this.onAttackTap(null);
         return;
       }
 
@@ -289,10 +355,27 @@ export class InputController {
     this._listen(window, 'keyup', (e) => {
       const code = e.code || '';
       const key = (e.key || '').toLowerCase();
+      const relSlot = (key === 'q' || code === 'KeyQ' || code === 'Digit1')
+        ? 0
+        : (key === 'e' || code === 'KeyE' || code === 'Digit2')
+          ? 1
+          : (key === 'f' || code === 'KeyF' || code === 'Digit3' || code === 'Space' || code === 'ShiftLeft' || code === 'ShiftRight' || key === ' ')
+            ? 2
+            : -1;
+      if (relSlot >= 0 && this._keyAimSlot === relSlot) {
+        const castAng = (this._cursorClient?.active && this._getMouseWorldAngle)
+          ? this._getMouseWorldAngle(this._cursorClient.x, this._cursorClient.y)
+          : null;
+        this.cancelKeyAim(false);
+        if (this.getState() === 'playing') {
+          this.onSkill(relSlot, Number.isFinite(castAng) ? castAng : null);
+        }
+        return;
+      }
       if (key === 'j' || code === 'KeyJ') {
         this._keysHeld.attack = false;
         this._attackSources.key = false;
-        this._syncAttackHold();
+        this._syncAttackHold(this._attackSources.mouse ? this._lastMouseAttackAngle : null);
         return;
       }
       let isMoveKey = false;
@@ -365,6 +448,7 @@ export class InputController {
   _bindAimSkillPad(btnEl, slotIdx) {
     if (!btnEl) return;
     const padTarget = btnEl.closest?.('.skill-pad') || btnEl;
+    const nubEl = btnEl.querySelector?.('.skill-aim-nub') || null;
     let activeTouchId = null;
     let activePtrId = null;
     let startX = 0;
@@ -377,7 +461,7 @@ export class InputController {
       if (!this.cancelZone) return false;
       const r = this.cancelZone.getBoundingClientRect();
       if (r.width <= 0 || r.height <= 0) return false;
-      const pad = 16;
+      const pad = CONTROL_TUNING.skillCancelPad || 24;
       return (
         clientX >= r.left - pad &&
         clientX <= r.right + pad &&
@@ -392,6 +476,15 @@ export class InputController {
       this.cancelZone.classList.toggle('hot', visible && hot);
     };
 
+    const setNubOffset = (dx = 0, dy = 0) => {
+      if (!nubEl) return;
+      if (dx === 0 && dy === 0) {
+        nubEl.style.transform = '';
+      } else {
+        nubEl.style.transform = `translate(${dx.toFixed(1)}px, ${dy.toFixed(1)}px)`;
+      }
+    };
+
     const clearState = () => {
       activeTouchId = null;
       activePtrId = null;
@@ -399,6 +492,7 @@ export class InputController {
       aimAngle = null;
       cancelled = false;
       btnEl.classList.remove('pressed', 'aiming', 'cancel-hot');
+      setNubOffset(0, 0);
       setCancelUI(false, false);
       this.onSkillAim(null);
     };
@@ -411,6 +505,7 @@ export class InputController {
       aimAngle = null;
       cancelled = false;
       btnEl.classList.add('pressed');
+      setNubOffset(0, 0);
       this.onUnlockAudio();
       this.onSkillAim({ slot: slotIdx, angle: null, manual: false, cancelled: false });
       setCancelUI(true, false);
@@ -430,10 +525,18 @@ export class InputController {
         dy = ry;
       }
       const dist = Math.hypot(dx, dy);
-      if (dist >= 12) {
+      const deadzone = CONTROL_TUNING.skillAimDeadzone || 10;
+      if (dist >= deadzone) {
         manual = true;
         aimAngle = Math.atan2(dy, dx);
         btnEl.classList.add('aiming');
+        const clampedR = Math.min(22, dist * 0.48);
+        setNubOffset(Math.cos(aimAngle) * clampedR, Math.sin(aimAngle) * clampedR);
+      } else {
+        manual = false;
+        aimAngle = null;
+        btnEl.classList.remove('aiming');
+        setNubOffset(0, 0);
       }
       cancelled = dist >= 18 && isInCancelZone(clientX, clientY);
       btnEl.classList.toggle('cancel-hot', cancelled);
@@ -442,10 +545,13 @@ export class InputController {
     };
 
     const commitAim = () => {
-      const shouldCast = !cancelled && this.getState() === 'playing';
+      const wasCancelled = cancelled;
+      const shouldCast = !wasCancelled && this.getState() === 'playing';
       const castAngle = manual ? aimAngle : null;
       clearState();
-      if (shouldCast) {
+      if (wasCancelled) {
+        this.onCancelSkill();
+      } else if (shouldCast) {
         this.onSkill(slotIdx, castAngle);
       }
     };
@@ -862,12 +968,11 @@ export class InputController {
       this.syncMoveState(true);
     };
 
-    const aimTowardMouse = (e) => {
-      if (this.getState() !== 'playing') return;
-      if (this.hasActiveMoveInput()) return;
+    const getMouseWorldAngle = (clientX, clientY) => {
+      if (!this.canvas || !Number.isFinite(clientX) || !Number.isFinite(clientY)) return null;
       const mRect = this.canvas.getBoundingClientRect();
-      if (mRect.width <= 0 || mRect.height <= 0) return;
-      const pt = mapTouchPoint(e.clientX, e.clientY, mRect, this.isRotated());
+      if (mRect.width <= 0 || mRect.height <= 0) return null;
+      const pt = mapTouchPoint(clientX, clientY, mRect, this.isRotated());
       const local = this.getLocalSnake();
       if (local) {
         const cam = this.getCamera();
@@ -878,13 +983,26 @@ export class InputController {
         const worldY = cam.camY + (screenY - CANVAS_H * 0.5) / zoom;
         const dx = worldX - local.x;
         const dy = worldY - local.y;
-        if (Math.hypot(dx, dy) < 8) return;
-        this.onAimAngle(Math.atan2(dy, dx), true);
-      } else {
-        const dx = pt.x - pt.width * 0.5;
-        const dy = pt.y - pt.height * 0.5;
-        if (Math.hypot(dx, dy) < 8) return;
-        this.onAimAngle(Math.atan2(dy, dx), true);
+        if (Math.hypot(dx, dy) < 8) return local.angle || 0;
+        return Math.atan2(dy, dx);
+      }
+      const dx = pt.x - pt.width * 0.5;
+      const dy = pt.y - pt.height * 0.5;
+      if (Math.hypot(dx, dy) < 8) return null;
+      return Math.atan2(dy, dx);
+    };
+    this._getMouseWorldAngle = getMouseWorldAngle;
+
+    const aimTowardMouse = (e) => {
+      if (this.getState() !== 'playing') return;
+      const ang = getMouseWorldAngle(e.clientX, e.clientY);
+      if (!Number.isFinite(ang)) return;
+      if (!this.hasActiveMoveInput()) {
+        this.onAimAngle(ang, true);
+      }
+      if (this._attackSources.mouse) {
+        this._lastMouseAttackAngle = ang;
+        this._syncAttackHold(ang);
       }
     };
 
@@ -936,17 +1054,28 @@ export class InputController {
       if (this.getState() !== 'playing') return;
       if (e.pointerType === 'mouse') {
         e.preventDefault();
-        if (typeof this.canvas.setPointerCapture === 'function' && e.pointerId !== undefined) {
-          try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
-        }
+        this._cursorClient = { active: true, x: e.clientX, y: e.clientY };
         this.onUnlockAudio();
+        if (e.button === 2) {
+          if (this._keyAimSlot !== null) {
+            this.cancelKeyAim(true);
+          }
+          return;
+        }
         if (e.button === 0) {
+          if (typeof this.canvas.setPointerCapture === 'function' && e.pointerId !== undefined) {
+            try { this.canvas.setPointerCapture(e.pointerId); } catch (_) {}
+          }
           mouseSteerPointerId = e.pointerId ?? 0;
           this.onManualTakeover();
-          aimTowardMouse(e);
+          const ang = getMouseWorldAngle(e.clientX, e.clientY);
+          if (!this.hasActiveMoveInput() && Number.isFinite(ang)) {
+            this.onAimAngle(ang, true);
+          }
           this._attackSources.mouse = true;
-          this._syncAttackHold();
-          this.onAttackTap();
+          this._lastMouseAttackAngle = Number.isFinite(ang) ? ang : null;
+          this._syncAttackHold(this._lastMouseAttackAngle);
+          this.onAttackTap(this._lastMouseAttackAngle);
         }
         return;
       }
@@ -964,12 +1093,17 @@ export class InputController {
 
     this._listen(this.canvas, 'pointermove', (e) => {
       if (e.pointerType === 'mouse') {
+        this._cursorClient = { active: true, x: e.clientX, y: e.clientY };
+        if (this._keyAimSlot !== null) {
+          this.updateCursorAim();
+        }
         if (mouseSteerPointerId !== (e.pointerId ?? 0)) return;
         if (typeof e.buttons === 'number' && (e.buttons & 1) === 0) {
           mouseSteerPointerId = null;
           if (this._attackSources.mouse) {
             this._attackSources.mouse = false;
-            this._syncAttackHold();
+            this._lastMouseAttackAngle = null;
+            this._syncAttackHold(null);
           }
           return;
         }
@@ -981,6 +1115,12 @@ export class InputController {
       handleSwipeMove(e.clientX, e.clientY);
     });
 
+    this._listen(this.canvas, 'pointerleave', (e) => {
+      if (e.pointerType === 'mouse' && mouseSteerPointerId === null) {
+        this._cursorClient.active = false;
+      }
+    });
+
     const endCanvasPointer = (e) => {
       if (e.pointerType === 'mouse') {
         if (e.type === 'pointerup' && typeof e.buttons === 'number') {
@@ -988,7 +1128,8 @@ export class InputController {
             mouseSteerPointerId = null;
             if (this._attackSources.mouse) {
               this._attackSources.mouse = false;
-              this._syncAttackHold();
+              this._lastMouseAttackAngle = null;
+              this._syncAttackHold(null);
             }
           }
           return;
@@ -997,7 +1138,8 @@ export class InputController {
           mouseSteerPointerId = null;
           if (this._attackSources.mouse) {
             this._attackSources.mouse = false;
-            this._syncAttackHold();
+            this._lastMouseAttackAngle = null;
+            this._syncAttackHold(null);
           }
         }
         return;

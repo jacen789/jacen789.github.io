@@ -2,6 +2,7 @@ import {
   AI_STANCES,
   AI_STANCE_LABELS,
   APP_VERSION,
+  CORE_MODULES,
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
   HERO_ROSTER,
@@ -12,6 +13,7 @@ import {
   TEAM_RED,
 } from './core/constants.js';
 import { SoundEngine } from './audio/sound-engine.js';
+import { getSkillAimSpec } from './engine/skills.js';
 import { getSnakeLength } from './engine/unit.js';
 import { SimulationWorld } from './engine/world.js';
 import { MultiplayerController } from './net/multiplayer.js';
@@ -48,6 +50,7 @@ export class StarCoreArenaApp {
     this.bestKills = this._loadBestKills();
     this.soloHeroIdx = DEFAULT_HERO_IDX;
     this.soloTeam = TEAM_BLUE;
+    this.soloCoreMod = 0;
     this._loadPreferencesAndProfile();
 
     this.fps = 60;
@@ -76,6 +79,7 @@ export class StarCoreArenaApp {
     this.lobby = new LobbyView(document, {
       onSelectHero: (idx, persist = true) => this.selectHero(idx, persist),
       onSelectTeam: (team, persist = true) => this.selectSoloTeam(team, persist),
+      onSelectCoreMod: (idx, persist = true) => this.selectCoreMod(idx, persist),
       getHeroMastery: (idx) => this.career.getHeroMastery(idx),
     });
 
@@ -103,15 +107,17 @@ export class StarCoreArenaApp {
         camY: this.world.camY,
         camZoom: this.world.camZoom,
       }),
+      getSkillAimSpec: (slot) => getSkillAimSpec(this.world.getLocalSnake(), slot),
       onManualTakeover: () => this._handleManualTakeover(),
       onSteerAngle: (angle, manual, throttle) => this._handleSteerAngle(angle, manual, throttle),
       onMoveStop: () => this._handleMoveStop(),
       onAimAngle: (angle, manual) => this._handleAimAngle(angle, manual),
       onSkill: (slot, aimAngle) => this.requestSkill(slot, aimAngle),
       onSkillAim: (aim) => this.renderer.setSkillAim?.(aim),
+      onCancelSkill: () => this.sound.playCancel?.(),
       onRecover: () => this.requestRecover(),
-      onAttackHold: (held) => this.setAttackHold(held),
-      onAttackTap: () => this.requestBasicAttack(),
+      onAttackHold: (held, aimAngle) => this.setAttackHold(held, aimAngle),
+      onAttackTap: (aimAngle) => this.requestBasicAttack(aimAngle),
       onPause: () => this.togglePause(),
       onRestart: () => {
         if (!this.multiplayer.active) this.startGame(this.world.aiEnabled);
@@ -166,7 +172,8 @@ export class StarCoreArenaApp {
 
     this.world.preferredHeroIdx = this.soloHeroIdx;
     this.world.preferredTeam = this.soloTeam;
-    this.lobby.init({ heroIdx: this.soloHeroIdx, team: this.soloTeam });
+    this.world.preferredCoreMod = this.soloCoreMod;
+    this.lobby.init({ heroIdx: this.soloHeroIdx, team: this.soloTeam, coreMod: this.soloCoreMod });
     this._bindToolbarAndOverlayButtons();
     this._bindViewportObservers();
 
@@ -233,6 +240,10 @@ export class StarCoreArenaApp {
       }
       if (rawProf.team === TEAM_BLUE || rawProf.team === TEAM_RED) {
         this.soloTeam = rawProf.team;
+      }
+      const modIdx = Number.isInteger(rawProf.coreMod) ? rawProf.coreMod : 0;
+      if (modIdx >= 0 && modIdx < (CORE_MODULES?.length || 3)) {
+        this.soloCoreMod = modIdx;
       }
     } catch {}
   }
@@ -420,8 +431,10 @@ export class StarCoreArenaApp {
       this._topBarClearance = 124;
       return this._topBarClearance;
     }
+    const strip = bar.querySelector('.hud-strip');
     const shellH = shell.clientHeight || 0;
-    const barBottom = (bar.offsetTop || 0) + (bar.offsetHeight || 0);
+    const stripBottom = strip ? (bar.offsetTop || 0) + (strip.offsetTop || 0) + (strip.offsetHeight || 0) : 0;
+    const barBottom = Math.max((bar.offsetTop || 0) + (bar.offsetHeight || 0), stripBottom);
     if (shellH > 100 && barBottom > 20 && barBottom < shellH * 0.35) {
       this._topBarClearance = Math.round(((barBottom + 10) / shellH) * 900);
     } else {
@@ -545,6 +558,25 @@ export class StarCoreArenaApp {
     }
   }
 
+  selectCoreMod(idx = 0, persist = true) {
+    const modCount = CORE_MODULES?.length || 3;
+    const valid = Number.isInteger(idx) && idx >= 0 && idx < modCount;
+    const resolved = valid ? idx : 0;
+    this.soloCoreMod = resolved;
+    this.world.preferredCoreMod = resolved;
+
+    if (persist) {
+      try {
+        const raw = JSON.parse(readStorageItem(STORAGE_KEYS.profile, LEGACY_STORAGE_KEYS.profile) || '{}');
+        raw.coreMod = resolved;
+        writeStorageItem(STORAGE_KEYS.profile, JSON.stringify(raw));
+      } catch {}
+    }
+
+    this.lobby.updateCoreModSelection?.(resolved);
+    this.hud.syncSkillPads?.(this.world);
+  }
+
   _handleManualTakeover() {
     if (this.world.state !== 'playing') return;
     this._blurAutoAi = false;
@@ -615,24 +647,26 @@ export class StarCoreArenaApp {
     return ok;
   }
 
-  setAttackHold(held) {
+  setAttackHold(held, aimAngle = null) {
     const on = Boolean(held);
+    const validAim = Number.isFinite(aimAngle) ? aimAngle : null;
     if (this.multiplayer.active && this.multiplayer.connected && !this.multiplayer.host) {
-      this.multiplayer.setAttackHold?.(on);
+      this.multiplayer.setAttackHold?.(on, validAim);
       return;
     }
     const local = this.world.getLocalSnake();
-    this.world.setBasicAttackHold(on, local);
+    this.world.setBasicAttackHold(on, local, validAim);
   }
 
-  requestBasicAttack() {
+  requestBasicAttack(aimAngle = null) {
     if (this.world.state !== 'playing') return false;
+    const validAim = Number.isFinite(aimAngle) ? aimAngle : null;
     if (this.multiplayer.active && this.multiplayer.connected && !this.multiplayer.host) {
-      this.multiplayer.triggerBasicAttack?.();
+      this.multiplayer.triggerBasicAttack?.(validAim);
       return true;
     }
     const local = this.world.getLocalSnake();
-    const ok = this.world.triggerBasicAttack(local);
+    const ok = this.world.triggerBasicAttack(local, validAim);
     if (ok) this.hud.syncSkillPads(this.world);
     return ok;
   }
@@ -654,6 +688,7 @@ export class StarCoreArenaApp {
     this.world.startSolo({
       heroIdx: this.soloHeroIdx,
       team: this.soloTeam,
+      coreMod: this.soloCoreMod || 0,
       aiEnabled: Boolean(aiEnabled),
       name: '我',
     });
@@ -663,6 +698,7 @@ export class StarCoreArenaApp {
     this.renderer.reset(0);
     this.syncPauseUI();
     this.hud.syncHUD(this.world, { multiplayerActive: false, bestKills: this.bestKills });
+    this.updateTopBarClearance();
     this.hud.syncSkillPads(this.world);
     this.hud.syncLeaderboard(this.world, true);
   }
@@ -734,7 +770,7 @@ export class StarCoreArenaApp {
     const next = !this.world.aiEnabled;
     this.setAI(next);
     if (this.world.state === 'playing') {
-      this.world.showBanner?.(next ? '🤖 已开启 AI 代打' : '🎮 已切换为手动操控', next ? '#a78bfa' : '#38bdf8', 1.4);
+      this.world.showBanner?.(next ? '🤖 已开启 AI 代打' : '🎮 已切换为手动操控', next ? '#e2a84b' : '#38bdf8', 1.4);
     }
   }
 
@@ -743,7 +779,7 @@ export class StarCoreArenaApp {
     this._savePreferences();
     if (this.world.state === 'playing') {
       const label = AI_STANCE_LABELS[stance] || stance;
-      this.world.showBanner?.(`🤖 AI 策略切换：${label}`, '#c084fc', 1.3);
+      this.world.showBanner?.(`🤖 AI 策略切换：${label}`, '#e2a84b', 1.3);
     }
     return stance;
   }
@@ -952,6 +988,7 @@ export class StarCoreArenaApp {
     this.renderer.recordFrameTime(dt);
     if (this.world.state === 'playing' && !this.world.aiEnabled) {
       this.input.applyHeldKeys(false);
+      this.input.updateCursorAim?.();
     }
 
     if (this.multiplayer.active && this.multiplayer.connected && this.multiplayer.match) {
@@ -976,8 +1013,8 @@ export class StarCoreArenaApp {
     if (this.world.state !== 'menu') {
       const local = this.world.getLocalSnake();
       const maxHp = local?.maxHp || 100;
-      const dangerThreshold = Math.max(1, (this.world.winKills || 20) - 4);
-      const danger = Boolean(local && (local.hp / maxHp <= 0.32 || this.world.teamKills.some((k) => k >= dangerThreshold)));
+      const baseThreatened = Boolean((this.world.structures || []).some((s) => s.kind === 'base' && !s.destroyed && s.maxHp > 0 && s.hp / s.maxHp <= 0.55));
+      const danger = Boolean((local && !local.dead && local.hp / maxHp <= 0.32) || baseThreatened);
       const boosting = Boolean(local && ((local.frenzyTimer || 0) > 0 || (local.hasteTimer || 0) > 0 || (local.ringBoostTimer || 0) > 0));
       this.sound.setBGMMood({ danger, boosting });
 

@@ -1,4 +1,5 @@
-import { DEFAULT_HERO_IDX, TEAM_BLUE, TEAM_RED, WIN_KILLS } from '../core/constants.js';
+import { DEFAULT_HERO_IDX, TEAM_BLUE, TEAM_RED } from '../core/constants.js';
+import { getTeamBase } from '../engine/objectives.js';
 import { getSnakeLength } from '../engine/unit.js';
 
 export function buildMatchSummary(ctrl) {
@@ -46,15 +47,22 @@ export function evaluateMatchWin(ctrl) {
   const m = ctrl.match;
   const w = ctrl.world;
   if (!m || !w) return;
-  const win = Math.max(5, Math.min(50, Math.round(Number(ctrl.roomRules?.winKills) || WIN_KILLS)));
   const tk = Array.isArray(w.teamKills) ? w.teamKills : [0, 0];
+  const blueBase = getTeamBase(w, TEAM_BLUE);
+  const redBase = getTeamBase(w, TEAM_RED);
+  const blueDead = Boolean(blueBase && (blueBase.destroyed || blueBase.hp <= 0));
+  const redDead = Boolean(redBase && (redBase.destroyed || redBase.hp <= 0));
 
   let winTeam = null;
-  if (tk[0] >= win || tk[1] >= win) {
-    winTeam = tk[0] === tk[1] ? -1 : tk[0] > tk[1] ? TEAM_BLUE : TEAM_RED;
-    m.reason = winTeam === -1
-      ? `双方同时达成 ${win} 阵营击杀`
-      : `${winTeam === TEAM_BLUE ? '🔵 蓝队' : '🔴 红队'}率先达成 ${win} 击杀`;
+  if (redDead && blueDead) {
+    winTeam = -1;
+    m.reason = '双方基地水晶同归于尽';
+  } else if (redDead) {
+    winTeam = TEAM_BLUE;
+    m.reason = '🔵 蓝队摧毁红方基地水晶！';
+  } else if (blueDead) {
+    winTeam = TEAM_RED;
+    m.reason = '🔴 红队摧毁蓝方基地水晶！';
   } else {
     return;
   }

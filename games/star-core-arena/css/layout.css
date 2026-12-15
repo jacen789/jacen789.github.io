@@ -69,7 +69,7 @@
 .overlay {
   position: fixed;
   inset: 0;
-  background: rgba(7, 11, 20, 0.84);
+  background: rgba(5, 9, 16, 0.86);
   backdrop-filter: blur(6px);
   display: flex;
   align-items: safe center;
@@ -92,12 +92,12 @@
   max-width: 560px;
   max-height: 100%;
   overflow-y: auto;
-  background: rgba(16, 24, 41, 0.96);
-  border: 1px solid rgba(148, 163, 184, 0.24);
-  border-radius: 18px;
+  background: linear-gradient(180deg, rgba(16, 25, 41, 0.97), rgba(10, 17, 29, 0.98));
+  border: 1px solid var(--panel-border);
+  border-radius: 16px;
   padding: 20px 22px;
   text-align: center;
-  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.58), inset 0 1px rgba(255, 255, 255, 0.05);
 }
 
 .overlay-card h2 {
@@ -108,9 +108,9 @@
 .overlay-card.compact {
   max-width: 420px;
   border-color: var(--line);
-  border-radius: 24px;
-  background: #0b1928f5;
-  padding: 30px;
+  border-radius: 20px;
+  background: linear-gradient(180deg, rgba(14, 22, 37, 0.98), rgba(9, 15, 27, 0.98));
+  padding: 28px;
 }
 
 .overlay-card.compact .panel-eyebrow {
@@ -118,8 +118,8 @@
 }
 
 .overlay-card.compact h2 {
-  font-size: 25px;
-  letter-spacing: -0.03em;
+  font-size: 24px;
+  letter-spacing: -0.02em;
 }
 
 /* Auto-Landscape CSS 90deg Fallback for Touch Devices Held in Portrait */

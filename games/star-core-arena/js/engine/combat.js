@@ -1,17 +1,22 @@
 import {
+  ARENA_FOUNTAINS,
+  CORE_MODULES,
   DEFAULT_HERO_IDX,
+  ENERGY_ORB_CONFIG,
   HEAD_R,
   HERO_ROSTER,
   LENGTH_TIERS,
   MAX_SNAKE_LENGTH,
+  MECHA_PICKUP_TYPES,
   MIN_SURVIVE_SEGS,
+  MOBA_BUFF_CONFIG,
   RAINBOW,
+  RESPAWN_CONFIG,
   SEG_R,
   SEG_SPACING,
   SKILL_CONFIG,
   TEAM_BLUE,
   TEAM_RED,
-  WIN_KILLS,
   WORLD_H,
   WORLD_W,
   getHeroMaxHp,
@@ -25,13 +30,15 @@ import {
   isSnakeIntangible,
   queuePulseKnockback,
   resetSnakeTrail,
+  resolveObstacleCollision,
   syncBodyToTrail,
 } from './unit.js';
 
 export function syncSnakeMaxHp(snake, resetFull = false) {
   if (!snake) return 100;
   const heroIdx = Number.isInteger(snake.heroIdx) ? snake.heroIdx : DEFAULT_HERO_IDX;
-  const newMax = getHeroMaxHp(heroIdx, getSnakeLength(snake));
+  const modHpMult = CORE_MODULES[snake.coreMod]?.hpMult || 1;
+  const newMax = Math.round(getHeroMaxHp(heroIdx, getSnakeLength(snake)) * modHpMult);
   const oldMax = snake.maxHp || newMax;
   snake.maxHp = newMax;
   if (resetFull || !Number.isFinite(snake.hp)) {
@@ -112,7 +119,7 @@ export function checkLocalTierPopup(world, snake) {
     const prevMajor = LENGTH_TIERS[prevIdx]?.majorTier || 1;
     const isMajorUp = t.majorTier > prevMajor;
     const msg = t.level >= 25
-      ? '👑 5阶5级满级至尊！霸主降临！'
+      ? '👑 5阶5级满级至尊！星皇降临！'
       : isMajorUp
         ? `${t.icon} 突破 ${t.majorName}（${t.label}）！全技能威能进阶！`
         : `📈 升至 ${t.label}（${t.lvLabel} · 威能 +${Math.round((t.scale - 1) * 100)}%）`;
@@ -208,7 +215,7 @@ export function bounceSnakeOnCrash(snake, hitWall = false, sourcePt = null) {
   }
 }
 
-export function consumeShieldDeflect(world, snake, hitWall = false, label = '🛡️ 护盾抵挡致命撞击!', rotateOnHit = true) {
+export function consumeShieldDeflect(world, snake, hitWall = false, label = '🛡️ 护盾抵挡强袭冲击!', rotateOnHit = true) {
   if (!snake) return;
   const tier = getSnakeTier(snake);
   const evo = tier.evoStage || 0;
@@ -382,10 +389,10 @@ export function severSnakeByMine(world, snake, cutIdx, mineOwnerId, minSurvive =
       snake.growthTier = getSnakeTier(snake).tier;
       world.pushSound('cut');
       world.pushVibrate([18, 15, 22]);
-      world.addPopup(cutPt.x, cutPt.y - 16, `🔥 尾部被炸断 -${severed.length}节!`, '#fda4af', 1.15, 1.25);
+      world.addPopup(cutPt.x, cutPt.y - 16, `🔥 烈焰地雷爆裂 -${severed.length}星能!`, '#fda4af', 1.15, 1.25);
     } else if (mineOwnerId === world.localSnakeId) {
       world.pushSound('cut');
-      world.addPopup(cutPt.x, cutPt.y - 16, `🔥 炸断敌尾 -${severed.length}节!`, '#fdba74', 1.15, 1.2);
+      world.addPopup(cutPt.x, cutPt.y - 16, `🔥 爆裂重创敌方 -${severed.length}星能!`, '#fdba74', 1.15, 1.2);
     }
     snake.voltStunTimer = Math.max(snake.voltStunTimer || 0, 0.3);
     world.spawnBurst(cutPt.x, cutPt.y, RAINBOW, 12);
@@ -425,7 +432,7 @@ export function grantNearbyAssist(world, killer, killerTeam, victimX, victimY, v
       growSnake(world, ally, aGrowth, 2);
       refundCasterCd(ally, aRefund);
       if (ally.id === world.localSnakeId) {
-        world.addPopup(ally.x, ally.y - 20, `🤝 助攻 +${aGrowth}节 · -${aRefund}s CD`, '#7dd3fc', 1.0, 1.0);
+        world.addPopup(ally.x, ally.y - 20, `🤝 助攻 +${aGrowth}星能 · -${aRefund}s CD`, '#7dd3fc', 1.0, 1.0);
       }
     }
   }
@@ -519,6 +526,10 @@ export function grantKillRewards(world, killer, victim, mode = 'cut') {
     killGain += (SKILL_CONFIG.greedKillBonusGrowth || 3);
     refundCasterCd(killer, SKILL_CONFIG.greedKillCdRefund || 2.5);
   }
+  const modKillRefund = CORE_MODULES[killer.coreMod]?.killCdRefund || 0;
+  if (modKillRefund > 0) {
+    refundCasterCd(killer, modKillRefund, 2);
+  }
   if ((killer.frenzyTimer || 0) > 0) {
     killer.frenzyTimer += kTier.frenzyKillExtend || 1.0;
     if ((kTier.evoStage || 0) >= 3) {
@@ -536,6 +547,7 @@ export function grantKillRewards(world, killer, victim, mode = 'cut') {
   growSnake(world, killer, killGain, 2);
   if (victim && Number.isFinite(victim.x) && Number.isFinite(victim.y)) {
     grantNearbyAssist(world, killer, killerTeam, victim.x, victim.y, victim);
+    world.spawnDeathOrbs?.(victim.x, victim.y, victim.heroIdx);
   }
 
   if (killer.playerId >= 0 && victim) {
@@ -547,14 +559,12 @@ export function grantKillRewards(world, killer, victim, mode = 'cut') {
   }
 
   if (isLocal && victim && victim.id) {
-    const verb = mode === 'blaze' ? '🔥 火雷炸杀' : mode === 'sniper' ? '🎯 狙光击杀' : mode === 'barrage' ? '🏹 箭雨击杀' : '💥 击杀敌方';
-    const greedTag = (killer.greedTimer || 0) > 0 ? ' · 👑+2节减CD' : '';
-    const goalKills = world.winKills || WIN_KILLS;
-    const teamScore = world.teamKills?.[killerTeam] || killer.kills;
+    const verb = mode === 'blaze' ? '🔥 烈焰地雷炸杀' : mode === 'sniper' ? '🎯 狙光击杀' : mode === 'barrage' ? '🏹 箭雨击杀' : '💥 击杀敌方';
+    const greedTag = (killer.greedTimer || 0) > 0 ? ' · 👑+2星能减CD' : '';
     world.addPopup(
       victim.x,
       victim.y - 12,
-      `${verb} ×${world.comboCount} (${teamScore}/${goalKills})${greedTag}`,
+      `${verb} ×${world.comboCount}${greedTag}`,
       '#fde047',
       1.28,
       1.45
@@ -565,19 +575,53 @@ export function grantKillRewards(world, killer, victim, mode = 'cut') {
   }
 }
 
+export function getRespawnDelay(simTime = 0) {
+  const base = RESPAWN_CONFIG?.baseSec ?? 4.5;
+  const step = RESPAWN_CONFIG?.stepSec ?? 1.5;
+  const interval = RESPAWN_CONFIG?.stepIntervalSec ?? 45;
+  const maxSec = RESPAWN_CONFIG?.maxSec ?? 12.0;
+  const steps = Math.floor(Math.max(0, simTime) / Math.max(1, interval));
+  return Number(clamp(base + steps * step, base, maxSec).toFixed(2));
+}
+
 export function respawnHumanSnake(world, snake, reason = '阵亡') {
+  if (!world || !snake) return;
   const prevLen = getSnakeLength(snake);
   const timeFloor = Math.min(40, Math.floor((world?.simTime || 0) / 15) * 4);
   const retainedLen = Math.max(5, Math.min(MAX_SNAKE_LENGTH, Math.max(timeFloor, Math.round(prevLen * 0.6))));
-  const deathX = snake.x;
-  const deathY = snake.y;
 
-  const avoid = world.snakes.find((s) => s !== snake && !isSameTeam(s, snake)) || null;
-  const pt = world.pickSafeSpawn(avoid);
+  const fountain = ARENA_FOUNTAINS?.[snake.team === 1 ? 1 : 0] || ARENA_FOUNTAINS?.[0];
+  let pt = null;
+  if (fountain && Number.isFinite(fountain.x) && Number.isFinite(fountain.y)) {
+    const minB = HEAD_R + 18;
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const ang = (attempt / 6) * Math.PI * 2 + Math.random() * 0.8;
+      const rad = 22 + Math.random() * Math.max(20, (fountain.r || 165) * 0.42);
+      const cand = {
+        x: clamp(fountain.x + Math.cos(ang) * rad, minB, WORLD_W - minB),
+        y: clamp(fountain.y + Math.sin(ang) * rad, minB, WORLD_H - minB),
+      };
+      if (!world.isPointOccupied?.(cand.x, cand.y, 40)) {
+        pt = cand;
+        break;
+      }
+    }
+    if (!pt) {
+      pt = {
+        x: clamp(fountain.x, minB, WORLD_W - minB),
+        y: clamp(fountain.y, minB, WORLD_H - minB),
+      };
+    }
+  }
+  if (!pt) pt = world.pickSafeSpawn?.(null) || { x: WORLD_W * 0.5, y: WORLD_H * 0.5 };
+
   const angle = Math.atan2(WORLD_H * 0.5 - pt.y, WORLD_W * 0.5 - pt.x);
   const minB = HEAD_R + 12;
   const maxX = WORLD_W - HEAD_R - 12;
   const maxY = WORLD_H - HEAD_R - 12;
+  snake.dead = false;
+  snake.respawnTimer = 0;
+  snake.respawnMaxTimer = 0;
   snake.x = clamp(pt.x, minB, maxX);
   snake.y = clamp(pt.y, minB, maxY);
   snake.angle = angle;
@@ -605,12 +649,19 @@ export function respawnHumanSnake(world, snake, reason = '阵亡') {
   snake.pulseCd = 0;
   snake.greedPulseCd = 0;
   snake.frenzyZapCd = 0;
+  snake.dashVx = 0;
+  snake.dashVy = 0;
+  snake.dashTimer = 0;
+  snake.dashMaxTimer = 0;
+  snake.dashWallPass = false;
+  snake.castAnimTimer = 0;
   snake.pulsePushX = 0;
   snake.pulsePushY = 0;
   snake.pulsePushTime = 0;
   snake.pulseContactGrace = 0;
   snake.pulsePlayerSafe = false;
   snake.pulseSafeOwnerId = null;
+  snake._fountainLaserAcc = 0;
   snake.lastAttackerId = null;
   snake.lastAttackerTeam = -1;
   snake.lastAttackerHeroIdx = -1;
@@ -620,13 +671,14 @@ export function respawnHumanSnake(world, snake, reason = '阵亡') {
   snake.spawnProtectTimer = SKILL_CONFIG.spawnProtect;
   snake.recentDamageTimer = 0;
   snake.recentHits = 0;
-  snake.moveThrottle = 0;
+  snake.moveThrottle = snake.kind === 'bot' ? 1 : 0;
   snake.lastSpeed = 0;
   snake.recoverCd = 0;
   snake.recoverReadyTimer = 0;
   snake.recoverDeniedTimer = 0;
   snake.skillCooldowns = [0, 0, 0];
   snake.skillBuffers = [0, 0, 0];
+  snake.skillBufferAims = [null, null, null];
   if (snake.input) {
     snake.input.angle = angle;
     snake.input.moveThrottle = 0;
@@ -636,15 +688,57 @@ export function respawnHumanSnake(world, snake, reason = '阵亡') {
     snake.input.recQueued = false;
     snake.input.attackHeld = false;
     snake.input.attackQueued = false;
+    snake.input.attackAimAngle = null;
   }
   world.sniperBeams = world.sniperBeams.filter((b) => !(b.owner === snake.id && !b.fired));
   if (snake.id === world.localSnakeId) {
     world.comboCount = 0;
     world.comboTimer = 0;
+    world.snapCameraToLocal?.();
+    const cleanReason = reason ? String(reason).replace(/^被/, '') : '';
+    const msg = cleanReason
+      ? `⛲ 泉水重构完成（遭${cleanReason} · 保留 ${retainedLen} 星能）`
+      : `⛲ 泉水重构完毕，满血重返峡谷！`;
+    world.showBanner?.(msg, '#38bdf8', 1.8);
+    world.addPopup?.(snake.x, snake.y - 22, `⛲ 泉水满血返场 (${retainedLen}★)`, '#38bdf8', 1.12, 1.3);
+  }
+}
+
+export function markSnakeDeadForRespawn(world, snake, reason = '阵亡') {
+  if (!world || !snake || snake.dead) return;
+  const delay = getRespawnDelay(world.simTime || 0);
+  const deathX = snake.x;
+  const deathY = snake.y;
+  snake.dead = true;
+  snake.hp = 0;
+  snake.respawnTimer = delay;
+  snake.respawnMaxTimer = delay;
+  snake.streak = 0;
+  snake.dashVx = 0;
+  snake.dashVy = 0;
+  snake.dashTimer = 0;
+  snake.dashMaxTimer = 0;
+  snake.dashWallPass = false;
+  snake.abilityWindup = 0;
+  snake.pulsePushTime = 0;
+  clearSnakeSkillTimers(snake);
+  world.sniperBeams = world.sniperBeams.filter((b) => !(b.owner === snake.id && !b.fired));
+  if (snake.input) {
+    snake.input.moveThrottle = 0;
+    snake.input.s1Queued = false;
+    snake.input.s2Queued = false;
+    snake.input.fQueued = false;
+    snake.input.recQueued = false;
+    snake.input.attackHeld = false;
+    snake.input.attackQueued = false;
+  }
+  if (snake.id === world.localSnakeId) {
+    world.comboCount = 0;
+    world.comboTimer = 0;
     world.shockwaves.push({ x: deathX, y: deathY, radius: 14, maxRadius: 150, color: '#fb7185', alpha: 0.95 });
-    world.snapCameraToLocal();
-    world.showBanner?.(`💥 被${reason}击倒 · 保留 ${retainedLen} 节复活`, '#fda4af', 2.0);
-    world.addPopup(snake.x, snake.y - 18, `💥 ${reason} · 保留${retainedLen}节复活`, '#fda4af', 1.15, 1.35);
+    const cleanReason = String(reason || '阵亡').replace(/^被/, '');
+    world.showBanner?.(`💥 遭${cleanReason} · ${delay.toFixed(1)}s 后于泉水复活`, '#fda4af', 2.2);
+    world.addPopup(deathX, deathY - 18, `⏳ ${delay.toFixed(1)}s 后泉水复活`, '#fda4af', 1.15, 1.35);
     world.pushSound('gameover');
     world.pushVibrate([30, 20, 40]);
     world.pushShake(8, 0.28);
@@ -652,7 +746,7 @@ export function respawnHumanSnake(world, snake, reason = '阵亡') {
 }
 
 export function handleSnakeDeath(world, victim, killerId, reason = '被击杀', mode = 'cut', opts = {}) {
-  if (!world || !victim) return;
+  if (!world || !victim || victim.dead) return;
   if (Array.isArray(world.snakes) && !world.snakes.includes(victim)) return;
   const deathX = victim.x;
   const deathY = victim.y;
@@ -699,14 +793,7 @@ export function handleSnakeDeath(world, victim, killerId, reason = '被击杀', 
 
   if (world.checkTeamVictory() || (!world.duelMode && world.state !== 'playing')) return;
 
-  if (victim.kind === 'bot') {
-    const retainLen = Math.max(5, Math.round(getSnakeLength(victim) * 0.6));
-    const idx = world.snakes.indexOf(victim);
-    if (idx >= 0) world.snakes.splice(idx, 1);
-    world.queueBotRespawn(victim.heroIdx, victim.team, 3.0, retainLen);
-  } else {
-    respawnHumanSnake(world, victim, reason);
-  }
+  markSnakeDeadForRespawn(world, victim, reason);
 }
 
 export function damageSnake(world, target, amount, attackerId = null, reason = '被击杀', opts = {}) {
@@ -724,8 +811,22 @@ export function damageSnake(world, target, amount, attackerId = null, reason = '
   }
   syncSnakeMaxHp(target, false);
 
+  const attacker = world && attackerId ? world.getSnakeById?.(attackerId) : null;
+  const modDmgMult = (!opts.ignoreCoreMod && attacker && !isSameTeam(attacker, target))
+    ? (CORE_MODULES[attacker.coreMod]?.dmgMult || 1)
+    : 1;
+  const overdriveDmgMult = (attacker && !isSameTeam(attacker, target) && (attacker.overdriveTimer || 0) > 0)
+    ? (MECHA_PICKUP_TYPES.overdrive.dmgMult || 1.25)
+    : 1;
+  const redDmgMult = (attacker && !isSameTeam(attacker, target) && (attacker.redBuffTimer || 0) > 0)
+    ? (MOBA_BUFF_CONFIG?.redDmgMult || 1.20)
+    : 1;
+  const tyrantDmgMult = (attacker && !isSameTeam(attacker, target) && (attacker.tyrantBuffTimer || 0) > 0)
+    ? (MOBA_BUFF_CONFIG?.tyrantDmgMult || 1.22)
+    : 1;
+
   // Anti-burst protection: dampen rapid multi-hits inside burstWindow and cap single-hit chunk
-  let scaled = amount;
+  let scaled = amount * modDmgMult * overdriveDmgMult * redDmgMult * tyrantDmgMult;
   if (!opts.ignoreBurstCap) {
     const hits = (target.recentDamageTimer || 0) > 0 ? (target.recentHits || 0) : 0;
     if (hits === 1) {
@@ -747,7 +848,6 @@ export function damageSnake(world, target, amount, attackerId = null, reason = '
   const isLocalTarget = world && target.id === world.localSnakeId;
   const isLocalAttacker = world && attackerId === world.localSnakeId;
   if (world && attackerId) {
-    const attacker = world.getSnakeById?.(attackerId);
     const nowSim = world.simTime || 0;
     if (attacker && attacker !== target) {
       attacker.combatDelay = Math.max(attacker.combatDelay || 0, 2.0);
@@ -759,6 +859,12 @@ export function damageSnake(world, target, amount, attackerId = null, reason = '
         target.lastAttackerTime = nowSim;
         if (!target._recentDamagers) target._recentDamagers = new Map();
         target._recentDamagers.set(attacker.id, nowSim);
+        if ((attacker.redBuffTimer || 0) > 0 && !opts.noRedProc && target.hp > 0) {
+          if ((target.shieldTimer || 0) <= 0) {
+            target.voltStunTimer = Math.max(target.voltStunTimer || 0, MOBA_BUFF_CONFIG?.redSlowDur || 0.45);
+          }
+          target.woundTimer = Math.max(target.woundTimer || 0, MOBA_BUFF_CONFIG?.redWoundDur || 1.5);
+        }
       }
       if (Number.isInteger(attacker.heroIdx)) {
         const dst = world.getHeroStat?.(attacker.team, attacker.heroIdx) || world.heroStats?.[attacker.heroIdx];
@@ -779,13 +885,13 @@ export function damageSnake(world, target, amount, attackerId = null, reason = '
     }
   }
   if (world && (isLocalTarget || isLocalAttacker)) {
-    world.pushSound(dmg >= 28 ? 'hitHeavy' : 'hit');
+    world.pushSound(dmg >= 28 || opts.empowered ? 'hitHeavy' : 'hit');
     world.addPopup(
       target.x + (Math.random() - 0.5) * 14,
       target.y - 24,
-      `-${dmg}`,
-      isLocalTarget ? '#fda4af' : (opts.color || '#fde047'),
-      dmg >= 30 ? 1.12 : 1.0,
+      opts.empowered ? `-${dmg}!` : `-${dmg}`,
+      isLocalTarget ? '#fda4af' : (opts.empowered ? (opts.color || '#f59e0b') : (opts.color || '#fde047')),
+      dmg >= 30 || opts.empowered ? 1.18 : 1.0,
       0.78
     );
   }
@@ -842,128 +948,46 @@ export function resolveHeadOnCrash(world, a, b) {
 }
 
 export function resolveSnakeCollision(world, snake) {
-  if (!world || !snake || world.state !== 'playing') return;
-  const margin = snake.kind === 'bot' ? HEAD_R : HEAD_R + 4;
-  const hitWall = snake.x < margin || snake.x > WORLD_W - margin || snake.y < margin || snake.y > WORLD_H - margin;
-  const intangible = isSnakeIntangible(snake);
-
-  if (hitWall) {
-    if ((snake.shieldTimer || 0) > 0) {
-      consumeShieldDeflect(world, snake, true);
-      return;
-    }
-    if (intangible) {
-      bounceSnakeOnCrash(snake, true);
-      return;
-    }
-    const recentEnemy = snake.lastAttackerId &&
-      Number.isFinite(snake.lastAttackerTime) &&
-      ((world.simTime || 0) - snake.lastAttackerTime) <= 4.5 &&
-      snake.lastAttackerTeam !== (snake.team ?? TEAM_RED);
-    damageSnake(
-      world,
-      snake,
-      SKILL_CONFIG.wallCrashDmg || 35,
-      recentEnemy ? snake.lastAttackerId : null,
-      '撞上星域边界',
-      {
-        hitWall: true,
-        bounceOnSurvive: true,
-        mode: 'cut',
-        ownerTeam: recentEnemy ? snake.lastAttackerTeam : undefined,
-        killerHeroIdx: recentEnemy ? snake.lastAttackerHeroIdx : undefined,
-      }
-    );
-    return;
+  if (!world || !snake || snake.dead || world.state !== 'playing') return;
+  const margin = HEAD_R + 6;
+  const maxX = WORLD_W - margin;
+  const maxY = WORLD_H - margin;
+  if (snake.x < margin || snake.x > maxX || snake.y < margin || snake.y > maxY) {
+    snake.x = clamp(snake.x, margin, maxX);
+    snake.y = clamp(snake.y, margin, maxY);
   }
 
-  if (intangible) return;
+  if (isSnakeIntangible(snake)) return;
+
+  const minSep = HEAD_R * 2 - 2;
+  const minSep2 = minSep * minSep;
+  for (let i = 0; i < world.snakes.length; i++) {
+    const other = world.snakes[i];
+    if (!other || other === snake || isSnakeIntangible(other)) continue;
+    if ((snake.pulsePlayerSafe && snake.pulseSafeOwnerId === other.id) || (other.pulsePlayerSafe && other.pulseSafeOwnerId === snake.id)) {
+      continue;
+    }
+    const dx = snake.x - other.x;
+    const dy = snake.y - other.y;
+    if (Math.abs(dx) >= minSep || Math.abs(dy) >= minSep) continue;
+    const d2 = dx * dx + dy * dy;
+    if (d2 >= minSep2) continue;
+    const dist = Math.sqrt(d2);
+    const nx = dist > 1e-4 ? dx / dist : (snake.id < other.id ? -1 : 1);
+    const ny = dist > 1e-4 ? dy / dist : 0;
+    const push = (minSep - dist) * 0.45;
+    snake.x = clamp(snake.x + nx * push, margin, maxX);
+    snake.y = clamp(snake.y + ny * push, margin, maxY);
+    other.x = clamp(other.x - nx * push, margin, maxX);
+    other.y = clamp(other.y - ny * push, margin, maxY);
+    resolveObstacleCollision(snake);
+    resolveObstacleCollision(other);
+  }
 
   const headHit = HEAD_R * 2 - 3;
   const headHit2 = headHit * headHit;
   const segHit = HEAD_R + SEG_R - 3;
   const segHit2 = segHit * segHit;
-
-  for (const other of world.snakes) {
-    if (!other || other === snake || isSameTeam(snake, other) || isSnakeIntangible(other)) continue;
-    if ((snake.pulsePlayerSafe && snake.pulseSafeOwnerId === other.id) || (other.pulsePlayerSafe && other.pulseSafeOwnerId === snake.id)) {
-      continue;
-    }
-    const hdx = snake.x - other.x;
-    const hdy = snake.y - other.y;
-    if (Math.abs(hdx) <= headHit && Math.abs(hdy) <= headHit && hdx * hdx + hdy * hdy <= headHit2) {
-      resolveHeadOnCrash(world, snake, other);
-      return;
-    }
-  }
-
-  let anyEnemyOverlap = false;
-  const pad = segHit + 12;
-  for (let i = 0; i < world.snakes.length; i++) {
-    const other = world.snakes[i];
-    if (!other || other === snake || isSameTeam(snake, other) || isSnakeIntangible(other)) continue;
-    if ((snake.pulsePlayerSafe && snake.pulseSafeOwnerId === other.id) || (other.pulsePlayerSafe && other.pulseSafeOwnerId === snake.id)) {
-      continue;
-    }
-    if (other._minX === undefined || (snake.x >= other._minX - pad && snake.x <= other._maxX + pad && snake.y >= other._minY - pad && snake.y <= other._maxY + pad)) {
-      anyEnemyOverlap = true;
-      break;
-    }
-  }
-
-  if (anyEnemyOverlap && world.segGrid) {
-    const hits = world.segGrid.query(snake.x, snake.y, segHit + 12, world._segQueryScratch || (world._segQueryScratch = []));
-    for (let hi = 0; hi < hits.length; hi++) {
-      const entry = hits[hi];
-      const other = entry.snake;
-      if (!other || other === snake || isSameTeam(snake, other) || isSnakeIntangible(other)) continue;
-      if ((snake.pulsePlayerSafe && snake.pulseSafeOwnerId === other.id) || (other.pulsePlayerSafe && other.pulseSafeOwnerId === snake.id)) {
-        continue;
-      }
-      const sdx = snake.x - entry.x;
-      const sdy = snake.y - entry.y;
-      if (Math.abs(sdx) <= segHit && Math.abs(sdy) <= segHit && sdx * sdx + sdy * sdy <= segHit2) {
-        if (!world.snakes.includes(other)) continue;
-        const evo = getSnakeTier(other).evoStage || 0;
-        const bodyDmg = (SKILL_CONFIG.bodyCrashDmg || 36) + evo * 3;
-        const res = damageSnake(world, snake, bodyDmg, other.id, other.kind === 'bot' ? '撞上敌方机体' : '撞上对手机体', {
-          bounceOnSurvive: true,
-          sourcePt: other,
-          mode: 'cut',
-        });
-        if (!res.killed && !res.blocked && world.snakes.includes(snake)) {
-          snake.woundTimer = Math.max(snake.woundTimer || 0, 1.8);
-        }
-        return;
-      }
-    }
-  } else if (anyEnemyOverlap) {
-    for (const other of world.snakes) {
-      if (!other || other === snake || isSameTeam(snake, other) || isSnakeIntangible(other)) continue;
-      if ((snake.pulsePlayerSafe && snake.pulseSafeOwnerId === other.id) || (other.pulsePlayerSafe && other.pulseSafeOwnerId === snake.id)) {
-        continue;
-      }
-      const evo = getSnakeTier(other).evoStage || 0;
-      const bodyDmg = (SKILL_CONFIG.bodyCrashDmg || 36) + evo * 3;
-      for (let k = 0; k < other.body.length; k++) {
-        const sg = other.body[k];
-        const sdx = snake.x - sg.x;
-        const sdy = snake.y - sg.y;
-        if (Math.abs(sdx) <= segHit && Math.abs(sdy) <= segHit && sdx * sdx + sdy * sdy <= segHit2) {
-          const res = damageSnake(world, snake, bodyDmg, other.id, other.kind === 'bot' ? '撞上敌方机体' : '撞上对手机体', {
-            bounceOnSurvive: true,
-            sourcePt: other,
-            mode: 'cut',
-          });
-          if (!res.killed && !res.blocked && world.snakes.includes(snake)) {
-            snake.woundTimer = Math.max(snake.woundTimer || 0, 1.8);
-          }
-          return;
-        }
-      }
-    }
-  }
-
   for (let di = world.decoys.length - 1; di >= 0; di--) {
     const dc = world.decoys[di];
     if (!dc || dc.owner === snake.id || (dc.team ?? world.getOwnerTeam(dc.owner)) === snake.team) continue;
@@ -976,7 +1000,7 @@ export function resolveSnakeCollision(world, snake) {
         return Math.abs(sdx) <= segHit && Math.abs(sdy) <= segHit && sdx * sdx + sdy * sdy <= segHit2;
       });
     if (hitDecoy) {
-      damageSnake(world, snake, 34, dc.owner, '撞上敌方诱饵分身', {
+      damageSnake(world, snake, 34, dc.owner, '触发敌方全息诡雷', {
         bounceOnSurvive: true,
         sourcePt: dc,
         mode: 'cut',
@@ -985,7 +1009,7 @@ export function resolveSnakeCollision(world, snake) {
       if (world.state !== 'playing') return;
       const liveIdx = world.decoys.indexOf(dc);
       if (liveIdx >= 0) {
-        if (typeof world.destroyDecoy === 'function') world.destroyDecoy(liveIdx, '#818cf8', snake.id);
+        if (typeof world.destroyDecoy === 'function') world.destroyDecoy(liveIdx, '#38bdf8', snake.id);
         else world.decoys.splice(liveIdx, 1);
       }
       return;
@@ -994,7 +1018,7 @@ export function resolveSnakeCollision(world, snake) {
 }
 
 export function checkGraze(world, snake, dt) {
-  if (!snake || !snake.grazeCooldowns) return;
+  if (!snake || snake.dead || !snake.grazeCooldowns) return;
   for (const [otherId, cd] of snake.grazeCooldowns.entries()) {
     const next = cd - dt;
     if (next <= 0) snake.grazeCooldowns.delete(otherId);

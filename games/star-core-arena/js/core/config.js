@@ -1,21 +1,299 @@
 export const TILE = 40;
 export const CANVAS_W = 1600;
 export const CANVAS_H = 900;
-export const WORLD_W = 3600;
-export const WORLD_H = 2400;
+export const WORLD_W = 2800;
+export const WORLD_H = 2800;
 
-export const APP_VERSION = '85';
-export const ROOM_PROTOCOL = 'star-core-85';
+export const APP_VERSION = '92';
+export const ROOM_PROTOCOL = 'star-core-92';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const TEAM_BLUE = 0;
 export const TEAM_RED = 1;
 
-export const ARENA_BUSHES = Object.freeze([
-  Object.freeze({ id: 0, x: 900, y: 1200, r: 105 }),
-  Object.freeze({ id: 1, x: 2700, y: 1200, r: 105 }),
-  Object.freeze({ id: 2, x: 1800, y: 560, r: 105 }),
-  Object.freeze({ id: 3, x: 1800, y: 1840, r: 105 }),
+export const ARENA_FOUNTAINS = Object.freeze([
+  Object.freeze({ id: 0, team: TEAM_BLUE, x: 200, y: 2600, r: 140, healRate: 95, laserDmg: 65 }),
+  Object.freeze({ id: 1, team: TEAM_RED, x: 2600, y: 200, r: 140, healRate: 95, laserDmg: 65 }),
 ]);
+
+export const ARENA_BASES = Object.freeze([
+  Object.freeze({
+    id: 'blue_base',
+    team: TEAM_BLUE,
+    kind: 'base',
+    name: '蓝方基地水晶',
+    x: 520,
+    y: 2280,
+    r: 74,
+    maxHp: 2400,
+    attackRange: 310,
+    attackDmg: 26,
+    attackInterval: 0.95,
+    regenRate: 6,
+    healRate: 38,
+  }),
+  Object.freeze({
+    id: 'red_base',
+    team: TEAM_RED,
+    kind: 'base',
+    name: '红方基地水晶',
+    x: 2280,
+    y: 520,
+    r: 74,
+    maxHp: 2400,
+    attackRange: 310,
+    attackDmg: 26,
+    attackInterval: 0.95,
+    regenRate: 6,
+    healRate: 38,
+  }),
+]);
+
+export const ARENA_TURRETS = Object.freeze([
+  Object.freeze({
+    id: 'blue_turret',
+    team: TEAM_BLUE,
+    kind: 'turret',
+    name: '蓝方中路防御塔',
+    x: 960,
+    y: 1840,
+    r: 44,
+    maxHp: 950,
+    attackRange: 270,
+    attackDmg: 20,
+    attackInterval: 0.95,
+  }),
+  Object.freeze({
+    id: 'red_turret',
+    team: TEAM_RED,
+    kind: 'turret',
+    name: '红方中路防御塔',
+    x: 1840,
+    y: 960,
+    r: 44,
+    maxHp: 950,
+    attackRange: 270,
+    attackDmg: 20,
+    attackInterval: 0.95,
+  }),
+]);
+
+const makeWall = (id, x1, y1, x2, y2, r = 34) =>
+  Object.freeze({
+    id,
+    x1,
+    y1,
+    x2,
+    y2,
+    x: Math.round((x1 + x2) * 0.5),
+    y: Math.round((y1 + y2) * 0.5),
+    r,
+    kind: 'wall',
+  });
+
+export const ARENA_OBSTACLES = Object.freeze([
+  // Base high-ground walls (symmetrical)
+  makeWall(0, 340, 1980, 620, 1980, 34),
+  makeWall(1, 2460, 820, 2180, 820, 34),
+  makeWall(2, 820, 2180, 820, 2460, 34),
+  makeWall(3, 1980, 620, 1980, 340, 34),
+  // Mid river flanking walls (symmetrical)
+  makeWall(4, 940, 1280, 1120, 1100, 32),
+  makeWall(5, 1860, 1520, 1680, 1700, 32),
+  // Jungle Blue & Red buff alcove walls (symmetrical)
+  makeWall(6, 520, 1460, 520, 1140, 34),
+  makeWall(7, 2280, 1340, 2280, 1660, 34),
+  makeWall(8, 1340, 2280, 1660, 2280, 34),
+  makeWall(9, 1460, 520, 1140, 520, 34),
+  // Boss pit curved back-walls open toward River (symmetrical)
+  makeWall(10, 500, 520, 760, 480, 32),
+  makeWall(11, 2300, 2280, 2040, 2320, 32),
+  makeWall(12, 480, 760, 520, 500, 32),
+  makeWall(13, 2320, 2040, 2280, 2300, 32),
+]);
+
+export const ARENA_BUSHES = Object.freeze([
+  Object.freeze({ id: 0, x: 1190, y: 1330, r: 85 }),
+  Object.freeze({ id: 1, x: 1610, y: 1470, r: 85 }),
+  Object.freeze({ id: 2, x: 260, y: 1400, r: 92 }),
+  Object.freeze({ id: 3, x: 2540, y: 1400, r: 92 }),
+  Object.freeze({ id: 4, x: 1400, y: 260, r: 92 }),
+  Object.freeze({ id: 5, x: 1400, y: 2540, r: 92 }),
+]);
+
+export const ARENA_NEUTRAL_CAMPS = Object.freeze([
+  Object.freeze({
+    id: 'blue_buff_0', kind: 'blue_buff', isBoss: false, name: '苍蓝魔像',
+    x: 720, y: 1320, r: 26, maxHp: 420, firstSpawn: 4, respawnCd: 45,
+    atkDmg: 12, atkRange: 180, atkInterval: 1.3, leashDist: 260, color: '#38bdf8', accent: '#bae6fd', buffDur: 35,
+  }),
+  Object.freeze({
+    id: 'blue_buff_1', kind: 'blue_buff', isBoss: false, name: '苍蓝魔像',
+    x: 2080, y: 1480, r: 26, maxHp: 420, firstSpawn: 4, respawnCd: 45,
+    atkDmg: 12, atkRange: 180, atkInterval: 1.3, leashDist: 260, color: '#38bdf8', accent: '#bae6fd', buffDur: 35,
+  }),
+  Object.freeze({
+    id: 'red_buff_0', kind: 'red_buff', isBoss: false, name: '绯红石像',
+    x: 1480, y: 2080, r: 26, maxHp: 420, firstSpawn: 4, respawnCd: 45,
+    atkDmg: 14, atkRange: 140, atkInterval: 1.25, leashDist: 260, color: '#ef4444', accent: '#fca5a5', buffDur: 35,
+  }),
+  Object.freeze({
+    id: 'red_buff_1', kind: 'red_buff', isBoss: false, name: '绯红石像',
+    x: 1320, y: 720, r: 26, maxHp: 420, firstSpawn: 4, respawnCd: 45,
+    atkDmg: 14, atkRange: 140, atkInterval: 1.25, leashDist: 260, color: '#ef4444', accent: '#fca5a5', buffDur: 35,
+  }),
+  Object.freeze({
+    id: 'boss_tyrant', kind: 'tyrant', isBoss: true, name: '星核暴君',
+    x: 720, y: 720, r: 44, maxHp: 1550, firstSpawn: 25, respawnCd: 65,
+    atkDmg: 26, atkRange: 220, atkInterval: 1.45, aoeCd: 6.0, aoeRadius: 185, aoeDmg: 30,
+    leashDist: 290, color: '#f59e0b', accent: '#fde68a', buffDur: 40,
+  }),
+  Object.freeze({
+    id: 'boss_overlord', kind: 'overlord', isBoss: true, name: '暗影主宰',
+    x: 2080, y: 2080, r: 48, maxHp: 1850, firstSpawn: 45, respawnCd: 75,
+    atkDmg: 28, atkRange: 240, atkInterval: 1.40, aoeCd: 5.8, aoeRadius: 205, aoeDmg: 34,
+    leashDist: 290, color: '#22d3ee', accent: '#a5f3fc', buffDur: 45,
+  }),
+]);
+
+export const MOBA_BUFF_CONFIG = Object.freeze({
+  blueCdRateMult: 1.35,
+  blueRegen: 4,
+  redDmgMult: 1.20,
+  redSlowDur: 0.45,
+  redWoundDur: 1.5,
+  tyrantDmgMult: 1.22,
+  tyrantSpeedMult: 1.12,
+  tyrantStarBonus: 5,
+  overlordSiegeMult: 1.55,
+  overlordRegen: 8,
+  overlordStarBonus: 6,
+  baseShieldDr: 0.60,
+  overlordShieldDr: 0.80,
+  maxCdRate: 2.4,
+});
+
+export const RESPAWN_CONFIG = Object.freeze({
+  baseSec: 4.5,
+  stepSec: 1.5,
+  stepIntervalSec: 45,
+  maxSec: 12.0,
+});
+
+export const CORE_MODULES = Object.freeze([
+  Object.freeze({
+    id: 'assault',
+    name: '狂袭星核',
+    shortName: '狂袭',
+    icon: 'assault',
+    color: '#f59e0b',
+    dmgMult: 1.10,
+    killCdRefund: 1.5,
+    desc: '普攻与技能伤害 +10%，击杀额外返还小技能 1.5s 冷却',
+  }),
+  Object.freeze({
+    id: 'aegis',
+    name: '磐石星核',
+    shortName: '磐石',
+    icon: 'aegis',
+    color: '#38bdf8',
+    hpMult: 1.14,
+    regenMult: 1.40,
+    shieldBonus: 0.6,
+    desc: '最大生命值 +14%，脱战回血 +40%，护盾持续 +0.6s',
+  }),
+  Object.freeze({
+    id: 'velocity',
+    name: '超频星核',
+    shortName: '超频',
+    icon: 'velocity',
+    color: '#22c55e',
+    speedMult: 1.08,
+    cdrMult: 0.88,
+    desc: '移动速度 +8%，全技能冷却时间缩短 12%',
+  }),
+]);
+
+export const ENERGY_ORB_CONFIG = Object.freeze({
+  maxAmbient: 6,
+  respawnInterval: 4.5,
+  ambientValue: 3,
+  dropCount: 3,
+  dropValue: 4,
+  pickupRadius: 34,
+  healHp: 8,
+  cdRefund: 0.4,
+  dropLife: 18,
+});
+
+export const MECHA_PICKUP_KIND_ORDER = Object.freeze(['repair', 'overdrive', 'shield', 'coolant', 'salvage']);
+export const MECHA_AMBIENT_PICKUP_KINDS = Object.freeze(['repair', 'overdrive', 'shield', 'coolant']);
+
+export const MECHA_PICKUP_TYPES = Object.freeze({
+  repair: Object.freeze({
+    id: 'repair',
+    label: '纳米维修箱',
+    shortLabel: '维修',
+    color: '#22c55e',
+    accent: '#86efac',
+    value: 2,
+    healHp: 38,
+    cdRefund: 0.4,
+    cleanse: true,
+    isDrop: false,
+  }),
+  overdrive: Object.freeze({
+    id: 'overdrive',
+    label: '武器超载模块',
+    shortLabel: '超载',
+    color: '#f97316',
+    accent: '#fdba74',
+    value: 3,
+    healHp: 6,
+    cdRefund: 0.4,
+    duration: 6.0,
+    dmgMult: 1.25,
+    attackCdMult: 0.78,
+    isDrop: false,
+  }),
+  shield: Object.freeze({
+    id: 'shield',
+    label: '偏导护盾电池',
+    shortLabel: '护盾',
+    color: '#38bdf8',
+    accent: '#bae6fd',
+    value: 3,
+    healHp: 10,
+    cdRefund: 0.8,
+    duration: 4.0,
+    shieldCharges: 1,
+    isDrop: false,
+  }),
+  coolant: Object.freeze({
+    id: 'coolant',
+    label: '散热超频模块',
+    shortLabel: '散热',
+    color: '#eab308',
+    accent: '#fde047',
+    value: 3,
+    healHp: 6,
+    cdRefund: 2.5,
+    duration: 5.0,
+    cdRateMult: 1.4,
+    isDrop: false,
+  }),
+  salvage: Object.freeze({
+    id: 'salvage',
+    label: '机甲残骸星核',
+    shortLabel: '残骸',
+    color: '#f59e0b',
+    accent: '#fde68a',
+    value: 4,
+    healHp: 14,
+    cdRefund: 1.0,
+    extendBuffSec: 1.5,
+    isDrop: true,
+  }),
+});
 
 export const AI_STANCES = Object.freeze(['balanced', 'aggressive', 'defensive']);
 export const AI_STANCE_LABELS = Object.freeze({
@@ -33,10 +311,10 @@ export const DUEL_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const DUEL_EMOTES = Object.freeze(['👏 精彩', '🔥 再来', '😂 差一点', '🤝 GG']);
 export const MAX_ARENA_SNAKES = 10;
 export const MAX_SNAKE_LENGTH = 200;
-export const SKILL_Q_COOLDOWN = 8.0;
-export const SKILL_E_COOLDOWN = 13.0;
-export const HERO_SKILL_COOLDOWN = 21.0;
-export const DEFAULT_HERO_IDX = 4; // 冰霜幻蛟
+export const SKILL_Q_COOLDOWN = 6.5;
+export const SKILL_E_COOLDOWN = 11.0;
+export const HERO_SKILL_COOLDOWN = 20.0;
+export const DEFAULT_HERO_IDX = 4; // 极霜星灵
 export const MIN_SURVIVE_SEGS = 3;
 
 export const RAINBOW = -1;
@@ -68,10 +346,10 @@ export const SKILL_CONFIG = Object.freeze({
   assistCdRefund: 0.8,
   stripGrowth: 1,
   grazeGrowth: 1,
-  passiveGrowthInterval: 3.0,
+  passiveGrowthInterval: 4.5,
   meteorBlessRadius: 180,
-  meteorBlessGrowth: 6,
-  meteorBlessHeal: 25,
+  meteorBlessGrowth: 10,
+  meteorBlessHeal: 30,
   meteorBlessCdRefund: 4.0,
   meteorBlessDur: 2.5,
   ringCdRefund: 1.0,
@@ -138,15 +416,15 @@ export const SKILL_CONFIG = Object.freeze({
   burstSecondMult: 0.78,
   burstThirdMult: 0.60,
   maxSingleHitRatio: 0.42,
-  recoverCd: 18.0,
-  recoverInstantHp: 24,
-  recoverDuration: 3.0,
-  recoverTickHeal: 8,
+  recoverCd: 20.0,
+  recoverInstantHp: 26,
+  recoverDuration: 3.5,
+  recoverTickHeal: 10,
   woundDuration: 2.2,
   woundHealMult: 0.55,
-  wallCrashDmg: 26,
-  bodyCrashDmg: 36,
-  headCrashDmg: 34,
+  wallCrashDmg: 0,
+  bodyCrashDmg: 0,
+  headCrashDmg: 0,
 });
 
 export const MAJOR_TIERS = Object.freeze([
@@ -154,7 +432,7 @@ export const MAJOR_TIERS = Object.freeze([
   Object.freeze({ major: 2, name: '2阶·破晓', icon: '⭐', minLen: 40 }),
   Object.freeze({ major: 3, name: '3阶·凌霄', icon: '🌟', minLen: 80 }),
   Object.freeze({ major: 4, name: '4阶·星曜', icon: '🔥', minLen: 120 }),
-  Object.freeze({ major: 5, name: '5阶·至尊', icon: '👑', minLen: 160 }),
+  Object.freeze({ major: 5, name: '5阶·星皇', icon: '👑', minLen: 160 }),
 ]);
 
 const LENGTH_THRESHOLDS = Array.from({ length: 25 }, (_, i) => i * 8);
@@ -221,7 +499,10 @@ export const CONTROL_TUNING = Object.freeze({
   joyDeadzone: 6,
   joyFullRadius: 28,
   joyMinThrottle: 0.28,
-  phaseBuffer: 0.18,
+  phaseBuffer: 0.30,
+  skillAimDeadzone: 10,
+  skillCancelPad: 24,
+  magneticAssistRad: 0.14,
 });
 
 export const STORAGE_KEYS = Object.freeze({

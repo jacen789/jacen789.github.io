@@ -442,7 +442,7 @@ export class RoomViewController {
       if (isTeamWin && Array.isArray(summary?.players) && summary.players.length >= 2) {
         const hdr = this.createElement('div');
         hdr.className = 'duel-stat-row duel-room-table-hdr';
-        hdr.innerHTML = '<span class="duel-stat-val left">阵营 · 玩家</span><span class="duel-stat-label">K/D/A</span><span class="duel-stat-val right">伤害 · 成长</span>';
+        hdr.innerHTML = '<span class="duel-stat-val left">阵营 · 玩家</span><span class="duel-stat-label">K/D/A</span><span class="duel-stat-val right">伤害 · 星能</span>';
         table.appendChild(hdr);
         const sorted = [...summary.players].sort((a, b) => (b.kills - a.kills) || ((b.assists || 0) - (a.assists || 0)) || (a.deaths - b.deaths) || (b.maxLen - a.maxLen));
         for (const p of sorted) {
@@ -459,7 +459,7 @@ export class RoomViewController {
           sM.textContent = `${p.kills}/${p.deaths}/${p.assists || 0}`;
           const sR = this.createElement('span');
           sR.className = 'duel-stat-val right';
-          sR.textContent = `${Math.round(p.damageDealt || 0)}伤 · ${p.maxLen}节`;
+          sR.textContent = `${Math.round(p.damageDealt || 0)}伤 · ${p.maxLen}能`;
           row.appendChild(sL);
           row.appendChild(sM);
           row.appendChild(sR);
@@ -478,7 +478,7 @@ export class RoomViewController {
           ['对决击杀', pMy.pvpKills, pOpp.pvpKills, 'high'],
           ['击杀敌方', pMy.botKills, pOpp.botKills, 'high'],
           ['阵亡次数', pMy.deaths, pOpp.deaths, 'low'],
-          ['最高成长', pMy.maxLen, pOpp.maxLen, 'high'],
+          ['峰值星能', pMy.maxLen, pOpp.maxLen, 'high'],
           ['最高连杀', `×${pMy.maxCombo}`, `×${pOpp.maxCombo}`, 'high', pMy.maxCombo, pOpp.maxCombo],
         ];
         for (const [label, vL, vR, rule, rawL = vL, rawR = vR] of rows) {

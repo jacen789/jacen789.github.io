@@ -47,6 +47,7 @@ export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
   downloadBattlePoster({
     victory: win,
     heroIdx: local?.heroIdx ?? soloHeroIdx,
+    coreMod: local?.coreMod ?? world.preferredCoreMod ?? 0,
     playerName: local?.name || '我',
     blueKills: world.teamKills?.[0] || 0,
     redKills: world.teamKills?.[1] || 0,
@@ -120,7 +121,7 @@ export function renderCareerModal(careerStore) {
       ['总 K/D/A', `${s.totalKills}/${s.totalDeaths}/${s.totalAssists}`],
       ['累计 MVP', `${s.totalMvps}`],
       ['最高连杀', `×${s.bestCombo}`],
-      ['最高成长', `${s.bestLength}节`],
+      ['峰值星能', `${s.bestLength}`],
       ['联机对局', `${s.mpMatches}`],
       ['已解锁成就', `${s.unlockedCount}/${s.totalAchievements}`],
     ];

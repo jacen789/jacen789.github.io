@@ -192,11 +192,11 @@ function timerMaskAndVals(tArr) {
   for (let i = 0; i < SKILL_TIMER_KEYS.length; i++) {
     const v = tArr[i] || 0;
     if (v > 0.01) {
-      mask |= 1 << i;
+      mask = (mask | (1 << i)) >>> 0;
       vals.push(Math.min(255, Math.max(1, Math.round(v * 10))));
     }
   }
-  return [mask, vals];
+  return [mask >>> 0, vals];
 }
 
 export function encodeInputBin(m) {
@@ -311,7 +311,8 @@ export function encodeStateBin(m, opts = {}) {
     const origLen = snk?._origLen ?? Math.floor(b.length / 2);
     const stride = clamp(snk?._stride || 1, 1, 4);
     const deltaI8 = canDeltaI8(b);
-    const sFlags = (snk?.ex ? 1 : 0) | (snk?.bo ? 2 : 0) | (deltaI8 ? 4 : 0) | (((stride - 1) & 3) << 3) | ((snk?.tm ? 1 : 0) << 5) | ((snk?.ai ? 1 : 0) << 6);
+    const isDead = Boolean(snk?.dead);
+    const sFlags = (snk?.ex ? 1 : 0) | (snk?.bo ? 2 : 0) | (deltaI8 ? 4 : 0) | (((stride - 1) & 3) << 3) | ((snk?.tm ? 1 : 0) << 5) | ((snk?.ai ? 1 : 0) << 6) | (isDead ? 128 : 0);
     i16(snk?.x);
     i16(snk?.y);
     i16(normalizeAngle(snk?.a || 0) * 10000);
@@ -325,14 +326,16 @@ export function encodeStateBin(m, opts = {}) {
     u16(clamp(snk?.k || 0, 0, 65535));
     u8(clamp(Math.round((snk?.st || 0) * 10), 0, 255));
     u8(clamp(snk?.cb || 0, 0, 255));
+    if (isDead) u8(clamp(Math.round((snk?.rt || 0) * 10), 0, 255));
     const [mask, vals] = timerMaskAndVals(snk?.t);
-    u16(mask);
+    u32(mask);
     for (const v of vals) u8(v);
     u16(origLen);
     writeBodyPts(b, deltaI8);
   };
 
-  const flags = (hasSlow ? 1 : 0) | (meta.paused ? 2 : 0) | (hasMeteor ? 4 : 0) | (hasPortals ? 8 : 0);
+  const hasMoba = (Array.isArray(w.stH) && w.stH.length > 0) || (Array.isArray(w.nu) && w.nu.length > 0);
+  const flags = (hasSlow ? 1 : 0) | (meta.paused ? 2 : 0) | (hasMeteor ? 4 : 0) | (hasPortals ? 8 : 0) | (hasMoba ? 16 : 0);
   u8(MSG_BIN_STATE);
   u8(flags);
   u16(meta.round || 0);
@@ -357,6 +360,7 @@ export function encodeStateBin(m, opts = {}) {
     const b = e.b || [];
     const origLen = e._origLen ?? Math.floor(b.length / 2);
     const stride = clamp(e._stride || 1, 1, 4);
+    const isDead = Boolean(e.dead);
     const deltaI8 = canDeltaI8(b);
     const hasW = (e.w || 0) > 0;
     const hasAc = (e.ac || 0) > 0;
@@ -378,9 +382,9 @@ export function encodeStateBin(m, opts = {}) {
     i16(e.y);
     i16(normalizeAngle(e.a || 0) * 10000);
     u8(eFlags);
-    u8(stride);
+    u8((stride & 0x7f) | (isDead ? 0x80 : 0));
     const [mask, vals] = timerMaskAndVals(e.t);
-    u16(mask);
+    u32(mask);
     for (const v of vals) u8(v);
     if (hasW) u8(Math.min(255, Math.round(e.w * 10)));
     if (hasAc) u8(Math.min(255, Math.round(e.ac * 10)));
@@ -391,6 +395,7 @@ export function encodeStateBin(m, opts = {}) {
     u8(Math.min(255, e.d || 0));
     u16(Math.min(MAX_SNAKE_LENGTH, e.len ?? origLen));
     u8(clamp(Math.round(e.hp ?? 100), 0, 100));
+    if (isDead) u8(clamp(Math.round((e.rt || 0) * 10), 0, 255));
     writeBodyPts(b, deltaI8);
   }
 
@@ -495,6 +500,32 @@ export function encodeStateBin(m, opts = {}) {
       u16(clamp(stArr[k + 2] || 0, 0, 65535)); // damageDealt
       u16(clamp(stArr[k + 3] || 0, 0, 65535)); // healingDone
     }
+
+    const obs = Array.isArray(w.ob) ? w.ob : [];
+    const obCount = Math.min(24, Math.floor(obs.length / 3));
+    u8(obCount);
+    for (let i = 0; i < obCount; i++) {
+      const k = i * 3;
+      i16(obs[k]);
+      i16(obs[k + 1]);
+      u8(clamp(obs[k + 2] || 0, 0, 255));
+    }
+  }
+
+  if (hasMoba) {
+    const stH = Array.isArray(w.stH) ? w.stH.slice(0, 8) : [];
+    u8(stH.length);
+    for (let i = 0; i < stH.length; i++) u16(clamp(stH[i] || 0, 0, 65535));
+    const nu = Array.isArray(w.nu) ? w.nu : [];
+    const nuCount = Math.min(12, Math.floor(nu.length / 4));
+    u8(nuCount);
+    for (let i = 0; i < nuCount; i++) {
+      const k = i * 4;
+      u16(clamp(nu[k] || 0, 0, 65535));
+      u8(clamp(nu[k + 1] || 0, 0, 255));
+      u8(clamp(Math.round((nu[k + 2] || 0) * 10), 0, 255));
+      u8(nu[k + 3] ? 1 : 0);
+    }
   }
 
   return _txBuf.slice(0, off);
@@ -540,7 +571,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       if (mask === 0) return 0;
       const arr = new Array(SKILL_TIMER_KEYS.length).fill(0);
       for (let i = 0; i < SKILL_TIMER_KEYS.length; i++) {
-        if (mask & (1 << i)) arr[i] = u8() / 10;
+        if (((mask >>> i) & 1) !== 0) arr[i] = u8() / 10;
       }
       return arr;
     };
@@ -559,7 +590,9 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       const k = u16();
       const st = u8() / 10;
       const cb = u8();
-      const mask = u16();
+      const dead = (sFlags & 128) !== 0;
+      const rt = dead ? u8() / 10 : 0;
+      const mask = u32();
       const t = readTimers(mask);
       const origLen = u16();
       const stride = ((sFlags >> 3) & 3) + 1;
@@ -577,6 +610,8 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
         bo: (sFlags & 2) !== 0,
         tm,
         ai,
+        dead,
+        rt,
         d,
         len: origLen,
         cd,
@@ -594,6 +629,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
     const paused = (flags & 2) !== 0;
     const hasMeteor = (flags & 4) !== 0;
     const hasPortals = (flags & 8) !== 0;
+    const hasMoba = (flags & 16) !== 0;
     const round = u16();
     const tick = u32();
     const simTime = u32();
@@ -625,8 +661,10 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       const y = i16();
       const a = i16() / 10000;
       const eFlags = u8();
-      const stride = Math.max(1, u8());
-      const mask = u16();
+      const strideRaw = u8();
+      const isDead = (strideRaw & 0x80) !== 0;
+      const stride = Math.max(1, strideRaw & 0x7f);
+      const mask = u32();
       const t = readTimers(mask);
       const w = (eFlags & 4) ? u8() / 10 : 0;
       const ac = (eFlags & 8) ? u8() / 10 : 0;
@@ -637,9 +675,14 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       const d = u8();
       const lenVal = u16();
       const hp = u8();
+      const rt = isDead ? u8() / 10 : 0;
       const b = readBodyPts(origLen, stride, (eFlags & 64) !== 0);
       const obj = { i: id, s, p, x, y, a, b, t, tm: (eFlags & 128) ? 1 : 0, k, d, len: lenVal, hp };
       if (ai) obj.ai = 1;
+      if (isDead) {
+        obj.dead = true;
+        obj.rt = rt;
+      }
       if (eFlags & 1) obj.bo = 1;
       if (eFlags & 2) obj.ps = 1;
       if (w > 0) obj.w = w;
@@ -712,6 +755,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
     let pe;
     let po;
     let st;
+    let ob;
     if (hasSlow) {
       const rCount = u8();
       if (rCount > 16) return null;
@@ -747,12 +791,47 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       } else {
         st = [];
       }
+      if (off < len) {
+        const obCount = u8();
+        if (obCount > 24) return null;
+        ob = new Array(obCount * 3);
+        for (let i = 0; i < obCount; i++) {
+          const k = i * 3;
+          ob[k] = i16();
+          ob[k + 1] = i16();
+          ob[k + 2] = u8();
+        }
+      } else {
+        ob = [];
+      }
     } else {
       const prev = prevSlowWorld || {};
       ri = prev.ri || [];
       pe = prev.pe || [];
       po = prev.po || [];
       st = prev.st || [];
+      ob = prev.ob || [];
+    }
+
+    let stH = [];
+    let nu = [];
+    if (hasMoba && off < len) {
+      const stHCount = u8();
+      if (stHCount > 8) return null;
+      stH = new Array(stHCount);
+      for (let i = 0; i < stHCount; i++) stH[i] = u16();
+      if (off < len) {
+        const nuCount = u8();
+        if (nuCount > 12) return null;
+        nu = new Array(nuCount * 4);
+        for (let i = 0; i < nuCount; i++) {
+          const k = i * 4;
+          nu[k] = u16();
+          nu[k + 1] = u8();
+          nu[k + 2] = u8() / 10;
+          nu[k + 3] = u8();
+        }
+      }
     }
 
     return {
@@ -786,10 +865,13 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
         z,
         d,
         po,
+        ob,
         ar,
         mt,
         sn,
         st,
+        stH,
+        nu,
       },
     };
   } catch {
@@ -932,6 +1014,8 @@ export function validWorld(w) {
     (w.ar === undefined || nums(w.ar, 120)) &&
     (w.mt === undefined || w.mt === 0 || nums(w.mt, 4)) &&
     (w.sn === undefined || nums(w.sn, 64)) &&
-    (w.st === undefined || nums(w.st, 80))
+    (w.st === undefined || nums(w.st, 80)) &&
+    (w.stH === undefined || nums(w.stH, 8)) &&
+    (w.nu === undefined || nums(w.nu, 48))
   );
 }

@@ -1,5 +1,8 @@
 import {
+  ARENA_OBSTACLES,
+  ENERGY_ORB_CONFIG,
   HEAD_R,
+  MECHA_PICKUP_TYPES,
   MIN_SURVIVE_SEGS,
   SEG_SPACING,
   SKILL_CONFIG,
@@ -18,9 +21,11 @@ import {
   damageSnake,
   getMineHit,
   growSnake,
+  healSnake,
   refundCasterCd,
   severSnakeByMine,
 } from './combat.js';
+import { damageNeutral, damageStructure } from './objectives.js';
 
 export function spawnDecoyFor(
   world,
@@ -70,15 +75,15 @@ export function spawnDecoyFor(
   while (world.decoys.length > 20) world.decoys.shift();
 }
 
-export function destroyDecoy(world, idx, color = '#818cf8', excludeSnakeId = null) {
+export function destroyDecoy(world, idx, color = '#38bdf8', excludeSnakeId = null) {
   const dc = world.decoys[idx];
   if (!dc) return null;
   world.decoys.splice(idx, 1);
   const evo = dc.evoStage || 0;
   const blastR = evo >= 2 ? 125 : 115;
-  world.spawnBurst(dc.x, dc.y, color || '#818cf8', 14, 1, { shape: 'shard', secondary: '#e0e7ff' });
+  world.spawnBurst(dc.x, dc.y, color || '#38bdf8', 14, 1, { shape: 'shard', secondary: '#e0f2fe' });
   if (typeof world.addShockwave === 'function') {
-    world.addShockwave(dc.x, dc.y, blastR, color || '#818cf8', 'shadow', { radius: 12, alpha: 0.9, decay: 2.1 });
+    world.addShockwave(dc.x, dc.y, blastR, color || '#38bdf8', 'shadow', { radius: 12, alpha: 0.9, decay: 2.1 });
   } else {
     world.shockwaves.push({ x: dc.x, y: dc.y, radius: 12, maxRadius: blastR, color, style: 'shadow', alpha: 0.9 });
   }
@@ -98,7 +103,7 @@ export function destroyDecoy(world, idx, color = '#818cf8', excludeSnakeId = nul
         queuePulseKnockback(target, dc, 82, blastR, dc.owner);
       }
       const res = damageSnake(world, target, shardDmg, dc.owner, '被幻影碎刃击杀', {
-        color: color || '#818cf8',
+        color: color || '#38bdf8',
         mode: 'cut',
         ownerTeam: dcTeam,
       });
@@ -213,6 +218,21 @@ export function detonateBlazeMine(world, z) {
 
   const blastR = (z.r || SKILL_CONFIG.blazeRadius) + HEAD_R;
   const blastR2 = blastR * blastR;
+  for (const s of [...(world.structures || [])]) {
+    if (!s || s.destroyed || s.team === zTeam) continue;
+    const sr = blastR + (s.r || 36);
+    if ((s.x - z.x) ** 2 + (s.y - z.y) ** 2 <= sr * sr) {
+      damageStructure(world, s, baseDmg, z.owner, { ownerTeam: zTeam });
+      if (world.state !== 'playing') return;
+    }
+  }
+  for (const camp of [...(world.neutrals || [])]) {
+    if (!camp || !camp.alive) continue;
+    const cr = blastR + (camp.r || 28);
+    if ((camp.x - z.x) ** 2 + (camp.y - z.y) ** 2 <= cr * cr) {
+      damageNeutral(world, camp, baseDmg, z.owner, { ownerTeam: zTeam });
+    }
+  }
   for (let di = world.decoys.length - 1; di >= 0; di--) {
     const dc = world.decoys[di];
     if (dc.owner === z.owner || (dc.team ?? world.getOwnerTeam(dc.owner)) === zTeam) continue;
@@ -310,7 +330,7 @@ export function stepDecoys(world, dt) {
     if (!dc) continue;
     dc.life -= dt;
     if (dc.life <= 0) {
-      destroyDecoy(world, i, '#818cf8');
+      destroyDecoy(world, i, '#38bdf8');
       if (world.state !== 'playing') return;
       continue;
     }
@@ -344,6 +364,21 @@ export function stepDecoys(world, dt) {
     if (ny < HEAD_R + 12 || ny > WORLD_H - HEAD_R - 12) dc.angle = -dc.angle;
     dc.x = clamp(nx, HEAD_R + 12, WORLD_W - HEAD_R - 12);
     dc.y = clamp(ny, HEAD_R + 12, WORLD_H - HEAD_R - 12);
+    for (let oi = 0; oi < ARENA_OBSTACLES.length; oi++) {
+      const obs = ARENA_OBSTACLES[oi];
+      if (!obs) continue;
+      const minD = (obs.r || 60) + HEAD_R;
+      const odx = dc.x - obs.x;
+      const ody = dc.y - obs.y;
+      if (odx * odx + ody * ody < minD * minD) {
+        const dist = Math.hypot(odx, ody);
+        const onx = dist > 1e-4 ? odx / dist : 1;
+        const ony = dist > 1e-4 ? ody / dist : 0;
+        dc.x = clamp(obs.x + onx * minD, HEAD_R + 12, WORLD_W - HEAD_R - 12);
+        dc.y = clamp(obs.y + ony * minD, HEAD_R + 12, WORLD_H - HEAD_R - 12);
+        dc.angle = normalizeAngle(Math.atan2(ony, onx) + (dc.turnRate >= 0 ? 0.9 : -0.9));
+      }
+    }
     if (dc.body && dc.body.length > 0) {
       const hasTrail = dc.trail && dc.trail.length > 0;
       const isRing = Boolean(dc.trail && typeof dc.trail.getX === 'function');
@@ -382,7 +417,82 @@ export function stepDecoys(world, dt) {
 }
 
 export function collectWorldPickups(world, snake) {
-  if (!world || !snake) return;
+  if (!world || !snake || snake.dead) return;
+
+  if (world.energyOrbs && world.energyOrbs.length > 0) {
+    const basePickR = ENERGY_ORB_CONFIG.pickupRadius || 34;
+    for (let oi = world.energyOrbs.length - 1; oi >= 0; oi--) {
+      const orb = world.energyOrbs[oi];
+      if (!orb) continue;
+      const hitR = (orb.r || basePickR) + HEAD_R * 0.5;
+      const dx = snake.x - orb.x;
+      const dy = snake.y - orb.y;
+      if (Math.abs(dx) <= hitR && Math.abs(dy) <= hitR && dx * dx + dy * dy <= hitR * hitR) {
+        world.energyOrbs.splice(oi, 1);
+        const kind = orb.kind || (orb.isDrop ? 'salvage' : 'repair');
+        const spec = MECHA_PICKUP_TYPES[kind] || MECHA_PICKUP_TYPES.repair;
+        const val = orb.value ?? spec.value ?? ENERGY_ORB_CONFIG.ambientValue ?? 3;
+        const healAmt = orb.healHp ?? spec.healHp ?? ENERGY_ORB_CONFIG.healHp ?? 8;
+        const cdRef = orb.cdRefund ?? spec.cdRefund ?? ENERGY_ORB_CONFIG.cdRefund ?? 0.4;
+        const col = orb.color || spec.color || '#38bdf8';
+        const secCol = orb.accent || spec.accent || '#fde047';
+
+        // Cleanse debuffs BEFORE healing on repair kit so heavy wound doesn't cut repair value
+        if (kind === 'repair' || spec.cleanse) {
+          snake.voltStunTimer = 0;
+          snake.woundTimer = 0;
+        }
+        growSnake(world, snake, val, 2);
+        if (healAmt > 0) healSnake(world, snake, healAmt, kind === 'repair' ? '#4ade80' : col, snake);
+        if (cdRef > 0) refundCasterCd(snake, cdRef);
+
+        if (kind === 'overdrive') {
+          snake.overdriveTimer = Math.max(snake.overdriveTimer || 0, spec.duration || 6.0);
+          snake.attackCombo = Math.min(2, (snake.attackCombo || 0) + 1);
+        } else if (kind === 'shield') {
+          snake.shieldTimer = Math.max(snake.shieldTimer || 0, spec.duration || 4.0);
+          snake.shieldCharges = Math.max(snake.shieldCharges || 0, spec.shieldCharges || 1);
+        } else if (kind === 'coolant') {
+          snake.recoverCd = Math.max(0, (snake.recoverCd || 0) - cdRef);
+          snake.coolantTimer = Math.max(snake.coolantTimer || 0, spec.duration || 5.0);
+        } else if (kind === 'salvage') {
+          const ext = spec.extendBuffSec || 1.5;
+          if ((snake.overdriveTimer || 0) > 0) snake.overdriveTimer += ext;
+          if ((snake.coolantTimer || 0) > 0) snake.coolantTimer += ext;
+        }
+
+        world.spawnBurst(orb.x, orb.y, col, kind === 'salvage' ? 8 : 11, 1, { shape: 'spark', secondary: secCol });
+        if (kind !== 'salvage' && snake.kind !== 'bot') {
+          const swStyle = kind === 'shield' ? 'warp' : 'ring';
+          if (typeof world.addShockwave === 'function') {
+            world.addShockwave(orb.x, orb.y, 82, col, swStyle, { radius: 14, alpha: 0.88 });
+          } else {
+            world.shockwaves.push({ x: orb.x, y: orb.y, radius: 14, maxRadius: 82, color: col, style: swStyle, alpha: 0.88 });
+          }
+        }
+
+        if (snake.id === world.localSnakeId) {
+          let soundEv = 'pickup';
+          let popupText = `⚙ 回收残骸 +${val}星能 +${healAmt}HP`;
+          if (kind === 'repair') {
+            soundEv = 'heal';
+            popupText = `🔧 纳米维修 +${healAmt}HP 净化`;
+          } else if (kind === 'overdrive') {
+            soundEv = 'boost';
+            popupText = '🔥 武器超载 +25%伤害 · 射速↑';
+          } else if (kind === 'shield') {
+            soundEv = 'shieldBlock';
+            popupText = '🛡️ 偏导护盾 +1层格挡';
+          } else if (kind === 'coolant') {
+            soundEv = 'emp';
+            popupText = `❄️ 散热超频 -${cdRef.toFixed(1)}s CD · 冷却+40%`;
+          }
+          world.pushSound(soundEv);
+          world.addPopup(orb.x, orb.y - 16, popupText, col, 1.06, 1.05);
+        }
+      }
+    }
+  }
 
   for (const ring of world.boostRings) {
     if (ring.cd > 0) continue;
@@ -399,7 +509,7 @@ export function collectWorldPickups(world, snake) {
         world.pushSound('boost');
         world.pushVibrate(14);
         world.spawnBurst(ring.x, ring.y, '#38bdf8', 12, 1, { shape: 'spark', secondary: '#e0f2fe' });
-        world.addPopup(ring.x, ring.y - 16, `⚡ 星门疾行! 解控 -${rCd.toFixed(1)}s CD`, '#7dd3fc', 1.18, 1.2);
+        world.addPopup(ring.x, ring.y - 16, `⚡ 矢量推进超频! 解控 -${rCd.toFixed(1)}s CD`, '#7dd3fc', 1.18, 1.2);
       }
       if (snake.playerId >= 0) {
         world.pushNetFx('ring', snake.playerId, ring.x, ring.y);
@@ -454,7 +564,7 @@ export function collectWorldPickups(world, snake) {
           world.pushShake(5, 0.16);
           world.pushSound('warp');
           world.pushVibrate(18);
-          world.addPopup(nx, ny - 18, '🌌 空间跃迁!', '#e879f9', 1.2, 1.25);
+          world.addPopup(nx, ny - 18, '🌌 星域跃迁!', '#38bdf8', 1.2, 1.25);
         }
         if (snake.playerId >= 0) {
           world.pushNetFx('warp', snake.playerId, nx, ny);

@@ -2,6 +2,7 @@ import {
   DEFAULT_HERO_IDX,
   HEAD_R,
   HERO_ROSTER,
+  MECHA_PICKUP_TYPES,
   ROLE_BASIC_ATTACK,
   SNAKE_BASE_SPEED,
   TEAM_BLUE,
@@ -9,16 +10,20 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
-import { clamp, normalizeAngle } from '../core/math.js';
+import { clamp, lineBlockedByWalls, normalizeAngle } from '../core/math.js';
 import { isSnakeIntangible, queuePulseKnockback } from './unit.js';
 import { damageSnake, healSnake } from './combat.js';
+import { damageNeutral, damageStructure } from './objectives.js';
 
 export function getBasicAttackConfig(snake) {
-  const role = snake?.role || HERO_ROSTER[snake?.heroIdx ?? DEFAULT_HERO_IDX]?.role || 'mage';
-  return ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;
+  const hero = HERO_ROSTER[snake?.heroIdx ?? DEFAULT_HERO_IDX] || HERO_ROSTER[DEFAULT_HERO_IDX];
+  const role = snake?.role || hero?.role || 'mage';
+  const cfg = ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;
+  const wallPierce = hero?.basicWallPierce ?? Boolean(cfg.wallPierce);
+  return { ...cfg, wallPierce };
 }
 
-export function findBasicAttackAngle(world, caster, range = 360, projSpeed = 0) {
+export function findBasicAttackAngle(world, caster, range = 360, projSpeed = 0, wallPierce = true) {
   if (!world || !caster) return caster?.angle || 0;
   const sx = caster.x;
   const sy = caster.y;
@@ -28,15 +33,16 @@ export function findBasicAttackAngle(world, caster, range = 360, projSpeed = 0) 
   let bestScore = Infinity;
 
   for (const target of world.snakes || []) {
-    if (!target || target === caster || (target.team ?? TEAM_RED) === team || isSnakeIntangible(target)) continue;
+    if (!target || target === caster || target.dead || (target.team ?? TEAM_RED) === team || isSnakeIntangible(target)) continue;
     if (world.isSnakeStealthedFrom?.(target, team)) continue;
     const dx = target.x - sx;
     const dy = target.y - sy;
     const dist = Math.hypot(dx, dy);
     if (dist > maxD || dist < 1) continue;
+    const blocked = !wallPierce && lineBlockedByWalls(sx, sy, target.x, target.y);
     const hpRatio = target.maxHp > 0 ? clamp((target.hp ?? target.maxHp) / target.maxHp, 0, 1) : 1;
-    // Prioritize low-HP finish targets and close threats
-    const score = dist + hpRatio * 150;
+    // Prioritize unobstructed low-HP finish targets and close threats
+    const score = dist + hpRatio * 150 + (blocked ? 260 : 0);
     if (score < bestScore) {
       bestScore = score;
       let tx = target.x;
@@ -50,29 +56,57 @@ export function findBasicAttackAngle(world, caster, range = 360, projSpeed = 0) 
       bestAng = Math.atan2(ty - sy, tx - sx);
     }
   }
+
+  for (const s of world.structures || []) {
+    if (!s || s.destroyed || s.team === team) continue;
+    const dist = Math.hypot(s.x - sx, s.y - sy) - (s.r || 36);
+    if (dist > range + 18) continue;
+    const blocked = !wallPierce && lineBlockedByWalls(sx, sy, s.x, s.y);
+    const score = Math.max(0, dist) + (s.kind === 'base' ? 90 : 105) + (blocked ? 280 : 0);
+    if (score < bestScore) {
+      bestScore = score;
+      bestAng = Math.atan2(s.y - sy, s.x - sx);
+    }
+  }
+
+  for (const camp of world.neutrals || []) {
+    if (!camp || !camp.alive) continue;
+    const dist = Math.hypot(camp.x - sx, camp.y - sy) - (camp.r || 28);
+    if (dist > range + 16) continue;
+    const blocked = !wallPierce && lineBlockedByWalls(sx, sy, camp.x, camp.y);
+    const aggroBonus = camp.aggroTargetId === caster.id ? -35 : 0;
+    const score = Math.max(0, dist) + 135 + aggroBonus + (blocked ? 280 : 0);
+    if (score < bestScore) {
+      bestScore = score;
+      bestAng = Math.atan2(camp.y - sy, camp.x - sx);
+    }
+  }
+
   return bestAng;
 }
 
 export function performBasicAttack(world, caster, aimAngle = null) {
-  if (!world || !caster || world.state !== 'playing') return false;
+  if (!world || !caster || caster.dead || world.state !== 'playing') return false;
   if ((caster.attackCd || 0) > 0) return false;
 
-  const role = caster.role || HERO_ROSTER[caster.heroIdx ?? DEFAULT_HERO_IDX]?.role || 'mage';
+  const hero = HERO_ROSTER[caster.heroIdx ?? DEFAULT_HERO_IDX] || HERO_ROSTER[DEFAULT_HERO_IDX];
+  const role = caster.role || hero?.role || 'mage';
   const cfg = ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;
+  const wallPierce = hero?.basicWallPierce ?? Boolean(cfg.wallPierce);
   const empowered = (caster.attackCombo || 0) >= 2;
   caster.attackCombo = empowered ? 0 : (caster.attackCombo || 0) + 1;
 
-  caster.attackCd = cfg.cd;
+  const odCdMult = (caster.overdriveTimer || 0) > 0 ? (MECHA_PICKUP_TYPES.overdrive.attackCdMult || 0.78) : 1;
+  caster.attackCd = Number((cfg.cd * odCdMult).toFixed(3));
   caster.attackAnimTimer = 0.16;
   caster.combatDelay = Math.max(caster.combatDelay || 0, 2.0);
 
   const range = empowered && cfg.empoweredRange ? cfg.empoweredRange : cfg.range;
   const ang = Number.isFinite(aimAngle)
     ? normalizeAngle(aimAngle)
-    : findBasicAttackAngle(world, caster, range, cfg.melee ? 0 : cfg.speed);
+    : findBasicAttackAngle(world, caster, range, cfg.melee ? 0 : cfg.speed, wallPierce);
   caster.attackAimAngle = ang;
 
-  const hero = HERO_ROSTER[caster.heroIdx ?? DEFAULT_HERO_IDX] || HERO_ROSTER[DEFAULT_HERO_IDX];
   const color = empowered ? (hero.light || '#fde047') : (hero.main || '#38bdf8');
   const team = caster.team ?? TEAM_BLUE;
   const local = world.getLocalSnake?.();
@@ -92,17 +126,19 @@ export function performBasicAttack(world, caster, aimAngle = null) {
 
     let hitAny = false;
     for (const target of [...world.snakes]) {
-      if (!world.snakes.includes(target) || target === caster || (target.team ?? TEAM_RED) === team || isSnakeIntangible(target)) continue;
+      if (!world.snakes.includes(target) || target === caster || target.dead || (target.team ?? TEAM_RED) === team || isSnakeIntangible(target)) continue;
       const dx = target.x - caster.x;
       const dy = target.y - caster.y;
       if (dx * dx + dy * dy > hitRange2) continue;
       const tAng = Math.atan2(dy, dx);
       if (Math.abs(normalizeAngle(tAng - ang)) > halfArc + 0.14) continue;
+      if (!wallPierce && lineBlockedByWalls(caster.x, caster.y, target.x, target.y)) continue;
       hitAny = true;
       const res = damageSnake(world, target, dmg, caster.id, '被光刃横扫击杀', {
         color,
         mode: 'cut',
         ownerTeam: team,
+        empowered,
       });
       if (!res.killed && !res.blocked && world.snakes.includes(target)) {
         world.spawnBurst(target.x, target.y, color, empowered ? 6 : 3, 1, { shape: 'spark' });
@@ -111,6 +147,31 @@ export function performBasicAttack(world, caster, aimAngle = null) {
         }
       }
       if (world.state !== 'playing') return true;
+    }
+
+    for (const s of [...(world.structures || [])]) {
+      if (!s || s.destroyed || s.team === team) continue;
+      const dx = s.x - caster.x;
+      const dy = s.y - caster.y;
+      const reach = hitRange + (s.r || 36);
+      if (dx * dx + dy * dy > reach * reach) continue;
+      if (Math.abs(normalizeAngle(Math.atan2(dy, dx) - ang)) > halfArc + 0.26) continue;
+      hitAny = true;
+      damageStructure(world, s, dmg, caster.id, { ownerTeam: team });
+      world.spawnBurst(s.x, s.y, color, empowered ? 6 : 3, 1, { shape: 'spark' });
+      if (world.state !== 'playing') return true;
+    }
+
+    for (const camp of [...(world.neutrals || [])]) {
+      if (!camp || !camp.alive) continue;
+      const dx = camp.x - caster.x;
+      const dy = camp.y - caster.y;
+      const reach = hitRange + (camp.r || 28);
+      if (dx * dx + dy * dy > reach * reach) continue;
+      if (Math.abs(normalizeAngle(Math.atan2(dy, dx) - ang)) > halfArc + 0.24) continue;
+      hitAny = true;
+      damageNeutral(world, camp, dmg, caster.id, { ownerTeam: team });
+      world.spawnBurst(camp.x, camp.y, color, empowered ? 6 : 3, 1, { shape: 'spark' });
     }
 
     // Destroy enemy decoys inside cleave arc
@@ -169,6 +230,7 @@ export function performBasicAttack(world, caster, aimAngle = null) {
     drainCd: 0,
     woundDur: (role === 'assassin' && empowered) ? (cfg.empoweredWound || 1.2) : 0,
     pierce: false,
+    wallPierce,
     explosive: false,
     blastRadius: 0,
     hitCdRefund: (role === 'assassin' && empowered) ? (cfg.empoweredCdRefund || 0.4) : 0,

@@ -2,6 +2,8 @@ import { CANVAS_H, CANVAS_W, TEAM_BLUE, WORLD_H, WORLD_W } from '../core/constan
 import { normalizeAngle } from '../core/math.js';
 import { SpriteAtlas } from './sprites.js';
 import {
+  drawAfterimages,
+  drawCastFlares,
   drawDecoySnake,
   drawNameplate,
   drawSnake,
@@ -9,11 +11,17 @@ import {
 } from './entities.js';
 import {
   drawArenaBounds,
+  drawArenaDeck,
   drawBoostRings,
   drawBushes,
+  drawEnergyOrbs,
+  drawFountains,
   drawMeteorEvent,
+  drawNeutrals,
+  drawObstacles,
   drawPendingSpawns,
   drawPortals,
+  drawStructures,
 } from './arena.js';
 import {
   drawAimGuides,
@@ -32,6 +40,7 @@ import {
   drawEdgeRadar,
   drawMinimap,
   drawMultiplayerCanvasOverlay,
+  drawRespawnOverlay,
   drawScreenVignette,
 } from './overlay.js';
 
@@ -56,7 +65,7 @@ export class GameRenderer {
       minimapCanvas: null,
       minimapCtx: null,
       minimapLastMs: -1,
-      minimapRect: { x: 18, y: 16, w: 236, h: 154 },
+      minimapRect: { x: 18, y: 16, w: 154, h: 154 },
     };
     this.minimapRect = this._minimapState.minimapRect;
 
@@ -219,51 +228,32 @@ export class GameRenderer {
     ctx.scale(zoom, zoom);
     ctx.translate(-camX, -camY);
 
-    const gridStep = 160;
-    const gxMin = Math.max(0, Math.floor(camLeft / gridStep) * gridStep);
-    const gxMax = Math.min(WORLD_W, camLeft + viewW);
-    const gyMin = Math.max(0, Math.floor(camTop / gridStep) * gridStep);
-    const gyMax = Math.min(WORLD_H, camTop + viewH);
-    const lineTop = Math.max(0, camTop);
-    const lineBottom = Math.min(WORLD_H, camTop + viewH);
-    const lineLeft = Math.max(0, camLeft);
-    const lineRight = Math.min(WORLD_W, camLeft + viewW);
-    if (lineRight > lineLeft && lineBottom > lineTop) {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.032)';
-      ctx.lineWidth = 1 / zoom;
-      ctx.beginPath();
-      for (let x = gxMin; x <= gxMax; x += gridStep) {
-        ctx.moveTo(x, lineTop);
-        ctx.lineTo(x, lineBottom);
-      }
-      for (let y = gyMin; y <= gyMax; y += gridStep) {
-        ctx.moveTo(lineLeft, y);
-        ctx.lineTo(lineRight, y);
-      }
-      ctx.stroke();
-      ctx.restore();
-    }
-
     const headPx = local?.x ?? WORLD_W * 0.5;
     const headPy = local?.y ?? WORLD_H * 0.5;
     const myTeam = Number.isInteger(local?.team) ? local.team : (world.preferredTeam ?? TEAM_BLUE);
     const elapsed = world.elapsed || 0;
     const inView = this._viewCtx.inView;
 
+    drawArenaDeck(ctx, world, camLeft, camTop, viewW, viewH, elapsed);
     drawArenaBounds(ctx, zoom, headPx, headPy, elapsed);
+    drawFountains(ctx, world.fountains, myTeam, elapsed, inView);
     if (world.boostRings) drawBoostRings(ctx, world.boostRings, elapsed, inView, this.sprites);
     if (world.portals?.length) drawPortals(ctx, world.portals, elapsed, inView, this.sprites);
     drawBushes(ctx, world.bushes, elapsed, inView, local, world);
+    drawStructures(ctx, world.structures, myTeam, elapsed, inView);
+    drawNeutrals(ctx, world.neutrals, elapsed, inView);
+    if (world.obstacles?.length) drawObstacles(ctx, world.obstacles, elapsed, inView);
+    if (world.energyOrbs?.length) drawEnergyOrbs(ctx, world.energyOrbs, elapsed, inView);
     if (world.barrageArrows?.length) drawBarrageArrows(ctx, world.barrageArrows, inView, elapsed);
     if (world.meteorEvent) drawMeteorEvent(ctx, world.meteorEvent, elapsed, world, myTeam);
     if (world.pendingSpawns?.length) drawPendingSpawns(ctx, world.pendingSpawns, elapsed, inView);
     drawAimGuides(ctx, world, local, this._skillAim);
     if (world.blazeZones?.length) drawBlazeZones(ctx, world.blazeZones, world, myTeam, inView, this.sprites, elapsed);
+    if (world.afterimages?.length) drawAfterimages(ctx, world.afterimages, this.sprites, inView);
 
-    // Draw all other heroes first, then local hero on top
+    // Draw all other alive heroes first, then local alive hero on top
     for (const sn of world.snakes || []) {
-      if (sn === local) continue;
+      if (!sn || sn === local || sn.dead) continue;
       const isEnemy = sn.team !== myTeam;
       if (isEnemy && world.isSnakeStealthedFrom?.(sn, myTeam)) continue;
       const relation = isEnemy ? 'enemy' : 'ally';
@@ -274,10 +264,11 @@ export class GameRenderer {
         drawDecoySnake(ctx, dc, myTeam, inView, elapsed);
       }
     }
-    if (local) {
+    if (local && !local.dead) {
       drawSnake(ctx, local, 'self', world, this.sprites, this._viewCtx);
     }
 
+    if (world.castFlares?.length) drawCastFlares(ctx, world.castFlares, inView);
     if (world.slashArcs?.length) drawSlashArcs(ctx, world.slashArcs, inView);
     if (world.vfxArcs?.length) drawVfxArcs(ctx, world.vfxArcs, inView);
     if (world.sniperBeams?.length) drawSniperBeams(ctx, world.sniperBeams, elapsed, myTeam, this.sprites);
@@ -291,7 +282,10 @@ export class GameRenderer {
     drawEdgeRadar(ctx, world, myTeam, camX, camY, zoom);
     drawMinimap(ctx, this._minimapState, world, myTeam, camLeft, camTop, viewW, viewH, viewState.topBarClearance);
     drawActiveSkillsHUD(ctx, world, local);
-    if (world.banner) drawBanner(ctx, world.banner);
+    if (local?.dead && typeof drawRespawnOverlay === 'function') {
+      drawRespawnOverlay(ctx, local, elapsed);
+    }
+    if (world.banner) drawBanner(ctx, world.banner, viewState.topBarClearance);
     if (viewState.multiplayer) drawMultiplayerCanvasOverlay(ctx, world, viewState.multiplayer);
 
     ctx.restore();

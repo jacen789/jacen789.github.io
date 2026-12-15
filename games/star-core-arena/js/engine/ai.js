@@ -1,4 +1,8 @@
 import {
+  ARENA_BASES,
+  ARENA_FOUNTAINS,
+  ARENA_OBSTACLES,
+  ARENA_TURRETS,
   DEFAULT_HERO_IDX,
   HEAD_R,
   HERO_KITS,
@@ -12,8 +16,16 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
-import { clamp, normalizeAngle, pointToSegmentDistSq } from '../core/math.js';
-import { getSnakeTier, isSnakeIntangible } from './unit.js';
+import {
+  clamp,
+  closestPointOnSegment,
+  lineBlockedByWalls,
+  normalizeAngle,
+  pointToSegmentDistSq,
+  segmentIntersectsCapsule,
+} from '../core/math.js';
+import { getSnakeLength, getSnakeTier, isSnakeIntangible } from './unit.js';
+import { getTeamBase, getTeamTurret } from './objectives.js';
 
 function isAlly(aTeam, bTeam) {
   return aTeam !== undefined && bTeam !== undefined && aTeam === bTeam;
@@ -32,6 +44,9 @@ export class ArenaAI {
       frostZones: [],
       arrows: [],
       sniperRays: [],
+      bossAoes: [],
+      fountainHazards: [],
+      structureHazards: [],
       meteor: null,
     };
     this._anglesScratch = [];
@@ -50,6 +65,7 @@ export class ArenaAI {
       st = {
         roamAngle: Math.random() * Math.PI * 2,
         roamTimer: 0,
+        laneIdx: Math.floor(Math.random() * 3), // 0 top, 1 mid, 2 bot
         cachedPlan: null,
       };
       this._snakeState.set(key, st);
@@ -66,6 +82,90 @@ export class ArenaAI {
     }
   }
 
+  _findWallDetour(hx, hy, tx, ty, worldW, worldH, ghostActive = false) {
+    if (ghostActive || !Array.isArray(ARENA_OBSTACLES) || ARENA_OBSTACLES.length === 0) {
+      return { angle: Math.atan2(ty - hy, tx - hx), blockedByWall: false, wallDist: Infinity };
+    }
+    if (!lineBlockedByWalls(hx, hy, tx, ty, ARENA_OBSTACLES, HEAD_R + 6)) {
+      return { angle: Math.atan2(ty - hy, tx - hx), blockedByWall: false, wallDist: Infinity };
+    }
+
+    let nearestWall = null;
+    let bestWallDist = Infinity;
+    for (let i = 0; i < ARENA_OBSTACLES.length; i++) {
+      const obs = ARENA_OBSTACLES[i];
+      if (!obs) continue;
+      const x1 = Number.isFinite(obs.x1) ? obs.x1 : obs.x;
+      const y1 = Number.isFinite(obs.y1) ? obs.y1 : obs.y;
+      const x2 = Number.isFinite(obs.x2) ? obs.x2 : x1;
+      const y2 = Number.isFinite(obs.y2) ? obs.y2 : y1;
+      const rad = (obs.r || 28) + HEAD_R + 6;
+      if (segmentIntersectsCapsule(hx, hy, tx, ty, x1, y1, x2, y2, rad)) {
+        const pt = closestPointOnSegment(hx, hy, x1, y1, x2, y2);
+        const d = Math.hypot(pt.x - hx, pt.y - hy);
+        if (d < bestWallDist) {
+          bestWallDist = d;
+          nearestWall = obs;
+        }
+      }
+    }
+
+    if (!nearestWall) {
+      return { angle: Math.atan2(ty - hy, tx - hx), blockedByWall: false, wallDist: Infinity };
+    }
+
+    const x1 = Number.isFinite(nearestWall.x1) ? nearestWall.x1 : nearestWall.x;
+    const y1 = Number.isFinite(nearestWall.y1) ? nearestWall.y1 : nearestWall.y;
+    const x2 = Number.isFinite(nearestWall.x2) ? nearestWall.x2 : x1;
+    const y2 = Number.isFinite(nearestWall.y2) ? nearestWall.y2 : y1;
+    const clear = (nearestWall.r || 28) + HEAD_R + 40;
+    const sx = x2 - x1;
+    const sy = y2 - y1;
+    const sLen = Math.hypot(sx, sy);
+
+    const candidates = [];
+    if (sLen > 1e-4) {
+      const ux = sx / sLen;
+      const uy = sy / sLen;
+      candidates.push(
+        { x: clamp(x1 - ux * clear, 70, worldW - 70), y: clamp(y1 - uy * clear, 70, worldH - 70) },
+        { x: clamp(x2 + ux * clear, 70, worldW - 70), y: clamp(y2 + uy * clear, 70, worldH - 70) }
+      );
+    } else {
+      const a = Math.atan2(ty - hy, tx - hx);
+      candidates.push(
+        { x: clamp(x1 + Math.cos(a + Math.PI * 0.5) * clear, 70, worldW - 70), y: clamp(y1 + Math.sin(a + Math.PI * 0.5) * clear, 70, worldH - 70) },
+        { x: clamp(x1 + Math.cos(a - Math.PI * 0.5) * clear, 70, worldW - 70), y: clamp(y1 + Math.sin(a - Math.PI * 0.5) * clear, 70, worldH - 70) }
+      );
+    }
+
+    let bestWp = null;
+    let bestCost = Infinity;
+    for (const wp of candidates) {
+      let insideWall = false;
+      for (let i = 0; i < ARENA_OBSTACLES.length; i++) {
+        const obs = ARENA_OBSTACLES[i];
+        if (!obs) continue;
+        const p = closestPointOnSegment(wp.x, wp.y, obs.x1 ?? obs.x, obs.y1 ?? obs.y, obs.x2 ?? obs.x, obs.y2 ?? obs.y);
+        if (Math.hypot(wp.x - p.x, wp.y - p.y) < (obs.r || 28) + HEAD_R + 8) {
+          insideWall = true;
+          break;
+        }
+      }
+      const wallPenalty = insideWall ? 400 : 0;
+      const cost = Math.hypot(wp.x - hx, wp.y - hy) + Math.hypot(tx - wp.x, ty - wp.y) + wallPenalty;
+      if (cost < bestCost) {
+        bestCost = cost;
+        bestWp = wp;
+      }
+    }
+
+    const detourAngle = bestWp
+      ? Math.atan2(bestWp.y - hy, bestWp.x - hx)
+      : Math.atan2(ty - hy, tx - hx);
+    return { angle: detourAngle, blockedByWall: true, wallDist: bestWallDist };
+  }
+
   _collectLocalThreats(snapshot, self, hx, hy, maxRange) {
     const selfTeam = self.team;
     const selfId = self.id;
@@ -79,12 +179,15 @@ export class ArenaAI {
     const frostZones = out.frostZones; frostZones.length = 0;
     const arrows = out.arrows; arrows.length = 0;
     const sniperRays = out.sniperRays; sniperRays.length = 0;
+    const bossAoes = out.bossAoes; bossAoes.length = 0;
+    const fountainHazards = out.fountainHazards; fountainHazards.length = 0;
+    const structureHazards = out.structureHazards; structureHazards.length = 0;
     out.meteor = null;
 
     const snakeList = snapshot.snakes || snapshot.enemies || snapshot.ghosts || [];
 
     const pushSnake = (sn, isLegacyPlayerHead = false) => {
-      if (!sn) return;
+      if (!sn || sn.dead) return;
       const snX = isLegacyPlayerHead ? sn.head.x : sn.x;
       const snY = isLegacyPlayerHead ? sn.head.y : sn.y;
       const snA = isLegacyPlayerHead ? (sn.headAngle ?? sn.angle ?? 0) : (sn.angle ?? 0);
@@ -115,7 +218,7 @@ export class ArenaAI {
       }
 
       const intangible = isSnakeIntangible(sn);
-      const len = sn.body ? sn.body.length : 8;
+      const len = getSnakeLength(sn);
       const knownSpd = Number.isFinite(sn.lastSpeed) ? sn.lastSpeed : null;
       const recFrosted = (sn.voltStunTimer || 0) > 0 || (sn.pulsePushTime || 0) > 0;
       const recFrenzy = (sn.frenzyTimer || 0) > 0;
@@ -179,8 +282,47 @@ export class ArenaAI {
       pushSnake(snakeList[i], false);
     }
 
-    // Sort allies by injury urgency + proximity so supports assist nearest/low-HP allies first
     allies.sort((a, b) => (a.hpPct - b.hpPct) * 260 + (a.dist - b.dist));
+
+    // Enemy fountain deadly hazard zone
+    for (let i = 0; i < (ARENA_FOUNTAINS || []).length; i++) {
+      const f = ARENA_FOUNTAINS[i];
+      if (f && f.team !== selfTeam) {
+        fountainHazards.push({ x: f.x, y: f.y, r: (f.r ?? 140) + 52 });
+      }
+    }
+
+    // Enemy tower/base collision & danger warning when low HP
+    const hpRatio = Number.isFinite(self.hp) ? clamp(self.hp / Math.max(1, self.maxHp || 100), 0, 1) : 1;
+    const structs = snapshot.structures || [];
+    for (let i = 0; i < structs.length; i++) {
+      const st = structs[i];
+      if (!st || st.destroyed) continue;
+      const bodyR = (st.r || 36) + HEAD_R + 10;
+      let laserDanger = false;
+      if (st.team !== selfTeam) {
+        const allyTanking = allies.some((a) => Math.hypot(a.x - st.x, a.y - st.y) <= (st.attackRange || 280));
+        laserDanger = !allyTanking && hpRatio < 0.48;
+      }
+      structureHazards.push({
+        x: st.x,
+        y: st.y,
+        bodyR,
+        laserR: laserDanger ? (st.attackRange || 280) : 0,
+      });
+    }
+
+    // Active Boss telegraphed AOE ring hazard
+    const neutrals = snapshot.neutrals || [];
+    for (let i = 0; i < neutrals.length; i++) {
+      const camp = neutrals[i];
+      if (!camp || !camp.alive || !(camp.aoeWindup > 0)) continue;
+      bossAoes.push({
+        x: camp.x,
+        y: camp.y,
+        r: (camp.aoeRadius || 185) + HEAD_R + 16,
+      });
+    }
 
     const decoys = snapshot.decoys || [];
     for (let i = 0; i < decoys.length; i++) {
@@ -284,7 +426,7 @@ export class ArenaAI {
   _evalPointPenalty(px, py, stepIdx, worldW, worldH, ignoreHazards, threats) {
     let score = 0;
     let dangerHits = 0;
-    const wallMargin = 48 + stepIdx * 10;
+    const wallMargin = 44 + stepIdx * 8;
     if (px < wallMargin || px > worldW - wallMargin || py < wallMargin || py > worldH - wallMargin) {
       this._penScore = stepIdx === 0 ? -95000 : -45000;
       this._penDanger = 2;
@@ -292,17 +434,74 @@ export class ArenaAI {
     }
 
     const distEdge = Math.min(px, worldW - px, py, worldH - py);
-    if (distEdge < 135) {
-      score -= (135 - distEdge) * (stepIdx === 0 ? 18 : 9);
+    if (distEdge < 120) {
+      score -= (120 - distEdge) * (stepIdx === 0 ? 16 : 8);
     }
 
     const falloff = stepIdx === 0 ? 1.0 : stepIdx === 1 ? 0.58 : 0.34;
+    if (!ignoreHazards && Array.isArray(ARENA_OBSTACLES)) {
+      for (let i = 0; i < ARENA_OBSTACLES.length; i++) {
+        const obs = ARENA_OBSTACLES[i];
+        if (!obs) continue;
+        const pt = closestPointOnSegment(px, py, obs.x1 ?? obs.x, obs.y1 ?? obs.y, obs.x2 ?? obs.x, obs.y2 ?? obs.y);
+        const obsHard = (obs.r || 28) + HEAD_R + 10;
+        const dx = px - pt.x;
+        const dy = py - pt.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < obsHard * obsHard) {
+          score -= 7600 * falloff;
+          dangerHits++;
+        } else if (d2 < (obsHard + 28) * (obsHard + 28)) {
+          score -= 220 * falloff;
+        }
+      }
+    }
+
+    if (!ignoreHazards && threats.structureHazards) {
+      for (let i = 0; i < threats.structureHazards.length; i++) {
+        const sh = threats.structureHazards[i];
+        const dx = px - sh.x;
+        const dy = py - sh.y;
+        const d2 = dx * dx + dy * dy;
+        if (d2 < sh.bodyR * sh.bodyR) {
+          score -= 5800 * falloff;
+          dangerHits++;
+        } else if (sh.laserR > 0 && d2 < sh.laserR * sh.laserR) {
+          score -= 2200 * falloff;
+          dangerHits++;
+        }
+      }
+    }
+
+    if (threats.fountainHazards) {
+      for (let i = 0; i < threats.fountainHazards.length; i++) {
+        const fh = threats.fountainHazards[i];
+        const dx = px - fh.x;
+        const dy = py - fh.y;
+        if (dx * dx + dy * dy < fh.r * fh.r) {
+          score -= 18000 * falloff;
+          dangerHits++;
+        }
+      }
+    }
+
     const safeClear = HEAD_R + SEG_R + 22;
     const safeClear2 = safeClear * safeClear;
     const softClear = safeClear + 52;
     const softClear2 = softClear * softClear;
 
     if (!ignoreHazards) {
+      const aoes = threats.bossAoes || [];
+      for (let i = 0; i < aoes.length; i++) {
+        const b = aoes[i];
+        const dx = px - b.x;
+        const dy = py - b.y;
+        if (dx * dx + dy * dy < b.r * b.r) {
+          score -= 8400 * falloff;
+          dangerHits++;
+        }
+      }
+
       const heads = threats.headPreds;
       for (let i = 0; i < heads.length; i++) {
         const h = heads[i];
@@ -476,17 +675,22 @@ export class ArenaAI {
   _selectStrategicTarget(snapshot, self, threats, botState) {
     const hx = self.x;
     const hy = self.y;
-    const curAngle = self.angle;
+    const curAngle = self.angle || 0;
     const worldW = snapshot.worldW || WORLD_W;
     const worldH = snapshot.worldH || WORLD_H;
+    const selfTeam = self.team === 1 ? TEAM_RED : TEAM_BLUE;
+    const enemyTeam = 1 - selfTeam;
     const ownSkill = self.ownSkill || 'frost';
     const meta = SKILL_TYPES[ownSkill] || {};
     const role = self.role || meta.role || 'warrior';
+    const aaCfg = ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;
     const stance = self.kind !== 'bot' ? (snapshot.aiStance || 'balanced') : 'balanced';
     const selfHpPct = Number.isFinite(self.hp) ? clamp(self.hp / Math.max(1, self.maxHp || 100), 0, 1) : 1;
 
     let best = null;
     let bestScore = -Infinity;
+    let primarySiegeStruct = null;
+    let primaryNeutral = null;
 
     const consider = (item, rawScore) => {
       if (rawScore > bestScore) {
@@ -495,66 +699,209 @@ export class ArenaAI {
       }
     };
 
-    const me = threats.meteor || snapshot.meteorEvent;
-    if (me) {
-      const d = Math.hypot(me.x - hx, me.y - hy);
-      if (d < 1650) {
-        const blessR = SKILL_CONFIG.meteorBlessRadius || 180;
-        let tx = me.x;
-        let ty = me.y;
-        // Once comfortably inside the 180px bless ring, orbit its perimeter instead of piling onto center
-        if (d <= blessR - 25) {
-          const orbitAng = Math.atan2(hy - me.y, hx - me.x) + 0.85;
-          const orbitR = blessR * 0.68;
-          tx = clamp(me.x + Math.cos(orbitAng) * orbitR, 90, worldW - 90);
-          ty = clamp(me.y + Math.sin(orbitAng) * orbitR, 90, worldH - 90);
-        }
-        const angDiff = Math.abs(normalizeAngle(Math.atan2(ty - hy, tx - hx) - curAngle));
-        const stunBonus = (self.voltStunTimer || 0) > 0 ? 120 : 0;
-        const urgency = Math.max(0, 10 - (me.timer || 3)) * 28;
-        const stanceBonus = stance === 'defensive' ? -70 : stance === 'aggressive' ? 60 : 0;
-        consider({ x: tx, y: ty, dist: d, kind: 'meteor', label: d <= blessR ? '☄️ 守卫星圈赐福' : '☄️ 抢占星核赐福' }, 940 + urgency + stunBonus + stanceBonus - d * 0.42 - angDiff * 18);
-      }
-    }
-
-    const rings = snapshot.boostRings || [];
-    for (let i = 0; i < rings.length; i++) {
-      const ring = rings[i];
-      if ((ring.cd || 0) > 0) continue;
-      const d = Math.hypot(ring.x - hx, ring.y - hy);
-      if (d > 760) continue;
-      const angDiff = Math.abs(normalizeAngle(Math.atan2(ring.y - hy, ring.x - hx) - curAngle));
-      const cleanseBonus = (self.voltStunTimer || 0) > 0 ? 240 : 0;
-      const stanceRingBonus = stance === 'defensive' ? 110 : stance === 'aggressive' ? -45 : 0;
-      const val = 660 + cleanseBonus + stanceRingBonus - d * 0.56 - angDiff * 22;
-      consider({ x: ring.x, y: ring.y, dist: d, kind: 'boostRing', label: cleanseBonus > 0 ? '⚡ 踩环解控' : '⭕ 抢加速环' }, val);
-    }
-
+    // Priority #1: Guard home Base Crystal when under attack or enemies push inside home high ground
+    const myBase = getTeamBase(snapshot, selfTeam) || ARENA_BASES?.[selfTeam];
+    const enemies = threats.enemies;
     let nearestOpp = null;
     let nearestOppDist = Infinity;
-    const enemies = threats.enemies;
-    const chaseBias = stance === 'aggressive' ? 160 : stance === 'defensive' ? -160 : 0;
     for (let i = 0; i < enemies.length; i++) {
       const en = enemies[i];
       if (en.dist < nearestOppDist) {
         nearestOppDist = en.dist;
         nearestOpp = en;
       }
+    }
+
+    if (myBase && !myBase.destroyed) {
+      let baseAttacker = null;
+      let bestThreatScore = 760;
+      for (let i = 0; i < enemies.length; i++) {
+        const en = enemies[i];
+        const dToBase = Math.hypot(en.x - myBase.x, en.y - myBase.y);
+        if (dToBase < bestThreatScore) {
+          bestThreatScore = dToBase;
+          baseAttacker = en;
+        }
+      }
+      const baseAttacked = (myBase.combatDelay || 0) > 0 || (myBase.underAttackCd || 0) > 2;
+      if (baseAttacker && (bestThreatScore < 650 || (baseAttacked && bestThreatScore < 950))) {
+        const dToAttacker = Math.hypot(baseAttacker.x - hx, baseAttacker.y - hy);
+        const urgency = baseAttacked ? 2250 : 1850;
+        consider(
+          {
+            x: baseAttacker.x,
+            y: baseAttacker.y,
+            dist: dToAttacker,
+            kind: 'defend_base',
+            label: '🚨 回防守护我方基地',
+          },
+          urgency - dToAttacker * 0.25 + (650 - Math.min(650, bestThreatScore)) * 0.65
+        );
+      } else if (baseAttacked && !baseAttacker) {
+        const dBase = Math.hypot(myBase.x - hx, myBase.y - hy);
+        consider(
+          { x: myBase.x, y: myBase.y, dist: dBase, kind: 'defend_base', label: '🚨 基地遇袭紧急回防' },
+          1820 - dBase * 0.22
+        );
+      }
+    }
+
+    // Priority #1B / Survival: Retreat to team Fountain on critical HP (unless close repair kit is right next to us)
+    const myFountain = ARENA_FOUNTAINS?.[selfTeam];
+    const retreatHp = stance === 'aggressive' ? 0.24 : stance === 'defensive' ? 0.46 : 0.32;
+    if (myFountain && selfHpPct < retreatHp && !((self.shieldTimer || 0) > 0)) {
+      const df = Math.hypot(myFountain.x - hx, myFountain.y - hy);
+      if (df > (myFountain.r ?? 140) * 0.6) {
+        consider(
+          { x: myFountain.x, y: myFountain.y, dist: df, kind: 'fountain', label: '⛲ 撤回泉水回血' },
+          1440 - df * 0.16 + (1 - selfHpPct) * 320
+        );
+      }
+    }
+
+    // Supplies (repair at critical HP near unit stays top local micro-priority; coolant on heavy CD)
+    const orbs = snapshot.energyOrbs || [];
+    const totalCd = (self.skillCooldowns?.[0] || 0) + (self.skillCooldowns?.[1] || 0) + (self.skillCooldowns?.[2] || 0);
+    for (let i = 0; i < orbs.length; i++) {
+      const orb = orbs[i];
+      if (!orb) continue;
+      const d = Math.hypot(orb.x - hx, orb.y - hy);
+      if (d > 680) continue;
+      const angDiff = Math.abs(normalizeAngle(Math.atan2(orb.y - hy, orb.x - hx) - curAngle));
+      const kind = orb.kind || (orb.isDrop ? 'salvage' : 'repair');
+      let tacticalScore = 540;
+      let orbLabel = '✦ 拾取战地补给';
+      if (kind === 'repair') {
+        const woundBonus = (self.woundTimer || 0) > 0 || (self.voltStunTimer || 0) > 0 ? 120 : 0;
+        const criticalBonus = selfHpPct < 0.40 ? 960 : selfHpPct < 0.72 ? 320 : 40;
+        tacticalScore = 510 + woundBonus + criticalBonus;
+        orbLabel = '🔧 抢占纳米维修箱';
+      } else if (kind === 'overdrive') {
+        const odBonus = (self.overdriveTimer || 0) <= 1.0 && selfHpPct > 0.4 ? 220 : 45;
+        tacticalScore = 580 + odBonus + (stance === 'aggressive' ? 75 : 0);
+        orbLabel = '🔥 抢占武器超载';
+      } else if (kind === 'shield') {
+        const shBonus = (self.shieldTimer || 0) <= 0.5 ? 210 : 30;
+        tacticalScore = 580 + shBonus + (stance === 'defensive' ? 65 : 0);
+        orbLabel = '🛡️ 抢占偏导护盾';
+      } else if (kind === 'coolant') {
+        const cdWeight = totalCd >= 10 ? 640 : totalCd >= 5 ? 360 : totalCd >= 2 ? 150 : 35;
+        tacticalScore = 580 + cdWeight;
+        orbLabel = '❄️ 抢占散热超频';
+      } else if (kind === 'salvage') {
+        const chainBonus = ((self.overdriveTimer || 0) > 0 || (self.coolantTimer || 0) > 0) ? 105 : 40;
+        tacticalScore = 620 + chainBonus;
+        orbLabel = '⚙ 回收机甲残骸';
+      }
+      const val = tacticalScore - d * 0.56 - angDiff * 16;
+      consider({ x: orb.x, y: orb.y, dist: d, kind: 'orb', orbKind: kind, label: orbLabel }, val);
+    }
+
+    // Vector thruster pads
+    const rings = snapshot.boostRings || [];
+    for (let i = 0; i < rings.length; i++) {
+      const ring = rings[i];
+      if ((ring.cd || 0) > 0) continue;
+      const d = Math.hypot(ring.x - hx, ring.y - hy);
+      if (d > 640) continue;
+      const cleanseBonus = (self.voltStunTimer || 0) > 0 ? 250 : 0;
+      const val = 610 + cleanseBonus - d * 0.52;
+      consider({ x: ring.x, y: ring.y, dist: d, kind: 'boostRing', label: cleanseBonus > 0 ? '⚡ 踩垫解控' : '⭕ 抢矢量推进垫' }, val);
+    }
+
+    // Priority #2: Push & Destroy Enemy Turret / Base Crystal
+    const enemyTurret = getTeamTurret(snapshot, enemyTeam);
+    const enemyBase = getTeamBase(snapshot, enemyTeam);
+    const siegeObj = (enemyTurret && !enemyTurret.destroyed) ? enemyTurret : enemyBase;
+    if (siegeObj && !siegeObj.destroyed) {
+      const ds = Math.hypot(siegeObj.x - hx, siegeObj.y - hy);
+      const standDist = clamp((aaCfg.range || 240) * 0.78 + (siegeObj.r || 36), 80, (siegeObj.attackRange || 270) + 120);
+      const overlordBoost = (self.overlordBuffTimer || 0) > 0 ? 290 : 0;
+      const allyCount = threats.allies.filter((a) => Math.hypot(a.x - siegeObj.x, a.y - siegeObj.y) < 520).length;
+      const enemyGuard = enemies.filter((e) => !e.intangible && Math.hypot(e.x - siegeObj.x, e.y - siegeObj.y) < 420).length;
+      const pushBonus = (selfHpPct > 0.50 ? 1150 : 620) + overlordBoost + allyCount * 110 - enemyGuard * 95 + (stance === 'aggressive' ? 90 : stance === 'defensive' ? -110 : 0);
+      const angFromStruct = Math.atan2(hy - siegeObj.y, hx - siegeObj.x);
+      const tx = ds < standDist + 35 ? siegeObj.x + Math.cos(angFromStruct) * standDist * 0.92 : siegeObj.x;
+      const ty = ds < standDist + 35 ? siegeObj.y + Math.sin(angFromStruct) * standDist * 0.92 : siegeObj.y;
+      const siegeScore = pushBonus - ds * 0.24;
+      primarySiegeStruct = siegeObj;
+      consider(
+        {
+          x: clamp(tx, 80, worldW - 80),
+          y: clamp(ty, 80, worldH - 80),
+          structObj: siegeObj,
+          dist: ds,
+          kind: siegeObj.kind === 'base' ? 'siege_base' : 'siege_turret',
+          label: siegeObj.kind === 'base' ? '🏰 强攻敌方基地' : '🗼 摧毁敌方守护塔',
+        },
+        siegeScore
+      );
+    }
+
+    // Priority #3: River Bosses (Tyrant / Overlord) & Jungle Buffs (Blue / Red)
+    const neutrals = snapshot.neutrals || [];
+    for (let i = 0; i < neutrals.length; i++) {
+      const camp = neutrals[i];
+      if (!camp || !camp.alive) continue;
+      const dc = Math.hypot(camp.x - hx, camp.y - hy);
+      const isBoss = camp.kind === 'tyrant' || camp.kind === 'overlord';
+      if (isBoss) {
+        if (selfHpPct < 0.45 && camp.aggroTargetId !== self.id) continue;
+        if (camp.aoeWindup > 0 && dc < (camp.aoeRadius || 185) + 32) continue;
+        const alliesNear = threats.allies.filter((a) => Math.hypot(a.x - camp.x, a.y - camp.y) < 520).length;
+        const engaged = camp.aggroTargetId != null ? 240 : 0;
+        const bossScore = 1040 + alliesNear * 130 + engaged + (selfHpPct > 0.65 ? 85 : -90) - dc * 0.26;
+        if (!primaryNeutral || bossScore > 900) primaryNeutral = camp;
+        consider(
+          {
+            x: camp.x,
+            y: camp.y,
+            campObj: camp,
+            dist: dc,
+            kind: 'neutral_boss',
+            label: camp.kind === 'tyrant' ? '🐲 争夺星核暴君' : '👑 争夺暗影主宰',
+          },
+          bossScore
+        );
+      } else if (dc < 1100) {
+        const needsBlue = camp.kind === 'blue_buff' && (self.blueBuffTimer || 0) < 4 && (role === 'mage' || role === 'support' || totalCd >= 5);
+        const needsRed = camp.kind === 'red_buff' && (self.redBuffTimer || 0) < 4 && (role === 'marksman' || role === 'assassin' || role === 'warrior');
+        const alreadyHas = (camp.kind === 'blue_buff' && (self.blueBuffTimer || 0) > 6) || (camp.kind === 'red_buff' && (self.redBuffTimer || 0) > 6);
+        const campBonus = (needsBlue || needsRed) ? 260 : alreadyHas ? -280 : 120;
+        const score = 880 + campBonus + (camp.aggroTargetId === self.id ? 260 : 0) - dc * 0.34;
+        if (!primaryNeutral && dc < 420) primaryNeutral = camp;
+        consider(
+          {
+            x: camp.x,
+            y: camp.y,
+            campObj: camp,
+            dist: dc,
+            kind: 'neutral_buff',
+            label: camp.kind === 'blue_buff' ? '💙 夺取苍蓝魔像' : '❤️ 夺取绯红石像',
+          },
+          score
+        );
+      }
+    }
+
+    // Enemy Heroes teamfight / pickoff
+    const chaseBias = stance === 'aggressive' ? 160 : stance === 'defensive' ? -160 : 0;
+    for (let i = 0; i < enemies.length; i++) {
+      const en = enemies[i];
       if (en.dist > 820 || en.intangible) continue;
-      const leadDist = (en.speed ?? 175) < 10 ? 0 : 115;
-      const ix = clamp(en.x + Math.cos(en.angle) * leadDist, 90, worldW - 90);
-      const iy = clamp(en.y + Math.sin(en.angle) * leadDist, 90, worldH - 90);
+      const leadDist = (en.speed ?? 175) < 10 ? 0 : 105;
+      const ix = clamp(en.x + Math.cos(en.angle) * leadDist, 80, worldW - 80);
+      const iy = clamp(en.y + Math.sin(en.angle) * leadDist, 80, worldH - 80);
       const dInter = Math.hypot(ix - hx, iy - hy);
-      const lowHpBonus = en.hpPct < 0.45 ? 360 * (1 - en.hpPct) : (en.len <= 5 ? 240 : 0);
+      const lowHpBonus = en.hpPct < 0.45 ? 420 * (1 - en.hpPct) : (en.len <= 5 ? 210 : 0);
       const frozenBonus = en.frosted ? 190 : 0;
       const ghostHunt = (self.ghostTimer || 0) > 0 ? 480 : 0;
-      const warBonus = role !== 'support' && ((self.frenzyTimer || 0) > 0 || (self.pulseTimer || 0) > 0 || (self.shieldTimer || 0) > 0) ? 240 : 0;
-      let score = 460 + lowHpBonus + frozenBonus + ghostHunt + warBonus + chaseBias - dInter * 0.52;
+      const warBonus = role !== 'support' && ((self.frenzyTimer || 0) > 0 || (self.pulseTimer || 0) > 0 || (self.shieldTimer || 0) > 0) ? 220 : 0;
+      let score = 580 + lowHpBonus + frozenBonus + ghostHunt + warBonus + chaseBias - dInter * 0.44;
       if (role === 'marksman') {
-        score = en.dist < 240 ? -999 : 460 + lowHpBonus + frozenBonus + chaseBias * 0.6 - Math.abs(en.dist - 380) * 0.48;
+        score = en.dist < 230 ? -999 : 600 + lowHpBonus + frozenBonus + chaseBias * 0.6 - Math.abs(en.dist - 360) * 0.45;
       } else if (role === 'support') {
-        // Supports skirmish at mid-range around allies instead of head-on diving
-        score = en.dist < 175 ? -600 : 340 + lowHpBonus * 0.7 + frozenBonus * 0.7 + chaseBias * 0.5 - Math.abs(en.dist - 245) * 0.55;
+        score = en.dist < 165 ? -600 : 460 + lowHpBonus * 0.7 + frozenBonus * 0.7 + chaseBias * 0.5 - Math.abs(en.dist - 245) * 0.55;
       }
       consider(
         {
@@ -562,38 +909,26 @@ export class ArenaAI {
           y: iy,
           dist: dInter,
           kind: 'intercept',
-          label: ghostHunt > 0 ? '👻 幽影穿敌' : lowHpBonus > 0 ? '⚔️ 收割残血' : '⚔️ 截杀走位',
+          label: ghostHunt > 0 ? '👻 幽影穿敌' : lowHpBonus > 0 ? '⚔️ 收割残血' : '⚔️ 正面交战',
         },
         score
       );
     }
 
-    const portals = snapshot.portals || [];
-    if (portals.length >= 2 && self.kind !== 'bot') {
-      for (let i = 0; i < portals.length; i++) {
-        const po = portals[i];
-        if ((po.cd || 0) > 0) continue;
-        const d = Math.hypot(po.x - hx, po.y - hy);
-        if (d < 65 || d > 420) continue;
-        const exit = portals[(i + 1) % portals.length];
-        const escapeWant = selfHpPct < (stance === 'defensive' ? 0.55 : 0.45) && nearestOppDist < 320;
-        const exitNearMeteor = Boolean(me && exit && Math.hypot(me.x - exit.x, me.y - exit.y) + 320 < Math.hypot(me.x - hx, me.y - hy));
-        if (escapeWant || exitNearMeteor) {
-          const val = (escapeWant ? 760 : 690) - d * 0.45 + (stance === 'defensive' ? 80 : 0);
-          consider({ x: po.x, y: po.y, dist: d, kind: 'portal', label: '🌀 传送门转点' }, val);
-        }
+    // Legacy meteor fallback if active
+    const me = threats.meteor || snapshot.meteorEvent;
+    if (me) {
+      const d = Math.hypot(me.x - hx, me.y - hy);
+      if (d < 1400) {
+        consider({ x: me.x, y: me.y, dist: d, kind: 'meteor', label: '🛰️ 抢占反应堆' }, 960 - d * 0.35);
       }
     }
 
-    let roleDesiredAngle = null;
-    let roleLabel = '';
-    const retreatHp = stance === 'aggressive' ? 0.22 : stance === 'defensive' ? 0.50 : 0.36;
-
-    // Low-HP bush stealth retreat when a nearby bush is safe from enemies
+    // Stealth bush tactical retreat
     const bushes = snapshot.bushes;
     if (bushes && selfHpPct < retreatHp + 0.08 && !((self.shieldTimer || 0) > 0 || (self.ghostTimer || 0) > 0)) {
       let bestBush = null;
-      let bestBushDist = 460;
+      let bestBushDist = 420;
       for (let i = 0; i < bushes.length; i++) {
         const b = bushes[i];
         const db = Math.hypot(b.x - hx, b.y - hy);
@@ -606,63 +941,34 @@ export class ArenaAI {
         }
       }
       if (bestBush) {
-        consider({ x: bestBush.x, y: bestBush.y, dist: bestBushDist, kind: 'bush', label: '🌿 入草隐身回血' }, 860 - bestBushDist * 0.5 + (stance === 'defensive' ? 90 : 0));
+        consider({ x: bestBush.x, y: bestBush.y, dist: bestBushDist, kind: 'bush', label: '🌿 入草隐身回血' }, 920 - bestBushDist * 0.45);
       }
     }
 
-    if (nearestOpp) {
+    let roleDesiredAngle = null;
+    let roleLabel = '';
+    if (nearestOpp && best?.kind !== 'defend_base' && best?.kind !== 'fountain') {
       const toOppAngle = Math.atan2(nearestOpp.y - hy, nearestOpp.x - hx);
       const oppDist = nearestOpp.dist;
       const ultActive =
-        (self.frenzyTimer || 0) > 0 ||
-        (self.barrageTimer || 0) > 0 ||
-        (self.sniperTimer || 0) > 0 ||
-        (self.shieldTimer || 0) > 0 ||
-        (self.pulseTimer || 0) > 0 ||
-        (self.ghostTimer || 0) > 0 ||
-        (self.decoyTimer || 0) > 0 ||
-        (self.frostTimer || 0) > 0 ||
-        (self.blazeTimer || 0) > 0 ||
-        (self.greedTimer || 0) > 0;
+        (self.frenzyTimer || 0) > 0 || (self.barrageTimer || 0) > 0 || (self.sniperTimer || 0) > 0 ||
+        (self.shieldTimer || 0) > 0 || (self.pulseTimer || 0) > 0 || (self.ghostTimer || 0) > 0 ||
+        (self.decoyTimer || 0) > 0 || (self.frostTimer || 0) > 0 || (self.blazeTimer || 0) > 0 || (self.greedTimer || 0) > 0;
 
-      if (selfHpPct < retreatHp && oppDist < 360 && !((self.shieldTimer || 0) > 0 || (self.ghostTimer || 0) > 0)) {
-        if (best?.kind === 'bush' && best.dist < 360) {
-          roleDesiredAngle = Math.atan2(best.y - hy, best.x - hx);
-          roleLabel = '🌿 撤入草丛回血';
-        } else {
-          roleDesiredAngle = normalizeAngle(toOppAngle + Math.PI);
-          roleLabel = '💚 低血脱战回血';
-        }
-      } else if (role === 'marksman' && oppDist < 560 && (ultActive || bestScore < 420)) {
-        if (oppDist < 265) {
+      if (role === 'marksman' && oppDist < 540 && (ultActive || best?.kind === 'intercept')) {
+        if (oppDist < 245) {
           roleDesiredAngle = normalizeAngle(toOppAngle + Math.PI);
           roleLabel = '🏹 射手拉扯风筝';
-        } else if (oppDist > 420 && ultActive) {
-          roleDesiredAngle = toOppAngle;
-          roleLabel = '🎯 射手锁敌输出';
         }
       } else if (role === 'assassin' && (self.ghostTimer || 0) > 0 && oppDist < 540) {
         roleDesiredAngle = toOppAngle;
-        roleLabel = '👻 幽影穿身掠夺';
-      } else if (role === 'mage' && oppDist < 420 && ultActive && (!best || bestScore < 460)) {
-        if (ownSkill === 'frost') {
-          roleDesiredAngle = oppDist < 150 ? normalizeAngle(toOppAngle + Math.PI * 0.65) : toOppAngle;
-          roleLabel = '❄️ 冰法控场拉扯';
-        } else {
-          const bx = nearestOpp.x + Math.cos(nearestOpp.angle) * 100;
-          const by = nearestOpp.y + Math.sin(nearestOpp.angle) * 100;
-          roleDesiredAngle = Math.atan2(by - hy, bx - hx);
-          roleLabel = '🔥 火法封路布雷';
-        }
-      } else if (role === 'warrior' && ultActive && oppDist < 460 && (!best || bestScore < 490)) {
-        roleDesiredAngle = toOppAngle;
-        roleLabel = '🛡️ 战士压进开团';
-      } else if (role === 'support' && threats.allies.length > 0 && (!best || bestScore < 460 || (self.greedTimer || 0) > 0 || (self.frenzyTimer || 0) > 0 || stance === 'defensive')) {
+        roleLabel = '👻 幽影穿墙强袭';
+      } else if (role === 'support' && threats.allies.length > 0 && (!best || bestScore < 650)) {
         const ally = threats.allies[0];
         if (oppDist < 165 && !((self.shieldTimer || 0) > 0)) {
           roleDesiredAngle = normalizeAngle(toOppAngle + Math.PI * 0.85);
           roleLabel = '✨ 辅助拉扯保命';
-        } else if (ally.dist > 250) {
+        } else if (ally.dist > 280) {
           roleDesiredAngle = Math.atan2(ally.y - hy, ally.x - hx);
           roleLabel = '✨ 辅助靠拢队友';
         }
@@ -670,46 +976,40 @@ export class ArenaAI {
     }
 
     if (!best) {
-      if (nearestOpp) {
-        best = {
-          x: nearestOpp.x,
-          y: nearestOpp.y,
-          dist: nearestOpp.dist,
-          kind: 'hunt',
-          label: '⚔️ 巡猎敌军',
-        };
-      } else {
-        botState.roamTimer -= 0.05;
-        if (botState.roamTimer <= 0 || hx < 260 || hx > worldW - 260 || hy < 260 || hy > worldH - 260) {
-          botState.roamTimer = 2.0 + Math.random() * 1.5;
-          const cx = worldW * (0.28 + Math.random() * 0.44);
-          const cy = worldH * (0.28 + Math.random() * 0.44);
-          botState.roamAngle = Math.atan2(cy - hy, cx - hx);
-        }
-        best = {
-          x: hx + Math.cos(botState.roamAngle) * 260,
-          y: hy + Math.sin(botState.roamAngle) * 260,
-          dist: 260,
-          kind: 'roam',
-          label: '🧭 巡逻备战',
-        };
-      }
+      // Lane patrol fallback toward enemy side along mid diagonal or lane
+      const enemyTarget = getTeamBase(snapshot, enemyTeam) || ARENA_BASES?.[enemyTeam];
+      const lx = enemyTarget ? enemyTarget.x : worldW * 0.5;
+      const ly = enemyTarget ? enemyTarget.y : worldH * 0.5;
+      best = {
+        x: lx,
+        y: ly,
+        dist: Math.hypot(lx - hx, ly - hy),
+        kind: 'lane_push',
+        label: '⚔️ 兵线推进',
+      };
     }
 
-    const desiredAngle = roleDesiredAngle !== null
-      ? roleDesiredAngle
-      : Math.atan2(best.y - hy, best.x - hx);
+    // Route cleanly around capsule walls
+    const ghostActive = (self.ghostTimer || 0) > 0;
+    let routed = { angle: roleDesiredAngle ?? Math.atan2(best.y - hy, best.x - hx), blockedByWall: false, wallDist: Infinity };
+    if (roleDesiredAngle === null) {
+      routed = this._findWallDetour(hx, hy, best.x, best.y, worldW, worldH, ghostActive);
+    }
 
     return {
       target: best,
-      desiredAngle,
+      desiredAngle: routed.angle,
+      blockedByWall: routed.blockedByWall,
+      wallDist: routed.wallDist,
       nearestOpp,
       nearestOppDist,
+      primarySiegeStruct,
+      primaryNeutral,
       reason: roleLabel || best.label,
     };
   }
 
-  _evaluateSkills(self, steerInfo, threats, nearestOpp, nearestOppDist, curAngle, stance = 'balanced') {
+  _evaluateSkills(self, steerInfo, threats, strat, curAngle, stance = 'balanced') {
     const cds = self.skillCooldowns || [0, 0, 0];
     const cd0 = cds[0] ?? 99;
     const cd1 = cds[1] ?? 99;
@@ -719,24 +1019,37 @@ export class ArenaAI {
     const sk0 = kit[0] || {};
     const sk1 = kit[1] || {};
 
+    const nearestOpp = strat.nearestOpp;
+    const nearestOppDist = strat.nearestOppDist;
     const isUrgentDanger = !isSnakeIntangible(self) && (steerInfo.danger > 0 || (steerInfo.straightDanger > 0 && nearestOppDist < 260));
     const isFrostedOrStunned = (self.voltStunTimer || 0) > 0;
     const threatProjNear = threats.arrows.length + threats.mineZones.length;
     const oppAngle = nearestOpp ? Math.atan2(nearestOpp.y - self.y, nearestOpp.x - self.x) : curAngle;
     const oppAimDiff = Math.abs(normalizeAngle(oppAngle - curAngle));
+    const oppBlocked = nearestOpp ? lineBlockedByWalls(self.x, self.y, nearestOpp.x, nearestOpp.y) : false;
     const allyNear = threats.allies.some((a) => a.dist <= 340);
     const injuredAllyNear = threats.allies.some((a) => a.dist <= 360 && a.hpPct < 0.85);
     const selfHpPct = Number.isFinite(self.hp) ? clamp(self.hp / Math.max(1, self.maxHp || 100), 0, 1) : 1;
     const stanceRange = stance === 'aggressive' ? 70 : stance === 'defensive' ? -60 : 0;
 
+    const targetIsObj = strat.target?.kind === 'siege_turret' || strat.target?.kind === 'siege_base' || strat.target?.kind === 'neutral_boss' || strat.target?.kind === 'neutral_buff';
+    const objDist = targetIsObj ? (strat.target.dist ?? Infinity) : Infinity;
+
     const evalSlot = (sk) => {
       if (!sk || !sk.kind) return false;
+      // Tactical wall-crossing dash when routing across a thin wall on urgent chase/escape/defense
+      if (sk.wallPass && strat.blockedByWall && strat.wallDist < (sk.dashDist || 200) && (strat.target?.kind === 'defend_base' || selfHpPct < 0.35 || (nearestOpp && nearestOpp.hpPct < 0.45))) {
+        return true;
+      }
       switch (sk.kind) {
         case 'volley': {
           if (sk.teamRadius && allyNear && (nearestOppDist < 520 + stanceRange || threatProjNear >= 1)) return true;
+          const canHitObj = targetIsObj && objDist <= (sk.range || 520) * 0.9 && (!oppBlocked || sk.wallPierce);
+          if (canHitObj && (!nearestOpp || nearestOppDist > 520)) return true;
           if (!nearestOpp || nearestOpp.intangible) return false;
+          if (!sk.wallPierce && oppBlocked) return false;
           const maxR = (sk.range || 520) * (stance === 'aggressive' ? 0.96 : 0.92);
-          const coneTol = Math.max(0.16, (sk.spread || 0.2) * 0.95 + 0.12);
+          const coneTol = Math.max(0.16, (sk.spread || 0.2) * 0.95 + 0.14);
           return nearestOppDist <= maxR && oppAimDiff <= coneTol;
         }
         case 'dash_nova':
@@ -745,6 +1058,7 @@ export class ArenaAI {
             (sk.clearStun && isFrostedOrStunned) ||
             (sk.teamRadius && allyNear && nearestOppDist < 480 + stanceRange) ||
             (nearestOpp && nearestOppDist <= (sk.radius || 180) + 45 + Math.max(0, stanceRange * 0.5)) ||
+            (targetIsObj && objDist <= (sk.radius || 180) + 20) ||
             threatProjNear >= 2
           );
         case 'emp_screen':
@@ -752,6 +1066,7 @@ export class ArenaAI {
         case 'pulse_slam':
           return (
             (nearestOpp && nearestOppDist <= (sk.radius || 230) + 30) ||
+            (targetIsObj && objDist <= (sk.radius || 230) + 20) ||
             threatProjNear >= 1 ||
             (sk.teamRadius && allyNear && nearestOppDist < 440 + stanceRange) ||
             (sk.clearStun && isFrostedOrStunned)
@@ -763,7 +1078,8 @@ export class ArenaAI {
             injuredAllyNear ||
             (sk.clearStun && isFrostedOrStunned) ||
             (allyNear && nearestOppDist < 540 + stanceRange) ||
-            nearestOppDist < 420 + stanceRange
+            nearestOppDist < 420 + stanceRange ||
+            (targetIsObj && objDist < 260)
           );
         case 'team_shield':
           return isUrgentDanger || selfHpPct < (stance === 'defensive' ? 0.75 : 0.65) || injuredAllyNear || (allyNear && nearestOppDist < 460) || nearestOppDist < 260;
@@ -775,7 +1091,7 @@ export class ArenaAI {
             (nearestOpp && nearestOppDist < 310 + stanceRange && !nearestOpp.intangible)
           );
         case 'mine_cluster':
-          return isUrgentDanger || (sk.teamRadius && allyNear && nearestOppDist < 500) || (nearestOpp && nearestOppDist < 420 + stanceRange);
+          return isUrgentDanger || (sk.teamRadius && allyNear && nearestOppDist < 500) || (nearestOpp && nearestOppDist < 420 + stanceRange) || (targetIsObj && objDist < 200);
         case 'shadow_step':
           return isUrgentDanger || (nearestOpp && nearestOppDist < 440 + stanceRange);
         case 'shadow_blast':
@@ -801,9 +1117,10 @@ export class ArenaAI {
       if (ownSkill === 'shield' || ownSkill === 'ghost' || ownSkill === 'decoy') {
         wantsUlt = isUrgentDanger || selfHpPct < (stance === 'defensive' ? 0.68 : 0.5) || nearestOppDist < 360 + rangeMod || (threats.enemies.length >= 2 && nearestOppDist < 480 + rangeMod);
       } else if (ownSkill === 'frost' || ownSkill === 'pulse' || ownSkill === 'blaze') {
-        wantsUlt = nearestOppDist < 380 + rangeMod || isUrgentDanger;
+        wantsUlt = nearestOppDist < 380 + rangeMod || isUrgentDanger || (targetIsObj && objDist < 220 && strat.target?.kind === 'siege_base');
       } else if (ownSkill === 'sniper' || ownSkill === 'barrage') {
-        wantsUlt = nearestOppDist < 580 + rangeMod && oppAimDiff < (stance === 'aggressive' ? 1.05 : 0.9);
+        const oppOk = nearestOppDist < 580 + rangeMod && oppAimDiff < (stance === 'aggressive' ? 1.05 : 0.9) && (ownSkill === 'sniper' || !oppBlocked);
+        wantsUlt = oppOk || (strat.target?.kind === 'siege_base' && objDist < 420);
       } else if (ownSkill === 'frenzy') {
         wantsUlt = isUrgentDanger || injuredAllyNear || nearestOppDist < 460 + rangeMod || (allyNear && nearestOppDist < 560) || selfHpPct < 0.68;
       } else {
@@ -815,11 +1132,14 @@ export class ArenaAI {
   }
 
   decideForSnake(world, snake, { recomputeSteer = true } = {}) {
+    if (!snake || snake.dead) {
+      return { angle: snake?.angle || 0, boost: false, attack: false, skill1: false, skill2: false, phase: false, target: null, reason: '' };
+    }
     const worldW = world.worldW || WORLD_W;
     const worldH = world.worldH || WORLD_H;
     const isHuman = snake.kind !== 'bot';
     const stance = isHuman ? (world.aiStance || 'balanced') : 'balanced';
-    const sensorRange = isHuman ? 330 : 310;
+    const sensorRange = isHuman ? 340 : 320;
     const threats = this._collectLocalThreats(world, snake, snake.x, snake.y, sensorRange);
     const botState = this._getSnakeState(snake.id);
     const strat = this._selectStrategicTarget(world, snake, threats, botState);
@@ -833,6 +1153,7 @@ export class ArenaAI {
       snake.y > worldH - 130 ||
       threats.sniperRays.length > 0 ||
       threats.arrows.length > 0 ||
+      threats.bossAoes.length > 0 ||
       strat.nearestOppDist < 175;
 
     let steerInfo;
@@ -859,8 +1180,7 @@ export class ArenaAI {
       snake,
       steerInfo,
       threats,
-      strat.nearestOpp,
-      strat.nearestOppDist,
+      strat,
       snake.angle || 0,
       stance
     );
@@ -872,13 +1192,30 @@ export class ArenaAI {
       reason = `${SKILL_TYPES[snake.ownSkill]?.icon || '🌀'} 开启大招`;
     }
 
-    const role = snake.role || HERO_ROSTER[snake.heroIdx ?? DEFAULT_HERO_IDX]?.role || 'mage';
+    const hero = HERO_ROSTER[snake.heroIdx ?? DEFAULT_HERO_IDX] || HERO_ROSTER[DEFAULT_HERO_IDX];
+    const role = snake.role || hero?.role || 'mage';
     const aaCfg = ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;
+    const aaPierceWalls = hero?.basicWallPierce ?? Boolean(aaCfg.wallPierce);
     const hpRatio = snake.maxHp > 0 ? clamp((snake.hp ?? snake.maxHp) / snake.maxHp, 0, 1) : 1;
-    const hidingLowHp = hpRatio < 0.34 && Boolean(world?.isSnakeStealthedFrom?.(snake, 1 - (snake.team ?? TEAM_BLUE)));
-    const wantsAttack = !hidingLowHp &&
-      Boolean(strat.nearestOpp && !strat.nearestOpp.intangible) &&
-      strat.nearestOppDist <= aaCfg.range * 0.98;
+    const hidingLowHp = hpRatio < 0.30 && Boolean(world?.isSnakeStealthedFrom?.(snake, 1 - (snake.team ?? TEAM_BLUE)));
+
+    const oppVisible = Boolean(strat.nearestOpp && !strat.nearestOpp.intangible) &&
+      strat.nearestOppDist <= aaCfg.range * 0.98 &&
+      (aaPierceWalls || !lineBlockedByWalls(snake.x, snake.y, strat.nearestOpp.x, strat.nearestOpp.y));
+
+    const structInRange = Boolean(
+      strat.primarySiegeStruct &&
+      !strat.primarySiegeStruct.destroyed &&
+      Math.hypot(strat.primarySiegeStruct.x - snake.x, strat.primarySiegeStruct.y - snake.y) <= aaCfg.range + (strat.primarySiegeStruct.r || 36) + 12
+    );
+
+    const campInRange = Boolean(
+      strat.target?.campObj &&
+      strat.target.campObj.alive &&
+      Math.hypot(strat.target.campObj.x - snake.x, strat.target.campObj.y - snake.y) <= aaCfg.range + (strat.target.campObj.r || 28) + 12
+    );
+
+    const wantsAttack = !hidingLowHp && (oppVisible || structInRange || campInRange);
 
     return {
       angle: steerInfo.angle,
@@ -922,13 +1259,19 @@ export class ArenaAI {
       sniperTimer: rawState.sniperTimer || 0,
       spawnProtectTimer: rawState.spawnProtectTimer || 0,
       voltStunTimer: rawState.voltStunTimer || 0,
+      woundTimer: rawState.woundTimer || 0,
+      overdriveTimer: rawState.overdriveTimer || 0,
+      coolantTimer: rawState.coolantTimer || 0,
     };
     return this.decideForSnake({
       worldW,
       worldH,
       snakes: rawState.snakes || rawState.enemies || rawState.ghosts || [],
+      structures: rawState.structures,
+      neutrals: rawState.neutrals,
       playerHead: rawState.playerHead,
       boostRings: rawState.boostRings,
+      energyOrbs: rawState.energyOrbs,
       portals: rawState.portals,
       aiStance: rawState.aiStance,
       isSnakeStealthedFrom: rawState.isSnakeStealthedFrom,

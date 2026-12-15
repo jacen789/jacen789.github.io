@@ -1,23 +1,641 @@
-import { ARENA_BUSHES, HERO_ROSTER, SKILL_CONFIG, WORLD_H, WORLD_W } from '../core/constants.js';
+import {
+  ARENA_BASES,
+  ARENA_BUSHES,
+  ARENA_FOUNTAINS,
+  ARENA_NEUTRAL_CAMPS,
+  ARENA_OBSTACLES,
+  ARENA_TURRETS,
+  HERO_ROSTER,
+  MECHA_PICKUP_TYPES,
+  SKILL_CONFIG,
+  TEAM_BLUE,
+  WORLD_H,
+  WORLD_W,
+} from '../core/constants.js';
+
+function drawPolygonPath(ctx, cx, cy, r, sides, rot = 0) {
+  ctx.beginPath();
+  for (let i = 0; i < sides; i++) {
+    const a = rot + (Math.PI * 2 * i) / sides;
+    const px = cx + Math.cos(a) * r;
+    const py = cy + Math.sin(a) * r;
+    if (i === 0) ctx.moveTo(px, py);
+    else ctx.lineTo(px, py);
+  }
+  ctx.closePath();
+}
+
+export function drawArenaDeck(ctx, world, camLeft, camTop, viewW, viewH, elapsed = 0) {
+  ctx.save();
+  const sector = 350;
+  const startX = Math.max(0, Math.floor(camLeft / sector) * sector);
+  const endX = Math.min(WORLD_W, Math.ceil((camLeft + viewW) / sector) * sector);
+  const startY = Math.max(0, Math.floor(camTop / sector) * sector);
+  const endY = Math.min(WORLD_H, Math.ceil((camTop + viewH) / sector) * sector);
+
+  // Diagonal MOBA territory tint (Blue lower-left vs Red upper-right)
+  ctx.fillStyle = 'rgba(14, 165, 233, 0.028)';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(0, WORLD_H);
+  ctx.lineTo(WORLD_W, WORLD_H);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.fillStyle = 'rgba(244, 63, 94, 0.028)';
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(WORLD_W, 0);
+  ctx.lineTo(WORLD_W, WORLD_H);
+  ctx.closePath();
+  ctx.fill();
+
+  // Canyon Top, Bot, and Mid Orbital Steel Lanes
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
+  ctx.lineWidth = 112;
+  ctx.beginPath();
+  ctx.moveTo(200, WORLD_H - 200);
+  ctx.lineTo(200, 200);
+  ctx.lineTo(WORLD_W - 200, 200);
+  ctx.moveTo(200, WORLD_H - 200);
+  ctx.lineTo(WORLD_W - 200, WORLD_H - 200);
+  ctx.lineTo(WORLD_W - 200, 200);
+  ctx.moveTo(200, WORLD_H - 200);
+  ctx.lineTo(WORLD_W - 200, 200);
+  ctx.stroke();
+
+  // Mid lane dashed brass centerline
+  ctx.strokeStyle = 'rgba(226, 168, 75, 0.14)';
+  ctx.lineWidth = 2;
+  ctx.setLineDash([24, 24]);
+  ctx.beginPath();
+  ctx.moveTo(260, WORLD_H - 260);
+  ctx.lineTo(WORLD_W - 260, 260);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Anti-diagonal Cyan River channel (0,0 -> 2800,2800)
+  ctx.strokeStyle = 'rgba(14, 116, 144, 0.15)';
+  ctx.lineWidth = 156;
+  ctx.beginPath();
+  ctx.moveTo(120, 120);
+  ctx.lineTo(WORLD_W - 120, WORLD_H - 120);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.16)';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([36, 28]);
+  ctx.lineDashOffset = -elapsed * 26;
+  ctx.beginPath();
+  ctx.moveTo(140, 140);
+  ctx.lineTo(WORLD_W - 140, WORLD_H - 140);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Subtle architectural deck seams
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.05)';
+  ctx.lineWidth = 1.2;
+  ctx.beginPath();
+  for (let x = startX; x <= endX; x += sector) {
+    ctx.moveTo(x, startY);
+    ctx.lineTo(x, endY);
+  }
+  for (let y = startY; y <= endY; y += sector) {
+    ctx.moveTo(startX, y);
+    ctx.lineTo(endX, y);
+  }
+  ctx.stroke();
+
+  // Sector node crosshairs
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.08)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  for (let x = startX; x <= endX; x += sector) {
+    for (let y = startY; y <= endY; y += sector) {
+      if (x <= 0 || x >= WORLD_W || y <= 0 || y >= WORLD_H) continue;
+      ctx.moveTo(x - 8, y);
+      ctx.lineTo(x + 8, y);
+      ctx.moveTo(x, y - 8);
+      ctx.lineTo(x, y + 8);
+    }
+  }
+  ctx.stroke();
+
+  // Central Star Core Mid-Lane Crossing Emblem
+  const midX = WORLD_W * 0.5;
+  const midY = WORLD_H * 0.5;
+  if (midX + 260 >= camLeft && midX - 260 <= camLeft + viewW && midY + 260 >= camTop && midY - 260 <= camTop + viewH) {
+    const pulse = 0.5 + 0.5 * Math.sin(elapsed * 2.2);
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.44)';
+    drawPolygonPath(ctx, midX, midY, 175, 8, Math.PI / 8);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(226, 168, 75, 0.22)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    ctx.strokeStyle = `rgba(56, 189, 248, ${(0.14 + pulse * 0.08).toFixed(3)})`;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.arc(midX, midY, 118, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+export function drawFountains(ctx, fountains, myTeam = TEAM_BLUE, elapsed = 0, inView = () => true) {
+  const list = fountains || ARENA_FOUNTAINS;
+  if (!Array.isArray(list)) return;
+  for (let i = 0; i < list.length; i++) {
+    const f = list[i];
+    const r = f.r || 140;
+    if (!inView(f.x, f.y, r + 40)) continue;
+    const isBlue = f.team === TEAM_BLUE;
+    const isFriendly = f.team === myTeam;
+    const col = isBlue ? '#38bdf8' : '#f43f5e';
+    const fillCol = isBlue ? 'rgba(56, 189, 248, 0.11)' : 'rgba(244, 63, 94, 0.11)';
+    const pulse = 0.5 + 0.5 * Math.sin(elapsed * 3.0 + i * 2.1);
+
+    ctx.save();
+    ctx.translate(f.x, f.y);
+
+    drawPolygonPath(ctx, 0, 0, r, 6, Math.PI / 6);
+    ctx.fillStyle = fillCol;
+    ctx.fill();
+    ctx.strokeStyle = isFriendly ? `rgba(74, 222, 128, ${(0.48 + pulse * 0.22).toFixed(3)})` : 'rgba(244, 63, 94, 0.48)';
+    ctx.lineWidth = 2.6;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.rotate(elapsed * (isBlue ? 0.65 : -0.65));
+    ctx.strokeStyle = col;
+    ctx.globalAlpha = 0.38 + pulse * 0.16;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([14, 10]);
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.64, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    ctx.fillStyle = 'rgba(9, 15, 28, 0.78)';
+    drawPolygonPath(ctx, 0, 0, 32, 6, Math.PI / 6);
+    ctx.fill();
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+
+    ctx.fillStyle = isFriendly ? '#4ade80' : '#fb7185';
+    ctx.fillRect(-4, -12, 8, 24);
+    ctx.fillRect(-12, -4, 24, 8);
+
+    ctx.font = '700 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = isFriendly ? '#bbf7d0' : '#fecdd3';
+    ctx.fillText(isFriendly ? '己方泉水 · 极速回复' : '敌方泉水 · 禁区激光', 0, -r + 18);
+
+    ctx.restore();
+  }
+}
+
+export function drawStructures(ctx, structures, myTeam = TEAM_BLUE, elapsed = 0, inView = () => true) {
+  const list = structures || [...(ARENA_BASES || []), ...(ARENA_TURRETS || [])];
+  if (!Array.isArray(list)) return;
+
+  const turretAliveByTeam = [false, false];
+  for (let i = 0; i < list.length; i++) {
+    const s = list[i];
+    if (s && s.kind === 'turret' && !s.destroyed && s.hp > 0) {
+      turretAliveByTeam[s.team === TEAM_BLUE ? 0 : 1] = true;
+    }
+  }
+
+  for (let i = 0; i < list.length; i++) {
+    const s = list[i];
+    if (!s) continue;
+    const isBase = s.kind === 'base';
+    const r = s.r || (isBase ? 74 : 44);
+    const atkR = s.attackRange || (isBase ? 310 : 270);
+    if (!inView(s.x, s.y, atkR + 40)) continue;
+
+    const isBlue = s.team === TEAM_BLUE;
+    const isFriendly = s.team === myTeam;
+    const mainCol = isBlue ? '#38bdf8' : '#fb7185';
+
+    // Defense laser beam rendered in world space
+    if (!s.destroyed && (s.laserBeamTimer || 0) > 0 && Number.isFinite(s.laserTargetX)) {
+      const a = Math.min(1, s.laserBeamTimer / 0.22);
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      ctx.strokeStyle = isBlue ? `rgba(56, 189, 248, ${0.75 * a})` : `rgba(251, 113, 133, ${0.75 * a})`;
+      ctx.lineWidth = isBase ? 8 : 6;
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.y);
+      ctx.lineTo(s.laserTargetX, s.laserTargetY);
+      ctx.stroke();
+      ctx.strokeStyle = `rgba(255, 255, 255, ${0.95 * a})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.moveTo(s.x, s.y);
+      ctx.lineTo(s.laserTargetX, s.laserTargetY);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(s.x, s.y);
+
+    if (s.destroyed) {
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+      drawPolygonPath(ctx, 0, 0, r * 0.9, 8, Math.PI / 8);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(100, 116, 139, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.font = '700 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.68)';
+      ctx.fillText(isBase ? '基地已陷落' : '防御塔已摧毁', 0, 4);
+      ctx.restore();
+      continue;
+    }
+
+    // Laser attack range perimeter ring
+    ctx.strokeStyle = isFriendly ? 'rgba(56, 189, 248, 0.14)' : 'rgba(244, 63, 94, 0.24)';
+    ctx.lineWidth = isFriendly ? 1.4 : 2.0;
+    ctx.setLineDash([12, 10]);
+    ctx.beginPath();
+    ctx.arc(0, 0, atkR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const flash = (s.hitFlashTimer || 0) > 0;
+    // Armored stone pedestal
+    ctx.fillStyle = 'rgba(2, 6, 18, 0.65)';
+    drawPolygonPath(ctx, 4, 6, r * 1.05, isBase ? 8 : 6, Math.PI / 8);
+    ctx.fill();
+
+    drawPolygonPath(ctx, 0, 0, r, isBase ? 8 : 6, Math.PI / 8);
+    ctx.fillStyle = flash ? '#f8fafc' : '#1e293b';
+    ctx.fill();
+    ctx.strokeStyle = flash ? '#fde047' : mainCol;
+    ctx.lineWidth = isBase ? 3.2 : 2.4;
+    ctx.stroke();
+
+    // Inner glowing crystal / cannon rotor
+    ctx.save();
+    ctx.rotate(elapsed * (isBase ? 0.6 : -0.9));
+    drawPolygonPath(ctx, 0, 0, r * 0.56, isBase ? 4 : 6, 0);
+    ctx.fillStyle = isBlue ? 'rgba(56, 189, 248, 0.26)' : 'rgba(244, 63, 94, 0.26)';
+    ctx.fill();
+    ctx.strokeStyle = flash ? '#ffffff' : (isBase ? '#fde047' : mainCol);
+    ctx.lineWidth = 2.0;
+    ctx.stroke();
+    ctx.restore();
+
+    // Base turret-granted shield dome
+    if (isBase && turretAliveByTeam[isBlue ? 0 : 1]) {
+      const pulse = 0.5 + 0.5 * Math.sin(elapsed * 4);
+      ctx.strokeStyle = `rgba(226, 168, 75, ${(0.55 + pulse * 0.3).toFixed(2)})`;
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([10, 6]);
+      ctx.lineDashOffset = -elapsed * 18;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 14, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Crisp HP bar & label above structure
+    const maxHp = Math.max(1, s.maxHp || 1000);
+    const hpRatio = Math.max(0, Math.min(1, (s.hp ?? maxHp) / maxHp));
+    const barW = isBase ? 114 : 84;
+    const barH = isBase ? 8 : 7;
+    const barY = -r - 22;
+
+    ctx.fillStyle = 'rgba(9, 14, 26, 0.88)';
+    ctx.fillRect(-barW * 0.5 - 2, barY - 2, barW + 4, barH + 4);
+    ctx.fillStyle = mainCol;
+    ctx.fillRect(-barW * 0.5, barY, barW * hpRatio, barH);
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-barW * 0.5, barY, barW, barH);
+
+    ctx.font = '700 11px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    const shieldedTag = isBase && turretAliveByTeam[isBlue ? 0 : 1] ? ' 🛡️' : '';
+    ctx.fillStyle = '#f8fafc';
+    ctx.fillText(`${isBase ? (isFriendly ? '我方基地' : '敌方基地') : (isFriendly ? '我方守护塔' : '敌方守护塔')}${shieldedTag} ${Math.ceil(s.hp)}`, 0, barY - 4);
+
+    ctx.restore();
+  }
+}
+
+export const drawBases = drawFountains;
+
+export function drawObstacles(ctx, obstacles, elapsed = 0, inView = () => true) {
+  const list = obstacles || ARENA_OBSTACLES;
+  if (!Array.isArray(list)) return;
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  for (let i = 0; i < list.length; i++) {
+    const obs = list[i];
+    if (!obs) continue;
+    const x1 = Number.isFinite(obs.x1) ? obs.x1 : obs.x;
+    const y1 = Number.isFinite(obs.y1) ? obs.y1 : obs.y;
+    const x2 = Number.isFinite(obs.x2) ? obs.x2 : x1;
+    const y2 = Number.isFinite(obs.y2) ? obs.y2 : y1;
+    const cx = (x1 + x2) * 0.5;
+    const cy = (y1 + y2) * 0.5;
+    const span = Math.hypot(x2 - x1, y2 - y1);
+    const r = obs.r || 32;
+    if (!inView(cx, cy, span * 0.5 + r + 35)) continue;
+
+    // Ground drop shadow
+    ctx.strokeStyle = 'rgba(2, 5, 12, 0.62)';
+    ctx.lineWidth = r * 2.08;
+    ctx.beginPath();
+    ctx.moveTo(x1 + 5, y1 + 8);
+    ctx.lineTo(x2 + 5, y2 + 8);
+    ctx.stroke();
+
+    // Outer chamfered armored edge
+    ctx.strokeStyle = '#64748b';
+    ctx.lineWidth = r * 2.0;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+
+    // Titanium core deck
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = r * 1.72;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+
+    // Recessed inner armor plate
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = r * 1.08;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+
+    // Warm brass tactical chevron center stripe
+    ctx.strokeStyle = 'rgba(226, 168, 75, 0.52)';
+    ctx.lineWidth = 2.6;
+    ctx.setLineDash([14, 12]);
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Endcap bolts
+    ctx.fillStyle = 'rgba(226, 168, 75, 0.78)';
+    ctx.beginPath();
+    ctx.arc(x1, y1, 3.2, 0, Math.PI * 2);
+    ctx.arc(x2, y2, 3.2, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+export function drawEnergyOrbs(ctx, orbs, elapsed = 0, inView = () => true) {
+  if (!Array.isArray(orbs) || orbs.length === 0) return;
+  for (let i = 0; i < orbs.length; i++) {
+    const orb = orbs[i];
+    if (!orb || !inView(orb.x, orb.y, 56)) continue;
+    const isDrop = Boolean(orb.isDrop);
+    const kind = orb.kind || (isDrop ? 'salvage' : 'repair');
+    const spec = MECHA_PICKUP_TYPES[kind] || MECHA_PICKUP_TYPES.repair;
+    const phase = orb.phase || i;
+    const fade = isDrop && orb.life < 4.0
+      ? Math.max(0.22, (orb.life / 4.0) * (0.65 + 0.35 * Math.sin(elapsed * 16 + phase)))
+      : 1;
+    const bob = Math.sin(elapsed * 3.8 + phase) * 2.6;
+    const pulse = 0.5 + 0.5 * Math.sin(elapsed * 5.2 + phase);
+    const col = orb.color || spec.color || '#38bdf8';
+    const accent = orb.accent || spec.accent || '#e0f2fe';
+
+    ctx.save();
+    ctx.translate(orb.x, orb.y + bob);
+    ctx.globalAlpha = fade;
+
+    if (kind === 'salvage') {
+      const r = 11.5;
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = fade * (0.28 + pulse * 0.28);
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 5.5 + pulse * 2.5, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.globalAlpha = fade;
+      ctx.save();
+      ctx.rotate(elapsed * 2.2 + phase);
+      drawPolygonPath(ctx, 0, 0, r, 6, 0);
+      ctx.fillStyle = '#1c1206';
+      ctx.fill();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.0;
+      ctx.stroke();
+
+      drawPolygonPath(ctx, 0, 0, r * 0.56, 4, Math.PI * 0.25);
+      ctx.fillStyle = col;
+      ctx.fill();
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = '#fef3c7';
+      ctx.beginPath();
+      ctx.arc(0, 0, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      continue;
+    }
+
+    const podR = 14.5;
+    // Pulsing tactical locator halo
+    ctx.strokeStyle = col;
+    ctx.globalAlpha = fade * (0.24 + pulse * 0.32);
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.arc(0, 0, podR + 5.5 + pulse * 3.2, 0, Math.PI * 2);
+    ctx.stroke();
+
+    ctx.globalAlpha = fade;
+    if (kind === 'repair') {
+      // Chamfered armored titanium med-crate with glowing emerald cross
+      drawPolygonPath(ctx, 0, 0, podR, 8, Math.PI / 8);
+      ctx.fillStyle = '#0c1927';
+      ctx.fill();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.1;
+      ctx.stroke();
+
+      ctx.fillStyle = '#22c55e';
+      ctx.fillRect(-3.1, -8.2, 6.2, 16.4);
+      ctx.fillRect(-8.2, -3.1, 16.4, 6.2);
+      ctx.fillStyle = '#dcfce7';
+      ctx.fillRect(-1.5, -5.6, 3.0, 11.2);
+      ctx.fillRect(-5.6, -1.5, 11.2, 3.0);
+
+      // Warm brass corner rivets
+      ctx.fillStyle = '#e2a84b';
+      for (let k = 0; k < 4; k++) {
+        const ra = Math.PI * 0.25 + k * Math.PI * 0.5;
+        ctx.beginPath();
+        ctx.arc(Math.cos(ra) * 9.5, Math.sin(ra) * 9.5, 1.4, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    } else if (kind === 'overdrive') {
+      // Weapon Overcharge Cell: rotating targeting brackets + blazing twin chevrons
+      ctx.save();
+      ctx.rotate(elapsed * 1.4 + phase);
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.5;
+      for (let k = 0; k < 4; k++) {
+        const a = k * Math.PI * 0.5;
+        ctx.beginPath();
+        ctx.arc(0, 0, podR + 2.8, a - 0.28, a + 0.28);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      drawPolygonPath(ctx, 0, 0, podR, 4, 0);
+      ctx.fillStyle = '#1b1109';
+      ctx.fill();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.2;
+      ctx.stroke();
+
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 2.6;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(-5.5, 5.5); ctx.lineTo(0, 0.5); ctx.lineTo(5.5, 5.5);
+      ctx.moveTo(-5.5, -0.5); ctx.lineTo(0, -6.0); ctx.lineTo(5.5, -0.5);
+      ctx.stroke();
+    } else if (kind === 'shield') {
+      // Deflector Shield Cell: hexagonal Aegis housing + cyan shield crest
+      ctx.save();
+      ctx.rotate(-elapsed * 2.0 + phase);
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, podR + 2.5, -0.7, 0.7);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, podR + 2.5, Math.PI - 0.7, Math.PI + 0.7);
+      ctx.stroke();
+      ctx.restore();
+
+      drawPolygonPath(ctx, 0, 0, podR, 6, Math.PI / 6);
+      ctx.fillStyle = '#0b1829';
+      ctx.fill();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.1;
+      ctx.stroke();
+
+      ctx.beginPath();
+      ctx.moveTo(0, -8.2);
+      ctx.lineTo(6.8, -4.6);
+      ctx.lineTo(5.6, 3.2);
+      ctx.lineTo(0, 8.6);
+      ctx.lineTo(-5.6, 3.2);
+      ctx.lineTo(-6.8, -4.6);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(56, 189, 248, 0.32)';
+      ctx.fill();
+      ctx.strokeStyle = '#e0f2fe';
+      ctx.lineWidth = 1.7;
+      ctx.stroke();
+    } else {
+      // Coolant Overclock Module: octagonal titanium/brass turbine heatsink
+      drawPolygonPath(ctx, 0, 0, podR, 8, Math.PI / 8);
+      ctx.fillStyle = '#19160a';
+      ctx.fill();
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 2.1;
+      ctx.stroke();
+
+      ctx.save();
+      ctx.rotate(elapsed * 3.4 + phase);
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 2.2;
+      ctx.lineCap = 'round';
+      for (let k = 0; k < 4; k++) {
+        const a = (Math.PI * 0.5) * k;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(a) * 3.2, Math.sin(a) * 3.2);
+        ctx.lineTo(Math.cos(a) * 9.6, Math.sin(a) * 9.6);
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      ctx.fillStyle = '#7dd3fc';
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Crisp micro-tag pill under ambient mecha supply pods
+    const tag = spec.shortLabel || '';
+    if (tag) {
+      ctx.fillStyle = 'rgba(7, 12, 22, 0.88)';
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.0;
+      const tw = 28;
+      const th = 12;
+      const tx = -tw * 0.5;
+      const ty = podR + 4;
+      ctx.beginPath();
+      if (typeof ctx.roundRect === 'function') ctx.roundRect(tx, ty, tw, th, 4);
+      else ctx.rect(tx, ty, tw, th);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.font = '700 8.8px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = accent;
+      ctx.fillText(tag, 0, ty + th * 0.5 + 0.5);
+    }
+
+    ctx.restore();
+  }
+}
 
 export function drawArenaBounds(ctx, zoom, headX = WORLD_W * 0.5, headY = WORLD_H * 0.5, elapsed = 0) {
   const inset = 4 / zoom;
   ctx.save();
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.9)';
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
   ctx.lineWidth = 4 / zoom;
   ctx.strokeRect(inset, inset, WORLD_W - inset * 2, WORLD_H - inset * 2);
 
-  ctx.strokeStyle = 'rgba(244, 63, 94, 0.38)';
+  ctx.strokeStyle = 'rgba(226, 168, 75, 0.34)';
   ctx.lineWidth = 8 / zoom;
   ctx.strokeRect(inset * 2, inset * 2, WORLD_W - inset * 4, WORLD_H - inset * 4);
 
-  const warnDist = 240;
-  const pulse = 0.72 + 0.28 * Math.sin(elapsed * 14);
+  const warnDist = 200;
+  const pulse = 0.72 + 0.28 * Math.sin(elapsed * 12);
   const drawProxEdge = (d, x1, y1, x2, y2) => {
     if (d >= warnDist) return;
     const t = (1 - d / warnDist) * pulse;
-    ctx.strokeStyle = `rgba(251, 113, 133, ${(0.28 + 0.62 * t).toFixed(3)})`;
-    ctx.lineWidth = (10 + 8 * t) / zoom;
+    ctx.strokeStyle = `rgba(56, 189, 248, ${(0.24 + 0.45 * t).toFixed(3)})`;
+    ctx.lineWidth = (8 + 6 * t) / zoom;
     ctx.beginPath();
     ctx.moveTo(x1, y1);
     ctx.lineTo(x2, y2);
@@ -30,7 +648,7 @@ export function drawArenaBounds(ctx, zoom, headX = WORLD_W * 0.5, headY = WORLD_
 
   const bLen = 84;
   const cPad = inset;
-  ctx.strokeStyle = '#e0f2fe';
+  ctx.strokeStyle = '#e2a84b';
   ctx.lineWidth = 5 / zoom;
   ctx.lineCap = 'square';
   ctx.beginPath();
@@ -51,7 +669,7 @@ export function drawBoostRings(ctx, rings, elapsed, inView, sprites) {
     const r = ring.r || 34;
     ctx.save();
     ctx.translate(ring.x, ring.y);
-    ctx.globalAlpha = ready ? 1 : 0.25;
+    ctx.globalAlpha = ready ? 1 : 0.34;
 
     if (ready) {
       if (glowSprite) {
@@ -65,6 +683,14 @@ export function drawBoostRings(ctx, rings, elapsed, inView, sprites) {
       }
     }
 
+    // Octagonal machined titanium vector thruster deck base
+    drawPolygonPath(ctx, 0, 0, r * 0.94, 8, Math.PI / 8);
+    ctx.fillStyle = ready ? 'rgba(13, 24, 41, 0.78)' : 'rgba(15, 23, 42, 0.52)';
+    ctx.fill();
+    ctx.strokeStyle = ready ? 'rgba(148, 163, 184, 0.55)' : 'rgba(100, 116, 139, 0.32)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
     ctx.save();
     ctx.rotate(elapsed * (ready ? 2.2 : 0.6));
     ctx.strokeStyle = ready ? '#38bdf8' : '#64748b';
@@ -75,17 +701,22 @@ export function drawBoostRings(ctx, rings, elapsed, inView, sprites) {
     ctx.stroke();
     ctx.restore();
 
-    ctx.strokeStyle = ready ? `rgba(216, 180, 254, ${0.55 + pulse * 0.4})` : 'rgba(148, 163, 184, 0.4)';
+    ctx.strokeStyle = ready ? `rgba(226, 168, 75, ${0.55 + pulse * 0.38})` : 'rgba(148, 163, 184, 0.35)';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 0.72, 0, Math.PI * 2);
+    ctx.arc(0, 0, r * 0.68, 0, Math.PI * 2);
     ctx.stroke();
 
-    ctx.font = 'bold 14px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = ready ? '#e0f2fe' : '#94a3b8';
-    ctx.fillText('⚡', 0, 0.5);
+    // Clean vector triple-chevron thruster emblem
+    ctx.strokeStyle = ready ? '#e0f2fe' : '#94a3b8';
+    ctx.lineWidth = 2.3;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-10, -5); ctx.lineTo(-4, 0); ctx.lineTo(-10, 5);
+    ctx.moveTo(-2, -5); ctx.lineTo(4, 0); ctx.lineTo(-2, 5);
+    ctx.moveTo(6, -5); ctx.lineTo(12, 0); ctx.lineTo(6, 5);
+    ctx.stroke();
     ctx.restore();
   }
 }
@@ -95,11 +726,12 @@ export function drawPortals(ctx, portals, elapsed, inView, sprites) {
     if (!inView(po.x, po.y, (po.r || 38) + 30)) continue;
     const ready = (po.cd || 0) <= 0;
     const r = po.r || 38;
+    const col = po.color === '#22d3ee' ? '#22d3ee' : '#f59e0b';
     ctx.save();
     ctx.translate(po.x, po.y);
     ctx.globalAlpha = ready ? 1 : 0.32;
 
-    const glowKey = po.color === '#22d3ee' ? 'portal-cyan' : 'portal-magenta';
+    const glowKey = po.color === '#22d3ee' ? 'portal-cyan' : 'portal-amber';
     const glowSprite = sprites.getGlowSprite(glowKey);
     if (glowSprite) {
       const gr = r * 1.4;
@@ -108,7 +740,7 @@ export function drawPortals(ctx, portals, elapsed, inView, sprites) {
 
     ctx.save();
     ctx.rotate(elapsed * (ready ? 2.6 : 0.7));
-    ctx.strokeStyle = po.color;
+    ctx.strokeStyle = col;
     ctx.lineWidth = 3;
     ctx.setLineDash([14, 7]);
     ctx.beginPath();
@@ -126,11 +758,17 @@ export function drawPortals(ctx, portals, elapsed, inView, sprites) {
     ctx.stroke();
     ctx.restore();
 
-    ctx.font = 'bold 14px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#f0f9ff';
-    ctx.fillText(ready ? '✦' : `${Math.ceil(po.cd)}s`, 0, 0.5);
+    if (ready) {
+      drawPolygonPath(ctx, 0, 0, 7, 4, elapsed * 1.5);
+      ctx.fillStyle = '#f0f9ff';
+      ctx.fill();
+    } else {
+      ctx.font = 'bold 13px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#f0f9ff';
+      ctx.fillText(`${Math.ceil(po.cd)}s`, 0, 0.5);
+    }
     ctx.restore();
   }
 }
@@ -147,11 +785,9 @@ export function drawPendingSpawns(ctx, pendingSpawns, elapsed, inView) {
     ctx.beginPath();
     ctx.arc(pe.x, pe.y, 14 + pulse * 5, 0, Math.PI * 2);
     ctx.stroke();
+    drawPolygonPath(ctx, pe.x, pe.y, 5.5, 4, 0);
     ctx.fillStyle = skin.light;
-    ctx.font = 'bold 12px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('✦', pe.x, pe.y);
+    ctx.fill();
     ctx.restore();
   }
 }
@@ -174,15 +810,15 @@ export function drawBushes(ctx, bushes, elapsed, inView, localSnake, world) {
     ctx.save();
     ctx.translate(b.x, b.y);
     ctx.fillStyle = spotted
-      ? 'rgba(244, 63, 94, 0.18)'
+      ? 'rgba(244, 63, 94, 0.16)'
       : inside
-        ? 'rgba(16, 185, 129, 0.22)'
-        : 'rgba(16, 185, 129, 0.13)';
+        ? 'rgba(16, 185, 129, 0.20)'
+        : 'rgba(16, 185, 129, 0.12)';
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fill();
 
-    ctx.fillStyle = 'rgba(52, 211, 153, 0.12)';
+    ctx.fillStyle = 'rgba(52, 211, 153, 0.11)';
     for (let k = 0; k < 5; k++) {
       const a = (Math.PI * 2 * k) / 5 + Math.sin(elapsed * 1.4 + k) * 0.08;
       ctx.beginPath();
@@ -192,7 +828,7 @@ export function drawBushes(ctx, bushes, elapsed, inView, localSnake, world) {
 
     ctx.strokeStyle = inside
       ? (hidden ? '#6ee7b7' : spotted ? '#fb7185' : '#fde047')
-      : `rgba(52, 211, 153, ${0.44 + pulse * 0.22})`;
+      : `rgba(52, 211, 153, ${0.42 + pulse * 0.20})`;
     ctx.lineWidth = inside ? 2.8 : 2;
     ctx.setLineDash([10, 7]);
     ctx.lineDashOffset = -elapsed * 18;
@@ -201,13 +837,13 @@ export function drawBushes(ctx, bushes, elapsed, inView, localSnake, world) {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    ctx.font = '700 11.5px system-ui';
+    ctx.font = '700 11px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillStyle = inside ? (hidden ? '#a7f3d0' : spotted ? '#fecdd3' : '#fef08a') : 'rgba(167, 243, 208, 0.78)';
+    ctx.fillStyle = inside ? (hidden ? '#a7f3d0' : spotted ? '#fecdd3' : '#fef08a') : 'rgba(167, 243, 208, 0.72)';
     const label = inside
-      ? (hidden ? '🌿 潜行隐身中' : spotted ? '👁️ 已被侦测' : '⚠️ 交战显形')
-      : '🌿 隐匿草丛';
+      ? (hidden ? '光学隐匿中' : spotted ? '已被敌方侦测' : '交战显形')
+      : '星域隐匿带';
     ctx.fillText(label, 0, -r + 16);
     ctx.restore();
   }
@@ -274,11 +910,136 @@ export function drawMeteorEvent(ctx, ev, elapsed, world = null, myTeam = 0) {
   ctx.arc(0, 0, 28, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * prog);
   ctx.stroke();
 
-  ctx.font = '700 14px system-ui';
+  ctx.font = '700 13px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = contested ? '#fdba74' : urgent ? '#fef08a' : '#fde047';
   const statusTag = contested ? ' · 争夺中!' : allyIn > 0 ? ' · 友方占领' : enemyIn > 0 ? ' · 敌方占领' : '';
-  ctx.fillText(`☄️ 中央星核 ${Math.max(0.1, ev.timer).toFixed(1)}s${statusTag}`, 0, -42);
+  ctx.fillText(`轨道空投反应堆 ${Math.max(0.1, ev.timer).toFixed(1)}s${statusTag}`, 0, -42);
   ctx.restore();
+}
+
+export function drawNeutrals(ctx, neutrals, elapsed = 0, inView = () => true) {
+  const list = neutrals || ARENA_NEUTRAL_CAMPS;
+  if (!Array.isArray(list) || list.length === 0) return;
+
+  for (let i = 0; i < list.length; i++) {
+    const camp = list[i];
+    if (!camp) continue;
+    const r = camp.r || 28;
+    const aoeR = camp.aoeRadius || r + 60;
+    if (!inView(camp.x, camp.y, Math.max(aoeR, r + 60) + 40)) continue;
+
+    const isBoss = camp.kind === 'tyrant' || camp.kind === 'overlord';
+    const col = camp.color || '#38bdf8';
+    const accent = camp.accent || '#bae6fd';
+    const pitR = r + (isBoss ? 56 : 36);
+
+    ctx.save();
+    ctx.translate(camp.x, camp.y);
+
+    // Pit perimeter rune circle
+    ctx.fillStyle = 'rgba(9, 14, 26, 0.32)';
+    ctx.beginPath();
+    ctx.arc(0, 0, pitR, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = camp.alive ? `${col}55` : 'rgba(100, 116, 139, 0.28)';
+    ctx.lineWidth = isBoss ? 2.2 : 1.5;
+    ctx.setLineDash([10, 8]);
+    ctx.beginPath();
+    ctx.arc(0, 0, pitR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    if (!camp.alive) {
+      const rem = Math.max(0, camp.respawnTimer || 0);
+      ctx.font = '700 11px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(148, 163, 184, 0.85)';
+      ctx.fillText(`${camp.name} · ${Math.ceil(rem)}s`, 0, 0);
+      ctx.restore();
+      continue;
+    }
+
+    // Boss telegraphed AOE slam warning ring
+    if (isBoss && (camp.aoeWindup || 0) > 0) {
+      const windDur = camp.aoeWindupDur || 0.85;
+      const prog = Math.max(0, Math.min(1, 1 - camp.aoeWindup / windDur));
+      ctx.fillStyle = 'rgba(244, 63, 94, 0.14)';
+      ctx.beginPath();
+      ctx.arc(0, 0, aoeR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.22)';
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(12, aoeR * prog), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#fb7185';
+      ctx.lineWidth = 2.6;
+      ctx.setLineDash([8, 6]);
+      ctx.beginPath();
+      ctx.arc(0, 0, aoeR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else if ((camp.aoeFlashTimer || 0) > 0) {
+      const fa = Math.min(1, camp.aoeFlashTimer / 0.28);
+      ctx.strokeStyle = `rgba(251, 191, 36, ${(0.8 * fa).toFixed(2)})`;
+      ctx.lineWidth = 3.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, aoeR, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    const flash = (camp.hitFlashTimer || 0) > 0;
+    const pulse = 0.5 + 0.5 * Math.sin(elapsed * 3.5 + i);
+
+    // Armored mechanical hull / Boss chassis
+    ctx.fillStyle = 'rgba(2, 6, 18, 0.58)';
+    drawPolygonPath(ctx, 3, 5, r * 1.04, isBoss ? 8 : 6, Math.PI / 8);
+    ctx.fill();
+
+    ctx.save();
+    ctx.rotate(elapsed * (isBoss ? 0.55 : 0.35));
+    drawPolygonPath(ctx, 0, 0, r, isBoss ? 8 : 6, Math.PI / 8);
+    ctx.fillStyle = flash ? '#f8fafc' : '#1e293b';
+    ctx.fill();
+    ctx.strokeStyle = flash ? '#fde047' : col;
+    ctx.lineWidth = isBoss ? 3.0 : 2.2;
+    ctx.stroke();
+
+    drawPolygonPath(ctx, 0, 0, r * 0.52, isBoss ? 4 : 3, Math.PI / 4);
+    ctx.fillStyle = col;
+    ctx.globalAlpha = 0.72 + pulse * 0.24;
+    ctx.fill();
+    ctx.restore();
+
+    // Inner core gem
+    ctx.fillStyle = accent;
+    ctx.beginPath();
+    ctx.arc(0, 0, isBoss ? 6 : 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp HP bar & label
+    const maxHp = Math.max(1, camp.maxHp || 420);
+    const hpRatio = Math.max(0, Math.min(1, (camp.hp ?? maxHp) / maxHp));
+    const barW = isBoss ? 92 : 64;
+    const barH = isBoss ? 7 : 6;
+    const barY = -r - 16;
+
+    ctx.fillStyle = 'rgba(9, 14, 26, 0.88)';
+    ctx.fillRect(-barW * 0.5 - 2, barY - 2, barW + 4, barH + 4);
+    ctx.fillStyle = col;
+    ctx.fillRect(-barW * 0.5, barY, barW * hpRatio, barH);
+    ctx.strokeStyle = 'rgba(226, 232, 240, 0.3)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-barW * 0.5, barY, barW, barH);
+
+    ctx.font = '700 10.5px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillStyle = accent;
+    ctx.fillText(`${camp.name} ${Math.ceil(camp.hp)}`, 0, barY - 3);
+
+    ctx.restore();
+  }
 }

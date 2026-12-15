@@ -445,7 +445,7 @@ export class MultiplayerController {
       aiChk.disabled = !this.host || inMatch;
     }
     if (summary) {
-      summary.textContent = `${rules.winKills || WIN_KILLS} 杀胜 · ${rules.allowAI !== false ? '允许 AI' : '禁用 AI'}`;
+      summary.textContent = `攻陷敌方基地胜 · ${rules.allowAI !== false ? '允许 AI' : '禁用 AI'}`;
     }
     const emoteBar = this.lobby.$('duel-emotes');
     if (emoteBar) {
@@ -758,7 +758,7 @@ export class MultiplayerController {
     this.onSyncPauseUI();
     this.onSyncHudUI();
     const pill = this.lobby.qs('.pause-pill-text');
-    if (pill) pill.textContent = '已暂停 · 先达 20 杀胜 · 阵亡即复活';
+    if (pill) pill.textContent = '已暂停 · 攻陷敌方基地获胜 · 阵亡泉水计时复活';
     $('btn-multiplayer')?.focus?.();
   }
 
@@ -1585,7 +1585,7 @@ export class MultiplayerController {
       w.stepVFX(dt);
 
       const me = w.getLocalSnake();
-      if (this.roomRules?.allowAI !== false && this.isAIEnabled() && m.phase === 'playing' && !m.paused && me) {
+      if (this.roomRules?.allowAI !== false && this.isAIEnabled() && m.phase === 'playing' && !m.paused && me && !me.dead) {
         const plan = w.ai.decideForSnake(w, me, { recomputeSteer: true });
         w.aiPlan = plan;
         if (num(plan.angle)) me.targetAngle = plan.angle;

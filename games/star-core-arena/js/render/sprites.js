@@ -17,10 +17,11 @@ export const GLOW_STOPS = Object.freeze({
   'blaze-u-a': Object.freeze([[0.12, '#ffffff'], [0.5, '#38bdf8'], [1, 'rgba(239, 68, 68, 0)']]),
   'blaze-n-e': Object.freeze([[0.12, '#fef08a'], [0.5, '#f43f5e'], [1, 'rgba(239, 68, 68, 0)']]),
   'blaze-u-e': Object.freeze([[0.12, '#ffffff'], [0.5, '#f43f5e'], [1, 'rgba(239, 68, 68, 0)']]),
-  'sniper-flare': Object.freeze([[0, '#ffffff'], [0.32, '#e879f9'], [0.65, '#a855f7'], [1, 'rgba(0,0,0,0)']]),
-  'ring-ready': Object.freeze([[0, 'rgba(56, 189, 248, 0.24)'], [0.6, 'rgba(168, 85, 247, 0.14)'], [1, 'rgba(56, 189, 248, 0)']]),
-  'portal-cyan': Object.freeze([[0, 'rgba(34, 211, 238, 0.42)'], [0.65, 'rgba(99, 102, 241, 0.14)'], [1, 'rgba(0, 0, 0, 0)']]),
-  'portal-magenta': Object.freeze([[0, 'rgba(232, 121, 249, 0.42)'], [0.65, 'rgba(99, 102, 241, 0.14)'], [1, 'rgba(0, 0, 0, 0)']]),
+  'sniper-flare': Object.freeze([[0, '#ffffff'], [0.35, '#bae6fd'], [0.68, '#38bdf8'], [1, 'rgba(0,0,0,0)']]),
+  'ring-ready': Object.freeze([[0, 'rgba(56, 189, 248, 0.24)'], [0.6, 'rgba(245, 158, 11, 0.12)'], [1, 'rgba(56, 189, 248, 0)']]),
+  'portal-cyan': Object.freeze([[0, 'rgba(34, 211, 238, 0.42)'], [0.65, 'rgba(56, 189, 248, 0.14)'], [1, 'rgba(0, 0, 0, 0)']]),
+  'portal-magenta': Object.freeze([[0, 'rgba(245, 158, 11, 0.42)'], [0.65, 'rgba(251, 191, 36, 0.14)'], [1, 'rgba(0, 0, 0, 0)']]),
+  'portal-amber': Object.freeze([[0, 'rgba(245, 158, 11, 0.42)'], [0.65, 'rgba(251, 191, 36, 0.14)'], [1, 'rgba(0, 0, 0, 0)']]),
 });
 
 export function drawMechaRoleChassis(ctx, r, base, teamRim) {
@@ -35,187 +36,263 @@ export function drawMechaRoleChassis(ctx, r, base, teamRim) {
   ctx.lineJoin = 'round';
   ctx.lineCap = 'round';
 
-  // 1. Role-specific weapons & wing modules (drawn beneath central cockpit armor)
-  if (role === 'marksman') {
-    // Long forward railgun / twin crossbow limbs
-    if (skill === 'barrage') {
-      // Swept repeater crossbow arms
-      ctx.fillStyle = dark;
-      ctx.strokeStyle = main;
-      ctx.lineWidth = 2.0;
+  // 1. Unique per-hero weapons & orbital wings beneath central chassis
+  if (skill === 'barrage') {
+    // Windstorm Ranger: swept compound bow limbs + bowstring + triple quiver fins
+    ctx.fillStyle = dark;
+    ctx.strokeStyle = main;
+    ctx.lineWidth = 2.0;
+    for (const dir of [-1, 1]) {
       ctx.beginPath();
-      ctx.moveTo(r * 0.25, -r * 0.32);
-      ctx.lineTo(r * 0.68, -r * 1.08);
-      ctx.lineTo(r * 0.16, -r * 0.88);
-      ctx.lineTo(-r * 0.35, -r * 0.42);
+      ctx.moveTo(r * 0.28, dir * r * 0.32);
+      ctx.lineTo(r * 0.68, dir * r * 1.12);
+      ctx.lineTo(r * 0.14, dir * r * 0.90);
+      ctx.lineTo(-r * 0.40, dir * r * 0.42);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-
+    }
+    ctx.strokeStyle = light;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.56, -r * 0.96);
+    ctx.lineTo(r * 0.08, 0);
+    ctx.lineTo(r * 0.56, r * 0.96);
+    ctx.stroke();
+    ctx.fillStyle = light;
+    ctx.beginPath();
+    ctx.moveTo(r * 1.32, 0);
+    ctx.lineTo(r * 0.88, -r * 0.18);
+    ctx.lineTo(r * 0.88, r * 0.18);
+    ctx.closePath();
+    ctx.fill();
+  } else if (skill === 'sniper' || role === 'marksman') {
+    // Precision Railgunner: extended twin-rail barrels + scope sensor + swept tail stabilizers
+    ctx.fillStyle = dark;
+    ctx.strokeStyle = main;
+    ctx.lineWidth = 1.8;
+    for (const dir of [-1, 1]) {
       ctx.beginPath();
-      ctx.moveTo(r * 0.25, r * 0.32);
-      ctx.lineTo(r * 0.68, r * 1.08);
-      ctx.lineTo(r * 0.16, r * 0.88);
-      ctx.lineTo(-r * 0.35, r * 0.42);
+      ctx.moveTo(r * 0.30, dir * r * 0.24);
+      ctx.lineTo(r * 1.50, dir * r * 0.14);
+      ctx.lineTo(r * 1.50, dir * r * 0.04);
+      ctx.lineTo(r * 0.30, dir * r * 0.05);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-
-      // Bowstring energy cord
-      ctx.strokeStyle = light;
-      ctx.lineWidth = 1.6;
+    }
+    ctx.strokeStyle = light;
+    ctx.lineWidth = 2.0;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.45, 0);
+    ctx.lineTo(r * 1.46, 0);
+    ctx.stroke();
+    ctx.fillStyle = main;
+    for (const dir of [-1, 1]) {
       ctx.beginPath();
-      ctx.moveTo(r * 0.56, -r * 0.94);
-      ctx.lineTo(r * 0.12, 0);
-      ctx.lineTo(r * 0.56, r * 0.94);
-      ctx.stroke();
-    } else {
-      // Precision railgun twin-barrel + optical scope fin
-      ctx.fillStyle = dark;
-      ctx.strokeStyle = main;
-      ctx.lineWidth = 1.8;
-      ctx.beginPath();
-      ctx.moveTo(r * 0.3, -r * 0.24);
-      ctx.lineTo(r * 1.48, -r * 0.13);
-      ctx.lineTo(r * 1.48, -r * 0.04);
-      ctx.lineTo(r * 0.3, -r * 0.05);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      ctx.beginPath();
-      ctx.moveTo(r * 0.3, r * 0.24);
-      ctx.lineTo(r * 1.48, r * 0.13);
-      ctx.lineTo(r * 1.48, r * 0.04);
-      ctx.lineTo(r * 0.3, r * 0.05);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // Glowing rail core
-      ctx.strokeStyle = light;
-      ctx.lineWidth = 2.0;
-      ctx.beginPath();
-      ctx.moveTo(r * 0.45, 0);
-      ctx.lineTo(r * 1.44, 0);
-      ctx.stroke();
-
-      // Sleek rear stabilizer wings
-      ctx.fillStyle = main;
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.15, -r * 0.48);
-      ctx.lineTo(-r * 0.88, -r * 0.96);
-      ctx.lineTo(-r * 0.72, -r * 0.38);
-      ctx.closePath();
-      ctx.moveTo(-r * 0.15, r * 0.48);
-      ctx.lineTo(-r * 0.88, r * 0.96);
-      ctx.lineTo(-r * 0.72, r * 0.38);
+      ctx.moveTo(-r * 0.15, dir * r * 0.48);
+      ctx.lineTo(-r * 0.88, dir * r * 0.96);
+      ctx.lineTo(-r * 0.72, dir * r * 0.38);
       ctx.closePath();
       ctx.fill();
     }
-    // Central forward barrel tip
-    ctx.fillStyle = light;
+    ctx.fillStyle = '#fef08a';
     ctx.beginPath();
-    ctx.moveTo(r * 1.38, 0);
-    ctx.lineTo(r * 0.96, -r * 0.14);
-    ctx.lineTo(r * 0.96, r * 0.14);
-    ctx.closePath();
+    ctx.arc(r * 1.44, 0, r * 0.10, 0, Math.PI * 2);
     ctx.fill();
-  } else if (role === 'warrior') {
-    // Heavy broad juggernaut pauldrons + forward crescent energy shield/cleaver prow
+  } else if (skill === 'shield') {
+    // Vanguard Aegis: heavy twin fortress tower shields + golden crescent prow
     ctx.fillStyle = dark;
     ctx.strokeStyle = main;
     ctx.lineWidth = 2.2;
-    // Left & right armored shoulder pauldrons
     for (const dir of [-1, 1]) {
       ctx.beginPath();
-      ctx.moveTo(r * 0.42, dir * r * 0.42);
-      ctx.lineTo(r * 0.15, dir * r * 1.06);
-      ctx.lineTo(-r * 0.62, dir * r * 0.96);
-      ctx.lineTo(-r * 0.88, dir * r * 0.44);
+      ctx.moveTo(r * 0.56, dir * r * 0.44);
+      ctx.lineTo(r * 0.42, dir * r * 1.08);
+      ctx.lineTo(-r * 0.58, dir * r * 1.04);
+      ctx.lineTo(-r * 0.84, dir * r * 0.52);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
-      // Shoulder bevel highlight
       ctx.strokeStyle = light;
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.moveTo(r * 0.22, dir * r * 0.88);
-      ctx.lineTo(-r * 0.46, dir * r * 0.80);
+      ctx.moveTo(r * 0.36, dir * r * 0.90);
+      ctx.lineTo(-r * 0.48, dir * r * 0.88);
       ctx.stroke();
       ctx.strokeStyle = main;
       ctx.lineWidth = 2.2;
     }
-    // Forward heavy energy crescent prow
-    ctx.strokeStyle = light;
-    ctx.lineWidth = 3.2;
+    ctx.strokeStyle = '#fde68a';
+    ctx.lineWidth = 3.4;
     ctx.beginPath();
-    ctx.arc(r * 0.25, 0, r * 0.96, -0.78, 0.78);
+    ctx.arc(r * 0.24, 0, r * 0.98, -0.82, 0.82);
     ctx.stroke();
-  } else if (role === 'assassin') {
-    // Swept-back twin plasma daggers/blades along flanks
+  } else if (skill === 'pulse') {
+    // Seismic Juggernaut: wide flanking shock pistons + reinforced front ramming bar
+    ctx.fillStyle = dark;
+    ctx.strokeStyle = main;
+    ctx.lineWidth = 2.2;
+    for (const dir of [-1, 1]) {
+      ctx.beginPath();
+      ctx.rect(-r * 0.46, dir * r * 0.56 - (dir > 0 ? 0 : r * 0.44), r * 0.88, r * 0.44);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = light;
+      ctx.beginPath();
+      ctx.arc(r * 0.02, dir * r * 0.78, r * 0.14, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = dark;
+    }
+    ctx.strokeStyle = light;
+    ctx.lineWidth = 3.0;
+    ctx.beginPath();
+    ctx.moveTo(r * 0.78, -r * 0.56);
+    ctx.lineTo(r * 1.04, -r * 0.24);
+    ctx.lineTo(r * 1.04, r * 0.24);
+    ctx.lineTo(r * 0.78, r * 0.56);
+    ctx.stroke();
+  } else if (skill === 'frenzy' || role === 'warrior') {
+    // Overdrive Berserker: forward twin plasma scythes + dual afterburner nozzles
+    ctx.fillStyle = dark;
+    ctx.strokeStyle = main;
+    ctx.lineWidth = 2.1;
+    for (const dir of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(r * 1.18, dir * r * 0.28);
+      ctx.lineTo(r * 0.34, dir * r * 1.02);
+      ctx.lineTo(-r * 0.38, dir * r * 0.72);
+      ctx.lineTo(r * 0.22, dir * r * 0.38);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.fillStyle = '#fde047';
+    for (const dir of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.72, dir * r * 0.26);
+      ctx.lineTo(-r * 1.06, dir * r * 0.38);
+      ctx.lineTo(-r * 0.84, dir * r * 0.54);
+      ctx.closePath();
+      ctx.fill();
+    }
+  } else if (skill === 'decoy') {
+    // Holo Phantom: tri-shard mirror emitters + sharp asymmetric stealth fins
+    ctx.fillStyle = dark;
+    ctx.strokeStyle = light;
+    ctx.lineWidth = 1.6;
+    for (const dir of [-1, 1]) {
+      ctx.beginPath();
+      ctx.moveTo(r * 0.64, dir * r * 0.28);
+      ctx.lineTo(r * 0.04, dir * r * 1.06);
+      ctx.lineTo(-r * 0.32, dir * r * 0.70);
+      ctx.lineTo(-r * 0.96, dir * r * 0.92);
+      ctx.lineTo(-r * 0.42, dir * r * 0.36);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    ctx.fillStyle = light;
+    ctx.beginPath();
+    ctx.moveTo(r * 1.36, 0);
+    ctx.lineTo(r * 0.68, -r * 0.22);
+    ctx.lineTo(r * 0.80, 0);
+    ctx.lineTo(r * 0.68, r * 0.22);
+    ctx.closePath();
+    ctx.fill();
+  } else if (skill === 'ghost' || role === 'assassin') {
+    // Emerald Nightblade: swept twin phase daggers along flanks + needle nose spike
     ctx.fillStyle = light;
     ctx.strokeStyle = main;
     ctx.lineWidth = 1.6;
     for (const dir of [-1, 1]) {
       ctx.beginPath();
-      ctx.moveTo(r * 0.85, dir * r * 0.34);
+      ctx.moveTo(r * 0.86, dir * r * 0.34);
       ctx.lineTo(r * 0.18, dir * r * 0.98);
-      ctx.lineTo(-r * 1.06, dir * r * 0.86);
-      ctx.lineTo(-r * 0.44, dir * r * 0.44);
+      ctx.lineTo(-r * 1.08, dir * r * 0.84);
+      ctx.lineTo(-r * 0.44, dir * r * 0.42);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
     }
-    // Forward sharp nose spike
     ctx.fillStyle = light;
     ctx.beginPath();
-    ctx.moveTo(r * 1.32, 0);
+    ctx.moveTo(r * 1.34, 0);
     ctx.lineTo(r * 0.56, -r * 0.26);
     ctx.lineTo(r * 0.56, r * 0.26);
     ctx.closePath();
     ctx.fill();
-  } else if (role === 'mage') {
-    // Floating symmetric crystal rune pylons + forward arcane focus tip
-    ctx.fillStyle = light;
+  } else if (skill === 'blaze') {
+    // Ignis Core: heavy twin thermal furnace cannons + magma prow
+    ctx.fillStyle = dark;
     ctx.strokeStyle = main;
-    ctx.lineWidth = 1.7;
+    ctx.lineWidth = 1.9;
     for (const dir of [-1, 1]) {
       ctx.beginPath();
-      ctx.moveTo(r * 0.36, dir * r * 0.84);
-      ctx.lineTo(-r * 0.12, dir * r * 1.14);
-      ctx.lineTo(-r * 0.84, dir * r * 0.78);
-      ctx.lineTo(-r * 0.32, dir * r * 0.56);
+      ctx.moveTo(r * 0.72, dir * r * 0.52);
+      ctx.lineTo(r * 0.72, dir * r * 0.92);
+      ctx.lineTo(-r * 0.72, dir * r * 0.96);
+      ctx.lineTo(-r * 0.72, dir * r * 0.48);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(r * 0.74, dir * r * 0.72, r * 0.13, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = dark;
     }
-    // Forward arcane crystal emitter
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeStyle = main;
-    ctx.lineWidth = 1.6;
+    ctx.fillStyle = light;
     ctx.beginPath();
     ctx.moveTo(r * 1.24, 0);
-    ctx.lineTo(r * 0.88, -r * 0.22);
-    ctx.lineTo(r * 0.72, 0);
-    ctx.lineTo(r * 0.88, r * 0.22);
+    ctx.lineTo(r * 0.78, -r * 0.30);
+    ctx.lineTo(r * 0.78, r * 0.30);
+    ctx.closePath();
+    ctx.fill();
+  } else if (role === 'mage') {
+    // Glacial Sovereign (frost): 6 orbital cryo-prism petals + front ice spear emitter
+    ctx.fillStyle = light;
+    ctx.strokeStyle = main;
+    ctx.lineWidth = 1.6;
+    for (let k = 0; k < 6; k++) {
+      const a = (Math.PI * 2 * k) / 6 + Math.PI / 6;
+      const px = Math.cos(a) * r * 0.94;
+      const py = Math.sin(a) * r * 0.94;
+      ctx.save();
+      ctx.translate(px, py);
+      ctx.rotate(a);
+      ctx.beginPath();
+      ctx.moveTo(r * 0.24, 0);
+      ctx.lineTo(-r * 0.10, -r * 0.14);
+      ctx.lineTo(-r * 0.18, 0);
+      ctx.lineTo(-r * 0.10, r * 0.14);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(r * 1.26, 0);
+    ctx.lineTo(r * 0.84, -r * 0.22);
+    ctx.lineTo(r * 0.70, 0);
+    ctx.lineTo(r * 0.84, r * 0.22);
     ctx.closePath();
     ctx.fill();
     ctx.stroke();
   } else {
-    // Support: radiant rear tactical halo arc + twin emitter pods
+    // Solar Support (greed): golden rear solar halo arc + twin radiant orbital relays
     ctx.strokeStyle = light;
     ctx.lineWidth = 2.8;
     ctx.beginPath();
-    ctx.arc(-r * 0.12, 0, r * 0.98, Math.PI * 0.56, Math.PI * 1.44);
+    ctx.arc(-r * 0.12, 0, r * 1.0, Math.PI * 0.54, Math.PI * 1.46);
     ctx.stroke();
-
     ctx.fillStyle = main;
-    ctx.strokeStyle = light;
+    ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1.4;
     for (const dir of [-1, 1]) {
       ctx.beginPath();
-      ctx.arc(r * 0.22, dir * r * 0.82, r * 0.24, 0, Math.PI * 2);
+      ctx.arc(r * 0.24, dir * r * 0.84, r * 0.24, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
     }
@@ -230,7 +307,6 @@ export function drawMechaRoleChassis(ctx, r, base, teamRim) {
 
   ctx.beginPath();
   if (role === 'warrior') {
-    // Broad armored octagon
     ctx.moveTo(r * 0.96, -r * 0.28);
     ctx.lineTo(r * 0.96, r * 0.28);
     ctx.lineTo(r * 0.42, r * 0.76);
@@ -240,7 +316,6 @@ export function drawMechaRoleChassis(ctx, r, base, teamRim) {
     ctx.lineTo(-r * 0.56, -r * 0.74);
     ctx.lineTo(r * 0.42, -r * 0.76);
   } else if (role === 'assassin') {
-    // Razor delta stealth core
     ctx.moveTo(r * 1.06, 0);
     ctx.lineTo(r * 0.22, -r * 0.64);
     ctx.lineTo(-r * 0.82, -r * 0.48);
@@ -248,7 +323,6 @@ export function drawMechaRoleChassis(ctx, r, base, teamRim) {
     ctx.lineTo(-r * 0.82, r * 0.48);
     ctx.lineTo(r * 0.22, r * 0.64);
   } else {
-    // Sleek faceted mecha diamond-hex hull
     ctx.moveTo(r * 1.02, 0);
     ctx.lineTo(r * 0.38, -r * 0.68);
     ctx.lineTo(-r * 0.54, -r * 0.64);
@@ -259,12 +333,10 @@ export function drawMechaRoleChassis(ctx, r, base, teamRim) {
   ctx.closePath();
   ctx.fill();
 
-  // Crisp outer team-color armor rim
   ctx.strokeStyle = teamRim;
   ctx.lineWidth = 2.2;
   ctx.stroke();
 
-  // Inner dark cockpit canopy plate
   ctx.fillStyle = '#09101f';
   ctx.beginPath();
   ctx.moveTo(r * 0.58, 0);
@@ -276,7 +348,6 @@ export function drawMechaRoleChassis(ctx, r, base, teamRim) {
   ctx.closePath();
   ctx.fill();
 
-  // Glowing sci-fi mecha visor slit (replaces snake eyes!)
   ctx.strokeStyle = visor;
   ctx.lineWidth = 2.6;
   ctx.beginPath();
@@ -285,7 +356,6 @@ export function drawMechaRoleChassis(ctx, r, base, teamRim) {
   ctx.lineTo(r * 0.16, r * 0.28);
   ctx.stroke();
 
-  // Central reactor gem
   ctx.fillStyle = '#ffffff';
   ctx.beginPath();
   ctx.arc(-r * 0.16, 0, r * 0.14, 0, Math.PI * 2);
@@ -298,7 +368,6 @@ export function drawMechaRoleChassis(ctx, r, base, teamRim) {
 }
 
 export function drawHeroCrestOnCtx(ctx, r, crest, skin) {
-  // Backwards-compatible minimal emblem accent
   if (!crest) return;
   drawMechaRoleChassis(ctx, r, skin || DEFAULT_HERO_SKIN, '#ffffff');
 }
@@ -477,24 +546,24 @@ export class SpriteAtlas {
       30,
       CANVAS_W * 0.5,
       CANVAS_H * 0.5,
-      CANVAS_W * 0.72
+      CANVAS_W * 0.74
     );
-    bg.addColorStop(0, '#0d1526');
-    bg.addColorStop(0.55, '#090f1d');
-    bg.addColorStop(1, '#050810');
+    bg.addColorStop(0, '#0d1522');
+    bg.addColorStop(0.55, '#080e18');
+    bg.addColorStop(1, '#04070d');
     gctx.fillStyle = bg;
     gctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-    const neb1 = gctx.createRadialGradient(CANVAS_W * 0.8, CANVAS_H * 0.2, 20, CANVAS_W * 0.8, CANVAS_H * 0.2, 520);
-    neb1.addColorStop(0, 'rgba(56, 189, 248, 0.045)');
-    neb1.addColorStop(0.5, 'rgba(14, 116, 144, 0.018)');
+    const neb1 = gctx.createRadialGradient(CANVAS_W * 0.82, CANVAS_H * 0.2, 20, CANVAS_W * 0.82, CANVAS_H * 0.2, 520);
+    neb1.addColorStop(0, 'rgba(56, 189, 248, 0.042)');
+    neb1.addColorStop(0.5, 'rgba(14, 116, 144, 0.015)');
     neb1.addColorStop(1, 'rgba(0, 0, 0, 0)');
     gctx.fillStyle = neb1;
     gctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-    const neb2 = gctx.createRadialGradient(CANVAS_W * 0.18, CANVAS_H * 0.82, 20, CANVAS_W * 0.18, CANVAS_H * 0.82, 480);
-    neb2.addColorStop(0, 'rgba(168, 85, 247, 0.04)');
-    neb2.addColorStop(0.5, 'rgba(99, 102, 241, 0.015)');
+    const neb2 = gctx.createRadialGradient(CANVAS_W * 0.16, CANVAS_H * 0.82, 20, CANVAS_W * 0.16, CANVAS_H * 0.82, 480);
+    neb2.addColorStop(0, 'rgba(226, 168, 75, 0.036)');
+    neb2.addColorStop(0.5, 'rgba(180, 120, 40, 0.014)');
     neb2.addColorStop(1, 'rgba(0, 0, 0, 0)');
     gctx.fillStyle = neb2;
     gctx.fillRect(0, 0, CANVAS_W, CANVAS_H);

@@ -151,6 +151,7 @@ export function drawNameplate(ctx, x, y, opts) {
     hp = null,
     maxHp = null,
     attackCombo = 0,
+    unit = null,
   } = opts || {};
   const hasHp = Number.isFinite(hp) && Number.isFinite(maxHp) && maxHp > 0;
   const barW = relation === 'self' ? 58 : 50;
@@ -158,9 +159,8 @@ export function drawNameplate(ctx, x, y, opts) {
   const barX = x - barW * 0.5;
   const barY = y - 38;
 
-  // Minimal floating single-line hero name above HP bar (no clunky dark pill background)
   if (name) {
-    const labelTxt = `${aiAuto ? '🤖' : ''}${name}`;
+    const labelTxt = `${aiAuto ? 'AI·' : ''}${name}`;
     const nameFont = relation === 'self' ? '700 11px system-ui, sans-serif' : '600 10px system-ui, sans-serif';
     ctx.font = nameFont;
     ctx.textAlign = 'center';
@@ -174,9 +174,24 @@ export function drawNameplate(ctx, x, y, opts) {
 
   if (hasHp) {
     const ratio = Math.max(0, Math.min(1, hp / maxHp));
+    let trailRatio = ratio;
+    if (unit) {
+      const prevTrail = Number.isFinite(unit._trailHp) ? unit._trailHp : hp;
+      const nextTrail = prevTrail > hp ? Math.max(hp, prevTrail - (prevTrail - hp) * 0.14 - maxHp * 0.008) : hp;
+      unit._trailHp = nextTrail;
+      trailRatio = Math.max(ratio, Math.min(1, nextTrail / maxHp));
+    }
+
     ctx.fillStyle = 'rgba(6, 10, 20, 0.88)';
     roundRectPath(ctx, barX, barY, barW, barH, 3);
     ctx.fill();
+
+    if (trailRatio > ratio + 0.01) {
+      const trailW = Math.max(2.5, (barW - 2) * trailRatio);
+      ctx.fillStyle = 'rgba(253, 224, 71, 0.65)';
+      roundRectPath(ctx, barX + 1, barY + 1, trailW, barH - 2, 2);
+      ctx.fill();
+    }
 
     if (ratio > 0.01) {
       const fillW = Math.max(2.5, (barW - 2) * ratio);
@@ -191,7 +206,6 @@ export function drawNameplate(ctx, x, y, opts) {
       ctx.fill();
     }
 
-    // Subtle 50-HP notch ticks
     ctx.fillStyle = 'rgba(6, 10, 20, 0.55)';
     for (let tickHp = 50; tickHp < maxHp; tickHp += 50) {
       const tx = barX + (tickHp / maxHp) * barW;
@@ -207,7 +221,6 @@ export function drawNameplate(ctx, x, y, opts) {
     roundRectPath(ctx, barX, barY, barW, barH, 3);
     ctx.stroke();
 
-    // Compact level badge on left of HP bar
     const lvR = 7.2;
     const lvX = barX - lvR - 2;
     const lvY = barY + barH * 0.5;
@@ -224,7 +237,6 @@ export function drawNameplate(ctx, x, y, opts) {
     ctx.fillStyle = '#ffffff';
     ctx.fillText(String(level), lvX, lvY + 0.5);
 
-    // 3-hit basic attack combo pips under self HP bar
     if (relation === 'self' && attackCombo > 0) {
       const pipGap = 3;
       const pipW = (barW - pipGap * 2) / 3;
@@ -292,6 +304,7 @@ export function drawBotAbilityBadge(ctx, snake, elapsed, isAlly) {
 }
 
 export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
+  if (!snake || snake.dead) return;
   const headPx = snake.x;
   const headPy = snake.y;
   if (!viewState.inView(headPx, headPy, 130)) return;
@@ -557,7 +570,7 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
     ctx.globalCompositeOperation = 'lighter';
     ctx.translate(headPx, headPy);
     ctx.rotate(elapsed * 2.2);
-    ctx.strokeStyle = 'rgba(192, 132, 252, 0.78)';
+    ctx.strokeStyle = 'rgba(96, 165, 250, 0.85)';
     ctx.lineWidth = 2.0;
     for (let k = 0; k < 4; k++) {
       const a = (Math.PI * 0.5) * k;
@@ -636,13 +649,113 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
 
   if ((snake.woundTimer || 0) > 0) {
     ctx.save();
-    ctx.strokeStyle = 'rgba(232, 121, 249, 0.75)';
+    ctx.strokeStyle = 'rgba(251, 146, 60, 0.78)';
     ctx.lineWidth = 2.0;
     ctx.setLineDash([3, 4]);
     ctx.beginPath();
     ctx.arc(headPx, headPy, 29 * heroScale, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  if ((snake.overdriveTimer || 0) > 0 && playing) {
+    const odR = 31 * heroScale;
+    const pulse = 0.5 + 0.5 * Math.sin(elapsed * 10);
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.translate(headPx, headPy);
+    ctx.rotate(elapsed * 4.4);
+    ctx.strokeStyle = `rgba(249, 115, 22, ${0.72 + pulse * 0.25})`;
+    ctx.lineWidth = 2.4;
+    for (let k = 0; k < 2; k++) {
+      const a0 = k * Math.PI - 0.52;
+      ctx.beginPath();
+      ctx.arc(0, 0, odR, a0, a0 + 1.04);
+      ctx.stroke();
+      const ma = k * Math.PI;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(ma - 0.14) * (odR - 3), Math.sin(ma - 0.14) * (odR - 3));
+      ctx.lineTo(Math.cos(ma) * (odR + 5), Math.sin(ma) * (odR + 5));
+      ctx.lineTo(Math.cos(ma + 0.14) * (odR - 3), Math.sin(ma + 0.14) * (odR - 3));
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  if ((snake.coolantTimer || 0) > 0 && playing) {
+    const cR = 33 * heroScale;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.translate(headPx, headPy);
+    ctx.rotate(-elapsed * 3.6);
+    for (let k = 0; k < 4; k++) {
+      const a = (Math.PI * 0.5) * k;
+      ctx.strokeStyle = k % 2 === 0 ? 'rgba(234, 179, 8, 0.85)' : 'rgba(125, 211, 252, 0.85)';
+      ctx.lineWidth = 2.0;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * (cR - 4), Math.sin(a) * (cR - 4));
+      ctx.lineTo(Math.cos(a) * (cR + 4), Math.sin(a) * (cR + 4));
+      ctx.stroke();
+      ctx.fillStyle = '#fde047';
+      ctx.beginPath();
+      ctx.arc(Math.cos(a) * (cR + 4), Math.sin(a) * (cR + 4), 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  if ((snake.blueBuffTimer || 0) > 0 && playing) {
+    const bR = 35 * heroScale;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.78)';
+    ctx.lineWidth = 2.0;
+    ctx.setLineDash([7, 9]);
+    ctx.lineDashOffset = elapsed * 24;
+    ctx.beginPath();
+    ctx.arc(headPx, headPy, bR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  if ((snake.redBuffTimer || 0) > 0 && playing) {
+    const rR = 37 * heroScale;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = 'rgba(239, 68, 68, 0.78)';
+    ctx.lineWidth = 2.0;
+    ctx.setLineDash([7, 9]);
+    ctx.lineDashOffset = -elapsed * 26;
+    ctx.beginPath();
+    ctx.arc(headPx, headPy, rR, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.restore();
+  }
+
+  if (((snake.tyrantBuffTimer || 0) > 0 || (snake.overlordBuffTimer || 0) > 0) && playing) {
+    const tR = 40 * heroScale;
+    const hasOverlord = (snake.overlordBuffTimer || 0) > 0;
+    const hasTyrant = (snake.tyrantBuffTimer || 0) > 0;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.strokeStyle = hasOverlord ? 'rgba(34, 211, 238, 0.85)' : 'rgba(245, 158, 11, 0.85)';
+    ctx.lineWidth = 2.4;
+    const rot = elapsed * 2.2;
+    for (let k = 0; k < 3; k++) {
+      const a = rot + (Math.PI * 2 * k) / 3;
+      ctx.beginPath();
+      ctx.arc(headPx, headPy, tR, a, a + 0.75);
+      ctx.stroke();
+    }
+    if (hasTyrant && hasOverlord) {
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.75)';
+      ctx.beginPath();
+      ctx.arc(headPx, headPy, tR + 3, -rot, -rot + 1.1);
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -674,6 +787,7 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
     hp: snake.hp,
     maxHp: snake.maxHp,
     attackCombo: isSelf ? (snake.attackCombo || 0) : 0,
+    unit: snake,
   });
 }
 
@@ -682,8 +796,8 @@ export function drawDecoySnake(ctx, dc, myTeam = 0, inView = null, elapsed = 0) 
   const isAlly = Number.isInteger(dc.team) ? dc.team === myTeam : false;
   const lifeRatio = Math.max(0.32, Math.min(1, dc.life / (dc.maxLife || 5)));
   const flicker = 0.82 + 0.18 * Math.sin(elapsed * 24 + dc.x * 0.05);
-  const col = isAlly ? '#818cf8' : '#f43f5e';
-  const light = isAlly ? '#c7d2fe' : '#fda4af';
+  const col = isAlly ? '#38bdf8' : '#f43f5e';
+  const light = isAlly ? '#bae6fd' : '#fda4af';
 
   ctx.save();
   ctx.globalAlpha = Math.min(0.84, lifeRatio * 0.84) * flicker;
@@ -701,7 +815,7 @@ export function drawDecoySnake(ctx, dc, myTeam = 0, inView = null, elapsed = 0) 
   // Rotating holographic mecha diamond silhouette
   ctx.save();
   ctx.rotate(dc.angle || 0);
-  ctx.fillStyle = isAlly ? 'rgba(99, 102, 241, 0.35)' : 'rgba(244, 63, 94, 0.38)';
+  ctx.fillStyle = isAlly ? 'rgba(56, 189, 248, 0.32)' : 'rgba(244, 63, 94, 0.36)';
   ctx.strokeStyle = light;
   ctx.lineWidth = 2.0;
   ctx.beginPath();
@@ -725,10 +839,63 @@ export function drawDecoySnake(ctx, dc, myTeam = 0, inView = null, elapsed = 0) 
   ctx.stroke();
   ctx.restore();
 
-  // Tiny tag
+  // Crisp tag without clutter
   ctx.font = '700 9.5px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillStyle = light;
-  ctx.fillText(isAlly ? '镜像' : '⚠ 幻影', 0, -26);
+  ctx.fillText(isAlly ? '镜像' : '全息镜像', 0, -26);
+  ctx.restore();
+}
+
+export function drawAfterimages(ctx, afterimages, sprites, inView = () => true) {
+  if (!afterimages || afterimages.length === 0) return;
+  ctx.save();
+  for (let i = 0; i < afterimages.length; i++) {
+    const af = afterimages[i];
+    if (!af || !inView(af.x, af.y, 48)) continue;
+    const ratio = Math.max(0, Math.min(1, af.life / (af.maxLife || 0.24)));
+    const skin = HERO_ROSTER[(af.heroIdx || 0) % HERO_ROSTER.length] || DEFAULT_HERO_SKIN;
+    ctx.save();
+    ctx.globalAlpha = ratio * 0.42;
+    ctx.translate(af.x, af.y);
+    ctx.rotate(af.angle || 0);
+    drawMechaRoleChassis(ctx, 20 * (0.86 + 0.14 * ratio), skin, af.color || skin.light || '#38bdf8');
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+export function drawCastFlares(ctx, flares, inView = () => true) {
+  if (!flares || flares.length === 0) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  for (let i = 0; i < flares.length; i++) {
+    const cf = flares[i];
+    if (!cf || !inView(cf.x, cf.y, 80)) continue;
+    const t = Math.max(0, Math.min(1, cf.life / (cf.maxLife || 0.28)));
+    const prog = 1 - t;
+    const col = cf.color || '#38bdf8';
+    ctx.save();
+    ctx.translate(cf.x, cf.y);
+    ctx.globalAlpha = t * 0.85;
+    ctx.strokeStyle = col;
+    ctx.lineWidth = 2.6 * t;
+    ctx.beginPath();
+    ctx.arc(0, 0, 18 + prog * 34, 0, Math.PI * 2);
+    ctx.stroke();
+    if (Number.isFinite(cf.angle)) {
+      ctx.rotate(cf.angle);
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = t * 0.9;
+      ctx.beginPath();
+      ctx.moveTo(26 + prog * 28, 0);
+      ctx.lineTo(6 + prog * 10, -8 * t);
+      ctx.lineTo(12 + prog * 10, 0);
+      ctx.lineTo(6 + prog * 10, 8 * t);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
   ctx.restore();
 }

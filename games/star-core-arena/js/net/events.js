@@ -82,11 +82,10 @@ export function processNetEvents(ctrl, events) {
         ctrl.onVibrate([25, 25, 40]);
         w.pushShake(10, 0.32);
         const mine = local?.kills ?? 0;
-        const goalKills = ctrl.roomRules?.winKills || w.winKills || WIN_KILLS;
         const myTeamIdx = local?.team === TEAM_RED ? 1 : 0;
         const scoreVal = (local && Array.isArray(w.teamKills) && w.teamKills[myTeamIdx] > 0) ? w.teamKills[myTeamIdx] : mine;
         const verb = ev.victim === 'opp' ? '💥 击杀对手' : '💥 击杀敌方';
-        w.addPopup(ev.x, ev.y - 14, `${verb} ×${ev.combo || 1} (${scoreVal}/${goalKills})`, '#fde047', 1.3, 1.45);
+        w.addPopup(ev.x, ev.y - 14, `${verb} ×${ev.combo || 1} · 团队 ${scoreVal} 击杀`, '#fde047', 1.3, 1.45);
       }
     } else if (ev.k === 'die') {
       w.spawnBurst(ev.x, ev.y, RAINBOW, 18);
@@ -173,12 +172,12 @@ export function processNetEvents(ctrl, events) {
         });
         if (ctrl.killFeed.length > 4) ctrl.killFeed.shift();
       } else if (ev.fx === 'warp') {
-        w.shockwaves.push({ x: ev.x, y: ev.y, radius: 18, maxRadius: 120, color: '#e879f9', alpha: 0.95 });
+        w.shockwaves.push({ x: ev.x, y: ev.y, radius: 18, maxRadius: 120, color: '#f59e0b', alpha: 0.95 });
         w.spawnBurst(ev.x, ev.y, RAINBOW, 14);
         if (ev.who === ctrl.localId) {
           ctrl.onSound('warp');
           ctrl.onVibrate(18);
-          w.addPopup(ev.x, ev.y - 18, '🌌 空间跃迁!', '#e879f9', 1.2, 1.25);
+          w.addPopup(ev.x, ev.y - 18, '🌌 空间跃迁!', '#f59e0b', 1.2, 1.25);
         }
       } else if (ev.fx === 'barrage' && ev.who === ctrl.localId) {
         ctrl.onSound('arrow');
@@ -211,7 +210,7 @@ export function processNetEvents(ctrl, events) {
         ctrl.onSound('slashCut');
         ctrl.onVibrate([22, 15, 28]);
         w.pushShake(7, 0.2);
-        w.addPopup(ev.x, ev.y - 16, `⚔️ 遭受重击 -${ev.c || 0}节!`, '#fda4af', 1.15, 1.3);
+        w.addPopup(ev.x, ev.y - 16, `⚔️ 遭受重击 -${ev.c || 0}能!`, '#fda4af', 1.15, 1.3);
       } else if (ev.fx === 'phaseReady' && ev.who === ctrl.localId && local) {
         local.skillReadyTimers[2] = 1.1;
       } else if (ev.fx === 'graze' && ev.who === ctrl.localId) {

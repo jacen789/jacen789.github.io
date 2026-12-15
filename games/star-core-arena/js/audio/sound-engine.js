@@ -481,6 +481,41 @@ export class SoundEngine {
     this.playTone(660, 0.14, 'triangle', 0.06, 260, 0.02);
   }
 
+  playDash() {
+    this.unlock();
+    this.playTone(340, 0.10, 'sine', 0.085, 780);
+    this.playTone(640, 0.08, 'triangle', 0.055, 290, 0.02);
+  }
+
+  playPickup() {
+    this.unlock();
+    this.playTone(783.99, 0.08, 'sine', 0.08, 1046.5);
+    this.playTone(1046.5, 0.11, 'triangle', 0.07, 1318.5, 0.045);
+  }
+
+  playSkillReady() {
+    this.unlock();
+    this.playTone(880, 0.05, 'sine', 0.048, null);
+    this.playTone(1318.5, 0.07, 'sine', 0.055, null, 0.045);
+  }
+
+  playCancel() {
+    this.unlock();
+    this.playTone(420, 0.07, 'sine', 0.058, 240);
+  }
+
+  playFire() {
+    this.unlock();
+    this.playTone(195, 0.13, 'sawtooth', 0.075, 92);
+    this.playTone(460, 0.09, 'triangle', 0.06, 180, 0.02);
+  }
+
+  playEmp() {
+    this.unlock();
+    this.playTone(920, 0.10, 'triangle', 0.08, 360);
+    this.playTone(1480, 0.11, 'sine', 0.065, 620, 0.015);
+  }
+
   playEvent(ev) {
     if (!ev) return;
     switch (ev) {
@@ -504,6 +539,12 @@ export class SoundEngine {
       case 'heal': this.playHeal(); break;
       case 'frost': this.playFrost(); break;
       case 'ghost': this.playGhost(); break;
+      case 'dash': this.playDash(); break;
+      case 'pickup': this.playPickup(); break;
+      case 'skillReady': this.playSkillReady(); break;
+      case 'cancel': this.playCancel(); break;
+      case 'fire': this.playFire(); break;
+      case 'emp': this.playEmp(); break;
       default: break;
     }
   }
