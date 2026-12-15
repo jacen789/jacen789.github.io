@@ -2,6 +2,25 @@
 
 一个极简、零构建的 Web 应用项目集合：PWA 应用与网页小游戏均位于同一仓库，通过 GitHub Pages 直接提供访问，每个应用 / 游戏都拥有独立子目录与原生般的体验。
 
+## 📌 仓库定位与收录方向
+
+本仓库定位为**放入源码即可在 GitHub Pages 直接运行**的纯静态前端作品工坊，重点收录以下三类方向：
+
+- **离线隐私工具型 PWA**：图片压缩/裁剪/格式转换、本地二维码生成与识别、JSON/正则/Diff 开发工具、白板/画板、番茄钟、本地相机与录音等（数据在本地完成处理）。
+- **浏览器即玩小游戏**：Canvas 2D / WebGL 动作、解谜、棋牌、肉鸽类单机游戏，或基于 WebRTC 的轻量多人联机游戏。
+- **交互式演示与创意应用**：算法/物理可视化、数据图表小工具、WebAudio 节拍器/合成器、可交互教学演示页。
+
+## 📐 GitHub Pages 直接运行规范（开发前提）
+
+为确保所有子项目直接托管在 GitHub Pages 上即开即用，开发新项目或维护现有项目均须满足以下前提（供协作者及 AI 编程助手遵循的完整规则详见 [`AGENTS.md`](./AGENTS.md)）：
+
+1. **纯客户端运行，无服务端依赖**：不能依赖 Node.js / Python / Go 等后端进程或服务端数据库；数据持久化优先使用 `localStorage`、`IndexedDB` 或导入导出同步码；联机通信采用 WebRTC（如 PeerJS）或支持 CORS 的公开 API；计算与媒体处理全部在浏览器端完成。
+2. **零构建原生直出**：默认使用原生 HTML5 + CSS3 + ES6+ Modules（`<script type="module">`），不依赖打包构建步骤即可直接打开运行；第三方库优先零依赖或使用浏览器可直接加载的本地 `vendor/` 单文件 / 稳定 ESM CDN。
+3. **独立子目录 + 严格相对路径**：每个作品独占一个独立子目录，入口固定为 `index.html`；所有静态资源、Manifest 与 Service Worker 均使用 `./` 或 `../` 相对路径，避免写死 `/...` 根路径；文件名严格区分大小写（Linux 托管环境），并保留根目录 `.nojekyll` 关闭 Jekyll 构建。
+4. **纯前端路由**：多视图切换或房间分享链接优先使用 Hash 路由（如 `#room=XXXX`）或查询参数（`?mode=...`），避免依赖服务端重写导致刷新 404。
+5. **HTTPS 安全上下文与缓存控制**：所有外链资源和请求必须使用 `https://` 或 `wss://`，充分利用 HTTPS 下的摄像头（`getUserMedia`）、PWA 安装、全屏与 Wake Lock 等原生能力；资源迭代时同步更新版本参数（如 `?v=92`）或 Service Worker 缓存名称。
+6. **公开安全边界与体量克制**：仓库完全公开，严禁硬编码任何私有 API Key、Token 或敏感凭证；优先采用 SVG、Canvas 绘制、WebAudio 合成等轻量化方案控制文件体积。
+
 ## 🎯 应用列表
 
 ### 📱 PWA 应用
@@ -31,9 +50,15 @@
 
 ```text
 ├── .nojekyll                   # GitHub Pages 静态资源直出标识
-├── index.html                  # 门户首页（PWA + 小游戏卡片导航）
+├── AGENTS.md                   # AI 编程助手自动加载的仓库前提与规范
+├── CLAUDE.md                   # AGENTS.md 引用指针（兼容多模型读取）
+├── index.html                  # 门户首页（Orbital Titanium 交互展示入口）
 ├── package.json                # Node 原生单元测试入口（npm test）
 ├── README.md
+├── css/
+│   └── portal.css              # 门户首页样式系统
+├── js/
+│   └── portal.js               # 首页战术地图 Canvas 与取景器交互预览脚本
 ├── camera-pwa/                 # 摄像头 PWA 应用
 │   ├── index.html
 │   ├── manifest.webmanifest
@@ -45,7 +70,7 @@
 │   └── icons/
 └── games/                      # 网页小游戏集合（每个游戏一个子目录）
     ├── README.md
-    └── star-core-arena/        # 星核竞技场（v85 ES Modules）
+    └── star-core-arena/        # 星核竞技场（v92 ES Modules）
         ├── index.html
         ├── manifest.webmanifest
         ├── README.md
@@ -69,12 +94,12 @@ python3 -m http.server 8765
 npm test
 ```
 
-## 📝 新增小游戏
+## 📝 新增应用或小游戏
 
-1. 在 `games/` 下新建 `<英文短名>/` 目录，放入 `index.html` 及相关资源；
-2. 资源全部使用相对路径（`./`、`../`），避免写死根路径；
-3. 在根 `index.html` 的「🎮 网页小游戏」分区添加卡片；
-4. 提交推送到 `main`，GitHub Pages 自动部署。
+1. **工具类 PWA / 创意演示**：在仓库根目录新建 `<英文短名>/`；**网页小游戏**：在 `games/` 下新建 `<英文短名>/`，放入 `index.html` 及相关静态资源；
+2. 遵循上文「GitHub Pages 直接运行规范」（零构建 ES6+、无后端依赖、全相对路径、`https://` 外链、公开无密钥）；
+3. 在根 `index.html` 的作品展示区添加对应展区入口，并同步更新 `README.md`（游戏类同时更新 `games/README.md`）；
+4. 运行 `npm test` 验证通过后提交推送到 `main`，GitHub Pages 自动部署。
 
 ## 🛠️ 技术栈
 
