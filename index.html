@@ -1,134 +1,239 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <meta name="theme-color" content="#070c14">
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2338bdf8'/%3E%3Cstop offset='1' stop-color='%23e2a84b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%23070c14'/%3E%3Cpolygon points='32,10 50,21 50,43 32,54 14,43 14,21' fill='none' stroke='url(%23g)' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23e2a84b'/%3E%3C/svg%3E" type="image/svg+xml">
-    <title>Web 应用集合 · PWA 与网页小游戏</title>
-    <style>
-        :root{--bg:#070c14;--bg-elev:#0c1422;--panel:#101929;--panel-2:#131f33;--border:rgba(148,163,184,0.2);--cyan:#38bdf8;--brass:#e2a84b;--text:#e2e8f0;--muted:#94a3b8}
-        *{margin:0;padding:0;box-sizing:border-box}
-        body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI','PingFang SC','Microsoft YaHei',sans-serif;background:radial-gradient(ellipse at 72% 10%,rgba(56,189,248,0.09),transparent 52%),radial-gradient(ellipse at 20% 85%,rgba(226,168,75,0.06),transparent 48%),var(--bg);min-height:100vh;color:var(--text)}
-        .container{max-width:1160px;margin:0 auto;padding:48px 20px}
-        header{text-align:center;margin-bottom:52px}
-        .portal-eyebrow{font-size:12px;font-weight:700;letter-spacing:.18em;text-transform:uppercase;color:var(--brass);margin-bottom:10px}
-        h1{font-size:clamp(2rem,4vw,2.9rem);font-weight:850;letter-spacing:-.02em;margin-bottom:14px;color:#f8fafc}
-        header p{font-size:1.1rem;color:var(--muted);max-width:620px;margin:0 auto;line-height:1.6}
-        .section{margin-bottom:52px}
-        .section-title{color:#f1f5f9;font-size:1.35rem;font-weight:800;margin-bottom:20px;display:flex;align-items:center;gap:10px;padding-bottom:10px;border-bottom:1px solid rgba(148,163,184,0.16)}
-        .section-bar{width:4px;height:18px;border-radius:2px;background:var(--cyan)}
-        .section-bar.brass{background:var(--brass)}
-        .apps-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(310px,1fr));gap:24px}
-        .app-card{position:relative;background:linear-gradient(175deg,var(--panel),#0a121f);border:1px solid var(--border);border-radius:16px;padding:28px;box-shadow:0 16px 40px rgba(0,0,0,0.42),inset 0 1px rgba(255,255,255,0.05);transition:transform .2s ease,border-color .2s ease,box-shadow .2s ease;text-decoration:none;color:inherit;display:flex;flex-direction:column}
-        .app-card:hover{transform:translateY(-4px);border-color:rgba(56,189,248,0.52);box-shadow:0 24px 52px rgba(0,0,0,0.55)}
-        .app-card.featured{border-color:rgba(226,168,75,0.34)}
-        .app-card.featured:hover{border-color:var(--brass)}
-        .app-icon{width:64px;height:64px;background:linear-gradient(135deg,rgba(56,189,248,0.14),rgba(16,25,41,0.95));border:1px solid rgba(56,189,248,0.34);border-radius:14px;display:flex;align-items:center;justify-content:center;margin-bottom:18px;color:var(--cyan)}
-        .app-card.featured .app-icon{background:linear-gradient(135deg,rgba(226,168,75,0.18),rgba(16,25,41,0.95));border-color:rgba(226,168,75,0.45);color:var(--brass)}
-        .app-icon svg{width:34px;height:34px;display:block}
-        .app-title{font-size:1.32rem;font-weight:750;margin-bottom:10px;color:#f8fafc}
-        .app-description{color:var(--muted);line-height:1.6;margin-bottom:16px;font-size:.96rem}
-        .app-features{list-style:none;margin-bottom:18px}
-        .app-features li{color:#cbd5e1;margin-bottom:6px;padding-left:18px;position:relative;font-size:.9rem}
-        .app-features li:before{content:"";position:absolute;left:0;top:7px;width:6px;height:6px;border-radius:50%;background:var(--cyan)}
-        .app-card.featured .app-features li:before{background:var(--brass)}
-        .app-tags{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:16px}
-        .app-tags span{font-size:.74rem;font-weight:700;background:rgba(56,189,248,0.12);border:1px solid rgba(56,189,248,0.28);color:#bae6fd;padding:3px 10px;border-radius:999px}
-        .app-card.featured .app-tags span{background:rgba(226,168,75,0.12);border-color:rgba(226,168,75,0.34);color:#fde68a}
-        .app-link{display:inline-flex;align-items:center;gap:6px;align-self:flex-start;margin-top:auto;background:linear-gradient(110deg,#38bdf8,#0284c7);color:#06111e;padding:10px 20px;border-radius:10px;text-decoration:none;font-weight:800;font-size:.9rem;transition:filter .15s ease,transform .15s ease}
-        .app-card.featured .app-link{background:linear-gradient(110deg,#eec06b,#d08c27);color:#101318}
-        .app-card:hover .app-link{filter:brightness(1.08);transform:translateX(2px)}
-        .disabled{opacity:0.55;cursor:default;pointer-events:none}
-        .disabled .app-link{background:rgba(148,163,184,0.16);color:var(--muted);border:1px solid var(--border)}
-        footer{text-align:center;color:var(--muted);padding-top:24px;border-top:1px solid rgba(148,163,184,0.14);font-size:.9rem}
-        footer a{color:var(--cyan);text-decoration:none}
-        footer a:hover{text-decoration:underline}
-        @media (max-width:768px){.container{padding:28px 15px}.apps-grid{grid-template-columns:1fr;gap:18px}.section-title{font-size:1.2rem}}
-    </style>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#060b12" />
+  <title>Web 应用与游戏工坊 · PWA 与 5v5 网页竞技</title>
+  <meta name="description" content="零构建原生 ES6+ 网页作品集：包含 5v5 实时 MOBA 竞技《星核竞技场》与支持非镜像取景和离线安装的《摄像头 PWA》。打开浏览器即可体验。" />
+  <meta property="og:type" content="website" />
+  <meta property="og:locale" content="zh_CN" />
+  <meta property="og:title" content="Web 应用与游戏工坊 · PWA 与 5v5 网页竞技" />
+  <meta property="og:description" content="零构建原生 ES6+ 网页应用与 5v5 实时竞技游戏，支持交互预览、离线安装与桌面/移动端适配。" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2338bdf8'/%3E%3Cstop offset='1' stop-color='%23e2a84b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%23060b12'/%3E%3Cpolygon points='32,10 50,21 50,43 32,54 14,43 14,21' fill='none' stroke='url(%23g)' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23e2a84b'/%3E%3C/svg%3E" type="image/svg+xml" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" media="print" onload="this.media='all'" />
+  <noscript>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" />
+  </noscript>
+  <link rel="stylesheet" href="./css/portal.css" />
 </head>
 <body>
-    <div class="container">
-        <header>
-            <div class="portal-eyebrow">Orbital Titanium Portal · PWA &amp; Arcade</div>
-            <h1>Web 应用与游戏工坊</h1>
-            <p>零构建原生 ES6+ 网页应用与 5v5 实时竞技游戏，打开浏览器即玩，支持离线安装</p>
-        </header>
-
-        <section class="section">
-            <h2 class="section-title"><span class="section-bar" aria-hidden="true"></span>PWA 效率工具</h2>
-            <div class="apps-grid">
-                <a href="camera-pwa/" class="app-card">
-                    <div class="app-icon" aria-hidden="true">
-                        <svg viewBox="0 0 32 32" fill="none">
-                            <rect x="4" y="8" width="24" height="17" rx="3.5" stroke="currentColor" stroke-width="2"/>
-                            <path d="M11 8l2-3h6l2 3" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
-                            <circle cx="16" cy="16.5" r="4.5" stroke="currentColor" stroke-width="2"/>
-                            <circle cx="23.5" cy="12" r="1.2" fill="currentColor"/>
-                        </svg>
-                    </div>
-                    <h3 class="app-title">摄像头 PWA</h3>
-                    <p class="app-description">调用设备摄像头并显示非镜像真实视角，支持安装到主屏幕与离线使用。</p>
-                    <ul class="app-features">
-                        <li>非镜像真实视角显示</li>
-                        <li>响应式设计，支持移动端</li>
-                        <li>完善权限管理与错误恢复</li>
-                        <li>PWA 可安装、支持离线运行</li>
-                    </ul>
-                    <span class="app-link">立即体验 →</span>
-                </a>
-                <div class="app-card disabled">
-                    <div class="app-icon" aria-hidden="true">
-                        <svg viewBox="0 0 32 32" fill="none">
-                            <polygon points="16,4 27,10.5 27,21.5 16,28 5,21.5 5,10.5" stroke="currentColor" stroke-width="2" stroke-dasharray="4 3"/>
-                            <circle cx="16" cy="16" r="3" fill="currentColor"/>
-                        </svg>
-                    </div>
-                    <h3 class="app-title">更多 PWA 工具</h3>
-                    <p class="app-description">更多高可用 PWA 实用工具正在打磨中，敬请期待。</p>
-                    <span class="app-link">即将推出</span>
-                </div>
-            </div>
-        </section>
-
-        <section class="section">
-            <h2 class="section-title"><span class="section-bar brass" aria-hidden="true"></span>网页竞技游戏</h2>
-            <div class="apps-grid">
-                <a href="games/star-core-arena/" class="app-card featured">
-                    <div class="app-icon" aria-hidden="true">
-                        <svg viewBox="0 0 32 32" fill="none">
-                            <polygon points="16,2.5 28,9.5 28,22.5 16,29.5 4,22.5 4,9.5" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"/>
-                            <polygon points="16,8 23,12 23,20 16,24 9,20 9,12" fill="rgba(56,189,248,0.18)" stroke="#38bdf8" stroke-width="1.6"/>
-                            <circle cx="16" cy="16" r="3.2" fill="currentColor"/>
-                        </svg>
-                    </div>
-                    <h3 class="app-title">星核竞技场 · 5v5 峡谷攻防</h3>
-                    <p class="app-description">10 位五大职业机甲英雄 5v5 对称方阵峡谷攻防：护塔推晶、泉水复活、蓝红 Buff 与暴君主宰、穿墙弹道与越墙位移博弈，支持单人 AI 与 2–10 人实时联机。</p>
-                    <div class="app-tags"><span>ES6 Canvas</span><span>5v5 峡谷推晶</span><span>Buff/Boss</span><span>WebRTC 联机</span></div>
-                    <ul class="app-features">
-                        <li>2800×2800 对称方阵地图 · 泉水重构复活 · 攻陷基地获胜</li>
-                        <li>14 座墙体掩体 · 穿墙弹道/越墙技能 · 蓝红Buff/暴君主宰</li>
-                        <li>PC 键鼠双摇杆 / 手机横屏指向轮盘即开即玩</li>
-                    </ul>
-                    <span class="app-link">进入竞技场 →</span>
-                </a>
-                <div class="app-card disabled">
-                    <div class="app-icon" aria-hidden="true">
-                        <svg viewBox="0 0 32 32" fill="none">
-                            <circle cx="16" cy="16" r="11" stroke="currentColor" stroke-width="2" stroke-dasharray="5 3"/>
-                            <circle cx="16" cy="16" r="3.5" stroke="currentColor" stroke-width="2"/>
-                        </svg>
-                    </div>
-                    <h3 class="app-title">更多小游戏</h3>
-                    <p class="app-description">更多网页竞技与策略作品正在整理中，敬请期待。</p>
-                    <span class="app-link">即将推出</span>
-                </div>
-            </div>
-        </section>
-
-        <footer>
-            <p>© 2026 Web 应用集合 · <a href="https://github.com/jacen789">GitHub</a></p>
-        </footer>
+  <header class="site-nav">
+    <div class="nav-inner">
+      <a href="#top" class="nav-brand" id="nav-brand">
+        <span class="nav-brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 32 32" fill="none">
+            <polygon points="16,2.5 28,9.5 28,22.5 16,29.5 4,22.5 4,9.5" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+            <polygon points="16,8.5 22.5,12.2 22.5,19.8 16,23.5 9.5,19.8 9.5,12.2" fill="rgba(56,189,248,0.16)" stroke="#38bdf8" stroke-width="1.5" />
+            <circle cx="16" cy="16" r="2.8" fill="currentColor" />
+          </svg>
+        </span>
+        <span>jacen789</span>
+        <span class="nav-brand-sub">WEB WORKSHOP</span>
+      </a>
+      <nav class="nav-links" aria-label="主导航">
+        <a href="#star-core-arena" class="nav-link" id="nav-arena">星核竞技场</a>
+        <a href="#camera-pwa" class="nav-link" id="nav-camera">摄像头 PWA</a>
+        <a href="#engineering" class="nav-link nav-link--craft" id="nav-craft">工程特性</a>
+        <a href="https://github.com/jacen789/jacen789.github.io" target="_blank" rel="noopener noreferrer" class="nav-link nav-link--ext" id="nav-github">GitHub ↗</a>
+      </nav>
     </div>
+  </header>
+
+  <main class="page-shell" id="top">
+    <section class="hero" aria-labelledby="portal-heading">
+      <div class="hero-copy">
+        <p class="hero-kicker">NATIVE ES6+ · ZERO-BUILD · GITHUB PAGES</p>
+        <h1 id="portal-heading">Web 应用与游戏工坊</h1>
+        <p class="hero-lead">纯原生前端工程打造的 5v5 实时机甲竞技游戏与离线可用 PWA 工具，无需安装客户端或构建打包，打开浏览器即刻运行。</p>
+      </div>
+      <div class="hero-meta">
+        <strong>2 个在线作品 · 即开即玩</strong>
+        <span>HTML5 · Canvas 2D · WebRTC · PWA</span>
+      </div>
+    </section>
+
+    <section class="showcase-stack" aria-label="精选作品展示">
+      <!-- 01: Star Core Arena -->
+      <article class="showcase-card showcase-card--arena" id="star-core-arena">
+        <div class="card-stage">
+          <div class="arena-canvas-wrap">
+            <canvas id="arena-preview-canvas" width="420" height="420" aria-label="星核竞技场 2800×2800 对称方阵峡谷实时战术沙盘"></canvas>
+          </div>
+          <div class="stage-toolbar">
+            <div class="mode-switch" role="group" aria-label="战术地图视图模式">
+              <button type="button" class="mode-btn" id="arena-mode-tactical" aria-pressed="true">全景战局</button>
+              <button type="button" class="mode-btn" id="arena-mode-objectives" aria-pressed="false">野区目标</button>
+              <button type="button" class="mode-btn" id="arena-mode-lanes" aria-pressed="false">攻防路线</button>
+            </div>
+            <span class="stage-caption" id="arena-stage-caption">2800×2800 · 5V5 实时推演</span>
+          </div>
+        </div>
+
+        <div class="card-content">
+          <p class="card-eyebrow">01 / 网页竞技游戏 · v92</p>
+          <h2 class="card-title">
+            <a href="games/star-core-arena/" class="title-link">星核竞技场 · 5v5 峡谷攻防</a>
+          </h2>
+          <p class="card-desc">10 位五大职业机甲英雄在 2800×2800 对称方阵峡谷展开 5v5 攻防对决：护卫中路守护塔、争夺双 Buff 与暴君主宰、利用穿墙弹道与越墙位移攻陷敌方基地水晶。</p>
+
+          <div class="spec-strip" aria-label="游戏核心规格">
+            <div class="spec-item">
+              <span class="spec-label">地图规模</span>
+              <span class="spec-value">2800×2800</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-label">对战模式</span>
+              <span class="spec-value">5v5 · 2–10人联机</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-label">引擎架构</span>
+              <span class="spec-value">ES6 Canvas · WebRTC</span>
+            </div>
+          </div>
+
+          <ul class="feature-list">
+            <li>泉水极速回血净化与阵亡计时复活，守护塔存活时为基地水晶提供护盾减伤</li>
+            <li>14 座对称胶囊墙体与 6 片战术草丛，按英雄职业精细区分穿墙弹道与越墙突进</li>
+            <li>支持单人 AI 托管、2–10 人二维码免服务器开黑，桌面键鼠双摇杆与手机横屏自适应</li>
+          </ul>
+
+          <div class="card-actions">
+            <a href="games/star-core-arena/" class="btn-primary btn-primary--brass" id="arena-launch-btn">
+              <span>进入竞技场</span>
+              <span class="btn-arrow" aria-hidden="true">→</span>
+            </a>
+            <a href="https://github.com/jacen789/jacen789.github.io/tree/main/games/star-core-arena" target="_blank" rel="noopener noreferrer" class="btn-ghost" id="arena-readme-link">查看源码与架构 ↗</a>
+          </div>
+        </div>
+      </article>
+
+      <!-- 02: Camera PWA -->
+      <article class="showcase-card showcase-card--camera" id="camera-pwa">
+        <div class="card-content">
+          <p class="card-eyebrow">02 / PWA 效率工具 · OFFLINE READY</p>
+          <h2 class="card-title">
+            <a href="camera-pwa/" class="title-link">摄像头 PWA · 非镜像真实取景</a>
+          </h2>
+          <p class="card-desc">默认还原他人眼中真实方向而非普通自拍镜像的浏览器相机工具。点击取景器下方的切换按钮，即可直观对比「非镜像真实视角」与「镜像水平翻转」的差异。</p>
+
+          <div class="spec-strip" aria-label="应用核心规格">
+            <div class="spec-item">
+              <span class="spec-label">默认视角</span>
+              <span class="spec-value">非镜像实景</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-label">取景规格</span>
+              <span class="spec-value">1280×720 HD</span>
+            </div>
+            <div class="spec-item">
+              <span class="spec-label">离线能力</span>
+              <span class="spec-value">PWA 可安装</span>
+            </div>
+          </div>
+
+          <ul class="feature-list">
+            <li>默认输出非镜像实景画面，支持一键切换镜像视角与一键快门本地拍照下载</li>
+            <li>完善的浏览器媒体权限提示、播放异常保护与页面退出自动释放硬件资源</li>
+            <li>内置 Web App Manifest 与 Service Worker 缓存，支持安装至桌面或手机主屏幕</li>
+          </ul>
+
+          <div class="card-actions">
+            <a href="camera-pwa/" class="btn-primary btn-primary--cyan" id="camera-launch-btn">
+              <span>启动摄像头</span>
+              <span class="btn-arrow" aria-hidden="true">→</span>
+            </a>
+            <a href="https://github.com/jacen789/jacen789.github.io/tree/main/camera-pwa" target="_blank" rel="noopener noreferrer" class="btn-ghost" id="camera-source-link">查看源码 ↗</a>
+          </div>
+        </div>
+
+        <div class="card-stage">
+          <div class="viewfinder" aria-label="摄像头非镜像取景器交互演示">
+            <span class="vf-corner vf-corner--tl" aria-hidden="true"></span>
+            <span class="vf-corner vf-corner--tr" aria-hidden="true"></span>
+            <span class="vf-corner vf-corner--bl" aria-hidden="true"></span>
+            <span class="vf-corner vf-corner--br" aria-hidden="true"></span>
+            <span class="vf-crosshair" aria-hidden="true"></span>
+
+            <div class="vf-hud">
+              <span class="vf-spec">
+                <span class="vf-dot" aria-hidden="true"></span>
+                <span id="camera-vf-spec">1280×720 · REAL VIEW</span>
+              </span>
+              <span class="vf-badge" id="camera-mode-badge">真实视角 · 非镜像</span>
+            </div>
+
+            <div class="camera-subject" id="camera-subject">
+              <div class="subject-axis">
+                <span>L ◀ 左侧</span>
+                <span>▶ 右侧 R</span>
+              </div>
+              <div class="subject-glyph">
+                <svg viewBox="0 0 44 44" fill="none" aria-hidden="true">
+                  <rect x="3" y="9" width="38" height="26" rx="6" stroke="#38bdf8" stroke-width="2" />
+                  <circle cx="20" cy="22" r="7" stroke="#7dd3fc" stroke-width="2" />
+                  <circle cx="33.5" cy="15.5" r="2" fill="#e2a84b" />
+                  <path d="M9 17h4v10H9z" fill="rgba(56,189,248,0.28)" />
+                </svg>
+                <div class="subject-wordmark">
+                  <strong>REAL</strong>
+                  <span>文字与左右保持真实</span>
+                </div>
+              </div>
+              <div class="subject-ruler" aria-hidden="true"></div>
+            </div>
+
+            <div class="camera-flash" id="camera-flash" aria-hidden="true"></div>
+            <div class="camera-toast" id="camera-toast" role="status" aria-live="polite"></div>
+          </div>
+
+          <div class="stage-toolbar">
+            <div class="camera-actions-group">
+              <button type="button" class="tool-btn" id="camera-mirror-toggle" aria-pressed="false">切换镜像</button>
+              <button type="button" class="tool-btn tool-btn--shutter" id="camera-shutter-demo">模拟拍照</button>
+            </div>
+            <span class="stage-caption">取景方向实时交互预览</span>
+          </div>
+        </div>
+      </article>
+    </section>
+
+    <section class="craft-section" id="engineering" aria-labelledby="craft-heading">
+      <div class="section-head">
+        <p class="section-kicker">ENGINEERING PRINCIPLES</p>
+        <h2 id="craft-heading">工程架构与技术底座</h2>
+      </div>
+      <div class="craft-grid">
+        <div class="craft-item">
+          <span class="craft-index">01</span>
+          <h3>零构建原生直出</h3>
+          <p>全部项目采用标准 HTML5、CSS3 与原生 ES Modules 编写，不依赖前端打包编译链路，仓库静态文件直接发布即可稳定运行。</p>
+        </div>
+        <div class="craft-item">
+          <span class="craft-index">02</span>
+          <h3>无服务器轻量体验</h3>
+          <p>《星核竞技场》内置 PeerJS WebRTC 二进制同步协议与离线二维码房间，《摄像头 PWA》全程本地处理媒体流，兼顾响应与隐私。</p>
+        </div>
+        <div class="craft-item">
+          <span class="craft-index">03</span>
+          <h3>跨端触控与测试保障</h3>
+          <p>桌面键鼠双摇杆与移动端横屏触控统一适配，配合 43 项 Node 原生 ESM 自动化单元测试持续验证物理引擎、联机与页面规范。</p>
+        </div>
+      </div>
+    </section>
+
+    <footer class="site-footer">
+      <p>© 2026 jacen789 · Web 应用与游戏工坊</p>
+      <div class="footer-links">
+        <a href="games/star-core-arena/">星核竞技场</a>
+        <a href="camera-pwa/">摄像头 PWA</a>
+        <a href="https://github.com/jacen789/jacen789.github.io" target="_blank" rel="noopener noreferrer">GitHub 仓库</a>
+      </div>
+    </footer>
+  </main>
+
+  <script type="module" src="./js/portal.js"></script>
 </body>
 </html>
