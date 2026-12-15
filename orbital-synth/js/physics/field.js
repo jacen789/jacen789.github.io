@@ -51,8 +51,8 @@ export function computeEquipotentialContours(bodies, bounds, opts = {}) {
   const {
     G = DEFAULT_G,
     softening = DEFAULT_SOFTENING,
-    cols = 48,
-    rows = 32,
+    cols = 64,
+    rows = 40,
     levels = 7,
   } = opts;
 
@@ -65,7 +65,7 @@ export function computeEquipotentialContours(bodies, bounds, opts = {}) {
   const ny = rows + 1;
   const cellW = width / cols;
   const cellH = height / rows;
-  const eps2 = Math.max(196, softening * softening * 48);
+  const eps2 = Math.max(420, softening * softening * 96);
 
   let maxMass = 10;
   for (const b of bodies) {

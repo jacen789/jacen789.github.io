@@ -12,7 +12,7 @@ import {
   stepStrings,
 } from './strings.js';
 
-const MAX_TRAIL_POINTS = 160;
+const MAX_TRAIL_POINTS = 180;
 const MAX_HISTORY = 35;
 const MAX_ENERGY_HISTORY = 96;
 
@@ -175,7 +175,7 @@ export class OrbitalWorld {
       this.addString(str, { recordUndo: false });
     }
 
-    this._prewarmTrails(36, 1 / 60);
+    this._prewarmTrails(72, 1 / 60);
     this.resetEnergyBaseline();
     return preset;
   }

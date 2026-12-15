@@ -13,8 +13,8 @@ function createStarfield(count = 150) {
     stars.push({
       nx: rand() * 2 - 1,
       ny: rand() * 2 - 1,
-      r: 0.55 + rand() * 1.35,
-      alpha: 0.14 + rand() * 0.44,
+      r: 0.45 + rand() * 0.7,
+      alpha: 0.08 + rand() * 0.22,
       depth: 0.035 + rand() * 0.12,
       tint: tints[i % tints.length],
     });
@@ -100,9 +100,9 @@ export class OrbitalRenderer {
    */
   fitToWorld(bodies, strings, zoomOverride = null, insets = null) {
     const pad = {
-      top: insets?.top ?? 76,
+      top: insets?.top ?? 64,
       right: insets?.right ?? 24,
-      bottom: insets?.bottom ?? 92,
+      bottom: insets?.bottom ?? 84,
       left: insets?.left ?? 24,
     };
     const usableW = Math.max(200, this.width - pad.left - pad.right);
@@ -119,16 +119,35 @@ export class OrbitalRenderer {
       return;
     }
 
+    let totalM = 0;
+    let cx = 0;
+    let cy = 0;
+    for (const b of bodies) {
+      totalM += b.mass;
+      cx += b.mass * b.x;
+      cy += b.mass * b.y;
+    }
+    const comX = totalM > 0 ? cx / totalM : 0;
+    const comY = totalM > 0 ? cy / totalM : 0;
+
     let minX = Infinity;
     let maxX = -Infinity;
     let minY = Infinity;
     let maxY = -Infinity;
 
     for (const b of bodies) {
-      minX = Math.min(minX, b.x - b.r - 45);
-      maxX = Math.max(maxX, b.x + b.r + 45);
-      minY = Math.min(minY, b.y - b.r - 45);
-      maxY = Math.max(maxY, b.y + b.r + 45);
+      const rPad = b.r + 45;
+      minX = Math.min(minX, b.x - rPad);
+      maxX = Math.max(maxX, b.x + rPad);
+      minY = Math.min(minY, b.y - rPad);
+      maxY = Math.max(maxY, b.y + rPad);
+      const orbitR = Math.hypot(b.x - comX, b.y - comY);
+      if (!b.fixed && orbitR > 20 && orbitR < 650) {
+        minX = Math.min(minX, comX - orbitR - rPad);
+        maxX = Math.max(maxX, comX + orbitR + rPad);
+        minY = Math.min(minY, comY - orbitR - rPad);
+        maxY = Math.max(maxY, comY + orbitR + rPad);
+      }
     }
     for (const s of strings || []) {
       minX = Math.min(minX, s.x1 - 30, s.x2 - 30);
@@ -250,8 +269,8 @@ export class OrbitalRenderer {
     const levels = computeEquipotentialContours(world.bodies, bounds, {
       G: world.G,
       softening: world.softening,
-      cols: 44,
-      rows: 28,
+      cols: 60,
+      rows: 38,
       levels: 7,
     });
 
@@ -339,15 +358,16 @@ export class OrbitalRenderer {
       const nx = -dy / len;
       const ny = dx / len;
       const isHovered = hoveredStrId === str.id;
+      const isTuning = hoveredPin && hoveredPin.string?.id === str.id;
 
       ctx.save();
       // Additive vibrating bloom
-      if (str.glow > 0.03 || str.vibration > 0.02 || isHovered) {
+      if (str.glow > 0.03 || str.vibration > 0.02 || isHovered || isTuning) {
         ctx.save();
         ctx.globalCompositeOperation = 'lighter';
         ctx.strokeStyle = str.color;
-        ctx.globalAlpha = isHovered ? 0.45 : Math.min(0.65, 0.2 + str.glow * 0.48);
-        ctx.lineWidth = (4.2 + str.glow * 5.2 + (isHovered ? 2.5 : 0)) * invZoom;
+        ctx.globalAlpha = isHovered || isTuning ? 0.45 : Math.min(0.65, 0.2 + str.glow * 0.48);
+        ctx.lineWidth = (4.2 + str.glow * 5.2 + (isHovered || isTuning ? 2.5 : 0)) * invZoom;
         ctx.lineCap = 'round';
         ctx.beginPath();
         const segs = 26;
@@ -364,9 +384,9 @@ export class OrbitalRenderer {
       }
 
       // Crisp core filament with 3-mode Fourier displacement
-      ctx.globalAlpha = isHovered ? 0.96 : 0.6 + str.glow * 0.4;
+      ctx.globalAlpha = isHovered || isTuning ? 0.96 : 0.56 + str.glow * 0.44;
       ctx.strokeStyle = str.glow > 0.35 ? '#fef3c7' : str.color;
-      ctx.lineWidth = (1.6 + str.glow * 1.15 + (isHovered ? 0.7 : 0)) * invZoom;
+      ctx.lineWidth = (1.5 + str.glow * 1.15 + (isHovered || isTuning ? 0.7 : 0)) * invZoom;
       ctx.lineCap = 'round';
       ctx.beginPath();
       const segs = str.vibration > 0.005 ? 28 : 2;
@@ -380,9 +400,9 @@ export class OrbitalRenderer {
       }
       ctx.stroke();
 
-      // Anchor pins with interactive grab ring when hovered/tuned
-      ctx.globalAlpha = 0.94;
-      const pinR = 4.3 * invZoom;
+      // Sleek anchor pins with brass tuning ring when hovered/tuned
+      ctx.globalAlpha = 0.92;
+      const pinR = 3.4 * invZoom;
       const ends = [
         { key: 'a', x: str.x1, y: str.y1 },
         { key: 'b', x: str.x2, y: str.y2 },
@@ -393,35 +413,38 @@ export class OrbitalRenderer {
           ctx.strokeStyle = '#fde68a';
           ctx.lineWidth = 1.6 * invZoom;
           ctx.beginPath();
-          ctx.arc(ep.x, ep.y, pinR + 4.5 * invZoom, 0, Math.PI * 2);
+          ctx.arc(ep.x, ep.y, pinR + 4.8 * invZoom, 0, Math.PI * 2);
           ctx.stroke();
         }
         ctx.fillStyle = '#070e18';
         ctx.strokeStyle = pinActive ? '#fde68a' : str.color;
-        ctx.lineWidth = 1.7 * invZoom;
+        ctx.lineWidth = 1.5 * invZoom;
         ctx.beginPath();
         ctx.arc(ep.x, ep.y, pinR, 0, Math.PI * 2);
         ctx.fill();
         ctx.stroke();
       }
 
-      // Note badge near midpoint
-      const noteInfo = synth ? synth.noteForStringLength(len) : null;
-      const label = noteInfo
-        ? isHovered
-          ? `${noteInfo.label} · ${Math.round(noteInfo.freq)}Hz`
-          : noteInfo.label
-        : str.lastNote;
-      if (label) {
-        const midDisp = evalStringDisplacement(str, 0.5);
-        const mx = (str.x1 + str.x2) * 0.5 + nx * (midDisp + 13 * invZoom);
-        const my = (str.y1 + str.y2) * 0.5 + ny * (midDisp + 13 * invZoom);
-        ctx.globalAlpha = isHovered ? 0.95 : 0.4 + str.glow * 0.6;
-        ctx.font = `700 ${Math.round((isHovered ? 11.5 : 10.5) * invZoom)}px "JetBrains Mono", monospace`;
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = isHovered || str.glow > 0.3 ? '#fde68a' : '#94a3b8';
-        ctx.fillText(label, mx, my);
+      // Show note badge ONLY on hover, tuning, or post-pluck resonance glow (zero static clutter)
+      const showLabel = isHovered || isTuning || (str.glow >= 0.08 && str.glow < 0.72);
+      if (showLabel) {
+        const noteInfo = synth ? synth.noteForStringLength(len) : null;
+        const label = noteInfo
+          ? isHovered || isTuning
+            ? `${noteInfo.label} · ${Math.round(noteInfo.freq)}Hz`
+            : noteInfo.label
+          : str.lastNote;
+        if (label) {
+          const midDisp = evalStringDisplacement(str, 0.5);
+          const mx = (str.x1 + str.x2) * 0.5 + nx * (midDisp + 13 * invZoom);
+          const my = (str.y1 + str.y2) * 0.5 + ny * (midDisp + 13 * invZoom);
+          ctx.globalAlpha = isHovered || isTuning ? 0.95 : Math.min(0.85, str.glow * 1.15);
+          ctx.font = `700 ${Math.round((isHovered || isTuning ? 11.5 : 10.5) * invZoom)}px "JetBrains Mono", monospace`;
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#fde68a';
+          ctx.fillText(label, mx, my);
+        }
       }
       ctx.restore();
     }

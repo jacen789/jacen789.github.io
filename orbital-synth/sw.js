@@ -1,12 +1,12 @@
-const CACHE_NAME = 'orbital-synth-v2';
+const CACHE_NAME = 'orbital-synth-v3';
 
 const ASSETS = [
   './',
   './index.html',
   './manifest.webmanifest',
   './icons/icon.svg',
-  './css/orbital-synth.css?v=2',
-  './js/main.js?v=2',
+  './css/orbital-synth.css?v=3',
+  './js/main.js?v=3',
   './js/physics/integrator.js',
   './js/physics/strings.js',
   './js/physics/field.js',

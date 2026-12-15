@@ -207,14 +207,16 @@
           <div class="orbital-canvas-wrap">
             <canvas id="orbital-preview-canvas" width="460" height="320" aria-label="星轨共鸣四阶辛积分引力与宇宙星弦实时互动沙盘"></canvas>
           </div>
-          <div class="stage-toolbar">
+          <div class="stage-toolbar stage-toolbar--orbital">
             <div class="mode-switch mode-switch--orbital" role="group" aria-label="引力预设模式">
               <button type="button" class="mode-btn" id="orbital-mode-laplace" aria-pressed="true">拉普拉斯谐波</button>
               <button type="button" class="mode-btn" id="orbital-mode-figure8" aria-pressed="false">三体八字舞</button>
               <button type="button" class="mode-btn" id="orbital-mode-binary" aria-pressed="false">双星共鸣</button>
             </div>
-            <button type="button" class="tool-btn tool-btn--shutter" id="orbital-launch-comet">发射彗星</button>
-            <span class="stage-caption" id="orbital-stage-caption">点击沙盘投放彗星 · 4阶辛积分</span>
+            <div class="stage-meta-row">
+              <button type="button" class="tool-btn tool-btn--shutter" id="orbital-launch-comet">发射彗星</button>
+              <span class="stage-caption" id="orbital-stage-caption">点击沙盘投放彗星 · 4阶辛积分</span>
+            </div>
           </div>
         </div>
 

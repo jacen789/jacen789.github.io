@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#060b12" />
+  <meta name="theme-color" content="#050a12" />
   <title>星轨共鸣 · Orbital Synth — 辛积分引力物理与 WebAudio 声景合成</title>
-  <meta name="description" content="零构建纯前端四阶辛积分 N 体引力沙盘与 WebAudio 星弦合成器：拖拽发射星体并实时预测轨道、实时调音宇宙星弦、探索等势面与时间可逆物理。" />
+  <meta name="description" content="零构建纯前端四阶辛积分 N 体引力沙盘与 WebAudio 星弦合成器：纯粹直觉操控、实时轨道预测、驻波调音与时间反演。" />
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -14,77 +14,88 @@
   <noscript>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" />
   </noscript>
-  <link rel="stylesheet" href="./css/orbital-synth.css?v=2" />
+  <link rel="stylesheet" href="./css/orbital-synth.css?v=3" />
 </head>
 <body>
   <canvas id="orbital-canvas" aria-label="星轨共鸣引力模拟与星弦交互画布"></canvas>
 
-  <!-- Floating Top Bar -->
-  <header class="os-topbar">
-    <div class="os-brand-group">
-      <a href="../index.html" class="os-back-link" id="btn-back-portal" title="返回 Web 工坊首页">← 工坊</a>
-      <div class="os-brand">
-        <span class="os-brand-dot" aria-hidden="true"></span>
-        <h1 class="os-brand-title">星轨共鸣</h1>
-        <span class="os-brand-tag">ORBITAL SYNTH</span>
+  <!-- Floating Minimal Top-Left Cluster -->
+  <div class="os-top-left">
+    <a href="../index.html" class="os-back-link" id="btn-back-portal" aria-label="返回 Web 工坊首页" title="返回工坊首页">←</a>
+    <h1 class="os-brand-title">星轨共鸣</h1>
+    <div class="os-preset-wrap">
+      <button type="button" class="os-preset-trigger" id="btn-preset-menu" aria-expanded="false" aria-controls="preset-popover" title="切换天体物理预设">
+        <span id="preset-menu-label">拉普拉斯谐波</span>
+        <span class="os-chevron" aria-hidden="true">▾</span>
+      </button>
+      <div class="os-popover is-hidden" id="preset-popover" role="menu" aria-label="选择天体物理预设">
+        <button type="button" class="os-preset-item is-active" data-preset="laplace" role="menuitem">
+          <strong>拉普拉斯谐波</strong>
+          <span>1:2:4:8 轨道共振</span>
+        </button>
+        <button type="button" class="os-preset-item" data-preset="figure8" role="menuitem">
+          <strong>三体八字舞</strong>
+          <span>Chenciner–Montgomery</span>
+        </button>
+        <button type="button" class="os-preset-item" data-preset="binary" role="menuitem">
+          <strong>双星华尔兹</strong>
+          <span>双恒星环绕系统</span>
+        </button>
+        <button type="button" class="os-preset-item" data-preset="disk" role="menuitem">
+          <strong>星云坍缩盘</strong>
+          <span>动量守恒吸积</span>
+        </button>
+        <button type="button" class="os-preset-item" data-preset="slingshot" role="menuitem">
+          <strong>引力弹弓链</strong>
+          <span>偏心椭圆八音盒</span>
+        </button>
+        <button type="button" class="os-preset-item" data-preset="lagrange" role="menuitem">
+          <strong>拉格朗日特洛伊</strong>
+          <span>L4 / L5 稳态共轨</span>
+        </button>
       </div>
     </div>
+  </div>
 
-    <div class="os-preset-bar" id="preset-bar" role="group" aria-label="天体预设场景">
-      <button type="button" class="os-preset-btn is-active" data-preset="laplace">拉普拉斯谐波</button>
-      <button type="button" class="os-preset-btn" data-preset="figure8">三体八字舞</button>
-      <button type="button" class="os-preset-btn" data-preset="binary">双星华尔兹</button>
-      <button type="button" class="os-preset-btn" data-preset="disk">星云坍缩盘</button>
-      <button type="button" class="os-preset-btn" data-preset="slingshot">引力弹弓链</button>
-      <button type="button" class="os-preset-btn" data-preset="lagrange">拉格朗日特洛伊</button>
-    </div>
+  <!-- Floating Minimal Top-Right Cluster -->
+  <div class="os-top-right">
+    <button type="button" class="os-audio-pill" id="btn-audio" aria-pressed="false" title="开启或静音 WebAudio 合成器 (M)">
+      <span class="os-audio-dot" aria-hidden="true"></span>
+      <span id="audio-status-label">开启声景</span>
+      <canvas id="oscilloscope-canvas" width="54" height="18" aria-hidden="true"></canvas>
+    </button>
+    <button type="button" class="os-inspector-trigger" id="btn-inspector" aria-expanded="false" aria-controls="inspector-drawer" title="展开调音与物理控制台">调音</button>
+  </div>
 
-    <label class="os-preset-select-wrap" for="preset-select">
-      <span class="sr-only">选择天体预设</span>
-      <select id="preset-select" class="os-preset-select" aria-label="选择天体预设">
-        <option value="laplace">拉普拉斯谐波</option>
-        <option value="figure8">三体八字舞</option>
-        <option value="binary">双星华尔兹</option>
-        <option value="disk">星云坍缩盘</option>
-        <option value="slingshot">引力弹弓链</option>
-        <option value="lagrange">拉格朗日特洛伊</option>
-      </select>
-    </label>
-
-    <div class="os-top-actions">
-      <button type="button" class="os-audio-pill" id="btn-audio" aria-pressed="false" title="点击开启或静音 WebAudio 合成器 (M)">
-        <span class="os-audio-status" id="audio-status-label">点击开启声景</span>
-        <canvas id="oscilloscope-canvas" width="76" height="22" aria-hidden="true"></canvas>
-      </button>
-      <button type="button" class="os-icon-btn" id="btn-undo" title="撤销上一步操作 (Z)">撤销</button>
-      <button type="button" class="os-icon-btn" id="btn-share" title="生成并复制当前场景分享链接">分享</button>
-      <button type="button" class="os-icon-btn" id="btn-poster" title="导出高分天体海报 PNG">海报</button>
-      <button type="button" class="os-icon-btn os-icon-btn--square" id="btn-help" aria-expanded="false" title="快捷键与操作指南 (?)">?</button>
-      <button type="button" class="os-icon-btn os-icon-btn--accent" id="btn-inspector" aria-expanded="true" title="展开/收起物理与合成器参数面板">面板</button>
-    </div>
-  </header>
-
-  <!-- Floating Status Pills -->
+  <!-- Dynamic Floating Status Pills -->
   <div class="os-reverse-banner is-hidden" id="reverse-banner" role="status">
-    <span>↺ 时间反演进行中 · 辛积分逆向回溯</span>
+    <span>↺ 时间反演 -1×</span>
     <button type="button" id="btn-reverse-restore">恢复正向</button>
   </div>
 
   <div class="os-focus-pill is-hidden" id="body-focus-pill" role="status">
-    <span id="focus-body-label">追踪天体 · v=0 · m=0</span>
-    <button type="button" id="btn-focus-boost" title="使锁定天体质量提升 50%">质量 ×1.5</button>
-    <button type="button" id="btn-focus-release" title="取消视角锁定">释放</button>
+    <span id="focus-body-label">追踪天体</span>
+    <button type="button" id="btn-focus-boost" title="质量提升 50%">质量 ×1.5</button>
+    <button type="button" id="btn-focus-release" title="取消追踪">释放</button>
   </div>
 
-  <!-- Collapsible Right Inspector Drawer -->
-  <aside class="os-inspector is-open" id="inspector-drawer" aria-label="物理与声景控制台">
+  <!-- On-Demand Inspector Drawer (Closed by Default) -->
+  <aside class="os-inspector" id="inspector-drawer" aria-label="调音与物理控制台" aria-hidden="true">
     <div class="os-inspector-head">
       <div>
         <p class="os-kicker" id="preset-subtitle">1:2:4:8 轨道共振</p>
-        <p class="os-preset-desc" id="preset-desc">4 颗行星轨道半长轴遵循开普勒谐振比例，构成天体复调拍点。</p>
+        <p class="os-preset-desc" id="preset-desc">4 颗行星轨道半长轴遵循 aₖ ∝ 2^(2k/3) 精准比例，构成 1:2:4:8 天体复调谐振拍点。</p>
       </div>
-      <button type="button" class="os-drawer-close" id="btn-close-inspector" aria-label="收起参数面板">✕</button>
+      <button type="button" class="os-drawer-close" id="btn-close-inspector" aria-label="收起调音面板">✕</button>
     </div>
+
+    <section class="os-panel-section">
+      <h2>发射与放置</h2>
+      <div class="os-chip-grid">
+        <button type="button" class="os-chip" id="btn-circular-assist" aria-pressed="false" title="自动匹配最近主星的圆轨道切线速度 (C)">圆轨锁定 (C)</button>
+        <button type="button" class="os-chip" id="btn-place-anchor" aria-pressed="false" title="下一次点击画布放置固定恒星锚点">放置固定恒星</button>
+      </div>
+    </section>
 
     <section class="os-panel-section">
       <h2>声景合成器</h2>
@@ -144,6 +155,17 @@
       <h2>物理与视图</h2>
       <div class="os-slider-row">
         <div class="os-slider-head">
+          <label for="speed-slider">模拟倍速</label>
+          <span id="speed-value">1.0×</span>
+        </div>
+        <div class="os-inline-control">
+          <input type="range" id="speed-slider" min="0.25" max="3" step="0.25" value="1" />
+          <button type="button" class="os-mini-btn" id="btn-step" title="单步推进">步进</button>
+        </div>
+      </div>
+
+      <div class="os-slider-row">
+        <div class="os-slider-head">
           <label for="gravity-slider">万有引力常数 G</label>
           <span id="gravity-value">4500</span>
         </div>
@@ -184,14 +206,6 @@
       </div>
       <dl class="os-stat-grid">
         <div>
-          <dt>天体 / 星弦</dt>
-          <dd id="stat-counts">5 / 5</dd>
-        </div>
-        <div>
-          <dt>已触发音符</dt>
-          <dd id="stat-notes">0</dd>
-        </div>
-        <div>
           <dt>动能 K</dt>
           <dd id="stat-kinetic">0</dd>
         </div>
@@ -212,87 +226,75 @@
           <dd id="stat-time">0.0s FWD</dd>
         </div>
         <div>
-          <dt>角动量 Lz</dt>
-          <dd id="stat-angular">0</dd>
+          <dt>已触发音符</dt>
+          <dd id="stat-notes">0</dd>
         </div>
       </dl>
     </section>
-  </aside>
 
-  <!-- Subtle Non-Blocking Guide Whisper -->
-  <div class="os-hint" id="os-hint" role="status">
-    <span>提示：拖拽画布发射行星并实时预测轨道；在「绘弦 / 拨弦」下可直接拖动弦端点实时调音。</span>
-    <button type="button" id="btn-close-hint" aria-label="关闭提示">知道了</button>
-  </div>
+    <section class="os-panel-section">
+      <h2>工具与导出</h2>
+      <div class="os-util-grid">
+        <button type="button" class="os-util-btn" id="btn-undo" title="撤销上一步操作 (Z)">撤销</button>
+        <button type="button" class="os-util-btn" id="btn-fit" title="重置缩放居中星系 (F)">居中</button>
+        <button type="button" class="os-util-btn" id="btn-share" title="复制 Base64URL 分享链接">分享链接</button>
+        <button type="button" class="os-util-btn" id="btn-poster" title="导出 1600×1000 PNG 海报">导出海报</button>
+        <button type="button" class="os-util-btn os-util-btn--danger" id="btn-clear" title="清空当前宇宙">清空画布</button>
+        <button type="button" class="os-util-btn" id="btn-help" aria-expanded="false" title="查看所有快捷键 (?)">快捷键 ?</button>
+      </div>
+    </section>
+  </aside>
 
   <!-- Keyboard Shortcuts Modal -->
   <div class="os-modal is-hidden" id="shortcuts-modal" role="dialog" aria-modal="true" aria-labelledby="shortcuts-title">
     <div class="os-modal-card">
       <div class="os-modal-head">
-        <h2 id="shortcuts-title">键盘快捷键与操控说明</h2>
+        <h2 id="shortcuts-title">快捷键与直接操控指南</h2>
         <button type="button" class="os-drawer-close" id="btn-close-shortcuts" aria-label="关闭快捷键说明">✕</button>
       </div>
       <ul class="os-shortcut-list">
-        <li><kbd>1</kbd>–<kbd>5</kbd><span>切换发射 / 绘弦 / 锚点 / 拨弦 / 擦除工具</span></li>
-        <li><kbd>Space</kbd><span>暂停或继续模拟（按住配合拖拽可平移画布）</span></li>
-        <li><kbd>滚轮</kbd><span>围绕指针位置平滑缩放视角（双指支持缩放平移）</span></li>
-        <li><kbd>C</kbd> / <kbd>Shift</kbd><span>开启圆轨切线辅助（或发射时按住临时锁定）</span></li>
-        <li><kbd>G</kbd><span>开关引力等势面等高线（Marching Squares）</span></li>
-        <li><kbd>R</kbd><span>时间反演（-1× 辛积分逆向回溯验证）</span></li>
-        <li><kbd>Z</kbd> / <kbd>F</kbd><span>撤销上一步操作 / 居中自适应全星系视角</span></li>
-        <li><kbd>M</kbd> / <kbd>?</kbd><span>切换声景静音 / 打开或关闭本面板</span></li>
+        <li><kbd>直接拖拽</kbd><span>空白处发射行星并预测轨道 · 拖动弦端点直接调音</span></li>
+        <li><kbd>轻点天体</kbd><span>锁定跟随视角（轻点空白处投放圆轨行星）</span></li>
+        <li><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd><span>切换 投星 / 绘弦 / 擦除 模式</span></li>
+        <li><kbd>Space</kbd><span>暂停或继续（按住拖拽平移画布）</span></li>
+        <li><kbd>C</kbd> / <kbd>G</kbd><span>切换圆轨辅助 / 引力等势面等高线</span></li>
+        <li><kbd>R</kbd> / <kbd>Z</kbd> / <kbd>F</kbd><span>时间反演 (-1×) / 撤销 / 自适应居中</span></li>
+        <li><kbd>M</kbd> / <kbd>H</kbd> / <kbd>?</kbd><span>声景静音 / 纯净无界模式 / 快捷键面板</span></li>
       </ul>
     </div>
   </div>
 
-  <!-- Bottom Action & Transport Dock -->
-  <footer class="os-dock" aria-label="交互工具与时间控制">
-    <div class="os-tool-group" role="group" aria-label="交互工具">
-      <button type="button" class="os-tool-btn is-active" id="tool-launch" data-tool="launch" title="拖拽发射星体与预测轨道 (1)">
-        <span>发射星体</span><kbd>1</kbd>
-      </button>
-      <button type="button" class="os-tool-btn" id="tool-string" data-tool="string" title="拖拽绘制音高星弦，拖动端点可实时调音 (2)">
-        <span>绘弦</span><kbd>2</kbd>
-      </button>
-      <button type="button" class="os-tool-btn" id="tool-anchor" data-tool="anchor" title="点击放置固定引力锚点恒星 (3)">
-        <span>锚点恒星</span><kbd>3</kbd>
-      </button>
-      <button type="button" class="os-tool-btn" id="tool-pluck" data-tool="pluck" title="滑动拨弦、拖动弦端点调音或点击天体锁定跟随 (4)">
-        <span>拨弦/追踪</span><kbd>4</kbd>
-      </button>
-      <button type="button" class="os-tool-btn" id="tool-erase" data-tool="erase" title="点击或滑擦删除天体与星弦 (5)">
-        <span>擦除</span><kbd>5</kbd>
-      </button>
+  <!-- Whisper Bottom-Left Telemetry Line -->
+  <button type="button" class="os-telemetry-whisper" id="hud-telemetry-line" title="点击打开调音与完整遥测面板">YOSHIDA-4 · ΔE/E₀ 0.00e+0 · 5 星 5 弦</button>
+
+  <!-- Single Sculptural Bottom Capsule -->
+  <footer class="os-dock" aria-label="核心交互胶囊">
+    <div class="os-seg-group" role="group" aria-label="交互工具">
+      <button type="button" class="os-seg-btn is-active" id="tool-launch" data-tool="launch" title="发射星体或直接拖拽弦端点调音 (1)">投星</button>
+      <button type="button" class="os-seg-btn" id="tool-string" data-tool="string" title="绘制音高星弦 (2)">绘弦</button>
+      <button type="button" class="os-seg-btn" id="tool-erase" data-tool="erase" title="点击或滑擦删除天体与星弦 (3)">擦除</button>
     </div>
 
     <div class="os-dock-divider" aria-hidden="true"></div>
 
-    <div class="os-mass-group" id="launch-options" role="group" aria-label="发射天体质量">
-      <button type="button" class="os-mass-btn" id="mass-comet" data-mass="comet">彗星</button>
-      <button type="button" class="os-mass-btn is-active" id="mass-planet" data-mass="planet">行星</button>
-      <button type="button" class="os-mass-btn" id="mass-giant" data-mass="giant">巨星</button>
-      <button type="button" class="os-mass-btn" id="mass-star" data-mass="star">恒星</button>
-      <button type="button" class="os-toggle-btn" id="btn-circular-assist" aria-pressed="false" title="自动匹配最近主星的圆轨道切线速度 (C)">圆轨辅助</button>
-    </div>
+    <button type="button" class="os-mass-pill" id="btn-mass-cycle" title="点击循环切换天体质量：彗星 → 行星 → 巨星 → 恒星">
+      <span class="os-mass-dot" id="mass-cycle-dot" aria-hidden="true"></span>
+      <span id="mass-cycle-label">行星</span>
+    </button>
 
     <div class="os-dock-divider" aria-hidden="true"></div>
 
     <div class="os-transport-group" role="group" aria-label="时间控制">
-      <button type="button" class="os-transport-btn os-transport-btn--primary" id="btn-play" title="暂停或继续模拟 (Space)">暂停</button>
-      <button type="button" class="os-transport-btn" id="btn-step" title="单步推进">步进</button>
-      <button type="button" class="os-transport-btn" id="btn-reverse" aria-pressed="false" title="时间反演 (-1× 辛积分可逆验证) (R)">时间反演</button>
-      <label class="os-speed-pill" for="speed-slider" title="调节模拟倍速">
-        <span id="speed-value">1.0×</span>
-        <input type="range" id="speed-slider" min="0.25" max="3" step="0.25" value="1" />
-      </label>
-      <button type="button" class="os-transport-btn" id="btn-fit" title="重置缩放居中全部天体 (F)">居中</button>
-      <button type="button" class="os-transport-btn" id="btn-reset" title="重载当前预设初始态">重置</button>
-      <button type="button" class="os-transport-btn os-transport-btn--danger" id="btn-clear" title="清空当前宇宙">清空</button>
+      <button type="button" class="os-cap-btn os-cap-btn--primary" id="btn-play" title="暂停或继续 (Space)">暂停</button>
+      <button type="button" class="os-cap-btn" id="btn-reverse" aria-pressed="false" title="时间反演 -1× (R)">反演</button>
+      <button type="button" class="os-cap-btn" id="btn-reset" title="重置预设">重置</button>
     </div>
   </footer>
 
+  <button type="button" class="os-zen-exit" id="btn-zen-exit" title="退出纯净模式 (H)">退出纯净 (H)</button>
+
   <div class="os-toast" id="os-toast" role="status" aria-live="polite"></div>
 
-  <script type="module" src="./js/main.js?v=2"></script>
+  <script type="module" src="./js/main.js?v=3"></script>
 </body>
 </html>

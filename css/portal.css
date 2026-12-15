@@ -535,6 +535,13 @@ button {
   flex-wrap: wrap;
 }
 
+.stage-meta-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .mode-switch {
   display: inline-flex;
   align-items: center;
@@ -1074,7 +1081,27 @@ button {
 
   .mode-btn,
   .tool-btn {
-    min-height: 44px;
+    min-height: 40px;
+  }
+
+  .stage-toolbar--orbital .mode-switch--orbital {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .stage-toolbar--orbital .mode-btn {
+    flex: 1;
+    text-align: center;
+    padding: 6px 6px;
+    font-size: 0.75rem;
+  }
+
+  .stage-meta-row {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
   }
 
   .card-actions {

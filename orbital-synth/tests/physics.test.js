@@ -170,7 +170,7 @@ test('computeEquipotentialContours extracts finite isoline segments around gravi
   const contours = computeEquipotentialContours(
     world.bodies,
     { minX: -500, maxX: 500, minY: -350, maxY: 350 },
-    { G: world.G, softening: world.softening, cols: 36, rows: 24, levels: 6 }
+    { G: world.G, softening: world.softening }
   );
   assert.ok(contours.length >= 4);
   for (const level of contours) {
@@ -301,7 +301,7 @@ test('loadPreset pre-warms frame-zero orbital trails while keeping simTime=0 and
   for (const body of world.bodies) {
     if (!body.fixed) {
       const trail = world.trails.get(body.id);
-      assert.ok(trail && trail.length >= 20, `Body ${body.id} should have >= 20 pre-warmed trail points`);
+      assert.ok(trail && trail.length >= 50, `Body ${body.id} should have >= 50 pre-warmed trail points`);
     }
   }
 });
