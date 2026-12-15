@@ -1,0 +1,20 @@
+{
+  "name": "Web 应用与游戏工坊 · jacen789",
+  "short_name": "Web 工坊",
+  "description": "零构建原生 ES6+ 网页作品集：5v5 峡谷攻防《星核竞技场》、光学取景器《光影实景相机》与辛积分物理声景《星轨共鸣》。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#060b12",
+  "theme_color": "#060b12",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "lang": "zh-CN",
+  "dir": "ltr"
+}

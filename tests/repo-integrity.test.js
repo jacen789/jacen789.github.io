@@ -1,0 +1,181 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const REPO_ROOT = path.resolve(__dirname, '..');
+
+const IGNORED_DIRS = new Set(['.git', 'node_modules', 'apps', 'tests', 'vendor']);
+const CODE_EXTS = new Set(['.html', '.css', '.js', '.svg', '.webmanifest']);
+
+function walkFiles(dir, { includeTests = false } = {}) {
+  const out = [];
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, ent.name);
+    if (ent.isDirectory()) {
+      if (ent.name === '.git' || ent.name === 'node_modules' || ent.name === 'apps' || ent.name === 'vendor') {
+        continue;
+      }
+      if (!includeTests && ent.name === 'tests') continue;
+      out.push(...walkFiles(full, { includeTests }));
+    } else if (ent.isFile()) {
+      out.push(full);
+    }
+  }
+  return out;
+}
+
+function existsExactCase(absPath) {
+  const rel = path.relative(REPO_ROOT, absPath);
+  if (!rel || rel.startsWith('..')) return false;
+  const parts = rel.split(path.sep).filter(Boolean);
+  let cur = REPO_ROOT;
+  for (const part of parts) {
+    let entries;
+    try {
+      entries = fs.readdirSync(cur);
+    } catch {
+      return false;
+    }
+    if (!entries.includes(part)) return false;
+    cur = path.join(cur, part);
+  }
+  return true;
+}
+
+test('repository keeps .nojekyll marker at root for static GitHub Pages delivery', () => {
+  assert.equal(existsExactCase(path.join(REPO_ROOT, '.nojekyll')), true);
+});
+
+test('all production HTML, CSS, JS, SVG, and WebManifest files contain zero banned purple hexes', () => {
+  const bannedHexes = ['#667eea', '#764ba2', '#a855f7', '#c084fc', '#e879f9', '#818cf8', '#7c3aed', '#6366f1'];
+  const files = walkFiles(REPO_ROOT).filter((f) => CODE_EXTS.has(path.extname(f)));
+  assert.ok(files.length >= 30);
+
+  for (const abs of files) {
+    const content = fs.readFileSync(abs, 'utf8').toLowerCase();
+    const rel = path.relative(REPO_ROOT, abs);
+    for (const hex of bannedHexes) {
+      assert.equal(content.includes(hex), false, `${rel} must not contain banned color ${hex}`);
+    }
+  }
+});
+
+test('zero root-absolute paths, exact case-sensitive asset references, and HTTPS-only external links', () => {
+  const prodFiles = walkFiles(REPO_ROOT).filter((f) => CODE_EXTS.has(path.extname(f)));
+
+  for (const abs of prodFiles) {
+    const rel = path.relative(REPO_ROOT, abs);
+    const ext = path.extname(abs);
+    const content = fs.readFileSync(abs, 'utf8');
+
+    // Enforce HTTPS / WSS for external URLs (ignore SVG/XML namespace URIs)
+    const httpMatches = content.match(/http:\/\/[^\s"'`<>)]+/gi) || [];
+    for (const url of httpMatches) {
+      if (url.startsWith('http://www.w3.org/')) continue;
+      if (url.startsWith('http://localhost')) continue;
+      assert.fail(`${rel} contains insecure external http:// URL: ${url}`);
+    }
+
+    if (ext === '.html') {
+      assert.equal(/(?:href|src)\s*=\s*["']\//i.test(content), false, `${rel} must not use root-absolute href/src`);
+
+      const attrRe = /(?:href|src)\s*=\s*["']([^"']+)["']/gi;
+      let m;
+      while ((m = attrRe.exec(content)) !== null) {
+        const raw = m[1].trim();
+        if (
+          !raw ||
+          raw.startsWith('#') ||
+          raw.startsWith('https://') ||
+          raw.startsWith('data:') ||
+          raw.startsWith('mailto:') ||
+          raw.startsWith('javascript:')
+        ) {
+          continue;
+        }
+        const clean = raw.split(/[?#]/)[0];
+        if (!clean) continue;
+        let target = path.resolve(path.dirname(abs), clean);
+        if (clean.endsWith('/') || (fs.existsSync(target) && fs.statSync(target).isDirectory())) {
+          target = path.join(target, 'index.html');
+        }
+        assert.equal(
+          existsExactCase(target),
+          true,
+          `${rel} references missing or case-mismatched local asset "${raw}" -> ${path.relative(REPO_ROOT, target)}`
+        );
+      }
+    } else if (ext === '.webmanifest') {
+      const manifest = JSON.parse(content);
+      for (const field of ['start_url', 'scope']) {
+        if (manifest[field]) {
+          assert.equal(manifest[field].startsWith('/'), false, `${rel} ${field} must be relative`);
+        }
+      }
+      if (manifest.start_url) {
+        const startTarget = path.resolve(path.dirname(abs), manifest.start_url === './' ? 'index.html' : manifest.start_url);
+        assert.equal(existsExactCase(startTarget), true, `${rel} start_url missing: ${manifest.start_url}`);
+      }
+      for (const icon of manifest.icons || []) {
+        if (!icon.src || icon.src.startsWith('data:') || icon.src.startsWith('https://')) continue;
+        assert.equal(icon.src.startsWith('/'), false, `${rel} icon src must be relative: ${icon.src}`);
+        const iconTarget = path.resolve(path.dirname(abs), icon.src.split(/[?#]/)[0]);
+        assert.equal(existsExactCase(iconTarget), true, `${rel} icon missing: ${icon.src}`);
+      }
+    } else if (path.basename(abs) === 'sw.js') {
+      const precacheRe = /['"](\.\/[^'"]*)['"]/g;
+      let pm;
+      while ((pm = precacheRe.exec(content)) !== null) {
+        const entry = pm[1];
+        if (entry === './sw.js') continue;
+        const clean = entry.split(/[?#]/)[0];
+        const target = clean === './'
+          ? path.join(path.dirname(abs), 'index.html')
+          : path.resolve(path.dirname(abs), clean);
+        assert.equal(existsExactCase(target), true, `${rel} precache entry missing: ${entry}`);
+      }
+    }
+  }
+});
+
+test('zero private keys or API secrets committed in repository source files', () => {
+  const files = walkFiles(REPO_ROOT, { includeTests: true }).filter((f) => {
+    const ext = path.extname(f);
+    return CODE_EXTS.has(ext) || ext === '.md' || ext === '.json' || ext === '.yml' || ext === '.yaml';
+  });
+  const secretPatterns = [
+    /AIza[0-9A-Za-z\-_]{35}/,
+    /ghp_[0-9A-Za-z]{36}/,
+    /AKIA[0-9A-Z]{16}/,
+    /-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----/,
+  ];
+  for (const abs of files) {
+    const content = fs.readFileSync(abs, 'utf8');
+    const rel = path.relative(REPO_ROOT, abs);
+    for (const pat of secretPatterns) {
+      assert.equal(pat.test(content), false, `${rel} triggered secret pattern ${pat}`);
+    }
+  }
+});
+
+test('every production ES module across all apps imports cleanly in Node', async () => {
+  const jsFiles = walkFiles(REPO_ROOT).filter(
+    (f) => path.extname(f) === '.js' && path.basename(f) !== 'sw.js'
+  );
+  assert.ok(jsFiles.length >= 45);
+  for (const abs of jsFiles) {
+    const mod = await import(pathToFileURL(abs).href);
+    assert.ok(mod, `${path.relative(REPO_ROOT, abs)} must import cleanly`);
+  }
+});
+
+test('root portal js/portal.js enforces single-source-of-truth imports across all 3 apps', () => {
+  const portalSrc = fs.readFileSync(path.join(REPO_ROOT, 'js', 'portal.js'), 'utf8');
+  assert.ok(portalSrc.includes('../games/star-core-arena/js/core/config.js'));
+  assert.ok(portalSrc.includes('../camera-pwa/js/optics.js'));
+  assert.ok(portalSrc.includes('../orbital-synth/js/physics/world.js'));
+});

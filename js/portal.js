@@ -1,58 +1,21 @@
+import {
+  ARENA_BASES,
+  ARENA_BUSHES,
+  ARENA_FOUNTAINS,
+  ARENA_NEUTRAL_CAMPS,
+  ARENA_OBSTACLES,
+  ARENA_TURRETS,
+  WORLD_W as WORLD_SIZE,
+} from '../games/star-core-arena/js/core/config.js';
+import {
+  computeHistogram,
+  computeOpticalAssists,
+  drawHistogramSparkline,
+  renderOpticalTestCard,
+} from '../camera-pwa/js/optics.js';
 import { computeCircularVelocity } from '../orbital-synth/js/physics/integrator.js';
 import { evalStringDisplacement } from '../orbital-synth/js/physics/strings.js';
 import { OrbitalWorld } from '../orbital-synth/js/physics/world.js';
-
-const WORLD_SIZE = 2800;
-
-const ARENA_FOUNTAINS = [
-  { team: 0, x: 200, y: 2600, r: 140, label: '蓝方泉水' },
-  { team: 1, x: 2600, y: 200, r: 140, label: '红方泉水' },
-];
-
-const ARENA_BASES = [
-  { team: 0, x: 520, y: 2280, r: 74, label: '蓝方水晶' },
-  { team: 1, x: 2280, y: 520, r: 74, label: '红方水晶' },
-];
-
-const ARENA_TURRETS = [
-  { team: 0, x: 960, y: 1840, r: 44, label: '守护塔' },
-  { team: 1, x: 1840, y: 960, r: 44, label: '守护塔' },
-];
-
-const ARENA_OBSTACLES = [
-  { x1: 340, y1: 1980, x2: 620, y2: 1980, r: 34 },
-  { x1: 2460, y1: 820, x2: 2180, y2: 820, r: 34 },
-  { x1: 820, y1: 2180, x2: 820, y2: 2460, r: 34 },
-  { x1: 1980, y1: 620, x2: 1980, y2: 340, r: 34 },
-  { x1: 940, y1: 1280, x2: 1120, y2: 1100, r: 32 },
-  { x1: 1860, y1: 1520, x2: 1680, y2: 1700, r: 32 },
-  { x1: 520, y1: 1460, x2: 520, y2: 1140, r: 34 },
-  { x1: 2280, y1: 1340, x2: 2280, y2: 1660, r: 34 },
-  { x1: 1340, y1: 2280, x2: 1660, y2: 2280, r: 34 },
-  { x1: 1460, y1: 520, x2: 1140, y2: 520, r: 34 },
-  { x1: 500, y1: 520, x2: 760, y2: 480, r: 32 },
-  { x1: 2300, y1: 2280, x2: 2040, y2: 2320, r: 32 },
-  { x1: 480, y1: 760, x2: 520, y2: 500, r: 32 },
-  { x1: 2320, y1: 2040, x2: 2280, y2: 2300, r: 32 },
-];
-
-const ARENA_BUSHES = [
-  { x: 1190, y: 1330, r: 85 },
-  { x: 1610, y: 1470, r: 85 },
-  { x: 260, y: 1400, r: 92 },
-  { x: 2540, y: 1400, r: 92 },
-  { x: 1400, y: 260, r: 92 },
-  { x: 1400, y: 2540, r: 92 },
-];
-
-const ARENA_NEUTRAL_CAMPS = [
-  { kind: 'blue_buff', isBoss: false, label: '蓝 Buff', x: 720, y: 1320, r: 26, color: '#38bdf8' },
-  { kind: 'blue_buff', isBoss: false, label: '蓝 Buff', x: 2080, y: 1480, r: 26, color: '#38bdf8' },
-  { kind: 'red_buff', isBoss: false, label: '红 Buff', x: 1480, y: 2080, r: 26, color: '#f43f5e' },
-  { kind: 'red_buff', isBoss: false, label: '红 Buff', x: 1320, y: 720, r: 26, color: '#f43f5e' },
-  { kind: 'tyrant', isBoss: true, label: '星核暴君', x: 720, y: 720, r: 44, color: '#f59e0b' },
-  { kind: 'overlord', isBoss: true, label: '暗影主宰', x: 2080, y: 2080, r: 48, color: '#22d3ee' },
-];
 
 const LANE_PATHS = [
   {
@@ -111,7 +74,6 @@ function drawCapsuleWall(ctx, obs) {
   ctx.save();
   ctx.lineCap = 'round';
 
-  // Outer casing shadow
   ctx.strokeStyle = 'rgba(2, 6, 12, 0.75)';
   ctx.lineWidth = obs.r * 2 + 12;
   ctx.beginPath();
@@ -119,7 +81,6 @@ function drawCapsuleWall(ctx, obs) {
   ctx.lineTo(obs.x2, obs.y2);
   ctx.stroke();
 
-  // Titanium body
   ctx.strokeStyle = '#1b2b44';
   ctx.lineWidth = obs.r * 2;
   ctx.beginPath();
@@ -127,7 +88,6 @@ function drawCapsuleWall(ctx, obs) {
   ctx.lineTo(obs.x2, obs.y2);
   ctx.stroke();
 
-  // Rim highlight
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.34)';
   ctx.lineWidth = obs.r * 1.45;
   ctx.beginPath();
@@ -135,7 +95,6 @@ function drawCapsuleWall(ctx, obs) {
   ctx.lineTo(obs.x2, obs.y2);
   ctx.stroke();
 
-  // Inner brass/steel spine
   ctx.strokeStyle = '#2d415f';
   ctx.lineWidth = obs.r * 0.68;
   ctx.beginPath();
@@ -188,6 +147,125 @@ function drawLabelPill(ctx, text, x, y, color, cssScale) {
   ctx.restore();
 }
 
+export function initHeroAmbient() {
+  const canvas = document.getElementById('hero-ambient-canvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  let width = 960;
+  let height = 220;
+  let dpr = 1;
+  let inView = true;
+  let rafId = null;
+  let targetTiltX = 0;
+  let targetTiltY = 0;
+  let tiltX = 0;
+  let tiltY = 0;
+  const start = performance.now();
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    width = Math.max(300, Math.round(rect.width || 960));
+    height = Math.max(120, Math.round(rect.height || 220));
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+  }
+
+  function render(now) {
+    const elapsed = reducedMotionQuery.matches ? 0 : (now - start) * 0.00045;
+    tiltX += (targetTiltX - tiltX) * 0.08;
+    tiltY += (targetTiltY - tiltY) * 0.08;
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+
+    const cx = width * 0.72 + tiltX * 18;
+    const cy = height * 0.42 + tiltY * 10;
+
+    // Subtle concentric orbital titanium meridians
+    const radii = [90, 148, 212];
+    radii.forEach((r, idx) => {
+      ctx.save();
+      ctx.translate(cx, cy);
+      ctx.rotate(elapsed * (idx % 2 === 0 ? 1 : -0.7) + idx * 0.6);
+      ctx.strokeStyle =
+        idx === 1 ? 'rgba(226, 168, 75, 0.13)' : 'rgba(56, 189, 248, 0.11)';
+      ctx.lineWidth = 1;
+      ctx.setLineDash(idx === 2 ? [3, 9] : [24, 14]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Tiny orbital marker dot
+      ctx.fillStyle = idx === 1 ? 'rgba(226, 168, 75, 0.45)' : 'rgba(125, 211, 252, 0.42)';
+      ctx.beginPath();
+      ctx.arc(r, 0, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    });
+
+    ctx.restore();
+  }
+
+  function tick(now) {
+    render(now);
+    if (!reducedMotionQuery.matches && inView) {
+      rafId = window.requestAnimationFrame(tick);
+    } else {
+      rafId = null;
+    }
+  }
+
+  function ensureRunning() {
+    if (reducedMotionQuery.matches) {
+      render(performance.now());
+      return;
+    }
+    if (inView && rafId === null) {
+      rafId = window.requestAnimationFrame(tick);
+    }
+  }
+
+  const heroEl = canvas.closest('.hero');
+  if (heroEl) {
+    heroEl.addEventListener('pointermove', (e) => {
+      const rect = heroEl.getBoundingClientRect();
+      targetTiltX = ((e.clientX - rect.left) / Math.max(1, rect.width) - 0.5) * 2;
+      targetTiltY = ((e.clientY - rect.top) / Math.max(1, rect.height) - 0.5) * 2;
+    });
+  }
+
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => {
+      resize();
+      render(performance.now());
+    });
+    ro.observe(canvas);
+  }
+
+  if (typeof IntersectionObserver !== 'undefined') {
+    const io = new IntersectionObserver(
+      (entries) => {
+        inView = Boolean(entries[0]?.isIntersecting);
+        if (inView) ensureRunning();
+        else if (rafId !== null) {
+          window.cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+      },
+      { threshold: 0.05 }
+    );
+    io.observe(canvas);
+  }
+
+  resize();
+  ensureRunning();
+}
+
 export function initArenaPreview() {
   const canvas = document.getElementById('arena-preview-canvas');
   if (!canvas) return;
@@ -208,7 +286,7 @@ export function initArenaPreview() {
   let dpr = 1;
   let inView = true;
   let rafId = null;
-  let startTime = performance.now();
+  const startTime = performance.now();
 
   function resizeCanvas() {
     const rect = canvas.getBoundingClientRect();
@@ -230,20 +308,17 @@ export function initArenaPreview() {
     ctx.save();
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
 
-    // 1. Orbital Titanium Ground
     const bgGrad = ctx.createLinearGradient(0, WORLD_SIZE, WORLD_SIZE, 0);
     bgGrad.addColorStop(0, '#091423');
     bgGrad.addColorStop(0.5, '#070e18');
-    bgGrad.addColorStop(1, '#120e1a');
+    bgGrad.addColorStop(1, '#150d17');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, WORLD_SIZE, WORLD_SIZE);
 
-    // Subtle tactical sector plates (non-grid)
     ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
     ctx.lineWidth = 6;
     ctx.strokeRect(110, 110, WORLD_SIZE - 220, WORLD_SIZE - 220);
 
-    // 2. Lane Stone Pathways
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -259,7 +334,6 @@ export function initArenaPreview() {
     }
     ctx.restore();
 
-    // 3. Diagonal Fluorescent Energy River (0,0 -> 2800,2800)
     ctx.save();
     const riverGrad = ctx.createLinearGradient(0, 0, WORLD_SIZE, WORLD_SIZE);
     riverGrad.addColorStop(0, 'rgba(56, 189, 248, 0.08)');
@@ -282,7 +356,6 @@ export function initArenaPreview() {
     ctx.stroke();
     ctx.restore();
 
-    // 4. Bushes
     for (const bush of ARENA_BUSHES) {
       ctx.save();
       ctx.fillStyle = 'rgba(20, 83, 74, 0.36)';
@@ -295,7 +368,6 @@ export function initArenaPreview() {
       ctx.restore();
     }
 
-    // 5. Lanes Mode Overlay (Push Lines & Turret->Base Shield Links)
     if (currentMode === 'lanes') {
       ctx.save();
       ctx.lineCap = 'round';
@@ -314,7 +386,6 @@ export function initArenaPreview() {
         ctx.stroke();
       });
 
-      // Turret to Base Crystal shield connections
       ctx.setLineDash([18, 14]);
       ctx.lineDashOffset = 0;
       ctx.lineWidth = 9;
@@ -332,12 +403,10 @@ export function initArenaPreview() {
       ctx.restore();
     }
 
-    // 6. Symmetrical Capsule Walls (14 walls)
     for (const obs of ARENA_OBSTACLES) {
       drawCapsuleWall(ctx, obs);
     }
 
-    // 7. Fountains
     for (const f of ARENA_FOUNTAINS) {
       const color = f.team === 0 ? '#38bdf8' : '#f43f5e';
       const fill = f.team === 0 ? 'rgba(56, 189, 248, 0.14)' : 'rgba(244, 63, 94, 0.14)';
@@ -357,7 +426,6 @@ export function initArenaPreview() {
       ctx.restore();
     }
 
-    // 8. Mid Turrets & Shielded Base Crystals
     for (const turret of ARENA_TURRETS) {
       const color = turret.team === 0 ? '#38bdf8' : '#f43f5e';
       ctx.save();
@@ -389,14 +457,12 @@ export function initArenaPreview() {
       const pulse = 1 + Math.sin(elapsed * 2.4 + base.team) * 0.04;
       ctx.save();
 
-      // Shield outer ring
       ctx.strokeStyle = base.team === 0 ? 'rgba(56, 189, 248, 0.48)' : 'rgba(244, 63, 94, 0.48)';
       ctx.lineWidth = 8;
       ctx.beginPath();
       ctx.arc(base.x, base.y, (base.r + 34) * pulse, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Hexagonal Base Crystal
       ctx.fillStyle = '#0c1626';
       ctx.strokeStyle = color;
       ctx.lineWidth = 12;
@@ -419,7 +485,6 @@ export function initArenaPreview() {
       ctx.restore();
     }
 
-    // 9. Neutral Buffs & Bosses
     const highlightObjectives = currentMode === 'objectives';
     for (const camp of ARENA_NEUTRAL_CAMPS) {
       ctx.save();
@@ -458,7 +523,6 @@ export function initArenaPreview() {
       ctx.restore();
     }
 
-    // 10. 5v5 Mecha Squads & Mid Skirmish Tracers
     const unitAlpha = currentMode === 'objectives' ? 0.35 : 0.96;
     const resolvedUnits = MECHA_UNITS.map((u) => {
       const t = elapsed * u.speed + u.phase;
@@ -510,7 +574,6 @@ export function initArenaPreview() {
       ctx.restore();
     }
 
-    // 11. Contextual Labels for Objectives & Lanes Modes
     const cssScale = canvasPx / WORLD_SIZE;
     if (currentMode === 'objectives') {
       drawLabelPill(ctx, '星核暴君', 720, 560, '#f59e0b', cssScale);
@@ -588,11 +651,8 @@ export function initArenaPreview() {
       (entries) => {
         const entry = entries[0];
         inView = Boolean(entry?.isIntersecting);
-        if (inView) {
-          ensureRunning();
-        } else {
-          stopLoop();
-        }
+        if (inView) ensureRunning();
+        else stopLoop();
       },
       { threshold: 0.05 }
     );
@@ -616,24 +676,151 @@ export function initArenaPreview() {
 }
 
 export function initCameraPreview() {
+  const canvas = document.getElementById('camera-preview-canvas');
+  const histCanvas = document.getElementById('camera-preview-hist');
   const mirrorBtn = document.getElementById('camera-mirror-toggle');
+  const assistBtn = document.getElementById('camera-assist-toggle');
   const shutterBtn = document.getElementById('camera-shutter-demo');
-  const subjectEl = document.getElementById('camera-subject');
   const badgeEl = document.getElementById('camera-mode-badge');
   const specEl = document.getElementById('camera-vf-spec');
+  const captionEl = document.getElementById('camera-stage-caption');
   const flashEl = document.getElementById('camera-flash');
   const toastEl = document.getElementById('camera-toast');
 
-  if (!mirrorBtn || !subjectEl) return;
+  if (!canvas || !mirrorBtn) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  const reducedMotionQuery = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const ASSIST_MODES = ['off', 'peaking', 'zebra'];
+  const ASSIST_LABELS = {
+    off: '辅助: 原彩',
+    peaking: '辅助: 峰值对焦',
+    zebra: '辅助: 斑马纹',
+  };
 
   let mirrored = false;
+  let assistIdx = 0;
   let toastTimer = null;
+  let inView = true;
+  let rafId = null;
+  let width = 460;
+  let height = 270;
+  let dpr = 1;
+  let lastHistAt = -999;
+  let lastHist = null;
+  const start = performance.now();
 
-  function syncMirrorState() {
-    subjectEl.classList.toggle('is-mirrored', mirrored);
+  const analyzeCanvas = document.createElement('canvas');
+  analyzeCanvas.width = 230;
+  analyzeCanvas.height = 135;
+  const analyzeCtx = analyzeCanvas.getContext('2d', { willReadFrequently: true });
+
+  const overlayCanvas = document.createElement('canvas');
+  overlayCanvas.width = 230;
+  overlayCanvas.height = 135;
+  const overlayCtx = overlayCanvas.getContext('2d');
+
+  function resizeCanvas() {
+    const rect = canvas.getBoundingClientRect();
+    width = Math.max(260, Math.round(rect.width || 460));
+    height = Math.max(165, Math.round(rect.height || 270));
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const tw = Math.round(width * dpr);
+    const th = Math.round(height * dpr);
+    if (canvas.width !== tw || canvas.height !== th) {
+      canvas.width = tw;
+      canvas.height = th;
+    }
+  }
+
+  function renderFrame(now) {
+    const elapsed = reducedMotionQuery.matches ? 1.2 : (now - start) * 0.001;
+    const assist = ASSIST_MODES[assistIdx];
+
+    ctx.save();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    renderOpticalTestCard(ctx, width, height, elapsed, { mirrored, compact: true });
+    ctx.restore();
+
+    const shouldAnalyze = assist !== 'off' || now - lastHistAt >= 120;
+    if (shouldAnalyze && analyzeCtx) {
+      analyzeCtx.drawImage(canvas, 0, 0, 230, 135);
+      const frame = analyzeCtx.getImageData(0, 0, 230, 135);
+
+      if (now - lastHistAt >= 120) {
+        lastHistAt = now;
+        lastHist = computeHistogram(frame.data, 230, 135, 64);
+        if (histCanvas) {
+          drawHistogramSparkline(histCanvas.getContext('2d'), histCanvas.width, histCanvas.height, lastHist);
+        }
+        if (captionEl && assist === 'off') {
+          const sign = lastHist.evOffset >= 0 ? '+' : '';
+          captionEl.textContent = `${mirrored ? '镜像模式' : '真实方向'} · ${sign}${lastHist.evOffset.toFixed(2)} EV · 64阶直方图`;
+        }
+      }
+
+      if (assist !== 'off' && overlayCtx) {
+        const res = computeOpticalAssists(frame.data, 230, 135, {
+          peaking: assist === 'peaking',
+          zebra: assist === 'zebra',
+          peakingThreshold: 120,
+          phase: elapsed * 12,
+        });
+        const img = overlayCtx.createImageData(230, 135);
+        img.data.set(res.overlay);
+        overlayCtx.putImageData(img, 0, 0);
+
+        ctx.save();
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.drawImage(overlayCanvas, 0, 0, width, height);
+        ctx.restore();
+
+        if (captionEl) {
+          captionEl.textContent =
+            assist === 'peaking'
+              ? `Sobel 峰值对焦 · ${res.peakedPixels} 边缘焦点`
+              : `100 IRE 斑马纹 · ${res.clippedPixels} 高光溢出像素`;
+        }
+      }
+    }
+  }
+
+  function tick(now) {
+    renderFrame(now);
+    if (!reducedMotionQuery.matches && inView) {
+      rafId = window.requestAnimationFrame(tick);
+    } else {
+      rafId = null;
+    }
+  }
+
+  function ensureRunning() {
+    if (reducedMotionQuery.matches) {
+      renderFrame(performance.now());
+      return;
+    }
+    if (inView && rafId === null) {
+      rafId = window.requestAnimationFrame(tick);
+    }
+  }
+
+  function stopLoop() {
+    if (rafId !== null) {
+      window.cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  }
+
+  function syncButtons() {
+    const assist = ASSIST_MODES[assistIdx];
     mirrorBtn.setAttribute('aria-pressed', String(mirrored));
     mirrorBtn.textContent = mirrored ? '恢复非镜像' : '切换镜像';
 
+    if (assistBtn) {
+      assistBtn.setAttribute('aria-pressed', String(assist !== 'off'));
+      assistBtn.textContent = ASSIST_LABELS[assist];
+    }
     if (badgeEl) {
       badgeEl.classList.toggle('is-mirrored', mirrored);
       badgeEl.textContent = mirrored ? '镜像视角 · 水平翻转' : '真实视角 · 非镜像';
@@ -645,8 +832,17 @@ export function initCameraPreview() {
 
   mirrorBtn.addEventListener('click', () => {
     mirrored = !mirrored;
-    syncMirrorState();
+    syncButtons();
+    renderFrame(performance.now());
   });
+
+  if (assistBtn) {
+    assistBtn.addEventListener('click', () => {
+      assistIdx = (assistIdx + 1) % ASSIST_MODES.length;
+      syncButtons();
+      renderFrame(performance.now());
+    });
+  }
 
   if (shutterBtn) {
     shutterBtn.addEventListener('click', () => {
@@ -656,18 +852,43 @@ export function initCameraPreview() {
         flashEl.classList.add('is-flashing');
       }
       if (toastEl) {
-        toastEl.textContent = mirrored ? '已模拟拍照 · 镜像输出' : '已模拟拍照 · 非镜像输出';
+        const ev = lastHist ? `EV ${lastHist.evOffset >= 0 ? '+' : ''}${lastHist.evOffset.toFixed(2)}` : 'READY';
+        toastEl.textContent = mirrored
+          ? `已模拟快门（镜像输出 · ${ev} · 无 EXIF）`
+          : `已模拟快门（非镜像实景 · ${ev} · 无 EXIF）`;
         toastEl.classList.add('visible');
         if (toastTimer) window.clearTimeout(toastTimer);
         toastTimer = window.setTimeout(() => {
           toastEl.classList.remove('visible');
           toastTimer = null;
-        }, 1800);
+        }, 1900);
       }
     });
   }
 
-  syncMirrorState();
+  if (typeof ResizeObserver !== 'undefined') {
+    const ro = new ResizeObserver(() => {
+      resizeCanvas();
+      renderFrame(performance.now());
+    });
+    ro.observe(canvas);
+  }
+
+  if (typeof IntersectionObserver !== 'undefined') {
+    const io = new IntersectionObserver(
+      (entries) => {
+        inView = Boolean(entries[0]?.isIntersecting);
+        if (inView) ensureRunning();
+        else stopLoop();
+      },
+      { threshold: 0.05 }
+    );
+    io.observe(canvas);
+  }
+
+  resizeCanvas();
+  syncButtons();
+  ensureRunning();
 }
 
 export function initOrbitalPreview() {
@@ -797,7 +1018,6 @@ export function initOrbitalPreview() {
 
     const invScale = 1 / Math.max(0.18, viewScale);
 
-    // Chunked additive orbital trails
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.lineCap = 'round';
@@ -828,7 +1048,6 @@ export function initOrbitalPreview() {
     }
     ctx.restore();
 
-    // 3-mode standing-wave Cosmic Strings
     for (const str of world.strings) {
       const dx = str.x2 - str.x1;
       const dy = str.y2 - str.y1;
@@ -873,7 +1092,6 @@ export function initOrbitalPreview() {
       ctx.restore();
     }
 
-    // Crossing & Shockwave Ripples
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     for (const sw of world.shockwaves) {
@@ -886,7 +1104,6 @@ export function initOrbitalPreview() {
     }
     ctx.restore();
 
-    // Bodies
     for (const b of world.bodies) {
       const isStar = b.mass >= 250;
       if (isStar) {
@@ -994,11 +1211,170 @@ export function initOrbitalPreview() {
   ensureRunning();
 }
 
+export function initCommandPalette() {
+  const triggerBtn = document.getElementById('btn-cmd-palette');
+  const modal = document.getElementById('cmd-palette');
+  const input = document.getElementById('cmd-input');
+  const listEl = document.getElementById('cmd-list');
+  const closeBtn = document.getElementById('cmd-close');
+  if (!modal || !input || !listEl) return;
+
+  const COMMANDS = [
+    { id: 'arena', label: '启动《星核竞技场 · 5v5 峡谷攻防》', meta: 'MOBA · WEBRTC', href: 'games/star-core-arena/' },
+    { id: 'camera', label: '启动《光影实景相机 · TrueView PWA》', meta: 'CAMERA · ZERO EXIF', href: 'camera-pwa/' },
+    { id: 'camera-demo', label: '直达《光影实景相机 · 光学测试卡演示》', meta: 'SOBEL · HISTOGRAM', href: 'camera-pwa/?demo=1' },
+    { id: 'orbital', label: '启动《星轨共鸣 · 拉普拉斯谐波》', meta: 'YOSHIDA-4 · SYNTH', href: 'orbital-synth/' },
+    { id: 'orbital-fig8', label: '直达《星轨共鸣 · 三体八字舞特解》', meta: 'THREE-BODY', href: 'orbital-synth/?preset=figure8' },
+    { id: 'orbital-lagrange', label: '直达《星轨共鸣 · 拉格朗日 L4/L5 共轨》', meta: 'TROJAN', href: 'orbital-synth/?preset=lagrange' },
+    { id: 'sec-craft', label: '查看工程架构与运行环境检测', meta: 'SECTION', href: '#engineering' },
+    { id: '404-test', label: '预览 404 轨道偏离恢复页', meta: 'RECOVERY', href: '404.html' },
+  ];
+
+  let activeIdx = 0;
+  let filtered = COMMANDS.slice();
+
+  function renderList() {
+    listEl.innerHTML = '';
+    if (filtered.length === 0) {
+      const empty = document.createElement('div');
+      empty.className = 'cmd-empty';
+      empty.textContent = '未找到匹配的工坊指令或作品';
+      listEl.appendChild(empty);
+      return;
+    }
+    filtered.forEach((cmd, idx) => {
+      const a = document.createElement('a');
+      a.className = `cmd-item${idx === activeIdx ? ' is-selected' : ''}`;
+      a.href = cmd.href;
+      a.setAttribute('role', 'option');
+      a.setAttribute('aria-selected', String(idx === activeIdx));
+
+      const title = document.createElement('span');
+      title.className = 'cmd-item-title';
+      title.textContent = cmd.label;
+
+      const meta = document.createElement('span');
+      meta.className = 'cmd-item-meta';
+      meta.textContent = cmd.meta;
+
+      a.appendChild(title);
+      a.appendChild(meta);
+      a.addEventListener('click', () => close());
+      listEl.appendChild(a);
+    });
+  }
+
+  function filter(q) {
+    const needle = String(q || '').trim().toLowerCase();
+    filtered = needle
+      ? COMMANDS.filter(
+          (c) => c.label.toLowerCase().includes(needle) || c.meta.toLowerCase().includes(needle)
+        )
+      : COMMANDS.slice();
+    activeIdx = 0;
+    renderList();
+  }
+
+  function open() {
+    modal.hidden = false;
+    modal.setAttribute('aria-hidden', 'false');
+    input.value = '';
+    filter('');
+    window.setTimeout(() => input.focus(), 10);
+  }
+
+  function close() {
+    modal.hidden = true;
+    modal.setAttribute('aria-hidden', 'true');
+  }
+
+  triggerBtn?.addEventListener('click', open);
+  closeBtn?.addEventListener('click', close);
+  modal.addEventListener('click', (e) => {
+    if (e.target === modal) close();
+  });
+
+  input.addEventListener('input', () => filter(input.value));
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      if (filtered.length > 0) {
+        activeIdx = (activeIdx + 1) % filtered.length;
+        renderList();
+      }
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      if (filtered.length > 0) {
+        activeIdx = (activeIdx - 1 + filtered.length) % filtered.length;
+        renderList();
+      }
+    } else if (e.key === 'Enter') {
+      const target = filtered[activeIdx];
+      if (target) {
+        e.preventDefault();
+        close();
+        window.location.href = target.href;
+      }
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      close();
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    const tag = e.target?.tagName;
+    const isTyping = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+    if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (modal.hidden) open();
+      else close();
+    } else if (!isTyping && e.key === '/' && modal.hidden) {
+      e.preventDefault();
+      open();
+    } else if (e.key === 'Escape' && !modal.hidden) {
+      close();
+    }
+  });
+}
+
+export function initCapabilityTelemetry() {
+  const strip = document.getElementById('capability-strip');
+  if (!strip) return;
+
+  const hasCanvas = (() => {
+    try {
+      return Boolean(document.createElement('canvas').getContext('2d'));
+    } catch {
+      return false;
+    }
+  })();
+
+  const checks = [
+    { name: 'ES Modules', ok: true },
+    { name: 'Canvas 2D', ok: hasCanvas },
+    { name: 'WebAudio', ok: Boolean(window.AudioContext || window.webkitAudioContext) },
+    { name: 'WebRTC', ok: Boolean(window.RTCPeerConnection) },
+    { name: 'Service Worker', ok: 'serviceWorker' in navigator },
+    { name: 'MediaDevices', ok: Boolean(navigator.mediaDevices) },
+  ];
+
+  strip.innerHTML = '';
+  for (const item of checks) {
+    const chip = document.createElement('span');
+    chip.className = `cap-chip${item.ok ? ' is-ready' : ''}`;
+    chip.innerHTML = `<span class="cap-dot" aria-hidden="true"></span><span>${item.name}</span>`;
+    strip.appendChild(chip);
+  }
+}
+
 if (typeof document !== 'undefined') {
   const boot = () => {
+    initHeroAmbient();
     initArenaPreview();
     initCameraPreview();
     initOrbitalPreview();
+    initCommandPalette();
+    initCapabilityTelemetry();
   };
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', boot, { once: true });

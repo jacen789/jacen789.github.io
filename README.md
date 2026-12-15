@@ -25,13 +25,12 @@
 
 ### 📱 PWA 应用
 
-#### 摄像头 PWA 应用
-- **功能**: 调用设备摄像头并显示真实（非镜像）/ 镜像切换视角，支持一键拍照保存
+#### 光影实景相机 · TrueView Optical PWA（camera-pwa）
+- **功能**: 调用设备摄像头并输出真实（非镜像）/ 镜像切换视角，内置实时 64 阶 RGB/亮度直方图、Sobel 峰值对焦、斑马纹过曝警示、5 种胶片色彩方案与本地 Canvas EXIF 剥离拍照
 - **特性**:
-  - 非镜像视角显示（真实视角）
-  - 响应式设计，支持移动设备与页面退出自动释放摄像头
-  - 完整的权限管理和错误处理
-  - PWA 支持，可安装到主屏幕与离线缓存
+  - 默认非镜像真实视角取景，内置实时光学测试卡演示模式（`?demo=1`，无硬件亦可测试全套计算机视觉辅助）
+  - WebAudio 机械叶片快门音、构图辅助网格、多画幅裁切与本地暂存胶卷面板
+  - 完整的权限异常引导与页面退出自动释放硬件资源，PWA 离线安装支持
 - **访问**: [camera-pwa/](./camera-pwa/)
 
 ### 🎮 网页小游戏
@@ -43,7 +42,7 @@
   - 2800×2800 对称方阵峡谷、泉水回血净化与阵亡计时复活、中路守护塔护盾与水晶攻防
   - 蓝红双 Buff 与暴君/主宰野区 Boss、墙体阻挡与按英雄区分的穿墙弹道/越墙位移技能
   - 手动按住移动（松开即停）、桌面光标瞄准普攻、指向技能预瞄与双端摇杆/轮盘操控
-  - 纯前端 ES Modules 实现，浏览器即开即玩
+  - 纯前端 ES Modules 实现，浏览器即开即玩，支持网页端 Service Worker 离线缓存
 - **移动端安装包**: 支持通过 Capacitor 8 自动打包为 Android APK 与 iOS 安装包，见 [`apps/star-core-arena-mobile/`](./apps/star-core-arena-mobile/) 与 [GitHub Releases](https://github.com/jacen789/jacen789.github.io/releases)
 - **访问**: [games/star-core-arena/](./games/star-core-arena/)
 
@@ -66,23 +65,29 @@
 ├── .github/workflows/          # GitHub Actions 自动打包 Android / iOS 发布流
 ├── AGENTS.md                   # AI 编程助手自动加载的仓库前提与规范
 ├── CLAUDE.md                   # AGENTS.md 引用指针（兼容多模型读取）
-├── index.html                  # 门户首页（Orbital Titanium 交互展示入口）
+├── 404.html                    # Orbital Titanium 深度自适应 404 轨道恢复页
+├── index.html                  # 门户首页（Orbital Titanium 实时三联沙盘 + ⌘K 指令面板）
+├── manifest.webmanifest        # 根工坊 Web App Manifest
 ├── package.json                # Node 原生单元测试入口（npm test）
 ├── README.md
 ├── apps/
 │   └── star-core-arena-mobile/ # 《星核竞技场》Capacitor 8 移动端打包工程（Android & iOS）
 ├── css/
 │   └── portal.css              # 门户首页样式系统
+├── icons/
+│   └── icon.svg                # 工坊主站 Orbital Titanium 图标
 ├── js/
-│   └── portal.js               # 首页战术地图 Canvas、星轨共鸣预览与取景器脚本
-├── camera-pwa/                 # 摄像头 PWA 应用
+│   └── portal.js               # 单一数据源门户脚本（直引三项目引擎、⌘K 与能力自检）
+├── tests/
+│   └── repo-integrity.test.js  # 全仓宪章守护测试（无构建/相对路径/大小写/零密钥/色系）
+├── camera-pwa/                 # 光影实景相机 PWA
 │   ├── index.html
 │   ├── manifest.webmanifest
 │   ├── sw.js
 │   ├── css/
 │   │   └── camera.css
-│   ├── js/
-│   │   └── camera-app.js
+│   ├── js/                     # camera-app / optics（直方图与视觉辅助）/ shutter-audio
+│   ├── tests/                  # Node 原生 ESM 光学视觉单元测试
 │   └── icons/
 ├── orbital-synth/              # 星轨共鸣 · 辛积分物理与 WebAudio 声景工坊
 │   ├── index.html
@@ -98,6 +103,7 @@
     └── star-core-arena/        # 星核竞技场（v94 ES Modules）
         ├── index.html
         ├── manifest.webmanifest
+        ├── sw.js
         ├── README.md
         ├── css/                # tokens / layout / hud / lobby / multiplayer
         ├── js/                 # main / app / core / engine / render / net / ui / audio / platform

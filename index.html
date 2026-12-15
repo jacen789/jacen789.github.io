@@ -5,19 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#060b12" />
   <title>Web 应用与游戏工坊 · PWA、物理声景与 5v5 网页竞技</title>
-  <meta name="description" content="零构建原生 ES6+ 网页作品集：包含 5v5 实时 MOBA 竞技《星核竞技场》、四阶辛积分物理与 WebAudio 声景工坊《星轨共鸣》以及支持非镜像取景和离线安装的《摄像头 PWA》。" />
+  <meta name="description" content="零构建原生 ES6+ 网页作品集：包含 5v5 实时 MOBA 竞技《星核竞技场》、光学计算机视觉《光影实景相机》、四阶辛积分物理与 WebAudio 声景工坊《星轨共鸣》。" />
   <meta property="og:type" content="website" />
   <meta property="og:locale" content="zh_CN" />
   <meta property="og:title" content="Web 应用与游戏工坊 · PWA、物理声景与 5v5 网页竞技" />
   <meta property="og:description" content="零构建原生 ES6+ 网页应用、交互式物理声景模拟与 5v5 实时竞技游戏，支持实时交互预览、离线安装与桌面/移动端适配。" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2338bdf8'/%3E%3Cstop offset='1' stop-color='%23e2a84b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%23060b12'/%3E%3Cpolygon points='32,10 50,21 50,43 32,54 14,43 14,21' fill='none' stroke='url(%23g)' stroke-width='4' stroke-linejoin='round'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%23e2a84b'/%3E%3C/svg%3E" type="image/svg+xml" />
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" media="print" onload="this.media='all'" />
   <noscript>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" />
   </noscript>
-  <link rel="stylesheet" href="./css/portal.css" />
+  <link rel="stylesheet" href="./css/portal.css?v=4" />
 </head>
 <body>
   <header class="site-nav">
@@ -35,9 +36,10 @@
       </a>
       <nav class="nav-links" aria-label="主导航">
         <a href="#star-core-arena" class="nav-link" id="nav-arena">星核竞技场</a>
-        <a href="#camera-pwa" class="nav-link" id="nav-camera">摄像头 PWA</a>
+        <a href="#camera-pwa" class="nav-link" id="nav-camera">光影相机</a>
         <a href="#orbital-synth" class="nav-link" id="nav-orbital">星轨共鸣</a>
         <a href="#engineering" class="nav-link nav-link--craft" id="nav-craft">工程特性</a>
+        <button type="button" class="nav-cmd-btn" id="btn-cmd-palette" title="打开快捷启动面板 (⌘K / /)" aria-label="打开快捷启动面板">⌘K</button>
         <a href="https://github.com/jacen789/jacen789.github.io" target="_blank" rel="noopener noreferrer" class="nav-link nav-link--ext" id="nav-github">GitHub ↗</a>
       </nav>
     </div>
@@ -45,10 +47,11 @@
 
   <main class="page-shell" id="top">
     <section class="hero" aria-labelledby="portal-heading">
+      <canvas id="hero-ambient-canvas" class="hero-ambient-canvas" aria-hidden="true"></canvas>
       <div class="hero-copy">
         <p class="hero-kicker">NATIVE ES6+ · ZERO-BUILD · GITHUB PAGES</p>
         <h1 id="portal-heading">Web 应用与游戏工坊</h1>
-        <p class="hero-lead">纯原生前端工程打造的 5v5 实时机甲竞技、四阶辛积分物理声景工坊与离线可用 PWA 工具，无需安装客户端或构建打包，打开浏览器即刻运行。</p>
+        <p class="hero-lead">纯原生前端工程打造的 5v5 实时机甲竞技、四阶辛积分物理声景工坊与光学隐私相机 PWA，无需安装客户端或构建打包，打开浏览器即刻运行。</p>
       </div>
       <div class="hero-meta">
         <strong>3 个在线作品 · 即开即玩</strong>
@@ -115,44 +118,46 @@
       <!-- 02: Camera PWA -->
       <article class="showcase-card showcase-card--camera" id="camera-pwa">
         <div class="card-content">
-          <p class="card-eyebrow">02 / PWA 效率工具 · OFFLINE READY</p>
+          <p class="card-eyebrow">02 / PWA 光学视觉工具 · TRUEVIEW OPTICAL</p>
           <h2 class="card-title">
-            <a href="camera-pwa/" class="title-link">摄像头 PWA · 非镜像真实取景</a>
+            <a href="camera-pwa/" class="title-link">光影实景相机 · 非镜像与光学辅助</a>
           </h2>
-          <p class="card-desc">默认还原他人眼中真实方向而非普通自拍镜像的浏览器相机工具。点击取景器下方的切换按钮，即可直观对比「非镜像真实视角」与「镜像水平翻转」的差异。</p>
+          <p class="card-desc">默认还原他人眼中真实方向而非普通自拍镜像的本地光学 PWA。右侧实时运行光学测试校准靶与 64 阶直方图，一键体验 Sobel 峰值对焦、斑马纹过曝提示与 EXIF 剥离导出。</p>
 
           <div class="spec-strip" aria-label="应用核心规格">
             <div class="spec-item">
-              <span class="spec-label">默认视角</span>
-              <span class="spec-value">非镜像实景</span>
+              <span class="spec-label">视觉辅助</span>
+              <span class="spec-value">峰值对焦 · 斑马纹</span>
             </div>
             <div class="spec-item">
-              <span class="spec-label">取景规格</span>
-              <span class="spec-value">1280×720 HD</span>
+              <span class="spec-label">色彩画幅</span>
+              <span class="spec-value">5 种胶片 · 5 画幅</span>
             </div>
             <div class="spec-item">
-              <span class="spec-label">离线能力</span>
-              <span class="spec-value">PWA 可安装</span>
+              <span class="spec-label">隐私保护</span>
+              <span class="spec-value">零上传 · 去 EXIF</span>
             </div>
           </div>
 
           <ul class="feature-list">
-            <li>默认输出非镜像实景画面，支持一键切换镜像视角与一键快门本地拍照下载</li>
-            <li>完善的浏览器媒体权限提示、播放异常保护与页面退出自动释放硬件资源</li>
-            <li>内置 Web App Manifest 与 Service Worker 缓存，支持安装至桌面或手机主屏幕</li>
+            <li>默认输出非镜像实景画面，集成 64 阶实时 RGB/亮度直方图与 EV 曝光偏移计算</li>
+            <li>纯浏览器 Sobel 3×3 梯度峰值对焦、100 IRE 斑马纹警示与 5 种胶片色彩重编码导出</li>
+            <li>无摄像头硬件也可开启内置「光学测试卡模式」，支持离线 PWA 安装与 WebAudio 叶片快门声</li>
           </ul>
 
           <div class="card-actions">
             <a href="camera-pwa/" class="btn-primary btn-primary--cyan" id="camera-launch-btn">
-              <span>启动摄像头</span>
+              <span>启动光影相机</span>
               <span class="btn-arrow" aria-hidden="true">→</span>
             </a>
+            <a href="camera-pwa/?demo=1" class="btn-ghost" id="camera-demo-link">光学测试卡直达 →</a>
             <a href="https://github.com/jacen789/jacen789.github.io/tree/main/camera-pwa" target="_blank" rel="noopener noreferrer" class="btn-ghost" id="camera-source-link">查看源码 ↗</a>
           </div>
         </div>
 
         <div class="card-stage">
-          <div class="viewfinder" aria-label="摄像头非镜像取景器交互演示">
+          <div class="viewfinder" aria-label="光影实景相机光学校准靶与计算机视觉辅助实时预览">
+            <canvas id="camera-preview-canvas" width="460" height="270" aria-label="TrueView 光学测试卡与非镜像实时取景画布"></canvas>
             <span class="vf-corner vf-corner--tl" aria-hidden="true"></span>
             <span class="vf-corner vf-corner--tr" aria-hidden="true"></span>
             <span class="vf-corner vf-corner--bl" aria-hidden="true"></span>
@@ -164,27 +169,10 @@
                 <span class="vf-dot" aria-hidden="true"></span>
                 <span id="camera-vf-spec">1280×720 · REAL VIEW</span>
               </span>
-              <span class="vf-badge" id="camera-mode-badge">真实视角 · 非镜像</span>
-            </div>
-
-            <div class="camera-subject" id="camera-subject">
-              <div class="subject-axis">
-                <span>L ◀ 左侧</span>
-                <span>▶ 右侧 R</span>
+              <div class="vf-hud-right">
+                <canvas id="camera-preview-hist" width="60" height="18" aria-hidden="true"></canvas>
+                <span class="vf-badge" id="camera-mode-badge">真实视角 · 非镜像</span>
               </div>
-              <div class="subject-glyph">
-                <svg viewBox="0 0 44 44" fill="none" aria-hidden="true">
-                  <rect x="3" y="9" width="38" height="26" rx="6" stroke="#38bdf8" stroke-width="2" />
-                  <circle cx="20" cy="22" r="7" stroke="#7dd3fc" stroke-width="2" />
-                  <circle cx="33.5" cy="15.5" r="2" fill="#e2a84b" />
-                  <path d="M9 17h4v10H9z" fill="rgba(56,189,248,0.28)" />
-                </svg>
-                <div class="subject-wordmark">
-                  <strong>REAL</strong>
-                  <span>文字与左右保持真实</span>
-                </div>
-              </div>
-              <div class="subject-ruler" aria-hidden="true"></div>
             </div>
 
             <div class="camera-flash" id="camera-flash" aria-hidden="true"></div>
@@ -194,9 +182,10 @@
           <div class="stage-toolbar">
             <div class="camera-actions-group">
               <button type="button" class="tool-btn" id="camera-mirror-toggle" aria-pressed="false">切换镜像</button>
+              <button type="button" class="tool-btn" id="camera-assist-toggle" aria-pressed="false">辅助: 原彩</button>
               <button type="button" class="tool-btn tool-btn--shutter" id="camera-shutter-demo">模拟拍照</button>
             </div>
-            <span class="stage-caption">取景方向实时交互预览</span>
+            <span class="stage-caption" id="camera-stage-caption">真实方向 · 64阶直方图</span>
           </div>
         </div>
       </article>
@@ -274,13 +263,18 @@
         <div class="craft-item">
           <span class="craft-index">02</span>
           <h3>无服务器轻量体验</h3>
-          <p>《星核竞技场》内置 PeerJS WebRTC 同步协议，《星轨共鸣》纯浏览器完成 4 阶辛积分与 WebAudio 合成，《摄像头 PWA》全程本地处理媒体流。</p>
+          <p>《星核竞技场》内置 PeerJS WebRTC 同步协议，《星轨共鸣》纯浏览器完成 4 阶辛积分与 WebAudio 合成，《光影实景相机》全程本地光学分析与剥离元数据。</p>
         </div>
         <div class="craft-item">
           <span class="craft-index">03</span>
-          <h3>跨端触控与测试保障</h3>
-          <p>桌面端键鼠操控与移动端触控自适应统一体验，配合 74 项 Node 原生 ESM 自动化单元测试持续验证物理守恒、联机同步与页面规范。</p>
+          <h3>跨端触控与自检宪章</h3>
+          <p>桌面端键鼠操控与移动端触控自适应统一体验，配合 Node 原生 ESM 单元测试覆盖物理守恒、视觉算法、联机同步与仓库静态规范。</p>
         </div>
+      </div>
+
+      <div class="capability-bar" aria-label="当前浏览器原生能力检测">
+        <span class="cap-bar-label">RUNTIME CAPABILITIES</span>
+        <div class="capability-strip" id="capability-strip"></div>
       </div>
     </section>
 
@@ -288,13 +282,26 @@
       <p>© 2026 jacen789 · Web 应用与游戏工坊</p>
       <div class="footer-links">
         <a href="games/star-core-arena/">星核竞技场</a>
-        <a href="camera-pwa/">摄像头 PWA</a>
+        <a href="camera-pwa/">光影实景相机</a>
         <a href="orbital-synth/">星轨共鸣</a>
+        <a href="404.html">404 轨道页</a>
         <a href="https://github.com/jacen789/jacen789.github.io" target="_blank" rel="noopener noreferrer">GitHub 仓库</a>
       </div>
     </footer>
   </main>
 
-  <script type="module" src="./js/portal.js"></script>
+  <!-- Quick Launch Command Palette (Cmd+K / Ctrl+K / /) -->
+  <div class="cmd-modal" id="cmd-palette" role="dialog" aria-modal="true" aria-labelledby="cmd-title" aria-hidden="true" hidden>
+    <div class="cmd-card">
+      <div class="cmd-head">
+        <span id="cmd-title" class="cmd-kicker">WORKSHOP COMMAND PALETTE</span>
+        <button type="button" class="cmd-close" id="cmd-close" aria-label="关闭快捷指令面板">Esc</button>
+      </div>
+      <input type="search" id="cmd-input" class="cmd-input" placeholder="搜索作品或直达模式（如：八字舞 / 测试卡 / 竞技场）..." autocomplete="off" />
+      <div class="cmd-list" id="cmd-list" role="listbox" aria-label="快捷跳转列表"></div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/portal.js?v=4"></script>
 </body>
 </html>

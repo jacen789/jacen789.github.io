@@ -31,7 +31,7 @@ export function syncWebBundle() {
       if (!rel) return true;
       const parts = rel.split(path.sep);
       if (parts.includes('tests') || parts.includes('.DS_Store')) return false;
-      if (rel === 'README.md') return false;
+      if (rel === 'README.md' || rel === 'sw.js') return false;
       return true;
     },
   });

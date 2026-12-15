@@ -1,61 +1,61 @@
 {
-  "name": "摄像头PWA应用",
-  "short_name": "摄像头PWA",
-  "description": "一个简单的PWA应用，用于调用摄像头并显示非镜像视角",
-  "start_url": "./",
-  "display": "standalone",
-  "background_color": "#667eea",
-  "theme_color": "#2196F3",
-  "orientation": "portrait-primary",
+  "name": "光影实景相机 · TrueView Optical PWA",
+  "short_name": "实景相机",
+  "description": "零上传本地光学相机 PWA：默认非镜像实景、实时直方图与峰值对焦、斑马纹过曝提示、胶片色彩方案与自动剥离 EXIF 隐私导出",
+  "start_url": "./index.html",
   "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#060b12",
+  "theme_color": "#060b12",
   "icons": [
     {
-      "src": "icons/icon-72x72.svg",
+      "src": "./icons/icon-72x72.svg",
       "sizes": "72x72",
       "type": "image/svg+xml",
-      "purpose": "maskable any"
+      "purpose": "any maskable"
     },
     {
-      "src": "icons/icon-96x96.svg",
+      "src": "./icons/icon-96x96.svg",
       "sizes": "96x96",
       "type": "image/svg+xml",
-      "purpose": "maskable any"
+      "purpose": "any maskable"
     },
     {
-      "src": "icons/icon-128x128.svg",
+      "src": "./icons/icon-128x128.svg",
       "sizes": "128x128",
       "type": "image/svg+xml",
-      "purpose": "maskable any"
+      "purpose": "any maskable"
     },
     {
-      "src": "icons/icon-144x144.svg",
+      "src": "./icons/icon-144x144.svg",
       "sizes": "144x144",
       "type": "image/svg+xml",
-      "purpose": "maskable any"
+      "purpose": "any maskable"
     },
     {
-      "src": "icons/icon-152x152.svg",
+      "src": "./icons/icon-152x152.svg",
       "sizes": "152x152",
       "type": "image/svg+xml",
-      "purpose": "maskable any"
+      "purpose": "any maskable"
     },
     {
-      "src": "icons/icon-192x192.svg",
+      "src": "./icons/icon-192x192.svg",
       "sizes": "192x192",
       "type": "image/svg+xml",
-      "purpose": "maskable any"
+      "purpose": "any maskable"
     },
     {
-      "src": "icons/icon-384x384.svg",
+      "src": "./icons/icon-384x384.svg",
       "sizes": "384x384",
       "type": "image/svg+xml",
-      "purpose": "maskable any"
+      "purpose": "any maskable"
     },
     {
-      "src": "icons/icon-512x512.svg",
+      "src": "./icons/icon-512x512.svg",
       "sizes": "512x512",
       "type": "image/svg+xml",
-      "purpose": "maskable any"
+      "purpose": "any maskable"
     }
   ],
   "categories": ["photography", "utilities"],

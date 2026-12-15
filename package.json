@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test games/star-core-arena/tests/*.test.js orbital-synth/tests/*.test.js"
+    "test": "node --test tests/*.test.js camera-pwa/tests/*.test.js orbital-synth/tests/*.test.js games/star-core-arena/tests/*.test.js"
   }
 }

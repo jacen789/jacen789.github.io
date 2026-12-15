@@ -1,57 +1,74 @@
-const CACHE_NAME = 'camera-pwa-v3';
-const urlsToCache = [
+const CACHE_NAME = 'camera-pwa-v4';
+const APP_SHELL = [
   './',
   './index.html',
+  './manifest.webmanifest',
   './css/camera.css',
   './js/camera-app.js',
+  './js/optics.js',
+  './js/shutter-audio.js',
   './icons/icon-192x192.svg',
-  './manifest.webmanifest',
+  './icons/icon-512x512.svg',
 ];
 
-// 安装事件
-self.addEventListener('install', event => {
+self.addEventListener('install', (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME)
-      .then(cache => {
-        console.log('缓存已打开');
-        return cache.addAll(urlsToCache);
-      })
+    caches
+      .open(CACHE_NAME)
+      .then((cache) => cache.addAll(APP_SHELL))
       .then(() => self.skipWaiting())
   );
 });
 
-// 激活事件
-self.addEventListener('activate', event => {
+self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then(cacheNames => {
-      return Promise.all(
-        cacheNames.map(cacheName => {
-          if (cacheName !== CACHE_NAME) {
-            console.log('删除旧缓存:', cacheName);
-            return caches.delete(cacheName);
-          }
-        })
-      );
-    }).then(() => self.clients.claim())
+    caches
+      .keys()
+      .then((names) =>
+        Promise.all(
+          names.map((name) => {
+            if (name !== CACHE_NAME) {
+              return caches.delete(name);
+            }
+            return null;
+          })
+        )
+      )
+      .then(() => self.clients.claim())
   );
 });
 
-// 获取事件
-self.addEventListener('fetch', event => {
+self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const reqUrl = new URL(event.request.url);
   if (reqUrl.origin !== self.location.origin) return;
+
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request)
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
+          return res;
+        })
+        .catch(() => caches.match('./index.html'))
+    );
+    return;
+  }
+
   event.respondWith(
-    caches.match(event.request)
-      .then(response => {
-        // 如果缓存中有，返回缓存的版本
-        if (response) {
-          return response;
-        }
-        
-        // 否则从网络获取
-        return fetch(event.request);
-      }
-    )
+    caches.match(event.request, { ignoreSearch: true }).then((cached) => {
+      const netFetch = fetch(event.request)
+        .then((res) => {
+          if (res && res.ok && res.type === 'basic') {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
+          }
+          return res;
+        })
+        .catch(() => cached);
+
+      return cached || netFetch;
+    })
   );
 });
