@@ -1,4 +1,5 @@
-const CACHE_NAME = 'issen-v3';
+const CACHE_PREFIX = 'issen-';
+const CACHE_NAME = `${CACHE_PREFIX}v4`;
 const APP_SHELL = [
   './',
   './index.html',
@@ -6,12 +7,30 @@ const APP_SHELL = [
   './css/issen.css',
   './js/main.js',
   './js/constants.js',
-  './js/audio.js',
-  './js/art.js',
+  './js/math.js',
+  './js/ambient.js',
+  './js/waves.js',
+  './js/enemy-ai.js',
+  './js/combat.js',
   './js/engine.js',
+  './js/audio.js',
+  './js/art-backdrop.js',
+  './js/art-ronin.js',
+  './js/art-enemies.js',
+  './js/art-fx.js',
+  './js/art.js',
+  './js/render-title.js',
+  './js/render-overlays.js',
   './js/render.js',
   './icons/icon.svg',
 ];
+
+function normalizeCacheKey(reqUrl) {
+  const clean = new URL(reqUrl.href);
+  clean.search = '';
+  clean.hash = '';
+  return clean.href;
+}
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -27,7 +46,11 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((names) =>
-        Promise.all(names.map((name) => (name !== CACHE_NAME ? caches.delete(name) : null)))
+        Promise.all(
+          names.map((name) =>
+            name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME ? caches.delete(name) : null
+          )
+        )
       )
       .then(() => self.clients.claim())
   );
@@ -42,22 +65,25 @@ self.addEventListener('fetch', (event) => {
     event.respondWith(
       fetch(event.request)
         .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
+          if (res && res.ok && res.type === 'basic') {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy)).catch(() => {});
+          }
           return res;
         })
-        .catch(() => caches.open(CACHE_NAME).then((c) => c.match('./index.html')))
+        .catch(() => caches.open(CACHE_NAME).then((cache) => cache.match('./index.html')))
     );
     return;
   }
 
+  const cacheKey = normalizeCacheKey(reqUrl);
   event.respondWith(
     caches.open(CACHE_NAME).then((cache) =>
-      cache.match(event.request, { ignoreSearch: true }).then((cached) => {
+      cache.match(cacheKey).then((cached) => {
         const netFetch = fetch(event.request)
           .then((res) => {
             if (res && res.ok && res.type === 'basic') {
-              cache.put(event.request, res.clone());
+              cache.put(cacheKey, res.clone()).catch(() => {});
             }
             return res;
           })

@@ -27,7 +27,7 @@ boot();
 if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof window !== 'undefined') {
   window.addEventListener('load', () => {
     if (!isNativeShell() && /^https?:$/.test(window.location?.protocol || '')) {
-      navigator.serviceWorker.register('./sw.js');
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
   });
 }

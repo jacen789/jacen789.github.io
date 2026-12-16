@@ -1,354 +1,383 @@
-:root {
-  --bg: #090b0f;
-  --surface: rgba(16, 19, 25, 0.78);
-  --border: rgba(244, 241, 234, 0.14);
-  --border-hover: rgba(244, 241, 234, 0.3);
-  --text: #f4f1ea;
-  --muted: #9a9891;
-  --brass: #e2a84b;
-  --cyan: #38bdf8;
-  --font-sans: 'Plus Jakarta Sans', 'PingFang SC', 'Microsoft YaHei', -apple-system, sans-serif;
-}
+@layer tokens, reset, base, components;
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
-html,
-body {
-  width: 100%;
-  height: 100%;
-  overflow: hidden;
-  background: var(--bg);
-  color: var(--text);
-  font-family: var(--font-sans);
-  -webkit-font-smoothing: antialiased;
-  color-scheme: dark;
-  user-select: none;
-}
-
-button,
-a {
-  font: inherit;
-  color: inherit;
-}
-
-:focus-visible {
-  outline: 2px solid var(--brass);
-  outline-offset: 2px;
-}
-
-.cam-shell {
-  position: fixed;
-  inset: 0;
-  background: radial-gradient(circle at 50% 42%, #131822 0%, #090b0f 75%);
-}
-
-.cam-stage {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  display: grid;
-  place-items: center;
-}
-
-#video {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s ease;
-}
-
-.grid-overlay {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  pointer-events: none;
-  z-index: 2;
-}
-
-.grid-overlay line {
-  stroke: rgba(244, 241, 234, 0.24);
-  stroke-width: 0.22;
-}
-
-/* Idle Welcome */
-.idle-stage {
-  position: relative;
-  z-index: 4;
-  max-width: min(380px, 88vw);
-  padding: 32px 26px;
-  border-radius: 20px;
-  background: rgba(13, 16, 22, 0.88);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 14px;
-  box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
-}
-
-.idle-stage.is-hidden {
-  display: none;
-}
-
-.idle-mark {
-  width: 68px;
-  height: 68px;
-}
-
-.idle-mark svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.idle-title {
-  font-size: 1.45rem;
-  font-weight: 800;
-  letter-spacing: -0.02em;
-}
-
-.idle-desc {
-  font-size: 0.88rem;
-  line-height: 1.6;
-  color: var(--muted);
-}
-
-.idle-cta {
-  margin-top: 4px;
-  min-height: 42px;
-  padding: 10px 24px;
-  border-radius: 999px;
-  border: none;
-  background: linear-gradient(125deg, #ecc06d 0%, #c88b2e 100%);
-  color: #101116;
-  font-size: 0.88rem;
-  font-weight: 800;
-  cursor: pointer;
-  transition: transform 0.14s ease, filter 0.16s ease;
-}
-
-.idle-cta:hover {
-  filter: brightness(1.06);
-}
-
-.idle-cta:active {
-  transform: scale(0.96);
-}
-
-/* Floating Top Controls */
-.cam-top {
-  position: fixed;
-  top: max(14px, env(safe-area-inset-top));
-  left: max(14px, env(safe-area-inset-left));
-  right: max(14px, env(safe-area-inset-right));
-  z-index: 15;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  pointer-events: none;
-}
-
-.cam-top > * {
-  pointer-events: auto;
-}
-
-.cam-top-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.cam-icon-btn,
-.cam-pill-btn {
-  min-height: 38px;
-  border-radius: 999px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  color: var(--text);
-  cursor: pointer;
-  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
-}
-
-.cam-icon-btn {
-  width: 38px;
-  display: grid;
-  place-items: center;
-  text-decoration: none;
-  font-size: 0.96rem;
-  font-weight: 700;
-}
-
-.cam-icon-btn[hidden] {
-  display: none;
-}
-
-.cam-pill-btn {
-  padding: 0 14px;
-  font-size: 0.78rem;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.cam-icon-btn:hover:not(:disabled),
-.cam-pill-btn:hover:not(:disabled) {
-  border-color: var(--border-hover);
-  background: rgba(26, 30, 39, 0.9);
-}
-
-.cam-pill-btn:disabled {
-  opacity: 0.42;
-  cursor: not-allowed;
-}
-
-.cam-pill-btn.is-mirrored,
-.cam-pill-btn[aria-pressed='true'] {
-  border-color: rgba(226, 168, 75, 0.55);
-  background: rgba(226, 168, 75, 0.16);
-  color: #fef3c7;
-}
-
-.cam-icon-btn--stop {
-  border-color: rgba(229, 72, 77, 0.45);
-  color: #fca5a5;
-}
-
-/* Bottom Centered Capsule */
-.cam-dock {
-  position: fixed;
-  left: 50%;
-  bottom: max(18px, calc(env(safe-area-inset-bottom) + 12px));
-  transform: translateX(-50%);
-  z-index: 20;
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  padding: 8px 14px;
-  border-radius: 999px;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
-}
-
-.cam-dock-look {
-  min-width: 64px;
-  min-height: 36px;
-}
-
-.cam-dock-end {
-  min-width: 64px;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-.btn {
-  cursor: pointer;
-  color: var(--text);
-}
-
-.btn-circle {
-  position: relative;
-  width: 62px;
-  height: 62px;
-  min-width: 62px;
-  min-height: 62px;
-  border-radius: 50%;
-  border: 2px solid var(--brass);
-  background: radial-gradient(circle at 35% 30%, #242934 0%, #101319 80%);
-  box-shadow:
-    0 0 0 4px rgba(226, 168, 75, 0.14),
-    0 8px 24px rgba(0, 0, 0, 0.48);
-  font-size: 0.84rem;
-  font-weight: 800;
-  display: grid;
-  place-items: center;
-  transition: transform 0.12s ease, border-color 0.16s ease;
-}
-
-.btn-circle:hover:not(:disabled) {
-  border-color: #f4d08a;
-}
-
-.btn-circle:active:not(:disabled) {
-  transform: scale(0.94);
-}
-
-.btn-circle:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-.btn.loading {
-  color: transparent;
-}
-
-.btn.loading::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  margin: auto;
-  width: 20px;
-  height: 20px;
-  border: 2px solid rgba(244, 241, 234, 0.25);
-  border-top-color: var(--brass);
-  border-radius: 50%;
-  animation: cam-spin 0.9s linear infinite;
-}
-
-@keyframes cam-spin {
-  to {
-    transform: rotate(360deg);
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
   }
 }
 
-.cam-toast {
-  position: fixed;
-  top: 64px;
-  left: 50%;
-  transform: translate(-50%, -8px);
-  z-index: 30;
-  padding: 7px 14px;
-  border-radius: 999px;
-  background: rgba(14, 17, 23, 0.94);
-  border: 1px solid var(--border);
-  color: var(--text);
-  font-size: 0.78rem;
-  font-weight: 600;
-  white-space: nowrap;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.2s ease, transform 0.2s ease;
+@layer tokens {
+  :root {
+    --bg: #090b0f;
+    --surface: rgba(16, 19, 25, 0.78);
+    --border: rgba(244, 241, 234, 0.14);
+    --border-hover: rgba(244, 241, 234, 0.3);
+    --text: #f4f1ea;
+    --muted: #9a9891;
+    --brass: #e2a84b;
+    --cyan: #38bdf8;
+    --font-sans: 'Plus Jakarta Sans', 'PingFang SC', 'Microsoft YaHei', -apple-system, sans-serif;
+    color-scheme: dark;
+  }
 }
 
-.cam-toast.is-visible {
-  opacity: 1;
-  transform: translate(-50%, 0);
+@layer reset {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
 }
 
-.flash {
-  position: fixed;
-  inset: 0;
-  background: #ffffff;
-  z-index: 9999;
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.1s ease-out;
+@layer base {
+  html,
+  body {
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+
+  button,
+  a {
+    font: inherit;
+    color: inherit;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--brass);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .cam-shell {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(circle at 50% 42%, #131822 0%, #090b0f 75%);
+  }
+
+  .cam-stage {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    display: grid;
+    place-items: center;
+  }
+
+  #video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    display: block;
+    transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1), filter 0.2s ease;
+  }
+
+  .grid-overlay {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .grid-overlay line {
+    stroke: rgba(244, 241, 234, 0.24);
+    stroke-width: 0.22;
+  }
+
+  .idle-stage {
+    position: relative;
+    z-index: 4;
+    max-width: min(380px, 88vw);
+    padding: 32px 26px;
+    border-radius: 20px;
+    background: rgba(13, 16, 22, 0.88);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    text-align: center;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    box-shadow: 0 28px 70px rgba(0, 0, 0, 0.55);
+  }
+
+  .idle-stage.is-hidden {
+    display: none;
+  }
+
+  .idle-mark {
+    width: 68px;
+    height: 68px;
+  }
+
+  .idle-mark svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+
+  .idle-title {
+    font-size: 1.45rem;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+  }
+
+  .idle-desc {
+    font-size: 0.88rem;
+    line-height: 1.6;
+    color: var(--muted);
+  }
+
+  .idle-cta {
+    margin-top: 4px;
+    min-height: 42px;
+    padding: 10px 24px;
+    border-radius: 999px;
+    border: none;
+    background: linear-gradient(125deg, #ecc06d 0%, #c88b2e 100%);
+    color: #101116;
+    font-size: 0.88rem;
+    font-weight: 800;
+    cursor: pointer;
+    transition: transform 0.14s ease, filter 0.16s ease;
+  }
+
+  .idle-cta:hover {
+    filter: brightness(1.06);
+  }
+
+  .idle-cta:active {
+    transform: scale(0.96);
+  }
+
+  .cam-top {
+    position: fixed;
+    top: max(14px, env(safe-area-inset-top));
+    left: max(14px, env(safe-area-inset-left));
+    right: max(14px, env(safe-area-inset-right));
+    z-index: 15;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    pointer-events: none;
+  }
+
+  .cam-top > * {
+    pointer-events: auto;
+  }
+
+  .cam-top-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .cam-icon-btn,
+  .cam-pill-btn {
+    min-height: 38px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    color: var(--text);
+    cursor: pointer;
+    transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+  }
+
+  .cam-icon-btn {
+    width: 38px;
+    display: grid;
+    place-items: center;
+    text-decoration: none;
+    font-size: 0.96rem;
+    font-weight: 700;
+  }
+
+  .cam-icon-btn[hidden] {
+    display: none;
+  }
+
+  .cam-pill-btn {
+    padding: 0 14px;
+    font-size: 0.78rem;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+
+  .cam-icon-btn:hover:not(:disabled),
+  .cam-pill-btn:hover:not(:disabled) {
+    border-color: var(--border-hover);
+    background: rgba(26, 30, 39, 0.9);
+  }
+
+  .cam-pill-btn:disabled {
+    opacity: 0.42;
+    cursor: not-allowed;
+  }
+
+  .cam-pill-btn.is-mirrored,
+  .cam-pill-btn[aria-pressed='true'] {
+    border-color: rgba(226, 168, 75, 0.55);
+    background: rgba(226, 168, 75, 0.16);
+    color: #fef3c7;
+  }
+
+  .cam-icon-btn--stop {
+    border-color: rgba(229, 72, 77, 0.45);
+    color: #fca5a5;
+  }
+
+  .cam-dock {
+    position: fixed;
+    left: 50%;
+    bottom: max(18px, calc(env(safe-area-inset-bottom) + 12px));
+    transform: translateX(-50%);
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, 0.55);
+  }
+
+  .cam-dock-look {
+    min-width: 64px;
+    min-height: 36px;
+  }
+
+  .cam-dock-end {
+    min-width: 64px;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+
+  .btn {
+    cursor: pointer;
+    color: var(--text);
+  }
+
+  .btn-circle {
+    position: relative;
+    width: 62px;
+    height: 62px;
+    min-width: 62px;
+    min-height: 62px;
+    border-radius: 50%;
+    border: 2px solid var(--brass);
+    background: radial-gradient(circle at 35% 30%, #242934 0%, #101319 80%);
+    box-shadow:
+      0 0 0 4px rgba(226, 168, 75, 0.14),
+      0 8px 24px rgba(0, 0, 0, 0.48);
+    font-size: 0.84rem;
+    font-weight: 800;
+    display: grid;
+    place-items: center;
+    transition: transform 0.12s ease, border-color 0.16s ease;
+  }
+
+  .btn-circle:hover:not(:disabled) {
+    border-color: #f4d08a;
+  }
+
+  .btn-circle:active:not(:disabled) {
+    transform: scale(0.94);
+  }
+
+  .btn-circle:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
+  }
+
+  .btn.loading {
+    color: transparent;
+  }
+
+  .btn.loading::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    margin: auto;
+    width: 20px;
+    height: 20px;
+    border: 2px solid rgba(244, 241, 234, 0.25);
+    border-top-color: var(--brass);
+    border-radius: 50%;
+    animation: cam-spin 0.9s linear infinite;
+  }
+
+  @keyframes cam-spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+
+  .cam-toast {
+    position: fixed;
+    top: 64px;
+    left: 50%;
+    transform: translate(-50%, -8px);
+    z-index: 30;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: rgba(14, 17, 23, 0.94);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 0.78rem;
+    font-weight: 600;
+    white-space: nowrap;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+  }
+
+  .cam-toast.is-visible {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+
+  .flash {
+    position: fixed;
+    inset: 0;
+    background: #ffffff;
+    z-index: 9999;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.1s ease-out;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    #video,
+    .idle-cta,
+    .cam-icon-btn,
+    .cam-pill-btn,
+    .btn-circle,
+    .cam-toast,
+    .flash {
+      transition-duration: 0.01ms !important;
+    }
+
+    .btn.loading::after {
+      animation-duration: 2s;
+    }
+  }
 }

@@ -231,11 +231,22 @@ export class CareerStore {
         return { ok: false, error: '无法识别战绩数据版本。' };
       }
       const cur = this.data;
-      const mergeMapMax = (a, b) => {
-        const out = { ...(a || {}) };
-        for (const [k, v] of Object.entries(b || {})) {
-          out[k] = Math.max(Number(out[k]) || 0, Number(v) || 0);
+      const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+      const copySafeMap = (src, target, maxKeys = 128) => {
+        if (!src || typeof src !== 'object' || Array.isArray(src)) return;
+        for (const k of Object.keys(src)) {
+          if (FORBIDDEN_KEYS.has(k) || k.length > 64) continue;
+          if (!Object.prototype.hasOwnProperty.call(target, k) && Object.keys(target).length >= maxKeys) break;
+          const num = Number(src[k]);
+          if (!Number.isFinite(num) || num < 0) continue;
+          const prev = Object.prototype.hasOwnProperty.call(target, k) ? target[k] : 0;
+          target[k] = Math.max(prev, Math.floor(num));
         }
+      };
+      const mergeMapMax = (a, b) => {
+        const out = {};
+        copySafeMap(a, out);
+        copySafeMap(b, out);
         return out;
       };
       this.data = {

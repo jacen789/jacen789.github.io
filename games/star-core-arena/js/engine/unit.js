@@ -18,9 +18,12 @@ import {
 } from '../core/constants.js';
 import { clamp, closestPointOnSegment, normalizeAngle } from '../core/math.js';
 import { getLengthTier } from '../core/roster.js';
+import { isSnakeIntangible } from '../core/skill-targeting.js';
+
+export { isSnakeIntangible };
 
 export class TrailRing {
-  constructor(cap = 2048) {
+  constructor(cap = 256) {
     this.cap = cap;
     this.mask = cap - 1;
     this.xs = new Float32Array(cap);
@@ -103,12 +106,19 @@ export class TrailRing {
 }
 
 export function resetSnakeTrail(headX, headY, angle, bodyLen) {
-  const totalDist = (bodyLen + 4) * SEG_SPACING;
+  const len = Math.max(0, bodyLen || 0);
+  if (len === 0) {
+    const trail = new TrailRing(64);
+    trail.pushHead(headX, headY);
+    return trail;
+  }
+  const totalDist = (len + 4) * SEG_SPACING;
   const step = 3;
-  const count = Math.min(2047, Math.ceil(totalDist / step));
+  const count = Math.min(511, Math.ceil(totalDist / step));
   const backX = -Math.cos(angle);
   const backY = -Math.sin(angle);
-  const trail = new TrailRing(2048);
+  const cap = count >= 250 ? 512 : count >= 120 ? 256 : 128;
+  const trail = new TrailRing(cap);
   for (let i = count; i >= 0; i--) {
     trail.pushHead(headX + backX * i * step, headY + backY * i * step);
   }
@@ -251,11 +261,6 @@ export function clearSnakeSkillTimers(snake) {
   snake.voltStunTimer = 0;
   snake._ghostUltTimer = 0;
   snake.spellbladeTimer = 0;
-}
-
-export function isSnakeIntangible(snake) {
-  if (!snake || snake.dead) return true;
-  return (snake.ghostTimer || 0) > 0 || (snake.spawnProtectTimer || 0) > 0;
 }
 
 export function getSnakeLength(snake) {
@@ -624,7 +629,7 @@ export function stepSnakeTurnAndMove(snake, dt, baseSpeed, frostFx, desiredAngle
 
   if (snake.body && snake.body.length > 0) {
     if (!snake.trail || snake.trail.length === 0) {
-      if (!snake.trail) snake.trail = new TrailRing(2048);
+      if (!snake.trail) snake.trail = new TrailRing(256);
       if (typeof snake.trail.pushHead === 'function') snake.trail.pushHead(snake.x, snake.y);
       else snake.trail.unshift({ x: snake.x, y: snake.y });
     } else {
@@ -677,7 +682,7 @@ export function queuePulseKnockback(snake, source, strength, radius, sourceId = 
   return true;
 }
 
-export function advancePulseKnockback(snake, dt, targetOrSnakes = null) {
+export function advancePulseKnockback(snake, dt, targetOrSnakes = null, structures = null) {
   if ((snake.pulsePushTime || 0) > 0) {
     const fraction = Math.min(1, dt / snake.pulsePushTime);
     const body = snake.body || [];
@@ -734,6 +739,7 @@ export function advancePulseKnockback(snake, dt, targetOrSnakes = null) {
     snake.pulsePushTime = Math.max(0, snake.pulsePushTime - dt);
     if (dx !== 0 || dy !== 0) {
       resolveObstacleCollision(snake);
+      if (structures) resolveStructureCollision(snake, structures);
     }
   }
   snake.pulseContactGrace = Math.max(0, (snake.pulseContactGrace || 0) - dt);
@@ -805,11 +811,4 @@ export function stepBotUltWindup(snake, dt, cdRate = 1, allowStart = true) {
     snake.abilityWindup = ENEMY_ABILITY_TIMING.windup;
   }
   return false;
-}
-
-export function clampInsideArena(x, y, margin = HEAD_R + 12) {
-  return {
-    x: clamp(x, margin, WORLD_W - margin),
-    y: clamp(y, margin, WORLD_H - margin),
-  };
 }

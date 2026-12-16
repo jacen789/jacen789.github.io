@@ -1,0 +1,386 @@
+import {
+  CORE_MODULES,
+  ENERGY_ORB_CONFIG,
+  MECHA_PICKUP_KIND_ORDER,
+  SKILL_CONFIG,
+  TEAM_RED,
+  WORLD_H,
+  WORLD_W,
+} from '../core/constants.js';
+import { clamp } from '../core/math.js';
+import { getSnakeLength } from '../engine/unit.js';
+import {
+  r2,
+  rnd,
+  sampleBodyFlat,
+  styleToCode,
+  timersOf,
+  flatPoints,
+} from './codec.js';
+
+export function encodeOrbsFlat(world) {
+  const out = [];
+  const list = world?.energyOrbs || [];
+  for (let i = 0; i < list.length && i < 24; i++) {
+    const o = list[i];
+    if (!o) continue;
+    const kind = o.kind || (o.isDrop ? 'salvage' : 'repair');
+    const idx = MECHA_PICKUP_KIND_ORDER.indexOf(kind);
+    out.push(rnd(o.x), rnd(o.y), idx >= 0 ? idx : 0);
+  }
+  return out;
+}
+
+export function computeNetTier(world, { ping = 35, jitterMs = 8, bufferedAmount = 0 } = {}) {
+  const humans = (world?.snakes || []).filter((s) => s.kind !== 'bot');
+  const len = humans.reduce((acc, s) => acc + (s.body?.length || 4), 0);
+  if (ping > 130 || jitterMs > 35 || bufferedAmount >= 6144) {
+    return { tier: 2, hz: 15, interval: 1 / 15, viewRadius: 1050, stride: len > 110 ? 4 : 3, slowEvery: 5 };
+  }
+  if (ping > 65 || jitterMs > 18 || bufferedAmount >= 2560) {
+    return { tier: 1, hz: 20, interval: 1 / 20, viewRadius: 1180, stride: len > 90 ? 3 : 2, slowEvery: 4 };
+  }
+  return { tier: 0, hz: 25, interval: 1 / 25, viewRadius: 1350, stride: len > 40 ? 2 : 1, slowEvery: 4 };
+}
+
+function parseBotNumericId(snakeId, fallbackIdx) {
+  const digits = String(snakeId || '').replace(/\D+/g, '');
+  const n = digits ? parseInt(digits, 10) : 0;
+  return n > 0 ? (n & 0xffff) : ((fallbackIdx + 1) & 0xffff);
+}
+
+function encodeStructMeta(structs) {
+  const out = [];
+  for (let i = 0; i < (structs?.length || 0); i++) {
+    const s = structs[i];
+    if (!s || s.destroyed) continue;
+    const heat = s.targetHeatStacks || 0;
+    const locked = s.lockedTargetId;
+    if (heat <= 0 && !locked) continue;
+    let lockTag = 255;
+    if (typeof locked === 'string') {
+      if (locked.startsWith('player_')) {
+        const pid = parseInt(locked.slice(7), 10);
+        lockTag = Number.isInteger(pid) && pid >= 0 && pid < 15 ? pid : 254;
+      } else {
+        lockTag = 254;
+      }
+    }
+    out.push(i, clamp(heat, 0, 15), lockTag, rnd(s.lockX), rnd(s.lockY));
+  }
+  return out;
+}
+
+export function prepareBroadcastContext(world, opts = {}) {
+  const stride = opts.allowStride ? Math.max(1, opts.stride || 1) : 1;
+  const includeSlow = opts.includeSlow !== undefined ? Boolean(opts.includeSlow) : true;
+  const bodyCache = new Map();
+  const timerCache = new Map();
+  const getBody = (s) => {
+    if (!s) return [[], 0, 1];
+    let cached = bodyCache.get(s.id);
+    if (!cached) {
+      cached = sampleBodyFlat(s.body, stride);
+      bodyCache.set(s.id, cached);
+    }
+    return cached;
+  };
+  const getTimers = (s) => {
+    if (!s) return 0;
+    let cached = timerCache.get(s.id);
+    if (cached === undefined) {
+      cached = timersOf(s);
+      timerCache.set(s.id, cached);
+    }
+    return cached;
+  };
+  const rings = includeSlow ? (world.boostRings || []).flatMap((rg) => [rnd(rg.x), rnd(rg.y), rg.r, r2(rg.cd)]) : [];
+  const pending = includeSlow
+    ? (world.pendingSpawns || []).flatMap((pe) => {
+        const hIdx = (pe.heroIdx ?? pe.skinIdx ?? 0) & 0x7f;
+        const tmBit = (pe.team === TEAM_RED ? 1 : 0) << 7;
+        return [rnd(pe.x), rnd(pe.y), hIdx | tmBit];
+      })
+    : [];
+  const portals = includeSlow && world.portals && world.portals.length === 2
+    ? [rnd(world.portals[0].x), rnd(world.portals[0].y), rnd(world.portals[1].x), rnd(world.portals[1].y), r2(world.portals[0].cd)]
+    : [];
+  const orbs = includeSlow ? encodeOrbsFlat(world) : [];
+  const ar = (world.barrageArrows || []).slice(-64).flatMap((a) => {
+    const packedMeta = ((a.ownerIdx ?? 2) & 0x0f) | (((a.ownerTeam ?? 1) & 1) << 4) | ((styleToCode(a.style) & 7) << 5);
+    return [rnd(a.x), rnd(a.y), r2(a.angle), packedMeta];
+  });
+  const sn = (world.sniperBeams || []).slice(-6).flatMap((b) => {
+    const widthVal = clamp(Math.round(b.width || SKILL_CONFIG.sniperWidth || 16), 1, 63);
+    const packedMeta = (b.fired ? 1 : 0) | (((b.ownerTeam ?? 1) & 1) << 1) | ((widthVal & 0x3f) << 2);
+    return [rnd(b.x1), rnd(b.y1), rnd(b.x2), rnd(b.y2), b.ownerIdx ?? 1, r2(b.windup), r2(b.life), packedMeta];
+  });
+  const mt = world.meteorEvent
+    ? [rnd(world.meteorEvent.x), rnd(world.meteorEvent.y), r2(world.meteorEvent.timer), world.meteorEvent.maxTimer]
+    : 0;
+  const decoys = (world.decoys || []).slice(-20).map((dc) => ({
+    owner: dc.owner,
+    tm: dc.team === TEAM_RED ? 1 : 0,
+    x: rnd(dc.x),
+    y: rnd(dc.y),
+    a: r2(dc.angle),
+    b: flatPoints(dc.body),
+    l: r2(dc.life),
+    ml: dc.maxLife || 5,
+  }));
+  const stH = (world.structures || []).map((s) => rnd(s.hp));
+  const stM = encodeStructMeta(world.structures);
+  const nu = (world.neutrals || []).flatMap((n) => [
+    rnd(n.hp),
+    Math.ceil(n.respawnTimer || 0),
+    r2(n.aoeWindup || 0),
+    n.alive ? 1 : 0,
+  ]);
+  return { stride, includeSlow, getBody, getTimers, rings, pending, portals, orbs, ar, sn, mt, decoys, stH, stM, nu };
+}
+
+export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
+  const shared = opts.sharedCtx && opts.sharedCtx.stride === (opts.allowStride ? Math.max(1, opts.stride || 1) : 1)
+    && opts.sharedCtx.includeSlow === (opts.includeSlow !== undefined ? Boolean(opts.includeSlow) : true)
+    ? opts.sharedCtx
+    : null;
+  const hostSnake = world.getHumanSnake(0) || world.getLocalSnake();
+  const rival = world.getHumanSnake(targetPlayerId);
+  const ownerCode = (ownerId) => {
+    if (hostSnake && ownerId === hostSnake.id) return 'h';
+    if (rival && ownerId === rival.id) return 'r';
+    return 'a';
+  };
+  const rx = rival ? rival.x : WORLD_W * 0.5;
+  const ry = rival ? rival.y : WORLD_H * 0.5;
+  const viewR = opts.viewRadius || 1350;
+  const viewR2 = viewR * viewR;
+  const stride = opts.allowStride ? Math.max(1, opts.stride || 1) : 1;
+  const includeSlow = opts.includeSlow !== undefined ? Boolean(opts.includeSlow) : true;
+  const getBodySample = (s) => (shared ? shared.getBody(s) : sampleBodyFlat(s.body, stride));
+  const nearGuest = (wx, wy) => {
+    const dx = wx - rx;
+    const dy = wy - ry;
+    return dx * dx + dy * dy <= viewR2;
+  };
+
+  let hVisible = Boolean(hostSnake);
+  if (hostSnake && opts.cullHostBody && rival) {
+    const dHead = Math.hypot(hostSnake.x - rx, hostSnake.y - ry);
+    if (dHead > viewR + 450) {
+      hVisible = false;
+      for (let i = 0; i < hostSnake.body.length; i += 6) {
+        if (Math.hypot(hostSnake.body[i].x - rx, hostSnake.body[i].y - ry) <= viewR + 120) {
+          hVisible = true;
+          break;
+        }
+      }
+    }
+  }
+
+  const [hb, hOrig, hStride] = hostSnake && hVisible ? getBodySample(hostSnake) : [[], 0, 1];
+  const [rb, rOrig, rStride] = rival ? getBodySample(rival) : [[], 0, 1];
+
+  const hpPct = (s) => Math.max(0, Math.min(100, Math.round(((s?.hp ?? s?.maxHp ?? 100) / Math.max(1, s?.maxHp || 100)) * 100)));
+
+  const r4 = (v) => Math.round((v || 0) * 10000) / 10000;
+  const statsOf = (s) => {
+    if (!s) return [0, 0, 0];
+    const dst = s.playerId >= 0 ? world.duelStats?.[s.playerId] : null;
+    const hst = s.kind === 'bot' ? (world.getHeroStat?.(s.team, s.heroIdx) || world.heroStats?.[s.heroIdx]) : null;
+    const as = Math.min(255, Math.max(0, Math.round(dst?.assists ?? hst?.assists ?? s.assists ?? 0)));
+    const dm = Math.min(65535, Math.max(0, Math.round(dst?.damageDealt ?? hst?.damageDealt ?? s.damageDealt ?? 0)));
+    const hl = Math.min(65535, Math.max(0, Math.round(dst?.healingDone ?? hst?.healingDone ?? s.healingDone ?? 0)));
+    return [as, dm, hl];
+  };
+  const modCount = CORE_MODULES?.length || 3;
+  const cleanMod = (v) => (Number.isInteger(v) && v >= 0 && v < modCount ? v : 0);
+
+  const encodeHuman = (s, flatBody, origLen, bStride, visible) => {
+    if (!s) {
+      return { x: 0, y: 0, a: 0, b: [], t: 0, en: 100, d: 0, cd: 0, cd1: 0, cd2: 0, rc: 0, tm: 1, ai: false, dead: false, rt: 0, k: 0, st: 0, cb: 0, rm: 0, cm: 0 };
+    }
+    const st = s.playerId >= 0 ? world.duelStats?.[s.playerId] : null;
+    const isAi = Boolean(s.id === world.localSnakeId ? world.aiEnabled : s.aiAuto);
+    const effLen = Math.max(0, getSnakeLength(s) - 1);
+    return {
+      x: rnd(s.x),
+      y: rnd(s.y),
+      a: r4(s.angle),
+      b: flatBody,
+      _origLen: visible && flatBody.length > 0 ? Math.max(origLen, effLen) : effLen,
+      _stride: bStride,
+      t: shared ? shared.getTimers(s) : timersOf(s),
+      en: hpPct(s),
+      ex: (s.combatDelay || 0) >= 1.5,
+      bo: false,
+      d: s.deaths || 0,
+      cd: r2(s.skillCooldowns?.[2] || 0),
+      cd1: r2(s.skillCooldowns?.[0] || 0),
+      cd2: r2(s.skillCooldowns?.[1] || 0),
+      rc: r2(s.recoverCd || 0),
+      tm: s.team === TEAM_RED ? 1 : 0,
+      ai: isAi,
+      dead: Boolean(s.dead),
+      rt: r2(s.respawnTimer || 0),
+      k: s.kills || 0,
+      st: r2(s.voltStunTimer || 0),
+      cb: s.id === world.localSnakeId ? (world.comboCount || 0) : (st?.comboCount || s.streak || 0),
+      rm: (s.heroIdx ?? 0) & 0x0f,
+      cm: cleanMod(s.coreMod),
+    };
+  };
+
+  const hObj = encodeHuman(hostSnake, hb, hOrig, hStride, hVisible);
+  const rObj = encodeHuman(rival, rb, rOrig, rStride, true);
+
+  const others = world.snakes.filter((s) => s !== hostSnake && s !== rival);
+  const stTable = [];
+  if (includeSlow) {
+    const [ha, hd, hh] = statsOf(hostSnake);
+    const [ra, rd, rh] = statsOf(rival);
+    stTable.push(0, ha, hd, hh, 1, ra, rd, rh);
+  }
+  const en = others.map((s, idx) => {
+    const near = nearGuest(s.x, s.y);
+    const [sb, sOrig, sStride] = near ? getBodySample(s) : [[], 0, 1];
+    const isHuman = s.kind !== 'bot';
+    const hIdx = s.heroIdx ?? 0;
+    const heroSt = world.getHeroStat?.(s.team, hIdx) || world.heroStats?.[hIdx];
+    const numId = isHuman ? (1000 + (s.playerId || 1)) : parseBotNumericId(s.id, idx);
+    if (includeSlow) {
+      const [ea, ed, eh] = statsOf(s);
+      stTable.push(2 + numId, ea, ed, eh);
+    }
+    const item = {
+      i: numId,
+      s: hIdx,
+      p: isHuman ? Math.max(1, s.playerId || 1) : 0,
+      tm: s.team === TEAM_RED ? 1 : 0,
+      x: rnd(s.x),
+      y: rnd(s.y),
+      a: r4(s.angle),
+      b: sb,
+      t: shared ? shared.getTimers(s) : timersOf(s),
+      k: isHuman ? (s.kills || 0) : Math.max(s.kills || 0, heroSt?.kills || 0),
+      d: isHuman ? (s.deaths || 0) : Math.max(s.deaths || 0, heroSt?.deaths || 0),
+      len: Math.max(0, getSnakeLength(s) - 1),
+      hp: hpPct(s),
+      cm: cleanMod(s.coreMod),
+    };
+    if (s.dead) {
+      item.dead = true;
+      item.rt = r2(s.respawnTimer || 0);
+    }
+    if (isHuman && s.aiAuto) item.ai = 1;
+    if (stride > 1 && near) {
+      item._origLen = sOrig;
+      item._stride = sStride;
+    }
+    if (s.abilityWindup > 0) item.w = r2(s.abilityWindup);
+    if (s.abilityCooldown > 0) item.ac = r2(s.abilityCooldown);
+    if (s.pulseCd > 0) item.pc = r2(s.pulseCd);
+    if (s.pulsePlayerSafe) item.ps = 1;
+    if (s.voltStunTimer > 0) item.st = r2(s.voltStunTimer);
+    return item;
+  });
+
+  const zones = [];
+  for (const z of (world.blazeZones || []).slice(-30)) {
+    if (!opts.cullHostBody || Math.hypot(z.x - rx, z.y - ry) <= viewR + 240) {
+      zones.push({
+        x: rnd(z.x),
+        y: rnd(z.y),
+        r: z.r || SKILL_CONFIG.blazeRadius,
+        o: ownerCode(z.owner),
+        tm: z.ownerTeam === TEAM_RED ? 1 : 0,
+        f: r2(z.fuse),
+        m: z.maxFuse || SKILL_CONFIG.blazeFuse,
+      });
+    }
+  }
+
+  let rings = shared ? shared.rings : [];
+  let pending = shared ? shared.pending : [];
+  let portals = shared ? shared.portals : [];
+  let orbs = shared ? shared.orbs : [];
+  if (!shared && includeSlow) {
+    rings = (world.boostRings || []).flatMap((rg) => [rnd(rg.x), rnd(rg.y), rg.r, r2(rg.cd)]);
+    pending = (world.pendingSpawns || []).flatMap((pe) => {
+      const hIdx = (pe.heroIdx ?? pe.skinIdx ?? 0) & 0x7f;
+      const tmBit = (pe.team === TEAM_RED ? 1 : 0) << 7;
+      return [rnd(pe.x), rnd(pe.y), hIdx | tmBit];
+    });
+    portals = (world.portals && world.portals.length === 2)
+      ? [rnd(world.portals[0].x), rnd(world.portals[0].y), rnd(world.portals[1].x), rnd(world.portals[1].y), r2(world.portals[0].cd)]
+      : [];
+    orbs = encodeOrbsFlat(world);
+  }
+
+  const out = {
+    h: hObj,
+    r: rObj,
+    tk0: world.teamKills?.[0] || 0,
+    tk1: world.teamKills?.[1] || 0,
+    en,
+    z: zones,
+    d: shared
+      ? shared.decoys.map((dc) => ({
+          o: ownerCode(dc.owner),
+          tm: dc.tm,
+          x: dc.x,
+          y: dc.y,
+          a: dc.a,
+          b: dc.b,
+          l: dc.l,
+          ml: dc.ml,
+        }))
+      : (world.decoys || []).slice(-20).map((dc) => ({
+          o: ownerCode(dc.owner),
+          tm: dc.team === TEAM_RED ? 1 : 0,
+          x: rnd(dc.x),
+          y: rnd(dc.y),
+          a: r4(dc.angle),
+          b: flatPoints(dc.body),
+          l: r2(dc.life),
+          ml: dc.maxLife || 5,
+        })),
+    ar: shared ? shared.ar : (world.barrageArrows || []).slice(-64).flatMap((a) => {
+      const packedMeta = ((a.ownerIdx ?? 2) & 0x0f) | (((a.ownerTeam ?? 1) & 1) << 4) | ((styleToCode(a.style) & 7) << 5);
+      return [rnd(a.x), rnd(a.y), r4(a.angle), packedMeta];
+    }),
+    sn: shared ? shared.sn : (world.sniperBeams || []).slice(-6).flatMap((b) => {
+      const widthVal = clamp(Math.round(b.width || SKILL_CONFIG.sniperWidth || 16), 1, 63);
+      const packedMeta = (b.fired ? 1 : 0) | (((b.ownerTeam ?? 1) & 1) << 1) | ((widthVal & 0x3f) << 2);
+      return [
+        rnd(b.x1),
+        rnd(b.y1),
+        rnd(b.x2),
+        rnd(b.y2),
+        b.ownerIdx ?? 1,
+        r2(b.windup),
+        r2(b.life),
+        packedMeta,
+      ];
+    }),
+    ri: rings,
+    pe: pending,
+    po: portals,
+    ob: orbs,
+    mt: shared ? shared.mt : (world.meteorEvent
+      ? [rnd(world.meteorEvent.x), rnd(world.meteorEvent.y), r2(world.meteorEvent.timer), world.meteorEvent.maxTimer]
+      : 0),
+    st: stTable,
+    stH: shared ? shared.stH : (world.structures || []).map((s) => rnd(s.hp)),
+    stM: shared ? shared.stM : encodeStructMeta(world.structures),
+    od: world.overdrivePhaseActive ? 1 : 0,
+    nu: shared ? shared.nu : (world.neutrals || []).flatMap((n) => [
+      rnd(n.hp),
+      Math.ceil(n.respawnTimer || 0),
+      r2(n.aoeWindup || 0),
+      n.alive ? 1 : 0,
+    ]),
+  };
+  if (opts.slowSeq !== undefined) out._slowSeq = opts.slowSeq;
+  return out;
+}

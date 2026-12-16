@@ -11,18 +11,47 @@ export class IssenAudio {
     this.ctx = null;
     this.masterGain = null;
     this.muted = false;
+    this._suspended = false;
     this._noiseBuf = null;
     this._ambBuf = null;
+    this._ambSource = null;
     this._ambGain = null;
     this._ambFilter = null;
     this._ambStarted = false;
     this._bulletTime = false;
   }
 
+  unlock() {
+    if (this.muted || this._suspended) return;
+    this._ensure();
+  }
+
+  setSuspended(suspended) {
+    const next = Boolean(suspended);
+    if (next === this._suspended) return;
+    this._suspended = next;
+    if (!this.ctx) return;
+    if (next) {
+      this.setBulletTime(false);
+      if (this.ctx.state === 'running' && typeof this.ctx.suspend === 'function') {
+        this.ctx.suspend().catch(() => {});
+      }
+    } else if (!this.muted && this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
+      this.ctx.resume().catch(() => {});
+    }
+  }
+
   setMuted(muted) {
     this.muted = Boolean(muted);
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.72, this.ctx.currentTime, 0.02);
+    }
+    if (this.ctx) {
+      if (this.muted && this.ctx.state === 'running' && typeof this.ctx.suspend === 'function') {
+        this.ctx.suspend().catch(() => {});
+      } else if (!this.muted && !this._suspended && this.ctx.state === 'suspended' && typeof this.ctx.resume === 'function') {
+        this.ctx.resume().catch(() => {});
+      }
     }
   }
 
@@ -36,7 +65,7 @@ export class IssenAudio {
   }
 
   _ensure() {
-    if (this.muted) return null;
+    if (this.muted || this._suspended) return null;
     const AudioCtx =
       typeof globalThis !== 'undefined' &&
       (globalThis.AudioContext || globalThis.webkitAudioContext);
@@ -90,10 +119,45 @@ export class IssenAudio {
       gain.connect(this.masterGain);
       src.start(this.ctx.currentTime);
 
+      this._ambSource = src;
       this._ambFilter = filter;
       this._ambGain = gain;
     }
     return this.ctx;
+  }
+
+  dispose() {
+    this._bulletTime = false;
+    this._ambStarted = false;
+    if (this._ambSource) {
+      try {
+        this._ambSource.stop();
+        this._ambSource.disconnect();
+      } catch {
+        // ignore
+      }
+      this._ambSource = null;
+    }
+    try {
+      this._ambFilter?.disconnect();
+      this._ambGain?.disconnect();
+      this.masterGain?.disconnect();
+    } catch {
+      // ignore
+    }
+    this._ambFilter = null;
+    this._ambGain = null;
+    this.masterGain = null;
+    this._noiseBuf = null;
+    this._ambBuf = null;
+    if (this.ctx) {
+      try {
+        this.ctx.close?.().catch?.(() => {});
+      } catch {
+        // ignore
+      }
+      this.ctx = null;
+    }
   }
 
   playBulletTimeEnter() {

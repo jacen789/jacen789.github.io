@@ -2,22 +2,24 @@ import {
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
   HERO_ROSTER,
-  LEGACY_STORAGE_KEYS,
   MAX_ARENA_SNAKES,
   ROLE_ORDER,
   SKILL_ROLES,
   SKILL_TYPES,
-  STORAGE_KEYS,
   TEAM_BLUE,
   TEAM_RED,
 } from '../core/constants.js';
-import { escapeHtml } from '../core/math.js';
 import { buildBalanced5v5Roster, getHeroRole } from '../core/roster.js';
-import { renderQrSvg } from '../platform/qrcode.js';
-import { readStorageItem, writeStorageItem } from '../platform/storage.js';
+import {
+  loadPlayerProfile,
+  sanitizeProfileName,
+  savePlayerProfile,
+} from '../platform/profile-store.js';
+import { generateQrMatrix } from '../platform/qrcode.js';
 
-export const cleanName = (raw, fallback) =>
-  String(raw || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 12) || fallback;
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
+export const cleanName = sanitizeProfileName;
 
 export function formatDuration(ms) {
   const totalSec = Math.max(0, Math.round((ms || 0) / 1000));
@@ -27,30 +29,76 @@ export function formatDuration(ms) {
 }
 
 export function loadLocalProfile() {
-  try {
-    const raw = JSON.parse(readStorageItem(STORAGE_KEYS.profile, LEGACY_STORAGE_KEYS.profile) || '{}');
-    const idx = Number.isInteger(raw.hero) ? raw.hero : raw.color;
-    const color = Number.isInteger(idx) && idx >= 0 && idx < HERO_ROSTER.length ? idx : null;
-    const team = raw.team === TEAM_RED ? TEAM_RED : TEAM_BLUE;
-    return { name: cleanName(raw.name, ''), color, team };
-  } catch {
-    return { name: '', color: null, team: TEAM_BLUE };
-  }
+  const p = loadPlayerProfile();
+  return { name: p.name, color: p.color, team: p.team, coreMod: p.coreMod };
 }
 
 export function saveLocalProfile(profile) {
-  try {
-    const raw = JSON.parse(readStorageItem(STORAGE_KEYS.profile, LEGACY_STORAGE_KEYS.profile) || '{}');
-    raw.name = profile.name || '';
-    if (profile.color != null) {
-      raw.color = profile.color;
-      raw.hero = profile.color;
+  return savePlayerProfile(profile);
+}
+
+function clearElement(el) {
+  if (!el) return;
+  if (typeof el.replaceChildren === 'function') {
+    el.replaceChildren();
+    return;
+  }
+  el.textContent = '';
+  if (Array.isArray(el.children)) el.children.length = 0;
+}
+
+function setElementChildren(el, nodes) {
+  if (!el) return;
+  if (typeof el.replaceChildren === 'function') {
+    el.replaceChildren(...nodes);
+    return;
+  }
+  clearElement(el);
+  if (typeof el.appendChild === 'function') {
+    for (const node of nodes) el.appendChild(node);
+  }
+}
+
+function buildQrSvgElement(text, { size = 136, margin = 2, dark = '#07111e', light = '#f8fafc' } = {}) {
+  const doc = typeof document !== 'undefined' ? document : null;
+  if (!doc || typeof doc.createElementNS !== 'function') return null;
+  const matrix = generateQrMatrix(text);
+  const n = matrix.length;
+  const vb = n + margin * 2;
+  let d = '';
+  for (let r = 0; r < n; r++) {
+    let runStart = -1;
+    for (let c = 0; c <= n; c++) {
+      const bit = c < n ? matrix[r][c] : 0;
+      if (bit && runStart < 0) {
+        runStart = c;
+      } else if (!bit && runStart >= 0) {
+        const w = c - runStart;
+        d += `M${runStart + margin},${r + margin}h${w}v1h-${w}z`;
+        runStart = -1;
+      }
     }
-    if (profile.team === TEAM_BLUE || profile.team === TEAM_RED) {
-      raw.team = profile.team;
-    }
-    writeStorageItem(STORAGE_KEYS.profile, JSON.stringify(raw));
-  } catch {}
+  }
+  const svg = doc.createElementNS(SVG_NS, 'svg');
+  svg.setAttribute('viewBox', `0 0 ${vb} ${vb}`);
+  svg.setAttribute('width', String(size));
+  svg.setAttribute('height', String(size));
+  svg.setAttribute('shape-rendering', 'crispEdges');
+  svg.setAttribute('role', 'img');
+  svg.setAttribute('aria-label', '房间二维码');
+
+  const bg = doc.createElementNS(SVG_NS, 'rect');
+  bg.setAttribute('width', '100%');
+  bg.setAttribute('height', '100%');
+  bg.setAttribute('fill', light);
+  bg.setAttribute('rx', '1.5');
+
+  const path = doc.createElementNS(SVG_NS, 'path');
+  path.setAttribute('d', d);
+  path.setAttribute('fill', dark);
+
+  svg.append(bg, path);
+  return svg;
 }
 
 export class RoomViewController {
@@ -59,6 +107,15 @@ export class RoomViewController {
     this.qs = dom.querySelector || ((sel) => (typeof document !== 'undefined' ? document.querySelector(sel) : null));
     this.qsa = dom.querySelectorAll || ((sel) => (typeof document !== 'undefined' ? document.querySelectorAll(sel) : []));
     this.createElement = dom.createElement || ((tag) => (typeof document !== 'undefined' ? document.createElement(tag) : null));
+    this._swatchButtons = [];
+  }
+
+  _span(className, text = '') {
+    const el = this.createElement('span');
+    if (!el) return null;
+    if (className) el.className = className;
+    if (text) el.textContent = text;
+    return el;
   }
 
   setStatus(message, error = false) {
@@ -78,6 +135,13 @@ export class RoomViewController {
     if (res) res.hidden = view !== 'result';
   }
 
+  clearSwatchHandlers() {
+    for (const btn of this._swatchButtons) {
+      if (btn) btn.onclick = null;
+    }
+    this._swatchButtons.length = 0;
+  }
+
   initSwatches({ onPickHero, localName }) {
     const nameInput = this.$('duel-name');
     if (nameInput) nameInput.value = localName || '';
@@ -86,8 +150,9 @@ export class RoomViewController {
     if (!wrap) return;
     const probe = this.createElement('button');
     if (!probe) return;
-    wrap.innerHTML = '';
+    this.clearSwatchHandlers();
 
+    const cols = [];
     for (const roleId of ROLE_ORDER) {
       const roleMeta = SKILL_ROLES[roleId] || { icon: '', name: roleId, color: '#38bdf8' };
       const col = this.createElement('div');
@@ -107,24 +172,33 @@ export class RoomViewController {
         btn.dataset.heroIdx = String(idx);
         btn.style?.setProperty?.('--hero-col', hero.main);
         btn.title = `${hero.name}（${roleMeta.name}）· ${sk.name || ''}`;
+        btn.setAttribute('role', 'radio');
+        btn.setAttribute('aria-checked', 'false');
         btn.setAttribute('aria-label', `${hero.name}（${roleMeta.name} · ${sk.name || ''}）`);
-        btn.innerHTML =
-          `<span class="duel-hero-dot" style="background:${hero.main}"></span>` +
-          `<span class="duel-hero-ico">${sk.icon || hero.roleIcon || ''}</span>` +
-          `<span class="duel-hero-nm">${hero.name}</span>` +
-          `<span class="duel-hero-lock" hidden>同职</span>`;
+
+        const dot = this._span('duel-hero-dot');
+        if (dot?.style) dot.style.background = hero.main;
+        const ico = this._span('duel-hero-ico', sk.icon || hero.roleIcon || '');
+        const nm = this._span('duel-hero-nm', hero.name);
+        const lock = this._span('duel-hero-lock', '同职');
+        if (lock) lock.hidden = true;
+        btn.append(dot, ico, nm, lock);
+
         btn.onclick = () => onPickHero(idx);
+        this._swatchButtons.push(btn);
         col.appendChild(btn);
       });
-      wrap.appendChild(col);
+      cols.push(col);
     }
+    setElementChildren(wrap, cols);
   }
 
   refreshSwatches({ localProfile, localId, connected, isRoleTaken }) {
     const wrap = this.$('duel-colors');
     if (!wrap) return;
     const activeColor = localProfile.color ?? (localId === 0 ? DEFAULT_HERO_IDX : (localId % HERO_ROSTER.length));
-    const buttons = wrap.querySelectorAll ? wrap.querySelectorAll('.duel-swatch') : (wrap.children || []);
+    const queried = wrap.querySelectorAll ? wrap.querySelectorAll('.duel-swatch') : [];
+    const buttons = queried.length > 0 ? queried : this._swatchButtons;
     Array.from(buttons).forEach((btn) => {
       const idx = Number(btn.dataset?.heroIdx);
       if (!Number.isInteger(idx)) return;
@@ -156,9 +230,11 @@ export class RoomViewController {
     if (codeEl) codeEl.textContent = code;
     if (qrEl) {
       try {
-        qrEl.innerHTML = renderQrSvg(shareUrl, { size: 136, margin: 2 });
+        const svg = buildQrSvgElement(shareUrl, { size: 136, margin: 2 });
+        if (svg) setElementChildren(qrEl, [svg]);
+        else clearElement(qrEl);
       } catch {
-        qrEl.innerHTML = '';
+        clearElement(qrEl);
       }
     }
     if (shareEl) shareEl.hidden = !(typeof navigator !== 'undefined' && typeof navigator.share === 'function');
@@ -204,7 +280,6 @@ export class RoomViewController {
       team: p.team === TEAM_RED ? TEAM_RED : TEAM_BLUE,
     }));
     const { bots } = buildBalanced5v5Roster(rosterHumans);
-    const rolesOrder = ROLE_ORDER;
 
     const renderSide = (teamId, countId, rolesId, listId) => {
       const humans = plist.filter((p) => (p.team === TEAM_RED ? TEAM_RED : TEAM_BLUE) === teamId);
@@ -213,46 +288,46 @@ export class RoomViewController {
       if (countEl) countEl.textContent = `${humans.length}真+${aiBots.length}AI / 5`;
 
       const rolesEl = this.$(rolesId);
-      if (rolesEl) {
+      if (rolesEl && this.createElement('span')) {
         const humanRoles = new Set(humans.map((h) => getHeroRole(h.color)));
-        rolesEl.innerHTML = rolesOrder
-          .map((r) => {
-            const meta = SKILL_ROLES?.[r] || { icon: '', name: r };
-            const isHum = humanRoles.has(r);
-            return `<span class="role-pip ${isHum ? 'human' : 'ai'}" title="${isHum ? '真人玩家' : 'AI 补位'}">${meta.icon} ${meta.name}</span>`;
-          })
-          .join('');
+        const pips = ROLE_ORDER.map((r) => {
+          const meta = SKILL_ROLES?.[r] || { icon: '', name: r };
+          const isHum = humanRoles.has(r);
+          const pip = this._span(`role-pip ${isHum ? 'human' : 'ai'}`, `${meta.icon} ${meta.name}`);
+          pip.title = isHum ? '真人玩家' : 'AI 补位';
+          return pip;
+        });
+        setElementChildren(rolesEl, pips);
       }
 
       const listEl = this.$(listId);
-      if (listEl) {
-        const humanHtml = humans
-          .map((p) => {
-            const hero = HERO_ROSTER[p.color % HERO_ROSTER.length] || DEFAULT_HERO_SKIN;
-            const isMe = p.id === localId;
-            const tag = p.isHost ? '房主' : isMe ? '你' : '友';
-            return (
-              `<div class="duel-slot-row${isMe ? ' is-me' : ''}">` +
-              `<span class="duel-slot-dot" style="background:${hero.main}"></span>` +
-              `<span class="duel-slot-name">${hero.roleIcon}${escapeHtml(p.name)}（${hero.name}·${tag}）</span>` +
-              `<span class="duel-slot-ready${p.ready ? '' : ' wait'}">${p.ready ? '✓ 已准备' : '未准备'}</span>` +
-              `</div>`
-            );
-          })
-          .join('');
-        const aiHtml = aiBots
-          .map((b) => {
-            const hero = HERO_ROSTER[b.heroIdx % HERO_ROSTER.length] || DEFAULT_HERO_SKIN;
-            return (
-              `<div class="duel-slot-row is-ai">` +
-              `<span class="duel-slot-dot" style="background:${hero.main}"></span>` +
-              `<span class="duel-slot-name">🤖 AI · ${hero.roleIcon}${hero.name}</span>` +
-              `<span class="duel-slot-ready">补位</span>` +
-              `</div>`
-            );
-          })
-          .join('');
-        listEl.innerHTML = humanHtml + aiHtml;
+      if (listEl && this.createElement('div')) {
+        const rows = [];
+        for (const p of humans) {
+          const hero = HERO_ROSTER[p.color % HERO_ROSTER.length] || DEFAULT_HERO_SKIN;
+          const isMe = p.id === localId;
+          const tag = p.isHost ? '房主' : isMe ? '你' : '友';
+          const row = this.createElement('div');
+          row.className = `duel-slot-row${isMe ? ' is-me' : ''}`;
+          const dot = this._span('duel-slot-dot');
+          if (dot?.style) dot.style.background = hero.main;
+          const nameEl = this._span('duel-slot-name', `${hero.roleIcon}${p.name}（${hero.name}·${tag}）`);
+          const readyEl = this._span(`duel-slot-ready${p.ready ? '' : ' wait'}`, p.ready ? '✓ 已准备' : '未准备');
+          row.append(dot, nameEl, readyEl);
+          rows.push(row);
+        }
+        for (const b of aiBots) {
+          const hero = HERO_ROSTER[b.heroIdx % HERO_ROSTER.length] || DEFAULT_HERO_SKIN;
+          const row = this.createElement('div');
+          row.className = 'duel-slot-row is-ai';
+          const dot = this._span('duel-slot-dot');
+          if (dot?.style) dot.style.background = hero.main;
+          const nameEl = this._span('duel-slot-name', `🤖 AI · ${hero.roleIcon}${hero.name}`);
+          const readyEl = this._span('duel-slot-ready', '补位');
+          row.append(dot, nameEl, readyEl);
+          rows.push(row);
+        }
+        setElementChildren(listEl, rows);
       }
     };
 
@@ -269,8 +344,6 @@ export class RoomViewController {
     duelCoop,
     match,
     overAcked,
-    localDevice,
-    remoteDevice,
     playerName,
     playerPalette,
   }) {
@@ -359,33 +432,29 @@ export class RoomViewController {
 
     const canDom = Boolean(this.createElement('div'));
     if (board && canDom) {
-      board.innerHTML = '';
       const makeSide = (name, color, cls) => {
         const wrap = this.createElement('div');
         wrap.className = `duel-score-side ${cls}`;
-        const dot = this.createElement('span');
-        dot.className = 'duel-score-dot';
+        const dot = this._span('duel-score-dot');
         dot.style.background = color;
         dot.style.color = color;
-        const label = this.createElement('span');
-        label.className = 'duel-score-name';
+        const label = this._span('duel-score-name', name);
         label.style.color = color;
-        label.textContent = name;
         if (cls === 'right') {
-          wrap.appendChild(label);
-          wrap.appendChild(dot);
+          wrap.append(label, dot);
         } else {
-          wrap.appendChild(dot);
-          wrap.appendChild(label);
+          wrap.append(dot, label);
         }
         return wrap;
       };
       const vs = this.createElement('div');
       vs.className = 'duel-score-vs';
       vs.textContent = `${leftWins} : ${rightWins}`;
-      board.appendChild(makeSide(leftLabel, leftColor, 'left'));
-      board.appendChild(vs);
-      board.appendChild(makeSide(rightLabel, rightColor, 'right'));
+      setElementChildren(board, [
+        makeSide(leftLabel, leftColor, 'left'),
+        vs,
+        makeSide(rightLabel, rightColor, 'right'),
+      ]);
     }
 
     if (match?.phase === 'over') {
@@ -438,32 +507,35 @@ export class RoomViewController {
 
     const table = this.$('duel-stats-body');
     if (table && this.createElement('div')) {
-      table.innerHTML = '';
+      const nodes = [];
       if (isTeamWin && Array.isArray(summary?.players) && summary.players.length >= 2) {
         const hdr = this.createElement('div');
         hdr.className = 'duel-stat-row duel-room-table-hdr';
-        hdr.innerHTML = '<span class="duel-stat-val left">阵营 · 玩家</span><span class="duel-stat-label">K/D/A</span><span class="duel-stat-val right">伤害 · 星能</span>';
-        table.appendChild(hdr);
-        const sorted = [...summary.players].sort((a, b) => (b.kills - a.kills) || ((b.assists || 0) - (a.assists || 0)) || (a.deaths - b.deaths) || (b.maxLen - a.maxLen));
+        hdr.append(
+          this._span('duel-stat-val left', '阵营 · 玩家'),
+          this._span('duel-stat-label', 'K/D/A'),
+          this._span('duel-stat-val right', '伤害 · 星能')
+        );
+        nodes.push(hdr);
+        const sorted = summary.players.toSorted(
+          (a, b) =>
+            (b.kills - a.kills) ||
+            ((b.assists || 0) - (a.assists || 0)) ||
+            (a.deaths - b.deaths) ||
+            (b.maxLen - a.maxLen) ||
+            ((b.damageDealt || 0) - (a.damageDealt || 0))
+        );
         for (const p of sorted) {
           const row = this.createElement('div');
           row.className = 'duel-stat-row';
           const teamOrb = p.team === TEAM_RED ? '🔴' : '🔵';
           const hero = HERO_ROSTER[(p.color ?? 0) % HERO_ROSTER.length] || DEFAULT_HERO_SKIN;
           const mvpBadge = summary.mvpId === p.id ? ' 👑MVP' : summary.svpId === p.id ? ' ⭐SVP' : '';
-          const sL = this.createElement('span');
-          sL.className = `duel-stat-val left${p.id === localId ? ' lead' : ''}`;
-          sL.textContent = `${teamOrb} ${p.name || playerName(p.id ?? 0)} (${hero.name})${mvpBadge}`;
-          const sM = this.createElement('span');
-          sM.className = 'duel-stat-label';
-          sM.textContent = `${p.kills}/${p.deaths}/${p.assists || 0}`;
-          const sR = this.createElement('span');
-          sR.className = 'duel-stat-val right';
-          sR.textContent = `${Math.round(p.damageDealt || 0)}伤 · ${p.maxLen}能`;
-          row.appendChild(sL);
-          row.appendChild(sM);
-          row.appendChild(sR);
-          table.appendChild(row);
+          const sL = this._span(`duel-stat-val left${p.id === localId ? ' lead' : ''}`, `${teamOrb} ${p.name || playerName(p.id ?? 0)} (${hero.name})${mvpBadge}`);
+          const sM = this._span('duel-stat-label', `${p.kills}/${p.deaths}/${p.assists || 0}`);
+          const sR = this._span('duel-stat-val right', `${Math.round(p.damageDealt || 0)}伤 · ${p.maxLen}能`);
+          row.append(sL, sM, sR);
+          nodes.push(row);
         }
       } else {
         const [k0, k1] = killsTuple;
@@ -486,21 +558,14 @@ export class RoomViewController {
           row.className = 'duel-stat-row';
           const leftLead = rule === 'high' ? rawL > rawR : rawL < rawR;
           const rightLead = rule === 'high' ? rawR > rawL : rawR < rawL;
-          const sL = this.createElement('span');
-          sL.className = `duel-stat-val left${leftLead ? ' lead' : ''}`;
-          sL.textContent = String(vL);
-          const sM = this.createElement('span');
-          sM.className = 'duel-stat-label';
-          sM.textContent = label;
-          const sR = this.createElement('span');
-          sR.className = `duel-stat-val right${rightLead ? ' lead' : ''}`;
-          sR.textContent = String(vR);
-          row.appendChild(sL);
-          row.appendChild(sM);
-          row.appendChild(sR);
-          table.appendChild(row);
+          const sL = this._span(`duel-stat-val left${leftLead ? ' lead' : ''}`, String(vL));
+          const sM = this._span('duel-stat-label', label);
+          const sR = this._span(`duel-stat-val right${rightLead ? ' lead' : ''}`, String(vR));
+          row.append(sL, sM, sR);
+          nodes.push(row);
         }
       }
+      setElementChildren(table, nodes);
     }
 
     if (!skipSound) {

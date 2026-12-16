@@ -5,10 +5,12 @@ import {
   SKILL_CONFIG,
   SKILL_TYPES,
   SNAKE_BASE_SPEED,
-  TILE,
 } from '../core/constants.js';
 import { getLengthTier } from '../core/roster.js';
+import { drawNameplate, roundRectPath } from './nameplate.js';
 import { drawMechaRoleChassis } from './sprites.js';
+
+export { drawNameplate, roundRectPath };
 
 const _textWidthCache = new Map();
 
@@ -21,35 +23,6 @@ function _measureTextWidth(ctx, font, text) {
   if (_textWidthCache.size >= 256) _textWidthCache.clear();
   _textWidthCache.set(key, w);
   return w;
-}
-
-export function roundRectPath(ctx, x, y, w, h, r) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.arcTo(x + w, y, x + w, y + h, r);
-  ctx.arcTo(x + w, y + h, x, y + h, r);
-  ctx.arcTo(x, y + h, x, y, r);
-  ctx.arcTo(x, y, x + w, y, r);
-  ctx.closePath();
-}
-
-export function strokeSmoothSpine(ctx, headX, headY, bodyPts) {
-  if (!bodyPts || bodyPts.length === 0) return;
-  ctx.beginPath();
-  ctx.moveTo(headX, headY);
-  if (bodyPts.length === 1) {
-    ctx.lineTo(bodyPts[0].x, bodyPts[0].y);
-  } else {
-    ctx.lineTo((headX + bodyPts[0].x) * 0.5, (headY + bodyPts[0].y) * 0.5);
-    for (let i = 0; i < bodyPts.length - 1; i++) {
-      const mx = (bodyPts[i].x + bodyPts[i + 1].x) * 0.5;
-      const my = (bodyPts[i].y + bodyPts[i + 1].y) * 0.5;
-      ctx.quadraticCurveTo(bodyPts[i].x, bodyPts[i].y, mx, my);
-    }
-    const last = bodyPts[bodyPts.length - 1];
-    ctx.lineTo(last.x, last.y);
-  }
-  ctx.stroke();
 }
 
 function drawTierWings(ctx, scale, majorTier, heroSkin, elapsed) {
@@ -138,121 +111,6 @@ export function drawHead(ctx, cx, cy, scale, angle, skin, heroAccent = null, spr
   }
   const teamRim = relation === 'self' ? '#fde047' : relation === 'ally' ? '#38bdf8' : '#f43f5e';
   drawMechaRoleChassis(ctx, 24 * scale, headSkin, teamRim);
-  ctx.restore();
-}
-
-export function drawNameplate(ctx, x, y, opts) {
-  ctx.save();
-  const {
-    relation = 'ally',
-    aiAuto = false,
-    name = '',
-    level = 1,
-    hp = null,
-    maxHp = null,
-    attackCombo = 0,
-    unit = null,
-  } = opts || {};
-  const hasHp = Number.isFinite(hp) && Number.isFinite(maxHp) && maxHp > 0;
-  const barW = relation === 'self' ? 58 : 50;
-  const barH = relation === 'self' ? 6.5 : 5.5;
-  const barX = x - barW * 0.5;
-  const barY = y - 38;
-
-  if (name) {
-    const labelTxt = `${aiAuto ? 'AI·' : ''}${name}`;
-    const nameFont = relation === 'self' ? '700 11px system-ui, sans-serif' : '600 10px system-ui, sans-serif';
-    ctx.font = nameFont;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'bottom';
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(5, 8, 16, 0.85)';
-    ctx.strokeText(labelTxt, x, barY - 3);
-    ctx.fillStyle = relation === 'self' ? '#fef08a' : relation === 'ally' ? '#e0f2fe' : '#ffe4e6';
-    ctx.fillText(labelTxt, x, barY - 3);
-  }
-
-  if (hasHp) {
-    const ratio = Math.max(0, Math.min(1, hp / maxHp));
-    let trailRatio = ratio;
-    if (unit) {
-      const prevTrail = Number.isFinite(unit._trailHp) ? unit._trailHp : hp;
-      const nextTrail = prevTrail > hp ? Math.max(hp, prevTrail - (prevTrail - hp) * 0.14 - maxHp * 0.008) : hp;
-      unit._trailHp = nextTrail;
-      trailRatio = Math.max(ratio, Math.min(1, nextTrail / maxHp));
-    }
-
-    ctx.fillStyle = 'rgba(6, 10, 20, 0.88)';
-    roundRectPath(ctx, barX, barY, barW, barH, 3);
-    ctx.fill();
-
-    if (trailRatio > ratio + 0.01) {
-      const trailW = Math.max(2.5, (barW - 2) * trailRatio);
-      ctx.fillStyle = 'rgba(253, 224, 71, 0.65)';
-      roundRectPath(ctx, barX + 1, barY + 1, trailW, barH - 2, 2);
-      ctx.fill();
-    }
-
-    if (ratio > 0.01) {
-      const fillW = Math.max(2.5, (barW - 2) * ratio);
-      ctx.fillStyle = ratio <= 0.28
-        ? '#fb7185'
-        : relation === 'self'
-          ? '#4ade80'
-          : relation === 'ally'
-            ? '#38bdf8'
-            : '#f43f5e';
-      roundRectPath(ctx, barX + 1, barY + 1, fillW, barH - 2, 2);
-      ctx.fill();
-    }
-
-    ctx.fillStyle = 'rgba(6, 10, 20, 0.55)';
-    for (let tickHp = 50; tickHp < maxHp; tickHp += 50) {
-      const tx = barX + (tickHp / maxHp) * barW;
-      ctx.fillRect(tx, barY + 1, 1, barH - 2);
-    }
-
-    ctx.strokeStyle = relation === 'self'
-      ? 'rgba(253, 224, 71, 0.72)'
-      : relation === 'enemy'
-        ? 'rgba(253, 164, 175, 0.62)'
-        : 'rgba(125, 211, 252, 0.48)';
-    ctx.lineWidth = 0.9;
-    roundRectPath(ctx, barX, barY, barW, barH, 3);
-    ctx.stroke();
-
-    const lvR = 7.2;
-    const lvX = barX - lvR - 2;
-    const lvY = barY + barH * 0.5;
-    ctx.fillStyle = relation === 'self' ? '#ca8a04' : relation === 'ally' ? '#0284c7' : '#be123c';
-    ctx.beginPath();
-    ctx.arc(lvX, lvY, lvR, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-    ctx.font = '800 8.5px system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#ffffff';
-    ctx.fillText(String(level), lvX, lvY + 0.5);
-
-    if (relation === 'self' && attackCombo > 0) {
-      const pipGap = 3;
-      const pipW = (barW - pipGap * 2) / 3;
-      const pipY = barY + barH + 2.5;
-      for (let p = 0; p < 3; p++) {
-        const px = barX + p * (pipW + pipGap);
-        const lit = p < attackCombo;
-        const ready = attackCombo >= 2;
-        ctx.fillStyle = lit
-          ? (ready ? '#fde047' : '#38bdf8')
-          : 'rgba(148, 163, 184, 0.28)';
-        roundRectPath(ctx, px, pipY, pipW, 2.8, 1.4);
-        ctx.fill();
-      }
-    }
-  }
   ctx.restore();
 }
 
@@ -884,7 +742,7 @@ export function drawDecoySnake(ctx, dc, myTeam = 0, inView = null, elapsed = 0) 
   ctx.restore();
 }
 
-export function drawAfterimages(ctx, afterimages, sprites, inView = () => true) {
+export function drawAfterimages(ctx, afterimages, sprites, inView = () => true, myTeam = 0) {
   if (!afterimages || afterimages.length === 0) return;
   ctx.save();
   for (let i = 0; i < afterimages.length; i++) {
@@ -892,8 +750,13 @@ export function drawAfterimages(ctx, afterimages, sprites, inView = () => true) 
     if (!af || !inView(af.x, af.y, 48)) continue;
     const ratio = Math.max(0, Math.min(1, af.life / (af.maxLife || 0.24)));
     const skin = HERO_ROSTER[(af.heroIdx || 0) % HERO_ROSTER.length] || DEFAULT_HERO_SKIN;
-    const sprite = sprites?.getHeadSprite?.(skin, 'self');
+    const relation = Number.isInteger(af.team) && Number.isInteger(myTeam)
+      ? (af.team === myTeam ? 'ally' : 'enemy')
+      : 'self';
+    const teamSkin = sprites?.getRelationPalette?.(skin, relation) || skin;
+    const sprite = sprites?.getHeadSprite?.(teamSkin, relation);
     const sc = 0.86 + 0.14 * ratio;
+    const rimColor = relation === 'enemy' ? '#f43f5e' : (af.color || teamSkin.light || '#38bdf8');
     ctx.save();
     ctx.globalAlpha = ratio * 0.42;
     ctx.translate(af.x, af.y);
@@ -902,7 +765,7 @@ export function drawAfterimages(ctx, afterimages, sprites, inView = () => true) 
       const sz = 104 * sc;
       ctx.drawImage(sprite, -sz * 0.5, -sz * 0.5, sz, sz);
     } else {
-      drawMechaRoleChassis(ctx, 20 * sc, skin, af.color || skin.light || '#38bdf8');
+      drawMechaRoleChassis(ctx, 20 * sc, teamSkin, rimColor);
     }
     ctx.restore();
   }

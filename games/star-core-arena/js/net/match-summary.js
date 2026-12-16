@@ -1,4 +1,5 @@
 import { DEFAULT_HERO_IDX, TEAM_BLUE, TEAM_RED } from '../core/constants.js';
+import { computeMatchScore } from '../core/match-score.js';
 import { getTeamBase } from '../engine/objectives.js';
 import { getSnakeLength } from '../engine/unit.js';
 
@@ -7,10 +8,21 @@ export function buildMatchSummary(ctrl) {
   const plist = Array.isArray(ctrl.players) && ctrl.players.length >= 2
     ? ctrl.players
     : [
-        { id: 0, name: ctrl.playerName(0), color: ctrl.profiles?.[0]?.color ?? DEFAULT_HERO_IDX, team: TEAM_BLUE },
-        { id: 1, name: ctrl.playerName(1), color: ctrl.profiles?.[1]?.color ?? 1, team: ctrl.duelCoop ? TEAM_BLUE : TEAM_RED },
+        {
+          id: 0,
+          name: ctrl.playerName(0),
+          color: ctrl.profiles?.[0]?.color ?? DEFAULT_HERO_IDX,
+          coreMod: ctrl.profiles?.[0]?.coreMod ?? 0,
+          team: TEAM_BLUE,
+        },
+        {
+          id: 1,
+          name: ctrl.playerName(1),
+          color: ctrl.profiles?.[1]?.color ?? 1,
+          coreMod: ctrl.profiles?.[1]?.coreMod ?? 0,
+          team: ctrl.duelCoop ? TEAM_BLUE : TEAM_RED,
+        },
       ];
-  const scoreOf = (row) => (row.kills || 0) * 3 + (row.assists || 0) * 1.5 - (row.deaths || 0) * 1.2 + (row.damageDealt || 0) / 220 + (row.healingDone || 0) / 180;
   const winTeam = Number.isInteger(ctrl.match?.winnerTeam) ? ctrl.match.winnerTeam : -1;
   const players = plist.map((p) => {
     const snake = w?.getHumanSnake?.(p.id);
@@ -21,6 +33,7 @@ export function buildMatchSummary(ctrl) {
       name: p.name,
       color: p.color,
       heroIdx: p.color,
+      coreMod: p.coreMod ?? snake?.coreMod ?? 0,
       team: p.team,
       kills: snake?.kills || 0,
       pvpKills: st.pvpKills || 0,
@@ -33,8 +46,12 @@ export function buildMatchSummary(ctrl) {
       maxCombo: Math.max(st.maxCombo || 0, snake?.maxStreak || 0),
     };
   });
-  const sortedWin = players.filter((p) => p.team === winTeam).sort((a, b) => scoreOf(b) - scoreOf(a));
-  const sortedLose = players.filter((p) => winTeam >= 0 && p.team !== winTeam).sort((a, b) => scoreOf(b) - scoreOf(a));
+  const sortedWin = players
+    .filter((p) => p.team === winTeam)
+    .toSorted((a, b) => computeMatchScore(b) - computeMatchScore(a));
+  const sortedLose = players
+    .filter((p) => winTeam >= 0 && p.team !== winTeam)
+    .toSorted((a, b) => computeMatchScore(b) - computeMatchScore(a));
   return {
     duration: Math.round(ctrl.match?.simTime || 0),
     mvpId: sortedWin[0]?.id ?? null,

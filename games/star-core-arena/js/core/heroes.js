@@ -1,4 +1,4 @@
-import { DEFAULT_HERO_IDX } from './config.js';
+import { CORE_MODULES, DEFAULT_HERO_IDX } from './config.js';
 import { HERO_KITS } from './skills-data.js';
 
 export const ROLE_ORDER = Object.freeze(['marksman', 'mage', 'warrior', 'assassin', 'support']);
@@ -183,10 +183,15 @@ export function getHeroKit(heroIdx) {
   return HERO_ROSTER[idx].skills;
 }
 
-export function getHeroMaxHp(heroIdx, totalLen = 5) {
+export function getHeroMaxHp(heroIdx, totalLen = 5, coreMod = null) {
   const idx = Number.isInteger(heroIdx) && heroIdx >= 0 && heroIdx < HERO_ROSTER.length ? heroIdx : DEFAULT_HERO_IDX;
   const role = HERO_ROSTER[idx]?.role || 'mage';
   const base = ROLE_BASE_HP[role] || 100;
   const lv = Math.max(1, Math.min(25, Math.floor(Math.max(0, totalLen || 0) / 8) + 1));
-  return base + (lv - 1) * HP_PER_LEVEL;
+  const raw = base + (lv - 1) * HP_PER_LEVEL;
+  if (!Number.isInteger(coreMod) || coreMod < 0 || coreMod >= CORE_MODULES.length) {
+    return raw;
+  }
+  const mult = CORE_MODULES[coreMod]?.hpMult || 1;
+  return Math.round(raw * mult);
 }

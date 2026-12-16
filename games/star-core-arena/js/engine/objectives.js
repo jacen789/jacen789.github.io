@@ -119,6 +119,9 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
       const dst = world.getHeroStat?.(attacker.team, attacker.heroIdx) || world.heroStats?.[attacker.heroIdx];
       if (dst) dst.damageDealt = (dst.damageDealt || 0) + dmg;
     }
+    if (attacker.playerId >= 0 && world.duelStats?.[attacker.playerId]) {
+      world.duelStats[attacker.playerId].damageDealt = (world.duelStats[attacker.playerId].damageDealt || 0) + dmg;
+    }
     if (attacker.id === world.localSnakeId) {
       world.pushSound?.(shielded ? 'hit' : 'hitHeavy');
       world.addPopup?.(
@@ -201,6 +204,13 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
     camp.lastHitByTeam = attacker.team;
     attacker.combatDelay = Math.max(attacker.combatDelay || 0, 2.0);
     attacker.damageDealt = (attacker.damageDealt || 0) + dmg;
+    if (Number.isInteger(attacker.heroIdx)) {
+      const dst = world.getHeroStat?.(attacker.team, attacker.heroIdx) || world.heroStats?.[attacker.heroIdx];
+      if (dst) dst.damageDealt = (dst.damageDealt || 0) + dmg;
+    }
+    if (attacker.playerId >= 0 && world.duelStats?.[attacker.playerId]) {
+      world.duelStats[attacker.playerId].damageDealt = (world.duelStats[attacker.playerId].damageDealt || 0) + dmg;
+    }
     if (attacker.id === world.localSnakeId) {
       world.pushSound?.('hit');
       world.addPopup?.(
@@ -313,7 +323,17 @@ export function stepStructuresAndNeutrals(world, dt) {
           if (snake.hp < snake.maxHp) {
             const before = snake.hp;
             snake.hp = Math.min(snake.maxHp, before + healRate * dt);
-            snake.healingDone = (snake.healingDone || 0) + Math.max(0, snake.hp - before);
+            const healed = Math.max(0, snake.hp - before);
+            if (healed > 0) {
+              snake.healingDone = (snake.healingDone || 0) + healed;
+              if (Number.isInteger(snake.heroIdx)) {
+                const hst = world.getHeroStat?.(snake.team, snake.heroIdx) || world.heroStats?.[snake.heroIdx];
+                if (hst) hst.healingDone = (hst.healingDone || 0) + healed;
+              }
+              if (snake.playerId >= 0 && world.duelStats?.[snake.playerId]) {
+                world.duelStats[snake.playerId].healingDone = (world.duelStats[snake.playerId].healingDone || 0) + healed;
+              }
+            }
           }
           snake.voltStunTimer = 0;
           snake.woundTimer = 0;

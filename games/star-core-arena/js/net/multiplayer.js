@@ -1,20 +1,16 @@
+import { APP_VERSION } from '../core/config.js';
 import {
-  CONTROL_TUNING,
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
   DUEL_EMOTES,
   DUEL_PROTOCOL,
   HERO_ROSTER,
-  MAX_ARENA_SNAKES,
-  MAX_SNAKE_LENGTH,
-  SKILL_CONFIG,
   TEAM_BLUE,
   TEAM_RED,
   WIN_KILLS,
 } from '../core/constants.js';
 import { clamp, normalizeAngle, parseRoomCode } from '../core/math.js';
-import { findFreeHeroForTeam, getHeroRole, skinFromPalette } from '../core/roster.js';
-import { getSnakeLength } from '../engine/unit.js';
+import { skinFromPalette } from '../core/roster.js';
 import { num, rnd } from './codec.js';
 import {
   flushWorldNetEvents,
@@ -25,6 +21,33 @@ import {
 import { buildMatchSummary, evaluateMatchWin } from './match-summary.js';
 import { handleNetMessage } from './messages.js';
 import {
+  broadcastControllerSnapshot,
+  sendControllerInput,
+  setControllerAttackHold,
+  stepGuestAutoAI,
+  syncMultiplayerHUD,
+  triggerControllerBasicAttack,
+  triggerControllerPhase,
+  triggerControllerRecover,
+  triggerControllerSkill,
+} from './net-input.js';
+import {
+  applyHostSwapState,
+  applyTeamSelection,
+  buildRoomInviteUrl,
+  connectToRoom,
+  failRoomConnection,
+  handleClientDroppedSlot,
+  handleIncomingClientSlot,
+  hostBroadcastLobbyState,
+  isHeroRoleTakenOnTeam,
+  leaveRoomOverlay,
+  openRoomOverlay,
+  syncControllerLocalProfile,
+  syncLegacyArraysFromPlayers,
+  syncRoomRulesView,
+} from './room-session.js';
+import {
   RoomViewController,
   cleanName,
   loadLocalProfile,
@@ -33,49 +56,15 @@ import {
 import {
   GuestSyncState,
   computeNetTier,
-  encodeWorldSnapshot,
-  prepareBroadcastContext,
 } from './sync.js';
 import {
   PeerTransport,
   computeHostScore,
-  loadPeer,
-  randomCode,
 } from './transport.js';
 
 const INPUT_INTERVAL = 1 / 30;
-const PUBLIC_ARENA_URL = 'https://jacen789.github.io/games/star-core-arena/';
 
-export function buildRoomInviteUrl(
-  code,
-  appVersion = '94',
-  loc = typeof location !== 'undefined' ? location : null,
-  win = typeof window !== 'undefined' ? window : null
-) {
-  const cleanCode = String(code || '').trim();
-  const ver = String(appVersion || '').trim();
-  const isCapacitorNative = Boolean(win?.Capacitor?.isNativePlatform?.());
-  if (loc && typeof loc.href === 'string') {
-    try {
-      const link = new URL(loc.href);
-      const isHttp = link.protocol === 'http:' || link.protocol === 'https:';
-      const isNativeLocal =
-        Boolean(win?.Capacitor) &&
-        (link.hostname === 'localhost' || link.hostname === '127.0.0.1');
-      if (isHttp && !isCapacitorNative && !isNativeLocal) {
-        link.search = ver ? `?v=${ver}` : '';
-        link.hash = `room=${cleanCode}`;
-        return link.href;
-      }
-    } catch {
-      // Fallback to public URL below
-    }
-  }
-  const fallback = new URL(PUBLIC_ARENA_URL);
-  if (ver) fallback.search = `?v=${ver}`;
-  fallback.hash = `room=${cleanCode}`;
-  return fallback.href;
-}
+export { buildRoomInviteUrl };
 
 export class MultiplayerController {
   constructor(opts = {}) {
@@ -101,7 +90,7 @@ export class MultiplayerController {
     this.getSoloHeroIdx = opts.getSoloHeroIdx || (() => DEFAULT_HERO_IDX);
     this.getSoloTeam = opts.getSoloTeam || (() => TEAM_BLUE);
     this.isAIEnabled = opts.isAIEnabled || (() => false);
-    this.getAppVersion = opts.getAppVersion || (() => '81');
+    this.getAppVersion = opts.getAppVersion || (() => APP_VERSION);
     this.onMatchComplete = opts.onMatchComplete || (() => {});
     this.onExportPoster = opts.onExportPoster || (() => {});
 
@@ -110,7 +99,7 @@ export class MultiplayerController {
     this.host = false;
     this.localId = 0;
     this.code = '';
-    this.wins = [0, 0]; // Team-indexed: [BlueWins, RedWins]
+    this.wins = [0, 0];
     this.readyFlags = [false, false];
     this.round = 0;
     this.match = null;
@@ -118,8 +107,12 @@ export class MultiplayerController {
     this.duelCoop = false;
     this.roomRules = { winKills: WIN_KILLS, allowAI: true };
     this._emoteTimer = null;
+    this._domUnbinders = [];
     this.players = [];
-    this.profiles = [{ name: '玩家 1', color: DEFAULT_HERO_IDX, team: TEAM_BLUE }, { name: '好友', color: 1, team: TEAM_RED }];
+    this.profiles = [
+      { name: '玩家 1', color: DEFAULT_HERO_IDX, coreMod: 0, team: TEAM_BLUE },
+      { name: '好友', color: 1, coreMod: 0, team: TEAM_RED },
+    ];
     this.localProfile = loadLocalProfile();
 
     this.ping = null;
@@ -134,6 +127,10 @@ export class MultiplayerController {
     this.remoteRec = 0;
     this.lastInput = 0;
     this.lastSentInput = { angle: 0, move: 0, boost: false, time: 0 };
+    this._attackHeld = false;
+    this._attackPulse = false;
+    this._pendingAim = null;
+    this._pendingAttackAim = null;
 
     this.seenEventId = 0;
     this.killFeed = [];
@@ -174,8 +171,8 @@ export class MultiplayerController {
       canAcceptClient: () => {
         const inMatch = Boolean(this.match && this.match.phase !== 'over');
         if (inMatch) return { ok: false, msg: '该房间对局正在进行中，请等待本局结束或换房间号。' };
-        if (this.players.length >= MAX_ARENA_SNAKES) {
-          return { ok: false, msg: `该房间已满（${MAX_ARENA_SNAKES}/${MAX_ARENA_SNAKES}），请换一个房间号。` };
+        if (this.players.length >= 10) {
+          return { ok: false, msg: '该房间已满（10/10），请换一个房间号。' };
         }
         return { ok: true, msg: '' };
       },
@@ -220,11 +217,20 @@ export class MultiplayerController {
     this.transport.lastHeard = v;
   }
 
+  _unbindDOM() {
+    for (const unbind of this._domUnbinders) unbind();
+    this._domUnbinders.length = 0;
+    this.lobby.clearSwatchHandlers();
+  }
+
   bindDOM() {
+    this._unbindDOM();
     const $ = (id) => this.lobby.$(id);
     const on = (id, ev, fn) => {
       const el = $(id);
-      if (el) el[ev] = fn;
+      if (!el) return;
+      el[ev] = fn;
+      this._domUnbinders.push(() => { el[ev] = null; });
     };
 
     this.initProfileUI();
@@ -325,17 +331,31 @@ export class MultiplayerController {
       this._syncRoomRulesUI();
       this._hostBroadcastLobby?.();
     });
+
     const emoteBar = this.lobby.$('duel-emotes');
-    if (emoteBar) {
-      emoteBar.innerHTML = DUEL_EMOTES.map(
-        (lbl, i) => `<button type="button" class="duel-emote-btn" data-emote="${i}">${lbl}</button>`
-      ).join('');
-      if (typeof emoteBar.addEventListener === 'function' && !emoteBar._boundEmotes) {
-        emoteBar._boundEmotes = true;
-        emoteBar.addEventListener('click', (ev) => {
+    if (emoteBar && typeof this.lobby.createElement('button') === 'object') {
+      const btns = DUEL_EMOTES.map((lbl, i) => {
+        const btn = this.lobby.createElement('button');
+        btn.type = 'button';
+        btn.className = 'duel-emote-btn';
+        btn.dataset.emote = String(i);
+        btn.textContent = lbl;
+        return btn;
+      });
+      if (typeof emoteBar.replaceChildren === 'function') emoteBar.replaceChildren(...btns);
+      else {
+        emoteBar.textContent = '';
+        for (const btn of btns) emoteBar.appendChild?.(btn);
+      }
+      if (typeof emoteBar.addEventListener === 'function') {
+        const handler = (ev) => {
           const btn = ev.target?.closest?.('[data-emote]');
           if (!btn) return;
           this.sendEmote(Number(btn.dataset.emote));
+        };
+        emoteBar.addEventListener('click', handler);
+        this._domUnbinders.push(() => {
+          emoteBar.removeEventListener('click', handler);
         });
       }
     }
@@ -362,6 +382,7 @@ export class MultiplayerController {
         saveLocalProfile(this.localProfile);
         this.syncLocalProfile();
       };
+      this._domUnbinders.push(() => { nameInput.oninput = null; });
     }
     this.lobby.initSwatches({
       localName: this.localProfile.name,
@@ -404,85 +425,19 @@ export class MultiplayerController {
   }
 
   _isHeroRoleTakenOnMyTeam(heroIdx) {
-    const me = (this.players || []).find((p) => p.id === this.localId);
-    const myTeam = me ? me.team : (this.localProfile.team === TEAM_RED ? TEAM_RED : TEAM_BLUE);
-    const targetRole = getHeroRole(heroIdx);
-    return (this.players || []).some(
-      (p) => p.id !== this.localId && p.team === myTeam && getHeroRole(p.color) === targetRole
-    );
+    return isHeroRoleTakenOnTeam(this, heroIdx);
   }
 
   _syncLegacyArraysFromPlayers() {
-    if (!Array.isArray(this.players) || this.players.length === 0) return;
-    for (const p of this.players) {
-      this.profiles[p.id] = { name: p.name, color: p.color, team: p.team };
-    }
-    this.readyFlags = [
-      Boolean(this.players.find((p) => p.id === 0)?.ready),
-      Boolean(this.players.find((p) => p.id !== 0)?.ready),
-    ];
-    if (this.players.length === 2) {
-      const p0 = this.players.find((p) => p.id === 0);
-      const p1 = this.players.find((p) => p.id !== 0);
-      if (p0 && p1) this.duelCoop = p0.team === p1.team;
-    } else {
-      this.duelCoop = false;
-    }
+    syncLegacyArraysFromPlayers(this);
   }
 
   _hostBroadcastLobby() {
-    if (!this.host) return;
-    this._syncLegacyArraysFromPlayers();
-    this.transport.sendAll(
-      {
-        type: 'lobby',
-        round: this.round,
-        ready: this.readyFlags,
-        profiles: this.profiles,
-        players: this.players.map((p) => ({
-          id: p.id,
-          name: p.name,
-          color: p.color,
-          team: p.team,
-          ready: Boolean(p.ready),
-          isHost: p.id === 0,
-        })),
-        coop: this.duelCoop,
-        rules: {
-          winKills: this.roomRules?.winKills || WIN_KILLS,
-          allowAI: this.roomRules?.allowAI !== false,
-        },
-      },
-      true
-    );
+    hostBroadcastLobbyState(this);
   }
 
   _syncRoomRulesUI() {
-    const inLobbyOrOver = Boolean(this.active && this.connected && (!this.match || this.match.phase === 'over'));
-    const inMatch = Boolean(this.match && this.match.phase !== 'over');
-    const bar = this.lobby.$('duel-rules-bar');
-    const killsSel = this.lobby.$('duel-rule-kills');
-    const aiChk = this.lobby.$('duel-rule-ai');
-    const summary = this.lobby.$('duel-rules-summary');
-    if (bar) {
-      bar.hidden = !inLobbyOrOver;
-    }
-    const rules = this.roomRules || { winKills: WIN_KILLS, allowAI: true };
-    if (killsSel) {
-      killsSel.value = String(rules.winKills || WIN_KILLS);
-      killsSel.disabled = !this.host || inMatch;
-    }
-    if (aiChk) {
-      aiChk.checked = rules.allowAI !== false;
-      aiChk.disabled = !this.host || inMatch;
-    }
-    if (summary) {
-      summary.textContent = `攻陷敌方基地胜 · ${rules.allowAI !== false ? '允许 AI' : '禁用 AI'}`;
-    }
-    const emoteBar = this.lobby.$('duel-emotes');
-    if (emoteBar) {
-      emoteBar.hidden = !inLobbyOrOver;
-    }
+    syncRoomRulesView(this);
   }
 
   sendEmote(idx) {
@@ -532,29 +487,7 @@ export class MultiplayerController {
   }
 
   syncLocalProfile() {
-    const id = this.localId || 0;
-    const fallback = `玩家 ${id + 1}`;
-    const defaultHero = id === 0 ? DEFAULT_HERO_IDX : (id % HERO_ROSTER.length);
-    const curTeam = this.players.find((p) => p.id === id)?.team ?? (this.localProfile.team === TEAM_RED ? TEAM_RED : TEAM_BLUE);
-    const nextColor = this.localProfile.color ?? defaultHero;
-    const nextName = cleanName(this.localProfile.name, fallback);
-    this.profiles[id] = { name: nextName, color: nextColor, team: curTeam };
-    if (this.connected) {
-      if (this.host) {
-        const me = this.players.find((p) => p.id === 0);
-        if (me) {
-          me.name = nextName;
-          const { heroIdx } = findFreeHeroForTeam(me.team, this.players, 0, nextColor);
-          me.color = heroIdx;
-          this.profiles[0].color = heroIdx;
-        }
-        this._hostBroadcastLobby();
-      } else {
-        this.sendProfile();
-      }
-      if (this.match?.phase === 'over') this.renderScoreboard();
-      this.showReady();
-    }
+    syncControllerLocalProfile(this);
   }
 
   sendProfile() {
@@ -565,6 +498,7 @@ export class MultiplayerController {
           type: 'profile',
           name: p.name,
           color: p.color,
+          coreMod: p.coreMod ?? this.localProfile.coreMod ?? 0,
           team: p.team ?? this.localProfile.team,
           coop: this.duelCoop,
         },
@@ -574,41 +508,7 @@ export class MultiplayerController {
   }
 
   selectTeam(team) {
-    const targetTeam = team === TEAM_RED ? TEAM_RED : TEAM_BLUE;
-    this.localProfile.team = targetTeam;
-    saveLocalProfile(this.localProfile);
-    this.refreshDuelModeUI();
-    if (!this.connected) {
-      this.refreshSwatches();
-      return;
-    }
-    if (this.host) {
-      const me = this.players.find((p) => p.id === 0);
-      if (!me) return;
-      if (me.team === targetTeam) {
-        this.showReady();
-        return;
-      }
-      if (this._teamPlayers(targetTeam).length >= 5) {
-        this.status(`${targetTeam === TEAM_BLUE ? '🔵 蓝队' : '🔴 红队'}已满（5/5），请留在当前阵营或让队友换队。`, true);
-        return;
-      }
-      const { heroIdx, switched } = findFreeHeroForTeam(targetTeam, this.players, 0, me.color);
-      me.team = targetTeam;
-      me.color = heroIdx;
-      me.ready = false;
-      this.localProfile.color = heroIdx;
-      saveLocalProfile(this.localProfile);
-      this.refreshSwatches();
-      if (switched) {
-        const hero = HERO_ROSTER[heroIdx] || DEFAULT_HERO_SKIN;
-        this.status(`目标阵营已有相同职业，已自动切换为同阵营空缺职业：${hero.roleIcon}${hero.name}`);
-      }
-      this._hostBroadcastLobby();
-      this.showReady();
-    } else {
-      this.transport.send({ type: 'team', team: targetTeam }, true);
-    }
+    applyTeamSelection(this, team);
   }
 
   _setRole(isHost) {
@@ -616,14 +516,15 @@ export class MultiplayerController {
     this.localId = this.host ? 0 : 1;
     const myName = cleanName(this.localProfile.name, this.localId === 0 ? '玩家 1' : '玩家 2');
     const myColor = this.localProfile.color ?? (this.localId === 0 ? DEFAULT_HERO_IDX : 1);
+    const myMod = this.localProfile.coreMod ?? 0;
     const myTeam = this.localProfile.team === TEAM_RED ? TEAM_RED : TEAM_BLUE;
     this.profiles = [
-      { name: '玩家 1', color: DEFAULT_HERO_IDX, team: TEAM_BLUE },
-      { name: '玩家 2', color: 1, team: TEAM_RED },
+      { name: '玩家 1', color: DEFAULT_HERO_IDX, coreMod: 0, team: TEAM_BLUE },
+      { name: '玩家 2', color: 1, coreMod: 0, team: TEAM_RED },
     ];
-    this.profiles[this.localId] = { name: myName, color: myColor, team: myTeam };
+    this.profiles[this.localId] = { name: myName, color: myColor, coreMod: myMod, team: myTeam };
     if (this.host) {
-      this.players = [{ id: 0, name: myName, color: myColor, team: myTeam, ready: false, isHost: true }];
+      this.players = [{ id: 0, name: myName, color: myColor, coreMod: myMod, team: myTeam, ready: false, isHost: true }];
     }
     this.refreshSwatches();
     this.refreshDuelModeUI();
@@ -640,85 +541,15 @@ export class MultiplayerController {
   }
 
   _handleIncomingClient(slotId) {
-    const hostTeam = this.players.find((p) => p.id === 0)?.team ?? TEAM_BLUE;
-    const blueN = this._teamPlayers(TEAM_BLUE).length;
-    const redN = this._teamPlayers(TEAM_RED).length;
-    let defTeam = blueN <= redN ? TEAM_BLUE : TEAM_RED;
-    if (this.players.length === 1 && this.duelCoop) defTeam = hostTeam;
-    if (this._teamPlayers(defTeam).length >= 5) defTeam = 1 - defTeam;
-    const { heroIdx } = findFreeHeroForTeam(defTeam, this.players, slotId, slotId % HERO_ROSTER.length);
-    this.players.push({
-      id: slotId,
-      name: `玩家 ${slotId + 1}`,
-      color: heroIdx,
-      team: defTeam,
-      ready: false,
-      isHost: false,
-    });
-    this._syncLegacyArraysFromPlayers();
+    handleIncomingClientSlot(this, slotId);
   }
 
   _handleClientDropped(slotId, reasonMsg) {
-    const leftPlayer = this.players.find((p) => p.id === slotId);
-    this.players = this.players.filter((p) => p.id !== slotId);
-    this._syncLegacyArraysFromPlayers();
-    if (this.transport.clients.size === 0) {
-      this.fail(reasonMsg);
-      return;
-    }
-    if (this.match && this.match.phase !== 'over') {
-      this.world?.convertRemoteHumanToBot?.(slotId);
-    }
-    this._hostBroadcastLobby();
-    this.showReady();
-    this.status(`${leftPlayer?.name || `玩家 ${slotId + 1}`} 已离开房间（剩余 ${this.players.length} 人）。`);
+    handleClientDroppedSlot(this, slotId, reasonMsg);
   }
 
   open() {
-    if (this.active) return;
-    this.active = true;
-    this.onSetAI(false);
-    this.onResetInputs();
-    this.onStopBGM();
-    if (this.world) this.world.state = 'menu';
-    this.onSyncPauseUI();
-
-    const $ = (id) => this.lobby.$(id);
-    this.lobby.qs('.app-shell')?.setAttribute?.('data-duel', 'true');
-    const shell = this.lobby.qs('.app-shell');
-    if (shell?.dataset) shell.dataset.duel = 'true';
-    $('overlay-start')?.classList?.remove?.('visible');
-    $('overlay-gameover')?.classList?.remove?.('visible');
-    $('overlay-pause')?.classList?.remove?.('visible');
-    $('side-panel')?.classList?.remove?.('open');
-    $('overlay-duel')?.classList?.add?.('visible');
-    if ($('btn-leave-duel')) $('btn-leave-duel').hidden = false;
-    this.onTopBarClearance();
-
-    loadPeer().catch(() => {});
-    this.wins = [0, 0];
-    this.round = 0;
-    this.match = null;
-    this.roomRules = { winKills: WIN_KILLS, allowAI: true };
-    this.localId = 0;
-    this.history = [];
-    this.overAcked = false;
-    this.overRetries = 0;
-    this.lastAction = null;
-    this.profiles = [
-      {
-        name: cleanName(this.localProfile.name, '玩家 1'),
-        color: this.localProfile.color ?? DEFAULT_HERO_IDX,
-        team: this.localProfile.team === TEAM_RED ? TEAM_RED : TEAM_BLUE,
-      },
-      { name: '玩家 2', color: 1, team: TEAM_RED },
-    ];
-    this.players = [{ id: 0, ...this.profiles[0], ready: false, isHost: true }];
-    this.refreshSwatches();
-    this.refreshDuelModeUI();
-    this.resetLobby();
-    this._syncRoomRulesUI();
-    ($('duel-room') || $('duel-create'))?.focus?.({ preventScroll: true });
+    openRoomOverlay(this);
   }
 
   resetLobby() {
@@ -730,6 +561,14 @@ export class MultiplayerController {
   cleanup() {
     clearInterval(this.watchdog);
     this.watchdog = null;
+    clearTimeout(this._emoteTimer);
+    this._emoteTimer = null;
+    const toast = this.lobby.$('duel-emote-toast');
+    if (toast) toast.hidden = true;
+    this._attackHeld = false;
+    this._attackPulse = false;
+    this._pendingAim = null;
+    this._pendingAttackAim = null;
     this.transport.cleanup();
     this.players = [];
     this.connected = false;
@@ -740,52 +579,13 @@ export class MultiplayerController {
     this.sync.reset();
   }
 
-  leave() {
+  destroy() {
     this.cleanup();
-    this.active = false;
-    this.match = null;
-    this.seenEventId = 0;
-    this.killFeed = [];
-    this._lastSyncedPaused = null;
-    this.overSyncLeft = 0;
-    this.overAcked = false;
-    this.overRetries = 0;
-    this.history = [];
-    this._hudCache = {};
-    this.roomRules = { winKills: WIN_KILLS, allowAI: true };
-    clearTimeout(this._emoteTimer);
-    this._emoteTimer = null;
-    if (this.lobby.$('duel-emote-toast')) this.lobby.$('duel-emote-toast').hidden = true;
-    this._syncRoomRulesUI();
-    this.lobby.setCardView('lobby');
+    this._unbindDOM();
+  }
 
-    const $ = (id) => this.lobby.$(id);
-    $('overlay-duel')?.classList?.remove?.('visible');
-    if ($('btn-leave-duel')) $('btn-leave-duel').hidden = true;
-    const shell = this.lobby.qs('.app-shell');
-    if (shell?.dataset) shell.dataset.duel = 'false';
-    if (typeof location !== 'undefined' && location.hash?.startsWith('#room=')) {
-      history.replaceState(null, '', location.pathname + location.search);
-    }
-
-    this.onTopBarClearance();
-    this.onSetAI(false);
-    const soloHeroIdx = this.getSoloHeroIdx();
-    this.onSelectHero(soloHeroIdx, false);
-    this.onSetSoloSkinFallback(soloHeroIdx);
-
-    if (this.world) {
-      this.world.duelMode = false;
-      this.world.state = 'menu';
-      this.world.preferredHeroIdx = soloHeroIdx;
-      this.world.preferredTeam = this.getSoloTeam();
-    }
-    this.onReturnToMenuOverlay();
-    this.onSyncPauseUI();
-    this.onSyncHudUI();
-    const pill = this.lobby.qs('.pause-pill-text');
-    if (pill) pill.textContent = '已暂停 · 攻陷敌方基地获胜 · 阵亡泉水计时复活';
-    $('btn-multiplayer')?.focus?.();
+  leave() {
+    leaveRoomOverlay(this);
   }
 
   leaveRoom() {
@@ -793,64 +593,11 @@ export class MultiplayerController {
   }
 
   fail(message) {
-    if (!this.active) return;
-    this.cleanup();
-    this.match = null;
-    this.seenEventId = 0;
-    this.killFeed = [];
-    this.overSyncLeft = 0;
-    this.overAcked = false;
-    this.overRetries = 0;
-    if (this.world) {
-      this.world.duelMode = false;
-      this.world.state = 'menu';
-    }
-    this.onResetInputs();
-    this.onSyncPauseUI();
-    this.lobby.$('overlay-pause')?.classList?.remove?.('visible');
-    this.onStopBGM();
-    this.resetLobby();
-    this.status(message, true);
-    const retryBtn = this.lobby.$('duel-retry');
-    if (retryBtn && this.lastAction) {
-      retryBtn.hidden = false;
-      retryBtn.textContent = `重连房间 ${this.lastAction.code}`;
-    }
-    this.lobby.$('overlay-duel')?.classList?.add?.('visible');
+    failRoomConnection(this, message);
   }
 
   async connect(mode = 'auto', forcedCode = null) {
-    const normMode = mode === true ? 'create' : mode === false ? 'auto' : (mode || 'auto');
-    if (!this.active || this.lobby.$('duel-join')?.disabled) return;
-    const roomVal = this.lobby.$('duel-room')?.value || '';
-    const code = forcedCode || (normMode === 'create' ? randomCode() : parseRoomCode(roomVal));
-    if (!code) {
-      this.status('请输入 2–16 位字母/数字房间号（如 8888），或粘贴邀请链接。', true);
-      return;
-    }
-    this.lastAction = { mode: normMode, code };
-    if (this.lobby.$('duel-retry')) this.lobby.$('duel-retry').hidden = true;
-    this.cleanup();
-    this.match = null;
-    this.wins = [0, 0];
-    this.round = 0;
-    this.history = [];
-    this.code = code;
-    this.readyFlags = [false, false];
-    this._setRole(true);
-    const generation = this.transport.generation;
-    if (this.lobby.$('duel-create')) this.lobby.$('duel-create').disabled = true;
-    if (this.lobby.$('duel-join')) this.lobby.$('duel-join').disabled = true;
-    this.status(normMode === 'create' ? '正在随机创建房间…' : `正在进入房间 ${code}…`);
-    try {
-      if (!this.transport.PeerCtor) await loadPeer();
-      if (!this.active || this.transport.generation !== generation) return;
-      this.transport.openPeer('host', code, generation, normMode, normMode === 'auto' ? 1 : 0);
-    } catch (error) {
-      if (this.transport.generation === generation) {
-        this.fail(error.message || '无法加载联机组件，请刷新重试。');
-      }
-    }
+    return connectToRoom(this, mode, forcedCode);
   }
 
   requestHostSwap() {
@@ -868,88 +615,14 @@ export class MultiplayerController {
   }
 
   _applyHostSwap(auto = false) {
-    const [prevK0, prevK1] = this.kills();
-    this.host = !this.host;
-    this.localId = this.host ? 0 : 1;
-    this.profiles = [this.profiles[1], this.profiles[0]];
-    if (Array.isArray(this.players) && this.players.length === 2) {
-      const p0 = this.players.find((p) => p.id === 0);
-      const p1 = this.players.find((p) => p.id !== 0);
-      if (p0 && p1) {
-        this.players = [
-          { ...p1, id: 0, isHost: true, ready: false },
-          { ...p0, id: 1, isHost: false, ready: false },
-        ];
-      }
-    }
-    if (this.host && this.transport.conn) {
-      const prevClient = [...this.transport.clients.values()][0];
-      this.transport.clients.clear();
-      this.transport.clients.set(1, {
-        id: 1,
-        peerId: this.transport.conn.peer || prevClient?.peerId || '',
-        conn: this.transport.conn,
-        fastConn: this.transport.fastConn,
-        connected: true,
-        lastHeard: performance.now(),
-        lastInput: performance.now(),
-        ping: null,
-        pingToken: null,
-        remotePhase: 0,
-        remoteS1: 0,
-        remoteS2: 0,
-        remoteRec: 0,
-        overAcked: false,
-        device: this.remoteDevice,
-      });
-    } else if (!this.host) {
-      const first = [...this.transport.clients.values()][0];
-      if (first) {
-        this.transport.conn = first.conn;
-        this.transport.fastConn = first.fastConn;
-      }
-      this.transport.clients.clear();
-    }
-    // wins stays team-indexed [BlueWins, RedWins]; 2P host swap only changes host slot, not team affiliation
-    this.hostKills = prevK1;
-    if (this.match && this.match.phase === 'over') {
-      if (!this.match.isTeamWin) {
-        if (this.match.winner === 0) this.match.winner = 1;
-        else if (this.match.winner === 1) this.match.winner = 0;
-      }
-      if (Array.isArray(this.match.summary?.players) && this.match.summary.players.length === 2) {
-        this.match.summary.players = [
-          { ...this.match.summary.players[1], id: 0 },
-          { ...this.match.summary.players[0], id: 1 },
-        ];
-        if (this.match.summary.mvpId === 0) this.match.summary.mvpId = 1;
-        else if (this.match.summary.mvpId === 1) this.match.summary.mvpId = 0;
-        if (this.match.summary.svpId === 0) this.match.summary.svpId = 1;
-        else if (this.match.summary.svpId === 1) this.match.summary.svpId = 0;
-      }
-      this.overSyncLeft = 0;
-      this.overRetries = 0;
-      this.overAcked = true;
-    }
-    this.readyFlags = [false, false];
-    this.sync.reset();
-    this.refreshSwatches();
-    this.showReady();
-    if (this.match?.phase === 'over') {
-      this.renderSettlement(this.match, true);
-    } else {
-      this.renderScoreboard();
-    }
-    const hostName = this.playerName(0);
-    const roleTip = this.host ? '你已为主机（零延迟算力）' : `${hostName} 为主机`;
-    this.status(auto ? `已根据设备/网络自动优选主机：${roleTip}。双方准备即可开战。` : `已切换主机：${roleTip}。`);
+    applyHostSwapState(this, auto);
   }
 
   receive(m) {
     return handleNetMessage(this, m);
   }
 
-  _applySnapshotToWorld(w) {
+  _applySnapshotToWorld(w, dt = 0.04) {
     if (!this.world) return null;
     const local = this.world.getLocalSnake();
     return this.sync.applyWorldToSimulation(this.world, w, {
@@ -958,6 +631,7 @@ export class MultiplayerController {
       playerName: (pid) => this.playerName(pid),
       localAimAngle: local?.targetAngle,
       localMoveThrottle: local?.moveThrottle,
+      dt,
     });
   }
 
@@ -1012,8 +686,6 @@ export class MultiplayerController {
       duelCoop: this.duelCoop,
       match: this.match,
       overAcked: this.overAcked,
-      localDevice: this.localDevice,
-      remoteDevice: this.remoteDevice,
       playerName: (i) => this.playerName(i),
       playerPalette: (i) => this.playerPalette(i),
     });
@@ -1124,7 +796,6 @@ export class MultiplayerController {
     this._slowSeq = 1;
     this.lastSentInput = { angle: 0, move: 0, boost: false, time: 0 };
 
-    if (this.lobby.$('duel-host-bar')) this.lobby.$('duel-host-bar').hidden = true;
     if (this.lobby.$('duel-invite')) this.lobby.$('duel-invite').hidden = true;
     this.lobby.setCardView('lobby');
     if (this.lobby.$('duel-emote-toast')) this.lobby.$('duel-emote-toast').hidden = true;
@@ -1133,8 +804,24 @@ export class MultiplayerController {
 
     if (!Array.isArray(this.players) || this.players.length < 2) {
       this.players = [
-        { id: 0, name: this.playerName(0), color: this.profiles?.[0]?.color ?? DEFAULT_HERO_IDX, team: TEAM_BLUE, ready: false, isHost: true },
-        { id: 1, name: this.playerName(1), color: this.profiles?.[1]?.color ?? 1, team: this.duelCoop ? TEAM_BLUE : TEAM_RED, ready: false, isHost: false },
+        {
+          id: 0,
+          name: this.playerName(0),
+          color: this.profiles?.[0]?.color ?? DEFAULT_HERO_IDX,
+          coreMod: this.profiles?.[0]?.coreMod ?? 0,
+          team: TEAM_BLUE,
+          ready: false,
+          isHost: true,
+        },
+        {
+          id: 1,
+          name: this.playerName(1),
+          color: this.profiles?.[1]?.color ?? 1,
+          coreMod: this.profiles?.[1]?.coreMod ?? 0,
+          team: this.duelCoop ? TEAM_BLUE : TEAM_RED,
+          ready: false,
+          isHost: false,
+        },
       ];
     }
 
@@ -1149,6 +836,7 @@ export class MultiplayerController {
           id: p.id,
           name: p.name,
           heroIdx: p.color,
+          coreMod: p.coreMod ?? 0,
           team: p.team,
         })),
         localPlayerId: this.localId,
@@ -1203,96 +891,27 @@ export class MultiplayerController {
   }
 
   setAttackHold(held) {
-    const on = Boolean(held);
-    if (this._attackHeld === on) return;
-    this._attackHeld = on;
-    if (!this.host && this.match && this.match.phase === 'playing' && !this.match.paused) {
-      this.sendInput(true);
-    }
+    setControllerAttackHold(this, held);
   }
 
-  triggerBasicAttack() {
-    if (!this.match || this.match.phase !== 'playing' || this.match.paused || this.host) return;
-    this._attackPulse = true;
-    this.sendInput(true);
+  triggerBasicAttack(aimAngle = null) {
+    triggerControllerBasicAttack(this, aimAngle);
   }
 
   triggerSkill(slot = 2, aimAngle = null) {
-    if (!this.match || this.match.phase !== 'playing' || this.match.paused || this.host) return;
-    const local = this.world?.getLocalSnake?.();
-    const s = slot === 0 || slot === 1 || slot === 2 ? slot : 2;
-    this._pendingAim = Number.isFinite(aimAngle) ? aimAngle : null;
-    if (s === 0) {
-      this.s1Seq++;
-      this.sendInput(true);
-      if (local && (local.skillCooldowns[0] || 0) > CONTROL_TUNING.phaseBuffer) {
-        local.skillDeniedTimers[0] = 0.25;
-      }
-    } else if (s === 1) {
-      this.s2Seq++;
-      this.sendInput(true);
-      if (local && (local.skillCooldowns[1] || 0) > CONTROL_TUNING.phaseBuffer) {
-        local.skillDeniedTimers[1] = 0.25;
-      }
-    } else {
-      this.phase(this._pendingAim);
-    }
+    triggerControllerSkill(this, slot, aimAngle);
   }
 
   phase(aimAngle = null) {
-    if (!this.match || this.match.phase !== 'playing' || this.match.paused || this.host) return;
-    if (Number.isFinite(aimAngle)) this._pendingAim = aimAngle;
-    this.phaseSequence++;
-    this.sendInput(true);
-    const local = this.world?.getLocalSnake?.();
-    if (local && (local.skillCooldowns[2] || 0) > CONTROL_TUNING.phaseBuffer) {
-      local.skillDeniedTimers[2] = 0.25;
-    }
+    triggerControllerPhase(this, aimAngle);
   }
 
   triggerRecover() {
-    if (!this.match || this.match.phase !== 'playing' || this.match.paused || this.host) return;
-    const local = this.world?.getLocalSnake?.();
-    if (local && (local.recoverCd || 0) > 0.05) {
-      local.recoverDeniedTimer = 0.25;
-      return;
-    }
-    this.recSeq = (this.recSeq % 250) + 1;
-    if (local) {
-      local._recPendingUntil = Date.now() + 250;
-      local.recoverCd = SKILL_CONFIG.recoverCd || 18.0;
-    }
-    this.sendInput(true);
+    triggerControllerRecover(this);
   }
 
   sendInput(urgent = false) {
-    if (!this.match) return;
-    const local = this.world?.getLocalSnake?.();
-    const angle = local?.targetAngle ?? 0;
-    const move = clamp(Number.isFinite(local?.moveThrottle) ? local.moveThrottle : 0, 0, 1);
-    const now = performance.now();
-    const attack = Boolean(this._attackHeld || this._attackPulse);
-    this._attackPulse = false;
-    this.lastSentInput = { angle, move, boost: false, attack, time: now };
-    const payload = {
-      type: 'input',
-      round: this.round,
-      epoch: this.match.inputEpoch,
-      angle,
-      move,
-      boost: false,
-      attack,
-      aiAuto: Boolean(this.isAIEnabled()),
-      phase: this.phaseSequence,
-      s1: this.s1Seq,
-      s2: this.s2Seq,
-      rec: this.recSeq,
-    };
-    if (Number.isFinite(this._pendingAim)) {
-      payload.aim = Math.round(this._pendingAim * 1000) / 1000;
-      this._pendingAim = null;
-    }
-    this.transport.send(payload, urgent);
+    sendControllerInput(this, urgent);
   }
 
   togglePause() {
@@ -1465,79 +1084,7 @@ export class MultiplayerController {
   }
 
   broadcast(urgent = false, precomputedTier = null) {
-    if (!this.match || !this.world) return;
-    const { eventSeq: _drop, ...meta } = this.match;
-    const baseTier = precomputedTier || computeNetTier(this.world, {
-      ping: this.ping ?? 35,
-      jitterMs: this.jitterMs,
-      bufferedAmount: this._maxFastBufferedAmount(),
-    });
-    const includeSlow = this._slowCounter === 0 || (this.match.tick || 0) <= 5;
-    const sharedCtxByStride = new Map();
-    const getFastCtx = (stride) => {
-      let ctx = sharedCtxByStride.get(stride);
-      if (!ctx) {
-        ctx = prepareBroadcastContext(this.world, {
-          stride,
-          allowStride: true,
-          includeSlow,
-        });
-        sharedCtxByStride.set(stride, ctx);
-      }
-      return ctx;
-    };
-    const reliableSharedCtx = (urgent || this.match.phase !== 'playing')
-      ? prepareBroadcastContext(this.world, { stride: 1, allowStride: false, includeSlow: true })
-      : null;
-
-    const sendToTarget = (client, targetId) => {
-      const chFast = client ? client.fastConn : this.fastConn;
-      const fastBin = !urgent && this.match.phase === 'playing' && this.transport.supportsBinaryFast(chFast);
-      let encodeOpts = null;
-      if (fastBin) {
-        const clientTier = client
-          ? computeNetTier(this.world, {
-              ping: client.ping ?? this.ping ?? 35,
-              jitterMs: this.jitterMs,
-              bufferedAmount: client.fastConn?.dataChannel?.bufferedAmount || 0,
-            })
-          : baseTier;
-        encodeOpts = {
-          viewRadius: clientTier.viewRadius,
-          stride: clientTier.stride,
-          allowStride: true,
-          includeSlow,
-          cullHostBody: true,
-          slowSeq: this._slowSeq,
-          sharedCtx: getFastCtx(clientTier.stride),
-        };
-      }
-      const events = fastBin ? [] : meta.events.map((e) => ({ ...e }));
-      const msg = {
-        type: 'state',
-        meta: { ...meta, events },
-        world: encodeWorldSnapshot(this.world, encodeOpts || { sharedCtx: reliableSharedCtx }, targetId),
-        wins: this.wins,
-      };
-      if (this.match.phase === 'over' && this.history.length > 0) msg.history = this.history;
-      if (client) this.transport.sendOnChannel(client, msg, urgent, encodeOpts);
-      else this.transport.send(msg, urgent, encodeOpts);
-    };
-
-    if (!urgent && this.match.phase === 'playing') {
-      this._slowCounter = (this._slowCounter + 1) % baseTier.slowEvery;
-      if (this._slowCounter === 0 || (this.match.tick || 0) <= 5) {
-        this._slowSeq = ((this._slowSeq + 1) & 0xffff) || 1;
-      }
-    }
-
-    if (this.transport.clients.size > 0) {
-      for (const c of this.transport.clients.values()) {
-        sendToTarget(c, c.id);
-      }
-    } else {
-      sendToTarget(null, 1);
-    }
+    broadcastControllerSnapshot(this, urgent, precomputedTier);
   }
 
   update(dt, fps = 60) {
@@ -1600,7 +1147,7 @@ export class MultiplayerController {
       this.sync.ping = this.ping ?? 30;
       const snap = this.sync.interpolatedWorld(dt, m);
       if (snap) {
-        this._applySnapshotToWorld(snap);
+        this._applySnapshotToWorld(snap, dt);
         if (m.phase === 'playing' && !m.paused && this.sync.frames.length > 0) {
           this.sync.stepGuestPrediction(w, dt, snap.r.x, snap.r.y, snap.r.a, this.ping ?? 30);
         } else {
@@ -1610,21 +1157,7 @@ export class MultiplayerController {
       w.elapsed += dt;
       w.stepVFX(dt);
 
-      const me = w.getLocalSnake();
-      if (this.roomRules?.allowAI !== false && this.isAIEnabled() && m.phase === 'playing' && !m.paused && me && !me.dead) {
-        const plan = w.ai.decideForSnake(w, me, { recomputeSteer: true });
-        w.aiPlan = plan;
-        if (num(plan.angle)) me.targetAngle = plan.angle;
-        me.moveThrottle = 1;
-        if (plan.skill1 && (me.skillCooldowns[0] || 0) <= 0) this.triggerSkill(0);
-        if (plan.skill2 && (me.skillCooldowns[1] || 0) <= 0) this.triggerSkill(1);
-        if (plan.phase && (me.skillCooldowns[2] || 0) <= 0) this.triggerSkill(2);
-        if (plan.attack && (me.attackCd || 0) <= 0) this.triggerBasicAttack();
-        if ((me.hp || 0) > 0 && me.hp <= (me.maxHp || 170) * 0.55 && (me.recoverCd || 0) <= 0 && (me.recoverTimer || 0) <= 0) {
-          this.triggerRecover();
-        }
-      }
-
+      const me = stepGuestAutoAI(this, w, m);
       w.updateCamera(dt);
 
       if (m.phase === 'playing' && !m.paused && me) {
@@ -1671,48 +1204,7 @@ export class MultiplayerController {
   }
 
   _syncMultiplayerHUD(w, local, fps) {
-    const $ = (id) => this.lobby.$(id);
-    const hc = this._hudCache;
-    const tk = Array.isArray(w.teamKills) ? w.teamKills : [0, 0];
-    const sTeam = `🔵 ${tk[0] || 0} : ${tk[1] || 0} 🔴`;
-    const elTeam = $('hud-team-score');
-    if (elTeam && hc.teamScore !== sTeam) {
-      hc.teamScore = sTeam;
-      elTeam.textContent = sTeam;
-    }
-
-    const mine = local?.kills ?? 0;
-    const myDeaths = local?.deaths ?? w.duelStats?.[this.localId]?.deaths ?? 0;
-    const sScore = `${mine} 杀 · ${myDeaths} 死`;
-    const len = local ? getSnakeLength(local) : 5;
-    const sLen = `${len} / ${MAX_SNAKE_LENGTH}`;
-    const jit = Math.round(this.jitterMs || 0);
-    const sPing = this.ping === null
-      ? `测速中 · ${fps}fps`
-      : jit > 12
-        ? `${this.ping}ms(±${jit}) · ${fps}fps`
-        : `${this.ping}ms · ${fps}fps`;
-    const sTitle = `${this.host ? '主机' : '客机'} | 延迟 ${this.ping ?? '-'}ms | 抖动 ${jit}ms | ${fps}fps | 单包 ${this._lastPacketBytes || '-'}B`;
-
-    const elScore = $('hud-score');
-    const elLen = $('hud-length');
-    const elDecay = $('hud-decay');
-    if (elScore && hc.score !== sScore) {
-      hc.score = sScore;
-      elScore.textContent = sScore;
-    }
-    if (elLen && hc.len !== sLen) {
-      hc.len = sLen;
-      elLen.textContent = sLen;
-    }
-    if (elDecay && hc.ping !== sPing) {
-      hc.ping = sPing;
-      elDecay.textContent = sPing;
-    }
-    if (elDecay && hc.pingTitle !== sTitle) {
-      hc.pingTitle = sTitle;
-      elDecay.title = sTitle;
-    }
+    syncMultiplayerHUD(this, w, local, fps);
   }
 
   getCanvasOverlayState() {

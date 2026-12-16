@@ -1,7 +1,5 @@
 import { HERO_SKILL_COOLDOWN } from './config.js';
 
-export const ELITE_SKILLS = Object.freeze(['frenzy', 'sniper', 'shield', 'ghost', 'frost', 'blaze', 'pulse', 'decoy', 'barrage', 'greed']);
-
 export const ENEMY_SKILL_MAP = Object.freeze([
   'frenzy',
   'sniper',

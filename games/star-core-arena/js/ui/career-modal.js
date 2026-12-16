@@ -1,11 +1,12 @@
+import { computeMatchScore } from '../core/match-score.js';
 import { getSnakeLength } from '../engine/unit.js';
 import { downloadBattlePoster } from '../platform/poster.js';
+
+let _careerPreviousFocus = null;
 
 export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
   const local = world.getLocalSnake?.();
   const win = Boolean(world.gameoverVictory);
-  const scoreOf = (p) =>
-    (p.kills || 0) * 3 + (p.assists || 0) * 1.2 - (p.deaths || 0) * 1.5 + (p.damageDealt || 0) * 0.015;
   let players;
   const entries = world.getLeaderboardEntries?.();
   if (Array.isArray(entries) && entries.length > 0) {
@@ -25,11 +26,11 @@ export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
     const snakes = Array.isArray(world.snakes) ? world.snakes : [];
     const myTeam = local?.team ?? soloTeam;
     const winTeam = win ? myTeam : 1 - myTeam;
-    const mvp = snakes.filter((s) => s.team === winTeam).sort((a, b) => scoreOf(b) - scoreOf(a))[0];
-    const svp = snakes.filter((s) => s.team !== winTeam).sort((a, b) => scoreOf(b) - scoreOf(a))[0];
+    const byScoreDesc = (a, b) => computeMatchScore(b) - computeMatchScore(a);
+    const mvp = snakes.filter((s) => s.team === winTeam).toSorted(byScoreDesc)[0];
+    const svp = snakes.filter((s) => s.team !== winTeam).toSorted(byScoreDesc)[0];
     players = snakes
-      .slice()
-      .sort((a, b) => scoreOf(b) - scoreOf(a))
+      .toSorted(byScoreDesc)
       .map((s) => ({
         heroIdx: s.heroIdx,
         team: s.team,
@@ -93,6 +94,7 @@ export function exportMultiplayerBattlePoster(world, multiplayer, soloHeroIdx, s
   downloadBattlePoster({
     victory: win,
     heroIdx: me?.heroIdx ?? me?.color ?? local?.heroIdx ?? soloHeroIdx,
+    coreMod: me?.coreMod ?? local?.coreMod ?? world.preferredCoreMod ?? 0,
     playerName: me?.name || multiplayer.playerName?.(multiplayer.localId) || '我',
     blueKills: world.teamKills?.[0] || 0,
     redKills: world.teamKills?.[1] || 0,
@@ -101,7 +103,7 @@ export function exportMultiplayerBattlePoster(world, multiplayer, soloHeroIdx, s
     assists: me?.assists ?? local?.assists ?? 0,
     damageDealt: me?.damageDealt ?? local?.damageDealt ?? 0,
     healingDone: me?.healingDone ?? local?.healingDone ?? 0,
-    maxLen: Math.max(5, me?.maxLen ?? me?.length ?? local?.maxLen ?? (local?.body ? local.body.length + 1 : 5)),
+    maxLen: Math.max(5, me?.maxLen ?? me?.length ?? local?.maxLen ?? (local ? getSnakeLength(local) : 5)),
     maxCombo: Math.max(me?.maxCombo || 0, world.maxCombo || 0),
     durationSec: Math.round(rawDurationMs / 1000),
     reason: m.reason || '5v5 好友联机战报',
@@ -125,29 +127,50 @@ export function renderCareerModal(careerStore) {
       ['联机对局', `${s.mpMatches}`],
       ['已解锁成就', `${s.unlockedCount}/${s.totalAchievements}`],
     ];
-    statsEl.innerHTML = cards
-      .map(([label, val]) => `<div class="career-stat-box"><span>${label}</span><strong>${val}</strong></div>`)
-      .join('');
+    const statNodes = cards.map(([label, val]) => {
+      const box = document.createElement('div');
+      box.className = 'career-stat-box';
+      const span = document.createElement('span');
+      span.textContent = label;
+      const strong = document.createElement('strong');
+      strong.textContent = val;
+      box.append(span, strong);
+      return box;
+    });
+    statsEl.replaceChildren(...statNodes);
   }
   const achEl = document.getElementById('career-achievements');
   if (achEl) {
-    achEl.innerHTML = s.achievements
-      .map(
-        (a) =>
-          `<div class="career-ach${a.done ? ' unlocked' : ''}"><div><strong>${a.icon} ${a.name}</strong></div><div style="color:#94a3b8;margin-top:2px;">${a.desc}</div></div>`
-      )
-      .join('');
+    const achNodes = s.achievements.map((a) => {
+      const card = document.createElement('div');
+      card.className = a.done ? 'career-ach unlocked' : 'career-ach';
+      const titleWrap = document.createElement('div');
+      const strong = document.createElement('strong');
+      strong.textContent = `${a.icon} ${a.name}`;
+      titleWrap.append(strong);
+      const desc = document.createElement('div');
+      desc.className = 'career-ach-desc';
+      desc.style.color = '#94a3b8';
+      desc.style.marginTop = '2px';
+      desc.textContent = a.desc;
+      card.append(titleWrap, desc);
+      return card;
+    });
+    achEl.replaceChildren(...achNodes);
   }
 }
 
 export function openCareerModal(careerStore) {
   if (typeof document === 'undefined') return;
+  _careerPreviousFocus = document.activeElement;
   renderCareerModal(careerStore);
   const el = document.getElementById('overlay-career');
   if (el) {
     el.classList.remove('hidden');
     el.classList.add('visible');
     el.setAttribute('aria-hidden', 'false');
+    const focusTarget = document.getElementById('btn-career-close') || el.querySelector('button, [href], input');
+    focusTarget?.focus?.();
   }
 }
 
@@ -159,6 +182,10 @@ export function closeCareerModal() {
     el.classList.remove('visible');
     el.setAttribute('aria-hidden', 'true');
   }
+  if (_careerPreviousFocus && typeof _careerPreviousFocus.focus === 'function') {
+    _careerPreviousFocus.focus();
+  }
+  _careerPreviousFocus = null;
 }
 
 export function exportCareerCode(careerStore) {

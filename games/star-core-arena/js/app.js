@@ -22,6 +22,7 @@ import { SimulationWorld } from './engine/world.js';
 import { MultiplayerController } from './net/multiplayer.js';
 import { CareerStore } from './platform/career.js';
 import { FullscreenController } from './platform/fullscreen.js';
+import { loadPlayerProfile, savePlayerProfile } from './platform/profile-store.js';
 import { ScreenAwake } from './platform/screen-awake.js';
 import { readStorageItem, writeStorageItem } from './platform/storage.js';
 import { GameRenderer } from './render/renderer.js';
@@ -61,7 +62,6 @@ export class StarCoreArenaApp {
     this._lastFrameTs = 0;
     this._rafId = 0;
     this._lbAcc = 0;
-    this._pausedByInfo = false;
     this._blurAutoAi = false;
     this._resizeObserver = null;
     this._cleanups = [];
@@ -175,6 +175,7 @@ export class StarCoreArenaApp {
       onExportPoster: (m) => this._exportMultiplayerPoster(m),
       getSoloHeroIdx: () => this.soloHeroIdx,
       getSoloTeam: () => this.soloTeam,
+      getSoloCoreMod: () => this.soloCoreMod,
       isAIEnabled: () => this.world.aiEnabled,
       getAppVersion: () => APP_VERSION,
     });
@@ -245,20 +246,12 @@ export class StarCoreArenaApp {
       }
     } catch {}
 
-    try {
-      const rawProf = JSON.parse(readStorageItem(STORAGE_KEYS.profile, LEGACY_STORAGE_KEYS.profile) || '{}');
-      const idx = Number.isInteger(rawProf.hero) ? rawProf.hero : rawProf.color;
-      if (Number.isInteger(idx) && idx >= 0 && idx < HERO_ROSTER.length) {
-        this.soloHeroIdx = idx;
-      }
-      if (rawProf.team === TEAM_BLUE || rawProf.team === TEAM_RED) {
-        this.soloTeam = rawProf.team;
-      }
-      const modIdx = Number.isInteger(rawProf.coreMod) ? rawProf.coreMod : 0;
-      if (modIdx >= 0 && modIdx < (CORE_MODULES?.length || 3)) {
-        this.soloCoreMod = modIdx;
-      }
-    } catch {}
+    const prof = loadPlayerProfile();
+    if (prof.heroIdx !== null) {
+      this.soloHeroIdx = prof.heroIdx;
+    }
+    this.soloTeam = prof.team;
+    this.soloCoreMod = prof.coreMod;
   }
 
   _savePreferences() {
@@ -346,13 +339,15 @@ export class StarCoreArenaApp {
     }
     this._listen(document, 'visibilitychange', () => {
       if (document.hidden) {
-        if (this.sound.isBGMPlaying?.()) {
-          this._bgmPausedByHidden = true;
-          this.sound.stopBGM(0.08);
-        }
-      } else if (this._bgmPausedByHidden) {
-        this._bgmPausedByHidden = false;
-        if (this.world.state === 'playing' && this.sound.bgmEnabled) {
+        this.sound.pauseForHidden?.();
+      } else {
+        this.sound.resumeFromHidden?.();
+        if (
+          this.world.state === 'playing' &&
+          this.sound.bgmEnabled &&
+          this.sound._bgmWanted &&
+          !this.sound.isBGMPlaying?.()
+        ) {
           this.sound.startBGM();
         }
       }
@@ -371,9 +366,14 @@ export class StarCoreArenaApp {
     if (hudBtn) {
       hudBtn.hidden = hideBtn;
       hudBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
-      hudBtn.innerHTML = active
-        ? '🗗<span class="btn-label"> 退出</span>'
-        : '⛶<span class="btn-label"> 全屏</span>';
+      if (typeof document.createTextNode === 'function' && typeof hudBtn.replaceChildren === 'function') {
+        const labelSpan = document.createElement('span');
+        labelSpan.className = 'btn-label';
+        labelSpan.textContent = active ? ' 退出' : ' 全屏';
+        hudBtn.replaceChildren(document.createTextNode(active ? '🗗' : '⛶'), labelSpan);
+      } else {
+        hudBtn.textContent = active ? '🗗 退出' : '⛶ 全屏';
+      }
       hudBtn.title = active ? '退出全屏 (Esc)' : '进入全屏';
     }
     const lobbyBtn = document.getElementById('btn-lobby-fullscreen');
@@ -386,13 +386,26 @@ export class StarCoreArenaApp {
 
   _bindViewportObservers() {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
+    let lastVw = window.innerWidth || 0;
+    let lastVh = window.innerHeight || 0;
     const onResize = () => {
-      this.input.resetInputs();
+      const wasRotated = this.isCssLandscapeRotated();
       this.syncLayoutMode();
+      const vw = window.innerWidth || 0;
+      const vh = window.innerHeight || 0;
+      const dw = Math.abs(vw - lastVw);
+      const dh = Math.abs(vh - lastVh);
+      lastVw = vw;
+      lastVh = vh;
+      if (wasRotated !== this.isCssLandscapeRotated() || dw > 80 || dh > 140) {
+        this.input.resetInputs();
+      }
     };
     const onFullscreenResize = () => {
       const wasRotated = this.isCssLandscapeRotated();
       this.syncLayoutMode();
+      lastVw = window.innerWidth || 0;
+      lastVh = window.innerHeight || 0;
       if (wasRotated !== this.isCssLandscapeRotated()) {
         this.input.resetInputs();
       }
@@ -543,12 +556,7 @@ export class StarCoreArenaApp {
     this.world.preferredHeroIdx = resolvedIdx;
 
     if (persist) {
-      try {
-        const raw = JSON.parse(readStorageItem(STORAGE_KEYS.profile, LEGACY_STORAGE_KEYS.profile) || '{}');
-        raw.hero = resolvedIdx;
-        raw.color = resolvedIdx;
-        writeStorageItem(STORAGE_KEYS.profile, JSON.stringify(raw));
-      } catch {}
+      savePlayerProfile({ hero: resolvedIdx, color: resolvedIdx });
     }
 
     if (!this.multiplayer?.active && this.hud.elSnakeName) {
@@ -565,11 +573,7 @@ export class StarCoreArenaApp {
     this.world.preferredTeam = resolved;
 
     if (persist) {
-      try {
-        const raw = JSON.parse(readStorageItem(STORAGE_KEYS.profile, LEGACY_STORAGE_KEYS.profile) || '{}');
-        raw.team = resolved;
-        writeStorageItem(STORAGE_KEYS.profile, JSON.stringify(raw));
-      } catch {}
+      savePlayerProfile({ team: resolved });
     }
 
     this.lobby.updateTeamSelection(resolved);
@@ -586,11 +590,7 @@ export class StarCoreArenaApp {
     this.world.preferredCoreMod = resolved;
 
     if (persist) {
-      try {
-        const raw = JSON.parse(readStorageItem(STORAGE_KEYS.profile, LEGACY_STORAGE_KEYS.profile) || '{}');
-        raw.coreMod = resolved;
-        writeStorageItem(STORAGE_KEYS.profile, JSON.stringify(raw));
-      } catch {}
+      savePlayerProfile({ coreMod: resolved });
     }
 
     this.lobby.updateCoreModSelection?.(resolved);
@@ -963,7 +963,7 @@ export class StarCoreArenaApp {
       damageDealt: meSummary?.damageDealt ?? local?.damageDealt ?? 0,
       healingDone: meSummary?.healingDone ?? local?.healingDone ?? 0,
       maxCombo: Math.max(meSummary?.maxCombo || 0, this.world.maxCombo || 0),
-      maxLen: Math.max(5, meSummary?.maxLen ?? meSummary?.length ?? local?.maxLen ?? (local?.body ? local.body.length + 1 : 5)),
+      maxLen: Math.max(5, meSummary?.maxLen ?? meSummary?.length ?? local?.maxLen ?? (local ? getSnakeLength(local) : 5)),
       isMultiplayer: true,
       usedAI: Boolean(this.world.usedAIThisRun || this.world.aiEnabled),
       isMvp,
@@ -1061,8 +1061,14 @@ export class StarCoreArenaApp {
       }
     } else {
       const prevState = this.world.state;
+      const preHitStop = this.world._hitStopTimer || 0;
+      const hitStopActive = this.world.state === 'playing' && preHitStop > 0;
+      const simDt = hitStopActive ? dt * 0.25 : dt;
       if (this.world.state === 'playing') {
-        this.world.simulate(dt);
+        this.world.simulate(simDt);
+        if (preHitStop > 0 && this.world._hitStopTimer > 0 && this.world._hitStopTimer <= preHitStop) {
+          this.world._hitStopTimer = Math.max(0, this.world._hitStopTimer - (dt - simDt));
+        }
       } else {
         this.world.stepVFX(dt);
       }

@@ -146,6 +146,7 @@ export function stepBarrageArrows(world, dt) {
             color: '#fb923c',
             mode: 'cut',
             ownerTeam: arTeam,
+            dmgSource: 'basic',
           });
           if (world.state !== 'playing') return;
         }

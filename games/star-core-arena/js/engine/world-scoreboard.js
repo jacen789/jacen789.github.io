@@ -1,0 +1,151 @@
+import {
+  DEFAULT_HERO_IDX,
+  HERO_ROSTER,
+  MAX_ARENA_SNAKES,
+  SKILL_TYPES,
+  TEAM_BLUE,
+  TEAM_RED,
+} from '../core/constants.js';
+import { computeMatchScore } from '../core/match-score.js';
+import { getSnakeLength, getSnakeTier } from './unit.js';
+
+export function buildLeaderboardEntries(world) {
+  const local = world.getLocalSnake();
+  const myTeam = Number.isInteger(local?.team) ? local.team : (world.preferredTeam ?? TEAM_BLUE);
+  const seen = new Set();
+  const entries = [];
+
+  for (const sn of world.snakes) {
+    const hIdx = sn.heroIdx;
+    const hero = HERO_ROSTER[hIdx] || HERO_ROSTER[DEFAULT_HERO_IDX];
+    const key = sn.kind !== 'bot' ? `human:${sn.playerId}` : `bot:${sn.team}:${hIdx}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const len = Math.max(getSnakeLength(sn), sn.netLen || 0);
+    const tier = getSnakeTier({ body: { length: len - 1 } });
+    const st = world.getHeroStat(sn.team, hIdx) || { kills: 0, deaths: 0, assists: 0, damageDealt: 0, healingDone: 0 };
+    const dst = sn.playerId >= 0 ? world.duelStats?.[sn.playerId] : null;
+    const item = {
+      heroIdx: hIdx,
+      name: sn.name || hero.name,
+      heroName: hero.name,
+      icon: SKILL_TYPES[hero.skill]?.icon || hero.roleIcon,
+      roleLabel: hero.roleLabel,
+      color: hero.main,
+      team: sn.team,
+      isAlly: sn.team === myTeam,
+      isSelf: sn.id === world.localSnakeId,
+      isHuman: sn.kind !== 'bot',
+      kills: sn.kind !== 'bot' ? (sn.kills || 0) : Math.max(sn.kills || 0, st.kills || 0),
+      deaths: sn.kind !== 'bot' ? (sn.deaths || 0) : Math.max(sn.deaths || 0, st.deaths || 0),
+      assists: sn.kind !== 'bot' ? Math.max(dst?.assists || 0, sn.assists || 0) : Math.max(sn.assists || 0, st.assists || 0),
+      damageDealt: sn.kind !== 'bot' ? Math.max(dst?.damageDealt || 0, sn.damageDealt || 0) : Math.max(sn.damageDealt || 0, st.damageDealt || 0),
+      healingDone: sn.kind !== 'bot' ? Math.max(dst?.healingDone || 0, sn.healingDone || 0) : Math.max(sn.healingDone || 0, st.healingDone || 0),
+      length: len,
+      level: tier.level,
+      majorTier: tier.majorTier,
+      shortTier: tier.shortTier,
+      alive: world.state !== 'gameover' && !sn.dead,
+      respawnTimer: sn.dead ? Number((sn.respawnTimer || 0).toFixed(1)) : 0,
+      mvpBadge: '',
+    };
+    item.mvpScore = computeMatchScore(item);
+    entries.push(item);
+  }
+
+  for (const p of world.pendingSpawns) {
+    const hIdx = p.heroIdx;
+    const key = `bot:${p.team}:${hIdx}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const hero = HERO_ROSTER[hIdx] || HERO_ROSTER[DEFAULT_HERO_IDX];
+    const st = world.getHeroStat(p.team, hIdx) || { kills: 0, deaths: 0, assists: 0, damageDealt: 0, healingDone: 0 };
+    const pLen = p.retainLen || 5;
+    const tier = getSnakeTier({ body: { length: pLen - 1 } });
+    const item = {
+      heroIdx: hIdx,
+      name: hero.name,
+      heroName: hero.name,
+      icon: SKILL_TYPES[hero.skill]?.icon || hero.roleIcon,
+      roleLabel: hero.roleLabel,
+      color: hero.main,
+      team: p.team,
+      isAlly: p.team === myTeam,
+      isSelf: false,
+      isHuman: false,
+      kills: st.kills || 0,
+      deaths: st.deaths || 0,
+      assists: st.assists || 0,
+      damageDealt: st.damageDealt || 0,
+      healingDone: st.healingDone || 0,
+      length: pLen,
+      level: tier.level,
+      majorTier: tier.majorTier,
+      shortTier: tier.shortTier,
+      alive: false,
+      mvpBadge: '',
+    };
+    item.mvpScore = computeMatchScore(item);
+    entries.push(item);
+  }
+
+  for (const spec of world.activeBotSpecs || []) {
+    const hIdx = spec.heroIdx;
+    const pTeam = spec.team;
+    const key = `bot:${pTeam}:${hIdx}`;
+    if (seen.has(key) || entries.length >= MAX_ARENA_SNAKES) continue;
+    seen.add(key);
+    const hero = HERO_ROSTER[hIdx] || HERO_ROSTER[DEFAULT_HERO_IDX];
+    const st = world.getHeroStat(pTeam, hIdx) || { kills: 0, deaths: 0, assists: 0, damageDealt: 0, healingDone: 0 };
+    const item = {
+      heroIdx: hIdx,
+      name: hero.name,
+      heroName: hero.name,
+      icon: SKILL_TYPES[hero.skill]?.icon || hero.roleIcon,
+      roleLabel: hero.roleLabel,
+      color: hero.main,
+      team: pTeam,
+      isAlly: pTeam === myTeam,
+      isSelf: false,
+      isHuman: false,
+      kills: st.kills || 0,
+      deaths: st.deaths || 0,
+      assists: st.assists || 0,
+      damageDealt: st.damageDealt || 0,
+      healingDone: st.healingDone || 0,
+      length: 5,
+      level: 1,
+      majorTier: 1,
+      shortTier: '1-1',
+      alive: false,
+      mvpBadge: '',
+    };
+    item.mvpScore = computeMatchScore(item);
+    entries.push(item);
+  }
+
+  entries.sort((a, b) =>
+    (b.kills - a.kills) ||
+    (b.mvpScore - a.mvpScore) ||
+    (b.length - a.length) ||
+    (a.deaths - b.deaths) ||
+    (a.heroIdx - b.heroIdx)
+  );
+  entries.forEach((e, i) => { e.rank = i + 1; });
+
+  const winTeam = Number.isInteger(world.winnerTeam)
+    ? world.winnerTeam
+    : ((world.teamKills?.[0] || 0) >= (world.teamKills?.[1] || 0) ? TEAM_BLUE : TEAM_RED);
+  let mvpEntry = null;
+  let svpEntry = null;
+  for (const e of entries) {
+    if (e.team === winTeam) {
+      if (!mvpEntry || e.mvpScore > mvpEntry.mvpScore) mvpEntry = e;
+    } else if (!svpEntry || e.mvpScore > svpEntry.mvpScore) {
+      svpEntry = e;
+    }
+  }
+  if (mvpEntry) mvpEntry.mvpBadge = 'MVP';
+  if (svpEntry) svpEntry.mvpBadge = 'SVP';
+  return entries;
+}

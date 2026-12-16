@@ -1,0 +1,1012 @@
+import {
+  ENEMY_SKILL_MAP,
+  MAX_ARENA_SNAKES,
+  MAX_SNAKE_LENGTH,
+  SKILL_TIMER_KEYS,
+} from '../core/constants.js';
+import { clamp, normalizeAngle } from '../core/math.js';
+import {
+  MSG_BIN_STATE,
+  clampI16,
+  num,
+  r2,
+  rnd,
+  toDataView,
+  txEnsure,
+  txSlice,
+  txView,
+} from './codec-input.js';
+
+export const PHASE_CODE = Object.freeze({ countdown: 0, playing: 1, over: 2 });
+export const PHASE_NAME = Object.freeze(['countdown', 'playing', 'over']);
+export const OWNER_CODE = Object.freeze({ h: 0, r: 1, a: 2 });
+export const OWNER_NAME = Object.freeze(['h', 'r', 'a']);
+export const ARROW_STYLES = Object.freeze(['arrow', 'ice', 'poison', 'fireball', 'javelin', 'aa_bolt', 'aa_heavy', 'aa_orb']);
+
+const EXT_MAGIC = 0xa5;
+
+export function styleToCode(style) {
+  const idx = ARROW_STYLES.indexOf(style);
+  return idx >= 0 ? idx : 0;
+}
+
+export function codeToStyle(code) {
+  return ARROW_STYLES[code] || 'arrow';
+}
+
+export function flatPoints(pts) {
+  const out = [];
+  for (const p of pts || []) out.push(rnd(p.x), rnd(p.y));
+  return out;
+}
+
+export function unflatPoints(arr) {
+  const out = [];
+  for (let i = 0; i + 1 < (arr?.length || 0); i += 2) {
+    out.push({ x: arr[i], y: arr[i + 1] });
+  }
+  return out;
+}
+
+export function sampleBodyFlat(pts, stride = 1) {
+  const list = pts || [];
+  const origLen = list.length;
+  if (origLen === 0) return [[], 0, 1];
+  const effStride = Math.max(stride || 1, origLen > 240 ? Math.ceil(origLen / 240) : 1);
+  if (effStride <= 1 || origLen <= 12) return [flatPoints(list), origLen, 1];
+  const out = [];
+  for (let i = 0; i < origLen; i += effStride) {
+    out.push(rnd(list[i].x), rnd(list[i].y));
+  }
+  if ((origLen - 1) % effStride !== 0) {
+    const last = list[origLen - 1];
+    out.push(rnd(last.x), rnd(last.y));
+  }
+  return [out, origLen, effStride];
+}
+
+export function expandBodyFlat(sampledFlat, origLen, stride = 1, outArr = null) {
+  const out = outArr || [];
+  if (!sampledFlat || sampledFlat.length < 2 || origLen <= 0) {
+    out.length = 0;
+    return out;
+  }
+  const sentCount = Math.floor(sampledFlat.length / 2);
+  if (stride <= 1 || sentCount >= origLen || sentCount === 1) {
+    const total = origLen * 2;
+    out.length = total;
+    for (let i = 0; i < total; i++) {
+      out[i] = sampledFlat[i] ?? sampledFlat[sampledFlat.length - 2 + (i & 1)] ?? 0;
+    }
+    return out;
+  }
+  out.length = origLen * 2;
+  for (let m = 0; m < sentCount - 1; m++) {
+    const aIdx = Math.min(origLen - 1, m * stride);
+    const bIdx = Math.min(origLen - 1, (m + 1) * stride);
+    const span = Math.max(1, bIdx - aIdx);
+    const ax = sampledFlat[m * 2];
+    const ay = sampledFlat[m * 2 + 1];
+    const bx = sampledFlat[(m + 1) * 2];
+    const by = sampledFlat[(m + 1) * 2 + 1];
+    for (let pos = aIdx; pos < bIdx; pos++) {
+      const t = (pos - aIdx) / span;
+      out[pos * 2] = Math.round(ax + (bx - ax) * t);
+      out[pos * 2 + 1] = Math.round(ay + (by - ay) * t);
+    }
+  }
+  out[(origLen - 1) * 2] = sampledFlat[(sentCount - 1) * 2];
+  out[(origLen - 1) * 2 + 1] = sampledFlat[(sentCount - 1) * 2 + 1];
+  return out;
+}
+
+export function syncPointArray(target, flatArr) {
+  const arr = flatArr || [];
+  const count = Math.floor(arr.length / 2);
+  for (let i = 0; i < count; i++) {
+    const x = arr[i * 2];
+    const y = arr[i * 2 + 1];
+    let pt = target[i];
+    if (!pt) {
+      pt = { x, y };
+      target[i] = pt;
+    } else {
+      pt.x = x;
+      pt.y = y;
+    }
+  }
+  target.length = count;
+  return target;
+}
+
+export function timersOf(snake) {
+  const arr = SKILL_TIMER_KEYS.map((k) => r2(snake?.[k]));
+  return arr.every((v) => v === 0) ? 0 : arr;
+}
+
+export function applyTimers(snake, arr) {
+  const hasArr = Array.isArray(arr);
+  for (let i = 0; i < SKILL_TIMER_KEYS.length; i++) {
+    const k = SKILL_TIMER_KEYS[i];
+    snake[k] = hasArr && num(arr[i]) ? arr[i] : 0;
+  }
+}
+
+export const lerp = (a, b, t) => a + (b - a) * t;
+export const lerpAngle = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
+
+export function lerpFlat(a, b, t, out = null) {
+  if (!a || !b) return b;
+  const len = b.length;
+  if (!out) {
+    if (a.length === len) return b.map((v, i) => lerp(a[i], v, t));
+    const shared = Math.min(a.length, len);
+    return b.map((v, i) => (i < shared ? lerp(a[i], v, t) : v));
+  }
+  out.length = len;
+  const shared = Math.min(a.length, len);
+  for (let i = 0; i < shared; i++) out[i] = lerp(a[i], b[i], t);
+  for (let i = shared; i < len; i++) out[i] = b[i];
+  return out;
+}
+
+function canDeltaI8(flatArr) {
+  if (!flatArr || flatArr.length < 4) return false;
+  for (let i = 2; i + 1 < flatArr.length; i += 2) {
+    const dx = Math.round(flatArr[i]) - Math.round(flatArr[i - 2]);
+    const dy = Math.round(flatArr[i + 1]) - Math.round(flatArr[i - 1]);
+    if (dx < -127 || dx > 127 || dy < -127 || dy > 127) return false;
+  }
+  return true;
+}
+
+function timerMaskAndVals(tArr) {
+  if (!Array.isArray(tArr)) return [0, []];
+  let mask = 0;
+  const vals = [];
+  for (let i = 0; i < SKILL_TIMER_KEYS.length; i++) {
+    const v = tArr[i] || 0;
+    if (v > 0.01) {
+      mask = (mask | (1 << i)) >>> 0;
+      const code = v <= 20
+        ? Math.max(1, Math.min(200, Math.round(v * 10)))
+        : Math.min(255, 200 + Math.max(1, Math.round(v - 20)));
+      vals.push(code);
+    }
+  }
+  return [mask >>> 0, vals];
+}
+
+export function encodeStateBin(m, opts = {}) {
+  const meta = m.meta || {};
+  const w = m.world || {};
+  const wins = Array.isArray(m.wins) ? m.wins : [0, 0];
+  const hasSlow = opts.includeSlow !== undefined ? Boolean(opts.includeSlow) : true;
+  const slowSeq = Number.isSafeInteger(opts.slowSeq) ? (opts.slowSeq & 0xffff) : (w._slowSeq || 0);
+  const hasMeteor = Array.isArray(w.mt) && w.mt.length >= 4;
+  const hasPortals = hasSlow && Array.isArray(w.po) && w.po.length >= 5;
+  let off = 0;
+
+  const u8 = (val) => { txEnsure(off + 1); txView().setUint8(off++, val & 0xff); };
+  const i8 = (val) => { txEnsure(off + 1); txView().setInt8(off++, clamp(Math.round(val), -128, 127)); };
+  const u16 = (val) => { txEnsure(off + 2); txView().setUint16(off, val & 0xffff, true); off += 2; };
+  const i16 = (val) => { txEnsure(off + 2); txView().setInt16(off, clampI16(val), true); off += 2; };
+  const u32 = (val) => { txEnsure(off + 4); txView().setUint32(off, val >>> 0, true); off += 4; };
+
+  const writeBodyPts = (flatPts, deltaI8) => {
+    const pts = flatPts || [];
+    const count = Math.min(255, Math.floor(pts.length / 2));
+    u8(count);
+    if (count === 0) return;
+    let px = Math.round(pts[0]);
+    let py = Math.round(pts[1]);
+    i16(px);
+    i16(py);
+    for (let i = 1; i < count; i++) {
+      const nx = Math.round(pts[i * 2]);
+      const ny = Math.round(pts[i * 2 + 1]);
+      if (deltaI8) {
+        i8(nx - px);
+        i8(ny - py);
+      } else {
+        i16(nx);
+        i16(ny);
+      }
+      px = nx;
+      py = ny;
+    }
+  };
+
+  const writeHuman = (snk) => {
+    const b = snk?.b || [];
+    const origLen = snk?._origLen ?? Math.floor(b.length / 2);
+    const stride = clamp(snk?._stride || 1, 1, 4);
+    const deltaI8 = canDeltaI8(b);
+    const isDead = Boolean(snk?.dead);
+    const sFlags = (snk?.ex ? 1 : 0) | (snk?.bo ? 2 : 0) | (deltaI8 ? 4 : 0) | (((stride - 1) & 3) << 3) | ((snk?.tm ? 1 : 0) << 5) | ((snk?.ai ? 1 : 0) << 6) | (isDead ? 128 : 0);
+    i16(snk?.x);
+    i16(snk?.y);
+    i16(normalizeAngle(snk?.a || 0) * 10000);
+    u8(clamp(Math.round(snk?.en ?? 100), 0, 255));
+    u8(sFlags);
+    u8(clamp(snk?.d || 0, 0, 255));
+    u8(clamp(Math.round((snk?.cd || 0) * 10), 0, 255));
+    u8(clamp(Math.round((snk?.cd1 || 0) * 10), 0, 255));
+    u8(clamp(Math.round((snk?.cd2 || 0) * 10), 0, 255));
+    u8(clamp(Math.round((snk?.rc || 0) * 10), 0, 255));
+    u16(clamp(snk?.k || 0, 0, 65535));
+    u8(clamp(Math.round((snk?.st || 0) * 10), 0, 255));
+    u8(clamp(snk?.cb || 0, 0, 255));
+    if (isDead) u8(clamp(Math.round((snk?.rt || 0) * 10), 0, 255));
+    const [mask, vals] = timerMaskAndVals(snk?.t);
+    u32(mask);
+    for (const v of vals) u8(v);
+    u16(origLen);
+    writeBodyPts(b, deltaI8);
+  };
+
+  const hasMoba = (Array.isArray(w.stH) && w.stH.length > 0) || (Array.isArray(w.nu) && w.nu.length > 0);
+  const flags = (hasSlow ? 1 : 0) | (meta.paused ? 2 : 0) | (hasMeteor ? 4 : 0) | (hasPortals ? 8 : 0) | (hasMoba ? 16 : 0);
+  u8(MSG_BIN_STATE);
+  u8(flags);
+  u16(meta.round || 0);
+  u32(meta.tick || 0);
+  u32(meta.simTime || 0);
+  u16(meta.inputEpoch || 0);
+  u8(PHASE_CODE[meta.phase] ?? 1);
+  u8(clamp(Math.round((meta.countdown || 0) * 10), 0, 255));
+  u16(wins[0] || 0);
+  u16(wins[1] || 0);
+  u16(slowSeq);
+
+  writeHuman(w.h);
+  writeHuman(w.r);
+  u8(((w.h?.rm || 0) & 0x0f) | (((w.r?.rm || 0) & 0x0f) << 4));
+  u16(w.tk0 || 0);
+  u16(w.tk1 || 0);
+
+  const ens = (w.en || []).slice(0, 16);
+  u8(ens.length);
+  for (const e of ens) {
+    const b = e.b || [];
+    const origLen = e._origLen ?? Math.floor(b.length / 2);
+    const stride = clamp(e._stride || 1, 1, 4);
+    const isDead = Boolean(e.dead);
+    const deltaI8 = canDeltaI8(b);
+    const hasW = (e.w || 0) > 0;
+    const hasAc = (e.ac || 0) > 0;
+    const hasPc = (e.pc || 0) > 0;
+    const hasSt = (e.st || 0) > 0;
+    const eFlags =
+      (e.bo ? 1 : 0) |
+      (e.ps ? 2 : 0) |
+      (hasW ? 4 : 0) |
+      (hasAc ? 8 : 0) |
+      (hasPc ? 16 : 0) |
+      (hasSt ? 32 : 0) |
+      (deltaI8 ? 64 : 0) |
+      ((e.tm ? 1 : 0) << 7);
+    u16(e.i || 0);
+    u8(((e.s || 0) & 0x7f) | (e.ai ? 0x80 : 0));
+    u8(e.p || 0);
+    i16(e.x);
+    i16(e.y);
+    i16(normalizeAngle(e.a || 0) * 10000);
+    u8(eFlags);
+    u8((stride & 0x7f) | (isDead ? 0x80 : 0));
+    const [mask, vals] = timerMaskAndVals(e.t);
+    u32(mask);
+    for (const v of vals) u8(v);
+    if (hasW) u8(Math.min(255, Math.round(e.w * 10)));
+    if (hasAc) u8(Math.min(255, Math.round(e.ac * 10)));
+    if (hasPc) u8(Math.min(255, Math.round(e.pc * 10)));
+    if (hasSt) u8(Math.min(255, Math.round(e.st * 10)));
+    u16(origLen);
+    u8(Math.min(255, e.k || 0));
+    u8(Math.min(255, e.d || 0));
+    u16(Math.min(MAX_SNAKE_LENGTH, e.len ?? origLen));
+    u8(clamp(Math.round(e.hp ?? 100), 0, 100));
+    if (isDead) u8(clamp(Math.round((e.rt || 0) * 10), 0, 255));
+    writeBodyPts(b, deltaI8);
+  }
+
+  const decoys = (w.d || []).slice(0, 20);
+  u8(decoys.length);
+  for (const d of decoys) {
+    const b = d.b || [];
+    const origLen = d._origLen ?? Math.floor(b.length / 2);
+    const deltaI8 = canDeltaI8(b);
+    u8(OWNER_CODE[d.o] ?? 2);
+    i16(d.x);
+    i16(d.y);
+    i16(normalizeAngle(d.a || 0) * 10000);
+    u8(Math.min(255, Math.round((d.l || 0) * 10)));
+    u8(Math.min(255, Math.round((d.ml || 5) * 10)));
+    u8((deltaI8 ? 1 : 0) | ((d.tm ? 1 : 0) << 1));
+    u16(origLen);
+    writeBodyPts(b, deltaI8);
+  }
+
+  const ars = w.ar || [];
+  const arCount = Math.min(64, Math.floor(ars.length / 4));
+  u8(arCount);
+  for (let i = 0; i < arCount; i++) {
+    const k = i * 4;
+    i16(ars[k]);
+    i16(ars[k + 1]);
+    i16(normalizeAngle(ars[k + 2] || 0) * 10000);
+    u8(ars[k + 3] ?? 2);
+  }
+
+  const sns = w.sn || [];
+  const snCount = Math.min(6, Math.floor(sns.length / 8));
+  u8(snCount);
+  for (let i = 0; i < snCount; i++) {
+    const k = i * 8;
+    i16(sns[k]);
+    i16(sns[k + 1]);
+    i16(sns[k + 2]);
+    i16(sns[k + 3]);
+    u8(sns[k + 4] ?? 2);
+    u8(clamp(Math.round((sns[k + 5] || 0) * 100), 0, 255));
+    u8(clamp(Math.round((sns[k + 6] || 0) * 100), 0, 255));
+    u8(sns[k + 7] || 0);
+  }
+
+  const zones = (w.z || []).slice(0, 30);
+  u8(zones.length);
+  for (const z of zones) {
+    i16(z.x);
+    i16(z.y);
+    u8(Math.min(255, Math.round(z.r || 100)));
+    u8((OWNER_CODE[z.o] ?? 2) | ((z.tm ? 1 : 0) << 4));
+    u8(clamp(Math.round((z.f || 0) * 100), 0, 255));
+    u8(clamp(Math.round((z.m || 1.1) * 100), 0, 255));
+  }
+
+  if (hasMeteor) {
+    i16(w.mt[0]);
+    i16(w.mt[1]);
+    u8(Math.min(255, Math.round((w.mt[2] || 0) * 10)));
+    u8(Math.min(255, Math.round((w.mt[3] || 3) * 10)));
+  }
+
+  if (hasSlow) {
+    const rings = w.ri || [];
+    const rCount = Math.min(12, Math.floor(rings.length / 4));
+    u8(rCount);
+    for (let i = 0; i < rCount; i++) {
+      const k = i * 4;
+      i16(rings[k]);
+      i16(rings[k + 1]);
+      u8(Math.min(255, Math.round(rings[k + 2] || 0)));
+      u8(Math.min(255, Math.round((rings[k + 3] || 0) * 10)));
+    }
+
+    const pending = w.pe || [];
+    const peCount = Math.min(20, Math.floor(pending.length / 3));
+    u8(peCount);
+    for (let i = 0; i < peCount; i++) {
+      const k = i * 3;
+      i16(pending[k]);
+      i16(pending[k + 1]);
+      u8(pending[k + 2]);
+    }
+
+    if (hasPortals) {
+      i16(w.po[0]);
+      i16(w.po[1]);
+      i16(w.po[2]);
+      i16(w.po[3]);
+      u8(Math.min(255, Math.round((w.po[4] || 0) * 10)));
+    }
+
+    const stArr = Array.isArray(w.st) ? w.st : [];
+    const stCount = Math.min(20, Math.floor(stArr.length / 4));
+    u8(stCount);
+    for (let i = 0; i < stCount; i++) {
+      const k = i * 4;
+      u16(clamp(stArr[k] || 0, 0, 65535));
+      u8(clamp(stArr[k + 1] || 0, 0, 255));
+      u16(clamp(stArr[k + 2] || 0, 0, 65535));
+      u16(clamp(stArr[k + 3] || 0, 0, 65535));
+    }
+
+    const obs = Array.isArray(w.ob) ? w.ob : [];
+    const obCount = Math.min(24, Math.floor(obs.length / 3));
+    u8(obCount);
+    for (let i = 0; i < obCount; i++) {
+      const k = i * 3;
+      i16(obs[k]);
+      i16(obs[k + 1]);
+      u8(clamp(obs[k + 2] || 0, 0, 255));
+    }
+  }
+
+  if (hasMoba) {
+    const stH = Array.isArray(w.stH) ? w.stH.slice(0, 8) : [];
+    u8(stH.length);
+    for (let i = 0; i < stH.length; i++) u16(clamp(stH[i] || 0, 0, 65535));
+    const nu = Array.isArray(w.nu) ? w.nu : [];
+    const nuCount = Math.min(12, Math.floor(nu.length / 4));
+    u8(nuCount);
+    for (let i = 0; i < nuCount; i++) {
+      const k = i * 4;
+      u16(clamp(nu[k] || 0, 0, 65535));
+      u8(clamp(nu[k + 1] || 0, 0, 255));
+      u8(clamp(Math.round((nu[k + 2] || 0) * 10), 0, 255));
+      u8(nu[k + 3] ? 1 : 0);
+    }
+  }
+
+  const hasOverdrive = Boolean(w.od);
+  const enHasMod = ens.some((e) => (e.cm || 0) > 0);
+  const hasCoreMods = (w.h?.cm || 0) > 0 || (w.r?.cm || 0) > 0 || enHasMod;
+  const stM = Array.isArray(w.stM) ? w.stM : [];
+  const stMCount = Math.min(8, Math.floor(stM.length / 5));
+  if (hasOverdrive || hasCoreMods || stMCount > 0) {
+    u8(EXT_MAGIC);
+    const extFlags = (hasOverdrive ? 1 : 0) | (hasCoreMods ? 2 : 0) | (stMCount > 0 ? 4 : 0);
+    u8(extFlags);
+    if (hasCoreMods) {
+      u8(((w.h?.cm || 0) & 0x0f) | (((w.r?.cm || 0) & 0x0f) << 4));
+      u8(enHasMod ? ens.length : 0);
+      if (enHasMod) {
+        for (let i = 0; i < ens.length; i++) u8((ens[i].cm || 0) & 0x0f);
+      }
+    }
+    if (stMCount > 0) {
+      u8(stMCount);
+      for (let i = 0; i < stMCount; i++) {
+        const k = i * 5;
+        const lockTag = stM[k + 2] ?? 255;
+        u8(stM[k] || 0);
+        u8(clamp(stM[k + 1] || 0, 0, 15));
+        u8(clamp(lockTag, 0, 255));
+        if (lockTag < 255) {
+          i16(stM[k + 3] || 0);
+          i16(stM[k + 4] || 0);
+        }
+      }
+    }
+  }
+
+  return txSlice(off);
+}
+
+export function decodeStateBin(buf, prevSlowWorld = null) {
+  try {
+    const view = toDataView(buf);
+    const len = view.byteLength;
+    if (len < 22 || view.getUint8(0) !== MSG_BIN_STATE) return null;
+    let off = 1;
+    const need = (n) => { if (off + n > len) throw new Error('eof'); };
+    const u8 = () => { need(1); return view.getUint8(off++); };
+    const u16 = () => { need(2); const v = view.getUint16(off, true); off += 2; return v; };
+    const i16 = () => { need(2); const v = view.getInt16(off, true); off += 2; return v; };
+    const i8 = () => { need(1); return view.getInt8(off++); };
+    const u32 = () => { need(4); const v = view.getUint32(off, true); off += 4; return v; };
+
+    const readBodyPts = (origLen, stride, deltaI8) => {
+      if (origLen > MAX_SNAKE_LENGTH) throw new Error('origLen_oom');
+      const sentCount = u8();
+      if (sentCount === 0 || origLen === 0) return [];
+      const sampled = new Array(sentCount * 2);
+      let px = i16();
+      let py = i16();
+      sampled[0] = px;
+      sampled[1] = py;
+      for (let i = 1; i < sentCount; i++) {
+        if (deltaI8) {
+          px += i8();
+          py += i8();
+        } else {
+          px = i16();
+          py = i16();
+        }
+        sampled[i * 2] = px;
+        sampled[i * 2 + 1] = py;
+      }
+      return expandBodyFlat(sampled, origLen, stride);
+    };
+
+    const readTimers = (mask) => {
+      if (mask === 0) return 0;
+      const arr = new Array(SKILL_TIMER_KEYS.length).fill(0);
+      for (let i = 0; i < SKILL_TIMER_KEYS.length; i++) {
+        if (((mask >>> i) & 1) !== 0) {
+          const raw = u8();
+          arr[i] = raw <= 200 ? raw / 10 : 20 + (raw - 200);
+        }
+      }
+      return arr;
+    };
+
+    const readHuman = () => {
+      const x = i16();
+      const y = i16();
+      const a = i16() / 10000;
+      const en = u8();
+      const sFlags = u8();
+      const d = u8();
+      const cd = u8() / 10;
+      const cd1 = u8() / 10;
+      const cd2 = u8() / 10;
+      const rc = u8() / 10;
+      const k = u16();
+      const st = u8() / 10;
+      const cb = u8();
+      const dead = (sFlags & 128) !== 0;
+      const rt = dead ? u8() / 10 : 0;
+      const mask = u32();
+      const t = readTimers(mask);
+      const origLen = u16();
+      const stride = ((sFlags >> 3) & 3) + 1;
+      const tm = (sFlags >> 5) & 1;
+      const ai = (sFlags & 64) !== 0;
+      const b = readBodyPts(origLen, stride, (sFlags & 4) !== 0);
+      return {
+        x,
+        y,
+        a,
+        b,
+        t,
+        en,
+        ex: (sFlags & 1) !== 0,
+        bo: (sFlags & 2) !== 0,
+        tm,
+        ai,
+        dead,
+        rt,
+        d,
+        len: origLen,
+        cd,
+        cd1,
+        cd2,
+        rc,
+        k,
+        st,
+        cb,
+        cm: 0,
+      };
+    };
+
+    const flags = u8();
+    const hasSlow = (flags & 1) !== 0;
+    const paused = (flags & 2) !== 0;
+    const hasMeteor = (flags & 4) !== 0;
+    const hasPortals = (flags & 8) !== 0;
+    const hasMoba = (flags & 16) !== 0;
+    const round = u16();
+    const tick = u32();
+    const simTime = u32();
+    const inputEpoch = u16();
+    const phase = PHASE_NAME[u8()] || 'playing';
+    const countdown = u8() / 10;
+    const win0 = u16();
+    const win1 = u16();
+    const slowSeq = u16();
+
+    const h = readHuman();
+    const r = readHuman();
+    const rmByte = u8();
+    h.rm = rmByte & 0x0f;
+    r.rm = (rmByte >> 4) & 0x0f;
+    const tk0 = u16();
+    const tk1 = u16();
+
+    const enCount = u8();
+    if (enCount > 16) return null;
+    const en = new Array(enCount);
+    for (let i = 0; i < enCount; i++) {
+      const id = u16();
+      const sRaw = u8();
+      const s = sRaw & 0x7f;
+      const ai = (sRaw & 0x80) !== 0;
+      const p = u8();
+      const x = i16();
+      const y = i16();
+      const a = i16() / 10000;
+      const eFlags = u8();
+      const strideRaw = u8();
+      const isDead = (strideRaw & 0x80) !== 0;
+      const stride = Math.max(1, strideRaw & 0x7f);
+      const mask = u32();
+      const t = readTimers(mask);
+      const w = (eFlags & 4) ? u8() / 10 : 0;
+      const ac = (eFlags & 8) ? u8() / 10 : 0;
+      const pc = (eFlags & 16) ? u8() / 10 : 0;
+      const st = (eFlags & 32) ? u8() / 10 : 0;
+      const origLen = u16();
+      const k = u8();
+      const d = u8();
+      const lenVal = u16();
+      const hp = u8();
+      const rt = isDead ? u8() / 10 : 0;
+      const b = readBodyPts(origLen, stride, (eFlags & 64) !== 0);
+      const obj = { i: id, s, p, x, y, a, b, t, tm: (eFlags & 128) ? 1 : 0, k, d, len: lenVal, hp, cm: 0 };
+      if (ai) obj.ai = 1;
+      if (isDead) {
+        obj.dead = true;
+        obj.rt = rt;
+      }
+      if (eFlags & 1) obj.bo = 1;
+      if (eFlags & 2) obj.ps = 1;
+      if (w > 0) obj.w = w;
+      if (ac > 0) obj.ac = ac;
+      if (pc > 0) obj.pc = pc;
+      if (st > 0) obj.st = st;
+      en[i] = obj;
+    }
+
+    const dCount = u8();
+    if (dCount > 24) return null;
+    const d = new Array(dCount);
+    for (let i = 0; i < dCount; i++) {
+      const o = OWNER_NAME[u8()] || 'a';
+      const x = i16();
+      const y = i16();
+      const a = i16() / 10000;
+      const l = u8() / 10;
+      const ml = u8() / 10;
+      const dMeta = u8();
+      const deltaI8 = (dMeta & 1) !== 0;
+      const tm = (dMeta >> 1) & 1;
+      const origLen = u16();
+      const b = readBodyPts(origLen, 1, deltaI8);
+      d[i] = { o, tm, x, y, a, b, l, ml };
+    }
+
+    const arCount = u8();
+    if (arCount > 64) return null;
+    const ar = new Array(arCount * 4);
+    for (let i = 0; i < arCount; i++) {
+      const k = i * 4;
+      ar[k] = i16();
+      ar[k + 1] = i16();
+      ar[k + 2] = i16() / 10000;
+      ar[k + 3] = u8();
+    }
+
+    const snCount = u8();
+    if (snCount > 8) return null;
+    const sn = new Array(snCount * 8);
+    for (let i = 0; i < snCount; i++) {
+      const k = i * 8;
+      sn[k] = i16();
+      sn[k + 1] = i16();
+      sn[k + 2] = i16();
+      sn[k + 3] = i16();
+      sn[k + 4] = u8();
+      sn[k + 5] = u8() / 100;
+      sn[k + 6] = u8() / 100;
+      sn[k + 7] = u8();
+    }
+
+    const zCount = u8();
+    if (zCount > 80) return null;
+    const z = new Array(zCount);
+    for (let i = 0; i < zCount; i++) {
+      const x = i16();
+      const y = i16();
+      const rVal = u8();
+      const oMeta = u8();
+      const f = u8() / 100;
+      const m = u8() / 100;
+      z[i] = { x, y, r: rVal, o: OWNER_NAME[oMeta & 0x0f] || 'a', tm: (oMeta >> 4) & 1, f, m };
+    }
+
+    const mt = hasMeteor ? [i16(), i16(), u8() / 10, u8() / 10] : 0;
+
+    let ri;
+    let pe;
+    let po;
+    let st;
+    let ob;
+    if (hasSlow) {
+      const rCount = u8();
+      if (rCount > 16) return null;
+      ri = new Array(rCount * 4);
+      for (let i = 0; i < rCount; i++) {
+        const k = i * 4;
+        ri[k] = i16();
+        ri[k + 1] = i16();
+        ri[k + 2] = u8();
+        ri[k + 3] = u8() / 10;
+      }
+      const peCount = u8();
+      if (peCount > 24) return null;
+      pe = new Array(peCount * 3);
+      for (let i = 0; i < peCount; i++) {
+        const k = i * 3;
+        pe[k] = i16();
+        pe[k + 1] = i16();
+        pe[k + 2] = u8();
+      }
+      po = hasPortals ? [i16(), i16(), i16(), i16(), u8() / 10] : [];
+      if (off < len) {
+        const stCount = u8();
+        if (stCount > 20) return null;
+        st = new Array(stCount * 4);
+        for (let i = 0; i < stCount; i++) {
+          const k = i * 4;
+          st[k] = u16();
+          st[k + 1] = u8();
+          st[k + 2] = u16();
+          st[k + 3] = u16();
+        }
+      } else {
+        st = [];
+      }
+      if (off < len) {
+        const obCount = u8();
+        if (obCount > 24) return null;
+        ob = new Array(obCount * 3);
+        for (let i = 0; i < obCount; i++) {
+          const k = i * 3;
+          ob[k] = i16();
+          ob[k + 1] = i16();
+          ob[k + 2] = u8();
+        }
+      } else {
+        ob = [];
+      }
+    } else {
+      const prev = prevSlowWorld || {};
+      ri = prev.ri || [];
+      pe = prev.pe || [];
+      po = prev.po || [];
+      st = prev.st || [];
+      ob = prev.ob || [];
+    }
+
+    let stH = [];
+    let nu = [];
+    if (hasMoba && off < len) {
+      const stHCount = u8();
+      if (stHCount > 8) return null;
+      stH = new Array(stHCount);
+      for (let i = 0; i < stHCount; i++) stH[i] = u16();
+      if (off < len) {
+        const nuCount = u8();
+        if (nuCount > 12) return null;
+        nu = new Array(nuCount * 4);
+        for (let i = 0; i < nuCount; i++) {
+          const k = i * 4;
+          nu[k] = u16();
+          nu[k + 1] = u8();
+          nu[k + 2] = u8() / 10;
+          nu[k + 3] = u8();
+        }
+      }
+    }
+
+    let od = 0;
+    let stM = [];
+    if (off < len && view.getUint8(off) === EXT_MAGIC) {
+      off++;
+      const extFlags = u8();
+      od = (extFlags & 1) ? 1 : 0;
+      if (extFlags & 2) {
+        const hm = u8();
+        h.cm = hm & 0x0f;
+        r.cm = (hm >> 4) & 0x0f;
+        const enCmCount = u8();
+        if (enCmCount > 16) return null;
+        for (let i = 0; i < enCmCount; i++) {
+          const cm = u8() & 0x0f;
+          if (en[i]) en[i].cm = cm;
+        }
+      }
+      if (extFlags & 4) {
+        const stMCount = u8();
+        if (stMCount > 8) return null;
+        stM = new Array(stMCount * 5);
+        for (let i = 0; i < stMCount; i++) {
+          const k = i * 5;
+          const idx = u8();
+          const heat = u8();
+          const lockTag = u8();
+          stM[k] = idx;
+          stM[k + 1] = heat;
+          stM[k + 2] = lockTag;
+          if (lockTag < 255) {
+            stM[k + 3] = i16();
+            stM[k + 4] = i16();
+          } else {
+            stM[k + 3] = 0;
+            stM[k + 4] = 0;
+          }
+        }
+      }
+    }
+
+    return {
+      type: 'state',
+      wins: [win0, win1],
+      meta: {
+        round,
+        tick,
+        simTime,
+        inputEpoch,
+        phase,
+        countdown,
+        paused,
+        winner: null,
+        reason: '',
+        events: [],
+        summary: null,
+      },
+      world: {
+        _slowSeq: hasSlow
+          ? slowSeq
+          : (prevSlowWorld && prevSlowWorld._slowSeq !== undefined ? prevSlowWorld._slowSeq : slowSeq),
+        _hasSlow: hasSlow,
+        h,
+        r,
+        tk0,
+        tk1,
+        en,
+        ri,
+        pe,
+        z,
+        d,
+        po,
+        ob,
+        ar,
+        mt,
+        sn,
+        st,
+        stH,
+        nu,
+        od,
+        stM,
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function validSummary(s) {
+  if (s === null) return true;
+  return (
+    s &&
+    num(s.duration) &&
+    Array.isArray(s.players) &&
+    s.players.length >= 2 &&
+    s.players.length <= MAX_ARENA_SNAKES &&
+    s.players.every(
+      (p) =>
+        p &&
+        Number.isSafeInteger(p.kills) &&
+        Number.isSafeInteger(p.pvpKills) &&
+        Number.isSafeInteger(p.botKills) &&
+        Number.isSafeInteger(p.deaths) &&
+        Number.isSafeInteger(p.maxLen) &&
+        Number.isSafeInteger(p.maxCombo)
+    )
+  );
+}
+
+export function validOver(m) {
+  return (
+    m &&
+    Number.isSafeInteger(m.round) &&
+    m.round > 0 &&
+    Number.isSafeInteger(m.winner) &&
+    m.winner >= -1 &&
+    m.winner < MAX_ARENA_SNAKES &&
+    typeof m.reason === 'string' &&
+    m.reason.length < 80 &&
+    validSummary(m.summary ?? null) &&
+    Array.isArray(m.wins) &&
+    m.wins.length === 2 &&
+    m.wins.every((n) => Number.isSafeInteger(n) && n >= 0)
+  );
+}
+
+export function validHistory(h) {
+  return (
+    Array.isArray(h) &&
+    h.length <= 12 &&
+    h.every(
+      (item) =>
+        item &&
+        Number.isSafeInteger(item.round) &&
+        Number.isSafeInteger(item.winner) &&
+        item.winner >= -1 &&
+        item.winner < MAX_ARENA_SNAKES &&
+        Number.isSafeInteger(item.k0) &&
+        Number.isSafeInteger(item.k1) &&
+        typeof item.reason === 'string' &&
+        item.reason.length < 80
+    )
+  );
+}
+
+export function validEvent(e) {
+  if (!e || !Number.isSafeInteger(e.id) || !num(e.x) || !num(e.y)) return false;
+  const validPid = (v) => Number.isSafeInteger(v) && v >= -1 && v < MAX_ARENA_SNAKES;
+  if (e.k === 'kill') {
+    return (
+      Number.isSafeInteger(e.killer) &&
+      e.killer >= 0 &&
+      e.killer < MAX_ARENA_SNAKES &&
+      ['opp', 'bot'].includes(e.victim)
+    );
+  }
+  if (e.k === 'die') {
+    return (
+      Number.isSafeInteger(e.who) &&
+      e.who >= 0 &&
+      e.who < MAX_ARENA_SNAKES &&
+      typeof e.reason === 'string' &&
+      e.reason.length < 48
+    );
+  }
+  if (e.k === 'fx') return typeof e.fx === 'string' && e.fx.length < 16 && validPid(e.who);
+  return false;
+}
+
+export function validMeta(m) {
+  return (
+    m &&
+    Number.isSafeInteger(m.round) &&
+    Number.isSafeInteger(m.tick) &&
+    Number.isSafeInteger(m.simTime) &&
+    m.simTime >= 0 &&
+    Number.isSafeInteger(m.inputEpoch) &&
+    ['countdown', 'playing', 'over'].includes(m.phase) &&
+    typeof m.paused === 'boolean' &&
+    num(m.countdown) &&
+    (m.winner === null || (Number.isSafeInteger(m.winner) && m.winner >= -1 && m.winner < MAX_ARENA_SNAKES)) &&
+    typeof m.reason === 'string' &&
+    m.reason.length < 80 &&
+    Array.isArray(m.events) &&
+    m.events.length <= 16 &&
+    m.events.every(validEvent) &&
+    validSummary(m.summary ?? null)
+  );
+}
+
+export function validWorld(w) {
+  const nums = (a, max) => Array.isArray(a) && a.length <= max && a.every(num);
+  const validTimers = (t) => t === 0 || nums(t, SKILL_TIMER_KEYS.length);
+  const snake = (o) => o && num(o.x) && num(o.y) && num(o.a) && nums(o.b, 1024) && validTimers(o.t) && num(o.k);
+  return (
+    w &&
+    snake(w.h) &&
+    snake(w.r) &&
+    Array.isArray(w.en) &&
+    w.en.length <= ENEMY_SKILL_MAP.length + 2 &&
+    w.en.every(
+      (e) =>
+        e &&
+        num(e.i) &&
+        num(e.s) &&
+        num(e.x) &&
+        num(e.y) &&
+        num(e.a) &&
+        nums(e.b, 1024) &&
+        validTimers(e.t)
+    ) &&
+    (w.ri === undefined || nums(w.ri, 48)) &&
+    (w.pe === undefined || nums(w.pe, 60)) &&
+    Array.isArray(w.z) &&
+    w.z.length <= 80 &&
+    w.z.every((z) => z && num(z.x) && num(z.y) && num(z.r)) &&
+    Array.isArray(w.d) &&
+    w.d.length <= 24 &&
+    w.d.every((d) => d && num(d.x) && num(d.y) && num(d.a) && nums(d.b, 512)) &&
+    (w.po === undefined || nums(w.po, 6)) &&
+    (w.ar === undefined || nums(w.ar, 256)) &&
+    (w.mt === undefined || w.mt === 0 || nums(w.mt, 4)) &&
+    (w.sn === undefined || nums(w.sn, 64)) &&
+    (w.st === undefined || nums(w.st, 80)) &&
+    (w.stH === undefined || nums(w.stH, 8)) &&
+    (w.nu === undefined || nums(w.nu, 48)) &&
+    (w.stM === undefined || nums(w.stM, 40)) &&
+    (w.od === undefined || typeof w.od === 'boolean' || w.od === 0 || w.od === 1)
+  );
+}

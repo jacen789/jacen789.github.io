@@ -1,19 +1,13 @@
 /**
- * Zero-Leak Mechanical Leaf-Shutter & Self-Timer WebAudio Synthesizer
+ * Zero-Leak Mechanical Leaf-Shutter WebAudio Synthesizer
  */
 export class ShutterAudio {
   constructor() {
     this.ctx = null;
-    this.enabled = true;
     this._noiseBuffer = null;
   }
 
-  setEnabled(enabled) {
-    this.enabled = Boolean(enabled);
-  }
-
   _ensureContext() {
-    if (!this.enabled) return null;
     const AudioCtx =
       typeof globalThis !== 'undefined' &&
       (globalThis.AudioContext || globalThis.webkitAudioContext);
@@ -43,7 +37,6 @@ export class ShutterAudio {
 
     const now = ctx.currentTime;
 
-    // 1. Crisp 6ms leaf shutter transient noise burst
     const noise = ctx.createBufferSource();
     noise.buffer = this._noiseBuffer;
     const filter = ctx.createBiquadFilter();
@@ -70,7 +63,6 @@ export class ShutterAudio {
     noise.start(now);
     noise.stop(now + 0.025);
 
-    // 2. Mechanical brass blade detent click
     const osc = ctx.createOscillator();
     osc.type = 'triangle';
     osc.frequency.setValueAtTime(920, now);
@@ -94,31 +86,15 @@ export class ShutterAudio {
     osc.stop(now + 0.026);
   }
 
-  playTimerBeep(final = false) {
-    const ctx = this._ensureContext();
-    if (!ctx) return;
-
-    const now = ctx.currentTime;
-    const osc = ctx.createOscillator();
-    osc.type = 'sine';
-    osc.frequency.setValueAtTime(final ? 1320 : 880, now);
-
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(0.08, now + 0.004);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.055);
-
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.onended = () => {
+  close() {
+    this._noiseBuffer = null;
+    if (this.ctx) {
       try {
-        osc.disconnect();
-        gain.disconnect();
+        this.ctx.close?.().catch?.(() => {});
       } catch {
         // ignore
       }
-    };
-    osc.start(now);
-    osc.stop(now + 0.06);
+      this.ctx = null;
+    }
   }
 }

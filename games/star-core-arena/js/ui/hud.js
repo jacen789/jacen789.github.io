@@ -17,15 +17,19 @@ import {
   getHeroKit,
   getHeroMaxHp,
 } from '../core/constants.js';
-import { escapeHtml } from '../core/math.js';
 import { getLengthTier } from '../core/roster.js';
 import { getTeamBase, isBaseShielded } from '../engine/objectives.js';
 import { getHeroSkillUltCooldown, getSnakeLength } from '../engine/unit.js';
+import { renderGameOverModal, renderLeaderboard } from './scoreboard-view.js';
+
+export const LEADERBOARD_HEAD_HTML =
+  '<div class="lb-head-row"><span>英雄</span><span>阶</span><span>K/D/A</span><span>伤害</span><span>星能</span></div>';
 
 export class HudView {
   constructor(doc = typeof document !== 'undefined' ? document : null) {
     this.doc = doc;
     this.leaderboardExpanded = false;
+    this._killFeedTimers = new Set();
     this._cache = {
       teamScore: null,
       blueBaseHp: null,
@@ -258,7 +262,9 @@ export class HudView {
 
   syncPauseOverlay(paused, isMultiplayer = false, winKills = WIN_KILLS) {
     if (this.elOvPause) {
-      this.elOvPause.classList.toggle('visible', Boolean(paused));
+      const on = Boolean(paused);
+      this.elOvPause.classList.toggle('visible', on);
+      this.elOvPause.setAttribute?.('aria-hidden', String(!on));
     }
     if (this.elPauseText) {
       this.elPauseText.textContent = isMultiplayer
@@ -269,83 +275,24 @@ export class HudView {
 
   hideOverlays() {
     this.elOvStart?.classList?.remove?.('visible');
+    this.elOvStart?.setAttribute?.('aria-hidden', 'true');
     this.elOvPause?.classList?.remove?.('visible');
+    this.elOvPause?.setAttribute?.('aria-hidden', 'true');
     this.elOvOver?.classList?.remove?.('visible');
+    this.elOvOver?.setAttribute?.('aria-hidden', 'true');
   }
 
   showStartOverlay() {
     this.elOvStart?.classList?.add?.('visible');
+    this.elOvStart?.setAttribute?.('aria-hidden', 'false');
     this.elOvPause?.classList?.remove?.('visible');
+    this.elOvPause?.setAttribute?.('aria-hidden', 'true');
     this.elOvOver?.classList?.remove?.('visible');
+    this.elOvOver?.setAttribute?.('aria-hidden', 'true');
   }
 
   showGameOver(world, bestKills = 0, isNewBest = false) {
-    if (!world || !this.elOvOver) return;
-    const victory = Boolean(world.gameoverVictory);
-    const reason = world.gameoverReason || '对局结束';
-    const local = world.getLocalSnake?.();
-    const myTeam = Number.isInteger(local?.team) ? local.team : (world.preferredTeam ?? TEAM_BLUE);
-    const tk = Array.isArray(world.teamKills) ? world.teamKills : [0, 0];
-    const bK = tk[0] || 0;
-    const rK = tk[1] || 0;
-    const blueBase = getTeamBase(world, TEAM_BLUE);
-    const redBase = getTeamBase(world, TEAM_RED);
-    const bHp = Math.max(0, Math.ceil(blueBase?.hp ?? 0));
-    const rHp = Math.max(0, Math.ceil(redBase?.hp ?? 0));
-    const len = local ? Math.max(getSnakeLength(local), local.maxLen || 5) : 5;
-    const kills = local?.kills || 0;
-    const deaths = local?.deaths || 0;
-    const assists = local?.assists || 0;
-
-    if (this.elOverReason) {
-      this.elOverReason.textContent = victory ? `🏆 胜利 · ${reason}` : `💥 战败 · ${reason}`;
-      this.elOverReason.classList.toggle('danger', !victory);
-    }
-    if (this.elOverEyebrow) {
-      this.elOverEyebrow.textContent = victory ? '5v5 峡谷大捷' : '5v5 峡谷结算';
-    }
-    if (this.elOverHeading) {
-      this.elOverHeading.textContent = victory
-        ? '敌方基地水晶已毁！团队大捷。'
-        : '我方基地水晶被攻破，重整旗鼓再来一局！';
-    }
-    if (this.elGoScore) this.elGoScore.textContent = `🔵 ${bK} : ${rK} 🔴`;
-    if (this.elGoSlays) this.elGoSlays.textContent = `${kills}/${deaths}/${assists}`;
-    if (this.elGoLength) this.elGoLength.textContent = String(len);
-    if (this.elGoChain) this.elGoChain.textContent = `×${world.maxCombo || 0}`;
-    if (this.elGoMvpTable) {
-      const entries = world.getLeaderboardEntries?.() || [];
-      this.elGoMvpTable.innerHTML = entries.map((e) => {
-        const badge = e.mvpBadge === 'MVP'
-          ? '<span class="mvp-tag">MVP</span>'
-          : e.mvpBadge === 'SVP'
-            ? '<span class="svp-tag">SVP</span>'
-            : '';
-        return (
-          `<div class="go-mvp-row${e.isSelf ? ' is-self' : ''}">` +
-          `<span class="go-mvp-hero"><span class="lb-dot" style="background:${e.color}"></span><span>${e.team === TEAM_RED ? '🔴' : '🔵'} ${e.icon}${escapeHtml(e.name)}</span>${badge}</span>` +
-          `<span class="go-mvp-kda">${e.kills}/${e.deaths}/${e.assists || 0}</span>` +
-          `<span class="go-mvp-dmg">${Math.round(e.damageDealt || 0)}伤</span>` +
-          `</div>`
-        );
-      }).join('');
-    }
-    if (this.elGoTeamSummary) {
-      const myBaseHp = myTeam === TEAM_BLUE ? bHp : rHp;
-      const oppBaseHp = myTeam === TEAM_BLUE ? rHp : bHp;
-      const teamLabel = myTeam === TEAM_BLUE ? '🔵 蓝队' : '🔴 红队';
-      this.elGoTeamSummary.textContent = `我方${teamLabel}基地剩余 ${myBaseHp} HP vs 敌方基地 ${oppBaseHp} HP · 总击杀 🔵 ${bK} : ${rK} 🔴（攻陷敌方基地获胜）`;
-    }
-    if (this.elGoNewBest) {
-      this.elGoNewBest.classList.remove('ai-note');
-      if (isNewBest) {
-        this.elGoNewBest.textContent = `🏆 刷新个人最高击杀记录 (${bestKills})！`;
-        this.elGoNewBest.classList.remove('hidden');
-      } else {
-        this.elGoNewBest.classList.add('hidden');
-      }
-    }
-    this.elOvOver.classList.add('visible');
+    renderGameOverModal(this, world, bestKills, isNewBest);
   }
 
   _syncBaseCrystalBars(world) {
@@ -426,9 +373,8 @@ export class HudView {
 
     this._syncBaseCrystalBars(world);
 
-    // Bottom-center Hero Status Bar & Segmented HP Bar / Fountain Respawn Progress
     const isDead = Boolean(local?.dead);
-    const maxHp = local?.maxHp || getHeroMaxHp(hIdx, len);
+    const maxHp = local?.maxHp || getHeroMaxHp(hIdx, len, local?.coreMod ?? world.preferredCoreMod ?? null);
     const hp = local ? Math.max(0, Math.min(maxHp, Math.ceil(local.hp ?? maxHp))) : maxHp;
     const ratio = isDead
       ? Math.max(0, Math.min(1, 1 - (local.respawnTimer || 0) / Math.max(0.5, local.respawnMaxTimer || 6)))
@@ -542,9 +488,15 @@ export class HudView {
   }
 
   clearKillFeed() {
-    if (!this.elKillFeed) return;
-    this.elKillFeed.innerHTML = '';
+    for (const tid of this._killFeedTimers) clearTimeout(tid);
+    this._killFeedTimers.clear();
     this._killFeedItems = [];
+    if (!this.elKillFeed) return;
+    if (typeof this.elKillFeed.replaceChildren === 'function') {
+      this.elKillFeed.replaceChildren();
+    } else {
+      this.elKillFeed.textContent = '';
+    }
   }
 
   pushKillFeed(entry) {
@@ -566,18 +518,38 @@ export class HudView {
                 ? '🩸 首杀'
                 : '';
     item.className = `kf-item${entry.isLocalInvolved ? ' kf-local' : ''}`;
-    item.innerHTML =
-      `<span class="kf-name ${kTeamCls}">${escapeHtml(entry.killerName || '英雄')}</span>` +
-      `<span class="kf-vs">${badge || '⚔️'}</span>` +
-      `<span class="kf-name ${vTeamCls}">${escapeHtml(entry.victimName || '敌方')}</span>`;
+
+    const killerSpan = this.doc.createElement('span');
+    killerSpan.className = `kf-name ${kTeamCls}`;
+    killerSpan.textContent = entry.killerName || '英雄';
+
+    const vsSpan = this.doc.createElement('span');
+    vsSpan.className = 'kf-vs';
+    vsSpan.textContent = badge || '⚔️';
+
+    const victimSpan = this.doc.createElement('span');
+    victimSpan.className = `kf-name ${vTeamCls}`;
+    victimSpan.textContent = entry.victimName || '敌方';
+
+    if (typeof item.replaceChildren === 'function') {
+      item.replaceChildren(killerSpan, vsSpan, victimSpan);
+    } else {
+      item.append(killerSpan, vsSpan, victimSpan);
+    }
     this.elKillFeed.appendChild(item);
     while (this.elKillFeed.children.length > 3) {
       this.elKillFeed.firstChild?.remove?.();
     }
-    setTimeout(() => {
+    const fadeId = setTimeout(() => {
+      this._killFeedTimers.delete(fadeId);
       item.classList?.add?.('kf-out');
-      setTimeout(() => item.remove?.(), 260);
+      const removeId = setTimeout(() => {
+        this._killFeedTimers.delete(removeId);
+        item.remove?.();
+      }, 260);
+      this._killFeedTimers.add(removeId);
     }, 3600);
+    this._killFeedTimers.add(fadeId);
   }
 
   syncSkillPads(world) {
@@ -649,7 +621,6 @@ export class HudView {
       }
     }
 
-    // Sync Honor of Kings universal Recover (💚 恢复) button + low-HP urgent highlight
     if (this.recoverSlot?.btn) {
       const ui = this.recoverSlot;
       const recRem = local ? (local.recoverTimer || 0) : 0;
@@ -697,7 +668,6 @@ export class HudView {
       }
     }
 
-    // Sync focal Basic Attack (⚔️ 普攻) button with 3-hit combo pips & empowered glow
     if (this.attackSlot?.btn) {
       const ui = this.attackSlot;
       const role = hero.role || 'mage';
@@ -744,72 +714,10 @@ export class HudView {
   }
 
   syncLeaderboard(world, force = false) {
-    if (!world || !this.elLeaderboard || !this.elLbBody) return;
-    const c = this._cache;
-    const entries = world.getLeaderboardEntries?.() || [];
-    const local = world.getLocalSnake?.();
-    const myTeam = Number.isInteger(local?.team) ? local.team : (world.preferredTeam ?? TEAM_BLUE);
-    const tk = Array.isArray(world.teamKills) ? world.teamKills : [0, 0];
-    const allyKills = myTeam === TEAM_BLUE ? (tk[0] || 0) : (tk[1] || 0);
-    const enemyKills = myTeam === TEAM_BLUE ? (tk[1] || 0) : (tk[0] || 0);
-    const myOrb = myTeam === TEAM_RED ? '🔴' : '🔵';
-    const oppOrb = myTeam === TEAM_RED ? '🔵' : '🔴';
+    renderLeaderboard(this, world, force, LEADERBOARD_HEAD_HTML);
+  }
 
-    const ts = `${myOrb} 我方 ${allyKills} : ${enemyKills} 敌方 ${oppOrb}`;
-    if (this.elLbTeamScore && c.lbScore !== ts) {
-      c.lbScore = ts;
-      this.elLbTeamScore.textContent = ts;
-    }
-
-    if (this.elLbToggle && c.lbExpanded !== this.leaderboardExpanded) {
-      c.lbExpanded = this.leaderboardExpanded;
-      this.elLbToggle.setAttribute('aria-expanded', String(this.leaderboardExpanded));
-    }
-
-    if (!this.leaderboardExpanded && !force) return;
-
-    const allies = entries.filter((e) => e.isAlly);
-    const enemies = entries.filter((e) => !e.isAlly);
-    const renderRow = (e) => {
-      const badge = e.isSelf ? '我' : e.isHuman ? '👤' : e.isAlly ? '友' : '敌';
-      const rowCls = `lb-row${e.isSelf ? ' is-self' : ''}${e.isAlly ? ' is-ally' : ' is-enemy'}${e.alive ? '' : ' is-dead'}`;
-      const respawnTag = !e.alive && (e.respawnTimer || 0) > 0
-        ? `<span class="lb-respawn-tag">⏳${Math.ceil(e.respawnTimer)}s</span>`
-        : '';
-      const mvp = e.mvpBadge === 'MVP'
-        ? '<span class="mvp-tag">MVP</span>'
-        : e.mvpBadge === 'SVP'
-          ? '<span class="svp-tag">SVP</span>'
-          : '';
-      return (
-        `<div class="${rowCls}">` +
-        `<span class="lb-hero"><span class="lb-team-badge">${badge}</span><span class="lb-dot" style="background:${e.color}"></span><span class="lb-name">${e.icon}${escapeHtml(e.name)}</span>${respawnTag}${mvp}</span>` +
-        `<span class="lb-tier">${e.shortTier || '1-1'}</span>` +
-        `<span class="lb-kda">${e.kills}/${e.deaths}/${e.assists || 0}</span>` +
-        `<span class="lb-dmg">${Math.round(e.damageDealt || 0)}</span>` +
-        `<span class="lb-l">${e.length}</span>` +
-        `</div>`
-      );
-    };
-
-    const colHead = '<div class="lb-head-row"><span>英雄</span><span>阶</span><span>K/D/A</span><span>伤害</span><span>星能</span></div>';
-    const html =
-      `<div class="lb-columns">` +
-      `<div class="lb-col">` +
-      `<div class="lb-team-divider ally">${myOrb} 我方阵营 (${allies.length})</div>` +
-      colHead +
-      allies.map(renderRow).join('') +
-      `</div>` +
-      `<div class="lb-col">` +
-      `<div class="lb-team-divider enemy">${oppOrb} 敌方阵营 (${enemies.length})</div>` +
-      colHead +
-      enemies.map(renderRow).join('') +
-      `</div>` +
-      `</div>`;
-
-    if (force || html !== c.lbHtml) {
-      c.lbHtml = html;
-      this.elLbBody.innerHTML = html;
-    }
+  destroy() {
+    this.clearKillFeed();
   }
 }

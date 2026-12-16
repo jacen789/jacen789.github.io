@@ -185,3 +185,133 @@ test('root portal integrates live Issen art & engines and links to all studio su
   assert.ok(indexHtml.includes('games/star-core-arena/'));
   assert.ok(indexHtml.includes('camera-pwa/'));
 });
+
+test('all service workers declare CACHE_PREFIX, avoid unscoped caches.match, and precache 100% of app assets', () => {
+  const swPaths = walkFiles(REPO_ROOT).filter((f) => path.basename(f) === 'sw.js');
+  assert.ok(swPaths.length >= 3);
+
+  const precacheExts = new Set(['.html', '.webmanifest', '.css', '.js', '.png', '.svg']);
+  for (const swAbs of swPaths) {
+    const appDir = path.dirname(swAbs);
+    const relSw = path.relative(REPO_ROOT, swAbs);
+    const swSrc = fs.readFileSync(swAbs, 'utf8');
+
+    assert.ok(/\bCACHE_PREFIX\b\s*=/.test(swSrc), `${relSw} must declare CACHE_PREFIX`);
+    assert.equal(/\bcaches\.match\s*\(/.test(swSrc), false, `${relSw} must not use unscoped caches.match(...)`);
+
+    const precached = new Set();
+    const re = /['"](\.\/[^'"]*)['"]/g;
+    let m;
+    while ((m = re.exec(swSrc)) !== null) {
+      const clean = m[1].split(/[?#]/)[0];
+      if (clean === './') {
+        precached.add(path.join(appDir, 'index.html'));
+      } else {
+        precached.add(path.resolve(appDir, clean));
+      }
+    }
+
+    const expectedAssets = [];
+    const scanApp = (dir) => {
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        const full = path.join(dir, ent.name);
+        if (ent.isDirectory()) {
+          if (ent.name === 'tests' || ent.name === '.git' || ent.name === 'node_modules') continue;
+          scanApp(full);
+        } else if (ent.isFile()) {
+          if (ent.name === 'sw.js' || ent.name === 'README.md' || ent.name.endsWith('LICENSE')) continue;
+          const relFromApp = path.relative(appDir, full);
+          if (relFromApp === 'sw.js') continue;
+          if (precacheExts.has(path.extname(ent.name))) {
+            expectedAssets.push(full);
+          }
+        }
+      }
+    };
+    scanApp(appDir);
+
+    for (const asset of expectedAssets) {
+      assert.equal(
+        precached.has(asset),
+        true,
+        `${relSw} APP_SHELL is missing production asset ${path.relative(appDir, asset)}`
+      );
+    }
+  }
+});
+
+test('ES module import graph has zero cycles, zero app-escaping imports, and zero render->engine coupling', () => {
+  const jsFiles = walkFiles(REPO_ROOT)
+    .filter((f) => path.extname(f) === '.js' && path.basename(f) !== 'sw.js')
+    .map((f) => path.resolve(f));
+
+  const edges = new Map();
+  const importRe = /(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"](\.[^'"]+)['"]/g;
+  for (const abs of jsFiles) {
+    const src = fs.readFileSync(abs, 'utf8');
+    const deps = [];
+    let m;
+    while ((m = importRe.exec(src)) !== null) {
+      deps.push(path.resolve(path.dirname(abs), m[1]));
+    }
+    edges.set(abs, deps);
+  }
+
+  const visitState = new Map();
+  const cycles = [];
+  const dfs = (node, stack) => {
+    visitState.set(node, 1);
+    stack.push(node);
+    for (const dep of edges.get(node) || []) {
+      if (visitState.get(dep) === 1) {
+        cycles.push(stack.slice(stack.indexOf(dep)).concat(dep).map((p) => path.relative(REPO_ROOT, p)));
+      } else if (!visitState.get(dep)) {
+        dfs(dep, stack);
+      }
+    }
+    stack.pop();
+    visitState.set(node, 2);
+  };
+  for (const abs of jsFiles) {
+    if (!visitState.get(abs)) dfs(abs, []);
+  }
+  assert.equal(cycles.length, 0, `Detected circular ES module imports: ${JSON.stringify(cycles)}`);
+
+  const arenaRoot = path.resolve(REPO_ROOT, 'games', 'star-core-arena') + path.sep;
+  const arenaRenderRoot = path.resolve(REPO_ROOT, 'games', 'star-core-arena', 'js', 'render') + path.sep;
+  const arenaEngineRoot = path.resolve(REPO_ROOT, 'games', 'star-core-arena', 'js', 'engine') + path.sep;
+  for (const [abs, deps] of edges.entries()) {
+    if (abs.startsWith(arenaRoot)) {
+      for (const dep of deps) {
+        assert.equal(
+          dep.startsWith(arenaRoot),
+          true,
+          `${path.relative(REPO_ROOT, abs)} must not escape games/star-core-arena (imported ${path.relative(REPO_ROOT, dep)})`
+        );
+      }
+    }
+    if (abs.startsWith(arenaRenderRoot)) {
+      for (const dep of deps) {
+        assert.equal(
+          dep.startsWith(arenaEngineRoot),
+          false,
+          `${path.relative(REPO_ROOT, abs)} in render/ must not import from engine/ (${path.relative(REPO_ROOT, dep)})`
+        );
+      }
+    }
+  }
+});
+
+test('all production HTML avoids zoom-blocking viewport tags and production JS avoids innerHTML=""', () => {
+  const files = walkFiles(REPO_ROOT).filter((f) => CODE_EXTS.has(path.extname(f)));
+  for (const abs of files) {
+    const ext = path.extname(abs);
+    const rel = path.relative(REPO_ROOT, abs);
+    const src = fs.readFileSync(abs, 'utf8');
+    if (ext === '.html') {
+      assert.equal(/user-scalable\s*=\s*no|maximum-scale\s*=\s*1(?:\.0)?\b/i.test(src), false, `${rel} must not block pinch zoom`);
+    } else if (ext === '.js') {
+      assert.equal(/\.innerHTML\s*=\s*(['"])\1/.test(src), false, `${rel} must not clear containers via .innerHTML = ""`);
+    }
+  }
+});

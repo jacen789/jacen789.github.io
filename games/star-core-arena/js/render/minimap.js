@@ -1,0 +1,369 @@
+import {
+  ARENA_BASES,
+  ARENA_BUSHES,
+  ARENA_FOUNTAINS,
+  ARENA_NEUTRAL_CAMPS,
+  ARENA_OBSTACLES,
+  ARENA_TURRETS,
+  MECHA_PICKUP_TYPES,
+  TEAM_BLUE,
+  WORLD_H,
+  WORLD_W,
+} from '../core/constants.js';
+import { roundRectPath } from './nameplate.js';
+
+function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mmH) {
+  const sx = mmW / WORLD_W;
+  const sy = mmH / WORLD_H;
+
+  ctx.save();
+  ctx.fillStyle = 'rgba(7, 12, 22, 0.86)';
+  roundRectPath(ctx, 0, 0, mmW, mmH, 10);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(226, 168, 75, 0.44)';
+  ctx.lineWidth = 1.5;
+  ctx.stroke();
+
+  ctx.beginPath();
+  roundRectPath(ctx, 0, 0, mmW, mmH, 10);
+  ctx.clip();
+
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
+  ctx.lineWidth = 5;
+  ctx.beginPath();
+  ctx.moveTo(200 * sx, (WORLD_H - 200) * sy);
+  ctx.lineTo((WORLD_W - 200) * sx, 200 * sy);
+  ctx.moveTo(200 * sx, (WORLD_H - 200) * sy);
+  ctx.lineTo(200 * sx, 200 * sy);
+  ctx.lineTo((WORLD_W - 200) * sx, 200 * sy);
+  ctx.moveTo(200 * sx, (WORLD_H - 200) * sy);
+  ctx.lineTo((WORLD_W - 200) * sx, (WORLD_H - 200) * sy);
+  ctx.lineTo((WORLD_W - 200) * sx, 200 * sy);
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(34, 211, 238, 0.22)';
+  ctx.lineWidth = 7;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.lineTo(mmW, mmH);
+  ctx.stroke();
+
+  for (const f of world.fountains || ARENA_FOUNTAINS) {
+    const isBlue = f.team === TEAM_BLUE;
+    ctx.fillStyle = isBlue ? 'rgba(56, 189, 248, 0.24)' : 'rgba(244, 63, 94, 0.24)';
+    ctx.beginPath();
+    ctx.arc(f.x * sx, f.y * sy, Math.max(5.5, (f.r || 140) * sx), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.strokeStyle = 'rgba(148, 163, 184, 0.72)';
+  for (const obs of world.obstacles || ARENA_OBSTACLES) {
+    const x1 = Number.isFinite(obs.x1) ? obs.x1 : obs.x;
+    const y1 = Number.isFinite(obs.y1) ? obs.y1 : obs.y;
+    const x2 = Number.isFinite(obs.x2) ? obs.x2 : x1;
+    const y2 = Number.isFinite(obs.y2) ? obs.y2 : y1;
+    ctx.lineWidth = Math.max(2.6, (obs.r || 32) * 2 * sx);
+    ctx.beginPath();
+    ctx.moveTo(x1 * sx, y1 * sy);
+    ctx.lineTo(x2 * sx, y2 * sy);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  const structs = world.structures?.length ? world.structures : [...(ARENA_BASES || []), ...(ARENA_TURRETS || [])];
+  for (const st of structs) {
+    if (!st) continue;
+    const isBlue = st.team === TEAM_BLUE;
+    const col = st.destroyed ? 'rgba(100, 116, 139, 0.45)' : (isBlue ? '#38bdf8' : '#fb7185');
+    const stX = st.x * sx;
+    const stY = st.y * sy;
+    const stR = st.kind === 'base' ? 5.2 : 3.6;
+    const isAlert = !st.destroyed && (st.combatDelay || 0) > 2.5;
+    if (isAlert) {
+      ctx.strokeStyle = '#fde047';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(stX, stY, stR + 3.2, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.fillStyle = col;
+    if (st.kind === 'base') {
+      ctx.beginPath();
+      ctx.moveTo(stX, stY - stR);
+      ctx.lineTo(stX + stR, stY);
+      ctx.lineTo(stX, stY + stR);
+      ctx.lineTo(stX - stR, stY);
+      ctx.closePath();
+      ctx.fill();
+    } else {
+      ctx.fillRect(stX - stR * 0.85, stY - stR * 0.85, stR * 1.7, stR * 1.7);
+    }
+    if (!st.destroyed && (st.hp ?? st.maxHp) < st.maxHp) {
+      const hpFrac = Math.max(0.08, (st.hp || 0) / Math.max(1, st.maxHp || 100));
+      ctx.strokeStyle = col;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(stX, stY, stR + 1.8, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * hpFrac);
+      ctx.stroke();
+    }
+  }
+
+  for (const camp of world.neutrals || ARENA_NEUTRAL_CAMPS) {
+    if (!camp) continue;
+    const cx = camp.x * sx;
+    const cy = camp.y * sy;
+    const isBoss = camp.kind === 'tyrant' || camp.kind === 'overlord';
+    if (!camp.alive) {
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(cx, cy, isBoss ? 4.2 : 2.3, 0, Math.PI * 2);
+      ctx.stroke();
+      if (isBoss && (camp.respawnTimer || 0) > 0) {
+        ctx.font = '700 7.5px system-ui, sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = camp.color || '#f59e0b';
+        ctx.fillText(String(Math.ceil(camp.respawnTimer)), cx, cy + 0.5);
+      }
+    } else {
+      ctx.fillStyle = camp.color || '#f59e0b';
+      ctx.beginPath();
+      ctx.arc(cx, cy, isBoss ? 3.8 : 2.6, 0, Math.PI * 2);
+      ctx.fill();
+      if (isBoss) {
+        ctx.strokeStyle = '#ffffff';
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+      }
+    }
+  }
+
+  const vx = Math.max(0, camLeft * sx);
+  const vy = Math.max(0, camTop * sy);
+  const vw = Math.min(mmW - vx, viewW * sx);
+  const vh = Math.min(mmH - vy, viewH * sy);
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.08)';
+  ctx.fillRect(vx, vy, vw, vh);
+  ctx.strokeStyle = 'rgba(226, 232, 240, 0.46)';
+  ctx.lineWidth = 1;
+  ctx.strokeRect(vx, vy, vw, vh);
+
+  for (const orb of world.energyOrbs || []) {
+    const kind = orb.kind || (orb.isDrop ? 'salvage' : 'repair');
+    const col = orb.color || MECHA_PICKUP_TYPES[kind]?.color || (orb.isDrop ? '#f59e0b' : '#7dd3fc');
+    const ox = orb.x * sx;
+    const oy = orb.y * sy;
+    ctx.fillStyle = col;
+    if (orb.isDrop || kind === 'salvage') {
+      ctx.beginPath();
+      ctx.arc(ox, oy, 1.8, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      ctx.fillRect(ox - 1.8, oy - 1.8, 3.6, 3.6);
+    }
+  }
+
+  for (const ring of world.boostRings || []) {
+    if ((ring.cd || 0) > 0) continue;
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.8)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(ring.x * sx, ring.y * sy, 2.5, 0, Math.PI * 2);
+    ctx.stroke();
+  }
+
+  if (world.portals && world.portals.length === 2) {
+    const [p0, p1] = world.portals;
+    ctx.save();
+    ctx.strokeStyle = 'rgba(226, 168, 75, 0.35)';
+    ctx.lineWidth = 1;
+    ctx.setLineDash([3, 3]);
+    ctx.beginPath();
+    ctx.moveTo(p0.x * sx, p0.y * sy);
+    ctx.lineTo(p1.x * sx, p1.y * sy);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    for (const p of world.portals) {
+      ctx.fillStyle = p.cd > 0 ? 'rgba(148, 163, 184, 0.45)' : (p.color === '#22d3ee' ? '#22d3ee' : '#f59e0b');
+      ctx.beginPath();
+      ctx.arc(p.x * sx, p.y * sy, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  if (world.meteorEvent) {
+    const me = world.meteorEvent;
+    const mp = 0.5 + 0.5 * Math.sin((world.elapsed || 0) * 14);
+    ctx.fillStyle = `rgba(253, 224, 71, ${0.65 + mp * 0.35})`;
+    ctx.beginPath();
+    ctx.arc(me.x * sx, me.y * sy, 3.8 + mp * 2.0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  if (Array.isArray(world.minimapPings)) {
+    for (const mp of world.minimapPings) {
+      if (!mp || mp.life <= 0) continue;
+      const prog = 1 - Math.max(0, Math.min(1, mp.life / (mp.maxLife || 1.4)));
+      const rad = 3 + prog * (mp.maxRadius || 24) * 0.55;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0.05, 1 - prog);
+      ctx.strokeStyle = mp.color || '#38bdf8';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(mp.x * sx, mp.y * sy, rad, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  for (const b of world.bushes || ARENA_BUSHES) {
+    const br = Math.max(3.8, (b.r || 85) * sx);
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
+    ctx.beginPath();
+    ctx.arc(b.x * sx, b.y * sy, br, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  let local = null;
+  for (const sn of world.snakes || []) {
+    if (!sn) continue;
+    if (sn.dead) {
+      if (sn.id === world.localSnakeId) local = sn;
+      const dx = sn.x * sx;
+      const dy = sn.y * sy;
+      ctx.strokeStyle = sn.team === myTeam ? 'rgba(56, 189, 248, 0.55)' : 'rgba(251, 113, 133, 0.45)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(dx - 2.4, dy - 2.4);
+      ctx.lineTo(dx + 2.4, dy + 2.4);
+      ctx.moveTo(dx + 2.4, dy - 2.4);
+      ctx.lineTo(dx - 2.4, dy + 2.4);
+      ctx.stroke();
+      continue;
+    }
+    if (sn.id === world.localSnakeId) {
+      local = sn;
+      continue;
+    }
+    const isAlly = sn.team === myTeam;
+    if (!isAlly && world.isSnakeStealthedFrom?.(sn, myTeam)) continue;
+    const ex = sn.x * sx;
+    const ey = sn.y * sy;
+    const eAng = sn.angle || 0;
+    ctx.strokeStyle = isAlly ? '#bae6fd' : '#fda4af';
+    ctx.lineWidth = 1.4;
+    ctx.beginPath();
+    ctx.moveTo(ex, ey);
+    ctx.lineTo(ex + Math.cos(eAng) * 7.5, ey + Math.sin(eAng) * 7.5);
+    ctx.stroke();
+
+    ctx.fillStyle = isAlly ? '#38bdf8' : '#f43f5e';
+    ctx.beginPath();
+    ctx.arc(ex, ey, sn.kind !== 'bot' ? 4.4 : 3.6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.0;
+    ctx.stroke();
+  }
+
+  if (local && !local.dead) {
+    const pulse = 0.5 + 0.5 * Math.sin((world.elapsed || 0) * 6);
+    const px = local.x * sx;
+    const py = local.y * sy;
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+    ctx.beginPath();
+    ctx.moveTo(px, py);
+    ctx.arc(px, py, 16, local.angle - 0.36, local.angle + 0.36);
+    ctx.closePath();
+    ctx.fill();
+
+    ctx.fillStyle = `rgba(226, 168, 75, ${0.34 + pulse * 0.26})`;
+    ctx.beginPath();
+    ctx.arc(px, py, 7.6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.save();
+    ctx.translate(px, py);
+    ctx.rotate(local.angle || 0);
+    ctx.fillStyle = '#fde047';
+    ctx.strokeStyle = '#0f172a';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.moveTo(6.2, 0);
+    ctx.lineTo(-4.0, -4.0);
+    ctx.lineTo(-2.0, 0);
+    ctx.lineTo(-4.0, 4.0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  ctx.fillStyle = 'rgba(7, 12, 22, 0.88)';
+  ctx.fillRect(0, 0, mmW, 15);
+  ctx.font = '700 8.5px system-ui, sans-serif';
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#fde047';
+  ctx.fillText('▲我', 6, 7.5);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillText('●友', 32, 7.5);
+  ctx.fillStyle = '#fb7185';
+  ctx.fillText('●敌', 57, 7.5);
+  ctx.fillStyle = '#e2a84b';
+  ctx.textAlign = 'right';
+  ctx.fillText('峡谷图', mmW - 6, 7.5);
+
+  const tk = 9;
+  ctx.strokeStyle = 'rgba(226, 168, 75, 0.88)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(1, tk); ctx.lineTo(1, 1); ctx.lineTo(tk, 1);
+  ctx.moveTo(mmW - tk, 1); ctx.lineTo(mmW - 1, 1); ctx.lineTo(mmW - 1, tk);
+  ctx.moveTo(1, mmH - tk); ctx.lineTo(1, mmH - 1); ctx.lineTo(tk, mmH - 1);
+  ctx.moveTo(mmW - tk, mmH - 1); ctx.lineTo(mmW - 1, mmH - 1); ctx.lineTo(mmW - 1, mmH - tk);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+export function drawMinimap(ctx, rendererState, world, myTeam, camLeft, camTop, viewW, viewH, topBarClearance = 16) {
+  const mmSize = topBarClearance > 96 ? 124 : 154;
+  const mx = 14;
+  const my = topBarClearance > 96 ? Math.min(76, Math.round(topBarClearance - 48)) : 12;
+  rendererState.minimapRect.x = mx;
+  rendererState.minimapRect.y = my;
+  rendererState.minimapRect.w = mmSize;
+  rendererState.minimapRect.h = mmSize;
+
+  if (typeof document !== 'undefined' && document.createElement) {
+    if (!rendererState.minimapCanvas || rendererState.minimapCanvas.width !== mmSize * 2) {
+      const mc = document.createElement('canvas');
+      mc.width = mmSize * 2;
+      mc.height = mmSize * 2;
+      rendererState.minimapCanvas = mc;
+      rendererState.minimapCtx = mc.getContext('2d');
+    }
+    const mctx = rendererState.minimapCtx;
+    if (mctx) {
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (rendererState.minimapLastMs < 0 || (now - rendererState.minimapLastMs) >= 80 || (world.elapsed || 0) < 0.1) {
+        rendererState.minimapLastMs = now;
+        mctx.setTransform(2, 0, 0, 2, 0, 0);
+        mctx.clearRect(0, 0, mmSize, mmSize);
+        paintMinimap(mctx, world, myTeam, camLeft, camTop, viewW, viewH, mmSize, mmSize);
+      }
+      ctx.drawImage(rendererState.minimapCanvas, mx, my, mmSize, mmSize);
+      return;
+    }
+  }
+
+  ctx.save();
+  ctx.translate(mx, my);
+  paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmSize, mmSize);
+  ctx.restore();
+}

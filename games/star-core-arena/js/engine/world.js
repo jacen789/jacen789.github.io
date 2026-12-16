@@ -4,24 +4,16 @@ import {
   ARENA_BUSHES,
   ARENA_FOUNTAINS,
   ARENA_OBSTACLES,
-  CANVAS_H,
-  CANVAS_W,
-  CAMERA_VIEW_MODES,
   COMBAT_DEPTH_CONFIG,
   CONTROL_TUNING,
-  CORE_MODULES,
   DEFAULT_CAMERA_MODE,
   DEFAULT_HERO_IDX,
   ENERGY_ORB_CONFIG,
-  HEAD_R,
   HERO_ROSTER,
   MAX_ARENA_SNAKES,
-  MAX_SNAKE_LENGTH,
   MECHA_PICKUP_TYPES,
   MOBA_BUFF_CONFIG,
-  RAINBOW,
   SKILL_CONFIG,
-  SKILL_TYPES,
   SNAKE_BASE_SPEED,
   SPEED_LEVELS,
   TEAM_BLUE,
@@ -29,16 +21,12 @@ import {
   WIN_KILLS,
   WORLD_H,
   WORLD_W,
-  FX_PALETTE,
 } from '../core/constants.js';
-import { clamp } from '../core/math.js';
-import { buildBalanced5v5Roster } from '../core/roster.js';
 import {
   advancePulseKnockback,
   computeSnakeSpeed,
   createSnake,
   getSnakeLength,
-  getSnakeTier,
   stepBotUltWindup,
   stepSnakeTurnAndMove,
   stepUnitDash,
@@ -63,7 +51,6 @@ import {
 import {
   activateHeroSkill,
   activateRecover,
-  applySkillToSnake,
   getFrostEffect,
   stepSnakeSkillTimers,
 } from './skills.js';
@@ -87,7 +74,38 @@ import {
   triggerMeteorDrop as triggerMeteorDropImpl,
 } from './arena-events.js';
 import { ArenaAI } from './ai.js';
-import { SpatialGrid } from './spatial-grid.js';
+import {
+  addAfterimage as addAfterimageImpl,
+  addCastFlare as addCastFlareImpl,
+  addGroundDecal as addGroundDecalImpl,
+  addMinimapPing as addMinimapPingImpl,
+  addPopup as addPopupImpl,
+  addShockwave as addShockwaveImpl,
+  addSlashArc as addSlashArcImpl,
+  addVfxArc as addVfxArcImpl,
+  pushCameraPunch as pushCameraPunchImpl,
+  spawnBurst as spawnBurstImpl,
+  triggerHitStop as triggerHitStopImpl,
+} from './world-vfx.js';
+import {
+  addRemoteHumanUnit,
+  convertRemoteHumanToBot as convertRemoteHumanToBotImpl,
+  createBotUnit,
+  getFountainSpawnPoint as getFountainSpawnPointImpl,
+  queueBotRespawn as queueBotRespawnImpl,
+  stepPendingSpawns as stepPendingSpawnsImpl,
+  syncArenaRoster as syncArenaRosterImpl,
+} from './world-spawner.js';
+import { buildLeaderboardEntries } from './world-scoreboard.js';
+import {
+  cycleCameraMode as cycleCameraModeImpl,
+  getCameraModeConfig as getCameraModeConfigImpl,
+  setCameraMode as setCameraModeImpl,
+  setCameraPeek as setCameraPeekImpl,
+  setCameraSkillAim as setCameraSkillAimImpl,
+  snapCameraToLocal as snapCameraToLocalImpl,
+  updateWorldCamera,
+} from './world-camera.js';
 
 export function newDuelPlayerStats() {
   return {
@@ -155,11 +173,6 @@ export class SimulationWorld {
     this._orbSpawnCd = ENERGY_ORB_CONFIG.respawnInterval || 3.5;
     this._steerTick = 0;
     this._aiPruneAcc = 0;
-    this.segGrid = new SpatialGrid(160);
-    this.unitGrid = new SpatialGrid(200);
-    this._segQueryScratch = [];
-    this._segNodePool = [];
-    this._unitNodePool = [];
 
     this.activeBotSpecs = [];
     const makeHeroStat = () => ({ kills: 0, deaths: 0, assists: 0, damageDealt: 0, healingDone: 0 });
@@ -301,160 +314,39 @@ export class SimulationWorld {
   }
 
   addPopup(x, y, text, color = '#fde047', scale = 1.0, life = 0.82, opts = null) {
-    this.popups.push({
-      x,
-      y,
-      text,
-      color,
-      scale,
-      life,
-      maxLife: life,
-      vx: opts?.vx || 0,
-      vy: opts?.vy,
-      gravity: opts?.gravity || 0,
-    });
-    if (this.popups.length > 18) this.popups.shift();
+    addPopupImpl(this, x, y, text, color, scale, life, opts);
   }
 
   addGroundDecal(x, y, radius, style = 'scorch', color = '#fb923c', life = 8.0) {
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
-    if (!this.groundDecals) this.groundDecals = [];
-    const dc = {
-      x,
-      y,
-      radius: Math.max(12, radius || 36),
-      style: style || 'scorch',
-      color,
-      life,
-      maxLife: life,
-      rot: ((x * 13 + y * 7) % 628) / 100,
-    };
-    this.groundDecals.push(dc);
-    if (this.groundDecals.length > 28) {
-      const idx = this.groundDecals.findIndex((d) => d && d.style !== 'crater');
-      if (idx >= 0) this.groundDecals.splice(idx, 1);
-      else this.groundDecals.shift();
-    }
-    return dc;
+    return addGroundDecalImpl(this, x, y, radius, style, color, life);
   }
 
   addMinimapPing(x, y, color = '#38bdf8', maxRadius = 26, life = 1.4) {
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
-    if (!this.minimapPings) this.minimapPings = [];
-    const mp = { x, y, color, maxRadius, life, maxLife: life };
-    this.minimapPings.push(mp);
-    if (this.minimapPings.length > 12) this.minimapPings.shift();
-    return mp;
+    return addMinimapPingImpl(this, x, y, color, maxRadius, life);
   }
 
   pushCameraPunch(dx, dy, mag = 6) {
-    const d = Math.hypot(dx || 0, dy || 0) || 1;
-    const ux = (dx || 0) / d;
-    const uy = (dy || 0) / d;
-    this._camPunchX = clamp((this._camPunchX || 0) + ux * mag, -18, 18);
-    this._camPunchY = clamp((this._camPunchY || 0) + uy * mag, -18, 18);
-    this._camZoomPunch = Math.min(0.025, (this._camZoomPunch || 0) + mag * 0.0018);
+    pushCameraPunchImpl(this, dx, dy, mag);
   }
 
   triggerHitStop(sec = 0.03) {
-    this._hitStopTimer = Math.max(this._hitStopTimer || 0, Math.min(0.045, sec));
+    triggerHitStopImpl(this, sec);
   }
 
   addSlashArc(x, y, angle, radius = 175, spread = 1.92, color = '#fbbf24', empowered = false, life = 0.22) {
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
-    const arc = {
-      x,
-      y,
-      angle,
-      radius,
-      spread,
-      color,
-      empowered: Boolean(empowered),
-      life,
-      maxLife: life,
-    };
-    this.slashArcs.push(arc);
-    if (this.slashArcs.length > 24) this.slashArcs.shift();
-    return arc;
+    return addSlashArcImpl(this, x, y, angle, radius, spread, color, empowered, life);
   }
 
   addShockwave(x, y, maxRadius, color = '#38bdf8', style = 'ring', opts = null) {
-    const sw = {
-      x,
-      y,
-      radius: opts?.radius ?? 14,
-      maxRadius: Math.max(24, maxRadius || 96),
-      color,
-      style: style || 'ring',
-      alpha: opts?.alpha ?? 0.88,
-      maxAlpha: opts?.alpha ?? 0.88,
-      decay: opts?.decay ?? 2.25,
-      speed: opts?.speed ?? 10.5,
-      rot: opts?.rot ?? (Math.random() * Math.PI * 2),
-      vrot: opts?.vrot ?? 1.8,
-    };
-    this.shockwaves.push(sw);
-    if (this.shockwaves.length > 32) this.shockwaves.shift();
-    return sw;
+    return addShockwaveImpl(this, x, y, maxRadius, color, style, opts);
   }
 
   addVfxArc(x1, y1, x2, y2, color = '#f43f5e', style = 'lightning', life = 0.22) {
-    if (!Number.isFinite(x1) || !Number.isFinite(y1) || !Number.isFinite(x2) || !Number.isFinite(y2)) return null;
-    const arc = {
-      x1,
-      y1,
-      x2,
-      y2,
-      color,
-      style: style || 'lightning',
-      life,
-      maxLife: life,
-      seed: Math.random() * 100,
-    };
-    this.vfxArcs.push(arc);
-    if (this.vfxArcs.length > 28) this.vfxArcs.shift();
-    return arc;
+    return addVfxArcImpl(this, x1, y1, x2, y2, color, style, life);
   }
 
   spawnBurst(cx, cy, color, count, qualityScale = 1, opts = null) {
-    const scaledCount = qualityScale < 0.9 ? Math.max(2, Math.round(count * qualityScale)) : Math.min(count, 18);
-    const maxParticles = 180;
-    const room = Math.max(0, maxParticles - this.particles.length);
-    const n = Math.min(scaledCount, Math.max(2, room));
-    if (this.particles.length + n > maxParticles) {
-      this.particles.splice(0, this.particles.length + n - maxParticles);
-    }
-    const shape = opts?.shape || 'spark';
-    const speedMin = opts?.speedMin ?? (shape === 'cross' ? 36 : 80);
-    const speedSpan = opts?.speedSpan ?? (shape === 'cross' ? 68 : 175);
-    const sizeMin = opts?.sizeMin ?? (shape === 'cross' ? 5.2 : 3.0);
-    const sizeSpan = opts?.sizeSpan ?? 3.8;
-    const lifeBase = opts?.life ?? (shape === 'cross' ? 0.48 : 0.34);
-    const isHex = typeof color === 'string';
-    const secondary = opts?.secondary || null;
-    for (let i = 0; i < n; i++) {
-      const angle = (Math.PI * 2 * i) / n + (Math.random() - 0.5) * 0.52;
-      const speed = speedMin + Math.random() * speedSpan;
-      const hex = isHex
-        ? (secondary && (i & 1) === 1 ? secondary : color)
-        : color === RAINBOW
-          ? FX_PALETTE[i % 4].main
-          : (FX_PALETTE[color] || FX_PALETTE[0]).main;
-      const life = lifeBase + Math.random() * 0.18;
-      this.particles.push({
-        x: cx,
-        y: cy,
-        vx: shape === 'cross' ? (Math.random() - 0.5) * 70 : Math.cos(angle) * speed,
-        vy: shape === 'cross' ? -(55 + Math.random() * 75) : Math.sin(angle) * speed,
-        size: sizeMin + Math.random() * sizeSpan,
-        color: hex,
-        shape,
-        life,
-        maxLife: life,
-        rot: shape === 'spark' ? angle : Math.random() * Math.PI,
-        vrot: shape === 'cross' ? 0 : (Math.random() - 0.5) * 11,
-      });
-    }
+    spawnBurstImpl(this, cx, cy, color, count, qualityScale, opts);
   }
 
   destroyDecoy(idx, color = '#38bdf8', excludeSnakeId = null) {
@@ -462,38 +354,11 @@ export class SimulationWorld {
   }
 
   addAfterimage(snake, life = 0.24) {
-    if (!snake || !Number.isFinite(snake.x) || !Number.isFinite(snake.y)) return null;
-    if (!this.afterimages) this.afterimages = [];
-    const af = {
-      x: snake.x,
-      y: snake.y,
-      angle: snake.angle || 0,
-      heroIdx: snake.heroIdx ?? DEFAULT_HERO_IDX,
-      team: snake.team ?? TEAM_BLUE,
-      color: snake.skin?.main || '#38bdf8',
-      life,
-      maxLife: life,
-    };
-    this.afterimages.push(af);
-    if (this.afterimages.length > 36) this.afterimages.shift();
-    return af;
+    return addAfterimageImpl(this, snake, life);
   }
 
   addCastFlare(x, y, color = '#38bdf8', angle = null, kind = 'burst', life = 0.28) {
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
-    if (!this.castFlares) this.castFlares = [];
-    const cf = {
-      x,
-      y,
-      color,
-      angle: Number.isFinite(angle) ? angle : null,
-      kind,
-      life,
-      maxLife: life,
-    };
-    this.castFlares.push(cf);
-    if (this.castFlares.length > 24) this.castFlares.shift();
-    return cf;
+    return addCastFlareImpl(this, x, y, color, angle, kind, life);
   }
 
   detonateBlazeMine(z) {
@@ -532,19 +397,7 @@ export class SimulationWorld {
   }
 
   getFountainSpawnPoint(team, slotIndex = 0) {
-    const t = team === 1 ? 1 : 0;
-    const f = ARENA_FOUNTAINS?.[t] || ARENA_FOUNTAINS?.[0] || {
-      x: t === 1 ? WORLD_W - 200 : 200,
-      y: t === 1 ? 200 : WORLD_H - 200,
-      r: 140,
-    };
-    const centerAng = Math.atan2(WORLD_H * 0.5 - f.y, WORLD_W * 0.5 - f.x);
-    const fan = ((slotIndex % 5) - 2) * 0.34;
-    const rad = slotIndex === 0 ? 44 : 48 + (slotIndex % 2) * 30;
-    const minB = HEAD_R + 18;
-    const x = clamp(f.x + Math.cos(centerAng + fan) * rad, minB, WORLD_W - minB);
-    const y = clamp(f.y + Math.sin(centerAng + fan) * rad, minB, WORLD_H - minB);
-    return { x, y, angle: centerAng };
+    return getFountainSpawnPointImpl(team, slotIndex);
   }
 
   _resetMatchState() {
@@ -580,8 +433,6 @@ export class SimulationWorld {
     this._orbSpawnCd = ENERGY_ORB_CONFIG.respawnInterval || 3.5;
     this._steerTick = 0;
     this._aiPruneAcc = 0;
-    this.segGrid?.clear();
-    this.unitGrid?.clear();
 
     const makeHeroStat = () => ({ kills: 0, deaths: 0, assists: 0, damageDealt: 0, healingDone: 0 });
     this.heroStats = HERO_ROSTER.map(makeHeroStat);
@@ -712,108 +563,16 @@ export class SimulationWorld {
     this.leaderboardDirty = true;
   }
 
-  addRemoteHuman({ playerId = 1, heroIdx = null, team = null, label = '', x = null, y = null, angle = null } = {}) {
-    const local = this.getLocalSnake();
-    const fallbackIdx = (local?.heroIdx ?? 0) === 1 ? 0 : 1;
-    const rIdx = Number.isInteger(heroIdx) ? ((heroIdx % HERO_ROSTER.length) + HERO_ROSTER.length) % HERO_ROSTER.length : fallbackIdx;
-    const resolvedTeam = Number.isInteger(team) ? (team === 1 ? 1 : 0) : TEAM_RED;
-    const teamHumans = this.snakes.filter((s) => s.kind !== 'bot' && s.team === resolvedTeam).length;
-    const fallbackSpawn = this.getFountainSpawnPoint(resolvedTeam, teamHumans);
-    const spawnX = Number.isFinite(x) ? x : fallbackSpawn.x;
-    const spawnY = Number.isFinite(y) ? y : fallbackSpawn.y;
-    const spawnAng = Number.isFinite(angle) ? angle : fallbackSpawn.angle;
-
-    const sn = createSnake({
-      id: `remote_${playerId}`,
-      kind: 'remote',
-      playerId,
-      name: label || HERO_ROSTER[rIdx]?.name || `玩家 ${playerId + 1}`,
-      team: resolvedTeam,
-      heroIdx: rIdx,
-      x: spawnX,
-      y: spawnY,
-      angle: spawnAng,
-      length: 5,
-    });
-    syncSnakeMaxHp(sn, true);
-    this.snakes.push(sn);
-    this.syncArenaRoster();
-    return sn;
+  addRemoteHuman(opts = {}) {
+    return addRemoteHumanUnit(this, opts);
   }
 
   convertRemoteHumanToBot(playerId) {
-    const sn = this.getHumanSnake(playerId);
-    if (!sn || sn.kind === 'local') return false;
-    const oldName = sn.name;
-    const hero = HERO_ROSTER[sn.heroIdx] || HERO_ROSTER[DEFAULT_HERO_IDX];
-    sn.id = `bot_${this.nextBotId++}`;
-    sn.kind = 'bot';
-    sn.playerId = -1;
-    sn.name = hero.name;
-    sn.skillCooldowns[2] = Math.max(sn.skillCooldowns[2] || 0, 2.0);
-    sn.abilityCooldown = sn.skillCooldowns[2];
-    sn.abilityWindup = 0;
-    if (Array.isArray(this.activeBotSpecs)) {
-      this.activeBotSpecs.push({ team: sn.team, heroIdx: sn.heroIdx, role: sn.role });
-    }
-    this.showBanner(`🤖 ${oldName} 已离线，AI 接管 ${hero.name} 继续参战`, '#94a3b8', 2.4);
-    this.leaderboardDirty = true;
-    return true;
+    return convertRemoteHumanToBotImpl(this, playerId);
   }
 
   syncArenaRoster() {
-    const humans = this.snakes.filter((s) => s.kind !== 'bot');
-    const humanEntries = humans.map((h) => ({ heroIdx: h.heroIdx, team: h.team }));
-    const { bots } = buildBalanced5v5Roster(humanEntries);
-    this.activeBotSpecs = bots;
-
-    const neededByKey = new Map();
-    for (const b of bots) {
-      const k = `${b.team}:${b.heroIdx}`;
-      neededByKey.set(k, (neededByKey.get(k) || 0) + 1);
-    }
-
-    const activeByKey = new Map();
-    const teamSlotCount = [
-      humans.filter((h) => h.team === 0).length,
-      humans.filter((h) => h.team === 1).length,
-    ];
-    this.snakes = this.snakes.filter((sn) => {
-      if (sn.kind !== 'bot') return true;
-      const k = `${sn.team}:${sn.heroIdx}`;
-      const need = neededByKey.get(k) || 0;
-      const have = activeByKey.get(k) || 0;
-      if (have >= need) return false;
-      activeByKey.set(k, have + 1);
-      teamSlotCount[sn.team === 1 ? 1 : 0] += 1;
-      return true;
-    });
-
-    this.pendingSpawns = this.pendingSpawns.filter((p) => {
-      const k = `${p.team}:${p.heroIdx}`;
-      const need = neededByKey.get(k) || 0;
-      const have = activeByKey.get(k) || 0;
-      if (have >= need) return false;
-      activeByKey.set(k, have + 1);
-      return true;
-    });
-
-    for (const b of bots) {
-      const k = `${b.team}:${b.heroIdx}`;
-      const have = activeByKey.get(k) || 0;
-      const need = neededByKey.get(k) || 0;
-      if (have >= need) continue;
-      activeByKey.set(k, have + 1);
-      const tIdx = b.team === 1 ? 1 : 0;
-      const slotIdx = teamSlotCount[tIdx]++;
-      const pt = this.getFountainSpawnPoint(b.team, slotIdx);
-      const bot = this._createBot(pt.x, pt.y, b.heroIdx, b.team);
-      bot.angle = pt.angle;
-      bot.targetAngle = pt.angle;
-      bot.dirX = Math.cos(pt.angle);
-      bot.dirY = Math.sin(pt.angle);
-      this.snakes.push(bot);
-    }
+    syncArenaRosterImpl(this);
   }
 
   getHeroStat(team, heroIdx) {
@@ -826,40 +585,11 @@ export class SimulationWorld {
   }
 
   _createBot(x, y, heroIdx, team, length = 5) {
-    const local = this.getLocalSnake();
-    const angle = local ? Math.atan2(local.y - y, local.x - x) : 0;
-    const hIdx = ((heroIdx % HERO_ROSTER.length) + HERO_ROSTER.length) % HERO_ROSTER.length;
-    const st = this.getHeroStat(team, hIdx) || { kills: 0, deaths: 0, assists: 0, damageDealt: 0, healingDone: 0 };
-    const bot = createSnake({
-      id: `bot_${this.nextBotId++}`,
-      kind: 'bot',
-      playerId: -1,
-      team,
-      heroIdx: hIdx,
-      x,
-      y,
-      angle,
-      length: Math.max(5, Math.min(MAX_SNAKE_LENGTH, length || 5)),
-      kills: st.kills,
-      deaths: st.deaths,
-    });
-    bot.assists = st.assists || 0;
-    bot.damageDealt = st.damageDealt || 0;
-    bot.healingDone = st.healingDone || 0;
-    syncSnakeMaxHp(bot, true);
-    return bot;
+    return createBotUnit(this, x, y, heroIdx, team, length);
   }
 
   queueBotRespawn(heroIdx, team, delaySec = 4.5, retainLen = 5) {
-    const pt = this.getFountainSpawnPoint(team, this.pendingSpawns.length + 1);
-    this.pendingSpawns.push({
-      x: pt.x,
-      y: pt.y,
-      heroIdx: ((heroIdx % HERO_ROSTER.length) + HERO_ROSTER.length) % HERO_ROSTER.length,
-      team: team === 1 ? 1 : 0,
-      timer: delaySec,
-      retainLen: Math.max(5, Math.min(MAX_SNAKE_LENGTH, retainLen || 5)),
-    });
+    queueBotRespawnImpl(this, heroIdx, team, delaySec, retainLen);
   }
 
   isSnakeInBush(snake) {
@@ -1037,149 +767,31 @@ export class SimulationWorld {
   }
 
   getCameraModeConfig() {
-    const id = this.cameraMode || DEFAULT_CAMERA_MODE;
-    return CAMERA_VIEW_MODES.find((m) => m.id === id) || CAMERA_VIEW_MODES[CAMERA_VIEW_MODES.length - 1];
+    return getCameraModeConfigImpl(this);
   }
 
   setCameraMode(modeId) {
-    const match = CAMERA_VIEW_MODES.find((m) => m.id === modeId);
-    this.cameraMode = match ? match.id : DEFAULT_CAMERA_MODE;
-    return this.cameraMode;
+    return setCameraModeImpl(this, modeId);
   }
 
   cycleCameraMode() {
-    const idx = CAMERA_VIEW_MODES.findIndex((m) => m.id === this.cameraMode);
-    const next = CAMERA_VIEW_MODES[(idx + 1) % CAMERA_VIEW_MODES.length] || CAMERA_VIEW_MODES[0];
-    this.cameraMode = next.id;
-    return this.cameraMode;
+    return cycleCameraModeImpl(this);
   }
 
   setCameraSkillAim(aim) {
-    if (aim && Number.isInteger(aim.slot)) {
-      this._camSkillAim = {
-        slot: aim.slot,
-        angle: Number.isFinite(aim.angle) ? aim.angle : null,
-        manual: Boolean(aim.manual),
-        cancelled: Boolean(aim.cancelled),
-        range: Number.isFinite(aim.range) ? aim.range : 320,
-        directional: aim.directional !== false,
-      };
-    } else {
-      this._camSkillAim = null;
-    }
+    setCameraSkillAimImpl(this, aim);
   }
 
   setCameraPeek(peek) {
-    if (peek && peek.active && Number.isFinite(peek.x) && Number.isFinite(peek.y)) {
-      this._camPeek = {
-        active: true,
-        x: clamp(peek.x, 0, WORLD_W),
-        y: clamp(peek.y, 0, WORLD_H),
-      };
-    } else {
-      this._camPeek = null;
-    }
+    setCameraPeekImpl(this, peek);
   }
 
   snapCameraToLocal() {
-    const local = this.getLocalSnake();
-    if (!local) return;
-    const modeCfg = this.getCameraModeConfig();
-    this._camLookX = 0;
-    this._camLookY = 0;
-    this._camBaseX = local.x;
-    this._camBaseY = local.y;
-    this._camAimPanX = 0;
-    this._camAimPanY = 0;
-    const zoom = clamp(modeCfg.zoomScale || 1, 0.72, 1.0);
-    this.camZoom = zoom;
-    const viewW = CANVAS_W / zoom;
-    const viewH = CANVAS_H / zoom;
-    this.camX = WORLD_W > viewW ? clamp(local.x, viewW * 0.5, WORLD_W - viewW * 0.5) : WORLD_W * 0.5;
-    this.camY = WORLD_H > viewH
-      ? clamp(local.y + (modeCfg.heroOffsetY || 0), viewH * 0.5, WORLD_H - viewH * 0.5)
-      : WORLD_H * 0.5;
+    snapCameraToLocalImpl(this);
   }
 
   updateCamera(dt) {
-    const local = this.getLocalSnake();
-    if (!local) return;
-    const modeCfg = this.getCameraModeConfig();
-    const len = getSnakeLength(local);
-    const aim = this._camSkillAim;
-    const aimActive = Boolean(aim && !aim.cancelled && Number.isFinite(aim.angle) && aim.directional !== false);
-
-    const baseZoom = Math.max(0.84, 1.0 - Math.max(0, len - 12) * 0.0014) * (modeCfg.zoomScale || 1.0);
-    const aimZoom = aimActive ? (modeCfg.aimZoomDelta || -0.05) : 0;
-    const targetZoom = clamp(baseZoom + aimZoom, 0.68, 1.0);
-    this.camZoom += (targetZoom - this.camZoom) * (1 - Math.exp(-dt * (aimActive ? 5.2 : 2.8)));
-
-    const speedRatio = clamp((local.lastSpeed || 0) / Math.max(1, this.getBaseSpeedPx()), 0, 1);
-    const lookDist = 68 * speedRatio;
-    const lookDirX = speedRatio > 0.05 && Number.isFinite(local.dirX) ? local.dirX : Math.cos(local.angle);
-    const lookDirY = speedRatio > 0.05 && Number.isFinite(local.dirY) ? local.dirY : Math.sin(local.angle);
-    const desiredLookX = lookDirX * lookDist;
-    const desiredLookY = lookDirY * lookDist;
-    const lookLerp = 1 - Math.exp(-dt * 3.8);
-    this._camLookX += (desiredLookX - this._camLookX) * lookLerp;
-    this._camLookY += (desiredLookY - this._camLookY) * lookLerp;
-
-    let desiredPanX = 0;
-    let desiredPanY = 0;
-    if (aimActive) {
-      const panMax = modeCfg.aimPanMax || 145;
-      const panBase = clamp((aim.range || 320) * 0.34, 72, panMax);
-      const ax = Math.cos(aim.angle);
-      const ay = Math.sin(aim.angle);
-      desiredPanX = ax * panBase;
-      // Extra vertical compensation when aiming downward toward thumb control zone
-      const downBoost = ay > 0.15 ? 1 + ay * 0.35 : 1;
-      desiredPanY = clamp(ay * panBase * downBoost, -panMax, panMax * 1.28);
-    }
-    const panLerp = 1 - Math.exp(-dt * (aimActive ? 9.5 : 6.5));
-    this._camAimPanX = (this._camAimPanX || 0) + (desiredPanX - (this._camAimPanX || 0)) * panLerp;
-    this._camAimPanY = (this._camAimPanY || 0) + (desiredPanY - (this._camAimPanY || 0)) * panLerp;
-
-    const viewW = CANVAS_W / this.camZoom;
-    const viewH = CANVAS_H / this.camZoom;
-    let targetCamX = this.camX;
-    let targetCamY = this.camY;
-    let camLerpRate = 5.2;
-
-    if (this._camPeek?.active && Number.isFinite(this._camPeek.x) && Number.isFinite(this._camPeek.y)) {
-      this._camBaseX = local.x;
-      this._camBaseY = local.y;
-      targetCamX = WORLD_W > viewW ? clamp(this._camPeek.x, viewW * 0.5, WORLD_W - viewW * 0.5) : WORLD_W * 0.5;
-      targetCamY = WORLD_H > viewH ? clamp(this._camPeek.y, viewH * 0.5, WORLD_H - viewH * 0.5) : WORLD_H * 0.5;
-      camLerpRate = 12.0;
-    } else {
-      if (!Number.isFinite(this._camBaseX)) this._camBaseX = local.x;
-      if (!Number.isFinite(this._camBaseY)) this._camBaseY = local.y;
-      const offsetY = modeCfg.heroOffsetY || 0;
-      const baseFocusX = local.x + this._camLookX;
-      const baseFocusY = local.y + this._camLookY;
-      const dzX = (CANVAS_W * (aimActive ? 0.02 : 0.13)) / this.camZoom;
-      const dzY = (CANVAS_H * (aimActive ? 0.02 : 0.12)) / this.camZoom;
-      let baseTargetX = this._camBaseX;
-      let baseTargetY = this._camBaseY;
-      if (baseFocusX > this._camBaseX + dzX) baseTargetX = baseFocusX - dzX;
-      else if (baseFocusX < this._camBaseX - dzX) baseTargetX = baseFocusX + dzX;
-      if (baseFocusY > this._camBaseY + dzY) baseTargetY = baseFocusY - dzY;
-      else if (baseFocusY < this._camBaseY - dzY) baseTargetY = baseFocusY + dzY;
-      const baseLerp = 1 - Math.exp(-dt * (aimActive ? 7.5 : 5.2));
-      this._camBaseX += (baseTargetX - this._camBaseX) * baseLerp;
-      this._camBaseY += (baseTargetY - this._camBaseY) * baseLerp;
-
-      targetCamX = WORLD_W > viewW ? clamp(this._camBaseX + this._camAimPanX, viewW * 0.5, WORLD_W - viewW * 0.5) : WORLD_W * 0.5;
-      targetCamY = WORLD_H > viewH ? clamp(this._camBaseY + this._camAimPanY + offsetY, viewH * 0.5, WORLD_H - viewH * 0.5) : WORLD_H * 0.5;
-      camLerpRate = aimActive ? 9.0 : 8.0;
-    }
-
-    const camLerp = 1 - Math.exp(-dt * camLerpRate);
-    this.camX += (targetCamX - this.camX) * camLerp;
-    this.camY += (targetCamY - this.camY) * camLerp;
-    this.camX = WORLD_W > viewW ? clamp(this.camX, viewW * 0.5, WORLD_W - viewW * 0.5) : WORLD_W * 0.5;
-    this.camY = WORLD_H > viewH ? clamp(this.camY, viewH * 0.5, WORLD_H - viewH * 0.5) : WORLD_H * 0.5;
+    updateWorldCamera(this, dt);
   }
 
   stepVFX(dt) {
@@ -1187,145 +799,7 @@ export class SimulationWorld {
   }
 
   _stepPendingSpawns(dt) {
-    if (this.pendingSpawns.length === 0 && Array.isArray(this.activeBotSpecs) && this.activeBotSpecs.length > 0) {
-      let botCount = 0;
-      for (let i = 0; i < this.snakes.length; i++) {
-        if (this.snakes[i]?.kind === 'bot') botCount++;
-      }
-      if (botCount >= this.activeBotSpecs.length) return;
-    }
-
-    const humans = this.snakes.filter((s) => s.kind !== 'bot');
-    const botSpecs = Array.isArray(this.activeBotSpecs) && this.activeBotSpecs.length > 0
-      ? this.activeBotSpecs
-      : buildBalanced5v5Roster(humans.map((h) => ({ heroIdx: h.heroIdx, team: h.team }))).bots;
-
-    const neededByKey = new Map();
-    for (const b of botSpecs) {
-      const k = `${b.team}:${b.heroIdx}`;
-      neededByKey.set(k, (neededByKey.get(k) || 0) + 1);
-    }
-
-    const activeBots = this.snakes.filter((s) => s.kind === 'bot');
-    if (activeBots.length + this.pendingSpawns.length < botSpecs.length) {
-      const present = new Map();
-      for (const b of activeBots) present.set(`${b.team}:${b.heroIdx}`, (present.get(`${b.team}:${b.heroIdx}`) || 0) + 1);
-      for (const p of this.pendingSpawns) present.set(`${p.team}:${p.heroIdx}`, (present.get(`${p.team}:${p.heroIdx}`) || 0) + 1);
-      for (const b of botSpecs) {
-        const k = `${b.team}:${b.heroIdx}`;
-        const cur = present.get(k) || 0;
-        const need = neededByKey.get(k) || 0;
-        if (cur < need) {
-          present.set(k, cur + 1);
-          this.queueBotRespawn(b.heroIdx, b.team, 3.0);
-        }
-      }
-    }
-
-    for (let i = this.pendingSpawns.length - 1; i >= 0; i--) {
-      const pgh = this.pendingSpawns[i];
-      pgh.timer -= dt;
-      if (pgh.timer <= 0) {
-        let gx = pgh.x;
-        let gy = pgh.y;
-        const tooCloseHuman = (px, py) => humans.some((h) => Math.hypot(px - h.x, py - h.y) < 280);
-        if (tooCloseHuman(gx, gy) || this.isPointOccupied(gx, gy, HEAD_R + 10)) {
-          let safePt = null;
-          for (let k = 0; k < 12; k++) {
-            const cand = this.pickPointAroundAnchor(820, 1200, HEAD_R + 10) ||
-              this.pickPointInWorld(140, HEAD_R + 10, 420);
-            if (cand && !tooCloseHuman(cand.x, cand.y)) {
-              safePt = cand;
-              break;
-            }
-          }
-          if (safePt) {
-            gx = safePt.x;
-            gy = safePt.y;
-          } else {
-            pgh.timer = 0.5;
-            continue;
-          }
-        }
-        const timeFloor = Math.min(40, Math.floor((this.simTime || 0) / 15) * 4);
-        const spawnLen = Math.max(5, Math.min(MAX_SNAKE_LENGTH, Math.max(pgh.retainLen || 5, timeFloor)));
-        this.snakes.push(this._createBot(gx, gy, pgh.heroIdx, pgh.team, spawnLen));
-        this.pendingSpawns.splice(i, 1);
-        this.leaderboardDirty = true;
-      }
-    }
-  }
-
-  rebuildSegGrid() {
-    if (this.unitGrid) {
-      this.unitGrid.clear();
-      const uPool = this._unitNodePool || (this._unitNodePool = []);
-      let uIdx = 0;
-      for (let i = 0; i < this.snakes.length; i++) {
-        const sn = this.snakes[i];
-        if (!sn || sn.dead) continue;
-        let uNode;
-        if (uIdx < uPool.length) {
-          uNode = uPool[uIdx];
-          uNode.snake = sn;
-          uNode.x = sn.x;
-          uNode.y = sn.y;
-        } else {
-          uNode = { snake: sn, x: sn.x, y: sn.y };
-          uPool.push(uNode);
-        }
-        uIdx++;
-        this.unitGrid.insert(sn.x, sn.y, uNode);
-      }
-    }
-    if (!this.segGrid) return;
-    this.segGrid.clear();
-    const snakes = this.snakes;
-    const pool = this._segNodePool || (this._segNodePool = []);
-    let poolIdx = 0;
-    for (let i = 0; i < snakes.length; i++) {
-      const sn = snakes[i];
-      if (!sn || sn.dead || !sn.body || sn.body.length === 0) {
-        if (sn) {
-          sn._minX = Infinity;
-          sn._maxX = -Infinity;
-          sn._minY = Infinity;
-          sn._maxY = -Infinity;
-        }
-        continue;
-      }
-      const body = sn.body;
-      let minX = Infinity;
-      let maxX = -Infinity;
-      let minY = Infinity;
-      let maxY = -Infinity;
-      for (let k = 0; k < body.length; k++) {
-        const sg = body[k];
-        const gx = sg.x;
-        const gy = sg.y;
-        if (gx < minX) minX = gx;
-        if (gx > maxX) maxX = gx;
-        if (gy < minY) minY = gy;
-        if (gy > maxY) maxY = gy;
-        let node;
-        if (poolIdx < pool.length) {
-          node = pool[poolIdx];
-          node.snake = sn;
-          node.x = gx;
-          node.y = gy;
-          node.index = k;
-        } else {
-          node = { snake: sn, x: gx, y: gy, index: k };
-          pool.push(node);
-        }
-        poolIdx++;
-        this.segGrid.insert(gx, gy, node);
-      }
-      sn._minX = minX;
-      sn._maxX = maxX;
-      sn._minY = minY;
-      sn._maxY = maxY;
-    }
+    stepPendingSpawnsImpl(this, dt);
   }
 
   simulate(dt) {
@@ -1372,9 +846,6 @@ export class SimulationWorld {
       }
     }
 
-    const snakesBeforeProj = this.snakes.length;
-    this.rebuildSegGrid();
-
     stepBlazeZones(this, dt);
     if (this.state !== 'playing') return;
 
@@ -1387,9 +858,6 @@ export class SimulationWorld {
     if (this.state !== 'playing') return;
 
     this._stepPendingSpawns(dt);
-    if (this.snakes.length !== snakesBeforeProj) {
-      this.rebuildSegGrid();
-    }
 
     this._steerTick += 1;
     const baseSpeed = this.getBaseSpeedPx();
@@ -1430,7 +898,9 @@ export class SimulationWorld {
           recomputeSteer: ((this._steerTick + sIdx) & 1) === 0,
         });
         if (stepBotUltWindup(snake, dt, cdRate, Boolean(botPlan.phase))) {
-          applySkillToSnake(this, snake, snake.ownSkill, botPlan?.ultAim ?? null);
+          snake.skillCooldowns[2] = 0;
+          snake.abilityCooldown = 0;
+          activateHeroSkill(this, snake, 2, botPlan?.ultAim ?? null);
           if (this.state !== 'playing') return;
         }
       } else {
@@ -1464,7 +934,7 @@ export class SimulationWorld {
       stepSnakeSkillTimers(this, snake, dt);
       if (!this.snakes.includes(snake) || this.state !== 'playing') continue;
 
-      advancePulseKnockback(snake, dt, this.snakes);
+      advancePulseKnockback(snake, dt, this.snakes, this.structures);
 
       let desiredAngle = snake.kind === 'remote' ? (snake.input?.angle ?? snake.angle) : snake.targetAngle;
       let moveThrottle = 0;
@@ -1510,24 +980,33 @@ export class SimulationWorld {
         const inp = snake.input || {};
         if (inp.s1Queued && snake.skillCooldowns[0] <= 0) {
           inp.s1Queued = false;
-          activateHeroSkill(this, snake, 0, inp.aimAngle ?? null);
+          const ang = inp.s1AimAngle ?? inp.aimAngle ?? null;
+          activateHeroSkill(this, snake, 0, ang);
+          inp.s1AimAngle = null;
           inp.aimAngle = null;
         } else if (inp.s1Queued && snake.skillCooldowns[0] > CONTROL_TUNING.phaseBuffer) {
           inp.s1Queued = false;
+          inp.s1AimAngle = null;
         }
         if (inp.s2Queued && snake.skillCooldowns[1] <= 0) {
           inp.s2Queued = false;
-          activateHeroSkill(this, snake, 1, inp.aimAngle ?? null);
+          const ang = inp.s2AimAngle ?? inp.aimAngle ?? null;
+          activateHeroSkill(this, snake, 1, ang);
+          inp.s2AimAngle = null;
           inp.aimAngle = null;
         } else if (inp.s2Queued && snake.skillCooldowns[1] > CONTROL_TUNING.phaseBuffer) {
           inp.s2Queued = false;
+          inp.s2AimAngle = null;
         }
         if (inp.fQueued && snake.skillCooldowns[2] <= 0) {
           inp.fQueued = false;
-          activateHeroSkill(this, snake, 2, inp.aimAngle ?? null);
+          const ang = inp.fAimAngle ?? inp.aimAngle ?? null;
+          activateHeroSkill(this, snake, 2, ang);
+          inp.fAimAngle = null;
           inp.aimAngle = null;
         } else if (inp.fQueued && snake.skillCooldowns[2] > CONTROL_TUNING.phaseBuffer) {
           inp.fQueued = false;
+          inp.fAimAngle = null;
         }
         if (inp.recQueued) {
           inp.recQueued = false;
@@ -1535,10 +1014,9 @@ export class SimulationWorld {
         }
         if ((inp.attackHeld || inp.attackQueued) && (snake.attackCd || 0) <= 0) {
           inp.attackQueued = false;
-          performBasicAttack(this, snake);
+          performBasicAttack(this, snake, inp.attackAimAngle ?? null);
         }
       } else {
-        // Local human buffered inputs
         moveThrottle = Number.isFinite(snake.moveThrottle) ? snake.moveThrottle : 0;
         for (let slot = 0; slot < 3; slot++) {
           if (snake.skillBuffers[slot] > 0 && snake.skillCooldowns[slot] <= 0) {
@@ -1618,150 +1096,6 @@ export class SimulationWorld {
   }
 
   getLeaderboardEntries() {
-    const local = this.getLocalSnake();
-    const myTeam = Number.isInteger(local?.team) ? local.team : (this.preferredTeam ?? TEAM_BLUE);
-    const seen = new Set();
-    const entries = [];
-    const computeMvp = (e) => Number((
-      (e.kills || 0) * 3.0 +
-      (e.assists || 0) * 1.4 -
-      (e.deaths || 0) * 1.2 +
-      (e.damageDealt || 0) / 220 +
-      (e.healingDone || 0) / 260
-    ).toFixed(2));
-
-    for (const sn of this.snakes) {
-      const hIdx = sn.heroIdx;
-      const hero = HERO_ROSTER[hIdx] || HERO_ROSTER[DEFAULT_HERO_IDX];
-      const key = sn.kind !== 'bot' ? `human:${sn.playerId}` : `bot:${sn.team}:${hIdx}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const len = Math.max(getSnakeLength(sn), sn.netLen || 0);
-      const tier = getSnakeTier({ body: { length: len - 1 } });
-      const st = this.getHeroStat(sn.team, hIdx) || { kills: 0, deaths: 0, assists: 0, damageDealt: 0, healingDone: 0 };
-      const dst = sn.playerId >= 0 ? this.duelStats?.[sn.playerId] : null;
-      const item = {
-        heroIdx: hIdx,
-        name: sn.name || hero.name,
-        heroName: hero.name,
-        icon: SKILL_TYPES[hero.skill]?.icon || hero.roleIcon,
-        roleLabel: hero.roleLabel,
-        color: hero.main,
-        team: sn.team,
-        isAlly: sn.team === myTeam,
-        isSelf: sn.id === this.localSnakeId,
-        isHuman: sn.kind !== 'bot',
-        kills: sn.kind !== 'bot' ? (sn.kills || 0) : Math.max(sn.kills || 0, st.kills || 0),
-        deaths: sn.kind !== 'bot' ? (sn.deaths || 0) : Math.max(sn.deaths || 0, st.deaths || 0),
-        assists: sn.kind !== 'bot' ? Math.max(dst?.assists || 0, sn.assists || 0) : Math.max(sn.assists || 0, st.assists || 0),
-        damageDealt: sn.kind !== 'bot' ? Math.max(dst?.damageDealt || 0, sn.damageDealt || 0) : Math.max(sn.damageDealt || 0, st.damageDealt || 0),
-        healingDone: sn.kind !== 'bot' ? Math.max(dst?.healingDone || 0, sn.healingDone || 0) : Math.max(sn.healingDone || 0, st.healingDone || 0),
-        length: len,
-        level: tier.level,
-        majorTier: tier.majorTier,
-        shortTier: tier.shortTier,
-        alive: this.state !== 'gameover' && !sn.dead,
-        respawnTimer: sn.dead ? Number((sn.respawnTimer || 0).toFixed(1)) : 0,
-        mvpBadge: '',
-      };
-      item.mvpScore = computeMvp(item);
-      entries.push(item);
-    }
-
-    for (const p of this.pendingSpawns) {
-      const hIdx = p.heroIdx;
-      const key = `bot:${p.team}:${hIdx}`;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      const hero = HERO_ROSTER[hIdx] || HERO_ROSTER[DEFAULT_HERO_IDX];
-      const st = this.getHeroStat(p.team, hIdx) || { kills: 0, deaths: 0, assists: 0, damageDealt: 0, healingDone: 0 };
-      const pLen = p.retainLen || 5;
-      const tier = getSnakeTier({ body: { length: pLen - 1 } });
-      const item = {
-        heroIdx: hIdx,
-        name: hero.name,
-        heroName: hero.name,
-        icon: SKILL_TYPES[hero.skill]?.icon || hero.roleIcon,
-        roleLabel: hero.roleLabel,
-        color: hero.main,
-        team: p.team,
-        isAlly: p.team === myTeam,
-        isSelf: false,
-        isHuman: false,
-        kills: st.kills || 0,
-        deaths: st.deaths || 0,
-        assists: st.assists || 0,
-        damageDealt: st.damageDealt || 0,
-        healingDone: st.healingDone || 0,
-        length: pLen,
-        level: tier.level,
-        majorTier: tier.majorTier,
-        shortTier: tier.shortTier,
-        alive: false,
-        mvpBadge: '',
-      };
-      item.mvpScore = computeMvp(item);
-      entries.push(item);
-    }
-
-    for (const spec of this.activeBotSpecs || []) {
-      const hIdx = spec.heroIdx;
-      const pTeam = spec.team;
-      const key = `bot:${pTeam}:${hIdx}`;
-      if (seen.has(key) || entries.length >= MAX_ARENA_SNAKES) continue;
-      seen.add(key);
-      const hero = HERO_ROSTER[hIdx] || HERO_ROSTER[DEFAULT_HERO_IDX];
-      const st = this.getHeroStat(pTeam, hIdx) || { kills: 0, deaths: 0, assists: 0, damageDealt: 0, healingDone: 0 };
-      const item = {
-        heroIdx: hIdx,
-        name: hero.name,
-        heroName: hero.name,
-        icon: SKILL_TYPES[hero.skill]?.icon || hero.roleIcon,
-        roleLabel: hero.roleLabel,
-        color: hero.main,
-        team: pTeam,
-        isAlly: pTeam === myTeam,
-        isSelf: false,
-        isHuman: false,
-        kills: st.kills || 0,
-        deaths: st.deaths || 0,
-        assists: st.assists || 0,
-        damageDealt: st.damageDealt || 0,
-        healingDone: st.healingDone || 0,
-        length: 5,
-        level: 1,
-        majorTier: 1,
-        shortTier: '1-1',
-        alive: false,
-        mvpBadge: '',
-      };
-      item.mvpScore = computeMvp(item);
-      entries.push(item);
-    }
-
-    entries.sort((a, b) =>
-      (b.kills - a.kills) ||
-      (b.mvpScore - a.mvpScore) ||
-      (b.length - a.length) ||
-      (a.deaths - b.deaths) ||
-      (a.heroIdx - b.heroIdx)
-    );
-    entries.forEach((e, i) => { e.rank = i + 1; });
-
-    const winTeam = Number.isInteger(this.winnerTeam)
-      ? this.winnerTeam
-      : ((this.teamKills?.[0] || 0) >= (this.teamKills?.[1] || 0) ? TEAM_BLUE : TEAM_RED);
-    let mvpEntry = null;
-    let svpEntry = null;
-    for (const e of entries) {
-      if (e.team === winTeam) {
-        if (!mvpEntry || e.mvpScore > mvpEntry.mvpScore) mvpEntry = e;
-      } else if (!svpEntry || e.mvpScore > svpEntry.mvpScore) {
-        svpEntry = e;
-      }
-    }
-    if (mvpEntry) mvpEntry.mvpBadge = 'MVP';
-    if (svpEntry) svpEntry.mvpBadge = 'SVP';
-    return entries;
+    return buildLeaderboardEntries(this);
   }
 }

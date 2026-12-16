@@ -1,4 +1,4 @@
-import { CANVAS_H, CANVAS_W, DEFAULT_HERO_SKIN, WORLD_H, WORLD_W } from '../core/constants.js';
+import { ARENA_OBSTACLES, CANVAS_H, CANVAS_W, DEFAULT_HERO_SKIN, WORLD_H, WORLD_W } from '../core/constants.js';
 
 const ALLY_PALETTE_OVERRIDE = Object.freeze({
   glow: 'rgba(56, 189, 248, 0.55)',
@@ -376,9 +376,9 @@ export class SpriteAtlas {
   constructor() {
     this.gridCache = null;
     this.arenaDeckCache = null;
+    this.arenaDeckHasStaticWalls = false;
     this.starTileFar = null;
     this.starTileNear = null;
-    this._segCache = new Map();
     this._headCache = new Map();
     this._glowCache = new Map();
     this._paletteCache = new WeakMap();
@@ -452,8 +452,8 @@ export class SpriteAtlas {
     const key = `vig:${kind}`;
     let sprite = this._glowCache.get(key);
     if (sprite) return sprite;
-    const w = 320;
-    const h = 180;
+    const w = 256;
+    const h = 144;
     const c = document.createElement('canvas');
     c.width = w;
     c.height = h;
@@ -467,68 +467,8 @@ export class SpriteAtlas {
     return c;
   }
 
-  getSegmentSprite(skin, relation = 'self') {
-    if (typeof document === 'undefined' || !document.createElement) return null;
-    const pal = this.getRelationPalette(skin, relation);
-    const key = `${pal.main}|${pal.light}|${pal.dark}|${relation}`;
-    let sprite = this._segCache.get(key);
-    if (sprite) return sprite;
-
-    const size = 84;
-    const cx = 42;
-    const r = 31;
-    sprite = document.createElement('canvas');
-    sprite.width = size;
-    sprite.height = size;
-    const sctx = sprite.getContext('2d');
-    sctx.translate(cx, cx);
-
-    if (relation === 'enemy') {
-      sctx.fillStyle = '#ffe4e6';
-      sctx.strokeStyle = '#f43f5e';
-      sctx.lineWidth = 1.5;
-      for (let k = 0; k < 4; k++) {
-        const a = Math.PI * 0.25 + (Math.PI * 0.5) * k;
-        sctx.save();
-        sctx.rotate(a);
-        sctx.beginPath();
-        sctx.moveTo(r + 7, 0);
-        sctx.lineTo(r - 3, -5.2);
-        sctx.lineTo(r - 3, 5.2);
-        sctx.closePath();
-        sctx.fill();
-        sctx.stroke();
-        sctx.restore();
-      }
-    }
-
-    const grad = sctx.createRadialGradient(-r * 0.32, -r * 0.34, r * 0.08, 0, 0, r * 1.06);
-    grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(0.28, pal.light);
-    grad.addColorStop(0.66, pal.main);
-    grad.addColorStop(1, pal.dark);
-    sctx.fillStyle = grad;
-    sctx.beginPath();
-    sctx.arc(0, 0, r, 0, Math.PI * 2);
-    sctx.fill();
-
-    sctx.strokeStyle = relation === 'self'
-      ? '#fde047'
-      : relation === 'ally'
-        ? 'rgba(125, 211, 252, 0.92)'
-        : '#f43f5e';
-    sctx.lineWidth = relation === 'enemy' ? 5.8 : 4.6;
-    sctx.stroke();
-
-    sctx.strokeStyle = relation === 'enemy' ? 'rgba(255, 228, 230, 0.72)' : 'rgba(255, 255, 255, 0.68)';
-    sctx.lineWidth = 2.2;
-    sctx.lineCap = 'round';
-    sctx.beginPath();
-    sctx.arc(0, 0, r * 0.74, Math.PI * 1.12, Math.PI * 1.48);
-    sctx.stroke();
-
-    this._segCache.set(key, sprite);
-    return sprite;
+  getVignetteCanvas(kind = 'lowhp') {
+    return this.getVignetteSprite(kind);
   }
 
   initBackground(physW, physH, scaleX, scaleY) {
@@ -745,6 +685,74 @@ export class SpriteAtlas {
       g.beginPath();
       g.arc(px, py, pr, 0, Math.PI * 2);
       g.stroke();
+    }
+
+    // Bake the 14 static capsule walls into arenaDeckCache so runtime drawObstacles needs zero strokes
+    if (Array.isArray(ARENA_OBSTACLES) && ARENA_OBSTACLES.length > 0) {
+      g.save();
+      g.lineCap = 'round';
+      g.lineJoin = 'round';
+      for (let i = 0; i < ARENA_OBSTACLES.length; i++) {
+        const obs = ARENA_OBSTACLES[i];
+        if (!obs) continue;
+        const x1 = Number.isFinite(obs.x1) ? obs.x1 : obs.x;
+        const y1 = Number.isFinite(obs.y1) ? obs.y1 : obs.y;
+        const x2 = Number.isFinite(obs.x2) ? obs.x2 : x1;
+        const y2 = Number.isFinite(obs.y2) ? obs.y2 : y1;
+        const r = obs.r || 32;
+
+        g.strokeStyle = 'rgba(2, 5, 12, 0.62)';
+        g.lineWidth = r * 2.08;
+        g.beginPath();
+        g.moveTo(x1 + 5, y1 + 8);
+        g.lineTo(x2 + 5, y2 + 8);
+        g.stroke();
+
+        g.strokeStyle = 'rgba(148, 197, 255, 0.26)';
+        g.lineWidth = r * 2.02;
+        g.beginPath();
+        g.moveTo(x1, y1);
+        g.lineTo(x2, y2);
+        g.stroke();
+
+        g.strokeStyle = '#64748b';
+        g.lineWidth = r * 1.94;
+        g.beginPath();
+        g.moveTo(x1, y1);
+        g.lineTo(x2, y2);
+        g.stroke();
+
+        g.strokeStyle = '#1e293b';
+        g.lineWidth = r * 1.68;
+        g.beginPath();
+        g.moveTo(x1, y1);
+        g.lineTo(x2, y2);
+        g.stroke();
+
+        g.strokeStyle = '#0f172a';
+        g.lineWidth = r * 1.06;
+        g.beginPath();
+        g.moveTo(x1, y1);
+        g.lineTo(x2, y2);
+        g.stroke();
+
+        g.strokeStyle = 'rgba(226, 168, 75, 0.54)';
+        g.lineWidth = 2.6;
+        g.setLineDash([14, 12]);
+        g.beginPath();
+        g.moveTo(x1, y1);
+        g.lineTo(x2, y2);
+        g.stroke();
+        g.setLineDash([]);
+
+        g.fillStyle = 'rgba(226, 168, 75, 0.82)';
+        g.beginPath();
+        g.arc(x1, y1, 3.4, 0, Math.PI * 2);
+        g.arc(x2, y2, 3.4, 0, Math.PI * 2);
+        g.fill();
+      }
+      g.restore();
+      this.arenaDeckHasStaticWalls = true;
     }
 
     this.arenaDeckCache = c;

@@ -7,6 +7,16 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const MOBILE_ROOT = path.resolve(__dirname, '..');
 
+function replaceOrThrow(content, pattern, replacement, label) {
+  const hasMatch = typeof pattern === 'string'
+    ? content.includes(pattern)
+    : new RegExp(pattern.source, pattern.flags.replace('g', '')).test(content);
+  if (!hasMatch) {
+    throw new Error(`[configure-native] Failed to match expected pattern for ${label}`);
+  }
+  return content.replace(pattern, replacement);
+}
+
 function configureAndroid(appVersion) {
   const androidDir = path.join(MOBILE_ROOT, 'android');
   if (!fs.existsSync(androidDir)) {
@@ -24,28 +34,36 @@ function configureAndroid(appVersion) {
   let manifest = fs.readFileSync(manifestPath, 'utf8');
 
   if (!manifest.includes('android.permission.INTERNET')) {
-    manifest = manifest.replace(
+    manifest = replaceOrThrow(
+      manifest,
       /<\/manifest>/,
-      '    <uses-permission android:name="android.permission.INTERNET" />\n</manifest>'
+      '    <uses-permission android:name="android.permission.INTERNET" />\n</manifest>',
+      'AndroidManifest INTERNET permission anchor'
     );
   }
 
   if (!manifest.includes('android:hardwareAccelerated=')) {
-    manifest = manifest.replace(
+    manifest = replaceOrThrow(
+      manifest,
       /<application\b/,
-      '<application\n        android:hardwareAccelerated="true"'
+      '<application\n        android:hardwareAccelerated="true"',
+      'AndroidManifest <application> hardwareAccelerated'
     );
   }
 
   if (manifest.includes('android:screenOrientation=')) {
-    manifest = manifest.replace(
+    manifest = replaceOrThrow(
+      manifest,
       /android:screenOrientation="[^"]*"/,
-      'android:screenOrientation="sensorLandscape"'
+      'android:screenOrientation="sensorLandscape"',
+      'AndroidManifest screenOrientation update'
     );
   } else {
-    manifest = manifest.replace(
+    manifest = replaceOrThrow(
+      manifest,
       /<activity\b/,
-      '<activity\n            android:screenOrientation="sensorLandscape"'
+      '<activity\n            android:screenOrientation="sensorLandscape"',
+      'AndroidManifest <activity> screenOrientation'
     );
   }
 
@@ -112,9 +130,8 @@ public class MainActivity extends BridgeActivity {
   // 3. app/build.gradle: versionCode, versionName, and optional release keystore signing from env
   const buildGradlePath = path.join(androidDir, 'app', 'build.gradle');
   let buildGradle = fs.readFileSync(buildGradlePath, 'utf8');
-  buildGradle = buildGradle
-    .replace(/versionCode\s+\d+/, `versionCode ${versionCode}`)
-    .replace(/versionName\s+"[^"]*"/, `versionName "${versionName}"`);
+  buildGradle = replaceOrThrow(buildGradle, /versionCode\s+\d+/, `versionCode ${versionCode}`, 'build.gradle versionCode');
+  buildGradle = replaceOrThrow(buildGradle, /versionName\s+"[^"]*"/, `versionName "${versionName}"`, 'build.gradle versionName');
 
   if (!buildGradle.includes('ANDROID_KEYSTORE_PATH')) {
     const signingBlock = `    signingConfigs {
@@ -129,10 +146,12 @@ public class MainActivity extends BridgeActivity {
         }
     }
     buildTypes {`;
-    buildGradle = buildGradle.replace(/\s*buildTypes\s*\{/, `\n${signingBlock}`);
-    buildGradle = buildGradle.replace(
+    buildGradle = replaceOrThrow(buildGradle, /\s*buildTypes\s*\{/, `\n${signingBlock}`, 'build.gradle buildTypes');
+    buildGradle = replaceOrThrow(
+      buildGradle,
       /(release\s*\{[\s\S]*?minifyEnabled\s+\w+)/,
-      `$1\n            if (System.getenv("ANDROID_KEYSTORE_PATH")) {\n                signingConfig signingConfigs.release\n            }`
+      `$1\n            if (System.getenv("ANDROID_KEYSTORE_PATH")) {\n                signingConfig signingConfigs.release\n            }`,
+      'build.gradle release signingConfig'
     );
   }
   fs.writeFileSync(buildGradlePath, buildGradle, 'utf8');
@@ -165,7 +184,12 @@ function setPlistKey(plist, key, valueXml) {
   if (re.test(plist)) {
     return plist.replace(re, `$1${valueXml}`);
   }
-  return plist.replace(/<\/dict>\s*<\/plist>/, `\t<key>${key}</key>\n\t${valueXml}\n</dict>\n</plist>`);
+  return replaceOrThrow(
+    plist,
+    /<\/dict>\s*<\/plist>/,
+    `\t<key>${key}</key>\n\t${valueXml}\n</dict>\n</plist>`,
+    `Info.plist insert key ${key}`
+  );
 }
 
 function configureIos(appVersion) {

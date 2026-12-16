@@ -3,7 +3,6 @@ import {
   ENERGY_ORB_CONFIG,
   HEAD_R,
   MECHA_PICKUP_TYPES,
-  MIN_SURVIVE_SEGS,
   SEG_SPACING,
   SKILL_CONFIG,
   TEAM_RED,
@@ -15,6 +14,8 @@ import {
   isSnakeIntangible,
   queuePulseKnockback,
   resetSnakeTrail,
+  resolveObstacleCollision,
+  resolveStructureCollision,
   syncBodyToTrail,
 } from './unit.js';
 import {
@@ -23,7 +24,6 @@ import {
   growSnake,
   healSnake,
   refundCasterCd,
-  severSnakeByMine,
 } from './combat.js';
 import { damageNeutral, damageStructure } from './objectives.js';
 
@@ -150,6 +150,7 @@ export function dropBlazeMine(
     life: fuseVal,
     maxLife: fuseVal,
   });
+  while (world.blazeZones.length > 16) world.blazeZones.shift();
 }
 
 export function detonateBlazeMine(world, z) {
@@ -180,7 +181,6 @@ export function detonateBlazeMine(world, z) {
   world.pushNetFx('mine', -1, z.x, z.y);
 
   const mineEvo = z.evoStage || 0;
-  const minSurvive = MIN_SURVIVE_SEGS;
   let mineHitEnemy = false;
 
   const zTeam = Number.isInteger(z.ownerTeam) ? z.ownerTeam : world.getOwnerTeam(z.owner);
@@ -203,9 +203,6 @@ export function detonateBlazeMine(world, z) {
     if (world.state !== 'playing') return;
     if (!res.killed && !res.blocked && world.snakes.includes(target)) {
       target.woundTimer = Math.max(target.woundTimer || 0, SKILL_CONFIG.woundDuration || 2.2);
-      if (!hit.head && hit.cutIdx >= 0) {
-        severSnakeByMine(world, target, hit.cutIdx, z.owner, minSurvive);
-      }
     }
   }
 
@@ -535,25 +532,32 @@ export function collectWorldPickups(world, snake) {
         world.spawnBurst(nx, ny, exit.color, 16, 1, { shape: 'shard' });
         snake.x = nx;
         snake.y = ny;
+        resolveObstacleCollision(snake, ARENA_OBSTACLES, { force: true });
+        if (world.structures) resolveStructureCollision(snake, world.structures, { force: true });
         snake.spawnProtectTimer = Math.max(snake.spawnProtectTimer || 0, SKILL_CONFIG.portalProtect);
         const safeMin = HEAD_R + 8;
         const safeMaxX = WORLD_W - HEAD_R - 8;
         const safeMaxY = WORLD_H - HEAD_R - 8;
-        snake.trail = resetSnakeTrail(nx, ny, ang, snake.body.length);
-        snake.trail.clampAll(safeMin, safeMaxX, safeMin, safeMaxY);
+        if (snake.body.length === 0 && snake.trail && typeof snake.trail.clear === 'function' && typeof snake.trail.pushHead === 'function') {
+          snake.trail.clear();
+          snake.trail.pushHead(snake.x, snake.y);
+        } else {
+          snake.trail = resetSnakeTrail(snake.x, snake.y, ang, snake.body.length);
+          snake.trail.clampAll(safeMin, safeMaxX, safeMin, safeMaxY);
+        }
         for (let k = 0; k < snake.body.length; k++) {
-          snake.body[k].x = clamp(nx - Math.cos(ang) * (k + 1) * SEG_SPACING, safeMin, safeMaxX);
-          snake.body[k].y = clamp(ny - Math.sin(ang) * (k + 1) * SEG_SPACING, safeMin, safeMaxY);
+          snake.body[k].x = clamp(snake.x - Math.cos(ang) * (k + 1) * SEG_SPACING, safeMin, safeMaxX);
+          snake.body[k].y = clamp(snake.y - Math.sin(ang) * (k + 1) * SEG_SPACING, safeMin, safeMaxY);
         }
         if (snake.id === world.localSnakeId) {
           world.snapCameraToLocal();
           world.pushShake(5, 0.16);
           world.pushSound('warp');
           world.pushVibrate(18);
-          world.addPopup(nx, ny - 18, '🌌 星域跃迁!', '#38bdf8', 1.2, 1.25);
+          world.addPopup(snake.x, snake.y - 18, '🌌 星域跃迁!', '#38bdf8', 1.2, 1.25);
         }
         if (snake.playerId >= 0) {
-          world.pushNetFx('warp', snake.playerId, nx, ny);
+          world.pushNetFx('warp', snake.playerId, snake.x, snake.y);
         }
         break;
       }

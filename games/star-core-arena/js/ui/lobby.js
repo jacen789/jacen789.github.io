@@ -14,6 +14,8 @@ import {
   getHeroKit,
 } from '../core/constants.js';
 
+const SVG_NS = 'http://www.w3.org/2000/svg';
+
 export class LobbyView {
   constructor(doc = typeof document !== 'undefined' ? document : null, opts = {}) {
     this.doc = doc;
@@ -25,10 +27,31 @@ export class LobbyView {
     this.selectedTeam = TEAM_BLUE;
     this.selectedCoreMod = 0;
     this.activeSkillSlot = 0;
+    this._cleanups = [];
   }
 
   _el(id) {
     return this.doc?.getElementById?.(id) || null;
+  }
+
+  _listen(target, type, fn) {
+    if (!target || typeof target.addEventListener !== 'function') return;
+    target.addEventListener(type, fn);
+    this._cleanups.push(() => target.removeEventListener(type, fn));
+  }
+
+  _svgEl(tag, attrs = null, children = null) {
+    if (!this.doc?.createElementNS) return null;
+    const el = this.doc.createElementNS(SVG_NS, tag);
+    if (attrs) {
+      for (const [k, v] of Object.entries(attrs)) {
+        if (v !== undefined && v !== null) el.setAttribute(k, String(v));
+      }
+    }
+    if (children && children.length > 0) {
+      el.append(...children.filter(Boolean));
+    }
+    return el;
   }
 
   _normalizeSkillSlot(slot) {
@@ -46,6 +69,7 @@ export class LobbyView {
         const on = String(btn.dataset?.skillSlot) === key;
         btn.classList.toggle('active', on);
         btn.setAttribute('aria-selected', String(on));
+        btn.setAttribute('tabindex', on ? '0' : '-1');
       });
     }
     const spot = this._el('hero-spotlight');
@@ -55,13 +79,15 @@ export class LobbyView {
       if (list) {
         list.dataset.activeSlot = key;
         list.querySelectorAll?.('.hero-kit-row').forEach((row) => {
-          row.classList.toggle('active', String(row.dataset?.skillSlot) === key);
+          const on = String(row.dataset?.skillSlot) === key;
+          row.classList.toggle('active', on);
         });
       }
     }
   }
 
   init({ heroIdx = DEFAULT_HERO_IDX, team = TEAM_BLUE, coreMod = 0 } = {}) {
+    this._clearListeners();
     this.selectedHeroIdx = heroIdx;
     this.selectedTeam = team === TEAM_RED ? TEAM_RED : TEAM_BLUE;
     this.selectedCoreMod = Number.isInteger(coreMod) ? coreMod : 0;
@@ -73,8 +99,21 @@ export class LobbyView {
 
     const orbWrap = this._el('hero-skill-orbs');
     if (orbWrap?.querySelectorAll) {
-      orbWrap.querySelectorAll('.hero-skill-orb').forEach((btn) => {
+      const orbs = Array.from(orbWrap.querySelectorAll('.hero-skill-orb'));
+      orbs.forEach((btn, idx) => {
         btn.onclick = () => this.setActiveSkillSlot(btn.dataset?.skillSlot);
+        this._listen(btn, 'keydown', (e) => {
+          let nextIdx = -1;
+          if (e.key === 'ArrowRight' || e.key === 'ArrowDown') nextIdx = (idx + 1) % orbs.length;
+          else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') nextIdx = (idx - 1 + orbs.length) % orbs.length;
+          else if (e.key === 'Home') nextIdx = 0;
+          else if (e.key === 'End') nextIdx = orbs.length - 1;
+          if (nextIdx < 0) return;
+          e.preventDefault();
+          const target = orbs[nextIdx];
+          this.setActiveSkillSlot(target?.dataset?.skillSlot);
+          target?.focus?.();
+        });
       });
     }
     const spot = this._el('hero-spotlight');
@@ -86,8 +125,21 @@ export class LobbyView {
 
     const modWrap = this._el('core-mod-bar');
     if (modWrap?.querySelectorAll) {
-      modWrap.querySelectorAll('.core-mod-btn').forEach((btn) => {
+      const modBtns = Array.from(modWrap.querySelectorAll('.core-mod-btn'));
+      modBtns.forEach((btn, idx) => {
         btn.onclick = () => this.onSelectCoreMod(Number(btn.dataset?.mod || 0), true);
+        this._listen(btn, 'keydown', (e) => {
+          let nextIdx = -1;
+          if (e.key === 'ArrowRight' || e.key === 'ArrowDown') nextIdx = (idx + 1) % modBtns.length;
+          else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') nextIdx = (idx - 1 + modBtns.length) % modBtns.length;
+          else if (e.key === 'Home') nextIdx = 0;
+          else if (e.key === 'End') nextIdx = modBtns.length - 1;
+          if (nextIdx < 0) return;
+          e.preventDefault();
+          const target = modBtns[nextIdx];
+          this.onSelectCoreMod(Number(target?.dataset?.mod || 0), true);
+          target?.focus?.();
+        });
       });
     }
 
@@ -96,6 +148,15 @@ export class LobbyView {
     this.updateCoreModSelection(this.selectedCoreMod);
     this.updateHeroSelection(this.selectedHeroIdx);
     this.setActiveSkillSlot(0);
+  }
+
+  _clearListeners() {
+    for (const off of this._cleanups) off();
+    this._cleanups.length = 0;
+  }
+
+  destroy() {
+    this._clearListeners();
   }
 
   updateCoreModSelection(modIdx = 0) {
@@ -109,20 +170,26 @@ export class LobbyView {
       const on = mIdx === resolved;
       btn.classList.toggle('active', on);
       btn.setAttribute('aria-checked', String(on));
+      btn.setAttribute('tabindex', on ? '0' : '-1');
     });
   }
 
   _getHeroWallInfo(hero) {
     const kit = hero ? getHeroKit(hero.idx) : [];
+    const aa = hero ? ROLE_BASIC_ATTACK[hero.role] : null;
+    const isMelee = Boolean(aa?.melee);
     const wallPass = Boolean(hero && (kit.some((s) => s.wallPass) || hero.skill === 'ghost'));
-    const wallPierce = Boolean(hero && (hero.basicWallPierce || kit.some((s) => s.wallPierce) || hero.skill === 'sniper'));
-    if (wallPass && wallPierce) return { label: '⚡ 穿墙弹 · 越墙', short: '穿弹+越墙', cls: 'wall-dual' };
+    const rangedWallPierce = Boolean(hero && ((!isMelee && hero.basicWallPierce) || kit.some((s) => s.wallPierce) || hero.skill === 'sniper'));
+    const meleePierce = Boolean(hero && isMelee && hero.basicWallPierce);
+    if (wallPass && rangedWallPierce) return { label: '⚡ 穿墙弹 · 越墙', short: '穿弹+越墙', cls: 'wall-dual' };
+    if (wallPass && meleePierce) return { label: '⚔️ 隔墙近战 · 越墙', short: '隔墙+越墙', cls: 'wall-dual' };
     if (wallPass) return { label: '💨 可穿墙位移', short: '越墙位移', cls: 'wall-dash' };
-    if (wallPierce) return { label: '🎯 穿透弹道', short: '穿墙弹道', cls: '' };
+    if (rangedWallPierce) return { label: '🎯 穿透弹道', short: '穿墙弹道', cls: '' };
+    if (meleePierce) return { label: '⚔️ 隔墙近战', short: '隔墙近战', cls: '' };
     return { label: '🧱 墙体阻断', short: '常规阻断', cls: 'wall-blocked' };
   }
 
-  _buildHeroCard(hero, idx) {
+  _buildHeroCard(hero, idx, orderedIndices) {
     const sk = SKILL_TYPES[hero.skill] || {};
     const wall = this._getHeroWallInfo(hero);
     const btn = this.doc.createElement('button');
@@ -133,30 +200,93 @@ export class LobbyView {
     btn.style?.setProperty?.('--hero-glow', hero.glow);
     btn.setAttribute('role', 'radio');
     btn.setAttribute('aria-checked', String(idx === this.selectedHeroIdx));
+    btn.setAttribute('tabindex', idx === this.selectedHeroIdx ? '0' : '-1');
     btn.setAttribute('aria-label', `选择英雄：${hero.name}（${sk.name || hero.skill} · ${wall.label}）`);
+
+    const nodes = [];
+    const selectedTag = this.doc.createElement('span');
+    selectedTag.className = 'hero-card-selected-tag';
+    selectedTag.setAttribute('aria-hidden', 'true');
+    selectedTag.textContent = '出战';
+    nodes.push(selectedTag);
+
     const m = this.getHeroMastery ? this.getHeroMastery(idx) : null;
-    const masteryHtml = m && m.exp > 0
-      ? `<span class="hero-mastery-tag" title="熟练度 ${m.title} (${m.exp} EXP)">Lv.${m.level}</span>`
-      : '';
-    btn.innerHTML =
-      `<span class="hero-card-selected-tag" aria-hidden="true">出战</span>` +
-      masteryHtml +
-      `<span class="hero-portrait-ring" style="--hero-col:${hero.main}">` +
-      `<span class="hero-orb" style="background:radial-gradient(circle at 35% 35%, ${hero.light}, ${hero.main} 70%, ${hero.dark});box-shadow:0 0 12px ${hero.main}"><span class="hero-orb-eye"></span></span>` +
-      `<span class="hero-ult-badge" aria-hidden="true">${sk.icon || ''}</span>` +
-      `</span>` +
-      `<strong class="hero-card-name">${hero.name}</strong>` +
-      `<span class="hero-card-meta">${sk.name || hero.title || ''}</span>` +
-      `<span class="hero-card-wall ${wall.cls}">${wall.short}</span>`;
+    if (m && m.exp > 0) {
+      const mTag = this.doc.createElement('span');
+      mTag.className = 'hero-mastery-tag';
+      mTag.title = `熟练度 ${m.title} (${m.exp} EXP)`;
+      mTag.textContent = `Lv.${m.level}`;
+      nodes.push(mTag);
+    }
+
+    const ring = this.doc.createElement('span');
+    ring.className = 'hero-portrait-ring';
+    ring.style?.setProperty?.('--hero-col', hero.main);
+
+    const orb = this.doc.createElement('span');
+    orb.className = 'hero-orb';
+    orb.style.background = `radial-gradient(circle at 35% 35%, ${hero.light}, ${hero.main} 70%, ${hero.dark})`;
+    orb.style.boxShadow = `0 0 12px ${hero.main}`;
+    const eye = this.doc.createElement('span');
+    eye.className = 'hero-orb-eye';
+    orb.append(eye);
+
+    const ultBadge = this.doc.createElement('span');
+    ultBadge.className = 'hero-ult-badge';
+    ultBadge.setAttribute('aria-hidden', 'true');
+    ultBadge.textContent = sk.icon || '';
+    ring.append(orb, ultBadge);
+    nodes.push(ring);
+
+    const nameEl = this.doc.createElement('strong');
+    nameEl.className = 'hero-card-name';
+    nameEl.textContent = hero.name;
+
+    const metaEl = this.doc.createElement('span');
+    metaEl.className = 'hero-card-meta';
+    metaEl.textContent = sk.name || hero.title || '';
+
+    const wallBadge = this.doc.createElement('span');
+    wallBadge.className = `hero-card-wall${wall.cls ? ` ${wall.cls}` : ''}`;
+    wallBadge.textContent = wall.short;
+
+    nodes.push(nameEl, metaEl, wallBadge);
+
+    if (typeof btn.replaceChildren === 'function') {
+      btn.replaceChildren(...nodes);
+    } else {
+      btn.append(...nodes);
+    }
     btn.onclick = () => this.onSelectHero(idx, true);
+
+    this._listen(btn, 'keydown', (e) => {
+      const order = orderedIndices();
+      const pos = order.indexOf(idx);
+      if (pos < 0 || order.length === 0) return;
+      let nextPos = -1;
+      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') nextPos = (pos + 1) % order.length;
+      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') nextPos = (pos - 1 + order.length) % order.length;
+      else if (e.key === 'Home') nextPos = 0;
+      else if (e.key === 'End') nextPos = order.length - 1;
+      if (nextPos < 0) return;
+      e.preventDefault();
+      const targetIdx = order[nextPos];
+      this.onSelectHero(targetIdx, true);
+      const wrap = this._el('hero-roster-grid') || this._el('launch-swatches');
+      const nextBtn = wrap?.querySelector?.(`.hero-card[data-hero-idx="${targetIdx}"]`);
+      nextBtn?.focus?.();
+    });
     return btn;
   }
 
   renderRoster() {
     const wrap = this._el('hero-roster-grid') || this._el('launch-swatches');
     if (!wrap || !this.doc?.createElement) return;
-    wrap.innerHTML = '';
     wrap.dataset.filtered = 'false';
+
+    const ordered = [];
+    const getOrder = () => ordered;
+    const cols = [];
 
     for (const roleId of ROLE_ORDER) {
       const roleMeta = SKILL_ROLES[roleId] || { name: roleId, icon: '', color: '#38bdf8' };
@@ -168,17 +298,31 @@ export class LobbyView {
 
       const hdr = this.doc.createElement('div');
       hdr.className = 'hero-role-col-hdr';
-      hdr.innerHTML = `<span class="role-hdr-main">${roleMeta.icon} ${roleMeta.name}</span><span class="role-hdr-hp">${roleHp}血</span>`;
-      col.appendChild(hdr);
+      const mainSpan = this.doc.createElement('span');
+      mainSpan.className = 'role-hdr-main';
+      mainSpan.textContent = `${roleMeta.icon} ${roleMeta.name}`;
+      const hpSpan = this.doc.createElement('span');
+      hpSpan.className = 'role-hdr-hp';
+      hpSpan.textContent = `${roleHp}血`;
+      if (typeof hdr.replaceChildren === 'function') hdr.replaceChildren(mainSpan, hpSpan);
+      else hdr.append(mainSpan, hpSpan);
 
       const list = this.doc.createElement('div');
       list.className = 'hero-role-col-cards';
       HERO_ROSTER.forEach((hero, idx) => {
         if (hero.role !== roleId) return;
-        list.appendChild(this._buildHeroCard(hero, idx));
+        ordered.push(idx);
+        list.appendChild(this._buildHeroCard(hero, idx, getOrder));
       });
-      col.appendChild(list);
-      wrap.appendChild(col);
+      col.append(hdr, list);
+      cols.push(col);
+    }
+
+    if (typeof wrap.replaceChildren === 'function') {
+      wrap.replaceChildren(...cols);
+    } else {
+      wrap.textContent = '';
+      wrap.append(...cols);
     }
   }
 
@@ -209,6 +353,7 @@ export class LobbyView {
       const sel = bIdx === resolvedIdx;
       btn.classList.toggle('selected', sel);
       btn.setAttribute('aria-checked', String(sel));
+      btn.setAttribute('tabindex', sel ? '0' : '-1');
     });
 
     const sk = SKILL_TYPES[hero.skill] || {};
@@ -244,7 +389,7 @@ export class LobbyView {
       setTxt('hero-orb-aa-name', aa.name || '普攻');
 
       setTxt('hero-kit-aa-name', `普攻 · ${aa.icon || ''} ${aa.name}`);
-      const aaTag = aa.melee ? '近战三环' : hero.basicWallPierce ? '穿墙三环' : '墙体阻断';
+      const aaTag = aa.melee ? (hero.basicWallPierce ? '近战 · 隔墙' : '近战三环') : hero.basicWallPierce ? '穿墙三环' : '墙体阻断';
       setTxt('hero-kit-aa-tag', aaTag);
       setTxt('hero-kit-aa-meta', `${aa.cd}s · 射程${aa.range}px · ${aa.dmg}伤`);
       setTxt('hero-kit-aa-desc', aa.desc || '');
@@ -287,6 +432,133 @@ export class LobbyView {
     this._renderHeroShowcaseArt(hero);
   }
 
+  _buildWeaponSvgNodes(skill, main, light, dark) {
+    const el = (tag, attrs) => this._svgEl(tag, attrs);
+    if (skill === 'barrage') {
+      return [
+        el('polygon', { points: '10,-16 32,-54 6,-44 -18,-20', fill: dark, stroke: main, 'stroke-width': 2.6 }),
+        el('polygon', { points: '10,16 32,54 6,44 -18,20', fill: dark, stroke: main, 'stroke-width': 2.6 }),
+        el('polyline', { points: '26,-47 4,0 26,47', fill: 'none', stroke: light, 'stroke-width': 2.2 }),
+        el('polygon', { points: '68,0 44,-8 44,8', fill: light }),
+      ];
+    }
+    if (skill === 'sniper') {
+      return [
+        el('polygon', { points: '14,-12 78,-6 78,-2 14,-3', fill: dark, stroke: main, 'stroke-width': 2.2 }),
+        el('polygon', { points: '14,12 78,6 78,2 14,3', fill: dark, stroke: main, 'stroke-width': 2.2 }),
+        el('line', { x1: 22, y1: 0, x2: 76, y2: 0, stroke: light, 'stroke-width': 3 }),
+        el('polygon', { points: '-8,-24 -46,-48 -36,-18', fill: main, opacity: 0.9 }),
+        el('polygon', { points: '-8,24 -46,48 -36,18', fill: main, opacity: 0.9 }),
+      ];
+    }
+    if (skill === 'shield') {
+      return [
+        el('polygon', { points: '22,-20 8,-56 -32,-50 -46,-22', fill: dark, stroke: main, 'stroke-width': 3 }),
+        el('polygon', { points: '22,20 8,56 -32,50 -46,22', fill: dark, stroke: main, 'stroke-width': 3 }),
+        el('path', { d: 'M 38 -36 A 48 48 0 0 1 38 36', fill: 'none', stroke: light, 'stroke-width': 4.5, 'stroke-linecap': 'round' }),
+      ];
+    }
+    if (skill === 'pulse') {
+      return [
+        el('polygon', { points: '16,-24 46,-40 16,-48 -32,-38 -20,-18', fill: dark, stroke: main, 'stroke-width': 2.6 }),
+        el('polygon', { points: '16,24 46,40 16,48 -32,38 -20,18', fill: dark, stroke: main, 'stroke-width': 2.6 }),
+        el('circle', { cx: -38, cy: 0, r: 11, fill: 'none', stroke: light, 'stroke-width': 3 }),
+      ];
+    }
+    if (skill === 'ghost') {
+      return [
+        el('polygon', { points: '44,-16 8,-52 -56,-44 -22,-22', fill: light, stroke: main, 'stroke-width': 2.4 }),
+        el('polygon', { points: '44,16 8,52 -56,44 -22,22', fill: light, stroke: main, 'stroke-width': 2.4 }),
+        el('polygon', { points: '68,0 28,-14 28,14', fill: light }),
+      ];
+    }
+    if (skill === 'decoy') {
+      return [
+        el('polygon', { points: '38,-14 0,-48 -58,-34 -24,-18', fill: dark, stroke: light, 'stroke-width': 2.2, 'stroke-dasharray': '5 3' }),
+        el('polygon', { points: '38,14 0,48 -58,34 -24,18', fill: dark, stroke: light, 'stroke-width': 2.2, 'stroke-dasharray': '5 3' }),
+        el('polygon', { points: '64,0 32,-10 32,10', fill: light }),
+      ];
+    }
+    if (skill === 'frost') {
+      return [
+        el('polygon', { points: '18,-42 -6,-58 -44,-38 -16,-28', fill: light, stroke: main, 'stroke-width': 2.4 }),
+        el('polygon', { points: '18,42 -6,58 -44,38 -16,28', fill: light, stroke: main, 'stroke-width': 2.4 }),
+        el('polygon', { points: '64,0 44,-12 36,0 44,12', fill: '#ffffff', stroke: main, 'stroke-width': 2.2 }),
+      ];
+    }
+    if (skill === 'blaze') {
+      return [
+        el('circle', { cx: 10, cy: -42, r: 12, fill: dark, stroke: main, 'stroke-width': 2.6 }),
+        el('circle', { cx: 10, cy: 42, r: 12, fill: dark, stroke: main, 'stroke-width': 2.6 }),
+        el('circle', { cx: 10, cy: -42, r: 5, fill: '#fde047' }),
+        el('circle', { cx: 10, cy: 42, r: 5, fill: '#fde047' }),
+        el('polygon', { points: '66,0 42,-11 38,0 42,11', fill: '#fef08a', stroke: main, 'stroke-width': 2 }),
+      ];
+    }
+    if (skill === 'frenzy') {
+      return [
+        el('polyline', { points: '-18,-36 16,-48 34,-28', fill: 'none', stroke: light, 'stroke-width': 4 }),
+        el('polyline', { points: '-18,36 16,48 34,28', fill: 'none', stroke: light, 'stroke-width': 4 }),
+        el('polygon', { points: '56,0 30,-16 24,0 30,16', fill: main, stroke: light, 'stroke-width': 2 }),
+      ];
+    }
+    return [
+      el('path', { d: 'M -6 -50 A 50 50 0 1 0 -6 50', fill: 'none', stroke: light, 'stroke-width': 3.8, 'stroke-linecap': 'round' }),
+      el('circle', { cx: 12, cy: -42, r: 11, fill: main, stroke: light, 'stroke-width': 2.2 }),
+      el('circle', { cx: 12, cy: 42, r: 11, fill: main, stroke: light, 'stroke-width': 2.2 }),
+    ];
+  }
+
+  _buildFxSvgNodes(skill, main, light) {
+    const el = (tag, attrs, children) => this._svgEl(tag, attrs, children);
+    if (skill === 'sniper') {
+      return [
+        el('line', { x1: 264, y1: 98, x2: 346, y2: 70, stroke: light, 'stroke-width': 2.4, 'stroke-dasharray': '9 5' }),
+        el('circle', { cx: 322, cy: 78, r: 14, fill: 'none', stroke: main, 'stroke-width': 1.8 }),
+        el('circle', { cx: 322, cy: 78, r: 3.5, fill: light }),
+      ];
+    }
+    if (skill === 'barrage') {
+      return [
+        el('g', { stroke: light, 'stroke-width': 2.2, 'stroke-linecap': 'round' }, [
+          el('line', { x1: 264, y1: 86, x2: 334, y2: 62 }),
+          el('line', { x1: 268, y1: 100, x2: 344, y2: 90 }),
+          el('line', { x1: 264, y1: 116, x2: 336, y2: 122 }),
+        ]),
+      ];
+    }
+    if (skill === 'frost') {
+      return [el('circle', { cx: 200, cy: 120, r: 88, fill: 'none', stroke: light, 'stroke-width': 1.5, 'stroke-dasharray': '6 8', opacity: 0.55 })];
+    }
+    if (skill === 'blaze') {
+      return [
+        el('circle', { cx: 116, cy: 166, r: 11, fill: main, 'fill-opacity': 0.65, stroke: light, 'stroke-width': 1.8 }),
+        el('circle', { cx: 304, cy: 156, r: 12, fill: main, 'fill-opacity': 0.7, stroke: '#fde047', 'stroke-width': 1.8 }),
+      ];
+    }
+    if (skill === 'shield') {
+      return [el('polygon', { points: '200,32 276,76 276,164 200,208 124,164 124,76', fill: 'none', stroke: light, 'stroke-width': 2.0, opacity: 0.62 })];
+    }
+    if (skill === 'pulse') {
+      return [el('circle', { cx: 200, cy: 120, r: 86, fill: 'none', stroke: main, 'stroke-width': 2.2, opacity: 0.55 })];
+    }
+    if (skill === 'ghost') {
+      return [el('path', { d: 'M98 158 Q144 106 184 126', fill: 'none', stroke: light, 'stroke-width': 7, 'stroke-linecap': 'round', opacity: 0.28 })];
+    }
+    if (skill === 'decoy') {
+      return [el('polygon', { points: '304,96 292,84 274,88 280,96 274,104 292,108', fill: main, 'fill-opacity': 0.4, stroke: light, 'stroke-dasharray': '4 3', 'stroke-width': 1.5 })];
+    }
+    if (skill === 'frenzy') {
+      return [
+        el('g', { stroke: light, 'stroke-width': 2.4, fill: 'none', 'stroke-linecap': 'round' }, [
+          el('polyline', { points: '282,88 298,96 282,104' }),
+          el('polyline', { points: '302,88 318,96 302,104' }),
+        ]),
+      ];
+    }
+    return [el('circle', { cx: 200, cy: 120, r: 90, fill: 'none', stroke: main, 'stroke-width': 2, 'stroke-dasharray': '10 6', opacity: 0.65 })];
+  }
+
   _renderHeroShowcaseArt(hero) {
     if (!this.doc || !hero) return;
     const setSvgAttr = (id, attr, val) => {
@@ -311,110 +583,44 @@ export class LobbyView {
 
     const scalesG = this._el('hero-body-scales');
     if (scalesG) {
-      let weaponSvg = '';
-      if (skill === 'barrage') {
-        weaponSvg =
-          `<polygon points="10,-16 32,-54 6,-44 -18,-20" fill="${dark}" stroke="${main}" stroke-width="2.6"/>` +
-          `<polygon points="10,16 32,54 6,44 -18,20" fill="${dark}" stroke="${main}" stroke-width="2.6"/>` +
-          `<polyline points="26,-47 4,0 26,47" fill="none" stroke="${light}" stroke-width="2.2"/>` +
-          `<polygon points="68,0 44,-8 44,8" fill="${light}"/>`;
-      } else if (skill === 'sniper') {
-        weaponSvg =
-          `<polygon points="14,-12 78,-6 78,-2 14,-3" fill="${dark}" stroke="${main}" stroke-width="2.2"/>` +
-          `<polygon points="14,12 78,6 78,2 14,3" fill="${dark}" stroke="${main}" stroke-width="2.2"/>` +
-          `<line x1="22" y1="0" x2="76" y2="0" stroke="${light}" stroke-width="3"/>` +
-          `<polygon points="-8,-24 -46,-48 -36,-18" fill="${main}" opacity="0.9"/>` +
-          `<polygon points="-8,24 -46,48 -36,18" fill="${main}" opacity="0.9"/>`;
-      } else if (skill === 'shield') {
-        weaponSvg =
-          `<polygon points="22,-20 8,-56 -32,-50 -46,-22" fill="${dark}" stroke="${main}" stroke-width="3"/>` +
-          `<polygon points="22,20 8,56 -32,50 -46,22" fill="${dark}" stroke="${main}" stroke-width="3"/>` +
-          `<path d="M 38 -36 A 48 48 0 0 1 38 36" fill="none" stroke="${light}" stroke-width="4.5" stroke-linecap="round"/>`;
-      } else if (skill === 'pulse') {
-        weaponSvg =
-          `<polygon points="16,-24 46,-40 16,-48 -32,-38 -20,-18" fill="${dark}" stroke="${main}" stroke-width="2.6"/>` +
-          `<polygon points="16,24 46,40 16,48 -32,38 -20,18" fill="${dark}" stroke="${main}" stroke-width="2.6"/>` +
-          `<circle cx="-38" cy="0" r="11" fill="none" stroke="${light}" stroke-width="3"/>`;
-      } else if (skill === 'ghost') {
-        weaponSvg =
-          `<polygon points="44,-16 8,-52 -56,-44 -22,-22" fill="${light}" stroke="${main}" stroke-width="2.4"/>` +
-          `<polygon points="44,16 8,52 -56,44 -22,22" fill="${light}" stroke="${main}" stroke-width="2.4"/>` +
-          `<polygon points="68,0 28,-14 28,14" fill="${light}"/>`;
-      } else if (skill === 'decoy') {
-        weaponSvg =
-          `<polygon points="38,-14 0,-48 -58,-34 -24,-18" fill="${dark}" stroke="${light}" stroke-width="2.2" stroke-dasharray="5 3"/>` +
-          `<polygon points="38,14 0,48 -58,34 -24,18" fill="${dark}" stroke="${light}" stroke-width="2.2" stroke-dasharray="5 3"/>` +
-          `<polygon points="64,0 32,-10 32,10" fill="${light}"/>`;
-      } else if (skill === 'frost') {
-        weaponSvg =
-          `<polygon points="18,-42 -6,-58 -44,-38 -16,-28" fill="${light}" stroke="${main}" stroke-width="2.4"/>` +
-          `<polygon points="18,42 -6,58 -44,38 -16,28" fill="${light}" stroke="${main}" stroke-width="2.4"/>` +
-          `<polygon points="64,0 44,-12 36,0 44,12" fill="#ffffff" stroke="${main}" stroke-width="2.2"/>`;
-      } else if (skill === 'blaze') {
-        weaponSvg =
-          `<circle cx="10" cy="-42" r="12" fill="${dark}" stroke="${main}" stroke-width="2.6"/>` +
-          `<circle cx="10" cy="42" r="12" fill="${dark}" stroke="${main}" stroke-width="2.6"/>` +
-          `<circle cx="10" cy="-42" r="5" fill="#fde047"/>` +
-          `<circle cx="10" cy="42" r="5" fill="#fde047"/>` +
-          `<polygon points="66,0 42,-11 38,0 42,11" fill="#fef08a" stroke="${main}" stroke-width="2"/>`;
-      } else if (skill === 'frenzy') {
-        weaponSvg =
-          `<polyline points="-18,-36 16,-48 34,-28" fill="none" stroke="${light}" stroke-width="4"/>` +
-          `<polyline points="-18,36 16,48 34,28" fill="none" stroke="${light}" stroke-width="4"/>` +
-          `<polygon points="56,0 30,-16 24,0 30,16" fill="${main}" stroke="${light}" stroke-width="2"/>`;
-      } else {
-        weaponSvg =
-          `<path d="M -6 -50 A 50 50 0 1 0 -6 50" fill="none" stroke="${light}" stroke-width="3.8" stroke-linecap="round"/>` +
-          `<circle cx="12" cy="-42" r="11" fill="${main}" stroke="${light}" stroke-width="2.2"/>` +
-          `<circle cx="12" cy="42" r="11" fill="${main}" stroke="${light}" stroke-width="2.2"/>`;
-      }
-
       const hullPoints = role === 'warrior'
         ? '48,-14 48,14 22,38 -28,37 -44,18 -44,-18 -28,-37 22,-38'
         : role === 'assassin'
           ? '54,0 12,-32 -42,-24 -28,0 -42,24 12,32'
           : '52,0 20,-34 -28,-32 -42,0 -28,32 20,34';
 
-      scalesG.innerHTML =
-        `<g transform="translate(200, 120) rotate(-18)">` +
-        `<polygon points="-32,-26 -68,-52 -54,-20" fill="${main}" fill-opacity="0.45" stroke="${light}" stroke-width="1.4"/>` +
-        `<polygon points="-32,26 -68,52 -54,20" fill="${main}" fill-opacity="0.45" stroke="${light}" stroke-width="1.4"/>` +
-        weaponSvg +
-        `<polygon points="${hullPoints}" fill="url(#hero-body)" stroke="${light}" stroke-width="2.6" stroke-linejoin="round"/>` +
-        `<polygon points="30,0 6,-20 -22,-16 -27,0 -22,16 6,20" fill="#09101f"/>` +
-        `<polyline points="8,-14 24,0 8,14" fill="none" stroke="${visor}" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>` +
-        `<circle cx="-8" cy="0" r="7" fill="#ffffff" stroke="${light}" stroke-width="2"/>` +
-        `</g>`;
+      const group = this._svgEl('g', { transform: 'translate(200, 120) rotate(-18)' }, [
+        this._svgEl('polygon', { points: '-32,-26 -68,-52 -54,-20', fill: main, 'fill-opacity': 0.45, stroke: light, 'stroke-width': 1.4 }),
+        this._svgEl('polygon', { points: '-32,26 -68,52 -54,20', fill: main, 'fill-opacity': 0.45, stroke: light, 'stroke-width': 1.4 }),
+        ...this._buildWeaponSvgNodes(skill, main, light, dark),
+        this._svgEl('polygon', { points: hullPoints, fill: 'url(#hero-body)', stroke: light, 'stroke-width': 2.6, 'stroke-linejoin': 'round' }),
+        this._svgEl('polygon', { points: '30,0 6,-20 -22,-16 -27,0 -22,16 6,20', fill: '#09101f' }),
+        this._svgEl('polyline', { points: '8,-14 24,0 8,14', fill: 'none', stroke: visor, 'stroke-width': 4, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }),
+        this._svgEl('circle', { cx: -8, cy: 0, r: 7, fill: '#ffffff', stroke: light, 'stroke-width': 2 }),
+      ]);
+      if (group && typeof scalesG.replaceChildren === 'function') {
+        scalesG.replaceChildren(group);
+      } else if (typeof scalesG.replaceChildren === 'function') {
+        scalesG.replaceChildren();
+      } else {
+        scalesG.textContent = '';
+      }
     }
 
     const headG = this._el('hero-head-group');
-    if (headG) headG.innerHTML = '';
+    if (headG) {
+      if (typeof headG.replaceChildren === 'function') headG.replaceChildren();
+      else headG.textContent = '';
+    }
 
     const fxG = this._el('hero-class-fx');
     if (fxG) {
-      let svg = '';
-      if (skill === 'sniper') {
-        svg = `<line x1="264" y1="98" x2="346" y2="70" stroke="${light}" stroke-width="2.4" stroke-dasharray="9 5"/><circle cx="322" cy="78" r="14" fill="none" stroke="${main}" stroke-width="1.8"/><circle cx="322" cy="78" r="3.5" fill="${light}"/>`;
-      } else if (skill === 'barrage') {
-        svg = `<g stroke="${light}" stroke-width="2.2" stroke-linecap="round"><line x1="264" y1="86" x2="334" y2="62"/><line x1="268" y1="100" x2="344" y2="90"/><line x1="264" y1="116" x2="336" y2="122"/></g>`;
-      } else if (skill === 'frost') {
-        svg = `<circle cx="200" cy="120" r="88" fill="none" stroke="${light}" stroke-width="1.5" stroke-dasharray="6 8" opacity="0.55"/>`;
-      } else if (skill === 'blaze') {
-        svg = `<circle cx="116" cy="166" r="11" fill="${main}" fill-opacity="0.65" stroke="${light}" stroke-width="1.8"/><circle cx="304" cy="156" r="12" fill="${main}" fill-opacity="0.7" stroke="#fde047" stroke-width="1.8"/>`;
-      } else if (skill === 'shield') {
-        svg = `<polygon points="200,32 276,76 276,164 200,208 124,164 124,76" fill="none" stroke="${light}" stroke-width="2.0" opacity="0.62"/>`;
-      } else if (skill === 'pulse') {
-        svg = `<circle cx="200" cy="120" r="86" fill="none" stroke="${main}" stroke-width="2.2" opacity="0.55"/>`;
-      } else if (skill === 'ghost') {
-        svg = `<path d="M98 158 Q144 106 184 126" fill="none" stroke="${light}" stroke-width="7" stroke-linecap="round" opacity="0.28"/>`;
-      } else if (skill === 'decoy') {
-        svg = `<polygon points="304,96 292,84 274,88 280,96 274,104 292,108" fill="${main}" fill-opacity="0.4" stroke="${light}" stroke-dasharray="4 3" stroke-width="1.5"/>`;
-      } else if (skill === 'frenzy') {
-        svg = `<g stroke="${light}" stroke-width="2.4" fill="none" stroke-linecap="round"><polyline points="282,88 298,96 282,104"/><polyline points="302,88 318,96 302,104"/></g>`;
+      const nodes = this._buildFxSvgNodes(skill, main, light).filter(Boolean);
+      if (typeof fxG.replaceChildren === 'function') {
+        fxG.replaceChildren(...nodes);
       } else {
-        svg = `<circle cx="200" cy="120" r="90" fill="none" stroke="${main}" stroke-width="2" stroke-dasharray="10 6" opacity="0.65"/>`;
+        fxG.textContent = '';
       }
-      fxG.innerHTML = svg;
     }
   }
 }

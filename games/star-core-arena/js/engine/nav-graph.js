@@ -6,11 +6,12 @@ import {
 } from '../core/constants.js';
 import {
   clamp,
-  closestPointOnSegment,
   lineBlockedByWalls,
   normalizeAngle,
   pointToSegmentDistSq,
 } from '../core/math.js';
+
+const _singleObsScratch = [null];
 
 const GRAPH_CACHE = new WeakMap();
 const TACTICAL_ANCHORS = Object.freeze([
@@ -180,12 +181,14 @@ function computeBlockingWallDist(hx, hy, tx, ty, obstacles) {
     const y1 = Number.isFinite(obs.y1) ? obs.y1 : obs.y;
     const x2 = Number.isFinite(obs.x2) ? obs.x2 : obs.x;
     const y2 = Number.isFinite(obs.y2) ? obs.y2 : obs.y;
-    if (lineBlockedByWalls(hx, hy, tx, ty, [obs], HEAD_R + 4)) {
-      const cp = closestPointOnSegment(hx, hy, x1, y1, x2, y2);
-      const surfaceDist = Math.max(0, Math.sqrt(cp.distSq) - (obs.r || 32));
+    _singleObsScratch[0] = obs;
+    if (lineBlockedByWalls(hx, hy, tx, ty, _singleObsScratch, HEAD_R + 4)) {
+      const distSq = pointToSegmentDistSq(hx, hy, x1, y1, x2, y2);
+      const surfaceDist = Math.max(0, Math.sqrt(distSq) - (obs.r || 32));
       if (surfaceDist < minWallDist) minWallDist = surfaceDist;
     }
   }
+  _singleObsScratch[0] = null;
   return Number.isFinite(minWallDist) ? minWallDist : Math.hypot(tx - hx, ty - hy);
 }
 

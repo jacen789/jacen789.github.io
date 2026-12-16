@@ -5,9 +5,7 @@ import {
   drawAfterimages,
   drawCastFlares,
   drawDecoySnake,
-  drawNameplate,
   drawSnake,
-  roundRectPath,
 } from './entities.js';
 import {
   drawArenaBounds,
@@ -162,18 +160,6 @@ export class GameRenderer {
     }
   }
 
-  roundRectPath(ctx, x, y, w, h, r) {
-    roundRectPath(ctx, x, y, w, h, r);
-  }
-
-  getRelationPalette(skin, relation) {
-    return this.sprites.getRelationPalette(skin, relation);
-  }
-
-  drawNameplate(ctx, x, y, opts) {
-    return drawNameplate(ctx, x, y, opts);
-  }
-
   _drawTileLayer(ctx, tile, tileSize, factor, camX, camY) {
     if (!tile) return;
     const ox = -((((camX * factor) % tileSize) + tileSize) % tileSize);
@@ -244,14 +230,14 @@ export class GameRenderer {
     drawBushes(ctx, world.bushes, elapsed, inView, local, world);
     drawStructures(ctx, world.structures, myTeam, elapsed, inView, world, local);
     drawNeutrals(ctx, world.neutrals, elapsed, inView);
-    if (world.obstacles?.length) drawObstacles(ctx, world.obstacles, elapsed, inView);
+    if (world.obstacles?.length) drawObstacles(ctx, world.obstacles, elapsed, inView, this.sprites);
     if (world.energyOrbs?.length) drawEnergyOrbs(ctx, world.energyOrbs, elapsed, inView);
     if (world.barrageArrows?.length) drawBarrageArrows(ctx, world.barrageArrows, inView, elapsed);
     if (world.meteorEvent) drawMeteorEvent(ctx, world.meteorEvent, elapsed, world, myTeam);
     if (world.pendingSpawns?.length) drawPendingSpawns(ctx, world.pendingSpawns, elapsed, inView);
     drawAimGuides(ctx, world, local, this._skillAim);
     if (world.blazeZones?.length) drawBlazeZones(ctx, world.blazeZones, world, myTeam, inView, this.sprites, elapsed);
-    if (world.afterimages?.length) drawAfterimages(ctx, world.afterimages, this.sprites, inView);
+    if (world.afterimages?.length) drawAfterimages(ctx, world.afterimages, this.sprites, inView, myTeam);
 
     // Draw all other alive heroes first, then local alive hero on top
     for (const sn of world.snakes || []) {

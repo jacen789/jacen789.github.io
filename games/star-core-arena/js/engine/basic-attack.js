@@ -191,6 +191,7 @@ export function performBasicAttack(world, caster, aimAngle = null) {
       const reach = hitRange + (s.r || 36);
       if (dx * dx + dy * dy > reach * reach) continue;
       if (Math.abs(normalizeAngle(Math.atan2(dy, dx) - ang)) > halfArc + 0.26) continue;
+      if (!wallPierce && lineBlockedByWalls(caster.x, caster.y, s.x, s.y, obsList)) continue;
       hitAny = true;
       damageStructure(world, s, dmg, caster.id, { ownerTeam: team });
       world.spawnBurst(s.x, s.y, color, empowered ? 6 : 3, 1, { shape: 'spark' });
@@ -204,6 +205,7 @@ export function performBasicAttack(world, caster, aimAngle = null) {
       const reach = hitRange + (camp.r || 28);
       if (dx * dx + dy * dy > reach * reach) continue;
       if (Math.abs(normalizeAngle(Math.atan2(dy, dx) - ang)) > halfArc + 0.24) continue;
+      if (!wallPierce && lineBlockedByWalls(caster.x, caster.y, camp.x, camp.y, obsList)) continue;
       hitAny = true;
       damageNeutral(world, camp, dmg, caster.id, { ownerTeam: team });
       world.spawnBurst(camp.x, camp.y, color, empowered ? 6 : 3, 1, { shape: 'spark' });
@@ -216,6 +218,7 @@ export function performBasicAttack(world, caster, aimAngle = null) {
       const dx = dc.x - caster.x;
       const dy = dc.y - caster.y;
       if (dx * dx + dy * dy <= hitRange2 && Math.abs(normalizeAngle(Math.atan2(dy, dx) - ang)) <= halfArc + 0.15) {
+        if (!wallPierce && lineBlockedByWalls(caster.x, caster.y, dc.x, dc.y, obsList)) continue;
         world.destroyDecoy(di, color);
       }
     }

@@ -1,0 +1,287 @@
+import {
+  ARENA_FOUNTAINS,
+  HEAD_R,
+  SKILL_CONFIG,
+} from '../core/constants.js';
+import { clamp } from '../core/math.js';
+import { isSnakeIntangible } from '../core/skill-targeting.js';
+import { getSnakeLength, getSnakeTier } from './unit.js';
+
+export function isAllyTeam(aTeam, bTeam) {
+  return aTeam !== undefined && bTeam !== undefined && aTeam === bTeam;
+}
+
+export function createThreatScratch() {
+  return {
+    enemies: [],
+    allies: [],
+    headPreds: [],
+    bodySegs: [],
+    decoySegs: [],
+    mineZones: [],
+    frostZones: [],
+    arrows: [],
+    sniperRays: [],
+    bossAoes: [],
+    fountainHazards: [],
+    structureHazards: [],
+    meteor: null,
+  };
+}
+
+export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
+  const selfTeam = self.team;
+  const selfId = self.id;
+  const enemies = out.enemies; enemies.length = 0;
+  const allies = out.allies; allies.length = 0;
+  const headPreds = out.headPreds; headPreds.length = 0;
+  const bodySegs = out.bodySegs; bodySegs.length = 0;
+  const decoySegs = out.decoySegs; decoySegs.length = 0;
+  const mineZones = out.mineZones; mineZones.length = 0;
+  const frostZones = out.frostZones; frostZones.length = 0;
+  const arrows = out.arrows; arrows.length = 0;
+  const sniperRays = out.sniperRays; sniperRays.length = 0;
+  const bossAoes = out.bossAoes; bossAoes.length = 0;
+  const fountainHazards = out.fountainHazards; fountainHazards.length = 0;
+  const structureHazards = out.structureHazards; structureHazards.length = 0;
+  out.meteor = null;
+
+  const snakeList = snapshot.snakes || snapshot.enemies || snapshot.ghosts || [];
+
+  const pushSnake = (sn, isLegacyPlayerHead = false) => {
+    if (!sn || sn.dead) return;
+    const snX = isLegacyPlayerHead ? sn.head.x : sn.x;
+    const snY = isLegacyPlayerHead ? sn.head.y : sn.y;
+    const snA = isLegacyPlayerHead ? (sn.headAngle ?? sn.angle ?? 0) : (sn.angle ?? 0);
+    const snTeam = sn.team;
+    if (selfId !== undefined && sn.id === selfId) return;
+
+    const dHead = Math.hypot(snX - hx, snY - hy);
+    const maxHp = sn.maxHp || 100;
+    const hpPct = Number.isFinite(sn.hp) ? clamp(sn.hp / Math.max(1, maxHp), 0, 1) : 1;
+
+    if (isAllyTeam(selfTeam, snTeam)) {
+      allies.push({
+        id: sn.id,
+        x: snX,
+        y: snY,
+        angle: snA,
+        dist: dHead,
+        hpPct,
+        len: getSnakeLength(sn),
+        shield: (sn.shieldTimer || 0) > 0,
+        frosted: (sn.voltStunTimer || 0) > 0,
+      });
+      return;
+    }
+
+    if (snapshot.isSnakeStealthedFrom?.(sn, selfTeam) && dHead > 180) {
+      return;
+    }
+
+    const intangible = isSnakeIntangible(sn);
+    const len = getSnakeLength(sn);
+    const knownSpd = Number.isFinite(sn.lastSpeed) ? sn.lastSpeed : null;
+    const recFrosted = (sn.voltStunTimer || 0) > 0 || (sn.pulsePushTime || 0) > 0;
+    const recFrenzy = (sn.frenzyTimer || 0) > 0;
+    const estSpeed = knownSpd !== null && knownSpd < 10 ? 0 : (recFrosted ? 160 : recFrenzy ? 300 : 250);
+    const rec = {
+      id: sn.id,
+      x: snX,
+      y: snY,
+      angle: snA,
+      dirX: Number.isFinite(sn.dirX) ? sn.dirX : Math.cos(snA),
+      dirY: Number.isFinite(sn.dirY) ? sn.dirY : Math.sin(snA),
+      dist: dHead,
+      len,
+      hpPct,
+      intangible,
+      shield: (sn.shieldTimer || 0) > 0,
+      frenzy: recFrenzy,
+      frost: (sn.frostTimer || 0) > 0,
+      frosted: recFrosted,
+      speed: knownSpd !== null ? knownSpd : estSpeed,
+      body: sn.body || [],
+    };
+    enemies.push(rec);
+
+    if (!intangible) {
+      if (dHead < maxRange + 140) {
+        const ca = Math.cos(snA);
+        const sa = Math.sin(snA);
+        headPreds.push({
+          x: snX,
+          y: snY,
+          px1: snX + ca * estSpeed * 0.24,
+          py1: snY + sa * estSpeed * 0.24,
+          px2: snX + ca * estSpeed * 0.48,
+          py2: snY + sa * estSpeed * 0.48,
+          dangerous: !rec.shield && !rec.frosted,
+        });
+      }
+      if (sn._minX === undefined || (sn._maxX >= hx - maxRange && sn._minX <= hx + maxRange && sn._maxY >= hy - maxRange && sn._minY <= hy + maxRange)) {
+        const body = rec.body;
+        const bLen = body.length;
+        const stride = bLen > 36 ? 2 : 1;
+        for (let b = 0; b < bLen; b += stride) {
+          const seg = body[b];
+          if (Math.abs(seg.x - hx) <= maxRange && Math.abs(seg.y - hy) <= maxRange) {
+            bodySegs.push(seg);
+          }
+        }
+      }
+    }
+
+    if (rec.frost && dHead < maxRange + 420) {
+      const tier = getSnakeTier(sn);
+      const fR = sn.frostRadius || Math.round(SKILL_CONFIG.frostRadius * tier.scale);
+      frostZones.push({ x: snX, y: snY, r: fR });
+    }
+  };
+
+  if (snapshot.playerHead && selfId !== 'player') {
+    pushSnake(snapshot.playerHead, true);
+  }
+  for (let i = 0; i < snakeList.length; i++) {
+    pushSnake(snakeList[i], false);
+  }
+
+  allies.sort((a, b) => (a.hpPct - b.hpPct) * 260 + (a.dist - b.dist));
+
+  for (let i = 0; i < (ARENA_FOUNTAINS || []).length; i++) {
+    const f = ARENA_FOUNTAINS[i];
+    if (f && f.team !== selfTeam) {
+      fountainHazards.push({ x: f.x, y: f.y, r: (f.r ?? 140) + 52 });
+    }
+  }
+
+  const hpRatio = Number.isFinite(self.hp) ? clamp(self.hp / Math.max(1, self.maxHp || 100), 0, 1) : 1;
+  const structs = snapshot.structures || [];
+  for (let i = 0; i < structs.length; i++) {
+    const st = structs[i];
+    if (!st || st.destroyed) continue;
+    const bodyR = (st.r || 36) + HEAD_R + 10;
+    let laserDanger = false;
+    if (st.team !== selfTeam) {
+      const allyTanking = allies.some((a) => Math.hypot(a.x - st.x, a.y - st.y) <= (st.attackRange || 280));
+      const lockedSelf = st.lockedTargetId === self.id;
+      const heatDanger = lockedSelf && ((st.targetHeatStacks || 0) >= 1 || hpRatio < 0.58);
+      laserDanger = heatDanger || (!allyTanking && hpRatio < 0.48);
+    }
+    structureHazards.push({
+      x: st.x,
+      y: st.y,
+      bodyR,
+      laserR: laserDanger ? (st.attackRange || 280) : 0,
+    });
+  }
+
+  const neutrals = snapshot.neutrals || [];
+  for (let i = 0; i < neutrals.length; i++) {
+    const camp = neutrals[i];
+    if (!camp || !camp.alive || !(camp.aoeWindup > 0)) continue;
+    bossAoes.push({
+      x: camp.x,
+      y: camp.y,
+      r: (camp.aoeRadius || 185) + HEAD_R + 16,
+    });
+  }
+
+  const decoys = snapshot.decoys || [];
+  for (let i = 0; i < decoys.length; i++) {
+    const dc = decoys[i];
+    if (selfId !== undefined && dc.owner === selfId) continue;
+    if (isAllyTeam(selfTeam, dc.team)) continue;
+    if (Math.abs(dc.x - hx) <= maxRange && Math.abs(dc.y - hy) <= maxRange) {
+      decoySegs.push({ x: dc.x, y: dc.y });
+    }
+    const dBody = dc.body || [];
+    for (let b = 0; b < dBody.length; b++) {
+      const ds = dBody[b];
+      if (Math.abs(ds.x - hx) <= maxRange && Math.abs(ds.y - hy) <= maxRange) {
+        decoySegs.push(ds);
+      }
+    }
+  }
+
+  const zones = snapshot.blazeZones || [];
+  const armTime = SKILL_CONFIG.blazeArmTime || 0.25;
+  for (let i = 0; i < zones.length; i++) {
+    const z = zones[i];
+    if (selfId !== undefined && z.owner === selfId) continue;
+    if (isAllyTeam(selfTeam, z.ownerTeam)) continue;
+    const r = z.r || 96;
+    if (Math.abs(z.x - hx) <= maxRange + r && Math.abs(z.y - hy) <= maxRange + r) {
+      const maxFuse = z.maxFuse || SKILL_CONFIG.blazeFuse || 1.1;
+      const remaining = z.fuse ?? 1;
+      const armedAge = maxFuse - remaining;
+      mineZones.push({
+        x: z.x,
+        y: z.y,
+        r,
+        urgent: remaining <= 0.65 || armedAge >= armTime,
+      });
+    }
+  }
+
+  const rawArrows = snapshot.barrageArrows || [];
+  for (let i = 0; i < rawArrows.length; i++) {
+    const ar = rawArrows[i];
+    if (selfId !== undefined && ar.owner === selfId) continue;
+    if (isAllyTeam(selfTeam, ar.ownerTeam)) continue;
+    if (Math.abs(ar.x - hx) > maxRange + 260 || Math.abs(ar.y - hy) > maxRange + 260) continue;
+    const speed = ar.speed || SKILL_CONFIG.barrageSpeed || 740;
+    const vx = Number.isFinite(ar.vx) ? ar.vx : (ar.dirX ?? Math.cos(ar.angle || 0)) * speed;
+    const vy = Number.isFinite(ar.vy) ? ar.vy : (ar.dirY ?? Math.sin(ar.angle || 0)) * speed;
+    const arRadius = ar.radius || ar.r || SKILL_CONFIG.barrageRadius || 11;
+    arrows.push({
+      x: ar.x,
+      y: ar.y,
+      nx1: ar.x + vx * 0.16,
+      ny1: ar.y + vy * 0.16,
+      nx2: ar.x + vx * 0.34,
+      ny2: ar.y + vy * 0.34,
+      r: arRadius + HEAD_R + 18,
+    });
+  }
+
+  const rawBeams = snapshot.sniperBeams || [];
+  const lockTail = SKILL_CONFIG.sniperLockTail || 0.18;
+  for (let i = 0; i < rawBeams.length; i++) {
+    const bm = rawBeams[i];
+    if (selfId !== undefined && bm.owner === selfId) continue;
+    if (isAllyTeam(selfTeam, bm.ownerTeam)) continue;
+    const x1 = bm.x1 ?? bm.x ?? 0;
+    const y1 = bm.y1 ?? bm.y ?? 0;
+    const range = bm.range || 760;
+    const ang = bm.angle ?? 0;
+    const x2 = bm.x2 ?? (x1 + Math.cos(ang) * range);
+    const y2 = bm.y2 ?? (y1 + Math.sin(ang) * range);
+    const pad = range + maxRange;
+    if (Math.abs(x1 - hx) <= pad && Math.abs(y1 - hy) <= pad) {
+      const isLockedOrFiring = Boolean(bm.fired) || (bm.windup > 0 && bm.windup <= lockTail) || Boolean(bm.locked) || (bm.flash || 0) > 0;
+      const isAiming = !bm.fired && (bm.windup || 0) > 0;
+      sniperRays.push({
+        x1,
+        y1,
+        x2,
+        y2,
+        w: (bm.width || 16) + HEAD_R + 24,
+        active: isLockedOrFiring || isAiming,
+        locked: isLockedOrFiring,
+      });
+    }
+  }
+
+  const me = snapshot.meteorEvent;
+  if (me) {
+    out.meteor = {
+      x: me.x,
+      y: me.y,
+      r: me.r || 115,
+      timer: me.timer || 1,
+    };
+  }
+
+  return out;
+}

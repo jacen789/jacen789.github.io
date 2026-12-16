@@ -1,4 +1,5 @@
 import {
+  CORE_MODULES,
   DEFAULT_HERO_SKIN,
   DUEL_EMOTES,
   HERO_ROSTER,
@@ -19,6 +20,11 @@ import {
 } from './codec.js';
 import { cleanName } from './room-view.js';
 import { computeHostScore } from './transport.js';
+
+function cleanCoreMod(raw) {
+  const modCount = CORE_MODULES?.length || 3;
+  return Number.isInteger(raw) && raw >= 0 && raw < modCount ? raw : 0;
+}
 
 export function handleNetMessage(ctrl, m) {
   if (!m || typeof m !== 'object') return;
@@ -42,6 +48,7 @@ export function handleNetMessage(ctrl, m) {
         name: cleanName(ctrl.localProfile.name, `玩家 ${ctrl.localId + 1}`),
         color: ctrl.localProfile.color ?? (ctrl.localId % HERO_ROSTER.length),
         team: ctrl.localProfile.team === TEAM_RED ? TEAM_RED : TEAM_BLUE,
+        coreMod: cleanCoreMod(ctrl.localProfile.coreMod),
       };
     }
     const firstConnect = !ctrl.connected;
@@ -147,6 +154,7 @@ export function handleNetMessage(ctrl, m) {
   }
 
   if (m.type === 'profile' && typeof m.name === 'string' && Number.isInteger(m.color) && m.color >= 0 && m.color < HERO_ROSTER.length) {
+    const mod = cleanCoreMod(m.coreMod);
     if (ctrl.host) {
       const p = ctrl.players.find((x) => x.id === fromId);
       const cl = ctrl.transport.clients.get(fromId);
@@ -165,8 +173,9 @@ export function handleNetMessage(ctrl, m) {
         p.name = nextName;
         p.team = targetTeam;
         p.color = heroIdx;
+        p.coreMod = mod;
       } else {
-        ctrl.players.push({ id: fromId, name: nextName, team: targetTeam, color: heroIdx, ready: false, isHost: false });
+        ctrl.players.push({ id: fromId, name: nextName, team: targetTeam, color: heroIdx, coreMod: mod, ready: false, isHost: false });
       }
       if (switched && cl) {
         const hero = HERO_ROSTER[heroIdx] || DEFAULT_HERO_SKIN;
@@ -179,6 +188,7 @@ export function handleNetMessage(ctrl, m) {
         name: cleanName(m.name, otherId === 0 ? '玩家 1' : `玩家 ${otherId + 1}`),
         color: m.color,
         team: m.team ?? (1 - ctrl.localProfile.team),
+        coreMod: mod,
       };
       if (typeof m.coop === 'boolean') {
         ctrl.duelCoop = m.coop;
@@ -248,6 +258,7 @@ export function handleNetMessage(ctrl, m) {
       const prevReady = new Map((ctrl.players || []).map((p) => [p.id, Boolean(p.ready)]));
       ctrl.players = m.players.map((pr) => ({
         ...pr,
+        coreMod: cleanCoreMod(pr.coreMod),
         ready: Boolean(pr.ready || prevReady.get(pr.id)),
       }));
       ctrl._syncLegacyArraysFromPlayers();
@@ -279,6 +290,7 @@ export function handleNetMessage(ctrl, m) {
         id: pr.id,
         name: cleanName(pr.name, `玩家 ${pr.id + 1}`),
         color: Number.isInteger(pr.color) ? pr.color : 0,
+        coreMod: cleanCoreMod(pr.coreMod),
         team: pr.team === TEAM_RED ? TEAM_RED : TEAM_BLUE,
         ready: Boolean(pr.ready),
         isHost: Boolean(pr.isHost),
@@ -287,6 +299,7 @@ export function handleNetMessage(ctrl, m) {
       if (me) {
         ctrl.localProfile.color = me.color;
         ctrl.localProfile.team = me.team;
+        ctrl.localProfile.coreMod = me.coreMod;
         ctrl.refreshSwatches();
       }
       ctrl._syncLegacyArraysFromPlayers();
@@ -346,6 +359,10 @@ export function handleNetMessage(ctrl, m) {
       rival.input.angle = m.angle;
       rival.input.moveThrottle = num(m.move) ? clamp(m.move, 0, 1) : 0;
       rival.input.attackHeld = Boolean(m.attack);
+      const atkAim = num(m.attackAim) && Math.abs(m.attackAim) <= Math.PI * 2 ? m.attackAim : null;
+      if (atkAim !== null) {
+        rival.input.attackAimAngle = atkAim;
+      }
       if (typeof m.aiAuto === 'boolean') {
         rival.aiAuto = ctrl.roomRules?.allowAI === false ? false : m.aiAuto;
       }
@@ -356,18 +373,21 @@ export function handleNetMessage(ctrl, m) {
       const aim = num(m.aim) && Math.abs(m.aim) <= Math.PI * 2 ? m.aim : null;
       if (m.phase > rPhase) {
         rival.input.fQueued = true;
+        rival.input.fAimAngle = aim;
         rival.input.aimAngle = aim;
         if (cl) cl.remotePhase = m.phase;
         else ctrl.remotePhase = m.phase;
       }
       if (Number.isSafeInteger(m.s1) && m.s1 > rS1) {
         rival.input.s1Queued = true;
+        rival.input.s1AimAngle = aim;
         rival.input.aimAngle = aim;
         if (cl) cl.remoteS1 = m.s1;
         else ctrl.remoteS1 = m.s1;
       }
       if (Number.isSafeInteger(m.s2) && m.s2 > rS2) {
         rival.input.s2Queued = true;
+        rival.input.s2AimAngle = aim;
         rival.input.aimAngle = aim;
         if (cl) cl.remoteS2 = m.s2;
         else ctrl.remoteS2 = m.s2;

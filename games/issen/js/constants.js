@@ -88,7 +88,7 @@ export const BLESSINGS = Object.freeze([
     id: 'iaijutsu',
     name: '明镜居合',
     seal: '居',
-    desc: '凝时蓄力 ≥0.30s 触发重斩：剑路加倍、穿透铁甲正盾且伤害 ×2',
+    desc: '凝时蓄力 ≥0.30s 触发重斩：剑路加宽、穿透正盾且伤害 ×2（二阶缩短至 0.22s 并增至 2.6×）',
     maxStacks: 2,
   }),
   Object.freeze({
@@ -137,7 +137,7 @@ export const BLESSINGS = Object.freeze([
     id: 'bloodtempo',
     name: '血影疾风',
     seal: '风',
-    desc: '连斩 ≥3 时，敌军弹幕与突袭行动在 1.5 秒内额外缓滞 35%',
+    desc: '连斩 ≥3 时，敌军弹幕与行动在 1.5 秒内缓滞 35%（二阶延至 2.2 秒并缓滞 50%）',
     maxStacks: 2,
   }),
   Object.freeze({

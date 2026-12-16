@@ -10,11 +10,11 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" media="print" onload="this.media='all'" />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" media="print" onload="this.media='all'" />
   <noscript>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" />
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" />
   </noscript>
-  <link rel="stylesheet" href="./css/camera.css?v=5" />
+  <link rel="stylesheet" href="./css/camera.css?v=6" />
 </head>
 <body>
   <main class="cam-shell">
@@ -41,14 +41,14 @@
     <div class="cam-top">
       <a href="../index.html" class="cam-icon-btn" id="btn-back-portal" title="返回首页" aria-label="返回首页">←</a>
       <div class="cam-top-actions">
-        <button type="button" id="mirror-btn" class="cam-pill-btn btn-mirror" disabled title="切换非镜像真实视角 / 水平镜像 (M)">非镜像</button>
-        <button type="button" id="btn-grid" class="cam-pill-btn" title="切换构图网格 (G)">网格</button>
+        <button type="button" id="mirror-btn" class="cam-pill-btn btn-mirror" disabled aria-pressed="false" title="切换非镜像真实视角 / 水平镜像 (M)">非镜像</button>
+        <button type="button" id="btn-grid" class="cam-pill-btn" aria-pressed="false" title="切换构图网格 (G)">网格</button>
       </div>
     </div>
 
     <!-- Quiet Bottom Capsule -->
     <div class="cam-dock" role="toolbar" aria-label="相机控制">
-      <button type="button" class="cam-pill-btn cam-dock-look" id="btn-look" title="切换色彩风格">原彩</button>
+      <button type="button" class="cam-pill-btn cam-dock-look" id="btn-look" aria-pressed="false" title="切换色彩风格">原彩</button>
       <button type="button" id="main-btn" class="btn btn-main btn-circle" aria-label="启动或拍照">启动</button>
       <div class="cam-dock-end">
         <button type="button" class="cam-icon-btn" id="btn-flip" title="切换前置 / 后置镜头 (F)" aria-label="切换前后镜头">↻</button>
@@ -60,6 +60,6 @@
     <div id="flash" class="flash" aria-hidden="true"></div>
   </main>
 
-  <script type="module" src="./js/camera-app.js?v=5"></script>
+  <script type="module" src="./js/camera-app.js?v=6"></script>
 </body>
 </html>

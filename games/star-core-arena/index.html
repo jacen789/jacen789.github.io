@@ -2,8 +2,8 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="application-version" content="94" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="application-version" content="95" />
   <meta name="theme-color" content="#070c14" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -11,12 +11,12 @@
   <title>星核竞技场：5v5 峡谷攻防 — 对称广场 · 护塔推晶 · 泉水复活</title>
   <meta name="description" content="星核竞技场：5v5 对称方阵峡谷机甲竞技。10 位五大职业机甲英雄搭配战术星核模组与普攻三环，护卫中路守护塔、争夺蓝红 Buff 与暴君主宰，运用穿墙弹道与越墙位移攻陷敌方基地水晶夺胜。" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2338bdf8'/%3E%3Cstop offset='1' stop-color='%23e2a84b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%23070c14'/%3E%3Cpolygon points='32,8 52,20 52,44 32,56 12,44 12,20' fill='none' stroke='url(%23g)' stroke-width='4.5' stroke-linejoin='round'/%3E%3Cpolygon points='32,18 44,25 44,39 32,46 20,39 20,25' fill='%23101929' stroke='%23e2a84b' stroke-width='2.2'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%2338bdf8'/%3E%3C/svg%3E" type="image/svg+xml" />
-  <link rel="manifest" href="manifest.webmanifest?v=94" />
-  <link rel="stylesheet" href="css/tokens.css?v=94" />
-  <link rel="stylesheet" href="css/layout.css?v=94" />
-  <link rel="stylesheet" href="css/hud.css?v=94" />
-  <link rel="stylesheet" href="css/lobby.css?v=94" />
-  <link rel="stylesheet" href="css/multiplayer.css?v=94" />
+  <link rel="manifest" href="manifest.webmanifest?v=95" />
+  <link rel="stylesheet" href="css/tokens.css?v=95" />
+  <link rel="stylesheet" href="css/layout.css?v=95" />
+  <link rel="stylesheet" href="css/hud.css?v=95" />
+  <link rel="stylesheet" href="css/lobby.css?v=95" />
+  <link rel="stylesheet" href="css/multiplayer.css?v=95" />
 </head>
 <body>
   <div class="app-shell" data-state="menu">
@@ -158,7 +158,7 @@
                       </div>
 
                       <div id="hero-skill-orbs" class="hero-skill-orbs" role="tablist" aria-label="英雄普攻与三技能预览">
-                        <button type="button" class="hero-skill-orb is-aa" data-skill-slot="aa" role="tab" aria-selected="false">
+                        <button type="button" id="hero-orb-aa" class="hero-skill-orb is-aa" data-skill-slot="aa" role="tab" aria-selected="false" aria-controls="hero-kit-panel-aa" tabindex="-1">
                           <span class="skill-orb-ring">
                             <span class="skill-orb-icon" id="hero-orb-aa-icon">✦</span>
                             <span class="skill-orb-cd" id="hero-orb-aa-cd">0.68s</span>
@@ -166,26 +166,26 @@
                           <span class="skill-orb-slot">普攻 J</span>
                           <span class="skill-orb-name" id="hero-orb-aa-name">元素飞弹</span>
                         </button>
-                        <button type="button" class="hero-skill-orb active" data-skill-slot="0" role="tab" aria-selected="true">
+                        <button type="button" id="hero-orb-q" class="hero-skill-orb active" data-skill-slot="0" role="tab" aria-selected="true" aria-controls="hero-kit-panel-q" tabindex="0">
                           <span class="skill-orb-ring">
                             <span class="skill-orb-icon" id="hero-orb-q-icon">🧊</span>
-                            <span class="skill-orb-cd" id="hero-orb-q-cd">8.2s</span>
+                            <span class="skill-orb-cd" id="hero-orb-q-cd">6.4s</span>
                           </span>
                           <span class="skill-orb-slot">1技能 Q</span>
                           <span class="skill-orb-name" id="hero-orb-q-name">冰锥散射</span>
                         </button>
-                        <button type="button" class="hero-skill-orb" data-skill-slot="1" role="tab" aria-selected="false">
+                        <button type="button" id="hero-orb-e" class="hero-skill-orb" data-skill-slot="1" role="tab" aria-selected="false" aria-controls="hero-kit-panel-e" tabindex="-1">
                           <span class="skill-orb-ring">
                             <span class="skill-orb-icon" id="hero-orb-e-icon">💠</span>
-                            <span class="skill-orb-cd" id="hero-orb-e-cd">14.5s</span>
+                            <span class="skill-orb-cd" id="hero-orb-e-cd">11.5s</span>
                           </span>
                           <span class="skill-orb-slot">2技能 E</span>
                           <span class="skill-orb-name" id="hero-orb-e-name">寒冰新星</span>
                         </button>
-                        <button type="button" class="hero-skill-orb is-ult" data-skill-slot="2" role="tab" aria-selected="false">
+                        <button type="button" id="hero-orb-f" class="hero-skill-orb is-ult" data-skill-slot="2" role="tab" aria-selected="false" aria-controls="hero-kit-panel-f" tabindex="-1">
                           <span class="skill-orb-ring">
                             <span class="skill-orb-icon" id="hero-orb-f-icon">❄️</span>
-                            <span class="skill-orb-cd" id="hero-orb-f-cd">22.5s</span>
+                            <span class="skill-orb-cd" id="hero-orb-f-cd">21.0s</span>
                           </span>
                           <span class="skill-orb-slot">大招 F</span>
                           <span class="skill-orb-name" id="hero-orb-f-name">极寒领域</span>
@@ -193,19 +193,19 @@
                       </div>
 
                       <div class="hero-kit-list" data-active-slot="0">
-                        <div class="hero-kit-row" data-skill-slot="aa">
+                        <div id="hero-kit-panel-aa" class="hero-kit-row" data-skill-slot="aa" role="tabpanel" aria-labelledby="hero-orb-aa">
                           <div class="hero-kit-hdr"><strong id="hero-kit-aa-name">普攻</strong><span id="hero-kit-aa-tag" class="kit-tag">三环强化</span><span id="hero-kit-aa-meta" class="kit-meta"></span></div>
                           <span id="hero-kit-aa-desc"></span>
                         </div>
-                        <div class="hero-kit-row active" data-skill-slot="0">
+                        <div id="hero-kit-panel-q" class="hero-kit-row active" data-skill-slot="0" role="tabpanel" aria-labelledby="hero-orb-q">
                           <div class="hero-kit-hdr"><strong id="hero-kit-q-name">Q 1技能</strong><span id="hero-kit-q-tag" class="kit-tag"></span><span id="hero-kit-q-meta" class="kit-meta"></span></div>
                           <span id="hero-kit-q-desc"></span>
                         </div>
-                        <div class="hero-kit-row" data-skill-slot="1">
+                        <div id="hero-kit-panel-e" class="hero-kit-row" data-skill-slot="1" role="tabpanel" aria-labelledby="hero-orb-e">
                           <div class="hero-kit-hdr"><strong id="hero-kit-e-name">E 2技能</strong><span id="hero-kit-e-tag" class="kit-tag"></span><span id="hero-kit-e-meta" class="kit-meta"></span></div>
                           <span id="hero-kit-e-desc"></span>
                         </div>
-                        <div class="hero-kit-row" data-skill-slot="2">
+                        <div id="hero-kit-panel-f" class="hero-kit-row" data-skill-slot="2" role="tabpanel" aria-labelledby="hero-orb-f">
                           <div class="hero-kit-hdr"><strong id="hero-kit-f-name">F 终极技</strong><span id="hero-kit-f-tag" class="kit-tag"></span><span id="hero-kit-f-meta" class="kit-meta"></span></div>
                           <span id="hero-kit-f-desc"></span>
                         </div>
@@ -222,15 +222,15 @@
                       <div id="core-mod-bar" class="core-mod-bar" role="radiogroup" aria-label="战术星核模组">
                         <span class="core-mod-label">战术星核模组（全局生效）</span>
                         <div class="core-mod-btns">
-                          <button type="button" class="core-mod-btn active" data-mod="0" style="--mod-col:#f59e0b" aria-checked="true">
+                          <button type="button" class="core-mod-btn active" role="radio" data-mod="0" style="--mod-col:#f59e0b" aria-checked="true" tabindex="0">
                             <span class="core-mod-head">⚔️ 狂袭星核</span>
                             <span class="core-mod-desc">伤害 +10% · 击杀返CD</span>
                           </button>
-                          <button type="button" class="core-mod-btn" data-mod="1" style="--mod-col:#38bdf8" aria-checked="false">
+                          <button type="button" class="core-mod-btn" role="radio" data-mod="1" style="--mod-col:#38bdf8" aria-checked="false" tabindex="-1">
                             <span class="core-mod-head">🛡️ 磐石星核</span>
                             <span class="core-mod-desc">血量 +14% · 续航强护盾</span>
                           </button>
-                          <button type="button" class="core-mod-btn" data-mod="2" style="--mod-col:#22c55e" aria-checked="false">
+                          <button type="button" class="core-mod-btn" role="radio" data-mod="2" style="--mod-col:#22c55e" aria-checked="false" tabindex="-1">
                             <span class="core-mod-head">⚡ 超频星核</span>
                             <span class="core-mod-desc">移速 +8% · 冷却缩减 12%</span>
                           </button>
@@ -365,11 +365,11 @@
             </div>
 
             <!-- Game Over Overlay -->
-            <div id="overlay-gameover" class="overlay">
+            <div id="overlay-gameover" class="overlay" role="dialog" aria-modal="true" aria-labelledby="gameover-heading" aria-hidden="true">
               <div class="overlay-card compact">
                 <div class="badge" id="gameover-reason">5v5 峡谷结算</div>
                 <p class="panel-eyebrow">5v5 峡谷结算</p>
-                <h2>敌方基地水晶已毁！团队大捷。</h2>
+                <h2 id="gameover-heading">敌方基地水晶已毁！团队大捷。</h2>
                 <p id="go-team-summary" class="go-team-summary"></p>
                 <div class="summary-grid">
                   <div><span>阵营比分</span><strong id="go-score">🔵 0 : 0 🔴</strong></div>
@@ -388,11 +388,11 @@
             </div>
           </div>
 
-          <div id="overlay-career" class="overlay hidden" aria-hidden="true">
+          <div id="overlay-career" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="career-title" aria-hidden="true">
             <div class="career-card">
               <div class="career-card-hdr">
                 <div>
-                  <h2>🏆 生涯档案与成就</h2>
+                  <h2 id="career-title">🏆 生涯档案与成就</h2>
                   <p class="career-subtitle">纯本地保存 · 可导出离线迁移码跨设备备份</p>
                 </div>
                 <button id="btn-career-close" class="secondary-btn" type="button">关闭</button>
@@ -471,7 +471,7 @@
       <div class="mobile-side mobile-right" id="mobile-right">
         <div class="skill-arc-guide" aria-hidden="true"></div>
         <div class="skill-pad phase-pad recover-pad skill-slot-recover">
-          <button type="button" class="boost-btn phase-btn recover-btn" id="btn-recover" aria-label="恢复（H）：就绪" title="H 通用恢复：瞬回 +24 血并持续回血 3 秒，同时解除减速（18s 冷却）">
+          <button type="button" class="boost-btn phase-btn recover-btn" id="btn-recover" aria-label="恢复（H）：就绪" title="H 通用恢复：瞬回 +26 血并持续回血 3.5 秒，同时解除减速（20s 冷却）">
             <span class="skill-keycap keycap-recover" aria-hidden="true">H</span>
             <svg class="boost-ring-svg" viewBox="0 0 120 120" aria-hidden="true">
               <circle class="boost-ring-bg" cx="60" cy="60" r="52"></circle>
@@ -555,6 +555,6 @@
     </main>
   </div>
 
-  <script type="module" src="js/main.js?v=94"></script>
+  <script type="module" src="js/main.js?v=95"></script>
 </body>
 </html>

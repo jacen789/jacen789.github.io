@@ -202,6 +202,49 @@ export class SoundEngine {
     }
   }
 
+  pauseForHidden() {
+    this._hiddenPaused = true;
+    if (this._bgmTimer) {
+      clearInterval(this._bgmTimer);
+      this._bgmTimer = null;
+    }
+    if (this.ctx && typeof this.ctx.suspend === 'function' && this.ctx.state === 'running') {
+      try {
+        Promise.resolve(this.ctx.suspend()).catch(() => {});
+      } catch (_) {}
+    }
+  }
+
+  resumeFromHidden() {
+    if (!this._hiddenPaused) return;
+    this._hiddenPaused = false;
+    if (!this.ctx) return;
+    if (
+      typeof this.ctx.resume === 'function' &&
+      this.ctx.state === 'suspended' &&
+      (this.enabled || (this.bgmEnabled && this._bgmWanted))
+    ) {
+      try {
+        Promise.resolve(this.ctx.resume()).catch(() => {});
+      } catch (_) {}
+    }
+    if (this.bgmEnabled && this._bgmWanted && !this._bgmTimer) {
+      this._ensureGraph();
+      try {
+        const now = this.ctx.currentTime;
+        this._bgmGain.gain.cancelScheduledValues(now);
+        this._bgmGain.gain.setValueAtTime(Math.max(0.0001, this._bgmGain.gain.value), now);
+        this._bgmGain.gain.linearRampToValueAtTime(0.55, now + 0.18);
+      } catch (_) {}
+      this._bgmNextTime = this.ctx.currentTime + 0.05;
+      this._bgmTimer = setInterval(() => this._tickBGM(), 50);
+    }
+  }
+
+  _canPlaySfx() {
+    return Boolean(this.enabled && this.ctx && (!this.ctx.state || this.ctx.state === 'running'));
+  }
+
   _tickBGM() {
     if (!this._bgmWanted || !this.bgmEnabled || !this.ctx || !this._bgmFilter) return;
     if (this.ctx.state !== 'running') return;
@@ -321,25 +364,25 @@ export class SoundEngine {
   }
 
   playBoostStart() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(360, 0.09, 'triangle', 0.08, 720);
   }
 
   playEat(color) {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     const base = color === RAINBOW ? 880 : (FX_PALETTE[color] || FX_PALETTE[0]).freq;
     this.playTone(base, 0.08, 'triangle', 0.1, base * 1.15);
   }
 
   playGhostSlay() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(523.25, 0.12, 'square', 0.11, 783.99);
     this.playTone(783.99, 0.16, 'triangle', 0.14, 1046.5, 0.07);
     this.playTone(1046.5, 0.26, 'sine', 0.13, 1318.5, 0.14);
   }
 
   playVictory() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(523.25, 0.14, 'triangle', 0.12);
     this.playTone(659.25, 0.16, 'triangle', 0.13, null, 0.08);
     this.playTone(783.99, 0.2, 'sine', 0.14, null, 0.16);
@@ -347,33 +390,31 @@ export class SoundEngine {
   }
 
   playGameOver() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(310, 0.22, 'sawtooth', 0.12, 220);
     this.playTone(215, 0.32, 'sawtooth', 0.11, 110, 0.14);
   }
 
   playPhaseShift() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(760, 0.09, 'sawtooth', 0.11, 280);
     this.playTone(1240, 0.13, 'triangle', 0.08, 460, 0.02);
   }
 
   playSlashCut() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(1180, 0.07, 'sawtooth', 0.12, 340);
     this.playTone(540, 0.11, 'triangle', 0.10, 180, 0.02);
   }
 
   playPhaseWarning() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(880, 0.07, 'sine', 0.08, 660);
   }
 
   playExplosion(intensity = 1) {
     const volScale = Math.max(0, Math.min(1, Number.isFinite(intensity) ? intensity : 1));
-    if (volScale < 0.08) return;
-    this.unlock();
-    if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+    if (volScale < 0.08 || !this._canPlaySfx()) return;
     const now = this.ctx.currentTime;
     if (now - this._lastExplosionAt < 0.14) return;
     this._lastExplosionAt = now;
@@ -403,14 +444,13 @@ export class SoundEngine {
   }
 
   playWarp() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(260, 0.18, 'sine', 0.11, 980);
     this.playTone(390, 0.22, 'triangle', 0.08, 1280, 0.04);
   }
 
   playArrow() {
-    this.unlock();
-    if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+    if (!this._canPlaySfx()) return;
     const now = this.ctx.currentTime;
     if (now - this._lastArrowAt < 0.08) return;
     this._lastArrowAt = now;
@@ -418,25 +458,25 @@ export class SoundEngine {
   }
 
   playSniper() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(1174.66, 0.15, 'triangle', 0.085, 293.66);
     this.playTone(587.33, 0.12, 'sine', 0.055, 293.66, 0.015);
   }
 
   playMeteor() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(120, 0.3, 'triangle', 0.15, 38);
     this.playTone(659.25, 0.16, 'sine', 0.1, 880, 0.04);
     this.playTone(987.77, 0.22, 'sine', 0.1, 1318.5, 0.1);
   }
 
   playGraze() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(1180, 0.06, 'sine', 0.05, 1560);
   }
 
   playStreak(combo) {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     const base = combo >= 8 ? 659.25 : combo >= 5 ? 587.33 : 523.25;
     this.playTone(base, 0.1, 'triangle', 0.1);
     this.playTone(base * 1.25, 0.12, 'triangle', 0.1, null, 0.06);
@@ -444,8 +484,7 @@ export class SoundEngine {
   }
 
   playHit(isHeavy = false) {
-    this.unlock();
-    if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+    if (!this._canPlaySfx()) return;
     const now = this.ctx.currentTime;
     if (now - (this._lastHitAt || -1) < 0.07) return;
     this._lastHitAt = now;
@@ -463,85 +502,85 @@ export class SoundEngine {
   }
 
   playTurretLock() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(880, 0.06, 'sawtooth', 0.085, 620);
     this.playTone(1046.5, 0.08, 'sine', 0.075, 740, 0.045);
   }
 
   playShutdown() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(587.33, 0.12, 'triangle', 0.13, 880);
     this.playTone(880, 0.18, 'sine', 0.14, 1174.66, 0.08);
     this.playTone(1174.66, 0.28, 'sine', 0.15, 1567.98, 0.16);
   }
 
   playSpellblade() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(987.77, 0.055, 'sine', 0.042, 1318.5);
   }
 
   playBossSpawn() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(146.83, 0.28, 'triangle', 0.12, 98);
     this.playTone(440, 0.22, 'sine', 0.10, 587.33, 0.06);
     this.playTone(659.25, 0.30, 'triangle', 0.11, 880, 0.14);
   }
 
   playShieldBlock() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(698.46, 0.11, 'sine', 0.10, 1046.5);
     this.playTone(1318.5, 0.16, 'triangle', 0.08, 1567.98, 0.03);
   }
 
   playHeal() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(523.25, 0.10, 'sine', 0.085, 659.25);
     this.playTone(659.25, 0.13, 'triangle', 0.085, 783.99, 0.05);
   }
 
   playFrost() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(1396.91, 0.13, 'sine', 0.085, 1760);
     this.playTone(1046.5, 0.16, 'triangle', 0.06, 698.46, 0.03);
   }
 
   playGhost() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(440, 0.16, 'sine', 0.09, 180);
     this.playTone(660, 0.14, 'triangle', 0.06, 260, 0.02);
   }
 
   playDash() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(340, 0.10, 'sine', 0.085, 780);
     this.playTone(640, 0.08, 'triangle', 0.055, 290, 0.02);
   }
 
   playPickup() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(783.99, 0.08, 'sine', 0.08, 1046.5);
     this.playTone(1046.5, 0.11, 'triangle', 0.07, 1318.5, 0.045);
   }
 
   playSkillReady() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(880, 0.05, 'sine', 0.048, null);
     this.playTone(1318.5, 0.07, 'sine', 0.055, null, 0.045);
   }
 
   playCancel() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(420, 0.07, 'sine', 0.058, 240);
   }
 
   playFire() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(195, 0.13, 'sawtooth', 0.075, 92);
     this.playTone(460, 0.09, 'triangle', 0.06, 180, 0.02);
   }
 
   playEmp() {
-    this.unlock();
+    if (!this._canPlaySfx()) return;
     this.playTone(920, 0.10, 'triangle', 0.08, 360);
     this.playTone(1480, 0.11, 'sine', 0.065, 620, 0.015);
   }

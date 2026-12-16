@@ -14,7 +14,7 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
-import { clamp, closestPointOnSegment } from '../core/math.js';
+import { clamp, pointToSegmentDistSq } from '../core/math.js';
 import { growSnake, healSnake } from './combat.js';
 
 export function isPointOccupied(world, x, y, radius = 20) {
@@ -26,11 +26,8 @@ export function isPointOccupied(world, x, y, radius = 20) {
       const y1 = Number.isFinite(obs.y1) ? obs.y1 : obs.y;
       const x2 = Number.isFinite(obs.x2) ? obs.x2 : x1;
       const y2 = Number.isFinite(obs.y2) ? obs.y2 : y1;
-      const pt = closestPointOnSegment(x, y, x1, y1, x2, y2);
       const obsBound = (obs.r || 28) + radius + 10;
-      const odx = x - pt.x;
-      const ody = y - pt.y;
-      if (Math.abs(odx) < obsBound && Math.abs(ody) < obsBound && odx * odx + ody * ody < obsBound * obsBound) {
+      if (pointToSegmentDistSq(x, y, x1, y1, x2, y2) < obsBound * obsBound) {
         return true;
       }
     }
@@ -307,7 +304,7 @@ export function resolveMeteorImpact(world, ev) {
   let redBlessed = 0;
 
   for (const snake of world.snakes) {
-    if (Math.hypot(snake.x - ev.x, snake.y - ev.y) > blessR) continue;
+    if (!snake || snake.dead || Math.hypot(snake.x - ev.x, snake.y - ev.y) > blessR) continue;
     blessedCount++;
     if (snake.team === TEAM_BLUE) blueBlessed++;
     else redBlessed++;
@@ -345,12 +342,13 @@ export function resolveMeteorImpact(world, ev) {
 }
 
 export function stepWorldVFX(world, dt) {
+  const particleDamp = Math.exp(-dt * 4.4);
   for (let i = world.particles.length - 1; i >= 0; i--) {
     const p = world.particles[i];
     p.x += p.vx * dt;
     p.y += p.vy * dt;
-    p.vx *= 0.93;
-    p.vy *= 0.93;
+    p.vx *= particleDamp;
+    p.vy *= particleDamp;
     p.rot += p.vrot * dt;
     p.life -= dt;
     if (p.life <= 0) {

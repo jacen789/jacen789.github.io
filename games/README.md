@@ -14,4 +14,4 @@
 ## 现有游戏
 
 - [issen](./issen/) — 一闪 · ISSEN：子弹时间瞬斩连闪动作肉鸽（浮世绘月夜禅庭、完美居合、每日挑战与墨金 / 宣纸双画风）
-- [star-core-arena](./star-core-arena/) — 星核竞技场：5v5 峡谷攻防（单人 AI / 2–10 人联机）
+- [star-core-arena](./star-core-arena/) — 星核竞技场 v95：5v5 峡谷攻防（单人 AI / 2–10 人联机、三大战术星核与触控防遮挡视野）

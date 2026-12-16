@@ -7,11 +7,20 @@ const STORAGE_KEY = 'issen_records_v1';
 const THEME_KEY = 'issen_theme';
 
 function loadRecords() {
+  const fallback = { bestScore: 0, bestWave: 1, bestCombo: 0, daily: {} };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    return raw ? JSON.parse(raw) : { bestScore: 0, bestWave: 1, bestCombo: 0, daily: {} };
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return fallback;
+    return {
+      bestScore: Number.isFinite(Number(parsed.bestScore)) ? Number(parsed.bestScore) : 0,
+      bestWave: Math.max(1, Number.isFinite(Number(parsed.bestWave)) ? Number(parsed.bestWave) : 1),
+      bestCombo: Number.isFinite(Number(parsed.bestCombo)) ? Number(parsed.bestCombo) : 0,
+      daily: parsed.daily && typeof parsed.daily === 'object' ? parsed.daily : {},
+    };
   } catch {
-    return { bestScore: 0, bestWave: 1, bestCombo: 0, daily: {} };
+    return fallback;
   }
 }
 
@@ -21,6 +30,37 @@ function saveRecords(rec) {
   } catch {
     // ignore private browsing storage failures
   }
+}
+
+function createBlessingCardNode(b, idx, stackCount, onChoose) {
+  const btn = document.createElement('button');
+  btn.type = 'button';
+  btn.className = 'blessing-card';
+  btn.dataset.blessingId = b.id;
+
+  const head = document.createElement('div');
+  head.className = 'blessing-head';
+
+  const seal = document.createElement('span');
+  seal.className = 'blessing-seal';
+  seal.textContent = b.seal;
+
+  const keyHint = document.createElement('span');
+  keyHint.className = 'blessing-key';
+  keyHint.textContent = `[${idx + 1}]`;
+  head.append(seal, keyHint);
+
+  const nameEl = document.createElement('strong');
+  nameEl.className = 'blessing-name';
+  nameEl.textContent = `${b.name}${stackCount > 0 ? ' II' : ''}`;
+
+  const descEl = document.createElement('p');
+  descEl.className = 'blessing-desc';
+  descEl.textContent = b.desc;
+
+  btn.append(head, nameEl, descEl);
+  btn.addEventListener('click', () => onChoose(b.id));
+  return btn;
 }
 
 export function bootIssen() {
@@ -34,6 +74,7 @@ export function bootIssen() {
   const records = loadRecords();
 
   const els = {
+    hud: document.getElementById('issen-hud'),
     hearts: document.getElementById('hud-hearts'),
     wave: document.getElementById('hud-wave'),
     score: document.getElementById('hud-score'),
@@ -66,9 +107,51 @@ export function bootIssen() {
   };
 
   let activePointerId = null;
-  let lastHudKey = '';
+  let canvasRect = null;
+  let lastHeartsKey = '';
+  let lastBlessingsKey = '';
+  let lastStatsKey = '';
+  let lastBannerText = '';
+  let lastBannerHidden = true;
   let lastState = '';
   let recordUpdatedForRun = false;
+  let rafId = null;
+  let lastTs = performance.now();
+  let lastFocusedBeforeModal = null;
+  let destroyed = false;
+
+  const isLoopActive = () =>
+    !destroyed &&
+    !document.hidden &&
+    (world.state === 'playing' || world.state === 'title');
+
+  const syncAudioSuspension = () => {
+    const shouldSuspend = Boolean(document.hidden || world.state === 'paused' || world.state === 'gameover');
+    audio.setSuspended(shouldSuspend);
+  };
+
+  const renderStaticFrame = () => {
+    if (destroyed) return;
+    renderer.render(world);
+    syncOverlays();
+    syncHud();
+  };
+
+  const ensureLoop = () => {
+    syncAudioSuspension();
+    if (!isLoopActive()) {
+      if (rafId !== null) {
+        cancelAnimationFrame(rafId);
+        rafId = null;
+      }
+      renderStaticFrame();
+      return;
+    }
+    if (rafId === null) {
+      lastTs = performance.now();
+      rafId = requestAnimationFrame(loop);
+    }
+  };
 
   const applyTheme = (id, persist = true) => {
     const valid = id === 'paper' ? 'paper' : 'ink';
@@ -84,6 +167,9 @@ export function bootIssen() {
         // ignore
       }
     }
+    if (!isLoopActive()) {
+      renderer.render(world);
+    }
   };
 
   const urlParams = new URLSearchParams(window.location?.search || '');
@@ -95,11 +181,7 @@ export function bootIssen() {
       return 'ink';
     }
   })();
-  if (qTheme === 'paper' || qTheme === 'ink') {
-    applyTheme(qTheme, false);
-  } else {
-    applyTheme(savedTheme, false);
-  }
+  applyTheme(qTheme === 'paper' || qTheme === 'ink' ? qTheme : savedTheme, false);
 
   const syncTitleRecords = () => {
     if (!els.titleBest) return;
@@ -113,49 +195,38 @@ export function bootIssen() {
     }
   };
 
-  const startMode = (mode) => {
-    recordUpdatedForRun = false;
-    activePointerId = null;
-    renderer.resize(world);
-    world.startRun({ mode, dailyKey: getDailyDateKey() });
-    syncOverlays();
-    syncHud();
+  const handleChooseBlessing = (id) => {
+    audio.unlock();
+    if (world.chooseBlessing(id)) {
+      syncOverlays();
+      syncHud();
+      ensureLoop();
+    }
   };
 
   const syncBlessingCards = () => {
     if (!els.blessingCards) return;
-    els.blessingCards.innerHTML = '';
-    world.blessingChoices.forEach((b, idx) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'blessing-card';
-      btn.dataset.blessingId = b.id;
-
-      const cur = world.getBlessing(b.id);
-      const stackTag = cur > 0 ? ' II' : '';
-
-      btn.innerHTML = `
-        <div class="blessing-head">
-          <span class="blessing-seal">${b.seal}</span>
-          <span class="blessing-key">[${idx + 1}]</span>
-        </div>
-        <strong class="blessing-name">${b.name}${stackTag}</strong>
-        <p class="blessing-desc">${b.desc}</p>
-      `;
-      btn.addEventListener('click', () => {
-        world.chooseBlessing(b.id);
-        syncOverlays();
-        syncHud();
-      });
-      els.blessingCards.appendChild(btn);
-    });
+    const nodes = world.blessingChoices.map((b, idx) =>
+      createBlessingCardNode(b, idx, world.getBlessing(b.id), handleChooseBlessing)
+    );
+    els.blessingCards.replaceChildren(...nodes);
   };
 
   const syncOverlays = () => {
     if (world.state === lastState) return;
+    const prevState = lastState;
     lastState = world.state;
 
+    const isModal = world.state === 'blessing' || world.state === 'paused' || world.state === 'gameover';
+    if (isModal && prevState !== 'blessing' && prevState !== 'paused' && prevState !== 'gameover') {
+      lastFocusedBeforeModal = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    }
+
+    canvas.inert = isModal;
+    if (els.hud) els.hud.inert = isModal;
+
     els.titleOverlay?.classList.toggle('is-hidden', world.state !== 'title');
+    els.titleOverlay?.setAttribute('aria-hidden', String(world.state !== 'title'));
     els.blessingOverlay?.classList.toggle('is-hidden', world.state !== 'blessing');
     els.blessingOverlay?.setAttribute('aria-hidden', String(world.state !== 'blessing'));
     els.pauseOverlay?.classList.toggle('is-hidden', world.state !== 'paused');
@@ -165,6 +236,9 @@ export function bootIssen() {
 
     if (world.state === 'blessing') {
       syncBlessingCards();
+      els.blessingCards?.querySelector('button')?.focus?.();
+    } else if (world.state === 'paused') {
+      els.resumeBtn?.focus?.();
     } else if (world.state === 'gameover') {
       let isNewBest = false;
       if (!recordUpdatedForRun) {
@@ -199,25 +273,51 @@ export function bootIssen() {
       if (els.switchDailyBtn) {
         els.switchDailyBtn.textContent = world.mode === 'daily' ? '无尽试炼' : '每日一闪';
       }
+      els.retryBtn?.focus?.();
+    } else if (prevState === 'blessing' || prevState === 'paused' || prevState === 'gameover') {
+      lastFocusedBeforeModal?.focus?.();
+      lastFocusedBeforeModal = null;
     }
+
+    syncAudioSuspension();
   };
 
   const syncHud = () => {
-    const bList = Object.entries(world.blessings)
+    const heartsKey = `${world.player.hp}/${world.player.maxHp}`;
+    if (heartsKey !== lastHeartsKey && els.hearts) {
+      lastHeartsKey = heartsKey;
+      const seals = [];
+      for (let i = 0; i < world.player.maxHp; i++) {
+        const s = document.createElement('span');
+        s.className = `hp-seal${i < world.player.hp ? '' : ' is-lost'}`;
+        seals.push(s);
+      }
+      els.hearts.replaceChildren(...seals);
+    }
+
+    const blessingsKey = Object.entries(world.blessings)
       .filter(([, count]) => count > 0)
       .map(([id, c]) => `${id}:${c}`)
       .join(',');
-    const key = `${world.player.hp}/${world.player.maxHp}|${world.wave}|${world.score}|${world.combo}|${bList}`;
-    if (key !== lastHudKey) {
-      lastHudKey = key;
-      if (els.hearts) {
-        els.hearts.innerHTML = '';
-        for (let i = 0; i < world.player.maxHp; i++) {
-          const s = document.createElement('span');
-          s.className = `hp-seal${i < world.player.hp ? '' : ' is-lost'}`;
-          els.hearts.appendChild(s);
-        }
+    if (blessingsKey !== lastBlessingsKey && els.blessings) {
+      lastBlessingsKey = blessingsKey;
+      const pips = [];
+      for (const [id, count] of Object.entries(world.blessings)) {
+        if (count <= 0) continue;
+        const def = BLESSING_MAP[id];
+        if (!def) continue;
+        const pip = document.createElement('span');
+        pip.className = 'blessing-pip';
+        pip.textContent = def.seal;
+        pip.title = `${def.name}${count > 1 ? ' II' : ''}：${def.desc}`;
+        pips.push(pip);
       }
+      els.blessings.replaceChildren(...pips);
+    }
+
+    const statsKey = `${world.wave}|${world.score}|${world.combo}`;
+    if (statsKey !== lastStatsKey) {
+      lastStatsKey = statsKey;
       if (els.wave) {
         els.wave.textContent = world.wave % 5 === 0 ? `第 ${world.wave} 阵 · 鬼面` : `第 ${world.wave} 阵`;
       }
@@ -233,43 +333,49 @@ export function bootIssen() {
           world.combo >= 3 ? `×${world.combo} · ${comboRank.label}` : `×${world.combo} 连斩`;
         els.combo.classList.toggle('is-hidden', world.combo < 2);
       }
-      if (els.blessings) {
-        els.blessings.innerHTML = '';
-        for (const [id] of Object.entries(world.blessings)) {
-          const def = BLESSING_MAP[id];
-          if (!def) continue;
-          const pip = document.createElement('span');
-          pip.className = 'blessing-pip';
-          pip.textContent = def.seal;
-          pip.title = `${def.name}：${def.desc}`;
-          els.blessings.appendChild(pip);
-        }
-      }
     }
 
     if (els.banner) {
-      if (world.waveBannerTimer > 0 && world.state === 'playing') {
+      const hidden = !(world.waveBannerTimer > 0 && world.state === 'playing');
+      if (!hidden) {
         const isBoss = world.wave % 5 === 0;
-        els.banner.textContent = isBoss
+        const text = isBoss
           ? `第 ${world.wave} 阵 · 机巧鬼面现身`
           : world.mode === 'daily' && world.wave === 1
           ? `每日一闪 · ${world.dailyKey}`
           : `第 ${world.wave} 阵`;
-        els.banner.classList.remove('is-hidden');
-      } else {
-        els.banner.classList.add('is-hidden');
+        if (text !== lastBannerText) {
+          lastBannerText = text;
+          els.banner.textContent = text;
+        }
+      }
+      if (hidden !== lastBannerHidden) {
+        lastBannerHidden = hidden;
+        els.banner.classList.toggle('is-hidden', hidden);
       }
     }
   };
 
-  // Input Bindings (supports drawing directly from open title courtyard!)
-  const toWorldPoint = (e) => {
-    const rect = canvas.getBoundingClientRect();
-    return renderer.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
+  const startMode = (mode) => {
+    audio.unlock();
+    recordUpdatedForRun = false;
+    activePointerId = null;
+    renderer.resize(world);
+    canvasRect = canvas.getBoundingClientRect();
+    world.startRun({ mode, dailyKey: getDailyDateKey() });
+    syncOverlays();
+    syncHud();
+    ensureLoop();
   };
 
-  canvas.addEventListener('pointerdown', (e) => {
+  const toWorldPoint = (e) => {
+    if (!canvasRect) canvasRect = canvas.getBoundingClientRect();
+    return renderer.screenToWorld(e.clientX - canvasRect.left, e.clientY - canvasRect.top);
+  };
+
+  const onPointerDown = (e) => {
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    audio.unlock();
     if (world.state === 'title') {
       e.preventDefault();
       startMode('endless');
@@ -285,13 +391,13 @@ export function bootIssen() {
     canvas.setPointerCapture?.(e.pointerId);
     const pt = toWorldPoint(e);
     world.beginAim(pt.x, pt.y, { isTouch: e.pointerType === 'touch' });
-  });
+  };
 
-  canvas.addEventListener('pointermove', (e) => {
+  const onPointerMove = (e) => {
     if (!world.aim.active || e.pointerId !== activePointerId) return;
     const pt = toWorldPoint(e);
     world.updateAim(pt.x, pt.y);
-  });
+  };
 
   const finishSlash = (e) => {
     if (e.pointerId !== activePointerId) return;
@@ -303,85 +409,122 @@ export function bootIssen() {
     }
   };
 
-  canvas.addEventListener('pointerup', finishSlash);
-  canvas.addEventListener('pointercancel', (e) => {
+  const onPointerCancel = (e) => {
     if (e.pointerId === activePointerId) {
       activePointerId = null;
       world.cancelAim();
     }
-  });
-
-  els.startEndless?.addEventListener('click', () => startMode('endless'));
-  els.startDaily?.addEventListener('click', () => startMode('daily'));
-  els.resumeBtn?.addEventListener('click', () => {
-    if (world.state === 'paused') {
-      world.state = 'playing';
-      syncOverlays();
-    }
-  });
-  els.restartPauseBtn?.addEventListener('click', () => startMode(world.mode));
-  els.retryBtn?.addEventListener('click', () => startMode(world.mode));
-  els.switchDailyBtn?.addEventListener('click', () => startMode(world.mode === 'daily' ? 'endless' : 'daily'));
-
-  els.themeBtn?.addEventListener('click', () => {
-    applyTheme(renderer.themeId === 'ink' ? 'paper' : 'ink');
-  });
-
-  const toggleMute = () => {
-    audio.setMuted(!audio.muted);
-    els.muteBtn?.classList.toggle('is-muted', audio.muted);
-    els.muteBtn?.setAttribute('aria-pressed', String(audio.muted));
   };
 
-  els.muteBtn?.addEventListener('click', toggleMute);
-
-  els.pauseBtn?.addEventListener('click', () => {
+  const pauseActiveRun = () => {
+    activePointerId = null;
     if (world.state === 'playing') {
       world.cancelAim();
       audio.setBulletTime(false);
       world.state = 'paused';
       syncOverlays();
+      ensureLoop();
+    }
+  };
+
+  const togglePause = () => {
+    audio.unlock();
+    if (world.state === 'playing') {
+      pauseActiveRun();
     } else if (world.state === 'paused') {
       world.state = 'playing';
       syncOverlays();
+      ensureLoop();
     }
-  });
+  };
 
-  window.addEventListener('keydown', (e) => {
+  const toggleMute = () => {
+    audio.setMuted(!audio.muted);
+    if (!audio.muted) audio.unlock();
+    els.muteBtn?.classList.toggle('is-muted', audio.muted);
+    els.muteBtn?.setAttribute('aria-pressed', String(audio.muted));
+  };
+
+  const onStartEndless = () => startMode('endless');
+  const onStartDaily = () => startMode('daily');
+  const onResume = () => {
+    audio.unlock();
+    if (world.state === 'paused') {
+      world.state = 'playing';
+      syncOverlays();
+      ensureLoop();
+    }
+  };
+  const onRestart = () => startMode(world.mode);
+  const onSwitchDaily = () => startMode(world.mode === 'daily' ? 'endless' : 'daily');
+  const onToggleTheme = () => applyTheme(renderer.themeId === 'ink' ? 'paper' : 'ink');
+
+  const onKeyDown = (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const k = String(e.key || '').toLowerCase();
     if (k === 't') {
-      applyTheme(renderer.themeId === 'ink' ? 'paper' : 'ink');
+      onToggleTheme();
     } else if (k === 'm') {
       toggleMute();
     } else if (k === 'p' || k === 'escape') {
-      if (world.state === 'playing') {
-        world.cancelAim();
-        audio.setBulletTime(false);
-        world.state = 'paused';
-        syncOverlays();
-      } else if (world.state === 'paused') {
-        world.state = 'playing';
-        syncOverlays();
-      }
+      togglePause();
     } else if (k === 'r' && (world.state === 'gameover' || world.state === 'paused')) {
       startMode(world.mode);
-    } else if ((k === ' ' || k === 'enter') && world.state === 'title') {
+    } else if (
+      (k === ' ' || k === 'enter') &&
+      world.state === 'title' &&
+      !e.target?.closest?.('button, a, input, select, textarea, [tabindex]')
+    ) {
       e.preventDefault();
       startMode('endless');
     } else if ((k === '1' || k === '2' || k === '3') && world.state === 'blessing') {
       const idx = Number(k) - 1;
       const choice = world.blessingChoices[idx];
-      if (choice) {
-        world.chooseBlessing(choice.id);
-        syncOverlays();
-        syncHud();
-      }
+      if (choice) handleChooseBlessing(choice.id);
     }
-  });
+  };
 
-  window.addEventListener('resize', () => renderer.resize(world));
+  const onResize = () => {
+    renderer.resize(world);
+    canvasRect = canvas.getBoundingClientRect();
+    if (!isLoopActive()) {
+      renderer.render(world);
+    }
+  };
+
+  const onVisibilityChange = () => {
+    if (document.hidden) {
+      pauseActiveRun();
+      syncAudioSuspension();
+    } else {
+      ensureLoop();
+    }
+  };
+
+  const onWindowBlur = () => {
+    pauseActiveRun();
+  };
+
+  canvas.addEventListener('pointerdown', onPointerDown);
+  canvas.addEventListener('pointermove', onPointerMove);
+  canvas.addEventListener('pointerup', finishSlash);
+  canvas.addEventListener('pointercancel', onPointerCancel);
+  els.startEndless?.addEventListener('click', onStartEndless);
+  els.startDaily?.addEventListener('click', onStartDaily);
+  els.resumeBtn?.addEventListener('click', onResume);
+  els.restartPauseBtn?.addEventListener('click', onRestart);
+  els.retryBtn?.addEventListener('click', onRestart);
+  els.switchDailyBtn?.addEventListener('click', onSwitchDaily);
+  els.themeBtn?.addEventListener('click', onToggleTheme);
+  els.muteBtn?.addEventListener('click', toggleMute);
+  els.pauseBtn?.addEventListener('click', togglePause);
+  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('resize', onResize);
+  window.addEventListener('blur', onWindowBlur);
+  document.addEventListener('visibilitychange', onVisibilityChange);
+
   renderer.resize(world);
+  canvasRect = canvas.getBoundingClientRect();
   syncTitleRecords();
 
   if (urlParams.get('mode') === 'daily') {
@@ -390,8 +533,24 @@ export function bootIssen() {
     startMode('endless');
   }
 
-  let lastTs = performance.now();
-  const loop = (now) => {
+  function drainAudioEvents() {
+    for (const ev of world.drainEvents()) {
+      if (ev.type === 'bullet_time') audio.playBulletTimeEnter();
+      else if (ev.type === 'perfect_iai') audio.playPerfectIaiGlint();
+      else if (ev.type === 'finisher') audio.playFinisher();
+      else if (ev.type === 'slash') audio.playSlash(ev);
+      else if (ev.type === 'wave') {
+        if (ev.boss) audio.playWaveGong();
+        else audio.playHyoshigi();
+      } else if (ev.type === 'clang') audio.playClang();
+      else if (ev.type === 'hurt') audio.playHurt();
+    }
+  }
+
+  function loop(now) {
+    rafId = null;
+    if (!isLoopActive()) return;
+
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) * 0.001));
     lastTs = now;
 
@@ -403,33 +562,49 @@ export function bootIssen() {
     } else if (world.state === 'title') {
       world.simTime += dt;
       world._stepPetals(dt);
-    } else {
-      audio.setBulletTime(false);
     }
 
-    for (const ev of world.drainEvents()) {
-      if (ev.type === 'bullet_time') audio.playBulletTimeEnter();
-      else if (ev.type === 'perfect_iai') audio.playPerfectIaiGlint();
-      else if (ev.type === 'finisher') audio.playFinisher();
-      else if (ev.type === 'slash') audio.playSlash(ev);
-      else if (ev.type === 'wave') {
-        if (ev.boss) audio.playWaveGong();
-        else audio.playHyoshigi();
-      }
-      else if (ev.type === 'clang') audio.playClang();
-      else if (ev.type === 'hurt') audio.playHurt();
-    }
-
+    drainAudioEvents();
     renderer.render(world);
     syncOverlays();
     syncHud();
-    requestAnimationFrame(loop);
+
+    if (isLoopActive()) {
+      rafId = requestAnimationFrame(loop);
+    }
+  }
+
+  ensureLoop();
+
+  const destroy = () => {
+    if (destroyed) return;
+    destroyed = true;
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    canvas.removeEventListener('pointerdown', onPointerDown);
+    canvas.removeEventListener('pointermove', onPointerMove);
+    canvas.removeEventListener('pointerup', finishSlash);
+    canvas.removeEventListener('pointercancel', onPointerCancel);
+    els.startEndless?.removeEventListener('click', onStartEndless);
+    els.startDaily?.removeEventListener('click', onStartDaily);
+    els.resumeBtn?.removeEventListener('click', onResume);
+    els.restartPauseBtn?.removeEventListener('click', onRestart);
+    els.retryBtn?.removeEventListener('click', onRestart);
+    els.switchDailyBtn?.removeEventListener('click', onSwitchDaily);
+    els.themeBtn?.removeEventListener('click', onToggleTheme);
+    els.muteBtn?.removeEventListener('click', toggleMute);
+    els.pauseBtn?.removeEventListener('click', togglePause);
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('resize', onResize);
+    window.removeEventListener('blur', onWindowBlur);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+    audio.dispose();
   };
 
-  requestAnimationFrame(loop);
-
-  window.__ISSEN__ = { world, renderer, startMode };
-  return { world, renderer, startMode };
+  window.__ISSEN__ = { world, renderer, startMode, destroy };
+  return { world, renderer, startMode, destroy };
 }
 
 if (typeof document !== 'undefined') {
@@ -443,7 +618,7 @@ if (typeof document !== 'undefined') {
 if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof window !== 'undefined') {
   window.addEventListener('load', () => {
     if (/^https?:$/.test(window.location?.protocol || '')) {
-      navigator.serviceWorker.register('./sw.js');
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
   });
 }

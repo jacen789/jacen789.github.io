@@ -168,14 +168,35 @@ export function downloadBattlePoster(matchData, filename = `star-core-arena-v${A
       setTimeout(() => URL.revokeObjectURL(url), 1500);
     }
   };
+  const triggerBlobDownload = (blob) => {
+    const url = URL.createObjectURL(blob);
+    trigger(url, true);
+  };
   if (typeof canvas.toBlob === 'function') {
     canvas.toBlob((blob) => {
       if (!blob) {
         if (typeof canvas.toDataURL === 'function') trigger(canvas.toDataURL('image/png'), false);
         return;
       }
-      const url = URL.createObjectURL(blob);
-      trigger(url, true);
+      if (
+        typeof File === 'function' &&
+        typeof navigator !== 'undefined' &&
+        typeof navigator.canShare === 'function' &&
+        typeof navigator.share === 'function'
+      ) {
+        try {
+          const file = new File([blob], filename, { type: 'image/png' });
+          if (navigator.canShare({ files: [file] })) {
+            Promise.resolve(navigator.share({ files: [file], title: '星核竞技场战报' })).catch((err) => {
+              if (err?.name !== 'AbortError') triggerBlobDownload(blob);
+            });
+            return;
+          }
+        } catch {
+          // Fall through to browser download anchor when native Web Share rejects or is unavailable.
+        }
+      }
+      triggerBlobDownload(blob);
     }, 'image/png');
     return true;
   }
