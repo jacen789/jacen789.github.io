@@ -1,11 +1,10 @@
-const CACHE_NAME = 'camera-pwa-v4';
+const CACHE_NAME = 'camera-pwa-v5';
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
   './css/camera.css',
   './js/camera-app.js',
-  './js/optics.js',
   './js/shutter-audio.js',
   './icons/icon-192x192.svg',
   './icons/icon-512x512.svg',
@@ -25,14 +24,7 @@ self.addEventListener('activate', (event) => {
     caches
       .keys()
       .then((names) =>
-        Promise.all(
-          names.map((name) => {
-            if (name !== CACHE_NAME) {
-              return caches.delete(name);
-            }
-            return null;
-          })
-        )
+        Promise.all(names.map((name) => (name !== CACHE_NAME ? caches.delete(name) : null)))
       )
       .then(() => self.clients.claim())
   );

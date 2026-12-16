@@ -1,0 +1,23 @@
+{
+  "name": "一闪 · ISSEN — 子弹时间瞬斩肉鸽",
+  "short_name": "一闪 ISSEN",
+  "description": "零构建 Canvas 2D 瞬斩动作肉鸽：按住凝滞时间，松手瞬斩破阵，连斩刷新冲刺、劈弹反击与剑意构筑。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "any",
+  "background_color": "#0c0d11",
+  "theme_color": "#0c0d11",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "192x192 512x512",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["games", "action"],
+  "lang": "zh-CN",
+  "dir": "ltr"
+}

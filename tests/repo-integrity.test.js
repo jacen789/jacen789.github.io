@@ -166,16 +166,20 @@ test('every production ES module across all apps imports cleanly in Node', async
   const jsFiles = walkFiles(REPO_ROOT).filter(
     (f) => path.extname(f) === '.js' && path.basename(f) !== 'sw.js'
   );
-  assert.ok(jsFiles.length >= 45);
+  assert.ok(jsFiles.length >= 42);
   for (const abs of jsFiles) {
     const mod = await import(pathToFileURL(abs).href);
     assert.ok(mod, `${path.relative(REPO_ROOT, abs)} must import cleanly`);
   }
 });
 
-test('root portal js/portal.js enforces single-source-of-truth imports across all 3 apps', () => {
+test('root portal integrates live Issen & Arena engines and links to all studio surfaces', () => {
   const portalSrc = fs.readFileSync(path.join(REPO_ROOT, 'js', 'portal.js'), 'utf8');
   assert.ok(portalSrc.includes('../games/star-core-arena/js/core/config.js'));
-  assert.ok(portalSrc.includes('../camera-pwa/js/optics.js'));
-  assert.ok(portalSrc.includes('../orbital-synth/js/physics/world.js'));
+  assert.ok(portalSrc.includes('../games/issen/js/engine.js'));
+
+  const indexHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+  assert.ok(indexHtml.includes('games/issen/'));
+  assert.ok(indexHtml.includes('games/star-core-arena/'));
+  assert.ok(indexHtml.includes('camera-pwa/'));
 });

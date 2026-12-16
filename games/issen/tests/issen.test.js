@@ -1,0 +1,211 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  BLESSINGS,
+  THEMES,
+  getDailyDateKey,
+  getRankTitle,
+  hashStringSeed,
+  mulberry32,
+} from '../js/constants.js';
+import { IssenWorld, segmentCircleHit } from '../js/engine.js';
+
+test('segmentCircleHit accurately detects swept hits and misses along slash corridor', () => {
+  const hit = segmentCircleHit(-100, 0, 100, 0, 20, 12, 20);
+  assert.ok(hit && hit.hit);
+  assert.ok(hit.dist <= 20);
+
+  const miss = segmentCircleHit(-100, 0, -20, 0, 40, 0, 18);
+  assert.equal(miss, null);
+});
+
+test('kill chain refunds dash charge, increments combo, and spawns physical bisection corpses', () => {
+  const world = new IssenWorld();
+  world.startRun();
+  world.enemies = [];
+  world._addEnemy('ronin', 140, 0);
+
+  world.player.x = 0;
+  world.player.y = 0;
+  world.player.charges = 2;
+
+  world.beginAim(10, 0);
+  world.updateAim(220, 0);
+  const res = world.releaseSlash();
+
+  assert.equal(res.executed, true);
+  assert.equal(res.kills, 1);
+  assert.equal(world.combo, 1);
+  assert.equal(world.player.charges, 2, 'Kill should refund consumed dash charge');
+  assert.equal(world.corpses.length, 2, 'Killed enemy should split into 2 physical halves');
+});
+
+test('bullet-time aim slows world simulation speed and drains Focus resource cleanly', () => {
+  const world = new IssenWorld();
+  world.startRun();
+  const focusStart = world.player.focus;
+  const simStart = world.simTime;
+
+  world.beginAim(0, 0);
+  for (let i = 0; i < 10; i++) {
+    world.step(0.05); // 0.50s real time
+  }
+
+  assert.ok(world.player.focus < focusStart, 'Focus should drain while holding bullet-time');
+  assert.ok(world.simTime - simStart < 0.12, `World simTime should slow during bullet-time, elapsed=${world.simTime - simStart}`);
+});
+
+test('projectile parry converts crimson orb into gilded homing counter-shard and kills nearby foe', () => {
+  const world = new IssenWorld();
+  world.startRun();
+  world.enemies = [];
+  const enemy = world._addEnemy('ronin', 240, 0);
+  world.projectiles = [
+    { id: 999, x: 110, y: 0, vx: -200, vy: 0, radius: 8, life: 3 },
+  ];
+
+  world.player.x = 0;
+  world.player.y = 0;
+  world.beginAim(10, 0);
+  world.updateAim(160, 0);
+  const res = world.releaseSlash();
+
+  assert.equal(res.parries, 1);
+  assert.equal(world.parries, 1);
+  assert.equal(world.counterShards.length, 1);
+
+  for (let i = 0; i < 30; i++) {
+    world.step(0.02);
+  }
+  assert.equal(enemy.dead || world.enemies.length === 0, true, 'Homing counter-shard should slay target');
+});
+
+test('shield warden blocks front slash with clang, but flank cut slays cleanly', () => {
+  const world = new IssenWorld();
+  world.startRun();
+  world.enemies = [];
+  const warden = world._addEnemy('warden', 150, 0);
+  warden.shieldAngle = Math.PI; // Facing left toward player at (0, 0)
+
+  world.player.x = 0;
+  world.player.y = 0;
+  world.beginAim(10, 0);
+  world.updateAim(220, 0);
+  const blocked = world.releaseSlash();
+
+  assert.equal(blocked.clang, true);
+  assert.equal(blocked.kills, 0);
+  assert.equal(warden.dead, false);
+
+  // Now dash behind warden from right side (260 -> 80) -> hits unshielded back!
+  world.player.x = 260;
+  world.player.y = 0;
+  world.player.charges = 3;
+  world.beginAim(240, 0);
+  world.updateAim(70, 0);
+  const flanked = world.releaseSlash();
+
+  assert.equal(flanked.clang, false);
+  assert.equal(flanked.kills, 1);
+  assert.equal(warden.dead, true);
+});
+
+test('tethered twins cleaved in one stroke trigger resonance detonation across surrounding enemies', () => {
+  const world = new IssenWorld();
+  world.startRun();
+  world.enemies = [];
+  world._addEnemy('twins', 90, 0, { pairId: 7 });
+  world._addEnemy('twins', 180, 0, { pairId: 7 });
+  const bystander = world._addEnemy('ronin', 240, 95); // Within 185px of (180,0), outside direct line
+
+  world.player.x = 0;
+  world.player.y = 0;
+  world.beginAim(10, 0);
+  world.updateAim(230, 0);
+  const res = world.releaseSlash();
+
+  assert.equal(res.kills, 3, 'Double-cleaving twins should detonate and kill bystander');
+  assert.equal(bystander.dead, true);
+});
+
+test('Wave 5 Oni Boss spawns with shield petals and defeat triggers healing & blessing draft', () => {
+  const world = new IssenWorld();
+  world.startRun();
+  world.enemies = [];
+  world.spawnWave(5);
+
+  const boss = world.enemies.find((e) => e.kind === 'oni');
+  assert.ok(boss, 'Wave 5 must spawn Oni Boss');
+  assert.ok(boss.petals.length >= 3);
+
+  world.player.hp = 2;
+  world._damageEnemy(boss, boss.hp, 0, 'blade');
+  assert.equal(boss.dead, true);
+  assert.equal(world.player.hp, 3, 'Defeating Boss heals +1 HP');
+
+  // Step through wave clear delay to trigger Blessing choice
+  for (let i = 0; i < 30; i++) {
+    world.step(0.03);
+  }
+  assert.equal(world.state, 'blessing');
+  assert.equal(world.blessingChoices.length, 3);
+  const chosenId = world.blessingChoices[0].id;
+  assert.equal(world.chooseBlessing(chosenId), true);
+  assert.equal(world.state, 'playing');
+  assert.equal(world.wave, 6);
+});
+
+test('Daily Seed PRNG produces deterministic identical first wave and dual themes are valid', () => {
+  assert.equal(BLESSINGS.length, 12);
+  assert.ok(THEMES.ink && THEMES.paper);
+  assert.equal(getRankTitle(60000), '一闪神话');
+
+  const key = getDailyDateKey(new Date('2026-12-16T00:00:00Z'));
+  const w1 = new IssenWorld();
+  w1.startRun({ mode: 'daily', dailyKey: key });
+  const w2 = new IssenWorld();
+  w2.startRun({ mode: 'daily', dailyKey: key });
+
+  assert.equal(w1.enemies.length, w2.enemies.length);
+  for (let i = 0; i < w1.enemies.length; i++) {
+    assert.equal(w1.enemies[i].kind, w2.enemies[i].kind);
+    assert.ok(Math.abs(w1.enemies[i].x - w2.enemies[i].x) < 1e-6);
+    assert.ok(Math.abs(w1.enemies[i].y - w2.enemies[i].y) < 1e-6);
+  }
+
+  const prng = mulberry32(hashStringSeed('issen-test'));
+  assert.ok(prng() >= 0 && prng() < 1);
+});
+
+test('blessings (afterimage, arc, twin_step, parry_nova, renewal) apply real gameplay effects', () => {
+  const world = new IssenWorld();
+  world.startRun();
+  world.state = 'blessing';
+  assert.equal(world.chooseBlessing('twin_step'), true);
+  assert.equal(world.player.maxCharges, 4);
+
+  world.state = 'blessing';
+  assert.equal(world.chooseBlessing('renewal'), true);
+  assert.equal(world.player.maxHp, 4);
+  assert.equal(world.player.hp, 4);
+
+  world.blessings.afterimage = 1;
+  world.blessings.arc = 1;
+  world.blessings.parry_nova = 1;
+  world.enemies = [];
+  const mainEnemy = world._addEnemy('ronin', 100, 0);
+  const arcTarget = world._addEnemy('ronin', 195, 60); // Within 170px of (100,0)
+  world.projectiles = [{ id: 888, x: 60, y: 0, vx: -150, vy: 0, radius: 8, life: 3 }];
+
+  world.player.x = 0;
+  world.player.y = 0;
+  world.beginAim(10, 0);
+  world.updateAim(160, 0);
+  const res = world.releaseSlash();
+
+  assert.equal(mainEnemy.dead, true);
+  assert.equal(arcTarget.dead, true, 'Arc blessing should chain to nearby target');
+  assert.equal(world.afterimages.length, 1, 'Afterimage blessing should queue follow-up phantom strike');
+  assert.ok(world.counterShards.length >= 2, `Parry Nova should spawn extra counter-shards (got ${res.parries}, shards=${world.counterShards.length})`);
+});

@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 192 192" fill="none">
+  <defs>
+    <radialGradient id="issen-bg" cx="50%" cy="46%" r="60%">
+      <stop offset="0%" stop-color="#191b22"/>
+      <stop offset="100%" stop-color="#0a0b0e"/>
+    </radialGradient>
+    <linearGradient id="issen-blade" x1="20%" y1="80%" x2="86%" y2="18%">
+      <stop offset="0%" stop-color="#e5484d"/>
+      <stop offset="48%" stop-color="#e2a84b"/>
+      <stop offset="100%" stop-color="#f4f1ea"/>
+    </linearGradient>
+  </defs>
+  <rect width="192" height="192" rx="44" fill="url(#issen-bg)"/>
+  <circle cx="96" cy="96" r="56" stroke="#2c2f3a" stroke-width="2.5" stroke-dasharray="6 6"/>
+  <path d="M36 146 Q94 94 158 38 L148 56 Q96 102 44 152 Z" fill="url(#issen-blade)"/>
+  <path d="M84 84 L108 108" stroke="#f4f1ea" stroke-width="3" stroke-linecap="round" opacity="0.65"/>
+  <circle cx="96" cy="96" r="10" fill="#0a0b0e" stroke="#e2a84b" stroke-width="3"/>
+</svg>

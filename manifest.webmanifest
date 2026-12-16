@@ -1,12 +1,12 @@
 {
-  "name": "Web 应用与游戏工坊 · jacen789",
-  "short_name": "Web 工坊",
-  "description": "零构建原生 ES6+ 网页作品集：5v5 峡谷攻防《星核竞技场》、光学取景器《光影实景相机》与辛积分物理声景《星轨共鸣》。",
+  "name": "jacen789 · Web 游戏与应用工坊",
+  "short_name": "jacen789",
+  "description": "零构建原生 ES6+ 作品集：《一闪 · ISSEN》瞬斩动作肉鸽、《星核竞技场》5v5 峡谷攻防与《实景相机》TrueView PWA。",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#060b12",
-  "theme_color": "#060b12",
+  "background_color": "#0c0d11",
+  "theme_color": "#0c0d11",
   "icons": [
     {
       "src": "./icons/icon.svg",

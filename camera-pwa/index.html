@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#060b12" />
-  <title>光影实景相机 · TrueView Optical PWA</title>
-  <meta name="description" content="零上传本地光学相机 PWA：默认非镜像实景取景、64阶实时直方图、Sobel 峰值对焦、斑马纹过曝警示与本地 Canvas EXIF 隐私剥离导出。" />
+  <meta name="theme-color" content="#090b0f" />
+  <title>实景相机 · TrueView — 纯净非镜像相机 PWA</title>
+  <meta name="description" content="极简本地隐私相机 PWA：默认还原他人眼中的真实非镜像视角，支持前后镜头切换、极简黑白/暖金滤镜、构图参考线与无上传本地拍照。" />
   <link rel="icon" href="./icons/icon-192x192.svg" type="image/svg+xml" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -14,176 +14,52 @@
   <noscript>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" />
   </noscript>
-  <link rel="stylesheet" href="./css/camera.css?v=4" />
+  <link rel="stylesheet" href="./css/camera.css?v=5" />
 </head>
 <body>
-  <main class="camera-shell" id="camera-shell">
-    <!-- Full-bleed Viewfinder Stage -->
-    <div class="camera-stage" id="camera-stage">
+  <main class="cam-shell">
+    <div class="cam-stage">
       <video id="video" autoplay muted playsinline></video>
-      <canvas id="demo-canvas" hidden aria-label="TrueView 光学测试校准靶实时渲染"></canvas>
-      <canvas id="assist-canvas" aria-hidden="true"></canvas>
-
-      <!-- Aspect Ratio Letterbox Mask -->
-      <div class="aspect-mask" id="aspect-mask" aria-hidden="true">
-        <div class="aspect-frame" id="aspect-frame"></div>
-      </div>
-
-      <!-- Precision Composition Grid Overlay -->
       <svg class="grid-overlay" id="grid-overlay" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
 
-      <!-- Center Optical Horizon Level -->
-      <div class="horizon-indicator is-hidden" id="horizon-indicator" aria-hidden="true">
-        <span class="horizon-tick"></span>
-        <span class="horizon-bar" id="horizon-bar"></span>
-        <span class="horizon-tick"></span>
-      </div>
-
-      <!-- Idle Viewfinder Welcome Overlay -->
-      <section class="idle-stage" id="idle-stage" aria-label="启动实景取景">
-        <div class="idle-aperture" aria-hidden="true">
-          <svg viewBox="0 0 96 96" fill="none">
-            <circle cx="48" cy="48" r="42" stroke="#1e3a5f" stroke-width="1.5" stroke-dasharray="4 4" />
-            <circle cx="48" cy="48" r="30" stroke="#38bdf8" stroke-width="2" opacity="0.82" />
-            <polygon points="48,22 70,35 70,61 48,74 26,61 26,35" stroke="#7dd3fc" stroke-width="1.5" fill="rgba(56,189,248,0.08)" />
-            <circle cx="48" cy="48" r="8" fill="#060b12" stroke="#e2a84b" stroke-width="2" />
+      <!-- Serene Minimal Welcome Stage -->
+      <section class="idle-stage" id="idle-stage" aria-label="启动实景相机">
+        <div class="idle-mark" aria-hidden="true">
+          <svg viewBox="0 0 80 80" fill="none">
+            <circle cx="40" cy="40" r="34" stroke="rgba(244,241,234,0.16)" stroke-width="1.2" />
+            <circle cx="40" cy="40" r="24" stroke="rgba(56,189,248,0.65)" stroke-width="1.6" />
+            <circle cx="40" cy="40" r="7" fill="#090b0f" stroke="#e2a84b" stroke-width="1.8" />
           </svg>
         </div>
-        <p class="idle-kicker">TRUEVIEW OPTICAL · ZERO UPLOAD</p>
-        <h1 class="idle-title">光影实景相机</h1>
-        <p class="idle-desc" id="idle-status">默认输出真实非镜像视角；拍照经本地 Canvas 像素重编码导出，自动剥离 EXIF 元数据。</p>
-        <div class="idle-actions">
-          <button type="button" class="idle-cta idle-cta--primary" id="btn-idle-start">启动真实镜头</button>
-          <button type="button" class="idle-cta idle-cta--ghost" id="btn-idle-demo">光学测试卡预览</button>
-        </div>
+        <h1 class="idle-title">实景相机</h1>
+        <p class="idle-desc" id="idle-status">默认输出真实非镜像视角 · 照片完全在本地生成，不经任何服务器。</p>
+        <button type="button" class="idle-cta" id="btn-idle-start">开启镜头</button>
       </section>
-
-      <!-- Countdown Overlay -->
-      <div class="timer-countdown" id="timer-countdown" hidden aria-live="assertive"></div>
     </div>
 
-    <!-- Top-Left Capsule: Back to Portal + Telemetry + Live 64-Bin Histogram -->
-    <div class="cam-top-left">
-      <a href="../index.html" class="cam-back-link" id="btn-back-portal" title="返回 Web 工坊首页" aria-label="返回 Web 工坊首页">←</a>
-      <div class="cam-telemetry-pill" id="cam-telemetry-pill">
-        <span class="cam-status-dot" id="cam-status-dot" aria-hidden="true"></span>
-        <span id="cam-telemetry">待命 · 非镜像实景</span>
-        <canvas id="histogram-canvas" width="76" height="22" aria-label="实时亮度直方图"></canvas>
+    <!-- Quiet Top Row -->
+    <div class="cam-top">
+      <a href="../index.html" class="cam-icon-btn" id="btn-back-portal" title="返回首页" aria-label="返回首页">←</a>
+      <div class="cam-top-actions">
+        <button type="button" id="mirror-btn" class="cam-pill-btn btn-mirror" disabled title="切换非镜像真实视角 / 水平镜像 (M)">非镜像</button>
+        <button type="button" id="btn-grid" class="cam-pill-btn" title="切换构图网格 (G)">网格</button>
       </div>
     </div>
 
-    <!-- Top-Right Capsule: Mirror + Grid + Optical Drawer -->
-    <div class="cam-top-right">
-      <button type="button" id="mirror-btn" class="cam-pill-btn btn-mirror" disabled title="切换非镜像真实视角 / 水平镜像 (M)">非镜像</button>
-      <button type="button" id="btn-grid" class="cam-pill-btn" title="切换构图辅助线：无 / 三分法 / 黄金比例 / 十字校准 (G)">网格</button>
-      <button type="button" id="btn-drawer" class="cam-pill-btn cam-pill-btn--accent" aria-expanded="false" aria-controls="camera-drawer" title="展开光学参数与隐私控制">光学</button>
-    </div>
-
-    <!-- On-Demand Optical Rangefinder Drawer (Closed by Default) -->
-    <aside class="cam-drawer" id="camera-drawer" aria-label="光学控制与隐私参数" aria-hidden="true">
-      <div class="cam-drawer-head">
-        <div>
-          <p class="cam-drawer-kicker">RANGEFINDER CONTROLS</p>
-          <h2 class="cam-drawer-title">光学与色彩控制台</h2>
-        </div>
-        <button type="button" class="cam-close-btn" id="btn-close-drawer" aria-label="收起光学控制台">✕</button>
-      </div>
-
-      <section class="cam-section">
-        <h3>色彩方案 · OPTICAL PROFILE</h3>
-        <div class="cam-chip-grid" id="profile-group" role="group" aria-label="选择光学色彩方案">
-          <button type="button" class="cam-chip is-active" data-profile="true">原彩直出</button>
-          <button type="button" class="cam-chip" data-profile="mono">银盐黑白</button>
-          <button type="button" class="cam-chip" data-profile="brass">暖金胶片</button>
-          <button type="button" class="cam-chip" data-profile="cinema">钛蓝映画</button>
-          <button type="button" class="cam-chip" data-profile="vivid">澄澈通透</button>
-        </div>
-      </section>
-
-      <section class="cam-section">
-        <h3>取景画幅 · ASPECT FRAME</h3>
-        <div class="cam-chip-grid" id="aspect-group" role="group" aria-label="选择裁切画幅比例">
-          <button type="button" class="cam-chip is-active" data-aspect="full">原幅</button>
-          <button type="button" class="cam-chip" data-aspect="4:3">4:3</button>
-          <button type="button" class="cam-chip" data-aspect="16:9">16:9</button>
-          <button type="button" class="cam-chip" data-aspect="3:2">3:2</button>
-          <button type="button" class="cam-chip" data-aspect="1:1">1:1</button>
-        </div>
-      </section>
-
-      <section class="cam-section">
-        <h3>计算机视觉辅助 · CV ASSISTS</h3>
-        <div class="cam-chip-grid">
-          <button type="button" class="cam-chip" id="btn-peaking" aria-pressed="false" title="Sobel 3×3 梯度峰值对焦高光 (P)">峰值对焦 (P)</button>
-          <button type="button" class="cam-chip" id="btn-zebra" aria-pressed="false" title="高亮溢出斑马纹警示 ≥95% IRE (Z)">斑马纹 (Z)</button>
-          <button type="button" class="cam-chip is-active" id="btn-shutter-sound" aria-pressed="true" title="WebAudio 机械叶片快门音">快门声</button>
-        </div>
-      </section>
-
-      <section class="cam-section">
-        <h3>快门与信源 · SHUTTER &amp; SOURCE</h3>
-        <div class="cam-chip-grid">
-          <button type="button" class="cam-chip" id="btn-timer" title="切换自拍倒计时 (T)">倒计时: 关</button>
-          <button type="button" class="cam-chip" id="btn-format" title="切换导出图像编码">格式: JPG</button>
-          <button type="button" class="cam-chip" id="btn-demo-mode" aria-pressed="false" title="切换无硬件依赖的实时光学测试卡">光学测试卡</button>
-          <button type="button" class="cam-chip" id="btn-zen-mode" title="进入纯净取景模式 (H)">纯净取景 (H)</button>
-        </div>
-      </section>
-
-      <section class="cam-section cam-telemetry-box">
-        <h3>实时曝光与隐私校验</h3>
-        <div class="cam-meter-row">
-          <span>相对曝光 (EV)</span>
-          <strong id="meter-ev">±0.00 EV</strong>
-        </div>
-        <div class="cam-meter-row">
-          <span>暗部 / 高光裁切</span>
-          <strong id="meter-clip">0.0% / 0.0%</strong>
-        </div>
-        <p class="cam-privacy-note">所有画面仅在浏览器本地处理；导出照片经 Canvas 像素重编码，自动剥离 GPS / 设备序列号等 EXIF 信息。</p>
-      </section>
-    </aside>
-
-    <!-- Local Session Film Roll Drawer -->
-    <aside class="cam-drawer cam-drawer--roll" id="roll-drawer" aria-label="本次拍摄胶卷" aria-hidden="true">
-      <div class="cam-drawer-head">
-        <div>
-          <p class="cam-drawer-kicker">LOCAL SESSION ROLL</p>
-          <h2 class="cam-drawer-title">本地暂存胶卷</h2>
-        </div>
-        <button type="button" class="cam-close-btn" id="btn-close-roll" aria-label="收起胶卷列表">✕</button>
-      </div>
-      <p class="cam-roll-sub">仅保存在当前页面内存中，关闭即清零；支持随时二次下载。</p>
-      <div class="cam-roll-list" id="roll-list"></div>
-      <div class="cam-roll-footer">
-        <button type="button" class="cam-chip" id="btn-clear-roll">清空胶卷</button>
-      </div>
-    </aside>
-
-    <!-- Bottom Centered Control Dock -->
-    <div class="cam-dock" role="toolbar" aria-label="相机快门控制">
-      <button type="button" class="cam-dock-thumb" id="btn-roll" title="查看本次拍摄胶卷" aria-label="查看本次拍摄胶卷">
-        <img id="roll-thumb-img" alt="" hidden />
-        <span class="cam-roll-icon" id="roll-empty-icon" aria-hidden="true">🎞</span>
-        <span class="cam-roll-badge" id="roll-count">0</span>
-      </button>
-
+    <!-- Quiet Bottom Capsule -->
+    <div class="cam-dock" role="toolbar" aria-label="相机控制">
+      <button type="button" class="cam-pill-btn cam-dock-look" id="btn-look" title="切换色彩风格">原彩</button>
       <button type="button" id="main-btn" class="btn btn-main btn-circle" aria-label="启动或拍照">启动</button>
-
-      <div class="cam-dock-right">
-        <button type="button" class="cam-dock-icon" id="btn-flip" title="切换前置 / 后置镜头 (F)" aria-label="切换前后镜头">↻</button>
-        <button type="button" class="cam-dock-icon cam-dock-icon--stop" id="btn-stop" hidden title="停止摄像头并释放硬件" aria-label="停止摄像头">■</button>
+      <div class="cam-dock-end">
+        <button type="button" class="cam-icon-btn" id="btn-flip" title="切换前置 / 后置镜头 (F)" aria-label="切换前后镜头">↻</button>
+        <button type="button" class="cam-icon-btn cam-icon-btn--stop" id="btn-stop" hidden title="关闭镜头并释放硬件" aria-label="停止摄像头">■</button>
       </div>
     </div>
 
-    <!-- Zen Exit Pill -->
-    <button type="button" class="cam-zen-exit" id="btn-zen-exit" aria-label="退出纯净取景模式">退出纯净 (H)</button>
-
-    <!-- Toast Notification & Shutter Flash -->
     <div class="cam-toast" id="cam-toast" role="status" aria-live="polite"></div>
     <div id="flash" class="flash" aria-hidden="true"></div>
   </main>
 
-  <script type="module" src="./js/camera-app.js?v=4"></script>
+  <script type="module" src="./js/camera-app.js?v=5"></script>
 </body>
 </html>

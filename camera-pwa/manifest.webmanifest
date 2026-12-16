@@ -1,13 +1,13 @@
 {
-  "name": "光影实景相机 · TrueView Optical PWA",
+  "name": "实景相机 · TrueView",
   "short_name": "实景相机",
-  "description": "零上传本地光学相机 PWA：默认非镜像实景、实时直方图与峰值对焦、斑马纹过曝提示、胶片色彩方案与自动剥离 EXIF 隐私导出",
+  "description": "纯净本地非镜像实景相机 PWA，照片完全在设备本地生成与保存",
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#060b12",
-  "theme_color": "#060b12",
+  "background_color": "#090b0f",
+  "theme_color": "#090b0f",
   "icons": [
     {
       "src": "./icons/icon-72x72.svg",

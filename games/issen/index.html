@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0c0d11" />
+  <title>一闪 · ISSEN — 子弹时间瞬斩肉鸽</title>
+  <meta name="description" content="零构建 Canvas 2D 瞬斩动作肉鸽：按住进入子弹时间瞄准，松手全屏瞬斩破阵，连斩刷新冲刺、劈开弹幕弹反与十二道剑意构筑。" />
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" media="print" onload="this.media='all'" />
+  <noscript>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" />
+  </noscript>
+  <link rel="stylesheet" href="./css/issen.css?v=1" />
+</head>
+<body data-theme="ink">
+  <canvas id="issen-canvas" aria-label="一闪 ISSEN 剑道竞技场画布"></canvas>
+
+  <!-- Minimal Top HUD -->
+  <header class="issen-hud" id="issen-hud">
+    <div class="hud-left">
+      <a href="../../index.html" class="hud-btn hud-back" id="btn-back" title="返回工坊首页" aria-label="返回工坊首页">←</a>
+      <div class="hud-seals" id="hud-hearts" aria-label="朱印生命"></div>
+      <span class="hud-wave" id="hud-wave">第 1 阵</span>
+    </div>
+
+    <div class="hud-center">
+      <strong class="hud-score" id="hud-score">0</strong>
+      <span class="hud-combo is-hidden" id="hud-combo">×2 连斩</span>
+    </div>
+
+    <div class="hud-right">
+      <button type="button" class="hud-btn" id="btn-theme" title="切换墨金 / 宣纸画风 (T)">墨</button>
+      <button type="button" class="hud-btn" id="btn-mute" title="音效开关 (M)" aria-label="音效开关" aria-pressed="false">
+        <svg class="hud-svg hud-svg--sound" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M3 8v4h3l4 3.5V4.5L6 8H3z" />
+          <path class="wave" d="M13.5 7.2a4 4 0 0 1 0 5.6" />
+          <path class="mute-x" d="M13.2 7.8l3.6 4.4M16.8 7.8l-3.6 4.4" />
+        </svg>
+      </button>
+      <button type="button" class="hud-btn" id="btn-pause" title="暂停 / 继续 (P)" aria-label="暂停或继续">
+        <svg class="hud-svg" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true">
+          <rect x="5" y="4.5" width="3.2" height="11" rx="1" />
+          <rect x="11.8" y="4.5" width="3.2" height="11" rx="1" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Active Blessings Strip (subtle bottom icons when active) -->
+  <div class="hud-blessings" id="hud-blessings" aria-label="已悟剑意"></div>
+
+  <!-- Brief Wave Calligraphic Toast -->
+  <div class="wave-banner is-hidden" id="wave-banner" aria-live="polite"></div>
+
+  <!-- Title Overlay -->
+  <section class="issen-overlay" id="overlay-title" aria-label="开始游戏">
+    <div class="title-card">
+      <p class="eyebrow">BULLET-TIME KATANA ROGUELIKE</p>
+      <h1 class="game-title">一闪 <span class="title-sep">·</span> ISSEN</h1>
+      <p class="title-pitch">按住凝滞时间瞄准，松手瞬斩破阵。<br />一刀连斩或劈开弹幕，即刻刷新冲刺。</p>
+
+      <div class="title-actions">
+        <button type="button" class="btn-brass" id="btn-start-endless">开始试炼</button>
+        <button type="button" class="btn-ink" id="btn-start-daily">每日一闪</button>
+      </div>
+
+      <p class="title-record" id="title-best">按住鼠标 / 屏幕任意位置即可出刀 · T 切换宣纸画风</p>
+    </div>
+  </section>
+
+  <!-- Blessing Draft Overlay -->
+  <section class="issen-overlay is-hidden" id="overlay-blessing" aria-label="悟道剑意选择" aria-hidden="true">
+    <div class="blessing-panel">
+      <p class="eyebrow">悟道 · CHOOSE YOUR BLESSING</p>
+      <h2>择一道剑意</h2>
+      <div class="blessing-grid" id="blessing-cards"></div>
+    </div>
+  </section>
+
+  <!-- Pause Overlay -->
+  <section class="issen-overlay is-hidden" id="overlay-pause" aria-label="已暂停" aria-hidden="true">
+    <div class="modal-card">
+      <p class="eyebrow">PAUSED</p>
+      <h2>收刀小憩</h2>
+      <div class="modal-actions">
+        <button type="button" class="btn-brass" id="btn-resume">继续剑阵</button>
+        <button type="button" class="btn-ink" id="btn-restart-pause">重开一局</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Game Over Verdict Seal -->
+  <section class="issen-overlay is-hidden" id="overlay-gameover" aria-label="战绩结算" aria-hidden="true">
+    <div class="modal-card gameover-card">
+      <p class="eyebrow" id="go-mode-label">终局印记</p>
+      <div class="go-rank-seal" id="go-rank">浪人见习</div>
+      <div class="go-score-big" id="go-score">0</div>
+      <div class="go-new-best is-hidden" id="go-new-best">★ 新纪录达成</div>
+
+      <div class="go-stats">
+        <div><span>抵达阵势</span><strong id="go-wave">1</strong></div>
+        <div><span>最高连斩</span><strong id="go-combo">0</strong></div>
+        <div><span>弹反斩落</span><strong id="go-parries">0</strong></div>
+      </div>
+
+      <div class="modal-actions">
+        <button type="button" class="btn-brass" id="btn-retry">再来一局 (R)</button>
+        <button type="button" class="btn-ink" id="btn-switch-daily">切换每日一闪</button>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="./js/main.js?v=1"></script>
+</body>
+</html>
