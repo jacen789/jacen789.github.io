@@ -1,3 +1,4 @@
+import { bindCombatControls } from './controls.js';
 import { IssenAudio } from './audio.js';
 import { BLESSING_MAP, getDailyDateKey } from './constants.js';
 import { IssenWorld } from './engine.js';
@@ -106,8 +107,10 @@ export function bootIssen() {
     switchDailyBtn: document.getElementById('btn-switch-daily'),
   };
 
-  let activePointerId = null;
-  let canvasRect = null;
+  const controls = bindCombatControls(canvas, world, renderer, () => audio.unlock());
+  const guide = document.getElementById('run-guide');
+  const charges = document.getElementById('charge-meter');
+  const focus = document.getElementById('focus-meter');
   let lastHeartsKey = '';
   let lastBlessingsKey = '';
   let lastStatsKey = '';
@@ -117,13 +120,12 @@ export function bootIssen() {
   let recordUpdatedForRun = false;
   let rafId = null;
   let lastTs = performance.now();
-  let lastFocusedBeforeModal = null;
   let destroyed = false;
 
   const isLoopActive = () =>
     !destroyed &&
     !document.hidden &&
-    (world.state === 'playing' || world.state === 'title');
+    world.state === 'playing';
 
   const syncAudioSuspension = () => {
     const shouldSuspend = Boolean(document.hidden || world.state === 'paused' || world.state === 'gameover');
@@ -132,7 +134,7 @@ export function bootIssen() {
 
   const renderStaticFrame = () => {
     if (destroyed) return;
-    renderer.render(world);
+    if (world.state !== 'title') renderer.render(world);
     syncOverlays();
     syncHud();
   };
@@ -157,7 +159,7 @@ export function bootIssen() {
     const valid = id === 'paper' ? 'paper' : 'ink';
     document.body.dataset.theme = valid;
     renderer.setTheme(valid);
-    if (els.themeBtn) els.themeBtn.textContent = valid === 'paper' ? '纸' : '墨';
+    if (els.themeBtn) els.themeBtn.textContent = valid === 'paper' ? '宣纸' : '墨金';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute('content', valid === 'paper' ? '#f2ece0' : '#0c0d11');
     if (persist) {
@@ -167,9 +169,7 @@ export function bootIssen() {
         // ignore
       }
     }
-    if (!isLoopActive()) {
-      renderer.render(world);
-    }
+    if (!isLoopActive() && world.state !== 'title') renderer.render(world);
   };
 
   const urlParams = new URLSearchParams(window.location?.search || '');
@@ -218,11 +218,9 @@ export function bootIssen() {
     lastState = world.state;
 
     const isModal = world.state === 'blessing' || world.state === 'paused' || world.state === 'gameover';
-    if (isModal && prevState !== 'blessing' && prevState !== 'paused' && prevState !== 'gameover') {
-      lastFocusedBeforeModal = document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    }
-
-    canvas.inert = isModal;
+    document.body.dataset.state = world.state;
+    if (world.state !== 'playing') controls.cancel();
+    canvas.inert = isModal || world.state === 'title';
     if (els.hud) els.hud.inert = isModal;
 
     els.titleOverlay?.classList.toggle('is-hidden', world.state !== 'title');
@@ -275,14 +273,32 @@ export function bootIssen() {
       }
       els.retryBtn?.focus?.();
     } else if (prevState === 'blessing' || prevState === 'paused' || prevState === 'gameover') {
-      lastFocusedBeforeModal?.focus?.();
-      lastFocusedBeforeModal = null;
+      if (world.state === 'title') els.startEndless.focus();
+      else canvas.focus({ preventScroll: true });
     }
 
     syncAudioSuspension();
   };
 
   const syncHud = () => {
+    const player = world.player;
+    if (charges.childElementCount !== player.maxCharges) {
+      charges.replaceChildren(...Array.from({ length: player.maxCharges }, () => document.createElement('i')));
+    }
+    for (let i = 0; i < player.maxCharges; i++) {
+      const fraction = i < player.charges ? 1 : i === player.charges ? player.chargeProgress : 0;
+      const level = Math.round(fraction * 100) + '%';
+      const style = charges.children[i].style;
+      if (style.getPropertyValue('--fill') !== level) style.setProperty('--fill', level);
+    }
+    const remaining = player.focus / player.maxFocus;
+    if (focus.value !== remaining) focus.value = remaining;
+    guide.hidden = !world.awaitingInput || world.state !== 'playing';
+    if (!guide.hidden && guide.dataset.mode !== world.mode) {
+      guide.dataset.mode = world.mode;
+      const hint = world.mode === 'daily' ? '每日一闪 · ' + world.dailyKey : '第一阵';
+      guide.textContent = hint + '　按住拖动瞄准，松手瞬斩';
+    }
     const heartsKey = `${world.player.hp}/${world.player.maxHp}`;
     if (heartsKey !== lastHeartsKey && els.hearts) {
       lastHeartsKey = heartsKey;
@@ -336,13 +352,11 @@ export function bootIssen() {
     }
 
     if (els.banner) {
-      const hidden = !(world.waveBannerTimer > 0 && world.state === 'playing');
+      const hidden = !(world.wave > 1 && world.waveBannerTimer > 0 && world.state === 'playing');
       if (!hidden) {
         const isBoss = world.wave % 5 === 0;
         const text = isBoss
           ? `第 ${world.wave} 阵 · 机巧鬼面现身`
-          : world.mode === 'daily' && world.wave === 1
-          ? `每日一闪 · ${world.dailyKey}`
           : `第 ${world.wave} 阵`;
         if (text !== lastBannerText) {
           lastBannerText = text;
@@ -359,67 +373,25 @@ export function bootIssen() {
   const startMode = (mode) => {
     audio.unlock();
     recordUpdatedForRun = false;
-    activePointerId = null;
+    controls.cancel();
     renderer.resize(world);
-    canvasRect = canvas.getBoundingClientRect();
-    world.startRun({ mode, dailyKey: getDailyDateKey() });
+    world.startRun({ mode, dailyKey: getDailyDateKey(), waitForInput: true });
     syncOverlays();
+    canvas.focus({ preventScroll: true });
     syncHud();
     ensureLoop();
   };
 
-  const toWorldPoint = (e) => {
-    if (!canvasRect) canvasRect = canvas.getBoundingClientRect();
-    return renderer.screenToWorld(e.clientX - canvasRect.left, e.clientY - canvasRect.top);
-  };
-
-  const onPointerDown = (e) => {
-    if (e.button !== 0 && e.pointerType === 'mouse') return;
-    audio.unlock();
-    if (world.state === 'title') {
-      e.preventDefault();
-      startMode('endless');
-      activePointerId = e.pointerId;
-      canvas.setPointerCapture?.(e.pointerId);
-      const pt = toWorldPoint(e);
-      world.beginAim(pt.x, pt.y, { isTouch: e.pointerType === 'touch' });
-      return;
-    }
-    if (world.state !== 'playing') return;
-    e.preventDefault();
-    activePointerId = e.pointerId;
-    canvas.setPointerCapture?.(e.pointerId);
-    const pt = toWorldPoint(e);
-    world.beginAim(pt.x, pt.y, { isTouch: e.pointerType === 'touch' });
-  };
-
-  const onPointerMove = (e) => {
-    if (!world.aim.active || e.pointerId !== activePointerId) return;
-    const pt = toWorldPoint(e);
-    world.updateAim(pt.x, pt.y);
-  };
-
-  const finishSlash = (e) => {
-    if (e.pointerId !== activePointerId) return;
-    activePointerId = null;
-    if (world.aim.active) {
-      const pt = toWorldPoint(e);
-      world.updateAim(pt.x, pt.y);
-      world.releaseSlash();
-    }
-  };
-
-  const onPointerCancel = (e) => {
-    if (e.pointerId === activePointerId) {
-      activePointerId = null;
-      world.cancelAim();
-    }
+  const toTitle = () => {
+    world.state = 'title';
+    world.awaitingInput = false;
+    audio.setBulletTime(false);
+    ensureLoop();
   };
 
   const pauseActiveRun = () => {
-    activePointerId = null;
+    controls.cancel();
     if (world.state === 'playing') {
-      world.cancelAim();
       audio.setBulletTime(false);
       world.state = 'paused';
       syncOverlays();
@@ -460,7 +432,7 @@ export function bootIssen() {
   const onToggleTheme = () => applyTheme(renderer.themeId === 'ink' ? 'paper' : 'ink');
 
   const onKeyDown = (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     const k = String(e.key || '').toLowerCase();
     if (k === 't') {
       onToggleTheme();
@@ -486,10 +458,7 @@ export function bootIssen() {
 
   const onResize = () => {
     renderer.resize(world);
-    canvasRect = canvas.getBoundingClientRect();
-    if (!isLoopActive()) {
-      renderer.render(world);
-    }
+    if (!isLoopActive() && world.state !== 'title') renderer.render(world);
   };
 
   const onVisibilityChange = () => {
@@ -505,10 +474,8 @@ export function bootIssen() {
     pauseActiveRun();
   };
 
-  canvas.addEventListener('pointerdown', onPointerDown);
-  canvas.addEventListener('pointermove', onPointerMove);
-  canvas.addEventListener('pointerup', finishSlash);
-  canvas.addEventListener('pointercancel', onPointerCancel);
+  const returns = document.querySelectorAll('.to-title');
+  returns.forEach(btn => btn.addEventListener('click', toTitle));
   els.startEndless?.addEventListener('click', onStartEndless);
   els.startDaily?.addEventListener('click', onStartDaily);
   els.resumeBtn?.addEventListener('click', onResume);
@@ -524,7 +491,6 @@ export function bootIssen() {
   document.addEventListener('visibilitychange', onVisibilityChange);
 
   renderer.resize(world);
-  canvasRect = canvas.getBoundingClientRect();
   syncTitleRecords();
 
   if (urlParams.get('mode') === 'daily') {
@@ -554,16 +520,9 @@ export function bootIssen() {
     const dt = Math.min(0.05, Math.max(0.001, (now - lastTs) * 0.001));
     lastTs = now;
 
-    if (world.state === 'playing') {
-      world.step(dt);
-      if (!world.aim.active || world.player.focus <= 0) {
-        audio.setBulletTime(false);
-      }
-    } else if (world.state === 'title') {
-      world.simTime += dt;
-      world._stepPetals(dt);
-    }
-
+    controls.track();
+    world.step(dt);
+    if (!world.aim.active || world.player.focus <= 0) audio.setBulletTime(false);
     drainAudioEvents();
     renderer.render(world);
     syncOverlays();
@@ -583,10 +542,8 @@ export function bootIssen() {
       cancelAnimationFrame(rafId);
       rafId = null;
     }
-    canvas.removeEventListener('pointerdown', onPointerDown);
-    canvas.removeEventListener('pointermove', onPointerMove);
-    canvas.removeEventListener('pointerup', finishSlash);
-    canvas.removeEventListener('pointercancel', onPointerCancel);
+    controls.destroy();
+    returns.forEach(btn => btn.removeEventListener('click', toTitle));
     els.startEndless?.removeEventListener('click', onStartEndless);
     els.startDaily?.removeEventListener('click', onStartDaily);
     els.resumeBtn?.removeEventListener('click', onResume);

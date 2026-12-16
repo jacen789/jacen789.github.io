@@ -1,11 +1,13 @@
 const CACHE_PREFIX = 'camera-pwa-';
-const CACHE_NAME = `${CACHE_PREFIX}v6`;
+const CACHE_NAME = `${CACHE_PREFIX}v7`;
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
   './css/camera.css',
   './js/camera-app.js',
+  './js/photo.js',
+  './studio.webp',
   './js/shutter-audio.js',
   './icons/icon-72x72.svg',
   './icons/icon-96x96.svg',
@@ -17,72 +19,34 @@ const APP_SHELL = [
   './icons/icon-512x512.svg',
 ];
 
-function normalizeCacheKey(reqUrl) {
-  const clean = new URL(reqUrl.href);
-  clean.search = '';
-  clean.hash = '';
-  return clean.href;
-}
+// Cache the whole release together. Do not mix a new document with old modules.
+const shellUrls = new Set(APP_SHELL.map(path => new URL(path, self.registration.scope).href));
 
-self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches
-      .open(CACHE_NAME)
-      .then((cache) => cache.addAll(APP_SHELL))
-      .then(() => self.skipWaiting())
-  );
+self.addEventListener('install', event => {
+  event.waitUntil((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    await cache.addAll([...shellUrls].map(url => new Request(url, { cache: 'reload' })));
+    await self.skipWaiting();
+  })());
 });
 
-self.addEventListener('activate', (event) => {
-  event.waitUntil(
-    caches
-      .keys()
-      .then((names) =>
-        Promise.all(
-          names.map((name) =>
-            name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME ? caches.delete(name) : null
-          )
-        )
-      )
-      .then(() => self.clients.claim())
-  );
+self.addEventListener('activate', event => {
+  event.waitUntil((async () => {
+    const names = await caches.keys();
+    const obsolete = names.filter(name => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME);
+    await Promise.all(obsolete.map(name => caches.delete(name)));
+    await self.clients.claim();
+  })());
 });
 
-self.addEventListener('fetch', (event) => {
+self.addEventListener('fetch', event => {
   if (event.request.method !== 'GET') return;
-  const reqUrl = new URL(event.request.url);
-  if (reqUrl.origin !== self.location.origin) return;
-
-  if (event.request.mode === 'navigate') {
-    event.respondWith(
-      fetch(event.request)
-        .then((res) => {
-          if (res && res.ok && res.type === 'basic') {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy)).catch(() => {});
-          }
-          return res;
-        })
-        .catch(() => caches.open(CACHE_NAME).then((cache) => cache.match('./index.html')))
-    );
-    return;
-  }
-
-  const cacheKey = normalizeCacheKey(reqUrl);
-  event.respondWith(
-    caches.open(CACHE_NAME).then((cache) =>
-      cache.match(cacheKey).then((cached) => {
-        const netFetch = fetch(event.request)
-          .then((res) => {
-            if (res && res.ok && res.type === 'basic') {
-              cache.put(cacheKey, res.clone()).catch(() => {});
-            }
-            return res;
-          })
-          .catch(() => cached);
-
-        return cached || netFetch;
-      })
-    )
-  );
+  const url = new URL(event.request.url);
+  url.search = '';
+  url.hash = '';
+  if (!shellUrls.has(url.href)) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE_NAME);
+    return await cache.match(url.href) || fetch(event.request);
+  })());
 });

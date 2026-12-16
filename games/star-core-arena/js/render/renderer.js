@@ -1,3 +1,4 @@
+import { drawObjectiveCue } from './edge-indicators.js';
 import { CANVAS_H, CANVAS_W, TEAM_BLUE, WORLD_H, WORLD_W } from '../core/constants.js';
 import { normalizeAngle } from '../core/math.js';
 import { SpriteAtlas } from './sprites.js';
@@ -235,6 +236,7 @@ export class GameRenderer {
     if (world.barrageArrows?.length) drawBarrageArrows(ctx, world.barrageArrows, inView, elapsed);
     if (world.meteorEvent) drawMeteorEvent(ctx, world.meteorEvent, elapsed, world, myTeam);
     if (world.pendingSpawns?.length) drawPendingSpawns(ctx, world.pendingSpawns, elapsed, inView);
+    if (!this._skillAim) drawObjectiveCue(ctx, world, local, elapsed);
     drawAimGuides(ctx, world, local, this._skillAim);
     if (world.blazeZones?.length) drawBlazeZones(ctx, world.blazeZones, world, myTeam, inView, this.sprites, elapsed);
     if (world.afterimages?.length) drawAfterimages(ctx, world.afterimages, this.sprites, inView, myTeam);

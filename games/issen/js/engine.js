@@ -49,6 +49,7 @@ export class IssenWorld {
     this.halfW = ARENA_HALF_W;
     this.halfH = ARENA_HALF_H;
 
+    this.awaitingInput = false;
     this.state = 'title'; // 'title' | 'playing' | 'blessing' | 'paused' | 'gameover'
     this.simTime = 0;
     this.wave = 1;
@@ -156,6 +157,11 @@ export class IssenWorld {
     const margin = ARENA_MARGIN;
     this.player.x = clamp(this.player.x, -this.halfW + margin, this.halfW - margin);
     this.player.y = clamp(this.player.y, -this.halfH + margin, this.halfH - margin);
+    for (const e of this.enemies) {
+      e.x = clamp(e.x, -this.halfW + margin, this.halfW - margin);
+      e.y = clamp(e.y, -this.halfH + margin, this.halfH - margin);
+    }
+    if (this.aim.active) recomputeAimVector(this);
   }
 
   getBlessing(id) {
@@ -177,7 +183,8 @@ export class IssenWorld {
     return out;
   }
 
-  startRun({ mode = 'endless', dailyKey = null } = {}) {
+  startRun({ mode = 'endless', dailyKey = null, waitForInput = false } = {}) {
+    this.awaitingInput = waitForInput;
     this.mode = mode;
     if (dailyKey) this.dailyKey = dailyKey;
     this.rng = mode === 'daily' ? mulberry32(hashStringSeed(`issen-${this.dailyKey}`)) : this._baseRng;
@@ -246,6 +253,7 @@ export class IssenWorld {
 
   beginAim(worldX, worldY, { isTouch = false } = {}) {
     if (this.state !== 'playing') return false;
+    this.awaitingInput = false;
     const prevActive = this.aim.active;
     this.aim.active = true;
     this.aim.isTouch = isTouch;
@@ -367,6 +375,10 @@ export class IssenWorld {
   }
 
   spawnWave(waveNum) {
+    // Cosmetic particles or missed attacks in the previous wave must not roll a new daily lineup.
+    if (this.mode === 'daily') {
+      this.rng = mulberry32(hashStringSeed('issen-' + this.dailyKey + '-wave-' + waveNum));
+    }
     spawnArenaWave(this, waveNum);
   }
 
@@ -402,10 +414,13 @@ export class IssenWorld {
   _offerBlessings() {
     const pool = BLESSINGS.filter((b) => this.getBlessing(b.id) < b.maxStacks);
     if (pool.length === 0) return false;
+    const pick = this.mode === 'daily'
+      ? mulberry32(hashStringSeed('issen-' + this.dailyKey + '-draft-' + this.wave))
+      : this.rng;
     const picked = [];
     const copy = pool.slice();
     while (picked.length < 3 && copy.length > 0) {
-      const idx = Math.floor(this._rand() * copy.length);
+      const idx = Math.floor(pick() * copy.length);
       picked.push(copy.splice(idx, 1)[0]);
     }
     this.blessingChoices = picked;
@@ -417,6 +432,11 @@ export class IssenWorld {
   step(rawDt) {
     if (this.state !== 'playing') return;
     const realDt = Math.min(0.05, Math.max(0.001, rawDt));
+
+    if (this.awaitingInput) {
+      this._stepPetals(realDt);
+      return;
+    }
 
     if (this.waveBannerTimer > 0) this.waveBannerTimer = Math.max(0, this.waveBannerTimer - realDt);
     if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - realDt);
@@ -454,7 +474,7 @@ export class IssenWorld {
       }
     } else {
       this.aim.perfectIai = false;
-      this.player.focus = Math.min(this.player.maxFocus, this.player.focus + realDt * 0.42);
+      if (!this.aim.active) this.player.focus = Math.min(this.player.maxFocus, this.player.focus + realDt * 0.42);
     }
 
     const worldDt = realDt * timeScale;

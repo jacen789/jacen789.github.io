@@ -578,32 +578,28 @@ export class SpriteAtlas {
     g.closePath();
     g.fill();
 
-    // Brushed deck seams & sector rivets
-    g.strokeStyle = 'rgba(148, 163, 184, 0.045)';
-    g.lineWidth = 2;
-    g.beginPath();
-    for (let x = 0; x <= WORLD_W; x += 350) {
-      g.moveTo(x, 0);
-      g.lineTo(x, WORLD_H);
-    }
-    for (let y = 0; y <= WORLD_H; y += 350) {
-      g.moveTo(0, y);
-      g.lineTo(WORLD_W, y);
-    }
-    g.stroke();
-
-    g.strokeStyle = 'rgba(56, 189, 248, 0.08)';
-    g.lineWidth = 2;
-    g.beginPath();
-    for (let x = 350; x < WORLD_W; x += 350) {
-      for (let y = 350; y < WORLD_H; y += 350) {
-        g.moveTo(x - 10, y);
-        g.lineTo(x + 10, y);
-        g.moveTo(x, y - 10);
-        g.lineTo(x, y + 10);
+    // Bake beveled floor plates and service lights into the static terrain texture.
+    const pitch = 140;
+    const plate = g.createLinearGradient(0, 0, pitch, pitch);
+    plate.addColorStop(0, '#ffffff0b');
+    plate.addColorStop(.78, '#94cfff04');
+    plate.addColorStop(1, '#00000022');
+    for (let x = 0; x < WORLD_W; x += pitch) {
+      for (let y = 0; y < WORLD_H; y += pitch) {
+        g.save();
+        g.translate(x, y);
+        g.fillStyle = plate;
+        g.strokeStyle = '#abc9da14';
+        g.lineWidth = 2;
+        g.beginPath();
+        g.roundRect(2, 2, pitch - 4, pitch - 4, 12);
+        g.fill();
+        g.stroke();
+        g.fillStyle = x + y >= WORLD_W ? '#60caff42' : '#ff8a9036';
+        for (let i = 0; i < 3; i++) g.fillRect(14 + 8 * i, 12, 5, 3);
+        g.restore();
       }
     }
-    g.stroke();
 
     // Armored Canyon Lanes: outer rail trim + titanium deck core
     const strokeLanes = (width, color) => {
@@ -622,9 +618,14 @@ export class SpriteAtlas {
       g.lineTo(WORLD_W - 200, 200);
       g.stroke();
     };
-    strokeLanes(124, 'rgba(226, 168, 75, 0.10)');
+    strokeLanes(130, '#020917aa');
+    strokeLanes(124, '#5f8ba488');
+    strokeLanes(119, '#13243b');
     strokeLanes(112, 'rgba(30, 41, 59, 0.56)');
     strokeLanes(86, 'rgba(148, 163, 184, 0.06)');
+    g.setLineDash([35, 65]);
+    strokeLanes(5, '#82bad755');
+    g.setLineDash([]);
 
     // Mid lane dashed brass centerline
     g.strokeStyle = 'rgba(226, 168, 75, 0.16)';

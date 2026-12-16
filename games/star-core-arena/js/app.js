@@ -77,7 +77,7 @@ export class StarCoreArenaApp {
     );
 
     this.fullscreen = new FullscreenController({
-      autoEnter: opts.autoFullscreen !== false,
+      autoEnter: opts.autoFullscreen === true,
       onChange: (active, supported) => this._syncFullscreenUI(active, supported),
     });
 
@@ -190,7 +190,6 @@ export class StarCoreArenaApp {
     this.syncLayoutMode();
     this.syncPauseUI();
     this._syncFullscreenUI(this.fullscreen.isActive(), this.fullscreen.isSupported());
-    this.fullscreen.tryAutoEnterOnLoad();
     this.hud.syncSkillPads(this.world);
     this.hud.syncLeaderboard(this.world, true);
     this.multiplayer.bindDOM();
@@ -279,6 +278,11 @@ export class StarCoreArenaApp {
 
     bindBtn('btn-start', () => this.startGame(false));
     bindBtn('btn-start-ai', () => this.startGame(true));
+    const guide = document.getElementById('controls-guide');
+    bindBtn('guide-btn', () => guide.showModal());
+    bindBtn('pause-menu', () => {
+      if (!this.multiplayer.active) this.returnToMenu(false);
+    });
     bindBtn('btn-resume', () => this.togglePause());
     bindBtn('btn-play-again', () => this.startGame(this.world.aiEnabled));
     bindBtn('btn-back-menu', () => this.returnToMenu(false));
@@ -425,7 +429,7 @@ export class StarCoreArenaApp {
   }
 
   isCssLandscapeRotated() {
-    return typeof document !== 'undefined' && document.documentElement.classList.contains('auto-landscape');
+    return typeof document !== 'undefined' && this.world.state !== 'menu' && document.documentElement.classList.contains('auto-landscape');
   }
 
   syncLayoutMode() {
@@ -1089,6 +1093,7 @@ export class StarCoreArenaApp {
       const mpLive = Boolean(this.multiplayer.active && this.multiplayer.connected && this.multiplayer.match);
       this.hud.syncHUD(this.world, {
         multiplayerActive: this.multiplayer.active,
+        matchTimeMs: mpLive ? this.multiplayer.match.simTime : null,
         bestKills: this.bestKills,
         fps: this.fps,
       });

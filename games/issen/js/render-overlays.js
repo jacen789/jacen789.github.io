@@ -93,16 +93,13 @@ export function drawPlayerEntity(ctx, world, renderer) {
     ctx.stroke();
   }
 
-  const span = (p.maxCharges - 1) * 10;
-  for (let i = 0; i < p.maxCharges; i++) {
-    const filled = i < p.charges;
-    const px = -span * 0.5 + i * 10;
-    const py = p.radius + 18;
-    ctx.fillStyle = filled ? t.bladePrimary : t.floorMark;
-    ctx.beginPath();
-    ctx.arc(px, py, filled ? 3.2 : 2.2, 0, Math.PI * 2);
-    ctx.fill();
-  }
+  ctx.strokeStyle = t.bladePrimary;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(-6, -39);
+  ctx.lineTo(0, -33);
+  ctx.lineTo(6, -39);
+  ctx.stroke();
   ctx.restore();
 
   drawRoninArt(ctx, {
@@ -183,6 +180,18 @@ export function drawEnemyEntity(ctx, world, e, preview, renderer) {
     ctx.stroke();
   }
 
+  if (e.kind !== 'oni') {
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    ctx.strokeStyle = t.threat;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, e.radius + 6, 0, Math.PI * 2);
+    ctx.fillStyle = renderer.themeId === 'paper' ? '#fff8ec' : '#1e0d14';
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
   drawEnemySilhouette(ctx, e, renderer.themeId, world.simTime);
 
   if (e.kind === 'oni') {

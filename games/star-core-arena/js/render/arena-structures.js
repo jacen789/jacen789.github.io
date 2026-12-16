@@ -197,15 +197,35 @@ export function drawStructures(ctx, structures, myTeam = TEAM_BLUE, elapsed = 0,
     ctx.lineWidth = 1.2;
     ctx.stroke();
 
+    // Struts and the core rotate independently, leaving the shield ring legible.
     ctx.save();
-    ctx.rotate(elapsed * (isBase ? 0.6 : -0.9));
-    drawPolygonPath(ctx, 0, 0, r * 0.56, isBase ? 4 : 6, 0);
-    ctx.fillStyle = isBlue ? 'rgba(56, 189, 248, 0.26)' : 'rgba(244, 63, 94, 0.26)';
-    ctx.fill();
-    ctx.strokeStyle = flash ? '#ffffff' : (isBase ? '#fde047' : mainCol);
-    ctx.lineWidth = 2.0;
-    ctx.stroke();
+    ctx.rotate(elapsed * (isBase ? .4 : -.65));
+    for (let side = 0; side < 6; side++) {
+      ctx.rotate(Math.PI / 3);
+      ctx.fillStyle = side % 2 ? mainCol : '#ecf7ff';
+      ctx.fillRect(-r * .13, -r * .89, r * .26, 4);
+    }
     ctx.restore();
+    const halo = ctx.createRadialGradient(0, 0, 1, 0, 0, r);
+    halo.addColorStop(0, mainCol);
+    halo.addColorStop(1, 'transparent');
+    ctx.fillStyle = halo;
+    ctx.fillRect(-r, -r, r * 2, r * 2);
+    const corners = isBase
+      ? [[0, -.7], [.41, -.12], [0, .67], [-.41, -.12]]
+      : [[0, -.56], [.5, .34], [-.5, .34]];
+    const facets = ['#f1fbff', mainCol, isBlue ? '#1066ac' : '#b81c48', '#b8e3fa'];
+    for (let j = 0; j < corners.length; j++) {
+      const [ax, ay] = corners[j];
+      const [bx, by] = corners[(j + 1) % corners.length];
+      ctx.fillStyle = facets[j];
+      ctx.beginPath();
+      ctx.moveTo(-r * .09, r * .04);
+      ctx.lineTo(ax * r, ay * r);
+      ctx.lineTo(bx * r, by * r);
+      ctx.closePath();
+      ctx.fill();
+    }
 
     if (isBase && turretAliveByTeam[isBlue ? 0 : 1]) {
       const pulse = 0.5 + 0.5 * Math.sin(elapsed * 4);

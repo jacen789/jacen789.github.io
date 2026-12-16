@@ -835,6 +835,10 @@
   flex-direction: column;
 }
 
+.app-shell:is([data-state="menu"], [data-state="gameover"]) .mobile-side {
+  display: none;
+}
+
 .mobile-left {
   left: 0;
   width: 31%;

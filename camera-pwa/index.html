@@ -1,65 +1,66 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#090b0f" />
-  <title>实景相机 · TrueView — 纯净非镜像相机 PWA</title>
-  <meta name="description" content="极简本地隐私相机 PWA：默认还原他人眼中的真实非镜像视角，支持前后镜头切换、极简黑白/暖金滤镜、构图参考线与无上传本地拍照。" />
-  <link rel="icon" href="./icons/icon-192x192.svg" type="image/svg+xml" />
-  <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" media="print" onload="this.media='all'" />
-  <noscript>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" />
-  </noscript>
-  <link rel="stylesheet" href="./css/camera.css?v=6" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#090b0f">
+  <title>实景相机 · TrueView</title>
+  <meta name="description" content="默认非镜像取景。拍摄或导入照片，在设备上调整构图和色调，确认后保存。">
+  <link rel="icon" href="./icons/icon-192x192.svg" type="image/svg+xml">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./css/camera.css?v=7">
 </head>
 <body>
-  <main class="cam-shell">
-    <div class="cam-stage">
-      <video id="video" autoplay muted playsinline></video>
-      <svg class="grid-overlay" id="grid-overlay" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"></svg>
-
-      <!-- Serene Minimal Welcome Stage -->
-      <section class="idle-stage" id="idle-stage" aria-label="启动实景相机">
-        <div class="idle-mark" aria-hidden="true">
-          <svg viewBox="0 0 80 80" fill="none">
-            <circle cx="40" cy="40" r="34" stroke="rgba(244,241,234,0.16)" stroke-width="1.2" />
-            <circle cx="40" cy="40" r="24" stroke="rgba(56,189,248,0.65)" stroke-width="1.6" />
-            <circle cx="40" cy="40" r="7" fill="#090b0f" stroke="#e2a84b" stroke-width="1.8" />
-          </svg>
+  <main id="camera" data-mode="idle">
+    <header>
+      <a href="../index.html" aria-label="返回作品库"><svg viewBox="0 0 24 24"><path d="M3 12h18M11 4l-8 8 8 8"/></svg></a>
+      <strong>TrueView</strong>
+      <span class="privacy"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 14v3"/></svg>仅在本地处理</span>
+      <button id="btn-stop" hidden>关闭镜头</button>
+    </header>
+    <section id="idle-stage">
+      <div class="intro">
+        <div class="aperture"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m14 8 5 11M10 8h11M8 12l5-10M10 16 5 5M14 16H3m13-4-5 10"/></svg> TRUEVIEW</div>
+        <h1>实景相机</h1>
+        <p>默认非镜像取景，还原他人眼中的你。<br>可选构图线、定时快门和三种色调。</p>
+        <div class="actions">
+          <button id="btn-idle-start" class="gold"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg><span id="start-label">开启镜头</span></button>
+          <button id="import"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m3 17 5-5 4 4 4-6 5 6"/><circle cx="9" cy="8" r="1"/></svg>导入照片</button>
+          <input type="file" id="file" accept="image/*" hidden>
         </div>
-        <h1 class="idle-title">实景相机</h1>
-        <p class="idle-desc" id="idle-status">默认输出真实非镜像视角 · 照片完全在本地生成，不经任何服务器。</p>
-        <button type="button" class="idle-cta" id="btn-idle-start">开启镜头</button>
-      </section>
-    </div>
-
-    <!-- Quiet Top Row -->
-    <div class="cam-top">
-      <a href="../index.html" class="cam-icon-btn" id="btn-back-portal" title="返回首页" aria-label="返回首页">←</a>
-      <div class="cam-top-actions">
-        <button type="button" id="mirror-btn" class="cam-pill-btn btn-mirror" disabled aria-pressed="false" title="切换非镜像真实视角 / 水平镜像 (M)">非镜像</button>
-        <button type="button" id="btn-grid" class="cam-pill-btn" aria-pressed="false" title="切换构图网格 (G)">网格</button>
+        <p id="idle-status" role="status"></p>
       </div>
-    </div>
-
-    <!-- Quiet Bottom Capsule -->
-    <div class="cam-dock" role="toolbar" aria-label="相机控制">
-      <button type="button" class="cam-pill-btn cam-dock-look" id="btn-look" aria-pressed="false" title="切换色彩风格">原彩</button>
-      <button type="button" id="main-btn" class="btn btn-main btn-circle" aria-label="启动或拍照">启动</button>
-      <div class="cam-dock-end">
-        <button type="button" class="cam-icon-btn" id="btn-flip" title="切换前置 / 后置镜头 (F)" aria-label="切换前后镜头">↻</button>
-        <button type="button" class="cam-icon-btn cam-icon-btn--stop" id="btn-stop" hidden title="关闭镜头并释放硬件" aria-label="停止摄像头">■</button>
+    </section>
+    <section id="workspace" hidden aria-label="取景和构图">
+      <div id="stage">
+        <video id="video" autoplay muted playsinline></video>
+        <img id="source" hidden alt="导入的原片">
+        <img id="review" hidden alt="即将保存的照片">
+        <div id="grid-overlay"></div>
+        <output id="countdown" hidden></output>
+        <span id="flash"></span>
       </div>
+    </section>
+    <div id="tools" hidden role="group" aria-label="拍摄选项">
+      <button id="mirror-btn" aria-pressed="false" title="水平翻转 (M)">非镜像</button>
+      <button id="btn-grid" aria-pressed="false" title="构图线 (G)">网格</button>
+      <button id="btn-look" aria-pressed="false" title="色调 (L)">原彩</button>
+      <button id="ratio" title="画面比例">原图</button>
+      <button id="timer" title="延迟拍摄">定时</button>
     </div>
-
-    <div class="cam-toast" id="cam-toast" role="status" aria-live="polite"></div>
-    <div id="flash" class="flash" aria-hidden="true"></div>
+    <div id="dock" hidden>
+      <span id="dimensions"></span>
+      <button id="main-btn" aria-label="拍照" title="拍照 (空格)">启动</button>
+      <button id="btn-flip" aria-label="切换前后镜头" title="切换前后镜头 (F)">
+        <svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 0 0-14-4L3 9M3 4v5h5M4 14a8 8 0 0 0 14 4l3-3m0 5v-5h-5"/></svg>
+      </button>
+    </div>
+    <section id="result" hidden>
+      <span id="result-size"></span>
+      <div class="actions"><button id="retake">重新拍摄</button><a id="save" class="gold" download>保存照片</a></div>
+    </section>
+    <div id="cam-toast" role="status" hidden></div>
   </main>
-
-  <script type="module" src="./js/camera-app.js?v=6"></script>
+  <script type="module" src="./js/camera-app.js?v=7"></script>
 </body>
 </html>

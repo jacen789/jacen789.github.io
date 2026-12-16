@@ -130,7 +130,7 @@ export function bindDesktopInput(ctrl) {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
   ctrl._listen(window, 'keydown', (e) => {
-    if (e.target?.closest?.('input, textarea, [contenteditable]')) return;
+    if (e.defaultPrevented || e.target?.closest?.('input, textarea, [contenteditable], dialog')) return;
     const code = e.code || '';
     const key = (e.key || '').toLowerCase();
     if ((key === 'enter' || key === ' ' || code === 'Space') && e.target?.closest?.('button, summary, a')) return;

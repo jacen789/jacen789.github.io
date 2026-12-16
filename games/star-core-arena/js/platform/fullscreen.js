@@ -4,7 +4,7 @@ export class FullscreenController {
     documentObject = typeof document !== 'undefined' ? document : undefined,
     screenObject = typeof screen !== 'undefined' ? screen : undefined,
     navigatorObject = typeof navigator !== 'undefined' ? navigator : undefined,
-    autoEnter = true,
+    autoEnter = false,
     onChange = () => {},
   } = {}) {
     this.window = windowObject;
@@ -176,11 +176,6 @@ export class FullscreenController {
   toggle() {
     if (this.isActive()) return this.exit();
     return this.enter({ fromAuto: false });
-  }
-
-  tryAutoEnterOnLoad() {
-    if (!this.autoEnter || this.userOptedOut || this.isActive()) return Promise.resolve(this.isActive());
-    return this.enter({ fromAuto: true });
   }
 
   destroy() {

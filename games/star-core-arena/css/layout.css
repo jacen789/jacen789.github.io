@@ -19,11 +19,9 @@
   }
 
   .app-shell[data-state="menu"] .top-bar,
-  .app-shell[data-state="menu"] .mobile-side,
   .app-shell[data-state="menu"] .arena-leaderboard,
   .app-shell[data-state="menu"] .hud-hero-bar,
   .app-shell[data-state="gameover"] .top-bar,
-  .app-shell[data-state="gameover"] .mobile-side,
   .app-shell[data-state="gameover"] .arena-leaderboard,
   .app-shell[data-state="gameover"] .hud-hero-bar {
     visibility: hidden;
@@ -136,7 +134,7 @@
     padding: 0;
   }
 
-  html.auto-landscape .app-shell {
+  html.auto-landscape .app-shell:not([data-state="menu"]) {
     position: fixed;
     top: 0;
     left: 100vw;
@@ -152,7 +150,7 @@
   }
 
   @media (max-width: 960px), (max-height: 620px) {
-    .overlay {
+    .overlay:not(#overlay-start) {
       padding: 8px 12px;
     }
     .overlay-card {

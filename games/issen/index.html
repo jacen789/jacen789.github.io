@@ -8,16 +8,11 @@
   <meta name="description" content="零构建 Canvas 2D 瞬斩动作肉鸽：按住进入子弹时间瞄准，松手全屏瞬斩破阵，连斩刷新冲刺、劈开弹幕弹反与十二道剑意构筑。" />
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
   <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" media="print" onload="this.media='all'" />
-  <noscript>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" />
-  </noscript>
-  <link rel="stylesheet" href="./css/issen.css?v=4" />
+  <link rel="preload" as="image" href="./court.webp" />
+  <link rel="stylesheet" href="./css/issen.css?v=5" />
 </head>
-<body data-theme="ink">
-  <canvas id="issen-canvas" aria-label="一闪 ISSEN 剑道竞技场画布"></canvas>
+<body data-theme="ink" data-state="title">
+  <canvas id="issen-canvas" tabindex="-1" aria-label="一闪 ISSEN 剑道竞技场画布"></canvas>
 
   <!-- Minimal Top HUD -->
   <header class="issen-hud" id="issen-hud">
@@ -59,19 +54,19 @@
   <!-- Brief Wave Calligraphic Toast -->
   <div class="wave-banner is-hidden" id="wave-banner" aria-live="polite"></div>
 
-  <!-- Live Unblurred Title Stage -->
+  <div id="run-guide" class="guide" hidden></div>
+  <div id="resources" aria-hidden="true">
+    <span>气力</span><div id="charge-meter"></div><span>凝时</span><meter id="focus-meter" min="0" max="1" value="1"></meter>
+  </div>
   <section class="issen-overlay issen-overlay--stage" id="overlay-title" aria-label="开始游戏">
     <div class="title-stage">
-      <p class="eyebrow">BULLET-TIME KATANA ROGUELIKE</p>
-      <h1 class="game-title">一闪 <span class="title-sep">·</span> ISSEN</h1>
-      <p class="title-pitch">按住凝滞时间瞄准，松手瞬斩破阵。<br />在庭院任意位置起手拖拽即可出刀，斩落弹幕可化金芒反击。</p>
-
+      <h1 class="game-title"><img src="./icons/issen.svg" alt="一闪"><span>ISSEN</span></h1>
+      <p class="title-pitch">按住瞄准，松手瞬斩。<br>斩中敌人或弹幕，立即补回气力。</p>
       <div class="title-actions">
         <button type="button" class="btn-brass" id="btn-start-endless">开始试炼</button>
         <button type="button" class="btn-ink" id="btn-start-daily">每日一闪</button>
       </div>
-
-      <p class="title-record" id="title-best">按住庭院任意处拔刀起手 · T 切换墨金 / 宣纸</p>
+      <p class="title-record" id="title-best">每日一闪每天更新，同一天的敌阵相同。</p>
     </div>
   </section>
 
@@ -89,9 +84,11 @@
     <div class="modal-card">
       <p class="eyebrow">PAUSED</p>
       <h2 id="pause-heading">收刀小憩</h2>
+      <p class="title-pitch">拖动调整剑路，亮金时松手触发完美居合。<br>也可按住空格，左右键切换目标。</p>
       <div class="modal-actions">
         <button type="button" class="btn-brass" id="btn-resume">继续剑阵</button>
         <button type="button" class="btn-ink" id="btn-restart-pause">重开一局</button>
+        <button type="button" class="btn-ink to-title">回到标题</button>
       </div>
     </div>
   </section>
@@ -113,10 +110,11 @@
       <div class="modal-actions">
         <button type="button" class="btn-brass" id="btn-retry">再来一局 (R)</button>
         <button type="button" class="btn-ink" id="btn-switch-daily">切换每日一闪</button>
+        <button type="button" class="btn-ink to-title">回到标题</button>
       </div>
     </div>
   </section>
 
-  <script type="module" src="./js/main.js?v=4"></script>
+  <script type="module" src="./js/main.js?v=5"></script>
 </body>
 </html>

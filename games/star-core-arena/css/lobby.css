@@ -1,1008 +1,215 @@
-/* Orbital Titanium 10-Hero & Star Core Module Selection Stage */
 @layer overlays {
+  .overlay:not(.visible) { visibility: hidden }
   #overlay-start {
-    background: radial-gradient(ellipse at 72% 24%, rgba(28, 56, 82, 0.36), transparent 60%), rgba(5, 9, 16, 0.92);
-    backdrop-filter: blur(8px);
+    padding: 0;
+    background: radial-gradient(ellipse at 35% 30%, #12243a, transparent 75%), #070d16;
+    backdrop-filter: none;
+    overflow: hidden;
   }
-
-.app-shell .overlay-card.launch-card.moba-select {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  position: relative;
-  width: min(1080px, 95%);
-  max-width: 1080px;
-  height: min(740px, 93%);
-  max-height: 94%;
-  padding: 15px 18px;
-  border-radius: 18px;
-  text-align: left;
-  overflow: hidden;
-  background: linear-gradient(175deg, rgba(16, 25, 41, 0.98), rgba(8, 14, 24, 0.98));
-  border: 1px solid var(--panel-border);
-  box-shadow: 0 28px 80px rgba(0, 0, 0, 0.65), inset 0 1px rgba(255, 255, 255, 0.06);
-}
-
-/* Top Bar: Brand + Actions + Team Selector */
-.moba-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
-  flex: 0 0 auto;
-  padding-bottom: 9px;
-  border-bottom: 1px solid rgba(148, 163, 184, 0.16);
-}
-
-.launch-brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: #f8fafc;
-  font-size: 15px;
-  font-weight: 850;
-  letter-spacing: 0.06em;
-  flex: 0 0 auto;
-}
-
-.brand-mark {
-  display: grid;
-  place-items: center;
-  width: 26px;
-  height: 26px;
-  color: var(--gold-hok);
-  flex: 0 0 auto;
-}
-
-.brand-mark svg {
-  width: 100%;
-  height: 100%;
-  display: block;
-}
-
-.launch-brand small {
-  display: block;
-  font-size: 8.5px;
-  letter-spacing: 0.18em;
-  color: #b49b66;
-  margin-top: 1px;
-}
-
-.lobby-portal-back {
-  display: inline-flex;
-  align-items: center;
-  min-height: 28px;
-  padding: 0 9px;
-  margin-right: 4px;
-  border-radius: 999px;
-  border: 1px solid rgba(148, 163, 184, 0.22);
-  background: rgba(11, 19, 32, 0.78);
-  color: #94a3b8;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  text-decoration: none;
-  white-space: nowrap;
-  transition: color 0.16s ease, border-color 0.16s ease, background-color 0.16s ease;
-}
-
-.lobby-portal-back:hover {
-  color: #f8fafc;
-  border-color: rgba(226, 168, 75, 0.45);
-  background: rgba(226, 168, 75, 0.12);
-}
-
-.lobby-portal-back[hidden] {
-  display: none;
-}
-
-.hero-role-tabs {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow-x: auto;
-  scrollbar-width: none;
-  justify-content: center;
-}
-
-.hero-role-tabs::-webkit-scrollbar {
-  display: none;
-}
-
-.role-tab-btn {
-  flex: 0 0 auto;
-  border: 1px solid var(--panel-border);
-  background: rgba(15, 24, 39, 0.8);
-  color: #cbd5e1;
-  border-radius: 999px;
-  padding: 5px 11px;
-  font-size: 11px;
-  font-weight: 700;
-  cursor: pointer;
-  touch-action: manipulation;
-  white-space: nowrap;
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
-}
-
-.role-tab-btn:hover {
-  background: rgba(226, 168, 75, 0.12);
-  border-color: var(--gold-line);
-  color: #fef3c7;
-}
-
-.role-tab-btn.active {
-  background: linear-gradient(120deg, rgba(226, 168, 75, 0.24), rgba(56, 189, 248, 0.14));
-  border-color: rgba(226, 168, 75, 0.78);
-  color: #fef9c3;
-}
-
-.solo-team-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex: 0 0 auto;
-  padding: 3px 6px;
-  border-radius: 999px;
-  background: rgba(13, 21, 36, 0.88);
-  border: 1px solid var(--panel-border);
-}
-
-.solo-team-label {
-  font-size: 10.5px;
-  font-weight: 700;
-  color: #94a3b8;
-  padding-left: 4px;
-}
-
-.solo-team-btns {
-  display: flex;
-  gap: 4px;
-}
-
-.solo-team-btn {
-  border: 1px solid transparent;
-  background: transparent;
-  color: #94a3b8;
-  border-radius: 999px;
-  padding: 4px 10px;
-  font-size: 11px;
-  font-weight: 750;
-  cursor: pointer;
-  touch-action: manipulation;
-  white-space: nowrap;
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
-}
-
-.solo-team-btn.blue.active {
-  background: rgba(56, 189, 248, 0.22);
-  border-color: #38bdf8;
-  color: #e0f2fe;
-}
-
-.solo-team-btn.red.active {
-  background: rgba(244, 63, 94, 0.24);
-  border-color: #f43f5e;
-  color: #ffe4e6;
-}
-
-/* Main Split Stage */
-.moba-stage {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: 1.1fr 1fr;
-  gap: 14px;
-  align-items: stretch;
-}
-
-.moba-left {
-  display: flex;
-  flex-direction: column;
-  gap: 9px;
-  min-width: 0;
-  min-height: 0;
-}
-
-.moba-left-intro {
-  flex: 0 0 auto;
-}
-
-.launch-eyebrow {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin: 0 0 3px;
-  color: #94a3b8;
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: 0.04em;
-}
-
-.app-shell .overlay-card.launch-card h2 {
-  font-size: clamp(19px, 2.2cqw, 25px);
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-  font-weight: 850;
-  margin: 0;
-  color: #f8fafc;
-}
-
-.app-shell .overlay-card.launch-card h2 em {
-  font-style: normal;
-  color: var(--gold-hok);
-}
-
-/* 5-Role Grouped Hero Portrait Wall (射手 / 法师 / 战士 / 刺客 / 辅助 × 2 Heroes Each) */
-.hero-roster-grid {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 7px;
-  align-items: stretch;
-}
-
-.hero-role-col {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  min-width: 0;
-  min-height: 0;
-  padding: 5px;
-  border-radius: 13px;
-  background: rgba(11, 19, 32, 0.72);
-  border: 1px solid color-mix(in srgb, var(--role-col, #38bdf8) 22%, rgba(148, 163, 184, 0.16));
-}
-
-.hero-role-col-hdr {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 3px;
-  padding: 4px 6px;
-  border: 0;
-  border-radius: 7px;
-  background: color-mix(in srgb, var(--role-col, #38bdf8) 14%, rgba(8, 14, 24, 0.9));
-  border-left: 2.5px solid var(--role-col, #38bdf8);
-  color: #f1f5f9;
-  font-size: 10.5px;
-  font-weight: 800;
-  cursor: pointer;
-  touch-action: manipulation;
-  white-space: nowrap;
-  flex: 0 0 auto;
-  transition: filter 0.15s ease;
-}
-
-.hero-role-col-hdr:hover {
-  filter: brightness(1.16);
-}
-
-.role-hdr-main {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.role-hdr-hp {
-  font-size: 9px;
-  font-weight: 700;
-  color: #86efac;
-  opacity: 0.9;
-  font-variant-numeric: tabular-nums;
-}
-
-.hero-role-col-cards {
-  flex: 1 1 auto;
-  min-height: 0;
-  display: grid;
-  grid-template-rows: repeat(2, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.hero-roster-grid[data-filtered="true"] {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  grid-template-rows: minmax(120px, 174px);
-  align-content: start;
-}
-
-.hero-card {
-  position: relative;
-  text-align: center;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 8px 4px 6px;
-  border-radius: 10px;
-  cursor: pointer;
-  touch-action: manipulation;
-  overflow: hidden;
-  background: linear-gradient(180deg, rgba(17, 27, 44, 0.92), rgba(9, 15, 27, 0.96));
-  border: 1px solid rgba(148, 163, 184, 0.18);
-  transition: transform 0.12s ease, border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
-}
-
-.hero-card::before {
-  content: '';
-  position: absolute;
-  inset: 0 0 auto 0;
-  height: 2px;
-  background: var(--hero-col, #38bdf8);
-  opacity: 0.45;
-  transition: opacity 0.15s ease;
-}
-
-.hero-card:hover {
-  background: linear-gradient(180deg, rgba(22, 37, 60, 0.95), rgba(11, 19, 33, 0.98));
-  border-color: var(--hero-col, #38bdf8);
-  transform: translateY(-1px);
-}
-
-.hero-card:hover::before,
-.hero-card.selected::before {
-  opacity: 1;
-}
-
-.hero-card.selected {
-  background: linear-gradient(180deg, rgba(26, 40, 62, 0.98), rgba(10, 18, 32, 0.99));
-  border-color: var(--gold-hok);
-  box-shadow: 0 0 0 1.5px var(--gold-hok), 0 8px 20px var(--hero-glow, rgba(226, 168, 75, 0.22));
-}
-
-.hero-card-selected-tag {
-  display: none;
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  padding: 1px 5px;
-  border-radius: 999px;
-  background: linear-gradient(110deg, #eec06b, #d08c27);
-  color: #101318;
-  font-size: 8.5px;
-  font-weight: 900;
-  line-height: 1.3;
-  letter-spacing: 0.02em;
-  pointer-events: none;
-  z-index: 2;
-}
-
-.hero-card.selected .hero-card-selected-tag {
-  display: inline-block;
-}
-
-.hero-mastery-tag {
-  position: absolute;
-  top: 4px;
-  left: 4px;
-  right: auto;
-  font-size: 8.5px;
-  font-weight: 800;
-  padding: 1px 4px;
-  border-radius: 4px;
-  background: rgba(10, 16, 28, 0.9);
-  border: 1px solid rgba(226, 168, 75, 0.45);
-  color: #fde68a;
-  pointer-events: none;
-  z-index: 2;
-}
-
-.hero-portrait-ring {
-  position: relative;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: radial-gradient(circle, rgba(255, 255, 255, 0.07), rgba(6, 11, 20, 0.8));
-  border: 1.5px solid color-mix(in srgb, var(--hero-col, #38bdf8) 65%, #ffffff 20%);
-  box-shadow: inset 0 0 12px rgba(0, 0, 0, 0.48);
-  flex: 0 0 auto;
-}
-
-.hero-card.selected .hero-portrait-ring {
-  border-color: var(--gold-hok);
-  box-shadow: 0 0 14px var(--hero-glow, rgba(226, 168, 75, 0.4));
-}
-
-.hero-orb {
-  position: relative;
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  transform: rotate(45deg) scale(0.86);
-  border: 1.5px solid #ffffffcc;
-  flex: 0 0 auto;
-}
-
-.hero-orb-eye {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 10px;
-  height: 4px;
-  border-radius: 999px;
-  transform: translate(-50%, -50%) rotate(-45deg);
-  background: #09101f;
-  border: 1px solid #fef08acc;
-  box-shadow: 0 0 6px rgba(254, 240, 138, 0.65);
-}
-
-.hero-ult-badge {
-  position: absolute;
-  right: -4px;
-  bottom: -3px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: rgba(7, 12, 22, 0.95);
-  border: 1px solid rgba(226, 168, 75, 0.55);
-  display: grid;
-  place-items: center;
-  font-size: 10px;
-  line-height: 1;
-}
-
-.hero-card-name {
-  font-size: 11.5px;
-  color: #f8fafc;
-  font-weight: 800;
-  max-width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.hero-card.selected .hero-card-name {
-  color: #fef3c7;
-}
-
-.hero-card-meta {
-  font-size: 9px;
-  color: #94a3b8;
-  max-width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-/* Right Unified Hero Showcase, 4-Tab Kit & Core Module Selector */
-.moba-right {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  min-height: 0;
-  overflow: hidden;
-}
-
-.hero-spotlight {
-  flex: 1 1 auto;
-  min-height: 0;
-  overflow-y: auto;
-  border-radius: 14px;
-  padding: 10px 12px;
-  background: rgba(11, 19, 32, 0.92);
-  border: 1px solid color-mix(in srgb, var(--hero-col, #38bdf8) 48%, var(--gold-line));
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
-  box-shadow: inset 0 0 28px rgba(6, 11, 20, 0.55);
-}
-
-.hero-stage-banner {
-  display: grid;
-  grid-template-columns: 128px 1fr;
-  gap: 10px;
-  align-items: center;
-  flex: 0 0 auto;
-}
-
-.launch-art.moba-art {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  height: 74px;
-  border-radius: 11px;
-  background: radial-gradient(circle at 52% 48%, rgba(20, 44, 68, 0.65), #060b14 84%);
-  border: 1px solid var(--panel-border);
-  overflow: hidden;
-}
-
-.hero-mecha {
-  width: 94%;
-  height: 92%;
-  position: relative;
-  z-index: 1;
-  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.52));
-}
-
-.art-orbit {
-  position: absolute;
-  border: 1px solid rgba(125, 211, 252, 0.14);
-  border-radius: 50%;
-  aspect-ratio: 1;
-  width: 78%;
-  transform: rotate(-25deg) scaleY(0.8);
-}
-
-.orbit-two {
-  width: 56%;
-  border-style: dashed;
-  border-color: rgba(226, 168, 75, 0.18);
-  transform: rotate(25deg) scaleY(0.8);
-}
-
-.hero-stage-info {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  min-width: 0;
-}
-
-.hero-spot-head {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  flex-wrap: wrap;
-}
-
-.hero-spot-head strong {
-  font-size: 16px;
-  font-weight: 850;
-  color: #f8fafc;
-}
-
-.hero-role-pill {
-  font-size: 10px;
-  font-weight: 750;
-  color: #fef3c7;
-  background: rgba(226, 168, 75, 0.16);
-  border: 1px solid rgba(226, 168, 75, 0.42);
-  border-radius: 999px;
-  padding: 2px 7px;
-  white-space: nowrap;
-}
-
-.hero-spot-title {
-  font-size: 11px;
-  color: #94a3b8;
-  line-height: 1.3;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.hero-spot-badges {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.hero-hp-badge {
-  font-size: 10px;
-  font-weight: 800;
-  color: #86efac;
-  background: rgba(34, 197, 94, 0.14);
-  border: 1px solid rgba(74, 222, 128, 0.36);
-  border-radius: 999px;
-  padding: 2px 8px;
-  font-variant-numeric: tabular-nums;
-}
-
-.hero-spot-skill {
-  font-size: 10px;
-  font-weight: 700;
-  color: var(--hero-col, #7dd3fc);
-  background: rgba(255, 255, 255, 0.05);
-  padding: 2px 8px;
-  border-radius: 999px;
-  border: 1px solid var(--panel-border);
-}
-
-.hero-wall-badge {
-  font-size: 10px;
-  font-weight: 800;
-  color: #7dd3fc;
-  background: rgba(56, 189, 248, 0.14);
-  border: 1px solid rgba(56, 189, 248, 0.36);
-  border-radius: 999px;
-  padding: 2px 8px;
-  white-space: nowrap;
-}
-
-.hero-wall-badge.wall-dash {
-  color: #6ee7b7;
-  background: rgba(16, 185, 129, 0.14);
-  border-color: rgba(52, 211, 153, 0.36);
-}
-
-.hero-wall-badge.wall-dual {
-  color: #fde68a;
-  background: rgba(226, 168, 75, 0.16);
-  border-color: rgba(226, 168, 75, 0.44);
-}
-
-.hero-wall-badge.wall-blocked {
-  color: #cbd5e1;
-  background: rgba(148, 163, 184, 0.12);
-  border-color: rgba(148, 163, 184, 0.3);
-}
-
-.hero-card-wall {
-  display: inline-block;
-  margin-top: 1px;
-  padding: 0 5px;
-  font-size: 8.5px;
-  font-weight: 750;
-  border-radius: 999px;
-  color: #7dd3fc;
-  background: rgba(56, 189, 248, 0.12);
-  border: 1px solid rgba(56, 189, 248, 0.28);
-  white-space: nowrap;
-}
-
-.hero-card-wall.wall-dash {
-  color: #6ee7b7;
-  background: rgba(16, 185, 129, 0.12);
-  border-color: rgba(52, 211, 153, 0.28);
-}
-
-.hero-card-wall.wall-dual {
-  color: #fde68a;
-  background: rgba(226, 168, 75, 0.14);
-  border-color: rgba(226, 168, 75, 0.36);
-}
-
-.hero-card-wall.wall-blocked {
-  color: #94a3b8;
-  background: rgba(148, 163, 184, 0.08);
-  border-color: rgba(148, 163, 184, 0.22);
-}
-
-/* 4-Tab Kit Inspector: AA + Q + E + F */
-.hero-skill-orbs {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 6px;
-  padding: 5px 6px;
-  border-radius: 11px;
-  background: rgba(7, 12, 22, 0.78);
-  border: 1px solid rgba(148, 163, 184, 0.16);
-  flex: 0 0 auto;
-}
-
-.hero-skill-orb {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2.5px;
-  padding: 4px 3px;
-  border: 1px solid transparent;
-  border-radius: 9px;
-  background: transparent;
-  color: #cbd5e1;
-  cursor: pointer;
-  touch-action: manipulation;
-  transition: background 0.14s ease, border-color 0.14s ease, transform 0.1s ease;
-}
-
-.hero-skill-orb:hover {
-  background: rgba(255, 255, 255, 0.05);
-}
-
-.hero-skill-orb.active {
-  background: rgba(56, 189, 248, 0.12);
-  border-color: color-mix(in srgb, var(--hero-col, #38bdf8) 65%, var(--gold-hok) 35%);
-}
-
-.hero-skill-orb.is-aa.active {
-  background: rgba(148, 163, 184, 0.14);
-  border-color: rgba(148, 163, 184, 0.65);
-}
-
-.hero-skill-orb.is-ult.active {
-  background: rgba(226, 168, 75, 0.14);
-  border-color: var(--gold-hok);
-}
-
-.skill-orb-ring {
-  position: relative;
-  width: 38px;
-  height: 38px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: radial-gradient(circle at 38% 30%, rgba(20, 42, 66, 0.92), rgba(7, 13, 24, 0.96));
-  border: 2px solid color-mix(in srgb, var(--hero-col, #38bdf8) 70%, #ffffff 15%);
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.42);
-  transition: transform 0.14s ease, box-shadow 0.14s ease;
-}
-
-.hero-skill-orb.is-aa .skill-orb-ring {
-  border-color: #94a3b8;
-  background: radial-gradient(circle at 38% 30%, rgba(36, 46, 62, 0.94), rgba(10, 16, 28, 0.96));
-}
-
-.hero-skill-orb.is-ult .skill-orb-ring {
-  border-color: var(--gold-hok);
-  background: radial-gradient(circle at 38% 30%, rgba(54, 40, 18, 0.94), rgba(10, 15, 26, 0.96));
-}
-
-.hero-skill-orb.active .skill-orb-ring {
-  transform: scale(1.06);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--hero-col, #38bdf8) 60%, transparent);
-}
-
-.hero-skill-orb.is-ult.active .skill-orb-ring {
-  box-shadow: 0 0 14px rgba(226, 168, 75, 0.5);
-}
-
-.skill-orb-icon {
-  font-size: 16px;
-  line-height: 1;
-}
-
-.skill-orb-cd {
-  position: absolute;
-  bottom: -5px;
-  left: 50%;
-  transform: translateX(-50%);
-  padding: 0 4.5px;
-  border-radius: 999px;
-  background: rgba(6, 11, 20, 0.96);
-  border: 1px solid rgba(148, 163, 184, 0.35);
-  color: #bae6fd;
-  font-size: 8px;
-  font-weight: 800;
-  line-height: 12px;
-  white-space: nowrap;
-  font-variant-numeric: tabular-nums;
-}
-
-.hero-skill-orb.is-ult .skill-orb-cd {
-  border-color: rgba(226, 168, 75, 0.65);
-  color: #fde68a;
-}
-
-.skill-orb-slot {
-  margin-top: 3px;
-  font-size: 8.5px;
-  font-weight: 800;
-  color: #94a3b8;
-  letter-spacing: 0.04em;
-}
-
-.hero-skill-orb.is-ult .skill-orb-slot {
-  color: var(--gold-hok);
-}
-
-.skill-orb-name {
-  font-size: 10px;
-  font-weight: 800;
-  color: #f8fafc;
-  max-width: 100%;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.hero-kit-list {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-}
-
-.hero-kit-row {
-  display: none;
-  flex-direction: column;
-  justify-content: center;
-  min-height: 60px;
-  gap: 3px;
-  padding: 8px 10px;
-  border-radius: 9px;
-  background: rgba(255, 255, 255, 0.036);
-  border: 1px solid transparent;
-  border-left: 2.5px solid var(--hero-col, #38bdf8);
-  cursor: pointer;
-  transition: background 0.14s ease, border-color 0.14s ease;
-}
-
-.hero-kit-row.active {
-  display: flex;
-  background: rgba(56, 189, 248, 0.08);
-  border-color: color-mix(in srgb, var(--hero-col, #38bdf8) 40%, var(--gold-line));
-  border-left-color: var(--gold-hok);
-}
-
-.hero-kit-hdr {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  flex-wrap: wrap;
-}
-
-.hero-kit-row strong {
-  font-size: 11.5px;
-  color: #f8fafc;
-}
-
-.kit-tag {
-  font-size: 9.5px;
-  font-weight: 700;
-  padding: 1px 6px;
-  border-radius: 999px;
-  background: rgba(56, 189, 248, 0.14);
-  color: #bae6fd;
-  border: 1px solid rgba(56, 189, 248, 0.28);
-}
-
-.kit-meta {
-  margin-left: auto;
-  font-size: 9.5px;
-  color: #94a3b8;
-  font-variant-numeric: tabular-nums;
-}
-
-.hero-kit-row span:last-child {
-  font-size: 10px;
-  color: #cbd5e1;
-  line-height: 1.44;
-}
-
-.hero-spot-growth {
-  font-size: 10.5px;
-  color: #7dd3fc;
-  line-height: 1.38;
-}
-
-.hero-spot-milestones {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  padding-top: 5px;
-  border-top: 1px dashed rgba(148, 163, 184, 0.2);
-}
-
-.hero-spot-milestones > div {
-  display: flex;
-  align-items: flex-start;
-  gap: 6px;
-  font-size: 10.5px;
-  color: #e2e8f0;
-  line-height: 1.36;
-}
-
-/* Tactical Star Core Module Selector */
-.core-mod-bar {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  padding-top: 6px;
-  border-top: 1px solid rgba(148, 163, 184, 0.16);
-}
-
-.core-mod-label {
-  font-size: 10px;
-  font-weight: 750;
-  color: #94a3b8;
-  letter-spacing: 0.06em;
-}
-
-.core-mod-btns {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-}
-
-.core-mod-btn {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
-  padding: 6px 8px;
-  border-radius: 9px;
-  background: rgba(15, 24, 39, 0.85);
-  border: 1px solid var(--panel-border);
-  color: #cbd5e1;
-  text-align: left;
-  cursor: pointer;
-  touch-action: manipulation;
-  transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
-}
-
-.core-mod-btn:hover {
-  border-color: var(--mod-col, #38bdf8);
-  background: rgba(22, 36, 56, 0.94);
-}
-
-.core-mod-btn.active {
-  border-color: var(--mod-col, var(--gold-hok));
-  background: color-mix(in srgb, var(--mod-col, #38bdf8) 14%, rgba(12, 20, 34, 0.96));
-  box-shadow: 0 0 0 1px color-mix(in srgb, var(--mod-col, #38bdf8) 45%, transparent);
-}
-
-.core-mod-head {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  font-size: 11px;
-  font-weight: 800;
-  color: #f8fafc;
-}
-
-.core-mod-btn.active .core-mod-head {
-  color: #fef3c7;
-}
-
-.core-mod-desc {
-  font-size: 9.5px;
-  color: #94a3b8;
-  line-height: 1.3;
-}
-
-/* Bottom Action Dock */
-.moba-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex: 0 0 auto;
-  padding-top: 9px;
-  border-top: 1px solid rgba(148, 163, 184, 0.16);
-}
-
-.launch-note {
-  color: #94a3b8;
-  font-size: 11px;
-  line-height: 1.35;
-  margin: 0;
-}
-
-.start-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 0 0 auto;
-}
-
-.app-shell .launch-card .primary-btn,
-.app-shell .launch-card .secondary-btn {
-  width: auto;
-  min-height: 40px;
-  padding: 8px 15px;
-  border-radius: 10px;
-  font-size: 12.5px;
-  white-space: nowrap;
-}
-
-.app-shell .launch-card .primary-btn {
-  min-width: 170px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-}
-
-.app-shell .launch-card .primary-btn .kbd-hint {
-  font-size: 9px;
-  font-weight: 700;
-  border: 1px solid rgba(19, 17, 12, 0.3);
-  border-radius: 4px;
-  padding: 1px 4px;
-  opacity: 0.78;
-}
-
-#btn-start-ai {
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid var(--panel-border);
-  color: #cbd5e1;
-}
-
+  .launch-card {
+    --accent: #79ccff;
+    --main: #f0bf70;
+    --gutter: clamp(18px, 4vw, 64px);
+    padding: 0 var(--gutter);
+    width: min(100%,1350px);
+    height: 100%;
+    display: grid;
+    grid-template-rows: auto minmax(0,1fr) auto;
+    color: #f4f8ff;
+  }
+  .launch-card button, #btn-back-portal {
+    color: #c2d3e5;
+    border: 1px solid #b2d7ff33;
+    border-radius: 8px;
+    background-color: #b2d7ff08;
+    padding: 9px 16px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: border-color .16s, background-color .16s;
+  }
+  .launch-card button:hover, #btn-back-portal:hover { color: white; border-color: var(--accent) }
+  .moba-header, .moba-footer, .start-actions, #solo-team-row {
+    display: flex; align-items: center; gap: 12px;
+  }
+  .moba-header { min-height: 72px; padding-top: env(safe-area-inset-top); border-bottom: 1px solid var(--line) }
+  #btn-back-portal { text-decoration: none; font: 21px/1 system-ui; padding: 8px 10px; border-radius: 50% }
+  h1 { font-size: 20px; letter-spacing: .06em; margin-right: auto }
+  h1 small, .match-intro small { color: var(--accent); font: 700 12px ui-monospace,monospace; letter-spacing: .17em; margin-left: 10px }
+  .moba-stage {
+    display: grid;
+    grid-template-columns: 1.48fr 1fr;
+    gap: clamp(16px,2.5vw,36px);
+    padding: 24px 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+    align-content: safe center;
+  }
+  .hangar { display: flex; flex-direction: column; min-width: 0 }
+  .match-intro {
+    flex: 1;
+    display: flex; justify-content: center; flex-direction: column;
+    min-height: clamp(156px,25vh,280px);
+    padding-left: 5%;
+    background: linear-gradient(90deg,#040e1ff5,#06132bc7 28%,transparent 74%), url('../orbit.webp') 60% center/cover;
+    border: 1px solid var(--line-cyan);
+    border-radius: 15px;
+  }
+  .match-intro small { margin: 0 }
+  .match-intro h2 { font-size: clamp(34px,3.2vw,58px); letter-spacing: .04em; margin-block: 6px 12px; font-style: italic }
+  .match-intro p { color: #d2deef; font-size: 15px }
+  .hangar > h2 { font-size: 20px; margin-block: 22px 14px }
+  #hero-roster-grid { display: grid; grid-template-columns: repeat(5,minmax(0,1fr)); gap: 12px }
+  #hero-roster-grid > span { text-align: center; font-size: 14px; color: #bbc9db }
+  .launch-card .hero-card {
+    position: relative; isolation: isolate; overflow: hidden; padding: 0; width: 100%;
+    aspect-ratio: 1; background: #111e32; border-radius: 10px;
+  }
+  .hero-card::before, .portrait {
+    background: url('../pilots.webp') var(--portrait) / 500% 200%;
+    aspect-ratio: 1;
+  }
+  .hero-card::before { content: ""; position: absolute; inset: 0; z-index: -1; transform: scale(1.025) }
+  .hero-card strong {
+    position: absolute; inset: auto 0 0;
+    color: white; font-size: clamp(12px,1vw,16px);
+    padding: 22% 0 7%;
+    background: linear-gradient(transparent,#03080fe6 67%);
+  }
+  .hero-card span { position: absolute; top: 2px; left: 2px; padding: 3px; border-radius: 5px; font-size: 11px; background: #040b14c9 }
+  .launch-card .hero-card.selected { border-color: var(--main); box-shadow: 0 0 0 2px var(--main), 0 0 22px #f8b13d38 }
+  .hero-card.selected::after {
+    content: "✓"; position: absolute; right: 0; top: 0;
+    background: var(--main); color: #05111a; padding: 2px 5px 3px 7px; border-bottom-left-radius: 10px;
+  }
+  .hero-card.selected strong { color: var(--main) }
+  #hero-spotlight { background: #101b2a; border: 1px solid var(--line); border-radius: 15px; min-width: 0; overflow: hidden; display: flex; flex-direction: column }
+  .hero-stage-banner {
+    position: relative; isolation: isolate; overflow: hidden;
+    display: flex; align-items: center; min-height: 150px; flex: 1;
+    background: #0b1626; padding: 18px 5%;
+  }
+  .portrait { position: absolute; right: -1%; top: 42%; transform: translateY(-42%); width: 61%; z-index: -1; mask-image: linear-gradient(90deg,transparent,#000 55%) }
+  #hero-spot-role { color: var(--accent); font-size: 14px; font-weight: 700; letter-spacing: .12em }
+  #hero-spot-name { margin: 3px 0 9px; font-size: clamp(24px,2.3vw,38px); letter-spacing: .07em }
+  #hero-spot-title { color: #d6e0f3; font-size: 14px }
+  .setup { padding: 0 5% 20px }
+  .hero-spot-badges { display:flex; justify-content: space-between; padding-block: 15px; font-size: 13px; color: #b6c8d9 }
+  #hero-spot-hp { color: #76d9b4 }
+  #hero-skill-orbs, #core-mod-bar { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px }
+  #hero-skill-orbs button, #core-mod-bar button { padding: 10px 0; font-size: 13px }
+  .launch-card button.active { border-color: var(--accent); background-color: #2b739844; color: #bce5ff }
+  .hero-kit-row:not(.active) { display: none }
+  .hero-kit-row { margin: 15px 0 8px; font-size: 13px; min-height: 100px }
+  .hero-kit-row > div { display:flex; align-items: baseline; flex-wrap: wrap; gap: 5px 9px; color: var(--accent); font-size: 12px }
+  .hero-kit-row strong { font-size: 16px; color: white }
+  .hero-kit-row > div span:last-child { color: #b3c3d9; margin-left: auto }
+  .setup p { line-height: 1.7; color: #b9c9db; margin-top: 8px; font-size: 13px }
+  .growth { padding-bottom: 14px; border-bottom: 1px solid var(--line) }
+  .growth summary { cursor: pointer; font-size: 13px; color: var(--accent) }
+  .growth b { color: var(--main) }
+  .setup h3 { font-size: 16px; margin: 14px 0 10px }
+  #core-mod-bar .active { border-color: var(--main); color: var(--main); background: #fac17014 }
+  .moba-footer { min-height: 88px; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom) }
+  #solo-team-row { gap: 6px }
+  #solo-team-row button::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #45baff; margin-right: 8px }
+  #solo-team-row .red::before { background: #ff6279 }
+  #solo-team-row .red.active { border-color: #f86a80; background: #fd55731c; color: #ffb1c1 }
+  .start-actions { margin-left: auto }
+  .start-actions button { padding: 13px 22px; font-size: 15px }
+  #btn-start { background: var(--main); color: #161109; font-weight: 750; padding-inline: 32px; border-color: transparent }
+  #btn-start:hover { background: #ffda94 }
+  #btn-start span { margin-left: 12px }
+  #controls-guide {
+    width: min(490px,94vw); background: #101e30; color: white; margin: auto;
+    border-radius: 14px; border: 1px solid var(--line); padding: 24px;
+  }
+  #controls-guide::backdrop { background: #030710bf }
+  #controls-guide h3 { margin: 16px 0 4px; color: var(--accent); font-size: 16px }
+  #controls-guide p { color: #c7d5e5; line-height: 1.75; margin-top: 8px; font-size: 14px }
+  #controls-guide button { margin-top: 20px }
+  .app-shell[data-duel=true] #pause-menu { display: none }
+  #pause-menu { background: #1e3042; color: white; border: 1px solid var(--line) }
+  .pause-pill-actions { display: flex; gap: 6px }
+  .pause-pill-actions button { white-space: nowrap }
+  .app-shell .pause-pill { flex-wrap: wrap; justify-content: center }
+  #overlay-start:not(.visible) { display: none }
+}
+@layer responsive {
+  @media (max-height: 780px), (max-width: 1050px) {
+    .launch-card { --gutter: 3vw }
+    .moba-header, .moba-footer { min-height: 60px }
+    .moba-stage { padding-block: 14px; grid-template-columns: 1.3fr 1fr }
+    .match-intro { min-height: 135px }
+    .hangar > h2 { font-size: 18px; margin: 12px 0 8px }
+    #hero-roster-grid { gap: 9px }
+    .hero-stage-banner { min-height: 112px; padding-block: 9px }
+    .setup { padding: 0 14px 12px }
+    .hero-kit-row { margin-top: 10px; min-height: 82px }
+    .setup p { font-size: 12px; line-height: 1.6 }
+    .hero-spot-badges, .growth { padding-block: 9px }
+    .setup h3 { margin-block: 9px }
+    .moba-footer button { padding: 10px 12px; font-size: 13px }
+  }
+  @media (max-width: 900px) {
+    .moba-stage { grid-template-columns: 1.1fr 1fr }
+    #hero-skill-orbs button { font-size: 12px }
+    #hero-skill-orbs kbd { border: 0; padding: 0; background: none }
+    #btn-start { padding-inline: 12px }
+    .match-intro p { max-width: 145px; font-size: 13px }
+    .launch-card { --gutter: 14px }
+    .moba-footer, .start-actions { gap: 6px }
+  }
+  @media (max-width: 740px) and (min-height: 521px), (max-width: 639px) {
+    .launch-card { --gutter: 12px }
+    .moba-header { gap: 6px }
+    h1 { font-size: 16px; white-space: nowrap }
+    h1 small { display: none }
+    .moba-header button { padding: 8px 6px; font-size: 12px; white-space: nowrap }
+    .moba-stage { display: flex; flex-direction: column; gap: 16px; padding: 6px 0 18px; scrollbar-width: none }
+    #hero-spotlight { flex: none }
+    .match-intro { min-height: 116px }
+    .match-intro h2 { margin: 3px 0; font-size: 26px }
+    .match-intro small { font-size: 11px }
+    .match-intro p { font-size: 12px; max-width: none }
+    #hero-roster-grid { gap: 6px }
+    #hero-roster-grid > span { font-size: 12px }
+    .hero-card strong { font-size: clamp(10px,2.8vw,14px) }
+    .hero-card.selected::after { padding: 1px 3px 1px 5px; font-size: 11px }
+    .hero-card span { font-size: 9px; padding: 1px }
+    .hero-stage-banner { min-height: 106px }
+    .moba-footer { display: grid; grid-template-columns: 1fr auto; gap: 6px; padding: 6px 0 max(8px,env(safe-area-inset-bottom)) }
+    .moba-footer button { font-size: 12px; padding: 6px 10px }
+    .start-actions { grid-column: 1/-1; margin: 0 }
+    .start-actions button { min-height: 44px; padding-inline: 3px; flex: 1 }
+    #btn-start { flex: 1.8; font-size: 14px; padding-inline: 4px }
+    #btn-start span { display: none }
+  }
+  @media (max-height: 520px) and (min-width: 640px) {
+    .moba-header, .moba-footer { min-height: 49px }
+    h1 small { display: none }
+    .moba-footer button, .moba-header button { padding-inline: 8px; font-size: 12px }
+    .hero-card strong { font-size: 10px }
+    .moba-stage { padding-block: 8px; grid-template-columns: 1.15fr 1fr }
+    .moba-header button, .moba-footer button { padding-block: 6px }
+    .match-intro { min-height: 65px; flex: none }
+    .match-intro h2 { font-size: 21px; margin: 0 }
+    .match-intro p { max-width: none; font-size: 11px }
+    .match-intro small, .hangar > h2, .hero-spot-badges { display: none }
+    .hangar { gap: 5px }
+    #hero-roster-grid { gap: 7px }
+    .hero-stage-banner { min-height: 70px }
+    #hero-spot-name { font-size: 18px; margin: 0 }
+    #hero-spot-role, #hero-spot-title { font-size: 11px }
+    .setup { padding: 6px 10px }
+    .hero-kit-row { min-height: auto; margin-block: 4px }
+    .hero-kit-row strong, .setup h3 { font-size: 13px }
+    #hero-skill-orbs button, #core-mod-bar button { padding-block: 5px }
+    .growth { padding: 2px 0 }
+  }
+}
+@layer components {
 .duel-mode-row {
   display: flex;
   flex-direction: column;
@@ -1066,367 +273,6 @@ kbd {
     background: rgba(226, 168, 75, 0.22);
     color: #fef08a;
     border: 1px solid rgba(226, 168, 75, 0.48);
-  }
-}
-
-@layer responsive {
-  @container (max-height: 580px) {
-    #overlay-start {
-      padding: 0;
-    }
-  .app-shell .overlay-card.launch-card.moba-select {
-    width: 100%;
-    max-width: none;
-    height: 100%;
-    max-height: none;
-    padding: max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
-    border-radius: 0;
-    border: 0;
-    gap: 5px;
-  }
-  .moba-header {
-    padding-bottom: 5px;
-    gap: 6px;
-  }
-  .launch-brand {
-    font-size: 13px;
-    gap: 5px;
-  }
-  .brand-mark {
-    height: 20px;
-    width: 20px;
-  }
-  .launch-brand small,
-  .solo-team-label,
-  .moba-left-intro,
-  .launch-note {
-    display: none;
-  }
-  .hero-role-tabs {
-    gap: 4px;
-    justify-content: flex-start;
-  }
-  .role-tab-btn {
-    padding: 3.5px 8.5px;
-    font-size: 10.5px;
-  }
-  .solo-team-row {
-    padding: 2px 4px;
-  }
-  .solo-team-btn {
-    padding: 3px 8px;
-    font-size: 10.5px;
-  }
-  .moba-stage {
-    grid-template-columns: 1.15fr 1fr;
-    gap: 8px;
-  }
-  .hero-roster-grid {
-    gap: 4px;
-  }
-  .hero-role-col {
-    padding: 3px;
-    gap: 3px;
-    border-radius: 10px;
-  }
-  .hero-role-col-hdr {
-    padding: 2.5px 4px;
-    font-size: 9.5px;
-    border-radius: 6px;
-    justify-content: center;
-  }
-  .role-hdr-hp {
-    display: none;
-  }
-  .hero-role-col-cards {
-    gap: 3.5px;
-  }
-  .hero-roster-grid[data-filtered="true"] {
-    grid-template-rows: minmax(90px, 134px);
-    gap: 6px;
-  }
-  .hero-card {
-    padding: 4px 2px;
-    gap: 2.5px;
-    border-radius: 9px;
-  }
-  .hero-card-selected-tag,
-  .hero-mastery-tag {
-    top: 2px;
-    font-size: 7px;
-    padding: 0.5px 3.5px;
-  }
-  .hero-card-selected-tag {
-    right: 2px;
-  }
-  .hero-mastery-tag {
-    left: 2px;
-    right: auto;
-  }
-  .hero-portrait-ring {
-    width: 34px;
-    height: 34px;
-  }
-  .hero-orb {
-    width: 19px;
-    height: 19px;
-  }
-  .hero-orb-eye {
-    width: 8px;
-    height: 3px;
-    left: 50%;
-    top: 50%;
-    right: auto;
-    transform: translate(-50%, -50%) rotate(-45deg);
-  }
-  .hero-ult-badge {
-    width: 14px;
-    height: 14px;
-    font-size: 8px;
-    right: -2px;
-    bottom: -2px;
-  }
-  .hero-card-name {
-    font-size: 10.5px;
-  }
-  .hero-card-meta {
-    display: none;
-  }
-  .hero-spotlight {
-    padding: 6px 8px;
-    gap: 5px;
-    border-radius: 12px;
-  }
-  .hero-stage-banner {
-    grid-template-columns: 92px 1fr;
-    gap: 8px;
-  }
-  .launch-art.moba-art {
-    height: 54px;
-    border-radius: 9px;
-  }
-  .hero-spot-head strong {
-    font-size: 13px;
-  }
-  .hero-role-pill,
-  .hero-hp-badge,
-  .hero-spot-skill {
-    font-size: 8.5px;
-    padding: 1px 6px;
-  }
-  .hero-spot-title {
-    font-size: 9.5px;
-  }
-  .hero-skill-orbs {
-    gap: 4px;
-    padding: 4px 5px;
-    border-radius: 9px;
-  }
-  .hero-skill-orb {
-    padding: 2px 2px;
-    gap: 2px;
-  }
-  .skill-orb-ring {
-    width: 32px;
-    height: 32px;
-  }
-  .skill-orb-icon {
-    font-size: 14px;
-  }
-  .skill-orb-cd {
-    font-size: 7.5px;
-    line-height: 11px;
-  }
-  .skill-orb-slot {
-    font-size: 8px;
-  }
-  .skill-orb-name {
-    font-size: 9.5px;
-  }
-  .hero-kit-list {
-    flex: 1 1 auto;
-    min-height: 0;
-  }
-  .hero-kit-row {
-    display: none;
-    flex: 1 1 auto;
-    justify-content: center;
-    padding: 6px 8px;
-    gap: 3px;
-    border-radius: 8px;
-  }
-  .hero-kit-row.active {
-    display: flex;
-  }
-  .hero-kit-hdr {
-    flex-wrap: nowrap;
-    gap: 5px;
-    min-width: 0;
-  }
-  .hero-kit-row strong {
-    font-size: 10.5px;
-    white-space: nowrap;
-    flex: 0 0 auto;
-  }
-  .kit-tag {
-    font-size: 8.5px;
-    white-space: nowrap;
-    flex: 0 0 auto;
-  }
-  .kit-meta {
-    font-size: 8.5px;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .hero-kit-row span:last-child {
-    font-size: 10px;
-    line-height: 1.42;
-    color: #dbeafe;
-  }
-  .hero-spot-growth,
-  .hero-spot-milestones {
-    display: none;
-  }
-  .hero-spotlight[data-active-slot="2"] .hero-spot-growth {
-    display: block;
-    font-size: 9.5px;
-    line-height: 1.3;
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  .core-mod-bar {
-    gap: 3px;
-    padding-top: 4px;
-  }
-  .core-mod-label,
-  .core-mod-desc {
-    display: none;
-  }
-  .core-mod-btn {
-    padding: 4px 6px;
-    align-items: center;
-  }
-  .core-mod-head {
-    font-size: 10px;
-  }
-  .moba-footer {
-    padding-top: 4px;
-    justify-content: flex-end;
-  }
-  .start-actions {
-    width: 100%;
-    justify-content: flex-end;
-    gap: 6px;
-  }
-  .app-shell .launch-card .primary-btn,
-  .app-shell .launch-card .secondary-btn {
-    min-height: 34px;
-    font-size: 11px;
-    padding: 5px 11px;
-    border-radius: 9px;
-  }
-  .app-shell .launch-card .primary-btn {
-    min-width: 144px;
-    flex: 1 1 0;
-    max-width: 240px;
-  }
-  #btn-start-ai {
-    margin-right: auto;
-  }
-}
-
-html.auto-landscape .app-shell .overlay-card.launch-card.moba-select {
-  padding: max(6px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(6px, env(safe-area-inset-left)) max(10px, env(safe-area-inset-top));
-}
-
-@container (max-width: 620px) {
-  #overlay-start {
-    padding: 0;
-  }
-  .app-shell .overlay-card.launch-card.moba-select {
-    width: 100%;
-    max-width: none;
-    height: 100%;
-    max-height: none;
-    border-radius: 0;
-    border: 0;
-    padding: 10px;
-    gap: 7px;
-  }
-  .moba-header {
-    flex-wrap: wrap;
-    padding-bottom: 6px;
-  }
-  .hero-role-tabs {
-    order: 3;
-    width: 100%;
-    justify-content: flex-start;
-  }
-  .moba-left-intro,
-  .launch-note {
-    display: none;
-  }
-  .moba-stage {
-    grid-template-columns: 1fr;
-    grid-template-rows: auto 1fr;
-    gap: 7px;
-  }
-  .hero-roster-grid {
-    gap: 4px;
-  }
-  .hero-role-col {
-    padding: 3px;
-    gap: 3px;
-  }
-  .hero-role-col-hdr {
-    padding: 2px 3px;
-    font-size: 9px;
-    justify-content: center;
-  }
-  .role-hdr-hp,
-  .hero-card-meta {
-    display: none;
-  }
-  .hero-role-col-cards {
-    grid-template-rows: repeat(2, 60px);
-    gap: 3px;
-  }
-  .hero-portrait-ring {
-    width: 30px;
-    height: 30px;
-  }
-  .hero-orb {
-    width: 16px;
-    height: 16px;
-  }
-  .hero-card-name {
-    font-size: 9.5px;
-  }
-  .hero-stage-banner {
-    grid-template-columns: 90px 1fr;
-  }
-  .launch-art.moba-art {
-    height: 54px;
-  }
-  .hero-kit-row {
-    display: none;
-  }
-  .hero-kit-row.active {
-    display: flex;
-  }
-  .core-mod-desc {
-    display: none;
-  }
-  .start-actions {
-    width: 100%;
-    justify-content: space-between;
-  }
-    .app-shell .launch-card .primary-btn {
-      flex: 1 1 auto;
-      min-width: 0;
-    }
   }
 }
 

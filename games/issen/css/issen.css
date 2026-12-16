@@ -53,7 +53,6 @@
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     user-select: none;
-    touch-action: none;
   }
 
   button,
@@ -299,33 +298,6 @@
     background: rgba(235, 227, 212, 0.66);
   }
 
-  .issen-overlay.issen-overlay--stage {
-    z-index: 15;
-    background: linear-gradient(
-      90deg,
-      rgba(9, 10, 14, 0.84) 0%,
-      rgba(9, 10, 14, 0.52) 42%,
-      rgba(9, 10, 14, 0.08) 78%,
-      transparent 100%
-    );
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    align-items: end;
-    justify-items: start;
-    padding: clamp(24px, 5vw, 56px);
-    pointer-events: none;
-  }
-
-  body[data-theme='paper'] .issen-overlay.issen-overlay--stage {
-    background: linear-gradient(
-      90deg,
-      rgba(242, 236, 224, 0.88) 0%,
-      rgba(242, 236, 224, 0.56) 44%,
-      rgba(242, 236, 224, 0.06) 80%,
-      transparent 100%
-    );
-  }
-
   .issen-overlay.is-hidden {
     display: none;
   }
@@ -337,7 +309,6 @@
     align-items: flex-start;
     text-align: left;
     gap: 14px;
-    pointer-events: none;
   }
 
   .title-stage .title-actions {
@@ -367,17 +338,6 @@
     color: var(--brass);
   }
 
-  .game-title {
-    font-size: clamp(2.35rem, 6vw, 3.6rem);
-    font-weight: 800;
-    letter-spacing: 0.04em;
-    line-height: 1.04;
-  }
-
-  .title-sep {
-    color: var(--brass);
-  }
-
   .title-pitch {
     font-size: 0.96rem;
     line-height: 1.65;
@@ -400,8 +360,8 @@
   .btn-ink {
     min-height: 44px;
     padding: 10px 24px;
-    border-radius: 999px;
-    font-size: 0.9rem;
+    border-radius: 6px;
+    font-size: 1rem;
     font-weight: 800;
     cursor: pointer;
     transition: transform 0.12s ease, filter 0.15s ease, border-color 0.15s ease;
@@ -605,24 +565,6 @@
       overflow-y: auto;
     }
 
-    .issen-overlay.issen-overlay--stage {
-      background: linear-gradient(
-        180deg,
-        transparent 16%,
-        rgba(9, 10, 14, 0.78) 54%,
-        rgba(9, 10, 14, 0.94) 100%
-      );
-      padding: 20px 18px 28px;
-    }
-
-    body[data-theme='paper'] .issen-overlay.issen-overlay--stage {
-      background: linear-gradient(
-        180deg,
-        transparent 16%,
-        rgba(242, 236, 224, 0.82) 54%,
-        rgba(242, 236, 224, 0.96) 100%
-      );
-    }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -639,4 +581,83 @@
       transform: none;
     }
   }
+}
+
+#overlay-title {
+  --veil: 7, 10, 14;
+  --shade: linear-gradient(90deg, rgba(var(--veil), .96), rgba(var(--veil), .77) 25%, transparent 64%);
+  z-index: 15;
+  padding: 68px 9vw 32px;
+  place-items: center start;
+  background: var(--shade), url('../moon.webp') 62% center / cover;
+  backdrop-filter: none;
+  overflow-y: auto;
+}
+body[data-theme=paper] #overlay-title {
+  --veil: 244, 236, 216;
+  background: var(--shade), url('../dusk.webp') 38% center / cover;
+}
+[data-theme=paper] .game-title img { filter: brightness(.08) }
+.game-title { display: grid; justify-items: center; gap: 10px; margin-bottom: 1.6rem }
+.game-title img { width: clamp(210px, 22vw, 352px) }
+.game-title span { font: 23px Georgia, serif; color: var(--brass); letter-spacing: .75em; padding-left: .75em }
+.title-pitch { font: 500 clamp(15px, 1.4vw, 21px)/1.8 "Songti SC", "Noto Serif CJK SC", serif; opacity: 1 }
+.title-record { color: var(--text); opacity: .8; font-size: 13px }
+.title-actions button { padding: 15px 30px; letter-spacing: .12em }
+.title-actions .btn-ink { background: var(--panel); border-color: #bd986a88 }
+.btn-brass { background: #f5c475 }
+.hud-center { position: absolute; left: 50%; transform: translateX(-50%); top: 0 }
+.hud-blessings { left: max(14px, env(safe-area-inset-left)); transform: none }
+.hud-btn { background: var(--panel); min-width: 40px; height: 40px }
+#btn-theme { border-radius: 6px; font-size: 13px }
+[data-state=title] :is(.hud-center, #hud-wave, #hud-hearts, #btn-pause, #hud-blessings),
+body:not([data-state=playing]) #resources { display: none }
+.guide { position: fixed; bottom: 28%; left: 50%; transform: translateX(-50%); background: var(--panel); padding: 12px 20px; font-size: 14px; white-space: nowrap; color: var(--text); border-block: 1px solid var(--brass); pointer-events: none }
+#resources {
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  position: fixed; bottom: max(19px, env(safe-area-inset-bottom)); left: 0; width: 100%;
+  font-size: 13px; color: var(--text); pointer-events: none;
+}
+#charge-meter { display: flex; gap: 4px; margin-right: 10px }
+#charge-meter i { width: 24px; height: 6px; background: linear-gradient(90deg,var(--brass) var(--fill),var(--border) var(--fill)); transform: skew(-24deg) }
+#focus-meter { width: 86px; height: 7px; appearance: none; border: 0; background: var(--border) }
+#focus-meter::-webkit-meter-bar { height: 100%; background: none; border: 0 }
+#focus-meter::-webkit-meter-optimum-value { background: #6fa4bb }
+#focus-meter::-moz-meter-bar { background: #6fa4bb }
+.issen-overlay { overflow-y: auto; align-items: safe center }
+@media (max-aspect-ratio: 1/1) {
+  #overlay-title {
+    --shade: linear-gradient(0deg, rgba(var(--veil),1), rgba(var(--veil),.85) 32%, transparent 70%);
+    background-position: 69% center; padding: 60px 6vw max(40px, 8vh); align-items: end;
+  }
+  body[data-theme=paper] #overlay-title { background-position: 50% }
+  .game-title { margin-bottom: 0 }
+  .game-title img { width: min(55vw,220px) }
+  .game-title span { font-size: 16px }
+  .title-actions button { padding: 13px 18px }
+  .hud-btn { min-width: 34px; height: 34px }
+  .hud-left, .hud-right { gap: 5px }
+  #btn-theme { padding: 0 6px }
+}
+@media (max-width: 970px) {
+  .hud-blessings { bottom: 50px; gap: 2px }
+  .blessing-pip { width: 21px; height: 21px }
+}
+@media (max-width: 470px) {
+  .hud-wave { position: absolute; top: 40px; left: 0 }
+  .hud-score { font-size: 15px }
+  .hud-rank-seal { display: none }
+  .guide { font-size: 12px; padding-inline: 10px }
+}
+@media (max-height: 510px) {
+  .game-title img { width: 142px }
+  .game-title { margin-bottom: 0 }
+  .game-title span, .title-record { display: none }
+  .title-actions button { padding: 8px 18px }
+  #overlay-title { padding-block: 50px 10px }
+  .issen-hud { top: 6px }
+  .hud-btn { height: 34px; min-width: 34px }
+  #resources { bottom: 6px }
+  .hud-blessings { bottom: 6px }
+  .guide { bottom: 14%; padding: 6px 10px; font-size: 12px }
 }

@@ -313,3 +313,76 @@ test('multi-kill finisher triggers Kurosawa inverse freeze frame and getComboRan
   assert.ok(events.some((e) => e.type === 'finisher' && e.kills === 3));
 });
 
+test('the first gesture starts the simulation and the opening line can chain two targets', () => {
+  const world = new IssenWorld();
+  world.startRun({ waitForInput: true });
+  for (let i = 0; i < 200; i++) world.step(.05);
+  assert.equal(world.simTime, 0);
+  assert.equal(world.player.hp, 3);
+  const { x, y } = world.enemies[1];
+  world.beginAim(x, y);
+  world.step(.04);
+  assert.ok(world.simTime > 0);
+  assert.equal(world.getAimPreview().expectedCount, 2);
+  assert.equal(world.releaseSlash().kills, 2);
+});
+
+test('exhausted focus stays empty until aim ends', () => {
+  const world = new IssenWorld();
+  world.startRun();
+  world.beginAim(60, 50);
+  world.player.focus = .01;
+  for (let i = 0; i < 5; i++) {
+    world.step(.05);
+    assert.equal(world.player.focus, 0);
+  }
+  assert.ok(Math.abs(world.simTime - .25) < .00001);
+  world.cancelAim();
+  world.step(.05);
+  assert.ok(world.player.focus > 0);
+});
+
+test('the nearest shield stops both preview and dash, independent of spawn order', () => {
+  const world = new IssenWorld();
+  world.startRun();
+  world.enemies = [];
+  world._addEnemy('warden', 270, 0);
+  const front = world._addEnemy('warden', 146, 0);
+  world._addEnemy('ronin', 205, 0);
+  world.beginAim(350, 0);
+  const preview = world.getAimPreview();
+  assert.deepEqual([...preview.blockedIds], [front.id]);
+  assert.equal(preview.expectedCount, 0);
+  const hit = world.releaseSlash();
+  assert.equal(hit.clang, true);
+  assert.equal(hit.kills, 0);
+  assert.equal(world.player.x, preview.endX);
+  assert.equal(world.player.y, preview.endY);
+});
+
+test('daily waves and blessing drafts are independent of previous particle count', () => {
+  const runs = [new IssenWorld(), new IssenWorld()];
+  for (const [idx, w] of runs.entries()) {
+    w.startRun({ mode: 'daily', dailyKey: '2026-10-05' });
+    w.enemies = [];
+    w._spawnParticles(0, 0, 12 * idx, 'spark');
+    w.spawnWave(4);
+    w._spawnParticles(0, 0, 17 * idx, 'spark');
+    w._offerBlessings();
+  }
+  assert.deepEqual(runs[0].enemies, runs[1].enemies);
+  assert.deepEqual(runs[0].blessingChoices, runs[1].blessingChoices);
+});
+
+test('twins detonate at the second twin even with a later unrelated kill', () => {
+  const world = new IssenWorld();
+  world.startRun();
+  world.enemies = [];
+  world._addEnemy('twins', 120, 0, { pairId: 3 });
+  world._addEnemy('twins', 65, 0, { pairId: 3 });
+  world._addEnemy('ronin', 345, 0);
+  const bystander = world._addEnemy('ronin', 100, 120);
+  world.beginAim(365, 0);
+  world.releaseSlash();
+  assert.equal(bystander.dead, true);
+});

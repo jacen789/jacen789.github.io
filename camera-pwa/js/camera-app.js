@@ -1,560 +1,385 @@
 import { ShutterAudio } from './shutter-audio.js';
+import { LOOKS, RATIOS, frameFor, encodePhoto } from './photo.js';
 
-const LOOKS = Object.freeze([
-  Object.freeze({ id: 'natural', label: '原彩', filter: 'none' }),
-  Object.freeze({ id: 'mono', label: '黑白', filter: 'grayscale(1) contrast(1.2) brightness(1.02)' }),
-  Object.freeze({ id: 'brass', label: '暖金', filter: 'sepia(0.24) contrast(1.08) saturate(1.1) brightness(1.02)' }),
-]);
+export { computeCoverCrop, applyPixelLook } from './photo.js';
 
-const GRIDS = ['off', 'thirds', 'cross'];
+const grids = ['off', 'thirds', 'cross'];
+const delays = [0, 3, 10];
+const byId = id => document.getElementById(id);
 
-/**
- * Compute source crop rectangle matching CSS `object-fit: cover` viewport aspect ratio
- * so exported photos match screen framing and composition guides 1:1.
- */
-export function computeCoverCrop(videoWidth, videoHeight, viewWidth, viewHeight) {
-  if (!videoWidth || !videoHeight) return { sx: 0, sy: 0, sw: 0, sh: 0 };
-  if (!viewWidth || !viewHeight) {
-    return { sx: 0, sy: 0, sw: videoWidth, sh: videoHeight };
-  }
-  const srcRatio = videoWidth / videoHeight;
-  const viewRatio = viewWidth / viewHeight;
-  if (Math.abs(srcRatio - viewRatio) < 1e-3) {
-    return { sx: 0, sy: 0, sw: videoWidth, sh: videoHeight };
-  }
-  if (srcRatio > viewRatio) {
-    const sw = Math.max(1, Math.round(videoHeight * viewRatio));
-    const sx = Math.max(0, Math.round((videoWidth - sw) * 0.5));
-    return { sx, sy: 0, sw, sh: videoHeight };
-  }
-  const sh = Math.max(1, Math.round(videoWidth / viewRatio));
-  const sy = Math.max(0, Math.round((videoHeight - sh) * 0.5));
-  return { sx: 0, sy, sw: videoWidth, sh };
-}
-
-function supportsCanvasFilter(ctx) {
-  if (!ctx || !('filter' in ctx)) return false;
-  try {
-    const prev = ctx.filter;
-    ctx.filter = 'grayscale(1)';
-    const supported = ctx.filter === 'grayscale(1)';
-    ctx.filter = prev || 'none';
-    return supported;
-  } catch {
-    return false;
+export function cameraMessage(error) {
+  switch (error?.name) {
+    case 'NotAllowedError': return '请在浏览器的网站设置中允许使用摄像头，然后重试。';
+    case 'NotFoundError': return '没有找到摄像头。请连接设备，或导入本地照片。';
+    case 'NotReadableError': return '摄像头可能正被占用，请关闭其他拍摄应用后再试。';
+    case 'OverconstrainedError': return '无法切换到这个镜头，请使用原镜头。';
+    default: return '无法开启镜头，请检查设备或导入照片。';
   }
 }
 
-export function applyPixelLook(ctx, width, height, lookId) {
-  if (lookId === 'natural' || typeof ctx?.getImageData !== 'function' || typeof ctx?.putImageData !== 'function') {
-    return false;
-  }
-  const imgData = ctx.getImageData(0, 0, width, height);
-  const d = imgData.data;
-  const clampByte = (v) => (v < 0 ? 0 : v > 255 ? 255 : v);
-
-  if (lookId === 'mono') {
-    for (let i = 0; i < d.length; i += 4) {
-      const lum = 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
-      const v = clampByte((lum * 1.02 - 128) * 1.2 + 128);
-      d[i] = v;
-      d[i + 1] = v;
-      d[i + 2] = v;
-    }
-  } else if (lookId === 'brass') {
-    for (let i = 0; i < d.length; i += 4) {
-      const r = d[i];
-      const g = d[i + 1];
-      const b = d[i + 2];
-      const sr = r * 0.76 + (r * 0.393 + g * 0.769 + b * 0.189) * 0.24;
-      const sg = g * 0.76 + (r * 0.349 + g * 0.686 + b * 0.168) * 0.24;
-      const sb = b * 0.76 + (r * 0.272 + g * 0.534 + b * 0.131) * 0.24;
-      d[i] = clampByte((sr * 1.02 - 128) * 1.08 + 128);
-      d[i + 1] = clampByte((sg * 1.02 - 128) * 1.08 + 128);
-      d[i + 2] = clampByte((sb * 1.0 - 128) * 1.06 + 128);
-    }
-  }
-  ctx.putImageData(imgData, 0, 0);
-  return true;
-}
-
-/**
- * 实景相机 PWA 主控类 (TrueView)
- * 默认非镜像真实视角，支持所见即所得裁剪导出、像素级滤镜回退、构图网格与外设断连恢复。
- */
 export class CameraApp {
   constructor() {
-    this.video = document.getElementById('video');
-    this.mainBtn = document.getElementById('main-btn');
-    this.mirrorBtn = document.getElementById('mirror-btn');
-
-    this.idleStage = document.getElementById('idle-stage');
-    this.idleStatus = document.getElementById('idle-status');
-    this.idleStartBtn = document.getElementById('btn-idle-start');
-    this.gridOverlay = document.getElementById('grid-overlay');
-    this.gridBtn = document.getElementById('btn-grid');
-    this.lookBtn = document.getElementById('btn-look');
-    this.flipBtn = document.getElementById('btn-flip');
-    this.stopBtn = document.getElementById('btn-stop');
-    this.toastEl = document.getElementById('cam-toast');
-
-    this.stream = null;
-    this.isMirrored = false;
-    this.isRunning = false;
-    this.isStarting = false;
-    this._startSession = 0;
-
+    this.video = byId('video');
+    this.image = byId('source');
+    this.mainBtn = byId('main-btn');
+    this.mirrorBtn = byId('mirror-btn');
+    this.gridBtn = byId('btn-grid');
+    this.lookBtn = byId('btn-look');
     this.facingMode = 'user';
-    this.lookIndex = 0;
-    this.gridIndex = 0;
-    this._audio = new ShutterAudio();
-    this._toastTimer = null;
-    this._flashTimer = null;
-    this._exportCanvas = null;
-    this._trackCleanup = [];
-
-    this._onKeyDown = null;
-    this.init();
+    this.isMirrored = false;
+    this.gridIndex = this.lookIndex = this.ratioIndex = this.delayIndex = 0;
+    this.isRunning = this.isStarting = this.encoding = false;
+    this.session = 0;
+    this.audio = new ShutterAudio();
+    this.listeners = new AbortController();
+    this.bind();
+    this.sync();
   }
 
-  init() {
-    this.bindEvents();
-    this.checkBrowserSupport();
-    this._syncUiState();
-  }
-
-  bindEvents() {
-    this.mainBtn?.addEventListener?.('click', () => this.handleMainButtonClick());
-    this.mirrorBtn?.addEventListener?.('click', (e) => {
-      e?.preventDefault?.();
-      e?.stopPropagation?.();
-      this.toggleMirror();
+  bind() {
+    const listen = (el, event, fn) => el?.addEventListener?.(event, fn, { signal: this.listeners.signal });
+    const actions = {
+      'btn-idle-start': () => this.isStarting ? this.stopCamera() : this.startCamera(),
+      'main-btn': () => this.shutter(),
+      'btn-stop': () => this.stopCamera(),
+      'btn-flip': () => this.flipCamera(),
+      'btn-look': () => this.cycleLook(),
+      'btn-grid': () => this.cycleGrid(),
+      'mirror-btn': () => this.toggleMirror(),
+      ratio: () => { this.ratioIndex = (this.ratioIndex + 1) % RATIOS.length; this.sync(); },
+      timer: () => { this.delayIndex = (this.delayIndex + 1) % delays.length; this.sync(); },
+      retake: () => this.resume(),
+      import: () => byId('file').click(),
+    };
+    for (const [id, action] of Object.entries(actions)) listen(byId(id), 'click', action);
+    listen(byId('file'), 'change', e => {
+      const file = e.target.files[0];
+      if (file) this.openFile(file);
+      e.target.value = '';
     });
-    this.idleStartBtn?.addEventListener?.('click', () => this.startCamera());
-    this.gridBtn?.addEventListener?.('click', () => this.cycleGrid());
-    this.lookBtn?.addEventListener?.('click', () => this.cycleLook());
-    this.flipBtn?.addEventListener?.('click', () => this.flipCamera());
-    this.stopBtn?.addEventListener?.('click', () => this.stopCamera());
-
-    if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
-      this._onKeyDown = (e) => {
-        if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
-        const k = String(e.key || '').toLowerCase();
-        if (k === ' ') {
-          if (e.target?.closest?.('button, a, input, select, textarea')) return;
-          e.preventDefault?.();
-          this.handleMainButtonClick();
-        } else if (k === 'm') {
-          this.toggleMirror();
-        } else if (k === 'g') {
-          this.cycleGrid();
-        } else if (k === 'f') {
-          this.flipCamera();
-        }
-      };
-      window.addEventListener('keydown', this._onKeyDown);
+    listen(this.video, 'resize', () => this.fit());
+    if (byId('workspace') && typeof ResizeObserver !== 'undefined') {
+      this.resize = new ResizeObserver(() => this.fit());
+      this.resize.observe(byId('workspace'));
     }
-  }
-
-  checkBrowserSupport() {
-    if (!navigator?.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== 'function') {
-      console.error('浏览器不支持摄像头功能');
-      if (this.idleStatus) {
-        this.idleStatus.textContent = '当前浏览器或无权限访问摄像头，请使用 HTTPS 或现代浏览器开启权限。';
+    listen(globalThis.window, 'keydown', event => {
+      if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+      const key = event.key.toLowerCase();
+      if (key === 'escape') {
+        if (this.timer) this.cancelTimer();
+        else if (this.reviewUrl) this.resume();
+        else this.stopCamera();
+        return;
       }
-    }
+      if (!this.isRunning || this.reviewUrl || this.encoding) return;
+      if (key === ' ' && !event.target.closest('button,a,input')) {
+        event.preventDefault();
+        this.shutter();
+      } else if (!this.timer) {
+        const action = { g: 'btn-grid', l: 'btn-look', m: 'mirror-btn', f: 'btn-flip' }[key];
+        if (action && !byId(action).hidden) actions[action]();
+      }
+    });
+    listen(globalThis.document, 'visibilitychange', () => {
+      if (document.hidden && (this.stream || this.isStarting)) this.disconnect();
+    });
+    listen(globalThis.window, 'pagehide', e => {
+      if (e.persisted) this.disconnect();
+      else this.destroy();
+    });
   }
 
-  async handleMainButtonClick() {
-    if (this.isRunning) {
-      await this.takePhoto();
-    } else {
-      await this.startCamera();
-    }
-  }
-
-  _clearTrackListeners() {
-    for (const off of this._trackCleanup) off();
-    this._trackCleanup = [];
-  }
-
-  async startCamera() {
+  async startCamera(switching = false) {
     if (this.isRunning || this.isStarting) return;
-    const getUserMedia = navigator?.mediaDevices?.getUserMedia;
-    if (typeof getUserMedia !== 'function') {
-      this.handleError(new Error('浏览器不支持摄像头功能'));
+    if (!navigator.mediaDevices?.getUserMedia) {
+      this.status('请用支持摄像头的浏览器通过 HTTPS 打开，或导入照片。');
       return;
     }
-    const session = ++this._startSession;
+    const session = ++this.session;
     this.isStarting = true;
+    this.status('请允许浏览器访问摄像头。');
+    this.sync();
     try {
-      this.updateMainButton('启动中...', true);
-
       const stream = await navigator.mediaDevices.getUserMedia({
         video: {
-          width: { ideal: 1280 },
-          height: { ideal: 720 },
-          facingMode: this.facingMode,
+          width: { ideal: 1920 }, height: { ideal: 1080 },
+          facingMode: switching ? { exact: this.facingMode } : { ideal: this.facingMode },
         },
         audio: false,
       });
-
-      if (session !== this._startSession) {
-        stream.getTracks().forEach((track) => track.stop());
+      if (session !== this.session) {
+        stream.getTracks().forEach(track => track.stop());
         return;
       }
-
-      this._clearTrackListeners();
-      for (const track of stream.getTracks()) {
-        if (typeof track.addEventListener === 'function') {
-          const onEnded = () => {
-            if (session !== this._startSession) return;
-            this.stopCamera();
-            this._showToast('摄像头连接已断开');
-          };
-          track.addEventListener('ended', onEnded, { once: true });
-          this._trackCleanup.push(() => track.removeEventListener?.('ended', onEnded));
-        }
-      }
-
       this.stream = stream;
-      let metadataHandled = false;
-
-      // Bind metadata and error handlers BEFORE assigning srcObject to eliminate race
+      const track = stream.getTracks()[0];
+      this.facingMode = track.getSettings?.().facingMode || this.facingMode;
+      track.onended = () => {
+        if (session !== this.session) return;
+        this.disconnect();
+        this.status('摄像头已断开，请重新连接。');
+      };
+      this.video.onerror = () => {
+        if (session === this.session) this.handleError(this.video.error);
+      };
       this.video.onloadedmetadata = async () => {
-        if (metadataHandled || session !== this._startSession) return;
-        metadataHandled = true;
+        if (session !== this.session) return;
+        this.video.onloadedmetadata = null;
         try {
           await this.video.play();
-          if (session !== this._startSession) return;
-          this.isRunning = true;
+          if (session !== this.session) return;
           this.isStarting = false;
-          this.updateMainButton('拍照', false);
-          if (this.mirrorBtn) this.mirrorBtn.disabled = false;
-          this._applyTransforms();
-          this._syncUiState();
-          this._showToast('实景取景已就绪');
-        } catch (err) {
-          if (session !== this._startSession) return;
-          this.stopCamera();
-          this.handleError(err);
+          this.isRunning = true;
+          this.status('');
+          this.sync();
+          if (this.singleCamera) this.toast('仅检测到一个可用镜头');
+          this.singleCamera = false;
+        } catch (error) {
+          if (session === this.session) this.handleError(error);
         }
       };
-
-      this.video.onerror = () => {
-        if (session !== this._startSession) return;
-        this.stopCamera();
-        this.handleError(new Error('视频流加载失败'));
-      };
-
-      this.video.srcObject = this.stream;
-      if (Number(this.video.readyState) >= 1) {
-        await this.video.onloadedmetadata();
-      }
+      this.video.srcObject = stream;
     } catch (error) {
-      if (session !== this._startSession) return;
-      this.isStarting = false;
+      if (session !== this.session) return;
       this.handleError(error);
+      if (switching && error.name === 'OverconstrainedError') {
+        this.facingMode = this.facingMode === 'user' ? 'environment' : 'user';
+        this.singleCamera = true;
+        await this.startCamera();
+      }
     }
+  }
+
+  async openFile(file) {
+    this.stopCamera();
+    const session = this.session;
+    const url = URL.createObjectURL(file);
+    this.fileUrl = url;
+    this.image.src = url;
+    try {
+      await this.image.decode();
+      if (session !== this.session) return;
+      this.isRunning = true;
+      this.sync();
+    } catch {
+      if (session !== this.session) return;
+      this.stopCamera();
+      this.status('无法读取这张图片，请尝试 JPEG 或 PNG 文件。');
+    }
+  }
+
+  disconnect() {
+    this.cancelTimer();
+    if (this.fileUrl) return;
+    this.session++;
+    this.isStarting = this.isRunning = this.encoding = false;
+    for (const track of this.stream?.getTracks() || []) {
+      track.onended = null;
+      track.stop();
+    }
+    this.stream = null;
+    this.video.onloadedmetadata = this.video.onerror = null;
+    this.video.srcObject = null;
+    this.status('');
+    this.sync();
   }
 
   stopCamera() {
-    this._startSession++;
-    this.isStarting = false;
-    this._clearTrackListeners();
-    if (this.stream) {
-      this.stream.getTracks().forEach((track) => track.stop());
-      this.stream = null;
+    this.releaseReview();
+    if (this.fileUrl) {
+      URL.revokeObjectURL(this.fileUrl);
+      this.image.removeAttribute('src');
+      this.fileUrl = null;
     }
-    if (this.video) {
-      this.video.onloadedmetadata = null;
-      this.video.onerror = null;
-      this.video.srcObject = null;
-    }
-    this.isRunning = false;
-    this.updateMainButton('启动', false);
-    if (this.mirrorBtn) this.mirrorBtn.disabled = true;
-    this._syncUiState();
+    this.disconnect();
   }
 
   async flipCamera() {
+    if (!this.stream || this.reviewUrl) return;
     this.facingMode = this.facingMode === 'user' ? 'environment' : 'user';
-    if (!this.isRunning && !this.isStarting) {
-      this._showToast(`默认镜头已切换为：${this.facingMode === 'user' ? '前置' : '后置'}`);
-      return;
-    }
     this.stopCamera();
-    await this.startCamera();
+    await this.startCamera(true);
   }
 
   handleError(error) {
-    console.error('摄像头错误:', error);
-    this.updateMainButton('启动', false);
-    if (this.idleStatus) {
-      this.idleStatus.textContent = '未能获取摄像头权限或未检测到可用摄像头，请检查浏览器权限设置后重试。';
-    }
-    this._showToast('无法访问摄像头，请检查权限');
-  }
-
-  updateMainButton(text, disabled) {
-    if (!this.mainBtn) return;
-    this.mainBtn.textContent = text;
-    this.mainBtn.disabled = disabled;
-
-    if (text === '启动中...') {
-      this.mainBtn.classList?.add('loading');
-    } else {
-      this.mainBtn.classList?.remove('loading');
-    }
+    this.stopCamera();
+    this.status(cameraMessage(error));
   }
 
   toggleMirror() {
     if (!this.isRunning) return;
     this.isMirrored = !this.isMirrored;
-
-    if (this.isMirrored) {
-      if (this.video?.style) this.video.style.transform = 'scaleX(-1)';
-      if (this.mirrorBtn) {
-        this.mirrorBtn.textContent = '镜像';
-        this.mirrorBtn.classList?.add('is-mirrored');
-        this.mirrorBtn.setAttribute?.('aria-pressed', 'true');
-      }
-    } else {
-      if (this.video?.style) this.video.style.transform = 'scaleX(1)';
-      if (this.mirrorBtn) {
-        this.mirrorBtn.textContent = '非镜像';
-        this.mirrorBtn.classList?.remove('is-mirrored');
-        this.mirrorBtn.setAttribute?.('aria-pressed', 'false');
-      }
-    }
+    this.sync();
   }
 
   cycleLook() {
     this.lookIndex = (this.lookIndex + 1) % LOOKS.length;
-    this._applyTransforms();
-    this._syncUiState();
+    this.sync();
   }
 
   cycleGrid() {
-    this.gridIndex = (this.gridIndex + 1) % GRIDS.length;
-    this._renderGrid();
-    this._syncUiState();
+    this.gridIndex = (this.gridIndex + 1) % grids.length;
+    this.sync();
+  }
+
+  get crop() {
+    if (this.reviewUrl) return this.reviewCrop;
+    const width = this.fileUrl ? this.image.naturalWidth : this.video.videoWidth;
+    const height = this.fileUrl ? this.image.naturalHeight : this.video.videoHeight;
+    return frameFor(width, height, this.ratioIndex);
+  }
+
+  fit() {
+    const workspace = byId('workspace');
+    if (!workspace || workspace.hidden) return;
+    const { sw, sh } = this.crop;
+    if (!sw || !sh) return;
+    const scale = Math.min(workspace.clientWidth / sw, workspace.clientHeight / sh);
+    const stage = byId('stage');
+    stage.style.width = sw * scale + 'px';
+    stage.style.height = sh * scale + 'px';
+    byId('dimensions').textContent = sw + ' × ' + sh;
+    byId('result-size').textContent = 'JPEG · ' + sw + ' × ' + sh;
+  }
+
+  shutter() {
+    if (this.timer) return this.cancelTimer();
+    if (this.encoding || this.reviewUrl || !this.isRunning) return;
+    let remaining = delays[this.delayIndex];
+    if (!remaining || this.fileUrl) return this.takePhoto();
+    const counter = byId('countdown');
+    counter.hidden = false;
+    counter.textContent = remaining;
+    this.timer = setInterval(() => {
+      counter.textContent = --remaining;
+      if (!remaining) {
+        this.cancelTimer();
+        this.takePhoto();
+      }
+    }, 1000);
+    this.sync();
+  }
+
+  cancelTimer() {
+    if (!this.timer) return;
+    clearInterval(this.timer);
+    this.timer = null;
+    byId('countdown').hidden = true;
+    this.sync();
   }
 
   async takePhoto() {
-    if (!this.isRunning || !this.video?.videoWidth || !this.video?.videoHeight) return;
-
+    const crop = this.crop;
+    if (!this.isRunning || this.encoding || this.reviewUrl || !crop.sw || !crop.sh) return;
+    const session = this.session;
+    this.encoding = true;
+    this.sync();
     try {
-      const crop = computeCoverCrop(
-        this.video.videoWidth,
-        this.video.videoHeight,
-        this.video.clientWidth || 0,
-        this.video.clientHeight || 0
-      );
-      const canvas = this.createCanvas();
-      const ctx = canvas.getContext('2d');
-
-      canvas.width = crop.sw || this.video.videoWidth;
-      canvas.height = crop.sh || this.video.videoHeight;
-
-      this.drawVideoFrame(ctx, canvas, crop);
-      this.downloadPhoto(canvas);
-      this.showFlash();
-      this._audio.playShutter();
-    } catch (error) {
-      console.error('拍照失败:', error);
+      const blob = await encodePhoto(this.fileUrl ? this.image : this.video, crop, this.isMirrored, LOOKS[this.lookIndex]);
+      if (this.session !== session) return;
+      this.reviewCrop = crop;
+      this.reviewUrl = URL.createObjectURL(blob);
+      byId('review').src = this.reviewUrl;
+      const save = byId('save');
+      save.href = this.reviewUrl;
+      save.download = 'TrueView-' + Date.now() + '.jpg';
+      if (!this.fileUrl) {
+        byId('flash').animate?.([{ background: 'white' }, { background: 'transparent' }], 170);
+        this.audio.playShutter();
+      }
+    } catch {
+      this.toast('无法生成照片，请重试或选择较小的图片。');
+    } finally {
+      if (this.session === session) {
+        this.encoding = false;
+        this.sync();
+        if (this.reviewUrl) byId('save').focus();
+      }
     }
   }
 
-  createCanvas() {
-    if (!this._exportCanvas) {
-      this._exportCanvas = document.createElement('canvas');
-    }
-    return this._exportCanvas;
+  releaseReview() {
+    if (!this.reviewUrl) return;
+    URL.revokeObjectURL(this.reviewUrl);
+    byId('review').removeAttribute('src');
+    byId('save').removeAttribute('href');
+    this.reviewUrl = null;
   }
 
-  drawVideoFrame(ctx, canvas, crop = null) {
-    const src = crop || { sx: 0, sy: 0, sw: this.video.videoWidth, sh: this.video.videoHeight };
-    const look = LOOKS[this.lookIndex] || LOOKS[0];
-    const hasNativeFilter = look.filter === 'none' || supportsCanvasFilter(ctx);
-
-    ctx.save();
-    if (hasNativeFilter && look.filter !== 'none') {
-      ctx.filter = look.filter;
-    }
-
-    if (this.isMirrored) {
-      ctx.scale(-1, 1);
-      ctx.drawImage(
-        this.video,
-        src.sx,
-        src.sy,
-        src.sw,
-        src.sh,
-        -canvas.width,
-        0,
-        canvas.width,
-        canvas.height
-      );
-    } else {
-      ctx.drawImage(
-        this.video,
-        src.sx,
-        src.sy,
-        src.sw,
-        src.sh,
-        0,
-        0,
-        canvas.width,
-        canvas.height
-      );
-    }
-
-    ctx.restore();
-
-    if (!hasNativeFilter && look.id !== 'natural') {
-      applyPixelLook(ctx, canvas.width, canvas.height, look.id);
-    }
+  resume() {
+    this.releaseReview();
+    this.sync();
+    if (!this.isRunning) this.startCamera();
+    else this.mainBtn.focus();
   }
 
-  downloadPhoto(canvas) {
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) return;
-        const canCreateUrl = typeof URL !== 'undefined' && typeof URL.createObjectURL === 'function';
-        if (!canCreateUrl || typeof document?.createElement !== 'function') return;
-        const url = URL.createObjectURL(blob);
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `photo_${Date.now()}.jpg`;
-        link.style.display = 'none';
-        document.body?.appendChild?.(link);
-        link.click?.();
-        link.remove?.();
-        setTimeout(() => URL.revokeObjectURL(url), 10000);
-        this._showToast('照片已本地保存');
-      },
-      'image/jpeg',
-      0.92
-    );
-  }
-
-  showFlash() {
-    const flashEl = typeof document?.getElementById === 'function' ? document.getElementById('flash') : null;
-    if (!flashEl?.style) return;
-    if (this._flashTimer) clearTimeout(this._flashTimer);
-    flashEl.style.opacity = '1';
-    this._flashTimer = setTimeout(() => {
-      flashEl.style.opacity = '0';
-      this._flashTimer = null;
-    }, 100);
-  }
-
-  _applyTransforms() {
-    if (!this.video?.style) return;
-    const look = LOOKS[this.lookIndex] || LOOKS[0];
-    this.video.style.transform = this.isMirrored ? 'scaleX(-1)' : 'scaleX(1)';
-    this.video.style.filter = look.filter;
-  }
-
-  _renderGrid() {
-    if (!this.gridOverlay || typeof document?.createElementNS !== 'function') return;
-    const mode = GRIDS[this.gridIndex];
-    const svgNs = 'http://www.w3.org/2000/svg';
-    const lines = [];
-
-    const makeLine = (x1, y1, x2, y2) => {
-      const line = document.createElementNS(svgNs, 'line');
-      line.setAttribute('x1', String(x1));
-      line.setAttribute('y1', String(y1));
-      line.setAttribute('x2', String(x2));
-      line.setAttribute('y2', String(y2));
-      return line;
+  sync() {
+    const mode = this.reviewUrl ? 'review' : !this.isRunning ? 'idle' : this.fileUrl ? 'file' : 'live';
+    const busy = !!this.timer || this.encoding;
+    const setButton = (btn, label, active) => {
+      if (!btn) return;
+      btn.textContent = label;
+      btn.disabled = busy;
+      btn.setAttribute('aria-pressed', String(active));
     };
-
-    if (mode === 'thirds') {
-      lines.push(
-        makeLine(33.33, 0, 33.33, 100),
-        makeLine(66.67, 0, 66.67, 100),
-        makeLine(0, 33.33, 100, 33.33),
-        makeLine(0, 66.67, 100, 66.67)
-      );
-    } else if (mode === 'cross') {
-      lines.push(makeLine(50, 20, 50, 80), makeLine(20, 50, 80, 50));
-    }
-
-    this.gridOverlay.replaceChildren?.(...lines);
+    const look = LOOKS[this.lookIndex];
+    const source = this.fileUrl ? this.image : this.video;
+    source.style.transform = this.isMirrored ? 'scaleX(-1)' : 'none';
+    source.style.filter = look.filter;
+    setButton(this.mirrorBtn, this.isMirrored ? '镜像' : '非镜像', this.isMirrored);
+    setButton(this.lookBtn, look.label, !!this.lookIndex);
+    setButton(this.gridBtn, ['网格', '三分法', '十字'][this.gridIndex], !!this.gridIndex);
+    this.mainBtn.textContent = this.timer ? '取消' : mode === 'idle' ? '启动' : this.fileUrl ? '预览照片' : '拍照';
+    this.mainBtn.disabled = this.encoding;
+    this.mainBtn.setAttribute('aria-label', this.mainBtn.textContent);
+    const root = byId('camera');
+    if (!root) return;
+    root.dataset.mode = mode;
+    this.mainBtn.dataset.cancel = String(!!this.timer);
+    byId('idle-stage').hidden = mode !== 'idle';
+    byId('workspace').hidden = mode === 'idle';
+    byId('start-label').textContent = this.isStarting ? '取消启动' : '开启镜头';
+    byId('btn-stop').hidden = mode === 'idle';
+    byId('btn-stop').textContent = this.fileUrl || this.reviewUrl ? '完成' : '关闭镜头';
+    byId('result').hidden = mode !== 'review';
+    byId('retake').textContent = this.fileUrl ? '继续调整' : '重新拍摄';
+    this.video.hidden = mode !== 'live';
+    this.image.hidden = mode !== 'file';
+    byId('review').hidden = mode !== 'review';
+    byId('tools').hidden = byId('dock').hidden = mode !== 'file' && mode !== 'live';
+    byId('btn-flip').hidden = byId('timer').hidden = mode !== 'live';
+    byId('btn-flip').disabled = busy;
+    byId('grid-overlay').dataset.mode = this.reviewUrl ? 'off' : grids[this.gridIndex];
+    const { sw, sh } = this.crop;
+    const ratios = sw >= sh ? ['原图', '1:1', '4:3', '16:9'] : ['原图', '1:1', '3:4', '9:16'];
+    setButton(byId('ratio'), ratios[this.ratioIndex], !!this.ratioIndex);
+    setButton(byId('timer'), ['定时', '3 秒', '10 秒'][this.delayIndex], !!this.delayIndex);
+    this.fit();
   }
 
-  _syncUiState() {
-    this.idleStage?.classList?.toggle('is-hidden', this.isRunning);
-    if (this.stopBtn) this.stopBtn.hidden = !this.isRunning;
-
-    if (this.mirrorBtn) {
-      this.mirrorBtn.setAttribute?.('aria-pressed', String(this.isMirrored));
-    }
-
-    const look = LOOKS[this.lookIndex] || LOOKS[0];
-    if (this.lookBtn) {
-      this.lookBtn.textContent = look.label;
-      this.lookBtn.setAttribute?.('aria-pressed', String(this.lookIndex !== 0));
-    }
-
-    const mode = GRIDS[this.gridIndex];
-    if (this.gridBtn) {
-      this.gridBtn.textContent = mode === 'thirds' ? '三分法' : mode === 'cross' ? '十字' : '网格';
-      this.gridBtn.setAttribute?.('aria-pressed', String(mode !== 'off'));
-    }
+  status(message) {
+    const el = byId('idle-status');
+    if (el) el.textContent = message;
   }
 
-  _showToast(msg) {
-    if (!this.toastEl) return;
-    this.toastEl.textContent = msg;
-    this.toastEl.classList?.add('is-visible');
-    if (this._toastTimer) clearTimeout(this._toastTimer);
-    this._toastTimer = setTimeout(() => {
-      this.toastEl?.classList?.remove('is-visible');
-    }, 2200);
+  toast(message) {
+    const toast = byId('cam-toast');
+    toast.textContent = message;
+    toast.hidden = false;
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => { toast.hidden = true; }, 2800);
   }
 
   destroy() {
+    this.listeners.abort();
+    this.resize?.disconnect();
     this.stopCamera();
-    if (this._toastTimer) {
-      clearTimeout(this._toastTimer);
-      this._toastTimer = null;
-    }
-    if (this._flashTimer) {
-      clearTimeout(this._flashTimer);
-      this._flashTimer = null;
-    }
-    if (this._onKeyDown && typeof window !== 'undefined' && typeof window.removeEventListener === 'function') {
-      window.removeEventListener('keydown', this._onKeyDown);
-      this._onKeyDown = null;
-    }
-    this._exportCanvas = null;
-    this._audio.close();
+    clearTimeout(this.toastTimer);
+    this.audio.close();
   }
 }
 
 if (typeof document !== 'undefined') {
-  const bootCamera = () => {
-    const app = new CameraApp();
-    if (typeof window !== 'undefined') {
-      window.__TRUEVIEW_CAMERA__ = app;
-      window.addEventListener('pagehide', () => app.destroy(), { once: true });
-    }
-  };
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', bootCamera, { once: true });
-  } else {
-    bootCamera();
-  }
-}
-
-if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof window !== 'undefined') {
-  window.addEventListener('load', () => {
-    if (/^https?:$/.test(window.location?.protocol || '')) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-    }
-  });
+  window.__TRUEVIEW_CAMERA__ = new CameraApp();
+  navigator.serviceWorker?.register('./sw.js').catch(() => {});
 }

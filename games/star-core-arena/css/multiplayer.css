@@ -484,6 +484,18 @@
   font-weight: 800;
 }
 
+.duel-faction-btn {
+  flex: 1;
+  border: 1px solid #88e7f533;
+  background: #081320;
+  color: #b7c8da;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 8px;
+  min-height: 38px;
+  cursor: pointer;
+}
+
 .duel-faction-btn.blue.active {
   background: rgba(56, 189, 248, 0.25);
   border-color: #38bdf8;

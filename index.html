@@ -1,128 +1,148 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#0c0d11" />
-  <title>jacen789 — 一闪 · 星核竞技场 · 实景相机</title>
-  <meta name="description" content="零构建纯前端作品集：子弹时间瞬斩动作肉鸽《一闪 · ISSEN》、5v5 对称峡谷实时竞技《星核竞技场》与纯净非镜像《实景相机》PWA。" />
-  <meta property="og:type" content="website" />
-  <meta property="og:locale" content="zh_CN" />
-  <meta property="og:title" content="jacen789 — 零构建 Web 游戏与应用工坊" />
-  <meta property="og:description" content="《一闪 · ISSEN》子弹时间瞬斩肉鸽、《星核竞技场》5v5 峡谷攻防与《实景相机》纯净 PWA，打开浏览器即玩。" />
-  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
-  <link rel="manifest" href="./manifest.webmanifest" />
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" media="print" onload="this.media='all'" />
-  <noscript>
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" />
-  </noscript>
-  <link rel="stylesheet" href="./css/portal.css?v=8" />
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0d10">
+  <title>jacen789 · 作品库</title>
+  <meta name="description" content="在浏览器里游玩一闪和星核竞技场，或用实景相机拍下照片。">
+  <link rel="icon" href="./icons/icon.svg?v=9">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./css/portal.css?v=9">
 </head>
 <body>
-  <a href="#top" class="skip-link">跳至主内容</a>
-  <header class="site-nav">
-    <div class="nav-inner">
-      <a href="#top" class="nav-brand" id="nav-brand">
-        <span class="nav-brand-mark" aria-hidden="true">
-          <svg viewBox="0 0 32 32" fill="none">
-            <polygon points="16,3 27,9.5 27,22.5 16,29 5,22.5 5,9.5" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
-            <circle cx="16" cy="16" r="3" fill="#e2a84b" />
-          </svg>
-        </span>
-        <span>jacen789</span>
-      </a>
-      <nav class="nav-links" aria-label="主导航">
-        <a href="games/issen/" class="nav-link" id="nav-issen">一闪</a>
-        <a href="#star-core-arena" class="nav-link" id="nav-arena">星核竞技场</a>
-        <a href="#camera-pwa" class="nav-link" id="nav-camera">实景相机</a>
-        <a href="https://github.com/jacen789/jacen789.github.io" target="_blank" rel="noopener noreferrer" class="nav-link nav-link--ext" id="nav-github">GitHub ↗</a>
+  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <symbol id="home" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v10a1 1 0 0 1-1 1h-5v-8H9v8H4a1 1 0 0 1-1-1Z"/></symbol>
+    <symbol id="game" viewBox="0 0 24 24"><path d="M8 6h8q4-1 5 5l1 6q0 5-5 0l-1-1H8l-1 1q-5 5-5 0l1-6q1-6 5-5ZM6 11h4M8 9v4m7-1h.2M18 10h.2"/></symbol>
+    <symbol id="boxes" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/></symbol>
+    <symbol id="heart" viewBox="0 0 24 24"><path d="M12 21C-9 8 8-2 12 7c4-9 21 1 0 14Z"/></symbol>
+    <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+    <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+    <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4q0-2 2-1l13 8q1 1 0 2L8 21q-2 1-2-1Z"/></symbol>
+    <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5m0-9v.3"/></symbol>
+    <symbol id="spark" viewBox="0 0 24 24"><path d="M10 3Q11 12 19 13 11 14 10 23 9 14 1 13 9 12 10 3ZM19 1v7m-3.5-3.5h7"/></symbol>
+    <symbol id="camera" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4q1 0 1 1v11q0 1-1 1H3q-1 0-1-1V8q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></symbol>
+    <symbol id="list" viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5"/></symbol>
+    <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+  </svg>
+  <header>
+    <div class="wrap bar">
+      <a class="brand" href="./"><img src="./icons/icon.svg?v=9" width="36" height="36" alt="">jacen789</a>
+      <nav aria-label="作品分类">
+        <a href="#all" aria-current="page"><svg><use href="#home"/></svg>首页</a>
+        <a href="#games"><svg><use href="#game"/></svg>游戏</a>
+        <a href="#tools"><svg><use href="#boxes"/></svg>工具</a>
+        <a href="#saved"><svg><use href="#heart"/></svg>收藏</a>
       </nav>
+      <a class="github" href="https://github.com/jacen789/jacen789.github.io" target="_blank" rel="noopener" aria-label="GitHub 源码">
+        <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 .6A11.7 11.7 0 0 0 8.3 23.4c.6.1.8-.3.8-.6v-2.2c-3.4.8-4.1-1.4-4.1-1.4-.5-1.4-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.7.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.6.2-3.2 0 0 1-.3 3.3 1.2a12 12 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.6.3 2.9.2 3.2.7.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.5.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A11.7 11.7 0 0 0 12 .6Z"/></svg>
+        <span>GitHub</span><svg class="external"><use href="#arrow"/></svg>
+      </a>
     </div>
   </header>
-
-  <main id="top">
-    <!-- Full-Bleed Interactive Flagship Hero -->
-    <section class="hero-stage" id="issen-hero" aria-labelledby="portal-heading">
-      <canvas id="hero-slash-canvas" aria-label="一闪 ISSEN 月夜禅庭交互试斩画布"></canvas>
-      <div class="hero-scrim" aria-hidden="true"></div>
-
-      <div class="hero-inner">
-        <div class="hero-copy">
-          <p class="hero-kicker">ACTION ROGUELIKE · 瞬斩动作</p>
-          <h1 id="portal-heading">一闪 <span class="title-dot">·</span> ISSEN</h1>
-          <p class="hero-lead">按住凝滞时间，松手瞬斩破阵。一刀连斩刷新冲刺，劈开弹幕弹反绝杀。</p>
-          <div class="hero-actions">
-            <a href="games/issen/" class="btn-brass" id="hero-play-btn">立即开玩 →</a>
-            <a href="games/issen/?mode=daily" class="btn-outline" id="hero-daily-btn">每日挑战 →</a>
-            <a href="games/issen/?theme=paper" class="btn-ghost" id="hero-paper-btn">宣纸画风 →</a>
-          </div>
-          <p class="hero-record" id="hero-record-badge">墨金 / 宣纸双画风 · 十二道剑意构筑</p>
-        </div>
-        <span class="hero-cue" aria-hidden="true">按住右侧庭院拖拽即可试斩</span>
-      </div>
-    </section>
-
-    <!-- Editorial Collection Below the Fold -->
-    <section class="collection" id="collection" aria-label="更多作品">
-      <div class="collection-head">
-        <h2>更多作品</h2>
-      </div>
-
-      <!-- 5v5 Tactical MOBA -->
-      <article class="arena-showcase" id="star-core-arena">
-        <div class="arena-stage">
-          <div class="arena-canvas-wrap">
-            <canvas id="arena-preview-canvas" width="420" height="420" aria-label="星核竞技场 2800×2800 峡谷沙盘实时预览"></canvas>
-          </div>
-          <div class="arena-toolbar">
-            <div class="mode-switch" role="group" aria-label="战术地图视图">
-              <button type="button" class="mode-btn" id="arena-mode-tactical" aria-pressed="true">全景战局</button>
-              <button type="button" class="mode-btn" id="arena-mode-objectives" aria-pressed="false">野区目标</button>
-              <button type="button" class="mode-btn" id="arena-mode-lanes" aria-pressed="false">攻防路线</button>
+  <main class="wrap">
+    <section class="feature" aria-label="精选作品" aria-roledescription="轮播">
+      <div aria-live="polite">
+        <article class="slide slash" data-id="issen">
+          <img class="cover" src="./games/issen/moon.webp" alt="" fetchpriority="high">
+          <div class="copy">
+            <div class="tag"><svg><use href="#spark"/></svg>精选游戏</div>
+            <h1><img src="./games/issen/icons/issen.svg" alt="一闪"><i>瞬斩</i><small>ISSEN</small></h1>
+            <p>按住凝滞时间，松手一闪破阵。<br>在月下庭院，挑战你的连斩极限。</p>
+            <div class="actions">
+              <a class="primary" href="./games/issen/?play=1"><svg><use href="#play"/></svg>立即游玩</a>
+              <button data-detail="issen"><svg><use href="#info"/></svg>玩法介绍</button>
             </div>
-            <span class="arena-caption" id="arena-stage-caption">2800×2800 · 5V5</span>
           </div>
-        </div>
-
-        <div class="arena-copy">
-          <p class="item-kicker">5V5 REAL-TIME ARENA · WEBRTC</p>
-          <h3 class="item-title">
-            <a href="games/star-core-arena/">星核竞技场 · 5v5 峡谷攻防</a>
-          </h3>
-          <p class="item-desc">10 位五大职业机甲英雄在对称方阵峡谷展开 5v5 攻防对决：护卫中路守护塔、争夺蓝红 Buff 与暴君主宰、利用穿墙弹道与越墙位移攻陷敌方基地水晶。支持单人 AI 与 2–10 人二维码免服开黑。</p>
-          <div class="item-actions">
-            <a href="games/star-core-arena/" class="btn-brass" id="arena-launch-btn">进入竞技场 →</a>
-            <a href="https://github.com/jacen789/jacen789.github.io/releases" target="_blank" rel="noopener noreferrer" class="btn-outline" id="arena-download-btn">下载 App ↗</a>
+        </article>
+        <article class="slide" data-id="arena" hidden>
+          <img class="cover" src="./games/star-core-arena/orbit.webp" alt="">
+          <div class="copy">
+            <div class="tag"><svg><use href="#spark"/></svg>精选游戏</div>
+            <h1>星核竞技场</h1>
+            <p>驾驶机甲，和队友一起攻下敌方水晶。<br>单人对战 AI，或邀请好友组队开战。</p>
+            <div class="actions">
+              <a class="primary" href="./games/star-core-arena/"><svg><use href="#play"/></svg>进入竞技场</a>
+              <button data-detail="arena"><svg><use href="#info"/></svg>战术地图</button>
+            </div>
           </div>
-        </div>
-      </article>
-
-      <!-- Quiet Minimal Utility Strip -->
-      <article class="utility-strip" id="camera-pwa">
-        <div class="utility-info">
-          <img src="./camera-pwa/icons/icon-192x192.svg" alt="" class="utility-icon" width="44" height="44" />
-          <div>
-            <h3>实景相机 · TrueView</h3>
-            <p>默认输出他人眼中真实的非镜像视角，支持前后镜头切换与三档胶片色调，纯本地拍照不经服务器。</p>
+        </article>
+        <article class="slide" data-id="camera" hidden>
+          <img class="cover" src="./camera-pwa/studio.webp" alt="">
+          <div class="copy">
+            <div class="tag"><svg><use href="#spark"/></svg>精选工具</div>
+            <h1>实景相机</h1>
+            <p>用非镜像视角记录真实瞬间。<br>从取景到出片，照片全程留在设备上。</p>
+            <div class="actions">
+              <a class="primary" href="./camera-pwa/"><svg><use href="#camera"/></svg>打开相机</a>
+              <button data-detail="camera"><svg><use href="#info"/></svg>拍摄指南</button>
+            </div>
           </div>
-        </div>
-        <a href="camera-pwa/" class="btn-outline utility-cta" id="camera-launch-btn">打开相机 →</a>
-      </article>
+        </article>
+      </div>
+      <div class="pager">
+        <button class="prev" aria-label="上一项"><svg><use href="#chevron"/></svg></button>
+        <button class="next" aria-label="下一项"><svg><use href="#chevron"/></svg></button>
+      </div>
+      <div class="steps" aria-label="切换精选作品"></div>
     </section>
 
-    <footer class="site-footer">
-      <p>© 2026 jacen789</p>
-      <div class="footer-links">
-        <a href="games/issen/">一闪 · ISSEN</a>
-        <a href="games/star-core-arena/">星核竞技场</a>
-        <a href="camera-pwa/">实景相机</a>
-        <a href="https://github.com/jacen789/jacen789.github.io" target="_blank" rel="noopener noreferrer">GitHub</a>
+    <section class="library" aria-labelledby="heading">
+      <div class="section-head">
+        <h2 id="heading">全部作品</h2><span id="count">03</span>
+        <div class="views" role="group" aria-label="排列方式">
+          <button aria-pressed="true" aria-label="网格视图"><svg><use href="#boxes"/></svg></button>
+          <button aria-pressed="false" aria-label="列表视图"><svg><use href="#list"/></svg></button>
+        </div>
       </div>
-    </footer>
+      <div class="works">
+        <article data-type="games" data-id="issen">
+          <a href="./games/issen/">
+            <div class="art"><img src="./games/issen/dusk.webp" alt=""><span><svg><use href="#game"/></svg>游戏</span></div>
+            <div class="summary"><h3>一闪 <small>ISSEN</small></h3><p>瞬斩动作 · Roguelike</p><svg><use href="#arrow"/></svg></div>
+          </a>
+          <button class="save" aria-label="收藏一闪" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+        </article>
+        <article data-type="games" data-id="arena" id="star-core-arena">
+          <a href="./games/star-core-arena/">
+            <div class="art"><img src="./games/star-core-arena/orbit.webp" alt=""><span><svg><use href="#game"/></svg>游戏</span></div>
+            <div class="summary"><h3>星核竞技场</h3><p>5v5 机甲对战 · 多人联机</p><svg><use href="#arrow"/></svg></div>
+          </a>
+          <button class="save" aria-label="收藏星核竞技场" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+        </article>
+        <article data-type="tools" data-id="camera" id="camera-pwa">
+          <a href="./camera-pwa/">
+            <div class="art"><img src="./camera-pwa/studio.webp" alt=""><span><svg><use href="#camera"/></svg>工具</span></div>
+            <div class="summary"><h3>实景相机 <small>TrueView</small></h3><p>非镜像拍摄 · 本地处理</p><svg><use href="#arrow"/></svg></div>
+          </a>
+          <button class="save" aria-label="收藏实景相机" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+        </article>
+      </div>
+      <p class="empty" hidden>点击作品右上角的爱心，就能在这里找到它。 <a href="#all">浏览全部作品</a></p>
+    </section>
+    <footer>© 2026 jacen789 <a href="https://github.com/jacen789/jacen789.github.io/releases">星核竞技场客户端下载 ↗</a></footer>
   </main>
 
-  <script type="module" src="./js/portal.js?v=8"></script>
+  <dialog id="issen-info" aria-labelledby="issen-help">
+    <form method="dialog"><h2 id="issen-help">一闪 · 试斩</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>按住画面，朝红色目标拖动。剑路亮起金光时松手，可触发完美居合。斩中敌人或弹幕就能补回一次冲刺。</p>
+    <canvas id="hero-slash-canvas" aria-label="拖动试斩"></canvas>
+    <p id="hero-record-badge">在此练习不会影响战绩。</p>
+    <div class="actions"><a class="primary" href="./games/issen/?play=1">无尽试炼</a><a href="./games/issen/?mode=daily">每日挑战</a><a href="./games/issen/?theme=paper">宣纸画风</a></div>
+  </dialog>
+  <dialog id="arena-info" aria-labelledby="arena-help">
+    <form method="dialog"><h2 id="arena-help">星核竞技场 · 战术地图</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <canvas id="arena-preview-canvas" width="420" height="420" aria-label="战术地图"></canvas>
+    <div class="actions"><button id="arena-mode-tactical">全景战局</button><button id="arena-mode-objectives">野区目标</button><button id="arena-mode-lanes">攻防路线</button></div>
+    <p id="arena-stage-caption"></p>
+    <a class="primary" href="./games/star-core-arena/">进入竞技场</a>
+  </dialog>
+  <dialog id="camera-info" aria-labelledby="camera-help">
+    <form method="dialog"><h2 id="camera-help">实景相机 · 拍摄指南</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>开启镜头后，允许浏览器使用摄像头。画面默认为非镜像，按 M 可以翻转，按 G 切换构图线，按 F 切换镜头。</p>
+    <p>按快门或空格键拍摄，确认照片后再保存。你也可以导入本地照片，调整构图与色调后另存。</p>
+    <a class="primary" href="./camera-pwa/">打开相机</a>
+  </dialog>
+  <script type="module" src="./js/portal.js?v=9"></script>
 </body>
 </html>

@@ -216,7 +216,9 @@ export class RoomViewController {
     const me = (players || []).find((p) => p.id === localId);
     const activeTeam = me ? me.team : (localProfile.team === TEAM_RED ? TEAM_RED : TEAM_BLUE);
     this.$('duel-join-blue')?.classList?.toggle?.('active', activeTeam === TEAM_BLUE);
+    this.$('duel-join-blue')?.setAttribute?.('aria-pressed', String(activeTeam === TEAM_BLUE));
     this.$('duel-join-red')?.classList?.toggle?.('active', activeTeam === TEAM_RED);
+    this.$('duel-join-red')?.setAttribute?.('aria-pressed', String(activeTeam === TEAM_RED));
     this.$('duel-mode-vs')?.classList?.toggle?.('active', !duelCoop);
     this.$('duel-mode-coop')?.classList?.toggle?.('active', Boolean(duelCoop));
   }

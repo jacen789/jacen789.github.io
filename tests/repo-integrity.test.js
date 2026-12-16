@@ -190,7 +190,7 @@ test('all service workers declare CACHE_PREFIX, avoid unscoped caches.match, and
   const swPaths = walkFiles(REPO_ROOT).filter((f) => path.basename(f) === 'sw.js');
   assert.ok(swPaths.length >= 3);
 
-  const precacheExts = new Set(['.html', '.webmanifest', '.css', '.js', '.png', '.svg']);
+  const precacheExts = new Set(['.html', '.webmanifest', '.css', '.js', '.png', '.webp', '.svg']);
   for (const swAbs of swPaths) {
     const appDir = path.dirname(swAbs);
     const relSw = path.relative(REPO_ROOT, swAbs);

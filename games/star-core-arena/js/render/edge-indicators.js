@@ -1,3 +1,4 @@
+import { battleGoal } from '../core/battle-guide.js';
 import { CANVAS_H, CANVAS_W, THUMB_OCCLUSION_ZONES } from '../core/constants.js';
 import { clamp } from '../core/math.js';
 import { roundRectPath } from './nameplate.js';
@@ -59,6 +60,33 @@ function drawRadarMarker(ctx, wx, wy, camX, camY, zoom, strokeColor, fillColor, 
     ctx.fillStyle = '#fecdd3';
     ctx.fillRect(-1.3, -5, 2.6, 6.2);
     ctx.fillRect(-1.3, 2.8, 2.6, 2.4);
+  }
+  ctx.restore();
+}
+
+// Guide from the player's position, not the viewport center (touch cameras are offset).
+export function drawObjectiveCue(ctx, world, local, elapsed) {
+  if (world._camPeek?.active || world.aiEnabled || world.state !== 'playing') return;
+  const goal = battleGoal(world.structures, local);
+  if (!goal) return;
+  const dx = goal.target.x - local.x;
+  const dy = goal.target.y - local.y;
+  if (Math.hypot(dx, dy) < goal.target.attackRange + 100) return;
+  const defensive = goal.target.team === local.team;
+  ctx.save();
+  ctx.translate(local.x, local.y);
+  ctx.rotate(Math.atan2(dy, dx));
+  ctx.translate(69 + 5 * Math.sin(4 * elapsed), 0);
+  ctx.strokeStyle = defensive ? '#fb7185' : '#ffda7c';
+  ctx.lineWidth = 4;
+  ctx.lineJoin = 'round';
+  for (const x of [0, 11]) {
+    ctx.globalAlpha = x === 0 ? .5 : .95;
+    ctx.beginPath();
+    ctx.moveTo(x, -9);
+    ctx.lineTo(x + 8, 0);
+    ctx.lineTo(x, 9);
+    ctx.stroke();
   }
   ctx.restore();
 }

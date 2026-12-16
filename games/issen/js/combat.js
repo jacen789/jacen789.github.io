@@ -65,6 +65,33 @@ export function recomputeAimVector(world) {
   world.player.facingAngle = world.aim.angle;
 }
 
+// Preview and release must agree on the first shield and the resulting landing point.
+function traceSlash(world) {
+  const { x: ax, y: ay } = world.player;
+  const { endX, endY, angle } = world.aim;
+  const halfW = getSlashHalfWidth(world);
+  const iaiStats = getIaiStats(world);
+  const path = { x: endX, y: endY, halfW, iai: iaiStats.ready, damage: iaiStats.ready ? iaiStats.dmgMult : 1, blocker: null };
+  if (path.iai) return path;
+
+  let earliest = Infinity;
+  for (const e of world.enemies) {
+    if (e.dead || e.kind !== 'warden') continue;
+    const hit = segmentCircleHit(ax, ay, endX, endY, e.x, e.y, e.radius + halfW * WARDEN_CORRIDOR_FACTOR);
+    if (!hit || hit.t >= earliest) continue;
+    const approach = Math.atan2(ay - e.y, ax - e.x);
+    if (Math.abs(angleDiff(approach, e.shieldAngle)) > e.shieldHalfArc) continue;
+    earliest = hit.t;
+    path.blocker = e;
+  }
+  if (path.blocker) {
+    const distance = Math.max(0, world.aim.range * earliest - 28);
+    path.x = ax + Math.cos(angle) * distance;
+    path.y = ay + Math.sin(angle) * distance;
+  }
+  return path;
+}
+
 export function computeAimPreview(world, out = null) {
   const preview = out || {
     enemyIds: new Set(),
@@ -87,41 +114,15 @@ export function computeAimPreview(world, out = null) {
 
   const ax = world.player.x;
   const ay = world.player.y;
-  let bx = world.aim.endX;
-  let by = world.aim.endY;
-  const halfW = getSlashHalfWidth(world);
-  const iaiStats = getIaiStats(world);
-  const iai = iaiStats.lvl > 0 && iaiStats.ready;
-  const slashAngle = Math.atan2(by - ay, bx - ax);
-
-  // Simulate front-blocking Warden truncation so preview matches true slash reach
-  if (!iai) {
-    let earliestBlockT = 2;
-    let blockingWarden = null;
-    for (const e of world.enemies) {
-      if (e.dead || e.kind !== 'warden') continue;
-      const h = segmentCircleHit(ax, ay, bx, by, e.x, e.y, e.radius + halfW * WARDEN_CORRIDOR_FACTOR);
-      if (!h) continue;
-      const approach = Math.atan2(ay - e.y, ax - e.x);
-      if (Math.abs(angleDiff(approach, e.shieldAngle)) <= e.shieldHalfArc && h.t < earliestBlockT) {
-        earliestBlockT = h.t;
-        blockingWarden = e;
-      }
-    }
-    if (blockingWarden) {
-      preview.blockedIds.add(blockingWarden.id);
-      const stopDist = Math.max(0, Math.hypot(bx - ax, by - ay) * earliestBlockT - 28);
-      bx = clamp(ax + Math.cos(slashAngle) * stopDist, -world.halfW + ARENA_MARGIN, world.halfW - ARENA_MARGIN);
-      by = clamp(ay + Math.sin(slashAngle) * stopDist, -world.halfH + ARENA_MARGIN, world.halfH - ARENA_MARGIN);
-    }
-  }
-
+  const { x: bx, y: by, blocker, halfW, iai } = traceSlash(world);
+  if (blocker) preview.blockedIds.add(blocker.id);
   preview.endX = bx;
   preview.endY = by;
 
   for (const e of world.enemies) {
     if (e.dead || preview.blockedIds.has(e.id)) continue;
-    const hit = segmentCircleHit(ax, ay, bx, by, e.x, e.y, e.radius + halfW * WARDEN_CORRIDOR_FACTOR);
+    const width = halfW * (e.kind === 'oni' ? .48 : WARDEN_CORRIDOR_FACTOR);
+    const hit = segmentCircleHit(ax, ay, bx, by, e.x, e.y, e.radius + width);
     if (!hit) continue;
     if (e.kind === 'warden' && !iai) {
       const approach = Math.atan2(ay - e.y, ax - e.x);
@@ -382,15 +383,17 @@ export function applySlashCorridor(
       kills++;
       deadPositions.push({ x: e.x, y: e.y });
       if (e.kind === 'twins' && e.pairId) {
-        killedTwinPairs.set(e.pairId, (killedTwinPairs.get(e.pairId) || 0) + 1);
+        const pair = killedTwinPairs.get(e.pairId) || [];
+        pair.push({ x: e.x, y: e.y, t: hit.t });
+        killedTwinPairs.set(e.pairId, pair);
       }
     }
   }
 
   // 3. Twins Resonance Detonation
-  for (const [pairId, count] of killedTwinPairs.entries()) {
-    if (count >= 2) {
-      const blastPoint = deadPositions[deadPositions.length - 1] || { x: p1x, y: p1y };
+  for (const [pairId, pair] of killedTwinPairs) {
+    if (pair.length >= 2) {
+      const blastPoint = pair[0].t > pair[1].t ? pair[0] : pair[1];
       world.rings.push({ x: blastPoint.x, y: blastPoint.y, r: 12, maxR: 185, life: 0.36, maxLife: 0.36, color: 'threat' });
       world._spawnPopup(blastPoint.x, blastPoint.y - 34, '双生共鸣爆裂!', 'gold');
       world.score += 450;
@@ -507,52 +510,17 @@ export function releaseSlash(world) {
   if (world.state !== 'playing' || !world.aim.active) return null;
 
   recomputeAimVector(world);
-  const iaiStats = getIaiStats(world);
-  const iai = iaiStats.lvl > 0 && iaiStats.ready;
-  const perfectIai = Boolean(world.aim.perfectIai);
-  const halfW = getSlashHalfWidth(world);
-  const p0x = world.player.x;
-  const p0y = world.player.y;
-  let p1x = world.aim.endX;
-  let p1y = world.aim.endY;
-  const slashAngle = Math.atan2(p1y - p0y, p1x - p0x);
-  world.aim.active = false;
-  world.aim.holdTime = 0;
-  world.aim.iaiReady = false;
-  world.aim.perfectIai = false;
+  const { x: p0x, y: p0y } = world.player;
+  const { perfectIai, angle: slashAngle, range } = world.aim;
+  const { x: p1x, y: p1y, halfW, iai, damage: baseDamage, blocker } = traceSlash(world);
+  const clangTriggered = Boolean(blocker);
+  world.cancelAim();
 
-  if (world.player.charges <= 0 || Math.hypot(p1x - p0x, p1y - p0y) < 12) {
-    world._spawnPopup(world.player.x, world.player.y - 28, '回气中', 'muted');
+  if (world.player.charges <= 0 || range < 12) {
+    world._spawnPopup(p0x, p0y - 28, range < 12 ? '已到边界' : '回气中', 'muted');
     return { executed: false, kills: 0, parries: 0, clang: false, perfectIai: false };
   }
-
   world.player.charges--;
-
-  let clangTriggered = false;
-  let earliestBlockT = 2;
-  let blockImpactX = p1x;
-  let blockImpactY = p1y;
-
-  if (!iai) {
-    for (const e of world.enemies) {
-      if (e.dead || e.kind !== 'warden') continue;
-      const h = segmentCircleHit(p0x, p0y, p1x, p1y, e.x, e.y, e.radius + halfW * WARDEN_CORRIDOR_FACTOR);
-      if (!h) continue;
-      const approach = Math.atan2(p0y - e.y, p0x - e.x);
-      if (Math.abs(angleDiff(approach, e.shieldAngle)) <= e.shieldHalfArc && h.t < earliestBlockT) {
-        earliestBlockT = h.t;
-        clangTriggered = true;
-        const stopDist = Math.max(0, Math.hypot(p1x - p0x, p1y - p0y) * h.t - 28);
-        blockImpactX = p0x + Math.cos(slashAngle) * stopDist;
-        blockImpactY = p0y + Math.sin(slashAngle) * stopDist;
-      }
-    }
-  }
-
-  if (clangTriggered) {
-    p1x = clamp(blockImpactX, -world.halfW + ARENA_MARGIN, world.halfW - ARENA_MARGIN);
-    p1y = clamp(blockImpactY, -world.halfH + ARENA_MARGIN, world.halfH - ARENA_MARGIN);
-  }
 
   for (let i = 0; i < 5; i++) {
     const t = i / 5;
@@ -567,7 +535,6 @@ export function releaseSlash(world) {
   }
 
   const scoreBefore = world.score;
-  const baseDamage = iai ? iaiStats.dmgMult : 1;
   const res = applySlashCorridor(world, p0x, p0y, p1x, p1y, slashAngle, halfW, baseDamage, {
     ignoreShields: iai,
     perfectIai,

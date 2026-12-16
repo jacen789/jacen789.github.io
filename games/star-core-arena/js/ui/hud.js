@@ -1,3 +1,4 @@
+import { battleGoal, formatElapsed } from '../core/battle-guide.js';
 import {
   AI_STANCE_LABELS,
   ARENA_BASES,
@@ -91,6 +92,7 @@ export class HudView {
   _refreshRefs() {
     if (!this.doc) return;
     this.shell = this._qs('.app-shell');
+    this.elGoal = this._qs('.hok-score-pill .sub-val');
     this.elTeamScore = this._el('hud-team-score');
     this.elBlueBaseBar = this._el('hud-blue-base-bar');
     this.elBlueBaseFill = this._el('hud-blue-base-fill');
@@ -269,7 +271,7 @@ export class HudView {
     if (this.elPauseText) {
       this.elPauseText.textContent = isMultiplayer
         ? '对局已暂停 · 双方同步，点击继续'
-        : '已暂停 · 攻陷敌方基地获胜 · 阵亡泉水计时复活';
+        : '已暂停';
     }
   }
 
@@ -352,7 +354,7 @@ export class HudView {
     }
   }
 
-  syncHUD(world, { multiplayerActive = false, bestKills = 0 } = {}) {
+  syncHUD(world, { multiplayerActive = false, bestKills = 0, matchTimeMs = null } = {}) {
     if (!world) return;
     const c = this._cache;
     const local = world.getLocalSnake?.();
@@ -365,12 +367,21 @@ export class HudView {
     const goalHint = '攻陷敌方基地获胜';
     if (c.goalHint !== goalHint) {
       c.goalHint = goalHint;
-      const subEl = this._qs('.hok-score-pill .sub-val');
-      if (subEl) subEl.textContent = '攻陷敌方基地夺胜 · 战绩 ▾';
       const lbHint = this._qs('.lb-goal-hint') || this._qs('.lb-hint');
       if (lbHint) lbHint.textContent = goalHint;
     }
 
+    if (this.elGoal) {
+      const goal = battleGoal(world.structures, local);
+      // Guests interpolate snapshots without advancing the local simulation.
+      const time = Math.floor(matchTimeMs == null ? world.simTime || 0 : matchTimeMs / 1000);
+      const label = goal?.label || '查看战绩';
+      if (c.elapsed !== time || c.objective !== label) {
+        c.elapsed = time;
+        c.objective = label;
+        this.elGoal.textContent = formatElapsed(time) + ' · ' + label;
+      }
+    }
     this._syncBaseCrystalBars(world);
 
     const isDead = Boolean(local?.dead);

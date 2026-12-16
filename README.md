@@ -1,62 +1,52 @@
-# Web 游戏与应用工坊
+# jacen789 · Web 作品库
 
-零构建（Zero-Build）、纯客户端原生 ES6+ Modules 的个人 Web 作品集，通过 GitHub Pages 直接静态发布。
+[打开作品库](https://jacen789.github.io/)即可体验两个游戏和一款相机。首页支持按类型筛选、切换列表与网格、在本机收藏作品。点击「玩法介绍」可以试斩，点击「战术地图」可以查看峡谷路线和野区目标。两个预览只在打开时加载。
 
-## 🎯 线上作品
+三个应用都以原生 HTML、CSS 和 ES 模块运行。GitHub Pages 从 `main` 根目录直接发布，无需安装依赖或编译。首次联网打开各应用并完成缓存后，可以离线使用相机和单人模式。
 
-### ⚔️ 网页小游戏
+## [一闪 · ISSEN](./games/issen/)
 
-#### 一闪 · ISSEN（games/issen）
-- **核心玩法**: 子弹时间瞬斩动作肉鸽 — 按住进入凝滞时间瞄准，松手全屏瞬斩破阵，击杀或劈开弹幕即刻刷新冲刺。
-- **特色机制**:
-  - 浮世绘 / 水墨月夜禅庭动态场景：八段物理飘带、风行落叶尾流、真实 `ctx.clip()` 断面裁切与黑泽明逆光斩杀定格
-  - **完美居合**时机判定（`0.26s–0.62s` 增宽剑路并加成得分）、5 类特色敌人（浪人 / 火铳 / 铁甲正盾 / 双生共鸣 / 分裂火丸）与每五阵镇岳鬼面 Boss 战
-  - 12 道改写手感与构建路线的「剑意」构筑（幻影残心、流金雷链、明镜居合、御弹风暴等）
-  - **墨金 / 宣纸**双主题切换、零依赖 WebAudio 夜风低通滤波与拍子木 / 居合连斩音效与确定性「每日一闪」挑战
-- **访问**: [games/issen/](./games/issen/)
+按住并拖动来调整剑路，松开瞬斩。击杀、弹反或命中首领会补回一次冲刺。蓄力 0.26–0.62 秒进入完美居合，剑路加宽，得分提高 50%。
 
-#### 星核竞技场 · 5v5 峡谷攻防（games/star-core-arena）
-- **核心玩法**: 10 位五大职业机甲英雄在 2800×2800 对称方阵峡谷展开 5v5 对战，护塔破晶、争夺双 Buff 与暴君主宰，支持单人 AI 与 2–10 人 WebRTC 联机。
-- **架构标准**: 单向分层 ES6+ 模块、CSS Cascade Layers (`@layer`) 样式体系、`EXT_MAGIC` 二进制状态同步与 100% 作用域 PWA 离线预缓存。
-- **移动端构建**: 支持 Capacitor 8 自动打包为 Android APK 与 iOS 安装包，见 [`apps/star-core-arena-mobile/`](./apps/star-core-arena-mobile/) 与 [GitHub Releases](https://github.com/jacen789/jacen789.github.io/releases)。
-- **访问**: [games/star-core-arena/](./games/star-core-arena/)
+- [无尽试炼](./games/issen/?play=1)的第一阵等到首次操作才开始计时。沿金线出刀，可以同时斩中两个目标。
+- [每日一闪](./games/issen/?mode=daily)按日期和阵次生成敌阵和剑意选项。每五阵挑战鬼面首领，十二种剑意可以组合升级。
+- 按住空格锁定目标，左右键切换，松开出刀。P 暂停，M 静音，T 切换墨金和[宣纸](./games/issen/?theme=paper)画风。
 
-### 📱 PWA 工具
+## [星核竞技场](./games/star-core-arena/)
 
-#### 实景相机 · TrueView（camera-pwa）
-- **功能**: 纯净极简的本地隐私相机 PWA，默认输出他人眼中真实的非镜像视角，支持前后镜头切换、构图辅助线与三档胶片色调，所有拍照在本地完成不经服务器，配备作用域 Service Worker 离线支持与无障碍焦点导航。
-- **访问**: [camera-pwa/](./camera-pwa/)
+选择阵营、机甲和战术星核，进入 5v5 峡谷攻防。先破守护塔以解除基地护盾，再摧毁敌方水晶。金色箭头指向进攻目标，基地遭袭时红色箭头提示回防。
 
-## 🚀 项目结构
+- 十台机甲分属五种职业。点击技能查看说明，展开「查看大招成长」了解升阶效果。
+- 可单人对战 AI、开启 AI 代打或通过「好友联机」邀请 2–10 人加入。联机需要网络和 PeerJS 信令服务，实际连接取决于设备和网络环境。
+- 详见[操作与机制](./games/star-core-arena/README.md)、[移动端打包工程](./apps/star-core-arena-mobile/)和[发布版本](https://github.com/jacen789/jacen789.github.io/releases)。
 
-```text
-├── .nojekyll                   # GitHub Pages 静态资源直出标识
-├── .github/workflows/          # Android / iOS 自动打包发布流
-├── AGENTS.md                   # AI 编程助手开发与规范指南
-├── CLAUDE.md                   # AGENTS.md 引用指针
-├── 404.html                    # 深度自适应 404 恢复页
-├── index.html                  # 主站门户（内置《一闪》实时交互试斩试玩）
-├── manifest.webmanifest        # 根工坊 Manifest
-├── package.json                # Node 原生单元测试入口（npm test）
-├── README.md
-├── apps/star-core-arena-mobile # Capacitor 8 移动端打包工程
-├── css/portal.css              # 主站样式
-├── icons/icon.svg              # 主站图标
-├── js/portal.js                # 门户交互脚本
-├── tests/repo-integrity.test.js # 全仓规范、DAG 依赖、SW 覆盖与零构建自检测试
-├── camera-pwa/                 # 实景相机 PWA（含单元测试）
-└── games/
-    ├── issen/                  # 一闪 · ISSEN（模块化子弹时间瞬斩肉鸽，含单元测试）
-    └── star-core-arena/        # 星核竞技场 v95（5v5 MOBA，含引擎/联机/UI/重设计单元测试）
+## [实景相机 · TrueView](./camera-pwa/)
+
+点击「开启镜头」后才请求相机权限。视频流不采集音频，默认非镜像。也可直接导入照片。拍摄、裁剪和色调处理在浏览器中完成，不上传照片。
+
+- 可选原图、正方形、4∶3 和 16∶9。竖图自动调换宽高。构图线不会写入成片。
+- M 切换镜像，G 切换网格，L 切换原彩、黑白和暖金，F 切换镜头。支持 3 秒或 10 秒定时，倒计时中再次按快门可取消。
+- 拍摄后先确认预览，再点击「保存照片」下载 JPEG。关闭页面会丢弃未保存的预览。
+
+## 本地运行
+
+在仓库根目录执行以下命令，然后打开 [本机首页](http://localhost:8765/)。
+
+```sh
+python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
-## 🛠️ 本地运行与测试
+摄像头与 Service Worker 需要 HTTPS 或 localhost。每个应用维护自己的 `sw.js`，增删资源时需同步清单和缓存版本。保留根目录的 `.nojekyll`。移动端原生打包与静态站点分离。
 
-```bash
-python3 -m http.server 8765
-npm test
-```
+## 验证
 
-## 📄 许可证
+运行 `npm test` 执行 Node 原生测试，覆盖游戏规则、联机协议、输入、相机处理、模块依赖和离线资源完整性。浏览器联调时还应检查以下流程。
 
-MIT License
+- 在窄屏与桌面上切换作品分类，收藏后刷新，再打开试斩和战术地图。
+- 用触控或鼠标完成连斩，暂停后重开每日挑战。星核选择机甲后开局，检查暂停返回、阵营和星核选择。
+- 分别用摄像头和本地图片取景，验证倒计时取消、镜像、裁剪、预览及下载，拒绝摄像头权限后再次导入。
+- 首次缓存完成后切换离线，重载三个应用，确认单人模式和相机仍可运行。
+
+## 许可
+
+代码沿用 MIT License。《一闪》题字取自 Ma Shan Zheng，见[字体许可](./games/issen/icons/MaShanZheng-LICENSE)。星核联机使用本地 PeerJS，许可随库附带。

@@ -65,6 +65,17 @@ export function spawnWave(world, waveNum) {
     return;
   }
 
+  // A readable opening pair teaches the chain refund before ranged pressure.
+  if (waveNum === 1 && world.mode === 'endless') {
+    const x = Math.min(world.halfW - 55, 265);
+    const y = Math.min(world.halfH - 55, 240);
+    addEnemy(world, 'ronin', x * .5, -y * .35);
+    addEnemy(world, 'ronin', x, -y * .7);
+    addEnemy(world, 'ronin', -x, -y * .42);
+    addEnemy(world, 'archer', -x * .55, y, { stateTimer: 2.2 });
+    return;
+  }
+
   const totalCount = Math.min(14, 3 + waveNum);
   const marginX = world.halfW - 54;
   const marginY = world.halfH - 54;
@@ -87,7 +98,8 @@ export function spawnWave(world, waveNum) {
         sx = marginX;
         sy = world._randRange(-marginY, marginY);
       }
-      if (Math.hypot(sx - world.player.x, sy - world.player.y) > 175) {
+      if (Math.hypot(sx - world.player.x, sy - world.player.y) > 175 &&
+          world.enemies.every(e => Math.hypot(e.x - sx, e.y - sy) > 65)) {
         return { x: sx, y: sy };
       }
     }

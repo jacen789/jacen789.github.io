@@ -15,7 +15,6 @@ import {
   drawPlayerEntity,
   drawScreenFlash,
 } from './render-overlays.js';
-import { drawTitleScene } from './render-title.js';
 
 /**
  * Ukiyo-e / Sumi-Ink & Washi Paper Canvas 2D Renderer for 《一闪 · ISSEN》
@@ -49,6 +48,9 @@ export class IssenRenderer {
       endY: 0,
     };
     this._twinPairs = new Map();
+    this.court = new Image();
+    this.court.onload = () => { this._backdrop = null; };
+    this.court.src = new URL('../court.webp', import.meta.url).href;
   }
 
   setTheme(themeId) {
@@ -74,8 +76,8 @@ export class IssenRenderer {
       this.canvas.height = th;
     }
 
-    const topHudMargin = 62;
-    const availH = Math.max(240, this.height - topHudMargin - 20);
+    const topHudMargin = this.height < 480 ? 48 : 70;
+    const availH = Math.max(180, this.height - topHudMargin - (this.height < 480 ? 34 : 62));
     const availW = Math.max(240, this.width - 28);
 
     if (this.height > this.width * 1.05) {
@@ -89,7 +91,7 @@ export class IssenRenderer {
 
     this.scale = Math.min(availW / (world.halfW * 2), availH / (world.halfH * 2));
     this.camX = this.width * 0.5;
-    this.camY = topHudMargin * 0.5 + this.height * 0.5;
+    this.camY = topHudMargin + availH / 2;
     this._backdrop = null;
     this._backdropKey = '';
     this._vignette = null;
@@ -116,7 +118,8 @@ export class IssenRenderer {
       world.halfW,
       world.halfH,
       this.scale,
-      this.themeId
+      this.themeId,
+      this.court
     );
     this._backdropKey = key;
     return this._backdrop;
@@ -191,8 +194,7 @@ export class IssenRenderer {
       drawKanjiWatermark(ctx, world.getComboRank().kanji, this.themeId);
     } else if (world.state === 'playing' && world.wave % 5 === 0) {
       drawKanjiWatermark(ctx, '鬼', this.themeId, 0.045);
-    } else if (world.state === 'title') {
-      drawKanjiWatermark(ctx, '闪', this.themeId, 0.036);
+
     }
 
     // 3. Persistent Brush-Stroke Floor Scars
@@ -223,10 +225,21 @@ export class IssenRenderer {
       drawBisectedHalf(ctx, world.corpses[i], this.themeId);
     }
 
-    if (world.state === 'title') {
-      drawTitleScene(ctx, world, this);
+    if (world.awaitingInput && world.mode === 'endless') {
+      const target = world.enemies[1];
+      ctx.save();
+      ctx.strokeStyle = t.bladePrimary;
+      ctx.lineWidth = 2.5;
+      ctx.setLineDash([9, 7]);
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(target.x, target.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.beginPath();
+      ctx.arc(target.x, target.y, 32, 0, Math.PI * 2);
+      ctx.stroke();
       ctx.restore();
-      return;
     }
 
     // 6. Afterimage Pending Echo Paths
