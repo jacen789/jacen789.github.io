@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   BLESSINGS,
   THEMES,
+  getComboRank,
   getDailyDateKey,
   getRankTitle,
   hashStringSeed,
@@ -209,3 +210,106 @@ test('blessings (afterimage, arc, twin_step, parry_nova, renewal) apply real gam
   assert.equal(world.afterimages.length, 1, 'Afterimage blessing should queue follow-up phantom strike');
   assert.ok(world.counterShards.length >= 2, `Parry Nova should spawn extra counter-shards (got ${res.parries}, shards=${world.counterShards.length})`);
 });
+
+test('Verlet scarf maintains 8 continuous nodes and spawns 5-step dash ghosts across teleport slash', () => {
+  const world = new IssenWorld();
+  world.startRun();
+  assert.equal(world.scarf.length, 8);
+
+  world.player.x = -120;
+  world.player.y = 0;
+  world.beginAim(0, 0);
+  world.updateAim(160, 0);
+  const res = world.releaseSlash();
+
+  assert.equal(res.executed, true);
+  assert.equal(world.dashGhosts.length, 5, 'Dash slash should emit 5 interpolated ghosts');
+
+  for (let i = 0; i < 12; i++) {
+    world.step(0.016);
+  }
+  for (let i = 1; i < world.scarf.length; i++) {
+    const segLen = Math.hypot(world.scarf[i].x - world.scarf[i - 1].x, world.scarf[i].y - world.scarf[i - 1].y);
+    assert.ok(segLen <= 12, `Scarf segment ${i} stretched too far: ${segLen}`);
+  }
+});
+
+test('swirling courtyard petals react dynamically to blade wake turbulence', () => {
+  const world = new IssenWorld();
+  world.startRun();
+  assert.equal(world.petals.length, 28);
+
+  const testPetal = world.petals[0];
+  testPetal.x = 120;
+  testPetal.y = 10;
+  testPetal.vx = -15;
+  testPetal.vy = 15;
+  const speedBefore = Math.hypot(testPetal.vx, testPetal.vy);
+
+  world.player.x = 0;
+  world.player.y = 0;
+  world.beginAim(10, 0);
+  world.updateAim(240, 0);
+  world.releaseSlash();
+
+  const speedAfter = Math.hypot(testPetal.vx, testPetal.vy);
+  assert.ok(speedAfter > speedBefore + 40, `Petal wake should accelerate nearby petal (${speedBefore} -> ${speedAfter})`);
+});
+
+test('Perfect Iai sweet spot emits cue, widens slash corridor by 1.25x, and awards +50% bonus score', () => {
+  const world = new IssenWorld();
+  world.startRun();
+  world.enemies = [];
+  const baseWidth = world.getSlashHalfWidth();
+
+  world.player.x = 0;
+  world.player.y = 0;
+  world._addEnemy('ronin', 140, 0);
+
+  world.beginAim(10, 0);
+  world.updateAim(200, 0);
+  // Hold for 0.32s real time -> enters 0.26..0.62s sweet spot
+  for (let i = 0; i < 8; i++) {
+    world.step(0.04);
+  }
+
+  assert.equal(world.aim.perfectIai, true, 'Holding 0.32s should activate Perfect Iai');
+  assert.ok(Math.abs(world.getSlashHalfWidth() - baseWidth * 1.25) < 1e-6);
+
+  const events = world.drainEvents();
+  assert.ok(events.some((e) => e.type === 'perfect_iai'), 'Entering sweet spot should emit perfect_iai audio event');
+
+  const res = world.releaseSlash();
+  assert.equal(res.perfectIai, true);
+  assert.equal(world.score, 180, 'Base 120 score should boost +50% to 180 on Perfect Iai');
+  assert.ok(world.popups.some((p) => p.text === '完美居合!'), 'Should spawn 完美居合! popup');
+});
+
+test('multi-kill finisher triggers Kurosawa inverse freeze frame and getComboRank climbs tiers', () => {
+  assert.equal(getComboRank(0).kanji, '初');
+  assert.equal(getComboRank(6).label, '破空');
+  assert.equal(getComboRank(25).label, '无双');
+
+  const world = new IssenWorld();
+  world.startRun();
+  world.enemies = [];
+  world.player.x = 0;
+  world.player.y = 0;
+  world._addEnemy('ronin', 80, 0);
+  world._addEnemy('archer', 150, 0);
+  world._addEnemy('warden', 220, 0);
+  world.enemies[2].shieldAngle = 0; // shield facing away -> clean 3-kill strike
+
+  world.beginAim(10, 0);
+  world.updateAim(280, 0);
+  const res = world.releaseSlash();
+
+  assert.equal(res.kills, 3);
+  assert.equal(world.finisher.active, true);
+  assert.ok(world.hitStopTimer >= 0.13);
+  assert.ok(world.corpses.every((c) => typeof c.shieldAngle === 'number' && typeof c.aimAngle === 'number'));
+
+  const events = world.drainEvents();
+  assert.ok(events.some((e) => e.type === 'finisher' && e.kills === 3));
+});
+

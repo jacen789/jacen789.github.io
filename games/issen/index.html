@@ -14,7 +14,7 @@
   <noscript>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" />
   </noscript>
-  <link rel="stylesheet" href="./css/issen.css?v=1" />
+  <link rel="stylesheet" href="./css/issen.css?v=3" />
 </head>
 <body data-theme="ink">
   <canvas id="issen-canvas" aria-label="一闪 ISSEN 剑道竞技场画布"></canvas>
@@ -28,7 +28,10 @@
     </div>
 
     <div class="hud-center">
-      <strong class="hud-score" id="hud-score">0</strong>
+      <div class="hud-score-row">
+        <strong class="hud-score" id="hud-score">0</strong>
+        <span class="hud-rank-seal is-hidden" id="hud-rank-seal" aria-label="当前剑阶">初</span>
+      </div>
       <span class="hud-combo is-hidden" id="hud-combo">×2 连斩</span>
     </div>
 
@@ -56,19 +59,19 @@
   <!-- Brief Wave Calligraphic Toast -->
   <div class="wave-banner is-hidden" id="wave-banner" aria-live="polite"></div>
 
-  <!-- Title Overlay -->
-  <section class="issen-overlay" id="overlay-title" aria-label="开始游戏">
-    <div class="title-card">
+  <!-- Live Unblurred Title Stage -->
+  <section class="issen-overlay issen-overlay--stage" id="overlay-title" aria-label="开始游戏">
+    <div class="title-stage">
       <p class="eyebrow">BULLET-TIME KATANA ROGUELIKE</p>
       <h1 class="game-title">一闪 <span class="title-sep">·</span> ISSEN</h1>
-      <p class="title-pitch">按住凝滞时间瞄准，松手瞬斩破阵。<br />一刀连斩或劈开弹幕，即刻刷新冲刺。</p>
+      <p class="title-pitch">按住凝滞时间瞄准，松手瞬斩破阵。<br />在庭院任意位置起手拖拽即可出刀，斩落弹幕可化金芒反击。</p>
 
       <div class="title-actions">
         <button type="button" class="btn-brass" id="btn-start-endless">开始试炼</button>
         <button type="button" class="btn-ink" id="btn-start-daily">每日一闪</button>
       </div>
 
-      <p class="title-record" id="title-best">按住鼠标 / 屏幕任意位置即可出刀 · T 切换宣纸画风</p>
+      <p class="title-record" id="title-best">按住庭院任意处拔刀起手 · T 切换墨金 / 宣纸</p>
     </div>
   </section>
 
@@ -114,6 +117,6 @@
     </div>
   </section>
 
-  <script type="module" src="./js/main.js?v=1"></script>
+  <script type="module" src="./js/main.js?v=3"></script>
 </body>
 </html>

@@ -9,6 +9,7 @@ import {
   MAX_FOCUS_SEC,
   MIN_DASH_RANGE,
   SLASH_HIT_HALF_WIDTH,
+  getComboRank,
   getDailyDateKey,
   getRankTitle,
   hashStringSeed,
@@ -109,7 +110,24 @@ export class IssenWorld {
       range: MIN_DASH_RANGE,
       holdTime: 0,
       iaiReady: false,
+      perfectIai: false,
     };
+
+    this.finisher = {
+      active: false,
+      life: 0,
+      maxLife: 0,
+      x1: 0,
+      y1: 0,
+      x2: 0,
+      y2: 0,
+      kanji: '斩',
+    };
+
+    this.scarf = this._buildScarf(0, 0);
+    this.dashGhosts = [];
+    this.petals = [];
+    this._initPetals(28);
 
     this.blessings = {};
     this.blessingChoices = [];
@@ -127,6 +145,33 @@ export class IssenWorld {
     this.rings = [];
     this.beams = [];
     this.events = [];
+  }
+
+  _buildScarf(x = 0, y = 0) {
+    const nodes = [];
+    for (let i = 0; i < 8; i++) {
+      nodes.push({ x: x - i * 5.2, y: y + i * 1.4 });
+    }
+    return nodes;
+  }
+
+  _initPetals(count = 28) {
+    this.petals = [];
+    for (let i = 0; i < count; i++) {
+      this.petals.push({
+        x: this._randRange(-this.halfW, this.halfW),
+        y: this._randRange(-this.halfH, this.halfH),
+        vx: this._randRange(-26, -10),
+        vy: this._randRange(10, 24),
+        rot: this._randRange(0, Math.PI * 2),
+        vrot: this._randRange(-1.6, 1.6),
+        tilt: this._randRange(0, Math.PI * 2),
+        vtilt: this._randRange(1.2, 2.8),
+        size: this._randRange(4.4, 8.2),
+        alpha: this._randRange(0.42, 0.85),
+        tint: this._rand() < 0.72 ? 'crimson' : 'gold',
+      });
+    }
   }
 
   setArenaSize(halfW, halfH) {
@@ -202,6 +247,13 @@ export class IssenWorld {
     };
 
     this.aim.active = false;
+    this.aim.holdTime = 0;
+    this.aim.iaiReady = false;
+    this.aim.perfectIai = false;
+    this.finisher.active = false;
+    this.finisher.life = 0;
+    this.scarf = this._buildScarf(0, 0);
+    this.dashGhosts = [];
     this.enemies = [];
     this.projectiles = [];
     this.counterShards = [];
@@ -217,6 +269,7 @@ export class IssenWorld {
     this.events = [];
 
     this.spawnWave(1);
+    this._initPetals(28);
     this.events.push({ type: 'wave', wave: 1, boss: false });
   }
 
@@ -233,6 +286,8 @@ export class IssenWorld {
     this.aim.curX = worldX;
     this.aim.curY = worldY;
     this.aim.holdTime = 0;
+    this.aim.iaiReady = false;
+    this.aim.perfectIai = false;
     this._recomputeAimVector();
     if (!prevActive && this.player.focus > 0.08 && this.player.charges > 0) {
       this.events.push({ type: 'bullet_time' });
@@ -251,6 +306,7 @@ export class IssenWorld {
     this.aim.active = false;
     this.aim.holdTime = 0;
     this.aim.iaiReady = false;
+    this.aim.perfectIai = false;
   }
 
   getMaxRange() {
@@ -259,7 +315,8 @@ export class IssenWorld {
 
   getSlashHalfWidth() {
     const iai = this.aim.iaiReady && this.getBlessing('iaijutsu') > 0 ? 1.38 : 1;
-    return SLASH_HIT_HALF_WIDTH * (1 + 0.32 * this.getBlessing('longblade')) * iai;
+    const perfect = this.aim.perfectIai ? 1.25 : 1;
+    return SLASH_HIT_HALF_WIDTH * (1 + 0.32 * this.getBlessing('longblade')) * iai * perfect;
   }
 
   _recomputeAimVector() {
@@ -352,6 +409,8 @@ export class IssenWorld {
     this._recomputeAimVector();
     const holdTime = this.aim.holdTime;
     const iai = this.getBlessing('iaijutsu') > 0 && holdTime >= 0.3;
+    const perfectIai = this.aim.perfectIai || (holdTime >= 0.26 && holdTime <= 0.62);
+    const halfW = this.getSlashHalfWidth() * (perfectIai && !this.aim.perfectIai ? 1.25 : 1);
     const p0x = this.player.x;
     const p0y = this.player.y;
     let p1x = this.aim.endX;
@@ -360,14 +419,14 @@ export class IssenWorld {
     this.aim.active = false;
     this.aim.holdTime = 0;
     this.aim.iaiReady = false;
+    this.aim.perfectIai = false;
 
     if (this.player.charges <= 0 || Math.hypot(p1x - p0x, p1y - p0y) < 12) {
       this._spawnPopup(this.player.x, this.player.y - 28, '回气中', 'muted');
-      return { executed: false, kills: 0, parries: 0, clang: false };
+      return { executed: false, kills: 0, parries: 0, clang: false, perfectIai: false };
     }
 
     this.player.charges--;
-    const halfW = this.getSlashHalfWidth();
 
     // Check Shield Warden front deflection along path — stops slash cleanly before front arc unless Iaijutsu pierce!
     let clangTriggered = false;
@@ -396,16 +455,49 @@ export class IssenWorld {
       p1y = clamp(blockImpactY, -this.halfH + ARENA_MARGIN, this.halfH - ARENA_MARGIN);
     }
 
+    // Spawn 5 interpolated silhouette ghosts across the instantaneous dash line
+    for (let i = 0; i < 5; i++) {
+      const t = i / 5;
+      const life = 0.24 - i * 0.024;
+      this.dashGhosts.push({
+        x: p0x + (p1x - p0x) * t,
+        y: p0y + (p1y - p0y) * t,
+        angle: slashAngle,
+        life,
+        maxLife: life,
+      });
+    }
+
+    const scoreBefore = this.score;
     const res = this._applySlashCorridor(p0x, p0y, p1x, p1y, slashAngle, halfW, iai ? 2 : 1, {
       ignoreShields: iai,
+      perfectIai,
       canSpawnAfterimage: true,
       canSpawnCrescent: true,
     });
 
-    // Move player cleanly to slash end
+    // Move player cleanly to slash end and whip scarf ribbon behind velocity vector
     this.player.x = p1x;
     this.player.y = p1y;
     this.player.facingAngle = slashAngle;
+    const trailDist = Math.min(48, Math.hypot(p1x - p0x, p1y - p0y));
+    for (let i = 0; i < this.scarf.length; i++) {
+      const back = (i / Math.max(1, this.scarf.length - 1)) * trailDist;
+      this.scarf[i].x = p1x - Math.cos(slashAngle) * back;
+      this.scarf[i].y = p1y - Math.sin(slashAngle) * back;
+    }
+
+    // Wake courtyard petals along slash corridor
+    this._disturbPetals(p0x, p0y, p1x, p1y, slashAngle);
+
+    if (perfectIai) {
+      const gained = this.score - scoreBefore;
+      if (gained > 0) {
+        this.score += Math.round(gained * 0.5);
+      }
+      this._spawnPopup(p1x, p1y - 34, '完美居合!', 'gold');
+      this.rings.push({ x: p1x, y: p1y, r: 10, maxR: 92, life: 0.28, maxLife: 0.28, color: 'gold' });
+    }
 
     if (clangTriggered) {
       this._spawnParticles(p1x, p1y, 14, 'spark', slashAngle + Math.PI);
@@ -425,6 +517,24 @@ export class IssenWorld {
       if (this.getBlessing('bloodtempo') > 0 && this.combo >= 3) {
         this.slowEnemiesTimer = 1.5;
       }
+    }
+
+    if (res.kills >= 3 && !res.bossKilled) {
+      this.hitStopTimer = Math.max(this.hitStopTimer, 0.135);
+      this.flashAlpha = Math.max(this.flashAlpha, 0.68);
+      this.shakeTime = Math.max(this.shakeTime, 0.28);
+      this.shakeAmp = Math.max(this.shakeAmp, 12);
+      this.finisher = {
+        active: true,
+        life: 0.36,
+        maxLife: 0.36,
+        x1: p0x,
+        y1: p0y,
+        x2: p1x,
+        y2: p1y,
+        kanji: '灭',
+      };
+      this.events.push({ type: 'finisher', boss: false, kills: res.kills, kanji: '灭' });
     }
 
     // Shockwave blessing on landing
@@ -451,6 +561,7 @@ export class IssenWorld {
       parries: res.parries,
       combo: this.combo,
       iai,
+      perfectIai,
     });
 
     return {
@@ -459,6 +570,7 @@ export class IssenWorld {
       parries: res.parries,
       bossHits: res.bossHits,
       clang: clangTriggered,
+      perfectIai,
     };
   }
 
@@ -470,7 +582,13 @@ export class IssenWorld {
     slashAngle,
     halfW,
     baseDamage,
-    { ignoreShields = false, canSpawnAfterimage = false, canSpawnCrescent = false, isAfterimage = false } = {}
+    {
+      ignoreShields = false,
+      perfectIai = false,
+      canSpawnAfterimage = false,
+      canSpawnCrescent = false,
+      isAfterimage = false,
+    } = {}
   ) {
     // Visual slash stroke & persistent brush scar
     this.slashArcs.push({
@@ -478,10 +596,10 @@ export class IssenWorld {
       y1: p0y,
       x2: p1x,
       y2: p1y,
-      width: (isAfterimage ? 16 : 26) * (ignoreShields ? 1.35 : 1),
+      width: (isAfterimage ? 16 : 26) * (ignoreShields || perfectIai ? 1.35 : 1),
       life: 0.3,
       maxLife: 0.3,
-      iai: ignoreShields,
+      iai: ignoreShields || perfectIai,
     });
     this.scars.push({
       x1: p0x,
@@ -496,6 +614,7 @@ export class IssenWorld {
     let kills = 0;
     let parries = 0;
     let bossHits = 0;
+    let bossKilled = false;
     const killedTwinPairs = new Map();
     const deadPositions = [];
 
@@ -548,6 +667,7 @@ export class IssenWorld {
           const killedBoss = this._damageEnemy(e, dmg, slashAngle, 'blade');
           if (killedBoss) {
             kills++;
+            bossKilled = true;
             deadPositions.push({ x: e.x, y: e.y });
           }
         }
@@ -687,7 +807,7 @@ export class IssenWorld {
       this.shakeAmp = Math.max(this.shakeAmp, 3.2);
     }
 
-    return { kills, parries, bossHits };
+    return { kills, parries, bossHits, bossKilled };
   }
 
   _damageEnemy(e, dmg, slashAngle, source = 'blade') {
@@ -732,6 +852,9 @@ export class IssenWorld {
         radius: e.radius,
         side,
         kind: e.kind,
+        aimAngle: e.aimAngle || 0,
+        shieldAngle: e.shieldAngle || 0,
+        shieldHalfArc: e.shieldHalfArc || 1.18,
         life: 0.72,
         maxLife: 0.72,
       });
@@ -748,6 +871,7 @@ export class IssenWorld {
           y: e.y + Math.sin(ang) * 14,
           vx: Math.cos(ang) * 210,
           vy: Math.sin(ang) * 210,
+          angle: ang,
           radius: 8,
           life: 4.0,
         });
@@ -755,10 +879,21 @@ export class IssenWorld {
     }
 
     if (e.kind === 'oni') {
-      this.hitStopTimer = Math.max(this.hitStopTimer, 0.13);
-      this.flashAlpha = 0.55;
-      this.shakeTime = 0.35;
-      this.shakeAmp = 14;
+      this.hitStopTimer = Math.max(this.hitStopTimer, 0.16);
+      this.flashAlpha = 0.72;
+      this.shakeTime = 0.38;
+      this.shakeAmp = 15;
+      this.finisher = {
+        active: true,
+        life: 0.45,
+        maxLife: 0.45,
+        x1: e.x - Math.cos(slashAngle) * 320,
+        y1: e.y - Math.sin(slashAngle) * 320,
+        x2: e.x + Math.cos(slashAngle) * 320,
+        y2: e.y + Math.sin(slashAngle) * 320,
+        kanji: '断',
+      };
+      this.events.push({ type: 'finisher', boss: true, kills: 1, kanji: '断' });
       this.rings.push({ x: e.x, y: e.y, r: 18, maxR: 320, life: 0.55, maxLife: 0.55, color: 'gold' });
       this.projectiles = [];
       this.beams = [];
@@ -1025,6 +1160,14 @@ export class IssenWorld {
       return;
     }
 
+    if (this.finisher.active) {
+      this.finisher.life -= realDt;
+      if (this.finisher.life <= 0) {
+        this.finisher.active = false;
+        this.finisher.life = 0;
+      }
+    }
+
     // Bullet-Time resource & scaling
     let timeScale = 1.0;
     if (this.aim.active && this.player.focus > 0) {
@@ -1032,17 +1175,27 @@ export class IssenWorld {
       if (this.getBlessing('iaijutsu') > 0 && this.aim.holdTime >= 0.3) {
         this.aim.iaiReady = true;
       }
+      const prevPerfect = this.aim.perfectIai;
+      const inSweetSpot = this.aim.holdTime >= 0.26 && this.aim.holdTime <= 0.62;
+      this.aim.perfectIai = inSweetSpot;
+      if (!prevPerfect && inSweetSpot) {
+        this.events.push({ type: 'perfect_iai' });
+      }
       this.player.focus = Math.max(0, this.player.focus - realDt);
       if (this.player.focus > 0) {
         timeScale = BULLET_TIME_SCALE;
       }
     } else {
+      this.aim.perfectIai = false;
       this.player.focus = Math.min(this.player.maxFocus, this.player.focus + realDt * 0.42);
     }
 
     const worldDt = realDt * timeScale;
     const enemyDt = worldDt * (this.slowEnemiesTimer > 0 ? 0.65 : 1.0);
     this.simTime += worldDt;
+
+    this._stepScarf(realDt);
+    this._stepPetals(realDt * (timeScale < 1 ? 0.25 : 1.0));
 
     if (this.slowEnemiesTimer > 0) {
       this.slowEnemiesTimer = Math.max(0, this.slowEnemiesTimer - realDt);
@@ -1173,6 +1326,10 @@ export class IssenWorld {
     }
 
     // VFX decay
+    for (let i = this.dashGhosts.length - 1; i >= 0; i--) {
+      this.dashGhosts[i].life -= realDt;
+      if (this.dashGhosts[i].life <= 0) this.dashGhosts.splice(i, 1);
+    }
     for (let i = this.slashArcs.length - 1; i >= 0; i--) {
       this.slashArcs[i].life -= realDt;
       if (this.slashArcs[i].life <= 0) this.slashArcs.splice(i, 1);
@@ -1295,6 +1452,7 @@ export class IssenWorld {
               y: e.y + Math.sin(e.aimAngle) * 18,
               vx: Math.cos(e.aimAngle) * spd,
               vy: Math.sin(e.aimAngle) * spd,
+              angle: e.aimAngle,
               radius: 8,
               life: 3.4,
             });
@@ -1357,6 +1515,7 @@ export class IssenWorld {
             y: b.y + Math.sin(ang) * 32,
             vx: Math.cos(ang) * 355,
             vy: Math.sin(ang) * 355,
+            angle: ang,
             radius: 9,
             life: 3.6,
           });
@@ -1410,6 +1569,89 @@ export class IssenWorld {
 
     b.x = clamp(b.x, -this.halfW + b.radius + 14, this.halfW - b.radius - 14);
     b.y = clamp(b.y, -this.halfH + b.radius + 14, this.halfH - b.radius - 14);
+  }
+
+  _stepScarf(dt) {
+    if (!this.scarf || this.scarf.length === 0) return;
+    const anchorX = this.player.x - Math.cos(this.player.facingAngle) * 4;
+    const anchorY = this.player.y - Math.sin(this.player.facingAngle) * 4;
+    this.scarf[0].x = anchorX;
+    this.scarf[0].y = anchorY;
+
+    const windAngle = Math.PI * 0.85;
+    const segLen = 5.6;
+    for (let i = 1; i < this.scarf.length; i++) {
+      const node = this.scarf[i];
+      const flutter = Math.sin(this.simTime * 5.2 + i * 0.85) * 14;
+      node.x += (Math.cos(windAngle) * 26 - Math.cos(this.player.facingAngle) * 18) * dt;
+      node.y += (Math.sin(windAngle) * 18 + flutter) * dt;
+    }
+
+    for (let iter = 0; iter < 4; iter++) {
+      this.scarf[0].x = anchorX;
+      this.scarf[0].y = anchorY;
+      for (let i = 1; i < this.scarf.length; i++) {
+        const prev = this.scarf[i - 1];
+        const cur = this.scarf[i];
+        const dx = cur.x - prev.x;
+        const dy = cur.y - prev.y;
+        const d = Math.hypot(dx, dy) || 0.001;
+        if (d > segLen || d < segLen * 0.45) {
+          const pull = (d - segLen) / d;
+          cur.x -= dx * pull;
+          cur.y -= dy * pull;
+        }
+      }
+    }
+  }
+
+  _stepPetals(dt) {
+    if (!this.petals || this.petals.length === 0) return;
+    const damp = Math.exp(-dt * 2.4);
+    for (let i = 0; i < this.petals.length; i++) {
+      const p = this.petals[i];
+      const baseVx = -18 + Math.sin(this.simTime * 0.7 + i) * 7;
+      const baseVy = 15 + Math.cos(this.simTime * 0.6 + i * 0.7) * 5;
+      p.vx = p.vx * damp + baseVx * (1 - damp);
+      p.vy = p.vy * damp + baseVy * (1 - damp);
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.rot += p.vrot * dt;
+      p.tilt += p.vtilt * dt;
+
+      if (p.x < -this.halfW - 18) p.x = this.halfW + 14;
+      else if (p.x > this.halfW + 18) p.x = -this.halfW - 14;
+      if (p.y > this.halfH + 18) p.y = -this.halfH - 14;
+      else if (p.y < -this.halfH - 18) p.y = this.halfH + 14;
+    }
+  }
+
+  _disturbPetals(p0x, p0y, p1x, p1y, slashAngle) {
+    if (!this.petals || this.petals.length === 0) return;
+    const dx = p1x - p0x;
+    const dy = p1y - p0y;
+    const lenSq = Math.max(1, dx * dx + dy * dy);
+    const nx = -Math.sin(slashAngle);
+    const ny = Math.cos(slashAngle);
+    for (const p of this.petals) {
+      const t = clamp(((p.x - p0x) * dx + (p.y - p0y) * dy) / lenSq, 0, 1);
+      const projX = p0x + dx * t;
+      const projY = p0y + dy * t;
+      const ox = p.x - projX;
+      const oy = p.y - projY;
+      const d = Math.hypot(ox, oy);
+      if (d <= 95) {
+        const strength = (1 - d / 95) * 320;
+        const side = ox * nx + oy * ny >= 0 ? 1 : -1;
+        p.vx += Math.cos(slashAngle) * strength * 0.7 + nx * side * strength * 0.85;
+        p.vy += Math.sin(slashAngle) * strength * 0.7 + ny * side * strength * 0.85;
+        p.vrot = side * (6.5 + this._rand() * 4.5);
+      }
+    }
+  }
+
+  getComboRank() {
+    return getComboRank(this.combo);
   }
 
   getRank() {

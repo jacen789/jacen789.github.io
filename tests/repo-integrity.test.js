@@ -173,13 +173,15 @@ test('every production ES module across all apps imports cleanly in Node', async
   }
 });
 
-test('root portal integrates live Issen & Arena engines and links to all studio surfaces', () => {
+test('root portal integrates live Issen art & engines and links to all studio surfaces', () => {
   const portalSrc = fs.readFileSync(path.join(REPO_ROOT, 'js', 'portal.js'), 'utf8');
   assert.ok(portalSrc.includes('../games/star-core-arena/js/core/config.js'));
   assert.ok(portalSrc.includes('../games/issen/js/engine.js'));
+  assert.ok(portalSrc.includes('../games/issen/js/art.js'));
 
   const indexHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
   assert.ok(indexHtml.includes('games/issen/'));
+  assert.ok(indexHtml.includes('games/issen/?theme=paper'));
   assert.ok(indexHtml.includes('games/star-core-arena/'));
   assert.ok(indexHtml.includes('camera-pwa/'));
 });

@@ -18,7 +18,7 @@
   <noscript>
     <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;700;800&family=Plus+Jakarta+Sans:wght@500;700;800&display=swap" />
   </noscript>
-  <link rel="stylesheet" href="./css/portal.css?v=5" />
+  <link rel="stylesheet" href="./css/portal.css?v=7" />
 </head>
 <body>
   <header class="site-nav">
@@ -44,7 +44,8 @@
   <main id="top">
     <!-- Full-Bleed Interactive Flagship Hero -->
     <section class="hero-stage" id="issen-hero" aria-labelledby="portal-heading">
-      <canvas id="hero-slash-canvas" aria-label="一闪 ISSEN 交互试斩画布"></canvas>
+      <canvas id="hero-slash-canvas" aria-label="一闪 ISSEN 月夜禅庭交互试斩画布"></canvas>
+      <div class="hero-scrim" aria-hidden="true"></div>
 
       <div class="hero-inner">
         <div class="hero-copy">
@@ -54,9 +55,11 @@
           <div class="hero-actions">
             <a href="games/issen/" class="btn-brass" id="hero-play-btn">立即开玩 →</a>
             <a href="games/issen/?mode=daily" class="btn-outline" id="hero-daily-btn">每日挑战 →</a>
+            <a href="games/issen/?theme=paper" class="btn-ghost" id="hero-paper-btn">宣纸画风 →</a>
           </div>
+          <p class="hero-record" id="hero-record-badge">墨金 / 宣纸双画风 · 十二道剑意构筑</p>
         </div>
-        <span class="hero-cue" aria-hidden="true">在画面右侧按住拖拽即可试斩</span>
+        <span class="hero-cue" aria-hidden="true">按住右侧庭院拖拽即可试斩</span>
       </div>
     </section>
 
@@ -119,6 +122,6 @@
     </footer>
   </main>
 
-  <script type="module" src="./js/portal.js?v=5"></script>
+  <script type="module" src="./js/portal.js?v=7"></script>
 </body>
 </html>

@@ -37,6 +37,7 @@ export function bootIssen() {
     hearts: document.getElementById('hud-hearts'),
     wave: document.getElementById('hud-wave'),
     score: document.getElementById('hud-score'),
+    rankSeal: document.getElementById('hud-rank-seal'),
     combo: document.getElementById('hud-combo'),
     blessings: document.getElementById('hud-blessings'),
     banner: document.getElementById('wave-banner'),
@@ -69,20 +70,24 @@ export function bootIssen() {
   let lastState = '';
   let recordUpdatedForRun = false;
 
-  const applyTheme = (id) => {
+  const applyTheme = (id, persist = true) => {
     const valid = id === 'paper' ? 'paper' : 'ink';
     document.body.dataset.theme = valid;
     renderer.setTheme(valid);
     if (els.themeBtn) els.themeBtn.textContent = valid === 'paper' ? '纸' : '墨';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute('content', valid === 'paper' ? '#f2ece0' : '#0c0d11');
-    try {
-      localStorage.setItem(THEME_KEY, valid);
-    } catch {
-      // ignore
+    if (persist) {
+      try {
+        localStorage.setItem(THEME_KEY, valid);
+      } catch {
+        // ignore
+      }
     }
   };
 
+  const urlParams = new URLSearchParams(window.location?.search || '');
+  const qTheme = urlParams.get('theme');
   const savedTheme = (() => {
     try {
       return localStorage.getItem(THEME_KEY) || 'ink';
@@ -90,7 +95,11 @@ export function bootIssen() {
       return 'ink';
     }
   })();
-  applyTheme(savedTheme);
+  if (qTheme === 'paper' || qTheme === 'ink') {
+    applyTheme(qTheme, false);
+  } else {
+    applyTheme(savedTheme, false);
+  }
 
   const syncTitleRecords = () => {
     if (!els.titleBest) return;
@@ -213,8 +222,15 @@ export function bootIssen() {
         els.wave.textContent = world.wave % 5 === 0 ? `第 ${world.wave} 阵 · 鬼面` : `第 ${world.wave} 阵`;
       }
       if (els.score) els.score.textContent = world.score.toLocaleString();
+      const comboRank = world.getComboRank();
+      if (els.rankSeal) {
+        els.rankSeal.textContent = comboRank.kanji;
+        els.rankSeal.title = comboRank.label;
+        els.rankSeal.classList.toggle('is-hidden', world.combo < 2);
+      }
       if (els.combo) {
-        els.combo.textContent = `×${world.combo} 连斩`;
+        els.combo.textContent =
+          world.combo >= 3 ? `×${world.combo} · ${comboRank.label}` : `×${world.combo} 连斩`;
         els.combo.classList.toggle('is-hidden', world.combo < 2);
       }
       if (els.blessings) {
@@ -246,15 +262,24 @@ export function bootIssen() {
     }
   };
 
-  // Input Bindings
+  // Input Bindings (supports drawing directly from open title courtyard!)
   const toWorldPoint = (e) => {
     const rect = canvas.getBoundingClientRect();
     return renderer.screenToWorld(e.clientX - rect.left, e.clientY - rect.top);
   };
 
   canvas.addEventListener('pointerdown', (e) => {
-    if (world.state !== 'playing') return;
     if (e.button !== 0 && e.pointerType === 'mouse') return;
+    if (world.state === 'title') {
+      e.preventDefault();
+      startMode('endless');
+      activePointerId = e.pointerId;
+      canvas.setPointerCapture?.(e.pointerId);
+      const pt = toWorldPoint(e);
+      world.beginAim(pt.x, pt.y, { isTouch: e.pointerType === 'touch' });
+      return;
+    }
+    if (world.state !== 'playing') return;
     e.preventDefault();
     activePointerId = e.pointerId;
     canvas.setPointerCapture?.(e.pointerId);
@@ -313,6 +338,7 @@ export function bootIssen() {
   els.pauseBtn?.addEventListener('click', () => {
     if (world.state === 'playing') {
       world.cancelAim();
+      audio.setBulletTime(false);
       world.state = 'paused';
       syncOverlays();
     } else if (world.state === 'paused') {
@@ -331,6 +357,7 @@ export function bootIssen() {
     } else if (k === 'p' || k === 'escape') {
       if (world.state === 'playing') {
         world.cancelAim();
+        audio.setBulletTime(false);
         world.state = 'paused';
         syncOverlays();
       } else if (world.state === 'paused') {
@@ -357,10 +384,9 @@ export function bootIssen() {
   renderer.resize(world);
   syncTitleRecords();
 
-  const params = new URLSearchParams(window.location?.search || '');
-  if (params.get('mode') === 'daily') {
+  if (urlParams.get('mode') === 'daily') {
     startMode('daily');
-  } else if (params.get('play') === '1') {
+  } else if (urlParams.get('play') === '1') {
     startMode('endless');
   }
 
@@ -371,14 +397,27 @@ export function bootIssen() {
 
     if (world.state === 'playing') {
       world.step(dt);
+      if (!world.aim.active || world.player.focus <= 0) {
+        audio.setBulletTime(false);
+      }
+    } else if (world.state === 'title') {
+      world.simTime += dt;
+      world._stepPetals(dt);
+    } else {
+      audio.setBulletTime(false);
     }
 
     for (const ev of world.drainEvents()) {
       if (ev.type === 'bullet_time') audio.playBulletTimeEnter();
+      else if (ev.type === 'perfect_iai') audio.playPerfectIaiGlint();
+      else if (ev.type === 'finisher') audio.playFinisher();
       else if (ev.type === 'slash') audio.playSlash(ev);
+      else if (ev.type === 'wave') {
+        if (ev.boss) audio.playWaveGong();
+        else audio.playHyoshigi();
+      }
       else if (ev.type === 'clang') audio.playClang();
       else if (ev.type === 'hurt') audio.playHurt();
-      else if (ev.type === 'wave' && ev.boss) audio.playWaveGong();
     }
 
     renderer.render(world);

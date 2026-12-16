@@ -12,6 +12,11 @@ export class IssenAudio {
     this.masterGain = null;
     this.muted = false;
     this._noiseBuf = null;
+    this._ambBuf = null;
+    this._ambGain = null;
+    this._ambFilter = null;
+    this._ambStarted = false;
+    this._bulletTime = false;
   }
 
   setMuted(muted) {
@@ -19,6 +24,15 @@ export class IssenAudio {
     if (this.masterGain && this.ctx) {
       this.masterGain.gain.setTargetAtTime(this.muted ? 0 : 0.72, this.ctx.currentTime, 0.02);
     }
+  }
+
+  setBulletTime(active) {
+    const next = Boolean(active);
+    if (next === this._bulletTime) return;
+    this._bulletTime = next;
+    if (!this.ctx || !this._ambFilter) return;
+    const now = this.ctx.currentTime;
+    this._ambFilter.frequency.setTargetAtTime(next ? 360 : 2600, now, next ? 0.035 : 0.08);
   }
 
   _ensure() {
@@ -46,10 +60,44 @@ export class IssenAudio {
       }
       this._noiseBuf = buf;
     }
+    if (!this._ambStarted) {
+      this._ambStarted = true;
+      const ambLen = Math.max(2048, Math.floor(this.ctx.sampleRate * 2.0));
+      const ambBuf = this.ctx.createBuffer(1, ambLen, this.ctx.sampleRate);
+      const ch = ambBuf.getChannelData(0);
+      let prev = 0;
+      for (let i = 0; i < ambLen; i++) {
+        const w = Math.random() * 2 - 1;
+        prev = prev * 0.96 + w * 0.04;
+        ch[i] = prev * 1.4;
+      }
+      this._ambBuf = ambBuf;
+
+      const src = this.ctx.createBufferSource();
+      src.buffer = this._ambBuf;
+      src.loop = true;
+
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = 'lowpass';
+      filter.frequency.value = this._bulletTime ? 360 : 2600;
+      filter.Q.value = 0.7;
+
+      const gain = this.ctx.createGain();
+      gain.gain.value = 0.036;
+
+      src.connect(filter);
+      filter.connect(gain);
+      gain.connect(this.masterGain);
+      src.start(this.ctx.currentTime);
+
+      this._ambFilter = filter;
+      this._ambGain = gain;
+    }
     return this.ctx;
   }
 
   playBulletTimeEnter() {
+    this.setBulletTime(true);
     const ctx = this._ensure();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -78,6 +126,7 @@ export class IssenAudio {
   }
 
   playSlash({ kills = 0, combo = 1, parries = 0, iai = false } = {}) {
+    this.setBulletTime(false);
     const ctx = this._ensure();
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -273,6 +322,119 @@ export class IssenAudio {
       };
       osc.start(now);
       osc.stop(now + 0.88);
+    });
+  }
+
+  playPerfectIaiGlint() {
+    const ctx = this._ensure();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [1567.98, 2349.32].forEach((freq, i) => {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + i * 0.018);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now + i * 0.018);
+      g.gain.exponentialRampToValueAtTime(0.14 / (i + 1), now + i * 0.018 + 0.005);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.34);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          g.disconnect();
+        } catch {
+          // ignore
+        }
+      };
+      osc.start(now + i * 0.018);
+      osc.stop(now + 0.36);
+    });
+  }
+
+  playHyoshigi() {
+    const ctx = this._ensure();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    [0, 0.14].forEach((offset) => {
+      const osc = ctx.createOscillator();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(1040, now + offset);
+      osc.frequency.exponentialRampToValueAtTime(620, now + offset + 0.05);
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 1350;
+      bp.Q.value = 2.4;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now + offset);
+      g.gain.exponentialRampToValueAtTime(0.18, now + offset + 0.003);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + offset + 0.08);
+      osc.connect(bp);
+      bp.connect(g);
+      g.connect(this.masterGain);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          bp.disconnect();
+          g.disconnect();
+        } catch {
+          // ignore
+        }
+      };
+      osc.start(now + offset);
+      osc.stop(now + offset + 0.09);
+    });
+  }
+
+  playFinisher() {
+    this.setBulletTime(false);
+    const ctx = this._ensure();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Deep Kurosawa taiko sub-bass drop
+    const sub = ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(105, now);
+    sub.frequency.exponentialRampToValueAtTime(34, now + 0.42);
+    const sg = ctx.createGain();
+    sg.gain.setValueAtTime(0.0001, now);
+    sg.gain.exponentialRampToValueAtTime(0.36, now + 0.008);
+    sg.gain.exponentialRampToValueAtTime(0.0001, now + 0.48);
+    sub.connect(sg);
+    sg.connect(this.masterGain);
+    sub.onended = () => {
+      try {
+        sub.disconnect();
+        sg.disconnect();
+      } catch {
+        // ignore
+      }
+    };
+    sub.start(now);
+    sub.stop(now + 0.5);
+
+    // Metallic katana sheath ring
+    [1318.5, 1975.5].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + 0.04);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, now + 0.04);
+      g.gain.exponentialRampToValueAtTime(0.14 / (idx + 1), now + 0.05);
+      g.gain.exponentialRampToValueAtTime(0.0001, now + 0.62);
+      osc.connect(g);
+      g.connect(this.masterGain);
+      osc.onended = () => {
+        try {
+          osc.disconnect();
+          g.disconnect();
+        } catch {
+          // ignore
+        }
+      };
+      osc.start(now + 0.04);
+      osc.stop(now + 0.64);
     });
   }
 }

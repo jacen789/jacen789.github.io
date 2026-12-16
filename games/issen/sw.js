@@ -1,4 +1,4 @@
-const CACHE_NAME = 'issen-v1';
+const CACHE_NAME = 'issen-v3';
 const APP_SHELL = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const APP_SHELL = [
   './js/main.js',
   './js/constants.js',
   './js/audio.js',
+  './js/art.js',
   './js/engine.js',
   './js/render.js',
   './icons/icon.svg',
@@ -45,24 +46,25 @@ self.addEventListener('fetch', (event) => {
           caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', copy));
           return res;
         })
-        .catch(() => caches.match('./index.html'))
+        .catch(() => caches.open(CACHE_NAME).then((c) => c.match('./index.html')))
     );
     return;
   }
 
   event.respondWith(
-    caches.match(event.request, { ignoreSearch: true }).then((cached) => {
-      const netFetch = fetch(event.request)
-        .then((res) => {
-          if (res && res.ok && res.type === 'basic') {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, copy));
-          }
-          return res;
-        })
-        .catch(() => cached);
+    caches.open(CACHE_NAME).then((cache) =>
+      cache.match(event.request, { ignoreSearch: true }).then((cached) => {
+        const netFetch = fetch(event.request)
+          .then((res) => {
+            if (res && res.ok && res.type === 'basic') {
+              cache.put(event.request, res.clone());
+            }
+            return res;
+          })
+          .catch(() => cached);
 
-      return cached || netFetch;
-    })
+        return cached || netFetch;
+      })
+    )
   );
 });

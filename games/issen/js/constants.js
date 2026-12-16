@@ -175,6 +175,23 @@ export function getRankTitle(score) {
   return rank;
 }
 
+export const COMBO_RANKS = Object.freeze([
+  Object.freeze({ minCombo: 0, label: '初刃', kanji: '初' }),
+  Object.freeze({ minCombo: 3, label: '疾风', kanji: '疾' }),
+  Object.freeze({ minCombo: 6, label: '破空', kanji: '破' }),
+  Object.freeze({ minCombo: 10, label: '居合', kanji: '居' }),
+  Object.freeze({ minCombo: 15, label: '剑圣', kanji: '圣' }),
+  Object.freeze({ minCombo: 22, label: '无双', kanji: '双' }),
+]);
+
+export function getComboRank(combo = 0) {
+  let active = COMBO_RANKS[0];
+  for (const r of COMBO_RANKS) {
+    if (combo >= r.minCombo) active = r;
+  }
+  return active;
+}
+
 export function mulberry32(seed) {
   let a = seed >>> 0;
   return function next() {

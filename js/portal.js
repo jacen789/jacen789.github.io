@@ -7,7 +7,17 @@ import {
   ARENA_TURRETS,
   WORLD_W as WORLD_SIZE,
 } from '../games/star-core-arena/js/core/config.js';
-import { segmentCircleHit } from '../games/issen/js/engine.js';
+import {
+  createCourtyardBackdrop,
+  drawBisectedHalf,
+  drawCalligraphicSlash,
+  drawEnemySilhouette,
+  drawGlintStar,
+  drawKanjiWatermark,
+  drawPetal,
+  drawRoninArt,
+} from '../games/issen/js/art.js';
+import { clamp, segmentCircleHit } from '../games/issen/js/engine.js';
 
 const LANE_PATHS = [
   {
@@ -58,11 +68,27 @@ const MODE_CAPTIONS = {
   lanes: '三线推进 · 护塔破晶',
 };
 
+function syncHeroRecordBadge() {
+  const badge = document.getElementById('hero-record-badge');
+  if (!badge) return;
+  try {
+    const raw = localStorage.getItem('issen_records_v1');
+    if (!raw) return;
+    const rec = JSON.parse(raw);
+    if (rec && rec.bestScore > 0) {
+      badge.textContent = `个人最佳 ${Number(rec.bestScore).toLocaleString()} · 第 ${rec.bestWave || 1} 阵 · 最高 ${rec.bestCombo || 0} 连斩`;
+    }
+  } catch {
+    // ignore private mode errors
+  }
+}
+
 /**
- * Interactive Flagship Hero Playground for 《一闪 · ISSEN》
- * Visitors can drag directly on the hero canvas to enter bullet-time and cleave targets!
+ * Interactive Ukiyo-e Moonlit Courtyard Flagship Hero for 《一闪 · ISSEN》
+ * Visitors can drag directly on the hero canvas to enter bullet-time and cleave articulated spirits!
  */
 export function initIssenHero() {
+  syncHeroRecordBadge();
   const canvas = document.getElementById('hero-slash-canvas');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
@@ -75,38 +101,56 @@ export function initIssenHero() {
   let inView = true;
   let rafId = null;
   let lastTs = performance.now();
+  let backdrop = null;
+  let backdropKey = '';
 
-  const ronin = { x: 0, y: 0, angle: -0.45 };
+  const ronin = { x: 0, y: 0, angle: -0.35 };
+  const scarfNodes = Array.from({ length: 8 }, (_, i) => ({ x: -i * 5, y: i * 1.4 }));
   const aim = { active: false, startX: 0, startY: 0, curX: 0, curY: 0, endX: 0, endY: 0 };
   const slashArcs = [];
+  const dashGhosts = [];
   const scars = [];
   const halves = [];
   const sparks = [];
-  const embers = [];
 
-  for (let i = 0; i < 24; i++) {
-    embers.push({
-      rx: Math.random(),
-      ry: Math.random(),
-      r: 0.8 + (i % 3) * 0.55,
-      vx: -6 - Math.random() * 12,
-      vy: -8 - Math.random() * 16,
-      a: 0.14 + (i % 4) * 0.08,
-    });
-  }
+  const petals = Array.from({ length: 22 }, (_, i) => ({
+    x: ((i * 97) % 1000) + 40,
+    y: ((i * 59) % 520) + 20,
+    vx: -20 - (i % 5) * 4,
+    vy: 14 + (i % 4) * 3,
+    rot: i * 0.7,
+    vrot: (i % 2 === 0 ? 1 : -1) * 1.3,
+    tilt: i * 0.9,
+    vtilt: 1.9,
+    size: 4.5 + (i % 4) * 1.1,
+    alpha: 0.42 + (i % 3) * 0.16,
+    tint: i % 4 === 0 ? 'gold' : 'crimson',
+  }));
 
   const targets = [
-    { ox: 0.66, oy: 0.34, phase: 0.4, r: 15, alive: true, respawn: 0 },
-    { ox: 0.78, oy: 0.48, phase: 1.9, r: 16, alive: true, respawn: 0 },
-    { ox: 0.62, oy: 0.64, phase: 3.1, r: 14, alive: true, respawn: 0 },
-    { ox: 0.84, oy: 0.31, phase: 4.5, r: 15, alive: true, respawn: 0 },
-    { ox: 0.75, oy: 0.71, phase: 5.4, r: 14, alive: true, respawn: 0 },
-  ].map((t) => ({ ...t, x: 0, y: 0 }));
+    { kind: 'ronin', ox: 0.67, oy: 0.36, phase: 0.4, radius: 15, alive: true, respawn: 0 },
+    { kind: 'archer', ox: 0.81, oy: 0.47, phase: 1.9, radius: 14, alive: true, respawn: 0 },
+    { kind: 'warden', ox: 0.62, oy: 0.66, phase: 3.2, radius: 18, alive: true, respawn: 0 },
+    { kind: 'ember', ox: 0.77, oy: 0.25, phase: 4.7, radius: 15, alive: true, respawn: 0 },
+  ].map((t) => ({
+    ...t,
+    x: 0,
+    y: 0,
+    aimAngle: Math.PI,
+    shieldAngle: Math.PI,
+    shieldHalfArc: 1.18,
+    flashTimer: 0,
+    lungeTimer: 0,
+  }));
 
   function resetRestPositions() {
     const isNarrow = width < 720;
-    ronin.x = isNarrow ? width * 0.34 : width * 0.58;
-    ronin.y = isNarrow ? height * 0.25 : height * 0.52;
+    ronin.x = isNarrow ? width * 0.28 : width * 0.56;
+    ronin.y = isNarrow ? height * 0.19 : height * 0.53;
+    for (let i = 0; i < scarfNodes.length; i++) {
+      scarfNodes[i].x = ronin.x - Math.cos(ronin.angle) * i * 5.2;
+      scarfNodes[i].y = ronin.y - Math.sin(ronin.angle) * i * 5.2 + i * 1.4;
+    }
   }
 
   function resize() {
@@ -116,11 +160,26 @@ export function initIssenHero() {
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     canvas.width = Math.round(width * dpr);
     canvas.height = Math.round(height * dpr);
+    backdrop = null;
+    backdropKey = '';
     if (ronin.x === 0) resetRestPositions();
     else {
-      ronin.x = Math.max(40, Math.min(width - 40, ronin.x));
-      ronin.y = Math.max(40, Math.min(height - 40, ronin.y));
+      ronin.x = clamp(ronin.x, 40, width - 40);
+      ronin.y = clamp(ronin.y, 40, height - 40);
     }
+  }
+
+  function ensureBackdrop() {
+    const isNarrow = width < 720;
+    const cx = isNarrow ? width * 0.5 : width * 0.67;
+    const cy = isNarrow ? height * 0.18 : height * 0.5;
+    const halfW = isNarrow ? width * 0.44 : width * 0.3;
+    const halfH = isNarrow ? height * 0.145 : height * 0.4;
+    const key = `${width}|${height}|${dpr}`;
+    if (backdrop && backdropKey === key) return { backdrop, cx, cy };
+    backdrop = createCourtyardBackdrop(width, height, dpr, cx, cy, halfW, halfH, 1, 'ink');
+    backdropKey = key;
+    return { backdrop, cx, cy };
   }
 
   function computeEnd() {
@@ -128,21 +187,21 @@ export function initIssenHero() {
     const dy = aim.curY - aim.startY;
     const drag = Math.hypot(dx, dy);
     let angle = ronin.angle;
-    let len = 220;
+    let len = 230;
     if (drag >= 14) {
       angle = Math.atan2(dy, dx);
-      len = Math.max(110, Math.min(340, drag * 1.2));
+      len = clamp(drag * 1.2, 110, 350);
     } else {
       const pdx = aim.curX - ronin.x;
       const pdy = aim.curY - ronin.y;
       const d = Math.hypot(pdx, pdy);
       if (d >= 10) {
         angle = Math.atan2(pdy, pdx);
-        len = Math.max(110, Math.min(340, d));
+        len = clamp(d, 110, 350);
       }
     }
-    aim.endX = Math.max(24, Math.min(width - 24, ronin.x + Math.cos(angle) * len));
-    aim.endY = Math.max(24, Math.min(height - 24, ronin.y + Math.sin(angle) * len));
+    aim.endX = clamp(ronin.x + Math.cos(angle) * len, 24, width - 24);
+    aim.endY = clamp(ronin.y + Math.sin(angle) * len, 24, height - 24);
     ronin.angle = Math.atan2(aim.endY - ronin.y, aim.endX - ronin.x);
   }
 
@@ -177,33 +236,75 @@ export function initIssenHero() {
     ronin.y = y1;
     ronin.angle = ang;
 
-    slashArcs.push({ x1: x0, y1: y0, x2: x1, y2: y1, life: 0.34, maxLife: 0.34 });
-    scars.push({ x1: x0, y1: y0, x2: x1, y2: y1, life: 5.5, maxLife: 5.5 });
+    const trailDist = Math.min(48, Math.hypot(x1 - x0, y1 - y0));
+    for (let i = 0; i < scarfNodes.length; i++) {
+      const back = (i / (scarfNodes.length - 1)) * trailDist;
+      scarfNodes[i].x = x1 - Math.cos(ang) * back;
+      scarfNodes[i].y = y1 - Math.sin(ang) * back;
+    }
+
+    for (let i = 0; i < 5; i++) {
+      const t = i / 5;
+      dashGhosts.push({
+        x: x0 + (x1 - x0) * t,
+        y: y0 + (y1 - y0) * t,
+        angle: ang,
+        life: 0.24 - i * 0.025,
+        maxLife: 0.24 - i * 0.025,
+      });
+    }
+
+    slashArcs.push({ x1: x0, y1: y0, x2: x1, y2: y1, width: 28, life: 0.34, maxLife: 0.34, iai: true });
+    scars.push({ x1: x0, y1: y0, x2: x1, y2: y1, life: 6, maxLife: 6 });
     if (scars.length > 14) scars.shift();
+
+    // Disturb falling courtyard petals along blade corridor
+    const dx = x1 - x0;
+    const dy = y1 - y0;
+    const lenSq = Math.max(1, dx * dx + dy * dy);
+    const nx = -Math.sin(ang);
+    const ny = Math.cos(ang);
+    for (const p of petals) {
+      const t = clamp(((p.x - x0) * dx + (p.y - y0) * dy) / lenSq, 0, 1);
+      const px = x0 + dx * t;
+      const py = y0 + dy * t;
+      const dist = Math.hypot(p.x - px, p.y - py);
+      if (dist < 105) {
+        const s = (1 - dist / 105) * 320;
+        const side = (p.x - px) * nx + (p.y - py) * ny >= 0 ? 1 : -1;
+        p.vx += Math.cos(ang) * s * 0.65 + nx * side * s * 0.85;
+        p.vy += Math.sin(ang) * s * 0.65 + ny * side * s * 0.85;
+        p.vrot = side * 8;
+      }
+    }
 
     for (const tg of targets) {
       if (!tg.alive) continue;
-      if (segmentCircleHit(x0, y0, x1, y1, tg.x, tg.y, tg.r + 22)) {
+      if (segmentCircleHit(x0, y0, x1, y1, tg.x, tg.y, tg.radius + 24)) {
         tg.alive = false;
         tg.respawn = 2.6;
         const perp = ang + Math.PI * 0.5;
         for (const side of [-1, 1]) {
           halves.push({
-            x: tg.x,
-            y: tg.y,
-            vx: Math.cos(perp) * side * 110 + Math.cos(ang) * 55,
-            vy: Math.sin(perp) * side * 110 + Math.sin(ang) * 55,
+            x: tg.x + Math.cos(perp) * side * 3,
+            y: tg.y + Math.sin(perp) * side * 3,
+            vx: Math.cos(perp) * side * 120 + Math.cos(ang) * 58,
+            vy: Math.sin(perp) * side * 120 + Math.sin(ang) * 58,
             angle: ang,
-            rot: side * 3.2,
-            r: tg.r,
+            rot: side * 3.1,
+            radius: tg.radius,
             side,
-            life: 0.8,
-            maxLife: 0.8,
+            kind: tg.kind,
+            aimAngle: tg.aimAngle,
+            shieldAngle: tg.shieldAngle,
+            shieldHalfArc: tg.shieldHalfArc,
+            life: 0.82,
+            maxLife: 0.82,
           });
         }
-        for (let k = 0; k < 10; k++) {
-          const sa = ang + (Math.random() - 0.5) * 1.6;
-          const spd = 90 + Math.random() * 200;
+        for (let k = 0; k < 12; k++) {
+          const sa = ang + (Math.random() - 0.5) * 1.7;
+          const spd = 95 + Math.random() * 210;
           sparks.push({ x: tg.x, y: tg.y, vx: Math.cos(sa) * spd, vy: Math.sin(sa) * spd, life: 0.36, maxLife: 0.36 });
         }
       }
@@ -215,46 +316,81 @@ export function initIssenHero() {
     aim.active = false;
   });
 
+  function stepScarf(dt) {
+    const ax = ronin.x - Math.cos(ronin.angle) * 4;
+    const ay = ronin.y - Math.sin(ronin.angle) * 4;
+    scarfNodes[0].x = ax;
+    scarfNodes[0].y = ay;
+    const tNow = performance.now() * 0.005;
+    for (let i = 1; i < scarfNodes.length; i++) {
+      scarfNodes[i].x += (-24 - Math.cos(ronin.angle) * 18) * dt;
+      scarfNodes[i].y += (12 + Math.sin(tNow + i * 0.8) * 16) * dt;
+    }
+    const segLen = 5.6;
+    for (let iter = 0; iter < 4; iter++) {
+      scarfNodes[0].x = ax;
+      scarfNodes[0].y = ay;
+      for (let i = 1; i < scarfNodes.length; i++) {
+        const prev = scarfNodes[i - 1];
+        const cur = scarfNodes[i];
+        const dx = cur.x - prev.x;
+        const dy = cur.y - prev.y;
+        const d = Math.hypot(dx, dy) || 0.001;
+        if (d > segLen || d < segLen * 0.45) {
+          const pull = (d - segLen) / d;
+          cur.x -= dx * pull;
+          cur.y -= dy * pull;
+        }
+      }
+    }
+  }
+
   function render(now) {
     const dt = Math.min(0.05, Math.max(0.004, (now - lastTs) * 0.001));
     lastTs = now;
     const tSec = now * 0.001;
     const worldDt = aim.active ? dt * 0.14 : dt;
     const isNarrow = width < 720;
+    const { backdrop: bd, cx, cy } = ensureBackdrop();
 
     ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
-    // Warm dark sumi paper backdrop with subtle ember focus centered in unobstructed stage region
-    const cx = isNarrow ? width * 0.56 : width * 0.7;
-    const cy = isNarrow ? height * 0.23 : height * 0.48;
-    const bg = ctx.createRadialGradient(cx, cy, 40, cx, cy, Math.max(width, height) * 0.78);
-    bg.addColorStop(0, '#161820');
-    bg.addColorStop(0.65, '#0c0d11');
-    bg.addColorStop(1, '#08090c');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, width, height);
-
-    // Subtle concentric arena ring
-    ctx.strokeStyle = 'rgba(226, 168, 75, 0.08)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(cx, cy, isNarrow ? Math.min(width, height) * 0.25 : Math.min(width, height) * 0.34, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Drifting ash embers
-    for (const em of embers) {
-      if (!reducedMotionQuery.matches) {
-        em.rx = (em.rx + (em.vx * worldDt) / width + 1) % 1;
-        em.ry = (em.ry + (em.vy * worldDt) / height + 1) % 1;
-      }
-      ctx.fillStyle = `rgba(226, 168, 75, ${em.a})`;
-      ctx.beginPath();
-      ctx.arc(em.rx * width, em.ry * height, em.r, 0, Math.PI * 2);
-      ctx.fill();
+    if (bd) {
+      ctx.drawImage(bd, 0, 0, width, height);
+    } else {
+      ctx.fillStyle = '#0c0d11';
+      ctx.fillRect(0, 0, width, height);
     }
 
-    // Fading brush scars
+    ctx.save();
+    ctx.translate(cx, cy);
+    drawKanjiWatermark(ctx, '闪', 'ink', 0.04);
+    ctx.restore();
+
+    if (!reducedMotionQuery.matches) {
+      stepScarf(dt);
+    }
+
+    // Swirling autumn/crimson courtyard petals
+    const damp = Math.exp(-dt * 2.5);
+    for (let i = 0; i < petals.length; i++) {
+      const pt = petals[i];
+      if (!reducedMotionQuery.matches) {
+        const pDt = aim.active ? dt * 0.25 : dt;
+        const bvx = -22 + Math.sin(tSec * 0.8 + i) * 7;
+        const bvy = 16 + Math.cos(tSec * 0.65 + i) * 5;
+        pt.vx = pt.vx * damp + bvx * (1 - damp);
+        pt.vy = pt.vy * damp + bvy * (1 - damp);
+        pt.x = (pt.x + pt.vx * pDt + width + 40) % (width + 40) - 20;
+        pt.y = (pt.y + pt.vy * pDt + height + 40) % (height + 40) - 20;
+        pt.rot += pt.vrot * pDt;
+        pt.tilt += pt.vtilt * pDt;
+      }
+      drawPetal(ctx, pt, 'ink');
+    }
+
+    // Fading ink brush scars on floor
     for (let i = scars.length - 1; i >= 0; i--) {
       const sc = scars[i];
       sc.life -= worldDt;
@@ -273,53 +409,54 @@ export function initIssenHero() {
     }
     ctx.globalAlpha = 1;
 
-    // Update & draw targets (keeps clear of bottom text area on portrait mobile)
+    // Patrolling articulated spirit adversaries
     for (const tg of targets) {
       if (!tg.alive) {
         tg.respawn -= dt;
         if (tg.respawn <= 0) tg.alive = true;
         continue;
       }
-      const baseX = isNarrow ? (0.28 + (tg.ox - 0.6) * 1.95) * width : tg.ox * width;
-      const baseY = isNarrow ? (0.12 + (tg.oy - 0.3) * 0.42) * height : tg.oy * height;
-      tg.x = baseX + Math.cos(tSec * 0.9 + tg.phase) * (isNarrow ? 16 : 26);
-      tg.y = baseY + Math.sin(tSec * 1.15 + tg.phase) * (isNarrow ? 12 : 22);
+      const baseX = isNarrow ? (0.48 + (tg.ox - 0.68) * 1.4) * width : tg.ox * width;
+      const baseY = isNarrow ? (0.12 + (tg.oy - 0.28) * 0.28) * height : tg.oy * height;
+      tg.x = baseX + Math.cos(tSec * 0.85 + tg.phase) * (isNarrow ? 10 : 24);
+      tg.y = baseY + Math.sin(tSec * 1.1 + tg.phase) * (isNarrow ? 8 : 20);
+      tg.aimAngle = Math.atan2(ronin.y - tg.y, ronin.x - tg.x);
+      tg.shieldAngle = tg.aimAngle;
 
-      const locked = aim.active && segmentCircleHit(ronin.x, ronin.y, aim.endX, aim.endY, tg.x, tg.y, tg.r + 22);
+      const locked = aim.active && segmentCircleHit(ronin.x, ronin.y, aim.endX, aim.endY, tg.x, tg.y, tg.radius + 24);
       if (locked) {
+        ctx.save();
         ctx.strokeStyle = '#e2a84b';
         ctx.lineWidth = 2.2;
         ctx.beginPath();
-        ctx.arc(tg.x, tg.y, tg.r + 7, 0, Math.PI * 2);
+        ctx.arc(tg.x, tg.y, tg.radius + 8, 0, Math.PI * 2);
         ctx.stroke();
+        ctx.fillStyle = '#e5484d';
+        ctx.fillRect(tg.x + tg.radius + 4, tg.y - tg.radius - 14, 14, 14);
+        ctx.fillStyle = '#f4f1ea';
+        ctx.font = '800 9.5px "Plus Jakarta Sans", sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText('斬', tg.x + tg.radius + 11, tg.y - tg.radius - 6.5);
+        ctx.restore();
       }
-      ctx.fillStyle = '#e5484d';
-      ctx.beginPath();
-      ctx.arc(tg.x, tg.y, tg.r, 0, Math.PI * 2);
-      ctx.fill();
+      drawEnemySilhouette(ctx, tg, 'ink', tSec);
     }
 
-    // Bisected halves
+    // Physical ctx.clip() bisected halves
     for (let i = halves.length - 1; i >= 0; i--) {
       const h = halves[i];
       h.x += h.vx * dt;
       h.y += h.vy * dt;
+      h.vx *= Math.exp(-dt * 3.8);
+      h.vy *= Math.exp(-dt * 3.8);
       h.angle += h.rot * dt;
       h.life -= dt;
       if (h.life <= 0) {
         halves.splice(i, 1);
         continue;
       }
-      ctx.save();
-      ctx.translate(h.x, h.y);
-      ctx.rotate(h.angle);
-      ctx.globalAlpha = h.life / h.maxLife;
-      ctx.fillStyle = '#e5484d';
-      ctx.beginPath();
-      ctx.arc(0, 0, h.r, h.side < 0 ? 0 : Math.PI, h.side < 0 ? Math.PI : Math.PI * 2);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
+      drawBisectedHalf(ctx, h, 'ink');
     }
 
     // Sparks
@@ -340,24 +477,47 @@ export function initIssenHero() {
     }
     ctx.globalAlpha = 1;
 
-    // Active aim guide
+    // Aim trajectory + ghost landing Ronin silhouette
     if (aim.active) {
       ctx.save();
       ctx.strokeStyle = 'rgba(226, 168, 75, 0.85)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([8, 6]);
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([9, 6]);
       ctx.beginPath();
       ctx.moveTo(ronin.x, ronin.y);
       ctx.lineTo(aim.endX, aim.endY);
       ctx.stroke();
-      ctx.setLineDash([]);
-      ctx.beginPath();
-      ctx.arc(aim.endX, aim.endY, 14, 0, Math.PI * 2);
-      ctx.stroke();
       ctx.restore();
+
+      drawRoninArt(ctx, {
+        x: aim.endX,
+        y: aim.endY,
+        facingAngle: ronin.angle,
+        aiming: true,
+        iaiReady: true,
+        themeId: 'ink',
+        alpha: 0.34,
+      });
     }
 
-    // Slash arcs
+    // Dash afterimage ghosts
+    for (let i = dashGhosts.length - 1; i >= 0; i--) {
+      const g = dashGhosts[i];
+      g.life -= dt;
+      if (g.life <= 0) {
+        dashGhosts.splice(i, 1);
+        continue;
+      }
+      drawRoninArt(ctx, {
+        x: g.x,
+        y: g.y,
+        facingAngle: g.angle,
+        themeId: 'ink',
+        alpha: (g.life / g.maxLife) * 0.35,
+      });
+    }
+
+    // Tapered calligraphic slash arcs
     for (let i = slashArcs.length - 1; i >= 0; i--) {
       const arc = slashArcs[i];
       arc.life -= dt;
@@ -365,38 +525,23 @@ export function initIssenHero() {
         slashArcs.splice(i, 1);
         continue;
       }
-      const a = arc.life / arc.maxLife;
-      ctx.save();
-      ctx.lineCap = 'round';
-      ctx.globalAlpha = a;
-      ctx.strokeStyle = '#e2a84b';
-      ctx.lineWidth = 22 * a;
-      ctx.beginPath();
-      ctx.moveTo(arc.x1, arc.y1);
-      ctx.lineTo(arc.x2, arc.y2);
-      ctx.stroke();
-      ctx.strokeStyle = '#fffbeb';
-      ctx.lineWidth = 7 * a;
-      ctx.stroke();
-      ctx.restore();
+      drawCalligraphicSlash(ctx, arc, 'ink');
     }
 
-    // Poised Geometric Ronin
-    ctx.save();
-    ctx.translate(ronin.x, ronin.y);
-    ctx.rotate(ronin.angle);
-    ctx.fillStyle = '#f4f1ea';
-    ctx.strokeStyle = '#e2a84b';
-    ctx.lineWidth = 2.2;
-    ctx.beginPath();
-    ctx.moveTo(19, 0);
-    ctx.lineTo(-4, -12);
-    ctx.lineTo(-14, 0);
-    ctx.lineTo(-4, 12);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
+    // Articulated Bamboo-Hat Ronin + Verlet scarf + blade glint star
+    drawRoninArt(ctx, {
+      x: ronin.x,
+      y: ronin.y,
+      facingAngle: ronin.angle,
+      scarfNodes,
+      aiming: aim.active,
+      iaiReady: aim.active,
+      perfectIai: !aim.active && Math.sin(tSec * 2.1) > 0.6,
+      themeId: 'ink',
+    });
+    if (aim.active) {
+      drawGlintStar(ctx, ronin.x + Math.cos(ronin.angle) * 20, ronin.y + Math.sin(ronin.angle) * 20, 14, '#e2a84b');
+    }
 
     ctx.restore();
   }
@@ -450,15 +595,22 @@ export function initIssenHero() {
 function drawCapsuleWall(ctx, obs) {
   ctx.save();
   ctx.lineCap = 'round';
-  ctx.strokeStyle = '#1b2b44';
+  ctx.strokeStyle = 'rgba(4, 9, 18, 0.72)';
+  ctx.lineWidth = obs.r * 2.15;
+  ctx.beginPath();
+  ctx.moveTo(obs.x1 + 10, obs.y1 + 12);
+  ctx.lineTo(obs.x2 + 10, obs.y2 + 12);
+  ctx.stroke();
+
+  ctx.strokeStyle = '#142236';
   ctx.lineWidth = obs.r * 2;
   ctx.beginPath();
   ctx.moveTo(obs.x1, obs.y1);
   ctx.lineTo(obs.x2, obs.y2);
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
-  ctx.lineWidth = obs.r * 1.4;
+  ctx.strokeStyle = 'rgba(56, 189, 248, 0.24)';
+  ctx.lineWidth = obs.r * 1.15;
   ctx.beginPath();
   ctx.moveTo(obs.x1, obs.y1);
   ctx.lineTo(obs.x2, obs.y2);
@@ -504,16 +656,30 @@ export function initArenaPreview() {
     ctx.setTransform(scale, 0, 0, scale, 0, 0);
 
     const bgGrad = ctx.createLinearGradient(0, WORLD_SIZE, WORLD_SIZE, 0);
-    bgGrad.addColorStop(0, '#091423');
-    bgGrad.addColorStop(0.5, '#070e18');
-    bgGrad.addColorStop(1, '#150d17');
+    bgGrad.addColorStop(0, '#07111e');
+    bgGrad.addColorStop(0.5, '#060c16');
+    bgGrad.addColorStop(1, '#140c16');
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, WORLD_SIZE, WORLD_SIZE);
+
+    // Subtle holographic tactical coordinate grid
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.05)';
+    ctx.lineWidth = 4;
+    for (let g = 400; g < WORLD_SIZE; g += 400) {
+      ctx.beginPath();
+      ctx.moveTo(g, 0);
+      ctx.lineTo(g, WORLD_SIZE);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, g);
+      ctx.lineTo(WORLD_SIZE, g);
+      ctx.stroke();
+    }
 
     ctx.save();
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.075)';
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
     ctx.lineWidth = 175;
     for (const lane of LANE_PATHS) {
       ctx.beginPath();
@@ -524,7 +690,7 @@ export function initArenaPreview() {
 
     const riverGrad = ctx.createLinearGradient(0, 0, WORLD_SIZE, WORLD_SIZE);
     riverGrad.addColorStop(0, 'rgba(56, 189, 248, 0.08)');
-    riverGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.2)');
+    riverGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.24)');
     riverGrad.addColorStop(1, 'rgba(56, 189, 248, 0.08)');
     ctx.strokeStyle = riverGrad;
     ctx.lineWidth = 220;
@@ -534,7 +700,7 @@ export function initArenaPreview() {
     ctx.stroke();
 
     for (const bush of ARENA_BUSHES) {
-      ctx.fillStyle = 'rgba(20, 83, 74, 0.36)';
+      ctx.fillStyle = 'rgba(20, 83, 74, 0.42)';
       ctx.beginPath();
       ctx.arc(bush.x, bush.y, bush.r, 0, Math.PI * 2);
       ctx.fill();
@@ -564,21 +730,45 @@ export function initArenaPreview() {
       ctx.stroke();
     }
 
+    // Turrets with subtle pulse range rings
     for (const t of ARENA_TURRETS) {
-      ctx.fillStyle = t.team === 0 ? '#38bdf8' : '#f43f5e';
+      const col = t.team === 0 ? '#38bdf8' : '#f43f5e';
+      ctx.strokeStyle = t.team === 0 ? 'rgba(56, 189, 248, 0.16)' : 'rgba(244, 63, 94, 0.16)';
+      ctx.lineWidth = 6;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, t.r + 58 + Math.sin(elapsed * 2.2) * 8, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = col;
       ctx.beginPath();
       ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
       ctx.fill();
     }
 
+    // Star-Core Bases with rotating crystalline shield arcs
     for (const b of ARENA_BASES) {
+      const col = b.team === 0 ? '#38bdf8' : '#f43f5e';
       ctx.fillStyle = '#0c1626';
-      ctx.strokeStyle = b.team === 0 ? '#38bdf8' : '#f43f5e';
+      ctx.strokeStyle = col;
       ctx.lineWidth = 12;
       ctx.beginPath();
       ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
+
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate((b.team === 0 ? 1 : -1) * elapsed * 0.7);
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = 0.65;
+      ctx.lineWidth = 8;
+      for (let s = 0; s < 3; s++) {
+        const a0 = (s * Math.PI * 2) / 3;
+        ctx.beginPath();
+        ctx.arc(0, 0, b.r + 32, a0, a0 + 1.15);
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     for (const c of ARENA_NEUTRAL_CAMPS) {
@@ -586,23 +776,61 @@ export function initArenaPreview() {
       ctx.beginPath();
       ctx.arc(c.x, c.y, c.isBoss ? 22 : 14, 0, Math.PI * 2);
       ctx.fill();
-      if (currentMode === 'objectives') {
-        ctx.strokeStyle = c.color;
-        ctx.lineWidth = 8;
-        ctx.beginPath();
-        ctx.arc(c.x, c.y, c.r + 48 + Math.sin(elapsed * 3) * 8, 0, Math.PI * 2);
-        ctx.stroke();
-      }
+
+      ctx.save();
+      ctx.translate(c.x, c.y);
+      ctx.rotate(elapsed * (c.isBoss ? 0.6 : -0.8));
+      ctx.strokeStyle = c.color;
+      ctx.lineWidth = 6;
+      ctx.globalAlpha = currentMode === 'objectives' ? 0.85 : 0.35;
+      const rr = currentMode === 'objectives' ? c.r + 48 + Math.sin(elapsed * 3) * 8 : c.r + 14;
+      ctx.strokeRect(-rr * 0.55, -rr * 0.55, rr * 1.1, rr * 1.1);
+      ctx.restore();
     }
 
+    // Directional armored mecha hero chevrons along tangent heading
+    const unitCoords = [];
     for (const u of MECHA_UNITS) {
       const t = elapsed * u.speed + u.phase;
       const ux = u.ax + Math.cos(t) * u.rx;
       const uy = u.ay + Math.sin(t * 1.15) * u.ry;
+      const vx = -Math.sin(t) * u.rx * u.speed;
+      const vy = Math.cos(t * 1.15) * u.ry * u.speed * 1.15;
+      const hd = Math.atan2(vy, vx);
+      unitCoords.push({ team: u.team, x: ux, y: uy });
+
+      ctx.save();
+      ctx.translate(ux, uy);
+      ctx.rotate(hd);
       ctx.fillStyle = u.team === 0 ? '#38bdf8' : '#f43f5e';
+      ctx.strokeStyle = '#f4f1ea';
+      ctx.lineWidth = 5;
       ctx.beginPath();
-      ctx.arc(ux, uy, 20, 0, Math.PI * 2);
+      ctx.moveTo(28, 0);
+      ctx.lineTo(-18, -18);
+      ctx.lineTo(-8, 0);
+      ctx.lineTo(-18, 18);
+      ctx.closePath();
       ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Periodic crisp mid-canyon skirmish laser pulse
+    if (Math.sin(elapsed * 2.8) > 0.35) {
+      const blueMid = unitCoords[0];
+      const redMid = unitCoords[5];
+      if (blueMid && redMid) {
+        ctx.save();
+        ctx.strokeStyle = '#e2a84b';
+        ctx.lineWidth = 8;
+        ctx.globalAlpha = 0.72;
+        ctx.beginPath();
+        ctx.moveTo(blueMid.x, blueMid.y);
+        ctx.lineTo(redMid.x, redMid.y);
+        ctx.stroke();
+        ctx.restore();
+      }
     }
 
     ctx.restore();

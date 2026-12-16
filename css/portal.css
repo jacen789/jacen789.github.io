@@ -141,6 +141,20 @@ button {
   touch-action: pan-y;
 }
 
+.hero-scrim {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    90deg,
+    rgba(10, 11, 16, 0.88) 0%,
+    rgba(10, 11, 16, 0.56) 44%,
+    rgba(10, 11, 16, 0.1) 74%,
+    transparent 100%
+  );
+}
+
 .hero-inner {
   position: relative;
   z-index: 2;
@@ -155,10 +169,10 @@ button {
 }
 
 .hero-copy {
-  max-width: 490px;
+  max-width: 500px;
   display: flex;
   flex-direction: column;
-  gap: 18px;
+  gap: 16px;
 }
 
 .hero-kicker {
@@ -239,6 +253,31 @@ button {
   background: rgba(28, 31, 41, 0.92);
 }
 
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 999px;
+  color: var(--body);
+  font-size: 0.86rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: color 0.16s ease;
+}
+
+.btn-ghost:hover {
+  color: var(--brass);
+}
+
+.hero-record {
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  color: var(--muted);
+  letter-spacing: 0.04em;
+}
+
 .hero-cue {
   position: absolute;
   right: 28px;
@@ -292,8 +331,9 @@ button {
   margin: 0 auto;
   border-radius: 14px;
   overflow: hidden;
-  background: #080b10;
-  border: 1px solid var(--border);
+  background: #070d17;
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  box-shadow: inset 0 0 28px rgba(56, 189, 248, 0.08), 0 18px 42px rgba(0, 0, 0, 0.35);
 }
 
 #arena-preview-canvas {
@@ -463,8 +503,18 @@ button {
   }
 
   .hero-stage {
-    min-height: 520px;
+    min-height: 640px;
     align-items: flex-end;
+  }
+
+  .hero-scrim {
+    background: linear-gradient(
+      180deg,
+      transparent 0%,
+      transparent 30%,
+      rgba(10, 11, 16, 0.84) 50%,
+      rgba(10, 11, 16, 0.96) 100%
+    );
   }
 
   .hero-inner {

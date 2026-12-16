@@ -166,12 +166,36 @@ a {
   white-space: nowrap;
 }
 
+.hud-score-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .hud-score {
   font-family: var(--font-mono);
   font-size: 1.25rem;
   font-weight: 800;
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.02em;
+}
+
+.hud-rank-seal {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  border: 1.5px solid var(--threat);
+  background: rgba(229, 72, 77, 0.14);
+  color: var(--threat);
+  font-size: 0.78rem;
+  font-weight: 900;
+  line-height: 1;
+}
+
+.hud-rank-seal.is-hidden {
+  display: none;
 }
 
 .hud-combo {
@@ -256,11 +280,53 @@ body[data-theme='paper'] .issen-overlay {
   background: rgba(235, 227, 212, 0.66);
 }
 
+/* Unblurred Living Courtyard Stage for Title Screen */
+.issen-overlay.issen-overlay--stage {
+  z-index: 15;
+  background: linear-gradient(
+    90deg,
+    rgba(9, 10, 14, 0.84) 0%,
+    rgba(9, 10, 14, 0.52) 42%,
+    rgba(9, 10, 14, 0.08) 78%,
+    transparent 100%
+  );
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  align-items: end;
+  justify-items: start;
+  padding: clamp(24px, 5vw, 56px);
+  pointer-events: none;
+}
+
+body[data-theme='paper'] .issen-overlay.issen-overlay--stage {
+  background: linear-gradient(
+    90deg,
+    rgba(242, 236, 224, 0.88) 0%,
+    rgba(242, 236, 224, 0.56) 44%,
+    rgba(242, 236, 224, 0.06) 80%,
+    transparent 100%
+  );
+}
+
 .issen-overlay.is-hidden {
   display: none;
 }
 
-.title-card,
+.title-stage {
+  width: min(500px, 100%);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 14px;
+  pointer-events: none;
+}
+
+.title-stage .title-actions {
+  justify-content: flex-start;
+  pointer-events: auto;
+}
+
 .modal-card {
   width: min(460px, 100%);
   padding: 34px 28px;
@@ -284,10 +350,10 @@ body[data-theme='paper'] .issen-overlay {
 }
 
 .game-title {
-  font-size: clamp(2.1rem, 5vw, 2.9rem);
+  font-size: clamp(2.35rem, 6vw, 3.6rem);
   font-weight: 800;
   letter-spacing: 0.04em;
-  line-height: 1.1;
+  line-height: 1.04;
 }
 
 .title-sep {
@@ -295,9 +361,10 @@ body[data-theme='paper'] .issen-overlay {
 }
 
 .title-pitch {
-  font-size: 0.94rem;
+  font-size: 0.96rem;
   line-height: 1.65;
-  color: var(--muted);
+  color: var(--text);
+  opacity: 0.84;
 }
 
 .title-actions,
@@ -518,5 +585,24 @@ body[data-theme='paper'] .issen-overlay {
   .blessing-panel {
     max-height: 90dvh;
     overflow-y: auto;
+  }
+
+  .issen-overlay.issen-overlay--stage {
+    background: linear-gradient(
+      180deg,
+      transparent 16%,
+      rgba(9, 10, 14, 0.78) 54%,
+      rgba(9, 10, 14, 0.94) 100%
+    );
+    padding: 20px 18px 28px;
+  }
+
+  body[data-theme='paper'] .issen-overlay.issen-overlay--stage {
+    background: linear-gradient(
+      180deg,
+      transparent 16%,
+      rgba(242, 236, 224, 0.82) 54%,
+      rgba(242, 236, 224, 0.96) 100%
+    );
   }
 }
