@@ -5,6 +5,7 @@ import { IssenWorld } from './engine.js';
 import { IssenRenderer } from './render.js';
 import { bindLanterns } from './lantern-view.js';
 import { restoreTrial, validTrial } from './trial.js';
+import { bindTactics } from './tactics-view.js';
 
 const STORAGE_KEY = 'issen_records_v1';
 const THEME_KEY = 'issen_theme';
@@ -102,6 +103,8 @@ export function bootIssen() {
     titleOverlay: document.getElementById('overlay-title'),
     titleBest: document.getElementById('title-best'),
     startEndless: document.getElementById('btn-start-endless'),
+    startPozhen: document.getElementById('btn-start-pozhen'),
+    startPozhenDaily: document.getElementById('btn-start-pozhen-daily'),
     lanternBtn: document.getElementById('btn-lanterns'),
     backBtn: document.getElementById('btn-back'),
     continueBtn: document.getElementById('btn-continue'),
@@ -134,6 +137,7 @@ export function bootIssen() {
       startMode('endless', true);
     } else toTitle();
   });
+  const pozhen = bindTactics(audio, renderer.reduceMotion, () => toTitle());
   const guide = document.getElementById('run-guide');
   const charges = document.getElementById('charge-meter');
   const focus = document.getElementById('focus-meter');
@@ -172,6 +176,7 @@ export function bootIssen() {
   const renderStaticFrame = () => {
     if (destroyed) return;
     if (world.state === 'lanterns') garden.paint();
+    else if (world.state === 'pozhen') pozhen.paint();
     else if (world.state !== 'title') renderer.render(world);
     syncOverlays();
     syncHud();
@@ -197,6 +202,7 @@ export function bootIssen() {
     const valid = id === 'paper' ? 'paper' : 'ink';
     document.body.dataset.theme = valid;
     renderer.setTheme(valid);
+    pozhen.setTheme(valid);
     if (els.themeBtn) els.themeBtn.textContent = valid === 'paper' ? '宣纸' : '墨金';
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) metaTheme.setAttribute('content', valid === 'paper' ? '#f2ece0' : '#0c0d11');
@@ -208,6 +214,7 @@ export function bootIssen() {
       }
     }
     if (world.state === 'lanterns') garden.paint();
+    else if (world.state === 'pozhen') pozhen.paint();
     else if (!isLoopActive() && world.state !== 'title') renderer.render(world);
   };
 
@@ -224,23 +231,23 @@ export function bootIssen() {
 
   const syncTitleRecords = () => {
     if (!els.titleBest) return;
-    els.startEndless.textContent = savedTrial ? '继续试炼' : '无尽试炼';
-    const best = relaxed ? records.relaxed : records;
-    els.titleBest.textContent = savedTrial
-      ? (savedTrial.cleared ? '已攻破 ' + savedTrial.wave + ' 阵' : savedTrial.choices.length ? '第 ' + savedTrial.wave + ' 阵已破 · 继续选择能力' : '从第 ' + savedTrial.wave + ' 阵开头继续')
-        + ' · ' + savedTrial.score.toLocaleString() + ' 分'
-      : best.bestScore > 0
-      ? (relaxed ? '慢速' : '试炼') + '最高 ' + best.bestScore.toLocaleString() + ' · 第 ' + best.bestWave + ' 阵 · 最高 ' + best.bestCombo + ' 连斩'
-      : relaxed ? '慢速单独记分，暂停时也可以切换。' : '试炼中点红圈出击，按住可放慢时间。';
-    // Keep the three launch buttons stable even after a long daily run.
-    const dailyBest = records.daily?.[getDailyDateKey()]?.score;
-    if (Number.isSafeInteger(dailyBest) && dailyBest > 0) {
-      els.titleBest.textContent += '　今日最高 ' + dailyBest.toLocaleString() + ' 分';
+    if (els.startEndless) els.startEndless.textContent = savedTrial ? '继续试炼' : '无尽试炼';
+    const pzRec = pozhen.getRecords();
+    const parts = [];
+    if (pzRec.bestScore > 0) {
+      parts.push(`破阵最高 ${pzRec.bestScore.toLocaleString()} · 第 ${pzRec.bestWave} 阵 · 单刀 ×${pzRec.bestSingle}`);
     }
+    const pzDaily = pzRec.daily?.[getDailyDateKey()]?.score;
+    if (Number.isSafeInteger(pzDaily) && pzDaily > 0) {
+      parts.push(`今日破阵 ${pzDaily.toLocaleString()}`);
+    }
+    els.titleBest.textContent = parts.length > 0
+      ? parts.join('　')
+      : '零倒计时 · 悬停即看精确斩杀与连锁预览 · 每阵可免费回溯 1 次。';
   };
 
   function syncTrial() {
-    if (world.mode !== 'endless' || world.state === 'title' || world.state === 'lanterns') return;
+    if (world.mode !== 'endless' || world.state === 'title' || world.state === 'lanterns' || world.state === 'pozhen') return;
     const trial = world.state === 'gameover' ? null : world.trial;
     if (trial === savedTrial) return;
     savedTrial = trial;
@@ -288,11 +295,16 @@ export function bootIssen() {
     const isModal = world.state === 'blessing' || world.state === 'paused' || world.state === 'gameover';
     document.body.dataset.state = world.state;
     const inGarden = world.state === 'lanterns';
+    const inPozhen = world.state === 'pozhen';
     if (prevState === 'lanterns' && !inGarden) garden.stop();
-    els.backBtn.setAttribute('aria-label', inGarden ? '回到标题' : '返回作品库');
+    if (prevState === 'pozhen' && !inPozhen) {
+      pozhen.stop();
+      syncTitleRecords();
+    }
+    els.backBtn.setAttribute('aria-label', inGarden || inPozhen ? '回到标题' : '返回作品库');
     els.backBtn.title = els.backBtn.getAttribute('aria-label');
     if (world.state !== 'playing') controls.cancel();
-    canvas.inert = isModal || inGarden || world.state === 'title';
+    canvas.inert = isModal || inGarden || inPozhen || world.state === 'title';
     if (els.hud) els.hud.inert = isModal;
 
     els.titleOverlay?.classList.toggle('is-hidden', world.state !== 'title');
@@ -304,7 +316,11 @@ export function bootIssen() {
     els.gameoverOverlay?.classList.toggle('is-hidden', world.state !== 'gameover');
     els.gameoverOverlay?.setAttribute('aria-hidden', String(world.state !== 'gameover'));
     for (const input of paceSettings) {
-      input.parentElement.hidden = world.mode !== 'endless' && input.parentElement.id !== 'title-pace';
+      if (input.parentElement.id === 'title-pace') {
+        input.parentElement.hidden = true;
+      } else {
+        input.parentElement.hidden = world.mode !== 'endless';
+      }
       input.checked = relaxed;
     }
 
@@ -472,6 +488,14 @@ export function bootIssen() {
     audio.unlock();
     recordUpdatedForRun = false;
     controls.cancel();
+    if (mode === 'pozhen' || mode === 'pozhen-daily') {
+      world.state = 'pozhen';
+      world.awaitingInput = false;
+      syncOverlays();
+      pozhen.start(mode === 'pozhen-daily' ? 'daily' : 'endless');
+      ensureLoop();
+      return;
+    }
     if (mode === 'lanterns' || mode === 'garden-today' || mode === 'seasons') {
       world.state = 'lanterns';
       world.awaitingInput = false;
@@ -524,9 +548,11 @@ export function bootIssen() {
     try { localStorage.setItem('issen_muted', String(audio.muted)); } catch { /* private mode */ }
   };
 
+  const onStartPozhen = () => startMode('pozhen');
+  const onStartPozhenDaily = () => startMode('pozhen-daily');
   const onGarden = () => startMode('lanterns');
   const onBack = e => {
-    if (world.state !== 'lanterns') return;
+    if (world.state !== 'lanterns' && world.state !== 'pozhen') return;
     e.preventDefault();
     toTitle();
   };
@@ -554,15 +580,23 @@ export function bootIssen() {
   const onKeyDown = (e) => {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     const k = String(e.key || '').toLowerCase();
+    if (k === 't') {
+      onToggleTheme();
+      return;
+    }
+    if (k === 'm') {
+      toggleMute();
+      return;
+    }
+    if (world.state === 'pozhen' && pozhen.active) {
+      if (k === ' ' && !e.target?.closest?.('button, a')) e.preventDefault();
+      if (pozhen.handleKey(k)) return;
+    }
     if (world.state === 'lanterns' && k === 'escape' && !document.querySelector('dialog[open]')) {
       toTitle();
       return;
     }
-    if (k === 't') {
-      onToggleTheme();
-    } else if (k === 'm') {
-      toggleMute();
-    } else if (k === 'p' || k === 'escape') {
+    if (k === 'p' || k === 'escape') {
       togglePause();
     } else if (k === 'r' && (world.state === 'gameover' || world.state === 'paused')) {
       startMode(world.mode);
@@ -572,7 +606,7 @@ export function bootIssen() {
       !e.target?.closest?.('button, a, input, select, textarea, [tabindex]')
     ) {
       e.preventDefault();
-      startMode('lanterns');
+      startMode('pozhen');
     } else if ((k === '1' || k === '2' || k === '3') && world.state === 'blessing') {
       const idx = Number(k) - 1;
       const choice = world.blessingChoices[idx];
@@ -581,7 +615,7 @@ export function bootIssen() {
   };
 
   const onResize = () => {
-    if (world.state === 'lanterns') return;
+    if (world.state === 'lanterns' || world.state === 'pozhen') return;
     lastStatsKey = '';
     renderer.resize(world);
     if (!isLoopActive() && world.state !== 'title') renderer.render(world);
@@ -603,6 +637,8 @@ export function bootIssen() {
   const returns = document.querySelectorAll('.to-title');
   try { if (localStorage.getItem('issen_muted') === 'true') toggleMute(); } catch { /* private mode */ }
   els.backBtn.addEventListener('click', onBack);
+  els.startPozhen?.addEventListener('click', onStartPozhen);
+  els.startPozhenDaily?.addEventListener('click', onStartPozhenDaily);
   els.lanternBtn.addEventListener('click', onGarden);
   els.continueBtn.addEventListener('click', onContinue);
   els.bankBtn.addEventListener('click', onMilestone);
@@ -626,13 +662,18 @@ export function bootIssen() {
   renderer.resize(world);
   syncTitleRecords();
 
-  if (urlParams.get('mode') === 'garden-today') {
+  const qMode = urlParams.get('mode');
+  if (qMode === 'pozhen') {
+    startMode('pozhen');
+  } else if (qMode === 'pozhen-daily') {
+    startMode('pozhen-daily');
+  } else if (qMode === 'garden-today') {
     startMode('garden-today');
-  } else if (urlParams.get('mode') === 'seasons') {
+  } else if (qMode === 'seasons') {
     startMode('seasons');
-  } else if (urlParams.get('mode') === 'lanterns') {
+  } else if (qMode === 'lanterns') {
     onGarden();
-  } else if (urlParams.get('mode') === 'daily') {
+  } else if (qMode === 'daily') {
     startMode('daily');
   } else if (urlParams.get('play') === '1') {
     onStartEndless();
@@ -683,7 +724,10 @@ export function bootIssen() {
     }
     controls.destroy();
     garden.destroy();
+    pozhen.destroy();
     els.backBtn.removeEventListener('click', onBack);
+    els.startPozhen?.removeEventListener('click', onStartPozhen);
+    els.startPozhenDaily?.removeEventListener('click', onStartPozhenDaily);
     els.lanternBtn.removeEventListener('click', onGarden);
     els.continueBtn.removeEventListener('click', onContinue);
     els.bankBtn.removeEventListener('click', onMilestone);
@@ -706,8 +750,8 @@ export function bootIssen() {
     audio.dispose();
   };
 
-  window.__ISSEN__ = { world, renderer, garden, startMode, destroy };
-  return { world, renderer, startMode, destroy };
+  window.__ISSEN__ = { world, renderer, garden, pozhen, startMode, destroy };
+  return { world, renderer, pozhen, startMode, destroy };
 }
 
 if (typeof document !== 'undefined') {

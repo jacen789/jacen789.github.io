@@ -1,5 +1,5 @@
-import { syncHeroRecordBadge, syncProgress } from './portal-records.js?v=11';
-import { bindGameUpdates } from './portal-updates.js?v=11';
+import { syncHeroRecordBadge, syncProgress } from './portal-records.js?v=12';
+import { bindGameUpdates } from './portal-updates.js?v=12';
 
 const categories = { all: '全部作品', games: '游戏', tools: '工具', saved: '我的收藏' };
 const storageKey = 'jacen789.library';
@@ -27,7 +27,7 @@ async function showDetails(id) {
   if (id === 'issen') {
     syncHeroRecordBadge();
     const [{ initIssenHero }, { IssenWorld }, art] = await Promise.all([
-      import('./portal-issen-hero.js?v=11'),
+      import('./portal-issen-hero.js?v=12'),
       import('../games/issen/js/engine.js'),
       import('../games/issen/js/art.js'),
     ]);

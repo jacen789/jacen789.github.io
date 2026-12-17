@@ -4,13 +4,14 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#0c0d11" />
-  <title>一闪 · ISSEN — 月下点灯与瞬斩试炼</title>
-  <meta name="description" content="点一盏灯，让沿途的灯笼一起亮起。九庭解谜不限时，可悔步。也能在无尽试炼里按住放慢时间，松手一闪破阵。" />
+  <title>一闪 · 破阵 — 回合制剑道肉鸽</title>
+  <meta name="description" content="不限时、零手忙脚乱的回合制一闪破阵。横竖斜任一格斩穿敌阵，引爆火药灯樽与借刀杀人，三连斩免费再动，每阵三选一悟剑意。" />
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
-  <link rel="manifest" href="./manifest.webmanifest?v=7" />
+  <link rel="manifest" href="./manifest.webmanifest?v=8" />
   <link rel="preload" as="image" href="./court.webp" />
-  <link rel="stylesheet" href="./css/issen.css?v=7" />
-  <link rel="stylesheet" href="./css/lanterns.css?v=7" />
+  <link rel="stylesheet" href="./css/issen.css?v=8" />
+  <link rel="stylesheet" href="./css/lanterns.css?v=8" />
+  <link rel="stylesheet" href="./css/tactics.css?v=8" />
 </head>
 <body data-theme="ink" data-state="title">
   <canvas id="issen-canvas" tabindex="-1" aria-label="一闪 ISSEN 剑道竞技场画布"></canvas>
@@ -61,15 +62,74 @@
   </div>
   <section class="issen-overlay issen-overlay--stage" id="overlay-title" aria-label="开始游戏">
     <div class="title-stage">
-      <h1 class="game-title"><img src="./icons/issen.svg" alt="一闪"><span>ISSEN</span></h1>
-      <p class="title-pitch">点一盏灯，让沿途的灯笼一齐亮起。<br>不限时、可悔步，慢慢走过月下九庭与四季别院。</p>
+      <h1 class="game-title"><img src="./icons/issen.svg" alt="一闪"><span>ISSEN · 破阵</span></h1>
+      <p class="title-pitch">敌人静止等你落子。横竖斜一刀斩穿火药灯樽，<br>震退撞墙、借刀杀人，三连斩即可免费再动。</p>
       <div class="title-actions">
-        <button type="button" class="btn-brass" id="btn-lanterns">月下点灯</button>
-        <button type="button" class="btn-ink" id="btn-start-endless">无尽试炼</button>
-        <button type="button" class="btn-ink" id="btn-start-daily">每日一闪</button>
+        <button type="button" class="btn-brass" id="btn-start-pozhen">开始破阵</button>
+        <button type="button" class="btn-ink" id="btn-start-pozhen-daily">每日破阵</button>
       </div>
-      <label class="pace-setting" id="title-pace"><input type="checkbox"> 无尽试炼 · 让敌人慢一半</label>
-      <p class="title-record" id="title-best">试炼中点红圈出击，按住可放慢时间。</p>
+      <div class="title-classic-row" aria-label="经典模式">
+        <span class="title-classic-label">其他模式</span>
+        <button type="button" class="btn-link-quiet" id="btn-lanterns">月下点灯</button>
+        <button type="button" class="btn-link-quiet" id="btn-start-endless">无尽试炼</button>
+        <button type="button" class="btn-link-quiet" id="btn-start-daily">每日试炼</button>
+      </div>
+      <label class="pace-setting" id="title-pace" hidden><input type="checkbox"> 无尽试炼 · 让敌人慢一半</label>
+      <p class="title-record" id="title-best">零倒计时 · 悬停即看精确斩杀与连锁预览 · 每阵可免费回溯 1 次。</p>
+    </div>
+  </section>
+
+  <!-- Flagship Turn-Based Mode: 一闪 · 破阵 -->
+  <section id="pozhen" hidden aria-label="一闪破阵">
+    <header class="pz-top">
+      <div class="pz-seals" id="pz-seals" aria-label="朱印生命"></div>
+      <div class="pz-stat-group">
+        <span class="pz-wave" id="pz-wave">第 1 阵</span>
+        <strong class="pz-score" id="pz-score">0</strong>
+        <span class="pz-mode-tag" id="pz-mode-tag" hidden>每日</span>
+      </div>
+    </header>
+    <div class="pz-stage">
+      <canvas id="pz-canvas" aria-label="一闪破阵 7×5 庭院棋盘"></canvas>
+    </div>
+    <footer class="pz-dock">
+      <p class="pz-tip" id="pz-tip" role="status" aria-live="polite"></p>
+      <div class="pz-relics" id="pz-relics" hidden aria-label="已悟剑意"></div>
+      <div class="pz-controls">
+        <button type="button" class="pz-iai-btn" id="pz-iai" aria-pressed="false" title="满月居合：瞬跃至任意空格释放 3×3 范围斩 (Q / 空格)">
+          <span class="pz-iai-fill" id="pz-iai-fill" aria-hidden="true"></span>
+          <span class="pz-iai-label" id="pz-iai-label">满月居合 4/5</span>
+        </button>
+        <button type="button" class="btn-ink pz-sub-btn" id="pz-undo" title="每阵免费回溯上一步 (Z)" disabled>回溯 (Z)</button>
+        <button type="button" class="btn-ink pz-sub-btn" id="pz-restart" title="重新开始 (R)">重开</button>
+      </div>
+    </footer>
+
+    <div class="pz-modal" id="pz-draft" hidden role="dialog" aria-modal="true" aria-labelledby="pz-draft-title">
+      <div class="blessing-panel">
+        <p class="eyebrow" id="pz-draft-sub"></p>
+        <h2 id="pz-draft-title">破阵 · 悟一式剑意</h2>
+        <div class="blessing-grid" id="pz-draft-cards"></div>
+      </div>
+    </div>
+
+    <div class="pz-modal" id="pz-over" hidden role="dialog" aria-modal="true" aria-labelledby="pz-over-label">
+      <div class="modal-card gameover-card">
+        <p class="eyebrow" id="pz-over-label">一闪 · 破阵</p>
+        <div class="go-rank-seal" id="pz-over-rank">初刃见习</div>
+        <div class="go-score-big" id="pz-over-score">0</div>
+        <div class="go-new-best" id="pz-over-best" hidden>★ 新纪录达成</div>
+        <div class="go-stats">
+          <div><span>抵达阵势</span><strong id="pz-over-wave">第 1 阵</strong></div>
+          <div><span>累计斩敌</span><strong id="pz-over-kills">0</strong></div>
+          <div><span>单刀最高</span><strong id="pz-over-single">×0</strong></div>
+        </div>
+        <div class="modal-actions">
+          <button type="button" class="btn-brass" id="pz-over-retry">再来一局 (R)</button>
+          <button type="button" class="btn-ink" id="pz-over-daily">每日破阵</button>
+          <button type="button" class="btn-ink" id="pz-over-title">回到标题</button>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -182,6 +242,6 @@
     </div>
   </section>
 
-  <script type="module" src="./js/main.js?v=7"></script>
+  <script type="module" src="./js/main.js?v=8"></script>
 </body>
 </html>

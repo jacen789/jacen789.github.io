@@ -668,4 +668,103 @@ export class IssenAudio {
       osc.stop(now + 0.64);
     });
   }
+
+  playKegBoom(delaySec = 0) {
+    const ctx = this._ensure();
+    if (!ctx) return;
+    const at = ctx.currentTime + Math.max(0, delaySec);
+
+    const sub = ctx.createOscillator();
+    sub.type = 'sine';
+    sub.frequency.setValueAtTime(140, at);
+    sub.frequency.exponentialRampToValueAtTime(32, at + 0.36);
+    const sg = ctx.createGain();
+    sg.gain.setValueAtTime(0.0001, at);
+    sg.gain.exponentialRampToValueAtTime(0.38, at + 0.008);
+    sg.gain.exponentialRampToValueAtTime(0.0001, at + 0.42);
+    sub.connect(sg);
+    sg.connect(this.masterGain);
+    sub.onended = () => {
+      try { sub.disconnect(); sg.disconnect(); } catch { /* ignore */ }
+    };
+    sub.start(at);
+    sub.stop(at + 0.44);
+
+    if (this._noiseBuf) {
+      const n = ctx.createBufferSource();
+      n.buffer = this._noiseBuf;
+      const lp = ctx.createBiquadFilter();
+      lp.type = 'lowpass';
+      lp.frequency.setValueAtTime(1400, at);
+      lp.frequency.exponentialRampToValueAtTime(180, at + 0.28);
+      const ng = ctx.createGain();
+      ng.gain.setValueAtTime(0.0001, at);
+      ng.gain.exponentialRampToValueAtTime(0.32, at + 0.006);
+      ng.gain.exponentialRampToValueAtTime(0.0001, at + 0.3);
+      n.connect(lp);
+      lp.connect(ng);
+      ng.connect(this.masterGain);
+      n.onended = () => {
+        try { n.disconnect(); lp.disconnect(); ng.disconnect(); } catch { /* ignore */ }
+      };
+      n.start(at);
+      n.stop(at + 0.32);
+    }
+  }
+
+  playKnockback(delaySec = 0) {
+    const ctx = this._ensure();
+    if (!ctx) return;
+    const at = ctx.currentTime + Math.max(0, delaySec);
+    const osc = ctx.createOscillator();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(210, at);
+    osc.frequency.exponentialRampToValueAtTime(68, at + 0.11);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(0.24, at + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.13);
+    osc.connect(g);
+    g.connect(this.masterGain);
+    osc.onended = () => {
+      try { osc.disconnect(); g.disconnect(); } catch { /* ignore */ }
+    };
+    osc.start(at);
+    osc.stop(at + 0.14);
+  }
+
+  playBonusTurn() {
+    const ctx = this._ensure();
+    if (!ctx) return;
+    const now = ctx.currentTime + 0.05;
+    [4, 6, 7, 9].forEach((idx, i) => {
+      this._pluckKoto(ctx, PENTATONIC_HZ[idx], now + i * 0.048, 0.14, 0.9, 0.42);
+    });
+  }
+
+  playLightning(delaySec = 0) {
+    const ctx = this._ensure();
+    if (!ctx) return;
+    const at = ctx.currentTime + Math.max(0, delaySec);
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(1480, at);
+    osc.frequency.exponentialRampToValueAtTime(260, at + 0.12);
+    const bp = ctx.createBiquadFilter();
+    bp.type = 'bandpass';
+    bp.frequency.value = 1800;
+    bp.Q.value = 1.2;
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, at);
+    g.gain.exponentialRampToValueAtTime(0.18, at + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, at + 0.13);
+    osc.connect(bp);
+    bp.connect(g);
+    g.connect(this.masterGain);
+    osc.onended = () => {
+      try { osc.disconnect(); bp.disconnect(); g.disconnect(); } catch { /* ignore */ }
+    };
+    osc.start(at);
+    osc.stop(at + 0.14);
+  }
 }
