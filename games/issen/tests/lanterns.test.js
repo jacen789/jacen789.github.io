@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { COURTS, dailyCourt, LanternJourney, minimumSteps } from '../js/lanterns.js';
+import { COURTS, LanternJourney, SEASON_COURTS, dailyCourt, describeMove, minimumSteps } from '../js/lanterns.js';
 import { adjacentLamp } from '../js/lantern-input.js';
 import { getDailyDateKey } from '../js/constants.js';
 
@@ -119,4 +119,37 @@ test('invalid or partial local data cannot create an impossible court, route or 
   const restored = new LanternJourney({ index: 1, routes: [[3]], path: [1, 0, 5] });
   assert.deepEqual(restored.path, [1]);
   finish(restored);
+});
+
+test('all twelve seasonal courts have valid unique coordinates, verses, and balanced shortest paths', () => {
+  assert.equal(SEASON_COURTS.length, 12);
+  const game = new LanternJourney(null, SEASON_COURTS);
+  for (const [i, court] of SEASON_COURTS.entries()) {
+    assert.ok(court.season && court.mood && court.verse && court.clearVerse, court.name);
+    assert.equal(new Set(court.points.map(String)).size, court.points.length, court.name);
+    assert.ok(court.points.every(([x, y]) => x >= 0 && x <= 6 && y >= 0 && y <= 4), court.name);
+    assert.ok(game.open(i), court.name);
+    const par = minimumSteps(court);
+    assert.ok(par >= 2 && par <= 5, `${court.name} par=${par}`);
+    finish(game);
+  }
+  assert.ok(game.best.every(Boolean));
+});
+
+test('describeMove orders direct, bloom, and twin-pair ignitions monotonically matching preview', () => {
+  // Court 7 (落梅) has bloom: 6 and pair: [2, 5]
+  const court = COURTS[7];
+  const game = new LanternJourney();
+  for (let i = 0; i < 8; i++) { game.open(i); if (i < 7) finish(game); }
+  const plan = describeMove(court, 0, 0, 4);
+  const prev = game.preview(4).sort((a, b) => a - b);
+  assert.deepEqual(plan.ordered.map(e => e.id).sort((a, b) => a - b), prev);
+  for (let i = 1; i < plan.ordered.length; i++) {
+    assert.ok(plan.ordered[i].delayMs >= plan.ordered[i - 1].delayMs);
+  }
+  assert.ok(plan.pairArc && plan.pairArc.to === 5);
+
+  // Court 6 (花开) triggers bloom
+  const bloomPlan = describeMove(COURTS[6], 0, 0, 6);
+  assert.ok(bloomPlan.bloom && bloomPlan.bloomed.length >= 2);
 });

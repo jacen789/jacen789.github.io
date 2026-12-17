@@ -1,11 +1,103 @@
 import { ShutterAudio } from './shutter-audio.js';
-import { LOOKS, RATIOS, frameFor, encodePhoto } from './photo.js';
+import {
+  SAMPLE_EXIF,
+  formatAperture,
+  formatCameraTitle,
+  formatExifDate,
+  formatExposureLine,
+  formatFocal,
+  formatShutter,
+  parseExif,
+} from './exif.js';
+import {
+  CURVE_X,
+  DEFAULT_CURVE,
+  DEFAULT_GRADE,
+  EXPORT_FORMATS,
+  FRAMES,
+  GRIDS,
+  LOOKS,
+  RATIO_LABELS,
+  RATIOS,
+  buildToneCurveLut,
+  clampPan,
+  cloneGrade,
+  computeAutoGrade,
+  computeHistogram,
+  encodePhoto,
+  frameFor,
+  isDefaultGrade,
+  renderGradedCanvas,
+} from './photo.js';
+import { DarkroomPreview } from './gl-preview.js';
 
 export { computeCoverCrop, applyPixelLook } from './photo.js';
 
-const grids = ['off', 'thirds', 'cross'];
-const delays = [0, 3, 10];
-const byId = id => document.getElementById(id);
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const DELAYS = [0, 3, 10];
+const RECIPE_KEY = 'trueview_recipes_v1';
+const MUTE_KEY = 'trueview_muted';
+const MAX_ROLL = 12;
+const MAX_RECIPES = 8;
+
+const CURVE_PRESETS = Object.freeze({
+  linear: [0, 0.25, 0.5, 0.75, 1],
+  scurve: [0, 0.19, 0.5, 0.81, 1],
+  matte: [0.06, 0.24, 0.5, 0.78, 0.96],
+});
+
+const byId = (id) => document.getElementById(id);
+const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+
+function svgEl(tag, attrs = {}) {
+  const el = document.createElementNS(SVG_NS, tag);
+  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
+  return el;
+}
+
+function formatBytes(bytes) {
+  if (!bytes) return '';
+  if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
+  return Math.max(1, Math.round(bytes / 1024)) + ' KB';
+}
+
+function syncSlider(input, text) {
+  if (!input) return;
+  input.style?.setProperty?.('--attr-min', input.min || '0');
+  input.style?.setProperty?.('--attr-max', input.max || '100');
+  input.style?.setProperty?.('--control-value', input.value);
+  if (text !== undefined) input.setAttribute?.('aria-valuetext', text);
+}
+
+function installLightDismissFallback(dialog, signal) {
+  if (!dialog || typeof HTMLDialogElement === 'undefined' || 'closedBy' in HTMLDialogElement.prototype) return;
+  dialog.addEventListener('click', (event) => {
+    if (event.target !== dialog) return;
+    const rect = dialog.getBoundingClientRect();
+    const inside = rect.top <= event.clientY && event.clientY <= rect.bottom &&
+      rect.left <= event.clientX && event.clientX <= rect.right;
+    if (!inside) dialog.close();
+  }, { signal });
+}
+
+function loadRecipes() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(RECIPE_KEY));
+    if (!Array.isArray(raw)) return [];
+    return raw.slice(0, MAX_RECIPES).filter((r) => r && typeof r.name === 'string' && typeof r.lookId === 'string')
+      .map((r) => ({ name: r.name.slice(0, 18), lookId: r.lookId, grade: cloneGrade(r.grade) }));
+  } catch {
+    return [];
+  }
+}
+
+function saveRecipes(list) {
+  try {
+    localStorage.setItem(RECIPE_KEY, JSON.stringify(list.slice(0, MAX_RECIPES)));
+  } catch {
+    // ignore storage failures in private browsing
+  }
+}
 
 export function cameraMessage(error) {
   switch (error?.name) {
@@ -25,74 +117,722 @@ export class CameraApp {
     this.mirrorBtn = byId('mirror-btn');
     this.gridBtn = byId('btn-grid');
     this.lookBtn = byId('btn-look');
+    this.previewCanvas = byId('preview-canvas');
+    this.preview = this.previewCanvas ? new DarkroomPreview(this.previewCanvas) : null;
+
     this.facingMode = 'user';
+    this.deviceId = '';
     this.isMirrored = false;
-    this.gridIndex = this.lookIndex = this.ratioIndex = this.delayIndex = 0;
-    this.isRunning = this.isStarting = this.encoding = false;
+    this.flipY = false;
+    this.rotate90 = 0;
+    this.straightenDeg = 0;
+    this.zoom = 1;
+    this.panX = 0;
+    this.panY = 0;
+    this.swapRatio = false;
+
+    this.gridIndex = 0;
+    this.lookIndex = 0;
+    this.ratioIndex = 0;
+    this.delayIndex = 0;
+    this.frameId = 'none';
+    this.formatId = 'jpeg';
+    this.quality = 0.94;
+    this.caption = '';
+    this.grade = cloneGrade(DEFAULT_GRADE);
+    this.gradeHistory = [];
+    this.recipes = loadRecipes();
+
+    this.showHist = true;
+    this.zebra = false;
+    this.peaking = false;
+    this.compare = false;
+    this.splitPos = 0.5;
+    this.levelActive = false;
+    this.activeTab = 'film';
+    this.activeSubtab = 'light';
+    this.drawerOpen = false;
+    this.recipeDialogMode = 'save';
+
+    this.isRunning = false;
+    this.isStarting = false;
+    this.encoding = false;
     this.session = 0;
+    this.frameCounter = 1;
+    this.exif = null;
+    this.fileUrl = null;
+    this.isOwnedFileUrl = false;
+    this.reviewUrl = null;
+    this.reviewBlob = null;
+    this.reviewMeta = null;
+    this.roll = [];
+    this.lastHist = null;
+    this.lastHistAt = 0;
+    this.rafId = null;
+    this.dirty = false;
+    this.dragCurveIdx = -1;
+    this.filmThumbCanvases = new Map();
+    this.reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
     this.audio = new ShutterAudio();
+    try {
+      this.audio.setMuted(localStorage.getItem(MUTE_KEY) === 'true');
+    } catch { /* ignore */ }
     this.listeners = new AbortController();
+
+    this._buildStaticControls();
     this.bind();
     this.sync();
   }
 
+  _buildStaticControls() {
+    const filmGrid = byId('film-grid');
+    if (filmGrid) {
+      const nodes = LOOKS.map((look, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'film-card';
+        btn.setAttribute('role', 'radio');
+        btn.setAttribute('aria-checked', String(i === this.lookIndex));
+        btn.dataset.lookIndex = String(i);
+        btn.title = look.note;
+
+        const thumb = document.createElement('div');
+        thumb.className = 'film-thumb';
+        thumb.style.background = `linear-gradient(135deg, ${look.swatch[0]}, ${look.swatch[1]})`;
+        const c = document.createElement('canvas');
+        c.width = 96;
+        c.height = 72;
+        this.filmThumbCanvases.set(look.id, c);
+        const code = document.createElement('span');
+        code.className = 'film-code';
+        code.textContent = look.code;
+        thumb.append(c, code);
+
+        const name = document.createElement('span');
+        name.className = 'film-name';
+        name.textContent = look.label;
+        btn.append(thumb, name);
+        btn.addEventListener('click', () => {
+          this.lookIndex = i;
+          this.audio.playDetent();
+          this.dirty = true;
+          this.sync();
+        }, { signal: this.listeners.signal });
+        return btn;
+      });
+      filmGrid.replaceChildren(...nodes);
+    }
+
+    const ratioPills = byId('ratio-pills');
+    if (ratioPills) {
+      const nodes = RATIOS.map((_, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mini-btn';
+        btn.setAttribute('role', 'radio');
+        btn.dataset.ratioIndex = String(i);
+        btn.addEventListener('click', () => {
+          this.ratioIndex = i;
+          this.panX = this.panY = 0;
+          this.audio.playDetent();
+          this.dirty = true;
+          this.sync();
+        }, { signal: this.listeners.signal });
+        return btn;
+      });
+      ratioPills.replaceChildren(...nodes);
+    }
+
+    const gridPills = byId('grid-pills');
+    if (gridPills) {
+      const nodes = GRIDS.map((g, i) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mini-btn';
+        btn.setAttribute('role', 'radio');
+        btn.dataset.gridIndex = String(i);
+        btn.textContent = g.id === 'off' ? '关闭' : g.label;
+        btn.addEventListener('click', () => {
+          this.gridIndex = i;
+          this.audio.playDetent();
+          this.sync();
+        }, { signal: this.listeners.signal });
+        return btn;
+      });
+      gridPills.replaceChildren(...nodes);
+    }
+
+    const buildFrameButtons = (container, liveReencode) => {
+      if (!container) return;
+      const nodes = FRAMES.map((f) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mini-btn';
+        btn.setAttribute('role', liveReencode ? 'button' : 'radio');
+        btn.dataset.frameId = f.id;
+        btn.textContent = f.label;
+        btn.addEventListener('click', () => {
+          if (this.frameId === f.id) return;
+          this.frameId = f.id;
+          this.audio.playDetent();
+          this.sync();
+          if (liveReencode && this.reviewUrl && !this.encoding) this.reencodeReview();
+        }, { signal: this.listeners.signal });
+        return btn;
+      });
+      container.replaceChildren(...nodes);
+    };
+    buildFrameButtons(byId('frame-pills'), false);
+    buildFrameButtons(byId('review-frames'), true);
+
+    const formatPills = byId('format-pills');
+    if (formatPills) {
+      const nodes = EXPORT_FORMATS.map((fmt) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'mini-btn';
+        btn.setAttribute('role', 'radio');
+        btn.dataset.formatId = fmt.id;
+        btn.textContent = fmt.label;
+        btn.addEventListener('click', () => {
+          this.formatId = fmt.id;
+          this.audio.playDetent();
+          this.sync();
+        }, { signal: this.listeners.signal });
+        return btn;
+      });
+      formatPills.replaceChildren(...nodes);
+    }
+
+    this._renderRecipes();
+  }
+
   bind() {
-    const listen = (el, event, fn) => el?.addEventListener?.(event, fn, { signal: this.listeners.signal });
+    const signal = this.listeners.signal;
+    const listen = (el, event, fn, opts) => el?.addEventListener?.(event, fn, { ...opts, signal });
     const actions = {
-      'btn-idle-start': () => this.isStarting ? this.stopCamera() : this.startCamera(),
+      'btn-idle-start': () => (this.isStarting ? this.stopCamera() : this.startCamera()),
       'main-btn': () => this.shutter(),
       'btn-stop': () => this.stopCamera(),
       'btn-flip': () => this.flipCamera(),
       'btn-look': () => this.cycleLook(),
       'btn-grid': () => this.cycleGrid(),
       'mirror-btn': () => this.toggleMirror(),
-      ratio: () => { this.ratioIndex = (this.ratioIndex + 1) % RATIOS.length; this.sync(); },
-      timer: () => { this.delayIndex = (this.delayIndex + 1) % delays.length; this.sync(); },
+      ratio: () => {
+        this.ratioIndex = (this.ratioIndex + 1) % RATIOS.length;
+        this.panX = this.panY = 0;
+        this.audio.playDetent();
+        this.dirty = true;
+        this.sync();
+      },
+      timer: () => {
+        this.delayIndex = (this.delayIndex + 1) % DELAYS.length;
+        this.audio.playDetent();
+        this.sync();
+      },
       retake: () => this.resume(),
-      import: () => byId('file').click(),
+      import: () => byId('file')?.click(),
+      'btn-import-more': () => byId('file')?.click(),
+      'btn-sample': () => this.openSample(),
+      'btn-hist': () => { this.showHist = !this.showHist; this.dirty = true; this.sync(); },
+      'btn-zebra': () => { this.zebra = !this.zebra; this.dirty = true; this.sync(); this._scheduleLoop(); },
+      'btn-peaking': () => { this.peaking = !this.peaking; this.dirty = true; this.sync(); },
+      'btn-compare': () => { this.compare = !this.compare; this.dirty = true; this.sync(); },
+      'btn-level': () => this.toggleLevel(),
+      'btn-mute': () => {
+        this.audio.setMuted(!this.audio.muted);
+        try { localStorage.setItem(MUTE_KEY, String(this.audio.muted)); } catch { /* ignore */ }
+        this.sync();
+      },
+      'btn-drawer': () => { this.drawerOpen = !this.drawerOpen; this.sync(); },
+      'btn-panel-close': () => { this.drawerOpen = false; this.sync(); },
+      'btn-swap-ratio': () => {
+        if (!this.ratioIndex || RATIOS[this.ratioIndex] === 1) return;
+        this.swapRatio = !this.swapRatio;
+        this.panX = this.panY = 0;
+        this.audio.playDetent();
+        this.dirty = true;
+        this.sync();
+      },
+      'btn-rot-l': () => { this.rotate90 = (this.rotate90 + 270) % 360; this.panX = this.panY = 0; this.audio.playDetent(); this.dirty = true; this.sync(); },
+      'btn-rot-r': () => { this.rotate90 = (this.rotate90 + 90) % 360; this.panX = this.panY = 0; this.audio.playDetent(); this.dirty = true; this.sync(); },
+      'btn-flip-y': () => { this.flipY = !this.flipY; this.audio.playDetent(); this.dirty = true; this.sync(); },
+      'btn-reset-geo': () => this.resetGeometry(),
+      'btn-auto-tone': () => this.applyAutoTone(),
+      'btn-undo-grade': () => this.undoGrade(),
+      'btn-reset-grade': () => {
+        this._pushHistory();
+        this.grade = cloneGrade({ strength: this.grade.strength });
+        this.dirty = true;
+        this.sync();
+        this.toast('已还原调色参数');
+      },
+      'btn-save-recipe': () => this.openRecipeDialog('save'),
+      'btn-load-recipe': () => this.openRecipeDialog('import'),
+      'btn-share-recipe': () => this.copyRecipeCode(),
+      'recipe-confirm': () => this.confirmRecipeDialog(),
+      'btn-roll-toggle': () => this.openRollDialog(),
+      'copy-photo': () => this.copyReviewPhoto(),
+      'share-photo': () => this.shareReviewPhoto(),
+      'btn-torch': () => this.toggleTorch(),
     };
     for (const [id, action] of Object.entries(actions)) listen(byId(id), 'click', action);
-    listen(byId('file'), 'change', e => {
-      const file = e.target.files[0];
+
+    listen(byId('file'), 'change', (e) => {
+      const file = e.target.files?.[0];
       if (file) this.openFile(file);
       e.target.value = '';
     });
-    listen(this.video, 'resize', () => this.fit());
+
+    // Main panel tabs & tone subtabs
+    for (const tab of document.querySelectorAll?.('.panel-tabs [role="tab"]') || []) {
+      listen(tab, 'click', () => {
+        this.activeTab = tab.dataset.tab;
+        this.sync();
+        if (this.activeTab === 'tone') this.drawCurve();
+      });
+    }
+    for (const sub of document.querySelectorAll?.('.subtabs [role="tab"]') || []) {
+      listen(sub, 'click', () => {
+        this.activeSubtab = sub.dataset.subtab;
+        this.sync();
+      });
+    }
+    for (const btn of document.querySelectorAll?.('[data-curve]') || []) {
+      listen(btn, 'click', () => {
+        const preset = CURVE_PRESETS[btn.dataset.curve];
+        if (!preset) return;
+        this._pushHistory();
+        this.grade.curve = [...preset];
+        this.dirty = true;
+        this.drawCurve();
+        this.sync();
+      });
+    }
+
+    // Grade sliders
+    let historyPushedInDrag = false;
+    for (const input of document.querySelectorAll?.('input[data-grade]') || []) {
+      const key = input.dataset.grade;
+      const defaultVal = DEFAULT_GRADE[key];
+      listen(input, 'pointerdown', () => { historyPushedInDrag = false; });
+      listen(input, 'input', () => {
+        if (!historyPushedInDrag) {
+          this._pushHistory();
+          historyPushedInDrag = true;
+        }
+        this.grade[key] = Number(input.value);
+        this.dirty = true;
+        this._syncSliderOutputs();
+        this.renderPreview();
+      });
+      listen(input, 'change', () => {
+        historyPushedInDrag = false;
+        this.updateHistogram(true);
+      });
+      const label = input.previousElementSibling;
+      listen(label, 'dblclick', () => {
+        this._pushHistory();
+        this.grade[key] = defaultVal;
+        this.dirty = true;
+        this.sync();
+      });
+    }
+
+    // Geometry & export sliders
+    const bindSimpleSlider = (id, def, onVal) => {
+      const el = byId(id);
+      if (!el) return;
+      listen(el, 'input', () => onVal(Number(el.value)));
+      listen(el.previousElementSibling, 'dblclick', () => onVal(def));
+    };
+    bindSimpleSlider('sl-straighten', 0, (v) => {
+      this.straightenDeg = v;
+      this.dirty = true;
+      this.sync();
+    });
+    bindSimpleSlider('sl-zoom', 1, (v) => {
+      this.zoom = v;
+      this.dirty = true;
+      this.sync();
+    });
+    bindSimpleSlider('sl-quality', 94, (v) => {
+      this.quality = v / 100;
+      this.sync();
+    });
+    bindSimpleSlider('sl-hw-zoom', 1, (v) => this.applyTrackConstraint({ zoom: v }));
+    bindSimpleSlider('sl-hw-ev', 0, (v) => this.applyTrackConstraint({ exposureCompensation: v }));
+    bindSimpleSlider('sl-hw-iso', 100, (v) => this.applyTrackConstraint({ exposureMode: 'manual', iso: v }));
+
+    listen(byId('frame-caption'), 'input', (e) => {
+      this.caption = e.target.value;
+    });
+    listen(byId('camera-select'), 'change', async (e) => {
+      this.deviceId = e.target.value;
+      if (this.stream) {
+        this.stopCamera();
+        await this.startCamera(false);
+      }
+    });
+
+    this._bindStageInteractions(listen);
+    this._bindSplitHandle(listen);
+    this._bindCurveCanvas(listen);
+    installLightDismissFallback(byId('roll-dialog'), signal);
+    installLightDismissFallback(byId('recipe-dialog'), signal);
+
+    // Drag & drop and clipboard paste import
+    let dragDepth = 0;
+    const dropHint = byId('drop-hint');
+    listen(globalThis.window, 'dragenter', (e) => {
+      if (!e.dataTransfer?.types?.includes('Files')) return;
+      dragDepth++;
+      if (dropHint) dropHint.hidden = false;
+    });
+    listen(globalThis.window, 'dragover', (e) => {
+      if (e.dataTransfer?.types?.includes('Files')) e.preventDefault();
+    });
+    listen(globalThis.window, 'dragleave', () => {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (!dragDepth && dropHint) dropHint.hidden = true;
+    });
+    listen(globalThis.window, 'drop', (e) => {
+      dragDepth = 0;
+      if (dropHint) dropHint.hidden = true;
+      const file = e.dataTransfer?.files?.[0];
+      if (file && file.type.startsWith('image/')) {
+        e.preventDefault();
+        this.openFile(file);
+      }
+    });
+    listen(globalThis.window, 'paste', (e) => {
+      if (e.target?.closest?.('input,textarea')) return;
+      const item = [...(e.clipboardData?.items || [])].find((it) => it.type.startsWith('image/'));
+      const file = item?.getAsFile?.();
+      if (file) this.openFile(file);
+    });
+
+    listen(this.video, 'resize', () => { this.dirty = true; this.fit(); });
     if (byId('workspace') && typeof ResizeObserver !== 'undefined') {
-      this.resize = new ResizeObserver(() => this.fit());
+      this.resize = new ResizeObserver(() => { this.dirty = true; this.fit(); });
       this.resize.observe(byId('workspace'));
     }
-    listen(globalThis.window, 'keydown', event => {
+
+    listen(globalThis.window, 'keydown', (event) => {
       if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
+      if (event.target?.closest?.('input[type="text"],textarea,select')) return;
       const key = event.key.toLowerCase();
       if (key === 'escape') {
+        if (byId('roll-dialog')?.open || byId('recipe-dialog')?.open) return;
         if (this.timer) this.cancelTimer();
+        else if (this.drawerOpen) { this.drawerOpen = false; this.sync(); }
         else if (this.reviewUrl) this.resume();
         else this.stopCamera();
         return;
       }
       if (!this.isRunning || this.reviewUrl || this.encoding) return;
-      if (key === ' ' && !event.target.closest('button,a,input')) {
+      if (key === ' ' && !event.target?.closest?.('button,a,input')) {
         event.preventDefault();
         this.shutter();
       } else if (!this.timer) {
-        const action = { g: 'btn-grid', l: 'btn-look', m: 'mirror-btn', f: 'btn-flip' }[key];
-        if (action && !byId(action).hidden) actions[action]();
+        const map = {
+          g: 'btn-grid', l: 'btn-look', m: 'mirror-btn', f: 'btn-flip',
+          r: 'ratio', h: 'btn-hist', z: 'btn-zebra', p: 'btn-peaking',
+          c: 'btn-compare', '\\': 'btn-compare',
+        };
+        const id = map[key];
+        const el = id && byId(id);
+        if (id && (!el || !el.hidden)) actions[id]();
       }
     });
+
     listen(globalThis.document, 'visibilitychange', () => {
       if (document.hidden && (this.stream || this.isStarting)) this.disconnect();
+      else if (!document.hidden) this._scheduleLoop();
     });
-    listen(globalThis.window, 'pagehide', e => {
+    listen(globalThis.window, 'pagehide', (e) => {
       if (e.persisted) this.disconnect();
       else this.destroy();
     });
   }
 
+  _bindStageInteractions(listen) {
+    const stage = byId('stage');
+    if (!stage) return;
+    let pointerId = null;
+    let startX = 0;
+    let startY = 0;
+    let startPanX = 0;
+    let startPanY = 0;
+    let moved = false;
+
+    listen(stage, 'pointerdown', (e) => {
+      if (e.button !== 0 || this.reviewUrl || !this.isRunning) return;
+      if (e.target.closest?.('#split-handle')) return;
+      pointerId = e.pointerId;
+      startX = e.clientX;
+      startY = e.clientY;
+      startPanX = this.panX;
+      startPanY = this.panY;
+      moved = false;
+      stage.setPointerCapture?.(pointerId);
+      stage.classList.add('is-dragging');
+    });
+    listen(stage, 'pointermove', (e) => {
+      if (e.pointerId !== pointerId) return;
+      const dx = e.clientX - startX;
+      const dy = e.clientY - startY;
+      if (Math.hypot(dx, dy) > 4) moved = true;
+      if (!moved) return;
+      const rect = stage.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const { sw, sh } = this.crop;
+      const { effW, effH } = this.effectiveSourceSize;
+      const fit = clampPan(effW, effH, sw, sh, this.straightenDeg, this.zoom, startPanX, startPanY);
+      const sx = (sw / rect.width) * fit.totalScale * (this.isMirrored ? -1 : 1);
+      const sy = (sh / rect.height) * fit.totalScale * (this.flipY ? -1 : 1);
+      const clamped = clampPan(effW, effH, sw, sh, this.straightenDeg, this.zoom, startPanX - dx * sx, startPanY - dy * sy);
+      this.panX = clamped.panX;
+      this.panY = clamped.panY;
+      this.dirty = true;
+      this.renderPreview();
+    });
+    const finish = (e) => {
+      if (e.pointerId !== pointerId) return;
+      stage.releasePointerCapture?.(pointerId);
+      stage.classList.remove('is-dragging');
+      pointerId = null;
+      if (!moved && this.stream) {
+        this._tapFocus(e, stage);
+      }
+    };
+    listen(stage, 'pointerup', finish);
+    listen(stage, 'pointercancel', finish);
+    listen(stage, 'dblclick', () => {
+      if (this.reviewUrl || !this.isRunning) return;
+      this.panX = this.panY = 0;
+      this.zoom = 1;
+      this.dirty = true;
+      this.sync();
+      this.toast('构图已居中复位');
+    });
+    listen(stage, 'wheel', (e) => {
+      if (this.reviewUrl || !this.isRunning) return;
+      e.preventDefault();
+      const next = clamp(this.zoom * (e.deltaY < 0 ? 1.08 : 0.92), 1, 3);
+      if (Math.abs(next - this.zoom) > 0.002) {
+        this.zoom = Math.round(next * 50) / 50;
+        this.dirty = true;
+        this.sync();
+      }
+    }, { passive: false });
+  }
+
+  _tapFocus(e, stage) {
+    const rect = stage.getBoundingClientRect();
+    const nx = clamp((e.clientX - rect.left) / rect.width, 0.05, 0.95);
+    const ny = clamp((e.clientY - rect.top) / rect.height, 0.05, 0.95);
+    const reticle = byId('focus-reticle');
+    if (reticle) {
+      reticle.style.left = nx * 100 + '%';
+      reticle.style.top = ny * 100 + '%';
+      reticle.hidden = false;
+      reticle.animate?.([
+        { transform: 'translate(-50%, -50%) scale(1.38)', opacity: 0.4 },
+        { transform: 'translate(-50%, -50%) scale(1)', opacity: 1 },
+      ], { duration: 180, easing: 'ease-out' });
+      clearTimeout(this.focusTimer);
+      this.focusTimer = setTimeout(() => { reticle.hidden = true; }, 1100);
+    }
+    this.applyTrackConstraint({ pointsOfInterest: [{ x: nx, y: ny }] });
+  }
+
+  _bindSplitHandle(listen) {
+    const handle = byId('split-handle');
+    const stage = byId('stage');
+    if (!handle || !stage) return;
+    let dragging = null;
+    const setPos = (clientX) => {
+      const rect = stage.getBoundingClientRect();
+      if (!rect.width) return;
+      this.splitPos = clamp((clientX - rect.left) / rect.width, 0.05, 0.95);
+      handle.style.left = this.splitPos * 100 + '%';
+      handle.setAttribute('aria-valuenow', String(Math.round(this.splitPos * 100)));
+      this.dirty = true;
+      this.renderPreview();
+    };
+    listen(handle, 'pointerdown', (e) => {
+      e.stopPropagation();
+      dragging = e.pointerId;
+      handle.setPointerCapture?.(dragging);
+    });
+    listen(handle, 'pointermove', (e) => {
+      if (e.pointerId === dragging) setPos(e.clientX);
+    });
+    const end = (e) => {
+      if (e.pointerId !== dragging) return;
+      handle.releasePointerCapture?.(dragging);
+      dragging = null;
+    };
+    listen(handle, 'pointerup', end);
+    listen(handle, 'pointercancel', end);
+    listen(handle, 'keydown', (e) => {
+      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+        e.preventDefault();
+        this.splitPos = clamp(this.splitPos + (e.key === 'ArrowRight' ? 0.04 : -0.04), 0.05, 0.95);
+        handle.style.left = this.splitPos * 100 + '%';
+        handle.setAttribute('aria-valuenow', String(Math.round(this.splitPos * 100)));
+        this.dirty = true;
+        this.renderPreview();
+      }
+    });
+  }
+
+  _bindCurveCanvas(listen) {
+    const canvas = byId('curve-canvas');
+    if (!canvas) return;
+    const pad = 10;
+    const coords = (e) => {
+      const r = canvas.getBoundingClientRect();
+      return {
+        nx: clamp((e.clientX - r.left - pad) / Math.max(1, r.width - pad * 2), 0, 1),
+        ny: clamp(1 - (e.clientY - r.top - pad) / Math.max(1, r.height - pad * 2), 0, 1),
+      };
+    };
+    listen(canvas, 'pointerdown', (e) => {
+      const { nx } = coords(e);
+      let best = 0;
+      let bestD = Infinity;
+      for (let i = 0; i < 5; i++) {
+        const d = Math.abs(CURVE_X[i] - nx);
+        if (d < bestD) { bestD = d; best = i; }
+      }
+      this.dragCurveIdx = best;
+      this._pushHistory();
+      canvas.setPointerCapture?.(e.pointerId);
+      const { ny } = coords(e);
+      this.grade.curve[best] = Math.round(ny * 100) / 100;
+      this.dirty = true;
+      this.drawCurve();
+      this.renderPreview();
+    });
+    listen(canvas, 'pointermove', (e) => {
+      if (this.dragCurveIdx < 0) return;
+      const { ny } = coords(e);
+      this.grade.curve[this.dragCurveIdx] = Math.round(ny * 100) / 100;
+      this.dirty = true;
+      this.drawCurve();
+      this.renderPreview();
+    });
+    const end = (e) => {
+      if (this.dragCurveIdx < 0) return;
+      canvas.releasePointerCapture?.(e.pointerId);
+      this.dragCurveIdx = -1;
+      this.updateHistogram(true);
+    };
+    listen(canvas, 'pointerup', end);
+    listen(canvas, 'pointercancel', end);
+    listen(canvas, 'dblclick', () => {
+      this._pushHistory();
+      this.grade.curve = [...DEFAULT_CURVE];
+      this.dirty = true;
+      this.drawCurve();
+      this.renderPreview();
+      this.updateHistogram(true);
+    });
+  }
+
+  _pushHistory() {
+    this.gradeHistory.push({ lookIndex: this.lookIndex, grade: cloneGrade(this.grade) });
+    if (this.gradeHistory.length > 20) this.gradeHistory.shift();
+    const undoBtn = byId('btn-undo-grade');
+    if (undoBtn) undoBtn.disabled = !this.gradeHistory.length;
+  }
+
+  undoGrade() {
+    const prev = this.gradeHistory.pop();
+    if (!prev) return;
+    this.lookIndex = prev.lookIndex;
+    this.grade = cloneGrade(prev.grade);
+    this.dirty = true;
+    this.sync();
+  }
+
+  applyAutoTone() {
+    const src = this.activeSource;
+    if (!src || !this.isRunning) return;
+    const raw = this._sampleSourceHistogram(src, true);
+    if (!raw) return;
+    this._pushHistory();
+    this.grade = computeAutoGrade(raw, this.grade.strength);
+    this.dirty = true;
+    this.sync();
+    this.toast('已根据画面光影自动平衡');
+  }
+
+  resetGeometry() {
+    this.rotate90 = 0;
+    this.straightenDeg = 0;
+    this.zoom = 1;
+    this.panX = 0;
+    this.panY = 0;
+    this.isMirrored = false;
+    this.flipY = false;
+    this.swapRatio = false;
+    this.dirty = true;
+    this.sync();
+  }
+
+  async toggleLevel() {
+    if (this.levelActive) {
+      this.levelActive = false;
+      this._stopLevel();
+      this.sync();
+      return;
+    }
+    if (typeof DeviceOrientationEvent === 'undefined') {
+      this.toast('当前设备不支持电子水平仪');
+      return;
+    }
+    if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+      try {
+        const res = await DeviceOrientationEvent.requestPermission();
+        if (res !== 'granted') {
+          this.toast('未授予方向传感器权限');
+          return;
+        }
+      } catch {
+        this.toast('无法启用电子水平仪');
+        return;
+      }
+    }
+    this.levelActive = true;
+    this._onOrient = (ev) => {
+      const tilt = Number.isFinite(ev.gamma) ? ev.gamma : 0;
+      const el = byId('level-indicator');
+      if (!el) return;
+      const clamped = clamp(tilt, -45, 45);
+      el.firstElementChild.style.transform = `rotate(${-clamped.toFixed(1)}deg)`;
+      const isLevel = Math.abs(clamped) <= 0.9;
+      el.classList.toggle('is-level', isLevel);
+      el.lastElementChild.textContent = isLevel ? '0.0°' : `${clamped > 0 ? '+' : ''}${clamped.toFixed(1)}°`;
+    };
+    window.addEventListener('deviceorientation', this._onOrient);
+    this.sync();
+  }
+
+  _stopLevel() {
+    if (this._onOrient) {
+      window.removeEventListener('deviceorientation', this._onOrient);
+      this._onOrient = null;
+    }
+  }
+
   async startCamera(switching = false) {
     if (this.isRunning || this.isStarting) return;
     if (!navigator.mediaDevices?.getUserMedia) {
-      this.status('请用支持摄像头的浏览器通过 HTTPS 打开，或导入照片。');
+      this.status('请用支持摄像头的浏览器通过 HTTPS 打开，或导入照片 / 试调样片。');
       return;
     }
     const session = ++this.session;
@@ -100,20 +840,29 @@ export class CameraApp {
     this.status('请允许浏览器访问摄像头。');
     this.sync();
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          width: { ideal: 1920 }, height: { ideal: 1080 },
-          facingMode: switching ? { exact: this.facingMode } : { ideal: this.facingMode },
-        },
-        audio: false,
-      });
+      const videoConstraint = {
+        width: { ideal: 1920 },
+        height: { ideal: 1080 },
+      };
+      if (this.deviceId && !switching) {
+        videoConstraint.deviceId = { exact: this.deviceId };
+      } else {
+        videoConstraint.facingMode = switching ? { exact: this.facingMode } : { ideal: this.facingMode };
+      }
+      const stream = await navigator.mediaDevices.getUserMedia({ video: videoConstraint, audio: false });
       if (session !== this.session) {
-        stream.getTracks().forEach(track => track.stop());
+        stream.getTracks().forEach((track) => track.stop());
         return;
       }
       this.stream = stream;
       const track = stream.getTracks()[0];
       this.facingMode = track.getSettings?.().facingMode || this.facingMode;
+      this.deviceId = track.getSettings?.().deviceId || '';
+      this.exif = {
+        make: 'TRUEVIEW',
+        model: this.facingMode === 'environment' ? 'REAR LENS' : 'FRONT LENS',
+        dateTime: new Date().toISOString().replace('T', ' ').replace(/-/g, ':').slice(0, 19),
+      };
       track.onended = () => {
         if (session !== this.session) return;
         this.disconnect();
@@ -131,7 +880,11 @@ export class CameraApp {
           this.isStarting = false;
           this.isRunning = true;
           this.status('');
+          this._inspectHardwareCapabilities(track);
+          this.dirty = true;
           this.sync();
+          this.refreshFilmThumbnails();
+          this._scheduleLoop();
           if (this.singleCamera) this.toast('仅检测到一个可用镜头');
           this.singleCamera = false;
         } catch (error) {
@@ -141,6 +894,7 @@ export class CameraApp {
       this.video.srcObject = stream;
     } catch (error) {
       if (session !== this.session) return;
+      this.deviceId = '';
       this.handleError(error);
       if (switching && error.name === 'OverconstrainedError') {
         this.facingMode = this.facingMode === 'user' ? 'environment' : 'user';
@@ -150,26 +904,169 @@ export class CameraApp {
     }
   }
 
+  async _inspectHardwareCapabilities(track) {
+    const caps = track?.getCapabilities?.() || {};
+    const settings = track?.getSettings?.() || {};
+    let hasAny = false;
+    const setupRange = (rowId, slId, valId, range, current, fmt) => {
+      const row = byId(rowId);
+      const sl = byId(slId);
+      if (!row || !sl) return;
+      if (range && Number.isFinite(range.min) && Number.isFinite(range.max) && range.max > range.min) {
+        row.hidden = false;
+        sl.min = String(range.min);
+        sl.max = String(range.max);
+        sl.step = String(range.step || (range.max - range.min) / 20);
+        sl.value = String(Number.isFinite(current) ? current : range.min);
+        const text = fmt(Number(sl.value));
+        const out = byId(valId);
+        if (out) out.textContent = text;
+        syncSlider(sl, text);
+        hasAny = true;
+      } else {
+        row.hidden = true;
+      }
+    };
+    setupRange('hw-zoom-row', 'sl-hw-zoom', 'val-hw-zoom', caps.zoom, settings.zoom, (v) => v.toFixed(1) + '×');
+    setupRange('hw-ev-row', 'sl-hw-ev', 'val-hw-ev', caps.exposureCompensation, settings.exposureCompensation, (v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)} EV`);
+    setupRange('hw-iso-row', 'sl-hw-iso', 'val-hw-iso', caps.iso, settings.iso, (v) => String(Math.round(v)));
+
+    const torchBtn = byId('btn-torch');
+    if (torchBtn) {
+      torchBtn.hidden = !caps.torch;
+      torchBtn.setAttribute('aria-pressed', 'false');
+      torchBtn.textContent = '补光灯：关';
+      if (caps.torch) hasAny = true;
+    }
+
+    const selectRow = byId('camera-select-row');
+    const select = byId('camera-select');
+    if (selectRow && select && navigator.mediaDevices?.enumerateDevices) {
+      try {
+        const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+        if (cams.length >= 2) {
+          const opts = cams.map((cam, idx) => {
+            const o = document.createElement('option');
+            o.value = cam.deviceId;
+            o.textContent = cam.label || `镜头 ${idx + 1}`;
+            if (cam.deviceId === this.deviceId) o.selected = true;
+            return o;
+          });
+          select.replaceChildren(...opts);
+          selectRow.hidden = false;
+          hasAny = true;
+        } else {
+          selectRow.hidden = true;
+        }
+      } catch {
+        selectRow.hidden = true;
+      }
+    }
+
+    const lensTab = byId('tab-lens');
+    if (lensTab) lensTab.hidden = !hasAny;
+    if (!hasAny && this.activeTab === 'lens') {
+      this.activeTab = 'film';
+      this.sync();
+    }
+  }
+
+  async applyTrackConstraint(advanced) {
+    const track = this.stream?.getTracks?.()[0];
+    if (!track?.applyConstraints) return;
+    try {
+      await track.applyConstraints({ advanced: [advanced] });
+      const s = track.getSettings?.() || {};
+      if ('zoom' in advanced && byId('val-hw-zoom')) {
+        const t = (s.zoom ?? advanced.zoom).toFixed(1) + '×';
+        byId('val-hw-zoom').textContent = t;
+        syncSlider(byId('sl-hw-zoom'), t);
+      }
+      if ('exposureCompensation' in advanced && byId('val-hw-ev')) {
+        const v = s.exposureCompensation ?? advanced.exposureCompensation;
+        const t = `${v >= 0 ? '+' : ''}${v.toFixed(1)} EV`;
+        byId('val-hw-ev').textContent = t;
+        syncSlider(byId('sl-hw-ev'), t);
+      }
+      if ('iso' in advanced && byId('val-hw-iso')) {
+        const t = String(Math.round(s.iso ?? advanced.iso));
+        byId('val-hw-iso').textContent = t;
+        syncSlider(byId('sl-hw-iso'), t);
+      }
+    } catch {
+      // Silently ignore unsupported constraint combinations
+    }
+  }
+
+  async toggleTorch() {
+    const btn = byId('btn-torch');
+    if (!btn || btn.hidden) return;
+    const next = btn.getAttribute('aria-pressed') !== 'true';
+    await this.applyTrackConstraint({ torch: next });
+    btn.setAttribute('aria-pressed', String(next));
+    btn.textContent = next ? '补光灯：开' : '补光灯：关';
+  }
+
+  async openSample() {
+    this.stopCamera();
+    const session = this.session;
+    const url = new URL('../sample.webp', import.meta.url).href;
+    this.fileUrl = url;
+    this.isOwnedFileUrl = false;
+    this.exif = { ...SAMPLE_EXIF };
+    this.image.src = url;
+    try {
+      await this.image.decode();
+      if (session !== this.session) return;
+      this.resetGeometry();
+      this.isRunning = true;
+      this.preview?.invalidateSource();
+      this.dirty = true;
+      this.sync();
+      this.refreshFilmThumbnails();
+      this.updateHistogram(true);
+      this.toast('已载入 Kyoto 黄昏样片，试试切换胶片与曲线');
+    } catch {
+      if (session !== this.session) return;
+      this.stopCamera();
+      this.status('无法载入样片，请导入本地照片。');
+    }
+  }
+
   async openFile(file) {
     this.stopCamera();
     const session = this.session;
     const url = URL.createObjectURL(file);
     this.fileUrl = url;
+    this.isOwnedFileUrl = true;
+    this.exif = null;
+    if (typeof file.slice === 'function') {
+      try {
+        const buf = await file.slice(0, 196608).arrayBuffer();
+        if (session === this.session) this.exif = parseExif(buf);
+      } catch { /* ignore EXIF read failure */ }
+    }
     this.image.src = url;
     try {
       await this.image.decode();
       if (session !== this.session) return;
+      this.resetGeometry();
       this.isRunning = true;
+      this.preview?.invalidateSource();
+      this.dirty = true;
       this.sync();
+      this.refreshFilmThumbnails();
+      this.updateHistogram(true);
     } catch {
       if (session !== this.session) return;
       this.stopCamera();
-      this.status('无法读取这张图片，请尝试 JPEG 或 PNG 文件。');
+      this.status('无法读取这张图片，请尝试 JPEG、PNG 或 WebP 文件。');
     }
   }
 
   disconnect() {
     this.cancelTimer();
+    this._stopLoop();
     if (this.fileUrl) return;
     this.session++;
     this.isStarting = this.isRunning = this.encoding = false;
@@ -178,8 +1075,13 @@ export class CameraApp {
       track.stop();
     }
     this.stream = null;
-    this.video.onloadedmetadata = this.video.onerror = null;
-    this.video.srcObject = null;
+    if (this.video) {
+      this.video.onloadedmetadata = this.video.onerror = null;
+      this.video.srcObject = null;
+    }
+    const lensTab = byId('tab-lens');
+    if (lensTab) lensTab.hidden = true;
+    if (this.activeTab === 'lens') this.activeTab = 'film';
     this.status('');
     this.sync();
   }
@@ -187,16 +1089,21 @@ export class CameraApp {
   stopCamera() {
     this.releaseReview();
     if (this.fileUrl) {
-      URL.revokeObjectURL(this.fileUrl);
-      this.image.removeAttribute('src');
+      if (this.isOwnedFileUrl) URL.revokeObjectURL(this.fileUrl);
+      this.image?.removeAttribute('src');
       this.fileUrl = null;
+      this.isOwnedFileUrl = false;
     }
+    this.exif = null;
+    this.drawerOpen = false;
+    this.compare = false;
     this.disconnect();
   }
 
   async flipCamera() {
     if (!this.stream || this.reviewUrl) return;
     this.facingMode = this.facingMode === 'user' ? 'environment' : 'user';
+    this.deviceId = '';
     this.stopCamera();
     await this.startCamera(true);
   }
@@ -209,52 +1116,441 @@ export class CameraApp {
   toggleMirror() {
     if (!this.isRunning) return;
     this.isMirrored = !this.isMirrored;
+    this.audio.playDetent();
+    this.dirty = true;
     this.sync();
   }
 
   cycleLook() {
     this.lookIndex = (this.lookIndex + 1) % LOOKS.length;
+    this.audio.playDetent();
+    this.dirty = true;
     this.sync();
   }
 
   cycleGrid() {
-    this.gridIndex = (this.gridIndex + 1) % grids.length;
+    this.gridIndex = (this.gridIndex + 1) % GRIDS.length;
+    this.audio.playDetent();
     this.sync();
   }
 
+  get activeSource() {
+    return this.fileUrl ? this.image : this.video;
+  }
+
+  get effectiveSourceSize() {
+    const src = this.activeSource;
+    const rawW = src ? (this.fileUrl ? src.naturalWidth : src.videoWidth) || 0 : 0;
+    const rawH = src ? (this.fileUrl ? src.naturalHeight : src.videoHeight) || 0 : 0;
+    const turns = ((Math.round(this.rotate90 / 90) % 4) + 4) % 4;
+    return turns % 2 ? { effW: rawH, effH: rawW } : { effW: rawW, effH: rawH };
+  }
+
   get crop() {
-    if (this.reviewUrl) return this.reviewCrop;
-    const width = this.fileUrl ? this.image.naturalWidth : this.video.videoWidth;
-    const height = this.fileUrl ? this.image.naturalHeight : this.video.videoHeight;
-    return frameFor(width, height, this.ratioIndex);
+    if (this.reviewUrl && this.reviewCrop) return this.reviewCrop;
+    const { effW, effH } = this.effectiveSourceSize;
+    return frameFor(effW, effH, this.ratioIndex, this.swapRatio);
   }
 
   fit() {
     const workspace = byId('workspace');
-    if (!workspace || workspace.hidden) return;
-    const { sw, sh } = this.crop;
-    if (!sw || !sh) return;
-    const scale = Math.min(workspace.clientWidth / sw, workspace.clientHeight / sh);
     const stage = byId('stage');
-    stage.style.width = sw * scale + 'px';
-    stage.style.height = sh * scale + 'px';
-    byId('dimensions').textContent = sw + ' × ' + sh;
-    byId('result-size').textContent = 'JPEG · ' + sw + ' × ' + sh;
+    if (!workspace || !stage || byId('studio-shell')?.hidden) return;
+    const pad = 20;
+    const availW = Math.max(80, workspace.clientWidth - pad);
+    const availH = Math.max(80, workspace.clientHeight - pad);
+
+    let w = 0;
+    let h = 0;
+    if (this.reviewUrl && this.reviewMeta?.width && this.reviewMeta?.height) {
+      w = this.reviewMeta.width;
+      h = this.reviewMeta.height;
+    } else {
+      const c = this.crop;
+      w = c.sw;
+      h = c.sh;
+    }
+    if (!w || !h) return;
+    const scale = Math.min(availW / w, availH / h);
+    const dw = Math.max(40, Math.round(w * scale));
+    const dh = Math.max(40, Math.round(h * scale));
+    stage.style.width = dw + 'px';
+    stage.style.height = dh + 'px';
+    this._stageW = dw;
+    this._stageH = dh;
+
+    const dims = byId('dimensions');
+    if (dims) dims.textContent = `${this.crop.sw} × ${this.crop.sh}`;
+    this._drawGridOverlay(dw, dh);
+    if (!this.reviewUrl) this.renderPreview();
+  }
+
+  _drawGridOverlay(w, h) {
+    const svg = byId('grid-overlay');
+    if (!svg) return;
+    const mode = this.reviewUrl ? 'off' : GRIDS[this.gridIndex].id;
+    svg.dataset.mode = mode;
+    if (mode === 'off') {
+      svg.replaceChildren();
+      return;
+    }
+    svg.setAttribute('viewBox', `0 0 ${w} ${h}`);
+    const nodes = [];
+    const line = (x1, y1, x2, y2, cls = '') => {
+      const el = svgEl('line', { x1: x1.toFixed(1), y1: y1.toFixed(1), x2: x2.toFixed(1), y2: y2.toFixed(1) });
+      if (cls) el.setAttribute('class', cls);
+      nodes.push(el);
+    };
+
+    if (mode === 'thirds') {
+      line(w / 3, 0, w / 3, h);
+      line((2 * w) / 3, 0, (2 * w) / 3, h);
+      line(0, h / 3, w, h / 3);
+      line(0, (2 * h) / 3, w, (2 * h) / 3);
+    } else if (mode === 'cross') {
+      line(w / 2, h * 0.14, w / 2, h * 0.86);
+      line(w * 0.14, h / 2, w * 0.86, h / 2);
+      const c = svgEl('circle', { cx: (w / 2).toFixed(1), cy: (h / 2).toFixed(1), r: Math.max(8, Math.min(w, h) * 0.035).toFixed(1), class: 'guide-accent' });
+      c.setAttribute('fill', 'none');
+      c.setAttribute('stroke', 'rgba(240,192,112,0.72)');
+      nodes.push(c);
+    } else if (mode === 'golden') {
+      const phi = 0.381966;
+      line(w * phi, 0, w * phi, h, 'guide-accent');
+      line(w * (1 - phi), 0, w * (1 - phi), h, 'guide-accent');
+      line(0, h * phi, w, h * phi, 'guide-accent');
+      line(0, h * (1 - phi), w, h * (1 - phi), 'guide-accent');
+    } else if (mode === 'spiral') {
+      let x = 0, y = 0, rw = w, rh = h;
+      let d = `M 0 ${h.toFixed(1)}`;
+      for (let i = 0; i < 6; i++) {
+        const dir = i % 4;
+        if (dir === 0) {
+          const s = rw * 0.618;
+          d += ` Q ${x.toFixed(1)} ${y.toFixed(1)} ${(x + s).toFixed(1)} ${y.toFixed(1)}`;
+          line(x + s, y, x + s, y + rh);
+          x += s; rw -= s;
+        } else if (dir === 1) {
+          const s = rh * 0.618;
+          d += ` Q ${(x + rw).toFixed(1)} ${y.toFixed(1)} ${(x + rw).toFixed(1)} ${(y + s).toFixed(1)}`;
+          line(x, y + s, x + rw, y + s);
+          y += s; rh -= s;
+        } else if (dir === 2) {
+          const s = rw * 0.618;
+          d += ` Q ${(x + rw).toFixed(1)} ${(y + rh).toFixed(1)} ${(x + rw - s).toFixed(1)} ${(y + rh).toFixed(1)}`;
+          line(x + rw - s, y, x + rw - s, y + rh);
+          rw -= s;
+        } else {
+          const s = rh * 0.618;
+          d += ` Q ${x.toFixed(1)} ${(y + rh).toFixed(1)} ${x.toFixed(1)} ${(y + rh - s).toFixed(1)}`;
+          line(x, y + rh - s, x + rw, y + rh - s);
+          rh -= s;
+        }
+      }
+      nodes.push(svgEl('path', { d, class: 'guide-accent' }));
+    } else if (mode === 'diagonal') {
+      line(0, 0, w, h);
+      line(w, 0, 0, h);
+      const sq = Math.min(w, h);
+      line(0, 0, sq, sq, 'guide-accent');
+      line(w, 0, w - sq, sq, 'guide-accent');
+      line(0, h, sq, h - sq, 'guide-accent');
+      line(w, h, w - sq, h - sq, 'guide-accent');
+    } else if (mode === 'cinema') {
+      const target = 2.39;
+      if (w / h > target) {
+        const bw = (w - h * target) * 0.5;
+        nodes.push(svgEl('rect', { x: 0, y: 0, width: bw, height: h, class: 'guide-mask' }));
+        nodes.push(svgEl('rect', { x: w - bw, y: 0, width: bw, height: h, class: 'guide-mask' }));
+        line(bw, 0, bw, h, 'guide-accent');
+        line(w - bw, 0, w - bw, h, 'guide-accent');
+      } else {
+        const bh = (h - w / target) * 0.5;
+        nodes.push(svgEl('rect', { x: 0, y: 0, width: w, height: bh, class: 'guide-mask' }));
+        nodes.push(svgEl('rect', { x: 0, y: h - bh, width: w, height: bh, class: 'guide-mask' }));
+        line(0, bh, w, bh, 'guide-accent');
+        line(0, h - bh, w, h - bh, 'guide-accent');
+      }
+    }
+    svg.replaceChildren(...nodes);
+  }
+
+  renderPreview(now = 0) {
+    if (!this.preview || !this.isRunning || this.reviewUrl) return;
+    const src = this.activeSource;
+    const crop = this.crop;
+    if (!src || !crop.sw || !crop.sh) return;
+    const look = LOOKS[this.lookIndex];
+    this.preview.render(src, {
+      crop,
+      mirrored: this.isMirrored,
+      flipY: this.flipY,
+      rotate90: this.rotate90,
+      straightenDeg: this.straightenDeg,
+      zoom: this.zoom,
+      panX: this.panX,
+      panY: this.panY,
+      lookId: look.id,
+      grade: this.grade,
+      splitX: this.compare ? this.splitPos : -1,
+      zebra: this.zebra,
+      peaking: this.peaking,
+      time: this.reduceMotion ? 0 : now * 0.001,
+      isVideo: Boolean(this.stream),
+      displayW: this._stageW || 640,
+      displayH: this._stageH || 480,
+    });
+    this.dirty = false;
+  }
+
+  _needsLoop() {
+    if (!this.preview || typeof requestAnimationFrame !== 'function') return false;
+    if (!this.isRunning || this.reviewUrl || document.hidden) return false;
+    return Boolean(this.stream || (this.zebra && !this.reduceMotion));
+  }
+
+  _scheduleLoop() {
+    if (!this._needsLoop()) {
+      this._stopLoop();
+      return;
+    }
+    if (this.rafId !== null) return;
+    const step = (now) => {
+      this.rafId = null;
+      if (!this._needsLoop()) return;
+      this.renderPreview(now);
+      if (this.stream && this.showHist && now - this.lastHistAt > 180) {
+        this.lastHistAt = now;
+        this.updateHistogram(false);
+      }
+      this.rafId = requestAnimationFrame(step);
+    };
+    this.rafId = requestAnimationFrame(step);
+  }
+
+  _stopLoop() {
+    if (this.rafId !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.rafId);
+    }
+    this.rafId = null;
+  }
+
+  _sampleSourceHistogram(src, rawOnly = false) {
+    const crop = this.crop;
+    if (!src || !crop.sw || !crop.sh) return null;
+    const sample = renderGradedCanvas(
+      src,
+      crop,
+      this.isMirrored,
+      rawOnly ? 'natural' : LOOKS[this.lookIndex].id,
+      {
+        grade: rawOnly ? DEFAULT_GRADE : this.grade,
+        flipY: this.flipY,
+        rotate90: this.rotate90,
+        straightenDeg: this.straightenDeg,
+        zoom: this.zoom,
+        panX: this.panX,
+        panY: this.panY,
+        maxEdge: 160,
+      }
+    );
+    const ctx = sample.getContext('2d', { willReadFrequently: true });
+    const data = ctx.getImageData(0, 0, sample.width, sample.height).data;
+    sample.width = 0;
+    return computeHistogram(data, 64);
+  }
+
+  updateHistogram(force = false) {
+    if (!this.isRunning || this.reviewUrl || (!this.showHist && this.activeTab !== 'tone')) return;
+    if (!force && !byId('hist-canvas')) return;
+    const src = this.activeSource;
+    if (!src) return;
+    const hist = this._sampleSourceHistogram(src, false);
+    if (!hist) return;
+    this.lastHist = hist;
+    this._drawHistogram(hist);
+    if (this.activeTab === 'tone') this.drawCurve();
+  }
+
+  _drawHistogram(hist) {
+    const canvas = byId('hist-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    // Subtle zone-system vertical guides
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = 1;
+    for (const frac of [0.25, 0.5, 0.75]) {
+      const x = Math.round(w * frac) + 0.5;
+      ctx.beginPath();
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, h);
+      ctx.stroke();
+    }
+
+    const peak = Math.max(1, hist.maxBin);
+    const drawChannel = (arr, color, fill) => {
+      ctx.beginPath();
+      ctx.moveTo(0, h);
+      for (let i = 0; i < hist.bins; i++) {
+        const x = (i / (hist.bins - 1)) * w;
+        const y = h - clamp(arr[i] / peak, 0, 1) * (h - 3);
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(w, h);
+      ctx.closePath();
+      if (fill) {
+        ctx.fillStyle = fill;
+        ctx.fill();
+      }
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+    };
+
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    drawChannel(hist.r, 'rgba(239,106,91,0.7)', 'rgba(239,106,91,0.22)');
+    drawChannel(hist.g, 'rgba(116,214,158,0.7)', 'rgba(116,214,158,0.22)');
+    drawChannel(hist.b, 'rgba(112,186,245,0.7)', 'rgba(112,186,245,0.22)');
+    ctx.restore();
+    drawChannel(hist.luma, 'rgba(246,240,224,0.86)', 'rgba(246,240,224,0.14)');
+
+    const lowDot = byId('clip-low');
+    const highDot = byId('clip-high');
+    const readout = byId('hist-readout');
+    if (lowDot) {
+      lowDot.classList.toggle('is-hot', hist.clipLowPct >= 1.5);
+      lowDot.title = `暗部死黑 ${hist.clipLowPct.toFixed(1)}%`;
+    }
+    if (highDot) {
+      highDot.classList.toggle('is-hot', hist.clipHighPct >= 1.0);
+      highDot.title = `高光溢白 ${hist.clipHighPct.toFixed(1)}%`;
+    }
+    if (readout) {
+      const pct = Math.round((hist.meanL / 255) * 100);
+      readout.textContent = `L ${pct}%`;
+    }
+  }
+
+  drawCurve() {
+    const canvas = byId('curve-canvas');
+    if (!canvas) return;
+    const ctx = canvas.getContext('2d');
+    const w = canvas.width;
+    const h = canvas.height;
+    const pad = 10;
+    const iw = w - pad * 2;
+    const ih = h - pad * 2;
+    ctx.clearRect(0, 0, w, h);
+
+    // Subtle faint histogram backdrop
+    if (this.lastHist) {
+      const hist = this.lastHist;
+      ctx.beginPath();
+      ctx.moveTo(pad, pad + ih);
+      for (let i = 0; i < hist.bins; i++) {
+        const x = pad + (i / (hist.bins - 1)) * iw;
+        const y = pad + ih - clamp(hist.luma[i] / hist.maxBin, 0, 1) * ih * 0.85;
+        ctx.lineTo(x, y);
+      }
+      ctx.lineTo(pad + iw, pad + ih);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      ctx.fill();
+    }
+
+    // Grid & diagonal reference
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = 1;
+    for (let i = 1; i <= 3; i++) {
+      const f = i / 4;
+      ctx.beginPath();
+      ctx.moveTo(pad + iw * f, pad);
+      ctx.lineTo(pad + iw * f, pad + ih);
+      ctx.moveTo(pad, pad + ih * f);
+      ctx.lineTo(pad + iw, pad + ih * f);
+      ctx.stroke();
+    }
+    ctx.strokeStyle = 'rgba(255,255,255,0.16)';
+    ctx.setLineDash([3, 4]);
+    ctx.beginPath();
+    ctx.moveTo(pad, pad + ih);
+    ctx.lineTo(pad + iw, pad);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Monotonic spline curve
+    const lut = buildToneCurveLut(this.grade.curve);
+    ctx.strokeStyle = '#f0c070';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    for (let i = 0; i < 256; i += 2) {
+      const x = pad + (i / 255) * iw;
+      const y = pad + (1 - lut[i]) * ih;
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+
+    // Control handles
+    for (let i = 0; i < 5; i++) {
+      const x = pad + CURVE_X[i] * iw;
+      const y = pad + (1 - this.grade.curve[i]) * ih;
+      ctx.beginPath();
+      ctx.arc(x, y, this.dragCurveIdx === i ? 6 : 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = this.dragCurveIdx === i ? '#f0c070' : '#0f1218';
+      ctx.fill();
+      ctx.strokeStyle = '#f6e7c5';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+    }
+  }
+
+  refreshFilmThumbnails() {
+    if (!this.filmThumbCanvases.size || !this.isRunning) return;
+    const src = this.activeSource;
+    const crop = this.crop;
+    if (!src || !crop.sw || !crop.sh) return;
+    const base = renderGradedCanvas(src, crop, this.isMirrored, 'natural', {
+      flipY: this.flipY, rotate90: this.rotate90, maxEdge: 96,
+    });
+    const baseCrop = { sx: 0, sy: 0, sw: base.width, sh: base.height };
+    for (const look of LOOKS) {
+      const target = this.filmThumbCanvases.get(look.id);
+      if (!target) continue;
+      const rendered = renderGradedCanvas(base, baseCrop, false, look.id, { maxEdge: 96 });
+      const ctx = target.getContext('2d');
+      ctx.clearRect(0, 0, target.width, target.height);
+      const s = Math.max(target.width / rendered.width, target.height / rendered.height);
+      const dw = rendered.width * s;
+      const dh = rendered.height * s;
+      ctx.drawImage(rendered, (target.width - dw) * 0.5, (target.height - dh) * 0.5, dw, dh);
+      rendered.width = 0;
+    }
+    base.width = 0;
   }
 
   shutter() {
     if (this.timer) return this.cancelTimer();
     if (this.encoding || this.reviewUrl || !this.isRunning) return;
-    let remaining = delays[this.delayIndex];
+    let remaining = DELAYS[this.delayIndex];
     if (!remaining || this.fileUrl) return this.takePhoto();
     const counter = byId('countdown');
     counter.hidden = false;
-    counter.textContent = remaining;
+    counter.textContent = String(remaining);
+    this.audio.playTick(remaining === 1);
     this.timer = setInterval(() => {
-      counter.textContent = --remaining;
+      remaining--;
+      counter.textContent = String(remaining);
       if (!remaining) {
         this.cancelTimer();
         this.takePhoto();
+      } else {
+        this.audio.playTick(remaining === 1);
       }
     }, 1000);
     this.sync();
@@ -264,8 +1560,28 @@ export class CameraApp {
     if (!this.timer) return;
     clearInterval(this.timer);
     this.timer = null;
-    byId('countdown').hidden = true;
+    const c = byId('countdown');
+    if (c) c.hidden = true;
     this.sync();
+  }
+
+  _encodeOptions() {
+    return {
+      grade: this.grade,
+      flipY: this.flipY,
+      rotate90: this.rotate90,
+      straightenDeg: this.straightenDeg,
+      zoom: this.zoom,
+      panX: this.panX,
+      panY: this.panY,
+      frameId: this.frameId,
+      exif: this.exif,
+      caption: this.caption,
+      frameNo: this.frameCounter,
+      format: this.formatId,
+      quality: this.quality,
+      withMeta: true,
+    };
   }
 
   async takePhoto() {
@@ -273,18 +1589,16 @@ export class CameraApp {
     if (!this.isRunning || this.encoding || this.reviewUrl || !crop.sw || !crop.sh) return;
     const session = this.session;
     this.encoding = true;
+    this.drawerOpen = false;
     this.sync();
     try {
-      const blob = await encodePhoto(this.fileUrl ? this.image : this.video, crop, this.isMirrored, LOOKS[this.lookIndex]);
+      const look = LOOKS[this.lookIndex];
+      const res = await encodePhoto(this.activeSource, crop, this.isMirrored, look, this._encodeOptions());
       if (this.session !== session) return;
-      this.reviewCrop = crop;
-      this.reviewUrl = URL.createObjectURL(blob);
-      byId('review').src = this.reviewUrl;
-      const save = byId('save');
-      save.href = this.reviewUrl;
-      save.download = 'TrueView-' + Date.now() + '.jpg';
+      this._setReview(res.blob, crop, res);
+      this._appendToRoll(res.blob, res);
       if (!this.fileUrl) {
-        byId('flash').animate?.([{ background: 'white' }, { background: 'transparent' }], 170);
+        byId('flash')?.animate?.([{ background: 'rgba(255,255,255,0.92)' }, { background: 'transparent' }], 180);
         this.audio.playShutter();
       }
     } catch {
@@ -293,29 +1607,334 @@ export class CameraApp {
       if (this.session === session) {
         this.encoding = false;
         this.sync();
-        if (this.reviewUrl) byId('save').focus();
+        if (this.reviewUrl) byId('save')?.focus();
       }
     }
+  }
+
+  async reencodeReview() {
+    if (!this.reviewCrop || !this.activeSource || this.encoding) return;
+    const session = this.session;
+    this.encoding = true;
+    this.sync();
+    try {
+      const look = LOOKS[this.lookIndex];
+      const res = await encodePhoto(this.activeSource, this.reviewCrop, this.isMirrored, look, this._encodeOptions());
+      if (this.session !== session) return;
+      this._setReview(res.blob, this.reviewCrop, res);
+    } catch {
+      this.toast('切换画框失败，请重试。');
+    } finally {
+      if (this.session === session) {
+        this.encoding = false;
+        this.sync();
+      }
+    }
+  }
+
+  _setReview(blob, crop, meta) {
+    if (this.reviewUrl) URL.revokeObjectURL(this.reviewUrl);
+    this.reviewCrop = crop;
+    this.reviewBlob = blob;
+    this.reviewMeta = meta;
+    this.reviewUrl = URL.createObjectURL(blob);
+    const review = byId('review');
+    if (review) review.src = this.reviewUrl;
+    const save = byId('save');
+    const look = LOOKS[this.lookIndex];
+    const ext = meta?.format?.ext || 'jpg';
+    if (save) {
+      save.href = this.reviewUrl;
+      save.download = `TrueView-${look.id}-${Date.now()}.${ext}`;
+    }
+    const sizeEl = byId('result-size');
+    if (sizeEl) {
+      const label = meta?.format?.label || 'JPEG';
+      sizeEl.textContent = `${label} · ${meta.width} × ${meta.height} · ${formatBytes(blob.size)}`;
+    }
+    this._stopLoop();
+  }
+
+  _appendToRoll(blob, meta) {
+    if (this.fileUrl && !this.isOwnedFileUrl && this.roll.length && this.roll[0].isSample && this.roll[0].lookId === LOOKS[this.lookIndex].id) {
+      return;
+    }
+    const url = URL.createObjectURL(blob);
+    const label = String(this.frameCounter++).padStart(2, '0') + 'A';
+    this.roll.unshift({
+      url,
+      blob,
+      label,
+      meta,
+      lookId: LOOKS[this.lookIndex].id,
+      isSample: Boolean(this.fileUrl && !this.isOwnedFileUrl),
+    });
+    while (this.roll.length > MAX_ROLL) {
+      const old = this.roll.pop();
+      URL.revokeObjectURL(old.url);
+    }
+  }
+
+  openRollDialog() {
+    const dialog = byId('roll-dialog');
+    const grid = byId('roll-grid');
+    if (!dialog || !grid || !this.roll.length) return;
+    const items = this.roll.map((entry) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'roll-item';
+      const img = document.createElement('img');
+      img.src = entry.url;
+      img.alt = `底片 ${entry.label}`;
+      const span = document.createElement('span');
+      span.textContent = `${entry.label} · ${entry.meta.format.label}`;
+      btn.append(img, span);
+      btn.addEventListener('click', () => {
+        dialog.close();
+        this._setReview(entry.blob, { sx: 0, sy: 0, sw: entry.meta.width, sh: entry.meta.height }, entry.meta);
+        this.sync();
+      });
+      return btn;
+    });
+    grid.replaceChildren(...items);
+    dialog.showModal();
+  }
+
+  async copyReviewPhoto() {
+    if (!this.reviewBlob || !navigator.clipboard?.write || typeof ClipboardItem === 'undefined') {
+      this.toast('当前浏览器不支持直接复制图片，请点击保存。');
+      return;
+    }
+    try {
+      await navigator.clipboard.write([new ClipboardItem({ [this.reviewBlob.type || 'image/png']: this.reviewBlob })]);
+      this.toast('照片已复制到剪贴板');
+    } catch {
+      this.toast('复制失败，请使用保存照片按钮');
+    }
+  }
+
+  async shareReviewPhoto() {
+    if (!this.reviewBlob || !navigator.share) return;
+    const ext = this.reviewMeta?.format?.ext || 'jpg';
+    const file = new File([this.reviewBlob], `TrueView-${Date.now()}.${ext}`, { type: this.reviewBlob.type || 'image/jpeg' });
+    try {
+      await navigator.share({ files: [file], title: 'TrueView 照片' });
+    } catch { /* user cancelled */ }
+  }
+
+  openRecipeDialog(mode) {
+    const dialog = byId('recipe-dialog');
+    const input = byId('recipe-input');
+    const title = byId('recipe-dialog-title');
+    const label = byId('recipe-field-label');
+    if (!dialog || !input) return;
+    this.recipeDialogMode = mode;
+    if (mode === 'save') {
+      title.textContent = '保存当前配方';
+      label.textContent = '为当前胶片与调色参数命名';
+      input.value = `${LOOKS[this.lookIndex].label} ${this.recipes.length + 1}`;
+      input.placeholder = '例如：暮色京都';
+    } else {
+      title.textContent = '导入配方码';
+      label.textContent = '粘贴朋友分享的 TrueView 配方 JSON';
+      input.value = '';
+      input.placeholder = '{"lookId":"classic","grade":{...}}';
+    }
+    dialog.showModal();
+    input.select();
+  }
+
+  confirmRecipeDialog() {
+    const dialog = byId('recipe-dialog');
+    const input = byId('recipe-input');
+    if (!dialog || !input) return;
+    const raw = input.value.trim();
+    if (!raw) return;
+    if (this.recipeDialogMode === 'save') {
+      const name = raw.slice(0, 18);
+      this.recipes = this.recipes.filter((r) => r.name !== name);
+      this.recipes.unshift({ name, lookId: LOOKS[this.lookIndex].id, grade: cloneGrade(this.grade) });
+      this.recipes = this.recipes.slice(0, MAX_RECIPES);
+      saveRecipes(this.recipes);
+      this._renderRecipes();
+      dialog.close();
+      this.toast(`已保存配方「${name}」`);
+    } else {
+      try {
+        const parsed = JSON.parse(raw);
+        const idx = LOOKS.findIndex((l) => l.id === parsed.lookId);
+        if (idx < 0) throw new Error('invalid');
+        this._pushHistory();
+        this.lookIndex = idx;
+        this.grade = cloneGrade(parsed.grade);
+        this.dirty = true;
+        this.sync();
+        dialog.close();
+        this.toast(`已套用导入配方（${LOOKS[idx].label}）`);
+      } catch {
+        this.toast('配方码格式不正确');
+      }
+    }
+  }
+
+  async copyRecipeCode() {
+    const payload = JSON.stringify({ lookId: LOOKS[this.lookIndex].id, grade: this.grade });
+    try {
+      await navigator.clipboard?.writeText(payload);
+      this.toast('配方码已复制，可发送给好友导入');
+    } catch {
+      this.openRecipeDialog('import');
+      const input = byId('recipe-input');
+      if (input) {
+        input.value = payload;
+        input.select();
+      }
+      this.toast('请手动复制输入框中的配方码');
+    }
+  }
+
+  _renderRecipes() {
+    const list = byId('recipe-list');
+    if (!list) return;
+    if (!this.recipes.length) {
+      const p = document.createElement('span');
+      p.className = 'recipe-empty';
+      p.textContent = '微调后点「+ 保存」，可随时一键复用。';
+      list.replaceChildren(p);
+      return;
+    }
+    const chips = this.recipes.map((r, idx) => {
+      const wrap = document.createElement('span');
+      wrap.className = 'recipe-chip';
+      const apply = document.createElement('button');
+      apply.type = 'button';
+      apply.textContent = r.name;
+      apply.addEventListener('click', () => {
+        const li = LOOKS.findIndex((l) => l.id === r.lookId);
+        this._pushHistory();
+        this.lookIndex = li >= 0 ? li : 0;
+        this.grade = cloneGrade(r.grade);
+        this.dirty = true;
+        this.sync();
+        this.toast(`已载入配方「${r.name}」`);
+      });
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'del';
+      del.textContent = '×';
+      del.setAttribute('aria-label', `删除配方 ${r.name}`);
+      del.addEventListener('click', () => {
+        this.recipes.splice(idx, 1);
+        saveRecipes(this.recipes);
+        this._renderRecipes();
+      });
+      wrap.append(apply, del);
+      return wrap;
+    });
+    list.replaceChildren(...chips);
   }
 
   releaseReview() {
     if (!this.reviewUrl) return;
     URL.revokeObjectURL(this.reviewUrl);
-    byId('review').removeAttribute('src');
-    byId('save').removeAttribute('href');
+    byId('review')?.removeAttribute('src');
+    byId('save')?.removeAttribute('href');
     this.reviewUrl = null;
+    this.reviewBlob = null;
+    this.reviewMeta = null;
   }
 
   resume() {
     this.releaseReview();
+    this.dirty = true;
     this.sync();
     if (!this.isRunning) this.startCamera();
-    else this.mainBtn.focus();
+    else {
+      this._scheduleLoop();
+      this.mainBtn?.focus();
+    }
+  }
+
+  _syncSliderOutputs() {
+    const fmt = {
+      exposure: (v) => `${v > 0 ? '+' : ''}${v.toFixed(2)}`,
+      strength: (v) => `${Math.round(v)}%`,
+    };
+    for (const input of document.querySelectorAll?.('input[data-grade]') || []) {
+      const key = input.dataset.grade;
+      const val = this.grade[key];
+      input.value = String(val);
+      const text = fmt[key] ? fmt[key](val) : `${val > 0 ? '+' : ''}${Math.round(val)}`;
+      const out = byId('val-' + key);
+      if (out) out.textContent = text;
+      syncSlider(input, text);
+    }
+    const slStr = byId('sl-straighten');
+    if (slStr) {
+      slStr.value = String(this.straightenDeg);
+      const t = `${this.straightenDeg > 0 ? '+' : ''}${this.straightenDeg.toFixed(1)}°`;
+      if (byId('val-straighten')) byId('val-straighten').textContent = t;
+      syncSlider(slStr, t);
+    }
+    const slZoom = byId('sl-zoom');
+    if (slZoom) {
+      slZoom.value = String(this.zoom);
+      const t = `${this.zoom.toFixed(2)}×`;
+      if (byId('val-zoom')) byId('val-zoom').textContent = t;
+      syncSlider(slZoom, t);
+    }
+    const slQ = byId('sl-quality');
+    if (slQ) {
+      const pct = Math.round(this.quality * 100);
+      slQ.value = String(pct);
+      if (byId('val-quality')) byId('val-quality').textContent = pct + '%';
+      syncSlider(slQ, pct + '%');
+    }
+    const qRow = byId('quality-row');
+    if (qRow) qRow.hidden = this.formatId === 'png';
+  }
+
+  _syncExif() {
+    const banner = byId('exif-banner');
+    const dl = byId('exif-details');
+    const mode = this.reviewUrl ? 'review' : !this.isRunning ? 'idle' : this.fileUrl ? 'file' : 'live';
+    if (banner) {
+      if (mode === 'idle') {
+        banner.hidden = true;
+      } else {
+        const parts = [];
+        if (this.exif?.model) parts.push(formatCameraTitle(this.exif));
+        const exp = formatExposureLine(this.exif);
+        if (exp) parts.push(exp);
+        if (this.crop.sw && this.crop.sh) parts.push(`${this.crop.sw}×${this.crop.sh}`);
+        banner.textContent = parts.join(' · ');
+        banner.hidden = !parts.length;
+      }
+    }
+    if (!dl) return;
+    const rows = [
+      ['机型', formatCameraTitle(this.exif)],
+      ['镜头', this.exif?.lens || '—'],
+      ['焦距', formatFocal(this.exif?.focalLength, this.exif?.focalLength35) || '—'],
+      ['光圈 / 快门', [formatAperture(this.exif?.fNumber), formatShutter(this.exif?.exposureTime)].filter(Boolean).join(' · ') || '—'],
+      ['ISO', this.exif?.iso ? `ISO ${Math.round(this.exif.iso)}` : '—'],
+      ['拍摄时间', formatExifDate(this.exif?.dateTime) || '—'],
+      ['像素尺寸', this.crop.sw ? `${this.crop.sw} × ${this.crop.sh}` : '—'],
+    ];
+    const nodes = [];
+    for (const [k, v] of rows) {
+      const dt = document.createElement('dt');
+      dt.textContent = k;
+      const dd = document.createElement('dd');
+      dd.textContent = v;
+      nodes.push(dt, dd);
+    }
+    dl.replaceChildren(...nodes);
   }
 
   sync() {
     const mode = this.reviewUrl ? 'review' : !this.isRunning ? 'idle' : this.fileUrl ? 'file' : 'live';
-    const busy = !!this.timer || this.encoding;
+    const busy = Boolean(this.timer) || this.encoding;
     const setButton = (btn, label, active) => {
       if (!btn) return;
       btn.textContent = label;
@@ -323,38 +1942,161 @@ export class CameraApp {
       btn.setAttribute('aria-pressed', String(active));
     };
     const look = LOOKS[this.lookIndex];
-    const source = this.fileUrl ? this.image : this.video;
-    source.style.transform = this.isMirrored ? 'scaleX(-1)' : 'none';
-    source.style.filter = look.filter;
+    const source = this.activeSource;
+    if (source?.style && !this.preview) {
+      source.style.transform = this.isMirrored ? 'scaleX(-1)' : 'none';
+      source.style.filter = look.filter;
+    }
     setButton(this.mirrorBtn, this.isMirrored ? '镜像' : '非镜像', this.isMirrored);
-    setButton(this.lookBtn, look.label, !!this.lookIndex);
-    setButton(this.gridBtn, ['网格', '三分法', '十字'][this.gridIndex], !!this.gridIndex);
-    this.mainBtn.textContent = this.timer ? '取消' : mode === 'idle' ? '启动' : this.fileUrl ? '预览照片' : '拍照';
-    this.mainBtn.disabled = this.encoding;
-    this.mainBtn.setAttribute('aria-label', this.mainBtn.textContent);
+    setButton(this.lookBtn, look.label, Boolean(this.lookIndex) || !isDefaultGrade(this.grade));
+    setButton(this.gridBtn, GRIDS[this.gridIndex].label, Boolean(this.gridIndex));
+    if (this.mainBtn) {
+      this.mainBtn.textContent = this.timer ? '取消' : mode === 'idle' ? '启动' : this.fileUrl ? (this.encoding ? '生成中…' : '导出预览') : '拍照';
+      this.mainBtn.disabled = this.encoding;
+      this.mainBtn.setAttribute('aria-label', this.mainBtn.textContent);
+    }
+
     const root = byId('camera');
     if (!root) return;
     root.dataset.mode = mode;
-    this.mainBtn.dataset.cancel = String(!!this.timer);
+    if (this.mainBtn) this.mainBtn.dataset.cancel = String(Boolean(this.timer));
+
+    const editing = mode === 'live' || mode === 'file';
     byId('idle-stage').hidden = mode !== 'idle';
-    byId('workspace').hidden = mode === 'idle';
+    byId('studio-shell').hidden = mode === 'idle';
     byId('start-label').textContent = this.isStarting ? '取消启动' : '开启镜头';
-    byId('btn-stop').hidden = mode === 'idle';
-    byId('btn-stop').textContent = this.fileUrl || this.reviewUrl ? '完成' : '关闭镜头';
+    const stopBtn = byId('btn-stop');
+    stopBtn.hidden = mode === 'idle';
+    stopBtn.textContent = this.fileUrl || this.reviewUrl ? '完成' : '关闭镜头';
+    byId('assist-bar').hidden = !editing;
+    byId('studio-panel').hidden = !editing;
+    byId('studio-panel').classList.toggle('is-open', this.drawerOpen && editing);
+
     byId('result').hidden = mode !== 'review';
     byId('retake').textContent = this.fileUrl ? '继续调整' : '重新拍摄';
-    this.video.hidden = mode !== 'live';
-    this.image.hidden = mode !== 'file';
+
+    if (this.video) {
+      this.video.hidden = mode !== 'live';
+      this.video.classList.toggle('offscreen-src', Boolean(this.preview));
+    }
+    if (this.image) this.image.hidden = Boolean(this.preview) || mode !== 'file';
+    if (this.previewCanvas) this.previewCanvas.hidden = !editing;
     byId('review').hidden = mode !== 'review';
-    byId('tools').hidden = byId('dock').hidden = mode !== 'file' && mode !== 'live';
+
+    byId('tools').hidden = byId('dock').hidden = !editing;
     byId('btn-flip').hidden = byId('timer').hidden = mode !== 'live';
     byId('btn-flip').disabled = busy;
-    byId('grid-overlay').dataset.mode = this.reviewUrl ? 'off' : grids[this.gridIndex];
+    byId('btn-import-more').hidden = mode !== 'file';
+
     const { sw, sh } = this.crop;
-    const ratios = sw >= sh ? ['原图', '1:1', '4:3', '16:9'] : ['原图', '1:1', '3:4', '9:16'];
-    setButton(byId('ratio'), ratios[this.ratioIndex], !!this.ratioIndex);
-    setButton(byId('timer'), ['定时', '3 秒', '10 秒'][this.delayIndex], !!this.delayIndex);
+    const landscape = sw >= sh;
+    const labels = landscape ? RATIO_LABELS.landscape : RATIO_LABELS.portrait;
+    setButton(byId('ratio'), labels[this.ratioIndex] || '原图', Boolean(this.ratioIndex));
+    setButton(byId('timer'), ['定时', '3 秒', '10 秒'][this.delayIndex], Boolean(this.delayIndex));
+
+    const setPressed = (id, on) => byId(id)?.setAttribute('aria-pressed', String(Boolean(on)));
+    setPressed('btn-hist', this.showHist);
+    setPressed('btn-zebra', this.zebra);
+    setPressed('btn-peaking', this.peaking);
+    setPressed('btn-compare', this.compare);
+    setPressed('btn-level', this.levelActive);
+    setPressed('btn-mute', this.audio.muted);
+    setPressed('btn-flip-y', this.flipY);
+
+    const drawerBtn = byId('btn-drawer');
+    if (drawerBtn) {
+      drawerBtn.setAttribute('aria-expanded', String(this.drawerOpen));
+      drawerBtn.setAttribute('aria-pressed', String(this.drawerOpen));
+    }
+
+    byId('hist-hud').hidden = !editing || !this.showHist;
+    const split = byId('split-handle');
+    if (split) {
+      split.hidden = !editing || !this.compare;
+      split.style.left = this.splitPos * 100 + '%';
+    }
+    byId('level-indicator').hidden = !editing || !this.levelActive;
+
+    const badge = byId('corner-badge');
+    if (badge) {
+      const notes = [];
+      if (this.zebra) notes.push('斑马线');
+      if (this.peaking) notes.push('峰值对焦');
+      if (this.compare) notes.push('对比');
+      if (this.zoom > 1.01) notes.push(`${this.zoom.toFixed(1)}×`);
+      if (Math.abs(this.straightenDeg) >= 0.1) notes.push(`${this.straightenDeg > 0 ? '+' : ''}${this.straightenDeg.toFixed(1)}°`);
+      badge.textContent = notes.join(' · ');
+      badge.hidden = !editing || !notes.length;
+    }
+
+    // Tabs & panes
+    for (const tab of document.querySelectorAll('.panel-tabs [role="tab"]')) {
+      const active = tab.dataset.tab === this.activeTab;
+      tab.setAttribute('aria-selected', String(active));
+    }
+    for (const pane of document.querySelectorAll('.panel-body .pane')) {
+      pane.hidden = pane.id !== 'pane-' + this.activeTab;
+    }
+    for (const sub of document.querySelectorAll('.subtabs [role="tab"]')) {
+      sub.setAttribute('aria-selected', String(sub.dataset.subtab === this.activeSubtab));
+    }
+    for (const grp of document.querySelectorAll('.slider-group')) {
+      grp.hidden = grp.dataset.group !== this.activeSubtab;
+    }
+
+    for (const card of document.querySelectorAll('.film-card')) {
+      card.setAttribute('aria-checked', String(Number(card.dataset.lookIndex) === this.lookIndex));
+    }
+    const filmNote = byId('film-note');
+    if (filmNote) filmNote.textContent = `${look.code} · ${look.note}`;
+
+    for (const btn of document.querySelectorAll('#ratio-pills button')) {
+      const i = Number(btn.dataset.ratioIndex);
+      btn.textContent = labels[i];
+      btn.setAttribute('aria-checked', String(i === this.ratioIndex));
+    }
+    for (const btn of document.querySelectorAll('#grid-pills button')) {
+      btn.setAttribute('aria-checked', String(Number(btn.dataset.gridIndex) === this.gridIndex));
+    }
+    for (const btn of document.querySelectorAll('[data-frame-id]')) {
+      const on = btn.dataset.frameId === this.frameId;
+      btn.setAttribute('aria-checked', String(on));
+      btn.setAttribute('aria-pressed', String(on));
+    }
+    for (const btn of document.querySelectorAll('[data-format-id]')) {
+      btn.setAttribute('aria-checked', String(btn.dataset.formatId === this.formatId));
+    }
+
+    const undoBtn = byId('btn-undo-grade');
+    if (undoBtn) undoBtn.disabled = !this.gradeHistory.length;
+    const resetBtn = byId('btn-reset-grade');
+    if (resetBtn) resetBtn.disabled = isDefaultGrade(this.grade);
+
+    // Session film roll pill
+    const rollBtn = byId('btn-roll-toggle');
+    if (rollBtn) {
+      rollBtn.hidden = !this.roll.length || !editing;
+      if (this.roll.length) {
+        byId('roll-thumb-preview').src = this.roll[0].url;
+        byId('roll-count').textContent = this.roll[0].label;
+      }
+    }
+
+    // Share & copy availability in review
+    const copyBtn = byId('copy-photo');
+    if (copyBtn) copyBtn.hidden = mode !== 'review' || !navigator.clipboard?.write;
+    const shareBtn = byId('share-photo');
+    if (shareBtn) {
+      const canShare = mode === 'review' && typeof navigator.canShare === 'function';
+      shareBtn.hidden = !canShare;
+    }
+
+    const wasDirty = this.dirty;
+    this._syncSliderOutputs();
+    this._syncExif();
     this.fit();
+    if (editing && this.dirty) this.renderPreview();
+    if (editing && this.fileUrl && (wasDirty || !this.lastHist)) this.updateHistogram(false);
   }
 
   status(message) {
@@ -364,17 +2106,24 @@ export class CameraApp {
 
   toast(message) {
     const toast = byId('cam-toast');
+    if (!toast) return;
     toast.textContent = message;
     toast.hidden = false;
     clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => { toast.hidden = true; }, 2800);
+    this.toastTimer = setTimeout(() => { toast.hidden = true; }, 2600);
   }
 
   destroy() {
     this.listeners.abort();
     this.resize?.disconnect();
+    this._stopLevel();
+    this._stopLoop();
     this.stopCamera();
+    for (const entry of this.roll) URL.revokeObjectURL(entry.url);
+    this.roll.length = 0;
+    this.preview?.destroy();
     clearTimeout(this.toastTimer);
+    clearTimeout(this.focusTimer);
     this.audio.close();
   }
 }

@@ -9,15 +9,27 @@ function read(key) {
 // link as well as its label, including when the local records were cleared.
 export function syncProgress() {
   const story = read('issen_lanterns_v1');
+  const seasons = read('issen_seasons_v1');
   const battles = read('star_command_v1');
   const command = read('star_command_match_v1');
-  let lit = 0, wins = 0;
+  let lit = 0, seasonLit = 0, wins = 0;
   while (lit < 9 && Array.isArray(story?.routes?.[lit]) && story.routes[lit].length) lit++;
+  while (seasonLit < 12 && Array.isArray(seasons?.routes?.[seasonLit]) && seasons.routes[seasonLit].length) seasonLit++;
   while (wins < 3 && Number.isInteger(battles?.[wins]?.steps) && battles[wins].steps > 0) wins++;
   const lanterns = document.getElementById('play-lanterns');
-  lanterns.href = lit === 9 ? './games/issen/?mode=garden-today' : './games/issen/?mode=lanterns';
-  lanterns.querySelector('span').textContent = lit === 9 ? '今日一庭' : lit || story?.path?.length ? '继续点灯' : '月下点灯';
-  document.getElementById('lantern-tag').textContent = lit ? '已点亮 ' + lit + ' / 9 庭' : '不限时解谜';
+  lanterns.href = lit === 9 && seasonLit < 12
+    ? './games/issen/?mode=seasons'
+    : lit === 9
+      ? './games/issen/?mode=garden-today'
+      : './games/issen/?mode=lanterns';
+  lanterns.querySelector('span').textContent = lit === 9 && seasonLit < 12
+    ? (seasonLit ? '继续四季别院' : '四季别院')
+    : lit === 9
+      ? '今日一庭'
+      : lit || story?.path?.length ? '继续点灯' : '月下点灯';
+  document.getElementById('lantern-tag').textContent = lit === 9 && seasonLit
+    ? '四季别院 ' + seasonLit + ' / 12 庭'
+    : lit ? '已点亮 ' + lit + ' / 9 庭' : '不限时解谜';
   document.getElementById('command-tag').textContent = wins ? '已攻下 ' + wins + ' / 3 站' : '回合制闯关';
   document.querySelector('#play-command span').textContent = Array.isArray(command?.actions) && command.actions.length
     ? '继续指挥' : '一指指挥';

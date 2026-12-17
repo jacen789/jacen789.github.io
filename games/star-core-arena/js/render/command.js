@@ -8,6 +8,7 @@ import {
 
 const TEAM = ['#50c4ff', '#ff726d'];
 const GOLD = '#ffcf78';
+const JADE = '#6bf0cc';
 const TWO_PI = Math.PI * 2;
 const visible = () => true;
 
@@ -34,6 +35,29 @@ function glow(ctx, r, color) {
   disc(ctx, 0, 0, r, g);
 }
 
+function badge(ctx, cx, cy, text, bg, border, color, fontSize = 13) {
+  ctx.save();
+  ctx.font = `800 ${fontSize}px system-ui, "PingFang SC", sans-serif`;
+  const tw = ctx.measureText(text).width;
+  const pw = tw + fontSize * 1.25;
+  const ph = fontSize * 1.75;
+  const x = cx - pw * 0.5;
+  const y = cy - ph * 0.5;
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, pw, ph, ph * 0.5);
+  else ctx.rect(x, y, pw, ph);
+  ctx.fillStyle = bg;
+  ctx.fill();
+  ctx.strokeStyle = border;
+  ctx.lineWidth = 1.6;
+  ctx.stroke();
+  ctx.fillStyle = color;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(text, cx, cy + 0.5);
+  ctx.restore();
+}
+
 function life(ctx, x, y, width, unit, color) {
   ctx.fillStyle = '#071220';
   ctx.fillRect(x - width / 2 - 2, y - 2, width + 4, 8);
@@ -43,11 +67,11 @@ function life(ctx, x, y, width, unit, color) {
   ctx.fillRect(x - width / 2, y, width * clamp(unit.hp / unit.maxHp, 0, 1), 4);
 }
 
-function drawTower(ctx, s, r, target) {
+function drawTower(ctx, s, r, target, pulse = 0) {
   const color = TEAM[s.team];
   ctx.save();
   ctx.lineJoin = 'round';
-  glow(ctx, r * 2.1, color);
+  glow(ctx, r * (target ? 2.25 + pulse * 0.25 : 2.1), color);
   const vertices = Array.from({ length: 6 }, (_, i) => [Math.sin(i * Math.PI / 3) * r, Math.cos(i * Math.PI / 3) * r]);
   path(ctx, vertices, '#091725', color, 2);
   ctx.save();
@@ -69,9 +93,10 @@ function drawTower(ctx, s, r, target) {
     disc(ctx, 0, 0, r + 6, '#b2c6e132', '#c9deee', 3);
   }
   if (target) {
+    const off = pulse * 4;
     for (let i = 0; i < 4; i++) {
       ctx.rotate(Math.PI / 2);
-      path(ctx, [[-5, -r - 14], [0, -r - 8], [5, -r - 14]], null, GOLD, 2.4);
+      path(ctx, [[-5, -r - 14 - off], [0, -r - 8 - off], [5, -r - 14 - off]], null, GOLD, 2.4);
     }
   }
   if (s.hitFlashTimer > 0) disc(ctx, 0, 0, r, '#ffffff55');
@@ -79,12 +104,14 @@ function drawTower(ctx, s, r, target) {
   ctx.restore();
 }
 
-function drawPilot(ctx, marker, r, sheet, local) {
+function drawPilot(ctx, marker, r, sheet, local, pulse = 0) {
   const { x, y, unit } = marker;
   const color = TEAM[unit.team];
   ctx.save();
   ctx.translate(x, y);
-  if (local || unit.shieldTimer > 0 || unit.attackAnimTimer > 0) glow(ctx, r * 2, local ? GOLD : color);
+  if (local || unit.shieldTimer > 0 || unit.attackAnimTimer > 0) {
+    glow(ctx, r * (local ? 2.0 + pulse * 0.28 : 1.9), local ? GOLD : color);
+  }
   if (unit.shieldTimer > 0 || unit.spawnProtectTimer > 0) {
     disc(ctx, 0, 0, r + 7, '#71fcd82c', '#84f6dc', 2);
   }
@@ -100,11 +127,100 @@ function drawPilot(ctx, marker, r, sheet, local) {
   }
   if (unit.hitFlashTimer > 0) disc(ctx, 0, 0, r - 2, '#ffedcf65');
   if (local) {
+    const bob = pulse * 3;
     disc(ctx, 0, 0, r + 4, null, GOLD, 2);
-    path(ctx, [[-7, -r - 17], [0, -r - 8], [7, -r - 17]], GOLD);
+    path(ctx, [[-7, -r - 17 - bob], [0, -r - 8 - bob], [7, -r - 17 - bob]], GOLD);
   }
   life(ctx, 0, r + 3, r * 2, unit, color);
   ctx.restore();
+}
+
+function drawAmbientMotes(ctx, width, height, sec, incoming) {
+  ctx.save();
+  const color = incoming ? '#ff937d' : '#9ad8ff';
+  ctx.fillStyle = color;
+  for (let i = 0; i < 16; i++) {
+    const u = ((i * 0.618033 + sec * (0.015 + (i % 4) * 0.004)) % 1);
+    const v = ((i * 0.381966 + Math.sin(sec * 0.6 + i) * 0.03 + 1) % 1);
+    ctx.globalAlpha = 0.08 + 0.14 * (0.5 + 0.5 * Math.sin(sec * 1.9 + i * 2.3));
+    ctx.beginPath();
+    ctx.arc(u * width, v * height, 1.4 + (i % 3) * 0.8, 0, TWO_PI);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+function drawOrderPreview(ctx, battle, order, markers, here, r, sec, width, height, reduced) {
+  if (!order || battle.phase !== 'ready') return;
+  const key = battle.target;
+  const keyPos = here(key);
+  const defPos = here(battle.defended);
+  const dashOff = reduced ? 0 : -sec * 42;
+  const pulse = reduced ? 0.5 : 0.5 + 0.5 * Math.sin(sec * 4.2);
+
+  let labelSpec = null;
+  ctx.save();
+  if (order === 'advance') {
+    const lineColor = '#7dd3fc';
+    ctx.strokeStyle = 'rgba(125, 211, 252, 0.55)';
+    ctx.lineWidth = 2.4;
+    ctx.setLineDash([8, 9]);
+    ctx.lineDashOffset = dashOff;
+    for (const m of markers) {
+      if (m.unit.team !== battle.team) continue;
+      ctx.beginPath();
+      ctx.moveTo(m.x, m.y);
+      ctx.lineTo(keyPos.x, keyPos.y);
+      ctx.stroke();
+    }
+    ctx.setLineDash([]);
+    disc(ctx, keyPos.x, keyPos.y, r * (1.75 + pulse * 0.2), 'rgba(125, 211, 252, 0.12)', lineColor, 2.2);
+    const by = Math.max(24, keyPos.y - r * 2.25);
+    labelSpec = [keyPos.x, by, battle.inReach ? '集火目标 · +1 能量' : '全队推进 · +1 能量', 'rgba(8, 22, 38, 0.94)', lineColor, '#d7f2ff', Math.max(11, Math.round(r * 0.44))];
+  } else if (order === 'burst' && battle.canBurst) {
+    // Dramatic golden orbital column + blast ring + tether arcs to nearby rival mechs
+    const grad = ctx.createLinearGradient(keyPos.x, 0, keyPos.x, keyPos.y + r * 2);
+    grad.addColorStop(0, 'rgba(255, 207, 120, 0)');
+    grad.addColorStop(0.55, 'rgba(255, 207, 120, 0.18)');
+    grad.addColorStop(1, 'rgba(255, 207, 120, 0.04)');
+    ctx.fillStyle = grad;
+    ctx.fillRect(keyPos.x - r * 1.4, 0, r * 2.8, Math.min(height, keyPos.y + r * 2));
+
+    ctx.strokeStyle = 'rgba(255, 207, 120, 0.65)';
+    ctx.lineWidth = 2;
+    ctx.setLineDash([6, 7]);
+    ctx.lineDashOffset = dashOff;
+    for (const m of markers) {
+      if (m.unit.team === battle.team) continue;
+      const d = Math.hypot(m.unit.x - key.x, m.unit.y - key.y);
+      if (d <= 560) {
+        ctx.beginPath();
+        ctx.moveTo(keyPos.x, keyPos.y);
+        ctx.lineTo(m.x, m.y);
+        ctx.stroke();
+        disc(ctx, m.x, m.y, r * 1.15, null, GOLD, 2);
+      }
+    }
+    ctx.setLineDash([]);
+    disc(ctx, keyPos.x, keyPos.y, r * (2.5 + pulse * 0.35), 'rgba(255, 207, 120, 0.16)', GOLD, 2.8);
+    const label = battle.burstFinishesTarget
+      ? (battle.enemyTower.destroyed ? '★ 一击致胜！' : '★ 直接破塔！')
+      : key.armored ? '星爆 · 击碎重甲' : `星爆 · −${battle.burstPower}`;
+    const by = Math.max(24, keyPos.y - r * 2.5);
+    labelSpec = [keyPos.x, by, label, 'rgba(32, 22, 6, 0.95)', GOLD, '#ffe8ad', Math.max(12, Math.round(r * 0.46))];
+  } else if (order === 'guard' && battle.canGuard) {
+    disc(ctx, defPos.x, defPos.y, r * (2.4 + pulse * 0.25), 'rgba(107, 240, 204, 0.14)', JADE, 2.6);
+    for (const m of markers) {
+      if (m.unit.team !== battle.team) continue;
+      disc(ctx, m.x, m.y, r * (1.28 + pulse * 0.12), 'rgba(107, 240, 204, 0.18)', JADE, 2.2);
+    }
+    const label = battle.incoming ? '护盾 · 阻挡本步风暴' : '全队护盾 · +65 回血';
+    const bx = clamp(defPos.x, 96, width - 96);
+    const by = Math.max(24, defPos.y - r * 2.4);
+    labelSpec = [bx, by, label, 'rgba(8, 30, 26, 0.95)', JADE, '#ccfff0', Math.max(11, Math.round(r * 0.44))];
+  }
+  ctx.restore();
+  return labelSpec;
 }
 
 // Keep the actual hit coordinates for effects. Spread crowded portrait labels a
@@ -127,6 +243,7 @@ function separate(markers, gap) {
     }
   }
 }
+
 export class CommandRenderer {
   constructor(canvas, sprites, invalidate) {
     this.canvas = canvas;
@@ -135,16 +252,19 @@ export class CommandRenderer {
     this.sheet = new Image();
     this.sheet.onload = invalidate;
     this.sheet.src = new URL('../../pilots.webp', import.meta.url).href;
-    this.reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.center = null;
   }
 
-  draw(battle, dt = 0) {
+  draw(battle, dt = 0, extra = {}) {
     const { canvas, ctx } = this;
     const width = canvas.clientWidth, height = canvas.clientHeight;
     if (width < 1 || height < 1) return;
     const w = battle.world, t = w.elapsed;
-    const dpi = Math.min(2, devicePixelRatio || 1);
+    const now = extra.now ?? (typeof performance !== 'undefined' ? performance.now() : 0);
+    const sec = now * 0.001;
+    const pulse = this.reduced ? 0.5 : 0.5 + 0.5 * Math.sin(sec * 3.1);
+    const dpi = Math.min(2, (typeof devicePixelRatio !== 'undefined' ? devicePixelRatio : 1) || 1);
     if (canvas.width !== Math.round(width * dpi) || canvas.height !== Math.round(height * dpi)) {
       canvas.width = Math.round(width * dpi);
       canvas.height = Math.round(height * dpi);
@@ -152,6 +272,12 @@ export class CommandRenderer {
     ctx.setTransform(dpi, 0, 0, dpi, 0, 0);
     ctx.fillStyle = '#071627';
     ctx.fillRect(0, 0, width, height);
+
+    const shake = !this.reduced && extra.shake > 0 ? extra.shake : 0;
+    if (shake > 0) {
+      ctx.translate(Math.sin(sec * 67) * shake * 5, Math.cos(sec * 53) * shake * 4);
+    }
+
     const landscape = width > height;
     const dir = battle.team === 0 ? 1 : -1;
     const lane = s => (s.x - s.y) * dir * Math.SQRT1_2;
@@ -205,13 +331,16 @@ export class CommandRenderer {
     edge.addColorStop(1, (landscape ? enemy : ally) + '24');
     ctx.fillStyle = edge;
     ctx.fillRect(0, 0, width, height);
+
+    if (!this.reduced) drawAmbientMotes(ctx, width, height, sec, battle.incoming);
+
     const markers = [];
     for (const s of w.structures) {
       if (s.destroyed) continue;
       const pos = here(s);
       ctx.save();
       ctx.translate(pos.x, pos.y);
-      drawTower(ctx, s, 1.25 * r, s === key);
+      drawTower(ctx, s, 1.25 * r, s === key, pulse);
       ctx.restore();
     }
     for (const unit of w.snakes) {
@@ -219,9 +348,16 @@ export class CommandRenderer {
     }
     separate(markers, 2.05 * r + 3);
     markers.sort((a, b) => Number(a.unit === battle.hero) - Number(b.unit === battle.hero));
+
+    // Order preview painted beneath unit portraits so silhouettes stay crisp; label drawn above.
+    const previewBadge = extra.previewOrder
+      ? drawOrderPreview(ctx, battle, extra.previewOrder, markers, here, r, sec, width, height, this.reduced)
+      : null;
+
     for (const m of markers) {
-      drawPilot(ctx, m, r * (m.unit === battle.hero ? 1.15 : .9), this.sheet, m.unit === battle.hero);
+      drawPilot(ctx, m, r * (m.unit === battle.hero ? 1.15 : .9), this.sheet, m.unit === battle.hero, pulse);
     }
+    if (previewBadge) badge(ctx, ...previewBadge);
 
     // A full-lane tell connects the warning in the panel to the actual strike.
     const counter = battle.phase === 'moving' && battle.counter && battle.ticks < 38;
@@ -237,6 +373,7 @@ export class CommandRenderer {
         ctx.globalAlpha = 1;
       }
       ctx.strokeStyle = color;
+      ctx.globalAlpha = battle.phase === 'ready' ? 0.5 + pulse * 0.45 : 1;
       ctx.lineWidth = 4;
       ctx.setLineDash([20, 6]);
       ctx.strokeRect(2, 2, width - 4, height - 4);
@@ -257,6 +394,19 @@ export class CommandRenderer {
       const radius = r * (2.3 + (this.reduced ? 0 : age * (burst ? 7 : 3)));
       disc(ctx, 0, 0, radius, color + '28', color, 3);
       glow(ctx, radius * 1.25, color);
+      ctx.restore();
+    }
+
+    // Cosmetic floating impact callouts (strictly outside deterministic simulation)
+    for (const pop of extra.popups || []) {
+      const age = (now - pop.born) * 0.001;
+      if (age < 0 || age > 1.05) continue;
+      const pos = here(pop);
+      const alpha = age < 0.16 ? age / 0.16 : 1 - (age - 0.16) / 0.89;
+      const lift = this.reduced ? 0 : age * 36;
+      ctx.save();
+      ctx.globalAlpha = clamp(alpha, 0, 1);
+      badge(ctx, clamp(pos.x, 76, width - 76), Math.max(28, pos.y - r * 1.8 - lift), pop.text, 'rgba(6, 15, 26, 0.92)', pop.color, pop.color, Math.max(12, Math.round(r * 0.48)));
       ctx.restore();
     }
   }

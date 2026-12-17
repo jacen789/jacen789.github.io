@@ -1,5 +1,5 @@
-import { syncHeroRecordBadge, syncProgress } from './portal-records.js?v=10';
-import { bindGameUpdates } from './portal-updates.js?v=10';
+import { syncHeroRecordBadge, syncProgress } from './portal-records.js?v=11';
+import { bindGameUpdates } from './portal-updates.js?v=11';
 
 const categories = { all: '全部作品', games: '游戏', tools: '工具', saved: '我的收藏' };
 const storageKey = 'jacen789.library';
@@ -27,7 +27,7 @@ async function showDetails(id) {
   if (id === 'issen') {
     syncHeroRecordBadge();
     const [{ initIssenHero }, { IssenWorld }, art] = await Promise.all([
-      import('./portal-issen-hero.js?v=10'),
+      import('./portal-issen-hero.js?v=11'),
       import('../games/issen/js/engine.js'),
       import('../games/issen/js/art.js'),
     ]);
@@ -46,6 +46,17 @@ async function showDetails(id) {
 
 function boot() {
   bindGameUpdates();
+  if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
+    for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {
+      dialog.addEventListener('click', (event) => {
+        if (event.target !== dialog) return;
+        const r = dialog.getBoundingClientRect();
+        if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) {
+          dialog.close();
+        }
+      });
+    }
+  }
   const library = loadLibrary();
   const feature = document.querySelector('.feature');
   const slides = [...document.querySelectorAll('.slide')];

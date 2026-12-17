@@ -7,8 +7,14 @@ import { readStorageItem, removeStorageItem, writeStorageItem } from '../platfor
 const STORAGE = 'star_command_v1';
 const SAVED = 'star_command_match_v1';
 const COACH = 'star_command_coach';
+const PACE = 'star_command_pace';
 const ACTIONS = { advance: '全队推进', guard: '展开护盾', burst: '星爆出击' };
 const GOALS = [9, 11, 13];
+const PACES = [
+  { id: 'calm', label: '从容', rate: 1.05 },
+  { id: 'steady', label: '标准', rate: 1.3 },
+  { id: 'brisk', label: '利落', rate: 1.65 },
+];
 
 function loadProgress() {
   let data;
@@ -55,6 +61,9 @@ export class CommandView {
     this.sound = sound;
     this.playSound = playSound;
     this.active = false;
+    this.previewOrder = null;
+    this.popups = [];
+    this.shake = 0;
     this.progress = loadProgress();
     this.saved = null;
     try {
@@ -62,6 +71,9 @@ export class CommandView {
       if (validRecording(data) && (!data.mission || this.progress[data.mission - 1])) this.saved = data;
     } catch { /* A damaged save must not prevent starting a new game. */ }
     this.coach = readStorageItem(COACH) !== 'off';
+    const savedPace = readStorageItem(PACE);
+    const pIdx = PACES.findIndex(p => p.id === savedPace);
+    this.paceIndex = pIdx >= 0 ? pIdx : 1;
     this.playClassic = playClassic;
     const get = name => root.querySelector('#cmd-' + name);
     this.get = get;
@@ -73,11 +85,18 @@ export class CommandView {
     this.observer = new ResizeObserver(() => this.redraw());
     this.observer.observe(get('canvas'));
     this.abort = new AbortController();
-    const bind = (el, type, fn) => el.addEventListener(type, fn, { signal: this.abort.signal });
-    for (const btn of this.buttons) bind(btn, 'click', () => this.choose(btn.value));
+    const bind = (el, type, fn) => el?.addEventListener(type, fn, { signal: this.abort.signal });
+    for (const btn of this.buttons) {
+      bind(btn, 'click', () => this.choose(btn.value));
+      bind(btn, 'pointerenter', () => { this.previewOrder = btn.value; this.redraw(); });
+      bind(btn, 'focus', () => { this.previewOrder = btn.value; this.redraw(); });
+      bind(btn, 'pointerleave', () => { if (this.previewOrder === btn.value) { this.previewOrder = null; this.redraw(); } });
+      bind(btn, 'blur', () => { if (this.previewOrder === btn.value) { this.previewOrder = null; this.redraw(); } });
+    }
     bind(get('menu'), 'click', () => this.pause(true));
     bind(get('undo'), 'click', () => this.undo());
     bind(get('pause'), 'click', () => this.pause());
+    bind(get('pace'), 'click', () => this.cyclePace());
     bind(get('coach'), 'click', () => this.setCoach(!this.coach));
     bind(get('mute'), 'click', () => { toggleSound(); this.syncSound(); });
     bind(root, 'cancel', e => { e.preventDefault(); this.togglePause(); });
@@ -121,6 +140,10 @@ export class CommandView {
     this.active = true;
     this.usedCoach = usedCoach;
     this.battle = battle;
+    this.previewOrder = null;
+    this.popups = [];
+    this.shake = 0;
+    this._stormHandledTurn = -1;
     if (!this.root.open) this.root.showModal();
     this.renderer.center = null;
     this.get('mission').textContent = (battle.mission + 1) + '/' + MISSIONS.length + '　' + battle.rules.name;
@@ -131,6 +154,12 @@ export class CommandView {
       this.redraw();
       this.showUpgrade();
     } else this.resume();
+  }
+
+  cyclePace() {
+    this.paceIndex = (this.paceIndex + 1) % PACES.length;
+    writeStorageItem(PACE, PACES[this.paceIndex].id);
+    this.sync();
   }
 
   checkpoint() {
@@ -206,6 +235,10 @@ export class CommandView {
         '星爆还差 ' + (2 - b.charge) + ' 格。推进和护盾各攒一格。';
       if (order === 'guard') this.get('hint').textContent = '护盾要歇一步。先选其他指令，下步就能用。';
       return;
+    }
+    this.previewOrder = null;
+    if (order === 'guard' && this.popups) {
+      this.popups.push({ x: b.defended.x, y: b.defended.y, text: '+65 护盾', color: '#6bf0cc', born: performance.now() });
     }
     this.usedCoach ||= this.coach;
     this.sound.unlock();
@@ -382,24 +415,112 @@ export class CommandView {
       btn.setAttribute('aria-disabled', String(busy || locked));
       btn.classList.toggle('active', busy ? btn.value === b.order : this.coach && btn.value === b.recommendation);
     }
+    const pace = this.get('pace');
+    if (pace) {
+      const cfg = PACES[this.paceIndex] || PACES[1];
+      pace.textContent = '节奏 · ' + cfg.label;
+    }
+    const chargePips = this.get('charge-pips');
+    const chargeWrap = this.get('charge-wrap');
+    if (chargePips) {
+      chargePips.replaceChildren(...[0, 1].map(i => {
+        const d = document.createElement('i');
+        d.className = i < b.charge ? 'cmd-pip is-energy' : 'cmd-pip';
+        return d;
+      }));
+      chargeWrap?.classList.toggle('is-ready', b.canBurst);
+    }
+    const stormPips = this.get('storm-pips');
+    const stormWrap = this.get('storm-wrap');
+    const stormLabel = this.get('storm-label');
+    if (stormPips) {
+      const cycle = b.rules.counter;
+      const elapsed = cycle - Math.min(cycle, b.stormIn);
+      stormPips.replaceChildren(...Array.from({ length: cycle }, (_, i) => {
+        const d = document.createElement('i');
+        if (i === cycle - 1) {
+          d.className = b.incoming ? 'cmd-pip is-storm is-now' : b.stormIn === 2 ? 'cmd-pip is-storm is-soon' : 'cmd-pip is-storm';
+        } else {
+          d.className = i < elapsed ? 'cmd-pip is-step is-done' : 'cmd-pip is-step';
+        }
+        return d;
+      }));
+      stormWrap?.classList.toggle('is-danger', b.incoming);
+      if (stormLabel) stormLabel.textContent = b.incoming ? '本步风暴' : b.stormIn === 2 ? '下步风暴' : b.stormIn + ' 步后风暴';
+    }
     this.status();
   }
 
+  _drawExtra(now = performance.now()) {
+    if (this.popups?.length) {
+      this.popups = this.popups.filter(p => now - p.born <= 1080);
+    }
+    return {
+      previewOrder: this.battle?.phase === 'ready' ? (this.previewOrder || (this.coach ? this.battle.recommendation : null)) : null,
+      popups: this.popups,
+      shake: this.shake,
+      now,
+    };
+  }
+
   redraw() {
-    if (this.active && this.battle) this.renderer.draw(this.battle);
+    if (this.active && this.battle) this.renderer.draw(this.battle, 0, this._drawExtra());
   }
 
   tick(dt) {
     if (this.replay && !document.hidden) return this.replayBatch();
     const b = this.battle;
-    if (!this.active || document.hidden || !this.shade.hidden || b.phase !== 'moving') return;
-    b.advance(dt * 1.55);
+    if (!this.active || !b || document.hidden || !this.shade.hidden) return;
+    const now = performance.now();
+    if (this.shake > 0) this.shake = Math.max(0, this.shake - dt * 3.8);
+    if (b.phase !== 'moving') {
+      if (b.phase === 'ready' && !this.renderer.reduced) {
+        this.renderer.draw(b, 0, this._drawExtra(now));
+      }
+      return;
+    }
+    const targetBefore = b.target;
+    const hpBefore = targetBefore.hp;
+    const armorBefore = targetBefore.armored;
+    const defBefore = b.defended;
+    const defHpBefore = defBefore.hp;
+    const ticksBefore = b.ticks;
+    const rate = (PACES[this.paceIndex] || PACES[1]).rate;
+    b.advance(dt * rate);
+
+    const dealt = Math.round(hpBefore - targetBefore.hp);
+    if (armorBefore && !targetBefore.armored) {
+      this.popups.push({ x: targetBefore.x, y: targetBefore.y - 44, text: '重甲击碎！', color: '#ffcf78', born: now });
+      this.shake = Math.max(this.shake, 0.75);
+    }
+    if (dealt >= 18) {
+      const big = dealt >= 260;
+      this.popups.push({
+        x: targetBefore.x,
+        y: targetBefore.y,
+        text: '−' + dealt,
+        color: big ? '#ffcf78' : '#8fd5ff',
+        born: now,
+      });
+      if (big) this.shake = Math.max(this.shake, 0.9);
+    }
+    if (b.counter && ticksBefore < 24 && b.ticks >= 24 && this._stormHandledTurn !== b.turn) {
+      this._stormHandledTurn = b.turn;
+      if (b.order === 'guard') {
+        this.popups.push({ x: defBefore.x, y: defBefore.y, text: '完美挡下！', color: '#6bf0cc', born: now });
+      } else {
+        const lost = Math.round(defHpBefore - defBefore.hp);
+        this.popups.push({ x: defBefore.x, y: defBefore.y, text: lost > 0 ? '风暴 −' + lost : '风暴冲击！', color: '#ff7b63', born: now });
+        this.shake = Math.max(this.shake, 0.85);
+      }
+    }
+
     const { soundEvents } = b.world.drainEvents();
     // Keep only key feedback. Ten units can generate many events in a frame.
     const finished = b.phase === 'won' || b.phase === 'lost';
     if (finished) this.playSound(b.phase === 'won' ? 'victory' : 'gameover');
     else if (soundEvents.some(e => e.type === 'hitHeavy')) this.playSound('hitHeavy');
-    this.renderer.draw(b, dt);
+    this.renderer.draw(b, dt, this._drawExtra(now));
     if (b.phase === 'moving') {
       this.status();
       return;

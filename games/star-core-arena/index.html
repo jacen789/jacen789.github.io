@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="application-version" content="97" />
+  <meta name="application-version" content="98" />
   <meta name="theme-color" content="#070c14" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -11,13 +11,13 @@
   <title>星核竞技场 · 一指指挥与实时 5v5</title>
   <meta name="description" content="指挥五台机甲保卫家园。单人闯关每步都能慢慢想，也可亲自驾驶机甲，和 AI 或好友实时对战。" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2338bdf8'/%3E%3Cstop offset='1' stop-color='%23e2a84b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%23070c14'/%3E%3Cpolygon points='32,8 52,20 52,44 32,56 12,44 12,20' fill='none' stroke='url(%23g)' stroke-width='4.5' stroke-linejoin='round'/%3E%3Cpolygon points='32,18 44,25 44,39 32,46 20,39 20,25' fill='%23101929' stroke='%23e2a84b' stroke-width='2.2'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%2338bdf8'/%3E%3C/svg%3E" type="image/svg+xml" />
-  <link rel="manifest" href="manifest.webmanifest?v=97" />
-  <link rel="stylesheet" href="css/tokens.css?v=97" />
-  <link rel="stylesheet" href="css/layout.css?v=97" />
-  <link rel="stylesheet" href="css/hud.css?v=97" />
-  <link rel="stylesheet" href="css/lobby.css?v=97" />
-  <link rel="stylesheet" href="css/command.css?v=97" />
-  <link rel="stylesheet" href="css/multiplayer.css?v=97" />
+  <link rel="manifest" href="manifest.webmanifest?v=98" />
+  <link rel="stylesheet" href="css/tokens.css?v=98" />
+  <link rel="stylesheet" href="css/layout.css?v=98" />
+  <link rel="stylesheet" href="css/hud.css?v=98" />
+  <link rel="stylesheet" href="css/lobby.css?v=98" />
+  <link rel="stylesheet" href="css/command.css?v=98" />
+  <link rel="stylesheet" href="css/multiplayer.css?v=98" />
 </head>
 <body>
   <div class="app-shell" data-state="menu">
@@ -508,6 +508,7 @@
       <header class="cmd-head">
         <button id="cmd-menu" aria-label="暂停与选关">☰</button>
         <h2 id="cmd-mission"></h2>
+        <button id="cmd-pace" type="button" title="切换回合演出速度">节奏 1.2×</button>
         <button id="cmd-coach" type="button" aria-pressed="true" title="在每一步给出建议">提示开</button>
         <button id="cmd-mute" type="button" aria-label="声音">
           <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -522,6 +523,16 @@
         <div id="cmd-ally" class="cmd-hp"><span></span><strong></strong><div><i></i></div></div>
         <strong id="cmd-turn"></strong>
         <div id="cmd-rival" class="cmd-hp"><span></span><strong></strong><div><i></i></div></div>
+        <div id="cmd-rhythm" class="cmd-rhythm" aria-live="polite">
+          <div class="cmd-meter" id="cmd-charge-wrap">
+            <span>星爆能量</span>
+            <div id="cmd-charge-pips" class="cmd-pips" aria-hidden="true"></div>
+          </div>
+          <div class="cmd-meter" id="cmd-storm-wrap">
+            <span id="cmd-storm-label">风暴倒数</span>
+            <div id="cmd-storm-pips" class="cmd-pips" aria-hidden="true"></div>
+          </div>
+        </div>
       </div>
       <div class="cmd-field">
         <canvas id="cmd-canvas" aria-label="指挥战场"></canvas>
@@ -557,6 +568,6 @@
       </div>
     </section>
   </dialog>
-  <script type="module" src="js/main.js?v=97"></script>
+  <script type="module" src="js/main.js?v=98"></script>
 </body>
 </html>

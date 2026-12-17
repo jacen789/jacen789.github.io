@@ -472,11 +472,11 @@ export function bootIssen() {
     audio.unlock();
     recordUpdatedForRun = false;
     controls.cancel();
-    if (mode === 'lanterns' || mode === 'garden-today') {
+    if (mode === 'lanterns' || mode === 'garden-today' || mode === 'seasons') {
       world.state = 'lanterns';
       world.awaitingInput = false;
       syncOverlays();
-      garden.start(mode === 'garden-today');
+      garden.start(mode === 'garden-today' ? 'today' : mode === 'seasons' ? 'seasons' : 'story');
       ensureLoop();
       return;
     }
@@ -628,6 +628,8 @@ export function bootIssen() {
 
   if (urlParams.get('mode') === 'garden-today') {
     startMode('garden-today');
+  } else if (urlParams.get('mode') === 'seasons') {
+    startMode('seasons');
   } else if (urlParams.get('mode') === 'lanterns') {
     onGarden();
   } else if (urlParams.get('mode') === 'daily') {

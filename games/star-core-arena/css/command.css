@@ -86,7 +86,44 @@
 .cmd-hp { display: grid; grid-template-columns: auto auto; row-gap: 6px; font-weight: 700; color: var(--team) }
 .cmd-hp strong { justify-self: end; font-variant-numeric: tabular-nums }
 .cmd-hp div { grid-column: 1 / -1; background: #06101c; height: 8px; border-radius: 6px; overflow: hidden }
-.cmd-hp i, .cmd-timer i { display: block; height: 100%; transform-origin: left; background: var(--team) }
+.cmd-hp i, .cmd-timer i { display: block; height: 100%; transform-origin: left; background: var(--team); transition: transform 0.22s ease }
+.cmd-rhythm {
+  grid-column: 1 / -1;
+  justify-self: center;
+  width: fit-content;
+  margin-top: -6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(18px, 3.2vw, 36px);
+  padding: 5px 18px;
+  border-radius: 999px;
+  background: rgba(8, 20, 34, 0.78);
+  border: 1px solid var(--cmd-line);
+  font-size: 13px;
+  color: var(--cmd-pale);
+}
+.cmd-meter { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap }
+.cmd-pips { display: inline-flex; align-items: center; gap: 5px }
+.cmd-pip {
+  width: 11px; height: 11px; border-radius: 3px; transform: rotate(45deg);
+  border: 1.5px solid rgba(185, 209, 232, 0.45); background: transparent;
+  transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+}
+.cmd-pip.is-energy { border-color: var(--cmd-gold); background: var(--cmd-gold); box-shadow: 0 0 8px rgba(255, 205, 120, 0.65) }
+.cmd-pip.is-step { border-radius: 50%; transform: none; width: 9px; height: 9px }
+.cmd-pip.is-step.is-done { background: rgba(185, 209, 232, 0.65); border-color: rgba(185, 209, 232, 0.85) }
+.cmd-pip.is-storm {
+  border-radius: 50%; transform: none; width: 12px; height: 12px;
+  border-color: rgba(255, 160, 122, 0.55); background: transparent;
+}
+.cmd-pip.is-storm.is-soon { border-color: #f6c46d; background: rgba(246, 196, 109, 0.4); box-shadow: 0 0 8px rgba(246, 196, 109, 0.55) }
+.cmd-pip.is-storm.is-now { border-color: #ff7b63; background: #ff7b63; box-shadow: 0 0 12px rgba(255, 123, 99, 0.85) }
+.cmd-meter.is-ready > span { color: var(--cmd-gold); font-weight: 700 }
+.cmd-meter.is-danger > span { color: #ff9c8a; font-weight: 700 }
+@media (max-width: 600px) {
+  .cmd-rhythm { gap: 14px; font-size: 12px; padding: 4px 10px }
+}
 .cmd-field {
   position: relative;
   isolation: isolate;
@@ -232,6 +269,7 @@
   }
   .cmd-head { grid-column: 1 / -1 }
   .cmd-match { grid-area: 2/1; z-index: 2; align-self: start; padding: 6px 12px; background: #07121ec9; border-radius: 12px }
+  .cmd-rhythm { display: none }
   .cmd-field { grid-area: 2/1 }
   #command #cmd-undo { top: 48px; bottom: auto; left: 8px; padding: 4px 8px; }
   #cmd-feedback, #cmd-wind { top: auto; bottom: 8px; font-size: 12px }

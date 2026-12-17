@@ -119,8 +119,24 @@ h3 small { font: 500 14px Arial,sans-serif; margin-left: 5px; letter-spacing: .0
 footer { border-top: 1px solid var(--line); margin: 48px 0 0; padding: 25px 0; display: flex; justify-content: space-between; color: var(--muted); font-size: 13px }
 .empty { padding: 50px 0; text-align: center; color: var(--muted) }
 .empty a { color: var(--gold) }
-dialog { width: min(550px,95%); border: 1px solid #ffffff30; background: #15191f; border-radius: 18px; padding: 26px; color: inherit }
-dialog::backdrop { background: #030405bf; backdrop-filter: blur(8px) }
+dialog {
+  width: min(550px,95%); border: 1px solid #ffffff30; background: #15191f; border-radius: 18px; padding: 26px; color: inherit;
+  opacity: 0;
+  transition-property: opacity, transform, display, overlay;
+  transition-duration: .24s; transition-timing-function: ease-out;
+  transition-behavior: allow-discrete;
+}
+dialog::backdrop {
+  background: #03040500; backdrop-filter: blur(8px);
+  transition-property: background-color, display, overlay;
+  transition-duration: .24s; transition-behavior: allow-discrete;
+}
+dialog[open] { opacity: 1 }
+dialog[open]::backdrop { background: #030405bf }
+@starting-style {
+  dialog[open] { opacity: 0 }
+  dialog[open]::backdrop { background: #03040500 }
+}
 dialog form { display: flex; justify-content: space-between; align-items: center }
 dialog form button { width: 34px; height: 34px }
 dialog p { color: #c3c9d0; line-height: 1.8; margin: 16px 0; font-size: 15px }

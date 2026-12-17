@@ -4,63 +4,357 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090b0f">
-  <title>实景相机 · TrueView</title>
-  <meta name="description" content="默认非镜像取景。拍摄或导入照片，在设备上调整构图和色调，确认后保存。">
+  <title>实景相机 · TrueView — 离线取景与胶片暗房</title>
+  <meta name="description" content="默认非镜像取景的本地摄影暗房。内置九款胶片配方、实时直方图、斑马线与峰值对焦、色调曲线、黄金构图、EXIF 读取与相纸铭牌画框，照片全程留在设备本地。">
   <link rel="icon" href="./icons/icon-192x192.svg" type="image/svg+xml">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/camera.css?v=7">
+  <link rel="stylesheet" href="./css/camera.css?v=8">
 </head>
 <body>
   <main id="camera" data-mode="idle">
-    <header>
-      <a href="../index.html" aria-label="返回作品库"><svg viewBox="0 0 24 24"><path d="M3 12h18M11 4l-8 8 8 8"/></svg></a>
-      <strong>TrueView</strong>
-      <span class="privacy"><svg viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 14v3"/></svg>仅在本地处理</span>
-      <button id="btn-stop" hidden>关闭镜头</button>
+    <header class="topbar">
+      <a href="../index.html" class="icon-circle" aria-label="返回作品库" title="返回作品库">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M11 4l-8 8 8 8"/></svg>
+      </a>
+      <div class="brand-group">
+        <strong>TrueView</strong>
+        <span class="brand-sub">DARKROOM</span>
+      </div>
+      <div id="exif-banner" class="exif-banner" hidden aria-live="polite"></div>
+      <span class="privacy">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 14v3"/></svg>
+        仅在本地处理
+      </span>
+      <div id="assist-bar" class="assist-bar" hidden role="group" aria-label="光学辅助">
+        <button type="button" id="btn-hist" class="chip-btn" aria-pressed="true" title="实时直方图 (H)">直方图</button>
+        <button type="button" id="btn-zebra" class="chip-btn" aria-pressed="false" title="过曝/欠曝斑马线 (Z)">斑马线</button>
+        <button type="button" id="btn-peaking" class="chip-btn" aria-pressed="false" title="峰值对焦 (P)">峰值</button>
+        <button type="button" id="btn-compare" class="chip-btn" aria-pressed="false" title="原片分屏对比 (C / \)">对比</button>
+        <button type="button" id="btn-level" class="chip-btn" aria-pressed="false" title="电子水平仪">水平仪</button>
+        <button type="button" id="btn-mute" class="chip-btn icon-chip" aria-pressed="false" aria-label="快门音效" title="快门音效">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4Z"/><path class="snd-on" d="M15.5 8.5a5 5 0 0 1 0 7M19 5.5a9 9 0 0 1 0 13"/><path class="snd-off" d="m16 9 6 6m0-6-6 6"/></svg>
+        </button>
+      </div>
+      <button type="button" id="btn-stop" hidden>关闭镜头</button>
     </header>
-    <section id="idle-stage">
+
+    <section id="idle-stage" aria-label="欢迎使用实景相机">
       <div class="intro">
-        <div class="aperture"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m14 8 5 11M10 8h11M8 12l5-10M10 16 5 5M14 16H3m13-4-5 10"/></svg> TRUEVIEW</div>
+        <div class="aperture">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="m14 8 5 11M10 8h11M8 12l5-10M10 16 5 5M14 16H3m13-4-5 10"/></svg>
+          TRUEVIEW · 35MM
+        </div>
         <h1>实景相机</h1>
-        <p>默认非镜像取景，还原他人眼中的你。<br>可选构图线、定时快门和三种色调。</p>
+        <p>默认非镜像取景，还原他人眼中的真实画面。<br>九款胶片模拟、实时直方图、曲线调色与相纸铭牌，全部离线本地完成。</p>
         <div class="actions">
-          <button id="btn-idle-start" class="gold"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg><span id="start-label">开启镜头</span></button>
-          <button id="import"><svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m3 17 5-5 4 4 4-6 5 6"/><circle cx="9" cy="8" r="1"/></svg>导入照片</button>
+          <button type="button" id="btn-idle-start" class="gold">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg>
+            <span id="start-label">开启镜头</span>
+          </button>
+          <button type="button" id="import">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m3 17 5-5 4 4 4-6 5 6"/><circle cx="9" cy="8" r="1"/></svg>
+            导入照片
+          </button>
+          <button type="button" id="btn-sample" class="ghost">试调样片</button>
           <input type="file" id="file" accept="image/*" hidden>
         </div>
+        <p class="idle-tip">也可直接将照片拖入页面，或粘贴剪贴板图片。</p>
         <p id="idle-status" role="status"></p>
       </div>
-    </section>
-    <section id="workspace" hidden aria-label="取景和构图">
-      <div id="stage">
-        <video id="video" autoplay muted playsinline></video>
-        <img id="source" hidden alt="导入的原片">
-        <img id="review" hidden alt="即将保存的照片">
-        <div id="grid-overlay"></div>
-        <output id="countdown" hidden></output>
-        <span id="flash"></span>
+      <div class="idle-specs" aria-hidden="true">
+        <span>9 胶片配方</span>
+        <span>RGB 直方图</span>
+        <span>斑马线 · 峰值</span>
+        <span>EXIF 铭牌</span>
       </div>
     </section>
-    <div id="tools" hidden role="group" aria-label="拍摄选项">
-      <button id="mirror-btn" aria-pressed="false" title="水平翻转 (M)">非镜像</button>
-      <button id="btn-grid" aria-pressed="false" title="构图线 (G)">网格</button>
-      <button id="btn-look" aria-pressed="false" title="色调 (L)">原彩</button>
-      <button id="ratio" title="画面比例">原图</button>
-      <button id="timer" title="延迟拍摄">定时</button>
+
+    <div id="studio-shell" class="studio-shell" hidden>
+      <div class="finder-col">
+        <section id="workspace" aria-label="取景与构图">
+          <div id="stage">
+            <video id="video" autoplay muted playsinline></video>
+            <img id="source" hidden alt="导入的原片">
+            <canvas id="preview-canvas" aria-label="实时调色取景画面"></canvas>
+            <img id="review" hidden alt="即将保存的照片">
+            <svg id="grid-overlay" data-mode="off" viewBox="0 0 300 200" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <div id="level-indicator" hidden aria-hidden="true"><i></i><span></span></div>
+            <div id="focus-reticle" hidden aria-hidden="true"></div>
+            <div id="split-handle" hidden role="slider" tabindex="0" aria-label="原片与成片对比分割线" aria-valuemin="5" aria-valuemax="95" aria-valuenow="50">
+              <span class="split-tag split-tag--before">原片</span>
+              <span class="split-knob" aria-hidden="true">⇄</span>
+              <span class="split-tag split-tag--after">成片</span>
+            </div>
+            <div id="hist-hud" class="hist-hud" hidden aria-label="实时 RGB 直方图">
+              <canvas id="hist-canvas" width="168" height="60"></canvas>
+              <div class="hist-meta">
+                <span id="clip-low" class="clip-dot" title="暗部欠曝比例"></span>
+                <span id="hist-readout">L 50%</span>
+                <span id="clip-high" class="clip-dot" title="高光过曝比例"></span>
+              </div>
+            </div>
+            <output id="countdown" hidden></output>
+            <span id="flash" aria-hidden="true"></span>
+          </div>
+          <div class="corner-badge" id="corner-badge" hidden aria-live="polite"></div>
+        </section>
+
+        <div id="tools" hidden role="group" aria-label="快捷拍摄选项">
+          <button type="button" id="mirror-btn" aria-pressed="false" title="水平翻转 (M)">非镜像</button>
+          <button type="button" id="btn-grid" aria-pressed="false" title="构图线 (G)">网格</button>
+          <button type="button" id="btn-look" aria-pressed="false" title="胶片配方 (L)">原彩</button>
+          <button type="button" id="ratio" title="画面比例 (R)">原图</button>
+          <button type="button" id="timer" title="延迟拍摄">定时</button>
+          <button type="button" id="btn-drawer" class="drawer-toggle" aria-expanded="false" aria-controls="studio-panel">暗房</button>
+        </div>
+
+        <div id="dock" hidden>
+          <div class="dock-left">
+            <span id="dimensions"></span>
+            <button type="button" id="btn-import-more" class="text-link" hidden>换一张</button>
+          </div>
+          <button type="button" id="main-btn" aria-label="拍照" title="拍照 / 生成预览 (空格)">启动</button>
+          <div class="dock-right">
+            <button type="button" id="btn-flip" aria-label="切换前后镜头" title="切换前后镜头 (F)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10a8 8 0 0 0-14-4L3 9M3 4v5h5M4 14a8 8 0 0 0 14 4l3-3m0 5v-5h-5"/></svg>
+            </button>
+            <button type="button" id="btn-roll-toggle" class="roll-pill" hidden aria-label="查看本卷底片">
+              <img id="roll-thumb-preview" alt="">
+              <span id="roll-count">01A</span>
+            </button>
+          </div>
+        </div>
+
+        <section id="result" hidden aria-label="成片导出">
+          <div class="review-frames" id="review-frames" role="group" aria-label="快速切换画框"></div>
+          <div class="review-bar">
+            <span id="result-size"></span>
+            <div class="actions">
+              <button type="button" id="retake">重新拍摄</button>
+              <button type="button" id="copy-photo" hidden>复制</button>
+              <button type="button" id="share-photo" hidden>分享</button>
+              <a id="save" class="gold" download>保存照片</a>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <aside id="studio-panel" class="studio-panel" hidden aria-label="暗房调节面板">
+        <div class="panel-tabs" role="tablist" aria-label="暗房工具分类">
+          <button type="button" role="tab" data-tab="film" aria-selected="true" aria-controls="pane-film" id="tab-film">胶片</button>
+          <button type="button" role="tab" data-tab="tone" aria-selected="false" aria-controls="pane-tone" id="tab-tone">调色</button>
+          <button type="button" role="tab" data-tab="crop" aria-selected="false" aria-controls="pane-crop" id="tab-crop">构图</button>
+          <button type="button" role="tab" data-tab="frame" aria-selected="false" aria-controls="pane-frame" id="tab-frame">画框</button>
+          <button type="button" role="tab" data-tab="lens" aria-selected="false" aria-controls="pane-lens" id="tab-lens" hidden>镜头</button>
+          <button type="button" id="btn-panel-close" class="panel-close" aria-label="收起暗房">收起</button>
+        </div>
+
+        <div class="panel-body">
+          <section id="pane-film" role="tabpanel" aria-labelledby="tab-film" class="pane">
+            <div id="film-grid" class="film-grid" role="radiogroup" aria-label="选择胶片模拟"></div>
+            <p id="film-note" class="film-note"></p>
+            <div class="slider-row">
+              <label for="sl-strength"><span>配方强度</span><output id="val-strength">100%</output></label>
+              <input type="range" id="sl-strength" data-grade="strength" min="0" max="100" step="1" value="100">
+            </div>
+            <div class="recipe-section">
+              <div class="section-label">
+                <span>我的配方</span>
+                <div class="mini-actions">
+                  <button type="button" id="btn-save-recipe" class="mini-btn">+ 保存</button>
+                  <button type="button" id="btn-share-recipe" class="mini-btn">复制码</button>
+                  <button type="button" id="btn-load-recipe" class="mini-btn">导入</button>
+                </div>
+              </div>
+              <div id="recipe-list" class="recipe-list"></div>
+            </div>
+          </section>
+
+          <section id="pane-tone" role="tabpanel" aria-labelledby="tab-tone" class="pane" hidden>
+            <div class="tone-actions">
+              <button type="button" id="btn-auto-tone" class="mini-btn accent">自动平衡</button>
+              <button type="button" id="btn-undo-grade" class="mini-btn" disabled>撤销</button>
+              <button type="button" id="btn-reset-grade" class="mini-btn">还原调色</button>
+            </div>
+
+            <div class="curve-box">
+              <div class="curve-head">
+                <span>色调曲线</span>
+                <div class="mini-actions">
+                  <button type="button" data-curve="linear" class="mini-btn">线性</button>
+                  <button type="button" data-curve="scurve" class="mini-btn">S 对比</button>
+                  <button type="button" data-curve="matte" class="mini-btn">胶片哑光</button>
+                </div>
+              </div>
+              <canvas id="curve-canvas" width="248" height="104" aria-label="五点色调曲线，拖动控制点可调整明暗反差，双击复位"></canvas>
+            </div>
+
+            <div class="subtabs" role="tablist" aria-label="调色分组">
+              <button type="button" role="tab" data-subtab="light" aria-selected="true">光影</button>
+              <button type="button" role="tab" data-subtab="color" aria-selected="false">色彩</button>
+              <button type="button" role="tab" data-subtab="finish" aria-selected="false">质感</button>
+            </div>
+
+            <div class="slider-group" data-group="light">
+              <div class="slider-row">
+                <label for="sl-exposure"><span>曝光 EV</span><output id="val-exposure">0.00</output></label>
+                <input type="range" id="sl-exposure" data-grade="exposure" min="-2" max="2" step="0.05" value="0">
+              </div>
+              <div class="slider-row">
+                <label for="sl-contrast"><span>对比度</span><output id="val-contrast">0</output></label>
+                <input type="range" id="sl-contrast" data-grade="contrast" min="-100" max="100" step="1" value="0">
+              </div>
+              <div class="slider-row">
+                <label for="sl-highlights"><span>高光</span><output id="val-highlights">0</output></label>
+                <input type="range" id="sl-highlights" data-grade="highlights" min="-100" max="100" step="1" value="0">
+              </div>
+              <div class="slider-row">
+                <label for="sl-shadows"><span>阴影</span><output id="val-shadows">0</output></label>
+                <input type="range" id="sl-shadows" data-grade="shadows" min="-100" max="100" step="1" value="0">
+              </div>
+              <div class="slider-row">
+                <label for="sl-fade"><span>褪色哑光</span><output id="val-fade">0</output></label>
+                <input type="range" id="sl-fade" data-grade="fade" min="0" max="100" step="1" value="0">
+              </div>
+            </div>
+
+            <div class="slider-group" data-group="color" hidden>
+              <div class="slider-row">
+                <label for="sl-temp"><span>色温</span><output id="val-temp">0</output></label>
+                <input type="range" id="sl-temp" data-grade="temp" min="-100" max="100" step="1" value="0">
+              </div>
+              <div class="slider-row">
+                <label for="sl-tint"><span>色调</span><output id="val-tint">0</output></label>
+                <input type="range" id="sl-tint" data-grade="tint" min="-100" max="100" step="1" value="0">
+              </div>
+              <div class="slider-row">
+                <label for="sl-vibrance"><span>自然饱和</span><output id="val-vibrance">0</output></label>
+                <input type="range" id="sl-vibrance" data-grade="vibrance" min="-100" max="100" step="1" value="0">
+              </div>
+              <div class="slider-row">
+                <label for="sl-saturation"><span>饱和度</span><output id="val-saturation">0</output></label>
+                <input type="range" id="sl-saturation" data-grade="saturation" min="-100" max="100" step="1" value="0">
+              </div>
+            </div>
+
+            <div class="slider-group" data-group="finish" hidden>
+              <div class="slider-row">
+                <label for="sl-grain"><span>胶片颗粒</span><output id="val-grain">0</output></label>
+                <input type="range" id="sl-grain" data-grade="grain" min="0" max="100" step="1" value="0">
+              </div>
+              <div class="slider-row">
+                <label for="sl-vignette"><span>光学暗角</span><output id="val-vignette">0</output></label>
+                <input type="range" id="sl-vignette" data-grade="vignette" min="0" max="100" step="1" value="0">
+              </div>
+              <div class="slider-row">
+                <label for="sl-clarity"><span>清晰锐度</span><output id="val-clarity">0</output></label>
+                <input type="range" id="sl-clarity" data-grade="clarity" min="0" max="100" step="1" value="0">
+              </div>
+            </div>
+            <p class="panel-hint">双击任意滑块标签可快速归零。</p>
+          </section>
+
+          <section id="pane-crop" role="tabpanel" aria-labelledby="tab-crop" class="pane" hidden>
+            <div class="section-label">
+              <span>画幅比例</span>
+              <button type="button" id="btn-swap-ratio" class="mini-btn">横竖互换</button>
+            </div>
+            <div id="ratio-pills" class="pill-grid" role="radiogroup" aria-label="画幅比例"></div>
+
+            <div class="section-label"><span>构图辅助线</span></div>
+            <div id="grid-pills" class="pill-grid" role="radiogroup" aria-label="构图辅助线"></div>
+
+            <div class="section-label"><span>几何矫正</span></div>
+            <div class="geo-actions">
+              <button type="button" id="btn-rot-l" class="mini-btn">↺ 左转</button>
+              <button type="button" id="btn-rot-r" class="mini-btn">↻ 右转</button>
+              <button type="button" id="btn-flip-y" class="mini-btn" aria-pressed="false">↕ 翻转</button>
+              <button type="button" id="btn-reset-geo" class="mini-btn">复位</button>
+            </div>
+
+            <div class="slider-row">
+              <label for="sl-straighten"><span>水平旋转</span><output id="val-straighten">0.0°</output></label>
+              <input type="range" id="sl-straighten" min="-15" max="15" step="0.2" value="0">
+            </div>
+            <div class="slider-row">
+              <label for="sl-zoom"><span>取景变焦</span><output id="val-zoom">1.00×</output></label>
+              <input type="range" id="sl-zoom" min="1" max="3" step="0.02" value="1">
+            </div>
+            <p class="panel-hint">旋转时自动内切避开黑边；在画面上拖动可微调构图，双击居中。</p>
+          </section>
+
+          <section id="pane-frame" role="tabpanel" aria-labelledby="tab-frame" class="pane" hidden>
+            <div class="section-label"><span>导出相纸画框</span></div>
+            <div id="frame-pills" class="pill-grid" role="radiogroup" aria-label="导出相纸画框"></div>
+
+            <div class="field-row">
+              <label for="frame-caption">铭牌标题（留空沿用 EXIF 机型）</label>
+              <input type="text" id="frame-caption" maxlength="40" placeholder="例如：TRUEVIEW / 京都傍晚">
+            </div>
+
+            <div class="section-label"><span>导出格式</span></div>
+            <div id="format-pills" class="pill-grid pill-grid--3" role="radiogroup" aria-label="导出格式"></div>
+            <div class="slider-row" id="quality-row">
+              <label for="sl-quality"><span>压缩质量</span><output id="val-quality">94%</output></label>
+              <input type="range" id="sl-quality" min="70" max="100" step="1" value="94">
+            </div>
+
+            <div class="section-label"><span>本地 EXIF 信息</span></div>
+            <dl id="exif-details" class="exif-details"></dl>
+          </section>
+
+          <section id="pane-lens" role="tabpanel" aria-labelledby="tab-lens" class="pane" hidden>
+            <div class="field-row" id="camera-select-row" hidden>
+              <label for="camera-select">选择物理镜头</label>
+              <select id="camera-select"></select>
+            </div>
+            <div class="slider-row" id="hw-zoom-row" hidden>
+              <label for="sl-hw-zoom"><span>硬件变焦</span><output id="val-hw-zoom">1.0×</output></label>
+              <input type="range" id="sl-hw-zoom" min="1" max="4" step="0.1" value="1">
+            </div>
+            <div class="slider-row" id="hw-ev-row" hidden>
+              <label for="sl-hw-ev"><span>曝光补偿</span><output id="val-hw-ev">0.0 EV</output></label>
+              <input type="range" id="sl-hw-ev" min="-2" max="2" step="0.1" value="0">
+            </div>
+            <div class="slider-row" id="hw-iso-row" hidden>
+              <label for="sl-hw-iso"><span>感光度 ISO</span><output id="val-hw-iso">自动</output></label>
+              <input type="range" id="sl-hw-iso" min="50" max="3200" step="50" value="100">
+            </div>
+            <button type="button" id="btn-torch" class="mini-btn" aria-pressed="false" hidden>补光灯：关</button>
+            <p class="panel-hint">仅显示当前摄像头硬件真实支持的光学参数。轻触取景画面可定位测光。</p>
+          </section>
+        </div>
+      </aside>
     </div>
-    <div id="dock" hidden>
-      <span id="dimensions"></span>
-      <button id="main-btn" aria-label="拍照" title="拍照 (空格)">启动</button>
-      <button id="btn-flip" aria-label="切换前后镜头" title="切换前后镜头 (F)">
-        <svg viewBox="0 0 24 24"><path d="M20 10a8 8 0 0 0-14-4L3 9M3 4v5h5M4 14a8 8 0 0 0 14 4l3-3m0 5v-5h-5"/></svg>
-      </button>
+
+    <dialog id="roll-dialog" closedby="any" aria-labelledby="roll-title">
+      <form method="dialog" class="dialog-head">
+        <h2 id="roll-title">本卷底片</h2>
+        <button type="submit" class="mini-btn" aria-label="关闭">关闭</button>
+      </form>
+      <p class="dialog-sub">仅保存在本次会话内存中，关闭页面即清除，不占用云端空间。</p>
+      <div id="roll-grid" class="roll-grid"></div>
+    </dialog>
+
+    <dialog id="recipe-dialog" closedby="any" aria-labelledby="recipe-dialog-title">
+      <form method="dialog" class="dialog-head">
+        <h2 id="recipe-dialog-title">导入或保存配方</h2>
+        <button type="submit" class="mini-btn" aria-label="关闭">取消</button>
+      </form>
+      <div class="field-row">
+        <label id="recipe-field-label" for="recipe-input">配方名称</label>
+        <input type="text" id="recipe-input" maxlength="2048" autocomplete="off">
+      </div>
+      <div class="dialog-actions">
+        <button type="button" id="recipe-confirm" class="gold">确认</button>
+      </div>
+    </dialog>
+
+    <div id="drop-hint" class="drop-hint" hidden aria-hidden="true">
+      <span>松手导入本地照片到 TrueView 暗房</span>
     </div>
-    <section id="result" hidden>
-      <span id="result-size"></span>
-      <div class="actions"><button id="retake">重新拍摄</button><a id="save" class="gold" download>保存照片</a></div>
-    </section>
-    <div id="cam-toast" role="status" hidden></div>
+    <div id="cam-toast" role="status" aria-live="polite" hidden></div>
   </main>
-  <script type="module" src="./js/camera-app.js?v=7"></script>
+  <script type="module" src="./js/camera-app.js?v=8"></script>
 </body>
 </html>

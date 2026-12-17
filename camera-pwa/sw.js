@@ -1,14 +1,17 @@
 const CACHE_PREFIX = 'camera-pwa-';
-const CACHE_NAME = `${CACHE_PREFIX}v7`;
+const CACHE_NAME = `${CACHE_PREFIX}v8`;
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
   './css/camera.css',
   './js/camera-app.js',
+  './js/exif.js',
+  './js/gl-preview.js',
   './js/photo.js',
-  './studio.webp',
   './js/shutter-audio.js',
+  './studio.webp',
+  './sample.webp',
   './icons/icon-72x72.svg',
   './icons/icon-96x96.svg',
   './icons/icon-128x128.svg',
