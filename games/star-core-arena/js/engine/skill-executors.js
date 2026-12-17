@@ -182,7 +182,7 @@ export function emitPulseWave(world, caster) {
   }
   for (let di = world.decoys.length - 1; di >= 0; di--) {
     const dc = world.decoys[di];
-    if (dc.owner === caster.id || (dc.team ?? world.getOwnerTeam(dc.owner)) === casterTeam) continue;
+    if (!dc || dc.owner === caster.id || (dc.team ?? world.getOwnerTeam(dc.owner)) === casterTeam) continue;
     if (Math.hypot(dc.x - caster.x, dc.y - caster.y) <= radius) {
       destroyDecoy(world, di, '#fb7185');
       clearedCount++;
@@ -399,7 +399,8 @@ export function blastOpposingRadius(world, cx, cy, ownerId, team, opts = {}, cas
     }
     for (let di = world.decoys.length - 1; di >= 0; di--) {
       const dc = world.decoys[di];
-      if ((dc.team ?? world.getOwnerTeam(dc.owner)) === team) continue;
+      // Destroying one decoy can set off a shield which removes several others.
+      if (!dc || (dc.team ?? world.getOwnerTeam(dc.owner)) === team) continue;
       if (Math.hypot(dc.x - cx, dc.y - cy) <= r) {
         destroyDecoy(world, di, col);
         cleared++;

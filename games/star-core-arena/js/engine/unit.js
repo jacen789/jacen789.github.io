@@ -22,6 +22,29 @@ import { isSnakeIntangible } from '../core/skill-targeting.js';
 
 export { isSnakeIntangible };
 
+export function clearGuidance(unit) {
+  if (!unit) return;
+  unit.coverUntil = 0;
+  unit.slowUntil = 0;
+  unit.burstPoint = null;
+  unit.following = false;
+  unit.autoFollow = false;
+  unit.assistHold = 0;
+}
+
+// Both teams face along the diagonal. Distances are measured from the front
+// of the formation, with the lane offset perpendicular to that direction.
+export function deployInLane(unit, anchor, advance, lane) {
+  const dir = (unit.team === 0 ? 1 : -1) * Math.SQRT1_2;
+  unit.x = anchor.x + (advance + lane) * dir;
+  unit.y = anchor.y + (lane - advance) * dir;
+  unit.angle = unit.targetAngle = Math.atan2(-dir, dir);
+  unit.dirX = dir;
+  unit.dirY = -dir;
+  unit.trail.clear();
+  unit.trail.pushHead(unit.x, unit.y);
+}
+
 export class TrailRing {
   constructor(cap = 256) {
     this.cap = cap;

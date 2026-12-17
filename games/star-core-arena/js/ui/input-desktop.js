@@ -207,7 +207,7 @@ export function bindDesktopInput(ctrl) {
       return;
     }
     if (key === 'tab' || code === 'Tab') {
-      if (st === 'playing' || st === 'paused') {
+      if (st === 'playing') {
         e.preventDefault();
         if (!e.repeat) ctrl.onToggleLeaderboard();
       }

@@ -4,6 +4,7 @@ import {
   TEAM_RED,
 } from '../core/constants.js';
 import { escapeHtml } from '../core/math.js';
+import { pilotSummary, formatElapsed } from '../core/battle-guide.js';
 import { getTeamBase } from '../engine/objectives.js';
 import { getSnakeLength } from '../engine/unit.js';
 
@@ -63,16 +64,17 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
   const assists = local?.assists || 0;
 
   if (view.elOverReason) {
-    view.elOverReason.textContent = victory ? `🏆 胜利 · ${reason}` : `💥 战败 · ${reason}`;
+    view.elOverReason.textContent = (victory ? '胜利' : '失利') + ' · ' + formatElapsed(world.simTime);
+    view.elOverReason.title = reason;
     view.elOverReason.classList.toggle('danger', !victory);
   }
   if (view.elOverEyebrow) {
-    view.elOverEyebrow.textContent = victory ? '5v5 峡谷大捷' : '5v5 峡谷结算';
+    view.elOverEyebrow.textContent = world.usedSoloAssist ? '5v5 · 单人辅助' : '5v5 · 峡谷攻防';
   }
   if (view.elOverHeading) {
     view.elOverHeading.textContent = victory
-      ? '敌方基地水晶已毁！团队大捷。'
-      : '我方基地水晶被攻破，重整旗鼓再来一局！';
+      ? '攻破敌方水晶'
+      : '我方水晶失守';
   }
   if (view.elGoScore) view.elGoScore.textContent = `🔵 ${bK} : ${rK} 🔴`;
   if (view.elGoSlays) view.elGoSlays.textContent = `${kills}/${deaths}/${assists}`;
@@ -108,9 +110,11 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
   if (view.elGoTeamSummary) {
     const myBaseHp = myTeam === TEAM_BLUE ? bHp : rHp;
     const oppBaseHp = myTeam === TEAM_BLUE ? rHp : bHp;
-    const teamLabel = myTeam === TEAM_BLUE ? '🔵 蓝队' : '🔴 红队';
-    view.elGoTeamSummary.textContent = `我方${teamLabel}基地剩余 ${myBaseHp} HP vs 敌方基地 ${oppBaseHp} HP · 总击杀 🔵 ${bK} : ${rK} 🔴（攻陷敌方基地获胜）`;
+    view.elGoTeamSummary.textContent = victory ? '我方水晶剩余 ' + myBaseHp + ' 点生命'
+      : '敌方水晶剩余 ' + oppBaseHp + ' 点生命';
   }
+  const summary = view.doc?.getElementById?.('go-pilot-summary');
+  if (summary) summary.textContent = pilotSummary(local, victory, world.usedSoloAssist);
   if (view.elGoNewBest) {
     view.elGoNewBest.classList.remove('ai-note');
     if (isNewBest) {

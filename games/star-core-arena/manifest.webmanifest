@@ -1,12 +1,15 @@
 {
-  "name": "星核竞技场：5v5 峡谷攻防",
+  "name": "星核竞技场 · 一指指挥与实时 5v5",
   "short_name": "星核竞技场",
-  "description": "10 位五大职业机甲英雄 5v5 对称方阵峡谷竞技，护塔推水晶、争夺蓝红 Buff 与暴君主宰，搭载战术星核模组与单人/2-10人联机模式。",
+  "description": "用推进、护盾、星爆带队闯关。也可以亲自驾驶机甲，单人对战或邀请好友联机。",
+  "shortcuts": [
+    { "name": "一指指挥", "url": "./?mode=command" }
+  ],
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
   "display_override": ["fullscreen", "standalone"],
-  "orientation": "landscape",
+  "orientation": "any",
   "background_color": "#070c14",
   "theme_color": "#070c14",
   "icons": [

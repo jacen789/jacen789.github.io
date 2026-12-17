@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'star-core-arena-';
-const CACHE_NAME = `${CACHE_PREFIX}v96`;
+const CACHE_NAME = `${CACHE_PREFIX}v97`;
 const APP_SHELL = [
   './',
   './index.html',
@@ -12,6 +12,12 @@ const APP_SHELL = [
   './css/layout.css',
   './css/hud.css',
   './css/lobby.css',
+  './css/command.css',
+  './js/engine/command-battle.js',
+  './js/engine/command-history.js',
+  './js/engine/solo-assist.js',
+  './js/render/command.js',
+  './js/ui/command.js',
   './css/multiplayer.css',
   './vendor/peerjs-1.5.5.min.js',
   './js/main.js',
@@ -87,6 +93,7 @@ const APP_SHELL = [
   './js/ui/input-touch.js',
   './js/ui/input.js',
   './js/ui/lobby.js',
+  './js/ui/pilot-tips.js',
   './js/ui/scoreboard-view.js',
 ];
 

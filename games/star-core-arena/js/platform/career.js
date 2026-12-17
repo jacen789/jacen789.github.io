@@ -1,5 +1,5 @@
 import { HERO_ROSTER, LEGACY_STORAGE_KEYS, STORAGE_KEYS } from '../core/constants.js';
-import { readStorageItem, writeStorageItem } from './storage.js';
+import { defaultStorage, readStorageItem, writeStorageItem } from './storage.js';
 
 export const CAREER_STORAGE_KEY = STORAGE_KEYS.career;
 
@@ -85,7 +85,7 @@ function emptyCareerState() {
 }
 
 export class CareerStore {
-  constructor(storage = typeof globalThis !== 'undefined' ? globalThis.localStorage : null) {
+  constructor(storage = defaultStorage()) {
     this.storage = storage || null;
     this.data = this.load();
   }

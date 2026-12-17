@@ -120,6 +120,14 @@ test('zero root-absolute paths, exact case-sensitive asset references, and HTTPS
         const startTarget = path.resolve(path.dirname(abs), manifest.start_url === './' ? 'index.html' : manifest.start_url);
         assert.equal(existsExactCase(startTarget), true, `${rel} start_url missing: ${manifest.start_url}`);
       }
+      for (const shortcut of manifest.shortcuts || []) {
+        assert.ok(shortcut.name && shortcut.url?.startsWith('./'), `${rel} needs a named relative shortcut`);
+        const route = shortcut.url.split(/[?#]/)[0];
+        const target = path.resolve(path.dirname(abs), route, route.endsWith('/') ? 'index.html' : '');
+        const scope = path.resolve(path.dirname(abs), manifest.scope || './');
+        assert.ok(target.startsWith(scope + path.sep), `${rel} shortcut outside app scope: ${shortcut.url}`);
+        assert.ok(existsExactCase(target), `${rel} shortcut missing: ${shortcut.url}`);
+      }
       for (const icon of manifest.icons || []) {
         if (!icon.src || icon.src.startsWith('data:') || icon.src.startsWith('https://')) continue;
         assert.equal(icon.src.startsWith('/'), false, `${rel} icon src must be relative: ${icon.src}`);
@@ -182,7 +190,10 @@ test('root portal integrates live Issen art & engines and links to all studio su
   const indexHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
   assert.ok(indexHtml.includes('games/issen/'));
   assert.ok(indexHtml.includes('games/issen/?theme=paper'));
+  assert.ok(indexHtml.includes('games/issen/?mode=lanterns'));
+  assert.ok(indexHtml.includes('games/issen/?play=1'));
   assert.ok(indexHtml.includes('games/star-core-arena/'));
+  assert.ok(indexHtml.includes('games/star-core-arena/?mode=command'));
   assert.ok(indexHtml.includes('camera-pwa/'));
 });
 

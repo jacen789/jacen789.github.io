@@ -5,6 +5,7 @@ export function initIssenHero(world, { drawGlintStar }) {
   const canvas = document.getElementById('hero-slash-canvas');
   const renderer = new IssenRenderer(canvas);
   const listeners = new AbortController();
+  const feedback = document.getElementById('hero-record-badge');
   let pointer = null;
   let frame;
   let last = performance.now();
@@ -16,7 +17,7 @@ export function initIssenHero(world, { drawGlintStar }) {
     world.player.x = -148;
     world.player.y = 46;
     world.player.invulnTimer = 0;
-    for (const x of [-20, 65, 150]) world._addEnemy('ronin', x, -x * .31, { stunTimer: Infinity });
+    for (const x of [-20, 65, 150]) world._addEnemy('ronin', x, -x * .31, { practice: true });
     resetAt = 0;
   }
 
@@ -36,10 +37,12 @@ export function initIssenHero(world, { drawGlintStar }) {
   }
   listen('pointerdown', e => {
     if (pointer !== null || e.button !== 0 || resetAt) return;
+    e.preventDefault();
+    canvas.focus({ preventScroll: true });
     pointer = e.pointerId;
     canvas.setPointerCapture(pointer);
     const { x, y } = point(e);
-    world.beginAim(x, y, { isTouch: e.pointerType === 'touch' });
+    world.beginAim(x, y, { isTouch: e.pointerType === 'touch', snapRadius: Math.min(55, 26 / renderer.scale) });
   });
   function aim(e) {
     if (pointer !== e.pointerId) return;
@@ -50,14 +53,37 @@ export function initIssenHero(world, { drawGlintStar }) {
   listen('pointerup', e => {
     if (pointer !== e.pointerId) return;
     aim(e);
-    pointer = null;
-    world.releaseSlash();
-    resetAt = performance.now() + 820;
+    slash();
   });
-  listen('lostpointercapture', e => {
-    if (pointer !== e.pointerId) return;
+  function slash() {
+    pointer = null;
+    const perfect = world.aim.perfectIai;
+    world.releaseSlash();
+    if (world.kills === 3) {
+      feedback.textContent = perfect ? '完美居合！一刀斩中三个目标。' : '一刀斩中三个！再试试按住，等金光亮起时松手。';
+    } else {
+      feedback.textContent = (world.kills ? '斩中 ' + world.kills + ' 个。' : '再试一次。') + '点最右边的目标，就能一刀穿过三个。';
+    }
+    resetAt = performance.now() + 820;
+  }
+  function cancel() {
+    if (pointer === null) return;
     pointer = null;
     world.cancelAim();
+  }
+  for (const name of ['pointercancel', 'lostpointercapture']) {
+    listen(name, e => { if (pointer === e.pointerId) cancel(); });
+  }
+  listen('blur', cancel);
+  listen('keydown', e => {
+    if (e.code !== 'Space') return;
+    e.preventDefault();
+    if (pointer !== null || e.repeat || resetAt) return;
+    pointer = 'keyboard';
+    world.beginAim(150, -46.5);
+  });
+  listen('keyup', e => {
+    if (e.code === 'Space' && pointer === 'keyboard') slash();
   });
   function draw(now) {
     if (resetAt && now >= resetAt) reset();

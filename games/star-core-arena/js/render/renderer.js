@@ -1,4 +1,5 @@
-import { drawObjectiveCue } from './edge-indicators.js';
+import { drawObjectiveCue, drawPilotMarker } from './edge-indicators.js';
+import { isAssisted } from '../core/battle-guide.js';
 import { CANVAS_H, CANVAS_W, TEAM_BLUE, WORLD_H, WORLD_W } from '../core/constants.js';
 import { normalizeAngle } from '../core/math.js';
 import { SpriteAtlas } from './sprites.js';
@@ -56,6 +57,7 @@ export class GameRenderer {
     this.dpr = 1;
 
     this.headAngle = 0;
+    this.motionPreference = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
     this.qualityScale = 1.0;
     this._emaFrameMs = 16.6;
     this._lowFpsSec = 0;
@@ -183,9 +185,11 @@ export class GameRenderer {
     const local = typeof world.getLocalSnake === 'function' ? world.getLocalSnake() : null;
     if (local) this.headAngle = local.angle;
 
-    const camX = (world.camX ?? local?.x ?? CANVAS_W * 0.5) + (world._camPunchX || 0);
-    const camY = (world.camY ?? local?.y ?? CANVAS_H * 0.5) + (world._camPunchY || 0);
-    const zoom = (world.camZoom || 1) + (world._camZoomPunch || 0);
+    const guided = isAssisted(world, local);
+    const shake = this.motionPreference?.matches ? 0 : guided ? .3 : 1;
+    const camX = (world.camX ?? local?.x ?? CANVAS_W * 0.5) + (world._camPunchX || 0) * shake;
+    const camY = (world.camY ?? local?.y ?? CANVAS_H * 0.5) + (world._camPunchY || 0) * shake;
+    const zoom = (world.camZoom || 1) + (world._camZoomPunch || 0) * shake;
     const viewW = CANVAS_W / zoom;
     const viewH = CANVAS_H / zoom;
     const camLeft = camX - viewW * 0.5;
@@ -209,7 +213,7 @@ export class GameRenderer {
     let shakeX = 0;
     let shakeY = 0;
     if ((world.shakeTime || 0) > 0) {
-      const pw = (world.shakeMag || 0) * (world.shakeTime / 0.35);
+      const pw = (world.shakeMag || 0) * (world.shakeTime / 0.35) * shake;
       shakeX = (Math.random() - 0.5) * pw;
       shakeY = (Math.random() - 0.5) * pw;
     }
@@ -264,6 +268,7 @@ export class GameRenderer {
     if (world.sniperBeams?.length) drawSniperBeams(ctx, world.sniperBeams, elapsed, myTeam, this.sprites);
     if (world.shockwaves?.length) drawShockwaves(ctx, world.shockwaves, inView, elapsed);
     if (world.particles?.length) drawParticles(ctx, world.particles, inView);
+    if (guided && !local.dead && !world._camPeek?.active) drawPilotMarker(ctx, local);
     if (world.popups?.length) drawPopups(ctx, world.popups, inView);
 
     ctx.restore();

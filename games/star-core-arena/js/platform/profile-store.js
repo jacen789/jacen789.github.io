@@ -6,7 +6,7 @@ import {
   TEAM_BLUE,
   TEAM_RED,
 } from '../core/constants.js';
-import { readStorageItem, writeStorageItem } from './storage.js';
+import { defaultStorage, readStorageItem, writeStorageItem } from './storage.js';
 
 export function sanitizeProfileName(raw, fallback = '') {
   return String(raw || '').replace(/[\r\n\t]+/g, ' ').trim().slice(0, 12) || fallback;
@@ -22,9 +22,7 @@ function readRawProfileObject(storage) {
   }
 }
 
-export function loadPlayerProfile(
-  storage = typeof globalThis !== 'undefined' ? globalThis.localStorage : null
-) {
+export function loadPlayerProfile(storage = defaultStorage()) {
   const raw = readRawProfileObject(storage);
   const rawIdx = Number.isInteger(raw.hero) ? raw.hero : raw.color;
   const heroIdx = Number.isInteger(rawIdx) && rawIdx >= 0 && rawIdx < HERO_ROSTER.length ? rawIdx : null;
@@ -35,10 +33,7 @@ export function loadPlayerProfile(
   return { name, heroIdx, color: heroIdx, team, coreMod };
 }
 
-export function savePlayerProfile(
-  patch = {},
-  storage = typeof globalThis !== 'undefined' ? globalThis.localStorage : null
-) {
+export function savePlayerProfile(patch = {}, storage = defaultStorage()) {
   const raw = readRawProfileObject(storage);
   const next = {};
 

@@ -30,7 +30,9 @@ export function bindCombatControls(canvas, world, renderer, unlock) {
     owner = e.pointerId;
     canvas.setPointerCapture(owner);
     const { x, y } = point(e);
-    world.beginAim(x, y, { isTouch: e.pointerType === 'touch' });
+    const isTouch = e.pointerType === 'touch';
+    const snapRadius = Math.min(62, (isTouch ? 27 : 17) / renderer.scale);
+    if (!world.beginAim(x, y, { isTouch, snapRadius })) cancel();
   });
 
   function move(e) {
@@ -73,7 +75,7 @@ export function bindCombatControls(canvas, world, renderer, unlock) {
       if (owner !== null || e.repeat) return;
       unlock();
       owner = 'keyboard';
-      world.beginAim(world.player.x, world.player.y);
+      if (!world.beginAim(world.player.x, world.player.y)) return cancel();
       track();
     } else if (owner === 'keyboard' && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
       e.preventDefault();

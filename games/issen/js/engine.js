@@ -32,6 +32,7 @@ import {
   mulberry32,
 } from './constants.js';
 import { stepEnemies } from './enemy-ai.js';
+import { captureTrial } from './trial.js';
 import { angleDiff, clamp, normalizeAngle, segmentCircleHit } from './math.js';
 import { addEnemy, spawnWave as spawnArenaWave } from './waves.js';
 
@@ -50,6 +51,10 @@ export class IssenWorld {
     this.halfH = ARENA_HALF_H;
 
     this.awaitingInput = false;
+    this.breath = 0;
+    this.hint = '';
+    this.hintTime = 0;
+    this.lastHurt = '';
     this.state = 'title'; // 'title' | 'playing' | 'blessing' | 'paused' | 'gameover'
     this.simTime = 0;
     this.wave = 1;
@@ -183,8 +188,17 @@ export class IssenWorld {
     return out;
   }
 
-  startRun({ mode = 'endless', dailyKey = null, waitForInput = false } = {}) {
+  startRun({ mode = 'endless', dailyKey = null, waitForInput = false, relaxed = false, trialSeed } = {}) {
     this.awaitingInput = waitForInput;
+    this.trial = null;
+    this.banked = false;
+    this.trialSeed = mode === 'endless' ? (trialSeed ?? Math.floor(this._baseRng() * 4294967296)) >>> 0 : null;
+    this.relaxed = this.usedRelaxed = mode === 'endless' && relaxed;
+    this.canResumeRun = mode === 'endless';
+    this.breath = 0;
+    this.hint = '';
+    this.hintTime = 0;
+    this.lastHurt = '';
     this.mode = mode;
     if (dailyKey) this.dailyKey = dailyKey;
     this.rng = mode === 'daily' ? mulberry32(hashStringSeed(`issen-${this.dailyKey}`)) : this._baseRng;
@@ -251,12 +265,13 @@ export class IssenWorld {
     this._initPetals(28);
   }
 
-  beginAim(worldX, worldY, { isTouch = false } = {}) {
-    if (this.state !== 'playing') return false;
+  beginAim(worldX, worldY, { isTouch = false, snapRadius = 0 } = {}) {
+    if (this.state !== 'playing' || this.waveClearDelay > 0) return false;
     this.awaitingInput = false;
     const prevActive = this.aim.active;
     this.aim.active = true;
     this.aim.isTouch = isTouch;
+    this.aim.snapRadius = snapRadius;
     this.aim.startX = worldX;
     this.aim.startY = worldY;
     this.aim.curX = worldX;
@@ -269,6 +284,44 @@ export class IssenWorld {
       this.events.push({ type: 'bullet_time' });
     }
     return true;
+  }
+
+  resumeFromPause() {
+    if (this.state !== 'paused') return false;
+    this.state = 'playing';
+    // Let the player look at the battlefield again before any incoming hit.
+    // During wave transitions there is no valid target to tap.
+    if (this.mode === 'endless' && !this.awaitingInput && this.waveClearDelay <= 0 &&
+        !this.finisher.active && this.enemies.some(e => !e.dead)) {
+      this.awaitingInput = true;
+      this.showHint('准备好后，点一个目标继续。', 1.65);
+    }
+    return true;
+  }
+
+  resumeRun() {
+    if (this.mode !== 'endless' || this.state !== 'gameover' || !this.canResumeRun) return false;
+    this.canResumeRun = false;
+    this.state = 'playing';
+    this.awaitingInput = true;
+    this.projectiles.length = this.beams.length = 0;
+    this.shakeTime = this.flashAlpha = this.hitStopTimer = 0;
+    const p = this.player;
+    p.hp = p.maxHp;
+    if (this.trial) this.trial = { ...this.trial, canResumeRun: false, hp: p.maxHp };
+    p.focus = p.maxFocus;
+    p.invulnTimer = 2.1;
+    p.charges = p.maxCharges;
+    this.breath = 2;
+    this.showHint('生命已恢复，点一个目标继续。', 2);
+    return true;
+  }
+
+  setRelaxed(enabled) {
+    if (this.mode !== 'endless') return;
+    this.relaxed = Boolean(enabled);
+    this.usedRelaxed ||= this.relaxed;
+    if (this.trial) this.trial = { ...this.trial, relaxed: this.relaxed, usedRelaxed: this.usedRelaxed };
   }
 
   updateAim(worldX, worldY) {
@@ -347,10 +400,22 @@ export class IssenWorld {
     });
   }
 
-  _hurtPlayer(sourceX, sourceY) {
+  showHint(text, seconds = 2.4) {
+    this.hint = text;
+    this.hintTime = seconds;
+  }
+
+  _hurtPlayer(sourceX, sourceY, reason = '敌人靠得太近了，点它就能冲过去。') {
     if (this.player.invulnTimer > 0 || this.state !== 'playing') return;
     this.player.hp--;
     this.player.invulnTimer = 1.15;
+    this.lastHurt = reason;
+    if (this.mode === 'endless') {
+      this.breath = 1.35;
+      this.player.charges = Math.max(this.player.charges, 1);
+      this.player.focus = this.player.maxFocus;
+      this.showHint(reason);
+    }
     this.combo = 0;
     this.comboTimer = 0;
     this.shakeTime = 0.26;
@@ -375,21 +440,43 @@ export class IssenWorld {
   }
 
   spawnWave(waveNum) {
-    // Cosmetic particles or missed attacks in the previous wave must not roll a new daily lineup.
-    if (this.mode === 'daily') {
-      this.rng = mulberry32(hashStringSeed('issen-' + this.dailyKey + '-wave-' + waveNum));
-    }
+    const key = this.mode === 'daily' ? this.dailyKey : this.trialSeed;
+    this.rng = mulberry32(hashStringSeed('issen-' + key + '-wave-' + waveNum));
     spawnArenaWave(this, waveNum);
+    this.trial = captureTrial(this);
   }
 
   _addEnemy(kind, x, y, extra = {}) {
     return addEnemy(this, kind, x, y, extra);
   }
 
+  // A boss clear is a complete short run in its own right. Choosing to finish
+  // must not spend the last life or turn into a defeat / revival prompt.
+  get atMilestone() {
+    return this.mode === 'endless' && this.state === 'blessing' && this.wave % 5 === 0;
+  }
+
+  bankTrial() {
+    if (!this.atMilestone) return false;
+    this.banked = true;
+    this.canResumeRun = false;
+    this.state = 'gameover';
+    this.trial = null;
+    this.blessingChoices = [];
+    return true;
+  }
+
+  continueTrial() {
+    if (!this.atMilestone || this.blessingChoices.length) return false;
+    this.state = 'playing';
+    this.spawnWave(this.wave + 1);
+    return true;
+  }
+
   chooseBlessing(blessingId) {
     if (this.state !== 'blessing') return false;
     const def = BLESSING_MAP[blessingId];
-    if (!def) return false;
+    if (!def || (this.blessingChoices.length && !this.blessingChoices.includes(def))) return false;
     const cur = this.getBlessing(blessingId);
     if (cur >= def.maxStacks) return false;
     this.blessings[blessingId] = cur + 1;
@@ -413,18 +500,24 @@ export class IssenWorld {
 
   _offerBlessings() {
     const pool = BLESSINGS.filter((b) => this.getBlessing(b.id) < b.maxStacks);
-    if (pool.length === 0) return false;
-    const pick = this.mode === 'daily'
-      ? mulberry32(hashStringSeed('issen-' + this.dailyKey + '-draft-' + this.wave))
-      : this.rng;
+    if (!pool.length && !(this.mode === 'endless' && this.wave % 5 === 0)) return false;
+    const key = this.mode === 'daily' ? this.dailyKey : this.trialSeed;
+    const pick = mulberry32(hashStringSeed('issen-' + key + '-draft-' + this.wave));
     const picked = [];
     const copy = pool.slice();
+    if (this.mode === 'endless' && (this.wave === 2 || this.wave === 4)) {
+      // Always provide one useful, low-complexity option in the opening drafts.
+      const first = this.player.hp < this.player.maxHp ? 'renewal' : this.wave === 2 ? 'longblade' : 'afterimage';
+      const i = copy.findIndex(b => b.id === first);
+      if (i !== -1) picked.push(copy.splice(i, 1)[0]);
+    }
     while (picked.length < 3 && copy.length > 0) {
       const idx = Math.floor(pick() * copy.length);
       picked.push(copy.splice(idx, 1)[0]);
     }
     this.blessingChoices = picked;
     this.state = 'blessing';
+    this.trial = captureTrial(this);
     this.aim.active = false;
     return true;
   }
@@ -438,6 +531,7 @@ export class IssenWorld {
       return;
     }
 
+    this.hintTime = Math.max(0, this.hintTime - realDt);
     if (this.waveBannerTimer > 0) this.waveBannerTimer = Math.max(0, this.waveBannerTimer - realDt);
     if (this.shakeTime > 0) this.shakeTime = Math.max(0, this.shakeTime - realDt);
     if (this.flashAlpha > 0) this.flashAlpha = Math.max(0, this.flashAlpha - realDt * 2.4);
@@ -480,7 +574,11 @@ export class IssenWorld {
     const worldDt = realDt * timeScale;
     const tempoLvl = this.getBlessing('bloodtempo');
     const tempoScale = this.slowEnemiesTimer > 0 ? (tempoLvl >= 2 ? 0.5 : 0.65) : 1.0;
-    const enemyDt = worldDt * tempoScale;
+    // Slow motion after a hit gives time to find the next move. Resource and
+    // interface timers continue at normal speed so a mistake never locks input.
+    const pace = this.mode === 'endless' ? Math.min(1, .42 + .075 * (this.wave - 1)) : 1;
+    const enemyDt = worldDt * tempoScale * pace * (this.relaxed ? .5 : 1) * (this.breath > 0 ? .18 : 1);
+    this.breath = Math.max(0, this.breath - realDt);
     this.simTime += worldDt;
 
     this._stepScarf(realDt);
@@ -571,8 +669,15 @@ export class IssenWorld {
       }
     }
 
+    if (!this.enemies.some(e => !e.dead)) {
+      // The last ember or boss shot cannot take a win away during the transition.
+      this.projectiles.length = this.beams.length = 0;
+    }
     stepEnemies(this, enemyDt);
+    if (this.aim.active && this.aim.snapRadius) recomputeAimVector(this);
+    if (this.state !== 'playing') return;
 
+    let impact = null;
     for (let i = this.projectiles.length - 1; i >= 0; i--) {
       const p = this.projectiles[i];
       p.x += p.vx * enemyDt;
@@ -580,13 +685,16 @@ export class IssenWorld {
       p.life -= enemyDt;
       if (Math.hypot(p.x - this.player.x, p.y - this.player.y) <= p.radius + this.player.radius - 2) {
         this.projectiles.splice(i, 1);
-        this._hurtPlayer(p.x, p.y);
+        impact = p;
         continue;
       }
       if (p.life <= 0 || Math.abs(p.x) > this.halfW + 40 || Math.abs(p.y) > this.halfH + 40) {
         this.projectiles.splice(i, 1);
       }
     }
+    // _hurtPlayer clears nearby shots. Finish traversing the original array first.
+    if (impact) this._hurtPlayer(impact.x, impact.y, '点飞来的光球，可以把它弹回去。');
+    if (this.state !== 'playing') return;
 
     for (let i = this.beams.length - 1; i >= 0; i--) {
       const b = this.beams[i];
@@ -596,7 +704,8 @@ export class IssenWorld {
           b.fired = true;
           b.fireLife = 0.22;
           if (segmentCircleHit(b.x1, b.y1, b.x2, b.y2, this.player.x, this.player.y, this.player.radius + 10)) {
-            this._hurtPlayer(b.x1, b.y1);
+            this._hurtPlayer(b.x1, b.y1, '红线亮起时，点旁边的空地躲开。');
+            if (this.state !== 'playing') return;
           }
         } else {
           b.fireLife -= enemyDt;
@@ -659,7 +768,11 @@ export class IssenWorld {
 
     if (this.enemies.length === 0) {
       if (this.waveClearDelay <= 0) {
-        this.waveClearDelay = 0.45;
+        this.cancelAim();
+        this.waveClearDelay = this.mode === 'endless' && this.wave <= 4 ? .95 : .45;
+        if (this.mode === 'endless') {
+          this.showHint(this.wave % 5 === 0 ? '鬼面已破 · 五阵告捷' : '第 ' + this.wave + ' 阵已破', this.waveClearDelay);
+        }
       } else {
         this.waveClearDelay -= realDt;
         if (this.waveClearDelay <= 0) {

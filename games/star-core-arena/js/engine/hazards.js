@@ -233,7 +233,7 @@ export function detonateBlazeMine(world, z) {
   }
   for (let di = world.decoys.length - 1; di >= 0; di--) {
     const dc = world.decoys[di];
-    if (dc.owner === z.owner || (dc.team ?? world.getOwnerTeam(dc.owner)) === zTeam) continue;
+    if (!dc || dc.owner === z.owner || (dc.team ?? world.getOwnerTeam(dc.owner)) === zTeam) continue;
     let hitDecoy = (dc.x - z.x) * (dc.x - z.x) + (dc.y - z.y) * (dc.y - z.y) <= blastR2;
     if (!hitDecoy && dc.body) {
       for (let bi = 0; bi < dc.body.length; bi++) {

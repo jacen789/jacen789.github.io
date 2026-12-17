@@ -23,7 +23,8 @@ import {
 } from './ai-steering.js';
 
 export class ArenaAI {
-  constructor() {
+  constructor(random = Math.random) {
+    this.random = random;
     this._snakeState = new Map();
     this._threatScratch = createThreatScratch();
     this._anglesScratch = [];
@@ -41,7 +42,7 @@ export class ArenaAI {
     if (!st) {
       const roleLane = role === 'warrior' ? 0 : role === 'marksman' ? 2 : 1;
       st = {
-        roamAngle: Math.random() * Math.PI * 2,
+        roamAngle: this.random() * Math.PI * 2,
         roamTimer: 0,
         laneIdx: roleLane,
         cachedPlan: null,

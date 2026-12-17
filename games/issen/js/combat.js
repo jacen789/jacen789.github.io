@@ -30,6 +30,24 @@ export function getSlashHalfWidth(world) {
   return SLASH_HIT_HALF_WIDTH * (1 + 0.32 * world.getBlessing('longblade')) * iai * perfect;
 }
 
+function targetAtPointer(world) {
+  const aim = world.aim;
+  if (!(aim.snapRadius > 0)) return null;
+  let bestDist = aim.snapRadius;
+  let target = null;
+  for (const group of [world.enemies, world.projectiles]) {
+    for (const e of group) {
+      if (e.dead) continue;
+      const dist = Math.hypot(e.x - aim.curX, e.y - aim.curY);
+      if (dist < bestDist) {
+        bestDist = dist;
+        target = e;
+      }
+    }
+  }
+  return target;
+}
+
 export function recomputeAimVector(world) {
   const dx = world.aim.curX - world.aim.startX;
   const dy = world.aim.curY - world.aim.startY;
@@ -39,12 +57,14 @@ export function recomputeAimVector(world) {
   let angle = world.player.facingAngle;
   let range = Math.min(maxRange, 220);
 
-  if (dragDist >= 16) {
+  // Landing on a visible target takes precedence over a short, shaky drag.
+  const lock = targetAtPointer(world);
+  if (!lock && dragDist >= 16) {
     angle = Math.atan2(dy, dx);
     range = clamp(dragDist * (world.aim.isTouch ? 1.45 : 1.15), MIN_DASH_RANGE, maxRange);
   } else {
-    const pdx = world.aim.curX - world.player.x;
-    const pdy = world.aim.curY - world.player.y;
+    const pdx = (lock?.x ?? world.aim.curX) - world.player.x;
+    const pdy = (lock?.y ?? world.aim.curY) - world.player.y;
     const pDist = Math.hypot(pdx, pdy);
     if (pDist >= 8) {
       angle = Math.atan2(pdy, pdx);
@@ -76,7 +96,7 @@ function traceSlash(world) {
 
   let earliest = Infinity;
   for (const e of world.enemies) {
-    if (e.dead || e.kind !== 'warden') continue;
+    if (e.dead || e.kind !== 'warden' || e.openTimer > 0) continue;
     const hit = segmentCircleHit(ax, ay, endX, endY, e.x, e.y, e.radius + halfW * WARDEN_CORRIDOR_FACTOR);
     if (!hit || hit.t >= earliest) continue;
     const approach = Math.atan2(ay - e.y, ax - e.x);
@@ -124,7 +144,7 @@ export function computeAimPreview(world, out = null) {
     const width = halfW * (e.kind === 'oni' ? .48 : WARDEN_CORRIDOR_FACTOR);
     const hit = segmentCircleHit(ax, ay, bx, by, e.x, e.y, e.radius + width);
     if (!hit) continue;
-    if (e.kind === 'warden' && !iai) {
+    if (e.kind === 'warden' && !iai && !(e.openTimer > 0)) {
       const approach = Math.atan2(ay - e.y, ax - e.x);
       if (Math.abs(angleDiff(approach, e.shieldAngle)) <= e.shieldHalfArc) {
         preview.blockedIds.add(e.id);
@@ -175,6 +195,10 @@ export function spawnCounterShard(world, x, y, fallbackAngle, oldVx = 0, oldVy =
 
 export function damageEnemy(world, e, dmg, slashAngle, source = 'blade') {
   if (e.dead) return false;
+  // Passive damage cannot clear a gold guard offscreen. A sword strike
+  // breaks its plate in applySlashCorridor. Reflections pierce it directly.
+  if ((e.plated || e.cracked) && source !== 'parry') return false;
+  if (e.guarded && e.petals.length && !(e.stunTimer > 0) && source !== 'parry') dmg *= .35;
   e.hp -= dmg;
   e.flashTimer = 0.12;
   world._spawnParticles(e.x, e.y, e.kind === 'oni' ? 14 : 9, 'blood', slashAngle);
@@ -309,6 +333,7 @@ export function applySlashCorridor(
   let kills = 0;
   let parries = 0;
   let bossHits = 0;
+  let platesBroken = 0;
   let bossKilled = false;
   const killedTwinPairs = new Map();
   const deadPositions = [];
@@ -343,6 +368,7 @@ export function applySlashCorridor(
     if (e.dead) continue;
 
     if (e.kind === 'oni') {
+      const wasArmored = e.petals.length > 0;
       for (let pi = e.petals.length - 1; pi >= 0; pi--) {
         const pet = e.petals[pi];
         const px = e.x + Math.cos(pet.angle) * e.petalDist;
@@ -355,6 +381,15 @@ export function applySlashCorridor(
         }
       }
       const coreHit = segmentCircleHit(p0x, p0y, p1x, p1y, e.x, e.y, e.radius + halfW * 0.48);
+      if (coreHit && e.guarded && !isAfterimage && (perfectIai || ignoreShields) && e.petals.length) {
+        e.petals.pop();
+        world._spawnPopup(e.x, e.y - 52, '破甲!', 'gold');
+      }
+      if (wasArmored && !e.petals.length && world.mode === 'endless') {
+        e.stunTimer = Math.max(e.stunTimer, 1.65);
+        world.beams.length = 0;
+        world.showHint('破甲成功！现在击中鬼面，伤害翻倍。');
+      }
       if (coreHit) {
         bossHits++;
         const dmg = e.stunTimer > 0 || ignoreShields ? baseDamage * 2 : baseDamage;
@@ -370,8 +405,23 @@ export function applySlashCorridor(
 
     const hit = segmentCircleHit(p0x, p0y, p1x, p1y, e.x, e.y, e.radius + halfW * WARDEN_CORRIDOR_FACTOR);
     if (!hit) continue;
+    if (isAfterimage && (e.plated || e.cracked)) continue;
+    if (e.cracked) e.cracked = false;
+    if (e.plated) {
+      e.plated = false;
+      platesBroken++;
+      world._spawnParticles(e.x, e.y, 12, 'spark', slashAngle);
+      if (!perfectIai && !ignoreShields) {
+        e.cracked = true;
+        e.stunTimer = .7;
+        world._spawnPopup(e.x, e.y - 35, '破甲!', 'gold');
+        continue;
+      }
+      world.score += 300;
+      world._spawnPopup(e.x, e.y - 45, '一刀破甲', 'gold');
+    }
 
-    if (e.kind === 'warden' && !ignoreShields && !isAfterimage) {
+    if (e.kind === 'warden' && !ignoreShields && !isAfterimage && !(e.openTimer > 0)) {
       const approach = Math.atan2(p0y - e.y, p0x - e.x);
       if (Math.abs(angleDiff(approach, e.shieldAngle)) <= e.shieldHalfArc) {
         continue;
@@ -503,7 +553,7 @@ export function applySlashCorridor(
     world.shakeAmp = Math.max(world.shakeAmp, 3.2);
   }
 
-  return { kills, parries, bossHits, bossKilled };
+  return { kills, parries, bossHits, bossKilled, platesBroken };
 }
 
 export function releaseSlash(world) {
@@ -559,6 +609,12 @@ export function releaseSlash(world) {
   }
 
   if (clangTriggered) {
+    if (world.mode === 'endless') {
+      blocker.openTimer = blocker.stunTimer = 1.8;
+      world.showHint('盾牌已裂，再点它一次！');
+    } else {
+      world.showHint('点盾牌旁的空地，从背后出击。');
+    }
     world._spawnParticles(p1x, p1y, 14, 'spark', slashAngle + Math.PI);
     world._spawnPopup(p1x, p1y - 26, '铁壁格挡!', 'clang');
     world.shakeTime = Math.max(world.shakeTime, 0.14);
@@ -566,7 +622,16 @@ export function releaseSlash(world) {
     world.events.push({ type: 'clang' });
   }
 
-  const success = res.kills > 0 || res.parries > 0 || res.bossHits > 0;
+  const success = res.kills > 0 || res.parries > 0 || res.bossHits > 0 || res.platesBroken > 0;
+  if (world.mode === 'endless' && world.wave === 1) {
+    world.showHint(success ? '命中！继续点剩下的红圈。' : '点红圈就能出击，慢慢来。', 12);
+  } else if (res.platesBroken && !perfectIai && !iai) {
+    world.showHint('金甲已破！再点一次。', 1.6);
+  } else if (!success && !clangTriggered && range >= world.getMaxRange() - 1) {
+    world.showHint('靠近了，再点一次。', 1.5);
+  } else if (success && world.hintTime > 0 && !clangTriggered && !res.bossHits) {
+    world.hintTime = 0;
+  }
   if (success) {
     world.player.charges = Math.min(world.player.maxCharges, world.player.charges + 1);
     const focusBonus = 0.45 * (1 + 0.4 * world.getBlessing('deep_focus'));
@@ -601,7 +666,7 @@ export function releaseSlash(world) {
     const sRad = 135 + (shockLvl - 1) * 35;
     world.rings.push({ x: p1x, y: p1y, r: 10, maxR: sRad, life: 0.28, maxLife: 0.28, color: 'blade' });
     for (const e of world.enemies) {
-      if (e.dead) continue;
+      if (e.dead || e.guarded || e.plated || e.cracked) continue;
       const d = Math.hypot(e.x - p1x, e.y - p1y);
       if (d <= sRad && d > 1) {
         const push = 46 + (shockLvl - 1) * 20;

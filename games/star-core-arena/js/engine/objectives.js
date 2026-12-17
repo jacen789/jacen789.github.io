@@ -98,6 +98,8 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
   const overlordSiegeMult = (attacker?.overlordBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG?.overlordSiegeMult || 1.55) : 1;
 
   let scaled = amount * modDmgMult * overdriveMult * tyrantMult * overlordSiegeMult;
+  if (struct.armored) scaled *= .25;
+  if (!world.duelMode && world.overdrivePhaseActive) scaled *= 1.6;
   let shielded = false;
   if (struct.kind === 'base' && isBaseShielded(world, struct.team)) {
     shielded = true;
@@ -108,6 +110,10 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
   }
 
   const dmg = Math.max(1, Math.round(scaled));
+  if (attacker) {
+    attacker.siegeDamage = (attacker.siegeDamage || 0) + Math.min(struct.hp, dmg);
+    if (!opts.starburst) world.recordPilotHit?.(attacker, struct);
+  }
   struct.hp = Math.max(0, struct.hp - dmg);
   struct.hitFlashTimer = 0.22;
   struct.combatDelay = 6.0;
@@ -293,10 +299,11 @@ export function stepStructuresAndNeutrals(world, dt) {
   if (!world || world.state !== 'playing' || !(dt > 0)) return;
 
   // 0. 180s Arena Overdrive Phase transition
-  const overdriveSec = COMBAT_DEPTH_CONFIG?.overdrivePhaseSec ?? 180;
+  const overdriveSec = world.usedSoloAssist && !world.duelMode ? 120 : COMBAT_DEPTH_CONFIG?.overdrivePhaseSec ?? 180;
   if ((world.simTime || 0) >= overdriveSec && !world.overdrivePhaseActive) {
     world.overdrivePhaseActive = true;
-    world.showBanner?.('⚡ 星核超载阶段开启！暴君与主宰强化降临，决胜推塔节奏提速！', '#f59e0b', 3.0);
+    world.showBanner?.(world.duelMode ? '星核超载 · 暴君与主宰强化'
+      : '决胜时刻 · 双方水晶停止恢复，建筑多受六成伤害', '#f59e0b', 3.0);
     world.pushSound?.('bossSpawn');
     for (const camp of world.neutrals || []) {
       if (camp && (camp.kind === 'tyrant' || camp.kind === 'overlord')) {
@@ -390,7 +397,7 @@ export function stepStructuresAndNeutrals(world, dt) {
         continue;
       }
 
-      if (s.kind === 'base' && s.combatDelay <= 0 && s.hp < s.maxHp) {
+      if (s.kind === 'base' && s.combatDelay <= 0 && s.hp < s.maxHp && (world.duelMode || !world.overdrivePhaseActive)) {
         const regen = s.regenRate ?? 6;
         s.hp = Math.min(s.maxHp, s.hp + regen * dt);
       }

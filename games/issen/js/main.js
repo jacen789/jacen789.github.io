@@ -3,12 +3,23 @@ import { IssenAudio } from './audio.js';
 import { BLESSING_MAP, getDailyDateKey } from './constants.js';
 import { IssenWorld } from './engine.js';
 import { IssenRenderer } from './render.js';
+import { bindLanterns } from './lantern-view.js';
+import { restoreTrial, validTrial } from './trial.js';
 
 const STORAGE_KEY = 'issen_records_v1';
 const THEME_KEY = 'issen_theme';
+const TRIAL_KEY = 'issen_trial_v1';
+
+function loadTrial() {
+  try {
+    const data = JSON.parse(localStorage.getItem(TRIAL_KEY));
+    if (validTrial(data)) return data;
+  } catch { /* A blocked or malformed save must never prevent play. */ }
+  return null;
+}
 
 function loadRecords() {
-  const fallback = { bestScore: 0, bestWave: 1, bestCombo: 0, daily: {} };
+  const fallback = { bestScore: 0, bestWave: 1, bestCombo: 0, daily: {}, relaxed: {} };
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return fallback;
@@ -19,6 +30,7 @@ function loadRecords() {
       bestWave: Math.max(1, Number.isFinite(Number(parsed.bestWave)) ? Number(parsed.bestWave) : 1),
       bestCombo: Number.isFinite(Number(parsed.bestCombo)) ? Number(parsed.bestCombo) : 0,
       daily: parsed.daily && typeof parsed.daily === 'object' ? parsed.daily : {},
+      relaxed: parsed.relaxed && typeof parsed.relaxed === 'object' ? parsed.relaxed : {},
     };
   } catch {
     return fallback;
@@ -33,7 +45,7 @@ function saveRecords(rec) {
   }
 }
 
-function createBlessingCardNode(b, idx, stackCount, onChoose) {
+function createBlessingCardNode(b, idx, stackCount, onChoose, recommend) {
   const btn = document.createElement('button');
   btn.type = 'button';
   btn.className = 'blessing-card';
@@ -48,7 +60,7 @@ function createBlessingCardNode(b, idx, stackCount, onChoose) {
 
   const keyHint = document.createElement('span');
   keyHint.className = 'blessing-key';
-  keyHint.textContent = `[${idx + 1}]`;
+  keyHint.textContent = recommend ? '推荐' : `[${idx + 1}]`;
   head.append(seal, keyHint);
 
   const nameEl = document.createElement('strong');
@@ -57,7 +69,7 @@ function createBlessingCardNode(b, idx, stackCount, onChoose) {
 
   const descEl = document.createElement('p');
   descEl.className = 'blessing-desc';
-  descEl.textContent = b.desc;
+  descEl.textContent = stackCount ? b.upgrade : b.desc;
 
   btn.append(head, nameEl, descEl);
   btn.addEventListener('click', () => onChoose(b.id));
@@ -73,6 +85,7 @@ export function bootIssen() {
   const renderer = new IssenRenderer(canvas);
   const audio = new IssenAudio();
   const records = loadRecords();
+  let savedTrial = loadTrial();
 
   const els = {
     hud: document.getElementById('issen-hud'),
@@ -89,9 +102,16 @@ export function bootIssen() {
     titleOverlay: document.getElementById('overlay-title'),
     titleBest: document.getElementById('title-best'),
     startEndless: document.getElementById('btn-start-endless'),
+    lanternBtn: document.getElementById('btn-lanterns'),
+    backBtn: document.getElementById('btn-back'),
+    continueBtn: document.getElementById('btn-continue'),
+    advice: document.getElementById('go-advice'),
     startDaily: document.getElementById('btn-start-daily'),
     blessingOverlay: document.getElementById('overlay-blessing'),
     blessingCards: document.getElementById('blessing-cards'),
+    bankBtn: document.getElementById('btn-bank-trial'),
+    pressOn: document.getElementById('btn-press-on'),
+    later: document.getElementById('btn-store-trial'),
     pauseOverlay: document.getElementById('overlay-pause'),
     resumeBtn: document.getElementById('btn-resume'),
     restartPauseBtn: document.getElementById('btn-restart-pause'),
@@ -108,9 +128,26 @@ export function bootIssen() {
   };
 
   const controls = bindCombatControls(canvas, world, renderer, () => audio.unlock());
+  const garden = bindLanterns(audio, renderer.reduceMotion, (action) => {
+    if (action === 'practice') {
+      setPace(true);
+      startMode('endless', true);
+    } else toTitle();
+  });
   const guide = document.getElementById('run-guide');
   const charges = document.getElementById('charge-meter');
   const focus = document.getElementById('focus-meter');
+  const paceSettings = document.querySelectorAll('.pace-setting input');
+  let relaxed = false;
+  try { relaxed = localStorage.getItem('issen_relaxed') === 'true'; } catch { /* session only */ }
+  const onPace = event => setPace(event.target.checked);
+  function setPace(slow) {
+    relaxed = slow;
+    world.setRelaxed(relaxed);
+    syncTrial();
+    try { localStorage.setItem('issen_relaxed', String(relaxed)); } catch { /* session only */ }
+    syncTitleRecords();
+  }
   let lastHeartsKey = '';
   let lastBlessingsKey = '';
   let lastStatsKey = '';
@@ -134,7 +171,8 @@ export function bootIssen() {
 
   const renderStaticFrame = () => {
     if (destroyed) return;
-    if (world.state !== 'title') renderer.render(world);
+    if (world.state === 'lanterns') garden.paint();
+    else if (world.state !== 'title') renderer.render(world);
     syncOverlays();
     syncHud();
   };
@@ -169,7 +207,8 @@ export function bootIssen() {
         // ignore
       }
     }
-    if (!isLoopActive() && world.state !== 'title') renderer.render(world);
+    if (world.state === 'lanterns') garden.paint();
+    else if (!isLoopActive() && world.state !== 'title') renderer.render(world);
   };
 
   const urlParams = new URLSearchParams(window.location?.search || '');
@@ -185,15 +224,32 @@ export function bootIssen() {
 
   const syncTitleRecords = () => {
     if (!els.titleBest) return;
-    if (records.bestScore > 0) {
-      els.titleBest.textContent = `最高试炼 ${records.bestScore.toLocaleString()} · 第 ${records.bestWave} 阵 · 最高 ${records.bestCombo} 连斩`;
-    }
-    const dailyKey = getDailyDateKey();
-    if (els.startDaily) {
-      const dBest = records.daily?.[dailyKey]?.score;
-      els.startDaily.textContent = dBest ? `每日一闪 (${dBest})` : '每日一闪';
+    els.startEndless.textContent = savedTrial ? '继续试炼' : '无尽试炼';
+    const best = relaxed ? records.relaxed : records;
+    els.titleBest.textContent = savedTrial
+      ? (savedTrial.cleared ? '已攻破 ' + savedTrial.wave + ' 阵' : savedTrial.choices.length ? '第 ' + savedTrial.wave + ' 阵已破 · 继续选择能力' : '从第 ' + savedTrial.wave + ' 阵开头继续')
+        + ' · ' + savedTrial.score.toLocaleString() + ' 分'
+      : best.bestScore > 0
+      ? (relaxed ? '慢速' : '试炼') + '最高 ' + best.bestScore.toLocaleString() + ' · 第 ' + best.bestWave + ' 阵 · 最高 ' + best.bestCombo + ' 连斩'
+      : relaxed ? '慢速单独记分，暂停时也可以切换。' : '试炼中点红圈出击，按住可放慢时间。';
+    // Keep the three launch buttons stable even after a long daily run.
+    const dailyBest = records.daily?.[getDailyDateKey()]?.score;
+    if (Number.isSafeInteger(dailyBest) && dailyBest > 0) {
+      els.titleBest.textContent += '　今日最高 ' + dailyBest.toLocaleString() + ' 分';
     }
   };
+
+  function syncTrial() {
+    if (world.mode !== 'endless' || world.state === 'title' || world.state === 'lanterns') return;
+    const trial = world.state === 'gameover' ? null : world.trial;
+    if (trial === savedTrial) return;
+    savedTrial = trial;
+    try {
+      if (trial) localStorage.setItem(TRIAL_KEY, JSON.stringify(trial));
+      else localStorage.removeItem(TRIAL_KEY);
+    } catch { /* The slot is still available in this tab. */ }
+    syncTitleRecords();
+  }
 
   const handleChooseBlessing = (id) => {
     audio.unlock();
@@ -206,21 +262,37 @@ export function bootIssen() {
 
   const syncBlessingCards = () => {
     if (!els.blessingCards) return;
+    els.later.hidden = world.mode !== 'endless';
+    els.later.textContent = world.atMilestone ? '稍后再选' : '稍后再选，回到标题';
+    els.bankBtn.hidden = !world.atMilestone;
+    els.pressOn.hidden = Boolean(world.blessingChoices.length);
+    document.getElementById('blessing-heading').textContent = !els.pressOn.hidden ? '剑意已满，去留由你' :
+      world.atMilestone ? '选一种能力再战五阵' : '选一种本局能力';
+    const milestone = world.wave % 5 === 0;
+    document.getElementById('blessing-progress').textContent = milestone
+      ? '已破 ' + world.wave + ' 阵 · ' + world.score.toLocaleString() + ' 分'
+      : '第 ' + world.wave + ' 阵已破 · 选好后继续';
     const nodes = world.blessingChoices.map((b, idx) =>
-      createBlessingCardNode(b, idx, world.getBlessing(b.id), handleChooseBlessing)
+      createBlessingCardNode(b, idx, world.getBlessing(b.id), handleChooseBlessing,
+        !idx && world.mode === 'endless' && (world.wave === 2 || world.wave === 4))
     );
     els.blessingCards.replaceChildren(...nodes);
   };
 
   const syncOverlays = () => {
+    syncTrial();
     if (world.state === lastState) return;
     const prevState = lastState;
     lastState = world.state;
 
     const isModal = world.state === 'blessing' || world.state === 'paused' || world.state === 'gameover';
     document.body.dataset.state = world.state;
+    const inGarden = world.state === 'lanterns';
+    if (prevState === 'lanterns' && !inGarden) garden.stop();
+    els.backBtn.setAttribute('aria-label', inGarden ? '回到标题' : '返回作品库');
+    els.backBtn.title = els.backBtn.getAttribute('aria-label');
     if (world.state !== 'playing') controls.cancel();
-    canvas.inert = isModal || world.state === 'title';
+    canvas.inert = isModal || inGarden || world.state === 'title';
     if (els.hud) els.hud.inert = isModal;
 
     els.titleOverlay?.classList.toggle('is-hidden', world.state !== 'title');
@@ -231,22 +303,22 @@ export function bootIssen() {
     els.pauseOverlay?.setAttribute('aria-hidden', String(world.state !== 'paused'));
     els.gameoverOverlay?.classList.toggle('is-hidden', world.state !== 'gameover');
     els.gameoverOverlay?.setAttribute('aria-hidden', String(world.state !== 'gameover'));
+    for (const input of paceSettings) {
+      input.parentElement.hidden = world.mode !== 'endless' && input.parentElement.id !== 'title-pace';
+      input.checked = relaxed;
+    }
 
     if (world.state === 'blessing') {
       syncBlessingCards();
-      els.blessingCards?.querySelector('button')?.focus?.();
+      (els.blessingCards.querySelector('button') || els.pressOn).focus({ preventScroll: true });
     } else if (world.state === 'paused') {
+      document.getElementById('pause-to-title').textContent = savedTrial && world.mode === 'endless'
+        ? '保留本阵，回标题' : '回到标题';
       els.resumeBtn?.focus?.();
     } else if (world.state === 'gameover') {
       let isNewBest = false;
       if (!recordUpdatedForRun) {
         recordUpdatedForRun = true;
-        if (world.score > records.bestScore) {
-          records.bestScore = world.score;
-          isNewBest = true;
-        }
-        if (world.wave > records.bestWave) records.bestWave = world.wave;
-        if (world.maxCombo > records.bestCombo) records.bestCombo = world.maxCombo;
         if (world.mode === 'daily') {
           records.daily = records.daily || {};
           const prev = records.daily[world.dailyKey]?.score || 0;
@@ -254,13 +326,23 @@ export function bootIssen() {
             records.daily[world.dailyKey] = { score: world.score, wave: world.wave };
             isNewBest = true;
           }
+        } else {
+          const best = world.usedRelaxed ? records.relaxed : records;
+          if (world.score > (best.bestScore || 0)) {
+            best.bestScore = world.score;
+            isNewBest = true;
+          }
+          best.bestWave = Math.max(best.bestWave || 1, world.wave);
+          best.bestCombo = Math.max(best.bestCombo || 0, world.maxCombo);
         }
         saveRecords(records);
         syncTitleRecords();
       }
 
       if (els.goModeLabel) {
-        els.goModeLabel.textContent = world.mode === 'daily' ? `每日一闪 · ${world.dailyKey}` : '无尽试炼 · 终局印记';
+        els.goModeLabel.textContent = world.banked ? '凯旋 · ' + world.wave + ' 阵全胜' + (world.usedRelaxed ? ' · 慢速' : '') :
+          world.mode === 'daily' ? `每日一闪 · ${world.dailyKey}` :
+          world.usedRelaxed ? '无尽试炼 · 慢速' : '无尽试炼 · 终局印记';
       }
       if (els.goRank) els.goRank.textContent = world.getRank();
       if (els.goScore) els.goScore.textContent = world.score.toLocaleString();
@@ -271,7 +353,15 @@ export function bootIssen() {
       if (els.switchDailyBtn) {
         els.switchDailyBtn.textContent = world.mode === 'daily' ? '无尽试炼' : '每日一闪';
       }
-      els.retryBtn?.focus?.();
+      els.advice.textContent = world.banked
+        ? '击破 ' + (world.wave / 5) + ' 只鬼面 · 余 ' + world.player.hp + ' 格生命'
+        : world.lastHurt;
+      els.continueBtn.hidden = !world.canResumeRun;
+      els.retryBtn.classList.toggle('btn-brass', !world.canResumeRun);
+      els.retryBtn.classList.toggle('btn-ink', world.canResumeRun);
+      (world.canResumeRun ? els.continueBtn : els.retryBtn).focus();
+    } else if (world.state === 'title' && prevState === 'lanterns') {
+      els.lanternBtn.focus({ preventScroll: true });
     } else if (prevState === 'blessing' || prevState === 'paused' || prevState === 'gameover') {
       if (world.state === 'title') els.startEndless.focus();
       else canvas.focus({ preventScroll: true });
@@ -293,12 +383,14 @@ export function bootIssen() {
     }
     const remaining = player.focus / player.maxFocus;
     if (focus.value !== remaining) focus.value = remaining;
-    guide.hidden = !world.awaitingInput || world.state !== 'playing';
-    if (!guide.hidden && guide.dataset.mode !== world.mode) {
-      guide.dataset.mode = world.mode;
-      const hint = world.mode === 'daily' ? '每日一闪 · ' + world.dailyKey : '第一阵';
-      guide.textContent = hint + '　按住拖动瞄准，松手瞬斩';
+    let text = world.hintTime > 0 ? world.hint : '';
+    if (world.awaitingInput) {
+      if (world.mode === 'daily') text = '每日一闪 · 点红圈出击，按住可放慢时间';
+      else if (!text) text = '准备好后，点一个目标继续。';
     }
+    const hidden = !text || world.state !== 'playing';
+    if (guide.hidden !== hidden) guide.hidden = hidden;
+    if (!hidden && guide.textContent !== text) guide.textContent = text;
     const heartsKey = `${world.player.hp}/${world.player.maxHp}`;
     if (heartsKey !== lastHeartsKey && els.hearts) {
       lastHeartsKey = heartsKey;
@@ -331,13 +423,19 @@ export function bootIssen() {
       els.blessings.replaceChildren(...pips);
     }
 
-    const statsKey = `${world.wave}|${world.score}|${world.combo}`;
+    const statsKey = `${world.wave}|${world.score}|${world.combo}|${world.relaxed}`;
     if (statsKey !== lastStatsKey) {
       lastStatsKey = statsKey;
       if (els.wave) {
         els.wave.textContent = world.wave % 5 === 0 ? `第 ${world.wave} 阵 · 鬼面` : `第 ${world.wave} 阵`;
+        if (world.relaxed) els.wave.textContent += ' · 慢速';
       }
-      if (els.score) els.score.textContent = world.score.toLocaleString();
+      if (els.score) {
+        const score = world.score.toLocaleString();
+        els.score.textContent = world.score >= 1000000 && window.innerWidth < 390
+          ? Math.floor(world.score / 10000) + ' 万' : score;
+        els.score.setAttribute('aria-label', score + ' 分');
+      }
       const comboRank = world.getComboRank();
       if (els.rankSeal) {
         els.rankSeal.textContent = comboRank.kanji;
@@ -352,7 +450,7 @@ export function bootIssen() {
     }
 
     if (els.banner) {
-      const hidden = !(world.wave > 1 && world.waveBannerTimer > 0 && world.state === 'playing');
+      const hidden = !(world.wave > 1 && world.waveBannerTimer > 0 && world.state === 'playing' && !world.awaitingInput);
       if (!hidden) {
         const isBoss = world.wave % 5 === 0;
         const text = isBoss
@@ -370,14 +468,23 @@ export function bootIssen() {
     }
   };
 
-  const startMode = (mode) => {
+  const startMode = (mode, resume = false) => {
     audio.unlock();
     recordUpdatedForRun = false;
     controls.cancel();
+    if (mode === 'lanterns' || mode === 'garden-today') {
+      world.state = 'lanterns';
+      world.awaitingInput = false;
+      syncOverlays();
+      garden.start(mode === 'garden-today');
+      ensureLoop();
+      return;
+    }
     renderer.resize(world);
-    world.startRun({ mode, dailyKey: getDailyDateKey(), waitForInput: true });
+    if (mode === 'endless' && resume && restoreTrial(world, savedTrial)) world.setRelaxed(relaxed);
+    else world.startRun({ mode, dailyKey: getDailyDateKey(), waitForInput: true, relaxed });
     syncOverlays();
-    canvas.focus({ preventScroll: true });
+    if (world.state === 'playing') canvas.focus({ preventScroll: true });
     syncHud();
     ensureLoop();
   };
@@ -403,8 +510,7 @@ export function bootIssen() {
     audio.unlock();
     if (world.state === 'playing') {
       pauseActiveRun();
-    } else if (world.state === 'paused') {
-      world.state = 'playing';
+    } else if (world.resumeFromPause()) {
       syncOverlays();
       ensureLoop();
     }
@@ -415,25 +521,43 @@ export function bootIssen() {
     if (!audio.muted) audio.unlock();
     els.muteBtn?.classList.toggle('is-muted', audio.muted);
     els.muteBtn?.setAttribute('aria-pressed', String(audio.muted));
+    try { localStorage.setItem('issen_muted', String(audio.muted)); } catch { /* private mode */ }
   };
 
-  const onStartEndless = () => startMode('endless');
-  const onStartDaily = () => startMode('daily');
-  const onResume = () => {
-    audio.unlock();
-    if (world.state === 'paused') {
-      world.state = 'playing';
-      syncOverlays();
-      ensureLoop();
-    }
+  const onGarden = () => startMode('lanterns');
+  const onBack = e => {
+    if (world.state !== 'lanterns') return;
+    e.preventDefault();
+    toTitle();
   };
+  const onContinue = () => {
+    if (!world.resumeRun()) return;
+    recordUpdatedForRun = false;
+    syncOverlays();
+    syncHud();
+    ensureLoop();
+  };
+  const onMilestone = e => {
+    audio.unlock();
+    const changed = e.currentTarget === els.bankBtn ? world.bankTrial() : world.continueTrial();
+    if (!changed) return;
+    syncOverlays();
+    syncHud();
+    ensureLoop();
+  };
+  const onStartEndless = () => startMode('endless', true);
+  const onStartDaily = () => startMode('daily');
   const onRestart = () => startMode(world.mode);
-  const onSwitchDaily = () => startMode(world.mode === 'daily' ? 'endless' : 'daily');
+  const onSwitchDaily = () => startMode(world.mode === 'daily' ? 'endless' : 'daily', true);
   const onToggleTheme = () => applyTheme(renderer.themeId === 'ink' ? 'paper' : 'ink');
 
   const onKeyDown = (e) => {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     const k = String(e.key || '').toLowerCase();
+    if (world.state === 'lanterns' && k === 'escape' && !document.querySelector('dialog[open]')) {
+      toTitle();
+      return;
+    }
     if (k === 't') {
       onToggleTheme();
     } else if (k === 'm') {
@@ -448,7 +572,7 @@ export function bootIssen() {
       !e.target?.closest?.('button, a, input, select, textarea, [tabindex]')
     ) {
       e.preventDefault();
-      startMode('endless');
+      startMode('lanterns');
     } else if ((k === '1' || k === '2' || k === '3') && world.state === 'blessing') {
       const idx = Number(k) - 1;
       const choice = world.blessingChoices[idx];
@@ -457,6 +581,8 @@ export function bootIssen() {
   };
 
   const onResize = () => {
+    if (world.state === 'lanterns') return;
+    lastStatsKey = '';
     renderer.resize(world);
     if (!isLoopActive() && world.state !== 'title') renderer.render(world);
   };
@@ -475,16 +601,23 @@ export function bootIssen() {
   };
 
   const returns = document.querySelectorAll('.to-title');
+  try { if (localStorage.getItem('issen_muted') === 'true') toggleMute(); } catch { /* private mode */ }
+  els.backBtn.addEventListener('click', onBack);
+  els.lanternBtn.addEventListener('click', onGarden);
+  els.continueBtn.addEventListener('click', onContinue);
+  els.bankBtn.addEventListener('click', onMilestone);
+  els.pressOn.addEventListener('click', onMilestone);
   returns.forEach(btn => btn.addEventListener('click', toTitle));
   els.startEndless?.addEventListener('click', onStartEndless);
   els.startDaily?.addEventListener('click', onStartDaily);
-  els.resumeBtn?.addEventListener('click', onResume);
+  els.resumeBtn?.addEventListener('click', togglePause);
   els.restartPauseBtn?.addEventListener('click', onRestart);
   els.retryBtn?.addEventListener('click', onRestart);
   els.switchDailyBtn?.addEventListener('click', onSwitchDaily);
   els.themeBtn?.addEventListener('click', onToggleTheme);
   els.muteBtn?.addEventListener('click', toggleMute);
   els.pauseBtn?.addEventListener('click', togglePause);
+  paceSettings.forEach(input => input.addEventListener('change', onPace));
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('resize', onResize);
   window.addEventListener('blur', onWindowBlur);
@@ -493,10 +626,14 @@ export function bootIssen() {
   renderer.resize(world);
   syncTitleRecords();
 
-  if (urlParams.get('mode') === 'daily') {
+  if (urlParams.get('mode') === 'garden-today') {
+    startMode('garden-today');
+  } else if (urlParams.get('mode') === 'lanterns') {
+    onGarden();
+  } else if (urlParams.get('mode') === 'daily') {
     startMode('daily');
   } else if (urlParams.get('play') === '1') {
-    startMode('endless');
+    onStartEndless();
   }
 
   function drainAudioEvents() {
@@ -543,16 +680,23 @@ export function bootIssen() {
       rafId = null;
     }
     controls.destroy();
+    garden.destroy();
+    els.backBtn.removeEventListener('click', onBack);
+    els.lanternBtn.removeEventListener('click', onGarden);
+    els.continueBtn.removeEventListener('click', onContinue);
+    els.bankBtn.removeEventListener('click', onMilestone);
+    els.pressOn.removeEventListener('click', onMilestone);
     returns.forEach(btn => btn.removeEventListener('click', toTitle));
     els.startEndless?.removeEventListener('click', onStartEndless);
     els.startDaily?.removeEventListener('click', onStartDaily);
-    els.resumeBtn?.removeEventListener('click', onResume);
+    els.resumeBtn?.removeEventListener('click', togglePause);
     els.restartPauseBtn?.removeEventListener('click', onRestart);
     els.retryBtn?.removeEventListener('click', onRestart);
     els.switchDailyBtn?.removeEventListener('click', onSwitchDaily);
     els.themeBtn?.removeEventListener('click', onToggleTheme);
     els.muteBtn?.removeEventListener('click', toggleMute);
     els.pauseBtn?.removeEventListener('click', togglePause);
+    paceSettings.forEach(input => input.removeEventListener('change', onPace));
     window.removeEventListener('keydown', onKeyDown);
     window.removeEventListener('resize', onResize);
     window.removeEventListener('blur', onWindowBlur);
@@ -560,7 +704,7 @@ export function bootIssen() {
     audio.dispose();
   };
 
-  window.__ISSEN__ = { world, renderer, startMode, destroy };
+  window.__ISSEN__ = { world, renderer, garden, startMode, destroy };
   return { world, renderer, startMode, destroy };
 }
 

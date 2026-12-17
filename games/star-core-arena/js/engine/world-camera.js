@@ -7,6 +7,7 @@ import {
   WORLD_W,
 } from '../core/constants.js';
 import { clamp } from '../core/math.js';
+import { isAssisted } from '../core/battle-guide.js';
 import { getSnakeLength } from './unit.js';
 
 export function getCameraModeConfig(world) {
@@ -54,6 +55,16 @@ export function setCameraPeek(world, peek) {
   }
 }
 
+function getPilotZoom(world, local, mode, aimActive = false) {
+  // Keep the pilot easy to identify on a phone. An explicit wide-angle
+  // selection still shows the whole lane, as it does in online play.
+  const guided = isAssisted(world, local) && mode.id !== 'wide';
+  const length = getSnakeLength(local);
+  const growth = Math.max(guided ? .96 : .84, 1 - Math.max(0, length - 12) * .0014);
+  const aim = aimActive ? (mode.aimZoomDelta || -.05) : 0;
+  return clamp(growth * (mode.zoomScale || 1) * (guided ? 1.22 : 1) + aim, .68, guided ? 1.20 : 1);
+}
+
 export function snapCameraToLocal(world) {
   const local = world.getLocalSnake();
   if (!local) return;
@@ -64,7 +75,7 @@ export function snapCameraToLocal(world) {
   world._camBaseY = local.y;
   world._camAimPanX = 0;
   world._camAimPanY = 0;
-  const zoom = clamp(modeCfg.zoomScale || 1, 0.72, 1.0);
+  const zoom = getPilotZoom(world, local, modeCfg);
   world.camZoom = zoom;
   const viewW = CANVAS_W / zoom;
   const viewH = CANVAS_H / zoom;
@@ -78,13 +89,10 @@ export function updateWorldCamera(world, dt) {
   const local = world.getLocalSnake();
   if (!local) return;
   const modeCfg = getCameraModeConfig(world);
-  const len = getSnakeLength(local);
   const aim = world._camSkillAim;
   const aimActive = Boolean(aim && !aim.cancelled && Number.isFinite(aim.angle) && aim.directional !== false);
 
-  const baseZoom = Math.max(0.84, 1.0 - Math.max(0, len - 12) * 0.0014) * (modeCfg.zoomScale || 1.0);
-  const aimZoom = aimActive ? (modeCfg.aimZoomDelta || -0.05) : 0;
-  const targetZoom = clamp(baseZoom + aimZoom, 0.68, 1.0);
+  const targetZoom = getPilotZoom(world, local, modeCfg, aimActive);
   world.camZoom += (targetZoom - world.camZoom) * (1 - Math.exp(-dt * (aimActive ? 5.2 : 2.8)));
 
   const speedRatio = clamp((local.lastSpeed || 0) / Math.max(1, world.getBaseSpeedPx()), 0, 1);

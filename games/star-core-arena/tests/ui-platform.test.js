@@ -5,8 +5,58 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 import { CareerStore, CAREER_STORAGE_KEY } from '../js/platform/career.js';
-import { readStorageItem, writeStorageItem } from '../js/platform/storage.js';
+import { readStorageItem, removeStorageItem, writeStorageItem } from '../js/platform/storage.js';
+import { loadPlayerProfile, savePlayerProfile } from '../js/platform/profile-store.js';
 import { InputController } from '../js/ui/input.js';
+import { HERO_ROSTER, ROLE_BASIC_ATTACK, getHeroKit } from '../js/core/constants.js';
+import { LobbyView } from '../js/ui/lobby.js';
+
+test('every pilot and skill has a field tip paired with the selected skill’s actual statistics', () => {
+  const fields = new Map();
+  const doc = {
+    getElementById(id) {
+      if (!id.startsWith('hero-spot-') && !id.startsWith('hero-kit-')) return null;
+      if (!fields.has(id)) fields.set(id, {});
+      return fields.get(id);
+    },
+  };
+  const lobby = new LobbyView(doc);
+  const text = id => doc.getElementById(id).textContent;
+  for (const hero of HERO_ROSTER) {
+    fields.clear();
+    lobby.updateHeroSelection(hero.idx);
+    assert.ok(text('hero-spot-title'));
+    const kit = [ROLE_BASIC_ATTACK[hero.role], ...getHeroKit(hero.idx)];
+    for (const [index, skill] of kit.entries()) {
+      lobby.setActiveSkillSlot(index ? index - 1 : 'aa');
+      const id = 'hero-kit-' + ['aa', 'q', 'e', 'f'][index];
+      assert.equal(text(id + '-name'), skill.name);
+      assert.ok(text(id + '-desc')?.length > 10);
+      assert.doesNotMatch(text(id + '-desc'), /px|CD|HP/);
+      assert.ok(text('hero-spot-stats').startsWith(skill.name));
+      assert.equal(text('hero-spot-details'), index ? skill.summary : skill.desc);
+    }
+  }
+});
+
+test('a blocked storage getter never prevents boot, first selection or a career in memory', () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    get() { throw new DOMException('Access denied', 'SecurityError'); },
+  });
+  try {
+    assert.equal(readStorageItem('blocked'), null);
+    assert.equal(writeStorageItem('blocked', 'value'), false);
+    assert.equal(removeStorageItem('blocked'), false);
+    assert.equal(loadPlayerProfile().heroIdx, null);
+    assert.equal(savePlayerProfile({ hero: 1 }).heroIdx, 1);
+    assert.equal(new CareerStore().data.matches, 0);
+  } finally {
+    if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
+    else delete globalThis.localStorage;
+  }
+});
 
 function createMemoryStorage(initial = {}) {
   const map = new Map(Object.entries(initial));

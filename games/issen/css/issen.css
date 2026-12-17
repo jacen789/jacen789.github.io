@@ -1,11 +1,5 @@
 @layer tokens, reset, base, hud, overlays, responsive;
 
-@media (prefers-reduced-motion: no-preference) {
-  @view-transition {
-    navigation: auto;
-  }
-}
-
 @layer tokens {
   :root {
     --bg: #0c0d11;
@@ -641,6 +635,7 @@ body:not([data-state=playing]) #resources { display: none }
 }
 @media (max-width: 970px) {
   .hud-blessings { bottom: 50px; gap: 2px }
+  body:has(#run-guide:not([hidden])) .hud-blessings { visibility: hidden }
   .blessing-pip { width: 21px; height: 21px }
 }
 @media (max-width: 470px) {
@@ -660,4 +655,79 @@ body:not([data-state=playing]) #resources { display: none }
   #resources { bottom: 6px }
   .hud-blessings { bottom: 6px }
   .guide { bottom: 14%; padding: 6px 10px; font-size: 12px }
+}
+
+.title-actions button { padding-inline: clamp(14px, 1.75vw, 26px); letter-spacing: .05em }
+.guide { bottom: max(44px, calc(env(safe-area-inset-bottom) + 26px)); font-size: 15px; padding: 7px 14px; border: 1px solid var(--border); border-radius: 8px; text-align: center; max-width: 94vw; text-wrap: balance }
+#resources { bottom: max(15px, env(safe-area-inset-bottom)) }
+#go-advice { line-height: 1.6 }
+#blessing-progress, #go-advice { text-align: center; text-wrap: balance }
+@media (max-width: 389px) {
+  .issen-hud { left: max(8px, env(safe-area-inset-left)); right: max(8px, env(safe-area-inset-right)) }
+  .hp-seal { width: 9px; height: 9px }
+  .hud-score { font-size: 14px }
+  .hud-combo { font-size: 11px; padding-inline: 5px }
+  #btn-theme { padding-inline: 4px }
+  #resources { gap: 7px }
+  #charge-meter i { width: 19px }
+}
+.pace-setting:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 42px;
+  padding: 8px 14px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 15px;
+  cursor: pointer;
+}
+.pace-setting input { width: 20px; height: 20px; accent-color: var(--brass) }
+#title-pace { font-size: 14px; padding: 6px 10px; background: var(--panel); pointer-events: auto; color: var(--text) }
+.trial-options { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px }
+.trial-options button { font-size: 15px; padding: 9px 12px; min-height: 44px }
+.trial-options [hidden], #btn-press-on[hidden], .blessing-grid:empty { display: none }
+.blessing-panel { max-height: 95dvh; overflow-y: auto }
+@media (max-width: 380px) {
+  .trial-options button { font-size: 14px; padding-inline: 8px }
+  .blessing-panel h2 { font-size: 19px }
+}
+@media (max-height: 660px) {
+  .title-stage { gap: 9px }
+}
+@media (max-height: 400px) {
+  #title-pace { padding-block: 4px; min-height: 36px }
+  .title-pitch { font-size: 14px; line-height: 1.45 }
+  .game-title img { width: 128px }
+}
+.blessing-desc, .blessing-key { font-size: 14px; color: var(--text) }
+#btn-continue { width: 100% }
+#btn-continue[hidden] { display: none }
+@media (max-width: 720px) {
+  .title-actions button { font-size: 15px; padding: 13px 10px; flex: 1; white-space: nowrap }
+  .title-actions { gap: 6px }
+  .title-stage { width: min(395px, 100%); min-width: 0 }
+  .guide { font-size: 14px; width: max-content }
+  .modal-card { padding: 22px 14px; gap: 10px }
+  .modal-actions { gap: 8px }
+  .modal-actions button { padding-inline: 14px; font-size: 15px }
+  .blessing-panel { padding: 18px; gap: 8px }
+  .blessing-card { display: grid; grid-template-columns: 46px 1fr; padding: 12px; gap: 4px }
+  .blessing-head { flex-direction: column; grid-row: span 2; gap: 5px; justify-content: center; }
+  .blessing-name { font-size: 16px }
+  .blessing-key { font-size: 12px; color: var(--brass) }
+}
+@media (max-height: 510px) {
+  .guide { bottom: 26px; font-size: 13px; padding: 3px 8px }
+  #resources { bottom: 4px }
+  .hud-blessings { display: none }
+  .blessing-card { display: flex; padding: 10px; gap: 5px }
+  .blessing-panel { padding: 12px 14px; gap: 8px; max-height: 95dvh; overflow-y: auto }
+  .blessing-grid { grid-template-columns: repeat(3,minmax(0,1fr)) }
+  .blessing-head { flex-direction: row }
+  .blessing-desc { font-size: 13px }
+}
+@media (max-width: 360px) {
+  .title-actions button { font-size: 14px; padding-inline: 6px }
+  .title-actions { gap: 5px }
 }

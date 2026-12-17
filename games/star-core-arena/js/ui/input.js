@@ -170,6 +170,11 @@ export class InputController {
 
   applyHeldKeys(manual = false) {
     if (this.getState() !== 'playing') return false;
+    // Respawning clears the simulation's attack flag. Re-check the physical
+    // controls so a still-held button keeps working until the player lets go.
+    const local = this.getLocalSnake();
+    if (!local?.dead && local?.input && !local.input.attackHeld &&
+        (this._attackSources.pad || this._attackSources.key) && !this.isDuelActive()) this._syncAttackHold();
     const kx = (this._keysHeld.right ? 1 : 0) - (this._keysHeld.left ? 1 : 0);
     const ky = (this._keysHeld.down ? 1 : 0) - (this._keysHeld.up ? 1 : 0);
     if (kx === 0 && ky === 0) {

@@ -1,7 +1,12 @@
 {
   "name": "jacen789 · Web 游戏与应用工坊",
   "short_name": "jacen789",
-  "description": "零构建原生 ES6+ 作品集：《一闪 · ISSEN》瞬斩动作肉鸽、《星核竞技场》5v5 峡谷攻防与《实景相机》TrueView PWA。",
+  "description": "一闪的九庭灯谜与瞬斩试炼、星核竞技场的机甲指挥与实时对战，还有实景相机。",
+  "shortcuts": [
+    { "name": "月下点灯", "url": "./games/issen/?mode=lanterns" },
+    { "name": "一指指挥", "url": "./games/star-core-arena/?mode=command" },
+    { "name": "实景相机", "url": "./camera-pwa/" }
+  ],
   "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",

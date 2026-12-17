@@ -33,6 +33,7 @@ export class IssenRenderer {
     this.camX = 0;
     this.camY = 0;
     this._zoom = 1;
+    this.reduceMotion = Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
 
     this._backdrop = null;
     this._backdropKey = '';
@@ -65,8 +66,8 @@ export class IssenRenderer {
 
   resize(world) {
     const rect = this.canvas.getBoundingClientRect();
-    this.width = Math.max(300, Math.round(rect.width || window.innerWidth || 1280));
-    this.height = Math.max(300, Math.round(rect.height || window.innerHeight || 720));
+    this.width = Math.max(1, Math.round(rect.width || window.innerWidth || 1280));
+    this.height = Math.max(1, Math.round(rect.height || window.innerHeight || 720));
     this.dpr = Math.min(window.devicePixelRatio || 1, 2);
 
     const tw = Math.round(this.width * this.dpr);
@@ -149,7 +150,7 @@ export class IssenRenderer {
     const t = this.theme;
     const isPaper = this.themeId === 'paper';
     const inBulletTime = world.aim.active && world.player.focus > 0 && world.state === 'playing';
-    const targetZoom = inBulletTime ? 1.04 : 1.0;
+    const targetZoom = inBulletTime && !this.reduceMotion ? 1.04 : 1.0;
     this._zoom += (targetZoom - this._zoom) * 0.22;
 
     ctx.save();
@@ -157,7 +158,7 @@ export class IssenRenderer {
 
     let sx = 0;
     let sy = 0;
-    if (world.shakeTime > 0) {
+    if (!this.reduceMotion && world.shakeTime > 0) {
       sx = (Math.random() - 0.5) * 2 * world.shakeAmp;
       sy = (Math.random() - 0.5) * 2 * world.shakeAmp;
     }
@@ -225,7 +226,7 @@ export class IssenRenderer {
       drawBisectedHalf(ctx, world.corpses[i], this.themeId);
     }
 
-    if (world.awaitingInput && world.mode === 'endless') {
+    if (world.awaitingInput && world.wave === 1 && world.mode === 'endless' && world.enemies[1]) {
       const target = world.enemies[1];
       ctx.save();
       ctx.strokeStyle = t.bladePrimary;
@@ -472,8 +473,8 @@ export class IssenRenderer {
     }
 
     // 17. Kurosawa Finisher Screen-Cut & Full-Screen Screen-Space Flash
-    drawScreenFlash(ctx, world, this);
-    if (world.finisher.active) {
+    if (!this.reduceMotion) drawScreenFlash(ctx, world, this);
+    if (world.finisher.active && !this.reduceMotion) {
       ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
       ctx.translate(this.camX + sx, this.camY + sy);
       ctx.scale(this.scale * this._zoom, this.scale * this._zoom);

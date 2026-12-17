@@ -3,20 +3,21 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="application-version" content="96" />
+  <meta name="application-version" content="97" />
   <meta name="theme-color" content="#070c14" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>星核竞技场：5v5 峡谷攻防 — 对称广场 · 护塔推晶 · 泉水复活</title>
-  <meta name="description" content="星核竞技场：5v5 对称方阵峡谷机甲竞技。10 位五大职业机甲英雄搭配战术星核模组与普攻三环，护卫中路守护塔、争夺蓝红 Buff 与暴君主宰，运用穿墙弹道与越墙位移攻陷敌方基地水晶夺胜。" />
+  <title>星核竞技场 · 一指指挥与实时 5v5</title>
+  <meta name="description" content="指挥五台机甲保卫家园。单人闯关每步都能慢慢想，也可亲自驾驶机甲，和 AI 或好友实时对战。" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2338bdf8'/%3E%3Cstop offset='1' stop-color='%23e2a84b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%23070c14'/%3E%3Cpolygon points='32,8 52,20 52,44 32,56 12,44 12,20' fill='none' stroke='url(%23g)' stroke-width='4.5' stroke-linejoin='round'/%3E%3Cpolygon points='32,18 44,25 44,39 32,46 20,39 20,25' fill='%23101929' stroke='%23e2a84b' stroke-width='2.2'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%2338bdf8'/%3E%3C/svg%3E" type="image/svg+xml" />
-  <link rel="manifest" href="manifest.webmanifest?v=96" />
-  <link rel="stylesheet" href="css/tokens.css?v=96" />
-  <link rel="stylesheet" href="css/layout.css?v=96" />
-  <link rel="stylesheet" href="css/hud.css?v=96" />
-  <link rel="stylesheet" href="css/lobby.css?v=96" />
-  <link rel="stylesheet" href="css/multiplayer.css?v=96" />
+  <link rel="manifest" href="manifest.webmanifest?v=97" />
+  <link rel="stylesheet" href="css/tokens.css?v=97" />
+  <link rel="stylesheet" href="css/layout.css?v=97" />
+  <link rel="stylesheet" href="css/hud.css?v=97" />
+  <link rel="stylesheet" href="css/lobby.css?v=97" />
+  <link rel="stylesheet" href="css/command.css?v=97" />
+  <link rel="stylesheet" href="css/multiplayer.css?v=97" />
 </head>
 <body>
   <div class="app-shell" data-state="menu">
@@ -78,6 +79,7 @@
         <div class="canvas-slot" id="canvas-slot">
           <div class="canvas-frame">
             <canvas id="game-canvas" width="1600" height="900"></canvas>
+            <button type="button" class="hud-ai-status" id="assist-hint" aria-pressed="false" hidden></button>
             <div id="hud-kill-feed" class="hud-kill-feed" aria-live="polite" aria-atomic="false"></div>
             <div id="hud-ai-status" class="hud-ai-status" hidden>
               <span id="hud-ai-reason">🤖 AI 托管中</span>
@@ -96,9 +98,9 @@
                 <div class="moba-stage">
                   <div class="hangar">
                     <div class="match-intro">
-                      <small>5V5 &nbsp; / &nbsp; 对称峡谷</small>
-                      <h2>峡谷攻防</h2>
-                      <p>先破守护塔，再摧毁敌方水晶。</p>
+                      <small id="cmd-entry-note">轻松入门 &nbsp; / &nbsp; 单人 5V5</small>
+                      <h2><button type="button" id="btn-command">一指指挥 <span>→</span></button></h2>
+                      <p>每次选一步，全队行动后等你。</p>
                     </div>
                     <h2>选择机甲</h2>
                     <div id="hero-roster-grid" role="radiogroup" aria-label="选择出战机甲"></div>
@@ -122,24 +124,26 @@
                       </div>
                       <div class="hero-kit-list">
                         <div id="hero-kit-panel-aa" class="hero-kit-row" data-skill-slot="aa" role="tabpanel" aria-labelledby="hero-orb-aa">
-                          <div><strong id="hero-kit-aa-name"></strong><span id="hero-kit-aa-tag"></span><span id="hero-kit-aa-meta"></span></div>
+                          <div><strong id="hero-kit-aa-name"></strong><span id="hero-kit-aa-tag"></span></div>
                           <p id="hero-kit-aa-desc"></p>
                         </div>
                         <div id="hero-kit-panel-q" class="hero-kit-row" data-skill-slot="0" role="tabpanel" aria-labelledby="hero-orb-q">
-                          <div><strong id="hero-kit-q-name"></strong><span id="hero-kit-q-tag"></span><span id="hero-kit-q-meta"></span></div>
+                          <div><strong id="hero-kit-q-name"></strong><span id="hero-kit-q-tag"></span></div>
                           <p id="hero-kit-q-desc"></p>
                         </div>
                         <div id="hero-kit-panel-e" class="hero-kit-row" data-skill-slot="1" role="tabpanel" aria-labelledby="hero-orb-e">
-                          <div><strong id="hero-kit-e-name"></strong><span id="hero-kit-e-tag"></span><span id="hero-kit-e-meta"></span></div>
+                          <div><strong id="hero-kit-e-name"></strong><span id="hero-kit-e-tag"></span></div>
                           <p id="hero-kit-e-desc"></p>
                         </div>
                         <div id="hero-kit-panel-f" class="hero-kit-row" data-skill-slot="2" role="tabpanel" aria-labelledby="hero-orb-f">
-                          <div><strong id="hero-kit-f-name"></strong><span id="hero-kit-f-tag"></span><span id="hero-kit-f-meta"></span></div>
+                          <div><strong id="hero-kit-f-name"></strong><span id="hero-kit-f-tag"></span></div>
                           <p id="hero-kit-f-desc"></p>
                         </div>
                       </div>
                       <details class="growth">
-                        <summary>查看大招成长</summary>
+                        <summary>查看技能数值和大招成长</summary>
+                        <p><b id="hero-spot-stats"></b></p>
+                        <p id="hero-spot-details"></p>
                         <p id="hero-spot-growth"></p>
                         <p><b>2 阶</b> <span id="hero-spot-ms-2"></span></p>
                         <p><b>3 阶</b> <span id="hero-spot-ms-3"></span></p>
@@ -162,16 +166,22 @@
                     <button id="solo-team-red" class="red">红队</button>
                   </div>
                   <button id="guide-btn">操作说明</button>
+                  <button id="solo-assist" aria-pressed="true" title="仅限实时单人。自动普攻，长按普攻可以带路并释放技能">辅助开</button>
                   <div class="start-actions">
                     <button id="btn-start-ai">AI 代打</button>
                     <button id="btn-multiplayer">好友联机</button>
-                    <button id="btn-start">开始 5v5 对战 <span>→</span></button>
+                    <button id="btn-start">实时 5v5 <span>→</span></button>
                   </div>
                 </footer>
                 <dialog id="controls-guide" aria-labelledby="guide-heading">
                   <form method="dialog">
                     <h2 id="guide-heading">操作说明</h2>
+                    <h3>一指指挥</h3>
+                    <p>推进和护盾各攒一格能量，攒满两格能用星爆。风暴来时开护盾，下一步要等它恢复。金色按钮是建议，随时可以关掉。选错了可以退一步。键盘按 1、2、3 下令，Z 撤回。</p>
+                    <h3>实时 5v5</h3>
                     <p>驾驶机甲沿中路推进。拆掉敌方守护塔能解除基地护盾，摧毁水晶即可获胜。回到己方泉水可以快速回血。</p>
+                    <p>开启辅助后，全队会在塔边等你出发。点「跟队」自动前进、攻击和施放技能，再点停下。也可以按住普攻或 J，松手停下。随时可以接管方向，在暂停时关闭辅助。</p>
+                    <p>自己带路时也会自动普攻。命中四次会引发星爆，获得护盾。每次出战第一次生命告急时会有应急护盾，跟队时会暂时撤回。</p>
                     <h3>键盘与鼠标</h3>
                     <p>WASD 移动，鼠标瞄准。左键或 J 普攻，按住 Q、E、F 预瞄，松开施放。H 回复，P 暂停，Tab 查看战绩。</p>
                     <h3>触屏操作</h3>
@@ -285,10 +295,12 @@
             </div>
 
             <!-- Pause Floating Bar (non-blocking) -->
-            <div id="overlay-pause" class="overlay overlay-pause-bar">
+            <div id="overlay-pause" class="overlay overlay-pause-bar" aria-hidden="true" role="dialog" aria-labelledby="pause-heading">
               <div class="pause-pill">
-                <span class="pause-pill-text">已暂停 · 攻陷敌方基地获胜 · 阵亡泉水计时复活</span>
+                <span class="pause-pill-text" id="pause-heading">已暂停</span>
+                <p id="pause-tip"></p>
                 <div class="pause-pill-actions">
+                  <button id="pause-assist" aria-pressed="true" class="pause-resume-btn" type="button">辅助开</button>
                   <button id="pause-menu" class="pause-resume-btn" type="button">返回备战</button>
                   <button id="btn-resume" class="pause-resume-btn" type="button">▶ 继续<span class="kbd-hint"> (P)</span></button>
                 </div>
@@ -302,19 +314,23 @@
                 <p class="panel-eyebrow">5v5 峡谷结算</p>
                 <h2 id="gameover-heading">敌方基地水晶已毁！团队大捷。</h2>
                 <p id="go-team-summary" class="go-team-summary"></p>
-                <div class="summary-grid">
-                  <div><span>阵营比分</span><strong id="go-score">🔵 0 : 0 🔴</strong></div>
-                  <div><span>峰值星能</span><strong id="go-length">5</strong></div>
-                  <div><span>个人战绩</span><strong id="go-slays">0/0/0</strong></div>
-                  <div><span>最高连杀</span><strong id="go-chain">×0</strong></div>
-                </div>
-                <div id="go-mvp-table" class="go-mvp-table"></div>
+                <p id="go-pilot-summary"></p>
                 <p id="go-new-best" class="new-best hidden">🏆 刷新个人最高击杀！</p>
                 <div class="go-actions">
                   <button id="btn-play-again" class="primary-btn">再来一局<span class="kbd-hint"> (Enter / R)</span></button>
                   <button id="btn-go-poster" class="secondary-btn" type="button">📸 保存战报图</button>
-                  <button id="btn-back-menu" class="secondary-btn" type="button">返回主页</button>
+                  <button id="btn-back-menu" class="secondary-btn" type="button">返回备战</button>
                 </div>
+                <details id="go-stats">
+                  <summary>查看本局战绩</summary>
+                  <div class="summary-grid">
+                    <div><span>阵营比分</span><strong id="go-score">🔵 0 : 0 🔴</strong></div>
+                    <div><span>峰值星能</span><strong id="go-length">5</strong></div>
+                    <div><span>击败 / 阵亡 / 助攻</span><strong id="go-slays">0/0/0</strong></div>
+                    <div><span>最高连杀</span><strong id="go-chain">×0</strong></div>
+                  </div>
+                  <div id="go-mvp-table" class="go-mvp-table"></div>
+                </details>
               </div>
             </div>
           </div>
@@ -474,6 +490,7 @@
                 <span class="aa-combo-pip"></span>
                 <span class="aa-combo-pip"></span>
                 <span class="aa-combo-pip"></span>
+                <span class="aa-combo-pip" hidden></span>
               </span>
             </span>
           </button>
@@ -486,6 +503,60 @@
     </main>
   </div>
 
-  <script type="module" src="js/main.js?v=96"></script>
+  <dialog id="command" aria-label="一指指挥">
+    <div class="cmd-screen">
+      <header class="cmd-head">
+        <button id="cmd-menu" aria-label="暂停与选关">☰</button>
+        <h2 id="cmd-mission"></h2>
+        <button id="cmd-coach" type="button" aria-pressed="true" title="在每一步给出建议">提示开</button>
+        <button id="cmd-mute" type="button" aria-label="声音">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M11 4 6 9H2v6h4l5 5Z"/>
+            <path class="cmd-notes" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>
+            <path class="cmd-silent" d="m15 9 6 6m-6 0 6-6"/>
+          </svg>
+        </button>
+        <button id="cmd-pause" type="button">暂停</button>
+      </header>
+      <div class="cmd-match">
+        <div id="cmd-ally" class="cmd-hp"><span></span><strong></strong><div><i></i></div></div>
+        <strong id="cmd-turn"></strong>
+        <div id="cmd-rival" class="cmd-hp"><span></span><strong></strong><div><i></i></div></div>
+      </div>
+      <div class="cmd-field">
+        <canvas id="cmd-canvas" aria-label="指挥战场"></canvas>
+        <div id="cmd-feedback" hidden></div>
+        <div id="cmd-wind" hidden>风暴将至</div>
+        <button type="button" id="cmd-undo" aria-keyshortcuts="Z" title="撤回上一个决定 (Z)" hidden>退一步</button>
+        <div class="cmd-timer" hidden><i></i></div>
+      </div>
+      <footer class="cmd-controls">
+        <p id="cmd-hint" role="status"></p>
+        <div class="cmd-orders" role="group" aria-label="本步指令">
+          <button value="advance" aria-keyshortcuts="1">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m5 7 11 9L5 25m12-18 11 9-11 9"/></svg>
+            <strong>推进</strong><small>全队前进</small><kbd>1</kbd>
+          </button>
+          <button value="burst" aria-keyshortcuts="2">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m16 2 3 10 11 4-11 4-3 10-3-10-11-4 11-4zM5 5l2 2m20-2-2 2M5 27l2-2m20 2-2-2"/></svg>
+            <strong>星爆</strong><small>积攒能量</small><kbd>2</kbd>
+          </button>
+          <button value="guard" aria-keyshortcuts="3">
+            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 5 7v8q0 9 11 14 11-5 11-14V7zM16 10v10m-5-5h10"/></svg>
+            <strong>护盾</strong><small>全队回血</small><kbd>3</kbd>
+          </button>
+        </div>
+      </footer>
+    </div>
+    <section class="cmd-shade" hidden aria-labelledby="cmd-title">
+      <div class="cmd-panel">
+        <p id="cmd-eyebrow"></p>
+        <h2 id="cmd-title" tabindex="-1"></h2>
+        <p id="cmd-description"></p>
+        <div id="cmd-choices"></div>
+      </div>
+    </section>
+  </dialog>
+  <script type="module" src="js/main.js?v=97"></script>
 </body>
 </html>

@@ -1,7 +1,13 @@
 {
-  "name": "一闪 · ISSEN — 子弹时间瞬斩肉鸽",
+  "name": "一闪 · ISSEN — 月下点灯与瞬斩试炼",
   "short_name": "一闪 ISSEN",
-  "description": "零构建 Canvas 2D 瞬斩动作肉鸽：按住凝滞时间，松手瞬斩破阵，连斩刷新冲刺、劈弹反击与剑意构筑。",
+  "description": "点亮九庭，收下自己的灯笺。想练练身手，也可按住放慢时间，一闪破阵。",
+  "shortcuts": [
+    { "name": "月下点灯", "url": "./?mode=lanterns" },
+    { "name": "今日一庭", "url": "./?mode=garden-today" },
+    { "name": "无尽试炼", "url": "./?play=1" },
+    { "name": "每日一闪", "url": "./?mode=daily" }
+  ],
   "start_url": "./index.html",
   "scope": "./",
   "display": "fullscreen",
@@ -17,7 +23,7 @@
       "purpose": "any maskable"
     }
   ],
-  "categories": ["games", "action"],
+  "categories": ["games", "puzzle", "action"],
   "lang": "zh-CN",
   "dir": "ltr"
 }

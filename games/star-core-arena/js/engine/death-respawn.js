@@ -13,8 +13,10 @@ import {
   WORLD_W,
 } from '../core/constants.js';
 import { clamp } from '../core/math.js';
+import { isAssisted } from '../core/battle-guide.js';
 import { isSameTeam } from '../core/roster.js';
 import {
+  clearGuidance,
   clearSnakeSkillTimers,
   getSnakeLength,
   getSnakeTier,
@@ -234,9 +236,10 @@ export function respawnHumanSnake(world, snake, reason = '阵亡') {
   let pt = null;
   if (fountain && Number.isFinite(fountain.x) && Number.isFinite(fountain.y)) {
     const minB = HEAD_R + 18;
+    const random = world.random ?? Math.random;
     for (let attempt = 0; attempt < 6; attempt++) {
-      const ang = (attempt / 6) * Math.PI * 2 + Math.random() * 0.8;
-      const rad = 22 + Math.random() * Math.max(20, (fountain.r || 165) * 0.42);
+      const ang = (attempt / 6) * Math.PI * 2 + random() * 0.8;
+      const rad = 22 + random() * Math.max(20, (fountain.r || 165) * 0.42);
       const cand = {
         x: clamp(fountain.x + Math.cos(ang) * rad, minB, WORLD_W - minB),
         y: clamp(fountain.y + Math.sin(ang) * rad, minB, WORLD_H - minB),
@@ -313,6 +316,10 @@ export function respawnHumanSnake(world, snake, reason = '阵亡') {
   if (snake._recentDamagers?.clear) snake._recentDamagers.clear();
   if (snake.grazeCooldowns?.clear) snake.grazeCooldowns.clear();
   snake.spawnProtectTimer = SKILL_CONFIG.spawnProtect;
+  snake.coverUsed = false;
+  if (isAssisted(world, snake)) {
+    snake.hasteTimer = Math.max(snake.hasteTimer || 0, 3.2);
+  }
   snake.recentDamageTimer = 0;
   snake.recentHits = 0;
   snake.dmgRec = { basic: 0, skill: 0, env: 0, lastAt: world?.simTime || 0 };
@@ -352,7 +359,10 @@ export function respawnHumanSnake(world, snake, reason = '阵亡') {
 
 export function markSnakeDeadForRespawn(world, snake, reason = '阵亡') {
   if (!world || !snake || snake.dead) return;
-  const delay = getRespawnDelay(world.simTime || 0);
+  const assisted = isAssisted(world, snake);
+  const delay = assisted ? Math.min(3.5, 2.3 + Math.floor(world.simTime / 60) * .4)
+    : getRespawnDelay(world.simTime || 0);
+  clearGuidance(snake);
   const deathX = snake.x;
   const deathY = snake.y;
   snake.dead = true;

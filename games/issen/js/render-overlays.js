@@ -152,7 +152,7 @@ export function drawEnemyEntity(ctx, world, e, preview, renderer) {
     ctx.font = '800 10px "Plus Jakarta Sans", sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('斬', e.x + e.radius + 11.5, e.y - e.radius - 6);
+    ctx.fillText(e.plated && !world.aim.perfectIai && !world.aim.iaiReady ? '破' : '斬', e.x + e.radius + 11.5, e.y - e.radius - 6);
   } else if (isBlocked) {
     ctx.save();
     ctx.strokeStyle = t.wardenSteel;
@@ -193,6 +193,22 @@ export function drawEnemyEntity(ctx, world, e, preview, renderer) {
     ctx.restore();
   }
   drawEnemySilhouette(ctx, e, renderer.themeId, world.simTime);
+
+  if (e.plated) {
+    ctx.save();
+    ctx.translate(e.x, e.y);
+    ctx.strokeStyle = renderer.themeId === 'paper' ? '#854719' : '#ffd072';
+    ctx.lineWidth = 3.5;
+    ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      ctx.rotate(Math.PI / 2);
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 13, -.58, .58);
+      ctx.stroke();
+    }
+    drawGlintStar(ctx, 0, -e.radius - 13, 8, ctx.strokeStyle);
+    ctx.restore();
+  }
 
   if (e.kind === 'oni') {
     const barW = 76;

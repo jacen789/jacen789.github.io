@@ -1,11 +1,5 @@
 @layer tokens, reset, layout, components, overlays, responsive;
 
-@media (prefers-reduced-motion: no-preference) {
-  @view-transition {
-    navigation: auto;
-  }
-}
-
 [hidden],
 .hidden {
   display: none !important;

@@ -13,6 +13,7 @@ import {
   TEAM_RED,
   getHeroKit,
 } from '../core/constants.js';
+import { BASIC_TIPS, PILOT_STYLES, SKILL_TIPS } from './pilot-tips.js';
 
 // One row per five pilots. Positions are percentages of the free background space.
 export function portraitPosition(index) {
@@ -52,6 +53,7 @@ export class LobbyView {
   setActiveSkillSlot(slot = 0) {
     const key = this._normalizeSkillSlot(slot);
     this.activeSkillSlot = key === 'aa' ? 'aa' : Number(key);
+    this.syncSkillDetails();
     const orbWrap = this._el('hero-skill-orbs');
     if (orbWrap?.querySelectorAll) {
       orbWrap.querySelectorAll('.hero-skill-orb').forEach((btn) => {
@@ -73,6 +75,17 @@ export class LobbyView {
         });
       }
     }
+  }
+
+  syncSkillDetails() {
+    const basic = this.activeSkillSlot === 'aa';
+    const skill = this.skills?.[basic ? 0 : this.activeSkillSlot + 1];
+    if (!skill) return;
+    const range = basic ? '射程 ' + skill.range : skill.rangeText;
+    const stats = this._el('hero-spot-stats');
+    const details = this._el('hero-spot-details');
+    if (stats) stats.textContent = skill.name + ' · 间隔 ' + skill.cd + ' 秒 · ' + range;
+    if (details) details.textContent = basic ? skill.desc : skill.summary;
   }
 
   init({ heroIdx = DEFAULT_HERO_IDX, team = TEAM_BLUE, coreMod = 0 } = {}) {
@@ -262,8 +275,8 @@ export class LobbyView {
     this._el('hero-spotlight')?.style.setProperty('--portrait', portraitPosition(resolvedIdx));
     setTxt('hero-spot-name', hero.name);
     setTxt('hero-spot-role', hero.roleLabel);
-    setTxt('hero-spot-title', hero.title || '');
-    setTxt('hero-spot-hp', `${baseHp} HP · +${HP_PER_LEVEL}/级`);
+    setTxt('hero-spot-title', PILOT_STYLES[hero.skill] || hero.title);
+    setTxt('hero-spot-hp', `生命 ${baseHp} · 每级 +${HP_PER_LEVEL}`);
     const wallEl = this._el('hero-spot-wall');
     if (wallEl) {
       wallEl.textContent = wall.label.slice(wall.label.indexOf(' ') + 1);
@@ -275,15 +288,15 @@ export class LobbyView {
     setTxt('hero-spot-ms-4', sk.milestones?.[4] || '');
     setTxt('hero-spot-ms-5', sk.milestones?.[5] || '');
 
-    const skills = [aa, ...kit];
+    this.skills = [aa, ...kit];
     const ids = ['aa', 'q', 'e', 'f'];
-    skills.forEach((skill, index) => {
+    this.skills.forEach((skill, index) => {
       const id = 'hero-kit-' + ids[index];
       const attack = index === 0;
       setTxt(id + '-name', skill.name);
       setTxt(id + '-tag', attack ? (aa.melee ? '近战' : '远程') : skill.tag);
-      setTxt(id + '-meta', skill.cd + 's · ' + (attack ? '射程 ' + aa.range : skill.rangeText));
-      setTxt(id + '-desc', attack ? aa.desc : skill.summary);
+      setTxt(id + '-desc', attack ? BASIC_TIPS[hero.role] : SKILL_TIPS[skill.id]);
     });
+    this.syncSkillDetails();
   }
 }

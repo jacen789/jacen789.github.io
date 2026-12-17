@@ -170,6 +170,10 @@ export function drawEnemySilhouette(ctx, e, themeId = 'ink', timeSec = 0, { loca
     ctx.fill();
     ctx.restore();
 
+    if (e.openTimer > 0) {
+      ctx.restore();
+      return;
+    }
     const arc = e.shieldHalfArc || 1.18;
     const sa = e.shieldAngle || 0;
     ctx.strokeStyle = isPaper ? '#475569' : '#94a3b8';

@@ -4,7 +4,7 @@ export const CANVAS_H = 900;
 export const WORLD_W = 2800;
 export const WORLD_H = 2800;
 
-export const APP_VERSION = '96';
+export const APP_VERSION = '97';
 export const ROOM_PROTOCOL = 'star-core-95';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const TEAM_BLUE = 0;

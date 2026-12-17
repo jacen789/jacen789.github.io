@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b0d10">
   <title>jacen789 · 作品库</title>
-  <meta name="description" content="在浏览器里游玩一闪和星核竞技场，或用实景相机拍下照片。">
-  <link rel="icon" href="./icons/icon.svg?v=9">
-  <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/portal.css?v=9">
+  <meta name="description" content="在一闪里点亮九座庭院，去星核竞技场指挥机甲，或用实景相机拍下照片。打开就能玩。">
+  <link rel="icon" href="./icons/icon.svg?v=10">
+  <link rel="manifest" href="./manifest.webmanifest?v=10">
+  <link rel="stylesheet" href="./css/portal.css?v=10">
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -27,7 +27,7 @@
   </svg>
   <header>
     <div class="wrap bar">
-      <a class="brand" href="./"><img src="./icons/icon.svg?v=9" width="36" height="36" alt="">jacen789</a>
+      <a class="brand" href="./"><img src="./icons/icon.svg?v=10" width="36" height="36" alt="">jacen789</a>
       <nav aria-label="作品分类">
         <a href="#all" aria-current="page"><svg><use href="#home"/></svg>首页</a>
         <a href="#games"><svg><use href="#game"/></svg>游戏</a>
@@ -46,23 +46,23 @@
         <article class="slide slash" data-id="issen">
           <img class="cover" src="./games/issen/moon.webp" alt="" fetchpriority="high">
           <div class="copy">
-            <div class="tag"><svg><use href="#spark"/></svg>精选游戏</div>
-            <h1><img src="./games/issen/icons/issen.svg" alt="一闪"><i>瞬斩</i><small>ISSEN</small></h1>
-            <p>按住凝滞时间，松手一闪破阵。<br>在月下庭院，挑战你的连斩极限。</p>
+            <div class="tag"><svg><use href="#spark"/></svg><span id="lantern-tag">不限时解谜</span></div>
+            <h1><img src="./games/issen/icons/issen.svg" alt="一闪"><i>月下</i><small>ISSEN</small></h1>
+            <p>点一盏灯，沿途的灯笼会一起亮。<br>慢慢走过九座庭院，收下你的灯笺。</p>
             <div class="actions">
-              <a class="primary" href="./games/issen/?play=1"><svg><use href="#play"/></svg>立即游玩</a>
-              <button data-detail="issen"><svg><use href="#info"/></svg>玩法介绍</button>
+              <a class="primary" id="play-lanterns" href="./games/issen/?mode=lanterns"><svg><use href="#play"/></svg><span>月下点灯</span></a>
+              <button data-detail="issen"><svg><use href="#info"/></svg>试试瞬斩</button>
             </div>
           </div>
         </article>
         <article class="slide" data-id="arena" hidden>
           <img class="cover" src="./games/star-core-arena/orbit.webp" alt="">
           <div class="copy">
-            <div class="tag"><svg><use href="#spark"/></svg>精选游戏</div>
+            <div class="tag"><svg><use href="#spark"/></svg><span id="command-tag">回合制闯关</span></div>
             <h1>星核竞技场</h1>
-            <p>驾驶机甲，和队友一起攻下敌方水晶。<br>单人对战 AI，或邀请好友组队开战。</p>
+            <p>指挥五台机甲，一步步攻下敌方水晶。<br>每一步都会停下来，等你发令。</p>
             <div class="actions">
-              <a class="primary" href="./games/star-core-arena/"><svg><use href="#play"/></svg>进入竞技场</a>
+              <a class="primary" id="play-command" href="./games/star-core-arena/?mode=command"><svg><use href="#play"/></svg><span>一指指挥</span></a>
               <button data-detail="arena"><svg><use href="#info"/></svg>战术地图</button>
             </div>
           </div>
@@ -99,14 +99,14 @@
         <article data-type="games" data-id="issen">
           <a href="./games/issen/">
             <div class="art"><img src="./games/issen/dusk.webp" alt=""><span><svg><use href="#game"/></svg>游戏</span></div>
-            <div class="summary"><h3>一闪 <small>ISSEN</small></h3><p>瞬斩动作 · Roguelike</p><svg><use href="#arrow"/></svg></div>
+            <div class="summary"><h3>一闪 <small>ISSEN</small></h3><p>月下点灯 · 瞬斩试炼</p><svg><use href="#arrow"/></svg></div>
           </a>
           <button class="save" aria-label="收藏一闪" aria-pressed="false"><svg><use href="#heart"/></svg></button>
         </article>
         <article data-type="games" data-id="arena" id="star-core-arena">
           <a href="./games/star-core-arena/">
             <div class="art"><img src="./games/star-core-arena/orbit.webp" alt=""><span><svg><use href="#game"/></svg>游戏</span></div>
-            <div class="summary"><h3>星核竞技场</h3><p>5v5 机甲对战 · 多人联机</p><svg><use href="#arrow"/></svg></div>
+            <div class="summary"><h3>星核竞技场</h3><p>一指指挥 · 实时 5v5 · 联机</p><svg><use href="#arrow"/></svg></div>
           </a>
           <button class="save" aria-label="收藏星核竞技场" aria-pressed="false"><svg><use href="#heart"/></svg></button>
         </article>
@@ -125,9 +125,9 @@
 
   <dialog id="issen-info" aria-labelledby="issen-help">
     <form method="dialog"><h2 id="issen-help">一闪 · 试斩</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>按住画面，朝红色目标拖动。剑路亮起金光时松手，可触发完美居合。斩中敌人或弹幕就能补回一次冲刺。</p>
-    <canvas id="hero-slash-canvas" aria-label="拖动试斩"></canvas>
-    <p id="hero-record-badge">在此练习不会影响战绩。</p>
+    <p>试着点最右边的目标，一刀穿过三个。按住能放慢时间，等剑路亮起金光再松手，威力更大。</p>
+    <canvas id="hero-slash-canvas" tabindex="0" aria-label="点击目标试斩，键盘按住空格并松开"></canvas>
+    <p id="hero-record-badge" role="status">这里可以反复练习，不计分。无尽试炼中可随时暂停，调慢敌人。</p>
     <div class="actions"><a class="primary" href="./games/issen/?play=1">无尽试炼</a><a href="./games/issen/?mode=daily">每日挑战</a><a href="./games/issen/?theme=paper">宣纸画风</a></div>
   </dialog>
   <dialog id="arena-info" aria-labelledby="arena-help">
@@ -135,7 +135,7 @@
     <canvas id="arena-preview-canvas" width="420" height="420" aria-label="战术地图"></canvas>
     <div class="actions"><button id="arena-mode-tactical">全景战局</button><button id="arena-mode-objectives">野区目标</button><button id="arena-mode-lanes">攻防路线</button></div>
     <p id="arena-stage-caption"></p>
-    <a class="primary" href="./games/star-core-arena/">进入竞技场</a>
+    <div class="actions"><a class="primary" href="./games/star-core-arena/?mode=command">一指指挥</a><a href="./games/star-core-arena/">实时对战与联机</a></div>
   </dialog>
   <dialog id="camera-info" aria-labelledby="camera-help">
     <form method="dialog"><h2 id="camera-help">实景相机 · 拍摄指南</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
@@ -143,6 +143,11 @@
     <p>按快门或空格键拍摄，确认照片后再保存。你也可以导入本地照片，调整构图与色调后另存。</p>
     <a class="primary" href="./camera-pwa/">打开相机</a>
   </dialog>
-  <script type="module" src="./js/portal.js?v=9"></script>
+  <dialog id="game-update" aria-labelledby="update-title">
+    <form method="dialog"><h2 id="update-title">正在准备新玩法</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p role="status"></p>
+    <form method="dialog" class="actions"><button>返回</button><a hidden>先玩原版</a></form>
+  </dialog>
+  <script type="module" src="./js/portal.js?v=10"></script>
 </body>
 </html>

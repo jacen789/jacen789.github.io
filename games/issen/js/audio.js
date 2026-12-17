@@ -160,6 +160,27 @@ export class IssenAudio {
     }
   }
 
+  playLanterns(before, count, complete) {
+    const ctx = this._ensure();
+    if (!ctx) return;
+    const notes = Array.from({ length: count }, (_, i) => (before + i) % 8);
+    if (complete) notes.push(4, 7, 9);
+    for (const [i, n] of notes.entries()) {
+      const at = ctx.currentTime + i * .085;
+      const note = ctx.createOscillator();
+      const env = ctx.createGain();
+      note.frequency.value = PENTATONIC_HZ[n];
+      env.gain.setValueAtTime(.0001, at);
+      env.gain.exponentialRampToValueAtTime(.125, at + .012);
+      env.gain.exponentialRampToValueAtTime(.0001, at + .92);
+      note.connect(env);
+      env.connect(this.masterGain);
+      note.onended = () => { note.disconnect(); env.disconnect(); };
+      note.start(at);
+      note.stop(at + .94);
+    }
+  }
+
   playBulletTimeEnter() {
     this.setBulletTime(true);
     const ctx = this._ensure();

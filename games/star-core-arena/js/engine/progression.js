@@ -41,6 +41,9 @@ export function healSnake(world, snake, amount = 0, popupColor = '#4ade80', cast
   const gained = Math.round(snake.hp - before);
   if (gained > 0 && world) {
     const healer = caster || snake;
+    if (healer !== snake && healer.team === snake.team) {
+      healer.allyHealing = (healer.allyHealing || 0) + gained;
+    }
     healer.healingDone = (healer.healingDone || 0) + gained;
     if (Number.isInteger(healer.heroIdx)) {
       const hst = world.getHeroStat?.(healer.team, healer.heroIdx) || world.heroStats?.[healer.heroIdx];

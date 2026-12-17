@@ -317,5 +317,5 @@ test('v95 computeMatchScore and profile-store produce consistent shared scoring 
 
   const loaded = loadPlayerProfile(storage);
   assert.deepEqual(loaded, saved);
-  assert.equal(APP_VERSION, '96');
+  assert.equal(APP_VERSION, '97');
 });

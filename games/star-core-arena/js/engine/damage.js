@@ -121,6 +121,7 @@ export function consumeShieldDeflect(world, snake, hitWall = false, label = 'ðŸ›
     }
     for (let di = world.decoys.length - 1; di >= 0; di--) {
       const dc = world.decoys[di];
+      if (!dc) continue;
       const dx = dc.x - snake.x;
       const dy = dc.y - snake.y;
       if (dc.owner !== snake.id && (dc.team ?? world.getOwnerTeam(dc.owner)) !== selfTeam && dx * dx + dy * dy <= knockR2) {
@@ -189,6 +190,7 @@ export function damageSnake(world, target, amount, attackerId = null, reason = '
 
   const isLocalTarget = world && target.id === world.localSnakeId;
   const isLocalAttacker = world && attackerId === world.localSnakeId;
+  if (isLocalAttacker && !opts.starburst) world.recordPilotHit?.(attacker, target);
   if (world && attackerId) {
     const nowSim = world.simTime || 0;
     if (attacker && attacker !== target) {
@@ -254,6 +256,7 @@ export function damageSnake(world, target, amount, attackerId = null, reason = '
     }
   }
   if (world && isLocalTarget) {
+    world.protectPilot?.(target);
     world.pushShake(Math.min(7, 2 + dmg * 0.1), 0.16);
     const lowAfter = target.maxHp > 0 && target.hp / target.maxHp <= 0.35;
     world.pushVibrate(dmg >= 32 || lowAfter ? [24, 24] : 12);

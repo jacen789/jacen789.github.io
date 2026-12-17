@@ -25,6 +25,17 @@ export function getBasicAttackConfig(snake) {
   return { ...cfg, wallPierce };
 }
 
+export function aimAtUnit(caster, target, projSpeed) {
+  if (!(projSpeed > 0)) return Math.atan2(target.y - caster.y, target.x - caster.x);
+  const spd = Number.isFinite(target.lastSpeed) ? target.lastSpeed : SNAKE_BASE_SPEED;
+  const dirX = Number.isFinite(target.dirX) ? target.dirX : Math.cos(target.angle || 0);
+  const dirY = Number.isFinite(target.dirY) ? target.dirY : Math.sin(target.angle || 0);
+  const sol = solveBallisticIntercept(caster.x, caster.y, target.x, target.y, dirX * spd, dirY * spd, projSpeed, 0.42);
+  const px = clamp(sol.x, 30, WORLD_W - 30);
+  const py = clamp(sol.y, 30, WORLD_H - 30);
+  return Math.atan2(py - caster.y, px - caster.x);
+}
+
 export function findBasicAttackAngle(world, caster, range = 360, projSpeed = 0, wallPierce = true) {
   if (!world || !caster) return caster?.angle || 0;
   const sx = caster.x;
@@ -48,17 +59,7 @@ export function findBasicAttackAngle(world, caster, range = 360, projSpeed = 0, 
     const score = dist + hpRatio * 150 + (blocked ? 260 : 0);
     if (score < bestScore) {
       bestScore = score;
-      if (projSpeed > 0) {
-        const spd = Number.isFinite(target.lastSpeed) ? target.lastSpeed : SNAKE_BASE_SPEED;
-        const dirX = Number.isFinite(target.dirX) ? target.dirX : Math.cos(target.angle || 0);
-        const dirY = Number.isFinite(target.dirY) ? target.dirY : Math.sin(target.angle || 0);
-        const sol = solveBallisticIntercept(sx, sy, target.x, target.y, dirX * spd, dirY * spd, projSpeed, 0.42);
-        const px = clamp(sol.x, 30, WORLD_W - 30);
-        const py = clamp(sol.y, 30, WORLD_H - 30);
-        bestAng = Math.atan2(py - sy, px - sx);
-      } else {
-        bestAng = Math.atan2(dy, dx);
-      }
+      bestAng = aimAtUnit(caster, target, projSpeed);
     }
   }
 

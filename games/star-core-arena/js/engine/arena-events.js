@@ -90,14 +90,15 @@ export function isPointOccupied(world, x, y, radius = 20) {
 }
 
 export function pickPointInWorld(world, margin = 80, radius = 18, minLocalDist = 0) {
+  const random = world.random ?? Math.random;
   const minX = margin;
   const maxX = Math.max(margin + 10, WORLD_W - margin);
   const minY = margin;
   const maxY = Math.max(margin + 10, WORLD_H - margin);
   const local = world.getLocalSnake();
   for (let attempt = 0; attempt < 90; attempt++) {
-    const x = minX + Math.random() * (maxX - minX);
-    const y = minY + Math.random() * (maxY - minY);
+    const x = minX + random() * (maxX - minX);
+    const y = minY + random() * (maxY - minY);
     if (minLocalDist > 0 && local && Math.hypot(x - local.x, y - local.y) < minLocalDist) continue;
     if (!isPointOccupied(world, x, y, radius)) return { x, y };
   }
@@ -105,13 +106,14 @@ export function pickPointInWorld(world, margin = 80, radius = 18, minLocalDist =
 }
 
 export function pickPointAroundAnchor(world, minDist = 650, maxDist = 1400, radius = 18) {
+  const random = world.random ?? Math.random;
   const local = world.getLocalSnake();
   const ax = local ? local.x : WORLD_W * 0.5;
   const ay = local ? local.y : WORLD_H * 0.5;
   const margin = 64;
   for (let attempt = 0; attempt < 70; attempt++) {
-    const a = Math.random() * Math.PI * 2;
-    const r = minDist + Math.random() * (maxDist - minDist);
+    const a = random() * Math.PI * 2;
+    const r = minDist + random() * (maxDist - minDist);
     const x = ax + Math.cos(a) * r;
     const y = ay + Math.sin(a) * r;
     if (x < margin || x > WORLD_W - margin || y < margin || y > WORLD_H - margin) continue;
@@ -155,6 +157,7 @@ export function spawnBoostRing(world, initial = false) {
 }
 
 export function spawnAmbientEnergyOrb(world, initial = false) {
+  const random = world.random ?? Math.random;
   if (!world.energyOrbs) world.energyOrbs = [];
   const maxAmbient = ENERGY_ORB_CONFIG.maxAmbient || 6;
   const ambientCount = world.energyOrbs.reduce((n, o) => n + (o && !o.isDrop ? 1 : 0), 0);
@@ -176,7 +179,7 @@ export function spawnAmbientEnergyOrb(world, initial = false) {
       candidateKinds.push(k);
     }
   }
-  const kind = candidateKinds[Math.floor(Math.random() * candidateKinds.length)] || 'repair';
+  const kind = candidateKinds[Math.floor(random() * candidateKinds.length)] || 'repair';
   const spec = MECHA_PICKUP_TYPES[kind] || MECHA_PICKUP_TYPES.repair;
   for (let attempt = 0; attempt < 36; attempt++) {
     const pt = pickPointInWorld(world, 200, 30, initial ? 120 : 160);
@@ -195,21 +198,22 @@ export function spawnAmbientEnergyOrb(world, initial = false) {
       isDrop: false,
       life: 999,
       maxLife: 999,
-      phase: Math.random() * Math.PI * 2,
+      phase: random() * Math.PI * 2,
     });
     return;
   }
 }
 
 export function spawnDeathOrbs(world, x, y) {
+  const random = world.random ?? Math.random;
   if (!world || !Number.isFinite(x) || !Number.isFinite(y)) return;
   if (!world.energyOrbs) world.energyOrbs = [];
   const count = ENERGY_ORB_CONFIG.dropCount || 3;
   const dropLife = ENERGY_ORB_CONFIG.dropLife || 18;
   const spec = MECHA_PICKUP_TYPES.salvage;
   for (let i = 0; i < count; i++) {
-    const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.6;
-    const dist = 28 + Math.random() * 26;
+    const ang = (Math.PI * 2 * i) / count + (random() - 0.5) * 0.6;
+    const dist = 28 + random() * 26;
     const ox = clamp(x + Math.cos(ang) * dist, 80, WORLD_W - 80);
     const oy = clamp(y + Math.sin(ang) * dist, 80, WORLD_H - 80);
     world.energyOrbs.push({
@@ -225,7 +229,7 @@ export function spawnDeathOrbs(world, x, y) {
       isDrop: true,
       life: dropLife,
       maxLife: dropLife,
-      phase: Math.random() * Math.PI * 2,
+      phase: random() * Math.PI * 2,
     });
   }
   while (world.energyOrbs.length > 24) {
@@ -236,11 +240,12 @@ export function spawnDeathOrbs(world, x, y) {
 }
 
 export function spawnPortals(world) {
+  const random = world.random ?? Math.random;
   world.portals = [];
   let p0 = { x: 760, y: 760 };
   for (let attempt = 0; attempt < 48; attempt++) {
-    const x = 520 + Math.random() * 580;
-    const y = 520 + Math.random() * 580;
+    const x = 520 + random() * 580;
+    const y = 520 + random() * 580;
     if (Math.hypot(x - WORLD_W * 0.5, y - WORLD_H * 0.5) < 420) continue;
     if (isPointOccupied(world, x, y, SKILL_CONFIG.portalR + 14)) continue;
     if (isPointOccupied(world, WORLD_W - x, WORLD_H - y, SKILL_CONFIG.portalR + 14)) continue;
@@ -255,10 +260,11 @@ export function spawnPortals(world) {
 }
 
 export function triggerMeteorDrop(world) {
+  const random = world.random ?? Math.random;
   let pt = null;
   for (let i = 0; i < 12; i++) {
-    const cx = clamp(WORLD_W * 0.5 + (Math.random() - 0.5) * 320, 400, WORLD_W - 400);
-    const cy = clamp(WORLD_H * 0.5 + (Math.random() - 0.5) * 260, 400, WORLD_H - 400);
+    const cx = clamp(WORLD_W * 0.5 + (random() - 0.5) * 320, 400, WORLD_W - 400);
+    const cy = clamp(WORLD_H * 0.5 + (random() - 0.5) * 260, 400, WORLD_H - 400);
     if (!isPointOccupied(world, cx, cy, 40)) {
       pt = { x: cx, y: cy };
       break;

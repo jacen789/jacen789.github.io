@@ -1,0 +1,121 @@
+/* The controls stay outside the playing area at every orientation. */
+#lanterns:not([hidden]) {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(220px, 1fr) auto;
+  grid-template-columns: min(1040px, 100%);
+  justify-content: center;
+  gap: 16px;
+  padding: max(15px, env(safe-area-inset-top)) max(15px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(15px, env(safe-area-inset-left));
+  overflow-y: auto;
+  background: var(--bg);
+  z-index: 10;
+}
+[data-state=lanterns] :is(.hud-center, #hud-wave, #hud-hearts, #btn-pause, #hud-blessings, #issen-canvas) { display: none }
+.garden-heading, .garden-tools > div, #garden-courts { display: flex; align-items: center; justify-content: center; gap: 12px }
+.garden-heading { height: 40px; padding-inline: 100px }
+.garden-heading button { background: none; border: none; padding: 8px; color: var(--brass); font-weight: 800; font-size: 18px; cursor: pointer }
+#garden-count { color: var(--text); letter-spacing: .05em; font-size: 15px }
+#garden-board {
+  position: relative;
+  isolation: isolate;
+  background: #121b23;
+  border-radius: 10px;
+  box-shadow: inset 0 0 0 1px #c7984d80;
+  overflow: hidden;
+  touch-action: manipulation;
+}
+#garden-board::before {
+  content: '';
+  position: absolute;
+  inset: 1px;
+  background: linear-gradient(#07111b66, #07111b1a), url('../court.webp') center / cover;
+  z-index: -1;
+}
+[data-theme=paper] #garden-board { background: #f8ead5 }
+[data-theme=paper] #garden-board::before { opacity: .22; filter: sepia(.85) }
+#garden-art, #garden-targets { position: absolute; inset: 0; width: 100%; height: 100% }
+#garden-targets button {
+  position: absolute;
+  touch-action: pinch-zoom;
+  user-select: none;
+  -webkit-touch-callout: none;
+  border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: none;
+  border: 0;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+#garden-targets button:disabled { pointer-events: none }
+.garden-tools { text-align: center }
+.garden-tools button { min-width: 112px }
+#lanterns button:disabled { opacity: .4; cursor: default }
+#garden-tip { line-height: 1.55; min-height: 1.55em; margin-bottom: 15px; font-size: clamp(15px,1.45vw,20px); text-wrap: balance }
+#garden-map {
+  background: var(--panel);
+  color: var(--text);
+  padding: 28px;
+  width: min(430px, 94vw);
+  margin: auto;
+  text-align: center;
+  border-radius: 16px;
+  border: 1px solid var(--border);
+  backdrop-filter: blur(16px);
+}
+#garden-map::backdrop { background: #06090ec9 }
+#garden-map-info { margin: 8px auto 12px; font-size: 15px }
+#garden-courts { display: grid; grid-template-columns: repeat(3, 1fr); margin: 10px auto 16px }
+#garden-courts button { display: grid; gap: 5px; background: #8881; border: 1px solid var(--border); border-radius: 10px; padding: 14px 4px; cursor: pointer; font-weight: 800 }
+#garden-courts button:is(:hover,:focus-visible,[aria-current]) { border-color: var(--brass) }
+#garden-courts small { font-size: 13px; font-weight: 500 }
+#garden-courts .perfect small { color: var(--brass) }
+#garden-today { width: 100%; font-size: 16px }
+.garden-map-actions { display: flex; gap: 8px; justify-content: center; margin-top: 10px }
+.garden-map-actions button { flex: 1; padding-inline: 6px }
+@media (max-width: 710px) {
+  .garden-heading { flex-direction: column; gap: 3px; padding: 0; height: auto }
+  .garden-heading button { font-size: 16px; margin-right: 32px }
+  #garden-count { font-size: 14px }
+  .garden-tools > div, #garden-courts { gap: 8px }
+  .garden-tools button { min-width: 0; padding-inline: 5px; flex: 1; font-size: 15px }
+  .garden-tools .btn-brass { flex: 1.5 }
+  #garden-tip { min-height: 3.1em; display: grid; place-items: center; margin-bottom: 10px }
+  #garden-map { padding: 20px 12px }
+}
+@media (max-height: 480px) and (orientation: landscape) {
+  #lanterns:not([hidden]) { padding: 4px max(12px, env(safe-area-inset-left)) 6px; gap: 4px; grid-template-rows: 40px minmax(185px,1fr) auto }
+  .garden-heading { flex-direction: row; gap: 6px; height: 40px; margin-right: 32px }
+  .garden-heading button { margin: 0; padding: 5px; font-size: 15px }
+  #garden-count { font-size: 13px }
+  .garden-tools { display: flex; align-items: center; justify-content: space-between; gap: 8px }
+  #garden-tip { min-height: 0; font-size: 13px; margin-bottom: 0; flex: 1 }
+  .garden-tools button { padding: 4px 8px; font-size: 14px; min-height: 38px; min-width: 60px; flex: none }
+  .garden-tools .btn-brass { flex: none }
+}
+#garden-gift {
+  margin: auto;
+  width: min(510px, 94vw, calc(80dvh - 112px));
+  min-width: 245px;
+  border: 0;
+  border-radius: 10px;
+  background: #101925;
+  color: #fff;
+}
+#garden-gift::backdrop { background: #03080fea }
+#garden-scroll { width: 100%; height: auto; display: block }
+#garden-gift form { display: grid; grid-template-columns: repeat(2, 1fr); padding: 0 12px 14px; gap: 7px }
+#garden-gift button { padding: 8px 5px; min-height: 44px; font-size: 15px }
+#garden-gift .btn-ink { border-color: #e4cd974d; color: #f7ecda; background: #1a2533 }
+@media (max-height: 560px) and (min-width: 500px) {
+  #garden-gift[open] { width: min(94vw, calc(68dvh + 170px)); display: grid; grid-template-columns: minmax(0,1fr) 170px; align-items: center }
+  #garden-gift form { grid-template-columns: 1fr; padding: 10px }
+  #garden-map { padding: 10px 16px; width: min(520px, 92vw) }
+  #garden-map-title { font-size: 18px }
+  #garden-map-info { margin: 3px }
+  #garden-courts { gap: 5px; margin: 7px auto }
+  #garden-courts button { padding: 5px; gap: 2px }
+  #garden-today, .garden-map-actions button { padding-block: 5px; min-height: 38px }
+  .garden-map-actions { margin-top: 5px }
+}

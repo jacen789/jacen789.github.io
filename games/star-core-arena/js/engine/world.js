@@ -41,6 +41,8 @@ import {
 } from './combat.js';
 import { stepBarrageArrows, stepSniperBeams } from './projectiles.js';
 import { performBasicAttack } from './basic-attack.js';
+import { assistPilot, deployAtTowers, offerCover, recordAssistHit } from './solo-assist.js';
+import { isAssisted } from '../core/battle-guide.js';
 import {
   collectWorldPickups,
   destroyDecoy as destroyDecoyImpl,
@@ -123,7 +125,8 @@ export function newDuelPlayerStats() {
 }
 
 export class SimulationWorld {
-  constructor({ ai = new ArenaAI() } = {}) {
+  constructor({ random = Math.random, ai = new ArenaAI(random) } = {}) {
+    this.random = random;
     this.ai = ai;
     this.worldW = WORLD_W;
     this.worldH = WORLD_H;
@@ -369,8 +372,17 @@ export class SimulationWorld {
     return healSnake(this, target, amount, color, caster);
   }
 
+  recordPilotHit(attacker, target) {
+    recordAssistHit(this, attacker, target);
+  }
+
+  protectPilot(target) {
+    offerCover(this, target);
+  }
+
   triggerBasicAttack(snake = this.getLocalSnake(), aimAngle = null) {
     if (!snake || snake.dead || this.state !== 'playing') return false;
+    if (snake.id === this.localSnakeId) this.awaitingPilot = false;
     if (snake.input && aimAngle !== undefined) {
       snake.input.attackAimAngle = Number.isFinite(aimAngle) ? aimAngle : null;
     }
@@ -385,15 +397,34 @@ export class SimulationWorld {
 
   setBasicAttackHold(held, snake = this.getLocalSnake(), aimAngle = null) {
     if (!snake?.input) return;
+    // The press event also calls triggerBasicAttack. Starting a hold here
+    // must not queue a second shot, or a single tap fires again on release.
     snake.input.attackHeld = Boolean(held);
-    if (Number.isFinite(aimAngle)) {
-      snake.input.attackAimAngle = aimAngle;
-    } else if (!held) {
-      snake.input.attackAimAngle = null;
+    snake.autoFollow = false;
+    snake.input.attackAimAngle = held && Number.isFinite(aimAngle) ? aimAngle : null;
+    if (!held) {
+      snake.assistHold = 0;
+      snake.following = false;
     }
-    if (held && !snake.dead && this.state === 'playing' && (snake.attackCd || 0) <= 0) {
-      performBasicAttack(this, snake, snake.input.attackAimAngle ?? null);
-    }
+  }
+
+  resumeFromPause() {
+    if (this.state !== 'paused') return false;
+    this.state = 'playing';
+    const pilot = this.getLocalSnake();
+    // Respawning pilots have no controls until their timer runs out.
+    this.awaitingPilot = isAssisted(this, pilot) && !pilot.dead;
+    return true;
+  }
+
+  toggleFollow() {
+    const unit = this.getLocalSnake();
+    if (this.state !== 'playing' || !isAssisted(this, unit) || unit.dead || unit.input.attackHeld) return false;
+    unit.autoFollow = !unit.autoFollow;
+    unit.following = unit.autoFollow;
+    unit.assistHold = 0;
+    this.awaitingPilot = false;
+    return true;
   }
 
   getFountainSpawnPoint(team, slotIndex = 0) {
@@ -470,8 +501,11 @@ export class SimulationWorld {
     this.drainEvents();
   }
 
-  startSolo({ heroIdx = this.preferredHeroIdx, team = this.preferredTeam, coreMod = this.preferredCoreMod, aiEnabled = false, name = this.localPlayerName, winKills = WIN_KILLS } = {}) {
+  startSolo({ heroIdx = this.preferredHeroIdx, team = this.preferredTeam, coreMod = this.preferredCoreMod, aiEnabled = false, assist = false, waitForInput = false, name = this.localPlayerName, winKills = WIN_KILLS } = {}) {
     this.duelMode = false;
+    this.soloAssist = assist;
+    this.usedSoloAssist = assist && !aiEnabled;
+    this.awaitingPilot = this.usedSoloAssist && waitForInput;
     this.winKills = Number.isInteger(winKills) && winKills >= 5 ? winKills : WIN_KILLS;
     this.preferredHeroIdx = heroIdx;
     this.preferredTeam = team === 1 ? 1 : 0;
@@ -504,6 +538,7 @@ export class SimulationWorld {
     for (let i = 0; i < (ENERGY_ORB_CONFIG.maxAmbient || 6); i++) this.spawnAmbientEnergyOrb(true);
     this.spawnPortals();
     this.syncArenaRoster();
+    if (assist && !aiEnabled) deployAtTowers(this);
     this.snapCameraToLocal();
     this.state = 'playing';
     this.uiDirty = true;
@@ -512,7 +547,10 @@ export class SimulationWorld {
   }
 
   startMultiplayer({ players = [], localPlayerId = 0, speedIndex = 2, winKills = WIN_KILLS } = {}) {
+    this.awaitingPilot = false;
     this.duelMode = true;
+    this.soloAssist = false;
+    this.usedSoloAssist = false;
     this.winKills = Number.isInteger(winKills) && winKills >= 5 ? winKills : WIN_KILLS;
     this.speedIdx = speedIndex;
     this.aiEnabled = false;
@@ -695,6 +733,7 @@ export class SimulationWorld {
     if (!snake || snake.dead || this.state !== 'playing') return false;
     const s = slot === 0 || slot === 1 || slot === 2 ? slot : 2;
     if (activateHeroSkill(this, snake, s, aimAngle)) {
+      if (snake.id === this.localSnakeId) this.awaitingPilot = false;
       this.uiDirty = true;
       return true;
     }
@@ -718,6 +757,7 @@ export class SimulationWorld {
   requestRecover(snake) {
     if (!snake || snake.dead || this.state !== 'playing') return false;
     if (activateRecover(this, snake)) {
+      if (snake.id === this.localSnakeId) this.awaitingPilot = false;
       this.uiDirty = true;
       return true;
     }
@@ -802,7 +842,12 @@ export class SimulationWorld {
     stepPendingSpawnsImpl(this, dt);
   }
 
-  simulate(dt) {
+  simulate(dt, orders = null) {
+    if (this.awaitingPilot) {
+      const pilot = this.getLocalSnake();
+      if (isAssisted(this, pilot) && !pilot.moveThrottle && !pilot.input.attackHeld) return;
+      this.awaitingPilot = false;
+    }
     this.elapsed += dt;
     this.stepVFX(dt);
     if (this.state !== 'playing') return;
@@ -897,6 +942,7 @@ export class SimulationWorld {
         botPlan = this.ai.decideForSnake(this, snake, {
           recomputeSteer: ((this._steerTick + sIdx) & 1) === 0,
         });
+        if (orders) orders.direct(snake, botPlan);
         if (stepBotUltWindup(snake, dt, cdRate, Boolean(botPlan.phase))) {
           snake.skillCooldowns[2] = 0;
           snake.abilityCooldown = 0;
@@ -940,9 +986,9 @@ export class SimulationWorld {
       let moveThrottle = 0;
 
       if (snake.kind === 'local' && this.aiEnabled) {
-        moveThrottle = 1;
-        snake.moveThrottle = 1;
         const plan = this.ai.decideForSnake(this, snake, { recomputeSteer: true });
+        if (orders) orders.direct(snake, plan);
+        moveThrottle = snake.moveThrottle = plan.throttle ?? 1;
         this.aiPlan = plan;
         if (Number.isFinite(plan.angle)) {
           snake.targetAngle = plan.angle;
@@ -960,7 +1006,7 @@ export class SimulationWorld {
           activateRecover(this, snake);
         }
       } else if (snake.kind === 'bot') {
-        moveThrottle = 1;
+        moveThrottle = botPlan?.throttle ?? 1;
         if (botPlan) {
           if (Number.isFinite(botPlan.angle)) {
             snake.targetAngle = botPlan.angle;
@@ -1028,7 +1074,14 @@ export class SimulationWorld {
             snake.skillBufferAims[slot] = null;
           }
         }
-        if ((snake.input?.attackHeld || snake.input?.attackQueued) && (snake.attackCd || 0) <= 0) {
+        if (this.soloAssist && !this.duelMode) {
+          const guidance = assistPilot(this, snake, dt);
+          if (guidance) {
+            desiredAngle = guidance.angle;
+            moveThrottle = guidance.throttle;
+          }
+        }
+        if (((snake.input?.attackHeld && !snake.following) || snake.input?.attackQueued) && (snake.attackCd || 0) <= 0) {
           const aaAim = snake.input?.attackAimAngle ?? null;
           if (snake.input) snake.input.attackQueued = false;
           performBasicAttack(this, snake, aaAim);

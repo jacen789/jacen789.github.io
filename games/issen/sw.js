@@ -1,10 +1,15 @@
 const CACHE_PREFIX = 'issen-';
-const CACHE_NAME = `${CACHE_PREFIX}v5`;
+const CACHE_NAME = `${CACHE_PREFIX}v6`;
 const APP_SHELL = [
   './',
   './index.html',
   './manifest.webmanifest',
   './css/issen.css',
+  './css/lanterns.css',
+  './js/lanterns.js',
+  './js/lantern-input.js',
+  './js/lantern-art.js',
+  './js/lantern-view.js',
   './js/main.js',
   './js/constants.js',
   './js/math.js',
@@ -13,6 +18,7 @@ const APP_SHELL = [
   './js/enemy-ai.js',
   './js/combat.js',
   './js/engine.js',
+  './js/trial.js',
   './js/audio.js',
   './js/art-backdrop.js',
   './js/art-ronin.js',

@@ -1,4 +1,4 @@
-import { battleGoal, formatElapsed } from '../core/battle-guide.js';
+import { assistPrompt, battleGoal, formatElapsed, isAssisted } from '../core/battle-guide.js';
 import {
   AI_STANCE_LABELS,
   ARENA_BASES,
@@ -115,6 +115,7 @@ export class HudView {
     this.elWakeStatus = this._el('wake-status');
     this.elKillFeed = this._el('hud-kill-feed');
     this.elAiStatus = this._el('hud-ai-status');
+    this.elAssistHint = this._el('assist-hint');
     this.elAiReason = this._el('hud-ai-reason');
     this.elBtnAiStance = this._el('btn-ai-stance');
     this._killFeedItems = [];
@@ -294,7 +295,12 @@ export class HudView {
   }
 
   showGameOver(world, bestKills = 0, isNewBest = false) {
+    const stats = this._el('go-stats');
+    if (stats) stats.open = false;
+    const card = this.elOvOver?.querySelector?.('.overlay-card');
+    if (card) card.scrollTop = 0;
     renderGameOverModal(this, world, bestKills, isNewBest);
+    this._el('btn-play-again')?.focus?.({ preventScroll: true });
   }
 
   _syncBaseCrystalBars(world) {
@@ -443,6 +449,20 @@ export class HudView {
     }
 
     const aiVisible = Boolean(world.state === 'playing' && world.aiEnabled);
+    if (this.elAssistHint) {
+      const cue = multiplayerActive ? '' : assistPrompt(world, local, globalThis.navigator?.maxTouchPoints);
+      if (this.elAssistHint.textContent !== cue) {
+        this.elAssistHint.textContent = cue;
+        this.elAssistHint.hidden = !cue;
+      }
+      const following = Boolean(local?.autoFollow);
+      if (c.following !== following) {
+        c.following = following;
+        this.elAssistHint.setAttribute('aria-pressed', String(following));
+      }
+      const held = Boolean(local?.input?.attackHeld);
+      if (this.elAssistHint.disabled !== held) this.elAssistHint.disabled = held;
+    }
     if (this.elAiStatus && c.aiVisible !== aiVisible) {
       c.aiVisible = aiVisible;
       this.elAiStatus.hidden = !aiVisible;
@@ -688,21 +708,29 @@ export class HudView {
       const empowered = !disabled && aaCombo >= 2;
       const cooling = !disabled && aaCd > 0.04;
       const aaFlags = (empowered ? 1 : 0) | (cooling ? 2 : 0) | (disabled ? 4 : 0);
-      const aaKey = `${hero.idx}:${role}`;
+      const assisted = isAssisted(world, local);
+      const aaKey = `${hero.idx}:${role}:${assisted}:${world.awaitingPilot}`;
       const aaDash = String(Math.round(326.73 * Math.min(1, aaCd / Math.max(0.2, cfg.cd || 0.6))));
 
       if (c.attackKey !== aaKey) {
         c.attackKey = aaKey;
         if (ui.icon) ui.icon.textContent = cfg.icon || '⚔️';
-        if (ui.title) ui.title.textContent = cfg.name || '普攻';
-        ui.btn.setAttribute('title', `J / 鼠标左键 · ${cfg.name}：${cfg.desc || ''}`);
+        ui.btn.classList.toggle('assisted', assisted);
+        ui.btn.classList.toggle('ready-to-start', Boolean(assisted && world.awaitingPilot));
+        if (ui.title) ui.title.textContent = assisted ? '普攻' : cfg.name || '普攻';
+        ui.btn.setAttribute('title', assisted ? '按住普攻或 J 自动前进，松手停下。命中四次触发星爆。'
+          : `J / 鼠标左键 · ${cfg.name}：${cfg.desc || ''}`);
+        if (ui.pips[3]) ui.pips[3].hidden = !assisted;
+        c.attackCombo = -1;
       }
-      if (c.attackCombo !== aaCombo) {
-        c.attackCombo = aaCombo;
+      const count = assisted ? local.starCharge || 0 : aaCombo;
+      if (c.attackCombo !== count) {
+        c.attackCombo = count;
         for (let p = 0; p < ui.pips.length; p++) {
-          ui.pips[p].classList.toggle('lit', p < aaCombo);
+          ui.pips[p].classList.toggle('lit', p < count);
         }
-        ui.btn.setAttribute('aria-label', `${cfg.name}（J / 左键）：${aaCombo >= 2 ? '第3击强化就绪' : '就绪'}`);
+        ui.btn.setAttribute('aria-label', assisted ? '按住普攻或 J 自动前进，星爆已蓄能 ' + count + ' 格'
+          : `${cfg.name}（J / 左键）：${aaCombo >= 2 ? '第3击强化就绪' : '就绪'}`);
       }
       if (c.attackFlags !== aaFlags) {
         c.attackFlags = aaFlags;

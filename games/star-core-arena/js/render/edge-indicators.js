@@ -65,6 +65,35 @@ function drawRadarMarker(ctx, wx, wy, camX, camY, zoom, strokeColor, fillColor, 
 }
 
 // Guide from the player's position, not the viewport center (touch cameras are offset).
+// This marker is drawn above the combat effects so the pilot is still easy
+// to find after a dash or an explosion in a group of ten.
+export function drawPilotMarker(ctx, local) {
+  ctx.save();
+  ctx.translate(local.x, local.y);
+  ctx.lineWidth = 3;
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = '#241a0a';
+  ctx.fillStyle = '#ffdb79';
+  ctx.beginPath();
+  ctx.moveTo(-14, -83);
+  ctx.lineTo(0, -65);
+  ctx.lineTo(14, -83);
+  ctx.closePath();
+  ctx.stroke();
+  ctx.fill();
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = local.coverUntil && local.shieldTimer > 0 ? '#66ffd6' : '#ffdb79';
+  ctx.shadowColor = '#201606';
+  ctx.shadowBlur = 5;
+  for (let i = 0; i < 4; i++) {
+    const start = i * Math.PI / 2 + .34;
+    ctx.beginPath();
+    ctx.arc(0, 0, 34, start, start + .89);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 export function drawObjectiveCue(ctx, world, local, elapsed) {
   if (world._camPeek?.active || world.aiEnabled || world.state !== 'playing') return;
   const goal = battleGoal(world.structures, local);

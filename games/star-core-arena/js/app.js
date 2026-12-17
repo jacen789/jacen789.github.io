@@ -1,3 +1,4 @@
+import { CommandView } from './ui/command.js';
 import {
   AI_STANCES,
   AI_STANCE_LABELS,
@@ -17,7 +18,8 @@ import {
 } from './core/constants.js';
 import { SoundEngine } from './audio/sound-engine.js';
 import { getSkillAimSpec } from './engine/skills.js';
-import { getSnakeLength } from './engine/unit.js';
+import { clearGuidance, getSnakeLength } from './engine/unit.js';
+import { pilotTimeScale } from './core/battle-guide.js';
 import { SimulationWorld } from './engine/world.js';
 import { MultiplayerController } from './net/multiplayer.js';
 import { CareerStore } from './platform/career.js';
@@ -55,6 +57,7 @@ export class StarCoreArenaApp {
     this.soloHeroIdx = DEFAULT_HERO_IDX;
     this.soloTeam = TEAM_BLUE;
     this.soloCoreMod = 0;
+    this.soloAssist = true;
     this._loadPreferencesAndProfile();
 
     this.fps = 60;
@@ -184,6 +187,17 @@ export class StarCoreArenaApp {
     this.world.preferredTeam = this.soloTeam;
     this.world.preferredCoreMod = this.soloCoreMod;
     this.lobby.init({ heroIdx: this.soloHeroIdx, team: this.soloTeam, coreMod: this.soloCoreMod });
+    const command = document.getElementById('command');
+    if (command) {
+      this.command = new CommandView(command, {
+        sound: this.sound,
+        playSound: (type, arg) => this.playSound(type, arg),
+        toggleSound: () => this.toggleSound(),
+        sprites: this.renderer.sprites,
+        selection: () => ({ heroIdx: this.soloHeroIdx, team: this.soloTeam, coreMod: this.soloCoreMod }),
+        playClassic: () => this.startGame(false),
+      });
+    }
     this._bindToolbarAndOverlayButtons();
     this._bindViewportObservers();
 
@@ -226,6 +240,7 @@ export class StarCoreArenaApp {
       const raw = readStorageItem(STORAGE_KEYS.prefs, LEGACY_STORAGE_KEYS.prefs);
       if (raw) {
         const prefs = JSON.parse(raw);
+        if (typeof prefs.soloAssist === 'boolean') this.soloAssist = prefs.soloAssist;
         if (typeof prefs.speedIdx === 'number' && prefs.speedIdx >= 0 && prefs.speedIdx < SPEED_LEVELS.length) {
           this.world.speedIdx = prefs.speedIdx;
         }
@@ -258,6 +273,7 @@ export class StarCoreArenaApp {
       STORAGE_KEYS.prefs,
       JSON.stringify({
         speedIdx: this.world.speedIdx,
+        soloAssist: this.soloAssist,
         soundEnabled: this.sound.enabled,
         bgmEnabled: this.sound.bgmEnabled,
         aiStance: this.world.aiStance,
@@ -277,7 +293,14 @@ export class StarCoreArenaApp {
     };
 
     bindBtn('btn-start', () => this.startGame(false));
+    bindBtn('btn-command', () => this.command.open());
     bindBtn('btn-start-ai', () => this.startGame(true));
+    bindBtn('solo-assist', () => this._toggleAssist());
+    bindBtn('pause-assist', () => this._toggleAssist());
+    bindBtn('assist-hint', () => {
+      if (this.world.toggleFollow()) this.hud.syncHUD(this.world, { multiplayerActive: false, bestKills: this.bestKills });
+    });
+    this._syncAssist();
     const guide = document.getElementById('controls-guide');
     bindBtn('guide-btn', () => guide.showModal());
     bindBtn('pause-menu', () => {
@@ -500,6 +523,7 @@ export class StarCoreArenaApp {
   }
 
   _handleAutoPause() {
+    if (this.command?.active) return this.command.pause();
     if (this.multiplayer?.active && this.multiplayer.connected && this.multiplayer.match) {
       if (this.multiplayer.match.phase === 'over') return;
       if ((this.multiplayer.players?.length || 0) >= 3) {
@@ -695,6 +719,31 @@ export class StarCoreArenaApp {
     return ok;
   }
 
+  _syncAssist() {
+    const tip = document.getElementById('pause-tip');
+    if (tip) tip.textContent = this.soloAssist
+      ? '点「跟队」自动前进，再点停下。也可以按住普攻或 J。先攻塔，再打水晶。'
+      : '辅助已关闭。开启后，移动时会自动攻击，长按普攻能带路。';
+    for (const id of ['solo-assist', 'pause-assist']) {
+      const btn = document.getElementById(id);
+      if (!btn) continue;
+      btn.textContent = this.soloAssist ? '辅助开' : '辅助关';
+      btn.setAttribute('aria-pressed', String(this.soloAssist));
+    }
+  }
+
+  _toggleAssist() {
+    if (this.multiplayer.active) return;
+    this.soloAssist = !this.soloAssist;
+    this.world.soloAssist = this.soloAssist;
+    if (this.world.state === 'paused') {
+      this.world.usedSoloAssist ||= this.soloAssist && !this.world.aiEnabled;
+      clearGuidance(this.world.getLocalSnake());
+    }
+    this._savePreferences();
+    this._syncAssist();
+  }
+
   startGame(aiEnabled = false) {
     if (this.multiplayer.active) {
       this.multiplayer.leaveRoom();
@@ -715,6 +764,8 @@ export class StarCoreArenaApp {
       team: this.soloTeam,
       coreMod: this.soloCoreMod || 0,
       aiEnabled: Boolean(aiEnabled),
+      assist: this.soloAssist,
+      waitForInput: true,
       name: '我',
     });
     this.world.usedAIThisRun = Boolean(aiEnabled);
@@ -759,9 +810,10 @@ export class StarCoreArenaApp {
       this._handleSkillAim(null);
       this.world.setCameraPeek?.(null);
       this.sound.stopBGM(0.15);
+      document.getElementById('btn-resume')?.focus({ preventScroll: true });
     } else if (this.world.state === 'paused') {
       if (typeof document !== 'undefined' && document.hidden) return;
-      this.world.state = 'playing';
+      this.world.resumeFromPause();
       this.sound.unlock();
       this.sound.startBGM();
     } else {
@@ -777,7 +829,9 @@ export class StarCoreArenaApp {
     this.world.aiEnabled = next;
     const local = this.world.getLocalSnake?.();
     if (local) {
+      if (local.aiAuto !== next) clearGuidance(local);
       local.aiAuto = next;
+      if (!next && !this.world.duelMode && this.world.soloAssist) this.world.usedSoloAssist = true;
       if (!next) {
         local.moveThrottle = 0;
         this.input?.syncMoveState?.(false);
@@ -831,6 +885,8 @@ export class StarCoreArenaApp {
   }
 
   _handleSkillAim(aim) {
+    const pilot = this.world.getLocalSnake();
+    if (pilot) pilot.aimingSkill = Boolean(aim);
     this.renderer.setSkillAim?.(aim);
     if (!this.world?.setCameraSkillAim) return;
     if (aim && Number.isInteger(aim.slot)) {
@@ -1027,7 +1083,9 @@ export class StarCoreArenaApp {
   _checkAutoDemoParam() {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
-    if (params.get('demo') === '1' || params.get('ai') === '1') {
+    if (params.get('mode') === 'command' && this.command && !this.multiplayer.active) {
+      this.command.open();
+    } else if (params.get('demo') === '1' || params.get('ai') === '1') {
       this.startGame(true);
     }
   }
@@ -1051,6 +1109,10 @@ export class StarCoreArenaApp {
   }
 
   _tick(dt) {
+    if (this.command?.active) {
+      this.command.tick(dt);
+      return;
+    }
     this.renderer.recordFrameTime(dt);
     if (this.world.state === 'playing' && !this.world.aiEnabled) {
       this.input.applyHeldKeys(false);
@@ -1067,7 +1129,7 @@ export class StarCoreArenaApp {
       const prevState = this.world.state;
       const preHitStop = this.world._hitStopTimer || 0;
       const hitStopActive = this.world.state === 'playing' && preHitStop > 0;
-      const simDt = hitStopActive ? dt * 0.25 : dt;
+      const simDt = hitStopActive ? dt * 0.25 : dt * pilotTimeScale(this.world);
       if (this.world.state === 'playing') {
         this.world.simulate(simDt);
         if (preHitStop > 0 && this.world._hitStopTimer > 0 && this.world._hitStopTimer <= preHitStop) {
@@ -1127,6 +1189,7 @@ export class StarCoreArenaApp {
     }
     this._resizeObserver?.disconnect?.();
     this.input.destroy();
+    this.command?.destroy();
     this.screenAwake.destroy();
     this.fullscreen?.destroy();
     this.sound.stopBGM(0.05);

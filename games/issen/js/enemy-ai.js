@@ -83,7 +83,8 @@ export function stepEnemies(world, dt) {
   const margin = ARENA_MARGIN;
 
   for (const e of world.enemies) {
-    if (e.dead) continue;
+    if (e.dead || e.practice) continue;
+    if (e.openTimer > 0) e.openTimer = Math.max(0, e.openTimer - dt);
     if (e.flashTimer > 0) e.flashTimer = Math.max(0, e.flashTimer - dt);
     if (e.stunTimer > 0) {
       e.stunTimer = Math.max(0, e.stunTimer - dt);
