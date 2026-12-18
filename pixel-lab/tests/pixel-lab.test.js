@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -18,6 +19,12 @@ import {
   computeHistogramBins,
   buildExportFilename,
 } from '../js/processor.js';
+import {
+  crc32,
+  createZip,
+  sanitizeZipEntryName,
+  buildBatchZipFilename,
+} from '../js/zip.js';
 import { PREFS_STORAGE_KEY, loadPrefs, savePrefs, buildSettingsSignature } from '../js/app.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -365,6 +372,221 @@ test('watermark placement, histogram bins, filename builder, and prefs storage h
   assert.notEqual(buildSettingsSignature({ ...reloaded, quality: 80 }), buildSettingsSignature(reloaded));
 });
 
+test('crc32 matches canonical IEEE 802.3 test vectors, empty inputs, and subarray views', () => {
+  const encoder = new TextEncoder();
+  assert.equal(crc32(encoder.encode('123456789')), 0xcbf43926);
+  assert.equal(crc32(new Uint8Array(0)), 0x00000000);
+
+  // Verify subarray with non-zero byteOffset hashes only its slice
+  const padded = new Uint8Array([0xaa, 0xbb, ...encoder.encode('123456789'), 0xcc, 0xdd]);
+  const slice = padded.subarray(2, 11);
+  assert.equal(crc32(slice), 0xcbf43926);
+
+  // ArrayBuffer input matches Uint8Array
+  assert.equal(crc32(encoder.encode('123456789').buffer), 0xcbf43926);
+});
+
+test('createZip builds spec-compliant PKZIP (Store + UTF-8), deduplicates names, and parses cleanly', () => {
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder('utf-8', { fatal: true });
+
+  const bin256 = new Uint8Array(256);
+  for (let i = 0; i < 256; i += 1) bin256[i] = i;
+
+  const entries = [
+    { name: 'photo.webp', data: encoder.encode('WEBP-PAYLOAD-ONE') },
+    { name: 'photo.webp', data: encoder.encode('WEBP-PAYLOAD-TWO') },
+    { name: 'photo-2.webp', data: encoder.encode('PREEXISTING-SUFFIX') },
+    { name: 'photo.webp', data: encoder.encode('WEBP-PAYLOAD-THREE') },
+    { name: '光影工坊-雪山日落.webp', data: bin256 },
+    { name: '相册/中文照片 01.jpg', data: new Uint8Array([0xff, 0xd8, 0xff, 0xd9]) },
+    { name: 'README', data: new Uint8Array(0) },
+    { name: 'README', data: encoder.encode('second readme') },
+  ];
+
+  const expectedNames = [
+    'photo.webp',
+    'photo-2.webp',
+    'photo-2-2.webp',
+    'photo-3.webp',
+    '光影工坊-雪山日落.webp',
+    '相册/中文照片 01.jpg',
+    'README',
+    'README-2',
+  ];
+
+  const zipBytes = createZip(entries, { mtime: new Date(2026, 11, 18, 14, 30, 10) });
+  assert.ok(zipBytes instanceof Uint8Array);
+
+  const view = new DataView(zipBytes.buffer, zipBytes.byteOffset, zipBytes.byteLength);
+
+  // Locate and verify End of Central Directory Record (EOCD) at tail (comment length = 0)
+  const eocdOffset = zipBytes.byteLength - 22;
+  assert.equal(view.getUint32(eocdOffset, true), 0x06054b50, 'EOCD signature PK\\x05\\x06');
+  assert.equal(view.getUint16(eocdOffset + 8, true), entries.length, 'EOCD disk entry count');
+  assert.equal(view.getUint16(eocdOffset + 10, true), entries.length, 'EOCD total entry count');
+  const cdSize = view.getUint32(eocdOffset + 12, true);
+  const cdOffset = view.getUint32(eocdOffset + 16, true);
+  assert.equal(cdOffset + cdSize, eocdOffset, 'Central directory ends exactly at EOCD');
+
+  // Parse all Central Directory records and verify corresponding Local File Headers & payloads
+  let cdCursor = cdOffset;
+  const parsedNames = [];
+  for (let i = 0; i < entries.length; i += 1) {
+    assert.equal(view.getUint32(cdCursor, true), 0x02014b50, `CDH[${i}] signature PK\\x01\\x02`);
+    assert.equal(view.getUint16(cdCursor + 8, true), 0x0800, `CDH[${i}] UTF-8 bit flag`);
+    assert.equal(view.getUint16(cdCursor + 10, true), 0, `CDH[${i}] Store method 0`);
+    const cdCrc = view.getUint32(cdCursor + 16, true);
+    const cdCompSize = view.getUint32(cdCursor + 20, true);
+    const cdUncompSize = view.getUint32(cdCursor + 24, true);
+    const cdNameLen = view.getUint16(cdCursor + 28, true);
+    const localOffset = view.getUint32(cdCursor + 42, true);
+
+    const cdName = decoder.decode(zipBytes.subarray(cdCursor + 46, cdCursor + 46 + cdNameLen));
+    parsedNames.push(cdName);
+    cdCursor += 46 + cdNameLen;
+
+    // Cross-check Local File Header at localOffset
+    assert.equal(view.getUint32(localOffset, true), 0x04034b50, `LFH[${i}] signature PK\\x03\\x04`);
+    assert.equal(view.getUint16(localOffset + 6, true), 0x0800, `LFH[${i}] UTF-8 bit flag`);
+    assert.equal(view.getUint16(localOffset + 8, true), 0, `LFH[${i}] Store method 0`);
+    assert.equal(view.getUint32(localOffset + 14, true), cdCrc, `LFH[${i}] CRC matches CDH`);
+    assert.equal(view.getUint32(localOffset + 18, true), cdCompSize);
+    assert.equal(view.getUint32(localOffset + 22, true), cdUncompSize);
+    const lfhNameLen = view.getUint16(localOffset + 26, true);
+    assert.equal(lfhNameLen, cdNameLen);
+    const lfhName = decoder.decode(zipBytes.subarray(localOffset + 30, localOffset + 30 + lfhNameLen));
+    assert.equal(lfhName, cdName);
+
+    const payloadStart = localOffset + 30 + lfhNameLen;
+    const payload = zipBytes.subarray(payloadStart, payloadStart + cdUncompSize);
+    assert.deepEqual(payload, entries[i].data, `Payload[${i}] matches byte-for-byte`);
+    assert.equal(crc32(payload), cdCrc, `Payload[${i}] CRC-32 matches header`);
+  }
+
+  assert.equal(cdCursor, eocdOffset);
+  assert.deepEqual(parsedNames, expectedNames);
+
+  // Verify empty ZIP archive produces a valid 22-byte EOCD-only archive
+  const emptyZip = createZip([]);
+  assert.equal(emptyZip.byteLength, 22);
+  const emptyView = new DataView(emptyZip.buffer);
+  assert.equal(emptyView.getUint32(0, true), 0x06054b50);
+  assert.equal(emptyView.getUint16(10, true), 0);
+
+  // Verify filename sanitizer & dated batch archive naming helper
+  assert.equal(sanitizeZipEntryName('../evil\\nested//photo.webp'), 'evil/nested/photo.webp');
+  assert.equal(sanitizeZipEntryName('///'), 'file');
+  assert.equal(buildBatchZipFilename(new Date(2026, 11, 18)), 'pixel-lab-batch-20261218.zip');
+  assert.equal(buildBatchZipFilename(new Date(2026, 0, 5)), 'pixel-lab-batch-20260105.zip');
+});
+
+test('createZip output extracts identically via Python standard library zipfile', () => {
+  const encoder = new TextEncoder();
+  const binaryImage = new Uint8Array(4096);
+  for (let i = 0; i < binaryImage.length; i += 1) {
+    binaryImage[i] = (i * 73 + 19) & 0xff;
+  }
+
+  const inputEntries = [
+    { name: 'alpine-pixellab.webp', data: binaryImage },
+    { name: 'alpine-pixellab.webp', data: encoder.encode('duplicate-second-copy') },
+    { name: '光影工坊-无损压缩样片.jpg', data: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9]) },
+    { name: 'empty-file.png', data: new Uint8Array(0) },
+  ];
+
+  const zipBytes = createZip(inputEntries);
+
+  const pyScript = [
+    'import io, json, sys, base64, zipfile',
+    'raw = sys.stdin.buffer.read()',
+    'with zipfile.ZipFile(io.BytesIO(raw), "r") as zf:',
+    '    bad = zf.testzip()',
+    '    assert bad is None, f"CRC mismatch on {bad}"',
+    '    out = []',
+    '    for info in zf.infolist():',
+    '        out.append({',
+    '            "name": info.filename,',
+    '            "compress_type": info.compress_type,',
+    '            "flag_bits": info.flag_bits,',
+    '            "crc": info.CRC,',
+    '            "data_b64": base64.b64encode(zf.read(info.filename)).decode("ascii"),',
+    '        })',
+    'print(json.dumps(out))',
+  ].join('\n');
+
+  const stdout = execFileSync('python3', ['-c', pyScript], {
+    input: Buffer.from(zipBytes),
+    encoding: 'utf8',
+  });
+  const extracted = JSON.parse(stdout);
+
+  assert.equal(extracted.length, 4);
+  assert.deepEqual(
+    extracted.map((e) => e.name),
+    [
+      'alpine-pixellab.webp',
+      'alpine-pixellab-2.webp',
+      '光影工坊-无损压缩样片.jpg',
+      'empty-file.png',
+    ],
+  );
+
+  for (let i = 0; i < extracted.length; i += 1) {
+    assert.equal(extracted[i].compress_type, 0, 'Store method 0');
+    assert.notEqual(extracted[i].flag_bits & 0x0800, 0, 'UTF-8 filename flag 0x0800');
+    assert.equal(extracted[i].crc, crc32(inputEntries[i].data));
+    const decoded = new Uint8Array(Buffer.from(extracted[i].data_b64, 'base64'));
+    assert.deepEqual(decoded, inputEntries[i].data);
+  }
+
+  // Also verify empty ZIP passes Python zipfile validation
+  const emptyStdout = execFileSync('python3', ['-c', pyScript], {
+    input: Buffer.from(createZip([])),
+    encoding: 'utf8',
+  });
+  assert.deepEqual(JSON.parse(emptyStdout), []);
+});
+
+test('pixel-lab SW precache covers 100% of shell assets and cache versions are synced to v2', () => {
+  const swSource = fs.readFileSync(path.join(APP_ROOT, 'sw.js'), 'utf8');
+  const htmlSource = fs.readFileSync(path.join(APP_ROOT, 'index.html'), 'utf8');
+
+  assert.match(swSource, /const CACHE_NAME = `\$\{CACHE_PREFIX\}v2`;/, 'sw.js must bump CACHE_NAME to v2');
+  assert.match(htmlSource, /href="\.\/css\/pixel-lab\.css\?v=2"/, 'index.html CSS must use ?v=2');
+  assert.match(htmlSource, /src="\.\/js\/app\.js\?v=2"/, 'index.html app.js must use ?v=2');
+  assert.match(htmlSource, /id="btn-export-all"[\s\S]*?批量打包 ZIP/, 'index.html batch button must show 批量打包 ZIP');
+
+  // Extract APP_SHELL entries from sw.js and confirm every runtime asset in pixel-lab/ is cached
+  const shellMatch = swSource.match(/const APP_SHELL = \[([\s\S]*?)\];/);
+  assert.ok(shellMatch, 'sw.js must declare APP_SHELL array');
+  const cachedEntries = new Set(
+    [...shellMatch[1].matchAll(/'([^']+)'/g)].map((m) => m[1]),
+  );
+
+  const requiredAssets = [
+    './',
+    './index.html',
+    './manifest.webmanifest',
+    './cover.webp',
+    './css/pixel-lab.css',
+    './js/exif.js',
+    './js/processor.js',
+    './js/zip.js',
+    './js/app.js',
+    './icons/icon.svg',
+  ];
+  for (const asset of requiredAssets) {
+    assert.equal(cachedEntries.has(asset), true, `APP_SHELL must precache ${asset}`);
+  }
+
+  // Ensure every JS module inside pixel-lab/js/ is precached in APP_SHELL
+  const jsFiles = fs.readdirSync(path.join(APP_ROOT, 'js')).filter((f) => f.endsWith('.js'));
+  for (const file of jsFiles) {
+    assert.equal(cachedEntries.has(`./js/${file}`), true, `APP_SHELL missing ./js/${file}`);
+  }
+});
+
 test('pixel-lab static hygiene: zero innerHTML="" and zero banned purple hexes', () => {
   const banned = ['#667eea', '#764ba2', '#a855f7', '#c084fc', '#e879f9', '#818cf8', '#7c3aed', '#6366f1'];
   const targets = [
@@ -375,6 +597,7 @@ test('pixel-lab static hygiene: zero innerHTML="" and zero banned purple hexes',
     'icons/icon.svg',
     'js/exif.js',
     'js/processor.js',
+    'js/zip.js',
     'js/app.js',
   ];
   for (const rel of targets) {

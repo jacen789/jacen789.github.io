@@ -12,10 +12,6 @@ export function boot() {
   if (!native && typeof window !== 'undefined') {
     const params = new URLSearchParams(window.location?.search || '');
     const mode = (params.get('mode') || '').toLowerCase();
-    if (mode === 'command') {
-      window.location.replace('../star-command/');
-      return null;
-    }
     if (mode === 'breaker') {
       window.location.replace('../star-core-breaker/');
       return null;

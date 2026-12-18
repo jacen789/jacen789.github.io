@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'pixel-lab-';
-const CACHE_NAME = `${CACHE_PREFIX}v1`;
+const CACHE_NAME = `${CACHE_PREFIX}v2`;
 const APP_SHELL = [
   './',
   './index.html',
@@ -8,6 +8,7 @@ const APP_SHELL = [
   './css/pixel-lab.css',
   './js/exif.js',
   './js/processor.js',
+  './js/zip.js',
   './js/app.js',
   './icons/icon.svg',
 ];

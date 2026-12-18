@@ -46,6 +46,17 @@ function createStars(count = 42) {
   return list;
 }
 
+function lockTargetLabel(kind) {
+  if (kind === 'laser_h' || kind === 'laser_v') return 'LOCK · 激光';
+  if (kind === 'bomb') return 'LOCK · 新星';
+  if (kind === 'orb') return 'LOCK · +1核';
+  if (kind === 'split') return 'LOCK · 分裂';
+  if (kind === 'amp') return 'LOCK · ×2';
+  if (kind === 'urgent') return 'LOCK · 危急';
+  if (kind === 'boss') return 'LOCK · 母舰';
+  return 'LOCK';
+}
+
 export class BreakerRenderer {
   constructor(canvas, { reduceMotion = false } = {}) {
     this.canvas = canvas;
@@ -63,6 +74,7 @@ export class BreakerRenderer {
     this.rings = [];
     this.shards = [];
     this.popups = [];
+    this.lockFlashes = [];
     this.stars = createStars(42);
     this.resize();
   }
@@ -75,6 +87,7 @@ export class BreakerRenderer {
     this.rings.length = 0;
     this.shards.length = 0;
     this.popups.length = 0;
+    this.lockFlashes.length = 0;
   }
 
   resize() {
@@ -165,6 +178,11 @@ export class BreakerRenderer {
         this.popups.push({ x: BOARD_W * 0.5, y: ev.y, text: '母舰击坠！+1盾 +3球', color: '#fde047', scale: 1.35, life: 1.25, maxLife: 1.25 });
       } else if (ev.type === 'all_clear') {
         this.popups.push({ x: BOARD_W * 0.5, y: BOARD_H * 0.42, text: '✦ 全清 +300 ✦', color: '#7dd3fc', scale: 1.38, life: 1.15, maxLife: 1.15 });
+      } else if (ev.type === 'auto_speed') {
+        this.popups.push({ x: BOARD_W * 0.5, y: 74, text: `⚡ 自动 ${ev.speedMult || 2}× 提速`, color: '#7dd3fc', scale: 0.96, life: 0.9, maxLife: 0.9 });
+      } else if (ev.type === 'smart_lock') {
+        this.rings.push({ x: ev.x, y: ev.y, r0: 14, r1: 52, color: '#38bdf8', width: 4, life: 0.3, maxLife: 0.3 });
+        this.lockFlashes.push({ x: ev.x, y: ev.y, kind: ev.kind || 'lock', life: 0.36, maxLife: 0.36 });
       } else if (ev.type === 'hit' && ev.source === 'ball' && this.shards.length < 180 && !this.reduceMotion) {
         for (let i = 0; i < 2; i++) {
           const a = Math.random() * Math.PI * 2;
@@ -203,6 +221,7 @@ export class BreakerRenderer {
     };
     tick(this.beams);
     tick(this.rings);
+    tick(this.lockFlashes);
     tick(this.shards, (s) => {
       s.x += s.vx * d;
       s.y += s.vy * d;
@@ -213,6 +232,75 @@ export class BreakerRenderer {
     tick(this.popups, (p) => {
       p.y -= 44 * d;
     });
+  }
+
+  _drawLockReticle(ctx, x, y, kind, t, alpha = 1) {
+    const pulse = this.reduceMotion ? 0 : Math.sin(t * 8.5) * 2.4;
+    const outer = 28 + pulse;
+    const inner = 19 + pulse * 0.6;
+    const tickOut = outer + 8;
+
+    ctx.save();
+    ctx.globalAlpha = clamp(alpha, 0, 1);
+    ctx.translate(x, y);
+
+    // Subtle cyan backdrop diamond glow
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+    ctx.beginPath();
+    ctx.moveTo(0, -outer);
+    ctx.lineTo(outer, 0);
+    ctx.lineTo(0, outer);
+    ctx.lineTo(-outer, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // Crisp outer cyan diamond
+    ctx.strokeStyle = '#38bdf8';
+    ctx.lineWidth = 2.4;
+    ctx.lineJoin = 'miter';
+    ctx.stroke();
+
+    // Inner hairline diamond
+    ctx.strokeStyle = 'rgba(186, 230, 253, 0.72)';
+    ctx.lineWidth = 1.25;
+    ctx.beginPath();
+    ctx.moveTo(0, -inner);
+    ctx.lineTo(inner, 0);
+    ctx.lineTo(0, inner);
+    ctx.lineTo(-inner, 0);
+    ctx.closePath();
+    ctx.stroke();
+
+    // Cardinal reticle ticks
+    ctx.strokeStyle = '#7dd3fc';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, -outer - 1); ctx.lineTo(0, -tickOut);
+    ctx.moveTo(0, outer + 1); ctx.lineTo(0, tickOut);
+    ctx.moveTo(-outer - 1, 0); ctx.lineTo(-tickOut, 0);
+    ctx.moveTo(outer + 1, 0); ctx.lineTo(tickOut, 0);
+    ctx.stroke();
+
+    // Compact tactical lock label pill above reticle (clamped inside top edge)
+    const label = lockTargetLabel(kind);
+    const labelY = y < 58 ? outer + 18 : -outer - 18;
+    ctx.font = '800 10.5px "JetBrains Mono", "PingFang SC", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const tw = ctx.measureText(label).width;
+    const pw = tw + 12;
+    const ph = 18;
+    ctx.fillStyle = 'rgba(7, 13, 23, 0.88)';
+    ctx.strokeStyle = 'rgba(56, 189, 248, 0.75)';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.roundRect(-pw * 0.5, labelY - ph * 0.5, pw, ph, 9);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#bae6fd';
+    ctx.fillText(label, 0, labelY + 0.5);
+
+    ctx.restore();
   }
 
   render(game, aimPoints = null) {
@@ -522,12 +610,17 @@ export class BreakerRenderer {
       ctx.restore();
     }
 
-    // 7. Predictive aim line (only in aim state)
+    // 7. Predictive aim line & magnetic target-lock reticle
     if (game.state === 'aim' && Array.isArray(aimPoints) && aimPoints.length >= 2) {
       const isOd = game.overdriveArmed && game.isOverdriveReady();
+      const locked = game.lockedTarget;
       ctx.save();
-      ctx.strokeStyle = isOd ? 'rgba(253, 224, 71, 0.92)' : 'rgba(226, 168, 75, 0.85)';
-      ctx.lineWidth = isOd ? 3.5 : 2.8;
+      ctx.strokeStyle = isOd
+        ? 'rgba(253, 224, 71, 0.92)'
+        : locked
+        ? 'rgba(56, 189, 248, 0.92)'
+        : 'rgba(226, 168, 75, 0.85)';
+      ctx.lineWidth = isOd ? 3.5 : locked ? 3.1 : 2.8;
       ctx.setLineDash([8, 9]);
       ctx.lineDashOffset = -t * 58;
       ctx.beginPath();
@@ -536,7 +629,11 @@ export class BreakerRenderer {
       ctx.stroke();
 
       if (aimPoints.length >= 3) {
-        ctx.strokeStyle = isOd ? 'rgba(253, 224, 71, 0.45)' : 'rgba(125, 211, 252, 0.55)';
+        ctx.strokeStyle = isOd
+          ? 'rgba(253, 224, 71, 0.45)'
+          : locked
+          ? 'rgba(125, 211, 252, 0.72)'
+          : 'rgba(125, 211, 252, 0.55)';
         ctx.lineWidth = 2.2;
         ctx.beginPath();
         ctx.moveTo(aimPoints[1].x, aimPoints[1].y);
@@ -548,7 +645,7 @@ export class BreakerRenderer {
       // Impact ring dot at bounce point
       ctx.fillStyle = isOd ? '#fde047' : '#38bdf8';
       ctx.beginPath();
-      ctx.arc(aimPoints[1].x, aimPoints[1].y, 5.5, 0, Math.PI * 2);
+      ctx.arc(aimPoints[1].x, aimPoints[1].y, locked ? 6 : 5.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
 
@@ -563,6 +660,15 @@ export class BreakerRenderer {
         ctx.stroke();
         ctx.restore();
       }
+
+      if (locked && typeof locked.x === 'number' && typeof locked.y === 'number') {
+        this._drawLockReticle(ctx, locked.x, locked.y, locked.kind, t, 1);
+      }
+    }
+
+    for (const lf of this.lockFlashes) {
+      const a = clamp(lf.life / lf.maxLife, 0, 1);
+      this._drawLockReticle(ctx, lf.x, lf.y, lf.kind, t, a);
     }
 
     // 8. Active Star Core balls & trails

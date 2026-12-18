@@ -1,0 +1,22 @@
+{
+  "name": "星码工坊 · QR STUDIO",
+  "short_name": "星码工坊",
+  "description": "100% 本地离线运行的纯 JS ISO-18004 二维码生成、光学艺术排版、WCAG 可扫度监测与本地扫码识别工坊",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0e13",
+  "theme_color": "#0b0e13",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["utilities", "productivity", "design"],
+  "lang": "zh-CN",
+  "dir": "ltr"
+}

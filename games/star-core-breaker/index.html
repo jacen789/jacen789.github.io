@@ -9,9 +9,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>星核弹射 · STAR CORE BREAKER</title>
   <meta name="description" content="不限时折线瞄准的爽快物理弹射肉鸽。一发齐射数十颗星核，引爆激光、新星核心与分裂连锁，每三波三选一超频强化。" />
-  <link rel="icon" href="./icons/icon.svg?v=1" type="image/svg+xml" />
-  <link rel="manifest" href="./manifest.webmanifest?v=1" />
-  <link rel="stylesheet" href="./css/breaker.css?v=1" />
+  <link rel="icon" href="./icons/icon.svg?v=2" type="image/svg+xml" />
+  <link rel="manifest" href="./manifest.webmanifest?v=2" />
+  <link rel="stylesheet" href="./css/breaker.css?v=2" />
 </head>
 <body>
   <main id="breaker-app" aria-label="星核弹射">
@@ -83,6 +83,7 @@
       <p class="bk-tip" id="bk-tip" role="status" aria-live="polite"></p>
       <div class="bk-upgrades" id="bk-upgrades" hidden aria-label="已装星核超频"></div>
       <div class="bk-controls">
+        <button type="button" class="bk-btn bk-act-btn bk-smart-btn" id="bk-smart-btn" title="智能瞄准最优目标并立刻齐射 (Q)">智能齐射 (Q)</button>
         <button type="button" class="bk-od-btn" id="bk-overdrive" aria-pressed="false" title="星核超载：下轮双倍伤害并穿透首个方块 (E)">
           <span class="bk-od-fill" id="bk-od-fill" aria-hidden="true"></span>
           <span class="bk-od-label" id="bk-od-label">超载 0/35</span>
@@ -92,6 +93,6 @@
       </div>
     </footer>
   </main>
-  <script type="module" src="./js/app.js?v=1"></script>
+  <script type="module" src="./js/app.js?v=2"></script>
 </body>
 </html>

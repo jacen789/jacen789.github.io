@@ -229,6 +229,43 @@ function rayAABB(ox, oy, dx, dy, rx, ry, rw, rh) {
   return { t: tmin, x: ox + dx * tmin, y: oy + dy * tmin, nx, ny };
 }
 
+function distPointToSegment(px, py, ax, ay, bx, by) {
+  const vx = bx - ax;
+  const vy = by - ay;
+  const lenSq = vx * vx + vy * vy;
+  if (lenSq < 1e-8) return Math.hypot(px - ax, py - ay);
+  const t = clamp(((px - ax) * vx + (py - ay) * vy) / lenSq, 0, 1);
+  return Math.hypot(px - (ax + vx * t), py - (ay + vy * t));
+}
+
+function distPointToRect(px, py, r) {
+  const cx = clamp(px, r.x, r.x + r.w);
+  const cy = clamp(py, r.y, r.y + r.h);
+  return Math.hypot(px - cx, py - cy);
+}
+
+function findBlockAtPreviewPoint(blocks, pt, pad) {
+  let closest = null;
+  let bestDist = Infinity;
+  for (const b of blocks) {
+    if (!b.alive) continue;
+    const r = blockRect(b);
+    if (
+      pt.x >= r.x - pad - 1.5 &&
+      pt.x <= r.x + r.w + pad + 1.5 &&
+      pt.y >= r.y - pad - 1.5 &&
+      pt.y <= r.y + r.h + pad + 1.5
+    ) {
+      const d = distPointToRect(pt.x, pt.y, r);
+      if (d < bestDist) {
+        bestDist = d;
+        closest = b;
+      }
+    }
+  }
+  return closest;
+}
+
 export class BreakerGame {
   constructor() {
     this.mode = 'endless';
@@ -254,7 +291,9 @@ export class BreakerGame {
     this.nextTurretX = null;
     this.aimAngle = -Math.PI * 0.5;
     this.guidedTarget = null;
+    this.lockedTarget = null;
     this.speedMult = 1;
+    this.autoBoosted = false;
     this.overdriveCharge = 0;
     this.overdriveArmed = false;
     this.volleyOverdrive = false;
@@ -325,6 +364,7 @@ export class BreakerGame {
     this.nextTurretX = null;
     this.aimAngle = -Math.PI * 0.5;
     this.speedMult = 1;
+    this.autoBoosted = false;
     this.overdriveCharge = 0;
     this.overdriveArmed = false;
     this.volleyOverdrive = false;
@@ -342,6 +382,7 @@ export class BreakerGame {
     this.nextId = 1;
     this.recalling = false;
     this.guidedTarget = null;
+    this.lockedTarget = null;
     this._spawnWave(1, true);
     return this;
   }
@@ -469,17 +510,136 @@ export class BreakerGame {
     }
   }
 
-  setAimPoint(x, y) {
+  setAimPoint(x, y, { snap = true } = {}) {
     if (this.state !== 'aim') return this.aimAngle;
     const raw = Math.atan2(y - LAUNCH_Y, x - this.turretX);
-    this.aimAngle = clampAimAngle(raw);
+    if (snap) {
+      const snapped = this.snapAimAngle(raw);
+      this.aimAngle = snapped.angle;
+      this.lockedTarget = snapped.lockedTarget;
+    } else {
+      this.aimAngle = clampAimAngle(raw);
+      this.lockedTarget = null;
+    }
     return this.aimAngle;
   }
 
   setAimAngle(angle) {
     if (this.state !== 'aim') return this.aimAngle;
     this.aimAngle = clampAimAngle(angle);
+    this.lockedTarget = null;
     return this.aimAngle;
+  }
+
+  snapAimAngle(rawAngle, thresholdRad = 0.045) {
+    const clamped = clampAimAngle(rawAngle);
+    const tol = Math.max(0, Number(thresholdRad) || 0);
+    if (tol <= 0) return { angle: clamped, lockedTarget: null };
+
+    const lo = -Math.PI + MIN_ANGLE;
+    const hi = -MIN_ANGLE;
+    const pad = BALL_R * 0.88;
+    const candidates = [];
+
+    for (const n of this.nodes) {
+      if (!n.alive) continue;
+      if (
+        n.kind !== 'laser_h' &&
+        n.kind !== 'laser_v' &&
+        n.kind !== 'orb' &&
+        n.kind !== 'split' &&
+        n.kind !== 'amp'
+      ) {
+        continue;
+      }
+      const nc = nodeCenter(n);
+      const prio =
+        n.kind === 'laser_h' || n.kind === 'laser_v'
+          ? 5
+          : n.kind === 'orb'
+          ? 4
+          : n.kind === 'split'
+          ? 3
+          : 2;
+      candidates.push({ id: n.id, kind: n.kind, x: nc.x, y: nc.y, block: null, prio });
+    }
+
+    for (const b of this.blocks) {
+      if (!b.alive || b.kind !== 'bomb') continue;
+      const r = blockRect(b);
+      candidates.push({ id: b.id, kind: 'bomb', x: r.cx, y: r.cy, block: b, prio: 6 });
+    }
+
+    let best = null;
+    for (const c of candidates) {
+      const ang = Math.atan2(c.y - LAUNCH_Y, c.x - this.turretX);
+      if (ang < lo - 1e-6 || ang > hi + 1e-6) continue;
+      const targetAngle = clampAimAngle(ang);
+      const diff = Math.abs(targetAngle - clamped);
+      if (diff > tol) continue;
+
+      const dx = Math.cos(targetAngle);
+      const dy = Math.sin(targetAngle);
+      let maxClearT = Math.hypot(c.x - this.turretX, c.y - LAUNCH_Y) - 2;
+      if (c.block) {
+        const br = blockRect(c.block);
+        const selfHit = rayAABB(
+          this.turretX,
+          LAUNCH_Y,
+          dx,
+          dy,
+          br.x - pad,
+          br.y - pad,
+          br.w + pad * 2,
+          br.h + pad * 2
+        );
+        if (!selfHit) continue;
+        maxClearT = selfHit.t - 0.5;
+      }
+
+      let occluded = false;
+      for (const b of this.blocks) {
+        if (!b.alive || (c.block && b.id === c.block.id)) continue;
+        const r = blockRect(b);
+        const hit = rayAABB(
+          this.turretX,
+          LAUNCH_Y,
+          dx,
+          dy,
+          r.x - pad,
+          r.y - pad,
+          r.w + pad * 2,
+          r.h + pad * 2
+        );
+        if (hit && hit.t < maxClearT) {
+          occluded = true;
+          break;
+        }
+      }
+      if (occluded) continue;
+
+      if (
+        !best ||
+        diff < best.diff - 1e-4 ||
+        (Math.abs(diff - best.diff) <= 1e-4 && c.prio > best.prio)
+      ) {
+        best = {
+          diff,
+          prio: c.prio,
+          angle: targetAngle,
+          lockedTarget: {
+            id: c.id,
+            kind: c.kind,
+            x: c.x,
+            y: c.y,
+            angle: targetAngle,
+          },
+        };
+      }
+    }
+
+    if (!best) return { angle: clamped, lockedTarget: null };
+    return { angle: best.angle, lockedTarget: best.lockedTarget };
   }
 
   toggleOverdrive() {
@@ -489,6 +649,7 @@ export class BreakerGame {
   }
 
   cycleSpeed() {
+    this.autoBoosted = false;
     this.speedMult = this.speedMult === 1 ? 2 : this.speedMult === 2 ? 3 : 1;
     return this.speedMult;
   }
@@ -542,6 +703,223 @@ export class BreakerGame {
     return pts;
   }
 
+  _scoreAimTrajectory(angle) {
+    const a = clampAimAngle(angle);
+    const pts = this.computeAimPreview(a);
+    if (pts.length < 2) {
+      return { angle: a, score: 0, targetKind: 'none', targetPos: null };
+    }
+
+    const pad = BALL_R * 0.88;
+    const volleyPower = Math.max(1, this.ballCount * this.baseDmg);
+    let score = 0;
+    let bestTag = { kind: 'none', pos: null, weight: -1 };
+    const considerTag = (kind, pos, weight) => {
+      if (weight > bestTag.weight) {
+        bestTag = { kind, pos, weight };
+      }
+    };
+
+    const seenNodeIds = new Set();
+    const hitBlockIds = new Set();
+
+    const blockUrgency = (b) => {
+      const bottomRow = b.row + b.h - 1;
+      if (bottomRow >= ROWS - 2) return 340; // row 7+: imminent breach
+      if (bottomRow === ROWS - 3) return 195; // row 6: critical
+      if (bottomRow === ROWS - 4) return 100; // row 5: approaching danger
+      return bottomRow * 6;
+    };
+
+    const scoreBlockHit = (b, factor) => {
+      const r = blockRect(b);
+      const bottomRow = b.row + b.h - 1;
+      const urg = blockUrgency(b);
+      const killBonus = b.hp <= volleyPower ? 28 : 0;
+      let val = 0;
+      let kind = b.kind;
+
+      if (b.kind === 'bomb') {
+        let adjCount = 0;
+        let adjUrg = 0;
+        for (const other of this.blocks) {
+          if (!other.alive || other.id === b.id) continue;
+          const overlapCol = other.col <= b.col + b.w && other.col + other.w > b.col - 1;
+          const overlapRow = other.row <= b.row + b.h && other.row + other.h > b.row - 1;
+          if (overlapCol && overlapRow) {
+            adjCount += 1;
+            adjUrg = Math.max(adjUrg, blockUrgency(other));
+          }
+        }
+        val = 240 + adjCount * 38 + Math.max(urg, adjUrg * 0.85) + killBonus;
+        kind = 'bomb';
+      } else if (b.kind === 'boss') {
+        val = 155 + urg;
+        kind = 'boss';
+      } else {
+        val = 60 + urg + killBonus;
+        kind = bottomRow >= 5 ? 'urgent' : 'armor';
+      }
+
+      const weighted = val * factor;
+      score += weighted;
+      considerTag(kind, { x: r.cx, y: r.cy }, weighted);
+    };
+
+    // 1. Score special nodes traversed along primary and post-bounce preview segments
+    for (let seg = 0; seg < pts.length - 1; seg++) {
+      const p0 = pts[seg];
+      const p1 = pts[seg + 1];
+      const segFactor = seg === 0 ? 1 : 0.84;
+
+      for (const n of this.nodes) {
+        if (!n.alive || seenNodeIds.has(n.id)) continue;
+        const nc = nodeCenter(n);
+        const hitR = nc.r + BALL_R * 0.85;
+        const dist = distPointToSegment(nc.x, nc.y, p0.x, p0.y, p1.x, p1.y);
+        if (dist <= hitR) {
+          seenNodeIds.add(n.id);
+          const centerBonus = (1 - dist / hitR) * 18;
+          let nodeVal = 0;
+          if (n.kind === 'orb') {
+            nodeVal = 200 + centerBonus;
+          } else if (n.kind === 'laser_h') {
+            let rowBlocks = 0;
+            let rowUrg = 0;
+            let rowBomb = 0;
+            for (const b of this.blocks) {
+              if (!b.alive) continue;
+              if (n.row >= b.row && n.row < b.row + b.h) {
+                rowBlocks += 1;
+                rowUrg = Math.max(rowUrg, blockUrgency(b));
+                if (b.kind === 'bomb') rowBomb += 75;
+              }
+            }
+            nodeVal = 185 + rowBlocks * 40 + rowBomb + rowUrg * 0.9 + centerBonus;
+          } else if (n.kind === 'laser_v') {
+            let colBlocks = 0;
+            let colUrg = 0;
+            let colBomb = 0;
+            for (const b of this.blocks) {
+              if (!b.alive) continue;
+              if (n.col >= b.col && n.col < b.col + b.w) {
+                colBlocks += 1;
+                colUrg = Math.max(colUrg, blockUrgency(b));
+                if (b.kind === 'bomb') colBomb += 75;
+              }
+            }
+            nodeVal = 180 + colBlocks * 40 + colBomb + colUrg * 0.9 + centerBonus;
+          } else if (n.kind === 'split') {
+            nodeVal = 170 + centerBonus;
+          } else if (n.kind === 'amp') {
+            nodeVal = 160 + centerBonus;
+          }
+          const weighted = nodeVal * segFactor;
+          score += weighted;
+          considerTag(n.kind, { x: nc.x, y: nc.y }, weighted);
+        }
+      }
+    }
+
+    // 2. Score block hits & back-wall / multi-target bank angles
+    const p1 = pts[1];
+    const b1 = findBlockAtPreviewPoint(this.blocks, p1, pad);
+    const p1TopWall = !b1 && p1.y <= pad + 3;
+    const p1SideWall = !b1 && (p1.x <= pad + 3 || p1.x >= BOARD_W - pad - 3);
+    const hasAliveBlocks = this.blocks.some((b) => b.alive);
+
+    if (b1) {
+      hitBlockIds.add(b1.id);
+      scoreBlockHit(b1, 1);
+    } else if (p1TopWall && hasAliveBlocks) {
+      const wallVal = 24;
+      score += wallVal;
+      considerTag('bank', { x: p1.x, y: p1.y }, wallVal);
+    }
+
+    if (pts.length >= 3) {
+      const p2 = pts[2];
+      const b2 = findBlockAtPreviewPoint(this.blocks, p2, pad);
+      const p2TopWall = !b2 && p2.y <= pad + 3;
+
+      if (b2 && !hitBlockIds.has(b2.id)) {
+        hitBlockIds.add(b2.id);
+        const bounceBonus = p1TopWall ? 82 : p1SideWall ? 46 : 58;
+        score += bounceBonus;
+        scoreBlockHit(b2, 0.8);
+      } else if (p2TopWall && b1) {
+        score += 52;
+      } else if (p1SideWall && p2TopWall && hasAliveBlocks) {
+        const pocketVal = 36;
+        score += pocketVal;
+        considerTag('bank', { x: p2.x, y: p2.y }, pocketVal);
+      }
+    }
+
+    if (seenNodeIds.size > 0 && hitBlockIds.size > 0) {
+      score += 32 * seenNodeIds.size;
+    }
+
+    return {
+      angle: a,
+      score: Math.round(score * 100) / 100,
+      targetKind: bestTag.kind,
+      targetPos: bestTag.pos,
+    };
+  }
+
+  findBestAimAngle(sampleCount = 55) {
+    const lo = -Math.PI + MIN_ANGLE;
+    const hi = -MIN_ANGLE;
+    const count = Math.max(9, Math.floor(sampleCount) || 55);
+    const candidateAngles = [];
+
+    for (let i = 0; i < count; i++) {
+      const t = count === 1 ? 0.5 : i / (count - 1);
+      candidateAngles.push(lo + (hi - lo) * t);
+    }
+
+    // Supplement grid samples with deterministic direct sightlines to priority targets
+    for (const n of this.nodes) {
+      if (!n.alive) continue;
+      const nc = nodeCenter(n);
+      const ang = Math.atan2(nc.y - LAUNCH_Y, nc.x - this.turretX);
+      if (ang >= lo && ang <= hi) candidateAngles.push(ang);
+    }
+    for (const b of this.blocks) {
+      if (!b.alive) continue;
+      const bottomRow = b.row + b.h - 1;
+      if (b.kind === 'bomb' || b.kind === 'boss' || bottomRow >= 5) {
+        const r = blockRect(b);
+        const ang = Math.atan2(r.cy - LAUNCH_Y, r.cx - this.turretX);
+        if (ang >= lo && ang <= hi) candidateAngles.push(ang);
+      }
+    }
+
+    let best = {
+      angle: -Math.PI * 0.5,
+      score: -1,
+      targetKind: 'none',
+      targetPos: null,
+    };
+
+    for (const angle of candidateAngles) {
+      const res = this._scoreAimTrajectory(angle);
+      if (
+        res.score > best.score + 1e-6 ||
+        (Math.abs(res.score - best.score) <= 1e-6 &&
+          Math.abs(res.angle + Math.PI * 0.5) < Math.abs(best.angle + Math.PI * 0.5))
+      ) {
+        best = res;
+      }
+    }
+
+    if (best.score <= 0) {
+      return { angle: -Math.PI * 0.5, score: 0, targetKind: 'none', targetPos: null };
+    }
+    return best;
+  }
+
   fire(angle = this.aimAngle) {
     if (this.state !== 'aim') return false;
     this.fireAngle = clampAimAngle(angle);
@@ -556,7 +934,9 @@ export class BreakerGame {
     this.volleyShatters = 0;
     this.volleyOrbitalUsed = false;
     this.recalling = false;
+    this.autoBoosted = false;
     this.guidedTarget = null;
+    this.lockedTarget = null;
     this.bumperLeft = this.baseBumperCharges;
     this.volleyOverdrive = Boolean(this.overdriveArmed && this.isOverdriveReady());
     if (this.volleyOverdrive) {
@@ -728,6 +1108,11 @@ export class BreakerGame {
 
     for (let s = 0; s < steps; s++) {
       this.volleyTime += h;
+      if (!this.recalling && !this.autoBoosted && this.speedMult === 1 && this.volleyTime > 7) {
+        this.speedMult = 2;
+        this.autoBoosted = true;
+        this.events.push({ type: 'auto_speed', speedMult: 2 });
+      }
       if (this.ballsToFire > 0) {
         this.fireTimer -= h;
         if (this.fireTimer <= 0) this._spawnNextBall();
@@ -927,6 +1312,11 @@ export class BreakerGame {
   _endVolley() {
     this.recalling = false;
     this.volleyOverdrive = false;
+    this.lockedTarget = null;
+    if (this.autoBoosted) {
+      this.speedMult = 1;
+      this.autoBoosted = false;
+    }
     if (this.nextTurretX !== null) {
       this.turretX = clamp(this.nextTurretX, 36, BOARD_W - 36);
     }

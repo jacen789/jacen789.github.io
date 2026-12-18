@@ -8,7 +8,7 @@
   <meta name="description" content="100% 浏览器本地运行的专业图片压缩、分屏画质对比、EXIF/GPS 隐私元数据检视与剥离、摄影水印与画廊边框工作台，零上传即开即用。">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/pixel-lab.css?v=1">
+  <link rel="stylesheet" href="./css/pixel-lab.css?v=2">
 </head>
 <body>
   <div id="app" class="app-shell" data-has-files="false">
@@ -85,7 +85,7 @@
               <li>WebP / JPEG / PNG / AVIF</li>
               <li>黄铜分屏放大镜 &amp; RGB 直方图</li>
               <li>纯二进制 EXIF / GPS 检视与自动清除</li>
-              <li>批量队列导出 &amp; 水印画框</li>
+              <li>批量打包 ZIP &amp; 水印画框</li>
             </ul>
           </div>
         </section>
@@ -386,8 +386,8 @@
 
           <div class="export-secondary-row">
             <button type="button" id="btn-export-all" class="btn-surface" disabled>
-              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="13" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2"/></svg>
-              <span>批量导出全部</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="4" rx="1"/><path d="M5 8v10a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8M10 12h4"/></svg>
+              <span id="btn-export-all-label">批量打包 ZIP</span>
             </button>
             <button type="button" id="btn-copy-clipboard" class="btn-surface" disabled>
               <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
@@ -417,6 +417,6 @@
     <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
   </div>
 
-  <script type="module" src="./js/app.js?v=1"></script>
+  <script type="module" src="./js/app.js?v=2"></script>
 </body>
 </html>

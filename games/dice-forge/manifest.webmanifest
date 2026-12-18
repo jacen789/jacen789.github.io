@@ -1,0 +1,34 @@
+{
+  "name": "骰刃地牢 · DICEFORGE",
+  "short_name": "骰刃地牢",
+  "description": "零瞄准、零倒计时压迫的触感系黄铜骰子构筑肉鸽地牢。3 位英雄、20 张可锻造强化技能卡、12 件改变规则的圣物与 9 层黑曜地牢挑战。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#090d14",
+  "theme_color": "#090d14",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "每日种子挑战",
+      "short_name": "每日挑战",
+      "description": "使用今日固定种子开启骰刃地牢挑战",
+      "url": "./?mode=daily",
+      "icons": [
+        {
+          "src": "./icons/icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    }
+  ]
+}

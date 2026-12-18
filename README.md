@@ -7,12 +7,12 @@
 | 作品 | 类型 | 核心亮点 | 入口 |
 | --- | --- | --- | --- |
 | **千番金筹 · GOLDHAND** | 纸牌肉鸽 | 零瞄准、不限时，3 牌盒 + 18 奇印 + 铭刻构筑 + 每日同局 | [./games/goldhand/](./games/goldhand/) |
+| **骰刃地牢 · DICEFORGE** | 骰子地牢 | 零瞄准回合骰子构筑，3 英雄 + 20 张锻造技能 + 12 遗物 + 9 层首领战 | [./games/dice-forge/](./games/dice-forge/) |
 | **星环幸存者 · ORBIT SURVIVOR** | 弹幕割草 | 单手走位、全自动齐射，4 战舰 + 6 武器六阶进化 + 精英宝箱 | [./games/orbit-survivor/](./games/orbit-survivor/) |
 | **星铸方块 · CORE STACK** | 方块连消 | 8×8 拖放与点放双操作、落点消行预高亮、十字爆破、旋转炉与熔毁锤 | [./games/core-stack/](./games/core-stack/) |
 | **合星物语 · PLANET MERGE** | 物理合星 | 2D 刚体重力舱、11 阶星球进化连锁、暂存切换、震舱与每日同局 | [./games/planet-merge/](./games/planet-merge/) |
 | **机甲防线 · AEGIS DEFENSE** | 策略塔防 | 3 张战术峡谷图、5 种三阶双分支炮塔、轨道空袭大招与 20 波首领战 | [./games/aegis-defense/](./games/aegis-defense/) |
-| **星核弹射 · STAR CORE BREAKER** | 物理弹射 | 不限时折线预瞄、数十颗星核洪流、激光新星连锁与超频三选一 | [./games/star-core-breaker/](./games/star-core-breaker/) |
-| **星核指挥 · STAR COMMAND** | 回合指挥 | 单人回合制 5v5 推塔，推进 / 星爆 / 护盾三键下令，支持撤回与选将 | [./games/star-command/](./games/star-command/) |
+| **星核弹射 · STAR CORE BREAKER** | 物理弹射 | 磁吸折线 + 一键智能齐射（Q）、数十颗星核洪流、激光新星与超频三选一 | [./games/star-core-breaker/](./games/star-core-breaker/) |
 | **星核竞技场 · STAR CORE ARENA** | 5v5 联机 | 十台机甲实时峡谷攻防，单人辅助、AI 代打与 2–10 人 PeerJS 开黑 | [./games/star-core-arena/](./games/star-core-arena/) |
 
 ## 4 款纯本地离线工具
@@ -20,9 +20,9 @@
 | 工具 | 定位 | 核心亮点 | 入口 |
 | --- | --- | --- | --- |
 | **实景相机 · TrueView** | 胶片暗房 | 非镜像旁轴取景、9 款胶片模拟、WebGL 五点曲线、直方图与 EXIF 铭牌画框 | [./camera-pwa/](./camera-pwa/) |
-| **光影工坊 · PIXEL LAB** | 压缩去隐私 | 批量 WebP/JPEG 压缩转换、拖动光学分屏对比、EXIF/GPS 隐私检测与一键剥离、水印边框 | [./pixel-lab/](./pixel-lab/) |
+| **光影工坊 · PIXEL LAB** | 压图打包 | 批量 WebP/JPEG 压缩并零依赖一键打包 ZIP、分屏对比、EXIF/GPS 隐私剥离与水印 | [./pixel-lab/](./pixel-lab/) |
 | **白板画室 · INK BOARD** | 无限白板 | 无限平移缩放、手绘质感/精密矢量双风格、流程图箭头、50 步撤销与 PNG/SVG/JSON 导出 | [./ink-board/](./ink-board/) |
-| **专注声景 · FOCUS PULSE** | 白噪音番茄 | 纯 WebAudio 实时程序合成六轨自然白噪音、音频频谱环、多模式番茄钟与任务清单 | [./focus-pulse/](./focus-pulse/) |
+| **星码工坊 · QR STUDIO** | 二维码工坊 | 纯前端 ISO-18004 里德-所罗门编码、Wi-Fi/名片模板、艺术点阵、SVG/PNG 导出与扫码识别 | [./qr-studio/](./qr-studio/) |
 
 ## 本地运行
 

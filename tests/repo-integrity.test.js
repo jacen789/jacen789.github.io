@@ -190,6 +190,8 @@ test('root portal integrates Goldhand & Star Core modules and links to all 12 st
   const expectedRoutes = [
     'games/goldhand/',
     'games/goldhand/?mode=daily',
+    'games/dice-forge/',
+    'games/dice-forge/?mode=daily',
     'games/orbit-survivor/',
     'games/core-stack/',
     'games/core-stack/?mode=daily',
@@ -198,12 +200,11 @@ test('root portal integrates Goldhand & Star Core modules and links to all 12 st
     'games/aegis-defense/',
     'games/star-core-breaker/',
     'games/star-core-breaker/?mode=daily',
-    'games/star-command/',
     'games/star-core-arena/',
     'camera-pwa/',
     'pixel-lab/',
     'ink-board/',
-    'focus-pulse/',
+    'qr-studio/',
   ];
   for (const route of expectedRoutes) {
     assert.ok(indexHtml.includes(route), `index.html missing studio link: ${route}`);

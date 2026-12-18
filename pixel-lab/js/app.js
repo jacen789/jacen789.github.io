@@ -15,6 +15,7 @@ import {
   detectSupportedFormats,
   renderProcessedCanvas,
 } from './processor.js';
+import { createZip, buildBatchZipFilename } from './zip.js';
 
 export const PREFS_STORAGE_KEY = 'pixel_lab_prefs_v1';
 
@@ -567,6 +568,7 @@ function initPixelLabStudio() {
     watermarkScaleVal: document.getElementById('watermark-scale-val'),
     btnExportCurrent: document.getElementById('btn-export-current'),
     btnExportAll: document.getElementById('btn-export-all'),
+    btnExportAllLabel: document.getElementById('btn-export-all-label'),
     btnCopyClipboard: document.getElementById('btn-copy-clipboard'),
     dropOverlay: document.getElementById('drop-overlay'),
     toast: document.getElementById('toast'),
@@ -589,6 +591,7 @@ function initPixelLabStudio() {
     toastTimer: null,
     dragDepth: 0,
     activeCanvas: null,
+    isBatchExporting: false,
   };
 
   // ================= Utility UI Helpers =================
@@ -912,6 +915,21 @@ function initPixelLabStudio() {
   }
 
   // ================= Telemetry & Queue Strip Rendering =================
+  function syncBatchExportButton() {
+    const count = state.items.length;
+    els.btnExportAll.disabled = state.isBatchExporting || count === 0;
+    if (count >= 2) {
+      els.btnExportAll.title = `将队列中 ${count} 张无 EXIF 图片一键打包为单个 ZIP 文件`;
+      els.btnExportAll.setAttribute('aria-label', `批量打包 ZIP（共 ${count} 张图片）`);
+    } else if (count === 1) {
+      els.btnExportAll.title = '当前队列仅 1 张图片，将直接导出单图';
+      els.btnExportAll.setAttribute('aria-label', '批量打包 ZIP（当前 1 张，直接导出单图）');
+    } else {
+      els.btnExportAll.removeAttribute('title');
+      els.btnExportAll.removeAttribute('aria-label');
+    }
+  }
+
   function updateHeaderTelemetry(item) {
     const hasFiles = state.items.length > 0;
     appEl.dataset.hasFiles = String(hasFiles);
@@ -922,7 +940,7 @@ function initPixelLabStudio() {
     els.btnHeaderExport.hidden = !hasFiles;
 
     els.btnExportCurrent.disabled = !item || !item.processedBlob;
-    els.btnExportAll.disabled = !hasFiles;
+    syncBatchExportButton();
     els.btnCopyClipboard.disabled = !item || !item.processedBlob;
 
     if (!item) return;
@@ -957,6 +975,7 @@ function initPixelLabStudio() {
   }
 
   function renderQueueStrip() {
+    syncBatchExportButton();
     const count = state.items.length;
     const totalOrig = state.items.reduce((acc, it) => acc + it.originalSize, 0);
     const allProcessed = state.items.every((it) => it.processedSize > 0);
@@ -1311,15 +1330,43 @@ function initPixelLabStudio() {
   }
 
   async function exportAllItems() {
-    if (state.items.length === 0) return;
-    const total = state.items.length;
+    if (state.items.length === 0 || state.isBatchExporting) return;
+    const queueSnapshot = [...state.items];
+    const total = queueSnapshot.length;
     const sig = buildSettingsSignature(state.prefs);
-    els.btnExportAll.disabled = true;
+    state.isBatchExporting = true;
+    syncBatchExportButton();
+    if (els.btnExportAllLabel) {
+      els.btnExportAllLabel.textContent = total === 1 ? '导出中…' : '打包中…';
+    }
 
     try {
-      for (let i = 0; i < total; i += 1) {
-        const item = state.items[i];
+      // Single-file shortcut: download the processed file directly without wrapping in ZIP
+      if (total === 1) {
+        const [item] = queueSnapshot;
         if (!item.processedBlob || item.settingsSignature !== sig) {
+          await processItem(item, { includeReference: item.id === state.activeId });
+          renderQueueStrip();
+          if (item.id === state.activeId) {
+            updateHeaderTelemetry(item);
+          }
+        }
+        const fmtKey =
+          Object.keys(OUTPUT_FORMATS).find((k) => OUTPUT_FORMATS[k].mime === item.mimeType) ||
+          state.prefs.format;
+        const filename = buildExportFilename(item.name, fmtKey);
+        triggerBlobDownload(item.processedBlob, filename);
+        const sav = computeSavings(item.originalSize, item.processedSize);
+        showToast(`已导出 ${filename}（${formatBytes(item.processedSize)}，${sav.label}，EXIF 已清除）`, 'success', 3200);
+        return;
+      }
+
+      // 2+ files: convert all items cleanly and pack into a single standard PKZIP archive
+      const zipEntries = [];
+      for (let i = 0; i < total; i += 1) {
+        const item = queueSnapshot[i];
+        if (!item.processedBlob || item.settingsSignature !== sig) {
+          showToast(`正在编码队列：${i + 1} / ${total}（${item.name}）`, 'info', 2200);
           await processItem(item, { includeReference: false });
           renderQueueStrip();
         }
@@ -1327,17 +1374,23 @@ function initPixelLabStudio() {
           Object.keys(OUTPUT_FORMATS).find((k) => OUTPUT_FORMATS[k].mime === item.mimeType) ||
           state.prefs.format;
         const filename = buildExportFilename(item.name, fmtKey);
-        triggerBlobDownload(item.processedBlob, filename);
-        showToast(`批量导出中：${i + 1} / ${total}（${filename}）`, 'info', 2200);
-        if (i < total - 1) {
-          await new Promise((r) => setTimeout(r, 190));
-        }
+        const data = new Uint8Array(await item.processedBlob.arrayBuffer());
+        zipEntries.push({ name: filename, data });
       }
-      showToast(`已完成全部 ${total} 张无 EXIF 图片导出`, 'success', 3200);
+
+      const zipBytes = createZip(zipEntries);
+      const zipBlob = new Blob([zipBytes], { type: 'application/zip' });
+      const zipFilename = buildBatchZipFilename();
+      triggerBlobDownload(zipBlob, zipFilename);
+      showToast(`已打包 ${zipEntries.length} 张图片为 ZIP（总计 ${formatBytes(zipBlob.size)}）`, 'success', 3600);
     } catch (err) {
-      showToast(`批量导出中断：${err.message || '未知错误'}`, 'error');
+      showToast(`批量打包失败：${err.message || '未知错误'}`, 'error');
     } finally {
-      els.btnExportAll.disabled = state.items.length === 0;
+      state.isBatchExporting = false;
+      if (els.btnExportAllLabel) {
+        els.btnExportAllLabel.textContent = '批量打包 ZIP';
+      }
+      syncBatchExportButton();
     }
   }
 

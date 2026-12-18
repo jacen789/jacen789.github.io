@@ -1,11 +1,11 @@
 const GOLDHAND_KEY = 'goldhand_records_v1';
+const DICEFORGE_KEY = 'dice_forge_v1';
 const SURVIVOR_KEY = 'orbit_survivor_v1';
 const STACK_KEY = 'core_stack_v1';
 const MERGE_KEY = 'planet_merge_v1';
 const AEGIS_KEY = 'aegis_defense_v1';
 const BREAKER_KEY = 'star_core_breaker_v1';
-const COMMAND_KEY = 'star_command_v1';
-const FOCUS_KEY = 'focus_pulse_v1';
+const QR_KEY = 'qr_studio_v1';
 
 function read(key) {
   try { return JSON.parse(localStorage.getItem(key)); }
@@ -24,6 +24,13 @@ export function syncProgress() {
   if (Number(gh?.bestHand) > 0) {
     setText('stat-goldhand', `单手最高 ${Number(gh.bestHand).toLocaleString()} · 第 ${Math.max(1, Number(gh.bestAnte) || 1)} 关`);
     setText('cta-goldhand', '继续牌局');
+  }
+
+  const df = read(DICEFORGE_KEY);
+  if (Number(df?.bestFloor) > 0) {
+    const wins = Math.max(0, Number(df.wins) || 0);
+    setText('stat-diceforge', wins > 0 ? `已通关 ${wins} 次 · 最高单伤 ${Number(df.bestDamage || 0)}` : `最高抵达第 ${Math.max(1, Number(df.bestFloor))} 层`);
+    setText('cta-diceforge', '继续闯关');
   }
 
   const sv = read(SURVIVOR_KEY);
@@ -60,19 +67,10 @@ export function syncProgress() {
     setText('cta-breaker', '继续弹射');
   }
 
-  const cmd = read(COMMAND_KEY);
-  if (Array.isArray(cmd)) {
-    const cleared = cmd.filter((x) => x && Number(x.steps) > 0).length;
-    if (cleared > 0) {
-      setText('stat-command', `已通关 ${cleared}/3 站 · 支持撤回`);
-      setText('cta-command', '继续指挥');
-    }
-  }
-
-  const fp = read(FOCUS_KEY);
-  const mins = Number(fp?.stats?.totalMinutes) || 0;
-  if (mins > 0) {
-    setText('stat-focuspulse', `累计专注 ${mins} 分钟 · 连续 ${Math.max(1, Number(fp?.stats?.streakDays) || 1)} 天`);
+  const qr = read(QR_KEY);
+  const histLen = Array.isArray(qr?.history) ? qr.history.length : 0;
+  if (histLen > 0) {
+    setText('stat-qrstudio', `本地已存 ${histLen} 条历史 · 永不过期`);
   }
 }
 

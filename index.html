@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b0d10">
   <title>jacen789 · 8 款独立游戏与 4 款离线工具</title>
-  <meta name="description" content="8 款不同类型零构建独立网页游戏（千番金筹、星环幸存者、星铸方块、合星物语、机甲防线、星核弹射、星核指挥、星核竞技场）与 4 款离线工具（实景相机、光影工坊、白板画室、专注声景）。纯前端直出，点开即用。">
-  <link rel="icon" href="./icons/icon.svg?v=17">
-  <link rel="manifest" href="./manifest.webmanifest?v=17">
-  <link rel="stylesheet" href="./css/portal.css?v=17">
+  <meta name="description" content="8 款不同类型零构建独立网页游戏（千番金筹、骰刃地牢、星环幸存者、星铸方块、合星物语、机甲防线、星核弹射、星核竞技场）与 4 款离线工具（实景相机、光影工坊、白板画室、星码工坊）。纯前端直出，点开即用。">
+  <link rel="icon" href="./icons/icon.svg?v=18">
+  <link rel="manifest" href="./manifest.webmanifest?v=18">
+  <link rel="stylesheet" href="./css/portal.css?v=18">
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -26,7 +26,7 @@
 
   <header class="top-bar">
     <div class="wrap bar">
-      <a class="brand" href="./"><img src="./icons/icon.svg?v=17" width="30" height="30" alt="">jacen789</a>
+      <a class="brand" href="./"><img src="./icons/icon.svg?v=18" width="30" height="30" alt="">jacen789</a>
       <nav aria-label="作品分类">
         <a href="#all" aria-current="page"><svg><use href="#home"/></svg>全部</a>
         <a href="#games"><svg><use href="#game"/></svg>游戏</a>
@@ -79,6 +79,24 @@
           </footer>
         </article>
 
+        <article class="card" data-type="games" data-id="diceforge" id="dice-forge">
+          <img class="card-media" src="./games/dice-forge/cover.webp" width="1280" height="720" alt="" fetchpriority="high">
+          <span class="card-badge">骰子地牢</span>
+          <button type="button" class="save" aria-label="收藏骰刃地牢" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./games/dice-forge/">骰刃地牢</a></h3>
+            <p class="card-stat" id="stat-diceforge">3 英雄 · 20 锻造技能 · 12 遗物</p>
+          </header>
+          <p class="card-desc">投掷黄铜骰子填入技能卡槽，看清敌方意图见招拆招，闯 9 层地牢斩领主。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-diceforge">进入地牢</span></span>
+            <div class="foot-links">
+              <a class="ghost-btn" href="./games/dice-forge/?mode=daily">每日</a>
+              <button type="button" class="ghost-btn" data-detail="diceforge" aria-label="骰刃地牢玩法"><svg><use href="#info"/></svg></button>
+            </div>
+          </footer>
+        </article>
+
         <article class="card" data-type="games" data-id="survivor" id="orbit-survivor">
           <img class="card-media" src="./games/orbit-survivor/cover.webp" width="1280" height="720" alt="" fetchpriority="high">
           <span class="card-badge">弹幕割草</span>
@@ -115,7 +133,7 @@
         </article>
 
         <article class="card" data-type="games" data-id="planetmerge" id="planet-merge">
-          <img class="card-media" src="./games/planet-merge/cover.webp" width="1280" height="720" alt="" fetchpriority="high">
+          <img class="card-media" src="./games/planet-merge/cover.webp" width="1280" height="720" alt="">
           <span class="card-badge">物理合星</span>
           <button type="button" class="save" aria-label="收藏合星物语" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
@@ -155,31 +173,14 @@
           <button type="button" class="save" aria-label="收藏星核弹射" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
             <h3><a class="card-link" href="./games/star-core-breaker/">星核弹射</a></h3>
-            <p class="card-stat" id="stat-breaker">折线预瞄 · 激光新星 · 超频三选一</p>
+            <p class="card-stat" id="stat-breaker">一键智能齐射 · 磁吸锁激光 · 超频</p>
           </header>
-          <p class="card-desc">不限时折线瞄准，一发释放数十颗星核洪流引爆激光与新星核心，解压清屏。</p>
+          <p class="card-desc">支持磁吸折线与一键智能齐射，释放数十颗星核引爆激光与新星核心清屏。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-breaker">开始弹射</span></span>
             <div class="foot-links">
               <a class="ghost-btn" href="./games/star-core-breaker/?mode=daily">每日</a>
               <button type="button" class="ghost-btn" data-detail="breaker" aria-label="星核弹射玩法"><svg><use href="#info"/></svg></button>
-            </div>
-          </footer>
-        </article>
-
-        <article class="card" data-type="games" data-id="command" id="star-command">
-          <img class="card-media" src="./games/star-command/cover.webp" width="1280" height="720" alt="">
-          <span class="card-badge">回合指挥</span>
-          <button type="button" class="save" aria-label="收藏星核指挥" aria-pressed="false"><svg><use href="#heart"/></svg></button>
-          <header class="card-head">
-            <h3><a class="card-link" href="./games/star-command/">星核指挥</a></h3>
-            <p class="card-stat" id="stat-command">三键下令 · 风暴预告 · 支持撤回</p>
-          </header>
-          <p class="card-desc">不限时单人回合制 5v5 攻防，每步只需在推进、星爆、护盾中择一决断。</p>
-          <footer class="card-foot">
-            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-command">开始指挥</span></span>
-            <div class="foot-links">
-              <button type="button" class="ghost-btn" data-detail="command" aria-label="星核指挥玩法"><svg><use href="#info"/></svg>玩法</button>
             </div>
           </footer>
         </article>
@@ -228,13 +229,13 @@
 
         <article class="card" data-type="tools" data-id="pixellab" id="pixel-lab">
           <img class="card-media" src="./pixel-lab/cover.webp" width="1280" height="720" alt="">
-          <span class="card-badge">图片压缩</span>
+          <span class="card-badge">压图打包</span>
           <button type="button" class="save" aria-label="收藏光影工坊" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
             <h3><a class="card-link" href="./pixel-lab/">光影工坊</a></h3>
-            <p class="card-stat">批量压图 · 分屏对比 · EXIF 擦除</p>
+            <p class="card-stat">批量 ZIP · 分屏放大 · EXIF 擦除</p>
           </header>
-          <p class="card-desc">纯本地批量 WebP/JPEG 压缩转换、拖动放大镜对比、一键剥离 GPS/EXIF 与水印。</p>
+          <p class="card-desc">纯本地批量 WebP/JPEG 压缩并一键打包 ZIP，含分屏对比、剥离 GPS 与水印画框。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span>打开工坊</span></span>
             <div class="foot-links">
@@ -260,19 +261,19 @@
           </footer>
         </article>
 
-        <article class="card" data-type="tools" data-id="focuspulse" id="focus-pulse">
-          <img class="card-media" src="./focus-pulse/cover.webp" width="1280" height="720" alt="">
-          <span class="card-badge">白噪音专注</span>
-          <button type="button" class="save" aria-label="收藏专注声景" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+        <article class="card" data-type="tools" data-id="qrstudio" id="qr-studio">
+          <img class="card-media" src="./qr-studio/cover.webp" width="1280" height="720" alt="">
+          <span class="card-badge">二维码工坊</span>
+          <button type="button" class="save" aria-label="收藏星码工坊" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
-            <h3><a class="card-link" href="./focus-pulse/">专注声景</a></h3>
-            <p class="card-stat" id="stat-focuspulse">6 轨合成白噪 · 频谱环 · 番茄钟</p>
+            <h3><a class="card-link" href="./qr-studio/">星码工坊</a></h3>
+            <p class="card-stat" id="stat-qrstudio">Wi-Fi/名片 · 艺术点阵 · SVG/扫码</p>
           </header>
-          <p class="card-desc">纯 WebAudio 实时合成夜雨、林风、壁炉、潮汐与颂钵白噪，搭配专注计时与任务单。</p>
+          <p class="card-desc">纯本地 ISO-18004 二维码生成与识别，永不过期无广告，支持 Wi-Fi 连网卡与矢量导出。</p>
           <footer class="card-foot">
-            <span class="cta-pill"><svg><use href="#play"/></svg><span>进入声景</span></span>
+            <span class="cta-pill"><svg><use href="#play"/></svg><span>打开工坊</span></span>
             <div class="foot-links">
-              <button type="button" class="ghost-btn" data-detail="focuspulse" aria-label="专注声景说明"><svg><use href="#info"/></svg>说明</button>
+              <button type="button" class="ghost-btn" data-detail="qrstudio" aria-label="星码工坊说明"><svg><use href="#info"/></svg>说明</button>
             </div>
           </footer>
         </article>
@@ -295,10 +296,17 @@
     <div class="actions"><a class="primary" href="./games/goldhand/">开始牌局</a><a href="./games/goldhand/?mode=daily">每日同局</a></div>
   </dialog>
 
+  <dialog id="diceforge-info" closedby="any" aria-labelledby="diceforge-help">
+    <form method="dialog"><h2 id="diceforge-help">骰刃地牢 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>零瞄准、不限时的策略骰子构筑地牢。每回合掷出立体黄铜骰子，单击或拖拽填入技能卡槽（偶数倍增、奇数重击、≤3 无限连刃、倒计时陨石等），看清敌方下回合意图从容见招拆招。</p>
+    <p>提供 3 位特色英雄、20 张可锻造为金色 + 级的技能卡、12 枚改写规则的遗物与 9 层三幕地牢首领战，支持智能推荐（H）与每日同局。</p>
+    <div class="actions"><a class="primary" href="./games/dice-forge/">进入地牢</a><a href="./games/dice-forge/?mode=daily">每日同局</a></div>
+  </dialog>
+
   <dialog id="survivor-info" closedby="any" aria-labelledby="survivor-help">
     <form method="dialog"><h2 id="survivor-help">星环幸存者 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
     <p>零瞄准弹幕割草肉鸽。键盘 WASD / 方向键或屏幕任意处单指拖动虚拟摇杆即可操控飞船走位，所有武器自动锁定开火。</p>
-    <p>共有 4 艘特色战舰与 6 种自动武器（星环飞刃、脉冲电弧、追踪星弹、重力震波、轨道光矛、磁暴无人机），升至 6 阶触发超强进化，击败 1/2/3 分钟精英首领掉落三连强化宝箱。</p>
+    <p>共有 4 艘特色战舰与 6 种自动武器（星环飞刃、脉冲电弧、追踪星弹、重力震波、轨道光矛、磁暴无人机），升至 6 阶触发超强进化，击败精英首领掉落三连强化宝箱。</p>
     <div class="actions"><a class="primary" href="./games/orbit-survivor/">出击生存</a></div>
   </dialog>
 
@@ -325,16 +333,9 @@
 
   <dialog id="breaker-info" closedby="any" aria-labelledby="breaker-help">
     <form method="dialog"><h2 id="breaker-help">星核弹射 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>拖动任意位置调整折线瞄准，不设倒计时。松手后所有星核沿光轨连发射出，触发水平/垂直激光、新星爆炸核心与分裂加球。</p>
-    <p>每通过 3 波即可三选一装配星核超频强化；蓄满 35 点星核能量可按 E 或点超载释放双倍穿透齐射，支持每日同局。</p>
+    <p>支持不限时折线瞄准（靠近激光、新星核心或 +1 胶囊时自动磁吸锁定），不想手动细瞄也可直接按 Q 或点「智能齐射」一键发射最优连锁弹道！</p>
+    <p>每通过 3 波即可三选一装配星核超频强化；蓄满 35 点星核能量可按 E 释放双倍穿透齐射，长回合超过 7 秒自动提速，爽快清屏不拖沓。</p>
     <div class="actions"><a class="primary" href="./games/star-core-breaker/">开始弹射</a><a href="./games/star-core-breaker/?mode=daily">每日同局</a></div>
-  </dialog>
-
-  <dialog id="command-info" closedby="any" aria-labelledby="command-help">
-    <form method="dialog"><h2 id="command-help">星核指挥 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>单人回合制 5v5 策略推塔。每一步只有「推进」「星爆」「护盾」三个清晰按钮，全队行动完毕后自动暂停等你思考，随时可点「退一步」撤回重算。</p>
-    <p>推进与护盾各攒 1 格能量，攒满 2 格即可放星爆破甲轰塔；看到风暴倒数提示时开启护盾即可全队格挡并回血。</p>
-    <div class="actions"><a class="primary" href="./games/star-command/">开始指挥</a></div>
   </dialog>
 
   <dialog id="arena-info" closedby="any" aria-labelledby="arena-help">
@@ -354,7 +355,7 @@
 
   <dialog id="pixellab-info" closedby="any" aria-labelledby="pixellab-help">
     <form method="dialog"><h2 id="pixellab-help">光影工坊 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>100% 浏览器本地运行的隐私图片压缩与转换工坊。支持批量拖入、粘贴或一键载入内置样片，实时显示压缩体积与节省百分比。</p>
+    <p>100% 浏览器本地运行的隐私图片压缩与打包工坊。支持批量拖入、粘贴或一键载入内置样片，多图导出自动零依赖打包为单个标准 ZIP 文件。</p>
     <p>内置可拖动黄铜分割线与 200% 光学放大镜对比、纯前端 JPEG EXIF / GPS 隐私检测与自动剥离、社交尺寸裁切、画廊边框及自定义角标水印。</p>
     <div class="actions"><a class="primary" href="./pixel-lab/">打开工坊</a></div>
   </dialog>
@@ -366,11 +367,11 @@
     <div class="actions"><a class="primary" href="./ink-board/">打开画室</a></div>
   </dialog>
 
-  <dialog id="focuspulse-info" closedby="any" aria-labelledby="focuspulse-help">
-    <form method="dialog"><h2 id="focuspulse-help">专注声景 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>零音频文件体积，纯 WebAudio 实时程序合成六轨自然白噪音：夜雨敲窗、深林微风、壁炉柴火、深海潮汐、星舰舱噪与钵音木鱼，并配 5 套一键氛围预设与实时同心声波频谱环。</p>
-    <p>搭配 25/5、50/10、15/3 与自定义专注番茄钟、颂钵完结提示音、任务清单、屏幕常亮及每日专注统计。</p>
-    <div class="actions"><a class="primary" href="./focus-pulse/">进入声景</a></div>
+  <dialog id="qrstudio-info" closedby="any" aria-labelledby="qrstudio-help">
+    <form method="dialog"><h2 id="qrstudio-help">星码工坊 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>纯前端手写 ISO-18004 里德-所罗门纠错编码，所有二维码本地生成、永不过期、绝不插入广告短链。支持网址、Wi-Fi 一键连网、电子名片 vCard、文本与邮件五种模板。</p>
+    <p>提供四种点阵与三种码眼造型、居中徽标、底部桌面卡片标题、实时可扫对比度监测、1024px PNG / 矢量 SVG / 打印导出，以及本地图片与摄像头扫码识别。</p>
+    <div class="actions"><a class="primary" href="./qr-studio/">打开工坊</a></div>
   </dialog>
 
   <dialog id="game-update" closedby="any" aria-labelledby="update-title">
@@ -378,6 +379,6 @@
     <p role="status"></p>
     <form method="dialog" class="actions"><button>返回</button><a hidden>先玩已下载版本</a></form>
   </dialog>
-  <script type="module" src="./js/portal.js?v=17"></script>
+  <script type="module" src="./js/portal.js?v=18"></script>
 </body>
 </html>

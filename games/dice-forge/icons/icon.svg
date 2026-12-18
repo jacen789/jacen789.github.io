@@ -1,0 +1,57 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="骰刃地牢图标">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#121824"/>
+      <stop offset="100%" stop-color="#090d14"/>
+    </linearGradient>
+    <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f7d68a"/>
+      <stop offset="50%" stop-color="#e2a84b"/>
+      <stop offset="100%" stop-color="#9e6b21"/>
+    </linearGradient>
+    <linearGradient id="ivory" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fbf6ea"/>
+      <stop offset="100%" stop-color="#d8c7a6"/>
+    </linearGradient>
+    <linearGradient id="blade" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e0f2fe"/>
+      <stop offset="50%" stop-color="#38bdf8"/>
+      <stop offset="100%" stop-color="#0284c7"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <rect x="6" y="6" width="116" height="116" rx="23" fill="none" stroke="url(#brass)" stroke-width="2.5" opacity="0.7"/>
+
+  <!-- Diagonal rune blade behind the die -->
+  <g transform="translate(64 64) rotate(-42)">
+    <path d="M0 -52 L9 -32 L7 26 L0 32 L-7 26 L-9 -32 Z" fill="url(#blade)" stroke="#090d14" stroke-width="2"/>
+    <path d="M0 -48 L0 26" stroke="#e0f2fe" stroke-width="1.6" opacity="0.85"/>
+    <rect x="-18" y="24" width="36" height="7" rx="3" fill="url(#brass)" stroke="#090d14" stroke-width="1.5"/>
+    <rect x="-4.5" y="31" width="9" height="17" rx="3" fill="#475569" stroke="#090d14" stroke-width="1.5"/>
+    <circle cx="0" cy="49" r="5" fill="url(#brass)"/>
+  </g>
+
+  <!-- Gilded obsidian-framed ivory die -->
+  <g transform="translate(64 64) rotate(8)">
+    <rect x="-28" y="-28" width="56" height="56" rx="12" fill="url(#brass)" stroke="#090d14" stroke-width="3"/>
+    <rect x="-22" y="-22" width="44" height="44" rx="8" fill="url(#ivory)"/>
+    <rect x="-22" y="-22" width="44" height="44" rx="8" fill="none" stroke="#9e6b21" stroke-width="1.5" opacity="0.55"/>
+
+    <!-- 6-pip layout -->
+    <circle cx="-11" cy="-12" r="4.2" fill="#121824"/>
+    <circle cx="11" cy="-12" r="4.2" fill="#121824"/>
+    <circle cx="-11" cy="0" r="4.2" fill="#121824"/>
+    <circle cx="11" cy="0" r="4.2" fill="#121824"/>
+    <circle cx="-11" cy="12" r="4.2" fill="#121824"/>
+    <circle cx="11" cy="12" r="4.2" fill="#121824"/>
+
+    <!-- Subtle ember glints on center pips -->
+    <circle cx="-11" cy="0" r="1.5" fill="#e2a84b"/>
+    <circle cx="11" cy="0" r="1.5" fill="#e2a84b"/>
+  </g>
+
+  <!-- Corner runic sparks -->
+  <circle cx="24" cy="24" r="2.2" fill="#2dd4bf" opacity="0.8"/>
+  <circle cx="104" cy="102" r="2.5" fill="#fb923c" opacity="0.85"/>
+</svg>

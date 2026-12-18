@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#090d14" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>骰刃地牢 · DICEFORGE</title>
+  <meta name="description" content="零瞄准、零倒计时压迫的触感系黄铜骰子构筑肉鸽地牢。3 位英雄、20 张可锻造强化技能卡、12 件圣物与 9 层黑曜地牢挑战。" />
+  <link rel="icon" href="./icons/icon.svg?v=1" type="image/svg+xml" />
+  <link rel="manifest" href="./manifest.webmanifest?v=1" />
+  <link rel="stylesheet" href="./css/dice-forge.css?v=1" />
+</head>
+<body>
+  <div id="df-app" class="df-shell">
+    <!-- Top HUD Bar -->
+    <header class="df-topbar">
+      <div class="df-top-left">
+        <a href="../../index.html" class="df-btn df-icon-btn" id="df-back-link" aria-label="返回作品库首页" title="返回作品库首页">←</a>
+        <button type="button" class="df-btn df-icon-btn" id="df-menu-btn" aria-label="返回英雄选择界面" title="返回英雄选择">☰</button>
+        <div class="df-floor-chip">
+          <span class="df-act-label" id="df-act-label">第 1 幕 · 锈铁矿坑</span>
+          <strong class="df-floor-label" id="df-floor-label">1 / 9 层 · 矿坑哨卡</strong>
+        </div>
+        <span class="df-mode-badge" id="df-mode-badge" hidden>每日种子</span>
+      </div>
+
+      <div class="df-top-center" aria-label="圣物与战斗状态">
+        <div class="df-relics-strip" id="df-relics-strip" role="group" aria-label="已获得的圣物"></div>
+      </div>
+
+      <div class="df-top-right">
+        <button type="button" class="df-btn df-hint-btn" id="df-hint-btn" aria-label="智能战术推荐 (H)" title="智能战术推荐 (H)">
+          <span aria-hidden="true">✦</span>
+          <span class="df-btn-label">推荐</span>
+          <kbd class="df-kbd">H</kbd>
+        </button>
+        <button type="button" class="df-btn df-icon-btn" id="df-help-btn" aria-label="查看规则与状态说明" title="查看规则与状态说明 (?)">?</button>
+        <button type="button" class="df-btn df-icon-btn" id="df-mute-btn" aria-pressed="false" aria-label="开关游戏音效 (M)" title="开关音效 (M)">♪</button>
+      </div>
+    </header>
+
+    <!-- Main Dungeon Combat Stage + Skill Altar -->
+    <main class="df-main" id="df-main">
+      <!-- Arena Stage Card -->
+      <section class="df-arena-panel" aria-label="黑曜祭坛战斗舞台">
+        <div class="df-stage-wrap" id="df-stage-wrap">
+          <canvas id="df-stage-canvas" width="960" height="320" aria-label="骰刃地牢战斗动态舞台"></canvas>
+
+          <!-- Enemy Intent Telegraph (Slay the Spire Style) -->
+          <div class="df-intent-banner" id="df-intent-banner" role="status" aria-live="polite">
+            <span class="df-intent-tag">下回合意图</span>
+            <strong class="df-intent-text" id="df-intent-text">⚔ 攻击 7</strong>
+          </div>
+
+          <!-- Toast / Hint Banner -->
+          <div class="df-toast" id="df-toast" role="status" aria-live="polite" hidden></div>
+
+          <!-- Combatant HUD Strip anchored cleanly at bottom of arena -->
+          <div class="df-combatants-hud">
+            <!-- Player Card -->
+            <div class="df-unit-hud df-unit-hud--player">
+              <div class="df-unit-head">
+                <div class="df-unit-titles">
+                  <strong id="df-hero-name">铁壁剑士</strong>
+                  <span class="df-unit-sub" id="df-turn-pill">回合 1</span>
+                </div>
+                <span class="df-hp-text" id="df-hero-hp-text">48 / 48</span>
+              </div>
+              <div class="df-bar-track" aria-hidden="true">
+                <div class="df-bar-fill df-bar-fill--hero" id="df-hero-hp-bar"></div>
+              </div>
+              <div class="df-status-row" id="df-hero-statuses"></div>
+            </div>
+
+            <!-- Enemy Card -->
+            <div class="df-unit-hud df-unit-hud--enemy">
+              <div class="df-unit-head">
+                <div class="df-unit-titles">
+                  <strong id="df-enemy-name">锈铁哨兵</strong>
+                  <span class="df-unit-sub df-enemy-badge" id="df-enemy-sub">矿坑守卫</span>
+                </div>
+                <span class="df-hp-text" id="df-enemy-hp-text">24 / 24</span>
+              </div>
+              <div class="df-bar-track" aria-hidden="true">
+                <div class="df-bar-fill df-bar-fill--enemy" id="df-enemy-hp-bar"></div>
+              </div>
+              <div class="df-status-row" id="df-enemy-statuses"></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Skill Cards Grid -->
+      <section class="df-skills-section" aria-label="英雄战技卡牌槽">
+        <div class="df-section-bar">
+          <div class="df-section-title">
+            <span class="df-eyebrow-sm">RUNE ALTAR · 战技祭坛</span>
+            <span class="df-selection-hint" id="df-selection-hint">点选或拖拽下方黄铜骰投入技能槽</span>
+          </div>
+          <div class="df-buff-strip" id="df-buff-strip"></div>
+        </div>
+        <div class="df-skill-grid" id="df-skill-grid"></div>
+      </section>
+    </main>
+
+    <!-- Tactile Dice Tray & Turn Controls -->
+    <footer class="df-tray" aria-label="黄铜骰子托盘与回合控制">
+      <div class="df-dice-area">
+        <div class="df-dice-meta">
+          <span class="df-dice-caption">骰盘 <strong id="df-dice-count">3</strong></span>
+          <span class="df-dice-tip" id="df-dice-tip">快捷键 1–6 选骰 · 拖拽或点击投入</span>
+        </div>
+        <div class="df-dice-tray" id="df-dice-tray" role="group" aria-label="当前回合可用骰子"></div>
+      </div>
+
+      <div class="df-actions-area">
+        <button type="button" class="df-limit-btn" id="df-limit-btn" aria-label="释放英雄极限技 (L)" disabled>
+          <span class="df-limit-fill" id="df-limit-fill" aria-hidden="true"></span>
+          <span class="df-limit-body">
+            <strong id="df-limit-name">不屈圣盾</strong>
+            <small id="df-limit-status">充能 0% · L</small>
+          </span>
+        </button>
+
+        <button type="button" class="df-end-btn" id="df-end-btn" title="结束当前回合 (E / Enter)">
+          <strong id="df-end-btn-title">结束回合</strong>
+          <small id="df-end-btn-sub">E / Enter</small>
+        </button>
+      </div>
+    </footer>
+
+    <!-- Floating Drag Ghost (for touch & smooth pointer drag-and-drop) -->
+    <div class="df-drag-ghost" id="df-drag-ghost" aria-hidden="true" hidden></div>
+
+    <!-- Title / Hero Selection Overlay -->
+    <section class="df-overlay" id="df-title-overlay" role="dialog" aria-modal="true" aria-labelledby="df-title-h1">
+      <div class="df-modal df-modal--start">
+        <div class="df-hero-banner">
+          <img
+            src="./cover.webp"
+            alt="骰刃地牢黑曜祭坛与黄铜骰子主视觉"
+            width="1280"
+            height="720"
+            fetchpriority="high"
+          />
+          <div class="df-banner-scrim" aria-hidden="true"></div>
+          <div class="df-banner-copy">
+            <span class="df-eyebrow">ORBITAL TITANIUM · DICEFORGE</span>
+            <h1 id="df-title-h1">骰刃地牢</h1>
+            <p class="df-banner-sub">零瞄准 · 零倒计时压迫 · 触感系黄铜骰子构筑地牢肉鸽</p>
+          </div>
+        </div>
+
+        <div class="df-modal-body">
+          <div class="df-mode-row" role="radiogroup" aria-label="选择游戏模式">
+            <button type="button" class="df-mode-btn is-active" id="df-mode-classic" role="radio" aria-checked="true">
+              <strong>经典地牢</strong>
+              <span>随机遭遇 · 9 层 3 幕征途</span>
+            </button>
+            <button type="button" class="df-mode-btn" id="df-mode-daily" role="radio" aria-checked="false">
+              <strong>每日种子</strong>
+              <span id="df-daily-seed-label">固定骰运 · 每日唯一挑战</span>
+            </button>
+          </div>
+
+          <div class="df-hero-grid" id="df-hero-grid" role="radiogroup" aria-label="选择出战英雄"></div>
+
+          <div class="df-career-strip" id="df-career-strip" aria-label="历史战绩统计"></div>
+
+          <div class="df-modal-actions">
+            <button type="button" class="df-primary-btn" id="df-start-btn">踏入黑曜地牢</button>
+            <a href="../../index.html" class="df-secondary-btn">返回作品库</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Reward Draft Overlay (Skill 3-choose-1 + Relic Chest) -->
+    <section class="df-overlay" id="df-reward-overlay" role="dialog" aria-modal="true" aria-labelledby="df-reward-title" hidden>
+      <div class="df-modal df-modal--reward">
+        <div class="df-modal-head">
+          <span class="df-eyebrow" id="df-reward-eyebrow">BATTLE VICTORY · 战利品择一</span>
+          <h2 id="df-reward-title">胜利！挑选新战技</h2>
+          <p class="df-modal-desc" id="df-reward-desc">从 3 张铭文技能卡中择一加入构筑，构筑你的骰子连携流派。</p>
+        </div>
+
+        <div class="df-reward-grid" id="df-reward-grid"></div>
+
+        <div class="df-replace-panel" id="df-replace-panel" hidden>
+          <p class="df-replace-title" id="df-replace-title">技能槽已满（6/6），请选择要替换的现有技能：</p>
+          <div class="df-replace-grid" id="df-replace-grid"></div>
+        </div>
+
+        <div class="df-modal-actions" id="df-reward-actions">
+          <button type="button" class="df-secondary-btn" id="df-reward-vitality-btn">熔铸精魄（上限 +6 &amp; 回复 6）</button>
+          <button type="button" class="df-ghost-btn" id="df-reward-skip-btn">跳过并前进</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Campfire Forge Overlay -->
+    <section class="df-overlay" id="df-campfire-overlay" role="dialog" aria-modal="true" aria-labelledby="df-campfire-title" hidden>
+      <div class="df-modal df-modal--campfire">
+        <div class="df-modal-head">
+          <span class="df-eyebrow">CAMPFIRE FORGE · 篝火锻炉</span>
+          <h2 id="df-campfire-title">余烬休整与铁砧锻造</h2>
+          <p class="df-modal-desc" id="df-campfire-desc">在下一幕强敌前稍作喘息：恢复 35% 最大生命，或将一张技能锻造为黄金 + 强化版！</p>
+        </div>
+
+        <div class="df-campfire-choices">
+          <button type="button" class="df-camp-action df-camp-action--rest" id="df-camp-rest-btn">
+            <span class="df-camp-icon" aria-hidden="true">🔥</span>
+            <div class="df-camp-copy">
+              <strong>篝火休整</strong>
+              <span id="df-camp-rest-desc">回复 35% 生命值</span>
+            </div>
+          </button>
+
+          <div class="df-camp-forge-box">
+            <div class="df-camp-forge-head">
+              <span class="df-camp-icon" aria-hidden="true">⚒</span>
+              <div>
+                <strong>铁砧锻造 (+)</strong>
+                <span>点击下方任意未升级战技，立即锻造为黄金强化版：</span>
+              </div>
+            </div>
+            <div class="df-forge-list" id="df-forge-list"></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- Victory / Gameover Overlay -->
+    <section class="df-overlay" id="df-end-overlay" role="dialog" aria-modal="true" aria-labelledby="df-end-title" hidden>
+      <div class="df-modal df-modal--compact">
+        <span class="df-eyebrow" id="df-end-eyebrow">RUN COMPLETE</span>
+        <h2 id="df-end-title">征服黑曜熔炉！</h2>
+        <p class="df-modal-desc" id="df-end-desc"></p>
+        <div class="df-summary-grid" id="df-summary-grid"></div>
+        <div class="df-modal-actions">
+          <button type="button" class="df-primary-btn" id="df-retry-btn">再来一局</button>
+          <button type="button" class="df-secondary-btn" id="df-change-hero-btn">更换英雄</button>
+          <a href="../../index.html" class="df-ghost-btn">返回主页</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Rules & Status Guide Overlay -->
+    <section class="df-overlay" id="df-help-overlay" role="dialog" aria-modal="true" aria-labelledby="df-help-title" hidden>
+      <div class="df-modal df-modal--compact">
+        <div class="df-modal-head df-modal-head--row">
+          <div>
+            <span class="df-eyebrow">TACTICAL CODEX · 祭坛法则</span>
+            <h2 id="df-help-title">规则与状态说明</h2>
+          </div>
+          <button type="button" class="df-btn df-icon-btn" id="df-help-close-btn" aria-label="关闭法则说明">✕</button>
+        </div>
+
+        <ul class="df-codex-list">
+          <li><strong>一触即投 / 拖拽入槽</strong>：点击一颗骰子选中（兼容槽位亮起黄铜金光）再点技能卡，或直接把骰子拖到技能卡上。</li>
+          <li><strong>护甲 (🛡)</strong>：优先抵挡敌方攻击伤害；回合切换清零（持有【回响指环】可保留 50%）。</li>
+          <li><strong>灼烧 (🔥)</strong>：敌方回合开始时造成穿透火伤，随后层数 -1。</li>
+          <li><strong>剧毒 (☠)</strong>：敌方回合开始时造成穿透毒伤，且整场战斗永久叠加不衰减！</li>
+          <li><strong>冰霜 (❄)</strong>：受冰霜影响的敌人造成伤害降低 30%，回合后 -1 层。</li>
+          <li><strong>锁定骰 (⛓)</strong>：被敌方锁链缠绕的骰子需先解锁——选中另一颗普通骰点击它以献祭破锁，或直接点击锁定骰支付 3 生命强行震碎。</li>
+          <li><strong>快捷键</strong>：<code>1–6</code> 选骰 · <code>H</code> 智能推荐 · <code>L</code> 极限技 · <code>E</code> / <code>Enter</code> 结束回合 · <code>M</code> 静音。</li>
+        </ul>
+
+        <div class="df-modal-actions">
+          <button type="button" class="df-primary-btn" id="df-help-ok-btn">明白，继续战斗</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="./js/app.js?v=1"></script>
+</body>
+</html>

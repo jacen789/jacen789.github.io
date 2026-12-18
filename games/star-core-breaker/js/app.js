@@ -21,6 +21,7 @@ class BreakerAudio {
     this.muted = false;
     this.lastHitMs = 0;
     this.lastLaserMs = 0;
+    this.lastLockMs = 0;
   }
 
   _ensure() {
@@ -96,6 +97,13 @@ class BreakerAudio {
     this._tone(659.25, 0.16, 'sine', 0.14, 987.77);
   }
 
+  playLock() {
+    const nowMs = performance.now();
+    if (nowMs - this.lastLockMs < 95) return;
+    this.lastLockMs = nowMs;
+    this._tone(987.77, 0.06, 'sine', 0.055, 1318.5);
+  }
+
   playBreach() {
     this._tone(180, 0.38, 'sawtooth', 0.18, 48);
   }
@@ -155,6 +163,7 @@ export function mountBreaker({ onOpenClassic, hidePortalLink = false } = {}) {
     muteBtn: document.getElementById('bk-mute'),
     classicBtn: document.getElementById('bk-classic-btn'),
     restartBtn: document.getElementById('bk-restart'),
+    smartBtn: document.getElementById('bk-smart-btn'),
     odBtn: document.getElementById('bk-overdrive'),
     odFill: document.getElementById('bk-od-fill'),
     odLabel: document.getElementById('bk-od-label'),
@@ -199,6 +208,7 @@ export function mountBreaker({ onOpenClassic, hidePortalLink = false } = {}) {
   let savedForRun = false;
   let lastHudKey = '';
   let lastState = 'title';
+  let lastLockId = null;
 
   try {
     if (localStorage.getItem('star_core_breaker_muted') === 'true') {
@@ -263,6 +273,7 @@ export function mountBreaker({ onOpenClassic, hidePortalLink = false } = {}) {
   };
 
   const syncHud = () => {
+    const recallNudge = game.state === 'firing' && !game.recalling && game.volleyTime >= 7;
     const key = [
       game.state,
       game.wave,
@@ -272,7 +283,9 @@ export function mountBreaker({ onOpenClassic, hidePortalLink = false } = {}) {
       game.overdriveCharge,
       game.overdriveArmed,
       game.speedMult,
+      game.autoBoosted,
       game.recalling,
+      recallNudge,
       game.bumperLeft,
       game.mode,
     ].join('|');
@@ -296,6 +309,9 @@ export function mountBreaker({ onOpenClassic, hidePortalLink = false } = {}) {
       }
       els.shields.replaceChildren(...dots);
     }
+    if (els.smartBtn) {
+      els.smartBtn.disabled = game.state !== 'aim';
+    }
     if (els.odBtn) {
       const ready = game.isOverdriveReady();
       const pct = Math.min(100, Math.round((game.overdriveCharge / OVERDRIVE_COST) * 100));
@@ -318,23 +334,28 @@ export function mountBreaker({ onOpenClassic, hidePortalLink = false } = {}) {
     }
     if (els.recallBtn) {
       els.recallBtn.disabled = game.state !== 'firing' || game.recalling;
+      els.recallBtn.classList.toggle('is-nudge', recallNudge);
     }
     if (els.tip) {
       if (game.state === 'aim') {
         if (game.wave === 1 && game.guidedTarget) {
-          els.tip.textContent = '拖动或移动瞄准线对准中心激光，松手 / 点击发射！';
+          els.tip.textContent = '拖动自动磁吸激光，松手发射，或一键按 Q 智能齐射！';
         } else if (game.hasDangerBlock()) {
-          els.tip.textContent = '⚠ 敌块逼近底线！优先击碎最下方方块保住护盾。';
+          els.tip.textContent = '⚠ 敌块逼近底线！按 Q 智能齐射或优先击碎最下方方块保住护盾。';
         } else if (game.overdriveArmed) {
           els.tip.textContent = '★ 星核超载就绪：本轮全弹双倍伤害并穿透首个目标！';
         } else {
           const nextDraft = 3 - ((game.wave - 1) % 3);
-          els.tip.textContent = `星核 ×${game.ballCount} · 再过 ${nextDraft} 波解锁超频三选一 · 拖动预瞄点击发射`;
+          els.tip.textContent = `星核 ×${game.ballCount} · 再过 ${nextDraft} 波解锁超频三选一 · 拖曳磁吸或按 Q 智能齐射`;
         }
       } else if (game.state === 'firing') {
-        els.tip.textContent = game.bumperLeft > 0
-          ? `底线弹板剩余反弹 ${game.bumperLeft} 球 · 可点 ${game.speedMult}× 加速或收回`
-          : '弹射中 · 可随时切换倍速或按空格直接收回星核';
+        if (game.autoBoosted) {
+          els.tip.textContent = `⚡ 已自动提速至 ${game.speedMult}× · 可点收回或按空格立刻结束本轮`;
+        } else {
+          els.tip.textContent = game.bumperLeft > 0
+            ? `底线弹板剩余反弹 ${game.bumperLeft} 球 · 可点 ${game.speedMult}× 加速或收回`
+            : '弹射中 · 可随时切换倍速或按空格直接收回星核';
+        }
       } else {
         els.tip.textContent = '';
       }
@@ -432,6 +453,7 @@ export function mountBreaker({ onOpenClassic, hidePortalLink = false } = {}) {
     syncUpgrades();
     lastHudKey = '';
     lastState = game.state;
+    lastLockId = null;
     syncHud();
   };
 
@@ -446,6 +468,7 @@ export function mountBreaker({ onOpenClassic, hidePortalLink = false } = {}) {
     syncTitleRecords();
     lastHudKey = '';
     lastState = 'title';
+    lastLockId = null;
     syncHud();
   };
 
@@ -506,28 +529,68 @@ export function mountBreaker({ onOpenClassic, hidePortalLink = false } = {}) {
     }
   };
 
+  const updateAimFromPointer = (clientX, clientY) => {
+    const p = renderer.clientToBoard(clientX, clientY);
+    game.setAimPoint(p.x, p.y);
+    const nextLockId = game.lockedTarget ? game.lockedTarget.id : null;
+    if (nextLockId !== null && nextLockId !== lastLockId) {
+      audio.playLock();
+    }
+    lastLockId = nextLockId;
+  };
+
+  const previewSmartAim = () => {
+    if (!active || game.state !== 'aim') return null;
+    const best = game.findBestAimAngle();
+    game.aimAngle = best.angle;
+    game.lockedTarget = best.targetPos
+      ? { id: -1, kind: best.targetKind, x: best.targetPos.x, y: best.targetPos.y, angle: best.angle }
+      : null;
+    lastLockId = game.lockedTarget ? game.lockedTarget.id : null;
+    return best;
+  };
+
+  const fireSmartSalvo = () => {
+    if (!active || game.state !== 'aim') return false;
+    audio.unlock();
+    const best = game.findBestAimAngle();
+    game.aimAngle = best.angle;
+    if (best.targetPos) {
+      renderer.pushEvents([{
+        type: 'smart_lock',
+        x: best.targetPos.x,
+        y: best.targetPos.y,
+        kind: best.targetKind,
+      }]);
+      audio.playLock();
+    }
+    lastLockId = null;
+    game.fire(best.angle);
+    lastHudKey = '';
+    syncHud();
+    return true;
+  };
+
   const onPointerDown = (e) => {
     if (!active || game.state !== 'aim' || e.button > 0) return;
     audio.unlock();
     pointerId = e.pointerId;
     canvas.setPointerCapture?.(e.pointerId);
-    const p = renderer.clientToBoard(e.clientX, e.clientY);
-    game.setAimPoint(p.x, p.y);
+    updateAimFromPointer(e.clientX, e.clientY);
   };
 
   const onPointerMove = (e) => {
     if (!active || game.state !== 'aim') return;
     if (e.pointerType === 'touch' && pointerId !== e.pointerId) return;
-    const p = renderer.clientToBoard(e.clientX, e.clientY);
-    game.setAimPoint(p.x, p.y);
+    updateAimFromPointer(e.clientX, e.clientY);
   };
 
   const onPointerUp = (e) => {
     if (!active || game.state !== 'aim') return;
     if (pointerId !== null && pointerId !== e.pointerId) return;
     pointerId = null;
-    const p = renderer.clientToBoard(e.clientX, e.clientY);
-    game.setAimPoint(p.x, p.y);
+    updateAimFromPointer(e.clientX, e.clientY);
+    lastLockId = null;
     game.fire(game.aimAngle);
     lastHudKey = '';
     syncHud();
@@ -547,17 +610,27 @@ export function mountBreaker({ onOpenClassic, hidePortalLink = false } = {}) {
       const def = game.draftChoices[Number(k) - 1];
       if (def) pickUpgrade(def.id);
     } else if (game.state === 'aim') {
-      if (k === 'e') {
+      if (k === 'q') {
+        e.preventDefault();
+        fireSmartSalvo();
+      } else if (k === 'e') {
         game.toggleOverdrive();
+        lastHudKey = '';
+        syncHud();
+      } else if (k === 'v') {
+        game.cycleSpeed();
         lastHudKey = '';
         syncHud();
       } else if (k === 'arrowleft' || k === 'a') {
         game.setAimAngle(game.aimAngle - 0.08);
+        lastLockId = null;
       } else if (k === 'arrowright' || k === 'd') {
         game.setAimAngle(game.aimAngle + 0.08);
+        lastLockId = null;
       } else if (k === ' ' || k === 'enter') {
         if (!e.target?.closest?.('button, a')) {
           e.preventDefault();
+          lastLockId = null;
           game.fire(game.aimAngle);
         }
       }
@@ -587,6 +660,9 @@ export function mountBreaker({ onOpenClassic, hidePortalLink = false } = {}) {
   els.restartBtn?.addEventListener('click', () => startRun(game.mode));
   els.overRetry?.addEventListener('click', () => startRun(game.mode));
   els.overTitle?.addEventListener('click', toTitle);
+  els.smartBtn?.addEventListener('pointerenter', previewSmartAim);
+  els.smartBtn?.addEventListener('focus', previewSmartAim);
+  els.smartBtn?.addEventListener('click', fireSmartSalvo);
   els.odBtn?.addEventListener('click', () => {
     audio.unlock();
     if (game.toggleOverdrive()) audio.playOrb();
@@ -624,6 +700,7 @@ export function mountBreaker({ onOpenClassic, hidePortalLink = false } = {}) {
     hide,
     startRun,
     toTitle,
+    fireSmartSalvo,
     destroy() {
       hide();
       window.removeEventListener('keydown', onKeyDown);

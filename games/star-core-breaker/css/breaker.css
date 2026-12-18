@@ -285,6 +285,40 @@ html, body {
   font-size: 0.86rem;
 }
 
+.bk-smart-btn {
+  border-color: rgba(226, 168, 75, 0.72);
+  background: linear-gradient(135deg, rgba(226, 168, 75, 0.22), rgba(15, 23, 42, 0.94));
+  color: #fef3c7;
+  box-shadow: 0 0 14px rgba(226, 168, 75, 0.16);
+}
+
+.bk-smart-btn:hover:not(:disabled) {
+  border-color: #f5c475;
+  background: linear-gradient(135deg, rgba(226, 168, 75, 0.34), rgba(20, 32, 52, 0.96));
+  box-shadow: 0 0 18px rgba(226, 168, 75, 0.32);
+}
+
+.bk-btn.is-nudge:not(:disabled) {
+  border-color: #38bdf8;
+  color: #e0f2fe;
+  background: rgba(14, 116, 144, 0.3);
+  animation: bk-recall-nudge 1.2s ease-in-out infinite;
+}
+
+@keyframes bk-recall-nudge {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.42);
+  }
+  50% {
+    box-shadow: 0 0 14px 2px rgba(56, 189, 248, 0.45);
+  }
+}
+
+:where(.bk-btn, .bk-od-btn, .bk-core-pill, .bk-primary, .bk-secondary, .bk-draft-card):focus-visible {
+  outline: 2px solid #7dd3fc;
+  outline-offset: 2px;
+}
+
 /* Overlays inside the chamber / full viewport */
 .bk-overlay:not([hidden]) {
   position: absolute;
@@ -567,14 +601,20 @@ html, body {
     height: 32px;
   }
 
+  .bk-controls {
+    gap: 6px;
+  }
+
   .bk-od-btn {
-    font-size: 0.8rem;
-    padding: 0 12px;
+    font-size: 0.78rem;
+    padding: 0 10px;
   }
 
   .bk-act-btn {
-    padding: 0 12px;
-    font-size: 0.8rem;
+    min-height: 44px;
+    height: auto;
+    padding: 0 10px;
+    font-size: 0.78rem;
   }
 }
 
@@ -586,5 +626,9 @@ html, body {
   .bk-primary,
   .bk-secondary {
     transition-duration: 0.01ms !important;
+  }
+
+  .bk-btn.is-nudge:not(:disabled) {
+    animation: none;
   }
 }

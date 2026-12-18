@@ -1,6 +1,6 @@
-import { syncHeroRecordBadge, syncProgress } from './portal-records.js?v=17';
-import { bindGameUpdates } from './portal-updates.js?v=17';
-import { initArenaPreview } from './portal-arena-preview.js?v=17';
+import { syncHeroRecordBadge, syncProgress } from './portal-records.js?v=18';
+import { bindGameUpdates } from './portal-updates.js?v=18';
+import { initArenaPreview } from './portal-arena-preview.js?v=18';
 import { HAND_TYPES } from '../games/goldhand/js/hands.js';
 import { WORLD_H, WORLD_W } from '../games/star-core-arena/js/core/config.js';
 

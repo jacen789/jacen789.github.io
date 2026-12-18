@@ -3,16 +3,16 @@
 // Never register a worker at the portal or refresh a match in another tab.
 const games = [
   ['./games/goldhand/', 'js/engine.js'],
+  ['./games/dice-forge/', 'js/engine.js'],
   ['./games/orbit-survivor/', 'js/engine.js'],
   ['./games/core-stack/', 'js/engine.js'],
   ['./games/planet-merge/', 'js/engine.js'],
   ['./games/aegis-defense/', 'js/engine.js'],
   ['./games/star-core-breaker/', 'js/app.js'],
-  ['./games/star-command/', 'js/main.js'],
   ['./games/star-core-arena/', 'js/main.js'],
-  ['./pixel-lab/', 'js/app.js'],
+  ['./pixel-lab/', 'js/zip.js'],
   ['./ink-board/', 'js/app.js'],
-  ['./focus-pulse/', 'js/app.js'],
+  ['./qr-studio/', 'js/qr-encode.js'],
 ];
 
 export async function activateUpdate(registration) {
