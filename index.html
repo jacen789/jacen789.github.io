@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b0d10">
   <title>jacen789 · 作品库</title>
-  <meta name="description" content="体验全新回合制《一闪 · 破阵》与爽快物理《星核弹射》，两款都不限时、零手忙脚乱；外加离线胶片暗房《实景相机》。打开即用。">
-  <link rel="icon" href="./icons/icon.svg?v=12">
-  <link rel="manifest" href="./manifest.webmanifest?v=12">
-  <link rel="stylesheet" href="./css/portal.css?v=12">
+  <meta name="description" content="体验零瞄准纸牌凑番肉鸽《千番金筹》与物理弹射肉鸽《星核弹射》，外加离线胶片暗房《实景相机》。纯前端零构建，打开即用。">
+  <link rel="icon" href="./icons/icon.svg?v=14">
+  <link rel="manifest" href="./manifest.webmanifest?v=14">
+  <link rel="stylesheet" href="./css/portal.css?v=14">
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -27,7 +27,7 @@
   </svg>
   <header>
     <div class="wrap bar">
-      <a class="brand" href="./"><img src="./icons/icon.svg?v=12" width="36" height="36" alt="">jacen789</a>
+      <a class="brand" href="./"><img src="./icons/icon.svg?v=14" width="36" height="36" alt="">jacen789</a>
       <nav aria-label="作品分类">
         <a href="#all" aria-current="page"><svg><use href="#home"/></svg>首页</a>
         <a href="#games"><svg><use href="#game"/></svg>游戏</a>
@@ -43,15 +43,15 @@
   <main class="wrap">
     <section class="feature" aria-label="精选作品" aria-roledescription="轮播">
       <div aria-live="polite">
-        <article class="slide slash" data-id="issen">
-          <img class="cover" src="./games/issen/moon.webp" alt="" fetchpriority="high">
+        <article class="slide" data-id="goldhand">
+          <img class="cover" src="./games/goldhand/cover.webp" alt="" fetchpriority="high">
           <div class="copy">
-            <div class="tag"><svg><use href="#spark"/></svg><span id="lantern-tag">回合制剑道肉鸽</span></div>
-            <h1><img src="./games/issen/icons/issen.svg" alt="一闪"><i>破阵</i><small>ISSEN</small></h1>
-            <p>敌人静止等你落子。横竖斜一刀斩穿火药灯樽，悬停直看连锁爆破与借刀杀人。<br>三连斩免费再动，满月居合瞬跃清场，每阵三选一悟剑意。</p>
+            <div class="tag"><svg><use href="#spark"/></svg><span id="goldhand-tag">零瞄准纸牌肉鸽</span></div>
+            <h1>千番金筹 <i>新游</i><small>GOLDHAND</small></h1>
+            <p>无需瞄准、不设倒计时，点选扑克凑出同花顺与葫芦。<br>叠加十八枚奇印与鎏金琉璃铭刻，看倍率连爆冲上青天井。</p>
             <div class="actions">
-              <a class="primary" id="play-lanterns" href="./games/issen/"><svg><use href="#play"/></svg><span>开始破阵</span></a>
-              <button data-detail="issen"><svg><use href="#info"/></svg>更多模式</button>
+              <a class="primary" id="play-goldhand" href="./games/goldhand/"><svg><use href="#play"/></svg><span>开始牌局</span></a>
+              <button data-detail="goldhand"><svg><use href="#info"/></svg>玩法速览</button>
             </div>
           </div>
         </article>
@@ -96,12 +96,12 @@
         </div>
       </div>
       <div class="works">
-        <article data-type="games" data-id="issen">
-          <a href="./games/issen/">
-            <div class="art"><img src="./games/issen/dusk.webp" alt=""><span><svg><use href="#game"/></svg>游戏</span></div>
-            <div class="summary"><h3>一闪 · 破阵 <small>ISSEN</small></h3><p>回合一闪 · 火药连锁 · 三连再动</p><svg><use href="#arrow"/></svg></div>
+        <article data-type="games" data-id="goldhand" id="goldhand">
+          <a href="./games/goldhand/">
+            <div class="art"><img src="./games/goldhand/cover.webp" alt=""><span><svg><use href="#game"/></svg>游戏</span></div>
+            <div class="summary"><h3>千番金筹 <small>GOLDHAND</small></h3><p>零瞄准凑番 · 奇印连爆 · 铭刻构筑</p><svg><use href="#arrow"/></svg></div>
           </a>
-          <button class="save" aria-label="收藏一闪" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <button class="save" aria-label="收藏千番金筹" aria-pressed="false"><svg><use href="#heart"/></svg></button>
         </article>
         <article data-type="games" data-id="arena" id="star-core-arena">
           <a href="./games/star-core-arena/">
@@ -123,12 +123,12 @@
     <footer>© 2026 jacen789 <a href="https://github.com/jacen789/jacen789.github.io/releases">星核竞技场客户端下载 ↗</a></footer>
   </main>
 
-  <dialog id="issen-info" closedby="any" aria-labelledby="issen-help">
-    <form method="dialog"><h2 id="issen-help">一闪 · 模式与试斩</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>主打模式「一闪 · 破阵」不限时、零手忙脚乱，悬停即可看精确斩杀与火药连锁。下方可顺手体验经典实时瞬斩手感。</p>
-    <canvas id="hero-slash-canvas" tabindex="0" aria-label="点击目标试斩，键盘按住空格并松开"></canvas>
-    <p id="hero-record-badge" role="status">这里可以反复练习，不计分。无尽试炼中可随时暂停，调慢敌人。</p>
-    <div class="actions"><a class="primary" href="./games/issen/">一闪破阵</a><a href="./games/issen/?mode=lanterns">月下点灯</a><a href="./games/issen/?play=1">无尽试炼</a><a href="./games/issen/?theme=paper">宣纸画风</a></div>
+  <dialog id="goldhand-info" closedby="any" aria-labelledby="goldhand-help">
+    <form method="dialog"><h2 id="goldhand-help">千番金筹 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>完全不需要瞄准，也不设倒计时。点选 1–5 张扑克牌即可实时看到牌型与「筹码 × 倍率」，不确定时点「提示最佳」立刻高亮最高分组合。</p>
+    <p>过关进入奇印工坊，购买 18 种奇印（如重印宗师、青天井、千番财印）、升级牌型秘谱、把单牌铭刻为鎏金 / 朱砂 / 琉璃 ×2 / 玄铁 / 红印，轻松打出数万乃至百万爆分。</p>
+    <p id="hero-record-badge" role="status">支持 3 种初始牌盒、8 关首领挑战、青天井无尽与每日同局。</p>
+    <div class="actions"><a class="primary" href="./games/goldhand/">开始牌局</a><a href="./games/goldhand/?mode=daily">每日同局</a></div>
   </dialog>
   <dialog id="arena-info" closedby="any" aria-labelledby="arena-help">
     <form method="dialog"><h2 id="arena-help">星核弹射 · 经典 5v5</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
@@ -148,6 +148,6 @@
     <p role="status"></p>
     <form method="dialog" class="actions"><button>返回</button><a hidden>先玩原版</a></form>
   </dialog>
-  <script type="module" src="./js/portal.js?v=12"></script>
+  <script type="module" src="./js/portal.js?v=14"></script>
 </body>
 </html>

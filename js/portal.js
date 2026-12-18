@@ -1,5 +1,6 @@
-import { syncHeroRecordBadge, syncProgress } from './portal-records.js?v=12';
-import { bindGameUpdates } from './portal-updates.js?v=12';
+import { syncHeroRecordBadge, syncProgress } from './portal-records.js?v=14';
+import { bindGameUpdates } from './portal-updates.js?v=14';
+import { HAND_TYPES } from '../games/goldhand/js/hands.js';
 
 const categories = { all: '全部作品', games: '游戏', tools: '工具', saved: '我的收藏' };
 const storageKey = 'jacen789.library';
@@ -18,29 +19,23 @@ async function showDetails(id) {
   const dialog = document.getElementById(id + '-info');
   dialog.showModal();
   if (id === 'camera') return;
+  if (id === 'goldhand') {
+    syncHeroRecordBadge(HAND_TYPES.length);
+    return;
+  }
   let preview;
   const session = new AbortController();
   dialog.addEventListener('close', () => {
     session.abort();
     preview?.destroy();
   }, { once: true });
-  if (id === 'issen') {
-    syncHeroRecordBadge();
-    const [{ initIssenHero }, { IssenWorld }, art] = await Promise.all([
-      import('./portal-issen-hero.js?v=12'),
-      import('../games/issen/js/engine.js'),
-      import('../games/issen/js/art.js'),
-    ]);
-    if (!session.signal.aborted && dialog.open) preview = initIssenHero(new IssenWorld(), art);
-  } else {
-    const [{ initArenaPreview }, config] = await Promise.all([
-      import('./portal-arena-preview.js'),
-      import('../games/star-core-arena/js/core/config.js'),
-    ]);
-    if (!session.signal.aborted && dialog.open) {
-      dialog.querySelector('canvas').setAttribute('aria-label', config.WORLD_W + ' × ' + config.WORLD_H + ' 战术地图');
-      preview = initArenaPreview();
-    }
+  const [{ initArenaPreview }, config] = await Promise.all([
+    import('./portal-arena-preview.js'),
+    import('../games/star-core-arena/js/core/config.js'),
+  ]);
+  if (!session.signal.aborted && dialog.open) {
+    dialog.querySelector('canvas').setAttribute('aria-label', config.WORLD_W + ' × ' + config.WORLD_H + ' 战术地图');
+    preview = initArenaPreview();
   }
 }
 

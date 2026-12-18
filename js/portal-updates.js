@@ -2,8 +2,8 @@
 // Only intercept links if that installation is missing the new game module.
 // Never register a worker at the portal or refresh a match in another tab.
 const games = [
-  ['./games/issen/', 'js/lanterns.js'],
-  ['./games/star-core-arena/', 'js/ui/command.js'],
+  ['./games/goldhand/', 'js/engine.js'],
+  ['./games/star-core-arena/', 'js/ui/breaker.js'],
 ];
 
 export async function activateUpdate(registration) {

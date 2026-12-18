@@ -99,7 +99,7 @@ h2 { font-size: 24px; letter-spacing: .04em }
 .works a { display: block; border-radius: inherit; overflow: hidden }
 .art { position: relative; overflow: hidden; aspect-ratio: 2.14; background: #15191d }
 .art img { width: 100%; height: 100%; object-fit: cover; object-position: right; transition: transform .5s }
-[data-id=issen] .art img { object-position: center }
+[data-id=goldhand] .art img { object-position: 78% center }
 .works a:hover img { transform: scale(1.045) }
 .art span { position: absolute; top: 15px; left: 16px; display:flex; align-items: center; gap: 6px; padding: 5px 10px; background: #080c12b8; border-radius: 6px; font-size: 12px; font-weight: 550; backdrop-filter: blur(8px) }
 .art svg { width: 16px; height: 16px }

@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#071110" />
+  <title>千番金筹 · GOLDHAND — 零瞄准纸牌凑番肉鸽</title>
+  <meta name="description" content="零瞄准、不限时的奢华纸牌凑番肉鸽。点选扑克凑牌型，叠加十八枚奇印与鎏金琉璃铭刻，看筹码与倍率一路飙上青天井。" />
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+  <link rel="manifest" href="./manifest.webmanifest?v=1" />
+  <link rel="preload" as="image" href="./cover.webp" />
+  <link rel="stylesheet" href="./css/goldhand.css?v=1" />
+</head>
+<body>
+  <canvas id="gh-fx-canvas" aria-hidden="true"></canvas>
+
+  <div class="gh-app" id="gh-app">
+    <!-- Top Header & 5-Slot Joker Tray -->
+    <header class="gh-top">
+      <div class="gh-top-left">
+        <a href="../../index.html" class="gh-icon-btn" id="gh-back" title="返回作品库" aria-label="返回作品库">←</a>
+        <div class="gh-stage-badge">
+          <span class="gh-ante" id="gh-ante">第 1 关</span>
+          <strong class="gh-blind" id="gh-blind">小盲注</strong>
+        </div>
+        <span class="gh-boss-pill" id="gh-boss-pill" hidden></span>
+      </div>
+
+      <div class="gh-joker-tray" id="gh-joker-tray" aria-label="奇印槽位（最多 5 枚）"></div>
+
+      <div class="gh-top-right">
+        <button type="button" class="gh-icon-btn gh-text-btn" id="gh-guide-btn" title="查看牌型与铭刻说明">牌型表</button>
+        <button type="button" class="gh-icon-btn" id="gh-mute-btn" title="音效开关 (M)" aria-label="音效开关" aria-pressed="false">♪</button>
+        <button type="button" class="gh-icon-btn" id="gh-restart-btn" title="重新开局" aria-label="重新开局">↻</button>
+      </div>
+    </header>
+
+    <!-- Joker Action Popover Strip (when tapping a Joker in the top tray) -->
+    <div class="gh-joker-inspector" id="gh-joker-inspector" hidden>
+      <div class="gh-ji-info">
+        <strong id="gh-ji-name"></strong>
+        <span id="gh-ji-desc"></span>
+      </div>
+      <div class="gh-ji-actions">
+        <button type="button" class="gh-mini-btn" id="gh-ji-left" title="左移（调整触发顺序）">◀</button>
+        <button type="button" class="gh-mini-btn" id="gh-ji-right" title="右移（调整触发顺序）">▶</button>
+        <button type="button" class="gh-mini-btn gh-mini-sell" id="gh-ji-sell">卖出</button>
+        <button type="button" class="gh-mini-btn" id="gh-ji-close" aria-label="关闭">✕</button>
+      </div>
+    </div>
+
+    <!-- Main Emerald-Obsidian Felt Table -->
+    <main class="gh-table">
+      <!-- Scoreboard + Live Chips × Mult Formula -->
+      <section class="gh-scoreboard" aria-label="本局记分与倍率">
+        <div class="gh-target-box">
+          <div class="gh-target-row">
+            <span class="gh-label">目标</span>
+            <strong class="gh-target-val" id="gh-target">300</strong>
+          </div>
+          <div class="gh-progress" aria-hidden="true">
+            <div class="gh-progress-fill" id="gh-progress-fill"></div>
+          </div>
+          <div class="gh-score-row">
+            <span class="gh-label">当前</span>
+            <strong class="gh-score-val" id="gh-round-score">0</strong>
+          </div>
+        </div>
+
+        <div class="gh-formula" id="gh-formula" aria-live="polite">
+          <div class="gh-hand-title">
+            <strong id="gh-hand-name">请选择手牌</strong>
+            <span class="gh-hand-lv" id="gh-hand-lv" hidden>Lv.1</span>
+          </div>
+          <div class="gh-equation">
+            <span class="gh-eq-box gh-eq-chips" id="gh-eq-chips">0</span>
+            <span class="gh-eq-x">×</span>
+            <span class="gh-eq-box gh-eq-mult" id="gh-eq-mult">0</span>
+          </div>
+        </div>
+
+        <div class="gh-counters">
+          <div class="gh-counter gh-c-hands"><span>出牌</span><strong id="gh-hands-left">4</strong></div>
+          <div class="gh-counter gh-c-discards"><span>换牌</span><strong id="gh-discards-left">3</strong></div>
+          <div class="gh-counter gh-c-gold"><span>金币</span><strong id="gh-gold">$6</strong></div>
+          <div class="gh-counter gh-c-deck"><span>牌堆</span><strong id="gh-deck-left">44</strong></div>
+        </div>
+      </section>
+
+      <!-- Center Scoring / Cascade Stage -->
+      <section class="gh-play-stage" id="gh-play-stage" aria-label="出牌结算区">
+        <p class="gh-stage-hint" id="gh-stage-hint" role="status">点选 1–5 张手牌凑成牌型，或点「提示最佳」快速推荐。</p>
+        <div class="gh-played-row" id="gh-played-row"></div>
+        <div class="gh-total-burst" id="gh-total-burst" hidden></div>
+      </section>
+
+      <!-- Hand Fan & Action Controls -->
+      <section class="gh-hand-section" aria-label="当前手牌">
+        <div class="gh-hand-row" id="gh-hand-row" role="group" aria-label="手牌列表"></div>
+        <div class="gh-dock">
+          <div class="gh-dock-tools">
+            <button type="button" class="gh-tool-btn is-active" id="gh-sort-rank" title="按点数排序">按点数</button>
+            <button type="button" class="gh-tool-btn" id="gh-sort-suit" title="按花色排序">按花色</button>
+            <button type="button" class="gh-tool-btn gh-hint-btn" id="gh-hint-btn" title="高亮当前最高分牌型 (H)">提示最佳</button>
+          </div>
+          <div class="gh-dock-primary">
+            <button type="button" class="gh-play-btn" id="gh-play-btn" disabled title="打出所选牌型 (Enter)">出牌</button>
+            <button type="button" class="gh-discard-btn" id="gh-discard-btn" disabled title="弃掉所选牌并补抽 (D)">换牌</button>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Title Screen Overlay -->
+  <section class="gh-overlay gh-title-overlay" id="gh-title" aria-label="开始千番金筹">
+    <div class="gh-title-stage">
+      <p class="gh-eyebrow">GOLDHAND · 零瞄准纸牌肉鸽</p>
+      <h1 class="gh-title-h1">千番金筹</h1>
+      <p class="gh-title-pitch">无需瞄准、不设倒计时。轻点手牌凑出顺子、同花与葫芦，<br>借十八枚奇印与鎏金琉璃连锁倍增，把分数一路推上青天井。</p>
+      <div class="gh-deck-bar" id="gh-deck-bar" role="radiogroup" aria-label="选择初始牌盒"></div>
+      <p class="gh-deck-desc" id="gh-deck-desc"></p>
+      <div class="gh-title-actions">
+        <button type="button" class="gh-btn-gold" id="gh-start-btn">开始新局</button>
+        <button type="button" class="gh-btn-ghost" id="gh-daily-btn">每日同局</button>
+      </div>
+      <p class="gh-title-record" id="gh-title-record"></p>
+    </div>
+  </section>
+
+  <!-- Blind Clear / Run Victory Overlay -->
+  <section class="gh-overlay" id="gh-victory" hidden role="dialog" aria-modal="true" aria-labelledby="gh-vic-title">
+    <div class="gh-modal-card">
+      <p class="gh-eyebrow" id="gh-vic-eyebrow">本关告捷</p>
+      <h2 id="gh-vic-title">金筹落袋</h2>
+      <div class="gh-reward-list" id="gh-reward-list"></div>
+      <div class="gh-modal-actions">
+        <button type="button" class="gh-btn-gold" id="gh-to-shop-btn">进入奇印工坊 →</button>
+        <button type="button" class="gh-btn-ghost" id="gh-vic-restart-btn" hidden>再来一局</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Shop Overlay (奇印工坊) -->
+  <section class="gh-overlay gh-shop-overlay" id="gh-shop" hidden role="dialog" aria-modal="true" aria-labelledby="gh-shop-title">
+    <div class="gh-shop-panel">
+      <header class="gh-shop-head">
+        <div>
+          <p class="gh-eyebrow" id="gh-shop-next-info">下一关预告</p>
+          <h2 id="gh-shop-title">奇印工坊</h2>
+        </div>
+        <div class="gh-shop-wallet">
+          <span class="gh-shop-slots" id="gh-shop-slots">奇印 0/5</span>
+          <strong class="gh-shop-gold" id="gh-shop-gold">$6</strong>
+        </div>
+      </header>
+
+      <div class="gh-shop-shelves" id="gh-shop-shelves">
+        <section class="gh-shelf">
+          <h3>奇印（点击购买，顶栏可点选排序或卖出）</h3>
+          <div class="gh-shelf-grid" id="gh-shop-jokers"></div>
+        </section>
+        <section class="gh-shelf">
+          <h3>牌型秘谱（永久升级牌型底分与倍率）</h3>
+          <div class="gh-shelf-grid" id="gh-shop-scrolls"></div>
+        </section>
+        <section class="gh-shelf">
+          <h3>牌面铭刻（强化牌库单牌，打造专属牌组）</h3>
+          <div class="gh-shelf-grid" id="gh-shop-glyphs"></div>
+        </section>
+      </div>
+
+      <!-- Inline Glyph Card Picker -->
+      <section class="gh-glyph-picker" id="gh-glyph-picker" hidden>
+        <div class="gh-gp-head">
+          <strong id="gh-gp-title">选择要铭刻的牌</strong>
+          <span id="gh-gp-sub"></span>
+        </div>
+        <div class="gh-gp-cards" id="gh-gp-cards"></div>
+        <div class="gh-modal-actions">
+          <button type="button" class="gh-btn-gold" id="gh-gp-confirm" disabled>确认铭刻</button>
+          <button type="button" class="gh-btn-ghost" id="gh-gp-cancel">取消返回</button>
+        </div>
+      </section>
+
+      <footer class="gh-shop-foot">
+        <button type="button" class="gh-btn-ghost" id="gh-reroll-btn">刷新工坊 ($4)</button>
+        <button type="button" class="gh-btn-gold" id="gh-next-blind-btn">挑战下一关 →</button>
+      </footer>
+    </div>
+  </section>
+
+  <!-- Game Over Overlay -->
+  <section class="gh-overlay" id="gh-over" hidden role="dialog" aria-modal="true" aria-labelledby="gh-over-title">
+    <div class="gh-modal-card">
+      <p class="gh-eyebrow" id="gh-over-label">牌局终结</p>
+      <h2 id="gh-over-title">差之毫厘</h2>
+      <div class="gh-over-big" id="gh-over-best-hand">0</div>
+      <p class="gh-over-note" id="gh-over-note">单手最高得分</p>
+      <div class="gh-over-new" id="gh-over-new" hidden>★ 刷新个人纪录</div>
+      <div class="gh-over-stats">
+        <div><span>抵达关次</span><strong id="gh-over-ante">第 1 关</strong></div>
+        <div><span>累计总分</span><strong id="gh-over-total">0</strong></div>
+        <div><span>最常牌型</span><strong id="gh-over-fav">高牌</strong></div>
+      </div>
+      <div class="gh-modal-actions">
+        <button type="button" class="gh-btn-gold" id="gh-over-retry">再来一局</button>
+        <button type="button" class="gh-btn-ghost" id="gh-over-title-btn">更换牌盒</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Hand Guide & Enhancements Native Dialog -->
+  <dialog class="gh-guide-dialog" id="gh-guide-dialog" closedby="any" aria-labelledby="gh-guide-heading">
+    <form method="dialog" class="gh-dialog-head">
+      <h2 id="gh-guide-heading">牌型表与牌面铭刻</h2>
+      <button type="submit" class="gh-icon-btn" aria-label="关闭">✕</button>
+    </form>
+    <div class="gh-guide-list" id="gh-guide-list"></div>
+    <div class="gh-guide-enh">
+      <h3>牌面铭刻效果</h3>
+      <p><b>鎏金</b>：计分 +30 筹码，过关留手 +2 金币　·　<b>朱砂</b>：计分 +6 倍率</p>
+      <p><b>琉璃</b>：计分 ×2 倍率（25% 碎裂）　·　<b>玄铁</b>：留手不出 ×1.5 倍率　·　<b>红印</b>：计分触发两次</p>
+    </div>
+  </dialog>
+
+  <script type="module" src="./js/app.js?v=1"></script>
+</body>
+</html>
