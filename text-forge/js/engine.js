@@ -1,0 +1,1582 @@
+// TEXT FORGE · Pure DOM-Free Text Processing Engine
+// Zero dependencies, 100% offline, Node.js & Browser ES Module compatible.
+
+// ==================== 1. Built-In Samples ====================
+
+export const DIFF_SAMPLES = [
+  {
+    id: 'contract',
+    label: '合同条款修订',
+    textA: [
+      '【云端协作软件服务协议 v2.3】',
+      '1. 服务范围：乙方向甲方提供标准版团队协作平台，支持 50 名成员在线使用。',
+      '2. 订阅费用：年度服务费为人民币 12,800 元（含 6% 增值税专用发票）。',
+      '3. 可用性 SLA：核心服务月度可用率不低于 99.5%，计划维护需提前 24 小时通知。',
+      '4. 数据归属：甲方对其上传及生成的全部业务数据享有完整所有权与控制权。',
+      '5. 响应时效：工作日 9:00-18:00 提供工单支持，紧急故障 4 小时内响应。',
+      '6. 付款周期：签署后 10 个工作日内一次性支付全部款项。',
+      '附则：本协议一式两份，自双方加盖公章之日起正式生效。',
+    ].join('\n'),
+    textB: [
+      '【云端协作软件服务协议 v2.4】',
+      '1. 服务范围：乙方向甲方提供专业版团队协作平台，支持 120 名成员在线使用，含审计日志模块。',
+      '2. 订阅费用：年度服务费为人民币 18,600 元（含 6% 增值税专用发票，首年赠送 1 个月）。',
+      '3. 可用性 SLA：核心服务月度可用率不低于 99.9%，计划维护需提前 72 小时通知。',
+      '4. 数据归属：甲方对其上传及生成的全部业务数据享有完整所有权与控制权。',
+      '5. 响应时效：7×24 小时专属群与工单支持，P0 级紧急故障 30 分钟内响应。',
+      '6. 付款周期：签署后 15 个工作日内支付 70%，验收上线后支付尾款 30%。',
+      '7. 隐私承诺：所有客户数据仅存储于境内合规机房，严禁用于第三方模型训练。',
+      '附则：本协议一式两份，自双方加盖公章之日起正式生效。',
+    ].join('\n'),
+  },
+  {
+    id: 'config',
+    label: '配置变更对比',
+    textA: [
+      'service: text-gateway',
+      'version: 2.4.0',
+      'replicas: 2',
+      'timeout_ms: 5000',
+      'cache:',
+      '  enabled: false',
+      '  ttl_seconds: 60',
+      'rate_limit:',
+      '  requests_per_min: 300',
+      'logging:',
+      '  level: debug',
+      '  format: plain',
+    ].join('\n'),
+    textB: [
+      'service: text-gateway',
+      'version: 2.5.1',
+      'replicas: 4',
+      'timeout_ms: 2500',
+      'cache:',
+      '  enabled: true',
+      '  ttl_seconds: 300',
+      '  max_entries: 10000',
+      'rate_limit:',
+      '  requests_per_min: 1200',
+      'logging:',
+      '  level: info',
+      '  format: json',
+    ].join('\n'),
+  },
+];
+
+export const CLEANER_SAMPLE = [
+  '  项目周报（2026年12月）  ',
+  '',
+  '',
+  '本周完成TextForge离线文本台v1.0开发，支持100%纯前端运行！',
+  '  联系人：林工 lin.dev@example.com ，运维反馈 ops-team@orbital.io  ',
+  '项目仓库：https://jacen789.github.io/text-forge/ 与备选地址 https://example.com/docs?lang=zh 。',
+  '值班电话：13800138000，备用手机 +86 13912345678（全天畅通）。',
+  '',
+  '待办事项：',
+  '优化Diff引擎性能',
+  '支持JSON与CSV双向转换',
+  '优化Diff引擎性能',
+  '补充SHA256离线摘要校验',
+  '   ',
+].join('\n');
+
+export const JSON_CSV_SAMPLE = JSON.stringify(
+  [
+    {
+      id: 'TF-101',
+      name: '轨道钛金工作站',
+      category: '硬件, 办公',
+      owner: '陈明',
+      price: 4299,
+      inStock: true,
+      note: '含"防眩光"支架',
+    },
+    {
+      id: 'TF-102',
+      name: '静音机械键盘 75%',
+      category: '外设',
+      owner: '林溪',
+      price: 689,
+      inStock: true,
+      note: '支持三模连接',
+    },
+    {
+      id: 'TF-103',
+      name: '便携 OLED 副屏',
+      category: '显示, 移动',
+      owner: '周远',
+      price: 1599,
+      inStock: false,
+      note: '预计下周补货',
+    },
+    {
+      id: 'TF-104',
+      name: 'Type-C 雷电扩展坞',
+      category: '配件',
+      owner: '苏禾',
+      price: 529,
+      inStock: true,
+      note: '100W PD 快充',
+    },
+  ],
+  null,
+  2
+);
+
+// ==================== 2. Text Diff Engine (Myers O(ND) + Inline Diff) ====================
+
+export function normalizeLineForCompare(line, options = {}) {
+  let out = String(line ?? '');
+  if (options.ignoreWhitespace) {
+    out = out.trim().replace(/\s+/g, ' ');
+  }
+  if (options.ignoreCase) {
+    out = out.toLowerCase();
+  }
+  return out;
+}
+
+function splitLines(text) {
+  const normalized = String(text ?? '').replace(/\r\n?/g, '\n');
+  if (normalized === '') return [];
+  return normalized.split('\n');
+}
+
+/**
+ * Generic Eugene W. Myers O(ND) shortest edit script over arrays `a` and `b`.
+ * Returns array of `{ type: 'equal' | 'delete' | 'insert', aIdx: number|null, bIdx: number|null }`.
+ */
+function myersDiffSequence(a, b, eq) {
+  const n = a.length;
+  const m = b.length;
+  if (n === 0 && m === 0) return [];
+
+  let prefix = 0;
+  while (prefix < n && prefix < m && eq(a[prefix], b[prefix])) {
+    prefix++;
+  }
+
+  let suffix = 0;
+  while (
+    suffix < n - prefix &&
+    suffix < m - prefix &&
+    eq(a[n - 1 - suffix], b[m - 1 - suffix])
+  ) {
+    suffix++;
+  }
+
+  const out = [];
+  for (let i = 0; i < prefix; i++) {
+    out.push({ type: 'equal', aIdx: i, bIdx: i });
+  }
+
+  const N = n - prefix - suffix;
+  const M = m - prefix - suffix;
+
+  if (N === 0) {
+    for (let j = 0; j < M; j++) {
+      out.push({ type: 'insert', aIdx: null, bIdx: prefix + j });
+    }
+  } else if (M === 0) {
+    for (let i = 0; i < N; i++) {
+      out.push({ type: 'delete', aIdx: prefix + i, bIdx: null });
+    }
+  } else {
+    const max = N + M;
+    const limit = Math.min(max, 2500);
+    const v = new Int32Array(2 * max + 1);
+    const trace = [];
+    let foundD = -1;
+
+    for (let d = 0; d <= limit; d++) {
+      const sliceStart = Math.max(0, max - d - 1);
+      const sliceEnd = Math.min(v.length, max + d + 2);
+      trace.push({ sliceStart, snap: v.slice(sliceStart, sliceEnd) });
+
+      for (let k = -d; k <= d; k += 2) {
+        let x;
+        if (k === -d || (k !== d && v[max + k - 1] < v[max + k + 1])) {
+          x = v[max + k + 1];
+        } else {
+          x = v[max + k - 1] + 1;
+        }
+        let y = x - k;
+        while (x < N && y < M && eq(a[prefix + x], b[prefix + y])) {
+          x++;
+          y++;
+        }
+        v[max + k] = x;
+        if (x >= N && y >= M) {
+          foundD = d;
+          break;
+        }
+      }
+      if (foundD !== -1) break;
+    }
+
+    if (foundD === -1) {
+      // Fallback for extreme >2500 edit distance: emit delete block then insert block
+      for (let i = 0; i < N; i++) {
+        out.push({ type: 'delete', aIdx: prefix + i, bIdx: null });
+      }
+      for (let j = 0; j < M; j++) {
+        out.push({ type: 'insert', aIdx: null, bIdx: prefix + j });
+      }
+    } else {
+      const midOps = [];
+      let x = N;
+      let y = M;
+
+      for (let d = foundD; d > 0; d--) {
+        const { sliceStart, snap } = trace[d];
+        const getV = (idx) => snap[max + idx - sliceStart];
+        const k = x - y;
+        let prevK;
+        if (k === -d || (k !== d && getV(k - 1) < getV(k + 1))) {
+          prevK = k + 1;
+        } else {
+          prevK = k - 1;
+        }
+        const prevX = getV(prevK);
+        const prevY = prevX - prevK;
+
+        while (x > prevX && y > prevY) {
+          midOps.push({ type: 'equal', aIdx: prefix + x - 1, bIdx: prefix + y - 1 });
+          x--;
+          y--;
+        }
+
+        if (x === prevX) {
+          midOps.push({ type: 'insert', aIdx: null, bIdx: prefix + y - 1 });
+          y--;
+        } else {
+          midOps.push({ type: 'delete', aIdx: prefix + x - 1, bIdx: null });
+          x--;
+        }
+      }
+
+      while (x > 0 && y > 0) {
+        midOps.push({ type: 'equal', aIdx: prefix + x - 1, bIdx: prefix + y - 1 });
+        x--;
+        y--;
+      }
+
+      for (let i = midOps.length - 1; i >= 0; i--) {
+        out.push(midOps[i]);
+      }
+    }
+  }
+
+  for (let i = 0; i < suffix; i++) {
+    out.push({ type: 'equal', aIdx: n - suffix + i, bIdx: m - suffix + i });
+  }
+
+  return out;
+}
+
+function tokenizeForInlineDiff(str) {
+  if (!str) return [];
+  // Keep Latin/digit words & whitespace runs intact; split CJK/punctuation char-by-char (surrogate safe)
+  const matches = str.match(/[A-Za-z0-9_]+|\s+|[\uD800-\uDBFF][\uDC00-\uDFFF]|./g);
+  return matches || [];
+}
+
+function mergeSegments(segments) {
+  const merged = [];
+  for (const seg of segments) {
+    if (!seg.text) continue;
+    const last = merged[merged.length - 1];
+    if (last && last.type === seg.type) {
+      last.text += seg.text;
+    } else {
+      merged.push({ type: seg.type, text: seg.text });
+    }
+  }
+  return merged;
+}
+
+/**
+ * Word/character-level inline diff for paired changed lines.
+ * Returns `{ left, right, segments }` with merged typed spans.
+ */
+export function computeInlineDiff(strA, strB, options = {}) {
+  const aTokens = tokenizeForInlineDiff(String(strA ?? ''));
+  const bTokens = tokenizeForInlineDiff(String(strB ?? ''));
+
+  const norm = (tok) => {
+    let t = tok;
+    if (options.ignoreWhitespace && /^\s+$/.test(t)) t = ' ';
+    if (options.ignoreCase) t = t.toLowerCase();
+    return t;
+  };
+
+  const seq = myersDiffSequence(aTokens, bTokens, (x, y) => norm(x) === norm(y));
+  const left = [];
+  const right = [];
+  const segments = [];
+
+  for (const step of seq) {
+    if (step.type === 'equal') {
+      left.push({ type: 'equal', text: aTokens[step.aIdx] });
+      right.push({ type: 'equal', text: bTokens[step.bIdx] });
+      segments.push({ type: 'equal', text: bTokens[step.bIdx] });
+    } else if (step.type === 'delete') {
+      left.push({ type: 'delete', text: aTokens[step.aIdx] });
+      segments.push({ type: 'delete', text: aTokens[step.aIdx] });
+    } else {
+      right.push({ type: 'insert', text: bTokens[step.bIdx] });
+      segments.push({ type: 'insert', text: bTokens[step.bIdx] });
+    }
+  }
+
+  return {
+    left: mergeSegments(left),
+    right: mergeSegments(right),
+    segments: mergeSegments(segments),
+  };
+}
+
+/**
+ * Line-by-line Myers diff with paired side-by-side rows and inline word highlights.
+ */
+export function computeLineDiff(textA, textB, options = {}) {
+  const linesA = splitLines(textA);
+  const linesB = splitLines(textB);
+  const normA = linesA.map((l) => normalizeLineForCompare(l, options));
+  const normB = linesB.map((l) => normalizeLineForCompare(l, options));
+
+  const seq = myersDiffSequence(normA, normB, (x, y) => x === y);
+
+  let added = 0;
+  let removed = 0;
+  let unchanged = 0;
+
+  const ops = seq.map((step) => {
+    if (step.type === 'equal') {
+      unchanged++;
+      return {
+        type: 'equal',
+        lineA: step.aIdx + 1,
+        lineB: step.bIdx + 1,
+        textA: linesA[step.aIdx],
+        textB: linesB[step.bIdx],
+        text: linesB[step.bIdx],
+        segments: null,
+      };
+    }
+    if (step.type === 'delete') {
+      removed++;
+      return {
+        type: 'delete',
+        lineA: step.aIdx + 1,
+        lineB: null,
+        textA: linesA[step.aIdx],
+        textB: null,
+        text: linesA[step.aIdx],
+        segments: null,
+      };
+    }
+    added++;
+    return {
+      type: 'insert',
+      lineA: null,
+      lineB: step.bIdx + 1,
+      textA: null,
+      textB: linesB[step.bIdx],
+      text: linesB[step.bIdx],
+      segments: null,
+    };
+  });
+
+  // Pair consecutive delete + insert runs into side-by-side rows with inline diff
+  const rows = [];
+  let idx = 0;
+  while (idx < ops.length) {
+    const op = ops[idx];
+    if (op.type === 'equal') {
+      rows.push({
+        kind: 'equal',
+        left: { lineNo: op.lineA, text: op.textA, segments: null },
+        right: { lineNo: op.lineB, text: op.textB, segments: null },
+      });
+      idx++;
+      continue;
+    }
+
+    const deletes = [];
+    const inserts = [];
+    while (idx < ops.length && ops[idx].type !== 'equal') {
+      if (ops[idx].type === 'delete') deletes.push(ops[idx]);
+      else inserts.push(ops[idx]);
+      idx++;
+    }
+
+    const pairCount = Math.min(deletes.length, inserts.length);
+    for (let p = 0; p < pairCount; p++) {
+      const delOp = deletes[p];
+      const insOp = inserts[p];
+      const inline = computeInlineDiff(delOp.textA, insOp.textB, options);
+      delOp.segments = inline.left;
+      insOp.segments = inline.right;
+      rows.push({
+        kind: 'replace',
+        left: { lineNo: delOp.lineA, text: delOp.textA, segments: inline.left },
+        right: { lineNo: insOp.lineB, text: insOp.textB, segments: inline.right },
+      });
+    }
+
+    for (let d = pairCount; d < deletes.length; d++) {
+      rows.push({
+        kind: 'delete',
+        left: { lineNo: deletes[d].lineA, text: deletes[d].textA, segments: null },
+        right: null,
+      });
+    }
+    for (let ins = pairCount; ins < inserts.length; ins++) {
+      rows.push({
+        kind: 'insert',
+        left: null,
+        right: { lineNo: inserts[ins].lineB, text: inserts[ins].textB, segments: null },
+      });
+    }
+  }
+
+  return {
+    ops,
+    rows,
+    stats: {
+      added,
+      removed,
+      unchanged,
+      totalA: linesA.length,
+      totalB: linesB.length,
+      isIdentical: added === 0 && removed === 0,
+    },
+  };
+}
+
+/**
+ * Formats GNU Unified Diff output with @@ hunk headers and context lines.
+ */
+export function formatUnifiedDiff(textA, textB, options = {}) {
+  const context = Number.isInteger(options.context) && options.context >= 0 ? options.context : 3;
+  const labelA = options.labelA || 'a/原文本.txt';
+  const labelB = options.labelB || 'b/新文本.txt';
+  const { ops, stats } = computeLineDiff(textA, textB, options);
+
+  if (stats.isIdentical) return '';
+
+  // Find indices of changed ops
+  const changedIndices = [];
+  for (let i = 0; i < ops.length; i++) {
+    if (ops[i].type !== 'equal') changedIndices.push(i);
+  }
+
+  // Group into overlapping hunk ranges with context
+  const ranges = [];
+  for (const ci of changedIndices) {
+    const start = Math.max(0, ci - context);
+    const end = Math.min(ops.length - 1, ci + context);
+    const prev = ranges[ranges.length - 1];
+    if (prev && start <= prev.end + 1) {
+      prev.end = Math.max(prev.end, end);
+    } else {
+      ranges.push({ start, end });
+    }
+  }
+
+  const out = [`--- ${labelA}`, `+++ ${labelB}`];
+
+  for (const { start, end } of ranges) {
+    let startA = null;
+    let startB = null;
+    let countA = 0;
+    let countB = 0;
+    const body = [];
+
+    for (let i = start; i <= end; i++) {
+      const op = ops[i];
+      if (op.type === 'equal') {
+        if (startA === null) startA = op.lineA;
+        if (startB === null) startB = op.lineB;
+        countA++;
+        countB++;
+        body.push(` ${op.text}`);
+      } else if (op.type === 'delete') {
+        if (startA === null) startA = op.lineA;
+        countA++;
+        body.push(`-${op.textA}`);
+      } else {
+        if (startB === null) startB = op.lineB;
+        countB++;
+        body.push(`+${op.textB}`);
+      }
+    }
+
+    if (startA === null) {
+      // Pure insertion hunk: find preceding A line number
+      let prevA = 0;
+      for (let i = start - 1; i >= 0; i--) {
+        if (ops[i].lineA !== null) {
+          prevA = ops[i].lineA;
+          break;
+        }
+      }
+      startA = prevA;
+    }
+    if (startB === null) {
+      let prevB = 0;
+      for (let i = start - 1; i >= 0; i--) {
+        if (ops[i].lineB !== null) {
+          prevB = ops[i].lineB;
+          break;
+        }
+      }
+      startB = prevB;
+    }
+
+    out.push(`@@ -${startA},${countA} +${startB},${countB} @@`);
+    out.push(...body);
+  }
+
+  return out.join('\n');
+}
+
+// ==================== 3. Word Count, Text Cleaner & Extractor ====================
+
+const TEXT_ENCODER = new TextEncoder();
+const TEXT_DECODER = new TextDecoder('utf-8', { fatal: true });
+
+export function analyzeTextStats(text) {
+  const src = String(text ?? '');
+  const codePoints = Array.from(src);
+  const totalChars = codePoints.length;
+  const netChars = Array.from(src.replace(/\s+/g, '')).length;
+
+  const cjkMatches = src.match(/[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/g);
+  const cjkChars = cjkMatches ? cjkMatches.length : 0;
+
+  const engMatches = src.match(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g);
+  const englishWords = engMatches ? engMatches.length : 0;
+
+  const normalized = src.replace(/\r\n?/g, '\n');
+  const rawLines = normalized === '' ? [] : normalized.split('\n');
+  const lines = rawLines.length;
+  const nonEmptyLines = rawLines.filter((l) => l.trim().length > 0).length;
+
+  const paragraphs = normalized.trim()
+    ? normalized.split(/\n\s*\n+/).filter((block) => block.trim().length > 0).length
+    : 0;
+
+  const utf8Bytes = TEXT_ENCODER.encode(src).length;
+
+  // Reading speed: ~350 Chinese chars/min, ~220 English words/min
+  const rawMinutes = cjkChars / 350 + englishWords / 220;
+  const readTimeSeconds = rawMinutes === 0 ? 0 : Math.max(1, Math.ceil(rawMinutes * 60));
+
+  let readTimeText;
+  if (readTimeSeconds === 0) {
+    readTimeText = '0 秒';
+  } else if (readTimeSeconds < 60) {
+    readTimeText = `${readTimeSeconds} 秒`;
+  } else {
+    const mins = Math.ceil(readTimeSeconds / 60);
+    readTimeText = `约 ${mins} 分钟`;
+  }
+
+  return {
+    totalChars,
+    netChars,
+    cjkChars,
+    englishWords,
+    lines,
+    nonEmptyLines,
+    paragraphs,
+    utf8Bytes,
+    readTimeSeconds,
+    readTimeText,
+  };
+}
+
+const FULLWIDTH_PUNCT_MAP = new Map([
+  ['\u3000', ' '],
+  ['。', '.'],
+  ['，', ','],
+  ['、', ','],
+  ['；', ';'],
+  ['：', ':'],
+  ['？', '?'],
+  ['！', '!'],
+  ['（', '('],
+  ['）', ')'],
+  ['【', '['],
+  ['】', ']'],
+  ['「', '"'],
+  ['」', '"'],
+  ['“', '"'],
+  ['”', '"'],
+  ['‘', "'"],
+  ['’', "'"],
+  ['《', '<'],
+  ['》', '>'],
+  ['—', '-'],
+  ['～', '~'],
+]);
+
+function toHalfwidthPunctuation(text) {
+  let out = '';
+  for (const ch of text) {
+    const code = ch.charCodeAt(0);
+    if (code >= 0xff01 && code <= 0xff5e) {
+      out += String.fromCharCode(code - 0xfee0);
+    } else if (FULLWIDTH_PUNCT_MAP.has(ch)) {
+      out += FULLWIDTH_PUNCT_MAP.get(ch);
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+const CJK_CLASS =
+  '[\u2E80-\u2EFF\u2F00-\u2FDF\u3040-\u309F\u30A0-\u30FF\u3100-\u312F\u3200-\u32FF\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]';
+const RE_CJK_ANS = new RegExp(`(${CJK_CLASS})([A-Za-z0-9@#\\$%&+=])`, 'g');
+const RE_ANS_CJK = new RegExp(`([A-Za-z0-9%~])(${CJK_CLASS})`, 'g');
+const RE_CJK_OPEN_BRACKET = new RegExp(`(${CJK_CLASS})([(\\[{])([A-Za-z0-9])`, 'g');
+const RE_CLOSE_BRACKET_CJK = new RegExp(`([A-Za-z0-9])([\\])}])(${CJK_CLASS})`, 'g');
+
+/**
+ * Pangu spacing: inserts a single half-width space between CJK and Latin/digit tokens.
+ */
+export function applyPanguSpacing(text) {
+  return String(text ?? '')
+    .replace(/\r\n?/g, '\n')
+    .split('\n')
+    .map((line) =>
+      line
+        .replace(RE_CJK_ANS, '$1 $2')
+        .replace(RE_ANS_CJK, '$1 $2')
+        .replace(RE_CJK_OPEN_BRACKET, '$1 $2$3')
+        .replace(RE_CLOSE_BRACKET_CJK, '$1$2 $3')
+    )
+    .join('\n');
+}
+
+function toTitleCase(text) {
+  return String(text ?? '').replace(/([A-Za-z])([A-Za-z']*)/g, (_, first, rest) => {
+    return first.toUpperCase() + rest.toLowerCase();
+  });
+}
+
+function uniqueOrdered(list) {
+  const seen = new Set();
+  const res = [];
+  for (const item of list) {
+    if (!seen.has(item)) {
+      seen.add(item);
+      res.push(item);
+    }
+  }
+  return res;
+}
+
+/**
+ * Extracts unique URLs, emails, or mobile phone numbers from text preserving order.
+ */
+export function extractEntities(text, kind) {
+  const src = String(text ?? '');
+  if (kind === 'urls') {
+    const raw = src.match(/https?:\/\/[^\s<>"'()，。；：！？】）]+/gi) || [];
+    const cleaned = raw.map((u) => u.replace(/[.,;:!?)\]]+$/, '')).filter(Boolean);
+    return uniqueOrdered(cleaned);
+  }
+  if (kind === 'emails') {
+    const raw = src.match(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g) || [];
+    return uniqueOrdered(raw);
+  }
+  if (kind === 'phones') {
+    const raw =
+      src.match(/(?<!\d)(?:\+?86[-\s]?)?1[3-9]\d(?:[-\s]?\d{4}){2}(?!\d)/g) || [];
+    const cleaned = raw.map((p) => p.trim());
+    return uniqueOrdered(cleaned);
+  }
+  return [];
+}
+
+/**
+ * One-click everyday text cleaning & transformation actions.
+ */
+export function cleanText(text, action) {
+  const src = String(text ?? '').replace(/\r\n?/g, '\n');
+  const lines = src === '' ? [] : src.split('\n');
+
+  switch (action) {
+    case 'remove-empty-lines':
+      return lines.filter((l) => l.trim().length > 0).join('\n');
+
+    case 'dedupe-lines': {
+      const seen = new Set();
+      const out = [];
+      for (const line of lines) {
+        if (!seen.has(line)) {
+          seen.add(line);
+          out.push(line);
+        }
+      }
+      return out.join('\n');
+    }
+
+    case 'trim-lines':
+      return lines.map((l) => l.trim()).join('\n');
+
+    case 'sort-asc':
+      return [...lines].sort((a, b) => a.localeCompare(b, 'zh-CN', { numeric: true })).join('\n');
+
+    case 'sort-desc':
+      return [...lines].sort((a, b) => b.localeCompare(a, 'zh-CN', { numeric: true })).join('\n');
+
+    case 'sort-length':
+      return [...lines]
+        .sort((a, b) => {
+          const diff = Array.from(a).length - Array.from(b).length;
+          return diff !== 0 ? diff : a.localeCompare(b, 'zh-CN');
+        })
+        .join('\n');
+
+    case 'fullwidth-to-halfwidth':
+      return toHalfwidthPunctuation(src);
+
+    case 'pangu-spacing':
+      return applyPanguSpacing(src);
+
+    case 'to-upper':
+      return src.toUpperCase();
+
+    case 'to-lower':
+      return src.toLowerCase();
+
+    case 'to-title':
+      return toTitleCase(src);
+
+    case 'extract-urls':
+      return extractEntities(src, 'urls').join('\n');
+
+    case 'extract-emails':
+      return extractEntities(src, 'emails').join('\n');
+
+    case 'extract-phones':
+      return extractEntities(src, 'phones').join('\n');
+
+    default:
+      return src;
+  }
+}
+
+function escapeRegExp(str) {
+  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/**
+ * Batch find & replace with literal or regular expression mode.
+ */
+export function applyBatchReplace(text, find, replaceStr, options = {}) {
+  const src = String(text ?? '');
+  const query = String(find ?? '');
+  const replacement = String(replaceStr ?? '');
+  if (!query) {
+    return { ok: true, result: src, matchCount: 0, error: null };
+  }
+
+  const flags = `${options.global === false ? '' : 'g'}${options.caseSensitive ? '' : 'i'}${options.multiline ? 'm' : ''}`;
+
+  try {
+    const regex = options.useRegex
+      ? new RegExp(query, flags)
+      : new RegExp(escapeRegExp(query), flags);
+
+    let matchCount = 0;
+    // Count matches safely (handle zero-length matches cleanly)
+    const counterRe = new RegExp(regex.source, regex.flags);
+    let m;
+    while ((m = counterRe.exec(src)) !== null) {
+      matchCount++;
+      if (m[0].length === 0) counterRe.lastIndex++;
+      if (!counterRe.global || matchCount > 200000) break;
+    }
+
+    const result = options.useRegex
+      ? src.replace(regex, replacement)
+      : src.replace(regex, () => replacement);
+
+    return { ok: true, result, matchCount, error: null };
+  } catch (err) {
+    return {
+      ok: false,
+      result: src,
+      matchCount: 0,
+      error: err instanceof Error ? err.message : '正则表达式语法错误',
+    };
+  }
+}
+
+// ==================== 4. JSON / CSV Studio (RFC 4180 Compliant) ====================
+
+export function sortJsonKeys(value) {
+  if (Array.isArray(value)) {
+    return value.map((item) => sortJsonKeys(item));
+  }
+  if (value !== null && typeof value === 'object') {
+    const sorted = {};
+    for (const key of Object.keys(value).sort((a, b) => a.localeCompare(b))) {
+      sorted[key] = sortJsonKeys(value[key]);
+    }
+    return sorted;
+  }
+  return value;
+}
+
+function offsetToLineColumn(text, offset) {
+  const clamped = Math.max(0, Math.min(offset, text.length));
+  let line = 1;
+  let column = 1;
+  for (let i = 0; i < clamped; i++) {
+    if (text[i] === '\n') {
+      line++;
+      column = 1;
+    } else {
+      column++;
+    }
+  }
+  return { line, column };
+}
+
+function buildErrorSnippet(text, line, column) {
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  const rawLine = lines[line - 1] ?? '';
+  const caretPos = Math.max(0, Math.min(column - 1, rawLine.length));
+  const prefix = `${line} | `;
+  return `${prefix}${rawLine}\n${' '.repeat(prefix.length + caretPos)}^`;
+}
+
+function locateJsonError(text, message) {
+  // 1. Check "(line L column C)" (Chrome/V8/Node 20+) or "line L column C" (Firefox)
+  const lineColMatch = /line\s+(\d+)\s+column\s+(\d+)/i.exec(message);
+  if (lineColMatch) {
+    return {
+      line: Number(lineColMatch[1]),
+      column: Number(lineColMatch[2]),
+    };
+  }
+  // 2. Check "position N" (older V8)
+  const posMatch = /position\s+(\d+)/i.exec(message);
+  if (posMatch) {
+    return offsetToLineColumn(text, Number(posMatch[1]));
+  }
+  // 3. Fallback line-by-line scan for unmatched punctuation
+  const lines = text.replace(/\r\n?/g, '\n').split('\n');
+  const fallbackLine = Math.max(1, lines.length);
+  return { line: fallbackLine, column: 1 };
+}
+
+function computeJsonDepth(value, current = 0) {
+  if (value === null || typeof value !== 'object') return current;
+  const children = Array.isArray(value) ? value : Object.values(value);
+  if (children.length === 0) return current + 1;
+  let maxDepth = current + 1;
+  for (const child of children) {
+    const d = computeJsonDepth(child, current + 1);
+    if (d > maxDepth) maxDepth = d;
+  }
+  return maxDepth;
+}
+
+export function formatJson(input, options = {}) {
+  const raw = String(input ?? '').trim();
+  if (!raw) {
+    return { ok: false, error: { message: '输入内容为空', line: 1, column: 1, snippet: '' } };
+  }
+
+  try {
+    let parsed = JSON.parse(raw);
+    if (options.sortKeys) {
+      parsed = sortJsonKeys(parsed);
+    }
+    const indent = options.minify ? 0 : (options.indent ?? 2);
+    const formatted = indent > 0 ? JSON.stringify(parsed, null, indent) : JSON.stringify(parsed);
+
+    const type = Array.isArray(parsed) ? 'array' : parsed === null ? 'null' : typeof parsed;
+    const count = Array.isArray(parsed)
+      ? parsed.length
+      : parsed && typeof parsed === 'object'
+        ? Object.keys(parsed).length
+        : 1;
+
+    return {
+      ok: true,
+      parsed,
+      formatted,
+      stats: {
+        type,
+        count,
+        depth: computeJsonDepth(parsed),
+        bytes: TEXT_ENCODER.encode(formatted).length,
+      },
+      error: null,
+    };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : 'JSON 语法错误';
+    const { line, column } = locateJsonError(raw, message);
+    return {
+      ok: false,
+      parsed: null,
+      formatted: null,
+      stats: null,
+      error: {
+        message,
+        line,
+        column,
+        snippet: buildErrorSnippet(raw, line, column),
+      },
+    };
+  }
+}
+
+function escapeCsvCell(value, delimiter = ',') {
+  const str =
+    value === null || value === undefined
+      ? ''
+      : typeof value === 'object'
+        ? JSON.stringify(value)
+        : String(value);
+
+  const needsQuote =
+    str.includes(delimiter) ||
+    str.includes('"') ||
+    str.includes('\n') ||
+    str.includes('\r');
+
+  if (!needsQuote) return str;
+  return `"${str.replace(/"/g, '""')}"`;
+}
+
+/**
+ * Converts JSON (string or parsed value) into RFC 4180 compliant CSV + table model.
+ */
+export function jsonToCsv(input, options = {}) {
+  const delimiter = options.delimiter || ',';
+  const eol = options.eol || '\r\n';
+
+  let parsed = input;
+  if (typeof input === 'string') {
+    const check = formatJson(input);
+    if (!check.ok) {
+      return { ok: false, error: `JSON 解析失败（第 ${check.error.line} 行 第 ${check.error.column} 列）：${check.error.message}` };
+    }
+    parsed = check.parsed;
+  }
+
+  let list;
+  if (Array.isArray(parsed)) {
+    list = parsed;
+  } else if (parsed && typeof parsed === 'object') {
+    list = [parsed];
+  } else {
+    return { ok: false, error: 'JSON 根节点需为对象数组（如 [{...}, {...}]）或单个对象' };
+  }
+
+  if (list.length === 0) {
+    return { ok: true, csv: '', headers: [], rows: [], rowCount: 0, colCount: 0, error: null };
+  }
+
+  // Handle array of arrays vs array of objects/primitives
+  const allObjects = list.every((item) => item !== null && typeof item === 'object' && !Array.isArray(item));
+  const allArrays = list.every((item) => Array.isArray(item));
+
+  let headers = [];
+  let rows = [];
+
+  if (allObjects) {
+    const headerSet = new Set();
+    for (const item of list) {
+      for (const key of Object.keys(item)) {
+        if (!headerSet.has(key)) {
+          headerSet.add(key);
+          headers.push(key);
+        }
+      }
+    }
+    rows = list.map((item) =>
+      headers.map((h) => {
+        const val = item[h];
+        if (val === null || val === undefined) return '';
+        if (typeof val === 'object') return JSON.stringify(val);
+        return String(val);
+      })
+    );
+  } else if (allArrays) {
+    const maxCols = list.reduce((acc, row) => Math.max(acc, row.length), 0);
+    headers = Array.from({ length: maxCols }, (_, i) => `col_${i + 1}`);
+    rows = list.map((row) =>
+      headers.map((_, i) => {
+        const val = row[i];
+        if (val === null || val === undefined) return '';
+        if (typeof val === 'object') return JSON.stringify(val);
+        return String(val);
+      })
+    );
+  } else {
+    headers = ['value'];
+    rows = list.map((val) => [
+      val === null || val === undefined ? '' : typeof val === 'object' ? JSON.stringify(val) : String(val),
+    ]);
+  }
+
+  const lines = [
+    headers.map((h) => escapeCsvCell(h, delimiter)).join(delimiter),
+    ...rows.map((row) => row.map((cell) => escapeCsvCell(cell, delimiter)).join(delimiter)),
+  ];
+
+  return {
+    ok: true,
+    csv: lines.join(eol),
+    headers,
+    rows,
+    rowCount: rows.length,
+    colCount: headers.length,
+    error: null,
+  };
+}
+
+function inferCsvScalar(raw) {
+  if (raw === '') return '';
+  if (raw === 'true') return true;
+  if (raw === 'false') return false;
+  if (raw === 'null') return null;
+  if (/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(raw)) {
+    const num = Number(raw);
+    if (Number.isSafeInteger(num) || !Number.isNaN(num)) return num;
+  }
+  return raw;
+}
+
+/**
+ * Full RFC 4180 state-machine CSV parser supporting quoted commas, doubled quotes, and embedded newlines.
+ */
+export function parseCsvRecords(csvText, delimiter = ',') {
+  const src = String(csvText ?? '').replace(/^\uFEFF/, '');
+  if (src.trim() === '') return { ok: true, records: [], error: null };
+
+  const records = [];
+  let row = [];
+  let field = '';
+  let inQuotes = false;
+  let fieldStart = true;
+
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+
+    if (inQuotes) {
+      if (ch === '"') {
+        if (src[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+      continue;
+    }
+
+    if (fieldStart && ch === '"') {
+      inQuotes = true;
+      fieldStart = false;
+      continue;
+    }
+
+    if (ch === delimiter) {
+      row.push(field);
+      field = '';
+      fieldStart = true;
+      continue;
+    }
+
+    if (ch === '\r') {
+      if (src[i + 1] === '\n') i++;
+      row.push(field);
+      records.push(row);
+      row = [];
+      field = '';
+      fieldStart = true;
+      continue;
+    }
+
+    if (ch === '\n') {
+      row.push(field);
+      records.push(row);
+      row = [];
+      field = '';
+      fieldStart = true;
+      continue;
+    }
+
+    field += ch;
+    fieldStart = false;
+  }
+
+  if (inQuotes) {
+    return { ok: false, records: [], error: 'CSV 引号未闭合：检测到未配对的双引号 (")' };
+  }
+
+  // Push trailing row if non-empty or if line ended with a delimiter
+  if (field !== '' || row.length > 0) {
+    row.push(field);
+    records.push(row);
+  }
+
+  // Filter out pure trailing blank lines
+  while (records.length > 0 && records[records.length - 1].every((c) => c === '')) {
+    records.pop();
+  }
+
+  return { ok: true, records, error: null };
+}
+
+export function csvToJson(csvText, options = {}) {
+  const delimiter = options.delimiter || ',';
+  const inferTypes = Boolean(options.inferTypes);
+  const indent = options.indent ?? 2;
+
+  const parsed = parseCsvRecords(csvText, delimiter);
+  if (!parsed.ok) {
+    return { ok: false, data: null, json: '', headers: [], rows: [], rowCount: 0, colCount: 0, error: parsed.error };
+  }
+
+  const { records } = parsed;
+  if (records.length === 0) {
+    return { ok: true, data: [], json: '[]', headers: [], rows: [], rowCount: 0, colCount: 0, error: null };
+  }
+
+  const rawHeaders = records[0];
+  const seen = new Map();
+  const headers = rawHeaders.map((h, i) => {
+    const base = h.trim() || `col_${i + 1}`;
+    const count = seen.get(base) || 0;
+    seen.set(base, count + 1);
+    return count === 0 ? base : `${base}_${count + 1}`;
+  });
+
+  const bodyRecords = records.slice(1);
+  const rows = bodyRecords.map((rec) => headers.map((_, colIdx) => rec[colIdx] ?? ''));
+  const data = rows.map((row) => {
+    const obj = {};
+    for (let i = 0; i < headers.length; i++) {
+      obj[headers[i]] = inferTypes ? inferCsvScalar(row[i]) : row[i];
+    }
+    return obj;
+  });
+
+  return {
+    ok: true,
+    data,
+    json: JSON.stringify(data, null, indent),
+    headers,
+    rows,
+    rowCount: rows.length,
+    colCount: headers.length,
+    error: null,
+  };
+}
+
+export function addUtf8Bom(text) {
+  const str = String(text ?? '');
+  return str.startsWith('\uFEFF') ? str : `\uFEFF${str}`;
+}
+
+// ==================== 5. Encode / Decode, Timestamp & Pure-JS SHA-256 ====================
+
+const B64_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+
+export function encodeBase64Utf8(input) {
+  const bytes = TEXT_ENCODER.encode(String(input ?? ''));
+  let out = '';
+  for (let i = 0; i < bytes.length; i += 3) {
+    const b0 = bytes[i];
+    const has1 = i + 1 < bytes.length;
+    const has2 = i + 2 < bytes.length;
+    const b1 = has1 ? bytes[i + 1] : 0;
+    const b2 = has2 ? bytes[i + 2] : 0;
+    const triplet = (b0 << 16) | (b1 << 8) | b2;
+    out += B64_ALPHABET[(triplet >> 18) & 63];
+    out += B64_ALPHABET[(triplet >> 12) & 63];
+    out += has1 ? B64_ALPHABET[(triplet >> 6) & 63] : '=';
+    out += has2 ? B64_ALPHABET[triplet & 63] : '=';
+  }
+  return out;
+}
+
+const B64_LOOKUP = (() => {
+  const table = new Int16Array(128).fill(-1);
+  for (let i = 0; i < B64_ALPHABET.length; i++) {
+    table[B64_ALPHABET.charCodeAt(i)] = i;
+  }
+  return table;
+})();
+
+export function decodeBase64Utf8(base64Input) {
+  let clean = String(base64Input ?? '').replace(/\s+/g, '');
+  if (clean === '') return '';
+  // Accept URL-safe Base64 variant (- and _) and auto-pad missing '='
+  clean = clean.replace(/-/g, '+').replace(/_/g, '/');
+  const mod = clean.length % 4;
+  if (mod === 1) {
+    throw new Error('Base64 长度无效（不能为 4n+1）');
+  }
+  if (mod > 0) {
+    clean += '='.repeat(4 - mod);
+  }
+
+  const outBytes = [];
+  for (let i = 0; i < clean.length; i += 4) {
+    const c0 = clean.charCodeAt(i);
+    const c1 = clean.charCodeAt(i + 1);
+    const c2 = clean.charCodeAt(i + 2);
+    const c3 = clean.charCodeAt(i + 3);
+
+    const v0 = c0 < 128 ? B64_LOOKUP[c0] : -1;
+    const v1 = c1 < 128 ? B64_LOOKUP[c1] : -1;
+    const pad2 = c2 === 61; // '='
+    const pad3 = c3 === 61;
+    const v2 = pad2 ? 0 : c2 < 128 ? B64_LOOKUP[c2] : -1;
+    const v3 = pad3 ? 0 : c3 < 128 ? B64_LOOKUP[c3] : -1;
+
+    if (v0 < 0 || v1 < 0 || v2 < 0 || v3 < 0 || (pad2 && !pad3)) {
+      throw new Error('包含非法 Base64 字符或错误填充');
+    }
+
+    const triplet = (v0 << 18) | (v1 << 12) | (v2 << 6) | v3;
+    outBytes.push((triplet >> 16) & 255);
+    if (!pad2) outBytes.push((triplet >> 8) & 255);
+    if (!pad3) outBytes.push(triplet & 255);
+  }
+
+  return TEXT_DECODER.decode(new Uint8Array(outBytes));
+}
+
+export function encodeUrlSafe(str) {
+  return encodeURIComponent(String(str ?? ''));
+}
+
+export function decodeUrlSafe(str) {
+  try {
+    return decodeURIComponent(String(str ?? '').replace(/\+/g, '%20'));
+  } catch {
+    throw new Error('URL 编码序列格式有误（包含不完整的 % 转义）');
+  }
+}
+
+export function escapeHtmlEntities(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+const NAMED_ENTITIES = {
+  amp: '&',
+  lt: '<',
+  gt: '>',
+  quot: '"',
+  apos: "'",
+  nbsp: '\u00a0',
+};
+
+export function unescapeHtmlEntities(str) {
+  return String(str ?? '').replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (full, body) => {
+    const lower = body.toLowerCase();
+    if (lower in NAMED_ENTITIES) return NAMED_ENTITIES[lower];
+    if (lower.startsWith('#x')) {
+      const cp = parseInt(lower.slice(2), 16);
+      if (Number.isFinite(cp) && cp >= 0 && cp <= 0x10ffff) {
+        return String.fromCodePoint(cp);
+      }
+    } else if (lower.startsWith('#')) {
+      const cp = parseInt(lower.slice(1), 10);
+      if (Number.isFinite(cp) && cp >= 0 && cp <= 0x10ffff) {
+        return String.fromCodePoint(cp);
+      }
+    }
+    return full;
+  });
+}
+
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function pad3(n) {
+  return String(n).padStart(3, '0');
+}
+
+const WEEKDAYS_ZH = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+
+function formatRelativeTime(targetMs, nowMs) {
+  const diffSec = Math.round((targetMs - nowMs) / 1000);
+  const abs = Math.abs(diffSec);
+  if (abs < 5) return '刚刚';
+  const suffix = diffSec >= 0 ? '后' : '前';
+  if (abs < 60) return `${abs} 秒${suffix}`;
+  if (abs < 3600) return `${Math.round(abs / 60)} 分钟${suffix}`;
+  if (abs < 86400) return `${Math.round(abs / 3600)} 小时${suffix}`;
+  if (abs < 86400 * 365) return `${Math.round(abs / 86400)} 天${suffix}`;
+  return `${(abs / (86400 * 365)).toFixed(1)} 年${suffix}`;
+}
+
+export function formatTimestampInfo(ms, detectedUnit = 'ms', nowMs = Date.now()) {
+  const d = new Date(ms);
+  if (Number.isNaN(d.getTime())) {
+    return { ok: false, error: '时间戳超出有效日期范围' };
+  }
+
+  const offsetMin = -d.getTimezoneOffset();
+  const sign = offsetMin >= 0 ? '+' : '-';
+  const absOff = Math.abs(offsetMin);
+  const tzOffset = `UTC${sign}${pad2(Math.floor(absOff / 60))}:${pad2(absOff % 60)}`;
+
+  const localDate = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const localTime = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
+  const localDatetimeInput = `${localDate}T${localTime}`;
+  const localFormatted = `${localDate} ${localTime}.${pad3(d.getMilliseconds())} (${tzOffset})`;
+
+  return {
+    ok: true,
+    ms: d.getTime(),
+    seconds: Math.floor(d.getTime() / 1000),
+    isoUtc: d.toISOString(),
+    utcString: d.toUTCString(),
+    localDate,
+    localTime,
+    localDatetimeInput,
+    localFormatted,
+    tzOffset,
+    weekday: WEEKDAYS_ZH[d.getDay()],
+    relative: formatRelativeTime(d.getTime(), nowMs),
+    detectedUnit,
+    error: null,
+  };
+}
+
+/**
+ * Parses Unix timestamp (s/ms/us/ns) or ISO/local date strings into structured time info.
+ */
+export function parseTimestamp(input, options = {}) {
+  const nowMs = options.nowMs ?? Date.now();
+  const forceUnit = options.unit || 'auto';
+  const raw = String(input ?? '').trim();
+
+  if (!raw) {
+    return { ok: false, error: '请输入 Unix 时间戳或日期时间字符串' };
+  }
+
+  if (raw.toLowerCase() === 'now') {
+    return formatTimestampInfo(nowMs, 'ms', nowMs);
+  }
+
+  // Pure numeric timestamp (integer or float, optional leading minus)
+  if (/^-?\d+(?:\.\d+)?$/.test(raw)) {
+    const num = Number(raw);
+    if (!Number.isFinite(num)) {
+      return { ok: false, error: '无效的数字时间戳' };
+    }
+
+    if (forceUnit === 's') {
+      return formatTimestampInfo(Math.round(num * 1000), 's', nowMs);
+    }
+    if (forceUnit === 'ms') {
+      return formatTimestampInfo(Math.round(num), 'ms', nowMs);
+    }
+
+    const abs = Math.abs(num);
+    if (abs >= 1e17) {
+      return formatTimestampInfo(Math.round(num / 1e6), 'ns', nowMs);
+    }
+    if (abs >= 1e14) {
+      return formatTimestampInfo(Math.round(num / 1e3), 'us', nowMs);
+    }
+    if (abs >= 1e11) {
+      return formatTimestampInfo(Math.round(num), 'ms', nowMs);
+    }
+    return formatTimestampInfo(Math.round(num * 1000), 's', nowMs);
+  }
+
+  // Support "YYYY-MM-DD HH:mm:ss" and "YYYY/MM/DD HH:mm:ss" as local time cleanly
+  const localMatch = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:\.(\d{1,3}))?)?)?$/.exec(
+    raw
+  );
+  if (localMatch) {
+    const year = Number(localMatch[1]);
+    const month = Number(localMatch[2]) - 1;
+    const day = Number(localMatch[3]);
+    const hour = Number(localMatch[4] || 0);
+    const minute = Number(localMatch[5] || 0);
+    const second = Number(localMatch[6] || 0);
+    const milli = Number((localMatch[7] || '0').padEnd(3, '0'));
+    const d = new Date(year, month, day, hour, minute, second, milli);
+    if (
+      d.getFullYear() === year &&
+      d.getMonth() === month &&
+      d.getDate() === day
+    ) {
+      return formatTimestampInfo(d.getTime(), 'date', nowMs);
+    }
+    return { ok: false, error: '日期数值超出日历范围' };
+  }
+
+  const parsedMs = Date.parse(raw);
+  if (Number.isNaN(parsedMs)) {
+    return { ok: false, error: '无法识别该时间格式，支持时间戳或 YYYY-MM-DD HH:mm:ss / ISO-8601' };
+  }
+
+  return formatTimestampInfo(parsedMs, 'date', nowMs);
+}
+
+// ==================== Pure-JS FIPS 180-4 SHA-256 Fallback ====================
+
+const SHA256_K = new Uint32Array([
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+]);
+
+function rotr32(x, n) {
+  return (x >>> n) | (x << (32 - n));
+}
+
+/**
+ * Pure-JS FIPS 180-4 SHA-256 over UTF-8 string, returning 64-char lowercase hex.
+ */
+export function sha256Hex(input) {
+  const bytes = TEXT_ENCODER.encode(String(input ?? ''));
+  const bitLenHi = Math.floor((bytes.length * 8) / 0x100000000);
+  const bitLenLo = (bytes.length * 8) >>> 0;
+
+  const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
+  const buf = new Uint8Array(paddedLen);
+  buf.set(bytes);
+  buf[bytes.length] = 0x80;
+
+  const view = new DataView(buf.buffer);
+  view.setUint32(paddedLen - 8, bitLenHi, false);
+  view.setUint32(paddedLen - 4, bitLenLo, false);
+
+  let h0 = 0x6a09e667;
+  let h1 = 0xbb67ae85;
+  let h2 = 0x3c6ef372;
+  let h3 = 0xa54ff53a;
+  let h4 = 0x510e527f;
+  let h5 = 0x9b05688c;
+  let h6 = 0x1f83d9ab;
+  let h7 = 0x5be0cd19;
+
+  const w = new Uint32Array(64);
+
+  for (let offset = 0; offset < paddedLen; offset += 64) {
+    for (let i = 0; i < 16; i++) {
+      w[i] = view.getUint32(offset + i * 4, false);
+    }
+    for (let i = 16; i < 64; i++) {
+      const s0 = rotr32(w[i - 15], 7) ^ rotr32(w[i - 15], 18) ^ (w[i - 15] >>> 3);
+      const s1 = rotr32(w[i - 2], 17) ^ rotr32(w[i - 2], 19) ^ (w[i - 2] >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
+    }
+
+    let a = h0;
+    let b = h1;
+    let c = h2;
+    let d = h3;
+    let e = h4;
+    let f = h5;
+    let g = h6;
+    let h = h7;
+
+    for (let i = 0; i < 64; i++) {
+      const S1 = rotr32(e, 6) ^ rotr32(e, 11) ^ rotr32(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const temp1 = (h + S1 + ch + SHA256_K[i] + w[i]) >>> 0;
+      const S0 = rotr32(a, 2) ^ rotr32(a, 13) ^ rotr32(a, 22);
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const temp2 = (S0 + maj) >>> 0;
+
+      h = g;
+      g = f;
+      f = e;
+      e = (d + temp1) >>> 0;
+      d = c;
+      c = b;
+      b = a;
+      a = (temp1 + temp2) >>> 0;
+    }
+
+    h0 = (h0 + a) >>> 0;
+    h1 = (h1 + b) >>> 0;
+    h2 = (h2 + c) >>> 0;
+    h3 = (h3 + d) >>> 0;
+    h4 = (h4 + e) >>> 0;
+    h5 = (h5 + f) >>> 0;
+    h6 = (h6 + g) >>> 0;
+    h7 = (h7 + h) >>> 0;
+  }
+
+  return [h0, h1, h2, h3, h4, h5, h6, h7]
+    .map((v) => v.toString(16).padStart(8, '0'))
+    .join('');
+}
+
+function bufferToHex(arrayBuffer) {
+  const bytes = new Uint8Array(arrayBuffer);
+  let hex = '';
+  for (let i = 0; i < bytes.length; i++) {
+    hex += bytes[i].toString(16).padStart(2, '0');
+  }
+  return hex;
+}
+
+/**
+ * Computes SHA-256, SHA-1, and SHA-512 using native Web Crypto API,
+ * falling back to pure-JS SHA-256 when crypto.subtle is unavailable (e.g. non-HTTPS context).
+ */
+export async function computeHashes(input) {
+  const src = String(input ?? '');
+  const subtle = globalThis.crypto && globalThis.crypto.subtle;
+
+  if (subtle && typeof subtle.digest === 'function') {
+    const bytes = TEXT_ENCODER.encode(src);
+    const [b256, b1, b512] = await Promise.all([
+      subtle.digest('SHA-256', bytes),
+      subtle.digest('SHA-1', bytes),
+      subtle.digest('SHA-512', bytes),
+    ]);
+    return {
+      engine: 'Web Crypto API',
+      sha256: bufferToHex(b256),
+      sha1: bufferToHex(b1),
+      sha512: bufferToHex(b512),
+    };
+  }
+
+  return {
+    engine: '纯 JS 离线引擎',
+    sha256: sha256Hex(src),
+    sha1: null,
+    sha512: null,
+  };
+}

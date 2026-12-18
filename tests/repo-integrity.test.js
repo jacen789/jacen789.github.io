@@ -181,7 +181,7 @@ test('every production ES module across all apps imports cleanly in Node', async
   }
 });
 
-test('root portal integrates Goldhand & Star Core modules and links to all 12 standalone studio surfaces (8 games + 4 tools)', () => {
+test('root portal integrates Goldhand & Star Core modules and links to all 24 standalone studio surfaces (16 games + 8 tools)', () => {
   const portalSrc = fs.readFileSync(path.join(REPO_ROOT, 'js', 'portal.js'), 'utf8');
   assert.ok(portalSrc.includes('../games/star-core-arena/js/core/config.js'));
   assert.ok(portalSrc.includes('../games/goldhand/js/hands.js'));
@@ -192,19 +192,38 @@ test('root portal integrates Goldhand & Star Core modules and links to all 12 st
     'games/goldhand/?mode=daily',
     'games/dice-forge/',
     'games/dice-forge/?mode=daily',
+    'games/lucky-vault/',
+    'games/lucky-vault/?mode=daily',
     'games/orbit-metro/',
     'games/orbit-metro/?mode=daily',
-    'games/orbit-survivor/',
+    'games/tactical-breach/',
+    'games/tactical-breach/?mode=daily',
+    'games/hexa-isle/',
+    'games/hexa-isle/?mode=daily',
+    'games/tile-zen/',
+    'games/tile-zen/?mode=daily',
+    'games/star-match/',
+    'games/star-match/?mode=daily',
+    'games/fusion-2048/',
+    'games/fusion-2048/?mode=daily',
+    'games/sweep-zero/',
+    'games/sweep-zero/?mode=daily',
     'games/core-stack/',
     'games/core-stack/?mode=daily',
     'games/planet-merge/',
     'games/planet-merge/?mode=daily',
+    'games/orbit-survivor/',
+    'games/neon-slither/',
     'games/aegis-defense/',
     'games/star-core-arena/',
-    'camera-pwa/',
-    'pixel-lab/',
-    'chroma-lab/',
+    'pdf-forge/',
+    'text-forge/',
+    'unit-calc/',
+    'pass-vault/',
     'qr-studio/',
+    'pixel-lab/',
+    'camera-pwa/',
+    'chroma-lab/',
   ];
   for (const route of expectedRoutes) {
     assert.ok(indexHtml.includes(route), `index.html missing studio link: ${route}`);
@@ -213,7 +232,7 @@ test('root portal integrates Goldhand & Star Core modules and links to all 12 st
 
 test('all service workers declare CACHE_PREFIX, avoid unscoped caches.match, and precache 100% of app assets', () => {
   const swPaths = walkFiles(REPO_ROOT).filter((f) => path.basename(f) === 'sw.js');
-  assert.ok(swPaths.length >= 12, `Expected at least 12 service workers (8 games + 4 tools), found ${swPaths.length}`);
+  assert.ok(swPaths.length >= 24, `Expected at least 24 service workers (16 games + 8 tools), found ${swPaths.length}`);
 
   const precacheExts = new Set(['.html', '.webmanifest', '.css', '.js', '.png', '.webp', '.svg']);
   for (const swAbs of swPaths) {

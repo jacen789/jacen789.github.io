@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#0b0f17" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>深空扫雷 · SWEEP ZERO</title>
+  <meta name="description" content="零瞎猜的现代战术扫雷。首击必开 3×3 安全区、一键连锁展开、逻辑推导与联立差集解析、1 次能量护盾与每日挑战，打开即玩。" />
+  <link rel="icon" href="./icons/icon.svg?v=1" type="image/svg+xml" />
+  <link rel="manifest" href="./manifest.webmanifest?v=1" />
+  <link rel="stylesheet" href="./css/sweep-zero.css?v=1" />
+</head>
+<body>
+  <div id="sz-app" class="sz-shell">
+    <!-- Top Tactical Command Bar -->
+    <header class="sz-topbar">
+      <div class="sz-top-brand">
+        <a href="../../index.html" class="sz-btn sz-icon-btn" id="sz-back-link" aria-label="返回作品库首页" title="返回作品库首页">←</a>
+        <div class="sz-title-lockup">
+          <h1 class="sz-title">深空扫雷 <span class="sz-title-en" lang="en">SWEEP ZERO</span></h1>
+          <span class="sz-daily-tag" id="sz-daily-tag" hidden>每日挑战</span>
+        </div>
+      </div>
+
+      <nav class="sz-diff-nav" aria-label="选择星域规格与挑战模式">
+        <button type="button" class="sz-diff-btn" data-mode="standard" data-diff="easy" aria-pressed="false">
+          <span class="sz-diff-name">侦察</span>
+          <span class="sz-diff-meta sz-mono">9×9</span>
+        </button>
+        <button type="button" class="sz-diff-btn is-active" data-mode="standard" data-diff="medium" aria-pressed="true">
+          <span class="sz-diff-name">巡航</span>
+          <span class="sz-diff-meta sz-mono">12×12</span>
+        </button>
+        <button type="button" class="sz-diff-btn" data-mode="standard" data-diff="hard" aria-pressed="false">
+          <span class="sz-diff-name">深空</span>
+          <span class="sz-diff-meta sz-mono">16×16</span>
+        </button>
+        <button type="button" class="sz-diff-btn sz-diff-btn--daily" data-mode="daily" data-diff="medium" aria-pressed="false">
+          <span class="sz-diff-name">✦ 每日</span>
+          <span class="sz-diff-meta sz-mono">12×12</span>
+        </button>
+      </nav>
+
+      <div class="sz-top-actions">
+        <button type="button" class="sz-btn sz-icon-btn" id="sz-restart-btn" aria-label="重新开始本局 (R)" title="重新开始 (R)">↻</button>
+        <button type="button" class="sz-btn sz-icon-btn" id="sz-rules-btn" aria-label="查看战术说明与快捷键 (?)" title="战术说明 (?)">?</button>
+        <button type="button" class="sz-btn sz-icon-btn" id="sz-mute-btn" aria-pressed="false" aria-label="开关游戏音效 (M)" title="开关音效 (M)">♪</button>
+      </div>
+    </header>
+
+    <!-- Main Tactical Deck Area -->
+    <main class="sz-main" id="sz-main">
+      <!-- Compact Telemetry HUD -->
+      <div class="sz-telemetry" aria-label="当前星域遥测数据">
+        <div class="sz-stat-pill sz-stat-pill--mines" title="剩余未标记地雷数">
+          <span class="sz-mine-dot" aria-hidden="true"></span>
+          <span class="sz-stat-label">余雷</span>
+          <strong class="sz-mono sz-stat-val" id="sz-mines-val">22</strong>
+        </div>
+
+        <button type="button" class="sz-stat-pill sz-shield-pill is-armed" id="sz-shield-btn" aria-pressed="true" title="开关 1 次能量护盾（关闭后解锁纯粹专家纪录）">
+          <span class="sz-shield-icon" aria-hidden="true">◈</span>
+          <span class="sz-shield-text" id="sz-shield-text">护盾 1/1</span>
+        </button>
+
+        <div class="sz-stat-pill sz-stat-pill--progress" title="已清空安全区进度">
+          <span class="sz-stat-label">扫描</span>
+          <strong class="sz-mono sz-stat-val" id="sz-progress-val">0%</strong>
+        </div>
+
+        <div class="sz-stat-pill sz-stat-pill--timer" title="当前耗时与本档最佳纪录">
+          <span class="sz-stat-label">用时</span>
+          <strong class="sz-mono sz-stat-val" id="sz-timer-val">00:00</strong>
+          <span class="sz-best-inline sz-mono" id="sz-best-val">最佳 --:--</span>
+        </div>
+      </div>
+
+      <!-- 1-Line Deterministic Logic Reasoning Banner -->
+      <div class="sz-banner" id="sz-banner" data-tone="idle" role="status" aria-live="polite">
+        <span class="sz-banner-badge" id="sz-banner-badge">雷达待命</span>
+        <span class="sz-banner-text" id="sz-banner-text">首击必开 3×3 安全区 · 左键排雷 · 右键插旗 · 点击已满足数字一键连锁展开</span>
+      </div>
+
+      <!-- Orbital Titanium Board Viewport -->
+      <div class="sz-stage" id="sz-stage">
+        <div class="sz-deck-frame" id="sz-deck-frame">
+          <div class="sz-progress-track" aria-hidden="true">
+            <div class="sz-progress-fill" id="sz-progress-fill"></div>
+          </div>
+          <div class="sz-board" id="sz-board" role="grid" aria-label="深空扫雷战术星域甲板"></div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Bottom Ergonomic Action Dock (Desktop & 1-Finger Mobile) -->
+    <footer class="sz-dock" aria-label="排雷与逻辑辅助控制栏">
+      <div class="sz-tool-switch" role="group" aria-label="点按操作模式切换 (F)">
+        <button type="button" class="sz-tool-btn is-active" id="sz-mode-reveal" aria-pressed="true">
+          <span class="sz-tool-icon" aria-hidden="true">⌖</span>
+          <span>排雷探测</span>
+        </button>
+        <button type="button" class="sz-tool-btn" id="sz-mode-flag" aria-pressed="false">
+          <span class="sz-tool-icon" aria-hidden="true">⚑</span>
+          <span>插旗标记</span>
+          <kbd class="sz-kbd">F</kbd>
+        </button>
+      </div>
+
+      <button type="button" class="sz-action-btn sz-hint-btn" id="sz-hint-btn" title="运行纯确定性逻辑推导，定位必然安全格或必雷格 (H)">
+        <span class="sz-hint-glyph" aria-hidden="true">✦</span>
+        <span>安全提示</span>
+        <kbd class="sz-kbd">H</kbd>
+      </button>
+
+      <button type="button" class="sz-career-pill" id="sz-career-btn" title="查看个人排雷生涯与规则说明">
+        <span class="sz-career-dot" aria-hidden="true"></span>
+        <span id="sz-career-summary" class="sz-mono">胜 0 · 连胜 0</span>
+      </button>
+    </footer>
+  </div>
+
+  <!-- Native Rules & Tactical Manual Modal Dialog -->
+  <dialog id="sz-rules-dialog" class="sz-dialog" closedby="any" aria-labelledby="sz-rules-title">
+    <div class="sz-dialog-card">
+      <div class="sz-dialog-hero">
+        <img src="./cover.webp" alt="深空扫雷 SWEEP ZERO 装甲甲板与雷达扫描封面" class="sz-dialog-cover" width="640" height="360" />
+        <div class="sz-dialog-scrim" aria-hidden="true"></div>
+        <div class="sz-dialog-hero-head">
+          <div>
+            <span class="sz-eyebrow">TACTICAL BRIEFING · 零瞎猜扫雷手册</span>
+            <h2 id="sz-rules-title">深空扫雷 · SWEEP ZERO</h2>
+          </div>
+          <form method="dialog">
+            <button type="submit" class="sz-btn sz-icon-btn sz-dialog-close" aria-label="关闭战术手册">×</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="sz-dialog-body">
+        <div class="sz-rules-grid">
+          <section class="sz-rule-card">
+            <h3>告别瞎猜 · 三大现代改良</h3>
+            <ul>
+              <li><strong>首击 3×3 安全区：</strong>地雷在首次点击后才动态生成，起手点与周边九宫格 100% 无雷，开局即刻展开大片星域。</li>
+              <li><strong>纯确定性逻辑提示 (<kbd>H</kbd>)：</strong>求解器自动解析单格约束与 1-2-1 等联立差集推导，高亮锁定 100% 必然安全格或必雷格，并在横幅中说明推导理由。</li>
+              <li><strong>1 次能量护盾：</strong>开启时可抵挡 1 次误触并自动标雷，避免五分钟长局功亏一篑；开局前关闭护盾通关可点亮「纯粹专家纪录」。</li>
+            </ul>
+          </section>
+
+          <section class="sz-rule-card">
+            <h3>极速手感与快捷操作</h3>
+            <ul>
+              <li><strong>一键连锁展开：</strong>点击已揭开且周围标旗数等于数字的格子，瞬间涟漪展开周边所有余格。</li>
+              <li><strong>快速自动插旗：</strong>双击或 <kbd>Shift</kbd>+点击数字格（或右键点击数字格），当周边剩余未开格数恰等于未标雷数时一键标旗。</li>
+              <li><strong>单手移动端适配：</strong>底部随时切换「排雷 / 插旗」模式，也支持在未开格上长按快速插旗。</li>
+            </ul>
+
+            <div class="sz-kbd-strip" aria-label="桌面键盘快捷键">
+              <span><kbd>F</kbd> 切换插旗</span>
+              <span><kbd>H</kbd> 逻辑推导提示</span>
+              <span><kbd>R</kbd> 重新开局</span>
+              <span><kbd>M</kbd> 静音开关</span>
+              <span><kbd>↑↓←→</kbd> 移动光标</span>
+            </div>
+          </section>
+        </div>
+
+        <div class="sz-records-strip" id="sz-rules-records" aria-label="本地最佳纪录汇总"></div>
+
+        <form method="dialog" class="sz-dialog-footer">
+          <button type="submit" class="sz-primary-btn">返回甲板继续排雷</button>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Mission Debrief (Victory / Defeat) Modal Dialog -->
+  <dialog id="sz-summary-dialog" class="sz-dialog" closedby="any" aria-labelledby="sz-summary-title">
+    <div class="sz-dialog-card sz-summary-card">
+      <div class="sz-summary-head">
+        <div>
+          <span class="sz-eyebrow" id="sz-summary-eyebrow">MISSION COMPLETE · 星域清空</span>
+          <h2 id="sz-summary-title">排雷完成</h2>
+        </div>
+        <form method="dialog">
+          <button type="submit" class="sz-btn sz-icon-btn sz-dialog-close" aria-label="关闭结报查看甲板">×</button>
+        </form>
+      </div>
+
+      <div class="sz-badge-row" id="sz-summary-badges"></div>
+      <p class="sz-summary-note" id="sz-summary-note"></p>
+      <div class="sz-summary-grid" id="sz-summary-grid"></div>
+
+      <div class="sz-summary-actions">
+        <button type="button" class="sz-primary-btn" id="sz-summary-retry-btn">再来一局 (R)</button>
+        <button type="button" class="sz-secondary-btn" id="sz-summary-next-btn">挑战每日星域</button>
+        <form method="dialog">
+          <button type="submit" class="sz-ghost-btn">查看终盘甲板</button>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="./js/app.js?v=1"></script>
+</body>
+</html>

@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#0b0f17" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>星脉巨蛇 · NEON SLITHER</title>
+  <meta name="description" content="零延迟 60fps 圆形星脉竞技场吞噬巨蛇。单手顺滑转向与超频冲刺截杀 14 条智能机甲宿敌，享受磁吸光球暴食与 1.5 秒击杀相位护盾，冲击前 5 榜首黄金王冠。" />
+  <link rel="icon" href="./icons/icon.svg?v=1" type="image/svg+xml" />
+  <link rel="manifest" href="./manifest.webmanifest?v=1" />
+  <link rel="stylesheet" href="./css/neon-slither.css?v=1" />
+</head>
+<body>
+  <main id="ns-app" aria-label="星脉巨蛇竞技场游戏界面">
+    <canvas id="ns-canvas" aria-label="星脉巨蛇圆形六边形星脉竞技场画布"></canvas>
+
+    <!-- 实时竞技场悬浮 HUD -->
+    <header class="ns-hud" id="ns-hud" hidden>
+      <div class="ns-hud-left">
+        <div class="ns-hud-top-row">
+          <a href="../../index.html" class="ns-icon-btn" id="ns-back-link" aria-label="返回作品库首页" title="返回作品库首页">←</a>
+          <div class="ns-telemetry" aria-label="当前蛇体数据">
+            <div class="ns-metric">
+              <span class="ns-metric-label">长度</span>
+              <strong class="ns-metric-val ns-metric-val--gold" id="ns-length">45</strong>
+            </div>
+            <span class="ns-metric-sep" aria-hidden="true"></span>
+            <div class="ns-metric">
+              <span class="ns-metric-label">截杀</span>
+              <strong class="ns-metric-val ns-metric-val--cyan" id="ns-kills">0</strong>
+            </div>
+            <span class="ns-metric-sep" aria-hidden="true"></span>
+            <div class="ns-metric">
+              <span class="ns-metric-label">排名</span>
+              <strong class="ns-metric-val" id="ns-rank">#15</strong>
+            </div>
+          </div>
+        </div>
+
+        <div class="ns-status-row">
+          <div class="ns-boost-meter" aria-label="超频冲刺能量储备">
+            <span class="ns-boost-tag" id="ns-boost-tag">超频就绪</span>
+            <div class="ns-boost-track">
+              <div class="ns-boost-fill" id="ns-boost-fill"></div>
+            </div>
+          </div>
+          <span class="ns-shield-pill" id="ns-shield-pill" hidden role="status" aria-live="polite">相位护盾 1.5s</span>
+        </div>
+      </div>
+
+      <div class="ns-hud-right">
+        <div class="ns-action-bar">
+          <button type="button" class="ns-icon-btn" id="ns-rules-btn" aria-label="战术指南" title="战术指南">?</button>
+          <button type="button" class="ns-icon-btn" id="ns-mute-btn" aria-label="音效开关" aria-pressed="false" title="音效开关 (M)">♪</button>
+          <button type="button" class="ns-icon-btn" id="ns-restart-btn" aria-label="瞬开重来" title="瞬开重来 (R)">↻</button>
+          <button type="button" class="ns-icon-btn" id="ns-pause-btn" aria-label="暂停游戏" title="暂停 (P)">Ⅱ</button>
+        </div>
+
+        <aside class="ns-leaderboard" id="ns-leaderboard" aria-label="实时前 5 名竞技场排行榜">
+          <div class="ns-lb-head">
+            <span class="ns-lb-title">星脉前 5 榜</span>
+            <span class="ns-lb-sub" id="ns-lb-count">15 机在场</span>
+          </div>
+          <ol class="ns-lb-list" id="ns-lb-list"></ol>
+        </aside>
+      </div>
+    </header>
+
+    <!-- 触控 / 桌面快捷超频冲刺按钮 -->
+    <div class="ns-boost-dock" id="ns-boost-dock" hidden>
+      <button type="button" class="ns-boost-btn" id="ns-boost-btn" aria-label="按住超频冲刺">
+        <span class="ns-boost-btn-ring" aria-hidden="true"></span>
+        <strong class="ns-boost-btn-main">冲刺</strong>
+        <span class="ns-boost-btn-sub">BOOST</span>
+      </button>
+    </div>
+
+    <!-- 启动与 3 选 1 机甲蛇体选择界面（叠加在实时 AI 竞技场上） -->
+    <section class="ns-title-overlay" id="ns-title-overlay" aria-labelledby="ns-main-title">
+      <div class="ns-title-card">
+        <div class="ns-title-bar">
+          <a href="../../index.html" class="ns-back-pill" aria-label="返回作品库首页">← 返回作品库</a>
+          <div class="ns-title-tools">
+            <button type="button" class="ns-icon-btn" id="ns-title-rules-icon" aria-label="战术指南" title="战术指南">?</button>
+            <button type="button" class="ns-icon-btn" id="ns-title-mute-btn" aria-label="音效开关" aria-pressed="false" title="音效开关 (M)">♪</button>
+          </div>
+        </div>
+
+        <span class="ns-eyebrow">NEON SLITHER · 60FPS ORBITAL ARENA</span>
+        <h1 class="ns-main-title" id="ns-main-title">星脉巨蛇</h1>
+        <p class="ns-pitch">零延迟 60fps 圆形星脉竞技场。单手顺滑引导转向，按住超频冲刺截杀 14 条智能宿敌，磁吸暴食漫天光河，触发 1.5s 击杀相位护盾登顶王冠榜单！</p>
+
+        <div class="ns-section-label">选择初始机甲蛇体（3 选 1）</div>
+        <div class="ns-skin-grid" id="ns-skin-grid" role="radiogroup" aria-label="选择初始机甲蛇体"></div>
+
+        <div class="ns-cta-row">
+          <button type="button" class="ns-primary-btn" id="ns-start-btn">进入星脉竞技场</button>
+          <button type="button" class="ns-secondary-btn" id="ns-title-rules-btn">战术指南</button>
+        </div>
+
+        <p class="ns-controls-hint">桌面：鼠标指针引导 / WASD · 按住左键或空格超频冲刺 · P 暂停 · R 瞬开重来<br />移动：任意处滑动虚拟转盘 · 右手拇指按住冲刺键</p>
+
+        <div class="ns-records-strip" id="ns-title-records" aria-label="生涯最佳战绩"></div>
+      </div>
+    </section>
+
+    <!-- 战术指南弹窗 -->
+    <dialog class="ns-dialog" id="ns-rules-dialog" closedby="any" aria-labelledby="ns-rules-title">
+      <div class="ns-dialog-inner">
+        <div class="ns-dialog-head">
+          <div>
+            <span class="ns-eyebrow">TACTICAL BRIEFING</span>
+            <h1 class="ns-dialog-title" id="ns-rules-title">星脉竞技场战术指南</h1>
+          </div>
+          <button type="button" class="ns-icon-btn ns-dialog-close" id="ns-rules-close-x" aria-label="关闭战术指南">✕</button>
+        </div>
+
+        <div class="ns-rules-list">
+          <div class="ns-rule-item">
+            <strong class="ns-rule-title">1. 单手丝滑操控 &amp; 超频冲刺</strong>
+            <p>桌面端移动鼠标指针或按 <kbd>WASD</kbd> / 方向键平滑转向；按住<strong>鼠标左键</strong>或 <kbd>Space</kbd> 开启超频冲刺。移动端可在画布任意位置滑动唤出浮动虚拟转盘，右手按住右下角<strong>冲刺</strong>键高速切线。</p>
+          </div>
+          <div class="ns-rule-item">
+            <strong class="ns-rule-title">2. 切线截杀 &amp; 漫天光河爆落</strong>
+            <p>用蛇身横向拦截任何宿敌蛇头，宿敌立即爆裂成高价值星脉光河（单次暴食 +10 至 +300 质量）。注意远离外圈冰蓝圆形边界力场，撞墙同样会解体！</p>
+          </div>
+          <div class="ns-rule-item">
+            <strong class="ns-rule-title">3. 磁吸光球 &amp; 1.5s 击杀瞬时相位护盾</strong>
+            <p>蛇口自带充沛磁吸力场自动吸入周围星脉光球；每次成功截杀宿敌立即触发 <strong>1.5 秒金色相位护盾</strong>，让你在光河中安心暴食而不被瞬间反杀。</p>
+          </div>
+          <div class="ns-rule-item">
+            <strong class="ns-rule-title">4. 14 条自治 AI 性格 &amp; 王冠雷达</strong>
+            <p>场内常驻 14 条拾荒者、猎手与闪避者机甲蛇。右上角实时显示前 5 强，#1 巨蛇头顶佩戴黄金王冠并在左下角雷达高亮标注；雷达上的金色脉冲环代表新鲜的巨蛇爆发光河！</p>
+          </div>
+        </div>
+
+        <div class="ns-dialog-actions">
+          <button type="button" class="ns-primary-btn" id="ns-rules-ok-btn" autofocus>明白，投入战斗</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- 暂停弹窗 -->
+    <dialog class="ns-dialog" id="ns-pause-dialog" closedby="any" aria-labelledby="ns-pause-title">
+      <div class="ns-dialog-inner">
+        <div class="ns-dialog-head">
+          <div>
+            <span class="ns-eyebrow">SYSTEM PAUSED</span>
+            <h1 class="ns-dialog-title" id="ns-pause-title">星脉暂停</h1>
+          </div>
+          <button type="button" class="ns-icon-btn ns-dialog-close" id="ns-pause-close-x" aria-label="恢复战斗">✕</button>
+        </div>
+
+        <div class="ns-stat-grid" id="ns-pause-stats"></div>
+
+        <div class="ns-dialog-actions">
+          <button type="button" class="ns-primary-btn" id="ns-resume-btn" autofocus>继续竞技 (P)</button>
+          <button type="button" class="ns-secondary-btn" id="ns-pause-restart-btn">瞬开重来 (R)</button>
+          <button type="button" class="ns-ghost-btn" id="ns-pause-title-btn">更换机甲蛇体</button>
+        </div>
+      </div>
+    </dialog>
+
+    <!-- 战局结算弹窗 -->
+    <dialog class="ns-dialog" id="ns-summary-dialog" closedby="any" aria-labelledby="ns-summary-title">
+      <div class="ns-dialog-inner">
+        <div class="ns-dialog-head">
+          <div>
+            <span class="ns-eyebrow" id="ns-summary-eyebrow">ARENA DEBRIEF</span>
+            <h1 class="ns-dialog-title" id="ns-summary-title">星脉战报结算</h1>
+          </div>
+          <button type="button" class="ns-icon-btn ns-dialog-close" id="ns-summary-close-x" aria-label="关闭战报">✕</button>
+        </div>
+
+        <p class="ns-summary-cause" id="ns-summary-cause"></p>
+        <div class="ns-newbest-pill" id="ns-summary-newbest" hidden>★ 刷新生涯星脉纪录</div>
+        <div class="ns-stat-grid" id="ns-summary-stats"></div>
+
+        <div class="ns-dialog-actions">
+          <button type="button" class="ns-primary-btn" id="ns-retry-btn" autofocus>零等待瞬开重来 (R)</button>
+          <button type="button" class="ns-secondary-btn" id="ns-summary-title-btn">更换机甲蛇体</button>
+        </div>
+      </div>
+    </dialog>
+  </main>
+
+  <script type="module" src="./js/app.js?v=1"></script>
+</body>
+</html>

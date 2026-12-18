@@ -1,0 +1,19 @@
+{
+  "name": "星脉巨蛇 · NEON SLITHER",
+  "short_name": "星脉巨蛇",
+  "description": "零延迟 60fps 圆形星脉竞技场吞噬巨蛇。单手顺滑转向与超频冲刺截杀 14 条智能机甲宿敌，磁吸暴食漫天星核光河，登顶王冠榜单。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0f17",
+  "theme_color": "#0b0f17",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

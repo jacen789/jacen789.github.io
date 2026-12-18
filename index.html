@@ -4,11 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b0d10">
-  <title>jacen789 · 8 款独立游戏与 4 款离线工具</title>
-  <meta name="description" content="8 款不同类型零构建独立网页游戏（千番金筹、骰刃地牢、星轨地铁、星环幸存者、星铸方块、合星物语、机甲防线、星核竞技场）与 4 款离线工具（实景相机、光影工坊、色域工坊、星码工坊）。纯前端直出，点开即用。">
-  <link rel="icon" href="./icons/icon.svg?v=20">
-  <link rel="manifest" href="./manifest.webmanifest?v=20">
-  <link rel="stylesheet" href="./css/portal.css?v=20">
+  <title>jacen789 · 16 款独立游戏与 8 款实用工具</title>
+  <meta name="description" content="16 款不同类型零构建独立网页游戏与 8 款纯本地离线实用工具，打开浏览器即用、无需下载安装。">
+  <link rel="icon" href="./icons/icon.svg?v=21">
+  <link rel="manifest" href="./manifest.webmanifest?v=21">
+  <link rel="stylesheet" href="./css/portal.css?v=21">
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -26,7 +26,7 @@
 
   <header class="top-bar">
     <div class="wrap bar">
-      <a class="brand" href="./"><img src="./icons/icon.svg?v=20" width="30" height="30" alt="">jacen789</a>
+      <a class="brand" href="./"><img src="./icons/icon.svg?v=21" width="30" height="30" alt="">jacen789</a>
       <nav aria-label="作品分类">
         <a href="#all" aria-current="page"><svg><use href="#home"/></svg>全部</a>
         <a href="#games"><svg><use href="#game"/></svg>游戏</a>
@@ -44,10 +44,10 @@
     <section class="intro-bar" aria-label="作品库导览">
       <div>
         <h1 id="heading">全部作品</h1>
-        <p class="intro-note">8 款独立游戏与 4 款离线工具，各自独立成页、互不嵌套，打开浏览器即用。</p>
+        <p class="intro-note">16 款不同类型独立游戏与 8 款纯本地离线实用工具，各自独立成页、无需下载安装。</p>
       </div>
       <div class="intro-meta">
-        <span id="count" aria-live="polite">12</span>
+        <span id="count" aria-live="polite">24</span>
         <div class="views" role="group" aria-label="排列方式">
           <button type="button" aria-pressed="true" aria-label="网格视图"><svg><use href="#boxes"/></svg></button>
           <button type="button" aria-pressed="false" aria-label="列表视图"><svg><use href="#list"/></svg></button>
@@ -58,7 +58,7 @@
     <section class="group" id="group-games" aria-labelledby="games-heading">
       <div class="group-head">
         <h2 id="games-heading"><svg><use href="#game"/></svg>独立游戏</h2>
-        <span class="group-count" id="games-count">08</span>
+        <span class="group-count" id="games-count">16</span>
       </div>
       <div class="works" id="games-grid">
         <article class="card" data-type="games" data-id="goldhand" id="goldhand">
@@ -97,6 +97,24 @@
           </footer>
         </article>
 
+        <article class="card" data-type="games" data-id="luckyvault" id="lucky-vault">
+          <img class="card-media" src="./games/lucky-vault/cover.webp" width="1280" height="720" alt="" fetchpriority="high">
+          <span class="card-badge">符号构筑</span>
+          <button type="button" class="save" aria-label="收藏金库轮盘" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./games/lucky-vault/">金库轮盘</a></h3>
+            <p class="card-stat" id="stat-luckyvault">24 符文 · 邻格联动 · 10 遗物</p>
+          </header>
+          <p class="card-desc">一键旋转 5×4 黄铜金库，矿工破矿、黑猫饮奶、烈阳倍增连线爆金，爽感拉满。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-luckyvault">旋转金库</span></span>
+            <div class="foot-links">
+              <a class="ghost-btn" href="./games/lucky-vault/?mode=daily">每日</a>
+              <button type="button" class="ghost-btn" data-detail="luckyvault" aria-label="金库轮盘玩法"><svg><use href="#info"/></svg></button>
+            </div>
+          </footer>
+        </article>
+
         <article class="card" data-type="games" data-id="orbitmetro" id="orbit-metro">
           <img class="card-media" src="./games/orbit-metro/cover.webp" width="1280" height="720" alt="" fetchpriority="high">
           <span class="card-badge">轨道调度</span>
@@ -115,25 +133,116 @@
           </footer>
         </article>
 
-        <article class="card" data-type="games" data-id="survivor" id="orbit-survivor">
-          <img class="card-media" src="./games/orbit-survivor/cover.webp" width="1280" height="720" alt="" fetchpriority="high">
-          <span class="card-badge">弹幕割草</span>
-          <button type="button" class="save" aria-label="收藏星环幸存者" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+        <article class="card" data-type="games" data-id="tacticalbreach" id="tactical-breach">
+          <img class="card-media" src="./games/tactical-breach/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <span class="card-badge">机甲战棋</span>
+          <button type="button" class="save" aria-label="收藏断轨战棋" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
-            <h3><a class="card-link" href="./games/orbit-survivor/">星环幸存者</a></h3>
-            <p class="card-stat" id="stat-survivor">零瞄准走位 · 6 武器进化</p>
+            <h3><a class="card-link" href="./games/tactical-breach/">断轨战棋</a></h3>
+            <p class="card-stat" id="stat-tacticalbreach">零随机 · 位移撞击 · 熔岩秒杀</p>
           </header>
-          <p class="card-desc">单手操控走位，飞刃、电弧与星弹全自动齐射，吸铁石扫收经验进化清屏。</p>
+          <p class="card-desc">8×8 透明意图战棋，指挥三台机甲推撞、牵引异虫互相误伤或跌入熔岩守护电网。</p>
           <footer class="card-foot">
-            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-survivor">出击生存</span></span>
+            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-tacticalbreach">部署战棋</span></span>
             <div class="foot-links">
-              <button type="button" class="ghost-btn" data-detail="survivor" aria-label="星环幸存者玩法"><svg><use href="#info"/></svg>玩法</button>
+              <a class="ghost-btn" href="./games/tactical-breach/?mode=daily">每日</a>
+              <button type="button" class="ghost-btn" data-detail="tacticalbreach" aria-label="断轨战棋玩法"><svg><use href="#info"/></svg></button>
+            </div>
+          </footer>
+        </article>
+
+        <article class="card" data-type="games" data-id="hexaisle" id="hexa-isle">
+          <img class="card-media" src="./games/hexa-isle/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <span class="card-badge">六边筑城</span>
+          <button type="button" class="save" aria-label="收藏星屿拓境" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./games/hexa-isle/">星屿拓境</a></h3>
+            <p class="card-stat" id="stat-hexaisle">智能吸附 · 完美六契 · 浮标任务</p>
+          </header>
+          <p class="card-desc">拼放六边形林地、麦田、海湾与铁道扩张浮空群岛，自动吸附最优朝向轻松冲高分。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-hexaisle">开始拓境</span></span>
+            <div class="foot-links">
+              <a class="ghost-btn" href="./games/hexa-isle/?mode=daily">每日</a>
+              <button type="button" class="ghost-btn" data-detail="hexaisle" aria-label="星屿拓境玩法"><svg><use href="#info"/></svg></button>
+            </div>
+          </footer>
+        </article>
+
+        <article class="card" data-type="games" data-id="tilezen" id="tile-zen">
+          <img class="card-media" src="./games/tile-zen/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <span class="card-badge">三连叠牌</span>
+          <button type="button" class="save" aria-label="收藏星牌连消" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./games/tile-zen/">星牌连消</a></h3>
+            <p class="card-stat" id="stat-tilezen">100% 可解 · 零广告 · 3 关神殿</p>
+          </header>
+          <p class="card-desc">逆向剥离保底可解的多层雕纹三连消，零广告复活，自带撤回、移出暂存与智能提示。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-tilezen">开始连消</span></span>
+            <div class="foot-links">
+              <a class="ghost-btn" href="./games/tile-zen/?mode=daily">每日</a>
+              <button type="button" class="ghost-btn" data-detail="tilezen" aria-label="星牌连消玩法"><svg><use href="#info"/></svg></button>
+            </div>
+          </footer>
+        </article>
+
+        <article class="card" data-type="games" data-id="starmatch" id="star-match">
+          <img class="card-media" src="./games/star-match/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <span class="card-badge">特效三消</span>
+          <button type="button" class="save" aria-label="收藏晶穹三消" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./games/star-match/">晶穹三消</a></h3>
+            <p class="card-stat" id="stat-starmatch">双特效合体 · 闯关/60s · 零体力</p>
+          </header>
+          <p class="card-desc">四消激光、L/T 超新星与五消虹晶自由互换合体爆屏，无体力限制、无死局自动重排。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-starmatch">开始三消</span></span>
+            <div class="foot-links">
+              <a class="ghost-btn" href="./games/star-match/?mode=daily">每日</a>
+              <button type="button" class="ghost-btn" data-detail="starmatch" aria-label="晶穹三消玩法"><svg><use href="#info"/></svg></button>
+            </div>
+          </footer>
+        </article>
+
+        <article class="card" data-type="games" data-id="fusion2048" id="fusion-2048">
+          <img class="card-media" src="./games/fusion-2048/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <span class="card-badge">2048 进化</span>
+          <button type="button" class="save" aria-label="收藏星能合阵" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./games/fusion-2048/">星能合阵</a></h3>
+            <p class="card-stat" id="stat-fusion2048">4×4 / 5×5 · 3 步撤回 · AI 提示</p>
+          </header>
+          <p class="card-desc">丝滑滑动晶体融合直冲 2048 与 8192，自带撤回、碎片清理、星格互换与 AI 方向建议。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-fusion2048">开始合成</span></span>
+            <div class="foot-links">
+              <a class="ghost-btn" href="./games/fusion-2048/?mode=daily">每日</a>
+              <button type="button" class="ghost-btn" data-detail="fusion2048" aria-label="星能合阵玩法"><svg><use href="#info"/></svg></button>
+            </div>
+          </footer>
+        </article>
+
+        <article class="card" data-type="games" data-id="sweepzero" id="sweep-zero">
+          <img class="card-media" src="./games/sweep-zero/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <span class="card-badge">战术扫雷</span>
+          <button type="button" class="save" aria-label="收藏深空扫雷" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./games/sweep-zero/">深空扫雷</a></h3>
+            <p class="card-stat" id="stat-sweepzero">首击必安全 · 逻辑推导 · 能量护盾</p>
+          </header>
+          <p class="card-desc">首击必开 3×3 安全区、一键连锁展开，内置子集差逻辑推导讲解与 1 次容错护盾。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-sweepzero">开始扫雷</span></span>
+            <div class="foot-links">
+              <a class="ghost-btn" href="./games/sweep-zero/?mode=daily">每日</a>
+              <button type="button" class="ghost-btn" data-detail="sweepzero" aria-label="深空扫雷玩法"><svg><use href="#info"/></svg></button>
             </div>
           </footer>
         </article>
 
         <article class="card" data-type="games" data-id="corestack" id="core-stack">
-          <img class="card-media" src="./games/core-stack/cover.webp" width="1280" height="720" alt="">
+          <img class="card-media" src="./games/core-stack/cover.webp" width="1280" height="720" alt="" loading="lazy">
           <span class="card-badge">方块连消</span>
           <button type="button" class="save" aria-label="收藏星铸方块" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
@@ -151,7 +260,7 @@
         </article>
 
         <article class="card" data-type="games" data-id="planetmerge" id="planet-merge">
-          <img class="card-media" src="./games/planet-merge/cover.webp" width="1280" height="720" alt="">
+          <img class="card-media" src="./games/planet-merge/cover.webp" width="1280" height="720" alt="" loading="lazy">
           <span class="card-badge">物理合星</span>
           <button type="button" class="save" aria-label="收藏合星物语" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
@@ -168,8 +277,42 @@
           </footer>
         </article>
 
+        <article class="card" data-type="games" data-id="survivor" id="orbit-survivor">
+          <img class="card-media" src="./games/orbit-survivor/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <span class="card-badge">弹幕割草</span>
+          <button type="button" class="save" aria-label="收藏星环幸存者" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./games/orbit-survivor/">星环幸存者</a></h3>
+            <p class="card-stat" id="stat-survivor">零瞄准走位 · 6 武器进化</p>
+          </header>
+          <p class="card-desc">单手操控走位，飞刃、电弧与星弹全自动齐射，吸铁石扫收经验进化清屏。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-survivor">出击生存</span></span>
+            <div class="foot-links">
+              <button type="button" class="ghost-btn" data-detail="survivor" aria-label="星环幸存者玩法"><svg><use href="#info"/></svg>玩法</button>
+            </div>
+          </footer>
+        </article>
+
+        <article class="card" data-type="games" data-id="neonslither" id="neon-slither">
+          <img class="card-media" src="./games/neon-slither/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <span class="card-badge">巨蛇竞技</span>
+          <button type="button" class="save" aria-label="收藏星脉巨蛇" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./games/neon-slither/">星脉巨蛇</a></h3>
+            <p class="card-stat" id="stat-neonslither">3 机体 · 14 智能 AI · 冲刺截杀</p>
+          </header>
+          <p class="card-desc">丝滑 60fps 零卡顿竞技场，加速绕前截杀巨型 AI 巨蛇爆出光球盛宴，争夺王冠榜首。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-neonslither">进入吞噬</span></span>
+            <div class="foot-links">
+              <button type="button" class="ghost-btn" data-detail="neonslither" aria-label="星脉巨蛇玩法"><svg><use href="#info"/></svg>玩法</button>
+            </div>
+          </footer>
+        </article>
+
         <article class="card" data-type="games" data-id="aegis" id="aegis-defense">
-          <img class="card-media" src="./games/aegis-defense/cover.webp" width="1280" height="720" alt="">
+          <img class="card-media" src="./games/aegis-defense/cover.webp" width="1280" height="720" alt="" loading="lazy">
           <span class="card-badge">策略塔防</span>
           <button type="button" class="save" aria-label="收藏机甲防线" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
@@ -186,7 +329,7 @@
         </article>
 
         <article class="card" data-type="games" data-id="arena" id="star-core-arena">
-          <img class="card-media" src="./games/star-core-arena/orbit.webp" width="1280" height="720" alt="">
+          <img class="card-media" src="./games/star-core-arena/orbit.webp" width="1280" height="720" alt="" loading="lazy">
           <span class="card-badge">5v5 联机</span>
           <button type="button" class="save" aria-label="收藏星核竞技场" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
@@ -207,28 +350,96 @@
     <section class="group" id="group-tools" aria-labelledby="tools-heading">
       <div class="group-head">
         <h2 id="tools-heading"><svg><use href="#tool"/></svg>离线工具</h2>
-        <span class="group-count" id="tools-count">04</span>
+        <span class="group-count" id="tools-count">08</span>
       </div>
       <div class="works" id="tools-grid">
-        <article class="card" data-type="tools" data-id="camera" id="camera-pwa">
-          <img class="card-media" src="./camera-pwa/studio.webp" width="1280" height="720" alt="">
-          <span class="card-badge">胶片暗房</span>
-          <button type="button" class="save" aria-label="收藏实景相机" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+        <article class="card" data-type="tools" data-id="pdfforge" id="pdf-forge">
+          <img class="card-media" src="./pdf-forge/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <span class="card-badge">证件 PDF</span>
+          <button type="button" class="save" aria-label="收藏快印 PDF" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
-            <h3><a class="card-link" href="./camera-pwa/">实景相机</a></h3>
-            <p class="card-stat">分离色调 · 胶片红晕 · .cube LUT</p>
+            <h3><a class="card-link" href="./pdf-forge/">快印 PDF</a></h3>
+            <p class="card-stat" id="stat-pdfforge">证件双面合一 · 防盗水印 · 纯本地</p>
           </header>
-          <p class="card-desc">WebGL 离线胶片暗房与旁轴取景，支持阴影高光分离调色、红晕、色卡相纸与 LUT 导出。</p>
+          <p class="card-desc">多图/证件离线合成标准多页 PDF，支持全屏防盗斜铺水印、黑白扫描增强与 A4 拼页。</p>
           <footer class="card-foot">
-            <span class="cta-pill"><svg><use href="#play"/></svg><span>打开暗房</span></span>
+            <span class="cta-pill"><svg><use href="#play"/></svg><span>打开快印</span></span>
             <div class="foot-links">
-              <button type="button" class="ghost-btn" data-detail="camera" aria-label="实景相机指南"><svg><use href="#info"/></svg>指南</button>
+              <button type="button" class="ghost-btn" data-detail="pdfforge" aria-label="快印 PDF 说明"><svg><use href="#info"/></svg>说明</button>
+            </div>
+          </footer>
+        </article>
+
+        <article class="card" data-type="tools" data-id="textforge" id="text-forge">
+          <img class="card-media" src="./text-forge/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <span class="card-badge">文本效率</span>
+          <button type="button" class="save" aria-label="收藏全能文本台" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./text-forge/">全能文本台</a></h3>
+            <p class="card-stat">差异对比 · 排版清洗 · JSON/CSV</p>
+          </header>
+          <p class="card-desc">文档差异 Diff、字数统计与盘古之白清洗、JSON/CSV 互转表格、Base64/时间戳与 SHA-256。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span>打开文本台</span></span>
+            <div class="foot-links">
+              <button type="button" class="ghost-btn" data-detail="textforge" aria-label="全能文本台说明"><svg><use href="#info"/></svg>说明</button>
+            </div>
+          </footer>
+        </article>
+
+        <article class="card" data-type="tools" data-id="unitcalc" id="unit-calc">
+          <img class="card-media" src="./unit-calc/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <span class="card-badge">计算换算</span>
+          <button type="button" class="save" aria-label="收藏全能换算器" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./unit-calc/">全能换算器</a></h3>
+            <p class="card-stat">历史纸带 · 10 类换算 · 房贷日期</p>
+          </header>
+          <p class="card-desc">科学计算器与可点历史纸带、10 大类单位同步对比、等额本息/本金房贷与工作日推算。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span>打开计算器</span></span>
+            <div class="foot-links">
+              <button type="button" class="ghost-btn" data-detail="unitcalc" aria-label="全能换算器说明"><svg><use href="#info"/></svg>说明</button>
+            </div>
+          </footer>
+        </article>
+
+        <article class="card" data-type="tools" data-id="passvault" id="pass-vault">
+          <img class="card-media" src="./pass-vault/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <span class="card-badge">隐私加密</span>
+          <button type="button" class="save" aria-label="收藏安全密箱" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./pass-vault/">安全密箱</a></h3>
+            <p class="card-stat">真随机密码 · 隐私脱敏 · AES/2FA</p>
+          </header>
+          <p class="card-desc">离线生成强密码与易记口令、一键脱敏手机身份证、AES-256-GCM 文本加密与 TOTP 验证码。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span>打开密箱</span></span>
+            <div class="foot-links">
+              <button type="button" class="ghost-btn" data-detail="passvault" aria-label="安全密箱说明"><svg><use href="#info"/></svg>说明</button>
+            </div>
+          </footer>
+        </article>
+
+        <article class="card" data-type="tools" data-id="qrstudio" id="qr-studio">
+          <img class="card-media" src="./qr-studio/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <span class="card-badge">二维码工坊</span>
+          <button type="button" class="save" aria-label="收藏星码工坊" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./qr-studio/">星码工坊</a></h3>
+            <p class="card-stat" id="stat-qrstudio">Wi-Fi/名片 · 艺术点阵 · SVG/扫码</p>
+          </header>
+          <p class="card-desc">纯本地 ISO-18004 二维码生成与识别，永不过期无广告，支持 Wi-Fi 连网卡与矢量导出。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span>打开工坊</span></span>
+            <div class="foot-links">
+              <button type="button" class="ghost-btn" data-detail="qrstudio" aria-label="星码工坊说明"><svg><use href="#info"/></svg>说明</button>
             </div>
           </footer>
         </article>
 
         <article class="card" data-type="tools" data-id="pixellab" id="pixel-lab">
-          <img class="card-media" src="./pixel-lab/cover.webp" width="1280" height="720" alt="">
+          <img class="card-media" src="./pixel-lab/cover.webp" width="1280" height="720" alt="" loading="lazy">
           <span class="card-badge">压图打包</span>
           <button type="button" class="save" aria-label="收藏光影工坊" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
@@ -244,8 +455,25 @@
           </footer>
         </article>
 
+        <article class="card" data-type="tools" data-id="camera" id="camera-pwa">
+          <img class="card-media" src="./camera-pwa/studio.webp" width="1280" height="720" alt="" loading="lazy">
+          <span class="card-badge">胶片暗房</span>
+          <button type="button" class="save" aria-label="收藏实景相机" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./camera-pwa/">实景相机</a></h3>
+            <p class="card-stat">分离色调 · 胶片红晕 · .cube LUT</p>
+          </header>
+          <p class="card-desc">WebGL 离线胶片暗房与旁轴取景，支持阴影高光分离调色、红晕、色卡相纸与 LUT 导出。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span>打开暗房</span></span>
+            <div class="foot-links">
+              <button type="button" class="ghost-btn" data-detail="camera" aria-label="实景相机指南"><svg><use href="#info"/></svg>指南</button>
+            </div>
+          </footer>
+        </article>
+
         <article class="card" data-type="tools" data-id="chromalab" id="chroma-lab">
-          <img class="card-media" src="./chroma-lab/cover.webp" width="1280" height="720" alt="">
+          <img class="card-media" src="./chroma-lab/cover.webp" width="1280" height="720" alt="" loading="lazy">
           <span class="card-badge">色彩 LUT</span>
           <button type="button" class="save" aria-label="收藏色域工坊" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
@@ -260,30 +488,13 @@
             </div>
           </footer>
         </article>
-
-        <article class="card" data-type="tools" data-id="qrstudio" id="qr-studio">
-          <img class="card-media" src="./qr-studio/cover.webp" width="1280" height="720" alt="">
-          <span class="card-badge">二维码工坊</span>
-          <button type="button" class="save" aria-label="收藏星码工坊" aria-pressed="false"><svg><use href="#heart"/></svg></button>
-          <header class="card-head">
-            <h3><a class="card-link" href="./qr-studio/">星码工坊</a></h3>
-            <p class="card-stat" id="stat-qrstudio">Wi-Fi/名片 · 艺术点阵 · SVG/扫码</p>
-          </header>
-          <p class="card-desc">纯本地 ISO-18004 二维码生成与识别，永不过期无广告，支持 Wi-Fi 连网卡与矢量导出。</p>
-          <footer class="card-foot">
-            <span class="cta-pill"><svg><use href="#play"/></svg><span>打开工坊</span></span>
-            <div class="foot-links">
-              <button type="button" class="ghost-btn" data-detail="qrstudio" aria-label="星码工坊说明"><svg><use href="#info"/></svg>说明</button>
-            </div>
-          </footer>
-        </article>
       </div>
     </section>
 
     <p class="empty" hidden>点击作品右上角的爱心即可收藏。 <a href="#all">浏览全部作品</a></p>
 
     <footer>
-      <span>© 2026 jacen789 · 8 游戏 + 4 工具纯静态零构建作品库</span>
+      <span>© 2026 jacen789 · 16 游戏 + 8 工具纯静态零构建作品库</span>
       <span>纯网页运行 · 无需下载安装</span>
     </footer>
   </main>
@@ -291,7 +502,7 @@
   <dialog id="goldhand-info" closedby="any" aria-labelledby="goldhand-help">
     <form method="dialog"><h2 id="goldhand-help">千番金筹 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
     <p>完全不需要瞄准，也不设倒计时。点选 1–5 张扑克即可实时看到完整预估总分与「可一击破关」提示，不确定时点「提示最佳」立刻高亮最高分组合。</p>
-    <p>过关进入奇印工坊，每幕享首次免费刷新；收录 24 种奇印（含镜像复制、星穹回响、熔炉蓄能、黄金数列等）与鎏金 / 朱砂 / 琉璃 ×2 / 玄铁铭刻，轻松打出数万乃至百万爆分。</p>
+    <p>过关进入奇印工坊，每幕享首次免费刷新；收录 24 种奇印（含镜像复制、星穹回响、熔炉蓄能、黄金数列等）与鎏金 / 朱砂 / 琉璃 ×2 / 玄铁铭刻。</p>
     <p id="hero-record-badge" role="status">支持 3 种初始牌盒、8 关首领挑战、青天井无尽与每日同局。</p>
     <div class="actions"><a class="primary" href="./games/goldhand/">开始牌局</a><a href="./games/goldhand/?mode=daily">每日同局</a></div>
   </dialog>
@@ -303,6 +514,13 @@
     <div class="actions"><a class="primary" href="./games/dice-forge/">进入地牢</a><a href="./games/dice-forge/?mode=daily">每日同局</a></div>
   </dialog>
 
+  <dialog id="luckyvault-info" closedby="any" aria-labelledby="luckyvault-help">
+    <form method="dialog"><h2 id="luckyvault-help">金库轮盘 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>一秒上手的 5×4 符文邻格联动肉鸽。每次旋转结束后三选一扩充符文库，相邻符号会自动连线触发矿工破矿、黑猫饮奶永久成长、烈阳 ×2、金钥开箱等爆炸收益。</p>
+    <p>内含 24 种符文、10 枚改写规则的遗物、免费移除券与 1×/2× 极速结算，连过 8 轮周期配额后可无缝续战无尽模式，支持每日同局。</p>
+    <div class="actions"><a class="primary" href="./games/lucky-vault/">旋转金库</a><a href="./games/lucky-vault/?mode=daily">每日同局</a></div>
+  </dialog>
+
   <dialog id="orbitmetro-info" closedby="any" aria-labelledby="orbitmetro-help">
     <form method="dialog"><h2 id="orbitmetro-help">星轨地铁 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
     <p>三秒上手的极简轨道调度策略：拖动或依次点击几何站点即可铺设发光地铁线，支持闭环运营、多线换乘与跨河隧道，随时按空格暂停从容调整路网。</p>
@@ -310,11 +528,46 @@
     <div class="actions"><a class="primary" href="./games/orbit-metro/">开启调度</a><a href="./games/orbit-metro/?mode=daily">每日同局</a></div>
   </dialog>
 
-  <dialog id="survivor-info" closedby="any" aria-labelledby="survivor-help">
-    <form method="dialog"><h2 id="survivor-help">星环幸存者 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>零瞄准弹幕割草肉鸽。键盘 WASD / 方向键或屏幕任意处单指拖动虚拟摇杆即可操控飞船走位，所有武器自动锁定开火。</p>
-    <p>共有 4 艘特色战舰与 6 种自动武器（星环飞刃、脉冲电弧、追踪星弹、重力震波、轨道光矛、磁暴无人机），升至 6 阶触发超强进化，击败精英首领掉落三连强化宝箱。</p>
-    <div class="actions"><a class="primary" href="./games/orbit-survivor/">出击生存</a></div>
+  <dialog id="tacticalbreach-info" closedby="any" aria-labelledby="tacticalbreach-help">
+    <form method="dialog"><h2 id="tacticalbreach-help">断轨战棋 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>零随机、全透明意图的 8×8 机甲位移战棋。敌军下回合攻击目标与伤害完全可见，指挥泰坦盾卫、星轨火炮与脉冲狙击通过推撞、四向震荡与牵引钩索巧妙解局。</p>
+    <p>把敌人撞墙触发额外伤害、推入熔岩裂谷一击秒杀、或挪到敌军火线前引发友军误伤；自带推演箭头预览、每战一次时光回溯（Z）与战术推荐（H）。</p>
+    <div class="actions"><a class="primary" href="./games/tactical-breach/">部署战棋</a><a href="./games/tactical-breach/?mode=daily">每日同局</a></div>
+  </dialog>
+
+  <dialog id="hexaisle-info" closedby="any" aria-labelledby="hexaisle-help">
+    <form method="dialog"><h2 id="hexaisle-help">星屿拓境 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>轻松治愈又极富策略的六边形群岛筑城。默认开启「智能吸附朝向」，悬停或点击即可自动对准最多匹配边；完成林地、麦田、海湾、港镇与星轨浮标任务即可补充地块无限扩张。</p>
+    <p>六边全契触发「完美六契」大幅加分与额外地块奖励，内置最佳落点建议（H）、3 次撤回（Z）与每日同局。</p>
+    <div class="actions"><a class="primary" href="./games/hexa-isle/">开始拓境</a><a href="./games/hexa-isle/?mode=daily">每日同局</a></div>
+  </dialog>
+
+  <dialog id="tilezen-info" closedby="any" aria-labelledby="tilezen-help">
+    <form method="dialog"><h2 id="tilezen-help">星牌连消 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>零广告、零死局套路的多层立体雕纹三连消。点击顶层亮起牌面自动归类进 7 槽栏，凑齐 3 张相同纹章即刻金光消除并叠加连消分。</p>
+    <p>采用逆向剥离算法确保 3 关神殿与每日挑战 100% 数学可解，免费自带撤回（Z）、移出 3 张暂存（X）、洗牌（C）与无限智能提示（H）。</p>
+    <div class="actions"><a class="primary" href="./games/tile-zen/">开始连消</a><a href="./games/tile-zen/?mode=daily">每日同局</a></div>
+  </dialog>
+
+  <dialog id="starmatch-info" closedby="any" aria-labelledby="starmatch-help">
+    <form method="dialog"><h2 id="starmatch-help">晶穹三消 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>点击或滑动交换 6 种高对比度几何星晶。4 连生成行列激光束、L/T 型合成 3×3 超新星炸弹、5 连铸成清全色虹晶核心，任意两颗特效直接互换还能引爆十字巨型激光或全屏清盘！</p>
+    <p>无体力、无广告、无死局自动重排，提供「三选一祝福闯关」「60 秒极速爽消」与每日同局三种玩法。</p>
+    <div class="actions"><a class="primary" href="./games/star-match/">开始三消</a><a href="./games/star-match/?mode=daily">每日同局</a></div>
+  </dialog>
+
+  <dialog id="fusion2048-info" closedby="any" aria-labelledby="fusion2048-help">
+    <form method="dialog"><h2 id="fusion2048-help">星能合阵 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>支持经典 4×4、宽域 5×5 与每日同局的现代 2048。键盘方向键/WASD 或划屏即可丝滑合并，一路进化至 2048 耀阳星核并可无尽续战 4096 / 8192。</p>
+    <p>彻底解决手滑遗憾：内置 3 次撤回（Z）、一键清理 2/4 碎片（X）、任意两格互换（C）及 AI 最优方向提示（H）。</p>
+    <div class="actions"><a class="primary" href="./games/fusion-2048/">开始合成</a><a href="./games/fusion-2048/?mode=daily">每日同局</a></div>
+  </dialog>
+
+  <dialog id="sweepzero-info" closedby="any" aria-labelledby="sweepzero-help">
+    <form method="dialog"><h2 id="sweepzero-help">深空扫雷 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>零盲猜的现代深空战术扫雷。保证首击周围 3×3 绝对安全，点击已满足数字即可一键连锁展开周边安全格，手机端提供快捷插旗开关与长按标雷。</p>
+    <p>按 H 启动「逻辑推导提示」，不仅高亮必安全/必雷格，还会用一句话讲清推导原因；可选开启 1 次容错能量护盾，提供 9×9 / 12×12 / 16×16 与每日同局。</p>
+    <div class="actions"><a class="primary" href="./games/sweep-zero/">开始扫雷</a><a href="./games/sweep-zero/?mode=daily">每日同局</a></div>
   </dialog>
 
   <dialog id="corestack-info" closedby="any" aria-labelledby="corestack-help">
@@ -327,8 +580,22 @@
   <dialog id="planetmerge-info" closedby="any" aria-labelledby="planetmerge-help">
     <form method="dialog"><h2 id="planetmerge-help">合星物语 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
     <p>投放前自带精确落点虚影圆与同阶星球共振光环，两颗相同星阶碰在一起立刻爆出冲击波进化为更大星球，一路冲向第 11 阶「耀阳主星」。</p>
-    <p>支持暂存切换（C）、震舱（X）以及全新「微尘净化（V）」一键气化 0–1 阶星尘杂球，关键时刻逆转翻盘。</p>
+    <p>支持暂存切换（C）、震舱（X）以及「微尘净化（V）」一键气化 0–1 阶星尘杂球，关键时刻逆转翻盘。</p>
     <div class="actions"><a class="primary" href="./games/planet-merge/">开始合星</a><a href="./games/planet-merge/?mode=daily">每日同局</a></div>
+  </dialog>
+
+  <dialog id="survivor-info" closedby="any" aria-labelledby="survivor-help">
+    <form method="dialog"><h2 id="survivor-help">星环幸存者 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>零瞄准弹幕割草肉鸽。键盘 WASD / 方向键或屏幕任意处单指拖动虚拟摇杆即可操控飞船走位，所有武器自动锁定开火。</p>
+    <p>共有 4 艘特色战舰与 6 种自动武器（星环飞刃、脉冲电弧、追踪星弹、重力震波、轨道光矛、磁暴无人机），升至 6 阶触发超强进化，击败精英首领掉落三连强化宝箱。</p>
+    <div class="actions"><a class="primary" href="./games/orbit-survivor/">出击生存</a></div>
+  </dialog>
+
+  <dialog id="neonslither-info" closedby="any" aria-labelledby="neonslither-help">
+    <form method="dialog"><h2 id="neonslither-help">星脉巨蛇 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>丝滑 60fps 零网络延迟的 360° 巨蛇竞技场。移动鼠标、键盘方向或单指触屏即可自由转向，按住左键或空格超频冲刺，截断 14 条智能 AI 对手的去路将其爆成海量光球！</p>
+    <p>开局三选一机甲蛇体（平衡 / 疾影 / 强磁），自带磁吸光球、击杀 1.5 秒无敌护盾与实时前五王冠排行榜。</p>
+    <div class="actions"><a class="primary" href="./games/neon-slither/">进入吞噬</a></div>
   </dialog>
 
   <dialog id="aegis-info" closedby="any" aria-labelledby="aegis-help">
@@ -346,25 +613,32 @@
     <div class="actions"><a class="primary" href="./games/star-core-arena/">进入 5v5 竞技场</a></div>
   </dialog>
 
-  <dialog id="camera-info" closedby="any" aria-labelledby="camera-help">
-    <form method="dialog"><h2 id="camera-help">实景相机 · 拍摄指南</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>开启镜头默认非镜像取景，也可直接导入、拖入、粘贴本地照片或试调内置样片。暗房新增阴影/高光分离色调、胶片红晕、色卡相纸框，并支持将当前配方一键导出为标准 .cube 3D LUT。</p>
-    <p>快捷键：M 镜像、G 构图线、L 胶片、R 比例、H 直方图、Z 斑马线、P 峰值对焦、C 分屏对比、F 切换镜头、空格拍摄或导出。</p>
-    <div class="actions"><a class="primary" href="./camera-pwa/">打开暗房</a></div>
+  <dialog id="pdfforge-info" closedby="any" aria-labelledby="pdfforge-help">
+    <form method="dialog"><h2 id="pdfforge-help">快印 PDF · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>100% 浏览器本地运行的隐私 PDF 合成工坊，身份证、合同与票据照片绝不上传云端。纯前端二进制写入标准 ISO PDF 1.4 文件。</p>
+    <p>支持单页 A4、证件正反合一 A4、四图 2×2 拼页与原图无边距 4 种版式，一键叠加全屏防盗斜铺水印、黑白文档扫描增强、页码印章与页面拖拽排序。</p>
+    <div class="actions"><a class="primary" href="./pdf-forge/">打开快印</a></div>
   </dialog>
 
-  <dialog id="pixellab-info" closedby="any" aria-labelledby="pixellab-help">
-    <form method="dialog"><h2 id="pixellab-help">光影工坊 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>100% 浏览器本地运行的隐私图片压缩与打包工坊。支持批量拖入、粘贴或一键载入内置样片，多图导出自动零依赖打包为单个标准 ZIP 文件。</p>
-    <p>内置可拖动黄铜分割线与 200% 光学放大镜对比、纯前端 JPEG EXIF / GPS 隐私检测与自动剥离、社交尺寸裁切、画廊边框及自定义角标水印。</p>
-    <div class="actions"><a class="primary" href="./pixel-lab/">打开工坊</a></div>
+  <dialog id="textforge-info" closedby="any" aria-labelledby="textforge-help">
+    <form method="dialog"><h2 id="textforge-help">全能文本台 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>高频办公与开发合一的离线文本工作台：支持行级/词级文本差异对比（Diff）、双语字数统计与一键排版清洗（去空行、去重、排序、全半角、中英文盘古之白空格、链接/邮箱提取）。</p>
+    <p>内置 JSON 格式化校验与 RFC 4180 JSON↔CSV 表格互转（带 Excel UTF-8 BOM 导出）、UTF-8 Base64 / URL 编解码、Unix 时间戳换算与 SHA-256 哈希校验。</p>
+    <div class="actions"><a class="primary" href="./text-forge/">打开文本台</a></div>
   </dialog>
 
-  <dialog id="chromalab-info" closedby="any" aria-labelledby="chromalab-help">
-    <form method="dialog"><h2 id="chromalab-help">色域工坊 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>专为摄影师与视觉创作者打造的纯本地色彩科学实验室。拖入照片或载入内置样片即可通过 OKLab K-Means++ 提取 6 色胶片主色板，并一键输出 4 款典藏画廊色卡海报 PNG。</p>
-    <p>内置纯前端四面体插值 3D LUT 引擎：可直接导入外部 .cube 文件分屏预览，也可精调参数并导出标准 33³ Adobe .cube 文件给 Lightroom / DaVinci Resolve 使用，同时提供 WCAG 对比度矩阵与色觉模拟。</p>
-    <div class="actions"><a class="primary" href="./chroma-lab/">打开工坊</a></div>
+  <dialog id="unitcalc-info" closedby="any" aria-labelledby="unitcalc-help">
+    <form method="dialog"><h2 id="unitcalc-help">全能换算器 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>日常高频计算四合一：安全表达式科学计算器配可点击历史纸带；10 大类单位（长度、重量、面积含亩/㎡、体积、温度、速度、存储、时间、压强、功率）输入一个数全部单位同步出结果。</p>
+    <p>内置房贷等额本息 vs 等额本金月供与省息对比明细表、定投复利与折扣分摊计算，以及两日期工作日统计、加减推算与全球六城实时时钟。</p>
+    <div class="actions"><a class="primary" href="./unit-calc/">打开计算器</a></div>
+  </dialog>
+
+  <dialog id="passvault-info" closedby="any" aria-labelledby="passvault-help">
+    <form method="dialog"><h2 id="passvault-help">安全密箱 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>零联网的日常隐私安全工具箱：基于真随机密码学源生成高强度密码与易记英文词组口令，并实时评估熵值与抗暴力破解时长。</p>
+    <p>支持一键脱敏文本中的手机号、身份证号、银行卡、邮箱与 IP，提供 PBKDF2 + AES-256-GCM 本地密文信封加解密以及纯前端 RFC 6238 离线 TOTP 双重验证码。</p>
+    <div class="actions"><a class="primary" href="./pass-vault/">打开密箱</a></div>
   </dialog>
 
   <dialog id="qrstudio-info" closedby="any" aria-labelledby="qrstudio-help">
@@ -374,11 +648,32 @@
     <div class="actions"><a class="primary" href="./qr-studio/">打开工坊</a></div>
   </dialog>
 
+  <dialog id="pixellab-info" closedby="any" aria-labelledby="pixellab-help">
+    <form method="dialog"><h2 id="pixellab-help">光影工坊 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>100% 浏览器本地运行的隐私图片压缩与打包工坊。支持批量拖入、粘贴或一键载入内置样片，多图导出自动零依赖打包为单个标准 ZIP 文件。</p>
+    <p>内置可拖动黄铜分割线与 200% 光学放大镜对比、纯前端 JPEG EXIF / GPS 隐私检测与自动剥离、社交尺寸裁切、画廊边框及自定义角标水印。</p>
+    <div class="actions"><a class="primary" href="./pixel-lab/">打开工坊</a></div>
+  </dialog>
+
+  <dialog id="camera-info" closedby="any" aria-labelledby="camera-help">
+    <form method="dialog"><h2 id="camera-help">实景相机 · 拍摄指南</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>开启镜头默认非镜像取景，也可直接导入、拖入、粘贴本地照片或试调内置样片。暗房新增阴影/高光分离色调、胶片红晕、色卡相纸框，并支持将当前配方一键导出为标准 .cube 3D LUT。</p>
+    <p>快捷键：M 镜像、G 构图线、L 胶片、R 比例、H 直方图、Z 斑马线、P 峰值对焦、C 分屏对比、F 切换镜头、空格拍摄或导出。</p>
+    <div class="actions"><a class="primary" href="./camera-pwa/">打开暗房</a></div>
+  </dialog>
+
+  <dialog id="chromalab-info" closedby="any" aria-labelledby="chromalab-help">
+    <form method="dialog"><h2 id="chromalab-help">色域工坊 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>专为摄影师与视觉创作者打造的纯本地色彩科学实验室。拖入照片或载入内置样片即可通过 OKLab K-Means++ 提取 6 色胶片主色板，并一键输出 4 款典藏画廊色卡海报 PNG。</p>
+    <p>内置纯前端四面体插值 3D LUT 引擎：可直接导入外部 .cube 文件分屏预览，也可精调参数并导出标准 33³ Adobe .cube 文件给 Lightroom / DaVinci Resolve 使用，同时提供 WCAG 对比度矩阵与色觉模拟。</p>
+    <div class="actions"><a class="primary" href="./chroma-lab/">打开工坊</a></div>
+  </dialog>
+
   <dialog id="game-update" closedby="any" aria-labelledby="update-title">
     <form method="dialog"><h2 id="update-title">正在准备新版本</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
     <p role="status"></p>
     <form method="dialog" class="actions"><button>返回</button><a hidden>继续本地缓存版本</a></form>
   </dialog>
-  <script type="module" src="./js/portal.js?v=20"></script>
+  <script type="module" src="./js/portal.js?v=21"></script>
 </body>
 </html>

@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#0b0f17" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>晶穹三消 · STAR MATCH</title>
+  <meta name="description" content="Orbital Titanium 晶石质感的新世代无广告三消爽游。6 种色盲友好多面体晶石、4 大高能特效晶与双特效超能组合，支持闯关 3 选 1 爽消祝福、60 秒极速狂热与每日同局挑战。" />
+  <link rel="icon" href="./icons/icon.svg?v=1" type="image/svg+xml" />
+  <link rel="manifest" href="./manifest.webmanifest?v=1" />
+  <link rel="stylesheet" href="./css/star-match.css?v=1" />
+</head>
+<body>
+  <div class="sm-shell" id="sm-app">
+    <header class="sm-header">
+      <div class="sm-header-left">
+        <a href="../../index.html" class="sm-icon-btn" id="sm-back" aria-label="返回作品库首页" title="返回作品库首页">←</a>
+        <div class="sm-brand">
+          <h1 class="sm-title">晶穹三消</h1>
+          <span class="sm-subtitle" aria-hidden="true">STAR MATCH</span>
+        </div>
+      </div>
+
+      <div class="sm-mode-switch" role="group" aria-label="游戏模式切换">
+        <button type="button" class="sm-mode-btn is-active" id="sm-mode-campaign" data-mode="campaign" aria-pressed="true">闯关模式</button>
+        <button type="button" class="sm-mode-btn" id="sm-mode-blitz" data-mode="blitz" aria-pressed="false">60秒极速</button>
+        <button type="button" class="sm-mode-btn" id="sm-mode-daily" data-mode="daily" aria-pressed="false">每日同局</button>
+      </div>
+
+      <div class="sm-header-right">
+        <button type="button" class="sm-icon-btn" id="sm-rules-btn" aria-label="玩法与特效图鉴" title="玩法说明">?</button>
+        <button type="button" class="sm-icon-btn" id="sm-mute-btn" aria-label="音效开关" aria-pressed="false" title="音效开关 (M)">♪</button>
+        <button type="button" class="sm-icon-btn" id="sm-restart-btn" aria-label="重新开始" title="重新开始 (R)">↻</button>
+      </div>
+    </header>
+
+    <section class="sm-hud" aria-label="星能计分与关卡目标">
+      <div class="sm-stat sm-stat--score">
+        <span class="sm-stat-label">当前星能</span>
+        <div class="sm-stat-val-wrap">
+          <strong class="sm-stat-val" id="sm-score">0</strong>
+          <span class="sm-score-delta" id="sm-score-delta" aria-hidden="true"></span>
+        </div>
+        <div class="sm-stat-sub">
+          <span id="sm-best-label">最高纪录</span>
+          <strong id="sm-best">0</strong>
+        </div>
+      </div>
+
+      <div class="sm-goal-card" aria-live="polite">
+        <div class="sm-goal-top">
+          <span class="sm-stage-pill" id="sm-primary-badge">第 1 关</span>
+          <span class="sm-combo-pill" id="sm-combo-badge" hidden>最高连消 ×2</span>
+        </div>
+        <div class="sm-progress-track" aria-hidden="true">
+          <span class="sm-progress-fill" id="sm-progress-fill"></span>
+        </div>
+        <div class="sm-goal-chips" id="sm-goal-chips"></div>
+      </div>
+
+      <div class="sm-stat sm-stat--counter">
+        <span class="sm-stat-label" id="sm-counter-label">剩余步数</span>
+        <strong class="sm-stat-val sm-stat-val--accent" id="sm-counter-val">20</strong>
+      </div>
+    </section>
+
+    <div class="sm-buff-strip" id="sm-buff-strip" hidden aria-label="已激活爽消祝福"></div>
+
+    <main class="sm-stage" aria-label="晶穹三消 8×8 晶石棋盘">
+      <div class="sm-board-frame" id="sm-board-frame">
+        <canvas
+          class="sm-canvas"
+          id="sm-canvas"
+          width="512"
+          height="512"
+          tabindex="0"
+          role="application"
+          aria-label="晶穹三消 8×8 多面体晶石棋盘，点击两格、拖动滑动或使用方向键交换相邻晶石"
+        ></canvas>
+      </div>
+    </main>
+
+    <footer class="sm-footer">
+      <p class="sm-tip" id="sm-tip" role="status" aria-live="polite">点击两格或直接滑动交换晶石；任意两颗特效晶可直接互换触发超能组合！</p>
+      <div class="sm-actions">
+        <div class="sm-mini-metrics" aria-label="本局亮点统计">
+          <span class="sm-metric"><span>连消峰值</span><strong id="sm-foot-combo">×0</strong></span>
+          <span class="sm-metric"><span>当前进度</span><strong id="sm-foot-stage">第 1 关</strong></span>
+        </div>
+        <button type="button" class="sm-hint-btn" id="sm-hint-btn" title="智能高亮当前最优交换组合 (H)">
+          <span>◈ 智能提示</span>
+          <kbd class="sm-kbd">H</kbd>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 玩法与特效图鉴弹窗 -->
+  <dialog id="sm-rules-dialog" class="sm-dialog" closedby="any" aria-labelledby="sm-rules-title">
+    <div class="sm-dialog-card sm-dialog-card--rules">
+      <div class="sm-dialog-head">
+        <div>
+          <span class="sm-dialog-eyebrow">ORBITAL TITANIUM · 晶穹图鉴</span>
+          <h2 class="sm-dialog-title" id="sm-rules-title">晶穹三消玩法指南</h2>
+        </div>
+        <button type="button" class="sm-dialog-close" data-close-dialog aria-label="关闭玩法说明">×</button>
+      </div>
+
+      <p class="sm-dialog-lead">无体力限制、无广告、零死局自动重排。支持<strong>点击两格</strong>或<strong>直接滑动</strong>交换晶石，连成 3 颗以上即可消除，4/5 连与 L/T 交叉将锻造高能特效晶。</p>
+
+      <div class="sm-gem-legend" aria-label="六种多面体色盲友好晶石">
+        <span class="sm-gem-tag" style="--gem-c:#e2a84b">⬡ 琥珀六晶</span>
+        <span class="sm-gem-tag" style="--gem-c:#38bdf8">◆ 冰穹菱晶</span>
+        <span class="sm-gem-tag" style="--gem-c:#2dd4bf">■ 星翠方晶</span>
+        <span class="sm-gem-tag" style="--gem-c:#f43f5e">▲ 赤曜三角</span>
+        <span class="sm-gem-tag" style="--gem-c:#f59e0b">★ 烈阳星晶</span>
+        <span class="sm-gem-tag" style="--gem-c:#e2e8f0">● 银霜圆晶</span>
+      </div>
+
+      <ul class="sm-rules-list">
+        <li><strong>四连 → 行/列激光晶</strong>：发射整行或整列高能等离子激光束。</li>
+        <li><strong>L / T 型 5+ 连 → 超新星核</strong>：引爆灼热 3×3 震荡波（扩容祝福下升级 5×5）。</li>
+        <li><strong>直线五连 → 虹晶核心</strong>：与任意颜色晶石交换，以金色电弧汽化全盘同色晶石。</li>
+        <li><strong>任意双特效直换（无需凑三连！）</strong>：激光+激光=十字全景光束；激光+炸弹=三行三列巨型激光；炸弹+炸弹=5×5 超新星巨爆；虹晶+激光/炸弹=最多色全变特效连环爆；虹晶+虹晶=全屏清盘大爆炸！</li>
+        <li><strong>快捷键</strong>：<code>H</code> 智能提示 · <code>R</code> 重新开局 · <code>M</code> 开关音效 · 方向键/WASD + 回车操控。</li>
+      </ul>
+
+      <div class="sm-career-strip" aria-label="个人生涯战绩">
+        <div class="sm-career-item"><span>最高星能</span><strong id="sm-career-score">0</strong></div>
+        <div class="sm-career-item"><span>最高关卡</span><strong id="sm-career-stage">第 0 关</strong></div>
+        <div class="sm-career-item"><span>极速纪录</span><strong id="sm-career-blitz">0</strong></div>
+        <div class="sm-career-item"><span>峰值连消</span><strong id="sm-career-combo">×0</strong></div>
+        <div class="sm-career-item"><span>累计开局</span><strong id="sm-career-games">0 局</strong></div>
+      </div>
+
+      <div class="sm-dialog-actions">
+        <button type="button" class="sm-primary-btn" data-close-dialog autofocus>立即开消</button>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- 闯关过关 3选1 爽消祝福弹窗 -->
+  <dialog id="sm-buff-dialog" class="sm-dialog" closedby="any" aria-labelledby="sm-buff-title">
+    <div class="sm-dialog-card sm-dialog-card--buff">
+      <div class="sm-dialog-head">
+        <div>
+          <span class="sm-dialog-eyebrow">STAGE CLEARED · 3 选 1 爽消祝福</span>
+          <h2 class="sm-dialog-title" id="sm-buff-title">第 1 关 晶穹贯通！</h2>
+        </div>
+        <button type="button" class="sm-dialog-close" data-close-dialog aria-label="跳过并领取默认祝福">×</button>
+      </div>
+      <p class="sm-dialog-lead" id="sm-buff-bonus">请选择 1 项爽消祝福进入下一关：</p>
+      <div class="sm-buff-grid" id="sm-buff-grid"></div>
+    </div>
+  </dialog>
+
+  <!-- 结算弹窗 -->
+  <dialog id="sm-over-dialog" class="sm-dialog" closedby="any" aria-labelledby="sm-over-title">
+    <div class="sm-dialog-card sm-dialog-card--over">
+      <button type="button" class="sm-dialog-close sm-dialog-close--float" data-close-dialog aria-label="关闭结算弹窗">×</button>
+      <span class="sm-dialog-eyebrow" id="sm-over-eyebrow">STAGE CAMPAIGN · 闯关结算</span>
+      <h2 class="sm-dialog-title" id="sm-over-title">星轨步数耗尽</h2>
+      <div class="sm-over-score" id="sm-over-score">0</div>
+      <div class="sm-over-badge" id="sm-over-newbest" hidden>★ 刷新个人最高纪录</div>
+
+      <div class="sm-over-stats">
+        <div class="sm-over-stat">
+          <span id="sm-over-s1-label">抵达关卡</span>
+          <strong id="sm-over-s1-val">第 1 关</strong>
+        </div>
+        <div class="sm-over-stat">
+          <span>最高连消</span>
+          <strong id="sm-over-s2-val">×1</strong>
+        </div>
+        <div class="sm-over-stat">
+          <span>消除晶石</span>
+          <strong id="sm-over-s3-val">0</strong>
+        </div>
+      </div>
+
+      <div class="sm-dialog-actions">
+        <button type="button" class="sm-primary-btn" id="sm-over-retry" autofocus>再来一局</button>
+        <button type="button" class="sm-secondary-btn" id="sm-over-switch">挑战 60 秒极速</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="./js/app.js?v=1"></script>
+</body>
+</html>

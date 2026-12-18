@@ -1,0 +1,279 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#0b0f17" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>星屿拓境 · HEXA ISLE</title>
+  <meta name="description" content="治愈又上头的六边形浮空群岛拼图建造游戏。拼接翠松林地、黄金麦田、碧蓝海湾、灯火港镇与黄铜星轨，自动吸附最佳朝向，达成完美六契与浮标任务。" />
+  <link rel="icon" href="./icons/icon.svg?v=1" type="image/svg+xml" />
+  <link rel="manifest" href="./manifest.webmanifest?v=1" />
+  <link rel="stylesheet" href="./css/hexa-isle.css?v=1" />
+</head>
+<body>
+  <div id="hi-app" class="hi-shell">
+    <!-- 顶部 HUD 栏 -->
+    <header class="hi-topbar">
+      <div class="hi-top-left">
+        <a href="../../index.html" class="hi-btn hi-icon-btn" id="hi-back-link" aria-label="返回作品库首页" title="返回作品库首页">←</a>
+        <button type="button" class="hi-btn hi-icon-btn" id="hi-menu-btn" aria-label="模式选择与重新开局" title="切换模式 / 重新开局">☰</button>
+        <div class="hi-title-chip">
+          <strong class="hi-title-name">星屿拓境</strong>
+        </div>
+        <span class="hi-mode-badge" id="hi-mode-badge" hidden>每日同局</span>
+      </div>
+
+      <div class="hi-top-center" aria-label="本局得分与剩余地块">
+        <div class="hi-stat-pill hi-stat-pill--score" title="当前总分">
+          <span class="hi-stat-icon" aria-hidden="true">◈</span>
+          <strong class="hi-num hi-stat-val" id="hi-score-val">0</strong>
+          <span class="hi-stat-unit">分</span>
+        </div>
+
+        <div class="hi-stat-pill hi-stat-pill--tiles" id="hi-tiles-pill" title="剩余可放置地块数（完成任务与完美六契可补充）">
+          <span class="hi-stat-icon" aria-hidden="true">⬡</span>
+          <strong class="hi-num hi-stat-val" id="hi-tiles-val">36</strong>
+          <span class="hi-stat-unit">块</span>
+        </div>
+
+        <div class="hi-stat-pill hi-stat-pill--perfect" title="本局完美六契 / 已完成任务">
+          <span class="hi-stat-icon" aria-hidden="true">★</span>
+          <strong class="hi-num hi-stat-val" id="hi-perfect-val">0</strong>
+          <span class="hi-stat-unit">六契</span>
+        </div>
+      </div>
+
+      <div class="hi-top-right">
+        <button type="button" class="hi-btn hi-hint-btn" id="hi-hint-btn" aria-label="一键最佳落点建议 (H)" title="一键最佳落点建议 (H)">
+          <span aria-hidden="true">✦</span>
+          <span class="hi-btn-text">建议</span>
+          <kbd class="hi-kbd">H</kbd>
+        </button>
+        <button type="button" class="hi-btn hi-icon-btn" id="hi-rules-btn" aria-label="查看规则与快捷键" title="规则与快捷键 (?)">?</button>
+        <button type="button" class="hi-btn hi-icon-btn" id="hi-mute-btn" aria-pressed="false" aria-label="开关音效 (M)" title="开关音效 (M)">♪</button>
+      </div>
+    </header>
+
+    <!-- 全景浮空群岛交互舞台 -->
+    <main class="hi-stage-wrap" id="hi-stage-wrap">
+      <canvas id="hi-canvas" width="1200" height="760" aria-label="星屿拓境六边形浮空群岛交互棋盘"></canvas>
+
+      <!-- 左上角活跃浮标任务快览（点击可聚焦镜头到对应浮标） -->
+      <aside class="hi-quests-panel" id="hi-quests-panel" aria-label="当前活跃浮标任务"></aside>
+
+      <!-- 首次落子轻语引导 -->
+      <div class="hi-floating-pill" id="hi-onboarding-tip" role="status" aria-live="polite">
+        <span class="hi-pulse-dot" aria-hidden="true"></span>
+        <span>移至任意发光边缘空位预览自动吸附，点击即可拼合你的第一片浮空星屿</span>
+      </div>
+
+      <!-- 最佳落点建议与里程碑提示 Toast -->
+      <div class="hi-toast" id="hi-toast" role="status" aria-live="polite" hidden>
+        <span class="hi-toast-text" id="hi-toast-text"></span>
+        <button type="button" class="hi-toast-action" id="hi-apply-hint-btn" hidden>采纳落点 (Shift+H)</button>
+        <button type="button" class="hi-toast-close" id="hi-toast-close-btn" aria-label="关闭提示">×</button>
+      </div>
+
+      <!-- 右下角镜头控制（缩放 + 自动居中全览 C） -->
+      <div class="hi-camera-controls" role="group" aria-label="画布镜头缩放与自动居中">
+        <button type="button" class="hi-btn hi-cam-btn" id="hi-zoom-in-btn" aria-label="放大镜头" title="放大 (+)">+</button>
+        <button type="button" class="hi-btn hi-cam-btn" id="hi-zoom-out-btn" aria-label="缩小镜头" title="缩小 (-)">−</button>
+        <button type="button" class="hi-btn hi-cam-btn" id="hi-center-btn" aria-label="自动适配全岛视角 (C)" title="全岛居中适配 (C)">◎</button>
+      </div>
+    </main>
+
+    <!-- 底部手牌预览与操纵坞 -->
+    <footer class="hi-dock" aria-label="当前地块预览与操作控制栏">
+      <div class="hi-hand-group">
+        <button type="button" class="hi-current-tile-btn" id="hi-current-tile-btn"
+          aria-label="点击顺时针旋转当前地块 60 度 (R)" title="点击旋转当前地块 60° (R / 右键)">
+          <canvas id="hi-current-canvas" width="76" height="76" aria-hidden="true"></canvas>
+          <div class="hi-current-meta">
+            <span class="hi-current-tag">当前地块</span>
+            <strong class="hi-current-biomes" id="hi-current-biomes">翠松林地 · 黄金麦田</strong>
+            <span class="hi-current-quest-pill" id="hi-current-quest-pill" hidden></span>
+          </div>
+        </button>
+
+        <div class="hi-queue-group" aria-label="后续待发地块预览">
+          <span class="hi-queue-label">待发</span>
+          <div class="hi-queue-slot" id="hi-queue-slot-0" title="下一块地块">
+            <canvas class="hi-queue-canvas" id="hi-queue-canvas-0" width="52" height="52" aria-hidden="true"></canvas>
+          </div>
+          <div class="hi-queue-slot" id="hi-queue-slot-1" title="再下一块地块">
+            <canvas class="hi-queue-canvas" id="hi-queue-canvas-1" width="52" height="52" aria-hidden="true"></canvas>
+          </div>
+        </div>
+      </div>
+
+      <div class="hi-dock-actions" role="group" aria-label="旋转、自动吸附与撤回操作">
+        <button type="button" class="hi-btn hi-action-btn hi-action-btn--rotate" id="hi-rotate-btn"
+          aria-label="顺时针旋转当前地块 60 度 (R)" title="旋转 60° (R / 右键 / 滚轮)">
+          <span aria-hidden="true">↻</span>
+          <span class="hi-action-label">旋转</span>
+          <kbd class="hi-kbd">R</kbd>
+        </button>
+
+        <button type="button" class="hi-btn hi-action-btn" id="hi-autoalign-btn"
+          aria-pressed="true" aria-label="开关智能自动吸附最佳朝向 (A)" title="悬停边缘空位自动吸附最佳匹配朝向 (A)">
+          <span aria-hidden="true">◎</span>
+          <span class="hi-action-label">自动吸附</span>
+          <kbd class="hi-kbd">A</kbd>
+        </button>
+
+        <button type="button" class="hi-btn hi-action-btn hi-action-btn--undo" id="hi-undo-btn"
+          aria-label="一步撤回上一次放置 (Z)" title="一步撤回 (Z，每局 3 次)" disabled>
+          <span aria-hidden="true">↶</span>
+          <span class="hi-action-label">撤回</span>
+          <span class="hi-num hi-undo-count" id="hi-undo-count">3</span>
+          <kbd class="hi-kbd">Z</kbd>
+        </button>
+      </div>
+    </footer>
+  </div>
+
+  <!-- 开局与模式切换覆盖层 -->
+  <section class="hi-overlay" id="hi-menu-overlay" aria-labelledby="hi-menu-title">
+    <div class="hi-modal-card">
+      <div class="hi-hero-banner">
+        <img src="./cover.webp" alt="星屿拓境 HEXA ISLE 浮空六边形群岛封面" class="hi-hero-img" width="640" height="360" />
+        <div class="hi-hero-scrim"></div>
+        <div class="hi-hero-copy">
+          <span class="hi-eyebrow">COZY HEXA ARCHIPELAGO · 治愈系浮空岛建造</span>
+          <h1 id="hi-menu-title">星屿拓境 · HEXA ISLE</h1>
+          <p class="hi-hero-sub">拼合翠松、麦田、海湾、港镇与黄铜星轨，自动吸附最佳朝向，在浮标任务与完美六契中无限拓境。</p>
+        </div>
+      </div>
+
+      <div class="hi-menu-body">
+        <div class="hi-career-strip" id="hi-career-strip" aria-label="个人拓境生涯纪录"></div>
+
+        <div class="hi-feature-pills">
+          <div class="hi-feature-card">
+            <strong>◎ 智能自动吸附</strong>
+            <span>悬停任意空位即刻预览最高匹配朝向，告别繁琐手动转块。</span>
+          </div>
+          <div class="hi-feature-card">
+            <strong>★ 完美六契奖励</strong>
+            <span>6 边全契合立得 +250 分与 +2 额外地块，连契 4 边起额外加分。</span>
+          </div>
+          <div class="hi-feature-card">
+            <strong>✦ 浮标任务补给</strong>
+            <span>连通同生态群落引爆烟花绽放，瞬间补满 +4~5 块新地块。</span>
+          </div>
+        </div>
+
+        <div class="hi-menu-actions">
+          <button type="button" class="hi-primary-btn" id="hi-start-classic-btn">经典无尽拓境</button>
+          <button type="button" class="hi-secondary-btn" id="hi-start-daily-btn">
+            <span aria-hidden="true">✦</span>
+            <span id="hi-daily-btn-label">每日同局挑战</span>
+          </button>
+          <button type="button" class="hi-ghost-btn" id="hi-resume-btn" hidden>继续当前岛屿</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 规则与图例原生顶层对话框 -->
+  <dialog id="hi-rules-dialog" class="hi-dialog" closedby="any" aria-labelledby="hi-rules-title">
+    <div class="hi-dialog-inner">
+      <div class="hi-dialog-head">
+        <div>
+          <span class="hi-eyebrow">ARCHIPELAGO GUIDE · 拓境手册</span>
+          <h2 id="hi-rules-title">3 秒上手星屿拓境</h2>
+        </div>
+        <form method="dialog">
+          <button type="submit" class="hi-btn hi-icon-btn" aria-label="关闭拓境手册">×</button>
+        </form>
+      </div>
+
+      <div class="hi-rules-grid">
+        <div class="hi-rule-block">
+          <h3>核心玩法与得分</h3>
+          <ul>
+            <li><strong>边缘拼合：</strong>点击任意发光边缘空位放置当前地块；每条匹配地貌边 <strong>+15 分</strong>并绽放金光风铃。</li>
+            <li><strong>连契与完美六契：</strong>单次匹配 <strong>4 边 (+60)</strong>、<strong>5 边 (+120)</strong> 触发连契加成；<strong>6 边全匹配</strong>达成「完美六契」，额外 <strong>+250 分 &amp; +2 地块</strong>！</li>
+            <li><strong>浮标任务补给：</strong>带浮标的地块落成后需连通对应生态群落，达标立即绽放烟花并补给 <strong>+4~5 块</strong>新地块（初始 36 块）。</li>
+            <li><strong>零痛感辅助：</strong>默认开启「自动吸附」，并提供 <strong>一键建议 (H)</strong> 与每局 <strong>3 次无损撤回 (Z)</strong>。</li>
+          </ul>
+        </div>
+
+        <div class="hi-rule-block">
+          <h3>五大微缩地貌（图标 + 色彩双辨识）</h3>
+          <div class="hi-biome-legend">
+            <div class="hi-biome-row">
+              <span class="hi-biome-swatch hi-biome-swatch--forest" aria-hidden="true">🌲</span>
+              <span><strong>翠松林地</strong> · 任务奖励 +200 分 &amp; +4 地块</span>
+            </div>
+            <div class="hi-biome-row">
+              <span class="hi-biome-swatch hi-biome-swatch--wheat" aria-hidden="true">🌾</span>
+              <span><strong>黄金麦田</strong> · 任务奖励 +180 分 &amp; +4 地块</span>
+            </div>
+            <div class="hi-biome-row">
+              <span class="hi-biome-swatch hi-biome-swatch--water" aria-hidden="true">🌊</span>
+              <span><strong>碧蓝海湾</strong> · 任务奖励 +200 分 &amp; +4 地块</span>
+            </div>
+            <div class="hi-biome-row">
+              <span class="hi-biome-swatch hi-biome-swatch--town" aria-hidden="true">🏘</span>
+              <span><strong>灯火港镇</strong> · 任务奖励 +220 分 &amp; +5 地块</span>
+            </div>
+            <div class="hi-biome-row">
+              <span class="hi-biome-swatch hi-biome-swatch--rail" aria-hidden="true">🛤</span>
+              <span><strong>黄铜星轨</strong> · 任务奖励 +240 分 &amp; +5 地块</span>
+            </div>
+          </div>
+
+          <h3 class="hi-rule-subhead">快捷键与镜头操作</h3>
+          <div class="hi-kbd-grid">
+            <span><kbd class="hi-kbd">R</kbd> / 右键 旋转 60°</span>
+            <span><kbd class="hi-kbd">H</kbd> 最佳落点建议</span>
+            <span><kbd class="hi-kbd">Z</kbd> 一步撤回 (3次)</span>
+            <span><kbd class="hi-kbd">A</kbd> 切换自动吸附</span>
+            <span><kbd class="hi-kbd">C</kbd> 全岛自动居中</span>
+            <span><kbd class="hi-kbd">M</kbd> 静音 / 拖拽平移</span>
+          </div>
+        </div>
+      </div>
+
+      <form method="dialog" class="hi-dialog-foot">
+        <button type="submit" class="hi-primary-btn">继续拓境</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- 终局结算原生顶层对话框 -->
+  <dialog id="hi-summary-dialog" class="hi-dialog" closedby="any" aria-labelledby="hi-summary-title">
+    <div class="hi-dialog-inner">
+      <div class="hi-dialog-head">
+        <div>
+          <span class="hi-eyebrow" id="hi-summary-eyebrow">ARCHIPELAGO COMPLETE · 星屿竣工</span>
+          <h2 id="hi-summary-title">群岛华章落成</h2>
+        </div>
+        <div class="hi-top-right">
+          <span class="hi-best-badge" id="hi-summary-best-badge" hidden>✦ 新纪录</span>
+          <form method="dialog">
+            <button type="submit" class="hi-btn hi-icon-btn" aria-label="关闭结算面板以欣赏群岛">×</button>
+          </form>
+        </div>
+      </div>
+
+      <p class="hi-summary-sub" id="hi-summary-sub">牌库已全部拼合完成，点击右上角关闭即可自由缩放欣赏你的浮空群岛。</p>
+
+      <div class="hi-summary-grid" id="hi-summary-grid"></div>
+
+      <div class="hi-summary-actions">
+        <button type="button" class="hi-primary-btn" id="hi-retry-btn">再来一局 (N)</button>
+        <button type="button" class="hi-secondary-btn" id="hi-summary-daily-btn">每日同局挑战</button>
+        <button type="button" class="hi-ghost-btn" id="hi-summary-menu-btn">返回主界面</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="./js/app.js?v=1"></script>
+</body>
+</html>

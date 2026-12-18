@@ -1,0 +1,70 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="星屿拓境 HEXA ISLE 图标">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="46%" r="65%">
+      <stop offset="0%" stop-color="#152238" />
+      <stop offset="65%" stop-color="#0b0f17" />
+      <stop offset="100%" stop-color="#070a10" />
+    </radialGradient>
+    <linearGradient id="gold" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#f8d483" />
+      <stop offset="55%" stop-color="#e2a84b" />
+      <stop offset="100%" stop-color="#b47624" />
+    </linearGradient>
+    <linearGradient id="water" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#0369a1" />
+    </linearGradient>
+    <linearGradient id="forest" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#34d399" />
+      <stop offset="100%" stop-color="#047857" />
+    </linearGradient>
+    <linearGradient id="wheat" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#fde047" />
+      <stop offset="100%" stop-color="#ca8a04" />
+    </linearGradient>
+  </defs>
+
+  <rect width="512" height="512" rx="112" fill="url(#bg)" />
+
+  <!-- Orbital compass rings -->
+  <circle cx="256" cy="256" r="206" fill="none" stroke="#e2a84b" stroke-opacity="0.28" stroke-width="3.5" />
+  <circle cx="256" cy="256" r="168" fill="none" stroke="#38bdf8" stroke-opacity="0.2" stroke-width="2" stroke-dasharray="9 9" />
+
+  <!-- 3D cliff extrusions for floating archipelago -->
+  <polygon points="148,296 256,356 364,296 364,332 256,394 148,332" fill="#1e293b" stroke="#0f172a" stroke-width="4" stroke-linejoin="round" />
+  <polygon points="256,356 364,296 364,332 256,394" fill="#334155" />
+
+  <!-- Top-left Forest Hex -->
+  <polygon points="184,116 244,150 244,218 184,252 124,218 124,150" fill="url(#forest)" stroke="#0b0f17" stroke-width="6" stroke-linejoin="round" />
+  <polygon points="184,142 208,186 160,186" fill="#064e3b" />
+  <polygon points="184,162 214,210 154,210" fill="#065f46" />
+  <polygon points="184,132 200,164 168,164" fill="#6ee7b7" opacity="0.85" />
+
+  <!-- Top-right Wheat Hex -->
+  <polygon points="328,116 388,150 388,218 328,252 268,218 268,150" fill="url(#wheat)" stroke="#0b0f17" stroke-width="6" stroke-linejoin="round" />
+  <path d="M 294 176 L 352 150 M 298 196 L 364 168 M 308 214 L 366 188" stroke="#92400e" stroke-opacity="0.45" stroke-width="5" stroke-linecap="round" />
+
+  <!-- Bottom-left Water Hex -->
+  <polygon points="184,234 244,268 244,336 184,370 124,336 124,268" fill="url(#water)" stroke="#0b0f17" stroke-width="6" stroke-linejoin="round" />
+  <path d="M 150 296 Q 168 284 186 296 T 222 296" fill="none" stroke="#e0f2fe" stroke-width="5" stroke-linecap="round" opacity="0.85" />
+  <path d="M 158 322 Q 176 310 194 322 T 218 322" fill="none" stroke="#bae6fd" stroke-width="4" stroke-linecap="round" opacity="0.65" />
+
+  <!-- Bottom-right Town Hex -->
+  <polygon points="328,234 388,268 388,336 328,370 268,336 268,268" fill="#475569" stroke="#0b0f17" stroke-width="6" stroke-linejoin="round" />
+  <rect x="298" y="294" width="32" height="28" rx="3" fill="#e2e8f0" />
+  <polygon points="292,296 314,272 336,296" fill="#f97316" />
+  <rect x="309" y="304" width="10" height="10" rx="2" fill="#fde047" />
+  <rect x="334" y="302" width="24" height="22" rx="3" fill="#cbd5e1" />
+  <polygon points="330,304 346,286 362,304" fill="#ea580c" />
+  <rect x="342" y="310" width="8" height="8" rx="1.5" fill="#fde047" />
+
+  <!-- Central Brass-Trimmed Sanctuary Hex -->
+  <polygon points="256,162 324,200 324,278 256,316 188,278 188,200" fill="#131e32" stroke="url(#gold)" stroke-width="9" stroke-linejoin="round" />
+  <polygon points="256,184 304,211 304,267 256,294 208,267 208,211" fill="#1e293b" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="3" />
+
+  <!-- Gleaming brass star-rail hub in center -->
+  <path d="M 212 214 Q 256 240 300 264" fill="none" stroke="#e2a84b" stroke-width="7" stroke-linecap="round" />
+  <path d="M 212 264 Q 256 240 300 214" fill="none" stroke="#e2a84b" stroke-width="7" stroke-linecap="round" />
+  <circle cx="256" cy="239" r="18" fill="#0b0f17" stroke="#f8d483" stroke-width="6" />
+  <circle cx="256" cy="239" r="6" fill="#38bdf8" />
+</svg>

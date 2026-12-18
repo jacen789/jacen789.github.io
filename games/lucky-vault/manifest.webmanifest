@@ -1,0 +1,34 @@
+{
+  "name": "金库轮盘 · LUCKY VAULT",
+  "short_name": "金库轮盘",
+  "description": "零瞄准、一键爆爽的黄铜机械轮盘构筑肉鸽。24 种相邻联携符文、10 件改变规则的遗物、8 轮递进租金与无尽模式。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0f17",
+  "theme_color": "#0b0f17",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "每日种子挑战",
+      "short_name": "每日挑战",
+      "description": "使用今日固定种子开启金库轮盘挑战",
+      "url": "./?mode=daily",
+      "icons": [
+        {
+          "src": "./icons/icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    }
+  ]
+}

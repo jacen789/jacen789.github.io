@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/*.test.js games/goldhand/tests/*.test.js games/dice-forge/tests/*.test.js games/orbit-metro/tests/*.test.js games/orbit-survivor/tests/*.test.js games/core-stack/tests/*.test.js games/planet-merge/tests/*.test.js games/aegis-defense/tests/*.test.js games/star-core-arena/tests/*.test.js camera-pwa/tests/*.test.js pixel-lab/tests/*.test.js chroma-lab/tests/*.test.js qr-studio/tests/*.test.js"
+    "test": "node --test tests/*.test.js games/goldhand/tests/*.test.js games/dice-forge/tests/*.test.js games/lucky-vault/tests/*.test.js games/orbit-metro/tests/*.test.js games/tactical-breach/tests/*.test.js games/hexa-isle/tests/*.test.js games/tile-zen/tests/*.test.js games/star-match/tests/*.test.js games/fusion-2048/tests/*.test.js games/sweep-zero/tests/*.test.js games/orbit-survivor/tests/*.test.js games/neon-slither/tests/*.test.js games/core-stack/tests/*.test.js games/planet-merge/tests/*.test.js games/aegis-defense/tests/*.test.js games/star-core-arena/tests/*.test.js pdf-forge/tests/*.test.js text-forge/tests/*.test.js unit-calc/tests/*.test.js pass-vault/tests/*.test.js camera-pwa/tests/*.test.js pixel-lab/tests/*.test.js chroma-lab/tests/*.test.js qr-studio/tests/*.test.js"
   }
 }

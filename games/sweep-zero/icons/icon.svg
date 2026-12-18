@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="深空扫雷 SWEEP ZERO 图标">
+  <defs>
+    <linearGradient id="hullBg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#131e31" />
+      <stop offset="100%" stop-color="#080c14" />
+    </linearGradient>
+    <linearGradient id="radarSweep" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.52" />
+      <stop offset="100%" stop-color="#2dd4bf" stop-opacity="0.06" />
+    </linearGradient>
+    <linearGradient id="brassFlag" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#f8d483" />
+      <stop offset="100%" stop-color="#e2a84b" />
+    </linearGradient>
+    <radialGradient id="mineGlow" cx="50%" cy="50%" r="50%">
+      <stop offset="0%" stop-color="#fda4af" />
+      <stop offset="55%" stop-color="#f43f5e" />
+      <stop offset="100%" stop-color="#881337" />
+    </radialGradient>
+  </defs>
+
+  <!-- Titanium Deck Base -->
+  <rect x="4" y="4" width="120" height="120" rx="26" fill="url(#hullBg)" stroke="#334155" stroke-width="3" />
+
+  <!-- Tactical Grid Lines -->
+  <g stroke="#38bdf8" stroke-opacity="0.16" stroke-width="1.5">
+    <line x1="44" y1="16" x2="44" y2="112" />
+    <line x1="84" y1="16" x2="84" y2="112" />
+    <line x1="16" y1="44" x2="112" y2="44" />
+    <line x1="16" y1="84" x2="112" y2="84" />
+  </g>
+
+  <!-- Radar Scan Arc -->
+  <path d="M64 64 L22 44 A48 48 0 0 1 64 16 Z" fill="url(#radarSweep)" />
+  <circle cx="64" cy="64" r="44" fill="none" stroke="#38bdf8" stroke-opacity="0.32" stroke-width="1.75" stroke-dasharray="6 5" />
+  <circle cx="64" cy="64" r="24" fill="none" stroke="#38bdf8" stroke-opacity="0.24" stroke-width="1.25" />
+
+  <!-- Spiked Orbital Mine (Center-Left Lower) -->
+  <g transform="translate(46, 80)">
+    <g stroke="#f43f5e" stroke-width="3.2" stroke-linecap="round">
+      <line x1="0" y1="-20" x2="0" y2="20" />
+      <line x1="-20" y1="0" x2="20" y2="0" />
+      <line x1="-14" y1="-14" x2="14" y2="14" />
+      <line x1="14" y1="-14" x2="-14" y2="14" />
+    </g>
+    <circle cx="0" cy="0" r="13" fill="#1e293b" stroke="#cbd5e1" stroke-width="2" />
+    <circle cx="0" cy="0" r="7" fill="url(#mineGlow)" />
+  </g>
+
+  <!-- Brass Tactical Flag Beacon (Upper-Right) -->
+  <g transform="translate(86, 46)">
+    <ellipse cx="0" cy="24" rx="13" ry="4.5" fill="#e2a84b" fill-opacity="0.32" stroke="#e2a84b" stroke-width="1.5" />
+    <line x1="-4" y1="22" x2="-4" y2="-16" stroke="#f8d483" stroke-width="3.2" stroke-linecap="round" />
+    <path d="M-2 -15 L20 -7 L-2 2 Z" fill="url(#brassFlag)" />
+  </g>
+
+  <!-- Corner Armor Brackets -->
+  <g stroke="#e2a84b" stroke-opacity="0.7" stroke-width="2.5" stroke-linecap="round" fill="none">
+    <path d="M18 28 V18 H28" />
+    <path d="M110 28 V18 H100" />
+    <path d="M18 100 V110 H28" />
+    <path d="M110 100 V110 H100" />
+  </g>
+</svg>

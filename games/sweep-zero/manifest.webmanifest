@@ -1,0 +1,34 @@
+{
+  "name": "深空扫雷 · SWEEP ZERO",
+  "short_name": "深空扫雷",
+  "description": "零瞎猜的现代战术扫雷游戏。首击必开 3×3 安全区、一键连锁展开、逻辑推导与联立差集解析，搭配能量护盾与每日挑战。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0f17",
+  "theme_color": "#0b0f17",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "每日星域挑战",
+      "short_name": "每日挑战",
+      "description": "使用今日固定种子开启 12×12 深空扫雷每日挑战",
+      "url": "./index.html?mode=daily",
+      "icons": [
+        {
+          "src": "./icons/icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    }
+  ]
+}

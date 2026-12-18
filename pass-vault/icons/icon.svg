@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="vaultBg" x1="10" y1="8" x2="118" y2="122" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#192336"/>
+      <stop offset="1" stop-color="#0b0f17"/>
+    </linearGradient>
+    <linearGradient id="brassRing" x1="26" y1="18" x2="102" y2="108" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f4c375"/>
+      <stop offset="0.52" stop-color="#e2a84b"/>
+      <stop offset="1" stop-color="#b97f26"/>
+    </linearGradient>
+    <linearGradient id="iceCore" x1="42" y1="34" x2="86" y2="94" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#38bdf8"/>
+      <stop offset="1" stop-color="#2dd4bf"/>
+    </linearGradient>
+    <linearGradient id="shieldFill" x1="64" y1="22" x2="64" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#e2a84b" stop-opacity="0.22"/>
+      <stop offset="0.6" stop-color="#38bdf8" stop-opacity="0.1"/>
+      <stop offset="1" stop-color="#0b0f17" stop-opacity="0.4"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Titanium plate -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#vaultBg)"/>
+  <rect x="4.5" y="4.5" width="119" height="119" rx="27.5" stroke="#ffffff" stroke-opacity="0.12"/>
+
+  <!-- Precision corner calibration brackets -->
+  <path d="M18 32V22a4 4 0 0 1 4-4h10M96 18h10a4 4 0 0 1 4 4v10M110 96v10a4 4 0 0 1-4 4H96M32 110H22a4 4 0 0 1-4-4V96" stroke="#ffffff" stroke-opacity="0.16" stroke-width="2" stroke-linecap="round"/>
+
+  <!-- Orbital hexagonal security shield -->
+  <path d="M64 19 99 33v29c0 24.5-15.2 41.2-35 48-19.8-6.8-35-23.5-35-48V33l35-14Z" fill="url(#shieldFill)" stroke="url(#brassRing)" stroke-width="3.2" stroke-linejoin="round"/>
+
+  <!-- Inner precision vault ring -->
+  <circle cx="64" cy="61" r="22" stroke="url(#iceCore)" stroke-width="2.4" stroke-dasharray="6 4"/>
+  <circle cx="64" cy="61" r="14.5" fill="#0f1624" stroke="#e2a84b" stroke-width="2"/>
+
+  <!-- Keyhole emblem -->
+  <circle cx="64" cy="58" r="4.5" fill="#f4c375"/>
+  <path d="M61.6 61.5 60.5 70h7l-1.1-8.5Z" fill="#f4c375"/>
+
+  <!-- Cardinal lock bolts -->
+  <circle cx="64" cy="31" r="2.8" fill="#38bdf8"/>
+  <circle cx="90" cy="61" r="2.8" fill="#2dd4bf"/>
+  <circle cx="38" cy="61" r="2.8" fill="#2dd4bf"/>
+  <circle cx="64" cy="91" r="2.8" fill="#e2a84b"/>
+</svg>

@@ -1,7 +1,7 @@
 {
-  "name": "jacen789 · 8 游戏与 4 工具作品库",
+  "name": "jacen789 · 16 游戏与 8 工具作品库",
   "short_name": "jacen789",
-  "description": "8 款零构建独立网页游戏与 4 款纯本地离线工具，打开浏览器即可使用。",
+  "description": "16 款零构建独立网页游戏与 8 款纯本地离线实用工具，打开浏览器即可使用。",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -9,14 +9,14 @@
   "theme_color": "#0b0d10",
   "shortcuts": [
     { "name": "千番金筹", "url": "./games/goldhand/" },
-    { "name": "骰刃地牢", "url": "./games/dice-forge/" },
+    { "name": "金库轮盘", "url": "./games/lucky-vault/" },
     { "name": "星轨地铁", "url": "./games/orbit-metro/" },
-    { "name": "星环幸存者", "url": "./games/orbit-survivor/" },
-    { "name": "星铸方块", "url": "./games/core-stack/" },
-    { "name": "合星物语", "url": "./games/planet-merge/" },
-    { "name": "实景相机", "url": "./camera-pwa/" },
-    { "name": "光影工坊", "url": "./pixel-lab/" },
-    { "name": "色域工坊", "url": "./chroma-lab/" },
+    { "name": "断轨战棋", "url": "./games/tactical-breach/" },
+    { "name": "星牌连消", "url": "./games/tile-zen/" },
+    { "name": "快印 PDF", "url": "./pdf-forge/" },
+    { "name": "全能文本台", "url": "./text-forge/" },
+    { "name": "全能换算器", "url": "./unit-calc/" },
+    { "name": "安全密箱", "url": "./pass-vault/" },
     { "name": "星码工坊", "url": "./qr-studio/" }
   ],
   "icons": [

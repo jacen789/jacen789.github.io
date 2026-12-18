@@ -1,0 +1,545 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import {
+  BIOMES,
+  BIOME_META,
+  HEX_DIRS,
+  STARTING_TILES,
+  MAX_UNDO_CHARGES,
+  EDGE_MATCH_SCORE,
+  CHAIN_BONUS_4,
+  CHAIN_BONUS_5,
+  PERFECT_BONUS_SCORE,
+  PERFECT_BONUS_TILES,
+  HexaIsleGame,
+  coordKey,
+  parseCoordKey,
+  oppositeDir,
+  getNeighborCoord,
+  getNeighbors,
+  getRotatedEdges,
+  getDailyKey,
+} from '../js/engine.js';
+import {
+  HexaIsleRenderer,
+  axialToWorld,
+  worldToAxial,
+  renderTilePreview,
+} from '../js/render.js';
+import { HexaIsleAudio } from '../js/audio.js';
+import {
+  STORAGE_KEY,
+  createDefaultCareer,
+  loadCareer,
+  saveCareer,
+  recordRunResult,
+} from '../js/app.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const GAME_ROOT = path.resolve(__dirname, '..');
+
+test('axial neighbor symmetry, edge rotation, and axial/world pixel round-trip', () => {
+  assert.equal(BIOMES.length, 5);
+  assert.equal(HEX_DIRS.length, 6);
+
+  // 6 个方向严格互为相反向量且对边对称
+  for (let dir = 0; dir < 6; dir += 1) {
+    const opp = oppositeDir(dir);
+    assert.equal(oppositeDir(opp), dir);
+    const step = getNeighborCoord(3, -2, dir);
+    const back = getNeighborCoord(step.q, step.r, opp);
+    assert.deepEqual(back, { q: 3, r: -2 });
+  }
+
+  // 坐标键序列化往返一致
+  assert.deepEqual(parseCoordKey(coordKey(-4, 7)), { q: -4, r: 7 });
+
+  // 6 边顺时针旋转精度与 360° 还原
+  const base = ['forest', 'wheat', 'water', 'town', 'rail', 'forest'];
+  const rot1 = getRotatedEdges(base, 1);
+  assert.deepEqual(rot1, ['forest', 'forest', 'wheat', 'water', 'town', 'rail']);
+  const rotNeg1 = getRotatedEdges(rot1, -1);
+  assert.deepEqual(rotNeg1, base);
+  assert.deepEqual(getRotatedEdges(base, 6), base);
+  assert.deepEqual(getRotatedEdges(base, -6), base);
+
+  // 渲染器轴向与世界坐标互转无损还原
+  for (let q = -4; q <= 4; q += 1) {
+    for (let r = -4; r <= 4; r += 1) {
+      const world = axialToWorld(q, r);
+      const back = worldToAxial(world.x, world.y);
+      assert.deepEqual(back, { q, r }, `round-trip failed for (${q}, ${r})`);
+    }
+  }
+});
+
+test('matching edge score (+15/edge), 4/5-edge chain bonus, and Perfect-6 (+250 score & +2 tiles)', () => {
+  const game = new HexaIsleGame();
+  game.start({ seed: 'scoring-perfect-test' });
+  assert.equal(game.tilesRemaining, STARTING_TILES);
+  assert.equal(game.tiles.size, 1);
+  assert.equal(game.frontier.size, 6);
+
+  // 构建 6 块全林地围成空心圆环，中间 (0, 0) 留空以测试直接 6/6 完美六契
+  game.tiles.clear();
+  game.quests = [];
+  const ringCoords = getNeighbors(0, 0);
+  ringCoords.forEach((n, idx) => {
+    const edges = ['forest', 'forest', 'forest', 'forest', 'forest', 'forest'];
+    game.tiles.set(n.key, {
+      id: idx + 10,
+      q: n.q,
+      r: n.r,
+      key: n.key,
+      edges,
+      rotation: 0,
+      rotatedEdges: [...edges],
+      isOrigin: false,
+      isPerfect: false,
+      placedOrder: idx + 1,
+      questId: null,
+    });
+  });
+  game._rebuildFrontier();
+  assert.equal(game.isFrontier(0, 0), true);
+
+  // 1) 4 边匹配测试：4 个 forest + 2 个 wheat -> 4*15 + 60 = 120
+  game.currentTile = {
+    id: 99,
+    edges: ['forest', 'forest', 'forest', 'forest', 'wheat', 'wheat'],
+    questSpec: null,
+  };
+  const ev4 = game.evaluatePlacement(0, 0, 0);
+  assert.equal(ev4.valid, true);
+  assert.equal(ev4.matchedEdges, 4);
+  assert.equal(ev4.edgeScore, 4 * EDGE_MATCH_SCORE);
+  assert.equal(ev4.chainBonus, CHAIN_BONUS_4);
+  assert.equal(ev4.directPerfect, false);
+  assert.equal(ev4.totalScore, 4 * EDGE_MATCH_SCORE + CHAIN_BONUS_4);
+
+  // 2) 5 边匹配测试：5 个 forest + 1 个 wheat -> 5*15 + 120 = 195
+  game.currentTile = {
+    id: 100,
+    edges: ['forest', 'forest', 'forest', 'forest', 'forest', 'wheat'],
+    questSpec: null,
+  };
+  const ev5 = game.evaluatePlacement(0, 0, 0);
+  assert.equal(ev5.matchedEdges, 5);
+  assert.equal(ev5.chainBonus, CHAIN_BONUS_5);
+  assert.equal(ev5.totalScore, 5 * EDGE_MATCH_SCORE + CHAIN_BONUS_5);
+
+  // 3) 完美六契 6/6 落子测试：6*15 + 250 = 340 分，且剩余地块先 -1 再 +2（净增 +1）
+  game.tilesRemaining = 10;
+  game.score = 0;
+  game.currentTile = {
+    id: 101,
+    edges: ['forest', 'forest', 'forest', 'forest', 'forest', 'forest'],
+    questSpec: null,
+  };
+  const placed = game.placeTile(0, 0, 0);
+  assert.equal(placed.ok, true);
+  assert.equal(placed.matchedEdges, 6);
+  assert.equal(placed.perfectCount, 1);
+  assert.equal(placed.perfectBonus, PERFECT_BONUS_SCORE);
+  assert.equal(placed.perfectTilesRefill, PERFECT_BONUS_TILES);
+  assert.equal(placed.totalScore, 6 * EDGE_MATCH_SCORE + PERFECT_BONUS_SCORE);
+  assert.equal(game.score, 6 * EDGE_MATCH_SCORE + PERFECT_BONUS_SCORE);
+  assert.equal(game.tilesRemaining, 10 - 1 + PERFECT_BONUS_TILES);
+  assert.equal(game.perfectCount, 1);
+  assert.equal(game.getTile(0, 0).isPerfect, true);
+
+  // 4) 邻块封口完美六契测试：包围中心已有块 (0, 0) 的第 6 个邻居时触发邻块完美六契
+  const g2 = new HexaIsleGame();
+  g2.start({ seed: 'neighbor-perfect-test' });
+  g2.tiles.clear();
+  g2.quests = [];
+  const allWheat = ['wheat', 'wheat', 'wheat', 'wheat', 'wheat', 'wheat'];
+  g2.tiles.set(coordKey(0, 0), {
+    id: 1, q: 0, r: 0, key: coordKey(0, 0),
+    edges: [...allWheat], rotation: 0, rotatedEdges: [...allWheat],
+    isOrigin: true, isPerfect: false, placedOrder: 0, questId: null,
+  });
+  // 放入 5 个邻居，空出方向 0 -> (1, 0)
+  for (let dir = 1; dir < 6; dir += 1) {
+    const nc = getNeighborCoord(0, 0, dir);
+    const k = coordKey(nc.q, nc.r);
+    g2.tiles.set(k, {
+      id: dir + 1, q: nc.q, r: nc.r, key: k,
+      edges: [...allWheat], rotation: 0, rotatedEdges: [...allWheat],
+      isOrigin: false, isPerfect: false, placedOrder: dir, questId: null,
+    });
+  }
+  g2._rebuildFrontier();
+  g2.tilesRemaining = 8;
+  g2.currentTile = { id: 50, edges: [...allWheat], questSpec: null };
+  const closeRes = g2.placeTile(1, 0, 0);
+  assert.equal(closeRes.ok, true);
+  assert.equal(closeRes.perfectCount, 1);
+  assert.equal(g2.getTile(0, 0).isPerfect, true);
+  assert.equal(g2.tilesRemaining, 8 - 1 + PERFECT_BONUS_TILES);
+});
+
+test('connected-component flood-fill quest completion awards score, refills tile stack, and emits cluster bloom', () => {
+  const game = new HexaIsleGame();
+  game.start({ seed: 'quest-floodfill-test' });
+  game.tiles.clear();
+  game.quests = [];
+
+  // 构建 3 块连通的翠松林地：(-1, 0) -- (0, 0) -- (1, 0)
+  const forestAll = ['forest', 'forest', 'forest', 'forest', 'forest', 'forest'];
+  for (const [idx, [q, r]] of [[-1, 0], [0, 0], [1, 0]].entries()) {
+    const key = coordKey(q, r);
+    game.tiles.set(key, {
+      id: idx + 1,
+      q,
+      r,
+      key,
+      edges: [...forestAll],
+      rotation: 0,
+      rotatedEdges: [...forestAll],
+      isOrigin: idx === 1,
+      isPerfect: false,
+      placedOrder: idx,
+      questId: idx === 1 ? 1 : null,
+    });
+  }
+  // 在 (0, 1) 放一块全麦田干扰，验证泛洪不会跨地貌误连
+  game.tiles.set(coordKey(0, 1), {
+    id: 4,
+    q: 0,
+    r: 1,
+    key: coordKey(0, 1),
+    edges: ['wheat', 'wheat', 'wheat', 'wheat', 'wheat', 'wheat'],
+    rotation: 0,
+    rotatedEdges: ['wheat', 'wheat', 'wheat', 'wheat', 'wheat', 'wheat'],
+    isOrigin: false,
+    isPerfect: false,
+    placedOrder: 3,
+    questId: null,
+  });
+
+  game.quests = [{
+    id: 1,
+    q: 0,
+    r: 0,
+    key: coordKey(0, 0),
+    biome: 'forest',
+    target: 4,
+    current: 3,
+    rewardScore: BIOME_META.forest.questScore,
+    rewardTiles: BIOME_META.forest.questTiles,
+    completed: false,
+    completedAtTurn: null,
+  }];
+  game._rebuildFrontier();
+
+  const beforeCluster = game.getConnectedCluster(0, 0, 'forest');
+  assert.equal(beforeCluster.size, 3);
+  assert.equal(beforeCluster.keys.has(coordKey(0, 1)), false);
+
+  // 在 (2, 0) 放置第 4 块林地，应瞬间连通 4 片林地完成浮标任务并补给 +4 地块
+  game.tilesRemaining = 5;
+  game.score = 0;
+  game.currentTile = { id: 20, edges: [...forestAll], questSpec: null };
+  game.consumeEvents();
+
+  const res = game.placeTile(2, 0, 0);
+  assert.equal(res.ok, true);
+  assert.equal(res.completedQuests.length, 1);
+  assert.equal(res.questBonus, 200);
+  assert.equal(res.questTilesRefill, 4);
+  assert.equal(game.questsCompleted, 1);
+  assert.equal(game.tilesRemaining, 5 - 1 + 4);
+  assert.equal(game.score, EDGE_MATCH_SCORE + 200);
+
+  const evts = game.consumeEvents();
+  const qEvt = evts.find((e) => e.type === 'quest_completed');
+  assert.ok(qEvt, 'must emit quest_completed event');
+  assert.equal(qEvt.clusterCoords.length, 4);
+});
+
+test('getBestRotationFor() and findBestMove() accurately pick optimal rotation, perfects, and quest completions', () => {
+  const game = new HexaIsleGame();
+  game.start({ seed: 'ai-helper-test' });
+  game.tiles.clear();
+  game.quests = [];
+
+  // (0, 0) 东边(0)是 rail，东南(1)是 town，其余是 water
+  const hubEdges = ['rail', 'town', 'water', 'water', 'water', 'water'];
+  game.tiles.set(coordKey(0, 0), {
+    id: 1, q: 0, r: 0, key: coordKey(0, 0),
+    edges: hubEdges, rotation: 0, rotatedEdges: [...hubEdges],
+    isOrigin: true, isPerfect: false, placedOrder: 0, questId: 1,
+  });
+  game.quests = [{
+    id: 1,
+    q: 0,
+    r: 0,
+    key: coordKey(0, 0),
+    biome: 'rail',
+    target: 2,
+    current: 1,
+    rewardScore: 240,
+    rewardTiles: 5,
+    completed: false,
+    completedAtTurn: null,
+  }];
+  game._rebuildFrontier();
+
+  // 手牌仅在索引 0 是 rail，其余是 wheat；放到 (1, 0) 需要把 rail 转到西边(3) -> rotation = 3
+  game.currentTile = {
+    id: 2,
+    edges: ['rail', 'wheat', 'wheat', 'wheat', 'wheat', 'wheat'],
+    questSpec: null,
+  };
+
+  const bestRot = game.getBestRotationFor(1, 0);
+  assert.ok(bestRot);
+  assert.equal(bestRot.rotation, 3, 'rail edge at index 0 must rotate to West (dir 3) to match origin East (dir 0)');
+  assert.equal(bestRot.evaluation.matchedEdges, 1);
+  assert.equal(bestRot.evaluation.completedQuests.length, 1);
+
+  const bestMove = game.findBestMove();
+  assert.ok(bestMove);
+  assert.equal(bestMove.q, 1);
+  assert.equal(bestMove.r, 0);
+  assert.equal(bestMove.rotation, 3);
+  assert.equal(bestMove.completedQuests.length, 1);
+  assert.ok(bestMove.reason.includes('黄铜星轨'));
+});
+
+test('undo() restores full lossless state, enforces 3-charge cap, and rejects empty history', () => {
+  const game = new HexaIsleGame();
+  game.start({ seed: 'undo-test-seed' });
+  assert.equal(game.undoCharges, MAX_UNDO_CHARGES);
+
+  // 未落子时无法撤回
+  const emptyRes = game.undo();
+  assert.equal(emptyRes.ok, false);
+  assert.equal(emptyRes.reason, 'no_history');
+
+  // 连续落子 4 次，验证每次撤回均精确复原状态，且第 4 次撤回被 3 次上限拦截
+  const snapshotsBefore = [];
+  for (let i = 0; i < 4; i += 1) {
+    snapshotsBefore.push({
+      score: game.score,
+      tilesRemaining: game.tilesRemaining,
+      placedCount: game.placedCount,
+      tileId: game.currentTile.id,
+      edges: [...game.currentTile.edges],
+      boardSize: game.tiles.size,
+    });
+    const best = game.findBestMove();
+    assert.ok(best);
+    assert.equal(game.placeTile(best.q, best.r, best.rotation).ok, true);
+  }
+
+  for (let u = 0; u < MAX_UNDO_CHARGES; u += 1) {
+    const expected = snapshotsBefore[3 - u];
+    const uRes = game.undo();
+    assert.equal(uRes.ok, true);
+    assert.equal(game.undoCharges, MAX_UNDO_CHARGES - 1 - u);
+    assert.equal(game.score, expected.score);
+    assert.equal(game.tilesRemaining, expected.tilesRemaining);
+    assert.equal(game.placedCount, expected.placedCount);
+    assert.equal(game.currentTile.id, expected.tileId);
+    assert.deepEqual(game.currentTile.edges, expected.edges);
+    assert.equal(game.tiles.size, expected.boardSize);
+  }
+
+  const exhausted = game.undo();
+  assert.equal(exhausted.ok, false);
+  assert.equal(exhausted.reason, 'no_charges');
+  assert.equal(game.undoCharges, 0);
+});
+
+test('deterministic daily seed produces identical deck and board progression, and stack exhaustion ends game cleanly', () => {
+  const d = new Date(2026, 11, 18); // 2026-12-18
+  assert.equal(getDailyKey(d), 'hexa-isle-daily-2026-12-18');
+
+  const g1 = new HexaIsleGame();
+  const g2 = new HexaIsleGame();
+  g1.start({ mode: 'daily', date: d });
+  g2.start({ mode: 'daily', date: d });
+
+  assert.deepEqual(g1.getTile(0, 0).rotatedEdges, g2.getTile(0, 0).rotatedEdges);
+  assert.deepEqual(g1.currentTile, g2.currentTile);
+  assert.deepEqual(g1.queue, g2.queue);
+
+  // 同步执行 8 步最佳落子，两局状态应完全一字不差
+  for (let step = 0; step < 8; step += 1) {
+    const m1 = g1.findBestMove();
+    const m2 = g2.findBestMove();
+    assert.deepEqual([m1.q, m1.r, m1.rotation], [m2.q, m2.r, m2.rotation]);
+    g1.placeTile(m1.q, m1.r, m1.rotation);
+    g2.placeTile(m2.q, m2.r, m2.rotation);
+  }
+  assert.equal(g1.score, g2.score);
+  assert.equal(g1.tilesRemaining, g2.tilesRemaining);
+  assert.deepEqual(g1.currentTile, g2.currentTile);
+
+  // 验证剩余最后 1 块且无任务/完美六契补给时 cleanly 进入 gameover
+  const gEnd = new HexaIsleGame();
+  gEnd.start({ seed: 'gameover-test' });
+  gEnd.quests = [];
+  gEnd.tilesRemaining = 1;
+  gEnd.queue = [];
+  gEnd.currentTile = { id: 77, edges: ['rail', 'rail', 'rail', 'rail', 'rail', 'rail'], questSpec: null };
+  const endRes = gEnd.placeTile(1, 0, 0);
+  assert.equal(endRes.ok, true);
+  assert.equal(gEnd.tilesRemaining, 0);
+  assert.equal(gEnd.phase, 'gameover');
+  assert.equal(gEnd.currentTile, null);
+});
+
+test('audio, renderer, and app modules are Node-safe and persist career under hexa_isle_v1', () => {
+  assert.equal(STORAGE_KEY, 'hexa_isle_v1');
+
+  const audio = new HexaIsleAudio();
+  assert.doesNotThrow(() => {
+    audio.playRotate();
+    audio.playPlace(4, 60);
+    audio.playPerfectSix();
+    audio.playQuestComplete();
+    audio.playUndo();
+    audio.playHint();
+    audio.playGameOver();
+  });
+
+  const renderer = new HexaIsleRenderer(null);
+  assert.doesNotThrow(() => {
+    renderer.resize(1280, 800, 1);
+    renderer.step(0.016);
+    renderTilePreview(null, null, 0, 0);
+  });
+
+  const store = new Map();
+  const mockStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, v),
+  };
+
+  assert.deepEqual(loadCareer(mockStorage), createDefaultCareer());
+  assert.deepEqual(createDefaultCareer(), {
+    bestScore: 0,
+    bestTiles: 0,
+    bestPerfects: 0,
+    bestQuests: 0,
+    gamesPlayed: 0,
+  });
+
+  const r1 = recordRunResult(loadCareer(mockStorage), {
+    score: 1840,
+    tilesPlaced: 42,
+    perfectCount: 3,
+    questsCompleted: 6,
+  });
+  assert.equal(r1.isNewBest, true);
+  assert.equal(saveCareer(r1.career, mockStorage), true);
+
+  const loaded = loadCareer(mockStorage);
+  assert.deepEqual(loaded, {
+    bestScore: 1840,
+    bestTiles: 42,
+    bestPerfects: 3,
+    bestQuests: 6,
+    gamesPlayed: 1,
+  });
+});
+
+test('static hygiene: render.js decoupling, zero banned purple/innerHTML/digit+节, SW precache, relative paths, dialog fallback', () => {
+  const filesToScan = [
+    'index.html',
+    'css/hexa-isle.css',
+    'js/engine.js',
+    'js/render.js',
+    'js/audio.js',
+    'js/app.js',
+    'icons/icon.svg',
+    'manifest.webmanifest',
+    'sw.js',
+  ];
+
+  const bannedTokens = [
+    '#667eea',
+    '#764ba2',
+    '#a855f7',
+    '#c084fc',
+    '#e879f9',
+    '#818cf8',
+    '#7c3aed',
+    '#6366f1',
+    '棱镜',
+    '装备',
+    '紫穹',
+    '紫电',
+    '紫能',
+    '幽靛',
+  ];
+  const segmentUnitRe = /(?:\d+\s*|\}\s*)节/;
+
+  for (const rel of filesToScan) {
+    const abs = path.join(GAME_ROOT, rel);
+    assert.ok(fs.existsSync(abs), `${rel} must exist`);
+    const content = fs.readFileSync(abs, 'utf8');
+    const lower = content.toLowerCase();
+    for (const token of bannedTokens) {
+      assert.equal(lower.includes(token.toLowerCase()), false, `${rel} must not contain "${token}"`);
+    }
+    assert.equal(segmentUnitRe.test(content), false, `${rel} must not contain digit+节`);
+    if (rel.startsWith('js/')) {
+      assert.equal(content.includes('.innerHTML'), false, `${rel} must never use .innerHTML`);
+    }
+  }
+
+  // render.js 严禁导入或引用 engine.js
+  const renderSrc = fs.readFileSync(path.join(GAME_ROOT, 'js/render.js'), 'utf8');
+  assert.equal(renderSrc.includes('engine.js'), false, 'render.js MUST NOT import engine.js');
+
+  // Service Worker 规范校验
+  const sw = fs.readFileSync(path.join(GAME_ROOT, 'sw.js'), 'utf8');
+  assert.ok(sw.includes("const CACHE_PREFIX = 'hexa-isle-';"));
+  assert.equal(sw.includes('caches.match('), false, 'sw.js must not use unscoped caches.match(...)');
+  for (const entry of [
+    './',
+    './index.html',
+    './cover.webp',
+    './manifest.webmanifest',
+    './icons/icon.svg',
+    './css/hexa-isle.css',
+    './js/engine.js',
+    './js/render.js',
+    './js/audio.js',
+    './js/app.js',
+  ]) {
+    assert.ok(sw.includes(`'${entry}'`), `sw.js must precache ${entry}`);
+  }
+
+  // index.html 与 CSS 规范校验
+  const html = fs.readFileSync(path.join(GAME_ROOT, 'index.html'), 'utf8');
+  assert.ok(html.includes('href="../../index.html"'));
+  assert.ok(html.includes('closedby="any"'));
+  assert.ok(html.includes('<script type="module" src="./js/app.js?v=1">'));
+  assert.equal(html.includes('user-scalable=no'), false);
+  assert.equal(html.includes('maximum-scale'), false);
+  assert.equal(/(?:src|href)=["']\/(?!\/)/.test(html), false, 'index.html must use strictly relative paths');
+
+  const css = fs.readFileSync(path.join(GAME_ROOT, 'css/hexa-isle.css'), 'utf8');
+  assert.ok(css.includes('color-scheme: dark;'));
+
+  const appSrc = fs.readFileSync(path.join(GAME_ROOT, 'js/app.js'), 'utf8');
+  assert.ok(appSrc.includes("if (!('closedBy' in HTMLDialogElement.prototype))"));
+  assert.ok(appSrc.includes("typeof window !== 'undefined' && typeof document !== 'undefined'"));
+
+  const manifest = JSON.parse(fs.readFileSync(path.join(GAME_ROOT, 'manifest.webmanifest'), 'utf8'));
+  assert.equal(manifest.start_url, './index.html');
+  assert.equal(manifest.scope, './');
+
+  // cover.webp 保持完好
+  assert.ok(fs.existsSync(path.join(GAME_ROOT, 'cover.webp')));
+});

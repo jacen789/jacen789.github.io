@@ -1,0 +1,34 @@
+{
+  "name": "星屿拓境 · HEXA ISLE",
+  "short_name": "星屿拓境",
+  "description": "治愈又上头的六边形浮空群岛拼图建造游戏。自动吸附最佳朝向，拼接翠松林地、黄金麦田、碧蓝海湾、灯火港镇与黄铜星轨，达成完美六契与浮标任务。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0f17",
+  "theme_color": "#0b0f17",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "每日同局挑战",
+      "short_name": "每日同局",
+      "description": "使用今日固定牌库种子开启星屿拓境挑战",
+      "url": "./index.html?mode=daily",
+      "icons": [
+        {
+          "src": "./icons/icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    }
+  ]
+}

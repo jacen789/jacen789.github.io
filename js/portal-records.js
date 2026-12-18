@@ -1,10 +1,19 @@
 const GOLDHAND_KEY = 'goldhand_records_v1';
 const DICEFORGE_KEY = 'dice_forge_v1';
+const VAULT_KEY = 'lucky_vault_v1';
 const METRO_KEY = 'orbit_metro_v1';
+const BREACH_KEY = 'tactical_breach_v1';
+const HEXA_KEY = 'hexa_isle_v1';
+const TILEZEN_KEY = 'tile_zen_v1';
+const STARMATCH_KEY = 'star_match_v1';
+const FUSION_KEY = 'fusion_2048_v1';
+const SWEEP_KEY = 'sweep_zero_v1';
 const SURVIVOR_KEY = 'orbit_survivor_v1';
+const SLITHER_KEY = 'neon_slither_v1';
 const STACK_KEY = 'core_stack_v1';
 const MERGE_KEY = 'planet_merge_v1';
 const AEGIS_KEY = 'aegis_defense_v1';
+const PDF_KEY = 'pdf_forge_v1';
 const CHROMA_KEY = 'chroma_lab_v1';
 const QR_KEY = 'qr_studio_v1';
 
@@ -34,11 +43,56 @@ export function syncProgress() {
     setText('cta-diceforge', '继续闯关');
   }
 
+  const lv = read(VAULT_KEY);
+  if (Number(lv?.bestCoins) > 0) {
+    setText('stat-luckyvault', `最高金库 ${Number(lv.bestCoins).toLocaleString()} · 单转 ${Number(lv.bestSpin || 0).toLocaleString()}`);
+    setText('cta-luckyvault', '继续旋转');
+  }
+
   const om = read(METRO_KEY);
   if (Number(om?.bestPassengers) > 0) {
     const days = Math.max(1, Number(om.bestDays) || 1);
     setText('stat-orbitmetro', `最高运送 ${Number(om.bestPassengers).toLocaleString()} 人 · 第 ${days} 天`);
     setText('cta-orbitmetro', '继续调度');
+  }
+
+  const tb = read(BREACH_KEY);
+  if (Number(tb?.bestScore) > 0) {
+    const wins = Math.max(0, Number(tb.wins) || 0);
+    setText('stat-tacticalbreach', wins > 0 ? `已通关 ${wins} 次 · 最高 ${Number(tb.bestScore).toLocaleString()}` : `最佳第 ${Math.max(1, Number(tb.bestSector) || 1)} 区 · 击破 ${Number(tb.totalKills || 0)}`);
+    setText('cta-tacticalbreach', '继续指挥');
+  }
+
+  const hi = read(HEXA_KEY);
+  if (Number(hi?.bestScore) > 0) {
+    setText('stat-hexaisle', `最高 ${Number(hi.bestScore).toLocaleString()} · 完美六契 ${Number(hi.bestPerfects || 0)}`);
+    setText('cta-hexaisle', '继续拓境');
+  }
+
+  const tz = read(TILEZEN_KEY);
+  if (Number(tz?.bestScore) > 0) {
+    const wins = Math.max(0, Number(tz.wins) || 0);
+    setText('stat-tilezen', wins > 0 ? `已通关 ${wins} 局 · 最高 ${Number(tz.bestScore).toLocaleString()}` : `最高分 ${Number(tz.bestScore).toLocaleString()}`);
+    setText('cta-tilezen', '继续连消');
+  }
+
+  const sm = read(STARMATCH_KEY);
+  if (Number(sm?.bestScore) > 0) {
+    setText('stat-starmatch', `最高 ${Number(sm.bestScore).toLocaleString()} · 第 ${Math.max(1, Number(sm.bestStage) || 1)} 关`);
+    setText('cta-starmatch', '继续三消');
+  }
+
+  const f2 = read(FUSION_KEY);
+  if (Number(f2?.bestScore) > 0) {
+    setText('stat-fusion2048', `最高 ${Number(f2.bestScore).toLocaleString()} · 最大 ${Math.max(2, Number(f2.bestTile) || 2)}`);
+    setText('cta-fusion2048', '继续合成');
+  }
+
+  const sz = read(SWEEP_KEY);
+  if (Number(sz?.wins) > 0) {
+    const easy = Number(sz?.bestTimes?.easy);
+    setText('stat-sweepzero', easy > 0 ? `已扫清 ${Number(sz.wins)} 局 · 9×9 最佳 ${easy}s` : `已扫清 ${Number(sz.wins)} 局`);
+    setText('cta-sweepzero', '继续扫雷');
   }
 
   const sv = read(SURVIVOR_KEY);
@@ -48,6 +102,12 @@ export function syncProgress() {
     const ss = String(secs % 60).padStart(2, '0');
     setText('stat-survivor', `最佳 ${mm}:${ss} · 击破 ${Number(sv.bestKills || 0).toLocaleString()}`);
     setText('cta-survivor', '继续生存');
+  }
+
+  const ns = read(SLITHER_KEY);
+  if (Number(ns?.bestLength) > 0) {
+    setText('stat-neonslither', `最长 ${Number(ns.bestLength).toLocaleString()} · 单局击破 ${Number(ns.bestKills || 0)}`);
+    setText('cta-neonslither', '继续吞噬');
   }
 
   const cs = read(STACK_KEY);
@@ -67,6 +127,11 @@ export function syncProgress() {
     const cleared = Array.isArray(ad.clearedMaps) ? ad.clearedMaps.length : 0;
     setText('stat-aegis', cleared > 0 ? `已通关 ${cleared}/3 图 · 最高 ${Number(ad.bestScore).toLocaleString()}` : `最高分 ${Number(ad.bestScore).toLocaleString()}`);
     setText('cta-aegis', '继续守卫');
+  }
+
+  const pf = read(PDF_KEY);
+  if (Number(pf?.exportedPdfs) > 0) {
+    setText('stat-pdfforge', `已离线生成 ${Number(pf.exportedPdfs)} 份 PDF · 共 ${Number(pf.totalPagesExported || 0)} 页`);
   }
 
   const cl = read(CHROMA_KEY);

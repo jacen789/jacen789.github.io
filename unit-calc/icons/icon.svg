@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="chassis" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1b2333"/>
+      <stop offset="1" stop-color="#0b0f17"/>
+    </linearGradient>
+    <linearGradient id="brassKey" x1="76" y1="74" x2="104" y2="104" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f6cc84"/>
+      <stop offset="0.55" stop-color="#e2a84b"/>
+      <stop offset="1" stop-color="#b87d24"/>
+    </linearGradient>
+    <linearGradient id="screenGlow" x1="24" y1="22" x2="104" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#0f1724"/>
+      <stop offset="1" stop-color="#162234"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Machined titanium shell -->
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#chassis)"/>
+  <rect x="4.5" y="4.5" width="119" height="119" rx="27.5" stroke="#ffffff" stroke-opacity="0.12"/>
+
+  <!-- Precision screw corner ticks -->
+  <circle cx="16" cy="16" r="2.2" fill="#e2a84b" fill-opacity="0.55"/>
+  <circle cx="112" cy="16" r="2.2" fill="#e2a84b" fill-opacity="0.55"/>
+  <circle cx="16" cy="112" r="2.2" fill="#e2a84b" fill-opacity="0.55"/>
+  <circle cx="112" cy="112" r="2.2" fill="#e2a84b" fill-opacity="0.55"/>
+
+  <!-- Recessed LCD readout -->
+  <rect x="24" y="22" width="80" height="24" rx="7" fill="url(#screenGlow)" stroke="#38bdf8" stroke-opacity="0.35" stroke-width="1.5"/>
+  <rect x="31" y="30" width="22" height="3.2" rx="1.6" fill="#38bdf8" fill-opacity="0.7"/>
+  <rect x="31" y="36.5" width="14" height="2.4" rx="1.2" fill="#2dd4bf" fill-opacity="0.7"/>
+  <path d="M74 37.5h22M85 28.5v9" stroke="#f3f1eb" stroke-width="2.4" stroke-linecap="round"/>
+
+  <!-- Tactile Braun key matrix -->
+  <rect x="24" y="55" width="22" height="18" rx="5" fill="#222c40" stroke="#ffffff" stroke-opacity="0.1"/>
+  <rect x="53" y="55" width="22" height="18" rx="5" fill="#222c40" stroke="#ffffff" stroke-opacity="0.1"/>
+  <rect x="82" y="55" width="22" height="18" rx="5" fill="#222c40" stroke="#ffffff" stroke-opacity="0.1"/>
+
+  <rect x="24" y="80" width="22" height="24" rx="5" fill="#222c40" stroke="#ffffff" stroke-opacity="0.1"/>
+  <rect x="53" y="80" width="22" height="24" rx="5" fill="#222c40" stroke="#ffffff" stroke-opacity="0.1"/>
+
+  <!-- Luminous brushed brass equals key -->
+  <rect x="82" y="80" width="22" height="24" rx="5.5" fill="url(#brassKey)"/>
+  <path d="M88 89.2h10M88 94.8h10" stroke="#161108" stroke-width="2.4" stroke-linecap="round"/>
+
+  <!-- Subtle keypad symbols -->
+  <path d="M35 60.5v7M31.5 64h7" stroke="#cfd6e2" stroke-width="2" stroke-linecap="round"/>
+  <path d="M60.5 64h7" stroke="#cfd6e2" stroke-width="2" stroke-linecap="round"/>
+  <path d="M89.5 61l7 6m0-6-7 6" stroke="#38bdf8" stroke-width="2" stroke-linecap="round"/>
+  <circle cx="35" cy="92" r="2.4" fill="#94a3b8"/>
+  <circle cx="64" cy="92" r="2.4" fill="#2dd4bf"/>
+</svg>
