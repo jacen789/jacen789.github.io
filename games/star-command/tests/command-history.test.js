@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CommandBattle } from '../js/engine/command-battle.js';
-import { recordCommands, replayCommands, validRecording } from '../js/engine/command-history.js';
+import { CommandBattle } from '../../star-core-arena/js/engine/command-battle.js';
+import { recordCommands, replayCommands, validRecording } from '../../star-core-arena/js/engine/command-history.js';
 
 function restore(data) {
   const replay = replayCommands(JSON.parse(JSON.stringify(data)));

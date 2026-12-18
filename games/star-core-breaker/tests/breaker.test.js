@@ -9,7 +9,7 @@ import {
   MAX_ACTIVE_BALLS,
   OVERDRIVE_COST,
   STARTER_CORES,
-} from '../js/engine/breaker.js';
+} from '../js/engine.js';
 
 function simulateUntil(game, predicate, maxSec = 18) {
   let elapsed = 0;

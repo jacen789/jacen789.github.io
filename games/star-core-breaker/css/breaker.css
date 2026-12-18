@@ -1,4 +1,23 @@
 /* 《星核弹射 · STAR CORE BREAKER》轨道钛金极简界面 */
+*, *::before, *::after {
+  box-sizing: border-box;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  background: #050a12;
+  color: #e2e8f0;
+  font-family: Inter, system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  -webkit-tap-highlight-color: transparent;
+}
+
+[hidden] {
+  display: none !important;
+}
+
 #breaker-app:not([hidden]) {
   position: fixed;
   inset: 0;

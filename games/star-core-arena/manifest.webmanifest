@@ -1,10 +1,7 @@
 {
-  "name": "星核竞技场 · 一指指挥与实时 5v5",
+  "name": "星核竞技场 · 实时 5v5 机甲对战",
   "short_name": "星核竞技场",
-  "description": "用推进、护盾、星爆带队闯关。也可以亲自驾驶机甲，单人对战或邀请好友联机。",
-  "shortcuts": [
-    { "name": "一指指挥", "url": "./?mode=command" }
-  ],
+  "description": "十台星核机甲实时 5v5 峡谷攻防，支持单人辅助、AI 代打与 2–10 人 WebRTC 好友开黑联机。",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",

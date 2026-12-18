@@ -7,8 +7,8 @@ import {
   OVERDRIVE_COST,
   STARTER_CORES,
   getDailyKey,
-} from '../engine/breaker.js';
-import { BreakerRenderer } from '../render/breaker.js';
+} from './engine.js';
+import { BreakerRenderer } from './render.js';
 
 export const BREAKER_STORAGE_KEY = 'star_core_breaker_v1';
 
@@ -604,12 +604,6 @@ export function mountBreaker({ onOpenClassic, hidePortalLink = false } = {}) {
     syncHud();
   });
   els.muteBtn?.addEventListener('click', onToggleMute);
-  const openClassic = () => {
-    hide();
-    onOpenClassic?.();
-  };
-  els.classicBtn?.addEventListener('click', openClassic);
-  els.titleClassicBtn?.addEventListener('click', openClassic);
   window.addEventListener('keydown', onKeyDown);
   window.addEventListener('resize', onResize);
 
@@ -617,6 +611,11 @@ export function mountBreaker({ onOpenClassic, hidePortalLink = false } = {}) {
   syncTitleRecords();
   syncHud();
   show();
+
+  const params = typeof window !== 'undefined' ? new URLSearchParams(window.location?.search || '') : null;
+  if (params?.get('mode') === 'daily') {
+    startRun('daily');
+  }
 
   return {
     game,
@@ -632,4 +631,19 @@ export function mountBreaker({ onOpenClassic, hidePortalLink = false } = {}) {
       audio.dispose();
     },
   };
+}
+
+if (typeof document !== 'undefined') {
+  const app = mountBreaker();
+  if (app && typeof window !== 'undefined') {
+    window.__STAR_CORE_BREAKER__ = app;
+  }
+}
+
+if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof window !== 'undefined') {
+  window.addEventListener('load', () => {
+    if (/^https?:$/.test(window.location?.protocol || '')) {
+      navigator.serviceWorker.register('./sw.js').catch(() => {});
+    }
+  });
 }

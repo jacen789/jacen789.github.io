@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#050a12" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>星核弹射 · STAR CORE BREAKER</title>
+  <meta name="description" content="不限时折线瞄准的爽快物理弹射肉鸽。一发齐射数十颗星核，引爆激光、新星核心与分裂连锁，每三波三选一超频强化。" />
+  <link rel="icon" href="./icons/icon.svg?v=1" type="image/svg+xml" />
+  <link rel="manifest" href="./manifest.webmanifest?v=1" />
+  <link rel="stylesheet" href="./css/breaker.css?v=1" />
+</head>
+<body>
+  <main id="breaker-app" aria-label="星核弹射">
+    <header class="bk-top">
+      <div class="bk-top-left">
+        <a href="../../index.html" class="bk-btn" id="bk-back" aria-label="返回作品库首页" title="返回作品库首页">←</a>
+        <div class="bk-shields" id="bk-shields" aria-label="护盾生命"></div>
+      </div>
+      <div class="bk-top-center">
+        <div class="bk-wave-row">
+          <span class="bk-wave" id="bk-wave">第 1 波</span>
+          <span class="bk-mode-tag" id="bk-mode-tag" hidden>每日</span>
+        </div>
+        <strong class="bk-score" id="bk-score">0</strong>
+      </div>
+      <div class="bk-top-right">
+        <button type="button" class="bk-btn" id="bk-mute" aria-label="音效开关" aria-pressed="false" title="音效开关 (M)">♪</button>
+        <button type="button" class="bk-btn" id="bk-restart" aria-label="重新开始" title="重新开始 (R)">↻</button>
+      </div>
+    </header>
+
+    <div class="bk-stage">
+      <div class="bk-frame">
+        <canvas id="bk-canvas" width="560" height="720" aria-label="星核弹射轨道舱画布"></canvas>
+
+        <div class="bk-overlay" id="bk-title" aria-label="开始星核弹射">
+          <div class="bk-card">
+            <span class="bk-eyebrow">STAR CORE BREAKER</span>
+            <h1 class="bk-title-h1">星核弹射</h1>
+            <p class="bk-pitch">慢慢瞄准，一发释放数十颗星核洪流。<br>引爆激光、新星核心与分裂连锁，清屏解压。</p>
+            <div class="bk-core-bar" id="bk-core-bar" role="radiogroup" aria-label="选择初始星核"></div>
+            <p class="bk-core-desc" id="bk-core-desc"></p>
+            <div class="bk-actions">
+              <button type="button" class="bk-primary" id="bk-start">开始弹射</button>
+              <button type="button" class="bk-secondary" id="bk-daily">每日同局</button>
+            </div>
+            <p class="bk-record" id="bk-title-best"></p>
+          </div>
+        </div>
+      </div>
+
+      <div class="bk-overlay" id="bk-draft" hidden role="dialog" aria-modal="true" aria-labelledby="bk-draft-title">
+        <div class="bk-card bk-card--wide">
+          <span class="bk-eyebrow" id="bk-draft-sub"></span>
+          <h2 id="bk-draft-title">选择一项星核超频</h2>
+          <div class="bk-draft-grid" id="bk-draft-cards"></div>
+        </div>
+      </div>
+
+      <div class="bk-overlay" id="bk-over" hidden role="dialog" aria-modal="true" aria-labelledby="bk-over-label">
+        <div class="bk-card">
+          <span class="bk-eyebrow" id="bk-over-label">星核弹射 · 结算</span>
+          <div class="bk-over-score" id="bk-over-score">0</div>
+          <div class="bk-over-best" id="bk-over-best" hidden>★ 新纪录达成</div>
+          <div class="bk-stats">
+            <div><span>抵达波次</span><strong id="bk-over-wave">第 1 波</strong></div>
+            <div><span>最高连击</span><strong id="bk-over-combo">×0</strong></div>
+            <div><span>星核数量</span><strong id="bk-over-balls">×6</strong></div>
+          </div>
+          <div class="bk-actions">
+            <button type="button" class="bk-primary" id="bk-over-retry">再来一局 (R)</button>
+            <button type="button" class="bk-secondary" id="bk-over-title">更换星核</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <footer class="bk-dock">
+      <p class="bk-tip" id="bk-tip" role="status" aria-live="polite"></p>
+      <div class="bk-upgrades" id="bk-upgrades" hidden aria-label="已装星核超频"></div>
+      <div class="bk-controls">
+        <button type="button" class="bk-od-btn" id="bk-overdrive" aria-pressed="false" title="星核超载：下轮双倍伤害并穿透首个方块 (E)">
+          <span class="bk-od-fill" id="bk-od-fill" aria-hidden="true"></span>
+          <span class="bk-od-label" id="bk-od-label">超载 0/35</span>
+        </button>
+        <button type="button" class="bk-btn bk-act-btn" id="bk-speed" title="切换弹射倍速 (V)">1×</button>
+        <button type="button" class="bk-btn bk-act-btn" id="bk-recall" title="立刻收回全部星核 (空格)" disabled>收回</button>
+      </div>
+    </footer>
+  </main>
+  <script type="module" src="./js/app.js?v=1"></script>
+</body>
+</html>

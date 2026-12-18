@@ -87,7 +87,7 @@
 
     .actions {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 10px;
     }
 
@@ -129,13 +129,15 @@
   <main class="card">
     <div class="kicker">SIGNAL 404 · PATH NOT FOUND</div>
     <h1>页面偏离航道</h1>
-    <p>未找到该静态路径。你可以直接返回首页，或跳转至任意零构建在线作品：</p>
+    <p>未找到该静态路径。你可以直接返回首页，或跳转至任意独立作品：</p>
     <div class="path-pill" id="bad-path">./</div>
 
     <nav class="actions" aria-label="快捷导航">
       <a href="./index.html" class="primary" id="link-home">返回首页 →</a>
       <a href="./games/goldhand/" id="link-goldhand">千番金筹</a>
-      <a href="./games/star-core-arena/" id="link-arena">星核弹射</a>
+      <a href="./games/star-core-breaker/" id="link-breaker">星核弹射</a>
+      <a href="./games/star-command/" id="link-command">星核指挥</a>
+      <a href="./games/star-core-arena/" id="link-arena">星核竞技场</a>
       <a href="./camera-pwa/" id="link-camera">实景相机</a>
     </nav>
   </main>
@@ -154,6 +156,8 @@
       var map = {
         'link-home': 'index.html',
         'link-goldhand': 'games/goldhand/',
+        'link-breaker': 'games/star-core-breaker/',
+        'link-command': 'games/star-command/',
         'link-arena': 'games/star-core-arena/',
         'link-camera': 'camera-pwa/',
       };

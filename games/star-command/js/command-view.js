@@ -1,8 +1,8 @@
-import { HERO_ROSTER } from '../core/constants.js';
-import { CommandBattle, MISSIONS, ORDERS } from '../engine/command-battle.js';
-import { recordCommands, replayCommands, validRecording } from '../engine/command-history.js';
-import { CommandRenderer } from '../render/command.js';
-import { readStorageItem, removeStorageItem, writeStorageItem } from '../platform/storage.js';
+import { HERO_ROSTER } from '../../star-core-arena/js/core/constants.js';
+import { CommandBattle, MISSIONS, ORDERS } from '../../star-core-arena/js/engine/command-battle.js';
+import { recordCommands, replayCommands, validRecording } from '../../star-core-arena/js/engine/command-history.js';
+import { CommandRenderer } from '../../star-core-arena/js/render/command.js';
+import { readStorageItem, removeStorageItem, writeStorageItem } from '../../star-core-arena/js/platform/storage.js';
 
 const STORAGE = 'star_command_v1';
 const SAVED = 'star_command_match_v1';
@@ -55,9 +55,11 @@ export function nextInstruction(b, coach = true) {
 }
 
 export class CommandView {
-  constructor(root, { sound, playSound, toggleSound, selection, sprites, playClassic }) {
+  constructor(root, { sound, playSound, toggleSound, selection, setSelection, sprites, onExit }) {
     this.root = root;
     this.selection = selection;
+    this.setSelection = setSelection;
+    this.onExit = onExit;
     this.sound = sound;
     this.playSound = playSound;
     this.active = false;
@@ -74,7 +76,6 @@ export class CommandView {
     const savedPace = readStorageItem(PACE);
     const pIdx = PACES.findIndex(p => p.id === savedPace);
     this.paceIndex = pIdx >= 0 ? pIdx : 1;
-    this.playClassic = playClassic;
     const get = name => root.querySelector('#cmd-' + name);
     this.get = get;
     this.buttons = [...root.querySelectorAll('.cmd-orders button')];
@@ -100,11 +101,12 @@ export class CommandView {
     bind(get('coach'), 'click', () => this.setCoach(!this.coach));
     bind(get('mute'), 'click', () => { toggleSound(); this.syncSound(); });
     bind(root, 'cancel', e => { e.preventDefault(); this.togglePause(); });
-    bind(root, 'keydown', e => {
+    bind(window, 'keydown', e => {
+      if (!this.active) return;
       if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
       if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       const order = ORDERS[Number(e.key) - 1];
-      if (e.key.toLowerCase() === 'p') {
+      if (e.key === 'Escape' || e.key.toLowerCase() === 'p') {
         e.preventDefault();
         this.togglePause();
       } else if (e.key.toLowerCase() === 'z' && this.shade.hidden) {
@@ -119,8 +121,10 @@ export class CommandView {
   }
 
   syncEntry() {
+    const note = document.getElementById('cmd-entry-note');
+    if (!note) return;
     const n = this.progress.filter(Boolean).length;
-    document.getElementById('cmd-entry-note').textContent = this.saved
+    note.textContent = this.saved
       ? '继续　/　' + MISSIONS[this.saved.mission].name
       : n ? '单人 5V5　/　已通关 ' + n + ' 站' : '轻松入门　/　单人 5V5';
   }
@@ -144,7 +148,7 @@ export class CommandView {
     this.popups = [];
     this.shake = 0;
     this._stormHandledTurn = -1;
-    if (!this.root.open) this.root.showModal();
+    if (typeof this.root.showModal === 'function' && !this.root.open) this.root.showModal();
     this.renderer.center = null;
     this.get('mission').textContent = (battle.mission + 1) + '/' + MISSIONS.length + '　' + battle.rules.name;
     this.syncSound();
@@ -181,9 +185,9 @@ export class CommandView {
   restore(recording) {
     this.active = true;
     this.battle = null;
-    if (!this.root.open) this.root.showModal();
+    if (typeof this.root.showModal === 'function' && !this.root.open) this.root.showModal();
     this.panel(MISSIONS[recording.mission].name, '正在回到战场', '准备好再发令，战局会等你。');
-    this.option('返回备战', () => this.close());
+    this.option('返回作品库', () => this.close());
     this.recording = recording;
     this.replay = replayCommands(recording);
     this.replayBatch();
@@ -210,9 +214,10 @@ export class CommandView {
   close() {
     this.replay = null;
     this.active = false;
-    this.root.close();
+    if (typeof this.root.close === 'function' && this.root.open) this.root.close();
     this.syncEntry();
     this.battle = null;
+    if (this.onExit) this.onExit();
   }
 
   syncSound() {
@@ -250,15 +255,35 @@ export class CommandView {
     if (this.replay) this.close();
     else if (this.shade.hidden) this.pause();
     else if (this.canResume) this.resume();
-    else if (this.battle.phase === 'lost' || this.battle.phase === 'won') this.close();
-    else if (this.battle.phase === 'upgrade') this.close();
+    else if (this.battle?.phase === 'lost' || this.battle?.phase === 'won') this.open(this.battle.mission);
+    else if (this.battle?.phase === 'upgrade') this.resume();
+  }
+
+  chooseLeader() {
+    const b = this.battle;
+    if (!b || !this.setSelection) return;
+    const cur = this.selection();
+    this.panel('星核指挥　/　领队与阵营', '切换领队机甲', '切换后将从当前关卡第 1 步重新出发。');
+    this.canResume = true;
+    this.option('继续当前对局', () => this.resume(), true);
+    this.option(cur.team === 0 ? '切换为红方阵营' : '切换为蓝方阵营', () => {
+      this.setSelection({ heroIdx: cur.heroIdx, team: cur.team === 0 ? 1 : 0 });
+      this.open(b.mission);
+    });
+    HERO_ROSTER.forEach((hero, idx) => {
+      const label = (idx === cur.heroIdx ? '✓ ' : '') + hero.name;
+      this.option(label, () => {
+        this.setSelection({ heroIdx: idx, team: cur.team });
+        this.open(b.mission);
+      }, false, hero.roleLabel || hero.title || '');
+    });
   }
 
   pause(chooseStage = false) {
     if (!this.active || !this.shade.hidden) return;
     const b = this.battle;
-    const note = this.persistent ? '返回后从上次完成的那一步继续。' : '存储不可用，关闭页面后进度会丢失。';
-    this.panel('一指指挥　/　' + HERO_ROSTER[b.hero.heroIdx].name, chooseStage ? '选择关卡' : '已暂停',
+    const note = this.persistent ? '离开后下次打开会从上次完成的那一步继续。' : '存储不可用，关闭页面后进度会丢失。';
+    this.panel('星核指挥　/　' + HERO_ROSTER[b.hero.heroIdx].name, chooseStage ? '选择关卡' : '已暂停',
       chooseStage ? '选关会重新开始。' + (this.persistent ? '通关纪录保存在这台设备上。' : note) :
       '先攻塔，再击破水晶。推进和护盾各攒一格能量，两格可放星爆。' + note);
     this.canResume = true;
@@ -272,9 +297,12 @@ export class CommandView {
         this.option((index + 1) + '　' + m.name, () => this.open(index), false, detail, locked);
       });
     } else {
-      this.option('重新开始', () => this.open(b.mission));
+      this.option('重新开始本关', () => this.open(b.mission));
     }
-    this.option('返回备战', () => this.close());
+    if (this.setSelection) {
+      this.option('切换领队机甲 / 阵营', () => this.chooseLeader(), false, '当前：' + HERO_ROSTER[b.hero.heroIdx].name + (b.team === 0 ? ' · 蓝方' : ' · 红方'));
+    }
+    this.option('返回作品库', () => this.close());
   }
 
   panel(eyebrow, title, description) {
@@ -330,7 +358,7 @@ export class CommandView {
     this.option('强化星爆', () => take('power'), true, '星爆对水晶的伤害提高一半，适合快速取胜。');
     this.option('自动修复', () => take('repair'), false, '立刻恢复全队生命，此后每一步再恢复一些。');
     this.option('退回攻塔前', () => this.undo());
-    this.option('稍后再选，返回备战', () => this.close());
+    this.option('稍后再选，返回作品库', () => this.close());
   }
 
   result() {
@@ -365,8 +393,7 @@ export class CommandView {
     } else {
       this.option('再试一次', () => this.open(b.mission), win && next === MISSIONS.length);
     }
-    if (win && next === MISSIONS.length) this.option('试试实时 5v5', () => { this.close(); this.playClassic(); });
-    this.option('返回备战', () => this.close());
+    this.option('返回作品库', () => this.close());
   }
 
   status() {

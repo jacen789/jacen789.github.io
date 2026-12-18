@@ -181,7 +181,7 @@ test('every production ES module across all apps imports cleanly in Node', async
   }
 });
 
-test('root portal integrates Goldhand & Star Core modules and links to all studio surfaces', () => {
+test('root portal integrates Goldhand & Star Core modules and links to all 5 standalone studio surfaces', () => {
   const portalSrc = fs.readFileSync(path.join(REPO_ROOT, 'js', 'portal.js'), 'utf8');
   assert.ok(portalSrc.includes('../games/star-core-arena/js/core/config.js'));
   assert.ok(portalSrc.includes('../games/goldhand/js/hands.js'));
@@ -189,14 +189,16 @@ test('root portal integrates Goldhand & Star Core modules and links to all studi
   const indexHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
   assert.ok(indexHtml.includes('games/goldhand/'));
   assert.ok(indexHtml.includes('games/goldhand/?mode=daily'));
+  assert.ok(indexHtml.includes('games/star-core-breaker/'));
+  assert.ok(indexHtml.includes('games/star-core-breaker/?mode=daily'));
+  assert.ok(indexHtml.includes('games/star-command/'));
   assert.ok(indexHtml.includes('games/star-core-arena/'));
-  assert.ok(indexHtml.includes('games/star-core-arena/?mode=command'));
   assert.ok(indexHtml.includes('camera-pwa/'));
 });
 
 test('all service workers declare CACHE_PREFIX, avoid unscoped caches.match, and precache 100% of app assets', () => {
   const swPaths = walkFiles(REPO_ROOT).filter((f) => path.basename(f) === 'sw.js');
-  assert.ok(swPaths.length >= 3);
+  assert.ok(swPaths.length >= 5);
 
   const precacheExts = new Set(['.html', '.webmanifest', '.css', '.js', '.png', '.webp', '.svg']);
   for (const swAbs of swPaths) {

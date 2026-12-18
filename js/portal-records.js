@@ -1,5 +1,6 @@
 const GOLDHAND_STORAGE_KEY = 'goldhand_records_v1';
 const BREAKER_STORAGE_KEY = 'star_core_breaker_v1';
+const COMMAND_STORAGE_KEY = 'star_command_v1';
 
 function read(key) {
   try { return JSON.parse(localStorage.getItem(key)); }
@@ -10,31 +11,34 @@ export function syncProgress() {
   if (typeof document === 'undefined') return;
   const gh = read(GOLDHAND_STORAGE_KEY);
   const bk = read(BREAKER_STORAGE_KEY);
+  const cmd = read(COMMAND_STORAGE_KEY);
 
-  const ghLink = document.getElementById('play-goldhand');
-  const ghTag = document.getElementById('goldhand-tag');
-  if (ghLink) {
-    ghLink.href = './games/goldhand/';
-    const span = ghLink.querySelector('span');
-    if (span) span.textContent = Number(gh?.bestHand) > 0 ? '再来一局' : '开始牌局';
-  }
-  if (ghTag) {
-    ghTag.textContent = Number(gh?.bestHand) > 0
-      ? `单手最高 ${Number(gh.bestHand).toLocaleString()} · 第 ${Math.max(1, Number(gh.bestAnte) || 1)} 关`
-      : '零瞄准纸牌肉鸽';
+  const ghStat = document.getElementById('stat-goldhand');
+  const ghCta = document.getElementById('cta-goldhand');
+  if (Number(gh?.bestHand) > 0) {
+    if (ghStat) {
+      ghStat.textContent = `单手最高 ${Number(gh.bestHand).toLocaleString()} · 第 ${Math.max(1, Number(gh.bestAnte) || 1)} 关`;
+    }
+    if (ghCta) ghCta.textContent = '继续牌局';
   }
 
-  const arenaLink = document.getElementById('play-command');
-  const arenaTag = document.getElementById('command-tag');
-  if (arenaLink) {
-    arenaLink.href = './games/star-core-arena/';
-    const span = arenaLink.querySelector('span');
-    if (span) span.textContent = Number(bk?.bestScore) > 0 ? '继续弹射' : '开始弹射';
+  const bkStat = document.getElementById('stat-breaker');
+  const bkCta = document.getElementById('cta-breaker');
+  if (Number(bk?.bestScore) > 0) {
+    if (bkStat) {
+      bkStat.textContent = `最佳第 ${Math.max(1, Number(bk.bestWave) || 1)} 波 · 连击 ×${Math.max(0, Number(bk.bestCombo) || 0)}`;
+    }
+    if (bkCta) bkCta.textContent = '继续弹射';
   }
-  if (arenaTag) {
-    arenaTag.textContent = Number(bk?.bestScore) > 0
-      ? `最佳第 ${Math.max(1, Number(bk.bestWave) || 1)} 波 · 连击 ×${Math.max(0, Number(bk.bestCombo) || 0)}`
-      : '物理弹射肉鸽';
+
+  const cmdStat = document.getElementById('stat-command');
+  const cmdCta = document.getElementById('cta-command');
+  if (Array.isArray(cmd)) {
+    const cleared = cmd.filter((x) => x && Number(x.steps) > 0).length;
+    if (cleared > 0) {
+      if (cmdStat) cmdStat.textContent = `已通关 ${cleared} / 3 站 · 支持撤回重算`;
+      if (cmdCta) cmdCta.textContent = '继续指挥';
+    }
   }
 }
 

@@ -1,21 +1,21 @@
-.match-intro {
-  position: relative;
-  isolation: isolate;
-  border-color: #c8934582;
+*, *::before, *::after {
+  box-sizing: border-box;
 }
-.match-intro:hover { border-color: var(--main) }
-.match-intro small { color: #ffce7e }
-.match-intro p { text-shadow: 0 1px 5px #030914 }
-#btn-command {
-  color: #fff;
-  font: inherit;
-  letter-spacing: inherit;
+
+html, body {
+  margin: 0;
   padding: 0;
-  background: none;
-  border: 0;
+  width: 100%;
+  height: 100%;
+  background: #070e19;
+  color: #f0f7ff;
+  font-family: Inter, system-ui, -apple-system, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  -webkit-tap-highlight-color: transparent;
 }
-#btn-command span { color: #fbc876; font-style: normal }
-#btn-command::after { content: ""; position: absolute; inset: 0; border-radius: 14px }
+
+[hidden] {
+  display: none !important;
+}
 
 #command {
   --cmd-ink: #081525;
@@ -36,7 +36,8 @@
   overscroll-behavior: contain;
 }
 #command::backdrop { background: #070f1d }
-#command button {
+#command button,
+#command a#cmd-back {
   border: 1px solid var(--cmd-line);
   border-radius: 10px;
   background: #12243a;
@@ -46,9 +47,15 @@
   padding: 8px 16px;
   cursor: pointer;
   touch-action: manipulation;
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
 }
-#command button:hover { border-color: #8cbeec }
-#command button:focus-visible { outline: 2px solid white; outline-offset: 3px }
+#command button:hover,
+#command a#cmd-back:hover { border-color: #8cbeec }
+#command button:focus-visible,
+#command a#cmd-back:focus-visible { outline: 2px solid white; outline-offset: 3px }
 #command button:is(:disabled,[aria-disabled=true]:not(.active)) {
   background: #0e1a2a;
   border-color: #b6dcff21;
@@ -64,9 +71,11 @@
   padding: max(10px,env(safe-area-inset-top)) max(18px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(18px,env(safe-area-inset-left));
   overflow: auto;
 }
-.cmd-head { display: flex; align-items: center; gap: 12px }
-.cmd-head h2 { margin-right: auto; font-size: 19px; letter-spacing: .05em }
-.cmd-head button { font-size: 14px }
+.cmd-head { display: flex; align-items: center; gap: 10px }
+.cmd-head h2 { margin: 0 auto 0 2px; font-size: 19px; letter-spacing: .05em }
+.cmd-head button,
+.cmd-head a#cmd-back { font-size: 14px }
+#cmd-back { font-size: 18px; min-width: 44px; padding: 0 12px }
 #cmd-menu { font-size: 18px; padding: 0 13px }
 #command #cmd-mute { padding: 0; min-width: 44px; display: grid; place-items: center }
 #cmd-mute svg { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; width: 21px }

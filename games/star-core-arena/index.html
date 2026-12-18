@@ -3,106 +3,23 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="application-version" content="99" />
+  <meta name="application-version" content="100" />
   <meta name="theme-color" content="#070c14" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>星核弹射 · STAR CORE BREAKER</title>
-  <meta name="description" content="不限时瞄准的爽快物理弹射肉鸽。一发齐射数十颗星核，引爆激光、新星核心与分裂连锁，每三波三选一超频强化，内置经典 5v5 联机模式。" />
+  <title>星核竞技场 · STAR CORE ARENA</title>
+  <meta name="description" content="十台星核机甲实时 5v5 峡谷攻防。支持单人辅助、AI 代打与 2–10 人 WebRTC 好友开黑联机。" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2338bdf8'/%3E%3Cstop offset='1' stop-color='%23e2a84b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%23070c14'/%3E%3Cpolygon points='32,8 52,20 52,44 32,56 12,44 12,20' fill='none' stroke='url(%23g)' stroke-width='4.5' stroke-linejoin='round'/%3E%3Cpolygon points='32,18 44,25 44,39 32,46 20,39 20,25' fill='%23101929' stroke='%23e2a84b' stroke-width='2.2'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%2338bdf8'/%3E%3C/svg%3E" type="image/svg+xml" />
-  <link rel="manifest" href="manifest.webmanifest?v=99" />
-  <link rel="stylesheet" href="css/tokens.css?v=99" />
-  <link rel="stylesheet" href="css/layout.css?v=99" />
-  <link rel="stylesheet" href="css/hud.css?v=99" />
-  <link rel="stylesheet" href="css/lobby.css?v=99" />
-  <link rel="stylesheet" href="css/command.css?v=99" />
-  <link rel="stylesheet" href="css/multiplayer.css?v=99" />
-  <link rel="stylesheet" href="css/breaker.css?v=99" />
+  <link rel="manifest" href="manifest.webmanifest?v=100" />
+  <link rel="stylesheet" href="css/tokens.css?v=100" />
+  <link rel="stylesheet" href="css/layout.css?v=100" />
+  <link rel="stylesheet" href="css/hud.css?v=100" />
+  <link rel="stylesheet" href="css/lobby.css?v=100" />
+  <link rel="stylesheet" href="css/multiplayer.css?v=100" />
 </head>
 <body>
-  <section id="breaker-app" aria-label="星核弹射">
-    <header class="bk-top">
-      <div class="bk-top-left">
-        <a href="../../index.html" class="bk-btn" id="bk-back" aria-label="返回工坊首页" title="返回工坊首页">←</a>
-        <div class="bk-shields" id="bk-shields" aria-label="护盾生命"></div>
-      </div>
-      <div class="bk-top-center">
-        <div class="bk-wave-row">
-          <span class="bk-wave" id="bk-wave">第 1 波</span>
-          <span class="bk-mode-tag" id="bk-mode-tag" hidden>每日</span>
-        </div>
-        <strong class="bk-score" id="bk-score">0</strong>
-      </div>
-      <div class="bk-top-right">
-        <button type="button" class="bk-btn" id="bk-classic-btn" title="切换到经典 5v5 联机大厅">5v5</button>
-        <button type="button" class="bk-btn" id="bk-mute" aria-label="音效开关" aria-pressed="false" title="音效开关 (M)">♪</button>
-        <button type="button" class="bk-btn" id="bk-restart" aria-label="重新开始" title="重新开始 (R)">↻</button>
-      </div>
-    </header>
-
-    <div class="bk-stage">
-      <div class="bk-frame">
-        <canvas id="bk-canvas" width="560" height="720" aria-label="星核弹射轨道舱画布"></canvas>
-
-        <div class="bk-overlay" id="bk-title" aria-label="开始星核弹射">
-          <div class="bk-card">
-            <span class="bk-eyebrow">STAR CORE BREAKER</span>
-            <h1 class="bk-title-h1">星核弹射</h1>
-            <p class="bk-pitch">慢慢瞄准，一发释放数十颗星核洪流。<br>引爆激光、新星核心与分裂连锁，清屏解压。</p>
-            <div class="bk-core-bar" id="bk-core-bar" role="radiogroup" aria-label="选择初始星核"></div>
-            <p class="bk-core-desc" id="bk-core-desc"></p>
-            <div class="bk-actions">
-              <button type="button" class="bk-primary" id="bk-start">开始弹射</button>
-              <button type="button" class="bk-secondary" id="bk-daily">每日同局</button>
-            </div>
-            <button type="button" class="bk-link-quiet" id="bk-title-classic">切换经典 5v5 联机 / 一指指挥 →</button>
-            <p class="bk-record" id="bk-title-best"></p>
-          </div>
-        </div>
-      </div>
-
-      <div class="bk-overlay" id="bk-draft" hidden role="dialog" aria-modal="true" aria-labelledby="bk-draft-title">
-        <div class="bk-card bk-card--wide">
-          <span class="bk-eyebrow" id="bk-draft-sub"></span>
-          <h2 id="bk-draft-title">选择一项星核超频</h2>
-          <div class="bk-draft-grid" id="bk-draft-cards"></div>
-        </div>
-      </div>
-
-      <div class="bk-overlay" id="bk-over" hidden role="dialog" aria-modal="true" aria-labelledby="bk-over-label">
-        <div class="bk-card">
-          <span class="bk-eyebrow" id="bk-over-label">星核弹射 · 结算</span>
-          <div class="bk-over-score" id="bk-over-score">0</div>
-          <div class="bk-over-best" id="bk-over-best" hidden>★ 新纪录达成</div>
-          <div class="bk-stats">
-            <div><span>抵达波次</span><strong id="bk-over-wave">第 1 波</strong></div>
-            <div><span>最高连击</span><strong id="bk-over-combo">×0</strong></div>
-            <div><span>星核数量</span><strong id="bk-over-balls">×6</strong></div>
-          </div>
-          <div class="bk-actions">
-            <button type="button" class="bk-primary" id="bk-over-retry">再来一局 (R)</button>
-            <button type="button" class="bk-secondary" id="bk-over-title">更换星核</button>
-          </div>
-        </div>
-      </div>
-    </div>
-
-    <footer class="bk-dock">
-      <p class="bk-tip" id="bk-tip" role="status" aria-live="polite"></p>
-      <div class="bk-upgrades" id="bk-upgrades" hidden aria-label="已装星核超频"></div>
-      <div class="bk-controls">
-        <button type="button" class="bk-od-btn" id="bk-overdrive" aria-pressed="false" title="星核超载：下轮双倍伤害并穿透首个方块 (E)">
-          <span class="bk-od-fill" id="bk-od-fill" aria-hidden="true"></span>
-          <span class="bk-od-label" id="bk-od-label">超载 0/35</span>
-        </button>
-        <button type="button" class="bk-btn bk-act-btn" id="bk-speed" title="切换弹射倍速 (V)">1×</button>
-        <button type="button" class="bk-btn bk-act-btn" id="bk-recall" title="立刻收回全部星核 (空格)" disabled>收回</button>
-      </div>
-    </footer>
-  </section>
-
-  <div class="app-shell" data-state="menu" hidden>
+  <div class="app-shell" data-state="menu">
     <!-- Top Floating Header: Slim Top-Center Scoreboard & Compact Top-Right Utility Strip -->
     <header class="top-bar">
       <div class="hud-strip inferno-hud" id="hud-strip" role="button" tabindex="0" aria-label="点击展开或收起 5v5 战绩面板" title="点击或按 Tab 查看 5v5 战绩面板">
@@ -173,7 +90,6 @@
                 <header class="moba-header">
                   <a href="../../index.html" id="btn-back-portal" aria-label="返回作品库">←</a>
                   <h1>星核竞技场 <small>STAR CORE ARENA</small></h1>
-                  <button type="button" id="btn-open-breaker">星核弹射</button>
                   <button id="btn-lobby-fullscreen" data-fullscreen-toggle>全屏</button>
                   <button id="btn-career">生涯档案</button>
                 </header>
@@ -181,11 +97,10 @@
                 <div class="moba-stage">
                   <div class="hangar">
                     <div class="match-intro">
-                      <small id="cmd-entry-note">轻松入门 &nbsp; / &nbsp; 单人 5V5</small>
-                      <h2><button type="button" id="btn-command">一指指挥 <span>→</span></button></h2>
-                      <p>每次选一步，全队行动后等你。</p>
+                      <small>实时 5V5 峡谷攻防</small>
+                      <h2>选择出战机甲</h2>
+                      <p>先拆敌方守护塔，再摧毁基地水晶。</p>
                     </div>
-                    <h2>选择机甲</h2>
                     <div id="hero-roster-grid" role="radiogroup" aria-label="选择出战机甲"></div>
                   </div>
                   <section id="hero-spotlight" aria-label="机甲配置">
@@ -253,14 +168,12 @@
                   <div class="start-actions">
                     <button id="btn-start-ai">AI 代打</button>
                     <button id="btn-multiplayer">好友联机</button>
-                    <button id="btn-start">实时 5v5 <span>→</span></button>
+                    <button id="btn-start">开始 5v5 <span>→</span></button>
                   </div>
                 </footer>
                 <dialog id="controls-guide" aria-labelledby="guide-heading">
                   <form method="dialog">
                     <h2 id="guide-heading">操作说明</h2>
-                    <h3>一指指挥</h3>
-                    <p>推进和护盾各攒一格能量，攒满两格能用星爆。风暴来时开护盾，下一步要等它恢复。金色按钮是建议，随时可以关掉。选错了可以退一步。键盘按 1、2、3 下令，Z 撤回。</p>
                     <h3>实时 5v5</h3>
                     <p>驾驶机甲沿中路推进。拆掉敌方守护塔能解除基地护盾，摧毁水晶即可获胜。回到己方泉水可以快速回血。</p>
                     <p>开启辅助后，全队会在塔边等你出发。点「跟队」自动前进、攻击和施放技能，再点停下。也可以按住普攻或 J，松手停下。随时可以接管方向，在暂停时关闭辅助。</p>
@@ -586,71 +499,6 @@
     </main>
   </div>
 
-  <dialog id="command" aria-label="一指指挥">
-    <div class="cmd-screen">
-      <header class="cmd-head">
-        <button id="cmd-menu" aria-label="暂停与选关">☰</button>
-        <h2 id="cmd-mission"></h2>
-        <button id="cmd-pace" type="button" title="切换回合演出速度">节奏 1.2×</button>
-        <button id="cmd-coach" type="button" aria-pressed="true" title="在每一步给出建议">提示开</button>
-        <button id="cmd-mute" type="button" aria-label="声音">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path d="M11 4 6 9H2v6h4l5 5Z"/>
-            <path class="cmd-notes" d="M15 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14"/>
-            <path class="cmd-silent" d="m15 9 6 6m-6 0 6-6"/>
-          </svg>
-        </button>
-        <button id="cmd-pause" type="button">暂停</button>
-      </header>
-      <div class="cmd-match">
-        <div id="cmd-ally" class="cmd-hp"><span></span><strong></strong><div><i></i></div></div>
-        <strong id="cmd-turn"></strong>
-        <div id="cmd-rival" class="cmd-hp"><span></span><strong></strong><div><i></i></div></div>
-        <div id="cmd-rhythm" class="cmd-rhythm" aria-live="polite">
-          <div class="cmd-meter" id="cmd-charge-wrap">
-            <span>星爆能量</span>
-            <div id="cmd-charge-pips" class="cmd-pips" aria-hidden="true"></div>
-          </div>
-          <div class="cmd-meter" id="cmd-storm-wrap">
-            <span id="cmd-storm-label">风暴倒数</span>
-            <div id="cmd-storm-pips" class="cmd-pips" aria-hidden="true"></div>
-          </div>
-        </div>
-      </div>
-      <div class="cmd-field">
-        <canvas id="cmd-canvas" aria-label="指挥战场"></canvas>
-        <div id="cmd-feedback" hidden></div>
-        <div id="cmd-wind" hidden>风暴将至</div>
-        <button type="button" id="cmd-undo" aria-keyshortcuts="Z" title="撤回上一个决定 (Z)" hidden>退一步</button>
-        <div class="cmd-timer" hidden><i></i></div>
-      </div>
-      <footer class="cmd-controls">
-        <p id="cmd-hint" role="status"></p>
-        <div class="cmd-orders" role="group" aria-label="本步指令">
-          <button value="advance" aria-keyshortcuts="1">
-            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m5 7 11 9L5 25m12-18 11 9-11 9"/></svg>
-            <strong>推进</strong><small>全队前进</small><kbd>1</kbd>
-          </button>
-          <button value="burst" aria-keyshortcuts="2">
-            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="m16 2 3 10 11 4-11 4-3 10-3-10-11-4 11-4zM5 5l2 2m20-2-2 2M5 27l2-2m20 2-2-2"/></svg>
-            <strong>星爆</strong><small>积攒能量</small><kbd>2</kbd>
-          </button>
-          <button value="guard" aria-keyshortcuts="3">
-            <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 3 5 7v8q0 9 11 14 11-5 11-14V7zM16 10v10m-5-5h10"/></svg>
-            <strong>护盾</strong><small>全队回血</small><kbd>3</kbd>
-          </button>
-        </div>
-      </footer>
-    </div>
-    <section class="cmd-shade" hidden aria-labelledby="cmd-title">
-      <div class="cmd-panel">
-        <p id="cmd-eyebrow"></p>
-        <h2 id="cmd-title" tabindex="-1"></h2>
-        <p id="cmd-description"></p>
-        <div id="cmd-choices"></div>
-      </div>
-    </section>
-  </dialog>
-  <script type="module" src="js/main.js?v=99"></script>
+  <script type="module" src="js/main.js?v=100"></script>
 </body>
 </html>

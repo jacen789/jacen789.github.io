@@ -1,9 +1,11 @@
 // An older installed game serves its cached menu for *every* query string.
-// Only intercept links if that installation is missing the new game module.
+// Only intercept links if that installation is missing the current entry module.
 // Never register a worker at the portal or refresh a match in another tab.
 const games = [
   ['./games/goldhand/', 'js/engine.js'],
-  ['./games/star-core-arena/', 'js/ui/breaker.js'],
+  ['./games/star-core-breaker/', 'js/app.js'],
+  ['./games/star-command/', 'js/main.js'],
+  ['./games/star-core-arena/', 'js/main.js'],
 ];
 
 export async function activateUpdate(registration) {
@@ -52,7 +54,7 @@ export function bindGameUpdates() {
       const reg = await installed;
       if (id !== attempt) return;
       if (!reg) return location.assign(url);
-      title.textContent = '正在准备新玩法';
+      title.textContent = '正在准备新版本';
       status.textContent = '正在更新本机的离线版本，完成后会自动进入游戏。';
       fallback.hidden = true;
       dialog.showModal();
@@ -60,14 +62,13 @@ export function bindGameUpdates() {
       try {
         ready = await current(reg) || (navigator.onLine && await activateUpdate(reg) && await current(reg));
       } catch { /* Leave the old installation available if the connection fails. */ }
-      // Dismissing the dialog cancels navigation, not the installation.
       if (ready) stop.abort();
       if (id !== attempt || !dialog.open) return;
       if (ready) {
         dialog.close();
         location.assign(url);
       } else {
-        title.textContent = '新玩法需要更新';
+        title.textContent = '新版本需要更新';
         status.textContent = '联网后可以再试。已下载的版本仍然可以玩。';
         fallback.href = scope;
         fallback.hidden = false;

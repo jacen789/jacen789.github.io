@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { CommandBattle, MISSIONS } from '../js/engine/command-battle.js';
-import { damageStructure } from '../js/engine/objectives.js';
-import { CommandView, nextInstruction } from '../js/ui/command.js';
+import { CommandBattle, MISSIONS } from '../../star-core-arena/js/engine/command-battle.js';
+import { damageStructure } from '../../star-core-arena/js/engine/objectives.js';
+import { CommandView, nextInstruction } from '../js/command-view.js';
 
 function finishStep(battle) {
   for (let n = 0; n < 30 && battle.phase === 'moving'; n++) {

@@ -1,4 +1,3 @@
-import { CommandView } from './ui/command.js';
 import {
   AI_STANCES,
   AI_STANCE_LABELS,
@@ -187,17 +186,6 @@ export class StarCoreArenaApp {
     this.world.preferredTeam = this.soloTeam;
     this.world.preferredCoreMod = this.soloCoreMod;
     this.lobby.init({ heroIdx: this.soloHeroIdx, team: this.soloTeam, coreMod: this.soloCoreMod });
-    const command = document.getElementById('command');
-    if (command) {
-      this.command = new CommandView(command, {
-        sound: this.sound,
-        playSound: (type, arg) => this.playSound(type, arg),
-        toggleSound: () => this.toggleSound(),
-        sprites: this.renderer.sprites,
-        selection: () => ({ heroIdx: this.soloHeroIdx, team: this.soloTeam, coreMod: this.soloCoreMod }),
-        playClassic: () => this.startGame(false),
-      });
-    }
     this._bindToolbarAndOverlayButtons();
     this._bindViewportObservers();
 
@@ -293,7 +281,6 @@ export class StarCoreArenaApp {
     };
 
     bindBtn('btn-start', () => this.startGame(false));
-    bindBtn('btn-command', () => this.command.open());
     bindBtn('btn-start-ai', () => this.startGame(true));
     bindBtn('solo-assist', () => this._toggleAssist());
     bindBtn('pause-assist', () => this._toggleAssist());
@@ -523,7 +510,6 @@ export class StarCoreArenaApp {
   }
 
   _handleAutoPause() {
-    if (this.command?.active) return this.command.pause();
     if (this.multiplayer?.active && this.multiplayer.connected && this.multiplayer.match) {
       if (this.multiplayer.match.phase === 'over') return;
       if ((this.multiplayer.players?.length || 0) >= 3) {
@@ -1083,9 +1069,7 @@ export class StarCoreArenaApp {
   _checkAutoDemoParam() {
     if (typeof window === 'undefined') return;
     const params = new URLSearchParams(window.location.search);
-    if (params.get('mode') === 'command' && this.command && !this.multiplayer.active) {
-      this.command.open();
-    } else if (params.get('demo') === '1' || params.get('ai') === '1') {
+    if (params.get('demo') === '1' || params.get('ai') === '1') {
       this.startGame(true);
     }
   }
@@ -1109,10 +1093,6 @@ export class StarCoreArenaApp {
   }
 
   _tick(dt) {
-    if (this.command?.active) {
-      this.command.tick(dt);
-      return;
-    }
     this.renderer.recordFrameTime(dt);
     if (this.world.state === 'playing' && !this.world.aiEnabled) {
       this.input.applyHeldKeys(false);
@@ -1189,7 +1169,6 @@ export class StarCoreArenaApp {
     }
     this._resizeObserver?.disconnect?.();
     this.input.destroy();
-    this.command?.destroy();
     this.screenAwake.destroy();
     this.fullscreen?.destroy();
     this.sound.stopBGM(0.05);

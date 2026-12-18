@@ -1,0 +1,19 @@
+{
+  "name": "星核指挥 · 一指指挥",
+  "short_name": "星核指挥",
+  "description": "不限时回合制 5v5 策略指挥。用推进、护盾、星爆三键带队攻塔破水晶，风暴来袭前从容布阵，支持随时撤回。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#070e19",
+  "theme_color": "#070e19",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
