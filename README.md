@@ -32,7 +32,7 @@
 python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
-摄像头与 Service Worker 需要 HTTPS 或 localhost。每个作品维护各自独立的 `sw.js`，保留根目录 `.nojekyll`。移动端原生打包与静态站点分离（详见 [apps/star-core-arena-mobile/](./apps/star-core-arena-mobile/) 与[发布版本](https://github.com/jacen789/jacen789.github.io/releases)）。
+摄像头与 Service Worker 需要 HTTPS 或 localhost。全部作品纯网页运行、无需下载安装客户端；每个作品维护各自独立的 `sw.js`，并保留根目录 `.nojekyll`。
 
 ## 验证
 

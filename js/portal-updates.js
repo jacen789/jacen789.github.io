@@ -76,7 +76,7 @@ export function bindGameUpdates() {
         location.assign(url);
       } else {
         title.textContent = '新版本需要更新';
-        status.textContent = '联网后可以再试。已下载的版本仍然可以玩。';
+        status.textContent = '联网后可以再试。本地已缓存的版本仍然可以玩。';
         fallback.href = scope;
         fallback.hidden = false;
       }

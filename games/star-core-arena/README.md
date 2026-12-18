@@ -104,10 +104,4 @@ tests/
 
 ## 本地运行与验证
 
-在仓库根目录执行 `python3 -m http.server 8765 --bind 127.0.0.1`，打开[本地备战页](http://localhost:8765/games/star-core-arena/)。用 Node 22 或更新版本运行 `npm test`。部署到 GitHub Pages 时直接从 `main` 根目录发布，离线缓存使用 v101。
-
-## Android 与 iOS
-
-[原生打包工程](../../apps/star-core-arena-mobile/)使用 Capacitor 8，保留横屏全屏和屏幕常亮。网页的备战页支持竖屏、横屏两种布局，实时战场使用横屏。
-
-[GitHub Releases](https://github.com/jacen789/jacen789.github.io/releases)提供 Android APK、未签名 iOS IPA 和 Xcode 工程。iOS 真机安装前需要签名。
+在仓库根目录执行 `python3 -m http.server 8765 --bind 127.0.0.1`，打开[本地备战页](http://localhost:8765/games/star-core-arena/)。用 Node 22 或更新版本运行 `npm test`。部署到 GitHub Pages 时直接从 `main` 根目录发布，纯网页打开即玩、无需下载安装客户端，离线缓存使用 v102。
