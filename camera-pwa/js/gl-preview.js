@@ -39,6 +39,7 @@ uniform vec3 uSplitHighlight;
 uniform float uGrain;
 uniform float uVignette;
 uniform float uClarity;
+uniform float uHalation;
 
 uniform float uSplitX;       // < 0 disables split compare; otherwise 0..1 shows original left of uSplitX
 uniform float uZebra;        // 1.0 enables clipping zebra overlay
@@ -47,6 +48,14 @@ uniform float uTime;
 
 float luma709(vec3 c) {
   return dot(c, vec3(0.2126, 0.7152, 0.0722));
+}
+
+float haloEnergy(vec2 uv) {
+  if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return 0.0;
+  vec3 s = clamp(texture2D(uTex, uv).rgb * uExposure * uWb, 0.0, 1.0);
+  float l = luma709(s);
+  float t = clamp((l - 0.72) / 0.28, 0.0, 1.0);
+  return t * t;
 }
 
 vec2 mapUv(vec2 uv) {
@@ -130,6 +139,42 @@ void main() {
     float lum2 = clamp(luma709(c), 0.0, 1.0);
     c = clamp(c + uSplitShadow * (1.0 - lum2) * (1.0 - lum2) + uSplitHighlight * lum2 * lum2, 0.0, 1.0);
     c = sampleCurve(c);
+
+    if (uHalation > 0.005) {
+      float minDim = min(uSrcSize.x, uSrcSize.y);
+      vec2 r1 = (minDim * 0.0065) / uSrcSize;
+      vec2 r2 = (minDim * 0.017) / uSrcSize;
+      float inner = haloEnergy(suv) * 0.24;
+      inner += (
+        haloEnergy(suv + vec2(r1.x, 0.0)) +
+        haloEnergy(suv - vec2(r1.x, 0.0)) +
+        haloEnergy(suv + vec2(0.0, r1.y)) +
+        haloEnergy(suv - vec2(0.0, r1.y))
+      ) * 0.11;
+      inner += (
+        haloEnergy(suv + vec2(r1.x * 0.707, r1.y * 0.707)) +
+        haloEnergy(suv + vec2(-r1.x * 0.707, r1.y * 0.707)) +
+        haloEnergy(suv + vec2(r1.x * 0.707, -r1.y * 0.707)) +
+        haloEnergy(suv + vec2(-r1.x * 0.707, -r1.y * 0.707))
+      ) * 0.08;
+      float outer = (
+        haloEnergy(suv + vec2(r2.x, 0.0)) +
+        haloEnergy(suv - vec2(r2.x, 0.0)) +
+        haloEnergy(suv + vec2(0.0, r2.y)) +
+        haloEnergy(suv - vec2(0.0, r2.y)) +
+        haloEnergy(suv + vec2(r2.x * 0.707, r2.y * 0.707)) +
+        haloEnergy(suv + vec2(-r2.x * 0.707, r2.y * 0.707)) +
+        haloEnergy(suv + vec2(r2.x * 0.707, -r2.y * 0.707)) +
+        haloEnergy(suv + vec2(-r2.x * 0.707, -r2.y * 0.707))
+      ) * 0.125;
+      float bloom = clamp(inner * 0.55 + outer * 0.75, 0.0, 1.0);
+      float haloAmt = bloom * uHalation * 0.85;
+      c = clamp(c + vec3(
+        (1.0 - c.r * 0.45) * haloAmt,
+        (1.0 - c.g * 0.55) * haloAmt * 0.28,
+        (1.0 - c.b * 0.65) * haloAmt * 0.05
+      ), 0.0, 1.0);
+    }
 
     if (uVignette > 0.005) {
       vec2 nd = vUv * 2.0 - 1.0;
@@ -275,7 +320,7 @@ export class DarkroomPreview {
       'uTex', 'uLut', 'uOutSize', 'uSrcSize', 'uEffSize', 'uTurns', 'uStraighten',
       'uTotalScale', 'uPan', 'uFlip', 'uExposure', 'uContrast', 'uHighlights',
       'uShadows', 'uWb', 'uVibrance', 'uSaturation', 'uMonoMix', 'uLuma', 'uMatrix',
-      'uSplitShadow', 'uSplitHighlight', 'uGrain', 'uVignette', 'uClarity',
+      'uSplitShadow', 'uSplitHighlight', 'uGrain', 'uVignette', 'uClarity', 'uHalation',
       'uSplitX', 'uZebra', 'uPeaking', 'uTime',
     ];
     for (const n of names) this.u[n] = gl.getUniformLocation(prog, n);
@@ -381,12 +426,7 @@ export class DarkroomPreview {
     gl.uniform1f(this.u.uContrast, p.contrastFactor);
     gl.uniform1f(this.u.uHighlights, p.highlights);
     gl.uniform1f(this.u.uShadows, p.shadows);
-    gl.uniform3f(
-      this.u.uWb,
-      1 + p.temp * 0.16 + p.tint * 0.05,
-      1 - p.tint * 0.08 + p.temp * 0.02,
-      1 - p.temp * 0.18 + p.tint * 0.05
-    );
+    gl.uniform3f(this.u.uWb, p.wbR, p.wbG, p.wbB);
     gl.uniform1f(this.u.uVibrance, p.vibrance);
     gl.uniform1f(this.u.uSaturation, p.saturation);
     gl.uniform1f(this.u.uMonoMix, p.monoMix);
@@ -397,6 +437,7 @@ export class DarkroomPreview {
     gl.uniform1f(this.u.uGrain, p.grain);
     gl.uniform1f(this.u.uVignette, p.vignette);
     gl.uniform1f(this.u.uClarity, p.clarity);
+    gl.uniform1f(this.u.uHalation, p.halation);
 
     gl.uniform1f(this.u.uSplitX, splitX);
     gl.uniform1f(this.u.uZebra, zebra ? 1 : 0);

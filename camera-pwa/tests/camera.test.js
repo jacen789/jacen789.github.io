@@ -95,3 +95,65 @@ test('camera-pwa icons and manifest keep dark neutral surface and zero banned pu
     assert.equal(svg.includes('#764ba2'), false);
   }
 });
+
+test('camera-pwa index.html, gl-preview.js, and sw.js wire new grading controls, LUT export, palette frame, and v9 cache', () => {
+  const html = fs.readFileSync(path.join(APP_ROOT, 'index.html'), 'utf8');
+  assert.ok(html.includes('data-grade="shadowTint"'));
+  assert.ok(html.includes('data-grade="highlightTint"'));
+  assert.ok(html.includes('data-grade="halation"'));
+  assert.ok(html.includes('id="btn-export-lut"'));
+  assert.ok(html.includes('data-frame-id="palette"'));
+  assert.ok(html.includes('./css/camera.css?v=9'));
+  assert.ok(html.includes('./js/camera-app.js?v=9'));
+  assert.equal(/user-scalable\s*=\s*no|maximum-scale\s*=\s*1(?:\.0)?\b/i.test(html), false);
+
+  const glSrc = fs.readFileSync(path.join(APP_ROOT, 'js', 'gl-preview.js'), 'utf8');
+  assert.ok(glSrc.includes('uniform float uHalation;'));
+  assert.ok(glSrc.includes('uSplitShadow'));
+  assert.ok(glSrc.includes('uSplitHighlight'));
+  assert.ok(glSrc.includes('this.u.uHalation, p.halation'));
+
+  const sw = fs.readFileSync(path.join(APP_ROOT, 'sw.js'), 'utf8');
+  assert.ok(sw.includes("const CACHE_PREFIX = 'camera-pwa-'"));
+  assert.ok(sw.includes('v9'));
+  assert.equal(/\bcaches\.match\s*\(/.test(sw), false);
+
+  const appSrc = fs.readFileSync(path.join(APP_ROOT, 'js', 'camera-app.js'), 'utf8');
+  assert.equal(/\.innerHTML\s*=\s*(['"])\1/.test(appSrc), false);
+});
+
+test('camera-pwa CameraApp.exportCubeLut serializes active look and grading sliders cleanly', () => {
+  const hadDoc = Object.prototype.hasOwnProperty.call(globalThis, 'document');
+  const prevDoc = hadDoc ? Object.getOwnPropertyDescriptor(globalThis, 'document') : null;
+  let downloaded = null;
+  const anchor = {
+    href: '',
+    download: '',
+    click: () => { downloaded = anchor.download; },
+    remove: () => {},
+  };
+
+  Object.defineProperty(globalThis, 'document', {
+    configurable: true,
+    value: {
+      getElementById: () => null,
+      createElement: (tag) => (tag === 'a' ? anchor : makeStubEl()),
+      body: { appendChild: () => {} },
+    },
+  });
+
+  try {
+    const app = new CameraApp();
+    app.lookIndex = 2; // brass / GOLD 200
+    app.grade.shadowTint = -35;
+    app.grade.highlightTint = 40;
+    app.grade.halation = 30;
+    const cube = app.exportCubeLut();
+    assert.ok(cube.includes('TITLE "TrueView GOLD 200"'));
+    assert.ok(cube.includes('LUT_3D_SIZE 17'));
+    assert.equal(downloaded, 'TrueView-brass-17.cube');
+  } finally {
+    if (hadDoc && prevDoc) Object.defineProperty(globalThis, 'document', prevDoc);
+    else delete globalThis.document;
+  }
+});

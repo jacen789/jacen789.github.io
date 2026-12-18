@@ -1,0 +1,34 @@
+{
+  "name": "星轨地铁 · ORBIT METRO",
+  "short_name": "星轨地铁",
+  "description": "极简星轨轨道交通规划策略游戏。拖拽连线构建多线换乘星环，调度高速快车、加挂车厢与黄金枢纽，化解早晚高峰危机。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0f17",
+  "theme_color": "#0b0f17",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "每日星轨挑战",
+      "short_name": "每日挑战",
+      "description": "使用今日固定种子开启星轨地铁挑战",
+      "url": "./index.html?mode=daily",
+      "icons": [
+        {
+          "src": "./icons/icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    }
+  ]
+}

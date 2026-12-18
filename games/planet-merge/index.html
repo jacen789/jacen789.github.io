@@ -9,9 +9,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>合星物语 · PLANET MERGE</title>
   <meta name="description" content="1秒上手的 2D 物理合星解压小游戏。投放同级星球触发连锁合成，支持暂存交换与重力晃动，从星尘一路进化到金环星与耀阳主星。" />
-  <link rel="icon" href="./icons/icon.svg?v=1" type="image/svg+xml" />
-  <link rel="manifest" href="./manifest.webmanifest?v=1" />
-  <link rel="stylesheet" href="./css/planet-merge.css?v=1" />
+  <link rel="icon" href="./icons/icon.svg?v=2" type="image/svg+xml" />
+  <link rel="manifest" href="./manifest.webmanifest?v=2" />
+  <link rel="stylesheet" href="./css/planet-merge.css?v=2" />
 </head>
 <body>
   <main id="pm-app" aria-label="合星物语">
@@ -35,7 +35,7 @@
       </div>
     </header>
 
-    <section class="pm-toolbar" aria-label="星球槽与重力晃动">
+    <section class="pm-toolbar" aria-label="星球槽、重力晃动与微尘净化">
       <button type="button" class="pm-slot-btn" id="pm-hold-btn" title="暂存或交换当前星球 (C)">
         <canvas class="pm-slot-canvas" id="pm-hold-canvas" width="34" height="34" aria-hidden="true"></canvas>
         <span class="pm-slot-copy">
@@ -47,6 +47,11 @@
       <button type="button" class="pm-shake-btn" id="pm-shake-btn" title="重力晃动玻璃仓，打破卡顿 (X)">
         <span class="pm-shake-title">晃动 <em>X</em></span>
         <span class="pm-shake-pips" id="pm-shake-pips" aria-label="剩余晃动次数"></span>
+      </button>
+
+      <button type="button" class="pm-vaporize-btn" id="pm-vaporize-btn" title="微尘净化：清除容器内所有星尘与冰卫，合出金环星及以上充能 +1 (V)">
+        <span class="pm-vaporize-title">净化 <em>V</em></span>
+        <span class="pm-vaporize-pips" id="pm-vaporize-pips" aria-label="剩余微尘净化次数"></span>
       </button>
 
       <div class="pm-slot-card" aria-label="下一颗待落星球">
@@ -66,7 +71,7 @@
           <div class="pm-card">
             <span class="pm-eyebrow">PLANET MERGE</span>
             <h1 class="pm-title-h1">合星物语</h1>
-            <p class="pm-pitch">松手投放星球，同级相撞即刻合体进化。<br>巧用暂存槽与重力晃动，冲刺金环星与耀阳主星！</p>
+            <p class="pm-pitch">松手投放星球，同级相撞即刻合体进化。<br>巧用暂存、重力晃动与微尘净化，冲刺金环星与耀阳主星！</p>
             <div class="pm-actions">
               <button type="button" class="pm-primary" id="pm-start">开始合星</button>
               <button type="button" class="pm-secondary" id="pm-daily">每日同局</button>
@@ -81,7 +86,7 @@
       <div class="pm-evo-wrap" aria-label="11级星体进化图谱">
         <div class="pm-evo-bar" id="pm-evo-bar"></div>
       </div>
-      <p class="pm-tip" id="pm-tip" role="status" aria-live="polite">拖动或点按容器投放 · C 暂存交换 · X 重力晃动</p>
+      <p class="pm-tip" id="pm-tip" role="status" aria-live="polite">拖动或点按容器投放 · C 暂存 · X 晃动 · V 微尘净化</p>
     </footer>
   </main>
 
@@ -110,6 +115,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./js/app.js?v=1"></script>
+  <script type="module" src="./js/app.js?v=2"></script>
 </body>
 </html>

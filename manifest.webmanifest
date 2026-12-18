@@ -10,13 +10,13 @@
   "shortcuts": [
     { "name": "千番金筹", "url": "./games/goldhand/" },
     { "name": "骰刃地牢", "url": "./games/dice-forge/" },
+    { "name": "星轨地铁", "url": "./games/orbit-metro/" },
     { "name": "星环幸存者", "url": "./games/orbit-survivor/" },
     { "name": "星铸方块", "url": "./games/core-stack/" },
     { "name": "合星物语", "url": "./games/planet-merge/" },
-    { "name": "机甲防线", "url": "./games/aegis-defense/" },
     { "name": "实景相机", "url": "./camera-pwa/" },
     { "name": "光影工坊", "url": "./pixel-lab/" },
-    { "name": "白板画室", "url": "./ink-board/" },
+    { "name": "色域工坊", "url": "./chroma-lab/" },
     { "name": "星码工坊", "url": "./qr-studio/" }
   ],
   "icons": [

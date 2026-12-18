@@ -1,18 +1,20 @@
-const CACHE_PREFIX = 'ink-board-';
-const CACHE_NAME = `${CACHE_PREFIX}v2`;
+const CACHE_PREFIX = 'orbit-metro-';
+const CACHE_NAME = `${CACHE_PREFIX}v1`;
 const APP_SHELL = [
   './',
   './index.html',
-  './manifest.webmanifest',
   './cover.webp',
-  './css/ink-board.css',
-  './js/scene.js',
-  './js/render.js',
-  './js/app.js',
+  './manifest.webmanifest',
   './icons/icon.svg',
+  './css/orbit-metro.css',
+  './js/maps.js',
+  './js/engine.js',
+  './js/render.js',
+  './js/audio.js',
+  './js/app.js',
 ];
 
-const shellUrls = new Set(APP_SHELL.map((path) => new URL(path, self.registration.scope).href));
+const shellUrls = new Set(APP_SHELL.map((p) => new URL(p, self.registration.scope).href));
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -25,8 +27,11 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
-    const obsolete = names.filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME);
-    await Promise.all(obsolete.map((name) => caches.delete(name)));
+    await Promise.all(
+      names
+        .filter((n) => n.startsWith(CACHE_PREFIX) && n !== CACHE_NAME)
+        .map((n) => caches.delete(n))
+    );
     await self.clients.claim();
   })());
 });
@@ -39,7 +44,15 @@ self.addEventListener('fetch', (event) => {
   if (!shellUrls.has(url.href)) return;
   event.respondWith((async () => {
     const cache = await caches.open(CACHE_NAME);
-    const cached = await cache.match(url.href);
-    return cached || fetch(event.request);
+    try {
+      const fresh = await fetch(event.request);
+      if (fresh && fresh.ok) {
+        cache.put(url.href, fresh.clone());
+      }
+      return fresh;
+    } catch {
+      const cached = await cache.match(url.href);
+      return cached || Response.error();
+    }
   })());
 });

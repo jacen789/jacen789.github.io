@@ -1,8 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { evaluateHand, suggestBestPlay } from '../js/hands.js';
-import { JOKER_MAP, resolveHandScore } from '../js/jokers.js';
+import { JOKERS, JOKER_MAP, getFurnaceMultiplier, resolveHandScore } from '../js/jokers.js';
 import { GoldhandRun } from '../js/engine.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const GOLDHAND_ROOT = path.resolve(__dirname, '..');
 
 function c(id, suit, rank, extra = {}) {
   return { id, suit, rank, enhance: null, seal: false, bonusChips: 0, ...extra };
@@ -114,6 +121,282 @@ test('resolveHandScore applies Gold, Mult, Glass, Steel, Red Seal, and Joker syn
   assert.deepEqual(glassBreak.shatteredIds, [1]);
 });
 
+test('JOKERS catalog includes 24 unique jokers with all 6 new build-defining synergies', () => {
+  assert.equal(JOKERS.length, 24);
+  const ids = new Set(JOKERS.map((j) => j.id));
+  assert.equal(ids.size, 24);
+  for (const id of ['mirror_seal', 'golden_seq', 'star_echo', 'furnace_core', 'minimal_fan', 'court_guard']) {
+    assert.ok(JOKER_MAP[id], `missing new joker ${id}`);
+    assert.ok(JOKER_MAP[id].seal && JOKER_MAP[id].name && JOKER_MAP[id].desc);
+    assert.ok(['common', 'uncommon', 'rare'].includes(JOKER_MAP[id].rarity));
+    assert.ok(JOKER_MAP[id].cost >= 4);
+  }
+});
+
+test('golden_seq and minimal_fan score accurately and respect trigger conditions', () => {
+  // Pair of Aces + 1 kicker (3 cards total): golden_seq fires twice (+16 mult), minimal_fan fires (+65 chips, +6 mult)
+  const res = resolveHandScore({
+    playedCards: [c(1, 'spades', 14), c(2, 'hearts', 14), c(3, 'clubs', 4)],
+    jokers: [
+      { ...JOKER_MAP.golden_seq, uid: 1 },
+      { ...JOKER_MAP.minimal_fan, uid: 2 },
+    ],
+  });
+  // Base Pair 15 x 2 -> +11 +8m -> +11 +8m -> minimal_fan +65c +6m => 102 x 24 = 2448
+  assert.equal(res.chips, 102);
+  assert.equal(res.mult, 24);
+  assert.equal(res.total, 2448);
+
+  // Straight A-2-3-4-5 (5 cards): A, 2, 3, 5 trigger golden_seq (4 * +8 = +32 mult); minimal_fan does NOT trigger
+  const straightRes = resolveHandScore({
+    playedCards: [
+      c(1, 'spades', 14), c(2, 'hearts', 2), c(3, 'diamonds', 3), c(4, 'clubs', 4), c(5, 'spades', 5),
+    ],
+    jokers: [
+      { ...JOKER_MAP.golden_seq, uid: 1 },
+      { ...JOKER_MAP.minimal_fan, uid: 2 },
+    ],
+  });
+  // Base Straight 40 x 4; cards chips = 11+2+3+4+5 = 25 => 65 chips; mult = 4 + 4*8 = 36 => 2340
+  assert.equal(straightRes.chips, 65);
+  assert.equal(straightRes.mult, 36);
+  assert.equal(straightRes.total, 2340);
+
+  // Rank 8 triggers golden_seq, while rank 9 does not
+  const eightRes = resolveHandScore({
+    playedCards: [c(1, 'spades', 8)],
+    jokers: [{ ...JOKER_MAP.golden_seq, uid: 1 }],
+  });
+  assert.equal(eightRes.mult, 9); // 1 base + 8
+  const nineRes = resolveHandScore({
+    playedCards: [c(1, 'spades', 9)],
+    jokers: [{ ...JOKER_MAP.golden_seq, uid: 1 }],
+  });
+  assert.equal(nineRes.mult, 1);
+});
+
+test('star_echo retriggers ONLY the first scoring card (including enhancements & on-scored jokers)', () => {
+  const res = resolveHandScore({
+    playedCards: [
+      c(1, 'diamonds', 13, { enhance: 'glass' }),
+      c(2, 'spades', 13, { enhance: 'gold' }),
+    ],
+    jokers: [{ ...JOKER_MAP.star_echo, uid: 20 }],
+    rng: () => 0.9,
+  });
+  // Base Pair 15 x 2 -> card 1 glass (25 x 4) -> star_echo retrigger card 1 (35 x 8) -> card 2 gold (+40c => 75 x 8 = 600)
+  assert.equal(res.chips, 75);
+  assert.equal(res.mult, 8);
+  assert.equal(res.total, 600);
+  const retriggers = res.steps.filter((s) => s.kind === 'retrigger');
+  assert.equal(retriggers.length, 1);
+  assert.equal(retriggers[0].cardId, 1);
+  assert.equal(retriggers[0].jokerId, 'star_echo');
+});
+
+test('furnace_core scales from x1.35 by +0.35x per blind cleared', () => {
+  assert.equal(getFurnaceMultiplier(0), 1.35);
+  assert.equal(getFurnaceMultiplier(1), 1.7);
+  assert.equal(getFurnaceMultiplier(2), 2.05);
+  assert.equal(getFurnaceMultiplier(4), 2.75);
+
+  const early = resolveHandScore({
+    playedCards: [c(1, 'spades', 10), c(2, 'hearts', 10)],
+    jokers: [{ ...JOKER_MAP.furnace_core, uid: 30 }],
+    blindsCleared: 0,
+  });
+  // Pair 15 x 2 + 10 + 10 = 35 x 2 -> *1.35 = 35 x 2.7 = 94.5 -> 95
+  assert.equal(early.mult, 2.7);
+  assert.equal(early.total, 95);
+
+  const scaled = resolveHandScore({
+    playedCards: [c(1, 'spades', 10), c(2, 'hearts', 10)],
+    jokers: [{ ...JOKER_MAP.furnace_core, uid: 30 }],
+    blindsCleared: 4,
+  });
+  // 35 x (2 * 2.75) = 35 x 5.5 = 192.5 -> 193
+  assert.equal(scaled.mult, 5.5);
+  assert.equal(scaled.total, 193);
+});
+
+test('court_guard multiplies per held J/Q/K, synergizes with Steel, and respects Boss suit debuff', () => {
+  const res = resolveHandScore({
+    playedCards: [c(1, 'clubs', 5), c(2, 'diamonds', 5)],
+    heldCards: [
+      c(3, 'spades', 13, { enhance: 'steel' }),
+      c(4, 'hearts', 12),
+      c(5, 'clubs', 11),
+      c(6, 'spades', 4),
+    ],
+    jokers: [{ ...JOKER_MAP.court_guard, uid: 40 }],
+  });
+  // Pair 15 x 2 + 5 + 5 = 25 x 2; K steel: *1.5=3, *1.35=4.05; Q: *1.35=5.47; J: *1.35=7.38; 4 ignored
+  assert.equal(res.chips, 25);
+  assert.equal(res.mult, 7.38);
+  assert.equal(res.total, 185);
+  const heldSteps = res.steps.filter((s) => s.kind === 'joker' && s.jokerId === 'court_guard' && s.held);
+  assert.equal(heldSteps.length, 3);
+
+  // Under seal_hearts boss, held Q♥ is debuffed and does not trigger court_guard
+  const bossRes = resolveHandScore({
+    playedCards: [c(1, 'clubs', 5), c(2, 'diamonds', 5)],
+    heldCards: [c(4, 'hearts', 12)],
+    jokers: [{ ...JOKER_MAP.court_guard, uid: 40 }],
+    boss: { id: 'seal_hearts', debuffSuit: 'hearts' },
+  });
+  assert.equal(bossRes.mult, 2);
+});
+
+test('mirror_seal copies right neighbor across all scoring phases without infinite recursion', () => {
+  // 1. Copies independent multiplicative joker (sky_limit x2.5 twice = x6.25)
+  const flushCards = [
+    c(1, 'clubs', 2), c(2, 'clubs', 5), c(3, 'clubs', 7), c(4, 'clubs', 9), c(5, 'clubs', 10),
+  ];
+  const mirrorSky = resolveHandScore({
+    playedCards: flushCards,
+    jokers: [
+      { ...JOKER_MAP.mirror_seal, uid: 50 },
+      { ...JOKER_MAP.sky_limit, uid: 51 },
+    ],
+  });
+  // Base Flush 45 x 4 + (2+5+7+9+10=33) = 78 chips; mult = 4 * 2.5 * 2.5 = 25 => 1950
+  assert.equal(mirrorSky.mult, 25);
+  assert.equal(mirrorSky.total, 1950);
+  assert.ok(mirrorSky.steps.some((s) => s.jokerId === 'mirror_seal' && s.copiedJokerId === 'sky_limit'));
+
+  // 2. Copies retrigger joker (star_echo -> first scoring card triggers 3 times!)
+  const mirrorStar = resolveHandScore({
+    playedCards: [c(1, 'spades', 14, { enhance: 'mult' })],
+    jokers: [
+      { ...JOKER_MAP.mirror_seal, uid: 52 },
+      { ...JOKER_MAP.star_echo, uid: 53 },
+    ],
+  });
+  // High Card 5 x 1 + 3*(+11c, +6m) => 38 x 19 = 722
+  assert.equal(mirrorStar.chips, 38);
+  assert.equal(mirrorStar.mult, 19);
+  assert.equal(mirrorStar.total, 722);
+
+  // 3. Copies held-in-hand joker (court_guard -> x1.35 twice per held K)
+  const mirrorCourt = resolveHandScore({
+    playedCards: [c(1, 'spades', 10)],
+    heldCards: [c(2, 'diamonds', 13)],
+    jokers: [
+      { ...JOKER_MAP.mirror_seal, uid: 54 },
+      { ...JOKER_MAP.court_guard, uid: 55 },
+    ],
+  });
+  // High Card 5 x 1 + 10c = 15 x (1 * 1.35 * 1.35 = 1.82) => 27
+  assert.equal(mirrorCourt.mult, 1.82);
+
+  // 4. Rightmost mirror_seal or adjacent mirror_seal does NOT trigger or loop infinitely
+  const soloMirror = resolveHandScore({
+    playedCards: [c(1, 'spades', 10)],
+    jokers: [{ ...JOKER_MAP.mirror_seal, uid: 60 }],
+  });
+  assert.equal(soloMirror.total, 15);
+
+  const doubleMirror = resolveHandScore({
+    playedCards: [c(1, 'spades', 10)],
+    jokers: [
+      { ...JOKER_MAP.mirror_seal, uid: 61 },
+      { ...JOKER_MAP.mirror_seal, uid: 62 },
+    ],
+  });
+  assert.equal(doubleMirror.total, 15);
+
+  const chainedMirror = resolveHandScore({
+    playedCards: [c(1, 'spades', 10)],
+    jokers: [
+      { ...JOKER_MAP.mirror_seal, uid: 63 },
+      { ...JOKER_MAP.mirror_seal, uid: 64 },
+      { ...JOKER_MAP.ink_master, uid: 65 },
+    ],
+  });
+  // Slot 0 sees mirror_seal -> inert; slot 1 copies ink_master (+4); slot 2 ink_master (+4) => mult = 1 + 8 = 9
+  assert.equal(chainedMirror.mult, 9);
+  assert.equal(chainedMirror.total, 135);
+});
+
+test('getSelectionPreview matches actual playSelected() score/kill state and updates live when reordering jokers', () => {
+  const run = new GoldhandRun().start({ deckId: 'imperial', mode: 'standard', seed: 42 });
+  run.targetScore = 250;
+  run.blindsCleared = 2; // furnace_core = x2.05
+  run.hand = [
+    c(101, 'hearts', 14, { enhance: 'glass' }),
+    c(102, 'clubs', 14),
+    c(103, 'spades', 13, { enhance: 'steel' }),
+    c(104, 'diamonds', 12),
+  ];
+  run.deck = [...run.hand];
+  run.jokers = [
+    { ...JOKER_MAP.furnace_core, uid: 201 },
+    { ...JOKER_MAP.mirror_seal, uid: 202 },
+    { ...JOKER_MAP.court_guard, uid: 203 },
+  ];
+  run.selectedIds = [101, 102];
+
+  // Preview 1: mirror_seal copies court_guard (held K & Q)
+  const pv1 = run.getSelectionPreview();
+  assert.equal(pv1.valid, true);
+  assert.equal(pv1.estimatedTotal > 0, true);
+  assert.equal(run.deck.length, 4, 'preview must never shatter glass cards');
+
+  // Reorder mirror_seal to index 0 so it copies furnace_core (x2.05 twice!) instead of court_guard
+  assert.equal(run.moveJoker(202, -1), true);
+  const pv2 = run.getSelectionPreview();
+  assert.notEqual(pv2.estimatedTotal, pv1.estimatedTotal, 'reordering mirror_seal must update estimatedTotal live');
+
+  // Set target right at pv2.estimatedTotal to verify willClearBlind precision
+  run.targetScore = pv2.estimatedTotal + 1;
+  assert.equal(run.getSelectionPreview().willClearBlind, false);
+  run.targetScore = pv2.estimatedTotal;
+  const pvExact = run.getSelectionPreview();
+  assert.equal(pvExact.willClearBlind, true);
+
+  // Now playSelected() and verify 100% deterministic match with preview!
+  const outcome = run.playSelected();
+  assert.equal(outcome.scoreRes.total, pvExact.estimatedTotal);
+  assert.equal(outcome.blindCleared, pvExact.willClearBlind);
+  assert.equal(outcome.reward.oneShot, true, 'clearing blind on hand 1 grants one-shot flag');
+  assert.equal(outcome.reward.oneShotBonus, 2, 'one-shot clear awards +$2 speed bonus');
+  assert.equal(run.blindsCleared, 3, 'blindsCleared increments upon blind clear');
+});
+
+test('Shop grants 1 free reroll per Ante (Ante 1 & after each Boss Blind) before standard $4+ pricing', () => {
+  const run = new GoldhandRun().start({ deckId: 'imperial', mode: 'standard', seed: 77 });
+  assert.equal(run.freeRerolls, 1);
+
+  // Clear Ante 1 Small Blind and enter shop with $0 to verify free reroll works at $0
+  run.state = 'victory_blind';
+  run.gold = 0;
+  assert.equal(run.enterShop(), true);
+  assert.equal(run.getRerollCost(), 0);
+  assert.equal(run.rerollShop(), true, 'first reroll in Ante 1 is free even with $0');
+  assert.equal(run.gold, 0);
+  assert.equal(run.freeRerolls, 0);
+
+  // Second reroll costs standard $4, then escalates to $5
+  assert.equal(run.getRerollCost(), 4);
+  assert.equal(run.rerollShop(), false, 'cannot paid-reroll with $0');
+  run.gold = 10;
+  assert.equal(run.rerollShop(), true);
+  assert.equal(run.gold, 6);
+  assert.equal(run.getRerollCost(), 5);
+
+  // Defeating a Boss Blind (blindIndex = 2) replenishes 1 free reroll for the new Ante
+  run.blindIndex = 2;
+  run.state = 'playing';
+  run.targetScore = 1;
+  run.hand = [c(301, 'spades', 14)];
+  run.selectedIds = [301];
+  const bossOut = run.playSelected();
+  assert.equal(bossOut.blindCleared, true);
+  assert.equal(run.freeRerolls, 1, 'clearing Boss Blind replenishes 1 free shop reroll');
+  assert.equal(run.enterShop(), true);
+  assert.equal(run.getRerollCost(), 0);
+});
+
 test('GoldhandRun plays full blind -> victory -> shop -> buy/glyph -> next blind flow', () => {
   const run = new GoldhandRun().start({ deckId: 'gambler', mode: 'standard', seed: 99 });
   assert.equal(run.state, 'playing');
@@ -167,6 +450,45 @@ test('Daily mode produces deterministic hands and Boss exact-five rule is enforc
   a.boss = { id: 'exact_five', name: '五张必出', exactFive: true };
   a.selectedIds = [a.hand[0].id, a.hand[1].id];
   assert.equal(a.canPlay(), false, 'exactFive boss blocks playing fewer than 5 cards');
+  assert.equal(a.getSelectionPreview().estimatedTotal, 0);
+  assert.equal(a.getSelectionPreview().willClearBlind, false);
   a.selectedIds = a.hand.slice(0, 5).map((x) => x.id);
   assert.equal(a.canPlay(), true);
+});
+
+test('Goldhand production files preserve zero-purple, zero-innerHTML, relative-path, and SW v2 invariants', () => {
+  const bannedHexes = ['#667eea', '#764ba2', '#a855f7', '#c084fc', '#e879f9', '#818cf8', '#7c3aed', '#6366f1'];
+  const files = [
+    'index.html',
+    'sw.js',
+    'manifest.webmanifest',
+    'css/goldhand.css',
+    'js/hands.js',
+    'js/jokers.js',
+    'js/engine.js',
+    'js/audio.js',
+    'js/app.js',
+  ];
+
+  for (const rel of files) {
+    const content = fs.readFileSync(path.join(GOLDHAND_ROOT, rel), 'utf8');
+    const lower = content.toLowerCase();
+    for (const hex of bannedHexes) {
+      assert.equal(lower.includes(hex), false, `${rel} must not contain banned purple ${hex}`);
+    }
+    if (rel.endsWith('.js')) {
+      assert.equal(/\.innerHTML\s*=\s*(['"])\1/.test(content), false, `${rel} must not use .innerHTML = ""`);
+    }
+    if (rel.endsWith('.html')) {
+      assert.equal(/(?:href|src)\s*=\s*["']\//i.test(content), false, `${rel} must not use root-absolute paths`);
+      assert.equal(/user-scalable\s*=\s*no|maximum-scale\s*=\s*1(?:\.0)?\b/i.test(content), false);
+      assert.ok(content.includes('./css/goldhand.css?v=2'));
+      assert.ok(content.includes('./js/app.js?v=2'));
+      assert.ok(content.includes('./manifest.webmanifest?v=2'));
+    }
+  }
+
+  const swSrc = fs.readFileSync(path.join(GOLDHAND_ROOT, 'sw.js'), 'utf8');
+  assert.ok(swSrc.includes("const CACHE_PREFIX = 'goldhand-';"));
+  assert.ok(swSrc.includes('`${CACHE_PREFIX}v2`'));
 });

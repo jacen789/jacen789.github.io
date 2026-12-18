@@ -9,14 +9,6 @@ export function boot() {
   if (typeof document === 'undefined') return null;
 
   const native = isNativeShell();
-  if (!native && typeof window !== 'undefined') {
-    const params = new URLSearchParams(window.location?.search || '');
-    const mode = (params.get('mode') || '').toLowerCase();
-    if (mode === 'breaker') {
-      window.location.replace('../star-core-breaker/');
-      return null;
-    }
-  }
 
   const backPortal = document.getElementById('btn-back-portal');
   if (backPortal && native) {

@@ -1,0 +1,22 @@
+{
+  "name": "色域工坊 · CHROMA LAB",
+  "short_name": "色域工坊",
+  "description": "100% 本地离线运行的摄影色彩科学工坊：OKLab 感知聚类取色、真 .cube 3D LUT 四面体插值调色与导出、博物馆级胶片色卡排版、WCAG 对比度矩阵与色觉模拟。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0e13",
+  "theme_color": "#0b0e13",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["photography", "design", "utilities"],
+  "lang": "zh-CN",
+  "dir": "ltr"
+}

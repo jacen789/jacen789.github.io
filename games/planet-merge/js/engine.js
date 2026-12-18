@@ -16,6 +16,10 @@ export const DROP_COOLDOWN_SEC = 0.42;
 export const SHAKE_COOLDOWN_SEC = 1.1;
 export const INITIAL_SHAKE_CHARGES = 2;
 export const MAX_SHAKE_CHARGES = 5;
+export const INITIAL_VAPORIZE_CHARGES = 1;
+export const MAX_VAPORIZE_CHARGES = 2;
+export const VAPORIZE_MAX_TIER = 1;
+export const VAPORIZE_CHARGE_MIN_TIER = 5;
 export const CHAIN_WINDOW_SEC = 1.2;
 
 export const GRAVITY = 1280;
@@ -110,6 +114,7 @@ export class PlanetMergeGame {
     this.shakeCooldown = 0;
     this.shakeDir = 1;
     this.shakeAnim = 0;
+    this.vaporizeCharges = INITIAL_VAPORIZE_CHARGES;
 
     this.dangerTimer = 0;
     this.dangerPlanetId = null;
@@ -148,6 +153,7 @@ export class PlanetMergeGame {
     this.shakeCooldown = 0;
     this.shakeDir = 1;
     this.shakeAnim = 0;
+    this.vaporizeCharges = INITIAL_VAPORIZE_CHARGES;
 
     this.dangerTimer = 0;
     this.dangerPlanetId = null;
@@ -317,6 +323,57 @@ export class PlanetMergeGame {
       charges: this.shakeCharges,
     });
     return true;
+  }
+
+  hasSmallPlanets() {
+    return this.planets.some((p) => p.tier <= VAPORIZE_MAX_TIER);
+  }
+
+  /**
+   * 微尘净化（V 键）：一键净化容器内所有 Tier 0 星尘与 Tier 1 冰卫碎屑，
+   * 返还清理分并触发金色星尘爆发特效，每合成 Tier 5 金环星及以上充能 +1（上限 2）
+   */
+  vaporizeSmall() {
+    if (this.state !== 'playing') return false;
+    if (this.vaporizeCharges <= 0) return false;
+
+    const targets = [];
+    const survivors = [];
+    for (const p of this.planets) {
+      if (p.tier <= VAPORIZE_MAX_TIER) targets.push(p);
+      else survivors.push(p);
+    }
+
+    if (targets.length === 0) return false;
+
+    this.vaporizeCharges--;
+    this.planets = survivors;
+
+    let points = 0;
+    const cleared = [];
+    for (const p of targets) {
+      points += (p.tier + 1) * 5;
+      cleared.push({ id: p.id, tier: p.tier, x: p.x, y: p.y, r: p.r });
+      if (p.id === this.dangerPlanetId) {
+        this.dangerPlanetId = null;
+      }
+    }
+    this.score += points;
+
+    this._emit({
+      type: 'vaporize',
+      count: targets.length,
+      points,
+      cleared,
+      charges: this.vaporizeCharges,
+    });
+    return {
+      ok: true,
+      count: targets.length,
+      points,
+      cleared,
+      charges: this.vaporizeCharges,
+    };
   }
 
   /**
@@ -604,6 +661,7 @@ export class PlanetMergeGame {
         this.score += pts;
         this.sunCount++;
         const earnedShake = this._grantShakeCharge();
+        const earnedVaporize = this._grantVaporizeCharge();
         this._applyRadialPop(mx, my, TIERS[TIERS.length - 1].r + 120, 220);
         this._emit({
           type: 'merge',
@@ -618,6 +676,7 @@ export class PlanetMergeGame {
           milestone: true,
           isUltimate: true,
           earnedShake,
+          earnedVaporize,
         });
         continue;
       }
@@ -654,6 +713,10 @@ export class PlanetMergeGame {
       if (nextTier >= 7) {
         earnedShake = this._grantShakeCharge();
       }
+      let earnedVaporize = false;
+      if (nextTier >= VAPORIZE_CHARGE_MIN_TIER) {
+        earnedVaporize = this._grantVaporizeCharge();
+      }
 
       this._emit({
         type: 'merge',
@@ -669,6 +732,7 @@ export class PlanetMergeGame {
         milestone: nextTier === 5 || nextTier >= 7,
         isUltimate: nextTier === TIERS.length - 1,
         earnedShake,
+        earnedVaporize,
       });
     }
 
@@ -720,6 +784,13 @@ export class PlanetMergeGame {
     if (this.shakeCharges >= MAX_SHAKE_CHARGES) return false;
     this.shakeCharges++;
     this._emit({ type: 'shake_charge', charges: this.shakeCharges });
+    return true;
+  }
+
+  _grantVaporizeCharge() {
+    if (this.vaporizeCharges >= MAX_VAPORIZE_CHARGES) return false;
+    this.vaporizeCharges++;
+    this._emit({ type: 'vaporize_charge', charges: this.vaporizeCharges });
     return true;
   }
 

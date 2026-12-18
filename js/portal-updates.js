@@ -4,14 +4,14 @@
 const games = [
   ['./games/goldhand/', 'js/engine.js'],
   ['./games/dice-forge/', 'js/engine.js'],
+  ['./games/orbit-metro/', 'js/engine.js'],
   ['./games/orbit-survivor/', 'js/engine.js'],
   ['./games/core-stack/', 'js/engine.js'],
   ['./games/planet-merge/', 'js/engine.js'],
   ['./games/aegis-defense/', 'js/engine.js'],
-  ['./games/star-core-breaker/', 'js/app.js'],
   ['./games/star-core-arena/', 'js/main.js'],
   ['./pixel-lab/', 'js/zip.js'],
-  ['./ink-board/', 'js/app.js'],
+  ['./chroma-lab/', 'js/lut.js'],
   ['./qr-studio/', 'js/qr-encode.js'],
 ];
 

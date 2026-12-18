@@ -1,6 +1,6 @@
 /**
  * 《星铸方块 · CORE STACK》交互控制器
- * 支持：全尺寸防遮挡拖拽落块 + 一键点选落块 + 键盘快捷键 (1/2/3, 方向键, R, B, M) + 本地持久化 + PWA Service Worker
+ * 支持：全尺寸防遮挡拖拽落块 + 一键点选落块 + 键盘快捷键 (1/2/3, 方向键, Z, H, R, B, M) + 本地持久化 + PWA Service Worker
  */
 
 import {
@@ -8,8 +8,10 @@ import {
   CoreStackGame,
   HAMMER_CHARGE_LINES,
   MAX_TOOL_CHARGES,
+  MAX_UNDO_CHARGES,
   ROTATE_CHARGE_LINES,
   STREAK_WINDOW,
+  UNDO_CHARGE_LINES,
   getDailyKey,
 } from './engine.js';
 import { CoreStackRenderer, renderPieceCanvas } from './render.js';
@@ -132,7 +134,14 @@ export function initCoreStackApp() {
     bestVal: document.getElementById('cs-best'),
     comboMeter: document.getElementById('cs-combo-meter'),
     comboTag: document.getElementById('cs-combo-tag'),
+    feverBadge: document.getElementById('cs-fever-badge'),
     comboPips: document.getElementById('cs-combo-pips'),
+    undoBtn: document.getElementById('cs-tool-undo'),
+    undoFill: document.getElementById('cs-undo-fill'),
+    undoSub: document.getElementById('cs-undo-sub'),
+    undoCharges: document.getElementById('cs-undo-charges'),
+    hintBtn: document.getElementById('cs-tool-hint'),
+    hintSub: document.getElementById('cs-hint-sub'),
     tip: document.getElementById('cs-tip'),
     giveupBtn: document.getElementById('cs-giveup'),
     slots: [0, 1, 2].map((i) => document.getElementById(`cs-slot-${i}`)),
@@ -151,6 +160,7 @@ export function initCoreStackApp() {
     overLines: document.getElementById('cs-over-lines'),
     overCombo: document.getElementById('cs-over-combo'),
     overCross: document.getElementById('cs-over-cross'),
+    overUndo: document.getElementById('cs-over-undo'),
     overRetry: document.getElementById('cs-over-retry'),
     overSwitch: document.getElementById('cs-over-switch'),
   };
@@ -167,11 +177,17 @@ export function initCoreStackApp() {
 
   let selectedSlot = null;
   let toolMode = null; // null | 'rotate' | 'hammer'
+  let hintTarget = null; // { slotIndex, row, col, clearRows, clearCols, scoreGain, piece } | null
   let kbCursor = null; // { row, col } | null
   let dragState = null; // { slotIndex, pointerId, pointerType, startX, startY, active, ghostCellPx, ghostW, ghostH, snap }
   let overShown = false;
   let rafId = null;
   let lastTs = 0;
+
+  const clearHint = () => {
+    hintTarget = null;
+    renderer.setHint(null);
+  };
 
   const setTip = (text, alert = false) => {
     if (!els.tip) return;
@@ -207,10 +223,10 @@ export function initCoreStackApp() {
     return isNewBest;
   };
 
-  const renderChargeDots = (container, count) => {
+  const renderChargeDots = (container, count, maxCount = MAX_TOOL_CHARGES) => {
     if (!container) return;
     const dots = [];
-    for (let i = 0; i < MAX_TOOL_CHARGES; i++) {
+    for (let i = 0; i < maxCount; i++) {
       const dot = document.createElement('span');
       dot.className = i < count ? 'cs-charge-dot is-full' : 'cs-charge-dot';
       dots.push(dot);
@@ -225,7 +241,7 @@ export function initCoreStackApp() {
       const slotCanvas = slotBtn.querySelector('.cs-slot-canvas');
       if (!piece) {
         slotBtn.disabled = true;
-        slotBtn.classList.remove('is-selected', 'is-dragging', 'is-rotate-target', 'is-unplaceable');
+        slotBtn.classList.remove('is-selected', 'is-dragging', 'is-rotate-target', 'is-unplaceable', 'is-hinted');
         slotBtn.setAttribute('aria-pressed', 'false');
         slotBtn.setAttribute('aria-label', `托盘 ${idx + 1} 号已放置`);
         if (slotCanvas) {
@@ -236,13 +252,15 @@ export function initCoreStackApp() {
       }
 
       const fits = game.canPieceFitAnywhere(piece);
+      const isHinted = Boolean(hintTarget && hintTarget.slotIndex === idx);
       slotBtn.disabled = game.state !== 'playing';
       slotBtn.classList.toggle('is-selected', selectedSlot === idx);
       slotBtn.classList.toggle('is-dragging', Boolean(dragState?.active && dragState.slotIndex === idx));
       slotBtn.classList.toggle('is-rotate-target', toolMode === 'rotate');
       slotBtn.classList.toggle('is-unplaceable', !fits);
+      slotBtn.classList.toggle('is-hinted', isHinted);
       slotBtn.setAttribute('aria-pressed', String(selectedSlot === idx));
-      slotBtn.setAttribute('aria-label', `托盘 ${idx + 1} 号：${piece.name}（${piece.cells.length} 格）`);
+      slotBtn.setAttribute('aria-label', `托盘 ${idx + 1} 号：${piece.name}（${piece.cells.length} 格）${isHinted ? '，推荐落点' : ''}`);
 
       if (slotCanvas) {
         const maxDim = Math.max(piece.rows, piece.cols);
@@ -287,17 +305,50 @@ export function initCoreStackApp() {
       els.bestVal.textContent = String(Math.max(getCurrentBest(), game.score));
     }
 
-    // Streak Combo meter
+    // Streak Combo & Fever meter
     const activeStreak = game.streak;
     if (els.comboMeter && els.comboTag && els.comboPips) {
       const hot = activeStreak >= 2;
-      els.comboMeter.classList.toggle('is-hot', hot);
+      els.comboMeter.classList.toggle('is-hot', hot && !game.feverActive);
+      els.comboMeter.classList.toggle('is-fever', game.feverActive);
       els.comboTag.textContent = activeStreak >= 1 ? `连消 ×${activeStreak}` : '连消 ×1';
+      if (els.feverBadge) {
+        els.feverBadge.hidden = !game.feverActive;
+      }
       const remainingSteps = activeStreak > 0 ? Math.max(0, STREAK_WINDOW - game.placementsSinceClear) : 0;
       const pips = [...els.comboPips.children];
       pips.forEach((pip, i) => {
         pip.classList.toggle('is-lit', i < remainingSteps);
       });
+    }
+
+    // Undo button state
+    if (els.undoBtn) {
+      const canUndo = game.canUndo();
+      els.undoBtn.disabled = !canUndo;
+      const pct = game.undoCharges >= MAX_UNDO_CHARGES
+        ? 100
+        : Math.round((game.undoProgress / UNDO_CHARGE_LINES) * 100);
+      if (els.undoFill) els.undoFill.style.width = `${pct}%`;
+      if (els.undoSub) {
+        els.undoSub.textContent = game.undoCharges >= MAX_UNDO_CHARGES
+          ? `已满 (${game.undoCharges}/${MAX_UNDO_CHARGES})`
+          : `消行 ${game.undoProgress}/${UNDO_CHARGE_LINES}`;
+      }
+      renderChargeDots(els.undoCharges, game.undoCharges, MAX_UNDO_CHARGES);
+    }
+
+    // Hint button state
+    if (els.hintBtn) {
+      const canHint = game.state === 'playing' && game.hasAnyMove();
+      els.hintBtn.disabled = !canHint;
+      els.hintBtn.classList.toggle('is-active', Boolean(hintTarget));
+      els.hintBtn.setAttribute('aria-pressed', String(Boolean(hintTarget)));
+      if (els.hintSub) {
+        els.hintSub.textContent = hintTarget
+          ? `#${hintTarget.slotIndex + 1} · +${hintTarget.scoreGain}`
+          : '最佳落点';
+      }
     }
 
     // Tools state
@@ -337,6 +388,7 @@ export function initCoreStackApp() {
       renderChargeDots(els.hammerCharges, game.tools.hammer);
     }
 
+    boardFrame?.classList.toggle('is-fever', game.feverActive && toolMode !== 'hammer');
     boardFrame?.classList.toggle('is-hammer-mode', toolMode === 'hammer');
     if (els.giveupBtn) {
       els.giveupBtn.hidden = !game.rescueNeeded || game.state !== 'playing';
@@ -350,6 +402,7 @@ export function initCoreStackApp() {
     overShown = true;
     renderer.setGhost(null);
     renderer.setHammerHover(null);
+    clearHint();
     selectedSlot = null;
     toolMode = null;
 
@@ -363,6 +416,7 @@ export function initCoreStackApp() {
     if (els.overLines) els.overLines.textContent = String(game.linesCleared);
     if (els.overCombo) els.overCombo.textContent = `×${Math.max(1, game.bestCombo)}`;
     if (els.overCross) els.overCross.textContent = String(game.crossBlasts);
+    if (els.overUndo) els.overUndo.hidden = !game.canUndo();
     if (els.overSwitch) {
       els.overSwitch.textContent = game.mode === 'daily' ? '转玩经典无尽' : '挑战每日同局';
     }
@@ -387,6 +441,7 @@ export function initCoreStackApp() {
     selectedSlot = null;
     toolMode = null;
     kbCursor = null;
+    clearHint();
     renderer.clearEffects();
     renderer.setGhost(null);
     renderer.setHammerHover(null);
@@ -413,13 +468,20 @@ export function initCoreStackApp() {
   const updateRescueOrOver = () => {
     const isNewBest = commitRecords();
     if (game.state === 'gameover') {
-      setTip('棋盘已满且无可用工具，星铸定格！', true);
+      setTip(
+        game.canUndo()
+          ? '棋盘已满！可按 Z 撤回最后一步，或查看本局结算。'
+          : '棋盘已满且无可用工具，星铸定格！',
+        true
+      );
       syncHud(true);
-      setTimeout(() => openGameOverDialog(isNewBest), 320);
+      setTimeout(() => {
+        if (game.state === 'gameover') openGameOverDialog(isNewBest);
+      }, 320);
       return;
     }
     if (game.rescueNeeded) {
-      setTip('无处可放！使用下方「旋转炉」或「熔毁锤」即可破局！', true);
+      setTip('无处可放！使用下方「旋转炉」「熔毁锤」或「撤回」即可破局！', true);
     }
     syncHud(true);
   };
@@ -433,28 +495,33 @@ export function initCoreStackApp() {
 
     selectedSlot = null;
     toolMode = null;
+    clearHint();
     renderer.setGhost(null);
     renderer.spawnLineClearEffects(res);
     audio.playPlace(res.piece.cells.length);
 
     if (res.lineCount > 0) {
       audio.playClear(res.lineCount, res.streak, res.isCrossBlast);
+      if (res.feverJustActivated) audio.playFever();
       if (res.isPerfectClear) audio.playPerfectClear();
       if (res.earnedTools.length > 0) audio.playToolReady();
 
       const tags = [];
       if (res.isPerfectClear) tags.push('完美清盘 +600');
+      if (res.feverJustActivated) tags.push('★ 狂热模式 ×2');
+      else if (res.feverActive) tags.push('狂热 ×2');
       if (res.isCrossBlast) tags.push('十字爆破');
       else if (res.lineCount >= 2) tags.push(`${res.lineCount} 连消除`);
       else tags.push('整行消除');
       if (res.streak >= 2) tags.push(`连消 ×${res.streak}`);
       if (res.earnedTools.includes('rotate')) tags.push('旋转炉 +1');
       if (res.earnedTools.includes('hammer')) tags.push('熔毁锤 +1');
+      if (res.earnedTools.includes('undo')) tags.push('撤回 +1');
       setTip(`${tags.join(' · ')}（+${res.totalPoints} 分）`);
     } else if (game.rescueNeeded) {
-      setTip('无处可放！使用下方「旋转炉」或「熔毁锤」即可破局！', true);
+      setTip('无处可放！使用下方「旋转炉」「熔毁锤」或「撤回」即可破局！', true);
     } else {
-      setTip('继续拼接，同时凑齐行与列即可触发十字爆破！');
+      setTip('继续拼接，连续 3 步消除即可点燃 2× 狂热模式！');
     }
 
     updateRescueOrOver();
@@ -471,6 +538,7 @@ export function initCoreStackApp() {
       return false;
     }
     audio.playRotate();
+    clearHint();
     toolMode = null;
     selectedSlot = slotIndex;
     setTip(`已将 ${slotIndex + 1} 号晶石顺时针旋转 90°！点击棋盘即可落块。`);
@@ -488,12 +556,79 @@ export function initCoreStackApp() {
       return false;
     }
     toolMode = null;
+    clearHint();
     renderer.setHammerHover(null);
     renderer.spawnHammerEffects(res);
     audio.playHammer();
     setTip(`熔毁锤粉碎 ${res.shatteredBlocks.length} 枚晶石（+${res.points} 分）！`);
     updateRescueOrOver();
     return true;
+  };
+
+  const executeUndo = () => {
+    audio.unlock();
+    const res = game.undo();
+    if (!res.ok) {
+      audio.playInvalid();
+      setTip(
+        res.reason === 'no_charges'
+          ? '撤回充能已用完，消除 6 行即可充能 +1！'
+          : '暂无可撤回的上一步操作。'
+      );
+      return false;
+    }
+    closeGameOverDialog();
+    cancelDrag();
+    selectedSlot = null;
+    toolMode = null;
+    kbCursor = null;
+    clearHint();
+    renderer.setGhost(null);
+    renderer.setHammerHover(null);
+    renderer.setKeyboardCursor(null);
+    renderer.spawnUndoEffect();
+    audio.playUndo();
+    setTip(`已撤回上一步！（剩余撤回 ${res.remaining} 次）`);
+    syncHud(true);
+    return true;
+  };
+
+  const onTriggerHint = () => {
+    if (game.state !== 'playing') return;
+    audio.unlock();
+
+    if (hintTarget) {
+      clearHint();
+      setTip('已关闭落点提示。');
+      syncHud();
+      return;
+    }
+
+    const best = game.findBestPlacement();
+    if (!best || !game.tray[best.slotIndex]) {
+      audio.playInvalid();
+      setTip('当前无可落点，请使用旋转炉、熔毁锤或撤回！', true);
+      syncHud();
+      return;
+    }
+
+    const piece = game.tray[best.slotIndex];
+    toolMode = null;
+    renderer.setHammerHover(null);
+    selectedSlot = best.slotIndex;
+    hintTarget = { ...best, piece };
+    renderer.setHint(hintTarget);
+    audio.playHint();
+
+    const clearTotal = best.clearRows.length + best.clearCols.length;
+    const isCross = best.clearRows.length > 0 && best.clearCols.length > 0;
+    const clearDesc = isCross
+      ? `十字爆破 ${clearTotal} 行`
+      : clearTotal > 0
+        ? `可消 ${clearTotal} 行`
+        : '最优稳健布局';
+    setTip(`推荐：${best.slotIndex + 1} 号「${piece.name}」→ ${clearDesc}（+${best.scoreGain} 分），点按金色虚框或拖入即可！`);
+    syncHud();
   };
 
   const hideDragGhost = () => {
@@ -626,6 +761,22 @@ export function initCoreStackApp() {
     renderTray();
   };
 
+  const resolveBoardTapSnap = (piece, r, c) => {
+    if (
+      hintTarget &&
+      hintTarget.slotIndex === selectedSlot &&
+      hintTarget.piece === piece &&
+      game.canPlace(piece, hintTarget.row, hintTarget.col)
+    ) {
+      for (const [dr, dc] of piece.cells) {
+        if (hintTarget.row + dr === r && hintTarget.col + dc === c) {
+          return { row: hintTarget.row, col: hintTarget.col };
+        }
+      }
+    }
+    return findTapPlacement(game, piece, r, c);
+  };
+
   const onCanvasPointerMove = (e) => {
     if (dragState?.active || game.state !== 'playing') return;
     const { rowF, colF, inside } = renderer.clientToCellFloat(e.clientX, e.clientY);
@@ -646,7 +797,7 @@ export function initCoreStackApp() {
 
     if (selectedSlot !== null && game.tray[selectedSlot]) {
       const piece = game.tray[selectedSlot];
-      const snap = findTapPlacement(game, piece, r, c);
+      const snap = resolveBoardTapSnap(piece, r, c);
       if (snap) {
         renderer.setGhost({ piece, row: snap.row, col: snap.col, preview: game.previewClear(piece, snap.row, snap.col) });
       } else {
@@ -677,7 +828,7 @@ export function initCoreStackApp() {
 
     if (selectedSlot !== null && game.tray[selectedSlot]) {
       const piece = game.tray[selectedSlot];
-      const snap = findTapPlacement(game, piece, r, c);
+      const snap = resolveBoardTapSnap(piece, r, c);
       if (snap) {
         executePlace(selectedSlot, snap.row, snap.col);
       } else {
@@ -750,15 +901,32 @@ export function initCoreStackApp() {
   };
 
   const onKeyDown = (e) => {
+    const k = String(e.key || '').toLowerCase();
+
+    // Allow Z or Ctrl/Cmd+Z for Undo (even right after a fatal move if undo charge remains)
+    if (k === 'z' && !e.altKey) {
+      if (e.target?.closest?.('input, textarea')) return;
+      if (game.canUndo()) {
+        e.preventDefault();
+        executeUndo();
+      }
+      return;
+    }
+
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (els.overDialog?.open) return;
 
-    const k = String(e.key || '').toLowerCase();
     if (k === 'm') {
       onToggleMute();
       return;
     }
     if (game.state !== 'playing') return;
+
+    if (k === 'h') {
+      e.preventDefault();
+      onTriggerHint();
+      return;
+    }
 
     if (k === '1' || k === '2' || k === '3') {
       const idx = Number(k) - 1;
@@ -811,6 +979,7 @@ export function initCoreStackApp() {
       selectedSlot = null;
       toolMode = null;
       kbCursor = null;
+      clearHint();
       syncKeyboardPreview();
       syncHud();
       return;
@@ -894,6 +1063,8 @@ export function initCoreStackApp() {
     audio.unlock();
     startNewGame(game.mode);
   });
+  els.undoBtn?.addEventListener('click', executeUndo);
+  els.hintBtn?.addEventListener('click', onTriggerHint);
   els.rotateBtn?.addEventListener('click', onToggleRotate);
   els.hammerBtn?.addEventListener('click', onToggleHammer);
   els.giveupBtn?.addEventListener('click', () => {
@@ -903,6 +1074,7 @@ export function initCoreStackApp() {
     openGameOverDialog(isNewBest);
   });
 
+  els.overUndo?.addEventListener('click', executeUndo);
   els.overRetry?.addEventListener('click', () => {
     audio.unlock();
     startNewGame(game.mode);

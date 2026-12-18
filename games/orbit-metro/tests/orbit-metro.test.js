@@ -1,0 +1,516 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import {
+  MAPS,
+  LINE_PALETTE,
+  STATION_SHAPES,
+  WEEKLY_UPGRADES,
+  getMapById,
+  getDailyKey,
+  getDailyMapId,
+  segmentsIntersect,
+  isPointInWater,
+  countEdgeWaterCrossings,
+  computeOctilinearPoints,
+} from '../js/maps.js';
+import {
+  OrbitMetroGame,
+  SECONDS_PER_DAY,
+  DAYS_PER_WEEK,
+  STANDARD_CAPACITY,
+  INTERCHANGE_CAPACITY,
+  OVERCROWD_LIMIT,
+  TRAIN_BASE_CAPACITY,
+  CARRIAGE_BONUS_CAPACITY,
+} from '../js/engine.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const GAME_ROOT = path.resolve(__dirname, '..');
+
+function stepGame(game, totalSeconds, dt = 0.05) {
+  let remaining = totalSeconds;
+  while (remaining > 1e-6 && game.phase === 'playing') {
+    const step = Math.min(dt, remaining);
+    game.tick(step);
+    remaining -= step;
+  }
+}
+
+test('deterministic RNG, daily keys, and map metadata integrity', () => {
+  assert.equal(MAPS.length, 3);
+  assert.deepEqual(
+    MAPS.map((m) => m.id),
+    ['orbital', 'rivers', 'archipelago']
+  );
+  assert.equal(LINE_PALETTE.length, 6);
+  assert.equal(STATION_SHAPES.length, 6);
+  assert.equal(WEEKLY_UPGRADES.length, 5);
+
+  const d = new Date(2026, 11, 18); // 2026-12-18
+  const key = getDailyKey(d);
+  assert.equal(key, 'orbit-metro-daily-2026-12-18');
+  const dailyMap = getDailyMapId(d);
+  assert.ok(['orbital', 'rivers', 'archipelago'].includes(dailyMap));
+
+  // 同种子运行两局应完全确定一致
+  const g1 = new OrbitMetroGame();
+  const g2 = new OrbitMetroGame();
+  g1.start({ mode: 'daily', date: d });
+  g2.start({ mode: 'daily', date: d });
+
+  assert.equal(g1.stations.length, 3);
+  assert.deepEqual(
+    g1.stations.map((s) => [s.shape, s.x, s.y]),
+    g2.stations.map((s) => [s.shape, s.x, s.y])
+  );
+
+  stepGame(g1, 24, 0.05);
+  stepGame(g2, 24, 0.05);
+
+  assert.deepEqual(
+    g1.stations.map((s) => [s.id, s.shape, s.x, s.y]),
+    g2.stations.map((s) => [s.id, s.shape, s.x, s.y])
+  );
+  assert.equal(g1.day, g2.day);
+});
+
+test('water channel intersection math and tunnel detection across all 3 maps', () => {
+  assert.equal(
+    segmentsIntersect({ x: 0, y: 0 }, { x: 100, y: 100 }, { x: 0, y: 100 }, { x: 100, y: 0 }),
+    true
+  );
+  assert.equal(
+    segmentsIntersect({ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 0, y: 50 }, { x: 100, y: 50 }),
+    false
+  );
+
+  const orbital = getMapById('orbital');
+  // 运河在 y ≈ 445 附近
+  assert.equal(isPointInWater({ x: 600, y: 445 }, orbital), true);
+  assert.equal(isPointInWater({ x: 600, y: 200 }, orbital), false);
+  // 同岸不消耗隧道，南北跨运河消耗 1 条隧道
+  assert.equal(countEdgeWaterCrossings({ x: 450, y: 220 }, { x: 750, y: 240 }, orbital), 0);
+  assert.equal(countEdgeWaterCrossings({ x: 600, y: 240 }, { x: 600, y: 600 }, orbital), 1);
+
+  const rivers = getMapById('rivers');
+  // 双岸河谷 S 形河道跨越南北消耗隧道
+  assert.ok(countEdgeWaterCrossings({ x: 565, y: 180 }, { x: 565, y: 560 }, rivers) >= 1);
+
+  const arch = getMapById('archipelago');
+  // 群岛地图：西岛 -> 中岛 = 1 隧道，西岛 -> 东岛 = 2 隧道
+  assert.equal(countEdgeWaterCrossings({ x: 220, y: 375 }, { x: 600, y: 375 }, arch), 1);
+  assert.equal(countEdgeWaterCrossings({ x: 220, y: 375 }, { x: 980, y: 375 }, arch), 2);
+
+  // 八向轨迹往返对称性校验
+  const fwd = computeOctilinearPoints({ x: 200, y: 200 }, { x: 520, y: 310 }, orbital);
+  const bwd = computeOctilinearPoints({ x: 520, y: 310 }, { x: 200, y: 200 }, orbital);
+  assert.deepEqual(fwd, [...bwd].reverse());
+});
+
+test('line creation, extension, middle insertion, looping, tunnel enforcement, and full refunds', () => {
+  const game = new OrbitMetroGame();
+  game.start({ mapId: 'orbital', seed: 'line-ops-test' });
+  const initialTunnels = game.availableTunnels;
+  assert.equal(initialTunnels, 3);
+  assert.equal(game.availableTrains, 3);
+
+  // 初始 3 站都在运河北岸，连线不耗隧道，自动发车 1 列
+  const [s1, s2, s3] = game.stations;
+  const r1 = game.connectStations(0, s1.id, s2.id);
+  assert.equal(r1.ok, true);
+  assert.equal(r1.action, 'create');
+  assert.equal(game.lines[0].trains.length, 1);
+  assert.equal(game.availableTrains, 2);
+  assert.equal(game.availableTunnels, 3);
+
+  // 尾端延伸至 s3
+  const r2 = game.connectStations(0, s2.id, s3.id);
+  assert.equal(r2.ok, true);
+  assert.equal(r2.action, 'extend_tail');
+  assert.deepEqual(game.lines[0].stationIds, [s1.id, s2.id, s3.id]);
+
+  // 闭合成星环循环线
+  const rLoop = game.connectStations(0, s3.id, s1.id);
+  assert.equal(rLoop.ok, true);
+  assert.equal(rLoop.action, 'loop');
+  assert.equal(game.lines[0].isLoop, true);
+  assert.equal(game.lines[0].segments.length, 3);
+
+  // 断开环线
+  const rOpen = game.removeLastStation(0);
+  assert.equal(rOpen.ok, true);
+  assert.equal(rOpen.action, 'open_loop');
+  assert.equal(game.lines[0].isLoop, false);
+
+  // 在运河南岸放置一个新站，测试跨河隧道扣减与配额不足拦截
+  const southStation = game._createStation('diamond', 600, 610, true);
+  const rCross = game.connectStations(0, s3.id, southStation.id);
+  assert.equal(rCross.ok, true);
+  assert.equal(rCross.tunnelsAdded, 1);
+  assert.equal(game.availableTunnels, 2);
+
+  // 中途插站测试
+  const midStation = game._createStation('star', 550, 210, true);
+  const rInsert = game.insertStationOnLine(0, 0, midStation.id);
+  assert.equal(rInsert.ok, true);
+  assert.ok(game.lines[0].stationIds.includes(midStation.id));
+
+  // 将剩余隧道压至 0 后尝试跨河连接，应清晰拦截并触发 error_no_tunnels
+  game.totalTunnels = game.usedTunnels;
+  assert.equal(game.availableTunnels, 0);
+  game.consumeEvents();
+  const rBlocked = game.connectStations(1, s1.id, southStation.id);
+  assert.equal(rBlocked.ok, false);
+  assert.equal(rBlocked.reason, 'no_tunnels');
+  const evts = game.consumeEvents();
+  assert.ok(evts.some((e) => e.type === 'error_no_tunnels'));
+
+  // 清空 1 号线后全额退还隧道与列车，零泄漏
+  game.totalTunnels = 3;
+  const rClear = game.clearLine(0);
+  assert.equal(rClear.ok, true);
+  assert.equal(game.lines[0].stationIds.length, 0);
+  assert.equal(game.lines[0].trains.length, 0);
+  assert.equal(game.availableTunnels, 3);
+  assert.equal(game.availableTrains, 3);
+});
+
+test('BFS routing handles direct rides, multi-line interchange transfers, and single-train loops', () => {
+  // 1. 测试跨线换乘：A(circle) --Line 0--> B(triangle) --Line 1--> C(star)
+  const game = new OrbitMetroGame();
+  game.start({ mapId: 'orbital', seed: 'bfs-transfer-test' });
+  game.stations = [];
+  game._nextStationId = 1;
+  game._stationSpawnTimer = 9999;
+  game._passengerSpawnTimer = 9999;
+
+  const stA = game._createStation('circle', 300, 260, true);
+  const stB = game._createStation('triangle', 500, 260, true);
+  const stC = game._createStation('star', 700, 260, true);
+
+  assert.equal(game.connectStations(0, stA.id, stB.id).ok, true);
+  assert.equal(game.connectStations(1, stB.id, stC.id).ok, true);
+
+  // 验证多线换乘可达性
+  const costAtoStar = game.getShortestCostToShape(stA.id, 'star');
+  assert.ok(Number.isFinite(costAtoStar), 'star should be reachable from A via interchange B');
+
+  // 在 A 站投放 1 名目标为 star 的乘客
+  game._addPassengerToStation(stA, 'star');
+  let sawTransfer = false;
+  let sawDelivery = false;
+
+  for (let i = 0; i < 400; i += 1) {
+    game.tick(0.05);
+    for (const evt of game.consumeEvents()) {
+      if (evt.type === 'passenger_transferred' && evt.stationId === stB.id) sawTransfer = true;
+      if (evt.type === 'passenger_delivered' && evt.stationId === stC.id) sawDelivery = true;
+    }
+    if (sawDelivery) break;
+  }
+
+  assert.equal(sawTransfer, true, 'passenger must transfer off Line 0 at interchange B');
+  assert.equal(sawDelivery, true, 'passenger must board Line 1 and be delivered at C (star)');
+  assert.equal(game.score, 1);
+
+  // 2. 测试单车循环星环线：A(circle) -> B(triangle) -> C(square) -> D(triangle) -> A
+  const loopGame = new OrbitMetroGame();
+  loopGame.start({ mapId: 'orbital', seed: 'loop-routing-test' });
+  loopGame.stations = [];
+  loopGame._nextStationId = 1;
+  loopGame._stationSpawnTimer = 9999;
+  loopGame._passengerSpawnTimer = 9999;
+
+  const la = loopGame._createStation('circle', 420, 200, true);
+  const lb = loopGame._createStation('triangle', 620, 200, true);
+  const lc = loopGame._createStation('square', 620, 340, true);
+  const ld = loopGame._createStation('triangle', 420, 340, true);
+
+  loopGame.connectStations(0, la.id, lb.id);
+  loopGame.connectStations(0, lb.id, lc.id);
+  loopGame.connectStations(0, lc.id, ld.id);
+  assert.equal(loopGame.connectStations(0, ld.id, la.id).action, 'loop');
+
+  // 在 B 站放置想回 A(circle) 的乘客，单向顺时针列车必须能带他绕环 B->C->D->A 送达
+  loopGame._addPassengerToStation(lb, 'circle');
+  stepGame(loopGame, 16, 0.05);
+  assert.equal(loopGame.score, 1, 'single-train loop must carry passenger around ring to circle station');
+});
+
+test('weekly milestone draft triggers after 7 days and all 5 upgrades apply accurately', () => {
+  const game = new OrbitMetroGame();
+  game.start({ mapId: 'orbital', seed: 'weekly-upgrade-test' });
+  const [s1, s2, s3] = game.stations;
+  game.connectStations(0, s1.id, s2.id);
+  game.connectStations(0, s2.id, s3.id);
+
+  // 推进 7 游戏日（28s @ 1×）触发每周三选一
+  game._passengerSpawnTimer = 9999;
+  stepGame(game, SECONDS_PER_DAY * DAYS_PER_WEEK + 0.2, 0.05);
+
+  assert.equal(game.phase, 'draft');
+  assert.equal(game.paused, true);
+  assert.ok(game.weeklyDraft);
+  assert.equal(game.weeklyDraft.choices.length, 3);
+  assert.equal(new Set(game.weeklyDraft.choices.map((c) => c.id)).size, 3);
+
+  // 采纳第一张卡恢复正常运营
+  const firstChoiceId = game.weeklyDraft.choices[0].id;
+  const applied = game.applyWeeklyUpgrade(firstChoiceId);
+  assert.equal(applied.ok, true);
+  assert.equal(game.phase, 'playing');
+  assert.equal(game.paused, false);
+
+  // 逐一独立验证全部 5 项扩容升级效果
+  const fresh = new OrbitMetroGame();
+  fresh.start({ mapId: 'orbital', seed: 'all-5-upgrades' });
+  const [a, b] = fresh.stations;
+  fresh.connectStations(0, a.id, b.id);
+
+  // 1) new_line
+  const prevUnlocked = fresh.unlockedLineCount;
+  const prevLocos = fresh.totalLocomotives;
+  assert.equal(fresh.applyWeeklyUpgrade('new_line').ok, true);
+  assert.equal(fresh.unlockedLineCount, prevUnlocked + 1);
+  assert.equal(fresh.totalLocomotives, prevLocos + 1);
+
+  // 2) express_train (1.65×)
+  assert.equal(fresh.applyWeeklyUpgrade('express_train', { lineId: 0 }).ok, true);
+  assert.equal(fresh.totalExpressTrains, 1);
+  assert.ok(fresh.lines[0].trains.some((t) => t.isExpress));
+
+  // 3) carriage (+6 座)
+  assert.equal(fresh.applyWeeklyUpgrade('carriage', { lineId: 0 }).ok, true);
+  assert.equal(fresh.totalCarriages, 1);
+  const boostedTrain = fresh.lines[0].trains.find((t) => t.carriages > 0);
+  assert.ok(boostedTrain);
+  assert.equal(
+    TRAIN_BASE_CAPACITY + boostedTrain.carriages * CARRIAGE_BONUS_CAPACITY,
+    12
+  );
+
+  // 4) interchange (双倍容量 12)
+  assert.equal(fresh.applyWeeklyUpgrade('interchange', { stationId: a.id }).ok, true);
+  assert.equal(a.isInterchange, true);
+  assert.equal(a.capacity, INTERCHANGE_CAPACITY);
+
+  // 5) tunnels (+2 隧道)
+  const prevTunnels = fresh.totalTunnels;
+  assert.equal(fresh.applyWeeklyUpgrade('tunnels').ok, true);
+  assert.equal(fresh.totalTunnels, prevTunnels + 2);
+});
+
+test('overcrowding triggers clutch save on rescue and gameover when countdown fills', () => {
+  // 1. 险情解除测试
+  const rescueGame = new OrbitMetroGame();
+  rescueGame.start({ mapId: 'orbital', seed: 'clutch-save-test' });
+  rescueGame._stationSpawnTimer = 9999;
+  rescueGame._passengerSpawnTimer = 9999;
+  const [s1, s2] = rescueGame.stations;
+
+  // 塞满至超过标准容量 6 人
+  s1.passengers = [];
+  for (let i = 0; i < STANDARD_CAPACITY + 2; i += 1) {
+    rescueGame._addPassengerToStation(s1, s2.shape);
+  }
+
+  // 推进至拥挤进度 > 60%
+  stepGame(rescueGame, OVERCROWD_LIMIT * 0.65, 0.05);
+  assert.equal(rescueGame.phase, 'playing');
+  assert.ok(s1.overcrowdRatio >= 0.6);
+
+  // 立即连线派车疏导，应触发 clutch_save
+  rescueGame.consumeEvents();
+  rescueGame.connectStations(0, s1.id, s2.id);
+  stepGame(rescueGame, 4.5, 0.05);
+  assert.equal(rescueGame.phase, 'playing');
+  assert.ok(rescueGame.clutchSaves >= 1, 'rescuing critical overcrowded station must record a clutch save');
+
+  // 2. 超载倒计时耗尽触发结算测试
+  const failGame = new OrbitMetroGame();
+  failGame.start({ mapId: 'orbital', seed: 'overcrowd-fail-test' });
+  failGame._stationSpawnTimer = 9999;
+  failGame._passengerSpawnTimer = 9999;
+  const targetSt = failGame.stations[0];
+  targetSt.passengers = [];
+  for (let i = 0; i < STANDARD_CAPACITY + 3; i += 1) {
+    failGame._addPassengerToStation(targetSt, 'square');
+  }
+
+  stepGame(failGame, OVERCROWD_LIMIT + 1.0, 0.05);
+  assert.equal(failGame.phase, 'gameover');
+  assert.equal(failGame.failedStationId, targetSt.id);
+  const summary = failGame.getSummaryStats();
+  assert.equal(summary.failedStation.id, targetSt.id);
+});
+
+test('findBestConnectionHint detects isolated or crowded stations and applyConnectionHint executes cleanly', () => {
+  const game = new OrbitMetroGame();
+  game.start({ mapId: 'orbital', seed: 'hint-test' });
+
+  const hint1 = game.findBestConnectionHint();
+  assert.ok(hint1, 'initial unserved map must return a valid hint');
+  assert.ok(hint1.reason.length > 0);
+  assert.equal(hint1.canAfford, true);
+
+  const applied = game.applyConnectionHint();
+  assert.equal(applied.ok, true);
+  assert.equal(game.lines[hint1.lineId].stationIds.length, 2);
+
+  // 第 3 座站仍孤立，再次请求建议应指向接入第 3 站
+  const hint2 = game.findBestConnectionHint();
+  assert.ok(hint2);
+  const res2 = game.applyConnectionHint();
+  assert.equal(res2.ok, true);
+  const connectedStations = new Set(game.lines.flatMap((l) => l.stationIds));
+  assert.equal(connectedStations.size, 3);
+});
+
+test('audio, renderer, and app modules import safely in Node and persist career under orbit_metro_v1', async () => {
+  const audioMod = await import('../js/audio.js');
+  const renderMod = await import('../js/render.js');
+  const appMod = await import('../js/app.js');
+
+  assert.equal(typeof audioMod.OrbitMetroAudio, 'function');
+  assert.equal(typeof renderMod.OrbitMetroRenderer, 'function');
+  assert.equal(appMod.STORAGE_KEY, 'orbit_metro_v1');
+
+  const audio = new audioMod.OrbitMetroAudio();
+  assert.doesNotThrow(() => {
+    audio.playDeliver(0, 1);
+    audio.playConnect(true);
+    audio.playClutchSave();
+  });
+
+  // 内存 mock localStorage 校验持久化结构
+  const store = new Map();
+  const mockStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, v),
+  };
+
+  let career = appMod.loadCareer(mockStorage);
+  assert.deepEqual(career, {
+    bestPassengers: 0,
+    bestDays: 0,
+    bestByMap: {},
+    dailyBest: {},
+    gamesPlayed: 0,
+  });
+
+  const rec = appMod.recordRunResult(career, {
+    mapId: 'rivers',
+    mode: 'daily',
+    dailyKey: 'orbit-metro-daily-2026-12-18',
+    score: 142,
+    day: 19,
+  });
+  assert.equal(rec.isNewBest, true);
+  assert.equal(appMod.saveCareer(rec.career, mockStorage), true);
+
+  const loaded = appMod.loadCareer(mockStorage);
+  assert.equal(loaded.bestPassengers, 142);
+  assert.equal(loaded.bestDays, 19);
+  assert.equal(loaded.gamesPlayed, 1);
+  assert.deepEqual(loaded.bestByMap.rivers, { passengers: 142, days: 19 });
+  assert.deepEqual(loaded.dailyBest['orbit-metro-daily-2026-12-18'], { passengers: 142, days: 19 });
+});
+
+test('static hygiene: zero banned purple hexes, zero innerHTML, render/engine decoupling, relative paths, SW precache', () => {
+  const filesToScan = [
+    'index.html',
+    'css/orbit-metro.css',
+    'js/maps.js',
+    'js/engine.js',
+    'js/render.js',
+    'js/audio.js',
+    'js/app.js',
+    'icons/icon.svg',
+    'manifest.webmanifest',
+    'sw.js',
+  ];
+
+  const bannedTokens = [
+    '#667eea',
+    '#764ba2',
+    '#a855f7',
+    '#c084fc',
+    '#e879f9',
+    '#818cf8',
+    '#7c3aed',
+    '#6366f1',
+    '棱镜',
+    '装备',
+    '紫穹',
+    '紫电',
+    '紫能',
+    '幽靛',
+  ];
+  const segmentUnitRe = /(?:\d+\s*|\}\s*)节/;
+
+  for (const rel of filesToScan) {
+    const abs = path.join(GAME_ROOT, rel);
+    assert.ok(fs.existsSync(abs), `${rel} must exist`);
+    const content = fs.readFileSync(abs, 'utf8');
+    const lower = content.toLowerCase();
+    for (const token of bannedTokens) {
+      assert.equal(lower.includes(token.toLowerCase()), false, `${rel} must not contain "${token}"`);
+    }
+    assert.equal(segmentUnitRe.test(content), false, `${rel} must not contain digit+节`);
+    if (rel.startsWith('js/')) {
+      assert.equal(content.includes('.innerHTML'), false, `${rel} must never use .innerHTML`);
+    }
+  }
+
+  // render.js 严禁导入 engine.js
+  const renderSrc = fs.readFileSync(path.join(GAME_ROOT, 'js/render.js'), 'utf8');
+  assert.equal(renderSrc.includes('engine.js'), false, 'render.js MUST NOT import engine.js');
+
+  // Service Worker 规范校验
+  const sw = fs.readFileSync(path.join(GAME_ROOT, 'sw.js'), 'utf8');
+  assert.ok(sw.includes("const CACHE_PREFIX = 'orbit-metro-';"));
+  assert.equal(sw.includes('caches.match('), false, 'sw.js must not use unscoped caches.match(...)');
+  for (const requiredCacheEntry of [
+    './',
+    './index.html',
+    './cover.webp',
+    './manifest.webmanifest',
+    './icons/icon.svg',
+    './css/orbit-metro.css',
+    './js/maps.js',
+    './js/engine.js',
+    './js/render.js',
+    './js/audio.js',
+    './js/app.js',
+  ]) {
+    assert.ok(sw.includes(`'${requiredCacheEntry}'`), `sw.js must precache ${requiredCacheEntry}`);
+  }
+
+  // index.html 与 CSS 规范校验
+  const html = fs.readFileSync(path.join(GAME_ROOT, 'index.html'), 'utf8');
+  assert.ok(html.includes('href="../../index.html"'));
+  assert.ok(html.includes('closedby="any"'));
+  assert.ok(html.includes('<script type="module" src="./js/app.js?v=1">'));
+  assert.equal(html.includes('user-scalable=no'), false);
+  assert.equal(html.includes('maximum-scale'), false);
+  assert.equal(/(?:src|href)=["']\/(?!\/)/.test(html), false, 'index.html must use strictly relative paths');
+
+  const css = fs.readFileSync(path.join(GAME_ROOT, 'css/orbit-metro.css'), 'utf8');
+  assert.ok(css.includes('color-scheme: dark;'));
+
+  const appSrc = fs.readFileSync(path.join(GAME_ROOT, 'js/app.js'), 'utf8');
+  assert.ok(appSrc.includes("if (!('closedBy' in HTMLDialogElement.prototype))"));
+  assert.ok(appSrc.includes("typeof window !== 'undefined' && typeof document !== 'undefined'"));
+
+  const manifest = JSON.parse(fs.readFileSync(path.join(GAME_ROOT, 'manifest.webmanifest'), 'utf8'));
+  assert.equal(manifest.start_url, './index.html');
+  assert.equal(manifest.scope, './');
+
+  // cover.webp 必须保持完好
+  assert.ok(fs.existsSync(path.join(GAME_ROOT, 'cover.webp')));
+});

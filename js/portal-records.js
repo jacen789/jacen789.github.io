@@ -1,10 +1,11 @@
 const GOLDHAND_KEY = 'goldhand_records_v1';
 const DICEFORGE_KEY = 'dice_forge_v1';
+const METRO_KEY = 'orbit_metro_v1';
 const SURVIVOR_KEY = 'orbit_survivor_v1';
 const STACK_KEY = 'core_stack_v1';
 const MERGE_KEY = 'planet_merge_v1';
 const AEGIS_KEY = 'aegis_defense_v1';
-const BREAKER_KEY = 'star_core_breaker_v1';
+const CHROMA_KEY = 'chroma_lab_v1';
 const QR_KEY = 'qr_studio_v1';
 
 function read(key) {
@@ -31,6 +32,13 @@ export function syncProgress() {
     const wins = Math.max(0, Number(df.wins) || 0);
     setText('stat-diceforge', wins > 0 ? `已通关 ${wins} 次 · 最高单伤 ${Number(df.bestDamage || 0)}` : `最高抵达第 ${Math.max(1, Number(df.bestFloor))} 层`);
     setText('cta-diceforge', '继续闯关');
+  }
+
+  const om = read(METRO_KEY);
+  if (Number(om?.bestPassengers) > 0) {
+    const days = Math.max(1, Number(om.bestDays) || 1);
+    setText('stat-orbitmetro', `最高运送 ${Number(om.bestPassengers).toLocaleString()} 人 · 第 ${days} 天`);
+    setText('cta-orbitmetro', '继续调度');
   }
 
   const sv = read(SURVIVOR_KEY);
@@ -61,10 +69,11 @@ export function syncProgress() {
     setText('cta-aegis', '继续守卫');
   }
 
-  const bk = read(BREAKER_KEY);
-  if (Number(bk?.bestScore) > 0) {
-    setText('stat-breaker', `最佳第 ${Math.max(1, Number(bk.bestWave) || 1)} 波 · 连击 ×${Math.max(0, Number(bk.bestCombo) || 0)}`);
-    setText('cta-breaker', '继续弹射');
+  const cl = read(CHROMA_KEY);
+  const lutCount = Math.max(0, Number(cl?.savedLutsCount) || 0);
+  const expCount = Math.max(0, Number(cl?.exportsCount) || 0);
+  if (lutCount > 0 || expCount > 0) {
+    setText('stat-chromalab', `已导出 ${expCount} 张色卡 · ${lutCount} 份 .cube LUT`);
   }
 
   const qr = read(QR_KEY);

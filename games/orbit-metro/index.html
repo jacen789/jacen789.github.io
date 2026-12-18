@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#0b0f17" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>星轨地铁 · ORBIT METRO</title>
+  <meta name="description" content="零瞄准、三秒上手的极简星轨地铁规划策略游戏。拖拽或点选连线构建多线换乘星环，调度高速快车、加挂车厢与黄金枢纽，化解早晚高峰危机。" />
+  <link rel="icon" href="./icons/icon.svg?v=1" type="image/svg+xml" />
+  <link rel="manifest" href="./manifest.webmanifest?v=1" />
+  <link rel="stylesheet" href="./css/orbit-metro.css?v=1" />
+</head>
+<body>
+  <div id="om-app" class="om-shell">
+    <!-- Top HUD Bar -->
+    <header class="om-topbar">
+      <div class="om-top-left">
+        <a href="../../index.html" class="om-btn om-icon-btn" id="om-back-link" aria-label="返回作品库首页" title="返回作品库首页">←</a>
+        <button type="button" class="om-btn om-icon-btn" id="om-menu-btn" aria-label="城市地图与模式菜单" title="切换城市 / 每日挑战">☰</button>
+        <div class="om-city-chip">
+          <strong class="om-city-name" id="om-city-name">星环都市</strong>
+          <span class="om-mode-badge" id="om-mode-badge" hidden>每日挑战</span>
+        </div>
+      </div>
+
+      <div class="om-top-center" aria-label="运营实况与时钟">
+        <div class="om-stat-pill om-stat-pill--score" title="累计安全送达乘客数">
+          <span class="om-stat-icon" aria-hidden="true">◈</span>
+          <strong class="om-num" id="om-score">0</strong>
+          <span class="om-stat-unit">人次</span>
+        </div>
+
+        <div class="om-clock-pill" title="每周日结束触发三选一扩容">
+          <svg class="om-clock-svg" viewBox="0 0 28 28" width="24" height="24" aria-hidden="true">
+            <circle cx="14" cy="14" r="11" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="2.6" />
+            <circle id="om-clock-arc" cx="14" cy="14" r="11" fill="none" stroke="#e2a84b" stroke-width="2.6"
+              stroke-linecap="round" stroke-dasharray="69.115" stroke-dashoffset="69.115"
+              transform="rotate(-90 14 14)" />
+          </svg>
+          <strong class="om-day-label" id="om-day-label">第 1 周 · 周一</strong>
+        </div>
+
+        <div class="om-speed-group" role="group" aria-label="暂停与倍速控制">
+          <button type="button" class="om-seg-btn" id="om-pause-btn" aria-pressed="false" aria-label="暂停或继续 (Space)" title="暂停 / 继续 (Space)">❚❚</button>
+          <button type="button" class="om-seg-btn is-active" id="om-speed-1-btn" aria-pressed="true" aria-label="标准速度 1×" title="标准速度 1×">1×</button>
+          <button type="button" class="om-seg-btn" id="om-speed-2-btn" aria-pressed="false" aria-label="倍速运营 2×" title="倍速运营 2×">2×</button>
+        </div>
+      </div>
+
+      <div class="om-top-right">
+        <button type="button" class="om-btn om-hint-btn" id="om-hint-btn" aria-label="一键智能线路建议 (H)" title="一键智能线路建议 (H)">
+          <span aria-hidden="true">✦</span>
+          <span class="om-btn-text">建议</span>
+          <kbd class="om-kbd">H</kbd>
+        </button>
+        <button type="button" class="om-btn om-icon-btn" id="om-rules-btn" aria-label="查看规则与快捷键" title="规则与快捷键 (?)">?</button>
+        <button type="button" class="om-btn om-icon-btn" id="om-mute-btn" aria-pressed="false" aria-label="开关游戏音效" title="开关音效 (M)">♪</button>
+      </div>
+    </header>
+
+    <!-- Full-Bleed Interactive Transit Map Stage -->
+    <main class="om-stage-wrap" id="om-stage-wrap">
+      <canvas id="om-canvas" width="1200" height="750" aria-label="星轨地铁交互式轨道交通地图"></canvas>
+
+      <!-- Gentle first-time whisper pill -->
+      <div class="om-floating-pill om-onboarding-pill" id="om-onboarding-tip" role="status" aria-live="polite">
+        <span class="om-pulse-dot" aria-hidden="true"></span>
+        <span>拖拽任意两座站点连线（或依次轻点两站），开通你的第一条星轨地铁</span>
+      </div>
+
+      <!-- Pause state indicator -->
+      <div class="om-floating-pill om-paused-pill" id="om-paused-banner" hidden>
+        <span>⏸ 已暂停 · 可自由拖拽编辑线路 · 按 Space 继续</span>
+      </div>
+
+      <!-- Smart hint & feedback toast -->
+      <div class="om-toast" id="om-toast" role="status" aria-live="polite" hidden>
+        <span class="om-toast-text" id="om-toast-text"></span>
+        <button type="button" class="om-toast-action" id="om-apply-hint-btn" hidden>采纳建议 (Shift+H)</button>
+        <button type="button" class="om-toast-close" id="om-toast-close-btn" aria-label="关闭提示">×</button>
+      </div>
+    </main>
+
+    <!-- Bottom Transit Line Selector & Resource Inventory Dock -->
+    <footer class="om-dock" aria-label="地铁线路选择与运力资产面板">
+      <div class="om-lines-dock" id="om-lines-dock" role="group" aria-label="星轨地铁线路 1 至 6"></div>
+
+      <div class="om-resources" role="group" aria-label="待命列车、扩容车厢与跨河隧道">
+        <button type="button" class="om-res-chip om-res-chip--action" id="om-res-trains-btn"
+          title="点击向当前选中线路增派待命列车" disabled>
+          <span class="om-res-icon" aria-hidden="true">🚆</span>
+          <span class="om-res-label">列车</span>
+          <strong class="om-num" id="om-res-trains-val">3</strong>
+        </button>
+
+        <button type="button" class="om-res-chip om-res-chip--action" id="om-res-carriages-btn"
+          title="点击为当前选中线路加挂扩容车厢 (+6 座)" disabled>
+          <span class="om-res-icon" aria-hidden="true">⊞</span>
+          <span class="om-res-label">车厢</span>
+          <strong class="om-num" id="om-res-carriages-val">0</strong>
+        </button>
+
+        <div class="om-res-chip" id="om-res-tunnels" title="跨河隧道剩余配额">
+          <span class="om-res-icon" aria-hidden="true">⋂</span>
+          <span class="om-res-label">隧道</span>
+          <strong class="om-num" id="om-res-tunnels-val">3/3</strong>
+        </div>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Start / City Map Selector Overlay -->
+  <section class="om-overlay" id="om-menu-overlay" aria-labelledby="om-menu-title">
+    <div class="om-modal-card om-menu-card">
+      <div class="om-hero-banner">
+        <img src="./cover.webp" alt="星轨地铁 ORBIT METRO 蓝图封面" class="om-hero-img" width="640" height="360" />
+        <div class="om-hero-scrim"></div>
+        <div class="om-hero-copy">
+          <span class="om-eyebrow">ORBITAL TRANSIT STRATEGY · 零瞄准极简规划</span>
+          <h1 id="om-menu-title">星轨地铁 · ORBIT METRO</h1>
+          <p class="om-hero-sub">拖拽两站即刻通车，构筑多线换乘星环，在每周扩容中化解全城早晚高峰。</p>
+        </div>
+      </div>
+
+      <div class="om-menu-body">
+        <div class="om-career-strip" id="om-career-strip" aria-label="个人运营生涯纪录"></div>
+
+        <div class="om-map-grid" id="om-map-grid" role="radiogroup" aria-label="选择城市地图"></div>
+
+        <div class="om-menu-actions">
+          <button type="button" class="om-primary-btn" id="om-start-btn">开始星轨运营</button>
+          <button type="button" class="om-secondary-btn" id="om-daily-btn">
+            <span aria-hidden="true">✦</span>
+            <span id="om-daily-btn-label">每日星轨挑战</span>
+          </button>
+          <button type="button" class="om-ghost-btn" id="om-resume-btn" hidden>继续当前局</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Weekly Milestone Draft Overlay -->
+  <section class="om-overlay" id="om-draft-overlay" aria-labelledby="om-draft-title" hidden>
+    <div class="om-modal-card om-draft-card">
+      <div class="om-draft-header">
+        <span class="om-eyebrow" id="om-draft-eyebrow">WEEKLY MILESTONE · 每周运营达标</span>
+        <h2 id="om-draft-title">第 1 周顺利达标 · 选择一项扩容方案</h2>
+        <p class="om-draft-sub" id="om-draft-sub">本周安全运送 0 人次 · 快捷键 1 / 2 / 3 可直接选择</p>
+      </div>
+      <div class="om-draft-grid" id="om-draft-cards"></div>
+    </div>
+  </section>
+
+  <!-- Rules & Legend Native Modal Dialog -->
+  <dialog id="om-rules-dialog" class="om-dialog" closedby="any" aria-labelledby="om-rules-title">
+    <div class="om-dialog-inner">
+      <div class="om-dialog-head">
+        <div>
+          <span class="om-eyebrow">OPERATOR MANUAL · 调度手册</span>
+          <h2 id="om-rules-title">3 秒上手星轨地铁</h2>
+        </div>
+        <form method="dialog">
+          <button type="submit" class="om-btn om-icon-btn" aria-label="关闭调度手册">×</button>
+        </form>
+      </div>
+
+      <div class="om-rules-grid">
+        <div class="om-rule-block">
+          <h3>核心玩法</h3>
+          <ul>
+            <li><strong>拖拽连线 / 点选连线：</strong>从任意站点拖向另一站（或依次点击两站），立刻铺设当前星轨并自动发车。</li>
+            <li><strong>闭合星环与微调：</strong>至少 3 座站首尾相连可闭合为循环星环；反向拖回末段或右键单击可快速撤回站点。</li>
+            <li><strong>真实多线换乘：</strong>乘客会沿轨道网智能规划换乘路径，只需让不同颜色线路在枢纽站交汇即可跨区直达。</li>
+            <li><strong>防拥挤倒计时：</strong>候车超过上限（普通站 6 人 / 黄金枢纽 12 人）将触发 18 秒红环倒计时；及时改线疏导可触发「险情解除」！</li>
+          </ul>
+        </div>
+
+        <div class="om-rule-block">
+          <h3>几何站点图例（形状独立辨识）</h3>
+          <div class="om-shape-legend">
+            <span class="om-shape-chip"><strong>●</strong> 圆形站（常见）</span>
+            <span class="om-shape-chip"><strong>▲</strong> 三角站（常见）</span>
+            <span class="om-shape-chip"><strong>■</strong> 方形站（核心）</span>
+            <span class="om-shape-chip"><strong>◆</strong> 菱形站（第 5 天起）</span>
+            <span class="om-shape-chip"><strong>★</strong> 星形站（第 10 天起）</span>
+            <span class="om-shape-chip"><strong>✚</strong> 十字站（第 16 天起）</span>
+          </div>
+
+          <h3 class="om-rule-subhead">快捷键</h3>
+          <div class="om-kbd-grid">
+            <span><kbd>Space</kbd> 暂停 / 继续（暂停时可自由改线）</span>
+            <span><kbd>1</kbd>–<kbd>6</kbd> 切换星轨线路</span>
+            <span><kbd>H</kbd> 智能线路建议</span>
+            <span><kbd>Shift+H</kbd> 一键采纳建议</span>
+            <span><kbd>R</kbd> 重新开始当前城市</span>
+            <span><kbd>M</kbd> 静音切换</span>
+          </div>
+        </div>
+      </div>
+
+      <form method="dialog" class="om-dialog-foot">
+        <button type="submit" class="om-primary-btn">开始调度</button>
+      </form>
+    </div>
+  </dialog>
+
+  <!-- Game Over Transit Summary Native Modal Dialog -->
+  <dialog id="om-summary-dialog" class="om-dialog" closedby="any" aria-labelledby="om-summary-title">
+    <div class="om-dialog-inner">
+      <div class="om-dialog-head">
+        <div>
+          <span class="om-eyebrow" id="om-summary-eyebrow">TRANSIT SUMMARY · 运营结报</span>
+          <h2 id="om-summary-title">站点超载 · 本轮运营结束</h2>
+        </div>
+        <span class="om-best-badge" id="om-summary-best-badge" hidden>✦ 新纪录</span>
+      </div>
+
+      <p class="om-summary-cause" id="om-summary-cause"></p>
+
+      <div class="om-summary-grid" id="om-summary-grid"></div>
+
+      <div class="om-summary-actions">
+        <button type="button" class="om-primary-btn" id="om-retry-btn">再来一局 (R)</button>
+        <button type="button" class="om-secondary-btn" id="om-summary-daily-btn">今日星轨挑战</button>
+        <button type="button" class="om-ghost-btn" id="om-summary-menu-btn">切换城市</button>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="./js/app.js?v=1"></script>
+</body>
+</html>

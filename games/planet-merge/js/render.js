@@ -498,6 +498,8 @@ export class PlanetRenderer {
     this.popups = [];
     this.flashAlpha = 0;
     this.flashColor = '#fde68a';
+    this.hitstopTimer = 0;
+    this.impactShake = 0;
     this.reducedMotion = false;
     this._setupDpr();
   }
@@ -518,6 +520,8 @@ export class PlanetRenderer {
     this.rings.length = 0;
     this.popups.length = 0;
     this.flashAlpha = 0;
+    this.hitstopTimer = 0;
+    this.impactShake = 0;
   }
 
   ingestEvents(events) {
@@ -528,6 +532,8 @@ export class PlanetRenderer {
         this._spawnDropPuff(ev);
       } else if (ev.type === 'shake') {
         this._spawnShakeFx(ev);
+      } else if (ev.type === 'vaporize') {
+        this._spawnVaporizeFx(ev);
       } else if (ev.type === 'shake_charge') {
         this.popups.push({
           x: W * 0.5,
@@ -536,6 +542,18 @@ export class PlanetRenderer {
           text: '✦ 晃动充能 +1',
           sub: '',
           color: '#7dd3fc',
+          size: 14,
+          life: 1.35,
+          maxLife: 1.35,
+        });
+      } else if (ev.type === 'vaporize_charge') {
+        this.popups.push({
+          x: W * 0.5,
+          y: DANGER_Y + 52,
+          vy: -36,
+          text: '✦ 微尘净化 +1',
+          sub: '',
+          color: '#fde68a',
           size: 14,
           life: 1.35,
           maxLife: 1.35,
@@ -581,36 +599,118 @@ export class PlanetRenderer {
     }
   }
 
+  _spawnVaporizeFx(ev) {
+    const cleared = ev.cleared || [];
+    const perOrb = this.reducedMotion ? 4 : Math.max(6, Math.min(14, Math.floor(64 / Math.max(1, cleared.length))));
+
+    for (const orb of cleared) {
+      this.rings.push({
+        x: orb.x,
+        y: orb.y,
+        r: orb.r * 0.45,
+        maxR: orb.r * 2.4,
+        color: '#fde68a',
+        lineWidth: 2.6,
+        life: 0.4,
+        maxLife: 0.4,
+      });
+      this.rings.push({
+        x: orb.x,
+        y: orb.y,
+        r: orb.r * 0.3,
+        maxR: orb.r * 1.85,
+        color: '#38bdf8',
+        lineWidth: 1.8,
+        life: 0.3,
+        maxLife: 0.3,
+      });
+
+      for (let i = 0; i < perOrb; i++) {
+        const a = (i / perOrb) * Math.PI * 2 + (Math.random() - 0.5) * 0.4;
+        const spd = 65 + Math.random() * 135;
+        this.particles.push({
+          x: orb.x + Math.cos(a) * orb.r * 0.35,
+          y: orb.y + Math.sin(a) * orb.r * 0.35,
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd - 45,
+          r: 2 + Math.random() * 2.4,
+          color: i % 3 === 0 ? '#fef9c3' : i % 3 === 1 ? '#fbbf24' : '#7dd3fc',
+          life: 0.48 + Math.random() * 0.34,
+          maxLife: 0.82,
+          diamond: true,
+        });
+      }
+    }
+
+    this.popups.push({
+      x: W * 0.5,
+      y: DANGER_Y + 76,
+      vy: -28,
+      text: `✦ 微尘净化 ×${ev.count}`,
+      sub: `+${ev.points}`,
+      color: '#fde68a',
+      size: 17,
+      life: 1.4,
+      maxLife: 1.4,
+    });
+
+    if (!this.reducedMotion) {
+      this.flashAlpha = Math.max(this.flashAlpha, 0.11);
+      this.flashColor = '#fde68a';
+    }
+  }
+
   _spawnMergeFx(ev) {
     const spec = TIERS[ev.tier];
     const baseR = spec.r;
+    const isHighTier = ev.tier >= 5 || ev.annihilate;
 
     // Expanding golden & tier-colored shockwave rings
     this.rings.push({
       x: ev.x,
       y: ev.y,
       r: baseR * 0.45,
-      maxR: baseR * (ev.isUltimate ? 2.8 : 2.05),
+      maxR: baseR * (ev.isUltimate ? 3.0 : isHighTier ? 2.65 : 2.05),
       color: '#fde68a',
-      lineWidth: ev.isUltimate ? 4.5 : 3,
-      life: ev.isUltimate ? 0.65 : 0.42,
-      maxLife: ev.isUltimate ? 0.65 : 0.42,
+      lineWidth: ev.isUltimate ? 5 : isHighTier ? 4 : 3,
+      life: ev.isUltimate ? 0.68 : isHighTier ? 0.54 : 0.42,
+      maxLife: ev.isUltimate ? 0.68 : isHighTier ? 0.54 : 0.42,
     });
     this.rings.push({
       x: ev.x,
       y: ev.y,
       r: baseR * 0.35,
-      maxR: baseR * (ev.isUltimate ? 2.2 : 1.55),
-      color: spec.color,
-      lineWidth: 2,
-      life: 0.32,
-      maxLife: 0.32,
+      maxR: baseR * (ev.isUltimate ? 2.4 : isHighTier ? 2.15 : 1.55),
+      color: isHighTier ? '#38bdf8' : spec.color,
+      lineWidth: isHighTier ? 3 : 2,
+      life: isHighTier ? 0.44 : 0.32,
+      maxLife: isHighTier ? 0.44 : 0.32,
     });
+
+    // Tier 5+ high-tier tactile hitstop pop & dual golden/cyan harmonic shockwave
+    if (isHighTier) {
+      this.rings.push({
+        x: ev.x,
+        y: ev.y,
+        r: baseR * 0.25,
+        maxR: baseR * (ev.isUltimate ? 3.5 : 3.05),
+        color: '#e2a84b',
+        lineWidth: 2.2,
+        life: 0.62,
+        maxLife: 0.62,
+      });
+      if (!this.reducedMotion) {
+        this.hitstopTimer = Math.max(this.hitstopTimer, 0.045);
+        this.impactShake = Math.max(this.impactShake, Math.min(6.5, 2.8 + (ev.tier - 5) * 0.7));
+        this.flashAlpha = Math.max(this.flashAlpha, ev.isUltimate ? 0.18 : ev.tier >= 7 ? 0.13 : 0.09);
+        this.flashColor = ev.tier >= 7 ? spec.color : '#fde68a';
+      }
+    }
 
     // Sparkling particles
     const count = this.reducedMotion
       ? Math.min(10, 6 + ev.tier)
-      : Math.min(44, 14 + ev.tier * 3 + (ev.chain > 1 ? 8 : 0));
+      : Math.min(48, 14 + ev.tier * 3 + (ev.chain > 1 ? 8 : 0) + (isHighTier ? 6 : 0));
     for (let i = 0; i < count; i++) {
       const a = (i / count) * Math.PI * 2 + (Math.random() - 0.5) * 0.35;
       const spd = (75 + Math.random() * (135 + ev.tier * 18));
@@ -620,7 +720,7 @@ export class PlanetRenderer {
         vx: Math.cos(a) * spd,
         vy: Math.sin(a) * spd - 30,
         r: 2 + Math.random() * (ev.isUltimate ? 4.2 : 2.8),
-        color: i % 3 === 0 ? '#fef08a' : i % 3 === 1 ? spec.accent : spec.color,
+        color: i % 3 === 0 ? '#fef08a' : i % 3 === 1 ? (isHighTier ? '#7dd3fc' : spec.accent) : spec.color,
         life: 0.45 + Math.random() * 0.38,
         maxLife: 0.83,
         diamond: i % 2 === 0,
@@ -683,6 +783,12 @@ export class PlanetRenderer {
     const stepDt = Math.min(0.05, Math.max(0, dt));
     if (this.flashAlpha > 0) {
       this.flashAlpha = Math.max(0, this.flashAlpha - stepDt * 0.55);
+    }
+    if (this.hitstopTimer > 0) {
+      this.hitstopTimer = Math.max(0, this.hitstopTimer - stepDt);
+    }
+    if (this.impactShake > 0) {
+      this.impactShake = Math.max(0, this.impactShake - stepDt * 26);
     }
 
     for (let i = this.rings.length - 1; i >= 0; i--) {
@@ -749,15 +855,20 @@ export class PlanetRenderer {
     }
     ctx.globalAlpha = 1;
 
-    // Vessel shake transform
+    // Vessel shake & high-tier impact micro-punch transform
     let shakeDx = 0;
+    let shakeDy = 0;
     if (game.shakeAnim > 0 && !this.reducedMotion) {
       const decay = game.shakeAnim / 0.44;
       shakeDx = Math.sin(game.shakeAnim * 54) * 7.5 * decay;
     }
+    if (this.impactShake > 0.08 && !this.reducedMotion) {
+      shakeDx += (Math.random() - 0.5) * 1.4 * this.impactShake;
+      shakeDy += (Math.random() - 0.5) * 1.4 * this.impactShake;
+    }
 
     ctx.save();
-    ctx.translate(shakeDx, 0);
+    ctx.translate(shakeDx, shakeDy);
 
     // 2. Glass containment chamber interior
     this._drawVesselBack(ctx, game);
@@ -765,13 +876,20 @@ export class PlanetRenderer {
     // 3. Danger line & grace timer indicator
     this._drawDangerLine(ctx, game);
 
-    // 4. Predictive drop laser & floating dropper emitter
+    // 4. Predictive drop laser, landing ghost circle & floating dropper emitter
     if (game.state === 'playing') {
       this._drawDropper(ctx, game);
     }
 
-    // 5. All planets inside vessel
+    // 5. All planets inside vessel (+ subtle pulsing golden resonance halo on same-tier matches!)
+    const showResonance = game.state === 'playing';
+    const resPulse = this.reducedMotion ? 0.6 : 0.5 + 0.5 * Math.sin(t * 5.2);
     for (const p of game.planets) {
+      const isMatch = showResonance && p.tier === game.currentTier;
+      if (isMatch) {
+        this._drawResonanceHalo(ctx, p, resPulse);
+      }
+
       const isBreaching = p.spawnImmunity <= 0 && (p.y - p.r) < DANGER_Y;
       drawPlanet(ctx, p.tier, p.x, p.y, p.r, {
         angle: p.angle,
@@ -782,6 +900,18 @@ export class PlanetRenderer {
         happy: p.happyTimer > 0,
         danger: isBreaching && game.dangerTimer > 0.2,
       });
+
+      if (isMatch) {
+        ctx.save();
+        ctx.strokeStyle = `rgba(253, 230, 138, ${0.42 + resPulse * 0.44})`;
+        ctx.lineWidth = 1.9;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r + 3.2 + resPulse * 2.2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.restore();
+      }
     }
 
     // 6. Expanding fusion shockwave rings
@@ -831,6 +961,27 @@ export class PlanetRenderer {
       ctx.restore();
     }
 
+    ctx.restore();
+  }
+
+  _drawResonanceHalo(ctx, planet, pulse) {
+    const haloR = planet.r + 9 + pulse * 5;
+    ctx.save();
+    const grad = ctx.createRadialGradient(
+      planet.x,
+      planet.y,
+      planet.r * 0.82,
+      planet.x,
+      planet.y,
+      haloR
+    );
+    grad.addColorStop(0, `rgba(253, 230, 138, ${0.32 + pulse * 0.22})`);
+    grad.addColorStop(0.55, `rgba(226, 168, 75, ${0.14 + pulse * 0.14})`);
+    grad.addColorStop(1, 'rgba(226, 168, 75, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(planet.x, planet.y, haloR, 0, Math.PI * 2);
+    ctx.fill();
     ctx.restore();
   }
 
@@ -938,39 +1089,110 @@ export class PlanetRenderer {
     const bob = ready && !this.reducedMotion ? Math.sin(game.time * 3.8) * 1.6 : 0;
     const y = DROP_Y + bob;
 
-    // Predictive vertical dashed drop column
+    // Predict exact landing Y and check if landing will immediately touch a same-tier planet
     const landY = game.predictDropY();
+    let willMerge = false;
+    for (const p of game.planets) {
+      if (p.tier !== game.currentTier) continue;
+      const dist = Math.hypot(x - p.x, landY - p.y);
+      if (dist <= spec.r + p.r + 4) {
+        willMerge = true;
+        break;
+      }
+    }
+
+    const pulse = this.reducedMotion ? 0.6 : 0.5 + 0.5 * Math.sin(game.time * 6.0);
+    const beamStartY = y + spec.r * 0.65;
+    const beamEndY = Math.max(beamStartY, landY - spec.r);
+
     ctx.save();
-    const beamGrad = ctx.createLinearGradient(x, y + spec.r, x, landY);
-    beamGrad.addColorStop(0, ready ? 'rgba(125, 211, 252, 0.55)' : 'rgba(148, 163, 184, 0.18)');
-    beamGrad.addColorStop(1, ready ? 'rgba(226, 168, 75, 0.16)' : 'rgba(148, 163, 184, 0.04)');
+    // Sleek soft outer laser aura
+    if (ready && beamEndY > beamStartY) {
+      const auraGrad = ctx.createLinearGradient(x, beamStartY, x, beamEndY);
+      auraGrad.addColorStop(0, willMerge ? 'rgba(253, 230, 138, 0.24)' : 'rgba(56, 189, 248, 0.2)');
+      auraGrad.addColorStop(1, willMerge ? 'rgba(226, 168, 75, 0.08)' : 'rgba(56, 189, 248, 0.05)');
+      ctx.strokeStyle = auraGrad;
+      ctx.lineWidth = 5;
+      ctx.beginPath();
+      ctx.moveTo(x, beamStartY);
+      ctx.lineTo(x, beamEndY);
+      ctx.stroke();
+    }
+
+    // Crisp vertical laser drop line connecting dropper to predicted landing circle
+    const beamGrad = ctx.createLinearGradient(x, beamStartY, x, landY);
+    if (ready) {
+      beamGrad.addColorStop(0, willMerge ? 'rgba(254, 240, 138, 0.9)' : 'rgba(125, 211, 252, 0.78)');
+      beamGrad.addColorStop(1, willMerge ? 'rgba(226, 168, 75, 0.48)' : 'rgba(56, 189, 248, 0.28)');
+    } else {
+      beamGrad.addColorStop(0, 'rgba(148, 163, 184, 0.2)');
+      beamGrad.addColorStop(1, 'rgba(148, 163, 184, 0.05)');
+    }
     ctx.strokeStyle = beamGrad;
-    ctx.lineWidth = 1.6;
-    ctx.setLineDash([5, 6]);
+    ctx.lineWidth = ready ? 1.7 : 1.2;
+    ctx.setLineDash([6, 5]);
+    if (!this.reducedMotion && ready) {
+      ctx.lineDashOffset = -(game.time * 28) % 11;
+    }
     ctx.beginPath();
-    ctx.moveTo(x, y + spec.r * 0.5);
-    ctx.lineTo(x, landY);
+    ctx.moveTo(x, beamStartY);
+    ctx.lineTo(x, ready ? beamEndY : landY);
     ctx.stroke();
     ctx.setLineDash([]);
+    ctx.lineDashOffset = 0;
 
-    // Faint ghost landing halo at predicted landing center
-    if (ready && landY > y + spec.r * 0.9) {
-      ctx.strokeStyle = `${spec.color}40`;
-      ctx.lineWidth = 1.2;
+    // Crisp translucent predicted landing circle ghost (exact radius of current planet)
+    if (ready && landY > y + spec.r * 0.75) {
+      const ghostFill = ctx.createRadialGradient(x, landY, spec.r * 0.1, x, landY, spec.r);
+      if (willMerge) {
+        ghostFill.addColorStop(0, `rgba(254, 240, 138, ${0.22 + pulse * 0.1})`);
+        ghostFill.addColorStop(0.75, `rgba(226, 168, 75, ${0.14 + pulse * 0.08})`);
+        ghostFill.addColorStop(1, 'rgba(226, 168, 75, 0.04)');
+      } else {
+        ghostFill.addColorStop(0, `${spec.accent}24`);
+        ghostFill.addColorStop(0.72, `${spec.color}1c`);
+        ghostFill.addColorStop(1, `${spec.color}08`);
+      }
+      ctx.fillStyle = ghostFill;
       ctx.beginPath();
       ctx.arc(x, landY, spec.r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Outer dashed ghost perimeter ring
+      ctx.strokeStyle = willMerge
+        ? `rgba(253, 230, 138, ${0.68 + pulse * 0.3})`
+        : `${spec.accent}88`;
+      ctx.lineWidth = willMerge ? 2.1 : 1.5;
+      ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.arc(x, landY, spec.r - 0.75, 0, Math.PI * 2);
       ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Subtle inner solid precision ring & center reticle dot
+      ctx.strokeStyle = willMerge ? 'rgba(226, 168, 75, 0.45)' : `${spec.color}55`;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(x, landY, Math.max(3, spec.r - 4), 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.fillStyle = willMerge ? '#fef08a' : '#bae6fd';
+      ctx.globalAlpha = 0.75;
+      ctx.beginPath();
+      ctx.arc(x, landY, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
     }
 
     // Mechanical titanium emitter clamp sliding along top rail
     ctx.fillStyle = '#1e293b';
-    ctx.strokeStyle = '#e2a84b';
+    ctx.strokeStyle = willMerge && ready ? '#fde68a' : '#e2a84b';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.roundRect(x - 16, 10, 32, 11, 5);
     ctx.fill();
     ctx.stroke();
-    ctx.fillStyle = ready ? '#38bdf8' : '#64748b';
+    ctx.fillStyle = !ready ? '#64748b' : willMerge ? '#fde047' : '#38bdf8';
     ctx.beginPath();
     ctx.arc(x, 15.5, 2.6, 0, Math.PI * 2);
     ctx.fill();

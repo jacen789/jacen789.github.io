@@ -1,18 +1,19 @@
-const CACHE_PREFIX = 'star-core-breaker-';
-const CACHE_NAME = `${CACHE_PREFIX}v2`;
+const CACHE_PREFIX = 'chroma-lab-';
+const CACHE_NAME = `${CACHE_PREFIX}v1`;
 const APP_SHELL = [
   './',
   './index.html',
-  './cover.webp',
   './manifest.webmanifest',
+  './cover.webp',
   './icons/icon.svg',
-  './css/breaker.css',
-  './js/engine.js',
-  './js/render.js',
+  './css/chroma-lab.css',
+  './js/color-science.js',
+  './js/lut.js',
+  './js/card-render.js',
   './js/app.js',
 ];
 
-const shellUrls = new Set(APP_SHELL.map((p) => new URL(p, self.registration.scope).href));
+const shellUrls = new Set(APP_SHELL.map((assetPath) => new URL(assetPath, self.registration.scope).href));
 
 self.addEventListener('install', (event) => {
   event.waitUntil((async () => {
@@ -25,9 +26,8 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil((async () => {
     const names = await caches.keys();
-    await Promise.all(
-      names.filter((n) => n.startsWith(CACHE_PREFIX) && n !== CACHE_NAME).map((n) => caches.delete(n))
-    );
+    const obsolete = names.filter((name) => name.startsWith(CACHE_PREFIX) && name !== CACHE_NAME);
+    await Promise.all(obsolete.map((name) => caches.delete(name)));
     await self.clients.claim();
   })());
 });

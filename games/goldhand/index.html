@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <meta name="theme-color" content="#071110" />
   <title>千番金筹 · GOLDHAND — 零瞄准纸牌凑番肉鸽</title>
-  <meta name="description" content="零瞄准、不限时的奢华纸牌凑番肉鸽。点选扑克凑牌型，叠加十八枚奇印与鎏金琉璃铭刻，看筹码与倍率一路飙上青天井。" />
+  <meta name="description" content="零瞄准、不限时的奢华纸牌凑番肉鸽。点选扑克凑牌型，叠加二十四枚奇印与鎏金琉璃铭刻，看筹码与倍率一路飙上青天井。" />
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
-  <link rel="manifest" href="./manifest.webmanifest?v=1" />
+  <link rel="manifest" href="./manifest.webmanifest?v=2" />
   <link rel="preload" as="image" href="./cover.webp" />
-  <link rel="stylesheet" href="./css/goldhand.css?v=1" />
+  <link rel="stylesheet" href="./css/goldhand.css?v=2" />
 </head>
 <body>
   <canvas id="gh-fx-canvas" aria-hidden="true"></canvas>
@@ -97,6 +97,19 @@
       <!-- Hand Fan & Action Controls -->
       <section class="gh-hand-section" aria-label="当前手牌">
         <div class="gh-hand-row" id="gh-hand-row" role="group" aria-label="手牌列表"></div>
+        <div class="gh-preview-pill" id="gh-preview-pill" role="status" aria-live="polite" aria-atomic="true">
+          <span class="gh-pv-placeholder" id="gh-pv-placeholder">点选 1–5 张手牌，实时查看奇印连锁预计得分</span>
+          <span class="gh-pv-calc" id="gh-pv-calc" hidden>
+            <strong class="gh-pv-hand" id="gh-pv-hand"></strong>
+            <span class="gh-pv-sep" aria-hidden="true">·</span>
+            <span class="gh-pv-chips" id="gh-pv-chips">0</span>
+            <span class="gh-pv-x" aria-hidden="true">×</span>
+            <span class="gh-pv-mult" id="gh-pv-mult">0</span>
+            <span class="gh-pv-eq" aria-hidden="true">≈</span>
+            <span class="gh-pv-total">预计 <strong id="gh-pv-total">+0</strong> 分</span>
+          </span>
+          <strong class="gh-pv-clear" id="gh-pv-clear" hidden>可一击破关！</strong>
+        </div>
         <div class="gh-dock">
           <div class="gh-dock-tools">
             <button type="button" class="gh-tool-btn is-active" id="gh-sort-rank" title="按点数排序">按点数</button>
@@ -117,7 +130,7 @@
     <div class="gh-title-stage">
       <p class="gh-eyebrow">GOLDHAND · 零瞄准纸牌肉鸽</p>
       <h1 class="gh-title-h1">千番金筹</h1>
-      <p class="gh-title-pitch">无需瞄准、不设倒计时。轻点手牌凑出顺子、同花与葫芦，<br>借十八枚奇印与鎏金琉璃连锁倍增，把分数一路推上青天井。</p>
+      <p class="gh-title-pitch">无需瞄准、不设倒计时。轻点手牌凑出顺子、同花与葫芦，<br>借二十四枚奇印与鎏金琉璃连锁倍增，把分数一路推上青天井。</p>
       <div class="gh-deck-bar" id="gh-deck-bar" role="radiogroup" aria-label="选择初始牌盒"></div>
       <p class="gh-deck-desc" id="gh-deck-desc"></p>
       <div class="gh-title-actions">
@@ -184,7 +197,10 @@
       </section>
 
       <footer class="gh-shop-foot">
-        <button type="button" class="gh-btn-ghost" id="gh-reroll-btn">刷新工坊 ($4)</button>
+        <div class="gh-reroll-wrap">
+          <button type="button" class="gh-btn-ghost" id="gh-reroll-btn">刷新工坊 ($4)</button>
+          <span class="gh-free-badge" id="gh-free-reroll-badge" hidden>首次免费刷新</span>
+        </div>
         <button type="button" class="gh-btn-gold" id="gh-next-blind-btn">挑战下一关 →</button>
       </footer>
     </div>
@@ -224,6 +240,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./js/app.js?v=1"></script>
+  <script type="module" src="./js/app.js?v=2"></script>
 </body>
 </html>

@@ -241,6 +241,12 @@ p {
   100% { scale: 1; }
 }
 
+.cs-hud-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
 .cs-combo-meter {
   display: flex;
   flex-direction: column;
@@ -260,6 +266,18 @@ p {
   box-shadow: 0 0 16px rgba(226, 168, 75, 0.22);
 }
 
+.cs-combo-meter.is-fever {
+  border-color: #fde68a;
+  background: linear-gradient(180deg, rgba(251, 191, 36, 0.28), rgba(180, 120, 34, 0.18));
+  box-shadow: 0 0 18px rgba(251, 191, 36, 0.36);
+}
+
+.cs-combo-head {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .cs-combo-tag {
   font-family: ui-monospace, 'JetBrains Mono', monospace;
   font-size: 0.78rem;
@@ -269,8 +287,22 @@ p {
   white-space: nowrap;
 }
 
-.cs-combo-meter.is-hot .cs-combo-tag {
+.cs-combo-meter.is-hot .cs-combo-tag,
+.cs-combo-meter.is-fever .cs-combo-tag {
   color: var(--brass-bright);
+}
+
+.cs-fever-badge {
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 0.68rem;
+  font-weight: 900;
+  letter-spacing: 0.04em;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #fde68a, #e2a84b);
+  color: #09101c;
+  white-space: nowrap;
+  box-shadow: 0 0 10px rgba(251, 191, 36, 0.55);
 }
 
 .cs-combo-pips {
@@ -292,6 +324,101 @@ p {
   box-shadow: 0 0 8px rgba(226, 168, 75, 0.75);
 }
 
+/* HUD Undo & Hint Assist Strip */
+.cs-hud-assist {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.cs-assist-btn {
+  position: relative;
+  overflow: hidden;
+  min-height: var(--target-size);
+  padding: 5px 11px;
+  border-radius: 12px;
+  border: 1px solid var(--titanium-line);
+  background: linear-gradient(180deg, rgba(16, 25, 41, 0.92), rgba(9, 15, 25, 0.95));
+  color: var(--text-main);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: pointer;
+  transition: border-color 150ms ease, box-shadow 150ms ease, scale 120ms ease, opacity 150ms ease;
+}
+
+.cs-assist-btn:hover:not(:disabled) {
+  border-color: var(--brass);
+}
+
+.cs-assist-btn:active:not(:disabled) {
+  scale: 0.97;
+}
+
+.cs-assist-btn:disabled {
+  opacity: 0.46;
+  cursor: default;
+}
+
+.cs-assist-btn--undo:hover:not(:disabled) {
+  border-color: var(--ice);
+}
+
+.cs-assist-btn--hint.is-active {
+  border-color: var(--brass-bright);
+  background: linear-gradient(180deg, rgba(226, 168, 75, 0.22), rgba(16, 25, 41, 0.95));
+  box-shadow: 0 0 0 1px rgba(253, 230, 138, 0.48), 0 0 16px rgba(226, 168, 75, 0.26);
+}
+
+.cs-assist-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0%;
+  background: linear-gradient(90deg, rgba(56, 189, 248, 0.14), rgba(56, 189, 248, 0.26));
+  pointer-events: none;
+  transition: width 220ms ease;
+}
+
+.cs-assist-label {
+  position: relative;
+  z-index: 1;
+  font-size: 0.78rem;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.cs-assist-btn--hint .cs-assist-label {
+  color: var(--brass-bright);
+}
+
+.cs-assist-meta {
+  position: relative;
+  z-index: 1;
+  margin-left: auto;
+  font-size: 0.68rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.cs-assist-dots {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.cs-assist-btn--undo .cs-charge-dot.is-full {
+  border-color: var(--ice-bright);
+  background: var(--ice);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.8);
+}
+
 /* 8x8 Forge Board Stage */
 .cs-main {
   display: grid;
@@ -302,8 +429,8 @@ p {
 
 .cs-board-frame {
   position: relative;
-  width: min(100%, 440px, calc(100dvh - 318px));
-  min-width: 248px;
+  width: min(100%, 432px, calc(100dvh - 354px));
+  min-width: 244px;
   aspect-ratio: 1 / 1;
   border-radius: 18px;
   padding: 2px;
@@ -312,6 +439,32 @@ p {
     0 20px 54px rgba(0, 0, 0, 0.62),
     0 0 0 1px rgba(15, 23, 42, 0.9);
   transition: box-shadow 180ms ease;
+}
+
+.cs-board-frame.is-fever {
+  background: linear-gradient(145deg, #fde68a, #e2a84b 50%, #fbbf24);
+  box-shadow:
+    0 20px 54px rgba(0, 0, 0, 0.62),
+    0 0 28px rgba(251, 191, 36, 0.42);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cs-board-frame.is-fever {
+    animation: cs-fever-rim 1.4s ease-in-out infinite;
+  }
+}
+
+@keyframes cs-fever-rim {
+  0%, 100% {
+    box-shadow:
+      0 20px 54px rgba(0, 0, 0, 0.62),
+      0 0 18px rgba(251, 191, 36, 0.34);
+  }
+  50% {
+    box-shadow:
+      0 20px 54px rgba(0, 0, 0, 0.62),
+      0 0 34px rgba(253, 230, 138, 0.62);
+  }
 }
 
 .cs-board-frame.is-hammer-mode {
@@ -418,6 +571,18 @@ p {
 .cs-slot.is-rotate-target {
   border-color: var(--brass-bright);
   box-shadow: 0 0 0 1px rgba(253, 230, 138, 0.5), 0 0 18px rgba(226, 168, 75, 0.28);
+}
+
+.cs-slot.is-hinted {
+  border-color: var(--brass-bright);
+  background: linear-gradient(180deg, rgba(226, 168, 75, 0.24), rgba(14, 23, 38, 0.96));
+  box-shadow: 0 0 0 1.5px rgba(253, 230, 138, 0.72), 0 0 22px rgba(251, 191, 36, 0.36);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cs-slot.is-hinted {
+    animation: cs-rescue-pulse 1.2s ease-in-out infinite;
+  }
 }
 
 .cs-slot.is-dragging {
@@ -722,6 +887,30 @@ dialog.cs-dialog::backdrop {
   color: var(--text-main);
 }
 
+.cs-undo-over-btn {
+  width: 100%;
+  min-height: 42px;
+  padding: 0 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(56, 189, 248, 0.6);
+  background: linear-gradient(180deg, rgba(14, 58, 92, 0.56), rgba(11, 23, 40, 0.92));
+  color: var(--ice-bright);
+  font-size: 0.86rem;
+  font-weight: 800;
+  cursor: pointer;
+  margin-top: 2px;
+  transition: scale 120ms ease, filter 150ms ease, border-color 150ms ease;
+}
+
+.cs-undo-over-btn:hover {
+  border-color: var(--ice-bright);
+  filter: brightness(1.08);
+}
+
+.cs-undo-over-btn:active {
+  scale: 0.97;
+}
+
 .cs-dialog-actions {
   width: 100%;
   display: grid;
@@ -794,8 +983,21 @@ dialog.cs-dialog::backdrop {
     font-size: 1.24rem;
   }
 
+  .cs-assist-btn {
+    padding: 4px 8px;
+    gap: 4px;
+  }
+
+  .cs-assist-label {
+    font-size: 0.74rem;
+  }
+
+  .cs-assist-meta {
+    font-size: 0.64rem;
+  }
+
   .cs-slot {
-    min-height: 88px;
+    min-height: 86px;
     padding: 6px;
   }
 
@@ -828,11 +1030,11 @@ dialog.cs-dialog::backdrop {
 
 @media (max-height: 700px) {
   .cs-board-frame {
-    width: min(100%, 380px, calc(100dvh - 282px));
+    width: min(100%, 360px, calc(100dvh - 318px));
   }
 
   .cs-slot {
-    min-height: 80px;
+    min-height: 78px;
   }
 
   .cs-tool-btn {

@@ -200,6 +200,7 @@ export class CoreStackRenderer {
     this.cellSize = 42;
 
     this.ghost = null; // { piece, row, col, preview }
+    this.hint = null; // { slotIndex, piece, row, col, clearRows, clearCols, scoreGain }
     this.hammerHover = null; // { row, col }
     this.kbCursor = null; // { row, col }
 
@@ -261,6 +262,10 @@ export class CoreStackRenderer {
 
   setGhost(ghost) {
     this.ghost = ghost;
+  }
+
+  setHint(hint) {
+    this.hint = hint;
   }
 
   setHammerHover(target) {
@@ -370,6 +375,17 @@ export class CoreStackRenderer {
       if (move.isPerfectClear) {
         labels.push({ text: '完美清盘！+600', color: '#fffbeb', accent: '#e2a84b', size: 22 });
       }
+      if (move.feverJustActivated) {
+        labels.push({ text: '★ 狂热模式 ×2！', color: '#fef08a', accent: '#f59e0b', size: 21 });
+        this.shockwaves.push({
+          x: this.cssSize * 0.5,
+          y: this.cssSize * 0.5,
+          t: 0,
+          dur: 0.55,
+          maxR: this.cssSize * 0.52,
+          color: '#fde68a',
+        });
+      }
       if (move.isCrossBlast) {
         labels.push({ text: '十字爆破！', color: '#fde68a', accent: '#f59e0b', size: 21 });
       } else if (move.lineCount >= 4) {
@@ -383,7 +399,13 @@ export class CoreStackRenderer {
       if (move.streak >= 2) {
         labels.push({ text: `连消 ×${move.streak}`, color: '#fde68a', accent: '#e2a84b', size: 17 });
       }
-      labels.push({ text: `+${move.totalPoints}`, color: '#f8fafc', accent: '#38bdf8', size: 16 });
+      const ptsLabel = move.feverActive ? `+${move.totalPoints} (2×)` : `+${move.totalPoints}`;
+      labels.push({
+        text: ptsLabel,
+        color: move.feverActive ? '#fef08a' : '#f8fafc',
+        accent: move.feverActive ? '#e2a84b' : '#38bdf8',
+        size: move.feverActive ? 17 : 16,
+      });
 
       labels.forEach((item, i) => {
         this.popups.push({
@@ -395,6 +417,27 @@ export class CoreStackRenderer {
         });
       });
     }
+  }
+
+  spawnUndoEffect() {
+    this.shockwaves.push({
+      x: this.cssSize * 0.5,
+      y: this.cssSize * 0.5,
+      t: 0,
+      dur: 0.36,
+      maxR: this.cssSize * 0.44,
+      color: '#7dd3fc',
+    });
+    this.popups.push({
+      text: '↶ 已撤回上一步',
+      color: '#bae6fd',
+      accent: '#38bdf8',
+      size: 17,
+      x: this.cssSize * 0.5,
+      y: this.cssSize * 0.48,
+      t: 0,
+      dur: 0.9,
+    });
   }
 
   spawnHammerEffects(res) {
@@ -492,18 +535,36 @@ export class CoreStackRenderer {
     ctx.fillStyle = bgGrad;
     ctx.fill();
 
-    // Subtle brass inlay border around the 8x8 forge pit
+    // Subtle brass inlay border around the 8x8 forge pit (illuminates in Fever Mode)
+    const feverPulse = this.reducedMotion ? 0.65 : 0.5 + 0.5 * Math.sin(this.clock * 5.2);
     roundRectPath(ctx, pad - 4, pad - 4, boardPx + 8, boardPx + 8, 10);
     ctx.fillStyle = '#070b13';
     ctx.fill();
-    ctx.strokeStyle = 'rgba(226, 168, 75, 0.34)';
-    ctx.lineWidth = 1.25;
-    ctx.stroke();
+    if (game.feverActive) {
+      ctx.save();
+      ctx.shadowColor = '#fbbf24';
+      ctx.shadowBlur = 12 + feverPulse * 14;
+      ctx.strokeStyle = `rgba(253, 230, 138, ${0.65 + feverPulse * 0.35})`;
+      ctx.lineWidth = 2.6;
+      ctx.stroke();
+
+      // Secondary outer golden halo on chassis edge
+      roundRectPath(ctx, 2.5, 2.5, S - 5, S - 5, 15);
+      ctx.shadowBlur = 10 + feverPulse * 10;
+      ctx.strokeStyle = `rgba(226, 168, 75, ${0.35 + feverPulse * 0.45})`;
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.restore();
+    } else {
+      ctx.strokeStyle = 'rgba(226, 168, 75, 0.34)';
+      ctx.lineWidth = 1.25;
+      ctx.stroke();
+    }
 
     // Active preview sets
     const previewRows = new Set(this.ghost?.preview?.valid ? this.ghost.preview.rows : []);
     const previewCols = new Set(this.ghost?.preview?.valid ? this.ghost.preview.cols : []);
-    const pulse = 0.55 + 0.45 * Math.sin(this.clock * 9);
+    const pulse = this.reducedMotion ? 0.65 : 0.55 + 0.45 * Math.sin(this.clock * 7.5);
 
     // 2. Recessed 8x8 titanium cell sockets
     const gap = Math.max(2, cs * 0.065);
@@ -579,6 +640,62 @@ export class CoreStackRenderer {
           highlight: willClear ? pulse : 0,
         });
       }
+    }
+
+    // 4.5. Pulsing luminous brass Hint ghost outline (findBestPlacement recommendation)
+    if (this.hint && this.hint.piece) {
+      const { piece, row, col, clearRows = [], clearCols = [] } = this.hint;
+      ctx.save();
+
+      // Subtle golden dashed line guide if hint triggers clears
+      if (previewRows.size === 0 && previewCols.size === 0) {
+        ctx.setLineDash([6, 5]);
+        ctx.lineWidth = 1.5;
+        ctx.strokeStyle = `rgba(253, 230, 138, ${0.32 + pulse * 0.28})`;
+        for (const hr of clearRows) {
+          roundRectPath(ctx, pad + 2, pad + hr * cs + 2, boardPx - 4, cs - 4, 6);
+          ctx.stroke();
+        }
+        for (const hc of clearCols) {
+          roundRectPath(ctx, pad + hc * cs + 2, pad + 2, cs - 4, boardPx - 4, 6);
+          ctx.stroke();
+        }
+        ctx.setLineDash([]);
+      }
+
+      // Luminous brass outline around each recommended target cell
+      const cellPad = Math.max(2, cs * 0.06);
+      const cellR = Math.max(4, cs * 0.16);
+      for (const [dr, dc] of piece.cells) {
+        const cx = pad + (col + dc) * cs + cellPad;
+        const cy = pad + (row + dr) * cs + cellPad;
+        const cw = cs - cellPad * 2;
+
+        roundRectPath(ctx, cx, cy, cw, cw, cellR);
+        ctx.fillStyle = `rgba(226, 168, 75, ${0.14 + pulse * 0.14})`;
+        ctx.fill();
+
+        ctx.shadowColor = '#fbbf24';
+        ctx.shadowBlur = 8 + pulse * 10;
+        ctx.strokeStyle = `rgba(253, 230, 138, ${0.68 + pulse * 0.32})`;
+        ctx.lineWidth = 2.4;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        // Crisp inner corner glint diamond
+        const mx = cx + cw * 0.5;
+        const my = cy + cw * 0.5;
+        const dm = Math.max(2.5, cw * 0.11);
+        ctx.fillStyle = `rgba(254, 243, 199, ${0.45 + pulse * 0.45})`;
+        ctx.beginPath();
+        ctx.moveTo(mx, my - dm);
+        ctx.lineTo(mx + dm, my);
+        ctx.lineTo(mx, my + dm);
+        ctx.lineTo(mx - dm, my);
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
     }
 
     // 5. Translucent snapped ghost preview + Cross-Blast intersection flare

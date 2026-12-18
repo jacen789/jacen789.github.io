@@ -222,6 +222,24 @@ export class CoreStackAudio {
     this._kalimbaNote(1174.66, 0.11, 0.12, 0.32);
   }
 
+  playUndo() {
+    this._tone({ freq: 739.99, endFreq: 587.33, dur: 0.075, type: 'triangle', peak: 0.12, attack: 0.003 });
+    this._tone({ freq: 587.33, endFreq: 440.0, dur: 0.1, delay: 0.055, type: 'sine', peak: 0.11, attack: 0.003 });
+  }
+
+  playHint() {
+    this._kalimbaNote(880.0, 0, 0.1, 0.22);
+    this._kalimbaNote(1318.51, 0.055, 0.12, 0.28);
+  }
+
+  playFever() {
+    const chord = [587.33, 739.99, 880.0, 1174.66, 1479.98];
+    chord.forEach((freq, i) => {
+      this._kalimbaNote(freq, i * 0.045, 0.14, 0.44);
+    });
+    this._tone({ freq: 1760.0, endFreq: 1780.0, dur: 0.38, delay: 0.18, type: 'sine', peak: 0.08, attack: 0.008 });
+  }
+
   playGameOver() {
     const notes = [440, 369.99, 293.66];
     notes.forEach((freq, i) => {

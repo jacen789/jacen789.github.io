@@ -4,6 +4,7 @@
 
 import {
   MAX_SHAKE_CHARGES,
+  MAX_VAPORIZE_CHARGES,
   PlanetMergeGame,
   TIERS,
   W,
@@ -95,6 +96,8 @@ function boot() {
     nextName: document.getElementById('pm-next-name'),
     shakeBtn: document.getElementById('pm-shake-btn'),
     shakePips: document.getElementById('pm-shake-pips'),
+    vaporizeBtn: document.getElementById('pm-vaporize-btn'),
+    vaporizePips: document.getElementById('pm-vaporize-pips'),
     evoBar: document.getElementById('pm-evo-bar'),
     tip: document.getElementById('pm-tip'),
     titleOverlay: document.getElementById('pm-title'),
@@ -137,9 +140,12 @@ function boot() {
   let lastNextRendered = -1;
   let lastShakeCharges = -1;
   let lastShakeDisabled = null;
+  let lastVaporizeCharges = -1;
+  let lastVaporizeDisabled = null;
   let lastBestTierRendered = -1;
   let lastChainRendered = -1;
   let tipResetTimer = 0;
+  let hitstopTimer = 0;
 
   const heldKeys = { left: false, right: false };
   const evoItems = [];
@@ -152,8 +158,8 @@ function boot() {
 
   function defaultTip() {
     return game.mode === 'daily'
-      ? `每日同局 ${game.dailyKey} · 拖动投放 · C 暂存 · X 晃动`
-      : '拖动或点按容器投放 · C 暂存交换 · X 重力晃动';
+      ? `每日同局 ${game.dailyKey} · 拖动投放 · C 暂存 · X 晃动 · V 净化`
+      : '拖动或点按容器投放 · C 暂存 · X 晃动 · V 微尘净化';
   }
 
   function buildEvolutionBar() {
@@ -184,7 +190,12 @@ function boot() {
       item.appendChild(mini);
       item.appendChild(label);
       item.addEventListener('click', () => {
-        setTip(`${i + 1}/11 ${spec.name} · 基础 ${spec.pts} 分${i >= 7 ? ' · 合成额外+1晃动' : ''}`, 2.6);
+        const rewardHint = i >= 7
+          ? ' · 合成+1晃动/+1净化'
+          : i >= 5
+            ? ' · 合成+1净化'
+            : '';
+        setTip(`${i + 1}/11 ${spec.name} · 基础 ${spec.pts} 分${rewardHint}`, 2.6);
       });
 
       frag.appendChild(item);
@@ -233,6 +244,18 @@ function boot() {
     ui.shakePips.setAttribute('aria-label', `剩余 ${game.shakeCharges} 次重力晃动`);
   }
 
+  function syncVaporizePips() {
+    if (!ui.vaporizePips) return;
+    const frag = document.createDocumentFragment();
+    for (let i = 0; i < MAX_VAPORIZE_CHARGES; i++) {
+      const pip = document.createElement('span');
+      pip.className = i < game.vaporizeCharges ? 'pm-vaporize-pip' : 'pm-vaporize-pip is-empty';
+      frag.appendChild(pip);
+    }
+    ui.vaporizePips.replaceChildren(frag);
+    ui.vaporizePips.setAttribute('aria-label', `剩余 ${game.vaporizeCharges} 次微尘净化`);
+  }
+
   function syncHUD(force = false) {
     if (force || game.score !== lastScoreRendered) {
       lastScoreRendered = game.score;
@@ -277,6 +300,16 @@ function boot() {
     if (force || shakeDisabled !== lastShakeDisabled) {
       lastShakeDisabled = shakeDisabled;
       if (ui.shakeBtn) ui.shakeBtn.disabled = shakeDisabled;
+    }
+
+    const vaporizeDisabled = game.state !== 'playing' || game.vaporizeCharges <= 0 || !game.hasSmallPlanets();
+    if (force || game.vaporizeCharges !== lastVaporizeCharges) {
+      lastVaporizeCharges = game.vaporizeCharges;
+      syncVaporizePips();
+    }
+    if (force || vaporizeDisabled !== lastVaporizeDisabled) {
+      lastVaporizeDisabled = vaporizeDisabled;
+      if (ui.vaporizeBtn) ui.vaporizeBtn.disabled = vaporizeDisabled;
     }
 
     if (force || game.bestTier !== lastBestTierRendered) {
@@ -331,6 +364,7 @@ function boot() {
       ui.modeTag.hidden = activeMode !== 'daily';
       ui.modeTag.textContent = activeMode === 'daily' ? `每日 ${getDailyKey().slice(5)}` : '';
     }
+    hitstopTimer = 0;
     renderer.resetEffects();
     game.start({ mode: activeMode });
     game.drainEvents();
@@ -362,6 +396,29 @@ function boot() {
     if (game.shake()) {
       audio.playShake();
       setTip(`重力晃动触发！剩余 ${game.shakeCharges} 次`, 1.8);
+      syncHUD(true);
+    }
+  }
+
+  function handleVaporize() {
+    audio.unlock();
+    if (game.state !== 'playing') return;
+    if (game.vaporizeCharges <= 0) {
+      setTip('微尘净化充能不足，合成金环星及以上可充能 +1！', 2.0);
+      return;
+    }
+    if (!game.hasSmallPlanets()) {
+      setTip('容器内暂无星尘或冰卫可净化（未消耗充能）。', 1.8);
+      return;
+    }
+    const res = game.vaporizeSmall();
+    if (res) {
+      audio.playVaporize(res.count);
+      if (game.score > records.bestScore) {
+        records.bestScore = game.score;
+        saveRecords(records);
+      }
+      setTip(`微尘净化清除 ${res.count} 颗碎屑（+${res.points} 分）· 剩余 ${game.vaporizeCharges} 次`, 2.2);
       syncHUD(true);
     }
   }
@@ -425,6 +482,7 @@ function boot() {
 
   ui.holdBtn?.addEventListener('click', handleSwap);
   ui.shakeBtn?.addEventListener('click', handleShake);
+  ui.vaporizeBtn?.addEventListener('click', handleVaporize);
 
   ui.muteBtn?.addEventListener('click', () => {
     audio.setMuted(!audio.muted);
@@ -456,7 +514,7 @@ function boot() {
     }
   });
 
-  // Keyboard controls: ArrowLeft/Right/A/D, Space/Enter drop, C swap, X shake, M mute, R restart
+  // Keyboard controls: ArrowLeft/Right/A/D, Space/Enter drop, C swap, X shake, V vaporize, M mute, R restart
   window.addEventListener('keydown', (e) => {
     const tag = e.target && e.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
@@ -509,6 +567,9 @@ function boot() {
     } else if (lower === 'x') {
       e.preventDefault();
       handleShake();
+    } else if (lower === 'v') {
+      e.preventDefault();
+      handleVaporize();
     }
   });
 
@@ -537,7 +598,12 @@ function boot() {
       if (moveDir !== 0) {
         game.moveAim(moveDir * 310 * dt);
       }
-      game.step(dt);
+
+      if (hitstopTimer > 0) {
+        hitstopTimer = Math.max(0, hitstopTimer - dt);
+      } else {
+        game.step(dt);
+      }
 
       const events = game.drainEvents();
       if (events.length > 0) {
@@ -547,15 +613,22 @@ function boot() {
             audio.playBounce(ev.intensity, ev.tier);
           } else if (ev.type === 'merge') {
             audio.playMerge(ev.tier, ev.chain);
+            if ((ev.tier >= 5 || ev.annihilate) && !renderer.reducedMotion) {
+              hitstopTimer = Math.max(hitstopTimer, 0.045);
+            }
             if (ev.milestone) {
               audio.playMilestone(ev.isUltimate);
             }
+            const bonuses = [];
+            if (ev.earnedShake) bonuses.push('晃动 +1');
+            if (ev.earnedVaporize) bonuses.push('净化 +1');
+            const bonusSuffix = bonuses.length > 0 ? ` · ${bonuses.join(' / ')}` : '';
             if (ev.annihilate) {
-              setTip(`双阳湮灭！+${ev.pts} 分，晃动充能 +1`, 3.2);
+              setTip(`双阳湮灭！+${ev.pts} 分${bonusSuffix}`, 3.2);
             } else if (ev.chain >= 2) {
-              setTip(`${ev.chain}连合！合成 ${TIERS[ev.tier].name}（+${ev.pts} 分）`, 2.2);
-            } else if (ev.milestone) {
-              setTip(`里程碑达成：${TIERS[ev.tier].name}${ev.earnedShake ? ' · 晃动充能 +1' : ''}`, 2.8);
+              setTip(`${ev.chain}连合！合成 ${TIERS[ev.tier].name}（+${ev.pts} 分）${bonusSuffix}`, 2.4);
+            } else if (ev.milestone || bonuses.length > 0) {
+              setTip(`里程碑达成：${TIERS[ev.tier].name}${bonusSuffix}`, 2.8);
             }
             if (game.score > records.bestScore) {
               records.bestScore = game.score;

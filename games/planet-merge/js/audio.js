@@ -226,6 +226,55 @@ export class PlanetAudio {
     src.stop(t0 + 0.25);
   }
 
+  playVaporize(count = 1) {
+    const ctx = this._ensure();
+    if (!ctx) return;
+
+    // Sparkling ascending pentatonic stardust shimmer
+    const chimeNotes = [783.99, 1046.5, 1318.51, 1567.98, 2093.0];
+    const voices = Math.min(chimeNotes.length, 3 + Math.min(2, count));
+    for (let i = 0; i < voices; i++) {
+      const freq = chimeNotes[i];
+      this._tone({
+        freq,
+        endFreq: freq * 1.04,
+        dur: 0.34,
+        type: i % 2 === 0 ? 'sine' : 'triangle',
+        peak: 0.11,
+        delay: i * 0.042,
+        attack: 0.004,
+      });
+    }
+
+    // Airy high-passed stardust sweep
+    const src = ctx.createBufferSource();
+    src.buffer = this._getNoiseBuffer(ctx);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'highpass';
+    filter.frequency.setValueAtTime(1800, ctx.currentTime);
+    filter.frequency.exponentialRampToValueAtTime(5200, ctx.currentTime + 0.22);
+    const g = ctx.createGain();
+    const t0 = ctx.currentTime;
+    g.gain.setValueAtTime(0.0001, t0);
+    g.gain.exponentialRampToValueAtTime(0.08, t0 + 0.025);
+    g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.24);
+
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(this.master);
+    src.onended = () => {
+      try {
+        src.disconnect();
+        filter.disconnect();
+        g.disconnect();
+      } catch {
+        /* ignore */
+      }
+    };
+    src.start(t0);
+    src.stop(t0 + 0.25);
+  }
+
   playDangerTick() {
     this._tone({ freq: 620, endFreq: 540, dur: 0.11, type: 'sine', peak: 0.085 });
   }

@@ -9,9 +9,9 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>星铸方块 · CORE STACK</title>
   <meta name="description" content="不限时、零瞄准的超解压 8×8 晶石多格拼接益智游戏。拖拽或点选落块，触发行列十字爆破、连消倍率与完美清盘，配合旋转炉与熔毁锤破局。" />
-  <link rel="icon" href="./icons/icon.svg?v=1" type="image/svg+xml" />
-  <link rel="manifest" href="./manifest.webmanifest?v=1" />
-  <link rel="stylesheet" href="./css/core-stack.css?v=1" />
+  <link rel="icon" href="./icons/icon.svg?v=2" type="image/svg+xml" />
+  <link rel="manifest" href="./manifest.webmanifest?v=2" />
+  <link rel="stylesheet" href="./css/core-stack.css?v=2" />
 </head>
 <body>
   <div class="cs-shell" id="cs-app">
@@ -35,26 +35,45 @@
       </div>
     </header>
 
-    <section class="cs-hud" aria-label="计分与连消状态">
-      <div class="cs-stat cs-stat--score">
-        <span class="cs-stat-label" id="cs-score-label">当前星铸分</span>
-        <strong class="cs-stat-val" id="cs-score">0</strong>
-      </div>
-
-      <div class="cs-combo-meter" id="cs-combo-meter" aria-live="polite">
-        <span class="cs-combo-tag" id="cs-combo-tag">连消 ×1</span>
-        <div class="cs-combo-pips" id="cs-combo-pips" aria-label="连消保持步数">
-          <span class="cs-pip"></span>
-          <span class="cs-pip"></span>
-          <span class="cs-pip"></span>
+    <div class="cs-hud-wrap">
+      <section class="cs-hud" aria-label="计分与连消状态">
+        <div class="cs-stat cs-stat--score">
+          <span class="cs-stat-label" id="cs-score-label">当前星铸分</span>
+          <strong class="cs-stat-val" id="cs-score">0</strong>
         </div>
-      </div>
 
-      <div class="cs-stat cs-stat--best">
-        <span class="cs-stat-label" id="cs-best-label">历史最高</span>
-        <strong class="cs-stat-val cs-stat-val--gold" id="cs-best">0</strong>
+        <div class="cs-combo-meter" id="cs-combo-meter" aria-live="polite">
+          <div class="cs-combo-head">
+            <span class="cs-combo-tag" id="cs-combo-tag">连消 ×1</span>
+            <span class="cs-fever-badge" id="cs-fever-badge" hidden>★ 狂热 ×2</span>
+          </div>
+          <div class="cs-combo-pips" id="cs-combo-pips" aria-label="连消保持步数">
+            <span class="cs-pip"></span>
+            <span class="cs-pip"></span>
+            <span class="cs-pip"></span>
+          </div>
+        </div>
+
+        <div class="cs-stat cs-stat--best">
+          <span class="cs-stat-label" id="cs-best-label">历史最高</span>
+          <strong class="cs-stat-val cs-stat-val--gold" id="cs-best">0</strong>
+        </div>
+      </section>
+
+      <div class="cs-hud-assist" role="group" aria-label="撤回与智能提示">
+        <button type="button" class="cs-assist-btn cs-assist-btn--undo" id="cs-tool-undo" title="一步撤回：恢复上一次落块、旋转或熔毁操作，每消 6 行充能 +1 (Z)">
+          <span class="cs-assist-fill" id="cs-undo-fill" aria-hidden="true"></span>
+          <span class="cs-assist-label">↶ 撤回 <kbd class="cs-kbd">Z</kbd></span>
+          <span class="cs-assist-meta" id="cs-undo-sub">消行 0/6</span>
+          <span class="cs-assist-dots" id="cs-undo-charges" aria-label="撤回可用次数"></span>
+        </button>
+
+        <button type="button" class="cs-assist-btn cs-assist-btn--hint" id="cs-tool-hint" aria-pressed="false" title="最佳落点提示：高亮推荐方块并在棋盘上显示最优金色落点 (H)">
+          <span class="cs-assist-label">✦ 提示 <kbd class="cs-kbd">H</kbd></span>
+          <span class="cs-assist-meta" id="cs-hint-sub">最佳落点</span>
+        </button>
       </div>
-    </section>
+    </div>
 
     <main class="cs-main" aria-label="8×8 晶石锻造棋盘">
       <div class="cs-board-frame" id="cs-board-frame">
@@ -131,6 +150,8 @@
         </div>
       </div>
 
+      <button type="button" class="cs-undo-over-btn" id="cs-over-undo" hidden>↶ 撤回最后一步 (Z)</button>
+
       <div class="cs-dialog-actions">
         <button type="button" class="cs-primary-btn" id="cs-over-retry" autofocus>再来一局</button>
         <button type="button" class="cs-secondary-btn" id="cs-over-switch">切换每日同局</button>
@@ -138,6 +159,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./js/app.js?v=1"></script>
+  <script type="module" src="./js/app.js?v=2"></script>
 </body>
 </html>

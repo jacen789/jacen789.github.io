@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#090b0f">
   <title>实景相机 · TrueView — 离线取景与胶片暗房</title>
-  <meta name="description" content="默认非镜像取景的本地摄影暗房。内置九款胶片配方、实时直方图、斑马线与峰值对焦、色调曲线、黄金构图、EXIF 读取与相纸铭牌画框，照片全程留在设备本地。">
+  <meta name="description" content="默认非镜像取景的本地摄影暗房。内置九款胶片配方、分离色调、胶片红晕、3D .cube LUT 导出、实时直方图、斑马线与峰值对焦、色调曲线、EXIF 读取与色卡相纸画框，照片全程留在设备本地。">
   <link rel="icon" href="./icons/icon-192x192.svg" type="image/svg+xml">
   <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="stylesheet" href="./css/camera.css?v=8">
+  <link rel="stylesheet" href="./css/camera.css?v=9">
 </head>
 <body>
   <main id="camera" data-mode="idle">
@@ -45,7 +45,7 @@
           TRUEVIEW · 35MM
         </div>
         <h1>实景相机</h1>
-        <p>默认非镜像取景，还原他人眼中的真实画面。<br>九款胶片模拟、实时直方图、曲线调色与相纸铭牌，全部离线本地完成。</p>
+        <p>默认非镜像取景，还原他人眼中的真实画面。<br>九款胶片模拟、分离色调与胶片红晕、.cube 3D LUT 导出及色卡相纸画框，全部离线本地完成。</p>
         <div class="actions">
           <button type="button" id="btn-idle-start" class="gold">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg>
@@ -63,9 +63,9 @@
       </div>
       <div class="idle-specs" aria-hidden="true">
         <span>9 胶片配方</span>
-        <span>RGB 直方图</span>
-        <span>斑马线 · 峰值</span>
-        <span>EXIF 铭牌</span>
+        <span>红晕 · 分离色调</span>
+        <span>.cube 3D LUT</span>
+        <span>色卡 · EXIF 铭牌</span>
       </div>
     </section>
 
@@ -126,7 +126,14 @@
         </div>
 
         <section id="result" hidden aria-label="成片导出">
-          <div class="review-frames" id="review-frames" role="group" aria-label="快速切换画框"></div>
+          <div class="review-frames" id="review-frames" role="group" aria-label="快速切换画框">
+            <button type="button" class="mini-btn" data-frame-id="none" aria-pressed="true">无边框</button>
+            <button type="button" class="mini-btn" data-frame-id="gallery" aria-pressed="false">白边画廊</button>
+            <button type="button" class="mini-btn" data-frame-id="leica" aria-pressed="false">铭牌相纸</button>
+            <button type="button" class="mini-btn" data-frame-id="darkroom" aria-pressed="false">暗房黑框</button>
+            <button type="button" class="mini-btn" data-frame-id="film" aria-pressed="false">底片齿孔</button>
+            <button type="button" class="mini-btn" data-frame-id="palette" aria-pressed="false">色卡相纸</button>
+          </div>
           <div class="review-bar">
             <span id="result-size"></span>
             <div class="actions">
@@ -167,6 +174,11 @@
                 </div>
               </div>
               <div id="recipe-list" class="recipe-list"></div>
+              <div class="lut-export-row">
+                <button type="button" id="btn-export-lut" class="mini-btn accent lut-btn" title="导出 17×17×17 Adobe .cube 3D LUT，可直接导入 Lightroom / DaVinci Resolve / Premiere / Final Cut">
+                  导出 .cube LUT
+                </button>
+              </div>
             </div>
           </section>
 
@@ -235,6 +247,14 @@
                 <label for="sl-saturation"><span>饱和度</span><output id="val-saturation">0</output></label>
                 <input type="range" id="sl-saturation" data-grade="saturation" min="-100" max="100" step="1" value="0">
               </div>
+              <div class="slider-row">
+                <label for="sl-shadowTint"><span>阴影冷暖</span><output id="val-shadowTint">0</output></label>
+                <input type="range" id="sl-shadowTint" class="slider-bipolar slider-shadow-tint" data-grade="shadowTint" min="-100" max="100" step="1" value="0" aria-valuetext="中性 0">
+              </div>
+              <div class="slider-row">
+                <label for="sl-highlightTint"><span>高光冷暖</span><output id="val-highlightTint">0</output></label>
+                <input type="range" id="sl-highlightTint" class="slider-bipolar slider-highlight-tint" data-grade="highlightTint" min="-100" max="100" step="1" value="0" aria-valuetext="中性 0">
+              </div>
             </div>
 
             <div class="slider-group" data-group="finish" hidden>
@@ -249,6 +269,10 @@
               <div class="slider-row">
                 <label for="sl-clarity"><span>清晰锐度</span><output id="val-clarity">0</output></label>
                 <input type="range" id="sl-clarity" data-grade="clarity" min="0" max="100" step="1" value="0">
+              </div>
+              <div class="slider-row">
+                <label for="sl-halation"><span>胶片红晕</span><output id="val-halation">0%</output></label>
+                <input type="range" id="sl-halation" class="slider-halation" data-grade="halation" min="0" max="100" step="1" value="0" aria-valuetext="红晕 0%">
               </div>
             </div>
             <p class="panel-hint">双击任意滑块标签可快速归零。</p>
@@ -286,6 +310,7 @@
           <section id="pane-frame" role="tabpanel" aria-labelledby="tab-frame" class="pane" hidden>
             <div class="section-label"><span>导出相纸画框</span></div>
             <div id="frame-pills" class="pill-grid" role="radiogroup" aria-label="导出相纸画框"></div>
+            <div id="frame-palette-preview" class="palette-preview" hidden aria-label="当前画面提取色卡"></div>
 
             <div class="field-row">
               <label for="frame-caption">铭牌标题（留空沿用 EXIF 机型）</label>
@@ -355,6 +380,6 @@
     </div>
     <div id="cam-toast" role="status" aria-live="polite" hidden></div>
   </main>
-  <script type="module" src="./js/camera-app.js?v=8"></script>
+  <script type="module" src="./js/camera-app.js?v=9"></script>
 </body>
 </html>

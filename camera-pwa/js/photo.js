@@ -11,19 +11,22 @@ export const CURVE_X = Object.freeze([0, 0.25, 0.5, 0.75, 1]);
 export const DEFAULT_CURVE = Object.freeze([0, 0.25, 0.5, 0.75, 1]);
 
 export const DEFAULT_GRADE = Object.freeze({
-  exposure: 0,    // -2.0 .. +2.0 EV
-  contrast: 0,    // -100 .. +100
-  highlights: 0,  // -100 .. +100
-  shadows: 0,     // -100 .. +100
-  fade: 0,        // 0 .. 100
-  temp: 0,        // -100 .. +100
-  tint: 0,        // -100 .. +100
-  vibrance: 0,    // -100 .. +100
-  saturation: 0,  // -100 .. +100
-  grain: 0,       // 0 .. 100
-  vignette: 0,    // 0 .. 100
-  clarity: 0,     // 0 .. 100
-  strength: 100,  // 0 .. 100 (film stock intensity)
+  exposure: 0,      // -2.0 .. +2.0 EV
+  contrast: 0,      // -100 .. +100
+  highlights: 0,    // -100 .. +100
+  shadows: 0,       // -100 .. +100
+  fade: 0,          // 0 .. 100
+  temp: 0,          // -100 .. +100
+  tint: 0,          // -100 .. +100
+  vibrance: 0,      // -100 .. +100
+  saturation: 0,    // -100 .. +100
+  shadowTint: 0,    // -100 .. +100 (-teal/cyan, +sepia/amber)
+  highlightTint: 0, // -100 .. +100 (-silver/blue, +golden sunlight)
+  grain: 0,         // 0 .. 100
+  vignette: 0,      // 0 .. 100
+  clarity: 0,       // 0 .. 100
+  halation: 0,      // 0 .. 100 (CineStill-style red-orange highlight bloom)
+  strength: 100,    // 0 .. 100 (film stock intensity)
   curve: DEFAULT_CURVE,
 });
 
@@ -235,6 +238,7 @@ export const FRAMES = Object.freeze([
   Object.freeze({ id: 'leica', label: '铭牌相纸' }),
   Object.freeze({ id: 'darkroom', label: '暗房黑框' }),
   Object.freeze({ id: 'film', label: '底片齿孔' }),
+  Object.freeze({ id: 'palette', label: '色卡相纸' }),
 ]);
 
 export const EXPORT_FORMATS = Object.freeze([
@@ -262,16 +266,23 @@ export function cloneGrade(grade = DEFAULT_GRADE) {
   g.tint = clamp(Number(g.tint) || 0, -100, 100);
   g.vibrance = clamp(Number(g.vibrance) || 0, -100, 100);
   g.saturation = clamp(Number(g.saturation) || 0, -100, 100);
+  g.shadowTint = clamp(Number(g.shadowTint) || 0, -100, 100);
+  g.highlightTint = clamp(Number(g.highlightTint) || 0, -100, 100);
   g.grain = clamp(Number(g.grain) || 0, 0, 100);
   g.vignette = clamp(Number(g.vignette) || 0, 0, 100);
   g.clarity = clamp(Number(g.clarity) || 0, 0, 100);
+  g.halation = clamp(Number(g.halation) || 0, 0, 100);
   g.strength = clamp(Number.isFinite(Number(g.strength)) ? Number(g.strength) : 100, 0, 100);
   return g;
 }
 
 export function isDefaultGrade(grade) {
   if (!grade) return true;
-  for (const key of ['exposure', 'contrast', 'highlights', 'shadows', 'fade', 'temp', 'tint', 'vibrance', 'saturation', 'grain', 'vignette', 'clarity']) {
+  for (const key of [
+    'exposure', 'contrast', 'highlights', 'shadows', 'fade',
+    'temp', 'tint', 'vibrance', 'saturation',
+    'shadowTint', 'highlightTint', 'grain', 'vignette', 'clarity', 'halation',
+  ]) {
     if (Math.abs(grade[key] || 0) > 1e-4) return false;
   }
   if (Array.isArray(grade.curve) && grade.curve.length === 5) {
@@ -409,10 +420,12 @@ export function buildToneCurveLut(ys = DEFAULT_CURVE) {
 }
 
 /**
- * Resolve combined uniforms shared identically by CPU `processPixels` and WebGL preview.
+ * Resolve combined uniforms shared identically by CPU `processPixels`,
+ * `.cube` 3D LUT export, and WebGL preview.
  */
 export function resolveGradeParams(lookId = 'natural', rawGrade = DEFAULT_GRADE) {
-  const look = LOOK_MAP[lookId] || LOOKS[0];
+  const id = typeof lookId === 'string' ? lookId : lookId?.id || 'natural';
+  const look = LOOK_MAP[id] || LOOKS[0];
   const g = rawGrade || DEFAULT_GRADE;
   const s = clamp01((Number.isFinite(g.strength) ? g.strength : 100) / 100);
   const lerp = (a, b, t) => a + (b - a) * t;
@@ -421,12 +434,36 @@ export function resolveGradeParams(lookId = 'natural', rawGrade = DEFAULT_GRADE)
   for (let i = 0; i < 9; i++) {
     matrix[i] = lerp(IDENTITY_MAT[i], look.matrix ? look.matrix[i] : IDENTITY_MAT[i], s);
   }
-  const splitShadow = look.splitShadow
-    ? [look.splitShadow[0] * s, look.splitShadow[1] * s, look.splitShadow[2] * s]
-    : [0, 0, 0];
-  const splitHighlight = look.splitHighlight
-    ? [look.splitHighlight[0] * s, look.splitHighlight[1] * s, look.splitHighlight[2] * s]
-    : [0, 0, 0];
+
+  const shadowTint = clamp((g.shadowTint || 0) + (look.shadowTint || 0) * s, -100, 100) / 100;
+  const highlightTint = clamp((g.highlightTint || 0) + (look.highlightTint || 0) * s, -100, 100) / 100;
+  const halation = clamp((g.halation || 0) + (look.halation || 0) * s, 0, 100) / 100;
+
+  // User split-toning shifts:
+  // shadowTint: negative -> cinematic teal-cyan, positive -> warm sepia-amber
+  const userShadowRgb = shadowTint === 0
+    ? [0, 0, 0]
+    : shadowTint > 0
+      ? [shadowTint * 0.105, shadowTint * 0.025, -shadowTint * 0.085]
+      : [shadowTint * 0.095, -shadowTint * 0.045, -shadowTint * 0.105];
+
+  // highlightTint: negative -> crisp silver-blue, positive -> golden sunlight
+  const userHighlightRgb = highlightTint === 0
+    ? [0, 0, 0]
+    : highlightTint > 0
+      ? [highlightTint * 0.10, highlightTint * 0.04, -highlightTint * 0.095]
+      : [highlightTint * 0.075, -highlightTint * 0.008, -highlightTint * 0.095];
+
+  const splitShadow = [
+    (look.splitShadow ? look.splitShadow[0] * s : 0) + userShadowRgb[0],
+    (look.splitShadow ? look.splitShadow[1] * s : 0) + userShadowRgb[1],
+    (look.splitShadow ? look.splitShadow[2] * s : 0) + userShadowRgb[2],
+  ];
+  const splitHighlight = [
+    (look.splitHighlight ? look.splitHighlight[0] * s : 0) + userHighlightRgb[0],
+    (look.splitHighlight ? look.splitHighlight[1] * s : 0) + userHighlightRgb[1],
+    (look.splitHighlight ? look.splitHighlight[2] * s : 0) + userHighlightRgb[2],
+  ];
 
   const exposure = (g.exposure || 0) + (look.exposure || 0) * s;
   const contrast = clamp((g.contrast || 0) + (look.contrast || 0) * s, -100, 120);
@@ -442,6 +479,12 @@ export function resolveGradeParams(lookId = 'natural', rawGrade = DEFAULT_GRADE)
   const clarity = clamp(g.clarity || 0, 0, 100);
   const monoMix = look.mono ? s : 0;
   const luma = look.luma || [0.2126, 0.7152, 0.0722];
+
+  const tempNorm = temp / 100;
+  const tintNorm = tint / 100;
+  const wbR = 1 + tempNorm * 0.16 + tintNorm * 0.05;
+  const wbG = 1 - tintNorm * 0.08 + tempNorm * 0.02;
+  const wbB = 1 - tempNorm * 0.18 + tintNorm * 0.05;
 
   // Build composite 1D tone LUT (user curve + fade matte lift)
   const curveLut = buildToneCurveLut(g.curve);
@@ -460,13 +503,19 @@ export function resolveGradeParams(lookId = 'natural', rawGrade = DEFAULT_GRADE)
     highlights: highlights / 100,
     shadows: shadows / 100,
     fadeLift,
-    temp: temp / 100,
-    tint: tint / 100,
+    temp: tempNorm,
+    tint: tintNorm,
+    wbR,
+    wbG,
+    wbB,
     vibrance: vibrance / 100,
     saturation: 1 + saturation / 100,
+    shadowTint,
+    highlightTint,
     grain: grain / 100,
     vignette: vignette / 100,
     clarity: clarity / 100,
+    halation,
     monoMix,
     luma,
     matrix,
@@ -493,6 +542,194 @@ function grainHash(x, y) {
   return ((n ^ (n >>> 16)) >>> 0) / 4294967295 - 0.5;
 }
 
+function highlightEnergy(r, g, b, exposureMult, wbR, wbG, wbB) {
+  const er = clamp01(r * exposureMult * wbR);
+  const eg = clamp01(g * exposureMult * wbG);
+  const eb = clamp01(b * exposureMult * wbB);
+  const lum = 0.2126 * er + 0.7152 * eg + 0.0722 * eb;
+  if (lum <= 0.72) return 0;
+  const t = (lum - 0.72) / 0.28;
+  return t * t;
+}
+
+function boxBlur1D(src, dst, len, stride, offset, radius) {
+  const win = radius * 2 + 1;
+  const invWin = 1 / win;
+  let sum = 0;
+  for (let k = -radius; k <= radius; k++) {
+    const idx = k < 0 ? 0 : k >= len ? len - 1 : k;
+    sum += src[offset + idx * stride];
+  }
+  dst[offset] = sum > 0 ? sum * invWin : 0;
+  for (let i = 1; i < len; i++) {
+    const addIdx = i + radius >= len ? len - 1 : i + radius;
+    const subIdx = i - radius - 1 < 0 ? 0 : i - radius - 1;
+    sum += src[offset + addIdx * stride] - src[offset + subIdx * stride];
+    dst[offset + i * stride] = sum > 0 ? sum * invWin : 0;
+  }
+}
+
+function blurSeparable(field, tmp, w, h, radius) {
+  for (let y = 0; y < h; y++) {
+    boxBlur1D(field, tmp, w, 1, y * w, radius);
+  }
+  for (let x = 0; x < w; x++) {
+    boxBlur1D(tmp, field, h, w, x, radius);
+  }
+}
+
+/**
+ * Build a smooth dual-radius specular bloom field for CineStill-style optical halation.
+ */
+function computeHalationField(data, width, height, exposureMult, wbR, wbG, wbB) {
+  const maxDim = Math.max(width, height);
+  const scale = maxDim > 384 ? 384 / maxDim : 1;
+  const bw = Math.max(1, Math.round(width * scale));
+  const bh = Math.max(1, Math.round(height * scale));
+  const field = new Float32Array(bw * bh);
+
+  if (bw === width && bh === height) {
+    for (let i = 0, p = 0; i < field.length; i++, p += 4) {
+      field[i] = highlightEnergy(data[p] / 255, data[p + 1] / 255, data[p + 2] / 255, exposureMult, wbR, wbG, wbB);
+    }
+  } else {
+    const sums = new Float32Array(bw * bh);
+    const maxes = new Float32Array(bw * bh);
+    const counts = new Uint32Array(bw * bh);
+    for (let y = 0; y < height; y++) {
+      const by = Math.min(bh - 1, Math.floor((y * bh) / height));
+      const rowOff = by * bw;
+      for (let x = 0; x < width; x++) {
+        const bx = Math.min(bw - 1, Math.floor((x * bw) / width));
+        const p = (y * width + x) << 2;
+        const e = highlightEnergy(data[p] / 255, data[p + 1] / 255, data[p + 2] / 255, exposureMult, wbR, wbG, wbB);
+        const bi = rowOff + bx;
+        sums[bi] += e;
+        if (e > maxes[bi]) maxes[bi] = e;
+        counts[bi]++;
+      }
+    }
+    for (let i = 0; i < field.length; i++) {
+      const avg = counts[i] ? sums[i] / counts[i] : 0;
+      field[i] = avg * 0.65 + maxes[i] * 0.35;
+    }
+  }
+
+  if (bw * bh > 1) {
+    const tmp = new Float32Array(bw * bh);
+    const radOuter = clamp(Math.round(Math.min(bw, bh) * 0.022), 2, 18);
+    const radInner = Math.max(1, Math.round(radOuter * 0.45));
+    blurSeparable(field, tmp, bw, bh, radInner);
+    const inner = field.slice();
+    blurSeparable(field, tmp, bw, bh, radOuter);
+    for (let i = 0; i < field.length; i++) {
+      field[i] = clamp01(inner[i] * 0.55 + field[i] * 0.75);
+    }
+  }
+
+  return { field, bw, bh };
+}
+
+function sampleHalationField(halo, x, y, width, height) {
+  const { field, bw, bh } = halo;
+  if (bw === width && bh === height) return field[y * bw + x];
+  const fx = clamp(((x + 0.5) * bw) / width - 0.5, 0, bw - 1);
+  const fy = clamp(((y + 0.5) * bh) / height - 0.5, 0, bh - 1);
+  const x0 = fx | 0;
+  const y0 = fy | 0;
+  const x1 = Math.min(bw - 1, x0 + 1);
+  const y1 = Math.min(bh - 1, y0 + 1);
+  const tx = fx - x0;
+  const ty = fy - y0;
+  const r0 = field[y0 * bw + x0] * (1 - tx) + field[y0 * bw + x1] * tx;
+  const r1 = field[y1 * bw + x0] * (1 - tx) + field[y1 * bw + x1] * tx;
+  return r0 * (1 - ty) + r1 * ty;
+}
+
+function applyHalationColor(r, g, b, bloom, halation, out) {
+  const haloAmt = bloom * halation * 0.85;
+  out[0] = clamp01(r + (1 - r * 0.45) * haloAmt);
+  out[1] = clamp01(g + (1 - g * 0.55) * haloAmt * 0.28);
+  out[2] = clamp01(b + (1 - b * 0.65) * haloAmt * 0.05);
+}
+
+/**
+ * Shared pointwise color-grading math (steps 1-8) used identically by
+ * CPU `processPixels` and `.cube` 3D LUT generation.
+ */
+function evaluatePointGrade(r, g, b, p, out) {
+  const {
+    exposureMult, wbR, wbG, wbB, contrastFactor, highlights, shadows,
+    vibrance, saturation, monoMix, luma, matrix, splitShadow, splitHighlight, curveLut,
+  } = p;
+
+  // 1. Exposure + White Balance
+  r = clamp01(r * exposureMult * wbR);
+  g = clamp01(g * exposureMult * wbG);
+  b = clamp01(b * exposureMult * wbB);
+
+  // 2. Highlights & shadows luminance-masked recovery
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const shadowMask = (1 - lum) * (1 - lum);
+  const hiMask = lum * lum;
+  const lift = shadows * 0.34 * shadowMask * (1 - lum * 0.4) + highlights * 0.34 * hiMask * (0.4 + lum * 0.6);
+  if (lift !== 0) {
+    r = clamp01(r + lift);
+    g = clamp01(g + lift);
+    b = clamp01(b + lift);
+  }
+
+  // 3. Contrast around perceptual pivot (0.48)
+  r = clamp01((r - 0.48) * contrastFactor + 0.48);
+  g = clamp01((g - 0.48) * contrastFactor + 0.48);
+  b = clamp01((b - 0.48) * contrastFactor + 0.48);
+
+  // 4. Film 3x3 color matrix
+  const mr = clamp01(r * matrix[0] + g * matrix[1] + b * matrix[2]);
+  const mg = clamp01(r * matrix[3] + g * matrix[4] + b * matrix[5]);
+  const mb = clamp01(r * matrix[6] + g * matrix[7] + b * matrix[8]);
+  r = mr; g = mg; b = mb;
+
+  // 5. Vibrance (protects already saturated tones) + Saturation
+  const gray = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  if (vibrance !== 0) {
+    const mx = Math.max(r, g, b);
+    const mn = Math.min(r, g, b);
+    const satNow = mx > 0.001 ? (mx - mn) / mx : 0;
+    const vibFactor = 1 + vibrance * 0.55 * (1 - satNow);
+    r = gray + (r - gray) * vibFactor;
+    g = gray + (g - gray) * vibFactor;
+    b = gray + (b - gray) * vibFactor;
+  }
+  if (saturation !== 1) {
+    r = gray + (r - gray) * saturation;
+    g = gray + (g - gray) * saturation;
+    b = gray + (b - gray) * saturation;
+  }
+
+  // 6. Monochrome film stock blend (using filter-weighted luminance)
+  if (monoMix > 0) {
+    const mLum = clamp01(r * luma[0] + g * luma[1] + b * luma[2]);
+    r += (mLum - r) * monoMix;
+    g += (mLum - g) * monoMix;
+    b += (mLum - b) * monoMix;
+  }
+
+  // 7. Split toning (film look + shadowTint & highlightTint)
+  const lum2 = clamp01(0.2126 * r + 0.7152 * g + 0.0722 * b);
+  const sm = (1 - lum2) * (1 - lum2);
+  const hm = lum2 * lum2;
+  r = clamp01(r + splitShadow[0] * sm + splitHighlight[0] * hm);
+  g = clamp01(g + splitShadow[1] * sm + splitHighlight[1] * hm);
+  b = clamp01(b + splitShadow[2] * sm + splitHighlight[2] * hm);
+
+  // 8. Tone curve + matte fade LUT
+  out[0] = sampleLut(curveLut, r);
+  out[1] = sampleLut(curveLut, g);
+  out[2] = sampleLut(curveLut, b);
+  out[3] = lum2;
+}
+
 /**
  * Exact CPU pixel grading pipeline operating in-place on RGBA Uint8ClampedArray.
  * Preserves alpha channel strictly.
@@ -500,26 +737,16 @@ function grainHash(x, y) {
 export function processPixels(data, width, height, lookId = 'natural', grade = DEFAULT_GRADE, { skipGrain = false } = {}) {
   const p = resolveGradeParams(lookId, grade);
   const {
-    exposureMult, contrastFactor, highlights, shadows,
-    temp, tint, vibrance, saturation, grain, vignette, clarity,
-    monoMix, luma, matrix, splitShadow, splitHighlight, curveLut,
+    exposureMult, wbR, wbG, wbB, grain, vignette, clarity, halation,
   } = p;
 
-  const m0 = matrix[0], m1 = matrix[1], m2 = matrix[2];
-  const m3 = matrix[3], m4 = matrix[4], m5 = matrix[5];
-  const m6 = matrix[6], m7 = matrix[7], m8 = matrix[8];
-  const lw0 = luma[0], lw1 = luma[1], lw2 = luma[2];
-  const ss0 = splitShadow[0], ss1 = splitShadow[1], ss2 = splitShadow[2];
-  const sh0 = splitHighlight[0], sh1 = splitHighlight[1], sh2 = splitHighlight[2];
-  const wbR = 1 + temp * 0.16 + tint * 0.05;
-  const wbG = 1 - tint * 0.08 + temp * 0.02;
-  const wbB = 1 - temp * 0.18 + tint * 0.05;
   const invW = width > 1 ? 1 / (width - 1) : 0;
   const invH = height > 1 ? 1 / (height - 1) : 0;
   const useGrain = !skipGrain && grain > 0.005;
   const grainAmp = grain * 0.13;
   const useVig = vignette > 0.005;
   const useClarity = clarity > 0.01 && width >= 3 && height >= 3;
+  const useHalation = halation > 0.005;
 
   // Lightweight 3x3 cross luminance cache for crisp micro-contrast/sharpen
   let blurLuma = null;
@@ -542,6 +769,9 @@ export function processPixels(data, width, height, lookId = 'natural', grade = D
     }
   }
 
+  const halo = useHalation ? computeHalationField(data, width, height, exposureMult, wbR, wbG, wbB) : null;
+  const graded = new Float64Array(4);
+
   let idx = 0;
   for (let y = 0; y < height; y++) {
     const ny = y * invH * 2 - 1;
@@ -560,73 +790,22 @@ export function processPixels(data, width, height, lookId = 'natural', grade = D
         b += delta;
       }
 
-      // 1. Exposure + soft highlight shoulder roll-off when boosting
-      r *= exposureMult * wbR;
-      g *= exposureMult * wbG;
-      b *= exposureMult * wbB;
-      r = clamp01(r);
-      g = clamp01(g);
-      b = clamp01(b);
+      evaluatePointGrade(r, g, b, p, graded);
+      r = graded[0];
+      g = graded[1];
+      b = graded[2];
+      const lum2 = graded[3];
 
-      // 2. Highlights & shadows luminance-masked recovery
-      const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      const shadowMask = (1 - lum) * (1 - lum);
-      const hiMask = lum * lum;
-      const lift = shadows * 0.34 * shadowMask * (1 - lum * 0.4) + highlights * 0.34 * hiMask * (0.4 + lum * 0.6);
-      if (lift !== 0) {
-        r = clamp01(r + lift);
-        g = clamp01(g + lift);
-        b = clamp01(b + lift);
+      // 8.5. CineStill-style warm red-orange optical halation bloom
+      if (halo) {
+        const bloom = sampleHalationField(halo, x, y, width, height);
+        if (bloom > 1e-4) {
+          applyHalationColor(r, g, b, bloom, halation, graded);
+          r = graded[0];
+          g = graded[1];
+          b = graded[2];
+        }
       }
-
-      // 3. Contrast around perceptual pivot (0.48)
-      r = clamp01((r - 0.48) * contrastFactor + 0.48);
-      g = clamp01((g - 0.48) * contrastFactor + 0.48);
-      b = clamp01((b - 0.48) * contrastFactor + 0.48);
-
-      // 4. Film 3x3 color matrix
-      const mr = clamp01(r * m0 + g * m1 + b * m2);
-      const mg = clamp01(r * m3 + g * m4 + b * m5);
-      const mb = clamp01(r * m6 + g * m7 + b * m8);
-      r = mr; g = mg; b = mb;
-
-      // 5. Vibrance (protects already saturated tones) + Saturation
-      const gray = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-      if (vibrance !== 0) {
-        const mx = Math.max(r, g, b);
-        const mn = Math.min(r, g, b);
-        const satNow = mx > 0.001 ? (mx - mn) / mx : 0;
-        const vibFactor = 1 + vibrance * 0.55 * (1 - satNow);
-        r = gray + (r - gray) * vibFactor;
-        g = gray + (g - gray) * vibFactor;
-        b = gray + (b - gray) * vibFactor;
-      }
-      if (saturation !== 1) {
-        r = gray + (r - gray) * saturation;
-        g = gray + (g - gray) * saturation;
-        b = gray + (b - gray) * saturation;
-      }
-
-      // 6. Monochrome film stock blend (using filter-weighted luminance)
-      if (monoMix > 0) {
-        const mLum = clamp01(r * lw0 + g * lw1 + b * lw2);
-        r += (mLum - r) * monoMix;
-        g += (mLum - g) * monoMix;
-        b += (mLum - b) * monoMix;
-      }
-
-      // 7. Split toning (shadows & highlights)
-      const lum2 = clamp01(0.2126 * r + 0.7152 * g + 0.0722 * b);
-      const sm = (1 - lum2) * (1 - lum2);
-      const hm = lum2 * lum2;
-      r = clamp01(r + ss0 * sm + sh0 * hm);
-      g = clamp01(g + ss1 * sm + sh1 * hm);
-      b = clamp01(b + ss2 * sm + sh2 * hm);
-
-      // 8. Tone curve + matte fade LUT
-      r = sampleLut(curveLut, r);
-      g = sampleLut(curveLut, g);
-      b = sampleLut(curveLut, b);
 
       // 9. Optical radial vignette
       if (useVig) {
@@ -670,6 +849,51 @@ export function applyPixelLook(ctx, width, height, lookId, grade = DEFAULT_GRADE
   });
   ctx.putImageData(imgData, 0, 0);
   return true;
+}
+
+/**
+ * Serialize the current film simulation + grading pipeline as a standard Adobe `.cube` 3D LUT.
+ * Evaluates a size×size×size RGB lattice (default 17×17×17 = 4,913 entries) in Adobe spec order
+ * (R fastest, G middle, B slowest) for Lightroom, DaVinci Resolve, Premiere, and Final Cut.
+ */
+export function exportGradeAsCubeLut(look = 'natural', grade = DEFAULT_GRADE, { size = 17, title } = {}) {
+  const p = resolveGradeParams(look, grade);
+  const n = clamp(Math.round(Number(size) || 17), 2, 65);
+  const rawTitle = typeof title === 'string' && title.trim()
+    ? title.trim()
+    : `TrueView ${p.look.code || p.look.id}`;
+  const safeTitle = rawTitle.replace(/["\r\n]+/g, ' ').replace(/\s+/g, ' ').trim() || 'TrueView LUT';
+
+  const lines = [
+    '# Generated by TrueView Darkroom',
+    `TITLE "${safeTitle}"`,
+    `LUT_3D_SIZE ${n}`,
+    'DOMAIN_MIN 0.0 0.0 0.0',
+    'DOMAIN_MAX 1.0 1.0 1.0',
+  ];
+
+  const inv = 1 / (n - 1);
+  const out = new Float64Array(4);
+  const useHalation = p.halation > 0.005;
+
+  for (let bi = 0; bi < n; bi++) {
+    const b = bi * inv;
+    for (let gi = 0; gi < n; gi++) {
+      const g = gi * inv;
+      for (let ri = 0; ri < n; ri++) {
+        const r = ri * inv;
+        evaluatePointGrade(r, g, b, p, out);
+        if (useHalation) {
+          const bloom = highlightEnergy(r, g, b, p.exposureMult, p.wbR, p.wbG, p.wbB);
+          if (bloom > 1e-4) {
+            applyHalationColor(out[0], out[1], out[2], bloom, p.halation, out);
+          }
+        }
+        lines.push(`${out[0].toFixed(6)} ${out[1].toFixed(6)} ${out[2].toFixed(6)}`);
+      }
+    }
+  }
+  return lines.join('\n') + '\n';
 }
 
 /**
@@ -768,7 +992,165 @@ export function computeAutoGrade(hist, currentStrength = 100) {
   });
 }
 
-function drawFramedExport(photoCanvas, frameId, { look, exif, caption, frameNo = 1 }, createCanvas) {
+function rgbToHex(r, g, b) {
+  const hex = (v) => clampByte(v).toString(16).padStart(2, '0');
+  return `#${hex(r)}${hex(g)}${hex(b)}`;
+}
+
+function perceptualDistSq(r1, g1, b1, r2, g2, b2) {
+  const dr = r1 - r2;
+  const dg = g1 - g2;
+  const db = b1 - b2;
+  const rMean = (r1 + r2) * 0.5;
+  return (2 + rMean / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rMean) / 256) * db * db;
+}
+
+/**
+ * Extract `count` (default 5) representative hex color swatches from RGBA pixels
+ * using deterministic perceptual k-means++ clustering, sorted by luminance & chroma.
+ */
+export function extractDominantPalette(rgba, width, height, count = 5) {
+  const k = clamp(Math.round(Number(count) || 5), 1, 12);
+  if (!rgba || !rgba.length || width <= 0 || height <= 0) return [];
+
+  const totalPx = Math.min(width * height, Math.floor(rgba.length / 4));
+  if (totalPx <= 0) return [];
+
+  const step = Math.max(1, Math.floor(Math.sqrt(totalPx / 4096)));
+  const collectBuckets = (ignoreAlpha) => {
+    const map = new Map();
+    for (let y = 0; y < height; y += step) {
+      const row = y * width;
+      for (let x = 0; x < width; x += step) {
+        const i = (row + x) << 2;
+        if (i + 3 >= rgba.length) continue;
+        if (!ignoreAlpha && rgba[i + 3] < 128) continue;
+        const r = rgba[i];
+        const g = rgba[i + 1];
+        const b = rgba[i + 2];
+        const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+        let entry = map.get(key);
+        if (!entry) {
+          entry = { sr: 0, sg: 0, sb: 0, w: 0 };
+          map.set(key, entry);
+        }
+        entry.sr += r;
+        entry.sg += g;
+        entry.sb += b;
+        entry.w += 1;
+      }
+    }
+    return [...map.values()].map((e) => {
+      const r = e.sr / e.w;
+      const g = e.sg / e.w;
+      const b = e.sb / e.w;
+      const chroma = (Math.max(r, g, b) - Math.min(r, g, b)) / 255;
+      return { r, g, b, w: e.w, chroma };
+    });
+  };
+
+  let buckets = collectBuckets(false);
+  if (!buckets.length) buckets = collectBuckets(true);
+  if (!buckets.length) return [];
+
+  buckets.sort((a, b) => (b.w - a.w) || (a.r - b.r) || (a.g - b.g) || (a.b - b.b));
+
+  const centroids = [{ r: buckets[0].r, g: buckets[0].g, b: buckets[0].b }];
+  const used = new Set([0]);
+
+  while (centroids.length < k && centroids.length < buckets.length) {
+    let bestIdx = -1;
+    let bestScore = -1;
+    for (let i = 0; i < buckets.length; i++) {
+      if (used.has(i)) continue;
+      const bk = buckets[i];
+      let minD2 = Infinity;
+      for (const c of centroids) {
+        const d2 = perceptualDistSq(bk.r, bk.g, bk.b, c.r, c.g, c.b);
+        if (d2 < minD2) minD2 = d2;
+      }
+      const score = minD2 * Math.pow(bk.w, 0.35) * (1 + 0.4 * bk.chroma);
+      if (score > bestScore) {
+        bestScore = score;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx < 0) break;
+    used.add(bestIdx);
+    centroids.push({ r: buckets[bestIdx].r, g: buckets[bestIdx].g, b: buckets[bestIdx].b });
+  }
+
+  const cCount = centroids.length;
+  const sumR = new Float64Array(cCount);
+  const sumG = new Float64Array(cCount);
+  const sumB = new Float64Array(cCount);
+  const sumW = new Float64Array(cCount);
+
+  for (let iter = 0; iter < 8; iter++) {
+    sumR.fill(0);
+    sumG.fill(0);
+    sumB.fill(0);
+    sumW.fill(0);
+    for (let i = 0; i < buckets.length; i++) {
+      const bk = buckets[i];
+      let best = 0;
+      let bestD2 = Infinity;
+      for (let j = 0; j < cCount; j++) {
+        const c = centroids[j];
+        const d2 = perceptualDistSq(bk.r, bk.g, bk.b, c.r, c.g, c.b);
+        if (d2 < bestD2) {
+          bestD2 = d2;
+          best = j;
+        }
+      }
+      sumR[best] += bk.r * bk.w;
+      sumG[best] += bk.g * bk.w;
+      sumB[best] += bk.b * bk.w;
+      sumW[best] += bk.w;
+    }
+    let moved = 0;
+    for (let j = 0; j < cCount; j++) {
+      if (sumW[j] > 0) {
+        const nr = sumR[j] / sumW[j];
+        const ng = sumG[j] / sumW[j];
+        const nb = sumB[j] / sumW[j];
+        moved += Math.abs(nr - centroids[j].r) + Math.abs(ng - centroids[j].g) + Math.abs(nb - centroids[j].b);
+        centroids[j].r = nr;
+        centroids[j].g = ng;
+        centroids[j].b = nb;
+      }
+    }
+    if (moved < 0.25) break;
+  }
+
+  while (centroids.length < k) {
+    const src = centroids[centroids.length % cCount];
+    centroids.push({ r: src.r, g: src.g, b: src.b });
+  }
+
+  centroids.sort((a, b) => {
+    const la = 0.2126 * a.r + 0.7152 * a.g + 0.0722 * a.b;
+    const lb = 0.2126 * b.r + 0.7152 * b.g + 0.0722 * b.b;
+    if (Math.abs(la - lb) > 0.5) return la - lb;
+    const ca = Math.max(a.r, a.g, a.b) - Math.min(a.r, a.g, a.b);
+    const cb = Math.max(b.r, b.g, b.b) - Math.min(b.r, b.g, b.b);
+    return ca - cb;
+  });
+
+  return centroids.map((c) => rgbToHex(c.r, c.g, c.b));
+}
+
+export function drawFramedExport(
+  photoCanvas,
+  frameId,
+  { look, exif, caption, frameNo = 1, palette } = {},
+  createCanvas = (w, h) => {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
+  }
+) {
   if (!frameId || frameId === 'none') return photoCanvas;
   const pw = photoCanvas.width;
   const ph = photoCanvas.height;
@@ -811,6 +1193,14 @@ function drawFramedExport(photoCanvas, frameId, { look, exif, caption, frameNo =
     ink = '#e6b35c';
     muted = '#b98f4a';
     accent = '#e6b35c';
+  } else if (frameId === 'palette') {
+    padTop = Math.round(unit * 1.05);
+    padSide = Math.round(unit * 1.05);
+    padBottom = Math.max(112, Math.round(unit * 3.45));
+    bg = '#f6f3ec';
+    ink = '#17191e';
+    muted = '#6c707a';
+    accent = '#b88224';
   }
 
   const out = createCanvas(pw + padSide * 2, ph + padTop + padBottom);
@@ -896,6 +1286,73 @@ function drawFramedExport(photoCanvas, frameId, { look, exif, caption, frameNo =
         ctx.fillRect(barX, midY - titleSize * 0.65, Math.max(2, Math.round(titleSize * 0.14)), titleSize * 1.3);
       }
     }
+  } else if (frameId === 'palette') {
+    let swatches = Array.isArray(palette) && palette.length ? palette.slice(0, 5) : [];
+    if (!swatches.length) {
+      try {
+        const srcCtx = photoCanvas.getContext?.('2d', { willReadFrequently: true }) || photoCanvas.getContext?.('2d');
+        const imgData = srcCtx?.getImageData?.(0, 0, pw, ph);
+        if (imgData?.data) {
+          swatches = extractDominantPalette(imgData.data, pw, ph, 5);
+        }
+      } catch {
+        // use neutral fallback palette below
+      }
+    }
+    if (!swatches.length) {
+      swatches = ['#1a1e26', '#46505e', '#8b7e6b', '#c9a978', '#ebe5d8'];
+    }
+
+    const y0 = padTop + ph;
+    const count = swatches.length;
+    const gap = Math.max(6, Math.round(unit * 0.24));
+    const chipW = Math.max(14, (pw - gap * (count - 1)) / count);
+    const swatchY = y0 + Math.round(padBottom * 0.15);
+    const swatchH = Math.max(18, Math.round(padBottom * 0.27));
+    const chipRadius = Math.max(2, Math.round(swatchH * 0.14));
+    const hexY = swatchY + swatchH + Math.round(padBottom * 0.125);
+    const hexSize = Math.max(8, Math.min(Math.round(padBottom * 0.105), Math.floor(chipW / 5.5)));
+
+    ctx.textBaseline = 'middle';
+    ctx.textAlign = 'center';
+    ctx.font = `600 ${hexSize}px ui-monospace, "SF Mono", monospace`;
+
+    for (let i = 0; i < count; i++) {
+      const hex = swatches[i];
+      const cx = padSide + i * (chipW + gap);
+      ctx.fillStyle = hex;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(cx, swatchY, chipW, swatchH, chipRadius);
+      else ctx.rect(cx, swatchY, chipW, swatchH);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(20, 22, 26, 0.14)';
+      ctx.lineWidth = Math.max(1, Math.round(Math.min(pw, ph) / 1000));
+      ctx.stroke();
+
+      ctx.fillStyle = muted;
+      ctx.fillText(hex.toUpperCase(), cx + chipW * 0.5, hexY);
+    }
+
+    // Subtle archival hairline divider
+    const ruleY = y0 + Math.round(padBottom * 0.67);
+    ctx.fillStyle = 'rgba(20, 22, 26, 0.11)';
+    ctx.fillRect(padSide, ruleY, pw, Math.max(1, Math.round(padBottom / 120)));
+
+    // Camera & EXIF metadata line
+    const metaY = y0 + Math.round(padBottom * 0.84);
+    const titleSize = Math.max(11, Math.round(padBottom * 0.145));
+    const subSize = Math.max(10, Math.round(padBottom * 0.115));
+
+    ctx.textAlign = 'left';
+    ctx.fillStyle = ink;
+    ctx.font = `700 ${titleSize}px system-ui, "PingFang SC", sans-serif`;
+    ctx.fillText(`${title} · ${filmTag}`, padSide, metaY);
+
+    ctx.textAlign = 'right';
+    ctx.fillStyle = muted;
+    ctx.font = `500 ${subSize}px ui-monospace, "SF Mono", monospace`;
+    const rightLabel = exposureLine ? `${exposureLine} · ${dateLine}` : `${look?.label || '原彩'} · ${dateLine}`;
+    ctx.fillText(rightLabel, out.width - padSide, metaY);
   }
 
   return out;

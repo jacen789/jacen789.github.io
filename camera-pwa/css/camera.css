@@ -360,6 +360,8 @@ h1 { font-size: clamp(42px, 5vw, 72px); margin: 14px 0 16px; letter-spacing: 0.0
 .recipe-chip .del { padding: 0 7px; color: var(--muted); border-left: 1px solid var(--line) }
 .recipe-chip .del:hover { color: var(--warn) }
 .recipe-empty { font-size: 11.5px; color: var(--muted) }
+.lut-export-row { display: flex; padding-top: 2px }
+.lut-btn { width: 100%; min-height: 32px; font-size: 12px; letter-spacing: 0.02em }
 
 /* Tone Curve */
 .curve-box {
@@ -432,10 +434,28 @@ input[type="range"]::-moz-range-thumb {
   background: var(--slider-thumb-color);
 }
 input[type="range"]:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; border-radius: 4px }
+input[type="range"].slider-halation { --slider-fill-color: #e86a42 }
+input[type="range"].slider-shadow-tint { --bipolar-track: linear-gradient(to right, #2e8aa6, #566073 50%, #d49444) }
+input[type="range"].slider-highlight-tint { --bipolar-track: linear-gradient(to right, #6ca8d9, #566073 50%, #e8be66) }
+input[type="range"].slider-bipolar::-webkit-slider-runnable-track { background: var(--bipolar-track) }
+input[type="range"].slider-bipolar::-moz-range-track { background: var(--bipolar-track) }
+input[type="range"].slider-bipolar::-moz-range-progress { background: transparent }
 
 .pill-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px }
 .pill-grid--3 { grid-template-columns: repeat(3, minmax(0, 1fr)) }
 .pill-grid button { min-height: 34px; padding: 0 8px; font-size: 12.5px; border-radius: 8px }
+
+.palette-preview {
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px;
+  padding: 8px; border-radius: 10px;
+  background: #0b0e13; border: 1px solid var(--line);
+}
+.palette-chip { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 0 }
+.palette-chip i {
+  display: block; width: 100%; height: 22px; border-radius: 5px;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+}
+.palette-chip span { font: 600 9.5px/1 var(--mono); color: var(--muted) }
 
 .field-row { display: flex; flex-direction: column; gap: 5px }
 .field-row label { font-size: 12px; color: var(--muted) }

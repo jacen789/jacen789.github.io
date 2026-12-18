@@ -4,9 +4,13 @@
 import { GoldhandAudio } from './audio.js';
 import { GoldhandRun, WIN_ANTE, getDailyKey } from './engine.js';
 import { HAND_MAP, HAND_TYPES, SUIT_META, getHandStats, rankLabel } from './hands.js';
-import { ENHANCEMENTS, MAX_JOKERS, STARTER_DECKS, computeBlindTarget } from './jokers.js';
+import { ENHANCEMENTS, MAX_JOKERS, STARTER_DECKS, computeBlindTarget, getFurnaceMultiplier } from './jokers.js';
 
 export const GOLDHAND_STORAGE_KEY = 'goldhand_records_v1';
+
+function formatMult(mult) {
+  return Number.isInteger(mult) ? String(mult) : Number(mult.toFixed(2)).toString();
+}
 
 export function loadGoldhandRecords() {
   const fallback = { bestHand: 0, bestAnte: 1, wins: 0, daily: {} };
@@ -238,6 +242,14 @@ export function bootGoldhand() {
     playedRow: document.getElementById('gh-played-row'),
     totalBurst: document.getElementById('gh-total-burst'),
     handRow: document.getElementById('gh-hand-row'),
+    previewPill: document.getElementById('gh-preview-pill'),
+    pvPlaceholder: document.getElementById('gh-pv-placeholder'),
+    pvCalc: document.getElementById('gh-pv-calc'),
+    pvHand: document.getElementById('gh-pv-hand'),
+    pvChips: document.getElementById('gh-pv-chips'),
+    pvMult: document.getElementById('gh-pv-mult'),
+    pvTotal: document.getElementById('gh-pv-total'),
+    pvClear: document.getElementById('gh-pv-clear'),
     sortRank: document.getElementById('gh-sort-rank'),
     sortSuit: document.getElementById('gh-sort-suit'),
     hintBtn: document.getElementById('gh-hint-btn'),
@@ -270,6 +282,7 @@ export function bootGoldhand() {
     gpConfirm: document.getElementById('gh-gp-confirm'),
     gpCancel: document.getElementById('gh-gp-cancel'),
     rerollBtn: document.getElementById('gh-reroll-btn'),
+    freeRerollBadge: document.getElementById('gh-free-reroll-badge'),
     nextBlindBtn: document.getElementById('gh-next-blind-btn'),
     overOverlay: document.getElementById('gh-over'),
     overLabel: document.getElementById('gh-over-label'),
@@ -353,6 +366,22 @@ export function bootGoldhand() {
     renderJokerTray();
   };
 
+  const getJokerDynamicNote = (j, idx = -1) => {
+    if (j.id === 'mirror_seal' && idx >= 0) {
+      const right = run.jokers[idx + 1];
+      if (right && right.id !== 'mirror_seal') return `（当前复制右侧「${right.name}」）`;
+      return '（右侧暂无可复制奇印，点 ◀ 左移至目标奇印左侧）';
+    }
+    if (j.id === 'furnace_core') {
+      return `（当前 ×${formatMult(getFurnaceMultiplier(run.blindsCleared))}，已破 ${run.blindsCleared} 盲注）`;
+    }
+    if (j.id === 'gold_fortune') {
+      const gx = Number((1 + Math.floor(Math.max(0, run.gold) / 5) * 0.25).toFixed(2));
+      return `（当前 ×${formatMult(gx)}）`;
+    }
+    return '';
+  };
+
   const renderInspector = () => {
     const j = run.jokers.find((it) => it.uid === inspectedJokerUid);
     if (!j || animating) {
@@ -362,7 +391,7 @@ export function bootGoldhand() {
     const idx = run.jokers.indexOf(j);
     const refund = Math.max(2, Math.floor(j.cost / 2));
     els.jiName.textContent = `【${j.seal}】${j.name}`;
-    els.jiDesc.textContent = j.desc;
+    els.jiDesc.textContent = `${j.desc}${getJokerDynamicNote(j, idx)}`;
     els.jiLeft.disabled = idx <= 0;
     els.jiRight.disabled = idx >= run.jokers.length - 1;
     els.jiSell.textContent = `卖出 +$${refund}`;
@@ -385,7 +414,9 @@ export function bootGoldhand() {
       btn.className = `gh-joker-chip${j.uid === inspectedJokerUid ? ' is-inspected' : ''}`;
       btn.dataset.rarity = j.rarity;
       btn.dataset.jokerUid = String(j.uid);
-      btn.title = `${j.name}：${j.desc}`;
+      const dynamicNote = getJokerDynamicNote(j, i);
+      btn.title = `${j.name}：${j.desc}${dynamicNote}`;
+
       const seal = document.createElement('span');
       seal.className = 'gh-jk-seal';
       seal.textContent = j.seal;
@@ -393,6 +424,23 @@ export function bootGoldhand() {
       name.className = 'gh-jk-name';
       name.textContent = j.name;
       btn.append(seal, name);
+
+      if (j.id === 'mirror_seal') {
+        const right = run.jokers[i + 1];
+        if (right && right.id !== 'mirror_seal') {
+          btn.dataset.mirrorLinked = 'true';
+          const badge = document.createElement('span');
+          badge.className = 'gh-jk-badge';
+          badge.textContent = `→${right.seal}`;
+          btn.append(badge);
+        }
+      } else if (j.id === 'furnace_core') {
+        const badge = document.createElement('span');
+        badge.className = 'gh-jk-badge';
+        badge.textContent = `×${formatMult(getFurnaceMultiplier(run.blindsCleared))}`;
+        btn.append(badge);
+      }
+
       btn.addEventListener('click', () => {
         if (animating) return;
         inspectedJokerUid = inspectedJokerUid === j.uid ? null : j.uid;
@@ -407,11 +455,33 @@ export function bootGoldhand() {
   const renderFormulaPreview = () => {
     const pv = run.getSelectionPreview();
     els.formula.classList.remove('is-fire');
+    els.formula.classList.toggle('is-ready-clear', Boolean(pv.valid && pv.willClearBlind));
     els.handName.textContent = pv.handName;
     els.handLv.hidden = !pv.valid;
     if (pv.valid) els.handLv.textContent = `Lv.${pv.level}`;
     els.eqChips.textContent = String(pv.chips);
     els.eqMult.textContent = String(pv.mult);
+
+    if (els.previewPill) {
+      if (pv.valid) {
+        els.pvPlaceholder.hidden = true;
+        els.pvCalc.hidden = false;
+        els.pvHand.textContent = pv.handName;
+        els.pvChips.textContent = pv.estimatedChips.toLocaleString();
+        els.pvMult.textContent = formatMult(pv.estimatedMult);
+        els.pvTotal.textContent = `+${pv.estimatedTotal.toLocaleString()}`;
+        els.pvClear.hidden = !pv.willClearBlind;
+        els.previewPill.classList.add('is-active');
+        els.previewPill.classList.toggle('is-clear', pv.willClearBlind);
+      } else {
+        els.pvPlaceholder.hidden = false;
+        els.pvPlaceholder.textContent = pv.reason || '点选 1–5 张手牌，实时查看奇印连锁预计得分';
+        els.pvCalc.hidden = true;
+        els.pvClear.hidden = true;
+        els.previewPill.classList.remove('is-active', 'is-clear');
+      }
+    }
+    els.playBtn.classList.toggle('is-clear', Boolean(pv.valid && pv.willClearBlind));
 
     if (pv.reason) {
       els.stageHint.textContent = pv.reason;
@@ -480,19 +550,22 @@ export function bootGoldhand() {
     const r = run.lastReward;
     els.vicEyebrow.textContent = isRunWin
       ? `第 ${WIN_ANTE} 关首领已破 · 通关凯旋`
+      : r.oneShot
+      ? `第 ${run.ante} 关 · ${run.getBlindLabel()} 一手速通`
       : `第 ${run.ante} 关 · ${run.getBlindLabel()} 告捷`;
-    els.vicTitle.textContent = isRunWin ? '千番加冕！' : '金筹落袋';
+    els.vicTitle.textContent = isRunWin ? '千番加冕！' : r.oneShot ? '一击清台！' : '金筹落袋';
     const rows = [
-      ['过关底薪', `+$${r.basePayout}`],
-      ['剩余出牌赏金', `+$${r.handsBonus}`],
-      ['金币利息（每 $5 息 $1）', `+$${r.interest}`],
+      ['过关底薪', `+$${r.basePayout}`, ''],
+      ['剩余出牌赏金', `+$${r.handsBonus}`, ''],
+      ['金币利息（每 $5 息 $1）', `+$${r.interest}`, ''],
     ];
-    if (r.goldCardBonus > 0) rows.push(['鎏金手牌奖励', `+$${r.goldCardBonus}`]);
-    rows.push(['合计获得', `+$${r.totalGold}`]);
+    if (r.oneShotBonus > 0) rows.push(['一击清台速通赏金', `+$${r.oneShotBonus}`, 'is-bonus']);
+    if (r.goldCardBonus > 0) rows.push(['鎏金手牌奖励', `+$${r.goldCardBonus}`, '']);
+    rows.push(['合计获得', `+$${r.totalGold}`, 'is-total']);
 
-    const nodes = rows.map(([k, v], i) => {
+    const nodes = rows.map(([k, v, cls]) => {
       const div = document.createElement('div');
-      div.className = `gh-reward-row${i === rows.length - 1 ? ' is-total' : ''}`;
+      div.className = `gh-reward-row${cls ? ' ' + cls : ''}`;
       const s1 = document.createElement('span');
       s1.textContent = k;
       const s2 = document.createElement('strong');
@@ -532,8 +605,13 @@ export function bootGoldhand() {
     els.shopNextInfo.textContent = `下一关：第 ${nextAnte} 关 · ${nextLabel}（目标约 ${estTarget.toLocaleString()}）`;
     els.shopSlots.textContent = `奇印 ${run.jokers.length}/${MAX_JOKERS}`;
     els.shopGold.textContent = `$${run.gold}`;
-    els.rerollBtn.textContent = `刷新工坊 ($${run.shop.rerollCost})`;
-    els.rerollBtn.disabled = run.gold < run.shop.rerollCost || Boolean(run.pendingGlyph);
+
+    const rerollCost = run.getRerollCost();
+    const hasFreeReroll = run.freeRerolls > 0;
+    els.rerollBtn.textContent = hasFreeReroll ? '免费刷新工坊 ($0)' : `刷新工坊 ($${rerollCost})`;
+    els.rerollBtn.classList.toggle('is-free', hasFreeReroll);
+    els.rerollBtn.disabled = run.gold < rerollCost || Boolean(run.pendingGlyph);
+    if (els.freeRerollBadge) els.freeRerollBadge.hidden = !hasFreeReroll;
 
     renderScoreboard();
     renderJokerTray();
@@ -568,10 +646,11 @@ export function bootGoldhand() {
     els.shopShelves.hidden = false;
     els.glyphPicker.hidden = true;
 
-    const makeShopCard = ({ seal, title, desc, price, sold, disabled, onBuy }) => {
+    const makeShopCard = ({ seal, title, desc, price, sold, disabled, rarity = '', onBuy }) => {
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'gh-shop-item';
+      if (rarity) btn.dataset.rarity = rarity;
       btn.disabled = sold || disabled;
       const left = document.createElement('div');
       left.className = 'gh-si-left';
@@ -599,9 +678,10 @@ export function bootGoldhand() {
         makeShopCard({
           seal: j.seal,
           title: j.name,
-          desc: j.desc,
+          desc: `${j.desc}${getJokerDynamicNote(j)}`,
           price: j.cost,
           sold: j.sold,
+          rarity: j.rarity,
           disabled: run.gold < j.cost || run.jokers.length >= MAX_JOKERS,
           onBuy: () => {
             audio.unlock();
@@ -692,10 +772,19 @@ export function bootGoldhand() {
 
     animating = true;
     els.playBtn.disabled = true;
+    els.playBtn.classList.remove('is-clear');
     els.discardBtn.disabled = true;
     els.hintBtn.disabled = true;
     els.stageHint.hidden = true;
     els.totalBurst.hidden = true;
+    els.totalBurst.classList.remove('is-oneshot');
+    if (els.previewPill) {
+      els.pvPlaceholder.hidden = false;
+      els.pvPlaceholder.textContent = '奇印连锁结算中…';
+      els.pvCalc.hidden = true;
+      els.pvClear.hidden = true;
+      els.previewPill.classList.remove('is-active', 'is-clear');
+    }
 
     // Render played cards into center stage
     const scoringSet = new Set(outcome.scoreRes.scoringIds);
@@ -725,7 +814,7 @@ export function bootGoldhand() {
 
     const bumpFormula = (chips, mult, isC, isM) => {
       els.eqChips.textContent = String(chips);
-      els.eqMult.textContent = Number.isInteger(mult) ? String(mult) : mult.toFixed(1);
+      els.eqMult.textContent = formatMult(mult);
       if (isC) {
         els.eqChips.classList.add('is-bump');
         setTimeout(() => els.eqChips.classList.remove('is-bump'), 120);
@@ -754,6 +843,14 @@ export function bootGoldhand() {
           const variant = step.xMult > 1 ? 'is-xmult' : step.addMult > 0 ? 'is-mult' : 'is-chips';
           attachPopTag(el, step.label, variant);
           setTimeout(() => el.classList.remove('is-pop'), Math.max(90, stepDelay));
+        }
+        if (step.kind === 'retrigger' && step.jokerUid) {
+          const jEl = els.jokerTray.querySelector(`[data-joker-uid="${step.jokerUid}"]`);
+          if (jEl) {
+            jEl.classList.add('is-pop');
+            attachPopTag(jEl, step.label, 'is-xmult');
+            setTimeout(() => jEl.classList.remove('is-pop'), 220);
+          }
         }
         bumpFormula(step.chips, step.mult, Boolean(step.addChips), Boolean(step.addMult || step.xMult > 1));
         audio.playScoreStep(chimeIdx++, {
@@ -788,6 +885,14 @@ export function bootGoldhand() {
           attachPopTag(jEl, step.label, variant);
           setTimeout(() => jEl.classList.remove('is-pop'), 220);
         }
+        if (step.held && step.cardId) {
+          const hEl = heldMap.get(step.cardId);
+          if (hEl) {
+            hEl.classList.add('is-pop');
+            attachPopTag(hEl, step.label, 'is-xmult');
+            setTimeout(() => hEl.classList.remove('is-pop'), 220);
+          }
+        }
         bumpFormula(step.chips, step.mult, Boolean(step.addChips), Boolean(step.addMult || step.xMult > 1));
         audio.playScoreStep(chimeIdx++, {
           isMult: Boolean(step.addMult),
@@ -795,23 +900,31 @@ export function bootGoldhand() {
         });
         await wait(Math.max(70, stepDelay - Math.min(45, chimeIdx * 4)));
       } else if (step.kind === 'total') {
-        els.totalBurst.textContent = `+${step.total.toLocaleString()}`;
+        const isOneShot = Boolean(outcome.blindCleared && outcome.reward?.oneShot);
+        els.totalBurst.textContent = isOneShot
+          ? `一击清台! +${step.total.toLocaleString()}`
+          : `+${step.total.toLocaleString()}`;
+        els.totalBurst.classList.toggle('is-oneshot', isOneShot);
         els.totalBurst.hidden = false;
         els.roundScore.textContent = run.roundScore.toLocaleString();
         const pct = Math.min(100, Math.round((run.roundScore / Math.max(1, run.targetScore)) * 100));
         els.progressFill.style.width = `${pct}%`;
-        if (outcome.blindCleared || step.total >= run.targetScore * 0.7) {
+        if (isOneShot) {
+          fx.burst(76, 0.38);
+          setTimeout(() => fx.burst(38, 0.48), 160);
+        } else if (outcome.blindCleared || step.total >= run.targetScore * 0.7) {
           fx.burst(outcome.blindCleared ? 54 : 26, 0.42);
         }
         if (outcome.blindCleared) audio.playBlindClear();
         else if (outcome.gameOver) audio.playGameOver();
         else audio.playCoin();
-        await wait(reduceMotion ? 160 : 580);
+        await wait(reduceMotion ? 160 : isOneShot ? 740 : 580);
       }
     }
 
     els.playedRow.replaceChildren();
     els.totalBurst.hidden = true;
+    els.totalBurst.classList.remove('is-oneshot');
     els.stageHint.hidden = false;
     animating = false;
 
@@ -906,6 +1019,7 @@ export function bootGoldhand() {
       audio.playCardTick(true);
       renderJokerTray();
       renderInspector();
+      if (run.state === 'playing') renderFormulaPreview();
     }
   });
   els.jiRight.addEventListener('click', () => {
@@ -913,6 +1027,7 @@ export function bootGoldhand() {
       audio.playCardTick(true);
       renderJokerTray();
       renderInspector();
+      if (run.state === 'playing') renderFormulaPreview();
     }
   });
   els.jiSell.addEventListener('click', () => {

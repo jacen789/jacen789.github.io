@@ -9,6 +9,11 @@ export const PERFECT_CLEAR_BONUS = 600;
 export const MAX_TOOL_CHARGES = 2;
 export const ROTATE_CHARGE_LINES = 3;
 export const HAMMER_CHARGE_LINES = 5;
+export const UNDO_CHARGE_LINES = 6;
+export const MAX_UNDO_CHARGES = 2;
+export const INITIAL_UNDO_CHARGES = 1;
+export const FEVER_THRESHOLD = 3;
+export const FEVER_MULTIPLIER = 2;
 
 export const COLORS = ['amber', 'ice', 'jade', 'coral'];
 
@@ -118,12 +123,17 @@ export function hashSeed(input) {
 export function createRng(seed) {
   let state = (typeof seed === 'number' ? seed : hashSeed(seed)) >>> 0;
   if (state === 0) state = 0x9e3779b9;
-  return () => {
+  const next = () => {
     state = (state + 0x6d2b79f5) >>> 0;
     let t = Math.imul(state ^ (state >>> 15), 1 | state);
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+  next.getState = () => state;
+  next.setState = (nextState) => {
+    state = (nextState >>> 0) || 0x9e3779b9;
+  };
+  return next;
 }
 
 export function normalizeCells(cells) {
@@ -214,8 +224,13 @@ export class CoreStackGame {
     this.bestCombo = 0;
     this.perfectClears = 0;
     this.crossBlasts = 0;
+    this.feverStreak = 0;
+    this.feverActive = false;
     this.tools = { rotate: 1, hammer: 1 };
     this.toolProgress = { rotate: 0, hammer: 0 };
+    this.undoCharges = INITIAL_UNDO_CHARGES;
+    this.undoProgress = 0;
+    this._undoSnapshot = null;
     this.state = 'playing';
     this.rescueNeeded = false;
     this.lastMove = null;
@@ -223,6 +238,108 @@ export class CoreStackGame {
     if (!options.skipInitialTray) {
       this.refillTray();
     }
+  }
+
+  _cloneBoard() {
+    return this.board.map((row) => row.map((cell) => (cell ? { ...cell } : null)));
+  }
+
+  _cloneTray() {
+    return this.tray.map((piece) => (
+      piece
+        ? {
+            ...piece,
+            cells: piece.cells.map(([r, c]) => [r, c]),
+          }
+        : null
+    ));
+  }
+
+  _captureUndoSnapshot() {
+    this._undoSnapshot = {
+      board: this._cloneBoard(),
+      tray: this._cloneTray(),
+      score: this.score,
+      linesCleared: this.linesCleared,
+      placements: this.placements,
+      streak: this.streak,
+      placementsSinceClear: this.placementsSinceClear,
+      bestCombo: this.bestCombo,
+      perfectClears: this.perfectClears,
+      crossBlasts: this.crossBlasts,
+      feverStreak: this.feverStreak,
+      feverActive: this.feverActive,
+      tools: { ...this.tools },
+      toolProgress: { ...this.toolProgress },
+      undoCharges: this.undoCharges,
+      undoProgress: this.undoProgress,
+      state: this.state,
+      rescueNeeded: this.rescueNeeded,
+      nextUid: this._nextUid,
+      rngState: typeof this._rng?.getState === 'function' ? this._rng.getState() : null,
+    };
+  }
+
+  canUndo() {
+    return Boolean(this._undoSnapshot && this.undoCharges > 0);
+  }
+
+  /**
+   * 一步撤回：恢复上一次落块 / 旋转炉 / 熔毁锤之前的完整棋盘、托盘、分数、连消、狂热与工具状态
+   */
+  undo() {
+    if (!this._undoSnapshot) {
+      return { ok: false, reason: 'no_snapshot' };
+    }
+    if (this.undoCharges <= 0) {
+      return { ok: false, reason: 'no_charges' };
+    }
+
+    const snap = this._undoSnapshot;
+    const nextUndoCharges = Math.max(0, Math.min(this.undoCharges, snap.undoCharges) - 1);
+
+    this.board = snap.board.map((row) => row.map((cell) => (cell ? { ...cell } : null)));
+    this.tray = snap.tray.map((piece) => (
+      piece
+        ? {
+            ...piece,
+            cells: piece.cells.map(([r, c]) => [r, c]),
+          }
+        : null
+    ));
+    this.score = snap.score;
+    this.linesCleared = snap.linesCleared;
+    this.placements = snap.placements;
+    this.streak = snap.streak;
+    this.placementsSinceClear = snap.placementsSinceClear;
+    this.bestCombo = snap.bestCombo;
+    this.perfectClears = snap.perfectClears;
+    this.crossBlasts = snap.crossBlasts;
+    this.feverStreak = snap.feverStreak;
+    this.feverActive = snap.feverActive;
+    this.tools = { ...snap.tools };
+    this.toolProgress = { ...snap.toolProgress };
+    this.undoCharges = nextUndoCharges;
+    this.undoProgress = snap.undoProgress;
+    this.state = snap.state;
+    this.rescueNeeded = snap.rescueNeeded;
+    this._nextUid = snap.nextUid;
+    if (snap.rngState !== null && typeof this._rng?.setState === 'function') {
+      this._rng.setState(snap.rngState);
+    }
+
+    this._undoSnapshot = null;
+    this._syncPlayState();
+
+    const result = {
+      ok: true,
+      type: 'undo',
+      remaining: this.undoCharges,
+      state: this.state,
+      rescueNeeded: this.rescueNeeded,
+    };
+    this.lastMove = result;
+    return result;
   }
 
   _rand() {
@@ -333,7 +450,8 @@ export class CoreStackGame {
   }
 
   /**
-   * 智能公平托盘生成：非空棋盘时只要任意形状可放，至少确保 1 块必能落子
+   * 智能公平托盘生成（防死局保底发牌）：当随机出的 3 块都放不下但棋盘仍有任意形状可落子时，
+   * 使用确定性种子随机将 0 号槽替换为可放置的形状，彻底杜绝无解死局发牌
    */
   refillTray() {
     const picked = [];
@@ -359,9 +477,8 @@ export class CoreStackGame {
         return this.canPieceFitAnywhere(temp);
       });
       if (fittingShapes.length > 0) {
-        const slotToReplace = Math.floor(this._rand() * TRAY_SIZE) % TRAY_SIZE;
         const fairShape = this._pickWeightedShape(fittingShapes);
-        picked[slotToReplace] = this._createPiece(fairShape);
+        picked[0] = this._createPiece(fairShape);
       }
     }
 
@@ -469,7 +586,233 @@ export class CoreStackGame {
       }
     }
 
+    if (this.undoCharges < MAX_UNDO_CHARGES) {
+      this.undoProgress += lineCount;
+      while (this.undoProgress >= UNDO_CHARGE_LINES && this.undoCharges < MAX_UNDO_CHARGES) {
+        this.undoProgress -= UNDO_CHARGE_LINES;
+        this.undoCharges++;
+        earned.push('undo');
+      }
+      if (this.undoCharges >= MAX_UNDO_CHARGES) {
+        this.undoProgress = 0;
+      }
+    }
+
     return earned;
+  }
+
+  _evaluateMoveScore(piece, preview) {
+    const placeScore = piece.cells.length * 10;
+    let nextStreak = this.streak;
+    let nextPlacementsSinceClear = this.placementsSinceClear;
+    let nextFeverStreak = this.feverStreak;
+    let nextFeverActive = this.feverActive;
+    let lineScore = 0;
+    let crossBlastBonus = 0;
+    let perfectClearBonus = 0;
+
+    if (preview.lineCount > 0) {
+      if (this.streak > 0 && this.placementsSinceClear < STREAK_WINDOW) {
+        nextStreak = this.streak + 1;
+      } else {
+        nextStreak = 1;
+      }
+      nextPlacementsSinceClear = 0;
+      nextFeverStreak = this.feverStreak + 1;
+      nextFeverActive = nextFeverStreak >= FEVER_THRESHOLD;
+
+      lineScore = lineClearBaseScore(preview.lineCount) * nextStreak;
+      crossBlastBonus = preview.isCrossBlast ? 100 * nextStreak : 0;
+      perfectClearBonus = preview.isPerfectClear ? PERFECT_CLEAR_BONUS : 0;
+    } else {
+      nextFeverStreak = 0;
+      nextFeverActive = false;
+      if (this.streak > 0) {
+        nextPlacementsSinceClear = this.placementsSinceClear + 1;
+        if (nextPlacementsSinceClear >= STREAK_WINDOW) {
+          nextStreak = 0;
+          nextPlacementsSinceClear = 0;
+        }
+      }
+    }
+
+    const feverMultiplier = nextFeverActive ? FEVER_MULTIPLIER : 1;
+    const rawTotal = placeScore + lineScore + crossBlastBonus + perfectClearBonus;
+    const totalPoints = rawTotal * feverMultiplier;
+    const feverBonus = totalPoints - rawTotal;
+
+    return {
+      placeScore,
+      lineScore,
+      crossBlastBonus,
+      perfectClearBonus,
+      nextStreak,
+      nextPlacementsSinceClear,
+      nextFeverStreak,
+      nextFeverActive,
+      feverMultiplier,
+      feverBonus,
+      totalPoints,
+    };
+  }
+
+  /**
+   * 纯函数、确定性最佳落点推荐：综合消除行列/十字爆破、边角贴合度与棋盘开阔度（惩罚孤立空洞）
+   */
+  findBestPlacement() {
+    if (this.state !== 'playing') return null;
+
+    const N = this.size;
+    const occ = new Uint8Array(N * N);
+    let best = null;
+    let bestEval = -Infinity;
+
+    for (let slotIndex = 0; slotIndex < this.tray.length; slotIndex++) {
+      const piece = this.tray[slotIndex];
+      if (!piece) continue;
+
+      const maxRow = N - piece.rows;
+      const maxCol = N - piece.cols;
+      for (let row = 0; row <= maxRow; row++) {
+        for (let col = 0; col <= maxCol; col++) {
+          const preview = this.previewClear(piece, row, col);
+          if (!preview.valid) continue;
+
+          const scoreEval = this._evaluateMoveScore(piece, preview);
+
+          // Build post-placement, post-clear occupancy matrix
+          for (let r = 0; r < N; r++) {
+            const rowOff = r * N;
+            for (let c = 0; c < N; c++) {
+              occ[rowOff + c] = this.board[r][c] !== null ? 1 : 0;
+            }
+          }
+
+          let snugness = 0;
+          for (const [dr, dc] of piece.cells) {
+            const pr = row + dr;
+            const pc = col + dc;
+            occ[pr * N + pc] = 1;
+
+            // Edge/corner hug and adjacency to pre-existing blocks
+            if (pr === 0) snugness += 18;
+            else if (this.board[pr - 1][pc] !== null) snugness += 22;
+            if (pr === N - 1) snugness += 18;
+            else if (this.board[pr + 1][pc] !== null) snugness += 22;
+            if (pc === 0) snugness += 18;
+            else if (this.board[pr][pc - 1] !== null) snugness += 22;
+            if (pc === N - 1) snugness += 18;
+            else if (this.board[pr][pc + 1] !== null) snugness += 22;
+          }
+
+          for (const r of preview.rows) {
+            const rowOff = r * N;
+            for (let c = 0; c < N; c++) occ[rowOff + c] = 0;
+          }
+          for (const c of preview.cols) {
+            for (let r = 0; r < N; r++) occ[r * N + c] = 0;
+          }
+
+          // Evaluate board openness, isolated holes, fragmentation transitions, and near-complete lines
+          let isolatedHoles = 0;
+          let tightPockets = 0;
+          let transitions = 0;
+          let nearLinesBonus = 0;
+
+          for (let r = 0; r < N; r++) {
+            let rowFilled = 0;
+            let prev = 1;
+            const rowOff = r * N;
+            for (let c = 0; c < N; c++) {
+              const v = occ[rowOff + c];
+              if (v !== prev) transitions++;
+              prev = v;
+              if (v === 1) {
+                rowFilled++;
+              } else {
+                const blocked =
+                  (r === 0 || occ[(r - 1) * N + c] === 1 ? 1 : 0) +
+                  (r === N - 1 || occ[(r + 1) * N + c] === 1 ? 1 : 0) +
+                  (c === 0 || occ[rowOff + c - 1] === 1 ? 1 : 0) +
+                  (c === N - 1 || occ[rowOff + c + 1] === 1 ? 1 : 0);
+                if (blocked === 4) isolatedHoles++;
+                else if (blocked === 3) tightPockets++;
+              }
+            }
+            if (prev === 0) transitions++;
+            if (rowFilled === 7) nearLinesBonus += 30;
+            else if (rowFilled === 6) nearLinesBonus += 12;
+          }
+
+          for (let c = 0; c < N; c++) {
+            let colFilled = 0;
+            let prev = 1;
+            for (let r = 0; r < N; r++) {
+              const v = occ[r * N + c];
+              if (v !== prev) transitions++;
+              prev = v;
+              if (v === 1) colFilled++;
+            }
+            if (prev === 0) transitions++;
+            if (colFilled === 7) nearLinesBonus += 30;
+            else if (colFilled === 6) nearLinesBonus += 12;
+          }
+
+          // Count open 3x3 pockets so board stays friendly for large blocks
+          let open3x3 = 0;
+          for (let r = 0; r <= N - 3; r++) {
+            for (let c = 0; c <= N - 3; c++) {
+              const r0 = r * N + c;
+              const r1 = r0 + N;
+              const r2 = r1 + N;
+              if (
+                (occ[r0] | occ[r0 + 1] | occ[r0 + 2] |
+                  occ[r1] | occ[r1 + 1] | occ[r1 + 2] |
+                  occ[r2] | occ[r2 + 1] | occ[r2 + 2]) === 0
+              ) {
+                open3x3++;
+              }
+            }
+          }
+
+          let evalScore = 0;
+          if (preview.isPerfectClear) evalScore += 100000;
+          if (preview.lineCount > 0) {
+            evalScore += preview.lineCount * 1400;
+            if (preview.lineCount > 1) {
+              evalScore += preview.lineCount * preview.lineCount * 400;
+            }
+            if (preview.isCrossBlast) evalScore += 950;
+            evalScore += scoreEval.totalPoints * 0.5;
+          }
+          evalScore += snugness;
+          evalScore += nearLinesBonus;
+          evalScore += open3x3 * 18;
+          evalScore += piece.cells.length * 4;
+          evalScore -= isolatedHoles * 150;
+          evalScore -= tightPockets * 30;
+          evalScore -= transitions * 9;
+
+          if (
+            !best ||
+            evalScore > bestEval ||
+            (evalScore === bestEval && scoreEval.totalPoints > best.scoreGain)
+          ) {
+            bestEval = evalScore;
+            best = {
+              slotIndex,
+              row,
+              col,
+              clearRows: [...preview.rows],
+              clearCols: [...preview.cols],
+              scoreGain: scoreEval.totalPoints,
+            };
+          }
+        }
+      }
+    }
+
+    return best;
   }
 
   placePiece(trayIndex, row, col) {
@@ -485,6 +828,10 @@ export class CoreStackGame {
       return { ok: false, reason: 'invalid_placement' };
     }
 
+    this._captureUndoSnapshot();
+    const wasFever = this.feverActive;
+    const scoreEval = this._evaluateMoveScore(piece, preview);
+
     const placedCells = [];
     for (const [dr, dc] of piece.cells) {
       const r = row + dr;
@@ -496,11 +843,7 @@ export class CoreStackGame {
     this.tray[trayIndex] = null;
     this.placements++;
 
-    const placeScore = piece.cells.length * 10;
     const clearedBlocks = [];
-    let lineScore = 0;
-    let crossBlastBonus = 0;
-    let perfectClearBonus = 0;
     let earnedTools = [];
 
     if (preview.lineCount > 0) {
@@ -510,32 +853,27 @@ export class CoreStackGame {
         this.board[r][c] = null;
       }
 
-      if (this.streak > 0 && this.placementsSinceClear < STREAK_WINDOW) {
-        this.streak += 1;
-      } else {
-        this.streak = 1;
-      }
-      this.placementsSinceClear = 0;
+      this.streak = scoreEval.nextStreak;
+      this.placementsSinceClear = scoreEval.nextPlacementsSinceClear;
       if (this.streak > this.bestCombo) this.bestCombo = this.streak;
+
+      this.feverStreak = scoreEval.nextFeverStreak;
+      this.feverActive = scoreEval.nextFeverActive;
 
       this.linesCleared += preview.lineCount;
       if (preview.isCrossBlast) this.crossBlasts += 1;
       if (preview.isPerfectClear) this.perfectClears += 1;
 
-      lineScore = lineClearBaseScore(preview.lineCount) * this.streak;
-      crossBlastBonus = preview.isCrossBlast ? 100 * this.streak : 0;
-      perfectClearBonus = preview.isPerfectClear ? PERFECT_CLEAR_BONUS : 0;
       earnedTools = this._chargeTools(preview.lineCount);
-    } else if (this.streak > 0) {
-      this.placementsSinceClear += 1;
-      if (this.placementsSinceClear >= STREAK_WINDOW) {
-        this.streak = 0;
-        this.placementsSinceClear = 0;
-      }
+    } else {
+      this.streak = scoreEval.nextStreak;
+      this.placementsSinceClear = scoreEval.nextPlacementsSinceClear;
+      this.feverStreak = scoreEval.nextFeverStreak;
+      this.feverActive = scoreEval.nextFeverActive;
     }
 
-    const totalPoints = placeScore + lineScore + crossBlastBonus + perfectClearBonus;
-    this.score += totalPoints;
+    const feverJustActivated = !wasFever && this.feverActive;
+    this.score += scoreEval.totalPoints;
 
     let refilled = false;
     if (this.tray.every((p) => p === null)) {
@@ -560,11 +898,16 @@ export class CoreStackGame {
       isPerfectClear: preview.isPerfectClear,
       clearedBlocks,
       streak: this.streak,
-      placeScore,
-      lineScore,
-      crossBlastBonus,
-      perfectClearBonus,
-      totalPoints,
+      feverStreak: this.feverStreak,
+      feverActive: this.feverActive,
+      feverJustActivated,
+      feverMultiplier: scoreEval.feverMultiplier,
+      feverBonus: scoreEval.feverBonus,
+      placeScore: scoreEval.placeScore,
+      lineScore: scoreEval.lineScore,
+      crossBlastBonus: scoreEval.crossBlastBonus,
+      perfectClearBonus: scoreEval.perfectClearBonus,
+      totalPoints: scoreEval.totalPoints,
       earnedTools,
       refilled,
       state: this.state,
@@ -588,6 +931,8 @@ export class CoreStackGame {
     if (isRotationallySymmetric(piece.cells)) {
       return { ok: false, reason: 'symmetric' };
     }
+
+    this._captureUndoSnapshot();
 
     const rotatedCells = rotateCellsCW(piece.cells);
     const { rows, cols } = getCellsBounds(rotatedCells);
@@ -631,19 +976,26 @@ export class CoreStackGame {
       return { ok: false, reason: 'out_of_bounds' };
     }
 
-    const shatteredBlocks = [];
+    const targetCoords = [];
     for (let r = Math.max(0, centerRow - 1); r <= Math.min(this.size - 1, centerRow + 1); r++) {
       for (let c = Math.max(0, centerCol - 1); c <= Math.min(this.size - 1, centerCol + 1); c++) {
-        const cell = this.board[r][c];
-        if (cell !== null) {
-          shatteredBlocks.push({ r, c, color: cell.color });
-          this.board[r][c] = null;
+        if (this.board[r][c] !== null) {
+          targetCoords.push([r, c]);
         }
       }
     }
 
-    if (shatteredBlocks.length === 0) {
+    if (targetCoords.length === 0) {
       return { ok: false, reason: 'empty_target' };
+    }
+
+    this._captureUndoSnapshot();
+
+    const shatteredBlocks = [];
+    for (const [r, c] of targetCoords) {
+      const cell = this.board[r][c];
+      shatteredBlocks.push({ r, c, color: cell.color });
+      this.board[r][c] = null;
     }
 
     this.tools.hammer -= 1;
@@ -669,5 +1021,6 @@ export class CoreStackGame {
   giveUp() {
     this.state = 'gameover';
     this.rescueNeeded = false;
+    this._undoSnapshot = null;
   }
 }

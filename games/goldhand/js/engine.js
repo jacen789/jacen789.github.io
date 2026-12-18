@@ -93,6 +93,9 @@ export class GoldhandRun {
     this.ante = 1;
     this.blindIndex = 0; // 0: small, 1: big, 2: boss
     this.roundNumber = 1;
+    this.blindsCleared = 0;
+    this.freeRerolls = 1;
+    this.handsPlayedInBlind = 0;
     this.endless = false;
     this.targetScore = 300;
     this.roundScore = 0;
@@ -135,6 +138,9 @@ export class GoldhandRun {
     this.ante = 1;
     this.blindIndex = 0;
     this.roundNumber = 1;
+    this.blindsCleared = 0;
+    this.freeRerolls = 1;
+    this.handsPlayedInBlind = 0;
     this.endless = false;
     this.roundScore = 0;
     this.bestHandScore = 0;
@@ -197,6 +203,7 @@ export class GoldhandRun {
   _startBlind() {
     this.state = 'playing';
     this.roundScore = 0;
+    this.handsPlayedInBlind = 0;
     this.selectedIds = [];
     this.pendingGlyph = null;
     this.lastReward = null;
@@ -249,9 +256,53 @@ export class GoldhandRun {
     if (this.state !== 'playing' || this.hand.length === 0) return [];
     const visible = this.hand.filter((c) => !c.faceDown);
     const pool = visible.length >= 5 || !this.boss?.exactFive ? (visible.length ? visible : this.hand) : this.hand;
-    const ids = suggestBestPlay(pool, this.handLevels, { exactFive: Boolean(this.boss?.exactFive) });
-    this.selectedIds = ids;
-    return ids;
+
+    const useFullEval = this.jokers.length > 0 || this.hand.some((c) => c.enhance === 'steel') || Boolean(this.boss?.debuffSuit);
+    if (!useFullEval) {
+      const ids = suggestBestPlay(pool, this.handLevels, { exactFive: Boolean(this.boss?.exactFive) });
+      this.selectedIds = ids;
+      return ids;
+    }
+
+    const n = pool.length;
+    const maxPick = Math.min(5, n);
+    const minPick = this.boss?.exactFive && n >= 5 ? 5 : 1;
+    const handsLeftAfterPlay = Math.max(0, this.handsLeft - 1);
+    let bestScore = -1;
+    let bestIds = [pool[0].id];
+    const chosen = [];
+
+    const dfs = (start) => {
+      if (chosen.length >= minPick && chosen.length <= maxPick) {
+        const chosenSet = new Set(chosen.map((c) => c.id));
+        const heldCards = this.hand.filter((c) => !chosenSet.has(c.id));
+        const sim = resolveHandScore({
+          playedCards: chosen,
+          heldCards,
+          jokers: this.jokers,
+          handLevels: this.handLevels,
+          handsLeftAfterPlay,
+          discardsLeft: this.discardsLeft,
+          gold: this.gold,
+          blindsCleared: this.blindsCleared,
+          boss: this.boss,
+          preview: true,
+        });
+        if (sim.total > bestScore || (sim.total === bestScore && chosen.length < bestIds.length)) {
+          bestScore = sim.total;
+          bestIds = chosen.map((c) => c.id);
+        }
+      }
+      if (chosen.length === maxPick) return;
+      for (let i = start; i < n; i++) {
+        chosen.push(pool[i]);
+        dfs(i + 1);
+        chosen.pop();
+      }
+    };
+    dfs(0);
+    this.selectedIds = bestIds;
+    return bestIds;
   }
 
   getSelectedCards() {
@@ -271,6 +322,10 @@ export class GoldhandRun {
         level: 1,
         chips: 0,
         mult: 0,
+        estimatedChips: 0,
+        estimatedMult: 0,
+        estimatedTotal: 0,
+        willClearBlind: false,
         scoringIds: [],
       };
     }
@@ -283,11 +338,29 @@ export class GoldhandRun {
         level: 1,
         chips: 0,
         mult: 0,
+        estimatedChips: 0,
+        estimatedMult: 0,
+        estimatedTotal: 0,
+        willClearBlind: false,
         scoringIds: [],
       };
     }
     const ev = evaluateHand(cards);
     const stats = getHandStats(ev.id, this.handLevels[ev.id] || 1);
+    const playedSet = new Set(cards.map((c) => c.id));
+    const heldCards = this.hand.filter((c) => !playedSet.has(c.id));
+    const sim = resolveHandScore({
+      playedCards: cards,
+      heldCards,
+      jokers: this.jokers,
+      handLevels: this.handLevels,
+      handsLeftAfterPlay: Math.max(0, this.handsLeft - 1),
+      discardsLeft: this.discardsLeft,
+      gold: this.gold,
+      blindsCleared: this.blindsCleared,
+      boss: this.boss,
+      preview: true,
+    });
     return {
       valid: true,
       reason: '',
@@ -296,6 +369,10 @@ export class GoldhandRun {
       level: stats.level,
       chips: stats.chips,
       mult: stats.mult,
+      estimatedChips: sim.chips,
+      estimatedMult: sim.mult,
+      estimatedTotal: sim.total,
+      willClearBlind: this.roundScore + sim.total >= this.targetScore,
       scoringIds: ev.scoringIds,
     };
   }
@@ -330,6 +407,7 @@ export class GoldhandRun {
     const heldCards = this.hand.filter((c) => !playedSet.has(c.id));
 
     this.handsLeft -= 1;
+    this.handsPlayedInBlind += 1;
     const scoreRes = resolveHandScore({
       playedCards,
       heldCards,
@@ -338,6 +416,7 @@ export class GoldhandRun {
       handsLeftAfterPlay: this.handsLeft,
       discardsLeft: this.discardsLeft,
       gold: this.gold,
+      blindsCleared: this.blindsCleared,
       boss: this.boss,
       rng: () => this.rng.next(),
     });
@@ -363,17 +442,26 @@ export class GoldhandRun {
 
     if (this.roundScore >= this.targetScore) {
       blindCleared = true;
+      this.blindsCleared += 1;
+      if (this.blindIndex === 2) {
+        // Replenish 1 free shop reroll for each new Ante after defeating a Boss Blind
+        this.freeRerolls = 1;
+      }
       const basePayout = this.blindIndex === 0 ? 4 : this.blindIndex === 1 ? 5 : 6 + (this.boss?.bonusGold || 0);
       const handsBonus = this.handsLeft;
       const interest = Math.min(5, Math.floor(this.gold / 5));
       const goldHeldCount = heldCards.filter((c) => c.enhance === 'gold').length;
       const goldCardBonus = goldHeldCount * 2;
-      const totalGold = basePayout + handsBonus + interest + goldCardBonus;
+      const oneShot = this.handsPlayedInBlind === 1;
+      const oneShotBonus = oneShot ? 2 : 0;
+      const totalGold = basePayout + handsBonus + interest + goldCardBonus + oneShotBonus;
       reward = {
         basePayout,
         handsBonus,
         interest,
         goldCardBonus,
+        oneShot,
+        oneShotBonus,
         totalGold,
       };
       this.gold += totalGold;
@@ -420,7 +508,7 @@ export class GoldhandRun {
     const ownedIds = new Set(this.jokers.map((j) => j.id));
     const pickJoker = (excludeIds) => {
       const r = this.rng.next();
-      const targetRarity = r < 0.58 ? 'common' : r < 0.86 ? 'uncommon' : 'rare';
+      const targetRarity = r < 0.52 ? 'common' : r < 0.82 ? 'uncommon' : 'rare';
       let pool = JOKERS.filter((j) => j.rarity === targetRarity && !ownedIds.has(j.id) && !excludeIds.has(j.id));
       if (pool.length === 0) {
         pool = JOKERS.filter((j) => !ownedIds.has(j.id) && !excludeIds.has(j.id));
@@ -459,11 +547,20 @@ export class GoldhandRun {
     this.shop.glyphs = glyphs;
   }
 
+  getRerollCost() {
+    return this.freeRerolls > 0 ? 0 : this.shop.rerollCost;
+  }
+
   rerollShop() {
     if (this.state !== 'shop' || this.pendingGlyph) return false;
-    if (this.gold < this.shop.rerollCost) return false;
-    this.gold -= this.shop.rerollCost;
-    this.shop.rerollCost += 1;
+    const cost = this.getRerollCost();
+    if (this.gold < cost) return false;
+    if (this.freeRerolls > 0) {
+      this.freeRerolls -= 1;
+    } else {
+      this.gold -= cost;
+      this.shop.rerollCost += 1;
+    }
     this._rollShopStock();
     return true;
   }

@@ -10,9 +10,13 @@ import {
   FLOOR_Y,
   H,
   INITIAL_SHAKE_CHARGES,
+  INITIAL_VAPORIZE_CHARGES,
+  MAX_VAPORIZE_CHARGES,
   PlanetMergeGame,
   SPAWN_MAX_TIER,
   TIERS,
+  VAPORIZE_CHARGE_MIN_TIER,
+  VAPORIZE_MAX_TIER,
   W,
   WALL_LEFT,
   WALL_RIGHT,
@@ -226,6 +230,123 @@ test('Daily seed mode is deterministic per day and only spawns tiers 0..4', () =
   assert.deepEqual(seqA, seqB);
 });
 
+test('vaporizeSmall() enforces empty-target guard, clears only Tier 0-1, preserves Tier 2+, consumes & recharges on Tier 5+ merges', () => {
+  const g = new PlanetMergeGame().start({ seed: 303 });
+  g.drainEvents();
+  assert.equal(g.vaporizeCharges, INITIAL_VAPORIZE_CHARGES);
+  assert.equal(VAPORIZE_MAX_TIER, 1);
+  assert.equal(VAPORIZE_CHARGE_MIN_TIER, 5);
+
+  // Empty jar guard: refuses without wasting charge
+  assert.equal(g.vaporizeSmall(), false);
+  assert.equal(g.vaporizeCharges, 1);
+
+  // Only Tier 2+ planets guard: refuses without wasting charge
+  g.planets.push(
+    g._createPlanet(2, 120, FLOOR_Y - TIERS[2].r, 0, 0, { spawnImmunity: 0 }),
+    g._createPlanet(4, 260, FLOOR_Y - TIERS[4].r, 0, 0, { spawnImmunity: 0 }),
+  );
+  assert.equal(g.hasSmallPlanets(), false);
+  assert.equal(g.vaporizeSmall(), false, 'Empty-target guard must not fire when only Tier 2+ planets exist');
+  assert.equal(g.vaporizeCharges, 1);
+
+  // Add Tier 0 and Tier 1 clutter alongside Tier 2+ planets
+  const t0a = g._createPlanet(0, 70, FLOOR_Y - TIERS[0].r, 0, 0, { spawnImmunity: 0 });
+  const t0b = g._createPlanet(0, 180, FLOOR_Y - TIERS[0].r, 0, 0, { spawnImmunity: 0 });
+  const t1 = g._createPlanet(1, 340, FLOOR_Y - TIERS[1].r, 0, 0, { spawnImmunity: 0 });
+  g.planets.push(t0a, t0b, t1);
+  assert.equal(g.hasSmallPlanets(), true);
+
+  const scoreBefore = g.score;
+  const res = g.vaporizeSmall();
+  assert.ok(res && res.ok, 'vaporizeSmall should succeed when Tier 0-1 clutter is present');
+  assert.equal(res.count, 3);
+  assert.equal(res.points, 5 + 5 + 10);
+  assert.equal(g.score, scoreBefore + res.points);
+  assert.equal(g.vaporizeCharges, 0, 'vaporizeSmall must consume 1 charge');
+  assert.equal(g.planets.length, 2, 'only Tier 2+ planets should remain');
+  assert.deepEqual(g.planets.map((p) => p.tier).sort(), [2, 4]);
+
+  const vapEv = g.drainEvents().find((e) => e.type === 'vaporize');
+  assert.ok(vapEv, 'vaporize VFX event must be emitted');
+  assert.equal(vapEv.count, 3);
+  assert.equal(vapEv.points, 20);
+  assert.equal(vapEv.cleared.length, 3);
+
+  // Cannot fire with 0 charges even if new Tier 0 clutter is present
+  g.planets.push(g._createPlanet(0, 200, FLOOR_Y - TIERS[0].r, 0, 0, { spawnImmunity: 0 }));
+  assert.equal(g.vaporizeSmall(), false, 'must refuse when vaporizeCharges === 0');
+
+  // Tier 3 + Tier 3 -> Tier 4 does NOT grant a vaporize charge
+  g.planets = [
+    g._createPlanet(3, W * 0.5 - 24, FLOOR_Y - TIERS[3].r, 25, 0, { spawnImmunity: 0 }),
+    g._createPlanet(3, W * 0.5 + 24, FLOOR_Y - TIERS[3].r, -25, 0, { spawnImmunity: 0 }),
+  ];
+  stepSeconds(g, 0.8);
+  assert.equal(g.vaporizeCharges, 0, 'Tier 4 merge must not grant vaporize charge');
+
+  // Tier 4 + Tier 4 -> Tier 5 (金环星 Saturn) grants +1 vaporize charge!
+  g.planets = [
+    g._createPlanet(4, W * 0.5 - 30, FLOOR_Y - TIERS[4].r, 25, 0, { spawnImmunity: 0 }),
+    g._createPlanet(4, W * 0.5 + 30, FLOOR_Y - TIERS[4].r, -25, 0, { spawnImmunity: 0 }),
+  ];
+  const t5Events = stepSeconds(g, 0.8);
+  const t5Merge = t5Events.find((e) => e.type === 'merge' && e.tier === 5);
+  assert.ok(t5Merge, 'Two Tier 4 planets must fuse into Tier 5 (金环星)');
+  assert.equal(t5Merge.earnedVaporize, true);
+  assert.equal(g.vaporizeCharges, 1, 'Creating Tier 5+ must grant +1 vaporize charge');
+  assert.ok(t5Events.some((e) => e.type === 'vaporize_charge'));
+
+  // Tier 5 + Tier 5 -> Tier 6 grants another +1 up to MAX_VAPORIZE_CHARGES (2), then caps at 2
+  g.planets = [
+    g._createPlanet(5, W * 0.5 - 35, FLOOR_Y - TIERS[5].r, 25, 0, { spawnImmunity: 0 }),
+    g._createPlanet(5, W * 0.5 + 35, FLOOR_Y - TIERS[5].r, -25, 0, { spawnImmunity: 0 }),
+  ];
+  stepSeconds(g, 0.8);
+  assert.equal(g.vaporizeCharges, MAX_VAPORIZE_CHARGES);
+
+  g.planets = [
+    g._createPlanet(6, W * 0.5 - 40, FLOOR_Y - TIERS[6].r, 25, 0, { spawnImmunity: 0 }),
+    g._createPlanet(6, W * 0.5 + 40, FLOOR_Y - TIERS[6].r, -25, 0, { spawnImmunity: 0 }),
+  ];
+  stepSeconds(g, 0.8);
+  assert.equal(g.vaporizeCharges, MAX_VAPORIZE_CHARGES, 'vaporizeCharges must cap at MAX_VAPORIZE_CHARGES (2)');
+});
+
+test('predictDropY() accurately computes floor landing, direct-top contact, oblique tangent contact, and highest stack obstacle', () => {
+  const g = new PlanetMergeGame().start({ seed: 404 });
+  g.currentTier = 2; // r = 29
+  const curR = TIERS[2].r;
+  g.setAimX(W * 0.5);
+
+  // Empty vessel -> lands directly on floor
+  assert.equal(g.predictDropY(), FLOOR_Y - curR);
+
+  // Direct hit on top of a settled Tier 3 planet at center
+  const base = g._createPlanet(3, W * 0.5, FLOOR_Y - TIERS[3].r, 0, 0, { spawnImmunity: 0 });
+  g.planets.push(base);
+  const directExpected = base.y - (curR + base.r);
+  assert.ok(Math.abs(g.predictDropY() - directExpected) < 1e-6, 'direct centered drop must rest tangent on planet top');
+
+  // Oblique offset within sumR -> exact Pythagorean circle-tangent height
+  const dx = 30;
+  g.setAimX(W * 0.5 + dx);
+  const sumR = curR + base.r;
+  const obliqueExpected = base.y - Math.sqrt(sumR * sumR - dx * dx);
+  assert.ok(Math.abs(g.predictDropY() - obliqueExpected) < 1e-6, 'offset drop must compute exact tangent Y');
+
+  // Far away horizontally (|dx| >= sumR) -> misses planet and predicts floor
+  g.setAimX(WALL_LEFT + curR + 2);
+  assert.equal(g.predictDropY(), FLOOR_Y - curR);
+
+  // Multiple stacked obstacles -> returns the highest (smallest Y) contact point
+  g.setAimX(W * 0.5);
+  const higher = g._createPlanet(1, W * 0.5, base.y - base.r - TIERS[1].r - 40, 0, 0, { spawnImmunity: 0 });
+  g.planets.push(higher);
+  const higherExpected = higher.y - (curR + higher.r);
+  assert.ok(Math.abs(g.predictDropY() - higherExpected) < 1e-6, 'must pick the highest valid obstacle along aimX');
+});
+
 test('Module imports, storage key, SW precache, and Orbital Titanium hygiene checks pass', () => {
   assert.equal(STORAGE_KEY, 'planet_merge_v1');
   const rec = loadRecords();
@@ -235,6 +356,7 @@ test('Module imports, storage key, SW precache, and Orbital Titanium hygiene che
   audio.setMuted(true);
   audio.playDrop(0);
   audio.playMerge(2, 2);
+  audio.playVaporize(3);
   audio.dispose();
 
   const bannedPurple = ['#667eea', '#764ba2', '#a855f7', '#c084fc', '#e879f9', '#818cf8', '#7c3aed', '#6366f1'];
@@ -263,11 +385,15 @@ test('Module imports, storage key, SW precache, and Orbital Titanium hygiene che
 
   const swText = fs.readFileSync(path.join(GAME_ROOT, 'sw.js'), 'utf8');
   assert.ok(swText.includes("CACHE_PREFIX = 'planet-merge-'"));
+  assert.ok(swText.includes('v2'), 'sw.js cache version should be bumped to v2');
   assert.ok(swText.includes("'./cover.webp'"));
   assert.equal(swText.includes('caches.match('), false, 'sw.js must use scoped cache.match(), never unscoped caches.match()');
 
   const htmlText = fs.readFileSync(path.join(GAME_ROOT, 'index.html'), 'utf8');
   assert.ok(htmlText.includes('href="../../index.html"'));
+  assert.ok(htmlText.includes('./css/planet-merge.css?v=2'));
+  assert.ok(htmlText.includes('./js/app.js?v=2'));
+  assert.ok(htmlText.includes('id="pm-vaporize-btn"'));
   assert.equal(/maximum-scale|user-scalable\s*=\s*no/i.test(htmlText), false, 'viewport must not block user zoom');
   assert.ok(fs.existsSync(path.join(GAME_ROOT, 'cover.webp')), 'cover.webp must remain intact');
 });

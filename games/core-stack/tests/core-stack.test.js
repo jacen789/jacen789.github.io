@@ -1,14 +1,22 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import {
   BOARD_SIZE,
+  FEVER_MULTIPLIER,
+  FEVER_THRESHOLD,
   HAMMER_CHARGE_LINES,
+  INITIAL_UNDO_CHARGES,
   MAX_TOOL_CHARGES,
+  MAX_UNDO_CHARGES,
   PERFECT_CLEAR_BONUS,
   ROTATE_CHARGE_LINES,
   SHAPES,
   SHAPE_MAP,
+  UNDO_CHARGE_LINES,
   CoreStackGame,
   getDailyKey,
   makePieceFromShape,
@@ -23,6 +31,10 @@ import {
   loadProgress,
   saveProgress,
 } from '../js/app.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const GAME_ROOT = path.resolve(__dirname, '..');
 
 function createEmptyGame(opts = {}) {
   return new CoreStackGame({ seed: 424242, skipInitialTray: true, ...opts });
@@ -412,3 +424,310 @@ test('magnetic snap helpers and localStorage progress persistence work cleanly',
   assert.equal(loaded.daily['2026-12-18'].bestScore, 2100);
   assert.equal(loaded.muted, true);
 });
+
+test('Undo restores board, tray, score, streak, fever, tools, and deterministic RNG across place/rotate/hammer and recharges every 6 lines', () => {
+  const game = createEmptyGame({ seed: 7777 });
+  assert.equal(game.undoCharges, INITIAL_UNDO_CHARGES);
+  assert.equal(game.canUndo(), false);
+  assert.equal(game.undo().reason, 'no_snapshot');
+
+  // 1. Place piece that clears a row AND triggers tray refill -> undo restores exact pre-move state & RNG
+  for (let c = 0; c < 7; c++) fillCell(game, 0, c, 'ice');
+  fillCell(game, 7, 7, 'coral');
+  game.tray = [makePieceFromShape(SHAPE_MAP.dot1, 'amber', 10), null, null];
+  game.streak = 2;
+  game.feverStreak = 2;
+
+  const snapBoardBefore = JSON.stringify(game.board);
+  const snapTrayBefore = JSON.stringify(game.tray);
+  const placed = game.placePiece(0, 0, 7);
+  assert.equal(placed.ok, true);
+  assert.equal(placed.refilled, true);
+  assert.equal(placed.feverActive, true);
+  assert.equal(game.feverActive, true);
+  assert.equal(game.canUndo(), true);
+  const refilledSigFirst = game.tray.map((p) => `${p.shapeId}:${p.color}`).join('|');
+
+  // Invalid placement must NOT clobber the valid undo snapshot
+  assert.equal(game.placePiece(0, -1, 0).ok, false);
+
+  const u1 = game.undo();
+  assert.equal(u1.ok, true);
+  assert.equal(u1.type, 'undo');
+  assert.equal(game.undoCharges, 0);
+  assert.equal(JSON.stringify(game.board), snapBoardBefore);
+  assert.equal(JSON.stringify(game.tray), snapTrayBefore);
+  assert.equal(game.score, 0);
+  assert.equal(game.streak, 2);
+  assert.equal(game.feverStreak, 2);
+  assert.equal(game.feverActive, false);
+  assert.equal(game.linesCleared, 0);
+  assert.equal(game.placements, 0);
+
+  // Repeating the same placement produces the exact same refilled tray (RNG restored!)
+  const placedAgain = game.placePiece(0, 0, 7);
+  assert.equal(placedAgain.ok, true);
+  const refilledSigSecond = game.tray.map((p) => `${p.shapeId}:${p.color}`).join('|');
+  assert.equal(refilledSigSecond, refilledSigFirst, 'Undo must restore deterministic RNG state');
+
+  // Cannot undo with 0 charges
+  assert.equal(game.canUndo(), false);
+  assert.equal(game.undo().reason, 'no_charges');
+
+  // 2. Undo recharge every 6 lines cleared, capped at MAX_UNDO_CHARGES (2)
+  const g2 = createEmptyGame({ seed: 8888 });
+  g2.undoCharges = 0;
+  g2.undoProgress = 0;
+  for (let r = 0; r < 3; r++) {
+    for (let c = 0; c < 7; c++) fillCell(g2, r, c);
+  }
+  for (let r = 4; r < 7; r++) {
+    for (let c = 0; c < 7; c++) fillCell(g2, r, c);
+  }
+  fillCell(g2, 7, 7);
+  g2.tray = [
+    makePieceFromShape(SHAPE_MAP.bar3_v, 'amber', 1),
+    makePieceFromShape(SHAPE_MAP.bar3_v, 'ice', 2),
+    makePieceFromShape(SHAPE_MAP.dot1, 'jade', 3),
+  ];
+
+  const c1 = g2.placePiece(0, 0, 7);
+  assert.equal(c1.lineCount, 3);
+  assert.equal(g2.undoCharges, 0);
+  assert.equal(g2.undoProgress, 3);
+
+  const c2 = g2.placePiece(1, 4, 7);
+  assert.equal(c2.lineCount, 3);
+  assert.equal(g2.linesCleared, UNDO_CHARGE_LINES);
+  assert.equal(g2.undoCharges, 1, '6 lines cleared must grant +1 undo charge');
+  assert.ok(c2.earnedTools.includes('undo'));
+
+  // 3. Undo after rotateTrayPiece restores original piece orientation and rotate charge
+  g2.undoCharges = MAX_UNDO_CHARGES;
+  g2.tools.rotate = 1;
+  g2.tray = [makePieceFromShape(SHAPE_MAP.bar3_h, 'ice', 11), null, null];
+  assert.equal(g2.rotateTrayPiece(0).ok, true);
+  assert.equal(g2.tray[0].rows, 3);
+  assert.equal(g2.tools.rotate, 0);
+  assert.equal(g2.undo().ok, true);
+  assert.equal(g2.tray[0].rows, 1);
+  assert.equal(g2.tray[0].cols, 3);
+  assert.equal(g2.tools.rotate, 1);
+  assert.equal(g2.undoCharges, MAX_UNDO_CHARGES - 1);
+
+  // 4. Undo after useHammer restores shattered blocks, score, and hammer charge
+  g2.tools.hammer = 1;
+  g2.board = Array.from({ length: BOARD_SIZE }, () => Array(BOARD_SIZE).fill(null));
+  fillCell(g2, 2, 2, 'coral');
+  fillCell(g2, 2, 3, 'amber');
+  const scoreBeforeHammer = g2.score;
+  assert.equal(g2.useHammer(2, 2).ok, true);
+  assert.equal(g2.board[2][2], null);
+  assert.equal(g2.tools.hammer, 0);
+  assert.equal(g2.score, scoreBeforeHammer + 30);
+  assert.equal(g2.undo().ok, true);
+  assert.equal(g2.board[2][2].color, 'coral');
+  assert.equal(g2.board[2][3].color, 'amber');
+  assert.equal(g2.tools.hammer, 1);
+  assert.equal(g2.score, scoreBeforeHammer);
+  assert.equal(g2.undo().reason, 'no_snapshot', 'single-step undo clears snapshot after use');
+});
+
+test('Fever Mode activates on 3+ consecutive clears for 2x score multiplier and resets on a non-clearing move', () => {
+  const game = createEmptyGame({ seed: 5555 });
+  assert.equal(game.feverStreak, 0);
+  assert.equal(game.feverActive, false);
+
+  const setupRowClear = (rowIdx) => {
+    for (let c = 0; c < 7; c++) fillCell(game, rowIdx, c, 'ice');
+  };
+  fillCell(game, 7, 0, 'coral'); // keep board non-empty to isolate from Perfect Clear
+
+  game.tray = [
+    makePieceFromShape(SHAPE_MAP.dot1, 'amber', 1),
+    makePieceFromShape(SHAPE_MAP.dot1, 'ice', 2),
+    makePieceFromShape(SHAPE_MAP.dot1, 'jade', 3),
+  ];
+
+  // Clear #1 -> feverStreak 1, 1x
+  setupRowClear(0);
+  const m1 = game.placePiece(0, 0, 7);
+  assert.equal(m1.feverStreak, 1);
+  assert.equal(m1.feverActive, false);
+  assert.equal(m1.feverMultiplier, 1);
+  assert.equal(m1.totalPoints, 10 + 100);
+
+  // Clear #2 -> feverStreak 2, 1x
+  setupRowClear(1);
+  const m2 = game.placePiece(1, 1, 7);
+  assert.equal(m2.feverStreak, 2);
+  assert.equal(m2.feverActive, false);
+  assert.equal(m2.feverMultiplier, 1);
+  assert.equal(m2.totalPoints, 10 + 200);
+
+  // Clear #3 -> feverStreak 3 (FEVER_THRESHOLD), feverActive = true, 2x multiplier!
+  setupRowClear(2);
+  const m3 = game.placePiece(2, 2, 7);
+  assert.equal(m3.feverStreak, FEVER_THRESHOLD);
+  assert.equal(m3.feverActive, true);
+  assert.equal(m3.feverJustActivated, true);
+  assert.equal(m3.feverMultiplier, FEVER_MULTIPLIER);
+  assert.equal(m3.totalPoints, (10 + 300) * FEVER_MULTIPLIER, '3rd consecutive clear doubles score via 2x Fever');
+  assert.equal(game.feverActive, true);
+
+  // Clear #4 -> stays in Fever Mode (2x)
+  game.tray = [
+    makePieceFromShape(SHAPE_MAP.dot1, 'amber', 4),
+    makePieceFromShape(SHAPE_MAP.dot1, 'ice', 5),
+    null,
+  ];
+  setupRowClear(3);
+  const m4 = game.placePiece(0, 3, 7);
+  assert.equal(m4.feverStreak, 4);
+  assert.equal(m4.feverActive, true);
+  assert.equal(m4.feverJustActivated, false);
+  assert.equal(m4.feverMultiplier, FEVER_MULTIPLIER);
+  assert.equal(m4.totalPoints, (10 + 400) * FEVER_MULTIPLIER);
+
+  // Non-clearing move resets Fever Mode immediately
+  const m5 = game.placePiece(1, 6, 6);
+  assert.equal(m5.lineCount, 0);
+  assert.equal(m5.feverStreak, 0);
+  assert.equal(m5.feverActive, false);
+  assert.equal(m5.feverMultiplier, 1);
+  assert.equal(game.feverActive, false);
+  assert.equal(game.feverStreak, 0);
+});
+
+test('findBestPlacement() is pure, deterministic, prioritizes cross-clears & line clears, avoids holes, and matches actual scoreGain', () => {
+  // 1. Cross-clear beats single-line clear and non-clear
+  const game = createEmptyGame({ seed: 1234 });
+  for (let c = 0; c < BOARD_SIZE; c++) {
+    if (c !== 4) fillCell(game, 3, c, 'ice');
+  }
+  for (let r = 0; r < BOARD_SIZE; r++) {
+    if (r !== 3) fillCell(game, r, 4, 'jade');
+  }
+  fillCell(game, 0, 0, 'coral');
+
+  game.tray = [
+    makePieceFromShape(SHAPE_MAP.sq2, 'ice', 1),
+    makePieceFromShape(SHAPE_MAP.dot1, 'amber', 2),
+    null,
+  ];
+
+  const boardSnap = JSON.stringify(game.board);
+  const best1 = game.findBestPlacement();
+  const best2 = game.findBestPlacement();
+  assert.deepEqual(best1, best2, 'findBestPlacement must be deterministic');
+  assert.equal(JSON.stringify(game.board), boardSnap, 'findBestPlacement must not mutate board');
+  assert.equal(best1.slotIndex, 1);
+  assert.equal(best1.row, 3);
+  assert.equal(best1.col, 4);
+  assert.deepEqual(best1.clearRows, [3]);
+  assert.deepEqual(best1.clearCols, [4]);
+
+  const actual = game.placePiece(best1.slotIndex, best1.row, best1.col);
+  assert.equal(actual.totalPoints, best1.scoreGain, 'scoreGain must match exact placePiece score');
+
+  // 2. Penalizes creating isolated 1x1 holes when a clean snug placement exists
+  const gHole = createEmptyGame({ seed: 2345 });
+  // Leave only (0,0) and (0,1) open in top-left corner enclosed by blocks on row 1 and col 2,
+  // and open space elsewhere; placing dot1 at (0,1) would trap (0,0) as an isolated hole!
+  fillCell(gHole, 1, 0);
+  fillCell(gHole, 1, 1);
+  fillCell(gHole, 1, 2);
+  fillCell(gHole, 0, 2);
+  gHole.tray = [makePieceFromShape(SHAPE_MAP.dot1, 'amber', 1), null, null];
+  const holeChoice = gHole.findBestPlacement();
+  assert.ok(holeChoice);
+  assert.notEqual(
+    `${holeChoice.row},${holeChoice.col}`,
+    '0,1',
+    'findBestPlacement should avoid trapping (0,0) as an isolated hole'
+  );
+
+  // 3. Returns null when no valid placement exists
+  const gFull = createEmptyGame({ seed: 3456 });
+  for (let r = 0; r < BOARD_SIZE; r++) {
+    for (let c = 0; c < BOARD_SIZE; c++) fillCell(gFull, r, c);
+  }
+  gFull.tray = [makePieceFromShape(SHAPE_MAP.dot1, 'amber', 1), null, null];
+  assert.equal(gFull.findBestPlacement(), null);
+});
+
+test('anti-deadlock refillTray() smartly replaces slot 0 with a fitting shape deterministically when rolls miss', () => {
+  const buildSingleHoleBoard = (g) => {
+    for (let r = 0; r < BOARD_SIZE; r++) {
+      for (let c = 0; c < BOARD_SIZE; c++) {
+        if (r === 4 && c === 4) continue;
+        fillCell(g, r, c);
+      }
+    }
+  };
+
+  let slot0FallbackVerified = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const gA = createEmptyGame({ seed });
+    const gB = createEmptyGame({ seed });
+    buildSingleHoleBoard(gA);
+    buildSingleHoleBoard(gB);
+
+    gA.refillTray();
+    gB.refillTray();
+
+    assert.equal(gA.hasAnyMove(), true, `seed ${seed}: must always deal a playable tray`);
+    assert.deepEqual(
+      gA.tray.map((p) => `${p.shapeId}:${p.color}`),
+      gB.tray.map((p) => `${p.shapeId}:${p.color}`),
+      'anti-deadlock refill must stay deterministic for same seed'
+    );
+    // If slots 1 and 2 cannot fit, slot 0 MUST be the rescued dot1 fitting piece
+    if (!gA.canPieceFitAnywhere(gA.tray[1]) && !gA.canPieceFitAnywhere(gA.tray[2])) {
+      assert.equal(gA.canPieceFitAnywhere(gA.tray[0]), true, 'fallback replacement must go into slot 0');
+      assert.equal(gA.tray[0].shapeId, 'dot1');
+      slot0FallbackVerified++;
+    }
+  }
+  assert.ok(slot0FallbackVerified >= 15, `expected slot-0 fallback to trigger across seeds, got ${slot0FallbackVerified}`);
+});
+
+test('core-stack hygiene: zero banned purples, zero innerHTML, synced SW v2 & ?v=2, safe viewport', () => {
+  const bannedPurple = ['#667eea', '#764ba2', '#a855f7', '#c084fc', '#e879f9', '#818cf8', '#7c3aed', '#6366f1'];
+  const files = [
+    'index.html',
+    'css/core-stack.css',
+    'icons/icon.svg',
+    'js/engine.js',
+    'js/render.js',
+    'js/audio.js',
+    'js/app.js',
+    'sw.js',
+    'manifest.webmanifest',
+  ];
+
+  for (const rel of files) {
+    const content = fs.readFileSync(path.join(GAME_ROOT, rel), 'utf8');
+    const lower = content.toLowerCase();
+    for (const hex of bannedPurple) {
+      assert.equal(lower.includes(hex), false, `${rel} must not contain banned purple hex ${hex}`);
+    }
+    if (rel.startsWith('js/')) {
+      assert.equal(content.includes('.innerHTML'), false, `${rel} must not use .innerHTML`);
+    }
+  }
+
+  const swText = fs.readFileSync(path.join(GAME_ROOT, 'sw.js'), 'utf8');
+  assert.ok(swText.includes("CACHE_PREFIX = 'core-stack-'"));
+  assert.ok(swText.includes('v2'), 'sw.js cache version should be bumped to v2');
+  assert.equal(swText.includes('caches.match('), false, 'sw.js must use scoped cache.match()');
+
+  const htmlText = fs.readFileSync(path.join(GAME_ROOT, 'index.html'), 'utf8');
+  assert.ok(htmlText.includes('./css/core-stack.css?v=2'));
+  assert.ok(htmlText.includes('./js/app.js?v=2'));
+  assert.ok(htmlText.includes('id="cs-tool-undo"'));
+  assert.ok(htmlText.includes('id="cs-tool-hint"'));
+  assert.ok(htmlText.includes('id="cs-fever-badge"'));
+  assert.equal(/maximum-scale|user-scalable\s*=\s*no/i.test(htmlText), false, 'viewport must not block zoom');
+});
+

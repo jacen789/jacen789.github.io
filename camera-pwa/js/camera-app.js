@@ -25,6 +25,8 @@ import {
   computeAutoGrade,
   computeHistogram,
   encodePhoto,
+  exportGradeAsCubeLut,
+  extractDominantPalette,
   frameFor,
   isDefaultGrade,
   renderGradedCanvas,
@@ -371,6 +373,7 @@ export class CameraApp {
       'btn-save-recipe': () => this.openRecipeDialog('save'),
       'btn-load-recipe': () => this.openRecipeDialog('import'),
       'btn-share-recipe': () => this.copyRecipeCode(),
+      'btn-export-lut': () => this.exportCubeLut(),
       'recipe-confirm': () => this.confirmRecipeDialog(),
       'btn-roll-toggle': () => this.openRollDialog(),
       'copy-photo': () => this.copyReviewPhoto(),
@@ -1834,6 +1837,68 @@ export class CameraApp {
     list.replaceChildren(...chips);
   }
 
+  exportCubeLut() {
+    const look = LOOKS[this.lookIndex] || LOOKS[0];
+    const cubeText = exportGradeAsCubeLut(look, this.grade, {
+      size: 17,
+      title: `TrueView ${look.code || look.id}`,
+    });
+    if (typeof Blob !== 'undefined' && typeof URL?.createObjectURL === 'function' && typeof document !== 'undefined') {
+      const blob = new Blob([cubeText], { type: 'text/plain;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `TrueView-${look.id}-17.cube`;
+      document.body?.appendChild?.(a);
+      a.click?.();
+      a.remove?.();
+      const timer = setTimeout(() => URL.revokeObjectURL?.(url), 1000);
+      timer?.unref?.();
+    }
+    this.audio.playDetent();
+    this.toast(`已导出 ${look.code || look.label} 3D LUT (.cube)`);
+    return cubeText;
+  }
+
+  _updatePalettePreview() {
+    const host = byId('frame-palette-preview');
+    if (!host) return;
+    const show = this.isRunning && !this.reviewUrl && this.activeTab === 'frame' && this.frameId === 'palette';
+    host.hidden = !show;
+    if (!show) return;
+    const src = this.activeSource;
+    const crop = this.crop;
+    if (!src || !crop.sw || !crop.sh) return;
+    const sample = renderGradedCanvas(src, crop, this.isMirrored, LOOKS[this.lookIndex].id, {
+      grade: this.grade,
+      flipY: this.flipY,
+      rotate90: this.rotate90,
+      straightenDeg: this.straightenDeg,
+      zoom: this.zoom,
+      panX: this.panX,
+      panY: this.panY,
+      maxEdge: 120,
+    });
+    const ctx = sample.getContext?.('2d', { willReadFrequently: true });
+    const imgData = ctx?.getImageData?.(0, 0, sample.width, sample.height);
+    const sw = sample.width;
+    const sh = sample.height;
+    sample.width = 0;
+    if (!imgData?.data) return;
+    const swatches = extractDominantPalette(imgData.data, sw, sh, 5);
+    const nodes = swatches.map((hex) => {
+      const chip = document.createElement('div');
+      chip.className = 'palette-chip';
+      const bar = document.createElement('i');
+      bar.style.background = hex;
+      const code = document.createElement('span');
+      code.textContent = hex.toUpperCase();
+      chip.append(bar, code);
+      return chip;
+    });
+    host.replaceChildren(...nodes);
+  }
+
   releaseReview() {
     if (!this.reviewUrl) return;
     URL.revokeObjectURL(this.reviewUrl);
@@ -1859,6 +1924,18 @@ export class CameraApp {
     const fmt = {
       exposure: (v) => `${v > 0 ? '+' : ''}${v.toFixed(2)}`,
       strength: (v) => `${Math.round(v)}%`,
+      halation: (v) => `${Math.round(v)}%`,
+    };
+    const ariaFmt = {
+      shadowTint: (v) => {
+        const n = Math.round(v);
+        return n < 0 ? `冷青 ${n}` : n > 0 ? `暖琥珀 +${n}` : '中性 0';
+      },
+      highlightTint: (v) => {
+        const n = Math.round(v);
+        return n < 0 ? `银蓝 ${n}` : n > 0 ? `暖金 +${n}` : '中性 0';
+      },
+      halation: (v) => `红晕 ${Math.round(v)}%`,
     };
     for (const input of document.querySelectorAll?.('input[data-grade]') || []) {
       const key = input.dataset.grade;
@@ -1867,7 +1944,7 @@ export class CameraApp {
       const text = fmt[key] ? fmt[key](val) : `${val > 0 ? '+' : ''}${Math.round(val)}`;
       const out = byId('val-' + key);
       if (out) out.textContent = text;
-      syncSlider(input, text);
+      syncSlider(input, ariaFmt[key] ? ariaFmt[key](val) : text);
     }
     const slStr = byId('sl-straighten');
     if (slStr) {
@@ -2094,6 +2171,7 @@ export class CameraApp {
     const wasDirty = this.dirty;
     this._syncSliderOutputs();
     this._syncExif();
+    this._updatePalettePreview();
     this.fit();
     if (editing && this.dirty) this.renderPreview();
     if (editing && this.fileUrl && (wasDirty || !this.lastHist)) this.updateHistogram(false);
