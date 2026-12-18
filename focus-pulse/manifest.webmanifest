@@ -1,0 +1,22 @@
+{
+  "name": "专注声景 · Focus Pulse",
+  "short_name": "专注声景",
+  "description": "纯浏览器 WebAudio 实时合成六通道自然白噪音调音台、实时声波环与高精度番茄专注计时器，零音频文件依赖，完全离线可用。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0a0e14",
+  "theme_color": "#0a0e14",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "categories": ["productivity", "utilities", "lifestyle"],
+  "lang": "zh-CN",
+  "dir": "ltr"
+}

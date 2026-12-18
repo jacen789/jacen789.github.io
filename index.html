@@ -4,11 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b0d10">
-  <title>jacen789 · 独立游戏与工具作品库</title>
-  <meta name="description" content="四款独立网页游戏（千番金筹、星核弹射、星核指挥、星核竞技场）与离线胶片暗房实景相机。纯前端零构建，点开即玩，离线可用。">
-  <link rel="icon" href="./icons/icon.svg?v=16">
-  <link rel="manifest" href="./manifest.webmanifest?v=16">
-  <link rel="stylesheet" href="./css/portal.css?v=16">
+  <title>jacen789 · 8 款独立游戏与 4 款离线工具</title>
+  <meta name="description" content="8 款不同类型零构建独立网页游戏（千番金筹、星环幸存者、星铸方块、合星物语、机甲防线、星核弹射、星核指挥、星核竞技场）与 4 款离线工具（实景相机、光影工坊、白板画室、专注声景）。纯前端直出，点开即用。">
+  <link rel="icon" href="./icons/icon.svg?v=17">
+  <link rel="manifest" href="./manifest.webmanifest?v=17">
+  <link rel="stylesheet" href="./css/portal.css?v=17">
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -19,18 +19,18 @@
     <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
     <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4q0-2 2-1l13 8q1 1 0 2L8 21q-2 1-2-1Z"/></symbol>
     <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5m0-9v.3"/></symbol>
-    <symbol id="camera" viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4q1 0 1 1v11q0 1-1 1H3q-1 0-1-1V8q0-1 1-1Z"/><circle cx="12" cy="13" r="4"/></symbol>
+    <symbol id="tool" viewBox="0 0 24 24"><path d="M14.7 6.3a4.5 4.5 0 0 0-5.8 5.8L4 17a2.1 2.1 0 0 0 3 3l4.9-4.9a4.5 4.5 0 0 0 5.8-5.8l-2.6 2.6-2.4-2.4 2-3.2Z"/></symbol>
     <symbol id="list" viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5"/></symbol>
     <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
   </svg>
 
   <header class="top-bar">
     <div class="wrap bar">
-      <a class="brand" href="./"><img src="./icons/icon.svg?v=16" width="32" height="32" alt="">jacen789</a>
+      <a class="brand" href="./"><img src="./icons/icon.svg?v=17" width="30" height="30" alt="">jacen789</a>
       <nav aria-label="作品分类">
         <a href="#all" aria-current="page"><svg><use href="#home"/></svg>全部</a>
         <a href="#games"><svg><use href="#game"/></svg>游戏</a>
-        <a href="#tools"><svg><use href="#camera"/></svg>工具</a>
+        <a href="#tools"><svg><use href="#tool"/></svg>工具</a>
         <a href="#saved"><svg><use href="#heart"/></svg>收藏</a>
       </nav>
       <a class="github" href="https://github.com/jacen789/jacen789.github.io" target="_blank" rel="noopener" aria-label="GitHub 源码">
@@ -44,10 +44,10 @@
     <section class="intro-bar" aria-label="作品库导览">
       <div>
         <h1 id="heading">全部作品</h1>
-        <p class="intro-note">四款独立游戏与一款离线暗房，各自独立成页、互不嵌套，点任意卡片即可直达。</p>
+        <p class="intro-note">8 款独立游戏与 4 款离线工具，各自独立成页、互不嵌套，打开浏览器即用。</p>
       </div>
       <div class="intro-meta">
-        <span id="count" aria-live="polite">05</span>
+        <span id="count" aria-live="polite">12</span>
         <div class="views" role="group" aria-label="排列方式">
           <button type="button" aria-pressed="true" aria-label="网格视图"><svg><use href="#boxes"/></svg></button>
           <button type="button" aria-pressed="false" aria-label="列表视图"><svg><use href="#list"/></svg></button>
@@ -58,75 +58,145 @@
     <section class="group" id="group-games" aria-labelledby="games-heading">
       <div class="group-head">
         <h2 id="games-heading"><svg><use href="#game"/></svg>独立游戏</h2>
-        <span class="group-count" id="games-count">04</span>
+        <span class="group-count" id="games-count">08</span>
       </div>
       <div class="works" id="games-grid">
         <article class="card" data-type="games" data-id="goldhand" id="goldhand">
           <img class="card-media" src="./games/goldhand/cover.webp" width="1280" height="720" alt="" fetchpriority="high">
-          <span class="card-badge"><svg><use href="#game"/></svg>纸牌肉鸽 · 零瞄准</span>
+          <span class="card-badge">纸牌肉鸽</span>
           <button type="button" class="save" aria-label="收藏千番金筹" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
-            <h3><a class="card-link" href="./games/goldhand/">千番金筹 <small>GOLDHAND</small></a></h3>
-            <p class="card-stat" id="stat-goldhand">3 牌盒 · 18 奇印 · 铭刻构筑</p>
+            <h3><a class="card-link" href="./games/goldhand/">千番金筹</a></h3>
+            <p class="card-stat" id="stat-goldhand">零瞄准 · 18 奇印 · 铭刻爆分</p>
           </header>
-          <p class="card-desc">点选 1–5 张扑克凑出同花顺与葫芦，无需瞄准、不设倒计时；过关逛工坊叠奇印与铭刻冲爆分。</p>
+          <p class="card-desc">点选扑克凑出同花顺与葫芦，过关逛工坊叠奇印与铭刻冲向青天井。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-goldhand">开始牌局</span></span>
             <div class="foot-links">
-              <a class="ghost-btn" href="./games/goldhand/?mode=daily">每日同局</a>
-              <button type="button" class="ghost-btn" data-detail="goldhand"><svg><use href="#info"/></svg>玩法</button>
+              <a class="ghost-btn" href="./games/goldhand/?mode=daily">每日</a>
+              <button type="button" class="ghost-btn" data-detail="goldhand" aria-label="千番金筹玩法"><svg><use href="#info"/></svg></button>
+            </div>
+          </footer>
+        </article>
+
+        <article class="card" data-type="games" data-id="survivor" id="orbit-survivor">
+          <img class="card-media" src="./games/orbit-survivor/cover.webp" width="1280" height="720" alt="" fetchpriority="high">
+          <span class="card-badge">弹幕割草</span>
+          <button type="button" class="save" aria-label="收藏星环幸存者" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./games/orbit-survivor/">星环幸存者</a></h3>
+            <p class="card-stat" id="stat-survivor">零瞄准走位 · 6 武器进化</p>
+          </header>
+          <p class="card-desc">单手操控走位，飞刃、电弧与星弹全自动齐射，吸铁石扫收经验进化清屏。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-survivor">出击生存</span></span>
+            <div class="foot-links">
+              <button type="button" class="ghost-btn" data-detail="survivor" aria-label="星环幸存者玩法"><svg><use href="#info"/></svg>玩法</button>
+            </div>
+          </footer>
+        </article>
+
+        <article class="card" data-type="games" data-id="corestack" id="core-stack">
+          <img class="card-media" src="./games/core-stack/cover.webp" width="1280" height="720" alt="" fetchpriority="high">
+          <span class="card-badge">方块连消</span>
+          <button type="button" class="save" aria-label="收藏星铸方块" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./games/core-stack/">星铸方块</a></h3>
+            <p class="card-stat" id="stat-corestack">8×8 拖放 · 十字爆破 · 零限时</p>
+          </header>
+          <p class="card-desc">拖放晶体方块拼满行列触发十字连爆，自带落点高亮与旋转炉、熔毁锤。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-corestack">开始拼放</span></span>
+            <div class="foot-links">
+              <a class="ghost-btn" href="./games/core-stack/?mode=daily">每日</a>
+              <button type="button" class="ghost-btn" data-detail="corestack" aria-label="星铸方块玩法"><svg><use href="#info"/></svg></button>
+            </div>
+          </footer>
+        </article>
+
+        <article class="card" data-type="games" data-id="planetmerge" id="planet-merge">
+          <img class="card-media" src="./games/planet-merge/cover.webp" width="1280" height="720" alt="" fetchpriority="high">
+          <span class="card-badge">物理合星</span>
+          <button type="button" class="save" aria-label="收藏合星物语" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./games/planet-merge/">合星物语</a></h3>
+            <p class="card-stat" id="stat-planetmerge">11 阶星球 · 连锁合成 · 暂存震舱</p>
+          </header>
+          <p class="card-desc">投放小行星在重力舱内碰撞融合，从星尘一路连爆合出金环土星与耀阳主星。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-planetmerge">开始合星</span></span>
+            <div class="foot-links">
+              <a class="ghost-btn" href="./games/planet-merge/?mode=daily">每日</a>
+              <button type="button" class="ghost-btn" data-detail="planetmerge" aria-label="合星物语玩法"><svg><use href="#info"/></svg></button>
+            </div>
+          </footer>
+        </article>
+
+        <article class="card" data-type="games" data-id="aegis" id="aegis-defense">
+          <img class="card-media" src="./games/aegis-defense/cover.webp" width="1280" height="720" alt="">
+          <span class="card-badge">策略塔防</span>
+          <button type="button" class="save" aria-label="收藏机甲防线" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./games/aegis-defense/">机甲防线</a></h3>
+            <p class="card-stat" id="stat-aegis">3 峡谷图 · 5 分支炮塔 · 轨道空袭</p>
+          </header>
+          <p class="card-desc">部署机炮、霜冻、电弧、聚能射线与迫击炮，三阶双分支进化迎战 20 波首领。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-aegis">部署防线</span></span>
+            <div class="foot-links">
+              <button type="button" class="ghost-btn" data-detail="aegis" aria-label="机甲防线玩法"><svg><use href="#info"/></svg>玩法</button>
             </div>
           </footer>
         </article>
 
         <article class="card" data-type="games" data-id="breaker" id="star-core-breaker">
-          <img class="card-media" src="./games/star-core-breaker/cover.webp" width="1280" height="720" alt="" fetchpriority="high">
-          <span class="card-badge"><svg><use href="#game"/></svg>物理弹射 · 清屏肉鸽</span>
+          <img class="card-media" src="./games/star-core-breaker/cover.webp" width="1280" height="720" alt="">
+          <span class="card-badge">物理弹射</span>
           <button type="button" class="save" aria-label="收藏星核弹射" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
-            <h3><a class="card-link" href="./games/star-core-breaker/">星核弹射 <small>BREAKER</small></a></h3>
-            <p class="card-stat" id="stat-breaker">折线瞄准 · 激光新星 · 超频三选一</p>
+            <h3><a class="card-link" href="./games/star-core-breaker/">星核弹射</a></h3>
+            <p class="card-stat" id="stat-breaker">折线预瞄 · 激光新星 · 超频三选一</p>
           </header>
-          <p class="card-desc">不限时折线预瞄，一发释放数十颗星核洪流；引爆穿透激光与新星核心，每三波三选一超频构筑。</p>
+          <p class="card-desc">不限时折线瞄准，一发释放数十颗星核洪流引爆激光与新星核心，解压清屏。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-breaker">开始弹射</span></span>
             <div class="foot-links">
-              <a class="ghost-btn" href="./games/star-core-breaker/?mode=daily">每日同局</a>
-              <button type="button" class="ghost-btn" data-detail="breaker"><svg><use href="#info"/></svg>玩法</button>
+              <a class="ghost-btn" href="./games/star-core-breaker/?mode=daily">每日</a>
+              <button type="button" class="ghost-btn" data-detail="breaker" aria-label="星核弹射玩法"><svg><use href="#info"/></svg></button>
             </div>
           </footer>
         </article>
 
         <article class="card" data-type="games" data-id="command" id="star-command">
           <img class="card-media" src="./games/star-command/cover.webp" width="1280" height="720" alt="">
-          <span class="card-badge"><svg><use href="#game"/></svg>回合指挥 · 策略 5v5</span>
+          <span class="card-badge">回合指挥</span>
           <button type="button" class="save" aria-label="收藏星核指挥" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
-            <h3><a class="card-link" href="./games/star-command/">星核指挥 <small>COMMAND</small></a></h3>
+            <h3><a class="card-link" href="./games/star-command/">星核指挥</a></h3>
             <p class="card-stat" id="stat-command">三键下令 · 风暴预告 · 支持撤回</p>
           </header>
-          <p class="card-desc">不限时单人回合制 5v5 攻防。每步只需在推进、星爆、护盾中择一，全队行动完停下等你决策。</p>
+          <p class="card-desc">不限时单人回合制 5v5 攻防，每步只需在推进、星爆、护盾中择一决断。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-command">开始指挥</span></span>
             <div class="foot-links">
-              <button type="button" class="ghost-btn" data-detail="command"><svg><use href="#info"/></svg>玩法</button>
+              <button type="button" class="ghost-btn" data-detail="command" aria-label="星核指挥玩法"><svg><use href="#info"/></svg>玩法</button>
             </div>
           </footer>
         </article>
 
         <article class="card" data-type="games" data-id="arena" id="star-core-arena">
           <img class="card-media" src="./games/star-core-arena/orbit.webp" width="1280" height="720" alt="">
-          <span class="card-badge"><svg><use href="#game"/></svg>实时 5v5 · 好友联机</span>
+          <span class="card-badge">5v5 联机</span>
           <button type="button" class="save" aria-label="收藏星核竞技场" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
-            <h3><a class="card-link" href="./games/star-core-arena/">星核竞技场 <small>5V5 ARENA</small></a></h3>
+            <h3><a class="card-link" href="./games/star-core-arena/">星核竞技场</a></h3>
             <p class="card-stat" id="stat-arena">10 台机甲 · 2–10 人 WebRTC 联机</p>
           </header>
-          <p class="card-desc">亲自驾驶机甲展开实时 5v5 峡谷攻防，支持单人辅助跟队、AI 代打托管与房间号扫码好友开黑。</p>
+          <p class="card-desc">实时 5v5 峡谷机甲对战，支持单人辅助跟队、AI 代打托管与扫码好友开黑。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span>进入竞技场</span></span>
             <div class="foot-links">
-              <button type="button" class="ghost-btn" data-detail="arena"><svg><use href="#info"/></svg>地图</button>
+              <button type="button" class="ghost-btn" data-detail="arena" aria-label="星核竞技场地图"><svg><use href="#info"/></svg>地图</button>
             </div>
           </footer>
         </article>
@@ -135,23 +205,74 @@
 
     <section class="group" id="group-tools" aria-labelledby="tools-heading">
       <div class="group-head">
-        <h2 id="tools-heading"><svg><use href="#camera"/></svg>摄影工具</h2>
-        <span class="group-count" id="tools-count">01</span>
+        <h2 id="tools-heading"><svg><use href="#tool"/></svg>离线工具</h2>
+        <span class="group-count" id="tools-count">04</span>
       </div>
-      <div class="works works-tools" id="tools-grid">
-        <article class="card card-wide" data-type="tools" data-id="camera" id="camera-pwa">
+      <div class="works" id="tools-grid">
+        <article class="card" data-type="tools" data-id="camera" id="camera-pwa">
           <img class="card-media" src="./camera-pwa/studio.webp" width="1280" height="720" alt="">
-          <span class="card-badge"><svg><use href="#camera"/></svg>离线暗房 · 纯本地</span>
+          <span class="card-badge">胶片暗房</span>
           <button type="button" class="save" aria-label="收藏实景相机" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
-            <h3><a class="card-link" href="./camera-pwa/">实景相机 <small>TrueView</small></a></h3>
-            <p class="card-stat">9 款胶片模拟 · 5 点曲线 · EXIF 铭牌画框</p>
+            <h3><a class="card-link" href="./camera-pwa/">实景相机</a></h3>
+            <p class="card-stat">9 款胶片 · 5 点曲线 · EXIF 铭牌</p>
           </header>
-          <p class="card-desc">非镜像旁轴取景与专业离线胶片暗房，内置实时直方图、斑马线、峰值对焦与相纸铭牌导出，照片绝不上传。</p>
+          <p class="card-desc">非镜像旁轴取景与 WebGL 离线暗房，支持直方图、斑马线、峰值对焦与相纸画框。</p>
           <footer class="card-foot">
-            <span class="cta-pill"><svg><use href="#camera"/></svg><span>打开暗房</span></span>
+            <span class="cta-pill"><svg><use href="#play"/></svg><span>打开暗房</span></span>
             <div class="foot-links">
-              <button type="button" class="ghost-btn" data-detail="camera"><svg><use href="#info"/></svg>拍摄指南</button>
+              <button type="button" class="ghost-btn" data-detail="camera" aria-label="实景相机指南"><svg><use href="#info"/></svg>指南</button>
+            </div>
+          </footer>
+        </article>
+
+        <article class="card" data-type="tools" data-id="pixellab" id="pixel-lab">
+          <img class="card-media" src="./pixel-lab/cover.webp" width="1280" height="720" alt="">
+          <span class="card-badge">图片压缩</span>
+          <button type="button" class="save" aria-label="收藏光影工坊" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./pixel-lab/">光影工坊</a></h3>
+            <p class="card-stat">批量压图 · 分屏对比 · EXIF 擦除</p>
+          </header>
+          <p class="card-desc">纯本地批量 WebP/JPEG 压缩转换、拖动放大镜对比、一键剥离 GPS/EXIF 与水印。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span>打开工坊</span></span>
+            <div class="foot-links">
+              <button type="button" class="ghost-btn" data-detail="pixellab" aria-label="光影工坊说明"><svg><use href="#info"/></svg>说明</button>
+            </div>
+          </footer>
+        </article>
+
+        <article class="card" data-type="tools" data-id="inkboard" id="ink-board">
+          <img class="card-media" src="./ink-board/cover.webp" width="1280" height="720" alt="">
+          <span class="card-badge">无限白板</span>
+          <button type="button" class="save" aria-label="收藏白板画室" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./ink-board/">白板画室</a></h3>
+            <p class="card-stat">无限缩放 · 手绘/矢量 · SVG/PNG</p>
+          </header>
+          <p class="card-desc">支持无限平移缩放、手绘质感与精密矢量双风格、流程图箭头与 50 步撤销重做。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span>打开画室</span></span>
+            <div class="foot-links">
+              <button type="button" class="ghost-btn" data-detail="inkboard" aria-label="白板画室说明"><svg><use href="#info"/></svg>说明</button>
+            </div>
+          </footer>
+        </article>
+
+        <article class="card" data-type="tools" data-id="focuspulse" id="focus-pulse">
+          <img class="card-media" src="./focus-pulse/cover.webp" width="1280" height="720" alt="">
+          <span class="card-badge">白噪音专注</span>
+          <button type="button" class="save" aria-label="收藏专注声景" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./focus-pulse/">专注声景</a></h3>
+            <p class="card-stat" id="stat-focuspulse">6 轨合成白噪 · 频谱环 · 番茄钟</p>
+          </header>
+          <p class="card-desc">纯 WebAudio 实时合成夜雨、林风、壁炉、潮汐与颂钵白噪，搭配专注计时与任务单。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span>进入声景</span></span>
+            <div class="foot-links">
+              <button type="button" class="ghost-btn" data-detail="focuspulse" aria-label="专注声景说明"><svg><use href="#info"/></svg>说明</button>
             </div>
           </footer>
         </article>
@@ -161,7 +282,7 @@
     <p class="empty" hidden>点击作品右上角的爱心即可收藏。 <a href="#all">浏览全部作品</a></p>
 
     <footer>
-      <span>© 2026 jacen789 · 纯静态零构建作品库</span>
+      <span>© 2026 jacen789 · 8 游戏 + 4 工具纯静态零构建作品库</span>
       <a href="https://github.com/jacen789/jacen789.github.io/releases">星核竞技场客户端下载 ↗</a>
     </footer>
   </main>
@@ -174,17 +295,45 @@
     <div class="actions"><a class="primary" href="./games/goldhand/">开始牌局</a><a href="./games/goldhand/?mode=daily">每日同局</a></div>
   </dialog>
 
+  <dialog id="survivor-info" closedby="any" aria-labelledby="survivor-help">
+    <form method="dialog"><h2 id="survivor-help">星环幸存者 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>零瞄准弹幕割草肉鸽。键盘 WASD / 方向键或屏幕任意处单指拖动虚拟摇杆即可操控飞船走位，所有武器自动锁定开火。</p>
+    <p>共有 4 艘特色战舰与 6 种自动武器（星环飞刃、脉冲电弧、追踪星弹、重力震波、轨道光矛、磁暴无人机），升至 6 阶触发超强进化，击败 1/2/3 分钟精英首领掉落三连强化宝箱。</p>
+    <div class="actions"><a class="primary" href="./games/orbit-survivor/">出击生存</a></div>
+  </dialog>
+
+  <dialog id="corestack-info" closedby="any" aria-labelledby="corestack-help">
+    <form method="dialog"><h2 id="corestack-help">星铸方块 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>不设倒计时的 8×8 晶体拼放连消。支持直接拖拽（触屏自动上偏防遮挡）或点选方块再点棋盘落子，松手前会实时高亮所有即将消除的行与列。</p>
+    <p>行列同消触发「十字爆破」与连消倍率递增，全清棋盘额外 +600 分。消行可为「旋转炉（R）」与「熔毁锤（B，炸碎 3×3）」充能，支持经典无尽与每日同局。</p>
+    <div class="actions"><a class="primary" href="./games/core-stack/">开始拼放</a><a href="./games/core-stack/?mode=daily">每日同局</a></div>
+  </dialog>
+
+  <dialog id="planetmerge-info" closedby="any" aria-labelledby="planetmerge-help">
+    <form method="dialog"><h2 id="planetmerge-help">合星物语 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>左右滑动选好落点，松手或点击投放星球。两颗相同星阶碰在一起立刻爆出金色光环进化为更大星球，连续连锁合成可叠高连合倍率。</p>
+    <p>从「星尘」一路合到第 11 阶「耀阳主星」。遇到卡位可用「暂存切换（C）」调换手头星球，或用「震舱（X）」轻摇玻璃舱触发惊喜连锁。</p>
+    <div class="actions"><a class="primary" href="./games/planet-merge/">开始合星</a><a href="./games/planet-merge/?mode=daily">每日同局</a></div>
+  </dialog>
+
+  <dialog id="aegis-info" closedby="any" aria-labelledby="aegis-help">
+    <form method="dialog"><h2 id="aegis-help">机甲防线 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>三张战术峡谷地图，5 种分工明确的防御塔（轨道机炮、霜冻信标、电弧尖塔、聚能射线、迫击星炮），每座炮塔升至 3 阶都可二选一分支进化。</p>
+    <p>蓄满冷却后按 E 或点击「轨道空袭」呼叫天基光束清场，支持 1×/2×/3× 倍速、提前唤波赚额外经费，通关 20 波可续战无尽模式。</p>
+    <div class="actions"><a class="primary" href="./games/aegis-defense/">部署防线</a></div>
+  </dialog>
+
   <dialog id="breaker-info" closedby="any" aria-labelledby="breaker-help">
     <form method="dialog"><h2 id="breaker-help">星核弹射 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
     <p>拖动任意位置调整折线瞄准，不设倒计时。松手后所有星核沿光轨连发射出，触发水平/垂直激光、新星爆炸核心与分裂加球。</p>
-    <p>每通过 3 波即可三选一装配星核超频强化；蓄满 35 点星核能量可按 E 或点超载释放双倍穿透齐射，连击越高分越爽。</p>
+    <p>每通过 3 波即可三选一装配星核超频强化；蓄满 35 点星核能量可按 E 或点超载释放双倍穿透齐射，支持每日同局。</p>
     <div class="actions"><a class="primary" href="./games/star-core-breaker/">开始弹射</a><a href="./games/star-core-breaker/?mode=daily">每日同局</a></div>
   </dialog>
 
   <dialog id="command-info" closedby="any" aria-labelledby="command-help">
     <form method="dialog"><h2 id="command-help">星核指挥 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
     <p>单人回合制 5v5 策略推塔。每一步只有「推进」「星爆」「护盾」三个清晰按钮，全队行动完毕后自动暂停等你思考，随时可点「退一步」撤回重算。</p>
-    <p>推进与护盾各攒 1 格能量，攒满 2 格即可放星爆破甲轰塔；看到风暴倒数提示时开启护盾即可全队格挡并回血。点左上角 ☰ 可选三站关卡或切换领队机甲。</p>
+    <p>推进与护盾各攒 1 格能量，攒满 2 格即可放星爆破甲轰塔；看到风暴倒数提示时开启护盾即可全队格挡并回血。</p>
     <div class="actions"><a class="primary" href="./games/star-command/">开始指挥</a></div>
   </dialog>
 
@@ -198,9 +347,30 @@
 
   <dialog id="camera-info" closedby="any" aria-labelledby="camera-help">
     <form method="dialog"><h2 id="camera-help">实景相机 · 拍摄指南</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>开启镜头默认非镜像取景，也可直接导入、拖入、粘贴本地照片，或点击「试调样片」立即体验暗房。</p>
+    <p>开启镜头默认非镜像取景，也可直接导入、拖入、粘贴本地照片，或点击「试调样片」立即体验 WebGL 暗房。</p>
     <p>快捷键：M 镜像、G 构图线、L 胶片、R 比例、H 直方图、Z 斑马线、P 峰值对焦、C 分屏对比、F 切换镜头、空格拍摄或导出。</p>
-    <a class="primary" href="./camera-pwa/">打开暗房</a>
+    <div class="actions"><a class="primary" href="./camera-pwa/">打开暗房</a></div>
+  </dialog>
+
+  <dialog id="pixellab-info" closedby="any" aria-labelledby="pixellab-help">
+    <form method="dialog"><h2 id="pixellab-help">光影工坊 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>100% 浏览器本地运行的隐私图片压缩与转换工坊。支持批量拖入、粘贴或一键载入内置样片，实时显示压缩体积与节省百分比。</p>
+    <p>内置可拖动黄铜分割线与 200% 光学放大镜对比、纯前端 JPEG EXIF / GPS 隐私检测与自动剥离、社交尺寸裁切、画廊边框及自定义角标水印。</p>
+    <div class="actions"><a class="primary" href="./pixel-lab/">打开工坊</a></div>
+  </dialog>
+
+  <dialog id="inkboard-info" closedby="any" aria-labelledby="inkboard-help">
+    <form method="dialog"><h2 id="inkboard-help">白板画室 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>无限平移缩放的离线矢量草图与流程图白板。支持手绘笔、矩形、椭圆、菱形、箭头、直线、文本、橡皮擦以及「手绘质感 / 精密矢量」「深钛暗板 / 暖纸白板」一键切换。</p>
+    <p>内置 50 步撤销重做、示例架构图一键载入、实时本地自动保存，以及 2× 高清 PNG、独立矢量 SVG 与 JSON 工程文件导出。</p>
+    <div class="actions"><a class="primary" href="./ink-board/">打开画室</a></div>
+  </dialog>
+
+  <dialog id="focuspulse-info" closedby="any" aria-labelledby="focuspulse-help">
+    <form method="dialog"><h2 id="focuspulse-help">专注声景 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>零音频文件体积，纯 WebAudio 实时程序合成六轨自然白噪音：夜雨敲窗、深林微风、壁炉柴火、深海潮汐、星舰舱噪与钵音木鱼，并配 5 套一键氛围预设与实时同心声波频谱环。</p>
+    <p>搭配 25/5、50/10、15/3 与自定义专注番茄钟、颂钵完结提示音、任务清单、屏幕常亮及每日专注统计。</p>
+    <div class="actions"><a class="primary" href="./focus-pulse/">进入声景</a></div>
   </dialog>
 
   <dialog id="game-update" closedby="any" aria-labelledby="update-title">
@@ -208,6 +378,6 @@
     <p role="status"></p>
     <form method="dialog" class="actions"><button>返回</button><a hidden>先玩已下载版本</a></form>
   </dialog>
-  <script type="module" src="./js/portal.js?v=16"></script>
+  <script type="module" src="./js/portal.js?v=17"></script>
 </body>
 </html>

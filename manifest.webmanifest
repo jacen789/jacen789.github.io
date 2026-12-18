@@ -1,7 +1,7 @@
 {
-  "name": "jacen789 · 独立游戏与工具作品库",
+  "name": "jacen789 · 8 游戏与 4 工具作品库",
   "short_name": "jacen789",
-  "description": "千番金筹、星核弹射、星核指挥、星核竞技场与实景相机，纯前端零构建，点开即玩。",
+  "description": "8 款零构建独立网页游戏与 4 款纯本地离线工具，打开浏览器即可使用。",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
@@ -9,10 +9,14 @@
   "theme_color": "#0b0d10",
   "shortcuts": [
     { "name": "千番金筹", "url": "./games/goldhand/" },
-    { "name": "星核弹射", "url": "./games/star-core-breaker/" },
-    { "name": "星核指挥", "url": "./games/star-command/" },
-    { "name": "星核竞技场", "url": "./games/star-core-arena/" },
-    { "name": "实景相机", "url": "./camera-pwa/" }
+    { "name": "星环幸存者", "url": "./games/orbit-survivor/" },
+    { "name": "星铸方块", "url": "./games/core-stack/" },
+    { "name": "合星物语", "url": "./games/planet-merge/" },
+    { "name": "机甲防线", "url": "./games/aegis-defense/" },
+    { "name": "实景相机", "url": "./camera-pwa/" },
+    { "name": "光影工坊", "url": "./pixel-lab/" },
+    { "name": "白板画室", "url": "./ink-board/" },
+    { "name": "专注声景", "url": "./focus-pulse/" }
   ],
   "icons": [
     {

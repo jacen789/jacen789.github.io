@@ -1,10 +1,10 @@
-import { syncHeroRecordBadge, syncProgress } from './portal-records.js?v=16';
-import { bindGameUpdates } from './portal-updates.js?v=16';
-import { initArenaPreview } from './portal-arena-preview.js?v=16';
+import { syncHeroRecordBadge, syncProgress } from './portal-records.js?v=17';
+import { bindGameUpdates } from './portal-updates.js?v=17';
+import { initArenaPreview } from './portal-arena-preview.js?v=17';
 import { HAND_TYPES } from '../games/goldhand/js/hands.js';
 import { WORLD_H, WORLD_W } from '../games/star-core-arena/js/core/config.js';
 
-const categories = { all: '全部作品', games: '独立游戏', tools: '摄影工具', saved: '我的收藏' };
+const categories = { all: '全部作品', games: '独立游戏', tools: '离线工具', saved: '我的收藏' };
 const storageKey = 'jacen789.library';
 
 function loadLibrary() {

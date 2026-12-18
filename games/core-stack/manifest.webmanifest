@@ -1,0 +1,22 @@
+{
+  "name": "星铸方块 · CORE STACK",
+  "short_name": "星铸方块",
+  "description": "不限时、零瞄准的超解压 8×8 晶石多格拼接益智游戏。拖拽或点选落块，触发行列十字爆破、连消倍率与完美清盘，配合旋转炉与熔毁锤破局。",
+  "shortcuts": [
+    { "name": "每日同局", "url": "./?mode=daily" }
+  ],
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#060b13",
+  "theme_color": "#060b13",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

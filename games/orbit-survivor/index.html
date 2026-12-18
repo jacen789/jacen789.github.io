@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#070b12" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>星环幸存者 · ORBIT SURVIVOR</title>
+  <meta name="description" content="单手走位、零瞄准全自动火力割草肉鸽。驾驭四款星际战机，自由组合六大自动武器与五大被动模块，在漫天虫群与三阶首领中进化日冕光轮与天穹审判。" />
+  <link rel="icon" href="./icons/icon.svg?v=1" type="image/svg+xml" />
+  <link rel="manifest" href="./manifest.webmanifest?v=1" />
+  <link rel="stylesheet" href="./css/survivor.css?v=1" />
+</head>
+<body>
+  <main id="survivor-app" aria-label="星环幸存者游戏界面">
+    <canvas id="sv-canvas" aria-label="星环幸存者星域战场画布"></canvas>
+
+    <header class="sv-hud" id="sv-hud" hidden>
+      <div class="sv-hud-bar">
+        <div class="sv-hud-left">
+          <a href="../../index.html" class="sv-icon-btn" id="sv-back" aria-label="返回作品库首页" title="返回作品库首页">←</a>
+          <div class="sv-hp-wrap" aria-label="舰体生命">
+            <div class="sv-hp-track">
+              <div class="sv-hp-fill" id="sv-hp-fill"></div>
+            </div>
+            <span class="sv-hp-text" id="sv-hp-text">115 / 115</span>
+          </div>
+        </div>
+
+        <div class="sv-hud-center">
+          <div class="sv-clock-row">
+            <strong class="sv-clock" id="sv-clock">00:00</strong>
+            <span class="sv-mode-pill" id="sv-mode-pill">极速 3:00</span>
+          </div>
+          <div class="sv-kills" aria-label="击毁敌机数">
+            <span class="sv-kill-dot" aria-hidden="true"></span>
+            <span id="sv-kills">0</span>
+          </div>
+        </div>
+
+        <div class="sv-hud-right">
+          <button type="button" class="sv-icon-btn" id="sv-mute" aria-label="音效开关" aria-pressed="false" title="音效开关 (M)">♪</button>
+          <button type="button" class="sv-icon-btn" id="sv-pause-btn" aria-label="暂停游戏" title="暂停 (P / Esc)">Ⅱ</button>
+        </div>
+      </div>
+
+      <div class="sv-xp-row" aria-label="经验与等级">
+        <span class="sv-lv-badge" id="sv-lv-badge">LV 1</span>
+        <div class="sv-xp-track">
+          <div class="sv-xp-fill" id="sv-xp-fill"></div>
+        </div>
+      </div>
+
+      <div class="sv-boss-bar" id="sv-boss-bar" hidden aria-live="polite">
+        <div class="sv-boss-head">
+          <strong id="sv-boss-name">赤曜督军</strong>
+          <span id="sv-boss-hp-text">920 / 920</span>
+        </div>
+        <div class="sv-boss-track">
+          <div class="sv-boss-fill" id="sv-boss-fill"></div>
+        </div>
+      </div>
+
+      <div class="sv-alert-banner" id="sv-boss-alert" hidden role="status" aria-live="polite">
+        <span class="sv-alert-eyebrow">WARNING · 首领降临</span>
+        <strong id="sv-alert-name"></strong>
+        <span id="sv-alert-sub"></span>
+      </div>
+
+      <div class="sv-jackpot-banner" id="sv-jackpot" hidden role="status" aria-live="polite">
+        <span class="sv-jackpot-eyebrow">★ 黄金补给箱 · 三连超频爆发</span>
+        <div class="sv-jackpot-list" id="sv-jackpot-list"></div>
+      </div>
+    </header>
+
+    <footer class="sv-loadout" id="sv-loadout" hidden aria-label="当前武器与被动配置">
+      <div class="sv-chip-row" id="sv-weapon-chips"></div>
+      <div class="sv-chip-row sv-chip-row--passive" id="sv-passive-chips"></div>
+    </footer>
+
+    <section class="sv-title-overlay" id="sv-title" aria-labelledby="sv-main-title">
+      <div class="sv-title-card">
+        <div class="sv-title-top">
+          <a href="../../index.html" class="sv-back-pill" aria-label="返回作品库首页">← 返回作品库</a>
+          <button type="button" class="sv-icon-btn" id="sv-title-mute" aria-label="音效开关" aria-pressed="false" title="音效开关 (M)">♪</button>
+        </div>
+
+        <span class="sv-eyebrow">ORBIT SURVIVOR · ZERO-AIM ROGUELITE</span>
+        <h1 class="sv-main-title" id="sv-main-title">星环幸存者</h1>
+        <p class="sv-pitch">单手走位、全武器自动索敌开火。收割磁吸晶流，将武器进化至 Lv.6 终极形态，粉碎三阶星环首领！</p>
+
+        <div class="sv-section-label">选择出击战机</div>
+        <div class="sv-ship-grid" id="sv-ship-grid" role="radiogroup" aria-label="选择出击战机"></div>
+
+        <div class="sv-mode-row" id="sv-mode-group" role="radiogroup" aria-label="选择生存模式">
+          <button type="button" class="sv-mode-btn is-selected" data-mode="sprint" role="radio" aria-checked="true">
+            <strong>3 分钟极速局</strong>
+            <span>180 秒通关 · 可无缝续战无尽</span>
+          </button>
+          <button type="button" class="sv-mode-btn" data-mode="endless" role="radio" aria-checked="false">
+            <strong>无尽生存</strong>
+            <span>无限虫群 · 冲击极限击杀纪录</span>
+          </button>
+        </div>
+
+        <button type="button" class="sv-primary-btn" id="sv-start-btn">启动出击</button>
+
+        <p class="sv-controls-hint">桌面 WASD / 方向键 或 任意处按住拖拽移动 · 升级快捷键 1 / 2 / 3 · 暂停 P</p>
+        <div class="sv-records" id="sv-title-records"></div>
+      </div>
+    </section>
+
+    <dialog class="sv-dialog sv-dialog--wide" id="sv-levelup" closedby="none" aria-labelledby="sv-lv-title">
+      <div class="sv-dialog-inner">
+        <span class="sv-eyebrow" id="sv-lv-sub">LEVEL UP · 超频模块三选一</span>
+        <h1 class="sv-dialog-title" id="sv-lv-title">战机等级提升</h1>
+        <div class="sv-upgrade-grid" id="sv-upgrade-grid"></div>
+        <p class="sv-dialog-hint">点击卡片或按键盘 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 立即装配</p>
+      </div>
+    </dialog>
+
+    <dialog class="sv-dialog" id="sv-pause" aria-labelledby="sv-pause-title">
+      <div class="sv-dialog-inner">
+        <span class="sv-eyebrow">SYSTEM PAUSED</span>
+        <h1 class="sv-dialog-title" id="sv-pause-title">星域暂停</h1>
+        <div class="sv-stat-grid" id="sv-pause-stats"></div>
+        <div class="sv-dialog-actions">
+          <button type="button" class="sv-primary-btn" id="sv-resume-btn" autofocus>继续战斗 (P)</button>
+          <button type="button" class="sv-secondary-btn" id="sv-pause-restart">重新出击</button>
+          <button type="button" class="sv-ghost-btn" id="sv-pause-title-btn">更换战机</button>
+        </div>
+      </div>
+    </dialog>
+
+    <dialog class="sv-dialog" id="sv-end" closedby="none" aria-labelledby="sv-end-title">
+      <div class="sv-dialog-inner">
+        <span class="sv-eyebrow" id="sv-end-eyebrow">MISSION REPORT</span>
+        <h1 class="sv-dialog-title" id="sv-end-title">任务结算</h1>
+        <div class="sv-end-time" id="sv-end-time">00:00</div>
+        <div class="sv-record-badge" id="sv-end-newbest" hidden>★ 刷新生涯新纪录</div>
+        <div class="sv-stat-grid" id="sv-end-stats"></div>
+        <div class="sv-end-weapons" id="sv-end-weapons"></div>
+        <div class="sv-dialog-actions">
+          <button type="button" class="sv-primary-btn" id="sv-continue-endless" hidden>继续无尽生存 (迎战终焉星核)</button>
+          <button type="button" class="sv-primary-btn" id="sv-retry-btn">再来一局</button>
+          <button type="button" class="sv-secondary-btn" id="sv-back-title-btn">更换战机</button>
+        </div>
+      </div>
+    </dialog>
+  </main>
+
+  <script type="module" src="./js/app.js?v=1"></script>
+</body>
+</html>

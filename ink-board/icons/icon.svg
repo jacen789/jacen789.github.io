@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="白板画室 INK BOARD">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#131924"/>
+      <stop offset="100%" stop-color="#0b0e14"/>
+    </linearGradient>
+    <linearGradient id="barrel" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#e2e8f0"/>
+      <stop offset="50%" stop-color="#94a3b8"/>
+      <stop offset="100%" stop-color="#475569"/>
+    </linearGradient>
+    <linearGradient id="brass" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#fde6a8"/>
+      <stop offset="55%" stop-color="#f4c375"/>
+      <stop offset="100%" stop-color="#b87e22"/>
+    </linearGradient>
+  </defs>
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <rect x="4" y="4" width="120" height="120" rx="24" fill="none" stroke="#f4c375" stroke-opacity="0.28" stroke-width="2"/>
+  <g fill="#94a3b8" opacity="0.32">
+    <circle cx="24" cy="24" r="1.8"/><circle cx="48" cy="24" r="1.8"/><circle cx="72" cy="24" r="1.8"/><circle cx="96" cy="24" r="1.8"/>
+    <circle cx="24" cy="48" r="1.8"/><circle cx="48" cy="48" r="1.8"/><circle cx="72" cy="48" r="1.8"/><circle cx="96" cy="48" r="1.8"/>
+    <circle cx="24" cy="72" r="1.8"/><circle cx="48" cy="72" r="1.8"/><circle cx="72" cy="72" r="1.8"/><circle cx="96" cy="72" r="1.8"/>
+    <circle cx="24" cy="96" r="1.8"/><circle cx="48" cy="96" r="1.8"/><circle cx="72" cy="96" r="1.8"/><circle cx="96" cy="96" r="1.8"/>
+  </g>
+  <!-- Architectural sketch box and vector arc -->
+  <rect x="20" y="26" width="44" height="32" rx="7" fill="#38bdf8" fill-opacity="0.14" stroke="#38bdf8" stroke-width="3"/>
+  <path d="M24 88 C36 74, 52 98, 68 82" fill="none" stroke="#f4c375" stroke-width="3.2" stroke-linecap="round" stroke-dasharray="6 5"/>
+  <!-- Machined titanium and brass drafting pen -->
+  <g transform="translate(82 64) rotate(36)">
+    <rect x="-7" y="-44" width="14" height="58" rx="4" fill="url(#barrel)" stroke="#0c1017" stroke-width="2"/>
+    <rect x="-7" y="4" width="14" height="14" fill="#64748b"/>
+    <line x1="-5" y1="8" x2="5" y2="8" stroke="#cbd5e1" stroke-width="1.3"/>
+    <line x1="-5" y1="12" x2="5" y2="12" stroke="#cbd5e1" stroke-width="1.3"/>
+    <polygon points="-7,18 7,18 2,36 -2,36" fill="url(#brass)"/>
+    <circle cx="0" cy="38" r="2.6" fill="#f6f6f5"/>
+    <rect x="-4" y="-50" width="8" height="8" rx="2" fill="#f4c375"/>
+  </g>
+</svg>

@@ -1,0 +1,390 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+import {
+  parseJpegExif,
+  formatExifSummary,
+  formatBytes,
+  buildExifApp1Segment,
+  injectExifIntoJpeg,
+} from '../js/exif.js';
+import {
+  computeOutputLayout,
+  computeSavings,
+  computeWatermarkPlacement,
+  computeHistogramBins,
+  buildExportFilename,
+} from '../js/processor.js';
+import { PREFS_STORAGE_KEY, loadPrefs, savePrefs, buildSettingsSignature } from '../js/app.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const APP_ROOT = path.resolve(__dirname, '..');
+
+/**
+ * Hand-crafted standalone JPEG + APP1 EXIF synthesizer (independent from buildExifApp1Segment)
+ * to verify little-endian ("II") and big-endian ("MM") binary parsing without circular logic.
+ */
+function craftRawJpegWithExif({ littleEndian, includeGps }) {
+  const buf = new ArrayBuffer(1024);
+  const bytes = new Uint8Array(buf);
+  const view = new DataView(buf);
+  const encoder = new TextEncoder();
+
+  // SOI 0xFFD8 + APP1 0xFFE1
+  view.setUint16(0, 0xffd8, false);
+  view.setUint16(2, 0xffe1, false);
+  // Placeholder segment length at offset 4..5
+  bytes.set([0x45, 0x78, 0x69, 0x66, 0x00, 0x00], 6); // "Exif\0\0"
+
+  const tiff = 12;
+  view.setUint16(tiff, littleEndian ? 0x4949 : 0x4d4d, false);
+  view.setUint16(tiff + 2, 0x002a, littleEndian);
+  view.setUint32(tiff + 4, 8, littleEndian); // IFD0 offset = 8
+
+  let heap = 400; // TIFF-relative heap cursor for strings & rationals
+  const writeAscii = (str) => {
+    const raw = encoder.encode(`${str}\0`);
+    const pos = heap;
+    bytes.set(raw, tiff + pos);
+    heap += raw.length + (raw.length % 2);
+    return { pos, count: raw.length };
+  };
+  const writeRationals = (pairs) => {
+    const pos = heap;
+    pairs.forEach(([n, d], idx) => {
+      view.setUint32(tiff + pos + idx * 8, n, littleEndian);
+      view.setUint32(tiff + pos + idx * 8 + 4, d, littleEndian);
+    });
+    heap += pairs.length * 8;
+    return pos;
+  };
+  const writeEntry = (off, tag, type, count, valOrOffset, inlineAscii = null) => {
+    view.setUint16(off, tag, littleEndian);
+    view.setUint16(off + 2, type, littleEndian);
+    view.setUint32(off + 4, count, littleEndian);
+    if (inlineAscii) {
+      bytes.set(encoder.encode(inlineAscii), off + 8);
+    } else if (type === 3 && count === 1) {
+      view.setUint16(off + 8, valOrOffset, littleEndian);
+    } else {
+      view.setUint32(off + 8, valOrOffset, littleEndian);
+    }
+  };
+
+  // IFD0 at tiff + 8
+  const ifd0Count = includeGps ? 5 : 4;
+  const ifd0Abs = tiff + 8;
+  view.setUint16(ifd0Abs, ifd0Count, littleEndian);
+
+  const make = writeAscii('FUJIFILM');
+  const model = writeAscii('X100VI');
+  const exifIfdRel = 140;
+  const gpsIfdRel = 260;
+
+  let e = ifd0Abs + 2;
+  writeEntry(e, 0x010f, 2, make.count, make.pos); e += 12;
+  writeEntry(e, 0x0110, 2, model.count, model.pos); e += 12;
+  writeEntry(e, 0x0112, 3, 1, 6); e += 12; // Orientation = 6
+  writeEntry(e, 0x8769, 4, 1, exifIfdRel); e += 12;
+  if (includeGps) {
+    writeEntry(e, 0x8825, 4, 1, gpsIfdRel); e += 12;
+  }
+  view.setUint32(e, 0, littleEndian); // Next IFD = 0
+
+  // Exif SubIFD at tiff + 140
+  const exifAbs = tiff + exifIfdRel;
+  view.setUint16(exifAbs, 5, littleEndian);
+  const dto = writeAscii('2026:08:12 06:15:30');
+  const expPos = writeRationals([[1, 500]]);
+  const fnPos = writeRationals([[28, 10]]);
+  const flPos = writeRationals([[230, 10]]);
+
+  let ee = exifAbs + 2;
+  writeEntry(ee, 0x829a, 5, 1, expPos); ee += 12;
+  writeEntry(ee, 0x829d, 5, 1, fnPos); ee += 12;
+  writeEntry(ee, 0x8827, 3, 1, 400); ee += 12; // ISO 400
+  writeEntry(ee, 0x9003, 2, dto.count, dto.pos); ee += 12;
+  writeEntry(ee, 0x920a, 5, 1, flPos); ee += 12;
+  view.setUint32(ee, 0, littleEndian);
+
+  // GPS SubIFD at tiff + 260 (Tokyo: 35° 40' 34.32" N, 139° 39' 1.08" E)
+  if (includeGps) {
+    const gpsAbs = tiff + gpsIfdRel;
+    view.setUint16(gpsAbs, 4, littleEndian);
+    const latPos = writeRationals([[35, 1], [40, 1], [3432, 100]]);
+    const lngPos = writeRationals([[139, 1], [39, 1], [108, 100]]);
+    let ge = gpsAbs + 2;
+    writeEntry(ge, 0x0001, 2, 2, 0, 'N\0'); ge += 12;
+    writeEntry(ge, 0x0002, 5, 3, latPos); ge += 12;
+    writeEntry(ge, 0x0003, 2, 2, 0, 'E\0'); ge += 12;
+    writeEntry(ge, 0x0004, 5, 3, lngPos); ge += 12;
+    view.setUint32(ge, 0, littleEndian);
+  }
+
+  const totalTiff = heap;
+  const segLen = 2 + 6 + totalTiff;
+  view.setUint16(4, segLen, false);
+
+  // Append EOI 0xFFD9 right after APP1
+  const eoiOffset = 4 + segLen;
+  view.setUint16(eoiOffset, 0xffd9, false);
+
+  return buf.slice(0, eoiOffset + 2);
+}
+
+test('parseJpegExif parses Little-Endian (II) JPEG APP1 with Make, Model, exposure, ISO, and GPS IFD', () => {
+  const buf = craftRawJpegWithExif({ littleEndian: true, includeGps: true });
+  const exif = parseJpegExif(buf);
+
+  assert.equal(exif.hasExif, true);
+  assert.equal(exif.byteOrder, 'II');
+  assert.equal(exif.make, 'FUJIFILM');
+  assert.equal(exif.model, 'X100VI');
+  assert.equal(exif.orientation, 6);
+  assert.equal(exif.dateTimeOriginal, '2026:08:12 06:15:30');
+  assert.equal(exif.iso, 400);
+  assert.equal(exif.exposureTimeText, '1/500 s');
+  assert.equal(exif.fNumberText, 'f/2.8');
+  assert.equal(exif.focalLengthText, '23 mm');
+  assert.equal(exif.hasGps, true);
+  assert.ok(exif.gps);
+  assert.ok(Math.abs(exif.gps.lat - 35.6762) < 0.001);
+  assert.ok(Math.abs(exif.gps.lng - 139.6503) < 0.001);
+
+  const summary = formatExifSummary(exif);
+  assert.equal(summary.camera, 'FUJIFILM X100VI');
+  assert.equal(summary.dateTime, '2026-08-12 06:15:30');
+  assert.equal(summary.gpsAlert, true);
+  assert.ok(summary.settings.includes('ISO 400'));
+  assert.ok(summary.settings.includes('f/2.8'));
+});
+
+test('parseJpegExif parses Big-Endian (MM) JPEG APP1 without GPS IFD', () => {
+  const buf = craftRawJpegWithExif({ littleEndian: false, includeGps: false });
+  const exif = parseJpegExif(buf);
+
+  assert.equal(exif.hasExif, true);
+  assert.equal(exif.byteOrder, 'MM');
+  assert.equal(exif.make, 'FUJIFILM');
+  assert.equal(exif.model, 'X100VI');
+  assert.equal(exif.iso, 400);
+  assert.equal(exif.fNumberText, 'f/2.8');
+  assert.equal(exif.hasGps, false);
+  assert.equal(exif.gps, null);
+
+  const summary = formatExifSummary(exif);
+  assert.equal(summary.gpsAlert, false);
+});
+
+test('buildExifApp1Segment + injectExifIntoJpeg round-trips cleanly in both endian modes', () => {
+  const minimalJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+  for (const littleEndian of [true, false]) {
+    const app1 = buildExifApp1Segment(
+      {
+        make: 'LEICA CAMERA AG',
+        model: 'LEICA Q3',
+        orientation: 1,
+        dateTimeOriginal: '2026:10:18 17:42:09',
+        exposureTime: [1, 640],
+        fNumber: [28, 10],
+        iso: 100,
+        focalLength: [280, 10],
+        gps: { lat: -33.8688, lng: 151.2093 },
+      },
+      { littleEndian },
+    );
+    const jpeg = injectExifIntoJpeg(minimalJpeg, app1);
+    const parsed = parseJpegExif(jpeg);
+
+    assert.equal(parsed.hasExif, true);
+    assert.equal(parsed.byteOrder, littleEndian ? 'II' : 'MM');
+    assert.equal(parsed.make, 'LEICA CAMERA AG');
+    assert.equal(parsed.model, 'LEICA Q3');
+    assert.equal(parsed.iso, 100);
+    assert.equal(parsed.exposureTimeText, '1/640 s');
+    assert.equal(parsed.focalLengthText, '28 mm');
+    assert.equal(parsed.hasGps, true);
+    assert.ok(parsed.gps.lat < -33.8 && parsed.gps.lat > -33.9);
+    assert.ok(parsed.gps.lng > 151.2 && parsed.gps.lng < 151.22);
+
+    const summary = formatExifSummary(parsed);
+    // Avoid duplicated "LEICA CAMERA AG LEICA Q3"
+    assert.equal(summary.camera, 'LEICA Q3');
+  }
+});
+
+test('parseJpegExif safely handles non-JPEG, empty, and truncated buffers without throwing', () => {
+  const pngSig = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0]);
+  assert.equal(parseJpegExif(pngSig).hasExif, false);
+  assert.equal(parseJpegExif(new Uint8Array([0xff, 0xd8, 0xff, 0xe1, 0x00, 0x04])).hasExif, false);
+  assert.equal(parseJpegExif(new ArrayBuffer(0)).hasExif, false);
+  assert.equal(parseJpegExif(null).hasExif, false);
+  assert.equal(formatExifSummary(null).hasExif, false);
+});
+
+test('computeOutputLayout handles original, maxEdge, 1:1, 3:4, 16:9, custom, and borderPct accurately', () => {
+  // Original
+  const orig = computeOutputLayout({ srcW: 3000, srcH: 2000, preset: 'original' });
+  assert.equal(orig.outW, 3000);
+  assert.equal(orig.outH, 2000);
+  assert.equal(orig.cropX, 0);
+  assert.equal(orig.borderPx, 0);
+
+  // max1280 landscape (downscale)
+  const m1280 = computeOutputLayout({ srcW: 2560, srcH: 1920, preset: 'max1280' });
+  assert.equal(m1280.outW, 1280);
+  assert.equal(m1280.outH, 960);
+
+  // max1920 portrait (no upscale when source is smaller)
+  const noUpscale = computeOutputLayout({ srcW: 900, srcH: 1200, preset: 'max1920' });
+  assert.equal(noUpscale.outW, 900);
+  assert.equal(noUpscale.outH, 1200);
+
+  // Explicit maxEdge overrides preset
+  const explicitEdge = computeOutputLayout({ srcW: 1600, srcH: 1000, preset: 'original', maxEdge: 800 });
+  assert.equal(explicitEdge.outW, 800);
+  assert.equal(explicitEdge.outH, 500);
+
+  // 1:1 center square crop
+  const sq = computeOutputLayout({ srcW: 1600, srcH: 1000, preset: '1:1' });
+  assert.equal(sq.cropW, 1000);
+  assert.equal(sq.cropH, 1000);
+  assert.equal(sq.cropX, 300);
+  assert.equal(sq.cropY, 0);
+  assert.equal(sq.outW, 1000);
+  assert.equal(sq.outH, 1000);
+
+  // 3:4 vertical Xiaohongshu crop from landscape source
+  const xhs = computeOutputLayout({ srcW: 1600, srcH: 1200, preset: '3:4' });
+  assert.equal(xhs.cropW, 900);
+  assert.equal(xhs.cropH, 1200);
+  assert.equal(xhs.cropX, 350);
+  assert.equal(xhs.outW, 900);
+  assert.equal(xhs.outH, 1200);
+
+  // 16:9 widescreen crop from 4:3 source
+  const wide = computeOutputLayout({ srcW: 1600, srcH: 1200, preset: '16:9' });
+  assert.equal(wide.cropW, 1600);
+  assert.equal(wide.cropH, 900);
+  assert.equal(wide.cropY, 150);
+  assert.equal(wide.outW, 1600);
+  assert.equal(wide.outH, 900);
+
+  // Custom max bounds (preserves aspect ratio)
+  const custom = computeOutputLayout({ srcW: 2000, srcH: 1000, preset: 'custom', customW: 1000, customH: 800 });
+  assert.equal(custom.outW, 1000);
+  assert.equal(custom.outH, 500);
+
+  // Gallery border padding (5% of shortest edge = 50px per side)
+  const bordered = computeOutputLayout({ srcW: 1600, srcH: 1000, preset: 'original', borderPct: 5 });
+  assert.equal(bordered.borderPx, 50);
+  assert.equal(bordered.drawX, 50);
+  assert.equal(bordered.drawY, 50);
+  assert.equal(bordered.contentW, 1600);
+  assert.equal(bordered.contentH, 1000);
+  assert.equal(bordered.outW, 1700);
+  assert.equal(bordered.outH, 1100);
+});
+
+test('computeSavings calculates compression reductions, expansions, and edge cases accurately', () => {
+  const saved = computeSavings(1_840_000, 246_000);
+  assert.equal(saved.isSmaller, true);
+  assert.equal(saved.isLarger, false);
+  assert.equal(saved.percent, 86.6);
+  assert.equal(saved.label, '节省 86.6%');
+
+  const larger = computeSavings(100_000, 125_000);
+  assert.equal(larger.isSmaller, false);
+  assert.equal(larger.isLarger, true);
+  assert.equal(larger.percent, -25);
+  assert.equal(larger.label, '增加 25.0%');
+
+  const same = computeSavings(50_000, 50_000);
+  assert.equal(same.percent, 0);
+  assert.equal(same.label, '体积不变 0.0%');
+
+  const zero = computeSavings(0, 0);
+  assert.equal(zero.percent, 0);
+});
+
+test('formatBytes formats byte sizes cleanly across B, KB, MB, and GB', () => {
+  assert.equal(formatBytes(0), '0 B');
+  assert.equal(formatBytes(-50), '0 B');
+  assert.equal(formatBytes(512), '512 B');
+  assert.equal(formatBytes(1536), '1.5 KB');
+  assert.equal(formatBytes(251904), '246 KB');
+  assert.equal(formatBytes(1_929_379), '1.84 MB');
+  assert.equal(formatBytes(1024 ** 3), '1.00 GB');
+});
+
+test('watermark placement, histogram bins, filename builder, and prefs storage helpers work cleanly', () => {
+  const br = computeWatermarkPlacement({ outW: 1200, outH: 800, position: 'bottom-right', scale: 1 });
+  assert.equal(br.textAlign, 'right');
+  assert.ok(br.x < 1200 && br.y < 800);
+
+  const ctr = computeWatermarkPlacement({ outW: 1200, outH: 800, position: 'center', scale: 1.2 });
+  assert.equal(ctr.textAlign, 'center');
+  assert.equal(ctr.x, 600);
+  assert.equal(ctr.y, 400);
+
+  const rgba = new Uint8ClampedArray([
+    0, 0, 0, 255,
+    255, 255, 255, 255,
+    128, 128, 128, 255,
+    255, 0, 0, 255,
+  ]);
+  const hist = computeHistogramBins(rgba, { bins: 32, pixelStride: 1 });
+  assert.equal(hist.luma.length, 32);
+  assert.equal(hist.shadowClipPct, 25);
+  assert.equal(hist.highlightClipPct, 25);
+
+  assert.equal(buildExportFilename('DSC01234.JPG', 'webp'), 'DSC01234-pixellab.webp');
+  assert.equal(buildExportFilename('alpine sample.png', 'jpeg'), 'alpine-sample-pixellab.jpg');
+
+  // Mock localStorage round-trip
+  const store = new Map();
+  const mockStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+  };
+  const prefs = loadPrefs(mockStorage);
+  assert.equal(prefs.format, 'webp');
+  prefs.format = 'jpeg';
+  prefs.quality = 90;
+  prefs.watermarkEnabled = true;
+  savePrefs(prefs, mockStorage);
+  assert.ok(store.has(PREFS_STORAGE_KEY));
+  const reloaded = loadPrefs(mockStorage);
+  assert.equal(reloaded.format, 'jpeg');
+  assert.equal(reloaded.quality, 90);
+  assert.equal(reloaded.watermarkEnabled, true);
+  assert.notEqual(buildSettingsSignature({ ...reloaded, quality: 80 }), buildSettingsSignature(reloaded));
+});
+
+test('pixel-lab static hygiene: zero innerHTML="" and zero banned purple hexes', () => {
+  const banned = ['#667eea', '#764ba2', '#a855f7', '#c084fc', '#e879f9', '#818cf8', '#7c3aed', '#6366f1'];
+  const targets = [
+    'index.html',
+    'manifest.webmanifest',
+    'sw.js',
+    'css/pixel-lab.css',
+    'icons/icon.svg',
+    'js/exif.js',
+    'js/processor.js',
+    'js/app.js',
+  ];
+  for (const rel of targets) {
+    const content = fs.readFileSync(path.join(APP_ROOT, rel), 'utf8');
+    const lower = content.toLowerCase();
+    for (const hex of banned) {
+      assert.equal(lower.includes(hex), false, `${rel} must not contain banned purple hex ${hex}`);
+    }
+    if (rel.endsWith('.js')) {
+      assert.equal(/\.innerHTML\s*=\s*(['"])\1/.test(content), false, `${rel} must not use .innerHTML = ""`);
+    }
+  }
+});

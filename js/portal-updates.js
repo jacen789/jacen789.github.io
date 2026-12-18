@@ -1,11 +1,18 @@
-// An older installed game serves its cached menu for *every* query string.
+// An older installed app serves its cached menu for *every* query string.
 // Only intercept links if that installation is missing the current entry module.
 // Never register a worker at the portal or refresh a match in another tab.
 const games = [
   ['./games/goldhand/', 'js/engine.js'],
+  ['./games/orbit-survivor/', 'js/engine.js'],
+  ['./games/core-stack/', 'js/engine.js'],
+  ['./games/planet-merge/', 'js/engine.js'],
+  ['./games/aegis-defense/', 'js/engine.js'],
   ['./games/star-core-breaker/', 'js/app.js'],
   ['./games/star-command/', 'js/main.js'],
   ['./games/star-core-arena/', 'js/main.js'],
+  ['./pixel-lab/', 'js/app.js'],
+  ['./ink-board/', 'js/app.js'],
+  ['./focus-pulse/', 'js/app.js'],
 ];
 
 export async function activateUpdate(registration) {
@@ -55,7 +62,7 @@ export function bindGameUpdates() {
       if (id !== attempt) return;
       if (!reg) return location.assign(url);
       title.textContent = '正在准备新版本';
-      status.textContent = '正在更新本机的离线版本，完成后会自动进入游戏。';
+      status.textContent = '正在更新本机的离线版本，完成后会自动进入。';
       fallback.hidden = true;
       dialog.showModal();
       let ready = false;

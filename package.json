@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test tests/*.test.js games/goldhand/tests/*.test.js games/star-core-breaker/tests/*.test.js games/star-command/tests/*.test.js camera-pwa/tests/*.test.js games/star-core-arena/tests/*.test.js"
+    "test": "node --test tests/*.test.js games/goldhand/tests/*.test.js games/orbit-survivor/tests/*.test.js games/core-stack/tests/*.test.js games/planet-merge/tests/*.test.js games/aegis-defense/tests/*.test.js games/star-core-breaker/tests/*.test.js games/star-command/tests/*.test.js games/star-core-arena/tests/*.test.js camera-pwa/tests/*.test.js pixel-lab/tests/*.test.js ink-board/tests/*.test.js focus-pulse/tests/*.test.js"
   }
 }

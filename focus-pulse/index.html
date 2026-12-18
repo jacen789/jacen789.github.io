@@ -1,0 +1,313 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0a0e14">
+  <title>专注声景 · FOCUS PULSE — 离线白噪音混音与专注计时</title>
+  <meta name="description" content="纯浏览器 WebAudio 实时合成六通道自然声景调音台与高精度番茄专注计时器，配备实时声波环、任务清单与屏幕常亮，完全离线零上传。">
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./css/focus-pulse.css?v=1">
+</head>
+<body>
+  <a href="#fp-main" class="fp-skip-link visually-hidden">跳至主工作区</a>
+
+  <header class="fp-topbar">
+    <div class="fp-topbar-inner">
+      <div class="fp-brand-row">
+        <a href="../index.html" class="fp-back-btn" aria-label="返回作品库" title="返回作品库">←</a>
+        <div class="fp-brand">
+          <img src="./icons/icon.svg" alt="" width="30" height="30" class="fp-brand-icon" aria-hidden="true">
+          <div class="fp-brand-text">
+            <h1>专注声景</h1>
+            <span class="fp-brand-en" lang="en">FOCUS PULSE</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="fp-telemetry" aria-label="今日专注统计">
+        <span class="fp-stat">
+          <span class="fp-stat-label">今日</span>
+          <strong id="stat-today-sessions" class="fp-mono">0</strong>
+          <span class="fp-stat-unit">轮</span>
+        </span>
+        <span class="fp-stat-divider" aria-hidden="true"></span>
+        <span class="fp-stat">
+          <strong id="stat-today-minutes" class="fp-mono">0</strong>
+          <span class="fp-stat-unit">分钟</span>
+        </span>
+        <span class="fp-stat-divider" aria-hidden="true"></span>
+        <span class="fp-stat">
+          <span class="fp-stat-label">连续</span>
+          <strong id="stat-streak-days" class="fp-mono">0</strong>
+          <span class="fp-stat-unit">天</span>
+        </span>
+      </div>
+
+      <div class="fp-top-actions" role="group" aria-label="工作台选项">
+        <button
+          type="button"
+          id="btn-link-audio"
+          class="fp-pill-toggle"
+          aria-pressed="true"
+          title="计时开始或暂停时自动联动播放/暂停声景"
+        >
+          <span class="fp-led" aria-hidden="true"></span>
+          <span>计时联动声景</span>
+        </button>
+        <button
+          type="button"
+          id="btn-wake-lock"
+          class="fp-pill-toggle"
+          aria-pressed="false"
+          title="专注期间保持屏幕常亮"
+        >
+          <span class="fp-led" aria-hidden="true"></span>
+          <span id="wake-lock-label">屏幕常亮</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="fp-main" class="fp-workspace" tabindex="-1">
+    <!-- Left Column: Acoustic Core Visualizer, Precision Timer & Session Tasks -->
+    <section class="fp-stage-column">
+      <div class="fp-panel fp-timer-panel" id="fp-timer-panel" data-phase="focus" data-status="idle">
+        <div class="fp-panel-head">
+          <h2 class="fp-panel-title">专注计时钟</h2>
+          <span class="fp-phase-tag" id="fp-phase-badge">专注模式</span>
+        </div>
+
+        <div class="fp-mode-bar" id="fp-mode-bar" role="group" aria-label="计时模式">
+          <!-- Populated by app.js from TIMER_MODES -->
+        </div>
+
+        <form class="fp-custom-row" id="fp-custom-form" hidden novalidate>
+          <div class="fp-custom-field">
+            <label for="input-custom-focus">专注 (分钟)</label>
+            <input
+              id="input-custom-focus"
+              type="number"
+              inputmode="numeric"
+              min="1"
+              max="180"
+              value="30"
+            >
+          </div>
+          <div class="fp-custom-field">
+            <label for="input-custom-break">休息 (分钟)</label>
+            <input
+              id="input-custom-break"
+              type="number"
+              inputmode="numeric"
+              min="1"
+              max="60"
+              value="5"
+            >
+          </div>
+          <button type="submit" class="fp-btn fp-btn-ghost fp-custom-apply">应用</button>
+        </form>
+
+        <!-- Acoustic Core Canvas + Precision SVG Countdown Ring -->
+        <div class="fp-dial-stage">
+          <canvas
+            id="fp-visualizer"
+            class="fp-visualizer"
+            width="360"
+            height="360"
+            aria-hidden="true"
+          ></canvas>
+
+          <svg
+            class="fp-progress-ring"
+            viewBox="0 0 320 320"
+            aria-hidden="true"
+          >
+            <defs>
+              <linearGradient id="fp-ring-gold" x1="15%" y1="10%" x2="85%" y2="90%">
+                <stop offset="0%" stop-color="#fae1b1"/>
+                <stop offset="55%" stop-color="#f4c375"/>
+                <stop offset="100%" stop-color="#d49c46"/>
+              </linearGradient>
+              <linearGradient id="fp-ring-teal" x1="15%" y1="10%" x2="85%" y2="90%">
+                <stop offset="0%" stop-color="#83ceff"/>
+                <stop offset="100%" stop-color="#2dd4bf"/>
+              </linearGradient>
+            </defs>
+            <!-- Outer hairline tick ring -->
+            <circle class="fp-ring-ticks" cx="160" cy="160" r="144" />
+            <!-- Track circle -->
+            <circle class="fp-ring-track" cx="160" cy="160" r="126" />
+            <!-- Active countdown progress arc -->
+            <circle
+              id="fp-ring-arc"
+              class="fp-ring-arc"
+              cx="160"
+              cy="160"
+              r="126"
+              transform="rotate(-90 160 160)"
+            />
+          </svg>
+
+          <div class="fp-dial-readout">
+            <span class="fp-dial-state" id="fp-dial-state">准备就绪 · FOCUS</span>
+            <output id="fp-clock" class="fp-clock fp-mono" aria-label="剩余专注时间">25:00</output>
+            <div class="fp-active-task-pill" id="fp-active-task">
+              <span class="fp-active-task-dot" aria-hidden="true"></span>
+              <span id="fp-active-task-text">选择或添加一项本次专注目标</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="fp-transport" role="group" aria-label="计时控制">
+          <button
+            type="button"
+            id="btn-timer-reset"
+            class="fp-btn fp-btn-secondary"
+            title="重置当前阶段 (R)"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>
+            <span>重置</span>
+          </button>
+
+          <button
+            type="button"
+            id="btn-timer-toggle"
+            class="fp-btn fp-btn-primary"
+            title="开始或暂停计时 (Space)"
+          >
+            <svg id="icon-timer-play" viewBox="0 0 24 24" aria-hidden="true"><polygon points="7,5 20,12 7,19" fill="currentColor" stroke="none"/></svg>
+            <svg id="icon-timer-pause" viewBox="0 0 24 24" hidden aria-hidden="true"><rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/><rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none"/></svg>
+            <span id="label-timer-toggle">开始专注</span>
+          </button>
+
+          <button
+            type="button"
+            id="btn-timer-skip"
+            class="fp-btn fp-btn-secondary"
+            title="切换至下一阶段"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><polygon points="5,6 15,12 5,18" fill="currentColor" stroke="none"/><line x1="18" y1="6" x2="18" y2="18"/></svg>
+            <span>切换</span>
+          </button>
+        </div>
+
+        <p class="fp-shortcut-hint" aria-hidden="true">
+          <kbd>Space</kbd> 启停计时
+          <span class="fp-dot-sep">·</span>
+          <kbd>S</kbd> 声景开关
+          <span class="fp-dot-sep">·</span>
+          <kbd>R</kbd> 重置计时
+        </p>
+      </div>
+
+      <!-- Focus Session Task Checklist -->
+      <div class="fp-panel fp-tasks-panel">
+        <div class="fp-panel-head">
+          <h2 class="fp-panel-title">本次任务清单</h2>
+          <div class="fp-task-meta">
+            <span id="fp-task-summary" class="fp-mono fp-muted-chip">0 / 0</span>
+            <button type="button" id="btn-clear-done" class="fp-text-btn" hidden>清理已完成</button>
+          </div>
+        </div>
+
+        <form id="fp-task-form" class="fp-task-form">
+          <label for="input-task" class="visually-hidden">输入本次专注任务</label>
+          <input
+            id="input-task"
+            class="fp-task-input"
+            type="text"
+            maxlength="80"
+            placeholder="写下这一轮要完成的事，回车添加…"
+            autocomplete="off"
+          >
+          <button type="submit" class="fp-btn fp-btn-accent">添加</button>
+        </form>
+
+        <ul id="fp-task-list" class="fp-task-list" role="list" aria-label="本次专注任务列表">
+          <!-- Populated dynamically by app.js -->
+        </ul>
+
+        <p id="fp-task-empty" class="fp-task-empty">
+          暂无待办事项。添加任务后点击条目即可设为当前计时钟的专注目标。
+        </p>
+      </div>
+    </section>
+
+    <!-- Right Column: Procedural 6-Channel Soundscape Mixer & Scene Presets -->
+    <section class="fp-console-column">
+      <div class="fp-panel fp-mixer-panel">
+        <div class="fp-console-head">
+          <div class="fp-console-title-wrap">
+            <h2 class="fp-panel-title">声景调音台</h2>
+            <span class="fp-console-sub" id="fp-scene-subtitle">深度编码 · 3 通道激活</span>
+          </div>
+
+          <button
+            type="button"
+            id="btn-audio-toggle"
+            class="fp-btn fp-btn-audio"
+            title="开启或暂停声景 (S)"
+          >
+            <span class="fp-audio-dot" aria-hidden="true"></span>
+            <span id="label-audio-toggle">开启声景</span>
+          </button>
+        </div>
+
+        <!-- Master Output Fader -->
+        <div class="fp-master-bar">
+          <div class="fp-master-label-row">
+            <label for="slider-master" class="fp-master-label">主输出增益</label>
+            <output id="output-master" for="slider-master" class="fp-mono fp-master-val">78%</output>
+          </div>
+          <input
+            id="slider-master"
+            class="fp-range fp-range--gold"
+            type="range"
+            min="0"
+            max="100"
+            step="1"
+            value="78"
+            aria-valuetext="78%"
+          >
+        </div>
+
+        <!-- 5 Handcrafted Scene Presets -->
+        <div class="fp-subsection">
+          <div class="fp-subhead">
+            <h3 class="fp-subtitle">场景预设</h3>
+            <span class="fp-preset-status" id="fp-preset-indicator">预设：深度编码</span>
+          </div>
+          <div id="fp-presets-grid" class="fp-presets-grid" role="group" aria-label="声景场景预设">
+            <!-- Populated by app.js from PRESETS -->
+          </div>
+        </div>
+
+        <!-- 6 Independently Mixable Channels -->
+        <div class="fp-subsection">
+          <div class="fp-subhead">
+            <h3 class="fp-subtitle">六通道实时合成器</h3>
+            <button type="button" id="btn-test-bowl" class="fp-text-btn" title="试听颂钵结束提示音">试听钵音</button>
+          </div>
+          <div id="fp-channels-list" class="fp-channels-list">
+            <!-- Populated by app.js from CHANNELS -->
+          </div>
+        </div>
+
+        <footer class="fp-console-foot">
+          <span class="fp-offline-badge">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9"/><path d="M12 7v5l3 2"/><path d="M17 3h4v4"/></svg>
+            100% WebAudio 本地实时合成 · 零音频文件 · 离线可用
+          </span>
+          <span class="fp-total-meta fp-mono" id="stat-total-summary">累计 0 轮 · 0 分钟</span>
+        </footer>
+      </div>
+    </section>
+  </main>
+
+  <div id="fp-live-region" class="visually-hidden" aria-live="polite" aria-atomic="true"></div>
+
+  <script type="module" src="./js/app.js?v=1"></script>
+</body>
+</html>

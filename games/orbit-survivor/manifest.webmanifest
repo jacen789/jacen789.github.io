@@ -1,0 +1,23 @@
+{
+  "name": "星环幸存者 · ORBIT SURVIVOR",
+  "short_name": "星环幸存者",
+  "description": "单手走位、零瞄准全自动火力割草肉鸽。驾驭四款星际战机，自由组合六大自动武器与五大被动模块，在漫天虫群与三阶星环首领中进化日冕光轮、雷暴星网与天穹审判。",
+  "shortcuts": [
+    { "name": "3 分钟极速局", "url": "./?mode=sprint" },
+    { "name": "无尽生存", "url": "./?mode=endless" }
+  ],
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#070b12",
+  "theme_color": "#070b12",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "name": "合星物语 · PLANET MERGE",
+  "short_name": "合星物语",
+  "description": "1秒上手的 2D 物理合星解压小游戏。投放同级星球触发连锁合成，从星尘一路进化到金环星与耀阳主星。",
+  "shortcuts": [
+    { "name": "每日同局", "url": "./?mode=daily" }
+  ],
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#050a12",
+  "theme_color": "#050a12",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

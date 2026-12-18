@@ -181,24 +181,38 @@ test('every production ES module across all apps imports cleanly in Node', async
   }
 });
 
-test('root portal integrates Goldhand & Star Core modules and links to all 5 standalone studio surfaces', () => {
+test('root portal integrates Goldhand & Star Core modules and links to all 12 standalone studio surfaces (8 games + 4 tools)', () => {
   const portalSrc = fs.readFileSync(path.join(REPO_ROOT, 'js', 'portal.js'), 'utf8');
   assert.ok(portalSrc.includes('../games/star-core-arena/js/core/config.js'));
   assert.ok(portalSrc.includes('../games/goldhand/js/hands.js'));
 
   const indexHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
-  assert.ok(indexHtml.includes('games/goldhand/'));
-  assert.ok(indexHtml.includes('games/goldhand/?mode=daily'));
-  assert.ok(indexHtml.includes('games/star-core-breaker/'));
-  assert.ok(indexHtml.includes('games/star-core-breaker/?mode=daily'));
-  assert.ok(indexHtml.includes('games/star-command/'));
-  assert.ok(indexHtml.includes('games/star-core-arena/'));
-  assert.ok(indexHtml.includes('camera-pwa/'));
+  const expectedRoutes = [
+    'games/goldhand/',
+    'games/goldhand/?mode=daily',
+    'games/orbit-survivor/',
+    'games/core-stack/',
+    'games/core-stack/?mode=daily',
+    'games/planet-merge/',
+    'games/planet-merge/?mode=daily',
+    'games/aegis-defense/',
+    'games/star-core-breaker/',
+    'games/star-core-breaker/?mode=daily',
+    'games/star-command/',
+    'games/star-core-arena/',
+    'camera-pwa/',
+    'pixel-lab/',
+    'ink-board/',
+    'focus-pulse/',
+  ];
+  for (const route of expectedRoutes) {
+    assert.ok(indexHtml.includes(route), `index.html missing studio link: ${route}`);
+  }
 });
 
 test('all service workers declare CACHE_PREFIX, avoid unscoped caches.match, and precache 100% of app assets', () => {
   const swPaths = walkFiles(REPO_ROOT).filter((f) => path.basename(f) === 'sw.js');
-  assert.ok(swPaths.length >= 5);
+  assert.ok(swPaths.length >= 12, `Expected at least 12 service workers (8 games + 4 tools), found ${swPaths.length}`);
 
   const precacheExts = new Set(['.html', '.webmanifest', '.css', '.js', '.png', '.webp', '.svg']);
   for (const swAbs of swPaths) {

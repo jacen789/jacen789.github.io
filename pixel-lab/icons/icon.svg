@@ -1,0 +1,51 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="12" y1="8" x2="116" y2="120" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#1a212e"/>
+      <stop offset="1" stop-color="#0b0e13"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="22" y1="22" x2="106" y2="106" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#38bdf8" stop-opacity="0.72"/>
+      <stop offset="0.5" stop-color="#e2a84b"/>
+      <stop offset="1" stop-color="#2dd4bf" stop-opacity="0.8"/>
+    </linearGradient>
+    <linearGradient id="peakGold" x1="64" y1="42" x2="94" y2="86" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#f7d388"/>
+      <stop offset="1" stop-color="#c98528"/>
+    </linearGradient>
+    <linearGradient id="peakCool" x1="34" y1="44" x2="64" y2="86" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#7dd3fc"/>
+      <stop offset="1" stop-color="#1e3a5f"/>
+    </linearGradient>
+    <clipPath id="lensClip">
+      <circle cx="64" cy="64" r="38"/>
+    </clipPath>
+  </defs>
+
+  <rect x="4" y="4" width="120" height="120" rx="28" fill="url(#bg)"/>
+  <rect x="4.5" y="4.5" width="119" height="119" rx="27.5" stroke="#ffffff" stroke-opacity="0.1"/>
+
+  <!-- Outer machined bezel -->
+  <circle cx="64" cy="64" r="46" stroke="#ffffff" stroke-opacity="0.08" stroke-width="2"/>
+  <circle cx="64" cy="64" r="41" stroke="url(#ring)" stroke-width="2.5"/>
+
+  <!-- Optical loupe interior -->
+  <g clip-path="url(#lensClip)">
+    <rect x="26" y="26" width="38" height="76" fill="#101826"/>
+    <rect x="64" y="26" width="38" height="76" fill="#171411"/>
+
+    <!-- Left raw/cool peak -->
+    <path d="M24 88 L46 54 L64 42 L64 90 Z" fill="url(#peakCool)"/>
+    <!-- Right golden sharp peak -->
+    <path d="M64 42 L84 62 L92 56 L106 88 L64 90 Z" fill="url(#peakGold)"/>
+
+    <!-- Subtle histogram wave along base -->
+    <path d="M28 96 L36 90 L44 93 L52 82 L60 91 L68 85 L76 79 L84 89 L92 86 L100 96 Z" fill="#38bdf8" fill-opacity="0.32"/>
+    <path d="M28 96 L36 90 L44 93 L52 82 L60 91 L68 85 L76 79 L84 89 L92 86 L100 96" stroke="#38bdf8" stroke-width="1.5"/>
+  </g>
+
+  <!-- Brass-gold vertical split divider & knurled knobs -->
+  <line x1="64" y1="16" x2="64" y2="112" stroke="#e2a84b" stroke-width="2.6" stroke-linecap="round"/>
+  <rect x="57" y="13" width="14" height="6" rx="3" fill="#e2a84b"/>
+  <rect x="57" y="109" width="14" height="6" rx="3" fill="#e2a84b"/>
+</svg>

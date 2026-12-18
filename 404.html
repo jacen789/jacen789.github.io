@@ -17,22 +17,8 @@
       --brass: #e2a84b;
     }
 
-    @media (prefers-reduced-motion: no-preference) {
-      @view-transition {
-        navigation: auto;
-      }
-    }
-
-    * {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-
-    :focus-visible {
-      outline: 2px solid var(--brass);
-      outline-offset: 3px;
-    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    :focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; }
 
     body {
       min-height: 100vh;
@@ -45,14 +31,14 @@
     }
 
     .card {
-      width: min(500px, 100%);
-      padding: 32px 26px;
+      width: min(560px, 100%);
+      padding: 28px 24px;
       border-radius: 20px;
       background: var(--surface);
       border: 1px solid var(--border);
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
     }
 
     .kicker {
@@ -63,16 +49,8 @@
       color: var(--brass);
     }
 
-    h1 {
-      font-size: 1.5rem;
-      font-weight: 800;
-    }
-
-    p {
-      font-size: 0.92rem;
-      line-height: 1.65;
-      color: var(--muted);
-    }
+    h1 { font-size: 1.45rem; font-weight: 800; }
+    p { font-size: 0.9rem; line-height: 1.6; color: var(--muted); }
 
     .path-pill {
       padding: 8px 12px;
@@ -87,19 +65,19 @@
 
     .actions {
       display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: 10px;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 8px;
     }
 
     a {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      min-height: 44px;
-      padding: 10px 10px;
+      min-height: 40px;
+      padding: 8px 10px;
       border-radius: 999px;
       text-decoration: none;
-      font-size: 0.84rem;
+      font-size: 0.82rem;
       font-weight: 700;
       border: 1px solid var(--border);
       color: var(--text);
@@ -107,9 +85,7 @@
       transition: border-color 0.16s ease;
     }
 
-    a:hover {
-      border-color: rgba(226, 168, 75, 0.5);
-    }
+    a:hover { border-color: rgba(226, 168, 75, 0.55); }
 
     a.primary {
       grid-column: 1 / -1;
@@ -118,10 +94,8 @@
       color: #101116;
     }
 
-    @media (max-width: 480px) {
-      .actions {
-        grid-template-columns: 1fr;
-      }
+    @media (max-width: 520px) {
+      .actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     }
   </style>
 </head>
@@ -135,10 +109,17 @@
     <nav class="actions" aria-label="快捷导航">
       <a href="./index.html" class="primary" id="link-home">返回首页 →</a>
       <a href="./games/goldhand/" id="link-goldhand">千番金筹</a>
+      <a href="./games/orbit-survivor/" id="link-survivor">星环幸存者</a>
+      <a href="./games/core-stack/" id="link-corestack">星铸方块</a>
+      <a href="./games/planet-merge/" id="link-planetmerge">合星物语</a>
+      <a href="./games/aegis-defense/" id="link-aegis">机甲防线</a>
       <a href="./games/star-core-breaker/" id="link-breaker">星核弹射</a>
       <a href="./games/star-command/" id="link-command">星核指挥</a>
       <a href="./games/star-core-arena/" id="link-arena">星核竞技场</a>
       <a href="./camera-pwa/" id="link-camera">实景相机</a>
+      <a href="./pixel-lab/" id="link-pixellab">光影工坊</a>
+      <a href="./ink-board/" id="link-inkboard">白板画室</a>
+      <a href="./focus-pulse/" id="link-focuspulse">专注声景</a>
     </nav>
   </main>
 
@@ -156,10 +137,17 @@
       var map = {
         'link-home': 'index.html',
         'link-goldhand': 'games/goldhand/',
+        'link-survivor': 'games/orbit-survivor/',
+        'link-corestack': 'games/core-stack/',
+        'link-planetmerge': 'games/planet-merge/',
+        'link-aegis': 'games/aegis-defense/',
         'link-breaker': 'games/star-core-breaker/',
         'link-command': 'games/star-command/',
         'link-arena': 'games/star-core-arena/',
         'link-camera': 'camera-pwa/',
+        'link-pixellab': 'pixel-lab/',
+        'link-inkboard': 'ink-board/',
+        'link-focuspulse': 'focus-pulse/',
       };
       Object.keys(map).forEach(function (id) {
         var el = document.getElementById(id);
