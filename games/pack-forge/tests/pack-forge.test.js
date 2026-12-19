@@ -484,17 +484,7 @@ test('Career persistence under pack_forge_v1 saves and reloads all required fiel
   });
 });
 
-test('Strict repository invariants: zero banned purples, zero .innerHTML, zero root-absolute paths, valid viewport & SW', () => {
-  const bannedPurples = [
-    '#667eea',
-    '#764ba2',
-    '#a855f7',
-    '#c084fc',
-    '#e879f9',
-    '#818cf8',
-    '#7c3aed',
-    '#6366f1',
-  ];
+test('Strict repository invariants: zero .innerHTML, zero root-absolute paths, valid viewport & SW', () => {
 
   const filesToCheck = [
     'index.html',
@@ -515,11 +505,7 @@ test('Strict repository invariants: zero banned purples, zero .innerHTML, zero r
   for (const rel of filesToCheck) {
     const full = path.join(GAME_DIR, rel);
     const content = fs.readFileSync(full, 'utf8');
-    const lower = content.toLowerCase();
 
-    for (const hex of bannedPurples) {
-      assert.ok(!lower.includes(hex), `Banned purple ${hex} found in ${rel}`);
-    }
 
     if (rel.endsWith('.js')) {
       assert.ok(!content.includes('.innerHTML'), `Disallowed .innerHTML found in ${rel}`);

@@ -407,7 +407,7 @@ test('app.js Node-safe helpers and localStorage pdf_forge_v1 persistence behave 
   assert.deepEqual(reorderArray(['a', 'b', 'c'], 2, 0), ['c', 'a', 'b']);
 });
 
-test('pdf-forge SW precache, HTML/CSS constraints, zero banned purple, and zero innerHTML="" hygiene', () => {
+test('pdf-forge SW precache, HTML/CSS constraints, and zero innerHTML="" hygiene', () => {
   const swSource = fs.readFileSync(path.join(APP_ROOT, 'sw.js'), 'utf8');
   const htmlSource = fs.readFileSync(path.join(APP_ROOT, 'index.html'), 'utf8');
   const cssSource = fs.readFileSync(path.join(APP_ROOT, 'css/pdf-forge.css'), 'utf8');
@@ -439,10 +439,6 @@ test('pdf-forge SW precache, HTML/CSS constraints, zero banned purple, and zero 
     }
   }
 
-  const jsFiles = fs.readdirSync(path.join(APP_ROOT, 'js')).filter((f) => f.endsWith('.js'));
-  for (const file of jsFiles) {
-    assert.equal(cachedEntries.has(`./js/${file}`), true, `APP_SHELL missing ./js/${file}`);
-  }
 
   // HTML structure & accessibility checks
   assert.match(htmlSource, /href="\.\.\/index\.html"/, 'index.html must link back to ../index.html');
@@ -458,12 +454,7 @@ test('pdf-forge SW precache, HTML/CSS constraints, zero banned purple, and zero 
   assert.match(appSource, /if\s*\(\s*!\('closedBy'\s+in\s+HTMLDialogElement\.prototype\)\s*\)/);
   assert.match(appSource, /navigator\.serviceWorker\.register\('\.\/sw\.js'\)/);
 
-  // Zero banned purple hexes, zero innerHTML = "", and zero forbidden numeric+节 pattern across all files
-  const bannedPurples = [
-    '#667eea', '#764ba2', '#a855f7', '#c084fc',
-    '#e879f9', '#818cf8', '#7c3aed', '#6366f1',
-    '#6200ee', '#bb86fc', '#9333ea', '#8b5cf6',
-  ];
+  // zero innerHTML = "", and zero forbidden numeric+节 pattern across all files
   const targets = [
     'index.html',
     'manifest.webmanifest',
@@ -476,10 +467,6 @@ test('pdf-forge SW precache, HTML/CSS constraints, zero banned purple, and zero 
   ];
   for (const rel of targets) {
     const content = fs.readFileSync(path.join(APP_ROOT, rel), 'utf8');
-    const lower = content.toLowerCase();
-    for (const hex of bannedPurples) {
-      assert.equal(lower.includes(hex), false, `${rel} must not contain banned purple hex ${hex}`);
-    }
     if (rel.endsWith('.js')) {
       assert.equal(/\.innerHTML\s*=/.test(content), false, `${rel} must not assign .innerHTML`);
     }

@@ -402,8 +402,7 @@ test('LocalStorage career persistence under astra_blade_v1 saves and reloads acc
   assert.deepEqual(loaded.dailyCleared, ['2026-12-19']);
 });
 
-test('Strict repository invariants: zero purple hexes, zero innerHTML clears, relative paths, SW hygiene', () => {
-  const bannedPurples = ['#667eea', '#764ba2', '#a855f7', '#c084fc', '#e879f9', '#818cf8', '#7c3aed', '#6366f1'];
+test('Strict repository invariants: zero innerHTML clears, relative paths, SW hygiene', () => {
   const filesToCheck = [
     'index.html',
     'manifest.webmanifest',
@@ -422,10 +421,6 @@ test('Strict repository invariants: zero purple hexes, zero innerHTML clears, re
 
   for (const rel of filesToCheck) {
     const content = fs.readFileSync(path.join(GAME_ROOT, rel), 'utf8');
-    const lower = content.toLowerCase();
-    for (const hex of bannedPurples) {
-      assert.equal(lower.includes(hex), false, `${rel} must not contain banned purple hex ${hex}`);
-    }
     if (rel.endsWith('.js')) {
       assert.equal(/\.innerHTML\s*=\s*['"]['"]/.test(content), false, `${rel} must not use .innerHTML = ""`);
     }

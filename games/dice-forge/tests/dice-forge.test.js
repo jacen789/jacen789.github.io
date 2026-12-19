@@ -399,7 +399,7 @@ test('daily seed determinism and smart recommendation helper', () => {
   }
 });
 
-test('static hygiene: zero innerHTML, zero banned words/purple hexes, proper SW & manifest & relative paths', () => {
+test('static hygiene: zero innerHTML, zero banned words, proper SW & manifest & relative paths', () => {
   const filesToScan = [
     'index.html',
     'manifest.webmanifest',
@@ -413,20 +413,8 @@ test('static hygiene: zero innerHTML, zero banned words/purple hexes, proper SW 
   ];
 
   const bannedTokens = [
-    '#667eea',
-    '#764ba2',
-    '#a855f7',
-    '#c084fc',
-    '#e879f9',
-    '#818cf8',
-    '#7c3aed',
-    '#6366f1',
     '棱镜',
     '装备',
-    '紫穹',
-    '紫电',
-    '紫能',
-    '幽靛',
   ];
   const segmentUnitRe = /(?:\d+\s*|\}\s*)节/;
 

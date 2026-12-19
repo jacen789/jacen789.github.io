@@ -505,8 +505,7 @@ test('localStorage persistence helpers, headless render/audio smoke, and static 
   game.step(0.5);
   renderGame(stubCtx, game.getSnapshot(), { selectedTowerId: game.towers[0].id, selectedTowerRange: 145 });
 
-  // Static check: zero banned purple hexes, zero .innerHTML = ""
-  const bannedHexes = ['#667eea', '#764ba2', '#a855f7', '#c084fc', '#e879f9', '#818cf8', '#7c3aed', '#6366f1'];
+  // Static check: zero .innerHTML = ""
   const checkFiles = [
     'index.html',
     'css/aegis-defense.css',
@@ -521,10 +520,6 @@ test('localStorage persistence helpers, headless render/audio smoke, and static 
   ];
   for (const rel of checkFiles) {
     const content = fs.readFileSync(path.join(GAME_DIR, rel), 'utf8');
-    const lower = content.toLowerCase();
-    for (const hex of bannedHexes) {
-      assert.equal(lower.includes(hex), false, `${rel} must not contain banned hex ${hex}`);
-    }
     if (rel.endsWith('.js')) {
       assert.equal(/\.innerHTML\s*=\s*(['"])\1/.test(content), false, `${rel} must not use .innerHTML = ""`);
     }

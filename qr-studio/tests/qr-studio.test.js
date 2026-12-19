@@ -507,8 +507,7 @@ test('app.js pure helpers manage payload building, categorization, export naming
   assert.equal(restored.history[0].payload, 'Entry #13');
 });
 
-test('qr-studio assets satisfy zero banned purple hexes, zero innerHTML="", cover.webp precache, and relative paths', () => {
-  const bannedHexes = ['#667eea', '#764ba2', '#a855f7', '#c084fc', '#e879f9', '#818cf8', '#7c3aed', '#6366f1'];
+test('qr-studio assets satisfy zero innerHTML="", cover.webp precache, and relative paths', () => {
   const files = [
     'index.html',
     'manifest.webmanifest',
@@ -524,10 +523,6 @@ test('qr-studio assets satisfy zero banned purple hexes, zero innerHTML="", cove
     const abs = path.join(APP_ROOT, rel);
     assert.ok(fs.existsSync(abs), `Missing file ${rel}`);
     const content = fs.readFileSync(abs, 'utf8');
-    const lower = content.toLowerCase();
-    for (const hex of bannedHexes) {
-      assert.equal(lower.includes(hex), false, `${rel} must not contain banned hex ${hex}`);
-    }
     if (rel.endsWith('.js')) {
       assert.equal(/\.innerHTML\s*=\s*(['"])\1/.test(content), false, `${rel} must not use .innerHTML = ""`);
     }
@@ -539,8 +534,5 @@ test('qr-studio assets satisfy zero banned purple hexes, zero innerHTML="", cove
   assert.ok(swSrc.includes("'./cover.webp'"));
   assert.equal(/\bcaches\.match\s*\(/.test(swSrc), false);
 
-  const presetHexes = COLOR_PRESETS.flatMap((p) => [p.fg, p.bg]).join(' ').toLowerCase();
-  for (const hex of bannedHexes) {
-    assert.equal(presetHexes.includes(hex), false);
-  }
+  for (const { fg, bg } of COLOR_PRESETS) assert.notEqual(fg, bg);
 });

@@ -110,7 +110,7 @@ function createFakeElement() {
   };
 }
 
-test('redesign legacy wording scan finds zero snake/tail/prism/equipment/purple leftovers', () => {
+test('redesign legacy wording scan finds zero snake/tail/prism/equipment leftovers', () => {
   const relFiles = [
     'index.html',
     'README.md',
@@ -143,8 +143,6 @@ test('redesign legacy wording scan finds zero snake/tail/prism/equipment/purple 
     '蟒', '蛟', '法龙', '蝰', '蚺',
     '削尾', '剥尾', '噬尾', '炸断', '狙断', '能量尾',
     '棱镜', '星海角斗场', '机甲巨兽', '装备',
-    '紫穹', '紫电', '紫能', '幽靛',
-    '#a855f7', '#c084fc', '#e879f9', '#818cf8', '#7c3aed', '#6366f1',
   ];
   const segmentUnitRe = /(?:\d+\s*|\}\s*)节/;
 

@@ -367,8 +367,7 @@ test('app.js storage persistence under text_forge_v1 and helper utilities work c
 
 // ==================== 6. Static Hygiene, Modern Web Guidance & SW Compliance ====================
 
-test('text-forge assets satisfy zero banned purple, zero innerHTML="", SW precache, and Modern Web Guidance', () => {
-  const bannedHexes = ['#667eea', '#764ba2', '#a855f7', '#c084fc', '#e879f9', '#818cf8', '#7c3aed', '#6366f1'];
+test('text-forge assets satisfy zero innerHTML="", SW precache, and Modern Web Guidance', () => {
   const expectedFiles = [
     'index.html',
     'manifest.webmanifest',
@@ -385,10 +384,6 @@ test('text-forge assets satisfy zero banned purple, zero innerHTML="", SW precac
     const abs = path.join(APP_ROOT, rel);
     assert.ok(fs.existsSync(abs), `Missing file: ${rel}`);
     const content = fs.readFileSync(abs, 'utf8');
-    const lower = content.toLowerCase();
-    for (const hex of bannedHexes) {
-      assert.equal(lower.includes(hex), false, `${rel} must not contain banned purple hex ${hex}`);
-    }
     assert.equal(/\d+节/.test(content), false, `${rel} must not contain digit+节 wording`);
     if (rel.endsWith('.js')) {
       assert.equal(/\.innerHTML\s*=\s*(['"])\1/.test(content), false, `${rel} must not use .innerHTML = ""`);

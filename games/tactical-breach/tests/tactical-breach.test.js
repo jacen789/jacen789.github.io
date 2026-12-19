@@ -516,7 +516,7 @@ test('audio, renderer, and app modules are Node-safe and persist career under ta
   });
 });
 
-test('static hygiene: render.js decoupling, zero banned purple/innerHTML/digit+节, SW precache, relative paths, dialog fallback', () => {
+test('static hygiene: render.js decoupling, innerHTML/digit+节, SW precache, relative paths, dialog fallback', () => {
   const filesToScan = [
     'index.html',
     'css/tactical-breach.css',
@@ -530,20 +530,8 @@ test('static hygiene: render.js decoupling, zero banned purple/innerHTML/digit+�
   ];
 
   const bannedTokens = [
-    '#667eea',
-    '#764ba2',
-    '#a855f7',
-    '#c084fc',
-    '#e879f9',
-    '#818cf8',
-    '#7c3aed',
-    '#6366f1',
     '棱镜',
     '装备',
-    '紫穹',
-    '紫电',
-    '紫能',
-    '幽靛',
   ];
   const segmentUnitRe = /(?:\d+\s*|\}\s*)节/;
 

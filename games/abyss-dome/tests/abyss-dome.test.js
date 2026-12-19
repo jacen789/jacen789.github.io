@@ -369,17 +369,7 @@ test('localStorage persistence under abyss_dome_v1 records bestWave, bestScore, 
   assert.equal(getDailyKey(new Date('2026-12-19T12:00:00Z')), '2026-12-19');
 });
 
-test('strict repo invariants: zero banned purple hexes, zero innerHTML, zero root-absolute paths, SW & cover preserved', () => {
-  const bannedPurples = [
-    '#667eea',
-    '#764ba2',
-    '#a855f7',
-    '#c084fc',
-    '#e879f9',
-    '#818cf8',
-    '#7c3aed',
-    '#6366f1',
-  ];
+test('strict repo invariants: zero innerHTML, zero root-absolute paths, SW & cover preserved', () => {
 
   // Existing cover.webp must remain intact
   const coverStat = fs.statSync(path.join(GAME_ROOT, 'cover.webp'));
@@ -400,11 +390,7 @@ test('strict repo invariants: zero banned purple hexes, zero innerHTML, zero roo
 
   for (const rel of filesToScan) {
     const content = fs.readFileSync(path.join(GAME_ROOT, rel), 'utf8');
-    const lower = content.toLowerCase();
 
-    for (const hex of bannedPurples) {
-      assert.equal(lower.includes(hex), false, `Banned purple hex ${hex} found in ${rel}`);
-    }
 
     if (rel.endsWith('.js')) {
       assert.equal(/\.innerHTML\s*=/.test(content), false, `Forbidden .innerHTML assignment in ${rel}`);

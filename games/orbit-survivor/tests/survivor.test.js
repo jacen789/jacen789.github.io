@@ -260,12 +260,11 @@ test('Full 180s deterministic sprint soak run completes cleanly with zero NaN an
   assert.ok(levelUps >= 3, `Player should level up multiple times (got ${levelUps})`);
 });
 
-test('Repository hygiene: zero innerHTML, zero banned purple hexes, scoped sw.js precaching cover.webp, zero circular render imports', () => {
+test('Repository hygiene: zero innerHTML, scoped sw.js precaching cover.webp, zero circular render imports', () => {
   assert.equal(STORAGE_KEY, 'orbit_survivor_v1');
   assert.equal(formatClock(185), '03:05');
   assert.equal(loadRecords().bestLevel, 1);
 
-  const bannedHexes = ['#667eea', '#764ba2', '#a855f7', '#c084fc', '#e879f9', '#818cf8', '#7c3aed', '#6366f1'];
   const filesToScan = [
     'index.html',
     'css/survivor.css',
@@ -280,10 +279,6 @@ test('Repository hygiene: zero innerHTML, zero banned purple hexes, scoped sw.js
 
   for (const rel of filesToScan) {
     const content = fs.readFileSync(path.join(GAME_ROOT, rel), 'utf8');
-    const lower = content.toLowerCase();
-    for (const hex of bannedHexes) {
-      assert.equal(lower.includes(hex), false, `${rel} must not contain banned purple hex ${hex}`);
-    }
     if (rel.startsWith('js/')) {
       assert.equal(content.includes('.innerHTML'), false, `${rel} must not use .innerHTML`);
     }

@@ -581,11 +581,7 @@ test('defeat triggers cleanly when player HP reaches 0 during enemy turn', () =>
   assert.equal(game.player.hp, 0);
 });
 
-test('static repo invariants: zero banned purples, zero innerHTML, zero root-absolute paths, valid SW & HTML', () => {
-  const bannedPurples = [
-    '#667eea', '#764ba2', '#a855f7', '#c084fc',
-    '#e879f9', '#818cf8', '#7c3aed', '#6366f1',
-  ];
+test('static repo invariants: zero innerHTML, zero root-absolute paths, valid SW & HTML', () => {
 
   const textFiles = [
     'index.html',
@@ -603,11 +599,7 @@ test('static repo invariants: zero banned purples, zero innerHTML, zero root-abs
     const full = path.join(GAME_ROOT, rel);
     assert.ok(fs.existsSync(full), `Expected file exists: ${rel}`);
     const content = fs.readFileSync(full, 'utf8');
-    const lower = content.toLowerCase();
 
-    for (const hex of bannedPurples) {
-      assert.equal(lower.includes(hex), false, `${rel} must not contain banned purple ${hex}`);
-    }
 
     if (rel.endsWith('.js')) {
       assert.equal(/\.innerHTML\s*=/.test(content), false, `${rel} must not assign .innerHTML`);

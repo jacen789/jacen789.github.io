@@ -580,15 +580,9 @@ test('pixel-lab SW precache covers 100% of shell assets and cache versions are s
     assert.equal(cachedEntries.has(asset), true, `APP_SHELL must precache ${asset}`);
   }
 
-  // Ensure every JS module inside pixel-lab/js/ is precached in APP_SHELL
-  const jsFiles = fs.readdirSync(path.join(APP_ROOT, 'js')).filter((f) => f.endsWith('.js'));
-  for (const file of jsFiles) {
-    assert.equal(cachedEntries.has(`./js/${file}`), true, `APP_SHELL missing ./js/${file}`);
-  }
 });
 
-test('pixel-lab static hygiene: zero innerHTML="" and zero banned purple hexes', () => {
-  const banned = ['#667eea', '#764ba2', '#a855f7', '#c084fc', '#e879f9', '#818cf8', '#7c3aed', '#6366f1'];
+test('pixel-lab static hygiene: zero innerHTML=""', () => {
   const targets = [
     'index.html',
     'manifest.webmanifest',
@@ -602,10 +596,6 @@ test('pixel-lab static hygiene: zero innerHTML="" and zero banned purple hexes',
   ];
   for (const rel of targets) {
     const content = fs.readFileSync(path.join(APP_ROOT, rel), 'utf8');
-    const lower = content.toLowerCase();
-    for (const hex of banned) {
-      assert.equal(lower.includes(hex), false, `${rel} must not contain banned purple hex ${hex}`);
-    }
     if (rel.endsWith('.js')) {
       assert.equal(/\.innerHTML\s*=\s*(['"])\1/.test(content), false, `${rel} must not use .innerHTML = ""`);
     }

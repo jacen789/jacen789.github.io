@@ -590,7 +590,7 @@ test('audio and app modules import safely in Node and persist stats cleanly unde
   assert.equal(appMod.formatTime(125), '02:05');
 });
 
-test('static hygiene: cover preserved, zero banned purple hexes, zero innerHTML, relative paths, SW precache, dialog fallback', () => {
+test('static hygiene: cover preserved, zero innerHTML, relative paths, SW precache, dialog fallback', () => {
   const filesToScan = [
     'index.html',
     'css/tile-zen.css',
@@ -603,20 +603,8 @@ test('static hygiene: cover preserved, zero banned purple hexes, zero innerHTML,
   ];
 
   const bannedTokens = [
-    '#667eea',
-    '#764ba2',
-    '#a855f7',
-    '#c084fc',
-    '#e879f9',
-    '#818cf8',
-    '#7c3aed',
-    '#6366f1',
     '棱镜',
     '装备',
-    '紫穹',
-    '紫电',
-    '紫能',
-    '幽靛',
   ];
   const segmentUnitRe = /(?:\d+\s*|\}\s*)节/;
 

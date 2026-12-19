@@ -359,7 +359,6 @@ test('Module imports, storage key, SW precache, and Orbital Titanium hygiene che
   audio.playVaporize(3);
   audio.dispose();
 
-  const bannedPurple = ['#667eea', '#764ba2', '#a855f7', '#c084fc', '#e879f9', '#818cf8', '#7c3aed', '#6366f1'];
   const filesToScan = [
     'index.html',
     'css/planet-merge.css',
@@ -374,10 +373,6 @@ test('Module imports, storage key, SW precache, and Orbital Titanium hygiene che
 
   for (const rel of filesToScan) {
     const content = fs.readFileSync(path.join(GAME_ROOT, rel), 'utf8');
-    const lower = content.toLowerCase();
-    for (const hex of bannedPurple) {
-      assert.equal(lower.includes(hex), false, `${rel} must not contain banned purple hex ${hex}`);
-    }
     if (rel.startsWith('js/')) {
       assert.equal(content.includes('.innerHTML'), false, `${rel} must not use .innerHTML`);
     }

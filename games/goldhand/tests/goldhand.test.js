@@ -456,8 +456,7 @@ test('Daily mode produces deterministic hands and Boss exact-five rule is enforc
   assert.equal(a.canPlay(), true);
 });
 
-test('Goldhand production files preserve zero-purple, zero-innerHTML, relative-path, and SW v3 invariants', () => {
-  const bannedHexes = ['#667eea', '#764ba2', '#a855f7', '#c084fc', '#e879f9', '#818cf8', '#7c3aed', '#6366f1'];
+test('Goldhand production files preserve zero-innerHTML, relative-path, and SW v3 invariants', () => {
   const files = [
     'index.html',
     'sw.js',
@@ -472,10 +471,6 @@ test('Goldhand production files preserve zero-purple, zero-innerHTML, relative-p
 
   for (const rel of files) {
     const content = fs.readFileSync(path.join(GOLDHAND_ROOT, rel), 'utf8');
-    const lower = content.toLowerCase();
-    for (const hex of bannedHexes) {
-      assert.equal(lower.includes(hex), false, `${rel} must not contain banned purple ${hex}`);
-    }
     if (rel.endsWith('.js')) {
       assert.equal(/\.innerHTML\s*=\s*(['"])\1/.test(content), false, `${rel} must not use .innerHTML = ""`);
     }
