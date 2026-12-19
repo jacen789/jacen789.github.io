@@ -1,6 +1,7 @@
 const CACHE_PREFIX = 'star-core-arena-';
-const CACHE_NAME = `${CACHE_PREFIX}v102`;
+const CACHE_NAME = `${CACHE_PREFIX}v103`;
 const APP_SHELL = [
+  '../../js/mobile.js',
   './',
   './index.html',
   './orbit.webp',

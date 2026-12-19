@@ -1,6 +1,7 @@
 const CACHE_PREFIX = 'astra-blade-';
-const CACHE_NAME = `${CACHE_PREFIX}v1`;
+const CACHE_NAME = `${CACHE_PREFIX}v2`;
 const APP_SHELL = [
+  '../../js/mobile.js',
   './',
   './index.html',
   './cover.webp',

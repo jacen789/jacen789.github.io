@@ -1,6 +1,8 @@
 const CACHE_PREFIX = 'pack-forge-';
-const CACHE_NAME = `${CACHE_PREFIX}v1`;
+const CACHE_NAME = `${CACHE_PREFIX}v2`;
 const APP_SHELL = [
+  '../../css/mobile.css',
+  '../../js/mobile.js',
   './',
   './index.html',
   './cover.webp',

@@ -1,6 +1,8 @@
 const CACHE_PREFIX = 'lucky-vault-';
-const CACHE_NAME = `${CACHE_PREFIX}v2`;
+const CACHE_NAME = `${CACHE_PREFIX}v3`;
 const APP_SHELL = [
+  '../../css/mobile.css',
+  '../../js/mobile.js',
   './',
   './index.html',
   './cover.webp',
