@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { setImmediate as settle } from 'node:timers/promises';
 import { ScreenAwake } from '../shared/screen-awake.js';
 import { CareerStore, CAREER_STORAGE_KEY } from '../games/star-core-arena/js/platform/career.js';
-import { exportRecords, restoreLegacyCode, restoreRecords } from '../js/portal-records.js';
+import { exportRecords, restoreRecords } from '../js/portal-records.js';
 
 function fakePage() {
   const doc = new EventTarget();
@@ -123,24 +123,11 @@ test('one backup covers every game including arena achievements and mastery', ()
   assert.deepEqual(restoreRecords(backup, target), { added: 0, skipped: added });
 });
 
-test('old career records and migration codes follow the same conflict policy as files', async () => {
-  const old = memory();
-  const legacy = 'prism_snake_career_v1';
-  old.setItem(legacy, '{"v":1,"matches":2,"wins":1}');
-  const exported = exportRecords(old);
-  assert.equal(old.getItem(CAREER_STORAGE_KEY), null);
-  assert.equal(JSON.parse(exported).records[CAREER_STORAGE_KEY].matches, 2);
-  const store = new CareerStore(null);
-  store.recordMatch({ heroIdx: 2, win: true, kills: 1, deaths: 0 });
-  for (const prefix of ['SC1-', 'PS1-']) {
-    const code = store.exportCode().replace(/^SC1-/, prefix);
-    const fresh = memory();
-    await assert.rejects(restoreLegacyCode(code + 'x', fresh));
-    assert.equal(fresh.getItem(CAREER_STORAGE_KEY), null);
-    assert.equal((await restoreLegacyCode(code, fresh)).added, 1);
-    assert.equal(new CareerStore(fresh).data.matches, 1);
-    assert.equal((await restoreLegacyCode(code, old)).skipped, 1);
-    assert.equal(restoreRecords(exported, old).skipped, 1);
-    assert.equal(old.getItem(CAREER_STORAGE_KEY), null);
-  }
+test('reject unsupported career data before writing any records', () => {
+  const target = memory();
+  const records = { tile_zen_v1: { bestScore: 3 }, [CAREER_STORAGE_KEY]: { v: 99, matches: 1 } };
+  const file = JSON.stringify({ format: 'jacen789-game-records', version: 1, records });
+  assert.throws(() => restoreRecords(file, target), /版本/);
+  assert.equal(target.getItem('tile_zen_v1'), null);
+  assert.equal(target.getItem(CAREER_STORAGE_KEY), null);
 });

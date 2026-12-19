@@ -4,20 +4,10 @@ export function defaultStorage() {
   catch { return null; }
 }
 
-export function readStorageItem(key, legacyKey = null, storage = defaultStorage()) {
+export function readStorageItem(key, storage = defaultStorage()) {
   if (!storage || typeof storage.getItem !== 'function') return null;
   try {
-    const val = storage.getItem(key);
-    if (val != null) return val;
-    if (legacyKey && legacyKey !== key) {
-      const legacyVal = storage.getItem(legacyKey);
-      if (legacyVal != null) {
-        try {
-          storage.setItem?.(key, legacyVal);
-        } catch {}
-        return legacyVal;
-      }
-    }
+    return storage.getItem(key);
   } catch {}
   return null;
 }

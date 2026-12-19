@@ -1,7 +1,6 @@
 import {
   CORE_MODULES,
   HERO_ROSTER,
-  LEGACY_STORAGE_KEYS,
   STORAGE_KEYS,
   TEAM_BLUE,
   TEAM_RED,
@@ -14,7 +13,7 @@ export function sanitizeProfileName(raw, fallback = '') {
 
 function readRawProfileObject(storage) {
   try {
-    const parsed = JSON.parse(readStorageItem(STORAGE_KEYS.profile, LEGACY_STORAGE_KEYS.profile, storage) || '{}');
+    const parsed = JSON.parse(readStorageItem(STORAGE_KEYS.profile, storage) || '{}');
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
     return parsed;
   } catch {

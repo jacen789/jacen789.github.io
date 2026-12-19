@@ -1,17 +1,7 @@
-import { STORAGE_KEYS, LEGACY_STORAGE_KEYS } from '../games/star-core-arena/js/core/config.js';
+import { STORAGE_KEYS } from '../games/star-core-arena/js/core/config.js';
 
 const ARENA_KEY = STORAGE_KEYS.career;
 const BEST_KILLS_KEY = STORAGE_KEYS.bestKills;
-const legacyKeys = new Map([
-  [ARENA_KEY, LEGACY_STORAGE_KEYS.career],
-  [BEST_KILLS_KEY, LEGACY_STORAGE_KEYS.bestKills]
-]);
-
-function storedRecord(storage, key) {
-  const value = storage.getItem(key);
-  const legacy = legacyKeys.get(key);
-  return value ?? (legacy ? storage.getItem(legacy) : null);
-}
 
 const GOLDHAND_KEY = 'goldhand_records_v1';
 const PACKFORGE_KEY = 'pack_forge_v1';
@@ -33,7 +23,7 @@ const CHROMA_KEY = 'chroma_lab_v1';
 const QR_KEY = 'qr_studio_v1';
 
 function read(key) {
-  try { return JSON.parse(storedRecord(localStorage, key)); }
+  try { return JSON.parse(localStorage.getItem(key)); }
   catch { return null; }
 }
 
@@ -229,19 +219,10 @@ function encodeRecords(records) {
   return JSON.stringify({ format: 'jacen789-game-records', version: 1, records });
 }
 
-// Decode old migration codes in isolation, then apply the same no-overwrite policy as files.
-export async function restoreLegacyCode(code, storage) {
-  const { CareerStore } = await import('../games/star-core-arena/js/platform/career.js');
-  const isolated = new CareerStore(null);
-  const result = isolated.importCode(code);
-  if (!result.ok) throw new Error(result.error);
-  return restoreRecords(encodeRecords({ [ARENA_KEY]: isolated.data }), storage);
-}
-
 export function exportRecords(storage) {
   const records = {};
   for (const key of recordFields.keys()) {
-    const raw = storedRecord(storage, key);
+    const raw = storage.getItem(key);
     if (raw === null) continue;
     const record = JSON.parse(raw);
     checkRecord(key, record);
@@ -270,7 +251,7 @@ export function restoreRecords(text, storage) {
     for (const [key, record] of entries) {
       const game = key === BEST_KILLS_KEY ? ARENA_KEY : key;
       games.add(game);
-      if (storedRecord(storage, key) !== null) continue;
+      if (storage.getItem(key) !== null) continue;
       storage.setItem(key, JSON.stringify(record));
       added.add(game);
     }

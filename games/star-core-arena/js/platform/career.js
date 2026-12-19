@@ -1,4 +1,4 @@
-import { HERO_ROSTER, LEGACY_STORAGE_KEYS, STORAGE_KEYS } from '../core/constants.js';
+import { HERO_ROSTER, STORAGE_KEYS } from '../core/constants.js';
 import { defaultStorage, readStorageItem, writeStorageItem } from './storage.js';
 
 export const CAREER_STORAGE_KEY = STORAGE_KEYS.career;
@@ -25,41 +25,6 @@ const MASTERY_LEVELS = [
   { lv: 4, minExp: 200, title: '大师' },
   { lv: 5, minExp: 350, title: '宗师' },
 ];
-
-function fnv1aHex(str) {
-  let h = 0x811c9dc5;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 0x01000193) >>> 0;
-  }
-  return h.toString(16).padStart(8, '0');
-}
-
-function toBase64Url(str) {
-  const bytes = typeof TextEncoder !== 'undefined'
-    ? new TextEncoder().encode(str)
-    : Array.from(unescape(encodeURIComponent(str)), (c) => c.charCodeAt(0));
-  let bin = '';
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
-  const b64 = typeof btoa === 'function'
-    ? btoa(bin)
-    : Buffer.from(bytes).toString('base64');
-  return b64.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function fromBase64Url(b64url) {
-  const b64 = b64url.replace(/-/g, '+').replace(/_/g, '/');
-  const padded = b64 + '==='.slice((b64.length + 3) % 4);
-  if (typeof atob === 'function') {
-    const bin = atob(padded);
-    const bytes = new Uint8Array(bin.length);
-    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    return typeof TextDecoder !== 'undefined'
-      ? new TextDecoder().decode(bytes)
-      : decodeURIComponent(escape(bin));
-  }
-  return Buffer.from(padded, 'base64').toString('utf8');
-}
 
 function emptyCareerState() {
   return {
@@ -93,10 +58,10 @@ export class CareerStore {
   load() {
     const base = emptyCareerState();
     try {
-      const raw = readStorageItem(CAREER_STORAGE_KEY, LEGACY_STORAGE_KEYS.career, this.storage);
+      const raw = readStorageItem(CAREER_STORAGE_KEY, this.storage);
       if (!raw) return base;
       const parsed = JSON.parse(raw);
-      if (!parsed || typeof parsed !== 'object') return base;
+      if (parsed?.v !== 1) return base;
       return {
         ...base,
         matches: Math.max(0, Number(parsed.matches) || 0),
@@ -206,80 +171,5 @@ export class CareerStore {
       totalAchievements: ACHIEVEMENTS.length,
       achievements: ACHIEVEMENTS.map((a) => ({ ...a, done: unlockedSet.has(a.id) })),
     };
-  }
-
-  exportCode() {
-    const json = JSON.stringify(this.data);
-    const payload = toBase64Url(json);
-    const sum = fnv1aHex(payload);
-    return `SC1-${sum}-${payload}`;
-  }
-
-  importCode(rawCode) {
-    const code = String(rawCode || '').trim();
-    const parts = /^(?:SC1|PS1)-([a-fA-F0-9]{8})-([A-Za-z0-9_-]+)$/.exec(code);
-    if (!parts) {
-      return { ok: false, error: '战绩口令格式无效（须以 SC1- 或旧版 PS1- 开头）。' };
-    }
-    const [, sum, payload] = parts;
-    if (fnv1aHex(payload).toLowerCase() !== sum.toLowerCase()) {
-      return { ok: false, error: '战绩校验码不匹配，数据可能已损坏。' };
-    }
-    try {
-      const parsed = JSON.parse(fromBase64Url(payload));
-      if (!parsed || typeof parsed !== 'object' || parsed.v !== 1) {
-        return { ok: false, error: '无法识别战绩数据版本。' };
-      }
-      const cur = this.data;
-      const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
-      const copySafeMap = (src, target, maxKeys = 128) => {
-        if (!src || typeof src !== 'object' || Array.isArray(src)) return;
-        for (const k of Object.keys(src)) {
-          if (FORBIDDEN_KEYS.has(k) || k.length > 64) continue;
-          if (!Object.prototype.hasOwnProperty.call(target, k) && Object.keys(target).length >= maxKeys) break;
-          const num = Number(src[k]);
-          if (!Number.isFinite(num) || num < 0) continue;
-          const prev = Object.prototype.hasOwnProperty.call(target, k) ? target[k] : 0;
-          target[k] = Math.max(prev, Math.floor(num));
-        }
-      };
-      const mergeMapMax = (a, b) => {
-        const out = {};
-        copySafeMap(a, out);
-        copySafeMap(b, out);
-        return out;
-      };
-      this.data = {
-        v: 1,
-        matches: Math.max(cur.matches, Number(parsed.matches) || 0),
-        wins: Math.max(cur.wins, Number(parsed.wins) || 0),
-        mpMatches: Math.max(cur.mpMatches, Number(parsed.mpMatches) || 0),
-        aiWins: Math.max(cur.aiWins, Number(parsed.aiWins) || 0),
-        flawlessWins: Math.max(cur.flawlessWins, Number(parsed.flawlessWins) || 0),
-        totalKills: Math.max(cur.totalKills, Number(parsed.totalKills) || 0),
-        totalDeaths: Math.max(cur.totalDeaths, Number(parsed.totalDeaths) || 0),
-        totalAssists: Math.max(cur.totalAssists, Number(parsed.totalAssists) || 0),
-        totalDamage: Math.max(cur.totalDamage, Number(parsed.totalDamage) || 0),
-        totalHealing: Math.max(cur.totalHealing, Number(parsed.totalHealing) || 0),
-        totalMvps: Math.max(cur.totalMvps, Number(parsed.totalMvps) || 0),
-        bestCombo: Math.max(cur.bestCombo, Number(parsed.bestCombo) || 0),
-        bestLength: Math.max(cur.bestLength, Number(parsed.bestLength) || 5),
-        heroExp: mergeMapMax(cur.heroExp, parsed.heroExp),
-        heroMatches: mergeMapMax(cur.heroMatches, parsed.heroMatches),
-        heroWins: mergeMapMax(cur.heroWins, parsed.heroWins),
-        unlocked: Array.from(new Set([...(cur.unlocked || []), ...(Array.isArray(parsed.unlocked) ? parsed.unlocked : [])])),
-      };
-      const unlockedSet = new Set(this.data.unlocked);
-      for (const a of ACHIEVEMENTS) {
-        if (!unlockedSet.has(a.id) && a.check(this.data)) {
-          unlockedSet.add(a.id);
-        }
-      }
-      this.data.unlocked = Array.from(unlockedSet);
-      this.save();
-      return { ok: true, summary: this.getSummary() };
-    } catch {
-      return { ok: false, error: '战绩口令解码失败，请确认粘贴完整。' };
-    }
   }
 }

@@ -95,39 +95,24 @@ function createFakeElement() {
   };
 }
 
-test('storage helpers transparently migrate legacy keys to new keys', () => {
-  const mem = createMemoryStorage({ prism_snake_prefs: '{"speedIdx":1}' });
-  const val = readStorageItem('star_core_arena_prefs', 'prism_snake_prefs', mem);
-  assert.equal(val, '{"speedIdx":1}');
-  assert.equal(mem.dump().star_core_arena_prefs, '{"speedIdx":1}');
-
+test('storage helpers read and write the current key', () => {
+  const mem = createMemoryStorage();
   assert.equal(writeStorageItem('star_core_arena_test', '42', mem), true);
-  assert.equal(readStorageItem('star_core_arena_test', null, mem), '42');
+  assert.equal(readStorageItem('star_core_arena_test', mem), '42');
 });
 
-test('CareerStore migrates legacy key, records matches, exports SC1-, and imports legacy PS1-', () => {
+test('CareerStore persists match progress', () => {
   const mem = createMemoryStorage({
-    prism_snake_career_v1: JSON.stringify({ v: 1, matches: 2, wins: 1, totalKills: 12 }),
+    [CAREER_STORAGE_KEY]: JSON.stringify({ v: 1, matches: 2, wins: 1, totalKills: 12 }),
   });
   const store = new CareerStore(mem);
   assert.equal(store.data.matches, 2);
-  assert.ok(mem.dump()[CAREER_STORAGE_KEY], 'legacy career data should migrate to new key');
 
   const rec = store.recordMatch({ heroIdx: 4, win: true, kills: 7, deaths: 1, assists: 3, maxCombo: 3, isMvp: true });
   assert.equal(store.data.matches, 3);
   assert.ok(rec.gainedExp > 0);
 
-  const exported = store.exportCode();
-  assert.ok(exported.startsWith('SC1-'), 'new export codes should use SC1- prefix');
-
-  const store2 = new CareerStore(createMemoryStorage());
-  assert.equal(store2.importCode(exported).ok, true);
-  assert.equal(store2.data.matches, 3);
-
-  const legacyCode = exported.replace(/^SC1-/, 'PS1-');
-  const store3 = new CareerStore(createMemoryStorage());
-  assert.equal(store3.importCode(legacyCode).ok, true);
-  assert.equal(store3.data.totalKills, 19);
+  assert.equal(new CareerStore(mem).data.totalKills, 19);
 });
 
 test('InputController handles hold-to-move, release-to-stop, mouse aim-attack, and skips idle DOM queries', () => {

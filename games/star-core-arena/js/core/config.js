@@ -582,10 +582,3 @@ export const STORAGE_KEYS = Object.freeze({
   profile: 'star_core_arena_profile',
   career: 'star_core_arena_career_v1',
 });
-
-export const LEGACY_STORAGE_KEYS = Object.freeze({
-  bestKills: 'prism_snake_best_kills',
-  prefs: 'prism_snake_prefs',
-  profile: 'prism_snake_duel_profile',
-  career: 'prism_snake_career_v1',
-});

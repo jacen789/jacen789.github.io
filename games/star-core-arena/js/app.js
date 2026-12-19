@@ -8,7 +8,6 @@ import {
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
   HERO_ROSTER,
-  LEGACY_STORAGE_KEYS,
   SPEED_LEVELS,
   STORAGE_KEYS,
   TEAM_BLUE,
@@ -214,7 +213,7 @@ export class StarCoreArenaApp {
 
   _loadBestKills() {
     try {
-      const val = Number.parseInt(readStorageItem(STORAGE_KEYS.bestKills, LEGACY_STORAGE_KEYS.bestKills) || '0', 10);
+      const val = Number.parseInt(readStorageItem(STORAGE_KEYS.bestKills) || '0', 10);
       return Number.isFinite(val) && val > 0 ? val : 0;
     } catch {
       return 0;
@@ -223,7 +222,7 @@ export class StarCoreArenaApp {
 
   _loadPreferencesAndProfile() {
     try {
-      const raw = readStorageItem(STORAGE_KEYS.prefs, LEGACY_STORAGE_KEYS.prefs);
+      const raw = readStorageItem(STORAGE_KEYS.prefs);
       if (raw) {
         const prefs = JSON.parse(raw);
         if (typeof prefs.soloAssist === 'boolean') this.soloAssist = prefs.soloAssist;

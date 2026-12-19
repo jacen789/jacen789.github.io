@@ -127,9 +127,8 @@ test('GuestSyncState preserves localMoveThrottle and respects stationary guest p
   assert.equal(me.y, startY);
 });
 
-test('parseRoomCode normalizes starcore-, legacy prism45-, and URL room invites', () => {
+test('parseRoomCode normalizes starcore- and URL room invites', () => {
   assert.equal(parseRoomCode('starcore-8888'), '8888');
-  assert.equal(parseRoomCode('prism45-ab12cd'), 'AB12CD');
   assert.equal(parseRoomCode('https://jacen789.github.io/games/star-core-arena/#room=hero99'), 'HERO99');
   assert.equal(parseRoomCode('  666  '), '666');
 });
@@ -157,4 +156,3 @@ test('buildRoomInviteUrl preserves web URLs and falls back to public HTTPS invit
     'https://jacen789.github.io/games/star-core-arena/?v=92#room=AB12'
   );
 });
-

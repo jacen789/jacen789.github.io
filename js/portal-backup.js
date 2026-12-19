@@ -1,4 +1,4 @@
-import { exportRecords, restoreLegacyCode, restoreRecords, syncProgress } from './portal-records.js?v=25';
+import { exportRecords, restoreRecords, syncProgress } from './portal-records.js?v=26';
 
 export function bindBackup() {
   const dialog = document.querySelector('#game-backup');
@@ -21,17 +21,8 @@ export function bindBackup() {
   window.addEventListener('hashchange', () => {
     if (location.hash === '#game-backup') openBackup();
   });
-  const code = dialog.querySelector('textarea');
   dialog.addEventListener('close', () => {
-    code.value = '';
-    dialog.querySelector('details').open = false;
     if (location.hash === '#game-backup') history.replaceState(null, '', location.pathname + location.search);
-  });
-  dialog.querySelector('#restore-code').addEventListener('click', async () => {
-    try {
-      showRestored(await restoreLegacyCode(code.value, localStorage));
-      code.value = '';
-    } catch (error) { showError(error); }
   });
   dialog.querySelector('#backup-save').addEventListener('click', () => {
     try {

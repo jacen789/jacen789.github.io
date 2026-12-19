@@ -124,8 +124,7 @@ export function mapTouchPoint(clientX, clientY, rect, isRotated90CW) {
 }
 
 /**
- * Extract and normalize a duel room code (2-16 char alphanumeric room number or
- * legacy 16-char hex code) from raw input, invite URL, or chat share message.
+ * Extract and normalize a duel room code (2-16 char alphanumeric room number) from raw input, invite URL, or chat share message.
  */
 export function parseRoomCode(text) {
   const raw = String(text || '').trim();
@@ -144,15 +143,12 @@ export function parseRoomCode(text) {
       }
     }
   }
-  const stripped = candidate.replace(/^#?room=/i, '').replace(/^(?:starcore|prism45)-/i, '').replace(/[\s-]+/g, '');
-  if (/^[a-f0-9]{16}$/i.test(stripped)) return stripped.toLowerCase();
+  const stripped = candidate.replace(/^#?room=/i, '').replace(/^starcore-/i, '').replace(/[\s-]+/g, '');
   if (/^[A-Za-z0-9]{2,16}$/.test(stripped)) return stripped.toUpperCase();
   if (/^[A-Za-z0-9]{17,}$/.test(stripped)) return '';
 
   const tokens = raw.match(/(?:^|[^A-Za-z0-9])([A-Za-z0-9]{2,16})(?=[^A-Za-z0-9]|$)/g) || [];
   const cleaned = tokens.map((t) => t.replace(/[^A-Za-z0-9]/g, '')).filter((t) => t.length >= 2);
-  const hex16 = cleaned.find((t) => /^[a-f0-9]{16}$/i.test(t));
-  if (hex16) return hex16.toLowerCase();
   const preferred = cleaned.find((t) => /\d/.test(t)) || cleaned.find((t) => t.length >= 4) || cleaned[0];
   return preferred ? preferred.toUpperCase() : '';
 }
@@ -325,5 +321,3 @@ export function raycastWallHit(x1, y1, angle, maxRange, obstacles, pad = 0) {
     obstacle: bestObs,
   };
 }
-
-
