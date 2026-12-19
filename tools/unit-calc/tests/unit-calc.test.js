@@ -435,3 +435,33 @@ test('unit-calc passes zero eval/Function, zero innerHTML="", SW precache, and M
   assert.equal(manifest.scope, './');
   assert.equal(manifest.icons[0].src, './icons/icon.svg');
 });
+
+test('calendar spans clamp anniversaries to short months in either direction', () => {
+  for (const [start, end, years, months, days] of [
+    ['2025-01-31', '2025-03-01', 0, 1, 1],
+    ['2024-01-31', '2024-02-29', 0, 1, 0],
+    ['2024-02-29', '2025-02-28', 1, 0, 0],
+    ['2024-12-31', '2025-02-27', 0, 1, 27],
+    ['0099-12-31', '0100-01-01', 0, 0, 1],
+  ]) {
+    assert.deepEqual(calcDateDiff(start, end).calendarSpan, { years, months, days });
+    assert.deepEqual(calcDateDiff(end, start).calendarSpan, { years, months, days });
+  }
+});
+
+test('date offsets skip weekends in either direction and reject overflow', () => {
+  assert.equal(addWorkdaysToDate('2025-03-01', 5).dateIso, '2025-03-07');
+  assert.equal(addWorkdaysToDate('2025-03-02', -5).dateIso, '2025-02-24');
+  assert.equal(addWorkdaysToDate('2025-03-02', 0).dateIso, '2025-03-02');
+  for (const offset of [addDaysToDate, addWorkdaysToDate]) {
+    assert.equal(offset('9999-12-31', 1).ok, false);
+    assert.equal(offset('0001-01-01', -1).ok, false);
+  }
+});
+
+test('discount tiers include exact decimal thresholds despite floating point noise', () => {
+  const price = { originalPrice: 100, discountFold: 8.7, fullThreshold: 87, fullReduction: 10 };
+  assert.equal(calcDiscountSplit(price).finalTotal, 77);
+  assert.equal(calcDiscountSplit({ ...price, originalPrice: 99.99 }).reductionApplied, 0);
+  assert.equal(calcDiscountSplit({ ...price, fullThreshold: 29 }).reductionApplied, 30);
+});

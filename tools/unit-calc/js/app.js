@@ -111,6 +111,11 @@ export function pushTapeEntry(tapeList, entry, maxItems = MAX_TAPE_ITEMS) {
 
 // ==================== Browser UI Controller ====================
 
+function setText(id, text) {
+  const el = document.getElementById(id);
+  if (el) el.textContent = text;
+}
+
 function createEl(tag, className, text) {
   const el = document.createElement(tag);
   if (className) el.className = className;
@@ -900,11 +905,6 @@ function initUnitCalcApp() {
     const ep = res.equalPrincipal;
     const cmp = res.comparison;
 
-    const setText = (id, text) => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = text;
-    };
-
     setText('ei-monthly', formatCurrencyCNY(ei.monthlyPayment));
     setText('ei-interest', formatWanYuan(ei.totalInterest));
     setText('ei-total', formatWanYuan(ei.totalPayment));
@@ -1056,11 +1056,6 @@ function initUnitCalcApp() {
       years: Number(compYearsInput?.value) || 1,
     });
 
-    const setText = (id, text) => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = text;
-    };
-
     setText('comp-final-wealth', formatCurrencyCNY(res.finalWealth, 0));
     setText('comp-total-principal', formatCurrencyCNY(res.totalPrincipal, 0));
     setText('comp-total-interest', formatCurrencyCNY(res.totalInterest, 0));
@@ -1125,11 +1120,6 @@ function initUnitCalcApp() {
       peopleCount: Number(discPeopleInput?.value) || 1,
     });
     state.lastDiscountResult = res;
-
-    const setText = (id, text) => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = text;
-    };
 
     setText('disc-per-person', formatCurrencyCNY(res.perPerson));
     setText('disc-people-tag', `共 ${res.peopleCount} 人均摊`);
@@ -1201,15 +1191,20 @@ function initUnitCalcApp() {
   function renderDateDiff() {
     if (!dateStartInput || !dateEndInput) return;
     const res = calcDateDiff(dateStartInput.value, dateEndInput.value);
-    if (!res.ok) return;
+    if (!res.ok) {
+      if (dateStartWk) dateStartWk.textContent = '';
+      if (dateEndWk) dateEndWk.textContent = '';
+      for (const id of ['diff-days-val', 'diff-workdays-val', 'diff-weeks-val', 'diff-ymd-val']) {
+        setText(id, '—');
+      }
+      setText('diff-dir-note', res.error);
+      setText('diff-weekend-note', '');
+      setText('diff-approx-note', '');
+      return;
+    }
 
     if (dateStartWk) dateStartWk.textContent = res.startWeekday;
     if (dateEndWk) dateEndWk.textContent = res.endWeekday;
-
-    const setText = (id, text) => {
-      const el = document.getElementById(id);
-      if (el) el.textContent = text;
-    };
 
     setText('diff-days-val', `${formatSmartNumber(res.absDays, { maxDecimals: 0, grouping: true })} 天`);
     if (res.direction === 0) setText('diff-dir-note', '同一天');
@@ -1227,30 +1222,29 @@ function initUnitCalcApp() {
 
   function renderDateOffset() {
     if (!dateOffsetBase || !dateOffsetCount) return;
-    const count = Math.max(0, Math.min(36500, Math.trunc(Number(dateOffsetCount.value) || 0)));
+    const count = dateOffsetCount.valueAsNumber;
     const signed = state.offsetDir * count;
-    const res = state.offsetMode === 'workday'
-      ? addWorkdaysToDate(dateOffsetBase.value, signed)
-      : addDaysToDate(dateOffsetBase.value, signed);
-    if (!res.ok) return;
+    const offset = state.offsetMode === 'workday' ? addWorkdaysToDate : addDaysToDate;
+    const res = Number.isInteger(count) && dateOffsetCount.validity.valid
+      ? offset(dateOffsetBase.value, signed)
+      : { ok: false, error: '请输入 0 至 36500 之间的整数天数' };
 
-    state.lastTargetDateIso = res.dateIso;
+    state.lastTargetDateIso = res.ok ? res.dateIso : '';
+    if (btnCopyTargetDate) btnCopyTargetDate.disabled = !res.ok;
+    if (!res.ok) {
+      setText('offset-result-date', '—');
+      setText('offset-result-weekday', '');
+      setText('offset-result-meta', res.error);
+      return;
+    }
     const mm = String(res.month).padStart(2, '0');
     const dd = String(res.day).padStart(2, '0');
 
-    const dateEl = document.getElementById('offset-result-date');
-    const wkEl = document.getElementById('offset-result-weekday');
-    const metaEl = document.getElementById('offset-result-meta');
-
-    if (dateEl) dateEl.textContent = `${res.year} 年 ${mm} 月 ${dd} 日`;
-    if (wkEl) wkEl.textContent = `${res.weekdayLabel}${res.isWeekend ? ' · 周末' : ' · 工作日'}`;
-    if (metaEl) {
-      if (state.offsetMode === 'workday') {
-        metaEl.textContent = `相当于跨过 ${Math.abs(res.naturalDaysSpan)} 个自然日（${res.dateIso}）`;
-      } else {
-        metaEl.textContent = `区间包含 ${res.workdaysInSpan} 个工作日（${res.dateIso}）`;
-      }
-    }
+    setText('offset-result-date', `${res.year} 年 ${mm} 月 ${dd} 日`);
+    setText('offset-result-weekday', `${res.weekdayLabel}${res.isWeekend ? ' · 周末' : ' · 工作日'}`);
+    setText('offset-result-meta', state.offsetMode === 'workday'
+      ? `相当于跨过 ${Math.abs(res.naturalDaysSpan)} 个自然日（${res.dateIso}）`
+      : `区间包含 ${res.workdaysInSpan} 个工作日（${res.dateIso}）`);
   }
 
   if (dateStartInput) dateStartInput.addEventListener('input', renderDateDiff);

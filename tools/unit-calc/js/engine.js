@@ -1087,8 +1087,11 @@ export function calcDiscountSplit({
 
   const afterDiscount = safeOriginal * (safeFold / 10);
   let reductionApplied = 0;
-  if (safeThreshold > 0 && safeReduction > 0 && afterDiscount >= safeThreshold) {
-    const tiers = stackReduction ? Math.floor(afterDiscount / safeThreshold) : 1;
+  if (safeThreshold > 0 && safeReduction > 0) {
+    // A threshold such as 100 × 0.87 can be just below the integer tier.
+    const ratio = afterDiscount / safeThreshold;
+    const fullTiers = Math.floor(ratio + Number.EPSILON * ratio * 2);
+    const tiers = stackReduction ? fullTiers : Math.min(1, fullTiers);
     reductionApplied = Math.min(afterDiscount, tiers * safeReduction);
   }
 
@@ -1119,15 +1122,21 @@ const MS_PER_DAY = 86400000;
 const WEEKDAY_LABELS = Object.freeze(['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六']);
 const WEEKDAY_SHORT = Object.freeze(['周日', '周一', '周二', '周三', '周四', '周五', '周六']);
 
+// Date.UTC treats years 0–99 as 1900–1999. Preserve the entered year instead.
+function utcMidnight(year, monthIndex, day) {
+  const date = new Date(0);
+  return date.setUTCFullYear(year, monthIndex, day);
+}
+
 export function parseIsoDate(isoStr) {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(isoStr ?? '').trim());
   if (!match) return null;
   const year = Number(match[1]);
   const month = Number(match[2]);
   const day = Number(match[3]);
-  if (month < 1 || month > 12 || day < 1 || day > 31) return null;
+  if (year < 1 || month < 1 || month > 12 || day < 1 || day > 31) return null;
 
-  const utcMs = Date.UTC(year, month - 1, day);
+  const utcMs = utcMidnight(year, month - 1, day);
   const check = new Date(utcMs);
   if (
     check.getUTCFullYear() !== year
@@ -1164,26 +1173,29 @@ function isUtcWeekday(utcMs) {
   return dow !== 0 && dow !== 6;
 }
 
-function daysInUtcMonth(year, month1Based) {
-  return new Date(Date.UTC(year, month1Based, 0)).getUTCDate();
+function computeCalendarYMD(earlier, later) {
+  // Clamp the original day to the target month before counting leftover days.
+  function anniversary(months) {
+    const monthIndex = earlier.month - 1 + months;
+    const lastDay = new Date(utcMidnight(earlier.year, monthIndex + 1, 0)).getUTCDate();
+    return utcMidnight(earlier.year, monthIndex, Math.min(earlier.day, lastDay));
+  }
+
+  let months = (later.year - earlier.year) * 12 + later.month - earlier.month;
+  if (anniversary(months) > later.utcMs) months -= 1;
+  return {
+    years: Math.floor(months / 12),
+    months: months % 12,
+    days: (later.utcMs - anniversary(months)) / MS_PER_DAY,
+  };
 }
 
-function computeCalendarYMD(earlier, later) {
-  let years = later.year - earlier.year;
-  let months = later.month - earlier.month;
-  let days = later.day - earlier.day;
-
-  if (days < 0) {
-    const prevMonth = later.month === 1 ? 12 : later.month - 1;
-    const prevYear = later.month === 1 ? later.year - 1 : later.year;
-    days += daysInUtcMonth(prevYear, prevMonth);
-    months -= 1;
+function countWorkdays(startMs, days) {
+  let count = Math.floor(days / 7) * 5;
+  for (let i = 1; i <= days % 7; i += 1) {
+    if (isUtcWeekday(startMs + i * MS_PER_DAY)) count += 1;
   }
-  if (months < 0) {
-    months += 12;
-    years -= 1;
-  }
-  return { years, months, days };
+  return count;
 }
 
 /**
@@ -1206,14 +1218,8 @@ export function calcDateDiff(startIso, endIso) {
 
   // Count workdays in (earlier, later] so workdays + weekendDays === absDays,
   // and also compute inclusive [earlier, later] workdays for schedule planning.
-  let workdays = 0;
-  let weekendDays = 0;
-  for (let i = 1; i <= absDays; i += 1) {
-    const t = earlier.utcMs + i * MS_PER_DAY;
-    if (isUtcWeekday(t)) workdays += 1;
-    else weekendDays += 1;
-  }
-
+  const workdays = countWorkdays(earlier.utcMs, absDays);
+  const weekendDays = absDays - workdays;
   const startIsWeekday = isUtcWeekday(earlier.utcMs);
   const inclusiveWorkdays = workdays + (startIsWeekday ? 1 : 0);
   const calendarSpan = computeCalendarYMD(earlier, later);
@@ -1238,72 +1244,68 @@ export function calcDateDiff(startIso, endIso) {
   };
 }
 
-/**
- * Add (or subtract) N natural calendar days to a YYYY-MM-DD date.
- */
+function dateOffsetResult(start, targetMs) {
+  const date = new Date(targetMs);
+  const year = date.getUTCFullYear();
+  if (!Number.isFinite(year) || year < 1 || year > 9999) {
+    return { ok: false, error: '推算日期超出 0001 至 9999 年范围，请调整天数' };
+  }
+  const dow = date.getUTCDay();
+  return {
+    ok: true,
+    startIso: formatIsoDate(start.date),
+    dateIso: formatIsoDate(date),
+    year,
+    month: date.getUTCMonth() + 1,
+    day: date.getUTCDate(),
+    weekdayIndex: dow,
+    weekdayLabel: WEEKDAY_LABELS[dow],
+    isWeekend: dow === 0 || dow === 6,
+  };
+}
+
 export function addDaysToDate(startIso, deltaDays) {
   const start = parseIsoDate(startIso);
   if (!start) return { ok: false, error: '请输入有效起始日期' };
 
   const safeDelta = Math.trunc(Number(deltaDays) || 0);
   const targetMs = start.utcMs + safeDelta * MS_PER_DAY;
-  const targetDate = new Date(targetMs);
-  const dateIso = formatIsoDate(targetDate);
-  const dow = targetDate.getUTCDay();
-
-  const diff = calcDateDiff(startIso, dateIso);
-
+  const result = dateOffsetResult(start, targetMs);
+  if (!result.ok) return result;
   return {
-    ok: true,
-    startIso: formatIsoDate(start.date),
+    ...result,
     deltaDays: safeDelta,
-    dateIso,
-    year: targetDate.getUTCFullYear(),
-    month: targetDate.getUTCMonth() + 1,
-    day: targetDate.getUTCDate(),
-    weekdayIndex: dow,
-    weekdayLabel: WEEKDAY_LABELS[dow],
-    isWeekend: dow === 0 || dow === 6,
-    workdaysInSpan: diff.ok ? diff.workdays : 0,
+    workdaysInSpan: countWorkdays(Math.min(start.utcMs, targetMs), Math.abs(safeDelta)),
   };
 }
 
-/**
- * Add (or subtract) N Mon-Fri workdays to a YYYY-MM-DD date (skipping Saturdays & Sundays).
- */
 export function addWorkdaysToDate(startIso, deltaWorkdays) {
   const start = parseIsoDate(startIso);
   if (!start) return { ok: false, error: '请输入有效起始日期' };
 
   const safeDelta = Math.trunc(Number(deltaWorkdays) || 0);
   const step = safeDelta >= 0 ? 1 : -1;
+  if (!Number.isSafeInteger(safeDelta)) return { ok: false, error: '请输入有效工作日数' };
   let remaining = Math.abs(safeDelta);
   let cursorMs = start.utcMs;
 
+  // Leave at least one day to walk so weekend starts always land on a weekday.
+  if (remaining > 5) {
+    const weeks = Math.floor((remaining - 1) / 5);
+    cursorMs += step * weeks * 7 * MS_PER_DAY;
+    remaining -= weeks * 5;
+  }
   while (remaining > 0) {
     cursorMs += step * MS_PER_DAY;
-    if (isUtcWeekday(cursorMs)) {
-      remaining -= 1;
-    }
+    if (isUtcWeekday(cursorMs)) remaining -= 1;
   }
 
-  const targetDate = new Date(cursorMs);
-  const dateIso = formatIsoDate(targetDate);
-  const dow = targetDate.getUTCDay();
-  const naturalDaysSpan = Math.round((cursorMs - start.utcMs) / MS_PER_DAY);
-
+  const result = dateOffsetResult(start, cursorMs);
+  if (!result.ok) return result;
   return {
-    ok: true,
-    startIso: formatIsoDate(start.date),
+    ...result,
     deltaWorkdays: safeDelta,
-    dateIso,
-    year: targetDate.getUTCFullYear(),
-    month: targetDate.getUTCMonth() + 1,
-    day: targetDate.getUTCDate(),
-    weekdayIndex: dow,
-    weekdayLabel: WEEKDAY_LABELS[dow],
-    isWeekend: dow === 0 || dow === 6,
-    naturalDaysSpan,
+    naturalDaysSpan: (cursorMs - start.utcMs) / MS_PER_DAY,
   };
 }
 

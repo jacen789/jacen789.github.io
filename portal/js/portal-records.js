@@ -27,13 +27,20 @@ function read(key) {
   catch { return null; }
 }
 
+// Remember only the labels replaced by records, so clearing storage restores the HTML defaults.
+const originalLabels = new Map();
+
 function setText(id, value) {
   const el = document.getElementById(id);
-  if (el) el.textContent = value;
+  if (!el) return;
+  if (!originalLabels.has(el)) originalLabels.set(el, el.textContent);
+  el.textContent = value;
 }
 
 export function syncProgress() {
   if (typeof document === 'undefined') return;
+  for (const [el, label] of originalLabels) el.textContent = label;
+  originalLabels.clear();
 
   const starCoreArenaRecord = read(STAR_CORE_ARENA_KEY);
   if (starCoreArenaRecord?.matches > 0) {

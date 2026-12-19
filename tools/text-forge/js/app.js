@@ -745,6 +745,13 @@ function initBrowserWorkbench() {
 
   let currentTableModel = { headers: [], rows: [] };
 
+  function updatePreviewTable(result) {
+    currentTableModel = result?.ok
+      ? { headers: result.headers, rows: result.rows }
+      : { headers: [], rows: [] };
+    renderPreviewTable();
+  }
+
   function renderPreviewTable() {
     const { headers, rows } = currentTableModel;
     const filter = tableFilterInput.value.trim().toLowerCase();
@@ -827,6 +834,7 @@ function initBrowserWorkbench() {
     if (!raw.trim()) {
       setStatusPill(jsonStatusBadge, '待输入', 'idle');
       jsonErrorBox.hidden = true;
+      if (syncTable) updatePreviewTable();
       return null;
     }
 
@@ -836,6 +844,7 @@ function initBrowserWorkbench() {
       jsonErrorTitle.textContent = `JSON 语法错误（第 ${res.error.line} 行，第 ${res.error.column} 列）：${res.error.message}`;
       jsonErrorSnippet.textContent = res.error.snippet;
       jsonErrorBox.hidden = false;
+      if (syncTable) updatePreviewTable();
       return null;
     }
 
@@ -843,13 +852,7 @@ function initBrowserWorkbench() {
     const typeLabel = res.stats.type === 'array' ? `数组 ${res.stats.count} 项` : `${res.stats.type} · ${res.stats.count} 键`;
     setStatusPill(jsonStatusBadge, `JSON 合法 · ${typeLabel}`, 'ok');
 
-    if (syncTable) {
-      const csvRes = jsonToCsv(res.parsed);
-      if (csvRes.ok && csvRes.headers.length > 0) {
-        currentTableModel = { headers: csvRes.headers, rows: csvRes.rows };
-        renderPreviewTable();
-      }
-    }
+    if (syncTable) updatePreviewTable(jsonToCsv(res.parsed));
     return res;
   }
 
@@ -858,6 +861,7 @@ function initBrowserWorkbench() {
     if (!raw.trim()) {
       setStatusPill(csvStatusBadge, '待输入', 'idle');
       csvErrorBox.hidden = true;
+      if (syncTable) updatePreviewTable();
       return null;
     }
 
@@ -866,16 +870,14 @@ function initBrowserWorkbench() {
       setStatusPill(csvStatusBadge, 'CSV 格式错误', 'error');
       csvErrorTitle.textContent = res.error;
       csvErrorBox.hidden = false;
+      if (syncTable) updatePreviewTable();
       return null;
     }
 
     csvErrorBox.hidden = true;
     setStatusPill(csvStatusBadge, `CSV 合法 · ${res.rowCount} 行 × ${res.colCount} 列`, 'ok');
 
-    if (syncTable) {
-      currentTableModel = { headers: res.headers, rows: res.rows };
-      renderPreviewTable();
-    }
+    if (syncTable) updatePreviewTable(res);
     return res;
   }
 
@@ -893,14 +895,12 @@ function initBrowserWorkbench() {
   }
 
   function convertCsvToJson() {
-    const res = csvToJson(csvInput.value, { inferTypes: csvInferTypes.checked, indent: 2 });
-    if (!res.ok) {
-      validateCsvLive({ syncTable: false });
-      showToast(res.error);
+    const res = validateCsvLive();
+    if (!res) {
+      showToast(csvInput.value.trim() ? csvErrorTitle.textContent : '请先输入 CSV 数据');
       return;
     }
     jsonInput.value = res.json;
-    validateCsvLive({ syncTable: true });
     validateJsonLive({ syncTable: false });
     showToast(`已解析 ${res.rowCount} 条 CSV 记录为 JSON 数组`);
   }

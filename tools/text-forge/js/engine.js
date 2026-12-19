@@ -827,11 +827,11 @@ export function sortJsonKeys(value) {
     return value.map((item) => sortJsonKeys(item));
   }
   if (value !== null && typeof value === 'object') {
-    const sorted = {};
-    for (const key of Object.keys(value).sort((a, b) => a.localeCompare(b))) {
-      sorted[key] = sortJsonKeys(value[key]);
-    }
-    return sorted;
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort((a, b) => a.localeCompare(b))
+        .map((key) => [key, sortJsonKeys(value[key])])
+    );
   }
   return value;
 }
@@ -942,14 +942,12 @@ export function formatJson(input, options = {}) {
   }
 }
 
-function escapeCsvCell(value, delimiter = ',') {
-  const str =
-    value === null || value === undefined
-      ? ''
-      : typeof value === 'object'
-        ? JSON.stringify(value)
-        : String(value);
+function formatCsvValue(value) {
+  if (value === null || value === undefined) return '';
+  return typeof value === 'object' ? JSON.stringify(value) : String(value);
+}
 
+function escapeCsvCell(str, delimiter) {
   const needsQuote =
     str.includes(delimiter) ||
     str.includes('"') ||
@@ -999,43 +997,26 @@ export function jsonToCsv(input, options = {}) {
   if (allObjects) {
     const headerSet = new Set();
     for (const item of list) {
-      for (const key of Object.keys(item)) {
-        if (!headerSet.has(key)) {
-          headerSet.add(key);
-          headers.push(key);
-        }
-      }
+      for (const key of Object.keys(item)) headerSet.add(key);
     }
-    rows = list.map((item) =>
-      headers.map((h) => {
-        const val = item[h];
-        if (val === null || val === undefined) return '';
-        if (typeof val === 'object') return JSON.stringify(val);
-        return String(val);
-      })
-    );
+    headers = [...headerSet];
+    rows = list.map((item) => headers.map((key) =>
+      Object.hasOwn(item, key) ? formatCsvValue(item[key]) : ''
+    ));
   } else if (allArrays) {
     const maxCols = list.reduce((acc, row) => Math.max(acc, row.length), 0);
     headers = Array.from({ length: maxCols }, (_, i) => `col_${i + 1}`);
-    rows = list.map((row) =>
-      headers.map((_, i) => {
-        const val = row[i];
-        if (val === null || val === undefined) return '';
-        if (typeof val === 'object') return JSON.stringify(val);
-        return String(val);
-      })
-    );
+    rows = list.map((row) => headers.map((_, i) => formatCsvValue(row[i])));
   } else {
     headers = ['value'];
-    rows = list.map((val) => [
-      val === null || val === undefined ? '' : typeof val === 'object' ? JSON.stringify(val) : String(val),
-    ]);
+    rows = list.map((value) => [formatCsvValue(value)]);
   }
 
-  const lines = [
-    headers.map((h) => escapeCsvCell(h, delimiter)).join(delimiter),
-    ...rows.map((row) => row.map((cell) => escapeCsvCell(cell, delimiter)).join(delimiter)),
-  ];
+  // A lone empty field must be distinguishable from a blank line.
+  const formatRow = (row) => row.length === 1 && row[0] === ''
+    ? '""'
+    : row.map((cell) => escapeCsvCell(cell, delimiter)).join(delimiter);
+  const lines = [formatRow(headers), ...rows.map(formatRow)];
 
   return {
     ok: true,
@@ -1055,7 +1036,7 @@ function inferCsvScalar(raw) {
   if (raw === 'null') return null;
   if (/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(raw)) {
     const num = Number(raw);
-    if (Number.isSafeInteger(num) || !Number.isNaN(num)) return num;
+    if (Number.isSafeInteger(num) || (Number.isFinite(num) && !Number.isInteger(num))) return num;
   }
   return raw;
 }
@@ -1065,13 +1046,23 @@ function inferCsvScalar(raw) {
  */
 export function parseCsvRecords(csvText, delimiter = ',') {
   const src = String(csvText ?? '').replace(/^\uFEFF/, '');
-  if (src.trim() === '') return { ok: true, records: [], error: null };
+  if (src === '') return { ok: true, records: [], error: null };
 
   const records = [];
   let row = [];
   let field = '';
   let inQuotes = false;
   let fieldStart = true;
+  let lastRecordEnd = 0;
+
+  function finishRow() {
+    if (!fieldStart || row.length > 0) lastRecordEnd = records.length + 1;
+    row.push(field);
+    records.push(row);
+    row = [];
+    field = '';
+    fieldStart = true;
+  }
 
   for (let i = 0; i < src.length; i++) {
     const ch = src[i];
@@ -1103,22 +1094,9 @@ export function parseCsvRecords(csvText, delimiter = ',') {
       continue;
     }
 
-    if (ch === '\r') {
-      if (src[i + 1] === '\n') i++;
-      row.push(field);
-      records.push(row);
-      row = [];
-      field = '';
-      fieldStart = true;
-      continue;
-    }
-
-    if (ch === '\n') {
-      row.push(field);
-      records.push(row);
-      row = [];
-      field = '';
-      fieldStart = true;
+    if (ch === '\r' || ch === '\n') {
+      if (ch === '\r' && src[i + 1] === '\n') i++;
+      finishRow();
       continue;
     }
 
@@ -1130,16 +1108,9 @@ export function parseCsvRecords(csvText, delimiter = ',') {
     return { ok: false, records: [], error: 'CSV 引号未闭合：检测到未配对的双引号 (")' };
   }
 
-  // Push trailing row if non-empty or if line ended with a delimiter
-  if (field !== '' || row.length > 0) {
-    row.push(field);
-    records.push(row);
-  }
-
-  // Filter out pure trailing blank lines
-  while (records.length > 0 && records[records.length - 1].every((c) => c === '')) {
-    records.pop();
-  }
+  if (!fieldStart || row.length) finishRow();
+  // Trim only trailing physical blank lines, keeping quoted or delimited empty fields.
+  records.length = lastRecordEnd;
 
   return { ok: true, records, error: null };
 }
@@ -1159,24 +1130,23 @@ export function csvToJson(csvText, options = {}) {
     return { ok: true, data: [], json: '[]', headers: [], rows: [], rowCount: 0, colCount: 0, error: null };
   }
 
-  const rawHeaders = records[0];
-  const seen = new Map();
-  const headers = rawHeaders.map((h, i) => {
-    const base = h.trim() || `col_${i + 1}`;
-    const count = seen.get(base) || 0;
-    seen.set(base, count + 1);
-    return count === 0 ? base : `${base}_${count + 1}`;
+  const columnCount = records.reduce((max, row) => Math.max(max, row.length), 0);
+  const used = new Set();
+  const nextSuffix = new Map();
+  const headers = Array.from({ length: columnCount }, (_, i) => {
+    const base = records[0][i]?.trim() || `col_${i + 1}`;
+    let name = base;
+    let suffix = nextSuffix.get(base) ?? 2;
+    while (used.has(name)) name = `${base}_${suffix++}`;
+    nextSuffix.set(base, suffix);
+    used.add(name);
+    return name;
   });
 
-  const bodyRecords = records.slice(1);
-  const rows = bodyRecords.map((rec) => headers.map((_, colIdx) => rec[colIdx] ?? ''));
-  const data = rows.map((row) => {
-    const obj = {};
-    for (let i = 0; i < headers.length; i++) {
-      obj[headers[i]] = inferTypes ? inferCsvScalar(row[i]) : row[i];
-    }
-    return obj;
-  });
+  const rows = records.slice(1).map((rec) => headers.map((_, i) => rec[i] ?? ''));
+  const data = rows.map((row) => Object.fromEntries(
+    headers.map((name, i) => [name, inferTypes ? inferCsvScalar(row[i]) : row[i]])
+  ));
 
   return {
     ok: true,

@@ -446,3 +446,24 @@ test('text-forge assets satisfy zero innerHTML="", SW precache, and Modern Web G
   assert.equal(manifest.scope, './');
   assert.equal(manifest.icons[0].src, './icons/icon.svg');
 });
+
+test('CSV import keeps colliding headers, extra columns and large identifiers', () => {
+  const result = csvToJson('id,id,id_2,__proto__\n9007199254740993,2,3,value,4.5', { inferTypes: true });
+  assert.equal(new Set(result.headers).size, 5);
+  assert.deepEqual(Object.values(JSON.parse(result.json)[0]), ['9007199254740993', 2, 3, 'value', 4.5]);
+  assert.equal(Object.getPrototypeOf(result.data[0]), Object.prototype);
+  assert.deepEqual(csvToJson('x,x\na,b').headers, ['x', 'x_2']);
+});
+
+test('JSON sorting and sparse CSV export only use own fields', () => {
+  const raw = '{"__proto__":{"name":"test"},"constructor":"x"}';
+  assert.deepEqual(sortJsonKeys(JSON.parse(raw)), JSON.parse(raw));
+  assert.deepEqual(jsonToCsv([JSON.parse(raw), {}]).rows[1], ['', '']);
+});
+
+test('CSV preserves explicit empty records but ignores trailing blank lines', () => {
+  assert.deepEqual(csvToJson('a,b\r\n,\r\n\r\n').rows, [['', '']]);
+  assert.deepEqual(csvToJson('a\n""').rows, [['']]);
+  const values = [{ name: 'first' }, { name: '' }];
+  assert.deepEqual(csvToJson(jsonToCsv(values).csv).data, values);
+});
