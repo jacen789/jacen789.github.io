@@ -1,3 +1,21 @@
+const key = 'jacen789.wakeDuringPlay';
+
+export function wakeEnabled() {
+  try { return localStorage.getItem(key) !== 'off'; }
+  catch { return true; }
+}
+
+export function bindWakePreference(input) {
+  input.checked = wakeEnabled();
+  input.addEventListener('change', () => {
+    try { localStorage.setItem(key, input.checked ? 'on' : 'off'); }
+    catch {
+      input.checked = wakeEnabled();
+      input.parentElement.querySelector('small').textContent = '浏览器禁止存储，偏好未保存';
+    }
+  });
+}
+
 export class ScreenAwake {
   constructor(
     navigatorObject = typeof navigator !== 'undefined' ? navigator : undefined,
@@ -12,11 +30,21 @@ export class ScreenAwake {
     this.pending = false;
     this.generation = 0;
     this.status = 'off';
-    this._onVisibilityChange = () => {
+    this.window = this.document?.defaultView;
+    this.enabled = wakeEnabled();
+    this.hiddenPage = false;
+    this._onVisibilityChange = (event) => {
+      if (event?.type === 'storage' && event.key !== null && event.key !== key) return;
+      if (event?.type === 'pagehide') this.hiddenPage = true;
+      if (event?.type === 'pageshow') this.hiddenPage = false;
+      this.enabled = wakeEnabled();
       this.generation++;
       this.sync();
     };
     this.document?.addEventListener('visibilitychange', this._onVisibilityChange);
+    for (const type of ['storage', 'pagehide', 'pageshow']) {
+      this.window?.addEventListener(type, this._onVisibilityChange);
+    }
   }
 
   report(status) {
@@ -42,12 +70,19 @@ export class ScreenAwake {
     this.wanted = false;
     this.generation++;
     this.document?.removeEventListener('visibilitychange', this._onVisibilityChange);
+    for (const type of ['storage', 'pagehide', 'pageshow']) {
+      this.window?.removeEventListener(type, this._onVisibilityChange);
+    }
     this.release();
     this.report('off');
   }
 
+  canHold() {
+    return this.wanted && this.enabled && !this.hiddenPage && !this.document?.hidden;
+  }
+
   async sync() {
-    if (!this.wanted || this.document?.hidden) {
+    if (!this.canHold()) {
       this.release();
       this.report('off');
       return;
@@ -62,7 +97,7 @@ export class ScreenAwake {
     this.report('pending');
     try {
       const sentinel = await this.navigator.wakeLock.request('screen');
-      if (generation !== this.generation || !this.wanted || this.document?.hidden) {
+      if (generation !== this.generation || !this.canHold()) {
         await sentinel.release();
         return;
       }
@@ -74,16 +109,16 @@ export class ScreenAwake {
       sentinel.addEventListener('release', () => {
         if (this.sentinel !== sentinel) return;
         this.sentinel = null;
-        this.report(this.wanted && !this.document?.hidden ? 'unavailable' : 'off');
+        this.report(this.canHold() ? 'unavailable' : 'off');
       });
       this.report('active');
     } catch {
-      if (generation === this.generation && this.wanted && !this.document?.hidden) {
+      if (generation === this.generation && this.canHold()) {
         this.report('unavailable');
       }
     } finally {
       this.pending = false;
-      if (generation !== this.generation && this.wanted && !this.document?.hidden) {
+      if (generation !== this.generation && this.canHold()) {
         this.sync();
       }
     }

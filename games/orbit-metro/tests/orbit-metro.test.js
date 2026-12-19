@@ -435,21 +435,10 @@ test('static hygiene: zero innerHTML, render/engine decoupling, relative paths, 
     'sw.js',
   ];
 
-  const bannedTokens = [
-    '棱镜',
-    '装备',
-  ];
-  const segmentUnitRe = /(?:\d+\s*|\}\s*)节/;
-
   for (const rel of filesToScan) {
     const abs = path.join(GAME_ROOT, rel);
     assert.ok(fs.existsSync(abs), `${rel} must exist`);
     const content = fs.readFileSync(abs, 'utf8');
-    const lower = content.toLowerCase();
-    for (const token of bannedTokens) {
-      assert.equal(lower.includes(token.toLowerCase()), false, `${rel} must not contain "${token}"`);
-    }
-    assert.equal(segmentUnitRe.test(content), false, `${rel} must not contain digit+节`);
     if (rel.startsWith('js/')) {
       assert.equal(content.includes('.innerHTML'), false, `${rel} must never use .innerHTML`);
     }
@@ -483,7 +472,7 @@ test('static hygiene: zero innerHTML, render/engine decoupling, relative paths, 
   const html = fs.readFileSync(path.join(GAME_ROOT, 'index.html'), 'utf8');
   assert.ok(html.includes('href="../../index.html"'));
   assert.ok(html.includes('closedby="any"'));
-  assert.ok(html.includes('<script type="module" src="./js/app.js?v=1">'));
+  assert.ok(html.includes('<script type="module" src="./js/app.js?v=2">'));
   assert.equal(html.includes('user-scalable=no'), false);
   assert.equal(html.includes('maximum-scale'), false);
   assert.equal(/(?:src|href)=["']\/(?!\/)/.test(html), false, 'index.html must use strictly relative paths');

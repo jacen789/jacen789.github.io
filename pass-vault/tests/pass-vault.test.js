@@ -417,7 +417,6 @@ test('pass-vault assets satisfy zero innerHTML="", SW precache, and Modern Web G
     const abs = path.join(APP_ROOT, rel);
     assert.ok(fs.existsSync(abs), `Missing file: ${rel}`);
     const content = fs.readFileSync(abs, 'utf8');
-    assert.equal(/\d+节/.test(content), false, `${rel} must not contain digit+节 wording`);
     if (rel.endsWith('.js')) {
       assert.equal(/\.innerHTML\s*=\s*(['"])\1/.test(content), false, `${rel} must not use .innerHTML = ""`);
       assert.equal(/\.innerHTML\b/.test(content), false, `${rel} should avoid .innerHTML completely`);

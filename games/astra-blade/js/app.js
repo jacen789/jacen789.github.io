@@ -1,3 +1,4 @@
+import { ScreenAwake } from '../../../shared/screen-awake.js';
 import {
   ARENA_H,
   ARENA_W,
@@ -128,6 +129,7 @@ function formatClock(sec) {
 }
 
 function boot() {
+  const screenAwake = new ScreenAwake();
   const canvas = document.getElementById('ab-canvas');
   const canvasWrap = document.getElementById('ab-canvas-wrap');
   if (!canvas || !canvasWrap) return;
@@ -1010,6 +1012,7 @@ function boot() {
   let hudTick = 0;
 
   function frame(ts) {
+    screenAwake.setWanted(!engine.paused && engine.phase === 'combat');
     const rawDt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : FIXED_DT;
     lastTs = ts;
 

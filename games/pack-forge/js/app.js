@@ -1,3 +1,4 @@
+import { ScreenAwake } from '../../../shared/screen-awake.js';
 // DOM controller, dual drag-and-drop / click-place interaction, SVG synergy & blueprint beams,
 // animated battle loop, and localStorage persistence for Pack Forge (星舱乱斗).
 // Safe to import in Node.js (DOM boot is strictly guarded).
@@ -256,6 +257,7 @@ function setupLightDismissFallback(dialog) {
 // =========================================================================
 
 function boot() {
+  const screenAwake = new ScreenAwake();
   const gridCellsEl = document.getElementById('pf-grid-cells');
   if (!gridCellsEl) return;
 
@@ -510,6 +512,7 @@ function boot() {
   // =========================================================================
 
   function renderAll() {
+    screenAwake.setWanted(game.state.phase === 'battle');
     const s = game.state;
     const isShop = s.phase === 'shop';
     const preview = getPreviewCandidate();

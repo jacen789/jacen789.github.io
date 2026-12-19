@@ -1,6 +1,7 @@
 const CACHE_PREFIX = 'orbit-metro-';
-const CACHE_NAME = `${CACHE_PREFIX}v2`;
+const CACHE_NAME = `${CACHE_PREFIX}v3`;
 const APP_SHELL = [
+  '../../shared/screen-awake.js',
   '../../js/mobile.js',
   './',
   './index.html',

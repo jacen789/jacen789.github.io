@@ -1,4 +1,6 @@
-import { syncHeroRecordBadge, syncProgress } from './portal-records.js?v=23';
+import { bindBackup } from './portal-backup.js';
+import { bindWakePreference } from '../shared/screen-awake.js';
+import { syncHeroRecordBadge, syncProgress } from './portal-records.js?v=24';
 import { bindGameUpdates } from './portal-updates.js?v=23';
 import { initArenaPreview } from './portal-arena-preview.js?v=23';
 import { HAND_TYPES } from '../games/goldhand/js/hands.js';
@@ -34,6 +36,8 @@ function showDetails(id) {
 }
 
 function boot() {
+  bindBackup();
+  bindWakePreference(document.getElementById('wake-play'));
   bindGameUpdates();
   if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
     for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {

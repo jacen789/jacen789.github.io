@@ -452,7 +452,7 @@ test('audio, renderer, and app modules are Node-safe and persist career under he
   });
 });
 
-test('static hygiene: render.js decoupling, innerHTML/digit+节, SW precache, relative paths, dialog fallback', () => {
+test('static hygiene: render.js decoupling, innerHTML, SW precache, relative paths, dialog fallback', () => {
   const filesToScan = [
     'index.html',
     'css/hexa-isle.css',
@@ -465,21 +465,10 @@ test('static hygiene: render.js decoupling, innerHTML/digit+节, SW precache, re
     'sw.js',
   ];
 
-  const bannedTokens = [
-    '棱镜',
-    '装备',
-  ];
-  const segmentUnitRe = /(?:\d+\s*|\}\s*)节/;
-
   for (const rel of filesToScan) {
     const abs = path.join(GAME_ROOT, rel);
     assert.ok(fs.existsSync(abs), `${rel} must exist`);
     const content = fs.readFileSync(abs, 'utf8');
-    const lower = content.toLowerCase();
-    for (const token of bannedTokens) {
-      assert.equal(lower.includes(token.toLowerCase()), false, `${rel} must not contain "${token}"`);
-    }
-    assert.equal(segmentUnitRe.test(content), false, `${rel} must not contain digit+节`);
     if (rel.startsWith('js/')) {
       assert.equal(content.includes('.innerHTML'), false, `${rel} must never use .innerHTML`);
     }

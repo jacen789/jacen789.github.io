@@ -72,10 +72,10 @@ function installMobileLayout() {
     }
   }
 
-  installFullscreen(location.pathname.includes('/games/'), ['astra-blade', 'orbit-survivor', 'star-core-arena'].includes(app));
+  if (location.pathname.includes('/games/')) installFullscreen(['astra-blade', 'orbit-survivor', 'star-core-arena'].includes(app));
 }
 
-function installFullscreen(game, landscape) {
+function installFullscreen(landscape) {
   const root = document.documentElement;
   const active = () => document.fullscreenElement || document.webkitFullscreenElement ||
     matchMedia('(display-mode: fullscreen)').matches;
@@ -124,7 +124,7 @@ function installFullscreen(game, landscape) {
   document.addEventListener('fullscreenchange', onChange, options);
   document.addEventListener('webkitfullscreenchange', onChange, options);
   // Touch controls can suppress the synthetic click on a game canvas.
-  if (game) window.addEventListener('touchend', enter, { ...options, capture: true });
+  window.addEventListener('touchend', enter, { ...options, capture: true });
   window.addEventListener('click', enter, options);
   window.addEventListener('keydown', enter, options);
   // Managed browsers can explicitly grant gesture-free fullscreen.

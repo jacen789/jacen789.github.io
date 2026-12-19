@@ -185,3 +185,55 @@ export function syncHeroRecordBadge(handCount = 9) {
     badge.textContent = `内置 ${handCount} 种经典牌型实时预览、3 种初始牌盒、8 关首领挑战与每日同局。`;
   }
 }
+
+// Explicit allowlist. Never enumerate the origin's storage (it also contains tool data).
+const recordFields = new Map([
+  [GOLDHAND_KEY, 'bestHand'], [PACKFORGE_KEY, 'bestRound'], [SPIRECORE_KEY, 'bestFloor'],
+  [ABYSSDOME_KEY, 'bestWave'], [ASTRABLADE_KEY, 'bestRoom'], [DICEFORGE_KEY, 'bestFloor'],
+  [VAULT_KEY, 'bestCoins'], [METRO_KEY, 'bestPassengers'], [SURVIVOR_KEY, 'bestTime'],
+  ...[BREACH_KEY, HEXA_KEY, TILEZEN_KEY, STARMATCH_KEY, MERGE_KEY, AEGIS_KEY].map(key => [key, 'bestScore'])
+]);
+
+function checkRecord(key, record) {
+  if (!recordFields.has(key) || !Number.isFinite(record?.[recordFields.get(key)])) {
+    throw new Error('无法识别战绩，请检查文件及版本。');
+  }
+}
+
+export function exportRecords(storage) {
+  const records = {};
+  for (const key of recordFields.keys()) {
+    const raw = storage.getItem(key);
+    if (raw === null) continue;
+    const record = JSON.parse(raw);
+    checkRecord(key, record);
+    records[key] = record;
+  }
+  if (!Object.keys(records).length) throw new Error('本机还没有可备份的游戏战绩。');
+  return JSON.stringify({ format: 'jacen789-game-records', version: 1, records });
+}
+
+export function restoreRecords(text, storage) {
+  const backup = JSON.parse(text, (key, value) => {
+    if (['__proto__', 'prototype', 'constructor'].includes(key)) throw new Error('无效的备份字段。');
+    return value;
+  });
+  if (backup?.format !== 'jacen789-game-records' || backup.version !== 1 ||
+      !backup.records || typeof backup.records !== 'object' || Array.isArray(backup.records)) {
+    throw new Error('请选择作品库导出的战绩文件。');
+  }
+  const entries = Object.entries(backup.records);
+  if (!entries.length) throw new Error('备份中没有战绩。');
+  for (const [key, record] of entries) checkRecord(key, record);
+  let added = 0;
+  try {
+    for (const [key, record] of entries) {
+      if (storage.getItem(key) !== null) continue;
+      storage.setItem(key, JSON.stringify(record));
+      added++;
+    }
+  } catch {
+    throw new Error(`已恢复 ${added} 款。请检查可用空间和存储权限后重试。`);
+  }
+  return { added, skipped: entries.length - added };
+}

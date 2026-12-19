@@ -8,7 +8,7 @@
   <meta name="description" content="16 款不同类型零构建独立网页游戏与 8 款纯本地离线实用工具，打开浏览器即用、无需下载安装。">
   <link rel="icon" href="./icons/icon.svg?v=23">
   <link rel="manifest" href="./manifest.webmanifest?v=23">
-  <link rel="stylesheet" href="./css/portal.css?v=23">
+  <link rel="stylesheet" href="./css/portal.css?v=24">
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -496,9 +496,22 @@
 
     <footer>
       <span>© 2026 jacen789 · 16 游戏 + 8 工具纯静态零构建作品库</span>
-      <span>纯网页运行 · 无需下载安装</span>
+      <button type="button" class="ghost-btn" id="backup-open">备份与恢复战绩</button>
+      <label class="wake-option"><input id="wake-play" type="checkbox" checked> 实时游戏对局中保持屏幕常亮 <small role="status"></small></label>
     </footer>
   </main>
+
+  <dialog id="game-backup" closedby="any" aria-labelledby="backup-title">
+    <form method="dialog"><h2 id="backup-title">本地游戏战绩</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>备份 15 款游戏已保存的战绩，不含进行中的对局或工具数据。星核竞技场请在游戏内的生涯面板中单独导入导出。</p>
+    <p>请先关闭游戏页面。恢复时只补充缺失的记录，已有战绩会保留。文件仅在本机处理。</p>
+    <input type="file" hidden accept=".json,application/json">
+    <div class="actions">
+      <button type="button" id="backup-save" class="primary">导出备份</button>
+      <button type="button" id="backup-load">从文件恢复</button>
+    </div>
+    <p role="status"></p>
+  </dialog>
 
   <dialog id="goldhand-info" closedby="any" aria-labelledby="goldhand-help">
     <form method="dialog"><h2 id="goldhand-help">千番金筹 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
@@ -531,7 +544,7 @@
 
   <dialog id="astrablade-info" closedby="any" aria-labelledby="astrablade-help">
     <form method="dialog"><h2 id="astrablade-help">星殿斩魂 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>快节奏 60fps 动作肉鸽地牢：手持弧光双刃、轨道长矛或重锤星拳，在 9 室三幕星殿中打出三段连斩、冲刺斩与星标投射，看清地画高对比红圈前摇触发「极限闪避子弹时间」暴击反打。</p>
+    <p>快节奏 动作肉鸽地牢：手持弧光双刃、轨道长矛或重锤星拳，在 9 室三幕星殿中打出三段连斩、冲刺斩与星标投射，看清地画高对比红圈前摇触发「极限闪避子弹时间」暴击反打。</p>
     <p>4 大星殿圣主与 6 种强力双重共振在选祝福时直显解锁提示，自带 3 次命运重骰、9 种锻造星锤改造，并支持键鼠、纯键盘智能锁敌与触屏双控畅玩。</p>
     <div class="actions"><a class="primary" href="./games/astra-blade/">拔剑出战</a><a href="./games/astra-blade/?mode=daily">每日同局</a></div>
   </dialog>
@@ -675,6 +688,6 @@
     <p role="status"></p>
     <form method="dialog" class="actions"><button>返回</button><a hidden>继续本地缓存版本</a></form>
   </dialog>
-  <script type="module" src="./js/portal.js?v=23"></script>
+  <script type="module" src="./js/portal.js?v=24"></script>
 </body>
 </html>

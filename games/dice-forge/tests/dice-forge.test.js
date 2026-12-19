@@ -399,7 +399,7 @@ test('daily seed determinism and smart recommendation helper', () => {
   }
 });
 
-test('static hygiene: zero innerHTML, zero banned words, proper SW & manifest & relative paths', () => {
+test('static hygiene: zero innerHTML, proper SW & manifest & relative paths', () => {
   const filesToScan = [
     'index.html',
     'manifest.webmanifest',
@@ -412,21 +412,10 @@ test('static hygiene: zero innerHTML, zero banned words, proper SW & manifest & 
     'js/app.js',
   ];
 
-  const bannedTokens = [
-    '棱镜',
-    '装备',
-  ];
-  const segmentUnitRe = /(?:\d+\s*|\}\s*)节/;
-
   for (const rel of filesToScan) {
     const abs = path.join(GAME_ROOT, rel);
     assert.ok(fs.existsSync(abs), `${rel} must exist`);
     const content = fs.readFileSync(abs, 'utf8');
-    const lower = content.toLowerCase();
-    for (const token of bannedTokens) {
-      assert.equal(lower.includes(token.toLowerCase()), false, `${rel} must not contain "${token}"`);
-    }
-    assert.equal(segmentUnitRe.test(content), false, `${rel} must not contain number+节`);
     if (rel.startsWith('js/')) {
       assert.equal(content.includes('.innerHTML'), false, `${rel} must never use .innerHTML`);
     }

@@ -97,7 +97,7 @@ js/
     lobby.js / career-modal.js                            # 选角大厅（方向键无障碍导航）与生涯弹窗
   audio/sound-engine.js     # WebAudio 合成音效、动态 BGM 与前后台挂起管理
   platform/
-    career.js / fullscreen.js / poster.js / profile-store.js / qrcode.js / screen-awake.js / storage.js
+    career.js / fullscreen.js / poster.js / profile-store.js / qrcode.js / storage.js
 tests/
   *.test.js                 # Node 原生 ESM 单元测试（引擎 / 移动 / 重设计 / 联机 / v93-v95 / UI与平台）
 ```

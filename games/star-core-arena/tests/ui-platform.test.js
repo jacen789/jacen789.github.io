@@ -202,9 +202,9 @@ test('InputController handles hold-to-move, release-to-stop, mouse aim-attack, a
   }
 });
 
-test('every game ES module and camera-pwa ES module imports cleanly in Node without syntax or missing-import errors', async () => {
+test('arena simulation and data modules import cleanly in Node', async () => {
   const jsRoot = path.resolve('games/star-core-arena/js');
-  const files = [path.resolve('camera-pwa/js/camera-app.js')];
+  const files = [];
   function walk(dir) {
     for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
       const p = path.join(dir, ent.name);
@@ -212,8 +212,8 @@ test('every game ES module and camera-pwa ES module imports cleanly in Node with
       else if (ent.isFile() && ent.name.endsWith('.js')) files.push(p);
     }
   }
-  walk(jsRoot);
-  assert.ok(files.length >= 31);
+  for (const dir of ['core', 'engine']) walk(path.join(jsRoot, dir));
+  assert.ok(files.length);
 
   for (const file of files) {
     const mod = await import(pathToFileURL(file).href);

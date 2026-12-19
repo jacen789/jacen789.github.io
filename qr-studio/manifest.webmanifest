@@ -4,7 +4,7 @@
   "description": "100% 本地离线运行的纯 JS ISO-18004 二维码生成、光学艺术排版、WCAG 可扫度监测与本地扫码识别工坊",
   "start_url": "./",
   "scope": "./",
-  "display": "fullscreen",
+  "display": "standalone",
   "orientation": "any",
   "background_color": "#0b0e13",
   "theme_color": "#0b0e13",

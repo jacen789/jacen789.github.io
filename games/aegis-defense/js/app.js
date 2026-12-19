@@ -1,3 +1,4 @@
+import { ScreenAwake } from '../../../shared/screen-awake.js';
 import {
   MAP_LIST,
   WORLD_W,
@@ -188,6 +189,7 @@ function formatTowerStatsText(tower, stats) {
 }
 
 function bootAegisDefense() {
+  const screenAwake = new ScreenAwake();
   const canvas = document.getElementById('ad-canvas');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
@@ -881,6 +883,7 @@ function bootAegisDefense() {
   let hudAccum = 0;
 
   function frame(ts) {
+    screenAwake.setWanted(ui.started && game.waveActive && !game.paused && game.status === 'playing');
     const rawDt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
     lastTs = ts;
 

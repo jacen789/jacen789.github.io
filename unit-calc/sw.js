@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'unit-calc-';
-const CACHE_NAME = `${CACHE_PREFIX}v3`;
+const CACHE_NAME = `${CACHE_PREFIX}v4`;
 const APP_SHELL = [
   '../css/mobile.css',
   '../js/mobile.js',

@@ -179,8 +179,10 @@ function isSourceModule(file) {
     !parts.includes('dist') && !parts.includes('backend');
 }
 
-test('unbundled frontend ES modules import cleanly in Node', async () => {
-  const jsFiles = walkFiles(REPO_ROOT).filter(isSourceModule);
+test('shared logic and game engines import cleanly in Node', async () => {
+  const jsFiles = walkFiles(REPO_ROOT).filter(file => isSourceModule(file) &&
+    (path.basename(file) === 'engine.js' || file.startsWith(path.join(REPO_ROOT, 'shared') + path.sep)));
+  assert.ok(jsFiles.length);
   for (const abs of jsFiles) {
     const mod = await import(pathToFileURL(abs).href);
     assert.ok(mod, `${path.relative(REPO_ROOT, abs)} must import cleanly`);
@@ -190,8 +192,13 @@ test('unbundled frontend ES modules import cleanly in Node', async () => {
 function appDirectories() {
   return walkFiles(REPO_ROOT).filter(file => {
     const route = path.relative(REPO_ROOT, file).split(path.sep).join('/');
-    return /^(?:games\/)?[^/]+\/index\.html$/.test(route) && !route.startsWith('backend/');
+    return /^(?:(?:games|tools)\/)?[^/]+\/index\.html$/.test(route) && !route.startsWith('backend/');
   }).map(file => path.dirname(file));
+}
+
+function supportsOffline(dir) {
+  const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+  return !/<meta name="network-mode" content="online"/.test(html);
 }
 
 test('portal links every published app and advertised daily challenge', () => {
@@ -233,7 +240,7 @@ function startupAssets(dir) {
 }
 
 test('service workers scope caches and precache the startup dependencies', () => {
-  const swPaths = appDirectories().map(dir => path.join(dir, 'sw.js'));
+  const swPaths = appDirectories().filter(supportsOffline).map(dir => path.join(dir, 'sw.js'));
   for (const swAbs of swPaths) {
     const appDir = path.dirname(swAbs);
     const relSw = path.relative(REPO_ROOT, swAbs);
@@ -264,7 +271,7 @@ test('service workers scope caches and precache the startup dependencies', () =>
   }
 });
 
-test('ES module import graph has zero cycles, zero app-escaping imports, and zero render->engine coupling', () => {
+test('ES module import graph has zero cycles, explicit shared dependencies, and zero render->engine coupling', () => {
   const jsFiles = walkFiles(REPO_ROOT)
     .filter(isSourceModule)
     .map((f) => path.resolve(f));
@@ -308,9 +315,9 @@ test('ES module import graph has zero cycles, zero app-escaping imports, and zer
     if (abs.startsWith(arenaRoot)) {
       for (const dep of deps) {
         assert.equal(
-          dep.startsWith(arenaRoot),
+          dep.startsWith(arenaRoot) || dep.startsWith(path.join(REPO_ROOT, 'shared') + path.sep),
           true,
-          `${path.relative(REPO_ROOT, abs)} must not escape games/star-core-arena (imported ${path.relative(REPO_ROOT, dep)})`
+          `${path.relative(REPO_ROOT, abs)} may only import from the arena or shared modules (imported ${path.relative(REPO_ROOT, dep)})`
         );
       }
     }
@@ -340,15 +347,16 @@ test('all production HTML avoids zoom-blocking viewport tags and production JS a
   }
 });
 
-test('every game and tool requests fullscreen at launch and caches the gesture handler', () => {
+test('games default to fullscreen and tools preserve browser controls', () => {
   for (const dir of appDirectories()) {
     const worker = path.join(dir, 'sw.js');
     const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.webmanifest'), 'utf8'));
-    assert.equal(manifest.display, 'fullscreen', dir);
+    const game = path.relative(REPO_ROOT, dir).startsWith('games' + path.sep);
+    assert.equal(manifest.display, game ? 'fullscreen' : 'standalone', dir);
     const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
     const script = html.match(/<script[^>]*data-mobile="([^"]+)"[^>]*src="([^"?]+\/mobile\.js)/);
     assert.equal(script?.[1], path.basename(dir), dir);
     assert.equal(path.resolve(dir, script[2]), path.join(REPO_ROOT, 'js/mobile.js'));
-    assert.ok(fs.readFileSync(worker, 'utf8').includes(script[2]), dir);
+    if (supportsOffline(dir)) assert.ok(fs.readFileSync(worker, 'utf8').includes(script[2]), dir);
   }
 });

@@ -1,3 +1,4 @@
+import { ScreenAwake } from '../../../shared/screen-awake.js';
 // Browser controller, HUD synchronization, modal management, input & persistence
 // for Abyss Dome (穹渊矿卫 · ABYSS DOME). 100% Node-safe imports.
 
@@ -130,6 +131,7 @@ function setupLightDismissFallback(dialog) {
 }
 
 function boot() {
+  const screenAwake = new ScreenAwake();
   const canvas = document.getElementById('ad-canvas');
   const canvasWrap = document.getElementById('ad-canvas-wrap');
   if (!canvas || !canvasWrap) return;
@@ -939,6 +941,7 @@ function boot() {
   let hudTick = 0;
 
   function frame(now) {
+    screenAwake.setWanted(!game.paused && game.status === 'playing');
     const dt = Math.min(0.08, (now - lastTs) / 1000);
     lastTs = now;
 

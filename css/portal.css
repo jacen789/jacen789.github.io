@@ -440,3 +440,6 @@ canvas { display: block; width: 100%; border-radius: 12px; touch-action: none; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; }
 }
+
+.wake-option { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; flex-wrap: wrap; }
+.wake-option input { width: 18px; height: 18px; accent-color: var(--gold); }

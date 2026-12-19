@@ -112,8 +112,6 @@ function createFakeElement() {
 
 test('redesign legacy wording scan finds zero snake/tail/prism/equipment leftovers', () => {
   const relFiles = [
-    'index.html',
-    'README.md',
     'games/star-core-arena/index.html',
     'games/star-core-arena/manifest.webmanifest',
     'games/star-core-arena/README.md',

@@ -1,6 +1,7 @@
 const CACHE_PREFIX = 'star-core-arena-';
-const CACHE_NAME = `${CACHE_PREFIX}v104`;
+const CACHE_NAME = `${CACHE_PREFIX}v105`;
 const APP_SHELL = [
+  '../../shared/screen-awake.js',
   '../../js/mobile.js',
   './',
   './index.html',
@@ -68,7 +69,6 @@ const APP_SHELL = [
   './js/platform/poster.js',
   './js/platform/profile-store.js',
   './js/platform/qrcode.js',
-  './js/platform/screen-awake.js',
   './js/platform/storage.js',
   './js/render/arena-deck.js',
   './js/render/arena-structures.js',

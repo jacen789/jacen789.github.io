@@ -1,3 +1,4 @@
+import { ScreenAwake } from '../../../shared/screen-awake.js';
 /**
  * 《星轨地铁 · ORBIT METRO》前端交互控制器
  * 负责 Canvas 指针拖拽/点选连线、键盘快捷键、HUD 同步、本地持久化与离线 SW 注册。
@@ -230,6 +231,7 @@ function buildUpgradeIconSvg(iconType) {
 // ============================================================================
 
 function initBrowserApp() {
+  const screenAwake = new ScreenAwake();
   const dom = {
     canvas: document.getElementById('om-canvas'),
     stageWrap: document.getElementById('om-stage-wrap'),
@@ -1081,6 +1083,7 @@ function initBrowserApp() {
   let hudAccumulator = 0;
 
   function frame(now) {
+    screenAwake.setWanted(dom.menuOverlay.hidden && !dom.rulesDialog.open && game.phase === 'playing' && !game.paused);
     const dt = Math.min(0.1, (now - lastFrame) / 1000);
     lastFrame = now;
 

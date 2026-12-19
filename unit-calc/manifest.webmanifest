@@ -4,7 +4,7 @@
   "description": "100% 浏览器本地离线运行的全能精密计算器与单位换算工具：安全表达式科学计算与可点击历史纸带、10 大类同步单位换算、房贷等额本息/本金对比与复利/折扣 AA 计算、日期工作日与世界时区对照。",
   "start_url": "./index.html",
   "scope": "./",
-  "display": "fullscreen",
+  "display": "standalone",
   "orientation": "any",
   "background_color": "#0b0f17",
   "theme_color": "#0b0f17",

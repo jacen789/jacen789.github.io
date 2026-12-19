@@ -4,7 +4,7 @@
   "description": "100% 本地离线运行的日常办公与开发文本工作台：精准文本差异对比、字数统计与盘古排版清洗、JSON/CSV 双向转换与响应式表格预览、Base64/URL/HTML 编解码、Unix 时间戳转换与 SHA 摘要校验。",
   "start_url": "./index.html",
   "scope": "./",
-  "display": "fullscreen",
+  "display": "standalone",
   "orientation": "any",
   "background_color": "#0b0f17",
   "theme_color": "#0b0f17",

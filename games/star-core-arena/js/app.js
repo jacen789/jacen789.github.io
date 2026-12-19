@@ -24,7 +24,7 @@ import { MultiplayerController } from './net/multiplayer.js';
 import { CareerStore } from './platform/career.js';
 import { FullscreenController } from './platform/fullscreen.js';
 import { loadPlayerProfile, savePlayerProfile } from './platform/profile-store.js';
-import { ScreenAwake } from './platform/screen-awake.js';
+import { ScreenAwake } from '../../../shared/screen-awake.js';
 import { readStorageItem, writeStorageItem } from './platform/storage.js';
 import { GameRenderer } from './render/renderer.js';
 import {

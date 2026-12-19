@@ -1,0 +1,172 @@
+"""Run from the repository root with Python Playwright and Chromium installed."""
+import os
+import shutil
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+
+from playwright.sync_api import sync_playwright
+
+
+class QuietHandler(SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+def check_preferences(page, base):
+    # Capture API calls without relying on a physical display or battery policy.
+    page.add_init_script("""
+      window.locks = 0;
+      Object.defineProperty(navigator, 'wakeLock', {value: {
+        async request(kind) {
+          if (kind !== 'screen') throw Error(kind);
+          window.locks++;
+          const token = new EventTarget();
+          token.release = async () => {
+            window.locks--;
+            token.dispatchEvent(new Event('release'));
+          };
+          return token;
+        }
+      }});
+    """)
+    page.goto(base)
+    page.evaluate("localStorage.setItem('tile_zen_v1', JSON.stringify({bestScore: 22}))")
+    page.locator('#backup-open').click()
+    with page.expect_download() as download:
+        page.locator('#backup-save').click()
+    page.evaluate("localStorage.removeItem('tile_zen_v1')")
+    page.locator('#game-backup input').set_input_files({
+        'name': 'records.json', 'mimeType': 'application/json',
+        'buffer': download.value.path().read_bytes()})
+    page.wait_for_function("JSON.parse(localStorage.getItem('tile_zen_v1'))?.bestScore === 22")
+    page.locator('#game-backup form button').click()
+    page.locator('#wake-play').uncheck()
+    page.goto(base + 'games/orbit-survivor/')
+    page.locator('#sv-start-btn').tap()
+    page.wait_for_timeout(200)
+    assert page.evaluate('locks') == 0
+    page.goto(base)
+    page.locator('#wake-play').check()
+    page.goto(base + 'games/orbit-survivor/')
+    page.locator('#sv-start-btn').tap()
+    page.wait_for_function('locks === 1', timeout=3000)
+    page.locator('#sv-pause-btn').tap()
+    page.wait_for_function('locks === 0', timeout=3000)
+    page.locator('#sv-resume-btn').tap()
+    page.wait_for_function('locks === 1', timeout=3000)
+    page.goto(base + 'unit-calc/')
+    page.locator('.calc-key[data-action="clear"]').tap()
+    for value in ['2', ' + ', '3']:
+        page.locator(f'.calc-key[data-insert="{value}"]').tap()
+    page.locator('.key-equals').tap()
+    assert page.locator('#calc-live-preview').text_content() == '= 5'
+    page.locator('#panel-calc .mobile-pages button').last.tap()
+    assert page.locator('.tape-res').first.inner_text() == '= 5'
+    assert not page.evaluate('!!document.fullscreenElement')
+
+
+def check_tool(page, name):
+    """Use built-in examples and ephemeral browser data only."""
+    if name == 'camera-pwa':
+        page.locator('#btn-sample').tap()
+        page.wait_for_function("document.querySelector('#camera').dataset.mode !== 'idle'")
+        page.locator('#preview-canvas').wait_for()
+    elif name == 'pixel-lab':
+        page.locator('#btn-welcome-sample').tap()
+        page.locator('#loupe-workspace').wait_for()
+        page.locator('.mobile-pages button').last.tap()
+        page.wait_for_function("!document.querySelector('#btn-export-current').disabled")
+    elif name == 'pdf-forge':
+        page.locator('#btn-welcome-demo').tap()
+        page.locator('#preview-workspace').wait_for()
+        page.locator('.mobile-pages button').last.tap()
+        page.wait_for_function("!document.querySelector('#btn-export-pdf').disabled")
+        with page.expect_download() as download:
+            page.locator('#btn-export-pdf').tap()
+        assert download.value.path().read_bytes().startswith(b'%PDF-')
+    elif name == 'qr-studio':
+        page.locator('#url-input').fill('https://example.org/')
+        page.wait_for_function("document.querySelector('#payload-preview').textContent.includes('example.org')")
+        page.locator('.mobile-pages button').last.tap()
+        with page.expect_download() as download:
+            page.locator('#btn-export-svg').tap()
+        assert '<svg' in download.value.path().read_text()
+    elif name == 'pass-vault':
+        before = page.locator('#generated-output').text_content()
+        page.locator('#btn-regenerate').tap()
+        after = page.locator('#generated-output').text_content()
+        assert after and after != before
+    elif name == 'chroma-lab':
+        page.locator('.mobile-pages button').nth(1).tap()
+        page.locator('#palette-grid > *').first.wait_for()
+    elif name == 'text-forge':
+        page.locator('#btn-diff-sample-contract').tap()
+        page.locator('#panel-diff .mobile-pages button').last.tap()
+        page.locator('#diff-output > *').first.wait_for()
+    assert not page.evaluate('!!document.fullscreenElement'), name
+
+
+def check(browser, base, mobile):
+    context = browser.new_context(
+        viewport=dict(width=360, height=640) if mobile else dict(width=1366, height=768),
+        is_mobile=mobile, has_touch=mobile)
+    errors = []
+    page = context.new_page()
+    page.set_default_timeout(12000)
+    page.on('pageerror', lambda e: errors.append((page.url, str(e))))
+    page.on('response', lambda r: errors.append((r.url, r.status))
+            if r.url.startswith(base) and r.status >= 400 else None)
+    page.goto(base)
+    routes = page.locator('a.card-link').evaluate_all('links => links.map(a => a.href)')
+    assert routes and len(set(routes)) == len(routes) and all(url.startswith(base) for url in routes)
+    for idx, url in enumerate(routes):
+        if not idx:
+            page.locator('a.card-link').first.click()
+            page.wait_for_url(url)
+        else:
+            page.goto(url)
+        if mobile:
+            page.set_viewport_size(dict(width=360, height=640))
+        game = '/games/' in url
+        if mobile and not game:
+            check_tool(page, url.rstrip('/').split('/')[-1])
+        if mobile and url.endswith('/orbit-survivor/'):
+            page.locator('#sv-start-btn').tap()
+        else:
+            page.keyboard.press('z')
+        if game:
+            page.wait_for_function('!!document.fullscreenElement', timeout=3000)
+            page.evaluate('document.exitFullscreen()')
+            page.keyboard.press('z')
+        assert not page.evaluate('!!document.fullscreenElement'), url
+        if mobile:
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), url
+            page.set_viewport_size(dict(width=640, height=360))
+            page.wait_for_timeout(120)
+            assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), url
+        if page.locator('meta[name="network-mode"][content="online"]').count() == 0:
+            page.wait_for_function('!!navigator.serviceWorker.controller', timeout=10000)
+            context.set_offline(True)
+            try:
+                response = page.reload()
+                assert response.ok and response.from_service_worker, url
+            finally:
+                context.set_offline(False)
+        print('mobile' if mobile else 'desktop', url, flush=True)
+    if mobile:
+        page.set_viewport_size(dict(width=390, height=780))
+        check_preferences(page, base)
+    context.close()
+    assert not errors, errors
+
+
+if __name__ == '__main__':
+    assert Path('index.html').is_file()
+    with ThreadingHTTPServer(('127.0.0.1', 0), QuietHandler) as server, sync_playwright() as p:
+        Thread(target=server.serve_forever, daemon=True).start()
+        browser = p.chromium.launch(executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'))
+        for mobile in (True, False):
+            check(browser, f'http://127.0.0.1:{server.server_port}/', mobile)
+        browser.close()
+        server.shutdown()

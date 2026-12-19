@@ -1,6 +1,7 @@
 const CACHE_PREFIX = 'pack-forge-';
-const CACHE_NAME = `${CACHE_PREFIX}v3`;
+const CACHE_NAME = `${CACHE_PREFIX}v4`;
 const APP_SHELL = [
+  '../../shared/screen-awake.js',
   '../../css/mobile.css',
   '../../js/mobile.js',
   './',

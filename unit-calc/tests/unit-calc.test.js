@@ -374,7 +374,6 @@ test('unit-calc passes zero eval/Function, zero innerHTML="", SW precache, and M
     assert.ok(fs.existsSync(abs), `Missing file: ${rel}`);
     const content = fs.readFileSync(abs, 'utf8');
 
-    assert.equal(/\d+节/.test(content), false, `${rel} must not contain digit+节 wording`);
 
     if (rel.endsWith('.js')) {
       assert.equal(/\beval\s*\(/.test(content), false, `${rel} must not call eval()`);

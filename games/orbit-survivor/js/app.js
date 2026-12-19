@@ -1,3 +1,4 @@
+import { ScreenAwake } from '../../../shared/screen-awake.js';
 /**
  * 《星环幸存者 · ORBIT SURVIVOR》UI 控制器、主循环与触控/键盘输入
  * - 支持桌面 WASD / 方向键 与 任意位置按住拖拽浮动虚拟摇杆
@@ -117,6 +118,7 @@ function createEl(tag, className, text) {
 }
 
 function bootstrap() {
+  const screenAwake = new ScreenAwake();
   const canvas = document.getElementById('sv-canvas');
   if (!canvas) return;
 
@@ -723,6 +725,7 @@ function bootstrap() {
   let lastTs = performance.now();
 
   function frame(ts) {
+    screenAwake.setWanted(engine.state === 'playing');
     const rawDt = Math.min(0.08, Math.max(0, (ts - lastTs) / 1000));
     lastTs = ts;
 
