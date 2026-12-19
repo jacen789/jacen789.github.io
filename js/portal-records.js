@@ -1,26 +1,26 @@
 import { STORAGE_KEYS } from '../games/star-core-arena/js/core/config.js';
 
-const ARENA_KEY = STORAGE_KEYS.career;
-const BEST_KILLS_KEY = STORAGE_KEYS.bestKills;
+const STAR_CORE_ARENA_KEY = STORAGE_KEYS.career;
+const STAR_CORE_ARENA_BEST_KILLS_KEY = STORAGE_KEYS.bestKills;
 
 const GOLDHAND_KEY = 'goldhand_records_v1';
-const PACKFORGE_KEY = 'pack_forge_v1';
-const SPIRECORE_KEY = 'spire_core_v1';
-const ABYSSDOME_KEY = 'abyss_dome_v1';
-const ASTRABLADE_KEY = 'astra_blade_v1';
-const DICEFORGE_KEY = 'dice_forge_v1';
-const VAULT_KEY = 'lucky_vault_v1';
-const METRO_KEY = 'orbit_metro_v1';
-const BREACH_KEY = 'tactical_breach_v1';
-const HEXA_KEY = 'hexa_isle_v1';
-const TILEZEN_KEY = 'tile_zen_v1';
-const STARMATCH_KEY = 'star_match_v1';
-const SURVIVOR_KEY = 'orbit_survivor_v1';
-const MERGE_KEY = 'planet_merge_v1';
-const AEGIS_KEY = 'aegis_defense_v1';
-const PDF_KEY = 'pdf_forge_v1';
-const CHROMA_KEY = 'chroma_lab_v1';
-const QR_KEY = 'qr_studio_v1';
+const PACK_FORGE_KEY = 'pack_forge_v1';
+const SPIRE_CORE_KEY = 'spire_core_v1';
+const ABYSS_DOME_KEY = 'abyss_dome_v1';
+const ASTRA_BLADE_KEY = 'astra_blade_v1';
+const DICE_FORGE_KEY = 'dice_forge_v1';
+const LUCKY_VAULT_KEY = 'lucky_vault_v1';
+const ORBIT_METRO_KEY = 'orbit_metro_v1';
+const TACTICAL_BREACH_KEY = 'tactical_breach_v1';
+const HEXA_ISLE_KEY = 'hexa_isle_v1';
+const TILE_ZEN_KEY = 'tile_zen_v1';
+const STAR_MATCH_KEY = 'star_match_v1';
+const ORBIT_SURVIVOR_KEY = 'orbit_survivor_v1';
+const PLANET_MERGE_KEY = 'planet_merge_v1';
+const AEGIS_DEFENSE_KEY = 'aegis_defense_v1';
+const PDF_FORGE_KEY = 'pdf_forge_v1';
+const CHROMA_LAB_KEY = 'chroma_lab_v1';
+const QR_STUDIO_KEY = 'qr_studio_v1';
 
 function read(key) {
   try { return JSON.parse(localStorage.getItem(key)); }
@@ -35,149 +35,149 @@ function setText(id, value) {
 export function syncProgress() {
   if (typeof document === 'undefined') return;
 
-  const arena = read(ARENA_KEY);
-  if (arena?.matches > 0) {
-    setText('stat-arena', `已完成 ${Number(arena.matches)} 场 · 获胜 ${Number(arena.wins) || 0} 场`);
+  const starCoreArenaRecord = read(STAR_CORE_ARENA_KEY);
+  if (starCoreArenaRecord?.matches > 0) {
+    setText('stat-star-core-arena', `已完成 ${Number(starCoreArenaRecord.matches)} 场 · 获胜 ${Number(starCoreArenaRecord.wins) || 0} 场`);
   }
 
-  const gh = read(GOLDHAND_KEY);
-  if (Number(gh?.bestHand) > 0) {
-    setText('stat-goldhand', `单手最高 ${Number(gh.bestHand).toLocaleString()} · 第 ${Math.max(1, Number(gh.bestAnte) || 1)} 关`);
+  const goldhandRecord = read(GOLDHAND_KEY);
+  if (Number(goldhandRecord?.bestHand) > 0) {
+    setText('stat-goldhand', `单手最高 ${Number(goldhandRecord.bestHand).toLocaleString()} · 第 ${Math.max(1, Number(goldhandRecord.bestAnte) || 1)} 关`);
     setText('cta-goldhand', '继续牌局');
   }
 
-  const pfGame = read(PACKFORGE_KEY);
-  if (Number(pfGame?.bestWins) > 0 || Number(pfGame?.bestRound) > 0) {
-    const wins = Math.max(0, Number(pfGame.wins) || 0);
+  const packForgeRecord = read(PACK_FORGE_KEY);
+  if (Number(packForgeRecord?.bestWins) > 0 || Number(packForgeRecord?.bestRound) > 0) {
+    const wins = Math.max(0, Number(packForgeRecord.wins) || 0);
     setText(
-      'stat-packforge',
+      'stat-pack-forge',
       wins > 0
-        ? `已夺冠 ${wins} 次 · 峰值 DPS ${Math.round(Number(pfGame.bestDps) || 0)}`
-        : `最高 ${Math.max(0, Number(pfGame.bestWins) || 0)} 胜 · 已锻造 ${Math.max(0, Number(pfGame.forgedCount) || 0)} 件`
+        ? `已夺冠 ${wins} 次 · 峰值 DPS ${Math.round(Number(packForgeRecord.bestDps) || 0)}`
+        : `最高 ${Math.max(0, Number(packForgeRecord.bestWins) || 0)} 胜 · 已锻造 ${Math.max(0, Number(packForgeRecord.forgedCount) || 0)} 件`
     );
     setText('cta-packforge', '继续配舱');
   }
 
-  const sc = read(SPIRECORE_KEY);
-  if (Number(sc?.bestFloor) > 0) {
-    const wins = Math.max(0, Number(sc.wins) || 0);
+  const spireCoreRecord = read(SPIRE_CORE_KEY);
+  if (Number(spireCoreRecord?.bestFloor) > 0) {
+    const wins = Math.max(0, Number(spireCoreRecord.wins) || 0);
     setText(
-      'stat-spirecore',
+      'stat-spire-core',
       wins > 0
-        ? `已登顶 ${wins} 次 · 最高单伤 ${Number(sc.bestDamage || 0)}`
-        : `最高第 ${Math.max(1, Number(sc.bestFloor))} 层 · 第 ${Math.max(1, Number(sc.bestAct) || 1)} 幕`
+        ? `已登顶 ${wins} 次 · 最高单伤 ${Number(spireCoreRecord.bestDamage || 0)}`
+        : `最高第 ${Math.max(1, Number(spireCoreRecord.bestFloor))} 层 · 第 ${Math.max(1, Number(spireCoreRecord.bestAct) || 1)} 幕`
     );
     setText('cta-spirecore', '继续登塔');
   }
 
-  const abDome = read(ABYSSDOME_KEY);
-  if (Number(abDome?.bestWave) > 0 || Number(abDome?.bestScore) > 0) {
-    const wins = Math.max(0, Number(abDome.wins) || 0);
+  const abyssDomeRecord = read(ABYSS_DOME_KEY);
+  if (Number(abyssDomeRecord?.bestWave) > 0 || Number(abyssDomeRecord?.bestScore) > 0) {
+    const wins = Math.max(0, Number(abyssDomeRecord.wins) || 0);
     setText(
-      'stat-abyssdome',
+      'stat-abyss-dome',
       wins > 0
-        ? `已通关 ${wins} 次 · 最高 ${Number(abDome.bestScore || 0).toLocaleString()}`
-        : `最高第 ${Math.max(1, Number(abDome.bestWave) || 1)} 波 · 遗物 ${Number(abDome.relicsFound || 0)}`
+        ? `已通关 ${wins} 次 · 最高 ${Number(abyssDomeRecord.bestScore || 0).toLocaleString()}`
+        : `最高第 ${Math.max(1, Number(abyssDomeRecord.bestWave) || 1)} 波 · 遗物 ${Number(abyssDomeRecord.relicsFound || 0)}`
     );
     setText('cta-abyssdome', '继续深潜');
   }
 
-  const abBlade = read(ASTRABLADE_KEY);
-  if (Number(abBlade?.bestRoom) > 0 || Number(abBlade?.bestScore) > 0) {
-    const wins = Math.max(0, Number(abBlade.wins) || 0);
+  const astraBladeRecord = read(ASTRA_BLADE_KEY);
+  if (Number(astraBladeRecord?.bestRoom) > 0 || Number(astraBladeRecord?.bestScore) > 0) {
+    const wins = Math.max(0, Number(astraBladeRecord.wins) || 0);
     setText(
-      'stat-astrablade',
+      'stat-astra-blade',
       wins > 0
-        ? `已斩破星殿 ${wins} 次 · 极限闪避 ${Number(abBlade.perfectDodges || 0)}`
-        : `最高第 ${Math.max(1, Number(abBlade.bestRoom) || 1)} 室 · 积分 ${Number(abBlade.bestScore || 0).toLocaleString()}`
+        ? `已斩破星殿 ${wins} 次 · 极限闪避 ${Number(astraBladeRecord.perfectDodges || 0)}`
+        : `最高第 ${Math.max(1, Number(astraBladeRecord.bestRoom) || 1)} 室 · 积分 ${Number(astraBladeRecord.bestScore || 0).toLocaleString()}`
     );
     setText('cta-astrablade', '继续出剑');
   }
 
-  const df = read(DICEFORGE_KEY);
-  if (Number(df?.bestFloor) > 0) {
-    const wins = Math.max(0, Number(df.wins) || 0);
-    setText('stat-diceforge', wins > 0 ? `已通关 ${wins} 次 · 最高单伤 ${Number(df.bestDamage || 0)}` : `最高抵达第 ${Math.max(1, Number(df.bestFloor))} 层`);
+  const diceForgeRecord = read(DICE_FORGE_KEY);
+  if (Number(diceForgeRecord?.bestFloor) > 0) {
+    const wins = Math.max(0, Number(diceForgeRecord.wins) || 0);
+    setText('stat-dice-forge', wins > 0 ? `已通关 ${wins} 次 · 最高单伤 ${Number(diceForgeRecord.bestDamage || 0)}` : `最高抵达第 ${Math.max(1, Number(diceForgeRecord.bestFloor))} 层`);
     setText('cta-diceforge', '继续闯关');
   }
 
-  const lv = read(VAULT_KEY);
-  if (Number(lv?.bestCoins) > 0) {
-    setText('stat-luckyvault', `最高金库 ${Number(lv.bestCoins).toLocaleString()} · 单转 ${Number(lv.bestSpin || 0).toLocaleString()}`);
+  const luckyVaultRecord = read(LUCKY_VAULT_KEY);
+  if (Number(luckyVaultRecord?.bestCoins) > 0) {
+    setText('stat-lucky-vault', `最高金库 ${Number(luckyVaultRecord.bestCoins).toLocaleString()} · 单转 ${Number(luckyVaultRecord.bestSpin || 0).toLocaleString()}`);
     setText('cta-luckyvault', '继续旋转');
   }
 
-  const om = read(METRO_KEY);
-  if (Number(om?.bestPassengers) > 0) {
-    const days = Math.max(1, Number(om.bestDays) || 1);
-    setText('stat-orbitmetro', `最高运送 ${Number(om.bestPassengers).toLocaleString()} 人 · 第 ${days} 天`);
+  const orbitMetroRecord = read(ORBIT_METRO_KEY);
+  if (Number(orbitMetroRecord?.bestPassengers) > 0) {
+    const days = Math.max(1, Number(orbitMetroRecord.bestDays) || 1);
+    setText('stat-orbit-metro', `最高运送 ${Number(orbitMetroRecord.bestPassengers).toLocaleString()} 人 · 第 ${days} 天`);
     setText('cta-orbitmetro', '继续调度');
   }
 
-  const tb = read(BREACH_KEY);
-  if (Number(tb?.bestScore) > 0) {
-    const wins = Math.max(0, Number(tb.wins) || 0);
-    setText('stat-tacticalbreach', wins > 0 ? `已通关 ${wins} 次 · 最高 ${Number(tb.bestScore).toLocaleString()}` : `最佳第 ${Math.max(1, Number(tb.bestSector) || 1)} 区 · 击破 ${Number(tb.totalKills || 0)}`);
+  const tacticalBreachRecord = read(TACTICAL_BREACH_KEY);
+  if (Number(tacticalBreachRecord?.bestScore) > 0) {
+    const wins = Math.max(0, Number(tacticalBreachRecord.wins) || 0);
+    setText('stat-tactical-breach', wins > 0 ? `已通关 ${wins} 次 · 最高 ${Number(tacticalBreachRecord.bestScore).toLocaleString()}` : `最佳第 ${Math.max(1, Number(tacticalBreachRecord.bestSector) || 1)} 区 · 击破 ${Number(tacticalBreachRecord.totalKills || 0)}`);
     setText('cta-tacticalbreach', '继续指挥');
   }
 
-  const hi = read(HEXA_KEY);
-  if (Number(hi?.bestScore) > 0) {
-    setText('stat-hexaisle', `最高 ${Number(hi.bestScore).toLocaleString()} · 完美六契 ${Number(hi.bestPerfects || 0)}`);
+  const hexaIsleRecord = read(HEXA_ISLE_KEY);
+  if (Number(hexaIsleRecord?.bestScore) > 0) {
+    setText('stat-hexa-isle', `最高 ${Number(hexaIsleRecord.bestScore).toLocaleString()} · 完美六契 ${Number(hexaIsleRecord.bestPerfects || 0)}`);
     setText('cta-hexaisle', '继续拓境');
   }
 
-  const tz = read(TILEZEN_KEY);
-  if (Number(tz?.bestScore) > 0) {
-    const wins = Math.max(0, Number(tz.wins) || 0);
-    setText('stat-tilezen', wins > 0 ? `已通关 ${wins} 局 · 最高 ${Number(tz.bestScore).toLocaleString()}` : `最高分 ${Number(tz.bestScore).toLocaleString()}`);
+  const tileZenRecord = read(TILE_ZEN_KEY);
+  if (Number(tileZenRecord?.bestScore) > 0) {
+    const wins = Math.max(0, Number(tileZenRecord.wins) || 0);
+    setText('stat-tile-zen', wins > 0 ? `已通关 ${wins} 局 · 最高 ${Number(tileZenRecord.bestScore).toLocaleString()}` : `最高分 ${Number(tileZenRecord.bestScore).toLocaleString()}`);
     setText('cta-tilezen', '继续连消');
   }
 
-  const sm = read(STARMATCH_KEY);
-  if (Number(sm?.bestScore) > 0) {
-    setText('stat-starmatch', `最高 ${Number(sm.bestScore).toLocaleString()} · 第 ${Math.max(1, Number(sm.bestStage) || 1)} 关`);
+  const starMatchRecord = read(STAR_MATCH_KEY);
+  if (Number(starMatchRecord?.bestScore) > 0) {
+    setText('stat-star-match', `最高 ${Number(starMatchRecord.bestScore).toLocaleString()} · 第 ${Math.max(1, Number(starMatchRecord.bestStage) || 1)} 关`);
     setText('cta-starmatch', '继续三消');
   }
 
-  const sv = read(SURVIVOR_KEY);
-  if (Number(sv?.bestKills) > 0 || Number(sv?.bestTime) > 0) {
-    const secs = Math.max(0, Math.floor(Number(sv.bestTime) || 0));
+  const orbitSurvivorRecord = read(ORBIT_SURVIVOR_KEY);
+  if (Number(orbitSurvivorRecord?.bestKills) > 0 || Number(orbitSurvivorRecord?.bestTime) > 0) {
+    const secs = Math.max(0, Math.floor(Number(orbitSurvivorRecord.bestTime) || 0));
     const mm = String(Math.floor(secs / 60)).padStart(2, '0');
     const ss = String(secs % 60).padStart(2, '0');
-    setText('stat-survivor', `最佳 ${mm}:${ss} · 击破 ${Number(sv.bestKills || 0).toLocaleString()}`);
+    setText('stat-orbit-survivor', `最佳 ${mm}:${ss} · 击破 ${Number(orbitSurvivorRecord.bestKills || 0).toLocaleString()}`);
     setText('cta-survivor', '继续生存');
   }
 
-  const pm = read(MERGE_KEY);
-  if (Number(pm?.bestScore) > 0) {
-    setText('stat-planetmerge', `最高 ${Number(pm.bestScore).toLocaleString()} · 最高 ${Math.max(1, Number(pm.bestTier) + 1 || 1)} 阶`);
+  const planetMergeRecord = read(PLANET_MERGE_KEY);
+  if (Number(planetMergeRecord?.bestScore) > 0) {
+    setText('stat-planet-merge', `最高 ${Number(planetMergeRecord.bestScore).toLocaleString()} · 最高 ${Math.max(1, Number(planetMergeRecord.bestTier) + 1 || 1)} 阶`);
     setText('cta-planetmerge', '继续合星');
   }
 
-  const ad = read(AEGIS_KEY);
-  if (Number(ad?.bestScore) > 0) {
-    const cleared = Array.isArray(ad.clearedMaps) ? ad.clearedMaps.length : 0;
-    setText('stat-aegis', cleared > 0 ? `已通关 ${cleared}/3 图 · 最高 ${Number(ad.bestScore).toLocaleString()}` : `最高分 ${Number(ad.bestScore).toLocaleString()}`);
+  const aegisDefenseRecord = read(AEGIS_DEFENSE_KEY);
+  if (Number(aegisDefenseRecord?.bestScore) > 0) {
+    const cleared = Array.isArray(aegisDefenseRecord.clearedMaps) ? aegisDefenseRecord.clearedMaps.length : 0;
+    setText('stat-aegis-defense', cleared > 0 ? `已通关 ${cleared}/3 图 · 最高 ${Number(aegisDefenseRecord.bestScore).toLocaleString()}` : `最高分 ${Number(aegisDefenseRecord.bestScore).toLocaleString()}`);
     setText('cta-aegis', '继续守卫');
   }
 
-  const pf = read(PDF_KEY);
-  if (Number(pf?.exportedPdfs) > 0) {
-    setText('stat-pdfforge', `已离线生成 ${Number(pf.exportedPdfs)} 份 PDF · 共 ${Number(pf.totalPagesExported || 0)} 页`);
+  const pdfForgeRecord = read(PDF_FORGE_KEY);
+  if (Number(pdfForgeRecord?.exportedPdfs) > 0) {
+    setText('stat-pdf-forge', `已离线生成 ${Number(pdfForgeRecord.exportedPdfs)} 份 PDF · 共 ${Number(pdfForgeRecord.totalPagesExported || 0)} 页`);
   }
 
-  const cl = read(CHROMA_KEY);
-  const lutCount = Math.max(0, Number(cl?.savedLutsCount) || 0);
-  const expCount = Math.max(0, Number(cl?.exportsCount) || 0);
+  const chromaLabRecord = read(CHROMA_LAB_KEY);
+  const lutCount = Math.max(0, Number(chromaLabRecord?.savedLutsCount) || 0);
+  const expCount = Math.max(0, Number(chromaLabRecord?.exportsCount) || 0);
   if (lutCount > 0 || expCount > 0) {
-    setText('stat-chromalab', `已导出 ${expCount} 张色卡 · ${lutCount} 份 .cube LUT`);
+    setText('stat-chroma-lab', `已导出 ${expCount} 张色卡 · ${lutCount} 份 .cube LUT`);
   }
 
-  const qr = read(QR_KEY);
-  const histLen = Array.isArray(qr?.history) ? qr.history.length : 0;
+  const qrStudioRecord = read(QR_STUDIO_KEY);
+  const histLen = Array.isArray(qrStudioRecord?.history) ? qrStudioRecord.history.length : 0;
   if (histLen > 0) {
-    setText('stat-qrstudio', `本地已存 ${histLen} 条历史 · 永不过期`);
+    setText('stat-qr-studio', `本地已存 ${histLen} 条历史 · 永不过期`);
   }
 }
 
@@ -185,11 +185,11 @@ export function syncHeroRecordBadge(handCount = 9) {
   if (typeof document === 'undefined') return;
   const badge = document.getElementById('hero-record-badge');
   if (!badge) return;
-  const gh = read(GOLDHAND_KEY);
-  if (Number(gh?.bestHand) > 0) {
-    const best = Number(gh.bestHand).toLocaleString();
-    const ante = Math.max(1, Number(gh.bestAnte) || 1);
-    const wins = Math.max(0, Number(gh.wins) || 0);
+  const goldhandRecord = read(GOLDHAND_KEY);
+  if (Number(goldhandRecord?.bestHand) > 0) {
+    const best = Number(goldhandRecord.bestHand).toLocaleString();
+    const ante = Math.max(1, Number(goldhandRecord.bestAnte) || 1);
+    const wins = Math.max(0, Number(goldhandRecord.wins) || 0);
     badge.textContent = `个人纪录：单手最高 ${best} · 抵达第 ${ante} 关${wins > 0 ? ` · 已通关 ${wins} 次` : ''}`;
   } else {
     badge.textContent = `内置 ${handCount} 种经典牌型实时预览、3 种初始牌盒、8 关首领挑战与每日同局。`;
@@ -198,18 +198,18 @@ export function syncHeroRecordBadge(handCount = 9) {
 
 // Explicit allowlist. Never enumerate the origin's storage (it also contains tool data).
 const recordFields = new Map([
-  [ARENA_KEY, 'matches'], [BEST_KILLS_KEY, null], [GOLDHAND_KEY, 'bestHand'], [PACKFORGE_KEY, 'bestRound'], [SPIRECORE_KEY, 'bestFloor'],
-  [ABYSSDOME_KEY, 'bestWave'], [ASTRABLADE_KEY, 'bestRoom'], [DICEFORGE_KEY, 'bestFloor'],
-  [VAULT_KEY, 'bestCoins'], [METRO_KEY, 'bestPassengers'], [SURVIVOR_KEY, 'bestTime'],
-  ...[BREACH_KEY, HEXA_KEY, TILEZEN_KEY, STARMATCH_KEY, MERGE_KEY, AEGIS_KEY].map(key => [key, 'bestScore'])
+  [STAR_CORE_ARENA_KEY, 'matches'], [STAR_CORE_ARENA_BEST_KILLS_KEY, null], [GOLDHAND_KEY, 'bestHand'], [PACK_FORGE_KEY, 'bestRound'], [SPIRE_CORE_KEY, 'bestFloor'],
+  [ABYSS_DOME_KEY, 'bestWave'], [ASTRA_BLADE_KEY, 'bestRoom'], [DICE_FORGE_KEY, 'bestFloor'],
+  [LUCKY_VAULT_KEY, 'bestCoins'], [ORBIT_METRO_KEY, 'bestPassengers'], [ORBIT_SURVIVOR_KEY, 'bestTime'],
+  ...[TACTICAL_BREACH_KEY, HEXA_ISLE_KEY, TILE_ZEN_KEY, STAR_MATCH_KEY, PLANET_MERGE_KEY, AEGIS_DEFENSE_KEY].map(key => [key, 'bestScore'])
 ]);
 
 function checkRecord(key, record) {
-  if (key === BEST_KILLS_KEY) {
+  if (key === STAR_CORE_ARENA_BEST_KILLS_KEY) {
     if (!Number.isSafeInteger(record) || record < 0) throw new Error('无法识别最高击杀记录。');
     return;
   }
-  if (key === ARENA_KEY && record?.v !== 1) throw new Error('无法识别生涯档案版本。');
+  if (key === STAR_CORE_ARENA_KEY && record?.v !== 1) throw new Error('无法识别生涯档案版本。');
   if (!recordFields.has(key) || !Number.isFinite(record?.[recordFields.get(key)])) {
     throw new Error('无法识别战绩，请检查文件及版本。');
   }
@@ -249,7 +249,7 @@ export function restoreRecords(text, storage) {
   const added = new Set();
   try {
     for (const [key, record] of entries) {
-      const game = key === BEST_KILLS_KEY ? ARENA_KEY : key;
+      const game = key === STAR_CORE_ARENA_BEST_KILLS_KEY ? STAR_CORE_ARENA_KEY : key;
       games.add(game);
       if (storage.getItem(key) !== null) continue;
       storage.setItem(key, JSON.stringify(record));

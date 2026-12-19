@@ -1,6 +1,6 @@
-import { bindBackup } from './portal-backup.js?v=26';
+import { bindBackup } from './portal-backup.js?v=27';
 import { bindWakePreference } from '../shared/screen-awake.js';
-import { syncHeroRecordBadge, syncProgress } from './portal-records.js?v=26';
+import { syncHeroRecordBadge, syncProgress } from './portal-records.js?v=27';
 import { bindGameUpdates } from './portal-updates.js?v=23';
 import { initArenaPreview } from './portal-arena-preview.js?v=23';
 import { HAND_TYPES } from '../games/goldhand/js/hands.js';

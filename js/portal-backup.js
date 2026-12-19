@@ -1,4 +1,4 @@
-import { exportRecords, restoreRecords, syncProgress } from './portal-records.js?v=26';
+import { exportRecords, restoreRecords, syncProgress } from './portal-records.js?v=27';
 
 export function bindBackup() {
   const dialog = document.querySelector('#game-backup');

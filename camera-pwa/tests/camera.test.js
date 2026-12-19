@@ -95,7 +95,7 @@ test('camera-pwa icons and manifest declare theme colors and local assets', () =
   }
 });
 
-test('camera-pwa index.html, gl-preview.js, and sw.js wire new grading controls, LUT export, palette frame, and v11 cache', () => {
+test('camera-pwa index.html, gl-preview.js, and sw.js wire new grading controls, LUT export, palette frame, and v12 cache', () => {
   const html = fs.readFileSync(path.join(APP_ROOT, 'index.html'), 'utf8');
   assert.ok(html.includes('data-grade="shadowTint"'));
   assert.ok(html.includes('data-grade="highlightTint"'));
@@ -103,7 +103,7 @@ test('camera-pwa index.html, gl-preview.js, and sw.js wire new grading controls,
   assert.ok(html.includes('id="btn-export-lut"'));
   assert.ok(html.includes('data-frame-id="palette"'));
   assert.ok(html.includes('./css/camera.css?v=10'));
-  assert.ok(html.includes('./js/camera-app.js?v=10'));
+  assert.ok(html.includes('./js/camera-app.js?v=11'));
   assert.equal(/user-scalable\s*=\s*no|maximum-scale\s*=\s*1(?:\.0)?\b/i.test(html), false);
 
   const glSrc = fs.readFileSync(path.join(APP_ROOT, 'js', 'gl-preview.js'), 'utf8');
@@ -114,7 +114,7 @@ test('camera-pwa index.html, gl-preview.js, and sw.js wire new grading controls,
 
   const sw = fs.readFileSync(path.join(APP_ROOT, 'sw.js'), 'utf8');
   assert.ok(sw.includes("const CACHE_PREFIX = 'camera-pwa-'"));
-  assert.ok(sw.includes('CACHE_PREFIX}v11'));
+  assert.ok(sw.includes('CACHE_PREFIX}v12'));
   assert.equal(/\bcaches\.match\s*\(/.test(sw), false);
 
   const appSrc = fs.readFileSync(path.join(APP_ROOT, 'js', 'camera-app.js'), 'utf8');

@@ -48,7 +48,7 @@ def check_preferences(page, base):
         'buffer': download.value.path().read_bytes()})
     page.wait_for_function("JSON.parse(localStorage.getItem('tile_zen_v1'))?.bestScore === 22")
     assert page.evaluate("JSON.parse(localStorage.getItem('star_core_arena_career_v1')).heroExp['4']") == 50
-    assert '3 场' in page.locator('#stat-arena').text_content()
+    assert '3 场' in page.locator('#stat-star-core-arena').text_content()
     page.locator('#game-backup form button').click()
     page.locator('#backup-open').click()
     page.locator('#game-backup form button').click()

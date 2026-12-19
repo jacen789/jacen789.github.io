@@ -1942,7 +1942,7 @@ export class CameraApp {
       const val = this.grade[key];
       input.value = String(val);
       const text = fmt[key] ? fmt[key](val) : `${val > 0 ? '+' : ''}${Math.round(val)}`;
-      const out = byId('val-' + key);
+      const out = byId(input.id.replace(/^sl-/, 'val-'));
       if (out) out.textContent = text;
       syncSlider(input, ariaFmt[key] ? ariaFmt[key](val) : text);
     }

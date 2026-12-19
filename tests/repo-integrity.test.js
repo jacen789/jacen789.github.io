@@ -360,3 +360,46 @@ test('games default to fullscreen and tools preserve browser controls', () => {
     if (supportsOffline(dir)) assert.ok(fs.readFileSync(worker, 'utf8').includes(script[2]), dir);
   }
 });
+
+test('project paths, HTML selectors and JS declarations follow repository naming rules', () => {
+  const word = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+  const reserved = new Set(['AGENTS.md', 'CLAUDE.md', 'QUALITY.md', 'README.md', 'LICENSE']);
+  const violations = new Set();
+  for (const file of walkFiles(REPO_ROOT, { includeTests: true })) {
+    const relative = path.relative(REPO_ROOT, file);
+    for (const part of relative.split(path.sep)) {
+      if (!reserved.has(part) && !part.replace(/^\./, '').split('.').every(token => word.test(token))) {
+        violations.add(relative);
+      }
+    }
+    if (file.endsWith('.html')) {
+      const html = fs.readFileSync(file, 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+      for (const [, attribute, , value] of html.matchAll(/\s(id|class)=(["'])(.*?)\2/g)) {
+        for (const token of value.trim().split(/\s+/)) {
+          const parts = attribute === 'class' ? token.split('--') : [token];
+          if (token && (parts.length > 2 || !parts.every(part => word.test(part)))) violations.add(relative + ' ' + token);
+        }
+      }
+    }
+    if (file.endsWith('.js')) {
+      const source = fs.readFileSync(file, 'utf8');
+      for (const [, kind, name] of source.matchAll(/^(?:export )?(?:default )?(?:async )?(function|class) ([$\w]+)/gm)) {
+        const pattern = kind === 'class' ? /^[A-Z][A-Za-z0-9]*$/ : /^_?[a-z][A-Za-z0-9]*$/;
+        if (!pattern.test(name)) violations.add(relative + ' ' + name);
+      }
+    }
+  }
+  assert.deepEqual([...violations], []);
+});
+
+test('portal stat IDs use the work directory name and match record updates', () => {
+  const statIds = file => [...fs.readFileSync(path.join(REPO_ROOT, file), 'utf8')
+    .matchAll(/["']stat-([a-z0-9-]+)["']/g)].map(match => match[1]);
+  const ids = statIds('index.html');
+  assert.ok(ids.length);
+  assert.equal(ids.length, new Set(ids).size);
+  assert.deepEqual(new Set(ids), new Set(statIds('js/portal-records.js')));
+  for (const id of ids) {
+    assert.ok(['games', '.'].some(dir => fs.existsSync(path.join(REPO_ROOT, dir, id, 'index.html'))), id);
+  }
+});
