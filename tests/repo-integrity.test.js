@@ -8,7 +8,7 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const REPO_ROOT = path.resolve(__dirname, '..');
 
-const IGNORED_DIRS = new Set(['.git', 'node_modules', 'apps', 'tests', 'vendor']);
+const IGNORED_DIRS = new Set(['.git', 'node_modules', 'apps', 'vendor']);
 const CODE_EXTS = new Set(['.html', '.css', '.js', '.svg', '.webmanifest']);
 
 function walkFiles(dir, { includeTests = false } = {}) {
@@ -16,7 +16,7 @@ function walkFiles(dir, { includeTests = false } = {}) {
   for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
     const full = path.join(dir, ent.name);
     if (ent.isDirectory()) {
-      if (ent.name === '.git' || ent.name === 'node_modules' || ent.name === 'apps' || ent.name === 'vendor') {
+      if (IGNORED_DIRS.has(ent.name)) {
         continue;
       }
       if (!includeTests && ent.name === 'tests') continue;
@@ -289,6 +289,7 @@ test('ES module import graph has zero cycles, explicit shared dependencies, and 
       const dep = path.resolve(path.dirname(abs), m[1].split(/[?#]/)[0]);
       assert.ok(allowed.some(root => dep.startsWith(root + path.sep)),
         `Cross-module import: ${parts.join('/')} → ${m[1]}`);
+      assert.ok(existsExactCase(dep), `${parts.join('/')} imports missing module ${m[1]}`);
       deps.push(dep);
     }
     edges.set(abs, deps);
