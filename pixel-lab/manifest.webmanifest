@@ -4,7 +4,7 @@
   "description": "100% 本地隐私批量图片压缩、EXIF/GPS 隐私清除、分屏画质对比与摄影水印工作台",
   "start_url": "./",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "any",
   "background_color": "#0b0e13",
   "theme_color": "#0b0e13",

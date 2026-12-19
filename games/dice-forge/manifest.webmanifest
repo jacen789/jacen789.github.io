@@ -4,7 +4,7 @@
   "description": "零瞄准、零倒计时压迫的触感系黄铜骰子构筑肉鸽地牢。3 位英雄、20 张可锻造强化技能卡、12 件改变规则的圣物与 9 层黑曜地牢挑战。",
   "start_url": "./",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "portrait",
   "background_color": "#090d14",
   "theme_color": "#090d14",

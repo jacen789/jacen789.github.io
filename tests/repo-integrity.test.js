@@ -360,3 +360,18 @@ test('all production HTML avoids zoom-blocking viewport tags and production JS a
     }
   }
 });
+
+test('every game and tool requests fullscreen at launch and caches the gesture handler', () => {
+  const workers = walkFiles(REPO_ROOT).filter(file => path.basename(file) === 'sw.js');
+  assert.equal(workers.length, 24);
+  for (const worker of workers) {
+    const dir = path.dirname(worker);
+    const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.webmanifest'), 'utf8'));
+    assert.equal(manifest.display, 'fullscreen', dir);
+    const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+    const script = html.match(/<script[^>]*data-mobile="([^"]+)"[^>]*src="([^"?]+\/mobile\.js)/);
+    assert.equal(script?.[1], path.basename(dir), dir);
+    assert.equal(path.resolve(dir, script[2]), path.join(REPO_ROOT, 'js/mobile.js'));
+    assert.ok(fs.readFileSync(worker, 'utf8').includes(script[2]), dir);
+  }
+});

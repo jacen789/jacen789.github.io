@@ -4,7 +4,7 @@
   "description": "100% 保证可解的多层雕纹三连叠牌益智游戏。逆向剥层发牌告别死局与广告墙，内置免费撤回、移出暂存、洗牌与智算提示，三座雕纹星阵与每日挑战打开即玩。",
   "start_url": "./index.html",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "any",
   "background_color": "#0b0f17",
   "theme_color": "#0b0f17",

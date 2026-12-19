@@ -4,7 +4,7 @@
   "description": "治愈又上头的六边形浮空群岛拼图建造游戏。自动吸附最佳朝向，拼接翠松林地、黄金麦田、碧蓝海湾、灯火港镇与黄铜星轨，达成完美六契与浮标任务。",
   "start_url": "./index.html",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "any",
   "background_color": "#0b0f17",
   "theme_color": "#0b0f17",

@@ -4,7 +4,7 @@
   "description": "极简星轨轨道交通规划策略游戏。拖拽连线构建多线换乘星环，调度高速快车、加挂车厢与黄金枢纽，化解早晚高峰危机。",
   "start_url": "./index.html",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "any",
   "background_color": "#0b0f17",
   "theme_color": "#0b0f17",

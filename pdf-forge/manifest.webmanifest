@@ -4,7 +4,7 @@
   "description": "100% 本地离线图片转标准多页 PDF、证件正反合一 A4 排版、防盗斜向水印与黑白扫描增强工具，证件合同绝不上传云端。",
   "start_url": "./",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "any",
   "background_color": "#0b0f17",
   "theme_color": "#0b0f17",

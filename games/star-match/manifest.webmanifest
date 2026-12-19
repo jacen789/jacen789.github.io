@@ -4,7 +4,7 @@
   "description": "Orbital Titanium 晶石质感的新世代无广告三消爽游。6 种色盲友好多面体晶石、4 大高能特效晶与双特效超能组合，支持闯关祝福 3 选 1、60 秒极速狂热与每日同局挑战。",
   "start_url": "./index.html",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "any",
   "background_color": "#0b0f17",
   "theme_color": "#0b0f17",

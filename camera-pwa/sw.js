@@ -1,6 +1,7 @@
 const CACHE_PREFIX = 'camera-pwa-';
-const CACHE_NAME = `${CACHE_PREFIX}v9`;
+const CACHE_NAME = `${CACHE_PREFIX}v10`;
 const APP_SHELL = [
+  '../js/mobile.js',
   './',
   './index.html',
   './manifest.webmanifest',

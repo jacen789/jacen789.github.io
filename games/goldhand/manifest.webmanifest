@@ -4,7 +4,7 @@
   "description": "零瞄准、不限时的奢华纸牌凑番肉鸽。点选出牌引爆奇印连锁，筹码与倍率层层暴涨。",
   "start_url": "./",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "background_color": "#071110",
   "theme_color": "#071110",
   "icons": [

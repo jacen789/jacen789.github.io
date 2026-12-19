@@ -4,7 +4,7 @@
   "description": "空间货舱背包自走棋。自由旋转拼装多格模块、激活星位共振与 12 种相邻锻造合成，在实时耐力供需仪表盘与蓝图许愿系统中迎战 10 轮星际舰长与无尽星海。",
   "start_url": "./index.html",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "any",
   "background_color": "#0b0f17",
   "theme_color": "#0b0f17",

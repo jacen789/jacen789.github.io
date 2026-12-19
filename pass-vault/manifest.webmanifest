@@ -4,7 +4,7 @@
   "description": "100% 浏览器本地离线运行的日常隐私与安全工具箱：CSPRNG 无偏强密码与易记词组口令、熵值与破解时间审计、敏感文本 PII 一键脱敏、PBKDF2+AES-256-GCM 密文信封与离线 RFC 6238 TOTP 2FA 验证器。",
   "start_url": "./index.html",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "any",
   "background_color": "#0b0f17",
   "theme_color": "#0b0f17",

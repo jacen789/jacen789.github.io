@@ -72,20 +72,66 @@ function installMobileLayout() {
     }
   }
 
-  // Mobile browsers generally require a user gesture and fullscreen for a lock.
-  async function landscape() {
-    if (!phone.matches || !matchMedia('(pointer: coarse)').matches || !screen.orientation?.lock) return;
-    try {
-      if (!document.fullscreenElement && !matchMedia('(display-mode: standalone)').matches) {
-        await document.documentElement.requestFullscreen();
+  installFullscreen(location.pathname.includes('/games/'), ['astra-blade', 'orbit-survivor', 'star-core-arena'].includes(app));
+}
+
+function installFullscreen(game, landscape) {
+  const root = document.documentElement;
+  const active = () => document.fullscreenElement || document.webkitFullscreenElement ||
+    matchMedia('(display-mode: fullscreen)').matches;
+  const lockDirection = async () => {
+    if (landscape && matchMedia('(pointer: coarse)').matches) {
+      try {
+        await screen.orientation?.lock?.('landscape');
+      } catch {
+        // Rotation may be disabled by the device.
       }
-      await screen.orientation.lock('landscape');
+    }
+  };
+  if (active()) return void lockDirection();
+  const request = root.requestFullscreen || root.webkitRequestFullscreen;
+  if (!request || (document.fullscreenEnabled ?? document.webkitFullscreenEnabled) === false) return;
+
+  // Stop after entry so Escape and the system back gesture remain effective.
+  const listeners = new AbortController();
+  let pending = false;
+  async function enter(event) {
+    if (listeners.signal.aborted || pending || active()) return;
+    if (event) {
+      if (!event.isTrusted || event.metaKey || event.ctrlKey || event.altKey ||
+          event.repeat || ['Escape', 'F11', 'Tab'].includes(event.key)) return;
+      // File pickers and other privileged controls need their own activation.
+      if (event.target.closest?.('a[href], [data-fullscreen-toggle], input[type=file], label:has(input[type=file])') ||
+          navigator.userActivation?.isActive === false) return;
+    }
+    pending = true;
+    try {
+      if (root.requestFullscreen) await root.requestFullscreen({ navigationUI: 'hide' });
+      else await root.webkitRequestFullscreen();
+      if (!listeners.signal.aborted) onChange();
     } catch {
-      // Embedded browsers and devices with rotation disabled retain responsive play.
+      // A denied automatic request can still succeed on a subsequent gesture.
+    } finally {
+      pending = false;
     }
   }
-  document.querySelectorAll('#ab-start-standard-btn, #ab-start-daily-btn, #sv-start-btn, #btn-start, #btn-start-ai')
-    .forEach(button => button.addEventListener('click', landscape));
+  function onChange() {
+    if (!active()) return;
+    listeners.abort();
+    void lockDirection();
+  }
+  const options = { signal: listeners.signal, passive: true };
+  document.addEventListener('fullscreenchange', onChange, options);
+  document.addEventListener('webkitfullscreenchange', onChange, options);
+  // Touch controls can suppress the synthetic click on a game canvas.
+  if (game) window.addEventListener('touchend', enter, { ...options, capture: true });
+  window.addEventListener('click', enter, options);
+  window.addEventListener('keydown', enter, options);
+  // Managed browsers can explicitly grant gesture-free fullscreen.
+  navigator.permissions?.query({ name: 'fullscreen', allowWithoutGesture: true })
+    .then(permission => {
+      if (permission.state === 'granted') return enter();
+    }).catch(() => {});
 }
 
 if (typeof document !== 'undefined') installMobileLayout();

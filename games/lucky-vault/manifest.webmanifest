@@ -4,7 +4,7 @@
   "description": "零瞄准、一键爆爽的黄铜机械轮盘构筑肉鸽。24 种相邻联携符文、10 件改变规则的遗物、8 轮递进租金与无尽模式。",
   "start_url": "./",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "any",
   "background_color": "#0b0f17",
   "theme_color": "#0b0f17",

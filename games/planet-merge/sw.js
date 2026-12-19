@@ -1,6 +1,7 @@
 const CACHE_PREFIX = 'planet-merge-';
-const CACHE_NAME = `${CACHE_PREFIX}v2`;
+const CACHE_NAME = `${CACHE_PREFIX}v3`;
 const APP_SHELL = [
+  '../../js/mobile.js',
   './',
   './index.html',
   './cover.webp',

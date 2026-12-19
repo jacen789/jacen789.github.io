@@ -4,7 +4,7 @@
   "description": "纯净本地非镜像实景相机 PWA，照片完全在设备本地生成与保存",
   "start_url": "./index.html",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "any",
   "background_color": "#090b0f",
   "theme_color": "#090b0f",

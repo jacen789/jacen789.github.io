@@ -4,7 +4,7 @@
   "description": "紧凑 12 层三幕星塔牌组构筑肉鸽。三大尖兵职业、52 张可升格卡牌、18 件遗物、每回合免费战术调牌、营火免费熔解删牌与动态实算来伤预警。",
   "start_url": "./index.html",
   "scope": "./",
-  "display": "standalone",
+  "display": "fullscreen",
   "orientation": "any",
   "background_color": "#0b0f17",
   "theme_color": "#0b0f17",
