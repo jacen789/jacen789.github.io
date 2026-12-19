@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#0b0f17" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>星舱乱斗 · PACK FORGE</title>
+  <meta name="description" content="零构建空间货舱自走棋。在 8×6 钛金货舱中自由旋转拼装武器、护盾、反应堆与无人机，激活星位共振与 12 种实时可见锻造合成，在耐力供需仪表盘与蓝图许愿系统中迎战 10 轮星际舰长。" />
+  <link rel="icon" href="./icons/icon.svg?v=1" type="image/svg+xml" />
+  <link rel="manifest" href="./manifest.webmanifest?v=1" />
+  <link rel="stylesheet" href="./css/pack-forge.css?v=1" />
+</head>
+<body>
+  <div id="pf-app" class="pf-shell">
+    <!-- Top Command Bar -->
+    <header class="pf-topbar">
+      <div class="pf-top-brand">
+        <a href="../../index.html" class="pf-btn pf-icon-btn" id="pf-back-link" aria-label="返回作品库首页" title="返回作品库首页">←</a>
+        <div class="pf-title-lockup">
+          <h1 class="pf-title">星舱乱斗 <span class="pf-title-en" lang="en">PACK FORGE</span></h1>
+          <span class="pf-daily-tag" id="pf-daily-tag" hidden>✦ 每日星域</span>
+        </div>
+      </div>
+
+      <div class="pf-hud-strip" aria-label="航程核心遥测">
+        <div class="pf-pill pf-pill--round" title="当前轮次与胜场目标">
+          <span class="pf-pill-label" id="pf-round-label">第 1 轮</span>
+          <strong class="pf-mono pf-pill-val" id="pf-wins-val">胜 0/10</strong>
+        </div>
+
+        <div class="pf-pill pf-pill--lives" id="pf-lives-pill" title="剩余舰体生命（归零即结束航程）">
+          <span class="pf-heart-icon" aria-hidden="true">❤</span>
+          <div class="pf-life-pips" id="pf-life-pips" aria-hidden="true"></div>
+          <strong class="pf-mono pf-pill-val" id="pf-lives-val">5/5</strong>
+        </div>
+
+        <div class="pf-pill pf-pill--gold" title="当前星币">
+          <span class="pf-gold-icon" aria-hidden="true">◈</span>
+          <span class="pf-pill-label">星币</span>
+          <strong class="pf-mono pf-pill-val" id="pf-gold-val">12</strong>
+        </div>
+
+        <div class="pf-pill pf-pill--cargo" title="已解锁货舱格数">
+          <span class="pf-pill-label">货舱</span>
+          <strong class="pf-mono pf-pill-val" id="pf-cargo-val">20/48</strong>
+        </div>
+      </div>
+
+      <div class="pf-top-actions">
+        <button type="button" class="pf-btn pf-pill-btn pf-cmd-btn" id="pf-commander-btn" title="查看或切换流派舰长">
+          <span class="pf-cmd-dot" id="pf-cmd-dot" aria-hidden="true"></span>
+          <span id="pf-cmd-name">疾刃猎手</span>
+        </button>
+
+        <button type="button" class="pf-btn pf-pill-btn pf-bp-btn" id="pf-blueprints-btn" title="打开合成蓝图与商店许愿 (B)">
+          <span>✦ 蓝图</span>
+          <span class="pf-badge-count pf-mono" id="pf-bp-badge" hidden>0</span>
+        </button>
+
+        <div class="pf-mode-switch" role="group" aria-label="切换模式">
+          <button type="button" class="pf-mode-btn is-active" id="pf-mode-standard" aria-pressed="true">标准</button>
+          <button type="button" class="pf-mode-btn" id="pf-mode-daily" aria-pressed="false">✦ 每日</button>
+        </div>
+
+        <button type="button" class="pf-btn pf-icon-btn" id="pf-restart-btn" aria-label="开启新航程" title="开启新航程">↻</button>
+        <button type="button" class="pf-btn pf-icon-btn" id="pf-rules-btn" aria-label="规则与快捷键 (?)" title="规则与快捷键 (?)">?</button>
+        <button type="button" class="pf-btn pf-icon-btn" id="pf-mute-btn" aria-pressed="false" aria-label="开关音效 (M)" title="开关音效 (M)">♪</button>
+      </div>
+    </header>
+
+    <!-- Prominent Live Stamina Supply/Demand Telemetry Strip -->
+    <section class="pf-stamina-strip" id="pf-stamina-strip" data-status="optimal" aria-label="实时耐力供需仪表盘">
+      <div class="pf-stam-left">
+        <span class="pf-stam-badge" id="pf-stam-badge">⚡ 供能充沛</span>
+        <div class="pf-stam-metrics pf-mono">
+          <span>产耐 <strong id="pf-stam-supply">2.6/s</strong></span>
+          <span class="pf-stam-vs">vs</span>
+          <span>耗耐 <strong id="pf-stam-demand">0.4/s</strong></span>
+          <span class="pf-stam-eff" id="pf-stam-eff">效率 100%</span>
+        </div>
+      </div>
+
+      <div class="pf-stam-meter-wrap" aria-hidden="true">
+        <div class="pf-stam-track">
+          <div class="pf-stam-fill" id="pf-stam-fill"></div>
+          <div class="pf-stam-cap-line"></div>
+        </div>
+      </div>
+
+      <div class="pf-stam-right">
+        <span class="pf-stam-msg" id="pf-stam-msg">耐力充沛，武器可满速循环。</span>
+        <button type="button" class="pf-forge-pill-btn" id="pf-forge-now-btn" hidden>
+          ✦ 立即锻造 (<span id="pf-forge-ready-count">0</span>)
+        </button>
+      </div>
+    </section>
+
+    <!-- Main Two-Column Tactical Workspace -->
+    <main class="pf-main" id="pf-main">
+      <!-- Left/Center Stage Column: Arena (battle) + Cargo Grid + Bench -->
+      <section class="pf-stage-col" aria-label="钛金货舱与战局舞台">
+        <!-- Animated Battle Arena Panel (Visible during Battle & Battle Done) -->
+        <section class="pf-arena" id="pf-arena" hidden aria-label="星舰自动战斗舞台">
+          <div class="pf-arena-top">
+            <div class="pf-fighter pf-fighter--player" id="pf-fighter-player">
+              <div class="pf-fighter-head">
+                <strong class="pf-fighter-name" id="pf-p-name">疾刃猎手号</strong>
+                <span class="pf-fighter-hp pf-mono" id="pf-p-hp-text">62 / 62</span>
+              </div>
+              <div class="pf-bar-stack">
+                <div class="pf-bar pf-bar--hp"><div class="pf-bar-fill" id="pf-p-hp-bar"></div></div>
+                <div class="pf-bar-subrow">
+                  <div class="pf-bar pf-bar--block"><div class="pf-bar-fill" id="pf-p-block-bar"></div></div>
+                  <span class="pf-subval pf-mono" id="pf-p-block-text">盾 0</span>
+                </div>
+                <div class="pf-bar-subrow">
+                  <div class="pf-bar pf-bar--stam"><div class="pf-bar-fill" id="pf-p-stam-bar"></div></div>
+                  <span class="pf-subval pf-mono" id="pf-p-stam-text">耐 4.5</span>
+                </div>
+              </div>
+              <div class="pf-status-row" id="pf-p-status"></div>
+            </div>
+
+            <div class="pf-arena-center">
+              <span class="pf-battle-clock pf-mono" id="pf-battle-clock">0.0s</span>
+              <span class="pf-fatigue-tag" id="pf-fatigue-tag" hidden>🔥 星穹过热</span>
+              <div class="pf-speed-group" role="group" aria-label="战斗倍速">
+                <button type="button" class="pf-speed-btn is-active" data-speed="1" aria-pressed="true">1×</button>
+                <button type="button" class="pf-speed-btn" data-speed="2" aria-pressed="false">2×</button>
+                <button type="button" class="pf-speed-btn" data-speed="4" aria-pressed="false">4×</button>
+              </div>
+              <button type="button" class="pf-btn pf-skip-btn" id="pf-skip-battle-btn">⚡ 跳过结算</button>
+            </div>
+
+            <div class="pf-fighter pf-fighter--rival" id="pf-fighter-rival">
+              <div class="pf-fighter-head">
+                <strong class="pf-fighter-name" id="pf-r-name">哨兵护卫艇</strong>
+                <span class="pf-fighter-hp pf-mono" id="pf-r-hp-text">52 / 52</span>
+              </div>
+              <div class="pf-bar-stack">
+                <div class="pf-bar pf-bar--hp pf-bar--rival-hp"><div class="pf-bar-fill" id="pf-r-hp-bar"></div></div>
+                <div class="pf-bar-subrow">
+                  <div class="pf-bar pf-bar--block"><div class="pf-bar-fill" id="pf-r-block-bar"></div></div>
+                  <span class="pf-subval pf-mono" id="pf-r-block-text">盾 0</span>
+                </div>
+                <div class="pf-bar-subrow">
+                  <div class="pf-bar pf-bar--stam"><div class="pf-bar-fill" id="pf-r-stam-bar"></div></div>
+                  <span class="pf-subval pf-mono" id="pf-r-stam-text">耐 4.5</span>
+                </div>
+              </div>
+              <div class="pf-status-row" id="pf-r-status"></div>
+            </div>
+          </div>
+
+          <!-- Visual FX overlay for floating damage/block/heal numbers & beams -->
+          <div class="pf-fx-stage" id="pf-fx-stage" aria-hidden="true"></div>
+
+          <!-- Post-Battle Result Banner -->
+          <div class="pf-battle-result" id="pf-battle-result" hidden>
+            <div class="pf-result-copy">
+              <strong id="pf-result-title">战斗胜利！</strong>
+              <span id="pf-result-sub">获得 +11 星币</span>
+            </div>
+            <button type="button" class="pf-primary-btn" id="pf-next-round-btn">进入下一轮补给 →</button>
+          </div>
+        </section>
+
+        <!-- Contextual Stage Banner & Quick Commander Strip -->
+        <div class="pf-stage-banner" id="pf-stage-banner" data-tone="idle" role="status" aria-live="polite">
+          <span class="pf-banner-badge" id="pf-banner-badge">整备阶段</span>
+          <span class="pf-banner-text" id="pf-banner-text">点击或拖拽模块自由摆放；按 R 或右键旋转，将配对模块紧邻即可触发金色蓝图合成。</span>
+        </div>
+
+        <!-- 8x6 Titanium Cargo Grid Frame -->
+        <div class="pf-grid-panel">
+          <div class="pf-grid-head">
+            <div class="pf-grid-head-left">
+              <span class="pf-section-title">钛金货舱 <span class="pf-mono pf-muted">8×6</span></span>
+              <span class="pf-synergy-chip pf-mono" id="pf-synergy-chip">⭐ 0 共振</span>
+              <span class="pf-forge-chip" id="pf-forge-chip" hidden>✦ 0 组可合成</span>
+            </div>
+            <div class="pf-grid-head-right">
+              <span class="pf-hint-inline">拖拽 / 点击拾取 · <kbd>R</kbd> 旋转</span>
+            </div>
+          </div>
+
+          <div class="pf-grid-stage" id="pf-grid-stage">
+            <div class="pf-grid-cells" id="pf-grid-cells" role="grid" aria-label="8×6 星舱货柜网格"></div>
+            <div class="pf-grid-items" id="pf-grid-items" aria-hidden="true"></div>
+            <svg class="pf-grid-svg" id="pf-grid-svg" viewBox="0 0 800 600" preserveAspectRatio="none" aria-hidden="true"></svg>
+            <div class="pf-grid-stars" id="pf-grid-stars" aria-hidden="true"></div>
+            <div class="pf-grid-ghost" id="pf-grid-ghost" aria-hidden="true"></div>
+          </div>
+        </div>
+
+        <!-- 6-Slot Storage Bench + Rotate / Sell Controls -->
+        <div class="pf-bench-panel" id="pf-bench-panel">
+          <div class="pf-bench-head">
+            <span class="pf-section-title">暂存台 <span class="pf-mono pf-muted">6 槽 · 换位暂存不参战</span></span>
+            <div class="pf-bench-actions">
+              <button type="button" class="pf-btn pf-tool-btn" id="pf-rotate-btn" title="旋转当前选中或拿起模块 (R)">
+                <span>↻ 旋转</span>
+                <kbd>R</kbd>
+              </button>
+              <button type="button" class="pf-btn pf-tool-btn pf-sell-btn" id="pf-sell-btn" title="出售当前选中模块返还 60% 星币 (S)">
+                <span id="pf-sell-label">💰 出售</span>
+                <kbd>S</kbd>
+              </button>
+            </div>
+          </div>
+          <div class="pf-bench-slots" id="pf-bench-slots" aria-label="6 格暂存台"></div>
+        </div>
+      </section>
+
+      <!-- Right Command Console: Shop + Inspector (Shop Phase) OR Live DPS Breakdown (Battle Phase) -->
+      <aside class="pf-console" aria-label="补给商店与战局遥测控制台">
+        <!-- SHOP PHASE CONSOLE -->
+        <div class="pf-console-stack" id="pf-shop-console">
+          <!-- Module Inspector Card -->
+          <section class="pf-panel pf-inspector" id="pf-inspector" aria-label="模块详情与星位预览">
+            <div class="pf-insp-head">
+              <div class="pf-insp-title-row">
+                <span class="pf-insp-rarity" id="pf-insp-rarity">说明</span>
+                <strong class="pf-insp-name" id="pf-insp-name">悬停或选中任意模块</strong>
+              </div>
+              <span class="pf-insp-cost pf-mono" id="pf-insp-cost"></span>
+            </div>
+            <div class="pf-insp-stats" id="pf-insp-stats"></div>
+            <p class="pf-insp-desc" id="pf-insp-desc">查看冷却、耗耐、⭐ 星位共振范围与实时合成蓝图；点击下方商店卡牌即可购买或直接拖入货舱。</p>
+            <div class="pf-insp-synergies" id="pf-insp-synergies"></div>
+            <div class="pf-insp-recipes" id="pf-insp-recipes"></div>
+          </section>
+
+          <!-- 5-Slot Supply Shop -->
+          <section class="pf-panel pf-shop-panel" aria-label="星舱补给商店">
+            <div class="pf-shop-head">
+              <span class="pf-section-title">补给商店</span>
+              <div class="pf-wish-pill" id="pf-wish-pill" hidden>
+                <span id="pf-wish-text">★ 许愿：</span>
+                <button type="button" class="pf-wish-clear" id="pf-wish-clear" aria-label="取消许愿">×</button>
+              </div>
+            </div>
+
+            <div class="pf-shop-slots" id="pf-shop-slots"></div>
+
+            <div class="pf-shop-actions">
+              <button type="button" class="pf-btn pf-reroll-btn" id="pf-reroll-btn">
+                <span id="pf-reroll-label">↻ 刷新商店 (免费!)</span>
+              </button>
+              <button type="button" class="pf-btn pf-bp-shortcut-btn" id="pf-shop-bp-btn">
+                <span>✦ 合成蓝图</span>
+                <kbd>B</kbd>
+              </button>
+            </div>
+          </section>
+
+          <!-- Rival Preview & Start Battle CTA -->
+          <section class="pf-panel pf-launch-panel" aria-label="下轮敌舰侦察与开战指令">
+            <div class="pf-rival-preview">
+              <div class="pf-rival-meta">
+                <span class="pf-eyebrow" id="pf-next-rival-tag">NEXT RIVAL · 第 1 轮敌舰</span>
+                <strong id="pf-next-rival-name">哨兵护卫艇</strong>
+                <span class="pf-muted pf-rival-sub" id="pf-next-rival-sub">HP 52 · 2 件模块</span>
+              </div>
+              <div class="pf-rival-chips" id="pf-next-rival-chips"></div>
+            </div>
+
+            <button type="button" class="pf-battle-btn" id="pf-battle-btn">
+              <span class="pf-battle-btn-main" id="pf-battle-btn-label">⚔ 开始第 1 轮战斗</span>
+              <kbd>Space</kbd>
+            </button>
+          </section>
+        </div>
+
+        <!-- BATTLE PHASE CONSOLE -->
+        <div class="pf-console-stack" id="pf-battle-console" hidden>
+          <section class="pf-panel pf-dps-panel" aria-label="实时分件贡献统计">
+            <div class="pf-section-head">
+              <span class="pf-section-title">实时分件贡献统计</span>
+              <span class="pf-mono pf-dps-total" id="pf-dps-total">总秒伤 0.0 DPS</span>
+            </div>
+            <div class="pf-dps-list" id="pf-dps-list"></div>
+          </section>
+
+          <section class="pf-panel pf-rival-panel" aria-label="敌舰武装配置">
+            <div class="pf-section-head">
+              <span class="pf-section-title">敌舰武装清单</span>
+              <span class="pf-mono pf-muted" id="pf-rival-item-count">0 模块</span>
+            </div>
+            <div class="pf-rival-list" id="pf-rival-list"></div>
+          </section>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Floating Pointer Drag Ghost -->
+  <div id="pf-drag-float" class="pf-drag-float" hidden aria-hidden="true"></div>
+
+  <!-- Screen Reader Live Region for Grid Moves & Forge Announcements -->
+  <div id="pf-live-region" class="pf-sr-only" aria-live="polite" aria-atomic="true"></div>
+
+  <!-- Native Dialog 1: Commander Selection -->
+  <dialog id="pf-commander-dialog" class="pf-dialog" closedby="any" aria-labelledby="pf-cmd-dialog-title">
+    <div class="pf-dialog-card pf-cmd-card">
+      <div class="pf-dialog-head">
+        <div>
+          <span class="pf-eyebrow">COMMANDER CHASSIS · 选择舰长流派</span>
+          <h2 id="pf-cmd-dialog-title">部署星舱舰长</h2>
+        </div>
+        <form method="dialog">
+          <button type="submit" class="pf-btn pf-icon-btn" aria-label="关闭舰长选择">×</button>
+        </form>
+      </div>
+      <p class="pf-dialog-note">选择舰长将开启新的 10 轮星际航程（若首轮尚未操作则立即切换），不同流派提供专属初始模块与被动天赋：</p>
+      <div class="pf-cmd-grid" id="pf-cmd-grid"></div>
+    </div>
+  </dialog>
+
+  <!-- Native Dialog 2: Synthesis Blueprints & Wish System -->
+  <dialog id="pf-blueprint-dialog" class="pf-dialog pf-dialog--wide" closedby="any" aria-labelledby="pf-bp-dialog-title">
+    <div class="pf-dialog-card pf-bp-card">
+      <div class="pf-dialog-head">
+        <div>
+          <span class="pf-eyebrow">FORGE BLUEPRINTS · 12 项星舱锻造蓝图与许愿</span>
+          <h2 id="pf-bp-dialog-title">合成蓝图与定向许愿</h2>
+        </div>
+        <form method="dialog">
+          <button type="submit" class="pf-btn pf-icon-btn" aria-label="关闭合成蓝图">×</button>
+        </form>
+      </div>
+      <p class="pf-dialog-note">将两件材料在钛金货舱内<strong>上下或左右紧邻</strong>，开战自动锻造（或点击立即锻造）。点击任意蓝图的<strong>「★ 商店许愿」</strong>可大幅提升所缺材料在商店的刷新权重！</p>
+      <div class="pf-bp-list" id="pf-bp-list"></div>
+      <div class="pf-dialog-footer">
+        <button type="button" class="pf-primary-btn" id="pf-bp-forge-btn" hidden>✦ 立即锻造就绪蓝图</button>
+        <form method="dialog">
+          <button type="submit" class="pf-ghost-btn">返回货舱</button>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Dialog 3: Rules & Career Records -->
+  <dialog id="pf-rules-dialog" class="pf-dialog" closedby="any" aria-labelledby="pf-rules-title">
+    <div class="pf-dialog-card">
+      <div class="pf-dialog-hero">
+        <img src="./cover.webp" alt="星舱乱斗 PACK FORGE 钛金空间货舱封面" class="pf-dialog-cover" width="640" height="360" />
+        <div class="pf-dialog-scrim" aria-hidden="true"></div>
+        <div class="pf-dialog-hero-head">
+          <div>
+            <span class="pf-eyebrow">PACK FORGE BRIEFING · 星舱自走棋指南</span>
+            <h2 id="pf-rules-title">星舱乱斗 · PACK FORGE</h2>
+          </div>
+          <form method="dialog">
+            <button type="submit" class="pf-btn pf-icon-btn" aria-label="关闭规则手册">×</button>
+          </form>
+        </div>
+      </div>
+
+      <div class="pf-dialog-body">
+        <div class="pf-rules-grid">
+          <section class="pf-rule-card">
+            <h3>四大核心体验革新</h3>
+            <ul>
+              <li><strong>实时蓝图可视化：</strong>两件合成材料紧邻时自动亮起琥珀光束；随时打开<strong>合成蓝图 (B)</strong> 查看「缺 1 件」配方。</li>
+              <li><strong>耐力供需仪表盘：</strong>顶部实时对照 <code>产耐/s vs 耗耐/s</code> 与循环效率，过载立刻告警，告别隐形耐力破产。</li>
+              <li><strong>首刷免费 + 锁槽 + 许愿：</strong>每轮首次刷新 <strong>0 星币</strong>，锁定心仪货架，并可对目标蓝图许愿提高缺失材料出现率。</li>
+              <li><strong>1×/2×/4× 变速 + 分件贡献：</strong>支持瞬时跳过结算，右侧实时排行每件模块的秒伤、护盾、治疗与缺耐耗时。</li>
+            </ul>
+          </section>
+
+          <section class="pf-rule-card">
+            <h3>货舱操作与星位共振</h3>
+            <ul>
+              <li><strong>空间拼装与扩容：</strong>起始解锁中心 5×4（20 格），在商店购买 2×2 或 1×3 扩展货舱紧贴边界即可扩充至 48 格。</li>
+              <li><strong>⭐ 星位共振：</strong>悬停或拖拽模块立即显示金色星位与共振连线，合理旋转 L 型线圈与晶石即可成倍放大战力。</li>
+              <li><strong>状态说明：</strong>🔥 灼烧按层扣血可格挡；☠ 剧毒无视护盾；❄ 寒霜减速敌方冷却；🌵 荆棘反伤攻击者。</li>
+            </ul>
+            <div class="pf-kbd-strip" aria-label="快捷键">
+              <span><kbd>R</kbd> 旋转模块</span>
+              <span><kbd>B</kbd> 合成蓝图</span>
+              <span><kbd>S</kbd> 出售选中</span>
+              <span><kbd>Space</kbd> 开战/下轮</span>
+              <span><kbd>1/2/4</kbd> 战斗倍速</span>
+              <span><kbd>M</kbd> 静音</span>
+            </div>
+          </section>
+        </div>
+
+        <div class="pf-records-strip" id="pf-rules-records" aria-label="本地战绩统计"></div>
+
+        <form method="dialog" class="pf-dialog-footer">
+          <button type="submit" class="pf-primary-btn">返回货舱继续整备</button>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- Native Dialog 4: Run Summary (10-Win Victory / Endless / Defeat) -->
+  <dialog id="pf-summary-dialog" class="pf-dialog" closedby="any" aria-labelledby="pf-summary-title">
+    <div class="pf-dialog-card pf-summary-card">
+      <div class="pf-dialog-head">
+        <div>
+          <span class="pf-eyebrow" id="pf-summary-eyebrow">VOYAGE COMPLETE · 航程结算</span>
+          <h2 id="pf-summary-title">星海制霸</h2>
+        </div>
+        <form method="dialog">
+          <button type="submit" class="pf-btn pf-icon-btn" aria-label="关闭战报">×</button>
+        </form>
+      </div>
+
+      <div class="pf-badge-row" id="pf-summary-badges"></div>
+      <p class="pf-dialog-note" id="pf-summary-note"></p>
+      <div class="pf-summary-grid" id="pf-summary-grid"></div>
+
+      <div class="pf-summary-actions">
+        <button type="button" class="pf-primary-btn" id="pf-summary-endless-btn" hidden>✦ 踏入无尽星海</button>
+        <button type="button" class="pf-primary-btn" id="pf-summary-new-btn">↻ 选择舰长再战</button>
+        <button type="button" class="pf-secondary-btn" id="pf-summary-daily-btn">✦ 每日星域挑战</button>
+        <form method="dialog">
+          <button type="submit" class="pf-ghost-btn">查看货舱终盘</button>
+        </form>
+      </div>
+    </div>
+  </dialog>
+
+  <script type="module" src="./js/app.js?v=1"></script>
+</body>
+</html>

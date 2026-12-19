@@ -1,4 +1,8 @@
 const GOLDHAND_KEY = 'goldhand_records_v1';
+const PACKFORGE_KEY = 'pack_forge_v1';
+const SPIRECORE_KEY = 'spire_core_v1';
+const ABYSSDOME_KEY = 'abyss_dome_v1';
+const ASTRABLADE_KEY = 'astra_blade_v1';
 const DICEFORGE_KEY = 'dice_forge_v1';
 const VAULT_KEY = 'lucky_vault_v1';
 const METRO_KEY = 'orbit_metro_v1';
@@ -6,11 +10,7 @@ const BREACH_KEY = 'tactical_breach_v1';
 const HEXA_KEY = 'hexa_isle_v1';
 const TILEZEN_KEY = 'tile_zen_v1';
 const STARMATCH_KEY = 'star_match_v1';
-const FUSION_KEY = 'fusion_2048_v1';
-const SWEEP_KEY = 'sweep_zero_v1';
 const SURVIVOR_KEY = 'orbit_survivor_v1';
-const SLITHER_KEY = 'neon_slither_v1';
-const STACK_KEY = 'core_stack_v1';
 const MERGE_KEY = 'planet_merge_v1';
 const AEGIS_KEY = 'aegis_defense_v1';
 const PDF_KEY = 'pdf_forge_v1';
@@ -34,6 +34,54 @@ export function syncProgress() {
   if (Number(gh?.bestHand) > 0) {
     setText('stat-goldhand', `单手最高 ${Number(gh.bestHand).toLocaleString()} · 第 ${Math.max(1, Number(gh.bestAnte) || 1)} 关`);
     setText('cta-goldhand', '继续牌局');
+  }
+
+  const pfGame = read(PACKFORGE_KEY);
+  if (Number(pfGame?.bestWins) > 0 || Number(pfGame?.bestRound) > 0) {
+    const wins = Math.max(0, Number(pfGame.wins) || 0);
+    setText(
+      'stat-packforge',
+      wins > 0
+        ? `已夺冠 ${wins} 次 · 峰值 DPS ${Math.round(Number(pfGame.bestDps) || 0)}`
+        : `最高 ${Math.max(0, Number(pfGame.bestWins) || 0)} 胜 · 已锻造 ${Math.max(0, Number(pfGame.forgedCount) || 0)} 件`
+    );
+    setText('cta-packforge', '继续配舱');
+  }
+
+  const sc = read(SPIRECORE_KEY);
+  if (Number(sc?.bestFloor) > 0) {
+    const wins = Math.max(0, Number(sc.wins) || 0);
+    setText(
+      'stat-spirecore',
+      wins > 0
+        ? `已登顶 ${wins} 次 · 最高单伤 ${Number(sc.bestDamage || 0)}`
+        : `最高第 ${Math.max(1, Number(sc.bestFloor))} 层 · 第 ${Math.max(1, Number(sc.bestAct) || 1)} 幕`
+    );
+    setText('cta-spirecore', '继续登塔');
+  }
+
+  const abDome = read(ABYSSDOME_KEY);
+  if (Number(abDome?.bestWave) > 0 || Number(abDome?.bestScore) > 0) {
+    const wins = Math.max(0, Number(abDome.wins) || 0);
+    setText(
+      'stat-abyssdome',
+      wins > 0
+        ? `已通关 ${wins} 次 · 最高 ${Number(abDome.bestScore || 0).toLocaleString()}`
+        : `最高第 ${Math.max(1, Number(abDome.bestWave) || 1)} 波 · 遗物 ${Number(abDome.relicsFound || 0)}`
+    );
+    setText('cta-abyssdome', '继续深潜');
+  }
+
+  const abBlade = read(ASTRABLADE_KEY);
+  if (Number(abBlade?.bestRoom) > 0 || Number(abBlade?.bestScore) > 0) {
+    const wins = Math.max(0, Number(abBlade.wins) || 0);
+    setText(
+      'stat-astrablade',
+      wins > 0
+        ? `已斩破星殿 ${wins} 次 · 极限闪避 ${Number(abBlade.perfectDodges || 0)}`
+        : `最高第 ${Math.max(1, Number(abBlade.bestRoom) || 1)} 室 · 积分 ${Number(abBlade.bestScore || 0).toLocaleString()}`
+    );
+    setText('cta-astrablade', '继续出剑');
   }
 
   const df = read(DICEFORGE_KEY);
@@ -82,19 +130,6 @@ export function syncProgress() {
     setText('cta-starmatch', '继续三消');
   }
 
-  const f2 = read(FUSION_KEY);
-  if (Number(f2?.bestScore) > 0) {
-    setText('stat-fusion2048', `最高 ${Number(f2.bestScore).toLocaleString()} · 最大 ${Math.max(2, Number(f2.bestTile) || 2)}`);
-    setText('cta-fusion2048', '继续合成');
-  }
-
-  const sz = read(SWEEP_KEY);
-  if (Number(sz?.wins) > 0) {
-    const easy = Number(sz?.bestTimes?.easy);
-    setText('stat-sweepzero', easy > 0 ? `已扫清 ${Number(sz.wins)} 局 · 9×9 最佳 ${easy}s` : `已扫清 ${Number(sz.wins)} 局`);
-    setText('cta-sweepzero', '继续扫雷');
-  }
-
   const sv = read(SURVIVOR_KEY);
   if (Number(sv?.bestKills) > 0 || Number(sv?.bestTime) > 0) {
     const secs = Math.max(0, Math.floor(Number(sv.bestTime) || 0));
@@ -102,18 +137,6 @@ export function syncProgress() {
     const ss = String(secs % 60).padStart(2, '0');
     setText('stat-survivor', `最佳 ${mm}:${ss} · 击破 ${Number(sv.bestKills || 0).toLocaleString()}`);
     setText('cta-survivor', '继续生存');
-  }
-
-  const ns = read(SLITHER_KEY);
-  if (Number(ns?.bestLength) > 0) {
-    setText('stat-neonslither', `最长 ${Number(ns.bestLength).toLocaleString()} · 单局击破 ${Number(ns.bestKills || 0)}`);
-    setText('cta-neonslither', '继续吞噬');
-  }
-
-  const cs = read(STACK_KEY);
-  if (Number(cs?.bestScore) > 0) {
-    setText('stat-corestack', `最高 ${Number(cs.bestScore).toLocaleString()} · 连消 ×${Math.max(1, Number(cs.bestCombo) || 1)}`);
-    setText('cta-corestack', '继续拼放');
   }
 
   const pm = read(MERGE_KEY);

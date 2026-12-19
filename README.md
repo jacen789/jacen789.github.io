@@ -7,6 +7,10 @@
 | 作品 | 类型 | 核心亮点 | 入口 |
 | --- | --- | --- | --- |
 | **千番金筹 · GOLDHAND** | 纸牌肉鸽 | 零瞄准不限时，3 牌盒 + 24 奇印 + 实时预估破关分 + 首刷免费 + 每日同局 | [./games/goldhand/](./games/goldhand/) |
+| **星舱乱斗 · PACK FORGE** | 背包自走棋 | 8×6 星舱拼放 + 12 合成蓝图光束预览 + 耐力供需预警 + 首刷免费许愿 + 4× 变速与 DPS 统计 | [./games/pack-forge/](./games/pack-forge/) |
+| **穹塔尖兵 · SPIRE CORE** | 爬塔构筑 | 3 职业 52 张可锻造卡牌 + 18 遗物 + 营火免费熔解删牌 + 每回合免费调牌 + 来伤阴影预览 | [./games/spire-core/](./games/spire-core/) |
+| **穹渊矿卫 · ABYSS DOME** | 掘矿守卫 | 3 穹顶深潜挖矿与波次防卫双循环，磁轨竖井 + 运矿无人机 + 地质声呐 + 返航 ETA 与紧急折跃 | [./games/abyss-dome/](./games/abyss-dome/) |
+| **星殿斩魂 · ASTRA BLADE** | 动作肉鸽 | 3 兵器 4 圣主 6 重双重共振直显 + 清晰红圈前摇 + 极限闪避慢放 + 命运重骰 + 紧凑 9 室星殿 | [./games/astra-blade/](./games/astra-blade/) |
 | **骰刃地牢 · DICEFORGE** | 骰子地牢 | 零瞄准回合骰子构筑，3 英雄 + 20 张锻造技能 + 12 遗物 + 9 层首领战 | [./games/dice-forge/](./games/dice-forge/) |
 | **金库轮盘 · LUCKY VAULT** | 符号构筑 | 5×4 机械金库邻格联动肉鸽，24 符文 + 10 遗物 + 免费移除券 + 无尽模式 | [./games/lucky-vault/](./games/lucky-vault/) |
 | **星轨地铁 · ORBIT METRO** | 轨道调度 | 3 张城市图、跨河隧道、多线换乘、周度三选一升级、智能线路建议与每日同局 | [./games/orbit-metro/](./games/orbit-metro/) |
@@ -14,12 +18,8 @@
 | **星屿拓境 · HEXA ISLE** | 六边筑城 | 六边形群岛拼放、智能吸附最优朝向、完美六契、浮标任务与 3 次撤回 | [./games/hexa-isle/](./games/hexa-isle/) |
 | **星牌连消 · TILE ZEN** | 三连叠牌 | 逆向剥离 100% 可解多层三连消，零广告复活、自带撤回/移出暂存/洗牌与提示 | [./games/tile-zen/](./games/tile-zen/) |
 | **晶穹三消 · STAR MATCH** | 特效三消 | 四消激光、L/T 炸弹、五消虹晶与双特效互换合体，闯关祝福/60s 极速双模式 | [./games/star-match/](./games/star-match/) |
-| **星能合阵 · FUSION 2048** | 2048 进化 | 4×4 / 5×5 双棋盘、丝滑合并动画、3 步撤回、碎片清理、星格互换与 AI 提示 | [./games/fusion-2048/](./games/fusion-2048/) |
-| **深空扫雷 · SWEEP ZERO** | 战术扫雷 | 首击 3×3 必安全、一键连锁展开、子集差逻辑推导讲解、容错护盾与 3 档难度 | [./games/sweep-zero/](./games/sweep-zero/) |
-| **星铸方块 · CORE STACK** | 方块连消 | 8×8 拖放与点放、一步撤回、最佳落点提示、狂热 ×2 倍率、防死局保底与旋转熔毁 | [./games/core-stack/](./games/core-stack/) |
 | **合星物语 · PLANET MERGE** | 物理合星 | 2D 重力舱、精确落点虚影、同阶共振高亮、暂存震舱与一键微尘净化翻盘 | [./games/planet-merge/](./games/planet-merge/) |
 | **星环幸存者 · ORBIT SURVIVOR** | 弹幕割草 | 单手走位、全自动齐射，4 战舰 + 6 武器六阶进化 + 精英宝箱 | [./games/orbit-survivor/](./games/orbit-survivor/) |
-| **星脉巨蛇 · NEON SLITHER** | 巨蛇竞技 | 60fps 零卡顿 360° 竞技场，3 机体、14 智能 AI 对手、冲刺截杀与王冠排行榜 | [./games/neon-slither/](./games/neon-slither/) |
 | **机甲防线 · AEGIS DEFENSE** | 策略塔防 | 3 张战术峡谷图、5 种三阶双分支炮塔、轨道空袭大招与 20 波首领战 | [./games/aegis-defense/](./games/aegis-defense/) |
 | **星核竞技场 · STAR CORE ARENA** | 5v5 联机 | 十台机甲实时峡谷攻防，单人辅助、AI 代打与 2–10 人 PeerJS 开黑 | [./games/star-core-arena/](./games/star-core-arena/) |
 

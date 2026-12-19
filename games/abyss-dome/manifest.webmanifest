@@ -1,0 +1,34 @@
+{
+  "name": "穹渊矿卫 · ABYSS DOME",
+  "short_name": "穹渊矿卫",
+  "description": "60fps 地底掘矿与穹顶防卫双循环肉鸽。磁轨竖井急升、自动运矿无人机、地质脉冲声呐、实时返航 ETA 安全线与紧急折跃锚，深入四层星岩挖掘远古遗物，击退十波异虫与星渊利维坦！",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b0f17",
+  "theme_color": "#0b0f17",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "每日陨星掘进",
+      "short_name": "每日掘进",
+      "description": "使用今日固定种子挑战确定性地层、矿脉与波次",
+      "url": "./index.html?mode=daily",
+      "icons": [
+        {
+          "src": "./icons/icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    }
+  ]
+}

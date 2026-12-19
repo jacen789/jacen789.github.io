@@ -1,0 +1,34 @@
+{
+  "name": "星殿斩魂 · ASTRA BLADE",
+  "short_name": "星殿斩魂",
+  "description": "60fps 高清动作肉鸽神殿闯关。三把圣殿兵器、四位星神祝福与六大直显双重共振，清晰红圈前摇与极限闪避子弹时间，紧凑 9 室三幕迎战穹顶剑圣。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0a0e16",
+  "theme_color": "#0a0e16",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "每日星殿试炼",
+      "short_name": "每日试炼",
+      "description": "使用今日固定种子开启 9 室星殿动作肉鸽挑战",
+      "url": "./index.html?mode=daily",
+      "icons": [
+        {
+          "src": "./icons/icon.svg",
+          "sizes": "any",
+          "type": "image/svg+xml"
+        }
+      ]
+    }
+  ]
+}

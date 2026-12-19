@@ -6,9 +6,9 @@
   <meta name="theme-color" content="#0b0d10">
   <title>jacen789 · 16 款独立游戏与 8 款实用工具</title>
   <meta name="description" content="16 款不同类型零构建独立网页游戏与 8 款纯本地离线实用工具，打开浏览器即用、无需下载安装。">
-  <link rel="icon" href="./icons/icon.svg?v=21">
-  <link rel="manifest" href="./manifest.webmanifest?v=21">
-  <link rel="stylesheet" href="./css/portal.css?v=21">
+  <link rel="icon" href="./icons/icon.svg?v=22">
+  <link rel="manifest" href="./manifest.webmanifest?v=22">
+  <link rel="stylesheet" href="./css/portal.css?v=22">
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -26,7 +26,7 @@
 
   <header class="top-bar">
     <div class="wrap bar">
-      <a class="brand" href="./"><img src="./icons/icon.svg?v=21" width="30" height="30" alt="">jacen789</a>
+      <a class="brand" href="./"><img src="./icons/icon.svg?v=22" width="30" height="30" alt="">jacen789</a>
       <nav aria-label="作品分类">
         <a href="#all" aria-current="page"><svg><use href="#home"/></svg>全部</a>
         <a href="#games"><svg><use href="#game"/></svg>游戏</a>
@@ -79,8 +79,80 @@
           </footer>
         </article>
 
+        <article class="card" data-type="games" data-id="packforge" id="pack-forge">
+          <img class="card-media" src="./games/pack-forge/cover.webp" width="1280" height="720" alt="" fetchpriority="high">
+          <span class="card-badge">背包自走棋</span>
+          <button type="button" class="save" aria-label="收藏星舱乱斗" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./games/pack-forge/">星舱乱斗</a></h3>
+            <p class="card-stat" id="stat-packforge">12 合成蓝图 · 耐力预警 · 4× 速战</p>
+          </header>
+          <p class="card-desc">8×6 星舱拼放触发星位共振与邻格锻造，内置合成光束与耐力预警。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-packforge">开始配舱</span></span>
+            <div class="foot-links">
+              <a class="ghost-btn" href="./games/pack-forge/?mode=daily">每日</a>
+              <button type="button" class="ghost-btn" data-detail="packforge" aria-label="星舱乱斗玩法"><svg><use href="#info"/></svg></button>
+            </div>
+          </footer>
+        </article>
+
+        <article class="card" data-type="games" data-id="spirecore" id="spire-core">
+          <img class="card-media" src="./games/spire-core/cover.webp" width="1280" height="720" alt="" fetchpriority="high">
+          <span class="card-badge">爬塔构筑</span>
+          <button type="button" class="save" aria-label="收藏穹塔尖兵" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./games/spire-core/">穹塔尖兵</a></h3>
+            <p class="card-stat" id="stat-spirecore">3 职业 · 52 锻造卡 · 营火删牌</p>
+          </header>
+          <p class="card-desc">紧凑 12 层三幕星塔卡牌构筑，营火免费删牌、免费调牌与来伤预览。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-spirecore">登塔远征</span></span>
+            <div class="foot-links">
+              <a class="ghost-btn" href="./games/spire-core/?mode=daily">每日</a>
+              <button type="button" class="ghost-btn" data-detail="spirecore" aria-label="穹塔尖兵玩法"><svg><use href="#info"/></svg></button>
+            </div>
+          </footer>
+        </article>
+
+        <article class="card" data-type="games" data-id="abyssdome" id="abyss-dome">
+          <img class="card-media" src="./games/abyss-dome/cover.webp" width="1280" height="720" alt="" fetchpriority="high">
+          <span class="card-badge">掘矿守卫</span>
+          <button type="button" class="save" aria-label="收藏穹渊矿卫" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./games/abyss-dome/">穹渊矿卫</a></h3>
+            <p class="card-stat" id="stat-abyssdome">3 穹顶 · 运矿机 · 声呐与折跃</p>
+          </header>
+          <p class="card-desc">深渊掘矿与穹顶死守双循环，磁轨急升、运矿无人机、声呐与返航预警。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-abyssdome">深潜掘进</span></span>
+            <div class="foot-links">
+              <a class="ghost-btn" href="./games/abyss-dome/?mode=daily">每日</a>
+              <button type="button" class="ghost-btn" data-detail="abyssdome" aria-label="穹渊矿卫玩法"><svg><use href="#info"/></svg></button>
+            </div>
+          </footer>
+        </article>
+
+        <article class="card" data-type="games" data-id="astrablade" id="astra-blade">
+          <img class="card-media" src="./games/astra-blade/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <span class="card-badge">动作肉鸽</span>
+          <button type="button" class="save" aria-label="收藏星殿斩魂" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./games/astra-blade/">星殿斩魂</a></h3>
+            <p class="card-stat" id="stat-astrablade">3 兵器 · 6 双重共振 · 极限闪避</p>
+          </header>
+          <p class="card-desc">9 室星殿快节奏斩击冲刺，清晰红圈前摇、极限闪避慢放与双重共振直显。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-astrablade">拔剑出战</span></span>
+            <div class="foot-links">
+              <a class="ghost-btn" href="./games/astra-blade/?mode=daily">每日</a>
+              <button type="button" class="ghost-btn" data-detail="astrablade" aria-label="星殿斩魂玩法"><svg><use href="#info"/></svg></button>
+            </div>
+          </footer>
+        </article>
+
         <article class="card" data-type="games" data-id="diceforge" id="dice-forge">
-          <img class="card-media" src="./games/dice-forge/cover.webp" width="1280" height="720" alt="" fetchpriority="high">
+          <img class="card-media" src="./games/dice-forge/cover.webp" width="1280" height="720" alt="" loading="lazy">
           <span class="card-badge">骰子地牢</span>
           <button type="button" class="save" aria-label="收藏骰刃地牢" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
@@ -98,7 +170,7 @@
         </article>
 
         <article class="card" data-type="games" data-id="luckyvault" id="lucky-vault">
-          <img class="card-media" src="./games/lucky-vault/cover.webp" width="1280" height="720" alt="" fetchpriority="high">
+          <img class="card-media" src="./games/lucky-vault/cover.webp" width="1280" height="720" alt="" loading="lazy">
           <span class="card-badge">符号构筑</span>
           <button type="button" class="save" aria-label="收藏金库轮盘" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
@@ -116,7 +188,7 @@
         </article>
 
         <article class="card" data-type="games" data-id="orbitmetro" id="orbit-metro">
-          <img class="card-media" src="./games/orbit-metro/cover.webp" width="1280" height="720" alt="" fetchpriority="high">
+          <img class="card-media" src="./games/orbit-metro/cover.webp" width="1280" height="720" alt="" loading="lazy">
           <span class="card-badge">轨道调度</span>
           <button type="button" class="save" aria-label="收藏星轨地铁" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
@@ -205,60 +277,6 @@
           </footer>
         </article>
 
-        <article class="card" data-type="games" data-id="fusion2048" id="fusion-2048">
-          <img class="card-media" src="./games/fusion-2048/cover.webp" width="1280" height="720" alt="" loading="lazy">
-          <span class="card-badge">2048 进化</span>
-          <button type="button" class="save" aria-label="收藏星能合阵" aria-pressed="false"><svg><use href="#heart"/></svg></button>
-          <header class="card-head">
-            <h3><a class="card-link" href="./games/fusion-2048/">星能合阵</a></h3>
-            <p class="card-stat" id="stat-fusion2048">4×4 / 5×5 · 3 步撤回 · AI 提示</p>
-          </header>
-          <p class="card-desc">丝滑滑动晶体融合直冲 2048 与 8192，自带撤回、碎片清理、星格互换与 AI 方向建议。</p>
-          <footer class="card-foot">
-            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-fusion2048">开始合成</span></span>
-            <div class="foot-links">
-              <a class="ghost-btn" href="./games/fusion-2048/?mode=daily">每日</a>
-              <button type="button" class="ghost-btn" data-detail="fusion2048" aria-label="星能合阵玩法"><svg><use href="#info"/></svg></button>
-            </div>
-          </footer>
-        </article>
-
-        <article class="card" data-type="games" data-id="sweepzero" id="sweep-zero">
-          <img class="card-media" src="./games/sweep-zero/cover.webp" width="1280" height="720" alt="" loading="lazy">
-          <span class="card-badge">战术扫雷</span>
-          <button type="button" class="save" aria-label="收藏深空扫雷" aria-pressed="false"><svg><use href="#heart"/></svg></button>
-          <header class="card-head">
-            <h3><a class="card-link" href="./games/sweep-zero/">深空扫雷</a></h3>
-            <p class="card-stat" id="stat-sweepzero">首击必安全 · 逻辑推导 · 能量护盾</p>
-          </header>
-          <p class="card-desc">首击必开 3×3 安全区、一键连锁展开，内置子集差逻辑推导讲解与 1 次容错护盾。</p>
-          <footer class="card-foot">
-            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-sweepzero">开始扫雷</span></span>
-            <div class="foot-links">
-              <a class="ghost-btn" href="./games/sweep-zero/?mode=daily">每日</a>
-              <button type="button" class="ghost-btn" data-detail="sweepzero" aria-label="深空扫雷玩法"><svg><use href="#info"/></svg></button>
-            </div>
-          </footer>
-        </article>
-
-        <article class="card" data-type="games" data-id="corestack" id="core-stack">
-          <img class="card-media" src="./games/core-stack/cover.webp" width="1280" height="720" alt="" loading="lazy">
-          <span class="card-badge">方块连消</span>
-          <button type="button" class="save" aria-label="收藏星铸方块" aria-pressed="false"><svg><use href="#heart"/></svg></button>
-          <header class="card-head">
-            <h3><a class="card-link" href="./games/core-stack/">星铸方块</a></h3>
-            <p class="card-stat" id="stat-corestack">撤回提示 · 狂热 ×2 · 防死局保底</p>
-          </header>
-          <p class="card-desc">8×8 晶石拼放触发十字连爆与 2× 狂热倍率，内置一步撤回、智能提示与旋转熔毁。</p>
-          <footer class="card-foot">
-            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-corestack">开始拼放</span></span>
-            <div class="foot-links">
-              <a class="ghost-btn" href="./games/core-stack/?mode=daily">每日</a>
-              <button type="button" class="ghost-btn" data-detail="corestack" aria-label="星铸方块玩法"><svg><use href="#info"/></svg></button>
-            </div>
-          </footer>
-        </article>
-
         <article class="card" data-type="games" data-id="planetmerge" id="planet-merge">
           <img class="card-media" src="./games/planet-merge/cover.webp" width="1280" height="720" alt="" loading="lazy">
           <span class="card-badge">物理合星</span>
@@ -290,23 +308,6 @@
             <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-survivor">出击生存</span></span>
             <div class="foot-links">
               <button type="button" class="ghost-btn" data-detail="survivor" aria-label="星环幸存者玩法"><svg><use href="#info"/></svg>玩法</button>
-            </div>
-          </footer>
-        </article>
-
-        <article class="card" data-type="games" data-id="neonslither" id="neon-slither">
-          <img class="card-media" src="./games/neon-slither/cover.webp" width="1280" height="720" alt="" loading="lazy">
-          <span class="card-badge">巨蛇竞技</span>
-          <button type="button" class="save" aria-label="收藏星脉巨蛇" aria-pressed="false"><svg><use href="#heart"/></svg></button>
-          <header class="card-head">
-            <h3><a class="card-link" href="./games/neon-slither/">星脉巨蛇</a></h3>
-            <p class="card-stat" id="stat-neonslither">3 机体 · 14 智能 AI · 冲刺截杀</p>
-          </header>
-          <p class="card-desc">丝滑 60fps 零卡顿竞技场，加速绕前截杀巨型 AI 巨蛇爆出光球盛宴，争夺王冠榜首。</p>
-          <footer class="card-foot">
-            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-neonslither">进入吞噬</span></span>
-            <div class="foot-links">
-              <button type="button" class="ghost-btn" data-detail="neonslither" aria-label="星脉巨蛇玩法"><svg><use href="#info"/></svg>玩法</button>
             </div>
           </footer>
         </article>
@@ -507,6 +508,34 @@
     <div class="actions"><a class="primary" href="./games/goldhand/">开始牌局</a><a href="./games/goldhand/?mode=daily">每日同局</a></div>
   </dialog>
 
+  <dialog id="packforge-info" closedby="any" aria-labelledby="packforge-help">
+    <form method="dialog"><h2 id="packforge-help">星舱乱斗 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>空间背包构筑自走棋：在可扩展至 8×6 的黄铜星舱中旋转拼放 33 种多格模块，激活金色星位共振，并在战斗前实时高亮 12 条相邻锻造合成光束与蓝图清单，告别查表烦恼。</p>
+    <p>内建可视化耐力供需仪表盘即时预警耗耐透支，提供 3 位舰长流派、每回合首刷免费、锁槽与「蓝图定向许愿」、1×/2×/4× 速战与分件 DPS 贡献榜，10 胜后可无缝续战无尽星海。</p>
+    <div class="actions"><a class="primary" href="./games/pack-forge/">开始配舱</a><a href="./games/pack-forge/?mode=daily">每日同局</a></div>
+  </dialog>
+
+  <dialog id="spirecore-info" closedby="any" aria-labelledby="spirecore-help">
+    <form method="dialog"><h2 id="spirecore-help">穹塔尖兵 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>紧凑 12 层三幕星塔卡牌构筑肉鸽：提供铁壁重装、影刃潜行、穹光超载 3 大职业、52 张可锻造升级卡牌、18 枚改写规则遗物、8 场星际奇遇与三大守关首领。</p>
+    <p>针对常见痛点深度优化：营火自带免费「熔解删牌」、每回合 1 次 0 费「战术调牌」化解鬼抽、卡面实时算好易伤/虚弱最终数值，血条同步显示敌军精确来伤与斩杀阴影预警。</p>
+    <div class="actions"><a class="primary" href="./games/spire-core/">登塔远征</a><a href="./games/spire-core/?mode=daily">每日同局</a></div>
+  </dialog>
+
+  <dialog id="abyssdome-info" closedby="any" aria-labelledby="abyssdome-help">
+    <form method="dialog"><h2 id="abyssdome-help">穹渊矿卫 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>深渊掘矿与穹顶死守双循环肉鸽：驾驶喷气矿工潜入四重地层挖掘黄铜铁矿、冰蓝钴晶与远古遗物舱，警报归零前返航操控冰穹激光、星轨榴弹或脉冲剑穹顶迎战 10 波异虫与利维坦首领。</p>
+    <p>彻底告别搬砖拖沓：自带磁轨竖井急升、矿石上抛、一阶自动运矿无人机、地质脉冲声呐（E）透视矿脉，以及实时「返航 ETA 安全线」与一键紧急折跃锚（Q）。</p>
+    <div class="actions"><a class="primary" href="./games/abyss-dome/">深潜掘进</a><a href="./games/abyss-dome/?mode=daily">每日同局</a></div>
+  </dialog>
+
+  <dialog id="astrablade-info" closedby="any" aria-labelledby="astrablade-help">
+    <form method="dialog"><h2 id="astrablade-help">星殿斩魂 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>快节奏 60fps 动作肉鸽地牢：手持弧光双刃、轨道长矛或重锤星拳，在 9 室三幕星殿中打出三段连斩、冲刺斩与星标投射，看清地画高对比红圈前摇触发「极限闪避子弹时间」暴击反打。</p>
+    <p>4 大星殿圣主与 6 种强力双重共振在选祝福时直显解锁提示，自带 3 次命运重骰、9 种锻造星锤改造，并支持键鼠、纯键盘智能锁敌与触屏双控畅玩。</p>
+    <div class="actions"><a class="primary" href="./games/astra-blade/">拔剑出战</a><a href="./games/astra-blade/?mode=daily">每日同局</a></div>
+  </dialog>
+
   <dialog id="diceforge-info" closedby="any" aria-labelledby="diceforge-help">
     <form method="dialog"><h2 id="diceforge-help">骰刃地牢 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
     <p>零瞄准、不限时的策略骰子构筑地牢。每回合掷出立体黄铜骰子，单击或拖拽填入技能卡槽（偶数倍增、奇数重击、≤3 无限连刃、倒计时陨石等），看清敌方下回合意图从容见招拆招。</p>
@@ -556,27 +585,6 @@
     <div class="actions"><a class="primary" href="./games/star-match/">开始三消</a><a href="./games/star-match/?mode=daily">每日同局</a></div>
   </dialog>
 
-  <dialog id="fusion2048-info" closedby="any" aria-labelledby="fusion2048-help">
-    <form method="dialog"><h2 id="fusion2048-help">星能合阵 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>支持经典 4×4、宽域 5×5 与每日同局的现代 2048。键盘方向键/WASD 或划屏即可丝滑合并，一路进化至 2048 耀阳星核并可无尽续战 4096 / 8192。</p>
-    <p>彻底解决手滑遗憾：内置 3 次撤回（Z）、一键清理 2/4 碎片（X）、任意两格互换（C）及 AI 最优方向提示（H）。</p>
-    <div class="actions"><a class="primary" href="./games/fusion-2048/">开始合成</a><a href="./games/fusion-2048/?mode=daily">每日同局</a></div>
-  </dialog>
-
-  <dialog id="sweepzero-info" closedby="any" aria-labelledby="sweepzero-help">
-    <form method="dialog"><h2 id="sweepzero-help">深空扫雷 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>零盲猜的现代深空战术扫雷。保证首击周围 3×3 绝对安全，点击已满足数字即可一键连锁展开周边安全格，手机端提供快捷插旗开关与长按标雷。</p>
-    <p>按 H 启动「逻辑推导提示」，不仅高亮必安全/必雷格，还会用一句话讲清推导原因；可选开启 1 次容错能量护盾，提供 9×9 / 12×12 / 16×16 与每日同局。</p>
-    <div class="actions"><a class="primary" href="./games/sweep-zero/">开始扫雷</a><a href="./games/sweep-zero/?mode=daily">每日同局</a></div>
-  </dialog>
-
-  <dialog id="corestack-info" closedby="any" aria-labelledby="corestack-help">
-    <form method="dialog"><h2 id="corestack-help">星铸方块 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>不设倒计时的 8×8 晶体拼放连消。支持直接拖拽或点放，自带防死局保底发牌、一步撤回（Z）与一键最佳落点提示（H）。</p>
-    <p>连续 3 回合消行引燃「星铸狂热 ×2」得分翻倍，行列同消触发十字爆破，全清额外 +600 分，消行可充能旋转炉（R）与熔毁锤（B）。</p>
-    <div class="actions"><a class="primary" href="./games/core-stack/">开始拼放</a><a href="./games/core-stack/?mode=daily">每日同局</a></div>
-  </dialog>
-
   <dialog id="planetmerge-info" closedby="any" aria-labelledby="planetmerge-help">
     <form method="dialog"><h2 id="planetmerge-help">合星物语 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
     <p>投放前自带精确落点虚影圆与同阶星球共振光环，两颗相同星阶碰在一起立刻爆出冲击波进化为更大星球，一路冲向第 11 阶「耀阳主星」。</p>
@@ -589,13 +597,6 @@
     <p>零瞄准弹幕割草肉鸽。键盘 WASD / 方向键或屏幕任意处单指拖动虚拟摇杆即可操控飞船走位，所有武器自动锁定开火。</p>
     <p>共有 4 艘特色战舰与 6 种自动武器（星环飞刃、脉冲电弧、追踪星弹、重力震波、轨道光矛、磁暴无人机），升至 6 阶触发超强进化，击败精英首领掉落三连强化宝箱。</p>
     <div class="actions"><a class="primary" href="./games/orbit-survivor/">出击生存</a></div>
-  </dialog>
-
-  <dialog id="neonslither-info" closedby="any" aria-labelledby="neonslither-help">
-    <form method="dialog"><h2 id="neonslither-help">星脉巨蛇 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>丝滑 60fps 零网络延迟的 360° 巨蛇竞技场。移动鼠标、键盘方向或单指触屏即可自由转向，按住左键或空格超频冲刺，截断 14 条智能 AI 对手的去路将其爆成海量光球！</p>
-    <p>开局三选一机甲蛇体（平衡 / 疾影 / 强磁），自带磁吸光球、击杀 1.5 秒无敌护盾与实时前五王冠排行榜。</p>
-    <div class="actions"><a class="primary" href="./games/neon-slither/">进入吞噬</a></div>
   </dialog>
 
   <dialog id="aegis-info" closedby="any" aria-labelledby="aegis-help">
@@ -674,6 +675,6 @@
     <p role="status"></p>
     <form method="dialog" class="actions"><button>返回</button><a hidden>继续本地缓存版本</a></form>
   </dialog>
-  <script type="module" src="./js/portal.js?v=21"></script>
+  <script type="module" src="./js/portal.js?v=22"></script>
 </body>
 </html>
