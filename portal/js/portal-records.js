@@ -1,3 +1,5 @@
+import { FIVE_STONES_KEY, SIGNAL_LOOP_KEY, SKY_STACK_KEY, PRISM_POP_KEY,
+  stageCounts, validCampaign } from '../../shared/campaign-record.js';
 import { STORAGE_KEYS } from '../../shared/arena-storage.js';
 
 const STAR_CORE_ARENA_KEY = STORAGE_KEYS.career;
@@ -19,7 +21,6 @@ const ORBIT_SURVIVOR_KEY = 'orbit_survivor_v1';
 const PLANET_MERGE_KEY = 'planet_merge_v1';
 const AEGIS_DEFENSE_KEY = 'aegis_defense_v1';
 const PDF_FORGE_KEY = 'pdf_forge_v1';
-const CHROMA_LAB_KEY = 'chroma_lab_v1';
 const QR_STUDIO_KEY = 'qr_studio_v1';
 
 function read(key) {
@@ -108,24 +109,16 @@ export function syncProgress() {
     setText('cta-diceforge', '继续闯关');
   }
 
-  const luckyVaultRecord = read(LUCKY_VAULT_KEY);
-  if (Number(luckyVaultRecord?.bestCoins) > 0) {
-    setText('stat-lucky-vault', `最高金库 ${Number(luckyVaultRecord.bestCoins).toLocaleString()} · 单转 ${Number(luckyVaultRecord.bestSpin || 0).toLocaleString()}`);
-    setText('cta-luckyvault', '继续旋转');
-  }
-
-  const orbitMetroRecord = read(ORBIT_METRO_KEY);
-  if (Number(orbitMetroRecord?.bestPassengers) > 0) {
-    const days = Math.max(1, Number(orbitMetroRecord.bestDays) || 1);
-    setText('stat-orbit-metro', `最高运送 ${Number(orbitMetroRecord.bestPassengers).toLocaleString()} 人 · 第 ${days} 天`);
-    setText('cta-orbitmetro', '继续调度');
-  }
-
-  const tacticalBreachRecord = read(TACTICAL_BREACH_KEY);
-  if (Number(tacticalBreachRecord?.bestScore) > 0) {
-    const wins = Math.max(0, Number(tacticalBreachRecord.wins) || 0);
-    setText('stat-tactical-breach', wins > 0 ? `已通关 ${wins} 次 · 最高 ${Number(tacticalBreachRecord.bestScore).toLocaleString()}` : `最佳第 ${Math.max(1, Number(tacticalBreachRecord.bestSector) || 1)} 区 · 击破 ${Number(tacticalBreachRecord.totalKills || 0)}`);
-    setText('cta-tacticalbreach', '继续指挥');
+  for (const [key, id, label] of [
+    [FIVE_STONES_KEY, 'stat-five-stones', '人机胜场'],
+    [SIGNAL_LOOP_KEY, 'stat-signal-loop', '最佳得分'],
+    [SKY_STACK_KEY, 'stat-sky-stack', '最高层数'],
+    [PRISM_POP_KEY, 'stat-prism-pop', '最高分']
+  ]) {
+    const record = read(key);
+    if (!validCampaign(key, record)) continue;
+    const cleared = Object.keys(record.stars || {}).length;
+    setText(id, label + ' ' + record.bestScore + ' · 已通过 ' + cleared + ' 关');
   }
 
   const hexaIsleRecord = read(HEXA_ISLE_KEY);
@@ -162,23 +155,9 @@ export function syncProgress() {
     setText('cta-planetmerge', '继续合星');
   }
 
-  const aegisDefenseRecord = read(AEGIS_DEFENSE_KEY);
-  if (Number(aegisDefenseRecord?.bestScore) > 0) {
-    const cleared = Array.isArray(aegisDefenseRecord.clearedMaps) ? aegisDefenseRecord.clearedMaps.length : 0;
-    setText('stat-aegis-defense', cleared > 0 ? `已通关 ${cleared}/3 图 · 最高 ${Number(aegisDefenseRecord.bestScore).toLocaleString()}` : `最高分 ${Number(aegisDefenseRecord.bestScore).toLocaleString()}`);
-    setText('cta-aegis', '继续守卫');
-  }
-
   const pdfForgeRecord = read(PDF_FORGE_KEY);
   if (Number(pdfForgeRecord?.exportedPdfs) > 0) {
     setText('stat-pdf-forge', `已离线生成 ${Number(pdfForgeRecord.exportedPdfs)} 份 PDF · 共 ${Number(pdfForgeRecord.totalPagesExported || 0)} 页`);
-  }
-
-  const chromaLabRecord = read(CHROMA_LAB_KEY);
-  const lutCount = Math.max(0, Number(chromaLabRecord?.savedLutsCount) || 0);
-  const expCount = Math.max(0, Number(chromaLabRecord?.exportsCount) || 0);
-  if (lutCount > 0 || expCount > 0) {
-    setText('stat-chroma-lab', `已导出 ${expCount} 张色卡 · ${lutCount} 份 .cube LUT`);
   }
 
   const qrStudioRecord = read(QR_STUDIO_KEY);
@@ -208,7 +187,8 @@ const recordFields = new Map([
   [STAR_CORE_ARENA_KEY, 'matches'], [STAR_CORE_ARENA_BEST_KILLS_KEY, null], [GOLDHAND_KEY, 'bestHand'], [PACK_FORGE_KEY, 'bestRound'], [SPIRE_CORE_KEY, 'bestFloor'],
   [ABYSS_DOME_KEY, 'bestWave'], [ASTRA_BLADE_KEY, 'bestRoom'], [DICE_FORGE_KEY, 'bestFloor'],
   [LUCKY_VAULT_KEY, 'bestCoins'], [ORBIT_METRO_KEY, 'bestPassengers'], [ORBIT_SURVIVOR_KEY, 'bestTime'],
-  ...[TACTICAL_BREACH_KEY, HEXA_ISLE_KEY, TILE_ZEN_KEY, STAR_MATCH_KEY, PLANET_MERGE_KEY, AEGIS_DEFENSE_KEY].map(key => [key, 'bestScore'])
+  ...[...stageCounts.keys(),
+    TACTICAL_BREACH_KEY, HEXA_ISLE_KEY, TILE_ZEN_KEY, STAR_MATCH_KEY, PLANET_MERGE_KEY, AEGIS_DEFENSE_KEY].map(key => [key, 'bestScore'])
 ]);
 
 function checkRecord(key, record) {
@@ -217,6 +197,7 @@ function checkRecord(key, record) {
     return;
   }
   if (key === STAR_CORE_ARENA_KEY && record?.v !== 1) throw new Error('无法识别生涯档案版本。');
+  if (stageCounts.has(key) && !validCampaign(key, record)) throw new Error('关卡战绩无效，请检查分数和星级。');
   if (!recordFields.has(key) || !Number.isFinite(record?.[recordFields.get(key)])) {
     throw new Error('无法识别战绩，请检查文件及版本。');
   }

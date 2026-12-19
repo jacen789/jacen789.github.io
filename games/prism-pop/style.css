@@ -1,0 +1,12 @@
+:root {--accent:#ff98b6}
+body {background:radial-gradient(ellipse at 10% 20%,#5d283e,transparent 70%),#191423}
+#board {display:grid;grid-template-columns:repeat(8,1fr);grid-template-rows:repeat(8,1fr);gap:1%;background:#100c1e80;padding:2%;border:1px solid #ffffff26;container-type:inline-size}
+#board button {border:0;background:radial-gradient(ellipse at 35% 12%,#ffffff9c,transparent 40%),var(--fruit);border-radius:32%;box-shadow:inset 0 -1cqw #0002,inset 0 1px #fff9;color:#251730b5;font-size:4.6cqw;line-height:1;font-weight:900;transition:transform .12s}
+#board button:disabled {visibility:hidden}
+[data-type="1"] {--fruit:#ff7596}
+[data-type="2"] {--fruit:#5cdac7}
+[data-type="3"] {--fruit:#ffc354}
+[data-type="4"] {--fruit:#72bffb}
+[data-type="5"] {--fruit:#d298fa}
+#board button.selected {transform:scale(.84);outline:.7cqw solid white;outline-offset:.35cqw}
+#board button.splash {outline:.6cqw dashed #fff}

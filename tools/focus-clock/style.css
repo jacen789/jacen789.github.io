@@ -1,0 +1,19 @@
+:root {--accent:#f0cd72}
+body {background:radial-gradient(ellipse at 30% 0%,#2f5345,transparent 70%),#081b1a;--panel:#102925f5}
+#dial {--progress:360deg;margin:6px auto;width:min(92%,288px);aspect-ratio:1;border-radius:100%;padding:8px;background:conic-gradient(var(--accent) var(--progress),#ffffff10 0)}
+#dial div {height:100%;border-radius:100%;background:linear-gradient(#153e35bb,#0b2421ef),url(cover.svg) center/cover;display:grid;align-content:center;text-align:center}
+#clock {font:600 clamp(34px,11vw,64px)/1.35 system-ui;font-variant-numeric:tabular-nums;color:white}
+#label,#cycle {color:#d5ebdc;font-size:14px}
+#add #title {flex:1;min-width:100px}
+#add label {width:72px;flex:none}
+#add {align-items:end}
+#tasks .row button:first-of-type {flex:1;text-align:left;overflow-wrap:anywhere}
+#tasks input {flex:none;width:20px;height:20px}
+#tasks input:checked+button {text-decoration:line-through;opacity:.6}
+#week {display:flex;text-align:center;align-items:end;justify-content:space-around;padding:10px 0}
+#week i {display:block;width:16px;margin:5px auto;border-radius:6px;background:#76bc99}
+#week div:last-child i {background:var(--accent)}
+#week small {font-size:11px}
+#settings {margin-top:10px}
+#settings .row label {flex:1}
+summary {cursor:pointer;font-size:14px}

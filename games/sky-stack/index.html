@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101920">
+  <title>云端筑楼 · SKY STACK</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg">
+  <link rel="stylesheet" href="../../shared/studio.css">
+  <link rel="stylesheet" href="./style.css">
+  <script defer data-mobile="sky-stack" src="../../shared/mobile.js?v=3"></script>
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <main class="game">
+    <header>
+      <a class="back" href="../../index.html" aria-label="返回作品库">←</a>
+      <div><small>SKY STACK</small><h1>云端筑楼</h1></div>
+      <button id="sound" aria-pressed="true">声开</button>
+      <button id="help">说明</button>
+    </header>
+    <div id="board" aria-label="节奏叠楼"></div>
+    <section>
+      <div class="row">
+        <select id="mode" aria-label="模式"><option value="0">天际工程</option><option value="1">无限攀升</option><option value="2">疾风挑战</option></select>
+        <select id="level" aria-label="关卡"></select>
+      </div>
+      <div id="score"></div>
+      <p role="status" id="status"></p>
+      <div class="row"><button id="slow">缓时</button><button id="brace">扩建</button><button id="pause">暂停</button><button id="restart">重开</button></div>
+      <button hidden class="primary" id="next">下一关 →</button>
+    </section>
+    <p id="notice" role="alert"></p>
+  </main>
+  <dialog id="guide">
+    <h2>云端筑楼 · 节奏叠楼</h2>
+    <p>点击画面或按空格落下楼层。错开的部分会掉落，完全错开则本局结束。连续三次完美落点会恢复部分楼宽。</p>
+    <p>工程要求达到指定高度。积攒电能可让本层减速或扩宽塔顶。每 5 层选择一项升级，风力会改变横移速度。第五关起，故意错开接住悬浮补给可获得 4 电能。完工时楼宽至少 20%、完美落点至少三分之一各加一星。</p>
+    <form method="dialog"><button class="primary">知道了</button></form>
+  </dialog>
+</body>
+</html>

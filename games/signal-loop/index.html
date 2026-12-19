@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101920">
+  <title>极光回路 · SIGNAL LOOP</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg">
+  <link rel="stylesheet" href="../../shared/studio.css">
+  <link rel="stylesheet" href="./style.css">
+  <script defer data-mobile="signal-loop" src="../../shared/mobile.js?v=3"></script>
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <main class="game">
+    <header>
+      <a class="back" href="../../index.html" aria-label="返回作品库">←</a>
+      <div><small>SIGNAL LOOP</small><h1>极光回路</h1></div>
+      <button id="sound" aria-pressed="true">声开</button>
+      <button id="help">说明</button>
+    </header>
+    <div id="board" aria-label="旋转解谜"></div>
+    <section>
+      <div class="row">
+        <select id="mode" aria-label="模式"><option value="0">线路远征</option><option value="1">自由 4×4</option><option value="2">自由 5×5</option><option value="3">自由 6×6</option><option value="4">每日挑战</option></select>
+        <select id="level" aria-label="关卡"></select>
+      </div>
+      <div id="score"></div>
+      <p role="status" id="status"></p>
+      <div class="row"><button id="undo">撤回</button><button id="hint">校准</button><button id="restart">重试</button><button id="fresh">换图</button></div>
+      <button hidden class="primary" id="next">下一关 →</button>
+    </section>
+    <p id="notice" role="alert"></p>
+  </main>
+  <dialog id="guide">
+    <h2>极光回路 · 旋转解谜</h2>
+    <p>每次点击顺时针旋转 90°。与中心相连的线路会发光，点亮所有格子即可通关。校准会转动一格线路，齿轮还会带动右邻。</p>
+    <p>远征共 24 关。方框内的线路已固定，标有 ↻ 的齿轮会同时转动右邻。校准会顺时针调整一个偏离原图的格子。达到目标步数获三星，每次校准减一星。</p>
+    <form method="dialog"><button class="primary">知道了</button></form>
+  </dialog>
+</body>
+</html>

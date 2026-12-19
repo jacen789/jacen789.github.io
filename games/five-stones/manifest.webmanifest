@@ -1,0 +1,17 @@
+{
+  "name": "松风五子 · FIVE STONES",
+  "short_name": "松风五子",
+  "description": "抢先连成五子。可切换两档电脑棋力，或与身边的朋友轮流落子。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "background_color": "#101920",
+  "theme_color": "#101920",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}

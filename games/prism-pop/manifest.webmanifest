@@ -1,0 +1,23 @@
+{
+  "name": "果冻派对 · PRISM POP",
+  "short_name": "果冻派对",
+  "description": "点选相邻同色果冻，再点一次消除。让大块聚在一起，争取清空整盘。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "background_color": "#101920",
+  "theme_color": "#101920",
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "每日挑战",
+      "url": "./?mode=daily"
+    }
+  ]
+}

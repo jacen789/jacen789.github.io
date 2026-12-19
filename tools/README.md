@@ -5,8 +5,8 @@
 | 任务 | 模块 |
 | --- | --- |
 | 相机取景、调色和导出 | [相机开发指南](camera-pwa/README.md) |
-| 色彩计算、生成 LUT | [色彩空间](chroma-lab/js/color-science.js)、[LUT](chroma-lab/js/lut.js) |
-| 密码与本地加密 | [加密模块](pass-vault/js/crypto.js) |
+| 按份分摊和结算 | [同行分账](split-bill/js/engine.js) |
+| 计时与周统计 | [森林专注](focus-clock/js/engine.js) |
 | PDF 排版与写入 | [预览](pdf-forge/js/render.js)、[写入](pdf-forge/js/pdf-writer.js) |
 | 图片处理与批量打包 | [处理器](pixel-lab/js/processor.js)、[压缩包](pixel-lab/js/zip.js) |
 | 二维码生成 | [编码](qr-studio/js/qr-encode.js)、[绘制](qr-studio/js/render.js) |

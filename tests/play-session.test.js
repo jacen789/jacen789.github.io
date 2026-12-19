@@ -109,6 +109,7 @@ test('one backup covers every game including arena achievements and mastery', ()
   const fields = {
     goldhand_records: 'bestHand', pack_forge: 'bestRound', spire_core: 'bestFloor',
     abyss_dome: 'bestWave', astra_blade: 'bestRoom', dice_forge: 'bestFloor',
+    five_stones: 'bestScore', signal_loop: 'bestScore', sky_stack: 'bestScore', prism_pop: 'bestScore',
     lucky_vault: 'bestCoins', orbit_metro: 'bestPassengers', orbit_survivor: 'bestTime',
     tactical_breach: 'bestScore', hexa_isle: 'bestScore', tile_zen: 'bestScore',
     star_match: 'bestScore', planet_merge: 'bestScore', aegis_defense: 'bestScore'
@@ -130,4 +131,15 @@ test('reject unsupported career data before writing any records', () => {
   assert.throws(() => restoreRecords(file, target), /版本/);
   assert.equal(target.getItem('tile_zen_v1'), null);
   assert.equal(target.getItem(CAREER_STORAGE_KEY), null);
+});
+
+test('campaign restores reject invalid stars before writing any records', () => {
+  for (const stars of [{ 1: 4 }, { 25: 1 }, [3], 'invalid']) {
+    const target = memory();
+    const records = { tile_zen_v1: { bestScore: 1 }, signal_loop_v1: { bestScore: 120, stars } };
+    const file = JSON.stringify({ format: 'jacen789-game-records', version: 1, records });
+    assert.throws(() => restoreRecords(file, target), /星级/);
+    assert.equal(target.getItem('tile_zen_v1'), null);
+    assert.equal(target.getItem('signal_loop_v1'), null);
+  }
 });

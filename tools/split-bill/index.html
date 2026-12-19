@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101920">
+  <title>同行分账 · SPLIT BILL</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg">
+  <link rel="stylesheet" href="../../shared/studio.css">
+  <link rel="stylesheet" href="./style.css">
+  <script defer data-mobile="split-bill" src="../../shared/mobile.js?v=3"></script>
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <main class="tool">
+    <header>
+      <a class="back" href="../../index.html" aria-label="返回作品库">←</a>
+      <div><small>SPLIT BILL</small><h1>同行分账</h1></div>
+      <button id="help">说明</button>
+    </header>
+    <div class="workspace">
+      <div class="column">
+        <section class="panel column">
+          <div class="row"><h2>01　同行人</h2><button id="sample">载入示例</button></div>
+          <form id="add" class="row">
+            <input id="name" maxlength="18" placeholder="昵称" aria-label="同行人昵称" required>
+            <button>添加</button>
+          </form>
+          <div id="members" class="controls"></div>
+          <p>点昵称移除未使用的成员。账本仅在本页保留，离开前请导出。</p>
+        </section>
+        <form class="panel column" id="entry">
+          <h2 id="editor">02　记一笔</h2>
+          <div class="row">
+            <label>项目<input id="item" placeholder="例如 车票" maxlength="40" required></label>
+            <label>金额（元）<input id="amount" inputmode="decimal" placeholder="0.00" required></label>
+          </div>
+          <div class="row">
+            <label>谁垫付<select id="payer" required></select></label>
+            <label>分摊方式<select id="method"><option value="even">均分</option><option value="weighted">按份数</option></select></label>
+          </div>
+          <div id="shares" class="column"></div>
+          <small>取消勾选即可排除成员，按份数时每人可填 1 至 100 份。</small>
+          <div class="row"><button class="primary" id="save">记入账本</button><button type="button" id="cancel" hidden>取消编辑</button></div>
+        </form>
+      </div>
+      <div class="column">
+        <section class="panel column">
+          <small>合计支出 · 人民币</small>
+          <strong id="total"></strong>
+          <div id="balances"></div>
+          <h2>结算建议</h2>
+          <div id="plan" class="column"></div>
+          <div class="row"><button id="copy">复制明细</button><button id="export">导出账本</button></div>
+          <textarea hidden id="summary" readonly aria-label="结算明细"></textarea>
+          <p role="status" id="status"></p>
+        </section>
+        <section class="panel column">
+          <h2>流水明细</h2>
+          <div id="log" class="column"></div>
+          <div class="row"><button id="import">导入账本</button><button id="clear">清空</button></div>
+          <input type="file" id="file" accept=".json" hidden>
+        </section>
+      </div>
+    </div>
+    <p id="notice" role="alert"></p>
+  </main>
+  <dialog id="guide">
+    <h2>同行分账 · 多人分账</h2>
+    <p>先添加同行人，再录入每笔垫付。可均分或按份数分摊，余分优先分给小数余数较大者，同余数按名单顺序。账单只保留在当前页面，离开前请复制清单。</p>
+    <p>可按份数分配垫付，或记录已完成的转账。导出账本可在本机重新导入。</p>
+    <form method="dialog"><button class="primary">知道了</button></form>
+  </dialog>
+</body>
+</html>

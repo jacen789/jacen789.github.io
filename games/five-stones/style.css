@@ -1,0 +1,16 @@
+:root {--accent:#f6c477}
+body {background:radial-gradient(ellipse at 12% 15%,#374638,transparent 65%),#101c1b}
+#board {display:grid;grid-template-columns:repeat(13,1fr);padding:1.8%;background:repeating-linear-gradient(4deg,#b9793311 0 1px,transparent 2px 7px),linear-gradient(120deg,#efcc92,#c88b4c);box-shadow:inset 0 -6px #93572e,0 18px 50px #0005}
+#board button {display:grid;place-items:center;position:relative;background:linear-gradient(#78512c 0 0) center/100% 1px no-repeat,linear-gradient(#78512c 0 0) center/1px 100% no-repeat;border:0;border-radius:0}
+#board button::before {content:'';width:89%;aspect-ratio:1;border-radius:50%}
+[data-stone="1"]::before {background:radial-gradient(circle at 30% 20%,#62645d,#191a19 54%,#050504)}
+[data-stone="2"]::before {background:radial-gradient(circle at 30% 20%,white,#f6f2ec 50%,#a99c84)}
+#board button:not([data-stone="0"])::before {box-shadow:1px 2px 3px #2d1b0b88}
+.last::after {content:'';position:absolute;width:22%;aspect-ratio:1;border-radius:100%;background:#f34d37}
+.win::before {outline:3px solid #db4221}
+.hint::before {outline:3px dashed #174e41;border-radius:15%!important}
+@media(hover:hover){[data-stone="0"]:hover::before{background:#3f23163d}}
+
+#board button[data-stone="0"]:is(:nth-child(43),:nth-child(49),:nth-child(85),:nth-child(121),:nth-child(127))::after {content:'';position:absolute;inset:40%;background:#78512c;border-radius:50%}
+#board button:not([data-stone="0"])::before {animation:place .13s ease-out}
+@keyframes place {from {transform:scale(1.2);opacity:.5}}

@@ -9,14 +9,14 @@
   "theme_color": "#0b0d10",
   "shortcuts": [
     { "name": "千番金筹", "url": "./games/goldhand/" },
-    { "name": "金库轮盘", "url": "./games/lucky-vault/" },
-    { "name": "星轨地铁", "url": "./games/orbit-metro/" },
-    { "name": "断轨战棋", "url": "./games/tactical-breach/" },
+    { "name": "果冻派对", "url": "./games/prism-pop/" },
+    { "name": "极光回路", "url": "./games/signal-loop/" },
+    { "name": "松风五子", "url": "./games/five-stones/" },
     { "name": "星牌连消", "url": "./games/tile-zen/" },
     { "name": "快印 PDF", "url": "./tools/pdf-forge/" },
     { "name": "全能文本台", "url": "./tools/text-forge/" },
     { "name": "全能换算器", "url": "./tools/unit-calc/" },
-    { "name": "安全密箱", "url": "./tools/pass-vault/" },
+    { "name": "森林专注", "url": "./tools/focus-clock/" },
     { "name": "星码工坊", "url": "./tools/qr-studio/" }
   ],
   "icons": [

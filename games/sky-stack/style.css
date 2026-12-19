@@ -1,0 +1,18 @@
+:root {--accent:#ffb583}
+body {background:radial-gradient(ellipse at 50% 0%,#403955,transparent 75%),#141625}
+#board {background:linear-gradient(#40558a,#ff907d 63%,#ffc775);overflow:hidden;cursor:pointer;isolation:isolate}
+#board::before {content:'';position:absolute;top:12%;right:14%;width:22%;aspect-ratio:1;border-radius:50%;background:#fff3bc;box-shadow:0 0 60px #ffebabb0}
+#board::after {content:'';position:absolute;inset:0;z-index:-1;background:radial-gradient(#fff 1px,transparent 1px) 0 0/51px 67px,#0e1944;opacity:var(--night)}
+.skyline {position:absolute;bottom:0;width:100%;height:31%;display:flex;align-items:end}
+.skyline i {width:5%;background:repeating-linear-gradient(90deg,#222d50 0 5px,transparent 5px 7px),repeating-linear-gradient(#222d50 0 6px,#eeae77 6px 8px);opacity:.84}
+.floor {position:absolute;height:6%;border-radius:3px;background:repeating-linear-gradient(90deg,#39788b 0 6%,#afe7db 6% 11%);border-top:4px solid #e5fff6;border-bottom:4px solid #25465c;box-shadow:inset 0 4px #13294642;pointer-events:none}
+.floor:not(.moving):nth-child(even) {filter:hue-rotate(36deg)}
+.floor.moving {background:#ffcf7a;border-color:#fff3c2;box-shadow:0 0 18px #ffdb8f;z-index:1}
+.falling {animation:fall .75s ease-in forwards}
+@keyframes fall {to{transform:translateY(70vh) rotate(80deg);opacity:0}}
+#board .launch,.upgrades {position:absolute;top:45%;left:50%;transform:translate(-50%,-50%);padding:14px 24px;background:#101c34f5;border-radius:16px;box-shadow:0 10px 40px #0b163955;z-index:3;white-space:nowrap}
+#board .launch {font-size:18px;color:var(--accent)}
+.upgrades {display:grid;gap:8px;top:50%}
+#board .upgrades button {padding:10px;min-height:44px}
+
+.crate {position:absolute;z-index:2;pointer-events:none;display:grid;place-items:center;transform:translateX(-50%);width:6%;height:6%;font-size:14px;background:#60381d;box-shadow:0 0 11px #ffdf7b;border:1px solid #ffeb82;border-radius:25%}

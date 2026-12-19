@@ -207,7 +207,10 @@ test('portal links every published app and advertised daily challenge', () => {
   assert.ok(portalSrc.includes('../../shared/hand-types.js'));
 
   const indexHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
-  const links = new Set([...indexHtml.matchAll(/<a\b[^>]*\bhref=["']([^"']+)["']/gi)].map(m => m[1]));
+  assert.ok(indexHtml.includes('href="./archive.html"'));
+  const archive = fs.readFileSync(path.join(REPO_ROOT, 'archive.html'), 'utf8');
+  assert.ok(archive.includes('href="./index.html"'));
+  const links = new Set([...(indexHtml + archive).matchAll(/<a\b[^>]*\bhref=["']([^"']+)["']/gi)].map(m => m[1]));
   const dirs = appDirectories();
   assert.ok(dirs.length > 0);
   for (const dir of dirs) {
@@ -436,7 +439,17 @@ test('Markdown documents have descriptive filenames, one title and valid local l
 test('published works have distinct routes, a local app entry and a working return path', () => {
   const routes = appDirectories().map(dir => path.relative(REPO_ROOT, dir).split(path.sep).join('/'));
   const portal = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
-  const cards = [...portal.matchAll(/<a\b[^>]*class="card-link"[^>]*href="\.\/([^"]+)\/"/g)];
+  const archive = fs.readFileSync(path.join(REPO_ROOT, 'archive.html'), 'utf8');
+  for (const [oldRoute, newRoute] of [
+    ['games/tactical-breach', 'games/five-stones'], ['games/orbit-metro', 'games/signal-loop'],
+    ['games/aegis-defense', 'games/sky-stack'], ['games/lucky-vault', 'games/prism-pop'],
+    ['tools/chroma-lab', 'tools/split-bill'], ['tools/pass-vault', 'tools/focus-clock']
+  ]) {
+    const link = route => 'class="card-link" href="./' + route + '/"';
+    assert.ok(!portal.includes(link(oldRoute)) && archive.includes(link(oldRoute)), oldRoute);
+    assert.ok(portal.includes(link(newRoute)) && !archive.includes(link(newRoute)), newRoute);
+  }
+  const cards = [...(portal + archive).matchAll(/<a\b[^>]*class="card-link"[^>]*href="\.\/([^"]+)\/"/g)];
   assert.deepEqual(cards.map(match => match[1]).sort(), routes.sort());
   const slugs = routes.map(route => route.split('/')[1]);
   assert.equal(new Set(slugs).size, routes.length, 'mobile layout and portal IDs require unique work names');

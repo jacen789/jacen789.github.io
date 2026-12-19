@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#101920">
+  <title>果冻派对 · PRISM POP</title>
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" href="./icon.svg">
+  <link rel="stylesheet" href="../../shared/studio.css">
+  <link rel="stylesheet" href="./style.css">
+  <script defer data-mobile="prism-pop" src="../../shared/mobile.js?v=3"></script>
+  <script type="module" src="./js/app.js"></script>
+</head>
+<body>
+  <main class="game">
+    <header>
+      <a class="back" href="../../index.html" aria-label="返回作品库">←</a>
+      <div><small>PRISM POP</small><h1>果冻派对</h1></div>
+      <button id="sound" aria-pressed="true">声开</button>
+      <button id="help">说明</button>
+    </header>
+    <div id="board" aria-label="连片消除"></div>
+    <section>
+      <div class="row">
+        <select id="mode" aria-label="模式"><option value="0">甜品地图</option><option value="1">自由清盘</option><option value="2">每日挑战</option></select>
+        <select id="level" aria-label="关卡"></select>
+      </div>
+      <div id="score"></div>
+      <p role="status" id="status"></p>
+      <div class="row"><button id="undo">撤回</button><button id="hint">提示</button><button id="hammer">敲碎</button><button id="restart">重试</button><button id="fresh">换图</button></div>
+      <button hidden class="primary" id="next">下一关 →</button>
+    </section>
+    <p id="notice" role="alert"></p>
+  </main>
+  <dialog id="guide">
+    <h2>果冻派对 · 连片消除</h2>
+    <p>上下左右至少两块同色果冻即可消除，得分为块数的平方。空列向左合并，清盘加 500 分。地图模式限步收集，清盘模式用完锤子且无可消区域时结算。</p>
+    <p>地图限步收集指定图案，越早完成星级越高。一次连消 5 块会在邻格注入闪电，下次消除它会按箭头引爆整行或整列并触发连锁。每局可敲碎两块落单果冻。</p>
+    <form method="dialog"><button class="primary">知道了</button></form>
+  </dialog>
+</body>
+</html>
