@@ -2066,3 +2066,14 @@ dialog.lv-dialog[open]::backdrop {
     padding: 16px 14px;
   }
 }
+
+@media (max-width: 640px) {
+  .lv-toast { top: 8px; width: max-content; }
+  #lv-draft-overlay { padding: 8px; }
+  #lv-draft-overlay .lv-sheet--draft { padding: 12px; gap: 10px; }
+  .lv-draft-grid { gap: 8px; }
+  .lv-draft-card { padding: 9px; gap: 6px; }
+  .lv-draft-svg { width: 40px; height: 40px; }
+  .lv-draft-title-col { flex-direction: row; flex-wrap: wrap; align-items: center; margin-right: 22px; gap: 6px; }
+  .lv-draft-name { font-size: 0.9rem; }
+}

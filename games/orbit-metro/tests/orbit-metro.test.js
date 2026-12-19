@@ -491,3 +491,24 @@ test('static hygiene: zero innerHTML, render/engine decoupling, relative paths, 
   // cover.webp 必须保持完好
   assert.ok(fs.existsSync(path.join(GAME_ROOT, 'cover.webp')));
 });
+
+test('three-stop starter route serves the initial passengers without extra trains or tunnels', () => {
+  for (const map of MAPS) {
+    const game = new OrbitMetroGame();
+    game.start({ mapId: map.id, seed: 'starter' });
+    assert.equal(game.buildStarterLine(), true);
+    assert.equal(game.buildStarterLine(), false);
+    assert.equal(new Set(game.lines[0].stationIds).size, 3);
+    assert.equal(game.lines[0].trains.length, 1);
+    assert.ok(game.availableTunnels >= 0);
+    stepGame(game, 18);
+    assert.ok(game.score > 0);
+  }
+});
+
+test('daily runs keep manual routing even with the starter option available', () => {
+  const game = new OrbitMetroGame();
+  game.start({ mode: 'daily' });
+  assert.equal(game.buildStarterLine(), false);
+  assert.equal(game.totalConnectionsEver, 0);
+});

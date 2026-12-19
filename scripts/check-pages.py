@@ -108,14 +108,57 @@ def check_tool(page, name):
         page.locator('#btn-regenerate').tap()
         after = page.locator('#generated-output').text_content()
         assert after and after != before
+        page.locator('#tab-redact').tap()
+        page.locator('#redact-terms').fill('小林\nA+B')
+        page.locator('#redact-input').fill('小林 13812345678 A+B')
+        assert page.locator('#redact-output').input_value() == '*** 138****5678 ***'
+        page.locator('#btn-redact-clear').tap()
+        assert not page.locator('#redact-terms').input_value()
+        assert not page.locator('#redact-output').input_value()
     elif name == 'chroma-lab':
         page.locator('.mobile-pages button').nth(1).tap()
         page.locator('#palette-grid > *').first.wait_for()
+        page.locator('.mobile-pages button').last.tap()
+        page.locator('#tab-a11y').tap()
+        page.locator('#contrast-bg').fill('#fff')
+        page.locator('#contrast-text').fill('#aaa')
+        page.locator('#contrast-fix').tap()
+        assert 'AA 达标' in page.locator('#contrast-status').inner_text()
+        page.locator('#contrast-text').fill('invalid')
+        assert page.locator('#contrast-copy').is_disabled()
     elif name == 'text-forge':
         page.locator('#btn-diff-sample-contract').tap()
         page.locator('#panel-diff .mobile-pages button').last.tap()
         page.locator('#diff-output > *').first.wait_for()
     assert not page.evaluate('!!document.fullscreenElement'), name
+
+
+def check_game_opening(page, name):
+    if name == 'orbit-metro':
+        page.locator('#om-starter-btn').tap()
+        assert '3站·1车' in page.locator('#om-lines-dock').inner_text()
+    elif name == 'aegis-defense':
+        page.locator('#ad-starter-btn').tap()
+        assert page.locator('#ad-credits').inner_text() == '$30'
+        page.locator('#ad-wave-btn').tap()
+        assert '1/20' in page.locator('#ad-wave-label').inner_text()
+    elif name == 'lucky-vault':
+        page.locator('#lv-start-btn').tap()
+        page.locator('#lv-spin-btn').tap()
+        cards = page.locator('#lv-draft-grid button')
+        cards.first.wait_for()
+        assert cards.count() == 3 and all('每转' in text for text in cards.all_inner_texts())
+        cards.first.tap()
+        page.locator('#lv-draft-overlay').wait_for(state='hidden')
+    elif name == 'tactical-breach':
+        hint = page.locator('#tb-hint-btn')
+        hint.tap()
+        if '采纳移动' in hint.inner_text():
+            hint.tap()
+        assert '确认开火' in hint.inner_text()
+        assert '3/3' in page.locator('#tb-ready-count').text_content()
+        hint.tap()
+        assert '2/3' in page.locator('#tb-ready-count').text_content()
 
 
 def check(browser, base, mobile):
@@ -140,8 +183,12 @@ def check(browser, base, mobile):
         if mobile:
             page.set_viewport_size(dict(width=360, height=640))
         game = '/games/' in url
-        if mobile and not game:
-            check_tool(page, url.rstrip('/').split('/')[-1])
+        if mobile:
+            name = url.rstrip('/').split('/')[-1]
+            if game:
+                check_game_opening(page, name)
+            else:
+                check_tool(page, name)
         if mobile and url.endswith('/orbit-survivor/'):
             page.locator('#sv-start-btn').tap()
         else:

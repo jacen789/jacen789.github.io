@@ -535,6 +535,7 @@ export function redactSensitiveText(text, options = {}) {
     bankCard: 0,
     email: 0,
     ipv4: 0,
+    custom: 0,
     total: 0,
   };
 
@@ -575,11 +576,31 @@ export function redactSensitiveText(text, options = {}) {
     }
   }
 
+  // Match literal terms against the original, including overlapping occurrences.
+  const terms = new Set(String(options.terms ?? '').split(/\r?\n/).map(term => term.trim()).filter(Boolean));
+  for (const term of terms) {
+    for (let start = input.indexOf(term); start !== -1; start = input.indexOf(term, start + 1)) {
+      accepted.push({ start, end: start + term.length, category: 'custom', replacement: '***' });
+    }
+  }
   accepted.sort((a, b) => a.start - b.start);
+
+  // Mask the whole union when a custom term overlaps a detector, including kept ends.
+  const spans = [];
+  for (const item of accepted) {
+    const last = spans.at(-1);
+    if (last && item.start < last.end) {
+      last.end = Math.max(last.end, item.end);
+      last.category = 'custom';
+      last.replacement = '***';
+    } else {
+      spans.push(item);
+    }
+  }
 
   let cursor = 0;
   const parts = [];
-  for (const item of accepted) {
+  for (const item of spans) {
     parts.push(input.slice(cursor, item.start));
     parts.push(item.replacement);
     cursor = item.end;
@@ -591,7 +612,7 @@ export function redactSensitiveText(text, options = {}) {
   return {
     redactedText: parts.join(''),
     counts,
-    matches: accepted.map(({ start, end, category, replacement }) => ({
+    matches: spans.map(({ start, end, category, replacement }) => ({
       start,
       end,
       category,

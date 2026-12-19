@@ -474,3 +474,13 @@ test('pass-vault assets satisfy zero innerHTML="", SW precache, and Modern Web G
   assert.equal(manifest.scope, './');
   assert.equal(manifest.icons[0].src, './icons/icon.svg');
 });
+
+test('custom privacy terms are literal and mask entire overlapping spans, including preserved ends', () => {
+  const result = redactSensitiveText('小林 A+B 小林 13812345678 ababa', {
+    terms: '小林\r\nA+B\n小林\n138\naba\n',
+  });
+  assert.equal(result.redactedText, '*** *** *** *** ***');
+  assert.equal(result.counts.custom, 5);
+  assert.equal(result.counts.total, 5);
+  assert.equal(redactSensitiveText('小林 A+B').redactedText, '小林 A+B');
+});

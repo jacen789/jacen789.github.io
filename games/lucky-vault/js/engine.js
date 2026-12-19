@@ -178,6 +178,20 @@ export class LuckyVaultGame {
     return getRentTargetForCycle(this.rentIndex);
   }
 
+  getDraftForecast() {
+    const gap = Math.max(0, this.getRentTarget() - this.coins);
+    const total = this.deck.reduce((sum, item) => sum + this.getEffectiveBaseValue(item), 0);
+    // Every symbol is equally likely to occupy one of the 20 slots. Exclude synergies.
+    const average = (sum, size) => size > GRID_SIZE ? sum * GRID_SIZE / size : sum;
+    const current = average(total, this.deck.length);
+    const choices = this.draftChoices.map(id => {
+      const base = this.getEffectiveBaseValue({ id });
+      const change = average(total + base, this.deck.length + 1) - current;
+      return { base, change, matches: this.getDeckSynergyMatches(id) };
+    });
+    return { gap, current, needed: this.spinsLeft ? Math.ceil(gap / this.spinsLeft) : null, choices };
+  }
+
   getRerollCost() {
     if (this.hasRelic('free_reroll_gear') && this.rerollsUsedThisDraft === 0) {
       return 0;

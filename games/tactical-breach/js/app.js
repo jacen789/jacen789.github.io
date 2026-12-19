@@ -532,6 +532,7 @@ function boot() {
 
       btn.append(keyBadge, info, status);
       btn.addEventListener('click', () => {
+        activeHint = null;
         selectedMechId = m.id;
         aimMode = Boolean(m.moved && !m.acted);
         armedTarget = null;
@@ -564,6 +565,7 @@ function boot() {
         sBtn.type = 'button';
         sBtn.disabled = selMech.acted || selMech.disabled || state.phase !== 'player';
         sBtn.addEventListener('click', () => {
+          activeHint = null;
           game.setMechSkill(selMech.id, sId);
           aimMode = true;
           armedTarget = null;
@@ -580,6 +582,8 @@ function boot() {
       state.phase !== 'player' || !selMech || !selMech.moved || selMech.acted || selMech.disabled;
     dom.resetTurnBtn.disabled = state.phase !== 'player' || state.resetCharges <= 0;
     dom.resetLabel.textContent = `↺ 回溯回合 (${state.resetCharges})`;
+    dom.hintBtn.querySelector('span').textContent = !activeHint ? '✦ 战术推荐'
+      : armedTarget ? '确认开火' : '采纳移动';
     dom.hintBtn.disabled = state.phase !== 'player' || readyCount === 0;
     dom.endTurnBtn.disabled = state.phase !== 'player';
     dom.endTurnBtn.classList.toggle('is-pulse', state.phase === 'player' && readyCount === 0);
@@ -671,6 +675,29 @@ function boot() {
 
   function handleHint() {
     if (game.phase !== 'player') return;
+    if (activeHint) {
+      const { mechId, moveTo, target, preview } = activeHint;
+      const mech = game.getMech(mechId);
+      if (armedTarget && target) {
+        handleExecuteAttack(mech, target.r, target.c);
+        return;
+      }
+      const moved = game.moveMech(mechId, moveTo.r, moveTo.c);
+      if (moved.ok) {
+        processEvents(game.consumeEvents());
+        aimMode = Boolean(target);
+        armedTarget = target;
+        if (target) {
+          setBanner('瞄准就绪', preview.summary + ' · 确认开火或撤销移动', 'hint');
+        } else {
+          activeHint = null;
+          setBanner('阻断增援', '保持站位至回合结束即可压制虫巢。', 'good');
+        }
+        syncUi();
+        return;
+      }
+      activeHint = null;
+    }
     const hint = game.findBestTacticalAction();
     if (!hint.found) {
       setBanner('战术推演', '当前暂无更优打击，可直接点击「结束回合 (E)」推进战局。', 'idle');
@@ -682,13 +709,10 @@ function boot() {
     selectedMechId = hint.mechId;
     game.setMechSkill(hint.mechId, hint.skillId);
     const mech = getSelectedMech();
-    if (mech && mech.r === hint.moveTo.r && mech.c === hint.moveTo.c && hint.target) {
-      aimMode = true;
-      armedTarget = { r: hint.target.r, c: hint.target.c };
-    } else {
-      aimMode = false;
-      armedTarget = null;
-    }
+    const inPosition = mech.r === hint.moveTo.r && mech.c === hint.moveTo.c;
+    armedTarget = inPosition ? hint.target : null;
+    aimMode = Boolean(armedTarget);
+    if (inPosition && !hint.target) activeHint = null;
     audio.playHint();
     setBanner('战术推荐', hint.reason, 'hint');
     syncUi();
@@ -721,7 +745,8 @@ function boot() {
   canvas.addEventListener('contextmenu', (event) => {
     event.preventDefault();
     if (game.phase !== 'player') return;
-    if (aimMode) {
+    if (aimMode || activeHint) {
+      activeHint = null;
       aimMode = false;
       armedTarget = null;
       syncUi();
@@ -751,6 +776,7 @@ function boot() {
 
     // 1) Clicking an allied mech selects it (unless we are deliberately aiming at an empty/ally tile with mortar/etc.)
     if (occ && occ.kind === 'mech' && (!aimMode || occ.unit.id === selectedMechId)) {
+      activeHint = null;
       selectedMechId = occ.unit.id;
       aimMode = Boolean(occ.unit.moved && !occ.unit.acted);
       armedTarget = null;
@@ -772,6 +798,7 @@ function boot() {
         if (armedTarget && armedTarget.r === tile.r && armedTarget.c === tile.c) {
           handleExecuteAttack(mech, tile.r, tile.c);
         } else {
+          activeHint = null;
           aimMode = true;
           armedTarget = { r: tile.r, c: tile.c };
           const p = game.previewAttack(mech.id, mech.selectedSkill, tile.r, tile.c);
@@ -788,22 +815,25 @@ function boot() {
     // 3) Movement onto a reachable tile
     const reachable = game.getReachableTiles(mech.id);
     if (!aimMode && reachable.some((t) => t.r === tile.r && t.c === tile.c)) {
+      if (activeHint && activeHint.moveTo.r === tile.r && activeHint.moveTo.c === tile.c) {
+        handleHint();
+        return;
+      }
       const moved = game.moveMech(mech.id, tile.r, tile.c);
       if (moved.ok && !moved.unchanged) {
+        activeHint = null;
         processEvents(game.consumeEvents());
         aimMode = true;
         armedTarget = null;
-        if (activeHint && activeHint.mechId === mech.id && activeHint.moveTo.r === tile.r && activeHint.moveTo.c === tile.c && activeHint.target) {
-          armedTarget = { r: activeHint.target.r, c: activeHint.target.c };
-        }
         setBanner('机动就位', `${mech.name} 机动完成，已切换瞄准状态（按 U 可随时撤销移动）。`, 'idle');
         syncUi();
       }
       return;
     }
 
-    // Clicking elsewhere while aiming exits aim mode
-    if (aimMode) {
+    // Clicking elsewhere cancels the pending action.
+    if (aimMode || activeHint) {
+      activeHint = null;
       aimMode = false;
       armedTarget = null;
       syncUi();
@@ -826,6 +856,7 @@ function boot() {
   });
 
   dom.stanceMove.addEventListener('click', () => {
+    activeHint = null;
     aimMode = false;
     armedTarget = null;
     audio.playSelect();
@@ -833,6 +864,7 @@ function boot() {
   });
 
   dom.stanceAim.addEventListener('click', () => {
+    activeHint = null;
     aimMode = true;
     armedTarget = null;
     audio.playSelect();
@@ -840,6 +872,7 @@ function boot() {
   });
 
   dom.undoMoveBtn.addEventListener('click', () => {
+    activeHint = null;
     const mech = getSelectedMech();
     if (!mech) return;
     const res = game.undoMove(mech.id);
@@ -885,6 +918,7 @@ function boot() {
       const idx = Number(key) - 1;
       const targetMech = game.mechs[idx];
       if (targetMech) {
+        activeHint = null;
         selectedMechId = targetMech.id;
         aimMode = Boolean(targetMech.moved && !targetMech.acted);
         armedTarget = null;
@@ -895,6 +929,7 @@ function boot() {
       event.preventDefault();
       const mech = getSelectedMech();
       if (!mech || mech.acted || mech.disabled) return;
+      activeHint = null;
       const skills = MECH_SPECS[mech.id].skills;
       if (aimMode && skills.length > 1) {
         const nextIdx = (skills.indexOf(mech.selectedSkill) + 1) % skills.length;
@@ -912,7 +947,7 @@ function boot() {
         dom.undoMoveBtn.click();
       }
     } else if (key === 'h') {
-      handleHint();
+      if (!event.repeat) handleHint();
     } else if (key === 'z') {
       dom.resetTurnBtn.click();
     } else if (key === 'e') {

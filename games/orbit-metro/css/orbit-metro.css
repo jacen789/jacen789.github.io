@@ -395,6 +395,7 @@ a:focus-visible {
   inset-block-start: 14px;
   inset-inline-start: 50%;
   transform: translateX(-50%);
+  inline-size: max-content;
   max-inline-size: min(680px, calc(100% - 24px));
   display: flex;
   align-items: center;
@@ -418,6 +419,7 @@ a:focus-visible {
 }
 
 .om-toast-text {
+  flex: 1 1 180px;
   font-size: 0.86rem;
   font-weight: 600;
   color: var(--text-primary);
@@ -823,8 +825,8 @@ a:focus-visible {
 }
 
 .om-menu-actions {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   align-items: center;
   gap: 10px;
 }
@@ -1294,8 +1296,6 @@ a:focus-visible {
   }
 
   .om-menu-actions {
-    flex-direction: row;
-    flex-wrap: nowrap;
     gap: 8px;
   }
 
@@ -1312,3 +1312,6 @@ a:focus-visible {
     padding: 6px 11px;
   }
 }
+
+#om-start-btn,
+#om-resume-btn { grid-column: 1 / -1; }

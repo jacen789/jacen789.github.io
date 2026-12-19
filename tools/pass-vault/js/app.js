@@ -196,6 +196,7 @@ function initPassVault() {
   const cntEmail = document.getElementById('cnt-email');
   const cntIpv4 = document.getElementById('cnt-ipv4');
   const redactModeBtns = [...document.querySelectorAll('.seg-btn[data-redact-mode]')];
+  const redactTerms = document.getElementById('redact-terms');
   const redactInput = document.getElementById('redact-input');
   const redactOutput = document.getElementById('redact-output');
   const redactSrcLen = document.getElementById('redact-src-len');
@@ -680,6 +681,7 @@ function initPassVault() {
     redactSrcLen.textContent = `${src.length} 字符`;
 
     const result = redactSensitiveText(src, {
+      terms: redactTerms.value,
       mode: prefs.redactMode,
       phone: redPhone.checked,
       idCard: redIdCard.checked,
@@ -688,6 +690,7 @@ function initPassVault() {
       ipv4: redIpv4.checked,
     });
 
+    document.getElementById('redact-term-count').textContent = `遮盖 ${result.counts.custom} 处`;
     redactOutput.value = result.redactedText;
     cntPhone.textContent = String(result.counts.phone);
     cntIdCard.textContent = String(result.counts.idCard);
@@ -710,6 +713,7 @@ function initPassVault() {
     });
   });
 
+  redactTerms.addEventListener('input', runRedaction);
   redactInput.addEventListener('input', runRedaction);
 
   btnRedactSample.addEventListener('click', () => {
@@ -719,6 +723,7 @@ function initPassVault() {
   });
 
   btnRedactClear.addEventListener('click', () => {
+    redactTerms.value = '';
     redactInput.value = '';
     runRedaction();
     redactInput.focus();

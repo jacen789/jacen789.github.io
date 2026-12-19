@@ -228,6 +228,21 @@ export function contrastRatio(colorA, colorB) {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
+// Keep the background fixed and try both lighter and darker tints, in 1% steps.
+export function suggestReadableText(foreground, background) {
+  const text = hexToRgb(foreground);
+  const surface = hexToRgb(background);
+  if (!text || !surface) return null;
+  for (let step = 0; step <= 100; step++) {
+    for (const end of [0, 255]) {
+      const mix = channel => Math.round(channel + (end - channel) * step / 100);
+      const color = rgbToHex(mix(text.r), mix(text.g), mix(text.b));
+      if (contrastRatio(color, surface) >= 4.5) return color;
+    }
+  }
+  return null;
+}
+
 export function classifyContrast(ratio) {
   if (ratio >= 7.0) {
     return { grade: 'AAA', passAAA: true, passAA: true, passLargeAA: true, label: 'AAA 极佳', symbol: '✓✓' };

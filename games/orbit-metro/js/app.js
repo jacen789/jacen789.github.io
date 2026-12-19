@@ -596,7 +596,7 @@ function initBrowserApp() {
 
     // 今日挑战按钮文案
     const dailyMap = getMapById(getDailyMapId());
-    dom.dailyBtnLabel.textContent = `每日星轨挑战 · ${dailyMap.name}`;
+    dom.dailyBtnLabel.textContent = `每日 · ${dailyMap.name}`;
 
     // 三城市地图卡
     const frag = document.createDocumentFragment();
@@ -951,6 +951,16 @@ function initBrowserApp() {
     dom.menuOverlay.hidden = false;
   });
 
+  document.getElementById('om-starter-btn').addEventListener('click', () => {
+    startNewRun({ mapId: selectedMapId });
+    if (game.buildStarterLine()) {
+      showToast('已通车 · 点线路端点再点新站即可延长', { duration: 6000 });
+    } else {
+      game.setPaused(true);
+      showToast('隧道不足，已暂停。请手动连接两站后继续。');
+    }
+    syncHud();
+  });
   dom.startBtn.addEventListener('click', () => startNewRun({ mapId: selectedMapId, mode: 'classic' }));
   dom.dailyBtn.addEventListener('click', () => startNewRun({ mode: 'daily' }));
   dom.resumeBtn.addEventListener('click', () => {

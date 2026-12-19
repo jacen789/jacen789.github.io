@@ -1177,11 +1177,15 @@ class LuckyVaultApp {
     this.dom.draftEyebrow.textContent =
       luckPct > 0 ? `VAULT DRAFT · 幸运加权 +${luckPct}%` : 'VAULT DRAFT · 符文三选一';
 
+    const { gap, current, needed, choices } = this.game.getDraftForecast();
+    const budget = gap ? `差 ${gap} 金 · 剩 ${this.game.spinsLeft} 转，每转约需 ${needed} 金` : '本期租金已备齐';
+    document.getElementById('lv-draft-desc').textContent =
+      `${budget}。当前每转基础均值 ${Number(current.toFixed(2))} 金，不含联携。`;
     const frag = document.createDocumentFragment();
     this.game.draftChoices.forEach((symbolId, idx) => {
       const spec = SYMBOLS[symbolId];
       const rMeta = RARITY_META[spec.rarity];
-      const matches = this.game.getDeckSynergyMatches(symbolId);
+      const { base, change, matches } = choices[idx];
 
       const card = el('button', 'lv-draft-card');
       card.type = 'button';
@@ -1198,7 +1202,10 @@ class LuckyVaultApp {
       const rTag = el('span', 'lv-rarity-tag', rMeta.label);
       rTag.style.color = rMeta.color;
       badges.appendChild(rTag);
-      badges.appendChild(el('span', 'lv-meta-chip lv-meta-chip--gold lv-num', `基础 +${spec.baseValue}`));
+      const delta = Number(change.toFixed(2));
+      const income = el('span', 'lv-meta-chip lv-meta-chip--gold lv-num', `每转 ${delta > 0 ? '+' : ''}${delta}`);
+      income.title = `符文基础产出 ${base} 金，已计入遗物和牌库抽取概率`;
+      badges.appendChild(income);
       titleCol.appendChild(badges);
       top.appendChild(titleCol);
       card.appendChild(top);
@@ -1427,7 +1434,7 @@ class LuckyVaultApp {
         this._renderHud();
         this._renderQuickStats();
         if (!this.dom.draftOverlay.hidden) {
-          this.dom.draftDeckSize.textContent = String(this.game.deck.length);
+          this._openDraftOverlay();
         }
         this._showToast(`已消耗 1 张移除券，永久清理【${res.spec.name}】！`);
       });

@@ -377,6 +377,15 @@
             </div>
           </div>
 
+          <div class="pane-col">
+            <div class="field-label-row">
+              <label for="redact-terms" class="field-label">额外遮盖 · 姓名、地址、项目名</label>
+              <span id="redact-term-count" class="muted-meta" aria-live="polite"></span>
+            </div>
+            <textarea id="redact-terms" class="vault-textarea" rows="2" spellcheck="false" autocomplete="off"
+              placeholder="每行一个词，区分大小写。命中后全部遮盖，词表不保存。"></textarea>
+          </div>
+
           <!-- Dual Pane Input / Output -->
           <div class="dual-pane">
             <div class="pane-col">
@@ -395,7 +404,7 @@
 
             <div class="pane-col">
               <div class="field-label-row">
-                <label for="redact-output" class="field-label">脱敏后安全文本</label>
+                <label for="redact-output" class="field-label">脱敏结果 · 分享前请复核</label>
                 <span id="redact-total-badge" class="meta-chip meta-chip-teal mono-val">已命中 0 处</span>
               </div>
               <textarea

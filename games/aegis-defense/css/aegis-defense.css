@@ -1039,3 +1039,27 @@
     }
   }
 }
+
+@media (max-width: 640px) {
+  #ad-title-overlay .ad-modal { overflow: clip; }
+  #ad-title-overlay .ad-hero-media { aspect-ratio: 3 / 1; }
+  #ad-title-overlay .ad-map-card {
+    display: grid;
+    grid-template-columns: 27% 1fr;
+    gap: 3px 8px;
+    padding: 8px;
+  }
+  .ad-map-preview { grid-row: span 3; align-self: center; }
+  #ad-title-overlay .ad-modal-actions {
+    position: sticky;
+    bottom: 0;
+    background: #0c1729;
+    padding: 8px 0;
+    gap: 6px;
+  }
+  #ad-title-overlay .ad-modal-actions > * {
+    padding: 0 8px;
+    font-size: 13px;
+    flex: 1 0 auto;
+  }
+}

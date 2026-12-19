@@ -492,6 +492,20 @@ export class OrbitMetroGame {
   // 线路几何、隧道校验、连线 / 成环 / 插入 / 撤销 / 清空
   // ==========================================================================
 
+  buildStarterLine() {
+    if (this.phase !== 'playing' || this.mode !== 'classic' || this.totalConnectionsEver || this.stations.length !== 3) return false;
+    // Check all three possible middle stops before committing any resources.
+    const [a, b, c] = this.stations.map(station => station.id);
+    const routes = [[a, b, c], [a, c, b], [b, a, c]].map(ids => {
+      const { tunnelsUsed, segments } = this._buildSegmentsForSequence(ids, false);
+      return { ids, tunnelsUsed, length: segments[0].length + segments[1].length };
+    });
+    routes.sort((x, y) => x.tunnelsUsed - y.tunnelsUsed || x.length - y.length);
+    const { ids, tunnelsUsed } = routes[0];
+    if (tunnelsUsed > this.availableTunnels) return false;
+    return this.connectStations(0, ids[0], ids[1]).ok && this.connectStations(0, ids[1], ids[2]).ok;
+  }
+
   _buildSegmentsForSequence(stationIds, isLoop) {
     const segments = [];
     if (stationIds.length < 2) return { segments, tunnelsUsed: 0 };

@@ -525,3 +525,18 @@ test('localStorage persistence helpers, headless render/audio smoke, and static 
     }
   }
 });
+
+test('recommended defense pays normal costs once and clears the first wave on every map', () => {
+  for (const map of MAP_LIST) {
+    const game = new AegisDefenseGame({ mapId: map.id });
+    assert.equal(game.deployStarterDefense(), true);
+    assert.equal(game.credits, map.startCredits - 135);
+    assert.deepEqual(game.towers.map(tower => tower.type), ['railgun', 'cryo']);
+    assert.equal(game.deployStarterDefense(), false);
+    game.startNextWave();
+    for (let frame = 0; frame < 3000 && game.waveActive; frame++) game.step(1 / 60);
+    assert.equal(game.wave, 1);
+    assert.equal(game.waveActive, false);
+    assert.equal(game.lives, map.startLives);
+  }
+});

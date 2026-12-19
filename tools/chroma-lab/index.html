@@ -187,7 +187,7 @@
               </button>
               <button type="button" id="tab-a11y" class="wb-tab" role="tab" aria-selected="false" aria-controls="panel-a11y" tabindex="-1">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.8-7 10-7 10 7 10 7-3.8 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
-                <span>无障碍与视觉</span>
+                <span>对比度与色觉</span>
               </button>
             </div>
 
@@ -286,6 +286,23 @@
 
             <!-- ========== PANEL 3: WCAG CONTRAST & CVD VISION SIMULATOR ========== -->
             <section id="panel-a11y" class="wb-panel" role="tabpanel" aria-labelledby="tab-a11y" hidden>
+              <div class="panel-section contrast-check">
+                <div class="section-row-head">
+                  <h3 class="section-title">文字配色检查</h3>
+                  <button type="button" id="contrast-swap" class="mini-btn">交换颜色</button>
+                </div>
+                <div class="contrast-fields">
+                  <label>文字 HEX<input id="contrast-text" value="#82786B" maxlength="7" spellcheck="false"></label>
+                  <label>背景 HEX<input id="contrast-bg" value="#FFF8EA" maxlength="7" spellcheck="false"></label>
+                </div>
+                <div id="contrast-sample">Aa 文字预览 · 0123</div>
+                <p id="contrast-status" class="field-hint" role="status"></p>
+                <div class="contrast-fields">
+                  <button type="button" id="contrast-fix" class="mini-btn mini-btn-brass">调整至 AA</button>
+                  <button type="button" id="contrast-copy" class="mini-btn">复制 CSS</button>
+                </div>
+              </div>
+
               <!-- Color-Blindness Simulator -->
               <div class="panel-section">
                 <div class="section-row-head">

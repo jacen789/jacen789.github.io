@@ -8,6 +8,9 @@ import {
   formatColorSpaces,
   extractPaletteOklab,
   buildContrastMatrix,
+  contrastRatio,
+  classifyContrast,
+  suggestReadableText,
   CVD_MODES,
   simulateCvdRgb,
   applyCvdToImageData,
@@ -1329,7 +1332,50 @@ function initBrowserStudio() {
 
   // ==================== Event Wiring ====================
 
+  function bindContrastCheck() {
+    const text = document.getElementById('contrast-text');
+    const background = document.getElementById('contrast-bg');
+    const sample = document.getElementById('contrast-sample');
+    const status = document.getElementById('contrast-status');
+    const fix = document.getElementById('contrast-fix');
+    const copy = document.getElementById('contrast-copy');
+    function update() {
+      const fg = hexToRgb(text.value);
+      const bg = hexToRgb(background.value);
+      text.setAttribute('aria-invalid', String(!fg));
+      background.setAttribute('aria-invalid', String(!bg));
+      copy.disabled = !fg || !bg;
+      sample.hidden = copy.disabled;
+      if (copy.disabled) {
+        fix.disabled = true;
+        status.textContent = '请输入 3 或 6 位 HEX 色值，例如 #FFF。';
+        return;
+      }
+      sample.style.color = rgbToHex(fg.r, fg.g, fg.b);
+      sample.style.backgroundColor = rgbToHex(bg.r, bg.g, bg.b);
+      const ratio = contrastRatio(fg, bg);
+      const grade = classifyContrast(ratio);
+      status.textContent = `${ratio.toFixed(2)}:1 · ${grade.label} · 正文 AA 需 4.5:1`;
+      fix.disabled = grade.passAA;
+    }
+    text.addEventListener('input', update);
+    background.addEventListener('input', update);
+    document.getElementById('contrast-swap').addEventListener('click', () => {
+      [text.value, background.value] = [background.value, text.value];
+      update();
+    });
+    fix.addEventListener('click', () => {
+      text.value = suggestReadableText(text.value, background.value);
+      update();
+    });
+    copy.addEventListener('click', () => {
+      copyTextToClipboard(`color: ${sample.style.color}; background-color: ${sample.style.backgroundColor};`, '文字与背景 CSS');
+    });
+    update();
+  }
+
   function bindEvents() {
+    bindContrastCheck();
     // Sample selectors
     document.querySelectorAll('.sample-pill[data-sample]').forEach((btn) => {
       btn.addEventListener('click', () => loadStudioSample(btn.dataset.sample));

@@ -17,6 +17,7 @@ import {
   oklchToRgb,
   relativeLuminance,
   contrastRatio,
+  suggestReadableText,
   classifyContrast,
   extractPaletteOklab,
   buildContrastMatrix,
@@ -510,4 +511,13 @@ test('chroma-lab assets pass zero innerHTML="", SW precache, and Modern Web Guid
   assert.equal(manifest.start_url, './index.html');
   assert.equal(manifest.scope, './');
   assert.equal(manifest.icons[0].src, './icons/icon.svg');
+});
+
+test('text contrast correction keeps accessible colors and meets AA on light and dark surfaces', () => {
+  assert.equal(suggestReadableText('#fff', '#000').toLowerCase(), '#ffffff');
+  assert.equal(suggestReadableText('bad color', '#fff'), null);
+  for (const surface of ['#fff', '#000', '#777', '#2172ba']) {
+    const corrected = suggestReadableText(surface, surface);
+    assert.ok(contrastRatio(corrected, surface) >= 4.5);
+  }
 });

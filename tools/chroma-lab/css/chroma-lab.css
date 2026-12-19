@@ -1828,3 +1828,30 @@ dialog::backdrop {
     padding: 2px 7px;
   }
 }
+
+.contrast-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+  color: var(--text-2);
+  font-size: 12px;
+}
+.contrast-fields input {
+  width: 100%;
+  margin-top: 6px;
+  border: 1px solid var(--line-strong);
+  border-radius: 8px;
+  color: var(--text);
+  background: #101621;
+  padding: 8px;
+  font: 16px monospace;
+}
+.contrast-fields input[aria-invalid="true"] { border-color: #fda98a; }
+.contrast-check button:disabled { opacity: 0.55; cursor: default; }
+.contrast-check :is(button, input) { min-height: 44px; }
+#contrast-sample {
+  border-radius: 10px;
+  padding: 18px 10px;
+  text-align: center;
+  font-size: 16px;
+}

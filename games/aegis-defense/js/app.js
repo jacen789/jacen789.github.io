@@ -722,6 +722,14 @@ function bootAegisDefense() {
   });
 
   // Button bindings
+  document.getElementById('ad-starter-btn').addEventListener('click', () => {
+    startMatch(chosenMapId);
+    if (game.deployStarterDefense()) {
+      selectBuildType(null);
+      showBanner('霜冻减速，机炮集火 · 点「开始第 1 波」迎敌', { duration: 5 });
+      updateHud(true);
+    }
+  });
   els.startBtn.addEventListener('click', () => startMatch(chosenMapId));
   els.menuBtn.addEventListener('click', openMapSelect);
   els.speedBtn.addEventListener('click', () => {

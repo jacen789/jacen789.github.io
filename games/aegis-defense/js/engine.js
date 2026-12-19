@@ -831,6 +831,39 @@ export class AegisDefenseGame {
     return true;
   }
 
+  deployStarterDefense() {
+    const types = ['railgun', 'cryo'];
+    const cost = types.reduce((sum, type) => sum + TOWER_DEFS[type].cost, 0);
+    if (this.status !== 'playing' || this.wave || this.towersBuilt || this.credits < cost) return false;
+
+    // Choose a long firing window, then slow enemies where the cannon can reach them.
+    const path = [];
+    for (let d = 0; d < this.map.totalLength; d += TILE_SIZE / 4) {
+      path.push(samplePathAtDistance(this.map, d));
+    }
+    const slots = [];
+    for (let row = 0; row < GRID_ROWS; row++) {
+      for (let col = 0; col < GRID_COLS; col++) {
+        if (this.canBuildAt(col, row)) slots.push({ col, row, ...tileToWorld(col, row) });
+      }
+    }
+    if (slots.length < types.length) return false;
+    let covered = new Set();
+    for (const type of types) {
+      const range = getTowerStats({ type, level: 1 }).range;
+      let best = null;
+      for (const slot of slots) {
+        if (!this.canBuildAt(slot.col, slot.row)) continue;
+        const hits = path.filter(p => Math.hypot(slot.x - p.x, slot.y - p.y) <= range);
+        const score = hits.length + hits.filter(p => covered.has(p)).length;
+        if (!best || score > best.score) best = { ...slot, hits, score };
+      }
+      this.buildTower(type, best.col, best.row);
+      covered = new Set(best.hits);
+    }
+    return true;
+  }
+
   buildTower(type, col, row) {
     if (this.status !== 'playing') {
       return { ok: false, reason: 'not_playing' };

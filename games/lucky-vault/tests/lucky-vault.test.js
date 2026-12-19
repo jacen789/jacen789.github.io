@@ -419,3 +419,23 @@ test('static hygiene: zero innerHTML, closedby fallback, SW precache & relative 
   assert.ok(appJs.includes("lucky_vault_v1"));
   assert.ok(appJs.includes("./sw.js"));
 });
+
+test('draft forecasts count relics, dilution and rent without spending coins or changing choices', () => {
+  const game = new LuckyVaultGame();
+  game.start({ seed: 'estimate' });
+  game.addRelic('golden_mint');
+  game.deck = [];
+  for (let i = 0; i < GRID_SIZE; i++) game.addSymbolToDeck('coin', 1);
+  game.draftChoices = ['coin'];
+  game.coins = game.getRentTarget() - 7;
+  game.spinsLeft = 3;
+  const before = game.getSnapshot();
+  const forecast = game.getDraftForecast();
+  assert.equal(forecast.gap, 7);
+  assert.equal(forecast.needed, 3);
+  assert.equal(forecast.choices[0].base, SYMBOLS.coin.baseValue + 2);
+  assert.ok(Math.abs(forecast.choices[0].change + GRID_SIZE / (GRID_SIZE + 1)) < 1e-8);
+  assert.deepEqual(game.getSnapshot(), before);
+  game.deck.pop();
+  assert.equal(game.getDraftForecast().choices[0].change, SYMBOLS.coin.baseValue + 2);
+});
