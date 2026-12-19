@@ -1,7 +1,7 @@
 import {
   ENEMY_SKILL_MAP,
-  MAX_ARENA_SNAKES,
-  MAX_SNAKE_LENGTH,
+  MAX_ARENA_MECHS,
+  MAX_MECH_LENGTH,
   SKILL_TIMER_KEYS,
 } from '../core/constants.js';
 import { clamp, normalizeAngle } from '../core/math.js';
@@ -119,16 +119,16 @@ export function syncPointArray(target, flatArr) {
   return target;
 }
 
-export function timersOf(snake) {
-  const arr = SKILL_TIMER_KEYS.map((k) => r2(snake?.[k]));
+export function timersOf(mech) {
+  const arr = SKILL_TIMER_KEYS.map((k) => r2(mech?.[k]));
   return arr.every((v) => v === 0) ? 0 : arr;
 }
 
-export function applyTimers(snake, arr) {
+export function applyTimers(mech, arr) {
   const hasArr = Array.isArray(arr);
   for (let i = 0; i < SKILL_TIMER_KEYS.length; i++) {
     const k = SKILL_TIMER_KEYS[i];
-    snake[k] = hasArr && num(arr[i]) ? arr[i] : 0;
+    mech[k] = hasArr && num(arr[i]) ? arr[i] : 0;
   }
 }
 
@@ -304,7 +304,7 @@ export function encodeStateBin(m, opts = {}) {
     u16(origLen);
     u8(Math.min(255, e.k || 0));
     u8(Math.min(255, e.d || 0));
-    u16(Math.min(MAX_SNAKE_LENGTH, e.len ?? origLen));
+    u16(Math.min(MAX_MECH_LENGTH, e.len ?? origLen));
     u8(clamp(Math.round(e.hp ?? 100), 0, 100));
     if (isDead) u8(clamp(Math.round((e.rt || 0) * 10), 0, 255));
     writeBodyPts(b, deltaI8);
@@ -488,7 +488,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
     const u32 = () => { need(4); const v = view.getUint32(off, true); off += 4; return v; };
 
     const readBodyPts = (origLen, stride, deltaI8) => {
-      if (origLen > MAX_SNAKE_LENGTH) throw new Error('origLen_oom');
+      if (origLen > MAX_MECH_LENGTH) throw new Error('origLen_oom');
       const sentCount = u8();
       if (sentCount === 0 || origLen === 0) return [];
       const sampled = new Array(sentCount * 2);
@@ -875,7 +875,7 @@ export function validSummary(s) {
     num(s.duration) &&
     Array.isArray(s.players) &&
     s.players.length >= 2 &&
-    s.players.length <= MAX_ARENA_SNAKES &&
+    s.players.length <= MAX_ARENA_MECHS &&
     s.players.every(
       (p) =>
         p &&
@@ -896,7 +896,7 @@ export function validOver(m) {
     m.round > 0 &&
     Number.isSafeInteger(m.winner) &&
     m.winner >= -1 &&
-    m.winner < MAX_ARENA_SNAKES &&
+    m.winner < MAX_ARENA_MECHS &&
     typeof m.reason === 'string' &&
     m.reason.length < 80 &&
     validSummary(m.summary ?? null) &&
@@ -916,7 +916,7 @@ export function validHistory(h) {
         Number.isSafeInteger(item.round) &&
         Number.isSafeInteger(item.winner) &&
         item.winner >= -1 &&
-        item.winner < MAX_ARENA_SNAKES &&
+        item.winner < MAX_ARENA_MECHS &&
         Number.isSafeInteger(item.k0) &&
         Number.isSafeInteger(item.k1) &&
         typeof item.reason === 'string' &&
@@ -927,12 +927,12 @@ export function validHistory(h) {
 
 export function validEvent(e) {
   if (!e || !Number.isSafeInteger(e.id) || !num(e.x) || !num(e.y)) return false;
-  const validPid = (v) => Number.isSafeInteger(v) && v >= -1 && v < MAX_ARENA_SNAKES;
+  const validPid = (v) => Number.isSafeInteger(v) && v >= -1 && v < MAX_ARENA_MECHS;
   if (e.k === 'kill') {
     return (
       Number.isSafeInteger(e.killer) &&
       e.killer >= 0 &&
-      e.killer < MAX_ARENA_SNAKES &&
+      e.killer < MAX_ARENA_MECHS &&
       ['opp', 'bot'].includes(e.victim)
     );
   }
@@ -940,7 +940,7 @@ export function validEvent(e) {
     return (
       Number.isSafeInteger(e.who) &&
       e.who >= 0 &&
-      e.who < MAX_ARENA_SNAKES &&
+      e.who < MAX_ARENA_MECHS &&
       typeof e.reason === 'string' &&
       e.reason.length < 48
     );
@@ -960,7 +960,7 @@ export function validMeta(m) {
     ['countdown', 'playing', 'over'].includes(m.phase) &&
     typeof m.paused === 'boolean' &&
     num(m.countdown) &&
-    (m.winner === null || (Number.isSafeInteger(m.winner) && m.winner >= -1 && m.winner < MAX_ARENA_SNAKES)) &&
+    (m.winner === null || (Number.isSafeInteger(m.winner) && m.winner >= -1 && m.winner < MAX_ARENA_MECHS)) &&
     typeof m.reason === 'string' &&
     m.reason.length < 80 &&
     Array.isArray(m.events) &&
@@ -973,11 +973,11 @@ export function validMeta(m) {
 export function validWorld(w) {
   const nums = (a, max) => Array.isArray(a) && a.length <= max && a.every(num);
   const validTimers = (t) => t === 0 || nums(t, SKILL_TIMER_KEYS.length);
-  const snake = (o) => o && num(o.x) && num(o.y) && num(o.a) && nums(o.b, 1024) && validTimers(o.t) && num(o.k);
+  const mech = (o) => o && num(o.x) && num(o.y) && num(o.a) && nums(o.b, 1024) && validTimers(o.t) && num(o.k);
   return (
     w &&
-    snake(w.h) &&
-    snake(w.r) &&
+    mech(w.h) &&
+    mech(w.r) &&
     Array.isArray(w.en) &&
     w.en.length <= ENEMY_SKILL_MAP.length + 2 &&
     w.en.every(

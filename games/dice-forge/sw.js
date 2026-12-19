@@ -1,8 +1,8 @@
 const CACHE_PREFIX = 'dice-forge-';
-const CACHE_NAME = `${CACHE_PREFIX}v4`;
+const CACHE_NAME = `${CACHE_PREFIX}v5`;
 const APP_SHELL = [
-  '../../js/mobile.js',
-  '../../css/mobile.css',
+  '../../shared/mobile.js',
+  '../../shared/mobile.css',
   './',
   './index.html',
   './cover.webp',
@@ -12,6 +12,7 @@ const APP_SHELL = [
   './js/data.js',
   './js/engine.js',
   './js/audio.js',
+  './js/arena-stage.js',
   './js/app.js',
 ];
 

@@ -46,7 +46,7 @@ test('basic attacks support all 5 roles with 3-hit empowered combo reset', () =>
   const world = new SimulationWorld();
   for (const heroIdx of [0, 1, 2, 3, 4]) {
     world.startSolo({ heroIdx, team: 0, aiEnabled: false });
-    const local = world.getLocalSnake();
+    const local = world.getLocalMech();
     local.attackCombo = 0;
 
     for (let hit = 1; hit <= 3; hit++) {
@@ -62,7 +62,7 @@ test('basic attacks support all 5 roles with 3-hit empowered combo reset', () =>
 test('skills, recover, decoys, blaze mines, and meteor drops execute cleanly', () => {
   const world = new SimulationWorld();
   world.startSolo({ heroIdx: 5, team: 0, aiEnabled: false }); // blaze mage
-  const local = world.getLocalSnake();
+  const local = world.getLocalMech();
   local.hp = Math.max(10, local.maxHp - 50);
 
   assert.equal(activateRecover(world, local), true);

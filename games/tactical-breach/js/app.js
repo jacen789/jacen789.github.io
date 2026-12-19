@@ -1,3 +1,4 @@
+import { setupLightDismissFallback } from '../../../shared/dialog.js';
 import {
   ENEMY_SPECS,
   MECH_SPECS,
@@ -87,22 +88,6 @@ function el(tag, className = '', text = null) {
   return node;
 }
 
-function setupLightDismissFallback(dialog) {
-  if (!dialog) return;
-  if (!('closedBy' in HTMLDialogElement.prototype)) {
-    dialog.addEventListener('click', (event) => {
-      if (event.target !== dialog) return;
-      const rect = dialog.getBoundingClientRect();
-      const isDialogContent =
-        rect.top <= event.clientY &&
-        event.clientY <= rect.top + rect.height &&
-        rect.left <= event.clientX &&
-        event.clientX <= rect.left + rect.width;
-      if (isDialogContent) return;
-      dialog.close();
-    });
-  }
-}
 
 function boot() {
   const canvas = document.getElementById('tb-canvas');

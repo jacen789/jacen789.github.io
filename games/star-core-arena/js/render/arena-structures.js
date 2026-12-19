@@ -77,7 +77,7 @@ export function drawStructures(ctx, structures, myTeam = TEAM_BLUE, elapsed = 0,
     }
   }
 
-  const localId = local?.id || world?.localSnakeId || null;
+  const localId = local?.id || world?.localMechId || null;
 
   for (let i = 0; i < list.length; i++) {
     const s = list[i];
@@ -281,10 +281,10 @@ export function drawMeteorEvent(ctx, ev, elapsed, world = null, myTeam = 0) {
 
   let allyIn = 0;
   let enemyIn = 0;
-  if (world?.snakes) {
+  if (world?.mechs) {
     const blessR2 = blessR * blessR;
-    for (let i = 0; i < world.snakes.length; i++) {
-      const sn = world.snakes[i];
+    for (let i = 0; i < world.mechs.length; i++) {
+      const sn = world.mechs[i];
       if (!sn || sn.dead) continue;
       const dx = sn.x - ev.x;
       const dy = sn.y - ev.y;

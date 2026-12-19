@@ -2,7 +2,7 @@ import {
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
   HERO_ROSTER,
-  MAX_ARENA_SNAKES,
+  MAX_ARENA_MECHS,
   ROLE_ORDER,
   SKILL_ROLES,
   SKILL_TYPES,
@@ -391,7 +391,7 @@ export class RoomViewController {
     const readyBtn = this.$('duel-ready');
     if (readyBtn) {
       readyBtn.textContent = !canStart
-        ? `等待好友加入 (${pCount}/${MAX_ARENA_SNAKES})…`
+        ? `等待好友加入 (${pCount}/${MAX_ARENA_MECHS})…`
         : meReady
           ? '取消准备（等待全员…）'
           : match?.phase === 'over'

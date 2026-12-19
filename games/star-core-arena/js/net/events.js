@@ -66,7 +66,7 @@ export function recordKillFeedEntry(ctrl, ev) {
 export function processNetEvents(ctrl, events) {
   const w = ctrl.world;
   if (!w) return;
-  const local = w.getLocalSnake();
+  const local = w.getLocalMech();
   const lx = local?.x ?? 0;
   const ly = local?.y ?? 0;
 

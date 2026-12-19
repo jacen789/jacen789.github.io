@@ -25,28 +25,28 @@ const ACTIVE_SKILL_SPECS = Object.freeze([
   ['greed', 'greedTimer'],
 ]);
 
-export function drawActiveSkillsHUD(ctx, world, localSnake) {
-  if (world.state !== 'playing' || !localSnake || localSnake.dead) return;
+export function drawActiveSkillsHUD(ctx, world, localMech) {
+  if (world.state !== 'playing' || !localMech || localMech.dead) return;
   let activeCount = 0;
   for (let i = 0; i < ACTIVE_SKILL_SPECS.length; i++) {
     const [, key] = ACTIVE_SKILL_SPECS[i];
-    if ((localSnake[key] || 0) > 0) activeCount++;
+    if ((localMech[key] || 0) > 0) activeCount++;
   }
-  const recoverRem = localSnake.recoverTimer || 0;
+  const recoverRem = localMech.recoverTimer || 0;
   if (recoverRem > 0) activeCount++;
-  const woundRem = localSnake.woundTimer || 0;
+  const woundRem = localMech.woundTimer || 0;
   if (woundRem > 0) activeCount++;
-  const odRem = localSnake.overdriveTimer || 0;
+  const odRem = localMech.overdriveTimer || 0;
   if (odRem > 0) activeCount++;
-  const coolRem = localSnake.coolantTimer || 0;
+  const coolRem = localMech.coolantTimer || 0;
   if (coolRem > 0) activeCount++;
-  const blueRem = localSnake.blueBuffTimer || 0;
+  const blueRem = localMech.blueBuffTimer || 0;
   if (blueRem > 0) activeCount++;
-  const redRem = localSnake.redBuffTimer || 0;
+  const redRem = localMech.redBuffTimer || 0;
   if (redRem > 0) activeCount++;
-  const tyrantRem = localSnake.tyrantBuffTimer || 0;
+  const tyrantRem = localMech.tyrantBuffTimer || 0;
   if (tyrantRem > 0) activeCount++;
-  const overlordRem = localSnake.overlordBuffTimer || 0;
+  const overlordRem = localMech.overlordBuffTimer || 0;
   if (overlordRem > 0) activeCount++;
   if (activeCount === 0) return;
 
@@ -109,7 +109,7 @@ export function drawActiveSkillsHUD(ctx, world, localSnake) {
   }
   for (let i = 0; i < ACTIVE_SKILL_SPECS.length; i++) {
     const [id, key] = ACTIVE_SKILL_SPECS[i];
-    const rem = localSnake[key] || 0;
+    const rem = localMech[key] || 0;
     const meta = SKILL_TYPES[id];
     if (!(rem > 0) || !meta) continue;
     drawPill(meta.icon, meta.name, rem, meta.duration || 6, meta.color, meta.glow);
@@ -166,14 +166,14 @@ export function drawMultiplayerCanvasOverlay(ctx, world, mpView) {
   }
 }
 
-export function drawRespawnOverlay(ctx, localSnake, elapsed = 0) {
-  if (!localSnake || !localSnake.dead) return;
+export function drawRespawnOverlay(ctx, localMech, elapsed = 0) {
+  if (!localMech || !localMech.dead) return;
   const W = CANVAS_W;
   const H = CANVAS_H;
-  const rem = Math.max(0, localSnake.respawnTimer || 0);
-  const maxT = Math.max(0.5, localSnake.respawnMaxTimer || 6);
+  const rem = Math.max(0, localMech.respawnTimer || 0);
+  const maxT = Math.max(0.5, localMech.respawnMaxTimer || 6);
   const pct = Math.max(0, Math.min(1, 1 - rem / maxT));
-  const isBlue = localSnake.team === TEAM_BLUE;
+  const isBlue = localMech.team === TEAM_BLUE;
   const accent = isBlue ? '#38bdf8' : '#f43f5e';
   const glow = isBlue ? 'rgba(56, 189, 248, 0.42)' : 'rgba(244, 63, 94, 0.42)';
 
@@ -181,7 +181,7 @@ export function drawRespawnOverlay(ctx, localSnake, elapsed = 0) {
   ctx.fillStyle = 'rgba(2, 6, 23, 0.44)';
   ctx.fillRect(0, 0, W, H);
 
-  const db = localSnake.deathBreakdown && localSnake.deathBreakdown.total > 0 ? localSnake.deathBreakdown : null;
+  const db = localMech.deathBreakdown && localMech.deathBreakdown.total > 0 ? localMech.deathBreakdown : null;
   const cx = W * 0.5;
   const cy = H * 0.44;
   const cardW = Math.min(368, W - 40);
@@ -227,8 +227,8 @@ export function drawRespawnOverlay(ctx, localSnake, elapsed = 0) {
   ctx.fillStyle = '#cbd5e1';
   ctx.font = '600 12px system-ui, -apple-system, sans-serif';
   const pulse = '.'.repeat(1 + Math.floor(elapsed * 2.5) % 3);
-  const killerAttr = localSnake.deathKillerName
-    ? `遭 ${localSnake.deathKillerName} 击败 · 泉水重构${pulse}`
+  const killerAttr = localMech.deathKillerName
+    ? `遭 ${localMech.deathKillerName} 击败 · 泉水重构${pulse}`
     : `将在${isBlue ? '蓝方' : '红方'}泉水满血返场${pulse}`;
   ctx.fillText(killerAttr, x0 + 98, textTop + 25);
 
@@ -270,13 +270,13 @@ export function drawRespawnOverlay(ctx, localSnake, elapsed = 0) {
   ctx.restore();
 }
 
-export function drawScreenVignette(ctx, world, localSnake, sprites = null) {
-  if (!localSnake || world.state !== 'playing') return;
-  const maxHp = localSnake.maxHp || 170;
-  const hpRatio = maxHp > 0 ? (localSnake.hp ?? maxHp) / maxHp : 1;
+export function drawScreenVignette(ctx, world, localMech, sprites = null) {
+  if (!localMech || world.state !== 'playing') return;
+  const maxHp = localMech.maxHp || 170;
+  const hpRatio = maxHp > 0 ? (localMech.hp ?? maxHp) / maxHp : 1;
   const lowHp = hpRatio > 0 && hpRatio <= 0.32;
-  const hitFlash = Math.min(1, (localSnake.hitFlashTimer || 0) / 0.24);
-  const recovering = (localSnake.recoverTimer || 0) > 0;
+  const hitFlash = Math.min(1, (localMech.hitFlashTimer || 0) / 0.24);
+  const recovering = (localMech.recoverTimer || 0) > 0;
   if (!lowHp && hitFlash <= 0.02 && !recovering) return;
 
   const t = world.elapsed || 0;

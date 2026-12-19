@@ -132,10 +132,10 @@ export function drawEdgeRadar(ctx, world, myTeam, camX, camY, zoom) {
     }
   }
   const offEnemies = [];
-  for (const sn of world.snakes || []) {
-    if (!sn || sn.dead || sn.id === world.localSnakeId) continue;
+  for (const sn of world.mechs || []) {
+    if (!sn || sn.dead || sn.id === world.localMechId) continue;
     if (sn.team === myTeam) continue;
-    if (world.isSnakeStealthedFrom?.(sn, myTeam)) continue;
+    if (world.isMechStealthedFrom?.(sn, myTeam)) continue;
     const sx = CANVAS_W * 0.5 + (sn.x - camX) * zoom;
     const sy = CANVAS_H * 0.5 + (sn.y - camY) * zoom;
     if (sx >= 24 && sx <= CANVAS_W - 24 && sy >= 24 && sy <= CANVAS_H - 24) continue;
@@ -168,10 +168,10 @@ export function drawThumbZoneAlerts(ctx, world, myTeam, camX, camY, zoom, enable
     }
   };
 
-  for (const sn of world.snakes || []) {
-    if (!sn || sn.dead || sn.id === world.localSnakeId) continue;
+  for (const sn of world.mechs || []) {
+    if (!sn || sn.dead || sn.id === world.localMechId) continue;
     if (sn.team === myTeam) continue;
-    if (world.isSnakeStealthedFrom?.(sn, myTeam)) continue;
+    if (world.isMechStealthedFrom?.(sn, myTeam)) continue;
     checkPoint(sn.x, sn.y, 1);
   }
   for (const bz of world.blazeZones || []) {

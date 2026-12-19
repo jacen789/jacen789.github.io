@@ -4,8 +4,8 @@ import {
   SKILL_CONFIG,
 } from '../core/constants.js';
 import { clamp } from '../core/math.js';
-import { isSnakeIntangible } from '../core/skill-targeting.js';
-import { getSnakeLength, getSnakeTier } from './unit.js';
+import { isMechIntangible } from '../core/skill-targeting.js';
+import { getMechLength, getMechTier } from './unit.js';
 
 export function isAllyTeam(aTeam, bTeam) {
   return aTeam !== undefined && bTeam !== undefined && aTeam === bTeam;
@@ -46,13 +46,13 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
   const structureHazards = out.structureHazards; structureHazards.length = 0;
   out.meteor = null;
 
-  const snakeList = snapshot.snakes || snapshot.enemies || snapshot.ghosts || [];
+  const mechList = snapshot.mechs || snapshot.enemies || snapshot.ghosts || [];
 
-  const pushSnake = (sn, isLegacyPlayerHead = false) => {
+  const pushMech = (sn, isPlayerHead = false) => {
     if (!sn || sn.dead) return;
-    const snX = isLegacyPlayerHead ? sn.head.x : sn.x;
-    const snY = isLegacyPlayerHead ? sn.head.y : sn.y;
-    const snA = isLegacyPlayerHead ? (sn.headAngle ?? sn.angle ?? 0) : (sn.angle ?? 0);
+    const snX = isPlayerHead ? sn.head.x : sn.x;
+    const snY = isPlayerHead ? sn.head.y : sn.y;
+    const snA = isPlayerHead ? (sn.headAngle ?? sn.angle ?? 0) : (sn.angle ?? 0);
     const snTeam = sn.team;
     if (selfId !== undefined && sn.id === selfId) return;
 
@@ -68,19 +68,19 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
         angle: snA,
         dist: dHead,
         hpPct,
-        len: getSnakeLength(sn),
+        len: getMechLength(sn),
         shield: (sn.shieldTimer || 0) > 0,
         frosted: (sn.voltStunTimer || 0) > 0,
       });
       return;
     }
 
-    if (snapshot.isSnakeStealthedFrom?.(sn, selfTeam) && dHead > 180) {
+    if (snapshot.isMechStealthedFrom?.(sn, selfTeam) && dHead > 180) {
       return;
     }
 
-    const intangible = isSnakeIntangible(sn);
-    const len = getSnakeLength(sn);
+    const intangible = isMechIntangible(sn);
+    const len = getMechLength(sn);
     const knownSpd = Number.isFinite(sn.lastSpeed) ? sn.lastSpeed : null;
     const recFrosted = (sn.voltStunTimer || 0) > 0 || (sn.pulsePushTime || 0) > 0;
     const recFrenzy = (sn.frenzyTimer || 0) > 0;
@@ -133,17 +133,17 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
     }
 
     if (rec.frost && dHead < maxRange + 420) {
-      const tier = getSnakeTier(sn);
+      const tier = getMechTier(sn);
       const fR = sn.frostRadius || Math.round(SKILL_CONFIG.frostRadius * tier.scale);
       frostZones.push({ x: snX, y: snY, r: fR });
     }
   };
 
   if (snapshot.playerHead && selfId !== 'player') {
-    pushSnake(snapshot.playerHead, true);
+    pushMech(snapshot.playerHead, true);
   }
-  for (let i = 0; i < snakeList.length; i++) {
-    pushSnake(snakeList[i], false);
+  for (let i = 0; i < mechList.length; i++) {
+    pushMech(mechList[i], false);
   }
 
   allies.sort((a, b) => (a.hpPct - b.hpPct) * 260 + (a.dist - b.dist));

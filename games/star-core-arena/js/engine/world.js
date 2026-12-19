@@ -10,11 +10,11 @@ import {
   DEFAULT_HERO_IDX,
   ENERGY_ORB_CONFIG,
   HERO_ROSTER,
-  MAX_ARENA_SNAKES,
+  MAX_ARENA_MECHS,
   MECHA_PICKUP_TYPES,
   MOBA_BUFF_CONFIG,
   SKILL_CONFIG,
-  SNAKE_BASE_SPEED,
+  MECH_BASE_SPEED,
   SPEED_LEVELS,
   TEAM_BLUE,
   TEAM_RED,
@@ -24,20 +24,20 @@ import {
 } from '../core/constants.js';
 import {
   advancePulseKnockback,
-  computeSnakeSpeed,
-  createSnake,
-  getSnakeLength,
+  computeMechSpeed,
+  createMech,
+  getMechLength,
   stepBotUltWindup,
-  stepSnakeTurnAndMove,
+  stepMechTurnAndMove,
   stepUnitDash,
 } from './unit.js';
 import {
   checkGraze,
-  growSnake,
-  healSnake,
-  resolveSnakeCollision,
-  respawnHumanSnake,
-  syncSnakeMaxHp,
+  growMech,
+  healMech,
+  resolveMechCollision,
+  respawnHumanMech,
+  syncMechMaxHp,
 } from './combat.js';
 import { stepBarrageArrows, stepSniperBeams } from './projectiles.js';
 import { performBasicAttack } from './basic-attack.js';
@@ -54,7 +54,7 @@ import {
   activateHeroSkill,
   activateRecover,
   getFrostEffect,
-  stepSnakeSkillTimers,
+  stepMechSkillTimers,
 } from './skills.js';
 import {
   getTeamBase,
@@ -151,9 +151,9 @@ export class SimulationWorld {
     this.gameoverVictory = false;
 
     this.nextBotId = 1;
-    this.localSnakeId = 'player_0';
+    this.localMechId = 'player_0';
 
-    this.snakes = [];
+    this.mechs = [];
     this.pendingSpawns = [];
     this.boostRings = [];
     this.portals = [];
@@ -181,7 +181,7 @@ export class SimulationWorld {
     const makeHeroStat = () => ({ kills: 0, deaths: 0, assists: 0, damageDealt: 0, healingDone: 0 });
     this.heroStats = HERO_ROSTER.map(makeHeroStat);
     this.teamHeroStats = [HERO_ROSTER.map(makeHeroStat), HERO_ROSTER.map(makeHeroStat)];
-    this.duelStats = Array.from({ length: MAX_ARENA_SNAKES }, () => newDuelPlayerStats());
+    this.duelStats = Array.from({ length: MAX_ARENA_MECHS }, () => newDuelPlayerStats());
 
     this.comboCount = 0;
     this.comboTimer = 0;
@@ -226,42 +226,42 @@ export class SimulationWorld {
     this.killFeedEvents = [];
     this.uiDirty = false;
     this.leaderboardDirty = false;
-    this._localSnakeCache = null;
+    this._localMechCache = null;
   }
 
-  getLocalSnake() {
-    const c = this._localSnakeCache;
-    if (c && c.id === this.localSnakeId && (this.snakes[0] === c || this.snakes.includes(c))) {
+  getLocalMech() {
+    const c = this._localMechCache;
+    if (c && c.id === this.localMechId && (this.mechs[0] === c || this.mechs.includes(c))) {
       return c;
     }
-    const found = this.snakes.find((s) => s.id === this.localSnakeId) || null;
-    this._localSnakeCache = found;
+    const found = this.mechs.find((s) => s.id === this.localMechId) || null;
+    this._localMechCache = found;
     return found;
   }
 
-  getSnakeById(id) {
-    return this.snakes.find((s) => s.id === id) || null;
+  getMechById(id) {
+    return this.mechs.find((s) => s.id === id) || null;
   }
 
-  getHumanSnake(playerId) {
-    return this.snakes.find((s) => s.kind !== 'bot' && s.playerId === playerId) || null;
+  getHumanMech(playerId) {
+    return this.mechs.find((s) => s.kind !== 'bot' && s.playerId === playerId) || null;
   }
 
   getOwnerTeam(ownerId, fallbackTeam = -1) {
-    const found = this.snakes.find((s) => s.id === ownerId);
+    const found = this.mechs.find((s) => s.id === ownerId);
     if (found && Number.isInteger(found.team)) return found.team;
     return Number.isInteger(fallbackTeam) ? fallbackTeam : -1;
   }
 
   getBaseSpeedPx() {
-    if (this.duelMode) return SNAKE_BASE_SPEED;
-    return SNAKE_BASE_SPEED * (SPEED_LEVELS[this.speedIdx] ?? 1.0);
+    if (this.duelMode) return MECH_BASE_SPEED;
+    return MECH_BASE_SPEED * (SPEED_LEVELS[this.speedIdx] ?? 1.0);
   }
 
-  getSnakeSpeedPx(snake = this.getLocalSnake()) {
-    if (!snake) return this.getBaseSpeedPx();
-    const frostFx = getFrostEffect(this, snake);
-    return computeSnakeSpeed(snake, this.getBaseSpeedPx(), frostFx);
+  getMechSpeedPx(mech = this.getLocalMech()) {
+    if (!mech) return this.getBaseSpeedPx();
+    const frostFx = getFrostEffect(this, mech);
+    return computeMechSpeed(mech, this.getBaseSpeedPx(), frostFx);
   }
 
   pushSound(type, arg = null) {
@@ -352,12 +352,12 @@ export class SimulationWorld {
     spawnBurstImpl(this, cx, cy, color, count, qualityScale, opts);
   }
 
-  destroyDecoy(idx, color = '#38bdf8', excludeSnakeId = null) {
-    return destroyDecoyImpl(this, idx, color, excludeSnakeId);
+  destroyDecoy(idx, color = '#38bdf8', excludeMechId = null) {
+    return destroyDecoyImpl(this, idx, color, excludeMechId);
   }
 
-  addAfterimage(snake, life = 0.24) {
-    return addAfterimageImpl(this, snake, life);
+  addAfterimage(mech, life = 0.24) {
+    return addAfterimageImpl(this, mech, life);
   }
 
   addCastFlare(x, y, color = '#38bdf8', angle = null, kind = 'burst', life = 0.28) {
@@ -369,7 +369,7 @@ export class SimulationWorld {
   }
 
   healAlly(target, amount, color = '#4ade80', caster = null) {
-    return healSnake(this, target, amount, color, caster);
+    return healMech(this, target, amount, color, caster);
   }
 
   recordPilotHit(attacker, target) {
@@ -380,45 +380,45 @@ export class SimulationWorld {
     offerCover(this, target);
   }
 
-  triggerBasicAttack(snake = this.getLocalSnake(), aimAngle = null) {
-    if (!snake || snake.dead || this.state !== 'playing') return false;
-    if (snake.id === this.localSnakeId) this.awaitingPilot = false;
-    if (snake.input && aimAngle !== undefined) {
-      snake.input.attackAimAngle = Number.isFinite(aimAngle) ? aimAngle : null;
+  triggerBasicAttack(mech = this.getLocalMech(), aimAngle = null) {
+    if (!mech || mech.dead || this.state !== 'playing') return false;
+    if (mech.id === this.localMechId) this.awaitingPilot = false;
+    if (mech.input && aimAngle !== undefined) {
+      mech.input.attackAimAngle = Number.isFinite(aimAngle) ? aimAngle : null;
     }
-    if ((snake.attackCd || 0) <= 0) {
-      return performBasicAttack(this, snake, Number.isFinite(aimAngle) ? aimAngle : (snake.input?.attackAimAngle ?? null));
+    if ((mech.attackCd || 0) <= 0) {
+      return performBasicAttack(this, mech, Number.isFinite(aimAngle) ? aimAngle : (mech.input?.attackAimAngle ?? null));
     }
-    if (snake.input) {
-      snake.input.attackQueued = true;
+    if (mech.input) {
+      mech.input.attackQueued = true;
     }
     return false;
   }
 
-  setBasicAttackHold(held, snake = this.getLocalSnake(), aimAngle = null) {
-    if (!snake?.input) return;
+  setBasicAttackHold(held, mech = this.getLocalMech(), aimAngle = null) {
+    if (!mech?.input) return;
     // The press event also calls triggerBasicAttack. Starting a hold here
     // must not queue a second shot, or a single tap fires again on release.
-    snake.input.attackHeld = Boolean(held);
-    snake.autoFollow = false;
-    snake.input.attackAimAngle = held && Number.isFinite(aimAngle) ? aimAngle : null;
+    mech.input.attackHeld = Boolean(held);
+    mech.autoFollow = false;
+    mech.input.attackAimAngle = held && Number.isFinite(aimAngle) ? aimAngle : null;
     if (!held) {
-      snake.assistHold = 0;
-      snake.following = false;
+      mech.assistHold = 0;
+      mech.following = false;
     }
   }
 
   resumeFromPause() {
     if (this.state !== 'paused') return false;
     this.state = 'playing';
-    const pilot = this.getLocalSnake();
+    const pilot = this.getLocalMech();
     // Respawning pilots have no controls until their timer runs out.
     this.awaitingPilot = isAssisted(this, pilot) && !pilot.dead;
     return true;
   }
 
   toggleFollow() {
-    const unit = this.getLocalSnake();
+    const unit = this.getLocalMech();
     if (this.state !== 'playing' || !isAssisted(this, unit) || unit.dead || unit.input.attackHeld) return false;
     unit.autoFollow = !unit.autoFollow;
     unit.following = unit.autoFollow;
@@ -440,8 +440,8 @@ export class SimulationWorld {
     this.gameoverReason = '';
     this.gameoverVictory = false;
     this.nextBotId = 1;
-    this.snakes = [];
-    this._localSnakeCache = null;
+    this.mechs = [];
+    this._localMechCache = null;
     this.pendingSpawns = [];
     this.boostRings = [];
     this.portals = [];
@@ -468,7 +468,7 @@ export class SimulationWorld {
     const makeHeroStat = () => ({ kills: 0, deaths: 0, assists: 0, damageDealt: 0, healingDone: 0 });
     this.heroStats = HERO_ROSTER.map(makeHeroStat);
     this.teamHeroStats = [HERO_ROSTER.map(makeHeroStat), HERO_ROSTER.map(makeHeroStat)];
-    this.duelStats = Array.from({ length: MAX_ARENA_SNAKES }, () => newDuelPlayerStats());
+    this.duelStats = Array.from({ length: MAX_ARENA_MECHS }, () => newDuelPlayerStats());
     this.comboCount = 0;
     this.comboTimer = 0;
     this.maxCombo = 0;
@@ -515,11 +515,11 @@ export class SimulationWorld {
     this.usedAIThisRun = Boolean(aiEnabled);
 
     this._resetMatchState();
-    this.localSnakeId = 'player_0';
+    this.localMechId = 'player_0';
 
     const spawn = this.getFountainSpawnPoint(this.preferredTeam, 0);
-    const local = createSnake({
-      id: this.localSnakeId,
+    const local = createMech({
+      id: this.localMechId,
       kind: 'local',
       playerId: 0,
       name: this.localPlayerName,
@@ -531,8 +531,8 @@ export class SimulationWorld {
       angle: spawn.angle,
       length: 5,
     });
-    syncSnakeMaxHp(local, true);
-    this.snakes.push(local);
+    syncMechMaxHp(local, true);
+    this.mechs.push(local);
 
     for (let i = 0; i < 2; i++) this.spawnBoostRing(true);
     for (let i = 0; i < (ENERGY_ORB_CONFIG.maxAmbient || 6); i++) this.spawnAmbientEnergyOrb(true);
@@ -569,8 +569,8 @@ export class SimulationWorld {
         const spawn = this.getFountainSpawnPoint(team, idx);
         const isLocal = p.id === localPlayerId;
         const id = isLocal ? `player_${p.id}` : `remote_${p.id}`;
-        if (isLocal) this.localSnakeId = id;
-        const sn = createSnake({
+        if (isLocal) this.localMechId = id;
+        const sn = createMech({
           id,
           kind: isLocal ? 'local' : 'remote',
           playerId: p.id,
@@ -583,8 +583,8 @@ export class SimulationWorld {
           angle: spawn.angle,
           length: 5,
         });
-        syncSnakeMaxHp(sn, true);
-        this.snakes.push(sn);
+        syncMechMaxHp(sn, true);
+        this.mechs.push(sn);
       });
     };
 
@@ -630,29 +630,29 @@ export class SimulationWorld {
     queueBotRespawnImpl(this, heroIdx, team, delaySec, retainLen);
   }
 
-  isSnakeInBush(snake) {
-    if (!snake) return false;
+  isMechInBush(mech) {
+    if (!mech) return false;
     for (const b of this.bushes || ARENA_BUSHES) {
-      const dx = snake.x - b.x;
-      const dy = snake.y - b.y;
+      const dx = mech.x - b.x;
+      const dy = mech.y - b.y;
       if (dx * dx + dy * dy <= b.r * b.r) return b;
     }
     return false;
   }
 
-  isSnakeStealthedFrom(snake, viewerTeam) {
-    if (!snake || snake.dead || (snake.team ?? TEAM_RED) === viewerTeam) return false;
-    const bush = this.isSnakeInBush(snake);
+  isMechStealthedFrom(mech, viewerTeam) {
+    if (!mech || mech.dead || (mech.team ?? TEAM_RED) === viewerTeam) return false;
+    const bush = this.isMechInBush(mech);
     if (!bush) return false;
-    if ((snake.combatDelay || 0) >= 1.5) return false;
+    if ((mech.combatDelay || 0) >= 1.5) return false;
     const revealR2 = (bush.r + 75) * (bush.r + 75);
-    for (const s of this.snakes) {
+    for (const s of this.mechs) {
       if (!s || s.dead || (s.team ?? TEAM_RED) !== viewerTeam) continue;
       const bdx = s.x - bush.x;
       const bdy = s.y - bush.y;
       if (bdx * bdx + bdy * bdy <= revealR2) return false;
-      const sdx = s.x - snake.x;
-      const sdy = s.y - snake.y;
+      const sdx = s.x - mech.x;
+      const sdy = s.y - mech.y;
       if (sdx * sdx + sdy * sdy <= 32400) return false;
     }
     return true;
@@ -664,8 +664,8 @@ export class SimulationWorld {
     return this.aiStance;
   }
 
-  recordHeroKill(snakeId) {
-    const sn = this.getSnakeById(snakeId);
+  recordHeroKill(mechId) {
+    const sn = this.getMechById(mechId);
     const hIdx = sn?.heroIdx;
     if (!Number.isInteger(hIdx)) return;
     const st = this.getHeroStat(sn?.team, hIdx);
@@ -702,7 +702,7 @@ export class SimulationWorld {
     if (this.state === 'gameover') return false;
     const resolvedWin = winTeam === TEAM_RED ? TEAM_RED : TEAM_BLUE;
     const winName = resolvedWin === TEAM_BLUE ? '蓝方' : '红方';
-    const localTeam = this.getLocalSnake()?.team ?? this.preferredTeam;
+    const localTeam = this.getLocalMech()?.team ?? this.preferredTeam;
     this.winnerTeam = resolvedWin;
     this.gameoverReason = `${winName}摧毁敌方基地水晶，夺取胜利！`;
     this.gameoverVictory = resolvedWin === localTeam;
@@ -729,39 +729,39 @@ export class SimulationWorld {
     return false;
   }
 
-  requestSkill(snake, slot = 2, aimAngle = null) {
-    if (!snake || snake.dead || this.state !== 'playing') return false;
+  requestSkill(mech, slot = 2, aimAngle = null) {
+    if (!mech || mech.dead || this.state !== 'playing') return false;
     const s = slot === 0 || slot === 1 || slot === 2 ? slot : 2;
-    if (activateHeroSkill(this, snake, s, aimAngle)) {
-      if (snake.id === this.localSnakeId) this.awaitingPilot = false;
+    if (activateHeroSkill(this, mech, s, aimAngle)) {
+      if (mech.id === this.localMechId) this.awaitingPilot = false;
       this.uiDirty = true;
       return true;
     }
-    const curCd = snake.skillCooldowns[s] || 0;
+    const curCd = mech.skillCooldowns[s] || 0;
     if (curCd <= CONTROL_TUNING.phaseBuffer) {
-      snake.skillBuffers[s] = CONTROL_TUNING.phaseBuffer;
-      if (snake.skillBufferAims) {
-        snake.skillBufferAims[s] = Number.isFinite(aimAngle) ? aimAngle : null;
+      mech.skillBuffers[s] = CONTROL_TUNING.phaseBuffer;
+      if (mech.skillBufferAims) {
+        mech.skillBufferAims[s] = Number.isFinite(aimAngle) ? aimAngle : null;
       }
     } else {
-      snake.skillDeniedTimers[s] = 0.25;
+      mech.skillDeniedTimers[s] = 0.25;
     }
     this.uiDirty = true;
     return false;
   }
 
-  activateSkill(snake, slot = 2, aimAngle = null) {
-    return activateHeroSkill(this, snake, slot, aimAngle);
+  activateSkill(mech, slot = 2, aimAngle = null) {
+    return activateHeroSkill(this, mech, slot, aimAngle);
   }
 
-  requestRecover(snake) {
-    if (!snake || snake.dead || this.state !== 'playing') return false;
-    if (activateRecover(this, snake)) {
-      if (snake.id === this.localSnakeId) this.awaitingPilot = false;
+  requestRecover(mech) {
+    if (!mech || mech.dead || this.state !== 'playing') return false;
+    if (activateRecover(this, mech)) {
+      if (mech.id === this.localMechId) this.awaitingPilot = false;
       this.uiDirty = true;
       return true;
     }
-    snake.recoverDeniedTimer = 0.25;
+    mech.recoverDeniedTimer = 0.25;
     this.uiDirty = true;
     return false;
   }
@@ -844,7 +844,7 @@ export class SimulationWorld {
 
   simulate(dt, orders = null) {
     if (this.awaitingPilot) {
-      const pilot = this.getLocalSnake();
+      const pilot = this.getLocalMech();
       if (isAssisted(this, pilot) && !pilot.moveThrottle && !pilot.input.attackHeld) return;
       this.awaitingPilot = false;
     }
@@ -867,7 +867,7 @@ export class SimulationWorld {
         this.meteorEvent = null;
         this.resolveMeteorImpact(ev);
       }
-    } else if (this.snakes.length >= 2 && this.simTime >= 30) {
+    } else if (this.mechs.length >= 2 && this.simTime >= 30) {
       this._meteorTimer -= dt;
       if (this._meteorTimer <= 0) {
         this._meteorTimer = COMBAT_DEPTH_CONFIG.meteorIntervalSec || SKILL_CONFIG.meteorInterval || 55;
@@ -879,7 +879,7 @@ export class SimulationWorld {
       this.comboTimer = Math.max(0, this.comboTimer - dt);
       if (this.comboTimer === 0 && this.comboCount > 0) {
         this.comboCount = 0;
-        const local = this.getLocalSnake();
+        const local = this.getLocalMech();
         if (local) local.streak = 0;
         this.uiDirty = true;
       }
@@ -906,195 +906,195 @@ export class SimulationWorld {
 
     this._steerTick += 1;
     const baseSpeed = this.getBaseSpeedPx();
-    const snapshot = [...this.snakes];
+    const snapshot = [...this.mechs];
 
     for (let sIdx = 0; sIdx < snapshot.length; sIdx++) {
-      const snake = snapshot[sIdx];
-      if (!this.snakes.includes(snake) || this.state !== 'playing') continue;
+      const mech = snapshot[sIdx];
+      if (!this.mechs.includes(mech) || this.state !== 'playing') continue;
 
-      if (snake.dead) {
-        snake.respawnTimer = Math.max(0, (snake.respawnTimer || 0) - dt);
-        if (snake.respawnTimer === 0) {
-          respawnHumanSnake(this, snake, '');
+      if (mech.dead) {
+        mech.respawnTimer = Math.max(0, (mech.respawnTimer || 0) - dt);
+        if (mech.respawnTimer === 0) {
+          respawnHumanMech(this, mech, '');
           this.leaderboardDirty = true;
         }
         continue;
       }
 
-      const frostFx = getFrostEffect(this, snake);
-      const coolantMult = (snake.coolantTimer || 0) > 0 ? (MECHA_PICKUP_TYPES.coolant.cdRateMult || 1.4) : 1;
-      const blueBuffMult = (snake.blueBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG?.blueCdRateMult || 1.35) : 1;
+      const frostFx = getFrostEffect(this, mech);
+      const coolantMult = (mech.coolantTimer || 0) > 0 ? (MECHA_PICKUP_TYPES.coolant.cdRateMult || 1.4) : 1;
+      const blueBuffMult = (mech.blueBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG?.blueCdRateMult || 1.35) : 1;
       const maxCdRate = MOBA_BUFF_CONFIG?.maxCdRate || 2.4;
       const cdRate = Math.min(
         maxCdRate,
         (frostFx.frosted ? Math.max(0.35, 1 - (frostFx.cdSlow || 0.35)) : 1) *
-          ((snake.frenzyTimer || 0) > 0 ? (SKILL_CONFIG.frenzyCdRate || 1.6) : 1) *
+          ((mech.frenzyTimer || 0) > 0 ? (SKILL_CONFIG.frenzyCdRate || 1.6) : 1) *
           coolantMult *
           blueBuffMult *
-          (snake.kind === 'bot' && (snake.greedTimer || 0) > 0 ? SKILL_CONFIG.greedAiCdRate : 1)
+          (mech.kind === 'bot' && (mech.greedTimer || 0) > 0 ? SKILL_CONFIG.greedAiCdRate : 1)
       );
 
       let botPlan = null;
-      if (snake.kind === 'bot') {
-        snake.skillCooldowns[0] = Math.max(0, (snake.skillCooldowns[0] || 0) - dt * cdRate);
-        snake.skillCooldowns[1] = Math.max(0, (snake.skillCooldowns[1] || 0) - dt * cdRate);
-        snake.recoverCd = Math.max(0, (snake.recoverCd || 0) - dt * coolantMult);
-        botPlan = this.ai.decideForSnake(this, snake, {
+      if (mech.kind === 'bot') {
+        mech.skillCooldowns[0] = Math.max(0, (mech.skillCooldowns[0] || 0) - dt * cdRate);
+        mech.skillCooldowns[1] = Math.max(0, (mech.skillCooldowns[1] || 0) - dt * cdRate);
+        mech.recoverCd = Math.max(0, (mech.recoverCd || 0) - dt * coolantMult);
+        botPlan = this.ai.decideForMech(this, mech, {
           recomputeSteer: ((this._steerTick + sIdx) & 1) === 0,
         });
-        if (orders) orders.direct(snake, botPlan);
-        if (stepBotUltWindup(snake, dt, cdRate, Boolean(botPlan.phase))) {
-          snake.skillCooldowns[2] = 0;
-          snake.abilityCooldown = 0;
-          activateHeroSkill(this, snake, 2, botPlan?.ultAim ?? null);
+        if (orders) orders.direct(mech, botPlan);
+        if (stepBotUltWindup(mech, dt, cdRate, Boolean(botPlan.phase))) {
+          mech.skillCooldowns[2] = 0;
+          mech.abilityCooldown = 0;
+          activateHeroSkill(this, mech, 2, botPlan?.ultAim ?? null);
           if (this.state !== 'playing') return;
         }
       } else {
         for (let slot = 0; slot < 3; slot++) {
-          const prev = snake.skillCooldowns[slot] || 0;
-          snake.skillCooldowns[slot] = Math.max(0, prev - dt * cdRate);
-          if (prev > 0 && snake.skillCooldowns[slot] === 0) {
-            snake.skillReadyTimers[slot] = 1.1;
-            if (snake.id === this.localSnakeId) {
+          const prev = mech.skillCooldowns[slot] || 0;
+          mech.skillCooldowns[slot] = Math.max(0, prev - dt * cdRate);
+          if (prev > 0 && mech.skillCooldowns[slot] === 0) {
+            mech.skillReadyTimers[slot] = 1.1;
+            if (mech.id === this.localMechId) {
               this.pushSound('skillReady');
             }
-            if (slot === 2 && snake.kind === 'remote') {
-              this.pushNetFx('phaseReady', snake.playerId, snake.x, snake.y);
+            if (slot === 2 && mech.kind === 'remote') {
+              this.pushNetFx('phaseReady', mech.playerId, mech.x, mech.y);
             }
           }
-          snake.skillReadyTimers[slot] = Math.max(0, (snake.skillReadyTimers[slot] || 0) - dt);
-          snake.skillDeniedTimers[slot] = Math.max(0, (snake.skillDeniedTimers[slot] || 0) - dt);
+          mech.skillReadyTimers[slot] = Math.max(0, (mech.skillReadyTimers[slot] || 0) - dt);
+          mech.skillDeniedTimers[slot] = Math.max(0, (mech.skillDeniedTimers[slot] || 0) - dt);
         }
-        const prevRec = snake.recoverCd || 0;
-        snake.recoverCd = Math.max(0, prevRec - dt * coolantMult);
-        if (prevRec > 0 && snake.recoverCd === 0) {
-          snake.recoverReadyTimer = 1.1;
+        const prevRec = mech.recoverCd || 0;
+        mech.recoverCd = Math.max(0, prevRec - dt * coolantMult);
+        if (prevRec > 0 && mech.recoverCd === 0) {
+          mech.recoverReadyTimer = 1.1;
         }
-        snake.recoverReadyTimer = Math.max(0, (snake.recoverReadyTimer || 0) - dt);
-        snake.recoverDeniedTimer = Math.max(0, (snake.recoverDeniedTimer || 0) - dt);
+        mech.recoverReadyTimer = Math.max(0, (mech.recoverReadyTimer || 0) - dt);
+        mech.recoverDeniedTimer = Math.max(0, (mech.recoverDeniedTimer || 0) - dt);
       }
 
-      if (snake.attackCd > 0) snake.attackCd = Math.max(0, snake.attackCd - dt);
-      if (snake.attackAnimTimer > 0) snake.attackAnimTimer = Math.max(0, snake.attackAnimTimer - dt);
+      if (mech.attackCd > 0) mech.attackCd = Math.max(0, mech.attackCd - dt);
+      if (mech.attackAnimTimer > 0) mech.attackAnimTimer = Math.max(0, mech.attackAnimTimer - dt);
 
-      stepSnakeSkillTimers(this, snake, dt);
-      if (!this.snakes.includes(snake) || this.state !== 'playing') continue;
+      stepMechSkillTimers(this, mech, dt);
+      if (!this.mechs.includes(mech) || this.state !== 'playing') continue;
 
-      advancePulseKnockback(snake, dt, this.snakes, this.structures);
+      advancePulseKnockback(mech, dt, this.mechs, this.structures);
 
-      let desiredAngle = snake.kind === 'remote' ? (snake.input?.angle ?? snake.angle) : snake.targetAngle;
+      let desiredAngle = mech.kind === 'remote' ? (mech.input?.angle ?? mech.angle) : mech.targetAngle;
       let moveThrottle = 0;
 
-      if (snake.kind === 'local' && this.aiEnabled) {
-        const plan = this.ai.decideForSnake(this, snake, { recomputeSteer: true });
-        if (orders) orders.direct(snake, plan);
-        moveThrottle = snake.moveThrottle = plan.throttle ?? 1;
+      if (mech.kind === 'local' && this.aiEnabled) {
+        const plan = this.ai.decideForMech(this, mech, { recomputeSteer: true });
+        if (orders) orders.direct(mech, plan);
+        moveThrottle = mech.moveThrottle = plan.throttle ?? 1;
         this.aiPlan = plan;
         if (Number.isFinite(plan.angle)) {
-          snake.targetAngle = plan.angle;
+          mech.targetAngle = plan.angle;
           desiredAngle = plan.angle;
         }
-        if (plan.skill1 && snake.skillCooldowns[0] <= 0) activateHeroSkill(this, snake, 0, plan.skillAim1 ?? null);
-        if (plan.skill2 && snake.skillCooldowns[1] <= 0) activateHeroSkill(this, snake, 1, plan.skillAim2 ?? null);
-        if (plan.phase && snake.skillCooldowns[2] <= 0) activateHeroSkill(this, snake, 2, plan.ultAim ?? null);
-        if (plan.attack && (snake.attackCd || 0) <= 0) performBasicAttack(this, snake, plan.attackAim ?? null);
-        const hpRatio = snake.maxHp > 0 ? snake.hp / snake.maxHp : 1;
+        if (plan.skill1 && mech.skillCooldowns[0] <= 0) activateHeroSkill(this, mech, 0, plan.skillAim1 ?? null);
+        if (plan.skill2 && mech.skillCooldowns[1] <= 0) activateHeroSkill(this, mech, 1, plan.skillAim2 ?? null);
+        if (plan.phase && mech.skillCooldowns[2] <= 0) activateHeroSkill(this, mech, 2, plan.ultAim ?? null);
+        if (plan.attack && (mech.attackCd || 0) <= 0) performBasicAttack(this, mech, plan.attackAim ?? null);
+        const hpRatio = mech.maxHp > 0 ? mech.hp / mech.maxHp : 1;
         const recThreshold = this.aiStance === 'defensive' ? 0.62 : this.aiStance === 'aggressive' ? 0.48 : 0.55;
-        const inCombat = (snake.combatDelay || 0) > 0;
-        const shouldRecover = (inCombat && hpRatio <= recThreshold) || hpRatio <= 0.35 || ((snake.voltStunTimer || 0) > 0.25 && hpRatio <= 0.72);
-        if ((snake.recoverCd || 0) <= 0 && shouldRecover) {
-          activateRecover(this, snake);
+        const inCombat = (mech.combatDelay || 0) > 0;
+        const shouldRecover = (inCombat && hpRatio <= recThreshold) || hpRatio <= 0.35 || ((mech.voltStunTimer || 0) > 0.25 && hpRatio <= 0.72);
+        if ((mech.recoverCd || 0) <= 0 && shouldRecover) {
+          activateRecover(this, mech);
         }
-      } else if (snake.kind === 'bot') {
+      } else if (mech.kind === 'bot') {
         moveThrottle = botPlan?.throttle ?? 1;
         if (botPlan) {
           if (Number.isFinite(botPlan.angle)) {
-            snake.targetAngle = botPlan.angle;
+            mech.targetAngle = botPlan.angle;
             desiredAngle = botPlan.angle;
           }
-          if (botPlan.skill1 && snake.skillCooldowns[0] <= 0) activateHeroSkill(this, snake, 0, botPlan.skillAim1 ?? null);
-          if (botPlan.skill2 && snake.skillCooldowns[1] <= 0) activateHeroSkill(this, snake, 1, botPlan.skillAim2 ?? null);
-          if (botPlan.attack && (snake.attackCd || 0) <= 0) performBasicAttack(this, snake, botPlan.attackAim ?? null);
-          const hpRatio = snake.maxHp > 0 ? snake.hp / snake.maxHp : 1;
-          const inCombat = (snake.combatDelay || 0) > 0;
-          if ((snake.recoverCd || 0) <= 0 && ((inCombat && hpRatio <= 0.50) || hpRatio <= 0.32 || ((snake.voltStunTimer || 0) > 0.25 && hpRatio <= 0.68))) {
-            activateRecover(this, snake);
+          if (botPlan.skill1 && mech.skillCooldowns[0] <= 0) activateHeroSkill(this, mech, 0, botPlan.skillAim1 ?? null);
+          if (botPlan.skill2 && mech.skillCooldowns[1] <= 0) activateHeroSkill(this, mech, 1, botPlan.skillAim2 ?? null);
+          if (botPlan.attack && (mech.attackCd || 0) <= 0) performBasicAttack(this, mech, botPlan.attackAim ?? null);
+          const hpRatio = mech.maxHp > 0 ? mech.hp / mech.maxHp : 1;
+          const inCombat = (mech.combatDelay || 0) > 0;
+          if ((mech.recoverCd || 0) <= 0 && ((inCombat && hpRatio <= 0.50) || hpRatio <= 0.32 || ((mech.voltStunTimer || 0) > 0.25 && hpRatio <= 0.68))) {
+            activateRecover(this, mech);
           }
         }
-      } else if (snake.kind === 'remote') {
-        moveThrottle = Number.isFinite(snake.input?.moveThrottle) ? snake.input.moveThrottle : 0;
-        const inp = snake.input || {};
-        if (inp.s1Queued && snake.skillCooldowns[0] <= 0) {
+      } else if (mech.kind === 'remote') {
+        moveThrottle = Number.isFinite(mech.input?.moveThrottle) ? mech.input.moveThrottle : 0;
+        const inp = mech.input || {};
+        if (inp.s1Queued && mech.skillCooldowns[0] <= 0) {
           inp.s1Queued = false;
           const ang = inp.s1AimAngle ?? inp.aimAngle ?? null;
-          activateHeroSkill(this, snake, 0, ang);
+          activateHeroSkill(this, mech, 0, ang);
           inp.s1AimAngle = null;
           inp.aimAngle = null;
-        } else if (inp.s1Queued && snake.skillCooldowns[0] > CONTROL_TUNING.phaseBuffer) {
+        } else if (inp.s1Queued && mech.skillCooldowns[0] > CONTROL_TUNING.phaseBuffer) {
           inp.s1Queued = false;
           inp.s1AimAngle = null;
         }
-        if (inp.s2Queued && snake.skillCooldowns[1] <= 0) {
+        if (inp.s2Queued && mech.skillCooldowns[1] <= 0) {
           inp.s2Queued = false;
           const ang = inp.s2AimAngle ?? inp.aimAngle ?? null;
-          activateHeroSkill(this, snake, 1, ang);
+          activateHeroSkill(this, mech, 1, ang);
           inp.s2AimAngle = null;
           inp.aimAngle = null;
-        } else if (inp.s2Queued && snake.skillCooldowns[1] > CONTROL_TUNING.phaseBuffer) {
+        } else if (inp.s2Queued && mech.skillCooldowns[1] > CONTROL_TUNING.phaseBuffer) {
           inp.s2Queued = false;
           inp.s2AimAngle = null;
         }
-        if (inp.fQueued && snake.skillCooldowns[2] <= 0) {
+        if (inp.fQueued && mech.skillCooldowns[2] <= 0) {
           inp.fQueued = false;
           const ang = inp.fAimAngle ?? inp.aimAngle ?? null;
-          activateHeroSkill(this, snake, 2, ang);
+          activateHeroSkill(this, mech, 2, ang);
           inp.fAimAngle = null;
           inp.aimAngle = null;
-        } else if (inp.fQueued && snake.skillCooldowns[2] > CONTROL_TUNING.phaseBuffer) {
+        } else if (inp.fQueued && mech.skillCooldowns[2] > CONTROL_TUNING.phaseBuffer) {
           inp.fQueued = false;
           inp.fAimAngle = null;
         }
         if (inp.recQueued) {
           inp.recQueued = false;
-          if ((snake.recoverCd || 0) <= 0) activateRecover(this, snake);
+          if ((mech.recoverCd || 0) <= 0) activateRecover(this, mech);
         }
-        if ((inp.attackHeld || inp.attackQueued) && (snake.attackCd || 0) <= 0) {
+        if ((inp.attackHeld || inp.attackQueued) && (mech.attackCd || 0) <= 0) {
           inp.attackQueued = false;
-          performBasicAttack(this, snake, inp.attackAimAngle ?? null);
+          performBasicAttack(this, mech, inp.attackAimAngle ?? null);
         }
       } else {
-        moveThrottle = Number.isFinite(snake.moveThrottle) ? snake.moveThrottle : 0;
+        moveThrottle = Number.isFinite(mech.moveThrottle) ? mech.moveThrottle : 0;
         for (let slot = 0; slot < 3; slot++) {
-          if (snake.skillBuffers[slot] > 0 && snake.skillCooldowns[slot] <= 0) {
-            const bufAim = snake.skillBufferAims?.[slot] ?? null;
-            activateHeroSkill(this, snake, slot, bufAim);
+          if (mech.skillBuffers[slot] > 0 && mech.skillCooldowns[slot] <= 0) {
+            const bufAim = mech.skillBufferAims?.[slot] ?? null;
+            activateHeroSkill(this, mech, slot, bufAim);
           }
-          snake.skillBuffers[slot] = Math.max(0, (snake.skillBuffers[slot] || 0) - dt);
-          if (snake.skillBuffers[slot] === 0 && snake.skillBufferAims) {
-            snake.skillBufferAims[slot] = null;
+          mech.skillBuffers[slot] = Math.max(0, (mech.skillBuffers[slot] || 0) - dt);
+          if (mech.skillBuffers[slot] === 0 && mech.skillBufferAims) {
+            mech.skillBufferAims[slot] = null;
           }
         }
         if (this.soloAssist && !this.duelMode) {
-          const guidance = assistPilot(this, snake, dt);
+          const guidance = assistPilot(this, mech, dt);
           if (guidance) {
             desiredAngle = guidance.angle;
             moveThrottle = guidance.throttle;
           }
         }
-        if (((snake.input?.attackHeld && !snake.following) || snake.input?.attackQueued) && (snake.attackCd || 0) <= 0) {
-          const aaAim = snake.input?.attackAimAngle ?? null;
-          if (snake.input) snake.input.attackQueued = false;
-          performBasicAttack(this, snake, aaAim);
+        if (((mech.input?.attackHeld && !mech.following) || mech.input?.attackQueued) && (mech.attackCd || 0) <= 0) {
+          const aaAim = mech.input?.attackAimAngle ?? null;
+          if (mech.input) mech.input.attackQueued = false;
+          performBasicAttack(this, mech, aaAim);
         }
       }
 
-      if (!this.snakes.includes(snake) || this.state !== 'playing') continue;
+      if (!this.mechs.includes(mech) || this.state !== 'playing') continue;
 
-      stepUnitDash(this, snake, dt);
-      stepSnakeTurnAndMove(snake, dt, baseSpeed, frostFx, desiredAngle, moveThrottle, this.structures);
-      collectWorldPickups(this, snake);
-      if (snake.kind !== 'bot') checkGraze(this, snake, dt);
-      resolveSnakeCollision(this, snake);
+      stepUnitDash(this, mech, dt);
+      stepMechTurnAndMove(mech, dt, baseSpeed, frostFx, desiredAngle, moveThrottle, this.structures);
+      collectWorldPickups(this, mech);
+      if (mech.kind !== 'bot') checkGraze(this, mech, dt);
+      resolveMechCollision(this, mech);
       if (this.state !== 'playing') return;
     }
 
@@ -1107,18 +1107,18 @@ export class SimulationWorld {
       this._passiveGrowthAcc -= pInt;
       let totalLen = 0;
       let aliveCount = 0;
-      for (const sn of this.snakes) {
+      for (const sn of this.mechs) {
         if (sn && !sn.dead) {
-          totalLen += getSnakeLength(sn);
+          totalLen += getMechLength(sn);
           aliveCount++;
         }
       }
       const avgLen = aliveCount > 0 ? totalLen / aliveCount : 0;
       const lagThresh = COMBAT_DEPTH_CONFIG.comebackLagThreshold || 16;
-      for (const sn of this.snakes) {
+      for (const sn of this.mechs) {
         if (sn && !sn.dead) {
-          const gain = getSnakeLength(sn) < avgLen - lagThresh ? 2 : 1;
-          growSnake(this, sn, gain, 2);
+          const gain = getMechLength(sn) < avgLen - lagThresh ? 2 : 1;
+          growMech(this, sn, gain, 2);
         }
       }
     }
@@ -1126,7 +1126,7 @@ export class SimulationWorld {
     this._aiPruneAcc += dt;
     if (this._aiPruneAcc >= 5.0) {
       this._aiPruneAcc = 0;
-      this.ai.prune(new Set(this.snakes.map((s) => s.id)));
+      this.ai.prune(new Set(this.mechs.map((s) => s.id)));
     }
 
     this._worldMaintainCd -= dt;

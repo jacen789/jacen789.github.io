@@ -3,7 +3,7 @@ import {
   DEFAULT_HERO_SKIN,
   HERO_ROSTER,
   LENGTH_TIERS,
-  MAX_ARENA_SNAKES,
+  MAX_ARENA_MECHS,
   ROLE_ORDER,
 } from './constants.js';
 
@@ -117,7 +117,7 @@ export function buildBalanced5v5Roster(humans = []) {
   };
 }
 
-export function getBotHeroIndices(humanHeroIndices = [], totalSlots = MAX_ARENA_SNAKES) {
+export function getBotHeroIndices(humanHeroIndices = [], totalSlots = MAX_ARENA_MECHS) {
   const rosterLen = HERO_ROSTER.length || 10;
   const humans = Array.isArray(humanHeroIndices) ? humanHeroIndices : [];
   const targetBots = Math.max(0, totalSlots - humans.length);

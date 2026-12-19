@@ -23,7 +23,7 @@ export class InputController {
     this.isRotated = opts.isRotated || (() => false);
     this.isDuelActive = opts.isDuelActive || (() => false);
     this.getState = opts.getState || (() => 'menu');
-    this.getLocalSnake = opts.getLocalSnake || (() => null);
+    this.getLocalMech = opts.getLocalMech || (() => null);
     this.getCamera = opts.getCamera || (() => ({ camX: 0, camY: 0, camZoom: 1 }));
     this.getMinimapRect = opts.getMinimapRect || (() => null);
 
@@ -172,7 +172,7 @@ export class InputController {
     if (this.getState() !== 'playing') return false;
     // Respawning clears the simulation's attack flag. Re-check the physical
     // controls so a still-held button keeps working until the player lets go.
-    const local = this.getLocalSnake();
+    const local = this.getLocalMech();
     if (!local?.dead && local?.input && !local.input.attackHeld &&
         (this._attackSources.pad || this._attackSources.key) && !this.isDuelActive()) this._syncAttackHold();
     const kx = (this._keysHeld.right ? 1 : 0) - (this._keysHeld.left ? 1 : 0);

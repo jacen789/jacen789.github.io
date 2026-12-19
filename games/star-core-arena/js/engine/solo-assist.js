@@ -3,17 +3,17 @@ import { lineBlockedByWalls, normalizeAngle } from '../core/math.js';
 import { HEAD_R } from '../core/constants.js';
 import { aimAtUnit, getBasicAttackConfig, performBasicAttack } from './basic-attack.js';
 import { findNavNextWaypoint } from './nav-graph.js';
-import { deployInLane, isSnakeIntangible } from './unit.js';
+import { deployInLane, isMechIntangible } from './unit.js';
 import { activateHeroSkill, activateRecover } from './skills.js';
 import { damageStructure, getTeamBase, getTeamTurret } from './objectives.js';
-import { damageSnake } from './damage.js';
+import { damageMech } from './damage.js';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 export function deployAtTowers(world) {
   const slots = [0, -94, 94, -172, 172];
   const count = [0, 0];
-  for (const unit of world.snakes) {
+  for (const unit of world.mechs) {
     const offset = slots[count[unit.team]++];
     const anchor = getTeamTurret(world, unit.team);
     const advance = offset === 0 ? 110 : Math.abs(offset) > 100 ? -72 : 40;
@@ -60,9 +60,9 @@ function starburst(world, unit) {
   world.addVfxArc(unit.x, unit.y, point.x, point.y, '#ffce72', 'lightning', .38);
   world.addPopup(point.x, point.y - 46, '星爆 · 获得护盾', '#ffde8c', 1.3, 1);
   world.pushSound('phaseShift');
-  for (const s of [...world.snakes]) {
+  for (const s of [...world.mechs]) {
     if (!s.dead && s.team !== unit.team && distance(point, s) <= 205) {
-      damageSnake(world, s, 43, unit.id, '星爆', { dmgSource: 'skill', ignoreBurstCap: true, starburst: true });
+      damageMech(world, s, 43, unit.id, '星爆', { dmgSource: 'skill', ignoreBurstCap: true, starburst: true });
     }
   }
   for (const s of world.structures) {
@@ -99,8 +99,8 @@ function targets(world, unit, cfg) {
   const clear = s => cfg.wallPierce || !lineBlockedByWalls(unit.x, unit.y, s.x, s.y, world.obstacles);
   let threat = null;
   let closest = cfg.range + 95;
-  for (const s of world.snakes) {
-    if (unit.team === s.team || isSnakeIntangible(s) || world.isSnakeStealthedFrom(s, unit.team)) continue;
+  for (const s of world.mechs) {
+    if (unit.team === s.team || isMechIntangible(s) || world.isMechStealthedFrom(s, unit.team)) continue;
     const gap = distance(unit, s);
     if (gap >= closest || !clear(s)) continue;
     closest = gap;
@@ -130,7 +130,7 @@ export function assistPilot(world, unit, dt) {
   if (unit.following && !withdrawing && (threat || building)) {
     // Only holding the non-directional attack delegates skills. Aiming a skill
     // or using a mouse never hands over the player's aim.
-    const plan = world.ai.decideForSnake(world, unit);
+    const plan = world.ai.decideForMech(world, unit);
     if (plan.skill1 && unit.skillCooldowns[0] <= 0) activateHeroSkill(world, unit, 0, plan.skillAim1);
     if (plan.skill2 && unit.skillCooldowns[1] <= 0) activateHeroSkill(world, unit, 1, plan.skillAim2);
     if (plan.phase && unit.skillCooldowns[2] <= 0) activateHeroSkill(world, unit, 2, plan.ultAim);

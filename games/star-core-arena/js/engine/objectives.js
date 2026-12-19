@@ -11,8 +11,8 @@ import {
   TEAM_RED,
   TURRET_HEAT_CONFIG,
 } from '../core/constants.js';
-import { isSnakeIntangible, queuePulseKnockback } from './unit.js';
-import { damageSnake, growSnake, healSnake } from './combat.js';
+import { isMechIntangible, queuePulseKnockback } from './unit.js';
+import { damageMech, growMech, healMech } from './combat.js';
 
 export function initArenaStructures(world) {
   const defs = [...(ARENA_BASES || []), ...(ARENA_TURRETS || [])];
@@ -84,7 +84,7 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
   if (!world || !struct || struct.destroyed || !(amount > 0)) {
     return { destroyed: false, dmg: 0 };
   }
-  const attacker = attackerId ? world.getSnakeById?.(attackerId) : null;
+  const attacker = attackerId ? world.getMechById?.(attackerId) : null;
   if (attacker && attacker.team === struct.team) {
     return { destroyed: false, dmg: 0 };
   }
@@ -128,7 +128,7 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
     if (attacker.playerId >= 0 && world.duelStats?.[attacker.playerId]) {
       world.duelStats[attacker.playerId].damageDealt = (world.duelStats[attacker.playerId].damageDealt || 0) + dmg;
     }
-    if (attacker.id === world.localSnakeId) {
+    if (attacker.id === world.localMechId) {
       world.pushSound?.(shielded ? 'hit' : 'hitHeavy');
       world.addPopup?.(
         struct.x + (Math.random() - 0.5) * 18,
@@ -143,8 +143,8 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
 
   if ((struct.underAttackCd || 0) <= 0) {
     struct.underAttackCd = 8.0;
-    const localSnake = world.getLocalSnake?.();
-    if (localSnake && localSnake.team === struct.team) {
+    const localMech = world.getLocalMech?.();
+    if (localMech && localMech.team === struct.team) {
       const msg = struct.kind === 'base'
         ? '🚨 警报：我方基地水晶正遭攻击，火速回防！'
         : '⚠️ 我方中路守护塔正遭攻击！';
@@ -172,11 +172,11 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
     const winTeam = struct.team === TEAM_BLUE ? TEAM_RED : TEAM_BLUE;
     if (struct.kind === 'turret') {
       if (attacker && !attacker.dead) {
-        growSnake(world, attacker, 3, 2);
+        growMech(world, attacker, 3, 2);
       }
-      for (const ally of world.snakes || []) {
+      for (const ally of world.mechs || []) {
         if (ally && !ally.dead && ally !== attacker && ally.team === winTeam) {
-          growSnake(world, ally, 2, 2);
+          growMech(world, ally, 2, 2);
         }
       }
       const winName = winTeam === TEAM_BLUE ? '蓝方' : '红方';
@@ -194,7 +194,7 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
   if (!world || !camp || !camp.alive || !(amount > 0)) {
     return { killed: false, dmg: 0 };
   }
-  const attacker = attackerId ? world.getSnakeById?.(attackerId) : null;
+  const attacker = attackerId ? world.getMechById?.(attackerId) : null;
   const modDmgMult = attacker ? (CORE_MODULES[attacker.coreMod]?.dmgMult || 1) : 1;
   const overdriveMult = (attacker?.overdriveTimer || 0) > 0 ? (MECHA_PICKUP_TYPES.overdrive?.dmgMult || 1.25) : 1;
   const redMult = (attacker?.redBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG?.redDmgMult || 1.20) : 1;
@@ -217,7 +217,7 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
     if (attacker.playerId >= 0 && world.duelStats?.[attacker.playerId]) {
       world.duelStats[attacker.playerId].damageDealt = (world.duelStats[attacker.playerId].damageDealt || 0) + dmg;
     }
-    if (attacker.id === world.localSnakeId) {
+    if (attacker.id === world.localMechId) {
       world.pushSound?.('hit');
       world.addPopup?.(
         camp.x + (Math.random() - 0.5) * 14,
@@ -253,26 +253,26 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
 
     if (camp.kind === 'blue_buff' && attacker && !attacker.dead) {
       attacker.blueBuffTimer = Math.max(attacker.blueBuffTimer || 0, camp.buffDur || 35);
-      growSnake(world, attacker, 3, 2);
-      healSnake(world, attacker, 24, '#38bdf8', attacker);
-      if (attacker.id === world.localSnakeId) {
+      growMech(world, attacker, 3, 2);
+      healMech(world, attacker, 24, '#38bdf8', attacker);
+      if (attacker.id === world.localMechId) {
         world.addPopup?.(attacker.x, attacker.y - 32, '💙 苍蓝之力：+35%冷却 / 持续回血', '#38bdf8', 1.15, 1.3);
       }
     } else if (camp.kind === 'red_buff' && attacker && !attacker.dead) {
       attacker.redBuffTimer = Math.max(attacker.redBuffTimer || 0, camp.buffDur || 35);
-      growSnake(world, attacker, 3, 2);
-      healSnake(world, attacker, 24, '#fb7185', attacker);
-      if (attacker.id === world.localSnakeId) {
+      growMech(world, attacker, 3, 2);
+      healMech(world, attacker, 24, '#fb7185', attacker);
+      if (attacker.id === world.localMechId) {
         world.addPopup?.(attacker.x, attacker.y - 32, '❤️ 绯红之力：+20%伤害 / 灼烧重伤', '#fb7185', 1.15, 1.3);
       }
     } else if (camp.kind === 'tyrant' && (killerTeam === TEAM_BLUE || killerTeam === TEAM_RED)) {
       const dur = (camp.buffDur || 40) + (camp.overdrive ? 10 : 0);
       const energy = (MOBA_BUFF_CONFIG?.tyrantStarBonus ?? 5) + (camp.overdrive ? 2 : 0);
-      for (const s of world.snakes || []) {
+      for (const s of world.mechs || []) {
         if (s && !s.dead && s.team === killerTeam) {
           s.tyrantBuffTimer = Math.max(s.tyrantBuffTimer || 0, dur);
-          growSnake(world, s, energy, 2);
-          healSnake(world, s, 25, '#f59e0b', attacker || s);
+          growMech(world, s, energy, 2);
+          healMech(world, s, 25, '#f59e0b', attacker || s);
         }
       }
       const teamName = killerTeam === TEAM_BLUE ? '蓝方' : '红方';
@@ -280,11 +280,11 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
     } else if (camp.kind === 'overlord' && (killerTeam === TEAM_BLUE || killerTeam === TEAM_RED)) {
       const dur = (camp.buffDur || 45) + (camp.overdrive ? 10 : 0);
       const energy = (MOBA_BUFF_CONFIG?.overlordStarBonus ?? 6) + (camp.overdrive ? 2 : 0);
-      for (const s of world.snakes || []) {
+      for (const s of world.mechs || []) {
         if (s && !s.dead && s.team === killerTeam) {
           s.overlordBuffTimer = Math.max(s.overlordBuffTimer || 0, dur);
-          growSnake(world, s, energy, 2);
-          healSnake(world, s, 35, '#38bdf8', attacker || s);
+          growMech(world, s, energy, 2);
+          healMech(world, s, 35, '#38bdf8', attacker || s);
         }
       }
       const teamName = killerTeam === TEAM_BLUE ? '蓝方' : '红方';
@@ -314,44 +314,44 @@ export function stepStructuresAndNeutrals(world, dt) {
 
   // 1. Fountain zones: ally high-speed regen + debuff cleanse; enemy fountain high-DPS defense laser
   const fountains = ARENA_FOUNTAINS || [];
-  for (const snake of [...(world.snakes || [])]) {
-    if (!snake || snake.dead || !world.snakes.includes(snake)) continue;
+  for (const mech of [...(world.mechs || [])]) {
+    if (!mech || mech.dead || !world.mechs.includes(mech)) continue;
     let inEnemyFountain = false;
     for (let i = 0; i < fountains.length; i++) {
       const f = fountains[i];
       if (!f) continue;
-      const dx = snake.x - f.x;
-      const dy = snake.y - f.y;
+      const dx = mech.x - f.x;
+      const dy = mech.y - f.y;
       const r = f.r ?? 140;
       const healRate = f.healRate ?? 95;
       const laserDps = f.laserDmg ?? 65;
       if (dx * dx + dy * dy <= r * r) {
-        if (snake.team === f.team) {
-          if (snake.hp < snake.maxHp) {
-            const before = snake.hp;
-            snake.hp = Math.min(snake.maxHp, before + healRate * dt);
-            const healed = Math.max(0, snake.hp - before);
+        if (mech.team === f.team) {
+          if (mech.hp < mech.maxHp) {
+            const before = mech.hp;
+            mech.hp = Math.min(mech.maxHp, before + healRate * dt);
+            const healed = Math.max(0, mech.hp - before);
             if (healed > 0) {
-              snake.healingDone = (snake.healingDone || 0) + healed;
-              if (Number.isInteger(snake.heroIdx)) {
-                const hst = world.getHeroStat?.(snake.team, snake.heroIdx) || world.heroStats?.[snake.heroIdx];
+              mech.healingDone = (mech.healingDone || 0) + healed;
+              if (Number.isInteger(mech.heroIdx)) {
+                const hst = world.getHeroStat?.(mech.team, mech.heroIdx) || world.heroStats?.[mech.heroIdx];
                 if (hst) hst.healingDone = (hst.healingDone || 0) + healed;
               }
-              if (snake.playerId >= 0 && world.duelStats?.[snake.playerId]) {
-                world.duelStats[snake.playerId].healingDone = (world.duelStats[snake.playerId].healingDone || 0) + healed;
+              if (mech.playerId >= 0 && world.duelStats?.[mech.playerId]) {
+                world.duelStats[mech.playerId].healingDone = (world.duelStats[mech.playerId].healingDone || 0) + healed;
               }
             }
           }
-          snake.voltStunTimer = 0;
-          snake.woundTimer = 0;
+          mech.voltStunTimer = 0;
+          mech.woundTimer = 0;
         } else {
           inEnemyFountain = true;
-          snake._fountainLaserAcc = (snake._fountainLaserAcc || 0) + dt;
-          if (snake._fountainLaserAcc >= 0.25) {
-            const ticks = Math.floor(snake._fountainLaserAcc / 0.25);
-            snake._fountainLaserAcc -= ticks * 0.25;
+          mech._fountainLaserAcc = (mech._fountainLaserAcc || 0) + dt;
+          if (mech._fountainLaserAcc >= 0.25) {
+            const ticks = Math.floor(mech._fountainLaserAcc / 0.25);
+            mech._fountainLaserAcc -= ticks * 0.25;
             const dmg = Math.max(1, Math.round(laserDps * 0.25 * ticks));
-            damageSnake(world, snake, dmg, null, '强闯敌方泉水遭激光击毁', {
+            damageMech(world, mech, dmg, null, '强闯敌方泉水遭激光击毁', {
               ownerTeam: f.team,
               ignoreBurstCap: true,
               bypassShield: true,
@@ -364,7 +364,7 @@ export function stepStructuresAndNeutrals(world, dt) {
       }
     }
     if (!inEnemyFountain) {
-      snake._fountainLaserAcc = 0;
+      mech._fountainLaserAcc = 0;
     }
   }
 
@@ -408,8 +408,8 @@ export function stepStructuresAndNeutrals(world, dt) {
       let target = null;
       let bestScore = Infinity;
 
-      for (const e of world.snakes || []) {
-        if (!e || e.dead || e.team === s.team || isSnakeIntangible(e)) continue;
+      for (const e of world.mechs || []) {
+        if (!e || e.dead || e.team === s.team || isMechIntangible(e)) continue;
         const dx = e.x - s.x;
         const dy = e.y - s.y;
         const d2 = dx * dx + dy * dy;
@@ -433,7 +433,7 @@ export function stepStructuresAndNeutrals(world, dt) {
       s.lockX = target ? target.x : 0;
       s.lockY = target ? target.y : 0;
 
-      const isLockingLocal = Boolean(target && target.id === world.localSnakeId);
+      const isLockingLocal = Boolean(target && target.id === world.localMechId);
       if (isLockingLocal && !s.prevLockedLocal) {
         world.pushSound?.('turretLock');
       }
@@ -455,7 +455,7 @@ export function stepStructuresAndNeutrals(world, dt) {
           s.laserTargetY = target.y;
           s.laserBeamTimer = 0.24;
           s.atkCd = s.attackInterval || 0.95;
-          damageSnake(
+          damageMech(
             world,
             target,
             dmg,
@@ -515,7 +515,7 @@ export function stepStructuresAndNeutrals(world, dt) {
         continue;
       }
 
-      let aggroTarget = camp.aggroTargetId ? world.getSnakeById?.(camp.aggroTargetId) : null;
+      let aggroTarget = camp.aggroTargetId ? world.getMechById?.(camp.aggroTargetId) : null;
       const leash = camp.leashDist || (camp.kind === 'tyrant' || camp.kind === 'overlord' ? 290 : 250);
       if (!aggroTarget || aggroTarget.dead || Math.hypot(aggroTarget.x - camp.x, aggroTarget.y - camp.y) > leash) {
         camp.aggroTargetId = null;
@@ -542,11 +542,11 @@ export function stepStructuresAndNeutrals(world, dt) {
             if (typeof world.addShockwave === 'function') {
               world.addShockwave(camp.x, camp.y, aoeR, camp.color || '#f59e0b', 'ring');
             }
-            for (const hero of [...(world.snakes || [])]) {
-              if (!hero || hero.dead || isSnakeIntangible(hero) || !world.snakes.includes(hero)) continue;
+            for (const hero of [...(world.mechs || [])]) {
+              if (!hero || hero.dead || isMechIntangible(hero) || !world.mechs.includes(hero)) continue;
               if (Math.hypot(hero.x - camp.x, hero.y - camp.y) <= aoeR) {
                 queuePulseKnockback(hero, camp, 110, aoeR, null);
-                damageSnake(world, hero, aoeDmg, null, `遭 ${camp.name} 震荡波击杀`, {
+                damageMech(world, hero, aoeDmg, null, `遭 ${camp.name} 震荡波击杀`, {
                   ignoreBurstCap: true,
                   dmgSource: 'env',
                   color: camp.color || '#f59e0b',
@@ -563,9 +563,9 @@ export function stepStructuresAndNeutrals(world, dt) {
       }
 
       const atkRange = camp.atkRange || ((camp.r || 28) + 125);
-      if (camp.atkCd <= 0 && !isSnakeIntangible(aggroTarget) && Math.hypot(aggroTarget.x - camp.x, aggroTarget.y - camp.y) <= atkRange) {
+      if (camp.atkCd <= 0 && !isMechIntangible(aggroTarget) && Math.hypot(aggroTarget.x - camp.x, aggroTarget.y - camp.y) <= atkRange) {
         camp.atkCd = camp.atkInterval || 1.25;
-        damageSnake(world, aggroTarget, camp.atkDmg || 16, null, `遭 ${camp.name} 击倒`, {
+        damageMech(world, aggroTarget, camp.atkDmg || 16, null, `遭 ${camp.name} 击倒`, {
           ignoreBurstCap: true,
           dmgSource: 'env',
           color: camp.color || '#f59e0b',

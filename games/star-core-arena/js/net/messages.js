@@ -3,7 +3,7 @@ import {
   DEFAULT_HERO_SKIN,
   DUEL_EMOTES,
   HERO_ROSTER,
-  MAX_ARENA_SNAKES,
+  MAX_ARENA_MECHS,
   TEAM_BLUE,
   TEAM_RED,
   WIN_KILLS,
@@ -42,7 +42,7 @@ export function handleNetMessage(ctrl, m) {
       return;
     }
     const senderId = Number.isInteger(m._fromId) ? m._fromId : 1;
-    if (!ctrl.host && Number.isInteger(m.assignedId) && m.assignedId >= 1 && m.assignedId < MAX_ARENA_SNAKES) {
+    if (!ctrl.host && Number.isInteger(m.assignedId) && m.assignedId >= 1 && m.assignedId < MAX_ARENA_MECHS) {
       ctrl.localId = m.assignedId;
       ctrl.profiles[ctrl.localId] = {
         name: cleanName(ctrl.localProfile.name, `玩家 ${ctrl.localId + 1}`),
@@ -261,7 +261,7 @@ export function handleNetMessage(ctrl, m) {
         coreMod: cleanCoreMod(pr.coreMod),
         ready: Boolean(pr.ready || prevReady.get(pr.id)),
       }));
-      ctrl._syncLegacyArraysFromPlayers();
+      ctrl._syncTeamArraysFromPlayers();
     }
     if (validHistory(m.history)) ctrl.history = m.history;
     if (m.summary?.players?.length >= 2) {
@@ -302,7 +302,7 @@ export function handleNetMessage(ctrl, m) {
         ctrl.localProfile.coreMod = me.coreMod;
         ctrl.refreshSwatches();
       }
-      ctrl._syncLegacyArraysFromPlayers();
+      ctrl._syncTeamArraysFromPlayers();
     }
     if (typeof m.coop === 'boolean') {
       ctrl.duelCoop = m.coop;
@@ -354,7 +354,7 @@ export function handleNetMessage(ctrl, m) {
       return;
     }
     const cl = ctrl.transport.clients.get(fromId);
-    const rival = ctrl.world?.getHumanSnake?.(fromId);
+    const rival = ctrl.world?.getHumanMech?.(fromId);
     if (rival) {
       rival.input.angle = m.angle;
       rival.input.moveThrottle = num(m.move) ? clamp(m.move, 0, 1) : 0;

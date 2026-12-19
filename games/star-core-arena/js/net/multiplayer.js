@@ -44,7 +44,7 @@ import {
   leaveRoomOverlay,
   openRoomOverlay,
   syncControllerLocalProfile,
-  syncLegacyArraysFromPlayers,
+  syncTeamArraysFromPlayers,
   syncRoomRulesView,
 } from './room-session.js';
 import {
@@ -428,8 +428,8 @@ export class MultiplayerController {
     return isHeroRoleTakenOnTeam(this, heroIdx);
   }
 
-  _syncLegacyArraysFromPlayers() {
-    syncLegacyArraysFromPlayers(this);
+  _syncTeamArraysFromPlayers() {
+    syncTeamArraysFromPlayers(this);
   }
 
   _hostBroadcastLobby() {
@@ -624,7 +624,7 @@ export class MultiplayerController {
 
   _applySnapshotToWorld(w, dt = 0.04) {
     if (!this.world) return null;
-    const local = this.world.getLocalSnake();
+    const local = this.world.getLocalMech();
     return this.sync.applyWorldToSimulation(this.world, w, {
       localId: this.localId,
       getPlayerProfile: (pid) => this.profiles[pid],
@@ -714,7 +714,7 @@ export class MultiplayerController {
     if (Array.isArray(this.players) && this.players.length > 0) {
       const me = this.players.find((p) => p.id === this.localId);
       if (me) me.ready = !me.ready;
-      this._syncLegacyArraysFromPlayers();
+      this._syncTeamArraysFromPlayers();
     } else {
       this.readyFlags[this.localId] = !this.readyFlags[this.localId];
     }
@@ -849,7 +849,7 @@ export class MultiplayerController {
       this.world.state = 'countdown';
     }
 
-    const hudName = this.lobby.$('hud-snake-name');
+    const hudName = this.lobby.$('hud-mech-name');
     if (hudName) hudName.textContent = `${this.playerName(this.localId)} · ${this.playerPalette(this.localId).name}`;
 
     this.lobby.$('overlay-duel')?.classList?.remove?.('visible');
@@ -950,7 +950,7 @@ export class MultiplayerController {
       c.remoteS2 = 0;
       c.remoteRec = 0;
     }
-    for (const sn of this.world?.snakes || []) {
+    for (const sn of this.world?.mechs || []) {
       if (sn.kind === 'remote' && sn.input) {
         sn.input.moveThrottle = 0;
         sn.input.attackHeld = false;
@@ -1038,11 +1038,11 @@ export class MultiplayerController {
     const w = this.world;
     if (!w) return [0, 0];
     if (this.host) {
-      const h = w.getHumanSnake(0);
-      const r = w.getHumanSnake(1);
+      const h = w.getHumanMech(0);
+      const r = w.getHumanMech(1);
       return [h?.kills || 0, r?.kills || 0];
     }
-    return [this.hostKills || 0, w.getLocalSnake()?.kills || 0];
+    return [this.hostKills || 0, w.getLocalMech()?.kills || 0];
   }
 
   buildSummary() {
@@ -1092,7 +1092,7 @@ export class MultiplayerController {
     const w = this.world;
     if (!m || !this.connected || !w) return;
 
-    const local = w.getLocalSnake();
+    const local = w.getLocalMech();
 
     if (this.host) {
       if (m.phase === 'countdown' && !m.paused) {

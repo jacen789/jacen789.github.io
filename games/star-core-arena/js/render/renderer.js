@@ -6,8 +6,8 @@ import { SpriteAtlas } from './sprites.js';
 import {
   drawAfterimages,
   drawCastFlares,
-  drawDecoySnake,
-  drawSnake,
+  drawDecoyMech,
+  drawMech,
 } from './entities.js';
 import {
   drawArenaBounds,
@@ -182,7 +182,7 @@ export class GameRenderer {
     ctx.setTransform(this.scaleX, 0, 0, this.scaleY, 0, 0);
     ctx.save();
 
-    const local = typeof world.getLocalSnake === 'function' ? world.getLocalSnake() : null;
+    const local = typeof world.getLocalMech === 'function' ? world.getLocalMech() : null;
     if (local) this.headAngle = local.angle;
 
     const guided = isAssisted(world, local);
@@ -246,20 +246,20 @@ export class GameRenderer {
     if (world.afterimages?.length) drawAfterimages(ctx, world.afterimages, this.sprites, inView, myTeam);
 
     // Draw all other alive heroes first, then local alive hero on top
-    for (const sn of world.snakes || []) {
+    for (const sn of world.mechs || []) {
       if (!sn || sn === local || sn.dead) continue;
       const isEnemy = sn.team !== myTeam;
-      if (isEnemy && world.isSnakeStealthedFrom?.(sn, myTeam)) continue;
+      if (isEnemy && world.isMechStealthedFrom?.(sn, myTeam)) continue;
       const relation = isEnemy ? 'enemy' : 'ally';
-      drawSnake(ctx, sn, relation, world, this.sprites, this._viewCtx);
+      drawMech(ctx, sn, relation, world, this.sprites, this._viewCtx);
     }
     if (world.decoys?.length) {
       for (const dc of world.decoys) {
-        drawDecoySnake(ctx, dc, myTeam, inView, elapsed);
+        drawDecoyMech(ctx, dc, myTeam, inView, elapsed);
       }
     }
     if (local && !local.dead) {
-      drawSnake(ctx, local, 'self', world, this.sprites, this._viewCtx);
+      drawMech(ctx, local, 'self', world, this.sprites, this._viewCtx);
     }
 
     if (world.castFlares?.length) drawCastFlares(ctx, world.castFlares, inView);

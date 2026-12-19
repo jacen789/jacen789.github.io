@@ -6,7 +6,7 @@ import {
 import { escapeHtml } from '../core/math.js';
 import { pilotSummary, formatElapsed } from '../core/battle-guide.js';
 import { getTeamBase } from '../engine/objectives.js';
-import { getSnakeLength } from '../engine/unit.js';
+import { getMechLength } from '../engine/unit.js';
 
 function _buildGameOverMvpRow(doc, e) {
   const row = doc.createElement('div');
@@ -48,7 +48,7 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
   if (!world || !view.elOvOver) return;
   const victory = Boolean(world.gameoverVictory);
   const reason = world.gameoverReason || '对局结束';
-  const local = world.getLocalSnake?.();
+  const local = world.getLocalMech?.();
   const myTeam = Number.isInteger(local?.team) ? local.team : (world.preferredTeam ?? TEAM_BLUE);
   const tk = Array.isArray(world.teamKills) ? world.teamKills : [0, 0];
   const bK = tk[0] || 0;
@@ -58,7 +58,7 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
   const redBase = getTeamBase(world, TEAM_RED);
   const bHp = blueBase ? Math.max(0, Math.ceil(blueBase.hp ?? 0)) : defaultMax;
   const rHp = redBase ? Math.max(0, Math.ceil(redBase.hp ?? 0)) : defaultMax;
-  const len = local ? Math.max(getSnakeLength(local), local.maxLen || 5) : 5;
+  const len = local ? Math.max(getMechLength(local), local.maxLen || 5) : 5;
   const kills = local?.kills || 0;
   const deaths = local?.deaths || 0;
   const assists = local?.assists || 0;
@@ -198,7 +198,7 @@ export function renderLeaderboard(view, world, force = false, fallbackColHeadHtm
   if (!world || !view.elLeaderboard || !view.elLbBody) return;
   const c = view._cache;
   const entries = world.getLeaderboardEntries?.() || [];
-  const local = world.getLocalSnake?.();
+  const local = world.getLocalMech?.();
   const myTeam = Number.isInteger(local?.team) ? local.team : (world.preferredTeam ?? TEAM_BLUE);
   const tk = Array.isArray(world.teamKills) ? world.teamKills : [0, 0];
   const allyKills = myTeam === TEAM_BLUE ? (tk[0] || 0) : (tk[1] || 0);

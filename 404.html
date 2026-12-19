@@ -124,14 +124,14 @@
       <a href="./games/planet-merge/" id="link-planetmerge">合星物语</a>
       <a href="./games/star-match/" id="link-starmatch">晶穹三消</a>
       <a href="./games/tile-zen/" id="link-tilezen">星牌连消</a>
-      <a href="./camera-pwa/" id="link-camera">实景相机</a>
-      <a href="./chroma-lab/" id="link-chromalab">色域工坊</a>
-      <a href="./pdf-forge/" id="link-pdfforge">快印 PDF</a>
-      <a href="./pixel-lab/" id="link-pixellab">光影工坊</a>
-      <a href="./qr-studio/" id="link-qrstudio">星码工坊</a>
-      <a href="./text-forge/" id="link-textforge">全能文本台</a>
-      <a href="./pass-vault/" id="link-passvault">安全密箱</a>
-      <a href="./unit-calc/" id="link-unitcalc">全能换算器</a>
+      <a href="./tools/camera-pwa/" id="link-camera">实景相机</a>
+      <a href="./tools/chroma-lab/" id="link-chromalab">色域工坊</a>
+      <a href="./tools/pdf-forge/" id="link-pdfforge">快印 PDF</a>
+      <a href="./tools/pixel-lab/" id="link-pixellab">光影工坊</a>
+      <a href="./tools/qr-studio/" id="link-qrstudio">星码工坊</a>
+      <a href="./tools/text-forge/" id="link-textforge">全能文本台</a>
+      <a href="./tools/pass-vault/" id="link-passvault">安全密箱</a>
+      <a href="./tools/unit-calc/" id="link-unitcalc">全能换算器</a>
     </nav>
   </main>
 
@@ -146,36 +146,8 @@
       var parts = trimmed.split('/');
       var depth = path.endsWith('/') ? parts.length : Math.max(0, parts.length - 1);
       var prefix = depth > 0 ? new Array(depth + 1).join('../') : './';
-      var map = {
-        'link-home': 'index.html',
-        'link-goldhand': 'games/goldhand/',
-        'link-packforge': 'games/pack-forge/',
-        'link-spirecore': 'games/spire-core/',
-        'link-abyssdome': 'games/abyss-dome/',
-        'link-astrablade': 'games/astra-blade/',
-        'link-diceforge': 'games/dice-forge/',
-        'link-luckyvault': 'games/lucky-vault/',
-        'link-orbitmetro': 'games/orbit-metro/',
-        'link-tacticalbreach': 'games/tactical-breach/',
-        'link-hexaisle': 'games/hexa-isle/',
-        'link-tilezen': 'games/tile-zen/',
-        'link-starmatch': 'games/star-match/',
-        'link-planetmerge': 'games/planet-merge/',
-        'link-survivor': 'games/orbit-survivor/',
-        'link-aegis': 'games/aegis-defense/',
-        'link-arena': 'games/star-core-arena/',
-        'link-pdfforge': 'pdf-forge/',
-        'link-textforge': 'text-forge/',
-        'link-unitcalc': 'unit-calc/',
-        'link-passvault': 'pass-vault/',
-        'link-qrstudio': 'qr-studio/',
-        'link-pixellab': 'pixel-lab/',
-        'link-camera': 'camera-pwa/',
-        'link-chromalab': 'chroma-lab/',
-      };
-      Object.keys(map).forEach(function (id) {
-        var el = document.getElementById(id);
-        if (el) el.setAttribute('href', prefix + map[id]);
+      document.querySelectorAll('a[href^="./"]').forEach(function (link) {
+        link.setAttribute('href', prefix + link.getAttribute('href').slice(2));
       });
     })();
   </script>

@@ -1,8 +1,10 @@
 const CACHE_PREFIX = 'astra-blade-';
-const CACHE_NAME = `${CACHE_PREFIX}v4`;
+const CACHE_NAME = `${CACHE_PREFIX}v5`;
 const APP_SHELL = [
   '../../shared/screen-awake.js',
-  '../../js/mobile.js',
+  '../../shared/dialog.js',
+  './js/geometry.js',
+  '../../shared/mobile.js',
   './',
   './index.html',
   './cover.webp',

@@ -8,7 +8,7 @@ import {
 } from '../core/constants.js';
 import { clamp } from '../core/math.js';
 import { isAssisted } from '../core/battle-guide.js';
-import { getSnakeLength } from './unit.js';
+import { getMechLength } from './unit.js';
 
 export function getCameraModeConfig(world) {
   const id = world.cameraMode || DEFAULT_CAMERA_MODE;
@@ -59,14 +59,14 @@ function getPilotZoom(world, local, mode, aimActive = false) {
   // Keep the pilot easy to identify on a phone. An explicit wide-angle
   // selection still shows the whole lane, as it does in online play.
   const guided = isAssisted(world, local) && mode.id !== 'wide';
-  const length = getSnakeLength(local);
+  const length = getMechLength(local);
   const growth = Math.max(guided ? .96 : .84, 1 - Math.max(0, length - 12) * .0014);
   const aim = aimActive ? (mode.aimZoomDelta || -.05) : 0;
   return clamp(growth * (mode.zoomScale || 1) * (guided ? 1.22 : 1) + aim, .68, guided ? 1.20 : 1);
 }
 
 export function snapCameraToLocal(world) {
-  const local = world.getLocalSnake();
+  const local = world.getLocalMech();
   if (!local) return;
   const modeCfg = getCameraModeConfig(world);
   world._camLookX = 0;
@@ -86,7 +86,7 @@ export function snapCameraToLocal(world) {
 }
 
 export function updateWorldCamera(world, dt) {
-  const local = world.getLocalSnake();
+  const local = world.getLocalMech();
   if (!local) return;
   const modeCfg = getCameraModeConfig(world);
   const aim = world._camSkillAim;

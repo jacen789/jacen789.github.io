@@ -6,7 +6,7 @@ export function computeMouseWorldAngle(ctrl, clientX, clientY) {
   const mRect = ctrl.canvas.getBoundingClientRect();
   if (mRect.width <= 0 || mRect.height <= 0) return null;
   const pt = mapTouchPoint(clientX, clientY, mRect, ctrl.isRotated());
-  const local = ctrl.getLocalSnake();
+  const local = ctrl.getLocalMech();
   if (local) {
     const cam = ctrl.getCamera();
     const zoom = cam.camZoom || 1;
@@ -220,7 +220,7 @@ export function bindDesktopInput(ctrl) {
       e.preventDefault();
       ctrl.onUnlockAudio();
       const spec = ctrl.getSkillAimSpec(slot);
-      const local = ctrl.getLocalSnake();
+      const local = ctrl.getLocalMech();
       const cd = local?.skillCooldowns?.[slot] ?? 0;
       if (spec?.directional && cd <= CONTROL_TUNING.phaseBuffer) {
         if (ctrl._keyAimSlot !== null && ctrl._keyAimSlot !== slot) {

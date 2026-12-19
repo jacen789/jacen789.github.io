@@ -15,7 +15,7 @@ import {
   WORLD_W,
 } from '../core/constants.js';
 import { clamp, pointToSegmentDistSq } from '../core/math.js';
-import { growSnake, healSnake } from './combat.js';
+import { growMech, healMech } from './combat.js';
 
 export function isPointOccupied(world, x, y, radius = 20) {
   if (Array.isArray(ARENA_OBSTACLES)) {
@@ -64,7 +64,7 @@ export function isPointOccupied(world, x, y, radius = 20) {
   const segBound2 = segBound * segBound;
   const pendBound = radius + HEAD_R + 12;
   const pendBound2 = pendBound * pendBound;
-  for (const sn of world.snakes) {
+  for (const sn of world.mechs) {
     if (!sn || sn.dead) continue;
     const hdx = x - sn.x;
     const hdy = y - sn.y;
@@ -95,7 +95,7 @@ export function pickPointInWorld(world, margin = 80, radius = 18, minLocalDist =
   const maxX = Math.max(margin + 10, WORLD_W - margin);
   const minY = margin;
   const maxY = Math.max(margin + 10, WORLD_H - margin);
-  const local = world.getLocalSnake();
+  const local = world.getLocalMech();
   for (let attempt = 0; attempt < 90; attempt++) {
     const x = minX + random() * (maxX - minX);
     const y = minY + random() * (maxY - minY);
@@ -107,7 +107,7 @@ export function pickPointInWorld(world, margin = 80, radius = 18, minLocalDist =
 
 export function pickPointAroundAnchor(world, minDist = 650, maxDist = 1400, radius = 18) {
   const random = world.random ?? Math.random;
-  const local = world.getLocalSnake();
+  const local = world.getLocalMech();
   const ax = local ? local.x : WORLD_W * 0.5;
   const ay = local ? local.y : WORLD_H * 0.5;
   const margin = 64;
@@ -309,26 +309,26 @@ export function resolveMeteorImpact(world, ev) {
   let blueBlessed = 0;
   let redBlessed = 0;
 
-  for (const snake of world.snakes) {
-    if (!snake || snake.dead || Math.hypot(snake.x - ev.x, snake.y - ev.y) > blessR) continue;
+  for (const mech of world.mechs) {
+    if (!mech || mech.dead || Math.hypot(mech.x - ev.x, mech.y - ev.y) > blessR) continue;
     blessedCount++;
-    if (snake.team === TEAM_BLUE) blueBlessed++;
+    if (mech.team === TEAM_BLUE) blueBlessed++;
     else redBlessed++;
-    growSnake(world, snake, blessGrowth, 3);
-    healSnake(world, snake, blessHeal, '#fde047');
+    growMech(world, mech, blessGrowth, 3);
+    healMech(world, mech, blessHeal, '#fde047');
     for (let s = 0; s < 3; s++) {
-      snake.skillCooldowns[s] = Math.max(0, (snake.skillCooldowns[s] || 0) - blessCd);
+      mech.skillCooldowns[s] = Math.max(0, (mech.skillCooldowns[s] || 0) - blessCd);
     }
-    snake.recoverCd = Math.max(0, (snake.recoverCd || 0) - blessCd);
-    if (snake.kind === 'bot') snake.abilityCooldown = snake.skillCooldowns[2];
-    snake.shieldTimer = Math.max(snake.shieldTimer || 0, blessDur);
-    snake.shieldCharges = Math.max(snake.shieldCharges || 0, 1);
-    snake.hasteTimer = Math.max(snake.hasteTimer || 0, blessDur);
-    snake.overdriveTimer = Math.max(snake.overdriveTimer || 0, 3.5);
-    snake.coolantTimer = Math.max(snake.coolantTimer || 0, 3.5);
-    snake.voltStunTimer = 0;
-    if (snake.id === world.localSnakeId) {
-      world.addPopup(snake.x, snake.y - 24, `⚡ 夺取轨道反应堆 +${blessGrowth}星能 · +${blessHeal}HP · 超载散热!`, '#fde047', 1.24, 1.4);
+    mech.recoverCd = Math.max(0, (mech.recoverCd || 0) - blessCd);
+    if (mech.kind === 'bot') mech.abilityCooldown = mech.skillCooldowns[2];
+    mech.shieldTimer = Math.max(mech.shieldTimer || 0, blessDur);
+    mech.shieldCharges = Math.max(mech.shieldCharges || 0, 1);
+    mech.hasteTimer = Math.max(mech.hasteTimer || 0, blessDur);
+    mech.overdriveTimer = Math.max(mech.overdriveTimer || 0, 3.5);
+    mech.coolantTimer = Math.max(mech.coolantTimer || 0, 3.5);
+    mech.voltStunTimer = 0;
+    if (mech.id === world.localMechId) {
+      world.addPopup(mech.x, mech.y - 24, `⚡ 夺取轨道反应堆 +${blessGrowth}星能 · +${blessHeal}HP · 超载散热!`, '#fde047', 1.24, 1.4);
     }
   }
 

@@ -21,7 +21,7 @@ import {
   pointToSegmentDistSq,
   solveBallisticIntercept,
 } from '../core/math.js';
-import { isSnakeIntangible } from '../core/skill-targeting.js';
+import { isMechIntangible } from '../core/skill-targeting.js';
 import { getTeamBase, getTeamTurret } from './objectives.js';
 
 export function evalPointPenalty(px, py, stepIdx, worldW, worldH, ignoreHazards, threats, penOut) {
@@ -672,7 +672,7 @@ export function evaluateSkills(self, steerInfo, threats, strat, curAngle, stance
 
   const nearestOpp = strat.nearestOpp;
   const nearestOppDist = strat.nearestOppDist;
-  const isUrgentDanger = !isSnakeIntangible(self) && (steerInfo.danger > 0 || (steerInfo.straightDanger > 0 && nearestOppDist < 260));
+  const isUrgentDanger = !isMechIntangible(self) && (steerInfo.danger > 0 || (steerInfo.straightDanger > 0 && nearestOppDist < 260));
   const isFrostedOrStunned = (self.voltStunTimer || 0) > 0;
   const threatProjNear = threats.arrows.length + threats.mineZones.length;
   const oppAngle = nearestOpp ? Math.atan2(nearestOpp.y - self.y, nearestOpp.x - self.x) : curAngle;

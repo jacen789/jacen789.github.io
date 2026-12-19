@@ -52,10 +52,10 @@ test('repository keeps .nojekyll marker at root for static GitHub Pages delivery
 
 test('portal keeps its established color palette', () => {
   const bannedHexes = ['#667eea', '#764ba2', '#a855f7', '#c084fc', '#e879f9', '#818cf8', '#7c3aed', '#6366f1'];
-  const files = ['index.html', '404.html', 'manifest.webmanifest', 'css/portal.css']
+  const files = ['index.html', '404.html', 'manifest.webmanifest', 'portal/css/portal.css']
     .map(rel => path.join(REPO_ROOT, rel));
-  files.push(...walkFiles(path.join(REPO_ROOT, 'js')).filter(file => path.basename(file).startsWith('portal')));
-  files.push(...walkFiles(path.join(REPO_ROOT, 'icons')).filter(file => file.endsWith('.svg')));
+  files.push(...walkFiles(path.join(REPO_ROOT, 'portal', 'js')).filter(file => path.basename(file).startsWith('portal')));
+  files.push(...walkFiles(path.join(REPO_ROOT, 'portal', 'icons')).filter(file => file.endsWith('.svg')));
 
   for (const abs of files) {
     const content = fs.readFileSync(abs, 'utf8').toLowerCase();
@@ -192,7 +192,7 @@ test('shared logic and game engines import cleanly in Node', async () => {
 function appDirectories() {
   return walkFiles(REPO_ROOT).filter(file => {
     const route = path.relative(REPO_ROOT, file).split(path.sep).join('/');
-    return /^(?:(?:games|tools)\/)?[^/]+\/index\.html$/.test(route) && !route.startsWith('backend/');
+    return /^(?:games|tools)\/[^/]+\/index\.html$/.test(route);
   }).map(file => path.dirname(file));
 }
 
@@ -202,9 +202,9 @@ function supportsOffline(dir) {
 }
 
 test('portal links every published app and advertised daily challenge', () => {
-  const portalSrc = fs.readFileSync(path.join(REPO_ROOT, 'js', 'portal.js'), 'utf8');
-  assert.ok(portalSrc.includes('../games/star-core-arena/js/core/config.js'));
-  assert.ok(portalSrc.includes('../games/goldhand/js/hands.js'));
+  const portalSrc = fs.readFileSync(path.join(REPO_ROOT, 'portal', 'js', 'portal.js'), 'utf8');
+  assert.ok(portalSrc.includes('../../shared/arena-map.js'));
+  assert.ok(portalSrc.includes('../../shared/hand-types.js'));
 
   const indexHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
   const links = new Set([...indexHtml.matchAll(/<a\b[^>]*\bhref=["']([^"']+)["']/gi)].map(m => m[1]));
@@ -281,9 +281,15 @@ test('ES module import graph has zero cycles, explicit shared dependencies, and 
   for (const abs of jsFiles) {
     const src = fs.readFileSync(abs, 'utf8');
     const deps = [];
-    let m;
-    while ((m = importRe.exec(src)) !== null) {
-      deps.push(path.resolve(path.dirname(abs), m[1]));
+    const parts = path.relative(REPO_ROOT, abs).split(path.sep);
+    const owner = parts.slice(0, ['games', 'tools'].includes(parts[0]) ? 2 : 1);
+    const allowed = [path.join(REPO_ROOT, ...owner), path.join(REPO_ROOT, 'shared')];
+    const imports = [...src.matchAll(importRe), ...src.matchAll(/\bimport\(\s*['"](\.[^'"]+)['"]/g)];
+    for (const m of imports) {
+      const dep = path.resolve(path.dirname(abs), m[1].split(/[?#]/)[0]);
+      assert.ok(allowed.some(root => dep.startsWith(root + path.sep)),
+        `Cross-module import: ${parts.join('/')} → ${m[1]}`);
+      deps.push(dep);
     }
     edges.set(abs, deps);
   }
@@ -356,7 +362,7 @@ test('games default to fullscreen and tools preserve browser controls', () => {
     const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
     const script = html.match(/<script[^>]*data-mobile="([^"]+)"[^>]*src="([^"?]+\/mobile\.js)/);
     assert.equal(script?.[1], path.basename(dir), dir);
-    assert.equal(path.resolve(dir, script[2]), path.join(REPO_ROOT, 'js/mobile.js'));
+    assert.equal(path.resolve(dir, script[2]), path.join(REPO_ROOT, 'shared/mobile.js'));
     if (supportsOffline(dir)) assert.ok(fs.readFileSync(worker, 'utf8').includes(script[2]), dir);
   }
 });
@@ -398,9 +404,9 @@ test('portal stat IDs use the work directory name and match record updates', () 
   const ids = statIds('index.html');
   assert.ok(ids.length);
   assert.equal(ids.length, new Set(ids).size);
-  assert.deepEqual(new Set(ids), new Set(statIds('js/portal-records.js')));
+  assert.deepEqual(new Set(ids), new Set(statIds('portal/js/portal-records.js')));
   for (const id of ids) {
-    assert.ok(['games', '.'].some(dir => fs.existsSync(path.join(REPO_ROOT, dir, id, 'index.html'))), id);
+    assert.ok(['games', 'tools'].some(dir => fs.existsSync(path.join(REPO_ROOT, dir, id, 'index.html'))), id);
   }
 });
 
@@ -423,5 +429,24 @@ test('Markdown documents have descriptive filenames, one title and valid local l
         .replace(/[^\p{L}\p{N} _-]/gu, '').replaceAll(' ', '-'));
       assert.ok(anchors.includes(decodeURIComponent(fragment)), file + ' → ' + href);
     }
+  }
+});
+
+test('published works have distinct routes, a local app entry and a working return path', () => {
+  const routes = appDirectories().map(dir => path.relative(REPO_ROOT, dir).split(path.sep).join('/'));
+  const portal = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+  const cards = [...portal.matchAll(/<a\b[^>]*class="card-link"[^>]*href="\.\/([^"]+)\/"/g)];
+  assert.deepEqual(cards.map(match => match[1]).sort(), routes.sort());
+  const slugs = routes.map(route => route.split('/')[1]);
+  assert.equal(new Set(slugs).size, routes.length, 'mobile layout and portal IDs require unique work names');
+  for (const entry of fs.readdirSync(REPO_ROOT)) {
+    assert.ok(!fs.existsSync(path.join(REPO_ROOT, entry, 'index.html')) ||
+      !fs.existsSync(path.join(REPO_ROOT, entry, 'manifest.webmanifest')), 'Unexpected root work: ' + entry);
+  }
+  for (const route of routes) {
+    const dir = path.join(REPO_ROOT, route);
+    const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+    assert.match(html, /<script\b[^>]*src="(?:\.\/)?js\/app\.js(?:\?[^"]*)?"/, route);
+    assert.match(html, /href="\.\.\/\.\.\/index\.html"/, route);
   }
 });

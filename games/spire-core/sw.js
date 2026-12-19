@@ -1,8 +1,9 @@
 const CACHE_PREFIX = 'spire-core-';
-const CACHE_NAME = `${CACHE_PREFIX}v4`;
+const CACHE_NAME = `${CACHE_PREFIX}v5`;
 const APP_SHELL = [
-  '../../css/mobile.css',
-  '../../js/mobile.js',
+  '../../shared/mobile.css',
+  '../../shared/dialog.js',
+  '../../shared/mobile.js',
   './',
   './index.html',
   './cover.webp',
@@ -10,6 +11,7 @@ const APP_SHELL = [
   './icons/icon.svg',
   './css/spire-core.css',
   './js/data.js',
+  './js/card-description.js',
   './js/engine.js',
   './js/audio.js',
   './js/app.js',

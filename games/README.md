@@ -29,10 +29,26 @@
 
 详见[作品库总览](../README.md)与[星核竞技场技术说明](./star-core-arena/README.md)。
 
+## 开发导航
+
+各作品从 `js/app.js` 启动。玩法修改先查看对应目录下的引擎与测试。下表列出分离出的专项模块，避免在入口文件中重复实现。
+
+| 任务 | 代码入口 |
+| --- | --- |
+| 机甲对战与联机 | [星核竞技场开发指南](star-core-arena/README.md#实现与验证) |
+| 战场边界与命中判定 | [星殿斩魂几何计算](astra-blade/js/geometry.js) |
+| 每日关卡与随机数 | [穹渊矿卫每日种子](abyss-dome/js/daily-seed.js) |
+| 列车换乘与路径成本 | [星轨地铁路由](orbit-metro/js/routing.js) |
+| 战舰、武器与首领配置 | [星环幸存者配置](orbit-survivor/js/loadout.js) |
+| 生涯记录与结算 | [星舱乱斗生涯](pack-forge/js/career.js) |
+| 地形、单位和升级配置 | [断轨战棋数据](tactical-breach/js/data.js) |
+| 卡牌效果说明 | [穹塔尖兵卡牌描述](spire-core/js/card-description.js) |
+| 祭坛动画与首领绘制 | [骰刃地牢舞台](dice-forge/js/arena-stage.js) |
+
 ## 新增游戏
 
 1. 新建 `games/<英文短名>/`，放入 `index.html`、CSS、JS、封面、图标、Manifest，离线作品另提供独立 `sw.js`。
 2. 遵循[仓库约定](../AGENTS.md)，所有资源使用 `./`、`../` 相对路径。
 3. 在[首页](../index.html)独立游戏区添加对应卡片，同步更新本文件与测试。
-4. 将持久战绩登记到[统一备份模块](../js/portal-records.js)，补充导出、恢复及保留已有记录的测试。
+4. 将持久战绩登记到[统一备份模块](../portal/js/portal-records.js)，补充导出、恢复及保留已有记录的测试。
 5. 运行 `npm test` 和 `npm run test:pages`，按[验收表](../docs/quality-checklist.md)复测。实验留在开发分支，正式版本通过 `main` 分支发布。

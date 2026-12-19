@@ -8,7 +8,7 @@ import {
   WORLD_W,
 } from '../core/constants.js';
 import { clamp } from '../core/math.js';
-import { getSnakeLength } from '../engine/unit.js';
+import { getMechLength } from '../engine/unit.js';
 import {
   r2,
   rnd,
@@ -32,7 +32,7 @@ export function encodeOrbsFlat(world) {
 }
 
 export function computeNetTier(world, { ping = 35, jitterMs = 8, bufferedAmount = 0 } = {}) {
-  const humans = (world?.snakes || []).filter((s) => s.kind !== 'bot');
+  const humans = (world?.mechs || []).filter((s) => s.kind !== 'bot');
   const len = humans.reduce((acc, s) => acc + (s.body?.length || 4), 0);
   if (ping > 130 || jitterMs > 35 || bufferedAmount >= 6144) {
     return { tier: 2, hz: 15, interval: 1 / 15, viewRadius: 1050, stride: len > 110 ? 4 : 3, slowEvery: 5 };
@@ -43,8 +43,8 @@ export function computeNetTier(world, { ping = 35, jitterMs = 8, bufferedAmount 
   return { tier: 0, hz: 25, interval: 1 / 25, viewRadius: 1350, stride: len > 40 ? 2 : 1, slowEvery: 4 };
 }
 
-function parseBotNumericId(snakeId, fallbackIdx) {
-  const digits = String(snakeId || '').replace(/\D+/g, '');
+function parseBotNumericId(mechId, fallbackIdx) {
+  const digits = String(mechId || '').replace(/\D+/g, '');
   const n = digits ? parseInt(digits, 10) : 0;
   return n > 0 ? (n & 0xffff) : ((fallbackIdx + 1) & 0xffff);
 }
@@ -144,10 +144,10 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     && opts.sharedCtx.includeSlow === (opts.includeSlow !== undefined ? Boolean(opts.includeSlow) : true)
     ? opts.sharedCtx
     : null;
-  const hostSnake = world.getHumanSnake(0) || world.getLocalSnake();
-  const rival = world.getHumanSnake(targetPlayerId);
+  const hostMech = world.getHumanMech(0) || world.getLocalMech();
+  const rival = world.getHumanMech(targetPlayerId);
   const ownerCode = (ownerId) => {
-    if (hostSnake && ownerId === hostSnake.id) return 'h';
+    if (hostMech && ownerId === hostMech.id) return 'h';
     if (rival && ownerId === rival.id) return 'r';
     return 'a';
   };
@@ -164,13 +164,13 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     return dx * dx + dy * dy <= viewR2;
   };
 
-  let hVisible = Boolean(hostSnake);
-  if (hostSnake && opts.cullHostBody && rival) {
-    const dHead = Math.hypot(hostSnake.x - rx, hostSnake.y - ry);
+  let hVisible = Boolean(hostMech);
+  if (hostMech && opts.cullHostBody && rival) {
+    const dHead = Math.hypot(hostMech.x - rx, hostMech.y - ry);
     if (dHead > viewR + 450) {
       hVisible = false;
-      for (let i = 0; i < hostSnake.body.length; i += 6) {
-        if (Math.hypot(hostSnake.body[i].x - rx, hostSnake.body[i].y - ry) <= viewR + 120) {
+      for (let i = 0; i < hostMech.body.length; i += 6) {
+        if (Math.hypot(hostMech.body[i].x - rx, hostMech.body[i].y - ry) <= viewR + 120) {
           hVisible = true;
           break;
         }
@@ -178,7 +178,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     }
   }
 
-  const [hb, hOrig, hStride] = hostSnake && hVisible ? getBodySample(hostSnake) : [[], 0, 1];
+  const [hb, hOrig, hStride] = hostMech && hVisible ? getBodySample(hostMech) : [[], 0, 1];
   const [rb, rOrig, rStride] = rival ? getBodySample(rival) : [[], 0, 1];
 
   const hpPct = (s) => Math.max(0, Math.min(100, Math.round(((s?.hp ?? s?.maxHp ?? 100) / Math.max(1, s?.maxHp || 100)) * 100)));
@@ -201,8 +201,8 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
       return { x: 0, y: 0, a: 0, b: [], t: 0, en: 100, d: 0, cd: 0, cd1: 0, cd2: 0, rc: 0, tm: 1, ai: false, dead: false, rt: 0, k: 0, st: 0, cb: 0, rm: 0, cm: 0 };
     }
     const st = s.playerId >= 0 ? world.duelStats?.[s.playerId] : null;
-    const isAi = Boolean(s.id === world.localSnakeId ? world.aiEnabled : s.aiAuto);
-    const effLen = Math.max(0, getSnakeLength(s) - 1);
+    const isAi = Boolean(s.id === world.localMechId ? world.aiEnabled : s.aiAuto);
+    const effLen = Math.max(0, getMechLength(s) - 1);
     return {
       x: rnd(s.x),
       y: rnd(s.y),
@@ -225,19 +225,19 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
       rt: r2(s.respawnTimer || 0),
       k: s.kills || 0,
       st: r2(s.voltStunTimer || 0),
-      cb: s.id === world.localSnakeId ? (world.comboCount || 0) : (st?.comboCount || s.streak || 0),
+      cb: s.id === world.localMechId ? (world.comboCount || 0) : (st?.comboCount || s.streak || 0),
       rm: (s.heroIdx ?? 0) & 0x0f,
       cm: cleanMod(s.coreMod),
     };
   };
 
-  const hObj = encodeHuman(hostSnake, hb, hOrig, hStride, hVisible);
+  const hObj = encodeHuman(hostMech, hb, hOrig, hStride, hVisible);
   const rObj = encodeHuman(rival, rb, rOrig, rStride, true);
 
-  const others = world.snakes.filter((s) => s !== hostSnake && s !== rival);
+  const others = world.mechs.filter((s) => s !== hostMech && s !== rival);
   const stTable = [];
   if (includeSlow) {
-    const [ha, hd, hh] = statsOf(hostSnake);
+    const [ha, hd, hh] = statsOf(hostMech);
     const [ra, rd, rh] = statsOf(rival);
     stTable.push(0, ha, hd, hh, 1, ra, rd, rh);
   }
@@ -264,7 +264,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
       t: shared ? shared.getTimers(s) : timersOf(s),
       k: isHuman ? (s.kills || 0) : Math.max(s.kills || 0, heroSt?.kills || 0),
       d: isHuman ? (s.deaths || 0) : Math.max(s.deaths || 0, heroSt?.deaths || 0),
-      len: Math.max(0, getSnakeLength(s) - 1),
+      len: Math.max(0, getMechLength(s) - 1),
       hp: hpPct(s),
       cm: cleanMod(s.coreMod),
     };

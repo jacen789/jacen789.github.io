@@ -8,9 +8,9 @@ import {
   WORLD_W,
 } from '../core/constants.js';
 import { clamp, clampRayEnd, normalizeAngle, pointToSegmentDistSq, segmentIntersectsCapsule } from '../core/math.js';
-import { getSnakeTier, isSnakeIntangible } from './unit.js';
+import { getMechTier, isMechIntangible } from './unit.js';
 import {
-  damageSnake,
+  damageMech,
   delayCasterCd,
   refundCasterCd,
   stripTail,
@@ -22,7 +22,7 @@ export function fireBarrageSalvo(world, caster) {
   const sx = caster.x;
   const sy = caster.y;
   const ownerTeam = caster.team ?? 1;
-  const tier = getSnakeTier(caster);
+  const tier = getMechTier(caster);
   const maxRange = Math.round((SKILL_CONFIG.barrageRange || 520) * tier.scale);
   let baseAngle = caster.angle || 0;
   const maxAimDist = maxRange + 80;
@@ -34,9 +34,9 @@ export function fireBarrageSalvo(world, caster) {
     let bestD = maxAimDist;
     let bestAng = baseAngle;
     const maxCone = caster.kind === 'bot' ? 0.65 : Math.PI;
-    for (const target of world.snakes) {
-      if (!target || target === caster || (target.team ?? 1) === ownerTeam || isSnakeIntangible(target)) continue;
-      if (world.isSnakeStealthedFrom?.(target, ownerTeam)) continue;
+    for (const target of world.mechs) {
+      if (!target || target === caster || (target.team ?? 1) === ownerTeam || isMechIntangible(target)) continue;
+      if (world.isMechStealthedFrom?.(target, ownerTeam)) continue;
       const d = Math.hypot(target.x - sx, target.y - sy);
       if (d > 10 && d < bestD) {
         const ang = Math.atan2(target.y - sy, target.x - sx);
@@ -89,8 +89,8 @@ export function fireBarrageSalvo(world, caster) {
   }
   while (world.barrageArrows.length > 56) world.barrageArrows.shift();
 
-  const local = world.getLocalSnake();
-  if (caster.id === world.localSnakeId || (local && Math.hypot(sx - local.x, sy - local.y) < 700)) {
+  const local = world.getLocalMech();
+  if (caster.id === world.localMechId || (local && Math.hypot(sx - local.x, sy - local.y) < 700)) {
     world.pushSound('arrow');
   }
   if (world.duelMode) {
@@ -107,7 +107,7 @@ export function stepBarrageArrows(world, dt) {
   const defaultDmg = SKILL_CONFIG.barrageDmg || 14;
   const col = SKILL_TYPES.barrage?.color || '#84cc16';
 
-  const detonateFireball = (ar, excludeSnakeId = null) => {
+  const detonateFireball = (ar, excludeMechId = null) => {
     if (!ar.explosive) return;
     world.detonateBlazeMine({
       x: ar.x,
@@ -118,13 +118,13 @@ export function stepBarrageArrows(world, dt) {
       dmg: ar.dmg || 24,
       owner: ar.owner,
       ownerTeam: ar.ownerTeam ?? world.getOwnerTeam(ar.owner),
-      excludeSnakeId,
+      excludeMechId,
       fuse: 0,
       maxFuse: 0.8,
     });
   };
 
-  const triggerMageAaSplash = (ar, excludeSnakeId = null) => {
+  const triggerMageAaSplash = (ar, excludeMechId = null) => {
     if (!ar.isBasicAttack || !ar.empowered || ar.aaRole !== 'mage') return;
     const arTeam = ar.ownerTeam ?? world.getOwnerTeam(ar.owner);
     const splashR = ar.splashR || 78;
@@ -133,16 +133,16 @@ export function stepBarrageArrows(world, dt) {
     const fxCol = isBlaze ? '#f97316' : '#38bdf8';
     world.addShockwave?.(ar.x, ar.y, splashR, fxCol, isBlaze ? 'blaze' : 'frost', { radius: 10, alpha: 0.72, decay: 3.1 });
     world.spawnBurst(ar.x, ar.y, fxCol, 6, 1, { shape: isBlaze ? 'spark' : 'shard' });
-    for (const other of [...world.snakes]) {
-      if (!world.snakes.includes(other)) continue;
-      if (other.id === ar.owner || (other.team ?? 1) === arTeam || isSnakeIntangible(other)) continue;
+    for (const other of [...world.mechs]) {
+      if (!world.mechs.includes(other)) continue;
+      if (other.id === ar.owner || (other.team ?? 1) === arTeam || isMechIntangible(other)) continue;
       const dx = other.x - ar.x;
       const dy = other.y - ar.y;
       if (dx * dx + dy * dy > splashR2) continue;
       if (isBlaze) {
         other.woundTimer = Math.max(other.woundTimer || 0, 1.2);
-        if (other.id !== excludeSnakeId) {
-          damageSnake(world, other, 6, ar.owner, '被元素溅射击杀', {
+        if (other.id !== excludeMechId) {
+          damageMech(world, other, 6, ar.owner, '被元素溅射击杀', {
             color: '#fb923c',
             mode: 'cut',
             ownerTeam: arTeam,
@@ -211,7 +211,7 @@ export function stepBarrageArrows(world, dt) {
     }
 
     let consumed = false;
-    let directHitSnakeId = null;
+    let directHitMechId = null;
     const headHitR2 = (rad + HEAD_R + (ar.isBasicAttack ? 3 : 0)) ** 2;
     const bodyHitDist = rad + SEG_R;
     const bodyHitR2 = bodyHitDist * bodyHitDist;
@@ -250,14 +250,14 @@ export function stepBarrageArrows(world, dt) {
     const minAy = (prevY < ar.y ? prevY : ar.y) - bodyHitDist;
     const maxAy = (prevY > ar.y ? prevY : ar.y) + bodyHitDist;
 
-    const snakeSnap = world._arrowSnapScratch || (world._arrowSnapScratch = []);
-    snakeSnap.length = world.snakes.length;
-    for (let si = 0; si < world.snakes.length; si++) snakeSnap[si] = world.snakes[si];
+    const mechSnap = world._arrowSnapScratch || (world._arrowSnapScratch = []);
+    mechSnap.length = world.mechs.length;
+    for (let si = 0; si < world.mechs.length; si++) mechSnap[si] = world.mechs[si];
 
-    for (let si = 0; si < snakeSnap.length; si++) {
-      const target = snakeSnap[si];
-      if (!world.snakes.includes(target)) continue;
-      if (target.id === ar.owner || (target.team ?? 1) === arTeam || isSnakeIntangible(target)) continue;
+    for (let si = 0; si < mechSnap.length; si++) {
+      const target = mechSnap[si];
+      if (!world.mechs.includes(target)) continue;
+      if (target.id === ar.owner || (target.team ?? 1) === arTeam || isMechIntangible(target)) continue;
       if (ar._piercedIds && ar._piercedIds.has(target.id)) continue;
 
       const hitHead = pointToSegmentDistSq(target.x, target.y, prevX, prevY, ar.x, ar.y) <= headHitR2;
@@ -284,7 +284,7 @@ export function stepBarrageArrows(world, dt) {
         }
       }
 
-      const res = damageSnake(world, target, dmg, ar.owner, ar.isBasicAttack ? '被普攻击杀' : '被远程弹幕击杀', {
+      const res = damageMech(world, target, dmg, ar.owner, ar.isBasicAttack ? '被普攻击杀' : '被远程弹幕击杀', {
         color: ar.color || col,
         mode: ar.style === 'arrow' ? 'barrage' : 'cut',
         ownerTeam: arTeam,
@@ -306,7 +306,7 @@ export function stepBarrageArrows(world, dt) {
           world.shockwaves.push({ x: ar.x, y: ar.y, radius: 8, maxRadius: 44, color: '#f59e0b', style: 'shield', alpha: 0.8 });
         }
       } else {
-        const caster = world.getSnakeById(ar.owner);
+        const caster = world.getMechById(ar.owner);
         if (ar.hitCdRefund > 0 && caster) {
           refundCasterCd(caster, ar.hitCdRefund, ar.hitCdExcludeSlot ?? -1);
         }
@@ -317,7 +317,7 @@ export function stepBarrageArrows(world, dt) {
           const healR2 = healR * healR;
           let bestAlly = null;
           let bestScore = Infinity;
-          for (const ally of world.snakes) {
+          for (const ally of world.mechs) {
             if (!ally || ally.dead || (ally.team ?? 0) !== arTeam) continue;
             const dx = ally.x - target.x;
             const dy = ally.y - target.y;
@@ -342,7 +342,7 @@ export function stepBarrageArrows(world, dt) {
             world.spawnBurst(bestAlly.x, bestAlly.y, '#4ade80', 4, 1, { shape: 'cross' });
           }
         }
-        if (!res.killed && world.snakes.includes(target)) {
+        if (!res.killed && world.mechs.includes(target)) {
           if (ar.drainCd > 0) delayCasterCd(target, ar.drainCd);
           if (ar.woundDur > 0 || ar.explosive) {
             target.woundTimer = Math.max(target.woundTimer || 0, ar.woundDur || SKILL_CONFIG.woundDuration || 2.2);
@@ -366,7 +366,7 @@ export function stepBarrageArrows(world, dt) {
         ar._piercedIds.add(target.id);
         continue;
       }
-      directHitSnakeId = target.id;
+      directHitMechId = target.id;
       consumed = true;
       break;
     }
@@ -416,8 +416,8 @@ export function stepBarrageArrows(world, dt) {
     }
 
     if (consumed) {
-      detonateFireball(ar, directHitSnakeId);
-      triggerMageAaSplash(ar, directHitSnakeId);
+      detonateFireball(ar, directHitMechId);
+      triggerMageAaSplash(ar, directHitMechId);
       removeArrow();
       if (world.state !== 'playing') return;
     }
@@ -430,7 +430,7 @@ export function queueSniperShot(world, caster) {
   const sy = caster.y;
   const ownerTeam = caster.team ?? 1;
   const baseAngle = caster.angle || 0;
-  const tier = getSnakeTier(caster);
+  const tier = getMechTier(caster);
   const range = Math.round((SKILL_CONFIG.sniperRange || 760) * tier.scale);
   const width = Math.round((SKILL_CONFIG.sniperWidth || 16) * tier.scale);
   const maxSearch = range + 120;
@@ -444,9 +444,9 @@ export function queueSniperShot(world, caster) {
     caster._ultAimAngle = null;
     manualAim = true;
   } else {
-    for (const target of world.snakes) {
-      if (!target || target === caster || (target.team ?? 1) === ownerTeam || isSnakeIntangible(target)) continue;
-      if (world.isSnakeStealthedFrom?.(target, ownerTeam)) continue;
+    for (const target of world.mechs) {
+      if (!target || target === caster || (target.team ?? 1) === ownerTeam || isMechIntangible(target)) continue;
+      if (world.isMechStealthedFrom?.(target, ownerTeam)) continue;
       const d = Math.hypot(target.x - sx, target.y - sy);
       if (d > 10 && d < bestDist) {
         bestDist = d;
@@ -511,7 +511,7 @@ export function stepSniperBeams(world, dt) {
 
     if (!bm.fired && bm.windup > 0) {
       bm.windup = Math.max(0, bm.windup - dt);
-      const caster = world.getSnakeById(bm.owner);
+      const caster = world.getMechById(bm.owner);
       if (!caster || world.state !== 'playing') {
         removeBeam();
         continue;
@@ -522,9 +522,9 @@ export function stepSniperBeams(world, dt) {
       }
 
       if (!bm.manualAim && bm.windup > lockTail) {
-        const tgt = bm.targetId != null ? world.getSnakeById(bm.targetId) : null;
+        const tgt = bm.targetId != null ? world.getMechById(bm.targetId) : null;
         const bmTeamTrack = bm.ownerTeam ?? world.getOwnerTeam(bm.owner);
-        if (tgt && !isSnakeIntangible(tgt) && !world.isSnakeStealthedFrom?.(tgt, bmTeamTrack) && Math.hypot(tgt.x - caster.x, tgt.y - caster.y) <= range + 120) {
+        if (tgt && !isMechIntangible(tgt) && !world.isMechStealthedFrom?.(tgt, bmTeamTrack) && Math.hypot(tgt.x - caster.x, tgt.y - caster.y) <= range + 120) {
           bm.angle = Math.atan2(tgt.y - caster.y, tgt.x - caster.x);
         } else {
           bm.angle = caster.angle;
@@ -538,11 +538,11 @@ export function stepSniperBeams(world, dt) {
 
       if (bm.windup === 0) {
         bm.fired = true;
-        const local = world.getLocalSnake();
-        if (bm.owner === world.localSnakeId || (local && Math.hypot(bm.x1 - local.x, bm.y1 - local.y) < 850)) {
+        const local = world.getLocalMech();
+        if (bm.owner === world.localMechId || (local && Math.hypot(bm.x1 - local.x, bm.y1 - local.y) < 850)) {
           world.pushSound('sniper');
         }
-        if (bm.owner === world.localSnakeId) {
+        if (bm.owner === world.localMechId) {
           world.pushShake(4.5, 0.14);
         }
         if (world.duelMode) {
@@ -601,8 +601,8 @@ export function stepSniperBeams(world, dt) {
 
         let blastX = bm.x2;
         let blastY = bm.y2;
-        for (const target of [...world.snakes]) {
-          if (!world.snakes.includes(target) || target.id === bm.owner || (target.team ?? 1) === bmTeam || isSnakeIntangible(target)) continue;
+        for (const target of [...world.mechs]) {
+          if (!world.mechs.includes(target) || target.id === bm.owner || (target.team ?? 1) === bmTeam || isMechIntangible(target)) continue;
           const hitHead = pointToSegmentDistSq(target.x, target.y, bm.x1, bm.y1, bm.x2, bm.y2) <= headBeamR2;
           let hitBody = false;
           if (!hitHead && target.body) {
@@ -619,17 +619,17 @@ export function stepSniperBeams(world, dt) {
           blastY = target.y;
 
           const dmg = (hitHead ? 38 : 24) + (bm.evoStage || 0) * 4;
-          const res = damageSnake(world, target, dmg, bm.owner, '被狙光穿刺击杀', {
+          const res = damageMech(world, target, dmg, bm.owner, '被狙光穿刺击杀', {
             color: col,
             mode: 'sniper',
             ownerTeam: bmTeam,
             shieldLabel: '🛡️ 护盾抵挡狙光穿刺!',
           });
           if (world.state !== 'playing') return;
-          if (!res.blocked && !res.killed && world.snakes.includes(target)) {
+          if (!res.blocked && !res.killed && world.mechs.includes(target)) {
             const stripped = stripTail(world, target, bodyStrip, bm.owner, col, '🎯 狙击削能 ');
             if (stripped > 0) {
-              if (target.id === world.localSnakeId) world.pushSound('cut');
+              if (target.id === world.localMechId) world.pushSound('cut');
             }
             world.spawnBurst(target.x, target.y, col, 12, 1, { shape: 'spark', secondary: '#bae6fd' });
             world.addShockwave?.(target.x, target.y, 64, col, 'emp', { radius: 8, alpha: 0.88, decay: 2.6 });
@@ -666,8 +666,8 @@ export function stepSniperBeams(world, dt) {
             world.shockwaves.push({ x: blastX, y: blastY, radius: 10, maxRadius: blastR, color: col, style: 'emp', alpha: 0.94 });
           }
           world.spawnBurst(blastX, blastY, col, 14, 1, { shape: 'shard', secondary: '#bae6fd' });
-          for (const target of world.snakes) {
-            if (!target || target.id === bm.owner || (target.team ?? 1) === bmTeam || isSnakeIntangible(target)) continue;
+          for (const target of world.mechs) {
+            if (!target || target.id === bm.owner || (target.team ?? 1) === bmTeam || isMechIntangible(target)) continue;
             const dx = target.x - blastX;
             const dy = target.y - blastY;
             if (dx * dx + dy * dy <= blastR2) {

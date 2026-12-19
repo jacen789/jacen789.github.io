@@ -20,7 +20,7 @@ import {
   MOBA_BUFF_CONFIG,
   RESPAWN_CONFIG,
   SKILL_CONFIG,
-  SNAKE_BASE_SPEED,
+  MECH_BASE_SPEED,
   TEAM_BLUE,
   TEAM_RED,
   WORLD_H,
@@ -28,8 +28,8 @@ import {
 } from '../js/core/constants.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import {
-  computeSnakeSpeed,
-  getSnakeLength,
+  computeMechSpeed,
+  getMechLength,
   resolveObstacleCollision,
 } from '../js/engine/unit.js';
 import {
@@ -41,10 +41,10 @@ import {
   stepStructuresAndNeutrals,
 } from '../js/engine/objectives.js';
 import {
-  damageSnake,
+  damageMech,
   getRespawnDelay,
-  resolveSnakeCollision,
-  respawnHumanSnake,
+  resolveMechCollision,
+  respawnHumanMech,
 } from '../js/engine/combat.js';
 import { performBasicAttack } from '../js/engine/basic-attack.js';
 import { stepBarrageArrows } from '../js/engine/projectiles.js';
@@ -53,7 +53,7 @@ import { spawnDeathOrbs } from '../js/engine/arena-events.js';
 import {
   activateHeroSkill,
   getSkillAimSpec,
-  stepSnakeSkillTimers,
+  stepMechSkillTimers,
 } from '../js/engine/skills.js';
 import { decodeStateBin, encodeStateBin } from '../js/net/codec.js';
 import {
@@ -110,7 +110,7 @@ function createFakeElement() {
   };
 }
 
-test('redesign legacy wording scan finds zero snake/tail/prism/equipment leftovers', () => {
+test('redesign legacy wording scan finds zero mech/tail/prism/equipment leftovers', () => {
   const relFiles = [
     'games/star-core-arena/index.html',
     'games/star-core-arena/manifest.webmanifest',
@@ -179,7 +179,7 @@ test('Square 2800x2800 capsule walls are 180-deg symmetrical and filter normal v
 
   const world = new SimulationWorld();
   world.startSolo({ heroIdx: 4, team: 0, aiEnabled: false });
-  const local = world.getLocalSnake();
+  const local = world.getLocalMech();
   const obs = ARENA_OBSTACLES[0];
   const mx = ((obs.x1 ?? obs.x) + (obs.x2 ?? obs.x)) * 0.5;
   const my = ((obs.y1 ?? obs.y) + (obs.y2 ?? obs.y)) * 0.5;
@@ -197,7 +197,7 @@ test('Square 2800x2800 capsule walls are 180-deg symmetrical and filter normal v
   const wx = ((testWall.x1 ?? testWall.x) + (testWall.x2 ?? testWall.x)) * 0.5;
   const wy = ((testWall.y1 ?? testWall.y) + (testWall.y2 ?? testWall.y)) * 0.5;
   const wallR = testWall.r || 28;
-  world.snakes = [local];
+  world.mechs = [local];
   world.structures = [];
   world.neutrals = [];
   world.barrageArrows = [
@@ -243,7 +243,7 @@ test('Square 2800x2800 capsule walls are 180-deg symmetrical and filter normal v
   // Hero with wallPass dash (heroIdx 3 emerald_ghost Q skill) crosses a capsule wall cleanly
   const dashWorld = new SimulationWorld();
   dashWorld.startSolo({ heroIdx: 3, team: 0, aiEnabled: false });
-  const ghost = dashWorld.getLocalSnake();
+  const ghost = dashWorld.getLocalMech();
   const wallStartY = wy - wallR - 26;
   ghost.x = wx;
   ghost.y = wallStartY;
@@ -262,8 +262,8 @@ test('crash damage is zeroed and overlapping heroes separate softly', () => {
 
   const world = new SimulationWorld();
   world.startSolo({ heroIdx: 4, team: 0, aiEnabled: false });
-  const local = world.getLocalSnake();
-  const enemy = world.snakes.find((s) => s.team === 1);
+  const local = world.getLocalMech();
+  const enemy = world.mechs.find((s) => s.team === 1);
   assert.ok(enemy);
 
   local.spawnProtect = 0;
@@ -275,7 +275,7 @@ test('crash damage is zeroed and overlapping heroes separate softly', () => {
   const localHp = local.hp;
   const enemyHp = enemy.hp;
 
-  resolveSnakeCollision(world, local);
+  resolveMechCollision(world, local);
   assert.ok(Math.hypot(local.x - enemy.x, local.y - enemy.y) > 5, 'overlapping heroes should separate');
   assert.equal(local.hp, localHp);
   assert.equal(enemy.hp, enemyHp);
@@ -288,11 +288,11 @@ test('Fountains heal/cleanse allies, laser enemies, respawn heroes, and Turrets 
 
   const world = new SimulationWorld();
   world.startSolo({ heroIdx: 4, team: 0, aiEnabled: false });
-  const local = world.getLocalSnake();
+  const local = world.getLocalMech();
   const blueFountain = ARENA_FOUNTAINS[0];
   const redFountain = ARENA_FOUNTAINS[1];
 
-  respawnHumanSnake(world, local);
+  respawnHumanMech(world, local);
   assert.ok(Math.hypot(local.x - blueFountain.x, local.y - blueFountain.y) <= blueFountain.r);
 
   // Inside ally Fountain: rapid healing and debuff cleanse
@@ -327,7 +327,7 @@ test('Fountains heal/cleanse allies, laser enemies, respawn heroes, and Turrets 
   const blueBase = getTeamBase(world, TEAM_BLUE);
   const blueTurret = getTeamTurret(world, TEAM_BLUE);
   assert.equal(isBaseShielded(world, TEAM_BLUE), true);
-  const enemy = world.snakes.find((s) => s.team === 1);
+  const enemy = world.mechs.find((s) => s.team === 1);
   enemy.coreMod = 0;
   enemy.overdriveTimer = 0;
   enemy.tyrantBuffTimer = 0;
@@ -356,19 +356,19 @@ test('energyOrbs spawn clear of obstacles, grant star energy/heal/CD refund, and
     }
   }
 
-  const local = world.getLocalSnake();
+  const local = world.getLocalMech();
   const targetOrb = world.energyOrbs[0];
   const initialCount = world.energyOrbs.length;
   local.x = targetOrb.x;
   local.y = targetOrb.y;
   local.hp = Math.max(10, local.maxHp - 30);
   local.skillCooldowns = [5, 5, 10];
-  const lenBefore = getSnakeLength(local);
+  const lenBefore = getMechLength(local);
   const hpBefore = local.hp;
 
   collectWorldPickups(world, local);
   assert.equal(world.energyOrbs.length, initialCount - 1);
-  assert.ok(getSnakeLength(local) > lenBefore, 'orb pickup adds star energy');
+  assert.ok(getMechLength(local) > lenBefore, 'orb pickup adds star energy');
   assert.ok(local.hp > hpBefore, 'orb pickup restores HP');
   assert.ok(local.skillCooldowns[0] < 5, 'orb pickup refunds skill cooldown');
 
@@ -382,23 +382,23 @@ test('CORE_MODULES apply distinct HP, movement speed, and cooldown multipliers',
 
   const wAssault = new SimulationWorld();
   wAssault.startSolo({ heroIdx: 4, team: 0, coreMod: 0, aiEnabled: false });
-  const hAssault = wAssault.getLocalSnake();
+  const hAssault = wAssault.getLocalMech();
 
   const wAegis = new SimulationWorld();
   wAegis.startSolo({ heroIdx: 4, team: 0, coreMod: 1, aiEnabled: false });
-  const hAegis = wAegis.getLocalSnake();
+  const hAegis = wAegis.getLocalMech();
 
   const wVelocity = new SimulationWorld();
   wVelocity.startSolo({ heroIdx: 4, team: 0, coreMod: 2, aiEnabled: false });
-  const hVelocity = wVelocity.getLocalSnake();
+  const hVelocity = wVelocity.getLocalMech();
 
   assert.equal(hAssault.coreMod, 0);
   assert.equal(hAegis.coreMod, 1);
   assert.equal(hVelocity.coreMod, 2);
   assert.ok(hAegis.maxHp > hAssault.maxHp, 'Aegis core mod increases max HP');
 
-  const spdAssault = computeSnakeSpeed(hAssault, SNAKE_BASE_SPEED);
-  const spdVelocity = computeSnakeSpeed(hVelocity, SNAKE_BASE_SPEED);
+  const spdAssault = computeMechSpeed(hAssault, MECH_BASE_SPEED);
+  const spdVelocity = computeMechSpeed(hVelocity, MECH_BASE_SPEED);
   assert.ok(spdVelocity > spdAssault, 'Velocity core mod increases movement speed');
 
   activateHeroSkill(wAssault, hAssault, 0, 0);
@@ -413,7 +413,7 @@ test('dash skills produce dash motion, afterimages, castFlares, and skillBufferA
 
   const world = new SimulationWorld();
   world.startSolo({ heroIdx: dashHero.idx, team: 0, aiEnabled: false });
-  const local = world.getLocalSnake();
+  const local = world.getLocalMech();
   local.x = 1400;
   local.y = 1200;
 
@@ -429,7 +429,7 @@ test('dash skills produce dash motion, afterimages, castFlares, and skillBufferA
   // Test buffered input aimAngle preservation on frost hero Q (slot 0)
   const bufWorld = new SimulationWorld();
   bufWorld.startSolo({ heroIdx: 4, team: 0, aiEnabled: false });
-  const caster = bufWorld.getLocalSnake();
+  const caster = bufWorld.getLocalMech();
   caster.skillCooldowns[0] = 0.08;
   assert.ok(0.08 <= CONTROL_TUNING.phaseBuffer);
 
@@ -482,7 +482,7 @@ test('InputController Q/E/F hold-to-aim, Esc cancel, and cursor-aimed left click
       skillButtons: [qBtn, eBtn, fBtn],
       attackButton: atkBtn,
       getState: () => 'playing',
-      getLocalSnake: () => localHero,
+      getLocalMech: () => localHero,
       getCamera: () => ({ camX: 1500, camY: 1200, camZoom: 1 }),
       getSkillAimSpec: (slot) => getSkillAimSpec(localHero, slot),
       onSkillAim: (ev) => aimPreviewLogs.push(ev),
@@ -607,8 +607,8 @@ test('mecha field supplies spawn all 4 balanced types and apply distinct tactica
     assert.equal(ambientKinds.has(kind), true, `initial arena spawns must include "${kind}" supply pod`);
   }
 
-  const local = world.getLocalSnake();
-  const enemy = world.snakes.find((s) => s.team === 1);
+  const local = world.getLocalMech();
+  const enemy = world.mechs.find((s) => s.team === 1);
   assert.ok(enemy);
 
   const placeAndPickup = (orbOverrides) => {
@@ -641,12 +641,12 @@ test('mecha field supplies spawn all 4 balanced types and apply distinct tactica
   assert.equal(local.woundTimer, 0, 'repair kit should cleanse heavy wound before heal');
   assert.ok(local.hp - hpBeforeRepair >= 35, 'repair kit should apply full unreduced heal');
 
-  // 2) overdrive: boosts damage in damageSnake, speeds up basic attack CD, and charges combo
+  // 2) overdrive: boosts damage in damageMech, speeds up basic attack CD, and charges combo
   enemy.shieldTimer = 0;
   enemy.shieldCharges = 0;
   enemy.spawnProtectTimer = 0;
   enemy.hp = enemy.maxHp;
-  const baseHit = damageSnake(world, enemy, 20, local.id, 'base', { ignoreBurstCap: true, ignoreCoreMod: true });
+  const baseHit = damageMech(world, enemy, 20, local.id, 'base', { ignoreBurstCap: true, ignoreCoreMod: true });
   local.attackCd = 0;
   local.attackCombo = 0;
   assert.equal(performBasicAttack(world, local, 0), true);
@@ -658,7 +658,7 @@ test('mecha field supplies spawn all 4 balanced types and apply distinct tactica
   assert.ok(local.attackCombo >= 1, 'overdrive primes combo stack');
 
   enemy.hp = enemy.maxHp;
-  const odHit = damageSnake(world, enemy, 20, local.id, 'od', { ignoreBurstCap: true, ignoreCoreMod: true });
+  const odHit = damageMech(world, enemy, 20, local.id, 'od', { ignoreBurstCap: true, ignoreCoreMod: true });
   assert.ok(odHit.dmg > baseHit.dmg, `overdrive damage (${odHit.dmg}) must exceed baseline (${baseHit.dmg})`);
 
   local.attackCd = 0;
@@ -671,7 +671,7 @@ test('mecha field supplies spawn all 4 balanced types and apply distinct tactica
   local.shieldCharges = 0;
   placeAndPickup({ kind: 'shield' });
   assert.ok(local.shieldTimer >= 3.5 && local.shieldCharges >= 1, 'shield cell activates barrier and charge');
-  const blocked = damageSnake(world, local, 40, enemy.id, 'test');
+  const blocked = damageMech(world, local, 40, enemy.id, 'test');
   assert.equal(blocked.blocked, true, 'shield cell barrier blocks incoming hit');
 
   // 4) coolant: refunds CD immediately and speeds up cooldown tick rate in world.step
@@ -694,9 +694,9 @@ test('mecha field supplies spawn all 4 balanced types and apply distinct tactica
 
   local.overdriveTimer = 2.0;
   local.coolantTimer = 2.0;
-  const lenBeforeSalvage = getSnakeLength(local);
+  const lenBeforeSalvage = getMechLength(local);
   placeAndPickup({ kind: 'salvage', isDrop: true });
-  assert.ok(getSnakeLength(local) > lenBeforeSalvage, 'salvage grants star energy');
+  assert.ok(getMechLength(local) > lenBeforeSalvage, 'salvage grants star energy');
   assert.ok(local.overdriveTimer >= 3.2 && local.coolantTimer >= 3.2, 'salvage extends active buff timers');
 });
 
@@ -724,7 +724,7 @@ test('AI prioritizes repair supply at critical HP and coolant supply on heavy co
     skillCooldowns: [0, 0, 0],
     energyOrbs: orbs,
     boostRings: [],
-    snakes: [],
+    mechs: [],
   });
   assert.equal(criticalPlan.target?.orbKind, 'repair', 'critical wounded mecha should target repair kit');
 
@@ -743,7 +743,7 @@ test('AI prioritizes repair supply at critical HP and coolant supply on heavy co
     skillCooldowns: [7, 10, 18],
     energyOrbs: orbs,
     boostRings: [],
-    snakes: [],
+    mechs: [],
   });
   assert.equal(cooledPlan.target?.orbKind, 'coolant', 'heavy-cooldown full-HP mecha should target coolant pod');
 });
@@ -757,9 +757,9 @@ test('multiplayer snapshot codec preserves typed energyOrbs and 32-bit overdrive
     ],
     localPlayerId: 0,
   });
-  const hostSnake = hostWorld.getHumanSnake(0);
-  hostSnake.overdriveTimer = 4.2;
-  hostSnake.coolantTimer = 3.7;
+  const hostMech = hostWorld.getHumanMech(0);
+  hostMech.overdriveTimer = 4.2;
+  hostMech.coolantTimer = 3.7;
   hostWorld.energyOrbs = [
     { x: 640, y: 720, r: 34, kind: 'repair', color: MECHA_PICKUP_TYPES.repair.color, isDrop: false },
     { x: 1520, y: 1180, r: 34, kind: 'overdrive', color: MECHA_PICKUP_TYPES.overdrive.color, isDrop: false },
@@ -791,7 +791,7 @@ test('multiplayer snapshot codec preserves typed energyOrbs and 32-bit overdrive
   const sync = new GuestSyncState();
   sync.applyWorldToSimulation(guestWorld, decoded.world, { localId: 1 });
 
-  const guestViewHost = guestWorld.getHumanSnake(0);
+  const guestViewHost = guestWorld.getHumanMech(0);
   assert.ok(Math.abs((guestViewHost.overdriveTimer || 0) - 4.2) < 0.25, '32-bit timer mask preserves overdriveTimer');
   assert.ok(Math.abs((guestViewHost.coolantTimer || 0) - 3.7) < 0.25, '32-bit timer mask preserves coolantTimer');
   assert.deepEqual(
@@ -826,9 +826,9 @@ test('drawBanner clears compact mobile topBarClearance cleanly', () => {
 test('MOBA neutral buffs and Tyrant/Overlord bosses grant distinct team/hero combat bonuses', () => {
   const world = new SimulationWorld();
   world.startSolo({ heroIdx: 4, team: TEAM_BLUE, aiEnabled: false });
-  const local = world.getLocalSnake();
-  const ally = world.snakes.find((s) => s.team === TEAM_BLUE && s !== local);
-  const enemy = world.snakes.find((s) => s.team === TEAM_RED);
+  const local = world.getLocalMech();
+  const ally = world.mechs.find((s) => s.team === TEAM_BLUE && s !== local);
+  const enemy = world.mechs.find((s) => s.team === TEAM_RED);
   assert.equal(ARENA_NEUTRAL_CAMPS.length, 6);
 
   // 1) Blue Buff grants CD haste capped at 2.4x & regen
@@ -845,7 +845,7 @@ test('MOBA neutral buffs and Tyrant/Overlord bosses grant distinct team/hero com
   world.simulate(0.5);
   assert.ok(beforeCd - local.skillCooldowns[0] <= 1.25, 'Blue buff + coolant stacks cleanly at <= 2.4x cap');
 
-  // 2) Red Buff boosts damage and procs slow + wound on damageSnake
+  // 2) Red Buff boosts damage and procs slow + wound on damageMech
   const redCamp = world.neutrals.find((n) => n.kind === 'red_buff');
   redCamp.alive = true;
   redCamp.hp = redCamp.maxHp;
@@ -856,36 +856,36 @@ test('MOBA neutral buffs and Tyrant/Overlord bosses grant distinct team/hero com
   enemy.spawnProtectTimer = 0;
   enemy.voltStunTimer = 0;
   enemy.woundTimer = 0;
-  damageSnake(world, enemy, 25, local.id, 'red_proc', { ignoreBurstCap: true });
+  damageMech(world, enemy, 25, local.id, 'red_proc', { ignoreBurstCap: true });
   assert.ok(enemy.voltStunTimer > 0 && enemy.woundTimer > 0, 'Red Buff applies slow + wound on hit');
 
   // 3) Tyrant Boss grants team-wide damage & speed + star energy
   const tyrant = world.neutrals.find((n) => n.kind === 'tyrant');
   tyrant.alive = true;
   tyrant.hp = tyrant.maxHp;
-  const spdBeforeTyrant = computeSnakeSpeed(ally, SNAKE_BASE_SPEED);
-  const lenBeforeTyrant = getSnakeLength(ally);
+  const spdBeforeTyrant = computeMechSpeed(ally, MECH_BASE_SPEED);
+  const lenBeforeTyrant = getMechLength(ally);
   damageNeutral(world, tyrant, 5000, local.id);
   assert.ok(local.tyrantBuffTimer >= 30 && ally.tyrantBuffTimer >= 30);
-  assert.ok(computeSnakeSpeed(ally, SNAKE_BASE_SPEED) > spdBeforeTyrant);
-  assert.ok(getSnakeLength(ally) > lenBeforeTyrant);
+  assert.ok(computeMechSpeed(ally, MECH_BASE_SPEED) > spdBeforeTyrant);
+  assert.ok(getMechLength(ally) > lenBeforeTyrant);
 
   // 4) Overlord Boss grants team-wide siege buff + regen + star energy
   const overlord = world.neutrals.find((n) => n.kind === 'overlord');
   overlord.alive = true;
   overlord.hp = overlord.maxHp;
-  const lenBeforeOverlord = getSnakeLength(ally);
+  const lenBeforeOverlord = getMechLength(ally);
   damageNeutral(world, overlord, 5000, local.id);
   assert.ok(local.overlordBuffTimer >= 35 && ally.overlordBuffTimer >= 35);
-  assert.ok(getSnakeLength(ally) > lenBeforeOverlord);
+  assert.ok(getMechLength(ally) > lenBeforeOverlord);
 });
 
 test('MOBA AI defends threatened Base first and routes around capsule walls', () => {
   const world = new SimulationWorld();
   world.startSolo({ heroIdx: 4, team: TEAM_BLUE, aiEnabled: true });
-  const local = world.getLocalSnake();
+  const local = world.getLocalMech();
   const blueBase = getTeamBase(world, TEAM_BLUE);
-  const invader = world.snakes.find((s) => s.team === TEAM_RED);
+  const invader = world.mechs.find((s) => s.team === TEAM_RED);
   assert.ok(blueBase && invader);
 
   // Threaten Blue Base -> AI prioritizes Base defense over drifting off
@@ -896,7 +896,7 @@ test('MOBA AI defends threatened Base first and routes around capsule walls', ()
   local.x = 1200;
   local.y = 1600;
   local.hp = local.maxHp;
-  const defPlan = world.ai.decideForSnake(world, local, { recomputeSteer: true });
+  const defPlan = world.ai.decideForMech(world, local, { recomputeSteer: true });
   assert.ok(defPlan.reason.includes('守') || defPlan.reason.includes('基地'), `expected Base defense plan, got "${defPlan.reason}"`);
 
   // Capsule wall directly between hero and target induces non-blocked detour steer
@@ -917,10 +917,10 @@ test('multiplayer binary codec round-trips Base/Turret HPs, neutral camps, and d
     ],
     localPlayerId: 0,
   });
-  const guestHostSnake = hostWorld.getHumanSnake(1);
-  guestHostSnake.dead = true;
-  guestHostSnake.hp = 0;
-  guestHostSnake.respawnTimer = 6.4;
+  const guestHostMech = hostWorld.getHumanMech(1);
+  guestHostMech.dead = true;
+  guestHostMech.hp = 0;
+  guestHostMech.respawnTimer = 6.4;
 
   const redBase = getTeamBase(hostWorld, TEAM_RED);
   redBase.hp = 1350;

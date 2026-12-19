@@ -1,14 +1,15 @@
 const CACHE_PREFIX = 'orbit-survivor-';
-const CACHE_NAME = `${CACHE_PREFIX}v4`;
+const CACHE_NAME = `${CACHE_PREFIX}v5`;
 const APP_SHELL = [
   '../../shared/screen-awake.js',
-  '../../js/mobile.js',
+  '../../shared/mobile.js',
   './',
   './index.html',
   './cover.webp',
   './manifest.webmanifest',
   './icons/icon.svg',
   './css/survivor.css',
+  './js/loadout.js',
   './js/engine.js',
   './js/render.js',
   './js/audio.js',

@@ -1,7 +1,7 @@
 import { DEFAULT_HERO_IDX, TEAM_BLUE, TEAM_RED } from '../core/constants.js';
 import { computeMatchScore } from '../core/match-score.js';
 import { getTeamBase } from '../engine/objectives.js';
-import { getSnakeLength } from '../engine/unit.js';
+import { getMechLength } from '../engine/unit.js';
 
 export function buildMatchSummary(ctrl) {
   const w = ctrl.world;
@@ -25,25 +25,25 @@ export function buildMatchSummary(ctrl) {
       ];
   const winTeam = Number.isInteger(ctrl.match?.winnerTeam) ? ctrl.match.winnerTeam : -1;
   const players = plist.map((p) => {
-    const snake = w?.getHumanSnake?.(p.id);
+    const mech = w?.getHumanMech?.(p.id);
     const st = w?.duelStats?.[p.id] || {};
-    const len = snake ? getSnakeLength(snake) : 5;
+    const len = mech ? getMechLength(mech) : 5;
     return {
       id: p.id,
       name: p.name,
       color: p.color,
       heroIdx: p.color,
-      coreMod: p.coreMod ?? snake?.coreMod ?? 0,
+      coreMod: p.coreMod ?? mech?.coreMod ?? 0,
       team: p.team,
-      kills: snake?.kills || 0,
+      kills: mech?.kills || 0,
       pvpKills: st.pvpKills || 0,
-      botKills: st.botKills ?? (snake?.kills || 0),
-      deaths: st.deaths || snake?.deaths || 0,
-      assists: st.assists || snake?.assists || 0,
-      damageDealt: Math.round(st.damageDealt || snake?.damageDealt || 0),
-      healingDone: Math.round(st.healingDone || snake?.healingDone || 0),
+      botKills: st.botKills ?? (mech?.kills || 0),
+      deaths: st.deaths || mech?.deaths || 0,
+      assists: st.assists || mech?.assists || 0,
+      damageDealt: Math.round(st.damageDealt || mech?.damageDealt || 0),
+      healingDone: Math.round(st.healingDone || mech?.healingDone || 0),
       maxLen: Math.max(st.maxLen || 5, len),
-      maxCombo: Math.max(st.maxCombo || 0, snake?.maxStreak || 0),
+      maxCombo: Math.max(st.maxCombo || 0, mech?.maxStreak || 0),
     };
   });
   const sortedWin = players

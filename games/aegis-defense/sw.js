@@ -1,9 +1,9 @@
 const CACHE_PREFIX = 'aegis-defense-';
-const CACHE_NAME = `${CACHE_PREFIX}v4`;
+const CACHE_NAME = `${CACHE_PREFIX}v5`;
 const APP_SHELL = [
   '../../shared/screen-awake.js',
-  '../../js/mobile.js',
-  '../../css/mobile.css',
+  '../../shared/mobile.js',
+  '../../shared/mobile.css',
   './',
   './index.html',
   './cover.webp',

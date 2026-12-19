@@ -6,20 +6,20 @@ import {
   HERO_ROSTER,
   MECHA_PICKUP_TYPES,
   ROLE_BASIC_ATTACK,
-  SNAKE_BASE_SPEED,
+  MECH_BASE_SPEED,
   TEAM_BLUE,
   TEAM_RED,
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
 import { clamp, lineBlockedByWalls, normalizeAngle, solveBallisticIntercept } from '../core/math.js';
-import { isSnakeIntangible, queuePulseKnockback } from './unit.js';
-import { damageSnake, healSnake, refundCasterCd, stripTail } from './combat.js';
+import { isMechIntangible, queuePulseKnockback } from './unit.js';
+import { damageMech, healMech, refundCasterCd, stripTail } from './combat.js';
 import { damageNeutral, damageStructure } from './objectives.js';
 
-export function getBasicAttackConfig(snake) {
-  const hero = HERO_ROSTER[snake?.heroIdx ?? DEFAULT_HERO_IDX] || HERO_ROSTER[DEFAULT_HERO_IDX];
-  const role = snake?.role || hero?.role || 'mage';
+export function getBasicAttackConfig(mech) {
+  const hero = HERO_ROSTER[mech?.heroIdx ?? DEFAULT_HERO_IDX] || HERO_ROSTER[DEFAULT_HERO_IDX];
+  const role = mech?.role || hero?.role || 'mage';
   const cfg = ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;
   const wallPierce = hero?.basicWallPierce ?? Boolean(cfg.wallPierce);
   return { ...cfg, wallPierce };
@@ -27,7 +27,7 @@ export function getBasicAttackConfig(snake) {
 
 export function aimAtUnit(caster, target, projSpeed) {
   if (!(projSpeed > 0)) return Math.atan2(target.y - caster.y, target.x - caster.x);
-  const spd = Number.isFinite(target.lastSpeed) ? target.lastSpeed : SNAKE_BASE_SPEED;
+  const spd = Number.isFinite(target.lastSpeed) ? target.lastSpeed : MECH_BASE_SPEED;
   const dirX = Number.isFinite(target.dirX) ? target.dirX : Math.cos(target.angle || 0);
   const dirY = Number.isFinite(target.dirY) ? target.dirY : Math.sin(target.angle || 0);
   const sol = solveBallisticIntercept(caster.x, caster.y, target.x, target.y, dirX * spd, dirY * spd, projSpeed, 0.42);
@@ -46,9 +46,9 @@ export function findBasicAttackAngle(world, caster, range = 360, projSpeed = 0, 
   let bestAng = Number.isFinite(caster.targetAngle) ? caster.targetAngle : (caster.angle || 0);
   let bestScore = Infinity;
 
-  for (const target of world.snakes || []) {
-    if (!target || target === caster || target.dead || (target.team ?? TEAM_RED) === team || isSnakeIntangible(target)) continue;
-    if (world.isSnakeStealthedFrom?.(target, team)) continue;
+  for (const target of world.mechs || []) {
+    if (!target || target === caster || target.dead || (target.team ?? TEAM_RED) === team || isMechIntangible(target)) continue;
+    if (world.isMechStealthedFrom?.(target, team)) continue;
     const dx = target.x - sx;
     const dy = target.y - sy;
     const dist = Math.hypot(dx, dy);
@@ -103,7 +103,7 @@ export function performBasicAttack(world, caster, aimAngle = null) {
   const team = caster.team ?? TEAM_BLUE;
 
   // Check ambush stealth BEFORE combatDelay triggers
-  const isAmbush = Boolean(world.isSnakeStealthedFrom?.(caster, 1 - team));
+  const isAmbush = Boolean(world.isMechStealthedFrom?.(caster, 1 - team));
   const hasSpellblade = (caster.spellbladeTimer || 0) > 0;
   if (hasSpellblade) caster.spellbladeTimer = 0;
 
@@ -130,8 +130,8 @@ export function performBasicAttack(world, caster, aimAngle = null) {
   caster.attackAimAngle = ang;
 
   const color = hasSpellblade ? '#fde047' : empowered ? (hero.light || '#fde047') : (hero.main || '#38bdf8');
-  const local = world.getLocalSnake?.();
-  const nearLocal = caster.id === world.localSnakeId || (local && Math.hypot(caster.x - local.x, caster.y - local.y) < 620);
+  const local = world.getLocalMech?.();
+  const nearLocal = caster.id === world.localMechId || (local && Math.hypot(caster.x - local.x, caster.y - local.y) < 620);
 
   const spellbladeMult = hasSpellblade ? (COMBAT_DEPTH_CONFIG.spellbladeDmgMult || 1.2) : 1;
   const ambushMult = isAmbush ? (COMBAT_DEPTH_CONFIG.ambushDmgMult || 1.15) : 1;
@@ -154,8 +154,8 @@ export function performBasicAttack(world, caster, aimAngle = null) {
 
     let hitAny = false;
     let sbStripped = false;
-    for (const target of [...world.snakes]) {
-      if (!world.snakes.includes(target) || target === caster || target.dead || (target.team ?? TEAM_RED) === team || isSnakeIntangible(target)) continue;
+    for (const target of [...world.mechs]) {
+      if (!world.mechs.includes(target) || target === caster || target.dead || (target.team ?? TEAM_RED) === team || isMechIntangible(target)) continue;
       const dx = target.x - caster.x;
       const dy = target.y - caster.y;
       if (dx * dx + dy * dy > hitRange2) continue;
@@ -163,7 +163,7 @@ export function performBasicAttack(world, caster, aimAngle = null) {
       if (Math.abs(normalizeAngle(tAng - ang)) > halfArc + 0.14) continue;
       if (!wallPierce && lineBlockedByWalls(caster.x, caster.y, target.x, target.y, obsList)) continue;
       hitAny = true;
-      const res = damageSnake(world, target, dmg, caster.id, '被光刃横扫击杀', {
+      const res = damageMech(world, target, dmg, caster.id, '被光刃横扫击杀', {
         color,
         mode: 'cut',
         ownerTeam: team,
@@ -172,7 +172,7 @@ export function performBasicAttack(world, caster, aimAngle = null) {
         ambush: isAmbush,
         dmgSource: 'basic',
       });
-      if (!res.killed && !res.blocked && world.snakes.includes(target)) {
+      if (!res.killed && !res.blocked && world.mechs.includes(target)) {
         world.spawnBurst(target.x, target.y, color, empowered || hasSpellblade ? 7 : 3, 1, { shape: 'spark' });
         if (hasSpellblade && !sbStripped) {
           sbStripped = true;
@@ -240,7 +240,7 @@ export function performBasicAttack(world, caster, aimAngle = null) {
 
     if (hitAny) {
       const healAmt = (empowered ? (cfg.empoweredHeal || 5) : (cfg.heal || 3)) + (hasSpellblade ? (sbRole.warriorHeal || 10) : 0);
-      healSnake(world, caster, healAmt, '#4ade80', caster);
+      healMech(world, caster, healAmt, '#4ade80', caster);
     }
     if (nearLocal) world.pushSound(empowered || hasSpellblade ? 'cut' : 'graze');
     return true;

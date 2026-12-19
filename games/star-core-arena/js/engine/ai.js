@@ -11,7 +11,7 @@ import {
   WORLD_W,
 } from '../core/constants.js';
 import { clamp, lineBlockedByWalls } from '../core/math.js';
-import { isSnakeIntangible } from '../core/skill-targeting.js';
+import { isMechIntangible } from '../core/skill-targeting.js';
 import { findNavNextWaypoint } from './nav-graph.js';
 import { collectLocalThreats, createThreatScratch } from './ai-perception.js';
 import {
@@ -25,7 +25,7 @@ import {
 export class ArenaAI {
   constructor(random = Math.random) {
     this.random = random;
-    this._snakeState = new Map();
+    this._mechState = new Map();
     this._threatScratch = createThreatScratch();
     this._anglesScratch = [];
     this._penScratch = { score: 0, danger: 0 };
@@ -33,12 +33,12 @@ export class ArenaAI {
   }
 
   reset() {
-    this._snakeState.clear();
+    this._mechState.clear();
   }
 
-  _getSnakeState(snakeId, role = 'mage') {
-    const key = snakeId ?? '__default__';
-    let st = this._snakeState.get(key);
+  _getMechState(mechId, role = 'mage') {
+    const key = mechId ?? '__default__';
+    let st = this._mechState.get(key);
     if (!st) {
       const roleLane = role === 'warrior' ? 0 : role === 'marksman' ? 2 : 1;
       st = {
@@ -53,16 +53,16 @@ export class ArenaAI {
         cachedNavTy: 0,
         cachedNavGhost: false,
       };
-      this._snakeState.set(key, st);
+      this._mechState.set(key, st);
     }
     return st;
   }
 
   prune(activeIds) {
     if (!(activeIds instanceof Set)) return;
-    for (const key of this._snakeState.keys()) {
+    for (const key of this._mechState.keys()) {
       if (key !== '__default__' && !activeIds.has(key)) {
-        this._snakeState.delete(key);
+        this._mechState.delete(key);
       }
     }
   }
@@ -117,28 +117,28 @@ export class ArenaAI {
     return evaluateSkills(self, steerInfo, threats, strat, curAngle, stance);
   }
 
-  decideForSnake(world, snake, { recomputeSteer = true } = {}) {
-    if (!snake || snake.dead) {
-      return { angle: snake?.angle || 0, boost: false, attack: false, skill1: false, skill2: false, phase: false, attackAim: null, skillAim1: null, skillAim2: null, ultAim: null, target: null, reason: '' };
+  decideForMech(world, mech, { recomputeSteer = true } = {}) {
+    if (!mech || mech.dead) {
+      return { angle: mech?.angle || 0, boost: false, attack: false, skill1: false, skill2: false, phase: false, attackAim: null, skillAim1: null, skillAim2: null, ultAim: null, target: null, reason: '' };
     }
     const worldW = world.worldW || WORLD_W;
     const worldH = world.worldH || WORLD_H;
-    const isHuman = snake.kind !== 'bot';
+    const isHuman = mech.kind !== 'bot';
     const stance = isHuman ? (world.aiStance || 'balanced') : 'balanced';
     const sensorRange = isHuman ? 340 : 320;
-    const hero = HERO_ROSTER[snake.heroIdx ?? DEFAULT_HERO_IDX] || HERO_ROSTER[DEFAULT_HERO_IDX];
-    const role = snake.role || hero?.role || 'mage';
-    const threats = this._collectLocalThreats(world, snake, snake.x, snake.y, sensorRange);
-    const botState = this._getSnakeState(snake.id, role);
-    const strat = this._selectStrategicTarget(world, snake, threats, botState, !recomputeSteer);
-    const ignoreHazards = isSnakeIntangible(snake);
+    const hero = HERO_ROSTER[mech.heroIdx ?? DEFAULT_HERO_IDX] || HERO_ROSTER[DEFAULT_HERO_IDX];
+    const role = mech.role || hero?.role || 'mage';
+    const threats = this._collectLocalThreats(world, mech, mech.x, mech.y, sensorRange);
+    const botState = this._getMechState(mech.id, role);
+    const strat = this._selectStrategicTarget(world, mech, threats, botState, !recomputeSteer);
+    const ignoreHazards = isMechIntangible(mech);
 
     const urgent =
       isHuman ||
-      snake.x < 130 ||
-      snake.x > worldW - 130 ||
-      snake.y < 130 ||
-      snake.y > worldH - 130 ||
+      mech.x < 130 ||
+      mech.x > worldW - 130 ||
+      mech.y < 130 ||
+      mech.y > worldH - 130 ||
       threats.sniperRays.length > 0 ||
       threats.arrows.length > 0 ||
       threats.bossAoes.length > 0 ||
@@ -148,9 +148,9 @@ export class ArenaAI {
     if (!botState.cachedPlan || urgent || recomputeSteer) {
       const dangerWeight = stance === 'defensive' ? 1.18 : stance === 'aggressive' ? 0.9 : 1.0;
       steerInfo = this._pickBestAngle(
-        snake.x,
-        snake.y,
-        snake.angle || 0,
+        mech.x,
+        mech.y,
+        mech.angle || 0,
         strat.desiredAngle,
         worldW,
         worldH,
@@ -165,11 +165,11 @@ export class ArenaAI {
     }
 
     const skills = this._evaluateSkills(
-      snake,
+      mech,
       steerInfo,
       threats,
       strat,
-      snake.angle || 0,
+      mech.angle || 0,
       stance
     );
 
@@ -177,28 +177,28 @@ export class ArenaAI {
     if (steerInfo.straightDanger > 0 && steerInfo.danger === 0) {
       reason = '🛡️ 急转避险';
     } else if (skills.wantsUlt) {
-      reason = `${SKILL_TYPES[snake.ownSkill]?.icon || '🌀'} 开启大招`;
+      reason = `${SKILL_TYPES[mech.ownSkill]?.icon || '🌀'} 开启大招`;
     }
 
     const aaCfg = ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;
     const aaPierceWalls = hero?.basicWallPierce ?? Boolean(aaCfg.wallPierce);
-    const hpRatio = snake.maxHp > 0 ? clamp((snake.hp ?? snake.maxHp) / snake.maxHp, 0, 1) : 1;
-    const hidingLowHp = hpRatio < 0.30 && Boolean(world?.isSnakeStealthedFrom?.(snake, 1 - (snake.team ?? TEAM_BLUE)));
+    const hpRatio = mech.maxHp > 0 ? clamp((mech.hp ?? mech.maxHp) / mech.maxHp, 0, 1) : 1;
+    const hidingLowHp = hpRatio < 0.30 && Boolean(world?.isMechStealthedFrom?.(mech, 1 - (mech.team ?? TEAM_BLUE)));
 
     const oppVisible = Boolean(strat.nearestOpp && !strat.nearestOpp.intangible) &&
       strat.nearestOppDist <= aaCfg.range * 0.98 &&
-      (aaPierceWalls || !lineBlockedByWalls(snake.x, snake.y, strat.nearestOpp.x, strat.nearestOpp.y, ARENA_OBSTACLES));
+      (aaPierceWalls || !lineBlockedByWalls(mech.x, mech.y, strat.nearestOpp.x, strat.nearestOpp.y, ARENA_OBSTACLES));
 
     const structInRange = Boolean(
       strat.primarySiegeStruct &&
       !strat.primarySiegeStruct.destroyed &&
-      Math.hypot(strat.primarySiegeStruct.x - snake.x, strat.primarySiegeStruct.y - snake.y) <= aaCfg.range + (strat.primarySiegeStruct.r || 36) + 12
+      Math.hypot(strat.primarySiegeStruct.x - mech.x, strat.primarySiegeStruct.y - mech.y) <= aaCfg.range + (strat.primarySiegeStruct.r || 36) + 12
     );
 
     const campInRange = Boolean(
       strat.target?.campObj &&
       strat.target.campObj.alive &&
-      Math.hypot(strat.target.campObj.x - snake.x, strat.target.campObj.y - snake.y) <= aaCfg.range + (strat.target.campObj.r || 28) + 12
+      Math.hypot(strat.target.campObj.x - mech.x, strat.target.campObj.y - mech.y) <= aaCfg.range + (strat.target.campObj.r || 28) + 12
     );
 
     const wantsAttack = !hidingLowHp && (oppVisible || structInRange || campInRange);
@@ -207,16 +207,16 @@ export class ArenaAI {
       : (structInRange ? strat.primarySiegeStruct : (campInRange ? strat.target.campObj : strat.nearestOpp));
 
     const attackAim = wantsAttack
-      ? this._computePredictiveAim(snake, primaryTarget, aaCfg.melee ? 0 : (aaCfg.speed || 1040), aaPierceWalls)
+      ? this._computePredictiveAim(mech, primaryTarget, aaCfg.melee ? 0 : (aaCfg.speed || 1040), aaPierceWalls)
       : null;
     const skillAim1 = skills.wantsS1 && skills.sk0?.kind === 'volley'
-      ? this._computePredictiveAim(snake, strat.nearestOpp || primaryTarget, skills.sk0.speed || 760, Boolean(skills.sk0.wallPierce))
+      ? this._computePredictiveAim(mech, strat.nearestOpp || primaryTarget, skills.sk0.speed || 760, Boolean(skills.sk0.wallPierce))
       : null;
     const skillAim2 = skills.wantsS2 && skills.sk1?.kind === 'volley'
-      ? this._computePredictiveAim(snake, strat.nearestOpp || primaryTarget, skills.sk1.speed || 760, Boolean(skills.sk1.wallPierce))
+      ? this._computePredictiveAim(mech, strat.nearestOpp || primaryTarget, skills.sk1.speed || 760, Boolean(skills.sk1.wallPierce))
       : null;
-    const ultAim = skills.wantsUlt && (snake.ownSkill === 'barrage' || snake.ownSkill === 'sniper' || snake.ownSkill === 'decoy')
-      ? this._computePredictiveAim(snake, strat.nearestOpp || primaryTarget, snake.ownSkill === 'barrage' ? (SKILL_CONFIG.barrageSpeed || 740) : 0, snake.ownSkill === 'sniper')
+    const ultAim = skills.wantsUlt && (mech.ownSkill === 'barrage' || mech.ownSkill === 'sniper' || mech.ownSkill === 'decoy')
+      ? this._computePredictiveAim(mech, strat.nearestOpp || primaryTarget, mech.ownSkill === 'barrage' ? (SKILL_CONFIG.barrageSpeed || 740) : 0, mech.ownSkill === 'sniper')
       : null;
 
     return {
@@ -269,10 +269,10 @@ export class ArenaAI {
       overdriveTimer: rawState.overdriveTimer || 0,
       coolantTimer: rawState.coolantTimer || 0,
     };
-    return this.decideForSnake({
+    return this.decideForMech({
       worldW,
       worldH,
-      snakes: rawState.snakes || rawState.enemies || rawState.ghosts || [],
+      mechs: rawState.mechs || rawState.enemies || rawState.ghosts || [],
       structures: rawState.structures,
       neutrals: rawState.neutrals,
       playerHead: rawState.playerHead,
@@ -280,7 +280,7 @@ export class ArenaAI {
       energyOrbs: rawState.energyOrbs,
       portals: rawState.portals,
       aiStance: rawState.aiStance,
-      isSnakeStealthedFrom: rawState.isSnakeStealthedFrom,
+      isMechStealthedFrom: rawState.isMechStealthedFrom,
       blazeZones: rawState.blazeZones,
       decoys: rawState.decoys,
       barrageArrows: rawState.barrageArrows,

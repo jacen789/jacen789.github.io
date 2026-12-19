@@ -1,6 +1,6 @@
 import { ARENA_OBSTACLES, HEAD_R, ROLE_BASIC_ATTACK } from '../core/constants.js';
 import { lineBlockedByWalls, normalizeAngle, raycastWallHit } from '../core/math.js';
-import { findAutoAimAngle, getSkillAimSpec, isSnakeIntangible } from '../core/skill-targeting.js';
+import { findAutoAimAngle, getSkillAimSpec, isMechIntangible } from '../core/skill-targeting.js';
 import { roundRectPath } from './nameplate.js';
 
 function _hexToRgba(hex, alpha = 0.2) {
@@ -21,18 +21,18 @@ function _hexToRgba(hex, alpha = 0.2) {
   return `rgba(56, 189, 248, ${alpha})`;
 }
 
-export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
-  if (!localSnake || world.state !== 'playing') return;
+export function drawAimGuides(ctx, world, localMech, skillAim = null) {
+  if (!localMech || world.state !== 'playing') return;
 
   if (skillAim && Number.isInteger(skillAim.slot)) {
-    const spec = getSkillAimSpec(localSnake, skillAim.slot);
+    const spec = getSkillAimSpec(localMech, skillAim.slot);
     const baseHex = skillAim.cancelled ? '#f43f5e' : (spec.color || '#38bdf8');
     const col = baseHex;
     const fillCol = skillAim.cancelled ? 'rgba(244, 63, 94, 0.22)' : _hexToRgba(baseHex, 0.18);
     const range = spec.range || 240;
     const ang = skillAim.manual && Number.isFinite(skillAim.angle)
       ? skillAim.angle
-      : findAutoAimAngle(world, localSnake, range, spec.projSpeed || 0);
+      : findAutoAimAngle(world, localMech, range, spec.projSpeed || 0);
     const pulse = 0.72 + 0.28 * Math.sin((world.elapsed || 0) * 10);
     const obsList = world.obstacles || ARENA_OBSTACLES;
 
@@ -58,7 +58,7 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
     ctx.lineWidth = 2;
     ctx.setLineDash([8, 6]);
     ctx.beginPath();
-    ctx.arc(localSnake.x, localSnake.y, range, 0, Math.PI * 2);
+    ctx.arc(localMech.x, localMech.y, range, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
 
@@ -68,24 +68,24 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
       ctx.globalAlpha = 0.92;
       ctx.lineWidth = 3.2;
       ctx.beginPath();
-      ctx.arc(localSnake.x, localSnake.y, HEAD_R + 18, ang - 0.52, ang + 0.52);
+      ctx.arc(localMech.x, localMech.y, HEAD_R + 18, ang - 0.52, ang + 0.52);
       ctx.stroke();
       ctx.fillStyle = '#fef08a';
       ctx.beginPath();
-      ctx.arc(localSnake.x + Math.cos(ang) * (HEAD_R + 26), localSnake.y + Math.sin(ang) * (HEAD_R + 26), 3.2, 0, Math.PI * 2);
+      ctx.arc(localMech.x + Math.cos(ang) * (HEAD_R + 26), localMech.y + Math.sin(ang) * (HEAD_R + 26), 3.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }
 
     const lockedEnemies = [];
-    const myTeam = localSnake.team ?? 0;
+    const myTeam = localMech.team ?? 0;
 
     if (spec.shape === 'line') {
-      const wallHit = !spec.wallPierce ? raycastWallHit(localSnake.x, localSnake.y, ang, range, obsList, 4) : { hit: false, dist: range };
+      const wallHit = !spec.wallPierce ? raycastWallHit(localMech.x, localMech.y, ang, range, obsList, 4) : { hit: false, dist: range };
       const effRange = wallHit.hit ? Math.max(18, wallHit.dist) : range;
 
       ctx.save();
-      ctx.translate(localSnake.x, localSnake.y);
+      ctx.translate(localMech.x, localMech.y);
       ctx.rotate(ang);
       if (wallHit.hit && range - effRange > 14) {
         ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
@@ -123,11 +123,11 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
 
       const ux = Math.cos(ang);
       const uy = Math.sin(ang);
-      for (const sn of world.snakes || []) {
-        if (!sn || sn === localSnake || sn.team === myTeam || isSnakeIntangible(sn)) continue;
-        if (world.isSnakeStealthedFrom?.(sn, myTeam)) continue;
-        const dx = sn.x - localSnake.x;
-        const dy = sn.y - localSnake.y;
+      for (const sn of world.mechs || []) {
+        if (!sn || sn === localMech || sn.team === myTeam || isMechIntangible(sn)) continue;
+        if (world.isMechStealthedFrom?.(sn, myTeam)) continue;
+        const dx = sn.x - localMech.x;
+        const dy = sn.y - localMech.y;
         const proj = dx * ux + dy * uy;
         const perp = Math.abs(-dx * uy + dy * ux);
         if (proj >= 0 && proj <= effRange + 22 && perp <= 34) {
@@ -135,16 +135,16 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
         }
       }
     } else if (spec.shape === 'dash') {
-      const wallHit = !spec.wallPass ? raycastWallHit(localSnake.x, localSnake.y, ang, range, obsList, Math.max(6, HEAD_R - 4)) : { hit: false, dist: range };
+      const wallHit = !spec.wallPass ? raycastWallHit(localMech.x, localMech.y, ang, range, obsList, Math.max(6, HEAD_R - 4)) : { hit: false, dist: range };
       const effRange = wallHit.hit ? Math.max(14, wallHit.dist) : range;
-      const lx = localSnake.x + Math.cos(ang) * effRange;
-      const ly = localSnake.y + Math.sin(ang) * effRange;
-      const crossWall = Boolean(spec.wallPass && lineBlockedByWalls(localSnake.x, localSnake.y, lx, ly, obsList, 0));
+      const lx = localMech.x + Math.cos(ang) * effRange;
+      const ly = localMech.y + Math.sin(ang) * effRange;
+      const crossWall = Boolean(spec.wallPass && lineBlockedByWalls(localMech.x, localMech.y, lx, ly, obsList, 0));
 
       ctx.save();
       if (wallHit.hit && range - effRange > 14) {
-        const fx = localSnake.x + Math.cos(ang) * range;
-        const fy = localSnake.y + Math.sin(ang) * range;
+        const fx = localMech.x + Math.cos(ang) * range;
+        const fy = localMech.y + Math.sin(ang) * range;
         ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
         ctx.lineWidth = 2;
         ctx.setLineDash([5, 6]);
@@ -159,7 +159,7 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
       ctx.setLineDash([10, 6]);
       ctx.lineDashOffset = -(world.elapsed || 0) * 44;
       ctx.beginPath();
-      ctx.moveTo(localSnake.x, localSnake.y);
+      ctx.moveTo(localMech.x, localMech.y);
       ctx.lineTo(lx, ly);
       ctx.stroke();
       ctx.setLineDash([]);
@@ -189,10 +189,10 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
 
       if (spec.blastRadius > 0) {
         const hitR = spec.blastRadius + 24;
-        for (const sn of world.snakes || []) {
-          if (!sn || sn === localSnake || sn.team === myTeam || isSnakeIntangible(sn)) continue;
-          if (world.isSnakeStealthedFrom?.(sn, myTeam)) continue;
-          if (Math.hypot(sn.x - localSnake.x, sn.y - localSnake.y) <= hitR || Math.hypot(sn.x - lx, sn.y - ly) <= hitR) {
+        for (const sn of world.mechs || []) {
+          if (!sn || sn === localMech || sn.team === myTeam || isMechIntangible(sn)) continue;
+          if (world.isMechStealthedFrom?.(sn, myTeam)) continue;
+          if (Math.hypot(sn.x - localMech.x, sn.y - localMech.y) <= hitR || Math.hypot(sn.x - lx, sn.y - ly) <= hitR) {
             lockedEnemies.push(sn);
           }
         }
@@ -204,11 +204,11 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
         const hits = [];
         for (let i = 0; i <= steps; i++) {
           const rAng = ang - half + (half * 2 * i) / steps;
-          hits.push(raycastWallHit(localSnake.x, localSnake.y, rAng, range, obsList, 4));
+          hits.push(raycastWallHit(localMech.x, localMech.y, rAng, range, obsList, 4));
         }
         ctx.fillStyle = fillCol;
         ctx.beginPath();
-        ctx.moveTo(localSnake.x, localSnake.y);
+        ctx.moveTo(localMech.x, localMech.y);
         for (const h of hits) ctx.lineTo(h.x, h.y);
         ctx.closePath();
         ctx.fill();
@@ -217,7 +217,7 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
         ctx.globalAlpha = 0.85 * pulse;
         ctx.lineWidth = 2.4;
         ctx.beginPath();
-        ctx.moveTo(localSnake.x, localSnake.y);
+        ctx.moveTo(localMech.x, localMech.y);
         for (const h of hits) ctx.lineTo(h.x, h.y);
         ctx.closePath();
         ctx.stroke();
@@ -233,8 +233,8 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
       } else {
         ctx.fillStyle = fillCol;
         ctx.beginPath();
-        ctx.moveTo(localSnake.x, localSnake.y);
-        ctx.arc(localSnake.x, localSnake.y, range, ang - half, ang + half);
+        ctx.moveTo(localMech.x, localMech.y);
+        ctx.arc(localMech.x, localMech.y, range, ang - half, ang + half);
         ctx.closePath();
         ctx.fill();
 
@@ -242,20 +242,20 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
         ctx.globalAlpha = 0.85 * pulse;
         ctx.lineWidth = 2.4;
         ctx.beginPath();
-        ctx.moveTo(localSnake.x, localSnake.y);
-        ctx.arc(localSnake.x, localSnake.y, range, ang - half, ang + half);
+        ctx.moveTo(localMech.x, localMech.y);
+        ctx.arc(localMech.x, localMech.y, range, ang - half, ang + half);
         ctx.closePath();
         ctx.stroke();
       }
 
-      for (const sn of world.snakes || []) {
-        if (!sn || sn === localSnake || sn.team === myTeam || isSnakeIntangible(sn)) continue;
-        if (world.isSnakeStealthedFrom?.(sn, myTeam)) continue;
-        const dx = sn.x - localSnake.x;
-        const dy = sn.y - localSnake.y;
+      for (const sn of world.mechs || []) {
+        if (!sn || sn === localMech || sn.team === myTeam || isMechIntangible(sn)) continue;
+        if (world.isMechStealthedFrom?.(sn, myTeam)) continue;
+        const dx = sn.x - localMech.x;
+        const dy = sn.y - localMech.y;
         const d = Math.hypot(dx, dy);
         if (d <= range + 28 && Math.abs(normalizeAngle(Math.atan2(dy, dx) - ang)) <= half + 0.14) {
-          if (spec.wallPierce || !lineBlockedByWalls(localSnake.x, localSnake.y, sn.x, sn.y, obsList, 2)) {
+          if (spec.wallPierce || !lineBlockedByWalls(localMech.x, localMech.y, sn.x, sn.y, obsList, 2)) {
             lockedEnemies.push(sn);
           }
         }
@@ -263,14 +263,14 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
     } else {
       ctx.fillStyle = fillCol;
       ctx.beginPath();
-      ctx.arc(localSnake.x, localSnake.y, range, 0, Math.PI * 2);
+      ctx.arc(localMech.x, localMech.y, range, 0, Math.PI * 2);
       ctx.fill();
 
       ctx.strokeStyle = col;
       ctx.globalAlpha = 0.82 * pulse;
       ctx.lineWidth = 2.6;
       ctx.beginPath();
-      ctx.arc(localSnake.x, localSnake.y, range, 0, Math.PI * 2);
+      ctx.arc(localMech.x, localMech.y, range, 0, Math.PI * 2);
       ctx.stroke();
 
       if (spec.teamRadius > 0 && spec.teamRadius !== range) {
@@ -278,16 +278,16 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
         ctx.lineWidth = 1.8;
         ctx.setLineDash([6, 6]);
         ctx.beginPath();
-        ctx.arc(localSnake.x, localSnake.y, spec.teamRadius, 0, Math.PI * 2);
+        ctx.arc(localMech.x, localMech.y, spec.teamRadius, 0, Math.PI * 2);
         ctx.stroke();
         ctx.setLineDash([]);
       }
 
       if (spec.blastRadius > 0) {
-        for (const sn of world.snakes || []) {
-          if (!sn || sn === localSnake || sn.team === myTeam || isSnakeIntangible(sn)) continue;
-          if (world.isSnakeStealthedFrom?.(sn, myTeam)) continue;
-          if (Math.hypot(sn.x - localSnake.x, sn.y - localSnake.y) <= spec.blastRadius + 24) {
+        for (const sn of world.mechs || []) {
+          if (!sn || sn === localMech || sn.team === myTeam || isMechIntangible(sn)) continue;
+          if (world.isMechStealthedFrom?.(sn, myTeam)) continue;
+          if (Math.hypot(sn.x - localMech.x, sn.y - localMech.y) <= spec.blastRadius + 24) {
             lockedEnemies.push(sn);
           }
         }
@@ -311,14 +311,14 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
 
     ctx.restore();
   } else if (!world.aiEnabled) {
-    const roleCfg = ROLE_BASIC_ATTACK?.[localSnake.role] || ROLE_BASIC_ATTACK?.mage;
+    const roleCfg = ROLE_BASIC_ATTACK?.[localMech.role] || ROLE_BASIC_ATTACK?.mage;
     if (roleCfg?.range > 0) {
       ctx.save();
       ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
       ctx.lineWidth = 1.4;
       ctx.setLineDash([6, 10]);
       ctx.beginPath();
-      ctx.arc(localSnake.x, localSnake.y, roleCfg.range, 0, Math.PI * 2);
+      ctx.arc(localMech.x, localMech.y, roleCfg.range, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }
@@ -331,7 +331,7 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
     ctx.setLineDash([6, 6]);
     ctx.lineDashOffset = -(world.elapsed || 0) * 32;
     ctx.beginPath();
-    ctx.moveTo(localSnake.x, localSnake.y);
+    ctx.moveTo(localMech.x, localMech.y);
     ctx.lineTo(world.aiPlan.target.x, world.aiPlan.target.y);
     ctx.stroke();
     ctx.setLineDash([]);
@@ -341,14 +341,14 @@ export function drawAimGuides(ctx, world, localSnake, skillAim = null) {
     ctx.arc(world.aiPlan.target.x, world.aiPlan.target.y, 18, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
-  } else if (!world.aiEnabled && typeof localSnake.targetAngle === 'number') {
-    const diff = Math.abs(normalizeAngle(localSnake.targetAngle - localSnake.angle));
+  } else if (!world.aiEnabled && typeof localMech.targetAngle === 'number') {
+    const diff = Math.abs(normalizeAngle(localMech.targetAngle - localMech.angle));
     if (diff > 0.22) {
-      const cx = localSnake.x + Math.cos(localSnake.targetAngle) * 24;
-      const cy = localSnake.y + Math.sin(localSnake.targetAngle) * 24;
+      const cx = localMech.x + Math.cos(localMech.targetAngle) * 24;
+      const cy = localMech.y + Math.sin(localMech.targetAngle) * 24;
       ctx.save();
       ctx.translate(cx, cy);
-      ctx.rotate(localSnake.targetAngle);
+      ctx.rotate(localMech.targetAngle);
       ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
       ctx.lineWidth = 2.4;
       ctx.lineCap = 'round';

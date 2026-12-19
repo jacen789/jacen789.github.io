@@ -1,0 +1,706 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0b0f17">
+  <title>全能文本台 · TEXT FORGE — 离线文本对比、盘古排版清洗、JSON/CSV 互转与编解码</title>
+  <meta name="description" content="100% 浏览器本地离线运行的办公与开发文本工作台：逐行与词级文本差异对比、字数统计与盘古之白排版清洗、RFC 4180 JSON/CSV 双向转换与响应式表格预览、UTF-8 Base64/URL/HTML 编解码、Unix 时间戳实时转换及 SHA 摘要校验。">
+  <link rel="icon" href="./icons/icon.svg?v=1" type="image/svg+xml">
+  <link rel="manifest" href="./manifest.webmanifest?v=4">
+  <link rel="stylesheet" href="./css/text-forge.css?v=1">
+  <link rel="stylesheet" href="../../shared/mobile.css?v=1">
+  <script defer data-mobile="text-forge" src="../../shared/mobile.js?v=3"></script>
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- ==================== TOP INSTRUMENT BAR ==================== -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <a href="../../index.html" class="back-btn" aria-label="返回作品库">←</a>
+        <div class="brand-lockup">
+          <img src="./icons/icon.svg?v=1" alt="" class="brand-mark" width="28" height="28">
+          <h1 class="brand-title">全能文本台 <span class="brand-sub" lang="en">TEXT FORGE</span></h1>
+        </div>
+      </div>
+
+      <div class="topbar-right">
+        <div class="privacy-pill">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 14v3"/></svg>
+          <span>100% 本地离线 · 零上传</span>
+        </div>
+        <button type="button" id="btn-open-help" class="top-btn top-btn-brass" command="show-modal" commandfor="help-dialog" aria-label="快捷键与使用指南">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 4.9 1c0 1.6-2.4 2.1-2.4 3.4"/><circle cx="12" cy="17.2" r=".7" fill="currentColor" stroke="none"/></svg>
+          <span class="hide-xs">指南 &amp; 快捷键</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ==================== ACCESSIBLE SINGLE-ROW TAB BAR ==================== -->
+    <nav class="tabs-bar-wrap" aria-label="工具工作区切换">
+      <div class="tabs-bar-inner">
+        <div id="forge-tablist" class="forge-tablist" role="tablist" aria-label="全能文本台功能模块">
+          <button type="button" id="tab-diff" class="forge-tab" role="tab" data-tab="diff" aria-selected="true" tabindex="0">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="16" rx="1.5"/><rect x="13" y="4" width="8" height="16" rx="1.5"/><path d="M5.5 9h3M5.5 13h3M15.5 9h3M15.5 13h3M17 11.5v3"/></svg>
+            <span class="tab-label">文本对比</span>
+            <span class="tab-tag mono-val" aria-hidden="true">DIFF</span>
+          </button>
+
+          <button type="button" id="tab-cleaner" class="forge-tab" role="tab" data-tab="cleaner" aria-selected="false" tabindex="-1">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h11M4 18h7"/><path d="m15 16 2 2 4-4"/></svg>
+            <span class="tab-label">字数与清洗</span>
+            <span class="tab-tag mono-val" aria-hidden="true">CLEAN</span>
+          </button>
+
+          <button type="button" id="tab-json-csv" class="forge-tab" role="tab" data-tab="json-csv" aria-selected="false" tabindex="-1">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M9 10v10M15 10v10"/></svg>
+            <span class="tab-label">JSON / CSV 转换</span>
+            <span class="tab-tag mono-val" aria-hidden="true">TABLE</span>
+          </button>
+
+          <button type="button" id="tab-encode" class="forge-tab" role="tab" data-tab="encode" aria-selected="false" tabindex="-1">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></svg>
+            <span class="tab-label">编解码 / 时间戳 / 哈希</span>
+            <span class="tab-tag mono-val" aria-hidden="true">CODEC</span>
+          </button>
+        </div>
+      </div>
+    </nav>
+
+    <!-- ==================== MAIN WORKSPACE PANELS ==================== -->
+    <main class="forge-main">
+      <div class="panels-stack">
+
+        <!-- ================================================================
+             PANEL 1: TEXT DIFF WORKBENCH
+        ================================================================ -->
+        <section id="panel-diff" class="forge-panel" role="tabpanel" aria-labelledby="tab-diff" data-panel="diff">
+          <div class="panel-body">
+            <!-- Toolbar -->
+            <div class="toolbar-card">
+              <div class="toolbar-group">
+                <button type="button" id="btn-diff-sample-contract" class="action-btn action-btn-brass">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>
+                  <span>载入示例对比</span>
+                </button>
+                <button type="button" id="btn-diff-sample-config" class="action-btn">
+                  <span>配置变更示例</span>
+                </button>
+                <button type="button" id="btn-diff-swap" class="action-btn" title="交换原文本与新文本">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m7 16-4-4 4-4M3 12h18M17 8l4 4-4 4"/></svg>
+                  <span>交换 A↔B</span>
+                </button>
+                <button type="button" id="btn-diff-clear" class="action-btn action-btn-ghost">
+                  <span>清空</span>
+                </button>
+              </div>
+
+              <div class="toolbar-group">
+                <label class="toggle-chip">
+                  <input type="checkbox" id="diff-ignore-ws">
+                  <span>忽略空白</span>
+                </label>
+                <label class="toggle-chip">
+                  <input type="checkbox" id="diff-ignore-case">
+                  <span>忽略大小写</span>
+                </label>
+                <label class="toggle-chip">
+                  <input type="checkbox" id="diff-only-changes">
+                  <span>仅看变更</span>
+                </label>
+
+                <div class="segmented-switch" role="group" aria-label="差异对比视图模式">
+                  <button type="button" id="btn-diff-view-split" class="seg-btn" data-diff-view="split" aria-pressed="true">并排视图</button>
+                  <button type="button" id="btn-diff-view-unified" class="seg-btn" data-diff-view="unified" aria-pressed="false">合并视图</button>
+                </div>
+
+                <button type="button" id="btn-diff-copy-unified" class="action-btn action-btn-ice">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
+                  <span>复制 Unified Diff</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Dual Input Stage -->
+            <div class="dual-editor-grid">
+              <div class="forge-card plate-card plate-brass">
+                <div class="card-head">
+                  <div class="card-head-title">
+                    <span class="plate-dot plate-dot-brass" aria-hidden="true"></span>
+                    <label for="diff-input-a" class="card-title">原文本 · Version A</label>
+                  </div>
+                  <div class="card-head-meta">
+                    <span id="diff-meta-a" class="mono-val muted-pill">0 行 · 0 字符</span>
+                    <button type="button" id="btn-diff-clear-a" class="micro-btn">清空 A</button>
+                  </div>
+                </div>
+                <textarea
+                  id="diff-input-a"
+                  class="code-textarea"
+                  rows="9"
+                  spellcheck="false"
+                  placeholder="粘贴或输入原始版本文本（合同条款、配置文件、代码片段等）…"
+                ></textarea>
+              </div>
+
+              <div class="forge-card plate-card plate-ice">
+                <div class="card-head">
+                  <div class="card-head-title">
+                    <span class="plate-dot plate-dot-ice" aria-hidden="true"></span>
+                    <label for="diff-input-b" class="card-title">新文本 · Version B</label>
+                  </div>
+                  <div class="card-head-meta">
+                    <span id="diff-meta-b" class="mono-val muted-pill">0 行 · 0 字符</span>
+                    <button type="button" id="btn-diff-clear-b" class="micro-btn">清空 B</button>
+                  </div>
+                </div>
+                <textarea
+                  id="diff-input-b"
+                  class="code-textarea"
+                  rows="9"
+                  spellcheck="false"
+                  placeholder="粘贴或输入修订后版本文本，下方将实时呈现逐行与词级差异…"
+                ></textarea>
+              </div>
+            </div>
+
+            <!-- Diff Result Inspection Stage -->
+            <div class="forge-card diff-result-card">
+              <div class="card-head diff-summary-head">
+                <div class="card-head-title">
+                  <h2 class="card-title">差异检视台</h2>
+                  <span class="muted-text hide-xs">Myers 逐行算法 + 中英文词级高亮</span>
+                </div>
+                <div class="diff-summary-pills" aria-live="polite">
+                  <span id="diff-stat-added" class="stat-pill stat-pill-added mono-val">+0 新增</span>
+                  <span id="diff-stat-removed" class="stat-pill stat-pill-removed mono-val">-0 删除</span>
+                  <span id="diff-stat-unchanged" class="stat-pill stat-pill-unchanged mono-val">=0 未变</span>
+                </div>
+              </div>
+
+              <div id="diff-output" class="diff-output" tabindex="0" role="region" aria-label="文本差异对比结果"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             PANEL 2: WORD COUNT & TEXT CLEANER
+        ================================================================ -->
+        <section id="panel-cleaner" class="forge-panel" role="tabpanel" aria-labelledby="tab-cleaner" data-panel="cleaner" hidden="until-found">
+          <div class="panel-body">
+            <!-- 8 Live Telemetry Cards -->
+            <div class="telemetry-grid" aria-label="实时字数与文本指标">
+              <div class="metric-card">
+                <span class="metric-label">总字符数</span>
+                <strong id="stat-total-chars" class="metric-value mono-val">0</strong>
+              </div>
+              <div class="metric-card">
+                <span class="metric-label">净字符 (无空格)</span>
+                <strong id="stat-net-chars" class="metric-value mono-val">0</strong>
+              </div>
+              <div class="metric-card metric-card-brass">
+                <span class="metric-label">中文字数</span>
+                <strong id="stat-cjk-chars" class="metric-value mono-val">0</strong>
+              </div>
+              <div class="metric-card metric-card-ice">
+                <span class="metric-label">英文单词</span>
+                <strong id="stat-english-words" class="metric-value mono-val">0</strong>
+              </div>
+              <div class="metric-card">
+                <span class="metric-label">总行数</span>
+                <strong id="stat-lines" class="metric-value mono-val">0</strong>
+              </div>
+              <div class="metric-card">
+                <span class="metric-label">段落数</span>
+                <strong id="stat-paragraphs" class="metric-value mono-val">0</strong>
+              </div>
+              <div class="metric-card metric-card-teal">
+                <span class="metric-label">预计阅读时长</span>
+                <strong id="stat-read-time" class="metric-value mono-val">0 秒</strong>
+              </div>
+              <div class="metric-card">
+                <span class="metric-label">UTF-8 字节数</span>
+                <strong id="stat-utf8-bytes" class="metric-value mono-val">0 B</strong>
+              </div>
+            </div>
+
+            <!-- Main Cleaner Layout -->
+            <div class="cleaner-grid">
+              <!-- Editor + Batch Find/Replace -->
+              <div class="cleaner-main-col">
+                <div class="forge-card">
+                  <div class="card-head">
+                    <div class="card-head-title">
+                      <label for="cleaner-input" class="card-title">文本编辑与清洗区</label>
+                      <span id="cleaner-last-op" class="muted-pill mono-val" hidden></span>
+                    </div>
+                    <div class="card-head-meta">
+                      <button type="button" id="btn-cleaner-sample" class="micro-btn micro-btn-brass">载入示例</button>
+                      <button type="button" id="btn-cleaner-undo" class="micro-btn" disabled>
+                        <span>撤销一步</span>
+                        <span id="cleaner-undo-count" class="mono-val">(0)</span>
+                      </button>
+                      <button type="button" id="btn-cleaner-copy" class="micro-btn micro-btn-ice">复制全文</button>
+                      <button type="button" id="btn-cleaner-clear" class="micro-btn">清空</button>
+                    </div>
+                  </div>
+                  <textarea
+                    id="cleaner-input"
+                    class="code-textarea cleaner-textarea"
+                    rows="14"
+                    placeholder="粘贴文章、周报、名单、日志或网页复制的杂乱文本，立即统计字数并一键排版清洗…"
+                  ></textarea>
+                </div>
+
+                <!-- Batch Find & Replace Bar -->
+                <div class="forge-card replace-card">
+                  <div class="card-head">
+                    <div class="card-head-title">
+                      <h2 class="card-title">批量查找替换</h2>
+                      <span id="replace-match-badge" class="mono-val muted-pill">命中 0 处</span>
+                    </div>
+                    <div class="card-head-meta">
+                      <label class="toggle-chip">
+                        <input type="checkbox" id="replace-use-regex">
+                        <span>正则 RegExp</span>
+                      </label>
+                      <label class="toggle-chip">
+                        <input type="checkbox" id="replace-case-sensitive">
+                        <span>区分大小写</span>
+                      </label>
+                    </div>
+                  </div>
+                  <div class="replace-controls">
+                    <div class="field-box">
+                      <label for="replace-find-input" class="sr-only">查找内容或正则表达式</label>
+                      <input type="text" id="replace-find-input" class="text-input mono-val" placeholder="查找关键词或正则表达式（如 \d{4}）">
+                    </div>
+                    <div class="field-box">
+                      <label for="replace-with-input" class="sr-only">替换为</label>
+                      <input type="text" id="replace-with-input" class="text-input mono-val" placeholder="替换为（正则模式下支持 $1、$2 捕获组）">
+                    </div>
+                    <button type="button" id="btn-replace-run" class="action-btn action-btn-brass">全部替换</button>
+                  </div>
+                  <p id="replace-error" class="inline-error" role="alert" hidden></p>
+                </div>
+
+                <!-- Extracted Entities Preview Box (shown on demand) -->
+                <div id="extract-result-card" class="forge-card extract-card" hidden>
+                  <div class="card-head">
+                    <div class="card-head-title">
+                      <h2 id="extract-result-title" class="card-title">信息提取结果</h2>
+                      <span id="extract-result-count" class="mono-val stat-pill stat-pill-added">0 项</span>
+                    </div>
+                    <div class="card-head-meta">
+                      <button type="button" id="btn-extract-copy" class="micro-btn micro-btn-ice">复制提取项</button>
+                      <button type="button" id="btn-extract-apply" class="micro-btn micro-btn-brass">覆盖到编辑区</button>
+                      <button type="button" id="btn-extract-close" class="micro-btn">关闭</button>
+                    </div>
+                  </div>
+                  <pre id="extract-result-pre" class="extract-pre mono-val" tabindex="0"></pre>
+                </div>
+              </div>
+
+              <!-- One-Click Cleanup Deck -->
+              <aside class="cleaner-deck-col" aria-label="一键排版清洗工具箱">
+                <div class="forge-card deck-card">
+                  <div class="deck-section">
+                    <h2 class="deck-heading">行结构整理</h2>
+                    <div class="deck-grid">
+                      <button type="button" class="clean-btn" data-clean-action="remove-empty-lines">去空行</button>
+                      <button type="button" class="clean-btn" data-clean-action="dedupe-lines">去重行 (保序)</button>
+                      <button type="button" class="clean-btn" data-clean-action="trim-lines">去行首尾空格</button>
+                      <button type="button" class="clean-btn" data-clean-action="sort-asc">行排序 A→Z</button>
+                      <button type="button" class="clean-btn" data-clean-action="sort-desc">行排序 Z→A</button>
+                      <button type="button" class="clean-btn" data-clean-action="sort-length">按行长排序</button>
+                    </div>
+                  </div>
+
+                  <div class="deck-section">
+                    <h2 class="deck-heading">中文排版与大小写</h2>
+                    <div class="deck-grid">
+                      <button type="button" class="clean-btn clean-btn-brass span-2" data-clean-action="pangu-spacing">
+                        <span>中英文加空格 (盘古之白)</span>
+                      </button>
+                      <button type="button" class="clean-btn span-2" data-clean-action="fullwidth-to-halfwidth">全角 → 半角标点与数字</button>
+                      <button type="button" class="clean-btn" data-clean-action="to-upper">全部大写 UPPER</button>
+                      <button type="button" class="clean-btn" data-clean-action="to-lower">全部小写 lower</button>
+                      <button type="button" class="clean-btn span-2" data-clean-action="to-title">英文首字母大写 Title Case</button>
+                    </div>
+                  </div>
+
+                  <div class="deck-section">
+                    <h2 class="deck-heading">智能信息提取 (去重保序)</h2>
+                    <div class="deck-grid">
+                      <button type="button" class="clean-btn clean-btn-ice" data-extract-kind="urls">提取全部链接</button>
+                      <button type="button" class="clean-btn clean-btn-ice" data-extract-kind="emails">提取全部邮箱</button>
+                      <button type="button" class="clean-btn clean-btn-ice span-2" data-extract-kind="phones">提取全部手机号</button>
+                    </div>
+                  </div>
+                </div>
+              </aside>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             PANEL 3: JSON / CSV STUDIO & RESPONSIVE TABLE PREVIEW
+        ================================================================ -->
+        <section id="panel-json-csv" class="forge-panel" role="tabpanel" aria-labelledby="tab-json-csv" data-panel="json-csv" hidden="until-found">
+          <div class="panel-body">
+            <!-- Toolbar -->
+            <div class="toolbar-card">
+              <div class="toolbar-group">
+                <button type="button" id="btn-jc-sample" class="action-btn action-btn-brass">载入示例数据</button>
+                <button type="button" id="btn-json-format-2" class="action-btn">格式化 2 空格</button>
+                <button type="button" id="btn-json-format-4" class="action-btn">4 空格</button>
+                <button type="button" id="btn-json-minify" class="action-btn">压缩</button>
+                <button type="button" id="btn-json-sort-keys" class="action-btn">Key 排序</button>
+              </div>
+
+              <div class="toolbar-group">
+                <button type="button" id="btn-json-to-csv" class="action-btn action-btn-brass">JSON → CSV</button>
+                <button type="button" id="btn-csv-to-json" class="action-btn action-btn-ice">CSV → JSON</button>
+                <label class="toggle-chip" title="CSV 转 JSON 时自动把纯数字/布尔值转为对应类型">
+                  <input type="checkbox" id="csv-infer-types" checked>
+                  <span>推断类型</span>
+                </label>
+                <label class="toggle-chip" title="导出 .csv 文件时写入 UTF-8 BOM 头，Excel 打开中文零乱码">
+                  <input type="checkbox" id="csv-utf8-bom" checked>
+                  <span>Excel UTF-8 BOM</span>
+                </label>
+              </div>
+            </div>
+
+            <!-- Dual JSON & CSV Editors -->
+            <div class="dual-editor-grid">
+              <div class="forge-card plate-card plate-brass">
+                <div class="card-head">
+                  <div class="card-head-title">
+                    <span class="plate-dot plate-dot-brass" aria-hidden="true"></span>
+                    <label for="json-input" class="card-title">JSON 数据区</label>
+                  </div>
+                  <div class="card-head-meta">
+                    <span id="json-status-badge" class="mono-val muted-pill">待输入</span>
+                    <button type="button" id="btn-copy-json" class="micro-btn">复制</button>
+                    <button type="button" id="btn-download-json" class="micro-btn micro-btn-brass">下载 .json</button>
+                  </div>
+                </div>
+                <textarea
+                  id="json-input"
+                  class="code-textarea"
+                  rows="11"
+                  spellcheck="false"
+                  placeholder='粘贴 JSON 数组或对象，如 [{"name":"轨道钛金","price":299}] …'
+                ></textarea>
+                <div id="json-error-box" class="diagnostic-box" role="alert" hidden>
+                  <strong id="json-error-title" class="diagnostic-title"></strong>
+                  <pre id="json-error-snippet" class="diagnostic-snippet mono-val"></pre>
+                </div>
+              </div>
+
+              <div class="forge-card plate-card plate-ice">
+                <div class="card-head">
+                  <div class="card-head-title">
+                    <span class="plate-dot plate-dot-ice" aria-hidden="true"></span>
+                    <label for="csv-input" class="card-title">CSV 表格区 (RFC 4180)</label>
+                  </div>
+                  <div class="card-head-meta">
+                    <span id="csv-status-badge" class="mono-val muted-pill">待输入</span>
+                    <button type="button" id="btn-copy-csv" class="micro-btn">复制</button>
+                    <button type="button" id="btn-download-csv" class="micro-btn micro-btn-ice">下载 .csv</button>
+                  </div>
+                </div>
+                <textarea
+                  id="csv-input"
+                  class="code-textarea"
+                  rows="11"
+                  spellcheck="false"
+                  placeholder="粘贴标准 CSV 文本（支持逗号、双引号转义与单元格内换行）…"
+                ></textarea>
+                <div id="csv-error-box" class="diagnostic-box" role="alert" hidden>
+                  <strong id="csv-error-title" class="diagnostic-title"></strong>
+                </div>
+              </div>
+            </div>
+
+            <!-- Responsive Semantic Data Table Preview -->
+            <div class="forge-card table-preview-card">
+              <div class="card-head">
+                <div class="card-head-title">
+                  <h2 class="card-title">实时结构化表格预览</h2>
+                  <span id="table-preview-meta" class="mono-val muted-pill">0 行 × 0 列</span>
+                </div>
+                <div class="card-head-meta">
+                  <label for="table-filter-input" class="sr-only">筛选表格预览行</label>
+                  <input type="search" id="table-filter-input" class="text-input table-filter-input" placeholder="筛选行内容…">
+                </div>
+              </div>
+
+              <div id="csv-table-region" class="table-wrapper" tabindex="0" role="region" aria-labelledby="csv-table-caption">
+                <table id="csv-preview-table" class="data-table">
+                  <caption id="csv-table-caption" class="sr-only">JSON 与 CSV 结构化数据实时预览表格</caption>
+                  <thead id="csv-table-head"></thead>
+                  <tbody id="csv-table-body"></tbody>
+                </table>
+              </div>
+              <p id="table-empty-state" class="empty-state" hidden>输入合法的 JSON 对象数组或 CSV 数据后，将在此处呈现固定表头的交互式表格预览。</p>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================================================================
+             PANEL 4: ENCODE / DECODE, TIMESTAMP & CRYPTO HASHES
+        ================================================================ -->
+        <section id="panel-encode" class="forge-panel" role="tabpanel" aria-labelledby="tab-encode" data-panel="encode" hidden="until-found">
+          <div class="panel-body">
+            <!-- Section A: Bidirectional Codec -->
+            <div class="forge-card">
+              <div class="card-head codec-head">
+                <div class="card-head-title">
+                  <h2 class="card-title">双向编解码工坊</h2>
+                  <div class="segmented-switch" role="group" aria-label="选择编解码模式">
+                    <button type="button" class="seg-btn" data-codec-mode="base64" aria-pressed="true">Base64 (UTF-8)</button>
+                    <button type="button" class="seg-btn" data-codec-mode="url" aria-pressed="false">URL 编码</button>
+                    <button type="button" class="seg-btn" data-codec-mode="html" aria-pressed="false">HTML 实体</button>
+                  </div>
+                </div>
+                <div class="card-head-meta">
+                  <button type="button" id="btn-codec-sample" class="micro-btn micro-btn-brass">填入中文示例</button>
+                  <button type="button" id="btn-codec-clear" class="micro-btn">清空</button>
+                </div>
+              </div>
+
+              <div class="dual-editor-grid codec-panes">
+                <div class="codec-pane">
+                  <div class="sub-head">
+                    <label for="codec-plain-input" class="field-label">明文输入 (实时正向编码 →)</label>
+                    <button type="button" id="btn-codec-copy-plain" class="micro-btn">复制明文</button>
+                  </div>
+                  <textarea
+                    id="codec-plain-input"
+                    class="code-textarea codec-textarea"
+                    rows="5"
+                    spellcheck="false"
+                    placeholder="输入任意中文、英文、Emoji 或 URL 参数…"
+                  ></textarea>
+                </div>
+
+                <div class="codec-pane">
+                  <div class="sub-head">
+                    <label for="codec-encoded-input" class="field-label">编码结果 (← 粘贴即可实时解码)</label>
+                    <button type="button" id="btn-codec-copy-encoded" class="micro-btn micro-btn-ice">复制编码</button>
+                  </div>
+                  <textarea
+                    id="codec-encoded-input"
+                    class="code-textarea codec-textarea"
+                    rows="5"
+                    spellcheck="false"
+                    placeholder="在此粘贴 Base64 / %E4%B8%AD%E6%96%87 / &amp;lt;div&amp;gt; 即可反向还原…"
+                  ></textarea>
+                </div>
+              </div>
+              <p id="codec-error" class="inline-error" role="alert" hidden></p>
+            </div>
+
+            <!-- Section B + C: Timestamp Converter & Hash Digest -->
+            <div class="encode-bottom-grid">
+              <!-- Unix Timestamp Converter -->
+              <div class="forge-card ts-card">
+                <div class="card-head">
+                  <div class="card-head-title">
+                    <h2 class="card-title">Unix 时间戳实时转换</h2>
+                    <span id="ts-detected-badge" class="mono-val muted-pill">自动识别</span>
+                  </div>
+                  <div class="card-head-meta">
+                    <button type="button" id="btn-ts-pause" class="micro-btn" aria-pressed="false">暂停时钟</button>
+                  </div>
+                </div>
+
+                <!-- Live Running Clock Bar -->
+                <div class="live-clock-bar">
+                  <div class="live-clock-readout">
+                    <span class="clock-dot" aria-hidden="true"></span>
+                    <div class="clock-numbers">
+                      <div class="clock-row">
+                        <span class="clock-tag">当前秒 (s)</span>
+                        <strong id="clock-live-sec" class="mono-val clock-val">0</strong>
+                        <button type="button" id="btn-copy-now-sec" class="micro-btn micro-btn-brass">复制秒</button>
+                      </div>
+                      <div class="clock-row">
+                        <span class="clock-tag">当前毫秒</span>
+                        <strong id="clock-live-ms" class="mono-val clock-val">0</strong>
+                        <button type="button" id="btn-copy-now-ms" class="micro-btn micro-btn-ice">复制毫秒</button>
+                      </div>
+                    </div>
+                  </div>
+                  <div id="clock-live-local" class="mono-val clock-local-line"></div>
+                </div>
+
+                <!-- Interactive Input Row -->
+                <div class="ts-input-block">
+                  <label for="ts-input" class="field-label">输入时间戳 (秒/毫秒) 或日期时间 (YYYY-MM-DD HH:mm:ss / ISO-8601)</label>
+                  <div class="ts-input-row">
+                    <input type="text" id="ts-input" class="text-input mono-val" placeholder="例如 1766081100 或 2026-12-18 18:05:00">
+                    <button type="button" id="btn-ts-use-now" class="action-btn action-btn-brass">此刻</button>
+                  </div>
+                  <div class="ts-quick-row">
+                    <label for="ts-datetime-picker" class="sr-only">可视化选择本地日期时间</label>
+                    <input type="datetime-local" id="ts-datetime-picker" class="text-input ts-picker" step="1">
+                    <button type="button" class="micro-btn" data-ts-offset="-86400">-1 天</button>
+                    <button type="button" class="micro-btn" data-ts-offset="3600">+1 小时</button>
+                    <button type="button" class="micro-btn" data-ts-offset="86400">+1 天</button>
+                    <button type="button" id="btn-ts-today-start" class="micro-btn">今日 00:00</button>
+                  </div>
+                  <p id="ts-error" class="inline-error" role="alert" hidden></p>
+                </div>
+
+                <!-- Output Readout Grid -->
+                <div class="ts-result-grid">
+                  <div class="ts-out-box">
+                    <div class="ts-out-head">
+                      <span class="ts-out-label">Unix 秒 (10位)</span>
+                      <button type="button" class="micro-btn" data-copy-target="ts-out-sec">复制</button>
+                    </div>
+                    <output id="ts-out-sec" class="mono-val ts-out-val">—</output>
+                  </div>
+                  <div class="ts-out-box">
+                    <div class="ts-out-head">
+                      <span class="ts-out-label">Unix 毫秒 (13位)</span>
+                      <button type="button" class="micro-btn" data-copy-target="ts-out-ms">复制</button>
+                    </div>
+                    <output id="ts-out-ms" class="mono-val ts-out-val">—</output>
+                  </div>
+                  <div class="ts-out-box span-2">
+                    <div class="ts-out-head">
+                      <span class="ts-out-label">本地时间</span>
+                      <button type="button" class="micro-btn" data-copy-target="ts-out-local">复制</button>
+                    </div>
+                    <output id="ts-out-local" class="mono-val ts-out-val">—</output>
+                  </div>
+                  <div class="ts-out-box span-2">
+                    <div class="ts-out-head">
+                      <span class="ts-out-label">ISO-8601 (UTC) · 相对时间</span>
+                      <button type="button" class="micro-btn" data-copy-target="ts-out-iso">复制</button>
+                    </div>
+                    <output id="ts-out-iso" class="mono-val ts-out-val">—</output>
+                    <div id="ts-out-extra" class="ts-out-extra"></div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Cryptographic Digest (SHA-256 / SHA-1 / SHA-512) -->
+              <div class="forge-card hash-card">
+                <div class="card-head">
+                  <div class="card-head-title">
+                    <h2 class="card-title">SHA 哈希摘要与校验</h2>
+                    <span id="hash-engine-badge" class="mono-val muted-pill">Web Crypto API</span>
+                  </div>
+                  <div class="card-head-meta">
+                    <label class="toggle-chip">
+                      <input type="checkbox" id="hash-uppercase">
+                      <span>大写 HEX</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div class="hash-input-block">
+                  <label for="hash-input" class="field-label">待计算摘要的文本内容 (UTF-8 编码，实时计算)</label>
+                  <textarea
+                    id="hash-input"
+                    class="code-textarea hash-textarea"
+                    rows="4"
+                    spellcheck="false"
+                    placeholder="输入任意文本实时生成 SHA-256 / SHA-1 / SHA-512 摘要（空字符串也将计算标准摘要）…"
+                  ></textarea>
+                </div>
+
+                <div class="hash-rows">
+                  <div class="hash-row">
+                    <div class="hash-row-head">
+                      <span class="hash-algo-badge hash-algo-brass mono-val">SHA-256</span>
+                      <span class="hash-bits mono-val">256-bit</span>
+                      <button type="button" class="micro-btn micro-btn-brass" data-copy-target="hash-out-sha256">复制</button>
+                    </div>
+                    <output id="hash-out-sha256" class="hash-digest mono-val">—</output>
+                  </div>
+
+                  <div class="hash-row">
+                    <div class="hash-row-head">
+                      <span class="hash-algo-badge mono-val">SHA-1</span>
+                      <span class="hash-bits mono-val">160-bit</span>
+                      <button type="button" class="micro-btn" data-copy-target="hash-out-sha1">复制</button>
+                    </div>
+                    <output id="hash-out-sha1" class="hash-digest mono-val">—</output>
+                  </div>
+
+                  <div class="hash-row">
+                    <div class="hash-row-head">
+                      <span class="hash-algo-badge hash-algo-ice mono-val">SHA-512</span>
+                      <span class="hash-bits mono-val">512-bit</span>
+                      <button type="button" class="micro-btn micro-btn-ice" data-copy-target="hash-out-sha512">复制</button>
+                    </div>
+                    <output id="hash-out-sha512" class="hash-digest mono-val">—</output>
+                  </div>
+                </div>
+
+                <!-- Instant Digest Verification Comparator -->
+                <div class="hash-verify-box">
+                  <label for="hash-compare-input" class="field-label">校验比对 (可选：粘贴目标哈希自动核验匹配项)</label>
+                  <div class="hash-verify-row">
+                    <input type="text" id="hash-compare-input" class="text-input mono-val" placeholder="粘贴预期 SHA-256 / SHA-1 / SHA-512 值…">
+                    <span id="hash-compare-status" class="mono-val verify-badge" hidden></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+    </main>
+
+    <!-- ==================== NATIVE MODAL DIALOG: HELP & SHORTCUTS ==================== -->
+    <dialog id="help-dialog" class="forge-dialog" closedby="any" aria-labelledby="help-dialog-title">
+      <div class="dialog-header">
+        <h2 id="help-dialog-title" class="dialog-title">全能文本台 · 指南与快捷键</h2>
+        <form method="dialog">
+          <button type="submit" value="close" class="icon-close-btn" aria-label="关闭使用指南">✕</button>
+        </form>
+      </div>
+
+      <div class="dialog-body">
+        <div class="help-block">
+          <h3>隐私与离线承诺</h3>
+          <p><strong>TEXT FORGE</strong> 为纯静态零依赖前端应用，所有文本对比、排版清洗、JSON/CSV 解析与哈希计算均在你的浏览器内存中完成，断网亦可正常使用，绝不向任何服务器发送你的文本内容。</p>
+        </div>
+
+        <div class="help-block">
+          <h3>键盘与效率快捷键</h3>
+          <ul class="help-list">
+            <li>聚焦标签栏时，使用 <kbd>←</kbd> / <kbd>→</kbd>、<kbd>Home</kbd>、<kbd>End</kbd> 键无障碍切换 4 大工作区。</li>
+            <li>任意位置按 <kbd>Alt</kbd>+<kbd>1</kbd>～<kbd>4</kbd> 快速直达「文本对比 / 字数清洗 / JSON·CSV / 编解码」。</li>
+            <li>清洗区提供最多 30 步本地撤销栈，放心尝试「盘古之白」「去重行」「正则替换」。</li>
+            <li>CSV 导出默认勾选 <strong>Excel UTF-8 BOM</strong>，双击导入 Excel 中文零乱码。</li>
+          </ul>
+        </div>
+
+        <div class="help-block">
+          <h3>桌面安装为独立应用 (PWA)</h3>
+          <p>支持通过浏览器地址栏「安装应用」或手机「添加到主屏幕」离线常驻，自动记录上次使用的标签与视图偏好。</p>
+        </div>
+
+        <form method="dialog" class="dialog-footer-form">
+          <button type="submit" value="ok" class="action-btn action-btn-brass dialog-confirm-btn" autofocus>返回工作台</button>
+        </form>
+      </div>
+    </dialog>
+
+    <!-- Accessible Live Status Toast -->
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+  </div>
+
+  <script type="module" src="./js/app.js?v=1"></script>
+</body>
+</html>

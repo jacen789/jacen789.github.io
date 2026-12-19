@@ -1,4 +1,4 @@
-import { DUEL_CODE_ALPHABET, DUEL_PROTOCOL, MAX_ARENA_SNAKES } from '../core/constants.js';
+import { DUEL_CODE_ALPHABET, DUEL_PROTOCOL, MAX_ARENA_MECHS } from '../core/constants.js';
 import {
   MSG_BIN_INPUT,
   MSG_BIN_PING,
@@ -264,10 +264,10 @@ export class PeerTransport {
   acceptClientConnection(conn) {
     clearTimeout(this.deadline);
     let slotId = 1;
-    while (slotId < MAX_ARENA_SNAKES && this.clients.has(slotId)) slotId++;
-    if (slotId >= MAX_ARENA_SNAKES) {
+    while (slotId < MAX_ARENA_MECHS && this.clients.has(slotId)) slotId++;
+    if (slotId >= MAX_ARENA_MECHS) {
       conn.on('open', () => {
-        try { conn.send({ type: 'reject', message: `该房间已满（${MAX_ARENA_SNAKES}/${MAX_ARENA_SNAKES}）。` }); } catch {}
+        try { conn.send({ type: 'reject', message: `该房间已满（${MAX_ARENA_MECHS}/${MAX_ARENA_MECHS}）。` }); } catch {}
         setTimeout(() => { try { conn.close(); } catch {} }, 300);
       });
       return;

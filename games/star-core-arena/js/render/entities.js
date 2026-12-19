@@ -4,7 +4,7 @@ import {
   HERO_ROSTER,
   SKILL_CONFIG,
   SKILL_TYPES,
-  SNAKE_BASE_SPEED,
+  MECH_BASE_SPEED,
 } from '../core/constants.js';
 import { getLengthTier } from '../core/roster.js';
 import { drawNameplate, roundRectPath } from './nameplate.js';
@@ -114,21 +114,21 @@ export function drawHead(ctx, cx, cy, scale, angle, skin, heroAccent = null, spr
   ctx.restore();
 }
 
-export function drawBotAbilityBadge(ctx, snake, elapsed, isAlly) {
-  const skill = SKILL_TYPES[snake.ownSkill];
+export function drawBotAbilityBadge(ctx, mech, elapsed, isAlly) {
+  const skill = SKILL_TYPES[mech.ownSkill];
   if (!skill) return;
-  const repeatPulseWarning = snake.ownSkill === 'pulse' && snake.pulseTimer >= snake.pulseCd && snake.pulseCd > 0 && snake.pulseCd <= ENEMY_ABILITY_TIMING.windup;
-  const warningTime = snake.abilityWindup > 0 ? snake.abilityWindup : repeatPulseWarning ? snake.pulseCd : 0;
+  const repeatPulseWarning = mech.ownSkill === 'pulse' && mech.pulseTimer >= mech.pulseCd && mech.pulseCd > 0 && mech.pulseCd <= ENEMY_ABILITY_TIMING.windup;
+  const warningTime = mech.abilityWindup > 0 ? mech.abilityWindup : repeatPulseWarning ? mech.pulseCd : 0;
   // Only show during active danger windup to keep the battlefield clutter-free
   if (warningTime <= 0) return;
 
-  const totalLen = Math.max(snake.powerLen || 0, (snake.body ? snake.body.length : 0) + 1);
+  const totalLen = Math.max(mech.powerLen || 0, (mech.body ? mech.body.length : 0) + 1);
   const tier = getLengthTier(totalLen);
   const progress = 1 - warningTime / ENEMY_ABILITY_TIMING.windup;
 
   ctx.save();
-  ctx.translate(snake.x, snake.y);
-  const baseRadius = snake.ownSkill === 'pulse' ? SKILL_CONFIG.pulseRadius : snake.ownSkill === 'frost' ? SKILL_CONFIG.frostRadius : 0;
+  ctx.translate(mech.x, mech.y);
+  const baseRadius = mech.ownSkill === 'pulse' ? SKILL_CONFIG.pulseRadius : mech.ownSkill === 'frost' ? SKILL_CONFIG.frostRadius : 0;
   const radius = baseRadius ? Math.round(baseRadius * tier.scale) : 0;
   if (radius) {
     ctx.save();
@@ -161,38 +161,38 @@ export function drawBotAbilityBadge(ctx, snake, elapsed, isAlly) {
   ctx.restore();
 }
 
-export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
-  if (!snake || snake.dead) return;
-  const headPx = snake.x;
-  const headPy = snake.y;
+export function drawMech(ctx, mech, relation, world, sprites, viewState) {
+  if (!mech || mech.dead) return;
+  const headPx = mech.x;
+  const headPy = mech.y;
   if (!viewState.inView(headPx, headPy, 130)) return;
 
-  const heroSkin = snake.skin || HERO_ROSTER[snake.heroIdx ?? 4] || DEFAULT_HERO_SKIN;
+  const heroSkin = mech.skin || HERO_ROSTER[mech.heroIdx ?? 4] || DEFAULT_HERO_SKIN;
   const teamSkin = sprites.getRelationPalette(heroSkin, relation);
   const isSelf = relation === 'self';
   const isAlly = relation === 'ally';
   const elapsed = world.elapsed || 0;
   const playing = world.state === 'playing';
 
-  const isGhost = (snake.ghostTimer || 0) > 0;
-  const isSpawn = (snake.spawnProtectTimer || 0) > 0;
-  const intangRem = Math.max(snake.ghostTimer || 0, snake.spawnProtectTimer || 0);
+  const isGhost = (mech.ghostTimer || 0) > 0;
+  const isSpawn = (mech.spawnProtectTimer || 0) > 0;
+  const intangRem = Math.max(mech.ghostTimer || 0, mech.spawnProtectTimer || 0);
   const phaseEnding = intangRem > 0 && intangRem <= 0.5;
-  const isHasted = Boolean((snake.ringBoostTimer || 0) > 0 || (snake.frenzyTimer || 0) > 0 || (snake.hasteTimer || 0) > 0);
-  const totalLen = Math.max(snake.powerLen || 0, (snake.body?.length || 0) + 1, snake.netLen || 0);
+  const isHasted = Boolean((mech.ringBoostTimer || 0) > 0 || (mech.frenzyTimer || 0) > 0 || (mech.hasteTimer || 0) > 0);
+  const totalLen = Math.max(mech.powerLen || 0, (mech.body?.length || 0) + 1, mech.netLen || 0);
   const tier = getLengthTier(totalLen);
   const majorTier = tier.majorTier || 1;
   const heroScale = 1 + (majorTier - 1) * 0.045;
 
-  const oppTeam = 1 - (Number.isInteger(snake.team) ? snake.team : 0);
+  const oppTeam = 1 - (Number.isInteger(mech.team) ? mech.team : 0);
   const inBush = Boolean(
-    world.isSnakeStealthedFrom
-      ? world.isSnakeStealthedFrom(snake, oppTeam)
-      : (world.isSnakeInBush?.(snake) && !((snake.combatDelay || 0) >= 1.5))
+    world.isMechStealthedFrom
+      ? world.isMechStealthedFrom(mech, oppTeam)
+      : (world.isMechInBush?.(mech) && !((mech.combatDelay || 0) >= 1.5))
   );
 
   ctx.save();
-  if (isGhost || isSpawn || snake.pulsePlayerSafe) {
+  if (isGhost || isSpawn || mech.pulsePlayerSafe) {
     ctx.globalAlpha = phaseEnding
       ? 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(elapsed * 34))
       : (isSpawn ? 0.68 : 0.52);
@@ -226,7 +226,7 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
   ctx.stroke();
 
   // Empowered 3rd basic-attack ready golden pulse on ground ring
-  if (isSelf && (snake.attackCombo || 0) >= 2 && playing) {
+  if (isSelf && (mech.attackCombo || 0) >= 2 && playing) {
     const ep = 0.5 + 0.5 * Math.sin(elapsed * 14);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -239,7 +239,7 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
   }
 
   // 2. Large-Area Active Skill Domains (kept low-fill so arena stays clean)
-  if ((snake.greedTimer || 0) > 0 && playing) {
+  if ((mech.greedTimer || 0) > 0 && playing) {
     const pulse = 0.5 + 0.5 * Math.sin(elapsed * 8);
     const auraR = tier.greedAuraRadius || Math.round((SKILL_CONFIG.greedAuraRadius || 300) * tier.scale);
     ctx.save();
@@ -258,7 +258,7 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
     ctx.restore();
   }
 
-  if ((snake.frostTimer || 0) > 0 && playing) {
+  if ((mech.frostTimer || 0) > 0 && playing) {
     const pulse = 0.5 + 0.5 * Math.sin(elapsed * 5);
     const fRadius = Math.round((SKILL_CONFIG.frostRadius || 255) * tier.scale);
     const friendlyFrost = isSelf || isAlly;
@@ -281,16 +281,16 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
   }
 
   // 3. Compact Hero Mecha Body + Short Thruster Wake + Tier Rank Wings
-  const visualAngle = (snake.attackAnimTimer || 0) > 0 && Number.isFinite(snake.attackAimAngle)
-    ? snake.attackAimAngle
-    : (snake.angle || 0);
+  const visualAngle = (mech.attackAnimTimer || 0) > 0 && Number.isFinite(mech.attackAimAngle)
+    ? mech.attackAimAngle
+    : (mech.angle || 0);
 
   // Clean short twin ion thruster jet (scales with movement speed, dims when stationary)
   if (playing) {
     ctx.save();
     ctx.translate(headPx, headPy);
-    ctx.rotate(snake.angle || 0);
-    const moveRatio = Math.min(1, Math.max(0, (snake.lastSpeed || 0) / SNAKE_BASE_SPEED));
+    ctx.rotate(mech.angle || 0);
+    const moveRatio = Math.min(1, Math.max(0, (mech.lastSpeed || 0) / MECH_BASE_SPEED));
     const jetLen = (moveRatio > 0.05
       ? (isHasted ? 24 : 13) * (0.35 + 0.65 * moveRatio)
       : 3.5) * heroScale;
@@ -332,13 +332,13 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
   }
 
   // Draw the crisp pre-baked Role Mecha Sprite (with slight kickback during AA)
-  const recoil = (snake.attackAnimTimer || 0) > 0 ? -Math.sin((snake.attackAnimTimer / 0.16) * Math.PI) * 3.5 : 0;
+  const recoil = (mech.attackAnimTimer || 0) > 0 ? -Math.sin((mech.attackAnimTimer / 0.16) * Math.PI) * 3.5 : 0;
   const drawX = headPx + Math.cos(visualAngle) * recoil;
   const drawY = headPy + Math.sin(visualAngle) * recoil;
   drawHead(ctx, drawX, drawY, heroScale, visualAngle, teamSkin, heroSkin, sprites, relation);
 
   // Spellblade weapon-charge golden arc
-  if ((snake.spellbladeTimer || 0) > 0 && playing) {
+  if ((mech.spellbladeTimer || 0) > 0 && playing) {
     const sbPulse = 0.5 + 0.5 * Math.sin(elapsed * 16);
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -353,7 +353,7 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
   }
 
   // High-streak Bounty Crown halo (>=3 kills without dying)
-  if ((snake.streak || 0) >= 3 && playing) {
+  if ((mech.streak || 0) >= 3 && playing) {
     const crR = 26 * heroScale;
     ctx.save();
     ctx.translate(headPx, headPy - crR - 8);
@@ -375,9 +375,9 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
   }
 
   // 4. Clean Active Buff Visuals (minimal, crisp, never stacked mud)
-  if ((snake.shieldTimer || 0) > 0 && playing) {
+  if ((mech.shieldTimer || 0) > 0 && playing) {
     const sR = 28 * heroScale;
-    const charges = Math.max(1, Math.min(3, snake.shieldCharges || 1));
+    const charges = Math.max(1, Math.min(3, mech.shieldCharges || 1));
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.strokeStyle = 'rgba(251, 191, 36, 0.82)';
@@ -408,7 +408,7 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
     ctx.restore();
   }
 
-  if ((snake.recoverTimer || 0) > 0 && playing) {
+  if ((mech.recoverTimer || 0) > 0 && playing) {
     const recR = 27 * heroScale;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -423,7 +423,7 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
     ctx.restore();
   }
 
-  if ((snake.frenzyTimer || 0) > 0 && playing) {
+  if ((mech.frenzyTimer || 0) > 0 && playing) {
     const frR = 29 * heroScale;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -439,7 +439,7 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
     ctx.restore();
   }
 
-  if ((snake.blazeTimer || 0) > 0 && playing) {
+  if ((mech.blazeTimer || 0) > 0 && playing) {
     const bR = 29 * heroScale;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -459,7 +459,7 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
     ctx.restore();
   }
 
-  if ((snake.sniperTimer || 0) > 0 && playing) {
+  if ((mech.sniperTimer || 0) > 0 && playing) {
     const snR = 30 * heroScale;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -477,7 +477,7 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
     ctx.restore();
   }
 
-  if ((snake.barrageTimer || 0) > 0 && playing) {
+  if ((mech.barrageTimer || 0) > 0 && playing) {
     const brR = 29 * heroScale;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -494,7 +494,7 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
     ctx.restore();
   }
 
-  if ((snake.pulseTimer || 0) > 0 && playing) {
+  if ((mech.pulseTimer || 0) > 0 && playing) {
     const waveProg = (elapsed * 1.9) % 1;
     const pR = 22 + waveProg * 24;
     ctx.save();
@@ -531,7 +531,7 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
     ctx.restore();
   }
 
-  if ((snake.voltStunTimer || 0) > 0 && playing) {
+  if ((mech.voltStunTimer || 0) > 0 && playing) {
     ctx.save();
     ctx.strokeStyle = 'rgba(103, 232, 249, 0.85)';
     ctx.lineWidth = 2.2;
@@ -542,7 +542,7 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
     ctx.restore();
   }
 
-  if ((snake.woundTimer || 0) > 0) {
+  if ((mech.woundTimer || 0) > 0) {
     ctx.save();
     ctx.strokeStyle = 'rgba(251, 146, 60, 0.78)';
     ctx.lineWidth = 2.0;
@@ -554,7 +554,7 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
     ctx.restore();
   }
 
-  if ((snake.overdriveTimer || 0) > 0 && playing) {
+  if ((mech.overdriveTimer || 0) > 0 && playing) {
     const odR = 31 * heroScale;
     const pulse = 0.5 + 0.5 * Math.sin(elapsed * 10);
     ctx.save();
@@ -578,7 +578,7 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
     ctx.restore();
   }
 
-  if ((snake.coolantTimer || 0) > 0 && playing) {
+  if ((mech.coolantTimer || 0) > 0 && playing) {
     const cR = 33 * heroScale;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -600,7 +600,7 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
     ctx.restore();
   }
 
-  if ((snake.blueBuffTimer || 0) > 0 && playing) {
+  if ((mech.blueBuffTimer || 0) > 0 && playing) {
     const bR = 35 * heroScale;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -615,7 +615,7 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
     ctx.restore();
   }
 
-  if ((snake.redBuffTimer || 0) > 0 && playing) {
+  if ((mech.redBuffTimer || 0) > 0 && playing) {
     const rR = 37 * heroScale;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
@@ -630,10 +630,10 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
     ctx.restore();
   }
 
-  if (((snake.tyrantBuffTimer || 0) > 0 || (snake.overlordBuffTimer || 0) > 0) && playing) {
+  if (((mech.tyrantBuffTimer || 0) > 0 || (mech.overlordBuffTimer || 0) > 0) && playing) {
     const tR = 40 * heroScale;
-    const hasOverlord = (snake.overlordBuffTimer || 0) > 0;
-    const hasTyrant = (snake.tyrantBuffTimer || 0) > 0;
+    const hasOverlord = (mech.overlordBuffTimer || 0) > 0;
+    const hasTyrant = (mech.tyrantBuffTimer || 0) > 0;
     ctx.save();
     ctx.globalCompositeOperation = 'lighter';
     ctx.strokeStyle = hasOverlord ? 'rgba(34, 211, 238, 0.85)' : 'rgba(245, 158, 11, 0.85)';
@@ -654,8 +654,8 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
     ctx.restore();
   }
 
-  if ((snake.hitFlashTimer || 0) > 0) {
-    const hAlpha = Math.min(1, snake.hitFlashTimer / 0.24);
+  if ((mech.hitFlashTimer || 0) > 0) {
+    const hAlpha = Math.min(1, mech.hitFlashTimer / 0.24);
     ctx.save();
     ctx.strokeStyle = `rgba(255, 228, 230, ${0.85 * hAlpha})`;
     ctx.fillStyle = `rgba(244, 63, 94, ${0.26 * hAlpha})`;
@@ -670,23 +670,23 @@ export function drawSnake(ctx, snake, relation, world, sprites, viewState) {
   ctx.restore();
 
   // 5. Crisp Overhead Bar (always un-faded above hero)
-  if (snake.kind === 'bot') {
-    drawBotAbilityBadge(ctx, snake, elapsed, isAlly);
+  if (mech.kind === 'bot') {
+    drawBotAbilityBadge(ctx, mech, elapsed, isAlly);
   }
-  const displayName = snake.name || heroSkin.name || '';
+  const displayName = mech.name || heroSkin.name || '';
   drawNameplate(ctx, headPx, headPy, {
     relation,
-    aiAuto: Boolean(isSelf ? world.aiEnabled : snake.aiAuto),
+    aiAuto: Boolean(isSelf ? world.aiEnabled : mech.aiAuto),
     name: displayName,
     level: tier.level,
-    hp: snake.hp,
-    maxHp: snake.maxHp,
-    attackCombo: isSelf ? (snake.attackCombo || 0) : 0,
-    unit: snake,
+    hp: mech.hp,
+    maxHp: mech.maxHp,
+    attackCombo: isSelf ? (mech.attackCombo || 0) : 0,
+    unit: mech,
   });
 }
 
-export function drawDecoySnake(ctx, dc, myTeam = 0, inView = null, elapsed = 0) {
+export function drawDecoyMech(ctx, dc, myTeam = 0, inView = null, elapsed = 0) {
   if (inView && !inView(dc.x, dc.y, 80)) return;
   const isAlly = Number.isInteger(dc.team) ? dc.team === myTeam : false;
   const lifeRatio = Math.max(0.32, Math.min(1, dc.life / (dc.maxLife || 5)));

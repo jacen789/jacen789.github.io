@@ -1,6 +1,6 @@
-import { CONTROL_TUNING, MAX_SNAKE_LENGTH, SKILL_CONFIG } from '../core/constants.js';
+import { CONTROL_TUNING, MAX_MECH_LENGTH, SKILL_CONFIG } from '../core/constants.js';
 import { clamp, normalizeAngle } from '../core/math.js';
-import { getSnakeLength } from '../engine/unit.js';
+import { getMechLength } from '../engine/unit.js';
 import { num } from './codec.js';
 import {
   computeNetTier,
@@ -26,7 +26,7 @@ export function triggerControllerBasicAttack(ctrl, aimAngle = null) {
 
 export function triggerControllerSkill(ctrl, slot = 2, aimAngle = null) {
   if (!ctrl.match || ctrl.match.phase !== 'playing' || ctrl.match.paused || ctrl.host) return;
-  const local = ctrl.world?.getLocalSnake?.();
+  const local = ctrl.world?.getLocalMech?.();
   const s = slot === 0 || slot === 1 || slot === 2 ? slot : 2;
   ctrl._pendingAim = Number.isFinite(aimAngle) ? aimAngle : null;
   if (s === 0) {
@@ -51,7 +51,7 @@ export function triggerControllerPhase(ctrl, aimAngle = null) {
   if (Number.isFinite(aimAngle)) ctrl._pendingAim = aimAngle;
   ctrl.phaseSequence++;
   ctrl.sendInput(true);
-  const local = ctrl.world?.getLocalSnake?.();
+  const local = ctrl.world?.getLocalMech?.();
   if (local && (local.skillCooldowns[2] || 0) > CONTROL_TUNING.phaseBuffer) {
     local.skillDeniedTimers[2] = 0.25;
   }
@@ -59,7 +59,7 @@ export function triggerControllerPhase(ctrl, aimAngle = null) {
 
 export function triggerControllerRecover(ctrl) {
   if (!ctrl.match || ctrl.match.phase !== 'playing' || ctrl.match.paused || ctrl.host) return;
-  const local = ctrl.world?.getLocalSnake?.();
+  const local = ctrl.world?.getLocalMech?.();
   if (local && (local.recoverCd || 0) > 0.05) {
     local.recoverDeniedTimer = 0.25;
     return;
@@ -74,7 +74,7 @@ export function triggerControllerRecover(ctrl) {
 
 export function sendControllerInput(ctrl, urgent = false) {
   if (!ctrl.match) return;
-  const local = ctrl.world?.getLocalSnake?.();
+  const local = ctrl.world?.getLocalMech?.();
   const angle = local?.targetAngle ?? 0;
   const move = clamp(Number.isFinite(local?.moveThrottle) ? local.moveThrottle : 0, 0, 1);
   const now = performance.now();
@@ -107,9 +107,9 @@ export function sendControllerInput(ctrl, urgent = false) {
 }
 
 export function stepGuestAutoAI(ctrl, world, match) {
-  const me = world.getLocalSnake();
+  const me = world.getLocalMech();
   if (ctrl.roomRules?.allowAI !== false && ctrl.isAIEnabled() && match.phase === 'playing' && !match.paused && me && !me.dead) {
-    const plan = world.ai.decideForSnake(world, me, { recomputeSteer: true });
+    const plan = world.ai.decideForMech(world, me, { recomputeSteer: true });
     world.aiPlan = plan;
     if (num(plan.angle)) me.targetAngle = plan.angle;
     me.moveThrottle = 1;
@@ -214,8 +214,8 @@ export function syncMultiplayerHUD(ctrl, w, local, fps) {
   const mine = local?.kills ?? 0;
   const myDeaths = local?.deaths ?? w.duelStats?.[ctrl.localId]?.deaths ?? 0;
   const sScore = `${mine} 杀 · ${myDeaths} 死`;
-  const len = local ? getSnakeLength(local) : 5;
-  const sLen = `${len} / ${MAX_SNAKE_LENGTH}`;
+  const len = local ? getMechLength(local) : 5;
+  const sLen = `${len} / ${MAX_MECH_LENGTH}`;
   const jit = Math.round(ctrl.jitterMs || 0);
   const sPing = ctrl.ping === null
     ? `测速中 · ${fps}fps`

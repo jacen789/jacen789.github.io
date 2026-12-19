@@ -575,7 +575,9 @@ test('static hygiene: render.js decoupling, innerHTML, SW precache, relative pat
   assert.ok(css.includes('overscroll-behavior: contain;'));
 
   const appSrc = fs.readFileSync(path.join(GAME_ROOT, 'js/app.js'), 'utf8');
-  assert.ok(appSrc.includes("if (!('closedBy' in HTMLDialogElement.prototype))"));
+  assert.ok(appSrc.includes("from '../../../shared/dialog.js'"));
+  const dialogSrc = fs.readFileSync(path.join(GAME_ROOT, '../../shared/dialog.js'), 'utf8');
+  assert.ok(dialogSrc.includes("if (!('closedBy' in HTMLDialogElement.prototype))"));
   assert.ok(appSrc.includes("typeof window !== 'undefined' && typeof document !== 'undefined'"));
 
   const manifest = JSON.parse(fs.readFileSync(path.join(GAME_ROOT, 'manifest.webmanifest'), 'utf8'));

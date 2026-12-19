@@ -3,15 +3,15 @@ import {
   DEFAULT_HERO_IDX,
   HEAD_R,
   HERO_ROSTER,
-  MAX_SNAKE_LENGTH,
+  MAX_MECH_LENGTH,
   TEAM_RED,
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
 import { clamp } from '../core/math.js';
 import { buildBalanced5v5Roster } from '../core/roster.js';
-import { createSnake } from './unit.js';
-import { syncSnakeMaxHp } from './combat.js';
+import { createMech } from './unit.js';
+import { syncMechMaxHp } from './combat.js';
 
 export function getFountainSpawnPoint(team, slotIndex = 0) {
   const t = team === 1 ? 1 : 0;
@@ -30,11 +30,11 @@ export function getFountainSpawnPoint(team, slotIndex = 0) {
 }
 
 export function createBotUnit(world, x, y, heroIdx, team, length = 5) {
-  const local = world.getLocalSnake();
+  const local = world.getLocalMech();
   const angle = local ? Math.atan2(local.y - y, local.x - x) : 0;
   const hIdx = ((heroIdx % HERO_ROSTER.length) + HERO_ROSTER.length) % HERO_ROSTER.length;
   const st = world.getHeroStat(team, hIdx) || { kills: 0, deaths: 0, assists: 0, damageDealt: 0, healingDone: 0 };
-  const bot = createSnake({
+  const bot = createMech({
     id: `bot_${world.nextBotId++}`,
     kind: 'bot',
     playerId: -1,
@@ -43,14 +43,14 @@ export function createBotUnit(world, x, y, heroIdx, team, length = 5) {
     x,
     y,
     angle,
-    length: Math.max(5, Math.min(MAX_SNAKE_LENGTH, length || 5)),
+    length: Math.max(5, Math.min(MAX_MECH_LENGTH, length || 5)),
     kills: st.kills,
     deaths: st.deaths,
   });
   bot.assists = st.assists || 0;
   bot.damageDealt = st.damageDealt || 0;
   bot.healingDone = st.healingDone || 0;
-  syncSnakeMaxHp(bot, true);
+  syncMechMaxHp(bot, true);
   return bot;
 }
 
@@ -58,17 +58,17 @@ export function addRemoteHumanUnit(
   world,
   { playerId = 1, heroIdx = null, team = null, coreMod = 0, label = '', x = null, y = null, angle = null } = {}
 ) {
-  const local = world.getLocalSnake();
+  const local = world.getLocalMech();
   const fallbackIdx = (local?.heroIdx ?? 0) === 1 ? 0 : 1;
   const rIdx = Number.isInteger(heroIdx) ? ((heroIdx % HERO_ROSTER.length) + HERO_ROSTER.length) % HERO_ROSTER.length : fallbackIdx;
   const resolvedTeam = Number.isInteger(team) ? (team === 1 ? 1 : 0) : TEAM_RED;
-  const teamHumans = world.snakes.filter((s) => s.kind !== 'bot' && s.team === resolvedTeam).length;
+  const teamHumans = world.mechs.filter((s) => s.kind !== 'bot' && s.team === resolvedTeam).length;
   const fallbackSpawn = getFountainSpawnPoint(resolvedTeam, teamHumans);
   const spawnX = Number.isFinite(x) ? x : fallbackSpawn.x;
   const spawnY = Number.isFinite(y) ? y : fallbackSpawn.y;
   const spawnAng = Number.isFinite(angle) ? angle : fallbackSpawn.angle;
 
-  const sn = createSnake({
+  const sn = createMech({
     id: `remote_${playerId}`,
     kind: 'remote',
     playerId,
@@ -81,14 +81,14 @@ export function addRemoteHumanUnit(
     angle: spawnAng,
     length: 5,
   });
-  syncSnakeMaxHp(sn, true);
-  world.snakes.push(sn);
+  syncMechMaxHp(sn, true);
+  world.mechs.push(sn);
   syncArenaRoster(world);
   return sn;
 }
 
 export function convertRemoteHumanToBot(world, playerId) {
-  const sn = world.getHumanSnake(playerId);
+  const sn = world.getHumanMech(playerId);
   if (!sn || sn.kind === 'local') return false;
   const oldName = sn.name;
   const hero = HERO_ROSTER[sn.heroIdx] || HERO_ROSTER[DEFAULT_HERO_IDX];
@@ -108,7 +108,7 @@ export function convertRemoteHumanToBot(world, playerId) {
 }
 
 export function syncArenaRoster(world) {
-  const humans = world.snakes.filter((s) => s.kind !== 'bot');
+  const humans = world.mechs.filter((s) => s.kind !== 'bot');
   const humanEntries = humans.map((h) => ({ heroIdx: h.heroIdx, team: h.team }));
   const { bots } = buildBalanced5v5Roster(humanEntries);
   world.activeBotSpecs = bots;
@@ -124,7 +124,7 @@ export function syncArenaRoster(world) {
     humans.filter((h) => h.team === 0).length,
     humans.filter((h) => h.team === 1).length,
   ];
-  world.snakes = world.snakes.filter((sn) => {
+  world.mechs = world.mechs.filter((sn) => {
     if (sn.kind !== 'bot') return true;
     const k = `${sn.team}:${sn.heroIdx}`;
     const need = neededByKey.get(k) || 0;
@@ -158,7 +158,7 @@ export function syncArenaRoster(world) {
     bot.targetAngle = pt.angle;
     bot.dirX = Math.cos(pt.angle);
     bot.dirY = Math.sin(pt.angle);
-    world.snakes.push(bot);
+    world.mechs.push(bot);
   }
 }
 
@@ -170,20 +170,20 @@ export function queueBotRespawn(world, heroIdx, team, delaySec = 4.5, retainLen 
     heroIdx: ((heroIdx % HERO_ROSTER.length) + HERO_ROSTER.length) % HERO_ROSTER.length,
     team: team === 1 ? 1 : 0,
     timer: delaySec,
-    retainLen: Math.max(5, Math.min(MAX_SNAKE_LENGTH, retainLen || 5)),
+    retainLen: Math.max(5, Math.min(MAX_MECH_LENGTH, retainLen || 5)),
   });
 }
 
 export function stepPendingSpawns(world, dt) {
   if (world.pendingSpawns.length === 0 && Array.isArray(world.activeBotSpecs) && world.activeBotSpecs.length > 0) {
     let botCount = 0;
-    for (let i = 0; i < world.snakes.length; i++) {
-      if (world.snakes[i]?.kind === 'bot') botCount++;
+    for (let i = 0; i < world.mechs.length; i++) {
+      if (world.mechs[i]?.kind === 'bot') botCount++;
     }
     if (botCount >= world.activeBotSpecs.length) return;
   }
 
-  const humans = world.snakes.filter((s) => s.kind !== 'bot');
+  const humans = world.mechs.filter((s) => s.kind !== 'bot');
   const botSpecs = Array.isArray(world.activeBotSpecs) && world.activeBotSpecs.length > 0
     ? world.activeBotSpecs
     : buildBalanced5v5Roster(humans.map((h) => ({ heroIdx: h.heroIdx, team: h.team }))).bots;
@@ -194,7 +194,7 @@ export function stepPendingSpawns(world, dt) {
     neededByKey.set(k, (neededByKey.get(k) || 0) + 1);
   }
 
-  const activeBots = world.snakes.filter((s) => s.kind === 'bot');
+  const activeBots = world.mechs.filter((s) => s.kind === 'bot');
   if (activeBots.length + world.pendingSpawns.length < botSpecs.length) {
     const present = new Map();
     for (const b of activeBots) present.set(`${b.team}:${b.heroIdx}`, (present.get(`${b.team}:${b.heroIdx}`) || 0) + 1);
@@ -237,8 +237,8 @@ export function stepPendingSpawns(world, dt) {
         }
       }
       const timeFloor = Math.min(40, Math.floor((world.simTime || 0) / 15) * 4);
-      const spawnLen = Math.max(5, Math.min(MAX_SNAKE_LENGTH, Math.max(pgh.retainLen || 5, timeFloor)));
-      world.snakes.push(createBotUnit(world, gx, gy, pgh.heroIdx, pgh.team, spawnLen));
+      const spawnLen = Math.max(5, Math.min(MAX_MECH_LENGTH, Math.max(pgh.retainLen || 5, timeFloor)));
+      world.mechs.push(createBotUnit(world, gx, gy, pgh.heroIdx, pgh.team, spawnLen));
       world.pendingSpawns.splice(i, 1);
       world.leaderboardDirty = true;
     }

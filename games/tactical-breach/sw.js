@@ -1,14 +1,16 @@
 const CACHE_PREFIX = 'tactical-breach-';
-const CACHE_NAME = `${CACHE_PREFIX}v4`;
+const CACHE_NAME = `${CACHE_PREFIX}v5`;
 const APP_SHELL = [
-  '../../css/mobile.css',
-  '../../js/mobile.js',
+  '../../shared/mobile.css',
+  '../../shared/dialog.js',
+  '../../shared/mobile.js',
   './',
   './index.html',
   './cover.webp',
   './manifest.webmanifest',
   './icons/icon.svg',
   './css/tactical-breach.css',
+  './js/data.js',
   './js/engine.js',
   './js/render.js',
   './js/audio.js',

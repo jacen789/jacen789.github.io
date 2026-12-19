@@ -427,18 +427,18 @@ export function drawPendingSpawns(ctx, pendingSpawns, elapsed, inView) {
   }
 }
 
-export function drawBushes(ctx, bushes, elapsed, inView, localSnake, world) {
+export function drawBushes(ctx, bushes, elapsed, inView, localMech, world) {
   const list = bushes || ARENA_BUSHES;
-  const localTeam = Number.isInteger(localSnake?.team) ? localSnake.team : 0;
+  const localTeam = Number.isInteger(localMech?.team) ? localMech.team : 0;
   for (let i = 0; i < list.length; i++) {
     const b = list[i];
     const r = b.r || 105;
     if (!inView(b.x, b.y, r + 35)) continue;
-    const dx = localSnake ? localSnake.x - b.x : 99999;
-    const dy = localSnake ? localSnake.y - b.y : 99999;
-    const inside = Boolean(localSnake && dx * dx + dy * dy <= r * r);
-    const inCombat = inside && (localSnake.combatDelay || 0) >= 1.5;
-    const hidden = inside && !inCombat && Boolean(world?.isSnakeStealthedFrom ? world.isSnakeStealthedFrom(localSnake, 1 - localTeam) : true);
+    const dx = localMech ? localMech.x - b.x : 99999;
+    const dy = localMech ? localMech.y - b.y : 99999;
+    const inside = Boolean(localMech && dx * dx + dy * dy <= r * r);
+    const inCombat = inside && (localMech.combatDelay || 0) >= 1.5;
+    const hidden = inside && !inCombat && Boolean(world?.isMechStealthedFrom ? world.isMechStealthedFrom(localMech, 1 - localTeam) : true);
     const spotted = inside && !inCombat && !hidden;
     const pulse = 0.5 + 0.5 * Math.sin(elapsed * 2.8 + i * 1.9);
 

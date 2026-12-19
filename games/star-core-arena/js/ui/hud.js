@@ -6,7 +6,7 @@ import {
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
   HERO_ROSTER,
-  MAX_SNAKE_LENGTH,
+  MAX_MECH_LENGTH,
   ROLE_BASIC_ATTACK,
   SKILL_CONFIG,
   SKILL_Q_COOLDOWN,
@@ -20,7 +20,7 @@ import {
 } from '../core/constants.js';
 import { getLengthTier } from '../core/roster.js';
 import { getTeamBase, isBaseShielded } from '../engine/objectives.js';
-import { getHeroSkillUltCooldown, getSnakeLength } from '../engine/unit.js';
+import { getHeroSkillUltCooldown, getMechLength } from '../engine/unit.js';
 import { renderGameOverModal, renderLeaderboard } from './scoreboard-view.js';
 
 export const LEADERBOARD_HEAD_HTML =
@@ -55,7 +55,7 @@ export class HudView {
       recovering: null,
       heroDot: null,
       tierLabel: null,
-      snakeName: null,
+      mechName: null,
       aiVisible: null,
       aiReason: null,
       aiStance: null,
@@ -111,7 +111,7 @@ export class HudView {
     this.elDecay = this._el('hud-decay');
     this.elBest = this._el('hud-best');
     this.elLength = this._el('hud-length');
-    this.elSnakeName = this._el('hud-snake-name');
+    this.elMechName = this._el('hud-mech-name');
     this.elWakeStatus = this._el('wake-status');
     this.elKillFeed = this._el('hud-kill-feed');
     this.elAiStatus = this._el('hud-ai-status');
@@ -363,10 +363,10 @@ export class HudView {
   syncHUD(world, { multiplayerActive = false, bestKills = 0, matchTimeMs = null } = {}) {
     if (!world) return;
     const c = this._cache;
-    const local = world.getLocalSnake?.();
+    const local = world.getLocalMech?.();
     const hIdx = local?.heroIdx ?? world.preferredHeroIdx ?? DEFAULT_HERO_IDX;
     const hero = HERO_ROSTER[hIdx] || DEFAULT_HERO_SKIN;
-    const len = local ? Math.max(getSnakeLength(local), local.netLen || 0) : 5;
+    const len = local ? Math.max(getMechLength(local), local.netLen || 0) : 5;
     const tier = getLengthTier(len);
     const kills = local?.kills || 0;
     const deaths = local?.deaths || 0;
@@ -409,12 +409,12 @@ export class HudView {
       this.elHeroDot.style.background = hero.main || '#38bdf8';
       this.elHeroDot.style.boxShadow = `0 0 8px ${hero.glow || hero.main || '#38bdf8'}`;
     }
-    const snakeNameLabel = multiplayerActive && local?.name && local.name !== hero.name
+    const mechNameLabel = multiplayerActive && local?.name && local.name !== hero.name
       ? `${local.name} · ${hero.name}`
       : hero.name;
-    if (this.elSnakeName && c.snakeName !== snakeNameLabel) {
-      c.snakeName = snakeNameLabel;
-      this.elSnakeName.textContent = snakeNameLabel;
+    if (this.elMechName && c.mechName !== mechNameLabel) {
+      c.mechName = mechNameLabel;
+      this.elMechName.textContent = mechNameLabel;
     }
     if (this.elTierBadge && c.tierLabel !== tierBadgeStr) {
       c.tierLabel = tierBadgeStr;
@@ -485,7 +485,7 @@ export class HudView {
     const tk = Array.isArray(world.teamKills) ? world.teamKills : [0, 0];
     const teamScoreStr = `🔵 ${tk[0] || 0} : ${tk[1] || 0} 🔴`;
     const scoreStr = `${kills} 杀 · ${deaths} 死`;
-    const lenStr = `${len} / ${MAX_SNAKE_LENGTH}`;
+    const lenStr = `${len} / ${MAX_MECH_LENGTH}`;
     const decayStr = (world.comboCount || 0) > 0
       ? `🔥 ${world.comboCount}连击`
       : `${tier.icon ? `${tier.icon} ` : ''}${tier.label}`;
@@ -586,7 +586,7 @@ export class HudView {
   syncSkillPads(world) {
     if (!world) return;
     const c = this._cache;
-    const local = world.getLocalSnake?.();
+    const local = world.getLocalMech?.();
     const hIdx = local?.heroIdx ?? world.preferredHeroIdx ?? DEFAULT_HERO_IDX;
     const hero = HERO_ROSTER[hIdx] || DEFAULT_HERO_SKIN;
     const kit = getHeroKit(hIdx);

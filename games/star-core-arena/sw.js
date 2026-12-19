@@ -1,8 +1,10 @@
 const CACHE_PREFIX = 'star-core-arena-';
-const CACHE_NAME = `${CACHE_PREFIX}v107`;
+const CACHE_NAME = `${CACHE_PREFIX}v108`;
 const APP_SHELL = [
   '../../shared/screen-awake.js',
-  '../../js/mobile.js',
+  '../../shared/arena-map.js',
+  '../../shared/arena-storage.js',
+  '../../shared/mobile.js',
   './',
   './index.html',
   './orbit.webp',
@@ -17,7 +19,7 @@ const APP_SHELL = [
   './js/engine/solo-assist.js',
   './css/multiplayer.css',
   './vendor/peerjs-1.5.5.min.js',
-  './js/main.js',
+  './js/arena-controller.js',
   './js/app.js',
   './js/audio/sound-engine.js',
   './js/core/config.js',

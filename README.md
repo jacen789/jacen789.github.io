@@ -1,6 +1,6 @@
 # jacen789.github.io 作品库与开发指南
 
-[打开作品库](https://jacen789.github.io/)即可一键直达 **16 款独立网页游戏** 与 **8 款纯本地离线实用工具**。每款作品均独占目录与入口页，当前作品使用原生 Web 技术直接运行，GitHub Pages 从 `main` 分支直接发布，无需下载安装客户端。
+[打开作品库](https://jacen789.github.io/)即可一键直达 **独立网页游戏** 与 **纯本地离线实用工具**。每款作品均独占目录与入口页，当前作品使用原生 Web 技术直接运行，GitHub Pages 从 `main` 分支直接发布，无需下载安装客户端。
 
 开发时可自由选择框架、引擎和作品配色，按需加载大型资源。可选后端必须保证零费用，具体要求见 [开发规范](AGENTS.md)。
 
@@ -10,7 +10,7 @@
 
 ## 战绩备份与恢复
 
-16 款游戏共用首页底部的「备份与恢复战绩」。导出会将当前浏览器在本站保存的游戏记录写入一个 JSON 文件，包括星核竞技场的生涯、英雄熟练度、成就和最高击杀数。文件不包含进行中的对局、密码或工具数据，请自行妥善保存。
+所有游戏共用首页底部的「备份与恢复战绩」。导出会将当前浏览器在本站保存的游戏记录写入一个 JSON 文件，包括星核竞技场的生涯、英雄熟练度、成就和最高击杀数。文件不包含进行中的对局、密码或工具数据，请自行妥善保存。
 
 恢复前建议关闭其他游戏标签页。选择备份文件后，只补齐本机缺失的记录，即使备份分数更高也不会覆盖已有记录。开发阶段只支持当前格式的 JSON 备份，格式变更后历史数据可能无法恢复。
 
@@ -39,14 +39,20 @@
 
 | 工具 | 定位 | 核心亮点 | 入口 |
 | --- | --- | --- | --- |
-| **实景相机 · TrueView** | 胶片暗房 | 旁轴取景、9 款胶片、分离色调与胶片红晕、色卡相纸框、一键导出标准 `.cube` 3D LUT | [./camera-pwa/](./camera-pwa/) |
-| **色域工坊 · CHROMA LAB** | 色彩 LUT | OKLab 六色提取、导入/导出 33³ `.cube` 3D LUT、4 款电影色卡 PNG、WCAG 矩阵与色觉模拟 | [./chroma-lab/](./chroma-lab/) |
-| **快印 PDF · PDF FORGE** | 证件 PDF | 多图/证件本地合成 ISO PDF 1.4、证件双面合一、全屏斜铺防盗水印与黑白扫描增强 | [./pdf-forge/](./pdf-forge/) |
-| **光影工坊 · PIXEL LAB** | 压图打包 | 批量 WebP/JPEG 压缩并零依赖一键打包 ZIP、分屏对比、EXIF/GPS 隐私剥离与水印 | [./pixel-lab/](./pixel-lab/) |
-| **星码工坊 · QR STUDIO** | 二维码工坊 | 纯前端 ISO-18004 里德-所罗门编码、Wi-Fi/名片模板、艺术点阵、SVG/PNG 导出与扫码 | [./qr-studio/](./qr-studio/) |
-| **全能文本台 · TEXT FORGE** | 文本效率 | Myers 文本对比 Diff、字数与盘古之白清洗、RFC 4180 JSON↔CSV 表格、Base64/SHA-256 | [./text-forge/](./text-forge/) |
-| **安全密箱 · PASS VAULT** | 隐私加密 | 真随机强密码/512 词口令、5 类隐私一键脱敏、AES-256-GCM 密文信封与离线 TOTP | [./pass-vault/](./pass-vault/) |
-| **全能换算器 · UNIT CALC** | 计算换算 | 安全表达式计算器与历史纸带、10 类单位同步换算、等额本息/本金房贷与工作日推算 | [./unit-calc/](./unit-calc/) |
+| **实景相机 · TrueView** | 胶片暗房 | 旁轴取景、9 款胶片、分离色调与胶片红晕、色卡相纸框、一键导出标准 `.cube` 3D LUT | [./tools/camera-pwa/](./tools/camera-pwa/) |
+| **色域工坊 · CHROMA LAB** | 色彩 LUT | OKLab 六色提取、导入/导出 33³ `.cube` 3D LUT、4 款电影色卡 PNG、WCAG 矩阵与色觉模拟 | [./tools/chroma-lab/](./tools/chroma-lab/) |
+| **快印 PDF · PDF FORGE** | 证件 PDF | 多图/证件本地合成 ISO PDF 1.4、证件双面合一、全屏斜铺防盗水印与黑白扫描增强 | [./tools/pdf-forge/](./tools/pdf-forge/) |
+| **光影工坊 · PIXEL LAB** | 压图打包 | 批量 WebP/JPEG 压缩并零依赖一键打包 ZIP、分屏对比、EXIF/GPS 隐私剥离与水印 | [./tools/pixel-lab/](./tools/pixel-lab/) |
+| **星码工坊 · QR STUDIO** | 二维码工坊 | 纯前端 ISO-18004 里德-所罗门编码、Wi-Fi/名片模板、艺术点阵、SVG/PNG 导出与扫码 | [./tools/qr-studio/](./tools/qr-studio/) |
+| **全能文本台 · TEXT FORGE** | 文本效率 | Myers 文本对比 Diff、字数与盘古之白清洗、RFC 4180 JSON↔CSV 表格、Base64/SHA-256 | [./tools/text-forge/](./tools/text-forge/) |
+| **安全密箱 · PASS VAULT** | 隐私加密 | 真随机强密码/512 词口令、5 类隐私一键脱敏、AES-256-GCM 密文信封与离线 TOTP | [./tools/pass-vault/](./tools/pass-vault/) |
+| **全能换算器 · UNIT CALC** | 计算换算 | 安全表达式计算器与历史纸带、10 类单位同步换算、等额本息/本金房贷与工作日推算 | [./tools/unit-calc/](./tools/unit-calc/) |
+
+## 开发导航
+
+先阅读[开发规范](AGENTS.md)，再按任务进入[游戏指南](games/README.md)、[工具指南](tools/README.md)、[门户脚本](portal/js/)或[共享模块](shared/)。项目根目录是静态站点根目录。
+
+工具地址统一为 `/tools/<name>/`。使用旧书签或已安装快捷方式时，请从首页重新打开工具，必要时重新安装。移动目录不会主动清理本地数据。
 
 ## 本地运行
 

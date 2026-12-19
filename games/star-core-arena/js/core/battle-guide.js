@@ -1,11 +1,11 @@
 export const STAR_HITS = 4;
 
 export function isAssisted(world, pilot) {
-  return Boolean(pilot && world.soloAssist && !world.duelMode && !world.aiEnabled && pilot.id === world.localSnakeId);
+  return Boolean(pilot && world.soloAssist && !world.duelMode && !world.aiEnabled && pilot.id === world.localMechId);
 }
 
 export function pilotTimeScale(world) {
-  const pilot = world.getLocalSnake();
+  const pilot = world.getLocalMech();
   return isAssisted(world, pilot) && pilot.slowUntil > world.simTime ? .55 : 1;
 }
 

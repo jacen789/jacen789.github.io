@@ -1,8 +1,8 @@
 const CACHE_PREFIX = 'orbit-metro-';
-const CACHE_NAME = `${CACHE_PREFIX}v3`;
+const CACHE_NAME = `${CACHE_PREFIX}v4`;
 const APP_SHELL = [
   '../../shared/screen-awake.js',
-  '../../js/mobile.js',
+  '../../shared/mobile.js',
   './',
   './index.html',
   './cover.webp',
@@ -10,6 +10,7 @@ const APP_SHELL = [
   './icons/icon.svg',
   './css/orbit-metro.css',
   './js/maps.js',
+  './js/routing.js',
   './js/engine.js',
   './js/render.js',
   './js/audio.js',

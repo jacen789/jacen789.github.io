@@ -1,11 +1,11 @@
 import { computeMatchScore } from '../core/match-score.js';
-import { getSnakeLength } from '../engine/unit.js';
+import { getMechLength } from '../engine/unit.js';
 import { downloadBattlePoster } from '../platform/poster.js';
 
 let _careerPreviousFocus = null;
 
 export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
-  const local = world.getLocalSnake?.();
+  const local = world.getLocalMech?.();
   const win = Boolean(world.gameoverVictory);
   let players;
   const entries = world.getLeaderboardEntries?.();
@@ -23,13 +23,13 @@ export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
       mvpBadge: e.mvpBadge || '',
     }));
   } else {
-    const snakes = Array.isArray(world.snakes) ? world.snakes : [];
+    const mechs = Array.isArray(world.mechs) ? world.mechs : [];
     const myTeam = local?.team ?? soloTeam;
     const winTeam = win ? myTeam : 1 - myTeam;
     const byScoreDesc = (a, b) => computeMatchScore(b) - computeMatchScore(a);
-    const mvp = snakes.filter((s) => s.team === winTeam).toSorted(byScoreDesc)[0];
-    const svp = snakes.filter((s) => s.team !== winTeam).toSorted(byScoreDesc)[0];
-    players = snakes
+    const mvp = mechs.filter((s) => s.team === winTeam).toSorted(byScoreDesc)[0];
+    const svp = mechs.filter((s) => s.team !== winTeam).toSorted(byScoreDesc)[0];
+    players = mechs
       .toSorted(byScoreDesc)
       .map((s) => ({
         heroIdx: s.heroIdx,
@@ -39,7 +39,7 @@ export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
         deaths: s.deaths || 0,
         assists: s.assists || 0,
         damageDealt: s.damageDealt || 0,
-        length: Math.max(5, s.maxLen || getSnakeLength(s)),
+        length: Math.max(5, s.maxLen || getMechLength(s)),
         isSelf: Boolean(s === local),
         mvpBadge: s === mvp ? 'MVP' : s === svp ? 'SVP' : '',
       }));
@@ -57,7 +57,7 @@ export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
     assists: local?.assists || 0,
     damageDealt: local?.damageDealt || 0,
     healingDone: local?.healingDone || 0,
-    maxLen: Math.max(5, local?.maxLen || 5, local ? getSnakeLength(local) : 5),
+    maxLen: Math.max(5, local?.maxLen || 5, local ? getMechLength(local) : 5),
     maxCombo: world.maxCombo || 0,
     durationSec: world.simTime || world.elapsed || 0,
     reason: world.gameoverReason || '5v5 单人战役战报',
@@ -69,7 +69,7 @@ export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
 export function exportMultiplayerBattlePoster(world, multiplayer, soloHeroIdx, soloTeam, matchArg = null) {
   const m = matchArg || multiplayer?.match;
   if (!m) return;
-  const local = world.getLocalSnake?.();
+  const local = world.getLocalMech?.();
   const summaryPlayers = Array.isArray(m.summary?.players) ? m.summary.players : [];
   const me = summaryPlayers.find((p) => p.id === multiplayer.localId);
   const myTeam = me?.team ?? local?.team ?? soloTeam;
@@ -103,7 +103,7 @@ export function exportMultiplayerBattlePoster(world, multiplayer, soloHeroIdx, s
     assists: me?.assists ?? local?.assists ?? 0,
     damageDealt: me?.damageDealt ?? local?.damageDealt ?? 0,
     healingDone: me?.healingDone ?? local?.healingDone ?? 0,
-    maxLen: Math.max(5, me?.maxLen ?? me?.length ?? local?.maxLen ?? (local ? getSnakeLength(local) : 5)),
+    maxLen: Math.max(5, me?.maxLen ?? me?.length ?? local?.maxLen ?? (local ? getMechLength(local) : 5)),
     maxCombo: Math.max(me?.maxCombo || 0, world.maxCombo || 0),
     durationSec: Math.round(rawDurationMs / 1000),
     reason: m.reason || '5v5 好友联机战报',

@@ -4,11 +4,11 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#0b0d10">
-  <title>jacen789 · 16 款独立游戏与 8 款实用工具</title>
-  <meta name="description" content="16 款不同类型零构建独立网页游戏与 8 款纯本地离线实用工具，打开浏览器即用、无需下载安装。">
-  <link rel="icon" href="./icons/icon.svg?v=23">
+  <title>jacen789 · 独立游戏与实用工具</title>
+  <meta name="description" content="不同类型零构建独立网页游戏与纯本地离线实用工具，打开浏览器即用、无需下载安装。">
+  <link rel="icon" href="./portal/icons/icon.svg?v=23">
   <link rel="manifest" href="./manifest.webmanifest?v=23">
-  <link rel="stylesheet" href="./css/portal.css?v=27">
+  <link rel="stylesheet" href="./portal/css/portal.css?v=27">
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -26,7 +26,7 @@
 
   <header class="top-bar">
     <div class="wrap bar">
-      <a class="brand" href="./"><img src="./icons/icon.svg?v=23" width="30" height="30" alt="">jacen789</a>
+      <a class="brand" href="./"><img src="./portal/icons/icon.svg?v=23" width="30" height="30" alt="">jacen789</a>
       <nav aria-label="作品分类">
         <a href="#all" aria-current="page"><svg><use href="#home"/></svg>全部</a>
         <a href="#games"><svg><use href="#game"/></svg>游戏</a>
@@ -44,10 +44,10 @@
     <section class="intro-bar" aria-label="作品库导览">
       <div>
         <h1 id="heading">全部作品</h1>
-        <p class="intro-note">16 款不同类型独立游戏与 8 款纯本地离线实用工具，各自独立成页、无需下载安装。</p>
+        <p class="intro-note">不同类型独立游戏与纯本地离线实用工具，各自独立成页、无需下载安装。</p>
       </div>
       <div class="intro-meta">
-        <span id="count" aria-live="polite">24</span>
+        <span id="count" aria-live="polite"></span>
         <div class="views" role="group" aria-label="排列方式">
           <button type="button" aria-pressed="true" aria-label="网格视图"><svg><use href="#boxes"/></svg></button>
           <button type="button" aria-pressed="false" aria-label="列表视图"><svg><use href="#list"/></svg></button>
@@ -58,7 +58,7 @@
     <section class="group" id="group-games" aria-labelledby="games-heading">
       <div class="group-head">
         <h2 id="games-heading"><svg><use href="#game"/></svg>独立游戏</h2>
-        <span class="group-count" id="games-count">16</span>
+        <span class="group-count" id="games-count"></span>
       </div>
       <div class="works" id="games-grid">
         <article class="card" data-type="games" data-id="spirecore" id="spire-core">
@@ -351,15 +351,15 @@
     <section class="group" id="group-tools" aria-labelledby="tools-heading">
       <div class="group-head">
         <h2 id="tools-heading"><svg><use href="#tool"/></svg>离线工具</h2>
-        <span class="group-count" id="tools-count">08</span>
+        <span class="group-count" id="tools-count"></span>
       </div>
       <div class="works" id="tools-grid">
         <article class="card" data-type="tools" data-id="camera" id="camera-pwa">
-          <img class="card-media" src="./camera-pwa/studio.webp" width="1280" height="720" alt="" loading="lazy">
+          <img class="card-media" src="./tools/camera-pwa/studio.webp" width="1280" height="720" alt="" loading="lazy">
           <span class="card-badge">胶片暗房</span>
           <button type="button" class="save" aria-label="收藏实景相机" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
-            <h3><a class="card-link" href="./camera-pwa/">实景相机</a></h3>
+            <h3><a class="card-link" href="./tools/camera-pwa/">实景相机</a></h3>
             <p class="card-stat">分离色调 · 胶片红晕 · .cube LUT</p>
           </header>
           <p class="card-desc">WebGL 离线胶片暗房与旁轴取景，支持阴影高光分离调色、红晕、色卡相纸与 LUT 导出。</p>
@@ -372,11 +372,11 @@
         </article>
 
         <article class="card" data-type="tools" data-id="chromalab" id="chroma-lab">
-          <img class="card-media" src="./chroma-lab/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <img class="card-media" src="./tools/chroma-lab/cover.webp" width="1280" height="720" alt="" loading="lazy">
           <span class="card-badge">色彩 LUT</span>
           <button type="button" class="save" aria-label="收藏色域工坊" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
-            <h3><a class="card-link" href="./chroma-lab/">色域工坊</a></h3>
+            <h3><a class="card-link" href="./tools/chroma-lab/">色域工坊</a></h3>
             <p class="card-stat" id="stat-chroma-lab">OKLab 取色 · 33³ .cube · 电影色卡</p>
           </header>
           <p class="card-desc">从照片提取 OKLab 电影六色板、导入或导出 33³ .cube 3D LUT、输出画廊色卡与 WCAG 矩阵。</p>
@@ -389,11 +389,11 @@
         </article>
 
         <article class="card" data-type="tools" data-id="pdfforge" id="pdf-forge">
-          <img class="card-media" src="./pdf-forge/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <img class="card-media" src="./tools/pdf-forge/cover.webp" width="1280" height="720" alt="" loading="lazy">
           <span class="card-badge">证件 PDF</span>
           <button type="button" class="save" aria-label="收藏快印 PDF" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
-            <h3><a class="card-link" href="./pdf-forge/">快印 PDF</a></h3>
+            <h3><a class="card-link" href="./tools/pdf-forge/">快印 PDF</a></h3>
             <p class="card-stat" id="stat-pdf-forge">证件双面合一 · 防盗水印 · 纯本地</p>
           </header>
           <p class="card-desc">多图/证件离线合成标准多页 PDF，支持全屏防盗斜铺水印、黑白扫描增强与 A4 拼页。</p>
@@ -406,11 +406,11 @@
         </article>
 
         <article class="card" data-type="tools" data-id="pixellab" id="pixel-lab">
-          <img class="card-media" src="./pixel-lab/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <img class="card-media" src="./tools/pixel-lab/cover.webp" width="1280" height="720" alt="" loading="lazy">
           <span class="card-badge">压图打包</span>
           <button type="button" class="save" aria-label="收藏光影工坊" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
-            <h3><a class="card-link" href="./pixel-lab/">光影工坊</a></h3>
+            <h3><a class="card-link" href="./tools/pixel-lab/">光影工坊</a></h3>
             <p class="card-stat">批量 ZIP · 分屏放大 · EXIF 擦除</p>
           </header>
           <p class="card-desc">纯本地批量 WebP/JPEG 压缩并一键打包 ZIP，含分屏对比、剥离 GPS 与水印画框。</p>
@@ -423,11 +423,11 @@
         </article>
 
         <article class="card" data-type="tools" data-id="qrstudio" id="qr-studio">
-          <img class="card-media" src="./qr-studio/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <img class="card-media" src="./tools/qr-studio/cover.webp" width="1280" height="720" alt="" loading="lazy">
           <span class="card-badge">二维码工坊</span>
           <button type="button" class="save" aria-label="收藏星码工坊" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
-            <h3><a class="card-link" href="./qr-studio/">星码工坊</a></h3>
+            <h3><a class="card-link" href="./tools/qr-studio/">星码工坊</a></h3>
             <p class="card-stat" id="stat-qr-studio">Wi-Fi/名片 · 艺术点阵 · SVG/扫码</p>
           </header>
           <p class="card-desc">纯本地 ISO-18004 二维码生成与识别，永不过期无广告，支持 Wi-Fi 连网卡与矢量导出。</p>
@@ -440,11 +440,11 @@
         </article>
 
         <article class="card" data-type="tools" data-id="textforge" id="text-forge">
-          <img class="card-media" src="./text-forge/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <img class="card-media" src="./tools/text-forge/cover.webp" width="1280" height="720" alt="" loading="lazy">
           <span class="card-badge">文本效率</span>
           <button type="button" class="save" aria-label="收藏全能文本台" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
-            <h3><a class="card-link" href="./text-forge/">全能文本台</a></h3>
+            <h3><a class="card-link" href="./tools/text-forge/">全能文本台</a></h3>
             <p class="card-stat">差异对比 · 排版清洗 · JSON/CSV</p>
           </header>
           <p class="card-desc">文档差异 Diff、字数统计与盘古之白清洗、JSON/CSV 互转表格、Base64/时间戳与 SHA-256。</p>
@@ -457,11 +457,11 @@
         </article>
 
         <article class="card" data-type="tools" data-id="passvault" id="pass-vault">
-          <img class="card-media" src="./pass-vault/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <img class="card-media" src="./tools/pass-vault/cover.webp" width="1280" height="720" alt="" loading="lazy">
           <span class="card-badge">隐私加密</span>
           <button type="button" class="save" aria-label="收藏安全密箱" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
-            <h3><a class="card-link" href="./pass-vault/">安全密箱</a></h3>
+            <h3><a class="card-link" href="./tools/pass-vault/">安全密箱</a></h3>
             <p class="card-stat">真随机密码 · 隐私脱敏 · AES/2FA</p>
           </header>
           <p class="card-desc">离线生成强密码与易记口令、一键脱敏手机身份证、AES-256-GCM 文本加密与 TOTP 验证码。</p>
@@ -474,11 +474,11 @@
         </article>
 
         <article class="card" data-type="tools" data-id="unitcalc" id="unit-calc">
-          <img class="card-media" src="./unit-calc/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <img class="card-media" src="./tools/unit-calc/cover.webp" width="1280" height="720" alt="" loading="lazy">
           <span class="card-badge">计算换算</span>
           <button type="button" class="save" aria-label="收藏全能换算器" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
-            <h3><a class="card-link" href="./unit-calc/">全能换算器</a></h3>
+            <h3><a class="card-link" href="./tools/unit-calc/">全能换算器</a></h3>
             <p class="card-stat">历史纸带 · 10 类换算 · 房贷日期</p>
           </header>
           <p class="card-desc">科学计算器与可点历史纸带、10 大类单位同步对比、等额本息/本金房贷与工作日推算。</p>
@@ -495,7 +495,7 @@
     <p class="empty" hidden>点击作品右上角的爱心即可收藏。 <a href="#all">浏览全部作品</a></p>
 
     <footer>
-      <span>© 2026 jacen789 · 16 游戏 + 8 工具纯静态零构建作品库</span>
+      <span>© 2026 jacen789 · 游戏与工具作品库</span>
       <button type="button" class="ghost-btn" id="backup-open">备份与恢复战绩</button>
       <label class="wake-option"><input id="wake-play" type="checkbox" checked> 实时游戏对局中保持屏幕常亮 <small role="status"></small></label>
     </footer>
@@ -632,56 +632,56 @@
     <form method="dialog"><h2 id="pdfforge-help">快印 PDF · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
     <p>100% 浏览器本地运行的隐私 PDF 合成工坊，身份证、合同与票据照片绝不上传云端。纯前端二进制写入标准 ISO PDF 1.4 文件。</p>
     <p>支持单页 A4、证件正反合一 A4、四图 2×2 拼页与原图无边距 4 种版式，一键叠加全屏防盗斜铺水印、黑白文档扫描增强、页码印章与页面拖拽排序。</p>
-    <div class="actions"><a class="primary" href="./pdf-forge/">打开快印</a></div>
+    <div class="actions"><a class="primary" href="./tools/pdf-forge/">打开快印</a></div>
   </dialog>
 
   <dialog id="textforge-info" closedby="any" aria-labelledby="textforge-help">
     <form method="dialog"><h2 id="textforge-help">全能文本台 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
     <p>高频办公与开发合一的离线文本工作台：支持行级/词级文本差异对比（Diff）、双语字数统计与一键排版清洗（去空行、去重、排序、全半角、中英文盘古之白空格、链接/邮箱提取）。</p>
     <p>内置 JSON 格式化校验与 RFC 4180 JSON↔CSV 表格互转（带 Excel UTF-8 BOM 导出）、UTF-8 Base64 / URL 编解码、Unix 时间戳换算与 SHA-256 哈希校验。</p>
-    <div class="actions"><a class="primary" href="./text-forge/">打开文本台</a></div>
+    <div class="actions"><a class="primary" href="./tools/text-forge/">打开文本台</a></div>
   </dialog>
 
   <dialog id="unitcalc-info" closedby="any" aria-labelledby="unitcalc-help">
     <form method="dialog"><h2 id="unitcalc-help">全能换算器 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
     <p>日常高频计算四合一：安全表达式科学计算器配可点击历史纸带；10 大类单位（长度、重量、面积含亩/㎡、体积、温度、速度、存储、时间、压强、功率）输入一个数全部单位同步出结果。</p>
     <p>内置房贷等额本息 vs 等额本金月供与省息对比明细表、定投复利与折扣分摊计算，以及两日期工作日统计、加减推算与全球六城实时时钟。</p>
-    <div class="actions"><a class="primary" href="./unit-calc/">打开计算器</a></div>
+    <div class="actions"><a class="primary" href="./tools/unit-calc/">打开计算器</a></div>
   </dialog>
 
   <dialog id="passvault-info" closedby="any" aria-labelledby="passvault-help">
     <form method="dialog"><h2 id="passvault-help">安全密箱 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
     <p>零联网的日常隐私安全工具箱：基于真随机密码学源生成高强度密码与易记英文词组口令，并实时评估熵值与抗暴力破解时长。</p>
     <p>支持一键脱敏文本中的手机号、身份证号、银行卡、邮箱与 IP，提供 PBKDF2 + AES-256-GCM 本地密文信封加解密以及纯前端 RFC 6238 离线 TOTP 双重验证码。</p>
-    <div class="actions"><a class="primary" href="./pass-vault/">打开密箱</a></div>
+    <div class="actions"><a class="primary" href="./tools/pass-vault/">打开密箱</a></div>
   </dialog>
 
   <dialog id="qrstudio-info" closedby="any" aria-labelledby="qrstudio-help">
     <form method="dialog"><h2 id="qrstudio-help">星码工坊 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
     <p>纯前端手写 ISO-18004 里德-所罗门纠错编码，所有二维码本地生成、永不过期、绝不插入广告短链。支持网址、Wi-Fi 一键连网、电子名片 vCard、文本与邮件五种模板。</p>
     <p>提供四种点阵与三种码眼造型、居中徽标、底部桌面卡片标题、实时可扫对比度监测、1024px PNG / 矢量 SVG / 打印导出，以及本地图片与摄像头扫码识别。</p>
-    <div class="actions"><a class="primary" href="./qr-studio/">打开工坊</a></div>
+    <div class="actions"><a class="primary" href="./tools/qr-studio/">打开工坊</a></div>
   </dialog>
 
   <dialog id="pixellab-info" closedby="any" aria-labelledby="pixellab-help">
     <form method="dialog"><h2 id="pixellab-help">光影工坊 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
     <p>100% 浏览器本地运行的隐私图片压缩与打包工坊。支持批量拖入、粘贴或一键载入内置样片，多图导出自动零依赖打包为单个标准 ZIP 文件。</p>
     <p>内置可拖动黄铜分割线与 200% 光学放大镜对比、纯前端 JPEG EXIF / GPS 隐私检测与自动剥离、社交尺寸裁切、画廊边框及自定义角标水印。</p>
-    <div class="actions"><a class="primary" href="./pixel-lab/">打开工坊</a></div>
+    <div class="actions"><a class="primary" href="./tools/pixel-lab/">打开工坊</a></div>
   </dialog>
 
   <dialog id="camera-info" closedby="any" aria-labelledby="camera-help">
     <form method="dialog"><h2 id="camera-help">实景相机 · 拍摄指南</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
     <p>开启镜头默认非镜像取景，也可直接导入、拖入、粘贴本地照片或试调内置样片。暗房新增阴影/高光分离色调、胶片红晕、色卡相纸框，并支持将当前配方一键导出为标准 .cube 3D LUT。</p>
     <p>快捷键：M 镜像、G 构图线、L 胶片、R 比例、H 直方图、Z 斑马线、P 峰值对焦、C 分屏对比、F 切换镜头、空格拍摄或导出。</p>
-    <div class="actions"><a class="primary" href="./camera-pwa/">打开暗房</a></div>
+    <div class="actions"><a class="primary" href="./tools/camera-pwa/">打开暗房</a></div>
   </dialog>
 
   <dialog id="chromalab-info" closedby="any" aria-labelledby="chromalab-help">
     <form method="dialog"><h2 id="chromalab-help">色域工坊 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
     <p>专为摄影师与视觉创作者打造的纯本地色彩科学实验室。拖入照片或载入内置样片即可通过 OKLab K-Means++ 提取 6 色胶片主色板，并一键输出 4 款典藏画廊色卡海报 PNG。</p>
     <p>内置纯前端四面体插值 3D LUT 引擎：可直接导入外部 .cube 文件分屏预览，也可精调参数并导出标准 33³ Adobe .cube 文件给 Lightroom / DaVinci Resolve 使用，同时提供 WCAG 对比度矩阵与色觉模拟。</p>
-    <div class="actions"><a class="primary" href="./chroma-lab/">打开工坊</a></div>
+    <div class="actions"><a class="primary" href="./tools/chroma-lab/">打开工坊</a></div>
   </dialog>
 
   <dialog id="game-update" closedby="any" aria-labelledby="update-title">
@@ -689,6 +689,6 @@
     <p role="status"></p>
     <form method="dialog" class="actions"><button>返回</button><a hidden>继续本地缓存版本</a></form>
   </dialog>
-  <script type="module" src="./js/portal.js?v=27"></script>
+  <script type="module" src="./portal/js/portal.js?v=28"></script>
 </body>
 </html>

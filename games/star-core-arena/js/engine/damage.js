@@ -13,69 +13,69 @@ import {
 import { clamp, normalizeAngle } from '../core/math.js';
 import { isSameTeam } from '../core/roster.js';
 import {
-  getSnakeTier,
-  isSnakeIntangible,
+  getMechTier,
+  isMechIntangible,
   queuePulseKnockback,
   resolveObstacleCollision,
   resolveStructureCollision,
 } from './unit.js';
 import {
-  bounceSnakeOnCrash,
-  growSnake,
+  bounceMechOnCrash,
+  growMech,
   refundCasterCd,
-  syncSnakeMaxHp,
+  syncMechMaxHp,
 } from './progression.js';
-import { handleSnakeDeath } from './death-respawn.js';
+import { handleMechDeath } from './death-respawn.js';
 
-export function consumeShieldDeflect(world, snake, hitWall = false, label = '🛡️ 护盾抵挡强袭冲击!', rotateOnHit = true) {
-  if (!snake) return;
-  const tier = getSnakeTier(snake);
+export function consumeShieldDeflect(world, mech, hitWall = false, label = '🛡️ 护盾抵挡强袭冲击!', rotateOnHit = true) {
+  if (!mech) return;
+  const tier = getMechTier(mech);
   const evo = tier.evoStage || 0;
-  const charges = Math.max(1, snake.shieldCharges || 1);
+  const charges = Math.max(1, mech.shieldCharges || 1);
   if (charges > 1) {
-    snake.shieldCharges = charges - 1;
-    snake.shieldTimer = Math.max(snake.shieldTimer || 0, 1.5);
+    mech.shieldCharges = charges - 1;
+    mech.shieldTimer = Math.max(mech.shieldTimer || 0, 1.5);
   } else {
-    snake.shieldCharges = 0;
-    snake.shieldTimer = 0;
+    mech.shieldCharges = 0;
+    mech.shieldTimer = 0;
   }
-  snake.spawnProtectTimer = Math.max(snake.spawnProtectTimer || 0, 0.45);
+  mech.spawnProtectTimer = Math.max(mech.spawnProtectTimer || 0, 0.45);
 
-  const margin = HEAD_R + (snake.kind === 'bot' ? 6 : 10);
-  snake.x = clamp(snake.x, margin, WORLD_W - margin);
-  snake.y = clamp(snake.y, margin, WORLD_H - margin);
+  const margin = HEAD_R + (mech.kind === 'bot' ? 6 : 10);
+  mech.x = clamp(mech.x, margin, WORLD_W - margin);
+  mech.y = clamp(mech.y, margin, WORLD_H - margin);
   if (rotateOnHit || hitWall) {
-    const curAngle = snake.angle || 0;
+    const curAngle = mech.angle || 0;
     const nextAngle = hitWall
-      ? Math.atan2(WORLD_H * 0.5 - snake.y, WORLD_W * 0.5 - snake.x)
+      ? Math.atan2(WORLD_H * 0.5 - mech.y, WORLD_W * 0.5 - mech.x)
       : normalizeAngle(curAngle + Math.PI * 0.78);
-    snake.angle = nextAngle;
-    snake.targetAngle = nextAngle;
-    if (snake.input) snake.input.angle = nextAngle;
-    snake.dirX = Math.cos(nextAngle);
-    snake.dirY = Math.sin(nextAngle);
+    mech.angle = nextAngle;
+    mech.targetAngle = nextAngle;
+    if (mech.input) mech.input.angle = nextAngle;
+    mech.dirX = Math.cos(nextAngle);
+    mech.dirY = Math.sin(nextAngle);
   }
 
   if (!world) return;
 
-  if (snake.id === world.localSnakeId) {
+  if (mech.id === world.localMechId) {
     world.pushSound('shieldBlock');
     world.pushVibrate([18, 18, 28]);
     world.pushShake(8, 0.25);
-    world.addPopup(snake.x, snake.y - 20, label, '#fbbf24', 1.25, 1.35);
+    world.addPopup(mech.x, mech.y - 20, label, '#fbbf24', 1.25, 1.35);
   }
-  if (snake.playerId >= 0) {
-    world.pushNetFx('shield', snake.playerId, snake.x, snake.y);
+  if (mech.playerId >= 0) {
+    world.pushNetFx('shield', mech.playerId, mech.x, mech.y);
   }
 
   const knockR = Math.round((SKILL_CONFIG.shieldKnockRadius || 180) * tier.scale);
   const knockR2 = knockR * knockR;
   if (typeof world.addShockwave === 'function') {
-    world.addShockwave(snake.x, snake.y, knockR, '#f59e0b', 'shield', { radius: 16, alpha: 0.96, decay: 1.9 });
+    world.addShockwave(mech.x, mech.y, knockR, '#f59e0b', 'shield', { radius: 16, alpha: 0.96, decay: 1.9 });
   } else {
     world.shockwaves.push({
-      x: snake.x,
-      y: snake.y,
+      x: mech.x,
+      y: mech.y,
       radius: 16,
       maxRadius: knockR,
       color: '#f59e0b',
@@ -83,18 +83,18 @@ export function consumeShieldDeflect(world, snake, hitWall = false, label = '�
       alpha: 0.96,
     });
   }
-  world.spawnBurst(snake.x, snake.y, '#fbbf24', 16, 1, { shape: 'spark', secondary: '#fef08a' });
+  world.spawnBurst(mech.x, mech.y, '#fbbf24', 16, 1, { shape: 'spark', secondary: '#fef08a' });
 
-  const selfTeam = snake.team ?? TEAM_RED;
-  for (const other of [...world.snakes]) {
-    if (!world.snakes.includes(other) || other === snake || isSameTeam(snake, other) || isSnakeIntangible(other)) continue;
-    queuePulseKnockback(other, snake, 88, knockR, snake.id);
-    const dx = other.x - snake.x;
-    const dy = other.y - snake.y;
+  const selfTeam = mech.team ?? TEAM_RED;
+  for (const other of [...world.mechs]) {
+    if (!world.mechs.includes(other) || other === mech || isSameTeam(mech, other) || isMechIntangible(other)) continue;
+    queuePulseKnockback(other, mech, 88, knockR, mech.id);
+    const dx = other.x - mech.x;
+    const dy = other.y - mech.y;
     if (dx * dx + dy * dy <= knockR2) {
-      const res = damageSnake(world, other, 24, snake.id, '被圣盾反震击杀', { color: '#f59e0b', mode: 'cut', ownerTeam: selfTeam });
+      const res = damageMech(world, other, 24, mech.id, '被圣盾反震击杀', { color: '#f59e0b', mode: 'cut', ownerTeam: selfTeam });
       if (world.state !== 'playing') return;
-      if (!res.killed && !res.blocked && evo >= 1 && world.snakes.includes(other) && (other.shieldTimer || 0) <= 0) {
+      if (!res.killed && !res.blocked && evo >= 1 && world.mechs.includes(other) && (other.shieldTimer || 0) <= 0) {
         other.voltStunTimer = Math.max(other.voltStunTimer || 0, 0.6);
       }
     }
@@ -103,9 +103,9 @@ export function consumeShieldDeflect(world, snake, hitWall = false, label = '�
   if (evo >= 1 && world.barrageArrows) {
     for (let ai = world.barrageArrows.length - 1; ai >= 0; ai--) {
       const ar = world.barrageArrows[ai];
-      const dx = ar.x - snake.x;
-      const dy = ar.y - snake.y;
-      if (ar.owner !== snake.id && (ar.ownerTeam ?? world.getOwnerTeam(ar.owner)) !== selfTeam && dx * dx + dy * dy <= knockR2) {
+      const dx = ar.x - mech.x;
+      const dy = ar.y - mech.y;
+      if (ar.owner !== mech.id && (ar.ownerTeam ?? world.getOwnerTeam(ar.owner)) !== selfTeam && dx * dx + dy * dy <= knockR2) {
         world.barrageArrows.splice(ai, 1);
       }
     }
@@ -113,31 +113,31 @@ export function consumeShieldDeflect(world, snake, hitWall = false, label = '�
   if (evo >= 3) {
     for (let zi = world.blazeZones.length - 1; zi >= 0; zi--) {
       const bz = world.blazeZones[zi];
-      const dx = bz.x - snake.x;
-      const dy = bz.y - snake.y;
-      if (bz.owner !== snake.id && (bz.ownerTeam ?? world.getOwnerTeam(bz.owner)) !== selfTeam && dx * dx + dy * dy <= knockR2) {
+      const dx = bz.x - mech.x;
+      const dy = bz.y - mech.y;
+      if (bz.owner !== mech.id && (bz.ownerTeam ?? world.getOwnerTeam(bz.owner)) !== selfTeam && dx * dx + dy * dy <= knockR2) {
         world.blazeZones.splice(zi, 1);
       }
     }
     for (let di = world.decoys.length - 1; di >= 0; di--) {
       const dc = world.decoys[di];
       if (!dc) continue;
-      const dx = dc.x - snake.x;
-      const dy = dc.y - snake.y;
-      if (dc.owner !== snake.id && (dc.team ?? world.getOwnerTeam(dc.owner)) !== selfTeam && dx * dx + dy * dy <= knockR2) {
+      const dx = dc.x - mech.x;
+      const dy = dc.y - mech.y;
+      if (dc.owner !== mech.id && (dc.team ?? world.getOwnerTeam(dc.owner)) !== selfTeam && dx * dx + dy * dy <= knockR2) {
         world.destroyDecoy(di, '#f59e0b');
       }
     }
   }
-  refundCasterCd(snake, evo >= 3 ? 2.0 : 1.0);
+  refundCasterCd(mech, evo >= 3 ? 2.0 : 1.0);
 }
 
-export function damageSnake(world, target, amount, attackerId = null, reason = '被击杀', opts = {}) {
+export function damageMech(world, target, amount, attackerId = null, reason = '被击杀', opts = {}) {
   if (!target || !(amount > 0)) return { killed: false, dmg: 0 };
-  if (world && Array.isArray(world.snakes) && world.snakes.length > 0 && !world.snakes.includes(target)) {
+  if (world && Array.isArray(world.mechs) && world.mechs.length > 0 && !world.mechs.includes(target)) {
     return { killed: false, dmg: 0 };
   }
-  if (!opts.ignoreIntangible && isSnakeIntangible(target)) {
+  if (!opts.ignoreIntangible && isMechIntangible(target)) {
     return { killed: false, dmg: 0 };
   }
   if (!opts.bypassShield && (target.shieldTimer || 0) > 0) {
@@ -145,9 +145,9 @@ export function damageSnake(world, target, amount, attackerId = null, reason = '
     consumeShieldDeflect(world, target, Boolean(opts.hitWall), opts.shieldLabel || '🛡️ 护盾抵挡伤害!', rotateOnHit);
     return { killed: false, blocked: true, dmg: 0 };
   }
-  syncSnakeMaxHp(target, false);
+  syncMechMaxHp(target, false);
 
-  const attacker = world && attackerId ? world.getSnakeById?.(attackerId) : null;
+  const attacker = world && attackerId ? world.getMechById?.(attackerId) : null;
   const modDmgMult = (!opts.ignoreCoreMod && attacker && !isSameTeam(attacker, target))
     ? (CORE_MODULES[attacker.coreMod]?.dmgMult || 1)
     : 1;
@@ -188,8 +188,8 @@ export function damageSnake(world, target, amount, attackerId = null, reason = '
   target.dmgRec[dmgBucket] = (target.dmgRec[dmgBucket] || 0) + dmg;
   target.dmgRec.lastAt = dmgSimNow;
 
-  const isLocalTarget = world && target.id === world.localSnakeId;
-  const isLocalAttacker = world && attackerId === world.localSnakeId;
+  const isLocalTarget = world && target.id === world.localMechId;
+  const isLocalAttacker = world && attackerId === world.localMechId;
   if (isLocalAttacker && !opts.starburst) world.recordPilotHit?.(attacker, target);
   if (world && attackerId) {
     const nowSim = world.simTime || 0;
@@ -264,52 +264,52 @@ export function damageSnake(world, target, amount, attackerId = null, reason = '
 
   if (target.hp > 0) {
     if (opts.bounceOnSurvive) {
-      bounceSnakeOnCrash(target, Boolean(opts.hitWall), opts.sourcePt || null);
+      bounceMechOnCrash(target, Boolean(opts.hitWall), opts.sourcePt || null);
     }
     return { killed: false, dmg };
   }
 
-  handleSnakeDeath(world, target, attackerId, reason, opts.mode || 'cut', opts);
+  handleMechDeath(world, target, attackerId, reason, opts.mode || 'cut', opts);
   return { killed: true, dmg };
 }
 
-export function resolveSnakeCollision(world, snake) {
-  if (!world || !snake || snake.dead || world.state !== 'playing') return;
+export function resolveMechCollision(world, mech) {
+  if (!world || !mech || mech.dead || world.state !== 'playing') return;
   const margin = HEAD_R + 6;
   const maxX = WORLD_W - margin;
   const maxY = WORLD_H - margin;
-  if (snake.x < margin || snake.x > maxX || snake.y < margin || snake.y > maxY) {
-    snake.x = clamp(snake.x, margin, maxX);
-    snake.y = clamp(snake.y, margin, maxY);
+  if (mech.x < margin || mech.x > maxX || mech.y < margin || mech.y > maxY) {
+    mech.x = clamp(mech.x, margin, maxX);
+    mech.y = clamp(mech.y, margin, maxY);
   }
 
-  if (isSnakeIntangible(snake)) return;
+  if (isMechIntangible(mech)) return;
 
   const minSep = HEAD_R * 2 - 2;
   const minSep2 = minSep * minSep;
-  for (let i = 0; i < world.snakes.length; i++) {
-    const other = world.snakes[i];
-    if (!other || other === snake || other.dead || isSnakeIntangible(other)) continue;
-    if ((snake.pulsePlayerSafe && snake.pulseSafeOwnerId === other.id) || (other.pulsePlayerSafe && other.pulseSafeOwnerId === snake.id)) {
+  for (let i = 0; i < world.mechs.length; i++) {
+    const other = world.mechs[i];
+    if (!other || other === mech || other.dead || isMechIntangible(other)) continue;
+    if ((mech.pulsePlayerSafe && mech.pulseSafeOwnerId === other.id) || (other.pulsePlayerSafe && other.pulseSafeOwnerId === mech.id)) {
       continue;
     }
-    const dx = snake.x - other.x;
-    const dy = snake.y - other.y;
+    const dx = mech.x - other.x;
+    const dy = mech.y - other.y;
     if (Math.abs(dx) >= minSep || Math.abs(dy) >= minSep) continue;
     const d2 = dx * dx + dy * dy;
     if (d2 >= minSep2) continue;
     const dist = Math.sqrt(d2);
-    const nx = dist > 1e-4 ? dx / dist : (snake.id < other.id ? -1 : 1);
+    const nx = dist > 1e-4 ? dx / dist : (mech.id < other.id ? -1 : 1);
     const ny = dist > 1e-4 ? dy / dist : 0;
     const push = (minSep - dist) * 0.45;
-    snake.x = clamp(snake.x + nx * push, margin, maxX);
-    snake.y = clamp(snake.y + ny * push, margin, maxY);
+    mech.x = clamp(mech.x + nx * push, margin, maxX);
+    mech.y = clamp(mech.y + ny * push, margin, maxY);
     other.x = clamp(other.x - nx * push, margin, maxX);
     other.y = clamp(other.y - ny * push, margin, maxY);
-    resolveObstacleCollision(snake);
+    resolveObstacleCollision(mech);
     resolveObstacleCollision(other);
     if (world.structures) {
-      resolveStructureCollision(snake, world.structures);
+      resolveStructureCollision(mech, world.structures);
       resolveStructureCollision(other, world.structures);
     }
   }
@@ -320,17 +320,17 @@ export function resolveSnakeCollision(world, snake) {
   const segHit2 = segHit * segHit;
   for (let di = world.decoys.length - 1; di >= 0; di--) {
     const dc = world.decoys[di];
-    if (!dc || dc.owner === snake.id || (dc.team ?? world.getOwnerTeam(dc.owner)) === snake.team) continue;
-    const hdx = snake.x - dc.x;
-    const hdy = snake.y - dc.y;
+    if (!dc || dc.owner === mech.id || (dc.team ?? world.getOwnerTeam(dc.owner)) === mech.team) continue;
+    const hdx = mech.x - dc.x;
+    const hdy = mech.y - dc.y;
     const hitDecoy = (Math.abs(hdx) <= headHit && Math.abs(hdy) <= headHit && hdx * hdx + hdy * hdy <= headHit2) ||
       dc.body.some((ds) => {
-        const sdx = snake.x - ds.x;
-        const sdy = snake.y - ds.y;
+        const sdx = mech.x - ds.x;
+        const sdy = mech.y - ds.y;
         return Math.abs(sdx) <= segHit && Math.abs(sdy) <= segHit && sdx * sdx + sdy * sdy <= segHit2;
       });
     if (hitDecoy) {
-      damageSnake(world, snake, 34, dc.owner, '触发敌方全息诡雷', {
+      damageMech(world, mech, 34, dc.owner, '触发敌方全息诡雷', {
         bounceOnSurvive: true,
         sourcePt: dc,
         mode: 'cut',
@@ -339,7 +339,7 @@ export function resolveSnakeCollision(world, snake) {
       if (world.state !== 'playing') return;
       const liveIdx = world.decoys.indexOf(dc);
       if (liveIdx >= 0) {
-        if (typeof world.destroyDecoy === 'function') world.destroyDecoy(liveIdx, '#38bdf8', snake.id);
+        if (typeof world.destroyDecoy === 'function') world.destroyDecoy(liveIdx, '#38bdf8', mech.id);
         else world.decoys.splice(liveIdx, 1);
       }
       return;
@@ -347,34 +347,34 @@ export function resolveSnakeCollision(world, snake) {
   }
 }
 
-export function checkGraze(world, snake, dt) {
-  if (!snake || snake.dead || !snake.grazeCooldowns) return;
-  for (const [otherId, cd] of snake.grazeCooldowns.entries()) {
+export function checkGraze(world, mech, dt) {
+  if (!mech || mech.dead || !mech.grazeCooldowns) return;
+  for (const [otherId, cd] of mech.grazeCooldowns.entries()) {
     const next = cd - dt;
-    if (next <= 0) snake.grazeCooldowns.delete(otherId);
-    else snake.grazeCooldowns.set(otherId, next);
+    if (next <= 0) mech.grazeCooldowns.delete(otherId);
+    else mech.grazeCooldowns.set(otherId, next);
   }
-  if (isSnakeIntangible(snake)) return;
+  if (isMechIntangible(mech)) return;
 
   const cdRefund = SKILL_CONFIG.grazeCdRefund || 0.45;
   const gR = HEAD_R + SEG_R + SKILL_CONFIG.grazeDist;
   const gR2 = gR * gR;
   const coreGrazeR = HEAD_R * 2 + SKILL_CONFIG.grazeDist + 10;
   const coreGrazeR2 = coreGrazeR * coreGrazeR;
-  for (const other of world.snakes) {
-    if (!other || other === snake || other.dead || isSameTeam(snake, other) || isSnakeIntangible(other)) continue;
-    if ((snake.grazeCooldowns.get(other.id) || 0) > 0) continue;
+  for (const other of world.mechs) {
+    if (!other || other === mech || other.dead || isSameTeam(mech, other) || isMechIntangible(other)) continue;
+    if ((mech.grazeCooldowns.get(other.id) || 0) > 0) continue;
     let close = false;
-    const hdx = snake.x - other.x;
-    const hdy = snake.y - other.y;
+    const hdx = mech.x - other.x;
+    const hdy = mech.y - other.y;
     if (Math.abs(hdx) <= coreGrazeR && Math.abs(hdy) <= coreGrazeR && hdx * hdx + hdy * hdy <= coreGrazeR2) {
       close = true;
     }
     if (!close && other.body) {
       for (let b = 0; b < other.body.length; b++) {
         const s = other.body[b];
-        const dx = snake.x - s.x;
-        const dy = snake.y - s.y;
+        const dx = mech.x - s.x;
+        const dy = mech.y - s.y;
         if (Math.abs(dx) <= gR && Math.abs(dy) <= gR && dx * dx + dy * dy <= gR2) {
           close = true;
           break;
@@ -382,16 +382,16 @@ export function checkGraze(world, snake, dt) {
       }
     }
     if (close) {
-      snake.grazeCooldowns.set(other.id, SKILL_CONFIG.grazeCd);
-      refundCasterCd(snake, cdRefund);
-      growSnake(world, snake, SKILL_CONFIG.grazeGrowth || 1, 1);
-      world.spawnBurst(snake.x, snake.y, 1, 5);
-      if (snake.id === world.localSnakeId) {
+      mech.grazeCooldowns.set(other.id, SKILL_CONFIG.grazeCd);
+      refundCasterCd(mech, cdRefund);
+      growMech(world, mech, SKILL_CONFIG.grazeGrowth || 1, 1);
+      world.spawnBurst(mech.x, mech.y, 1, 5);
+      if (mech.id === world.localMechId) {
         world.pushSound('graze');
-        world.addPopup(snake.x, snake.y - 20, `⚡ 闪避 +1星能 · -${cdRefund}s CD`, '#7dd3fc', 0.95, 0.78);
+        world.addPopup(mech.x, mech.y - 20, `⚡ 闪避 +1星能 · -${cdRefund}s CD`, '#7dd3fc', 0.95, 0.78);
       }
-      if (snake.playerId >= 0) {
-        world.pushNetFx('graze', snake.playerId, snake.x, snake.y);
+      if (mech.playerId >= 0) {
+        world.pushNetFx('graze', mech.playerId, mech.x, mech.y);
       }
       break;
     }

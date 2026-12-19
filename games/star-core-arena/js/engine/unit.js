@@ -11,16 +11,16 @@ import {
   SKILL_CONFIG,
   SKILL_TIMER_KEYS,
   SKILL_TYPES,
-  SNAKE_BASE_SPEED,
+  MECH_BASE_SPEED,
   TURN_RATE,
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
 import { clamp, closestPointOnSegment, normalizeAngle } from '../core/math.js';
 import { getLengthTier } from '../core/roster.js';
-import { isSnakeIntangible } from '../core/skill-targeting.js';
+import { isMechIntangible } from '../core/skill-targeting.js';
 
-export { isSnakeIntangible };
+export { isMechIntangible };
 
 export function clearGuidance(unit) {
   if (!unit) return;
@@ -128,7 +128,7 @@ export class TrailRing {
   }
 }
 
-export function resetSnakeTrail(headX, headY, angle, bodyLen) {
+export function resetMechTrail(headX, headY, angle, bodyLen) {
   const len = Math.max(0, bodyLen || 0);
   if (len === 0) {
     const trail = new TrailRing(64);
@@ -276,37 +276,37 @@ export function syncBodyToTrail(trail, body) {
   }
 }
 
-export function clearSnakeSkillTimers(snake) {
-  if (!snake) return;
+export function clearMechSkillTimers(mech) {
+  if (!mech) return;
   for (const key of SKILL_TIMER_KEYS) {
-    snake[key] = 0;
+    mech[key] = 0;
   }
-  snake.voltStunTimer = 0;
-  snake._ghostUltTimer = 0;
-  snake.spellbladeTimer = 0;
+  mech.voltStunTimer = 0;
+  mech._ghostUltTimer = 0;
+  mech.spellbladeTimer = 0;
 }
 
-export function getSnakeLength(snake) {
-  if (!snake) return 1;
-  if (Number.isFinite(snake.powerLen)) {
-    return Math.max(1, Math.max(snake.powerLen, (snake.body?.length || 0) + 1));
+export function getMechLength(mech) {
+  if (!mech) return 1;
+  if (Number.isFinite(mech.powerLen)) {
+    return Math.max(1, Math.max(mech.powerLen, (mech.body?.length || 0) + 1));
   }
-  return (snake.body?.length || 0) + 1;
+  return (mech.body?.length || 0) + 1;
 }
 
-export function getSnakeTier(snake) {
-  return getLengthTier(getSnakeLength(snake));
+export function getMechTier(mech) {
+  return getLengthTier(getMechLength(mech));
 }
 
-export function getHeroSkillUltCooldown(snake) {
-  const skillId = snake?.ownSkill || 'frost';
+export function getHeroSkillUltCooldown(mech) {
+  const skillId = mech?.ownSkill || 'frost';
   const baseCd = SKILL_TYPES[skillId]?.cd || ENEMY_ABILITY_TIMING.cooldown;
-  const tier = getSnakeTier(snake);
+  const tier = getMechTier(mech);
   const reduction = skillId === 'frenzy' ? (tier.frenzyCdReduction || 0) : 0;
   return Math.max(4, baseCd - reduction);
 }
 
-export function createSnake({
+export function createMech({
   id,
   kind = 'bot',
   playerId = -1,
@@ -337,7 +337,7 @@ export function createSnake({
   const initQCd = isBot ? (2.2 + (normHeroIdx % 4) * 0.6) : 0;
   const initECd = isBot ? (3.6 + (normHeroIdx % 4) * 0.7) : 0;
 
-  const snake = {
+  const mech = {
     id,
     kind, // 'local' | 'remote' | 'bot'
     playerId: isBot ? -1 : playerId,
@@ -425,7 +425,7 @@ export function createSnake({
     grazeCooldowns: new Map(),
 
     moveThrottle: isBot ? 1 : 0,
-    lastSpeed: isBot ? SNAKE_BASE_SPEED : 0,
+    lastSpeed: isBot ? MECH_BASE_SPEED : 0,
     aiAuto: false,
 
     kills,
@@ -451,13 +451,13 @@ export function createSnake({
     },
   };
 
-  clearSnakeSkillTimers(snake);
-  return snake;
+  clearMechSkillTimers(mech);
+  return mech;
 }
 
-export function resolveObstacleCollision(snake, obstacles = ARENA_OBSTACLES, { force = false } = {}) {
-  if (!snake || !Array.isArray(obstacles) || obstacles.length === 0) return false;
-  if (!force && ((snake.ghostTimer || 0) > 0 || (snake.dashTimer > 0 && snake.dashWallPass))) {
+export function resolveObstacleCollision(mech, obstacles = ARENA_OBSTACLES, { force = false } = {}) {
+  if (!mech || !Array.isArray(obstacles) || obstacles.length === 0) return false;
+  if (!force && ((mech.ghostTimer || 0) > 0 || (mech.dashTimer > 0 && mech.dashWallPass))) {
     return false;
   }
   let adjusted = false;
@@ -474,9 +474,9 @@ export function resolveObstacleCollision(snake, obstacles = ARENA_OBSTACLES, { f
       const x2 = Number.isFinite(obs.x2) ? obs.x2 : x1;
       const y2 = Number.isFinite(obs.y2) ? obs.y2 : y1;
       const minD = (obs.r || 28) + HEAD_R;
-      const pt = closestPointOnSegment(snake.x, snake.y, x1, y1, x2, y2);
-      const dx = snake.x - pt.x;
-      const dy = snake.y - pt.y;
+      const pt = closestPointOnSegment(mech.x, mech.y, x1, y1, x2, y2);
+      const dx = mech.x - pt.x;
+      const dy = mech.y - pt.y;
       const d2 = dx * dx + dy * dy;
       if (d2 < minD * minD) {
         const dist = Math.sqrt(d2);
@@ -494,8 +494,8 @@ export function resolveObstacleCollision(snake, obstacles = ARENA_OBSTACLES, { f
             ny = sx / sl;
           }
         }
-        snake.x = clamp(pt.x + nx * minD, minB, maxX);
-        snake.y = clamp(pt.y + ny * minD, minB, maxY);
+        mech.x = clamp(pt.x + nx * minD, minB, maxX);
+        mech.y = clamp(pt.y + ny * minD, minB, maxY);
         adjusted = true;
         passAdjusted = true;
       }
@@ -505,9 +505,9 @@ export function resolveObstacleCollision(snake, obstacles = ARENA_OBSTACLES, { f
   return adjusted;
 }
 
-export function resolveStructureCollision(snake, structures = null, { force = false } = {}) {
-  if (!snake || !Array.isArray(structures) || structures.length === 0) return false;
-  if (!force && ((snake.ghostTimer || 0) > 0 || (snake.dashTimer > 0 && snake.dashWallPass))) {
+export function resolveStructureCollision(mech, structures = null, { force = false } = {}) {
+  if (!mech || !Array.isArray(structures) || structures.length === 0) return false;
+  if (!force && ((mech.ghostTimer || 0) > 0 || (mech.dashTimer > 0 && mech.dashWallPass))) {
     return false;
   }
   let adjusted = false;
@@ -518,80 +518,80 @@ export function resolveStructureCollision(snake, structures = null, { force = fa
     const s = structures[i];
     if (!s || s.destroyed) continue;
     const minD = (s.r || 36) + HEAD_R;
-    const dx = snake.x - s.x;
-    const dy = snake.y - s.y;
+    const dx = mech.x - s.x;
+    const dy = mech.y - s.y;
     const d2 = dx * dx + dy * dy;
     if (d2 < minD * minD) {
       const dist = Math.sqrt(d2);
       const nx = dist > 1e-4 ? dx / dist : 1;
       const ny = dist > 1e-4 ? dy / dist : 0;
-      snake.x = clamp(s.x + nx * minD, minB, maxX);
-      snake.y = clamp(s.y + ny * minD, minB, maxY);
+      mech.x = clamp(s.x + nx * minD, minB, maxX);
+      mech.y = clamp(s.y + ny * minD, minB, maxY);
       adjusted = true;
     }
   }
   return adjusted;
 }
 
-export function triggerUnitDash(world, snake, angle, dist, duration = 0.18, opts = {}) {
-  if (!snake || !Number.isFinite(dist) || dist <= 0) return false;
+export function triggerUnitDash(world, mech, angle, dist, duration = 0.18, opts = {}) {
+  if (!mech || !Number.isFinite(dist) || dist <= 0) return false;
   const dur = Math.max(0.08, duration || 0.18);
-  const a = Number.isFinite(angle) ? angle : (snake.angle || 0);
-  snake.angle = a;
-  snake.targetAngle = a;
-  snake.dirX = Math.cos(a);
-  snake.dirY = Math.sin(a);
-  snake.dashVx = (Math.cos(a) * dist) / dur;
-  snake.dashVy = (Math.sin(a) * dist) / dur;
-  snake.dashTimer = dur;
-  snake.dashMaxTimer = dur;
-  snake.dashWallPass = Boolean(opts?.wallPass);
+  const a = Number.isFinite(angle) ? angle : (mech.angle || 0);
+  mech.angle = a;
+  mech.targetAngle = a;
+  mech.dirX = Math.cos(a);
+  mech.dirY = Math.sin(a);
+  mech.dashVx = (Math.cos(a) * dist) / dur;
+  mech.dashVy = (Math.sin(a) * dist) / dur;
+  mech.dashTimer = dur;
+  mech.dashMaxTimer = dur;
+  mech.dashWallPass = Boolean(opts?.wallPass);
   if (world?.addAfterimage) {
-    world.addAfterimage(snake, 0.24);
+    world.addAfterimage(mech, 0.24);
   }
   return true;
 }
 
-export function stepUnitDash(world, snake, dt) {
-  if (!snake || (snake.dashTimer || 0) <= 0 || !(dt > 0)) return false;
-  const prevStep = Math.floor(snake.dashTimer * 35);
-  const step = Math.min(dt, snake.dashTimer);
+export function stepUnitDash(world, mech, dt) {
+  if (!mech || (mech.dashTimer || 0) <= 0 || !(dt > 0)) return false;
+  const prevStep = Math.floor(mech.dashTimer * 35);
+  const step = Math.min(dt, mech.dashTimer);
   const minB = HEAD_R + 6;
-  snake.x = clamp(snake.x + (snake.dashVx || 0) * step, minB, WORLD_W - minB);
-  snake.y = clamp(snake.y + (snake.dashVy || 0) * step, minB, WORLD_H - minB);
-  if (!snake.dashWallPass) {
-    resolveObstacleCollision(snake);
-    if (world?.structures) resolveStructureCollision(snake, world.structures);
+  mech.x = clamp(mech.x + (mech.dashVx || 0) * step, minB, WORLD_W - minB);
+  mech.y = clamp(mech.y + (mech.dashVy || 0) * step, minB, WORLD_H - minB);
+  if (!mech.dashWallPass) {
+    resolveObstacleCollision(mech);
+    if (world?.structures) resolveStructureCollision(mech, world.structures);
   }
-  snake.dashTimer = Math.max(0, snake.dashTimer - dt);
-  if (world?.addAfterimage && Math.floor(snake.dashTimer * 35) !== prevStep) {
-    world.addAfterimage(snake, 0.22);
+  mech.dashTimer = Math.max(0, mech.dashTimer - dt);
+  if (world?.addAfterimage && Math.floor(mech.dashTimer * 35) !== prevStep) {
+    world.addAfterimage(mech, 0.22);
   }
-  if (snake.dashTimer === 0) {
-    snake.dashVx = 0;
-    snake.dashVy = 0;
-    if (snake.dashWallPass) {
-      resolveObstacleCollision(snake, ARENA_OBSTACLES, { force: true });
-      if (world?.structures) resolveStructureCollision(snake, world.structures, { force: true });
-      snake.dashWallPass = false;
+  if (mech.dashTimer === 0) {
+    mech.dashVx = 0;
+    mech.dashVy = 0;
+    if (mech.dashWallPass) {
+      resolveObstacleCollision(mech, ARENA_OBSTACLES, { force: true });
+      if (world?.structures) resolveStructureCollision(mech, world.structures, { force: true });
+      mech.dashWallPass = false;
     }
   }
   return true;
 }
 
-export function computeSnakeSpeed(snake, baseSpeed, frostFx = { frosted: false, slowMult: 1 }) {
-  const tier = getSnakeTier(snake);
-  const isGhost = (snake.ghostTimer || 0) > 0;
-  const ringMult = (snake.ringBoostTimer || 0) > 0 ? SKILL_CONFIG.ringMult : 1;
+export function computeMechSpeed(mech, baseSpeed, frostFx = { frosted: false, slowMult: 1 }) {
+  const tier = getMechTier(mech);
+  const isGhost = (mech.ghostTimer || 0) > 0;
+  const ringMult = (mech.ringBoostTimer || 0) > 0 ? SKILL_CONFIG.ringMult : 1;
   const ghostMult = isGhost ? (tier.ghostSpeedMult || SKILL_CONFIG.ghostSpeedMult) : 1;
-  const frenzyMult = (snake.frenzyTimer || 0) > 0 ? tier.frenzyMult : 1;
-  const hasteMult = (snake.hasteTimer || 0) > 0 ? (SKILL_CONFIG.hasteSpeedMult || 1.25) : 1;
-  const tyrantMult = (snake.tyrantBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG?.tyrantSpeedMult || 1.12) : 1;
-  const modMult = CORE_MODULES[snake.coreMod]?.speedMult || 1;
+  const frenzyMult = (mech.frenzyTimer || 0) > 0 ? tier.frenzyMult : 1;
+  const hasteMult = (mech.hasteTimer || 0) > 0 ? (SKILL_CONFIG.hasteSpeedMult || 1.25) : 1;
+  const tyrantMult = (mech.tyrantBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG?.tyrantSpeedMult || 1.12) : 1;
+  const modMult = CORE_MODULES[mech.coreMod]?.speedMult || 1;
   let envMult =
-    (snake.pulsePushTime || 0) > 0
+    (mech.pulsePushTime || 0) > 0
       ? 0.45
-      : !isGhost && (snake.voltStunTimer || 0) > 0
+      : !isGhost && (mech.voltStunTimer || 0) > 0
         ? 0.55
         : 1.0;
   if (frostFx?.frosted) {
@@ -600,35 +600,35 @@ export function computeSnakeSpeed(snake, baseSpeed, frostFx = { frosted: false, 
   return baseSpeed * modMult * ringMult * ghostMult * frenzyMult * hasteMult * tyrantMult * envMult;
 }
 
-export function computeTurnRate(snake, baseSpeed, speed, frostFx = { frosted: false }) {
-  const tier = getSnakeTier(snake);
-  const isBot = snake.kind === 'bot';
-  const frenzyTurn = (snake.frenzyTimer || 0) > 0 ? (tier.frenzyTurnMult || SKILL_CONFIG.frenzyTurnMult) : 1;
+export function computeTurnRate(mech, baseSpeed, speed, frostFx = { frosted: false }) {
+  const tier = getMechTier(mech);
+  const isBot = mech.kind === 'bot';
+  const frenzyTurn = (mech.frenzyTimer || 0) > 0 ? (tier.frenzyTurnMult || SKILL_CONFIG.frenzyTurnMult) : 1;
   const frostTurn = frostFx?.frosted ? (isBot ? SKILL_CONFIG.frostAiTurn : SKILL_CONFIG.frostHumanTurn) : 1;
   if (isBot) {
-    const pushSlow = (snake.pulsePushTime || 0) > 0 ? 0.4 : 1;
+    const pushSlow = (mech.pulsePushTime || 0) > 0 ? 0.4 : 1;
     return TURN_RATE * pushSlow * frenzyTurn * frostTurn;
   }
   const speedGain = baseSpeed > 0 ? speed / baseSpeed : 1;
   return TURN_RATE * CONTROL_TUNING.playerTurnGain * speedGain * frenzyTurn * frostTurn;
 }
 
-export function stepSnakeTurnAndMove(snake, dt, baseSpeed, frostFx, desiredAngle, moveThrottle = 1, structures = null) {
+export function stepMechTurnAndMove(mech, dt, baseSpeed, frostFx, desiredAngle, moveThrottle = 1, structures = null) {
   const throttle = Number.isFinite(moveThrottle) ? clamp(moveThrottle, 0, 1) : 1;
-  const maxSpeed = computeSnakeSpeed(snake, baseSpeed, frostFx);
-  const isCompactHuman = snake.kind !== 'bot' && (!snake.body || snake.body.length === 0);
+  const maxSpeed = computeMechSpeed(mech, baseSpeed, frostFx);
+  const isCompactHuman = mech.kind !== 'bot' && (!mech.body || mech.body.length === 0);
   const turnRate =
-    computeTurnRate(snake, baseSpeed, maxSpeed, frostFx) *
+    computeTurnRate(mech, baseSpeed, maxSpeed, frostFx) *
     (isCompactHuman ? (CONTROL_TUNING.humanTurnBoost || 1.8) : 1);
-  const target = Number.isFinite(desiredAngle) ? desiredAngle : snake.angle;
-  const diff = normalizeAngle(target - snake.angle);
+  const target = Number.isFinite(desiredAngle) ? desiredAngle : mech.angle;
+  const diff = normalizeAngle(target - mech.angle);
   const maxTurn = turnRate * dt;
-  snake.angle = Math.abs(diff) <= maxTurn ? target : normalizeAngle(snake.angle + Math.sign(diff) * maxTurn);
+  mech.angle = Math.abs(diff) <= maxTurn ? target : normalizeAngle(mech.angle + Math.sign(diff) * maxTurn);
 
   if (throttle <= 0.001) {
-    snake.dirX = Math.cos(snake.angle);
-    snake.dirY = Math.sin(snake.angle);
-    snake.lastSpeed = 0;
+    mech.dirX = Math.cos(mech.angle);
+    mech.dirY = Math.sin(mech.angle);
+    mech.lastSpeed = 0;
     return 0;
   }
 
@@ -637,47 +637,47 @@ export function stepSnakeTurnAndMove(snake, dt, baseSpeed, frostFx, desiredAngle
   if (isCompactHuman) {
     const moveDirX = Math.cos(target);
     const moveDirY = Math.sin(target);
-    snake.dirX = moveDirX;
-    snake.dirY = moveDirY;
-    snake.x = clamp(snake.x + moveDirX * speed * dt, minB, WORLD_W - minB);
-    snake.y = clamp(snake.y + moveDirY * speed * dt, minB, WORLD_H - minB);
+    mech.dirX = moveDirX;
+    mech.dirY = moveDirY;
+    mech.x = clamp(mech.x + moveDirX * speed * dt, minB, WORLD_W - minB);
+    mech.y = clamp(mech.y + moveDirY * speed * dt, minB, WORLD_H - minB);
   } else {
-    snake.dirX = Math.cos(snake.angle);
-    snake.dirY = Math.sin(snake.angle);
-    snake.x = clamp(snake.x + snake.dirX * speed * dt, minB, WORLD_W - minB);
-    snake.y = clamp(snake.y + snake.dirY * speed * dt, minB, WORLD_H - minB);
+    mech.dirX = Math.cos(mech.angle);
+    mech.dirY = Math.sin(mech.angle);
+    mech.x = clamp(mech.x + mech.dirX * speed * dt, minB, WORLD_W - minB);
+    mech.y = clamp(mech.y + mech.dirY * speed * dt, minB, WORLD_H - minB);
   }
-  resolveObstacleCollision(snake);
-  if (structures) resolveStructureCollision(snake, structures);
+  resolveObstacleCollision(mech);
+  if (structures) resolveStructureCollision(mech, structures);
 
-  if (snake.body && snake.body.length > 0) {
-    if (!snake.trail || snake.trail.length === 0) {
-      if (!snake.trail) snake.trail = new TrailRing(256);
-      if (typeof snake.trail.pushHead === 'function') snake.trail.pushHead(snake.x, snake.y);
-      else snake.trail.unshift({ x: snake.x, y: snake.y });
+  if (mech.body && mech.body.length > 0) {
+    if (!mech.trail || mech.trail.length === 0) {
+      if (!mech.trail) mech.trail = new TrailRing(256);
+      if (typeof mech.trail.pushHead === 'function') mech.trail.pushHead(mech.x, mech.y);
+      else mech.trail.unshift({ x: mech.x, y: mech.y });
     } else {
-      const isRing = typeof snake.trail.getX === 'function';
-      const tx0 = isRing ? snake.trail.getX(0) : snake.trail[0].x;
-      const ty0 = isRing ? snake.trail.getY(0) : snake.trail[0].y;
-      const tdx = snake.x - tx0;
-      const tdy = snake.y - ty0;
+      const isRing = typeof mech.trail.getX === 'function';
+      const tx0 = isRing ? mech.trail.getX(0) : mech.trail[0].x;
+      const ty0 = isRing ? mech.trail.getY(0) : mech.trail[0].y;
+      const tdx = mech.x - tx0;
+      const tdy = mech.y - ty0;
       if (tdx * tdx + tdy * tdy >= 4.84) {
-        if (isRing) snake.trail.pushHead(snake.x, snake.y);
-        else snake.trail.unshift({ x: snake.x, y: snake.y });
+        if (isRing) mech.trail.pushHead(mech.x, mech.y);
+        else mech.trail.unshift({ x: mech.x, y: mech.y });
       }
     }
-    syncBodyToTrail(snake.trail, snake.body);
+    syncBodyToTrail(mech.trail, mech.body);
   }
-  snake.lastSpeed = speed;
+  mech.lastSpeed = speed;
   return speed;
 }
 
-export function queuePulseKnockback(snake, source, strength, radius, sourceId = null) {
-  let nearest = snake;
-  const hdx = snake.x - source.x;
-  const hdy = snake.y - source.y;
+export function queuePulseKnockback(mech, source, strength, radius, sourceId = null) {
+  let nearest = mech;
+  const hdx = mech.x - source.x;
+  const hdy = mech.y - source.y;
   let dist2 = hdx * hdx + hdy * hdy;
-  const body = snake.body;
+  const body = mech.body;
   if (body) {
     for (let i = 0; i < body.length; i++) {
       const point = body[i];
@@ -694,27 +694,27 @@ export function queuePulseKnockback(snake, source, strength, radius, sourceId = 
   const angle = dist2 > 0.01
     ? Math.atan2(nearest.y - source.y, nearest.x - source.x)
     : Math.atan2(hdy, hdx);
-  snake.pulsePushX = Math.cos(angle) * strength;
-  snake.pulsePushY = Math.sin(angle) * strength;
-  snake.pulsePushTime = 0.24;
-  snake.pulseContactGrace = 0.55;
-  snake.pulsePlayerSafe = true;
+  mech.pulsePushX = Math.cos(angle) * strength;
+  mech.pulsePushY = Math.sin(angle) * strength;
+  mech.pulsePushTime = 0.24;
+  mech.pulseContactGrace = 0.55;
+  mech.pulsePlayerSafe = true;
   if (sourceId !== null) {
-    snake.pulseSafeOwnerId = sourceId;
+    mech.pulseSafeOwnerId = sourceId;
   }
   return true;
 }
 
-export function advancePulseKnockback(snake, dt, targetOrSnakes = null, structures = null) {
-  if ((snake.pulsePushTime || 0) > 0) {
-    const fraction = Math.min(1, dt / snake.pulsePushTime);
-    const body = snake.body || [];
-    const trail = snake.trail;
+export function advancePulseKnockback(mech, dt, targetOrMechs = null, structures = null) {
+  if ((mech.pulsePushTime || 0) > 0) {
+    const fraction = Math.min(1, dt / mech.pulsePushTime);
+    const body = mech.body || [];
+    const trail = mech.trail;
     const isRing = Boolean(trail && typeof trail.getX === 'function');
-    let minX = snake.x;
-    let maxX = snake.x;
-    let minY = snake.y;
-    let maxY = snake.y;
+    let minX = mech.x;
+    let maxX = mech.x;
+    let minY = mech.y;
+    let maxY = mech.y;
     for (let i = 0; i < body.length; i++) {
       const p = body[i];
       if (p.x < minX) minX = p.x;
@@ -741,10 +741,10 @@ export function advancePulseKnockback(snake, dt, targetOrSnakes = null, structur
       }
     }
     const margin = HEAD_R + 8;
-    const dx = Math.max(Math.min(0, margin - minX), Math.min(Math.max(0, WORLD_W - margin - maxX), snake.pulsePushX * fraction));
-    const dy = Math.max(Math.min(0, margin - minY), Math.min(Math.max(0, WORLD_H - margin - maxY), snake.pulsePushY * fraction));
-    snake.x += dx;
-    snake.y += dy;
+    const dx = Math.max(Math.min(0, margin - minX), Math.min(Math.max(0, WORLD_W - margin - maxX), mech.pulsePushX * fraction));
+    const dy = Math.max(Math.min(0, margin - minY), Math.min(Math.max(0, WORLD_H - margin - maxY), mech.pulsePushY * fraction));
+    mech.x += dx;
+    mech.y += dy;
     for (let i = 0; i < body.length; i++) {
       body[i].x += dx;
       body[i].y += dy;
@@ -757,40 +757,40 @@ export function advancePulseKnockback(snake, dt, targetOrSnakes = null, structur
         trail[i].y += dy;
       }
     }
-    snake.pulsePushX *= 1 - fraction;
-    snake.pulsePushY *= 1 - fraction;
-    snake.pulsePushTime = Math.max(0, snake.pulsePushTime - dt);
+    mech.pulsePushX *= 1 - fraction;
+    mech.pulsePushY *= 1 - fraction;
+    mech.pulsePushTime = Math.max(0, mech.pulsePushTime - dt);
     if (dx !== 0 || dy !== 0) {
-      resolveObstacleCollision(snake);
-      if (structures) resolveStructureCollision(snake, structures);
+      resolveObstacleCollision(mech);
+      if (structures) resolveStructureCollision(mech, structures);
     }
   }
-  snake.pulseContactGrace = Math.max(0, (snake.pulseContactGrace || 0) - dt);
+  mech.pulseContactGrace = Math.max(0, (mech.pulseContactGrace || 0) - dt);
 
-  if (snake.pulsePlayerSafe && snake.pulseContactGrace === 0 && targetOrSnakes) {
+  if (mech.pulsePlayerSafe && mech.pulseContactGrace === 0 && targetOrMechs) {
     let clearPt = null;
-    if (Array.isArray(targetOrSnakes)) {
-      if (snake.pulseSafeOwnerId != null) {
-        for (let i = 0; i < targetOrSnakes.length; i++) {
-          if (targetOrSnakes[i].id === snake.pulseSafeOwnerId) {
-            clearPt = targetOrSnakes[i];
+    if (Array.isArray(targetOrMechs)) {
+      if (mech.pulseSafeOwnerId != null) {
+        for (let i = 0; i < targetOrMechs.length; i++) {
+          if (targetOrMechs[i].id === mech.pulseSafeOwnerId) {
+            clearPt = targetOrMechs[i];
             break;
           }
         }
       }
-    } else if (Number.isFinite(targetOrSnakes.x) && Number.isFinite(targetOrSnakes.y)) {
-      clearPt = targetOrSnakes;
+    } else if (Number.isFinite(targetOrMechs.x) && Number.isFinite(targetOrMechs.y)) {
+      clearPt = targetOrMechs;
     }
     let allClear = true;
     if (clearPt) {
       const safeDist = HEAD_R * 2 + 16;
       const safeDist2 = safeDist * safeDist;
-      const hdx = snake.x - clearPt.x;
-      const hdy = snake.y - clearPt.y;
+      const hdx = mech.x - clearPt.x;
+      const hdy = mech.y - clearPt.y;
       if (hdx * hdx + hdy * hdy <= safeDist2) {
         allClear = false;
       } else {
-        const body = snake.body;
+        const body = mech.body;
         if (body) {
           for (let i = 0; i < body.length; i++) {
             const p = body[i];
@@ -805,33 +805,33 @@ export function advancePulseKnockback(snake, dt, targetOrSnakes = null, structur
       }
     }
     if (allClear) {
-      snake.pulsePlayerSafe = false;
-      snake.pulseSafeOwnerId = null;
+      mech.pulsePlayerSafe = false;
+      mech.pulseSafeOwnerId = null;
     }
   }
 }
 
-export function stepBotUltWindup(snake, dt, cdRate = 1, allowStart = true) {
-  if (!snake || !SKILL_TYPES[snake.ownSkill]) return false;
-  if (!Array.isArray(snake.skillCooldowns)) {
-    snake.skillCooldowns = [0, 0, snake.abilityCooldown ?? 0];
+export function stepBotUltWindup(mech, dt, cdRate = 1, allowStart = true) {
+  if (!mech || !SKILL_TYPES[mech.ownSkill]) return false;
+  if (!Array.isArray(mech.skillCooldowns)) {
+    mech.skillCooldowns = [0, 0, mech.abilityCooldown ?? 0];
   }
-  if ((snake.abilityWindup || 0) > 0) {
-    snake.abilityWindup = Math.max(0, snake.abilityWindup - dt);
-    if (snake.abilityWindup === 0) {
-      const cd = getHeroSkillUltCooldown(snake);
-      snake.skillCooldowns[2] = cd;
-      snake.abilityCooldown = cd;
+  if ((mech.abilityWindup || 0) > 0) {
+    mech.abilityWindup = Math.max(0, mech.abilityWindup - dt);
+    if (mech.abilityWindup === 0) {
+      const cd = getHeroSkillUltCooldown(mech);
+      mech.skillCooldowns[2] = cd;
+      mech.abilityCooldown = cd;
       return true;
     }
     return false;
   }
-  const curCd = snake.skillCooldowns[2] ?? snake.abilityCooldown ?? 0;
+  const curCd = mech.skillCooldowns[2] ?? mech.abilityCooldown ?? 0;
   const nextCd = Math.max(0, curCd - dt * cdRate);
-  snake.skillCooldowns[2] = nextCd;
-  snake.abilityCooldown = nextCd;
-  if (allowStart && nextCd === 0 && !((snake[`${snake.ownSkill}Timer`] || 0) > 0)) {
-    snake.abilityWindup = ENEMY_ABILITY_TIMING.windup;
+  mech.skillCooldowns[2] = nextCd;
+  mech.abilityCooldown = nextCd;
+  if (allowStart && nextCd === 0 && !((mech[`${mech.ownSkill}Timer`] || 0) > 0)) {
+    mech.abilityWindup = ENEMY_ABILITY_TIMING.windup;
   }
   return false;
 }

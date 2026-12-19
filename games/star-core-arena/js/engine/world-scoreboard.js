@@ -1,28 +1,28 @@
 import {
   DEFAULT_HERO_IDX,
   HERO_ROSTER,
-  MAX_ARENA_SNAKES,
+  MAX_ARENA_MECHS,
   SKILL_TYPES,
   TEAM_BLUE,
   TEAM_RED,
 } from '../core/constants.js';
 import { computeMatchScore } from '../core/match-score.js';
-import { getSnakeLength, getSnakeTier } from './unit.js';
+import { getMechLength, getMechTier } from './unit.js';
 
 export function buildLeaderboardEntries(world) {
-  const local = world.getLocalSnake();
+  const local = world.getLocalMech();
   const myTeam = Number.isInteger(local?.team) ? local.team : (world.preferredTeam ?? TEAM_BLUE);
   const seen = new Set();
   const entries = [];
 
-  for (const sn of world.snakes) {
+  for (const sn of world.mechs) {
     const hIdx = sn.heroIdx;
     const hero = HERO_ROSTER[hIdx] || HERO_ROSTER[DEFAULT_HERO_IDX];
     const key = sn.kind !== 'bot' ? `human:${sn.playerId}` : `bot:${sn.team}:${hIdx}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const len = Math.max(getSnakeLength(sn), sn.netLen || 0);
-    const tier = getSnakeTier({ body: { length: len - 1 } });
+    const len = Math.max(getMechLength(sn), sn.netLen || 0);
+    const tier = getMechTier({ body: { length: len - 1 } });
     const st = world.getHeroStat(sn.team, hIdx) || { kills: 0, deaths: 0, assists: 0, damageDealt: 0, healingDone: 0 };
     const dst = sn.playerId >= 0 ? world.duelStats?.[sn.playerId] : null;
     const item = {
@@ -34,7 +34,7 @@ export function buildLeaderboardEntries(world) {
       color: hero.main,
       team: sn.team,
       isAlly: sn.team === myTeam,
-      isSelf: sn.id === world.localSnakeId,
+      isSelf: sn.id === world.localMechId,
       isHuman: sn.kind !== 'bot',
       kills: sn.kind !== 'bot' ? (sn.kills || 0) : Math.max(sn.kills || 0, st.kills || 0),
       deaths: sn.kind !== 'bot' ? (sn.deaths || 0) : Math.max(sn.deaths || 0, st.deaths || 0),
@@ -61,7 +61,7 @@ export function buildLeaderboardEntries(world) {
     const hero = HERO_ROSTER[hIdx] || HERO_ROSTER[DEFAULT_HERO_IDX];
     const st = world.getHeroStat(p.team, hIdx) || { kills: 0, deaths: 0, assists: 0, damageDealt: 0, healingDone: 0 };
     const pLen = p.retainLen || 5;
-    const tier = getSnakeTier({ body: { length: pLen - 1 } });
+    const tier = getMechTier({ body: { length: pLen - 1 } });
     const item = {
       heroIdx: hIdx,
       name: hero.name,
@@ -93,7 +93,7 @@ export function buildLeaderboardEntries(world) {
     const hIdx = spec.heroIdx;
     const pTeam = spec.team;
     const key = `bot:${pTeam}:${hIdx}`;
-    if (seen.has(key) || entries.length >= MAX_ARENA_SNAKES) continue;
+    if (seen.has(key) || entries.length >= MAX_ARENA_MECHS) continue;
     seen.add(key);
     const hero = HERO_ROSTER[hIdx] || HERO_ROSTER[DEFAULT_HERO_IDX];
     const st = world.getHeroStat(pTeam, hIdx) || { kills: 0, deaths: 0, assists: 0, damageDealt: 0, healingDone: 0 };

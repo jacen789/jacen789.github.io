@@ -1,3 +1,4 @@
+import { setupLightDismissFallback } from '../../../shared/dialog.js';
 // UI controller, stylized SVG artwork renderer, input bindings, and local career persistence
 // for 《穹塔尖兵 · SPIRE CORE》. Zero innerHTML, zero banned purple hexes, Node-safe imports.
 
@@ -240,22 +241,6 @@ function buildCardArtSvg(spec) {
   return svg;
 }
 
-function setupLightDismissFallback(dialog) {
-  if (!dialog) return;
-  if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
-    dialog.addEventListener('click', (event) => {
-      if (event.target !== dialog) return;
-      const rect = dialog.getBoundingClientRect();
-      const inside =
-        rect.top <= event.clientY &&
-        event.clientY <= rect.top + rect.height &&
-        rect.left <= event.clientX &&
-        event.clientX <= rect.left + rect.width;
-      if (inside) return;
-      dialog.close();
-    });
-  }
-}
 
 function formatTypeLabel(type) {
   if (type === 'attack') return '攻击';

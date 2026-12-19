@@ -46,9 +46,9 @@
 
 ## 实现与验证
 
-- [启动入口](js/main.js)与[应用逻辑](js/app.js)负责初始化和对局流程。
+- [启动入口](js/app.js)与[应用逻辑](js/arena-controller.js)负责初始化和对局流程。
 - [模拟引擎](js/engine/)与[联机模块](js/net/)负责对战和同步。
-- [生涯存储](js/platform/career.js)负责本地记录。[作品库战绩模块](../../js/portal-records.js)负责统一备份。
+- [生涯存储](js/platform/career.js)负责本地记录。[作品库战绩模块](../../portal/js/portal-records.js)负责统一备份。
 - [离线缓存](sw.js)维护资源清单与缓存版本，包含[公共常亮模块](../../shared/screen-awake.js)。
 
 从仓库根目录启动[本地服务](../../README.md#本地运行)，按[验证说明](../../README.md#验证)和[验收表](../../docs/quality-checklist.md)检查单人、联机、离线重载和战绩恢复。

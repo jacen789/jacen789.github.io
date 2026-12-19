@@ -13,18 +13,18 @@ import { isSameTeam } from '../core/roster.js';
 import {
   applyMagneticAimAssist,
   findAutoAimAngle,
-  isSnakeIntangible,
+  isMechIntangible,
 } from '../core/skill-targeting.js';
 import {
-  getSnakeTier,
+  getMechTier,
   queuePulseKnockback,
   triggerUnitDash,
 } from './unit.js';
 import {
-  damageSnake,
+  damageMech,
   delayCasterCd,
-  growSnake,
-  healSnake,
+  growMech,
+  healMech,
   refundCasterCd,
   stripTail,
 } from './combat.js';
@@ -50,8 +50,8 @@ export function emitShockwave(world, x, y, maxRadius, color, style = 'ring', opt
   }
 }
 
-export function getFrostRadius(snake) {
-  return Math.round(SKILL_CONFIG.frostRadius * getSnakeTier(snake).scale);
+export function getFrostRadius(mech) {
+  return Math.round(SKILL_CONFIG.frostRadius * getMechTier(mech).scale);
 }
 
 const _frostFxFallback = { frosted: false, slowMult: 1, cdSlow: 0 };
@@ -61,15 +61,15 @@ export function getFrostEffect(world, target) {
   out.frosted = false;
   out.slowMult = 1;
   out.cdSlow = 0;
-  if (!target || (target.ghostTimer || 0) > 0 || !world?.snakes) {
+  if (!target || (target.ghostTimer || 0) > 0 || !world?.mechs) {
     return out;
   }
-  const snakes = world.snakes;
-  for (let i = 0; i < snakes.length; i++) {
-    const caster = snakes[i];
+  const mechs = world.mechs;
+  for (let i = 0; i < mechs.length; i++) {
+    const caster = mechs[i];
     if (!caster || caster === target || caster.dead || (caster.frostTimer || 0) <= 0) continue;
     if (isSameTeam(target, caster)) continue;
-    const cTier = getSnakeTier(caster);
+    const cTier = getMechTier(caster);
     const fR = Math.round(SKILL_CONFIG.frostRadius * cTier.scale);
     const dx = target.x - caster.x;
     const dy = target.y - caster.y;
@@ -86,12 +86,12 @@ export function getFrostEffect(world, target) {
 
 export function forEachAllyInRadius(world, cx, cy, team, radius, fn) {
   const r2 = radius * radius;
-  for (const snake of world.snakes) {
-    if (!snake || snake.dead || (snake.team ?? TEAM_RED) !== team) continue;
-    const dx = snake.x - cx;
-    const dy = snake.y - cy;
+  for (const mech of world.mechs) {
+    if (!mech || mech.dead || (mech.team ?? TEAM_RED) !== team) continue;
+    const dx = mech.x - cx;
+    const dy = mech.y - cy;
     if (dx * dx + dy * dy <= r2) {
-      fn(snake);
+      fn(mech);
     }
   }
 }
@@ -102,8 +102,8 @@ export function emitFrostNova(world, caster) {
   emitShockwave(world, caster.x, caster.y, fR, '#38bdf8', 'frost', { radius: 18, alpha: 0.94, decay: 1.8 });
   world.addGroundDecal?.(caster.x, caster.y, fR * 0.72, 'frost', '#38bdf8', 5.5);
   world.spawnBurst(caster.x, caster.y, '#7dd3fc', 16, 1, { shape: 'shard', secondary: '#e0f2fe' });
-  for (const target of world.snakes) {
-    if (!target || target === caster || isSameTeam(caster, target) || isSnakeIntangible(target)) continue;
+  for (const target of world.mechs) {
+    if (!target || target === caster || isSameTeam(caster, target) || isMechIntangible(target)) continue;
     if (Math.hypot(target.x - caster.x, target.y - caster.y) <= fR) {
       target.voltStunTimer = Math.max(target.voltStunTimer || 0, 0.8);
       delayCasterCd(target, 1.0);
@@ -114,7 +114,7 @@ export function emitFrostNova(world, caster) {
 export function emitPulseWave(world, caster) {
   if (!world || !caster) return;
   const casterTeam = caster.team ?? TEAM_RED;
-  const tier = getSnakeTier(caster);
+  const tier = getMechTier(caster);
   const evo = tier.evoStage || 0;
   const radius = Math.round(SKILL_CONFIG.pulseRadius * tier.scale);
   const strength = Math.round(SKILL_CONFIG.pulseStrength * (1 + (tier.scale - 1) * 0.6));
@@ -123,7 +123,7 @@ export function emitPulseWave(world, caster) {
   emitShockwave(world, caster.x, caster.y, radius, '#fb7185', 'pulse', { radius: 18, alpha: 0.94, decay: 2.0 });
   world.addGroundDecal?.(caster.x, caster.y, radius * 0.62, 'crack', '#e2a84b', 5.0);
   world.spawnBurst(caster.x, caster.y, '#fb7185', 14, 1, { shape: 'spark', secondary: '#fecdd3', speedMin: 110, speedSpan: 190 });
-  if (caster.id === world.localSnakeId) {
+  if (caster.id === world.localMechId) {
     world.pushSound('slay');
     world.pushShake(6, 0.2);
   }
@@ -132,13 +132,13 @@ export function emitPulseWave(world, caster) {
   }
 
   const pulseDmg = 18 + evo * 3;
-  for (const other of [...world.snakes]) {
-    if (!world.snakes.includes(other) || other === caster || isSameTeam(caster, other) || isSnakeIntangible(other)) continue;
+  for (const other of [...world.mechs]) {
+    if (!world.mechs.includes(other) || other === caster || isSameTeam(caster, other) || isMechIntangible(other)) continue;
     queuePulseKnockback(other, caster, strength, radius, caster.id);
     if (Math.hypot(other.x - caster.x, other.y - caster.y) <= radius) {
-      const res = damageSnake(world, other, pulseDmg, caster.id, '被震荡裂波击杀', { color: '#fb7185', mode: 'cut' });
+      const res = damageMech(world, other, pulseDmg, caster.id, '被震荡裂波击杀', { color: '#fb7185', mode: 'cut' });
       if (world.state !== 'playing') return;
-      if (!res.killed && !res.blocked && world.snakes.includes(other)) {
+      if (!res.killed && !res.blocked && world.mechs.includes(other)) {
         other.voltStunTimer = Math.max(other.voltStunTimer || 0, slowDur);
         other.woundTimer = Math.max(other.woundTimer || 0, 1.5);
         if (evo >= 3) {
@@ -196,34 +196,34 @@ export function emitPulseWave(world, caster) {
   forEachAllyInRadius(world, caster.x, caster.y, casterTeam, Math.max(260, radius), (ally) => {
     if (ally !== caster) {
       ally.voltStunTimer = 0;
-      healSnake(world, ally, allyHeal, '#4ade80', caster);
+      healMech(world, ally, allyHeal, '#4ade80', caster);
       refundCasterCd(ally, evo >= 2 ? 1.3 : 0.8);
       world.addVfxArc?.(caster.x, caster.y, ally.x, ally.y, '#fda4af', 'blessing', 0.28);
     }
   });
 }
 
-export function stepGhostSiphon(world, snake, dt) {
-  snake.ghostSiphonCd = Math.max(0, (snake.ghostSiphonCd || 0) - dt);
-  if (snake.ghostSiphonCd > 0) return;
+export function stepGhostSiphon(world, mech, dt) {
+  mech.ghostSiphonCd = Math.max(0, (mech.ghostSiphonCd || 0) - dt);
+  if (mech.ghostSiphonCd > 0) return;
 
-  const casterTeam = snake.team ?? TEAM_RED;
+  const casterTeam = mech.team ?? TEAM_RED;
   const hitR = HEAD_R + 14;
   const hitR2 = hitR * hitR;
 
   let phasedTarget = null;
-  for (let i = 0; i < world.snakes.length; i++) {
-    const other = world.snakes[i];
-    if (!other || other === snake || (other.team ?? TEAM_RED) === casterTeam || isSnakeIntangible(other)) continue;
+  for (let i = 0; i < world.mechs.length; i++) {
+    const other = world.mechs[i];
+    if (!other || other === mech || (other.team ?? TEAM_RED) === casterTeam || isMechIntangible(other)) continue;
     let touches = false;
-    const dx = snake.x - other.x;
-    const dy = snake.y - other.y;
+    const dx = mech.x - other.x;
+    const dy = mech.y - other.y;
     if (Math.abs(dx) <= hitR && Math.abs(dy) <= hitR && dx * dx + dy * dy <= hitR2) {
       touches = true;
     } else if (other.body) {
       for (let k = 0; k < other.body.length; k++) {
-        const bx = snake.x - other.body[k].x;
-        const by = snake.y - other.body[k].y;
+        const bx = mech.x - other.body[k].x;
+        const by = mech.y - other.body[k].y;
         if (Math.abs(bx) <= hitR && Math.abs(by) <= hitR && bx * bx + by * by <= hitR2) {
           touches = true;
           break;
@@ -237,42 +237,42 @@ export function stepGhostSiphon(world, snake, dt) {
   }
   if (!phasedTarget) return;
 
-  const tier = getSnakeTier(snake);
+  const tier = getMechTier(mech);
   const evo = tier.evoStage || 0;
-  snake.ghostSiphonCd = tier.ghostSiphonCd || SKILL_CONFIG.ghostSiphonCd || 0.65;
+  mech.ghostSiphonCd = tier.ghostSiphonCd || SKILL_CONFIG.ghostSiphonCd || 0.65;
   const siphonDmg = Math.round(13 + evo * 2);
-  world.addVfxArc?.(phasedTarget.x, phasedTarget.y, snake.x, snake.y, '#10b981', 'siphon', 0.30);
-  const res = damageSnake(world, phasedTarget, siphonDmg, snake.id, '被幽影穿刺收割', { color: '#10b981', mode: 'cut' });
+  world.addVfxArc?.(phasedTarget.x, phasedTarget.y, mech.x, mech.y, '#10b981', 'siphon', 0.30);
+  const res = damageMech(world, phasedTarget, siphonDmg, mech.id, '被幽影穿刺收割', { color: '#10b981', mode: 'cut' });
   if (world.state !== 'playing') return;
-  if (!res.killed && !res.blocked && world.snakes.includes(phasedTarget)) {
+  if (!res.killed && !res.blocked && world.mechs.includes(phasedTarget)) {
     phasedTarget.woundTimer = Math.max(phasedTarget.woundTimer || 0, 2.5);
   }
 
   const stripCount = evo >= 1 ? 2 : 1;
-  const stripped = world.snakes.includes(phasedTarget)
-    ? stripTail(world, phasedTarget, stripCount, snake.id, '#10b981', '👻 汲能 ')
+  const stripped = world.mechs.includes(phasedTarget)
+    ? stripTail(world, phasedTarget, stripCount, mech.id, '#10b981', '👻 汲能 ')
     : 0;
   if (stripped === 0) {
-    growSnake(world, snake, 1, 2);
+    growMech(world, mech, 1, 2);
   }
-  if (evo >= 3 && world.snakes.includes(phasedTarget) && (phasedTarget.shieldTimer || 0) <= 0) {
+  if (evo >= 3 && world.mechs.includes(phasedTarget) && (phasedTarget.shieldTimer || 0) <= 0) {
     phasedTarget.voltStunTimer = Math.max(phasedTarget.voltStunTimer || 0, 0.7);
   }
 
   let totalCdGain = 0;
-  if ((snake._ghostSiphonRefunds || 0) < 2) {
+  if ((mech._ghostSiphonRefunds || 0) < 2) {
     const cdGain = tier.ghostCdRefund || SKILL_CONFIG.ghostSiphonCdRefund || 0.5;
     const rawGain = cdGain + (evo >= 2 ? 0.25 : 0) + (evo >= 3 ? 0.25 : 0);
     totalCdGain = Math.min(1.0, rawGain);
-    snake._ghostSiphonRefunds = (snake._ghostSiphonRefunds || 0) + 1;
-    refundCasterCd(snake, totalCdGain, 2);
+    mech._ghostSiphonRefunds = (mech._ghostSiphonRefunds || 0) + 1;
+    refundCasterCd(mech, totalCdGain, 2);
   }
-  if (snake.id === world.localSnakeId) {
+  if (mech.id === world.localMechId) {
     world.pushSound('graze');
     const cdTxt = totalCdGain > 0 ? ` · -${totalCdGain.toFixed(1)}s Q/E` : '';
-    world.addPopup(snake.x, snake.y - 18, `👻 穿身汲能 +1星能${cdTxt}`, '#6ee7b7', 1.0, 0.9);
+    world.addPopup(mech.x, mech.y - 18, `👻 穿身汲能 +1星能${cdTxt}`, '#6ee7b7', 1.0, 0.9);
   }
-  world.spawnBurst(snake.x, snake.y, '#10b981', 10, 1, { shape: 'shard', secondary: '#a7f3d0' });
+  world.spawnBurst(mech.x, mech.y, '#10b981', 10, 1, { shape: 'shard', secondary: '#a7f3d0' });
 }
 
 export function applyTacticalBuff(world, target, sk, caster = null) {
@@ -290,10 +290,10 @@ export function applyTacticalBuff(world, target, sk, caster = null) {
     refundCasterCd(target, sk.cdRefund, excludeSlot);
   }
   if (sk.growth > 0) {
-    growSnake(world, target, sk.growth, 3);
+    growMech(world, target, sk.growth, 3);
   }
   if (sk.healHp > 0) {
-    const gained = healSnake(world, target, sk.healHp, '#4ade80', caster);
+    const gained = healMech(world, target, sk.healHp, '#4ade80', caster);
     if (gained > 0 && world?.spawnBurst) {
       world.spawnBurst(target.x, target.y, '#4ade80', 5, 1, { shape: 'cross', secondary: '#bbf7d0' });
     }
@@ -317,8 +317,8 @@ export function blastOpposingRadius(world, cx, cy, ownerId, team, opts = {}, cas
   const hitSet = opts.hitSet || null;
   const repeatMult = opts.repeatDmgMult ?? 0.4;
   const r2 = r * r;
-  for (const other of [...world.snakes]) {
-    if (!world.snakes.includes(other) || other.id === ownerId || (other.team ?? TEAM_RED) === team || isSnakeIntangible(other)) continue;
+  for (const other of [...world.mechs]) {
+    if (!world.mechs.includes(other) || other.id === ownerId || (other.team ?? TEAM_RED) === team || isMechIntangible(other)) continue;
     const dx = other.x - cx;
     const dy = other.y - cy;
     if (dx * dx + dy * dy <= r2) {
@@ -328,14 +328,14 @@ export function blastOpposingRadius(world, cx, cy, ownerId, team, opts = {}, cas
       const effStrip = isRepeat ? 0 : stripSegs;
       if (push > 0 && !isRepeat) queuePulseKnockback(other, { x: cx, y: cy }, push, r, ownerId);
       if (effDmg > 0) {
-        const res = damageSnake(world, other, effDmg, ownerId, `${opts.icon || '💥'} 被技能冲击击杀`, {
+        const res = damageMech(world, other, effDmg, ownerId, `${opts.icon || '💥'} 被技能冲击击杀`, {
           color: col,
           mode: 'cut',
           ownerTeam: team,
           shieldLabel: '🛡️ 护盾抵挡技能冲击!',
         });
         if (world.state !== 'playing') return;
-        if (!res.killed && !res.blocked && world.snakes.includes(other)) {
+        if (!res.killed && !res.blocked && world.mechs.includes(other)) {
           if (slowDur > 0) other.voltStunTimer = Math.max(other.voltStunTimer || 0, slowDur);
           if (woundDur > 0) other.woundTimer = Math.max(other.woundTimer || 0, woundDur);
           if (drainCd > 0 && !isRepeat) delayCasterCd(other, drainCd);
@@ -417,7 +417,7 @@ export function blastOpposingRadius(world, cx, cy, ownerId, team, opts = {}, cas
 
 export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
   if (!world || !caster || !sk) return;
-  const tier = getSnakeTier(caster);
+  const tier = getMechTier(caster);
   const evo = tier.evoStage || 0;
   const col = sk.color || '#38bdf8';
   const kind = sk.kind;
@@ -500,8 +500,8 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
         }
       });
     }
-    const local = world.getLocalSnake();
-    if (caster.id === world.localSnakeId || (local && Math.hypot(caster.x - local.x, caster.y - local.y) < 750)) {
+    const local = world.getLocalMech();
+    if (caster.id === world.localMechId || (local && Math.hypot(caster.x - local.x, caster.y - local.y) < 750)) {
       world.pushSound('arrow');
     }
   } else if (kind === 'team_haste' || kind === 'team_shield') {
@@ -739,7 +739,7 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
 
   if (caster.kind !== 'bot') {
     world.spawnBurst(caster.x, caster.y, col, 10, 1, { shape: 'spark' });
-    if (caster.id === world.localSnakeId) {
+    if (caster.id === world.localMechId) {
       const sfx = hasDash
         ? 'dash'
         : kind === 'ice_nova'
@@ -764,79 +764,79 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
   }
 }
 
-export function applySkillToSnake(world, snake, skillId, aimAngle = null) {
+export function applySkillToMech(world, mech, skillId, aimAngle = null) {
   const meta = SKILL_TYPES[skillId];
-  if (!meta || !snake) return;
-  const tier = getSnakeTier(snake);
+  if (!meta || !mech) return;
+  const tier = getMechTier(mech);
   let dur = meta.duration || 6.0;
   if (skillId === 'ghost') {
     dur = Number((dur * (1 + (tier.scale - 1) * 0.45)).toFixed(2));
-    snake._ghostSiphonRefunds = 0;
-    snake._ghostUltTimer = Math.max(snake._ghostUltTimer || 0, dur);
+    mech._ghostSiphonRefunds = 0;
+    mech._ghostUltTimer = Math.max(mech._ghostUltTimer || 0, dur);
   } else if (skillId === 'decoy') {
     dur = Number((dur * (1 + (tier.scale - 1) * 0.9)).toFixed(2));
   } else if (skillId === 'frenzy' || skillId === 'greed') {
     dur = Number((dur * (1 + (tier.scale - 1) * 0.65)).toFixed(2));
   } else if (skillId === 'shield') {
-    dur = Number((dur + (CORE_MODULES[snake.coreMod]?.shieldBonus || 0)).toFixed(2));
+    dur = Number((dur + (CORE_MODULES[mech.coreMod]?.shieldBonus || 0)).toFixed(2));
   }
   const timerKey = `${skillId}Timer`;
   const evo = tier.evoStage || 0;
-  const isHuman = snake.kind !== 'bot';
-  snake[timerKey] = isHuman ? Math.max(snake[timerKey] || 0, dur) : dur;
-  snake.castAnimTimer = Math.max(snake.castAnimTimer || 0, 0.28);
+  const isHuman = mech.kind !== 'bot';
+  mech[timerKey] = isHuman ? Math.max(mech[timerKey] || 0, dur) : dur;
+  mech.castAnimTimer = Math.max(mech.castAnimTimer || 0, 0.28);
   const isDirectionalUlt = skillId === 'barrage' || skillId === 'sniper' || skillId === 'decoy';
   if (isDirectionalUlt && Number.isFinite(aimAngle)) {
-    snake.angle = aimAngle;
-    snake.targetAngle = aimAngle;
-    snake.dirX = Math.cos(aimAngle);
-    snake.dirY = Math.sin(aimAngle);
+    mech.angle = aimAngle;
+    mech.targetAngle = aimAngle;
+    mech.dirX = Math.cos(aimAngle);
+    mech.dirY = Math.sin(aimAngle);
   }
-  world.addCastFlare?.(snake.x, snake.y, meta.color, (isDirectionalUlt && Number.isFinite(aimAngle)) ? aimAngle : null, skillId);
+  world.addCastFlare?.(mech.x, mech.y, meta.color, (isDirectionalUlt && Number.isFinite(aimAngle)) ? aimAngle : null, skillId);
 
   if (skillId === 'shield') {
-    snake.shieldCharges = Math.max(snake.shieldCharges || 0, tier.shieldCharges || 1);
+    mech.shieldCharges = Math.max(mech.shieldCharges || 0, tier.shieldCharges || 1);
     const sR = Math.round(280 * tier.scale);
     let nearestAlly = null;
     let bestD = Infinity;
-    forEachAllyInRadius(world, snake.x, snake.y, snake.team, sR, (ally) => {
-      if (ally === snake) return;
-      const d = Math.hypot(ally.x - snake.x, ally.y - snake.y);
+    forEachAllyInRadius(world, mech.x, mech.y, mech.team, sR, (ally) => {
+      if (ally === mech) return;
+      const d = Math.hypot(ally.x - mech.x, ally.y - mech.y);
       if (d < bestD) { bestD = d; nearestAlly = ally; }
     });
     if (nearestAlly) {
-      applyTacticalBuff(world, nearestAlly, { shieldDur: 3.0, clearStun: true }, snake);
-      world.addVfxArc?.(snake.x, snake.y, nearestAlly.x, nearestAlly.y, '#f59e0b', 'blessing', 0.36);
+      applyTacticalBuff(world, nearestAlly, { shieldDur: 3.0, clearStun: true }, mech);
+      world.addVfxArc?.(mech.x, mech.y, nearestAlly.x, nearestAlly.y, '#f59e0b', 'blessing', 0.36);
     }
   } else if (skillId === 'frost') {
     if (evo >= 1) {
-      snake.voltStunTimer = 0;
-      refundCasterCd(snake, 1.0);
+      mech.voltStunTimer = 0;
+      refundCasterCd(mech, 1.0);
     }
-    if (evo >= 3) emitFrostNova(world, snake);
+    if (evo >= 3) emitFrostNova(world, mech);
   } else if (skillId === 'frenzy') {
-    snake.frenzyZapCd = 0;
-    applyTacticalBuff(world, snake, { shieldDur: 1.4, clearStun: true }, snake);
-    forEachAllyInRadius(world, snake.x, snake.y, snake.team, Math.round(270 * tier.scale), (ally) => {
-      if (ally !== snake) {
-        applyTacticalBuff(world, ally, { speedDur: 2.5, healHp: 10, clearStun: true }, snake);
-        world.addVfxArc?.(snake.x, snake.y, ally.x, ally.y, '#f43f5e', 'blessing', 0.32);
+    mech.frenzyZapCd = 0;
+    applyTacticalBuff(world, mech, { shieldDur: 1.4, clearStun: true }, mech);
+    forEachAllyInRadius(world, mech.x, mech.y, mech.team, Math.round(270 * tier.scale), (ally) => {
+      if (ally !== mech) {
+        applyTacticalBuff(world, ally, { speedDur: 2.5, healHp: 10, clearStun: true }, mech);
+        world.addVfxArc?.(mech.x, mech.y, ally.x, ally.y, '#f43f5e', 'blessing', 0.32);
       }
     });
   } else if (skillId === 'greed') {
-    snake.greedPulseCd = 0.05;
+    mech.greedPulseCd = 0.05;
     if (evo >= 1) {
       const auraR = tier.greedAuraRadius || Math.round((SKILL_CONFIG.greedAuraRadius || 300) * tier.scale);
-      forEachAllyInRadius(world, snake.x, snake.y, snake.team, auraR, (ally) => {
+      forEachAllyInRadius(world, mech.x, mech.y, mech.team, auraR, (ally) => {
         ally.voltStunTimer = 0;
       });
     }
   } else if (skillId === 'pulse') {
-    snake.pulseCd = 0;
+    mech.pulseCd = 0;
   } else if (skillId === 'blaze') {
-    snake.blazeDropCd = 0;
-    applyTacticalBuff(world, snake, { shieldDur: 1.25, clearStun: true }, snake);
-    blastOpposingRadius(world, snake.x, snake.y, snake.id, snake.team ?? TEAM_RED, {
+    mech.blazeDropCd = 0;
+    applyTacticalBuff(world, mech, { shieldDur: 1.25, clearStun: true }, mech);
+    blastOpposingRadius(world, mech.x, mech.y, mech.id, mech.team ?? TEAM_RED, {
       radius: Math.round(180 * tier.scale),
       push: 90,
       slowDur: 0.48,
@@ -845,18 +845,18 @@ export function applySkillToSnake(world, snake, skillId, aimAngle = null) {
       color: '#f97316',
       style: 'blaze',
       icon: '🔥',
-    }, snake);
+    }, mech);
   } else if (skillId === 'barrage') {
-    snake.barrageCd = 0;
-    if (Number.isFinite(aimAngle)) snake._ultAimAngle = aimAngle;
+    mech.barrageCd = 0;
+    if (Number.isFinite(aimAngle)) mech._ultAimAngle = aimAngle;
   } else if (skillId === 'sniper') {
-    snake.sniperCd = 0;
-    if (Number.isFinite(aimAngle)) snake._ultAimAngle = aimAngle;
+    mech.sniperCd = 0;
+    if (Number.isFinite(aimAngle)) mech._ultAimAngle = aimAngle;
   } else if (skillId === 'decoy') {
-    const decoyAng = Number.isFinite(aimAngle) ? aimAngle : findAutoAimAngle(world, snake, 520);
-    spawnDecoyFor(world, snake.x, snake.y, decoyAng, snake.id, dur, tier.decoySegs, tier.decoyCount || 2, tier.decoySpeedMult || 1, evo, snake.team);
-    snake.ghostTimer = Math.max(snake.ghostTimer || 0, evo >= 3 ? 2.0 : 1.5);
-    snake.hasteTimer = Math.max(snake.hasteTimer || 0, 1.8);
+    const decoyAng = Number.isFinite(aimAngle) ? aimAngle : findAutoAimAngle(world, mech, 520);
+    spawnDecoyFor(world, mech.x, mech.y, decoyAng, mech.id, dur, tier.decoySegs, tier.decoyCount || 2, tier.decoySpeedMult || 1, evo, mech.team);
+    mech.ghostTimer = Math.max(mech.ghostTimer || 0, evo >= 3 ? 2.0 : 1.5);
+    mech.hasteTimer = Math.max(mech.hasteTimer || 0, 1.8);
   }
 
   const ultStyleMap = {
@@ -873,11 +873,11 @@ export function applySkillToSnake(world, snake, skillId, aimAngle = null) {
   };
   const ultStyle = ultStyleMap[skillId] || 'ring';
   const ultShape = (skillId === 'frost' || skillId === 'decoy' || skillId === 'ghost') ? 'shard' : 'spark';
-  emitShockwave(world, snake.x, snake.y, isHuman ? 128 : 96, meta.color, ultStyle, { radius: 14, alpha: isHuman ? 0.94 : 0.72 });
-  world.spawnBurst(snake.x, snake.y, meta.color, isHuman ? 16 : 8, 1, { shape: ultShape });
+  emitShockwave(world, mech.x, mech.y, isHuman ? 128 : 96, meta.color, ultStyle, { radius: 14, alpha: isHuman ? 0.94 : 0.72 });
+  world.spawnBurst(mech.x, mech.y, meta.color, isHuman ? 16 : 8, 1, { shape: ultShape });
 
   if (isHuman) {
-    if (snake.id === world.localSnakeId) {
+    if (mech.id === world.localMechId) {
       const sfx = skillId === 'frost'
         ? 'frost'
         : (skillId === 'ghost' || skillId === 'decoy')
@@ -891,9 +891,9 @@ export function applySkillToSnake(world, snake, skillId, aimAngle = null) {
                 : 'boost';
       world.pushSound(sfx);
       world.pushVibrate(14);
-      world.addPopup(snake.x, snake.y - 18, `${meta.icon} ${meta.name} ${dur}s!`, meta.color, 1.22, 1.35);
-    } else if (snake.playerId >= 0) {
-      world.pushNetFx('skill', snake.playerId, snake.x, snake.y, Object.keys(SKILL_TYPES).indexOf(skillId));
+      world.addPopup(mech.x, mech.y - 18, `${meta.icon} ${meta.name} ${dur}s!`, meta.color, 1.22, 1.35);
+    } else if (mech.playerId >= 0) {
+      world.pushNetFx('skill', mech.playerId, mech.x, mech.y, Object.keys(SKILL_TYPES).indexOf(skillId));
     }
   }
 }

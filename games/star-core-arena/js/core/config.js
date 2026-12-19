@@ -1,160 +1,12 @@
+export * from '../../../../shared/arena-map.js';
+export { STORAGE_KEYS } from '../../../../shared/arena-storage.js';
 export const TILE = 40;
 export const CANVAS_W = 1600;
 export const CANVAS_H = 900;
-export const WORLD_W = 2800;
-export const WORLD_H = 2800;
 
 export const APP_VERSION = '97';
 export const ROOM_PROTOCOL = 'star-core-95';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
-export const TEAM_BLUE = 0;
-export const TEAM_RED = 1;
-
-export const ARENA_FOUNTAINS = Object.freeze([
-  Object.freeze({ id: 0, team: TEAM_BLUE, x: 200, y: 2600, r: 140, healRate: 95, laserDmg: 65 }),
-  Object.freeze({ id: 1, team: TEAM_RED, x: 2600, y: 200, r: 140, healRate: 95, laserDmg: 65 }),
-]);
-
-export const ARENA_BASES = Object.freeze([
-  Object.freeze({
-    id: 'blue_base',
-    team: TEAM_BLUE,
-    kind: 'base',
-    name: '蓝方基地水晶',
-    x: 520,
-    y: 2280,
-    r: 74,
-    maxHp: 2400,
-    attackRange: 310,
-    attackDmg: 26,
-    attackInterval: 0.95,
-    regenRate: 6,
-    healRate: 38,
-  }),
-  Object.freeze({
-    id: 'red_base',
-    team: TEAM_RED,
-    kind: 'base',
-    name: '红方基地水晶',
-    x: 2280,
-    y: 520,
-    r: 74,
-    maxHp: 2400,
-    attackRange: 310,
-    attackDmg: 26,
-    attackInterval: 0.95,
-    regenRate: 6,
-    healRate: 38,
-  }),
-]);
-
-export const ARENA_TURRETS = Object.freeze([
-  Object.freeze({
-    id: 'blue_turret',
-    team: TEAM_BLUE,
-    kind: 'turret',
-    name: '蓝方中路防御塔',
-    x: 960,
-    y: 1840,
-    r: 44,
-    maxHp: 950,
-    attackRange: 270,
-    attackDmg: 20,
-    attackInterval: 0.95,
-  }),
-  Object.freeze({
-    id: 'red_turret',
-    team: TEAM_RED,
-    kind: 'turret',
-    name: '红方中路防御塔',
-    x: 1840,
-    y: 960,
-    r: 44,
-    maxHp: 950,
-    attackRange: 270,
-    attackDmg: 20,
-    attackInterval: 0.95,
-  }),
-]);
-
-const makeWall = (id, x1, y1, x2, y2, r = 34) =>
-  Object.freeze({
-    id,
-    x1,
-    y1,
-    x2,
-    y2,
-    x: Math.round((x1 + x2) * 0.5),
-    y: Math.round((y1 + y2) * 0.5),
-    r,
-    kind: 'wall',
-  });
-
-export const ARENA_OBSTACLES = Object.freeze([
-  // Base high-ground walls (symmetrical)
-  makeWall(0, 340, 1980, 620, 1980, 34),
-  makeWall(1, 2460, 820, 2180, 820, 34),
-  makeWall(2, 820, 2180, 820, 2460, 34),
-  makeWall(3, 1980, 620, 1980, 340, 34),
-  // Mid river flanking walls (symmetrical)
-  makeWall(4, 940, 1280, 1120, 1100, 32),
-  makeWall(5, 1860, 1520, 1680, 1700, 32),
-  // Jungle Blue & Red buff alcove walls (symmetrical)
-  makeWall(6, 520, 1460, 520, 1140, 34),
-  makeWall(7, 2280, 1340, 2280, 1660, 34),
-  makeWall(8, 1340, 2280, 1660, 2280, 34),
-  makeWall(9, 1460, 520, 1140, 520, 34),
-  // Boss pit curved back-walls open toward River (symmetrical)
-  makeWall(10, 500, 520, 760, 480, 32),
-  makeWall(11, 2300, 2280, 2040, 2320, 32),
-  makeWall(12, 480, 760, 520, 500, 32),
-  makeWall(13, 2320, 2040, 2280, 2300, 32),
-]);
-
-export const ARENA_BUSHES = Object.freeze([
-  Object.freeze({ id: 0, x: 1190, y: 1330, r: 85 }),
-  Object.freeze({ id: 1, x: 1610, y: 1470, r: 85 }),
-  Object.freeze({ id: 2, x: 260, y: 1400, r: 92 }),
-  Object.freeze({ id: 3, x: 2540, y: 1400, r: 92 }),
-  Object.freeze({ id: 4, x: 1400, y: 260, r: 92 }),
-  Object.freeze({ id: 5, x: 1400, y: 2540, r: 92 }),
-]);
-
-export const ARENA_NEUTRAL_CAMPS = Object.freeze([
-  Object.freeze({
-    id: 'blue_buff_0', kind: 'blue_buff', isBoss: false, name: '苍蓝魔像',
-    x: 720, y: 1320, r: 26, maxHp: 420, firstSpawn: 4, respawnCd: 45,
-    atkDmg: 12, atkRange: 180, atkInterval: 1.3, leashDist: 260, color: '#38bdf8', accent: '#bae6fd', buffDur: 35,
-  }),
-  Object.freeze({
-    id: 'blue_buff_1', kind: 'blue_buff', isBoss: false, name: '苍蓝魔像',
-    x: 2080, y: 1480, r: 26, maxHp: 420, firstSpawn: 4, respawnCd: 45,
-    atkDmg: 12, atkRange: 180, atkInterval: 1.3, leashDist: 260, color: '#38bdf8', accent: '#bae6fd', buffDur: 35,
-  }),
-  Object.freeze({
-    id: 'red_buff_0', kind: 'red_buff', isBoss: false, name: '绯红石像',
-    x: 1480, y: 2080, r: 26, maxHp: 420, firstSpawn: 4, respawnCd: 45,
-    atkDmg: 14, atkRange: 140, atkInterval: 1.25, leashDist: 260, color: '#ef4444', accent: '#fca5a5', buffDur: 35,
-  }),
-  Object.freeze({
-    id: 'red_buff_1', kind: 'red_buff', isBoss: false, name: '绯红石像',
-    x: 1320, y: 720, r: 26, maxHp: 420, firstSpawn: 4, respawnCd: 45,
-    atkDmg: 14, atkRange: 140, atkInterval: 1.25, leashDist: 260, color: '#ef4444', accent: '#fca5a5', buffDur: 35,
-  }),
-  Object.freeze({
-    id: 'boss_tyrant', kind: 'tyrant', isBoss: true, name: '星核暴君',
-    x: 720, y: 720, r: 44, maxHp: 1550, firstSpawn: 25, respawnCd: 65,
-    atkDmg: 26, atkRange: 220, atkInterval: 1.45, aoeCd: 6.0, aoeRadius: 185, aoeDmg: 30,
-    leashDist: 290, color: '#f59e0b', accent: '#fde68a', buffDur: 40,
-  }),
-  Object.freeze({
-    id: 'boss_overlord', kind: 'overlord', isBoss: true, name: '暗影主宰',
-    x: 2080, y: 2080, r: 48, maxHp: 1850, firstSpawn: 45, respawnCd: 75,
-    atkDmg: 28, atkRange: 240, atkInterval: 1.40, aoeCd: 5.8, aoeRadius: 205, aoeDmg: 34,
-    leashDist: 290, color: '#22d3ee', accent: '#a5f3fc', buffDur: 45,
-  }),
-]);
-
 export const MOBA_BUFF_CONFIG = Object.freeze({
   blueCdRateMult: 1.35,
   blueRegen: 4,
@@ -380,8 +232,8 @@ export const TEAM_META = Object.freeze([
 
 export const DUEL_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const DUEL_EMOTES = Object.freeze(['👏 精彩', '🔥 再来', '😂 差一点', '🤝 GG']);
-export const MAX_ARENA_SNAKES = 10;
-export const MAX_SNAKE_LENGTH = 200;
+export const MAX_ARENA_MECHS = 10;
+export const MAX_MECH_LENGTH = 200;
 export const SKILL_Q_COOLDOWN = 6.5;
 export const SKILL_E_COOLDOWN = 11.0;
 export const HERO_SKILL_COOLDOWN = 20.0;
@@ -394,7 +246,7 @@ export const SPEED_LEVELS = Object.freeze([0.75, 0.9, 1.0, 1.25]);
 export const HEAD_R = 16;
 export const SEG_R = 14;
 export const SEG_SPACING = 20;
-export const SNAKE_BASE_SPEED = 175;
+export const MECH_BASE_SPEED = 175;
 export const TURN_RATE = 10.5;
 export const WIN_KILLS = 20;
 export const COMPACT_HERO_MODE = true;
@@ -574,11 +426,4 @@ export const CONTROL_TUNING = Object.freeze({
   skillAimDeadzone: 10,
   skillCancelPad: 24,
   magneticAssistRad: 0.14,
-});
-
-export const STORAGE_KEYS = Object.freeze({
-  bestKills: 'star_core_arena_best_kills',
-  prefs: 'star_core_arena_prefs',
-  profile: 'star_core_arena_profile',
-  career: 'star_core_arena_career_v1',
 });

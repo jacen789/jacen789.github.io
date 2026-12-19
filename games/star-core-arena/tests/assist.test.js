@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { assistPrompt, pilotSummary, pilotTimeScale, STAR_HITS } from '../js/core/battle-guide.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { assistPilot } from '../js/engine/solo-assist.js';
-import { damageSnake, healSnake } from '../js/engine/combat.js';
-import { getRespawnDelay, markSnakeDeadForRespawn, respawnHumanSnake } from '../js/engine/death-respawn.js';
+import { damageMech, healMech } from '../js/engine/combat.js';
+import { getRespawnDelay, markMechDeadForRespawn, respawnHumanMech } from '../js/engine/death-respawn.js';
 import { damageStructure, getTeamBase, getTeamTurret, stepStructuresAndNeutrals } from '../js/engine/objectives.js';
 import { executeTacticalSkill } from '../js/engine/skill-executors.js';
 import { InputController } from '../js/ui/input.js';
@@ -12,7 +12,7 @@ import { InputController } from '../js/ui/input.js';
 function solo(options = {}) {
   const w = new SimulationWorld();
   const p = w.startSolo({ team: 0, heroIdx: 1, assist: true, ...options });
-  const enemy = w.snakes.find(s => s.team !== p.team);
+  const enemy = w.mechs.find(s => s.team !== p.team);
   return { w, p, enemy };
 }
 
@@ -28,7 +28,7 @@ test('after a pause only a living assisted pilot waits for the next input', () =
   assert.ok(w.requestRecover(p));
   w.simulate(.05);
   assert.ok(w.simTime > before);
-  markSnakeDeadForRespawn(w, p);
+  markMechDeadForRespawn(w, p);
   w.state = 'paused';
   w.resumeFromPause();
   const time = p.respawnTimer;
@@ -92,10 +92,10 @@ test('walking only attacks visible opponents, leaving neutral camps alone', () =
   assert.equal(assistPilot(w, p, .1), null);
   assert.equal(p.attackCd, 0);
   Object.assign(enemy, { x: p.x + 240, y: p.y, lastSpeed: 0, spawnProtectTimer: 0 });
-  w.isSnakeStealthedFrom = () => true;
+  w.isMechStealthedFrom = () => true;
   assistPilot(w, p, .1);
   assert.equal(p.attackCd, 0);
-  w.isSnakeStealthedFrom = () => false;
+  w.isMechStealthedFrom = () => false;
   assistPilot(w, p, .1);
   assert.ok(p.attackCd > 0);
   assert.ok(Math.abs(p.attackAimAngle) < .001);
@@ -128,7 +128,7 @@ test('low health gives one protected retreat per life, interrupted by manual mov
   const { w, p, enemy } = solo();
   p.spawnProtectTimer = 0;
   p.hp = Math.floor(p.maxHp * .36);
-  damageSnake(w, p, 18, enemy.id);
+  damageMech(w, p, 18, enemy.id);
   assert.ok(p.coverUsed);
   assert.equal(p.shieldCharges, 2);
   assert.ok(pilotTimeScale(w) < 1);
@@ -144,14 +144,14 @@ test('low health gives one protected retreat per life, interrupted by manual mov
   assert.equal(pilotTimeScale(w), 1);
   p.shieldTimer = 0;
   p.hp = Math.floor(p.maxHp * .3);
-  damageSnake(w, p, 6, enemy.id);
+  damageMech(w, p, 6, enemy.id);
   assert.equal(p.shieldTimer, 0);
   p.burstPoint = { x: 10, y: 5 };
-  markSnakeDeadForRespawn(w, p);
+  markMechDeadForRespawn(w, p);
   assert.equal(p.burstPoint, null);
   assert.equal(p.following, false);
   assert.ok(p.respawnTimer < getRespawnDelay(w.simTime));
-  respawnHumanSnake(w, p);
+  respawnHumanMech(w, p);
   assert.equal(p.coverUsed, false);
   assert.ok(p.hasteTimer > 0);
 });
@@ -160,16 +160,16 @@ test('only an active local pilot benefits, never opponents, full AI, unaided pil
   for (const mode of ['opponent', 'auto', 'off', 'duel']) {
     const { w, p, enemy } = solo({ assist: mode !== 'off', aiEnabled: mode === 'auto' });
     if (mode === 'duel') w.startMultiplayer({ players: [{ id: 0, team: 0, heroIdx: 1 }, { id: 1, team: 1, heroIdx: 0 }] });
-    const s = mode === 'opponent' ? enemy : mode === 'duel' ? w.getLocalSnake() : p;
+    const s = mode === 'opponent' ? enemy : mode === 'duel' ? w.getLocalMech() : p;
     assert.equal(assistPrompt(w, s, false), '');
     s.spawnProtectTimer = 0;
     s.hp = s.maxHp * .25;
-    damageSnake(w, s, 1);
+    damageMech(w, s, 1);
     assert.ok(!s.coverUsed);
     assert.equal(pilotTimeScale(w), 1);
     w.recordPilotHit(s, getTeamTurret(w, 1 - s.team));
     assert.ok(!s.starCharge);
-    markSnakeDeadForRespawn(w, s);
+    markMechDeadForRespawn(w, s);
     assert.equal(s.respawnTimer, getRespawnDelay(w.simTime));
   }
 });
@@ -178,16 +178,16 @@ test('the physical attack button survives respawn and is released by a pause', (
   const { w, p } = solo();
   const input = new InputController({
     getState: () => w.state,
-    getLocalSnake: () => p,
+    getLocalMech: () => p,
     onAttackHold: (held, aim) => w.setBasicAttackHold(held, p, aim),
   });
   input._attackSources.pad = true;
   input.applyHeldKeys();
   assert.ok(p.input.attackHeld);
-  markSnakeDeadForRespawn(w, p);
+  markMechDeadForRespawn(w, p);
   input.applyHeldKeys();
   assert.equal(p.input.attackHeld, false);
-  respawnHumanSnake(w, p);
+  respawnHumanMech(w, p);
   input.applyHeldKeys();
   assert.ok(p.input.attackHeld);
   input.resetInputs();
@@ -213,11 +213,11 @@ test('the closing phase accelerates solo sieges but not multiplayer', () => {
 
 test('the result counts effective ally healing and non-kill contributions', () => {
   const { w, p } = solo();
-  const ally = w.snakes.find(s => s !== p && s.team === p.team);
+  const ally = w.mechs.find(s => s !== p && s.team === p.team);
   ally.hp -= 18;
   p.hp -= 40;
-  healSnake(w, p, 40, undefined, p);
-  healSnake(w, ally, 120, undefined, p);
+  healMech(w, p, 40, undefined, p);
+  healMech(w, ally, 120, undefined, p);
   assert.equal(p.allyHealing, 18);
   assert.match(pilotSummary(p, true), /队友恢复 18/);
   assert.match(pilotSummary(p, false, true), /按住普攻/);
@@ -236,9 +236,9 @@ test('shield retaliation may remove more than one decoy during a single blast', 
 test('an assisted start freezes both teams, attacks and objectives until a real first move', () => {
   for (const action of ['walk', 'tap', 'hold', 'cast', 'follow', 'ai', 'disable']) {
     const { w, p } = solo({ waitForInput: true });
-    const before = w.snakes.map(s => [s.x, s.y, s.hp]);
+    const before = w.mechs.map(s => [s.x, s.y, s.hp]);
     for (let i = 0; i < 600; i++) w.simulate(1 / 30);
-    assert.deepEqual(w.snakes.map(s => [s.x, s.y, s.hp]), before);
+    assert.deepEqual(w.mechs.map(s => [s.x, s.y, s.hp]), before);
     assert.equal(w.simTime, 0);
     assert.equal(w.elapsed, 0);
     assert.match(assistPrompt(w, p, true), /点此跟队/);

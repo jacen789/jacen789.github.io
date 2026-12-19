@@ -3,7 +3,7 @@ import {
   COMBAT_DEPTH_CONFIG,
   CORE_MODULES,
   HEAD_R,
-  MAX_SNAKE_LENGTH,
+  MAX_MECH_LENGTH,
   RAINBOW,
   RESPAWN_CONFIG,
   SKILL_CONFIG,
@@ -17,12 +17,12 @@ import { isAssisted } from '../core/battle-guide.js';
 import { isSameTeam } from '../core/roster.js';
 import {
   clearGuidance,
-  clearSnakeSkillTimers,
-  getSnakeLength,
-  getSnakeTier,
-  resetSnakeTrail,
+  clearMechSkillTimers,
+  getMechLength,
+  getMechTier,
+  resetMechTrail,
 } from './unit.js';
-import { growSnake, healSnake, refundCasterCd, syncSnakeMaxHp } from './progression.js';
+import { growMech, healMech, refundCasterCd, syncMechMaxHp } from './progression.js';
 
 export function grantNearbyAssist(world, killer, killerTeam, victimX, victimY, victim = null) {
   const r = SKILL_CONFIG.assistRadius || 520;
@@ -31,7 +31,7 @@ export function grantNearbyAssist(world, killer, killerTeam, victimX, victimY, v
   const aRefund = SKILL_CONFIG.assistCdRefund || 0.8;
   const nowSim = world.simTime || 0;
   const recentDamagers = victim?._recentDamagers;
-  for (const ally of world.snakes) {
+  for (const ally of world.mechs) {
     if (!ally || ally.dead || ally === killer || (ally.team ?? TEAM_RED) !== killerTeam) continue;
     const dx = ally.x - victimX;
     const dy = ally.y - victimY;
@@ -47,9 +47,9 @@ export function grantNearbyAssist(world, killer, killerTeam, victimX, victimY, v
       if (ally.playerId >= 0 && world.duelStats?.[ally.playerId]) {
         world.duelStats[ally.playerId].assists = (world.duelStats[ally.playerId].assists || 0) + 1;
       }
-      growSnake(world, ally, aGrowth, 2);
+      growMech(world, ally, aGrowth, 2);
       refundCasterCd(ally, aRefund);
-      if (ally.id === world.localSnakeId) {
+      if (ally.id === world.localMechId) {
         world.addPopup(ally.x, ally.y - 20, `🤝 助攻 +${aGrowth}星能 · -${aRefund}s CD`, '#7dd3fc', 1.0, 1.0);
       }
     }
@@ -68,8 +68,8 @@ function streakLabel(c) {
 
 export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVictimStreak = null) {
   if (!world || !killer) return;
-  const isLocal = killer.id === world.localSnakeId;
-  const isLocalVictim = Boolean(victim && victim.id === world.localSnakeId);
+  const isLocal = killer.id === world.localMechId;
+  const isLocalVictim = Boolean(victim && victim.id === world.localMechId);
   const isPvp = Boolean(victim && victim.kind !== 'bot');
   const killerTeam = killer.team ?? TEAM_BLUE;
   const victimTeam = victim?.team ?? (killerTeam === TEAM_BLUE ? TEAM_RED : TEAM_BLUE);
@@ -138,9 +138,9 @@ export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVi
   if (victim && victimStreak >= shutdownMin) {
     const maxBounty = COMBAT_DEPTH_CONFIG?.shutdownMaxBonus ?? 8;
     shutdownBounty = Math.min(maxBounty, victimStreak * 2);
-    growSnake(world, killer, shutdownBounty, 3);
+    growMech(world, killer, shutdownBounty, 3);
     refundCasterCd(killer, COMBAT_DEPTH_CONFIG?.shutdownCdRefund ?? 1.5, -1);
-    healSnake(world, killer, COMBAT_DEPTH_CONFIG?.shutdownHeal ?? 22, '#fde047', killer);
+    healMech(world, killer, COMBAT_DEPTH_CONFIG?.shutdownHeal ?? 22, '#fde047', killer);
     world.showBanner?.(`💰 终结赏金！${killer.name} 终结了 ${victim.name}（${victimStreak}连杀）+${shutdownBounty}星能`, '#fde047', 2.6);
     world.pushSound?.('shutdown');
     world.addMinimapPing?.(victim.x, victim.y, '#fde047', 30, 1.6);
@@ -157,8 +157,8 @@ export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVi
     isLocalInvolved: isLocal || isLocalVictim,
   });
 
-  const kTier = getSnakeTier(killer);
-  const victimLen = victim ? getSnakeLength(victim) : 5;
+  const kTier = getMechTier(killer);
+  const victimLen = victim ? getMechLength(victim) : 5;
   let killGain = Math.min(SKILL_CONFIG.killGrowthMax || 10, Math.max(SKILL_CONFIG.killGrowthBase || 4, Math.floor(victimLen / 3)));
   if ((killer.greedTimer || 0) > 0) {
     killGain += (SKILL_CONFIG.greedKillBonusGrowth || 3);
@@ -186,7 +186,7 @@ export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVi
     }
   }
 
-  growSnake(world, killer, killGain, 2);
+  growMech(world, killer, killGain, 2);
   if (victim && Number.isFinite(victim.x) && Number.isFinite(victim.y)) {
     grantNearbyAssist(world, killer, killerTeam, victim.x, victim.y, victim);
     world.spawnDeathOrbs?.(victim.x, victim.y, victim.heroIdx);
@@ -226,13 +226,13 @@ export function getRespawnDelay(simTime = 0) {
   return Number(clamp(base + steps * step, base, maxSec).toFixed(2));
 }
 
-export function respawnHumanSnake(world, snake, reason = '阵亡') {
-  if (!world || !snake) return;
-  const prevLen = getSnakeLength(snake);
+export function respawnHumanMech(world, mech, reason = '阵亡') {
+  if (!world || !mech) return;
+  const prevLen = getMechLength(mech);
   const timeFloor = Math.min(40, Math.floor((world?.simTime || 0) / 15) * 4);
-  const retainedLen = Math.max(5, Math.min(MAX_SNAKE_LENGTH, Math.max(timeFloor, Math.round(prevLen * 0.6))));
+  const retainedLen = Math.max(5, Math.min(MAX_MECH_LENGTH, Math.max(timeFloor, Math.round(prevLen * 0.6))));
 
-  const fountain = ARENA_FOUNTAINS?.[snake.team === 1 ? 1 : 0] || ARENA_FOUNTAINS?.[0];
+  const fountain = ARENA_FOUNTAINS?.[mech.team === 1 ? 1 : 0] || ARENA_FOUNTAINS?.[0];
   let pt = null;
   if (fountain && Number.isFinite(fountain.x) && Number.isFinite(fountain.y)) {
     const minB = HEAD_R + 18;
@@ -262,89 +262,89 @@ export function respawnHumanSnake(world, snake, reason = '阵亡') {
   const minB = HEAD_R + 12;
   const maxX = WORLD_W - HEAD_R - 12;
   const maxY = WORLD_H - HEAD_R - 12;
-  snake.dead = false;
-  snake.respawnTimer = 0;
-  snake.respawnMaxTimer = 0;
-  snake.x = clamp(pt.x, minB, maxX);
-  snake.y = clamp(pt.y, minB, maxY);
-  snake.angle = angle;
-  snake.targetAngle = angle;
-  snake.dirX = Math.cos(angle);
-  snake.dirY = Math.sin(angle);
-  snake.powerLen = retainedLen;
-  snake.body = [];
-  if (snake.trail && typeof snake.trail.clear === 'function' && typeof snake.trail.pushHead === 'function') {
-    snake.trail.clear();
-    snake.trail.pushHead(snake.x, snake.y);
+  mech.dead = false;
+  mech.respawnTimer = 0;
+  mech.respawnMaxTimer = 0;
+  mech.x = clamp(pt.x, minB, maxX);
+  mech.y = clamp(pt.y, minB, maxY);
+  mech.angle = angle;
+  mech.targetAngle = angle;
+  mech.dirX = Math.cos(angle);
+  mech.dirY = Math.sin(angle);
+  mech.powerLen = retainedLen;
+  mech.body = [];
+  if (mech.trail && typeof mech.trail.clear === 'function' && typeof mech.trail.pushHead === 'function') {
+    mech.trail.clear();
+    mech.trail.pushHead(mech.x, mech.y);
   } else {
-    snake.trail = resetSnakeTrail(snake.x, snake.y, angle, 0);
+    mech.trail = resetMechTrail(mech.x, mech.y, angle, 0);
   }
-  clearSnakeSkillTimers(snake);
-  syncSnakeMaxHp(snake, true);
-  snake.shieldCharges = 0;
-  snake.growthTier = getSnakeTier(snake).tier;
-  snake.streak = 0;
-  snake.attackCd = 0;
-  snake.attackCombo = 0;
-  snake.attackAnimTimer = 0;
-  snake.attackAimAngle = angle;
-  snake.ghostSiphonCd = 0;
-  snake._ghostSiphonRefunds = 0;
-  snake.barrageCd = 0;
-  snake.sniperCd = 0;
-  snake.blazeDropCd = 0;
-  snake.pulseCd = 0;
-  snake.greedPulseCd = 0;
-  snake.frenzyZapCd = 0;
-  snake.dashVx = 0;
-  snake.dashVy = 0;
-  snake.dashTimer = 0;
-  snake.dashMaxTimer = 0;
-  snake.dashWallPass = false;
-  snake.castAnimTimer = 0;
-  snake.pulsePushX = 0;
-  snake.pulsePushY = 0;
-  snake.pulsePushTime = 0;
-  snake.pulseContactGrace = 0;
-  snake.pulsePlayerSafe = false;
-  snake.pulseSafeOwnerId = null;
-  snake._fountainLaserAcc = 0;
-  snake.lastAttackerId = null;
-  snake.lastAttackerTeam = -1;
-  snake.lastAttackerHeroIdx = -1;
-  snake.lastAttackerTime = -999;
-  if (snake._recentDamagers?.clear) snake._recentDamagers.clear();
-  if (snake.grazeCooldowns?.clear) snake.grazeCooldowns.clear();
-  snake.spawnProtectTimer = SKILL_CONFIG.spawnProtect;
-  snake.coverUsed = false;
-  if (isAssisted(world, snake)) {
-    snake.hasteTimer = Math.max(snake.hasteTimer || 0, 3.2);
+  clearMechSkillTimers(mech);
+  syncMechMaxHp(mech, true);
+  mech.shieldCharges = 0;
+  mech.growthTier = getMechTier(mech).tier;
+  mech.streak = 0;
+  mech.attackCd = 0;
+  mech.attackCombo = 0;
+  mech.attackAnimTimer = 0;
+  mech.attackAimAngle = angle;
+  mech.ghostSiphonCd = 0;
+  mech._ghostSiphonRefunds = 0;
+  mech.barrageCd = 0;
+  mech.sniperCd = 0;
+  mech.blazeDropCd = 0;
+  mech.pulseCd = 0;
+  mech.greedPulseCd = 0;
+  mech.frenzyZapCd = 0;
+  mech.dashVx = 0;
+  mech.dashVy = 0;
+  mech.dashTimer = 0;
+  mech.dashMaxTimer = 0;
+  mech.dashWallPass = false;
+  mech.castAnimTimer = 0;
+  mech.pulsePushX = 0;
+  mech.pulsePushY = 0;
+  mech.pulsePushTime = 0;
+  mech.pulseContactGrace = 0;
+  mech.pulsePlayerSafe = false;
+  mech.pulseSafeOwnerId = null;
+  mech._fountainLaserAcc = 0;
+  mech.lastAttackerId = null;
+  mech.lastAttackerTeam = -1;
+  mech.lastAttackerHeroIdx = -1;
+  mech.lastAttackerTime = -999;
+  if (mech._recentDamagers?.clear) mech._recentDamagers.clear();
+  if (mech.grazeCooldowns?.clear) mech.grazeCooldowns.clear();
+  mech.spawnProtectTimer = SKILL_CONFIG.spawnProtect;
+  mech.coverUsed = false;
+  if (isAssisted(world, mech)) {
+    mech.hasteTimer = Math.max(mech.hasteTimer || 0, 3.2);
   }
-  snake.recentDamageTimer = 0;
-  snake.recentHits = 0;
-  snake.dmgRec = { basic: 0, skill: 0, env: 0, lastAt: world?.simTime || 0 };
-  snake.deathBreakdown = null;
-  snake.moveThrottle = snake.kind === 'bot' ? 1 : 0;
-  snake.lastSpeed = 0;
-  snake.recoverCd = 0;
-  snake.recoverReadyTimer = 0;
-  snake.recoverDeniedTimer = 0;
-  snake.skillCooldowns = [0, 0, 0];
-  snake.skillBuffers = [0, 0, 0];
-  snake.skillBufferAims = [null, null, null];
-  if (snake.input) {
-    snake.input.angle = angle;
-    snake.input.moveThrottle = 0;
-    snake.input.s1Queued = false;
-    snake.input.s2Queued = false;
-    snake.input.fQueued = false;
-    snake.input.recQueued = false;
-    snake.input.attackHeld = false;
-    snake.input.attackQueued = false;
-    snake.input.attackAimAngle = null;
+  mech.recentDamageTimer = 0;
+  mech.recentHits = 0;
+  mech.dmgRec = { basic: 0, skill: 0, env: 0, lastAt: world?.simTime || 0 };
+  mech.deathBreakdown = null;
+  mech.moveThrottle = mech.kind === 'bot' ? 1 : 0;
+  mech.lastSpeed = 0;
+  mech.recoverCd = 0;
+  mech.recoverReadyTimer = 0;
+  mech.recoverDeniedTimer = 0;
+  mech.skillCooldowns = [0, 0, 0];
+  mech.skillBuffers = [0, 0, 0];
+  mech.skillBufferAims = [null, null, null];
+  if (mech.input) {
+    mech.input.angle = angle;
+    mech.input.moveThrottle = 0;
+    mech.input.s1Queued = false;
+    mech.input.s2Queued = false;
+    mech.input.fQueued = false;
+    mech.input.recQueued = false;
+    mech.input.attackHeld = false;
+    mech.input.attackQueued = false;
+    mech.input.attackAimAngle = null;
   }
-  world.sniperBeams = world.sniperBeams.filter((b) => !(b.owner === snake.id && !b.fired));
-  if (snake.id === world.localSnakeId) {
+  world.sniperBeams = world.sniperBeams.filter((b) => !(b.owner === mech.id && !b.fired));
+  if (mech.id === world.localMechId) {
     world.comboCount = 0;
     world.comboTimer = 0;
     world.snapCameraToLocal?.();
@@ -353,42 +353,42 @@ export function respawnHumanSnake(world, snake, reason = '阵亡') {
       ? `⛲ 泉水重构完成（遭${cleanReason} · 保留 ${retainedLen} 星能）`
       : `⛲ 泉水重构完毕，满血重返峡谷！`;
     world.showBanner?.(msg, '#38bdf8', 1.8);
-    world.addPopup?.(snake.x, snake.y - 22, `⛲ 泉水满血返场 (${retainedLen}★)`, '#38bdf8', 1.12, 1.3);
+    world.addPopup?.(mech.x, mech.y - 22, `⛲ 泉水满血返场 (${retainedLen}★)`, '#38bdf8', 1.12, 1.3);
   }
 }
 
-export function markSnakeDeadForRespawn(world, snake, reason = '阵亡') {
-  if (!world || !snake || snake.dead) return;
-  const assisted = isAssisted(world, snake);
+export function markMechDeadForRespawn(world, mech, reason = '阵亡') {
+  if (!world || !mech || mech.dead) return;
+  const assisted = isAssisted(world, mech);
   const delay = assisted ? Math.min(3.5, 2.3 + Math.floor(world.simTime / 60) * .4)
     : getRespawnDelay(world.simTime || 0);
-  clearGuidance(snake);
-  const deathX = snake.x;
-  const deathY = snake.y;
-  snake.dead = true;
-  snake.hp = 0;
-  snake.respawnTimer = delay;
-  snake.respawnMaxTimer = delay;
-  snake.streak = 0;
-  snake.dashVx = 0;
-  snake.dashVy = 0;
-  snake.dashTimer = 0;
-  snake.dashMaxTimer = 0;
-  snake.dashWallPass = false;
-  snake.abilityWindup = 0;
-  snake.pulsePushTime = 0;
-  clearSnakeSkillTimers(snake);
-  world.sniperBeams = world.sniperBeams.filter((b) => !(b.owner === snake.id && !b.fired));
-  if (snake.input) {
-    snake.input.moveThrottle = 0;
-    snake.input.s1Queued = false;
-    snake.input.s2Queued = false;
-    snake.input.fQueued = false;
-    snake.input.recQueued = false;
-    snake.input.attackHeld = false;
-    snake.input.attackQueued = false;
+  clearGuidance(mech);
+  const deathX = mech.x;
+  const deathY = mech.y;
+  mech.dead = true;
+  mech.hp = 0;
+  mech.respawnTimer = delay;
+  mech.respawnMaxTimer = delay;
+  mech.streak = 0;
+  mech.dashVx = 0;
+  mech.dashVy = 0;
+  mech.dashTimer = 0;
+  mech.dashMaxTimer = 0;
+  mech.dashWallPass = false;
+  mech.abilityWindup = 0;
+  mech.pulsePushTime = 0;
+  clearMechSkillTimers(mech);
+  world.sniperBeams = world.sniperBeams.filter((b) => !(b.owner === mech.id && !b.fired));
+  if (mech.input) {
+    mech.input.moveThrottle = 0;
+    mech.input.s1Queued = false;
+    mech.input.s2Queued = false;
+    mech.input.fQueued = false;
+    mech.input.recQueued = false;
+    mech.input.attackHeld = false;
+    mech.input.attackQueued = false;
   }
-  if (snake.id === world.localSnakeId) {
+  if (mech.id === world.localMechId) {
     world.comboCount = 0;
     world.comboTimer = 0;
     if (typeof world.addShockwave === 'function') {
@@ -405,12 +405,12 @@ export function markSnakeDeadForRespawn(world, snake, reason = '阵亡') {
   }
 }
 
-export function handleSnakeDeath(world, victim, killerId, reason = '被击杀', mode = 'cut', opts = {}) {
+export function handleMechDeath(world, victim, killerId, reason = '被击杀', mode = 'cut', opts = {}) {
   if (!world || !victim || victim.dead) return;
-  if (Array.isArray(world.snakes) && !world.snakes.includes(victim)) return;
+  if (Array.isArray(world.mechs) && !world.mechs.includes(victim)) return;
   const deathX = victim.x;
   const deathY = victim.y;
-  const killer = killerId ? world.getSnakeById(killerId) : null;
+  const killer = killerId ? world.getMechById(killerId) : null;
   const victimStreak = victim.streak || 0;
   victim.deathKillerName = killer?.name || '';
   victim.deathReason = reason || '';
@@ -438,8 +438,8 @@ export function handleSnakeDeath(world, victim, killerId, reason = '被击杀', 
 
   world.addGroundDecal?.(deathX, deathY, 34, 'scorch', victim.team === TEAM_BLUE ? '#38bdf8' : '#f97316', 9.0);
   world.spawnBurst(deathX, deathY, RAINBOW, victim.kind === 'bot' ? 16 : 18);
-  const ringMax = killer?.id === world.localSnakeId ? 128 : 110;
-  const ringCol = killer?.id === world.localSnakeId ? '#fde047' : '#94a3b8';
+  const ringMax = killer?.id === world.localMechId ? 128 : 110;
+  const ringCol = killer?.id === world.localMechId ? '#fde047' : '#94a3b8';
   if (typeof world.addShockwave === 'function') {
     world.addShockwave(deathX, deathY, ringMax, ringCol, 'ring', { radius: 10, alpha: 0.9 });
   } else {
@@ -468,5 +468,5 @@ export function handleSnakeDeath(world, victim, killerId, reason = '被击杀', 
 
   if (world.checkTeamVictory() || (!world.duelMode && world.state !== 'playing')) return;
 
-  markSnakeDeadForRespawn(world, victim, reason);
+  markMechDeadForRespawn(world, victim, reason);
 }

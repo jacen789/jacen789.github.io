@@ -66,7 +66,7 @@ def check_preferences(page, base):
     page.wait_for_function('locks === 0', timeout=3000)
     page.locator('#sv-resume-btn').tap()
     page.wait_for_function('locks === 1', timeout=3000)
-    page.goto(base + 'unit-calc/')
+    page.goto(base + 'tools/unit-calc/')
     page.locator('.calc-key[data-action="clear"]').tap()
     for value in ['2', ' + ', '3']:
         page.locator(f'.calc-key[data-insert="{value}"]').tap()

@@ -3,7 +3,7 @@ import {
   DEFAULT_HERO_IDX,
   HERO_ROSTER,
   SKILL_CONFIG,
-  SNAKE_BASE_SPEED,
+  MECH_BASE_SPEED,
   TEAM_BLUE,
   WORLD_H,
   WORLD_W,
@@ -12,17 +12,17 @@ import {
 import { clamp, normalizeAngle, solveBallisticIntercept } from './math.js';
 import { getLengthTier, isSameTeam } from './roster.js';
 
-export function isSnakeIntangible(snake) {
-  if (!snake || snake.dead) return true;
-  return (snake.ghostTimer || 0) > 0 || (snake.spawnProtectTimer || 0) > 0;
+export function isMechIntangible(mech) {
+  if (!mech || mech.dead) return true;
+  return (mech.ghostTimer || 0) > 0 || (mech.spawnProtectTimer || 0) > 0;
 }
 
-function getUnitLength(snake) {
-  if (!snake) return 1;
-  if (Number.isFinite(snake.powerLen)) {
-    return Math.max(1, Math.max(snake.powerLen, (snake.body?.length || 0) + 1));
+function getUnitLength(mech) {
+  if (!mech) return 1;
+  if (Number.isFinite(mech.powerLen)) {
+    return Math.max(1, Math.max(mech.powerLen, (mech.body?.length || 0) + 1));
   }
-  return (snake.body?.length || 0) + 1;
+  return (mech.body?.length || 0) + 1;
 }
 
 export function findAutoAimAngle(world, caster, maxRange = 580, projSpeed = 0) {
@@ -33,14 +33,14 @@ export function findAutoAimAngle(world, caster, maxRange = 580, projSpeed = 0) {
   const casterTeam = caster.team ?? TEAM_BLUE;
   let bestDist = maxRange + 80;
   let bestAngle = fallback;
-  for (const target of world.snakes || []) {
-    if (!target || target === caster || isSameTeam(caster, target) || isSnakeIntangible(target)) continue;
-    if (world.isSnakeStealthedFrom?.(target, casterTeam)) continue;
+  for (const target of world.mechs || []) {
+    if (!target || target === caster || isSameTeam(caster, target) || isMechIntangible(target)) continue;
+    if (world.isMechStealthedFrom?.(target, casterTeam)) continue;
     const d = Math.hypot(target.x - sx, target.y - sy);
     if (d > 10 && d < bestDist) {
       bestDist = d;
       if (projSpeed > 0) {
-        const spd = Number.isFinite(target.lastSpeed) ? target.lastSpeed : SNAKE_BASE_SPEED;
+        const spd = Number.isFinite(target.lastSpeed) ? target.lastSpeed : MECH_BASE_SPEED;
         const vx = (Number.isFinite(target.dirX) ? target.dirX : Math.cos(target.angle || 0)) * spd;
         const vy = (Number.isFinite(target.dirY) ? target.dirY : Math.sin(target.angle || 0)) * spd;
         const sol = solveBallisticIntercept(sx, sy, target.x, target.y, vx, vy, projSpeed, 0.50);
@@ -64,15 +64,15 @@ export function applyMagneticAimAssist(world, caster, angle, maxRange = 560, pro
   const reach = maxRange + 60;
   let bestDiff = tol;
   let assisted = angle;
-  for (const target of world.snakes || []) {
-    if (!target || target === caster || isSameTeam(caster, target) || isSnakeIntangible(target)) continue;
-    if (world.isSnakeStealthedFrom?.(target, casterTeam)) continue;
+  for (const target of world.mechs || []) {
+    if (!target || target === caster || isSameTeam(caster, target) || isMechIntangible(target)) continue;
+    if (world.isMechStealthedFrom?.(target, casterTeam)) continue;
     const d = Math.hypot(target.x - sx, target.y - sy);
     if (d <= 10 || d > reach) continue;
     let tx = target.x;
     let ty = target.y;
     if (projSpeed > 0) {
-      const spd = Number.isFinite(target.lastSpeed) ? target.lastSpeed : SNAKE_BASE_SPEED;
+      const spd = Number.isFinite(target.lastSpeed) ? target.lastSpeed : MECH_BASE_SPEED;
       const vx = (Number.isFinite(target.dirX) ? target.dirX : Math.cos(target.angle || 0)) * spd;
       const vy = (Number.isFinite(target.dirY) ? target.dirY : Math.sin(target.angle || 0)) * spd;
       const sol = solveBallisticIntercept(sx, sy, target.x, target.y, vx, vy, projSpeed, 0.45);
@@ -89,12 +89,12 @@ export function applyMagneticAimAssist(world, caster, angle, maxRange = 560, pro
   return assisted;
 }
 
-export function getSkillAimSpec(snake, slot = 2) {
+export function getSkillAimSpec(mech, slot = 2) {
   const s = slot === 0 || slot === 1 || slot === 2 ? slot : 2;
-  const hIdx = snake?.heroIdx ?? DEFAULT_HERO_IDX;
+  const hIdx = mech?.heroIdx ?? DEFAULT_HERO_IDX;
   const kit = getHeroKit(hIdx);
   const sk = kit?.[s] || kit?.[2];
-  const tier = snake ? getLengthTier(getUnitLength(snake)) : { scale: 1 };
+  const tier = mech ? getLengthTier(getUnitLength(mech)) : { scale: 1 };
   const scale = tier.scale || 1;
   if (!sk) return { shape: 'aura', range: 220, spread: 0, color: '#38bdf8', directional: false, projSpeed: 0, blastRadius: 0, teamRadius: 0 };
   const color = sk.color || HERO_ROSTER[hIdx]?.main || '#38bdf8';

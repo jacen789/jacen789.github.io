@@ -158,16 +158,16 @@ export function spawnBurst(world, cx, cy, color, count, qualityScale = 1, opts =
   }
 }
 
-export function addAfterimage(world, snake, life = 0.24) {
-  if (!snake || !Number.isFinite(snake.x) || !Number.isFinite(snake.y)) return null;
+export function addAfterimage(world, mech, life = 0.24) {
+  if (!mech || !Number.isFinite(mech.x) || !Number.isFinite(mech.y)) return null;
   if (!world.afterimages) world.afterimages = [];
   const af = {
-    x: snake.x,
-    y: snake.y,
-    angle: snake.angle || 0,
-    heroIdx: snake.heroIdx ?? DEFAULT_HERO_IDX,
-    team: snake.team ?? TEAM_BLUE,
-    color: snake.skin?.main || '#38bdf8',
+    x: mech.x,
+    y: mech.y,
+    angle: mech.angle || 0,
+    heroIdx: mech.heroIdx ?? DEFAULT_HERO_IDX,
+    team: mech.team ?? TEAM_BLUE,
+    color: mech.skin?.main || '#38bdf8',
     life,
     maxLife: life,
   };

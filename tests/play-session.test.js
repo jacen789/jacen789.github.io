@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { setImmediate as settle } from 'node:timers/promises';
 import { ScreenAwake } from '../shared/screen-awake.js';
 import { CareerStore, CAREER_STORAGE_KEY } from '../games/star-core-arena/js/platform/career.js';
-import { exportRecords, restoreRecords } from '../js/portal-records.js';
+import { exportRecords, restoreRecords } from '../portal/js/portal-records.js';
 
 function fakePage() {
   const doc = new EventTarget();

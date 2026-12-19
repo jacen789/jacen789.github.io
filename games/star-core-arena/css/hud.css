@@ -340,7 +340,7 @@
   flex: 0 0 auto;
 }
 
-#hud-snake-name {
+#hud-mech-name {
   font-size: 12px;
   font-weight: 800;
   color: #f8fafc;
@@ -1425,7 +1425,7 @@
     gap: 4px;
     border-radius: 11px;
   }
-  #hud-snake-name { font-size: 11px; }
+  #hud-mech-name { font-size: 11px; }
   .hero-tier-badge, .hero-recover-tag { font-size: 8.5px; }
   .hero-len-pill { font-size: 9.5px; }
   .hud-hp-track { height: 13px; }

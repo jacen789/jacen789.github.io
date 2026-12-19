@@ -4,7 +4,7 @@ import {
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
   HERO_ROSTER,
-  MAX_ARENA_SNAKES,
+  MAX_ARENA_MECHS,
   TEAM_BLUE,
   TEAM_RED,
   WIN_KILLS,
@@ -61,7 +61,7 @@ export function isHeroRoleTakenOnTeam(ctrl, heroIdx) {
   );
 }
 
-export function syncLegacyArraysFromPlayers(ctrl) {
+export function syncTeamArraysFromPlayers(ctrl) {
   if (!Array.isArray(ctrl.players) || ctrl.players.length === 0) return;
   for (const p of ctrl.players) {
     ctrl.profiles[p.id] = {
@@ -86,7 +86,7 @@ export function syncLegacyArraysFromPlayers(ctrl) {
 
 export function hostBroadcastLobbyState(ctrl) {
   if (!ctrl.host) return;
-  syncLegacyArraysFromPlayers(ctrl);
+  syncTeamArraysFromPlayers(ctrl);
   ctrl.transport.sendAll(
     {
       type: 'lobby',
@@ -458,13 +458,13 @@ export function handleIncomingClientSlot(ctrl, slotId) {
     ready: false,
     isHost: false,
   });
-  syncLegacyArraysFromPlayers(ctrl);
+  syncTeamArraysFromPlayers(ctrl);
 }
 
 export function handleClientDroppedSlot(ctrl, slotId, reasonMsg) {
   const leftPlayer = ctrl.players.find((p) => p.id === slotId);
   ctrl.players = ctrl.players.filter((p) => p.id !== slotId);
-  syncLegacyArraysFromPlayers(ctrl);
+  syncTeamArraysFromPlayers(ctrl);
   if (ctrl.transport.clients.size === 0) {
     ctrl.fail(reasonMsg);
     return;

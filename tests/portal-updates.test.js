@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activateUpdate } from '../js/portal-updates.js';
+import { activateUpdate } from '../portal/js/portal-updates.js';
 
 function worker(state) {
   return Object.assign(new EventTarget(), {

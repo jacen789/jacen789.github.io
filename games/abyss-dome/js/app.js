@@ -1,3 +1,4 @@
+import { setupLightDismissFallback } from '../../../shared/dialog.js';
 import { ScreenAwake } from '../../../shared/screen-awake.js';
 // Browser controller, HUD synchronization, modal management, input & persistence
 // for Abyss Dome (穹渊矿卫 · ABYSS DOME). 100% Node-safe imports.
@@ -113,22 +114,6 @@ function formatCost(cost) {
   return parts.join(' + ') || '免费';
 }
 
-function setupLightDismissFallback(dialog) {
-  if (!dialog || typeof HTMLDialogElement === 'undefined') return;
-  if (!('closedBy' in HTMLDialogElement.prototype)) {
-    dialog.addEventListener('click', (event) => {
-      if (event.target !== dialog) return;
-      const rect = dialog.getBoundingClientRect();
-      const isDialogContent =
-        rect.top <= event.clientY &&
-        event.clientY <= rect.top + rect.height &&
-        rect.left <= event.clientX &&
-        event.clientX <= rect.left + rect.width;
-      if (isDialogContent) return;
-      dialog.close();
-    });
-  }
-}
 
 function boot() {
   const screenAwake = new ScreenAwake();

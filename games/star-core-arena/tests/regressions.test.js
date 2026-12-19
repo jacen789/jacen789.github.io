@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { SimulationWorld } from '../js/engine/world.js';
-import { handleSnakeDeath } from '../js/engine/combat.js';
+import { handleMechDeath } from '../js/engine/combat.js';
 import { stepBarrageArrows, stepSniperBeams } from '../js/engine/projectiles.js';
 import { MultiplayerController } from '../js/net/multiplayer.js';
 import { processNetEvents } from '../js/net/events.js';
@@ -10,7 +10,7 @@ import { handleNetMessage } from '../js/net/messages.js';
 import { GuestSyncState, encodeWorldSnapshot } from '../js/net/sync.js';
 import { HudView } from '../js/ui/hud.js';
 import { InputController } from '../js/ui/input.js';
-import { CameraApp } from '../../../camera-pwa/js/camera-app.js';
+
 
 function createFakeEl() {
   const listeners = new Map();
@@ -55,13 +55,13 @@ test('Base Crystal destruction ends match cleanly while hero kills start Fountai
 
   const world = new SimulationWorld();
   world.startSolo({ heroIdx: 4, team: 0, aiEnabled: false });
-  const local = world.getLocalSnake();
-  const redBot = world.snakes.find((s) => s.team === 1 && s.kind === 'bot');
-  world.snakes = [local, redBot];
+  const local = world.getLocalMech();
+  const redBot = world.mechs.find((s) => s.team === 1 && s.kind === 'bot');
+  world.mechs = [local, redBot];
   world.pendingSpawns = [];
   world.drainEvents();
 
-  handleSnakeDeath(world, redBot, local.id, '被击杀');
+  handleMechDeath(world, redBot, local.id, '被击杀');
   assert.equal(world.state, 'playing');
   assert.equal(redBot.dead, true);
   assert.ok(redBot.respawnTimer >= 4.0);
@@ -81,9 +81,9 @@ test('Base Crystal destruction ends match cleanly while hero kills start Fountai
 
   const world2 = new SimulationWorld();
   world2.startSolo({ heroIdx: 4, team: 0, aiEnabled: false });
-  const local2 = world2.getLocalSnake();
-  const bot2 = world2.snakes.find((s) => s.team === 1 && s.kind === 'bot');
-  world2.snakes = [local2, bot2];
+  const local2 = world2.getLocalMech();
+  const bot2 = world2.mechs.find((s) => s.team === 1 && s.kind === 'bot');
+  world2.mechs = [local2, bot2];
   world2.pendingSpawns = [];
   world2.drainEvents();
 
@@ -103,9 +103,9 @@ test('stepBarrageArrows and stepSniperBeams halt immediately after Base-destroyi
 
   const w1 = new SimulationWorld();
   w1.startSolo({ heroIdx: 1, team: 0, aiEnabled: false });
-  const local1 = w1.getLocalSnake();
-  const bots1 = w1.snakes.filter((s) => s.team === 1 && s.kind === 'bot').slice(0, 1);
-  w1.snakes = [local1, ...bots1];
+  const local1 = w1.getLocalMech();
+  const bots1 = w1.mechs.filter((s) => s.team === 1 && s.kind === 'bot').slice(0, 1);
+  w1.mechs = [local1, ...bots1];
   w1.pendingSpawns = [];
   const redTurret1 = getTeamTurret(w1, 1);
   const redBase1 = getTeamBase(w1, 1);
@@ -161,9 +161,9 @@ test('stepBarrageArrows and stepSniperBeams halt immediately after Base-destroyi
 
   const w2 = new SimulationWorld();
   w2.startSolo({ heroIdx: 1, team: 0, aiEnabled: false });
-  const local2 = w2.getLocalSnake();
-  const bots2 = w2.snakes.filter((s) => s.team === 1 && s.kind === 'bot').slice(0, 1);
-  w2.snakes = [local2, ...bots2];
+  const local2 = w2.getLocalMech();
+  const bots2 = w2.mechs.filter((s) => s.team === 1 && s.kind === 'bot').slice(0, 1);
+  w2.mechs = [local2, ...bots2];
   w2.pendingSpawns = [];
   const redTurret2 = getTeamTurret(w2, 1);
   const redBase2 = getTeamBase(w2, 1);
@@ -283,17 +283,17 @@ test('GuestSyncState snaps camera on >350px respawn/portal jump even with finite
     localPlayerId: 1,
   });
   const sync = new GuestSyncState();
-  const hostGuestSnake = hostWorld.getHumanSnake(1);
-  hostGuestSnake.x = 500;
-  hostGuestSnake.y = 500;
+  const hostGuestMech = hostWorld.getHumanMech(1);
+  hostGuestMech.x = 500;
+  hostGuestMech.y = 500;
   const snap1 = encodeWorldSnapshot(hostWorld, { includeSlow: true }, 1);
   sync.applyWorldToSimulation(guestWorld, snap1, { localId: 1, localAimAngle: 0.25, localMoveThrottle: 1 });
 
   guestWorld.camX = 500;
   guestWorld.camY = 500;
-  hostGuestSnake.x = 2400;
-  hostGuestSnake.y = 1800;
-  hostGuestSnake.angle = 1.1;
+  hostGuestMech.x = 2400;
+  hostGuestMech.y = 1800;
+  hostGuestMech.angle = 1.1;
   const snap2 = encodeWorldSnapshot(hostWorld, { includeSlow: false }, 1);
   const me = sync.applyWorldToSimulation(guestWorld, snap2, { localId: 1, localAimAngle: 0.25, localMoveThrottle: 0 });
   assert.ok(Math.abs(me.targetAngle - 1.1) < 0.01);
@@ -356,7 +356,7 @@ test('MultiplayerController swap/stall/allowAI/guest-AI-attack behaviors behave 
     phase: 0,
     aiAuto: true,
   });
-  assert.equal(world.getHumanSnake(1).aiAuto, false);
+  assert.equal(world.getHumanMech(1).aiAuto, false);
 
   // _applyHostSwap keeps winnerTeam (winner === 1) when isTeamWin, and swaps mvpId/svpId
   ctrl.match.phase = 'over';
@@ -383,11 +383,11 @@ test('MultiplayerController swap/stall/allowAI/guest-AI-attack behaviors behave 
   guestCtrl.connected = true;
   guestCtrl.host = false;
   guestCtrl.localId = 1;
-  world.localSnakeId = 'remote_1';
+  world.localMechId = 'remote_1';
   guestCtrl.roomRules = { winKills: 20, allowAI: true };
   guestCtrl.match = { round: 1, tick: 1, simTime: 100, inputEpoch: 0, phase: 'playing', countdown: 0, paused: false, events: [] };
   guestCtrl.sync.interpolatedWorld = () => null;
-  world.ai.decideForSnake = () => ({ angle: 0.2, attack: true, skill1: false, skill2: false, phase: false });
+  world.ai.decideForMech = () => ({ angle: 0.2, attack: true, skill1: false, skill2: false, phase: false });
   let attacked = 0;
   guestCtrl.triggerBasicAttack = () => { attacked++; };
   guestCtrl.update(0.016, 60);
@@ -468,71 +468,5 @@ test('InputController _bindAimSkillPad handles touch PointerEvent when activeTou
     else delete globalThis.window;
     if (hadDocument && prevDoc) Object.defineProperty(globalThis, 'document', prevDoc);
     else delete globalThis.document;
-  }
-});
-
-test('CameraApp guards 0x0 takePhoto, leaked getUserMedia abort, and awaits video.play()', async () => {
-  const hadDoc = Object.prototype.hasOwnProperty.call(globalThis, 'document');
-  const hadNav = Object.prototype.hasOwnProperty.call(globalThis, 'navigator');
-  const prevDoc = hadDoc ? Object.getOwnPropertyDescriptor(globalThis, 'document') : null;
-  const prevNav = hadNav ? Object.getOwnPropertyDescriptor(globalThis, 'navigator') : null;
-
-  const videoEl = createFakeEl();
-  videoEl.videoWidth = 0;
-  videoEl.videoHeight = 0;
-  let playCalls = 0;
-  videoEl.play = async () => { playCalls++; };
-  const mainBtn = createFakeEl();
-  const mirrorBtn = createFakeEl();
-  let canvasCreated = 0;
-
-  Object.defineProperty(globalThis, 'document', {
-    configurable: true,
-    value: {
-      getElementById: (id) => (id === 'video' ? videoEl : id === 'main-btn' ? mainBtn : id === 'mirror-btn' ? mirrorBtn : null),
-      createElement: () => { canvasCreated++; return createFakeEl(); },
-    },
-  });
-
-  let stoppedCount = 0;
-  let resolveStream;
-  Object.defineProperty(globalThis, 'navigator', {
-    configurable: true,
-    value: {
-      mediaDevices: {
-        getUserMedia: () => new Promise((res) => { resolveStream = res; }),
-      },
-    },
-  });
-
-  try {
-    const app = new CameraApp();
-    app.isRunning = true;
-    await app.takePhoto();
-    assert.equal(canvasCreated, 0, '0x0 videoWidth should skip canvas creation');
-
-    app.stopCamera();
-    const startProm = app.startCamera();
-    assert.equal(app.isStarting, true);
-    app.stopCamera();
-    resolveStream({ getTracks: () => [{ stop: () => { stoppedCount++; } }] });
-    await startProm;
-    assert.equal(stoppedCount, 1, 'aborted stream tracks should be stopped cleanly');
-    assert.equal(app.isRunning, false);
-
-    // Normal start resolves onloadedmetadata via awaited video.play()
-    const startProm2 = app.startCamera();
-    resolveStream({ getTracks: () => [{ stop: () => { stoppedCount++; } }] });
-    await startProm2;
-    await videoEl.onloadedmetadata();
-    assert.equal(playCalls, 1);
-    assert.equal(app.isRunning, true);
-    assert.equal(mirrorBtn.disabled, false);
-    assert.equal(mainBtn.textContent, '拍照');
-  } finally {
-    if (hadDoc && prevDoc) Object.defineProperty(globalThis, 'document', prevDoc);
-    else delete globalThis.document;
-    if (hadNav && prevNav) Object.defineProperty(globalThis, 'navigator', prevNav);
-    else delete globalThis.navigator;
   }
 });

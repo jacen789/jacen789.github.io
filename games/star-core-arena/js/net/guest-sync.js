@@ -10,7 +10,7 @@ import {
   MECHA_PICKUP_KIND_ORDER,
   MECHA_PICKUP_TYPES,
   SKILL_CONFIG,
-  SNAKE_BASE_SPEED,
+  MECH_BASE_SPEED,
   TEAM_BLUE,
   TEAM_RED,
   WORLD_H,
@@ -22,9 +22,9 @@ import { skinFromPalette } from '../core/roster.js';
 import { initArenaNeutrals, initArenaStructures } from '../engine/objectives.js';
 import { getFrostEffect } from '../engine/skills.js';
 import {
-  computeSnakeSpeed,
+  computeMechSpeed,
   computeTurnRate,
-  createSnake,
+  createMech,
   resolveObstacleCollision,
   resolveStructureCollision,
 } from '../engine/unit.js';
@@ -57,13 +57,13 @@ export class GuestSyncState {
     this._lastAppliedRaw = null;
     this._lastAppliedSlowSeq = -1;
     this._lastBinSlowWorld = null;
-    this._snakePool = new Map();
+    this._mechPool = new Map();
     this._lerpScratch = { h: [], r: [], en: new Map(), d: [] };
     this._prevEnScratch = new Map();
     this._arOutScratch = [];
     this._snOutScratch = [];
     this._statMapScratch = new Map();
-    this._pidSnakeScratch = new Map();
+    this._pidMechScratch = new Map();
     this.pred = { active: false, x: 0, y: 0, angle: 0, ghostTimer: 0 };
   }
 
@@ -76,10 +76,10 @@ export class GuestSyncState {
     this._lastAppliedRaw = null;
     this._lastAppliedSlowSeq = -1;
     this._lastBinSlowWorld = null;
-    this._snakePool.clear();
+    this._mechPool.clear();
     this._prevEnScratch.clear();
     this._statMapScratch.clear();
-    this._pidSnakeScratch.clear();
+    this._pidMechScratch.clear();
     this.pred.active = false;
   }
 
@@ -147,7 +147,7 @@ export class GuestSyncState {
     const clampY = (y) => clamp(y, 20, WORLD_H - 20);
     const scratch = this._lerpScratch;
 
-    const interpSnake = (p, q, outFlat) => {
+    const interpMech = (p, q, outFlat) => {
       if (!p || !q) return q;
       const dx = q.x - p.x;
       const dy = q.y - p.y;
@@ -264,15 +264,15 @@ export class GuestSyncState {
     return {
       ...b.world,
       _raw: b.world,
-      h: interpSnake(a.world.h, b.world.h, scratch.h),
-      r: interpSnake(a.world.r, b.world.r, scratch.r),
+      h: interpMech(a.world.h, b.world.h, scratch.h),
+      r: interpMech(a.world.r, b.world.r, scratch.r),
       en: (b.world.en || []).map((e) => {
         let eOut = scratch.en.get(e.i);
         if (!eOut) {
           eOut = [];
           scratch.en.set(e.i, eOut);
         }
-        return interpSnake(prevEn.get(e.i), e, eOut);
+        return interpMech(prevEn.get(e.i), e, eOut);
       }),
       d: decoys,
       ar: arOut,
@@ -281,11 +281,11 @@ export class GuestSyncState {
     };
   }
 
-  _acquireSnake(id, opts) {
-    let sn = this._snakePool.get(id);
+  _acquireMech(id, opts) {
+    let sn = this._mechPool.get(id);
     if (!sn) {
-      sn = createSnake({ id, ...opts });
-      this._snakePool.set(id, sn);
+      sn = createMech({ id, ...opts });
+      this._mechPool.set(id, sn);
     }
     return sn;
   }
@@ -341,7 +341,7 @@ export class GuestSyncState {
     const localHeroIdx = localProf?.color ?? r.rm ?? world.preferredHeroIdx ?? DEFAULT_HERO_IDX;
     const localCoreMod = resolveMod(localProf?.coreMod, r.cm);
     const myId = `player_${localId}`;
-    const me = this._acquireSnake(myId, {
+    const me = this._acquireMech(myId, {
       kind: 'local',
       playerId: localId,
       name: playerName ? playerName(localId) : '你',
@@ -426,7 +426,7 @@ export class GuestSyncState {
     world.comboCount = r.cb || 0;
     world.maxCombo = Math.max(world.maxCombo || 0, world.comboCount);
     world.teamKills = [w.tk0 || 0, w.tk1 || 0];
-    world.localSnakeId = myId;
+    world.localMechId = myId;
     world.overdrivePhaseActive = Boolean(w.od);
     if (world.duelStats?.[localId]) {
       world.duelStats[localId].deaths = me.deaths;
@@ -442,7 +442,7 @@ export class GuestSyncState {
     const hostProf = getPlayerProfile ? getPlayerProfile(0) : null;
     const hostHeroIdx = hostProf?.color ?? h.rm ?? DEFAULT_HERO_IDX;
     const hostCoreMod = resolveMod(hostProf?.coreMod, h.cm);
-    const hostSnake = this._acquireSnake('player_0', {
+    const hostMech = this._acquireMech('player_0', {
       kind: 'remote',
       playerId: 0,
       name: playerName ? playerName(0) : '房主',
@@ -453,51 +453,51 @@ export class GuestSyncState {
       y: h.y,
       angle: h.a,
     });
-    hostSnake.kind = 'remote';
-    hostSnake.playerId = 0;
-    hostSnake.name = playerName ? playerName(0) : hostSnake.name;
-    hostSnake.heroIdx = hostHeroIdx;
-    hostSnake.coreMod = hostCoreMod;
-    hostSnake.skin = skinFromPalette(HERO_ROSTER[hostHeroIdx] || DEFAULT_HERO_SKIN);
-    hostSnake.ownSkill = HERO_ROSTER[hostHeroIdx]?.skill || 'frost';
-    hostSnake.team = Number.isInteger(h.tm) ? h.tm : TEAM_BLUE;
-    hostSnake.x = h.x;
-    hostSnake.y = h.y;
-    hostSnake.angle = h.a;
-    hostSnake.dirX = Math.cos(h.a);
-    hostSnake.dirY = Math.sin(h.a);
-    syncPointArray(hostSnake.body, h.b);
-    hostSnake.netLen = Math.max(hostSnake.body.length + 1, (h.len || hostSnake.body.length) + 1);
-    hostSnake.powerLen = hostSnake.netLen;
-    hostSnake.kills = h.k || 0;
-    hostSnake.deaths = h.d || 0;
-    hostSnake.dead = Boolean(h.dead);
-    hostSnake.respawnTimer = hostSnake.dead ? (h.rt || 0) : 0;
-    hostSnake.aiAuto = Boolean(h.ai);
-    hostSnake.lastSpeed = num(h._spd) ? h._spd : 0;
-    hostSnake.voltStunTimer = h.st || 0;
-    hostSnake.streak = h.cb || 0;
-    hostSnake.maxHp = getHeroMaxHp(hostHeroIdx, hostSnake.netLen, hostCoreMod);
-    const prevHostHp = hostSnake.hp;
-    hostSnake.hp = hostSnake.dead ? 0 : Math.round((hostSnake.maxHp * clamp(h.en ?? 100, 0, 100)) / 100);
-    if (Number.isFinite(prevHostHp) && hostSnake.hp < prevHostHp && hostSnake.hp > 0) {
-      hostSnake.hitFlashTimer = 0.24;
-      hostSnake.combatDelay = Math.max(hostSnake.combatDelay || 0, 2.5);
+    hostMech.kind = 'remote';
+    hostMech.playerId = 0;
+    hostMech.name = playerName ? playerName(0) : hostMech.name;
+    hostMech.heroIdx = hostHeroIdx;
+    hostMech.coreMod = hostCoreMod;
+    hostMech.skin = skinFromPalette(HERO_ROSTER[hostHeroIdx] || DEFAULT_HERO_SKIN);
+    hostMech.ownSkill = HERO_ROSTER[hostHeroIdx]?.skill || 'frost';
+    hostMech.team = Number.isInteger(h.tm) ? h.tm : TEAM_BLUE;
+    hostMech.x = h.x;
+    hostMech.y = h.y;
+    hostMech.angle = h.a;
+    hostMech.dirX = Math.cos(h.a);
+    hostMech.dirY = Math.sin(h.a);
+    syncPointArray(hostMech.body, h.b);
+    hostMech.netLen = Math.max(hostMech.body.length + 1, (h.len || hostMech.body.length) + 1);
+    hostMech.powerLen = hostMech.netLen;
+    hostMech.kills = h.k || 0;
+    hostMech.deaths = h.d || 0;
+    hostMech.dead = Boolean(h.dead);
+    hostMech.respawnTimer = hostMech.dead ? (h.rt || 0) : 0;
+    hostMech.aiAuto = Boolean(h.ai);
+    hostMech.lastSpeed = num(h._spd) ? h._spd : 0;
+    hostMech.voltStunTimer = h.st || 0;
+    hostMech.streak = h.cb || 0;
+    hostMech.maxHp = getHeroMaxHp(hostHeroIdx, hostMech.netLen, hostCoreMod);
+    const prevHostHp = hostMech.hp;
+    hostMech.hp = hostMech.dead ? 0 : Math.round((hostMech.maxHp * clamp(h.en ?? 100, 0, 100)) / 100);
+    if (Number.isFinite(prevHostHp) && hostMech.hp < prevHostHp && hostMech.hp > 0) {
+      hostMech.hitFlashTimer = 0.24;
+      hostMech.combatDelay = Math.max(hostMech.combatDelay || 0, 2.5);
     } else if (h.ex) {
-      hostSnake.combatDelay = Math.max(hostSnake.combatDelay || 0, 2.0);
-    } else if ((hostSnake.combatDelay || 0) > 0) {
-      hostSnake.combatDelay = Math.max(0, hostSnake.combatDelay - decayDt);
+      hostMech.combatDelay = Math.max(hostMech.combatDelay || 0, 2.0);
+    } else if ((hostMech.combatDelay || 0) > 0) {
+      hostMech.combatDelay = Math.max(0, hostMech.combatDelay - decayDt);
     }
-    if ((hostSnake.hitFlashTimer || 0) > 0) hostSnake.hitFlashTimer = Math.max(0, hostSnake.hitFlashTimer - decayDt);
-    applyTimers(hostSnake, h.t);
-    const hostHst = world.getHeroStat?.(hostSnake.team, hostHeroIdx) || world.heroStats?.[hostHeroIdx];
+    if ((hostMech.hitFlashTimer || 0) > 0) hostMech.hitFlashTimer = Math.max(0, hostMech.hitFlashTimer - decayDt);
+    applyTimers(hostMech, h.t);
+    const hostHst = world.getHeroStat?.(hostMech.team, hostHeroIdx) || world.heroStats?.[hostHeroIdx];
     if (hostHst) {
-      hostHst.kills = hostSnake.kills;
-      hostHst.deaths = hostSnake.deaths;
+      hostHst.kills = hostMech.kills;
+      hostHst.deaths = hostMech.deaths;
     }
-    applyLiveStats(hostSnake, 0);
+    applyLiveStats(hostMech, 0);
 
-    const nextSnakes = [me, hostSnake];
+    const nextMechs = [me, hostMech];
     const keepPoolIds = new Set([myId, 'player_0']);
 
     for (const e of w.en || []) {
@@ -508,7 +508,7 @@ export class GuestSyncState {
       const hIdx = rProf?.color ?? (e.s % HERO_ROSTER.length);
       const eCoreMod = isRemoteHuman ? resolveMod(rProf?.coreMod, e.cm) : 0;
       const heroMeta = HERO_ROSTER[hIdx] || DEFAULT_HERO_SKIN;
-      const en = this._acquireSnake(eid, {
+      const en = this._acquireMech(eid, {
         kind: isRemoteHuman ? 'remote' : 'bot',
         playerId: isRemoteHuman ? e.p : -1,
         name: isRemoteHuman && playerName ? playerName(e.p) : heroMeta.name,
@@ -538,7 +538,7 @@ export class GuestSyncState {
       en.dead = Boolean(e.dead);
       en.respawnTimer = en.dead ? (e.rt || 0) : 0;
       en.aiAuto = isRemoteHuman ? Boolean(e.ai) : false;
-      en.lastSpeed = num(e._spd) ? e._spd : (isRemoteHuman ? 0 : SNAKE_BASE_SPEED);
+      en.lastSpeed = num(e._spd) ? e._spd : (isRemoteHuman ? 0 : MECH_BASE_SPEED);
       en.netLen = Math.max(en.body.length + 1, (e.len ?? en.body.length) + 1);
       en.powerLen = en.netLen;
       en.maxHp = getHeroMaxHp(hIdx, en.netLen, eCoreMod);
@@ -563,21 +563,21 @@ export class GuestSyncState {
         enHst.deaths = Math.max(enHst.deaths || 0, en.deaths);
       }
       applyLiveStats(en, 2 + e.i);
-      nextSnakes.push(en);
+      nextMechs.push(en);
     }
 
-    if (this._snakePool.size > nextSnakes.length + 4) {
-      for (const id of this._snakePool.keys()) {
-        if (!keepPoolIds.has(id)) this._snakePool.delete(id);
+    if (this._mechPool.size > nextMechs.length + 4) {
+      for (const id of this._mechPool.keys()) {
+        if (!keepPoolIds.has(id)) this._mechPool.delete(id);
       }
     }
-    world.snakes = nextSnakes;
+    world.mechs = nextMechs;
 
-    const snakeByPid = this._pidSnakeScratch;
-    snakeByPid.clear();
-    for (let i = 0; i < nextSnakes.length; i++) {
-      const sn = nextSnakes[i];
-      if (sn.playerId >= 0) snakeByPid.set(sn.playerId, sn);
+    const mechByPid = this._pidMechScratch;
+    mechByPid.clear();
+    for (let i = 0; i < nextMechs.length; i++) {
+      const sn = nextMechs[i];
+      if (sn.playerId >= 0) mechByPid.set(sn.playerId, sn);
     }
 
     const rawDecoys = Array.isArray(w.d) ? w.d : [];
@@ -624,7 +624,7 @@ export class GuestSyncState {
         const oi = meta & 0x0f;
         const arTeam = (meta >> 4) & 1;
         const style = codeToStyle((meta >> 5) & 7);
-        const caster = oi < 15 ? snakeByPid.get(oi) : null;
+        const caster = oi < 15 ? mechByPid.get(oi) : null;
         const teamColor = arTeam === TEAM_RED ? '#fb7185' : '#38bdf8';
         world.barrageArrows.push({
           x: w.ar[i],
@@ -771,7 +771,7 @@ export class GuestSyncState {
   }
 
   stepGuestPrediction(world, dt, authX, authY, authAngle, ping = 30) {
-    const me = world.getLocalSnake();
+    const me = world.getLocalMech();
     if (!me || me.dead) return;
     const pred = this.pred;
     if (!pred.active || Math.hypot(authX - pred.x, authY - pred.y) > 220) {
@@ -785,7 +785,7 @@ export class GuestSyncState {
 
     const base = world.getBaseSpeedPx();
     const frostFx = getFrostEffect(world, me);
-    const maxSpeed = computeSnakeSpeed(me, base, frostFx);
+    const maxSpeed = computeMechSpeed(me, base, frostFx);
     const throttle = num(me.moveThrottle) ? clamp(me.moveThrottle, 0, 1) : 0;
     const moveSpeed = maxSpeed * throttle;
     const turnRate =

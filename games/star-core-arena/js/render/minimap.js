@@ -229,10 +229,10 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
   }
 
   let local = null;
-  for (const sn of world.snakes || []) {
+  for (const sn of world.mechs || []) {
     if (!sn) continue;
     if (sn.dead) {
-      if (sn.id === world.localSnakeId) local = sn;
+      if (sn.id === world.localMechId) local = sn;
       const dx = sn.x * sx;
       const dy = sn.y * sy;
       ctx.strokeStyle = sn.team === myTeam ? 'rgba(56, 189, 248, 0.55)' : 'rgba(251, 113, 133, 0.45)';
@@ -245,12 +245,12 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
       ctx.stroke();
       continue;
     }
-    if (sn.id === world.localSnakeId) {
+    if (sn.id === world.localMechId) {
       local = sn;
       continue;
     }
     const isAlly = sn.team === myTeam;
-    if (!isAlly && world.isSnakeStealthedFrom?.(sn, myTeam)) continue;
+    if (!isAlly && world.isMechStealthedFrom?.(sn, myTeam)) continue;
     const ex = sn.x * sx;
     const ey = sn.y * sy;
     const eAng = sn.angle || 0;

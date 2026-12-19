@@ -1,7 +1,7 @@
 const CACHE_PREFIX = 'tile-zen-';
-const CACHE_NAME = `${CACHE_PREFIX}v3`;
+const CACHE_NAME = `${CACHE_PREFIX}v4`;
 const APP_SHELL = [
-  '../../js/mobile.js',
+  '../../shared/mobile.js',
   './',
   './index.html',
   './cover.webp',
