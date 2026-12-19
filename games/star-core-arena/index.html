@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="css/tokens.css?v=100" />
   <link rel="stylesheet" href="css/layout.css?v=100" />
   <link rel="stylesheet" href="css/hud.css?v=100" />
-  <link rel="stylesheet" href="css/lobby.css?v=100" />
+  <link rel="stylesheet" href="css/lobby.css?v=101" />
   <link rel="stylesheet" href="css/multiplayer.css?v=100" />
   <script defer data-mobile="star-core-arena" src="../../js/mobile.js?v=3"></script>
 </head>
@@ -337,22 +337,14 @@
               <div class="career-card-hdr">
                 <div>
                   <h2 id="career-title">🏆 生涯档案与成就</h2>
-                  <p class="career-subtitle">纯本地保存 · 可导出离线迁移码跨设备备份</p>
+                  <p class="career-subtitle">本机保存 · 战绩和成就随游戏战绩统一备份</p>
                 </div>
                 <button id="btn-career-close" class="secondary-btn" type="button">关闭</button>
               </div>
               <div id="career-stats" class="career-stats-grid"></div>
               <div class="career-section-title">成就墙</div>
               <div id="career-achievements" class="career-ach-grid"></div>
-              <div class="career-transfer">
-                <div class="career-transfer-title">战绩同步码（无服务器纯前端导出 / 导入）</div>
-                <div class="career-transfer-row">
-                  <input id="career-code-input" type="text" placeholder="点击导出生成 SC1-... 同步码（兼容旧版 PS1-），或在此粘贴导入" autocomplete="off" />
-                  <button id="btn-career-export" class="secondary-btn" type="button">导出</button>
-                  <button id="btn-career-import" class="primary-btn" type="button">导入</button>
-                </div>
-                <div id="career-transfer-status" class="career-transfer-status"></div>
-              </div>
+              <a class="career-backup" href="../../index.html#game-backup">前往作品库备份与恢复战绩</a>
             </div>
           </div>
         </div>

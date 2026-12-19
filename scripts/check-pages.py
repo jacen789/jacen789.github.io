@@ -30,16 +30,27 @@ def check_preferences(page, base):
         }
       }});
     """)
-    page.goto(base)
-    page.evaluate("localStorage.setItem('tile_zen_v1', JSON.stringify({bestScore: 22}))")
-    page.locator('#backup-open').click()
+    page.goto(base + 'games/star-core-arena/')
+    page.evaluate("""
+      localStorage.setItem('tile_zen_v1', JSON.stringify({bestScore: 22}));
+      localStorage.setItem('star_core_arena_career_v1', JSON.stringify({
+        v: 1, matches: 3, wins: 2, heroExp: {'4': 50}, unlocked: ['first_win']
+      }));
+    """)
+    page.locator('#btn-career').tap()
+    page.locator('.career-backup').tap()
+    page.locator('#game-backup').wait_for()
     with page.expect_download() as download:
         page.locator('#backup-save').click()
-    page.evaluate("localStorage.removeItem('tile_zen_v1')")
+    page.evaluate("localStorage.removeItem('tile_zen_v1'); localStorage.removeItem('star_core_arena_career_v1')")
     page.locator('#game-backup input').set_input_files({
         'name': 'records.json', 'mimeType': 'application/json',
         'buffer': download.value.path().read_bytes()})
     page.wait_for_function("JSON.parse(localStorage.getItem('tile_zen_v1'))?.bestScore === 22")
+    assert page.evaluate("JSON.parse(localStorage.getItem('star_core_arena_career_v1')).heroExp['4']") == 50
+    assert '3 场' in page.locator('#stat-arena').text_content()
+    page.locator('#game-backup form button').click()
+    page.locator('#backup-open').click()
     page.locator('#game-backup form button').click()
     page.locator('#wake-play').uncheck()
     page.goto(base + 'games/orbit-survivor/')

@@ -343,17 +343,6 @@ kbd {
   margin-top: 4px;
 }
 
-.career-transfer-title {
-  font-size: 11px;
-  color: var(--muted);
-}
-
-.career-transfer-status {
-  font-size: 11px;
-  color: #93c5fd;
-  min-height: 15px;
-}
-
 .career-stats-grid {
   display: grid;
   grid-template-columns: repeat(4, 1fr);
@@ -403,29 +392,12 @@ kbd {
   background: rgba(226, 168, 75, 0.09);
 }
 
-.career-transfer {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-top: 10px;
+.career-backup {
+  display: block;
+  padding: 13px 8px;
+  text-align: center;
+  color: #f2cf91;
   border-top: 1px solid var(--line);
-}
-
-.career-transfer-row {
-  display: flex;
-  gap: 8px;
-}
-
-.career-transfer-row input {
-  flex: 1;
-  min-width: 0;
-  padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px solid var(--line);
-  background: #060b14;
-  color: #e2e8f0;
-  font-size: 11px;
-  font-family: monospace;
 }
 
   .career-card .primary-btn,

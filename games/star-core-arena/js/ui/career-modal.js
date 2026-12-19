@@ -187,36 +187,3 @@ export function closeCareerModal() {
   }
   _careerPreviousFocus = null;
 }
-
-export function exportCareerCode(careerStore) {
-  if (typeof document === 'undefined' || !careerStore) return;
-  const code = careerStore.exportCode();
-  const input = document.getElementById('career-code-input');
-  const status = document.getElementById('career-transfer-status');
-  if (input) {
-    input.value = code;
-    input.select?.();
-  }
-  try {
-    navigator.clipboard?.writeText?.(code);
-  } catch {}
-  if (status) {
-    status.style.color = '#86efac';
-    status.textContent = '已生成离线同步码（并尝试复制到剪贴板），请妥善保存。';
-  }
-}
-
-export function importCareerCode(careerStore, onImported = null) {
-  if (typeof document === 'undefined' || !careerStore) return;
-  const input = document.getElementById('career-code-input');
-  const status = document.getElementById('career-transfer-status');
-  const res = careerStore.importCode(input?.value || '');
-  if (status) {
-    status.style.color = res.ok ? '#86efac' : '#fda4af';
-    status.textContent = res.ok ? '✅ 战绩导入成功！已与本地档案合并最大值。' : `❌ ${res.error}`;
-  }
-  if (res.ok) {
-    renderCareerModal(careerStore);
-    onImported?.(res);
-  }
-}

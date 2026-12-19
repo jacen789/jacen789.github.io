@@ -1,3 +1,18 @@
+import { STORAGE_KEYS, LEGACY_STORAGE_KEYS } from '../games/star-core-arena/js/core/config.js';
+
+const ARENA_KEY = STORAGE_KEYS.career;
+const BEST_KILLS_KEY = STORAGE_KEYS.bestKills;
+const legacyKeys = new Map([
+  [ARENA_KEY, LEGACY_STORAGE_KEYS.career],
+  [BEST_KILLS_KEY, LEGACY_STORAGE_KEYS.bestKills]
+]);
+
+function storedRecord(storage, key) {
+  const value = storage.getItem(key);
+  const legacy = legacyKeys.get(key);
+  return value ?? (legacy ? storage.getItem(legacy) : null);
+}
+
 const GOLDHAND_KEY = 'goldhand_records_v1';
 const PACKFORGE_KEY = 'pack_forge_v1';
 const SPIRECORE_KEY = 'spire_core_v1';
@@ -18,7 +33,7 @@ const CHROMA_KEY = 'chroma_lab_v1';
 const QR_KEY = 'qr_studio_v1';
 
 function read(key) {
-  try { return JSON.parse(localStorage.getItem(key)); }
+  try { return JSON.parse(storedRecord(localStorage, key)); }
   catch { return null; }
 }
 
@@ -29,6 +44,11 @@ function setText(id, value) {
 
 export function syncProgress() {
   if (typeof document === 'undefined') return;
+
+  const arena = read(ARENA_KEY);
+  if (arena?.matches > 0) {
+    setText('stat-arena', `已完成 ${Number(arena.matches)} 场 · 获胜 ${Number(arena.wins) || 0} 场`);
+  }
 
   const gh = read(GOLDHAND_KEY);
   if (Number(gh?.bestHand) > 0) {
@@ -188,29 +208,47 @@ export function syncHeroRecordBadge(handCount = 9) {
 
 // Explicit allowlist. Never enumerate the origin's storage (it also contains tool data).
 const recordFields = new Map([
-  [GOLDHAND_KEY, 'bestHand'], [PACKFORGE_KEY, 'bestRound'], [SPIRECORE_KEY, 'bestFloor'],
+  [ARENA_KEY, 'matches'], [BEST_KILLS_KEY, null], [GOLDHAND_KEY, 'bestHand'], [PACKFORGE_KEY, 'bestRound'], [SPIRECORE_KEY, 'bestFloor'],
   [ABYSSDOME_KEY, 'bestWave'], [ASTRABLADE_KEY, 'bestRoom'], [DICEFORGE_KEY, 'bestFloor'],
   [VAULT_KEY, 'bestCoins'], [METRO_KEY, 'bestPassengers'], [SURVIVOR_KEY, 'bestTime'],
   ...[BREACH_KEY, HEXA_KEY, TILEZEN_KEY, STARMATCH_KEY, MERGE_KEY, AEGIS_KEY].map(key => [key, 'bestScore'])
 ]);
 
 function checkRecord(key, record) {
+  if (key === BEST_KILLS_KEY) {
+    if (!Number.isSafeInteger(record) || record < 0) throw new Error('无法识别最高击杀记录。');
+    return;
+  }
+  if (key === ARENA_KEY && record?.v !== 1) throw new Error('无法识别生涯档案版本。');
   if (!recordFields.has(key) || !Number.isFinite(record?.[recordFields.get(key)])) {
     throw new Error('无法识别战绩，请检查文件及版本。');
   }
 }
 
+function encodeRecords(records) {
+  return JSON.stringify({ format: 'jacen789-game-records', version: 1, records });
+}
+
+// Decode old migration codes in isolation, then apply the same no-overwrite policy as files.
+export async function restoreLegacyCode(code, storage) {
+  const { CareerStore } = await import('../games/star-core-arena/js/platform/career.js');
+  const isolated = new CareerStore(null);
+  const result = isolated.importCode(code);
+  if (!result.ok) throw new Error(result.error);
+  return restoreRecords(encodeRecords({ [ARENA_KEY]: isolated.data }), storage);
+}
+
 export function exportRecords(storage) {
   const records = {};
   for (const key of recordFields.keys()) {
-    const raw = storage.getItem(key);
+    const raw = storedRecord(storage, key);
     if (raw === null) continue;
     const record = JSON.parse(raw);
     checkRecord(key, record);
     records[key] = record;
   }
   if (!Object.keys(records).length) throw new Error('本机还没有可备份的游戏战绩。');
-  return JSON.stringify({ format: 'jacen789-game-records', version: 1, records });
+  return encodeRecords(records);
 }
 
 export function restoreRecords(text, storage) {
@@ -225,15 +263,19 @@ export function restoreRecords(text, storage) {
   const entries = Object.entries(backup.records);
   if (!entries.length) throw new Error('备份中没有战绩。');
   for (const [key, record] of entries) checkRecord(key, record);
-  let added = 0;
+  // Multiple storage keys may belong to one game. Restore each missing key independently.
+  const games = new Set();
+  const added = new Set();
   try {
     for (const [key, record] of entries) {
-      if (storage.getItem(key) !== null) continue;
+      const game = key === BEST_KILLS_KEY ? ARENA_KEY : key;
+      games.add(game);
+      if (storedRecord(storage, key) !== null) continue;
       storage.setItem(key, JSON.stringify(record));
-      added++;
+      added.add(game);
     }
   } catch {
-    throw new Error(`已恢复 ${added} 款。请检查可用空间和存储权限后重试。`);
+    throw new Error(`已写入 ${added.size} 款的部分或全部记录。请检查可用空间和存储权限后重试。`);
   }
-  return { added, skipped: entries.length - added };
+  return { added: added.size, skipped: games.size - added.size };
 }

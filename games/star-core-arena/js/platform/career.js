@@ -217,8 +217,8 @@ export class CareerStore {
 
   importCode(rawCode) {
     const code = String(rawCode || '').trim();
-    const parts = code.split('-');
-    if (parts.length !== 3 || (parts[0] !== 'SC1' && parts[0] !== 'PS1') || !/^[0-9a-f]{8}$/i.test(parts[1])) {
+    const parts = /^(?:SC1|PS1)-([a-fA-F0-9]{8})-([A-Za-z0-9_-]+)$/.exec(code);
+    if (!parts) {
       return { ok: false, error: '战绩口令格式无效（须以 SC1- 或旧版 PS1- 开头）。' };
     }
     const [, sum, payload] = parts;

@@ -443,3 +443,10 @@ canvas { display: block; width: 100%; border-radius: 12px; touch-action: none; }
 
 .wake-option { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; flex-wrap: wrap; }
 .wake-option input { width: 18px; height: 18px; accent-color: var(--gold); }
+
+.legacy-backup { margin-top: 16px; color: var(--muted); font-size: 14px; }
+.legacy-backup summary { cursor: pointer; padding-block: 12px; }
+.legacy-backup textarea {
+  display: block; width: 100%; box-sizing: border-box; padding: 10px; margin-bottom: 10px;
+  color: inherit; background: #101720; border: 1px solid var(--line); border-radius: 8px; font-size: 16px;
+}

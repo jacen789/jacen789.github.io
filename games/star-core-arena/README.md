@@ -1,4 +1,4 @@
-# 星核竞技场 · Star Core Arena v101
+# 星核竞技场 · Star Core Arena
 
 直接[进入备战](https://jacen789.github.io/games/star-core-arena/)，选择实时单人 5v5 或 WebRTC 好友联机。
 
@@ -38,70 +38,17 @@
 
 在备战页点「好友联机」。一人建房，其他人输入房间号或扫码加入。2–10 名真人可同局，空位由 AI 补齐。房主可以设置是否允许 AI 代打。联机沿用 v95 房间协议和原有复活时间，单人辅助、缩短复活和单人攻城倍率均不进入联机。
 
-联机由 PeerJS 1.5.5 协助建立 WebRTC 连接，实际可达性取决于网络。房主运行权威模拟，通过 17、19 或 21 字节的输入包接收操作，发送二进制快照同步机甲、技能和建筑。二维码在本机生成。离线时可以随时游玩单人 5v5 对战。
+联机由 PeerJS 1.5.5 协助建立 WebRTC 连接，实际可达性取决于网络。房主运行权威模拟，通过 17、19 或 21 字节的输入包接收操作，发送二进制快照同步机甲、技能和建筑。二维码在本机生成。首次联网并完成缓存后，离线也能游玩单人 5v5 对战。
 
-## 实现与目录
+## 战绩与迁移
 
-网页使用原生 ES 模块和 Canvas 2D，零构建直出。
+在生涯面板点击「前往作品库备份与恢复战绩」，即可使用所有游戏共用的[备份与恢复入口](../../README.md#战绩备份与恢复)。旧迁移码也在该入口恢复。结算页的 PNG 战报用于分享，不能用于恢复战绩。
 
-```text
-index.html                  # 单入口 <script type="module" src="js/main.js?v=100">
-manifest.webmanifest        # PWA 全屏清单
-sw.js                       # 作用域缓存预加载（100% 静态资源覆盖）
-css/
-  tokens.css                # @layer 层声明、色彩 Token、焦点环与基础按钮排版
-  layout.css                # 全屏画布容器与竖屏自动 90° 横屏适配
-  hud.css                   # 顶部比分/基地血条、AI 胶囊、血条、技能轮盘与战绩面板
-  lobby.css                 # 10 英雄选角大厅、4 页签技能预览、星核模组与生涯弹窗
-  multiplayer.css           # 联机大厅、队伍榜、表情栏、SVG 二维码与结算界面
-js/
-  main.js / app.js          # 应用引导、生命周期管理与主循环调度 (StarCoreArenaApp)
-  core/
-    battle-guide.js         # 目标提示与辅助状态
-    config.js               # 2800×2800 地图尺寸、结构/野怪/墙体/Buff 与调优常量
-    skills-data.js          # 10 大终极技能与 Q/E/F 英雄技能表
-    heroes.js               # 5 职业基础属性、普攻配置与 10 位机甲英雄清单
-    constants.js            # 统一常量门面转发
-    math.js                 # 几何计算、胶囊墙体 LOS 射线判定与触控映射
-    match-score.js          # 全端统一的 MVP / 战绩评分模型
-    roster.js               # 5v5 平衡配队与同队英雄分配
-    skill-targeting.js      # 纯几何瞄准规格、自动索敌与隐身状态判定（无引擎依赖）
-  engine/
-    solo-assist.js          # 单人带路、应急护盾和星爆
-    ai.js / ai-perception.js / ai-steering.js    # MOBA 战术 AI 决策、感知与走砍转向
-    arena-events.js         # 推进垫、传送门、战地补给模块与空投反应堆步进
-    basic-attack.js         # 5 职业差异化普攻与三环强化
-    combat.js / damage.js / death-respawn.js     # 伤害结算、受击统计、连杀终结与泉水复活
-    hazards.js / projectiles.js                  # 幻影分身、火雷、飞矢与狙光弹道
-    nav-graph.js            # 静态可见性导航图（Floyd-Warshall 与绕障寻路）
-    objectives.js           # 泉水、守护塔热力、基地护盾与双 Buff / 首领调度
-    progression.js          # 星能成长、阶位跃迁与被动回复
-    skills.js / skill-executors.js               # 技能冷却调度、越墙位移与技能执行器
-    spatial-grid.js / unit.js                    # 空间网格索引、单位创建与胶囊墙体滑行
-    world.js / world-camera.js / world-scoreboard.js / world-spawner.js / world-vfx.js
-  render/
-    arena.js / arena-deck.js / arena-structures.js        # 预烘焙壁垒地台、基地塔野与河道绘制
-    effects.js / effects-guides.js / effects-projectiles.js # 火雷、刀光、狙光与墙体截断预瞄线
-    entities.js / nameplate.js                            # 机甲单位、残影、光环与独立血条铭牌
-    overlay.js / minimap.js / edge-indicators.js          # 小地图、边缘告警与复活/结算蒙层
-    renderer.js / sprites.js                              # 离屏精灵/暗角缓存与 Canvas 2D 总渲染器
-  net/
-    codec.js / codec-input.js / codec-snapshot.js         # 17B/19B/21B 输入编解码与 EXT_MAGIC 快照协议
-    sync.js / snapshot-encode.js / guest-sync.js          # 单帧快照编码与客机插值预测
-    events.js / match-summary.js / messages.js            # 事件流、战绩结算与消息路由
-    multiplayer.js / net-input.js / room-session.js / room-view.js / transport.js
-  ui/
-    pilot-tips.js                                        # 机甲特点与技能使用时机
-    input.js / input-desktop.js / input-touch.js          # 键鼠/虚拟摇杆/多指轮盘输入（懒缓存零轮询）
-    hud.js / scoreboard-view.js                           # HUD、双水晶血条、技能冷却与 DOM 战绩表
-    lobby.js / career-modal.js                            # 选角大厅（方向键无障碍导航）与生涯弹窗
-  audio/sound-engine.js     # WebAudio 合成音效、动态 BGM 与前后台挂起管理
-  platform/
-    career.js / fullscreen.js / poster.js / profile-store.js / qrcode.js / storage.js
-tests/
-  *.test.js                 # Node 原生 ESM 单元测试（引擎 / 移动 / 重设计 / 联机 / v93-v95 / UI与平台）
-```
+## 实现与验证
 
-## 本地运行与验证
+- [启动入口](js/main.js)与[应用逻辑](js/app.js)负责初始化和对局流程。
+- [模拟引擎](js/engine/)与[联机模块](js/net/)负责对战和同步。
+- [生涯存储](js/platform/career.js)负责本地记录和旧迁移码解析。[作品库战绩模块](../../js/portal-records.js)负责统一备份。
+- [离线缓存](sw.js)维护资源清单与缓存版本，包含[公共常亮模块](../../shared/screen-awake.js)。
 
-在仓库根目录执行 `python3 -m http.server 8765 --bind 127.0.0.1`，打开[本地备战页](http://localhost:8765/games/star-core-arena/)。用 Node 22 或更新版本运行 `npm test`。部署到 GitHub Pages 时直接从 `main` 根目录发布，纯网页打开即玩、无需下载安装客户端，离线缓存使用 v102。
+从仓库根目录启动[本地服务](../../README.md#本地运行)，按[验证说明](../../README.md#验证)和[验收表](../../QUALITY.md)检查单人、联机、离线重载和战绩恢复。

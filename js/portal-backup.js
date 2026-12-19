@@ -1,4 +1,4 @@
-import { exportRecords, restoreRecords, syncProgress } from './portal-records.js?v=24';
+import { exportRecords, restoreLegacyCode, restoreRecords, syncProgress } from './portal-records.js?v=25';
 
 export function bindBackup() {
   const dialog = document.querySelector('#game-backup');
@@ -8,9 +8,30 @@ export function bindBackup() {
     status.textContent = error instanceof SyntaxError ? '文件格式有误，请选择有效的 JSON 备份。'
       : error instanceof DOMException ? '无法读写，请检查文件和浏览器存储权限。' : error.message;
   }
-  document.querySelector('#backup-open').addEventListener('click', () => {
+  function showRestored({ added, skipped }) {
+    status.textContent = `已恢复 ${added} 款，保留本机已有战绩 ${skipped} 款。`;
+    syncProgress();
+  }
+  function openBackup() {
     status.textContent = '';
-    dialog.showModal();
+    if (!dialog.open) dialog.showModal();
+  }
+  document.querySelector('#backup-open').addEventListener('click', openBackup);
+  if (location.hash === '#game-backup') openBackup();
+  window.addEventListener('hashchange', () => {
+    if (location.hash === '#game-backup') openBackup();
+  });
+  const code = dialog.querySelector('textarea');
+  dialog.addEventListener('close', () => {
+    code.value = '';
+    dialog.querySelector('details').open = false;
+    if (location.hash === '#game-backup') history.replaceState(null, '', location.pathname + location.search);
+  });
+  dialog.querySelector('#restore-code').addEventListener('click', async () => {
+    try {
+      showRestored(await restoreLegacyCode(code.value, localStorage));
+      code.value = '';
+    } catch (error) { showError(error); }
   });
   dialog.querySelector('#backup-save').addEventListener('click', () => {
     try {
@@ -31,9 +52,7 @@ export function bindBackup() {
     try {
       const text = await file.text();
       if (!dialog.open) return;
-      const { added, skipped } = restoreRecords(text, localStorage);
-      status.textContent = `已恢复 ${added} 款，保留本机已有战绩 ${skipped} 款。`;
-      syncProgress();
+      showRestored(restoreRecords(text, localStorage));
     } catch (error) { showError(error); }
   });
 }

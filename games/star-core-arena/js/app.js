@@ -29,10 +29,8 @@ import { readStorageItem, writeStorageItem } from './platform/storage.js';
 import { GameRenderer } from './render/renderer.js';
 import {
   closeCareerModal,
-  exportCareerCode,
   exportMultiplayerBattlePoster,
   exportSoloBattlePoster,
-  importCareerCode,
   openCareerModal,
   renderCareerModal,
 } from './ui/career-modal.js';
@@ -312,8 +310,6 @@ export class StarCoreArenaApp {
     bindBtn('btn-go-poster', () => this._exportSoloPoster());
     bindBtn('btn-career', () => this.openCareerModal());
     bindBtn('btn-career-close', () => this.closeCareerModal());
-    bindBtn('btn-career-export', () => this._exportCareerCode());
-    bindBtn('btn-career-import', () => this._importCareerCode());
 
     const hudStrip = document.getElementById('hud-strip');
     if (hudStrip) {
@@ -1037,17 +1033,6 @@ export class StarCoreArenaApp {
 
   _renderCareerModal() {
     renderCareerModal(this.career);
-  }
-
-  _exportCareerCode() {
-    exportCareerCode(this.career);
-  }
-
-  _importCareerCode() {
-    importCareerCode(this.career, () => {
-      this.lobby.renderRoster();
-      this.lobby.updateHeroSelection(this.soloHeroIdx);
-    });
   }
 
   _drainWorldAudioAndHaptics() {
