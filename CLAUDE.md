@@ -1,3 +1,5 @@
+# Claude 开发规范入口
+
 @AGENTS.md
 
-请先阅读并严格遵守根目录 `AGENTS.md` 中的仓库定位、GitHub Pages 静态发布、免费后端要求及提交流程。
+按[仓库开发与发布规范](AGENTS.md)中的任务导航查找相关文档。

@@ -1,4 +1,4 @@
-# 星核竞技场 · Star Core Arena
+# 星核竞技场（Star Core Arena）玩法与开发指南
 
 直接[进入备战](https://jacen789.github.io/games/star-core-arena/)，选择实时单人 5v5 或 WebRTC 好友联机。
 
@@ -51,4 +51,4 @@
 - [生涯存储](js/platform/career.js)负责本地记录。[作品库战绩模块](../../js/portal-records.js)负责统一备份。
 - [离线缓存](sw.js)维护资源清单与缓存版本，包含[公共常亮模块](../../shared/screen-awake.js)。
 
-从仓库根目录启动[本地服务](../../README.md#本地运行)，按[验证说明](../../README.md#验证)和[验收表](../../QUALITY.md)检查单人、联机、离线重载和战绩恢复。
+从仓库根目录启动[本地服务](../../README.md#本地运行)，按[验证说明](../../README.md#验证)和[验收表](../../docs/quality-checklist.md)检查单人、联机、离线重载和战绩恢复。

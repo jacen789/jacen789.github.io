@@ -363,7 +363,7 @@ test('games default to fullscreen and tools preserve browser controls', () => {
 
 test('project paths, HTML selectors and JS declarations follow repository naming rules', () => {
   const word = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-  const reserved = new Set(['AGENTS.md', 'CLAUDE.md', 'QUALITY.md', 'README.md', 'LICENSE']);
+  const reserved = new Set(['AGENTS.md', 'CLAUDE.md', 'README.md', 'LICENSE']);
   const violations = new Set();
   for (const file of walkFiles(REPO_ROOT, { includeTests: true })) {
     const relative = path.relative(REPO_ROOT, file);
@@ -401,5 +401,27 @@ test('portal stat IDs use the work directory name and match record updates', () 
   assert.deepEqual(new Set(ids), new Set(statIds('js/portal-records.js')));
   for (const id of ids) {
     assert.ok(['games', '.'].some(dir => fs.existsSync(path.join(REPO_ROOT, dir, id, 'index.html'))), id);
+  }
+});
+
+test('Markdown documents have descriptive filenames, one title and valid local links', () => {
+  const entryNames = new Set(['README.md', 'AGENTS.md', 'CLAUDE.md']);
+  for (const file of walkFiles(REPO_ROOT, { includeTests: true })) {
+    if (!file.endsWith('.md')) continue;
+    const name = path.basename(file);
+    if (!entryNames.has(name)) assert.match(name, /^[a-z][a-z0-9]*(?:-[a-z0-9]+)+\.md$/, file);
+    const markdown = fs.readFileSync(file, 'utf8').replace(/^```.*?^```/gms, '');
+    assert.equal(markdown.match(/^# +\S/gm)?.length, 1, file);
+    for (const [, href] of markdown.matchAll(/\]\(([^)\s]+)\)/g)) {
+      if (/^(?:[a-z]+:|\/\/)/i.test(href)) continue;
+      const [relative, fragment] = href.split('#');
+      const target = relative ? path.resolve(path.dirname(file), decodeURIComponent(relative)) : file;
+      assert.ok(existsExactCase(target), file + ' → ' + href);
+      if (!fragment || !target.endsWith('.md')) continue;
+      const headings = fs.readFileSync(target, 'utf8').matchAll(/^#{1,6} +(.+)$/gm);
+      const anchors = Array.from(headings, ([, title]) => title.trim().toLowerCase()
+        .replace(/[^\p{L}\p{N} _-]/gu, '').replaceAll(' ', '-'));
+      assert.ok(anchors.includes(decodeURIComponent(fragment)), file + ' → ' + href);
+    }
   }
 });
