@@ -260,6 +260,12 @@ function initBrowserWorkbench() {
 
   // ==================== 2. Panel 1: Text Diff Workbench ====================
 
+  const paperMode = document.getElementById('paper-mode');
+  paperMode.onclick = () => {
+    const active = document.getElementById('app').classList.toggle('paper-mode');
+    paperMode.setAttribute('aria-pressed', String(active));
+  };
+
   const diffInputA = document.getElementById('diff-input-a');
   const diffInputB = document.getElementById('diff-input-b');
   const diffMetaA = document.getElementById('diff-meta-a');
@@ -349,6 +355,12 @@ function initBrowserWorkbench() {
     const onlyChanges = diffOnlyChanges.checked;
 
     const result = computeLineDiff(textA, textB, options);
+    const summary = document.getElementById('change-summary');
+    const { added, removed, unchanged } = result.stats;
+    summary.hidden = !textA && !textB;
+    [added, removed, unchanged].forEach((count, index) => {
+      summary.children[index].style.flexGrow = count;
+    });
     diffStatAdded.textContent = `+${result.stats.added} 新增`;
     diffStatRemoved.textContent = `-${result.stats.removed} 删除`;
     diffStatUnchanged.textContent = `=${result.stats.unchanged} 未变`;

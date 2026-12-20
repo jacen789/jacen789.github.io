@@ -272,6 +272,10 @@ def check_tool(page, name):
         assert page.locator('#contrast-copy').is_disabled()
     elif name == 'text-forge':
         page.locator('#btn-diff-sample-contract').tap()
+        before = page.locator('#diff-input-a').input_value()
+        page.locator('#paper-mode').tap()
+        assert page.locator('#paper-mode').get_attribute('aria-pressed') == 'false'
+        assert page.locator('#diff-input-a').input_value() == before
         page.locator('#panel-diff .mobile-pages button').last.tap()
         page.locator('#diff-output > *').first.wait_for()
         page.locator('#diff-next').tap()
