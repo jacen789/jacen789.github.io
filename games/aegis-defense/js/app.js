@@ -8,6 +8,8 @@ import {
 } from './maps.js';
 import {
   AegisDefenseGame,
+  getWaveSpec,
+  ENEMY_DEFS,
   TOWER_DEFS,
   TOWER_ORDER,
   TARGET_MODES,
@@ -579,18 +581,28 @@ function bootAegisDefense() {
 
     // Next wave / Call wave early button
     els.waveBtn.disabled = !snap.canCallNextWave;
-    if (snap.wave === 0) {
-      els.waveBtnTitle.textContent = '开始第 1 波';
-      els.waveBtnSub.textContent = '空格键出击';
-    } else if (!snap.canCallNextWave) {
-      els.waveBtnTitle.textContent = `第 ${snap.wave} 波交战中`;
+    if (!snap.canCallNextWave) {
+      els.waveBtnTitle.textContent = '第' + snap.wave + '波交战中';
       els.waveBtnSub.textContent = snap.waveTitle;
-    } else if (snap.earlyCallBonus > 0) {
-      els.waveBtnTitle.textContent = `提前召唤第 ${snap.wave + 1} 波`;
-      els.waveBtnSub.textContent = `奖励 +$${snap.earlyCallBonus} 能源`;
-    } else {
-      els.waveBtnTitle.textContent = `召唤第 ${snap.wave + 1} 波`;
-      els.waveBtnSub.textContent = '空格键出击';
+    }
+
+    // Only rebuild the roster when the next available wave changes.
+    const next = snap.canCallNextWave ? snap.wave + 1 : 0;
+    if (els.waveBtn.dataset.next !== String(next)) {
+      els.waveBtn.dataset.next = String(next);
+      const spec = next && getWaveSpec(next);
+      const groups = spec ? spec.groups : [];
+      els.waveBtn.dataset.boss = String(groups.some(g => g.type === 'boss'));
+      els.waveBtn.title = spec ? spec.title + ' · ' +
+        groups.map(g => ENEMY_DEFS[g.type].name + '×' + g.count).join('、') + '（空格）' : snap.waveTitle;
+      els.waveBtn.dataset.scout = spec ? (spec.isBossWave ? '首领 ' :
+        groups.some(g => g.type === 'carrier') ? '护盾 ' :
+        groups.some(g => g.type === 'crab') ? '重甲 ' : '来袭 ') +
+        groups.reduce((sum, g) => sum + g.count, 0) + '台' : '';
+    }
+    if (next) {
+      els.waveBtnTitle.textContent = (snap.earlyCallBonus ? '提前' : '开始') + '第' + next + '波';
+      els.waveBtnSub.textContent = els.waveBtn.dataset.scout + (snap.earlyCallBonus ? ' +$' + snap.earlyCallBonus : '');
     }
 
     // Floating hint pill on canvas

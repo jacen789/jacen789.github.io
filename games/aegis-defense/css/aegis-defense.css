@@ -1104,3 +1104,5 @@
   #ad-title-overlay .ad-map-card {display:grid;grid-template-columns:25% 1fr;gap:3px 8px;padding:6px}
   #ad-title-overlay .ad-map-preview {grid-row:span 3;align-self:center}
 }
+
+.ad-wave-btn[data-boss=true] {background:linear-gradient(#ffcf8e,#f28768);border-color:#ffc191}

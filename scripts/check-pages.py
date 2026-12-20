@@ -414,6 +414,8 @@ def check_game_opening(page, name):
     elif name == 'aegis-defense':
         page.locator('#ad-starter-btn').tap()
         assert page.locator('#ad-credits').inner_text() == '$30'
+        assert '9台' in page.locator('#ad-wave-btn-sub').text_content()
+        assert '侦察蜂×5' in page.locator('#ad-wave-btn').get_attribute('title')
         page.locator('#ad-wave-btn').tap()
         assert '1/20' in page.locator('#ad-wave-label').inner_text()
     elif name == 'lucky-vault':
