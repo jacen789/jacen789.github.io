@@ -26,6 +26,7 @@ import {
   formatTimestampInfo,
   computeHashes,
 } from './engine.js';
+import { registerServiceWorker, copyText as copyToClipboard, downloadText } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'text_forge_v1';
 
@@ -1348,11 +1349,7 @@ function initBrowserWorkbench() {
 
   activateTab(initialTab, { moveFocus: false, save: false });
 
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-    });
-  }
+  registerServiceWorker();
 }
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {

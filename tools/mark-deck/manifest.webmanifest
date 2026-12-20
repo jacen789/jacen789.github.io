@@ -1,0 +1,19 @@
+{
+  "name": "星笺文档 · MARK DECK",
+  "short_name": "星笺文档",
+  "description": "离线 Markdown 笔记与即时幻灯片工作台，支持 XSS 安全渲染、实时大纲、多文档本地存储与独立 HTML/PDF 导出。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#090c14",
+  "theme_color": "#090c14",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

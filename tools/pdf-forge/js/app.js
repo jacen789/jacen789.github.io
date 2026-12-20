@@ -15,6 +15,7 @@ import {
   renderSheetToCanvas,
   createDemoDocumentCanvases,
 } from './render.js';
+import { registerServiceWorker } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'pdf_forge_v1';
 
@@ -1269,11 +1270,7 @@ function initPdfForgeApp() {
   updateStatsReadout();
   updateAllViews();
 
-  if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-    });
-  }
+  registerServiceWorker();
 }
 
 if (typeof document !== 'undefined' && typeof window !== 'undefined') {

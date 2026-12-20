@@ -1,4 +1,5 @@
 import { exportRecords, restoreRecords, syncProgress } from './portal-records.js?v=31';
+import { downloadBlob } from '../../shared/app-kit.js';
 
 export function bindBackup() {
   const dialog = document.querySelector('#game-backup');
@@ -26,12 +27,11 @@ export function bindBackup() {
   });
   dialog.querySelector('#backup-save').addEventListener('click', () => {
     try {
-      const data = new Blob([exportRecords(localStorage)], { type: 'application/json' });
-      const link = document.createElement('a');
-      link.href = URL.createObjectURL(data);
-      link.download = 'game-records-' + new Date().toISOString().slice(0, 10) + '.json';
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+      downloadBlob(
+        new Blob([exportRecords(localStorage)], { type: 'application/json' }),
+        'game-records-' + new Date().toISOString().slice(0, 10) + '.json',
+        30000
+      );
       status.textContent = '已请求下载，请妥善保存备份。';
     } catch (error) { showError(error); }
   });

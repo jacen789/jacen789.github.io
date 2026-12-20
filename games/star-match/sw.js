@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js');
 
 const CACHE_PREFIX = 'star-match-';
-const CACHE_NAME = `${CACHE_PREFIX}v11`;
+const CACHE_NAME = `${CACHE_PREFIX}v12`;
 const APP_SHELL = [
   '../../shared/celebrate.js',
   '../../shared/fx.css',
@@ -21,6 +21,7 @@ const APP_SHELL = [
   './js/render.js',
   './js/audio.js',
   './js/app.js',
+  '../../shared/app-kit.js',
 ];
 
 registerAppShell(CACHE_PREFIX, CACHE_NAME, APP_SHELL);

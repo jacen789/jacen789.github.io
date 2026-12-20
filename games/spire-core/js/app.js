@@ -16,6 +16,7 @@ import {
   resolveCardSpec,
 } from './engine.js';
 import { SpireAudio } from './audio.js';
+import { registerServiceWorker } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'spire_core_v1';
 
@@ -1810,9 +1811,7 @@ function boot() {
   renderAll();
 
   // Register scoped Service Worker
-  if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
-    navigator.serviceWorker.register('./sw.js?v=1').catch(() => {});
-  }
+  registerServiceWorker('./sw.js?v=1');
 }
 
 if (typeof document !== 'undefined') {

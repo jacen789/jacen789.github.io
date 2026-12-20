@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>极弯漂移 · APEX DRIFT</title>
+  <meta name="description" content="俯视角霓虹极弯漂移计时赛，真实侧滑角蓄力氮气、幽灵车回放与每日赛道挑战。">
+  <meta name="theme-color" content="#090c14">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="stylesheet" href="../../shared/mobile.css">
+  <link rel="stylesheet" href="../../shared/fx.css">
+  <link rel="stylesheet" href="./css/apex-drift.css">
+  <script defer data-mobile="apex-drift" data-orientation="landscape" src="../../shared/mobile.js?v=4"></script>
+</head>
+<body>
+  <div class="stage" id="drift-stage">
+    <canvas id="drift-canvas" aria-label="极弯漂移赛道画布"></canvas>
+
+    <header class="hud" aria-label="赛道遥测">
+      <div class="hud-left">
+        <a class="chip-btn" href="../../index.html" aria-label="返回作品库">← 作品库</a>
+        <div class="stat-pill"><span class="stat-label">圈数</span><strong id="hud-lap">1 / 3</strong></div>
+        <div class="stat-pill"><span class="stat-label">计时</span><strong id="hud-time">00:00.00</strong></div>
+      </div>
+
+      <div class="hud-center">
+        <div class="stat-pill"><span class="stat-label">时速</span><strong id="hud-speed">0 km/h</strong></div>
+        <div class="nitro-meter" aria-label="氮气充能">
+          <span class="stat-label">NITRO</span>
+          <div class="nitro-bar"><div class="nitro-fill" id="hud-nitro-fill"></div></div>
+        </div>
+        <div class="stat-pill"><span class="stat-label">漂移分</span><strong id="hud-drift">0</strong></div>
+      </div>
+
+      <div class="hud-right">
+        <button type="button" class="chip-btn" id="btn-mute" aria-pressed="false" title="切换静音">🔊</button>
+        <button type="button" class="chip-btn" id="btn-restart" title="快速重开">重开</button>
+        <button type="button" class="chip-btn" id="btn-lobby" title="选择赛道">赛道</button>
+      </div>
+    </header>
+
+    <div class="touch-controls" id="touch-controls" aria-label="触控驾驶键">
+      <div class="touch-group">
+        <button type="button" class="drive-pad" data-action="left" aria-label="左转">◀</button>
+        <button type="button" class="drive-pad" data-action="right" aria-label="右转">▶</button>
+      </div>
+      <div class="touch-group">
+        <button type="button" class="drive-pad drive-pad--drift" data-action="drift" aria-label="按住漂移">漂移</button>
+        <button type="button" class="drive-pad drive-pad--nitro" data-action="nitro" aria-label="氮气加速">氮气</button>
+      </div>
+    </div>
+
+    <section class="overlay" id="lobby-overlay" aria-label="选择赛道">
+      <div class="panel">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">APEX DRIFT · TIME ATTACK &amp; GHOST REPLAY</p>
+            <h1>极弯漂移</h1>
+          </div>
+          <div class="career-strip" id="career-strip">最佳分 0 · 金牌 0 枚</div>
+        </div>
+
+        <div class="circuit-grid" id="circuit-grid" role="radiogroup" aria-label="选择挑战赛道"></div>
+
+        <div class="panel-actions">
+          <p class="key-hint">自动给油 · <kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> 转向 · 按住 <kbd>Space</kbd> 漂移蓄能 · <kbd>Shift</kbd> 氮气爆发 · <kbd>S</kbd> 刹车</p>
+          <div class="action-btns">
+            <a class="chip-btn" href="../../index.html#game-backup">备份战绩</a>
+            <button type="button" class="primary-btn fx-press" id="btn-start">发车冲刺</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="overlay" id="result-overlay" hidden aria-label="完赛结算">
+      <div class="panel panel--compact">
+        <div class="result-top">
+          <div>
+            <p class="eyebrow" id="res-circuit">NEON OVAL</p>
+            <h2 id="res-headline">完赛冲线</h2>
+          </div>
+          <div class="medal-badge" id="res-medal">GOLD</div>
+        </div>
+
+        <div class="result-stats">
+          <div class="res-card"><span>3 圈总时</span><strong id="res-time">00:00.00</strong></div>
+          <div class="res-card"><span>最快单圈</span><strong id="res-best-lap">00:00.00</strong></div>
+          <div class="res-card"><span>综合积分</span><strong id="res-score">0</strong></div>
+        </div>
+
+        <div class="lap-strip" id="res-laps"></div>
+
+        <div class="panel-actions">
+          <button type="button" class="chip-btn" id="btn-res-lobby">更换赛道</button>
+          <button type="button" class="primary-btn fx-press" id="btn-retry">挑战幽灵车</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

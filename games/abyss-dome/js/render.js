@@ -12,10 +12,8 @@ import {
   getStratumForRow,
 } from './data.js';
 import { PHASES } from './engine.js';
+import { clamp } from '../../../shared/app-kit.js';
 
-function clamp(v, min, max) {
-  return Math.max(min, Math.min(max, v));
-}
 
 export class AbyssDomeRenderer {
   constructor(canvas = null) {

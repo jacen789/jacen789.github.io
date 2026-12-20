@@ -10,6 +10,8 @@
 | 二维码生成 | [编码](qr-studio/js/qr-encode.js)、[绘制](qr-studio/js/render.js) |
 | 文本转换和比较 | [文本引擎](text-forge/js/engine.js) |
 | 计算和换算 | [计算引擎](unit-calc/js/engine.js) |
+| Markdown 笔记与幻灯片 | [文档引擎](mark-deck/js/engine.js) |
+| 数据透视与矢量图表 | [统计引擎](chart-craft/js/engine.js)、[SVG 绘制](chart-craft/js/render.js) |
 
 触屏打开时优先请求横屏，普通网页保留浏览器控件。若系统拒绝方向锁定，可手动旋转。安装清单的 `orientation` 应与共享入口的方向一致，默认使用 `landscape`。
 

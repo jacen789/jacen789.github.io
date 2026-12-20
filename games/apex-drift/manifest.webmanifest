@@ -1,0 +1,26 @@
+{
+  "name": "极弯漂移 · APEX DRIFT",
+  "short_name": "极弯漂移",
+  "description": "俯视角霓虹极弯漂移计时赛，真实侧滑角蓄力氮气、幽灵车回放与每日赛道挑战。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#090c14",
+  "theme_color": "#090c14",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "每日赛道",
+      "short_name": "每日赛道",
+      "url": "./?mode=daily"
+    }
+  ]
+}

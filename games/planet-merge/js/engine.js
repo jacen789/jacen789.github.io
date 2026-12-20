@@ -3,6 +3,7 @@
  */
 
 import { hashSeed as sharedHashSeed, createMulberry32, formatLocalDateKey } from '../../../shared/rng.js';
+import { clamp } from '../../../shared/app-kit.js';
 
 export const W = 420;
 export const H = 560;
@@ -58,9 +59,6 @@ export function createRng(seed) {
   return createMulberry32((Number(seed) >>> 0) || 1, 1);
 }
 
-function clamp(v, lo, hi) {
-  return v < lo ? lo : v > hi ? hi : v;
-}
 
 export class PlanetMergeGame {
   constructor() {

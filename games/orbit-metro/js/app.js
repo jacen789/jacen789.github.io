@@ -22,6 +22,7 @@ import {
 import { OrbitMetroGame } from './engine.js';
 import { OrbitMetroRenderer, screenToWorld } from './render.js';
 import { OrbitMetroAudio } from './audio.js';
+import { registerServiceWorker } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'orbit_metro_v1';
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -1150,11 +1151,7 @@ function initBrowserApp() {
   requestAnimationFrame(frame);
 
   // 注册作用域离线 Service Worker
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
-    });
-  }
+  registerServiceWorker();
 }
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {

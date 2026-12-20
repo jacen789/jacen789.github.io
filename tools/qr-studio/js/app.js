@@ -25,6 +25,7 @@ import {
   renderQrCanvas,
   renderQrSvg,
 } from './render.js';
+import { registerServiceWorker, downloadBlob } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'qr_studio_v1';
 export const MAX_HISTORY = 10;
@@ -658,14 +659,7 @@ function initQrStudioApp() {
   // ==================== Exports (PNG, SVG, Clipboard, Print) ====================
 
   function triggerDownload(blob, filename) {
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = filename;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    downloadBlob(blob, filename, 1000);
   }
 
   function exportPng() {
@@ -1166,11 +1160,7 @@ function initQrStudioApp() {
   window.addEventListener('beforeunload', stopCamera);
 
   // Register Service Worker
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-    });
-  }
+  registerServiceWorker();
 
   // Boot initial state
   hydrateControlsFromState();

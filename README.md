@@ -40,6 +40,8 @@
 | **星环幸存者 · ORBIT SURVIVOR** | 弹幕割草 | 单手走位、全自动齐射，4 战舰 + 6 武器六阶进化 + 精英宝箱 | [./games/orbit-survivor/](./games/orbit-survivor/) |
 | **合星物语 · PLANET MERGE** | 物理合星 | 2D 重力舱、精确落点虚影、同阶共振高亮、暂存震舱与一键微尘净化翻盘 | [./games/planet-merge/](./games/planet-merge/) |
 | **晶穹三消 · STAR MATCH** | 特效三消 | 四消激光、L/T 炸弹、五消虹晶与双特效互换合体，闯关祝福/60s 极速双模式 | [./games/star-match/](./games/star-match/) |
+| **星脉节拍 · PULSE BEAT** | 音乐节奏 | 4 轨霓虹电音节奏挑战，纯 Web Audio 实时合成曲目、15 连击 Fever ×2、延迟校准与每日混音 | [./games/pulse-beat/](./games/pulse-beat/) |
+| **极弯漂移 · APEX DRIFT** | 漂移竞速 | 俯视角霓虹极弯计时赛，真实侧滑角蓄能氮气弹射、幽灵车回放与每日赛道 | [./games/apex-drift/](./games/apex-drift/) |
 
 ## 实用工具
 
@@ -51,6 +53,8 @@
 | **星码工坊 · QR STUDIO** | 二维码工坊 | 纯前端 ISO-18004 里德-所罗门编码、Wi-Fi/名片模板、艺术点阵、SVG/PNG 导出与扫码 | [./tools/qr-studio/](./tools/qr-studio/) |
 | **全能文本台 · TEXT FORGE** | 文本效率 | Myers 文本对比 Diff、字数与盘古之白清洗、RFC 4180 JSON↔CSV 表格、Base64/SHA-256 | [./tools/text-forge/](./tools/text-forge/) |
 | **全能换算器 · UNIT CALC** | 计算换算 | 安全表达式计算器与历史纸带、10 类单位同步换算、等额本息/本金房贷与工作日推算 | [./tools/unit-calc/](./tools/unit-calc/) |
+| **星笺文档 · MARK DECK** | 笔记演示 | 离线 Markdown 多文档工作台，XSS 安全渲染、实时大纲、`---` 一键切幻灯片演示与独立 HTML/PDF 导出 | [./tools/mark-deck/](./tools/mark-deck/) |
+| **星图工坊 · CHART CRAFT** | 数据图表 | 本地 CSV/TSV/JSON 数据透视与统计摘要，柱状/折线/面积/环形/散点 5 图切换与 2× PNG/矢量 SVG 导出 | [./tools/chart-craft/](./tools/chart-craft/) |
 
 ## 开发导航
 
@@ -82,3 +86,5 @@ python3 -m http.server 8765 --bind 127.0.0.1
 - canvas-confetti v1.9.4（ISC）：[shared/vendor/confetti-LICENSE](shared/vendor/confetti-LICENSE)
 - jsdiff v9.0.0（BSD-3-Clause）：[shared/vendor/diff-LICENSE](shared/vendor/diff-LICENSE)
 - PapaParse v5.7.2（MIT）：[shared/vendor/papaparse-LICENSE](shared/vendor/papaparse-LICENSE)
+- marked v14.1.4（MIT）：[shared/vendor/marked-LICENSE](shared/vendor/marked-LICENSE)
+- DOMPurify v3.5.2（Apache-2.0 / MPL-2.0）：[shared/vendor/dompurify-LICENSE](shared/vendor/dompurify-LICENSE)

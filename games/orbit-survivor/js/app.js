@@ -19,6 +19,7 @@ import {
 } from './engine.js';
 import { SurvivorRenderer } from './render.js';
 import { SurvivorAudio } from './audio.js';
+import { registerServiceWorker } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'orbit_survivor_v1';
 
@@ -795,11 +796,7 @@ function bootstrap() {
   requestAnimationFrame(frame);
 
   // Register scoped Service Worker
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
-    });
-  }
+  registerServiceWorker();
 }
 
 if (typeof document !== 'undefined') {

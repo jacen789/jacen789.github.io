@@ -411,7 +411,7 @@ test('unit-calc passes zero eval/Function, zero innerHTML="", SW precache, and M
   const appJs = fs.readFileSync(path.join(APP_ROOT, 'js/app.js'), 'utf8');
   assert.ok(appJs.includes("if (!('closedBy' in HTMLDialogElement.prototype))"));
   assert.ok(appJs.includes("if (typeof window !== 'undefined' && typeof document !== 'undefined')"));
-  assert.ok(appJs.includes("navigator.serviceWorker.register('./sw.js')"));
+  assert.ok(appJs.includes('registerServiceWorker('));
 
   // Service Worker checks
   const swSrc = fs.readFileSync(path.join(APP_ROOT, 'sw.js'), 'utf8');

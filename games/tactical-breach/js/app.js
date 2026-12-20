@@ -10,6 +10,7 @@ import {
 } from './engine.js';
 import { TacticalBreachRenderer } from './render.js';
 import { TacticalBreachAudio } from './audio.js';
+import { registerServiceWorker } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'tactical_breach_v1';
 
@@ -1003,11 +1004,7 @@ function boot() {
   }
 
   // Register Service Worker
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-    });
-  }
+  registerServiceWorker();
 
   renderRecordsStrip();
   resizeCanvas();

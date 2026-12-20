@@ -1,4 +1,5 @@
 import { StarCoreArenaApp } from './arena-controller.js';
+import { registerServiceWorker } from '../../../shared/app-kit.js';
 
 function isNativeShell() {
   if (typeof window === 'undefined') return false;
@@ -27,10 +28,4 @@ export function boot() {
 
 boot();
 
-if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof window !== 'undefined') {
-  window.addEventListener('load', () => {
-    if (!isNativeShell() && /^https?:$/.test(window.location?.protocol || '')) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-    }
-  });
-}
+if (!isNativeShell()) registerServiceWorker();

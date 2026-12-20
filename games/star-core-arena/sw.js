@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js');
 
 const CACHE_PREFIX = 'star-core-arena-';
-const CACHE_NAME = `${CACHE_PREFIX}v116`;
+const CACHE_NAME = `${CACHE_PREFIX}v117`;
 const APP_SHELL = [
   '../../shared/fx.css',
   '../../shared/screen-awake.js',
@@ -99,6 +99,7 @@ const APP_SHELL = [
   './js/ui/lobby.js',
   './js/ui/pilot-tips.js',
   './js/ui/scoreboard-view.js',
+  '../../shared/app-kit.js',
 ];
 
 registerAppShell(CACHE_PREFIX, CACHE_NAME, APP_SHELL);

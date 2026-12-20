@@ -1,5 +1,6 @@
 import { createMulberry32 } from '../../../shared/rng.js';
 import { SHIPS, WEAPONS, PASSIVES, SHIP_MAP, WEAPON_MAP, PASSIVE_MAP, OVERDRIVE_CHOICES, BOSS_PROFILES } from './loadout.js';
+import { clamp } from '../../../shared/app-kit.js';
 export { SHIPS, WEAPONS, PASSIVES, SHIP_MAP, WEAPON_MAP, PASSIVE_MAP } from './loadout.js';
 /**
  * 《星环幸存者 · ORBIT SURVIVOR》纯确定性零 DOM 仿真引擎
@@ -26,9 +27,6 @@ function calcXpNext(level) {
   return Math.floor(16 + (level - 1) * 12 + Math.pow(level - 1, 1.38) * 3.5);
 }
 
-function clamp(v, lo, hi) {
-  return v < lo ? lo : v > hi ? hi : v;
-}
 
 function distSq(ax, ay, bx, by) {
   const dx = ax - bx;

@@ -24,6 +24,7 @@ import {
   worldToAxial,
 } from './render.js';
 import { HexaIsleAudio } from './audio.js';
+import { registerServiceWorker } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'hexa_isle_v1';
 
@@ -1247,10 +1248,7 @@ export class HexaIsleApp {
   }
 
   _registerServiceWorker() {
-    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-    });
+    registerServiceWorker();
   }
 }
 

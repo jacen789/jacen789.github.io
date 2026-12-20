@@ -20,6 +20,7 @@ import {
 } from './engine.js';
 import { renderGame } from './render.js';
 import { AegisAudio } from './audio.js';
+import { registerServiceWorker } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'aegis_defense_v1';
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -963,11 +964,7 @@ function bootAegisDefense() {
   requestAnimationFrame(frame);
 
   // Register scoped offline Service Worker
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
-    });
-  }
+  registerServiceWorker();
 }
 
 if (typeof document !== 'undefined') {

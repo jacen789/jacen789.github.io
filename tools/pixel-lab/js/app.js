@@ -16,6 +16,7 @@ import {
   renderProcessedCanvas,
 } from './processor.js';
 import { createZip, buildBatchZipFilename } from './zip.js';
+import { registerServiceWorker } from '../../../shared/app-kit.js';
 
 export const PREFS_STORAGE_KEY = 'pixel_lab_prefs_v1';
 
@@ -1789,11 +1790,7 @@ function initPixelLabStudio() {
   renderExifPanel(null);
 
   // Register offline Service Worker
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {
-      // SW registration may be skipped in insecure or restricted contexts
-    });
-  }
+  registerServiceWorker();
 }
 
 if (typeof document !== 'undefined') {

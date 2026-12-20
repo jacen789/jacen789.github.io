@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js');
 
 const CACHE_PREFIX = 'pixel-lab-';
-const CACHE_NAME = `${CACHE_PREFIX}v13`;
+const CACHE_NAME = `${CACHE_PREFIX}v14`;
 const APP_SHELL = [
   '../../shared/exif.js',
   '../../shared/fx.css',
@@ -17,6 +17,7 @@ const APP_SHELL = [
   './js/zip.js',
   './js/app.js',
   './icons/icon.svg',
+  '../../shared/app-kit.js',
 ];
 
 registerAppShell(CACHE_PREFIX, CACHE_NAME, APP_SHELL);

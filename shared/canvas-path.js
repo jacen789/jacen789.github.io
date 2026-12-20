@@ -21,3 +21,18 @@ export function roundedRect(ctx, x, y, width, height, radius) {
   ctx.arcTo(x, y, right, y, tl);
   ctx.closePath();
 }
+
+export function fillRoundedRect(ctx, x, y, width, height, radius, fillStyle) {
+  ctx.beginPath();
+  roundedRect(ctx, x, y, width, height, radius);
+  if (fillStyle !== undefined) ctx.fillStyle = fillStyle;
+  ctx.fill();
+}
+
+export function strokeRoundedRect(ctx, x, y, width, height, radius, strokeStyle, lineWidth) {
+  ctx.beginPath();
+  roundedRect(ctx, x, y, width, height, radius);
+  if (strokeStyle !== undefined) ctx.strokeStyle = strokeStyle;
+  if (lineWidth !== undefined) ctx.lineWidth = lineWidth;
+  ctx.stroke();
+}

@@ -111,7 +111,8 @@ test('one backup covers every game including arena achievements and mastery', ()
     abyss_dome: 'bestWave', astra_blade: 'bestRoom', dice_forge: 'bestFloor',
     orbit_metro: 'bestPassengers', orbit_survivor: 'bestTime',
     tactical_breach: 'bestScore', hexa_isle: 'bestScore',
-    star_match: 'bestScore', planet_merge: 'bestScore', aegis_defense: 'bestScore'
+    star_match: 'bestScore', planet_merge: 'bestScore', aegis_defense: 'bestScore',
+    pulse_beat: 'bestScore', apex_drift: 'bestScore'
   };
   for (const [key, field] of Object.entries(fields)) source.setItem(key + '_v1', JSON.stringify({ [field]: 2 }));
   const backup = exportRecords(source);

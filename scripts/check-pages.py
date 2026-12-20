@@ -199,6 +199,30 @@ def check_tool(page, name):
         page.locator('#diff-only-changes').check()
         page.locator('#diff-next').tap()
         assert page.locator('#diff-position').inner_text() == '1 / ' + total
+    elif name == 'mark-deck':
+        page.locator('#md-editor').fill('# Test Title\n\n<script>window.__xss=1</script>\n\n---\n\n## Slide Two')
+        page.wait_for_function("document.querySelector('#md-preview').textContent.includes('Test Title')")
+        assert not page.evaluate('Boolean(window.__xss)')
+        assert page.locator('#md-preview script').count() == 0
+        page.locator('#tab-deck').tap()
+        page.locator('#deck-pane').wait_for(state='visible')
+        assert page.locator('#slide-counter').inner_text().startswith('1 / 2')
+        page.locator('#btn-next-slide').tap()
+        assert page.locator('#slide-counter').inner_text() == '2 / 2'
+        page.locator('#tab-split').tap()
+        page.locator('#deck-pane').wait_for(state='hidden')
+        with page.expect_download() as download:
+            page.locator('#btn-export-md').tap()
+        assert '# Test Title' in download.value.path().read_text()
+    elif name == 'chart-craft':
+        page.locator('#chart-stage svg').wait_for()
+        assert page.locator('#stats-body tr').count() >= 1
+        page.locator('.type-pill[data-type="donut"]').tap()
+        page.locator('#chart-stage svg path').first.wait_for()
+        page.locator('.type-pill[data-type="line"]').tap()
+        with page.expect_download() as download:
+            page.locator('#btn-export-svg').tap()
+        assert '<svg' in download.value.path().read_text()
     assert not page.evaluate('!!document.fullscreenElement'), name
 
 
@@ -404,6 +428,14 @@ def check_game_opening(page, name):
         page.locator('#tb-end-turn-btn').tap()
         assert '确认跳过' in page.locator('#tb-end-turn-btn').inner_text()
         assert '2/3' in page.locator('#tb-ready-count').text_content()
+    elif name == 'pulse-beat':
+        page.locator('#btn-start').tap()
+        page.locator('#lobby-overlay').wait_for(state='hidden')
+        page.locator('.lane-pad[data-lane="0"]').tap()
+    elif name == 'apex-drift':
+        page.locator('#btn-start').tap()
+        page.locator('#lobby-overlay').wait_for(state='hidden')
+        page.locator('.drive-pad[data-action="right"]').tap()
 
 
 def check_restricted_browser(browser, routes):

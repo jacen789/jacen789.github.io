@@ -16,6 +16,7 @@ import {
 import { AbyssDomeGame, PHASES, getDailyKey } from './engine.js';
 import { AbyssDomeRenderer } from './render.js';
 import { AbyssDomeAudio } from './audio.js';
+import { registerServiceWorker } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'abyss_dome_v1';
 
@@ -936,9 +937,7 @@ function boot() {
   }
 
   // Service Worker Registration
-  if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
-    navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
-  }
+  registerServiceWorker();
 
   // Initial HUD sync & 60fps Fixed-Timestep RAF Loop
   syncModeButtons();

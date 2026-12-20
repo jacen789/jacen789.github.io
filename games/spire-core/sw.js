@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js');
 
 const CACHE_PREFIX = 'spire-core-';
-const CACHE_NAME = `${CACHE_PREFIX}v13`;
+const CACHE_NAME = `${CACHE_PREFIX}v14`;
 const APP_SHELL = [
   '../../shared/celebrate.js',
   '../../shared/fx.css',
@@ -23,6 +23,7 @@ const APP_SHELL = [
   './js/engine.js',
   './js/audio.js',
   './js/app.js',
+  '../../shared/app-kit.js',
 ];
 
 registerAppShell(CACHE_PREFIX, CACHE_NAME, APP_SHELL);

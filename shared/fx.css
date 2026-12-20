@@ -13,6 +13,26 @@
 
   /* Prevent root full-page crossfade from blocking interactive controls during View Transitions */
   view-transition-name: none;
+
+  /* Brand-consistent dark titanium baseline tokens for new works & shared controls */
+  --fx-brand: #d9a74a;
+  --fx-ice: #5cc8ff;
+  --fx-focus-ring: color-mix(in oklab, var(--fx-ice) 75%, white);
+}
+
+:where(input[type="checkbox"], input[type="radio"], input[type="range"], progress) {
+  accent-color: var(--accent, var(--fx-brand));
+}
+
+:where(button, a, summary, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--fx-focus-ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :where(.fx-press, .btn-press):active:not(:disabled) {
+    transform: translateY(1px) scale(0.975);
+  }
 }
 
 @supports (transition-timing-function: linear(0, 1)) {

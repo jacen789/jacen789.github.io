@@ -17,6 +17,7 @@ import {
 } from './data.js';
 import { DiceForgeRun, getDailyKey } from './engine.js';
 import { DiceForgeAudio } from './audio.js';
+import { registerServiceWorker } from '../../../shared/app-kit.js';
 
 const PIP_LAYOUTS = {
   1: [4],
@@ -1392,10 +1393,7 @@ class DiceForgeApp {
   }
 
   _registerServiceWorker() {
-    if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return;
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js?v=1', { scope: './' }).catch(() => {});
-    });
+    registerServiceWorker('./sw.js?v=1');
   }
 }
 

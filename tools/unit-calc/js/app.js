@@ -21,6 +21,7 @@ import {
   WORLD_TIMEZONES,
   formatTimezoneSnapshot,
 } from './engine.js';
+import { registerServiceWorker, copyText as copyToClipboard } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'unit_calc_v1';
 export const MAX_TAPE_ITEMS = 50;
@@ -233,24 +234,8 @@ function initUnitCalcApp() {
   async function copyText(text, successMsg) {
     const payload = String(text ?? '').trim();
     if (!payload) return;
-    try {
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        await navigator.clipboard.writeText(payload);
-      } else {
-        const ta = document.createElement('textarea');
-        ta.value = payload;
-        ta.setAttribute('readonly', '');
-        ta.style.position = 'fixed';
-        ta.style.opacity = '0';
-        document.body.appendChild(ta);
-        ta.select();
-        document.execCommand('copy');
-        document.body.removeChild(ta);
-      }
-      showToast(successMsg || `已复制：${payload}`);
-    } catch {
-      showToast('复制失败，请手动选中复制');
-    }
+    const ok = await copyToClipboard(payload);
+    showToast(ok ? (successMsg || `已复制：${payload}`) : '复制失败，请手动选中复制');
   }
 
   // --- Light-Dismiss Dialog & Command Invoker Fallbacks ---
@@ -1469,11 +1454,7 @@ function initUnitCalcApp() {
   activateTab(state.activeTab, { save: false });
 
   // Register Offline Service Worker
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-    });
-  }
+  registerServiceWorker();
 }
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {

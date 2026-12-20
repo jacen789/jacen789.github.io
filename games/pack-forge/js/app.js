@@ -39,6 +39,7 @@ import {
   normalizeRotation,
 } from './engine.js';
 import { PackForgeAudio } from './audio.js';
+import { registerServiceWorker } from '../../../shared/app-kit.js';
 
 // =========================================================================
 // Safe DOM & SVG Builders (strictly replaceChildren + createElement / createElementNS)
@@ -2145,9 +2146,7 @@ function boot() {
   renderAll();
 
   // Register offline Service Worker
-  if ('serviceWorker' in navigator) {
-    navigator.serviceWorker.register('./sw.js').catch(() => {});
-  }
+  registerServiceWorker();
 }
 
 if (typeof document !== 'undefined') {

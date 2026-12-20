@@ -17,6 +17,7 @@ import {
 import { AstraBladeEngine, getDailyKey, getDailyWeaponId } from './engine.js';
 import { AstraBladeRenderer } from './render.js';
 import { AstraBladeAudio } from './audio.js';
+import { registerServiceWorker } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'astra_blade_v1';
 
@@ -1066,11 +1067,7 @@ function boot() {
   }
 
   // Register Service Worker
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-    });
-  }
+  registerServiceWorker();
 
   resizeCanvas();
   syncHud();

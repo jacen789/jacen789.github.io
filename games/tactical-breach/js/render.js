@@ -1,14 +1,8 @@
+import { clamp, lerp } from '../../../shared/app-kit.js';
 // Pure Canvas 2D diorama renderer for Tactical Breach (strictly decoupled from engine).
 
 const TWO_PI = Math.PI * 2;
 
-function clamp(v, min, max) {
-  return Math.max(min, Math.min(max, v));
-}
-
-function lerp(a, b, t) {
-  return a + (b - a) * t;
-}
 
 function roundedRectPath(ctx, x, y, w, h, r) {
   const rad = Math.min(r, w * 0.5, h * 0.5);

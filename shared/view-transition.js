@@ -4,11 +4,8 @@
  * and safely absorbs AbortError rejections when rapid interactions supersede an in-flight transition.
  */
 
-export function prefersReducedMotion() {
-  return typeof window !== 'undefined' &&
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-}
+import { prefersReducedMotion } from './app-kit.js';
+export { prefersReducedMotion };
 
 export function runViewTransition(updateDom) {
   if (typeof updateDom !== 'function') return null;

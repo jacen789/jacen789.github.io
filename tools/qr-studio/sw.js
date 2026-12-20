@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js');
 
 const CACHE_PREFIX = 'qr-studio-';
-const CACHE_NAME = `${CACHE_PREFIX}v12`;
+const CACHE_NAME = `${CACHE_PREFIX}v13`;
 const APP_SHELL = [
   '../../shared/fx.css',
   '../../shared/view-transition.js',
@@ -16,6 +16,7 @@ const APP_SHELL = [
   './js/render.js',
   './js/app.js',
   './icons/icon.svg',
+  '../../shared/app-kit.js',
 ];
 
 registerAppShell(CACHE_PREFIX, CACHE_NAME, APP_SHELL);

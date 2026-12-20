@@ -8,6 +8,10 @@ import { runViewTransition } from '../shared/view-transition.js';
 import { celebrate } from '../shared/celebrate.js';
 import { readJpegExifRaw } from '../shared/exif.js';
 import { closeDialogSmooth } from '../shared/dialog.js';
+import {
+  clamp, lerp, prefersReducedMotion, registerServiceWorker,
+  downloadBlob, downloadText, copyText, formatBytes, createToast, resizeCanvasDpr,
+} from '../shared/app-kit.js';
 
 test('shared/synth Synth is Node-safe, tracks mute/throttle state, and computes rising pentatonic pitches', () => {
   const synth = new Synth({ gain: 0.4 });
@@ -92,4 +96,26 @@ test('shared/view-transition, shared/celebrate, shared/exif, and closeDialogSmoo
     close() { closed = true; },
   });
   assert.equal(closed, true);
+});
+
+test('shared/app-kit primitives work deterministically and safely in Node', async () => {
+  assert.equal(clamp(-5, 0, 10), 0);
+  assert.equal(clamp(42, 0, 10), 10);
+  assert.equal(lerp(10, 20, 0.25), 12.5);
+  assert.equal(prefersReducedMotion(), false);
+  assert.equal(formatBytes(0), '0 B');
+  assert.equal(formatBytes(512), '512 B');
+  assert.equal(formatBytes(2048), '2.0 KB');
+  assert.equal(formatBytes(1024 * 1024 * 2.5), '2.5 MB');
+  registerServiceWorker();
+  assert.equal(downloadBlob(null, 'a.txt'), false);
+  assert.equal(downloadText('hi', 'a.txt'), false);
+  assert.equal(await copyText('hi'), false);
+  const toast = createToast(null);
+  toast('ok');
+  const fakeCanvas = { width: 0, height: 0 };
+  const sized = resizeCanvasDpr(fakeCanvas, 320, 180);
+  assert.deepEqual(sized, { width: 320, height: 180, dpr: 1 });
+  assert.equal(fakeCanvas.width, 320);
+  assert.equal(fakeCanvas.height, 180);
 });

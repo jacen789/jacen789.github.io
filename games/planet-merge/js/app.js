@@ -14,6 +14,7 @@ import {
 } from './engine.js';
 import { PlanetRenderer, renderPlanetPreview } from './render.js';
 import { PlanetAudio } from './audio.js';
+import { registerServiceWorker } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'planet_merge_v1';
 
@@ -762,11 +763,7 @@ function boot() {
   requestAnimationFrame(frame);
 
   // Scoped Service Worker registration
-  if ('serviceWorker' in navigator) {
-    window.addEventListener('load', () => {
-      navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
-    });
-  }
+  registerServiceWorker();
 }
 
 if (typeof document !== 'undefined') {

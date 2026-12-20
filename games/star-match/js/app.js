@@ -13,6 +13,7 @@ import {
 } from './engine.js';
 import { StarMatchRenderer } from './render.js';
 import { StarMatchAudio } from './audio.js';
+import { registerServiceWorker } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'star_match_v1';
 export const IDLE_HINT_SEC = 4.5;
@@ -201,9 +202,7 @@ export class StarMatchApp {
   }
 
   _registerServiceWorker() {
-    if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-    }
+    registerServiceWorker();
   }
 
   _anyDialogOpen() {

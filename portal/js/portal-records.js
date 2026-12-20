@@ -16,6 +16,8 @@ const STAR_MATCH_KEY = 'star_match_v1';
 const ORBIT_SURVIVOR_KEY = 'orbit_survivor_v1';
 const PLANET_MERGE_KEY = 'planet_merge_v1';
 const AEGIS_DEFENSE_KEY = 'aegis_defense_v1';
+const PULSE_BEAT_KEY = 'pulse_beat_v1';
+const APEX_DRIFT_KEY = 'apex_drift_v1';
 const PDF_FORGE_KEY = 'pdf_forge_v1';
 const QR_STUDIO_KEY = 'qr_studio_v1';
 
@@ -153,6 +155,18 @@ export function syncProgress() {
     setText('cta-aegis', '继续守卫');
   }
 
+  const pulseBeatRecord = read(PULSE_BEAT_KEY);
+  if (Number(pulseBeatRecord?.bestScore) > 0) {
+    setText('stat-pulse-beat', `最高 ${Number(pulseBeatRecord.bestScore).toLocaleString()} · 全连 ${Number(pulseBeatRecord.fullCombos || 0)} 次`);
+    setText('cta-pulsebeat', '继续演奏');
+  }
+
+  const apexDriftRecord = read(APEX_DRIFT_KEY);
+  if (Number(apexDriftRecord?.bestScore) > 0) {
+    setText('stat-apex-drift', `最高 ${Number(apexDriftRecord.bestScore).toLocaleString()} · 金牌 ${Number(apexDriftRecord.goldMedals || 0)} 枚`);
+    setText('cta-apexdrift', '继续冲刺');
+  }
+
   const pdfForgeRecord = read(PDF_FORGE_KEY);
   if (Number(pdfForgeRecord?.exportedPdfs) > 0) {
     setText('stat-pdf-forge', `已离线生成 ${Number(pdfForgeRecord.exportedPdfs)} 份 PDF · 共 ${Number(pdfForgeRecord.totalPagesExported || 0)} 页`);
@@ -185,7 +199,7 @@ const recordFields = new Map([
   [STAR_CORE_ARENA_KEY, 'matches'], [STAR_CORE_ARENA_BEST_KILLS_KEY, null], [GOLDHAND_KEY, 'bestHand'], [PACK_FORGE_KEY, 'bestRound'], [SPIRE_CORE_KEY, 'bestFloor'],
   [ABYSS_DOME_KEY, 'bestWave'], [ASTRA_BLADE_KEY, 'bestRoom'], [DICE_FORGE_KEY, 'bestFloor'],
   [ORBIT_METRO_KEY, 'bestPassengers'], [ORBIT_SURVIVOR_KEY, 'bestTime'],
-  ...[TACTICAL_BREACH_KEY, HEXA_ISLE_KEY, STAR_MATCH_KEY, PLANET_MERGE_KEY, AEGIS_DEFENSE_KEY].map(key => [key, 'bestScore'])
+  ...[TACTICAL_BREACH_KEY, HEXA_ISLE_KEY, STAR_MATCH_KEY, PLANET_MERGE_KEY, AEGIS_DEFENSE_KEY, PULSE_BEAT_KEY, APEX_DRIFT_KEY].map(key => [key, 'bestScore'])
 ]);
 
 function checkRecord(key, record) {

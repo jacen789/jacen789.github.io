@@ -7,6 +7,7 @@ import { celebrate } from '../../../shared/celebrate.js';
 import { JuiceBox } from '../../../shared/juice.js';
 import { HAND_MAP, HAND_TYPES, SUIT_META, getHandStats, rankLabel } from './hands.js';
 import { ENHANCEMENTS, MAX_JOKERS, STARTER_DECKS, computeBlindTarget, getFurnaceMultiplier } from './jokers.js';
+import { registerServiceWorker } from '../../../shared/app-kit.js';
 
 export const GOLDHAND_STORAGE_KEY = 'goldhand_records_v1';
 
@@ -1119,10 +1120,4 @@ if (typeof document !== 'undefined') {
   }
 }
 
-if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof window !== 'undefined') {
-  window.addEventListener('load', () => {
-    if (/^https?:$/.test(window.location?.protocol || '')) {
-      navigator.serviceWorker.register('./sw.js').catch(() => {});
-    }
-  });
-}
+registerServiceWorker();

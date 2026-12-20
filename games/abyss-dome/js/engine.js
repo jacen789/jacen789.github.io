@@ -17,15 +17,13 @@ import {
   getStratumForRow,
   getWaveSpec,
 } from './data.js';
+import { clamp } from '../../../shared/app-kit.js';
 
 export const PHASES = {
   MINING: 'MINING',
   DEFENSE: 'DEFENSE',
 };
 
-function clamp(v, min, max) {
-  return Math.max(min, Math.min(max, v));
-}
 
 function dist(ax, ay, bx, by) {
   return Math.hypot(bx - ax, by - ay);
