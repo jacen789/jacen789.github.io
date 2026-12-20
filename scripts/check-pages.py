@@ -197,6 +197,15 @@ def check_tool(page, name):
         with page.expect_download() as download:
             page.locator('#btn-export-svg').tap()
         assert '<svg' in download.value.path().read_text()
+        page.locator('.mobile-pages button').first.tap()
+        page.locator('[data-template="wifi"]').first.tap()
+        page.locator('#wifi-ssid').fill('Example')
+        assert page.locator('#btn-export-svg').is_disabled()
+        page.locator('#wifi-pass').fill('example-test')
+        assert 'example-test' not in page.locator('#payload-preview').inner_text()
+        page.locator('#btn-toggle-wifi-pass').tap()
+        assert 'example-test' in page.locator('#payload-preview').inner_text()
+        assert 'example-test' not in page.evaluate("localStorage.getItem('qr_studio_v1')")
     elif name == 'pass-vault':
         before = page.locator('#generated-output').text_content()
         page.locator('#btn-regenerate').tap()

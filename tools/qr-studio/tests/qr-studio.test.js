@@ -536,3 +536,20 @@ test('qr-studio assets satisfy zero innerHTML="", cover.webp precache, and relat
 
   for (const { fg, bg } of COLOR_PRESETS) assert.notEqual(fg, bg);
 });
+
+test('Wi-Fi passwords stay out of stored drafts, labels, history keys and payloads', () => {
+  const state = createDefaultState();
+  const secret = 'test-pass-42';
+  Object.assign(state.fields, { wifiSsid: 'example', wifiPass: secret });
+  const entry = { ...state, template: 'wifi', payload: buildActivePayload('wifi', state.fields) };
+  assert.ok(entry.payload.includes(secret));
+  state.history = pushHistoryEntry([], entry);
+  assert.ok(!JSON.stringify(state.history).includes(secret));
+  let data;
+  const storage = { setItem: (_, v) => { data = v; }, getItem: () => data };
+  state.history.push({ ...entry, history: undefined, sig: secret, label: secret });
+  assert.ok(saveStorageState(state, storage));
+  assert.ok(!data.includes(secret));
+  assert.equal(loadStorageState(storage).history[0].fields.wifiSsid, 'example');
+  assert.equal(state.fields.wifiPass, secret);
+});

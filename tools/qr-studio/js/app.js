@@ -112,6 +112,18 @@ export function buildExportFilename(template, caption, ext) {
   return `qr-studio-${baseSlug}.${ext}`;
 }
 
+function withoutWifiPassword(fields) {
+  return { ...fields, wifiPass: '' };
+}
+
+function historySnapshot(item) {
+  const fields = withoutWifiPassword(item.fields);
+  if (item.template !== 'wifi') return { ...item, fields };
+  // Older records embedded the full payload in their deduplication key too.
+  const payload = buildActivePayload('wifi', fields);
+  return { ...item, fields, payload, sig: historyKey(item, payload), label: 'Wi-Fi · ' + fields.wifiSsid };
+}
+
 export function loadStorageState(storage = null) {
   const defaults = createDefaultState();
   const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
@@ -124,9 +136,9 @@ export function loadStorageState(storage = null) {
     return {
       template: TEMPLATE_LABELS[parsed.template] ? parsed.template : defaults.template,
       ecc: ['L', 'M', 'Q', 'H'].includes(parsed.ecc) ? parsed.ecc : defaults.ecc,
-      fields: { ...defaults.fields, ...(parsed.fields || {}) },
+      fields: withoutWifiPassword({ ...defaults.fields, ...parsed.fields }),
       style: { ...defaults.style, ...(parsed.style || {}) },
-      history: Array.isArray(parsed.history) ? parsed.history.slice(0, MAX_HISTORY) : [],
+      history: Array.isArray(parsed.history) ? parsed.history.slice(0, MAX_HISTORY).map(historySnapshot) : [],
     };
   } catch {
     return defaults;
@@ -140,9 +152,9 @@ export function saveStorageState(state, storage = null) {
     const snapshot = {
       template: state.template,
       ecc: state.ecc,
-      fields: state.fields,
+      fields: withoutWifiPassword(state.fields),
       style: state.style,
-      history: (state.history || []).slice(0, MAX_HISTORY),
+      history: (state.history || []).slice(0, MAX_HISTORY).map(historySnapshot),
     };
     store.setItem(STORAGE_KEY, JSON.stringify(snapshot));
     return true;
@@ -151,10 +163,15 @@ export function saveStorageState(state, storage = null) {
   }
 }
 
+function historyKey(entry, cleanPayload) {
+  return `${entry.template}|${cleanPayload}|${entry.style?.fg}|${entry.style?.bg}|${entry.style?.dotStyle}|${entry.style?.eyeStyle}|${entry.style?.caption || ''}`;
+}
+
 export function pushHistoryEntry(historyList, entry) {
+  entry = historySnapshot(entry);
   const cleanPayload = String(entry.payload ?? '').trim();
   if (!cleanPayload) return historyList.slice(0, MAX_HISTORY);
-  const sig = `${entry.template}|${cleanPayload}|${entry.style?.fg}|${entry.style?.bg}|${entry.style?.dotStyle}|${entry.style?.eyeStyle}|${entry.style?.caption || ''}`;
+  const sig = historyKey(entry, cleanPayload);
   const filtered = (historyList || []).filter((item) => item.sig !== sig);
   const record = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
@@ -391,6 +408,13 @@ function initQrStudioApp() {
       mailBody: mailBody.value,
     };
     wifiPass.disabled = selectedSec === 'nopass';
+    btnToggleWifiPass.disabled = wifiPass.disabled;
+    if (wifiPass.disabled || state.template !== 'wifi') {
+      wifiPass.type = 'password';
+      btnToggleWifiPass.setAttribute('aria-pressed', 'false');
+      btnToggleWifiPass.textContent = '显示密码';
+      btnToggleWifiPass.setAttribute('aria-label', '显示 Wi-Fi 密码');
+    }
   }
 
   // ==================== Core Render Pipeline ====================
@@ -443,7 +467,10 @@ function initQrStudioApp() {
     const byteLen = getUtf8ByteLength(rawPayload);
     const maxCap = MAX_BYTES_BY_ECC[state.ecc];
     headerByteBadge.textContent = `${byteLen} / ${maxCap} 字节`;
-    payloadPreview.textContent = rawPayload || '（等待输入内容）';
+    const protectedWifi = state.template === 'wifi' && !wifiPass.disabled;
+    const visiblePayload = protectedWifi && wifiPass.value && wifiPass.type === 'password'
+      ? buildActivePayload('wifi', { ...state.fields, wifiPass: '••••••' }) : rawPayload;
+    payloadPreview.textContent = visiblePayload || '（等待输入内容）';
 
     const pct = Math.min(100, Math.round((byteLen / maxCap) * 100));
     capacityFill.style.width = `${Math.max(byteLen > 0 ? 4 : 0, pct)}%`;
@@ -451,6 +478,7 @@ function initQrStudioApp() {
 
     try {
       if (!rawPayload) throw new Error('请先填写内容，再生成二维码。');
+      if (protectedWifi && !wifiPass.value) throw new Error('请填写 Wi-Fi 密码，或选择无密码网络。');
       const qr = encodeQR(rawPayload, state.ecc);
       currentQr = qr;
       encodeError.hidden = true;
@@ -519,7 +547,7 @@ function initQrStudioApp() {
   }
 
   function saveCurrentToHistory({ announce = false } = {}) {
-    if (!currentPayload) {
+    if (!currentQr || !currentPayload) {
       if (announce) showToast('请先输入有效内容再存入记录');
       return;
     }
@@ -892,6 +920,7 @@ function initQrStudioApp() {
     btnToggleWifiPass.setAttribute('aria-pressed', String(!showing));
     btnToggleWifiPass.textContent = showing ? '显示密码' : '隐藏密码';
     btnToggleWifiPass.setAttribute('aria-label', showing ? '显示 Wi-Fi 密码' : '隐藏 Wi-Fi 密码');
+    renderStudio({ persist: false });
   });
 
   for (const btn of eccButtons) {
