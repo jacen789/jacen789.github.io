@@ -92,7 +92,10 @@
         <h1 class="sv-main-title" id="sv-main-title">星环幸存者</h1>
         <p class="sv-pitch">拖动走位，自动开火。拾取晶体升级，武器升至 6 级进化。</p>
 
-        <div class="sv-section-label" id="sv-evolution">选择出击战机</div>
+        <div class="sv-section-label" aria-live="polite">
+          <canvas id="sv-preview" width="180" height="126" aria-hidden="true"></canvas>
+          <div><strong id="sv-evolution">选择出击战机</strong><span id="sv-spec"></span></div>
+        </div>
         <div class="sv-ship-grid" id="sv-ship-grid" role="radiogroup" aria-label="选择出击战机"></div>
 
         <div class="sv-mode-row" id="sv-mode-group" role="radiogroup" aria-label="选择生存模式">

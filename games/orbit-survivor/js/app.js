@@ -238,6 +238,7 @@ function bootstrap() {
       const btn = createEl('button', 'sv-ship-card');
       btn.type = 'button';
       btn.dataset.shipId = ship.id;
+      btn.style.setProperty('--hull', ship.accent);
       btn.setAttribute('role', 'radio');
       const selected = ship.id === selectedShipId;
       btn.setAttribute('aria-checked', String(selected));
@@ -262,6 +263,8 @@ function bootstrap() {
     ui.shipGrid.replaceChildren(...cards);
     const ship = SHIPS.find(item => item.id === selectedShipId);
     const weapon = WEAPON_MAP[ship.starterWeapon];
+    renderer.drawShipPreview(document.getElementById('sv-preview'), ship);
+    document.getElementById('sv-spec').textContent = '生命 ' + ship.stats.maxHp + '  ·  移速 ' + ship.stats.speed + '  ·  拾取半径 ' + ship.stats.magnetRadius;
     document.getElementById('sv-evolution').textContent = weapon.name + ' → ' + weapon.evolvedName;
   }
 

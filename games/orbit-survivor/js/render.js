@@ -922,6 +922,18 @@ export class SurvivorRenderer {
     }
   }
 
+  drawShipPreview(canvas, ship) {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.save();
+    ctx.scale(3, 3);
+    this._drawPlayerShip(ctx, {
+      x: 33, y: 21, vx: 0, vy: 0, angle: 0, hitFlash: 0, iFrames: 0,
+    }, ship, 0);
+    ctx.restore();
+  }
+
   _drawPlayerShip(ctx, p, ship, levelUpFlash) {
     ctx.save();
     ctx.translate(p.x, p.y);

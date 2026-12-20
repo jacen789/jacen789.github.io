@@ -1099,3 +1099,33 @@ dialog.sv-dialog::backdrop {
 }
 
 #sv-reroll {padding:6px 12px;min-height:40px;background:#173049;border:1px solid #448aa2;color:#a9ebff;border-radius:12px;cursor:pointer}
+
+#sv-title .sv-title-card {
+  background:linear-gradient(#08101d70,#101828fa 34%),url(../cover.webp) center top / 100% auto no-repeat,#111824;
+}
+#sv-title .sv-section-label {
+  display:flex;
+  width:100%;
+  gap:10px;
+  align-items:center;
+  background:linear-gradient(100deg,#112c44,#0a1321e6);
+  padding:3px 8px;
+  border:1px solid #345070;
+  border-radius:9px;
+  text-align:left;
+  letter-spacing:normal;
+  font-size:13px;
+}
+#sv-preview {width:64px;height:auto;filter:drop-shadow(0 0 7px #58a5ff6b)}
+#sv-spec {display:block;color:#c1d9e7;font-size:12px;font-weight:500}
+#sv-ship-grid .is-selected {
+  border-color:var(--hull);
+  background:color-mix(in srgb,var(--hull) 18%,#0e1929);
+  box-shadow:inset 3px 0 var(--hull);
+}
+#sv-ship-grid .is-selected .sv-ship-badge {color:white}
+@media (orientation:landscape) and (max-height:540px) {
+  #sv-preview {width:54px}
+  #sv-title .sv-title-card {background:linear-gradient(100deg,#071126a3,#0e1727fc 50%),url(../cover.webp) center/cover}
+  #sv-title .sv-main-title,#sv-title .sv-pitch {text-shadow:0 1px 5px #000}
+}
