@@ -125,6 +125,7 @@ export class SurvivorEngine {
     this.particles = [];
     this.damageNumbers = [];
     this.upgradeChoices = [];
+    this.rerollAvailable = true;
     this.events = [];
 
     this.shake = 0;
@@ -1737,8 +1738,23 @@ export class SurvivorEngine {
     return list;
   }
 
-  _generateUpgradeChoices(count = 3) {
-    const pool = this._buildEligibleUpgrades();
+  rerollPool() {
+    if (this.state !== 'levelup' || !this.rerollAvailable) return [];
+    const needed = this.upgradeChoices.filter(c => !c.isEvolution).length;
+    const pool = this._buildEligibleUpgrades().filter(c => !this.upgradeChoices.some(old => old.id === c.id));
+    return needed && pool.length >= needed ? pool : [];
+  }
+
+  rerollUpgrades() {
+    const pool = this.rerollPool();
+    if (!pool.length) return false;
+    const keep = this.upgradeChoices.filter(c => c.isEvolution);
+    this.upgradeChoices = keep.concat(this._generateUpgradeChoices(3 - keep.length, pool));
+    this.rerollAvailable = false;
+    return true;
+  }
+
+  _generateUpgradeChoices(count = 3, pool = this._buildEligibleUpgrades()) {
     const picked = [];
 
     // Always guarantee at least 1 evolution choice if any weapon is ready to evolve!

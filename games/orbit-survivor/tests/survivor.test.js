@@ -296,3 +296,17 @@ test('Repository hygiene: zero innerHTML, scoped sw.js precaching cover.webp, ze
   assert.ok(htmlSrc.includes('href="../../index.html"'), 'index.html must link back to portal');
   assert.equal(/maximum-scale|user-scalable\s*=\s*no/i.test(htmlSrc), false, 'index.html must not block zooming');
 });
+
+test('reroll keeps evolution, replaces other choices and spends only one charge', () => {
+  const g = new SurvivorEngine().start({ shipId: 'skywalker', mode: 'endless', seed: 2026 });
+  assert.equal(g.rerollUpgrades(), false);
+  g.weapons.blades = 5;
+  g.player.xp = g.player.xpNext;
+  g.step(1 / 60);
+  const initial = g.upgradeChoices.map(c => c.id);
+  assert.ok(g.rerollUpgrades());
+  assert.equal(g.upgradeChoices.length, 3);
+  assert.deepEqual(g.upgradeChoices.filter(c => initial.includes(c.id)).map(c => c.id), ['blades']);
+  assert.equal(g.rerollUpgrades(), false);
+  assert.ok(g.pickUpgrade('blades'));
+});

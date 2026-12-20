@@ -377,6 +377,11 @@ function bootstrap() {
       return card;
     });
 
+    const reroll = document.getElementById('sv-reroll');
+    reroll.hidden = !engine.rerollPool().length;
+    reroll.onclick = () => {
+      if (engine.rerollUpgrades()) openLevelUpModal();
+    };
     ui.upgradeGrid.replaceChildren(...cards);
     openDialogSafe(ui.levelUpDialog);
     if (cards[0]) cards[0].focus();
@@ -637,6 +642,7 @@ function bootstrap() {
     }
 
     if (engine.state === 'levelup') {
+      if (e.repeat) return;
       if (e.key === '1' || e.key === '2' || e.key === '3') {
         e.preventDefault();
         chooseUpgradeByIndex(Number(e.key) - 1);

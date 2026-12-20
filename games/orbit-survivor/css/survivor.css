@@ -1097,3 +1097,5 @@ dialog.sv-dialog::backdrop {
   #sv-mode-group button {padding:6px}
   .sv-controls-hint, #sv-title-records {grid-column:1/-1}
 }
+
+#sv-reroll {padding:6px 12px;min-height:40px;background:#173049;border:1px solid #448aa2;color:#a9ebff;border-radius:12px;cursor:pointer}
