@@ -265,6 +265,22 @@ function initQrStudioApp() {
   const canvas = $('qr-preview-canvas');
   const proof = $('proof');
   const proofStatus = $('proof-status');
+  const showcase = $('showcase');
+  const presentation = $('showcase-code');
+  const showButtons = document.querySelectorAll('.show-code');
+  for (const button of showButtons) {
+    button.onclick = () => {
+      if (!currentQr) return;
+      presentation.width = canvas.width;
+      presentation.height = canvas.height;
+      presentation.getContext('2d').drawImage(canvas, 0, 0);
+      showcase.showModal();
+    };
+  }
+  showcase.onclose = () => { presentation.width = 0; };
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && showcase.open) showcase.close();
+  });
   const previewIssue = $('preview-issue');
   $('proof-open').onclick = () => {
     const tab = document.querySelector('#panel-generate .mobile-pages button:last-child');
@@ -509,6 +525,7 @@ function initQrStudioApp() {
     canvas.hidden = proof.hidden = $('proof-open').hidden = !currentQr;
     previewIssue.hidden = !!currentQr;
     updateScannabilityUI();
+    for (const button of showButtons) button.disabled = !currentQr;
     proofStatus.textContent = currentQr ? scanVerdict.textContent : previewIssue.textContent;
     if (persist) {
       saveStorageState(state);

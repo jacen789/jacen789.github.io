@@ -211,6 +211,10 @@ def check_tool(page, name):
         assert page.locator('#proof').is_hidden()
         page.locator('#url-input').fill('https://example.org/')
         page.wait_for_function("document.querySelector('#payload-preview').textContent.includes('example.org')")
+        page.locator('.quick-proof .show-code').tap()
+        assert page.locator('#showcase-code').is_visible()
+        page.locator('#showcase button').tap()
+        assert page.locator('#showcase').is_hidden()
         page.locator('#proof-open').tap()
         with page.expect_download() as download:
             page.locator('#btn-export-svg').tap()

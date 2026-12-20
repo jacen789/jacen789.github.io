@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0b0e13">
   <title>星码工坊 · QR STUDIO — 离线二维码生成、光学排版与本地扫码</title>
-  <meta name="description" content="100% 浏览器本地运行的纯 JS ISO-18004 二维码工坊：支持网址、Wi-Fi、电子名片、纯文本与邮件模板，提供 4 种点阵样式、3 种定位眼、WCAG 可扫度监测、PNG/SVG 导出及本地扫码识别，永不过期零追踪。">
+  <meta name="description" content="100% 浏览器本地运行的纯 JS ISO-18004 二维码工坊：支持网址、Wi-Fi、名片、纯文本与邮件模板，提供 4 种点阵样式、3 种定位眼、WCAG 可扫度监测、PNG/SVG 导出及本地扫码识别，永不过期零追踪。">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
   <link rel="manifest" href="./manifest.webmanifest?v=5">
   <link rel="stylesheet" href="./css/qr-studio.css?v=2">
@@ -55,7 +55,7 @@
               <div class="card-head">
                 <div class="card-head-title">
                   <span class="step-badge" aria-hidden="true">01</span>
-                  <h2 id="heading-content" class="card-title">内容编码</h2>
+                  <h2 id="heading-content" class="card-title">生成二维码</h2>
                 </div>
                 <span class="card-meta mono-val" id="header-byte-badge">0 / 213 字节</span>
               </div>
@@ -64,23 +64,23 @@
               <div class="template-strip" role="group" aria-label="内容模板选择">
                 <button type="button" class="tpl-btn" data-template="url" aria-pressed="true">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-                  <span>网址链接</span>
+                  <span>网址</span>
                 </button>
                 <button type="button" class="tpl-btn" data-template="wifi" aria-pressed="false">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><circle cx="12" cy="19.5" r="1"/></svg>
-                  <span>Wi-Fi 连网</span>
+                  <span>Wi-Fi</span>
                 </button>
                 <button type="button" class="tpl-btn" data-template="vcard" aria-pressed="false">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="11" r="2"/><path d="M6.5 16a3 3 0 0 1 5 0M14 10h4M14 14h3"/></svg>
-                  <span>电子名片</span>
+                  <span>名片</span>
                 </button>
                 <button type="button" class="tpl-btn" data-template="text" aria-pressed="false">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
-                  <span>纯文本</span>
+                  <span>文本</span>
                 </button>
                 <button type="button" class="tpl-btn" data-template="mailto" aria-pressed="false">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>
-                  <span>邮件联系</span>
+                  <span>邮件</span>
                 </button>
               </div>
 
@@ -226,11 +226,18 @@
                 </div>
               </form>
 
+                <div class="quick-proof">
+                  <canvas id="proof" width="216" height="216" aria-label="二维码缩略图"></canvas>
+                  <div><strong id="proof-status"></strong>
+                    <button type="button" class="show-code">出示二维码</button>
+                    <button type="button" id="proof-open" class="mini-chip">导出 →</button>
+                  </div>
+                </div>
               <!-- Live Payload Telemetry & ECC Selector -->
               <div class="payload-footer">
                 <div class="capacity-track-wrap">
                   <div class="capacity-labels">
-                    <span class="muted-label">UTF-8 编码负载</span>
+                    <span class="muted-label">内容长度</span>
                     <span id="capacity-text" class="mono-val">28 / 213 字节 · V2</span>
                   </div>
                   <div class="capacity-bar" aria-hidden="true">
@@ -248,14 +255,8 @@
                   </div>
                 </div>
 
-                <div class="quick-proof">
-                  <canvas id="proof" width="216" height="216" aria-label="二维码缩略图"></canvas>
-                  <div><strong id="proof-status"></strong>
-                    <button type="button" id="proof-open" class="mini-chip">放大并导出 →</button>
-                  </div>
-                </div>
                 <div class="payload-preview-box">
-                  <span class="payload-tag">载荷预览</span>
+                  <span class="payload-tag">编码内容</span>
                   <code id="payload-preview" class="payload-code">https://jacen789.github.io/</code>
                 </div>
 
@@ -435,7 +436,7 @@
             <div class="stage-sticky">
               <div class="pedestal-card">
                 <div class="pedestal-head">
-                  <span class="optical-label" lang="en">ISO/IEC 18004 OPTICAL MATRIX</span>
+                  <button type="button" class="show-code">出示二维码</button>
                   <span id="spec-pill" class="spec-pill mono-val">V2 · 25×25 · M</span>
                 </div>
 
@@ -560,7 +561,7 @@
                 <span class="step-badge" aria-hidden="true">OUT</span>
                 <h2 class="card-title">识别结果</h2>
               </div>
-              <span id="decode-type-pill" class="count-pill" hidden>纯文本</span>
+              <span id="decode-type-pill" class="count-pill" hidden>文本</span>
             </div>
 
             <div id="decode-preview-wrap" class="decode-preview-wrap" hidden>
@@ -590,5 +591,9 @@
   </div>
 
   <script type="module" src="./js/app.js?v=2"></script>
+  <dialog id="showcase" aria-label="出示二维码">
+    <canvas id="showcase-code" aria-label="供他人扫描的二维码"></canvas>
+    <form method="dialog"><button type="submit" autofocus>收起二维码</button></form>
+  </dialog>
 </body>
 </html>
