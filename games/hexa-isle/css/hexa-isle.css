@@ -36,7 +36,7 @@
   --radius-md: 14px;
   --radius-lg: 20px;
 
-  --target-size: 32px;
+  --target-size: 36px;
   --font-sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, monospace;
 
@@ -1347,6 +1347,13 @@ dialog.hi-dialog::backdrop {
 .hi-feature-card span {color:#c2dedd}
 #hi-menu-overlay .hi-menu-actions {background:#0b222a}
 @media (orientation:landscape) and (max-height:540px) {
+  .hi-topbar { --target-size: 34px; padding-block: 3px; }
+  .hi-dock { padding: 6px 8px; gap: 8px; }
+  .hi-dock-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 5px; width: 100%; }
+  .hi-dock-actions button { padding-inline: 5px; min-block-size: 38px; justify-content: center; }
+  .hi-dock-actions button:last-child { grid-column: 1 / -1; }
+  .hi-current-tile-btn { width: 100%; }
+  #hi-onboarding-tip { padding: 4px 10px; font-size: 11px; top: 4px; max-width: 88%; }
   .hi-menu-body .hi-feature-pills {grid-template-columns:1fr;gap:5px}
   .hi-feature-card {
     display:grid;
@@ -1358,4 +1365,15 @@ dialog.hi-dialog::backdrop {
   .hi-menu-body .hi-career-cell {padding:5px}
   #hi-menu-overlay .hi-menu-actions {padding-block:4px;display:grid;grid-template-columns:1fr 1.35fr}
   #hi-menu-overlay .hi-menu-actions button {font-size:12px;padding-inline:3px}
+}
+
+.hi-current-tile-btn {
+  box-shadow: inset 0 1px 0 rgba(248, 212, 131, 0.22), 0 6px 18px rgba(0, 0, 0, 0.34);
+}
+
+@media (pointer: coarse) {
+  .hi-kbd,
+  .hi-kbd-grid {
+    display: none;
+  }
 }
