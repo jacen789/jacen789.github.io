@@ -78,8 +78,15 @@ function refresh() {
   gauge.textContent = '楼宽 ' + Math.round(tower.width) + '%  ·  完美 ' + tower.perfects +
     (tower.level ? '/' + Math.ceil(tower.target / 3) : '') + '  ·  盾 ' + tower.shields;
   marker.hidden = !running;
-  byId('brace').disabled = !running || tower.expanded || tower.power < 3 || tower.width >= 48;
-  byId('slow').disabled = !running || tower.slowed || tower.power < 2;
+  const braceBtn = byId('brace');
+  const slowBtn = byId('slow');
+  braceBtn.disabled = !running || tower.expanded || tower.power < 3 || tower.width >= 48;
+  slowBtn.disabled = !running || tower.slowed || tower.power < 2;
+  braceBtn.dataset.ready = String(!braceBtn.disabled);
+  slowBtn.dataset.active = String(!!tower.slowed);
+  board.dataset.slowed = String(!!tower.slowed);
+  byId('score').dataset.streak = String(tower.streak >= 2);
+  status.dataset.phase = phase;
   byId('pause').disabled = !running;
   byId('next').hidden = !tower.ended || tower.height < tower.target;
   prompt.hidden = running || phase === 'shop';
