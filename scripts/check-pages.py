@@ -199,6 +199,14 @@ def check_tool(page, name):
             page.locator('#btn-export-pdf').tap()
         assert download.value.path().read_bytes().startswith(b'%PDF-')
     elif name == 'unit-calc':
+        page.locator('#calc-expr-input').fill('1+2')
+        page.locator('.key-equals').tap()
+        page.locator('#calc-expr-input').fill('ANS+2')
+        page.locator('.key-equals').tap()
+        assert page.locator('#calc-live-preview').inner_text() == '= 5'
+        page.locator('#send-to-units').tap()
+        assert page.locator('#unit-value-input').input_value() == '5'
+        page.locator('#tab-calc').tap()
         page.locator('#tab-units').tap()
         page.locator('#unit-value-input').fill('1,2')
         assert page.locator('#unit-swap').is_disabled()

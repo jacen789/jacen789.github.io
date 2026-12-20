@@ -381,7 +381,12 @@ function initUnitCalcApp() {
     }
   }
 
-  function updateCalcPreview(mode = 'preview') {
+  const sendToUnits = document.getElementById('send-to-units');
+  let displayedValue = null;
+
+  function updateCalcPreview(mode = 'preview', evaluated = null) {
+    displayedValue = null;
+    sendToUnits.hidden = true;
     if (!exprInput || !livePreview || !statusNote) return;
     const expr = exprInput.value.trim();
     statusNote.classList.remove('is-error', 'is-done');
@@ -393,11 +398,12 @@ function initUnitCalcApp() {
       return;
     }
 
-    const res = mode === 'strict'
-      ? evaluateExpression(expr, { angleMode: state.angleMode, ans: state.ans })
-      : previewExpression(expr, { angleMode: state.angleMode, ans: state.ans });
+    // A committed expression containing ANS must keep its original operands.
+    const res = evaluated ?? previewExpression(expr, { angleMode: state.angleMode, ans: state.ans });
 
     if (res.ok) {
+      displayedValue = res.value;
+      sendToUnits.hidden = false;
       statusNote.textContent = mode === 'strict' ? '已计算' : '实时预览';
       if (mode === 'strict') statusNote.classList.add('is-done');
       livePreview.textContent = `= ${res.formatted}`;
@@ -531,7 +537,7 @@ function initUnitCalcApp() {
     if (!expr) return;
     const res = evaluateExpression(expr, { angleMode: state.angleMode, ans: state.ans });
     if (!res.ok) {
-      updateCalcPreview('strict');
+      updateCalcPreview('strict', res);
       return;
     }
 
@@ -545,7 +551,7 @@ function initUnitCalcApp() {
       ts: Date.now(),
     });
     updateAngleUi();
-    updateCalcPreview('strict');
+    updateCalcPreview('strict', res);
     renderTape();
     persist();
   }
@@ -591,8 +597,8 @@ function initUnitCalcApp() {
   if (btnCalcCopy) {
     btnCalcCopy.addEventListener('click', () => {
       const expr = exprInput ? exprInput.value.trim() : '';
-      const res = expr ? previewExpression(expr, { angleMode: state.angleMode, ans: state.ans }) : null;
-      const num = res && res.ok ? res.value : state.ans;
+      if (expr && displayedValue === null) return showToast('请先完成算式');
+      const num = displayedValue ?? state.ans;
       const raw = formatSmartNumber(num, { maxDecimals: 10, grouping: false });
       copyText(raw, `已复制结果 ${raw}`);
     });
@@ -726,6 +732,15 @@ function initUnitCalcApp() {
     persist();
   }
 
+  sendToUnits.onclick = () => {
+    if (!Number.isFinite(displayedValue)) return;
+    state.unitInputText = String(displayedValue);
+    unitValueInput.value = state.unitInputText;
+    activateTab('units', { focusTab: true });
+    document.querySelector('#panel-units .mobile-pages button')?.click();
+    renderUnitConversion();
+    unitValueInput.scrollIntoView({ block: 'nearest' });
+  };
   const from = document.getElementById('unit-from');
   const to = document.getElementById('unit-to');
   const swap = document.getElementById('unit-swap');

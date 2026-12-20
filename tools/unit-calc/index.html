@@ -74,7 +74,7 @@
               <div class="chassis-head">
                 <div class="chassis-status">
                   <span class="led-dot" aria-hidden="true"></span>
-                  <span class="chassis-label">PRECISION ENGINE</span>
+                  <span class="chassis-label">SCIENTIFIC</span>
                   <span id="calc-ans-pill" class="ans-pill mono-val">ANS = 0</span>
                 </div>
                 <div class="chassis-controls">
@@ -96,13 +96,14 @@
                   type="text"
                   id="calc-expr-input"
                   class="calc-expr-input mono-val"
-                  placeholder="输入算式，例如 sin(30) + √16 或 200 × 15%"
+                  placeholder="输入算式，例如 200 × 15%"
                   autocomplete="off"
                   autocapitalize="off"
                   spellcheck="false"
                   inputmode="text"
                 >
                 <div class="calc-preview-row">
+                  <button type="button" id="send-to-units" hidden aria-label="将结果带入单位换算">换算 →</button>
                   <span id="calc-status-note" class="calc-status-note">实时预览</span>
                   <output id="calc-live-preview" for="calc-expr-input" class="calc-live-preview mono-val" aria-live="polite">0</output>
                 </div>
@@ -178,7 +179,7 @@
                 <div id="tape-empty" class="tape-empty">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4h10a1 1 0 0 1 1 1v15l-3-2-3 2-3-2-3 2V5a1 1 0 0 1 1-1Z"/><path d="M9 9h6M9 13h4"/></svg>
                   <p>暂无计算纸带</p>
-                  <span>按 <kbd>Enter</kbd> 或黄铜 <kbd>=</kbd> 键记录每一笔算式</span>
+                  <span>按 <kbd>Enter</kbd> 或 <kbd>=</kbd> 键记录每一笔算式</span>
                 </div>
               </div>
             </aside>
