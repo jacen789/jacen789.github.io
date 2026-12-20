@@ -3,18 +3,12 @@ function installMobileLayout() {
   const phone = matchMedia('(max-width: 980px), (pointer: coarse) and (max-height: 540px)');
   const { mobile: app, orientation = 'landscape' } = document.querySelector('script[data-mobile]').dataset;
   const layouts = {
-    'chroma-lab': [['.studio-grid', '取色 色板 工作台', '.stage-card', '.palette-card', '.workbench-column']],
     'pixel-lab': [['.studio-body', '预览 尺寸与格式 隐私与导出', '.stage-column',
       '.panel-section:nth-child(-n+2)', '.panel-section:nth-child(n+3)']],
     'pdf-forge': [['.studio-grid', '预览 队列 版式 水印 导出', '.preview-stage', '.queue-rail',
       '.panel-card:nth-child(1)', '.panel-card:nth-child(2)', '.panel-card:nth-child(3), .export-dock']],
     'qr-studio': [['#panel-generate', '内容 样式 配色 历史 导出',
       '.controls-column > :first-child', '.controls-column > :nth-child(2) > :nth-child(-n+3)', '.style-block:nth-child(n+4)', '.controls-column > :nth-child(3)', '.stage-column']],
-    'pass-vault': [
-      ['#panel-password', '生成 参数 批量 审计', '.panel-grid > :first-child > :is(.card-head,.hero-secret-box)', '#random-controls, #passphrase-controls', '#batch-section', '.audit-card'],
-      ['#panel-encrypt', '加密 解密', '.vault-card:first-child', '.vault-card:last-child'],
-      ['#panel-totp', '设置 验证码', '.vault-card:first-child', '.vault-card:last-child']
-    ],
     'unit-calc': [
       ['#panel-calc', '计算器 记录', '.calc-chassis', '.tape-panel'],
       ['#panel-units', '输入 换算结果', '.units-console-card', '.unit-cards-grid'],
@@ -28,8 +22,7 @@ function installMobileLayout() {
     ],
     'abyss-dome': [['.ad-main', '掘进 控制台', '.ad-stage-col', '.ad-console']],
     'spire-core': [['#sc-view-map', '路线 情报', '.sc-map-card', '.sc-map-sidebar']],
-    'tactical-breach': [['.tb-console', '机甲 武器 战况', '.tb-section-head, .tb-mech-roster', '.tb-weapon-panel', '.tb-intel-panel']],
-    'lucky-vault': [['.lv-main', '转盘 遗物与记录', '.lv-vault-stage', '.lv-sidebar']]
+    'tactical-breach': [['.tb-console', '机甲 武器 战况', '.tb-section-head, .tb-mech-roster', '.tb-weapon-panel', '.tb-intel-panel']]
   };
 
   for (const [selector, labels, ...groups] of layouts[app] || []) {
@@ -45,7 +38,7 @@ function installMobileLayout() {
         nodes.forEach(node => node.toggleAttribute('data-mobile-away', i !== index));
       });
       if (phone.matches) {
-        root.closest('.ad-main, .sc-main, .tb-console, .lv-main, .app-shell > main, .app-shell > .studio-body, .app-shell > .studio-grid').scrollTop = 0;
+        root.closest('.ad-main, .sc-main, .tb-console, .app-shell > main, .app-shell > .studio-body, .app-shell > .studio-grid').scrollTop = 0;
         window.dispatchEvent(new Event('resize'));
       }
     }

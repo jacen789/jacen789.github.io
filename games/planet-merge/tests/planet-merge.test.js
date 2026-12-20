@@ -380,7 +380,7 @@ test('Module imports, storage key, SW precache, and Orbital Titanium hygiene che
 
   const swText = fs.readFileSync(path.join(GAME_ROOT, 'sw.js'), 'utf8');
   assert.ok(swText.includes("CACHE_PREFIX = 'planet-merge-'"));
-  assert.ok(swText.includes('CACHE_PREFIX}v10'), 'sw.js cache version should be bumped to v10');
+  assert.ok(swText.includes('CACHE_PREFIX}v11'), 'sw.js cache version should be bumped to v11');
   assert.ok(swText.includes("'./cover.webp'"));
   assert.equal(swText.includes('caches.match('), false, 'sw.js must use scoped cache.match(), never unscoped caches.match()');
 

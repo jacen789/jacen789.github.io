@@ -32,8 +32,9 @@ def check_preferences(page, base):
     """)
     page.goto(base + 'games/star-core-arena/')
     page.evaluate("""
-      localStorage.setItem('signal_loop_v1', JSON.stringify({bestScore: 227, stars: {1: 3}}));
-      localStorage.setItem('tile_zen_v1', JSON.stringify({bestScore: 22}));
+      localStorage.setItem('star_match_v1', JSON.stringify({bestScore: 227, bestStage: 3}));
+      localStorage.setItem('planet_merge_v1', JSON.stringify({bestScore: 22, bestTier: 4}));
+      localStorage.setItem('unit_calc_v1', JSON.stringify({tape: ['2+3=5']}));
       localStorage.setItem('star_core_arena_career_v1', JSON.stringify({
         v: 1, matches: 3, wins: 2, heroExp: {'4': 50}, unlocked: ['first_win']
       }));
@@ -44,15 +45,15 @@ def check_preferences(page, base):
     with page.expect_download() as download:
         page.locator('#backup-save').click()
     backup = download.value.path().read_bytes()
-    assert b'signal_loop_v1' in backup and b'focus_clock_v1' not in backup
-    page.evaluate("localStorage.removeItem('signal_loop_v1'); localStorage.removeItem('tile_zen_v1'); localStorage.removeItem('star_core_arena_career_v1')")
+    assert b'star_match_v1' in backup and b'unit_calc_v1' not in backup
+    page.evaluate("localStorage.removeItem('star_match_v1'); localStorage.removeItem('planet_merge_v1'); localStorage.removeItem('star_core_arena_career_v1')")
     page.locator('#game-backup input').set_input_files({
         'name': 'records.json', 'mimeType': 'application/json',
         'buffer': download.value.path().read_bytes()})
-    page.wait_for_function("JSON.parse(localStorage.getItem('tile_zen_v1'))?.bestScore === 22")
+    page.wait_for_function("JSON.parse(localStorage.getItem('planet_merge_v1'))?.bestScore === 22")
     assert page.evaluate("JSON.parse(localStorage.getItem('star_core_arena_career_v1')).heroExp['4']") == 50
-    assert page.evaluate("JSON.parse(localStorage.getItem('signal_loop_v1')).stars[1]") == 3
-    assert '227' in page.locator('#stat-signal-loop').inner_text()
+    assert page.evaluate("JSON.parse(localStorage.getItem('star_match_v1')).bestStage") == 3
+    assert '227' in page.locator('#stat-star-match').inner_text()
     assert '3 场' in page.locator('#stat-star-core-arena').text_content()
     page.locator('#game-backup form button').click()
     page.locator('#backup-open').click()
@@ -84,67 +85,7 @@ def check_preferences(page, base):
 
 def check_tool(page, name):
     """Use built-in examples and ephemeral browser data only."""
-    if name == 'split-bill':
-        page.locator('#sample').tap()
-        page.locator('#quick-items button').first.tap()
-        assert page.locator('#item').input_value() == '餐饮'
-        assert '3 位同行人' in page.locator('#trip-meta').inner_text()
-        assert page.locator('#total').inner_text() == '¥130.00'
-        assert '43.33' in page.locator('#plan').inner_text()
-        page.locator('#log button').first.tap()
-        page.locator('#amount').fill('31.05')
-        assert page.locator('#shares strong').all_text_contents() == ['不参与', '¥20.70', '¥10.35']
-        page.locator('#save').tap()
-        assert page.locator('#total').inner_text() == '¥131.05'
-        with page.expect_download() as download:
-            page.locator('#export').tap()
-        data = download.value.path().read_bytes()
-        assert b'3105' in data
-        page.once('dialog', lambda dialog: dialog.accept())
-        page.locator('#clear').tap()
-        assert page.locator('#total').inner_text() == '¥0.00'
-        page.locator('#file').set_input_files({
-            'name': 'book.json', 'mimeType': 'application/json', 'buffer': data})
-        page.wait_for_function("document.querySelector('#total').textContent === '¥131.05'")
-        page.locator('#plan button').first.tap()
-        payment = page.locator('#payment-value')
-        due = float(payment.input_value())
-        payment.fill('999')
-        assert page.locator('#payment-save').is_disabled()
-        page.locator('#payment-all').tap()
-        assert '结清' in page.locator('#payment-balance').inner_text()
-        payment.fill('10')
-        assert f'¥{due - 10:.2f}' in page.locator('#payment-balance').inner_text()
-        page.locator('#payment-save').tap()
-        assert '还款' in page.locator('#log').inner_text()
-        assert page.locator('#total').inner_text() == '¥131.05'
-    elif name == 'focus-clock':
-        page.locator('#title').fill('阅读')
-        page.locator('#add button').tap()
-        page.locator('#toggle').tap()
-        assert page.locator('#toggle').inner_text() == '暂停'
-        page.locator('#quiet').tap()
-        assert page.locator('#organizer').is_hidden()
-        assert page.locator('#toggle').inner_text() == '暂停'
-        page.locator('#quiet').tap()
-        assert page.locator('#task-count').inner_text() == '已完成 0 / 1'
-        assert '预计' in page.locator('#finish').inner_text()
-        page.locator('#toggle').tap()
-        page.reload()
-        assert page.locator('#toggle').inner_text() == '继续专注'
-        assert '现在继续' in page.locator('#finish').inner_text()
-        assert page.locator('#task').input_value() == '阅读'
-        page.evaluate('''() => {
-            const key = 'focus_clock_v1';
-            const state = JSON.parse(localStorage.getItem(key));
-            localStorage.setItem(key, JSON.stringify({...state, left: 0, end: Date.now() - 1}));
-        }''')
-        for _ in range(2):
-            page.reload()
-            assert '25 分钟' in page.locator('#today').inner_text()
-            assert page.locator('#trees .grown').count() == 1
-            assert '1/1' in page.locator('#tasks').inner_text()
-    elif name == 'camera-pwa':
+    if name == 'camera-pwa':
         page.locator('.negatives canvas').first.wait_for()
         page.locator('[data-film="mono"]').tap()
         page.wait_for_function("document.querySelector('#btn-look').textContent.includes('黑白')")
@@ -241,56 +182,6 @@ def check_tool(page, name):
         page.locator('#btn-toggle-wifi-pass').tap()
         assert 'example-test' in page.locator('#payload-preview').inner_text()
         assert 'example-test' not in page.evaluate("localStorage.getItem('qr_studio_v1')")
-    elif name == 'pass-vault':
-        assert page.locator('#generated-output').is_hidden()
-        assert page.locator('#audit-input').get_attribute('type') == 'password'
-        page.locator('#reveal-secret').tap()
-        assert page.locator('#generated-output').is_visible()
-        before = page.locator('#generated-output').text_content()
-        page.locator('#btn-regenerate').tap()
-        after = page.locator('#generated-output').text_content()
-        assert after and after != before
-        page.locator('#btn-generate-batch').tap()
-        assert page.locator('.batch-code').first.inner_text() == '••••••••'
-        page.locator('#reveal-batch').tap()
-        assert page.locator('.batch-code').first.inner_text() != '••••••••'
-        page.locator('#tab-redact').tap()
-        page.locator('#redact-terms').fill('小林\nA+B')
-        page.locator('#redact-input').fill('小林 13812345678 A+B')
-        assert page.locator('#redact-output').input_value() == '*** 138****5678 ***'
-        page.locator('#redact-input').fill('北岸路 10 号，北岸路')
-        page.locator('#redact-input').evaluate('el => el.setSelectionRange(0, 3)')
-        page.locator('#redact-selection').tap()
-        assert page.locator('#redact-output').input_value() == '*** 10 号，***'
-        page.locator('#redact-selection').tap()
-        assert page.locator('#redact-terms').input_value().count('北岸路') == 1
-        page.locator('#btn-redact-clear').tap()
-        assert page.locator('#btn-copy-redacted').is_disabled()
-        assert not page.locator('#redact-terms').input_value()
-        assert not page.locator('#redact-output').input_value()
-    elif name == 'chroma-lab':
-        page.locator('#proof-colors button').first.wait_for()
-        colors = page.locator('#proof-colors button')
-        assert colors.count() == 6
-        original = colors.all_text_contents()
-        page.locator('[data-sample="arctic-dawn"]').first.tap()
-        page.wait_for_function("old => document.querySelector('#proof-colors').textContent !== old", arg=''.join(original))
-        page.locator('.mobile-pages button').nth(1).tap()
-        page.locator('#palette-grid > *').first.wait_for()
-        page.locator('.mobile-pages button').last.tap()
-        page.locator('#tab-a11y').tap()
-        page.locator('#contrast-bg').fill('#fff')
-        page.locator('#contrast-text').fill('#aaa')
-        page.locator('#contrast-fix').tap()
-        assert 'AA 达标' in page.locator('#contrast-status').inner_text()
-        page.locator('#contrast-aaa').tap()
-        assert 'AAA 极佳' in page.locator('#contrast-status').inner_text()
-        page.locator('#contrast-restore').tap()
-        assert page.locator('#contrast-text').input_value() == '#aaa'
-        page.locator('#contrast-bg').fill('#777')
-        assert page.locator('#contrast-aaa').is_disabled()
-        page.locator('#contrast-text').fill('invalid')
-        assert page.locator('#contrast-copy').is_disabled()
     elif name == 'text-forge':
         page.locator('#btn-diff-sample-contract').tap()
         before = page.locator('#diff-input-a').input_value()
@@ -386,15 +277,8 @@ def check_landscape(page, name):
     elif name == 'orbit-metro':
         assert visible_box(page, '#om-canvas')['height'] >= 240
         visible_box(page, '#om-res-trains-btn')
-    elif name == 'lucky-vault':
-        visible_box(page, '#lv-grid')
-        visible_box(page, '#lv-spin-btn')
     elif name == 'tactical-breach':
         assert visible_box(page, '#tb-canvas')['height'] >= 170
-    elif name == 'focus-clock':
-        page.evaluate("window.scrollTo(0, 0)")  # Return from the task history to the timer.
-        visible_box(page, '#toggle')
-        assert visible_box(page, '#clock')['width'] <= visible_box(page, '#dial')['width']
     elif name == 'unit-calc':
         visible_box(page, '.main-keypad')
     elif name == 'astra-blade':
@@ -422,12 +306,6 @@ def check_landscape(page, name):
         assert visible_box(page, '#sm-canvas')['width'] >= 240
         page.locator('#sm-hint-btn').tap()
         assert '方案 1/' in page.locator('#sm-tip').text_content()
-    elif name == 'tile-zen':
-        board = visible_box(page, '#tz-board-frame')
-        shelf = visible_box(page, '#tz-shelf-wrap')
-        assert board['x'] + board['width'] <= shelf['x']
-        page.locator('#tz-board-frame .tz-tile.is-free').first.tap()
-        page.locator('.tz-dock-tile').first.wait_for()
     elif name == 'pack-forge':
         visible_box(page, '#pf-grid-stage')
         visible_box(page, '#pf-battle-btn')
@@ -504,66 +382,6 @@ def check_game_opening(page, name):
         page.locator('#hi-rotate-btn').tap()
         canvas.tap(position=slot)
         assert page.evaluate('window.__hexaIsleApp.game.placedCount') == 1
-    elif name == 'five-stones':
-        page.locator('#mode').select_option('0')
-        page.locator('#hint').tap()
-        page.locator('#board .hint').tap()
-        assert '黑方获胜' in page.locator('#status').inner_text()
-        page.locator('#review').tap()
-        assert '复盘' in page.locator('#status').inner_text()
-        page.locator('#hint').tap()
-        assert page.locator('#board [data-turn="1"].last').count() == 1
-        page.locator('#board button').first.focus()
-        page.keyboard.press('ArrowRight')
-        assert page.locator('#board button:nth-child(2):focus').count() == 1
-    elif name == 'signal-loop':
-        page.locator('#hint').tap()
-        assert '1 步' in page.locator('#score').inner_text()
-        page.locator('#undo').tap()
-        assert '0 步' in page.locator('#score').inner_text()
-        assert not page.locator('#board .helped').count()
-        page.locator('#redo').tap()
-        assert '1 步' in page.locator('#score').inner_text()
-        assert page.locator('#redo').is_disabled()
-        page.locator('#undo').tap()
-        page.evaluate('''() => {
-            for (let i = 0; i < 60 && document.querySelector('#next').hidden; i++)
-                document.querySelector('#hint').click();
-        }''')
-        assert '全网点亮' in page.locator('#status').inner_text()
-        page.locator('#next').tap()
-        assert page.locator('#level').input_value() == '2'
-    elif name == 'sky-stack':
-        page.locator('.launch').tap()
-        page.keyboard.press('p')
-        assert page.locator('.launch').inner_text() == '继续建造'
-        page.keyboard.press('p')
-        assert page.locator('#board').evaluate('el => el === document.activeElement')
-        page.locator('#slow').tap()
-        page.locator('#pause').tap()
-        assert page.locator('.launch').inner_text() == '继续建造'
-    elif name == 'prism-pop':
-        page.locator('#mode').select_option('1')
-        page.locator('#hint').tap()
-        page.locator('#board .selected').first.tap()
-        assert '余 64 块' not in page.locator('#score').inner_text()
-        page.locator('#undo').tap()
-        assert '余 64 块' in page.locator('#score').inner_text()
-        page.locator('#hammer').tap()
-        tile = page.locator('#board button').first
-        tile.tap()
-        assert '再点锤击' in page.locator('#status').inner_text()
-        assert '余 64 块' in page.locator('#score').inner_text()
-        tile.tap()
-        assert '余 64 块' not in page.locator('#score').inner_text()
-        page.locator('#mode').select_option('0')
-        page.evaluate('''() => {
-            for (let i = 0; i < 8 && document.querySelector('#next').hidden; i++) {
-                document.querySelector('#hint').click();
-                document.querySelector('#board .selected').click();
-            }
-        }''')
-        assert '收集达成' in page.locator('#status').inner_text()
     elif name == 'orbit-metro':
         page.locator('#om-starter-btn').tap()
         assert '3站·1车' in page.locator('#om-lines-dock').inner_text()
@@ -574,14 +392,6 @@ def check_game_opening(page, name):
         assert '侦察蜂×5' in page.locator('#ad-wave-btn').get_attribute('title')
         page.locator('#ad-wave-btn').tap()
         assert '1/20' in page.locator('#ad-wave-label').inner_text()
-    elif name == 'lucky-vault':
-        page.locator('#lv-start-btn').tap()
-        page.locator('#lv-spin-btn').tap()
-        cards = page.locator('#lv-draft-grid button')
-        cards.first.wait_for()
-        assert cards.count() == 3 and all('每转' in text for text in cards.all_inner_texts())
-        cards.first.tap()
-        page.locator('#lv-draft-overlay').wait_for(state='hidden')
     elif name == 'tactical-breach':
         hint = page.locator('#tb-hint-btn')
         hint.tap()
@@ -695,7 +505,7 @@ def check_categories(page, base):
     page.goto(base + 'archive.html#tools/privacy')
     page.wait_for_url(base + 'index.html#tools/privacy')
     check_selection('tools/privacy')
-    assert page.locator('#pass-vault').is_visible()
+    assert page.locator('#pixel-lab').is_visible()
     page.goto(base)
     print('Unified categories, reservations, favorites and old bookmarks passed', flush=True)
 
@@ -779,7 +589,6 @@ def check(browser, base, mobile):
         # concealed start button into view, masking a broken first screen.
         launchers = {
             'games/aegis-defense': '#ad-starter-btn',
-            'games/lucky-vault': '#lv-start-btn',
             'games/orbit-metro': '#om-starter-btn',
             'games/hexa-isle': '#hi-start-classic-btn',
             'games/orbit-survivor': '#sv-start-btn',

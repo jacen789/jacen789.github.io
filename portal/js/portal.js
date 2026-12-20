@@ -1,12 +1,12 @@
 import { setupLightDismissFallback } from '../../shared/dialog.js';
 import { bindBackup } from './portal-backup.js?v=31';
 import { bindWakePreference } from '../../shared/screen-awake.js';
-import { syncHeroRecordBadge, syncProgress } from './portal-records.js?v=31';
+import { syncHeroRecordBadge, syncProgress } from './portal-records.js?v=32';
 import { bindAppUpdates } from './portal-updates.js?v=28';
 import { initArenaPreview } from './portal-arena-preview.js?v=28';
 import { HAND_TYPES } from '../../shared/hand-types.js';
 import { WORLD_H, WORLD_W } from '../../shared/arena-map.js';
-import { bindCategories } from './portal-filters.js?v=2';
+import { bindCategories } from './portal-filters.js?v=3';
 
 const storageKey = 'jacen789.library';
 

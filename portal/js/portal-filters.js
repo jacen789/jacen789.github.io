@@ -1,4 +1,4 @@
-import { CATALOG, categoryCounts } from './portal-categories.js?v=2';
+import { CATALOG, categoryCounts } from './portal-categories.js?v=3';
 
 function element(tag, className, text) {
   const node = document.createElement(tag);

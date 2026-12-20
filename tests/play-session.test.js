@@ -78,27 +78,27 @@ function memory() {
 
 test('record backups omit unrelated data, restore missing records and preserve conflicts', () => {
   const source = memory();
-  source.setItem('tile_zen_v1', '{"bestScore":12}');
+  source.setItem('star_match_v1', '{"bestScore":12}');
   source.setItem('goldhand_records_v1', '{"bestHand":30}');
   source.setItem('qr_studio_v1', '{"text":"private"}');
   const backup = exportRecords(source);
   assert.ok(!backup.includes('private'));
   const target = memory();
-  target.setItem('tile_zen_v1', '{"bestScore":7}');
+  target.setItem('star_match_v1', '{"bestScore":7}');
   assert.deepEqual(restoreRecords(backup, target), { added: 1, skipped: 1 });
-  assert.equal(target.getItem('tile_zen_v1'), '{"bestScore":7}');
+  assert.equal(target.getItem('star_match_v1'), '{"bestScore":7}');
   assert.equal(target.getItem('goldhand_records_v1'), '{"bestHand":30}');
 });
 
 test('unknown keys and incompatible backup versions fail before any write', () => {
   const target = memory();
   const data = { format: 'jacen789-game-records', version: 1,
-    records: { tile_zen_v1: { bestScore: 1 }, unexpected: {} } };
+    records: { star_match_v1: { bestScore: 1 }, unexpected: {} } };
   assert.throws(() => restoreRecords(JSON.stringify(data), target));
   delete data.records.unexpected;
   data.version++;
   assert.throws(() => restoreRecords(JSON.stringify(data), target));
-  assert.equal(target.getItem('tile_zen_v1'), null);
+  assert.equal(target.getItem('star_match_v1'), null);
 });
 
 test('one backup covers every game including arena achievements and mastery', () => {
@@ -109,9 +109,8 @@ test('one backup covers every game including arena achievements and mastery', ()
   const fields = {
     goldhand_records: 'bestHand', pack_forge: 'bestRound', spire_core: 'bestFloor',
     abyss_dome: 'bestWave', astra_blade: 'bestRoom', dice_forge: 'bestFloor',
-    five_stones: 'bestScore', signal_loop: 'bestScore', sky_stack: 'bestScore', prism_pop: 'bestScore',
-    lucky_vault: 'bestCoins', orbit_metro: 'bestPassengers', orbit_survivor: 'bestTime',
-    tactical_breach: 'bestScore', hexa_isle: 'bestScore', tile_zen: 'bestScore',
+    orbit_metro: 'bestPassengers', orbit_survivor: 'bestTime',
+    tactical_breach: 'bestScore', hexa_isle: 'bestScore',
     star_match: 'bestScore', planet_merge: 'bestScore', aegis_defense: 'bestScore'
   };
   for (const [key, field] of Object.entries(fields)) source.setItem(key + '_v1', JSON.stringify({ [field]: 2 }));
@@ -124,22 +123,20 @@ test('one backup covers every game including arena achievements and mastery', ()
   assert.deepEqual(restoreRecords(backup, target), { added: 0, skipped: added });
 });
 
-test('reject unsupported career data before writing any records', () => {
+test('reject unsupported career data and invalid scores before writing any records', () => {
   const target = memory();
-  const records = { tile_zen_v1: { bestScore: 3 }, [CAREER_STORAGE_KEY]: { v: 99, matches: 1 } };
+  const records = { star_match_v1: { bestScore: 3 }, [CAREER_STORAGE_KEY]: { v: 99, matches: 1 } };
   const file = JSON.stringify({ format: 'jacen789-game-records', version: 1, records });
   assert.throws(() => restoreRecords(file, target), /版本/);
-  assert.equal(target.getItem('tile_zen_v1'), null);
+  assert.equal(target.getItem('star_match_v1'), null);
   assert.equal(target.getItem(CAREER_STORAGE_KEY), null);
-});
 
-test('campaign restores reject invalid stars before writing any records', () => {
-  for (const stars of [{ 1: 4 }, { 25: 1 }, [3], 'invalid']) {
-    const target = memory();
-    const records = { tile_zen_v1: { bestScore: 1 }, signal_loop_v1: { bestScore: 120, stars } };
-    const file = JSON.stringify({ format: 'jacen789-game-records', version: 1, records });
-    assert.throws(() => restoreRecords(file, target), /星级/);
-    assert.equal(target.getItem('tile_zen_v1'), null);
-    assert.equal(target.getItem('signal_loop_v1'), null);
-  }
+  const badScore = JSON.stringify({
+    format: 'jacen789-game-records',
+    version: 1,
+    records: { star_match_v1: { bestScore: 5 }, planet_merge_v1: { bestScore: 'bad' } }
+  });
+  assert.throws(() => restoreRecords(badScore, target));
+  assert.equal(target.getItem('star_match_v1'), null);
+  assert.equal(target.getItem('planet_merge_v1'), null);
 });
