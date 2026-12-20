@@ -2563,3 +2563,32 @@ kbd {
   .pf-stam-right { min-width: 0; }
   .pf-top-actions button { font-size: 12px; }
 }
+
+/* Cargo deck and purchase bays */
+.pf-grid-panel {
+  background:linear-gradient(90deg,#081421ac,#0d1a29d9 48%,#0b1727b0),url(../cover.webp) center/cover;
+  border-color:#3f6579;
+}
+.pf-grid-head {background:#07131fe0;padding-inline:5px;border-radius:6px}
+.pf-grid-stage {box-shadow:0 0 0 2px #426886,0 8px 24px #0009}
+.pf-cell.is-unlocked:not(.is-occupied) {
+  background:radial-gradient(circle,#71cbef6e 1px,transparent 2px),linear-gradient(#234768,#162f4d);
+  border-color:#437094;
+}
+.pf-cell.is-locked:not(.is-expandable) {opacity:.64}
+.pf-shop-card[data-rarity] {
+  background:radial-gradient(ellipse at 50% 33%,color-mix(in srgb,var(--card-border) 32%,transparent),transparent 55%),#0e192a;
+  border-top:2px solid var(--card-border);
+}
+.pf-shop-card[data-rarity] > svg {filter:drop-shadow(0 3px 2px #000)}
+.pf-shop-card .pf-shop-name {text-wrap:balance;text-align:center}
+.pf-shop-card .pf-shop-price:enabled {background:#114846;color:#adfff0;border-color:#3ebeb2}
+.pf-shop-card.is-selected {outline:2px solid #6ee7ff}
+@media (min-width:1000px) and (min-height:660px) {
+  .pf-shop-card[data-rarity] > svg {width:40px;height:40px}
+  .pf-shop-card .pf-shop-name {font-size:14px}
+}
+@media (max-height:540px) and (orientation:landscape) {
+  .pf-shop-card .pf-shop-name {font-size:11px;min-height:2.2em;align-content:center}
+  .pf-shop-card .pf-shop-price {white-space:nowrap;font-size:11px}
+}

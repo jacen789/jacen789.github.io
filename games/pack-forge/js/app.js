@@ -974,6 +974,7 @@ function boot() {
       const def = ITEMS[slot.itemId];
       const rar = RARITY_META[def.rarity] || RARITY_META.common;
       card.style.setProperty('--card-border', rar.border);
+      card.dataset.rarity = def.rarity;
 
       const isWished = wishedMissing.has(def.id);
       const isRecipeHit = !isWished && oneAwayMissing.has(def.id);
