@@ -1739,3 +1739,28 @@ button, a {
 .gh-progress::before {content:'';position:absolute;inset:0 auto 0 0;width:var(--projected,0);background:repeating-linear-gradient(120deg,#50d8c8 0 4px,#158780 4px 7px)}
 .gh-progress.is-short::before {background:#fc9167}
 .gh-progress-fill {position:relative}
+
+/* Gilt deck tabs and the felt table */
+.gh-title-stage .gh-deck-pill {
+  border-radius:6px;
+  border-color:#b696575e;
+  min-height:44px;
+}
+.gh-title-stage .gh-deck-pill.is-selected {
+  background:linear-gradient(120deg,#6a241e,#351515);
+  border-color:#f5ca76;
+  box-shadow:inset 0 0 0 3px #29140c,inset 0 0 0 4px #ffd58969;
+}
+.gh-deck-pill.is-selected::before {content:"♦ ";color:#ffdb8b}
+#gh-app .gh-table {
+  background:repeating-linear-gradient(45deg,rgba(255,255,255,.025) 0,transparent 1px 5px),
+    radial-gradient(ellipse,#155344,#0a332c 48%,#071b19 84%);
+  box-shadow:inset 0 0 0 2px #142a23,inset 0 0 0 3px #c4a86260;
+}
+.gh-hand-row .gh-card.is-selected {outline:2px solid #ffd759;outline-offset:1px}
+.gh-stage-hint {background:#061512e8;color:#ffdf9d}
+@media (orientation:landscape) and (max-height:540px) {
+  #gh-title .gh-title-stage {width:min(59vw,430px);gap:7px}
+  #gh-title .gh-title-pitch,#gh-title .gh-title-record {font-size:13px;line-height:1.45}
+  #gh-title .gh-deck-pill {padding:0 10px;font-size:13px}
+}

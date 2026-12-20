@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'goldhand-';
-const CACHE_NAME = `${CACHE_PREFIX}v9`;
+const CACHE_NAME = `${CACHE_PREFIX}v10`;
 const APP_SHELL = [
   '../../shared/hand-types.js',
   '../../shared/mobile.js',

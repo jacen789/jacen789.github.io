@@ -357,7 +357,7 @@ export function bootGoldhand() {
     if (today > 0) parts.push(`今日单手 ${today.toLocaleString()}`);
     els.titleRecord.textContent = parts.length > 0
       ? parts.join('　')
-      : '点选 1–5 张手牌即可实时预览牌型与倍率 · 内置「提示最佳」助你 3 秒上手。';
+      : '选牌可预览得分，点「提示最佳」查看推荐组合。';
   };
 
   const closeInspector = () => {
@@ -483,7 +483,7 @@ export function bootGoldhand() {
         els.previewPill.classList.toggle('is-clear', pv.willClearBlind);
       } else {
         els.pvPlaceholder.hidden = false;
-        els.pvPlaceholder.textContent = pv.reason || '点选 1–5 张手牌，实时查看奇印连锁预计得分';
+        els.pvPlaceholder.textContent = run.selectedIds.length ? pv.reason : '选牌后预览得分 · 筹码 × 倍率';
         els.pvCalc.hidden = true;
         els.pvClear.hidden = true;
         els.previewPill.classList.remove('is-active', 'is-clear');
