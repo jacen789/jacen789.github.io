@@ -8,6 +8,7 @@ import {
   previewExpression,
   UNIT_CATEGORIES,
   getUnitCategory,
+  parseUnitInput,
   convertAllUnits,
   calcMortgageComparison,
   calcCompoundGrowth,
@@ -772,13 +773,16 @@ function initUnitCalcApp() {
       unitSourceBadge.textContent = `${sourceUnit.name} (${sourceUnit.symbol})`;
     }
 
-    const cleanedText = state.unitInputText.trim().replace(/,/g, '');
-    const numericVal = cleanedText === '' || cleanedText === '-' ? Number.NaN : Number(cleanedText);
+    const numericVal = parseUnitInput(state.unitInputText);
+    const invalid = !!state.unitInputText.trim() && !Number.isFinite(numericVal);
+    unitValueInput.setAttribute('aria-invalid', String(invalid));
     const result = convertAllUnits(category.id, sourceUnit.id, numericVal, { binaryData: state.binaryData });
 
     if (unitHintBar) {
-      unitHintBar.classList.toggle('is-warn', result.belowAbsoluteZero);
-      if (result.belowAbsoluteZero) {
+      unitHintBar.classList.toggle('is-warn', invalid || result.belowAbsoluteZero);
+      if (invalid) {
+        unitHintBar.textContent = '请用小数点表示小数，逗号仅用于每三位分组，例如 1,234.56。';
+      } else if (result.belowAbsoluteZero) {
         unitHintBar.textContent = '提示：当前温度低于绝对零度（-273.15 °C / 0 K），结果仅供数学参考。';
       } else if (category.id === 'data') {
         unitHintBar.textContent = state.binaryData
@@ -816,6 +820,7 @@ function initUnitCalcApp() {
 
       const copyArea = createEl('button', 'unit-copy-area');
       copyArea.type = 'button';
+      copyArea.disabled = !item.rawFormatted;
       copyArea.setAttribute('aria-label', `复制 ${item.name} 换算结果 ${item.formatted} ${item.symbol}`);
       copyArea.append(
         createEl('span', 'unit-card-val mono-val', item.formatted),
@@ -842,7 +847,7 @@ function initUnitCalcApp() {
 
   if (btnUnitNegate) {
     btnUnitNegate.addEventListener('click', () => {
-      const t = state.unitInputText.trim();
+      const t = state.unitInputText.normalize('NFKC').trim().replace(/^−/, '-').replace(/^[+]/, '');
       state.unitInputText = t.startsWith('-') ? t.slice(1) : (t ? `-${t}` : '-');
       if (unitValueInput) unitValueInput.value = state.unitInputText;
       renderUnitConversion();

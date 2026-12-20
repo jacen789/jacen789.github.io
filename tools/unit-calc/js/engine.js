@@ -796,6 +796,16 @@ export function convertUnitValue(categoryId, fromUnitId, toUnitId, value, option
   return cleanFloat(base / getUnitFactor(toUnit, binaryData));
 }
 
+// Accept decimal input and pasted, consistently grouped thousands.
+export function parseUnitInput(text) {
+  const input = String(text).normalize('NFKC').trim().replace(/^−/, '-');
+  if (!/^[+-]?(?:(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(input)) {
+    return Number.NaN;
+  }
+  const value = Number(input.replace(/,/g, ''));
+  return Number.isFinite(value) ? value : Number.NaN;
+}
+
 /**
  * Convert one value in a source unit to ALL units in its category simultaneously.
  */
@@ -833,7 +843,7 @@ export function convertAllUnits(categoryId, fromUnitId, value, options = {}) {
       isSource: unit.id === fromUnit.id,
       value: converted,
       formatted: validNumber ? formatSmartNumber(converted, { maxDecimals: 7, grouping: true }) : '—',
-      rawFormatted: validNumber ? formatSmartNumber(converted, { maxDecimals: 10, grouping: false }) : '',
+      rawFormatted: Number.isFinite(converted) ? String(converted) : '',
     };
   });
 

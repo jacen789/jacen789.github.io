@@ -183,7 +183,11 @@ def check_tool(page, name):
         assert download.value.path().read_bytes().startswith(b'%PDF-')
     elif name == 'unit-calc':
         page.locator('#tab-units').tap()
-        page.locator('#unit-value-input').fill('1.25')
+        page.locator('#unit-value-input').fill('1,2')
+        assert page.locator('#unit-swap').is_disabled()
+        assert page.locator('#pair-result').is_disabled()
+        assert '逗号' in page.locator('#unit-hint-bar').inner_text()
+        page.locator('#unit-value-input').fill('１．２５')
         assert '1250 m' in page.locator('#pair-result').inner_text().replace(',', '')
         page.locator('#unit-swap').tap()
         assert '1.25 km' in page.locator('#pair-result').inner_text()

@@ -13,6 +13,7 @@ import {
   UNIT_CATEGORIES,
   convertUnitValue,
   convertAllUnits,
+  parseUnitInput,
   calcMortgageComparison,
   calcCompoundGrowth,
   calcDiscountSplit,
@@ -464,4 +465,14 @@ test('discount tiers include exact decimal thresholds despite floating point noi
   assert.equal(calcDiscountSplit(price).finalTotal, 77);
   assert.equal(calcDiscountSplit({ ...price, originalPrice: 99.99 }).reductionApplied, 0);
   assert.equal(calcDiscountSplit({ ...price, fullThreshold: 29 }).reductionApplied, 30);
+});
+
+test('unit input accepts full-width decimals and rejects misplaced separators', () => {
+  assert.equal(parseUnitInput('−１，２３４．５６'), -1234.56);
+  assert.equal(parseUnitInput('+.5e-2'), 0.005);
+  for (const value of ['', '1,2', '1,,000', '12.5,00', '0x10', '1e999']) {
+    assert.ok(Number.isNaN(parseUnitInput(value)));
+  }
+  const items = convertAllUnits('length', 'm', 0.00123456789).items;
+  for (const item of items) assert.equal(parseUnitInput(item.rawFormatted), item.value);
 });
