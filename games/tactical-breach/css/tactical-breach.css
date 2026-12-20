@@ -1155,3 +1155,31 @@ kbd {
 }
 
 .tb-endturn-btn.is-confirming {background:#fcab85;border-color:#f97d63;color:#2b1414}
+
+/* Let the board span both console rows on short screens. */
+#tb-app {
+  background:linear-gradient(100deg,#07111cbd,#08101dee 75%),url(../cover.webp) center / cover;
+}
+#tb-main .tb-mech-card.is-selected {
+  background:linear-gradient(120deg,#493319,#192535);
+  box-shadow:inset 3px 0 #ffc164;
+}
+#tb-main .tb-canvas-wrap {box-shadow:0 0 0 1px #4c718a,0 10px 26px #03060eb5}
+#tb-banner {background-color:#0c182aed;border-left:3px solid #60cef6}
+@media (orientation:landscape) and (max-height:540px) and (min-width:560px) {
+  #tb-app #tb-main {
+    grid-template-columns:min(43%,100dvh - 122px) minmax(0,1fr);
+    grid-template-rows:auto minmax(0,1fr);
+    gap:5px 9px;
+  }
+  #tb-main .tb-stage-col {display:contents}
+  #tb-main .tb-canvas-wrap {
+    grid-area:1/1/3/2;
+    width:100%;
+    align-self:center;
+  }
+  #tb-banner {grid-area:1/2;padding:5px;line-height:1.3}
+  #tb-main .tb-console {grid-area:2/2}
+  #tb-main .tb-mech-name-row {display:block;line-height:1.35}
+  #tb-main .tb-mech-role {display:block;font-size:11px;color:#bbcee3}
+}
