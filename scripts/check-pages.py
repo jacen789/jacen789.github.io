@@ -283,6 +283,10 @@ def check_landscape(page, name):
         assert page.locator('#ab-pause-overlay').is_visible()
         page.keyboard.press('p')
         assert page.locator('#ab-pause-overlay').is_hidden()
+        page.evaluate("window.dispatchEvent(new Event('pagehide'))")
+        assert '生命' in page.locator('#ab-pause-overlay h2').inner_text()
+        page.locator('#ab-resume-btn').tap()
+        assert page.locator('#ab-pause-overlay').is_hidden()
     elif name == 'abyss-dome':
         check_joystick(page, '#ad-joystick', '#ad-joystick-knob')
         for button in ('#ad-touch-toss', '#ad-touch-primary'):

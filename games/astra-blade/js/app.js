@@ -254,6 +254,11 @@ function boot() {
     if (engine.paused) clearMovement();
     dom.pauseOverlay.hidden = !manualPaused || isAnyDialogOpen();
     dom.pauseBtn.textContent = manualPaused ? '▶' : '⏸';
+    if (manualPaused && engine.player) {
+      const p = engine.player;
+      dom.pauseOverlay.querySelector('h2').textContent =
+        '生命 ' + Math.ceil(p.hp) + ' / ' + p.maxHp + ' · 闪避 ' + p.dashCharges + ' 次';
+    }
   }
 
   function renderRecordsInto(container) {
@@ -845,7 +850,16 @@ function boot() {
     resetStick();
   }
   window.addEventListener('blur', clearMovement);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) clearMovement(); });
+  // Suspending a tab must not queue a dash or leave a held attack running.
+  function suspendCombat() {
+    clearMovement();
+    if (engine.phase !== 'combat' || engine.paused) return;
+    engine.player.buffer = { action: null, timer: 0, aimAngle: null };
+    manualPaused = true;
+    syncPauseState();
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) suspendCombat(); });
+  window.addEventListener('pagehide', suspendCombat);
 
   // Mouse & Pointer Controls on Arena Canvas
   function getAimFromEvent(event) {
