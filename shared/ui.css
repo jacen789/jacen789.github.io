@@ -15,8 +15,7 @@
   --ui-ice: #5cc8ff;
 }
 
-:where(*, *::before, *::after) {
-  box-sizing: border-box;
+:where(html, body, h1, h2, h3, p, ul, ol) {
   margin: 0;
   padding: 0;
 }
@@ -25,6 +24,10 @@
   background: var(--ui-bg);
   color: var(--ui-text);
   font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+
+:where(button, input, select, textarea) {
+  font: inherit;
 }
 
 /* Full-bleed Canvas game stage */

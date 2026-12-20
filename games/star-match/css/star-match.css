@@ -5,7 +5,6 @@
   --bg-void: #0b0f17;
   --bg-deep: #070b12;
   --bg-panel: #10192b;
-  --bg-panel-elev: #15233b;
   --titanium-line: rgba(148, 163, 184, 0.24);
   --titanium-bright: rgba(203, 213, 225, 0.36);
   --brass: #e2a84b;
@@ -16,7 +15,6 @@
   --jade: #2dd4bf;
   --coral: #f43f5e;
   --amber: #f59e0b;
-  --silver: #e2e8f0;
   --text-main: #f1f5f9;
   --text-muted: #94a3b8;
   --target-size: 36px;
@@ -26,10 +24,6 @@
   :root {
     --target-size: 40px;
   }
-}
-
-*, *::before, *::after {
-  box-sizing: border-box;
 }
 
 html, body {

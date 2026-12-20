@@ -2,13 +2,13 @@
 // before the game's getItem/setItem guards can run.
 let warned = false;
 
-export function gameStorage() {
+export function gameStorage({ silent = false } = {}) {
   try {
     if (globalThis.localStorage) return globalThis.localStorage;
   } catch {
     // Play with this game's in-memory defaults.
   }
-  if (!warned && typeof document !== 'undefined' && document.body) {
+  if (!silent && !warned && typeof document !== 'undefined' && document.body) {
     warned = true;
     const notice = document.createElement('div');
     notice.setAttribute('role', 'status');
@@ -20,8 +20,8 @@ export function gameStorage() {
   return null;
 }
 
-export function readJson(key, fallback = null) {
-  const storage = gameStorage();
+export function readJson(key, fallback = null, opts) {
+  const storage = gameStorage(opts);
   if (!storage) return fallback;
   try {
     const raw = storage.getItem(key);
@@ -31,8 +31,8 @@ export function readJson(key, fallback = null) {
   }
 }
 
-export function writeJson(key, value) {
-  const storage = gameStorage();
+export function writeJson(key, value, opts) {
+  const storage = gameStorage(opts);
   if (!storage) return false;
   try {
     storage.setItem(key, JSON.stringify(value));

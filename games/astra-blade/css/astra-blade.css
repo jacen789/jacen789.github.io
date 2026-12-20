@@ -3,7 +3,6 @@
   --ab-bg: #0a0e16;
   --ab-bg-deep: #060910;
   --ab-surface: #111826;
-  --ab-surface-2: #172133;
   --ab-surface-elev: #1d2a40;
   --ab-border: rgba(148, 163, 184, 0.22);
   --ab-border-brass: rgba(226, 168, 75, 0.48);
@@ -17,17 +16,10 @@
   --ab-emerald: #34d399;
   --ab-crimson: #f43f5e;
   --ab-ember: #fb923c;
-  --ab-gold: #facc15;
   --ab-radius: 12px;
   --ab-radius-sm: 8px;
   --ab-font-sans: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   --ab-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
-}
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
 }
 
 html,
@@ -621,7 +613,7 @@ kbd {
   background: rgba(45, 212, 191, 0.22);
 }
 
-/* Native Modal Dialogs (Modern Web Guidance: closedby="any", overscroll-behavior, @starting-style) */
+/* Native Modal Dialogs (animations & @starting-style provided by shared/fx.css) */
 .ab-dialog {
   width: min(860px, calc(100vw - 24px));
   max-height: calc(100dvh - 28px);
@@ -631,70 +623,16 @@ kbd {
   background: transparent;
   color: var(--ab-text);
   overflow: auto;
-  opacity: 0;
-  transition-property: opacity, transform, display, overlay;
-  transition-duration: 0.22s;
-  transition-timing-function: ease-out;
-  transition-behavior: allow-discrete;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .ab-dialog {
-    transform: translateY(10px) scale(0.97);
-  }
 }
 
 .ab-dialog:modal {
   overscroll-behavior: contain;
 }
 
-.ab-dialog[open] {
-  opacity: 1;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .ab-dialog[open] {
-    transform: translateY(0) scale(1);
-  }
-}
-
-@starting-style {
-  .ab-dialog[open] {
-    opacity: 0;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .ab-dialog[open] {
-      transform: translateY(10px) scale(0.97);
-    }
-  }
-}
-
 .ab-dialog::backdrop {
-  background-color: rgba(4, 7, 13, 0);
-  backdrop-filter: blur(4px);
-  overflow: hidden;
-  overscroll-behavior: contain;
-  transition-property: background-color, display, overlay;
-  transition-duration: 0.22s;
-  transition-timing-function: ease-out;
-  transition-behavior: allow-discrete;
-}
-
-.ab-dialog[open]::backdrop {
   background-color: rgba(4, 7, 13, 0.72);
-}
-
-@starting-style {
-  .ab-dialog[open]::backdrop {
-    background-color: rgba(4, 7, 13, 0);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ab-dialog,
-  .ab-dialog::backdrop {
-    transition-duration: 0.08s;
-  }
+  backdrop-filter: blur(4px);
+  overscroll-behavior: contain;
 }
 
 .ab-dialog-card {
@@ -1342,5 +1280,4 @@ kbd {
   background: radial-gradient(circle, rgba(56, 189, 248, 0.14) 0%, rgba(7, 13, 24, 0.48) 100%);
   box-shadow: inset 0 0 0 1px rgba(246, 199, 107, 0.42), 0 4px 14px rgba(0, 0, 0, 0.45);
 }
-
 

@@ -1,11 +1,11 @@
+import { clamp } from '../../../../shared/app-kit.js';
+
+export { clamp };
+
 export function normalizeAngle(a) {
   while (a > Math.PI) a -= Math.PI * 2;
   while (a < -Math.PI) a += Math.PI * 2;
   return a;
-}
-
-export function clamp(v, min, max) {
-  return v < min ? min : v > max ? max : v;
 }
 
 export function distSq(ax, ay, bx, by) {

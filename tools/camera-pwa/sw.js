@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js');
 
 const CACHE_PREFIX = 'camera-pwa-';
-const CACHE_NAME = `${CACHE_PREFIX}v21`;
+const CACHE_NAME = `${CACHE_PREFIX}v22`;
 const APP_SHELL = [
   '../../shared/exif.js',
   '../../shared/fx.css',
@@ -28,6 +28,7 @@ const APP_SHELL = [
   './icons/icon-384x384.svg',
   './icons/icon-512x512.svg',
   '../../shared/app-kit.js',
+  '../../shared/game-storage.js',
 ];
 
 registerAppShell(CACHE_PREFIX, CACHE_NAME, APP_SHELL);

@@ -511,7 +511,7 @@ test('static hygiene: render.js decoupling, innerHTML, SW precache, relative pat
   assert.ok(css.includes('color-scheme: dark;'));
 
   const appSrc = fs.readFileSync(path.join(GAME_ROOT, 'js/app.js'), 'utf8');
-  assert.ok(appSrc.includes("if (!('closedBy' in HTMLDialogElement.prototype))"));
+  assert.ok(appSrc.includes('setupLightDismissFallback') && appSrc.includes('bindSmoothDialogExit'));
   assert.ok(appSrc.includes("typeof window !== 'undefined' && typeof document !== 'undefined'"));
 
   const manifest = JSON.parse(fs.readFileSync(path.join(GAME_ROOT, 'manifest.webmanifest'), 'utf8'));

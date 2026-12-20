@@ -1,8 +1,4 @@
 /* 《合星物语 · PLANET MERGE》Orbital Titanium 轨道钛金界面 */
-*, *::before, *::after {
-  box-sizing: border-box;
-}
-
 html, body {
   margin: 0;
   padding: 0;
@@ -448,7 +444,6 @@ html, body {
   padding: 18px;
   background: rgba(5, 10, 18, 0.72);
   backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   overflow-y: auto;
 }
 
@@ -475,7 +470,6 @@ html, body {
 .pm-dialog::backdrop {
   background: rgba(5, 10, 18, 0.78);
   backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   overflow: hidden;
   overscroll-behavior: contain;
 }

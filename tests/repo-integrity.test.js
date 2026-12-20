@@ -459,3 +459,52 @@ test('published works have distinct routes, a local app entry and a working retu
     assert.match(html, /href="\.\.\/\.\.\/index\.html"/, route);
   }
 });
+
+test('Less is More guardrails: single-source shared primitives and zero duplicate CSS resets', () => {
+  const stripComments = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
+  const jsFiles = walkFiles(REPO_ROOT).filter(isSourceModule);
+  const violations = [];
+
+  for (const abs of jsFiles) {
+    const rel = path.relative(REPO_ROOT, abs).split(path.sep).join('/');
+    const code = stripComments(fs.readFileSync(abs, 'utf8'));
+    if (rel !== 'shared/game-storage.js' && /\blocalStorage\b/.test(code)) {
+      violations.push(`${rel}: raw localStorage (use shared/game-storage.js)`);
+    }
+    if (rel !== 'shared/app-kit.js' && /\bserviceWorker\.register\s*\(/.test(code)) {
+      violations.push(`${rel}: manual serviceWorker.register (use shared/app-kit.js)`);
+    }
+    if (rel !== 'shared/rng.js' && /\+\s*0x6d2b79f5\b/.test(code)) {
+      violations.push(`${rel}: hand-rolled Mulberry32 (use shared/rng.js)`);
+    }
+    if (!['shared/app-kit.js', 'shared/dialog.js'].includes(rel) && /\b(closedBy|commandForElement)\b/.test(code)) {
+      violations.push(`${rel}: inline dialog fallback (use shared/app-kit.js or shared/dialog.js)`);
+    }
+    if (rel !== 'shared/app-kit.js' && /\bnavigator\.clipboard\??\.writeText\b/.test(code)) {
+      violations.push(`${rel}: direct clipboard.writeText (use copyText from shared/app-kit.js)`);
+    }
+    if (rel !== 'shared/app-kit.js' && /\bmatchMedia\??\.\(\s*['"]\(prefers-reduced-motion/.test(code)) {
+      violations.push(`${rel}: inline reduced-motion query (use shared/app-kit.js)`);
+    }
+  }
+
+  const cssFiles = walkFiles(REPO_ROOT).filter((f) => f.endsWith('.css') && !f.startsWith(path.join(REPO_ROOT, 'shared') + path.sep));
+  for (const abs of cssFiles) {
+    const rel = path.relative(REPO_ROOT, abs).split(path.sep).join('/');
+    const css = fs.readFileSync(abs, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    if (/box-sizing:\s*border-box/.test(css)) {
+      violations.push(`${rel}: duplicate box-sizing reset (inherited from shared/fx.css)`);
+    }
+    if (/::-webkit-scrollbar/.test(css)) {
+      violations.push(`${rel}: duplicate ::-webkit-scrollbar (provided by shared/fx.css)`);
+    }
+    if (/-webkit-backdrop-filter/.test(css)) {
+      violations.push(`${rel}: obsolete -webkit-backdrop-filter prefix`);
+    }
+    if (/@starting-style\b/.test(css)) {
+      violations.push(`${rel}: duplicate dialog @starting-style (provided by shared/fx.css)`);
+    }
+  }
+
+  assert.deepEqual(violations, []);
+});

@@ -20,7 +20,7 @@ import {
 } from './engine.js';
 import { renderGame } from './render.js';
 import { AegisAudio } from './audio.js';
-import { registerServiceWorker } from '../../../shared/app-kit.js';
+import { registerServiceWorker, resizeCanvasDpr } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'aegis_defense_v1';
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -283,13 +283,7 @@ function bootAegisDefense() {
 
   // HiDPI canvas setup
   function syncCanvasDpr() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    const targetW = Math.round(WORLD_W * dpr);
-    const targetH = Math.round(WORLD_H * dpr);
-    if (canvas.width !== targetW || canvas.height !== targetH) {
-      canvas.width = targetW;
-      canvas.height = targetH;
-    }
+    const { dpr } = resizeCanvasDpr(canvas, WORLD_W, WORLD_H, 2);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   syncCanvasDpr();

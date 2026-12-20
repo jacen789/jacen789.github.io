@@ -1,7 +1,7 @@
+import { gameStorage } from '../../../../shared/game-storage.js';
+
 export function defaultStorage() {
-  // In privacy mode even reading the window property may throw SecurityError.
-  try { return globalThis.localStorage ?? null; }
-  catch { return null; }
+  return gameStorage({ silent: true });
 }
 
 export function readStorageItem(key, storage = defaultStorage()) {

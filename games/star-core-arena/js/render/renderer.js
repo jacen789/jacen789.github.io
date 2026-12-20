@@ -1,3 +1,4 @@
+import { prefersReducedMotion } from '../../../../shared/app-kit.js';
 import { drawMinions } from './minions.js';
 import { drawObjectiveCue, drawPilotMarker } from './edge-indicators.js';
 import { isAssisted } from '../core/battle-guide.js';
@@ -58,7 +59,6 @@ export class GameRenderer {
     this.dpr = 1;
 
     this.headAngle = 0;
-    this.motionPreference = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)');
     this.qualityScale = 1.0;
     this._emaFrameMs = 16.6;
     this._lowFpsSec = 0;
@@ -187,7 +187,7 @@ export class GameRenderer {
     if (local) this.headAngle = local.angle;
 
     const guided = isAssisted(world, local);
-    const shake = this.motionPreference?.matches ? 0 : guided ? .3 : 1;
+    const shake = prefersReducedMotion() ? 0 : guided ? .3 : 1;
     const camX = (world.camX ?? local?.x ?? CANVAS_W * 0.5) + (world._camPunchX || 0) * shake;
     const camY = (world.camY ?? local?.y ?? CANVAS_H * 0.5) + (world._camPunchY || 0) * shake;
     const zoom = (world.camZoom || 1) + (world._camZoomPunch || 0) * shake;

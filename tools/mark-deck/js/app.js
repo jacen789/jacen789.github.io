@@ -5,6 +5,7 @@
 import {
   bindTablist, copyText, createToast, downloadText, el, registerServiceWorker,
 } from '../../../shared/app-kit.js';
+import { readJson, writeJson } from '../../../shared/game-storage.js';
 import { runViewTransition } from '../../../shared/view-transition.js';
 import {
   STORAGE_KEY, buildStandaloneHtml, computeDocStats, createInitialNotebook,
@@ -12,15 +13,12 @@ import {
 } from './engine.js';
 
 function loadNotebook() {
-  try {
-    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
-    if (Array.isArray(parsed?.docs) && parsed.docs.length > 0) return parsed;
-  } catch { /* fallback */ }
-  return createInitialNotebook();
+  const parsed = readJson(STORAGE_KEY, null, { silent: true });
+  return Array.isArray(parsed?.docs) && parsed.docs.length > 0 ? parsed : createInitialNotebook();
 }
 
 function saveNotebook(nb) {
-  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(nb)); } catch { /* quota */ }
+  writeJson(STORAGE_KEY, nb, { silent: true });
 }
 
 function boot() {

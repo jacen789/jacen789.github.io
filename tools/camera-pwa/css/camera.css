@@ -17,7 +17,6 @@
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", monospace;
 }
 
-*, *::before, *::after { box-sizing: border-box }
 [hidden] { display: none !important }
 body, h1, h2, p, dl, dd, dt { margin: 0 }
 body { background: var(--bg); color: var(--text, #f6f4ee); overflow: hidden }
@@ -110,7 +109,6 @@ h1 { font-size: clamp(42px, 5vw, 72px); margin: 14px 0 16px; letter-spacing: 0.0
 .actions > * { min-height: 48px; padding: 0 22px; font-size: 15px }
 .gold { background: var(--gold); border-color: transparent; color: #19140a; font-weight: 680 }
 .gold:hover:not(:disabled) { background: #ffd48c; border-color: transparent; color: #19140a }
-.ghost { background: rgba(16, 20, 26, 0.58); border-color: rgba(255, 255, 255, 0.24); backdrop-filter: blur(8px) }
 .idle-tip { margin-top: 14px; font-size: 12.5px !important; color: #aeb6c2 !important }
 #idle-status { margin-top: 10px; font-size: 13.5px; color: #ffdfab; min-height: 1.4em }
 
@@ -469,27 +467,13 @@ input[type="range"].slider-bipolar::-moz-range-progress { background: transparen
 .exif-details dd { font-family: var(--mono); text-align: right; color: #e2e6ec; overflow: hidden; text-overflow: ellipsis }
 .panel-hint { font-size: 11.5px; color: var(--muted); line-height: 1.5 }
 
-/* Dialogs */
+/* Dialogs (transitions & @starting-style provided by shared/fx.css) */
 dialog {
   width: min(520px, 94vw); margin: auto; padding: 20px;
   border: 1px solid var(--line-strong); border-radius: 16px;
   background: #13171f; color: #f6f4ee;
-  opacity: 0;
-  transition-property: opacity, transform, display, overlay;
-  transition-duration: 0.22s; transition-timing-function: ease-out;
-  transition-behavior: allow-discrete;
 }
-dialog::backdrop {
-  background: rgba(3, 5, 8, 0); backdrop-filter: blur(8px);
-  transition-property: background-color, display, overlay;
-  transition-duration: 0.22s; transition-behavior: allow-discrete;
-}
-dialog[open] { opacity: 1 }
-dialog[open]::backdrop { background: rgba(3, 5, 8, 0.78) }
-@starting-style {
-  dialog[open] { opacity: 0 }
-  dialog[open]::backdrop { background: rgba(3, 5, 8, 0) }
-}
+dialog::backdrop { background: rgba(3, 5, 8, 0.78); backdrop-filter: blur(8px) }
 .dialog-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px }
 .dialog-head h2 { font-size: 18px }
 .dialog-sub { font-size: 12.5px; color: var(--muted); margin-bottom: 12px }
@@ -545,8 +529,7 @@ dialog[open]::backdrop { background: rgba(3, 5, 8, 0.78) }
   .brand-group strong { font-size: 17px }
   main:not([data-mode="idle"]) .brand-group { display: none }
   .assist-bar { gap: 4px; overflow-x: auto; scrollbar-width: none; flex: 1; min-width: 0; margin-left: 0 }
-  .assist-bar::-webkit-scrollbar { display: none }
-  .chip-btn { padding: 0 9px; font-size: 12px; min-height: 32px; white-space: nowrap; flex: none }
+.chip-btn { padding: 0 9px; font-size: 12px; min-height: 32px; white-space: nowrap; flex: none }
   #btn-stop { padding: 0 10px; font-size: 12px }
   #idle-stage {
     align-items: flex-end;

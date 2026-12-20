@@ -1,4 +1,5 @@
 import { roundedRect } from '../../../shared/canvas-path.js';
+import { createMulberry32 } from '../../../shared/rng.js';
 /**
  * 《合星物语 · PLANET MERGE》Canvas 2D 程序化星球与轨道玻璃仓渲染器
  */
@@ -17,11 +18,7 @@ import {
 
 function createStars() {
   const stars = [];
-  let s = 13379;
-  const rnd = () => {
-    s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
+  const rnd = createMulberry32(13379);
   for (let i = 0; i < 64; i++) {
     stars.push({
       x: rnd() * W,

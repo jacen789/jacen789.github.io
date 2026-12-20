@@ -27,10 +27,6 @@
   scrollbar-color: rgba(226, 168, 75, 0.45) #0f131b;
 }
 
-*, *::before, *::after {
-  box-sizing: border-box;
-}
-
 [hidden] {
   display: none !important;
 }
@@ -225,13 +221,6 @@ kbd {
   background: rgba(255, 255, 255, 0.08);
   color: var(--muted);
 }
-
-.telemetry-sep {
-  width: 1px;
-  height: 13px;
-  background: var(--line-strong);
-}
-
 .telemetry-dims {
   color: var(--muted);
 }
@@ -470,33 +459,6 @@ button:disabled {
   gap: 11px;
   margin-top: 4px;
 }
-
-.welcome-specs {
-  list-style: none;
-  padding: 0;
-  margin-top: 10px;
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 14px;
-  font: 500 12px/1.4 var(--font-mono);
-  color: var(--muted);
-}
-
-.welcome-specs li {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.welcome-specs li::before {
-  content: "";
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--brass);
-  opacity: 0.85;
-}
-
 /* ================= Active Loupe Workspace ================= */
 .loupe-workspace {
   flex: 1;

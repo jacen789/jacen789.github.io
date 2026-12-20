@@ -1,23 +1,20 @@
 import { bindSmoothDialogExit, setupLightDismissFallback } from '../../shared/dialog.js';
+import { readJson, writeJson } from '../../shared/game-storage.js';
 import { runViewTransition } from '../../shared/view-transition.js';
-import { bindBackup } from './portal-backup.js?v=32';
+import { bindBackup } from './portal-backup.js?v=33';
 import { bindWakePreference } from '../../shared/screen-awake.js';
-import { syncHeroRecordBadge, syncProgress } from './portal-records.js?v=33';
+import { syncHeroRecordBadge, syncProgress } from './portal-records.js?v=34';
 import { bindAppUpdates } from './portal-updates.js?v=28';
-import { initArenaPreview } from './portal-arena-preview.js?v=28';
+import { initArenaPreview } from './portal-arena-preview.js?v=29';
 import { HAND_TYPES } from '../../shared/hand-types.js';
 import { WORLD_H, WORLD_W } from '../../shared/arena-map.js';
-import { bindCategories } from './portal-filters.js?v=5';
+import { bindCategories } from './portal-filters.js?v=6';
 
-const storageKey = 'jacen789.library';
+const STORAGE_KEY = 'jacen789.library';
 
 function loadLibrary() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey));
-    return { favorites: new Set(saved?.favorites), list: saved?.list === true };
-  } catch {
-    return { favorites: new Set(), list: false };
-  }
+  const saved = readJson(STORAGE_KEY, null, { silent: true });
+  return { favorites: new Set(saved?.favorites), list: saved?.list === true };
 }
 
 function showDetails(id) {
@@ -50,12 +47,7 @@ function boot() {
   const cards = [...document.querySelectorAll('.works article.card')];
   const filter = bindCategories(library.favorites);
   const views = [...document.querySelectorAll('.views button')];
-
-  function save() {
-    try {
-      localStorage.setItem(storageKey, JSON.stringify({ favorites: [...library.favorites], list: library.list }));
-    } catch { /* Keep selection in memory in private mode. */ }
-  }
+  const save = () => writeJson(STORAGE_KEY, { favorites: [...library.favorites], list: library.list }, { silent: true });
 
   function setLayout(list, animated = false) {
     const apply = () => {

@@ -26,7 +26,8 @@ import {
   formatTimestampInfo,
   computeHashes,
 } from './engine.js';
-import { registerServiceWorker, copyText as copyToClipboard, downloadText, bindDialogFallbacks } from '../../../shared/app-kit.js';
+import { registerServiceWorker, copyText as copyToClipboard, createToast, downloadText, bindDialogFallbacks } from '../../../shared/app-kit.js';
+import { gameStorage } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'text_forge_v1';
 
@@ -110,21 +111,9 @@ export function buildDownloadFilename(prefix, ext) {
 // ==================== Browser Workbench Runtime ====================
 
 function initBrowserWorkbench() {
-  const prefs = loadStorageState(window.localStorage);
-
-  // Toast helper
-  const toastEl = document.getElementById('toast');
-  let toastTimer = null;
-
-  function showToast(message) {
-    if (!toastEl) return;
-    toastEl.textContent = message;
-    toastEl.hidden = false;
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      toastEl.hidden = true;
-    }, 2400);
-  }
+  const storage = gameStorage({ silent: true });
+  const prefs = loadStorageState(storage);
+  const showToast = createToast('#toast', 2400, 'hidden');
 
   async function copyText(text, successLabel = '已复制到剪贴板') {
     const content = String(text ?? '');
@@ -132,43 +121,13 @@ function initBrowserWorkbench() {
       showToast('当前没有可复制的内容');
       return false;
     }
-    try {
-      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
-        await navigator.clipboard.writeText(content);
-      } else {
-        const area = document.createElement('textarea');
-        area.value = content;
-        area.setAttribute('readonly', '');
-        area.style.position = 'fixed';
-        area.style.opacity = '0';
-        document.body.appendChild(area);
-        area.select();
-        document.execCommand('copy');
-        area.remove();
-      }
-      showToast(successLabel);
-      return true;
-    } catch {
-      showToast('复制失败，请手动选中复制');
-      return false;
-    }
+    const ok = await copyToClipboard(content);
+    showToast(ok ? successLabel : '复制失败，请手动选中复制');
+    return ok;
   }
 
-  function downloadFile(content, filename, mimeType) {
-    const blob = new Blob([content], { type: mimeType });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }
-
-  function persistPrefs() {
-    saveStorageState(prefs, window.localStorage);
-  }
+  const downloadFile = (content, filename, mimeType) => downloadText(content, filename, mimeType);
+  const persistPrefs = () => saveStorageState(prefs, storage);
 
   // ==================== 1. Accessible Tabs & Scroll Fade ====================
 

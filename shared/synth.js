@@ -89,6 +89,10 @@ export class Synth {
     return true;
   }
 
+  ready(key, minMs = 45) {
+    return !this.muted && this.ctx?.state === 'running' && this.throttle(key, minMs);
+  }
+
   pentatonic(step = 0, baseHz = 261.63) {
     return pentatonicFreq(step, baseHz);
   }

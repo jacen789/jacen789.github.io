@@ -15,7 +15,8 @@ import {
   renderSheetToCanvas,
   createDemoDocumentCanvases,
 } from './render.js';
-import { registerServiceWorker, bindDialogFallbacks } from '../../../shared/app-kit.js';
+import { registerServiceWorker, bindDialogFallbacks, createToast, downloadBlob as triggerBlobDownload } from '../../../shared/app-kit.js';
+import { gameStorage } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'pdf_forge_v1';
 
@@ -302,27 +303,8 @@ function canvasToPngBlob(canvas) {
   });
 }
 
-function triggerBlobDownload(blob, filename) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
-}
-
-function getLocalStorageSafe() {
-  try {
-    return window.localStorage;
-  } catch {
-    return null;
-  }
-}
-
 function initPdfForgeApp() {
-  const storage = getLocalStorageSafe();
+  const storage = gameStorage({ silent: true });
   const stats = loadForgeStats(storage);
 
   let nextPageSeq = 1;
@@ -417,15 +399,7 @@ function initPdfForgeApp() {
   const wmPresetButtons = [...document.querySelectorAll('.preset-chip[data-wm-preset]')];
   const wmColorButtons = [...document.querySelectorAll('.color-swatch[data-wm-color]')];
 
-  function showToast(message) {
-    if (!toastEl) return;
-    toastEl.textContent = message;
-    toastEl.hidden = false;
-    if (toastTimer) clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      toastEl.hidden = true;
-    }, 3200);
-  }
+  const showToast = createToast(toastEl, 3200, 'hidden');
 
   function updateStatsReadout() {
     if (!localStatsLine) return;

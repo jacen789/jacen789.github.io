@@ -7,7 +7,8 @@ import { celebrate } from '../../../shared/celebrate.js';
 import { JuiceBox } from '../../../shared/juice.js';
 import { HAND_MAP, HAND_TYPES, SUIT_META, getHandStats, rankLabel } from './hands.js';
 import { ENHANCEMENTS, MAX_JOKERS, STARTER_DECKS, computeBlindTarget, getFurnaceMultiplier } from './jokers.js';
-import { registerServiceWorker, prefersReducedMotion } from '../../../shared/app-kit.js';
+import { registerServiceWorker, prefersReducedMotion, resizeCanvasDpr } from '../../../shared/app-kit.js';
+import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
 
 export const GOLDHAND_STORAGE_KEY = 'goldhand_records_v1';
 
@@ -17,26 +18,18 @@ function formatMult(mult) {
 
 export function loadGoldhandRecords() {
   const fallback = { bestHand: 0, bestAnte: 1, wins: 0, daily: {} };
-  try {
-    const raw = localStorage.getItem(GOLDHAND_STORAGE_KEY);
-    if (!raw) return fallback;
-    const p = JSON.parse(raw);
-    if (!p || typeof p !== 'object') return fallback;
-    return {
-      bestHand: Math.max(0, Number(p.bestHand) || 0),
-      bestAnte: Math.max(1, Number(p.bestAnte) || 1),
-      wins: Math.max(0, Number(p.wins) || 0),
-      daily: p.daily && typeof p.daily === 'object' ? p.daily : {},
-    };
-  } catch {
-    return fallback;
-  }
+  const p = readJson(GOLDHAND_STORAGE_KEY, null);
+  if (!p || typeof p !== 'object') return fallback;
+  return {
+    bestHand: Math.max(0, Number(p.bestHand) || 0),
+    bestAnte: Math.max(1, Number(p.bestAnte) || 1),
+    wins: Math.max(0, Number(p.wins) || 0),
+    daily: p.daily && typeof p.daily === 'object' ? p.daily : {},
+  };
 }
 
 function saveGoldhandRecords(rec) {
-  try {
-    localStorage.setItem(GOLDHAND_STORAGE_KEY, JSON.stringify(rec));
-  } catch { /* ignore private browsing */ }
+  writeJson(GOLDHAND_STORAGE_KEY, rec);
 }
 
 function wait(ms) {
@@ -52,9 +45,7 @@ function createCelebrationFx(canvas, reduceMotion) {
   let lastTs = 0;
 
   const resize = () => {
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.round(window.innerWidth * dpr);
-    canvas.height = Math.round(window.innerHeight * dpr);
+    const { dpr } = resizeCanvasDpr(canvas, window.innerWidth, window.innerHeight, 2);
     ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
   };
 
@@ -269,7 +260,7 @@ export function bootGoldhand() {
   };
 
   try {
-    if (localStorage.getItem('goldhand_muted') === 'true') {
+    if (gameStorage()?.getItem('goldhand_muted') === 'true') {
       audio.setMuted(true);
       els.muteBtn?.classList.add('is-muted');
       els.muteBtn?.setAttribute('aria-pressed', 'true');
@@ -995,7 +986,7 @@ export function bootGoldhand() {
     audio.setMuted(!audio.muted);
     els.muteBtn.classList.toggle('is-muted', audio.muted);
     els.muteBtn.setAttribute('aria-pressed', String(audio.muted));
-    try { localStorage.setItem('goldhand_muted', String(audio.muted)); } catch { /* ignore */ }
+    try { gameStorage()?.setItem('goldhand_muted', String(audio.muted)); } catch { /* ignore */ }
   });
 
   els.jiLeft.addEventListener('click', () => {

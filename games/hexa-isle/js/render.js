@@ -4,6 +4,8 @@
  * Orbital Titanium 视觉体系：深钛黑海面 + 3D 岩层黄铜浮岛 + 5 大高辨识微缩生态。
  */
 
+import { hashCoords as hashFloat } from '../../../shared/rng.js';
+
 export const HEX_RADIUS = 56;
 export const ISO_Y_SCALE = 0.88;
 export const SLAB_DEPTH = 13;
@@ -157,13 +159,6 @@ function traceHexPath(ctx, verts) {
     ctx.lineTo(verts[i].x, verts[i].y);
   }
   ctx.closePath();
-}
-
-function hashFloat(a, b, c = 0) {
-  let n = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(c | 0, 1442695041)) | 0;
-  n = (n ^ (n >>> 13)) | 0;
-  n = Math.imul(n, 1274126177) >>> 0;
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
 }
 
 function easeOutBack(t) {

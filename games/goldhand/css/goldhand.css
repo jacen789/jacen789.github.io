@@ -12,9 +12,7 @@
   --brass: #e2a84b;
   --brass-bright: #f7d488;
   --cyan: #38bdf8;
-  --red: #e5484d;
   --jade: #22c55e;
-  --card-bg: #f8f4ea;
   --card-ink: #18202c;
   --font-sans: 'Plus Jakarta Sans', 'PingFang SC', 'Microsoft YaHei', -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
@@ -22,7 +20,6 @@
 }
 
 *, *::before, *::after {
-  box-sizing: border-box;
   margin: 0;
   padding: 0;
   -webkit-tap-highlight-color: transparent;
@@ -985,7 +982,6 @@ button, a {
   padding: 20px;
   background: rgba(4, 10, 9, 0.78);
   backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   overflow-y: auto;
 }
 
@@ -1423,7 +1419,7 @@ button, a {
   white-space: nowrap;
 }
 
-/* Native Hand Guide Dialog */
+/* Native Hand Guide Dialog (animations provided by shared/fx.css) */
 .gh-guide-dialog {
   margin: auto;
   width: min(560px, calc(100vw - 24px));
@@ -1434,18 +1430,6 @@ button, a {
   border: 1px solid var(--border);
   background: var(--panel-solid);
   color: var(--text);
-  opacity: 0;
-  transition: opacity 0.2s ease, display 0.2s allow-discrete, overlay 0.2s allow-discrete;
-}
-
-.gh-guide-dialog[open] {
-  opacity: 1;
-}
-
-@starting-style {
-  .gh-guide-dialog[open] {
-    opacity: 0;
-  }
 }
 
 .gh-guide-dialog::backdrop {

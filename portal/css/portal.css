@@ -12,7 +12,6 @@
   background: var(--bg);
 }
 
-* { box-sizing: border-box; }
 body, h1, h2, h3, p { margin: 0; }
 [hidden], .symbols { display: none !important; }
 

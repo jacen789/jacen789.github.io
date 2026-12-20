@@ -34,17 +34,18 @@ export function registerServiceWorker(path = './sw.js', scope = './') {
 }
 
 export function downloadBlob(blob, filename, revokeMs = 1500) {
-  if (typeof document === 'undefined' || typeof URL === 'undefined') return false;
+  if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return false;
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
   anchor.download = filename;
   anchor.rel = 'noopener';
-  anchor.style.display = 'none';
-  document.body.appendChild(anchor);
-  anchor.click();
-  anchor.remove();
-  setTimeout(() => URL.revokeObjectURL(url), revokeMs);
+  if (anchor.style) anchor.style.display = 'none';
+  document.body?.appendChild?.(anchor);
+  anchor.click?.();
+  anchor.remove?.();
+  const timer = setTimeout(() => URL.revokeObjectURL?.(url), revokeMs);
+  timer?.unref?.();
   return true;
 }
 
@@ -95,23 +96,36 @@ export function formatBytes(bytes, decimals = 1) {
   return `${value.toFixed(decimals)} ${units[idx]}`;
 }
 
-export function createToast(target, defaultDurationMs = 2400) {
+export function createToast(target, defaultDurationMs = 2400, activeClass = 'show') {
   let timer = 0;
   const resolveEl = () => (typeof target === 'string' && typeof document !== 'undefined'
     ? document.querySelector(target)
     : target);
   return function showToast(message, durationMs = defaultDurationMs, tone = '') {
-    const el = resolveEl();
-    if (!el) return;
-    el.textContent = String(message ?? '');
-    if (tone) el.dataset.tone = tone;
-    else delete el.dataset.tone;
-    el.classList.add('show');
+    const node = resolveEl();
+    if (!node) return;
+    node.textContent = String(message ?? '');
+    if (tone) node.dataset.tone = tone;
+    else delete node.dataset.tone;
+    if (activeClass === 'hidden') node.hidden = false;
+    else node.classList.add(activeClass);
     clearTimeout(timer);
     timer = setTimeout(() => {
-      el.classList.remove('show');
+      if (activeClass === 'hidden') node.hidden = true;
+      else node.classList.remove(activeClass);
     }, durationMs);
   };
+}
+
+export function isImeEvent(event) {
+  return Boolean(event && (event.isComposing || event.keyCode === 229));
+}
+
+export function isOutsideDialog(dialog, event) {
+  if (!dialog || !event || event.target !== dialog) return false;
+  const r = dialog.getBoundingClientRect();
+  return event.clientY < r.top || event.clientY > r.top + r.height
+    || event.clientX < r.left || event.clientX > r.left + r.width;
 }
 
 export function resizeCanvasDpr(canvas, width, height, maxDpr = 2) {
@@ -203,11 +217,7 @@ export function bindDialogFallback(dialog, triggerBtn = null, signal = undefined
   }
   if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
     dialog.addEventListener('click', (event) => {
-      if (event.target !== dialog) return;
-      const r = dialog.getBoundingClientRect();
-      const inside = r.top <= event.clientY && event.clientY <= r.bottom
-        && r.left <= event.clientX && event.clientX <= r.right;
-      if (!inside) dialog.close();
+      if (isOutsideDialog(dialog, event)) dialog.close();
     }, opts);
   }
 }

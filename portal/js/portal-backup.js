@@ -1,10 +1,16 @@
-import { exportRecords, restoreRecords, syncProgress } from './portal-records.js?v=33';
+import { exportRecords, restoreRecords, syncProgress } from './portal-records.js?v=34';
 import { downloadBlob } from '../../shared/app-kit.js';
+import { gameStorage } from '../../shared/game-storage.js';
 
 export function bindBackup() {
   const dialog = document.querySelector('#game-backup');
   const status = dialog.querySelector('[role=status]');
   const picker = dialog.querySelector('input');
+  const getStorage = () => {
+    const s = gameStorage({ silent: true });
+    if (!s) throw new DOMException('Storage blocked', 'SecurityError');
+    return s;
+  };
   function showError(error) {
     status.textContent = error instanceof SyntaxError ? '文件格式有误，请选择有效的 JSON 备份。'
       : error instanceof DOMException ? '无法读写，请检查文件和浏览器存储权限。' : error.message;
@@ -28,7 +34,7 @@ export function bindBackup() {
   dialog.querySelector('#backup-save').addEventListener('click', () => {
     try {
       downloadBlob(
-        new Blob([exportRecords(localStorage)], { type: 'application/json' }),
+        new Blob([exportRecords(getStorage())], { type: 'application/json' }),
         'game-records-' + new Date().toISOString().slice(0, 10) + '.json',
         30000
       );
@@ -43,7 +49,7 @@ export function bindBackup() {
     try {
       const text = await file.text();
       if (!dialog.open) return;
-      showRestored(restoreRecords(text, localStorage));
+      showRestored(restoreRecords(text, getStorage()));
     } catch (error) { showError(error); }
   });
 }

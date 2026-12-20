@@ -1,4 +1,5 @@
 import { STORAGE_KEYS } from '../../shared/arena-storage.js';
+import { readJson } from '../../shared/game-storage.js';
 
 const STAR_CORE_ARENA_KEY = STORAGE_KEYS.career;
 const STAR_CORE_ARENA_BEST_KILLS_KEY = STORAGE_KEYS.bestKills;
@@ -23,10 +24,7 @@ const QR_STUDIO_KEY = 'qr_studio_v1';
 
 const num = (v) => Number(v) || 0;
 const fmt = (v) => num(v).toLocaleString();
-const read = (key) => {
-  try { return JSON.parse(localStorage.getItem(key)); }
-  catch { return null; }
-};
+const read = (key) => readJson(key, null, { silent: true });
 
 // Declarative portal progress table: [statId, storageKey, formatText, ctaId?, ctaLabel?]
 const PROGRESS_SPECS = [

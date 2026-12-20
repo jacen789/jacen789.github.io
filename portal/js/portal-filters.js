@@ -1,35 +1,23 @@
 import { CATALOG, categoryCounts } from './portal-categories.js?v=4';
+import { el } from '../../shared/app-kit.js';
 import { runViewTransition } from '../../shared/view-transition.js';
-
-function element(tag, className, text) {
-  const node = document.createElement(tag);
-  node.className = className;
-  if (text) node.textContent = text;
-  return node;
-}
 
 function addReservations(group, type, missing) {
   if (!missing.length) return;
-  const panel = element('div', 'reservations');
-  panel.id = type + '-reservations';
-  panel.hidden = true;
-  panel.append(element('p', '', '以下类型尚无作品，示例仅供选题参考。'));
-  const slots = element('ul', 'reserve-grid');
-  for (const [label, example] of missing) {
-    const slot = element('li', 'reserve-slot');
-    slot.append(element('strong', '', label), element('span', '', example));
-    slots.append(slot);
-  }
-  panel.append(slots);
-  const toggle = element('button', 'reserve-toggle', '待开发');
-  toggle.type = 'button';
-  toggle.append(element('span', '', String(missing.length)));
-  toggle.setAttribute('aria-controls', panel.id);
-  toggle.setAttribute('aria-expanded', 'false');
-  function setOpen(open) {
+  const slots = el('ul', { class: 'reserve-grid' },
+    missing.map(([label, example]) => el('li', { class: 'reserve-slot' }, el('strong', { text: label }), el('span', { text: example }))));
+  const panel = el('div', { class: 'reservations', id: type + '-reservations', hidden: true },
+    el('p', { text: '以下类型尚无作品，示例仅供选题参考。' }), slots);
+  const toggle = el('button', {
+    class: 'reserve-toggle',
+    type: 'button',
+    'aria-controls': panel.id,
+    'aria-expanded': 'false',
+  }, '待开发', el('span', { text: String(missing.length) }));
+  const setOpen = (open) => {
     panel.hidden = !open;
     toggle.setAttribute('aria-expanded', String(open));
-  }
+  };
   toggle.addEventListener('click', () => setOpen(panel.hidden));
   const header = group.querySelector('.group-head');
   header.append(toggle);
@@ -41,18 +29,20 @@ function setupGroup(group, favorites) {
   const type = group.dataset.type;
   const { categories, works } = CATALOG[type];
   const cards = [...group.querySelectorAll('.card')];
-  const counts = categoryCounts(type, cards.map(card => card.id));
-  const filters = element('div', 'category-filters');
-  filters.setAttribute('role', 'group');
-  filters.setAttribute('aria-label', type === 'games' ? '按玩法筛选游戏' : '按用途筛选工具');
+  const counts = categoryCounts(type, cards.map((card) => card.id));
+  const filters = el('div', {
+    class: 'category-filters',
+    role: 'group',
+    'aria-label': type === 'games' ? '按玩法筛选游戏' : '按用途筛选工具',
+  });
 
-  function addFilter(key, name, count) {
-    const link = element('a', 'category-filter', name);
-    link.href = '#' + type + (key ? '/' + key : '');
-    link.dataset.category = key;
-    link.append(element('span', '', String(count)));
-    filters.append(link);
-  }
+  const addFilter = (key, name, count) => {
+    filters.append(el('a', {
+      class: 'category-filter',
+      href: '#' + type + (key ? '/' + key : ''),
+      dataset: { category: key },
+    }, name, el('span', { text: String(count) })));
+  };
 
   addFilter('', '全部', cards.length);
   const missing = [];
@@ -63,14 +53,13 @@ function setupGroup(group, favorites) {
 
   for (const card of cards) {
     if (card.id) card.style.viewTransitionName = 'card-' + card.id;
-    const tags = element('div', 'work-tags');
-    for (const key of works[card.id] || []) {
-      const label = categories[key][0];
-      const tag = element('a', 'work-tag', label);
-      tag.href = '#' + type + '/' + key;
-      tag.setAttribute('aria-label', '筛选' + label);
-      tags.append(tag);
-    }
+    const tags = el('div', { class: 'work-tags' },
+      (works[card.id] || []).map((key) => el('a', {
+        class: 'work-tag',
+        href: '#' + type + '/' + key,
+        'aria-label': '筛选' + categories[key][0],
+        text: categories[key][0],
+      })));
     card.querySelector('.card-head').append(tags);
   }
   group.querySelector('.works').before(filters);

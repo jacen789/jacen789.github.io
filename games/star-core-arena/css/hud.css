@@ -762,20 +762,6 @@
   touch-action: manipulation;
   white-space: nowrap;
 }
-
-.pause-mini-btn {
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  border-radius: 8px;
-  padding: 7px 11px;
-  font-size: 0.76rem;
-  font-weight: 700;
-  color: var(--text);
-  background: rgba(255, 255, 255, 0.08);
-  cursor: pointer;
-  touch-action: manipulation;
-  white-space: nowrap;
-}
-
 .summary-grid {
   display: grid;
   grid-template-columns: repeat(2, 1fr);
@@ -1995,5 +1981,4 @@ html.mobile-landscape .top-actions {
     opacity: 0.16;
   }
 }
-
 

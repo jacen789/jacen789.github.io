@@ -6,12 +6,10 @@
 :root {
   color-scheme: dark;
 
-  --bg-void: #070a10;
   --bg-canvas: #0b0f17;
   --bg-panel: rgba(15, 22, 36, 0.9);
   --bg-panel-solid: #101827;
   --bg-card: rgba(20, 30, 48, 0.86);
-  --bg-card-hover: rgba(28, 41, 66, 0.94);
 
   --border-subtle: rgba(148, 163, 184, 0.17);
   --border-strong: rgba(203, 213, 225, 0.3);
@@ -26,9 +24,6 @@
   --accent-gold-bright: #f8d483;
   --accent-ice: #38bdf8;
   --accent-teal: #2dd4bf;
-  --accent-forest: #10b981;
-  --accent-town: #f97316;
-  --accent-coral: #f43f5e;
 
   --shadow-panel: 0 12px 34px rgba(0, 0, 0, 0.46);
   --shadow-modal: 0 26px 68px rgba(0, 0, 0, 0.72);
@@ -47,12 +42,6 @@
   :root {
     --target-size: 44px;
   }
-}
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
 }
 
 html,
@@ -923,10 +912,7 @@ a:focus-visible {
   transform: scale(0.97);
 }
 
-/* ==========================================================================
-   原生顶层 Modal Dialog（支持 closedby="any" + @starting-style 入场/退场动画）
-   ========================================================================== */
-
+/* 原生顶层 Modal Dialog（入场/退场过渡与减动效由 shared/fx.css 统一提供） */
 dialog.hi-dialog {
   inline-size: min(620px, calc(100vw - 24px));
   max-block-size: min(88dvh, 720px);
@@ -938,60 +924,11 @@ dialog.hi-dialog {
   color: var(--text-primary);
   box-shadow: var(--shadow-modal);
   overflow: hidden;
-
-  opacity: 0;
-  transition-property: opacity, transform, display, overlay;
-  transition-duration: 0.24s;
-  transition-timing-function: ease-out;
-  transition-behavior: allow-discrete;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  dialog.hi-dialog {
-    transform: translateY(8px) scale(0.96);
-  }
 }
 
 dialog.hi-dialog::backdrop {
-  background-color: rgba(5, 8, 14, 0);
-  backdrop-filter: blur(0px);
-  transition-property: background-color, backdrop-filter, display, overlay;
-  transition-duration: 0.24s;
-  transition-timing-function: ease-out;
-  transition-behavior: allow-discrete;
-}
-
-:is(dialog.hi-dialog[open]):where(:not([data-closing])) {
-  opacity: 1;
-
-  @starting-style {
-    opacity: 0;
-  }
-
-  @media (prefers-reduced-motion: no-preference) {
-    transform: translateY(0) scale(1);
-
-    @starting-style {
-      transform: translateY(8px) scale(0.96);
-    }
-  }
-
-  &::backdrop {
-    background-color: rgba(5, 8, 14, 0.72);
-    backdrop-filter: blur(5px);
-
-    @starting-style {
-      background-color: rgba(5, 8, 14, 0);
-      backdrop-filter: blur(0px);
-    }
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  dialog.hi-dialog,
-  dialog.hi-dialog::backdrop {
-    transition-duration: 0.1s;
-  }
+  background-color: rgba(5, 8, 14, 0.72);
+  backdrop-filter: blur(5px);
 }
 
 .hi-dialog-inner {

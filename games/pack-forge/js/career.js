@@ -1,3 +1,5 @@
+import { gameStorage } from '../../../shared/game-storage.js';
+
 export const STORAGE_KEY = 'pack_forge_v1';
 
 export function createDefaultCareer() {
@@ -11,17 +13,7 @@ export function createDefaultCareer() {
   };
 }
 
-function resolveStorage(storage) {
-  if (storage) return storage;
-  if (typeof window !== 'undefined') {
-    try {
-      return window.localStorage;
-    } catch {
-      return null;
-    }
-  }
-  return null;
-}
+const resolveStorage = (storage) => storage || gameStorage();
 
 export function loadCareer(storage = null) {
   const store = resolveStorage(storage);

@@ -24,7 +24,6 @@
   --brass: #e2a84b;
   --brass-bright: #f2be6b;
   --brass-soft: rgba(226, 168, 75, 0.16);
-  --brass-ink: #161108;
   --ice: #38bdf8;
   --ice-soft: rgba(56, 189, 248, 0.16);
   --teal: #2dd4bf;
@@ -47,27 +46,7 @@
 @supports not (scrollbar-color: auto) {
   * {
     scrollbar-width: auto;
-  }
-
-  *::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-  }
-
-  *::-webkit-scrollbar-thumb {
-    background: var(--scrollbar-thumb);
-    border-radius: 999px;
-    border: 2px solid var(--scrollbar-track);
-  }
-
-  *::-webkit-scrollbar-track {
-    background: var(--scrollbar-track);
-  }
-}
-
-*, *::before, *::after {
-  box-sizing: border-box;
-}
+  }}
 
 /* Preserve hidden="until-found" find-in-page behavior while keeping plain [hidden] display:none */
 [hidden]:not([hidden="until-found"]) {
@@ -327,11 +306,6 @@ kbd {
   animation-range: 0 var(--fade-size), calc(100% - var(--fade-size)) 100%;
   transition: --fade-start 0.2s, --fade-end 0.2s;
 }
-
-.forge-tablist::-webkit-scrollbar {
-  display: none;
-}
-
 .forge-tablist.more-start {
   --fade-start: var(--fade-size);
 }

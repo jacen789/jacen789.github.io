@@ -1,8 +1,7 @@
 import { ARENA_CHAMFER, ARENA_H, ARENA_PAD_X, ARENA_PAD_Y, ARENA_W } from './data.js';
+import { clamp } from '../../../shared/app-kit.js';
 
-export function clamp(v, lo, hi) {
-  return v < lo ? lo : v > hi ? hi : v;
-}
+export { clamp };
 
 export function hypot(dx, dy) {
   return Math.hypot(dx, dy);

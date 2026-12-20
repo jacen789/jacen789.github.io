@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { Synth, pentatonicFreq } from '../shared/synth.js';
-import { hashSeed, createMulberry32, createRngToolkit, formatUtcDateKey, formatLocalDateKey } from '../shared/rng.js';
+import { hashSeed, hashCoords, createMulberry32, createRngToolkit, formatUtcDateKey, formatLocalDateKey } from '../shared/rng.js';
 import { JuiceBox, damp } from '../shared/juice.js';
 import { runViewTransition } from '../shared/view-transition.js';
 import { celebrate } from '../shared/celebrate.js';
@@ -11,7 +11,7 @@ import { closeDialogSmooth } from '../shared/dialog.js';
 import {
   clamp, lerp, prefersReducedMotion, watchReducedMotion, registerServiceWorker,
   downloadBlob, downloadText, copyText, formatBytes, createToast, resizeCanvasDpr,
-  el, bindTablist, bindDialogFallback, bindDialogFallbacks,
+  el, bindTablist, bindDialogFallback, bindDialogFallbacks, isImeEvent, isOutsideDialog,
 } from '../shared/app-kit.js';
 import { createCanvasGame, bindMuteToggle, bindTouchPads } from '../shared/game-shell.js';
 
@@ -128,6 +128,27 @@ test('shared/app-kit primitives work deterministically and safely in Node', asyn
   stopMotion();
   bindDialogFallback(null);
   bindDialogFallbacks(null);
+
+  assert.equal(isImeEvent({ isComposing: true }), true);
+  assert.equal(isImeEvent({ keyCode: 229 }), true);
+  assert.equal(isImeEvent({ key: 'Enter', isComposing: false, keyCode: 13 }), false);
+
+  const fakeDialog = { getBoundingClientRect: () => ({ top: 10, left: 10, width: 100, height: 100 }) };
+  assert.equal(isOutsideDialog(fakeDialog, { target: fakeDialog, clientX: 5, clientY: 50 }), true);
+  assert.equal(isOutsideDialog(fakeDialog, { target: fakeDialog, clientX: 50, clientY: 50 }), false);
+  assert.equal(isOutsideDialog(fakeDialog, { target: {}, clientX: 5, clientY: 50 }), false);
+
+  const h1 = hashCoords(12, -7, 3);
+  assert.equal(h1, hashCoords(12, -7, 3));
+  assert.ok(h1 >= 0 && h1 < 1);
+  assert.equal(new Synth().ready('test', 50), false);
+
+  const hiddenTarget = { hidden: true, textContent: '', dataset: {} };
+  const showHiddenToast = createToast(hiddenTarget, 10, 'hidden');
+  showHiddenToast('saved', 50, 'ok');
+  assert.equal(hiddenTarget.hidden, false);
+  assert.equal(hiddenTarget.textContent, 'saved');
+  assert.equal(hiddenTarget.dataset.tone, 'ok');
 
   const shell = createCanvasGame({ canvas: fakeCanvas, onFrame: () => {}, registerSw: false });
   shell.syncAwake();

@@ -26,7 +26,6 @@
   --muted: #94a3b8;
   --brass: #e2a84b;
   --brass-bright: #f4c678;
-  --brass-deep: #b87d24;
   --brass-soft: rgba(226, 168, 75, 0.16);
   --brass-ink: #161108;
   --ice: #38bdf8;
@@ -34,9 +33,6 @@
   --teal: #2dd4bf;
   --teal-soft: rgba(45, 212, 191, 0.16);
   --rose: #f43f5e;
-  --rose-soft: rgba(244, 63, 94, 0.16);
-  --radius-sm: 8px;
-  --radius-md: 12px;
   --radius-lg: 16px;
   --font-sans: system-ui, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", monospace;
@@ -46,23 +42,7 @@
   scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
 }
 
-@supports not (scrollbar-color: auto) {
-  ::-webkit-scrollbar {
-    width: 10px;
-    height: 10px;
-  }
-  ::-webkit-scrollbar-thumb {
-    background: var(--scrollbar-thumb);
-    border-radius: 999px;
-  }
-  ::-webkit-scrollbar-track {
-    background: var(--scrollbar-track);
-  }
-}
-
-*, *::before, *::after {
-  box-sizing: border-box;
-}
+@supports not (scrollbar-color: auto) {}
 
 [hidden] {
   display: none !important;
@@ -151,9 +131,6 @@ kbd {
 
 .text-brass { color: var(--brass-bright); }
 .text-teal { color: var(--teal); }
-.text-ice { color: var(--ice); }
-.text-rose { color: var(--rose); }
-
 /* ==================== App Shell & Topbar ==================== */
 .app-shell {
   min-height: 100vh;
@@ -309,11 +286,6 @@ kbd {
   animation-range: 0 var(--fade-size), calc(100% - var(--fade-size)) 100%;
   transition: --fade-start 0.2s, --fade-end 0.2s;
 }
-
-.tabs-bar::-webkit-scrollbar {
-  display: none;
-}
-
 .tabs-bar.more-start {
   --fade-start: var(--fade-size);
 }
@@ -1489,8 +1461,6 @@ kbd {
 .fill-ice { background: var(--ice); }
 .fill-teal { background: var(--teal); }
 .fill-rose { background: var(--rose); }
-.fill-brass { background: var(--brass); }
-
 /* ==================== Responsive Sticky-Header Data Table ==================== */
 .table-wrapper {
   overflow: auto;

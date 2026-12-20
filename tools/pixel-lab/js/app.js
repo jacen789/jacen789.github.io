@@ -16,7 +16,8 @@ import {
   renderProcessedCanvas,
 } from './processor.js';
 import { createZip, buildBatchZipFilename } from './zip.js';
-import { registerServiceWorker } from '../../../shared/app-kit.js';
+import { registerServiceWorker, downloadBlob as triggerBlobDownload } from '../../../shared/app-kit.js';
+import { gameStorage } from '../../../shared/game-storage.js';
 
 export const PREFS_STORAGE_KEY = 'pixel_lab_prefs_v1';
 
@@ -36,7 +37,7 @@ export const DEFAULT_PREFS = Object.freeze({
   showHistogram: true,
 });
 
-export function loadPrefs(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+export function loadPrefs(storage = gameStorage({ silent: true })) {
   const merged = { ...DEFAULT_PREFS };
   if (!storage) return merged;
   try {
@@ -86,7 +87,7 @@ export function loadPrefs(storage = typeof localStorage !== 'undefined' ? localS
   return merged;
 }
 
-export function savePrefs(prefs, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+export function savePrefs(prefs, storage = gameStorage({ silent: true })) {
   if (!storage) return;
   try {
     storage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
@@ -479,18 +480,6 @@ function createThumbnailUrl(img, maxDim = 112) {
   const ctx = c.getContext('2d');
   ctx.drawImage(img, 0, 0, c.width, c.height);
   return c.toDataURL('image/jpeg', 0.76);
-}
-
-function triggerBlobDownload(blob, filename) {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  a.rel = 'noopener';
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 4000);
 }
 
 function initPixelLabStudio() {

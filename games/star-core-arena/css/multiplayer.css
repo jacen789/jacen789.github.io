@@ -36,49 +36,11 @@
   align-items: center;
   margin-bottom: 8px;
 }
-
-.duel-steps {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-  margin-bottom: 12px;
-}
-
-.duel-steps span {
-  font-size: 10px;
-  font-weight: 600;
-  text-align: center;
-  padding: 5px 6px;
-  border-radius: 7px;
-  border: 1px solid #88e7f51a;
-  background: #88e7f506;
-  color: #6f91a4;
-  transition: background 0.15s, border-color 0.15s, color 0.15s;
-}
-
-.duel-steps span.active {
-  background: #38bdf81c;
-  border-color: #38bdf866;
-  color: #bae6fd;
-}
-
-.duel-steps span.done {
-  background: #10b9811a;
-  border-color: #10b98155;
-  color: #6ee7b7;
-}
-
 .duel-card h2 {
   font-size: 29px;
   margin: 0 0 8px;
   color: #d7f7ff;
 }
-
-.duel-intro {
-  color: #92b7c8;
-  font-size: 12px;
-}
-
 #duel-status {
   padding: 12px 14px;
   margin: 16px 0;
@@ -148,20 +110,6 @@
 .duel-card button {
   white-space: nowrap;
 }
-
-.duel-room-line {
-  color: #718fa4;
-  font-size: 11px;
-  margin: 10px 0;
-  overflow-wrap: anywhere;
-  user-select: text;
-}
-
-.duel-room-line strong {
-  color: #b8d8e5;
-  font-family: monospace;
-}
-
 .duel-players {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -182,32 +130,14 @@
     color: #ffb46b;
     border-color: #ffb46b26;
   }
-
-  .duel-card .duel-swap-btn {
-  min-height: 32px;
-  padding: 5px 11px;
-  font-size: 11px;
-  border-radius: 8px;
-  flex: 0 0 auto;
-}
-
 .duel-rules {
   color: #8ea7b8;
   font-size: 11px;
   line-height: 1.8;
   margin: 15px 0 8px;
 }
-
-.duel-network {
-  color: #688798;
-  font-size: 10px;
-  line-height: 1.6;
-}
-
 .app-shell[data-duel="true"] #btn-speed,
-.app-shell[data-duel="true"] #btn-info,
-.app-shell[data-duel="true"] #btn-restart,
-.app-shell[data-duel="true"] #btn-pause-rules {
+.app-shell[data-duel="true"] #btn-restart {
     display: none;
   }
 }
@@ -226,9 +156,6 @@
       border: 0;
     }
     .duel-heading { margin-bottom: 2px; }
-    .duel-steps,
-    .duel-intro,
-    .duel-network,
     .duel-rules { display: none; }
     .duel-card h2 { font-size: 15px; margin-bottom: 2px; }
     #duel-status { margin: 4px 0; padding: 4px 8px; font-size: 10.5px; line-height: 1.35; }
@@ -330,40 +257,11 @@
 
 .duel-invite-info label {
   margin-top: 10px;
-}
-
-.duel-qr-wrap {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-}
-
-.duel-qr-wrap span {
-  font-size: 10px;
-  color: #82a7ba;
-}
-
-.duel-qr-box {
-  padding: 6px;
-  border-radius: 10px;
-  background: #f0f9ff;
-  box-shadow: 0 6px 20px #0005;
-  line-height: 0;
-}
-
-  .duel-qr-box svg {
-    display: block;
-    width: 116px;
-    height: 116px;
-  }
-}
+}}
 
 @layer responsive {
   @media (max-width: 520px) {
-    .duel-invite-grid { grid-template-columns: 1fr; }
-    .duel-qr-wrap { justify-self: center; }
-  }
+    .duel-invite-grid { grid-template-columns: 1fr; }  }
 }
 
 @layer overlays {
@@ -651,11 +549,8 @@
     visibility: hidden;
   }
 
-.duel-card[data-view="result"] .duel-intro,
-.duel-card[data-view="result"] .duel-steps,
 .duel-card[data-view="result"] .duel-profile,
-.duel-card[data-view="result"] .duel-rules,
-.duel-card[data-view="result"] .duel-network {
+.duel-card[data-view="result"] .duel-rules {
   display: none;
 }
 
@@ -723,42 +618,6 @@
   color: #9ecbd8;
   font-variant-numeric: tabular-nums;
 }
-
-.duel-history {
-  display: flex;
-  gap: 6px;
-  flex-wrap: wrap;
-  align-items: center;
-}
-
-.duel-history-pill {
-  font-size: 11px;
-  padding: 4px 8px;
-  border-radius: 8px;
-  border: 1px solid #88e7f520;
-  background: #071322;
-  color: #a7c7d8;
-  font-variant-numeric: tabular-nums;
-}
-
-.duel-history-pill.win {
-  border-color: #10b98155;
-  color: #6ee7b7;
-}
-
-.duel-history-pill.loss {
-  border-color: #f43f5e44;
-  color: #fda4af;
-}
-
-.duel-emote-bar {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
 .duel-emotes {
   display: flex;
   gap: 6px;
@@ -782,17 +641,6 @@
   background: #38bdf822;
   transform: translateY(-1px);
 }
-
-.duel-emote-feed {
-  font-size: 12px;
-  font-weight: 600;
-  padding: 4px 10px;
-  border-radius: 999px;
-  background: #fde04718;
-  border: 1px solid #fde04744;
-  color: #fef08a;
-}
-
 .duel-scoreboard {
   display: grid;
   grid-template-columns: 1fr auto 1fr;

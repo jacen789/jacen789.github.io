@@ -114,7 +114,7 @@ test('camera-pwa index.html, gl-preview.js, and sw.js wire new grading controls,
 
   const sw = fs.readFileSync(path.join(APP_ROOT, 'sw.js'), 'utf8');
   assert.ok(sw.includes("const CACHE_PREFIX = 'camera-pwa-'"));
-  assert.ok(sw.includes('CACHE_PREFIX}v21'));
+  assert.match(sw, /CACHE_PREFIX\}v\d+/);
   assert.equal(/\bcaches\.match\s*\(/.test(sw), false);
 
   const appSrc = fs.readFileSync(path.join(APP_ROOT, 'js', 'app.js'), 'utf8');

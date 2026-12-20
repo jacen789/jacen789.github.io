@@ -3,10 +3,7 @@
   --sc-bg: #0b0f17;
   --sc-bg-deep: #070a10;
   --sc-surface: #121a28;
-  --sc-surface-2: #182334;
-  --sc-surface-elev: #1f2d42;
   --sc-border: rgba(148, 163, 184, 0.22);
-  --sc-border-strong: rgba(226, 168, 75, 0.5);
   --sc-text: #f1f5f9;
   --sc-text-muted: #94a3b8;
   --sc-brass: #e2a84b;
@@ -19,15 +16,8 @@
   --sc-coral: #fb7185;
   --sc-amber: #fb923c;
   --sc-radius: 12px;
-  --sc-radius-sm: 8px;
   --sc-font-sans: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
   --sc-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
-}
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
 }
 
 html,
@@ -2223,5 +2213,4 @@ dialog.sc-dialog::backdrop {
     display: none;
   }
 }
-
 

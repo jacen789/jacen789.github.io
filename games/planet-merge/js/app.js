@@ -15,6 +15,7 @@ import {
 import { PlanetRenderer, renderPlanetPreview } from './render.js';
 import { PlanetAudio } from './audio.js';
 import { registerServiceWorker, watchReducedMotion } from '../../../shared/app-kit.js';
+import { readJson, writeJson } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'planet_merge_v1';
 
@@ -27,39 +28,26 @@ const DEFAULT_RECORDS = {
 };
 
 export function loadRecords() {
-  try {
-    if (typeof localStorage === 'undefined') return { ...DEFAULT_RECORDS, daily: {} };
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return { ...DEFAULT_RECORDS, daily: {} };
-    const parsed = JSON.parse(raw);
-    return {
-      bestScore: Number(parsed.bestScore) || 0,
-      bestTier: Number(parsed.bestTier) || 0,
-      bestChain: Number(parsed.bestChain) || 0,
-      muted: Boolean(parsed.muted),
-      daily: parsed.daily && typeof parsed.daily === 'object' ? { ...parsed.daily } : {},
-    };
-  } catch {
-    return { ...DEFAULT_RECORDS, daily: {} };
-  }
+  const parsed = readJson(STORAGE_KEY, null);
+  if (!parsed || typeof parsed !== 'object') return { ...DEFAULT_RECORDS, daily: {} };
+  return {
+    bestScore: Number(parsed.bestScore) || 0,
+    bestTier: Number(parsed.bestTier) || 0,
+    bestChain: Number(parsed.bestChain) || 0,
+    muted: Boolean(parsed.muted),
+    daily: parsed.daily && typeof parsed.daily === 'object' ? { ...parsed.daily } : {},
+  };
 }
 
 export function saveRecords(records) {
-  try {
-    if (typeof localStorage === 'undefined') return;
-    // Keep only recent 14 daily keys so localStorage stays compact
-    const dailyEntries = Object.entries(records.daily || {}).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 14);
-    const payload = {
-      bestScore: Number(records.bestScore) || 0,
-      bestTier: Number(records.bestTier) || 0,
-      bestChain: Number(records.bestChain) || 0,
-      muted: Boolean(records.muted),
-      daily: Object.fromEntries(dailyEntries),
-    };
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
-  } catch {
-    /* ignore storage quota / private mode errors */
-  }
+  const dailyEntries = Object.entries(records.daily || {}).sort((a, b) => b[0].localeCompare(a[0])).slice(0, 14);
+  writeJson(STORAGE_KEY, {
+    bestScore: Number(records.bestScore) || 0,
+    bestTier: Number(records.bestTier) || 0,
+    bestChain: Number(records.bestChain) || 0,
+    muted: Boolean(records.muted),
+    daily: Object.fromEntries(dailyEntries),
+  });
 }
 
 export function commitRunRecords(records, game) {

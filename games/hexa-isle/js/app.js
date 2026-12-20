@@ -25,6 +25,7 @@ import {
 } from './render.js';
 import { HexaIsleAudio } from './audio.js';
 import { registerServiceWorker } from '../../../shared/app-kit.js';
+import { bindSmoothDialogExit, closeDialogSmooth as closeDialogSafely, setupLightDismissFallback } from '../../../shared/dialog.js';
 
 export const STORAGE_KEY = 'hexa_isle_v1';
 
@@ -97,10 +98,6 @@ export function recordRunResult(career, stats) {
   return { career: next, isNewBest };
 }
 
-// ============================================================================
-// 纯 DOM 构建辅助函数（严格零 innerHTML）
-// ============================================================================
-
 function el(tag, className = '', text = null) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -125,76 +122,9 @@ function summarizeTileBiomes(edges) {
     .join(' · ');
 }
 
-// ============================================================================
-// 原生 Dialog 降级兼容（closedby="any" + Top-Layer 退场过渡探测）
-// ============================================================================
-
-let supportsDisplayTransition;
-
-function canTransitionDisplay() {
-  if (supportsDisplayTransition !== undefined) return supportsDisplayTransition;
-  if (typeof window === 'undefined' || typeof document === 'undefined') return false;
-  if (!window.CSS?.supports?.('transition-behavior', 'allow-discrete') || !document.body) {
-    return false;
-  }
-  const probe = document.createElement('div');
-  probe.style.cssText = 'transition: display 1s allow-discrete !important; display: block;';
-  document.body.appendChild(probe);
-  window.getComputedStyle(probe).display;
-  probe.style.display = 'none';
-  supportsDisplayTransition = window.getComputedStyle(probe).display === 'block';
-  probe.remove();
-  return supportsDisplayTransition;
-}
-
-function supportsTopLayerExit() {
-  return Boolean(typeof window !== 'undefined' && window.CSS?.supports?.('overlay', 'auto') && canTransitionDisplay());
-}
-
-async function closeDialogSafely(dialog) {
-  if (!dialog || !dialog.open) return;
-  if (!supportsTopLayerExit()) {
-    dialog.setAttribute('data-closing', '');
-    const animations = typeof dialog.getAnimations === 'function'
-      ? dialog.getAnimations({ subtree: true })
-      : [];
-    if (animations.length > 0) {
-      await Promise.race([
-        Promise.allSettled(animations.map((a) => a.finished)),
-        new Promise((resolve) => setTimeout(resolve, 400)),
-      ]);
-    }
-    if (!dialog.hasAttribute('data-closing')) return;
-    dialog.removeAttribute('data-closing');
-  }
-  if (dialog.open) dialog.close();
-}
-
 function attachDialogFallbacks(dialog) {
-  if (!dialog || typeof HTMLDialogElement === 'undefined') return;
-
-  // Fallback for browsers without closedby="any" support (e.g. Safari)
-  if (!('closedBy' in HTMLDialogElement.prototype)) {
-    dialog.addEventListener('click', (event) => {
-      if (event.target !== dialog) return;
-      const rect = dialog.getBoundingClientRect();
-      const isDialogContent = (
-        rect.top <= event.clientY
-        && event.clientY <= rect.top + rect.height
-        && rect.left <= event.clientX
-        && event.clientX <= rect.left + rect.width
-      );
-      if (isDialogContent) return;
-      closeDialogSafely(dialog);
-    });
-  }
-
-  dialog.addEventListener('cancel', (event) => {
-    if (!supportsTopLayerExit()) {
-      event.preventDefault();
-      closeDialogSafely(dialog);
-    }
-  });
+  setupLightDismissFallback(dialog);
+  bindSmoothDialogExit(dialog);
 }
 
 // ============================================================================

@@ -1,3 +1,4 @@
+import { copyText } from '../../../../shared/app-kit.js';
 import { APP_VERSION } from '../core/config.js';
 import {
   DEFAULT_HERO_IDX,
@@ -255,17 +256,16 @@ export class MultiplayerController {
     });
 
     const copyVal = async (val, btn, okText) => {
-      try {
-        await navigator.clipboard.writeText(val);
+      if (await copyText(val)) {
         if (btn) btn.textContent = okText;
-      } catch {
-        const link = $('duel-link');
-        if (link && val === link.value) {
-          link.focus();
-          link.select();
-        }
-        this.status('请长按或按 Ctrl+C 复制邀请信息。');
+        return;
       }
+      const link = $('duel-link');
+      if (link && val === link.value) {
+        link.focus();
+        link.select();
+      }
+      this.status('请长按或按 Ctrl+C 复制邀请信息。');
     };
     on('duel-copy', 'onclick', () => copyVal($('duel-link')?.value || '', $('duel-copy'), '已复制'));
     on('duel-copy-code', 'onclick', () => copyVal($('duel-code')?.textContent || '', $('duel-copy-code'), '已复制'));

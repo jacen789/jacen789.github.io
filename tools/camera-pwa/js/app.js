@@ -1,6 +1,7 @@
 import { MAX_RECIPES, loadRecipes, saveRecipes } from './recipes.js';
 import { ShutterAudio } from './shutter-audio.js';
-import { bindDialogFallback, prefersReducedMotion } from '../../../shared/app-kit.js';
+import { bindDialogFallback, clamp, copyText, downloadText, prefersReducedMotion } from '../../../shared/app-kit.js';
+import { gameStorage } from '../../../shared/game-storage.js';
 import {
   SAMPLE_EXIF,
   formatAperture,
@@ -49,7 +50,6 @@ const CURVE_PRESETS = Object.freeze({
 });
 
 const byId = (id) => document.getElementById(id);
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
 function svgEl(tag, attrs = {}) {
   const el = document.createElementNS(SVG_NS, tag);
@@ -149,7 +149,7 @@ export class CameraApp {
 
     this.audio = new ShutterAudio();
     try {
-      this.audio.setMuted(localStorage.getItem(MUTE_KEY) === 'true');
+      this.audio.setMuted(gameStorage({ silent: true })?.getItem(MUTE_KEY) === 'true');
     } catch { /* ignore */ }
     this.listeners = new AbortController();
 
@@ -333,7 +333,7 @@ export class CameraApp {
       'btn-level': () => this.toggleLevel(),
       'btn-mute': () => {
         this.audio.setMuted(!this.audio.muted);
-        try { localStorage.setItem(MUTE_KEY, String(this.audio.muted)); } catch { /* ignore */ }
+        try { gameStorage({ silent: true })?.setItem(MUTE_KEY, String(this.audio.muted)); } catch { /* ignore */ }
         this.sync();
       },
       'btn-drawer': () => { this.drawerOpen = !this.drawerOpen; this.sync(); },
@@ -1797,18 +1797,17 @@ export class CameraApp {
 
   async copyRecipeCode() {
     const payload = JSON.stringify({ lookId: LOOKS[this.lookIndex].id, grade: this.grade });
-    try {
-      await navigator.clipboard?.writeText(payload);
+    if (await copyText(payload)) {
       this.toast('配方码已复制，可发送给好友导入');
-    } catch {
-      this.openRecipeDialog('import');
-      const input = byId('recipe-input');
-      if (input) {
-        input.value = payload;
-        input.select();
-      }
-      this.toast('请手动复制输入框中的配方码');
+      return;
     }
+    this.openRecipeDialog('import');
+    const input = byId('recipe-input');
+    if (input) {
+      input.value = payload;
+      input.select();
+    }
+    this.toast('请手动复制输入框中的配方码');
   }
 
   _renderRecipes() {
@@ -1858,18 +1857,7 @@ export class CameraApp {
       size: 17,
       title: `TrueView ${look.code || look.id}`,
     });
-    if (typeof Blob !== 'undefined' && typeof URL?.createObjectURL === 'function' && typeof document !== 'undefined') {
-      const blob = new Blob([cubeText], { type: 'text/plain;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `TrueView-${look.id}-17.cube`;
-      document.body?.appendChild?.(a);
-      a.click?.();
-      a.remove?.();
-      const timer = setTimeout(() => URL.revokeObjectURL?.(url), 1000);
-      timer?.unref?.();
-    }
+    downloadText(cubeText, `TrueView-${look.id}-17.cube`, 'text/plain;charset=utf-8');
     this.audio.playDetent();
     this.toast(`已导出 ${look.code || look.label} 3D LUT (.cube)`);
     return cubeText;

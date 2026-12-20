@@ -3,24 +3,15 @@
   color-scheme: dark;
   --sv-bg: #070b12;
   --sv-panel: #111824;
-  --sv-panel-soft: rgba(17, 24, 36, 0.86);
   --sv-gold: #e2a84b;
   --sv-gold-hi: #fde68a;
   --sv-cyan: #38bdf8;
   --sv-cyan-hi: #7dd3fc;
-  --sv-teal: #2dd4bf;
   --sv-crimson: #f43f5e;
-  --sv-amber: #fb923c;
   --sv-text: #f8fafc;
   --sv-muted: #94a3b8;
   --sv-border: rgba(148, 163, 184, 0.24);
   --sv-mono: ui-monospace, 'JetBrains Mono', 'SFMono-Regular', Menlo, monospace;
-}
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
 }
 
 html,
@@ -114,7 +105,6 @@ body {
   background: rgba(7, 11, 18, 0.72);
   border: 1px solid rgba(226, 168, 75, 0.28);
   backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
 }
 
 .sv-clock-row {
@@ -338,7 +328,6 @@ body {
   align-items: center;
   gap: 4px;
   backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
 }
 
 .sv-alert-banner {
@@ -465,7 +454,6 @@ body {
   padding: max(12px, env(safe-area-inset-top)) max(12px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(12px, env(safe-area-inset-left));
   background: rgba(7, 11, 18, 0.68);
   backdrop-filter: blur(7px);
-  -webkit-backdrop-filter: blur(7px);
   overflow-y: auto;
 }
 
@@ -740,7 +728,6 @@ dialog.sv-dialog:modal {
 dialog.sv-dialog::backdrop {
   background: rgba(5, 9, 16, 0.76);
   backdrop-filter: blur(7px);
-  -webkit-backdrop-filter: blur(7px);
   overflow: hidden;
   overscroll-behavior: contain;
 }
@@ -994,7 +981,6 @@ dialog.sv-dialog::backdrop {
 
 .sv-chip {
   backdrop-filter: blur(5px);
-  -webkit-backdrop-filter: blur(5px);
 }
 
 .sv-pitch,

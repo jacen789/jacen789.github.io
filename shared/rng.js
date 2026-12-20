@@ -14,6 +14,13 @@ export function hashSeed(input, options = {}) {
   return h || zeroFallback;
 }
 
+export function hashCoords(a, b, c = 0) {
+  let n = (Math.imul(a | 0, 374761393) + Math.imul(b | 0, 668265263) + Math.imul(c | 0, 1442695041)) | 0;
+  n = (n ^ (n >>> 13)) | 0;
+  n = Math.imul(n, 1274126177) >>> 0;
+  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
+}
+
 export function createMulberry32(seed, zeroFallback = 0x9e3779b9) {
   let state = typeof seed === 'number' && Number.isFinite(seed)
     ? (seed >>> 0)

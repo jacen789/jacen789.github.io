@@ -6,15 +6,12 @@
 :root {
   --bg-void: #090d14;
   --bg-altar: #121824;
-  --bg-panel: #161f2f;
   --bg-card: #1a2436;
-  --bg-card-hover: #212e45;
   --border-iron: rgba(148, 163, 184, 0.2);
   --border-strong: rgba(226, 168, 75, 0.45);
 
   --brass: #e2a84b;
   --brass-bright: #f6ce7c;
-  --brass-deep: #9c6821;
   --brass-soft: rgba(226, 168, 75, 0.16);
 
   --ice: #38bdf8;
@@ -42,12 +39,6 @@
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Hiragino Sans GB',
     'Microsoft YaHei', sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-}
-
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
 }
 
 [hidden] {
@@ -226,11 +217,6 @@ a {
   scrollbar-width: none;
   padding: 2px;
 }
-
-.df-relics-strip::-webkit-scrollbar {
-  display: none;
-}
-
 .df-relic-chip {
   display: inline-flex;
   align-items: center;
@@ -1856,12 +1842,11 @@ a {
     flex-wrap: nowrap;
   }
   .df-act-label,
-  .df-relic-empty,
-  .df-kbd,
-  .df-dice-tip,
-  .df-skills-tip,
-  .df-unit-sub,
-  .df-intent-tag {
+.df-relic-empty,
+.df-kbd,
+.df-dice-tip,
+.df-unit-sub,
+.df-intent-tag {
     display: none;
   }
   .df-floor-label { font-size: 0.78rem; }
@@ -1898,24 +1883,18 @@ a {
   .df-bar-track { height: 5px; margin-bottom: 3px; }
   .df-status-row { min-height: 12px; gap: 3px; }
   .df-stat-pill { font-size: 0.62rem; padding: 1px 4px; }
-  .df-skills-section { gap: 4px; }
-  .df-section-head { margin-bottom: 0; gap: 4px; }
-  .df-section-title { font-size: 0.68rem; }
+  .df-skills-section { gap: 4px; }  .df-section-title { font-size: 0.68rem; }
   .df-skill-grid { gap: 5px; }
   .df-skill-card {
     padding: 6px 7px;
     min-height: 0;
     gap: 3px;
     border-radius: 10px;
-  }
-  .df-card-head { gap: 4px; }
-  .df-card-title { font-size: 0.78rem; }
+  }  .df-card-title { font-size: 0.78rem; }
   .df-card-desc { font-size: 0.68rem; line-height: 1.32; }
   .df-slot-well { min-width: 36px; height: 22px; padding: 0 5px; font-size: 0.66rem; }
   .df-card-foot { margin-top: 2px; }
-  .df-tray { padding: 5px 6px; gap: 5px; }
-  .df-tray-head { margin-bottom: 0; }
-  .df-dice-tray { gap: 7px; min-height: 46px; padding-top: 3px; }
+  .df-tray { padding: 5px 6px; gap: 5px; }  .df-dice-tray { gap: 7px; min-height: 46px; padding-top: 3px; }
   .df-die { width: 42px; height: 42px; padding: 4px; border-radius: 9px; }
   .df-pip { width: 6.5px; height: 6.5px; }
   .df-die[data-value='1'] .df-pip { width: 9px; height: 9px; }
@@ -1985,10 +1964,7 @@ a {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-  }
-  .df-skills-tip { display: none; }
-  .df-section-head { margin-bottom: 2px; }
-  .df-skill-grid { gap: 6px; }
+  }  .df-skill-grid { gap: 6px; }
   .df-skill-card { padding: 7px 8px; min-height: 82px; gap: 4px; }
   .df-card-desc { font-size: 0.71rem; line-height: 1.35; }
   .df-tray { padding: 6px 8px; gap: 6px; }

@@ -13,6 +13,7 @@ import {
 } from './data.js';
 import { PHASES } from './engine.js';
 import { clamp } from '../../../shared/app-kit.js';
+import { createMulberry32 } from '../../../shared/rng.js';
 
 
 export class AbyssDomeRenderer {
@@ -30,11 +31,7 @@ export class AbyssDomeRenderer {
 
   _buildStarfield() {
     const stars = [];
-    let s = 133742;
-    const rand = () => {
-      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
-      return s / 4294967296;
-    };
+    const rand = createMulberry32(133742);
     for (let i = 0; i < 110; i += 1) {
       stars.push({
         x: rand() * WORLD.WIDTH,

@@ -4,7 +4,6 @@
   :root {
     color-scheme: dark;
     --bg-deep: #060b14;
-    --bg-panel: #0c1524;
     --bg-elevated: #122036;
     --bg-hover: #192d4a;
     --line-subtle: rgba(148, 184, 218, 0.2);
@@ -13,12 +12,10 @@
     --ink-muted: #9ab2cc;
     --gold: #f5c16c;
     --gold-bright: #ffe4a8;
-    --gold-deep: #b87c2a;
     --ice: #38bdf8;
     --ice-bright: #7dd3fc;
     --emerald: #34d399;
     --crimson: #f87171;
-    --ember: #fb923c;
     --radius-sm: 8px;
     --radius-md: 12px;
     --radius-lg: 16px;
@@ -28,10 +25,6 @@
 }
 
 @layer reset {
-  :where(html, body, div, header, main, footer, section, canvas, button, a, h1, h2, p, span, strong, small) {
-    box-sizing: border-box;
-  }
-
   html, body {
     margin: 0;
     padding: 0;

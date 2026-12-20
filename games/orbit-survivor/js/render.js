@@ -4,18 +4,13 @@
  * - 无限视差星域网格、钛金战机剪影、六大武器炫光轨、几何敌群与首领、磁吸 XP 晶流、浮动摇杆
  */
 import { roundedRect } from '../../../shared/canvas-path.js';
+import { hashCoords as hash2d } from '../../../shared/rng.js';
 
 const STAR_LAYERS = [
   { tile: 420, parallax: 0.16, count: 28, size: 1.2, alpha: 0.34, color: '#cbd5e1' },
   { tile: 340, parallax: 0.34, count: 20, size: 1.7, alpha: 0.42, color: '#7dd3fc' },
   { tile: 280, parallax: 0.56, count: 12, size: 2.1, alpha: 0.36, color: '#f5c97a' },
 ];
-
-function hash2d(ix, iy, seed) {
-  let n = Math.imul(ix, 374761393) + Math.imul(iy, 668265263) + Math.imul(seed, 1442695041);
-  n = (n ^ (n >>> 13)) * 1274126177;
-  return ((n ^ (n >>> 16)) >>> 0) / 4294967296;
-}
 
 function posMod(v, m) {
   return ((v % m) + m) % m;

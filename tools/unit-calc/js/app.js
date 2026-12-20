@@ -21,7 +21,8 @@ import {
   WORLD_TIMEZONES,
   formatTimezoneSnapshot,
 } from './engine.js';
-import { registerServiceWorker, copyText as copyToClipboard, bindDialogFallback } from '../../../shared/app-kit.js';
+import { registerServiceWorker, copyText as copyToClipboard, createToast, bindDialogFallback, isImeEvent } from '../../../shared/app-kit.js';
+import { gameStorage } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'unit_calc_v1';
 export const MAX_TAPE_ITEMS = 50;
@@ -178,13 +179,7 @@ function formatTapeClock(ts) {
 }
 
 function initUnitCalcApp() {
-  const storage = (() => {
-    try {
-      return window.localStorage;
-    } catch {
-      return null;
-    }
-  })();
+  const storage = gameStorage({ silent: true });
 
   const persisted = loadStorageState(storage);
 
@@ -219,17 +214,7 @@ function initUnitCalcApp() {
   };
 
   // --- Toast Helper ---
-  const toastEl = document.getElementById('toast');
-  let toastTimer = null;
-  function showToast(message) {
-    if (!toastEl) return;
-    toastEl.textContent = message;
-    toastEl.classList.add('is-visible');
-    if (toastTimer) window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => {
-      toastEl.classList.remove('is-visible');
-    }, 2000);
-  }
+  const showToast = createToast('#toast', 2000, 'is-visible');
 
   async function copyText(text, successMsg) {
     const payload = String(text ?? '').trim();
@@ -536,6 +521,7 @@ function initUnitCalcApp() {
     });
     exprInput.addEventListener('keydown', (event) => {
       if (event.key === 'Enter' || event.key === '=') {
+        if (isImeEvent(event)) return;
         event.preventDefault();
         commitCalculation();
       } else if (event.key === 'Escape') {
@@ -633,6 +619,7 @@ function initUnitCalcApp() {
       event.preventDefault();
       insertCalcText(' ÷ ');
     } else if (event.key === 'Enter' || event.key === '=') {
+      if (isImeEvent(event)) return;
       event.preventDefault();
       commitCalculation();
     } else if (event.key === 'Backspace') {

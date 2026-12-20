@@ -1,15 +1,20 @@
+import { gameStorage } from './game-storage.js';
+
 const key = 'jacen789.wakeDuringPlay';
 
 export function wakeEnabled() {
-  try { return localStorage.getItem(key) !== 'off'; }
+  try { return gameStorage({ silent: true })?.getItem(key) !== 'off'; }
   catch { return true; }
 }
 
 export function bindWakePreference(input) {
   input.checked = wakeEnabled();
   input.addEventListener('change', () => {
-    try { localStorage.setItem(key, input.checked ? 'on' : 'off'); }
-    catch {
+    try {
+      const storage = gameStorage({ silent: true });
+      if (!storage) throw new Error('storage unavailable');
+      storage.setItem(key, input.checked ? 'on' : 'off');
+    } catch {
       input.checked = wakeEnabled();
       input.parentElement.querySelector('small').textContent = '浏览器禁止存储，偏好未保存';
     }

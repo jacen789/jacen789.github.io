@@ -25,7 +25,8 @@ import {
   renderQrCanvas,
   renderQrSvg,
 } from './render.js';
-import { registerServiceWorker, downloadBlob } from '../../../shared/app-kit.js';
+import { registerServiceWorker, downloadBlob, copyText, createToast, isImeEvent } from '../../../shared/app-kit.js';
+import { gameStorage } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'qr_studio_v1';
 export const MAX_HISTORY = 10;
@@ -128,7 +129,7 @@ function historySnapshot(item) {
 
 export function loadStorageState(storage = null) {
   const defaults = createDefaultState();
-  const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+  const store = storage || gameStorage({ silent: true });
   if (!store) return defaults;
   try {
     const raw = store.getItem(STORAGE_KEY);
@@ -148,7 +149,7 @@ export function loadStorageState(storage = null) {
 }
 
 export function saveStorageState(state, storage = null) {
-  const store = storage || (typeof localStorage !== 'undefined' ? localStorage : null);
+  const store = storage || gameStorage({ silent: true });
   if (!store) return false;
   try {
     const snapshot = {
@@ -333,16 +334,7 @@ function initQrStudioApp() {
   const btnDecodeOpen = $('btn-decode-open');
   const btnDecodeRedesign = $('btn-decode-redesign');
   const toastEl = $('studio-toast');
-
-  function showToast(message) {
-    if (!toastEl) return;
-    toastEl.textContent = message;
-    toastEl.classList.add('is-visible');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => {
-      toastEl.classList.remove('is-visible');
-    }, 2400);
-  }
+  const showToast = createToast(toastEl, 2400, 'is-visible');
 
   // ==================== Sync Inputs <-> State ====================
 
@@ -1078,7 +1070,7 @@ function initQrStudioApp() {
   // Decoder Interactions
   decodeDropzone.addEventListener('click', () => decodeFileInput.click());
   decodeDropzone.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') decodeFileInput.click();
+    if (e.key === 'Enter' && !isImeEvent(e)) decodeFileInput.click();
     if (e.key === ' ') e.preventDefault();
   });
   decodeDropzone.addEventListener('keyup', (e) => {
@@ -1134,12 +1126,8 @@ function initQrStudioApp() {
 
   btnDecodeCopy.addEventListener('click', async () => {
     if (!lastDecodedText) return;
-    try {
-      await navigator.clipboard.writeText(lastDecodedText);
-      showToast('已复制识别内容');
-    } catch {
-      showToast('复制失败，请手动选中文本复制');
-    }
+    const ok = await copyText(lastDecodedText);
+    showToast(ok ? '已复制识别内容' : '复制失败，请手动选中文本复制');
   });
 
   btnDecodeRedesign.addEventListener('click', () => {

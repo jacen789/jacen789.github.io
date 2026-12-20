@@ -16,7 +16,8 @@ import {
 import { AbyssDomeGame, PHASES, getDailyKey } from './engine.js';
 import { AbyssDomeRenderer } from './render.js';
 import { AbyssDomeAudio } from './audio.js';
-import { registerServiceWorker, watchReducedMotion } from '../../../shared/app-kit.js';
+import { registerServiceWorker, watchReducedMotion, createToast } from '../../../shared/app-kit.js';
+import { gameStorage } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'abyss_dome_v1';
 
@@ -30,17 +31,7 @@ export function createDefaultCareer() {
   };
 }
 
-function resolveStorage(storage) {
-  if (storage) return storage;
-  if (typeof window !== 'undefined') {
-    try {
-      return window.localStorage;
-    } catch {
-      return null;
-    }
-  }
-  return null;
-}
+const resolveStorage = (storage) => storage || gameStorage();
 
 export function loadCareer(storage = null) {
   const store = resolveStorage(storage);
@@ -234,15 +225,7 @@ function boot() {
     if (anyOpen) clearInput();
   }
 
-  function showToast(message, durationMs = 2400) {
-    if (!dom.toast) return;
-    dom.toast.textContent = message;
-    dom.toast.hidden = false;
-    if (toastTimer) window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => {
-      dom.toast.hidden = true;
-    }, durationMs);
-  }
+  const showToast = createToast(dom.toast, 2400, 'hidden');
 
   // Subscribe audio & UI events from simulation engine
   game.onEvent((evt) => {
