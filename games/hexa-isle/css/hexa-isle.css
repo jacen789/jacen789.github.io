@@ -1326,3 +1326,36 @@ dialog.hi-dialog::backdrop {
   .hi-dock-actions button:last-child {grid-column:1/-1}
   #hi-onboarding-tip {padding:6px;font-size:12px;top:4px;max-width:90%}
 }
+
+/* Use the same hexagonal silhouette as the island tiles. */
+#hi-menu-overlay .hi-modal-card {background:linear-gradient(145deg,#132c32,#0a1f28);border-color:#577774}
+.hi-feature-pills {counter-reset:tip}
+.hi-feature-card {counter-increment:tip;background:#14323a}
+.hi-feature-card strong {display:flex;gap:7px;align-items:center}
+.hi-feature-card strong::before {
+  content:counter(tip);
+  display:grid;
+  place-items:center;
+  width:22px;
+  height:24px;
+  color:#092934;
+  background:#75e0c6;
+  clip-path:polygon(50% 0,100% 25%,100% 75%,50% 100%,0 75%,0 25%);
+}
+.hi-feature-card:nth-child(2) strong::before {background:#ffd486}
+.hi-feature-card:nth-child(3) strong::before {background:#87d4ff}
+.hi-feature-card span {color:#c2dedd}
+#hi-menu-overlay .hi-menu-actions {background:#0b222a}
+@media (orientation:landscape) and (max-height:540px) {
+  .hi-menu-body .hi-feature-pills {grid-template-columns:1fr;gap:5px}
+  .hi-feature-card {
+    display:grid;
+    grid-template-columns:92px 1fr;
+    align-items:center;
+    padding:6px;
+  }
+  .hi-feature-card strong {font-size:12px}
+  .hi-menu-body .hi-career-cell {padding:5px}
+  #hi-menu-overlay .hi-menu-actions {padding-block:4px;display:grid;grid-template-columns:1fr 1.35fr}
+  #hi-menu-overlay .hi-menu-actions button {font-size:12px;padding-inline:3px}
+}
