@@ -424,6 +424,77 @@ def check_restricted_browser(browser, routes):
     print('Restricted storage and legacy Canvas checks passed', flush=True)
 
 
+def check_categories(page, base):
+    def check_selection(route):
+        active = page.locator(f'.category-filter[href="#{route}"][aria-current="true"]')
+        active.wait_for()
+        expected = int(active.locator('span').inner_text())
+        assert int(page.locator('#count').inner_text()) == expected
+        assert page.locator('.card:visible').count() == expected
+        assert page.locator(f'.card:visible .work-tag[href="#{route}"]').count() == expected
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+
+    cards = page.locator('.card')
+    assert cards.count() == int(page.locator('#count').inner_text())
+    assert not page.locator('.card:not(:has(.work-tag))').count()
+    missing = page.evaluate("""async () => {
+      const { CATALOG } = await import('./portal/js/portal-categories.js');
+      return Object.fromEntries(Object.entries(CATALOG).map(([kind, {categories, works}]) => {
+        const used = new Set(Object.values(works).flat());
+        return [kind, Object.keys(categories).filter(key => !used.has(key)).map(key => categories[key][0])];
+      }));
+    }""")
+    for kind, labels in missing.items():
+        toggle = page.locator(f'#group-{kind} .reserve-toggle')
+        panel = page.locator(f'#{kind}-reservations')
+        if not labels:
+            assert not toggle.count() and not panel.count()
+            continue
+        assert panel.is_hidden()
+        toggle.tap()
+        assert panel.is_visible() and toggle.get_attribute('aria-expanded') == 'true'
+        assert panel.locator('.reserve-slot strong').all_text_contents() == labels
+        assert len(labels) == int(toggle.locator('span').inner_text())
+        assert not panel.locator('a, button, article').count()
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        toggle.tap()
+        assert panel.is_hidden()
+
+    page.locator('.category-filter[href="#games/strategy"]').tap()
+    check_selection('games/strategy')
+    page.locator('#pack-forge .work-tag[href="#games/autobattler"]').tap()
+    check_selection('games/autobattler')
+    page.reload()
+    check_selection('games/autobattler')
+    page.locator('#pack-forge .save').tap()
+    page.locator('nav a[href="#saved"]').tap()
+    page.locator('nav a[href="#saved"][aria-current]').wait_for()
+    assert page.locator('.card:visible').count() == 1
+    page.locator('#pack-forge .save').tap()
+    page.locator('.empty').wait_for()
+
+    page.locator('nav a[href="#tools"]').tap()
+    page.locator('.views button').last.tap()
+    page.locator('.category-filter[href="#tools/image"]').tap()
+    check_selection('tools/image')
+    page.locator('.views button').first.tap()
+    page.goto(base + '#games/unknown')
+    page.locator('#group-games .category-filter[data-category=""][aria-current]').wait_for()
+    assert page.locator('.card:visible').count() == page.locator('#group-games .card').count()
+    page.locator('.category-filter[href="#games/management"]').tap()
+    check_selection('games/management')
+    assert page.locator('#orbit-metro').is_visible()
+    page.locator('#orbit-metro [data-detail]').tap()
+    page.locator('#orbitmetro-info').wait_for()
+    page.locator('#orbitmetro-info button').first.tap()
+    page.goto(base + 'archive.html#tools/privacy')
+    page.wait_for_url(base + 'index.html#tools/privacy')
+    check_selection('tools/privacy')
+    assert page.locator('#pass-vault').is_visible()
+    page.goto(base)
+    print('Unified categories, reservations, favorites and old bookmarks passed', flush=True)
+
+
 def check(browser, base, mobile):
     context = browser.new_context(
         viewport=dict(width=360, height=640) if mobile else dict(width=1366, height=768),
@@ -435,13 +506,10 @@ def check(browser, base, mobile):
     page.on('response', lambda r: errors.append((r.url, r.status))
             if r.url.startswith(base) and r.status >= 400 else None)
     page.goto(base)
+    if mobile:
+        check_categories(page, base)
     routes = page.locator('a.card-link').evaluate_all('links => links.map(a => a.href)')
-    page.locator('a[href="./archive.html"]').click()
-    page.wait_for_url(base + 'archive.html')
-    archived = page.locator('a.card-link').evaluate_all('links => links.map(a => a.href)')
-    assert archived and routes
-    routes.extend(archived)
-    page.goto(base)
+    assert len(routes) == page.locator('.card:visible .save').count()
     assert routes and len(set(routes)) == len(routes) and all(url.startswith(base) for url in routes)
     for idx, url in enumerate(routes):
         if not idx:

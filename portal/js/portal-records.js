@@ -21,6 +21,7 @@ const ORBIT_SURVIVOR_KEY = 'orbit_survivor_v1';
 const PLANET_MERGE_KEY = 'planet_merge_v1';
 const AEGIS_DEFENSE_KEY = 'aegis_defense_v1';
 const PDF_FORGE_KEY = 'pdf_forge_v1';
+const CHROMA_LAB_KEY = 'chroma_lab_v1';
 const QR_STUDIO_KEY = 'qr_studio_v1';
 
 function read(key) {
@@ -121,6 +122,26 @@ export function syncProgress() {
     setText(id, label + ' ' + record.bestScore + ' · 已通过 ' + cleared + ' 关');
   }
 
+  const luckyVaultRecord = read(LUCKY_VAULT_KEY);
+  if (Number(luckyVaultRecord?.bestCoins) > 0) {
+    setText('stat-lucky-vault', `最高金库 ${Number(luckyVaultRecord.bestCoins).toLocaleString()} · 单转 ${Number(luckyVaultRecord.bestSpin || 0).toLocaleString()}`);
+    setText('cta-luckyvault', '继续旋转');
+  }
+
+  const orbitMetroRecord = read(ORBIT_METRO_KEY);
+  if (Number(orbitMetroRecord?.bestPassengers) > 0) {
+    const days = Math.max(1, Number(orbitMetroRecord.bestDays) || 1);
+    setText('stat-orbit-metro', `最高运送 ${Number(orbitMetroRecord.bestPassengers).toLocaleString()} 人 · 第 ${days} 天`);
+    setText('cta-orbitmetro', '继续调度');
+  }
+
+  const tacticalBreachRecord = read(TACTICAL_BREACH_KEY);
+  if (Number(tacticalBreachRecord?.bestScore) > 0) {
+    const wins = Math.max(0, Number(tacticalBreachRecord.wins) || 0);
+    setText('stat-tactical-breach', wins > 0 ? `已通关 ${wins} 次 · 最高 ${Number(tacticalBreachRecord.bestScore).toLocaleString()}` : `最佳第 ${Math.max(1, Number(tacticalBreachRecord.bestSector) || 1)} 区 · 击破 ${Number(tacticalBreachRecord.totalKills || 0)}`);
+    setText('cta-tacticalbreach', '继续指挥');
+  }
+
   const hexaIsleRecord = read(HEXA_ISLE_KEY);
   if (Number(hexaIsleRecord?.bestScore) > 0) {
     setText('stat-hexa-isle', `最高 ${Number(hexaIsleRecord.bestScore).toLocaleString()} · 完美六契 ${Number(hexaIsleRecord.bestPerfects || 0)}`);
@@ -155,9 +176,23 @@ export function syncProgress() {
     setText('cta-planetmerge', '继续合星');
   }
 
+  const aegisDefenseRecord = read(AEGIS_DEFENSE_KEY);
+  if (Number(aegisDefenseRecord?.bestScore) > 0) {
+    const cleared = Array.isArray(aegisDefenseRecord.clearedMaps) ? aegisDefenseRecord.clearedMaps.length : 0;
+    setText('stat-aegis-defense', cleared > 0 ? `已通关 ${cleared}/3 图 · 最高 ${Number(aegisDefenseRecord.bestScore).toLocaleString()}` : `最高分 ${Number(aegisDefenseRecord.bestScore).toLocaleString()}`);
+    setText('cta-aegis', '继续守卫');
+  }
+
   const pdfForgeRecord = read(PDF_FORGE_KEY);
   if (Number(pdfForgeRecord?.exportedPdfs) > 0) {
     setText('stat-pdf-forge', `已离线生成 ${Number(pdfForgeRecord.exportedPdfs)} 份 PDF · 共 ${Number(pdfForgeRecord.totalPagesExported || 0)} 页`);
+  }
+
+  const chromaLabRecord = read(CHROMA_LAB_KEY);
+  const lutCount = Math.max(0, Number(chromaLabRecord?.savedLutsCount) || 0);
+  const expCount = Math.max(0, Number(chromaLabRecord?.exportsCount) || 0);
+  if (lutCount > 0 || expCount > 0) {
+    setText('stat-chroma-lab', `已导出 ${expCount} 张色卡 · ${lutCount} 份 .cube LUT`);
   }
 
   const qrStudioRecord = read(QR_STUDIO_KEY);

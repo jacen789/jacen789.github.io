@@ -79,7 +79,7 @@ nav a[aria-current]::after {
 .external { width: 14px; transform: rotate(-45deg); color: var(--muted); margin-left: -4px; }
 .github:hover, nav a:hover, footer a:hover { color: var(--gold); }
 
-/* Compact studio intro bar — lets all 8 games fit right at the top on desktop */
+/* Compact studio intro bar */
 .intro-bar {
   display: flex;
   align-items: center;
@@ -130,12 +130,14 @@ nav a[aria-current]::after {
 .views svg { width: 15px; height: 15px; }
 
 /* Section groups */
-.group { margin-top: 18px; }
+.group { --accent: var(--gold); margin-top: 18px; }
+.group[data-type=tools] { --accent: var(--ice); }
 .group-head {
   display: flex;
   align-items: center;
   gap: 9px;
-  margin-bottom: 12px;
+  margin-bottom: 5px;
+  min-height: 38px;
 }
 .group-head h2 {
   display: flex;
@@ -150,11 +152,11 @@ nav a[aria-current]::after {
   width: 4px;
   height: 16px;
   border-radius: 2px;
-  background: var(--gold);
+  background: var(--accent);
 }
-.group-head svg { color: var(--gold); width: 16px; height: 16px; }
+.group-head svg { color: var(--accent); width: 16px; height: 16px; }
 
-/* Balanced 4-col desktop (8 games = 2x4, 4 tools = 1x4), 2-col tablet, 1-col mobile */
+/* Four columns on desktop, two on tablet, one on mobile */
 .works {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -443,3 +445,101 @@ canvas { display: block; width: 100%; border-radius: 12px; touch-action: none; }
 
 .wake-option { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; flex-wrap: wrap; }
 .wake-option input { width: 18px; height: 18px; accent-color: var(--gold); }
+
+/* Category filters, card tags and planned categories */
+.category-filters, .work-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.category-filters { margin: 0 0 14px; }
+.category-filter {
+  min-height: 36px;
+  padding: 5px 11px;
+  gap: 7px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #c1c7d0;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: var(--surface);
+}
+.category-filter span, .reserve-toggle span { font: 600 11px ui-monospace, monospace; opacity: .78; }
+.category-filter:hover, .reserve-toggle:hover { color: var(--accent); border-color: var(--accent); }
+.category-filter[aria-current] { color: var(--bg); background: var(--accent); border-color: var(--accent); }
+.work-tags { margin-top: 4px; gap: 5px; }
+.work-tag {
+  font-size: 11.5px;
+  line-height: 1.4;
+  font-weight: 550;
+  min-height: 24px;
+  padding: 2px 7px;
+  border-radius: 5px;
+  background: #ffffff0b;
+  color: #c7cdd6;
+}
+.work-tag::before { content: '#'; color: var(--accent); opacity: .82; }
+.work-tag:hover { color: var(--accent); background: #ffffff17; }
+.reserve-toggle {
+  min-height: 34px;
+  margin-left: auto;
+  gap: 8px;
+  font-size: 13px;
+  color: #b6bfca;
+  border: 1px dashed #ffffff38;
+  padding: 5px 12px;
+  border-radius: 9px;
+}
+.reserve-toggle::after {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-right: 1.5px solid;
+  border-bottom: 1.5px solid;
+  transform: translateY(-2px) rotate(45deg);
+}
+.reserve-toggle[aria-expanded=true] { color: var(--accent); border-color: var(--accent); }
+.reserve-toggle[aria-expanded=true]::after { transform: translateY(2px) rotate(225deg); }
+.reservations {
+  background: #10141a;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 16px;
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: #aeb8c5;
+}
+.reserve-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  margin: 12px 0 0;
+  padding: 0;
+  gap: 9px;
+  list-style: none;
+}
+.reserve-slot {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  padding: 12px 14px;
+  border: 1px dashed #ffffff2b;
+  border-radius: 9px;
+}
+.reserve-slot strong { color: var(--accent); font-size: 14px; }
+.reserve-slot strong::before { content: '＋'; margin-right: 5px; }
+.favorites :is(.category-filters, .reserve-toggle, .reservations) { display: none; }
+@media (max-width: 680px) {
+  .group-head { min-height: 44px; }
+  .category-filters { gap: 5px; }
+  .category-filter { min-height: 40px; font-size: 12px; padding-inline: 6px; gap: 4px; }
+  .reserve-toggle { min-height: 40px; }
+  .reservations { padding: 12px; }
+  .reserve-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .reserve-slot { padding: 10px; font-size: 12px; }
+  .work-tag { min-height: 28px; }
+  body.list-view .card:has(> img) { grid-template-columns: minmax(78px, 30%) minmax(0, 1fr); }
+  body.list-view .card-head { padding-right: 10px; }
+  body.list-view .card-head h3 { padding-right: 34px; }
+  body.list-view .card-foot { flex-wrap: wrap; gap: 6px; }
+}
