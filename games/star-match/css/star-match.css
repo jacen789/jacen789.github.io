@@ -910,18 +910,148 @@ p {
   .sm-shell {
     width: min(100%, 960px);
     display: grid;
-    grid-template-columns: minmax(240px, min(50%, 100dvh - 20px)) minmax(0, 1fr);
+    grid-template-columns: minmax(260px, min(54%, 100dvh - 14px)) minmax(0, 1fr);
     align-content: center;
-    padding: 6px 8px;
+    column-gap: 12px;
+    row-gap: 5px;
+    padding: 6px 10px;
   }
   .sm-stage { grid-area: 1 / 1 / 5 / 2; align-self: center; }
   .sm-board-frame { width: 100%; }
-  .sm-header { flex-wrap: wrap; }
-  .sm-mode-switch { order: 3; width: 100%; justify-content: space-around; }
-  .sm-hud { grid-template-columns: 1fr 1fr; gap: 4px; }
+  .sm-header { flex-wrap: wrap; row-gap: 4px; }
+  .sm-mode-switch { order: 3; width: 100%; justify-content: space-between; }
+  .sm-mode-btn { flex: 1; text-align: center; min-height: 36px; }
+  .sm-hud { grid-template-columns: 1fr 1fr; gap: 5px; }
   .sm-goal-card { grid-column: 1 / -1; grid-row: 2; }
-  .sm-stat, .sm-goal-card { padding: 4px 6px; }
-  .sm-actions, .sm-mini-metrics { flex-wrap: wrap; gap: 4px; }
-  .sm-metric { padding: 4px; font-size: 11px; }
-  .sm-footer { gap: 3px; }
+  .sm-stat, .sm-goal-card { padding: 5px 8px; }
+  .sm-actions, .sm-mini-metrics { flex-wrap: wrap; gap: 5px; }
+  .sm-metric { padding: 4px 7px; font-size: 11px; }
+  .sm-tip { text-align: left; font-size: 0.7rem; }
+  .sm-footer { gap: 4px; }
 }
+
+/* Desktop dual-column command deck: maximize board presence and side telemetry */
+@media (min-width: 920px) and (min-height: 531px) {
+  .sm-shell {
+    width: min(1040px, 100%);
+    display: grid;
+    grid-template-columns: minmax(440px, min(580px, 100dvh - 52px)) minmax(320px, 380px);
+    align-content: center;
+    justify-content: center;
+    column-gap: clamp(18px, 3vw, 34px);
+    row-gap: 10px;
+  }
+  .sm-stage { grid-area: 1 / 1 / 5 / 2; align-self: center; }
+  .sm-board-frame { width: 100%; max-width: 580px; }
+  .sm-header { flex-wrap: wrap; row-gap: 8px; }
+  .sm-mode-switch { order: 3; width: 100%; justify-content: space-between; }
+  .sm-mode-btn { flex: 1; text-align: center; padding: 8px 6px; font-size: 0.78rem; }
+  .sm-hud { grid-template-columns: 1.15fr 0.85fr; gap: 8px; }
+  .sm-goal-card { grid-column: 1 / -1; grid-row: 2; padding: 10px 12px; gap: 7px; }
+  .sm-stat { padding: 10px 12px; }
+  .sm-tip { text-align: left; }
+}
+
+/* Runtime polish: progress clarity, board state glow, forge quick-strip & touch ergonomics */
+.sm-goal-badges {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.sm-goal-pct {
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: var(--brass-bright);
+  font-variant-numeric: tabular-nums;
+}
+
+.sm-goal-pct.is-fever {
+  color: var(--jade);
+}
+
+.sm-progress-track {
+  height: 8px;
+  background: rgba(8, 14, 26, 0.96);
+  border-color: rgba(148, 163, 184, 0.28);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.55);
+}
+
+.sm-progress-fill {
+  box-shadow: 0 0 10px rgba(56, 189, 248, 0.35);
+}
+
+.sm-stat--counter.is-danger {
+  border-color: rgba(244, 63, 94, 0.68);
+  background: linear-gradient(180deg, rgba(56, 18, 32, 0.92), rgba(20, 12, 22, 0.96));
+}
+
+.sm-board-frame {
+  transition: box-shadow 220ms ease;
+}
+
+.sm-board-frame.is-danger {
+  box-shadow:
+    0 20px 44px rgba(0, 0, 0, 0.55),
+    0 0 0 1.5px rgba(244, 63, 94, 0.7),
+    0 0 24px rgba(244, 63, 94, 0.28);
+}
+
+.sm-board-frame.is-fever {
+  box-shadow:
+    0 20px 44px rgba(0, 0, 0, 0.55),
+    0 0 0 1.5px rgba(253, 230, 138, 0.72),
+    0 0 28px rgba(226, 168, 75, 0.34);
+}
+
+.sm-forge-guide {
+  display: none;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  padding: 7px 9px;
+  border-radius: 11px;
+  background: rgba(11, 19, 34, 0.88);
+  border: 1px solid var(--titanium-line);
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+@media (min-width: 920px) and (min-height: 531px) {
+  .sm-forge-guide {
+    display: grid;
+  }
+}
+
+.sm-forge-guide span {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.sm-forge-guide b {
+  font-family: ui-monospace, 'JetBrains Mono', monospace;
+  font-size: 0.66rem;
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgba(226, 168, 75, 0.16);
+  border: 1px solid rgba(226, 168, 75, 0.35);
+  color: var(--brass-bright);
+}
+
+@media (pointer: coarse) {
+  :root {
+    --target-size: 44px;
+  }
+
+  .sm-mode-btn {
+    min-height: 38px;
+  }
+
+  .sm-kbd {
+    display: none;
+  }
+}
+

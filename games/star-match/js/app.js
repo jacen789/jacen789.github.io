@@ -160,8 +160,10 @@ export class StarMatchApp {
       bestLabel: $('sm-best-label'),
       bestVal: $('sm-best'),
       primaryBadge: $('sm-primary-badge'),
+      primaryCounterCard: $('sm-counter-card'),
       primaryCounterLabel: $('sm-counter-label'),
       primaryCounterVal: $('sm-counter-val'),
+      goalPct: $('sm-goal-pct'),
       progressFill: $('sm-progress-fill'),
       goalChips: $('sm-goal-chips'),
       comboBadge: $('sm-combo-badge'),
@@ -659,16 +661,22 @@ export class StarMatchApp {
     this.els.bestLabel.textContent = isBlitz ? '极速纪录' : '最高纪录';
     this.els.bestVal.textContent = currentBest.toLocaleString();
 
+    let isDanger = false;
     if (isBlitz) {
       this.els.primaryBadge.textContent = g.feverActive ? 'FEVER ×2 狂热中' : '极速狂热模式';
       this.els.primaryBadge.classList.toggle('is-fever', g.feverActive);
       this.els.primaryCounterLabel.textContent = '剩余时间';
       this.els.primaryCounterVal.textContent = `${g.timeRemaining.toFixed(1)}s`;
-      this.els.primaryCounterVal.classList.toggle('is-danger', g.timeRemaining <= 10);
+      isDanger = g.timeRemaining <= 10;
+      this.els.primaryCounterVal.classList.toggle('is-danger', isDanger);
 
       const pct = Math.max(0, Math.min(100, (g.fever / FEVER_MAX) * 100));
       this.els.progressFill.style.width = `${pct}%`;
       this.els.progressFill.classList.toggle('is-fever', g.feverActive);
+      if (this.els.goalPct) {
+        this.els.goalPct.textContent = g.feverActive ? '×2.0' : `${Math.round(pct)}%`;
+        this.els.goalPct.classList.toggle('is-fever', g.feverActive);
+      }
 
       const chips = [];
       const feverChip = this.doc.createElement('span');
@@ -690,13 +698,18 @@ export class StarMatchApp {
       this.els.primaryBadge.classList.remove('is-fever');
       this.els.primaryCounterLabel.textContent = '剩余步数';
       this.els.primaryCounterVal.textContent = `${g.movesRemaining}`;
-      this.els.primaryCounterVal.classList.toggle('is-danger', g.movesRemaining <= 5);
+      isDanger = g.movesRemaining <= 5;
+      this.els.primaryCounterVal.classList.toggle('is-danger', isDanger);
 
       const stageNeed = Math.max(1, g.stageTargetScore - g.stageStartScore);
       const stageHave = Math.max(0, g.score - g.stageStartScore);
       const pct = Math.max(0, Math.min(100, (stageHave / stageNeed) * 100));
       this.els.progressFill.style.width = `${pct}%`;
       this.els.progressFill.classList.remove('is-fever');
+      if (this.els.goalPct) {
+        this.els.goalPct.textContent = `${Math.round(pct)}%`;
+        this.els.goalPct.classList.remove('is-fever');
+      }
 
       const chips = [];
 
@@ -725,6 +738,10 @@ export class StarMatchApp {
       this.els.goalChips.replaceChildren(...chips);
     }
 
+    this.els.primaryCounterCard?.classList.toggle('is-danger', isDanger);
+    this.els.boardFrame?.classList.toggle('is-danger', isDanger);
+    this.els.boardFrame?.classList.toggle('is-fever', Boolean(isBlitz && g.feverActive));
+
     // 最高连锁角标
     if (g.bestCombo >= 2) {
       this.els.comboBadge.hidden = false;
@@ -752,7 +769,7 @@ export class StarMatchApp {
 
     // 底部轻数据条
     this.els.bestComboFoot.textContent = `×${g.bestCombo}`;
-    this.els.stageFoot.textContent = isBlitz ? `${g.totalCleared} 颗` : `第 ${g.stage} 关`;
+    this.els.stageFoot.textContent = `${g.totalCleared} 颗`;
   }
 
   _openBuffDialog() {

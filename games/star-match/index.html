@@ -12,7 +12,7 @@
   <meta name="description" content="Orbital Titanium 晶石质感的新世代无广告三消爽游。6 种色盲友好多面体晶石、4 大高能特效晶与双特效超能组合，支持闯关 3 选 1 爽消祝福、60 秒极速狂热与每日同局挑战。" />
   <link rel="icon" href="./icons/icon.svg?v=1" type="image/svg+xml" />
   <link rel="manifest" href="./manifest.webmanifest?v=3" />
-  <link rel="stylesheet" href="./css/star-match.css?v=2" />
+  <link rel="stylesheet" href="./css/star-match.css?v=3" />
   <script defer data-mobile="star-match" src="../../shared/mobile.js?v=4"></script>
 </head>
 <body>
@@ -55,7 +55,10 @@
       <div class="sm-goal-card" aria-live="polite">
         <div class="sm-goal-top">
           <span class="sm-stage-pill" id="sm-primary-badge">第 1 关</span>
-          <span class="sm-combo-pill" id="sm-combo-badge" hidden>最高连消 ×2</span>
+          <div class="sm-goal-badges">
+            <span class="sm-goal-pct" id="sm-goal-pct">0%</span>
+            <span class="sm-combo-pill" id="sm-combo-badge" hidden>最高连消 ×2</span>
+          </div>
         </div>
         <div class="sm-progress-track" aria-hidden="true">
           <span class="sm-progress-fill" id="sm-progress-fill"></span>
@@ -63,7 +66,7 @@
         <div class="sm-goal-chips" id="sm-goal-chips"></div>
       </div>
 
-      <div class="sm-stat sm-stat--counter">
+      <div class="sm-stat sm-stat--counter" id="sm-counter-card">
         <span class="sm-stat-label" id="sm-counter-label">剩余步数</span>
         <strong class="sm-stat-val sm-stat-val--accent" id="sm-counter-val">20</strong>
       </div>
@@ -86,11 +89,17 @@
     </main>
 
     <footer class="sm-footer">
+      <div class="sm-forge-guide" aria-label="特效晶锻造速览">
+        <span><b>4连</b>激光</span>
+        <span><b>L/T</b>核爆</span>
+        <span><b>5连</b>虹晶</span>
+        <span><b>双特效</b>直换合爆</span>
+      </div>
       <p class="sm-tip" id="sm-tip" role="status" aria-live="polite">点击两格或直接滑动交换晶石；任意两颗特效晶可直接互换触发超能组合！</p>
       <div class="sm-actions">
         <div class="sm-mini-metrics" aria-label="本局亮点统计">
           <span class="sm-metric"><span>连消峰值</span><strong id="sm-foot-combo">×0</strong></span>
-          <span class="sm-metric"><span>当前进度</span><strong id="sm-foot-stage">第 1 关</strong></span>
+          <span class="sm-metric"><span>已消晶石</span><strong id="sm-foot-stage">0 颗</strong></span>
         </div>
         <button type="button" class="sm-hint-btn" id="sm-hint-btn" title="依次高亮最优的三组合法交换，按 H 切换方案">
           <span>◈ 轮看提示</span>
@@ -190,6 +199,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./js/app.js?v=2"></script>
+  <script type="module" src="./js/app.js?v=3"></script>
 </body>
 </html>
