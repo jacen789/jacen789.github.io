@@ -521,3 +521,10 @@ test('text contrast correction keeps accessible colors and meets AA on light and
     assert.ok(contrastRatio(corrected, surface) >= 4.5);
   }
 });
+
+test('AAA correction respects the maximum contrast of the background', () => {
+  for (const bg of ['#fff', '#000']) {
+    assert.ok(contrastRatio(suggestReadableText('#aaa', bg, 7), bg) >= 7);
+  }
+  assert.equal(suggestReadableText('#aaa', '#777', 7), null);
+});

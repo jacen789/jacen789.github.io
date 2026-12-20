@@ -229,7 +229,7 @@ export function contrastRatio(colorA, colorB) {
 }
 
 // Keep the background fixed and try both lighter and darker tints, in 1% steps.
-export function suggestReadableText(foreground, background) {
+export function suggestReadableText(foreground, background, target = 4.5) {
   const text = hexToRgb(foreground);
   const surface = hexToRgb(background);
   if (!text || !surface) return null;
@@ -237,7 +237,7 @@ export function suggestReadableText(foreground, background) {
     for (const end of [0, 255]) {
       const mix = channel => Math.round(channel + (end - channel) * step / 100);
       const color = rgbToHex(mix(text.r), mix(text.g), mix(text.b));
-      if (contrastRatio(color, surface) >= 4.5) return color;
+      if (contrastRatio(color, surface) >= target) return color;
     }
   }
   return null;

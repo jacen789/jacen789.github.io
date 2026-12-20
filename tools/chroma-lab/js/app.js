@@ -1339,7 +1339,11 @@ function initBrowserStudio() {
     const status = document.getElementById('contrast-status');
     const fix = document.getElementById('contrast-fix');
     const copy = document.getElementById('contrast-copy');
+    const aaa = document.getElementById('contrast-aaa');
+    const restore = document.getElementById('contrast-restore');
+    let original = null;
     function update() {
+      restore.disabled = original === null;
       const fg = hexToRgb(text.value);
       const bg = hexToRgb(background.value);
       text.setAttribute('aria-invalid', String(!fg));
@@ -1347,7 +1351,7 @@ function initBrowserStudio() {
       copy.disabled = !fg || !bg;
       sample.hidden = copy.disabled;
       if (copy.disabled) {
-        fix.disabled = true;
+        aaa.disabled = fix.disabled = true;
         status.textContent = '请输入 3 或 6 位 HEX 色值，例如 #FFF。';
         return;
       }
@@ -1357,16 +1361,34 @@ function initBrowserStudio() {
       const grade = classifyContrast(ratio);
       status.textContent = `${ratio.toFixed(2)}:1 · ${grade.label} · 正文 AA 需 4.5:1`;
       fix.disabled = grade.passAA;
+      const maximum = Math.max(contrastRatio('#000', bg), contrastRatio('#fff', bg));
+      aaa.disabled = grade.passAAA || maximum < 7;
+      status.textContent += maximum < 7
+        ? ' · 当前背景最高 ' + maximum.toFixed(2) + ':1，需更换背景才能达到 AAA'
+        : ' · AAA 需 7:1';
     }
-    text.addEventListener('input', update);
-    background.addEventListener('input', update);
+    function resetOriginal() {
+      original = null;
+      update();
+    }
+    text.addEventListener('input', resetOriginal);
+    background.addEventListener('input', resetOriginal);
     document.getElementById('contrast-swap').addEventListener('click', () => {
       [text.value, background.value] = [background.value, text.value];
-      update();
+      resetOriginal();
     });
-    fix.addEventListener('click', () => {
-      text.value = suggestReadableText(text.value, background.value);
+    function correct(target) {
+      const color = suggestReadableText(text.value, background.value, target);
+      if (!color) return;
+      original ??= text.value;
+      text.value = color;
       update();
+    }
+    fix.addEventListener('click', () => correct(4.5));
+    aaa.addEventListener('click', () => correct(7));
+    restore.addEventListener('click', () => {
+      text.value = original;
+      resetOriginal();
     });
     copy.addEventListener('click', () => {
       copyTextToClipboard(`color: ${sample.style.color}; background-color: ${sample.style.backgroundColor};`, '文字与背景 CSS');

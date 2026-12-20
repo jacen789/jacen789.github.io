@@ -192,6 +192,12 @@ def check_tool(page, name):
         page.locator('#contrast-text').fill('#aaa')
         page.locator('#contrast-fix').tap()
         assert 'AA 达标' in page.locator('#contrast-status').inner_text()
+        page.locator('#contrast-aaa').tap()
+        assert 'AAA 极佳' in page.locator('#contrast-status').inner_text()
+        page.locator('#contrast-restore').tap()
+        assert page.locator('#contrast-text').input_value() == '#aaa'
+        page.locator('#contrast-bg').fill('#777')
+        assert page.locator('#contrast-aaa').is_disabled()
         page.locator('#contrast-text').fill('invalid')
         assert page.locator('#contrast-copy').is_disabled()
     elif name == 'text-forge':
