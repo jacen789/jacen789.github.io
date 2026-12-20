@@ -1347,3 +1347,42 @@ a:focus-visible {
   }
   .om-menu-actions > * {padding-inline:6px}
 }
+
+#om-map-grid .om-map-preview {
+  background:radial-gradient(ellipse,#163457,#081523);
+  border-color:#315173;
+}
+#om-map-grid .om-map-card.is-selected {
+  background:linear-gradient(115deg,#103753,#132235);
+  border-color:#73dbff;
+  box-shadow:inset 3px 0 #72daff;
+}
+.om-map-card.is-selected strong::before {content:"✓ ";color:#75dcff}
+@media (max-width:640px), (orientation:landscape) and (max-height:540px) {
+  #om-map-grid {grid-template-columns:1fr;gap:4px}
+  #om-map-grid .om-map-card {
+    display:grid;
+    grid-template-columns:23% 1fr;
+    gap:1px 7px;
+    align-items:center;
+    padding:4px 6px;
+  }
+  #om-map-grid .om-map-preview {grid-row:span 3}
+  .om-map-head strong {font-size:14px}
+  .om-map-foot {padding-top:0;border:0}
+  .om-map-desc {font-size:12px;line-height:1.35}
+  #om-career-strip {gap:4px}
+  #om-career-strip .om-career-pill {padding:3px 5px;font-size:11px}
+}
+@media (orientation:landscape) and (max-height:540px) {
+  #om-menu-overlay .om-menu-card {grid-template-columns:26% minmax(0,1fr)}
+  #om-menu-overlay .om-menu-body {padding:7px;gap:5px}
+  #om-menu-overlay .om-menu-actions {
+    display:grid;
+    grid-template-columns:1fr 1.2fr .9fr;
+    bottom:-7px;
+    padding:4px 0;
+  }
+  #om-menu-overlay .om-menu-actions button {grid-column:auto;font-size:13px;padding-inline:4px}
+  #om-menu-overlay #om-resume-btn {grid-column:1/-1}
+}
