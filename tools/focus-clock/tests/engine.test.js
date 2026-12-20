@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { initial, valid, week, remaining, toggle, complete } from '../js/engine.js';
+import { initial, valid, week, remaining, toggle, complete, forecast } from '../js/engine.js';
 
 test('pause, reload and resume preserve millisecond precision across sleep', () => {
   const state = initial();
@@ -52,4 +52,14 @@ test('malformed saved timer state cannot masquerade as an active session', () =>
   for (const patch of [{ phase: 4 }, { durations: [-1, 5, 15] }, { history: [null] }, { tasks: [{}] }, { end: Infinity }]) {
     assert.ok(!valid({ ...initial(), ...patch }));
   }
+});
+
+test('midnight forecast matches the recorded day and next break', () => {
+  const state = initial();
+  const now = new Date(2026, 3, 10, 23, 50).getTime();
+  state.history = [1, 2, 3].map(n => ({ end: now - n * 3600000, minutes: 25, title: '写作' }));
+  toggle(state, now);
+  assert.deepEqual(forecast(state, now), { round: 1, next: 1, finish: '明日 00:15' });
+  complete(state, state.end);
+  assert.equal(state.phase, 1);
 });

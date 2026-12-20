@@ -32,16 +32,27 @@ export function remaining(state, now) {
   return state.end ? Math.max(0, state.end - now) : state.left || state.durations[state.phase] * 60000;
 }
 
+export function forecast(state, now) {
+  const end = state.end || now + remaining(state, now);
+  const date = new Date(end);
+  const tomorrow = dayKey(date) !== dayKey(new Date(now));
+  const count = week(state.history, end)[6].sessions.length;
+  const round = state.phase ? Math.max(1, count) : count + 1;
+  const next = state.phase ? 0 : round % 4 ? 1 : 2;
+  const time = [date.getHours(), date.getMinutes()].map(n => String(n).padStart(2, '0')).join(':');
+  return { round, next, finish: (tomorrow ? '明日 ' : '') + time };
+}
+
 // Only the phase explicitly started by the user can complete while the tab sleeps.
 export function complete(state, now) {
   if (!state.end || now < state.end) return false;
+  const { next } = forecast(state, now);
   if (state.phase === 0) {
     const task = state.tasks.find(t => t.title === state.selected);
     if (task) task.done++;
     state.history.push({ title: state.selected || '自由专注', end: state.end, minutes: state.durations[0] });
-    const completed = week(state.history, state.end)[6].sessions.length;
-    state.phase = completed % 4 ? 1 : 2;
-  } else state.phase = 0;
+  }
+  state.phase = next;
   state.end = state.left = 0;
   return true;
 }

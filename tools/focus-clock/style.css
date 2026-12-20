@@ -41,3 +41,5 @@ summary {cursor:pointer;font-size:14px}
   #clock {font-size:clamp(22px,min(10svh,6vw),46px)}
   .workspace > section > :is(#status,details) {grid-column:1/-1}
 }
+
+#finish {color:var(--accent);font-variant-numeric:tabular-nums}

@@ -120,9 +120,11 @@ def check_tool(page, name):
         page.locator('#add button').tap()
         page.locator('#toggle').tap()
         assert page.locator('#toggle').inner_text() == '暂停'
+        assert '预计' in page.locator('#finish').inner_text()
         page.locator('#toggle').tap()
         page.reload()
         assert page.locator('#toggle').inner_text() == '继续专注'
+        assert '现在继续' in page.locator('#finish').inner_text()
         assert page.locator('#task').input_value() == '阅读'
         page.evaluate('''() => {
             const key = 'focus_clock_v1';

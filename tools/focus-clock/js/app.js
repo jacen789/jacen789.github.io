@@ -1,6 +1,6 @@
 import { byId, dayKey, setup, element, localRecord, downloadText } from '../../../shared/studio.js';
 import { ScreenAwake } from '../../../shared/screen-awake.js';
-import { initial, valid, complete, remaining, toggle, week } from './engine.js';
+import { initial, valid, complete, remaining, toggle, week, forecast } from './engine.js';
 
 const play = setup();
 const key = 'focus_clock_v1';
@@ -12,6 +12,16 @@ const phase = byId('phase');
 const task = byId('task');
 const status = byId('status');
 let reportDay;
+let forecastMinute;
+
+function drawForecast(now) {
+  const { round, next, finish } = forecast(state, now);
+  forecastMinute = Math.floor(now / 60000);
+  byId('cycle').textContent = '第 ' + round + ' 轮';
+  byId('next-phase').textContent = '接下来 · ' + phase.options[next].text + ' ' + state.durations[next] + ' 分钟';
+  const start = state.end ? '预计 ' : state.left ? '现在继续，' : '现在开始，';
+  byId('finish').textContent = start + finish + ' 结束';
+}
 const busy = () => !!(state.end || state.left);
 const describe = h => new Date(h.end).toLocaleString('zh-CN') + ' · ' + h.title + ' · ' + h.minutes + ' 分钟';
 
@@ -30,10 +40,7 @@ function drawReport(days) {
   const today = days[days.length - 1];
   reportDay = today.key;
   const count = today.sessions.length;
-  byId('cycle').textContent = '第 ' + (state.phase ? Math.max(1, count) : count + 1) + ' 轮';
-  const next = state.phase ? 0 : (count + 1) % 4 === 0 ? 2 : 1;
   byId('goal-progress').textContent = '今日 ' + count + '/' + state.goal + ' 轮' + (count >= state.goal ? ' · 达标' : '');
-  byId('next-phase').textContent = '接下来 · ' + phase.options[next].text + ' ' + state.durations[next] + ' 分钟';
   const trees = byId('trees');
   trees.style.setProperty('--columns', Math.min(10, state.goal));
   trees.replaceChildren(...Array.from({ length: state.goal }, (_, i) => {
@@ -107,6 +114,7 @@ function refresh(persist = true) {
   awake.setWanted(!!state.end && byId('awake').checked);
   drawTasks();
   drawReport(days);
+  drawForecast(now);
   byId('clock').textContent = '';
   displayTime(now);
 }
@@ -122,6 +130,7 @@ function tick() {
     refresh();
   } else if (dayKey(new Date(now)) !== reportDay) refresh();
   else if (state.end) displayTime(now);
+  else if (Math.floor(now / 60000) !== forecastMinute) drawForecast(now);
 }
 byId('toggle').onclick = () => {
   status.textContent = '';
