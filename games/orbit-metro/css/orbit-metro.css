@@ -36,7 +36,7 @@
   --radius-md: 14px;
   --radius-lg: 20px;
 
-  --target-size: 32px;
+  --target-size: 36px;
   --font-sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, monospace;
 
@@ -1375,6 +1375,10 @@ a:focus-visible {
   #om-career-strip .om-career-pill {padding:3px 5px;font-size:11px}
 }
 @media (orientation:landscape) and (max-height:540px) {
+  .om-topbar { --target-size: 36px; padding-block: 3px; }
+  .om-lines-dock { align-items: stretch; }
+  .om-line-chip { align-content: space-between; padding: 4px 5px; }
+  .om-toast { padding: 5px 10px 5px 12px; font-size: 0.76rem; }
   #om-menu-overlay .om-menu-card {grid-template-columns:26% minmax(0,1fr)}
   #om-menu-overlay .om-menu-body {padding:7px;gap:5px}
   #om-menu-overlay .om-menu-actions {
@@ -1385,4 +1389,17 @@ a:focus-visible {
   }
   #om-menu-overlay .om-menu-actions button {grid-column:auto;font-size:13px;padding-inline:4px}
   #om-menu-overlay #om-resume-btn {grid-column:1/-1}
+}
+
+.om-lines-dock { align-items: stretch; }
+.om-line-mini-actions { gap: 5px; }
+.om-line-mini-btn { min-inline-size: 28px; min-block-size: 28px; font-size: 0.8rem; }
+.om-toast { padding: 6px 10px 6px 14px; }
+
+@media (pointer: coarse) {
+  .om-line-mini-btn { min-inline-size: 30px; min-block-size: 30px; }
+  .om-kbd,
+  .om-kbd-grid {
+    display: none;
+  }
 }
