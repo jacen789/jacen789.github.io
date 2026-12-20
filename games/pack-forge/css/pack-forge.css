@@ -945,7 +945,7 @@ kbd {
   position: relative;
   border-radius: 6px;
   border: 1px solid rgba(56, 189, 248, 0.18);
-  background: linear-gradient(145deg, #131d2d, #0d1421);
+  background: linear-gradient(145deg, #1c324c, #102038);
   box-shadow: inset 0 0 0 1px rgba(125, 211, 252, 0.06);
   cursor: pointer;
   transition: border-color 0.12s ease, background-color 0.12s ease;
@@ -2325,21 +2325,241 @@ kbd {
   }
 }
 
-@media (orientation: landscape) and (min-width: 560px) and (max-height: 500px) {
-  .pf-shell .pf-stamina-strip { display: flex; gap: 4px; align-items: center; justify-content: space-between; }
-  .pf-shell .pf-stam-right { min-width: 0; }
-  .pf-shell .pf-stam-right .pf-stam-msg { display: none; }
-  .pf-stage-col:has(.pf-arena[hidden]) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
-  }
+/* Explicit flex and grid declarations must not expose inactive phases. */
+[hidden] { display: none !important; }
+.pf-grid-stage {
+  margin-inline: auto;
+  max-width: clamp(320px, 130dvh - 480px, 680px);
+}
+.pf-main { grid-template-columns: minmax(0, 1.15fr) minmax(420px, 1fr); }
+.pf-shop-actions { grid-template-columns: 1fr 1.5fr; align-items: stretch; }
+.pf-shop-price {
+  width: 100%;
+  min-height: 34px;
+  padding: 3px 0;
+  background: #103538;
+  color: #80f6dd;
+  border: 1px solid #277c77;
+  border-radius: 7px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.pf-shop-price:disabled { opacity: .65; cursor: default; }
+.pf-shop-price:enabled:hover { background: #175651; }
+.pf-shop-lock-btn { height: 27px; width: 27px; }
+.pf-shop-card.is-selected { border-color: #6ee7ff; box-shadow: inset 0 0 0 2px #38bdf8; }
+.pf-shop-card { min-width: 0; }
+.pf-shop-name { overflow-wrap: anywhere; }
+.pf-shop-card.is-sold { justify-content: center; }
+.pf-bench-slot:not(.has-item) { touch-action: pan-y; }
+.pf-bench-name { width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.pf-banner-text { overflow-wrap: anywhere; }
+.pf-stage-banner { min-height: 44px; }
+#pf-intel { display: grid; gap: 8px; }
+#pf-intel-btn { display: none; }
+#pf-intel-dialog .pf-dialog-card { padding: 12px; gap: 10px; }
+#pf-intel-dialog form button { padding: 6px 14px; }
+#pf-intel-body { overflow-y: auto; }
+#pf-cancel-btn { color: var(--pf-cyan-hi); }
+.pf-speed-btn, .pf-skip-btn { min-height: 34px; }
+.pf-fighter-name { overflow-wrap: anywhere; }
+.pf-arena-top { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.pf-arena-center {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  flex-direction: row;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  width: 100%;
+}
+.pf-battle-result { margin-top: 6px; }
+.pf-fighter { min-width: 0; }
+.pf-fighter-head { flex-wrap: wrap; }
+.pf-battle-btn { justify-content: center; gap: 8px; }
+.pf-bench-actions { flex-wrap: wrap; }
+@media (max-width: 1040px) {
+  .pf-shell { gap: 5px; padding: 5px 7px max(6px, env(safe-area-inset-bottom)); }
+  .pf-main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; flex: none; }
+  .pf-stage-col, .pf-console, .pf-console-stack { gap: 5px; }
+  .pf-topbar { display: grid; grid-template-columns: auto 1fr; gap: 4px; padding: 4px; }
+  .pf-top-actions { justify-content: end; gap: 4px; flex-wrap: wrap; }
+  .pf-hud-strip { grid-column: 1 / -1; grid-row: 2; gap: 3px; }
+  .pf-pill { padding: 4px 6px; gap: 4px; }
+  .pf-stamina-strip { display: flex; align-items: center; justify-content: space-between; padding: 3px 7px; min-height: 38px; }
+  .pf-stam-msg, .pf-stam-meter-wrap, .pf-bench-head .pf-muted, .pf-hint-inline, .pf-shop-actions kbd, .pf-bench-actions kbd { display: none; }
+  .pf-stam-right { min-width: 0; }
+  .pf-stam-left, .pf-stam-metrics { font-size: 12px; gap: 5px; }
+  .pf-forge-pill-btn { min-height: 30px; padding: 3px 8px; }
+  .pf-grid-panel, .pf-bench-panel, .pf-shop-panel { padding: 5px; }
+  .pf-grid-head, .pf-shop-head, .pf-bench-head { margin-bottom: 4px; gap: 4px; }
+  .pf-grid-head-left { gap: 4px; }
+  .pf-grid-stage { max-width: 420px; }
+  .pf-bench-slots { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 3px; }
+  .pf-bench-slot { min-height: 44px; padding: 2px; gap: 0; }
+  .pf-bench-slot .pf-bench-shape { display: none; }
+  .pf-bench-empty, .pf-bench-name { font-size: 10px; }
+  .pf-tool-btn { padding: 4px 8px; min-height: 30px; }
+  .pf-shop-slots { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; margin-bottom: 6px; }
+  .pf-shop-card { gap: 3px; padding: 3px; min-height: 124px; }
+  .pf-shop-name { font-size: 11px; }
+  .pf-shop-top-tags { gap: 0; }
+  .pf-shop-match-dot { padding: 1px; font-size: 10px; }
+  .pf-shop-actions { grid-template-columns: 1fr 1.5fr; gap: 4px; }
+  .pf-shop-actions button { padding: 4px 8px; min-height: 42px; font-size: 13px; }
+  .pf-shop-actions .pf-battle-btn-main { font-size: 14px; }
+  .pf-stage-banner { padding: 4px 6px; gap: 5px; min-height: 38px; font-size: 12px; }
+  .pf-arena { padding: 6px; }
+  .pf-arena-top { gap: 6px; }
+  .pf-fighter { padding: 6px; }
+  .pf-fighter-head { gap: 4px; }
+  .pf-speed-btn { min-width: 34px; }
+  .pf-top-actions button { padding-inline: 5px; }
+}
+@media (max-width: 740px), (max-height: 550px) and (max-width: 1040px) {
+  .pf-title-lockup, .pf-life-pips, .pf-stam-eff, #pf-shop-console > #pf-intel { display: none; }
+  #pf-intel-btn { display: inline-flex; }
+  .pf-shop-actions { grid-template-columns: 1fr 50px 1.5fr; }
+  .pf-top-actions, .pf-mode-switch { gap: 2px; }
+  .pf-top-actions button { font-size: 12px; padding-inline: 3px; }
+  .pf-pill { padding: 3px 5px; font-size: 12px; gap: 3px; }
+  .pf-grid-head .pf-muted { display: none; }
+  .pf-shop-slots { gap: 3px; }
+  .pf-shop-card .pf-shape-mini { display: none; }
+  .pf-shop-card { min-height: 117px; }
+  .pf-shop-card > svg { width: 23px; height: 23px; }
+  .pf-shop-card .pf-shop-name { line-height: 1.1; }
+  .pf-shop-lock-btn { width: 25px; height: 25px; }
+  .pf-stam-metrics { font-size: 11px; }
+  .pf-stam-badge { padding: 2px 4px; font-size: 11px; }
+  .pf-stam-left, .pf-stam-metrics { gap: 3px; }
+  .pf-stamina-strip { gap: 2px; }
+  .pf-forge-pill-btn { font-size: 11px; padding-inline: 5px; }
+  .pf-mod-label { display: none; }
+}
+@media (max-width: 599px), (max-width: 740px) and (orientation: portrait) {
+  .pf-main { grid-template-columns: minmax(0, 1fr); }
+  .pf-grid-stage { max-width: clamp(245px, 130dvh - 600px, 410px); }
+  .pf-stage-banner { order: 1; }
+  .pf-shop-head { margin: 0; }
+  .pf-shop-head .pf-section-title { display: none; }
+  .pf-shop-head .pf-wish-pill { margin-bottom: 4px; }
+  .pf-shop-slots { margin-bottom: 4px; }
+  .pf-shop-actions button { padding-inline: 4px; }
+  .pf-shop-panel { padding: 4px; }
+  .pf-battle-result { padding: 7px; gap: 6px; }
+  .pf-battle-result button { width: 100%; }
+}
+@media (max-width: 374px) {
+  .pf-shell { padding-inline: 4px; }
+  .pf-top-actions button { padding-inline: 2px; }
+  .pf-cmd-dot, .pf-stam-vs { display: none; }
+  .pf-shop-match-dot { font-size: 9px; }
+  .pf-shop-card { padding: 2px; }
+  .pf-shop-price { font-size: 11px; }
+  .pf-stam-metrics { gap: 2px; }
+}
+@media (min-width: 600px) and (max-width: 1040px) and (max-height: 550px) {
+  .pf-topbar { grid-template-columns: auto 1fr auto; }
+  .pf-hud-strip { grid-column: 2; grid-row: 1; }
+  .pf-hud-strip .pf-pill-label:not(#pf-round-label) { display: none; }
+  .pf-stage-col, #pf-shop-console, .pf-console { display: contents; }
   .pf-grid-panel { grid-area: 1 / 1 / 3 / 2; }
-  .pf-shell .pf-main .pf-grid-stage { max-width: min(100%, max(164px, 130dvh - 288px)); }
-  .pf-grid-head .pf-muted, .pf-grid-head-right, .pf-bench-head .pf-muted { display: none; }
-  .pf-stage-banner { max-height: 40px; overflow: auto; align-items: flex-start; }
-  .pf-stage-banner .pf-banner-text { font-size: 11px; }
-  .pf-shell .pf-bench-slot { min-height: 36px; padding: 2px; }
-  .pf-bench-panel .pf-bench-head { margin-bottom: 2px; }
-  .pf-shell .pf-bench-slots { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pf-hud-strip { flex-wrap: nowrap; }
+  .pf-hud-strip .pf-pill { padding: 3px; font-size: 11px; }
+  .pf-hud-strip .pf-pill--cargo, .pf-cmd-dot { display: none; }
+  .pf-top-actions button { height: 30px; }
+  .pf-stage-banner { max-height: 42px; overflow-y: auto; }
+  .pf-shop-match-dot { font-size: 9px; white-space: nowrap; }
+  .pf-shop-card { padding: 2px; }
+  .pf-shop-card .pf-shop-lock-btn { width: 23px; }
+  .pf-stage-banner { grid-area: 3 / 1; }
+  .pf-shop-panel { grid-area: 2 / 2 / 4 / 3; }
+  .pf-bench-panel { grid-area: 1 / 2; }
+  .pf-bench-slot { min-height: 36px; }
+  .pf-grid-stage { max-width: clamp(194px, 130dvh - 226px, 400px); }
+  .pf-main { gap: 4px; }
+  .pf-shop-head .pf-section-title { display: none; }
+  .pf-shop-head { margin: 0; }
+  .pf-shop-card { min-height: 110px; }
+  .pf-shop-actions button { padding-inline: 2px; }
+  .pf-arena { grid-area: 1 / 1; }
+  .pf-arena:not([hidden]) ~ .pf-grid-panel { grid-area: 2 / 1; }
+  #pf-battle-console { grid-area: 1 / 2 / 3 / 3; }
+  .pf-arena-center { gap: 3px; }
+  .pf-speed-btn { min-width: 26px; }
+}
+
+.pf-cell.is-target {
+  display: grid;
+  place-items: center;
+  background: #103639;
+  border-color: #2dd4bf;
+}
+.pf-cell.is-target::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  background: #6df8d8;
+  border-radius: 50%;
+  box-shadow: 0 0 8px #2dd4bf;
+}
+
+.pf-shop-actions button { touch-action: manipulation; }
+.pf-shop-card .pf-shop-price:disabled { color: #ffc3c3; background: #36242a; border-color: #814352; }
+@media (max-width: 599px) and (max-height: 745px) {
+  /* A vertical tray fits next to the 8×6 board and keeps all five prices in reach. */
+  .is-shopping .pf-stage-col {
+    display: grid;
+    grid-template-columns: minmax(0,1fr) 48px;
+    gap: 4px;
+  }
+  .is-shopping .pf-grid-panel, .pf-bench-panel { display: contents; }
+  .is-shopping .pf-grid-head { display: none; }
+  .pf-bench-head { grid-area: 1 / 1 / 2 / 3; margin: 0; }
+  .pf-bench-head .pf-section-title { font-size: 12px; }
+  .pf-bench-head .pf-section-title::after { content: ' →'; }
+  .is-shopping .pf-grid-stage { grid-area: 2 / 1; max-width: clamp(240px, 130dvh - 510px, 380px); }
+  .pf-bench-slots { grid-area: 2 / 2; grid-template-columns: 1fr; grid-template-rows: repeat(6,minmax(0,1fr)); }
+  .pf-bench-slot { min-height: 0; overflow: hidden; }
+  .pf-bench-slot .pf-mod-svg { height: 17px; }
+  .pf-stage-banner { grid-area: 3 / 1 / 4 / 3; height: 40px; min-height: 0; overflow-y: auto; }
+  .pf-shop-card { min-height: 120px; }
+}
+@media (max-width: 350px) {
+  .pf-top-actions .pf-icon-btn, .pf-top-brand .pf-icon-btn { width: 26px; }
+  .pf-badge-count { display: none; }
+  .pf-top-actions button { font-size: 11px; }
+  .pf-tool-btn { padding-inline: 4px; }
+  .pf-bench-actions { gap: 3px; }
+  .pf-shop-card .pf-shop-price { min-height: 32px; }
+  .pf-shop-card .pf-shop-lock-btn { width: 22px; }
+  .pf-shop-card .pf-shop-match-dot { font-size: 8px; white-space: nowrap; }
+}
+@media (min-width: 600px) and (max-width: 1040px) and (max-height: 400px) {
+  .pf-shell { padding-block: 3px; gap: 3px; }
+  .pf-topbar { padding: 2px; }
+  .pf-top-brand .pf-icon-btn { height: 30px; }
+  .pf-stamina-strip { min-height: 34px; padding-block: 1px; }
+  .pf-shop-actions button { min-height: 40px; }
+  .pf-shop-slots { margin-bottom: 3px; }
+  .pf-grid-stage { max-width: clamp(190px, 130dvh - 237px, 290px); }
+  .pf-arena { padding: 4px; }
+  .pf-fighter { padding: 4px; }
+  .pf-battle-result { padding: 4px; gap: 4px; }
+  .pf-battle-result button { padding: 6px; }
+  .pf-fighter-head { font-size: 11px; }
+  .pf-status-row:empty { display: none; }
+  .pf-battle-result .pf-result-copy { gap: 2px; }
+  .pf-battle-result .pf-result-copy span { font-size: 11px; }
+}
+
+.pf-summary-card { overflow-y: auto; }
+.pf-summary-card > * { flex-shrink: 0; }
+.pf-shop-card.is-sold .pf-bench-empty { color: var(--pf-text); }
+.pf-shop-card.is-sold { opacity: .65; }
+@media (min-width: 741px) and (max-width: 1040px) and (min-height: 551px) {
+  .pf-topbar { grid-template-columns: auto 1fr; }
+  .pf-stam-msg { display: block; }
+  .pf-stam-right { min-width: 0; }
+  .pf-top-actions button { font-size: 12px; }
 }

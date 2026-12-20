@@ -172,6 +172,10 @@ function boot() {
   let career = loadCareer();
 
   const dom = {
+    intel: document.getElementById('pf-intel'),
+    intelDialog: document.getElementById('pf-intel-dialog'),
+    intelBtn: document.getElementById('pf-intel-btn'),
+    cancelBtn: document.getElementById('pf-cancel-btn'),
     dailyTag: document.getElementById('pf-daily-tag'),
     roundLabel: document.getElementById('pf-round-label'),
     winsVal: document.getElementById('pf-wins-val'),
@@ -298,7 +302,7 @@ function boot() {
   };
 
   // Setup Safari closedby light-dismiss fallback on all native dialogs
-  [dom.commanderDialog, dom.blueprintDialog, dom.rulesDialog, dom.summaryDialog].forEach(setupLightDismissFallback);
+  [dom.commanderDialog, dom.blueprintDialog, dom.rulesDialog, dom.summaryDialog, dom.intelDialog].forEach(setupLightDismissFallback);
 
   // Interactive UI State
   const ui = {
@@ -315,7 +319,7 @@ function boot() {
     firingUntil: new Map(), // instanceId -> timestamp ms
     bannerTone: 'idle',
     bannerBadge: '整备阶段',
-    bannerText: '点击或拖拽模块自由摆放；按 R 或右键旋转，将配对模块紧邻即可触发金色蓝图合成。',
+    bannerText: dom.bannerText.textContent,
     careerRecordedThisRun: false,
   };
 
@@ -391,6 +395,8 @@ function boot() {
 
   function clearHeld() {
     ui.held = null;
+    ui.hovered = null;
+    ui.hoverCell = null;
     ui.pendingDrag = null;
     ui.isPointerDragging = false;
     dom.dragFloat.hidden = true;
@@ -425,7 +431,7 @@ function boot() {
     const build = computeBuildStats(s.gridItems, s.commanderId, preview);
     const stamina = computeStaminaTelemetry(s.gridItems, s.commanderId, preview);
     const readyPairs = findSynthesisPairs(s.gridItems, s.unlocked, preview);
-    const realReadyPairs = readyPairs.filter((p) => !p.isPreview);
+    const realReadyPairs = preview ? findSynthesisPairs(s.gridItems, s.unlocked) : readyPairs;
     const blueprints = getBlueprintStatuses(s);
 
     renderTopHud(s, blueprints);
@@ -433,6 +439,9 @@ function boot() {
     renderGrid(s, build, readyPairs);
     renderBench(s);
 
+    dom.cancelBtn.hidden = !ui.held || ui.isPointerDragging;
+    document.getElementById('pf-bench-panel').hidden = !isShop;
+    document.getElementById('pf-main').classList.toggle('is-shopping', isShop);
     dom.shopConsole.hidden = !isShop;
     dom.battleConsole.hidden = isShop;
     dom.arena.hidden = isShop;
@@ -518,6 +527,21 @@ function boot() {
       }
     }
 
+    // Show valid tap targets before the player commits a purchase.
+    const targets = new Set();
+    if (heldDef && !ui.isPointerDragging) {
+      const rot = ui.held.rotation;
+      const ignore = ui.held.source.instanceId;
+      for (let y = 0; y < GRID_ROWS; y++) {
+        for (let x = 0; x < GRID_COLS; x++) {
+          const anchor = getAnchorForHoverCell(heldDef.id, rot, { x, y });
+          const check = holdingBag
+            ? canApplyBag(s.unlocked, heldDef, anchor.x, anchor.y, rot)
+            : canPlaceItem(s.unlocked, s.gridItems, heldDef, anchor.x, anchor.y, rot, ignore);
+          if (check.valid) targets.add(y * GRID_COLS + x);
+        }
+      }
+    }
     const cellNodes = [];
     for (let y = 0; y < GRID_ROWS; y += 1) {
       for (let x = 0; x < GRID_COLS; x += 1) {
@@ -527,7 +551,7 @@ function boot() {
         cell.dataset.y = String(y);
         cell.setAttribute('role', 'gridcell');
         cell.classList.add(unlocked ? 'is-unlocked' : 'is-locked');
-        if (!unlocked && holdingBag) cell.classList.add('is-expandable');
+        if (targets.has(y * GRID_COLS + x)) cell.classList.add('is-target');
         if (occSet.has(`${x},${y}`)) cell.classList.add('is-occupied');
         cellNodes.push(cell);
       }
@@ -738,6 +762,7 @@ function boot() {
 
         const canSwap =
           !check.valid &&
+          ui.held.source.zone !== 'shop' &&
           check.reason === 'collision' &&
           check.collidingIds?.length === 1 &&
           (ui.held.source.zone === 'bench' || game.findEmptyBenchIndex() !== -1);
@@ -985,7 +1010,12 @@ function boot() {
       card.appendChild(createItemIconSvg(def, 26));
       card.appendChild(el('span', 'pf-shop-name', def.name));
       card.appendChild(createShapeMiniGrid(def, 0));
-      card.appendChild(el('span', 'pf-shop-price', `◈ ${slot.cost}`));
+      const buy = el('button', 'pf-shop-price', `购 ◈${slot.cost}`);
+      buy.type = 'button';
+      buy.disabled = slot.cost > s.gold;
+      buy.setAttribute('aria-label', `${slot.cost} 星币购买${def.name}并自动${def.category === 'bag' ? '扩容' : '装备'}`);
+      buy.addEventListener('click', () => quickBuy(idx));
+      card.appendChild(buy);
 
       return card;
     });
@@ -995,19 +1025,19 @@ function boot() {
     if (s.freeRerollAvailable) {
       dom.rerollBtn.classList.add('is-free');
       dom.rerollBtn.disabled = false;
-      dom.rerollLabel.textContent = '↻ 刷新商店 (免费!)';
+      dom.rerollLabel.textContent = '↻ 免费刷新';
     } else {
       dom.rerollBtn.classList.remove('is-free');
       dom.rerollBtn.disabled = s.gold < REROLL_COST;
-      dom.rerollLabel.textContent = `↻ 刷新商店 (◈ ${REROLL_COST})`;
+      dom.rerollLabel.textContent = `↻ 刷新 ◈${REROLL_COST}`;
     }
   }
 
   function renderNextRival(s, realReadyPairs) {
     const rival = game.getRivalForRound(s.round);
-    dom.nextRivalTag.textContent = rival.isBoss
-      ? `BOSS ALERT · 第 ${s.round} 轮最终首领`
-      : `NEXT RIVAL · 第 ${s.round} 轮敌舰`;
+    dom.nextRivalTag.textContent = s.endless
+      ? `无尽模式 · 第 ${s.round} 轮`
+      : `第 ${s.wins + 1} 关 · ${rival.isBoss ? '首领战' : '敌舰情报'}`;
     dom.nextRivalName.textContent = `${rival.name} · ${rival.title}`;
     dom.nextRivalSub.textContent = `生命 ${rival.maxHp} · ${rival.items.length} 件武装`;
 
@@ -1018,9 +1048,9 @@ function boot() {
     dom.nextRivalChips.replaceChildren(...chips);
 
     if (realReadyPairs.length > 0) {
-      dom.battleBtnLabel.textContent = `⚔ 锻造 ${realReadyPairs.length} 件并开战 (第 ${s.round} 轮)`;
+      dom.battleBtnLabel.textContent = `锻造并出战 · ${s.round}`;
     } else {
-      dom.battleBtnLabel.textContent = `⚔ 开始第 ${s.round} 轮战斗`;
+      dom.battleBtnLabel.textContent = `开始第 ${s.round} 轮`;
     }
   }
 
@@ -1262,8 +1292,6 @@ function boot() {
 
     clearHeld();
     ui.selected = null;
-    ui.hovered = null;
-
     const res = game.startBattle();
     if (!res.ok) return;
 
@@ -1281,6 +1309,9 @@ function boot() {
     dom.fxStage.replaceChildren();
     renderAll();
 
+    window.scrollTo(0, 0);
+    const build = computeBuildStats(game.state.gridItems, game.state.commanderId);
+    let lastStatsTs = -Infinity;
     const tickLoop = (ts) => {
       if (game.state.phase !== 'battle' || !game.battle) return;
       const elapsedSec = Math.min(0.1, (ts - ui.lastFrameTs) / 1000);
@@ -1299,11 +1330,14 @@ function boot() {
         handleBattleEvents(allEvents);
       }
 
-      renderBattleArena();
-      renderBattleBreakdown();
-      // Keep grid cooldown overlays crisp
-      const build = computeBuildStats(game.state.gridItems, game.state.commanderId);
-      renderGrid(game.state, build, []);
+      // The loadout is fixed for the round. Avoid rebuilding all tiles and
+      // contribution rows on every display frame, especially on phones.
+      if (ts - lastStatsTs >= 100) {
+        lastStatsTs = ts;
+        renderBattleArena();
+        renderBattleBreakdown();
+        renderGrid(game.state, build, []);
+      }
 
       if (game.battle.finished) {
         finishBattleFlow();
@@ -1322,9 +1356,12 @@ function boot() {
     }
     const res = game.advanceToNextShop();
     if (!res.ok) return;
+    window.scrollTo(0, 0);
     audio.playReroll();
     if (res.bonusGranted) {
       setBanner('舰长补给', `铁壁重工被动触发：获赠【${res.bonusGranted.name}】（已放入暂存台）！`, 'bag');
+    } else if (!game.state.endless && !game.state.lastBattleSummary?.victory) {
+      setBanner('再次挑战', `补给已到账，调整装备再战${game.getRivalForRound().name}。`, 'bag');
     } else {
       setBanner('整备阶段', `第 ${res.round} 轮补给就绪！首刷免费，查看蓝图可对缺失材料许愿。`, 'idle');
     }
@@ -1460,7 +1497,7 @@ function boot() {
     dom.summaryBadges.replaceChildren(...badges);
 
     dom.summaryNote.textContent = canEndless
-      ? '你已击败第 10 轮星穹无畏旗舰！可选择继续踏入【无尽星海】挑战极限配装，或更换舰长流派开启全新航程。'
+      ? '你已击败全部 10 艘敌舰！可选择继续踏入【无尽星海】挑战极限配装，或更换舰长流派开启全新航程。'
       : `本局共获胜 ${s.wins} 场、锻造 ${s.forgedCount} 件高阶模块，峰值输出达到 ${s.peakDps.toFixed(1)} DPS。`;
 
     const stats = [
@@ -1485,9 +1522,12 @@ function boot() {
 
   function executeForgeNow() {
     if (game.state.phase !== 'shop') return;
+    clearHeld();
+    ui.selected = null;
     const forged = game.forgeAllReady();
     if (forged.length === 0) {
       audio.playError();
+      renderAll();
       return;
     }
     audio.playForge();
@@ -1509,6 +1549,7 @@ function boot() {
     const res = game.placeOnGrid(ui.held.source, anchor.x, anchor.y, ui.held.rotation);
     if (res.ok) {
       if (res.action === 'expand') {
+        ui.selected = null;
         audio.playExpand();
         setBanner('货舱扩容', `永久解锁 +${res.expandedCells} 格钛金货舱空间！`, 'bag');
         announce(`解锁 ${res.expandedCells} 格货舱`);
@@ -1551,6 +1592,7 @@ function boot() {
     const def = ITEMS[ui.held.itemId];
     const res = game.moveToBench(ui.held.source, benchIdx);
     if (res.ok) {
+      ui.selected = null;
       audio.playSnap(false);
       setBanner('已暂存', `【${def.name}】已移入暂存台（不参与当前战斗）。`, 'idle');
       clearHeld();
@@ -1640,7 +1682,8 @@ function boot() {
   });
 
   dom.gridStage.addEventListener('pointermove', (event) => {
-    if (ui.pendingDrag && ui.pendingDrag.pointerId !== event.pointerId) return;
+    if (game.state.phase !== 'shop') return;
+    if (ui.isPointerDragging || (ui.pendingDrag && ui.pendingDrag.pointerId !== event.pointerId)) return;
     const cell = getCellAtClientPoint(event.clientX, event.clientY);
     const prevCell = ui.hoverCell;
     ui.hoverCell = cell;
@@ -1659,6 +1702,7 @@ function boot() {
   });
 
   dom.gridStage.addEventListener('pointerleave', () => {
+    if (game.state.phase !== 'shop') return;
     if (!ui.isPointerDragging) {
       ui.hoverCell = null;
       if (ui.hovered?.zone === 'grid') ui.hovered = null;
@@ -1722,47 +1766,60 @@ function boot() {
     const item = game.state.bench[idx];
     if (item) {
       ui.hovered = { zone: 'bench', benchIndex: idx, itemId: item.itemId };
-      renderAll();
+      renderInspector(game.state, computeBuildStats(game.state.gridItems, game.state.commanderId));
     }
   });
 
   dom.benchSlots.addEventListener('pointerleave', () => {
     if (ui.hovered?.zone === 'bench') {
       ui.hovered = null;
-      renderAll();
+      renderInspector(game.state, computeBuildStats(game.state.gridItems, game.state.commanderId));
     }
   });
+
+  function quickBuy(idx) {
+    const slot = game.state.shop[idx];
+    if (!slot || slot.sold || ui.pendingDrag || game.state.phase !== 'shop') return;
+    const name = ITEMS[slot.itemId].name;
+    const res = game.equipShopSlot(idx);
+    if (!res.ok) {
+      audio.playError();
+      const reason = res.reason === 'no_locked_cells' ? '货舱已全部解锁' :
+        res.reason === 'insufficient_gold' ? '星币不足' : '货舱和暂存台已满';
+      setBanner('未购买', reason + '，未扣费。', 'warn');
+      return;
+    }
+    clearHeld();
+    ui.selected = res.instance ? {
+      zone: res.zone, instanceId: res.instance.instanceId, itemId: slot.itemId, benchIndex: res.benchIndex,
+    } : null;
+    if (res.action === 'expand') {
+      audio.playExpand();
+      setBanner('扩容成功', `新增 ${res.expandedCells} 格，花费 ${slot.cost} 星币。`, 'bag');
+    } else {
+      audio.playBuy();
+      const parked = res.zone === 'bench';
+      setBanner(parked ? '已暂存' : '已装备', name + (parked ? '放入暂存台，移入货舱才参战。' : '已装入货舱，可拖动调整位置。'));
+    }
+    renderAll();
+  }
 
   // Shop Card Interactions
   dom.shopSlots.addEventListener('pointerdown', (event) => {
     if (ui.pendingDrag) return;
     if (game.state.phase !== 'shop' || event.button !== 0) return;
-    if (event.target.closest('.pf-shop-lock-btn')) return;
+    if (event.target.closest('button')) return;
     const cardEl = event.target.closest('.pf-shop-card');
     if (!cardEl) return;
     const idx = Number(cardEl.dataset.shopIndex);
     const slot = game.state.shop[idx];
     if (!slot || slot.sold) return;
 
-    // Clicking the ALREADY click-held shop card a second time auto-buys cleanly!
-    if (ui.held && !ui.isPointerDragging && ui.held.source.zone === 'shop' && ui.held.source.slotIndex === idx) {
-      const def = ITEMS[slot.itemId];
-      if (def.category === 'bag') {
-        setBanner('扩展货舱', '请点击或拖至钛金货舱边界的未解锁格子以完成扩容！', 'bag');
-        return;
-      }
-      const res = game.buyShopSlot(idx);
-      if (res.ok) {
-        audio.playBuy();
-        clearHeld();
-        setBanner('已购入', `【${def.name}】已自动装入${res.zone === 'grid' ? '钛金货舱' : '暂存台'}！`, 'idle');
-        renderAll();
-      } else {
-        audio.playError();
-        setBanner('无法购入', res.reason === 'insufficient_gold' ? '星币不足！' : '货舱与暂存台均已满，请先腾出空间。', 'warn');
-      }
+    if (ui.held?.source.zone === 'shop' && ui.held.source.slotIndex === idx) {
+      cancelSelection();
       return;
     }
+    clearHeld();
 
     if (game.state.gold < slot.cost) {
       audio.playError();
@@ -1785,21 +1842,22 @@ function boot() {
   });
 
   dom.shopSlots.addEventListener('pointerover', (event) => {
-    if (ui.held) return;
+    if (ui.held || event.pointerType === 'touch') return;
     const cardEl = event.target.closest('.pf-shop-card');
     if (!cardEl) return;
     const idx = Number(cardEl.dataset.shopIndex);
     const slot = game.state.shop[idx];
     if (slot && !slot.sold) {
+      if (ui.hovered?.zone === 'shop' && ui.hovered.slotIndex === idx) return;
       ui.hovered = { zone: 'shop', slotIndex: idx, itemId: slot.itemId };
-      renderAll();
+      renderInspector(game.state, computeBuildStats(game.state.gridItems, game.state.commanderId));
     }
   });
 
   dom.shopSlots.addEventListener('pointerleave', () => {
     if (ui.hovered?.zone === 'shop') {
       ui.hovered = null;
-      renderAll();
+      renderInspector(game.state, computeBuildStats(game.state.gridItems, game.state.commanderId));
     }
   });
 
@@ -1859,6 +1917,7 @@ function boot() {
       }
 
       if (targetEl?.closest?.('#pf-sell-btn')) {
+        if (ui.held.source.zone === 'shop') { cancelSelection(); return; }
         handleSellAction();
         return;
       }
@@ -1879,12 +1938,12 @@ function boot() {
         rotation: pd.rotation,
       };
       audio.playPickup();
-      if (def.category === 'bag') {
-        setBanner('扩容就绪', `已拾起【${def.name}】：点击紧邻边界的未解锁格子扩容 · 按 R 旋转。`, 'bag');
+      if (def.category === 'bag' && pd.source.zone === 'shop') {
+        setBanner('扩容就绪', `${def.name} · 点绿点扩容，点价格自动扩容。`, 'bag');
       } else if (pd.source.zone === 'shop') {
-        setBanner('选购中', `已选中【${def.name}】(◈${def.cost})：点击货舱格放置 · 再点该卡自动装舱 · 按 R 旋转。`, 'idle');
+        setBanner('选购中', `${def.name} · 点绿点放置，点价格自动装备。`, 'idle');
       } else {
-        setBanner('已拾起', `正在移动【${def.name}】：点击货舱或暂存槽放下 · 按 R 旋转 · 按 S 出售。`, 'idle');
+        setBanner('已拾起', `${def.name} · 点绿点或暂存槽放下。`, 'idle');
       }
       renderAll();
     }
@@ -1903,6 +1962,19 @@ function boot() {
   // Controls & Keyboard Bindings
   // =========================================================================
 
+  function cancelSelection() {
+    clearHeld();
+    ui.selected = null;
+    setBanner('已取消', '点价格自动装备，或把商品拖进亮格。');
+    renderAll();
+  }
+
+  dom.cancelBtn.addEventListener('click', cancelSelection);
+  dom.intelBtn.addEventListener('click', () => {
+    document.getElementById('pf-intel-body').append(dom.intel);
+    dom.intelDialog.showModal();
+  });
+  dom.intelDialog.addEventListener('close', () => dom.shopConsole.append(dom.intel));
   dom.rotateBtn.addEventListener('click', handleRotateAction);
   dom.sellBtn.addEventListener('click', handleSellAction);
   dom.forgeNowBtn.addEventListener('click', executeForgeNow);
@@ -1912,6 +1984,9 @@ function boot() {
     if (game.state.phase !== 'shop') return;
     const res = game.rollShop({ free: false, initial: false });
     if (res.ok) {
+      clearHeld();
+      ui.selected = null;
+      setBanner('补给更新', '锁定商品已保留，点价格可自动装备。');
       audio.playReroll();
       renderAll();
     } else {
@@ -1943,6 +2018,7 @@ function boot() {
     if (game.state.mode === 'standard') return;
     stopBattleLoop();
     clearHeld();
+    ui.selected = null;
     ui.careerRecordedThisRun = false;
     game.startRun({ commanderId: game.state.commanderId, mode: 'standard' });
     audio.playReroll();
@@ -1954,6 +2030,7 @@ function boot() {
     if (game.state.mode === 'daily') return;
     stopBattleLoop();
     clearHeld();
+    ui.selected = null;
     ui.careerRecordedThisRun = false;
     game.startRun({ commanderId: game.state.commanderId, mode: 'daily' });
     audio.playForge();
@@ -1997,6 +2074,7 @@ function boot() {
     dom.summaryDialog.close();
     stopBattleLoop();
     clearHeld();
+    ui.selected = null;
     ui.careerRecordedThisRun = false;
     game.startRun({ commanderId: game.state.commanderId, mode: 'daily' });
     audio.playForge();
@@ -2010,17 +2088,17 @@ function boot() {
       dom.blueprintDialog,
       dom.rulesDialog,
       dom.summaryDialog,
+      dom.intelDialog,
     ].some((d) => d && d.open);
 
     if (event.key === 'Escape' && !anyDialogOpen && ui.held) {
-      clearHeld();
-      setBanner('已取消', '已放回当前模块。', 'idle');
-      renderAll();
+      cancelSelection();
       return;
     }
 
-    if (anyDialogOpen) return;
+    if (anyDialogOpen || event.repeat) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.code === 'Space' && event.target.matches('button:focus-visible')) return;
 
     const key = event.key.toLowerCase();
     if (key === 'r') {

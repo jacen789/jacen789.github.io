@@ -28,7 +28,6 @@ function installMobileLayout() {
     ],
     'abyss-dome': [['.ad-main', '掘进 控制台', '.ad-stage-col', '.ad-console']],
     'spire-core': [['#sc-view-map', '路线 情报', '.sc-map-card', '.sc-map-sidebar']],
-    'pack-forge': [['.pf-main', '货舱 补给 详情 出战', '.pf-stage-col', '.pf-shop-panel', '.pf-inspector', '.pf-launch-panel, #pf-battle-console']],
     'tactical-breach': [['.tb-console', '机甲 武器 战况', '.tb-section-head, .tb-mech-roster', '.tb-weapon-panel', '.tb-intel-panel']],
     'lucky-vault': [['.lv-main', '转盘 遗物与记录', '.lv-vault-stage', '.lv-sidebar']]
   };
@@ -46,7 +45,7 @@ function installMobileLayout() {
         nodes.forEach(node => node.toggleAttribute('data-mobile-away', i !== index));
       });
       if (phone.matches) {
-        root.closest('.ad-main, .pf-main, .sc-main, .tb-console, .lv-main, .app-shell > main, .app-shell > .studio-body, .app-shell > .studio-grid').scrollTop = 0;
+        root.closest('.ad-main, .sc-main, .tb-console, .lv-main, .app-shell > main, .app-shell > .studio-body, .app-shell > .studio-grid').scrollTop = 0;
         window.dispatchEvent(new Event('resize'));
       }
     }
@@ -60,17 +59,6 @@ function installMobileLayout() {
     root.append(nav);
     document.documentElement.classList.add('has-mobile-pages');
     select(0);
-    if (app === 'pack-forge') {
-      const arena = root.querySelector('.pf-arena');
-      const syncBattle = () => {
-        nav.children[0].textContent = arena.hidden ? "货舱" : "战斗";
-        nav.children[3].textContent = arena.hidden ? "出战" : "统计";
-        nav.children[1].hidden = nav.children[2].hidden = !arena.hidden;
-        select(0);
-      };
-      new MutationObserver(syncBattle).observe(arena, { attributes: true, attributeFilter: ['hidden'] });
-      syncBattle();
-    }
   }
 
   if (location.pathname.includes('/games/')) installFullscreen(['astra-blade', 'orbit-survivor', 'star-core-arena'].includes(app));

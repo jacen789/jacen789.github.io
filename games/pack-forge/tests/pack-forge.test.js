@@ -535,3 +535,57 @@ test('Strict repository invariants: zero .innerHTML, zero root-absolute paths, v
     assert.ok(sw.includes(`'${asset}'`), `sw.js must precache ${asset}`);
   }
 });
+
+test('快捷购买选择收益最大的扩容位置，满仓和重复购买都不扣费', () => {
+  const game = new PackForgeGame();
+  game.startRun({ seed: 'quick-pouch' });
+  const s = game.state;
+  const before = s.gold;
+  s.shop[0] = { itemId: 'pouch_2x2', cost: 4 };
+  s.shop[1] = { itemId: 'pouch_1x3', cost: 4 };
+  assert.equal(game.equipShopSlot(0).expandedCells, 4);
+  assert.equal(countUnlockedCells(s.unlocked), 24);
+  assert.equal(game.equipShopSlot(0).ok, false);
+  s.unlocked = createFullUnlockedGrid();
+  assert.equal(game.equipShopSlot(1).ok, false);
+  assert.equal(s.gold, before - 4);
+  assert.ok(!s.shop[1].sold);
+});
+
+test('快捷装备直接参战，重复结算不发放第二次奖励', () => {
+  const game = new PackForgeGame();
+  game.startRun({ seed: 'quick-equip' });
+  const s = game.state;
+  s.shop[0] = { itemId: 'whetstone_gem', cost: 4 };
+  const purchase = game.equipShopSlot(0);
+  assert.equal(purchase.zone, 'grid');
+  assert.ok(s.gridItems.includes(purchase.instance));
+  assert.ok(game.startBattle().ok);
+  assert.ok(game.completeBattle());
+  const rewardBalance = s.gold;
+  assert.equal(game.completeBattle(), null);
+  assert.equal(s.gold, rewardBalance);
+  assert.ok(game.advanceToNextShop().ok);
+  assert.equal(s.round, 2);
+});
+
+test('战败补给后再战同一敌舰，十胜后主动进入无尽才会遇到第一位星主', () => {
+  const game = new PackForgeGame();
+  game.startRun({ seed: 'retry-boss' });
+  const s = game.state;
+  s.round = 10;
+  s.wins = 9;
+  const boss = game.startBattle().rival;
+  game.battle.player.hp = 0;
+  assert.equal(game.completeBattle().victory, false);
+  assert.equal(game.advanceToNextShop().ok, true);
+  assert.equal(s.round, 11);
+  assert.equal(game.getRivalForRound().name, boss.name);
+  assert.equal(game.startBattle().rival.maxHp, boss.maxHp);
+  game.battle.rival.hp = 0;
+  assert.equal(game.completeBattle().victory, true);
+  assert.equal(s.phase, 'victory_choice');
+  assert.equal(game.advanceToNextShop().ok, false);
+  assert.equal(game.enterEndlessMode().ok, true);
+  assert.equal(game.getRivalForRound().name, '无尽星主 Mk.1');
+});

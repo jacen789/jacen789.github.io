@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'lucky-vault-';
-const CACHE_NAME = `${CACHE_PREFIX}v8`;
+const CACHE_NAME = `${CACHE_PREFIX}v9`;
 const APP_SHELL = [
   '../../shared/mobile.css',
   '../../shared/game-storage.js',

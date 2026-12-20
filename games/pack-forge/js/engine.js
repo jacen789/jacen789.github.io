@@ -1351,6 +1351,7 @@ export class PackForgeGame {
       maxLives: MAX_LIVES,
       gold: commander.startGold,
       endless: false,
+      endlessStartRound: null,
       freeRerollAvailable: true,
       wishedRecipeId: null,
       unlocked,
@@ -1380,10 +1381,15 @@ export class PackForgeGame {
   }
 
   getRivalForRound(round = this.state.round) {
-    if (round <= RIVALS.length) {
-      const tpl = RIVALS[round - 1];
+    // A loss still grants a shop round, but the same rival awaits a rematch.
+    const stage = this.state.endless
+      ? RIVALS.length + 1 + Math.max(0, round - this.state.endlessStartRound)
+      : Math.max(1, Math.min(RIVALS.length, this.state.wins + 1 + (round - this.state.round)));
+    if (stage <= RIVALS.length) {
+      const tpl = RIVALS[stage - 1];
       return {
         ...tpl,
+        round,
         maxHp: tpl.hp,
         items: tpl.items.map((it, i) => ({
           instanceId: `rival_${round}_${i}`,
@@ -1395,8 +1401,7 @@ export class PackForgeGame {
       };
     }
 
-    // Endless Mode (Round 11+): deterministically scale Boss / Elite rosters
-    const endlessTier = round - RIVALS.length;
+    const endlessTier = stage - RIVALS.length;
     const basePool = [RIVALS[7], RIVALS[8], RIVALS[9]];
     const tpl = basePool[(endlessTier - 1) % basePool.length];
     const scaledHp = Math.round(RIVALS[9].hp * (1 + endlessTier * 0.16));
@@ -1499,6 +1504,28 @@ export class PackForgeGame {
 
   findEmptyBenchIndex() {
     return this.state.bench.findIndex((b) => b === null);
+  }
+
+  // Quick purchases use the same placement and payment checks as a manual drop.
+  equipShopSlot(slotIndex) {
+    const slot = this.state.shop[slotIndex];
+    if (!slot || slot.sold || ITEMS[slot.itemId].category !== 'bag') {
+      return this.buyShopSlot(slotIndex);
+    }
+    let best = null;
+    let gain = 0;
+    for (let rotation = 0; rotation < 2; rotation++) {
+      for (let y = 0; y < GRID_ROWS; y++) {
+        for (let x = 0; x < GRID_COLS; x++) {
+          const check = canApplyBag(this.state.unlocked, slot.itemId, x, y, rotation);
+          if (check.valid && check.newCells.length > gain) {
+            best = { zone: 'grid', x, y, rotation };
+            gain = check.newCells.length;
+          }
+        }
+      }
+    }
+    return best ? this.buyShopSlot(slotIndex, best) : { ok: false, reason: 'no_locked_cells' };
   }
 
   buyShopSlot(slotIndex, target = null) {
@@ -1886,6 +1913,7 @@ export class PackForgeGame {
   }
 
   completeBattle() {
+    if (this.state.phase !== 'battle') return null;
     if (!this.battle || !this.battle.finished) {
       if (this.battle) this.battle.resolveAll();
       else return null;
@@ -1924,7 +1952,7 @@ export class PackForgeGame {
   }
 
   advanceToNextShop() {
-    if (this.state.phase !== 'battle_done' && this.state.phase !== 'victory_choice') {
+    if (this.state.phase !== 'battle_done' && !(this.state.phase === 'victory_choice' && this.state.endless)) {
       return { ok: false, reason: 'wrong_phase' };
     }
     this.state.round += 1;
@@ -1959,6 +1987,7 @@ export class PackForgeGame {
   enterEndlessMode() {
     if (this.state.phase !== 'victory_choice') return { ok: false, reason: 'wrong_phase' };
     this.state.endless = true;
+    this.state.endlessStartRound = this.state.round + 1;
     return this.advanceToNextShop();
   }
 }

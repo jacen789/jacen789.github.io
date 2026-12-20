@@ -263,13 +263,55 @@ def check_landscape(page, name):
         page.locator('#tz-board-frame .tz-tile.is-free').first.tap()
         page.locator('.tz-dock-tile').first.wait_for()
     elif name == 'pack-forge':
+        visible_box(page, '#pf-grid-stage')
+        visible_box(page, '#pf-battle-btn')
         check_inventory_drag(page)
-        box = visible_box(page, '#pf-grid-stage')
-        assert box['y'] + box['height'] <= page.locator('.mobile-pages').bounding_box()['y']
+        page.locator('.pf-bench-slot.has-item').first.tap()
+        page.locator('.pf-cell.is-target').first.tap()
+        assert not page.locator('.pf-bench-slot.has-item').count()
+        check_auto_battle(page)
+
+
+def check_auto_battle(page):
+    page.locator('#pf-battle-btn').click()
+    assert page.locator('#pf-shop-console').is_hidden()
+    assert page.locator('#pf-battle-result').is_hidden()
+    assert page.locator('#pf-next-round-btn').is_hidden()
+    page.locator('.pf-speed-btn[data-speed="2"]').click()
+    page.locator('#pf-skip-battle-btn').click()
+    assert page.locator('#pf-skip-battle-btn').is_hidden()
+    assert '第 1 轮' in page.locator('#pf-result-title').inner_text()
+    page.locator('#pf-next-round-btn').click()
+    assert '第 2 轮' in page.locator('#pf-round-label').inner_text()
+    assert page.locator('#pf-battle-console').is_hidden()
+    assert page.locator('.pf-shop-price').count() == 5
 
 
 def check_game_opening(page, name):
-    if name == 'goldhand':
+    if name == 'pack-forge':
+        visible_box(page, '#pf-battle-btn')
+        assert page.locator('#pf-battle-console').is_hidden()
+        page.locator('#pf-forge-now-btn').tap()
+        assert page.locator('#pf-forge-now-btn').is_hidden()
+        # The last slot is always an expansion on round one.
+        pouch = page.locator('.pf-shop-card').last
+        pouch.locator('.pf-shop-lock-btn').tap()
+        pouch.locator('.pf-shop-name').tap()
+        assert page.locator('.pf-cell.is-target').count()
+        page.locator('#pf-intel-btn').tap()
+        assert page.locator('#pf-intel-dialog').is_visible()
+        page.locator('#pf-intel-dialog form button').tap()
+        page.locator('#pf-cancel-btn').tap()
+        pouch.locator('.pf-shop-name').tap()
+        page.locator('#pf-reroll-btn').tap()
+        assert page.locator('#pf-cancel-btn').is_hidden()
+        assert pouch.locator('.pf-shop-lock-btn.is-locked').count()
+        gold = int(page.locator('#pf-gold-val').inner_text())
+        pouch.locator('.pf-shop-price').tap()
+        assert int(page.locator('#pf-gold-val').inner_text()) < gold
+        assert int(page.locator('#pf-cargo-val').inner_text().split('/')[0]) > 20
+        assert page.locator('.pf-shop-card.is-sold').count() == 1
+    elif name == 'goldhand':
         page.locator('#gh-start-btn').tap()
     elif name == 'dice-forge':
         visible_box(page, '#df-start-btn')
@@ -374,8 +416,8 @@ def check_restricted_browser(browser, routes):
         if url.endswith('/orbit-survivor/'):
             page.locator('#sv-start-btn').tap(timeout=3000)
         elif url.endswith('/pack-forge/'):
-            page.locator('.mobile-pages button').nth(1).tap(timeout=3000)
-            assert page.locator('#pf-grid-stage').is_hidden()
+            page.locator('.pf-shop-price').last.tap(timeout=3000)
+            assert page.locator('.pf-shop-card.is-sold').count() == 1
         page.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
         assert not errors, errors
     page.close()
@@ -416,6 +458,10 @@ def check(browser, base, mobile):
                 check_game_opening(page, name)
             else:
                 check_tool(page, name)
+        if not mobile and url.endswith('/pack-forge/'):
+            page.locator('.pf-shop-price').last.click()
+            assert page.locator('.pf-shop-card.is-sold').count() == 1
+            check_auto_battle(page)
         if mobile and url.endswith('/orbit-survivor/'):
             page.locator('#sv-start-btn').tap()
         else:

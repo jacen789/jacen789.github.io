@@ -126,14 +126,14 @@
   .lv-controls .lv-spin-btn { padding: 6px; min-height: 44px; }
 }
 @media (max-width: 980px), (pointer: coarse) and (max-height: 540px) {
-  .has-mobile-pages :is(.ad-shell, .pf-shell, .sc-shell) {
+  .has-mobile-pages :is(.ad-shell, .sc-shell) {
     height: 100vh;
     height: 100dvh;
     padding: 4px 6px calc(56px + env(safe-area-inset-bottom));
     gap: 4px;
   }
   .sc-shell:has(#sc-view-map[hidden]) { padding-bottom: env(safe-area-inset-bottom); }
-  .has-mobile-pages :is(.ad-main, .pf-main, .sc-main) {
+  .has-mobile-pages :is(.ad-main, .sc-main) {
     display: block;
     flex: 1;
     min-height: 0;
@@ -142,14 +142,10 @@
   }
   .ad-main .ad-stage-col { height: 100%; }
   .ad-main .ad-canvas-wrap { min-height: 185px; }
-  .ad-topbar, .sc-topbar, .pf-topbar { padding: 4px; gap: 4px; }
-  .ad-title-lockup, .pf-title-lockup, .sc-title-lockup { display: none; }
-  .pf-stamina-strip, .pf-grid-panel, .pf-bench-panel, .pf-stage-banner,
+  .ad-topbar, .sc-topbar { padding: 4px; gap: 4px; }
+  .ad-title-lockup, .sc-title-lockup { display: none; }
   .sc-map-card, .sc-relic-bar, .sc-banner { padding: 5px; gap: 4px; }
-  .pf-stage-col, .sc-map-shell { gap: 4px; }
-  .pf-bench-slots { grid-template-columns: repeat(6, minmax(0,1fr)); gap: 3px; }
-  .pf-grid-stage { max-width: min(100%, 480px); margin: auto; }
-  .pf-main:has(.pf-stage-col:not([data-mobile-away])) .pf-console { display: none; }
+  .sc-map-shell { gap: 4px; }
   .sc-map-board { height: clamp(345px, 100dvh - 362px, 430px); }
   .sc-arena { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 4px; min-height: 0; padding: 4px; }
   .sc-enemies-grid { grid-template-columns: 1fr; gap: 4px; }
@@ -157,32 +153,19 @@
   .sc-actor-art, .sc-actor-art svg { height: 45px; }
 }
 @media (max-width: 640px) {
-  .pf-topbar, .sc-topbar, .ad-topbar { display: grid; grid-template-columns: auto 1fr; }
-  .pf-hud-strip, .sc-hud-strip, .ad-hud-strip {
+  .sc-topbar, .ad-topbar { display: grid; grid-template-columns: auto 1fr; }
+  .sc-hud-strip, .ad-hud-strip {
     grid-column: 1 / -1;
     grid-row: 2;
     justify-content: space-between;
     gap: 2px;
   }
-  .pf-top-actions, .sc-top-actions, .ad-top-actions { gap: 3px; flex-wrap: wrap; justify-content: end; }
-  .pf-top-actions button, .sc-top-actions button, .ad-top-actions button { padding-inline: 4px; font-size: 12px; }
-  .pf-hud-strip .pf-pill, .sc-hud-strip .sc-pill, .ad-hud-strip .ad-pill { padding: 4px; gap: 2px; font-size: 12px; }
-  .pf-stam-left, .pf-stam-metrics { font-size: 11px; gap: 3px; }
-  .pf-shell:not(:has(.pf-inspector:not([data-mobile-away]))) .pf-stam-msg { display: none; }
-  .pf-shell:has(.pf-inspector[data-mobile-away]) .pf-stam-right:not(:has(button:not([hidden]))) { display: none; }
-  .pf-grid-head, .sc-map-header { gap: 3px; margin-bottom: 4px; }
+  .sc-top-actions, .ad-top-actions { gap: 3px; flex-wrap: wrap; justify-content: end; }
+  .sc-top-actions button, .ad-top-actions button { padding-inline: 4px; font-size: 12px; }
+  .sc-hud-strip .sc-pill, .ad-hud-strip .ad-pill { padding: 4px; gap: 2px; font-size: 12px; }
+  .sc-map-header { gap: 3px; margin-bottom: 4px; }
   .sc-map-board { height: clamp(285px, 100dvh - 362px, 430px); }
   .sc-map-board .sc-map-node { min-width: 74px; padding: 3px; }
-  .pf-main .pf-grid-stage { max-width: min(100%, max(250px, 100dvh - 359px)); }
-}
-@media (max-width: 640px) {
-  .pf-bench-head .pf-muted, .pf-bench-actions kbd { display: none; }
-  .pf-bench-head { margin-bottom: 4px; }
-  .pf-bench-slot { min-height: 46px; padding: 2px; }
-  .pf-stam-badge { font-size: 11px; padding: 2px 4px; }
-  .pf-stam-meter-wrap { display: none; }
-  .pf-stam-left { justify-content: space-between; }
-  .pf-shell:has(.pf-inspector[data-mobile-away]) .pf-stam-eff { display: none; }
 }
 @media (max-width: 640px) and (max-height: 760px) {
   .calc-chassis .chassis-label, .preview-stage .welcome-kicker { display: none; }

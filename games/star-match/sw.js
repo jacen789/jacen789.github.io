@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'star-match-';
-const CACHE_NAME = `${CACHE_PREFIX}v5`;
+const CACHE_NAME = `${CACHE_PREFIX}v6`;
 const APP_SHELL = [
   '../../shared/game-storage.js',
   '../../shared/mobile.js',
