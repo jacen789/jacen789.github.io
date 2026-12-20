@@ -642,6 +642,9 @@ function initPixelLabStudio() {
 
     const isLossy = fmtMeta.lossy;
     els.qualityControl.hidden = !isLossy;
+    document.querySelector('.quality-launch').hidden = !isLossy;
+    document.getElementById('output-info').textContent =
+      '导出为 ' + p.format.toUpperCase() + (isLossy ? ' · 质量 ' + p.quality + '%' : ' · 无损') + ' · 清除 EXIF 与定位';
     els.pngLosslessNote.hidden = isLossy;
 
     // Quality slider & presets
@@ -955,6 +958,11 @@ function initPixelLabStudio() {
     const origText = formatBytes(item.originalSize);
     const outText = item.processedSize ? formatBytes(item.processedSize) : '…';
     els.telemetrySizes.textContent = `原图 ${origText} → 导出 ${outText}`;
+    const meter = els.telemetryBar.querySelector('.size-meter');
+    const maxSize = Math.max(item.originalSize, item.processedSize || 0, 1);
+    meter.hidden = !item.processedSize || !item.originalSize;
+    meter.style.setProperty('--source', item.originalSize / maxSize * 100 + '%');
+    meter.style.setProperty('--result', (item.processedSize || 0) / maxSize * 100 + '%');
     els.labelOrigSize.textContent = origText;
     els.sideOrigSize.textContent = origText;
     els.labelOutSize.textContent = outText;

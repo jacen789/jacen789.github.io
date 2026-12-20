@@ -1806,3 +1806,42 @@ input[type="range"]:focus-visible {
 
 .stage-layer img, .side-pane-inner img { flex: none; }
 .compare-viewport:focus-visible { outline: 2px solid #f8cb86; outline-offset: -2px; }
+
+/* Local export preview */
+:root { --brass:#82e5cb; --brass-bright:#acffe4; --brass-soft:#6ff4d422; --surface:#132126 }
+#welcome-stage .welcome-backdrop { background:linear-gradient(90deg,#081315 2%,#081315c9 34%,transparent 84%),url('../cover.webp') 35% center/cover }
+#welcome-stage .welcome-content { max-width:460px; gap:18px }
+#welcome-stage .welcome-heading { font-size:clamp(40px,5vw,72px); letter-spacing:.04em }
+#welcome-stage .welcome-desc { color:#e0efef; max-width:23em; font-size:16px }
+.quality-launch { display:flex; gap:6px }
+.quality-launch button { min-height:56px; flex:1; color:#e2efec; background:#152426e6; padding:6px; border:1px solid #ffffff38; border-radius:12px; font-size:13px }
+.quality-launch b { display:block; font:600 16px/1.4 var(--font-mono) }
+.quality-launch [aria-pressed=true] { color:#91ffdf; border-color:#80e6c9; background:#17433b }
+#btn-welcome-import,.app-shell .mobile-pages button[aria-pressed=true] { background:#82e5cb; color:#09221c; border-color:#82e5cb }
+.output-info { font-size:13px; color:#cee2de }
+.size-meter { width:54px; display:grid; gap:3px }
+.size-meter i { height:5px; background:#95a4ae; width:var(--source); border-radius:3px }
+.size-meter i+i { width:var(--result); background:var(--brass) }
+[data-state=larger] + .size-meter i+i { background:#ff937d }
+@media(max-width:980px) {
+  .app-shell .stage-column { padding:0 }
+  .size-meter { width:34px }
+}
+@media(max-width:740px) and (orientation:portrait) {
+  #welcome-stage { align-items:end; min-height: min(490px,75dvh) }
+  #welcome-stage .welcome-backdrop { background:linear-gradient(0deg,#081315 48%,transparent),url('../cover.webp') center top/100% auto no-repeat }
+  #welcome-stage .welcome-content { padding:18px; gap:12px; width:100% }
+  #welcome-stage .welcome-desc { font-size:14px }
+  #welcome-stage .welcome-actions { flex-direction:row }
+  #welcome-stage .welcome-actions button { flex:1; padding:0 5px }
+}
+@media(orientation:landscape) and (max-height:540px) {
+  #welcome-stage .welcome-content { max-width:none; width:100%; gap:9px 20px; padding:18px }
+  #welcome-stage .welcome-heading { font-size:30px }
+  #welcome-stage .welcome-desc { font-size:13px }
+  #welcome-stage .welcome-actions { grid-area:2/2/5/3; align-self:end }
+  .quality-launch { grid-column:1; max-width:310px }
+  .quality-launch button { min-height:44px }
+  .output-info { grid-column:1/-1 }
+  #welcome-stage .welcome-backdrop { background:linear-gradient(90deg,#081315ed 8%,#08131555),url('../cover.webp') center/cover }
+}

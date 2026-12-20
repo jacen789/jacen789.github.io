@@ -158,6 +158,8 @@ def check_tool(page, name):
         assert float(page.locator('#sl-zoom').input_value()) > 1
         assert not page.locator('#stage.is-dragging').count()
     elif name == 'pixel-lab':
+        page.locator('.quality-launch [data-quality="95"]').tap()
+        assert '95%' in page.locator('#output-info').inner_text()
         page.locator('#btn-welcome-sample').tap()
         page.locator('#loupe-workspace').wait_for()
         page.wait_for_function("!document.querySelector('#btn-export-current').disabled")
