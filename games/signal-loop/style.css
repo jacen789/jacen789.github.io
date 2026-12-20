@@ -22,3 +22,38 @@ body {background:radial-gradient(ellipse at 50% 100%,#14423e 0%,transparent 60%)
 #board .gap::after {content:'';position:absolute;top:4%;left:-25%;width:150%;aspect-ratio:1;border-radius:50%;background:#ffd986;box-shadow:0 0 0 2px #0f222b,0 0 8px #ffb95299}
 #board .fed::before {animation:ignite .38s ease-out}
 @keyframes ignite {from {box-shadow:0 0 0 12px #70ffe1a8,0 0 32px #88fff4}}
+
+body {
+  background:linear-gradient(#68ffef09 1px,transparent 1px) center / 32px 32px,
+    linear-gradient(90deg,#68ffef09 1px,transparent 1px) center / 32px 32px,
+    radial-gradient(ellipse at 30% 70%,#125755,#061520 68%);
+}
+.game #score {
+  display:grid;
+  grid-template-columns:1fr 1.3fr 1fr;
+  background:#0d2838;
+  border:1px solid #246073;
+  border-radius:10px;
+  overflow:hidden;
+  font-size:12px;
+  color:#b0d4df;
+  padding-top:6px;
+}
+.game #score::after {
+  content:"";
+  grid-column:1/-1;
+  height:5px;
+  margin-top:5px;
+  background:linear-gradient(90deg,#2dc6b6,var(--accent) var(--charge),#214757 var(--charge));
+}
+#score strong {display:block;font:bold clamp(17px,3.2vmin,24px)/1.4 monospace;color:white}
+#score #power {color:var(--accent)}
+#score #best {color:#ffe391}
+#board button.lit {background:radial-gradient(#086065,#083839);border-color:#268778}
+#hint:enabled {background:var(--accent);color:#00382e}
+.game select {background:#102b3a}
+.game #status {color:#e5f9ff;text-wrap:balance}
+@media (max-height:400px) and (orientation:landscape) {
+  .game section {gap:5px}
+  .game #status {font-size:13px}
+}

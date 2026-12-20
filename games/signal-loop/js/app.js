@@ -37,7 +37,10 @@ function render(previous) {
     byId('status').textContent = game.gears.size ? '↻ 带动右格 · 金点为断口' :
       '旋转线路，接通金色断口' + (game.locked.size ? ' · 方框固定' : '');
   }
-  byId('score').textContent = live.size + '/' + size + ' 点亮  ·  ' + history.length + ' 步 / 目标 ' + game.target + '  ·  最佳 ' + map.best;
+  byId('power').textContent = live.size + '/' + size;
+  byId('steps').textContent = history.length + ' 步 / ' + game.target;
+  byId('best').textContent = map.best;
+  byId('score').style.setProperty('--charge', (100 * live.size / size) + '%');
   byId('next').hidden = !won || !isCampaign();
   byId('undo').disabled = won || !history.length;
   byId('redo').disabled = won || !undone.length;

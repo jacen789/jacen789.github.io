@@ -26,7 +26,11 @@
         <select id="mode" aria-label="模式"><option value="0">线路远征</option><option value="1">自由 4×4</option><option value="2">自由 5×5</option><option value="3">自由 6×6</option><option value="4">每日挑战</option></select>
         <select id="level" aria-label="关卡"></select>
       </div>
-      <div id="score"></div>
+      <div id="score">
+        <div>点亮<strong id="power"></strong></div>
+        <div>步数 / 目标<strong id="steps"></strong></div>
+        <div>最佳<strong id="best"></strong></div>
+      </div>
       <p role="status" id="status"></p>
       <div class="row"><button id="undo">撤回</button><button id="redo">重做</button><button id="hint">校准</button><button id="restart">重试</button><button id="fresh">换图</button></div>
       <button hidden class="primary" id="next">下一关 →</button>
