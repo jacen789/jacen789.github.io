@@ -300,6 +300,8 @@ def check_landscape(page, name):
         page.wait_for_function("document.querySelector('#gh-hands-left').textContent === '3'")
     elif name == 'star-match':
         assert visible_box(page, '#sm-canvas')['width'] >= 240
+        page.locator('#sm-hint-btn').tap()
+        assert '方案 1/' in page.locator('#sm-tip').text_content()
     elif name == 'tile-zen':
         board = visible_box(page, '#tz-board-frame')
         shelf = visible_box(page, '#tz-shelf-wrap')

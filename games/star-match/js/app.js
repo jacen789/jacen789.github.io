@@ -368,13 +368,18 @@ export class StarMatchApp {
 
   _triggerManualHint() {
     if (this.game.phase !== 'playing' || this.renderer.isAnimating()) return;
-    const best = this.game.findBestSwap();
-    if (!best) return;
+    const options = this.game.findAllValidSwaps().slice(0, 3);
+    if (!options.length) return;
+    const index = this.activeHint ? ((this.activeHint.choiceIndex ?? -1) + 1) % options.length : 0;
+    const best = { ...options[index], choiceIndex: index };
+    this.selected = null;
+    this.renderer.setSelection(null);
     this.activeHint = best;
     this.idleTimer = 0;
     this.renderer.setHint(best);
     this.audio.playHint();
-    this._setTip(`智能推荐：${best.reason}（点击或滑动高亮晶石即可触发）`);
+    const direction = best.r1 === best.r2 ? '右' : '下';
+    this._setTip(`方案 ${index + 1}/${options.length} · ${best.r1 + 1}行${best.c1 + 1}列向${direction} · ${best.reason}`);
   }
 
   _clearHint() {
@@ -501,7 +506,7 @@ export class StarMatchApp {
 
     if (lower === 'h') {
       e.preventDefault();
-      this._triggerManualHint();
+      if (!e.repeat) this._triggerManualHint();
       return;
     }
     if (lower === 'm') {
