@@ -28,10 +28,14 @@
             <button>添加</button>
           </form>
           <div id="members" class="controls"></div>
-          <p>点昵称移除未使用的成员。账本仅在本页保留，离开前请导出。</p>
+          <p>点昵称可移除未记账的同行人。离开前请导出账本。</p>
         </section>
         <form class="panel column" id="entry">
           <h2 id="editor">02　记一笔</h2>
+          <div id="quick-items" role="group" aria-label="快捷填写支出项目">
+            <button type="button">餐饮</button><button type="button">交通</button>
+            <button type="button">住宿</button><button type="button">门票</button>
+          </div>
           <div class="row">
             <label>项目<input id="item" placeholder="例如 车票" maxlength="40" required></label>
             <label>金额（元）<input id="amount" inputmode="decimal" placeholder="0.00" required></label>
@@ -48,8 +52,22 @@
       </div>
       <div class="column">
         <section class="panel column receipt">
-          <small>合计支出 · 人民币</small>
-          <strong id="total"></strong>
+          <div class="trip">
+            <svg viewBox="0 0 270 156" aria-hidden="true">
+              <circle cx="192" cy="56" r="34" fill="#ffdc94"/>
+              <path fill="#84caaf" d="M28 105 116 40l26 20 18-9 50 35 41-30 19 9v50H28Z"/>
+              <path fill="#e0f7df" d="m92 58 24-18 26 20-12-4-7 5-10-9-8 6-3-4Z"/>
+              <path fill="#308d83" d="m8 122 66-49 54 30 69-25 16 8 57-12v82H0Z"/>
+              <path fill="#8cd7c4" d="M0 113h270v43H0z"/>
+              <path fill="#13545b" d="m92 113 79-14 27 4 72-29v39Z"/>
+              <path d="M205 92v33h-23Zm4 9v24h15Z" fill="#fff4d0"/>
+              <path d="m177 127 50 0-6 6h-37Z" fill="#145454"/>
+              <path stroke="#ffffd3" opacity=".75" d="M142 121h23m19 17h29m-12 5h26m-70-11h12m61-14h23"/>
+              <path fill="none" stroke="#234e48" stroke-width="2" d="M149 22q6-2 11 4 4-6 11-5m49 13q4 0 7 4 3-4 8-4"/>
+            </svg>
+            <span>旅程总支出 · CNY</span><strong id="total"></strong>
+            <span id="trip-meta"></span>
+          </div>
           <div id="balances"></div>
           <h2>结算建议</h2>
           <div id="plan" class="column"></div>

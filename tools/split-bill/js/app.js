@@ -150,6 +150,8 @@ function render() {
   message.textContent = '';
   const { accounts, total, transfers } = settle(book);
   byId('total').textContent = money(total);
+  const expenses = book.entries.filter(entry => entry.kind === 'expense').length;
+  byId('trip-meta').textContent = book.members.length + ' 位同行人  ·  ' + expenses + ' 笔支出';
   byId('members').replaceChildren(...book.members.map((name, i) => action(name + ' ×', () => {
     if (book.entries.some(e => e.payer === name || e.to === name || e.weights?.[i])) return alert('该成员仍在流水中。');
     if (!confirm('移除 ' + name + '？')) return;
@@ -200,6 +202,12 @@ function commit(entry, index = null) {
   book = validate({ ...book, entries });
   render();
 }
+byId('quick-items').onclick = event => {
+  if (event.target.tagName !== 'BUTTON') return;
+  byId('item').value = event.target.textContent;
+  byId('amount').focus();
+  preview();
+};
 byId('add').onsubmit = event => {
   event.preventDefault();
   const name = byId('name').value.trim();

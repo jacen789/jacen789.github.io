@@ -86,6 +86,9 @@ def check_tool(page, name):
     """Use built-in examples and ephemeral browser data only."""
     if name == 'split-bill':
         page.locator('#sample').tap()
+        page.locator('#quick-items button').first.tap()
+        assert page.locator('#item').input_value() == '餐饮'
+        assert '3 位同行人' in page.locator('#trip-meta').inner_text()
         assert page.locator('#total').inner_text() == '¥130.00'
         assert '43.33' in page.locator('#plan').inner_text()
         page.locator('#log button').first.tap()

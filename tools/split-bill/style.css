@@ -40,3 +40,35 @@
 #payment-route {overflow-wrap:anywhere}
 #payment-balance {color:var(--accent)}
 #payment-form:has([aria-invalid=true]) #payment-balance {color:#ffb697}
+
+/* Trip ledger */
+:root { color-scheme:light; --accent:#08675f; --ink:#183e3d; --muted:#526c69; --panel:#fffefa; --edge:#ceded7 }
+body { background:radial-gradient(#15544b0e 1px,transparent 1px) 0 0/16px 16px,#edf4ef }
+.tool { max-width:1110px }
+.tool header { margin-block:6px 22px }
+h1 { font-size:24px }
+.tool .panel,dialog { background:var(--panel); padding:clamp(14px,1.65vw,24px); border-radius:20px; box-shadow:0 7px 24px #25433109 }
+button,select,input,textarea,.back,option { background:#fff; border-radius:10px }
+button:enabled:hover { background:#e1f4ec; color:#174d44 }
+#sample,#quick-items button,#members button { background:#edf7f1; border-color:#cce2d7; color:var(--accent) }
+#sample,#add button { flex:0 0 auto; min-width:88px }
+#add button,#save,.primary,#export { color:white; background:var(--accent) }
+#quick-items { display:flex; gap:6px }
+#quick-items button { flex:1; padding-inline:4px; min-height:40px }
+#amount { font-weight:700; color:var(--accent) }
+#estimate,#plan .row { background:#ebf6f1; color:var(--accent) }
+#notice,#clear,.balance .debit,#payment-form:has([aria-invalid=true]) #payment-balance { color:#a14228 }
+.trip { border-radius:15px; background:#0b554f; position:relative; isolation:isolate; overflow:hidden; display:grid; gap:8px; padding:20px; color:#eafff0; font-size:13px }
+.trip svg,.trip:after { position:absolute; right:0; bottom:0; height:100%; z-index:-2 }
+.trip:after { content:''; width:100%; z-index:-1; background:linear-gradient(90deg,#0b554f 25%,#0b554fcc 45%,transparent 85%) }
+#total { color:#fff5cb; font-size:clamp(30px,4vw,44px); text-shadow:0 1px 6px #164d4b66 }
+.receipt h2 { margin:6px 0 0 }
+#plan { color:var(--muted); font-size:14px }
+#log:empty:before { content:'记入第一笔支出后，可在这里查看和编辑。'; color:var(--muted); font-size:14px }
+@media(max-width:760px) {
+  .tool { max-width:100% }
+  .trip { padding:14px }
+  .trip svg { right:-28px }
+  #quick-items button { font-size:13px }
+  .tool header { margin-block:0 10px }
+}
