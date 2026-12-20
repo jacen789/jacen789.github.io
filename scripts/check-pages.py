@@ -440,6 +440,9 @@ def check_game_opening(page, name):
         assert '3/3' in page.locator('#tb-ready-count').text_content()
         hint.tap()
         assert '2/3' in page.locator('#tb-ready-count').text_content()
+        page.locator('#tb-end-turn-btn').tap()
+        assert '确认跳过' in page.locator('#tb-end-turn-btn').inner_text()
+        assert '2/3' in page.locator('#tb-ready-count').text_content()
 
 
 def check_restricted_browser(browser, routes):

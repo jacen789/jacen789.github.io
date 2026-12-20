@@ -1153,3 +1153,5 @@ kbd {
     display: none;
   }
 }
+
+.tb-endturn-btn.is-confirming {background:#fcab85;border-color:#f97d63;color:#2b1414}

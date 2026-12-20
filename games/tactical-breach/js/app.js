@@ -460,7 +460,11 @@ function boot() {
     );
   }
 
+  let confirmPass = false;
   function syncUi() {
+    confirmPass = false;
+    dom.endTurnBtn.querySelector('span').textContent = '结束回合';
+    dom.endTurnBtn.classList.remove('is-confirming');
     const state = game.getRenderState();
     const overlay = computeUiOverlay(state);
 
@@ -634,6 +638,16 @@ function boot() {
 
   function handleEndTurn() {
     if (game.phase !== 'player') return;
+    const preview = game.getRenderState();
+    const ready = preview.mechs.filter(m => !m.disabled && !m.acted).length;
+    if (ready && !confirmPass) {
+      const loss = Math.min(preview.powerGrid, preview.projectedGridDamage);
+      setBanner('还有 ' + ready + ' 台待命', '预计电网 -' + loss + '，再次结束将跳过待命机甲。', 'warn');
+      dom.endTurnBtn.querySelector('span').textContent = '确认跳过';
+      dom.endTurnBtn.classList.add('is-confirming');
+      confirmPass = true;
+      return;
+    }
     activeHint = null;
     armedTarget = null;
     const res = game.endTurn();
@@ -951,7 +965,7 @@ function boot() {
     } else if (key === 'z') {
       dom.resetTurnBtn.click();
     } else if (key === 'e') {
-      handleEndTurn();
+      if (!event.repeat) handleEndTurn();
     } else if (key === 'r') {
       startNewCampaign(currentMode);
     } else if (key === 'm') {
