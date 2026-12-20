@@ -732,13 +732,173 @@ html, body {
   }
   .pm-stage { grid-area: 1 / 1 / 4 / 2; }
   .pm-frame { height: min(100%, 60vw, 620px); }
-  .pm-top { align-self: end; }
+  .pm-top {
+    align-self: end;
+    padding: 8px 12px;
+    border-radius: 14px;
+    border: 1px solid rgba(148, 163, 184, 0.22);
+    background: linear-gradient(180deg, rgba(13, 24, 42, 0.92), rgba(8, 15, 28, 0.92));
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  }
   .pm-dock { align-self: start; }
   .pm-toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .pm-slot-card { grid-area: 1 / 2; }
   .pm-overlay:not([hidden]) { position: fixed; padding: 8px; }
   #pm-app:has(#pm-title:not([hidden])) #pm-back { position: fixed; top: max(10px, env(safe-area-inset-top)); left: max(10px, env(safe-area-inset-left)); z-index: 16; }
-  .pm-overlay .pm-card { gap: 8px; padding: 14px; }
+  .pm-overlay .pm-card { gap: 8px; padding: 14px 18px; width: min(460px, calc(100vw - 24px)); }
   .pm-overlay .pm-title-h1 { font-size: 26px; }
   .pm-actions { flex-wrap: wrap; }
 }
+
+/* Orbital polish: title showcase, live tier markers, danger aura & touch ergonomics */
+#pm-app {
+  background:
+    radial-gradient(circle at 22% 18%, rgba(56, 189, 248, 0.16), transparent 46%),
+    radial-gradient(circle at 82% 84%, rgba(226, 168, 75, 0.14), transparent 48%),
+    linear-gradient(160deg, #040912 0%, #081324 54%, #060d19 100%);
+}
+
+.pm-card--title {
+  background:
+    linear-gradient(165deg, rgba(8, 16, 30, 0.86), rgba(9, 17, 32, 0.96) 55%),
+    url(../cover.webp) center / cover no-repeat;
+  box-shadow:
+    0 24px 64px rgba(0, 0, 0, 0.72),
+    inset 0 1px 0 rgba(254, 243, 199, 0.18);
+}
+
+.pm-title-parade {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 5px;
+  padding: 6px 10px;
+  border-radius: 12px;
+  background: rgba(6, 13, 25, 0.68);
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  width: 100%;
+}
+
+.pm-parade-planet {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  font-size: 0.66rem;
+  font-weight: 700;
+  color: #cbd5e1;
+}
+
+.pm-parade-canvas {
+  display: block;
+}
+
+.pm-parade-arrow {
+  color: rgba(226, 168, 75, 0.75);
+  font-size: 0.95rem;
+  font-weight: 800;
+  padding-bottom: 14px;
+}
+
+.pm-peak-pill {
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.34);
+  color: #bae6fd;
+  white-space: nowrap;
+}
+
+.pm-slot-btn.has-hold {
+  border-color: rgba(56, 189, 248, 0.62);
+  background: linear-gradient(180deg, rgba(14, 34, 56, 0.96), rgba(10, 20, 36, 0.96));
+  box-shadow: inset 0 1px 0 rgba(125, 211, 252, 0.18);
+}
+
+.pm-shake-btn:not(:disabled) {
+  box-shadow: 0 0 14px rgba(56, 189, 248, 0.18), inset 0 1px 0 rgba(186, 230, 253, 0.16);
+}
+
+.pm-vaporize-btn:not(:disabled) {
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.22), inset 0 1px 0 rgba(254, 240, 138, 0.2);
+}
+
+.pm-frame.is-danger {
+  border-color: color-mix(in srgb, #f43f5e calc(45% + var(--danger, 0.5) * 55%), #e2a84b);
+  box-shadow:
+    0 22px 60px rgba(0, 0, 0, 0.65),
+    0 0 calc(16px + var(--danger, 0.5) * 20px) rgba(244, 63, 94, 0.45),
+    inset 0 0 0 1px rgba(251, 113, 133, 0.55);
+}
+
+.pm-evo-item {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+
+.pm-evo-item:focus-visible {
+  outline: 2px solid #38bdf8;
+  outline-offset: 1px;
+}
+
+.pm-evo-item.is-current {
+  background: rgba(56, 189, 248, 0.24);
+  box-shadow: inset 0 0 0 1.5px #38bdf8;
+}
+
+.pm-evo-item.is-current .pm-evo-tier {
+  color: #e0f2fe;
+}
+
+.pm-evo-item.is-next:not(.is-current) {
+  box-shadow: inset 0 -2px 0 rgba(125, 211, 252, 0.68);
+}
+
+.pm-evo-item.is-peak.is-current {
+  box-shadow: inset 0 0 0 1.5px #fbbf24;
+}
+
+@media (pointer: coarse) {
+  .pm-btn {
+    min-width: 44px;
+    height: 44px;
+    font-size: 1rem;
+  }
+
+  .pm-slot-label em,
+  .pm-shake-title em,
+  .pm-vaporize-title em {
+    display: none;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 420px) {
+  .pm-top {
+    padding: 5px 9px;
+  }
+
+  .pm-score {
+    font-size: 1.24rem;
+  }
+
+  .pm-title-parade {
+    padding: 4px 8px;
+  }
+
+  .pm-parade-planet span {
+    font-size: 0.62rem;
+  }
+
+  .pm-evo-wrap {
+    padding: 4px 6px;
+  }
+
+  .pm-evo-canvas {
+    width: 22px;
+    height: 22px;
+  }
+}
+

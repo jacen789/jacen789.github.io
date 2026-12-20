@@ -3,6 +3,7 @@
  */
 
 import {
+  DANGER_GRACE_SEC,
   MAX_SHAKE_CHARGES,
   MAX_VAPORIZE_CHARGES,
   PlanetMergeGame,
@@ -83,8 +84,10 @@ function boot() {
   if (!canvas) return;
 
   const ui = {
+    frame: document.getElementById('pm-frame'),
     score: document.getElementById('pm-score'),
     bestPill: document.getElementById('pm-best-pill'),
+    peakPill: document.getElementById('pm-peak-pill'),
     chainPill: document.getElementById('pm-chain-pill'),
     modeTag: document.getElementById('pm-mode-tag'),
     muteBtn: document.getElementById('pm-mute'),
@@ -101,6 +104,7 @@ function boot() {
     evoBar: document.getElementById('pm-evo-bar'),
     tip: document.getElementById('pm-tip'),
     titleOverlay: document.getElementById('pm-title'),
+    titleParade: document.getElementById('pm-title-parade'),
     startBtn: document.getElementById('pm-start'),
     dailyBtn: document.getElementById('pm-daily'),
     titleRecord: document.getElementById('pm-title-record'),
@@ -132,10 +136,15 @@ function boot() {
     });
   }
 
+  const coarsePointerQuery = typeof window.matchMedia === 'function'
+    ? window.matchMedia('(pointer: coarse)')
+    : null;
+
   let activeMode = 'classic';
   let dragging = false;
   let activePointerId = null;
   let lastScoreRendered = -1;
+  let lastCurrentRendered = -1;
   let lastHoldRendered = Symbol('init');
   let lastNextRendered = -1;
   let lastShakeCharges = -1;
@@ -144,6 +153,7 @@ function boot() {
   let lastVaporizeDisabled = null;
   let lastBestTierRendered = -1;
   let lastChainRendered = -1;
+  let lastDangerBucket = -1;
   let tipResetTimer = 0;
   let hitstopTimer = 0;
 
@@ -157,9 +167,47 @@ function boot() {
   }
 
   function defaultTip() {
-    return game.mode === 'daily'
-      ? `每日同局 ${game.dailyKey} · 拖动投放 · C 暂存 · X 晃动 · V 净化`
+    const isTouch = Boolean(coarsePointerQuery && coarsePointerQuery.matches);
+    if (game.mode === 'daily') {
+      return isTouch
+        ? `每日同局 ${game.dailyKey} · 拖动投放 · 点击槽位暂存或触发技能`
+        : `每日同局 ${game.dailyKey} · 拖动投放 · C 暂存 · X 晃动 · V 净化`;
+    }
+    return isTouch
+      ? '拖动松手投放 · 危急时可暂存、晃动或微尘净化'
       : '拖动或点按容器投放 · C 暂存 · X 晃动 · V 微尘净化';
+  }
+
+  function buildTitleParade() {
+    if (!ui.titleParade) return;
+    const sampleTiers = [0, 2, 5, 7, 10];
+    const frag = document.createDocumentFragment();
+    sampleTiers.forEach((tier, idx) => {
+      if (idx > 0) {
+        const sep = document.createElement('span');
+        sep.className = 'pm-parade-arrow';
+        sep.textContent = '›';
+        frag.appendChild(sep);
+      }
+      const badge = document.createElement('span');
+      badge.className = 'pm-parade-planet';
+      const mini = document.createElement('canvas');
+      const sz = 26 + idx * 3;
+      mini.width = sz;
+      mini.height = sz;
+      mini.className = 'pm-parade-canvas';
+      renderPlanetPreview(mini, tier, {
+        size: sz,
+        radius: tier === 5 ? sz * 0.31 : sz * 0.39,
+        showFace: idx >= 3,
+      });
+      const caption = document.createElement('span');
+      caption.textContent = TIERS[tier].name;
+      badge.appendChild(mini);
+      badge.appendChild(caption);
+      frag.appendChild(badge);
+    });
+    ui.titleParade.replaceChildren(frag);
   }
 
   function buildEvolutionBar() {
@@ -171,9 +219,6 @@ function boot() {
       const item = document.createElement('button');
       item.type = 'button';
       item.className = 'pm-evo-item';
-      item.style.border = 'none';
-      item.style.background = 'transparent';
-      item.style.cursor = 'pointer';
       item.title = `${i + 1}. ${spec.name}（${spec.pts} 分）`;
       item.setAttribute('aria-label', `${spec.name}，${spec.pts}分`);
 
@@ -282,6 +327,9 @@ function boot() {
       if (ui.holdName) {
         ui.holdName.textContent = game.holdTier === null ? '空槽' : TIERS[game.holdTier].name;
       }
+      if (ui.holdBtn) {
+        ui.holdBtn.classList.toggle('has-hold', game.holdTier !== null);
+      }
     }
 
     if (force || game.nextTier !== lastNextRendered) {
@@ -289,6 +337,16 @@ function boot() {
       renderPlanetPreview(ui.nextCanvas, game.nextTier, { size: 34 });
       if (ui.nextName) {
         ui.nextName.textContent = TIERS[game.nextTier].name;
+      }
+      for (const entry of evoItems) {
+        entry.item.classList.toggle('is-next', entry.tier === game.nextTier);
+      }
+    }
+
+    if (force || game.currentTier !== lastCurrentRendered) {
+      lastCurrentRendered = game.currentTier;
+      for (const entry of evoItems) {
+        entry.item.classList.toggle('is-current', entry.tier === game.currentTier);
       }
     }
 
@@ -314,9 +372,25 @@ function boot() {
 
     if (force || game.bestTier !== lastBestTierRendered) {
       lastBestTierRendered = game.bestTier;
+      const peakSpec = TIERS[Math.min(TIERS.length - 1, game.bestTier)];
+      if (ui.peakPill) {
+        ui.peakPill.textContent = `${game.bestTier + 1}/11 ${peakSpec.name}`;
+      }
       for (const entry of evoItems) {
         entry.item.classList.toggle('is-reached', entry.tier <= game.bestTier);
         entry.item.classList.toggle('is-peak', entry.tier === game.bestTier);
+      }
+    }
+
+    const dangerRatio = game.state === 'playing' && game.dangerTimer > 0
+      ? Math.min(1, game.dangerTimer / DANGER_GRACE_SEC)
+      : 0;
+    const dangerBucket = Math.round(dangerRatio * 20);
+    if (force || dangerBucket !== lastDangerBucket) {
+      lastDangerBucket = dangerBucket;
+      if (ui.frame) {
+        ui.frame.classList.toggle('is-danger', dangerRatio > 0);
+        ui.frame.style.setProperty('--danger', String(dangerRatio.toFixed(2)));
       }
     }
   }
@@ -666,6 +740,7 @@ function boot() {
   }
 
   // Initial setup
+  buildTitleParade();
   buildEvolutionBar();
   syncMuteUI();
   syncTitleRecord();

@@ -380,14 +380,14 @@ test('Module imports, storage key, SW precache, and Orbital Titanium hygiene che
 
   const swText = fs.readFileSync(path.join(GAME_ROOT, 'sw.js'), 'utf8');
   assert.ok(swText.includes("CACHE_PREFIX = 'planet-merge-'"));
-  assert.ok(swText.includes('CACHE_PREFIX}v9'), 'sw.js cache version should be bumped to v9');
+  assert.ok(swText.includes('CACHE_PREFIX}v10'), 'sw.js cache version should be bumped to v10');
   assert.ok(swText.includes("'./cover.webp'"));
   assert.equal(swText.includes('caches.match('), false, 'sw.js must use scoped cache.match(), never unscoped caches.match()');
 
   const htmlText = fs.readFileSync(path.join(GAME_ROOT, 'index.html'), 'utf8');
   assert.ok(htmlText.includes('href="../../index.html"'));
-  assert.ok(htmlText.includes('./css/planet-merge.css?v=3'));
-  assert.ok(htmlText.includes('./js/app.js?v=3'));
+  assert.ok(htmlText.includes('./css/planet-merge.css?v=4'));
+  assert.ok(htmlText.includes('./js/app.js?v=4'));
   assert.ok(htmlText.includes('id="pm-vaporize-btn"'));
   assert.equal(/maximum-scale|user-scalable\s*=\s*no/i.test(htmlText), false, 'viewport must not block user zoom');
   assert.ok(fs.existsSync(path.join(GAME_ROOT, 'cover.webp')), 'cover.webp must remain intact');

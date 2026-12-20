@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'planet-merge-';
-const CACHE_NAME = `${CACHE_PREFIX}v9`;
+const CACHE_NAME = `${CACHE_PREFIX}v10`;
 const APP_SHELL = [
   '../../shared/canvas-path.js',
   '../../shared/mobile.js',

@@ -11,7 +11,7 @@
   <meta name="description" content="1秒上手的 2D 物理合星解压小游戏。投放同级星球触发连锁合成，支持暂存交换与重力晃动，从星尘一路进化到金环星与耀阳主星。" />
   <link rel="icon" href="./icons/icon.svg?v=2" type="image/svg+xml" />
   <link rel="manifest" href="./manifest.webmanifest?v=4" />
-  <link rel="stylesheet" href="./css/planet-merge.css?v=3" />
+  <link rel="stylesheet" href="./css/planet-merge.css?v=4" />
   <script defer data-mobile="planet-merge" src="../../shared/mobile.js?v=4"></script>
 </head>
 <body>
@@ -25,6 +25,7 @@
       <div class="pm-top-center">
         <div class="pm-score-meta">
           <span class="pm-best-pill" id="pm-best-pill">最高 0</span>
+          <span class="pm-peak-pill" id="pm-peak-pill">1/11 星尘</span>
           <span class="pm-chain-pill" id="pm-chain-pill" hidden>2连合!</span>
         </div>
         <strong class="pm-score" id="pm-score" aria-live="polite">0</strong>
@@ -65,14 +66,15 @@
     </section>
 
     <section class="pm-stage" aria-label="合星容器画布">
-      <div class="pm-frame">
+      <div class="pm-frame" id="pm-frame">
         <canvas id="pm-canvas" width="420" height="560" aria-label="合星物语物理容器，点击或拖动投放星球"></canvas>
 
         <div class="pm-overlay" id="pm-title" aria-label="开始合星物语">
-          <div class="pm-card">
+          <div class="pm-card pm-card--title">
             <span class="pm-eyebrow">PLANET MERGE</span>
             <h1 class="pm-title-h1">合星物语</h1>
-            <p class="pm-pitch">松手投放星球，同级相撞即刻合体进化。<br>巧用暂存、重力晃动与微尘净化，冲刺金环星与耀阳主星！</p>
+            <div class="pm-title-parade" id="pm-title-parade" aria-hidden="true"></div>
+            <p class="pm-pitch">松手投放星球，同级相撞即刻合体进化；巧用暂存、晃动与微尘净化，冲刺耀阳主星。</p>
             <div class="pm-actions">
               <button type="button" class="pm-primary" id="pm-start">开始合星</button>
               <button type="button" class="pm-secondary" id="pm-daily">每日同局</button>
@@ -87,7 +89,7 @@
       <div class="pm-evo-wrap" aria-label="11级星体进化图谱">
         <div class="pm-evo-bar" id="pm-evo-bar"></div>
       </div>
-      <p class="pm-tip" id="pm-tip" role="status" aria-live="polite">拖动或点按容器投放 · C 暂存 · X 晃动 · V 微尘净化</p>
+      <p class="pm-tip" id="pm-tip" role="status" aria-live="polite">拖动或点按容器投放 · 危急时使用暂存、晃动与净化</p>
     </footer>
   </main>
 
@@ -116,6 +118,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./js/app.js?v=3"></script>
+  <script type="module" src="./js/app.js?v=4"></script>
 </body>
 </html>
