@@ -1166,20 +1166,108 @@ kbd {
 }
 #tb-main .tb-canvas-wrap {box-shadow:0 0 0 1px #4c718a,0 10px 26px #03060eb5}
 #tb-banner {background-color:#0c182aed;border-left:3px solid #60cef6}
-@media (orientation:landscape) and (max-height:540px) and (min-width:560px) {
+@media (orientation: landscape) and (max-height: 540px) and (min-width: 560px) {
+  #tb-app {
+    padding-top: 4px;
+    padding-inline: 8px;
+    padding-bottom: calc(44px + env(safe-area-inset-bottom));
+    gap: 4px;
+  }
+  #tb-app .tb-topbar {
+    padding: 3px 6px;
+    gap: 5px;
+  }
+  #tb-app .tb-icon-btn {
+    width: 30px;
+    height: 30px;
+    font-size: 0.9rem;
+  }
+  #tb-app .tb-mode-btn {
+    padding: 3px 6px;
+    font-size: 0.72rem;
+  }
   #tb-app #tb-main {
-    grid-template-columns:min(43%,100dvh - 122px) minmax(0,1fr);
-    grid-template-rows:auto minmax(0,1fr);
-    gap:5px 9px;
+    grid-template-columns: min(46%, 100dvh - 102px) minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 5px 9px;
   }
-  #tb-main .tb-stage-col {display:contents}
+  #tb-main .tb-stage-col { display: contents; }
   #tb-main .tb-canvas-wrap {
-    grid-area:1/1/3/2;
-    width:100%;
-    align-self:center;
+    grid-area: 1 / 1 / 3 / 2;
+    width: 100%;
+    align-self: center;
   }
-  #tb-banner {grid-area:1/2;padding:5px;line-height:1.3}
-  #tb-main .tb-console {grid-area:2/2}
-  #tb-main .tb-mech-name-row {display:block;line-height:1.35}
-  #tb-main .tb-mech-role {display:block;font-size:11px;color:#bbcee3}
+  #tb-banner {
+    grid-area: 1 / 2;
+    padding: 5px 8px;
+    font-size: 0.76rem;
+    line-height: 1.32;
+  }
+  #tb-main .tb-console {
+    grid-area: 2 / 2;
+    gap: 6px;
+  }
+  #tb-main .tb-mech-name-row { display: block; line-height: 1.35; }
+  #tb-main .tb-mech-role { display: block; font-size: 11px; color: #bbcee3; }
+  #tb-main .tb-controls-grid {
+    padding-block: 2px;
+    gap: 4px;
+  }
+  #tb-main .tb-controls-grid button {
+    white-space: nowrap;
+    font-size: 11.5px;
+    padding: 4px 5px;
+    min-height: 40px;
+  }
+  #tb-app .mobile-pages {
+    padding: 2px 4px;
+    gap: 4px;
+  }
+  #tb-app .mobile-pages button {
+    min-height: 34px;
+    padding: 4px 10px;
+    font-size: 0.78rem;
+  }
+}
+
+@media (max-width: 520px) and (orientation: portrait) {
+  #tb-app {
+    padding-top: 5px;
+    padding-inline: 8px;
+    gap: 5px;
+  }
+  #tb-app .tb-topbar {
+    padding: 5px 7px;
+    gap: 5px;
+  }
+  #tb-banner {
+    padding: 5px 8px;
+    font-size: 0.74rem;
+    line-height: 1.32;
+  }
+  #tb-main .tb-canvas-wrap {
+    width: min(100%, 44dvh);
+  }
+  #tb-main .tb-mech-card {
+    padding: 6px 7px;
+    gap: 3px;
+  }
+  #tb-main .tb-controls-grid {
+    gap: 4px;
+  }
+  #tb-main .tb-controls-grid button {
+    white-space: nowrap;
+    font-size: 11px;
+    padding: 4px 3px;
+    min-height: 40px;
+  }
+}
+
+@media (pointer: coarse) {
+  .tb-action-btn kbd,
+  .tb-endturn-btn kbd,
+  .tb-chip-btn kbd,
+  .tb-kbd-strip {
+    display: none;
+  }
 }
