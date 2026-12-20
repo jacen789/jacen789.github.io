@@ -1,3 +1,4 @@
+import { gameStorage } from '../../../shared/game-storage.js';
 /**
  * 《星牌连消 · TILE ZEN》浏览器交互控制器（Node 安全导入，纯安全 DOM 节点渲染）
  *
@@ -35,7 +36,7 @@ export function createDefaultStats() {
   };
 }
 
-export function loadStats(storage = globalThis.localStorage) {
+export function loadStats(storage = gameStorage()) {
   const fallback = createDefaultStats();
   if (!storage || typeof storage.getItem !== 'function') return fallback;
   try {
@@ -69,7 +70,7 @@ export function loadStats(storage = globalThis.localStorage) {
   }
 }
 
-export function saveStats(stats, storage = globalThis.localStorage) {
+export function saveStats(stats, storage = gameStorage()) {
   if (!storage || typeof storage.setItem !== 'function') return false;
   try {
     storage.setItem(STORAGE_KEY, JSON.stringify(stats));

@@ -904,3 +904,24 @@ p {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Stack the controls next to the board on short, wide screens. */
+@media (min-width: 560px) and (max-height: 530px) and (orientation: landscape) {
+  .sm-shell {
+    width: min(100%, 960px);
+    display: grid;
+    grid-template-columns: minmax(240px, min(50%, 100dvh - 20px)) minmax(0, 1fr);
+    align-content: center;
+    padding: 6px 8px;
+  }
+  .sm-stage { grid-area: 1 / 1 / 5 / 2; align-self: center; }
+  .sm-board-frame { width: 100%; }
+  .sm-header { flex-wrap: wrap; }
+  .sm-mode-switch { order: 3; width: 100%; justify-content: space-around; }
+  .sm-hud { grid-template-columns: 1fr 1fr; gap: 4px; }
+  .sm-goal-card { grid-column: 1 / -1; grid-row: 2; }
+  .sm-stat, .sm-goal-card { padding: 4px 6px; }
+  .sm-actions, .sm-mini-metrics { flex-wrap: wrap; gap: 4px; }
+  .sm-metric { padding: 4px; font-size: 11px; }
+  .sm-footer { gap: 3px; }
+}

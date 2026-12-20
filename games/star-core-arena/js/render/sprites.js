@@ -1,3 +1,4 @@
+import { roundedRect } from '../../../../shared/canvas-path.js';
 import { ARENA_OBSTACLES, CANVAS_H, CANVAS_W, DEFAULT_HERO_SKIN, WORLD_H, WORLD_W } from '../core/constants.js';
 
 const ALLY_PALETTE_OVERRIDE = Object.freeze({
@@ -592,7 +593,7 @@ export class SpriteAtlas {
         g.strokeStyle = '#abc9da14';
         g.lineWidth = 2;
         g.beginPath();
-        g.roundRect(2, 2, pitch - 4, pitch - 4, 12);
+        roundedRect(g, 2, 2, pitch - 4, pitch - 4, 12);
         g.fill();
         g.stroke();
         g.fillStyle = x + y >= WORLD_W ? '#60caff42' : '#ff8a9036';

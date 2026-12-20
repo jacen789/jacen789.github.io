@@ -1,3 +1,4 @@
+import { gameStorage } from '../../../shared/game-storage.js';
 import { ScreenAwake } from '../../../shared/screen-awake.js';
 /**
  * 《星轨地铁 · ORBIT METRO》前端交互控制器
@@ -35,7 +36,7 @@ export function createDefaultCareer() {
   };
 }
 
-export function loadCareer(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+export function loadCareer(storage = gameStorage()) {
   const base = createDefaultCareer();
   if (!storage) return base;
   try {
@@ -55,7 +56,7 @@ export function loadCareer(storage = typeof localStorage !== 'undefined' ? local
   }
 }
 
-export function saveCareer(career, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+export function saveCareer(career, storage = gameStorage()) {
   if (!storage) return false;
   try {
     storage.setItem(STORAGE_KEY, JSON.stringify(career));
@@ -757,7 +758,7 @@ function initBrowserApp() {
 
   dom.canvas.addEventListener('pointerdown', (e) => {
     if (game.phase !== 'playing' || !dom.menuOverlay.hidden) return;
-    if (e.button === 2) return; // 右键留给 contextmenu
+    if (e.button !== 0 || uiState.drag) return;
     audio.unlock();
 
     const isTouch = e.pointerType === 'touch';
@@ -818,6 +819,11 @@ function initBrowserApp() {
   function finishPointer(e) {
     const drag = uiState.drag;
     if (!drag || drag.pointerId !== e.pointerId) return;
+    if (e.type !== 'pointerup' || game.phase !== 'playing' || !dom.menuOverlay.hidden) {
+      uiState.drag = null;
+      uiState.preview = null;
+      return;
+    }
     if (dom.canvas.hasPointerCapture(e.pointerId)) {
       dom.canvas.releasePointerCapture(e.pointerId);
     }
@@ -858,6 +864,7 @@ function initBrowserApp() {
 
   dom.canvas.addEventListener('pointerup', finishPointer);
   dom.canvas.addEventListener('pointercancel', finishPointer);
+  dom.canvas.addEventListener('lostpointercapture', finishPointer);
 
   dom.canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault();

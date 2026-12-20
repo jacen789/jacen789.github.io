@@ -1,3 +1,4 @@
+import { roundedRect } from '../../../shared/canvas-path.js';
 // 60fps Canvas 2D cross-section renderer for Abyss Dome (穹渊矿卫 · ABYSS DOME).
 // Node-safe (no top-level DOM access); styled in Orbital Titanium (deep obsidian + brass gold + ice cyan).
 
@@ -597,7 +598,7 @@ export class AbyssDomeRenderer {
       ctx.strokeStyle = '#fde68a';
       ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.roundRect(-10, -5, 20, 10, 4);
+      roundedRect(ctx, -10, -5, 20, 10, 4);
       ctx.fill();
       ctx.stroke();
 
@@ -663,7 +664,7 @@ export class AbyssDomeRenderer {
     ctx.strokeStyle = '#fde68a';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(-8, -8, 16, 17, 5);
+    roundedRect(ctx, -8, -8, 16, 17, 5);
     ctx.fill();
     ctx.stroke();
 
@@ -674,7 +675,7 @@ export class AbyssDomeRenderer {
     // Helmet visor (ice cyan)
     ctx.fillStyle = '#38bdf8';
     ctx.beginPath();
-    ctx.roundRect(m.facing > 0 ? -1 : -6, -6, 7, 5.5, 2.5);
+    roundedRect(ctx, m.facing > 0 ? -1 : -6, -6, 7, 5.5, 2.5);
     ctx.fill();
     ctx.fillStyle = '#e0f2fe';
     ctx.fillRect(m.facing > 0 ? 1 : -4, -5, 3, 1.8);
@@ -767,7 +768,7 @@ export class AbyssDomeRenderer {
     ctx.strokeStyle = '#e2a84b';
     ctx.lineWidth = 2.2;
     ctx.beginPath();
-    ctx.roundRect(cx - R - 8, -10, (R + 8) * 2, 13, 4);
+    roundedRect(ctx, cx - R - 8, -10, (R + 8) * 2, 13, 4);
     ctx.fill();
     ctx.stroke();
 
@@ -817,7 +818,7 @@ export class AbyssDomeRenderer {
     ctx.strokeStyle = spec.accent;
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.roundRect(0, -6, 36, 12, 4);
+    roundedRect(ctx, 0, -6, 36, 12, 4);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = spec.accentHi;
@@ -1193,7 +1194,7 @@ export class AbyssDomeRenderer {
     ctx.strokeStyle = 'rgba(246, 199, 107, 0.75)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(bx - 8, by - 4, bw + 16, 36, 8);
+    roundedRect(ctx, bx - 8, by - 4, bw + 16, 36, 8);
     ctx.fill();
     ctx.stroke();
 

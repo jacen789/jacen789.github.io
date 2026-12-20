@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'camera-pwa-';
-const CACHE_NAME = `${CACHE_PREFIX}v13`;
+const CACHE_NAME = `${CACHE_PREFIX}v14`;
 const APP_SHELL = [
   '../../shared/mobile.js',
   './',

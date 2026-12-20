@@ -1,3 +1,4 @@
+import { roundedRect } from '../../../shared/canvas-path.js';
 /**
  * 《合星物语 · PLANET MERGE》Canvas 2D 程序化星球与轨道玻璃仓渲染器
  */
@@ -996,7 +997,7 @@ export class PlanetRenderer {
     glassBg.addColorStop(1, 'rgba(15, 29, 48, 0.52)');
     ctx.fillStyle = glassBg;
     ctx.beginPath();
-    ctx.roundRect(WALL_LEFT, DANGER_Y, innerW, innerH, [4, 4, 16, 16]);
+    roundedRect(ctx, WALL_LEFT, DANGER_Y, innerW, innerH, [4, 4, 16, 16]);
     ctx.fill();
 
     // Faint telemetry calibration ticks on left/right inner glass
@@ -1069,7 +1070,7 @@ export class PlanetRenderer {
       ctx.strokeStyle = ratio > 0.65 ? '#f43f5e' : '#fbbf24';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
-      ctx.roundRect(px, py, tw, 20, 10);
+      roundedRect(ctx, px, py, tw, 20, 10);
       ctx.fill();
       ctx.stroke();
 
@@ -1189,7 +1190,7 @@ export class PlanetRenderer {
     ctx.strokeStyle = willMerge && ready ? '#fde68a' : '#e2a84b';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.roundRect(x - 16, 10, 32, 11, 5);
+    roundedRect(ctx, x - 16, 10, 32, 11, 5);
     ctx.fill();
     ctx.stroke();
     ctx.fillStyle = !ready ? '#64748b' : willMerge ? '#fde047' : '#38bdf8';
@@ -1254,7 +1255,7 @@ export class PlanetRenderer {
       ctx.strokeStyle = '#e2a84b';
       ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.roundRect(isLeft ? side - 6 : side - 2, midY - 20, 8, 40, 3);
+      roundedRect(ctx, isLeft ? side - 6 : side - 2, midY - 20, 8, 40, 3);
       ctx.fill();
       ctx.stroke();
 
@@ -1265,7 +1266,7 @@ export class PlanetRenderer {
     // Bottom titanium base plate
     ctx.fillStyle = 'rgba(226, 168, 75, 0.45)';
     ctx.beginPath();
-    ctx.roundRect(WALL_LEFT + innerW * 0.25, FLOOR_Y + 2, innerW * 0.5, 4, 2);
+    roundedRect(ctx, WALL_LEFT + innerW * 0.25, FLOOR_Y + 2, innerW * 0.5, 4, 2);
     ctx.fill();
     ctx.restore();
   }

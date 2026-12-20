@@ -1,9 +1,10 @@
 const CACHE_PREFIX = 'abyss-dome-';
-const CACHE_NAME = `${CACHE_PREFIX}v5`;
+const CACHE_NAME = `${CACHE_PREFIX}v6`;
 const APP_SHELL = [
   '../../shared/screen-awake.js',
   '../../shared/mobile.css',
   '../../shared/dialog.js',
+  '../../shared/canvas-path.js',
   '../../shared/mobile.js',
   './',
   './index.html',

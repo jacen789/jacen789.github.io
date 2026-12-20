@@ -1,3 +1,4 @@
+import { roundedRect } from '../../../shared/canvas-path.js';
 import {
   GRID_COLS,
   GRID_ROWS,
@@ -205,7 +206,7 @@ function drawGates(ctx, map, state) {
   ctx.strokeStyle = '#ef4444';
   ctx.lineWidth = 2;
   ctx.beginPath();
-  ctx.roundRect(-21, -20, 34, 40, 6);
+  roundedRect(ctx, -21, -20, 34, 40, 6);
   ctx.fill();
   ctx.stroke();
 
@@ -213,7 +214,7 @@ function drawGates(ctx, map, state) {
   const pulse = 0.55 + Math.sin(time * 5) * 0.45;
   ctx.fillStyle = `rgba(239, 68, 68, ${(0.3 + pulse * 0.35).toFixed(3)})`;
   ctx.beginPath();
-  ctx.roundRect(-14, -13, 18, 26, 4);
+  roundedRect(ctx, -14, -13, 18, 26, 4);
   ctx.fill();
 
   // Hazard chevrons on gate
@@ -362,7 +363,7 @@ function drawTowerWeapon(ctx, tower, time) {
     ctx.strokeStyle = '#94b8da';
     ctx.lineWidth = 1.4;
     ctx.beginPath();
-    ctx.roundRect(-11, -9, 20, 18, 4);
+    roundedRect(ctx, -11, -9, 20, 18, 4);
     ctx.fill();
     ctx.stroke();
 
@@ -487,7 +488,7 @@ function drawTowerWeapon(ctx, tower, time) {
     ctx.strokeStyle = '#ffe4a8';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(-11, -10, 21, 20, 5);
+    roundedRect(ctx, -11, -10, 21, 20, 5);
     ctx.fill();
     ctx.stroke();
 
@@ -528,7 +529,7 @@ function drawTowerWeapon(ctx, tower, time) {
     ctx.strokeStyle = '#cbd5e1';
     ctx.lineWidth = 1.2;
     ctx.beginPath();
-    ctx.roundRect(-4, -6.5, 22, 13, 3);
+    roundedRect(ctx, -4, -6.5, 22, 13, 3);
     ctx.fill();
     ctx.stroke();
 
@@ -645,7 +646,7 @@ function drawEnemy(ctx, enemy, time) {
     ctx.strokeStyle = '#7f1d1d';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
-    ctx.roundRect(-9, -9, 18, 18, 5);
+    roundedRect(ctx, -9, -9, 18, 18, 5);
     ctx.fill();
     ctx.stroke();
     // Visor

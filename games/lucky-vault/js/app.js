@@ -1,3 +1,4 @@
+import { gameStorage } from '../../../shared/game-storage.js';
 /**
  * Lucky Vault (金库轮盘) — Browser Controller & SVG Synergy Tether Renderer.
  * 100% Node-safe imports · Pure DOM node construction · Native <dialog closedby="any"> with fallback.
@@ -40,7 +41,7 @@ export function defaultCareer() {
   };
 }
 
-export function loadCareer(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+export function loadCareer(storage = gameStorage()) {
   const base = defaultCareer();
   if (!storage) return base;
   try {
@@ -59,7 +60,7 @@ export function loadCareer(storage = typeof localStorage !== 'undefined' ? local
   }
 }
 
-export function saveCareer(career, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+export function saveCareer(career, storage = gameStorage()) {
   if (!storage) return;
   try {
     storage.setItem(STORAGE_KEY, JSON.stringify(career));

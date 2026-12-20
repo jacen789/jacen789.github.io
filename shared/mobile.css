@@ -1,6 +1,7 @@
 .mobile-pages { display: none; }
 @media (max-width: 980px), (pointer: coarse) and (max-height: 540px) {
-  [data-mobile-away], [hidden] .mobile-pages,
+  /* Keep pane switching available even if the browser rejects :has(). */
+  [data-mobile-away], [hidden] .mobile-pages { display: none !important; }
   .stage-column:has(> .stage-card[data-mobile-away] + .palette-card[data-mobile-away]),
   .controls-column > :nth-child(2):not(:has(.style-block:not([data-mobile-away]))),
   .controls-column:not(:has(.style-block:not([data-mobile-away]), > :first-child:not([data-mobile-away]), > :last-child:not([data-mobile-away]))),
@@ -125,13 +126,14 @@
   .lv-controls .lv-spin-btn { padding: 6px; min-height: 44px; }
 }
 @media (max-width: 980px), (pointer: coarse) and (max-height: 540px) {
-  :is(.ad-shell, .pf-shell, .sc-shell):has(.mobile-pages) {
+  .has-mobile-pages :is(.ad-shell, .pf-shell, .sc-shell) {
+    height: 100vh;
     height: 100dvh;
     padding: 4px 6px calc(56px + env(safe-area-inset-bottom));
     gap: 4px;
   }
   .sc-shell:has(#sc-view-map[hidden]) { padding-bottom: env(safe-area-inset-bottom); }
-  :is(.ad-main, .pf-main, .sc-main):has(.mobile-pages) {
+  .has-mobile-pages :is(.ad-main, .pf-main, .sc-main) {
     display: block;
     flex: 1;
     min-height: 0;

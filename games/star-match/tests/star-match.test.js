@@ -516,7 +516,7 @@ test('static hygiene: render.js decoupling, SW precache, innerHTML, dialog fallb
   const html = fs.readFileSync(path.join(GAME_ROOT, 'index.html'), 'utf8');
   assert.ok(html.includes('href="../../index.html"'));
   assert.ok(html.includes('closedby="any"'));
-  assert.ok(html.includes('<script type="module" src="./js/app.js?v=1">'));
+  assert.ok(html.includes('<script type="module" src="./js/app.js?v=2">'));
   assert.equal(html.includes('user-scalable=no'), false);
   assert.equal(html.includes('maximum-scale'), false);
   assert.equal(/(?:src|href)=["']\/(?!\/)/.test(html), false, 'index.html must use strictly relative paths');

@@ -1,3 +1,4 @@
+import { gameStorage } from '../../../shared/game-storage.js';
 /**
  * 《星屿拓境 · HEXA ISLE》前端交互控制器
  * 负责 Canvas 指针点击落子、拖拽平移、滚轮旋转/缩放、双指缩放、自动吸附、
@@ -39,7 +40,7 @@ export function createDefaultCareer() {
   };
 }
 
-export function loadCareer(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+export function loadCareer(storage = gameStorage()) {
   const base = createDefaultCareer();
   if (!storage) return base;
   try {
@@ -59,7 +60,7 @@ export function loadCareer(storage = typeof localStorage !== 'undefined' ? local
   }
 }
 
-export function saveCareer(career, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+export function saveCareer(career, storage = gameStorage()) {
   if (!storage) return false;
   try {
     storage.setItem(STORAGE_KEY, JSON.stringify({
@@ -437,6 +438,7 @@ export class HexaIsleApp {
       canvas.addEventListener('pointermove', (e) => this._handlePointerMove(e));
       canvas.addEventListener('pointerup', (e) => this._handlePointerUp(e));
       canvas.addEventListener('pointercancel', (e) => this._handlePointerUp(e));
+      canvas.addEventListener('lostpointercapture', (e) => this._handlePointerUp(e));
       canvas.addEventListener('pointerleave', () => {
         if (!this.dragState) {
           this.hoverSlot = null;
@@ -987,7 +989,7 @@ export class HexaIsleApp {
 
   _handlePointerDown(event) {
     if (this._isOverlayBlocking()) return;
-    if (event.button === 2) return; // 右键由 contextmenu 处理旋转
+    if (event.button !== 0 || this.activePointers.size >= 2) return;
 
     this.audio.unlock();
     const canvas = this.dom.canvas;
@@ -1087,7 +1089,7 @@ export class HexaIsleApp {
     this.dragState = null;
     this.dom.canvas?.classList.remove('is-panning');
 
-    if (wasDrag || this._isOverlayBlocking()) return;
+    if (event.type !== 'pointerup' || wasDrag || this._isOverlayBlocking()) return;
 
     // 轻击 / 单击开放边缘槽位即刻落子
     const slot = this._pickFrontierAtScreen(pt.x, pt.y);

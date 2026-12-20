@@ -1,3 +1,4 @@
+import { gameStorage } from '../../../shared/game-storage.js';
 import { ScreenAwake } from '../../../shared/screen-awake.js';
 /**
  * 《星环幸存者 · ORBIT SURVIVOR》UI 控制器、主循环与触控/键盘输入
@@ -45,9 +46,10 @@ export function formatClock(seconds) {
 
 export function loadRecords() {
   const fallback = { bestTime: 0, bestKills: 0, bestLevel: 1, wins: 0 };
-  if (typeof localStorage === 'undefined') return fallback;
+  const storage = gameStorage();
+  if (!storage) return fallback;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = storage.getItem(STORAGE_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
     return {
@@ -62,9 +64,10 @@ export function loadRecords() {
 }
 
 export function saveRecords(records) {
-  if (typeof localStorage === 'undefined') return;
+  const storage = gameStorage();
+  if (!storage) return;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify({
+    storage.setItem(STORAGE_KEY, JSON.stringify({
       bestTime: Math.max(0, Math.floor(records.bestTime || 0)),
       bestKills: Math.max(0, Math.floor(records.bestKills || 0)),
       bestLevel: Math.max(1, Math.floor(records.bestLevel || 1)),
@@ -557,7 +560,7 @@ function bootstrap() {
 
   // ===== Pointer / Touch Floating Joystick =====
   canvas.addEventListener('pointerdown', (e) => {
-    if (engine.state !== 'playing') return;
+    if (engine.state !== 'playing' || stick.active) return;
     if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
     audio.unlock();
     canvas.setPointerCapture?.(e.pointerId);
@@ -615,9 +618,12 @@ function bootstrap() {
   };
   canvas.addEventListener('pointerup', onPointerRelease);
   canvas.addEventListener('pointercancel', onPointerRelease);
+  canvas.addEventListener('lostpointercapture', onPointerRelease);
 
   // ===== Keyboard Controls =====
   window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.repeat && ['KeyM', 'KeyP', 'Escape'].includes(e.code)) return;
     if (e.code === 'KeyM') {
       audio.toggleMuted();
       updateMuteUi();
@@ -639,6 +645,7 @@ function bootstrap() {
         return;
       }
       if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+        e.preventDefault();
         audio.unlock();
         keys.add(e.code);
         updateInputVector();

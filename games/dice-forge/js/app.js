@@ -1,3 +1,4 @@
+import { gameStorage } from '../../../shared/game-storage.js';
 import { ArenaStage } from './arena-stage.js';
 /**
  * 骰刃地牢 · DICEFORGE — UI 控制器、Canvas 2D 动态祭坛舞台、触控/拖拽与快捷键系统
@@ -27,9 +28,10 @@ const PIP_LAYOUTS = {
 
 export function loadCareer() {
   const fallback = { bestFloor: 0, wins: 0, bestDamage: 0, daily: {} };
-  if (typeof localStorage === 'undefined') return fallback;
+  const storage = gameStorage();
+  if (!storage) return fallback;
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = storage.getItem(STORAGE_KEY);
     if (!raw) return fallback;
     const parsed = JSON.parse(raw);
     return {
@@ -44,9 +46,10 @@ export function loadCareer() {
 }
 
 export function saveCareer(career) {
-  if (typeof localStorage === 'undefined') return;
+  const storage = gameStorage();
+  if (!storage) return;
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(career));
+    storage.setItem(STORAGE_KEY, JSON.stringify(career));
   } catch {
     // Ignore storage quota or private-mode errors
   }
@@ -273,7 +276,10 @@ class DiceForgeApp {
     // Global Pointer Move / Up for smooth touch & desktop drag-and-drop
     window.addEventListener('pointermove', (e) => this._onPointerMove(e));
     window.addEventListener('pointerup', (e) => this._onPointerUp(e));
-    window.addEventListener('pointercancel', () => this._cancelDrag());
+    window.addEventListener('pointercancel', e => {
+      if (e.pointerId === this.drag.pointerId) this._cancelDrag();
+    });
+    window.addEventListener('blur', () => this._cancelDrag());
 
     // Keyboard shortcuts
     window.addEventListener('keydown', (e) => this._onKeyDown(e));
@@ -708,6 +714,7 @@ class DiceForgeApp {
   // =========================================================================
 
   _onDiePointerDown(e, die) {
+    if (this.drag.active) return;
     if (e.button !== undefined && e.button !== 0) return;
     if (die.locked) return; // Locked dice use click interaction directly
     this.drag = {

@@ -1605,6 +1605,7 @@ function boot() {
   // =========================================================================
 
   dom.gridStage.addEventListener('pointerdown', (event) => {
+    if (ui.pendingDrag) return;
     if (game.state.phase !== 'shop') return;
     if (event.button === 2) return; // Right-click handled by contextmenu rotate
     if (event.button !== 0) return;
@@ -1639,6 +1640,7 @@ function boot() {
   });
 
   dom.gridStage.addEventListener('pointermove', (event) => {
+    if (ui.pendingDrag && ui.pendingDrag.pointerId !== event.pointerId) return;
     const cell = getCellAtClientPoint(event.clientX, event.clientY);
     const prevCell = ui.hoverCell;
     ui.hoverCell = cell;
@@ -1681,6 +1683,7 @@ function boot() {
 
   // Bench Slot Interactions
   dom.benchSlots.addEventListener('pointerdown', (event) => {
+    if (ui.pendingDrag) return;
     if (game.state.phase !== 'shop' || event.button !== 0) return;
     const slotEl = event.target.closest('.pf-bench-slot');
     if (!slotEl) return;
@@ -1732,6 +1735,7 @@ function boot() {
 
   // Shop Card Interactions
   dom.shopSlots.addEventListener('pointerdown', (event) => {
+    if (ui.pendingDrag) return;
     if (game.state.phase !== 'shop' || event.button !== 0) return;
     if (event.target.closest('.pf-shop-lock-btn')) return;
     const cardEl = event.target.closest('.pf-shop-card');
@@ -1801,6 +1805,7 @@ function boot() {
 
   // Document-level pointer move/up for buttery smooth cross-zone dragging & click-pickup
   document.addEventListener('pointermove', (event) => {
+    if (ui.pendingDrag && ui.pendingDrag.pointerId !== event.pointerId) return;
     if (ui.pendingDrag && !ui.isPointerDragging) {
       const dx = event.clientX - ui.pendingDrag.startX;
       const dy = event.clientY - ui.pendingDrag.startY;
@@ -1831,6 +1836,7 @@ function boot() {
   });
 
   document.addEventListener('pointerup', (event) => {
+    if (ui.pendingDrag && ui.pendingDrag.pointerId !== event.pointerId) return;
     if (ui.isPointerDragging && ui.held) {
       const cell = getCellAtClientPoint(event.clientX, event.clientY);
       if (cell) {
@@ -1884,12 +1890,14 @@ function boot() {
     }
   });
 
-  document.addEventListener('pointercancel', () => {
-    if (ui.pendingDrag || ui.isPointerDragging) {
-      clearHeld();
-      renderAll();
-    }
-  });
+  function cancelDrag(event) {
+    if (!ui.pendingDrag) return;
+    if (event.type === 'pointercancel' && event.pointerId !== ui.pendingDrag.pointerId) return;
+    clearHeld();
+    renderAll();
+  }
+  document.addEventListener('pointercancel', cancelDrag);
+  window.addEventListener('blur', cancelDrag);
 
   // =========================================================================
   // Controls & Keyboard Bindings

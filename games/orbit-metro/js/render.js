@@ -1,3 +1,4 @@
+import { roundedRect } from '../../../shared/canvas-path.js';
 /**
  * 《星轨地铁 · ORBIT METRO》纯 Canvas 2D 渲染器
  * 渲染层与游戏模拟解耦 —— 仅接收只读 state 快照与 uiState，负责全部视觉绘制与坐标变换。
@@ -184,7 +185,7 @@ export function traceStationShape(ctx, shape, x, y, r) {
   } else if (shape === 'square') {
     const s = r * 0.9;
     const cr = Math.min(3.5, s * 0.28);
-    ctx.roundRect(x - s, y - s, s * 2, s * 2, cr);
+    roundedRect(ctx, x - s, y - s, s * 2, s * 2, cr);
   } else if (shape === 'diamond') {
     const d = r * 1.18;
     ctx.moveTo(x, y - d);
@@ -671,7 +672,7 @@ export class OrbitMetroRenderer {
 
     ctx.fillStyle = bgColor;
     ctx.beginPath();
-    ctx.roundRect(rx, ry, w, h, 11);
+    roundedRect(ctx, rx, ry, w, h, 11);
     ctx.fill();
 
     ctx.fillStyle = textColor;
@@ -767,7 +768,7 @@ export class OrbitMetroRenderer {
     // 柔和车体光晕
     ctx.fillStyle = isExpress ? 'rgba(248, 212, 131, 0.34)' : line.glow;
     ctx.beginPath();
-    ctx.roundRect(-w * 0.5 - 3, -h * 0.5 - 3, w + 6, h + 6, r + 3);
+    roundedRect(ctx, -w * 0.5 - 3, -h * 0.5 - 3, w + 6, h + 6, r + 3);
     ctx.fill();
 
     // 车体主色
@@ -775,14 +776,14 @@ export class OrbitMetroRenderer {
     ctx.strokeStyle = isExpress ? '#fef3c7' : '#0b0f17';
     ctx.lineWidth = isExpress ? 2.2 : 1.6;
     ctx.beginPath();
-    ctx.roundRect(-w * 0.5, -h * 0.5, w, h, r);
+    roundedRect(ctx, -w * 0.5, -h * 0.5, w, h, r);
     ctx.fill();
     ctx.stroke();
 
     // 车内乘客舱底槽
     ctx.fillStyle = 'rgba(11, 15, 23, 0.68)';
     ctx.beginPath();
-    ctx.roundRect(-w * 0.5 + 3, -h * 0.5 + 2.5, w - (isExpress ? 9 : 6), h - 5, 3);
+    roundedRect(ctx, -w * 0.5 + 3, -h * 0.5 + 2.5, w - (isExpress ? 9 : 6), h - 5, 3);
     ctx.fill();
 
     // 快车金色箭头车首标识

@@ -71,10 +71,12 @@ function changePhase(next, text) {
   status.textContent = text;
   awake.setWanted(next === 'running');
   if (next === 'running') {
+    board.focus({ preventScroll: true });
     lastFrame = performance.now();
     frame = requestAnimationFrame(animate);
   }
   refresh();
+  if (next === 'pause' || next === 'end') prompt.focus({ preventScroll: true });
 }
 
 function addFloor() {
@@ -153,7 +155,7 @@ byId('brace').onclick = () => {
   tower.power -= 3;
   tower.expanded = true;
   expand(tower);
-  Object.assign(floors.at(-1), { left: tower.left, width: tower.width });
+  Object.assign(floors[floors.length - 1], { left: tower.left, width: tower.width });
   paint();
   refresh();
 };
@@ -165,7 +167,13 @@ byId('help').addEventListener('click', pause);
 document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 window.addEventListener('pagehide', pause);
 window.addEventListener('keydown', event => {
-  if (byId('guide').open || event.target.matches('select') || phase === 'shop') return;
+  if (event.ctrlKey || event.altKey || event.metaKey || byId('guide').open || phase === 'shop') return;
+  if (event.code === 'KeyP' && !event.repeat) {
+    if (phase === 'pause') tap();
+    else pause();
+    return;
+  }
+  if (event.target.matches('select, a')) return;
   if (event.code === 'Space' && (phase === 'running' || !event.target.matches('button') || event.target === prompt)) {
     event.preventDefault();
     if (!event.repeat) tap();

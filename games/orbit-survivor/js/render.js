@@ -3,6 +3,7 @@
  * - 仅消费仿真快照（零循环依赖，不导入 engine.js）
  * - 无限视差星域网格、钛金战机剪影、六大武器炫光轨、几何敌群与首领、磁吸 XP 晶流、浮动摇杆
  */
+import { roundedRect } from '../../../shared/canvas-path.js';
 
 const STAR_LAYERS = [
   { tile: 420, parallax: 0.16, count: 28, size: 1.2, alpha: 0.34, color: '#cbd5e1' },
@@ -490,7 +491,7 @@ export class SurvivorRenderer {
       ctx.strokeStyle = '#fde68a';
       ctx.lineWidth = 2.5;
       ctx.beginPath();
-      ctx.roundRect(-14, -12, 28, 24, 5);
+      roundedRect(ctx, -14, -12, 28, 24, 5);
       ctx.fill();
       ctx.stroke();
 

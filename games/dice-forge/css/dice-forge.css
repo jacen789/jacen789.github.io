@@ -1064,6 +1064,7 @@ a {
 .df-modal {
   width: 100%;
   max-width: 780px;
+  max-height: calc(100vh - 32px);
   max-height: calc(100dvh - 32px);
   overflow-y: auto;
   background: linear-gradient(180deg, #162032 0%, #0e1420 100%);
@@ -1822,4 +1823,13 @@ a {
   .df-modal-actions > * {
     flex: 1 1 130px;
   }
+}
+
+.df-modal--start .df-modal-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  margin-top: 0;
+  padding-block: 8px;
+  background: #0e1420;
 }

@@ -403,7 +403,7 @@ test('static hygiene: zero innerHTML, closedby fallback, SW precache & relative 
   const html = fs.readFileSync(path.join(GAME_ROOT, 'index.html'), 'utf8');
   assert.ok(html.includes('href="../../index.html"'));
   assert.ok(html.includes('closedby="any"'));
-  assert.ok(html.includes('src="./js/app.js?v=1"'));
+  assert.ok(html.includes('src="./js/app.js?v=2"'));
   assert.ok(html.includes('name="color-scheme" content="dark"'));
   assert.equal(html.includes('user-scalable=no'), false);
   assert.equal(html.includes('maximum-scale'), false);

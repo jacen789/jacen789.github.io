@@ -58,6 +58,7 @@ function installMobileLayout() {
       nav.append(button);
     });
     root.append(nav);
+    document.documentElement.classList.add('has-mobile-pages');
     select(0);
     if (app === 'pack-forge') {
       const arena = root.querySelector('.pf-arena');
@@ -101,7 +102,8 @@ function installFullscreen(landscape) {
       if (!event.isTrusted || event.metaKey || event.ctrlKey || event.altKey ||
           event.repeat || ['Escape', 'F11', 'Tab'].includes(event.key)) return;
       // File pickers and other privileged controls need their own activation.
-      if (event.target.closest?.('a[href], [data-fullscreen-toggle], input[type=file], label:has(input[type=file])') ||
+      if (event.target.closest?.('a[href], [data-fullscreen-toggle], input[type=file]') ||
+          event.target.closest?.('label')?.querySelector('input[type=file]') ||
           navigator.userActivation?.isActive === false) return;
     }
     pending = true;

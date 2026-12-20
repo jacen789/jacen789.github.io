@@ -1,3 +1,4 @@
+import { roundedRect } from '../../../shared/canvas-path.js';
 import {
   ARENA_CHAMFER,
   ARENA_H,
@@ -382,7 +383,7 @@ export class AstraBladeRenderer {
       ctx.strokeStyle = color;
       ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.roundRect(-tw * 0.5, gate.radius - 8, tw, 24, 8);
+      roundedRect(ctx, -tw * 0.5, gate.radius - 8, tw, 24, 8);
       ctx.fill();
       ctx.stroke();
       ctx.fillStyle = '#f8fafc';
@@ -396,7 +397,7 @@ export class AstraBladeRenderer {
         ctx.strokeStyle = '#34d399';
         ctx.lineWidth = 1.3;
         ctx.beginPath();
-        ctx.roundRect(-sw * 0.5, gate.radius + 20, sw, 20, 6);
+        roundedRect(ctx, -sw * 0.5, gate.radius + 20, sw, 20, 6);
         ctx.fill();
         ctx.stroke();
         ctx.fillStyle = '#6ee7b7';
@@ -764,8 +765,8 @@ export class AstraBladeRenderer {
       ctx.strokeStyle = '#fde68a';
       ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.roundRect(6, -18, 15, 11, 4);
-      ctx.roundRect(6, 7, 15, 11, 4);
+      roundedRect(ctx, 6, -18, 15, 11, 4);
+      roundedRect(ctx, 6, 7, 15, 11, 4);
       ctx.fill();
       ctx.stroke();
     }
@@ -897,7 +898,7 @@ export class AstraBladeRenderer {
       ctx.strokeStyle = '#f6c76b';
       ctx.lineWidth = 2.4;
       ctx.beginPath();
-      ctx.roundRect(e.radius - 10, -e.radius * 0.85, 11, e.radius * 1.7, 4);
+      roundedRect(ctx, e.radius - 10, -e.radius * 0.85, 11, e.radius * 1.7, 4);
       ctx.fill();
       ctx.stroke();
     } else if (e.archetypeId === 'pylon' || e.archetypeId === 'weaver') {
@@ -1166,7 +1167,7 @@ export class AstraBladeRenderer {
     ctx.strokeStyle = 'rgba(226, 168, 75, 0.55)';
     ctx.lineWidth = 1.6;
     ctx.beginPath();
-    ctx.roundRect(x - 16, y - 26, barW + 32, 50, 10);
+    roundedRect(ctx, x - 16, y - 26, barW + 32, 50, 10);
     ctx.fill();
     ctx.stroke();
 
@@ -1187,7 +1188,7 @@ export class AstraBladeRenderer {
     // HP Bar Track
     ctx.fillStyle = '#1e293b';
     ctx.beginPath();
-    ctx.roundRect(x, y, barW, barH, 5);
+    roundedRect(ctx, x, y, barW, barH, 5);
     ctx.fill();
 
     // HP Fill
@@ -1197,7 +1198,7 @@ export class AstraBladeRenderer {
     grad.addColorStop(1, '#fb923c');
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.roundRect(x, y, barW * hpPct, barH, 5);
+    roundedRect(ctx, x, y, barW * hpPct, barH, 5);
     ctx.fill();
 
     // Armor Overlay Bar
@@ -1227,7 +1228,7 @@ export class AstraBladeRenderer {
     ctx.strokeStyle = banner.color || '#f6c76b';
     ctx.lineWidth = 1.8;
     ctx.beginPath();
-    ctx.roundRect(cx - boxW * 0.5, cy - boxH * 0.5, boxW, boxH, 10);
+    roundedRect(ctx, cx - boxW * 0.5, cy - boxH * 0.5, boxW, boxH, 10);
     ctx.fill();
     ctx.stroke();
 

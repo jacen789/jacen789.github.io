@@ -1054,3 +1054,14 @@ kbd {
     transition-duration: 0.05s;
   }
 }
+
+@media (orientation: landscape) and (max-height: 480px) {
+  .ad-shell .ad-stage-col { gap: 3px; }
+  .ad-shell .ad-eta-bar { padding: 3px 8px 6px; gap: 2px; }
+  .ad-shell .ad-main .ad-canvas-wrap { min-height: 146px; }
+  .ad-touch-layer { bottom: 4px; }
+  .ad-touch-btns { gap: 4px; }
+  .ad-touch-btn { height: 44px; }
+  .ad-joystick { width: 90px; height: 90px; }
+  .ad-shell .ad-dome-float-bar { top: 4px; }
+}

@@ -27,10 +27,10 @@ export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
     const myTeam = local?.team ?? soloTeam;
     const winTeam = win ? myTeam : 1 - myTeam;
     const byScoreDesc = (a, b) => computeMatchScore(b) - computeMatchScore(a);
-    const mvp = mechs.filter((s) => s.team === winTeam).toSorted(byScoreDesc)[0];
-    const svp = mechs.filter((s) => s.team !== winTeam).toSorted(byScoreDesc)[0];
-    players = mechs
-      .toSorted(byScoreDesc)
+    const mvp = mechs.filter((s) => s.team === winTeam).sort(byScoreDesc)[0];
+    const svp = mechs.filter((s) => s.team !== winTeam).sort(byScoreDesc)[0];
+    players = mechs.slice()
+      .sort(byScoreDesc)
       .map((s) => ({
         heroIdx: s.heroIdx,
         team: s.team,

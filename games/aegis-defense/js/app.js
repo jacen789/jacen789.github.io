@@ -1,3 +1,4 @@
+import { gameStorage } from '../../../shared/game-storage.js';
 import { ScreenAwake } from '../../../shared/screen-awake.js';
 import {
   MAP_LIST,
@@ -28,7 +29,7 @@ export function createDefaultProgress() {
   };
 }
 
-export function loadProgress(storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+export function loadProgress(storage = gameStorage()) {
   const fallback = createDefaultProgress();
   if (!storage) return fallback;
   try {
@@ -46,7 +47,7 @@ export function loadProgress(storage = typeof localStorage !== 'undefined' ? loc
   }
 }
 
-export function saveProgress(progress, storage = typeof localStorage !== 'undefined' ? localStorage : null) {
+export function saveProgress(progress, storage = gameStorage()) {
   if (!storage) return false;
   try {
     storage.setItem(STORAGE_KEY, JSON.stringify(progress));

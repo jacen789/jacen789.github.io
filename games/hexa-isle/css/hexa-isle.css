@@ -735,6 +735,7 @@ a:focus-visible {
 
 .hi-modal-card {
   inline-size: min(640px, 100%);
+  max-block-size: min(92vh, 760px);
   max-block-size: min(92dvh, 760px);
   overflow-y: auto;
   border-radius: var(--radius-lg);
@@ -858,7 +859,12 @@ a:focus-visible {
   line-height: 1.38;
 }
 
+/* Keep the mode choices in reach even when the instructions scroll. */
 .hi-menu-actions {
+  position: sticky;
+  bottom: 0;
+  padding-block: 10px;
+  background: var(--bg-panel-solid);
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
@@ -1292,4 +1298,8 @@ dialog.hi-dialog::backdrop {
     max-inline-size: calc(100% - 20px);
     inset-block-end: 66px;
   }
+}
+
+@media (max-width: 500px) {
+  .hi-menu-actions > button { width: 100%; }
 }

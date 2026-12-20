@@ -48,10 +48,10 @@ export function buildMatchSummary(ctrl) {
   });
   const sortedWin = players
     .filter((p) => p.team === winTeam)
-    .toSorted((a, b) => computeMatchScore(b) - computeMatchScore(a));
+    .sort((a, b) => computeMatchScore(b) - computeMatchScore(a));
   const sortedLose = players
     .filter((p) => winTeam >= 0 && p.team !== winTeam)
-    .toSorted((a, b) => computeMatchScore(b) - computeMatchScore(a));
+    .sort((a, b) => computeMatchScore(b) - computeMatchScore(a));
   return {
     duration: Math.round(ctrl.match?.simTime || 0),
     mvpId: sortedWin[0]?.id ?? null,

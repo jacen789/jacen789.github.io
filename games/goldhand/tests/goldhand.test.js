@@ -477,7 +477,7 @@ test('Goldhand production files preserve zero-innerHTML, relative-path, and SW v
     if (rel.endsWith('.html')) {
       assert.equal(/(?:href|src)\s*=\s*["']\//i.test(content), false, `${rel} must not use root-absolute paths`);
       assert.equal(/user-scalable\s*=\s*no|maximum-scale\s*=\s*1(?:\.0)?\b/i.test(content), false);
-      assert.ok(content.includes('./css/goldhand.css?v=3'));
+      assert.ok(content.includes('./css/goldhand.css?v=4'));
       assert.ok(content.includes('./js/app.js?v=3'));
       assert.ok(content.includes('./manifest.webmanifest?v=3'));
     }
@@ -485,5 +485,5 @@ test('Goldhand production files preserve zero-innerHTML, relative-path, and SW v
 
   const swSrc = fs.readFileSync(path.join(GOLDHAND_ROOT, 'sw.js'), 'utf8');
   assert.ok(swSrc.includes("const CACHE_PREFIX = 'goldhand-';"));
-  assert.ok(swSrc.includes('`${CACHE_PREFIX}v5`'));
+  assert.ok(swSrc.includes('`${CACHE_PREFIX}v6`'));
 });

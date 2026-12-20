@@ -1,3 +1,4 @@
+import { gameStorage } from '../../../shared/game-storage.js';
 /**
  * 《晶穹三消 · STAR MATCH》浏览器控制器（支持 Node 安全导入测试，纯 DOM API 构建）
  */
@@ -27,7 +28,7 @@ export function createDefaultCareer() {
   };
 }
 
-export function loadCareer(storage = typeof window !== 'undefined' ? window.localStorage : null) {
+export function loadCareer(storage = gameStorage()) {
   const base = createDefaultCareer();
   if (!storage || typeof storage.getItem !== 'function') return base;
   try {
@@ -47,7 +48,7 @@ export function loadCareer(storage = typeof window !== 'undefined' ? window.loca
   }
 }
 
-export function saveCareer(career, storage = typeof window !== 'undefined' ? window.localStorage : null) {
+export function saveCareer(career, storage = gameStorage()) {
   if (!storage || typeof storage.setItem !== 'function') return false;
   try {
     storage.setItem(STORAGE_KEY, JSON.stringify({
@@ -270,9 +271,11 @@ export class StarMatchApp {
     this.canvas.addEventListener('pointerdown', (e) => this._onPointerDown(e));
     this.canvas.addEventListener('pointermove', (e) => this._onPointerMove(e));
     this.canvas.addEventListener('pointerup', (e) => this._onPointerUp(e));
-    this.canvas.addEventListener('pointercancel', () => {
-      this.dragState = null;
-    });
+    const cancel = e => {
+      if (this.dragState?.pointerId === e.pointerId) this.dragState = null;
+    };
+    this.canvas.addEventListener('pointercancel', cancel);
+    this.canvas.addEventListener('lostpointercapture', cancel);
 
     // 键盘快捷键与无障碍棋盘操控
     this.doc.addEventListener('keydown', (e) => this._onKeyDown(e));
@@ -393,6 +396,7 @@ export class StarMatchApp {
   }
 
   _onPointerDown(e) {
+    if (this.dragState) return;
     if (this.game.phase !== 'playing' || this.renderer.isAnimating() || this._anyDialogOpen()) return;
     if (e.button !== undefined && e.button !== 0) return;
 
@@ -451,7 +455,7 @@ export class StarMatchApp {
   }
 
   _onPointerUp(e) {
-    if (!this.dragState) return;
+    if (!this.dragState || this.dragState.pointerId !== e.pointerId) return;
     const state = this.dragState;
     this.dragState = null;
     if (state.swiped) return;

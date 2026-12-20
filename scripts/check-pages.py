@@ -178,8 +178,108 @@ def check_tool(page, name):
     assert not page.evaluate('!!document.fullscreenElement'), name
 
 
+def visible_box(page, selector):
+    box = page.locator(selector).bounding_box()
+    assert box and box['x'] >= 0 and box['y'] >= 0, (selector, box)
+    assert box['x'] + box['width'] <= page.viewport_size['width'] + 1, (selector, box)
+    assert box['y'] + box['height'] <= page.viewport_size['height'] + 1, (selector, box)
+    return box
+
+
+def check_joystick(page, zone, knob):
+    # Use actual touch sequences so pointer capture and browser cancellation run.
+    bounds = visible_box(page, zone)
+    x = bounds['x'] + bounds['width'] / 2
+    y = bounds['y'] + bounds['height'] / 2
+    first = dict(x=x + 22, y=y, id=1)
+    second = dict(x=x - 22, y=y, id=2)
+    handle = page.locator(knob)
+    origin = handle.bounding_box()['x']
+    session = page.context.new_cdp_session(page)
+    try:
+        for points in ([first], [first, second]):
+            session.send('Input.dispatchTouchEvent', dict(type='touchStart', touchPoints=points))
+            assert handle.bounding_box()['x'] > origin + 10, zone
+        session.send('Input.dispatchTouchEvent', dict(type='touchCancel', touchPoints=[]))
+        assert abs(handle.bounding_box()['x'] - origin) < 1, zone
+    finally:
+        session.detach()
+
+
+def check_inventory_drag(page):
+    def center(selector):
+        box = page.locator(selector).first.bounding_box()
+        return dict(x=box['x'] + box['width'] / 2, y=box['y'] + box['height'] / 2, id=1)
+
+    session = page.context.new_cdp_session(page)
+
+    def touch(kind, *points):
+        session.send('Input.dispatchTouchEvent', dict(type=kind, touchPoints=list(points)))
+
+    try:
+        ghost = page.locator('#pf-drag-float')
+        assert ghost.is_hidden()
+        start = center('.pf-mod-cell')
+        move = dict(start, x=start['x'] + 45)
+        second = dict(center('.pf-bench-slot'), id=2)
+        touch('touchStart', start)
+        touch('touchMove', move)
+        ghost.wait_for()
+        touch('touchStart', move, second)
+        touch('touchEnd', second)
+        assert ghost.is_visible()
+        assert not page.locator('.pf-bench-slot.has-item').count()
+        touch('touchMove', center('.pf-bench-slot'))
+        touch('touchEnd')
+        page.locator('.pf-bench-slot.has-item').first.wait_for()
+        assert ghost.is_hidden()
+    finally:
+        session.detach()
+
+
+def check_landscape(page, name):
+    if name == 'astra-blade':
+        check_joystick(page, '#ab-joystick-zone', '#ab-joystick-knob')
+        page.keyboard.press('p')
+        assert page.locator('#ab-pause-overlay').is_visible()
+        page.keyboard.press('p')
+        assert page.locator('#ab-pause-overlay').is_hidden()
+    elif name == 'abyss-dome':
+        check_joystick(page, '#ad-joystick', '#ad-joystick-knob')
+        for button in ('#ad-touch-toss', '#ad-touch-primary'):
+            box = visible_box(page, button)
+            assert box['y'] + box['height'] <= page.locator('.mobile-pages').bounding_box()['y']
+    elif name == 'goldhand':
+        visible_box(page, '#gh-play-btn')
+        page.locator('#gh-hint-btn').tap()
+        page.locator('#gh-play-btn').tap()
+        page.wait_for_function("document.querySelector('#gh-hands-left').textContent === '3'")
+    elif name == 'star-match':
+        assert visible_box(page, '#sm-canvas')['width'] >= 240
+    elif name == 'tile-zen':
+        board = visible_box(page, '#tz-board-frame')
+        shelf = visible_box(page, '#tz-shelf-wrap')
+        assert board['x'] + board['width'] <= shelf['x']
+        page.locator('#tz-board-frame .tz-tile.is-free').first.tap()
+        page.locator('.tz-dock-tile').first.wait_for()
+    elif name == 'pack-forge':
+        check_inventory_drag(page)
+        box = visible_box(page, '#pf-grid-stage')
+        assert box['y'] + box['height'] <= page.locator('.mobile-pages').bounding_box()['y']
+
+
 def check_game_opening(page, name):
-    if name == 'five-stones':
+    if name == 'goldhand':
+        page.locator('#gh-start-btn').tap()
+    elif name == 'dice-forge':
+        visible_box(page, '#df-start-btn')
+        page.locator('#df-start-btn').tap()
+        page.locator('#df-title-overlay').wait_for(state='hidden')
+    elif name == 'hexa-isle':
+        visible_box(page, '#hi-start-classic-btn')
+        page.locator('#hi-start-classic-btn').tap()
+        page.locator('#hi-menu-overlay').wait_for(state='hidden')
+    elif name == 'five-stones':
         page.locator('#mode').select_option('0')
         page.locator('#hint').tap()
         page.locator('#board .hint').tap()
@@ -200,6 +300,10 @@ def check_game_opening(page, name):
         assert page.locator('#level').input_value() == '2'
     elif name == 'sky-stack':
         page.locator('.launch').tap()
+        page.keyboard.press('p')
+        assert page.locator('.launch').inner_text() == '继续建造'
+        page.keyboard.press('p')
+        assert page.locator('#board').evaluate('el => el === document.activeElement')
         page.locator('#slow').tap()
         page.locator('#pause').tap()
         assert page.locator('.launch').inner_text() == '继续建造'
@@ -243,6 +347,39 @@ def check_game_opening(page, name):
         assert '3/3' in page.locator('#tb-ready-count').text_content()
         hint.tap()
         assert '2/3' in page.locator('#tb-ready-count').text_content()
+
+
+def check_restricted_browser(browser, routes):
+    # Reproduce WebViews where even reading the storage property throws.
+    page = browser.new_page(viewport=dict(width=360, height=640), is_mobile=True, has_touch=True)
+    page.add_init_script("""
+        Object.defineProperty(window, 'localStorage', {
+          get() { throw new DOMException('Storage blocked', 'SecurityError'); }
+        });
+        CanvasRenderingContext2D.prototype.roundRect = undefined;
+        Array.prototype.toSorted = undefined;
+        Array.prototype.at = undefined;
+        const closest = Element.prototype.closest;
+        Element.prototype.closest = function(selector) {
+          if (selector.includes(':has(')) throw new DOMException('Unsupported selector', 'SyntaxError');
+          return closest.call(this, selector);
+        };
+    """)
+    errors = []
+    page.on('pageerror', lambda e: errors.append((page.url, str(e))))
+    for url in routes:
+        if '/games/' not in url:
+            continue
+        page.goto(url)
+        if url.endswith('/orbit-survivor/'):
+            page.locator('#sv-start-btn').tap(timeout=3000)
+        elif url.endswith('/pack-forge/'):
+            page.locator('.mobile-pages button').nth(1).tap(timeout=3000)
+            assert page.locator('#pf-grid-stage').is_hidden()
+        page.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
+        assert not errors, errors
+    page.close()
+    print('Restricted storage and legacy Canvas checks passed', flush=True)
 
 
 def check(browser, base, mobile):
@@ -293,6 +430,8 @@ def check(browser, base, mobile):
             page.set_viewport_size(dict(width=640, height=360))
             page.wait_for_timeout(120)
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), url
+            if game:
+                check_landscape(page, name)
         if page.locator('meta[name="network-mode"][content="online"]').count() == 0:
             page.wait_for_function('!!navigator.serviceWorker.controller', timeout=10000)
             context.set_offline(True)
@@ -305,6 +444,7 @@ def check(browser, base, mobile):
     if mobile:
         page.set_viewport_size(dict(width=390, height=780))
         check_preferences(page, base)
+        check_restricted_browser(browser, routes)
     context.close()
     assert not errors, errors
 

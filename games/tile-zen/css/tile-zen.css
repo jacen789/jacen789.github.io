@@ -1556,3 +1556,32 @@ dialog.tz-dialog[open]:where(:not([data-closing]))::backdrop {
     padding: 5px 8px;
   }
 }
+
+/* Reserve a separate column for the shelf and action buttons. */
+@media (orientation: landscape) and (min-width: 560px) and (max-height: 560px) {
+  .tz-shell {
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto auto auto;
+    align-content: center;
+    height: auto;
+    gap: 5px;
+    padding: 5px 8px;
+  }
+  .tz-topbar { grid-column: 1 / -1; flex-wrap: nowrap; gap: 5px; padding: 3px; }
+  .tz-top-brand { flex: none; }
+  .tz-title-lockup, .tz-stage-meta { display: none; }
+  .tz-stage-nav { flex: 1; order: 0; display: grid; grid-template-columns: repeat(4, 1fr); }
+  .tz-stage-btn { padding: 6px 2px; font-size: 12px; justify-content: center; }
+  .tz-main { display: contents; }
+  .tz-stage { grid-area: 2 / 1 / 6 / 2; }
+  .tz-board-frame { min-height: 240px; padding: 4px; }
+  .tz-telemetry { grid-area: 2 / 2; align-self: end; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .tz-pill { padding: 4px; flex-direction: column; gap: 0; }
+  .tz-pill-sub { display: none; }
+  .tz-banner { grid-area: 3 / 2; padding: 3px 6px; min-height: 28px; }
+  .tz-lower { grid-area: 4 / 2; min-width: 0; gap: 5px; }
+  .tz-shelf-wrap { padding: 4px; gap: 4px; }
+  .tz-shelf-bay { width: 34px; height: 38px; }
+  .tz-power-btn { min-width: 0; padding: 4px 2px; }
+  .tz-powers { gap: 4px; }
+}

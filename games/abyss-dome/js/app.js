@@ -133,7 +133,7 @@ function boot() {
   let activeBranch = 'dig';
   let pendingDomeId = initialDome;
   let autoFireDefense = true;
-  let pointerDown = false;
+  let firePointerId = null;
   let runRecorded = false;
   let toastTimer = null;
 
@@ -233,6 +233,7 @@ function boot() {
   function syncPauseState() {
     const anyOpen = allDialogs.some((d) => d && d.open);
     game.paused = anyOpen;
+    if (anyOpen) clearInput();
   }
 
   function showToast(message, durationMs = 2400) {
@@ -687,7 +688,7 @@ function boot() {
       } else {
         game.input.turretTurn = 0;
       }
-      game.input.fire = autoFireDefense || pointerDown || keys.has('Space') || keys.has('KeyJ');
+      game.input.fire = autoFireDefense || firePointerId !== null || keys.has('Space') || keys.has('KeyJ');
     } else {
       game.input.fire = false;
     }
@@ -696,6 +697,7 @@ function boot() {
   window.addEventListener('keydown', (ev) => {
     if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
     const code = ev.code;
+    if (ev.repeat && !code.startsWith('Arrow') && !['KeyA', 'KeyW', 'KeyD', 'KeyS', 'KeyJ', 'Space'].includes(code)) return;
 
     if (code === 'KeyU') {
       ev.preventDefault();
@@ -741,10 +743,21 @@ function boot() {
     keys.delete(ev.code);
   });
 
-  window.addEventListener('blur', () => {
+  function releaseJoy() {
+    touchJoy.active = false;
+    touchJoy.pointerId = null;
+    touchJoy.x = 0;
+    touchJoy.y = 0;
+    if (dom.joystickKnob) dom.joystickKnob.style.transform = '';
+  }
+
+  function clearInput() {
     keys.clear();
-    pointerDown = false;
-  });
+    firePointerId = null;
+    releaseJoy();
+  }
+  window.addEventListener('blur', clearInput);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) clearInput(); });
 
   // Canvas pointer aiming & firing in Defense phase
   function updatePointerAim(ev) {
@@ -763,19 +776,25 @@ function boot() {
       game.triggerOvercharge();
       return;
     }
-    pointerDown = true;
+    if (ev.button !== 0 || firePointerId !== null) return;
+    firePointerId = ev.pointerId;
+    canvas.setPointerCapture?.(ev.pointerId);
     updatePointerAim(ev);
   });
 
   canvas.addEventListener('pointermove', (ev) => {
-    if (game.phase === PHASES.DEFENSE || pointerDown) {
+    if (firePointerId === ev.pointerId ||
+        (firePointerId === null && ev.pointerType === 'mouse' && game.phase === PHASES.DEFENSE)) {
       updatePointerAim(ev);
     }
   });
 
-  window.addEventListener('pointerup', () => {
-    pointerDown = false;
-  });
+  function releaseFire(ev) {
+    if (firePointerId === ev.pointerId) firePointerId = null;
+  }
+  window.addEventListener('pointerup', releaseFire);
+  window.addEventListener('pointercancel', releaseFire);
+  canvas.addEventListener('lostpointercapture', releaseFire);
 
   canvas.addEventListener('contextmenu', (ev) => ev.preventDefault());
 
@@ -798,6 +817,7 @@ function boot() {
     };
 
     dom.joystick.addEventListener('pointerdown', (ev) => {
+      if (touchJoy.active || ev.button !== 0) return;
       ev.preventDefault();
       touchJoy.active = true;
       touchJoy.pointerId = ev.pointerId;
@@ -812,15 +832,11 @@ function boot() {
     });
 
     const endJoy = (ev) => {
-      if (touchJoy.pointerId !== null && ev.pointerId !== touchJoy.pointerId) return;
-      touchJoy.active = false;
-      touchJoy.pointerId = null;
-      touchJoy.x = 0;
-      touchJoy.y = 0;
-      dom.joystickKnob.style.transform = '';
+      if (ev.pointerId === touchJoy.pointerId) releaseJoy();
     };
     dom.joystick.addEventListener('pointerup', endJoy);
     dom.joystick.addEventListener('pointercancel', endJoy);
+    dom.joystick.addEventListener('lostpointercapture', endJoy);
   }
 
   // UI Button Event Listeners

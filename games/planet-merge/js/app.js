@@ -357,6 +357,7 @@ function boot() {
   }
 
   function startRun(mode = activeMode) {
+    clearInput();
     activeMode = mode === 'daily' ? 'daily' : 'classic';
     closeGameOver();
     if (ui.titleOverlay) ui.titleOverlay.hidden = true;
@@ -432,7 +433,7 @@ function boot() {
   // Pointer controls (mouse hover/click + touch drag & release to drop)
   canvas.addEventListener('pointerdown', (e) => {
     if (game.state !== 'playing') return;
-    if (e.button !== undefined && e.button !== 0 && e.pointerType === 'mouse') return;
+    if (dragging || (e.button !== 0 && e.pointerType === 'mouse')) return;
     audio.unlock();
     dragging = true;
     activePointerId = e.pointerId;
@@ -446,7 +447,7 @@ function boot() {
     if (game.state !== 'playing') return;
     if (dragging && activePointerId === e.pointerId) {
       game.setAimX(clientToWorldX(e.clientX));
-    } else if (e.pointerType === 'mouse') {
+    } else if (!dragging && e.pointerType === 'mouse') {
       game.setAimX(clientToWorldX(e.clientX));
     }
   });
@@ -462,12 +463,14 @@ function boot() {
     handleDrop();
   });
 
-  canvas.addEventListener('pointercancel', (e) => {
+  function cancelDrag(e) {
     if (activePointerId === e.pointerId) {
       dragging = false;
       activePointerId = null;
     }
-  });
+  }
+  canvas.addEventListener('pointercancel', cancelDrag);
+  canvas.addEventListener('lostpointercapture', cancelDrag);
 
   // UI button bindings
   ui.startBtn?.addEventListener('click', () => {
@@ -516,12 +519,14 @@ function boot() {
 
   // Keyboard controls: ArrowLeft/Right/A/D, Space/Enter drop, C swap, X shake, V vaporize, M mute, R restart
   window.addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     const tag = e.target && e.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
     const key = e.key;
     const lower = key.toLowerCase();
 
+    if (e.repeat && ['m', 'r', 'c', 'x', 'v'].includes(lower)) return;
     if (lower === 'm') {
       e.preventDefault();
       ui.muteBtn?.click();
@@ -580,12 +585,14 @@ function boot() {
     if (key === 'ArrowRight' || lower === 'd') heldKeys.right = false;
   });
 
-  window.addEventListener('blur', () => {
+  function clearInput() {
     heldKeys.left = false;
     heldKeys.right = false;
     dragging = false;
     activePointerId = null;
-  });
+  }
+  window.addEventListener('blur', clearInput);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) clearInput(); });
 
   // Main animation loop
   let lastTs = performance.now();

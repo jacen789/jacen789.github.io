@@ -251,6 +251,7 @@ function boot() {
 
   function syncPauseState() {
     engine.paused = manualPaused || isAnyDialogOpen();
+    if (engine.paused) clearMovement();
     dom.pauseOverlay.hidden = !manualPaused || isAnyDialogOpen();
     dom.pauseBtn.textContent = manualPaused ? '▶' : '⏸';
   }
@@ -755,6 +756,7 @@ function boot() {
   // Keyboard Controls
   const keys = new Set();
   function updateMoveFromKeys() {
+    if (stickPointerId !== null) return;
     let dx = 0;
     let dy = 0;
     if (keys.has('KeyW') || keys.has('ArrowUp')) dy -= 1;
@@ -765,6 +767,7 @@ function boot() {
   }
 
   window.addEventListener('keydown', (event) => {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (dom.boonDialog.open) {
       if (event.key === '1') {
         event.preventDefault();
@@ -785,7 +788,10 @@ function boot() {
     if (isAnyDialogOpen()) return;
 
     const code = event.code;
+    if (code === 'KeyP' && event.repeat) return;
+    if (manualPaused && !['KeyP', 'KeyM'].includes(code)) return;
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
+      event.preventDefault();
       keys.add(code);
       updateMoveFromKeys();
       return;
@@ -820,10 +826,12 @@ function boot() {
     }
   });
 
-  window.addEventListener('blur', () => {
+  function clearMovement() {
     keys.clear();
-    engine.setMoveInput(0, 0);
-  });
+    resetStick();
+  }
+  window.addEventListener('blur', clearMovement);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) clearMovement(); });
 
   // Mouse & Pointer Controls on Arena Canvas
   function getAimFromEvent(event) {
@@ -895,19 +903,21 @@ function boot() {
   function resetStick() {
     stickPointerId = null;
     dom.joystickKnob.style.transform = 'translate(0px, 0px)';
-    engine.setMoveInput(0, 0);
+    updateMoveFromKeys();
   }
 
   dom.joystickZone.addEventListener('pointerdown', (event) => {
+    if (engine.paused || stickPointerId !== null || event.button !== 0) return;
     event.preventDefault();
     audio.ensureContext();
     stickPointerId = event.pointerId;
     const rect = dom.joystickZone.getBoundingClientRect();
     stickCenter = { x: rect.left + rect.width * 0.5, y: rect.top + rect.height * 0.5 };
     dom.joystickZone.setPointerCapture?.(event.pointerId);
+    moveStick(event);
   });
 
-  dom.joystickZone.addEventListener('pointermove', (event) => {
+  function moveStick(event) {
     if (event.pointerId !== stickPointerId) return;
     event.preventDefault();
     const dx = event.clientX - stickCenter.x;
@@ -918,20 +928,24 @@ function boot() {
     const ny = dist > 2 ? (dy / dist) * (clamped / stickMaxRadius) : 0;
     dom.joystickKnob.style.transform = `translate(${(nx * stickMaxRadius).toFixed(1)}px, ${(ny * stickMaxRadius).toFixed(1)}px)`;
     engine.setMoveInput(nx, ny);
-  });
+  }
 
-  dom.joystickZone.addEventListener('pointerup', (event) => {
-    if (event.pointerId === stickPointerId) resetStick();
-  });
-  dom.joystickZone.addEventListener('pointercancel', (event) => {
-    if (event.pointerId === stickPointerId) resetStick();
-  });
+  dom.joystickZone.addEventListener('pointermove', moveStick);
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    dom.joystickZone.addEventListener(type, event => {
+      if (event.pointerId === stickPointerId) resetStick();
+    });
+  }
 
   const bindTouchAction = (btn, fn) => {
     btn.addEventListener('pointerdown', (event) => {
+      if (engine.paused || event.button !== 0) return;
       event.preventDefault();
       audio.ensureContext();
       fn();
+    });
+    btn.addEventListener('click', event => {
+      if (!engine.paused && event.detail === 0) fn();
     });
   };
   bindTouchAction(dom.touchAttack, () => engine.performAttack(null));

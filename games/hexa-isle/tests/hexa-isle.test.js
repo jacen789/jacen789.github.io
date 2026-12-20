@@ -32,6 +32,7 @@ import {
 } from '../js/render.js';
 import { HexaIsleAudio } from '../js/audio.js';
 import {
+  HexaIsleApp,
   STORAGE_KEY,
   createDefaultCareer,
   loadCareer,
@@ -501,7 +502,7 @@ test('static hygiene: render.js decoupling, innerHTML, SW precache, relative pat
   const html = fs.readFileSync(path.join(GAME_ROOT, 'index.html'), 'utf8');
   assert.ok(html.includes('href="../../index.html"'));
   assert.ok(html.includes('closedby="any"'));
-  assert.ok(html.includes('<script type="module" src="./js/app.js?v=1">'));
+  assert.ok(html.includes('<script type="module" src="./js/app.js?v=2">'));
   assert.equal(html.includes('user-scalable=no'), false);
   assert.equal(html.includes('maximum-scale'), false);
   assert.equal(/(?:src|href)=["']\/(?!\/)/.test(html), false, 'index.html must use strictly relative paths');
@@ -519,4 +520,26 @@ test('static hygiene: render.js decoupling, innerHTML, SW precache, relative pat
 
   // cover.webp 保持完好
   assert.ok(fs.existsSync(path.join(GAME_ROOT, 'cover.webp')));
+});
+
+test('星屿拓境只在正常抬手时落子，取消或失去指针捕获后可再次点击', () => {
+  const app = new HexaIsleApp();
+  app.game.start({ seed: 'cancel-gesture' });
+  app.dom.canvas = {
+    getBoundingClientRect: () => ({ left: 0, top: 0 }),
+    classList: { remove() {} },
+  };
+  app.autoAlign = false;
+  app._pickFrontierAtScreen = () => ({ q: 1, r: 0 });
+  const placed = [];
+  app.placeAt = (q, r) => placed.push([q, r]);
+  const pointer = { button: 0, pointerId: 1, clientX: 20, clientY: 30 };
+
+  for (const type of ['pointercancel', 'lostpointercapture', 'pointerup']) {
+    app._handlePointerDown(pointer);
+    app._handlePointerUp({ ...pointer, type });
+    assert.equal(app.activePointers.size, 0);
+    assert.equal(app.dragState, null);
+    assert.equal(placed.length, type === 'pointerup' ? 1 : 0);
+  }
 });

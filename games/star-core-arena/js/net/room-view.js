@@ -519,7 +519,7 @@ export class RoomViewController {
           this._span('duel-stat-val right', '伤害 · 星能')
         );
         nodes.push(hdr);
-        const sorted = summary.players.toSorted(
+        const sorted = summary.players.slice().sort(
           (a, b) =>
             (b.kills - a.kills) ||
             ((b.assists || 0) - (a.assists || 0)) ||
