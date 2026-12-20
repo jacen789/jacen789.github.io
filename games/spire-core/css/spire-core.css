@@ -1872,3 +1872,56 @@ dialog.sc-dialog::backdrop {
   #sc-app .sc-banner {min-width:0;font-size:12px}
   #sc-app .sc-map-node {min-height:46px}
 }
+
+/* Keep room labels opaque over the foundry illustration. */
+#sc-map-board {
+  background:linear-gradient(110deg,#0d1222aa,#12132580 55%,#080e1de0),
+    url(../cover.webp) center 42% / cover;
+  border-color:#896840;
+  box-shadow:inset 0 0 42px #090814;
+}
+#sc-map-board .sc-map-edge:not(.is-visited):not(.is-available) {
+  stroke:#c1d5ea8f;
+  vector-effect:non-scaling-stroke;
+  stroke-width:1.4;
+}
+#sc-map-board .sc-map-node {
+  border-radius:14px 4px;
+  border-color:#6d819b;
+  color:#dce7f6;
+  background:linear-gradient(#26364b,#101828);
+  box-shadow:0 3px 8px #050811ba,inset 0 1px #ffffff21;
+}
+#sc-map-board [data-type=boss] {
+  background:linear-gradient(#702338,#220f21);
+  border-color:#ff7185;
+  color:#ffe2dd;
+}
+#sc-map-board .is-visited {border-color:var(--sc-teal)}
+#sc-map-board .sc-map-node.is-available {
+  color:#321e12;
+  background:linear-gradient(#fff3c4,#ecb356);
+  border-color:#fff2bf;
+  font-weight:800;
+}
+#sc-map-board .is-available :is(.sc-route,.sc-map-node-icon,.sc-map-node-floor) {color:#5a3010}
+#sc-map-board .sc-map-node.is-available:is(:hover,:focus-visible) {
+  outline:2px solid white;
+  outline-offset:2px;
+}
+#sc-app .sc-map-header {background:linear-gradient(95deg,#462e19aa,transparent);padding-inline:5px}
+@media (orientation:landscape) and (max-height:540px) {
+  #sc-map-board .sc-map-node:not(.is-available) {
+    display:grid;
+    grid-template-columns:auto auto;
+    column-gap:4px;
+    min-height:40px;
+    padding-inline:5px;
+  }
+  #sc-map-board .sc-map-node:not(.is-available) .sc-map-node-icon {grid-row:span 2}
+  #sc-map-board .sc-map-node:not(.is-available) .sc-map-node-label {font-size:12px}
+}
+@media (min-width:960px) and (min-height:700px) {
+  #sc-map-board .sc-map-node-label {font-size:16px}
+  #sc-map-board .sc-map-node-icon {font-size:21px}
+}
