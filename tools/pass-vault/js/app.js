@@ -144,6 +144,16 @@ function initPassVault() {
   const genEntropyTag = document.getElementById('gen-entropy-tag');
   const generatedOutput = document.getElementById('generated-output');
   const btnCopyGenerated = document.getElementById('btn-copy-generated');
+  const reveal = document.getElementById('reveal-secret');
+  const placeholder = document.getElementById('secret-placeholder');
+  function showGenerated(visible) {
+    generatedOutput.hidden = !visible;
+    placeholder.hidden = visible;
+    reveal.textContent = visible ? '隐藏' : '显示';
+    reveal.setAttribute('aria-pressed', String(visible));
+  }
+  reveal.onclick = () => showGenerated(generatedOutput.hidden);
+
   const btnRegenerate = document.getElementById('btn-regenerate');
   const btnGenerateBatch = document.getElementById('btn-generate-batch');
   const btnCopyBatchAll = document.getElementById('btn-copy-batch-all');
@@ -464,7 +474,19 @@ function initPassVault() {
     return report;
   }
 
+  const revealBatch = document.getElementById('reveal-batch');
+  function showBatch(visible) {
+    revealBatch.setAttribute('aria-pressed', String(visible));
+    revealBatch.textContent = visible ? '隐藏全部' : '显示全部';
+    batchListEl.querySelectorAll('.batch-code').forEach((node, index) => {
+      node.textContent = visible ? runtime.batchItems[index] : '••••••••';
+    });
+  }
+  revealBatch.onclick = () => showBatch(revealBatch.getAttribute('aria-pressed') !== 'true');
+
   function renderBatchList(items, context) {
+    revealBatch.setAttribute('aria-pressed', 'false');
+    revealBatch.textContent = '显示全部';
     runtime.batchItems = items;
     const frag = document.createDocumentFragment();
     items.forEach((secret, idx) => {
@@ -478,7 +500,7 @@ function initPassVault() {
 
       const codeSpan = document.createElement('span');
       codeSpan.className = 'batch-code mono-val';
-      codeSpan.textContent = secret;
+      codeSpan.textContent = '••••••••';
 
       const metaDiv = document.createElement('div');
       metaDiv.className = 'batch-meta';
@@ -635,6 +657,9 @@ function initPassVault() {
     renderBatchList(batch, runtime.currentGeneratedContext);
     prefs.generatedCount += 5;
     persistPrefs();
+    const batchTab = document.querySelector('#panel-password .mobile-pages button:nth-child(3)');
+    if (batchTab?.offsetWidth) batchTab.click();
+    batchListEl.scrollIntoView({ block: 'nearest' });
     showToast('已批量刷新 5 组候选密码');
   });
 
@@ -659,6 +684,13 @@ function initPassVault() {
     auditInput.value = '';
     renderAudit('', {});
     auditInput.focus();
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) return;
+    showGenerated(false);
+    showBatch(false);
+    if (auditInput.type === 'text') btnAuditToggleVis.click();
   });
 
   btnAuditToggleVis.addEventListener('click', () => {

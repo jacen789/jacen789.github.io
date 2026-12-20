@@ -229,10 +229,18 @@ def check_tool(page, name):
         assert 'example-test' in page.locator('#payload-preview').inner_text()
         assert 'example-test' not in page.evaluate("localStorage.getItem('qr_studio_v1')")
     elif name == 'pass-vault':
+        assert page.locator('#generated-output').is_hidden()
+        assert page.locator('#audit-input').get_attribute('type') == 'password'
+        page.locator('#reveal-secret').tap()
+        assert page.locator('#generated-output').is_visible()
         before = page.locator('#generated-output').text_content()
         page.locator('#btn-regenerate').tap()
         after = page.locator('#generated-output').text_content()
         assert after and after != before
+        page.locator('#btn-generate-batch').tap()
+        assert page.locator('.batch-code').first.inner_text() == '••••••••'
+        page.locator('#reveal-batch').tap()
+        assert page.locator('.batch-code').first.inner_text() != '••••••••'
         page.locator('#tab-redact').tap()
         page.locator('#redact-terms').fill('小林\nA+B')
         page.locator('#redact-input').fill('小林 13812345678 A+B')

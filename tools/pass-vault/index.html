@@ -28,7 +28,7 @@
       <div class="topbar-right">
         <div class="privacy-pill" title="所有计算均在当前浏览器内存中完成，零后端接口，绝不上传或保存任何密码与密文">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v6c0 5 3.4 8.5 7 9.8 3.6-1.3 7-4.8 7-9.8V6l-7-3Z"/><path d="m9.5 12.2 1.8 1.8 3.5-3.8"/></svg>
-          <span>100% 离线运行 · 密码绝不触网</span>
+          <span>本机处理</span>
         </div>
         <button type="button" id="btn-open-security" class="top-btn" command="show-modal" commandfor="security-dialog">
           <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10v6"/><circle cx="12" cy="7.2" r=".8" fill="currentColor" stroke="none"/></svg>
@@ -43,19 +43,19 @@
         <div class="vault-tablist" role="tablist" aria-label="安全密箱功能区">
           <button type="button" role="tab" id="tab-password" class="vault-tab" aria-selected="true" tabindex="0" data-tab="password">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="8.5" cy="12" r="4"/><path d="M12.5 12H21m-3 0v3m-3-3v2"/></svg>
-            <span>强密码与口令</span>
+            <span>生成</span>
           </button>
           <button type="button" role="tab" id="tab-redact" class="vault-tab" aria-selected="false" tabindex="-1" data-tab="redact">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6Z"/><path d="M4 20 20 4"/></svg>
-            <span>文本隐私脱敏</span>
+            <span>脱敏</span>
           </button>
           <button type="button" role="tab" id="tab-encrypt" class="vault-tab" aria-selected="false" tabindex="-1" data-tab="encrypt">
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/><circle cx="12" cy="15.5" r="1.2" fill="currentColor" stroke="none"/></svg>
-            <span>AES-256 密文信封</span>
+            <span>加解密</span>
           </button>
           <button type="button" role="tab" id="tab-totp" class="vault-tab" aria-selected="false" tabindex="-1" data-tab="totp">
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3.2 2"/></svg>
-            <span>离线 2FA 验证器</span>
+            <span>验证码</span>
           </button>
         </div>
       </div>
@@ -67,8 +67,8 @@
           <div class="vault-card">
             <div class="card-head">
               <div>
-                <h2 class="card-title">CSPRNG 无偏强密码工坊</h2>
-                <p class="card-subtitle">采用 <code>crypto.getRandomValues</code> 拒绝采样，彻底消除取模偏差</p>
+                <h2 class="card-title">密码生成器</h2>
+                <p class="card-subtitle">仅在本机生成，不写入浏览器存储。</p>
               </div>
               <div class="segmented-switch" role="group" aria-label="生成模式切换">
                 <button type="button" class="seg-btn" data-gen-mode="random" aria-pressed="true">随机强密码</button>
@@ -82,7 +82,11 @@
                 <span id="gen-mode-tag" class="meta-chip mono-val">CSPRNG · 16 位</span>
                 <span id="gen-entropy-tag" class="meta-chip meta-chip-ice mono-val">0.0 bits</span>
               </div>
-              <div id="generated-output" class="hero-secret-display mono-val" aria-live="polite" aria-label="当前生成的密码或口令"></div>
+              <div class="secret-window">
+                <span id="secret-placeholder" aria-hidden="true">•••• •••• ••••</span>
+                <button type="button" id="reveal-secret" aria-controls="generated-output" aria-pressed="false">显示</button>
+                <div hidden id="generated-output" class="hero-secret-display mono-val" aria-live="polite" aria-label="当前生成的密码或口令"></div>
+              </div>
               <div class="hero-action-row">
                 <button type="button" id="btn-copy-generated" class="primary-cta">
                   <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
@@ -228,7 +232,8 @@
             <!-- Batch 5 Results Drawer -->
             <div id="batch-section" class="batch-section">
               <div class="batch-head">
-                <h3 class="section-mini-title">批量候选列表（5 组）</h3>
+                <h3 class="section-mini-title">5 组候选</h3>
+                <button type="button" class="text-link-btn" id="reveal-batch" aria-controls="batch-list" aria-pressed="false">显示全部</button>
                 <button type="button" id="btn-copy-batch-all" class="text-link-btn">复制全部 5 组</button>
               </div>
               <ul id="batch-list" class="batch-list" aria-label="批量生成的 5 组密码或口令"></ul>
@@ -249,12 +254,12 @@
               <div class="field-label-row">
                 <label for="audit-input" class="field-label">待体检密码 / 口令</label>
                 <div class="inline-actions">
-                  <button type="button" id="btn-audit-toggle-vis" class="text-link-btn" aria-pressed="true">隐藏明文</button>
+                  <button type="button" id="btn-audit-toggle-vis" class="text-link-btn" aria-pressed="false">显示明文</button>
                   <button type="button" id="btn-audit-clear" class="text-link-btn">清空</button>
                 </div>
               </div>
               <input
-                type="text"
+                type="password"
                 id="audit-input"
                 class="vault-input mono-val"
                 autocomplete="off"

@@ -1641,3 +1641,38 @@ dialog::backdrop {
     animation-duration: 0.01ms !important;
   }
 }
+
+/* Generator */
+:root { --brass:#81f0ce; --brass-bright:#aefbdd; --brass-soft:#5bd3b719; --surface:#12212a; --ice:#86d8ff }
+.vault-tablist { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:4px }
+.vault-tablist .vault-tab { justify-content:center; gap:7px; padding-inline:4px; min-height:46px }
+.vault-tab[aria-selected=true] { background:#113e39; color:#a8ffe2; border-radius:12px 12px 0 0 }
+.vault-card .hero-secret-box { padding:22px; background:repeating-radial-gradient(ellipse at 110% -15%,transparent 0 11px,#abffdf13 12px 13px),linear-gradient(118deg,#0c252e,#146659); border:1px solid #77d8bb66; border-radius:18px; box-shadow:inset 0 1px #ffffff20 }
+.hero-secret-meta .meta-chip { color:#d6fff2; background:#072a2f90; border-color:#91f9de47 }
+.secret-window { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:10px; min-height:84px }
+#secret-placeholder { color:#dafff3; font:600 clamp(16px,2.6vw,30px)/1.6 monospace; letter-spacing:.08em; white-space:nowrap }
+#generated-output { min-width:0; background:#061e25ad; font-size:clamp(16px,2vw,22px) }
+#reveal-secret { grid-column:2; grid-row:1; border:1px solid #a7e5d173; border-radius:30px; background:#051f2199; color:#d7fff4; font-weight:600; padding:0 17px; min-height:44px }
+#btn-copy-generated,.app-shell .mobile-pages button[aria-pressed=true] { background:#8af1d2; color:#092521; box-shadow:none; border-color:#8af1d2 }
+#panel-password .toggle-tile:has(input:checked) { border-color:#4bb89b80; background:#17433f60 }
+@media(max-width:740px) {
+  .vault-tablist .vault-tab { font-size:13px; gap:4px }
+  .topbar .brand-sub, .topbar .privacy-pill { display:none }
+  .vault-card .hero-secret-box { padding:14px }
+  .vault-card .hero-action-row button { min-height:44px }
+  #secret-placeholder { font-size:16px }
+  #reveal-secret { padding-inline:12px }
+}
+@media(orientation:landscape) and (max-height:540px) {
+  #panel-password .panel-grid-password > :first-child .card-subtitle { display:none }
+  #panel-password .panel-grid-password > :first-child .card-head { margin:0 0 4px }
+  .app-shell .topbar { min-height:40px; padding-block:4px }
+  #app .vault-main { padding-block:3px }
+  #panel-password .panel-grid-password > .vault-card:first-child { gap:4px; padding:6px }
+  #panel-password .hero-secret-box { padding:6px 12px; gap:3px }
+  #panel-password .secret-window { min-height:48px }
+  .vault-main .tabs-bar-wrap { margin-bottom:4px }
+  .vault-main .vault-tablist .vault-tab { min-height:40px }
+}
+
+.batch-head { flex-wrap:wrap }
