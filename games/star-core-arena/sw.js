@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'star-core-arena-';
-const CACHE_NAME = `${CACHE_PREFIX}v113`;
+const CACHE_NAME = `${CACHE_PREFIX}v114`;
 const APP_SHELL = [
   '../../shared/screen-awake.js',
   '../../shared/arena-map.js',

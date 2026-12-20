@@ -1520,13 +1520,14 @@ html.mobile-landscape .skill-keycap {
 
 html.mobile-landscape .top-actions {
   gap: 4px;
+  padding: 3px 5px;
 }
 
   html.mobile-landscape .top-actions .icon-btn {
-    min-width: 30px;
-    min-height: 30px;
-    padding: 0 7px;
-    font-size: 13px;
+    min-width: 36px;
+    min-height: 36px;
+    padding: 0 8px;
+    font-size: 14px;
   }
 }
 
