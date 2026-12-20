@@ -696,7 +696,8 @@ export class GuestSyncState {
           stObj.targetHeatStacks = w.stM[i + 1] || 0;
           const lockTag = w.stM[i + 2];
           if (lockTag < 255) {
-            stObj.lockedTargetId = lockTag < 254 ? `player_${lockTag}` : 'ally_tanking';
+            stObj.lockedTargetId = lockTag === 253 ? 'wave_tanking'
+              : lockTag < 254 ? `player_${lockTag}` : 'ally_tanking';
             stObj.lockX = w.stM[i + 3] || 0;
             stObj.lockY = w.stM[i + 4] || 0;
           }

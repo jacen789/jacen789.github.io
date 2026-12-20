@@ -70,7 +70,7 @@ function encodeStructMeta(structs) {
         const pid = parseInt(locked.slice(7), 10);
         lockTag = Number.isInteger(pid) && pid >= 0 && pid < 15 ? pid : 254;
       } else {
-        lockTag = 254;
+        lockTag = locked.startsWith('wave_') ? 253 : 254;
       }
     }
     out.push(i, clamp(heat, 0, 15), lockTag, rnd(s.lockX), rnd(s.lockY));

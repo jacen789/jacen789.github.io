@@ -93,6 +93,7 @@ test('fast and full host packets reproduce lane troops, shots and removals on gu
   guest.startMultiplayer({ players, localPlayerId: 1 });
   host.simulate(.05);
   const sync = new GuestSyncState();
+  host.structures[0].lockedTargetId = host.minions[3].id;
   Object.assign(host.minions[0], { flash: .19, hitX: 1260, hitY: 1510 });
   for (const includeSlow of [true, false, true]) {
     const sharedCtx = prepareBroadcastContext(host, { includeSlow });
@@ -103,6 +104,7 @@ test('fast and full host packets reproduce lane troops, shots and removals on gu
     assert.equal(validWorld({ ...packet.world, minions: Array(MAX_MINIONS + 1).fill({}) }), false);
     sync.applyWorldToSimulation(guest, packet.world, { localId: 1 });
     assert.equal(guest.minions.length, host.minions.length);
+    assert.equal(guest.structures[0].lockedTargetId, 'wave_tanking');
     if (guest.minions.length) {
       assert.equal(guest.minions[0].hitX, 1260);
       assert.equal(guest.minions[0].hp, host.minions[0].hp);

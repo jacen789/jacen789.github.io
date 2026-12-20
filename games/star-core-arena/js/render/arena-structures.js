@@ -267,6 +267,17 @@ export function drawStructures(ctx, structures, myTeam = TEAM_BLUE, elapsed = 0,
       barY - 4
     );
 
+    if (!isFriendly && !isBase && local && !local.dead &&
+        Math.hypot(local.x - s.x, local.y - s.y) < atkR + 180) {
+      const escorted = String(s.lockedTargetId).startsWith('wave_');
+      const cue = lockingLocal ? '塔火锁定 · 撤离' : escorted ? '小兵抗塔 · 攻塔'
+        : allyTanking ? '队友抗塔' : '等待兵线';
+      ctx.fillStyle = '#071324e6';
+      ctx.fillRect(-67, barY - 47, 134, 24);
+      ctx.font = 'bold 15px system-ui, sans-serif';
+      ctx.fillStyle = lockingLocal ? '#ff887d' : escorted ? '#74f0db' : '#ffdf98';
+      ctx.fillText(cue, 0, barY - 26);
+    }
     ctx.restore();
   }
 }
