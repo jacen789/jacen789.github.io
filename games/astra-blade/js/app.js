@@ -1,5 +1,6 @@
 import { setupLightDismissFallback } from '../../../shared/dialog.js';
 import { ScreenAwake } from '../../../shared/screen-awake.js';
+import { celebrate } from '../../../shared/celebrate.js';
 import {
   ARENA_H,
   ARENA_W,
@@ -1011,6 +1012,7 @@ function boot() {
         }
       } else if (ev.type === 'victory') {
         audio.playVictory();
+        celebrate('win');
         showSummaryDialog(true);
       } else if (ev.type === 'defeat') {
         audio.playDefeat();

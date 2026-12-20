@@ -180,19 +180,32 @@ nav a[aria-current]::after {
 .card {
   position: relative;
   container-type: inline-size;
+  view-transition-class: work-card;
   display: grid;
   grid-template-rows: auto auto 1fr auto;
   background: var(--surface);
   border-radius: 14px;
   border: 1px solid var(--line);
   overflow: hidden;
-  transition: border-color .2s ease, background-color .2s ease, transform .2s ease;
+  transition:
+    border-color .22s ease,
+    background-color .22s ease,
+    box-shadow .28s var(--fx-ease, ease),
+    transform var(--fx-spring-ms, 320ms) var(--fx-spring, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .card:has(a.card-link:hover) {
-  border-color: rgba(244, 195, 117, 0.58);
+  border-color: color-mix(in oklab, var(--gold) 58%, transparent);
   background: var(--surface-hover);
-  transform: translateY(-2px);
+  box-shadow:
+    0 14px 30px -14px rgba(0, 0, 0, 0.72),
+    0 0 0 1px color-mix(in oklab, var(--gold) 22%, transparent);
+  transform: translateY(-3px);
+}
+
+::view-transition-group(.work-card) {
+  animation-duration: 300ms;
+  animation-timing-function: var(--fx-ease, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 .card:has(a.card-link:focus-visible) {
@@ -402,24 +415,11 @@ dialog {
   border-radius: 18px;
   padding: 24px;
   color: inherit;
-  opacity: 0;
-  transition-property: opacity, transform, display, overlay;
-  transition-duration: .22s;
-  transition-timing-function: ease-out;
-  transition-behavior: allow-discrete;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.62);
 }
 dialog::backdrop {
-  background: #03040500;
+  background: #030405bf;
   backdrop-filter: blur(8px);
-  transition-property: background-color, display, overlay;
-  transition-duration: .22s;
-  transition-behavior: allow-discrete;
-}
-dialog[open] { opacity: 1; }
-dialog[open]::backdrop { background: #030405bf; }
-@starting-style {
-  dialog[open] { opacity: 0; }
-  dialog[open]::backdrop { background: #03040500; }
 }
 dialog form { display: flex; justify-content: space-between; align-items: center; }
 dialog form button { width: 36px; height: 36px; border-radius: 50%; }
@@ -459,10 +459,6 @@ canvas { display: block; width: 100%; border-radius: 12px; touch-action: none; }
   .card-foot { padding: 0 14px 13px; }
   footer:not(.card-foot) { flex-direction: column; align-items: flex-start; font-size: 12.5px; }
   dialog { padding: 18px; }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  * { transition: none !important; }
 }
 
 .wake-option { display: flex; align-items: center; gap: 8px; min-height: 44px; cursor: pointer; flex-wrap: wrap; }

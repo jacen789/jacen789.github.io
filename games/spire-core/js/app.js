@@ -1,4 +1,5 @@
 import { setupLightDismissFallback } from '../../../shared/dialog.js';
+import { celebrate } from '../../../shared/celebrate.js';
 // UI controller, stylized SVG artwork renderer, input bindings, and local career persistence
 // for 《穹塔尖兵 · SPIRE CORE》. Zero innerHTML, zero banned purple hexes, Node-safe imports.
 
@@ -566,8 +567,10 @@ function boot() {
       dailyKey: game.mode === 'daily' ? game.dailyKey : null,
     });
     saveCareer(career);
-    if (victory) audio.playVictory();
-    else audio.playDefeat();
+    if (victory) {
+      audio.playVictory();
+      celebrate('win');
+    } else audio.playDefeat();
     openSummaryDialog(victory);
   }
 

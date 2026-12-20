@@ -1,5 +1,6 @@
 import { setupLightDismissFallback } from '../../../shared/dialog.js';
 import { ScreenAwake } from '../../../shared/screen-awake.js';
+import { celebrate } from '../../../shared/celebrate.js';
 // Browser controller, HUD synchronization, modal management, input & persistence
 // for Abyss Dome (穹渊矿卫 · ABYSS DOME). 100% Node-safe imports.
 
@@ -312,6 +313,7 @@ function boot() {
         break;
       case 'victory':
         audio.playVictory();
+        celebrate('win');
         openSummary(true);
         break;
       case 'defeat':

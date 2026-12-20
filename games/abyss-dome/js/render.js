@@ -1189,13 +1189,16 @@ export class AbyssDomeRenderer {
   }
 
   _drawParticles(ctx, game) {
+    if (!game.particles.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
     for (const pt of game.particles) {
       const alpha = clamp(1 - pt.age / pt.life, 0, 1);
       ctx.globalAlpha = alpha;
       ctx.fillStyle = pt.color;
       ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
     }
-    ctx.globalAlpha = 1;
+    ctx.restore();
   }
 
   _drawFloatingTexts(ctx, game) {

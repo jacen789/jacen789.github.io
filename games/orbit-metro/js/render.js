@@ -981,12 +981,15 @@ export class OrbitMetroRenderer {
 
       if (fx.type === 'ripple' || fx.type === 'clutch') {
         const r = 14 + fx.radius * (1 - Math.pow(1 - progress, 2));
+        ctx.save();
+        ctx.globalCompositeOperation = 'lighter';
         ctx.beginPath();
         ctx.arc(fx.x, fx.y, r, 0, Math.PI * 2);
         ctx.strokeStyle = fx.color;
         ctx.globalAlpha = alpha * 0.85;
         ctx.lineWidth = fx.type === 'clutch' ? 3.5 : 2.2;
         ctx.stroke();
+        ctx.restore();
 
         if (fx.text) {
           ctx.globalAlpha = Math.min(1, alpha * 1.4);

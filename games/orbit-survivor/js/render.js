@@ -1093,6 +1093,9 @@ export class SurvivorRenderer {
   }
 
   _drawParticles(ctx, particles) {
+    if (!particles.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
     for (let i = 0; i < particles.length; i++) {
       const pt = particles[i];
       const alpha = Math.max(0, pt.life / pt.maxLife);
@@ -1101,7 +1104,7 @@ export class SurvivorRenderer {
       const sz = pt.size * (0.45 + alpha * 0.55);
       ctx.fillRect(pt.x - sz * 0.5, pt.y - sz * 0.5, sz, sz);
     }
-    ctx.globalAlpha = 1;
+    ctx.restore();
   }
 
   _drawDamageNumbers(ctx, numbers) {

@@ -1,5 +1,6 @@
 import { gameStorage } from '../../../shared/game-storage.js';
 import { ScreenAwake } from '../../../shared/screen-awake.js';
+import { celebrate } from '../../../shared/celebrate.js';
 /**
  * 《星环幸存者 · ORBIT SURVIVOR》UI 控制器、主循环与触控/键盘输入
  * - 支持桌面 WASD / 方向键 与 任意位置按住拖拽浮动虚拟摇杆
@@ -770,6 +771,7 @@ function bootstrap() {
       if (engine.state === 'levelup') {
         openLevelUpModal();
       } else if (engine.state === 'victory') {
+        celebrate('win');
         openEndModal(true);
       } else if (engine.state === 'gameover') {
         openEndModal(false);

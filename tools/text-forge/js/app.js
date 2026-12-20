@@ -1,6 +1,7 @@
 // TEXT FORGE · Main Interactive Workbench Controller
-// Zero dependencies, 100% offline local processing, Node-safe exports.
+// 100% offline local processing, Node-safe exports.
 
+import { runViewTransition } from '../../../shared/view-transition.js';
 import {
   DIFF_SAMPLES,
   CLEANER_SAMPLE,
@@ -176,28 +177,34 @@ function initBrowserWorkbench() {
 
   function activateTab(tabId, { moveFocus = false, save = true } = {}) {
     if (!VALID_TABS.includes(tabId)) return;
+    const changed = prefs.activeTab !== tabId;
     prefs.activeTab = tabId;
 
-    for (const btn of tabButtons) {
-      const selected = btn.dataset.tab === tabId;
-      btn.setAttribute('aria-selected', String(selected));
-      btn.tabIndex = selected ? 0 : -1;
-      if (selected) {
-        if (typeof btn.scrollIntoView === 'function') {
-          btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const applyDom = () => {
+      for (const btn of tabButtons) {
+        const selected = btn.dataset.tab === tabId;
+        btn.setAttribute('aria-selected', String(selected));
+        btn.tabIndex = selected ? 0 : -1;
+        if (selected) {
+          if (typeof btn.scrollIntoView === 'function') {
+            btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          }
+          if (moveFocus) btn.focus();
         }
-        if (moveFocus) btn.focus();
       }
-    }
 
-    for (const panel of tabPanels) {
-      const active = panel.dataset.panel === tabId;
-      if (active) {
-        panel.hidden = false;
-      } else {
-        panel.hidden = 'until-found';
+      for (const panel of tabPanels) {
+        const active = panel.dataset.panel === tabId;
+        if (active) {
+          panel.hidden = false;
+        } else {
+          panel.hidden = 'until-found';
+        }
       }
-    }
+    };
+
+    if (save && changed) runViewTransition(applyDom);
+    else applyDom();
 
     if (save) persistPrefs();
   }

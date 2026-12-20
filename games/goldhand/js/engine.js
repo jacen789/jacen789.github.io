@@ -2,6 +2,7 @@
  * 《千番金筹 · GOLDHAND》确定性纸牌肉鸽核心引擎
  * 零 DOM 依赖，支持标准 8 关通关、青天井无尽、每日同局种子与完整奇印工坊循环。
  */
+import { hashSeed, createRngToolkit, formatUtcDateKey } from '../../../shared/rng.js';
 import {
   HAND_TYPES,
   RANKS,
@@ -43,44 +44,11 @@ export const GLYPH_MAP = Object.freeze(
 );
 
 export function getDailyKey(date = new Date()) {
-  const y = date.getUTCFullYear();
-  const m = String(date.getUTCMonth() + 1).padStart(2, '0');
-  const d = String(date.getUTCDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-function hashSeed(str) {
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
+  return formatUtcDateKey(date);
 }
 
 function makeRng(seed) {
-  let a = seed >>> 0;
-  return {
-    next() {
-      a = (a + 0x6d2b79f5) | 0;
-      let t = Math.imul(a ^ (a >>> 15), 1 | a);
-      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    },
-    shuffle(arr) {
-      const out = [...arr];
-      for (let i = out.length - 1; i > 0; i--) {
-        const j = Math.floor(this.next() * (i + 1));
-        const tmp = out[i];
-        out[i] = out[j];
-        out[j] = tmp;
-      }
-      return out;
-    },
-    pick(arr) {
-      return arr[Math.floor(this.next() * arr.length)];
-    },
-  };
+  return createRngToolkit(seed >>> 0, 0);
 }
 
 export class GoldhandRun {

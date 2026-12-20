@@ -19,33 +19,19 @@ import {
   getSkillSpec,
 } from './data.js';
 
+import { hashSeed as sharedHashSeed, createMulberry32, formatLocalDateKey } from '../../../shared/rng.js';
+
 export function getDailyKey(date = new Date()) {
-  const d = date instanceof Date ? date : new Date(date);
-  const y = d.getFullYear();
-  const m = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${y}-${m}-${day}`;
+  return formatLocalDateKey(date);
 }
 
 export function hashSeed(input) {
-  const str = String(input);
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  return h || 1;
+  return sharedHashSeed(input, { zeroFallback: 1 });
 }
 
 export function createRng(seed) {
-  let a = (typeof seed === 'number' ? seed : hashSeed(seed)) >>> 0;
-  if (a === 0) a = 0x9e3779b9;
-  return function nextRandom() {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+  const initial = (typeof seed === 'number' ? seed : hashSeed(seed)) >>> 0;
+  return createMulberry32(initial, 0x9e3779b9);
 }
 
 export function matchesSlotRule(slotRule, value) {

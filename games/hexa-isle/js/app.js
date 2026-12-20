@@ -1,4 +1,5 @@
 import { gameStorage } from '../../../shared/game-storage.js';
+import { celebrate } from '../../../shared/celebrate.js';
 /**
  * 《星屿拓境 · HEXA ISLE》前端交互控制器
  * 负责 Canvas 指针点击落子、拖拽平移、滚轮旋转/缩放、双指缩放、自动吸附、
@@ -650,6 +651,7 @@ export class HexaIsleApp {
 
     if (hadPerfect) {
       this.audio.playPerfectSix();
+      celebrate('milestone');
       this._showToast(`★ 完美六契！+${res.perfectBonus} 分 · +${res.perfectTilesRefill} 额外地块`, { duration: 3000 });
     }
     if (hadQuest) {

@@ -1137,16 +1137,18 @@ export class AstraBladeRenderer {
   }
 
   drawParticles(ctx, snap) {
+    if (!snap.particles.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
     for (const pt of snap.particles) {
       const alpha = Math.max(0, pt.life / pt.maxLife);
-      ctx.save();
       ctx.globalAlpha = alpha;
       ctx.fillStyle = pt.color;
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
       ctx.fill();
-      ctx.restore();
     }
+    ctx.restore();
   }
 
   drawBulletTimeOverlay(ctx, timer) {

@@ -1,4 +1,5 @@
 import { CATALOG, categoryCounts } from './portal-categories.js?v=3';
+import { runViewTransition } from '../../shared/view-transition.js';
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -61,6 +62,7 @@ function setupGroup(group, favorites) {
   }
 
   for (const card of cards) {
+    if (card.id) card.style.viewTransitionName = 'card-' + card.id;
     const tags = element('div', 'work-tags');
     for (const key of works[card.id] || []) {
       const label = categories[key][0];
@@ -104,7 +106,7 @@ export function bindCategories(favorites) {
   const notes = { all: note.textContent, games: '选择玩法，看看每局需要做哪些决定。', tools: '选一项任务，文件和输入都在本机处理。' };
   const nav = document.querySelectorAll('.top-bar nav a');
 
-  function filter() {
+  function applyFilter() {
     const [route, key] = location.hash.slice(1).split('/');
     const section = [...nav].some(link => link.hash === '#' + route) ? route : 'all';
     const tag = section === 'games' || section === 'tools' ? key : '';
@@ -124,10 +126,15 @@ export function bindCategories(favorites) {
     note.hidden = section === 'saved';
   }
 
+  function filter(animated = false) {
+    if (animated) runViewTransition(applyFilter);
+    else applyFilter();
+  }
+
   window.addEventListener('hashchange', () => {
-    filter();
+    filter(true);
     if (/^#(games|tools|all|saved)(\/|$)/.test(location.hash)) window.scrollTo(0, 0);
   });
-  filter();
+  applyFilter();
   return filter;
 }

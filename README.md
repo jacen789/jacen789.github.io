@@ -76,4 +76,9 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 ## 许可
 
-代码沿用 MIT License。星核联机使用本地 PeerJS，[PeerJS 许可](games/star-core-arena/vendor/peerjs-LICENSE)随库附带。
+代码沿用 MIT License。第三方离线库及其许可均随库附带：
+
+- PeerJS（MIT）：[games/star-core-arena/vendor/peerjs-LICENSE](games/star-core-arena/vendor/peerjs-LICENSE)
+- canvas-confetti v1.9.4（ISC）：[shared/vendor/confetti-LICENSE](shared/vendor/confetti-LICENSE)
+- jsdiff v9.0.0（BSD-3-Clause）：[shared/vendor/diff-LICENSE](shared/vendor/diff-LICENSE)
+- PapaParse v5.7.2（MIT）：[shared/vendor/papaparse-LICENSE](shared/vendor/papaparse-LICENSE)

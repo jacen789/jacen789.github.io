@@ -3,6 +3,8 @@
  */
 import { GoldhandAudio } from './audio.js';
 import { GoldhandRun, WIN_ANTE, getDailyKey } from './engine.js';
+import { celebrate } from '../../../shared/celebrate.js';
+import { JuiceBox } from '../../../shared/juice.js';
 import { HAND_MAP, HAND_TYPES, SUIT_META, getHandStats, rankLabel } from './hands.js';
 import { ENHANCEMENTS, MAX_JOKERS, STARTER_DECKS, computeBlindTarget, getFurnaceMultiplier } from './jokers.js';
 
@@ -43,7 +45,8 @@ function wait(ms) {
 function createCelebrationFx(canvas, reduceMotion) {
   if (!canvas) return { burst() {}, destroy() {} };
   const ctx = canvas.getContext('2d');
-  const particles = [];
+  const juice = new JuiceBox({ maxParticles: 180 });
+  const palette = ['#fde047', '#e2a84b', '#38bdf8', '#e5484d', '#f8f4ea'];
   let rafId = null;
   let lastTs = 0;
 
@@ -59,29 +62,10 @@ function createCelebrationFx(canvas, reduceMotion) {
     if (!ctx) return;
     const dt = lastTs ? Math.min(0.05, Math.max(0.001, (now - lastTs) * 0.001)) : 0.016;
     lastTs = now;
+    juice.step(dt);
     ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
-
-    for (let i = particles.length - 1; i >= 0; i--) {
-      const p = particles[i];
-      p.life -= dt;
-      if (p.life <= 0) {
-        particles.splice(i, 1);
-        continue;
-      }
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.vy += 460 * dt;
-      p.rot += p.vrot * dt;
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, p.life / (p.maxLife * 0.5));
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.rot);
-      ctx.fillStyle = p.color;
-      ctx.fillRect(-p.w * 0.5, -p.h * 0.5, p.w, p.h);
-      ctx.restore();
-    }
-
-    if (particles.length > 0) {
+    juice.render(ctx, window.innerWidth, window.innerHeight);
+    if (juice.particles.length > 0 || juice.rings.length > 0 || juice.flashAlpha > 0.005) {
       rafId = requestAnimationFrame(loop);
     }
   };
@@ -89,27 +73,14 @@ function createCelebrationFx(canvas, reduceMotion) {
   const burst = (count = 36, originY = 0.45) => {
     if (reduceMotion) return;
     resize();
-    const colors = ['#fde047', '#e2a84b', '#38bdf8', '#e5484d', '#f8f4ea'];
     const cx = window.innerWidth * 0.5;
     const cy = window.innerHeight * originY;
-    for (let i = 0; i < count; i++) {
-      const a = -Math.PI * 0.5 + (Math.random() - 0.5) * Math.PI * 1.4;
-      const sp = 180 + Math.random() * 440;
-      const maxLife = 0.65 + Math.random() * 0.55;
-      particles.push({
-        x: cx + (Math.random() - 0.5) * 140,
-        y: cy,
-        vx: Math.cos(a) * sp,
-        vy: Math.sin(a) * sp - 90,
-        rot: Math.random() * Math.PI * 2,
-        vrot: (Math.random() - 0.5) * 12,
-        w: 5 + Math.random() * 6,
-        h: 4 + Math.random() * 5,
-        color: colors[i % colors.length],
-        life: maxLife,
-        maxLife,
-      });
+    const perColor = Math.max(4, Math.ceil(count / palette.length));
+    for (const color of palette) {
+      juice.burst(cx, cy, { count: perColor, color, speed: 340, size: 4.5, life: 0.9, gravity: 380, drag: 1.4 });
     }
+    juice.ring(cx, cy, { color: '#fde047', startRadius: 12, maxRadius: count >= 50 ? 180 : 120, life: 0.42, lineWidth: 3 });
+    if (count >= 50) juice.flash('#fde047', 0.14, 4.5);
     if (rafId === null) {
       lastTs = performance.now();
       rafId = requestAnimationFrame(loop);
@@ -925,7 +896,10 @@ export function bootGoldhand() {
         } else if (outcome.blindCleared || step.total >= run.targetScore * 0.7) {
           fx.burst(outcome.blindCleared ? 54 : 26, 0.42);
         }
-        if (outcome.blindCleared) audio.playBlindClear();
+        if (outcome.blindCleared) {
+          audio.playBlindClear();
+          celebrate('gold');
+        }
         else if (outcome.gameOver) audio.playGameOver();
         else audio.playCoin();
         await wait(reduceMotion ? 160 : isOneShot ? 740 : 580);

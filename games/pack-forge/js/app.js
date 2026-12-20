@@ -2,6 +2,7 @@ import { loadCareer, saveCareer, recordRunResult } from './career.js';
 export { STORAGE_KEY, createDefaultCareer, loadCareer, saveCareer, recordRunResult } from './career.js';
 import { setupLightDismissFallback } from '../../../shared/dialog.js';
 import { ScreenAwake } from '../../../shared/screen-awake.js';
+import { celebrate } from '../../../shared/celebrate.js';
 // DOM controller, dual drag-and-drop / click-place interaction, SVG synergy & blueprint beams,
 // animated battle loop, and localStorage persistence for Pack Forge (星舱乱斗).
 // Safe to import in Node.js (DOM boot is strictly guarded).
@@ -1257,6 +1258,7 @@ function boot() {
 
     if (summary.victory) {
       audio.playVictory();
+      if (game.state.phase === 'victory_choice') celebrate('win');
     } else {
       audio.playDefeat();
     }

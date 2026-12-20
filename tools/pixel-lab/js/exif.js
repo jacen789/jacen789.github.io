@@ -1,22 +1,10 @@
 /**
- * Pure zero-DOM binary JPEG APP1 EXIF parser, builder, and formatters.
- * Supports Little-Endian ("II") and Big-Endian ("MM") TIFF headers,
- * IFD0, Exif SubIFD, and GPS SubIFD detection/parsing.
+ * Pure zero-DOM binary JPEG APP1 EXIF parser (via shared/exif.js), builder, and formatters.
  */
 
-const asciiDecoder = new TextDecoder('latin1');
-const asciiEncoder = new TextEncoder();
+import { readJpegExifRaw, toDataView } from '../../../shared/exif.js';
 
-const TYPE_SIZES = {
-  1: 1, // BYTE
-  2: 1, // ASCII
-  3: 2, // SHORT
-  4: 4, // LONG
-  5: 8, // RATIONAL
-  7: 1, // UNDEFINED
-  9: 4, // SLONG
-  10: 8, // SRATIONAL
-};
+const asciiEncoder = new TextEncoder();
 
 const ORIENTATION_LABELS = {
   1: '正常 (0°)',
@@ -28,16 +16,6 @@ const ORIENTATION_LABELS = {
   7: '镜像 + 逆时针 90°',
   8: '逆时针 90°',
 };
-
-function toDataView(input) {
-  if (input instanceof ArrayBuffer) {
-    return new DataView(input);
-  }
-  if (ArrayBuffer.isView(input)) {
-    return new DataView(input.buffer, input.byteOffset, input.byteLength);
-  }
-  return null;
-}
 
 function createEmptyExif() {
   return {
@@ -58,119 +36,6 @@ function createEmptyExif() {
     hasGps: false,
     gps: null,
   };
-}
-
-function readTagValue(view, tiffStart, entryOffset, littleEndian) {
-  const byteLength = view.byteLength;
-  if (entryOffset + 12 > byteLength) return null;
-
-  const type = view.getUint16(entryOffset + 2, littleEndian);
-  const count = view.getUint32(entryOffset + 4, littleEndian);
-  const unitSize = TYPE_SIZES[type];
-  if (!unitSize || count === 0) return null;
-
-  const totalBytes = unitSize * count;
-  if (totalBytes > 65536) return null;
-
-  const dataOffset =
-    totalBytes <= 4
-      ? entryOffset + 8
-      : tiffStart + view.getUint32(entryOffset + 8, littleEndian);
-
-  if (dataOffset < tiffStart || dataOffset + totalBytes > byteLength) {
-    return null;
-  }
-
-  if (type === 2) {
-    const bytes = new Uint8Array(view.buffer, view.byteOffset + dataOffset, totalBytes);
-    const raw = asciiDecoder.decode(bytes);
-    const nullIdx = raw.indexOf('\0');
-    const cleaned = (nullIdx >= 0 ? raw.slice(0, nullIdx) : raw).trim();
-    return cleaned || null;
-  }
-
-  if (type === 3) {
-    if (count === 1) return view.getUint16(dataOffset, littleEndian);
-    const arr = [];
-    for (let i = 0; i < count; i += 1) {
-      arr.push(view.getUint16(dataOffset + i * 2, littleEndian));
-    }
-    return arr;
-  }
-
-  if (type === 4) {
-    if (count === 1) return view.getUint32(dataOffset, littleEndian);
-    const arr = [];
-    for (let i = 0; i < count; i += 1) {
-      arr.push(view.getUint32(dataOffset + i * 4, littleEndian));
-    }
-    return arr;
-  }
-
-  if (type === 5) {
-    const readRat = (off) => {
-      const num = view.getUint32(off, littleEndian);
-      const den = view.getUint32(off + 4, littleEndian);
-      return den === 0 ? null : num / den;
-    };
-    if (count === 1) return readRat(dataOffset);
-    const arr = [];
-    for (let i = 0; i < count; i += 1) {
-      arr.push(readRat(dataOffset + i * 8));
-    }
-    return arr;
-  }
-
-  if (type === 9) {
-    if (count === 1) return view.getInt32(dataOffset, littleEndian);
-    const arr = [];
-    for (let i = 0; i < count; i += 1) {
-      arr.push(view.getInt32(dataOffset + i * 4, littleEndian));
-    }
-    return arr;
-  }
-
-  if (type === 10) {
-    const readSRat = (off) => {
-      const num = view.getInt32(off, littleEndian);
-      const den = view.getInt32(off + 4, littleEndian);
-      return den === 0 ? null : num / den;
-    };
-    if (count === 1) return readSRat(dataOffset);
-    const arr = [];
-    for (let i = 0; i < count; i += 1) {
-      arr.push(readSRat(dataOffset + i * 8));
-    }
-    return arr;
-  }
-
-  if (type === 1 || type === 7) {
-    if (count === 1) return view.getUint8(dataOffset);
-    return Array.from(new Uint8Array(view.buffer, view.byteOffset + dataOffset, totalBytes));
-  }
-
-  return null;
-}
-
-function readIfd(view, tiffStart, ifdRelOffset, littleEndian) {
-  const tags = new Map();
-  if (ifdRelOffset <= 0) return tags;
-  const dirOffset = tiffStart + ifdRelOffset;
-  if (dirOffset + 2 > view.byteLength) return tags;
-
-  const entryCount = view.getUint16(dirOffset, littleEndian);
-  if (entryCount > 256) return tags;
-
-  for (let i = 0; i < entryCount; i += 1) {
-    const entryOffset = dirOffset + 2 + i * 12;
-    if (entryOffset + 12 > view.byteLength) break;
-    const tag = view.getUint16(entryOffset, littleEndian);
-    const value = readTagValue(view, tiffStart, entryOffset, littleEndian);
-    if (value !== null) {
-      tags.set(tag, value);
-    }
-  }
-  return tags;
 }
 
 export function formatExposureTime(seconds) {
@@ -208,138 +73,57 @@ function dmsToDecimal(dms, ref) {
 }
 
 /**
- * Parses JPEG APP1 EXIF metadata from an ArrayBuffer or TypedArray.
+ * Parses JPEG APP1 EXIF metadata from an ArrayBuffer or TypedArray via shared/exif.js.
  */
 export function parseJpegExif(input) {
   const result = createEmptyExif();
-  const view = toDataView(input);
-  if (!view || view.byteLength < 12) return result;
+  const raw = readJpegExifRaw(input);
+  if (!raw) return result;
 
-  // Must start with JPEG SOI marker 0xFFD8
-  if (view.getUint16(0, false) !== 0xffd8) return result;
+  const { byteOrder, ifd0, exifIfd, gpsIfd } = raw;
+  result.hasExif = true;
+  result.byteOrder = byteOrder;
 
-  let offset = 2;
-  const len = view.byteLength;
+  if (typeof ifd0.get(0x010f) === 'string') result.make = ifd0.get(0x010f);
+  if (typeof ifd0.get(0x0110) === 'string') result.model = ifd0.get(0x0110);
+  if (typeof ifd0.get(0x0112) === 'number') result.orientation = ifd0.get(0x0112);
+  if (typeof ifd0.get(0x0132) === 'string') result.dateTimeOriginal = ifd0.get(0x0132);
 
-  while (offset + 4 <= len) {
-    // Skip any 0xFF fill bytes before marker
-    if (view.getUint8(offset) !== 0xff) break;
-    while (offset < len && view.getUint8(offset) === 0xff) {
-      offset += 1;
+  if (typeof exifIfd.get(0x9003) === 'string') result.dateTimeOriginal = exifIfd.get(0x9003);
+  const exp = exifIfd.get(0x829a);
+  if (typeof exp === 'number' && Number.isFinite(exp)) {
+    result.exposureTime = exp;
+    result.exposureTimeText = formatExposureTime(exp);
+  }
+  const fn = exifIfd.get(0x829d);
+  if (typeof fn === 'number' && Number.isFinite(fn)) {
+    result.fNumber = fn;
+    result.fNumberText = formatFNumber(fn);
+  }
+  const isoRaw = exifIfd.get(0x8827);
+  if (typeof isoRaw === 'number') result.iso = isoRaw;
+  else if (Array.isArray(isoRaw) && typeof isoRaw[0] === 'number') result.iso = isoRaw[0];
+
+  const focal = exifIfd.get(0x920a);
+  if (typeof focal === 'number' && Number.isFinite(focal)) {
+    result.focalLength = focal;
+    result.focalLengthText = formatFocalLength(focal);
+  }
+  if (typeof exifIfd.get(0xa434) === 'string') result.lensModel = exifIfd.get(0xa434);
+
+  if (gpsIfd.size > 0) {
+    result.hasGps = true;
+    const lat = dmsToDecimal(gpsIfd.get(0x0002), gpsIfd.get(0x0001));
+    const lng = dmsToDecimal(gpsIfd.get(0x0004), gpsIfd.get(0x0003));
+    if (lat !== null && lng !== null) {
+      const latDir = lat >= 0 ? 'N' : 'S';
+      const lngDir = lng >= 0 ? 'E' : 'W';
+      result.gps = {
+        lat,
+        lng,
+        text: `${Math.abs(lat).toFixed(4)}° ${latDir}, ${Math.abs(lng).toFixed(4)}° ${lngDir}`,
+      };
     }
-    if (offset >= len) break;
-
-    const marker = view.getUint8(offset);
-    offset += 1;
-
-    // SOS (0xDA) or EOI (0xD9) ends metadata headers
-    if (marker === 0xda || marker === 0xd9) break;
-    // Standalone markers without length field (RST0..RST7, TEM)
-    if ((marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) continue;
-
-    if (offset + 2 > len) break;
-    const segLen = view.getUint16(offset, false);
-    if (segLen < 2 || offset + segLen > len) break;
-
-    // APP1 marker (0xE1) with "Exif\0\0" header
-    if (marker === 0xe1 && segLen >= 16) {
-      const sigOff = offset + 2;
-      const isExifHeader =
-        view.getUint8(sigOff) === 0x45 && // E
-        view.getUint8(sigOff + 1) === 0x78 && // x
-        view.getUint8(sigOff + 2) === 0x69 && // i
-        view.getUint8(sigOff + 3) === 0x66 && // f
-        view.getUint8(sigOff + 4) === 0x00 &&
-        view.getUint8(sigOff + 5) === 0x00;
-
-      if (isExifHeader) {
-        const tiffStart = sigOff + 6;
-        if (tiffStart + 8 <= offset + segLen) {
-          const byteOrderMark = view.getUint16(tiffStart, false);
-          let littleEndian = null;
-          if (byteOrderMark === 0x4949) {
-            littleEndian = true;
-            result.byteOrder = 'II';
-          } else if (byteOrderMark === 0x4d4d) {
-            littleEndian = false;
-            result.byteOrder = 'MM';
-          }
-
-          if (littleEndian !== null && view.getUint16(tiffStart + 2, littleEndian) === 0x002a) {
-            result.hasExif = true;
-            const ifd0Offset = view.getUint32(tiffStart + 4, littleEndian);
-            const ifd0 = readIfd(view, tiffStart, ifd0Offset, littleEndian);
-
-            if (typeof ifd0.get(0x010f) === 'string') result.make = ifd0.get(0x010f);
-            if (typeof ifd0.get(0x0110) === 'string') result.model = ifd0.get(0x0110);
-            if (typeof ifd0.get(0x0112) === 'number') result.orientation = ifd0.get(0x0112);
-            if (typeof ifd0.get(0x0132) === 'string') result.dateTimeOriginal = ifd0.get(0x0132);
-
-            // Exif SubIFD
-            const exifIfdPtr = ifd0.get(0x8769);
-            if (typeof exifIfdPtr === 'number' && exifIfdPtr > 0) {
-              const exifIfd = readIfd(view, tiffStart, exifIfdPtr, littleEndian);
-
-              if (typeof exifIfd.get(0x9003) === 'string') {
-                result.dateTimeOriginal = exifIfd.get(0x9003);
-              }
-              const exp = exifIfd.get(0x829a);
-              if (typeof exp === 'number' && Number.isFinite(exp)) {
-                result.exposureTime = exp;
-                result.exposureTimeText = formatExposureTime(exp);
-              }
-              const fn = exifIfd.get(0x829d);
-              if (typeof fn === 'number' && Number.isFinite(fn)) {
-                result.fNumber = fn;
-                result.fNumberText = formatFNumber(fn);
-              }
-              const isoRaw = exifIfd.get(0x8827);
-              if (typeof isoRaw === 'number') {
-                result.iso = isoRaw;
-              } else if (Array.isArray(isoRaw) && typeof isoRaw[0] === 'number') {
-                result.iso = isoRaw[0];
-              }
-              const focal = exifIfd.get(0x920a);
-              if (typeof focal === 'number' && Number.isFinite(focal)) {
-                result.focalLength = focal;
-                result.focalLengthText = formatFocalLength(focal);
-              }
-              if (typeof exifIfd.get(0xa434) === 'string') {
-                result.lensModel = exifIfd.get(0xa434);
-              }
-            }
-
-            // GPS SubIFD
-            const gpsIfdPtr = ifd0.get(0x8825);
-            if (typeof gpsIfdPtr === 'number' && gpsIfdPtr > 0) {
-              const gpsIfd = readIfd(view, tiffStart, gpsIfdPtr, littleEndian);
-              if (gpsIfd.size > 0) {
-                result.hasGps = true;
-                const latRef = gpsIfd.get(0x0001);
-                const latDms = gpsIfd.get(0x0002);
-                const lngRef = gpsIfd.get(0x0003);
-                const lngDms = gpsIfd.get(0x0004);
-                const lat = dmsToDecimal(latDms, latRef);
-                const lng = dmsToDecimal(lngDms, lngRef);
-                if (lat !== null && lng !== null) {
-                  const latDir = lat >= 0 ? 'N' : 'S';
-                  const lngDir = lng >= 0 ? 'E' : 'W';
-                  result.gps = {
-                    lat,
-                    lng,
-                    text: `${Math.abs(lat).toFixed(4)}° ${latDir}, ${Math.abs(lng).toFixed(4)}° ${lngDir}`,
-                  };
-                }
-              }
-            }
-
-            return result;
-          }
-        }
-      }
-    }
-
-    offset += segLen;
   }
 
   return result;

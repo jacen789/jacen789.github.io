@@ -1653,17 +1653,19 @@ export class HexaIsleRenderer {
   }
 
   _drawParticles(ctx) {
+    if (!this.particles.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
     for (const p of this.particles) {
       if (p.age < 0) continue;
       const t = Math.min(1, p.age / p.duration);
-      ctx.save();
       ctx.globalAlpha = (1 - t) * 0.95;
       ctx.fillStyle = p.color;
       ctx.beginPath();
       ctx.arc(p.x, p.y, p.size * (1 - t * 0.45), 0, TWO_PI);
       ctx.fill();
-      ctx.restore();
     }
+    ctx.restore();
   }
 
   _drawFloatingTexts(ctx) {

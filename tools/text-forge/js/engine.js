@@ -1,5 +1,8 @@
 // TEXT FORGE · Pure DOM-Free Text Processing Engine
-// Zero dependencies, 100% offline, Node.js & Browser ES Module compatible.
+// Backed by vendored jsdiff (BSD-3) & PapaParse (MIT) — 100% offline, Node & Browser ESM.
+
+import { diffArrays } from '../../../shared/vendor/diff.esm.js';
+import Papa from '../../../shared/vendor/papaparse.esm.js';
 
 // ==================== 1. Built-In Samples ====================
 
@@ -144,134 +147,25 @@ function splitLines(text) {
 }
 
 /**
- * Generic Eugene W. Myers O(ND) shortest edit script over arrays `a` and `b`.
+ * Shortest edit script over arrays `a` and `b`, delegated to vendored jsdiff (`diffArrays`).
  * Returns array of `{ type: 'equal' | 'delete' | 'insert', aIdx: number|null, bIdx: number|null }`.
  */
 function myersDiffSequence(a, b, eq) {
-  const n = a.length;
-  const m = b.length;
-  if (n === 0 && m === 0) return [];
-
-  let prefix = 0;
-  while (prefix < n && prefix < m && eq(a[prefix], b[prefix])) {
-    prefix++;
-  }
-
-  let suffix = 0;
-  while (
-    suffix < n - prefix &&
-    suffix < m - prefix &&
-    eq(a[n - 1 - suffix], b[m - 1 - suffix])
-  ) {
-    suffix++;
-  }
-
+  if (a.length === 0 && b.length === 0) return [];
+  const parts = diffArrays(a, b, { comparator: eq });
   const out = [];
-  for (let i = 0; i < prefix; i++) {
-    out.push({ type: 'equal', aIdx: i, bIdx: i });
-  }
-
-  const N = n - prefix - suffix;
-  const M = m - prefix - suffix;
-
-  if (N === 0) {
-    for (let j = 0; j < M; j++) {
-      out.push({ type: 'insert', aIdx: null, bIdx: prefix + j });
-    }
-  } else if (M === 0) {
-    for (let i = 0; i < N; i++) {
-      out.push({ type: 'delete', aIdx: prefix + i, bIdx: null });
-    }
-  } else {
-    const max = N + M;
-    const limit = Math.min(max, 2500);
-    const v = new Int32Array(2 * max + 1);
-    const trace = [];
-    let foundD = -1;
-
-    for (let d = 0; d <= limit; d++) {
-      const sliceStart = Math.max(0, max - d - 1);
-      const sliceEnd = Math.min(v.length, max + d + 2);
-      trace.push({ sliceStart, snap: v.slice(sliceStart, sliceEnd) });
-
-      for (let k = -d; k <= d; k += 2) {
-        let x;
-        if (k === -d || (k !== d && v[max + k - 1] < v[max + k + 1])) {
-          x = v[max + k + 1];
-        } else {
-          x = v[max + k - 1] + 1;
-        }
-        let y = x - k;
-        while (x < N && y < M && eq(a[prefix + x], b[prefix + y])) {
-          x++;
-          y++;
-        }
-        v[max + k] = x;
-        if (x >= N && y >= M) {
-          foundD = d;
-          break;
-        }
-      }
-      if (foundD !== -1) break;
-    }
-
-    if (foundD === -1) {
-      // Fallback for extreme >2500 edit distance: emit delete block then insert block
-      for (let i = 0; i < N; i++) {
-        out.push({ type: 'delete', aIdx: prefix + i, bIdx: null });
-      }
-      for (let j = 0; j < M; j++) {
-        out.push({ type: 'insert', aIdx: null, bIdx: prefix + j });
-      }
+  let aIdx = 0;
+  let bIdx = 0;
+  for (const part of parts) {
+    const count = part.value.length;
+    if (part.removed) {
+      for (let i = 0; i < count; i += 1) out.push({ type: 'delete', aIdx: aIdx++, bIdx: null });
+    } else if (part.added) {
+      for (let i = 0; i < count; i += 1) out.push({ type: 'insert', aIdx: null, bIdx: bIdx++ });
     } else {
-      const midOps = [];
-      let x = N;
-      let y = M;
-
-      for (let d = foundD; d > 0; d--) {
-        const { sliceStart, snap } = trace[d];
-        const getV = (idx) => snap[max + idx - sliceStart];
-        const k = x - y;
-        let prevK;
-        if (k === -d || (k !== d && getV(k - 1) < getV(k + 1))) {
-          prevK = k + 1;
-        } else {
-          prevK = k - 1;
-        }
-        const prevX = getV(prevK);
-        const prevY = prevX - prevK;
-
-        while (x > prevX && y > prevY) {
-          midOps.push({ type: 'equal', aIdx: prefix + x - 1, bIdx: prefix + y - 1 });
-          x--;
-          y--;
-        }
-
-        if (x === prevX) {
-          midOps.push({ type: 'insert', aIdx: null, bIdx: prefix + y - 1 });
-          y--;
-        } else {
-          midOps.push({ type: 'delete', aIdx: prefix + x - 1, bIdx: null });
-          x--;
-        }
-      }
-
-      while (x > 0 && y > 0) {
-        midOps.push({ type: 'equal', aIdx: prefix + x - 1, bIdx: prefix + y - 1 });
-        x--;
-        y--;
-      }
-
-      for (let i = midOps.length - 1; i >= 0; i--) {
-        out.push(midOps[i]);
-      }
+      for (let i = 0; i < count; i += 1) out.push({ type: 'equal', aIdx: aIdx++, bIdx: bIdx++ });
     }
   }
-
-  for (let i = 0; i < suffix; i++) {
-    out.push({ type: 'equal', aIdx: n - suffix + i, bIdx: m - suffix + i });
-  }
-
   return out;
 }
 
@@ -947,19 +841,8 @@ function formatCsvValue(value) {
   return typeof value === 'object' ? JSON.stringify(value) : String(value);
 }
 
-function escapeCsvCell(str, delimiter) {
-  const needsQuote =
-    str.includes(delimiter) ||
-    str.includes('"') ||
-    str.includes('\n') ||
-    str.includes('\r');
-
-  if (!needsQuote) return str;
-  return `"${str.replace(/"/g, '""')}"`;
-}
-
 /**
- * Converts JSON (string or parsed value) into RFC 4180 compliant CSV + table model.
+ * Converts JSON (string or parsed value) into RFC 4180 compliant CSV + table model via PapaParse.
  */
 export function jsonToCsv(input, options = {}) {
   const delimiter = options.delimiter || ',';
@@ -987,7 +870,6 @@ export function jsonToCsv(input, options = {}) {
     return { ok: true, csv: '', headers: [], rows: [], rowCount: 0, colCount: 0, error: null };
   }
 
-  // Handle array of arrays vs array of objects/primitives
   const allObjects = list.every((item) => item !== null && typeof item === 'object' && !Array.isArray(item));
   const allArrays = list.every((item) => Array.isArray(item));
 
@@ -1012,15 +894,14 @@ export function jsonToCsv(input, options = {}) {
     rows = list.map((value) => [formatCsvValue(value)]);
   }
 
-  // A lone empty field must be distinguishable from a blank line.
-  const formatRow = (row) => row.length === 1 && row[0] === ''
+  const serializeRow = (row) => (row.length === 1 && row[0] === ''
     ? '""'
-    : row.map((cell) => escapeCsvCell(cell, delimiter)).join(delimiter);
-  const lines = [formatRow(headers), ...rows.map(formatRow)];
+    : Papa.unparse([row], { delimiter, newline: eol }));
+  const csv = [serializeRow(headers), ...rows.map(serializeRow)].join(eol);
 
   return {
     ok: true,
-    csv: lines.join(eol),
+    csv,
     headers,
     rows,
     rowCount: rows.length,
@@ -1042,77 +923,27 @@ function inferCsvScalar(raw) {
 }
 
 /**
- * Full RFC 4180 state-machine CSV parser supporting quoted commas, doubled quotes, and embedded newlines.
+ * Full RFC 4180 CSV parser backed by vendored PapaParse (MIT).
  */
 export function parseCsvRecords(csvText, delimiter = ',') {
   const src = String(csvText ?? '').replace(/^\uFEFF/, '');
   if (src === '') return { ok: true, records: [], error: null };
 
-  const records = [];
-  let row = [];
-  let field = '';
-  let inQuotes = false;
-  let fieldStart = true;
-  let lastRecordEnd = 0;
+  // Trim trailing physical newlines before parsing so quoted empty rows ("") stay intact
+  const trimmed = src.replace(/(?:\r\n|\r|\n)+$/, '');
+  if (trimmed === '') return { ok: true, records: [], error: null };
 
-  function finishRow() {
-    if (!fieldStart || row.length > 0) lastRecordEnd = records.length + 1;
-    row.push(field);
-    records.push(row);
-    row = [];
-    field = '';
-    fieldStart = true;
-  }
+  const result = Papa.parse(trimmed, {
+    delimiter,
+    header: false,
+    skipEmptyLines: false,
+  });
 
-  for (let i = 0; i < src.length; i++) {
-    const ch = src[i];
-
-    if (inQuotes) {
-      if (ch === '"') {
-        if (src[i + 1] === '"') {
-          field += '"';
-          i++;
-        } else {
-          inQuotes = false;
-        }
-      } else {
-        field += ch;
-      }
-      continue;
-    }
-
-    if (fieldStart && ch === '"') {
-      inQuotes = true;
-      fieldStart = false;
-      continue;
-    }
-
-    if (ch === delimiter) {
-      row.push(field);
-      field = '';
-      fieldStart = true;
-      continue;
-    }
-
-    if (ch === '\r' || ch === '\n') {
-      if (ch === '\r' && src[i + 1] === '\n') i++;
-      finishRow();
-      continue;
-    }
-
-    field += ch;
-    fieldStart = false;
-  }
-
-  if (inQuotes) {
+  if (result.errors.some((e) => e.type === 'Quotes' || e.code === 'MissingQuotes' || e.code === 'InvalidQuotes')) {
     return { ok: false, records: [], error: 'CSV 引号未闭合：检测到未配对的双引号 (")' };
   }
 
-  if (!fieldStart || row.length) finishRow();
-  // Trim only trailing physical blank lines, keeping quoted or delimited empty fields.
-  records.length = lastRecordEnd;
-
-  return { ok: true, records, error: null };
+  return { ok: true, records: result.data, error: null };
 }
 
 export function csvToJson(csvText, options = {}) {

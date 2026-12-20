@@ -1,0 +1,95 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { Synth, pentatonicFreq } from '../shared/synth.js';
+import { hashSeed, createMulberry32, createRngToolkit, formatUtcDateKey, formatLocalDateKey } from '../shared/rng.js';
+import { JuiceBox, damp } from '../shared/juice.js';
+import { runViewTransition } from '../shared/view-transition.js';
+import { celebrate } from '../shared/celebrate.js';
+import { readJpegExifRaw } from '../shared/exif.js';
+import { closeDialogSmooth } from '../shared/dialog.js';
+
+test('shared/synth Synth is Node-safe, tracks mute/throttle state, and computes rising pentatonic pitches', () => {
+  const synth = new Synth({ gain: 0.4 });
+  assert.equal(synth.isMuted(), false);
+  assert.equal(synth.toggleMute(), true);
+  assert.equal(synth.setMuted(false), false);
+  // Safe no-ops without browser AudioContext
+  synth.tone({ freq: 440, dur: 0.1 });
+  synth.noise({ dur: 0.05 });
+  synth.arp([440, 554, 659]);
+  synth.dispose();
+
+  assert.equal(synth.throttle('hit', 1000), true);
+  assert.equal(synth.throttle('hit', 1000), false);
+
+  const c4 = pentatonicFreq(0, 261.63);
+  const c5 = pentatonicFreq(5, 261.63);
+  assert.ok(Math.abs(c5 - c4 * 2) < 0.01, '5 pentatonic steps should equal one octave');
+});
+
+test('shared/rng provides deterministic FNV-1a hashing, Mulberry32 sequences, toolkit state save/restore, and date keys', () => {
+  assert.equal(hashSeed('alpha'), hashSeed('alpha'));
+  assert.notEqual(hashSeed('alpha'), hashSeed('beta'));
+
+  const r1 = createMulberry32('same-seed');
+  const r2 = createMulberry32('same-seed');
+  const seq1 = [r1(), r1(), r1(), r1()];
+  const seq2 = [r2(), r2(), r2(), r2()];
+  assert.deepEqual(seq1, seq2);
+
+  const tk = createRngToolkit(42);
+  const snap = tk.getState();
+  const a = tk.next();
+  const b = tk.int(1, 6);
+  tk.setState(snap);
+  assert.equal(tk.next(), a);
+  assert.equal(tk.int(1, 6), b);
+  assert.deepEqual(tk.shuffle([1, 2, 3, 4]).sort((x, y) => x - y), [1, 2, 3, 4]);
+
+  const fixed = new Date(Date.UTC(2026, 6, 4, 12, 0, 0));
+  assert.equal(formatUtcDateKey(fixed), '2026-07-04');
+  assert.match(formatLocalDateKey(fixed), /^\d{4}-\d{2}-\d{2}$/);
+});
+
+test('shared/juice JuiceBox handles hitstop, trauma shake decay, bursts, rings, and damping', () => {
+  const juice = new JuiceBox({ maxParticles: 20 });
+  juice.hitstop(0.05);
+  assert.equal(juice.step(0.03), 0, 'hitstop should freeze simulation dt');
+  assert.ok(juice.step(0.03) > 0, 'step resumes after hitstop expires');
+
+  juice.shake(0.5, 12);
+  juice.burst(100, 100, { count: 8, life: 0.2 });
+  juice.ring(100, 100, { maxRadius: 48, life: 0.2 });
+  juice.floatText(100, 90, '+100');
+  juice.flash('#fde047', 0.2);
+
+  assert.equal(juice.particles.length, 8);
+  assert.equal(juice.rings.length, 1);
+  assert.equal(juice.texts.length, 1);
+
+  for (let i = 0; i < 20; i += 1) juice.step(0.05);
+  assert.equal(juice.particles.length, 0);
+  assert.equal(juice.rings.length, 0);
+  assert.equal(juice.texts.length, 0);
+  assert.equal(juice.trauma, 0);
+
+  const mid = damp(0, 100, 10, 0.1);
+  assert.ok(mid > 50 && mid < 100);
+});
+
+test('shared/view-transition, shared/celebrate, shared/exif, and closeDialogSmooth behave safely in Node', async () => {
+  let ran = 0;
+  runViewTransition(() => { ran += 1; });
+  assert.equal(ran, 1);
+
+  celebrate('win');
+  assert.equal(readJpegExifRaw(new Uint8Array([0, 1, 2, 3])), null);
+
+  let closed = false;
+  await closeDialogSmooth({
+    open: true,
+    close() { closed = true; },
+  });
+  assert.equal(closed, true);
+});

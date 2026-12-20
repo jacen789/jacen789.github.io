@@ -1,5 +1,6 @@
 import { gameStorage } from '../../../shared/game-storage.js';
 import { ScreenAwake } from '../../../shared/screen-awake.js';
+import { celebrate } from '../../../shared/celebrate.js';
 /**
  * 《星轨地铁 · ORBIT METRO》前端交互控制器
  * 负责 Canvas 指针拖拽/点选连线、键盘快捷键、HUD 同步、本地持久化与离线 SW 注册。
@@ -406,6 +407,7 @@ function initBrowserApp() {
         break;
       case 'week_complete':
         audio.playWeekComplete();
+        celebrate('milestone');
         uiState.drag = null;
         uiState.preview = null;
         uiState.selectedStationId = null;

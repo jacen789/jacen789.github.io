@@ -548,11 +548,11 @@ test('createZip output extracts identically via Python standard library zipfile'
   assert.deepEqual(JSON.parse(emptyStdout), []);
 });
 
-test('pixel-lab SW precache covers 100% of shell assets and the cache is at v12', () => {
+test('pixel-lab SW precache covers 100% of shell assets and the cache is at v13', () => {
   const swSource = fs.readFileSync(path.join(APP_ROOT, 'sw.js'), 'utf8');
   const htmlSource = fs.readFileSync(path.join(APP_ROOT, 'index.html'), 'utf8');
 
-  assert.match(swSource, /const CACHE_NAME = `\$\{CACHE_PREFIX\}v12`;/, 'sw.js must bump CACHE_NAME to v12');
+  assert.match(swSource, /const CACHE_NAME = `\$\{CACHE_PREFIX\}v13`;/, 'sw.js must bump CACHE_NAME to v13');
   assert.match(htmlSource, /href="\.\/css\/pixel-lab\.css\?v=4"/, 'index.html CSS must use ?v=4');
   assert.match(htmlSource, /src="\.\/js\/app\.js\?v=4"/, 'index.html app.js must use ?v=4');
   assert.match(htmlSource, /id="btn-export-all"[\s\S]*?批量打包 ZIP/, 'index.html batch button must show 批量打包 ZIP');

@@ -875,6 +875,9 @@ function drawProjectiles(ctx, projectiles, bomblets) {
 }
 
 function drawEffects(ctx, effects) {
+  if (!effects.length) return;
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
   for (const fx of effects) {
     const t = Math.min(1, fx.age / fx.duration);
     const inv = 1 - t;
@@ -1001,6 +1004,7 @@ function drawEffects(ctx, effects) {
       ctx.restore();
     }
   }
+  ctx.restore();
 }
 
 function drawFloatingTexts(ctx, floatingTexts) {

@@ -287,31 +287,33 @@ export class ArenaStage {
       this._drawEnemy(ctx, enemyX, baseY - 46);
     }
 
-    // Draw Slash Arcs
-    for (const s of this.slashes) {
-      const p = s.life / s.maxLife;
+    // Draw Slash Arcs & Hit Particles with additive glow
+    if (this.slashes.length || this.particles.length) {
       ctx.save();
-      ctx.translate(s.x, s.y);
-      ctx.rotate(s.angle);
-      ctx.strokeStyle = s.color;
-      ctx.globalAlpha = p;
-      ctx.lineWidth = 6 * p + 1.5;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.arc(0, 0, s.radius, -1.1, 1.1);
-      ctx.stroke();
+      ctx.globalCompositeOperation = 'lighter';
+      for (const s of this.slashes) {
+        const p = s.life / s.maxLife;
+        ctx.save();
+        ctx.translate(s.x, s.y);
+        ctx.rotate(s.angle);
+        ctx.strokeStyle = s.color;
+        ctx.globalAlpha = p;
+        ctx.lineWidth = 6 * p + 1.5;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.arc(0, 0, s.radius, -1.1, 1.1);
+        ctx.stroke();
+        ctx.restore();
+      }
+      for (const p of this.particles) {
+        ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
       ctx.restore();
     }
-
-    // Draw Hit / Status Particles
-    for (const p of this.particles) {
-      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.globalAlpha = 1;
 
     // Draw Victory Confetti
     for (const c of this.confetti) {

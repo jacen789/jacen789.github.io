@@ -1,5 +1,6 @@
 import { gameStorage } from '../../../shared/game-storage.js';
 import { ScreenAwake } from '../../../shared/screen-awake.js';
+import { celebrate } from '../../../shared/celebrate.js';
 import {
   MAP_LIST,
   TILE_SIZE,
@@ -902,6 +903,7 @@ function bootAegisDefense() {
       } else if (ev.type === 'wave_clear' && game.status === 'playing') {
         showBanner(`第 ${ev.wave} 波肃清 · 奖励 +$${ev.bonus}`, { duration: 2.0 });
       } else if (ev.type === 'victory' && !ui.resultShown) {
+        celebrate('win');
         showResultOverlay(true);
       } else if (ev.type === 'gameover' && !ui.resultShown) {
         showResultOverlay(false);

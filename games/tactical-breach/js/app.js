@@ -1,4 +1,5 @@
 import { setupLightDismissFallback } from '../../../shared/dialog.js';
+import { celebrate } from '../../../shared/celebrate.js';
 import {
   ENEMY_SPECS,
   MECH_SPECS,
@@ -258,6 +259,7 @@ function boot() {
         audio.playUpgrade();
       } else if (ev.type === 'victory') {
         audio.playVictory();
+        celebrate('win');
       } else if (ev.type === 'defeat') {
         audio.playDefeat();
       }

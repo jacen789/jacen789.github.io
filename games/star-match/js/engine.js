@@ -2,6 +2,8 @@
  * 《晶穹三消 · STAR MATCH》纯逻辑核心引擎（零 DOM 依赖，100% Node 可直接导入测试）
  */
 
+import { hashSeed as sharedHashSeed, createMulberry32, formatLocalDateKey } from '../../../shared/rng.js';
+
 export const GRID_SIZE = 8;
 export const BASE_GEM_SCORE = 40;
 export const BLITZ_DURATION = 60;
@@ -71,30 +73,15 @@ export const BUFF_POOL = [
 ];
 
 export function getDailyKey(date = new Date()) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `star-match-daily-${y}-${m}-${d}`;
+  return `star-match-daily-${formatLocalDateKey(date)}`;
 }
 
 export function hashSeed(seed) {
-  const str = String(seed ?? 'star-match');
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < str.length; i += 1) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
+  return sharedHashSeed(seed, { defaultInput: 'star-match' });
 }
 
 export function createRng(seed) {
-  let state = hashSeed(seed) || 0x9e3779b9;
-  return function nextFloat() {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+  return createMulberry32(hashSeed(seed) || 0x9e3779b9, 0x9e3779b9);
 }
 
 function cellKey(r, c) {

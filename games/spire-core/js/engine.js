@@ -1,3 +1,4 @@
+import { hashSeed as sharedHashSeed, createRngToolkit, formatLocalDateKey } from '../../../shared/rng.js';
 import { buildCardDescription } from './card-description.js';
 export { buildCardDescription };
 // Pure deterministic deckbuilder roguelike engine for 《穹塔尖兵 · SPIRE CORE》.
@@ -23,50 +24,28 @@ export const FLAT_SHOP_REMOVE_PRICE = 50;
 export const MIN_DECK_SIZE = 3;
 
 export function hashString(input) {
-  let h = 2166136261 >>> 0;
-  const str = String(input ?? 'spire-core');
-  for (let i = 0; i < str.length; i += 1) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
+  return sharedHashSeed(input, { defaultInput: 'spire-core' });
 }
 
 export function createRng(seedInput) {
-  let state = typeof seedInput === 'number' ? (seedInput >>> 0) : hashString(seedInput);
-  if (state === 0) state = 0x9e3779b9;
+  const initial = typeof seedInput === 'number' ? (seedInput >>> 0) : hashString(seedInput);
+  const tk = createRngToolkit(initial, 0x9e3779b9);
   return {
-    next() {
-      state = (state + 0x6d2b79f5) >>> 0;
-      let t = state;
-      t = Math.imul(t ^ (t >>> 15), t | 1);
-      t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    },
+    next: tk.next,
     int(min, max) {
       if (max <= min) return min;
-      return min + Math.floor(this.next() * (max - min + 1));
+      return tk.int(min, max);
     },
     pick(list) {
       if (!list || list.length === 0) return null;
-      return list[Math.floor(this.next() * list.length)];
+      return tk.pick(list);
     },
-    shuffle(list) {
-      const arr = [...list];
-      for (let i = arr.length - 1; i > 0; i -= 1) {
-        const j = Math.floor(this.next() * (i + 1));
-        [arr[i], arr[j]] = [arr[j], arr[i]];
-      }
-      return arr;
-    },
+    shuffle: tk.shuffle,
   };
 }
 
 export function getDailyKey(date = new Date()) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return formatLocalDateKey(date);
 }
 
 export function getDailySeed(date = new Date()) {

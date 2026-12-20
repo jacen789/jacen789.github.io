@@ -1,4 +1,5 @@
 import { gameStorage } from '../../../shared/game-storage.js';
+import { celebrate } from '../../../shared/celebrate.js';
 import { ArenaStage } from './arena-stage.js';
 /**
  * 骰刃地牢 · DICEFORGE — UI 控制器、Canvas 2D 动态祭坛舞台、触控/拖拽与快捷键系统
@@ -413,6 +414,7 @@ class DiceForgeApp {
     } else if (this.run.phase === 'victory') {
       this.audio.victory();
       this.stage.spawnConfetti();
+      celebrate('win');
     } else if (this.run.phase === 'gameover') {
       this.audio.defeat();
     }
@@ -603,6 +605,7 @@ class DiceForgeApp {
     if (this.run.phase === 'victory') {
       this.audio.victory();
       this.stage.spawnConfetti();
+      celebrate('win');
     } else if (this.run.phase === 'reward') {
       this.audio.relic();
     }
@@ -625,6 +628,7 @@ class DiceForgeApp {
     if (this.run.phase === 'victory') {
       this.audio.victory();
       this.stage.spawnConfetti();
+      celebrate('win');
     } else if (this.run.phase === 'reward') {
       this.audio.relic();
     }
@@ -647,6 +651,7 @@ class DiceForgeApp {
     } else if (this.run.phase === 'victory') {
       this.audio.victory();
       this.stage.spawnConfetti();
+      celebrate('win');
     } else if (this.run.phase === 'reward') {
       this.audio.relic();
     } else if (this.run.phase === 'gameover') {

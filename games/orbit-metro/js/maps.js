@@ -3,6 +3,8 @@
  * 纯 ES Module，无任何 DOM 依赖，可供引擎、渲染器与 Node 测试共同导入。
  */
 
+import { hashSeed as sharedHashSeed, createRngToolkit, formatLocalDateKey } from '../../../shared/rng.js';
+
 export const WORLD_WIDTH = 1200;
 export const WORLD_HEIGHT = 750;
 export const WORLD_CENTER = Object.freeze({ x: WORLD_WIDTH / 2, y: WORLD_HEIGHT / 2 });
@@ -257,63 +259,24 @@ export function getMapById(mapId) {
  * FNV-1a 32-bit 字符串/数字种子哈希
  */
 export function hashSeed(input) {
-  const str = String(input ?? 'orbit-metro');
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < str.length; i += 1) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  return h || 1;
+  return sharedHashSeed(input, { defaultInput: 'orbit-metro', zeroFallback: 1 });
 }
 
 /**
  * 确定性 Mulberry32 伪随机数生成器
  */
 export function createRng(seedInput) {
-  let state = typeof seedInput === 'number' && Number.isFinite(seedInput)
+  const initial = typeof seedInput === 'number' && Number.isFinite(seedInput)
     ? (seedInput >>> 0) || 1
     : hashSeed(seedInput);
-
-  const next = () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-
-  return {
-    next,
-    range(min, max) {
-      return min + next() * (max - min);
-    },
-    int(min, max) {
-      return Math.floor(min + next() * (max - min + 1));
-    },
-    pick(list) {
-      if (!list || list.length === 0) return undefined;
-      return list[Math.floor(next() * list.length)];
-    },
-    shuffle(list) {
-      const copy = [...list];
-      for (let i = copy.length - 1; i > 0; i -= 1) {
-        const j = Math.floor(next() * (i + 1));
-        [copy[i], copy[j]] = [copy[j], copy[i]];
-      }
-      return copy;
-    },
-  };
+  return createRngToolkit(initial, 1);
 }
 
 /**
  * 返回每日挑战确定性键值：orbit-metro-daily-YYYY-MM-DD
  */
 export function getDailyKey(date = new Date()) {
-  const d = date instanceof Date ? date : new Date(date);
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `orbit-metro-daily-${year}-${month}-${day}`;
+  return `orbit-metro-daily-${formatLocalDateKey(date)}`;
 }
 
 /**

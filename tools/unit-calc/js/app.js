@@ -1,6 +1,7 @@
 // UNIT CALC · Main Interactive Application Controller
-// Zero dependencies, zero innerHTML assignments, 100% offline local processing, Node-safe exports.
+// Zero innerHTML assignments, 100% offline local processing, Node-safe exports.
 
+import { runViewTransition } from '../../../shared/view-transition.js';
 import {
   formatSmartNumber,
   formatCurrencyCNY,
@@ -283,31 +284,37 @@ function initUnitCalcApp() {
 
   function activateTab(tabId, { focusTab = false, save = true } = {}) {
     if (!TAB_IDS.includes(tabId)) return;
+    const changed = state.activeTab !== tabId;
     state.activeTab = tabId;
 
-    for (const tab of tabs) {
-      const selected = tab.dataset.tab === tabId;
-      tab.setAttribute('aria-selected', selected ? 'true' : 'false');
-      tab.tabIndex = selected ? 0 : -1;
-      tab.toggleAttribute('focusgroupstart', selected);
-      if (selected) {
-        if (focusTab) tab.focus();
-        try {
-          tab.scrollIntoView({ block: 'nearest', inline: 'nearest', container: 'nearest' });
-        } catch {
-          tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const applyDom = () => {
+      for (const tab of tabs) {
+        const selected = tab.dataset.tab === tabId;
+        tab.setAttribute('aria-selected', selected ? 'true' : 'false');
+        tab.tabIndex = selected ? 0 : -1;
+        tab.toggleAttribute('focusgroupstart', selected);
+        if (selected) {
+          if (focusTab) tab.focus();
+          try {
+            tab.scrollIntoView({ block: 'nearest', inline: 'nearest', container: 'nearest' });
+          } catch {
+            tab.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+          }
         }
       }
-    }
 
-    for (const panel of panels) {
-      const active = panel.dataset.panel === tabId;
-      if (active) {
-        panel.removeAttribute('hidden');
-      } else {
-        panel.setAttribute('hidden', 'until-found');
+      for (const panel of panels) {
+        const active = panel.dataset.panel === tabId;
+        if (active) {
+          panel.removeAttribute('hidden');
+        } else {
+          panel.setAttribute('hidden', 'until-found');
+        }
       }
-    }
+    };
+
+    if (save && changed) runViewTransition(applyDom);
+    else applyDom();
 
     if (save) persist();
   }

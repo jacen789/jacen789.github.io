@@ -1059,11 +1059,13 @@ export class StarMatchRenderer {
   }
 
   _drawBeams(ctx) {
+    if (!this.beams.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
     for (const b of this.beams) {
       const t = b.age / b.life;
       const alpha = Math.max(0, 1 - t);
       const thick = b.width * (1 - t * 0.45);
-      ctx.save();
       ctx.globalAlpha = alpha;
 
       if (b.dir === 'h') {
@@ -1087,17 +1089,19 @@ export class StarMatchRenderer {
         ctx.fillStyle = grad;
         ctx.fillRect(x - thick, this.pad - 4, thick * 2, this.height - this.pad * 2 + 8);
       }
-      ctx.restore();
     }
+    ctx.restore();
   }
 
   _drawArcs(ctx) {
+    if (!this.arcs.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     for (const arc of this.arcs) {
       const alpha = Math.max(0, 1 - arc.age / arc.life);
-      ctx.save();
       ctx.globalAlpha = alpha;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
 
       for (let i = 0; i < arc.targets.length; i += 1) {
         const dst = arc.targets[i];
@@ -1125,26 +1129,31 @@ export class StarMatchRenderer {
         drawBolt('#e2a84b', 4.5);
         drawBolt(arc.color || '#ffffff', 1.8);
       }
-      ctx.restore();
     }
+    ctx.restore();
   }
 
   _drawRings(ctx) {
+    if (!this.rings.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
     for (const ring of this.rings) {
       const t = easeOutCubic(ring.age / ring.life);
       const alpha = Math.max(0, 1 - t);
-      ctx.save();
       ctx.globalAlpha = alpha;
       ctx.strokeStyle = ring.color;
       ctx.lineWidth = Math.max(1.5, ring.lineWidth * (1 - t * 0.5));
       ctx.beginPath();
       ctx.arc(ring.x, ring.y, Math.max(4, ring.maxR * t), 0, Math.PI * 2);
       ctx.stroke();
-      ctx.restore();
     }
+    ctx.restore();
   }
 
   _drawParticles(ctx) {
+    if (!this.particles.length) return;
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
     for (const p of this.particles) {
       const alpha = Math.max(0, 1 - p.age / p.life);
       ctx.save();
@@ -1161,6 +1170,7 @@ export class StarMatchRenderer {
       ctx.fill();
       ctx.restore();
     }
+    ctx.restore();
   }
 
   _drawBadges(ctx) {

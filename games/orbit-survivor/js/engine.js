@@ -1,3 +1,4 @@
+import { createMulberry32 } from '../../../shared/rng.js';
 import { SHIPS, WEAPONS, PASSIVES, SHIP_MAP, WEAPON_MAP, PASSIVE_MAP, OVERDRIVE_CHOICES, BOSS_PROFILES } from './loadout.js';
 export { SHIPS, WEAPONS, PASSIVES, SHIP_MAP, WEAPON_MAP, PASSIVE_MAP } from './loadout.js';
 /**
@@ -18,14 +19,7 @@ const MAX_DAMAGE_NUMBERS = 75;
 const MAX_DT = 0.05;
 
 function createRng(seed) {
-  let a = (seed >>> 0) || 0x9e3779b9;
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+  return createMulberry32((seed >>> 0) || 0x9e3779b9, 0x9e3779b9);
 }
 
 function calcXpNext(level) {

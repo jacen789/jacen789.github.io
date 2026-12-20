@@ -1,4 +1,5 @@
-import { setupLightDismissFallback } from '../../shared/dialog.js';
+import { bindSmoothDialogExit, setupLightDismissFallback } from '../../shared/dialog.js';
+import { runViewTransition } from '../../shared/view-transition.js';
 import { bindBackup } from './portal-backup.js?v=31';
 import { bindWakePreference } from '../../shared/screen-awake.js';
 import { syncHeroRecordBadge, syncProgress } from './portal-records.js?v=32';
@@ -6,7 +7,7 @@ import { bindAppUpdates } from './portal-updates.js?v=28';
 import { initArenaPreview } from './portal-arena-preview.js?v=28';
 import { HAND_TYPES } from '../../shared/hand-types.js';
 import { WORLD_H, WORLD_W } from '../../shared/arena-map.js';
-import { bindCategories } from './portal-filters.js?v=3';
+import { bindCategories } from './portal-filters.js?v=4';
 
 const storageKey = 'jacen789.library';
 
@@ -42,6 +43,7 @@ function boot() {
   bindAppUpdates();
   for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {
     setupLightDismissFallback(dialog);
+    bindSmoothDialogExit(dialog);
   }
 
   const library = loadLibrary();
@@ -55,17 +57,21 @@ function boot() {
     } catch { /* Keep selection in memory in private mode. */ }
   }
 
-  function setLayout(list) {
-    library.list = list;
-    document.body.classList.toggle('list-view', list);
-    views.forEach((button, i) => button.setAttribute('aria-pressed', String(list === (i === 1))));
+  function setLayout(list, animated = false) {
+    const apply = () => {
+      library.list = list;
+      document.body.classList.toggle('list-view', list);
+      views.forEach((button, i) => button.setAttribute('aria-pressed', String(list === (i === 1))));
+    };
+    if (animated) runViewTransition(apply);
+    else apply();
   }
 
   for (const button of document.querySelectorAll('[data-detail]')) {
     button.addEventListener('click', () => showDetails(button.dataset.detail));
   }
   views.forEach((button, i) => {
-    button.addEventListener('click', () => { setLayout(i === 1); save(); });
+    button.addEventListener('click', () => { setLayout(i === 1, true); save(); });
   });
   for (const card of cards) {
     const { id } = card.dataset;
@@ -73,7 +79,7 @@ function boot() {
     button?.addEventListener('click', () => {
       if (!library.favorites.delete(id)) library.favorites.add(id);
       save();
-      if (location.hash === '#saved') filter();
+      if (location.hash === '#saved') filter(true);
       else button.setAttribute('aria-pressed', String(library.favorites.has(id)));
     });
   }

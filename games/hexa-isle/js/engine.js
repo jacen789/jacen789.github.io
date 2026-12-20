@@ -4,6 +4,8 @@
  * 采用 Pointy-Top 轴向坐标系 (q, r) 与顺时针 6 边编码。
  */
 
+import { hashSeed as sharedHashSeed, createRngToolkit, formatLocalDateKey } from '../../../shared/rng.js';
+
 export const BIOMES = Object.freeze(['forest', 'wheat', 'water', 'town', 'rail']);
 
 export const BIOME_META = Object.freeze({
@@ -142,54 +144,27 @@ export function getRotatedEdges(edges, rotation = 0) {
 }
 
 export function hashSeed(input) {
-  const str = String(input ?? 'hexa-isle');
-  let h = 2166136261 >>> 0;
-  for (let i = 0; i < str.length; i += 1) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  return h || 0x9e3779b9;
+  return sharedHashSeed(input, { defaultInput: 'hexa-isle', zeroFallback: 0x9e3779b9 });
 }
 
 /**
  * 可序列化状态的 Mulberry32 确定性随机数生成器（支持 Undo 无损回滚）
  */
 export function createSeededRng(seedInput) {
-  let state = typeof seedInput === 'number' ? (seedInput >>> 0) : hashSeed(seedInput);
-  if (state === 0) state = 0x6d2b79f5;
-
-  function next() {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t ^= t + Math.imul(t ^ (t >>> 7), 61 | t);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  }
-
-  function int(max) {
-    if (max <= 1) return 0;
-    return Math.floor(next() * max);
-  }
-
-  function pick(arr) {
-    return arr[int(arr.length)];
-  }
-
-  function getState() {
-    return state;
-  }
-
-  function setState(nextState) {
-    state = (nextState >>> 0) || 0x6d2b79f5;
-  }
-
-  return { next, int, pick, getState, setState };
+  const initial = typeof seedInput === 'number' ? (seedInput >>> 0) : hashSeed(seedInput);
+  const tk = createRngToolkit(initial, 0x6d2b79f5);
+  const int = (max) => (max <= 1 ? 0 : Math.floor(tk.next() * max));
+  return {
+    next: tk.next,
+    int,
+    pick: (arr) => arr[int(arr.length)],
+    getState: tk.getState,
+    setState: tk.setState,
+  };
 }
 
 export function getDailyKey(date = new Date()) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `hexa-isle-daily-${y}-${m}-${d}`;
+  return `hexa-isle-daily-${formatLocalDateKey(date)}`;
 }
 
 export function formatQuestTitle(biome, target) {

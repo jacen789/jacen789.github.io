@@ -1488,69 +1488,68 @@ export class TacticalBreachRenderer {
   }
 
   _drawCombatVfx(ctx) {
-    // Beams
-    for (const b of this.beams) {
-      const a = clamp(b.ttl / b.maxTtl, 0, 1);
+    if (this.beams.length || this.arcs.length || this.shockwaves.length || this.particles.length) {
       ctx.save();
-      ctx.strokeStyle = b.color;
-      ctx.lineWidth = 9 * a;
-      ctx.globalAlpha = a * 0.45;
+      ctx.globalCompositeOperation = 'lighter';
       ctx.lineCap = 'round';
-      ctx.beginPath();
-      ctx.moveTo(b.x1, b.y1);
-      ctx.lineTo(b.x2, b.y2);
-      ctx.stroke();
 
-      ctx.strokeStyle = '#f8fafc';
-      ctx.lineWidth = 3 * a;
-      ctx.globalAlpha = a;
-      ctx.stroke();
-      ctx.restore();
-    }
+      // Beams
+      for (const b of this.beams) {
+        const a = clamp(b.ttl / b.maxTtl, 0, 1);
+        ctx.strokeStyle = b.color;
+        ctx.lineWidth = 9 * a;
+        ctx.globalAlpha = a * 0.45;
+        ctx.beginPath();
+        ctx.moveTo(b.x1, b.y1);
+        ctx.lineTo(b.x2, b.y2);
+        ctx.stroke();
 
-    // Parabolic artillery shells
-    for (const arc of this.arcs) {
-      const t = 1 - clamp(arc.ttl / arc.maxTtl, 0, 1);
-      const midX = (arc.x1 + arc.x2) * 0.5;
-      const midY = Math.min(arc.y1, arc.y2) - this.tileSize * 0.9;
-      const px = (1 - t) * (1 - t) * arc.x1 + 2 * (1 - t) * t * midX + t * t * arc.x2;
-      const py = (1 - t) * (1 - t) * arc.y1 + 2 * (1 - t) * t * midY + t * t * arc.y2;
-      ctx.save();
-      ctx.strokeStyle = arc.color;
-      ctx.globalAlpha = 0.55 * (1 - t);
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(arc.x1, arc.y1);
-      ctx.quadraticCurveTo(midX, midY, arc.x2, arc.y2);
-      ctx.stroke();
-      ctx.globalAlpha = 1;
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.arc(px, py, 5.5, 0, TWO_PI);
-      ctx.fill();
-      ctx.restore();
-    }
+        ctx.strokeStyle = '#f8fafc';
+        ctx.lineWidth = 3 * a;
+        ctx.globalAlpha = a;
+        ctx.stroke();
+      }
 
-    // Shockwaves
-    for (const sw of this.shockwaves) {
-      const p = 1 - clamp(sw.ttl / sw.maxTtl, 0, 1);
-      ctx.save();
-      ctx.strokeStyle = sw.color;
-      ctx.globalAlpha = (1 - p) * 0.85;
-      ctx.lineWidth = 3.5 * (1 - p) + 1;
-      ctx.beginPath();
-      ctx.arc(sw.x, sw.y, lerp(8, sw.maxR, p), 0, TWO_PI);
-      ctx.stroke();
-      ctx.restore();
-    }
+      // Parabolic artillery shells
+      for (const arc of this.arcs) {
+        const t = 1 - clamp(arc.ttl / arc.maxTtl, 0, 1);
+        const midX = (arc.x1 + arc.x2) * 0.5;
+        const midY = Math.min(arc.y1, arc.y2) - this.tileSize * 0.9;
+        const px = (1 - t) * (1 - t) * arc.x1 + 2 * (1 - t) * t * midX + t * t * arc.x2;
+        const py = (1 - t) * (1 - t) * arc.y1 + 2 * (1 - t) * t * midY + t * t * arc.y2;
+        ctx.strokeStyle = arc.color;
+        ctx.globalAlpha = 0.55 * (1 - t);
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(arc.x1, arc.y1);
+        ctx.quadraticCurveTo(midX, midY, arc.x2, arc.y2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = '#fef08a';
+        ctx.beginPath();
+        ctx.arc(px, py, 5.5, 0, TWO_PI);
+        ctx.fill();
+      }
 
-    // Particles
-    for (const p of this.particles) {
-      const a = clamp(p.ttl / p.maxTtl, 0, 1);
-      ctx.save();
-      ctx.fillStyle = p.color;
-      ctx.globalAlpha = a;
-      ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size);
+      // Shockwaves
+      for (const sw of this.shockwaves) {
+        const p = 1 - clamp(sw.ttl / sw.maxTtl, 0, 1);
+        ctx.strokeStyle = sw.color;
+        ctx.globalAlpha = (1 - p) * 0.85;
+        ctx.lineWidth = 3.5 * (1 - p) + 1;
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, lerp(8, sw.maxR, p), 0, TWO_PI);
+        ctx.stroke();
+      }
+
+      // Particles
+      for (const p of this.particles) {
+        const a = clamp(p.ttl / p.maxTtl, 0, 1);
+        ctx.fillStyle = p.color;
+        ctx.globalAlpha = a;
+        ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size);
+      }
+
       ctx.restore();
     }
 

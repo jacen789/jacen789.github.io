@@ -1,4 +1,5 @@
 import { gameStorage } from '../../../shared/game-storage.js';
+import { celebrate } from '../../../shared/celebrate.js';
 /**
  * 《晶穹三消 · STAR MATCH》浏览器控制器（支持 Node 安全导入测试，纯 DOM API 构建）
  */
@@ -622,6 +623,7 @@ export class StarMatchApp {
 
         if (res.stageCleared) {
           this.audio.playStageClear();
+          celebrate('milestone');
           this._openBuffDialog();
         } else if (res.gameOver) {
           this._finalizeGameOver();

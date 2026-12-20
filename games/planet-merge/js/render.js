@@ -915,32 +915,31 @@ export class PlanetRenderer {
       }
     }
 
-    // 6. Expanding fusion shockwave rings
-    for (const ring of this.rings) {
-      const prog = 1 - ring.life / ring.maxLife;
-      const curR = ring.r + (ring.maxR - ring.r) * (1 - (1 - prog) * (1 - prog));
+    // 6. Expanding fusion shockwave rings + 7. Sparkling merge particles (additive bloom)
+    if (this.rings.length > 0 || this.particles.length > 0) {
       ctx.save();
-      ctx.globalAlpha = Math.max(0, (1 - prog) * 0.85);
-      ctx.strokeStyle = ring.color;
-      ctx.lineWidth = Math.max(0.8, ring.lineWidth * (1 - prog * 0.6));
-      ctx.beginPath();
-      ctx.arc(ring.x, ring.y, curR, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
-    }
-
-    // 7. Sparkling merge particles
-    for (const pt of this.particles) {
-      const alpha = Math.max(0, pt.life / pt.maxLife);
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.fillStyle = pt.color;
-      if (pt.diamond) {
-        _drawStarFour(ctx, pt.x, pt.y, pt.r * 1.45, pt.r * 0.45);
-      } else {
+      ctx.globalCompositeOperation = 'lighter';
+      for (const ring of this.rings) {
+        const prog = 1 - ring.life / ring.maxLife;
+        const curR = ring.r + (ring.maxR - ring.r) * (1 - (1 - prog) * (1 - prog));
+        ctx.globalAlpha = Math.max(0, (1 - prog) * 0.85);
+        ctx.strokeStyle = ring.color;
+        ctx.lineWidth = Math.max(0.8, ring.lineWidth * (1 - prog * 0.6));
         ctx.beginPath();
-        ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
-        ctx.fill();
+        ctx.arc(ring.x, ring.y, curR, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      for (const pt of this.particles) {
+        const alpha = Math.max(0, pt.life / pt.maxLife);
+        ctx.globalAlpha = alpha;
+        ctx.fillStyle = pt.color;
+        if (pt.diamond) {
+          _drawStarFour(ctx, pt.x, pt.y, pt.r * 1.45, pt.r * 0.45);
+        } else {
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, pt.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
       }
       ctx.restore();
     }

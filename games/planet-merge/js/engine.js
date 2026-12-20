@@ -2,6 +2,8 @@
  * 《合星物语 · PLANET MERGE》纯静态零 DOM 2D 刚体物理与合星引擎
  */
 
+import { hashSeed as sharedHashSeed, createMulberry32, formatLocalDateKey } from '../../../shared/rng.js';
+
 export const W = 420;
 export const H = 560;
 export const WALL_LEFT = 10;
@@ -45,30 +47,15 @@ const SPAWN_WEIGHTS = Object.freeze([28, 27, 22, 14, 9]);
 const OPENING_WEIGHTS = Object.freeze([42, 36, 22, 0, 0]);
 
 export function getDailyKey(date = new Date()) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
+  return formatLocalDateKey(date);
 }
 
 export function hashSeed(str) {
-  let h = 2166136261 >>> 0;
-  const text = String(str);
-  for (let i = 0; i < text.length; i++) {
-    h ^= text.charCodeAt(i);
-    h = Math.imul(h, 16777619) >>> 0;
-  }
-  return h || 1;
+  return sharedHashSeed(str, { zeroFallback: 1 });
 }
 
 export function createRng(seed) {
-  let s = (Number(seed) >>> 0) || 1;
-  return () => {
-    s = (s + 0x6d2b79f5) >>> 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+  return createMulberry32((Number(seed) >>> 0) || 1, 1);
 }
 
 function clamp(v, lo, hi) {

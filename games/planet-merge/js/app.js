@@ -2,6 +2,7 @@
  * 《合星物语 · PLANET MERGE》交互控制、存档同步与离线上报
  */
 
+import { celebrate } from '../../../shared/celebrate.js';
 import {
   DANGER_GRACE_SEC,
   MAX_SHAKE_CHARGES,
@@ -699,6 +700,7 @@ function boot() {
             }
             if (ev.milestone) {
               audio.playMilestone(ev.isUltimate);
+              celebrate(ev.isUltimate ? 'win' : 'gold');
             }
             const bonuses = [];
             if (ev.earnedShake) bonuses.push('晃动 +1');

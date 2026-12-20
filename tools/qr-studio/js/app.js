@@ -3,6 +3,7 @@
  * Pure helpers are exported at module scope and DOM bootstrapping is strictly guarded
  * with `typeof document !== 'undefined'` so this module imports cleanly in Node.js.
  */
+import { runViewTransition } from '../../../shared/view-transition.js';
 
 import {
   encodeQR,
@@ -714,13 +715,15 @@ function initQrStudioApp() {
 
   function switchMode(mode) {
     const isGenerate = mode === 'generate';
-    tabGenerate.setAttribute('aria-selected', String(isGenerate));
-    tabGenerate.tabIndex = isGenerate ? 0 : -1;
-    tabDecode.setAttribute('aria-selected', String(!isGenerate));
-    tabDecode.tabIndex = isGenerate ? -1 : 0;
+    runViewTransition(() => {
+      tabGenerate.setAttribute('aria-selected', String(isGenerate));
+      tabGenerate.tabIndex = isGenerate ? 0 : -1;
+      tabDecode.setAttribute('aria-selected', String(!isGenerate));
+      tabDecode.tabIndex = isGenerate ? -1 : 0;
 
-    panelGenerate.hidden = !isGenerate;
-    panelDecode.hidden = isGenerate;
+      panelGenerate.hidden = !isGenerate;
+      panelDecode.hidden = isGenerate;
+    });
 
     if (isGenerate) {
       stopCamera();
