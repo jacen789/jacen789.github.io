@@ -1,10 +1,11 @@
 const CACHE_PREFIX = 'five-stones-';
-const CACHE_NAME = `${CACHE_PREFIX}v5`;
+const CACHE_NAME = `${CACHE_PREFIX}v6`;
 const APP_SHELL = [
   './',
   './index.html',
   './icon.svg',
   './cover.svg',
+  './mountains.svg',
   './manifest.webmanifest',
   './style.css',
   './js/app.js',

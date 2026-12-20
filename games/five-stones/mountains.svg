@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 700" preserveAspectRatio="xMidYMid slice">
+  <defs>
+    <linearGradient id="mist" x2="0" y2="1">
+      <stop stop-color="#133435"/>
+      <stop offset=".52" stop-color="#62877a"/>
+      <stop offset="1" stop-color="#173637"/>
+    </linearGradient>
+  </defs>
+  <path fill="url(#mist)" d="M0 0h1200v700H0z"/>
+  <circle cx="969" cy="118" r="62" fill="#f8d997"/>
+  <path fill="#284e4e" opacity=".62" d="M0 295 90 187 130 196 245 120 380 290 442 252 616 388 734 274 778 279 902 192 961 225 1102 136 1200 223V700H0Z"/>
+  <path fill="#1b4140" d="M0 223 41 235 152 175 261 348 370 371 404 359 659 526 778 430 812 433 943 309 967 311 1027 258 1052 259 1200 141V700H0Z"/>
+  <path fill="#0b2929" d="M0 317Q154 364 260 530T700 611Q936 618 1200 344V700H0Z"/>
+  <path fill="none" stroke="#14302c" stroke-width="3" d="M811 125q15 -3 21 5 6 -13 20 -14m-6 -19q12 -2 18 5 8 -12 15 -11"/>
+</svg>

@@ -65,8 +65,9 @@ function render() {
   });
   byId('score').textContent = training() ? '残局 ' + map.cleared + '/12  ·  黑方 ' + start.turns + ' 手内胜'
     : '第 ' + count + ' 手  ·  人机胜场 ' + map.best;
+  status.dataset.stone = viewing || result ? '' : String(side());
   status.textContent = viewing ? '复盘  ' + count + '/' + moves.length + (analysis ? ' · ' + reasons[analysis.type] : ' · 初始局面') :
-    result || (timer ? '电脑思考中…' : analysis ? reasons[analysis.type] : side() === 1 ? '● 黑方落子' : '○ 白方落子');
+    result || (timer ? '电脑思考中…' : analysis ? reasons[analysis.type] : side() === 1 ? '黑方落子' : '白方落子');
   byId('review').textContent = viewing ? '返回' : '复盘';
   byId('review').disabled = !moves.length || !!timer;
   byId('undo').textContent = viewing ? '上手' : '悔棋';
