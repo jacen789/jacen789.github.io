@@ -99,6 +99,50 @@ byId('method').onchange = () => {
 byId('entry').addEventListener('input', preview);
 byId('entry').addEventListener('change', preview);
 
+function openPayment(transfer) {
+  const dialog = byId('payment');
+  const input = byId('payment-value');
+  const balance = byId('payment-balance');
+  const save = byId('payment-save');
+  byId('payment-route').textContent = transferText(transfer);
+  function previewPayment() {
+    try {
+      const amount = cents(input.value);
+      if (amount > transfer.amount) throw new Error('金额超过本笔待还款。');
+      balance.textContent = amount === transfer.amount ? '本笔将结清' : '本笔还剩 ' + money(transfer.amount - amount);
+      save.disabled = false;
+      input.setAttribute('aria-invalid', 'false');
+      return amount;
+    } catch (error) {
+      balance.textContent = error.message;
+      save.disabled = true;
+      input.setAttribute('aria-invalid', 'true');
+      return null;
+    }
+  }
+  function fillTotal() {
+    input.value = (transfer.amount / 100).toFixed(2);
+    previewPayment();
+  }
+  input.oninput = previewPayment;
+  byId('payment-all').onclick = fillTotal;
+  byId('payment-cancel').onclick = () => dialog.close();
+  byId('payment-form').onsubmit = event => {
+    event.preventDefault();
+    const amount = previewPayment();
+    if (!amount) return;
+    try {
+      commit({ ...transfer, amount });
+      dialog.close();
+    } catch (error) {
+      balance.textContent = error.message;
+    }
+  };
+  fillTotal();
+  dialog.showModal();
+  input.select();
+}
+
 function render() {
   editing = null;
   resetEditor();
@@ -125,15 +169,7 @@ function render() {
   }));
   byId('plan').replaceChildren(...transfers.map(t => {
     const row = element('div', '', 'row');
-    row.append(element('p', transferText(t)), action('登记还款', () => {
-      const input = prompt('确认实际已转金额（元），可部分还款。此操作只记账。', (t.amount / 100).toFixed(2));
-      if (input === null) return;
-      try {
-        const amount = cents(input);
-        if (amount > t.amount) throw new Error('金额超过本笔待还款。');
-        commit({ ...t, amount });
-      } catch (error) { alert(error.message); }
-    }));
+    row.append(element('p', transferText(t)), action('登记还款', () => openPayment(t)));
     return row;
   }));
   if (!transfers.length) byId('plan').textContent = total ? '已经结清' : book.members.length < 2 ? '添加同行人，或载入示例。' : '记入支出后生成转账方案。';

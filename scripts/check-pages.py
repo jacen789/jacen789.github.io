@@ -103,8 +103,16 @@ def check_tool(page, name):
         page.locator('#file').set_input_files({
             'name': 'book.json', 'mimeType': 'application/json', 'buffer': data})
         page.wait_for_function("document.querySelector('#total').textContent === '¥131.05'")
-        page.once('dialog', lambda dialog: dialog.accept('10'))
         page.locator('#plan button').first.tap()
+        payment = page.locator('#payment-value')
+        due = float(payment.input_value())
+        payment.fill('999')
+        assert page.locator('#payment-save').is_disabled()
+        page.locator('#payment-all').tap()
+        assert '结清' in page.locator('#payment-balance').inner_text()
+        payment.fill('10')
+        assert f'¥{due - 10:.2f}' in page.locator('#payment-balance').inner_text()
+        page.locator('#payment-save').tap()
         assert '还款' in page.locator('#log').inner_text()
         assert page.locator('#total').inner_text() == '¥131.05'
     elif name == 'focus-clock':

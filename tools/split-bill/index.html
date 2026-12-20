@@ -67,6 +67,20 @@
     </div>
     <p id="notice" role="alert"></p>
   </main>
+  <dialog id="payment" aria-labelledby="payment-title">
+    <h2 id="payment-title">登记还款</h2>
+    <p id="payment-route"></p>
+    <form id="payment-form" class="column">
+      <label>实际已转金额（元）<input id="payment-value" inputmode="decimal" autocomplete="off" aria-describedby="payment-balance"></label>
+      <strong id="payment-balance" role="status"></strong>
+      <small>仅记录已完成的转账，不会发起付款。</small>
+      <div class="row">
+        <button type="button" id="payment-cancel">取消</button>
+        <button type="button" id="payment-all">填入全额</button>
+        <button class="primary" id="payment-save">确认登记</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="guide">
     <h2>同行分账 · 多人分账</h2>
     <p>先添加同行人，再录入每笔垫付。可均分或按份数分摊，余分优先分给小数余数较大者，同余数按名单顺序。账单只保留在当前页面，离开前请导出账本以便恢复。</p>

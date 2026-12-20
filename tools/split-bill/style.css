@@ -35,3 +35,8 @@
   .workspace {grid-template-columns:1fr 1fr;gap:12px}
   .panel {padding:12px}
 }
+
+#payment-form {text-align:left}
+#payment-route {overflow-wrap:anywhere}
+#payment-balance {color:var(--accent)}
+#payment-form:has([aria-invalid=true]) #payment-balance {color:#ffb697}
