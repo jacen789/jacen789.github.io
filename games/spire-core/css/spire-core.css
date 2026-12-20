@@ -1925,3 +1925,303 @@ dialog.sc-dialog::backdrop {
   #sc-map-board .sc-map-node-label {font-size:16px}
   #sc-map-board .sc-map-node-icon {font-size:21px}
 }
+
+/* Runtime combat UI: single-screen battlefield + action bar + hand on landscape & portrait */
+.sc-card.is-playable {
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(125, 211, 252, 0.14);
+}
+
+.sc-card[data-type='attack'].is-playable {
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(251, 113, 133, 0.22);
+}
+
+.sc-card[data-type='power'].is-playable {
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.44), inset 0 1px 0 rgba(246, 199, 107, 0.24);
+}
+
+@media (pointer: coarse) {
+  .sc-combat-bar kbd,
+  .sc-card-kbd {
+    display: none;
+  }
+}
+
+@media (max-width: 640px) and (orientation: portrait) {
+  #sc-app .sc-combat-shell {
+    gap: 5px;
+  }
+  #sc-app .sc-arena {
+    grid-template-columns: 1fr;
+    padding: 6px 7px;
+    gap: 5px;
+  }
+  #sc-app .sc-actor-box--player {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    gap: 4px 8px;
+    padding: 5px 8px;
+  }
+  #sc-app .sc-actor-box--player .sc-actor-head {
+    grid-column: 1 / -1;
+  }
+  #sc-app .sc-actor-box--player .sc-actor-art {
+    height: 36px;
+    width: 36px;
+  }
+  #sc-app .sc-actor-box--player .sc-actor-art svg {
+    width: 34px;
+    height: 34px;
+  }
+  #sc-app .sc-actor-box--player .sc-status-row {
+    grid-column: 1 / -1;
+    min-height: 0;
+  }
+  #sc-app .sc-enemy-card {
+    padding: 5px 7px;
+    gap: 3px;
+  }
+  #sc-app .sc-enemies-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(136px, 1fr));
+    gap: 5px;
+  }
+  #sc-app .sc-enemy-card .sc-actor-art {
+    height: 28px;
+  }
+  #sc-app .sc-enemy-card .sc-actor-art svg {
+    width: 26px;
+    height: 26px;
+  }
+  #sc-app .sc-hp-track {
+    height: 9px;
+  }
+  #sc-app .sc-threat-badge {
+    padding: 2px 6px;
+    font-size: 0.68rem;
+  }
+  #sc-app .sc-combat-bar {
+    padding: 5px 7px;
+    gap: 5px;
+  }
+  #sc-app .sc-energy-orb {
+    min-width: 62px;
+    height: 32px;
+    font-size: 0.84rem;
+    white-space: nowrap;
+  }
+  #sc-app .sc-pile-btn,
+  #sc-app .sc-mulligan-btn,
+  #sc-app .sc-hint-btn,
+  #sc-app #sc-target-btn,
+  #sc-app .sc-endturn-btn {
+    min-height: 32px;
+    padding: 3px 8px;
+    font-size: 0.72rem;
+    white-space: nowrap;
+  }
+  #sc-app .sc-hand-wrap {
+    padding: 4px;
+  }
+  #sc-app .sc-hand {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    overflow-x: auto;
+    min-height: 0;
+    gap: 6px;
+    padding: 3px 2px 5px;
+    scroll-snap-type: x proximity;
+  }
+  #sc-app .sc-card {
+    flex: none;
+    width: 118px;
+    min-height: 120px;
+    padding: 6px 7px;
+    scroll-snap-align: start;
+  }
+  #sc-app .sc-card-art {
+    height: 22px;
+    margin: 2px 0;
+  }
+  #sc-app .sc-card-art svg {
+    width: 18px;
+    height: 18px;
+  }
+  #sc-app .sc-card-name {
+    font-size: 0.76rem;
+    margin-bottom: 2px;
+  }
+  #sc-app .sc-card-desc {
+    font-size: 0.66rem;
+    line-height: 1.28;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 540px) {
+  #sc-app:has(#sc-view-combat:not([hidden])) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 2.5fr;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    height: 100dvh;
+    padding: 3px 6px;
+    gap: 3px;
+    overflow: hidden;
+  }
+  #sc-app:has(#sc-view-combat:not([hidden])) .sc-topbar {
+    padding: 2px 5px;
+  }
+  #sc-app:has(#sc-view-combat:not([hidden])) .sc-relic-bar,
+  #sc-app:has(#sc-view-combat:not([hidden])) .sc-banner {
+    min-width: 0;
+    padding: 2px 7px;
+    min-height: 22px;
+    font-size: 11px;
+  }
+  #sc-app:has(#sc-view-combat:not([hidden])) .sc-main,
+  #sc-app:has(#sc-view-combat:not([hidden])) #sc-view-combat {
+    min-height: 0;
+    height: 100%;
+  }
+  #sc-app .sc-combat-shell {
+    display: grid;
+    grid-template-rows: auto auto minmax(0, 1fr);
+    gap: 3px;
+    height: 100%;
+    min-height: 0;
+  }
+  #sc-app .sc-arena {
+    display: grid;
+    grid-template-columns: minmax(182px, 0.82fr) minmax(0, 1.38fr);
+    padding: 4px 6px;
+    gap: 5px;
+    align-items: stretch;
+  }
+  #sc-app .sc-enemies-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 5px;
+  }
+  #sc-app .sc-actor-box,
+  #sc-app .sc-enemy-card {
+    padding: 4px 6px;
+    gap: 2px;
+  }
+  #sc-app .sc-actor-name {
+    font-size: 0.76rem;
+  }
+  #sc-app .sc-actor-art {
+    height: 22px;
+  }
+  #sc-app .sc-actor-art svg {
+    width: 22px;
+    height: 22px;
+  }
+  #sc-app .sc-intent-pill {
+    padding: 1px 6px;
+    font-size: 0.68rem;
+  }
+  #sc-app .sc-hp-wrap {
+    gap: 3px;
+  }
+  #sc-app .sc-hp-row {
+    font-size: 0.7rem;
+  }
+  #sc-app .sc-hp-track {
+    height: 7px;
+  }
+  #sc-app .sc-threat-badge {
+    padding: 1px 5px;
+    font-size: 0.65rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  #sc-app .sc-status-row {
+    min-height: 0;
+  }
+  #sc-app .sc-combat-bar {
+    padding: 3px 6px;
+    gap: 4px;
+    flex-wrap: nowrap;
+  }
+  #sc-app .sc-bar-group {
+    gap: 3px;
+    flex-wrap: nowrap;
+  }
+  #sc-app .sc-energy-orb {
+    min-width: auto;
+    height: 28px;
+    padding: 0 8px;
+    font-size: 0.78rem;
+    white-space: nowrap;
+  }
+  #sc-app .sc-pile-btn,
+  #sc-app .sc-mulligan-btn,
+  #sc-app .sc-hint-btn,
+  #sc-app #sc-target-btn,
+  #sc-app .sc-endturn-btn {
+    min-height: 28px;
+    padding: 2px 6px;
+    font-size: 0.69rem;
+    white-space: nowrap;
+  }
+  #sc-app .sc-hand-wrap {
+    padding: 3px 4px;
+    min-height: 0;
+    overflow: hidden;
+    display: flex;
+    align-items: stretch;
+  }
+  #sc-app .sc-hand {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    align-items: stretch;
+    overflow-x: auto;
+    min-height: 0;
+    width: 100%;
+    padding: 2px;
+    gap: 5px;
+  }
+  #sc-app .sc-card {
+    flex: 1 0 112px;
+    max-width: 146px;
+    min-height: 0;
+    height: 100%;
+    padding: 4px 6px;
+    border-radius: 9px;
+    transform: none;
+    justify-content: flex-start;
+    gap: 2px;
+  }
+  #sc-app .sc-card-cost {
+    width: 19px;
+    height: 19px;
+    font-size: 0.72rem;
+  }
+  #sc-app .sc-card-art {
+    display: none;
+  }
+  #sc-app .sc-card-name {
+    font-size: 0.74rem;
+    margin: 1px 0;
+  }
+  #sc-app .sc-card-desc {
+    font-size: 0.64rem;
+    line-height: 1.24;
+  }
+  #sc-app .sc-card-foot {
+    margin-top: auto;
+    font-size: 0.58rem;
+  }
+}
+
+@media (orientation: landscape) and (max-height: 400px) {
+  #sc-app .sc-actor-art {
+    display: none;
+  }
+  #sc-app .sc-card-foot {
+    display: none;
+  }
+}
+
+
