@@ -1585,3 +1585,5 @@ dialog.tz-dialog[open]:where(:not([data-closing]))::backdrop {
   .tz-power-btn { min-width: 0; padding: 4px 2px; }
   .tz-powers { gap: 4px; }
 }
+
+.tz-tile.is-free.is-saving {outline:3px solid #5cffbb;outline-offset:-3px;box-shadow:0 0 11px #16ffc0aa}

@@ -498,6 +498,7 @@ export class TileZenController {
     this.audio.setMuted(this.stats.muted);
 
     this.hintTileId = null;
+    this.pendingRisk = null;
     this.lastPickedTileId = null;
     this.resultRecorded = false;
     this.startTimestamp = null;
@@ -686,6 +687,7 @@ export class TileZenController {
   startNewGame({ mode = 'standard', stage = 'warmup' } = {}) {
     this._stopTimer();
     this.hintTileId = null;
+    this.pendingRisk = null;
     this.lastPickedTileId = null;
     this.resultRecorded = false;
     this.startTimestamp = null;
@@ -755,6 +757,13 @@ export class TileZenController {
 
     const sourceRect = sourceBtn?.getBoundingClientRect?.() || null;
     const tileBefore = this.game.getTile(tileId);
+    const atLimit = this.game.dock.length === DOCK_CAPACITY - 1;
+    if (atLimit && tileBefore && this.game.isTileFree(tileBefore) &&
+        !this._completesSet(tileBefore) && this.pendingRisk !== tileId) {
+      this.pendingRisk = tileId;
+      this._setBanner('rescue', '最后一格', '此牌不能三消。再点同一张确认，或改选带绿框的牌。');
+      return;
+    }
     const prevLayer = tileBefore?.layer ?? 0;
     const res = this.game.pickTile(tileId, Date.now());
 
@@ -771,6 +780,7 @@ export class TileZenController {
 
     this._startTimerIfNeeded();
     this.hintTileId = null;
+    this.pendingRisk = null;
     this.lastPickedTileId = tileId;
 
     const meta = SYMBOL_MAP[res.tile.symbol];
@@ -843,6 +853,7 @@ export class TileZenController {
     }
 
     this.hintTileId = null;
+    this.pendingRisk = null;
     this.lastPickedTileId = null;
     this.audio.playUndo();
     const meta = SYMBOL_MAP[res.tile.symbol];
@@ -867,6 +878,7 @@ export class TileZenController {
     }
 
     this.hintTileId = null;
+    this.pendingRisk = null;
     this.lastPickedTileId = null;
     this.audio.playPopOut();
     this._setBanner(
@@ -890,6 +902,7 @@ export class TileZenController {
     }
 
     this.hintTileId = null;
+    this.pendingRisk = null;
     this.audio.playShuffle();
     this._setBanner('hint', '星阵重排', `已重排盘面 ${res.shuffledCount} 张星牌徽记（余 ${res.shuffleLeft} 次）`);
     this._renderAll();
@@ -1099,6 +1112,10 @@ export class TileZenController {
     });
   }
 
+  _completesSet(tile) {
+    return this.game.getDockTiles().filter(t => t.symbol === tile.symbol).length === 2;
+  }
+
   _buildTileButton(tile, { isFree, isHint, extraClass = '', showTag = true } = {}) {
     const doc = globalThis.document;
     const meta = SYMBOL_MAP[tile.symbol] || SYMBOL_MAP.star;
@@ -1116,6 +1133,10 @@ export class TileZenController {
       `${meta.name} · ${tile.location === 'shelf' ? '暂存架' : `第${tile.layer + 1}层`} · ${isFree ? '可点选' : '已被上方压住'}`
     );
 
+    if (isFree && this.game.dock.length === DOCK_CAPACITY - 1 && this._completesSet(tile)) {
+      btn.classList.add('is-saving');
+      btn.setAttribute('aria-label', btn.getAttribute('aria-label') + '，可三消');
+    }
     btn.appendChild(createEmblemSvg(tile.symbol, doc));
 
     if (showTag) {
