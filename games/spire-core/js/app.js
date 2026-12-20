@@ -811,7 +811,7 @@ function boot() {
       if (!enemy.alive) {
         intentPill.appendChild(el('span', '', '✕ 已击毁'));
       } else {
-        const dmg = game.computeEnemyIntentDamage(enemy);
+        const dmg = threat.perEnemy.find(entry => entry.uid === enemy.uid);
         const intent = enemy.intent;
         const segments = [];
         if (dmg.total > 0) {
@@ -824,8 +824,12 @@ function boot() {
         if (intent.strength) segments.push(`▲ 力量+${intent.strength}`);
         if (intent.vulnerable) segments.push(`⚠ 易伤${intent.vulnerable}`);
         if (intent.weak) segments.push(`↓ 虚弱${intent.weak}`);
-        intentPill.appendChild(el('span', 'sc-mono', segments.join(' · ')));
-        intentPill.appendChild(el('span', 'sc-intent-name', intent.label));
+        if (dmg.defeatedBy) {
+          intentPill.appendChild(el('span', 'sc-mono', dmg.defeatedBy + '击毁 · 无法行动'));
+        } else {
+          intentPill.appendChild(el('span', 'sc-mono', segments.join(' · ')));
+          intentPill.appendChild(el('span', 'sc-intent-name', intent.label));
+        }
       }
       card.appendChild(intentPill);
 

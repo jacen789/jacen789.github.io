@@ -556,13 +556,17 @@ def check(browser, base, mobile):
     page.on('response', lambda r: errors.append((r.url, r.status))
             if r.url.startswith(base) and r.status >= 400 else None)
     page.goto(base)
-    if mobile:
+    work = os.getenv('CHECK_WORK')
+    if mobile and not work:
         check_categories(page, base)
     routes = page.locator('a.card-link').evaluate_all('links => links.map(a => a.href)')
     assert len(routes) == page.locator('.card:visible .save').count()
     assert routes and len(set(routes)) == len(routes) and all(url.startswith(base) for url in routes)
+    if work:
+        routes = [url for url in routes if url.endswith('/' + work + '/')]
+        assert len(routes) == 1, f'Unknown work: {work}'
     for idx, url in enumerate(routes):
-        if not idx:
+        if not idx and not work:
             page.locator('a.card-link').first.click()
             page.wait_for_url(url)
         else:
@@ -620,6 +624,8 @@ def check(browser, base, mobile):
             'tools/pdf-forge': '#btn-welcome-demo',
         }
         for route, button in launchers.items():
+            if work and not route.endswith('/' + work):
+                continue
             page.set_viewport_size(dict(width=844, height=390))
             page.goto(base + route + '/')
             for width, height in [(844, 390), (640, 360)]:
@@ -630,7 +636,8 @@ def check(browser, base, mobile):
                     document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
                 )''', box), (route, width, box)
         page.set_viewport_size(dict(width=390, height=780))
-        check_preferences(page, base)
+        if not work:
+            check_preferences(page, base)
         check_restricted_browser(browser, routes)
     context.close()
     assert not errors, errors

@@ -452,14 +452,14 @@ export class SpireCoreGame {
     return target;
   }
 
-  computeEnemyIntentDamage(enemy) {
+  computeEnemyIntentDamage(enemy, vulnerable = this.combat?.vulnerable) {
     if (!enemy || !enemy.alive || !enemy.intent || !enemy.intent.damage) {
       return { perHit: 0, hits: 0, total: 0 };
     }
     const hits = enemy.intent.hits || 1;
     let perHit = enemy.intent.damage + enemy.strength;
     if (enemy.weak > 0) perHit = Math.floor(perHit * 0.75);
-    if (this.combat && this.combat.vulnerable > 0) perHit = Math.floor(perHit * 1.5);
+    if (vulnerable > 0) perHit = Math.floor(perHit * 1.5);
     perHit = Math.max(0, perHit);
     return { perHit, hits, total: perHit * hits };
   }
@@ -478,8 +478,18 @@ export class SpireCoreGame {
       };
     }
     let rawIncoming = 0;
-    const perEnemy = this.combat.enemies.map((enemy) => {
-      const dmg = this.computeEnemyIntentDamage(enemy);
+    // Match endTurn order without advancing combat or changing the selected target.
+    const { enemies, charge, selectedTargetUid } = this.combat;
+    const target = enemies.find(e => e.alive && e.uid === selectedTargetUid) || enemies.find(e => e.alive);
+    let vulnerable = this.combat.vulnerable;
+    const perEnemy = enemies.map((enemy) => {
+      const zap = enemy === target ? Math.max(0, charge - enemy.block) : 0;
+      if (enemy.alive && zap + enemy.poison >= enemy.hp) {
+        return { uid: enemy.uid, total: 0, hits: 0, perHit: 0, defeatedBy: zap >= enemy.hp ? '电击' : '中毒' };
+      }
+      const projected = { ...enemy, strength: enemy.strength + (enemy.intent?.strength || 0) };
+      const dmg = this.computeEnemyIntentDamage(projected, vulnerable);
+      if (enemy.alive) vulnerable += enemy.intent.vulnerable || 0;
       rawIncoming += dmg.total;
       return { uid: enemy.uid, ...dmg };
     });

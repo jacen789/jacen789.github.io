@@ -642,3 +642,24 @@ test('static repo invariants: zero innerHTML, zero root-absolute paths, valid SW
   assert.equal(manifest.icons[0].src, './icons/icon.svg');
   assert.equal(manifest.shortcuts[0].url, './index.html?mode=daily');
 });
+
+test('threat follows zap, poison and earlier enemy debuffs without mutating the turn', () => {
+  const game = new SpireCoreGame();
+  game.startRun('vanguard', { seed: 'ORDER' });
+  game.startCombat('combat', ['scrap_drone', 'scrap_drone']);
+  const c = game.combat;
+  const [a, b] = c.enemies;
+  Object.assign(a, { block: 2, hp: 6, poison: 2, intent: { vulnerable: 1 } });
+  Object.assign(b, { strength: 0, intent: { damage: 8, hits: 2 } });
+  c.charge = 5;
+  c.selectedTargetUid = a.uid;
+  assert.equal(game.computeIncomingThreat().rawIncoming, 24);
+  c.charge++;
+  const before = JSON.stringify(c);
+  const threat = game.computeIncomingThreat();
+  assert.equal(threat.perEnemy[0].defeatedBy, '中毒');
+  assert.equal(threat.rawIncoming, 16);
+  assert.equal(JSON.stringify(c), before);
+  game.endTurn();
+  assert.equal(game.player.hp, threat.remainingHp);
+});
