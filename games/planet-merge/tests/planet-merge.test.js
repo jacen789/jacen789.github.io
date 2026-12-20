@@ -380,7 +380,7 @@ test('Module imports, storage key, SW precache, and Orbital Titanium hygiene che
 
   const swText = fs.readFileSync(path.join(GAME_ROOT, 'sw.js'), 'utf8');
   assert.ok(swText.includes("CACHE_PREFIX = 'planet-merge-'"));
-  assert.ok(swText.includes('CACHE_PREFIX}v8'), 'sw.js cache version should be bumped to v8');
+  assert.ok(swText.includes('CACHE_PREFIX}v9'), 'sw.js cache version should be bumped to v9');
   assert.ok(swText.includes("'./cover.webp'"));
   assert.equal(swText.includes('caches.match('), false, 'sw.js must use scoped cache.match(), never unscoped caches.match()');
 
@@ -391,4 +391,14 @@ test('Module imports, storage key, SW precache, and Orbital Titanium hygiene che
   assert.ok(htmlText.includes('id="pm-vaporize-btn"'));
   assert.equal(/maximum-scale|user-scalable\s*=\s*no/i.test(htmlText), false, 'viewport must not block user zoom');
   assert.ok(fs.existsSync(path.join(GAME_ROOT, 'cover.webp')), 'cover.webp must remain intact');
+});
+
+test('drop guide stops at the emitter when the top of a stack already touches it', () => {
+  const game = new PlanetMergeGame();
+  game.start({ mode: 'classic' });
+  const r = TIERS[game.currentTier].r;
+  game.planets = [{ x: game.aimX, y: game.dropY + r, r }];
+  assert.equal(game.predictDropY(), game.dropY);
+  game.planets[0].y = game.dropY - r * 3;
+  assert.equal(game.predictDropY(), FLOOR_Y - r);
 });

@@ -389,6 +389,9 @@ export class PlanetMergeGame {
       if (Math.abs(dx) < sumR) {
         const dy = Math.sqrt(sumR * sumR - dx * dx);
         const candidate = p.y - dy;
+        // If the dropper already overlaps a planet, the first contact is
+        // here, not on the floor behind it. Ignore planets entirely above it.
+        if (candidate < this.dropY && p.y + dy >= this.dropY) return this.dropY;
         if (candidate >= this.dropY && candidate < landingY) {
           landingY = candidate;
         }

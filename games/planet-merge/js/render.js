@@ -1092,12 +1092,12 @@ export class PlanetRenderer {
 
     // Predict exact landing Y and check if landing will immediately touch a same-tier planet
     const landY = game.predictDropY();
-    let willMerge = false;
+    let match = null;
     for (const p of game.planets) {
       if (p.tier !== game.currentTier) continue;
       const dist = Math.hypot(x - p.x, landY - p.y);
-      if (dist <= spec.r + p.r + 4) {
-        willMerge = true;
+      if (Math.abs(dist - spec.r - p.r) < .01) {
+        match = p;
         break;
       }
     }
@@ -1107,6 +1107,14 @@ export class PlanetRenderer {
     const beamEndY = Math.max(beamStartY, landY - spec.r);
 
     ctx.save();
+    const willMerge = !!match;
+    if (ready && match) {
+      ctx.strokeStyle = '#ffe896';
+      ctx.lineWidth = 2.5;
+      ctx.beginPath();
+      ctx.arc(match.x, match.y, match.r + 3 + pulse, 0, Math.PI * 2);
+      ctx.stroke();
+    }
     // Sleek soft outer laser aura
     if (ready && beamEndY > beamStartY) {
       const auraGrad = ctx.createLinearGradient(x, beamStartY, x, beamEndY);
