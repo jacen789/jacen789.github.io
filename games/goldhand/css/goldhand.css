@@ -1757,9 +1757,35 @@ button, a {
     radial-gradient(ellipse,#155344,#0a332c 48%,#071b19 84%);
   box-shadow:inset 0 0 0 2px #142a23,inset 0 0 0 3px #c4a86260;
 }
+#gh-app .gh-card {
+  box-shadow:inset 0 0 0 1px rgba(180,152,98,.26),0 10px 24px rgba(0,0,0,.46);
+}
 .gh-hand-row .gh-card.is-selected {outline:2px solid #ffd759;outline-offset:1px}
 .gh-stage-hint {background:#061512e8;color:#ffdf9d}
+.gh-play-btn:disabled,.gh-discard-btn:disabled {opacity:.48}
+@media (min-width:960px) and (min-height:660px) {
+  #gh-app .gh-play-stage::before {
+    content:"";
+    position:absolute;
+    inset:12px 12%;
+    border-radius:999px;
+    border:1px solid rgba(226,168,75,.16);
+    box-shadow:inset 0 0 42px rgba(226,168,75,.05);
+    pointer-events:none;
+  }
+  #gh-app .gh-card {width:clamp(84px,9.6vw,112px)}
+  #gh-app .gh-card-center {font-size:clamp(2rem,3.4vw,2.85rem)}
+}
+@media (max-width:480px) and (orientation:portrait) {
+  #gh-app .gh-hand-row {gap:8px 7px;padding-top:10px}
+  #gh-app .gh-hand-row .gh-card {max-width:min(82px,12.4dvh)}
+  #gh-app .gh-hand-row .gh-card.is-selected {transform:translateY(-11px)}
+}
 @media (orientation:landscape) and (max-height:540px) {
+  #gh-app .gh-table {overflow-y:hidden}
+  #gh-app .gh-hand-row {padding-top:11px}
+  #gh-app .gh-hand-row .gh-card.is-selected {transform:translateY(-10px)}
+  #gh-app .gh-stage-hint {padding:2px 10px;font-size:11px}
   #gh-title .gh-title-stage {width:min(59vw,430px);gap:7px}
   #gh-title .gh-title-pitch,#gh-title .gh-title-record {font-size:13px;line-height:1.45}
   #gh-title .gh-deck-pill {padding:0 10px;font-size:13px}
