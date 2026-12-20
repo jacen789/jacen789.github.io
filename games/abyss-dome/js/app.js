@@ -273,7 +273,7 @@ function boot() {
         break;
       case 'eta_warning':
         audio.playEtaWarning();
-        showToast('⚠ 已触及返航安全线！建议立即沿中央磁轨竖井急升或按 Q 折跃', 3200);
+        showToast(game.warpCharges ? '立即折跃或沿中央竖井上升' : '折跃已耗尽，立即沿中央竖井上升！', 3200);
         break;
       case 'phase_defense':
         audio.playWaveAlarm(evt.boss);
@@ -606,7 +606,7 @@ function boot() {
       } else if (eta.state === 'danger') {
         dom.etaBar.dataset.tone = 'danger';
         dom.etaBadge.textContent = '⚠ 立即返航';
-        dom.etaReadout.textContent = `返航需 ${eta.eta.toFixed(1)}s / 警报剩 ${snap.phaseTimer.toFixed(1)}s · 按 Q 折跃!`;
+        dom.etaReadout.textContent = `返航需 ${eta.eta.toFixed(1)}s / 警报剩 ${snap.phaseTimer.toFixed(1)}s · ${snap.warpCharges ? '折跃可用' : '沿竖井上升'}`;
       } else if (eta.state === 'caution') {
         dom.etaBar.dataset.tone = 'caution';
         dom.etaBadge.textContent = '接近安全线';
@@ -640,7 +640,13 @@ function boot() {
       ? `◎ 声呐 ${snap.sonarCooldown.toFixed(1)}s`
       : '◎ 地质声呐';
 
-    dom.warpBtn.disabled = !isMining || snap.warpCharges <= 0;
+    dom.warpBtn.disabled = !isMining || snap.warpCharges <= 0 ||
+      (snap.eta.state === 'in_dome' && !snap.carrying);
+    dom.touchWarp.disabled = dom.warpBtn.disabled;
+    dom.touchWarp.querySelector('span').textContent = snap.warpCharges + '次';
+    dom.touchSonar.disabled = dom.sonarBtn.disabled;
+    dom.touchSonar.querySelector('span').textContent = snap.sonarCooldown > 0
+      ? Math.ceil(snap.sonarCooldown) + 's' : '就绪';
     dom.warpLabel.textContent = `⚡ 紧急折跃 (${snap.warpCharges})`;
     dom.tossBtn.disabled = !isMining || snap.carrying <= 0;
 
@@ -652,9 +658,10 @@ function boot() {
 
     // Adapt touch primary button between Workshop (Mining) and Overcharge (Defense)
     if (dom.touchPrimary) {
+      dom.touchPrimary.disabled = !isMining && !overReady;
       dom.touchPrimary.replaceChildren(
         document.createTextNode(isMining ? '工坊' : '过载'),
-        el('span', '', isMining ? 'U' : '技')
+        el('span', '', isMining ? 'U' : snap.overchargeCooldown > 0 ? Math.ceil(snap.overchargeCooldown) + 's' : game.domeSpec.overchargeCost + '晶')
       );
     }
   }
