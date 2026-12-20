@@ -160,8 +160,8 @@ export class AstraBladeRenderer {
 
   drawCosmicBackdrop(ctx, snap) {
     const bg = ctx.createRadialGradient(ARENA_W * 0.5, ARENA_H * 0.35, 80, ARENA_W * 0.5, ARENA_H * 0.5, ARENA_W * 0.7);
-    bg.addColorStop(0, '#131d30');
-    bg.addColorStop(0.6, '#090e18');
+    bg.addColorStop(0, '#35458c');
+    bg.addColorStop(0.6, '#151739');
     bg.addColorStop(1, '#05080f');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, ARENA_W, ARENA_H);
@@ -220,8 +220,8 @@ export class AstraBladeRenderer {
     drawOctagonPath(ctx, x, y, w, h, c);
     const floorGrad = ctx.createRadialGradient(ARENA_W * 0.5, ARENA_H * 0.5, 40, ARENA_W * 0.5, ARENA_H * 0.5, w * 0.6);
     if (snap.act === 1) {
-      floorGrad.addColorStop(0, '#182132');
-      floorGrad.addColorStop(0.7, '#101724');
+      floorGrad.addColorStop(0, '#203556');
+      floorGrad.addColorStop(0.7, '#13233c');
       floorGrad.addColorStop(1, '#0b101a');
     } else if (snap.act === 2) {
       floorGrad.addColorStop(0, '#142437');
@@ -248,6 +248,29 @@ export class AstraBladeRenderer {
       ctx.arc(cx, cy, rad, 0, Math.PI * 2);
       ctx.stroke();
     }
+
+    // Graduated compass rose on the inner ring.
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.beginPath();
+    for (let i = 0; i < 48; i++) {
+      ctx.moveTo(0, -165);
+      ctx.lineTo(0, i % 6 === 0 ? -142 : -157);
+      ctx.rotate(Math.PI / 24);
+    }
+    ctx.strokeStyle = 'rgba(246, 199, 107, .48)';
+    ctx.stroke();
+    ctx.beginPath();
+    for (let i = 0; i < 16; i++) {
+      const angle = i * Math.PI / 8;
+      const length = i % 2 ? 26 : i % 4 ? 68 : 110;
+      ctx.lineTo(Math.cos(angle) * length, Math.sin(angle) * length);
+    }
+    ctx.closePath();
+    ctx.fillStyle = actTint;
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
 
     // 8-point astrolabe rays
     ctx.strokeStyle = 'rgba(226, 168, 75, 0.14)';
