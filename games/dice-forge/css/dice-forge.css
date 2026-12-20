@@ -1846,6 +1846,87 @@ a {
 }
 .df-hero-card.is-selected strong::before {content:"✓ "}
 @media (orientation:landscape) and (max-height:540px) {
+  .df-shell {
+    padding: 4px 6px;
+    gap: 4px;
+  }
+  .df-topbar {
+    padding: 3px 6px;
+    gap: 5px;
+    flex-wrap: nowrap;
+  }
+  .df-act-label,
+  .df-relic-empty,
+  .df-kbd,
+  .df-dice-tip,
+  .df-skills-tip,
+  .df-unit-sub,
+  .df-intent-tag {
+    display: none;
+  }
+  .df-floor-label { font-size: 0.78rem; }
+  .df-btn { min-height: 30px; padding: 0 8px; font-size: 0.76rem; }
+  .df-icon-btn { min-width: 30px; width: 30px; height: 30px; padding: 0; font-size: 0.88rem; }
+  .df-stage-wrap { min-height: 112px; }
+  .df-intent-banner {
+    top: 5px;
+    right: 6px;
+    padding: 3px 8px;
+    gap: 4px;
+    max-width: 54%;
+  }
+  .df-intent-text { font-size: 0.7rem; }
+  .df-toast {
+    top: 5px;
+    left: 6px;
+    max-width: 44%;
+    padding: 3px 7px;
+    font-size: 0.66rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .df-combatants-hud {
+    inset: auto 5px 5px 5px;
+    gap: 5px;
+  }
+  .df-unit-hud { padding: 4px 6px; border-radius: 9px; }
+  .df-unit-head { gap: 4px; margin-bottom: 3px; }
+  .df-unit-titles { flex: 1 1 0; overflow: hidden; }
+  .df-unit-titles strong { font-size: 0.74rem; }
+  .df-hp-text { flex-shrink: 0; font-size: 0.7rem; }
+  .df-bar-track { height: 5px; margin-bottom: 3px; }
+  .df-status-row { min-height: 12px; gap: 3px; }
+  .df-stat-pill { font-size: 0.62rem; padding: 1px 4px; }
+  .df-skills-section { gap: 4px; }
+  .df-section-head { margin-bottom: 0; gap: 4px; }
+  .df-section-title { font-size: 0.68rem; }
+  .df-skill-grid { gap: 5px; }
+  .df-skill-card {
+    padding: 6px 7px;
+    min-height: 0;
+    gap: 3px;
+    border-radius: 10px;
+  }
+  .df-card-head { gap: 4px; }
+  .df-card-title { font-size: 0.78rem; }
+  .df-card-desc { font-size: 0.68rem; line-height: 1.32; }
+  .df-slot-well { min-width: 36px; height: 22px; padding: 0 5px; font-size: 0.66rem; }
+  .df-card-foot { margin-top: 2px; }
+  .df-tray { padding: 5px 6px; gap: 5px; }
+  .df-tray-head { margin-bottom: 0; }
+  .df-dice-tray { gap: 7px; min-height: 46px; padding-top: 3px; }
+  .df-die { width: 42px; height: 42px; padding: 4px; border-radius: 9px; }
+  .df-pip { width: 6.5px; height: 6.5px; }
+  .df-die[data-value='1'] .df-pip { width: 9px; height: 9px; }
+  .df-actions-area { gap: 5px; }
+  .df-limit-btn,
+  .df-end-btn { min-height: 42px; padding: 4px 8px; border-radius: 9px; }
+  .df-limit-body strong,
+  .df-end-btn strong { font-size: 0.8rem; }
+  .df-limit-body small,
+  .df-end-btn small { font-size: 0.64rem; }
+
   #df-title-overlay {padding:6px}
   #df-title-overlay .df-modal {
     display:grid;
@@ -1874,7 +1955,56 @@ a {
   #df-career-strip > * {padding:3px}
 }
 @media (orientation:portrait) and (max-width:600px) {
+  .df-topbar {
+    padding: 5px 6px;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .df-top-left { gap: 4px; flex: 1 1 auto; min-width: 0; }
+  .df-top-right { gap: 4px; flex-shrink: 0; }
+  .df-top-center:has(.df-relic-empty) { display: none; }
+  .df-act-label { font-size: 0.62rem; }
+  .df-floor-label { font-size: 0.78rem; }
+  .df-icon-btn { min-width: 32px; width: 32px; height: 32px; padding: 0; font-size: 0.9rem; }
+  .df-stage-wrap { height: 132px; }
+  .df-intent-banner {
+    top: 6px;
+    right: 6px;
+    padding: 3px 8px;
+    gap: 4px;
+    max-width: 52%;
+  }
+  .df-intent-tag { display: none; }
+  .df-intent-text { font-size: 0.72rem; }
+  .df-toast {
+    top: 6px;
+    left: 6px;
+    max-width: 45%;
+    padding: 3px 7px;
+    font-size: 0.68rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .df-skills-tip { display: none; }
+  .df-section-head { margin-bottom: 2px; }
+  .df-skill-grid { gap: 6px; }
+  .df-skill-card { padding: 7px 8px; min-height: 82px; gap: 4px; }
+  .df-card-desc { font-size: 0.71rem; line-height: 1.35; }
+  .df-tray { padding: 6px 8px; gap: 6px; }
+  .df-die { width: 46px; height: 46px; padding: 4px; }
+  .df-dice-tray { min-height: 48px; }
+  .df-limit-btn,
+  .df-end-btn { min-height: 46px; padding: 5px 10px; }
+
   #df-title-overlay .df-hero-banner {aspect-ratio:2.8}
   #df-title-overlay .df-modal-body {padding:10px;gap:7px}
   #df-hero-grid .df-hero-card {gap:4px;padding:7px}
+}
+@media (pointer: coarse) {
+  .df-kbd,
+  .df-die-key,
+  .df-dice-tip {
+    display: none;
+  }
 }

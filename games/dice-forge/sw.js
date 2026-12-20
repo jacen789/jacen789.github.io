@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'dice-forge-';
-const CACHE_NAME = `${CACHE_PREFIX}v10`;
+const CACHE_NAME = `${CACHE_PREFIX}v11`;
 const APP_SHELL = [
   '../../shared/game-storage.js',
   '../../shared/mobile.js',
