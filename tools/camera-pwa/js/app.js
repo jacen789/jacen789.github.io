@@ -543,7 +543,12 @@ export class CameraApp {
   _bindStageInteractions(listen) {
     const stage = byId('stage');
     if (!stage) return;
-    let pointerId = null;
+    const pointers = new Map();
+    const span = () => {
+      const [a, b] = pointers.values();
+      return Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY));
+    };
+    let pinchScale = 1;
     let startX = 0;
     let startY = 0;
     let startPanX = 0;
@@ -553,17 +558,30 @@ export class CameraApp {
     listen(stage, 'pointerdown', (e) => {
       if (e.button !== 0 || this.reviewUrl || !this.isRunning) return;
       if (e.target.closest?.('#split-handle')) return;
-      pointerId = e.pointerId;
+      if (pointers.size >= 2) return;
+      pointers.set(e.pointerId, e);
+      stage.setPointerCapture?.(e.pointerId);
+      if (pointers.size === 2) {
+        pinchScale = this.zoom / span();
+        moved = true;
+        return;
+      }
       startX = e.clientX;
       startY = e.clientY;
       startPanX = this.panX;
       startPanY = this.panY;
       moved = false;
-      stage.setPointerCapture?.(pointerId);
       stage.classList.add('is-dragging');
     });
     listen(stage, 'pointermove', (e) => {
-      if (e.pointerId !== pointerId) return;
+      if (!pointers.has(e.pointerId)) return;
+      pointers.set(e.pointerId, e);
+      if (pointers.size === 2) {
+        this.zoom = Math.round(clamp(span() * pinchScale, 1, 3) * 50) / 50;
+        this.dirty = true;
+        this.sync();
+        return;
+      }
       const dx = e.clientX - startX;
       const dy = e.clientY - startY;
       if (Math.hypot(dx, dy) > 4) moved = true;
@@ -582,16 +600,23 @@ export class CameraApp {
       this.renderPreview();
     });
     const finish = (e) => {
-      if (e.pointerId !== pointerId) return;
-      stage.releasePointerCapture?.(pointerId);
+      if (!pointers.delete(e.pointerId)) return;
+      if (pointers.size) {
+        const [remaining] = pointers.values();
+        startX = remaining.clientX;
+        startY = remaining.clientY;
+        startPanX = this.panX;
+        startPanY = this.panY;
+        return;
+      }
       stage.classList.remove('is-dragging');
-      pointerId = null;
-      if (!moved && this.stream) {
+      if (e.type === 'pointerup' && !moved && this.stream) {
         this._tapFocus(e, stage);
       }
     };
     listen(stage, 'pointerup', finish);
     listen(stage, 'pointercancel', finish);
+    listen(stage, 'lostpointercapture', finish);
     listen(stage, 'dblclick', () => {
       if (this.reviewUrl || !this.isRunning) return;
       this.panX = this.panY = 0;

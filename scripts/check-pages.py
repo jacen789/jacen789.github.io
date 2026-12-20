@@ -130,6 +130,16 @@ def check_tool(page, name):
         page.locator('#btn-sample').tap()
         page.wait_for_function("document.querySelector('#camera').dataset.mode !== 'idle'")
         page.locator('#preview-canvas').wait_for()
+        stage = page.locator('#stage').bounding_box()
+        x, y = stage['x'] + stage['width'] / 2, stage['y'] + stage['height'] / 2
+        cdp = page.context.new_cdp_session(page)
+        for kind, offsets in [('touchStart', [-20, 20]), ('touchMove', [-40, 40]),
+                              ('touchEnd', []), ('touchStart', [0]), ('touchMove', [15]), ('touchEnd', [])]:
+            cdp.send('Input.dispatchTouchEvent', {'type': kind,
+                     'touchPoints': [dict(x=x+dx, y=y, id=i) for i, dx in enumerate(offsets)]})
+        cdp.detach()
+        assert float(page.locator('#sl-zoom').input_value()) > 1
+        assert not page.locator('#stage.is-dragging').count()
     elif name == 'pixel-lab':
         page.locator('#btn-welcome-sample').tap()
         page.locator('#loupe-workspace').wait_for()
