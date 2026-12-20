@@ -2093,3 +2093,27 @@ dialog.lv-dialog[open]::backdrop {
   }
   .lv-sheet--start .lv-sheet-actions > * {padding-inline:8px}
 }
+
+.lv-schedule h2 {margin:0 0 5px;font-size:13px;color:#ace1f8}
+#lv-rents {list-style:none;display:flex;gap:3px;margin:0;padding:0}
+#lv-rents li {
+  flex:1;
+  text-align:center;
+  background:linear-gradient(#21374b,#0e1826);
+  border-bottom:2px solid #416788;
+  border-radius:4px;
+  padding:7px 0;
+  font-size:14px;
+  font-weight:700;
+}
+#lv-rents li:first-child {background:#13433f;border-color:#5ae9c6;color:#94ffdf}
+#lv-rents li:last-child {background:#4a3218;border-color:#ecb457;color:#ffdc91}
+.lv-mode-card.is-active strong::before {content:"✓ "}
+#lv-title-overlay .lv-mode-card.is-active {background:linear-gradient(120deg,#44321b,#201d23)}
+@media (max-height:540px), (max-width:600px) {
+  #lv-rents li {font-size:12px;padding-block:4px}
+  #lv-title-overlay .lv-career-cell {padding:5px 8px}
+  #lv-title-overlay .lv-sheet-body {gap:7px}
+  #lv-title-overlay .lv-career-strip {gap:4px}
+  #lv-title-overlay .lv-banner-sub {font-size:13px}
+}

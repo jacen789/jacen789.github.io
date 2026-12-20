@@ -203,6 +203,8 @@ class LuckyVaultApp {
       modeDailyBtn: byId('lv-mode-daily'),
       dailySeedLabel: byId('lv-daily-seed-label'),
       careerStrip: byId('lv-career-strip'),
+      scheduleLabel: byId('lv-schedule-label'),
+      rents: byId('lv-rents'),
       startBtn: byId('lv-start-btn'),
       titleCodexBtn: byId('lv-title-codex-btn'),
 
@@ -1514,6 +1516,12 @@ class LuckyVaultApp {
       frag.appendChild(cell);
     }
     this.dom.careerStrip.replaceChildren(frag);
+    this.dom.scheduleLabel.textContent = '基础租金 · 每轮旋转 ' + SPINS_PER_CYCLE + ' 次';
+    this.dom.rents.replaceChildren(...RENT_SCHEDULE.map((amount, index) => {
+      const cell = el('li', 'lv-num', amount);
+      cell.setAttribute('aria-label', '第 ' + (index + 1) + ' 轮 ' + amount + ' 金币');
+      return cell;
+    }));
   }
 }
 
