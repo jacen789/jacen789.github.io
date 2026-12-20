@@ -38,6 +38,7 @@ function displayTime(now) {
 
 function drawReport(days) {
   const today = days[days.length - 1];
+  byId('week-count').textContent = '累计 ' + days.reduce((sum, day) => sum + day.minutes, 0) + ' 分钟';
   reportDay = today.key;
   const count = today.sessions.length;
   byId('goal-progress').textContent = '今日 ' + count + '/' + state.goal + ' 轮' + (count >= state.goal ? ' · 达标' : '');
@@ -61,7 +62,18 @@ function drawReport(days) {
   byId('history').replaceChildren(...state.history.slice(-4).reverse().map(h => element('p', describe(h))));
 }
 
+const quiet = byId('quiet');
+quiet.onclick = () => {
+  const enabled = quiet.getAttribute('aria-pressed') !== 'true';
+  quiet.setAttribute('aria-pressed', String(enabled));
+  quiet.textContent = enabled ? '展开' : '简洁';
+  byId('organizer').hidden = enabled;
+  document.body.classList.toggle('quiet', enabled);
+};
+
 function drawTasks() {
+  const done = state.tasks.filter(task => task.checked).length;
+  byId('task-count').textContent = state.tasks.length ? '已完成 ' + done + ' / ' + state.tasks.length : '暂无任务';
   task.replaceChildren(new Option('自由专注', ''), ...state.tasks.map(t => new Option(t.title, t.title)));
   task.value = state.selected;
   task.disabled = busy() || !!state.phase;
@@ -103,6 +115,7 @@ function refresh(persist = true) {
   if (persist) store.save();
   phase.selectedIndex = state.phase;
   const title = phase.selectedOptions[0].text;
+  document.body.classList.toggle('resting', !!state.phase);
   byId('dial').classList.toggle('rest', !!state.phase);
   byId('label').textContent = state.end ? title + '中' : state.left ? '已暂停' : '准备' + title;
   byId('toggle').textContent = state.end ? '暂停' : (state.left ? '继续' : '开始') + title;

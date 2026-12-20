@@ -123,6 +123,11 @@ def check_tool(page, name):
         page.locator('#add button').tap()
         page.locator('#toggle').tap()
         assert page.locator('#toggle').inner_text() == '暂停'
+        page.locator('#quiet').tap()
+        assert page.locator('#organizer').is_hidden()
+        assert page.locator('#toggle').inner_text() == '暂停'
+        page.locator('#quiet').tap()
+        assert page.locator('#task-count').inner_text() == '已完成 0 / 1'
         assert '预计' in page.locator('#finish').inner_text()
         page.locator('#toggle').tap()
         page.reload()

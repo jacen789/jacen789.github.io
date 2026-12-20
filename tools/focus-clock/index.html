@@ -17,6 +17,7 @@
     <header>
       <a class="back" href="../../index.html" aria-label="返回作品库">←</a>
       <div><small>FOCUS CLOCK</small><h1>森林专注</h1></div>
+      <button id="quiet" aria-pressed="false" aria-controls="organizer">简洁</button>
       <button id="sound" aria-pressed="true">声开</button>
       <button id="help">说明</button>
     </header>
@@ -48,9 +49,9 @@
         </details>
         <label><input type="checkbox" id="awake"> 计时期间保持屏幕常亮</label>
       </section>
-      <div class="column">
+      <div class="column" id="organizer">
         <section class="panel column">
-          <h2>任务清单</h2>
+          <div class="task-heading"><h2>任务清单</h2><small id="task-count"></small></div>
           <form id="add" class="row">
             <input id="title" maxlength="48" placeholder="下一件想做的事" aria-label="任务名称" required>
             <label>计划轮数<input id="rounds" type="number" min="1" max="40" value="1" required></label>
@@ -60,7 +61,7 @@
           <small>勾选完成，点任务名切换。任务与统计仅存于本机。</small>
         </section>
         <section class="panel column">
-          <h2>近七天</h2>
+          <div class="task-heading"><h2>近七天</h2><small id="week-count"></small></div>
           <strong id="today"></strong>
           <div id="week"></div>
           <div id="history"></div>
