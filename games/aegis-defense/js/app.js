@@ -2,6 +2,7 @@ import { gameStorage } from '../../../shared/game-storage.js';
 import { ScreenAwake } from '../../../shared/screen-awake.js';
 import {
   MAP_LIST,
+  TILE_SIZE,
   WORLD_W,
   WORLD_H,
   worldToTile,
@@ -147,6 +148,18 @@ function buildMiniMapSvg(map) {
     'aria-hidden': 'true',
   });
 
+  // Plot the same prime pads highlighted on the battlefield.
+  for (const { col, row } of map.primePads) {
+    svg.append(svgEl('rect', {
+      x: (col + 0.25) * TILE_SIZE,
+      y: (row + 0.25) * TILE_SIZE,
+      width: TILE_SIZE / 2,
+      height: TILE_SIZE / 2,
+      rx: 5,
+      fill: '#89ebdf',
+      opacity: .7,
+    }));
+  }
   const ptsAttr = map.points.map((p) => `${p.x},${p.y}`).join(' ');
   svg.append(
     svgEl('polyline', {

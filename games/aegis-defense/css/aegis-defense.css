@@ -1106,3 +1106,34 @@
 }
 
 .ad-wave-btn[data-boss=true] {background:linear-gradient(#ffcf8e,#f28768);border-color:#ffc191}
+
+/* Tactical map selection */
+#ad-title-overlay .ad-map-preview {
+  background:linear-gradient(#5ba1c722 1px,transparent 1px) 0 0 / 6.25% 10%,
+    linear-gradient(90deg,#5ba1c722 1px,transparent 1px) 0 0 / 6.25% 10%,#071324;
+}
+#ad-title-overlay [aria-checked=true] {
+  background:linear-gradient(130deg,#3d2e19,#151e2b);
+  box-shadow:inset 3px 0 #ffcb71;
+}
+.ad-map-card[aria-checked=true] strong::before {content:'✓ ';color:#ffcc75}
+@media (min-width:960px) and (min-height:680px) {
+  #ad-title-overlay .ad-modal {width:min(940px,94vw)}
+  .ad-map-card-top strong {font-size:17px}
+  .ad-map-card p,.ad-map-card-rec {font-size:13px}
+}
+@media (orientation:landscape) and (max-height:540px) {
+  #ad-title-overlay {padding-block:6px}
+  #ad-title-overlay .ad-hero-copy {padding-inline:12px}
+  #ad-title-h1 {font-size:clamp(18px,4vw,30px)}
+  #ad-title-overlay .ad-modal {grid-template-columns:26% minmax(0,1fr);height:calc(100dvh - 16px)}
+  #ad-title-overlay .ad-pitch {margin-bottom:5px;font-size:12px}
+  #ad-title-overlay .ad-map-grid {gap:4px;margin-bottom:4px}
+  #ad-title-overlay .ad-map-card {
+    grid-template-columns:clamp(72px,14vw,110px) 1fr;
+    padding:4px 8px;
+    gap:1px 8px;
+  }
+  #ad-title-overlay .ad-record-strip {padding:3px;margin-bottom:3px}
+  #ad-title-overlay .ad-modal-actions {padding-block:4px}
+}
