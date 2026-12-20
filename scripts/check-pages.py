@@ -156,6 +156,14 @@ def check_tool(page, name):
     elif name == 'pdf-forge':
         page.locator('#btn-welcome-demo').tap()
         page.locator('#preview-workspace').wait_for()
+        page.locator('.mobile-pages button').nth(1).tap()
+        pages = page.locator('#page-list > li')
+        initial = pages.all_text_contents()
+        page.get_by_role('button', name='删除第 2 张').tap()
+        assert pages.count() == 2
+        page.locator('#btn-queue-undo').tap()
+        assert pages.all_text_contents() == initial
+        assert page.locator('#btn-queue-undo').is_hidden()
         page.locator('.mobile-pages button').last.tap()
         page.wait_for_function("!document.querySelector('#btn-export-pdf').disabled")
         with page.expect_download() as download:

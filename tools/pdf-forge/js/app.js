@@ -376,6 +376,8 @@ function initPdfForgeApp() {
   const fileInput = document.getElementById('file-input');
   const telemetryText = document.getElementById('telemetry-text');
   const queueCountBadge = document.getElementById('queue-count-badge');
+  const btnQueueUndo = document.getElementById('btn-queue-undo');
+  let lastRemoval = null;
   const btnQueueClear = document.getElementById('btn-queue-clear');
   const queueEmpty = document.getElementById('queue-empty');
   const pageListEl = document.getElementById('page-list');
@@ -537,6 +539,7 @@ function initPdfForgeApp() {
     appEl.dataset.hasPages = String(hasPages);
     queueCountBadge.textContent = `${state.pages.length} 张`;
     btnQueueClear.hidden = !hasPages;
+    btnQueueUndo.hidden = !lastRemoval;
     queueEmpty.hidden = hasPages;
 
     const sheets = getSheets();
@@ -816,6 +819,7 @@ function initPdfForgeApp() {
   function removePage(pageId) {
     const idx = state.pages.findIndex((p) => p.id === pageId);
     if (idx === -1) return;
+    lastRemoval = { page: state.pages[idx], idx };
     state.pages.splice(idx, 1);
     const sheets = getSheets();
     state.activeSheetIndex = Math.max(0, Math.min(state.activeSheetIndex, Math.max(0, sheets.length - 1)));
@@ -824,6 +828,8 @@ function initPdfForgeApp() {
 
   function clearAllPages() {
     if (state.pages.length === 0) return;
+    if (!confirm('清空全部 ' + state.pages.length + ' 张源图？清空后无法撤销。')) return;
+    lastRemoval = null;
     state.pages = [];
     state.activeSheetIndex = 0;
     updateAllViews();
@@ -871,6 +877,7 @@ function initPdfForgeApp() {
 
   function loadDemoDocuments() {
     const demos = createDemoDocumentCanvases();
+    lastRemoval = null;
     state.pages = demos.map((d) => {
       const page = {
         id: nextPageSeq++,
@@ -983,6 +990,17 @@ function initPdfForgeApp() {
   document.getElementById('btn-welcome-demo')?.addEventListener('click', loadDemoDocuments);
   document.getElementById('btn-queue-demo')?.addEventListener('click', loadDemoDocuments);
 
+  btnQueueUndo.addEventListener('click', () => {
+    if (!lastRemoval) return;
+    const { page, idx } = lastRemoval;
+    page.thumbUrl = generatePageThumbnailUrl(page, state.globalFilter);
+    state.pages.splice(idx, 0, page);
+    lastRemoval = null;
+    const mode = LAYOUT_MAP[state.layoutId] || LAYOUT_MAP['single-a4'];
+    state.activeSheetIndex = Math.floor(idx / mode.itemsPerSheet);
+    updateAllViews();
+    showToast('已还原第 ' + (idx + 1) + ' 张源图');
+  });
   btnQueueClear?.addEventListener('click', clearAllPages);
 
   fileInput?.addEventListener('change', (e) => {
