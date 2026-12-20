@@ -40,7 +40,11 @@ function render(previous) {
   byId('power').textContent = live.size + '/' + size;
   byId('steps').textContent = history.length + ' 步 / ' + game.target;
   byId('best').textContent = map.best;
-  byId('score').style.setProperty('--charge', (100 * live.size / size) + '%');
+  const scoreEl = byId('score');
+  scoreEl.style.setProperty('--charge', (100 * live.size / size) + '%');
+  scoreEl.dataset.over = String(!won && history.length > game.target);
+  board.dataset.won = String(won);
+  byId('status').dataset.state = won ? 'won' : (history.length > game.target ? 'over' : 'live');
   byId('next').hidden = !won || !isCampaign();
   byId('undo').disabled = won || !history.length;
   byId('redo').disabled = won || !undone.length;
@@ -51,6 +55,12 @@ function move(i, assist = false, redo = false) {
   if (won) return;
   const previous = powered(game);
   if (!turn(game, i)) return;
+  const tile = board.children[i];
+  if (tile) {
+    tile.classList.remove('turned');
+    void tile.offsetWidth;
+    tile.classList.add('turned');
+  }
   board.querySelector('.helped')?.classList.remove('helped');
   if (assist) {
     hints++;
