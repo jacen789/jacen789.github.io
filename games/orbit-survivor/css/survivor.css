@@ -969,17 +969,59 @@ dialog.sv-dialog::backdrop {
   gap: 8px;
 }
 
-/* ===== Responsive (down to 390x844 and narrow phones) ===== */
+/* ===== Runtime Feedback & Numeric Stability ===== */
+@keyframes sv-hp-pulse {
+  0%, 100% {
+    box-shadow: 0 0 0 0 rgba(244, 63, 94, 0.45);
+  }
+  50% {
+    box-shadow: 0 0 14px 2px rgba(244, 63, 94, 0.72);
+  }
+}
+
+.sv-hp-wrap.is-low {
+  animation: sv-hp-pulse 1.15s ease-in-out infinite;
+}
+
+.sv-lv-badge,
+.sv-boss-head span,
+.sv-chip-lv,
+.sv-records,
+.sv-stat-cell strong,
+#sv-spec {
+  font-variant-numeric: tabular-nums;
+}
+
+.sv-chip {
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+
+.sv-pitch,
+.sv-ship-trait,
+.sv-mode-btn span {
+  text-wrap: balance;
+}
+
+@media (min-width: 900px) and (min-height: 560px) {
+  .sv-title-card {
+    width: min(620px, 100%);
+    padding: 24px 26px 20px;
+    gap: 13px;
+  }
+
+  .sv-ship-card:hover,
+  .sv-mode-btn:hover {
+    transform: translateY(-1px);
+  }
+
+  .sv-primary-btn:hover {
+    box-shadow: 0 12px 30px rgba(226, 168, 75, 0.38);
+  }
+}
+
+/* ===== Responsive (down to 360x640 portrait and 640x360 landscape) ===== */
 @media (max-width: 680px) {
-  .sv-upgrade-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .sv-up-card {
-    padding: 12px 12px;
-    gap: 6px;
-  }
-
   .sv-title-card {
     padding: 16px 14px 14px;
     gap: 9px;
@@ -1001,11 +1043,70 @@ dialog.sv-dialog::backdrop {
   .sv-hp-text {
     font-size: 0.68rem;
   }
+}
 
-  .sv-icon-btn {
-    min-width: 34px;
-    min-height: 34px;
-    padding: 0 8px;
+/* Prevent HP bar colliding with centered timer on narrow portrait screens */
+@media (max-width: 560px) {
+  .sv-upgrade-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .sv-up-card {
+    padding: 12px 12px;
+    gap: 6px;
+  }
+
+  .sv-hud {
+    gap: 5px;
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left));
+  }
+
+  .sv-hud-bar {
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    row-gap: 6px;
+    column-gap: 6px;
+  }
+
+  .sv-hud-left {
+    display: contents;
+  }
+
+  #sv-back {
+    grid-column: 1;
+    grid-row: 1;
+    pointer-events: auto;
+  }
+
+  .sv-hud-center {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: center;
+    max-width: 100%;
+    padding: 3px 9px;
+  }
+
+  .sv-hud-right {
+    grid-column: 3;
+    grid-row: 1;
+  }
+
+  .sv-hp-wrap {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    max-width: none;
+    width: 100%;
+    min-width: 0;
+    height: 20px;
+    pointer-events: auto;
+  }
+
+  .sv-clock {
+    font-size: 0.94rem;
+  }
+
+  .sv-mode-pill {
+    font-size: 0.62rem;
+    padding: 1px 5px;
   }
 }
 
@@ -1027,11 +1128,24 @@ dialog.sv-dialog::backdrop {
   }
 
   .sv-mode-btn span {
-    font-size: 0.66rem;
+    font-size: 0.64rem;
+    line-height: 1.32;
+  }
+}
+
+@media (hover: none) and (pointer: coarse) {
+  .sv-controls-hint,
+  .sv-dialog-hint,
+  .sv-up-key {
+    display: none;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .sv-hp-wrap.is-low {
+    animation: none;
+  }
+
   .sv-hp-fill,
   .sv-xp-fill,
   .sv-boss-fill,
@@ -1080,6 +1194,9 @@ dialog.sv-dialog::backdrop {
 }
 
 @media (orientation:landscape) and (max-height:540px) {
+  .sv-title-overlay {
+    padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  }
   .sv-title-overlay .sv-title-card {
     display:grid;
     width:min(100%,880px);
@@ -1089,13 +1206,79 @@ dialog.sv-dialog::backdrop {
   }
   .sv-title-top, .sv-eyebrow, .sv-main-title, .sv-pitch, #sv-start-btn {grid-column:1}
   .sv-title-card .sv-main-title {font-size:24px}
-  .sv-title-card .sv-pitch {font-size:13px;line-height:1.5}
+  .sv-title-card .sv-pitch {font-size:13px;line-height:1.45}
   .sv-title-card .sv-section-label {grid-area:1/2}
   #sv-ship-grid {grid-area:2/2/5/3;gap:6px}
   #sv-ship-grid .sv-ship-card {padding:7px;gap:4px}
   #sv-mode-group {grid-area:5/2;gap:6px}
   #sv-mode-group button {padding:6px}
   .sv-controls-hint, #sv-title-records {grid-column:1/-1}
+
+  /* Compact horizontal dialogs so 3-choose-1, pause & end screens fit 640x360 without scrolling */
+  dialog.sv-dialog {
+    max-width: min(560px, calc(100vw - 16px));
+    max-height: calc(100dvh - 14px);
+  }
+  dialog.sv-dialog.sv-dialog--wide {
+    max-width: min(760px, calc(100vw - 16px));
+  }
+  .sv-dialog-inner {
+    max-height: calc(100dvh - 14px);
+    padding: 12px 14px;
+    gap: 8px;
+    border-radius: 16px;
+  }
+  .sv-dialog-title {
+    font-size: 1.18rem;
+  }
+  .sv-upgrade-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .sv-up-card {
+    padding: 9px 10px;
+    gap: 5px;
+    border-radius: 12px;
+  }
+  .sv-up-icon {
+    width: 30px;
+    height: 30px;
+    border-radius: 8px;
+  }
+  .sv-up-icon svg {
+    width: 17px;
+    height: 17px;
+  }
+  .sv-up-name {
+    font-size: 0.88rem;
+  }
+  .sv-up-desc {
+    font-size: 0.74rem;
+    line-height: 1.35;
+  }
+  #sv-reroll {
+    min-height: 36px;
+    padding: 4px 12px;
+    font-size: 0.8rem;
+  }
+  .sv-end-time {
+    font-size: 1.85rem;
+  }
+  .sv-stat-grid {
+    padding: 8px 0;
+    gap: 6px;
+  }
+  .sv-dialog-actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .sv-dialog-actions > button {
+    flex: 1 1 130px;
+    min-height: 40px;
+    font-size: 0.86rem;
+    padding: 0 12px;
+  }
 }
 
 #sv-reroll {padding:6px 12px;min-height:40px;background:#173049;border:1px solid #448aa2;color:#a9ebff;border-radius:12px;cursor:pointer}
@@ -1126,6 +1309,7 @@ dialog.sv-dialog::backdrop {
 #sv-ship-grid .is-selected .sv-ship-badge {color:white}
 @media (orientation:landscape) and (max-height:540px) {
   #sv-preview {width:54px}
+  #sv-reroll {min-height:36px;padding:4px 12px;font-size:0.8rem}
   #sv-title .sv-title-card {background:linear-gradient(100deg,#071126a3,#0e1727fc 50%),url(../cover.webp) center/cover}
   #sv-title .sv-main-title,#sv-title .sv-pitch {text-shadow:0 1px 5px #000}
 }
