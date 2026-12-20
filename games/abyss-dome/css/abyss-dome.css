@@ -1065,3 +1065,18 @@ kbd {
   .ad-joystick { width: 90px; height: 90px; }
   .ad-shell .ad-dome-float-bar { top: 4px; }
 }
+
+/* Separate navigation from the live return clock. */
+.ad-shell .ad-eta-bar[data-tone="safe"] {background:linear-gradient(110deg,#0b363f,#0c1b2b)}
+.ad-eta-readout {font-variant-numeric:tabular-nums}
+.ad-touch-layer .ad-touch-btn {
+  background:linear-gradient(#203851,#0d1825);
+  box-shadow:inset 0 2px #ffffff20,0 3px 6px #050a12;
+}
+.ad-touch-layer .ad-touch-btn--brass {background:linear-gradient(#52380f,#291d11)}
+.ad-touch-layer .ad-touch-btn:active {background:#15526d}
+@media (orientation:landscape) and (max-height:540px) {
+  .ad-shell .ad-topbar {padding-block:2px;gap:2px}
+  .ad-shell .ad-eta-readout {font-size:12px}
+  .ad-shell .ad-eta-track {height:4px}
+}

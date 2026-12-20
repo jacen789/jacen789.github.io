@@ -152,8 +152,8 @@ export class AbyssDomeRenderer {
     if (viewTop > 40) return;
     const grad = ctx.createLinearGradient(0, WORLD.SKY_TOP_Y - 60, 0, 10);
     grad.addColorStop(0, '#05080f');
-    grad.addColorStop(0.62, '#0c1524');
-    grad.addColorStop(1, '#162235');
+    grad.addColorStop(0.62, '#102044');
+    grad.addColorStop(1, '#406e86');
     ctx.fillStyle = grad;
     ctx.fillRect(-100, WORLD.SKY_TOP_Y - 120, WORLD.WIDTH + 200, Math.abs(WORLD.SKY_TOP_Y) + 140);
 
@@ -175,6 +175,36 @@ export class AbyssDomeRenderer {
       ctx.fill();
     }
     ctx.globalAlpha = 1;
+
+    // A ringed moon and two rocky ridges frame the shaft without masking shots.
+    ctx.save();
+    ctx.translate(WORLD.DOME_X - 216, -86);
+    const moon = ctx.createLinearGradient(-30, -30, 20, 24);
+    moon.addColorStop(0, '#9ce3ed');
+    moon.addColorStop(0.45, '#5288a3');
+    moon.addColorStop(1, '#264566');
+    ctx.fillStyle = moon;
+    ctx.beginPath();
+    ctx.arc(0, 0, 31, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.strokeStyle = '#aad9e2a8';
+    ctx.lineWidth = 2;
+    ctx.ellipse(0, 0, 51, 8, -.36, 0, Math.PI);
+    ctx.stroke();
+    ctx.restore();
+    for (let layer = 0; layer < 2; layer++) {
+      ctx.fillStyle = layer ? '#13253b' : '#233f59';
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      for (let x = 0; x <= WORLD.WIDTH + 24; x += 24) {
+        const t = x + layer * 91;
+        const peak = 30 + 16 * Math.sin(t / 61) + 10 * Math.cos(t / 17);
+        ctx.lineTo(x, -peak * (layer ? .53 : 1));
+      }
+      ctx.lineTo(WORLD.WIDTH, 0);
+      ctx.fill();
+    }
 
     // Subtle orbital radar range rings during Defense
     if (game.phase === PHASES.DEFENSE) {
