@@ -1560,30 +1560,130 @@ dialog.tz-dialog[open]:where(:not([data-closing]))::backdrop {
 /* Reserve a separate column for the shelf and action buttons. */
 @media (orientation: landscape) and (min-width: 560px) and (max-height: 560px) {
   .tz-shell {
-    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-    grid-template-rows: auto 1fr auto auto auto;
-    align-content: center;
-    height: auto;
-    gap: 5px;
+    grid-template-columns: minmax(0, 1.16fr) minmax(0, 1fr);
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+    align-content: stretch;
+    height: 100dvh;
+    gap: 5px 8px;
     padding: 5px 8px;
   }
-  .tz-topbar { grid-column: 1 / -1; flex-wrap: nowrap; gap: 5px; padding: 3px; }
+  .tz-topbar { grid-column: 1 / -1; flex-wrap: nowrap; gap: 5px; padding: 4px 6px; }
   .tz-top-brand { flex: none; }
   .tz-title-lockup, .tz-stage-meta { display: none; }
   .tz-stage-nav { flex: 1; order: 0; display: grid; grid-template-columns: repeat(4, 1fr); }
-  .tz-stage-btn { padding: 6px 2px; font-size: 12px; justify-content: center; }
+  .tz-stage-btn { padding: 6px 2px; min-height: 36px; font-size: 12px; justify-content: center; }
   .tz-main { display: contents; }
-  .tz-stage { grid-area: 2 / 1 / 6 / 2; }
-  .tz-board-frame { min-height: 240px; padding: 4px; }
-  .tz-telemetry { grid-area: 2 / 2; align-self: end; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+  .tz-stage { grid-area: 2 / 1 / 5 / 2; }
+  .tz-board-frame { min-height: 240px; padding: 6px; }
+  .tz-telemetry { grid-area: 2 / 2; align-self: start; display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
   .tz-pill { padding: 4px; flex-direction: column; gap: 0; }
   .tz-pill-sub { display: none; }
-  .tz-banner { grid-area: 3 / 2; padding: 3px 6px; min-height: 28px; }
-  .tz-lower { grid-area: 4 / 2; min-width: 0; gap: 5px; }
-  .tz-shelf-wrap { padding: 4px; gap: 4px; }
+  .tz-banner { grid-area: 3 / 2; align-self: start; padding: 4px 7px; min-height: 28px; }
+  .tz-lower { grid-area: 4 / 2; align-self: center; min-width: 0; gap: 5px; }
+  .tz-shelf-wrap { padding: 4px 7px; gap: 6px; }
   .tz-shelf-bay { width: 34px; height: 38px; }
+  .tz-dock-wrap { padding: 5px 7px 7px; }
   .tz-power-btn { min-width: 0; padding: 4px 2px; }
   .tz-powers { gap: 4px; }
 }
 
 .tz-tile.is-free.is-saving {outline:3px solid #5cffbb;outline-offset:-3px;box-shadow:0 0 11px #16ffc0aa}
+
+/* Runtime polish: dock header alignment, narrow-screen clipping fix & touch targets */
+.tz-progress-track {
+  height: 5px;
+  background: rgba(148, 163, 184, 0.14);
+}
+
+.tz-progress-fill {
+  box-shadow: 0 0 10px rgba(45, 212, 191, 0.45);
+}
+
+.tz-dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 5px;
+  padding: 0 2px;
+  font-size: 0.7rem;
+  line-height: 1.1;
+}
+
+.tz-dock-title {
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--tz-brass-bright);
+}
+
+.tz-dock-meta {
+  color: var(--tz-text-muted);
+}
+
+.tz-dock-meta strong {
+  color: var(--tz-ivory);
+}
+
+.tz-dock-wrap[data-danger="warn"] .tz-dock-meta strong {
+  color: #fbbf24;
+}
+
+.tz-dock-wrap[data-danger="critical"] .tz-dock-meta strong {
+  color: #fda4af;
+}
+
+.tz-dock-body {
+  position: relative;
+}
+
+.tz-dock-tiles {
+  inset: 0 !important;
+}
+
+.tz-dock-wrap[data-danger="warn"] .tz-dock-slot[data-slot="6"],
+.tz-dock-wrap[data-danger="critical"] .tz-dock-slot[data-slot="6"] {
+  border-color: rgba(244, 63, 94, 0.6);
+  background: rgba(244, 63, 94, 0.14);
+  color: #fda4af;
+}
+
+.tz-power-btn {
+  min-width: 0;
+  overflow: hidden;
+}
+
+.tz-power-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+@media (max-width: 760px) {
+  .tz-power-btn {
+    padding: 5px 2px;
+    font-size: 0.7rem;
+  }
+
+  .tz-dock-head {
+    margin-bottom: 4px;
+    font-size: 0.66rem;
+  }
+}
+
+@media (pointer: coarse) {
+  .tz-icon-btn {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    min-height: 38px;
+  }
+
+  .tz-stage-btn {
+    min-height: 36px;
+  }
+
+  .tz-power-btn .tz-kbd {
+    display: none;
+  }
+}
+

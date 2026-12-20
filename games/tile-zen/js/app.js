@@ -546,6 +546,8 @@ export class TileZenController {
       dockTrack: doc.getElementById('tz-dock-track'),
       dockTiles: doc.getElementById('tz-dock-tiles'),
       dockFx: doc.getElementById('tz-dock-fx'),
+      dockCount: doc.getElementById('tz-dock-count'),
+      progressPct: doc.getElementById('tz-progress-pct'),
 
       undoBtn: doc.getElementById('tz-undo-btn'),
       undoCount: doc.getElementById('tz-undo-count'),
@@ -1057,6 +1059,9 @@ export class TileZenController {
         ? Math.round(((snap.totalTiles - snap.remainingCount) / snap.totalTiles) * 100)
         : 0;
       this.el.progressFill.style.width = `${pct}%`;
+      if (this.el.progressPct) {
+        this.el.progressPct.textContent = `清盘 ${pct}%`;
+      }
     }
     if (this.el.forfeitBtn) {
       this.el.forfeitBtn.hidden = this.game.status !== 'rescue';
@@ -1211,8 +1216,8 @@ export class TileZenController {
     if (this.el.shelfHint) {
       this.el.shelfHint.textContent =
         totalOnShelf > 0
-          ? `暂存 ${totalOnShelf} 张 · 点击顶面星牌可直接收回七槽区`
-          : '使用「移出暂存 (X)」可将槽左 3 张暂放此处';
+          ? `暂存 ${totalOnShelf} 张 · 点击顶面牌面放回槽区`
+          : '危急时可将槽左 3 张移出暂放';
     }
   }
 
@@ -1245,6 +1250,9 @@ export class TileZenController {
     if (dockTiles.length >= DOCK_CAPACITY) danger = 'critical';
     else if (dockTiles.length >= DOCK_CAPACITY - 1) danger = 'warn';
     this.el.dockWrap.dataset.danger = danger;
+    if (this.el.dockCount) {
+      this.el.dockCount.textContent = `${dockTiles.length}/${DOCK_CAPACITY} 槽`;
+    }
   }
 
   _renderPowers() {

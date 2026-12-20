@@ -12,7 +12,7 @@
   <meta name="description" content="100% 保证可解的多层雕纹三连叠牌益智游戏。逆向剥层发牌告别死局与广告墙，内置免费撤回、移出暂存、洗牌与智算提示，三座雕纹星阵与每日挑战打开即玩。" />
   <link rel="icon" href="./icons/icon.svg?v=1" type="image/svg+xml" />
   <link rel="manifest" href="./manifest.webmanifest?v=3" />
-  <link rel="stylesheet" href="./css/tile-zen.css?v=2" />
+  <link rel="stylesheet" href="./css/tile-zen.css?v=3" />
   <script defer data-mobile="tile-zen" src="../../shared/mobile.js?v=4"></script>
 </head>
 <body>
@@ -117,7 +117,7 @@
       <section class="tz-shelf-wrap" id="tz-shelf-wrap" data-empty="true" aria-label="移出暂存架（最多 3 格，牌面可自由点回）">
         <div class="tz-shelf-label">
           <span>暂存架</span>
-          <span class="tz-shelf-hint" id="tz-shelf-hint">使用「移出暂存 (X)」可将槽左 3 张暂放此处</span>
+          <span class="tz-shelf-hint" id="tz-shelf-hint">危急时可将槽左 3 张移出暂放</span>
         </div>
         <div class="tz-shelf-slots" id="tz-shelf-slots">
           <div class="tz-shelf-bay" data-shelf-slot="0"></div>
@@ -128,17 +128,23 @@
 
       <!-- 7-Slot Harmony Dock -->
       <section class="tz-dock-wrap" id="tz-dock-wrap" data-danger="none" aria-label="七槽自动归类消除槽">
-        <div class="tz-dock-track" id="tz-dock-track">
-          <div class="tz-dock-slot" data-slot="0" aria-hidden="true"><span>1</span></div>
-          <div class="tz-dock-slot" data-slot="1" aria-hidden="true"><span>2</span></div>
-          <div class="tz-dock-slot" data-slot="2" aria-hidden="true"><span>3</span></div>
-          <div class="tz-dock-slot" data-slot="3" aria-hidden="true"><span>4</span></div>
-          <div class="tz-dock-slot" data-slot="4" aria-hidden="true"><span>5</span></div>
-          <div class="tz-dock-slot" data-slot="5" aria-hidden="true"><span>6</span></div>
-          <div class="tz-dock-slot" data-slot="6" aria-hidden="true"><span>7</span></div>
+        <div class="tz-dock-head">
+          <span class="tz-dock-title">七槽和鸣</span>
+          <span class="tz-dock-meta tz-mono"><span id="tz-progress-pct">清盘 0%</span> · <strong id="tz-dock-count">0/7 槽</strong></span>
         </div>
-        <div class="tz-dock-tiles" id="tz-dock-tiles" aria-live="polite"></div>
-        <div class="tz-dock-fx" id="tz-dock-fx" aria-hidden="true"></div>
+        <div class="tz-dock-body">
+          <div class="tz-dock-track" id="tz-dock-track">
+            <div class="tz-dock-slot" data-slot="0" aria-hidden="true"><span>1</span></div>
+            <div class="tz-dock-slot" data-slot="1" aria-hidden="true"><span>2</span></div>
+            <div class="tz-dock-slot" data-slot="2" aria-hidden="true"><span>3</span></div>
+            <div class="tz-dock-slot" data-slot="3" aria-hidden="true"><span>4</span></div>
+            <div class="tz-dock-slot" data-slot="4" aria-hidden="true"><span>5</span></div>
+            <div class="tz-dock-slot" data-slot="5" aria-hidden="true"><span>6</span></div>
+            <div class="tz-dock-slot" data-slot="6" aria-hidden="true"><span>7</span></div>
+          </div>
+          <div class="tz-dock-tiles" id="tz-dock-tiles" aria-live="polite"></div>
+          <div class="tz-dock-fx" id="tz-dock-fx" aria-hidden="true"></div>
+        </div>
       </section>
 
       <!-- 4 Free Zero-Ad Tactical Power Controls -->
@@ -258,6 +264,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./js/app.js?v=2"></script>
+  <script type="module" src="./js/app.js?v=3"></script>
 </body>
 </html>
