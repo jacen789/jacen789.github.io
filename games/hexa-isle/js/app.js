@@ -439,7 +439,8 @@ export class HexaIsleApp {
       canvas.addEventListener('pointerup', (e) => this._handlePointerUp(e));
       canvas.addEventListener('pointercancel', (e) => this._handlePointerUp(e));
       canvas.addEventListener('lostpointercapture', (e) => this._handlePointerUp(e));
-      canvas.addEventListener('pointerleave', () => {
+      canvas.addEventListener('pointerleave', (event) => {
+        if (event.pointerType === 'touch' && this.pendingSlot) return;
         if (!this.dragState) {
           this.hoverSlot = null;
           canvas.classList.remove('is-hover-slot');
@@ -572,6 +573,7 @@ export class HexaIsleApp {
       return;
     }
 
+    this.pendingSlot = null;
     this.hintMove = hint;
     this.game.setRotation(hint.rotation);
     this.hoverSlot = { q: hint.q, r: hint.r, key: hint.key };
@@ -616,8 +618,10 @@ export class HexaIsleApp {
     }
 
     this.hintMove = null;
+    this.pendingSlot = null;
     this.manualOverrideKey = null;
     this.hoverSlot = null;
+    this.pendingSlot = null;
     this._previewDirty = true;
 
     if (this.dom.onboardingTip && !this.dom.onboardingTip.hidden) {
@@ -673,6 +677,7 @@ export class HexaIsleApp {
     }
     this.game.consumeEvents();
     this.hintMove = null;
+    this.pendingSlot = null;
     this.manualOverrideKey = null;
     this._previewDirty = true;
     this.audio.playUndo();
@@ -1091,9 +1096,22 @@ export class HexaIsleApp {
 
     if (event.type !== 'pointerup' || wasDrag || this._isOverlayBlocking()) return;
 
-    // 轻击 / 单击开放边缘槽位即刻落子
+    // Touch has no hover. Keep a preview through pointerleave until confirmed.
     const slot = this._pickFrontierAtScreen(pt.x, pt.y);
-    if (!slot || this.game.phase !== 'playing') return;
+    if (!slot || this.game.phase !== 'playing') {
+      this.hoverSlot = null;
+      this.pendingSlot = null;
+      return;
+    }
+    if (event.pointerType === 'touch' && this.pendingSlot !== slot.key) {
+      this.pendingSlot = slot.key;
+      this.hoverSlot = slot;
+      this.hintMove = null;
+      this._applyAutoAlignForSlot(slot);
+      this.dom.onboardingTip.hidden = true;
+      this._showToast('再点此格拼合 · 可先旋转或改选其他格', { duration: 1500 });
+      return;
+    }
 
     if (this.autoAlign && this.manualOverrideKey !== slot.key) {
       const best = this.game.getBestRotationFor(slot.q, slot.r);
