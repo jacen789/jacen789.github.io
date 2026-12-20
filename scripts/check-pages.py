@@ -236,6 +236,12 @@ def check_tool(page, name):
         assert not page.locator('#redact-terms').input_value()
         assert not page.locator('#redact-output').input_value()
     elif name == 'chroma-lab':
+        page.locator('#proof-colors button').first.wait_for()
+        colors = page.locator('#proof-colors button')
+        assert colors.count() == 6
+        original = colors.all_text_contents()
+        page.locator('[data-sample="arctic-dawn"]').first.tap()
+        page.wait_for_function("old => document.querySelector('#proof-colors').textContent !== old", arg=''.join(original))
         page.locator('.mobile-pages button').nth(1).tap()
         page.locator('#palette-grid > *').first.wait_for()
         page.locator('.mobile-pages button').last.tap()

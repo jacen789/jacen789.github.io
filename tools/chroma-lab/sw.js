@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'chroma-lab-';
-const CACHE_NAME = `${CACHE_PREFIX}v10`;
+const CACHE_NAME = `${CACHE_PREFIX}v11`;
 const APP_SHELL = [
   '../../shared/mobile.css',
   '../../shared/mobile.js',

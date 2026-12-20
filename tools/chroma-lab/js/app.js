@@ -573,6 +573,17 @@ function initBrowserStudio() {
       return seg;
     });
     paletteRibbon.replaceChildren(...ribbonNodes);
+    const colors = document.getElementById('proof-colors');
+    colors.replaceChildren(...state.swatches.map(({ hex, name }) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.style.background = hex;
+      chip.style.color = contrastRatio(hex, '#fff') > contrastRatio(hex, '#000') ? '#fff' : '#101010';
+      chip.textContent = hex.toUpperCase();
+      chip.setAttribute('aria-label', '复制' + name + ' ' + chip.textContent);
+      chip.onclick = () => copyTextToClipboard(chip.textContent, chip.textContent);
+      return chip;
+    }));
 
     // 2. 6 Swatch cards (zero innerHTML = "")
     const cards = state.swatches.map((s, idx) => {
@@ -1400,6 +1411,12 @@ function initBrowserStudio() {
     bindContrastCheck();
     // Sample selectors
     document.querySelectorAll('.sample-pill[data-sample]').forEach((btn) => {
+      const preview = document.createElement('canvas');
+      preview.width = 128;
+      preview.height = 80;
+      preview.setAttribute('aria-hidden', 'true');
+      renderStudioSample(preview.getContext('2d'), preview.width, preview.height, btn.dataset.sample);
+      btn.prepend(preview);
       btn.addEventListener('click', () => loadStudioSample(btn.dataset.sample));
     });
 

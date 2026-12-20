@@ -1855,3 +1855,45 @@ dialog::backdrop {
   text-align: center;
   font-size: 16px;
 }
+
+/* Photographic proofs */
+:root { --bg:#100f16; --surface:#1c1b25; --surface-2:#272632; --brass:#c5acff; --brass-bright:#d7c4ff; --brass-soft:#c0a4ff21; --text-2:#e3deee }
+body { background:radial-gradient(ellipse at 18% 4%,#32263c,transparent 50%),var(--bg) }
+.studio-card { box-shadow:0 12px 30px #0002 }
+.stage-samples .sample-pill { height:auto; display:flex; align-items:center; gap:8px; border-radius:10px; padding:4px 10px 4px 4px; min-height:44px }
+.sample-pill canvas { width:44px; height:34px; object-fit:cover; border-radius:6px }
+.stage-card #stage-viewport { max-width:none }
+.proof-palette { margin-top:12px }
+.proof-palette > div:first-child { display:flex; justify-content:space-between; align-items:center; color:var(--muted); font-size:12px; margin-bottom:6px }
+.proof-palette strong { color:var(--text); font-size:14px }
+#proof-colors { display:grid; grid-template-columns:repeat(6,1fr); border:1px solid var(--line-strong); overflow:hidden; border-radius:10px }
+#proof-colors button { height:clamp(48px,7vh,78px); font:600 12px var(--font-mono); border:0; border-radius:0; padding:0; cursor:copy }
+#proof-colors button:is(:hover,:focus-visible) { outline:2px solid currentColor; outline-offset:-5px }
+#preset-grid .preset-btn { padding:12px; border-radius:10px }
+.preset-swatch-bar .preset-swatch-dot { height:8px }
+#app .mobile-pages button[aria-pressed=true] { background:var(--brass) }
+@media (min-width:981px) {
+  .stage-card #stage-viewport { max-width: max(480px,86vh) }
+  .workbench-card .workbench-tabs { position:sticky; top:0; z-index:3 }
+}
+@media (max-width:740px) {
+  #proof-colors { grid-template-columns:repeat(3,1fr) }
+  .stage-samples { width:100%; flex-wrap:nowrap }
+  .stage-samples .sample-pill { flex:1; flex-direction:column; padding:4px; gap:4px; font-size:12px }
+  .sample-pill canvas { width:100%; height:32px }
+  .stage-io-actions { width:100% }
+  .stage-io-actions button { flex:1; min-height:40px }
+}
+@media (orientation:landscape) and (max-height:540px) {
+  #app .stage-card { display:grid; grid-template-columns:minmax(0,1fr) 44%; gap:10px; padding:8px; align-items:start }
+  .stage-card #stage-viewport { grid-column:1; grid-row:1/4; max-width:max(270px,94dvh); align-self:center }
+  .stage-toolbar { grid-column:2; margin:0; gap:6px }
+  .stage-samples, .stage-io-actions { width:100% }
+  .stage-samples .sample-pill { flex:1; padding:6px 2px; min-height:38px; justify-content:center; font-size:12px }
+  .sample-pill canvas { display:none }
+  .stage-io-actions button { flex:1; min-height:38px }
+  .proof-palette { grid-column:2; margin:0 }
+  #proof-colors { grid-template-columns:repeat(3,1fr) }
+  #proof-colors button { height:42px; font-size:11px }
+  .stage-footer,.stage-telemetry-bar { grid-column:1/-1; margin-top:0 }
+}

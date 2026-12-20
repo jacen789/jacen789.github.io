@@ -27,7 +27,7 @@
       <div class="topbar-right">
         <div class="privacy-pill">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 14v3"/></svg>
-          <span>100% 本地离线 · 零上传</span>
+          <span>本机处理</span>
         </div>
         <button type="button" id="btn-open-export" class="top-btn top-btn-brass" command="show-modal" commandfor="export-dialog">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
@@ -73,7 +73,7 @@
 
               <!-- Floating Telemetry Badges -->
               <div class="stage-overlay-badges" aria-hidden="true">
-                <span id="badge-before" class="stage-badge stage-badge-left">原片 BEFORE</span>
+                <span id="badge-before" class="stage-badge stage-badge-left">原片</span>
                 <div class="stage-badge-right-group">
                   <span id="stage-cvd-badge" class="stage-badge stage-badge-cvd" hidden>色觉模拟</span>
                   <span id="stage-lut-badge" class="stage-badge stage-badge-right">青橙电影 · 100%</span>
@@ -110,6 +110,10 @@
             </div>
 
             <!-- Live Intensity & Split Bar -->
+            <div class="proof-palette">
+              <div><strong>画面主色</strong><span>点色块复制 HEX</span></div>
+              <div id="proof-colors" role="group" aria-label="复制画面主色"></div>
+            </div>
             <div class="stage-footer">
               <div class="intensity-control">
                 <div class="slider-head">
