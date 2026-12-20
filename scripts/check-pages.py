@@ -382,6 +382,10 @@ def check_game_opening(page, name):
         page.locator('#undo').tap()
         assert '0 步' in page.locator('#score').inner_text()
         assert not page.locator('#board .helped').count()
+        page.locator('#redo').tap()
+        assert '1 步' in page.locator('#score').inner_text()
+        assert page.locator('#redo').is_disabled()
+        page.locator('#undo').tap()
         page.evaluate('''() => {
             for (let i = 0; i < 60 && document.querySelector('#next').hidden; i++)
                 document.querySelector('#hint').click();

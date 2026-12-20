@@ -8,6 +8,7 @@ const mode = byId('mode');
 const board = byId('board');
 const isCampaign = () => mode.value === '0';
 let seed, game, history, hints, won;
+const undone = [];
 
 function render(previous) {
   const live = powered(game);
@@ -39,10 +40,11 @@ function render(previous) {
   byId('score').textContent = live.size + '/' + size + ' 点亮  ·  ' + history.length + ' 步 / 目标 ' + game.target + '  ·  最佳 ' + map.best;
   byId('next').hidden = !won || !isCampaign();
   byId('undo').disabled = won || !history.length;
+  byId('redo').disabled = won || !undone.length;
   byId('hint').disabled = won;
 }
 
-function move(i, assist = false) {
+function move(i, assist = false, redo = false) {
   if (won) return;
   const previous = powered(game);
   if (!turn(game, i)) return;
@@ -51,6 +53,7 @@ function move(i, assist = false) {
     hints++;
     board.children[i].classList.add('helped');
   }
+  if (!redo) undone.length = 0;
   history.push(i);
   const count = powered(game).size;
   play(310 + count * 12);
@@ -69,6 +72,7 @@ function reset(fresh = false) {
   game = generate(daily || isCampaign() ? 4 + Math.floor((stage - 1) / 8) : Number(mode.value) + 3, seed, stage);
   hints = 0;
   history = [];
+  undone.length = 0;
   byId('level').hidden = !isCampaign();
   byId('fresh').hidden = isCampaign() || daily;
   board.style.setProperty('--size', game.size);
@@ -85,8 +89,12 @@ function reset(fresh = false) {
 byId('undo').onclick = () => {
   board.querySelector('.helped')?.classList.remove('helped');
   const i = history.pop();
+  undone.push(i);
   for (let j = 0; j < 3; j++) turn(game, i);
   render();
+};
+byId('redo').onclick = () => {
+  if (undone.length && !won) move(undone.pop(), false, true);
 };
 byId('hint').onclick = () => move(solution(game)[0], true);
 byId('restart').onclick = () => reset();
