@@ -10,27 +10,28 @@
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="stylesheet" href="../../shared/mobile.css">
   <link rel="stylesheet" href="../../shared/fx.css">
+  <link rel="stylesheet" href="../../shared/ui.css">
   <link rel="stylesheet" href="./css/pulse-beat.css">
   <script defer data-mobile="pulse-beat" data-orientation="landscape" src="../../shared/mobile.js?v=4"></script>
 </head>
 <body>
-  <div class="stage" id="pulse-stage">
+  <div class="ui-stage" id="pulse-stage">
     <canvas id="pulse-canvas" aria-label="星脉节拍 4 轨音游赛道"></canvas>
 
-    <header class="hud" aria-label="对局信息">
-      <div class="hud-left">
-        <a class="chip-btn" href="../../index.html" aria-label="返回作品库">← 作品库</a>
-        <div class="track-pill" id="hud-track">星港漫游 · 108 BPM</div>
+    <header class="ui-hud" aria-label="对局信息">
+      <div>
+        <a class="ui-chip" href="../../index.html" aria-label="返回作品库">← 作品库</a>
+        <div class="ui-pill track-pill" id="hud-track">星港漫游 · 108 BPM</div>
       </div>
-      <div class="hud-center">
-        <div class="stat-pill"><span class="stat-label">得分</span><strong id="hud-score">0</strong></div>
-        <div class="stat-pill"><span class="stat-label">准度</span><strong id="hud-acc">100.0%</strong></div>
-        <div class="stat-pill"><span class="stat-label">连击</span><strong id="hud-combo">0</strong></div>
+      <div>
+        <div class="ui-pill"><span>得分</span><strong id="hud-score">0</strong></div>
+        <div class="ui-pill"><span>准度</span><strong id="hud-acc">100.0%</strong></div>
+        <div class="ui-pill"><span>连击</span><strong id="hud-combo">0</strong></div>
       </div>
-      <div class="hud-right">
-        <button type="button" class="chip-btn" id="btn-mute" aria-pressed="false" title="切换静音">🔊</button>
-        <button type="button" class="chip-btn" id="btn-pause" title="暂停或继续" disabled>暂停</button>
-        <button type="button" class="chip-btn" id="btn-lobby" title="选择曲目">曲库</button>
+      <div>
+        <button type="button" class="ui-chip" id="btn-mute" aria-pressed="false" title="切换静音">🔊</button>
+        <button type="button" class="ui-chip" id="btn-pause" title="暂停或继续" disabled>暂停</button>
+        <button type="button" class="ui-chip" id="btn-lobby" title="选择曲目">曲库</button>
       </div>
     </header>
 
@@ -43,14 +44,14 @@
       <button type="button" class="lane-pad" data-lane="3" aria-label="第 4 轨 K">K</button>
     </div>
 
-    <section class="overlay" id="lobby-overlay" aria-label="曲目选择">
-      <div class="panel">
-        <div class="panel-head">
+    <section class="ui-overlay" id="lobby-overlay" aria-label="曲目选择">
+      <div class="ui-panel">
+        <div class="ui-panel-head">
           <div>
-            <p class="eyebrow">PULSE BEAT · 4-KEY SYNTH RHYTHM</p>
+            <p class="ui-eyebrow">PULSE BEAT · 4-KEY SYNTH RHYTHM</p>
             <h1>星脉节拍</h1>
           </div>
-          <div class="career-strip" id="career-strip">最高分 0 · 全连 0 次</div>
+          <div class="ui-career" id="career-strip">最高分 0 · 全连 0 次</div>
         </div>
 
         <div class="track-grid" id="track-grid" role="radiogroup" aria-label="选择挑战曲目"></div>
@@ -58,7 +59,7 @@
         <div class="control-row">
           <label class="ctrl-item" for="speed-select">
             <span>流速</span>
-            <select id="speed-select">
+            <select class="ui-select" id="speed-select">
               <option value="1">1.0× 标准</option>
               <option value="1.15">1.15× 疾速</option>
               <option value="1.25">1.25× 极速</option>
@@ -68,42 +69,38 @@
             <span>延迟校准 <strong id="offset-val">0 ms</strong></span>
             <input type="range" id="offset-range" min="-100" max="100" step="5" value="0" aria-valuetext="0 毫秒">
           </label>
-          <a class="chip-btn" href="../../index.html#game-backup">备份战绩</a>
+          <a class="ui-chip" href="../../index.html#game-backup">备份战绩</a>
         </div>
 
-        <div class="panel-actions">
-          <p class="key-hint">键盘 <kbd>D</kbd> <kbd>F</kbd> <kbd>J</kbd> <kbd>K</kbd> 或直接点击 / 触控 4 条光轨 · 15 连击激活 FEVER ×2</p>
-          <button type="button" class="primary-btn fx-press" id="btn-start">开始演奏</button>
+        <div class="ui-panel-head">
+          <p class="key-hint">键盘 <kbd class="ui-kbd">D</kbd> <kbd class="ui-kbd">F</kbd> <kbd class="ui-kbd">J</kbd> <kbd class="ui-kbd">K</kbd> 或触控 4 轨 · 15 连击 FEVER ×2</p>
+          <button type="button" class="ui-btn-primary fx-press" id="btn-start">开始演奏</button>
         </div>
       </div>
     </section>
 
-    <section class="overlay" id="result-overlay" hidden aria-label="演奏结算">
-      <div class="panel panel--compact">
-        <div class="result-top">
+    <section class="ui-overlay" id="result-overlay" hidden aria-label="演奏结算">
+      <div class="ui-panel ui-panel--compact">
+        <div class="ui-panel-head">
           <div>
-            <p class="eyebrow" id="res-track">ORBIT CRUISE</p>
+            <p class="ui-eyebrow" id="res-track">ORBIT CRUISE</p>
             <h2 id="res-headline">演奏完成</h2>
           </div>
           <div class="grade-badge" id="res-grade">S</div>
         </div>
-
         <div class="result-stats">
           <div class="res-card"><span>总分</span><strong id="res-score">0</strong></div>
           <div class="res-card"><span>准度</span><strong id="res-acc">100%</strong></div>
           <div class="res-card"><span>最大连击</span><strong id="res-combo">0</strong></div>
         </div>
-
         <div class="judge-breakdown" id="res-breakdown"></div>
-
-        <div class="panel-actions">
-          <button type="button" class="chip-btn" id="btn-res-lobby">更换曲目</button>
-          <button type="button" class="primary-btn fx-press" id="btn-retry">再来一局</button>
+        <div class="ui-panel-head">
+          <button type="button" class="ui-chip" id="btn-res-lobby">更换曲目</button>
+          <button type="button" class="ui-btn-primary fx-press" id="btn-retry">再来一局</button>
         </div>
       </div>
     </section>
   </div>
-
   <script type="module" src="./js/app.js"></script>
 </body>
 </html>

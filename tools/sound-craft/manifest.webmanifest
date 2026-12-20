@@ -1,0 +1,19 @@
+{
+  "name": "星音台 · SOUND CRAFT",
+  "short_name": "星音台",
+  "description": "纯前端 Web Audio 离线声学工作台：实时示波器、Tap 测速节拍器、可弹奏合成琴、参考频率发生器与麦克风半音阶调音器。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#080b13",
+  "theme_color": "#080b13",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

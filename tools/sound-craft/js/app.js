@@ -1,0 +1,305 @@
+/**
+ * SOUND CRAFT · Offline Web Audio Studio Controller (~215 lines).
+ * Drives live AnalyserNode oscilloscope, Pro Metronome + Tap Tempo, Poly Synth + Tone Gen, and Mic Tuner.
+ */
+
+import {
+  bindTablist, clamp, createToast, el, registerServiceWorker, resizeCanvasDpr,
+} from '../../../shared/app-kit.js';
+import { PIANO_KEYS, detectPitchHz, estimateTapBpm, frequencyToNote, midiToFreq } from './engine.js';
+
+function boot() {
+  const $ = (id) => document.getElementById(id);
+  const canvas = $('scope-canvas');
+  const ctx2d = canvas.getContext('2d');
+  const bpmRange = $('bpm-range');
+  const sigSelect = $('sig-select');
+  const waveSelect = $('wave-select');
+  const toneRange = $('tone-range');
+  const masterVol = $('master-vol');
+  const showToast = createToast('#toast', 2200);
+
+  let audioCtx = null;
+  let masterGain = null;
+  let analyser = null;
+  let waveBuf = null;
+
+  let bpm = 120;
+  let beatsPerBar = 4;
+  let metroRunning = false;
+  let metroTimer = 0;
+  let metroBeat = 0;
+  let tapTimes = [];
+
+  let refOsc = null;
+  let micStream = null;
+  let micSource = null;
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      audioCtx = new Ctx();
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = (Number(masterVol.value) || 55) / 100 * 0.45;
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 2048;
+      waveBuf = new Float32Array(analyser.fftSize);
+      masterGain.connect(analyser);
+      analyser.connect(audioCtx.destination);
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+    return audioCtx;
+  }
+
+  masterVol.addEventListener('input', () => {
+    if (masterGain && audioCtx) {
+      masterGain.gain.setTargetAtTime((Number(masterVol.value) || 0) / 100 * 0.45, audioCtx.currentTime, 0.02);
+    }
+  });
+
+  // 1. Accessible Tablist
+  const panels = [...document.querySelectorAll('.module-panel')];
+  bindTablist(document.querySelectorAll('.sc-tab'), (tab) => {
+    for (const p of panels) p.hidden = p.id !== tab.dataset.panel;
+  });
+
+  // 2. Pro Metronome + Tap Tempo
+  function renderBeatOrbs() {
+    $('beat-orbs').replaceChildren(...Array.from({ length: beatsPerBar }, (_, i) => el('span', {
+      class: `beat-orb${i === 0 ? ' is-accent' : ''}`,
+    })));
+  }
+
+  function setBpm(next) {
+    bpm = clamp(Math.round(next), 30, 240);
+    bpmRange.value = String(bpm);
+    $('bpm-display').textContent = String(bpm);
+    if (metroRunning) {
+      clearInterval(metroTimer);
+      metroTimer = setInterval(tickMetronome, 60000 / bpm);
+    }
+  }
+
+  function tickMetronome() {
+    const ac = ensureAudio();
+    const beatIdx = metroBeat % beatsPerBar;
+    metroBeat += 1;
+    const orbs = $('beat-orbs').children;
+    for (let i = 0; i < orbs.length; i += 1) orbs[i].classList.toggle('is-on', i === beatIdx);
+    if (!ac) return;
+    const now = ac.currentTime;
+    const osc = ac.createOscillator();
+    const g = ac.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(beatIdx === 0 ? 1240 : 840, now);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(beatIdx === 0 ? 0.65 : 0.4, now + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.065);
+    osc.connect(g);
+    g.connect(masterGain);
+    osc.start(now);
+    osc.stop(now + 0.075);
+  }
+
+  $('btn-metro-toggle').addEventListener('click', () => {
+    metroRunning = !metroRunning;
+    $('btn-metro-toggle').textContent = metroRunning ? '停止节拍' : '启动节拍';
+    if (metroRunning) {
+      metroBeat = 0;
+      tickMetronome();
+      metroTimer = setInterval(tickMetronome, 60000 / bpm);
+    } else {
+      clearInterval(metroTimer);
+      for (const orb of $('beat-orbs').children) orb.classList.remove('is-on');
+    }
+  });
+
+  $('btn-tap').addEventListener('click', () => {
+    const now = performance.now();
+    if (tapTimes.length && now - tapTimes[tapTimes.length - 1] > 2200) tapTimes = [];
+    tapTimes.push(now);
+    if (tapTimes.length > 6) tapTimes.shift();
+    const est = estimateTapBpm(tapTimes);
+    if (est) setBpm(est);
+  });
+
+  bpmRange.addEventListener('input', () => setBpm(Number(bpmRange.value)));
+  $('btn-bpm-minus').addEventListener('click', () => setBpm(bpm - 1));
+  $('btn-bpm-plus').addEventListener('click', () => setBpm(bpm + 1));
+  sigSelect.addEventListener('change', () => { beatsPerBar = Number(sigSelect.value) || 4; metroBeat = 0; renderBeatOrbs(); });
+
+  // 3. Polyphonic Synth Keyboard & Continuous Tone Generator
+  function playNote(midi, keyEl) {
+    const ac = ensureAudio();
+    if (!ac) return;
+    keyEl?.classList.add('is-active');
+    setTimeout(() => keyEl?.classList.remove('is-active'), 180);
+    const now = ac.currentTime;
+    const osc = ac.createOscillator();
+    const g = ac.createGain();
+    osc.type = waveSelect.value;
+    osc.frequency.setValueAtTime(midiToFreq(midi), now);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.45, now + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.55);
+    osc.connect(g);
+    g.connect(masterGain);
+    osc.start(now);
+    osc.stop(now + 0.58);
+  }
+
+  const keyButtons = new Map();
+  $('piano-rail').replaceChildren(...PIANO_KEYS.map((item) => {
+    const btn = el('button', {
+      type: 'button',
+      class: `piano-key${item.black ? ' is-black' : ''}`,
+      onPointerdown: (e) => { e.preventDefault(); playNote(item.midi, btn); },
+    }, el('span', { text: item.note }), el('small', { text: item.key }));
+    keyButtons.set(item.key.toLowerCase(), { midi: item.midi, btn });
+    return btn;
+  }));
+
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat || $('panel-synth').hidden || ['INPUT', 'SELECT', 'TEXTAREA'].includes(e.target?.tagName)) return;
+    const hit = keyButtons.get(e.key.toLowerCase());
+    if (hit) playNote(hit.midi, hit.btn);
+  });
+
+  function setToneHz(hz) {
+    toneRange.value = String(hz);
+    $('tone-hz').textContent = `${hz} Hz`;
+    if (refOsc && audioCtx) refOsc.frequency.setTargetAtTime(hz, audioCtx.currentTime, 0.02);
+  }
+
+  toneRange.addEventListener('input', () => setToneHz(Number(toneRange.value)));
+  for (const btn of document.querySelectorAll('[data-tone]')) {
+    btn.addEventListener('click', () => setToneHz(Number(btn.dataset.tone)));
+  }
+
+  $('btn-tone-toggle').addEventListener('click', () => {
+    if (refOsc) {
+      refOsc.stop();
+      refOsc.disconnect();
+      refOsc = null;
+      $('btn-tone-toggle').textContent = '播放参考音';
+      return;
+    }
+    const ac = ensureAudio();
+    if (!ac) return;
+    refOsc = ac.createOscillator();
+    refOsc.type = waveSelect.value;
+    refOsc.frequency.setValueAtTime(Number(toneRange.value) || 440, ac.currentTime);
+    refOsc.connect(masterGain);
+    refOsc.start();
+    $('btn-tone-toggle').textContent = '停止参考音';
+  });
+
+  // 4. Opt-in Chromatic Mic Tuner (local only)
+  async function toggleMic() {
+    if (micStream) {
+      micStream.getTracks().forEach((t) => t.stop());
+      micSource?.disconnect();
+      micStream = null;
+      micSource = null;
+      $('btn-mic-toggle').textContent = '开启麦克风调音';
+      $('tuner-note').textContent = '--';
+      $('tuner-hz').textContent = '麦克风已关闭';
+      return;
+    }
+    if (!navigator.mediaDevices?.getUserMedia) {
+      showToast('当前环境不支持麦克风接入');
+      return;
+    }
+    try {
+      const ac = ensureAudio();
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false } });
+      micSource = ac.createMediaStreamSource(micStream);
+      micSource.connect(analyser);
+      $('btn-mic-toggle').textContent = '关闭麦克风';
+      $('tuner-hz').textContent = '正在监听音高（仅本机分析）…';
+    } catch {
+      showToast('未获得麦克风权限，请检查浏览器设置');
+    }
+  }
+  $('btn-mic-toggle').addEventListener('click', toggleMic);
+
+  // 5. Real-Time Luminous Oscilloscope + Live Pitch Readout
+  let scopeSize = { width: 640, height: 140, dpr: 1 };
+  const resizeScope = () => {
+    const r = canvas.getBoundingClientRect();
+    scopeSize = resizeCanvasDpr(canvas, r.width || 640, r.height || 140, 2);
+  };
+  window.addEventListener('resize', resizeScope);
+  resizeScope();
+
+  let phase = 0;
+  function drawScope() {
+    phase += 0.04;
+    const { width: w, height: h, dpr } = scopeSize;
+    ctx2d.save();
+    ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx2d.fillStyle = '#070a12';
+    ctx2d.fillRect(0, 0, w, h);
+
+    // Subtle acoustic grid
+    ctx2d.strokeStyle = 'rgba(148, 163, 184, 0.1)';
+    ctx2d.lineWidth = 1;
+    ctx2d.beginPath();
+    ctx2d.moveTo(0, h / 2);
+    ctx2d.lineTo(w, h / 2);
+    ctx2d.stroke();
+
+    let liveEnergy = 0;
+    if (analyser && waveBuf) {
+      analyser.getFloatTimeDomainData(waveBuf);
+      for (let i = 0; i < waveBuf.length; i += 8) liveEnergy += Math.abs(waveBuf[i]);
+
+      if (micStream && !$('panel-tuner').hidden) {
+        const hz = detectPitchHz(waveBuf, audioCtx.sampleRate);
+        const info = frequencyToNote(hz);
+        if (info) {
+          $('tuner-note').textContent = info.note;
+          $('tuner-hz').textContent = `${hz.toFixed(1)} Hz · ${info.cents >= 0 ? '+' : ''}${info.cents} cents${info.inTune ? ' · 已准' : ''}`;
+          $('cents-needle').style.left = `${clamp(50 + info.cents, 4, 96)}%`;
+        }
+      }
+    }
+
+    ctx2d.beginPath();
+    const grad = ctx2d.createLinearGradient(0, 0, w, 0);
+    grad.addColorStop(0, '#38bdf8');
+    grad.addColorStop(0.5, '#5cc8ff');
+    grad.addColorStop(1, '#e5b85c');
+    ctx2d.strokeStyle = grad;
+    ctx2d.lineWidth = 2.4;
+
+    if (liveEnergy > 0.25 && waveBuf) {
+      const step = Math.max(1, Math.floor(waveBuf.length / w));
+      for (let x = 0; x < w; x += 2) {
+        const idx = Math.min(waveBuf.length - 1, Math.floor((x / w) * waveBuf.length));
+        const y = h * 0.5 + clamp(waveBuf[idx] * h * 0.42, -h * 0.44, h * 0.44);
+        if (x === 0) ctx2d.moveTo(x, y);
+        else ctx2d.lineTo(x, y);
+      }
+    } else {
+      for (let x = 0; x <= w; x += 4) {
+        const y = h * 0.5 + Math.sin(x * 0.02 + phase) * 14 * Math.sin((x / w) * Math.PI);
+        if (x === 0) ctx2d.moveTo(x, y);
+        else ctx2d.lineTo(x, y);
+      }
+    }
+    ctx2d.stroke();
+    ctx2d.restore();
+    window.requestAnimationFrame(drawScope);
+  }
+
+  renderBeatOrbs();
+  registerServiceWorker();
+  window.requestAnimationFrame(drawScope);
+}
+
+if (typeof document !== 'undefined') {
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
+  else boot();
+}

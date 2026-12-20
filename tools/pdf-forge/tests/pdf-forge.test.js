@@ -451,7 +451,7 @@ test('pdf-forge SW precache, HTML/CSS constraints, and zero innerHTML="" hygiene
 
   // CSS dark scheme & dialog closedby JS fallback checks
   assert.match(cssSource, /color-scheme:\s*dark;/);
-  assert.match(appSource, /if\s*\(\s*!\('closedBy'\s+in\s+HTMLDialogElement\.prototype\)\s*\)/);
+  assert.match(appSource, /bindDialogFallbacks\(/);
   assert.match(appSource, /registerServiceWorker\(/);
 
   // zero innerHTML = "", and zero forbidden numeric+节 pattern across all files

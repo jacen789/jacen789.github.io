@@ -418,7 +418,7 @@ test('text-forge assets satisfy zero innerHTML="", SW precache, and Modern Web G
 
   // app.js accessibility, dialog fallback & SW compliance
   const appJs = fs.readFileSync(path.join(APP_ROOT, 'js/app.js'), 'utf8');
-  assert.ok(appJs.includes("if (!('closedBy' in HTMLDialogElement.prototype))"));
+  assert.ok(appJs.includes('bindDialogFallbacks('));
   assert.ok(appJs.includes("if (typeof window !== 'undefined' && typeof document !== 'undefined')"));
   assert.ok(appJs.includes('registerServiceWorker('));
   assert.ok(appJs.includes("'ArrowLeft'") && appJs.includes("'ArrowRight'") && appJs.includes("'Home'") && appJs.includes("'End'"));

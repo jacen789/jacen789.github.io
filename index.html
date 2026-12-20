@@ -346,6 +346,24 @@
             </div>
           </footer>
         </article>
+
+        <article class="card" data-type="games" data-id="zenorbit" id="zen-orbit">
+          <img class="card-media" src="./games/zen-orbit/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <span class="card-badge">引力模拟</span>
+          <button type="button" class="save" aria-label="收藏引力弦" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./games/zen-orbit/">引力弦</a></h3>
+            <p class="card-stat" id="stat-zen-orbit">牛顿引力 · 实轨预览 · 12 关/每日</p>
+          </header>
+          <p class="card-desc">单指向后拉弦实时预览行星引力弹弓轨道，串联金色星核，用最少发射优雅滑入港湾。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-zenorbit">开始拉弦</span></span>
+            <div class="foot-links">
+              <a class="ghost-btn" href="./games/zen-orbit/?mode=daily">每日</a>
+              <button type="button" class="ghost-btn" data-detail="zenorbit" aria-label="引力弦玩法"><svg><use href="#info"/></svg></button>
+            </div>
+          </footer>
+        </article>
       </div>
     </section>
 
@@ -487,6 +505,23 @@
             <span class="cta-pill"><svg><use href="#play"/></svg><span>打开工坊</span></span>
             <div class="foot-links">
               <button type="button" class="ghost-btn" data-detail="chartcraft" aria-label="星图工坊说明"><svg><use href="#info"/></svg>说明</button>
+            </div>
+          </footer>
+        </article>
+
+        <article class="card" data-type="tools" data-id="soundcraft" id="sound-craft">
+          <img class="card-media" src="./tools/sound-craft/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <span class="card-badge">声学音乐</span>
+          <button type="button" class="save" aria-label="收藏星音台" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./tools/sound-craft/">星音台</a></h3>
+            <p class="card-stat">实时示波 · 节拍合成琴 · 调音器</p>
+          </header>
+          <p class="card-desc">本地 Web Audio 声学工作台：轻点测速节拍器、双八度合成琴、440Hz/1kHz 频率源与麦克风半音阶调音。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span>打开音台</span></span>
+            <div class="foot-links">
+              <button type="button" class="ghost-btn" data-detail="soundcraft" aria-label="星音台说明"><svg><use href="#info"/></svg>说明</button>
             </div>
           </footer>
         </article>
@@ -688,11 +723,25 @@
     <div class="actions"><a class="primary" href="./tools/chart-craft/">打开工坊</a></div>
   </dialog>
 
+  <dialog id="zenorbit-info" closedby="any" aria-labelledby="zenorbit-help">
+    <form method="dialog"><h2 id="zenorbit-help">引力弦 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>极简牛顿万有引力弹弓解谜：在屏幕任意处按下并向后拉弦，实时预览受行星引力弯曲的 90 步星轨虚线，松手即沿引力场优雅滑向目标港湾。</p>
+    <p>内置 12 个手工星轨与每日随机星图，包含双星八字绕飞、反引力斥力井与金色星核串联；零菜单直达星图，一杆入港即可触发庆贺。</p>
+    <div class="actions"><a class="primary" href="./games/zen-orbit/">开始拉弦</a><a href="./games/zen-orbit/?mode=daily">每日星图</a></div>
+  </dialog>
+
+  <dialog id="soundcraft-info" closedby="any" aria-labelledby="soundcraft-help">
+    <form method="dialog"><h2 id="soundcraft-help">星音台 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>纯前端 Web Audio 离线声学工作台：顶部配备实时声波示波器，内置精准时钟节拍器（30–240 BPM、多种拍号与 Tap 轻点测速）。</p>
+    <p>支持 17 键双八度触控/键盘合成琴、80Hz–2kHz 连续参考频率发生器，以及基于本地自相关算法的麦克风半音阶调音器，绝不录音或上传任何音频。</p>
+    <div class="actions"><a class="primary" href="./tools/sound-craft/">打开音台</a></div>
+  </dialog>
+
   <dialog id="game-update" closedby="any" aria-labelledby="update-title">
     <form method="dialog"><h2 id="update-title">正在准备新版本</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
     <p role="status"></p>
     <form method="dialog" class="actions"><button>返回</button><a hidden>继续本地缓存版本</a></form>
   </dialog>
-  <script type="module" src="./portal/js/portal.js?v=34"></script>
+  <script type="module" src="./portal/js/portal.js?v=35"></script>
 </body>
 </html>

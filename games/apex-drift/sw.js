@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js');
 
 const CACHE_PREFIX = 'apex-drift-';
-const CACHE_NAME = `${CACHE_PREFIX}v1`;
+const CACHE_NAME = `${CACHE_PREFIX}v2`;
 const APP_SHELL = [
   './',
   './index.html',
@@ -17,6 +17,7 @@ const APP_SHELL = [
   '../../shared/canvas-path.js',
   '../../shared/celebrate.js',
   '../../shared/fx.css',
+  '../../shared/game-shell.js',
   '../../shared/game-storage.js',
   '../../shared/juice.js',
   '../../shared/mobile.css',
@@ -24,6 +25,7 @@ const APP_SHELL = [
   '../../shared/rng.js',
   '../../shared/screen-awake.js',
   '../../shared/synth.js',
+  '../../shared/ui.css',
   '../../shared/view-transition.js',
 ];
 

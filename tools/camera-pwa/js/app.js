@@ -1,5 +1,6 @@
 import { MAX_RECIPES, loadRecipes, saveRecipes } from './recipes.js';
 import { ShutterAudio } from './shutter-audio.js';
+import { bindDialogFallback, prefersReducedMotion } from '../../../shared/app-kit.js';
 import {
   SAMPLE_EXIF,
   formatAperture,
@@ -70,16 +71,6 @@ function syncSlider(input, text) {
   if (text !== undefined) input.setAttribute?.('aria-valuetext', text);
 }
 
-function installLightDismissFallback(dialog, signal) {
-  if (!dialog || typeof HTMLDialogElement === 'undefined' || 'closedBy' in HTMLDialogElement.prototype) return;
-  dialog.addEventListener('click', (event) => {
-    if (event.target !== dialog) return;
-    const rect = dialog.getBoundingClientRect();
-    const inside = rect.top <= event.clientY && event.clientY <= rect.bottom &&
-      rect.left <= event.clientX && event.clientX <= rect.right;
-    if (!inside) dialog.close();
-  }, { signal });
-}
 
 export function cameraMessage(error) {
   switch (error?.name) {
@@ -154,7 +145,7 @@ export class CameraApp {
     this.dirty = false;
     this.dragCurveIdx = -1;
     this.filmThumbCanvases = new Map();
-    this.reduceMotion = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+    this.reduceMotion = prefersReducedMotion();
 
     this.audio = new ShutterAudio();
     try {
@@ -480,8 +471,8 @@ export class CameraApp {
     this._bindStageInteractions(listen);
     this._bindSplitHandle(listen);
     this._bindCurveCanvas(listen);
-    installLightDismissFallback(byId('roll-dialog'), signal);
-    installLightDismissFallback(byId('recipe-dialog'), signal);
+    bindDialogFallback(byId('roll-dialog'), null, signal);
+    bindDialogFallback(byId('recipe-dialog'), null, signal);
 
     // Drag & drop and clipboard paste import
     let dragDepth = 0;

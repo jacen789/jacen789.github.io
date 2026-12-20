@@ -1,102 +1,73 @@
 /**
- * MARK DECK · Offline Markdown & Slide Deck Studio Controller.
- * Zero .innerHTML assignments, accessible tab navigation, View Transitions, and localStorage persistence.
+ * MARK DECK · Slim Offline Markdown & Slide Deck Studio Controller.
  */
 
 import {
-  copyText,
-  createToast,
-  downloadText,
-  registerServiceWorker,
+  bindTablist, copyText, createToast, downloadText, el, registerServiceWorker,
 } from '../../../shared/app-kit.js';
 import { runViewTransition } from '../../../shared/view-transition.js';
 import {
-  STORAGE_KEY,
-  buildStandaloneHtml,
-  computeDocStats,
-  createInitialNotebook,
-  extractOutline,
-  renderSafeMarkdownInto,
-  splitSlides,
+  STORAGE_KEY, buildStandaloneHtml, computeDocStats, createInitialNotebook,
+  extractOutline, renderSafeMarkdownInto, splitSlides,
 } from './engine.js';
 
 function loadNotebook() {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return createInitialNotebook();
-    const parsed = JSON.parse(raw);
+    const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
     if (Array.isArray(parsed?.docs) && parsed.docs.length > 0) return parsed;
-  } catch {
-    // Fallback to starter templates on storage corruption
-  }
+  } catch { /* fallback */ }
   return createInitialNotebook();
 }
 
 function saveNotebook(nb) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(nb));
-  } catch {
-    // Ignore storage quota errors gracefully
-  }
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(nb)); } catch { /* quota */ }
 }
 
 function boot() {
-  const workspace = document.getElementById('workspace');
-  const docSelect = document.getElementById('doc-select');
-  const docTitleInput = document.getElementById('doc-title-input');
-  const editor = document.getElementById('md-editor');
-  const preview = document.getElementById('md-preview');
-  const outlineList = document.getElementById('outline-list');
-  const telemetry = document.getElementById('doc-telemetry');
-  const deckPane = document.getElementById('deck-pane');
-  const slideContent = document.getElementById('slide-content');
-  const slideCounter = document.getElementById('slide-counter');
-  const fileImport = document.getElementById('file-import');
-  const modeTabs = [...document.querySelectorAll('.mode-tab')];
+  const $ = (id) => document.getElementById(id);
+  const workspace = $('workspace');
+  const docSelect = $('doc-select');
+  const docTitleInput = $('doc-title-input');
+  const editor = $('md-editor');
+  const preview = $('md-preview');
+  const outlineList = $('outline-list');
+  const deckPane = $('deck-pane');
+  const slideContent = $('slide-content');
+  const slideCounter = $('slide-counter');
+  const fileImport = $('file-import');
   const showToast = createToast('#toast', 2200);
 
   let notebook = loadNotebook();
   let mode = 'split';
   let slideIdx = 0;
 
-  function activeDoc() {
-    return notebook.docs.find((d) => d.id === notebook.activeId) || notebook.docs[0];
-  }
+  const activeDoc = () => notebook.docs.find((d) => d.id === notebook.activeId) || notebook.docs[0];
+  const safeFile = () => (activeDoc().title || 'mark-deck').replace(/[\\/:*?"<>|]/g, '-');
 
   function renderDocSelector() {
-    const options = notebook.docs.map((doc) => {
-      const opt = document.createElement('option');
-      opt.value = doc.id;
-      opt.textContent = doc.title || '未命名文档';
-      opt.selected = doc.id === notebook.activeId;
-      return opt;
-    });
-    docSelect.replaceChildren(...options);
+    docSelect.replaceChildren(...notebook.docs.map((doc) => el('option', {
+      value: doc.id,
+      text: doc.title || '未命名文档',
+      selected: doc.id === notebook.activeId,
+    })));
   }
 
   function renderOutline(md) {
     const items = extractOutline(md);
     if (!items.length) {
-      const empty = document.createElement('p');
-      empty.className = 'outline-item';
-      empty.textContent = '使用 # / ## 标题自动生成大纲';
-      outlineList.replaceChildren(empty);
+      outlineList.replaceChildren(el('p', { class: 'outline-item', text: '使用 # / ## 标题自动生成大纲' }));
       return;
     }
-    const nodes = items.map((item) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `outline-item level-${item.level}`;
-      btn.textContent = item.text;
-      btn.addEventListener('click', () => {
-        const lines = editor.value.split('\n');
-        const offset = lines.slice(0, item.line - 1).join('\n').length;
+    outlineList.replaceChildren(...items.map((item) => el('button', {
+      type: 'button',
+      class: `outline-item level-${item.level}`,
+      text: item.text,
+      onClick: () => {
+        const offset = editor.value.split('\n').slice(0, item.line - 1).join('\n').length;
         editor.focus();
         editor.setSelectionRange(offset, offset);
-      });
-      return btn;
-    });
-    outlineList.replaceChildren(...nodes);
+      },
+    })));
   }
 
   function renderSlide() {
@@ -109,12 +80,11 @@ function boot() {
   function syncPreviewAndStats() {
     const md = editor.value;
     const stats = computeDocStats(md);
-    telemetry.textContent = `${stats.words} 字 · ${stats.lines} 行 · ${stats.slides} 页幻灯片 · 约 ${stats.readMin} 分钟阅读`;
+    $('doc-telemetry').textContent = `${stats.words} 字 · ${stats.lines} 行 · ${stats.slides} 页幻灯片 · 约 ${stats.readMin} 分钟阅读`;
     renderSafeMarkdownInto(preview, md);
     renderOutline(md);
-    if (mode === 'deck') {
-      renderSlide();
-    } else {
+    if (mode === 'deck') renderSlide();
+    else {
       slideIdx = Math.max(0, Math.min(stats.slides - 1, slideIdx));
       slideCounter.textContent = `${slideIdx + 1} / ${stats.slides}`;
     }
@@ -130,29 +100,7 @@ function boot() {
     syncPreviewAndStats();
   }
 
-  function setMode(nextMode) {
-    mode = nextMode;
-    if (mode === 'deck') renderSlide();
-    runViewTransition(() => {
-      workspace.dataset.mode = mode;
-      deckPane.hidden = mode !== 'deck';
-      for (const tab of modeTabs) {
-        const active = tab.dataset.mode === mode;
-        tab.setAttribute('aria-selected', String(active));
-        tab.tabIndex = active ? 0 : -1;
-      }
-    });
-  }
-
-  function insertSnippet(snippet, wrapToken = '') {
-    const start = editor.selectionStart;
-    const end = editor.selectionEnd;
-    const selected = editor.value.slice(start, end);
-    const inserted = wrapToken
-      ? `${wrapToken}${selected || '重点内容'}${wrapToken}`
-      : snippet;
-    editor.setRangeText(inserted, start, end, 'end');
-    editor.focus();
+  function commitEdit() {
     const doc = activeDoc();
     doc.content = editor.value;
     doc.updatedAt = Date.now();
@@ -160,15 +108,7 @@ function boot() {
     syncPreviewAndStats();
   }
 
-  // Event wiring
-  editor.addEventListener('input', () => {
-    const doc = activeDoc();
-    doc.content = editor.value;
-    doc.updatedAt = Date.now();
-    saveNotebook(notebook);
-    syncPreviewAndStats();
-  });
-
+  editor.addEventListener('input', commitEdit);
   docTitleInput.addEventListener('input', () => {
     const doc = activeDoc();
     doc.title = docTitleInput.value.trim() || '未命名文档';
@@ -176,33 +116,24 @@ function boot() {
     saveNotebook(notebook);
     renderDocSelector();
   });
+  docSelect.addEventListener('change', () => { notebook.activeId = docSelect.value; saveNotebook(notebook); loadActiveDoc(); });
 
-  docSelect.addEventListener('change', () => {
-    notebook.activeId = docSelect.value;
-    saveNotebook(notebook);
-    loadActiveDoc();
-  });
-
-  document.getElementById('btn-new-doc').addEventListener('click', () => {
+  $('btn-new-doc').addEventListener('click', () => {
     const id = `doc-${Date.now()}`;
-    const doc = {
+    notebook.docs.unshift({
       id,
       title: `新星笺 ${notebook.docs.length + 1}`,
-      content: `# 新星笺\n\n在这里记录想法，用 \`---\` 分隔即可切为幻灯片。\n\n---\n\n## 第二页\n\n- 要点一\n- 要点二\n`,
+      content: '# 新星笺\n\n在这里记录想法，用 `---` 分隔即可切为幻灯片。\n\n---\n\n## 第二页\n\n- 要点一\n- 要点二\n',
       updatedAt: Date.now(),
-    };
-    notebook.docs.unshift(doc);
+    });
     notebook.activeId = id;
     saveNotebook(notebook);
     loadActiveDoc();
     showToast('已创建本地新文档');
   });
 
-  document.getElementById('btn-delete-doc').addEventListener('click', () => {
-    if (notebook.docs.length <= 1) {
-      showToast('至少保留 1 份文档');
-      return;
-    }
+  $('btn-delete-doc').addEventListener('click', () => {
+    if (notebook.docs.length <= 1) { showToast('至少保留 1 份文档'); return; }
     notebook.docs = notebook.docs.filter((d) => d.id !== notebook.activeId);
     notebook.activeId = notebook.docs[0].id;
     saveNotebook(notebook);
@@ -212,7 +143,13 @@ function boot() {
 
   for (const btn of document.querySelectorAll('.fmt-btn[data-insert], .fmt-btn[data-wrap]')) {
     btn.addEventListener('click', () => {
-      insertSnippet(btn.dataset.insert || '', btn.dataset.wrap || '');
+      const start = editor.selectionStart;
+      const end = editor.selectionEnd;
+      const wrap = btn.dataset.wrap || '';
+      const text = wrap ? `${wrap}${editor.value.slice(start, end) || '重点内容'}${wrap}` : (btn.dataset.insert || '');
+      editor.setRangeText(text, start, end, 'end');
+      editor.focus();
+      commitEdit();
     });
   }
 
@@ -220,95 +157,45 @@ function boot() {
     const file = fileImport.files?.[0];
     fileImport.value = '';
     if (!file) return;
-    const text = await file.text();
     const id = `import-${Date.now()}`;
-    const title = file.name.replace(/\.(md|markdown|txt)$/i, '') || '导入文档';
-    notebook.docs.unshift({ id, title, content: text, updatedAt: Date.now() });
+    notebook.docs.unshift({ id, title: file.name.replace(/\.(md|markdown|txt)$/i, '') || '导入文档', content: await file.text(), updatedAt: Date.now() });
     notebook.activeId = id;
     saveNotebook(notebook);
     loadActiveDoc();
     showToast(`已导入 ${file.name}`);
   });
 
-  // Accessible tablist navigation (selection follows focus)
-  for (const tab of modeTabs) {
-    tab.addEventListener('click', () => setMode(tab.dataset.mode));
-    tab.addEventListener('keydown', (e) => {
-      const idx = modeTabs.indexOf(tab);
-      let next = -1;
-      if (e.key === 'ArrowRight') next = (idx + 1) % modeTabs.length;
-      else if (e.key === 'ArrowLeft') next = (idx - 1 + modeTabs.length) % modeTabs.length;
-      else if (e.key === 'Home') next = 0;
-      else if (e.key === 'End') next = modeTabs.length - 1;
-      if (next >= 0) {
-        e.preventDefault();
-        modeTabs[next].focus();
-        setMode(modeTabs[next].dataset.mode);
-      }
+  bindTablist(document.querySelectorAll('.mode-tab'), (tab) => {
+    mode = tab.dataset.mode;
+    if (mode === 'deck') renderSlide();
+    runViewTransition(() => {
+      workspace.dataset.mode = mode;
+      deckPane.hidden = mode !== 'deck';
     });
-  }
-
-  document.getElementById('btn-prev-slide').addEventListener('click', () => {
-    slideIdx -= 1;
-    renderSlide();
-  });
-  document.getElementById('btn-next-slide').addEventListener('click', () => {
-    slideIdx += 1;
-    renderSlide();
-  });
-  document.getElementById('btn-fullscreen').addEventListener('click', () => {
-    if (!document.fullscreenElement) {
-      deckPane.requestFullscreen?.().catch(() => {});
-    } else {
-      document.exitFullscreen?.().catch(() => {});
-    }
   });
 
+  $('btn-prev-slide').addEventListener('click', () => { slideIdx -= 1; renderSlide(); });
+  $('btn-next-slide').addEventListener('click', () => { slideIdx += 1; renderSlide(); });
+  $('btn-fullscreen').addEventListener('click', () => {
+    if (!document.fullscreenElement) deckPane.requestFullscreen?.().catch(() => {});
+    else document.exitFullscreen?.().catch(() => {});
+  });
   window.addEventListener('keydown', (e) => {
     if (mode !== 'deck') return;
-    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') {
-      e.preventDefault();
-      slideIdx += 1;
-      renderSlide();
-    } else if (e.key === 'ArrowLeft' || e.key === 'PageUp') {
-      e.preventDefault();
-      slideIdx -= 1;
-      renderSlide();
-    }
+    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); slideIdx += 1; renderSlide(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); slideIdx -= 1; renderSlide(); }
   });
 
-  document.getElementById('btn-copy-md').addEventListener('click', async () => {
-    const ok = await copyText(editor.value);
-    showToast(ok ? '已复制 Markdown 到剪贴板' : '复制失败，请手动选中');
-  });
-
-  document.getElementById('btn-export-md').addEventListener('click', () => {
-    const doc = activeDoc();
-    const safeName = (doc.title || 'mark-deck').replace(/[\\/:*?"<>|]/g, '-');
-    downloadText(editor.value, `${safeName}.md`, 'text/markdown;charset=utf-8');
-    showToast(`已导出 ${safeName}.md`);
-  });
-
-  document.getElementById('btn-export-html').addEventListener('click', () => {
-    const doc = activeDoc();
-    const safeName = (doc.title || 'mark-deck').replace(/[\\/:*?"<>|]/g, '-');
-    const html = buildStandaloneHtml(doc.title, editor.value);
-    downloadText(html, `${safeName}.html`, 'text/html;charset=utf-8');
-    showToast(`已导出独立网页 ${safeName}.html`);
-  });
-
-  document.getElementById('btn-print').addEventListener('click', () => {
-    window.print();
-  });
+  $('btn-copy-md').addEventListener('click', async () => showToast(await copyText(editor.value) ? '已复制 Markdown 到剪贴板' : '复制失败'));
+  $('btn-export-md').addEventListener('click', () => { downloadText(editor.value, `${safeFile()}.md`, 'text/markdown;charset=utf-8'); showToast(`已导出 ${safeFile()}.md`); });
+  $('btn-export-html').addEventListener('click', () => { downloadText(buildStandaloneHtml(activeDoc().title, editor.value), `${safeFile()}.html`, 'text/html;charset=utf-8'); showToast(`已导出独立网页 ${safeFile()}.html`); });
+  $('btn-print').addEventListener('click', () => window.print());
 
   loadActiveDoc();
   registerServiceWorker();
 }
 
 if (typeof document !== 'undefined') {
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', boot, { once: true });
-  } else {
-    boot();
-  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot, { once: true });
+  else boot();
 }

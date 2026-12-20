@@ -9,9 +9,11 @@ import { celebrate } from '../shared/celebrate.js';
 import { readJpegExifRaw } from '../shared/exif.js';
 import { closeDialogSmooth } from '../shared/dialog.js';
 import {
-  clamp, lerp, prefersReducedMotion, registerServiceWorker,
+  clamp, lerp, prefersReducedMotion, watchReducedMotion, registerServiceWorker,
   downloadBlob, downloadText, copyText, formatBytes, createToast, resizeCanvasDpr,
+  el, bindTablist, bindDialogFallback, bindDialogFallbacks,
 } from '../shared/app-kit.js';
+import { createCanvasGame, bindMuteToggle, bindTouchPads } from '../shared/game-shell.js';
 
 test('shared/synth Synth is Node-safe, tracks mute/throttle state, and computes rising pentatonic pitches', () => {
   const synth = new Synth({ gain: 0.4 });
@@ -118,4 +120,19 @@ test('shared/app-kit primitives work deterministically and safely in Node', asyn
   assert.deepEqual(sized, { width: 320, height: 180, dpr: 1 });
   assert.equal(fakeCanvas.width, 320);
   assert.equal(fakeCanvas.height, 180);
+
+  assert.equal(typeof el, 'function');
+  assert.equal(typeof bindTablist([], () => {}), 'function');
+  const stopMotion = watchReducedMotion(() => {});
+  assert.equal(typeof stopMotion, 'function');
+  stopMotion();
+  bindDialogFallback(null);
+  bindDialogFallbacks(null);
+
+  const shell = createCanvasGame({ canvas: fakeCanvas, onFrame: () => {}, registerSw: false });
+  shell.syncAwake();
+  shell.resetClock();
+  shell.destroy();
+  bindMuteToggle(null, null);
+  bindTouchPads([], () => {});
 });

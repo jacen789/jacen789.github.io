@@ -128,3 +128,103 @@ export function resizeCanvasDpr(canvas, width, height, maxDpr = 2) {
   }
   return { width: w, height: h, dpr };
 }
+
+export function el(tag, props = null, ...children) {
+  const node = document.createElement(tag);
+  if (props) {
+    for (const [key, val] of Object.entries(props)) {
+      if (val === undefined || val === null || val === false) continue;
+      if (key === 'className' || key === 'class') node.className = String(val);
+      else if (key === 'text') node.textContent = String(val);
+      else if (key === 'dataset' && typeof val === 'object') {
+        for (const [dk, dv] of Object.entries(val)) node.dataset[dk] = String(dv);
+      } else if (key.startsWith('on') && typeof val === 'function') {
+        node.addEventListener(key.slice(2).toLowerCase(), val);
+      } else if (val === true) {
+        node.setAttribute(key, '');
+      } else {
+        node.setAttribute(key, String(val));
+      }
+    }
+  }
+  for (const child of children.flat()) {
+    if (child === null || child === undefined || child === false) continue;
+    node.append(typeof child === 'string' || typeof child === 'number' ? String(child) : child);
+  }
+  return node;
+}
+
+export function bindTablist(tabs, onSelect) {
+  const list = Array.from(tabs || []);
+  const activate = (tab, moveFocus = false) => {
+    for (const item of list) {
+      const selected = item === tab;
+      item.setAttribute('aria-selected', String(selected));
+      item.tabIndex = selected ? 0 : -1;
+    }
+    if (moveFocus) tab.focus();
+    onSelect(tab, list.indexOf(tab));
+  };
+
+  for (const tab of list) {
+    tab.addEventListener('click', () => activate(tab, false));
+    tab.addEventListener('keydown', (e) => {
+      const idx = list.indexOf(tab);
+      let next = -1;
+      if (e.key === 'ArrowRight') next = (idx + 1) % list.length;
+      else if (e.key === 'ArrowLeft') next = (idx - 1 + list.length) % list.length;
+      else if (e.key === 'Home') next = 0;
+      else if (e.key === 'End') next = list.length - 1;
+      if (next >= 0) {
+        e.preventDefault();
+        activate(list[next], true);
+      }
+    });
+  }
+  return activate;
+}
+
+export function watchReducedMotion(onChange) {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return () => {};
+  const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+  if (typeof onChange === 'function') onChange(mq.matches);
+  const handler = (e) => onChange?.(e.matches);
+  mq.addEventListener?.('change', handler);
+  return () => mq.removeEventListener?.('change', handler);
+}
+
+export function bindDialogFallback(dialog, triggerBtn = null, signal = undefined) {
+  if (!dialog) return;
+  const opts = signal ? { signal } : undefined;
+  if (triggerBtn && typeof HTMLButtonElement !== 'undefined' && !('commandForElement' in HTMLButtonElement.prototype)) {
+    triggerBtn.addEventListener('click', () => {
+      if (!dialog.open) dialog.showModal();
+    }, opts);
+  }
+  if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
+    dialog.addEventListener('click', (event) => {
+      if (event.target !== dialog) return;
+      const r = dialog.getBoundingClientRect();
+      const inside = r.top <= event.clientY && event.clientY <= r.bottom
+        && r.left <= event.clientX && event.clientX <= r.right;
+      if (!inside) dialog.close();
+    }, opts);
+  }
+}
+
+export function bindDialogFallbacks(root = typeof document !== 'undefined' ? document : null) {
+  if (!root) return;
+  if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
+    for (const dialog of root.querySelectorAll('dialog[closedby="any"]')) {
+      bindDialogFallback(dialog);
+    }
+  }
+  if (typeof HTMLButtonElement !== 'undefined' && !('commandForElement' in HTMLButtonElement.prototype)) {
+    for (const btn of root.querySelectorAll('button[command="show-modal"][commandfor]')) {
+      btn.addEventListener('click', () => {
+        const target = document.getElementById(btn.getAttribute('commandfor'));
+        if (target && typeof target.showModal === 'function' && !target.open) target.showModal();
+      });
+    }
+  }
+}

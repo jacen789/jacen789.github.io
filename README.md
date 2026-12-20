@@ -42,6 +42,7 @@
 | **晶穹三消 · STAR MATCH** | 特效三消 | 四消激光、L/T 炸弹、五消虹晶与双特效互换合体，闯关祝福/60s 极速双模式 | [./games/star-match/](./games/star-match/) |
 | **星脉节拍 · PULSE BEAT** | 音乐节奏 | 4 轨霓虹电音节奏挑战，纯 Web Audio 实时合成曲目、15 连击 Fever ×2、延迟校准与每日混音 | [./games/pulse-beat/](./games/pulse-beat/) |
 | **极弯漂移 · APEX DRIFT** | 漂移竞速 | 俯视角霓虹极弯计时赛，真实侧滑角蓄能氮气弹射、幽灵车回放与每日赛道 | [./games/apex-drift/](./games/apex-drift/) |
+| **引力弦 · ZEN ORBIT** | 物理模拟 | 极简牛顿引力弹弓解谜，单指拉弦实时预览星轨，12 关引力星图与每日星轨 | [./games/zen-orbit/](./games/zen-orbit/) |
 
 ## 实用工具
 
@@ -55,6 +56,7 @@
 | **全能换算器 · UNIT CALC** | 计算换算 | 安全表达式计算器与历史纸带、10 类单位同步换算、等额本息/本金房贷与工作日推算 | [./tools/unit-calc/](./tools/unit-calc/) |
 | **星笺文档 · MARK DECK** | 笔记演示 | 离线 Markdown 多文档工作台，XSS 安全渲染、实时大纲、`---` 一键切幻灯片演示与独立 HTML/PDF 导出 | [./tools/mark-deck/](./tools/mark-deck/) |
 | **星图工坊 · CHART CRAFT** | 数据图表 | 本地 CSV/TSV/JSON 数据透视与统计摘要，柱状/折线/面积/环形/散点 5 图切换与 2× PNG/矢量 SVG 导出 | [./tools/chart-craft/](./tools/chart-craft/) |
+| **星音台 · SOUND CRAFT** | 声学工具 | 纯 Web Audio 实时示波器、Tap 测速节拍器、17 键合成琴、参考频率发生器与本地麦克风半音阶调音器 | [./tools/sound-craft/](./tools/sound-craft/) |
 
 ## 开发导航
 

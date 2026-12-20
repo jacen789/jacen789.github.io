@@ -1,4 +1,4 @@
-import { CATALOG, categoryCounts } from './portal-categories.js?v=3';
+import { CATALOG, categoryCounts } from './portal-categories.js?v=4';
 import { runViewTransition } from '../../shared/view-transition.js';
 
 function element(tag, className, text) {

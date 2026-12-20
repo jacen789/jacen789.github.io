@@ -26,7 +26,7 @@ import {
   formatTimestampInfo,
   computeHashes,
 } from './engine.js';
-import { registerServiceWorker, copyText as copyToClipboard, downloadText } from '../../../shared/app-kit.js';
+import { registerServiceWorker, copyText as copyToClipboard, downloadText, bindDialogFallbacks } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'text_forge_v1';
 
@@ -1277,32 +1277,7 @@ function initBrowserWorkbench() {
 
   const helpDialog = document.getElementById('help-dialog');
 
-  if (!('closedBy' in HTMLDialogElement.prototype)) {
-    for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {
-      dialog.addEventListener('click', (event) => {
-        if (event.target !== dialog) return;
-        const rect = dialog.getBoundingClientRect();
-        const isDialogContent =
-          rect.top <= event.clientY &&
-          event.clientY <= rect.top + rect.height &&
-          rect.left <= event.clientX &&
-          event.clientX <= rect.left + rect.width;
-        if (isDialogContent) return;
-        dialog.close();
-      });
-    }
-  }
-
-  if (!('commandForElement' in HTMLButtonElement.prototype)) {
-    for (const btn of document.querySelectorAll('button[command="show-modal"][commandfor]')) {
-      btn.addEventListener('click', () => {
-        const target = document.getElementById(btn.getAttribute('commandfor'));
-        if (target && typeof target.showModal === 'function' && !target.open) {
-          target.showModal();
-        }
-      });
-    }
-  }
+  bindDialogFallbacks();
 
   if (helpDialog) {
     helpDialog.addEventListener('close', () => {

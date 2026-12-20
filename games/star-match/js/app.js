@@ -13,7 +13,7 @@ import {
 } from './engine.js';
 import { StarMatchRenderer } from './render.js';
 import { StarMatchAudio } from './audio.js';
-import { registerServiceWorker } from '../../../shared/app-kit.js';
+import { registerServiceWorker, bindDialogFallback, watchReducedMotion } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'star_match_v1';
 export const IDLE_HINT_SEC = 4.5;
@@ -98,23 +98,6 @@ export function parseInitialMode(search = '') {
   return 'campaign';
 }
 
-function attachDialogLightDismissFallback(dialog) {
-  if (!dialog || typeof HTMLDialogElement === 'undefined') return;
-  if (!('closedBy' in HTMLDialogElement.prototype)) {
-    dialog.addEventListener('click', (event) => {
-      if (event.target !== dialog) return;
-      const rect = dialog.getBoundingClientRect();
-      const inside = (
-        rect.top <= event.clientY &&
-        event.clientY <= rect.top + rect.height &&
-        rect.left <= event.clientX &&
-        event.clientX <= rect.left + rect.width
-      );
-      if (inside) return;
-      dialog.close();
-    });
-  }
-}
 
 export class StarMatchApp {
   constructor(doc = typeof document !== 'undefined' ? document : null) {
@@ -215,20 +198,15 @@ export class StarMatchApp {
   }
 
   _bindEvents() {
-    // 降低动效偏好监听
-    if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
-      const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
-      this.renderer.setReducedMotion(mq.matches);
-      if (typeof mq.addEventListener === 'function') {
-        mq.addEventListener('change', (e) => this.renderer.setReducedMotion(e.matches));
-      }
+    watchReducedMotion((reduced) => this.renderer.setReducedMotion(reduced));
+    if (typeof window !== 'undefined') {
       window.addEventListener('resize', () => this._handleResize());
     }
 
     // 对话框关闭按钮与 Safari closedby 兜底
     for (const dlg of [this.els.rulesDialog, this.els.buffDialog, this.els.overDialog]) {
       if (!dlg) continue;
-      attachDialogLightDismissFallback(dlg);
+      bindDialogFallback(dlg);
       dlg.querySelectorAll('[data-close-dialog]').forEach((btn) => {
         btn.addEventListener('click', () => dlg.close());
       });

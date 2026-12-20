@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js');
 
 const CACHE_PREFIX = 'mark-deck-';
-const CACHE_NAME = `${CACHE_PREFIX}v1`;
+const CACHE_NAME = `${CACHE_PREFIX}v2`;
 const APP_SHELL = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const APP_SHELL = [
   '../../shared/fx.css',
   '../../shared/mobile.css',
   '../../shared/mobile.js',
+  '../../shared/ui.css',
   '../../shared/view-transition.js',
   '../../shared/vendor/dompurify.esm.js',
   '../../shared/vendor/marked.esm.js',

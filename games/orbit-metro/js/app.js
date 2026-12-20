@@ -22,7 +22,7 @@ import {
 import { OrbitMetroGame } from './engine.js';
 import { OrbitMetroRenderer, screenToWorld } from './render.js';
 import { OrbitMetroAudio } from './audio.js';
-import { registerServiceWorker } from '../../../shared/app-kit.js';
+import { registerServiceWorker, bindDialogFallback } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'orbit_metro_v1';
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -304,28 +304,8 @@ function initBrowserApp() {
     onEvent: (evt) => handleEngineEvent(evt),
   });
 
-  // --------------------------------------------------------------------------
-  // <dialog closedby="any"> 兼容回退（Safari 等尚未支持 closedBy 的浏览器）
-  // --------------------------------------------------------------------------
-  function attachDialogBackdropFallback(dialog) {
-    if (!dialog || typeof HTMLDialogElement === 'undefined') return;
-    if (!('closedBy' in HTMLDialogElement.prototype)) {
-      dialog.addEventListener('click', (event) => {
-        if (event.target !== dialog) return;
-        const rect = dialog.getBoundingClientRect();
-        const inside =
-          rect.top <= event.clientY &&
-          event.clientY <= rect.top + rect.height &&
-          rect.left <= event.clientX &&
-          event.clientX <= rect.left + rect.width;
-        if (!inside) {
-          dialog.close();
-        }
-      });
-    }
-  }
-  attachDialogBackdropFallback(dom.rulesDialog);
-  attachDialogBackdropFallback(dom.summaryDialog);
+  bindDialogFallback(dom.rulesDialog);
+  bindDialogFallback(dom.summaryDialog);
 
   // --------------------------------------------------------------------------
   // Toast / 提示反馈

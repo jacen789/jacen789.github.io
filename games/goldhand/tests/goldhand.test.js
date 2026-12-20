@@ -485,5 +485,5 @@ test('Goldhand production files preserve zero-innerHTML, relative-path, and SW v
 
   const swSrc = fs.readFileSync(path.join(GOLDHAND_ROOT, 'sw.js'), 'utf8');
   assert.ok(swSrc.includes("const CACHE_PREFIX = 'goldhand-';"));
-  assert.ok(swSrc.includes('`${CACHE_PREFIX}v14`'));
+  assert.ok(swSrc.includes('`${CACHE_PREFIX}v15`'));
 });

@@ -223,6 +223,17 @@ def check_tool(page, name):
         with page.expect_download() as download:
             page.locator('#btn-export-svg').tap()
         assert '<svg' in download.value.path().read_text()
+    elif name == 'sound-craft':
+        page.locator('#scope-canvas').wait_for(state='visible')
+        page.locator('#btn-bpm-plus').tap()
+        assert page.locator('#bpm-display').inner_text() == '121'
+        page.locator('#tab-synth').tap()
+        page.locator('#panel-synth').wait_for(state='visible')
+        assert page.locator('#piano-rail .piano-key').count() == 17
+        page.locator('#tab-tuner').tap()
+        page.locator('#panel-tuner').wait_for(state='visible')
+        page.locator('#tab-metro').tap()
+        page.locator('#panel-metro').wait_for(state='visible')
     assert not page.evaluate('!!document.fullscreenElement'), name
 
 
@@ -436,6 +447,12 @@ def check_game_opening(page, name):
         page.locator('#btn-start').tap()
         page.locator('#lobby-overlay').wait_for(state='hidden')
         page.locator('.drive-pad[data-action="right"]').tap()
+    elif name == 'zen-orbit':
+        page.locator('#orbit-canvas').wait_for(state='visible')
+        page.locator('#btn-stages').tap()
+        page.locator('#stage-overlay').wait_for(state='visible')
+        page.locator('#btn-close-stages').tap()
+        page.locator('#stage-overlay').wait_for(state='hidden')
 
 
 def check_restricted_browser(browser, routes):

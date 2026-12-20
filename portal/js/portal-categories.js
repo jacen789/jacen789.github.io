@@ -31,7 +31,7 @@ export const CATALOG = {
       mystery: ['悬疑推理', '线索搜集与案件还原'],
       party: ['聚会派对', '多人猜词与合作挑战'],
       rts: ['即时战略', '资源调配与多线指挥'],
-      simulation: ['驾驶模拟', '飞行与车辆操控'],
+      simulation: ['物理模拟', '借真实牛顿引力与抛物线轨迹完成优雅入港。'],
     },
     works: {
       'spire-core': ['cards', 'strategy', 'roguelike'],
@@ -50,6 +50,7 @@ export const CATALOG = {
       'star-match': ['match', 'casual'],
       'pulse-beat': ['rhythm', 'action', 'casual'],
       'apex-drift': ['racing', 'sports', 'casual'],
+      'zen-orbit': ['simulation', 'puzzle', 'casual'],
     },
   },
   tools: {
@@ -70,7 +71,7 @@ export const CATALOG = {
       education: ['教育学习', '间隔复习与错题整理'],
       language: ['语言翻译', '词典与离线短语手册'],
       ai: ['AI 助手', '本地识别与内容摘要'],
-      audio: ['音频音乐', '录音、剪辑与节拍器'],
+      audio: ['音频音乐', '实时示波器、Tap 测速节拍器、合成琴与本地调音器。'],
       video: ['视频处理', '视频裁剪与字幕编辑'],
       drawing: ['绘画创作', '手绘画板与像素编辑'],
       data: ['数据分析', '粘贴表格自动统计摘要，快速切换并导出高清矢量图表。'],
@@ -92,6 +93,7 @@ export const CATALOG = {
       'unit-calc': ['calculator', 'finance', 'daily'],
       'mark-deck': ['notes', 'documents', 'text'],
       'chart-craft': ['data', 'design', 'documents'],
+      'sound-craft': ['audio', 'system', 'daily'],
     },
   },
 };

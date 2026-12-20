@@ -7,7 +7,7 @@ import { celebrate } from '../../../shared/celebrate.js';
 import { JuiceBox } from '../../../shared/juice.js';
 import { HAND_MAP, HAND_TYPES, SUIT_META, getHandStats, rankLabel } from './hands.js';
 import { ENHANCEMENTS, MAX_JOKERS, STARTER_DECKS, computeBlindTarget, getFurnaceMultiplier } from './jokers.js';
-import { registerServiceWorker } from '../../../shared/app-kit.js';
+import { registerServiceWorker, prefersReducedMotion } from '../../../shared/app-kit.js';
 
 export const GOLDHAND_STORAGE_KEY = 'goldhand_records_v1';
 
@@ -173,8 +173,7 @@ export function bootGoldhand() {
   const root = document.getElementById('gh-app');
   if (!root) return null;
 
-  const reduceMotion = typeof window !== 'undefined' &&
-    Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+  const reduceMotion = prefersReducedMotion();
   const run = new GoldhandRun();
   const audio = new GoldhandAudio();
   const fx = createCelebrationFx(document.getElementById('gh-fx-canvas'), reduceMotion);

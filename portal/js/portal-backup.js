@@ -1,4 +1,4 @@
-import { exportRecords, restoreRecords, syncProgress } from './portal-records.js?v=31';
+import { exportRecords, restoreRecords, syncProgress } from './portal-records.js?v=33';
 import { downloadBlob } from '../../shared/app-kit.js';
 
 export function bindBackup() {

@@ -409,7 +409,7 @@ test('unit-calc passes zero eval/Function, zero innerHTML="", SW precache, and M
 
   // app.js Modern Web Guidance & Node-safety checks
   const appJs = fs.readFileSync(path.join(APP_ROOT, 'js/app.js'), 'utf8');
-  assert.ok(appJs.includes("if (!('closedBy' in HTMLDialogElement.prototype))"));
+  assert.ok(appJs.includes('bindDialogFallback('));
   assert.ok(appJs.includes("if (typeof window !== 'undefined' && typeof document !== 'undefined')"));
   assert.ok(appJs.includes('registerServiceWorker('));
 

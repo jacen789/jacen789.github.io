@@ -16,7 +16,7 @@ import {
 import { AbyssDomeGame, PHASES, getDailyKey } from './engine.js';
 import { AbyssDomeRenderer } from './render.js';
 import { AbyssDomeAudio } from './audio.js';
-import { registerServiceWorker } from '../../../shared/app-kit.js';
+import { registerServiceWorker, watchReducedMotion } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'abyss_dome_v1';
 
@@ -140,11 +140,7 @@ function boot() {
   let toastTimer = null;
 
   // Motion preference sync
-  const motionQuery = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
-  if (motionQuery) {
-    renderer.setReducedMotion(motionQuery.matches);
-    motionQuery.addEventListener?.('change', (ev) => renderer.setReducedMotion(ev.matches));
-  }
+  watchReducedMotion((reduced) => renderer.setReducedMotion(reduced));
 
   const dom = {
     dailyTag: document.getElementById('ad-daily-tag'),

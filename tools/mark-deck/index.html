@@ -10,33 +10,31 @@
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="stylesheet" href="../../shared/mobile.css">
   <link rel="stylesheet" href="../../shared/fx.css">
+  <link rel="stylesheet" href="../../shared/ui.css">
   <link rel="stylesheet" href="./css/mark-deck.css">
   <script defer data-mobile="mark-deck" data-orientation="landscape" src="../../shared/mobile.js?v=4"></script>
 </head>
 <body>
   <div class="app-shell" id="mark-deck-app">
-    <header class="topbar">
-      <div class="topbar-left">
-        <a class="btn-chip" href="../../index.html" aria-label="返回作品库">← 作品库</a>
-        <div class="brand">
-          <span class="brand-name">星笺文档</span>
-          <span class="brand-sub">MARK DECK</span>
-        </div>
-        <select id="doc-select" aria-label="选择本地文档"></select>
-        <button type="button" class="btn-chip" id="btn-new-doc">+ 新建</button>
+    <header class="ui-topbar">
+      <div class="ui-group">
+        <a class="ui-chip" href="../../index.html" aria-label="返回作品库">← 作品库</a>
+        <div class="ui-brand">星笺文档 <small>MARK DECK</small></div>
+        <select class="ui-select" id="doc-select" aria-label="选择本地文档"></select>
+        <button type="button" class="ui-chip" id="btn-new-doc">+ 新建</button>
       </div>
 
-      <div class="mode-tabs" role="tablist" aria-label="工作模式">
-        <button type="button" class="mode-tab" role="tab" id="tab-split" data-mode="split" aria-selected="true" tabindex="0">双栏</button>
-        <button type="button" class="mode-tab" role="tab" id="tab-write" data-mode="write" aria-selected="false" tabindex="-1">专注写作</button>
-        <button type="button" class="mode-tab" role="tab" id="tab-deck" data-mode="deck" aria-selected="false" tabindex="-1">演示幻灯片</button>
+      <div class="ui-tabs" role="tablist" aria-label="工作模式">
+        <button type="button" class="ui-tab mode-tab" role="tab" id="tab-split" data-mode="split" aria-selected="true" tabindex="0">双栏</button>
+        <button type="button" class="ui-tab mode-tab" role="tab" id="tab-write" data-mode="write" aria-selected="false" tabindex="-1">专注写作</button>
+        <button type="button" class="ui-tab mode-tab" role="tab" id="tab-deck" data-mode="deck" aria-selected="false" tabindex="-1">演示幻灯片</button>
       </div>
 
-      <div class="topbar-right">
-        <button type="button" class="btn-chip" id="btn-copy-md">复制 MD</button>
-        <button type="button" class="btn-chip" id="btn-export-md">导出 .md</button>
-        <button type="button" class="btn-chip btn-chip--accent" id="btn-export-html">导出 HTML</button>
-        <button type="button" class="btn-chip" id="btn-print">打印/PDF</button>
+      <div class="ui-group">
+        <button type="button" class="ui-chip" id="btn-copy-md">复制 MD</button>
+        <button type="button" class="ui-chip" id="btn-export-md">导出 .md</button>
+        <button type="button" class="ui-chip ui-chip--accent" id="btn-export-html">导出 HTML</button>
+        <button type="button" class="ui-chip" id="btn-print">打印/PDF</button>
       </div>
     </header>
 
@@ -48,7 +46,7 @@
         <button type="button" class="fmt-btn" data-insert="- [ ] 待办事项">待办</button>
         <button type="button" class="fmt-btn" data-insert="| 列一 | 列二 |&#10;| --- | --- |&#10;| 内容 | 数值 |">表格</button>
         <button type="button" class="fmt-btn fmt-btn--gold" data-insert="&#10;---&#10;&#10;## 新幻灯片&#10;">+ 分页</button>
-        <label class="fmt-btn file-btn">
+        <label class="fmt-btn">
           导入 .md
           <input type="file" id="file-import" accept=".md,.markdown,.txt,text/markdown,text/plain" hidden>
         </label>
@@ -61,7 +59,7 @@
       <aside class="outline-pane" aria-label="文档大纲">
         <div class="pane-head">
           <span>文档大纲</span>
-          <input type="text" id="doc-title-input" aria-label="文档标题" placeholder="输入文档标题">
+          <input class="ui-input" type="text" id="doc-title-input" aria-label="文档标题" placeholder="输入文档标题">
         </div>
         <nav class="outline-list" id="outline-list"></nav>
       </aside>
@@ -79,17 +77,16 @@
           <article class="prose slide-card" id="slide-content"></article>
         </div>
         <div class="slide-controls">
-          <button type="button" class="btn-chip" id="btn-prev-slide">← 上一页</button>
+          <button type="button" class="ui-chip" id="btn-prev-slide">← 上一页</button>
           <span class="slide-counter" id="slide-counter">1 / 1</span>
-          <button type="button" class="btn-chip" id="btn-next-slide">下一页 →</button>
-          <button type="button" class="btn-chip btn-chip--accent" id="btn-fullscreen">全屏放映</button>
+          <button type="button" class="ui-chip" id="btn-next-slide">下一页 →</button>
+          <button type="button" class="ui-chip ui-chip--accent" id="btn-fullscreen">全屏放映</button>
         </div>
       </section>
     </main>
 
-    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <div class="ui-toast" id="toast" role="status" aria-live="polite"></div>
   </div>
-
   <script type="module" src="./js/app.js"></script>
 </body>
 </html>

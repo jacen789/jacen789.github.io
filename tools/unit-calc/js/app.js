@@ -21,7 +21,7 @@ import {
   WORLD_TIMEZONES,
   formatTimezoneSnapshot,
 } from './engine.js';
-import { registerServiceWorker, copyText as copyToClipboard } from '../../../shared/app-kit.js';
+import { registerServiceWorker, copyText as copyToClipboard, bindDialogFallback } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'unit_calc_v1';
 export const MAX_TAPE_ITEMS = 50;
@@ -241,26 +241,7 @@ function initUnitCalcApp() {
   // --- Light-Dismiss Dialog & Command Invoker Fallbacks ---
   const helpDialog = document.getElementById('help-dialog');
   const helpBtn = document.getElementById('btn-open-help');
-  if (helpDialog && helpBtn) {
-    if (!('commandForElement' in HTMLButtonElement.prototype)) {
-      helpBtn.addEventListener('click', () => {
-        if (!helpDialog.open) helpDialog.showModal();
-      });
-    }
-    if (!('closedBy' in HTMLDialogElement.prototype)) {
-      helpDialog.addEventListener('click', (event) => {
-        if (event.target !== helpDialog) return;
-        const rect = helpDialog.getBoundingClientRect();
-        const inside = (
-          rect.top <= event.clientY
-          && event.clientY <= rect.top + rect.height
-          && rect.left <= event.clientX
-          && event.clientX <= rect.left + rect.width
-        );
-        if (!inside) helpDialog.close();
-      });
-    }
-  }
+  bindDialogFallback(helpDialog, helpBtn);
 
   // --- Accessible Tabs Controller + Scroll Fade Fallback ---
   const tablist = document.getElementById('main-tablist');

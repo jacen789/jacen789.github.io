@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>引力弦 · ZEN ORBIT</title>
+  <meta name="description" content="极简牛顿引力弹弓解谜：单指拉弦预览真实星轨，借行星引力收集星核并优雅入港。">
+  <meta name="theme-color" content="#080b13">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="stylesheet" href="../../shared/mobile.css">
+  <link rel="stylesheet" href="../../shared/fx.css">
+  <link rel="stylesheet" href="../../shared/ui.css">
+  <link rel="stylesheet" href="./css/zen-orbit.css">
+  <script defer data-mobile="zen-orbit" data-orientation="landscape" src="../../shared/mobile.js?v=4"></script>
+</head>
+<body>
+  <div class="ui-stage" id="orbit-stage">
+    <canvas id="orbit-canvas" aria-label="引力弦星轨画布"></canvas>
+
+    <header class="ui-hud" aria-label="星轨信息">
+      <div>
+        <a class="ui-chip" href="../../index.html" aria-label="返回作品库">← 作品库</a>
+        <div class="ui-pill"><span id="hud-stage-name">初弦</span><strong id="hud-stage">1 / 12</strong></div>
+        <div class="ui-pill"><span>发射</span><strong id="hud-shots">0</strong></div>
+      </div>
+      <div>
+        <button type="button" class="ui-chip" id="btn-reset">重置</button>
+        <button type="button" class="ui-chip" id="btn-stages">选关</button>
+        <button type="button" class="ui-chip" id="btn-mute" aria-pressed="false" title="静音">🔊</button>
+      </div>
+    </header>
+
+    <p class="zen-hint" id="zen-hint">按住画面任意处向后拉弦，松手借引力入港</p>
+
+    <section class="ui-overlay" id="stage-overlay" hidden aria-label="选择星轨关卡">
+      <div class="ui-panel">
+        <div class="ui-panel-head">
+          <div>
+            <p class="ui-eyebrow">ZEN ORBIT · GRAVITY SLINGSHOT</p>
+            <h1>引力弦</h1>
+          </div>
+          <div class="ui-career" id="career-strip">已通关 0 / 12 · 一杆入港 0 次</div>
+        </div>
+        <div class="stage-grid" id="stage-grid"></div>
+        <div class="ui-panel-head">
+          <a class="ui-chip" href="../../index.html#game-backup">备份战绩</a>
+          <button type="button" class="ui-btn-primary fx-press" id="btn-close-stages">返回星图</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="ui-overlay" id="win-overlay" hidden aria-label="入港结算">
+      <div class="ui-panel ui-panel--compact">
+        <div class="ui-panel-head">
+          <div>
+            <p class="ui-eyebrow" id="win-sub">ORBIT DOCKED</p>
+            <h2 id="win-title">优雅入港</h2>
+          </div>
+          <div class="ui-career" id="win-score">+1,500</div>
+        </div>
+        <div class="ui-panel-head">
+          <button type="button" class="ui-chip" id="btn-replay">再试一次</button>
+          <button type="button" class="ui-btn-primary fx-press" id="btn-next">下一星轨 →</button>
+        </div>
+      </div>
+    </section>
+  </div>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

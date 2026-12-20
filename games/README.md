@@ -26,6 +26,7 @@
 | **晶穹三消 · STAR MATCH** | 四消激光、L/T 炸弹、五消虹晶与双特效互换合体，闯关三选一祝福与 60s 极速双模式 | [./star-match/](./star-match/) |
 | **星脉节拍 · PULSE BEAT** | 4 轨霓虹电音节奏挑战，纯 Web Audio 合成曲目、15 连击 Fever ×2、延迟校准与每日混音 | [./pulse-beat/](./pulse-beat/) |
 | **极弯漂移 · APEX DRIFT** | 俯视角霓虹极弯计时赛，真实侧滑角蓄能氮气弹射、幽灵车回放与每日赛道 | [./apex-drift/](./apex-drift/) |
+| **引力弦 · ZEN ORBIT** | 极简牛顿引力弹弓解谜，单指拉弦实时预览星轨，12 关引力星图与每日星轨 | [./zen-orbit/](./zen-orbit/) |
 
 详见[作品库总览](../README.md)与[星核竞技场技术说明](./star-core-arena/README.md)。
 

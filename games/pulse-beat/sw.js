@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js');
 
 const CACHE_PREFIX = 'pulse-beat-';
-const CACHE_NAME = `${CACHE_PREFIX}v1`;
+const CACHE_NAME = `${CACHE_PREFIX}v2`;
 const APP_SHELL = [
   './',
   './index.html',
@@ -16,8 +16,8 @@ const APP_SHELL = [
   '../../shared/app-kit.js',
   '../../shared/canvas-path.js',
   '../../shared/celebrate.js',
-  '../../shared/dialog.js',
   '../../shared/fx.css',
+  '../../shared/game-shell.js',
   '../../shared/game-storage.js',
   '../../shared/juice.js',
   '../../shared/mobile.css',
@@ -25,6 +25,7 @@ const APP_SHELL = [
   '../../shared/rng.js',
   '../../shared/screen-awake.js',
   '../../shared/synth.js',
+  '../../shared/ui.css',
   '../../shared/view-transition.js',
 ];
 

@@ -15,7 +15,7 @@ import {
   renderSheetToCanvas,
   createDemoDocumentCanvases,
 } from './render.js';
-import { registerServiceWorker } from '../../../shared/app-kit.js';
+import { registerServiceWorker, bindDialogFallbacks } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'pdf_forge_v1';
 
@@ -169,24 +169,7 @@ function syncRangeCssProgress(slider) {
 }
 
 function installDialogClosedByFallback() {
-  if (typeof HTMLDialogElement === 'undefined') return;
-  if (!('closedBy' in HTMLDialogElement.prototype)) {
-    const outside = (e, dialog) => {
-      const r = dialog.getBoundingClientRect();
-      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
-    };
-    for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {
-      let pressedOutside = false;
-      dialog.addEventListener('pointerdown', (e) => {
-        pressedOutside = outside(e, dialog);
-      });
-      dialog.addEventListener('pointerup', (e) => {
-        if (pressedOutside && outside(e, dialog)) {
-          dialog.close();
-        }
-      });
-    }
-  }
+  bindDialogFallbacks();
 }
 
 /**

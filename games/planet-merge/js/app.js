@@ -14,7 +14,7 @@ import {
 } from './engine.js';
 import { PlanetRenderer, renderPlanetPreview } from './render.js';
 import { PlanetAudio } from './audio.js';
-import { registerServiceWorker } from '../../../shared/app-kit.js';
+import { registerServiceWorker, watchReducedMotion } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'planet_merge_v1';
 
@@ -128,15 +128,7 @@ function boot() {
   const records = loadRecords();
   audio.setMuted(records.muted);
 
-  const reducedMotionQuery = typeof window.matchMedia === 'function'
-    ? window.matchMedia('(prefers-reduced-motion: reduce)')
-    : null;
-  if (reducedMotionQuery) {
-    renderer.setReducedMotion(reducedMotionQuery.matches);
-    reducedMotionQuery.addEventListener('change', (e) => {
-      renderer.setReducedMotion(e.matches);
-    });
-  }
+  watchReducedMotion((reduced) => renderer.setReducedMotion(reduced));
 
   const coarsePointerQuery = typeof window.matchMedia === 'function'
     ? window.matchMedia('(pointer: coarse)')

@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>星音台 · SOUND CRAFT</title>
+  <meta name="description" content="离线声学工作台：实时示波器、Tap 测速节拍器、可弹奏合成琴、频率发生器与半音阶调音器。">
+  <meta name="theme-color" content="#080b13">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="stylesheet" href="../../shared/mobile.css">
+  <link rel="stylesheet" href="../../shared/fx.css">
+  <link rel="stylesheet" href="../../shared/ui.css">
+  <link rel="stylesheet" href="./css/sound-craft.css">
+  <script defer data-mobile="sound-craft" data-orientation="landscape" src="../../shared/mobile.js?v=4"></script>
+</head>
+<body>
+  <div class="sound-shell" id="sound-craft-app">
+    <header class="ui-topbar">
+      <div class="ui-group">
+        <a class="ui-chip" href="../../index.html" aria-label="返回作品库">← 作品库</a>
+        <div class="ui-brand">星音台 <small>SOUND CRAFT</small></div>
+      </div>
+
+      <div class="ui-tabs" role="tablist" aria-label="声学模块">
+        <button type="button" class="ui-tab sc-tab" role="tab" id="tab-metro" data-panel="panel-metro" aria-selected="true" tabindex="0">节拍器</button>
+        <button type="button" class="ui-tab sc-tab" role="tab" id="tab-synth" data-panel="panel-synth" aria-selected="false" tabindex="-1">合成琴 / 频率</button>
+        <button type="button" class="ui-tab sc-tab" role="tab" id="tab-tuner" data-panel="panel-tuner" aria-selected="false" tabindex="-1">调音器</button>
+      </div>
+
+      <div class="ui-group">
+        <label class="vol-wrap"><span>音量</span><input type="range" id="master-vol" min="0" max="100" value="55" aria-label="主音量"></label>
+      </div>
+    </header>
+
+    <main class="studio-main">
+      <section class="ui-card scope-card" aria-label="实时声波示波器">
+        <canvas id="scope-canvas" aria-label="实时波形显示"></canvas>
+      </section>
+
+      <section class="ui-card module-panel" id="panel-metro" role="tabpanel" aria-labelledby="tab-metro">
+        <div class="metro-hero">
+          <div>
+            <div class="big-readout" id="bpm-display">120</div>
+            <p class="sub-label">BPM · 实时 Web Audio 时钟</p>
+          </div>
+          <div class="beat-orbs" id="beat-orbs" aria-label="节拍指示灯"></div>
+          <div class="metro-actions">
+            <button type="button" class="ui-chip" id="btn-tap">轻点测速 Tap</button>
+            <button type="button" class="ui-btn-primary fx-press" id="btn-metro-toggle">启动节拍</button>
+          </div>
+        </div>
+        <div class="metro-controls">
+          <button type="button" class="ui-chip" id="btn-bpm-minus">−1</button>
+          <input type="range" id="bpm-range" min="30" max="240" value="120" aria-label="BPM 速度">
+          <button type="button" class="ui-chip" id="btn-bpm-plus">+1</button>
+          <select class="ui-select" id="sig-select" aria-label="拍号">
+            <option value="2">2/4 拍</option>
+            <option value="3">3/4 拍</option>
+            <option value="4" selected>4/4 拍</option>
+            <option value="6">6/8 拍</option>
+          </select>
+        </div>
+      </section>
+
+      <section class="ui-card module-panel" id="panel-synth" role="tabpanel" aria-labelledby="tab-synth" hidden>
+        <div class="synth-bar">
+          <div class="ui-group">
+            <label class="field-inline"><span>波形</span>
+              <select class="ui-select" id="wave-select">
+                <option value="triangle">三角波（温润）</option>
+                <option value="sine">正弦波（纯净）</option>
+                <option value="sawtooth">锯齿波（明亮）</option>
+                <option value="square">方波（复古）</option>
+              </select>
+            </label>
+            <button type="button" class="ui-chip" data-tone="440">A4 440Hz</button>
+            <button type="button" class="ui-chip" data-tone="432">432Hz</button>
+            <button type="button" class="ui-chip" data-tone="1000">1kHz 测试</button>
+          </div>
+          <div class="ui-group">
+            <input type="range" id="tone-range" min="80" max="2000" value="440" aria-label="发生器频率">
+            <strong class="hz-label" id="tone-hz">440 Hz</strong>
+            <button type="button" class="ui-chip ui-chip--accent" id="btn-tone-toggle">播放参考音</button>
+          </div>
+        </div>
+        <div class="piano-rail" id="piano-rail" aria-label="可弹奏双八度键盘"></div>
+      </section>
+
+      <section class="ui-card module-panel" id="panel-tuner" role="tabpanel" aria-labelledby="tab-tuner" hidden>
+        <div class="tuner-layout">
+          <div class="tuner-readout">
+            <div class="big-readout" id="tuner-note">--</div>
+            <p class="sub-label" id="tuner-hz">点击开启麦克风本地识音（绝不录音或上传）</p>
+          </div>
+          <div class="cents-gauge" aria-label="音分偏差表">
+            <div class="cents-center"></div>
+            <div class="cents-needle" id="cents-needle"></div>
+          </div>
+          <button type="button" class="ui-btn-primary fx-press" id="btn-mic-toggle">开启麦克风调音</button>
+        </div>
+      </section>
+    </main>
+
+    <div class="ui-toast" id="toast" role="status" aria-live="polite"></div>
+  </div>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

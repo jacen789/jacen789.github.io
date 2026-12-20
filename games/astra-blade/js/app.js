@@ -17,7 +17,7 @@ import {
 import { AstraBladeEngine, getDailyKey, getDailyWeaponId } from './engine.js';
 import { AstraBladeRenderer } from './render.js';
 import { AstraBladeAudio } from './audio.js';
-import { registerServiceWorker } from '../../../shared/app-kit.js';
+import { registerServiceWorker, watchReducedMotion } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'astra_blade_v1';
 
@@ -135,11 +135,7 @@ function boot() {
   const renderer = new AstraBladeRenderer(canvas);
   const audio = new AstraBladeAudio();
 
-  const reduceMotionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
-  if (reduceMotionQuery) {
-    renderer.setReducedMotion(reduceMotionQuery.matches);
-    reduceMotionQuery.addEventListener?.('change', (e) => renderer.setReducedMotion(e.matches));
-  }
+  watchReducedMotion((reduced) => renderer.setReducedMotion(reduced));
 
   const dom = {
     dailyTag: document.getElementById('ab-daily-tag'),
