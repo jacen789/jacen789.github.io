@@ -207,6 +207,7 @@ export class HexaIsleApp {
 
     this.autoAlign = true;
     this.hoverSlot = null;
+    this.pendingSlot = null;
     this.manualOverrideKey = null;
     this.hintMove = null;
     this.focusedQuestId = null;
@@ -501,6 +502,7 @@ export class HexaIsleApp {
     this.hasStartedSession = true;
     this.summaryRecorded = false;
     this.hoverSlot = null;
+    this.pendingSlot = null;
     this.manualOverrideKey = null;
     this.hintMove = null;
     this.focusedQuestId = null;
@@ -621,7 +623,6 @@ export class HexaIsleApp {
     this.pendingSlot = null;
     this.manualOverrideKey = null;
     this.hoverSlot = null;
-    this.pendingSlot = null;
     this._previewDirty = true;
 
     if (this.dom.onboardingTip && !this.dom.onboardingTip.hidden) {

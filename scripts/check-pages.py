@@ -440,6 +440,23 @@ def check_game_opening(page, name):
         visible_box(page, '#hi-start-classic-btn')
         page.locator('#hi-start-classic-btn').tap()
         page.locator('#hi-menu-overlay').wait_for(state='hidden')
+        canvas = page.locator('#hi-canvas')
+        slot = page.evaluate('''async () => {
+            const { axialToWorld, worldToScreen } = await import('./js/render.js');
+            const { camera, renderer } = window.__hexaIsleApp;
+            const { x, y } = axialToWorld(0, -1);
+            return worldToScreen(x, y, camera, renderer.width, renderer.height);
+        }''')
+        canvas.tap(position=slot)
+        assert page.evaluate('window.__hexaIsleApp.pendingSlot') == '0,-1'
+        page.locator('#hi-menu-btn').tap()
+        page.locator('#hi-start-classic-btn').tap()
+        page.locator('#hi-menu-overlay').wait_for(state='hidden')
+        canvas.tap(position=slot)
+        assert page.evaluate('window.__hexaIsleApp.game.placedCount') == 0
+        page.locator('#hi-rotate-btn').tap()
+        canvas.tap(position=slot)
+        assert page.evaluate('window.__hexaIsleApp.game.placedCount') == 1
     elif name == 'five-stones':
         page.locator('#mode').select_option('0')
         page.locator('#hint').tap()

@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'hexa-isle-';
-const CACHE_NAME = `${CACHE_PREFIX}v8`;
+const CACHE_NAME = `${CACHE_PREFIX}v9`;
 const APP_SHELL = [
   '../../shared/game-storage.js',
   '../../shared/mobile.js',
