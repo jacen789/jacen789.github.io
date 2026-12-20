@@ -1,19 +1,40 @@
 :root {--accent:#f6c477}
 body {background:radial-gradient(ellipse at 12% 15%,#374638,transparent 65%),#101c1b}
 #board {display:grid;grid-template-columns:repeat(13,1fr);padding:1.8%;background:repeating-linear-gradient(4deg,#b9793311 0 1px,transparent 2px 7px),linear-gradient(120deg,#efcc92,#c88b4c);box-shadow:inset 0 -6px #93572e,0 18px 50px #0005}
-#board button {display:grid;place-items:center;position:relative;background:linear-gradient(#78512c 0 0) center/100% 1px no-repeat,linear-gradient(#78512c 0 0) center/1px 100% no-repeat;border:0;border-radius:0}
-#board button::before {content:'';width:89%;aspect-ratio:1;border-radius:50%}
+#board button {
+  --gx: center;
+  --gw: 100%;
+  --gy: center;
+  --gh: 100%;
+  display: grid;
+  place-items: center;
+  position: relative;
+  background:
+    linear-gradient(#78512c 0 0) var(--gx) center / var(--gw) 1px no-repeat,
+    linear-gradient(#78512c 0 0) center var(--gy) / 1px var(--gh) no-repeat;
+  border: 0;
+  border-radius: 0;
+}
+#board button:nth-child(-n+13) { --gy: bottom; --gh: 50%; }
+#board button:nth-child(n+157) { --gy: top; --gh: 50%; }
+#board button:nth-child(13n+1) { --gx: right; --gw: 50%; }
+#board button:nth-child(13n) { --gx: left; --gw: 50%; }
+#board button::before {content:'';width:89%;aspect-ratio:1;border-radius:50%;transition:transform .12s ease,opacity .12s ease}
 [data-stone="1"]::before {background:radial-gradient(circle at 30% 20%,#62645d,#191a19 54%,#050504)}
 [data-stone="2"]::before {background:radial-gradient(circle at 30% 20%,white,#f6f2ec 50%,#a99c84)}
 #board button:not([data-stone="0"])::before {box-shadow:1px 2px 3px #2d1b0b88}
 .last::after {content:'';position:absolute;width:22%;aspect-ratio:1;border-radius:100%;background:#f34d37}
-.win::before {outline:3px solid #db4221}
+.win::before {outline:3px solid #f7b733;box-shadow:0 0 0 2px #db4221,0 0 12px #f6c477cc;animation:win-glow 1.2s ease-in-out infinite}
 .hint::before {outline:3px dashed #174e41;border-radius:15%!important}
-@media(hover:hover){[data-stone="0"]:hover::before{background:#3f23163d}}
+@media(hover:hover){
+  #board[data-turn-side="1"] button[data-stone="0"]:hover::before{background:radial-gradient(circle at 30% 20%,#5a5d58,#141615 70%);opacity:.42;transform:scale(.92)}
+  #board[data-turn-side="2"] button[data-stone="0"]:hover::before{background:radial-gradient(circle at 30% 20%,#fff,#e9e2d4 70%);opacity:.56;transform:scale(.92)}
+}
 
 #board button[data-stone="0"]:is(:nth-child(43),:nth-child(49),:nth-child(85),:nth-child(121),:nth-child(127))::after {content:'';position:absolute;inset:40%;background:#78512c;border-radius:50%}
 #board button:not([data-stone="0"])::before {animation:place .13s ease-out}
 @keyframes place {from {transform:scale(1.2);opacity:.5}}
+@keyframes win-glow {0%,100% {filter:brightness(1)} 50% {filter:brightness(1.18)}}
 
 #board button.linked::before {outline:2px solid #007261;outline-offset:1px}
 #board button.finish::before {border-radius:18%;width:54%;background:#ffedd1a6;outline:2px solid #b32216;transform:rotate(45deg)}
@@ -35,6 +56,7 @@ body {background:#12302f url(./mountains.svg) center / cover fixed}
   box-shadow:0 8px 18px #03151740;
 }
 .game h1 {font-family:serif;letter-spacing:.12em;color:#fff2ca}
+.game #score {font-variant-numeric:tabular-nums}
 .game #status {
   display:flex;
   align-items:center;
@@ -42,7 +64,25 @@ body {background:#12302f url(./mountains.svg) center / cover fixed}
   gap:10px;
   background:#061d1dad;
   border-block:1px solid #d8c29147;
-  padding:8px 0;
+  padding:8px 10px;
+  border-radius:8px;
+  font-variant-numeric:tabular-nums;
+  transition:border-color .18s ease,background-color .18s ease,color .18s ease;
+}
+.game #status[data-phase="win"] {
+  background:linear-gradient(90deg,#3d2b0b,#52380f,#3d2b0b);
+  border-color:#f6c477b8;
+  color:#fff2ca;
+  font-weight:800;
+}
+.game #status[data-phase="review"] {
+  background:rgba(12,56,58,.78);
+  border-color:#68d3c288;
+  color:#ccfbf1;
+}
+.game #status[data-phase="think"] {
+  border-color:#f6c47780;
+  color:#fde68a;
 }
 .game #status[data-stone]:not([data-stone=""])::before {
   content:"";
@@ -51,9 +91,23 @@ body {background:#12302f url(./mountains.svg) center / cover fixed}
   border-radius:50%;
   box-shadow:0 2px 4px #0009,0 0 0 1px #ffefc94a;
 }
-.game #hint:enabled {background:#f4d594;color:#142b27}
+.game #hint:enabled {background:#f4d594;color:#142b27;font-weight:700}
+.game #review[aria-pressed="true"] {
+  background:rgba(45,212,191,.22);
+  border-color:#5eead4;
+  color:#ccfbf1;
+  font-weight:700;
+}
 .game #board {border-radius:10px;outline:1px solid #fae3af;outline-offset:-5px}
 @media (max-width:420px) {
   .game header {gap:4px}
   .game header small {letter-spacing:.08em}
+}
+@media (orientation: landscape) and (max-height: 420px) {
+  .game header,.game section { padding: 7px 10px; }
+  .game #status { padding: 6px 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #board button::before,
+  .win::before { animation: none !important; transition-duration: 0.01ms !important; }
 }
