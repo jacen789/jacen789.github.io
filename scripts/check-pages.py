@@ -410,6 +410,13 @@ def check_game_opening(page, name):
         assert '余 64 块' not in page.locator('#score').inner_text()
         page.locator('#undo').tap()
         assert '余 64 块' in page.locator('#score').inner_text()
+        page.locator('#hammer').tap()
+        tile = page.locator('#board button').first
+        tile.tap()
+        assert '再点锤击' in page.locator('#status').inner_text()
+        assert '余 64 块' in page.locator('#score').inner_text()
+        tile.tap()
+        assert '余 64 块' not in page.locator('#score').inner_text()
         page.locator('#mode').select_option('0')
         page.evaluate('''() => {
             for (let i = 0; i < 8 && document.querySelector('#next').hidden; i++) {

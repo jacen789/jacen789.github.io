@@ -18,3 +18,5 @@ body {background:radial-gradient(ellipse at 10% 20%,#5d283e,transparent 70%),#19
 #board button::after {content:'';position:absolute;top:10%;left:15%;width:21%;height:10%;border-radius:100%;transform:rotate(-18deg);background:#fffd}
 #board .charged {color:#221529;text-shadow:0 1px white;font-size:4cqw;box-shadow:inset 0 0 0 .6cqw white,0 0 12px var(--fruit)}
 #board .splash {background:linear-gradient(120deg,transparent 30%,white 47%,transparent 65%),var(--fruit)}
+
+#hammer[aria-pressed=true] {background:#ffe3a0;color:#48202b;border-color:#fff8ce}

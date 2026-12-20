@@ -17,6 +17,7 @@ const buttons = Array.from({ length: 64 }, (_, i) => {
 
 function render(message = '') {
   const preview = selection.length ? projectMove(state, selection) : null;
+  byId('hammer').setAttribute('aria-pressed', String(hammer));
   const hits = preview?.hits ?? [];
   const remaining = state.tiles.filter(Boolean).length;
   const cleared = state.target ? state.collected >= state.goal : !remaining;
@@ -53,14 +54,19 @@ function render(message = '') {
     status.textContent = cleared ? state.target ? '收集达成  ' + '★'.repeat(rating) : '清盘！已加 500 分'
       : state.target ? '还差 ' + (state.goal - state.collected) + ' 块 · 可撤回上一步' : '未清盘 · 可撤回或重试';
     play(cleared ? 920 : 240, 0.5);
-  } else status.textContent = message || (hammer ? '点一块果冻敲碎它，消耗一步' :
-    preview ? '再点消除 ' + hits.length + ' 块 · +' + (preview.next.score - state.score) + ' 分' +
+  } else status.textContent = message || (hammer && !preview ? '点选锤击目标，再点同一块确认' :
+    preview ? (hammer ? '再点锤击 ' : '再点消除 ') + hits.length + ' 块 · +' + (preview.next.score - state.score) + ' 分' +
     (state.target ? ' · ' + symbols[state.target] + ' +' + (preview.next.collected - state.collected) : '') :
     !suggest(state).length ? '没有色组了，试试锤子' : state.target ? '连片消除，收集 ' + symbols[state.target] : '点两次消除相连的同色块');
 }
 
 function select(i) {
   if (done) return;
+  if (hammer && selection[0] !== i) {
+    selection = [i];
+    play(330);
+    return render();
+  }
   if (!hammer && !selection.includes(i)) {
     selection = group(state.tiles, i);
     if (selection.length < 2) {
