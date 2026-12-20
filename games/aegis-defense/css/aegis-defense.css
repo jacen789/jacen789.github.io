@@ -1067,25 +1067,122 @@
 @media (orientation: landscape) and (max-height: 540px) {
   #aegis-app {
     height: 100dvh;
-    grid-template: auto minmax(0,1fr) / minmax(0,1fr) clamp(166px,28vw,230px);
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) clamp(166px, 28vw, 224px);
     gap: 5px;
-    padding-block: 4px;
+    padding: 4px max(8px, env(safe-area-inset-right)) 4px max(8px, env(safe-area-inset-left));
   }
-  .ad-top { grid-column: 1 / -1; padding: 4px; gap: 4px; }
-  .ad-top .ad-stats-bar { order: 1; width: auto; gap: 4px; }
-  .ad-top-right { margin: 0; }
-  .ad-top .ad-stat { min-width: 0; padding: 4px; gap: 2px; }
+  .ad-top {
+    grid-column: 1 / -1;
+    flex-wrap: nowrap;
+    padding: 3px 6px;
+    gap: 4px;
+  }
+  .ad-top .ad-top-left { order: 1; }
+  .ad-top .ad-stats-bar { order: 2; width: auto; gap: 4px; margin-inline: auto; }
+  .ad-top .ad-top-right { order: 3; margin: 0; }
+  .ad-top .ad-stat { min-width: 0; padding: 3px 6px; gap: 3px; }
   .ad-top .ad-top-group { gap: 4px; }
-  .ad-top .ad-ctrl-btn { min-width: 40px; padding-inline: 5px; }
+  .ad-top .ad-btn { min-block-size: 30px; padding: 0 7px; font-size: 12px; }
+  .ad-top .ad-icon-btn { min-inline-size: 30px; padding: 0 6px; }
+  .ad-top .ad-ctrl-btn { min-inline-size: 36px; padding-inline: 5px; }
+  .ad-top .ad-map-chip { gap: 5px; padding-inline: 2px; }
+  .ad-top .ad-map-name { font-size: 13px; }
+  .ad-top .ad-wave-pill { padding: 2px 7px; font-size: 11px; }
   .ad-stage { container-type: size; }
   .ad-stage .ad-canvas-wrap { max-width: min(100%, 160cqh); }
-  .ad-dock { overflow-y: auto; }
-  #aegis-app .ad-dock-build { grid-template-columns: 1fr; gap: 5px; }
-  .ad-tower-bar { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; }
-  .ad-tower-card { min-height: 48px; padding: 3px; gap: 2px; }
+  .ad-dock {
+    padding: 6px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+  #aegis-app .ad-dock-build {
+    grid-template-columns: 1fr;
+    gap: 5px;
+    flex: 1;
+    align-content: space-between;
+  }
+  .ad-tower-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .ad-tower-card { min-block-size: 46px; padding: 4px 3px; gap: 2px; }
   .ad-tower-card:last-child { grid-column: 1 / -1; }
-  .ad-action-bar { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; }
-  .ad-action-bar button { padding-inline: 2px; }
+  .ad-action-bar { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+  .ad-action-bar button { min-block-size: 46px; padding: 4px 3px; }
+  .ad-inspector { gap: 6px; }
+  .ad-insp-head { gap: 5px; align-items: center; }
+  .ad-insp-meta { gap: 4px; flex: 1 1 auto; }
+  .ad-insp-name { font-size: 13px; }
+  .ad-insp-stats { font-size: 11px; flex-basis: 100%; line-height: 1.3; }
+  .ad-insp-priority {
+    width: 100%;
+    order: 3;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 2px;
+  }
+  .ad-prio-btn { min-block-size: 28px; padding: 0 2px; font-size: 11px; }
+  .ad-insp-close { min-block-size: 28px; padding: 0 8px; font-size: 11px; }
+  .ad-insp-actions { flex-direction: column; gap: 5px; }
+  .ad-insp-upgrades { flex: 0 0 auto; grid-template-columns: 1fr; gap: 5px; }
+  .ad-upg-btn { padding: 6px 8px; min-block-size: 42px; gap: 2px; }
+  .ad-upg-top { font-size: 12px; gap: 4px; }
+  .ad-upg-desc { font-size: 10.5px; line-height: 1.3; }
+  .ad-sell-btn { width: 100%; min-inline-size: 0; min-block-size: 34px; font-size: 12px; }
+}
+
+@media (max-width: 480px) {
+  .ad-top {
+    padding: 5px 6px;
+    gap: 5px 4px;
+  }
+  .ad-top-group {
+    gap: 4px;
+  }
+  .ad-map-chip {
+    gap: 4px;
+    padding-inline: 0;
+  }
+  .ad-map-name {
+    font-size: 12px;
+  }
+  .ad-wave-pill {
+    font-size: 10.5px;
+    padding: 2px 6px;
+  }
+  .ad-top .ad-btn {
+    min-block-size: 34px;
+    padding: 0 7px;
+    font-size: 11.5px;
+  }
+  .ad-top .ad-icon-btn {
+    min-inline-size: 32px;
+    padding: 0 6px;
+    font-size: 14px;
+  }
+  .ad-top .ad-ctrl-btn {
+    min-inline-size: 36px;
+    padding: 0 6px;
+  }
+  .ad-insp-priority {
+    width: 100%;
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+  .ad-prio-btn {
+    padding: 0 4px;
+    font-size: 11px;
+  }
+}
+
+@media (pointer: coarse) {
+  .ad-tower-key {
+    display: none;
+  }
+}
+
+.ad-stat--lives.is-danger {
+  border-color: rgba(248, 113, 113, 0.55);
+  background: rgba(127, 29, 29, 0.34);
+  box-shadow: 0 0 12px rgba(248, 113, 113, 0.18);
 }
 
 @media (orientation:landscape) and (max-height:540px) {
