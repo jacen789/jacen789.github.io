@@ -1076,7 +1076,112 @@ kbd {
 .ad-touch-layer .ad-touch-btn--brass {background:linear-gradient(#52380f,#291d11)}
 .ad-touch-layer .ad-touch-btn:active {background:#15526d}
 @media (orientation:landscape) and (max-height:540px) {
-  .ad-shell .ad-topbar {padding-block:2px;gap:2px}
-  .ad-shell .ad-eta-readout {font-size:12px}
-  .ad-shell .ad-eta-track {height:4px}
+  .ad-shell {
+    padding: 3px 6px 4px;
+    gap: 3px;
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .ad-shell .ad-topbar {
+    display: flex;
+    flex-wrap: nowrap;
+    padding: 2px 5px;
+    gap: 4px;
+  }
+  .ad-shell .ad-title-lockup,
+  .ad-shell #ad-phase-label,
+  .ad-shell .ad-pill--hp .ad-pill-label {
+    display: none;
+  }
+  .ad-shell .ad-hud-strip {
+    grid-column: auto;
+    grid-row: auto;
+    flex: 1;
+    flex-wrap: nowrap;
+    justify-content: center;
+    gap: 3px;
+    min-width: 0;
+  }
+  .ad-shell .ad-hud-strip .ad-pill {
+    padding: 2px 5px;
+    font-size: 0.68rem;
+    gap: 2px;
+  }
+  .ad-shell .ad-pill-label {
+    font-size: 0.65rem;
+  }
+  .ad-shell .ad-top-actions {
+    gap: 3px;
+    flex-wrap: nowrap;
+    flex-shrink: 0;
+  }
+  .ad-shell .ad-top-actions .ad-mode-btn {
+    padding: 3px 5px;
+    font-size: 0.67rem;
+  }
+  .ad-shell .ad-top-actions .ad-btn--accent {
+    padding: 3px 6px;
+    font-size: 0.69rem;
+  }
+  .ad-shell .ad-icon-btn {
+    width: 26px;
+    height: 26px;
+    font-size: 0.82rem;
+  }
+  .ad-shell .ad-eta-bar {
+    padding: 2px 8px 4px;
+    gap: 2px;
+  }
+  .ad-shell .ad-eta-badge {
+    font-size: 0.68rem;
+    padding: 1px 6px;
+  }
+  .ad-shell .ad-eta-readout {
+    font-size: 11px;
+  }
+  .ad-shell .ad-eta-track {
+    height: 4px;
+  }
+  .ad-shell .ad-main {
+    flex: 1;
+    min-height: 0;
+  }
+  .ad-shell .ad-stage-col {
+    height: 100%;
+    min-height: 0;
+  }
+  .ad-shell .ad-main .ad-canvas-wrap {
+    flex: 1;
+    min-height: 0;
+    height: 100%;
+  }
+  .ad-shell .ad-dome-float-bar {
+    top: 4px;
+    gap: 5px;
+  }
+  .ad-shell .ad-float-pill {
+    padding: 4px 8px;
+    font-size: 0.7rem;
+  }
+  .ad-shell .mobile-pages {
+    padding: 2px 4px;
+    gap: 4px;
+  }
+  .ad-shell .mobile-pages button {
+    min-height: 34px;
+    padding: 4px 10px;
+    font-size: 0.78rem;
+  }
 }
+
+@media (max-width: 480px) {
+  .ad-shell .ad-hud-strip {
+    justify-content: flex-start;
+    gap: 4px;
+  }
+  .ad-shell .ad-pill {
+    padding: 3px 7px;
+    font-size: 0.74rem;
+  }
+}
+
