@@ -454,6 +454,14 @@ export function bootGoldhand() {
 
   const renderFormulaPreview = () => {
     const pv = run.getSelectionPreview();
+    const projected = run.roundScore + (pv.valid ? pv.estimatedTotal : 0);
+    const gap = Math.max(0, run.targetScore - projected);
+    const track = els.progressFill.parentElement;
+    track.style.setProperty('--projected', Math.min(100, projected * 100 / run.targetScore) + '%');
+    track.classList.toggle('is-short', gap > 0 && run.handsLeft === 1);
+    els.target.textContent = pv.valid ? (gap ? '差 ' + gap.toLocaleString() : '预计过关')
+      : run.targetScore.toLocaleString();
+    els.target.previousElementSibling.textContent = pv.valid ? (run.handsLeft === 1 ? '末手' : '出牌后') : '目标';
     els.formula.classList.remove('is-fire');
     els.formula.classList.toggle('is-ready-clear', Boolean(pv.valid && pv.willClearBlind));
     els.handName.textContent = pv.handName;
@@ -527,6 +535,8 @@ export function bootGoldhand() {
     const pct = Math.min(100, Math.round((run.roundScore / Math.max(1, run.targetScore)) * 100));
     els.progressFill.style.width = `${pct}%`;
 
+    els.target.previousElementSibling.textContent = '目标';
+    els.progressFill.parentElement.style.removeProperty('--projected');
     els.handsLeft.textContent = String(run.handsLeft);
     els.discardsLeft.textContent = String(run.discardsLeft);
     els.gold.textContent = `$${run.gold}`;

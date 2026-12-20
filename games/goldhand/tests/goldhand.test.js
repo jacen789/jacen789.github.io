@@ -456,7 +456,7 @@ test('Daily mode produces deterministic hands and Boss exact-five rule is enforc
   assert.equal(a.canPlay(), true);
 });
 
-test('Goldhand production files preserve zero-innerHTML, relative-path, and SW v8 invariants', () => {
+test('Goldhand production files preserve zero-innerHTML, relative-path, and SW v9 invariants', () => {
   const files = [
     'index.html',
     'sw.js',
@@ -485,5 +485,5 @@ test('Goldhand production files preserve zero-innerHTML, relative-path, and SW v
 
   const swSrc = fs.readFileSync(path.join(GOLDHAND_ROOT, 'sw.js'), 'utf8');
   assert.ok(swSrc.includes("const CACHE_PREFIX = 'goldhand-';"));
-  assert.ok(swSrc.includes('`${CACHE_PREFIX}v8`'));
+  assert.ok(swSrc.includes('`${CACHE_PREFIX}v9`'));
 });

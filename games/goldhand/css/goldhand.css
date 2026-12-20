@@ -1734,3 +1734,8 @@ button, a {
   .gh-title-overlay { padding: 10px 5vw; place-items: safe center start; }
   .gh-title-stage { gap: 6px; }
 }
+
+.gh-progress {position:relative}
+.gh-progress::before {content:'';position:absolute;inset:0 auto 0 0;width:var(--projected,0);background:repeating-linear-gradient(120deg,#50d8c8 0 4px,#158780 4px 7px)}
+.gh-progress.is-short::before {background:#fc9167}
+.gh-progress-fill {position:relative}

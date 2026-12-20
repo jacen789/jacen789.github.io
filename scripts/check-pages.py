@@ -295,6 +295,7 @@ def check_landscape(page, name):
     elif name == 'goldhand':
         visible_box(page, '#gh-play-btn')
         page.locator('#gh-hint-btn').tap()
+        assert page.locator('#gh-target').inner_text().startswith(('差 ', '预计过关'))
         page.locator('#gh-play-btn').tap()
         page.wait_for_function("document.querySelector('#gh-hands-left').textContent === '3'")
     elif name == 'star-match':
