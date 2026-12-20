@@ -2592,3 +2592,63 @@ kbd {
   .pf-shop-card .pf-shop-name {font-size:11px;min-height:2.2em;align-content:center}
   .pf-shop-card .pf-shop-price {white-space:nowrap;font-size:11px}
 }
+
+/* Battle runtime polish: keep arena + full 8x6 cargo deck + DPS telemetry unclipped on landscape */
+.pf-arena:not([hidden]) {
+  border-color: rgba(226, 168, 75, 0.52);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(254, 243, 199, 0.08);
+}
+
+.pf-dps-row {
+  border-left: 2.5px solid rgba(226, 168, 75, 0.5);
+}
+
+@media (min-width: 600px) and (max-width: 1040px) and (max-height: 550px) {
+  .pf-shell:has(#pf-arena:not([hidden])) .pf-stamina-strip {
+    display: none;
+  }
+  .pf-shell:has(#pf-arena:not([hidden])) {
+    height: 100dvh;
+    overflow: hidden;
+  }
+  .pf-shell:has(#pf-arena:not([hidden])) .pf-main {
+    flex: 1;
+    min-height: 0;
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .pf-shell:has(#pf-arena:not([hidden])) .pf-arena {
+    padding: 4px 6px;
+  }
+  .pf-shell:has(#pf-arena:not([hidden])) .pf-arena-top {
+    gap: 4px;
+  }
+  .pf-shell:has(#pf-arena:not([hidden])) .pf-fighter {
+    padding: 4px 6px;
+    gap: 3px;
+  }
+  .pf-shell:has(#pf-arena:not([hidden])) .pf-bar-stack {
+    gap: 2px;
+  }
+  .pf-shell:has(#pf-arena:not([hidden])) .pf-grid-panel {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    overflow: hidden;
+    padding: 3px 5px;
+  }
+  .pf-shell:has(#pf-arena:not([hidden])) .pf-grid-head {
+    margin-bottom: 2px;
+  }
+  .pf-shell:has(#pf-arena:not([hidden])) .pf-grid-stage {
+    max-width: min(100%, clamp(160px, 128dvh - 250px, 248px));
+    margin: auto;
+  }
+  .pf-shell:has(#pf-arena:not([hidden])) #pf-battle-console {
+    min-height: 0;
+    overflow-y: auto;
+  }
+  .pf-shell:has(#pf-arena:not([hidden])) .pf-dps-list {
+    max-height: none;
+  }
+}
+

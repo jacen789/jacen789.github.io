@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'pack-forge-';
-const CACHE_NAME = `${CACHE_PREFIX}v10`;
+const CACHE_NAME = `${CACHE_PREFIX}v11`;
 const APP_SHELL = [
   '../../shared/screen-awake.js',
   '../../shared/dialog.js',
