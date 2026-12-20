@@ -46,7 +46,7 @@
           TRUEVIEW · 35MM
         </div>
         <h1>实景相机</h1>
-        <p>默认非镜像取景，还原他人眼中的真实画面。<br>九款胶片模拟、分离色调与胶片红晕、.cube 3D LUT 导出及色卡相纸画框，全部离线本地完成。</p>
+        <p>非镜像取景，九款胶片调色。<br>拍摄、修片与导出都在本机完成。</p>
         <div class="actions">
           <button type="button" id="btn-idle-start" class="gold">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg>
@@ -56,17 +56,18 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="m3 17 5-5 4 4 4-6 5 6"/><circle cx="9" cy="8" r="1"/></svg>
             导入照片
           </button>
-          <button type="button" id="btn-sample" class="ghost">试调样片</button>
           <input type="file" id="file" accept="image/*" hidden>
         </div>
         <p class="idle-tip">也可直接将照片拖入页面，或粘贴剪贴板图片。</p>
         <p id="idle-status" role="status"></p>
       </div>
-      <div class="idle-specs" aria-hidden="true">
-        <span>9 胶片配方</span>
-        <span>红晕 · 分离色调</span>
-        <span>.cube 3D LUT</span>
-        <span>色卡 · EXIF 铭牌</span>
+      <div class="proofs" role="group" aria-label="选择胶片试调京都样片">
+        <strong>试调样片 <small>KYOTO  /  35 MM</small></strong>
+        <div id="film-samples" class="negatives">
+          <button type="button" id="btn-sample" data-film="natural"><span>原彩</span></button>
+          <button type="button" data-film="mono"><span>黑白</span></button>
+          <button type="button" data-film="brass"><span>暖金</span></button>
+        </div>
       </div>
     </section>
 

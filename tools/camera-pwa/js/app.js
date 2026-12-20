@@ -206,6 +206,25 @@ export class CameraApp {
       filmGrid.replaceChildren(...nodes);
     }
 
+    const proofs = byId('film-samples')?.children;
+    if (proofs?.length) {
+      const photo = new Image();
+      photo.onload = () => {
+        const crop = { sx: 0, sy: 0, sw: photo.naturalWidth, sh: photo.naturalHeight };
+        for (const button of proofs) {
+          const thumb = renderGradedCanvas(photo, crop, false, button.dataset.film, { maxEdge: 240 });
+          button.prepend(thumb);
+        }
+      };
+      photo.src = new URL('../sample.webp', import.meta.url).href;
+      for (const button of proofs) {
+        button.addEventListener('click', () => {
+          const index = LOOKS.findIndex(look => look.id === button.dataset.film);
+          this.openSample(index);
+        }, { signal: this.listeners.signal });
+      }
+    }
+
     const ratioPills = byId('ratio-pills');
     if (ratioPills) {
       const nodes = RATIOS.map((_, i) => {
@@ -316,7 +335,6 @@ export class CameraApp {
       retake: () => this.resume(),
       import: () => byId('file')?.click(),
       'btn-import-more': () => byId('file')?.click(),
-      'btn-sample': () => this.openSample(),
       'btn-hist': () => { this.showHist = !this.showHist; this.dirty = true; this.sync(); },
       'btn-zebra': () => { this.zebra = !this.zebra; this.dirty = true; this.sync(); this._scheduleLoop(); },
       'btn-peaking': () => { this.peaking = !this.peaking; this.dirty = true; this.sync(); },
@@ -1015,7 +1033,7 @@ export class CameraApp {
     btn.textContent = next ? '补光灯：开' : '补光灯：关';
   }
 
-  async openSample() {
+  async openSample(index = 0) {
     this.stopCamera();
     const session = this.session;
     const url = new URL('../sample.webp', import.meta.url).href;
@@ -1027,13 +1045,14 @@ export class CameraApp {
       await this.image.decode();
       if (session !== this.session) return;
       this.resetGeometry();
+      this.lookIndex = index;
       this.isRunning = true;
       this.preview?.invalidateSource();
       this.dirty = true;
       this.sync();
       this.refreshFilmThumbnails();
       this.updateHistogram(true);
-      this.toast('已载入 Kyoto 黄昏样片，试试切换胶片与曲线');
+      this.toast('京都 · ' + LOOKS[index].label + '样片');
     } catch {
       if (session !== this.session) return;
       this.stopCamera();

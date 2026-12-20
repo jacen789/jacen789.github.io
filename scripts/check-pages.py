@@ -137,6 +137,10 @@ def check_tool(page, name):
             assert page.locator('#trees .grown').count() == 1
             assert '1/1' in page.locator('#tasks').inner_text()
     elif name == 'camera-pwa':
+        page.locator('.negatives canvas').first.wait_for()
+        page.locator('[data-film="mono"]').tap()
+        page.wait_for_function("document.querySelector('#btn-look').textContent.includes('黑白')")
+        page.locator('#btn-stop').tap()
         page.locator('#btn-sample').tap()
         page.wait_for_function("document.querySelector('#camera').dataset.mode !== 'idle'")
         page.locator('#preview-canvas').wait_for()
