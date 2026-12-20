@@ -1401,6 +1401,8 @@ class LuckyVaultApp {
       return va - vb || a.id.localeCompare(b.id);
     });
 
+    const forecast = this.game.getRemovalForecast();
+    let pending = null;
     const canRemoveAny =
       this.game.removalTokens > 0 &&
       this.game.deck.length > 1 &&
@@ -1420,11 +1422,22 @@ class LuckyVaultApp {
       info.appendChild(el('span', 'lv-num', `当前基础 +${eff} · ${spec.synergySummary}`));
       item.appendChild(info);
 
+      const change = forecast.get(inst.uid);
+      if (canRemoveAny) {
+        const value = (change > 0 ? '+' : '') + Number(change.toFixed(2));
+        info.appendChild(el('span', 'lv-num', '移除后每转基础均值 ' + value + ' 金（不含联携）'));
+      }
       const rmBtn = el('button', 'lv-remove-btn', '✂ 移除');
       rmBtn.type = 'button';
       rmBtn.disabled = !canRemoveAny;
       rmBtn.title = canRemoveAny ? `消耗 1 张移除券永久移除【${spec.name}】` : '移除券不足或至少需保留 1 枚符文';
       rmBtn.addEventListener('click', () => {
+        if (pending !== rmBtn) {
+          if (pending) pending.textContent = '✂ 移除';
+          pending = rmBtn;
+          rmBtn.textContent = '确认扣 1 券';
+          return;
+        }
         const res = this.game.removeSymbol(inst.uid);
         if (!res.ok) {
           this._showToast(res.reason || '无法移除');

@@ -439,3 +439,14 @@ test('draft forecasts count relics, dilution and rent without spending coins or 
   game.deck.pop();
   assert.equal(game.getDraftForecast().choices[0].change, SYMBOLS.coin.baseValue + 2);
 });
+
+test('removal preview accounts for dilution and permanent bonuses by instance', () => {
+  const game = makeGame();
+  game.deck = [];
+  for (let i = 0; i < GRID_SIZE; i++) game.addSymbolToDeck('coin', 3);
+  game.addSymbolToDeck('coin');
+  const forecast = game.getRemovalForecast();
+  assert.ok(forecast.get(game.deck.at(-1).uid) > 0);
+  assert.ok(forecast.get(game.deck[0].uid) < 0);
+  assert.equal(game.deck.length, GRID_SIZE + 1);
+});

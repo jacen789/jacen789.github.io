@@ -178,6 +178,16 @@ export class LuckyVaultGame {
     return getRentTargetForCycle(this.rentIndex);
   }
 
+  getRemovalForecast() {
+    const size = this.deck.length;
+    const total = this.deck.reduce((sum, item) => sum + this.getEffectiveBaseValue(item), 0);
+    const mean = (sum, n) => n > GRID_SIZE ? sum * GRID_SIZE / n : sum;
+    const current = mean(total, size);
+    return new Map(this.deck.map(item => [
+      item.uid, mean(total - this.getEffectiveBaseValue(item), size - 1) - current,
+    ]));
+  }
+
   getDraftForecast() {
     const gap = Math.max(0, this.getRentTarget() - this.coins);
     const total = this.deck.reduce((sum, item) => sum + this.getEffectiveBaseValue(item), 0);
