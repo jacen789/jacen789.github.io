@@ -23,6 +23,10 @@ function render(message = '') {
   const cleared = state.target ? state.collected >= state.goal : !remaining;
   const failed = (state.target && state.moves >= state.limit) || (!state.hammers && !suggest(state).length);
   done = cleared || failed;
+  board.dataset.mode = hammer ? 'hammer' : selection.length ? 'preview' : 'idle';
+  board.dataset.outcome = cleared ? 'win' : failed ? 'fail' : '';
+  byId('score').dataset.lowMoves = String(Boolean(state.target && !done && (state.limit - state.moves) <= 2));
+  status.dataset.phase = cleared ? 'win' : failed ? 'fail' : hammer ? 'hammer' : preview ? 'preview' : 'ready';
   buttons.forEach((tile, i) => {
     for (const animation of tile.getAnimations?.() ?? []) {
       if (!animation.transitionProperty) animation.cancel();
