@@ -737,8 +737,10 @@ function initPixelLabStudio() {
       els.compareViewport.style.setProperty('--pan-y', '0px');
     } else {
       const factor = state.zoomMode === '2' ? 2 : 1;
-      const maxPanX = Math.max(120, (outW * factor) / 2);
-      const maxPanY = Math.max(120, (outH * factor) / 2);
+      const pane = state.prefs.compareMode === 'side'
+        ? els.sideStage.querySelector('.side-pane-inner') : els.splitStage;
+      const maxPanX = Math.max(0, (outW * factor - pane.clientWidth) / 2);
+      const maxPanY = Math.max(0, (outH * factor - pane.clientHeight) / 2);
       state.panX = Math.min(maxPanX, Math.max(-maxPanX, state.panX));
       state.panY = Math.min(maxPanY, Math.max(-maxPanY, state.panY));
 
@@ -753,6 +755,11 @@ function initPixelLabStudio() {
   }
 
   function setZoomMode(mode) {
+    if (mode !== 'fit' && state.zoomMode !== 'fit') {
+      const ratio = Number(mode) / Number(state.zoomMode);
+      state.panX *= ratio;
+      state.panY *= ratio;
+    }
     state.zoomMode = mode;
     if (mode === 'fit') {
       state.panX = 0;
@@ -1470,7 +1477,22 @@ function initPixelLabStudio() {
     });
 
     // Panning when zoomed to 100% / 200%
-    let panning = false;
+    els.compareViewport.addEventListener('keydown', (event) => {
+      if (event.target !== els.compareViewport || state.zoomMode === 'fit') return;
+      const step = event.shiftKey ? 64 : 8;
+      switch (event.key) {
+        case 'ArrowLeft': state.panX += step; break;
+        case 'ArrowRight': state.panX -= step; break;
+        case 'ArrowUp': state.panY += step; break;
+        case 'ArrowDown': state.panY -= step; break;
+        case 'Home': state.panX = state.panY = 0; break;
+        default: return;
+      }
+      event.preventDefault();
+      updateStageGeometry();
+    });
+
+    let panPointer = null;
     let panStartX = 0;
     let panStartY = 0;
     let originPanX = 0;
@@ -1480,7 +1502,8 @@ function initPixelLabStudio() {
       if (state.zoomMode === 'fit') return;
       if (e.target.closest('#split-divider')) return;
       e.preventDefault();
-      panning = true;
+      if (panPointer !== null) return;
+      panPointer = e.pointerId;
       panStartX = e.clientX;
       panStartY = e.clientY;
       originPanX = state.panX;
@@ -1490,15 +1513,15 @@ function initPixelLabStudio() {
     });
 
     els.compareViewport.addEventListener('pointermove', (e) => {
-      if (!panning) return;
+      if (panPointer !== e.pointerId) return;
       state.panX = originPanX + (e.clientX - panStartX);
       state.panY = originPanY + (e.clientY - panStartY);
       updateStageGeometry();
     });
 
     const endPan = (e) => {
-      if (!panning) return;
-      panning = false;
+      if (panPointer !== e.pointerId) return;
+      panPointer = null;
       els.compareViewport.classList.remove('is-panning');
       if (els.compareViewport.hasPointerCapture(e.pointerId)) {
         els.compareViewport.releasePointerCapture(e.pointerId);
@@ -1506,6 +1529,7 @@ function initPixelLabStudio() {
     };
     els.compareViewport.addEventListener('pointerup', endPan);
     els.compareViewport.addEventListener('pointercancel', endPan);
+    els.compareViewport.addEventListener('lostpointercapture', endPan);
 
     // Double-click viewport toggles Fit <-> 100%
     els.compareViewport.addEventListener('dblclick', (e) => {

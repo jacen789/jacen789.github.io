@@ -118,7 +118,7 @@
           </div>
 
           <!-- Viewport Canvas Container -->
-          <div id="compare-viewport" class="compare-viewport" data-mode="split" data-zoom="fit" style="--split: 50%;">
+          <div id="compare-viewport" tabindex="0" role="group" aria-label="放大时用方向键平移，Shift 加速，Home 居中" class="compare-viewport" data-mode="split" data-zoom="fit" style="--split: 50%;">
             <!-- Split-screen mode layers -->
             <div id="split-stage" class="split-stage">
               <div id="layer-before" class="stage-layer stage-layer--before">
@@ -398,6 +398,7 @@
           </div>
 
           <div class="shortcut-bar" aria-label="快捷键提示">
+            <span><kbd>方向键</kbd> 放大后平移 · Home 居中</span>
             <span><kbd>C</kbd> 分屏/并排</span>
             <span><kbd>Space</kbd> 按住看原图</span>
             <span><kbd>Ctrl+V</kbd> 粘贴图片</span>

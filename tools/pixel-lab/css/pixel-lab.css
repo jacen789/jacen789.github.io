@@ -1803,3 +1803,6 @@ input[type="range"]:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+
+.stage-layer img, .side-pane-inner img { flex: none; }
+.compare-viewport:focus-visible { outline: 2px solid #f8cb86; outline-offset: -2px; }

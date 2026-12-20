@@ -151,6 +151,16 @@ def check_tool(page, name):
     elif name == 'pixel-lab':
         page.locator('#btn-welcome-sample').tap()
         page.locator('#loupe-workspace').wait_for()
+        page.wait_for_function("!document.querySelector('#btn-export-current').disabled")
+        viewport = page.locator('#compare-viewport')
+        page.locator('.zoom-btn[data-zoom="1"]').tap()
+        viewport.press('ArrowRight')
+        pan = "el => el.style.getPropertyValue('--pan-x')"
+        assert viewport.evaluate(pan) == '-8px'
+        page.locator('.zoom-btn[data-zoom="2"]').tap()
+        assert viewport.evaluate(pan) == '-16px'
+        viewport.press('Home')
+        assert viewport.evaluate(pan) == '0px'
         page.locator('.mobile-pages button').last.tap()
         page.wait_for_function("!document.querySelector('#btn-export-current').disabled")
     elif name == 'pdf-forge':
