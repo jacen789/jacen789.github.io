@@ -20,3 +20,44 @@ body {background:radial-gradient(ellipse at 10% 20%,#5d283e,transparent 70%),#19
 #board .splash {background:linear-gradient(120deg,transparent 30%,white 47%,transparent 65%),var(--fruit)}
 
 #hammer[aria-pressed=true] {background:#ffe3a0;color:#48202b;border-color:#fff8ce}
+
+body {
+  background:radial-gradient(#ffbbdb10 1.5px,transparent 2px) 0 0/17px 17px,
+    radial-gradient(ellipse at 23% 10%,#8b3559,#371f41 58%,#1b162e);
+}
+.game #score {
+  display:flex;
+  flex-wrap:wrap;
+  justify-content:center;
+  align-items:center;
+  gap:3px 12px;
+  background:#2a1637e8;
+  border-radius:18px;
+  border:1px solid #ff9ec25c;
+  padding:8px;
+}
+#target {
+  display:grid;
+  place-items:center;
+  width:38px;
+  aspect-ratio:1;
+  border-radius:32%;
+  color:#33152fad;
+  background:radial-gradient(ellipse at 30% 10%,#fff9,transparent 43%),var(--fruit);
+  box-shadow:inset 0 -4px #50183144,inset 0 1px white;
+  font-size:20px;
+}
+#collection {font-size:17px;color:#ffdf98}
+#points {font-size:13px;color:#ffe4ef}
+#progress {
+  height:10px;
+  border-radius:10px;
+  background:linear-gradient(90deg,#bb6398 var(--projected),#ffffff1f var(--projected));
+}
+#hint:enabled {background:#ffb7d2;color:#45172f}
+.game select {background:#341e3d}
+@media (orientation:landscape) and (max-height:420px) {
+  #points {flex-basis:100%}
+  .game #score {padding:5px}
+  .game #status {font-size:13px}
+}

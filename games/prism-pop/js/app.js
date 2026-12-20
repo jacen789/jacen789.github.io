@@ -39,8 +39,16 @@ function render(message = '') {
     tile.textContent = symbols[type] + (charged(value) ? type % 2 ? '↔' : '↕' : '');
   });
   if (done) map.finish(state.score, cleared && state.target ? Math.min(3, state.limit - state.moves + 1) : 0);
-  byId('score').textContent = (state.target ? symbols[state.target] + ' ' + state.collected + '/' + state.goal + ' · 剩 ' + (state.limit - state.moves) + ' 步' : '余 ' + remaining + ' 块') +
-    ' · ' + state.score + ' 分 · 最高 ' + map.best;
+  const target = byId('target');
+  target.hidden = !state.target;
+  target.dataset.type = state.target;
+  target.textContent = symbols[state.target] || '';
+  byId('collection').textContent = state.target
+    ? state.collected + '/' + state.goal + ' · 剩 ' + (state.limit - state.moves) + ' 步'
+    : '余 ' + remaining + ' 块';
+  byId('points').textContent = state.score + ' 分 · 最高 ' + map.best;
+  const projected = preview ? preview.next.collected : state.collected;
+  byId('progress').style.setProperty('--projected', (100 * projected / (state.goal || 1)) + '%');
   byId('undo').disabled = cleared || !history.length;
   byId('hint').disabled = done;
   byId('hammer').disabled = done || !state.hammers;

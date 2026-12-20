@@ -26,7 +26,11 @@
         <select id="mode" aria-label="模式"><option value="0">甜品地图</option><option value="1">自由清盘</option><option value="2">每日挑战</option></select>
         <select id="level" aria-label="关卡"></select>
       </div>
-      <div id="score"></div>
+      <div id="score">
+        <span id="target"></span>
+        <strong id="collection"></strong>
+        <span id="points"></span>
+      </div>
       <progress id="progress" aria-label="收集进度"></progress>
       <p role="status" id="status"></p>
       <div class="row"><button id="undo">撤回</button><button id="hint">提示</button><button id="hammer">敲碎</button><button id="restart">重试</button><button id="fresh">换图</button></div>
