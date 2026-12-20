@@ -246,6 +246,15 @@ function initQrStudioApp() {
 
   // Preview Pedestal & Scannability
   const canvas = $('qr-preview-canvas');
+  const proof = $('proof');
+  const proofStatus = $('proof-status');
+  const previewIssue = $('preview-issue');
+  $('proof-open').onclick = () => {
+    const tab = document.querySelector('#panel-generate .mobile-pages button:last-child');
+    tab?.click();
+    canvas.scrollIntoView({ block: 'center' });
+    tab?.focus({ preventScroll: true });
+  };
   const specPill = $('spec-pill');
   const metaVersion = $('meta-version');
   const metaEccMask = $('meta-ecc-mask');
@@ -429,25 +438,26 @@ function initQrStudioApp() {
   function renderStudio({ persist = true } = {}) {
     collectFieldsFromInputs();
     const rawPayload = buildActivePayload(state.template, state.fields);
-    const fallbackSample = 'https://jacen789.github.io/';
-    const effectivePayload = rawPayload || fallbackSample;
     currentPayload = rawPayload;
 
     const byteLen = getUtf8ByteLength(rawPayload);
     const maxCap = MAX_BYTES_BY_ECC[state.ecc];
     headerByteBadge.textContent = `${byteLen} / ${maxCap} 字节`;
-    payloadPreview.textContent = rawPayload || '（等待输入内容 — 右侧展示示例矩阵）';
+    payloadPreview.textContent = rawPayload || '（等待输入内容）';
 
     const pct = Math.min(100, Math.round((byteLen / maxCap) * 100));
     capacityFill.style.width = `${Math.max(byteLen > 0 ? 4 : 0, pct)}%`;
     capacityFill.dataset.state = byteLen > maxCap ? 'overflow' : pct >= 82 ? 'warn' : 'ok';
 
     try {
-      const qr = encodeQR(effectivePayload, state.ecc);
+      if (!rawPayload) throw new Error('请先填写内容，再生成二维码。');
+      const qr = encodeQR(rawPayload, state.ecc);
       currentQr = qr;
       encodeError.hidden = true;
 
       renderQrCanvas(canvas, qr, state.style);
+      proof.height = Math.round(proof.width * canvas.height / canvas.width);
+      proof.getContext('2d').drawImage(canvas, 0, 0, proof.width, proof.height);
 
       specPill.textContent = `V${qr.version} · ${qr.size}×${qr.size} · ${qr.ecc}`;
       metaVersion.textContent = `V${qr.version} (${qr.size}×${qr.size})`;
@@ -459,12 +469,19 @@ function initQrStudioApp() {
     } catch (err) {
       currentQr = null;
       encodeErrorText.textContent = err instanceof Error ? err.message : '编码超出当前容错容量上限';
-      encodeError.hidden = false;
-      capacityText.textContent = `${byteLen} / ${maxCap} 字节 · 超限`;
+      encodeError.hidden = !rawPayload;
+      previewIssue.textContent = encodeErrorText.textContent;
+      specPill.textContent = '暂无可导出的二维码';
+      metaVersion.textContent = metaEccMask.textContent = '—';
+      metaBytes.textContent = byteLen + ' B';
+      capacityText.textContent = `${byteLen} / ${maxCap} 字节`;
       setExportsDisabled(true);
     }
 
+    canvas.hidden = proof.hidden = $('proof-open').hidden = !currentQr;
+    previewIssue.hidden = !!currentQr;
     updateScannabilityUI();
+    proofStatus.textContent = currentQr ? scanVerdict.textContent : previewIssue.textContent;
     if (persist) {
       saveStorageState(state);
     }

@@ -1063,3 +1063,44 @@
     flex: 1 0 auto;
   }
 }
+
+@media (orientation: landscape) and (max-height: 540px) {
+  #aegis-app {
+    height: 100dvh;
+    grid-template: auto minmax(0,1fr) / minmax(0,1fr) clamp(166px,28vw,230px);
+    gap: 5px;
+    padding-block: 4px;
+  }
+  .ad-top { grid-column: 1 / -1; padding: 4px; gap: 4px; }
+  .ad-top .ad-stats-bar { order: 1; width: auto; gap: 4px; }
+  .ad-top-right { margin: 0; }
+  .ad-top .ad-stat { min-width: 0; padding: 4px; gap: 2px; }
+  .ad-top .ad-top-group { gap: 4px; }
+  .ad-top .ad-ctrl-btn { min-width: 40px; padding-inline: 5px; }
+  .ad-stage { container-type: size; }
+  .ad-stage .ad-canvas-wrap { max-width: min(100%, 160cqh); }
+  .ad-dock { overflow-y: auto; }
+  #aegis-app .ad-dock-build { grid-template-columns: 1fr; gap: 5px; }
+  .ad-tower-bar { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; }
+  .ad-tower-card { min-height: 48px; padding: 3px; gap: 2px; }
+  .ad-tower-card:last-child { grid-column: 1 / -1; }
+  .ad-action-bar { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; }
+  .ad-action-bar button { padding-inline: 2px; }
+}
+
+@media (orientation:landscape) and (max-height:540px) {
+  #ad-title-overlay .ad-modal {
+    display:grid;
+    grid-template-columns:32% minmax(0,1fr);
+    height:calc(100dvh - 32px);
+  }
+  #ad-title-overlay .ad-hero-media {height:100%;max-height:none;aspect-ratio:auto}
+  #ad-title-overlay .ad-modal-body {overflow:auto;padding:10px}
+  #ad-title-overlay .ad-modal-actions {
+    position:sticky;bottom:-10px;background:#0d182a;padding-block:8px;gap:4px
+  }
+  #ad-title-overlay .ad-modal-actions > * {padding-inline:5px;font-size:13px}
+  #ad-title-overlay .ad-map-grid {grid-template-columns:1fr}
+  #ad-title-overlay .ad-map-card {display:grid;grid-template-columns:25% 1fr;gap:3px 8px;padding:6px}
+  #ad-title-overlay .ad-map-preview {grid-row:span 3;align-self:center}
+}

@@ -248,8 +248,9 @@ function bootstrap() {
       const weapon = WEAPON_MAP[ship.starterWeapon];
       const badge = createEl('span', 'sv-ship-badge', weapon ? weapon.name : '');
       head.append(name, badge);
+      name.prepend(createGlyphSvg(weapon.icon, ship.accent, 'sv-ship-icon'));
 
-      const trait = createEl('span', 'sv-ship-trait', ship.trait);
+      const trait = createEl('span', 'sv-ship-trait', ship.trait.replace(weapon.name + ' · ', ''));
       btn.append(head, trait);
       btn.addEventListener('click', () => {
         audio.unlock();
@@ -259,6 +260,9 @@ function bootstrap() {
       return btn;
     });
     ui.shipGrid.replaceChildren(...cards);
+    const ship = SHIPS.find(item => item.id === selectedShipId);
+    const weapon = WEAPON_MAP[ship.starterWeapon];
+    document.getElementById('sv-evolution').textContent = weapon.name + ' → ' + weapon.evolvedName;
   }
 
   function syncModeButtons() {
@@ -361,7 +365,9 @@ function bootstrap() {
       const titleRow = createEl('div', 'sv-up-title-row');
       titleRow.append(
         createEl('strong', 'sv-up-name', choice.isEvolution ? `★ ${choice.name}` : choice.name),
-        createEl('span', 'sv-up-sub', choice.subName)
+        createEl('span', 'sv-up-sub', choice.kind === 'weapon' && !choice.isEvolution
+          ? '再升 ' + (MAX_WEAPON_LEVEL - choice.nextLevel) + ' 级 → ' + WEAPON_MAP[choice.targetId].evolvedName
+          : choice.subName)
       );
 
       const desc = createEl('p', 'sv-up-desc', choice.desc);

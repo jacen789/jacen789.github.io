@@ -9,7 +9,7 @@
   <link rel="icon" href="./icon.svg">
   <link rel="stylesheet" href="../../shared/studio.css">
   <link rel="stylesheet" href="./style.css">
-  <script defer data-mobile="focus-clock" src="../../shared/mobile.js?v=3"></script>
+  <script defer data-mobile="focus-clock" src="../../shared/mobile.js?v=4"></script>
   <script type="module" src="./js/app.js"></script>
 </head>
 <body>
@@ -28,6 +28,10 @@
         </div>
         <div id="dial">
           <div><small id="label">准备专注</small><strong id="clock"></strong><span id="cycle"></span></div>
+        </div>
+        <div class="grove">
+          <div id="trees" aria-hidden="true"></div>
+          <div><strong id="goal-progress"></strong><small id="next-phase"></small></div>
         </div>
         <select id="task" aria-label="本轮任务"></select>
         <button class="primary" id="toggle">开始专注</button>
@@ -70,7 +74,7 @@
   <dialog id="guide">
     <h2>森林专注 · 专注计时</h2>
     <p>自定义专注和休息时长，完成一轮后手动开始下一阶段。刷新可恢复倒计时，页面在后台时铃声可能延迟。</p>
-    <p>可给任务分配轮数，每四轮后长休息。任务和最近七天统计留在当前浏览器，可导出周报。</p>
+    <p>每完成一轮专注会种下一棵树。可给任务分配轮数，每四轮后长休息。任务和最近七天统计留在当前浏览器，可导出周报。</p>
     <form method="dialog"><button class="primary">知道了</button></form>
   </dialog>
 </body>

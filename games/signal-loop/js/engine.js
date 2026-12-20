@@ -10,6 +10,11 @@ function neighbors(cell, size) {
   return [cell - size, (cell + 1) % size ? cell + 1 : -1, cell + size, cell % size ? cell - 1 : -1];
 }
 
+export function openEnds({ tiles, size }, cell) {
+  return neighbors(cell, size).reduce((mask, neighbor, k) =>
+    mask | ((tiles[neighbor] & opposite[k]) ? 0 : tiles[cell] & edges[k]), 0);
+}
+
 export function powered({ tiles, size, source }) {
   const live = new Set([source]);
   for (const i of live) {
@@ -21,7 +26,7 @@ export function powered({ tiles, size, source }) {
 }
 
 export function turn(game, i) {
-  if (game.locked.has(i)) return false;
+  if (!game.tiles[i] || game.locked.has(i) || game.tiles[i] === 15) return false;
   game.tiles[i] = rotate(game.tiles[i]);
   if (game.gears.has(i)) game.tiles[i + 1] = rotate(game.tiles[i + 1]);
   return true;

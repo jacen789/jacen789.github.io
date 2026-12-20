@@ -1,7 +1,7 @@
 import { SKY_STACK_KEY } from '../../../shared/campaign-record.js';
 import { byId, campaign, element, setup } from '../../../shared/studio.js';
 import { ScreenAwake } from '../../../shared/screen-awake.js';
-import { newTower, position, expand, land, wind, supply } from './engine.js';
+import { newTower, alignment, position, expand, land, wind, supply } from './engine.js';
 
 const play = setup();
 const map = campaign(SKY_STACK_KEY);
@@ -12,6 +12,8 @@ const status = byId('status');
 const prompt = element('button', '', 'launch');
 const skyline = element('div', '', 'skyline');
 const block = element('div', '', 'floor moving');
+const marker = element('div', '', 'landing');
+const gauge = element('div', '', 'gauge');
 const crate = element('div', '⚡', 'crate');
 const upgrades = element('div', '', 'upgrades');
 let tower, phase, time, lastFrame, floors, frame, x;
@@ -28,6 +30,11 @@ function draw(node, left, width, height) {
   node.style.bottom = height + '%';
 }
 
+function trackLanding() {
+  const outcome = alignment(tower, x);
+  if (block.dataset.outcome !== outcome) block.dataset.outcome = outcome;
+}
+
 function paint() {
   const base = Math.max(0, tower.height - 8);
   floors.forEach((floor, i) => {
@@ -35,6 +42,8 @@ function paint() {
   });
   x = position(tower, time);
   draw(block, x, tower.width, (tower.height - base + 1) * 6);
+  draw(marker, tower.left, tower.width, (tower.height - base + 1) * 6);
+  trackLanding();
   const target = supply(tower);
   crate.hidden = target === null;
   crate.style.left = target + '%';
@@ -47,6 +56,7 @@ function animate(now) {
   lastFrame = now;
   x = position(tower, time);
   block.style.left = x + '%';
+  trackLanding();
   frame = requestAnimationFrame(animate);
 }
 
@@ -54,6 +64,9 @@ function refresh() {
   const running = phase === 'running';
   byId('score').textContent = tower.height + (tower.level ? '/' + tower.target : '') + ' 层 · ⚡ ' +
     tower.power + ' · 连击 ' + tower.streak + ' · 最佳 ' + map.best;
+  gauge.textContent = '楼宽 ' + Math.round(tower.width) + '%  ·  完美 ' + tower.perfects +
+    (tower.level ? '/' + Math.ceil(tower.target / 3) : '') + '  ·  盾 ' + tower.shields;
+  marker.hidden = !running;
   byId('brace').disabled = !running || tower.expanded || tower.power < 3 || tower.width >= 48;
   byId('slow').disabled = !running || tower.slowed || tower.power < 2;
   byId('pause').disabled = !running;
@@ -93,7 +106,7 @@ function reset() {
   time = 0;
   floors = [];
   for (const button of upgrades.children) button.disabled = false;
-  board.replaceChildren(skyline, block, crate, prompt, upgrades);
+  board.replaceChildren(skyline, marker, block, crate, prompt, upgrades, gauge);
   addFloor();
   paint();
   changePhase('ready', '点击或空格落楼 · ' + (wind(tower) ? '注意阵风' : '连续三次完美可补宽'));
@@ -106,6 +119,7 @@ function tap() {
     play(510);
     return changePhase('running', '对齐塔顶再落下 · 完美落点 +2 电能');
   }
+  const offset = x - tower.left;
   const { missed, perfect, saved, cut, caught } = land(tower, x);
   if (!missed) {
     if (cut) {
@@ -122,11 +136,11 @@ function tap() {
   if (tower.ended) {
     const stars = missed ? 0 : 1 + Number(tower.width >= 20) + Number(tower.perfects >= tower.target / 3);
     map.finish(tower.height, stars);
-    changePhase('end', missed ? '落空了 · 本次 ' + tower.height + ' 层' : '工程竣工  ' + '★'.repeat(stars));
+    changePhase('end', missed ? (offset < 0 ? '偏左' : '偏右') + '落空 · 本次 ' + tower.height + ' 层' : '工程竣工  ' + '★'.repeat(stars));
   } else if (tower.height % 5 === 0) {
     changePhase('shop', '选择一项升级 · 本局持续生效');
   } else {
-    status.textContent = (saved ? '护盾接住了！' : caught ? '补给 +4 ⚡' : perfect ? '完美 +2 ⚡' : '切除多余边缘') +
+    status.textContent = (saved ? '护盾接住了！' : caught ? '补给 +4 ⚡' : perfect ? '完美 +2 ⚡' : (offset < 0 ? '偏左 ' : '偏右 ') + Math.round(cut.width) + '%') +
       ' · 风力 ' + Math.round(wind(tower) * 10) + ' · 盾 ' + tower.shields;
     refresh();
   }
@@ -137,6 +151,7 @@ for (const [label, field] of [['磁吸 · 容差 +1%', 'magnet'], ['护盾 · �
   button.onclick = () => {
     tower[field]++;
     if (field !== 'shields' && tower[field] === 3) button.disabled = true;
+    paint();
     changePhase('running', label + ' · 已装备');
   };
   upgrades.append(button);

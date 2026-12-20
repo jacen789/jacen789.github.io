@@ -1,3 +1,4 @@
+import { MAX_MINIONS, minionHealth } from '../engine/minions.js';
 import {
   ENEMY_SKILL_MAP,
   MAX_ARENA_MECHS,
@@ -444,9 +445,10 @@ export function encodeStateBin(m, opts = {}) {
   const hasCoreMods = (w.h?.cm || 0) > 0 || (w.r?.cm || 0) > 0 || enHasMod;
   const stM = Array.isArray(w.stM) ? w.stM : [];
   const stMCount = Math.min(8, Math.floor(stM.length / 5));
-  if (hasOverdrive || hasCoreMods || stMCount > 0) {
+  const units = w.minions || [];
+  if (hasOverdrive || hasCoreMods || stMCount > 0 || units.length) {
     u8(EXT_MAGIC);
-    const extFlags = (hasOverdrive ? 1 : 0) | (hasCoreMods ? 2 : 0) | (stMCount > 0 ? 4 : 0);
+    const extFlags = (hasOverdrive ? 1 : 0) | (hasCoreMods ? 2 : 0) | (stMCount > 0 ? 4 : 0) | (units.length ? 8 : 0);
     u8(extFlags);
     if (hasCoreMods) {
       u8(((w.h?.cm || 0) & 0x0f) | (((w.r?.cm || 0) & 0x0f) << 4));
@@ -467,6 +469,21 @@ export function encodeStateBin(m, opts = {}) {
           i16(stM[k + 3] || 0);
           i16(stM[k + 4] || 0);
         }
+      }
+    }
+    // Append-only extension. Older clients can still read the preceding fields.
+    if (units.length) {
+      const count = Math.min(MAX_MINIONS, units.length);
+      u8(count);
+      for (let i = 0; i < count; i++) {
+        const unit = units[i];
+        const firing = unit.hitX !== undefined;
+        u8(unit.team | (unit.ranged ? 2 : 0) | (firing ? 4 : 0));
+        u16(unit.serial);
+        u16(unit.x);
+        u16(unit.y);
+        u8(unit.hp);
+        if (firing) { u16(unit.hitX); u16(unit.hitY); }
       }
     }
   }
@@ -783,6 +800,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
 
     let od = 0;
     let stM = [];
+    const minions = [];
     if (off < len && view.getUint8(off) === EXT_MAGIC) {
       off++;
       const extFlags = u8();
@@ -817,6 +835,17 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
             stM[k + 3] = 0;
             stM[k + 4] = 0;
           }
+        }
+      }
+      if (extFlags & 8) {
+        const count = u8();
+        if (count > MAX_MINIONS) return null;
+        for (let i = 0; i < count; i++) {
+          const flags = u8();
+          const unit = { team: flags & 1, ranged: !!(flags & 2), serial: u16(), x: u16(), y: u16(), hp: u8() };
+          if (flags & 4) { unit.hitX = u16(); unit.hitY = u16(); }
+          if (!validMinion(unit)) return null;
+          minions.push(unit);
         }
       }
     }
@@ -861,6 +890,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
         nu,
         od,
         stM,
+        minions,
       },
     };
   } catch {
@@ -970,6 +1000,14 @@ export function validMeta(m) {
   );
 }
 
+function validMinion(unit) {
+  return unit && (unit.team === 0 || unit.team === 1) && typeof unit.ranged === 'boolean' &&
+    Number.isInteger(unit.serial) && unit.serial >= 0 && unit.serial <= 65535 &&
+    num(unit.x) && num(unit.y) && unit.hp > 0 && unit.hp <= minionHealth(unit.ranged) &&
+    Number.isInteger(unit.hp) && ((unit.hitX === undefined && unit.hitY === undefined) ||
+      (num(unit.hitX) && num(unit.hitY)));
+}
+
 export function validWorld(w) {
   const nums = (a, max) => Array.isArray(a) && a.length <= max && a.every(num);
   const validTimers = (t) => t === 0 || nums(t, SKILL_TIMER_KEYS.length);
@@ -1006,6 +1044,7 @@ export function validWorld(w) {
     (w.st === undefined || nums(w.st, 80)) &&
     (w.stH === undefined || nums(w.stH, 8)) &&
     (w.nu === undefined || nums(w.nu, 48)) &&
+    (w.minions === undefined || (Array.isArray(w.minions) && w.minions.length <= MAX_MINIONS && w.minions.every(validMinion))) &&
     (w.stM === undefined || nums(w.stM, 40)) &&
     (w.od === undefined || typeof w.od === 'boolean' || w.od === 0 || w.od === 1)
   );

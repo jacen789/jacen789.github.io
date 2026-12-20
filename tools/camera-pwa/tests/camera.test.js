@@ -95,7 +95,7 @@ test('camera-pwa icons and manifest declare theme colors and local assets', () =
   }
 });
 
-test('camera-pwa index.html, gl-preview.js, and sw.js wire new grading controls, LUT export, palette frame, and v15 cache', () => {
+test('camera-pwa index.html, gl-preview.js, and sw.js wire new grading controls, LUT export, palette frame, and v16 cache', () => {
   const html = fs.readFileSync(path.join(APP_ROOT, 'index.html'), 'utf8');
   assert.ok(html.includes('data-grade="shadowTint"'));
   assert.ok(html.includes('data-grade="highlightTint"'));
@@ -114,7 +114,7 @@ test('camera-pwa index.html, gl-preview.js, and sw.js wire new grading controls,
 
   const sw = fs.readFileSync(path.join(APP_ROOT, 'sw.js'), 'utf8');
   assert.ok(sw.includes("const CACHE_PREFIX = 'camera-pwa-'"));
-  assert.ok(sw.includes('CACHE_PREFIX}v15'));
+  assert.ok(sw.includes('CACHE_PREFIX}v16'));
   assert.equal(/\bcaches\.match\s*\(/.test(sw), false);
 
   const appSrc = fs.readFileSync(path.join(APP_ROOT, 'js', 'app.js'), 'utf8');

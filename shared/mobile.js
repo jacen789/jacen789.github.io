@@ -1,7 +1,7 @@
 // Keep the original controls mounted so switching panes preserves edits and files.
 function installMobileLayout() {
   const phone = matchMedia('(max-width: 980px), (pointer: coarse) and (max-height: 540px)');
-  const app = document.querySelector('script[data-mobile]').dataset.mobile;
+  const { mobile: app, orientation = 'landscape' } = document.querySelector('script[data-mobile]').dataset;
   const layouts = {
     'chroma-lab': [['.studio-grid', '取色 色板 工作台', '.stage-card', '.palette-card', '.workbench-column']],
     'pixel-lab': [['.studio-body', '预览 尺寸与格式 隐私与导出', '.stage-column',
@@ -61,23 +61,33 @@ function installMobileLayout() {
     select(0);
   }
 
-  if (location.pathname.includes('/games/')) installFullscreen(['astra-blade', 'orbit-survivor', 'star-core-arena'].includes(app));
+  const game = location.pathname.includes('/games/');
+  const lockDirection = async () => {
+    if (!matchMedia('(pointer: coarse)').matches || !screen.orientation?.lock) return;
+    try {
+      await screen.orientation.lock(orientation);
+    } catch {
+      // Some browsers require user activation or an installed / fullscreen app.
+      // Both layouts remain usable if the system blocks orientation changes.
+    }
+  };
+  void lockDirection();
+  if (game) installFullscreen(lockDirection);
+  else {
+    // Do not consume a tool's activation with a fullscreen request (camera,
+    // file and clipboard actions need it). Retry when the user interacts.
+    window.addEventListener('pointerup', lockDirection, { once: true, passive: true });
+    document.addEventListener('fullscreenchange', () => {
+      if (document.fullscreenElement) void lockDirection();
+    });
+  }
 }
 
-function installFullscreen(landscape) {
+function installFullscreen(lockDirection) {
   const root = document.documentElement;
   const active = () => document.fullscreenElement || document.webkitFullscreenElement ||
     matchMedia('(display-mode: fullscreen)').matches;
-  const lockDirection = async () => {
-    if (landscape && matchMedia('(pointer: coarse)').matches) {
-      try {
-        await screen.orientation?.lock?.('landscape');
-      } catch {
-        // Rotation may be disabled by the device.
-      }
-    }
-  };
-  if (active()) return void lockDirection();
+  if (active()) return;
   const request = root.requestFullscreen || root.webkitRequestFullscreen;
   if (!request || (document.fullscreenEnabled ?? document.webkitFullscreenEnabled) === false) return;
 

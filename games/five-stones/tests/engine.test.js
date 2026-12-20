@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { SIZE, chooseMove, winningLine, puzzle } from '../js/engine.js';
+import { SIZE, analyzeMove, chooseMove, winningLine, puzzle } from '../js/engine.js';
 
 test('five stones never join across the row boundary and overlines win', () => {
   const board = Array(SIZE ** 2).fill(0);
@@ -35,6 +35,24 @@ test('all twelve training puzzles have a winning route against the stronger oppo
       const finish = chooseMove(board, 1);
       board[finish] = 1;
       assert.ok(winningLine(board, finish).length >= 5);
+    }
+  }
+});
+
+test('review identifies a forced block and both real finishing points without changing the position', () => {
+  const board = Array(SIZE ** 2).fill(0);
+  board.fill(2, 0, 4);
+  assert.equal(analyzeMove(board, 4, 1).type, 'block');
+  for (let level = 5; level <= 12; level++) {
+    const { board, solution } = puzzle(level);
+    const move = analyzeMove(board, solution, 1);
+    assert.equal(move.type, 'fork');
+    assert.equal(board[solution], 0);
+    board[solution] = 1;
+    for (const point of move.points) {
+      board[point] = 1;
+      assert.ok(winningLine(board, point).length >= 5);
+      board[point] = 0;
     }
   }
 });

@@ -11,13 +11,13 @@
   <title>星核竞技场 · STAR CORE ARENA</title>
   <meta name="description" content="十台星核机甲实时 5v5 峡谷攻防。支持单人辅助、AI 代打与 2–10 人 WebRTC 好友开黑联机。" />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2338bdf8'/%3E%3Cstop offset='1' stop-color='%23e2a84b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%23070c14'/%3E%3Cpolygon points='32,8 52,20 52,44 32,56 12,44 12,20' fill='none' stroke='url(%23g)' stroke-width='4.5' stroke-linejoin='round'/%3E%3Cpolygon points='32,18 44,25 44,39 32,46 20,39 20,25' fill='%23101929' stroke='%23e2a84b' stroke-width='2.2'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%2338bdf8'/%3E%3C/svg%3E" type="image/svg+xml" />
-  <link rel="manifest" href="manifest.webmanifest?v=104" />
+  <link rel="manifest" href="manifest.webmanifest?v=105" />
   <link rel="stylesheet" href="css/tokens.css?v=100" />
   <link rel="stylesheet" href="css/layout.css?v=100" />
   <link rel="stylesheet" href="css/hud.css?v=100" />
   <link rel="stylesheet" href="css/lobby.css?v=101" />
   <link rel="stylesheet" href="css/multiplayer.css?v=100" />
-  <script defer data-mobile="star-core-arena" src="../../shared/mobile.js?v=3"></script>
+  <script defer data-mobile="star-core-arena" src="../../shared/mobile.js?v=4"></script>
 </head>
 <body>
   <div class="app-shell" data-state="menu">
@@ -100,7 +100,7 @@
                     <div class="match-intro">
                       <small>实时 5V5 峡谷攻防</small>
                       <h2>选择出战机甲</h2>
-                      <p>先拆敌方守护塔，再摧毁基地水晶。</p>
+                      <p>跟小兵进塔，先拆守护塔，再摧毁水晶。</p>
                     </div>
                     <div id="hero-roster-grid" role="radiogroup" aria-label="选择出战机甲"></div>
                   </div>
@@ -176,7 +176,7 @@
                   <form method="dialog">
                     <h2 id="guide-heading">操作说明</h2>
                     <h3>实时 5v5</h3>
-                    <p>驾驶机甲沿中路推进。拆掉敌方守护塔能解除基地护盾，摧毁水晶即可获胜。回到己方泉水可以快速回血。</p>
+                    <p>中路每 16 秒派出两名近战兵和一名远程兵。跟在小兵身后攻塔，攻击塔下敌方机甲会引来塔火。补刀小兵可获得成长。拆掉敌方守护塔能解除基地护盾，摧毁水晶即可获胜。回到己方泉水可以快速回血。</p>
                     <p>开启辅助后，全队会在塔边等你出发。点「跟队」自动前进、攻击和施放技能，再点停下。也可以按住普攻或 J，松手停下。随时可以接管方向，在暂停时关闭辅助。</p>
                     <p>自己带路时也会自动普攻。命中四次会引发星爆，获得护盾。每次出战第一次生命告急时会有应急护盾，跟队时会暂时撤回。</p>
                     <h3>键盘与鼠标</h3>
@@ -492,6 +492,6 @@
     </main>
   </div>
 
-  <script type="module" src="./js/app.js?v=109"></script>
+  <script type="module" src="./js/app.js?v=110"></script>
 </body>
 </html>

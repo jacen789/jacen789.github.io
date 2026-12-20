@@ -391,7 +391,7 @@ test('unit-calc passes zero eval/Function, zero innerHTML="", SW precache, and M
   assert.ok(html.includes('role="region"'));
   assert.ok(html.includes('<table'));
   assert.ok(html.includes('type="range"'));
-  assert.ok(html.includes('src="./js/app.js?v=1"'));
+  assert.ok(html.includes('src="./js/app.js?v=2"'));
   assert.equal(/maximum-scale\s*=\s*1|user-scalable\s*=\s*no/i.test(html), false, 'Viewport must not block zoom');
   assert.equal(/(?:href|src)=["']\/(?!\/)/.test(html), false, 'index.html must not use root-absolute paths');
 

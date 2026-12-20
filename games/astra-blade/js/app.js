@@ -567,6 +567,20 @@ function boot() {
     dom.shieldVal.hidden = p.shield <= 0;
     dom.shieldVal.textContent = `+${Math.ceil(p.shield)}盾`;
 
+    // Keep touch targets active for buffered inputs while showing actual readiness.
+    const seconds = p.specialCooldown > 0 ? (Math.ceil(p.specialCooldown * 10) / 10).toFixed(1) + 's' : '';
+    for (const [button, label, detail, ready] of [
+      [dom.touchSpecial, '战技', seconds, !seconds],
+      [dom.touchDash, '闪避', String(p.dashCharges), p.dashCharges > 0],
+      [dom.touchCast, '星标', String(p.castAmmo), p.castAmmo > 0 && !p.castCooldown],
+    ]) {
+      button.classList.toggle('is-spent', !ready);
+      if (button.dataset.detail !== detail) {
+        button.dataset.detail = detail;
+        button.setAttribute('aria-label', label + (detail ? ' 剩余 ' + detail : ' 就绪'));
+      }
+    }
+
     // Dash & Cast pips
     const dashNodes = [];
     for (let i = 0; i < p.maxDashCharges; i++) {
@@ -993,10 +1007,12 @@ function boot() {
   }
 
   // Responsive Canvas Sizing + Fixed-Timestep 60fps Loop
+  const touchControls = canvasWrap.querySelector('.ab-touch-controls');
   function resizeCanvas() {
     const rect = canvasWrap.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
-      renderer.resize(rect.width, rect.height, window.devicePixelRatio || 1);
+      renderer.resize(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio || 1,
+        touchControls?.offsetHeight || 0);
     }
   }
 

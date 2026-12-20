@@ -1,3 +1,4 @@
+import { minionHealth } from '../engine/minions.js';
 import {
   CONTROL_TUNING,
   CORE_MODULES,
@@ -264,6 +265,10 @@ export class GuestSyncState {
     return {
       ...b.world,
       _raw: b.world,
+      minions: (b.world.minions || []).map(unit => {
+        const prev = a.world.minions?.find(old => old.serial === unit.serial);
+        return prev ? { ...unit, x: lerp(prev.x, unit.x, t), y: lerp(prev.y, unit.y, t) } : unit;
+      }),
       h: interpMech(a.world.h, b.world.h, scratch.h),
       r: interpMech(a.world.r, b.world.r, scratch.r),
       en: (b.world.en || []).map((e) => {
@@ -428,6 +433,10 @@ export class GuestSyncState {
     world.teamKills = [w.tk0 || 0, w.tk1 || 0];
     world.localMechId = myId;
     world.overdrivePhaseActive = Boolean(w.od);
+    world.minions = (w.minions || []).map(unit => ({
+      ...unit, kind: 'minion', alive: true, maxHp: minionHealth(unit.ranged),
+      flash: unit.hitX === undefined ? 0 : .19,
+    }));
     if (world.duelStats?.[localId]) {
       world.duelStats[localId].deaths = me.deaths;
     }

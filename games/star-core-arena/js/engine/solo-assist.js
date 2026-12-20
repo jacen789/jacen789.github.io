@@ -1,3 +1,4 @@
+import { nearestMinion } from './minions.js';
 import { battleGoal, isAssisted, STAR_HITS } from '../core/battle-guide.js';
 import { lineBlockedByWalls, normalizeAngle } from '../core/math.js';
 import { HEAD_R } from '../core/constants.js';
@@ -108,6 +109,10 @@ function targets(world, unit, cfg) {
   }
   const building = world.structures.find(s =>
     !s.destroyed && s.team !== unit.team && distance(s, unit) <= cfg.range + s.r - 4 && clear(s));
+  if (!building && closest >= cfg.range) {
+    const soldier = nearestMinion(world, unit, cfg.range);
+    if (soldier) return { threat: soldier, closest: distance(unit, soldier), building };
+  }
   return { threat, closest, building };
 }
 

@@ -725,6 +725,44 @@ function initUnitCalcApp() {
     persist();
   }
 
+  const from = document.getElementById('unit-from');
+  const to = document.getElementById('unit-to');
+  const swap = document.getElementById('unit-swap');
+  const output = document.getElementById('pair-result');
+  function renderPair(category, source, items) {
+    if (from.dataset.category !== category.id) {
+      from.dataset.category = category.id;
+      for (const menu of [from, to]) {
+        menu.replaceChildren(...category.units.map(unit => new Option(unit.name + ' (' + unit.symbol + ')', unit.id)));
+      }
+    }
+    if (to.value === source.id) {
+      to.value = from.value !== source.id ? from.value : items.find(item => !item.isSource).id;
+    }
+    from.value = source.id;
+    const target = items.find(item => item.id === to.value);
+    const usable = Number.isFinite(target.value) && !!target.rawFormatted;
+    output.disabled = swap.disabled = !usable;
+    output.textContent = usable ? target.formatted + ' ' + target.symbol + '  ·  复制' : '请输入有效数值';
+    output.onclick = () => copyText(target.rawFormatted, '已复制 ' + target.symbol + ' 换算结果');
+    swap.onclick = () => {
+      state.unitSourceId = target.id;
+      unitValueInput.value = state.unitInputText = target.rawFormatted;
+      renderUnitConversion();
+    };
+  }
+  from.onchange = () => {
+    if (from.value === to.value) to.value = state.unitSourceId;
+    state.unitSourceId = from.value;
+    renderUnitConversion();
+  };
+  to.onchange = () => {
+    if (to.value === from.value) {
+      to.value = to.dataset.previous;
+      if (!swap.disabled) swap.click();
+    } else renderUnitConversion();
+  };
+
   function renderUnitConversion() {
     const category = getUnitCategory(state.unitCategoryId) || UNIT_CATEGORIES[0];
     const sourceUnit = category.units.find((u) => u.id === state.unitSourceId) || category.units[0];
@@ -751,6 +789,8 @@ function initUnitCalcApp() {
       }
     }
 
+    renderPair(category, sourceUnit, result.items);
+    to.dataset.previous = to.value;
     if (!unitCardsGrid) return;
     const cards = result.items.map((item) => {
       const card = createEl('div', `unit-card${item.isSource ? ' is-source' : ''}`);

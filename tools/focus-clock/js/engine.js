@@ -39,7 +39,7 @@ export function complete(state, now) {
     const task = state.tasks.find(t => t.title === state.selected);
     if (task) task.done++;
     state.history.push({ title: state.selected || '自由专注', end: state.end, minutes: state.durations[0] });
-    const completed = week(state.history, state.end).at(-1).sessions.length;
+    const completed = week(state.history, state.end)[6].sessions.length;
     state.phase = completed % 4 ? 1 : 2;
   } else state.phase = 0;
   state.end = state.left = 0;

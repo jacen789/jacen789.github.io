@@ -25,7 +25,7 @@ import {
   healMech,
   refundCasterCd,
 } from './combat.js';
-import { damageNeutral, damageStructure } from './objectives.js';
+import { damageFieldTarget, damageStructure, fieldTargets } from './objectives.js';
 
 export function spawnDecoyFor(
   world,
@@ -224,11 +224,11 @@ export function detonateBlazeMine(world, z) {
       if (world.state !== 'playing') return;
     }
   }
-  for (const camp of [...(world.neutrals || [])]) {
+  for (const camp of fieldTargets(world, zTeam)) {
     if (!camp || !camp.alive) continue;
     const cr = blastR + (camp.r || 28);
     if ((camp.x - z.x) ** 2 + (camp.y - z.y) ** 2 <= cr * cr) {
-      damageNeutral(world, camp, baseDmg, z.owner, { ownerTeam: zTeam });
+      damageFieldTarget(world, camp, baseDmg, z.owner, { ownerTeam: zTeam });
     }
   }
   for (let di = world.decoys.length - 1; di >= 0; di--) {

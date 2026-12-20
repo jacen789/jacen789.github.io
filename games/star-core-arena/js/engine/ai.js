@@ -1,3 +1,4 @@
+import { nearestMinion } from './minions.js';
 import {
   ARENA_OBSTACLES,
   DEFAULT_HERO_IDX,
@@ -201,10 +202,11 @@ export class ArenaAI {
       Math.hypot(strat.target.campObj.x - mech.x, strat.target.campObj.y - mech.y) <= aaCfg.range + (strat.target.campObj.r || 28) + 12
     );
 
-    const wantsAttack = !hidingLowHp && (oppVisible || structInRange || campInRange);
+    const soldier = !oppVisible && !structInRange && nearestMinion(world, mech, aaCfg.range);
+    const wantsAttack = !hidingLowHp && Boolean(oppVisible || structInRange || campInRange || soldier);
     const primaryTarget = oppVisible
       ? strat.nearestOpp
-      : (structInRange ? strat.primarySiegeStruct : (campInRange ? strat.target.campObj : strat.nearestOpp));
+      : (structInRange ? strat.primarySiegeStruct : soldier || (campInRange ? strat.target.campObj : strat.nearestOpp));
 
     const attackAim = wantsAttack
       ? this._computePredictiveAim(mech, primaryTarget, aaCfg.melee ? 0 : (aaCfg.speed || 1040), aaPierceWalls)

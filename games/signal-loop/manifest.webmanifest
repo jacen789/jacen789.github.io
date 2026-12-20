@@ -4,6 +4,7 @@
   "description": "轻点旋转线路，让中央的光一路流到每一座灯塔。",
   "start_url": "./",
   "scope": "./",
+  "orientation": "landscape",
   "display": "fullscreen",
   "background_color": "#101920",
   "theme_color": "#101920",

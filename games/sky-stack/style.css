@@ -16,3 +16,11 @@ body {background:radial-gradient(ellipse at 50% 0%,#403955,transparent 75%),#141
 #board .upgrades button {padding:10px;min-height:44px}
 
 .crate {position:absolute;z-index:2;pointer-events:none;display:grid;place-items:center;transform:translateX(-50%);width:6%;height:6%;font-size:14px;background:#60381d;box-shadow:0 0 11px #ffdf7b;border:1px solid #ffeb82;border-radius:25%}
+
+.gauge {position:absolute;top:4%;left:4%;padding:5px 10px;background:#132341ce;border:1px solid #fffa;border-radius:20px;font:600 12px/1.4 system-ui;color:white;white-space:pre;pointer-events:none}
+.landing {position:absolute;height:6%;outline:2px dashed white;outline-offset:1px;background:#fff3;box-shadow:0 0 12px #19244288;pointer-events:none}
+.floor.moving::before {content:'';position:absolute;bottom:calc(100% + 4px);left:50%;transform:translateX(-50%);border:5px solid transparent;border-top:7px solid #fff}
+.floor.moving[data-outcome=perfect] {background:#37f3cf;border-color:#dbfff6;box-shadow:0 0 22px #2ffedf}
+.floor.moving[data-outcome=perfect]::before {border-top-color:#0fffd9;filter:drop-shadow(0 1px 2px #15352e)}
+.floor.moving[data-outcome=miss] {background:repeating-linear-gradient(120deg,#e95038 0 5px,#ff9570 5px 9px);border-color:#ffccaa}
+.skyline::before {content:'';position:absolute;inset:-65% 0 0;z-index:-1;background:linear-gradient(#865072,#404576);opacity:.66;clip-path:polygon(0 28%,8% 15%,16% 36%,25% 27%,44% 52%,64% 35%,73% 40%,86% 16%,92% 29%,100% 11%,100% 100%,0 100%)}

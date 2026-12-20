@@ -17,6 +17,43 @@ function action(label, fn) {
   return btn;
 }
 
+function readWeights() {
+  return Array.from(byId('shares').children, row => {
+    if (!row.querySelector('[type=checkbox]').checked) return 0;
+    if (byId('method').value === 'even') return 1;
+    const weight = row.querySelector('[type=number]').valueAsNumber;
+    if (!Number.isInteger(weight) || weight < 1 || weight > 100) throw new Error('请填写 1 到 100 的整数份数。');
+    return weight;
+  });
+}
+
+function preview() {
+  const output = byId('estimate');
+  const rows = Array.from(byId('shares').children);
+  for (const row of rows) row.querySelector('strong').textContent = '';
+  if (book.members.length < 2) {
+    output.textContent = '还需添加 ' + (2 - book.members.length) + ' 位同行人';
+    return;
+  }
+  try {
+    const weights = readWeights();
+    const people = weights.filter(Boolean).length;
+    if (!people) throw new Error('请勾选至少一位参与人。');
+    if (!byId('amount').value) {
+      output.textContent = '输入金额可预览 ' + people + ' 人的实际分摊';
+      return;
+    }
+    const amount = cents(byId('amount').value);
+    const shares = distribute(amount, weights);
+    rows.forEach((row, i) => {
+      row.querySelector('strong').textContent = weights[i] ? money(shares[i]) : '不参与';
+    });
+    const payer = byId('payer').value;
+    output.textContent = '本笔预览 · ' + people + ' 人分摊 · ' + payer + ' 应收 ' +
+      money(amount - shares[book.members.indexOf(payer)]);
+  } catch (error) { output.textContent = error.message; }
+}
+
 function resetEditor(entry) {
   byId('entry').reset();
   byId('payer').replaceChildren(...book.members.map(name => new Option(name, name)));
@@ -36,7 +73,7 @@ function resetEditor(entry) {
     input.ariaLabel = name + '份数';
     check.onchange = () => { input.disabled = !check.checked || byId('method').value === 'even'; };
     check.onchange();
-    row.append(label, input);
+    row.append(label, input, element('strong', ''));
     return row;
   }));
   if (entry) {
@@ -49,6 +86,7 @@ function resetEditor(entry) {
   byId('save').textContent = entry ? '保存修改' : '记入账本';
   byId('cancel').hidden = !entry;
   byId('method').onchange();
+  preview();
   byId('save').disabled = book.members.length < 2;
 }
 byId('method').onchange = () => {
@@ -57,6 +95,9 @@ byId('method').onchange = () => {
     input.disabled = byId('method').value === 'even' || !input.parentNode.querySelector('[type=checkbox]').checked;
   }
 };
+
+byId('entry').addEventListener('input', preview);
+byId('entry').addEventListener('change', preview);
 
 function render() {
   editing = null;
@@ -74,7 +115,14 @@ function render() {
   })));
   const lines = accounts.map(a => a.name + ' · 垫付 ' + money(a.paid) + ' · 分摊 ' + money(a.share) +
     (a.net === 0 ? ' · 已平' : (a.net > 0 ? ' · 应收 ' : ' · 应付 ') + money(Math.abs(a.net))));
-  byId('balances').replaceChildren(...lines.map(text => element('p', text)));
+  byId('balances').replaceChildren(...accounts.map(a => {
+    const row = element('div', '', 'balance');
+    const detail = element('small', '垫付 ' + money(a.paid) + ' · 分摊 ' + money(a.share));
+    const net = element('strong', a.net ? (a.net > 0 ? '应收 ' : '应付 ') + money(Math.abs(a.net)) : '已平');
+    if (a.net < 0) net.className = 'debit';
+    row.append(element('b', a.name), net, detail);
+    return row;
+  }));
   byId('plan').replaceChildren(...transfers.map(t => {
     const row = element('div', '', 'row');
     row.append(element('p', transferText(t)), action('登记还款', () => {
@@ -88,7 +136,7 @@ function render() {
     }));
     return row;
   }));
-  if (!transfers.length) byId('plan').textContent = total ? '已经结清' : '添加两位同行人，或载入示例。';
+  if (!transfers.length) byId('plan').textContent = total ? '已经结清' : book.members.length < 2 ? '添加同行人，或载入示例。' : '记入支出后生成转账方案。';
   const details = book.entries.map(e => e.kind === 'transfer' ? '还款 ' + transferText(e) :
     e.label + ' · ' + e.payer + ' 垫付 ' + money(e.amount) + ' ｜ ' +
       distribute(e.amount, e.weights).map((n, i) => e.weights[i] ? book.members[i] + ' ' + money(n) : '').filter(Boolean).join('，'));
@@ -120,17 +168,33 @@ byId('add').onsubmit = event => {
   event.preventDefault();
   const name = byId('name').value.trim();
   try {
+    const draft = {
+      item: byId('item').value, amount: byId('amount').value, payer: byId('payer').value,
+      method: byId('method').value, editing, weights: readWeights()
+    };
     book = validate({ ...book, members: [...book.members, name], entries: book.entries.map(e =>
       e.kind === 'expense' ? { ...e, weights: [...e.weights, 0] } : e) });
     byId('name').value = '';
     render();
+    editing = draft.editing;
+    if (editing !== null) resetEditor(book.entries[editing]);
+    byId('item').value = draft.item;
+    byId('amount').value = draft.amount;
+    if (draft.payer) byId('payer').value = draft.payer;
+    byId('method').value = draft.method;
+    draft.weights.forEach((weight, i) => {
+      const row = byId('shares').children[i];
+      row.querySelector('[type=checkbox]').checked = !!weight;
+      row.querySelector('[type=number]').value = weight || 1;
+    });
+    byId('method').onchange();
+    preview();
   } catch (error) { alert(error.message); }
 };
 byId('entry').onsubmit = event => {
   event.preventDefault();
   try {
-    const weights = Array.from(byId('shares').children, row => !row.querySelector('input').checked ? 0 :
-      byId('method').value === 'even' ? 1 : Number(row.lastChild.value));
+    const weights = readWeights();
     commit({ kind: 'expense', label: byId('item').value.trim(), amount: cents(byId('amount').value),
       payer: byId('payer').value, weights }, editing);
     byId('total').scrollIntoView({ block: 'center' });

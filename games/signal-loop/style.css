@@ -13,3 +13,12 @@ body {background:radial-gradient(ellipse at 50% 100%,#14423e 0%,transparent 60%)
 #board .lit::before {box-shadow:0 0 16px var(--accent);background:var(--accent)}
 #board .source::before {background:#ffe391;transform:rotate(45deg);border-radius:18%}
 #board .helped {outline:2px dashed #ffbe61;outline-offset:-6px}
+
+#board {background:radial-gradient(ellipse at 50% 40%,#19424b,#071824);box-shadow:inset 0 2px 5px #96fff124,0 18px 60px #0005}
+#board button {background:linear-gradient(135deg,#1b3444,#0f212f);transition:background-color .2s}
+#board .lit {background:radial-gradient(circle,#165056,#0b3036);box-shadow:inset 0 0 0 1px #4dffda30}
+#board i {background:linear-gradient(90deg,currentColor,#ffffff50,currentColor),currentColor}
+#board .lit i {box-shadow:0 0 9px #5dffdb55}
+#board .gap::after {content:'';position:absolute;top:4%;left:-25%;width:150%;aspect-ratio:1;border-radius:50%;background:#ffd986;box-shadow:0 0 0 2px #0f222b,0 0 8px #ffb95299}
+#board .fed::before {animation:ignite .38s ease-out}
+@keyframes ignite {from {box-shadow:0 0 0 12px #70ffe1a8,0 0 32px #88fff4}}

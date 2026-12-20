@@ -2077,3 +2077,19 @@ dialog.lv-dialog[open]::backdrop {
   .lv-draft-title-col { flex-direction: row; flex-wrap: wrap; align-items: center; margin-right: 22px; gap: 6px; }
   .lv-draft-name { font-size: 0.9rem; }
 }
+
+@media (orientation:landscape) and (max-height:540px) {
+  .lv-sheet--start {
+    display:grid;
+    grid-template-columns:36% minmax(0,1fr);
+    height:calc(100dvh - 32px);
+  }
+  .lv-hero-banner {aspect-ratio:auto;min-height:0}
+  .lv-sheet--start .lv-sheet-body {padding:10px;gap:8px;overflow:auto}
+  .lv-sheet--start .lv-mode-row {grid-template-columns:1fr 1fr;gap:6px}
+  .lv-sheet--start .lv-mode-card {padding:8px}
+  .lv-sheet--start .lv-sheet-actions {
+    position:sticky;bottom:-10px;gap:5px;padding:6px 0;background:#0e1523
+  }
+  .lv-sheet--start .lv-sheet-actions > * {padding-inline:8px}
+}

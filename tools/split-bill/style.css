@@ -11,3 +11,27 @@
 #log p,#plan p {flex-basis:100%;color:var(--ink)}
 #plan .row {padding:12px;background:#71e5ba0e;border-radius:14px}
 #summary {min-height:150px}
+
+.receipt {background:radial-gradient(ellipse at 100% 0%,#26665e60,transparent 260px),var(--panel);gap:10px}
+#total {font-size:clamp(26px,6vw,38px);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#balances {border-block:1px dashed #98d1ca66;padding:6px 0}
+.balance {display:grid;grid-template-columns:1fr auto;align-items:center;gap:2px 8px;padding:9px 0;font-size:15px}
+.balance+.balance {border-top:1px solid var(--edge)}
+.balance b,#estimate,#members button {overflow-wrap:anywhere}
+.balance small {grid-column:1/-1}
+.balance .debit {color:#ffc187}
+#estimate {padding:10px 12px;border-left:3px solid var(--accent);border-radius:0 9px 9px 0;background:#6affe411;font-size:13px;color:#a3f6dc}
+#shares strong,.balance strong {flex:none;font-variant-numeric:tabular-nums;font-size:14px}
+#shares .row {border-top:1px solid var(--edge);padding:3px}
+#shares label {min-width:90px}
+#shares input[type=checkbox] {flex:none;width:18px;height:18px}
+#members:empty,#shares:empty,#balances:empty,#status:empty {display:none}
+#members button {min-height:38px;color:var(--accent);border-radius:24px;background:#71e5ba0f}
+#add input {min-width:90px}
+#add button,#save {background:var(--accent);color:#0d2425}
+
+@media (orientation:landscape) and (min-width:600px) {
+  .tool {max-width:1000px}
+  .workspace {grid-template-columns:1fr 1fr;gap:12px}
+  .panel {padding:12px}
+}

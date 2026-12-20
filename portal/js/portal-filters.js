@@ -1,4 +1,4 @@
-import { CATALOG, categoryCounts } from './portal-categories.js?v=1';
+import { CATALOG, categoryCounts } from './portal-categories.js?v=2';
 
 function element(tag, className, text) {
   const node = document.createElement(tag);
@@ -100,6 +100,8 @@ function setupGroup(group, favorites) {
 export function bindCategories(favorites) {
   const groups = [...document.querySelectorAll('section.group')].map(group => setupGroup(group, favorites));
   const titles = { all: '全部作品', games: '独立游戏', tools: '离线工具', saved: '我的收藏' };
+  const note = document.querySelector('.intro-note');
+  const notes = { all: note.textContent, games: '选择玩法，看看每局需要做哪些决定。', tools: '选一项任务，文件和输入都在本机处理。' };
   const nav = document.querySelectorAll('.top-bar nav a');
 
   function filter() {
@@ -112,10 +114,14 @@ export function bindCategories(favorites) {
     }
     let total = 0;
     for (const render of groups) total += render(section, tag);
-    document.getElementById('heading').textContent = titles[section];
+    const active = tag && document.querySelector('.group:not([hidden]) .category-filter[aria-current][data-category]:not([data-category=""])');
+    const category = active && CATALOG[section].categories[active.dataset.category];
+    document.getElementById('heading').textContent = category ? category[0] : titles[section];
+    document.querySelector('.intro-bar').dataset.section = section;
+    note.textContent = category ? category[1] : notes[section] || '';
     document.getElementById('count').textContent = String(total).padStart(2, '0');
     document.querySelector('.empty').hidden = total > 0;
-    document.querySelector('.intro-note').hidden = section === 'saved';
+    note.hidden = section === 'saved';
   }
 
   window.addEventListener('hashchange', () => {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { newTower, position, expand, land } from '../js/engine.js';
+import { newTower, alignment, position, expand, land } from '../js/engine.js';
 
 test('landing clips both sides, shields protect exactly one miss', () => {
   const tower = newTower(1);
@@ -49,4 +49,15 @@ test('a supply pickup trades a slice for power in upper districts', () => {
   assert.ok(result.caught);
   assert.equal(tower.width, 34);
   assert.equal(tower.power, 7);
+});
+
+test('alignment guide predicts actual placement at both edges and with magnetic upgrades', () => {
+  for (const magnet of [0, 1, 3]) {
+    for (let x = 0; x <= 80; x += .25) {
+      const tower = { ...newTower(4), magnet, width: 20 };
+      const guide = alignment(tower, x);
+      const result = land(tower, x);
+      assert.equal(guide, result.perfect ? 'perfect' : result.missed ? 'miss' : 'cut');
+    }
+  }
 });

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { rotate, powered, turn, generate, solution } from '../js/engine.js';
+import { rotate, openEnds, powered, turn, generate, solution } from '../js/engine.js';
 
 test('power needs reciprocal contacts and never crosses rows', () => {
   assert.equal(rotate(8), 1);
@@ -33,4 +33,12 @@ test('four gear turns restore both cells', () => {
   assert.equal(game.tiles[gear + 1], rotate(initial[gear + 1]));
   for (let i = 0; i < 3; i++) turn(game, gear);
   assert.deepEqual(game.tiles, initial);
+});
+
+test('open ends flag boundaries and missing reciprocal wires, inert junctions cost no moves', () => {
+  const game = { tiles: [15, 8, 4, 2], size: 2, locked: new Set(), gears: new Set() };
+  assert.equal(openEnds(game, 0), 13);
+  assert.equal(openEnds(game, 1), 0);
+  assert.equal(openEnds(game, 2), 4);
+  assert.equal(turn(game, 0), false);
 });

@@ -1064,3 +1064,36 @@ dialog.sv-dialog::backdrop {
     outline: 3px solid Highlight;
   }
 }
+
+.sv-title-card {background:linear-gradient(180deg,#08101dcc,#111824fa 35%),url(../cover.webp) center top/100% auto no-repeat,#111824}
+.sv-ship-head {width:100%;flex-wrap:wrap;gap:3px}
+.sv-ship-icon {width:1.05em;height:1.05em;vertical-align:-.15em;margin-right:4px}
+.sv-ship-name {font-size:14px}
+.sv-up-title-row {flex-wrap:wrap}
+@media(max-width:560px) {
+  .sv-title-overlay .sv-title-card {padding:12px;gap:7px}
+  .sv-title-card .sv-main-title {font-size:24px}
+  .sv-title-card .sv-pitch {font-size:13px;line-height:1.5}
+  .sv-title-card .sv-ship-card {padding:9px 7px}
+  .sv-title-card .sv-records {display:grid;grid-template-columns:1fr 1fr;gap:3px}
+  .sv-title-card .sv-mode-btn {padding:8px 5px}
+}
+
+@media (orientation:landscape) and (max-height:540px) {
+  .sv-title-overlay .sv-title-card {
+    display:grid;
+    width:min(100%,880px);
+    grid-template-columns:minmax(0,2fr) minmax(0,3fr);
+    padding:10px;
+    gap:6px 12px;
+  }
+  .sv-title-top, .sv-eyebrow, .sv-main-title, .sv-pitch, #sv-start-btn {grid-column:1}
+  .sv-title-card .sv-main-title {font-size:24px}
+  .sv-title-card .sv-pitch {font-size:13px;line-height:1.5}
+  .sv-title-card .sv-section-label {grid-area:1/2}
+  #sv-ship-grid {grid-area:2/2/5/3;gap:6px}
+  #sv-ship-grid .sv-ship-card {padding:7px;gap:4px}
+  #sv-mode-group {grid-area:5/2;gap:6px}
+  #sv-mode-group button {padding:6px}
+  .sv-controls-hint, #sv-title-records {grid-column:1/-1}
+}

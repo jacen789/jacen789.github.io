@@ -15,7 +15,7 @@ import {
 import { clamp, lineBlockedByWalls, normalizeAngle, solveBallisticIntercept } from '../core/math.js';
 import { isMechIntangible, queuePulseKnockback } from './unit.js';
 import { damageMech, healMech, refundCasterCd, stripTail } from './combat.js';
-import { damageNeutral, damageStructure } from './objectives.js';
+import { damageFieldTarget, damageStructure, fieldTargets } from './objectives.js';
 
 export function getBasicAttackConfig(mech) {
   const hero = HERO_ROSTER[mech?.heroIdx ?? DEFAULT_HERO_IDX] || HERO_ROSTER[DEFAULT_HERO_IDX];
@@ -75,7 +75,7 @@ export function findBasicAttackAngle(world, caster, range = 360, projSpeed = 0, 
     }
   }
 
-  for (const camp of world.neutrals || []) {
+  for (const camp of fieldTargets(world, team)) {
     if (!camp || !camp.alive) continue;
     const dist = Math.hypot(camp.x - sx, camp.y - sy) - (camp.r || 28);
     if (dist > range + 16) continue;
@@ -199,7 +199,7 @@ export function performBasicAttack(world, caster, aimAngle = null) {
       if (world.state !== 'playing') return true;
     }
 
-    for (const camp of [...(world.neutrals || [])]) {
+    for (const camp of fieldTargets(world, team)) {
       if (!camp || !camp.alive) continue;
       const dx = camp.x - caster.x;
       const dy = camp.y - caster.y;
@@ -208,7 +208,7 @@ export function performBasicAttack(world, caster, aimAngle = null) {
       if (Math.abs(normalizeAngle(Math.atan2(dy, dx) - ang)) > halfArc + 0.24) continue;
       if (!wallPierce && lineBlockedByWalls(caster.x, caster.y, camp.x, camp.y, obsList)) continue;
       hitAny = true;
-      damageNeutral(world, camp, dmg, caster.id, { ownerTeam: team });
+      damageFieldTarget(world, camp, dmg, caster.id, { ownerTeam: team });
       world.spawnBurst(camp.x, camp.y, color, empowered ? 6 : 3, 1, { shape: 'spark' });
     }
 

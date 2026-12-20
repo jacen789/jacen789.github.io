@@ -228,6 +228,11 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
     ctx.fill();
   }
 
+  for (const unit of world.minions || []) {
+    if (!unit.alive) continue;
+    ctx.fillStyle = unit.team === myTeam ? '#59e5ff' : '#ff795f';
+    ctx.fillRect(unit.x * sx - 1.5, unit.y * sy - 1.5, 3, 3);
+  }
   let local = null;
   for (const sn of world.mechs || []) {
     if (!sn) continue;

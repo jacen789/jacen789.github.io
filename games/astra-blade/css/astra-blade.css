@@ -1274,3 +1274,7 @@ kbd {
     min-height: 62dvh;
   }
 }
+
+.ab-touch-btn[data-detail]:not([data-detail=""])::after {content:attr(data-detail);display:block;font:700 12px/1.1 var(--ab-mono, monospace);color:#b8ebff}
+.ab-touch-btn.is-spent {border-style:dashed;border-color:#92a0b2;color:#aeb7c2;background:#091121ce}
+.ab-touch-controls {background:linear-gradient(transparent,#07142455)}

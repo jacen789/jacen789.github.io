@@ -1,6 +1,6 @@
 import { FIVE_STONES_KEY } from '../../../shared/campaign-record.js';
 import { byId, element, setup, campaign } from '../../../shared/studio.js';
-import { SIZE, chooseMove, puzzle, winningLine } from './engine.js';
+import { SIZE, analyzeMove, chooseMove, puzzle, winningLine } from './engine.js';
 
 const play = setup();
 const map = campaign(FIVE_STONES_KEY);
@@ -26,25 +26,21 @@ function position(count = moves.length) {
   return state;
 }
 
-function hintText(state) {
-  if (training() && !moves.length) {
-    if (map.level <= 4) return '补上缺口，一手连五';
-    if (map.level <= 8) return '连成活四，两端都能取胜';
-    return '制造双四，迫使对方顾此失彼';
-  }
-  for (const color of [side(), 3 - side()]) {
-    const trial = state.slice();
-    trial[hint] = color;
-    if (winningLine(trial, hint).length) return color === side() ? '连成五子，立即取胜' : '封住对方的五连落点';
-  }
-  return '方框标出了建议落点';
-}
+const reasons = {
+  win: '连成五子，立即取胜', block: '封住对方的五连落点', fork: '一手造出两个胜点',
+  force: '冲四，迫使对方应手', connect: '延长己方连线', open: '争取更多延伸方向'
+};
 
 function render() {
   const viewing = replay !== null;
   const count = replay ?? moves.length;
   const state = position(count);
+  const analysis = viewing
+    ? count && analyzeMove(position(count - 1), moves[count - 1], (count - 1) % 2 + 1)
+    : hint >= 0 && analyzeMove(state, hint, side());
   cells.forEach((button, i) => {
+    button.classList.toggle('linked', !!analysis && analysis.cells.includes(i) && !!state[i]);
+    button.classList.toggle('finish', !!analysis && analysis.points.includes(i));
     button.dataset.stone = state[i];
     button.classList.toggle('last', moves[count - 1] === i);
     button.classList.toggle('win', count === moves.length && line.includes(i));
@@ -53,8 +49,8 @@ function render() {
   });
   byId('score').textContent = training() ? '残局 ' + map.cleared + '/12  ·  黑方 ' + start.turns + ' 手内胜'
     : '第 ' + count + ' 手  ·  人机胜场 ' + map.best;
-  status.textContent = viewing ? '复盘  ' + count + ' / ' + moves.length :
-    result || (timer ? '电脑思考中…' : hint >= 0 ? hintText(state) : side() === 1 ? '● 黑方落子' : '○ 白方落子');
+  status.textContent = viewing ? '复盘  ' + count + '/' + moves.length + (analysis ? ' · ' + reasons[analysis.type] : ' · 初始局面') :
+    result || (timer ? '电脑思考中…' : analysis ? reasons[analysis.type] : side() === 1 ? '● 黑方落子' : '○ 白方落子');
   byId('review').textContent = viewing ? '返回' : '复盘';
   byId('review').disabled = !moves.length || !!timer;
   byId('undo').textContent = viewing ? '上手' : '悔棋';

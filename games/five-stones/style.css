@@ -14,3 +14,9 @@ body {background:radial-gradient(ellipse at 12% 15%,#374638,transparent 65%),#10
 #board button[data-stone="0"]:is(:nth-child(43),:nth-child(49),:nth-child(85),:nth-child(121),:nth-child(127))::after {content:'';position:absolute;inset:40%;background:#78512c;border-radius:50%}
 #board button:not([data-stone="0"])::before {animation:place .13s ease-out}
 @keyframes place {from {transform:scale(1.2);opacity:.5}}
+
+#board button.linked::before {outline:2px solid #007261;outline-offset:1px}
+#board button.finish::before {border-radius:18%;width:54%;background:#ffedd1a6;outline:2px solid #b32216;transform:rotate(45deg)}
+#board button.hint::before {background:#c8fff9aa;outline-offset:-2px}
+#board .last::after {box-shadow:0 0 0 1px #fff8}
+#board {border:3px solid #ab7039;box-shadow:inset 0 0 18px #75421466,0 4px #684527,0 15px 40px #0006}

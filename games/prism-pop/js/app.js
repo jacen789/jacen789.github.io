@@ -1,6 +1,6 @@
 import { PRISM_POP_KEY } from '../../../shared/campaign-record.js';
 import { byId, element, setup, campaign, dayKey } from '../../../shared/studio.js';
-import { charged, color, group, createGame, symbols, suggest, remove, blast } from './engine.js';
+import { charged, color, group, createGame, symbols, suggest, projectMove } from './engine.js';
 
 const play = setup();
 const map = campaign(PRISM_POP_KEY);
@@ -16,15 +16,20 @@ const buttons = Array.from({ length: 64 }, (_, i) => {
 });
 
 function render(message = '') {
-  const hits = blast(state.tiles, selection);
+  const preview = selection.length ? projectMove(state, selection) : null;
+  const hits = preview?.hits ?? [];
   const remaining = state.tiles.filter(Boolean).length;
   const cleared = state.target ? state.collected >= state.goal : !remaining;
   const failed = (state.target && state.moves >= state.limit) || (!state.hammers && !suggest(state).length);
   done = cleared || failed;
   buttons.forEach((tile, i) => {
+    for (const animation of tile.getAnimations?.() ?? []) {
+      if (!animation.transitionProperty) animation.cancel();
+    }
     const value = state.tiles[i];
     const type = color(value);
     tile.disabled = !value;
+    tile.classList.toggle('charged', charged(value));
     tile.dataset.type = type;
     tile.classList.toggle('selected', selection.includes(i));
     tile.classList.toggle('splash', hits.includes(i) && !selection.includes(i));
@@ -35,18 +40,22 @@ function render(message = '') {
   if (done) map.finish(state.score, cleared && state.target ? Math.min(3, state.limit - state.moves + 1) : 0);
   byId('score').textContent = (state.target ? symbols[state.target] + ' ' + state.collected + '/' + state.goal + ' · 剩 ' + (state.limit - state.moves) + ' 步' : '余 ' + remaining + ' 块') +
     ' · ' + state.score + ' 分 · 最高 ' + map.best;
-  byId('undo').disabled = done || !history.length;
+  byId('undo').disabled = cleared || !history.length;
   byId('hint').disabled = done;
   byId('hammer').disabled = done || !state.hammers;
   byId('hammer').textContent = hammer ? '取消' : '锤 ×' + state.hammers;
+  byId('progress').hidden = !state.target;
+  byId('progress').max = state.goal || 1;
+  byId('progress').value = state.collected;
   byId('next').hidden = !cleared || !state.target;
   if (done) {
     const rating = Math.min(3, state.limit - state.moves + 1);
     status.textContent = cleared ? state.target ? '收集达成  ' + '★'.repeat(rating) : '清盘！已加 500 分'
-      : '本局结束 · ' + state.score + ' 分，重试挑战';
+      : state.target ? '还差 ' + (state.goal - state.collected) + ' 块 · 可撤回上一步' : '未清盘 · 可撤回或重试';
     play(cleared ? 920 : 240, 0.5);
   } else status.textContent = message || (hammer ? '点一块果冻敲碎它，消耗一步' :
-    selection.length ? '再点消除 ' + hits.length + ' 块  +' + hits.length ** 2 :
+    preview ? '再点消除 ' + hits.length + ' 块 · +' + (preview.next.score - state.score) + ' 分' +
+    (state.target ? ' · ' + symbols[state.target] + ' +' + (preview.next.collected - state.collected) : '') :
     !suggest(state).length ? '没有色组了，试试锤子' : state.target ? '连片消除，收集 ' + symbols[state.target] : '点两次消除相连的同色块');
 }
 
@@ -61,10 +70,26 @@ function select(i) {
     play(350);
   } else {
     history.push(state);
-    state = remove(state, hammer ? [i] : selection);
+    const { next, origins, hits } = projectMove(state, hammer ? [i] : selection);
+    const gained = next.score - state.score;
+    state = next;
     play(470 + selection.length * 23);
     selection = [];
     hammer = false;
+    render('消除 ' + hits.length + ' 块 · +' + gained + ' 分');
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const step = buttons[1].offsetLeft - buttons[0].offsetLeft;
+    origins.forEach((from, to) => {
+      if (from === to) return;
+      const dx = (from % 8 - to % 8) * step;
+      const dy = (Math.floor(from / 8) - Math.floor(to / 8)) * step;
+      buttons[to].animate?.([
+        { transform: `translate(${dx}px, ${dy}px)` },
+        { transform: 'translateY(0) scaleY(.91)', offset: .82 },
+        { transform: 'none' }
+      ], { duration: 210, easing: 'ease-out' });
+    });
+    return;
   }
   render();
 }

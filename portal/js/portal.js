@@ -6,7 +6,7 @@ import { bindAppUpdates } from './portal-updates.js?v=28';
 import { initArenaPreview } from './portal-arena-preview.js?v=28';
 import { HAND_TYPES } from '../../shared/hand-types.js';
 import { WORLD_H, WORLD_W } from '../../shared/arena-map.js';
-import { bindCategories } from './portal-filters.js?v=1';
+import { bindCategories } from './portal-filters.js?v=2';
 
 const storageKey = 'jacen789.library';
 

@@ -622,7 +622,7 @@ function boot() {
     if (!map) return;
 
     dom.mapEn.textContent = map.meta.en;
-    dom.mapTitle.textContent = `${map.meta.name} · 幕末领主：${map.meta.bossName}`;
+    dom.mapTitle.textContent = map.meta.name;
 
     // Act stepper
     dom.actStepper.replaceChildren();
@@ -634,7 +634,7 @@ function boot() {
     }
 
     // Node coordinates (bottom-to-top climbing!)
-    const rowY = { 0: 84, 1: 60, 2: 36, 3: 14 }; // percentage top
+    const rowY = { 0: 86, 1: 62, 2: 38, 3: 14 }; // percentage top
     const availableSet = new Set(snap.availableNodes);
     const nodeById = new Map(map.nodes.map((n) => [n.id, n]));
 
@@ -653,6 +653,7 @@ function boot() {
           d: `M ${x1} ${y1} C ${x1} ${midY}, ${x2} ${midY}, ${x2} ${y2}`,
           class: 'sc-map-edge',
         });
+        if (availableSet.has(node.id)) path.classList.add('is-option');
         if (node.id === map.currentNodeId && availableSet.has(dst.id)) {
           path.classList.add('is-available');
         } else if (node.visited && dst.visited) {
@@ -670,8 +671,8 @@ function boot() {
       const btn = el('button', 'sc-map-node');
       btn.type = 'button';
       btn.dataset.type = node.type;
-      btn.style.left = `${node.laneX * 100}%`;
-      btn.style.top = `${rowY[node.row]}%`;
+      btn.style.setProperty('--lane', `${node.laneX * 100}%`);
+      btn.style.setProperty('--floor', `${rowY[node.row]}%`);
       if (isAvail) btn.classList.add('is-available');
       if (node.visited) btn.classList.add('is-visited');
       if (node.id === map.currentNodeId) btn.classList.add('is-current');
@@ -681,7 +682,13 @@ function boot() {
 
       btn.appendChild(el('span', 'sc-map-node-icon', node.visited ? '✓' : meta.icon));
       btn.appendChild(el('span', 'sc-map-node-label', node.type === 'boss' ? ACT_META[snap.act].bossName : meta.name));
-      btn.appendChild(el('span', 'sc-map-node-floor sc-mono', `第 ${node.floor} 层`));
+      // Show the consequence of each choice before entering the room.
+      const destinations = node.next.map(id => ROOM_META[nodeById.get(id).type].name);
+      if (isAvail && destinations.length) {
+        const route = '→ ' + destinations.map(name => name.replace(/^(星塔|星轨|幕末)/, '')).join(' / ');
+        btn.appendChild(el('span', 'sc-route', route));
+        btn.setAttribute('aria-label', btn.getAttribute('aria-label') + '，下层通往' + destinations.join('或'));
+      } else btn.appendChild(el('span', 'sc-map-node-floor sc-mono', `第 ${node.floor} 层`));
 
       if (isAvail) {
         btn.addEventListener('click', () => {

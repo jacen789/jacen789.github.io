@@ -1,5 +1,5 @@
 const CACHE_PREFIX = 'star-core-arena-';
-const CACHE_NAME = `${CACHE_PREFIX}v110`;
+const CACHE_NAME = `${CACHE_PREFIX}v111`;
 const APP_SHELL = [
   '../../shared/screen-awake.js',
   '../../shared/arena-map.js',
@@ -18,6 +18,8 @@ const APP_SHELL = [
   './css/hud.css',
   './css/lobby.css',
   './js/engine/solo-assist.js',
+  './js/engine/minions.js',
+  './js/render/minions.js',
   './css/multiplayer.css',
   './vendor/peerjs-1.5.5.min.js',
   './js/arena-controller.js',

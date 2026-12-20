@@ -4,6 +4,7 @@
   "description": "点选相邻同色果冻，再点一次消除。让大块聚在一起，争取清空整盘。",
   "start_url": "./",
   "scope": "./",
+  "orientation": "landscape",
   "display": "fullscreen",
   "background_color": "#101920",
   "theme_color": "#101920",

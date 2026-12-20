@@ -49,6 +49,13 @@ function parseBotNumericId(mechId, fallbackIdx) {
   return n > 0 ? (n & 0xffff) : ((fallbackIdx + 1) & 0xffff);
 }
 
+function encodeMinions(world) {
+  return (world.minions || []).filter(u => u.alive).map(u => ({
+    serial: u.serial, team: u.team, ranged: u.ranged, hp: u.hp, x: rnd(u.x), y: rnd(u.y),
+    ...(u.flash > 0 ? { hitX: rnd(u.hitX), hitY: rnd(u.hitY) } : {}),
+  }));
+}
+
 function encodeStructMeta(structs) {
   const out = [];
   for (let i = 0; i < (structs?.length || 0); i++) {
@@ -136,7 +143,7 @@ export function prepareBroadcastContext(world, opts = {}) {
     r2(n.aoeWindup || 0),
     n.alive ? 1 : 0,
   ]);
-  return { stride, includeSlow, getBody, getTimers, rings, pending, portals, orbs, ar, sn, mt, decoys, stH, stM, nu };
+  return { stride, includeSlow, getBody, getTimers, rings, pending, portals, orbs, ar, sn, mt, decoys, stH, stM, nu, minions: encodeMinions(world) };
 }
 
 export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
@@ -371,6 +378,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
       ? [rnd(world.meteorEvent.x), rnd(world.meteorEvent.y), r2(world.meteorEvent.timer), world.meteorEvent.maxTimer]
       : 0),
     st: stTable,
+    minions: shared ? shared.minions : encodeMinions(world),
     stH: shared ? shared.stH : (world.structures || []).map((s) => rnd(s.hp)),
     stM: shared ? shared.stM : encodeStructMeta(world.structures),
     od: world.overdrivePhaseActive ? 1 : 0,

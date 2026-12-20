@@ -8,7 +8,7 @@
   <meta name="description" content="不同类型零构建独立网页游戏与纯本地离线实用工具，打开浏览器即用、无需下载安装。">
   <link rel="icon" href="./portal/icons/icon.svg?v=23">
   <link rel="manifest" href="./manifest.webmanifest?v=24">
-  <link rel="stylesheet" href="./portal/css/portal.css?v=28">
+  <link rel="stylesheet" href="./portal/css/portal.css?v=29">
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -44,7 +44,7 @@
     <section class="intro-bar" aria-label="作品库导览">
       <div>
         <h1 id="heading">全部作品</h1>
-        <p class="intro-note">点标签筛选作品，展开「待开发」查看预留分类。</p>
+        <p class="intro-note">按玩法选游戏，按用途找工具。</p>
       </div>
       <div class="intro-meta">
         <span id="count" aria-live="polite"></span>
@@ -69,7 +69,7 @@
             <h3><a class="card-link" href="./games/spire-core/">穹塔尖兵</a></h3>
             <p class="card-stat" id="stat-spire-core">3 职业 · 52 锻造卡 · 营火删牌</p>
           </header>
-          <p class="card-desc">紧凑 12 层三幕星塔卡牌构筑，营火免费删牌、免费调牌与来伤预览。</p>
+          <p class="card-desc">先看下层通往哪里。选精英战拿遗物，或去营火删牌，让关键牌更常上手。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-spirecore">登塔远征</span></span>
             <div class="foot-links">
@@ -87,7 +87,7 @@
             <h3><a class="card-link" href="./games/pack-forge/">星舱乱斗</a></h3>
             <p class="card-stat" id="stat-pack-forge">12 合成蓝图 · 耐力预警 · 4× 速战</p>
           </header>
-          <p class="card-desc">8×6 星舱拼放触发星位共振与邻格锻造，内置合成光束与耐力预警。</p>
+          <p class="card-desc">把武器放在星位旁，再拼出锻造组合。开战前留意耐力能否跟上攻速。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-packforge">开始配舱</span></span>
             <div class="foot-links">
@@ -105,7 +105,7 @@
             <h3><a class="card-link" href="./games/astra-blade/">星殿斩魂</a></h3>
             <p class="card-stat" id="stat-astra-blade">3 兵器 · 6 双重共振 · 极限闪避</p>
           </header>
-          <p class="card-desc">9 室星殿快节奏斩击冲刺，清晰红圈前摇、极限闪避慢放与双重共振直显。</p>
+          <p class="card-desc">等红圈收紧再闪避，趁慢动作反击。选能与现有祝福共鸣的下一条路线。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-astrablade">拔剑出战</span></span>
             <div class="foot-links">
@@ -123,7 +123,7 @@
             <h3><a class="card-link" href="./games/abyss-dome/">穹渊矿卫</a></h3>
             <p class="card-stat" id="stat-abyss-dome">3 穹顶 · 运矿机 · 声呐与折跃</p>
           </header>
-          <p class="card-desc">深渊掘矿与穹顶死守双循环，磁轨急升、运矿无人机、声呐与返航预警。</p>
+          <p class="card-desc">带着矿石下潜得越深，返程就越久。在下一波袭击前赶回穹顶。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-abyssdome">深潜掘进</span></span>
             <div class="foot-links">
@@ -141,7 +141,7 @@
             <h3><a class="card-link" href="./games/aegis-defense/">机甲防线</a></h3>
             <p class="card-stat" id="stat-aegis-defense">推荐布防 · 5 类炮塔 · 轨道空袭</p>
           </header>
-          <p class="card-desc">部署机炮、霜冻、电弧、聚能射线与迫击炮，三阶双分支进化迎战 20 波首领。</p>
+          <p class="card-desc">把减速塔放在弯道，让更多炮塔能反复命中同一群敌人。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-aegis">部署防线</span></span>
             <div class="foot-links">
@@ -158,7 +158,7 @@
             <h3><a class="card-link" href="./games/star-core-arena/">星核竞技场</a></h3>
             <p class="card-stat" id="stat-star-core-arena">10 台机甲 · 2–10 人 WebRTC 联机</p>
           </header>
-          <p class="card-desc">实时 5v5 峡谷机甲对战，支持单人辅助跟队、AI 代打托管与扫码好友开黑。</p>
+          <p class="card-desc">护送小兵进塔，趁它们吸引火力推掉敌方防线。可单人练习或邀好友组队。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span>进入竞技场</span></span>
             <div class="foot-links">
@@ -175,7 +175,7 @@
             <h3><a class="card-link" href="./games/five-stones/">松风五子</a></h3>
             <p class="card-stat" id="stat-five-stones">双人对弈 · 12 道残局 · 逐手复盘</p>
           </header>
-          <p class="card-desc">抢先连成五子。可切换两档电脑棋力，或与身边的朋友轮流落子。</p>
+          <p class="card-desc">抢先连成五子。复盘逐手看哪一步必须防守，哪一步能造出两个胜点。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span>开始游戏</span></span>
             <div class="foot-links">
@@ -192,7 +192,7 @@
             <h3><a class="card-link" href="./games/tactical-breach/">断轨战棋</a></h3>
             <p class="card-stat" id="stat-tactical-breach">分步战术推荐 · 推撞 · 熔岩秒杀</p>
           </header>
-          <p class="card-desc">8×8 透明意图战棋，指挥三台机甲推撞、牵引异虫互相误伤或跌入熔岩守护电网。</p>
+          <p class="card-desc">看清敌人下回合的攻击方向，推开目标，让敌人打空或互相击中。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-tacticalbreach">部署战棋</span></span>
             <div class="foot-links">
@@ -210,7 +210,7 @@
             <h3><a class="card-link" href="./games/signal-loop/">极光回路</a></h3>
             <p class="card-stat" id="stat-signal-loop">24 关 · 联动齿轮 · 每日一图</p>
           </header>
-          <p class="card-desc">轻点旋转线路，让中央的光一路流到每一座灯塔。</p>
+          <p class="card-desc">从中央电源沿金色断口接线。转动齿轮前，先看右边的线路会怎么变。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span>开始游戏</span></span>
             <div class="foot-links">
@@ -228,7 +228,7 @@
             <h3><a class="card-link" href="./games/goldhand/">千番金筹</a></h3>
             <p class="card-stat" id="stat-goldhand">24 奇印 · 实时算分 · 铭刻爆分</p>
           </header>
-          <p class="card-desc">点选扑克实时预估破关分，逛工坊搭 24 种奇印镜像回响与铭刻冲向青天井。</p>
+          <p class="card-desc">点选手牌预看得分，决定现在出牌，还是留住关键牌再凑一手。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-goldhand">开始牌局</span></span>
             <div class="foot-links">
@@ -246,7 +246,7 @@
             <h3><a class="card-link" href="./games/dice-forge/">骰刃地牢</a></h3>
             <p class="card-stat" id="stat-dice-forge">3 英雄 · 20 锻造技能 · 12 遗物</p>
           </header>
-          <p class="card-desc">投掷黄铜骰子填入技能卡槽，看清敌方意图见招拆招，闯 9 层地牢斩领主。</p>
+          <p class="card-desc">看敌人准备打多少伤害，再把有限的骰点分给攻击和格挡。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-diceforge">进入地牢</span></span>
             <div class="foot-links">
@@ -264,7 +264,7 @@
             <h3><a class="card-link" href="./games/lucky-vault/">金库轮盘</a></h3>
             <p class="card-stat" id="stat-lucky-vault">24 符文 · 收益预估 · 邻格联动</p>
           </header>
-          <p class="card-desc">一键旋转 5×4 黄铜金库，矿工破矿、黑猫饮奶、烈阳倍增连线爆金，爽感拉满。</p>
+          <p class="card-desc">每次选符文先看租金缺口。留下能互相加成的组合，移除拖低收益的符文。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-luckyvault">旋转金库</span></span>
             <div class="foot-links">
@@ -282,7 +282,7 @@
             <h3><a class="card-link" href="./games/hexa-isle/">星屿拓境</a></h3>
             <p class="card-stat" id="stat-hexa-isle">智能吸附 · 完美六契 · 浮标任务</p>
           </header>
-          <p class="card-desc">拼放六边形林地、麦田、海湾与铁道扩张浮空群岛，自动吸附最优朝向轻松冲高分。</p>
+          <p class="card-desc">让相邻的海湾、林地与铁轨对上，给下一块岛屿留下合适的缺口。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-hexaisle">开始拓境</span></span>
             <div class="foot-links">
@@ -300,7 +300,7 @@
             <h3><a class="card-link" href="./games/orbit-metro/">星轨地铁</a></h3>
             <p class="card-stat" id="stat-orbit-metro">三站起步 · 跨河隧道 · 周度升级</p>
           </header>
-          <p class="card-desc">拖线串联几何星轨站点调度快车，暂停改线化解爆站危机，每七日三选一扩张路网。</p>
+          <p class="card-desc">先连三站通车。观察哪里开始排队，再调车、改线或增加换乘。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-orbitmetro">开启调度</span></span>
             <div class="foot-links">
@@ -318,7 +318,7 @@
             <h3><a class="card-link" href="./games/sky-stack/">云端筑楼</a></h3>
             <p class="card-stat" id="stat-sky-stack">12 项工程 · 风场 · 三选一升级</p>
           </header>
-          <p class="card-desc">看准时机落下楼层，越过暮色天际线。连续精准落点可补回楼宽。</p>
+          <p class="card-desc">对准虚线框落楼，连中三次能补宽。要拿边上的补给，就得让出一截楼面。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span>开始游戏</span></span>
             <div class="foot-links">
@@ -335,7 +335,7 @@
             <h3><a class="card-link" href="./games/orbit-survivor/">星环幸存者</a></h3>
             <p class="card-stat" id="stat-orbit-survivor">零瞄准走位 · 6 武器进化</p>
           </header>
-          <p class="card-desc">单手操控走位，飞刃、电弧与星弹全自动齐射，吸铁石扫收经验进化清屏。</p>
+          <p class="card-desc">绕着敌群拾取晶体。升级时可以补一件新武器，也可以集中升到六级进化。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-survivor">出击生存</span></span>
             <div class="foot-links">
@@ -352,7 +352,7 @@
             <h3><a class="card-link" href="./games/prism-pop/">果冻派对</a></h3>
             <p class="card-stat" id="stat-prism-pop">18 关 · 闪电连锁 · 每日挑战</p>
           </header>
-          <p class="card-desc">点选相邻同色果冻，再点一次消除。让大块聚在一起，争取清空整盘。</p>
+          <p class="card-desc">先看能收集几块，再点一次消除。让五块相连产生闪电，借整行整列触发连锁。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span>开始游戏</span></span>
             <div class="foot-links">
@@ -370,7 +370,7 @@
             <h3><a class="card-link" href="./games/planet-merge/">合星物语</a></h3>
             <p class="card-stat" id="stat-planet-merge">11 阶星球 · 落点虚影 · 微尘净化</p>
           </header>
-          <p class="card-desc">精确落点虚影与同阶共振光环助你连爆合星，自带暂存、震舱与一键微尘净化翻盘。</p>
+          <p class="card-desc">松手投放星球，让同阶星球碰撞合成。位置不合适时先暂存，给大星球留空间。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-planetmerge">开始合星</span></span>
             <div class="foot-links">
@@ -388,7 +388,7 @@
             <h3><a class="card-link" href="./games/star-match/">晶穹三消</a></h3>
             <p class="card-stat" id="stat-star-match">双特效合体 · 闯关/60s · 零体力</p>
           </header>
-          <p class="card-desc">四消激光、L/T 超新星与五消虹晶自由互换合体爆屏，无体力限制、无死局自动重排。</p>
+          <p class="card-desc">交换相邻宝石。先凑出激光或虹晶，再交换两个特效清掉大片棋盘。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-starmatch">开始三消</span></span>
             <div class="foot-links">
@@ -406,7 +406,7 @@
             <h3><a class="card-link" href="./games/tile-zen/">星牌连消</a></h3>
             <p class="card-stat" id="stat-tile-zen">100% 可解 · 零广告 · 3 关神殿</p>
           </header>
-          <p class="card-desc">逆向剥离保底可解的多层雕纹三连消，零广告复活，自带撤回、移出暂存与智能提示。</p>
+          <p class="card-desc">点开无遮挡的牌，凑齐三张就能移走。揭开下层前，先数一数暂存空位。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-tilezen">开始连消</span></span>
             <div class="foot-links">
@@ -432,7 +432,7 @@
             <h3><a class="card-link" href="./tools/camera-pwa/">实景相机</a></h3>
             <p class="card-stat">分离色调 · 胶片红晕 · .cube LUT</p>
           </header>
-          <p class="card-desc">WebGL 离线胶片暗房与旁轴取景，支持阴影高光分离调色、红晕、色卡相纸与 LUT 导出。</p>
+          <p class="card-desc">拍照或导入照片，分别调整亮部和阴影。保存成片，也能导出调色方案。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span>打开暗房</span></span>
             <div class="foot-links">
@@ -449,7 +449,7 @@
             <h3><a class="card-link" href="./tools/chroma-lab/">色域工坊</a></h3>
             <p class="card-stat" id="stat-chroma-lab">OKLab 取色 · 文字配色 · 电影色卡</p>
           </header>
-          <p class="card-desc">从照片提取 OKLab 电影六色板、导入或导出 33³ .cube 3D LUT、输出画廊色卡与 WCAG 矩阵。</p>
+          <p class="card-desc">从照片提取六色，检查文字和底色能否看清，再导出色卡。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span>打开工坊</span></span>
             <div class="foot-links">
@@ -466,7 +466,7 @@
             <h3><a class="card-link" href="./tools/split-bill/">同行分账</a></h3>
             <p class="card-stat">多人垫付 · 按份分摊 · 还款核销</p>
           </header>
-          <p class="card-desc">聚餐旅行都能用。逐笔选择付款人和参与者，自动算出谁该转给谁。</p>
+          <p class="card-desc">勾选每笔支出的参与人，预看各自分摊到分的金额，再按建议逐笔还款。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#tool"/></svg><span>打开工具</span></span>
             <div class="foot-links">
@@ -483,7 +483,7 @@
             <h3><a class="card-link" href="./tools/pdf-forge/">快印 PDF</a></h3>
             <p class="card-stat" id="stat-pdf-forge">证件双面合一 · 防盗水印 · 纯本地</p>
           </header>
-          <p class="card-desc">多图/证件离线合成标准多页 PDF，支持全屏防盗斜铺水印、黑白扫描增强与 A4 拼页。</p>
+          <p class="card-desc">把证件正反面排进一张 A4 纸，添加用途水印，预览后导出 PDF。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span>打开快印</span></span>
             <div class="foot-links">
@@ -500,7 +500,7 @@
             <h3><a class="card-link" href="./tools/pixel-lab/">光影工坊</a></h3>
             <p class="card-stat">批量 ZIP · 分屏放大 · EXIF 擦除</p>
           </header>
-          <p class="card-desc">纯本地批量 WebP/JPEG 压缩并一键打包 ZIP，含分屏对比、剥离 GPS 与水印画框。</p>
+          <p class="card-desc">左右对照压缩前后的细节，检查文件大小，移除定位信息后批量打包。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span>打开工坊</span></span>
             <div class="foot-links">
@@ -517,7 +517,7 @@
             <h3><a class="card-link" href="./tools/qr-studio/">星码工坊</a></h3>
             <p class="card-stat" id="stat-qr-studio">Wi-Fi/名片 · 艺术点阵 · SVG/扫码</p>
           </header>
-          <p class="card-desc">纯本地 ISO-18004 二维码生成与识别，永不过期无广告，支持 Wi-Fi 连网卡与矢量导出。</p>
+          <p class="card-desc">输入网址或 Wi-Fi 信息，检查二维码和对比度，再导出可印刷的矢量图。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span>打开工坊</span></span>
             <div class="foot-links">
@@ -534,7 +534,7 @@
             <h3><a class="card-link" href="./tools/text-forge/">全能文本台</a></h3>
             <p class="card-stat">差异对比 · 排版清洗 · JSON/CSV</p>
           </header>
-          <p class="card-desc">文档差异 Diff、字数统计与盘古之白清洗、JSON/CSV 互转表格、Base64/时间戳与 SHA-256。</p>
+          <p class="card-desc">粘贴两版文字查找增删，或把 JSON 转成表格，核对列名后导出 CSV。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span>打开文本台</span></span>
             <div class="foot-links">
@@ -551,7 +551,7 @@
             <h3><a class="card-link" href="./tools/pass-vault/">安全密箱</a></h3>
             <p class="card-stat">强密码 · 自定义遮盖 · AES/2FA</p>
           </header>
-          <p class="card-desc">离线生成强密码与易记口令、一键脱敏手机身份证、AES-256-GCM 文本加密与 TOTP 验证码。</p>
+          <p class="card-desc">分享文字前遮盖手机号和自定义词语，也能在本机生成密码和动态口令。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span>打开密箱</span></span>
             <div class="foot-links">
@@ -568,7 +568,7 @@
             <h3><a class="card-link" href="./tools/focus-clock/">森林专注</a></h3>
             <p class="card-stat">任务规划 · 长短休息 · 专注周报</p>
           </header>
-          <p class="card-desc">设好一轮专注时间，留出休息间隔。用今日完成记录安排学习与工作。</p>
+          <p class="card-desc">给任务分配专注轮数。每完成一轮种下一棵树，四轮后安排长休息。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#tool"/></svg><span>打开工具</span></span>
             <div class="foot-links">
@@ -585,7 +585,7 @@
             <h3><a class="card-link" href="./tools/unit-calc/">全能换算器</a></h3>
             <p class="card-stat">历史纸带 · 10 类换算 · 房贷日期</p>
           </header>
-          <p class="card-desc">科学计算器与可点历史纸带、10 大类单位同步对比、等额本息/本金房贷与工作日推算。</p>
+          <p class="card-desc">选好输入与目标单位，边输入边换算。交换单位反查数值，或复制结果。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span>打开计算器</span></span>
             <div class="foot-links">
@@ -841,6 +841,6 @@
     <p role="status"></p>
     <form method="dialog" class="actions"><button>返回</button><a hidden>继续本地缓存版本</a></form>
   </dialog>
-  <script type="module" src="./portal/js/portal.js?v=31"></script>
+  <script type="module" src="./portal/js/portal.js?v=32"></script>
 </body>
 </html>

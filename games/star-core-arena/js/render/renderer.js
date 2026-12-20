@@ -1,3 +1,4 @@
+import { drawMinions } from './minions.js';
 import { drawObjectiveCue, drawPilotMarker } from './edge-indicators.js';
 import { isAssisted } from '../core/battle-guide.js';
 import { CANVAS_H, CANVAS_W, TEAM_BLUE, WORLD_H, WORLD_W } from '../core/constants.js';
@@ -234,6 +235,7 @@ export class GameRenderer {
     if (world.portals?.length) drawPortals(ctx, world.portals, elapsed, inView, this.sprites);
     drawBushes(ctx, world.bushes, elapsed, inView, local, world);
     drawStructures(ctx, world.structures, myTeam, elapsed, inView, world, local);
+    drawMinions(ctx, world.minions, myTeam, inView);
     drawNeutrals(ctx, world.neutrals, elapsed, inView);
     if (world.obstacles?.length) drawObstacles(ctx, world.obstacles, elapsed, inView, this.sprites);
     if (world.energyOrbs?.length) drawEnergyOrbs(ctx, world.energyOrbs, elapsed, inView);

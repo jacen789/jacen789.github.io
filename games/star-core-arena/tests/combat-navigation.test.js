@@ -198,6 +198,7 @@ test('turret champion-aggro priority, 3-stack laser heat ramp-up, and decay rese
   const redTurret = getTeamTurret(world, TEAM_RED);
   assert.ok(redTurret);
   world.mechs = [local, allyDummy];
+  world.nextWave = Infinity; // Isolate consecutive tower hits from lane damage.
   world.neutrals = [];
 
   const atkRange = redTurret.attackRange || 270;

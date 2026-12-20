@@ -10,9 +10,9 @@
   <title>星环幸存者 · ORBIT SURVIVOR</title>
   <meta name="description" content="单手走位、零瞄准全自动火力割草肉鸽。驾驭四款星际战机，自由组合六大自动武器与五大被动模块，在漫天虫群与三阶首领中进化日冕光轮与天穹审判。" />
   <link rel="icon" href="./icons/icon.svg?v=1" type="image/svg+xml" />
-  <link rel="manifest" href="./manifest.webmanifest?v=3" />
-  <link rel="stylesheet" href="./css/survivor.css?v=1" />
-  <script defer data-mobile="orbit-survivor" src="../../shared/mobile.js?v=3"></script>
+  <link rel="manifest" href="./manifest.webmanifest?v=4" />
+  <link rel="stylesheet" href="./css/survivor.css?v=3" />
+  <script defer data-mobile="orbit-survivor" src="../../shared/mobile.js?v=4"></script>
 </head>
 <body>
   <main id="survivor-app" aria-label="星环幸存者游戏界面">
@@ -88,11 +88,11 @@
           <button type="button" class="sv-icon-btn" id="sv-title-mute" aria-label="音效开关" aria-pressed="false" title="音效开关 (M)">♪</button>
         </div>
 
-        <span class="sv-eyebrow">ORBIT SURVIVOR · ZERO-AIM ROGUELITE</span>
+        <span class="sv-eyebrow">ORBIT SURVIVOR</span>
         <h1 class="sv-main-title" id="sv-main-title">星环幸存者</h1>
-        <p class="sv-pitch">单手走位、全武器自动索敌开火。收割磁吸晶流，将武器进化至 Lv.6 终极形态，粉碎三阶星环首领！</p>
+        <p class="sv-pitch">拖动走位，自动开火。拾取晶体升级，武器升至 6 级进化。</p>
 
-        <div class="sv-section-label">选择出击战机</div>
+        <div class="sv-section-label" id="sv-evolution">选择出击战机</div>
         <div class="sv-ship-grid" id="sv-ship-grid" role="radiogroup" aria-label="选择出击战机"></div>
 
         <div class="sv-mode-row" id="sv-mode-group" role="radiogroup" aria-label="选择生存模式">
@@ -108,7 +108,7 @@
 
         <button type="button" class="sv-primary-btn" id="sv-start-btn">启动出击</button>
 
-        <p class="sv-controls-hint">桌面 WASD / 方向键 或 任意处按住拖拽移动 · 升级快捷键 1 / 2 / 3 · 暂停 P</p>
+        <p class="sv-controls-hint">键盘 WASD 或方向键移动 · 1 / 2 / 3 升级 · P 暂停</p>
         <div class="sv-records" id="sv-title-records"></div>
       </div>
     </section>
@@ -152,6 +152,6 @@
     </dialog>
   </main>
 
-  <script type="module" src="./js/app.js?v=3"></script>
+  <script type="module" src="./js/app.js?v=4"></script>
 </body>
 </html>

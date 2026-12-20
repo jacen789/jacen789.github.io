@@ -7,10 +7,10 @@
   <title>星码工坊 · QR STUDIO — 离线二维码生成、光学排版与本地扫码</title>
   <meta name="description" content="100% 浏览器本地运行的纯 JS ISO-18004 二维码工坊：支持网址、Wi-Fi、电子名片、纯文本与邮件模板，提供 4 种点阵样式、3 种定位眼、WCAG 可扫度监测、PNG/SVG 导出及本地扫码识别，永不过期零追踪。">
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml">
-  <link rel="manifest" href="./manifest.webmanifest?v=4">
-  <link rel="stylesheet" href="./css/qr-studio.css?v=1">
-  <link rel="stylesheet" href="../../shared/mobile.css?v=1">
-  <script defer data-mobile="qr-studio" src="../../shared/mobile.js?v=3"></script>
+  <link rel="manifest" href="./manifest.webmanifest?v=5">
+  <link rel="stylesheet" href="./css/qr-studio.css?v=2">
+  <link rel="stylesheet" href="../../shared/mobile.css?v=2">
+  <script defer data-mobile="qr-studio" src="../../shared/mobile.js?v=4"></script>
 </head>
 <body>
   <div id="app" class="app-shell">
@@ -247,6 +247,12 @@
                   </div>
                 </div>
 
+                <div class="quick-proof">
+                  <canvas id="proof" width="216" height="216" aria-label="二维码缩略图"></canvas>
+                  <div><strong id="proof-status"></strong>
+                    <button type="button" id="proof-open" class="mini-chip">放大并导出 →</button>
+                  </div>
+                </div>
                 <div class="payload-preview-box">
                   <span class="payload-tag">载荷预览</span>
                   <code id="payload-preview" class="payload-code">https://jacen789.github.io/</code>
@@ -438,6 +444,7 @@
                   <div class="reticle-corner tr" aria-hidden="true"></div>
                   <div class="reticle-corner bl" aria-hidden="true"></div>
                   <div class="reticle-corner br" aria-hidden="true"></div>
+                  <p id="preview-issue" role="status" hidden></p>
                   <canvas id="qr-preview-canvas" class="qr-canvas" width="1024" height="1024" aria-label="实时生成的二维码预览图"></canvas>
                 </div>
 
@@ -581,6 +588,6 @@
     <div id="studio-toast" class="studio-toast" role="status" aria-live="polite" aria-atomic="true"></div>
   </div>
 
-  <script type="module" src="./js/app.js?v=1"></script>
+  <script type="module" src="./js/app.js?v=2"></script>
 </body>
 </html>

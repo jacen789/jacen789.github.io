@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGame, group, remove, settle, blast, suggest } from '../js/engine.js';
+import { createGame, group, remove, settle, blast, suggest, projectMove } from '../js/engine.js';
 
 test('adjacency excludes diagonals and wraps, gravity closes empty columns', () => {
   const tiles = Array(64).fill(0);
@@ -34,4 +34,18 @@ test('campaign collection goals can be reached within each move limit without ha
     assert.equal(state.hammers, 2);
   }
   assert.deepEqual(createGame(20260101), createGame(20260101));
+});
+
+test('preview includes the clear bonus and traces surviving pieces through a column collapse', () => {
+  const tiles = Array(64).fill(0);
+  tiles[0] = tiles[8] = 1;
+  tiles[4] = tiles[12] = 2;
+  const state = { ...createGame(1), tiles, target: 2 };
+  const { origins, next } = projectMove(state, [0, 8]);
+  assert.equal(origins[56], 12);
+  assert.equal(origins[48], 4);
+  assert.deepEqual(next, remove(state, [0, 8]));
+  const preview = projectMove(next, [48, 56]);
+  assert.equal(preview.next.score - next.score, 504);
+  assert.equal(preview.next.collected, 2);
 });

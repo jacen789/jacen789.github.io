@@ -9,7 +9,7 @@
   <link rel="icon" href="./icon.svg">
   <link rel="stylesheet" href="../../shared/studio.css">
   <link rel="stylesheet" href="./style.css">
-  <script defer data-mobile="split-bill" src="../../shared/mobile.js?v=3"></script>
+  <script defer data-mobile="split-bill" src="../../shared/mobile.js?v=4"></script>
   <script type="module" src="./js/app.js"></script>
 </head>
 <body>
@@ -41,12 +41,13 @@
             <label>分摊方式<select id="method"><option value="even">均分</option><option value="weighted">按份数</option></select></label>
           </div>
           <div id="shares" class="column"></div>
+          <output id="estimate" for="amount payer method" aria-live="polite"></output>
           <small>取消勾选即可排除成员，按份数时每人可填 1 至 100 份。</small>
           <div class="row"><button class="primary" id="save">记入账本</button><button type="button" id="cancel" hidden>取消编辑</button></div>
         </form>
       </div>
       <div class="column">
-        <section class="panel column">
+        <section class="panel column receipt">
           <small>合计支出 · 人民币</small>
           <strong id="total"></strong>
           <div id="balances"></div>
@@ -68,7 +69,7 @@
   </main>
   <dialog id="guide">
     <h2>同行分账 · 多人分账</h2>
-    <p>先添加同行人，再录入每笔垫付。可均分或按份数分摊，余分优先分给小数余数较大者，同余数按名单顺序。账单只保留在当前页面，离开前请复制清单。</p>
+    <p>先添加同行人，再录入每笔垫付。可均分或按份数分摊，余分优先分给小数余数较大者，同余数按名单顺序。账单只保留在当前页面，离开前请导出账本以便恢复。</p>
     <p>可按份数分配垫付，或记录已完成的转账。导出账本可在本机重新导入。</p>
     <form method="dialog"><button class="primary">知道了</button></form>
   </dialog>

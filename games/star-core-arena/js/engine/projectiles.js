@@ -15,7 +15,7 @@ import {
   refundCasterCd,
   stripTail,
 } from './combat.js';
-import { damageNeutral, damageStructure } from './objectives.js';
+import { damageFieldTarget, damageStructure, fieldTargets } from './objectives.js';
 
 export function fireBarrageSalvo(world, caster) {
   if (!world || !caster) return;
@@ -395,14 +395,13 @@ export function stepBarrageArrows(world, dt) {
       }
     }
 
-    if (!consumed && Array.isArray(world.neutrals)) {
-      for (let ci = 0; ci < world.neutrals.length; ci++) {
-        const camp = world.neutrals[ci];
+    if (!consumed) {
+      for (const camp of fieldTargets(world, arTeam)) {
         if (!camp || !camp.alive) continue;
         if (ar._piercedIds && ar._piercedIds.has(camp.id)) continue;
         const hitR = rad + (camp.r || 28);
         if (pointToSegmentDistSq(camp.x, camp.y, prevX, prevY, ar.x, ar.y) <= hitR * hitR) {
-          damageNeutral(world, camp, arDmgBase, ar.owner, { ownerTeam: arTeam });
+          damageFieldTarget(world, camp, arDmgBase, ar.owner, { ownerTeam: arTeam });
           world.spawnBurst(ar.x, ar.y, ar.color || col, 4, 1, { shape: 'spark' });
           if (ar.pierce) {
             if (!ar._piercedIds) ar._piercedIds = new Set();
@@ -647,11 +646,11 @@ export function stepSniperBeams(world, dt) {
             if (world.state !== 'playing') return;
           }
         }
-        for (const camp of [...(world.neutrals || [])]) {
+        for (const camp of fieldTargets(world, bmTeam)) {
           if (!camp || !camp.alive) continue;
           const cr = width + (camp.r || 28);
           if (pointToSegmentDistSq(camp.x, camp.y, bm.x1, bm.y1, bm.x2, bm.y2) <= cr * cr) {
-            damageNeutral(world, camp, beamDmg, bm.owner, { ownerTeam: bmTeam });
+            damageFieldTarget(world, camp, beamDmg, bm.owner, { ownerTeam: bmTeam });
             world.spawnBurst(camp.x, camp.y, col, 10, 1, { shape: 'spark', secondary: '#bae6fd' });
           }
         }

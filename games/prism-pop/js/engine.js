@@ -47,20 +47,24 @@ export function blast(tiles, cells) {
   return [...hits];
 }
 
-export function settle(tiles) {
+export function settle(tiles, origins) {
   const next = Array(tiles.length).fill(0);
   let column = 0;
   for (let x = 0; x < SIZE; x++) {
     let y = SIZE - 1;
     for (let i = x + SIZE * (SIZE - 1); i >= 0; i -= SIZE) {
-      if (tiles[i]) next[y-- * SIZE + column] = tiles[i];
+      if (!tiles[i]) continue;
+      const dest = y-- * SIZE + column;
+      next[dest] = tiles[i];
+      if (origins) origins[dest] = i;
     }
     if (y < SIZE - 1) column++;
   }
   return next;
 }
 
-export function remove(state, cells) {
+// Use one resolution for both the preview and the actual drop.
+export function projectMove(state, cells) {
   const tiles = state.tiles.slice();
   const hits = blast(tiles, cells);
   let collected = state.collected;
@@ -72,11 +76,17 @@ export function remove(state, cells) {
     const neighbor = hits.flatMap(neighbors).find(p => tiles[p] && !charged(tiles[p]));
     if (neighbor !== undefined) tiles[neighbor] += charge;
   }
-  return {
-    ...state, tiles: settle(tiles), collected, moves: state.moves + 1,
+  const origins = [];
+  const next = {
+    ...state, tiles: settle(tiles, origins), collected, moves: state.moves + 1,
     hammers: state.hammers - Number(cells.length === 1),
     score: state.score + hits.length ** 2 + (tiles.some(Boolean) ? 0 : 500)
   };
+  return { next, hits, origins };
+}
+
+export function remove(state, cells) {
+  return projectMove(state, cells).next;
 }
 
 export function suggest(state) {

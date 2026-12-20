@@ -1,6 +1,6 @@
 import { SIGNAL_LOOP_KEY } from '../../../shared/campaign-record.js';
 import { byId, campaign, dayKey, element, setup } from '../../../shared/studio.js';
-import { generate, powered, solution, turn } from './engine.js';
+import { generate, openEnds, powered, solution, turn } from './engine.js';
 
 const play = setup();
 const map = campaign(SIGNAL_LOOP_KEY);
@@ -9,7 +9,7 @@ const board = byId('board');
 const isCampaign = () => mode.value === '0';
 let seed, game, history, hints, won;
 
-function render() {
+function render(previous) {
   const live = powered(game);
   const size = game.tiles.length;
   won = live.size === size;
@@ -17,12 +17,15 @@ function render() {
   Array.from(board.children).forEach((button, i) => {
     button.classList.toggle('lit', live.has(i));
     const paths = [];
+    const gaps = openEnds(game, i);
+    button.classList.toggle('fed', !!previous && !previous.has(i) && live.has(i));
     Array.from(button.children).forEach((arm, k) => {
       arm.hidden = !(game.tiles[i] & (1 << k));
+      arm.classList.toggle('gap', !!(gaps & (1 << k)));
       if (!arm.hidden) paths.push('上右下左'[k]);
     });
     button.ariaLabel = [i === game.source ? '电源' : '', live.has(i) ? '点亮' : '断开',
-      paths.join(''), game.locked.has(i) ? '固定' : game.gears.has(i) ? '联动右格' : ''].join(' ');
+      paths.join(''), gaps ? '有断口' : '', game.locked.has(i) ? '固定' : game.gears.has(i) ? '联动右格' : ''].join(' ');
   });
   if (won) {
     const score = Math.max(1, size * 20 - history.length - hints * 12);
@@ -30,8 +33,8 @@ function render() {
     play(920, 0.5);
     byId('status').textContent = '全网点亮  ' + '★'.repeat(stars) + '  ·  ' + score + ' 分';
   } else {
-    byId('status').textContent = game.gears.size ? '↻ 同时转右格 · 方框固定' :
-      '点击旋转，接通所有节点' + (game.locked.size ? ' · 方框固定' : '');
+    byId('status').textContent = game.gears.size ? '↻ 带动右格 · 金点为断口' :
+      '旋转线路，接通金色断口' + (game.locked.size ? ' · 方框固定' : '');
   }
   byId('score').textContent = live.size + '/' + size + ' 点亮  ·  ' + history.length + ' 步 / 目标 ' + game.target + '  ·  最佳 ' + map.best;
   byId('next').hidden = !won || !isCampaign();
@@ -40,15 +43,23 @@ function render() {
 }
 
 function move(i, assist = false) {
-  if (won || !turn(game, i)) return;
+  if (won) return;
+  const previous = powered(game);
+  if (!turn(game, i)) return;
   board.querySelector('.helped')?.classList.remove('helped');
   if (assist) {
     hints++;
     board.children[i].classList.add('helped');
   }
   history.push(i);
-  play(310 + powered(game).size * 12);
-  render();
+  const count = powered(game).size;
+  play(310 + count * 12);
+  render(previous);
+  if (!won) {
+    const diff = count - previous.size;
+    byId('status').textContent = (assist ? '校准 · ' : game.gears.has(i) ? '右格联动 · ' : '') +
+      (diff > 0 ? '接通 ' + diff + ' 个节点' : diff < 0 ? '断开 ' + -diff + ' 个节点' : '沿金色断口接通线路');
+  }
 }
 
 function reset(fresh = false) {
@@ -63,7 +74,7 @@ function reset(fresh = false) {
   board.style.setProperty('--size', game.size);
   board.replaceChildren(...game.tiles.map((_, i) => {
     const tile = element('button', '', i === game.source ? 'source' : '');
-    tile.disabled = game.locked.has(i);
+    tile.disabled = game.locked.has(i) || game.tiles[i] === 15;
     if (game.gears.has(i)) tile.classList.add('gear');
     for (let k = 0; k < 4; k++) tile.append(element('i', ''));
     tile.onclick = () => move(i);
@@ -72,6 +83,7 @@ function reset(fresh = false) {
   render();
 }
 byId('undo').onclick = () => {
+  board.querySelector('.helped')?.classList.remove('helped');
   const i = history.pop();
   for (let j = 0; j < 3; j++) turn(game, i);
   render();

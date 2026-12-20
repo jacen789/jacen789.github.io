@@ -93,3 +93,31 @@ export function puzzle(level) {
   }
   return { board, solution: origin, turns: level <= 4 ? 1 : 2 };
 }
+
+// Explain the actual lines at this intersection. Count distinct finishing
+// points, including gaps, so that a double threat is visible in the replay.
+export function analyzeMove(board, cell, side) {
+  if (cell < 0 || cell >= board.length || board[cell]) return null;
+  const trial = board.slice();
+  for (const color of [side, 3 - side]) {
+    trial[cell] = color;
+    const line = winningLine(trial, cell);
+    if (line.length) return { cells: line, points: [], type: color === side ? 'win' : 'block' };
+  }
+  trial[cell] = side;
+  const cells = new Set([cell]);
+  const points = [];
+  for (let i = 0; i < trial.length; i++) {
+    if (trial[i]) continue;
+    trial[i] = side;
+    const line = winningLine(trial, i);
+    trial[i] = 0;
+    if (!line.includes(cell)) continue;
+    points.push(i);
+    for (const stone of line) if (stone !== i) cells.add(stone);
+  }
+  if (points.length) return { cells: [...cells], points, type: points.length > 1 ? 'fork' : 'force' };
+  const lines = directions.map(dir => pattern(trial, cell, side, dir)).filter(line => line.ends);
+  const best = lines.sort((a, b) => b.cells.length - a.cells.length || b.ends - a.ends)[0];
+  return { cells: best?.cells || [cell], points, type: best?.cells.length >= 2 ? 'connect' : 'open' };
+}

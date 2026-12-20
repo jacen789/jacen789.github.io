@@ -1,3 +1,4 @@
+import { resetLane } from './minions.js';
 import {
   AI_STANCES,
   ARENA_BASES,
@@ -161,6 +162,7 @@ export class SimulationWorld {
     this.obstacles = ARENA_OBSTACLES;
     this.bases = ARENA_BASES;
     this.fountains = ARENA_FOUNTAINS;
+    resetLane(this);
     this.structures = [];
     this.neutrals = [];
     this.energyOrbs = [];
@@ -449,6 +451,7 @@ export class SimulationWorld {
     this.obstacles = ARENA_OBSTACLES;
     this.bases = ARENA_BASES;
     this.fountains = ARENA_FOUNTAINS;
+    resetLane(this);
     initArenaStructures(this);
     initArenaNeutrals(this);
     this.energyOrbs = [];

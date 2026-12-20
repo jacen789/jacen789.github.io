@@ -29,7 +29,7 @@ import {
   stripTail,
 } from './combat.js';
 import { destroyDecoy, dropBlazeMine, spawnDecoyFor } from './hazards.js';
-import { damageNeutral, damageStructure } from './objectives.js';
+import { damageFieldTarget, damageStructure, fieldTargets } from './objectives.js';
 
 export function emitShockwave(world, x, y, maxRadius, color, style = 'ring', opts = {}) {
   if (!world) return;
@@ -154,10 +154,10 @@ export function emitPulseWave(world, caster) {
       if (world.state !== 'playing') return;
     }
   }
-  for (const camp of [...(world.neutrals || [])]) {
+  for (const camp of fieldTargets(world, casterTeam)) {
     if (!camp || !camp.alive) continue;
     if (Math.hypot(camp.x - caster.x, camp.y - caster.y) <= radius + (camp.r || 28)) {
-      damageNeutral(world, camp, pulseDmg, caster.id, { ownerTeam: casterTeam });
+      damageFieldTarget(world, camp, pulseDmg, caster.id, { ownerTeam: casterTeam });
     }
   }
 
@@ -362,7 +362,7 @@ export function blastOpposingRadius(world, cx, cy, ownerId, team, opts = {}, cas
         if (world.state !== 'playing') return;
       }
     }
-    for (const camp of [...(world.neutrals || [])]) {
+    for (const camp of fieldTargets(world, team)) {
       if (!camp || !camp.alive) continue;
       if (hitSet && hitSet.has(camp.id)) continue;
       const cr = r + (camp.r || 28);
@@ -370,7 +370,7 @@ export function blastOpposingRadius(world, cx, cy, ownerId, team, opts = {}, cas
       const dy = camp.y - cy;
       if (dx * dx + dy * dy <= cr * cr) {
         if (hitSet) hitSet.add(camp.id);
-        damageNeutral(world, camp, dmg, ownerId, { ownerTeam: team });
+        damageFieldTarget(world, camp, dmg, ownerId, { ownerTeam: team });
       }
     }
   }

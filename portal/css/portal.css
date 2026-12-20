@@ -85,8 +85,21 @@ nav a[aria-current]::after {
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  padding: 15px 0 11px;
-  border-bottom: 1px solid var(--line);
+  margin-top: 16px;
+  padding: 22px;
+  border-radius: 16px;
+  border: 1px solid #ffffff20;
+  background:
+    linear-gradient(90deg, #111a27 8%, #111a27ed 32%, transparent 67%, #0a1426cc),
+    url(../icons/horizon.svg) right center / auto 100% no-repeat, #111a27;
+}
+.intro-bar[data-section=tools] { box-shadow: inset 4px 0 var(--ice); }
+.intro-bar[data-section=games] { box-shadow: inset 4px 0 var(--gold); }
+.intro-bar #count {
+  color: #ffdc9c;
+  background: #101824e6;
+  border-color: #fee7b63b;
+  font-size: 14px;
 }
 
 .intro-bar h1 {
@@ -97,7 +110,7 @@ nav a[aria-current]::after {
 
 .intro-note {
   margin-top: 3px;
-  color: var(--muted);
+  color: #c5d1de;
   font-size: 13px;
   line-height: 1.45;
 }
@@ -125,7 +138,7 @@ nav a[aria-current]::after {
   padding: 3px;
   background: #11151b;
 }
-.views button { width: 32px; height: 25px; color: var(--muted); border-radius: 6px; }
+.views button { width: 38px; height: 34px; color: var(--muted); border-radius: 6px; }
 .views button[aria-pressed=true] { color: var(--gold); background: #ffffff14; }
 .views svg { width: 15px; height: 15px; }
 
@@ -426,8 +439,17 @@ canvas { display: block; width: 100%; border-radius: 12px; touch-action: none; }
   .bar { grid-template-columns: 1fr auto; min-height: auto; padding-top: 10px; row-gap: 4px; }
   nav { grid-column: 1 / -1; grid-row: 2; height: 44px; justify-content: space-between; gap: 6px; }
   nav a { font-size: 13.5px; }
-  .intro-bar { flex-direction: column; align-items: flex-start; padding: 14px 0 12px; gap: 10px; }
-  .intro-meta { width: 100%; justify-content: space-between; }
+  .intro-bar {
+    margin-top: 10px;
+    padding: 12px;
+    gap: 6px;
+    background-position: center, 48% center;
+    background-image: linear-gradient(90deg, #111a27 2%, #111a27e8 38%, #111a2755 70%, #0a14268c), url(../icons/horizon.svg);
+  }
+  .intro-bar > div:first-child { text-shadow: 0 1px 5px #000; }
+  .intro-meta { flex-direction: column; gap: 4px; }
+  .intro-note { max-width: 30em; }
+  .group { margin-top: 9px; }
   .works { grid-template-columns: 1fr; gap: 14px; }
   body.list-view .card:has(> img) { grid-template-columns: 126px 1fr; }
   body.list-view .card-badge { display: none; }
@@ -537,7 +559,7 @@ canvas { display: block; width: 100%; border-radius: 12px; touch-action: none; }
   .reservations { padding: 12px; }
   .reserve-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
   .reserve-slot { padding: 10px; font-size: 12px; }
-  .work-tag { min-height: 28px; }
+  .work-tag { min-height: 34px; }
   body.list-view .card:has(> img) { grid-template-columns: minmax(78px, 30%) minmax(0, 1fr); }
   body.list-view .card-head { padding-right: 10px; }
   body.list-view .card-head h3 { padding-right: 34px; }

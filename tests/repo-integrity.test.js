@@ -366,6 +366,9 @@ test('games default to fullscreen and tools preserve browser controls', () => {
     const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
     const script = html.match(/<script[^>]*data-mobile="([^"]+)"[^>]*src="([^"?]+\/mobile\.js)/);
     assert.equal(script?.[1], path.basename(dir), dir);
+    const direction = script[0].match(/data-orientation="([^"]+)"/)?.[1] || 'landscape';
+    assert.ok(['landscape', 'portrait'].includes(direction), dir);
+    assert.equal(manifest.orientation, direction, dir);
     assert.equal(path.resolve(dir, script[2]), path.join(REPO_ROOT, 'shared/mobile.js'));
     if (supportsOffline(dir)) assert.ok(fs.readFileSync(worker, 'utf8').includes(script[2]), dir);
   }

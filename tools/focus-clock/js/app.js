@@ -27,10 +27,21 @@ function displayTime(now) {
 }
 
 function drawReport(days) {
-  const today = days.at(-1);
+  const today = days[days.length - 1];
   reportDay = today.key;
   const count = today.sessions.length;
   byId('cycle').textContent = '第 ' + (state.phase ? Math.max(1, count) : count + 1) + ' 轮';
+  const next = state.phase ? 0 : (count + 1) % 4 === 0 ? 2 : 1;
+  byId('goal-progress').textContent = '今日 ' + count + '/' + state.goal + ' 轮' + (count >= state.goal ? ' · 达标' : '');
+  byId('next-phase').textContent = '接下来 · ' + phase.options[next].text + ' ' + state.durations[next] + ' 分钟';
+  const trees = byId('trees');
+  trees.style.setProperty('--columns', Math.min(10, state.goal));
+  trees.replaceChildren(...Array.from({ length: state.goal }, (_, i) => {
+    const tree = element('i', '');
+    if (i < count) tree.className = 'grown';
+    else if (i === count && !state.phase) tree.className = 'current';
+    return tree;
+  }));
   byId('today').textContent = '今日 ' + today.minutes + ' 分钟 · ' + count + '/' + state.goal + ' 轮';
   const max = Math.max(...days.map(day => day.minutes), 1);
   byId('week').replaceChildren(...days.map(day => {
@@ -49,11 +60,18 @@ function drawTasks() {
   task.disabled = busy() || !!state.phase;
   byId('tasks').replaceChildren(...state.tasks.map(t => {
     const row = element('div', '', 'row');
+    row.classList.toggle('active', t.title === state.selected);
     const check = element('input', '');
     check.type = 'checkbox';
     check.checked = t.checked;
     check.ariaLabel = '完成 ' + t.title;
-    check.onchange = () => { t.checked = check.checked; refresh(); };
+    check.onchange = () => {
+      t.checked = check.checked;
+      if (!busy() && t.checked && state.selected === t.title) {
+        state.selected = state.tasks.find(item => !item.checked)?.title || '';
+      }
+      refresh();
+    };
     const pick = element('button', t.title + ' · ' + t.done + '/' + t.rounds);
     pick.disabled = task.disabled;
     pick.onclick = () => { state.selected = t.title; refresh(); };
@@ -78,6 +96,7 @@ function refresh(persist = true) {
   if (persist) store.save();
   phase.selectedIndex = state.phase;
   const title = phase.selectedOptions[0].text;
+  byId('dial').classList.toggle('rest', !!state.phase);
   byId('label').textContent = state.end ? title + '中' : state.left ? '已暂停' : '准备' + title;
   byId('toggle').textContent = state.end ? '暂停' : (state.left ? '继续' : '开始') + title;
   byId('settings').querySelector('button').disabled = busy();
@@ -95,7 +114,10 @@ function refresh(persist = true) {
 function tick() {
   const now = Date.now();
   if (complete(state, now)) {
-    status.textContent = state.phase ? '专注完成！准备好后开始休息。' : '休息结束，可以开始下一轮。';
+    const current = state.tasks.find(t => t.title === state.selected);
+    const achieved = current && current.done === current.rounds;
+    status.textContent = state.phase ? (achieved ? '已完成计划轮数，可勾选任务。' : '专注完成！准备好后开始休息。')
+      : '休息结束，可以开始下一轮。';
     play(830, 1);
     refresh();
   } else if (dayKey(new Date(now)) !== reportDay) refresh();
@@ -132,7 +154,7 @@ byId('add').onsubmit = event => {
   const title = byId('title').value.trim();
   if (!title || state.tasks.some(t => t.title === title)) return alert('请输入不重复的任务名。');
   state.tasks.push({ title, rounds: Number(byId('rounds').value), checked: false, done: 0 });
-  if (!busy()) state.selected = title;
+  if (!busy() && !state.phase) state.selected = title;
   event.target.reset();
   refresh();
 };

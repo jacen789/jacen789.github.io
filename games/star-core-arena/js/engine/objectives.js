@@ -1,3 +1,4 @@
+import { damageMinion, nearestMinion, stepLane } from './minions.js';
 import {
   ARENA_BASES,
   ARENA_FOUNTAINS,
@@ -190,6 +191,20 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
   return { destroyed: struct.destroyed, dmg };
 }
 
+// Minions share hit detection with camps, never their buffs or respawn rules.
+export function* fieldTargets(world, team) {
+  for (const unit of world.minions || []) if (unit.alive && unit.team !== team) yield unit;
+  yield* world.neutrals || [];
+}
+
+export function damageFieldTarget(world, target, amount, attackerId, opts) {
+  if (target.kind !== 'minion') return damageNeutral(world, target, amount, attackerId, opts);
+  const dmg = damageMinion(world, target, amount, opts.ownerTeam);
+  const attacker = dmg && !target.alive && world.getMechById?.(attackerId);
+  if (attacker && !attacker.dead) growMech(world, attacker, 1, 2);
+  return { killed: !target.alive, dmg };
+}
+
 export function damageNeutral(world, camp, amount, attackerId = null, opts = {}) {
   if (!world || !camp || !camp.alive || !(amount > 0)) {
     return { killed: false, dmg: 0 };
@@ -368,6 +383,9 @@ export function stepStructuresAndNeutrals(world, dt) {
     }
   }
 
+  if (world.minions) stepLane(world, dt, damageMech, damageStructure);
+  if (world.state !== 'playing') return;
+
   // 2. Turrets & Bases: MOBA champion-aggro priority + consecutive laser heat ramp-up + live lock-on telegraph
   const aggroWin = TURRET_HEAT_CONFIG?.championAggroWindow ?? 1.2;
   const protectPad = TURRET_HEAT_CONFIG?.allyProtectPad ?? 110;
@@ -422,13 +440,15 @@ export function stepStructuresAndNeutrals(world, dt) {
         const isDivingAlly = recentHeroHit && (vdx * vdx + vdy * vdy <= protectR2);
 
         const aggroMult = isDivingAlly ? 0.12 : (e.id === s.lastTargetId ? 0.62 : 1.0);
-        const score = d2 * aggroMult;
+        const score = d2 * aggroMult - (isDivingAlly ? r2 : 0);
         if (score < bestScore) {
           bestScore = score;
           target = e;
         }
       }
 
+      // A wave tanks shots unless a diving hero attacks a defender.
+      if (bestScore >= 0) target = nearestMinion(world, s, range) || target;
       s.lockedTargetId = target ? target.id : null;
       s.lockX = target ? target.x : 0;
       s.lockY = target ? target.y : 0;
@@ -455,7 +475,8 @@ export function stepStructuresAndNeutrals(world, dt) {
           s.laserTargetY = target.y;
           s.laserBeamTimer = 0.24;
           s.atkCd = s.attackInterval || 0.95;
-          damageMech(
+          if (target.kind === 'minion') damageMinion(world, target, dmg, s.team);
+          else damageMech(
             world,
             target,
             dmg,

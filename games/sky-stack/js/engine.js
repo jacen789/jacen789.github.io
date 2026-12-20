@@ -37,11 +37,17 @@ export function supply(tower) {
   return tower.left - gap;
 }
 
+export function alignment(tower, x) {
+  const offset = Math.abs(x - tower.left);
+  if (offset <= 2.3 + tower.magnet) return 'perfect';
+  return tower.width - offset < 1 ? 'miss' : 'cut';
+}
+
 export function land(tower, x) {
   const crate = supply(tower);
   const caught = crate !== null && x <= crate && x + tower.width >= crate;
   const delta = x - tower.left;
-  const perfect = Math.abs(delta) <= 2.3 + tower.magnet;
+  const perfect = alignment(tower, x) === 'perfect';
   let cut = null;
   let saved = false;
   if (perfect) {

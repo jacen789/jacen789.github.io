@@ -1315,3 +1315,35 @@ a:focus-visible {
 
 #om-start-btn,
 #om-resume-btn { grid-column: 1 / -1; }
+
+@media (orientation: landscape) and (max-height: 540px) {
+  .om-shell { display: grid; grid-template: auto minmax(0,1fr) / minmax(0,1fr) clamp(184px,32vw,240px); }
+  .om-topbar { grid-column: 1 / -1; padding-block: 4px; gap: 4px; }
+  .om-top-center { order: 0; inline-size: auto; gap: 4px; }
+  .om-stage-wrap { min-width: 0; }
+  .om-dock { flex-direction: column; align-items: stretch; padding: 6px; gap: 6px; overflow-y: auto; }
+  .om-lines-dock { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; }
+  .om-line-chip { min-inline-size: 0; padding: 4px; }
+  .om-resources { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; }
+  .om-res-chip { min-inline-size: 0; padding-inline: 2px; gap: 3px; }
+  #om-res-tunnels { grid-column: 1 / -1; }
+  .om-top-left, .om-top-right { gap: 3px; }
+  .om-city-chip, .om-stat-pill, .om-clock-pill { padding-inline: 5px; }
+  .om-topbar { padding-inline: 5px; }
+  .om-onboarding-pill { max-width: 95%; top: 6px; font-size: 12px; padding: 5px; }
+}
+
+@media (orientation:landscape) and (max-height:540px) {
+  .om-menu-card {
+    display:grid;
+    grid-template-columns:36% minmax(0,1fr);
+    height:calc(100dvh - 32px);
+  }
+  .om-hero-copy {padding:12px}
+  .om-menu-body {overflow:auto;gap:8px;padding:10px}
+  .om-menu-actions {
+    position:sticky;bottom:-10px;background:var(--bg-panel-solid);
+    margin:0;padding:6px 0;gap:4px;z-index:4
+  }
+  .om-menu-actions > * {padding-inline:6px}
+}

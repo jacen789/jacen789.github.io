@@ -90,6 +90,7 @@ def check_tool(page, name):
         assert '43.33' in page.locator('#plan').inner_text()
         page.locator('#log button').first.tap()
         page.locator('#amount').fill('31.05')
+        assert page.locator('#shares strong').all_text_contents() == ['不参与', '¥20.70', '¥10.35']
         page.locator('#save').tap()
         assert page.locator('#total').inner_text() == '¥131.05'
         with page.expect_download() as download:
@@ -123,6 +124,7 @@ def check_tool(page, name):
         for _ in range(2):
             page.reload()
             assert '25 分钟' in page.locator('#today').inner_text()
+            assert page.locator('#trees .grown').count() == 1
             assert '1/1' in page.locator('#tasks').inner_text()
     elif name == 'camera-pwa':
         page.locator('#btn-sample').tap()
@@ -141,10 +143,21 @@ def check_tool(page, name):
         with page.expect_download() as download:
             page.locator('#btn-export-pdf').tap()
         assert download.value.path().read_bytes().startswith(b'%PDF-')
+    elif name == 'unit-calc':
+        page.locator('#tab-units').tap()
+        page.locator('#unit-value-input').fill('1.25')
+        assert '1250 m' in page.locator('#pair-result').inner_text().replace(',', '')
+        page.locator('#unit-swap').tap()
+        assert '1.25 km' in page.locator('#pair-result').inner_text()
+        page.locator('#tab-calc').tap()
     elif name == 'qr-studio':
+        page.locator('#proof').wait_for()
+        page.locator('#url-input').fill('')
+        page.wait_for_function("document.querySelector('#btn-export-svg').disabled")
+        assert page.locator('#proof').is_hidden()
         page.locator('#url-input').fill('https://example.org/')
         page.wait_for_function("document.querySelector('#payload-preview').textContent.includes('example.org')")
-        page.locator('.mobile-pages button').last.tap()
+        page.locator('#proof-open').tap()
         with page.expect_download() as download:
             page.locator('#btn-export-svg').tap()
         assert '<svg' in download.value.path().read_text()
@@ -238,7 +251,33 @@ def check_inventory_drag(page):
 
 
 def check_landscape(page, name):
-    if name == 'astra-blade':
+    if name == 'planet-merge':
+        visible_box(page, '#pm-start')
+        page.locator('#pm-start').tap()
+        assert visible_box(page, '#pm-canvas')['height'] >= 300
+        visible_box(page, '#pm-vaporize-btn')
+    elif name == 'hexa-isle':
+        assert visible_box(page, '#hi-canvas')['height'] >= 250
+        visible_box(page, '#hi-rotate-btn')
+        visible_box(page, '#hi-undo-btn')
+    elif name == 'aegis-defense':
+        assert visible_box(page, '#ad-canvas')['width'] >= 380
+        visible_box(page, '#ad-wave-btn')
+    elif name == 'orbit-metro':
+        assert visible_box(page, '#om-canvas')['height'] >= 240
+        visible_box(page, '#om-res-trains-btn')
+    elif name == 'lucky-vault':
+        visible_box(page, '#lv-grid')
+        visible_box(page, '#lv-spin-btn')
+    elif name == 'tactical-breach':
+        assert visible_box(page, '#tb-canvas')['height'] >= 170
+    elif name == 'focus-clock':
+        page.evaluate("window.scrollTo(0, 0)")  # Return from the task history to the timer.
+        visible_box(page, '#toggle')
+        assert visible_box(page, '#clock')['width'] <= visible_box(page, '#dial')['width']
+    elif name == 'unit-calc':
+        visible_box(page, '.main-keypad')
+    elif name == 'astra-blade':
         check_joystick(page, '#ab-joystick-zone', '#ab-joystick-knob')
         page.keyboard.press('p')
         assert page.locator('#ab-pause-overlay').is_visible()
@@ -333,6 +372,7 @@ def check_game_opening(page, name):
         assert '1 步' in page.locator('#score').inner_text()
         page.locator('#undo').tap()
         assert '0 步' in page.locator('#score').inner_text()
+        assert not page.locator('#board .helped').count()
         page.evaluate('''() => {
             for (let i = 0; i < 60 && document.querySelector('#next').hidden; i++)
                 document.querySelector('#hint').click();
@@ -499,6 +539,16 @@ def check(browser, base, mobile):
     context = browser.new_context(
         viewport=dict(width=360, height=640) if mobile else dict(width=1366, height=768),
         is_mobile=mobile, has_touch=mobile)
+    if mobile:
+        context.add_init_script("""
+          if (screen.orientation?.lock) {
+            const lock = screen.orientation.lock.bind(screen.orientation);
+            screen.orientation.lock = mode => {
+              window.requestedOrientation = mode;
+              return lock(mode);
+            };
+          }
+        """)
     errors = []
     page = context.new_page()
     page.set_default_timeout(12000)
@@ -522,6 +572,7 @@ def check(browser, base, mobile):
         game = '/games/' in url
         if mobile:
             name = url.rstrip('/').split('/')[-1]
+            assert page.evaluate('window.requestedOrientation') == 'landscape', name
             if game:
                 check_game_opening(page, name)
             else:
@@ -544,8 +595,7 @@ def check(browser, base, mobile):
             page.set_viewport_size(dict(width=640, height=360))
             page.wait_for_timeout(120)
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), url
-            if game:
-                check_landscape(page, name)
+            check_landscape(page, name)
         if page.locator('meta[name="network-mode"][content="online"]').count() == 0:
             page.wait_for_function('!!navigator.serviceWorker.controller', timeout=10000)
             context.set_offline(True)
@@ -556,6 +606,29 @@ def check(browser, base, mobile):
                 context.set_offline(False)
         print('mobile' if mobile else 'desktop', url, flush=True)
     if mobile:
+        # Start a fresh page in landscape. A tap would silently scroll a
+        # concealed start button into view, masking a broken first screen.
+        launchers = {
+            'games/aegis-defense': '#ad-starter-btn',
+            'games/lucky-vault': '#lv-start-btn',
+            'games/orbit-metro': '#om-starter-btn',
+            'games/hexa-isle': '#hi-start-classic-btn',
+            'games/orbit-survivor': '#sv-start-btn',
+            'games/planet-merge': '#pm-start',
+            'games/star-core-arena': '#btn-start',
+            'tools/pixel-lab': '#btn-welcome-sample',
+            'tools/pdf-forge': '#btn-welcome-demo',
+        }
+        for route, button in launchers.items():
+            page.set_viewport_size(dict(width=844, height=390))
+            page.goto(base + route + '/')
+            for width, height in [(844, 390), (640, 360)]:
+                page.set_viewport_size(dict(width=width, height=height))
+                page.locator(button).wait_for()
+                box = visible_box(page, button)
+                assert page.locator(button).evaluate('''(el, rect) => el.contains(
+                    document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2)
+                )''', box), (route, width, box)
         page.set_viewport_size(dict(width=390, height=780))
         check_preferences(page, base)
         check_restricted_browser(browser, routes)

@@ -51,7 +51,7 @@ export class AstraBladeRenderer {
     this.reducedMotion = Boolean(flag);
   }
 
-  resize(cssWidth, cssHeight, dpr = 1) {
+  resize(cssWidth, cssHeight, dpr = 1, controlsHeight = 0) {
     if (!this.canvas || cssWidth <= 0 || cssHeight <= 0) return;
     this.cssWidth = cssWidth;
     this.cssHeight = cssHeight;
@@ -61,7 +61,9 @@ export class AstraBladeRenderer {
 
     this.scale = Math.min(cssWidth / ARENA_W, cssHeight / ARENA_H);
     this.offsetX = (cssWidth - ARENA_W * this.scale) * 0.5;
-    this.offsetY = (cssHeight - ARENA_H * this.scale) * 0.5;
+    // Use letterbox space for touch controls while keeping the full arena visible.
+    const freeHeight = Math.max(0, cssHeight - ARENA_H * this.scale);
+    this.offsetY = Math.max(0, freeHeight - controlsHeight) * 0.5;
   }
 
   screenToArena(clientX, clientY) {
