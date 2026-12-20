@@ -557,7 +557,13 @@ test('快捷装备直接参战，重复结算不发放第二次奖励', () => {
   game.startRun({ seed: 'quick-equip' });
   const s = game.state;
   s.shop[0] = { itemId: 'whetstone_gem', cost: 4 };
+  const before = JSON.stringify(s);
+  const spot = game.previewEquip(0);
+  assert.equal(JSON.stringify(s), before);
   const purchase = game.equipShopSlot(0);
+  assert.equal(purchase.instance.x, spot.x);
+  assert.equal(purchase.instance.y, spot.y);
+  assert.equal(game.previewEquip(0), null);
   assert.equal(purchase.zone, 'grid');
   assert.ok(s.gridItems.includes(purchase.instance));
   assert.ok(game.startBattle().ok);

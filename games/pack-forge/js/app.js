@@ -1010,10 +1010,13 @@ function boot() {
       card.appendChild(createItemIconSvg(def, 26));
       card.appendChild(el('span', 'pf-shop-name', def.name));
       card.appendChild(createShapeMiniGrid(def, 0));
-      const buy = el('button', 'pf-shop-price', `购 ◈${slot.cost}`);
+      const plan = game.previewEquip(idx);
+      const action = !plan ? '已满' : plan.gain ? '+' + plan.gain + '格' : plan.zone === 'bench' ? '暂存' : '装备';
+      const short = slot.cost - s.gold;
+      const buy = el('button', 'pf-shop-price', short > 0 ? '差 ◈' + short : action + ' ◈' + slot.cost);
       buy.type = 'button';
-      buy.disabled = slot.cost > s.gold;
-      buy.setAttribute('aria-label', `${slot.cost} 星币购买${def.name}并自动${def.category === 'bag' ? '扩容' : '装备'}`);
+      buy.disabled = !plan || short > 0;
+      buy.setAttribute('aria-label', `${slot.cost} 星币购买${def.name} · ${action}${short > 0 ? '，还差' + short + '星币' : ''}`);
       buy.addEventListener('click', () => quickBuy(idx));
       card.appendChild(buy);
 

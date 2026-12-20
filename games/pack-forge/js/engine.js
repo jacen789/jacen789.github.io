@@ -1507,10 +1507,14 @@ export class PackForgeGame {
   }
 
   // Quick purchases use the same placement and payment checks as a manual drop.
-  equipShopSlot(slotIndex) {
+  previewEquip(slotIndex) {
     const slot = this.state.shop[slotIndex];
-    if (!slot || slot.sold || ITEMS[slot.itemId].category !== 'bag') {
-      return this.buyShopSlot(slotIndex);
+    if (!slot || slot.sold) return null;
+    if (ITEMS[slot.itemId].category !== 'bag') {
+      const spot = findFirstValidPlacement(this.state.unlocked, this.state.gridItems, slot.itemId);
+      if (spot) return { zone: 'grid', ...spot };
+      const benchIndex = this.findEmptyBenchIndex();
+      return benchIndex < 0 ? null : { zone: 'bench', benchIndex };
     }
     let best = null;
     let gain = 0;
@@ -1525,7 +1529,15 @@ export class PackForgeGame {
         }
       }
     }
-    return best ? this.buyShopSlot(slotIndex, best) : { ok: false, reason: 'no_locked_cells' };
+    return best && { ...best, gain };
+  }
+
+  equipShopSlot(slotIndex) {
+    const slot = this.state.shop[slotIndex];
+    if (!slot || slot.sold) return { ok: false, reason: 'empty_slot' };
+    const target = this.previewEquip(slotIndex);
+    if (target) return this.buyShopSlot(slotIndex, target);
+    return { ok: false, reason: ITEMS[slot.itemId].category === 'bag' ? 'no_locked_cells' : 'bench_full' };
   }
 
   buyShopSlot(slotIndex, target = null) {
