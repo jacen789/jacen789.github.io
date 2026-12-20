@@ -1833,3 +1833,5 @@ a {
   padding-block: 8px;
   background: #0e1420;
 }
+
+#df-end-btn.is-lethal {background:#982f42;color:white;border-color:#ffa09a}

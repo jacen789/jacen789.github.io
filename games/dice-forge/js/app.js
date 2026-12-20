@@ -984,7 +984,11 @@ class DiceForgeApp {
     const hasUnlocked = snap.dice.some((d) => !d.locked);
     this.el.endBtn.disabled = snap.phase !== 'combat';
     this.el.endBtn.classList.toggle('is-highlight', !hasUnlocked || this.recommendation?.type === 'end_turn');
-    this.el.endBtnSub.textContent = hasUnlocked ? `剩余 ${snap.dice.length} 骰 · E` : '准备就绪 · E / Enter';
+    const forecast = this.run.forecastTurn();
+    this.el.endBtn.classList.toggle('is-lethal', !!forecast?.lethal);
+    this.el.endBtnTitle.textContent = forecast?.lethal ? '⚠ 结束将阵亡' : '结束回合';
+    const cost = forecast?.victory ? '持续伤害收割' : forecast?.loss ? '生命 −' + forecast.loss : '无损';
+    this.el.endBtnSub.textContent = (hasUnlocked ? '余' + snap.dice.length + '骰 · ' : '') + cost;
   }
 
   _makeStatPill(text, variant) {

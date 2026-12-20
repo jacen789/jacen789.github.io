@@ -480,3 +480,15 @@ test('all 20 skills execute cleanly in both base and upgraded (+) tiers, and app
   assert.equal(typeof appMod.loadCareer, 'function');
 });
 
+
+test('end-turn forecast matches frost, armor, burn, poison and pre-attack kills', () => {
+  const run = makeControlledRun();
+  Object.assign(run.enemy, { frost: 1, intent: { dmg: 10, burn: 2, poison: 1 } });
+  run.player.armor = 3;
+  const hp = run.player.hp;
+  assert.equal(run.forecastTurn().loss, 7);
+  run.endPlayerTurn();
+  assert.equal(run.player.hp, hp - 7);
+  run.enemy.poison = run.enemy.hp;
+  assert.ok(run.forecastTurn().victory);
+});

@@ -1081,6 +1081,21 @@ export class DiceForgeRun {
     return { ok: true, events, summary, victory };
   }
 
+  forecastTurn() {
+    const { player, enemy } = this;
+    if (!enemy || this.phase !== 'combat') return null;
+    const hp = enemy.hp - enemy.burn - enemy.poison;
+    if (hp <= 0) return { victory: true, loss: 0 };
+    const enrage = enemy.phase === 1 && enemy.phase2Intents &&
+      hp <= Math.floor(enemy.maxHp * enemy.enrageHpRatio);
+    const intent = enrage ? enemy.phase2Intents[0] : enemy.intent;
+    const hit = intent.dmg ? Math.max(1, Math.floor(intent.dmg * (enemy.frost > 0 ? .7 : 1))) : 0;
+    const kept = this.hasRelic('echo_ring') ? Math.floor(Math.max(0, player.armor - hit) / 2) : 0;
+    const burn = Math.max(0, player.burn + (intent.burn || 0) - kept);
+    const loss = Math.max(0, hit - player.armor) + burn + player.poison + (intent.poison || 0);
+    return { loss: Math.min(player.hp, loss), lethal: loss >= player.hp };
+  }
+
   endPlayerTurn() {
     if (this.phase !== 'combat' || !this.enemy) {
       return { ok: false, reason: '当前不在战斗阶段', events: [] };
