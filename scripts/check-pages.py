@@ -215,7 +215,14 @@ def check_tool(page, name):
         page.locator('#redact-terms').fill('小林\nA+B')
         page.locator('#redact-input').fill('小林 13812345678 A+B')
         assert page.locator('#redact-output').input_value() == '*** 138****5678 ***'
+        page.locator('#redact-input').fill('北岸路 10 号，北岸路')
+        page.locator('#redact-input').evaluate('el => el.setSelectionRange(0, 3)')
+        page.locator('#redact-selection').tap()
+        assert page.locator('#redact-output').input_value() == '*** 10 号，***'
+        page.locator('#redact-selection').tap()
+        assert page.locator('#redact-terms').input_value().count('北岸路') == 1
         page.locator('#btn-redact-clear').tap()
+        assert page.locator('#btn-copy-redacted').is_disabled()
         assert not page.locator('#redact-terms').input_value()
         assert not page.locator('#redact-output').input_value()
     elif name == 'chroma-lab':

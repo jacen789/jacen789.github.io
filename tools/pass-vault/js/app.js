@@ -676,7 +676,25 @@ function initPassVault() {
     }
   }
 
+  const selectionStatus = document.getElementById('selection-status');
+  document.getElementById('redact-selection').addEventListener('click', () => {
+    const term = redactInput.value.slice(redactInput.selectionStart, redactInput.selectionEnd).trim();
+    if (!term || term.includes('\n')) {
+      selectionStatus.textContent = '请先选中同一行内的文字。';
+      return;
+    }
+    const lines = redactTerms.value.split('\n');
+    if (lines.some(line => line.trim() === term)) {
+      selectionStatus.textContent = '该选词已在遮盖列表中。';
+      return;
+    }
+    redactTerms.value = [redactTerms.value.trimEnd(), term].filter(Boolean).join('\n');
+    runRedaction();
+    selectionStatus.textContent = '已加入遮盖列表，可删除对应行撤销。';
+  });
+
   function runRedaction() {
+    selectionStatus.textContent = '选中原文中的姓名或地址，即可一并遮盖。';
     const src = redactInput.value;
     redactSrcLen.textContent = `${src.length} 字符`;
 
@@ -692,6 +710,10 @@ function initPassVault() {
 
     document.getElementById('redact-term-count').textContent = `遮盖 ${result.counts.custom} 处`;
     redactOutput.value = result.redactedText;
+    btnCopyRedacted.disabled = !src;
+    if (src && !result.counts.total) {
+      selectionStatus.textContent = '尚未遮盖任何内容。请复核原文，或选词后手动遮盖。';
+    }
     cntPhone.textContent = String(result.counts.phone);
     cntIdCard.textContent = String(result.counts.idCard);
     cntBank.textContent = String(result.counts.bankCard);
@@ -730,7 +752,8 @@ function initPassVault() {
   });
 
   btnCopyRedacted.addEventListener('click', () => {
-    copyText(redactOutput.value, '脱敏后安全文本');
+    if (redactOutput.value === redactInput.value && !confirm('结果与原文相同，确认复制未遮盖的文本？')) return;
+    copyText(redactOutput.value, '处理结果');
   });
 
   // ==================== Tab 3: AES-256-GCM Local Envelope ====================

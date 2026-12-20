@@ -398,8 +398,11 @@
                 class="vault-textarea mono-val"
                 rows="11"
                 spellcheck="false"
+                autocomplete="off"
                 placeholder="在此粘贴包含手机号、身份证号、银行卡、邮箱或 IP 地址的文本，或点击右上角「载入示例文本」立即体验..."
               ></textarea>
+              <button type="button" id="redact-selection" class="secondary-cta">遮盖所有相同选词</button>
+              <span id="selection-status" class="muted-meta" role="status">选中原文中的姓名或地址，即可一并遮盖。</span>
             </div>
 
             <div class="pane-col">
