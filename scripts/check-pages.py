@@ -371,6 +371,11 @@ def check_game_opening(page, name):
         assert '黑方获胜' in page.locator('#status').inner_text()
         page.locator('#review').tap()
         assert '复盘' in page.locator('#status').inner_text()
+        page.locator('#hint').tap()
+        assert page.locator('#board [data-turn="1"].last').count() == 1
+        page.locator('#board button').first.focus()
+        page.keyboard.press('ArrowRight')
+        assert page.locator('#board button:nth-child(2):focus').count() == 1
     elif name == 'signal-loop':
         page.locator('#hint').tap()
         assert '1 步' in page.locator('#score').inner_text()

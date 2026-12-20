@@ -9,6 +9,19 @@ const board = byId('board');
 const status = byId('status');
 const cells = Array.from({ length: SIZE ** 2 }, (_, i) => {
   const button = element('button', '');
+  button.tabIndex = i === Math.floor(SIZE ** 2 / 2) ? 0 : -1;
+  button.onfocus = () => {
+    const previous = board.querySelector('[tabindex="0"]');
+    if (previous) previous.tabIndex = -1;
+    button.tabIndex = 0;
+  };
+  button.onkeydown = event => {
+    const step = { ArrowUp: -SIZE, ArrowDown: SIZE, ArrowLeft: -1, ArrowRight: 1 }[event.key];
+    if (!step) return;
+    event.preventDefault();
+    if (Math.abs(step) === 1 && Math.floor(i / SIZE) !== Math.floor((i + step) / SIZE)) return;
+    cells[i + step]?.focus();
+  };
   button.onclick = () => place(i);
   board.append(button);
   return button;
@@ -42,10 +55,13 @@ function render() {
     button.classList.toggle('linked', !!analysis && analysis.cells.includes(i) && !!state[i]);
     button.classList.toggle('finish', !!analysis && analysis.points.includes(i));
     button.dataset.stone = state[i];
+    const turn = viewing && state[i] ? moves.indexOf(i) + 1 : 0;
+    if (turn) button.dataset.turn = turn;
+    else delete button.dataset.turn;
     button.classList.toggle('last', moves[count - 1] === i);
     button.classList.toggle('win', count === moves.length && line.includes(i));
     button.classList.toggle('hint', !viewing && hint === i);
-    button.ariaLabel = (Math.floor(i / SIZE) + 1) + ' 行 ' + (i % SIZE + 1) + ' 列 ' + ['空', '黑', '白'][state[i]];
+    button.ariaLabel = (Math.floor(i / SIZE) + 1) + ' 行 ' + (i % SIZE + 1) + ' 列 ' + ['空', '黑', '白'][state[i]] + (turn ? ' 第' + turn + '手' : '');
   });
   byId('score').textContent = training() ? '残局 ' + map.cleared + '/12  ·  黑方 ' + start.turns + ' 手内胜'
     : '第 ' + count + ' 手  ·  人机胜场 ' + map.best;

@@ -20,3 +20,8 @@ body {background:radial-gradient(ellipse at 12% 15%,#374638,transparent 65%),#10
 #board button.hint::before {background:#c8fff9aa;outline-offset:-2px}
 #board .last::after {box-shadow:0 0 0 1px #fff8}
 #board {border:3px solid #ab7039;box-shadow:inset 0 0 18px #75421466,0 4px #684527,0 15px 40px #0006}
+
+#board [data-turn]::after {content:attr(data-turn);position:absolute;inset:0;display:grid;place-items:center;width:auto;aspect-ratio:auto;color:#332511;background:none;box-shadow:none;font:bold clamp(10px,2.8vmin,16px) system-ui}
+#board [data-turn][data-stone="1"]::after {color:#fff}
+#board .last[data-turn]::before {outline:2px solid #df3917}
+#board button:focus-visible {outline:3px solid #076759;outline-offset:-1px}
