@@ -27,3 +27,34 @@ body {background:radial-gradient(ellipse at 50% 0%,#403955,transparent 75%),#141
 
 .floor.moving[data-outcome=shield] {background:#6d87ff;box-shadow:0 0 12px #9df;border-color:white}
 .landing::after {content:'';position:absolute;bottom:calc(100% + 9px);left:50%;transform:translateX(-50%);width:calc(2 * var(--tolerance));height:4px;background:#17ffd2;box-shadow:0 0 4px #124;border-radius:4px}
+
+body {
+  background:radial-gradient(ellipse at 30% 40%,#604363,transparent 65%),
+    linear-gradient(145deg,#222744,#151328);
+}
+#board {box-shadow:0 0 0 1px #fdddc277,0 16px 38px #0c0c26aa}
+#board .launch {background:#ffcd82;color:#31223a;border-color:#fff2bc;box-shadow:0 5px #a85543,0 10px 25px #52174261}
+.skyline i:nth-child(3n) {border-top:3px solid #ffa56e;box-shadow:inset 3px 0 #865371}
+.game #score {
+  padding:9px 14px;
+  background:#15172baf;
+  border-radius:15px;
+  border:1px solid #ffffff29;
+  font-size:14px;
+}
+.floor-count,.resources {display:flex;align-items:center;justify-content:space-between}
+.floor-count strong {font-size:21px;color:#ffe9ba}
+#elevation {
+  height:8px;
+  background:linear-gradient(to right,#ff966b,#ffde88 var(--built),#484562 var(--built));
+  mask:linear-gradient(90deg,#000 calc(100% - 2px),transparent 0) 0 0 / calc(100% / var(--floor-count)) 100%;
+  margin:5px 0 7px;
+}
+.resources {color:#d0d3ff}
+#power {color:#86f5d5}
+.game .row button:enabled {border-color:#f4c6a16b;background:#4b3850}
+@media (orientation:landscape) and (max-height:400px) {
+  .game #score {padding:5px 10px;font-size:13px}
+  .game #status {font-size:13px}
+  .floor-count strong {font-size:18px}
+}

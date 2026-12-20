@@ -26,7 +26,11 @@
         <select id="mode" aria-label="模式"><option value="0">天际工程</option><option value="1">无限攀升</option><option value="2">疾风挑战</option></select>
         <select id="level" aria-label="关卡"></select>
       </div>
-      <div id="score"></div>
+      <div id="score">
+        <div class="floor-count"><strong id="height"></strong><span id="best"></span></div>
+        <div id="elevation" aria-hidden="true"></div>
+        <div class="resources"><span id="power"></span><span id="streak"></span></div>
+      </div>
       <p role="status" id="status"></p>
       <div class="row"><button id="slow">缓时</button><button id="brace">扩建</button><button id="pause">暂停</button><button id="restart">重开</button></div>
       <button hidden class="primary" id="next">下一关 →</button>

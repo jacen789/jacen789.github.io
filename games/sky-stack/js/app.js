@@ -65,8 +65,16 @@ function animate(now) {
 
 function refresh() {
   const running = phase === 'running';
-  byId('score').textContent = tower.height + (tower.level ? '/' + tower.target : '') + ' 层 · ⚡ ' +
-    tower.power + ' · 连击 ' + tower.streak + ' · 最佳 ' + map.best;
+  byId('height').textContent = tower.height + (tower.level ? '/' + tower.target : '') + ' 层';
+  byId('best').textContent = '最佳 ' + map.best;
+  byId('power').textContent = '⚡ 能量 ' + tower.power;
+  byId('streak').textContent = '连击 ' + tower.streak;
+  const elevation = byId('elevation');
+  elevation.hidden = !tower.level;
+  if (tower.level) {
+    elevation.style.setProperty('--floor-count', tower.target);
+    elevation.style.setProperty('--built', (100 * tower.height / tower.target) + '%');
+  }
   gauge.textContent = '楼宽 ' + Math.round(tower.width) + '%  ·  完美 ' + tower.perfects +
     (tower.level ? '/' + Math.ceil(tower.target / 3) : '') + '  ·  盾 ' + tower.shields;
   marker.hidden = !running;
