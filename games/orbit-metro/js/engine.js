@@ -2015,6 +2015,8 @@ export class OrbitMetroGame {
         capacity: s.capacity,
         passengers: s.passengers.map((p) => ({ id: p.id, targetShape: p.targetShape })),
         overcrowdTimer: s.overcrowdTimer,
+        rescueSeconds: s.passengers.length > s.capacity
+          ? Math.max(0, Math.ceil(OVERCROWD_LIMIT - s.overcrowdTimer)) : null,
         overcrowdRatio: s.overcrowdRatio,
         spawnAge: s.spawnAge,
         pulse: s.pulse,

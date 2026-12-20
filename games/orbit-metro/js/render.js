@@ -842,7 +842,8 @@ export class OrbitMetroRenderer {
 
       // 2. 严重拥挤危险红光晕 & 倒计时进度环
       if (st.overcrowdRatio > 0.01) {
-        const urgent = st.overcrowdRatio >= 0.6;
+        const crowded = st.passengers.length > st.capacity;
+        const urgent = crowded && st.overcrowdRatio >= 0.6;
         const blink = urgent ? 0.55 + 0.45 * Math.sin(this.animTime * (8 + st.overcrowdRatio * 10)) : 0.75;
         const ringR = baseR + 10.5;
 
@@ -866,10 +867,23 @@ export class OrbitMetroRenderer {
         // 顺时针倒计时填充弧
         ctx.beginPath();
         ctx.arc(0, 0, ringR, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * st.overcrowdRatio);
-        ctx.strokeStyle = urgent ? COLOR_DANGER : COLOR_WARN;
+        ctx.strokeStyle = !crowded ? '#2dd4bf' : urgent ? COLOR_DANGER : COLOR_WARN;
         ctx.lineWidth = 4.5;
         ctx.lineCap = 'round';
         ctx.stroke();
+      }
+
+      if (st.rescueSeconds != null) {
+        ctx.save();
+        const y = -baseR - 29;
+        ctx.fillStyle = st.overcrowdRatio >= .6 ? '#ae1f41' : '#784417';
+        ctx.fillRect(-33, y - 10, 66, 20);
+        ctx.font = 'bold 14px system-ui';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillStyle = '#fff6dd';
+        ctx.fillText('+' + (st.passengers.length - st.capacity) + ' · ' + st.rescueSeconds + 's', 0, y);
+        ctx.restore();
       }
 
       // 3. 黄金换乘枢纽外星环（双倍容量视觉辨识）

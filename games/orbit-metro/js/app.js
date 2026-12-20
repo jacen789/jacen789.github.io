@@ -880,6 +880,13 @@ function initBrowserApp() {
   // --------------------------------------------------------------------------
   // 按钮与快捷键绑定
   // --------------------------------------------------------------------------
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden || game.phase !== 'playing' || !dom.menuOverlay.hidden) return;
+    uiState.drag = uiState.preview = null;
+    game.setPaused(true);
+    syncHud();
+  });
+
   dom.pauseBtn.addEventListener('click', () => {
     audio.unlock();
     game.togglePause();
