@@ -499,7 +499,19 @@ function initPdfForgeApp() {
     syncRangeCssProgress(rangeJpegQuality);
   }
 
+  const sheetOptions = document.querySelectorAll('[data-sheet]');
+  const paperStack = document.querySelector('.paper-stack');
+  for (const option of sheetOptions) {
+    const control = layoutButtons.find(button => button.dataset.layout === option.dataset.sheet);
+    option.prepend(control.querySelector('svg').cloneNode(true));
+    option.onclick = () => control.click();
+  }
+
   function syncControlStates() {
+    paperStack.dataset.mode = state.layoutId;
+    for (const option of sheetOptions) {
+      option.setAttribute('aria-pressed', String(option.dataset.sheet === state.layoutId));
+    }
     const layoutInfo = LAYOUT_MAP[state.layoutId] || LAYOUT_MAP['single-a4'];
     layoutSummaryTag.textContent = layoutInfo.shortName;
 
@@ -715,7 +727,7 @@ function initPdfForgeApp() {
     const layoutInfo = LAYOUT_MAP[state.layoutId] || LAYOUT_MAP['single-a4'];
 
     if (!hasPages) {
-      telemetryText.textContent = '100% 本地离线生成 · 身份证与合同绝不上传';
+      telemetryText.textContent = '本机生成 · 文件不上传';
       btnExportPdfLabel.textContent = '导出标准多页 PDF (.pdf)';
       estSizeTag.textContent = '就绪';
       sheetStrip.hidden = true;

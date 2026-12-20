@@ -173,6 +173,9 @@ def check_tool(page, name):
         page.locator('.mobile-pages button').last.tap()
         page.wait_for_function("!document.querySelector('#btn-export-current').disabled")
     elif name == 'pdf-forge':
+        page.locator('[data-sheet="id-2up"]').tap()
+        assert page.locator('.layout-card[data-layout="id-2up"]').get_attribute('aria-pressed') == 'true'
+        assert page.locator('.paper-stack').get_attribute('data-mode') == 'id-2up'
         page.locator('#btn-welcome-demo').tap()
         page.locator('#preview-workspace').wait_for()
         page.locator('.mobile-pages button').nth(1).tap()

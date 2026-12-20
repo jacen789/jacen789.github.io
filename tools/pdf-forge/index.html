@@ -28,7 +28,7 @@
       <!-- Privacy & Live Telemetry Pill -->
       <div id="privacy-pill" class="privacy-pill" aria-live="polite">
         <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3M12 14v3"/></svg>
-        <span id="telemetry-text">100% 本地离线生成 · 身份证与合同绝不上传</span>
+        <span id="telemetry-text">本机生成 · 文件不上传</span>
       </div>
 
       <div class="topbar-actions">
@@ -86,7 +86,7 @@
         <!-- Empty Queue Prompt -->
         <div id="queue-empty" class="queue-empty">
           <p>暂无已导入图片</p>
-          <button type="button" id="btn-queue-demo" class="btn-surface btn-sm">一键载入 3 页示例文档</button>
+          <button type="button" id="btn-queue-demo" class="btn-surface btn-sm">一键试用示例</button>
         </div>
 
         <!-- Ordered Source Page List -->
@@ -97,42 +97,30 @@
       <main class="preview-stage" aria-label="成页实时印前预览">
         <!-- Empty Welcome Drafting Card -->
         <section id="welcome-stage" class="welcome-stage" aria-labelledby="welcome-heading">
-          <div class="welcome-media" aria-hidden="true">
-            <img src="./cover.webp" alt="" class="welcome-cover" width="1280" height="720" loading="eager">
-          </div>
           <div class="welcome-card">
-            <p class="welcome-kicker" lang="en">ZERO-UPLOAD LOCAL PDF &amp; ID-WATERMARK STUDIO</p>
-            <h2 id="welcome-heading" class="welcome-heading">证件与票据，离线快印成册</h2>
-            <p class="welcome-desc">
-              用纯前端二进制引擎在本地内存中封装标准多页 <strong>PDF 1.4</strong>，不经任何云端服务器。
-              一键完成<strong>身份证正反合一 A4</strong>、全页斜向防盗水印与黑白扫描漂白增强。
-            </p>
-
+            <div class="paper-stack" aria-hidden="true">
+              <span>PDF</span>
+              <i></i><i></i><i></i><i></i>
+            </div>
+            <h2 id="welcome-heading" class="welcome-heading">图片转 PDF</h2>
+            <p class="welcome-desc">选好版式，添加照片。可调整顺序、增强扫描或加水印。</p>
+            <div class="sheet-options" role="group" aria-label="选择起始版式">
+              <button type="button" data-sheet="single-a4">单页</button>
+              <button type="button" data-sheet="id-2up">证件双面</button>
+              <button type="button" data-sheet="grid-4up">四图拼页</button>
+              <button type="button" data-sheet="full-bleed">无边距</button>
+            </div>
             <div class="welcome-cta-row">
               <button type="button" id="btn-welcome-add" class="btn-brass btn-lg">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="m3 16 5-5 4 4 3-3 6 6"/><circle cx="9" cy="9" r="1.4"/></svg>
-                <span>选择图片（支持多选）</span>
+                <span>添加多张图片</span>
               </button>
               <button type="button" id="btn-welcome-demo" class="btn-surface btn-lg">
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8Z"/><path d="M14 2v6h6M8 13h8M8 17h5"/></svg>
-                <span>载入 3 页示例文档</span>
+                <span>试用示例</span>
               </button>
             </div>
 
-            <ul class="welcome-features">
-              <li>
-                <span class="feat-dot feat-dot--brass" aria-hidden="true"></span>
-                <span>证件正反合一 A4 · 四图拼页 · 原图无边距</span>
-              </li>
-              <li>
-                <span class="feat-dot feat-dot--ice" aria-hidden="true"></span>
-                <span>全页防盗斜向水印直接烘焙入图，不可抹除</span>
-              </li>
-              <li>
-                <span class="feat-dot feat-dot--teal" aria-hidden="true"></span>
-                <span>自动黑白扫描增强，漂白偏暗纸面与阴影</span>
-              </li>
-            </ul>
           </div>
         </section>
 
