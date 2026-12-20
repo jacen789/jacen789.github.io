@@ -310,7 +310,35 @@ function initBrowserWorkbench() {
     diffMetaB.textContent = `${bLines} 行 · ${Array.from(bVal).length} 字符`;
   }
 
+  const jumps = document.getElementById('diff-jumps');
+  const position = document.getElementById('diff-position');
+  const changes = [];
+  let selected = -1;
+
+  function jumpToChange(step) {
+    if (!changes.length) return;
+    changes[selected]?.forEach(el => el.classList.remove('current-change'));
+    const start = selected === -1 && step < 0 ? 0 : selected;
+    selected = (start + step + changes.length) % changes.length;
+    const group = changes[selected];
+    group.forEach(el => el.classList.add('current-change'));
+    position.textContent = (selected + 1) + ' / ' + changes.length + ' 处';
+    const target = group.find(el => !el.classList.contains('is-empty'));
+    target.scrollIntoView({ block: 'center', inline: 'nearest' });
+  }
+  document.getElementById('diff-next').onclick = () => jumpToChange(1);
+  document.getElementById('diff-prev').onclick = () => jumpToChange(-1);
+
   function renderDiff() {
+    changes.length = 0;
+    selected = -1;
+    jumps.hidden = true;
+    let inChange = false;
+    function recordChange(...elements) {
+      if (!inChange) changes.push([]);
+      changes[changes.length - 1].push(...elements);
+      inChange = true;
+    }
     updateDiffMeta();
     const textA = diffInputA.value;
     const textB = diffInputB.value;
@@ -356,11 +384,11 @@ function initBrowserWorkbench() {
       const grid = document.createElement('div');
       grid.className = 'diff-split-table';
 
-      const rowsToRender = onlyChanges
-        ? result.rows.filter((r) => r.kind !== 'equal')
-        : result.rows;
-
-      for (const row of rowsToRender) {
+      for (const row of result.rows) {
+        if (row.kind === 'equal') {
+          inChange = false;
+          if (onlyChanges) continue;
+        }
         // Left Cell
         const leftCell = document.createElement('div');
         leftCell.className = 'diff-cell diff-cell-left';
@@ -401,6 +429,7 @@ function initBrowserWorkbench() {
           rightCell.classList.add('is-empty');
         }
 
+        if (row.kind !== 'equal') recordChange(leftCell, rightCell);
         grid.append(leftCell, rightCell);
       }
 
@@ -409,11 +438,11 @@ function initBrowserWorkbench() {
       const list = document.createElement('div');
       list.className = 'diff-unified-list';
 
-      const opsToRender = onlyChanges
-        ? result.ops.filter((op) => op.type !== 'equal')
-        : result.ops;
-
-      for (const op of opsToRender) {
+      for (const op of result.ops) {
+        if (op.type === 'equal') {
+          inChange = false;
+          if (onlyChanges) continue;
+        }
         const lineEl = document.createElement('div');
         lineEl.className = `diff-u-row is-${op.type}`;
         const lnA = document.createElement('span');
@@ -430,6 +459,7 @@ function initBrowserWorkbench() {
         const markClass = op.type === 'delete' ? 'diff-mark-del' : 'diff-mark-ins';
         appendHighlightedCode(code, op.text, op.segments, markClass);
         lineEl.append(lnA, lnB, sigil, code);
+        if (op.type !== 'equal') recordChange(lineEl);
         list.appendChild(lineEl);
       }
 
@@ -437,6 +467,8 @@ function initBrowserWorkbench() {
     }
 
     diffOutput.replaceChildren(frag);
+    jumps.hidden = !changes.length;
+    position.textContent = '共 ' + changes.length + ' 处';
   }
 
   function loadDiffSample(sampleId) {

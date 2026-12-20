@@ -1806,3 +1806,7 @@ dialog::backdrop {
     animation-duration: 0.01ms !important;
   }
 }
+
+#diff-jumps:not([hidden]) { display:flex; align-items:center; justify-content:center; gap:12px; margin-bottom:8px; }
+#diff-position { font-size:12px; color:var(--brass-bright); }
+.diff-output .current-change { box-shadow: inset 3px 0 var(--brass-bright), inset 0 0 0 1px var(--brass-bright); scroll-margin-top:34px; }

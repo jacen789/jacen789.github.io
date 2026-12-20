@@ -239,6 +239,15 @@ def check_tool(page, name):
         page.locator('#btn-diff-sample-contract').tap()
         page.locator('#panel-diff .mobile-pages button').last.tap()
         page.locator('#diff-output > *').first.wait_for()
+        page.locator('#diff-next').tap()
+        assert page.locator('#diff-position').inner_text().startswith('1 / ')
+        page.locator('#diff-prev').tap()
+        assert page.locator('#diff-output .current-change').count() > 0
+        total = page.locator('#diff-position').inner_text().split('/')[-1].strip()
+        page.locator('#btn-diff-view-unified').tap()
+        page.locator('#diff-only-changes').check()
+        page.locator('#diff-next').tap()
+        assert page.locator('#diff-position').inner_text() == '1 / ' + total
     assert not page.evaluate('!!document.fullscreenElement'), name
 
 
