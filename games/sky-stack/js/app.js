@@ -31,7 +31,8 @@ function draw(node, left, width, height) {
 }
 
 function trackLanding() {
-  const outcome = alignment(tower, x);
+  const landing = alignment(tower, x);
+  const outcome = landing === 'miss' && tower.shields ? 'shield' : landing;
   if (block.dataset.outcome !== outcome) block.dataset.outcome = outcome;
 }
 
@@ -43,6 +44,8 @@ function paint() {
   x = position(tower, time);
   draw(block, x, tower.width, (tower.height - base + 1) * 6);
   draw(marker, tower.left, tower.width, (tower.height - base + 1) * 6);
+  const tolerance = Math.min(100, (2.3 + tower.magnet) * 100 / tower.width);
+  marker.style.setProperty('--tolerance', tolerance + '%');
   trackLanding();
   const target = supply(tower);
   crate.hidden = target === null;
@@ -120,6 +123,7 @@ function tap() {
     return changePhase('running', '对齐塔顶再落下 · 完美落点 +2 电能');
   }
   const offset = x - tower.left;
+  const powerBefore = tower.power;
   const { missed, perfect, saved, cut, caught } = land(tower, x);
   if (!missed) {
     if (cut) {
@@ -140,8 +144,10 @@ function tap() {
   } else if (tower.height % 5 === 0) {
     changePhase('shop', '选择一项升级 · 本局持续生效');
   } else {
-    status.textContent = (saved ? '护盾接住了！' : caught ? '补给 +4 ⚡' : perfect ? '完美 +2 ⚡' : (offset < 0 ? '偏左 ' : '偏右 ') + Math.round(cut.width) + '%') +
-      ' · 风力 ' + Math.round(wind(tower) * 10) + ' · 盾 ' + tower.shields;
+    const gained = tower.power - powerBefore;
+    const result = saved ? '护盾接住' : perfect ? '完美' : (offset < 0 ? '偏左 ' : '偏右 ') + Math.round(cut.width) + '%';
+    status.textContent = result + (caught ? ' · 补给' : '') + (gained ? ' +' + gained + '⚡' : '') +
+      (tower.power === 8 ? ' · 电能已满' : '') + ' · 风力 ' + Math.round(wind(tower) * 10);
     refresh();
   }
 }
