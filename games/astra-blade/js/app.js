@@ -17,7 +17,7 @@ import {
 import { AstraBladeEngine, getDailyKey, getDailyWeaponId } from './engine.js';
 import { AstraBladeRenderer } from './render.js';
 import { AstraBladeAudio } from './audio.js';
-import { el, formatClock, registerServiceWorker, watchReducedMotion } from '../../../shared/app-kit.js';
+import { el, formatClock, registerServiceWorker, watchReducedMotion, bindIds } from '../../../shared/app-kit.js';
 import { gameStorage } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'astra_blade_v1';
@@ -112,88 +112,20 @@ function boot() {
 
   watchReducedMotion((reduced) => renderer.setReducedMotion(reduced));
 
-  const dom = {
-    dailyTag: document.getElementById('ab-daily-tag'),
-    actLabel: document.getElementById('ab-act-label'),
-    roomVal: document.getElementById('ab-room-val'),
-    hpPill: document.getElementById('ab-hp-pill'),
-    hpFill: document.getElementById('ab-hp-fill'),
-    hpVal: document.getElementById('ab-hp-val'),
-    shieldVal: document.getElementById('ab-shield-val'),
-    dashPips: document.getElementById('ab-dash-pips'),
-    castPips: document.getElementById('ab-cast-pips'),
-    goldVal: document.getElementById('ab-gold-val'),
-    rerollVal: document.getElementById('ab-reroll-val'),
-
-    modeStandard: document.getElementById('ab-mode-standard'),
-    modeDaily: document.getElementById('ab-mode-daily'),
-    autoAimBtn: document.getElementById('ab-autoaim-btn'),
-    weaponBtn: document.getElementById('ab-weapon-btn'),
-    codexBtn: document.getElementById('ab-codex-btn'),
-    pauseBtn: document.getElementById('ab-pause-btn'),
-    muteBtn: document.getElementById('ab-mute-btn'),
-
-    reopenBoonBtn: document.getElementById('ab-reopen-boon-btn'),
-    reopenShopBtn: document.getElementById('ab-reopen-shop-btn'),
-    rerollGatesBtn: document.getElementById('ab-reroll-gates-btn'),
-    rerollGatesCount: document.getElementById('ab-reroll-gates-count'),
-    pauseOverlay: document.getElementById('ab-pause-overlay'),
-    resumeBtn: document.getElementById('ab-resume-btn'),
-    pauseWeaponBtn: document.getElementById('ab-pause-weapon-btn'),
-    pauseCodexBtn: document.getElementById('ab-pause-codex-btn'),
-
-    buildWeapon: document.getElementById('ab-build-weapon'),
-    buildDuos: document.getElementById('ab-build-duos'),
-    buildBoons: document.getElementById('ab-build-boons'),
-
-    boonDialog: document.getElementById('ab-boon-dialog'),
-    boonEyebrow: document.getElementById('ab-boon-eyebrow'),
-    boonTitle: document.getElementById('ab-boon-title'),
-    boonGrid: document.getElementById('ab-boon-grid'),
-    boonRerollBtn: document.getElementById('ab-boon-reroll-btn'),
-    boonRerollCount: document.getElementById('ab-boon-reroll-count'),
-    boonOpenCodexBtn: document.getElementById('ab-boon-open-codex-btn'),
-
-    weaponDialog: document.getElementById('ab-weapon-dialog'),
-    weaponGrid: document.getElementById('ab-weapon-grid'),
-    weaponRecords: document.getElementById('ab-weapon-records'),
-    startStandardBtn: document.getElementById('ab-start-standard-btn'),
-    startDailyBtn: document.getElementById('ab-start-daily-btn'),
-
-    shopDialog: document.getElementById('ab-shop-dialog'),
-    shopGold: document.getElementById('ab-shop-gold'),
-    shopHp: document.getElementById('ab-shop-hp'),
-    shopGrid: document.getElementById('ab-shop-grid'),
-
-    codexDialog: document.getElementById('ab-codex-dialog'),
-    tabDuos: document.getElementById('ab-tab-duos'),
-    tabBoons: document.getElementById('ab-tab-boons'),
-    tabGuide: document.getElementById('ab-tab-guide'),
-    panelDuos: document.getElementById('ab-panel-duos'),
-    panelBoons: document.getElementById('ab-panel-boons'),
-    panelGuide: document.getElementById('ab-panel-guide'),
-    duoCodexGrid: document.getElementById('ab-duo-codex-grid'),
-    patronCodexList: document.getElementById('ab-patron-codex-list'),
-    codexRecords: document.getElementById('ab-codex-records'),
-
-    summaryDialog: document.getElementById('ab-summary-dialog'),
-    summaryEyebrow: document.getElementById('ab-summary-eyebrow'),
-    summaryTitle: document.getElementById('ab-summary-title'),
-    summaryBadges: document.getElementById('ab-summary-badges'),
-    summaryNote: document.getElementById('ab-summary-note'),
-    summaryGrid: document.getElementById('ab-summary-grid'),
-    summaryBuild: document.getElementById('ab-summary-build'),
-    summaryRetryBtn: document.getElementById('ab-summary-retry-btn'),
-    summaryWeaponBtn: document.getElementById('ab-summary-weapon-btn'),
-    summaryDailyBtn: document.getElementById('ab-summary-daily-btn'),
-
-    joystickZone: document.getElementById('ab-joystick-zone'),
-    joystickKnob: document.getElementById('ab-joystick-knob'),
-    touchAttack: document.getElementById('ab-touch-attack'),
-    touchSpecial: document.getElementById('ab-touch-special'),
-    touchDash: document.getElementById('ab-touch-dash'),
-    touchCast: document.getElementById('ab-touch-cast'),
-  };
+  const dom = bindIds('ab-', `
+    dailyTag actLabel roomVal hpPill hpFill hpVal shieldVal dashPips castPips goldVal
+    rerollVal modeStandard modeDaily weaponBtn codexBtn pauseBtn muteBtn reopenBoonBtn
+    reopenShopBtn rerollGatesBtn rerollGatesCount pauseOverlay resumeBtn pauseWeaponBtn
+    pauseCodexBtn buildWeapon buildDuos buildBoons boonDialog boonEyebrow boonTitle boonGrid
+    boonRerollBtn boonRerollCount boonOpenCodexBtn weaponDialog weaponGrid weaponRecords
+    startStandardBtn startDailyBtn shopDialog shopGold shopHp shopGrid codexDialog tabDuos
+    tabBoons tabGuide panelDuos panelBoons panelGuide duoCodexGrid patronCodexList
+    codexRecords summaryDialog summaryEyebrow summaryTitle summaryBadges summaryNote
+    summaryGrid summaryBuild summaryRetryBtn summaryWeaponBtn summaryDailyBtn joystickZone
+    joystickKnob touchAttack touchSpecial touchDash touchCast
+  `, {
+    autoAimBtn: 'ab-autoaim-btn',
+  });
 
   const allDialogs = [
     dom.boonDialog,

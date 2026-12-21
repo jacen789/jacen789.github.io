@@ -4,6 +4,7 @@
  */
 
 :root {
+  color-scheme: dark;
   /* Physics spring (~350ms settle) and gentle overshoot bounce, with standard fallbacks */
   --fx-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --fx-spring: cubic-bezier(0.22, 1, 0.36, 1);
@@ -14,12 +15,14 @@
   /* Prevent root full-page crossfade from blocking interactive controls during View Transitions */
   view-transition-name: none;
 
-  /* Brand-consistent dark titanium baseline tokens for new works & shared controls */
+  /* Brand-consistent dark titanium baseline tokens for all works & shared controls */
   --fx-brand: #d9a74a;
   --fx-ice: #5cc8ff;
   --fx-focus-ring: color-mix(in oklab, var(--fx-ice) 75%, white);
   --fx-scroll-thumb: rgba(148, 163, 184, 0.36);
   --fx-scroll-track: rgba(8, 11, 19, 0.45);
+  --fx-font-sans: system-ui, -apple-system, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --fx-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
 }
 
 :where(html) {
@@ -29,6 +32,31 @@
 
 :where(*, *::before, *::after) {
   box-sizing: border-box;
+}
+
+:where(html, body) {
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+:where(button, input, select, textarea) {
+  font: inherit;
+}
+
+:where(kbd) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.35em;
+  padding: 1px 5px;
+  border-radius: 4px;
+  font-family: var(--fx-font-mono);
+  font-size: 0.72rem;
+  font-weight: 700;
+  background: rgba(11, 15, 23, 0.86);
+  border: 1px solid rgba(148, 163, 184, 0.34);
+  color: #cbd5e1;
 }
 
 @supports not (scrollbar-color: auto) {
@@ -130,12 +158,22 @@
   animation-timing-function: var(--fx-ease);
 }
 
-/* Prevent background page scroll chaining under modal <dialog> */
+/* Native <dialog> baseline reset & scroll containment (zero specificity via :where) */
+:where(dialog) {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+}
+
 :where(dialog:modal) {
+  margin: auto;
   overscroll-behavior: contain;
 }
 
 :where(dialog)::backdrop {
+  background: rgba(5, 8, 15, 0.76);
+  backdrop-filter: blur(5px);
   overflow: hidden;
   overscroll-behavior: contain;
 }

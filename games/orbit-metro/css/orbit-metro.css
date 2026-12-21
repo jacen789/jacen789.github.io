@@ -2,60 +2,43 @@
    《星轨地铁 · ORBIT METRO》Orbital Titanium 样式系统
    纯静态零构建 CSS3 · 深钛黑 + 黄铜金 + 冰蓝 + 翠玉 + 珊瑚红（零紫色系）
    ========================================================================== */
-
 :root {
-  color-scheme: dark;
-
   --bg-canvas: #0b0f17;
   --bg-panel: rgba(15, 22, 36, 0.88);
   --bg-panel-solid: #101827;
   --bg-card: rgba(20, 30, 48, 0.82);
   --bg-card-hover: rgba(28, 41, 66, 0.92);
-
   --border-subtle: rgba(148, 163, 184, 0.16);
   --border-strong: rgba(203, 213, 225, 0.28);
   --border-gold: rgba(226, 168, 75, 0.55);
   --border-ice: rgba(56, 189, 248, 0.52);
-
   --text-primary: #f1f5f9;
   --text-secondary: #94a3b8;
   --text-muted: #64748b;
-
   --accent-gold: #e2a84b;
   --accent-gold-bright: #f8d483;
   --accent-ice: #38bdf8;
   --accent-coral: #f43f5e;
-
   --shadow-panel: 0 12px 34px rgba(0, 0, 0, 0.45);
   --shadow-modal: 0 24px 64px rgba(0, 0, 0, 0.68);
   --radius-sm: 10px;
   --radius-md: 14px;
   --radius-lg: 20px;
-
   --target-size: 36px;
-  --font-sans: "Inter", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
-  --font-mono: "JetBrains Mono", "SFMono-Regular", ui-monospace, Menlo, monospace;
-
   scrollbar-color: rgba(148, 163, 184, 0.35) rgba(11, 15, 23, 0.6);
 }
 
 @media (pointer: coarse) {
-  :root {
-    --target-size: 44px;
-  }
+  :root { --target-size: 44px; }
 }
 
-html,
-body {
-  margin: 0;
-  padding: 0;
+html, body {
   min-block-size: 100%;
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   font-family: var(--font-sans);
   line-height: 1.45;
   overflow-wrap: break-word;
-  -webkit-font-smoothing: antialiased;
 }
 
 h1,
@@ -65,16 +48,7 @@ h3 {
   text-wrap: balance;
 }
 
-p,
-li {
-  text-wrap: pretty;
-}
-
-button,
-a {
-  font: inherit;
-  color: inherit;
-}
+p, li { text-wrap: pretty; }
 
 button {
   cursor: pointer;
@@ -91,7 +65,6 @@ button {
 /* ==========================================================================
    主应用框架：全视口零滚动工作台
    ========================================================================== */
-
 .om-shell {
   display: flex;
   flex-direction: column;
@@ -171,15 +144,11 @@ button {
   font-weight: 600;
   text-decoration: none;
   transition: background-color 140ms ease, border-color 140ms ease, transform 120ms ease;
-}
-
-.om-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: var(--border-strong);
-}
-
-.om-btn:active {
-  transform: scale(0.96);
+  &:hover {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: var(--border-strong);
+  }
+  &:active { transform: scale(0.96); }
 }
 
 .om-icon-btn {
@@ -197,11 +166,10 @@ button {
   border-color: rgba(226, 168, 75, 0.36);
   background: rgba(226, 168, 75, 0.1);
   color: var(--accent-gold-bright);
-}
-
-.om-hint-btn:hover {
-  background: rgba(226, 168, 75, 0.2);
-  border-color: var(--accent-gold);
+  &:hover {
+    background: rgba(226, 168, 75, 0.2);
+    border-color: var(--accent-gold);
+  }
 }
 
 .om-kbd {
@@ -253,9 +221,7 @@ button {
   color: var(--text-secondary);
 }
 
-.om-clock-svg {
-  flex-shrink: 0;
-}
+.om-clock-svg { flex-shrink: 0; }
 
 .om-day-label {
   font-size: 0.84rem;
@@ -285,22 +251,16 @@ button {
   font-weight: 700;
   color: var(--text-secondary);
   transition: background-color 140ms ease, color 140ms ease;
-}
-
-.om-seg-btn:hover {
-  color: var(--text-primary);
-}
-
-.om-seg-btn.is-active,
-.om-seg-btn[aria-pressed="true"] {
-  background: var(--accent-gold);
-  color: #0b0f17;
+  &:hover { color: var(--text-primary); }
+  &.is-active, &[aria-pressed="true"] {
+    background: var(--accent-gold);
+    color: #0b0f17;
+  }
 }
 
 /* ==========================================================================
    交互式地图画布区
    ========================================================================== */
-
 .om-stage-wrap {
   position: relative;
   flex: 1 1 auto;
@@ -390,13 +350,9 @@ button {
   z-index: 15;
 }
 
-.om-toast--danger {
-  border-color: rgba(244, 63, 94, 0.65);
-}
+.om-toast--danger { border-color: rgba(244, 63, 94, 0.65); }
 
-.om-toast--success {
-  border-color: rgba(45, 212, 191, 0.65);
-}
+.om-toast--success { border-color: rgba(45, 212, 191, 0.65); }
 
 .om-toast-text {
   flex: 1 1 180px;
@@ -414,10 +370,7 @@ button {
   font-size: 0.8rem;
   font-weight: 700;
   white-space: nowrap;
-}
-
-.om-toast-action:hover {
-  background: var(--accent-gold-bright);
+  &:hover { background: var(--accent-gold-bright); }
 }
 
 .om-toast-close {
@@ -429,17 +382,15 @@ button {
   border-radius: 50%;
   color: var(--text-secondary);
   font-size: 1.05rem;
-}
-
-.om-toast-close:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: var(--text-primary);
+  &:hover {
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text-primary);
+  }
 }
 
 /* ==========================================================================
    底部星轨线路控制栏与资产池
    ========================================================================== */
-
 .om-dock {
   display: flex;
   align-items: center;
@@ -472,17 +423,15 @@ button {
   background: rgba(255, 255, 255, 0.04);
   border: 1.5px solid var(--border-subtle);
   transition: border-color 140ms ease, background-color 140ms ease, transform 120ms ease;
-}
-
-.om-line-chip.is-selected {
-  background: rgba(255, 255, 255, 0.1);
-  border-color: var(--line-color, var(--accent-gold));
-  box-shadow: 0 0 0 1px var(--line-color, var(--accent-gold)), 0 4px 14px rgba(0, 0, 0, 0.35);
-}
-
-.om-line-chip.is-locked {
-  opacity: 0.44;
-  border-style: dashed;
+  &.is-selected {
+    background: rgba(255, 255, 255, 0.1);
+    border-color: var(--line-color, var(--accent-gold));
+    box-shadow: 0 0 0 1px var(--line-color, var(--accent-gold)), 0 4px 14px rgba(0, 0, 0, 0.35);
+  }
+  &.is-locked {
+    opacity: 0.44;
+    border-style: dashed;
+  }
 }
 
 .om-line-select-btn {
@@ -492,10 +441,7 @@ button {
   min-block-size: 28px;
   padding: 2px 2px;
   text-align: left;
-}
-
-.om-line-select-btn:disabled {
-  cursor: not-allowed;
+  &:disabled { cursor: not-allowed; }
 }
 
 .om-line-swatch {
@@ -551,11 +497,10 @@ button {
   color: var(--text-secondary);
   background: rgba(11, 15, 23, 0.55);
   border: 1px solid var(--border-subtle);
-}
-
-.om-line-mini-btn:hover {
-  color: var(--text-primary);
-  border-color: var(--border-strong);
+  &:hover {
+    color: var(--text-primary);
+    border-color: var(--border-strong);
+  }
 }
 
 .om-line-mini-btn--danger:hover {
@@ -591,9 +536,7 @@ button {
   color: #e0f2fe;
 }
 
-.om-res-chip--action:not(:disabled):hover {
-  background: rgba(56, 189, 248, 0.25);
-}
+.om-res-chip--action:not(:disabled):hover { background: rgba(56, 189, 248, 0.25); }
 
 .om-res-chip--action:disabled {
   opacity: 0.62;
@@ -611,14 +554,11 @@ button {
   font-size: 0.76rem;
 }
 
-.om-res-chip--action:not(:disabled) .om-res-label {
-  color: #bae6fd;
-}
+.om-res-chip--action:not(:disabled) .om-res-label { color: #bae6fd; }
 
 /* ==========================================================================
    全屏毛玻璃模态层（地图选择 & 每周三选一扩容）
    ========================================================================== */
-
 .om-overlay {
   position: fixed;
   inset: 0;
@@ -718,11 +658,10 @@ button {
   background: rgba(255, 255, 255, 0.045);
   border: 1px solid var(--border-subtle);
   color: var(--text-secondary);
-}
-
-.om-career-pill strong {
-  color: var(--text-primary);
-  font-family: var(--font-mono);
+  & strong {
+    color: var(--text-primary);
+    font-family: var(--font-mono);
+  }
 }
 
 /* 3-City Map Selector Cards */
@@ -742,18 +681,16 @@ button {
   border: 1.5px solid var(--border-subtle);
   text-align: left;
   transition: border-color 150ms ease, background-color 150ms ease, transform 140ms ease;
-}
-
-.om-map-card:hover {
-  background: var(--bg-card-hover);
-  border-color: var(--border-strong);
-  transform: translateY(-2px);
-}
-
-.om-map-card.is-selected {
-  border-color: var(--accent-gold);
-  background: rgba(226, 168, 75, 0.09);
-  box-shadow: 0 0 0 1px rgba(226, 168, 75, 0.35);
+  &:hover {
+    background: var(--bg-card-hover);
+    border-color: var(--border-strong);
+    transform: translateY(-2px);
+  }
+  &.is-selected {
+    border-color: var(--accent-gold);
+    background: rgba(226, 168, 75, 0.09);
+    box-shadow: 0 0 0 1px rgba(226, 168, 75, 0.35);
+  }
 }
 
 .om-map-preview {
@@ -770,10 +707,7 @@ button {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-}
-
-.om-map-head strong {
-  font-size: 0.96rem;
+  & strong { font-size: 0.96rem; }
 }
 
 .om-map-tag {
@@ -831,50 +765,41 @@ button {
   background: linear-gradient(135deg, #e2a84b, #f59e0b);
   color: #0b0f17;
   box-shadow: 0 8px 24px rgba(226, 168, 75, 0.28);
-}
-
-.om-primary-btn:hover {
-  background: linear-gradient(135deg, #f8d483, #f59e0b);
-  transform: translateY(-1px);
+  &:hover {
+    background: linear-gradient(135deg, #f8d483, #f59e0b);
+    transform: translateY(-1px);
+  }
 }
 
 .om-secondary-btn {
   background: rgba(56, 189, 248, 0.14);
   border: 1px solid rgba(56, 189, 248, 0.48);
   color: #e0f2fe;
-}
-
-.om-secondary-btn:hover {
-  background: rgba(56, 189, 248, 0.24);
-  transform: translateY(-1px);
+  &:hover {
+    background: rgba(56, 189, 248, 0.24);
+    transform: translateY(-1px);
+  }
 }
 
 .om-ghost-btn {
   background: rgba(255, 255, 255, 0.05);
   border: 1px solid var(--border-subtle);
   color: var(--text-primary);
-}
-
-.om-ghost-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
+  &:hover { background: rgba(255, 255, 255, 0.1); }
 }
 
 /* ==========================================================================
    每周里程碑三选一扩容卡片
    ========================================================================== */
-
-.om-draft-card {
-  padding: 22px;
-}
+.om-draft-card { padding: 22px; }
 
 .om-draft-header {
   text-align: center;
   margin-block-end: 18px;
-}
-
-.om-draft-header h2 {
-  font-size: clamp(1.2rem, 2.5vw, 1.55rem);
-  font-weight: 800;
+  & h2 {
+    font-size: clamp(1.2rem, 2.5vw, 1.55rem);
+    font-weight: 800;
+  }
 }
 
 .om-draft-sub {
@@ -901,12 +826,11 @@ button {
   border: 1.5px solid var(--border-subtle);
   text-align: left;
   transition: border-color 150ms ease, background-color 150ms ease, transform 150ms ease;
-}
-
-.om-upgrade-card:hover {
-  background: var(--bg-card-hover);
-  border-color: var(--card-accent, var(--accent-gold));
-  transform: translateY(-3px);
+  &:hover {
+    background: var(--bg-card-hover);
+    border-color: var(--card-accent, var(--accent-gold));
+    transform: translateY(-3px);
+  }
 }
 
 .om-upgrade-top {
@@ -962,10 +886,7 @@ button {
 /* ==========================================================================
    原生模态 <dialog closedby="any">（调度手册 & 运营结报）
    ========================================================================== */
-
 .om-dialog {
-  margin: auto;
-  padding: 0;
   inline-size: min(720px, calc(100% - 24px));
   max-block-size: calc(100dvh - 28px);
   border-radius: var(--radius-lg);
@@ -974,11 +895,6 @@ button {
   color: var(--text-primary);
   box-shadow: var(--shadow-modal);
   overflow: auto;
-}
-
-.om-dialog::backdrop {
-  background: rgba(4, 7, 13, 0.78);
-  backdrop-filter: blur(6px);
 }
 
 .om-dialog-inner {
@@ -993,11 +909,10 @@ button {
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-}
-
-.om-dialog-head h2 {
-  font-size: 1.28rem;
-  font-weight: 800;
+  & h2 {
+    font-size: 1.28rem;
+    font-weight: 800;
+  }
 }
 
 .om-rules-grid {
@@ -1012,9 +927,7 @@ button {
   margin-block-end: 8px;
 }
 
-.om-rule-subhead {
-  margin-block-start: 14px;
-}
+.om-rule-subhead { margin-block-start: 14px; }
 
 .om-rule-block ul {
   margin: 0;
@@ -1026,9 +939,7 @@ button {
   color: var(--text-secondary);
 }
 
-.om-rule-block li strong {
-  color: var(--text-primary);
-}
+.om-rule-block li strong { color: var(--text-primary); }
 
 .om-shape-legend {
   display: flex;
@@ -1053,18 +964,17 @@ button {
   gap: 6px;
   font-size: 0.82rem;
   color: var(--text-secondary);
-}
-
-.om-kbd-grid kbd {
-  display: inline-flex;
-  padding: 1px 6px;
-  margin-inline-end: 5px;
-  border-radius: 5px;
-  font-family: var(--font-mono);
-  font-size: 0.74rem;
-  color: var(--text-primary);
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid var(--border-subtle);
+  & kbd {
+    display: inline-flex;
+    padding: 1px 6px;
+    margin-inline-end: 5px;
+    border-radius: 5px;
+    font-family: var(--font-mono);
+    font-size: 0.74rem;
+    color: var(--text-primary);
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--border-subtle);
+  }
 }
 
 .om-dialog-foot {
@@ -1109,17 +1019,15 @@ button {
   display: flex;
   flex-direction: column;
   gap: 4px;
-}
-
-.om-summary-tile span {
-  font-size: 0.76rem;
-  color: var(--text-secondary);
-}
-
-.om-summary-tile strong {
-  font-family: var(--font-mono);
-  font-size: 1.25rem;
-  color: var(--text-primary);
+  & span {
+    font-size: 0.76rem;
+    color: var(--text-secondary);
+  }
+  & strong {
+    font-family: var(--font-mono);
+    font-size: 1.25rem;
+    color: var(--text-primary);
+  }
 }
 
 .om-summary-actions {
@@ -1132,105 +1040,73 @@ button {
 /* ==========================================================================
    响应式适配：平板与手机（390×844 零横向溢出）
    ========================================================================== */
-
 @media (max-width: 900px) {
   .om-topbar {
-    flex-wrap: wrap;
-    row-gap: 6px;
-    padding-inline: 10px;
-  }
-
+      flex-wrap: wrap;
+      row-gap: 6px;
+      padding-inline: 10px;
+    }
   .om-top-center {
-    order: 3;
-    inline-size: 100%;
-    justify-content: space-between;
-  }
-
-  .om-btn-text,
-  .om-kbd {
-    display: none;
-  }
-
+      order: 3;
+      inline-size: 100%;
+      justify-content: space-between;
+    }
+  .om-btn-text, .om-kbd { display: none; }
   .om-dock {
-    flex-direction: column;
-    align-items: stretch;
-    gap: 7px;
-    padding-inline: 10px;
-  }
-
+      flex-direction: column;
+      align-items: stretch;
+      gap: 7px;
+      padding-inline: 10px;
+    }
   .om-lines-dock {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-  }
-
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+    }
   .om-line-chip {
-    min-inline-size: 0;
-    flex-wrap: wrap;
-    justify-content: space-between;
-    align-items: center;
-    padding: 4px 6px;
-    gap: 3px 4px;
-    overflow: hidden;
-  }
-
+      min-inline-size: 0;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      padding: 4px 6px;
+      gap: 3px 4px;
+      overflow: hidden;
+    }
   .om-line-select-btn {
-    min-inline-size: 0;
-    flex: 1 1 auto;
-    gap: 5px;
-    overflow: hidden;
-  }
-
+      min-inline-size: 0;
+      flex: 1 1 auto;
+      gap: 5px;
+      overflow: hidden;
+    }
   .om-line-swatch {
-    inline-size: 11px;
-    block-size: 11px;
-  }
-
-  .om-line-meta {
-    min-inline-size: 0;
-  }
-
-  .om-line-name {
-    font-size: 0.76rem;
-  }
-
-  .om-line-stat {
-    font-size: 0.66rem;
-  }
-
+      inline-size: 11px;
+      block-size: 11px;
+    }
+  .om-line-meta { min-inline-size: 0; }
+  .om-line-name { font-size: 0.76rem; }
+  .om-line-stat { font-size: 0.66rem; }
   .om-line-mini-actions {
-    margin-inline-start: 0;
-    gap: 3px;
-    flex-shrink: 0;
-  }
-
+      margin-inline-start: 0;
+      gap: 3px;
+      flex-shrink: 0;
+    }
   .om-line-mini-btn {
-    min-inline-size: 22px;
-    min-block-size: 22px;
-    font-size: 0.72rem;
-  }
-
+      min-inline-size: 22px;
+      min-block-size: 22px;
+      font-size: 0.72rem;
+    }
   .om-resources {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
-  }
-
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 6px;
+    }
   .om-res-chip {
-    min-inline-size: 0;
-    justify-content: center;
-    padding: 4px 6px;
-  }
-
-  .om-map-grid,
-  .om-draft-grid,
-  .om-rules-grid {
-    grid-template-columns: 1fr;
-  }
-
-  .om-summary-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+      min-inline-size: 0;
+      justify-content: center;
+      padding: 4px 6px;
+    }
+  .om-map-grid, .om-draft-grid, .om-rules-grid { grid-template-columns: 1fr; }
+  .om-summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 
 @media (max-width: 640px) {
@@ -1247,54 +1123,32 @@ button {
 }
 
 @media (max-width: 480px) {
-  .om-city-name {
-    font-size: 0.84rem;
-  }
-
+  .om-city-name { font-size: 0.84rem; }
   .om-stat-pill,
-  .om-clock-pill {
-    padding: 3px 8px;
-    gap: 4px;
-  }
-
-  .om-day-label {
-    font-size: 0.76rem;
-  }
-
-  .om-stat-unit {
-    display: none;
-  }
-
-  .om-hero-copy {
-    padding: 14px 14px 12px;
-  }
-
-  .om-menu-body,
-  .om-draft-card,
-  .om-dialog-inner {
-    padding: 14px;
-  }
-
+    .om-clock-pill {
+      padding: 3px 8px;
+      gap: 4px;
+    }
+  .om-day-label { font-size: 0.76rem; }
+  .om-stat-unit { display: none; }
+  .om-hero-copy { padding: 14px 14px 12px; }
+  .om-menu-body, .om-draft-card, .om-dialog-inner { padding: 14px; }
   .om-menu-actions {
     gap: 8px;
+    & .om-primary-btn, & .om-secondary-btn {
+      flex: 1 1 0;
+      min-inline-size: 0;
+      padding: 0 10px;
+      font-size: 0.84rem;
+    }
   }
-
-  .om-menu-actions .om-primary-btn,
-  .om-menu-actions .om-secondary-btn {
-    flex: 1 1 0;
-    min-inline-size: 0;
-    padding: 0 10px;
-    font-size: 0.84rem;
-  }
-
   .om-floating-pill {
-    font-size: 0.76rem;
-    padding: 6px 11px;
-  }
+      font-size: 0.76rem;
+      padding: 6px 11px;
+    }
 }
 
-#om-start-btn,
-#om-resume-btn { grid-column: 1 / -1; }
+#om-start-btn, #om-resume-btn { grid-column: 1 / -1; }
 
 @media (orientation: landscape) and (max-height: 540px) {
   .om-shell { display: grid; grid-template: auto minmax(0,1fr) / minmax(0,1fr) clamp(184px,32vw,240px); }
@@ -1332,12 +1186,15 @@ button {
   background:radial-gradient(ellipse,#163457,#081523);
   border-color:#315173;
 }
+
 #om-map-grid .om-map-card.is-selected {
   background:linear-gradient(115deg,#103753,#132235);
   border-color:#73dbff;
   box-shadow:inset 3px 0 #72daff;
 }
+
 .om-map-card.is-selected strong::before {content:"✓ ";color:#75dcff}
+
 @media (max-width:640px), (orientation:landscape) and (max-height:540px) {
   #om-map-grid {grid-template-columns:1fr;gap:4px}
   #om-map-grid .om-map-card {
@@ -1354,6 +1211,7 @@ button {
   #om-career-strip {gap:4px}
   #om-career-strip .om-career-pill {padding:3px 5px;font-size:11px}
 }
+
 @media (orientation:landscape) and (max-height:540px) {
   .om-topbar { --target-size: 36px; padding-block: 3px; }
   .om-lines-dock { align-items: stretch; }
@@ -1372,14 +1230,14 @@ button {
 }
 
 .om-lines-dock { align-items: stretch; }
+
 .om-line-mini-actions { gap: 5px; }
+
 .om-line-mini-btn { min-inline-size: 28px; min-block-size: 28px; font-size: 0.8rem; }
+
 .om-toast { padding: 6px 10px 6px 14px; }
 
 @media (pointer: coarse) {
   .om-line-mini-btn { min-inline-size: 30px; min-block-size: 30px; }
-  .om-kbd,
-  .om-kbd-grid {
-    display: none;
-  }
+  .om-kbd, .om-kbd-grid { display: none; }
 }

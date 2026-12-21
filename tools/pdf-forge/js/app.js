@@ -511,129 +511,90 @@ function initPdfForgeApp() {
     const activeSheet = sheets[state.activeSheetIndex] || null;
     const activeIds = new Set(activeSheet ? activeSheet.items.map((p) => p.id) : []);
 
-    const fragment = document.createDocumentFragment();
+    const mkBtn = (label, ariaLabel, disabled, onClick, extraClass = '') =>
+      el('button', {
+        type: 'button',
+        className: `mini-icon-btn${extraClass ? ` ${extraClass}` : ''}`,
+        'aria-label': ariaLabel,
+        title: ariaLabel,
+        disabled,
+        onClick: (e) => { e.stopPropagation(); onClick(); },
+      }, label);
 
-    state.pages.forEach((page, idx) => {
-      const li = document.createElement('li');
-      li.className = 'page-item';
-      li.dataset.pageId = String(page.id);
-      li.dataset.activeSheet = String(activeIds.has(page.id));
-      li.draggable = true;
-
-      // Top row: thumbnail + info
-      const top = document.createElement('div');
-      top.className = 'page-item-top';
-
-      const thumbWrap = document.createElement('div');
-      thumbWrap.className = 'page-thumb-wrap';
-      const thumbImg = document.createElement('img');
-      thumbImg.className = 'page-thumb-img';
-      thumbImg.alt = `${page.name} 缩略图`;
-      thumbImg.src = page.thumbUrl;
-      const idxTag = document.createElement('span');
-      idxTag.className = 'page-idx-tag';
-      idxTag.textContent = `#${idx + 1}`;
-      thumbWrap.append(thumbImg, idxTag);
-
-      const info = document.createElement('div');
-      info.className = 'page-info';
-
-      const nameEl = document.createElement('span');
-      nameEl.className = 'page-name';
-      nameEl.title = page.name;
-      nameEl.textContent = page.name;
-
-      const rotDims = getRotatedDimensions(page.width, page.height, page.rotation);
-      const metaEl = document.createElement('span');
-      metaEl.className = 'page-meta mono-val';
-      metaEl.textContent = `${rotDims.width}×${rotDims.height}${page.rotation ? ` · ${page.rotation}°` : ''}`;
-
-      const filterBtn = document.createElement('button');
-      filterBtn.type = 'button';
-      filterBtn.className = 'page-filter-btn';
-      filterBtn.dataset.override = String(page.filter !== 'inherit');
-      filterBtn.textContent = FILTER_SHORT_LABELS[page.filter] || FILTER_SHORT_LABELS.inherit;
-      filterBtn.title = '点击切换此页独立扫描滤镜';
-      filterBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        cyclePageFilter(page.id);
-      });
-
-      info.append(nameEl, metaEl, filterBtn);
-      top.append(thumbWrap, info);
-
-      // Action bar: up, down, rotate, duplicate, delete
-      const actions = document.createElement('div');
-      actions.className = 'page-actions';
-
-      const mkBtn = (label, ariaLabel, disabled, onClick, extraClass = '') => {
-        const b = document.createElement('button');
-        b.type = 'button';
-        b.className = `mini-icon-btn${extraClass ? ` ${extraClass}` : ''}`;
-        b.textContent = label;
-        b.setAttribute('aria-label', ariaLabel);
-        b.title = ariaLabel;
-        b.disabled = disabled;
-        b.addEventListener('click', (e) => {
-          e.stopPropagation();
-          onClick();
-        });
-        return b;
-      };
-
-      actions.append(
-        mkBtn('↑', `上移第 ${idx + 1} 张`, idx === 0, () => movePage(idx, idx - 1)),
-        mkBtn('↓', `下移第 ${idx + 1} 张`, idx === state.pages.length - 1, () => movePage(idx, idx + 1)),
-        mkBtn('↻', `顺时针旋转第 ${idx + 1} 张 90°`, false, () => rotatePage(page.id)),
-        mkBtn('⧉', `复制第 ${idx + 1} 张`, false, () => duplicatePage(page.id)),
-        mkBtn('✕', `删除第 ${idx + 1} 张`, false, () => removePage(page.id), 'mini-icon-btn--danger'),
-      );
-
-      li.append(top, actions);
-
-      // Click card to jump preview to the sheet containing this page
-      li.addEventListener('click', () => {
-        const mode = LAYOUT_MAP[state.layoutId] || LAYOUT_MAP['single-a4'];
-        const targetSheet = Math.floor(idx / mode.itemsPerSheet);
-        if (targetSheet !== state.activeSheetIndex) {
-          state.activeSheetIndex = targetSheet;
-          updateAllViews();
-        }
-      });
-
-      // HTML5 drag-and-drop reorder
-      li.addEventListener('dragstart', (e) => {
-        draggingPageId = page.id;
-        li.dataset.dragging = 'true';
-        if (e.dataTransfer) {
-          e.dataTransfer.effectAllowed = 'move';
-          e.dataTransfer.setData('text/plain', String(page.id));
-        }
-      });
-      li.addEventListener('dragend', () => {
-        draggingPageId = null;
-        li.dataset.dragging = 'false';
-      });
-      li.addEventListener('dragover', (e) => {
-        if (draggingPageId === null) return;
-        e.preventDefault();
-        if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
-      });
-      li.addEventListener('drop', (e) => {
-        if (draggingPageId === null) return;
-        e.preventDefault();
-        e.stopPropagation();
-        const fromIdx = state.pages.findIndex((p) => p.id === draggingPageId);
-        const toIdx = state.pages.findIndex((p) => p.id === page.id);
-        if (fromIdx !== -1 && toIdx !== -1 && fromIdx !== toIdx) {
-          movePage(fromIdx, toIdx);
-        }
-      });
-
-      fragment.appendChild(li);
-    });
-
-    pageListEl.replaceChildren(fragment);
+    pageListEl.replaceChildren(
+      ...state.pages.map((page, idx) => {
+        const rotDims = getRotatedDimensions(page.width, page.height, page.rotation);
+        const li = el(
+          'li',
+          {
+            className: 'page-item',
+            dataset: { pageId: String(page.id), activeSheet: String(activeIds.has(page.id)) },
+            draggable: 'true',
+            onClick: () => {
+              const mode = LAYOUT_MAP[state.layoutId] || LAYOUT_MAP['single-a4'];
+              const targetSheet = Math.floor(idx / mode.itemsPerSheet);
+              if (targetSheet !== state.activeSheetIndex) {
+                state.activeSheetIndex = targetSheet;
+                updateAllViews();
+              }
+            },
+            onDragstart: (e) => {
+              draggingPageId = page.id;
+              li.dataset.dragging = 'true';
+              if (e.dataTransfer) {
+                e.dataTransfer.effectAllowed = 'move';
+                e.dataTransfer.setData('text/plain', String(page.id));
+              }
+            },
+            onDragend: () => {
+              draggingPageId = null;
+              li.dataset.dragging = 'false';
+            },
+            onDragover: (e) => {
+              if (draggingPageId === null) return;
+              e.preventDefault();
+              if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+            },
+            onDrop: (e) => {
+              if (draggingPageId === null) return;
+              e.preventDefault();
+              e.stopPropagation();
+              const fromIdx = state.pages.findIndex((p) => p.id === draggingPageId);
+              const toIdx = state.pages.findIndex((p) => p.id === page.id);
+              if (fromIdx !== -1 && toIdx !== -1 && fromIdx !== toIdx) movePage(fromIdx, toIdx);
+            },
+          },
+          el(
+            'div',
+            'page-item-top',
+            el('div', 'page-thumb-wrap', el('img', { className: 'page-thumb-img', alt: `${page.name} 缩略图`, src: page.thumbUrl }), el('span', 'page-idx-tag', `#${idx + 1}`)),
+            el(
+              'div',
+              'page-info',
+              el('span', { className: 'page-name', title: page.name }, page.name),
+              el('span', 'page-meta mono-val', `${rotDims.width}×${rotDims.height}${page.rotation ? ` · ${page.rotation}°` : ''}`),
+              el('button', {
+                type: 'button',
+                className: 'page-filter-btn',
+                dataset: { override: String(page.filter !== 'inherit') },
+                title: '点击切换此页独立扫描滤镜',
+                onClick: (e) => { e.stopPropagation(); cyclePageFilter(page.id); },
+              }, FILTER_SHORT_LABELS[page.filter] || FILTER_SHORT_LABELS.inherit),
+            ),
+          ),
+          el(
+            'div',
+            'page-actions',
+            mkBtn('↑', `上移第 ${idx + 1} 张`, idx === 0, () => movePage(idx, idx - 1)),
+            mkBtn('↓', `下移第 ${idx + 1} 张`, idx === state.pages.length - 1, () => movePage(idx, idx + 1)),
+            mkBtn('↻', `顺时针旋转第 ${idx + 1} 张 90°`, false, () => rotatePage(page.id)),
+            mkBtn('⧉', `复制第 ${idx + 1} 张`, false, () => duplicatePage(page.id)),
+            mkBtn('✕', `删除第 ${idx + 1} 张`, false, () => removePage(page.id), 'mini-icon-btn--danger'),
+          ),
+        );
+        return li;
+      }),
+    );
   }
 
   function renderSheetStrip(sheets) {
@@ -643,21 +604,20 @@ function initPdfForgeApp() {
       return;
     }
     sheetStrip.hidden = false;
-    const frag = document.createDocumentFragment();
-    sheets.forEach((_, idx) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'sheet-pill';
-      btn.role = 'tab';
-      btn.setAttribute('aria-selected', String(idx === state.activeSheetIndex));
-      btn.textContent = String(idx + 1);
-      btn.addEventListener('click', () => {
-        state.activeSheetIndex = idx;
-        updateAllViews();
-      });
-      frag.appendChild(btn);
-    });
-    sheetStrip.replaceChildren(frag);
+    sheetStrip.replaceChildren(
+      ...sheets.map((_, idx) =>
+        el('button', {
+          type: 'button',
+          className: 'sheet-pill',
+          role: 'tab',
+          'aria-selected': String(idx === state.activeSheetIndex),
+          onClick: () => {
+            state.activeSheetIndex = idx;
+            updateAllViews();
+          },
+        }, String(idx + 1)),
+      ),
+    );
   }
 
   function schedulePreviewRender() {

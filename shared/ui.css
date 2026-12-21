@@ -4,18 +4,53 @@
  */
 
 :root {
-  color-scheme: dark;
   --ui-bg: #080b13;
+  --ui-bg-deep: #060910;
   --ui-surface: #0f1625;
+  --ui-surface-2: #182334;
+  --ui-surface-elev: #1d2b40;
   --ui-surface-glass: rgba(13, 19, 32, 0.9);
   --ui-border: rgba(148, 163, 184, 0.22);
+  --ui-border-brass: rgba(226, 168, 75, 0.48);
+  --ui-border-ice: rgba(56, 189, 248, 0.48);
   --ui-text: #f1f5f9;
   --ui-muted: #94a3b8;
   --ui-accent: #d9a74a;
+  --ui-brass: #e2a84b;
+  --ui-brass-hi: #f6c76b;
   --ui-ice: #5cc8ff;
+  --ui-cyan: #38bdf8;
+  --ui-teal: #2dd4bf;
+  --ui-crimson: #f43f5e;
+  --ui-radius: 12px;
+  --ui-radius-sm: 8px;
+
+  /* Canonical Orbital Titanium semantic aliases shared by tools & legacy games */
+  --bg: #0b0f17;
+  --surface: #141923;
+  --line: rgba(255, 255, 255, 0.09);
+  --line-strong: rgba(255, 255, 255, 0.2);
+  --text: #f3f1eb;
+  --text-2: #cfd6e2;
+  --muted: #94a3b8;
+  --brass: #e2a84b;
+  --brass-bright: #f2be6b;
+  --brass-soft: rgba(226, 168, 75, 0.16);
+  --brass-ink: #161108;
+  --ice: #38bdf8;
+  --ice-soft: rgba(56, 189, 248, 0.15);
+  --teal: #2dd4bf;
+  --teal-soft: rgba(45, 212, 191, 0.14);
+  --rose: #f43f5e;
+  --rose-soft: rgba(244, 63, 94, 0.16);
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 18px;
+  --font-sans: var(--fx-font-sans);
+  --font-mono: var(--fx-font-mono);
 }
 
-:where(html, body, h1, h2, h3, p, ul, ol) {
+:where(.ui-stage, .ui-panel, .ui-card, .ui-topbar, .ui-hud, .app-shell, .sound-shell) :where(h1, h2, h3, p, ul, ol) {
   margin: 0;
   padding: 0;
 }
@@ -23,11 +58,12 @@
 :where(html, body) {
   background: var(--ui-bg);
   color: var(--ui-text);
-  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  font-family: var(--fx-font-sans);
+  -webkit-font-smoothing: antialiased;
 }
 
-:where(button, input, select, textarea) {
-  font: inherit;
+:where(button, a) {
+  color: inherit;
 }
 
 /* Full-bleed Canvas game stage */
@@ -369,3 +405,200 @@
     gap: 8px;
   }
 }
+
+/* =========================================================
+   Orbital Titanium Game Shell, Bar, Button & Dialog Chrome
+   (zero specificity via :where so per-work tweaks override cleanly)
+   ========================================================= */
+:where(.ui-mono) {
+  font-family: var(--fx-font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:where(.ui-shell) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  max-width: 1380px;
+  margin: 0 auto;
+  padding: 8px 12px 10px;
+  gap: 8px;
+}
+
+:where(.ui-bar) {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 7px 11px;
+  background: linear-gradient(180deg, rgba(24, 35, 52, 0.94), rgba(14, 21, 34, 0.94));
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.36);
+}
+
+:where(.ui-bar-brand) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+}
+
+:where(.ui-title-lockup) {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+:where(.ui-title) {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 800;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+:where(.ui-title-en) {
+  font-size: 0.7rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: var(--ui-brass);
+  margin-left: 4px;
+}
+
+:where(.ui-daily-tag) {
+  font-size: 0.7rem;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(226, 168, 75, 0.16);
+  border: 1px solid var(--ui-border-brass);
+  color: var(--ui-brass-hi);
+  white-space: nowrap;
+}
+
+:where(.ui-hud-strip) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+:where(.ui-stat-pill) {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: rgba(11, 15, 23, 0.76);
+  border: 1px solid var(--ui-border);
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+:where(.ui-pill-label) {
+  color: var(--ui-muted);
+  font-size: 0.74rem;
+}
+
+:where(.ui-pill-val) {
+  color: var(--ui-text);
+  font-weight: 800;
+}
+
+:where(.ui-bar-actions) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+:where(.ui-btn) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: var(--ui-radius-sm);
+  border: 1px solid var(--ui-border);
+  background: rgba(20, 30, 46, 0.88);
+  color: var(--ui-text);
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+
+  &:hover:not(:disabled) {
+    background: var(--ui-surface-elev);
+    border-color: var(--ui-border-brass);
+  }
+
+  &:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+  }
+}
+
+:where(.ui-icon-btn) {
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  font-size: 0.96rem;
+}
+
+:where(.ui-dialog) {
+  color: var(--ui-text);
+  max-width: min(780px, calc(100vw - 20px));
+  width: 100%;
+  max-height: calc(100dvh - 24px);
+  overflow: visible;
+}
+
+:where(.ui-dialog-card) {
+  background: linear-gradient(180deg, #162133, #0f1624);
+  border: 1px solid var(--ui-border-brass);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 22px 60px rgba(0, 0, 0, 0.65);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 28px);
+}
+
+:where(.ui-dialog-hero) {
+  position: relative;
+  height: 158px;
+  overflow: hidden;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+:where(.ui-dialog-cover) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+:where(.ui-dialog-scrim) {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(180deg, rgba(7, 10, 16, 0.25), rgba(11, 15, 23, 0.94));
+}
+
+:where(.ui-dialog-head) {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--ui-border);
+}
+
+:where(.ui-dialog-hero) :where(.ui-dialog-head) {
+  position: absolute;
+  inset: auto 0 0 0;
+  border-bottom: 0;
+}
+

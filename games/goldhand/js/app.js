@@ -7,7 +7,7 @@ import { celebrate } from '../../../shared/celebrate.js';
 import { JuiceBox } from '../../../shared/juice.js';
 import { HAND_MAP, HAND_TYPES, SUIT_META, getHandStats, rankLabel } from './hands.js';
 import { ENHANCEMENTS, MAX_JOKERS, STARTER_DECKS, computeBlindTarget, getFurnaceMultiplier } from './jokers.js';
-import { registerServiceWorker, prefersReducedMotion, resizeCanvasDpr } from '../../../shared/app-kit.js';
+import { el, registerServiceWorker, prefersReducedMotion, resizeCanvasDpr, bindIds } from '../../../shared/app-kit.js';
 import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
 
 export const GOLDHAND_STORAGE_KEY = 'goldhand_records_v1';
@@ -90,71 +90,49 @@ function createCelebrationFx(canvas, reduceMotion) {
 }
 
 function buildCardElement(card, { selected = false, scoring = false, onClick = null, disabled = false } = {}) {
-  const btn = document.createElement('button');
-  btn.type = 'button';
-  btn.className = 'gh-card';
-  btn.dataset.cardId = String(card.id);
-  btn.disabled = disabled;
-
+  const clickProp = onClick ? () => onClick(card.id) : null;
   if (card.faceDown) {
-    btn.classList.add('is-facedown');
-    if (selected) btn.classList.add('is-selected');
-    const q = document.createElement('span');
-    q.className = 'gh-card-center';
-    q.textContent = '✦';
-    btn.append(q);
-    btn.setAttribute('aria-label', '暗置手牌');
-    if (onClick) btn.addEventListener('click', () => onClick(card.id));
-    return btn;
+    return el(
+      'button',
+      {
+        type: 'button',
+        className: `gh-card is-facedown${selected ? ' is-selected' : ''}`,
+        dataset: { cardId: String(card.id) },
+        disabled,
+        'aria-label': '暗置手牌',
+        onClick: clickProp,
+      },
+      el('span', 'gh-card-center', '✦'),
+    );
   }
 
   const suit = SUIT_META[card.suit];
-  btn.dataset.suit = card.suit;
-  if (card.enhance) btn.dataset.enhance = card.enhance;
-  if (selected) btn.classList.add('is-selected');
-  if (scoring) btn.classList.add('is-scoring');
-
-  const corner = document.createElement('div');
-  corner.className = 'gh-card-corner';
-  const rEl = document.createElement('span');
-  rEl.className = 'gh-card-rank';
-  rEl.textContent = rankLabel(card.rank);
-  const sEl = document.createElement('span');
-  sEl.className = 'gh-card-suit-sm';
-  sEl.textContent = suit.symbol;
-  corner.append(rEl, sEl);
-
-  const center = document.createElement('div');
-  center.className = 'gh-card-center';
-  center.textContent = suit.symbol;
-
-  const foot = document.createElement('div');
-  foot.className = 'gh-card-foot';
-  if (card.enhance && ENHANCEMENTS[card.enhance]) {
-    const tag = document.createElement('span');
-    tag.className = 'gh-card-enh-tag';
-    tag.textContent = ENHANCEMENTS[card.enhance].name;
-    foot.append(tag);
-  }
-  if (card.seal) {
-    const dot = document.createElement('span');
-    dot.className = 'gh-card-seal-dot';
-    dot.title = '红印：计分重触发两次';
-    foot.append(dot);
-  }
-
-  btn.setAttribute('aria-label', `${suit.name}${rankLabel(card.rank)}${card.enhance ? ' ' + ENHANCEMENTS[card.enhance].name : ''}${card.seal ? ' 红印' : ''}`);
-  btn.setAttribute('aria-pressed', String(selected));
-  btn.append(corner, center, foot);
-  if (onClick) btn.addEventListener('click', () => onClick(card.id));
-  return btn;
+  const enh = card.enhance ? ENHANCEMENTS[card.enhance] : null;
+  return el(
+    'button',
+    {
+      type: 'button',
+      className: ['gh-card', selected && 'is-selected', scoring && 'is-scoring'].filter(Boolean).join(' '),
+      dataset: { cardId: String(card.id), suit: card.suit, enhance: card.enhance || null },
+      disabled,
+      'aria-label': `${suit.name}${rankLabel(card.rank)}${enh ? ' ' + enh.name : ''}${card.seal ? ' 红印' : ''}`,
+      'aria-pressed': String(selected),
+      onClick: clickProp,
+    },
+    el('div', 'gh-card-corner', el('span', 'gh-card-rank', rankLabel(card.rank)), el('span', 'gh-card-suit-sm', suit.symbol)),
+    el('div', 'gh-card-center', suit.symbol),
+    el(
+      'div',
+      'gh-card-foot',
+      enh ? el('span', 'gh-card-enh-tag', enh.name) : null,
+      card.seal ? el('span', { className: 'gh-card-seal-dot', title: '红印：计分重触发两次' }) : null,
+    ),
+  );
 }
 
 function attachPopTag(targetEl, text, variant = '') {
   if (!targetEl) return;
-  const tag = document.createElement('span');
-  tag.className = `gh-pop-tag${variant ? ' ' + variant : ''}`;
-  tag.textContent = text;
+  const tag = el('span', `gh-pop-tag${variant ? ' ' + variant : ''}`, text);
   targetEl.append(tag);
   setTimeout(() => tag.remove(), 580);
 }
@@ -173,91 +151,20 @@ export function bootGoldhand() {
   let inspectedJokerUid = null;
   let animating = false;
 
-  const els = {
-    ante: document.getElementById('gh-ante'),
-    blind: document.getElementById('gh-blind'),
-    bossPill: document.getElementById('gh-boss-pill'),
-    jokerTray: document.getElementById('gh-joker-tray'),
-    inspector: document.getElementById('gh-joker-inspector'),
-    jiName: document.getElementById('gh-ji-name'),
-    jiDesc: document.getElementById('gh-ji-desc'),
-    jiLeft: document.getElementById('gh-ji-left'),
-    jiRight: document.getElementById('gh-ji-right'),
-    jiSell: document.getElementById('gh-ji-sell'),
-    jiClose: document.getElementById('gh-ji-close'),
-    guideBtn: document.getElementById('gh-guide-btn'),
-    muteBtn: document.getElementById('gh-mute-btn'),
-    restartBtn: document.getElementById('gh-restart-btn'),
-    target: document.getElementById('gh-target'),
-    progressFill: document.getElementById('gh-progress-fill'),
-    roundScore: document.getElementById('gh-round-score'),
-    formula: document.getElementById('gh-formula'),
-    handName: document.getElementById('gh-hand-name'),
-    handLv: document.getElementById('gh-hand-lv'),
-    eqChips: document.getElementById('gh-eq-chips'),
-    eqMult: document.getElementById('gh-eq-mult'),
-    handsLeft: document.getElementById('gh-hands-left'),
-    discardsLeft: document.getElementById('gh-discards-left'),
-    gold: document.getElementById('gh-gold'),
-    deckLeft: document.getElementById('gh-deck-left'),
-    stageHint: document.getElementById('gh-stage-hint'),
-    playedRow: document.getElementById('gh-played-row'),
-    totalBurst: document.getElementById('gh-total-burst'),
-    handRow: document.getElementById('gh-hand-row'),
-    previewPill: document.getElementById('gh-preview-pill'),
-    pvPlaceholder: document.getElementById('gh-pv-placeholder'),
-    pvCalc: document.getElementById('gh-pv-calc'),
-    pvHand: document.getElementById('gh-pv-hand'),
-    pvChips: document.getElementById('gh-pv-chips'),
-    pvMult: document.getElementById('gh-pv-mult'),
-    pvTotal: document.getElementById('gh-pv-total'),
-    pvClear: document.getElementById('gh-pv-clear'),
-    sortRank: document.getElementById('gh-sort-rank'),
-    sortSuit: document.getElementById('gh-sort-suit'),
-    hintBtn: document.getElementById('gh-hint-btn'),
-    playBtn: document.getElementById('gh-play-btn'),
-    discardBtn: document.getElementById('gh-discard-btn'),
-    titleOverlay: document.getElementById('gh-title'),
-    deckBar: document.getElementById('gh-deck-bar'),
-    deckDesc: document.getElementById('gh-deck-desc'),
-    startBtn: document.getElementById('gh-start-btn'),
-    dailyBtn: document.getElementById('gh-daily-btn'),
-    titleRecord: document.getElementById('gh-title-record'),
-    victoryOverlay: document.getElementById('gh-victory'),
-    vicEyebrow: document.getElementById('gh-vic-eyebrow'),
-    vicTitle: document.getElementById('gh-vic-title'),
-    rewardList: document.getElementById('gh-reward-list'),
-    toShopBtn: document.getElementById('gh-to-shop-btn'),
-    vicRestartBtn: document.getElementById('gh-vic-restart-btn'),
-    shopOverlay: document.getElementById('gh-shop'),
-    shopNextInfo: document.getElementById('gh-shop-next-info'),
-    shopSlots: document.getElementById('gh-shop-slots'),
-    shopGold: document.getElementById('gh-shop-gold'),
-    shopShelves: document.getElementById('gh-shop-shelves'),
-    shopJokers: document.getElementById('gh-shop-jokers'),
-    shopScrolls: document.getElementById('gh-shop-scrolls'),
-    shopGlyphs: document.getElementById('gh-shop-glyphs'),
-    glyphPicker: document.getElementById('gh-glyph-picker'),
-    gpTitle: document.getElementById('gh-gp-title'),
-    gpSub: document.getElementById('gh-gp-sub'),
-    gpCards: document.getElementById('gh-gp-cards'),
-    gpConfirm: document.getElementById('gh-gp-confirm'),
-    gpCancel: document.getElementById('gh-gp-cancel'),
-    rerollBtn: document.getElementById('gh-reroll-btn'),
-    freeRerollBadge: document.getElementById('gh-free-reroll-badge'),
-    nextBlindBtn: document.getElementById('gh-next-blind-btn'),
-    overOverlay: document.getElementById('gh-over'),
-    overLabel: document.getElementById('gh-over-label'),
-    overBestHand: document.getElementById('gh-over-best-hand'),
-    overNew: document.getElementById('gh-over-new'),
-    overAnte: document.getElementById('gh-over-ante'),
-    overTotal: document.getElementById('gh-over-total'),
-    overFav: document.getElementById('gh-over-fav'),
-    overRetry: document.getElementById('gh-over-retry'),
-    overTitleBtn: document.getElementById('gh-over-title-btn'),
-    guideDialog: document.getElementById('gh-guide-dialog'),
-    guideList: document.getElementById('gh-guide-list'),
-  };
+  const els = bindIds('gh-', `
+    ante blind bossPill jokerTray jiName jiDesc jiLeft jiRight jiSell jiClose guideBtn
+    muteBtn restartBtn target progressFill roundScore formula handName handLv eqChips eqMult
+    handsLeft discardsLeft gold deckLeft stageHint playedRow totalBurst handRow previewPill
+    pvPlaceholder pvCalc pvHand pvChips pvMult pvTotal pvClear sortRank sortSuit hintBtn
+    playBtn discardBtn deckBar deckDesc startBtn dailyBtn titleRecord vicEyebrow vicTitle
+    rewardList toShopBtn vicRestartBtn shopNextInfo shopSlots shopGold shopShelves
+    shopJokers shopScrolls shopGlyphs glyphPicker gpTitle gpSub gpCards gpConfirm gpCancel
+    rerollBtn freeRerollBadge nextBlindBtn overLabel overBestHand overNew overAnte overTotal
+    overFav overRetry overTitleBtn guideDialog guideList
+  `, {
+    inspector: 'gh-joker-inspector', titleOverlay: 'gh-title', victoryOverlay: 'gh-victory',
+    shopOverlay: 'gh-shop', overOverlay: 'gh-over',
+  });
 
   try {
     if (gameStorage()?.getItem('goldhand_muted') === 'true') {
@@ -290,20 +197,20 @@ export function bootGoldhand() {
   };
 
   const renderDeckPicker = () => {
-    const btns = STARTER_DECKS.map((d) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = `gh-deck-pill${d.id === selectedDeckId ? ' is-selected' : ''}`;
-      b.setAttribute('role', 'radio');
-      b.setAttribute('aria-checked', String(d.id === selectedDeckId));
-      b.textContent = d.name;
-      b.addEventListener('click', () => {
-        selectedDeckId = d.id;
-        renderDeckPicker();
-      });
-      return b;
-    });
-    els.deckBar.replaceChildren(...btns);
+    els.deckBar.replaceChildren(
+      ...STARTER_DECKS.map((d) =>
+        el('button', {
+          type: 'button',
+          className: `gh-deck-pill${d.id === selectedDeckId ? ' is-selected' : ''}`,
+          role: 'radio',
+          'aria-checked': String(d.id === selectedDeckId),
+          onClick: () => {
+            selectedDeckId = d.id;
+            renderDeckPicker();
+          },
+        }, d.name),
+      ),
+    );
     const active = STARTER_DECKS.find((d) => d.id === selectedDeckId) || STARTER_DECKS[0];
     els.deckDesc.textContent = active.summary;
   };
@@ -311,15 +218,11 @@ export function bootGoldhand() {
   const renderTitleRecords = () => {
     records = loadGoldhandRecords();
     const parts = [];
-    if (records.bestHand > 0) {
-      parts.push(`单手最高 ${records.bestHand.toLocaleString()} · 最高第 ${records.bestAnte} 关`);
-    }
+    if (records.bestHand > 0) parts.push(`单手最高 ${records.bestHand.toLocaleString()} · 最高第 ${records.bestAnte} 关`);
     if (records.wins > 0) parts.push(`已通关 ${records.wins} 次`);
     const today = records.daily[getDailyKey()]?.bestHand || 0;
     if (today > 0) parts.push(`今日单手 ${today.toLocaleString()}`);
-    els.titleRecord.textContent = parts.length > 0
-      ? parts.join('　')
-      : '选牌可预览得分，点「提示最佳」查看推荐组合。';
+    els.titleRecord.textContent = parts.length > 0 ? parts.join('　') : '选牌可预览得分，点「提示最佳」查看推荐组合。';
   };
 
   const closeInspector = () => {
@@ -331,16 +234,12 @@ export function bootGoldhand() {
   const getJokerDynamicNote = (j, idx = -1) => {
     if (j.id === 'mirror_seal' && idx >= 0) {
       const right = run.jokers[idx + 1];
-      if (right && right.id !== 'mirror_seal') return `（当前复制右侧「${right.name}」）`;
-      return '（右侧暂无可复制奇印，点 ◀ 左移至目标奇印左侧）';
+      return right && right.id !== 'mirror_seal'
+        ? `（当前复制右侧「${right.name}」）`
+        : '（右侧暂无可复制奇印，点 ◀ 左移至目标奇印左侧）';
     }
-    if (j.id === 'furnace_core') {
-      return `（当前 ×${formatMult(getFurnaceMultiplier(run.blindsCleared))}，已破 ${run.blindsCleared} 盲注）`;
-    }
-    if (j.id === 'gold_fortune') {
-      const gx = Number((1 + Math.floor(Math.max(0, run.gold) / 5) * 0.25).toFixed(2));
-      return `（当前 ×${formatMult(gx)}）`;
-    }
+    if (j.id === 'furnace_core') return `（当前 ×${formatMult(getFurnaceMultiplier(run.blindsCleared))}，已破 ${run.blindsCleared} 盲注）`;
+    if (j.id === 'gold_fortune') return `（当前 ×${formatMult(Number((1 + Math.floor(Math.max(0, run.gold) / 5) * 0.25).toFixed(2)))}）`;
     return '';
   };
 
@@ -361,56 +260,35 @@ export function bootGoldhand() {
   };
 
   const renderJokerTray = () => {
-    const nodes = [];
-    for (let i = 0; i < MAX_JOKERS; i++) {
+    const nodes = Array.from({ length: MAX_JOKERS }, (_, i) => {
       const j = run.jokers[i];
-      if (!j) {
-        const empty = document.createElement('div');
-        empty.className = 'gh-joker-slot';
-        empty.textContent = '奇印位';
-        nodes.push(empty);
-        continue;
-      }
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = `gh-joker-chip${j.uid === inspectedJokerUid ? ' is-inspected' : ''}`;
-      btn.dataset.rarity = j.rarity;
-      btn.dataset.jokerUid = String(j.uid);
-      const dynamicNote = getJokerDynamicNote(j, i);
-      btn.title = `${j.name}：${j.desc}${dynamicNote}`;
-
-      const seal = document.createElement('span');
-      seal.className = 'gh-jk-seal';
-      seal.textContent = j.seal;
-      const name = document.createElement('span');
-      name.className = 'gh-jk-name';
-      name.textContent = j.name;
-      btn.append(seal, name);
-
-      if (j.id === 'mirror_seal') {
-        const right = run.jokers[i + 1];
-        if (right && right.id !== 'mirror_seal') {
-          btn.dataset.mirrorLinked = 'true';
-          const badge = document.createElement('span');
-          badge.className = 'gh-jk-badge';
-          badge.textContent = `→${right.seal}`;
-          btn.append(badge);
-        }
-      } else if (j.id === 'furnace_core') {
-        const badge = document.createElement('span');
-        badge.className = 'gh-jk-badge';
-        badge.textContent = `×${formatMult(getFurnaceMultiplier(run.blindsCleared))}`;
-        btn.append(badge);
-      }
-
-      btn.addEventListener('click', () => {
-        if (animating) return;
-        inspectedJokerUid = inspectedJokerUid === j.uid ? null : j.uid;
-        renderJokerTray();
-        renderInspector();
-      });
-      nodes.push(btn);
-    }
+      if (!j) return el('div', 'gh-joker-slot', '奇印位');
+      const right = j.id === 'mirror_seal' ? run.jokers[i + 1] : null;
+      const mirrorLinked = Boolean(right && right.id !== 'mirror_seal');
+      const badgeText = mirrorLinked
+        ? `→${right.seal}`
+        : j.id === 'furnace_core'
+          ? `×${formatMult(getFurnaceMultiplier(run.blindsCleared))}`
+          : null;
+      return el(
+        'button',
+        {
+          type: 'button',
+          className: `gh-joker-chip${j.uid === inspectedJokerUid ? ' is-inspected' : ''}`,
+          dataset: { rarity: j.rarity, jokerUid: String(j.uid), mirrorLinked: mirrorLinked ? 'true' : null },
+          title: `${j.name}：${j.desc}${getJokerDynamicNote(j, i)}`,
+          onClick: () => {
+            if (animating) return;
+            inspectedJokerUid = inspectedJokerUid === j.uid ? null : j.uid;
+            renderJokerTray();
+            renderInspector();
+          },
+        },
+        el('span', 'gh-jk-seal', j.seal),
+        el('span', 'gh-jk-name', j.name),
+        badgeText ? el('span', 'gh-jk-badge', badgeText) : null,
+      );
+    });
     els.jokerTray.replaceChildren(...nodes);
   };
 
@@ -421,8 +299,7 @@ export function bootGoldhand() {
     const track = els.progressFill.parentElement;
     track.style.setProperty('--projected', Math.min(100, projected * 100 / run.targetScore) + '%');
     track.classList.toggle('is-short', gap > 0 && run.handsLeft === 1);
-    els.target.textContent = pv.valid ? (gap ? '差 ' + gap.toLocaleString() : '预计过关')
-      : run.targetScore.toLocaleString();
+    els.target.textContent = pv.valid ? (gap ? '差 ' + gap.toLocaleString() : '预计过关') : run.targetScore.toLocaleString();
     els.target.previousElementSibling.textContent = pv.valid ? (run.handsLeft === 1 ? '末手' : '出牌后') : '目标';
     els.formula.classList.remove('is-fire');
     els.formula.classList.toggle('is-ready-clear', Boolean(pv.valid && pv.willClearBlind));
@@ -452,14 +329,8 @@ export function bootGoldhand() {
       }
     }
     els.playBtn.classList.toggle('is-clear', Boolean(pv.valid && pv.willClearBlind));
-
-    if (pv.reason) {
-      els.stageHint.textContent = pv.reason;
-    } else if (run.boss) {
-      els.stageHint.textContent = `首领规则 · ${run.boss.name}：${run.boss.desc}`;
-    } else {
-      els.stageHint.textContent = '点选 1–5 张手牌凑成牌型，或点「提示最佳」快速推荐。';
-    }
+    els.stageHint.textContent = pv.reason
+      || (run.boss ? `首领规则 · ${run.boss.name}：${run.boss.desc}` : '点选 1–5 张手牌凑成牌型，或点「提示最佳」快速推荐。');
     return pv;
   };
 
@@ -467,23 +338,24 @@ export function bootGoldhand() {
     const preview = pv || run.getSelectionPreview();
     const selSet = new Set(run.selectedIds);
     const scoreSet = new Set(preview.scoringIds || []);
-    const cards = run.hand.map((c) =>
-      buildCardElement(c, {
-        selected: selSet.has(c.id),
-        scoring: selSet.has(c.id) && scoreSet.has(c.id),
-        disabled: animating || run.state !== 'playing',
-        onClick: (id) => {
-          if (animating || run.state !== 'playing') return;
-          audio.unlock();
-          const wasSelected = run.selectedIds.includes(id);
-          if (run.toggleSelect(id)) {
-            audio.playCardTick(!wasSelected);
-            syncPlayingUi();
-          }
-        },
-      })
+    els.handRow.replaceChildren(
+      ...run.hand.map((c) =>
+        buildCardElement(c, {
+          selected: selSet.has(c.id),
+          scoring: selSet.has(c.id) && scoreSet.has(c.id),
+          disabled: animating || run.state !== 'playing',
+          onClick: (id) => {
+            if (animating || run.state !== 'playing') return;
+            audio.unlock();
+            const wasSelected = run.selectedIds.includes(id);
+            if (run.toggleSelect(id)) {
+              audio.playCardTick(!wasSelected);
+              syncPlayingUi();
+            }
+          },
+        }),
+      ),
     );
-    els.handRow.replaceChildren(...cards);
   };
 
   const renderScoreboard = () => {
@@ -494,9 +366,7 @@ export function bootGoldhand() {
 
     els.target.textContent = run.targetScore.toLocaleString();
     els.roundScore.textContent = run.roundScore.toLocaleString();
-    const pct = Math.min(100, Math.round((run.roundScore / Math.max(1, run.targetScore)) * 100));
-    els.progressFill.style.width = `${pct}%`;
-
+    els.progressFill.style.width = `${Math.min(100, Math.round((run.roundScore / Math.max(1, run.targetScore)) * 100))}%`;
     els.target.previousElementSibling.textContent = '目标';
     els.progressFill.parentElement.style.removeProperty('--projected');
     els.handsLeft.textContent = String(run.handsLeft);
@@ -523,29 +393,18 @@ export function bootGoldhand() {
     els.vicEyebrow.textContent = isRunWin
       ? `第 ${WIN_ANTE} 关首领已破 · 通关凯旋`
       : r.oneShot
-      ? `第 ${run.ante} 关 · ${run.getBlindLabel()} 一手速通`
-      : `第 ${run.ante} 关 · ${run.getBlindLabel()} 告捷`;
+        ? `第 ${run.ante} 关 · ${run.getBlindLabel()} 一手速通`
+        : `第 ${run.ante} 关 · ${run.getBlindLabel()} 告捷`;
     els.vicTitle.textContent = isRunWin ? '千番加冕！' : r.oneShot ? '一击清台！' : '金筹落袋';
     const rows = [
       ['过关底薪', `+$${r.basePayout}`, ''],
       ['剩余出牌赏金', `+$${r.handsBonus}`, ''],
       ['金币利息（每 $5 息 $1）', `+$${r.interest}`, ''],
+      ...(r.oneShotBonus > 0 ? [['一击清台速通赏金', `+$${r.oneShotBonus}`, 'is-bonus']] : []),
+      ...(r.goldCardBonus > 0 ? [['鎏金手牌奖励', `+$${r.goldCardBonus}`, '']] : []),
+      ['合计获得', `+$${r.totalGold}`, 'is-total'],
     ];
-    if (r.oneShotBonus > 0) rows.push(['一击清台速通赏金', `+$${r.oneShotBonus}`, 'is-bonus']);
-    if (r.goldCardBonus > 0) rows.push(['鎏金手牌奖励', `+$${r.goldCardBonus}`, '']);
-    rows.push(['合计获得', `+$${r.totalGold}`, 'is-total']);
-
-    const nodes = rows.map(([k, v, cls]) => {
-      const div = document.createElement('div');
-      div.className = `gh-reward-row${cls ? ' ' + cls : ''}`;
-      const s1 = document.createElement('span');
-      s1.textContent = k;
-      const s2 = document.createElement('strong');
-      s2.textContent = v;
-      div.append(s1, s2);
-      return div;
-    });
-    els.rewardList.replaceChildren(...nodes);
+    els.rewardList.replaceChildren(...rows.map(([k, v, cls]) => el('div', `gh-reward-row${cls ? ' ' + cls : ''}`, el('span', null, k), el('strong', null, v))));
     els.toShopBtn.textContent = isRunWin ? '进入青天井无尽（第 9 关+）→' : '进入奇印工坊 →';
     els.vicRestartBtn.hidden = !isRunWin;
     els.victoryOverlay.hidden = false;
@@ -589,7 +448,6 @@ export function bootGoldhand() {
     renderJokerTray();
     renderInspector();
 
-    // Glyph picker active?
     if (run.pendingGlyph) {
       els.shopShelves.hidden = true;
       els.glyphPicker.hidden = false;
@@ -597,19 +455,20 @@ export function bootGoldhand() {
       els.gpTitle.textContent = `${item.name}：请选最多 ${item.pickCount} 张牌`;
       els.gpSub.textContent = `${item.desc}（已选 ${pickedIds.length}/${item.pickCount}）`;
       const pickSet = new Set(pickedIds);
-      const cardEls = sampleCards.map((c) =>
-        buildCardElement(c, {
-          selected: pickSet.has(c.id),
-          onClick: (id) => {
-            audio.unlock();
-            if (run.toggleGlyphCard(id)) {
-              audio.playCardTick(!pickSet.has(id));
-              renderShop();
-            }
-          },
-        })
+      els.gpCards.replaceChildren(
+        ...sampleCards.map((c) =>
+          buildCardElement(c, {
+            selected: pickSet.has(c.id),
+            onClick: (id) => {
+              audio.unlock();
+              if (run.toggleGlyphCard(id)) {
+                audio.playCardTick(!pickSet.has(id));
+                renderShop();
+              }
+            },
+          }),
+        ),
       );
-      els.gpCards.replaceChildren(...cardEls);
       els.gpConfirm.disabled = pickedIds.length === 0;
       els.gpConfirm.textContent = `确认铭刻 (-$${item.cost})`;
       return;
@@ -618,32 +477,19 @@ export function bootGoldhand() {
     els.shopShelves.hidden = false;
     els.glyphPicker.hidden = true;
 
-    const makeShopCard = ({ seal, title, desc, price, sold, disabled, rarity = '', onBuy }) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'gh-shop-item';
-      if (rarity) btn.dataset.rarity = rarity;
-      btn.disabled = sold || disabled;
-      const left = document.createElement('div');
-      left.className = 'gh-si-left';
-      const sEl = document.createElement('span');
-      sEl.className = 'gh-si-seal';
-      sEl.textContent = seal;
-      const meta = document.createElement('div');
-      meta.className = 'gh-si-meta';
-      const st = document.createElement('strong');
-      st.textContent = title;
-      const p = document.createElement('p');
-      p.textContent = desc;
-      meta.append(st, p);
-      left.append(sEl, meta);
-      const pr = document.createElement('span');
-      pr.className = 'gh-si-price';
-      pr.textContent = sold ? '已购' : `$${price}`;
-      btn.append(left, pr);
-      if (!sold && !disabled) btn.addEventListener('click', onBuy);
-      return btn;
-    };
+    const makeShopCard = ({ seal, title, desc, price, sold, disabled, rarity = '', onBuy }) =>
+      el(
+        'button',
+        {
+          type: 'button',
+          className: 'gh-shop-item',
+          dataset: { rarity: rarity || null },
+          disabled: sold || disabled,
+          onClick: !sold && !disabled ? onBuy : null,
+        },
+        el('div', 'gh-si-left', el('span', 'gh-si-seal', seal), el('div', 'gh-si-meta', el('strong', null, title), el('p', null, desc))),
+        el('span', 'gh-si-price', sold ? '已购' : `$${price}`),
+      );
 
     els.shopJokers.replaceChildren(
       ...run.shop.jokers.map((j, idx) =>
@@ -655,17 +501,10 @@ export function bootGoldhand() {
           sold: j.sold,
           rarity: j.rarity,
           disabled: run.gold < j.cost || run.jokers.length >= MAX_JOKERS,
-          onBuy: () => {
-            audio.unlock();
-            if (run.buyJoker(idx)) {
-              audio.playCoin();
-              renderShop();
-            }
-          },
-        })
-      )
+          onBuy: () => { audio.unlock(); if (run.buyJoker(idx)) { audio.playCoin(); renderShop(); } },
+        }),
+      ),
     );
-
     els.shopScrolls.replaceChildren(
       ...run.shop.scrolls.map((sc, idx) => {
         const curLv = run.handLevels[sc.handId] || 1;
@@ -676,17 +515,10 @@ export function bootGoldhand() {
           price: sc.cost,
           sold: sc.sold,
           disabled: run.gold < sc.cost,
-          onBuy: () => {
-            audio.unlock();
-            if (run.buyScroll(idx)) {
-              audio.playCoin();
-              renderShop();
-            }
-          },
+          onBuy: () => { audio.unlock(); if (run.buyScroll(idx)) { audio.playCoin(); renderShop(); } },
         });
-      })
+      }),
     );
-
     els.shopGlyphs.replaceChildren(
       ...run.shop.glyphs.map((gl, idx) =>
         makeShopCard({
@@ -696,39 +528,27 @@ export function bootGoldhand() {
           price: gl.cost,
           sold: gl.sold,
           disabled: run.gold < gl.cost,
-          onBuy: () => {
-            audio.unlock();
-            if (run.openGlyphPicker(idx)) {
-              audio.playCardTick(true);
-              renderShop();
-            }
-          },
-        })
-      )
+          onBuy: () => { audio.unlock(); if (run.openGlyphPicker(idx)) { audio.playCardTick(true); renderShop(); } },
+        }),
+      ),
     );
   };
 
   const renderHandGuide = () => {
-    const rows = HAND_TYPES.map((h) => {
-      const st = getHandStats(h.id, run.handLevels[h.id] || 1);
-      const count = run.handCounts[h.id] || 0;
-      const row = document.createElement('div');
-      row.className = 'gh-guide-row';
-      const name = document.createElement('strong');
-      name.textContent = st.name;
-      const lv = document.createElement('span');
-      lv.className = 'gh-hand-lv';
-      lv.textContent = `Lv.${st.level}`;
-      const desc = document.createElement('span');
-      desc.className = 'gh-guide-desc';
-      desc.textContent = `${h.desc}${count > 0 ? `（已出 ${count} 次）` : ''}`;
-      const eq = document.createElement('span');
-      eq.className = 'gh-guide-eq';
-      eq.textContent = `${st.chips} × ${st.mult}`;
-      row.append(name, lv, desc, eq);
-      return row;
-    });
-    els.guideList.replaceChildren(...rows);
+    els.guideList.replaceChildren(
+      ...HAND_TYPES.map((h) => {
+        const st = getHandStats(h.id, run.handLevels[h.id] || 1);
+        const count = run.handCounts[h.id] || 0;
+        return el(
+          'div',
+          'gh-guide-row',
+          el('strong', null, st.name),
+          el('span', 'gh-hand-lv', `Lv.${st.level}`),
+          el('span', 'gh-guide-desc', `${h.desc}${count > 0 ? `（已出 ${count} 次）` : ''}`),
+          el('span', 'gh-guide-eq', `${st.chips} × ${st.mult}`),
+        );
+      }),
+    );
   };
 
   /**

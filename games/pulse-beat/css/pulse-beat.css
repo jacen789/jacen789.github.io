@@ -32,10 +32,7 @@
 @media (hover: hover) and (pointer: fine) {
   .touch-lanes {
     opacity: 0.24;
-
-    &:hover {
-      opacity: 0.85;
-    }
+    &:hover { opacity: 0.85; }
   }
 }
 
@@ -50,21 +47,14 @@
   cursor: pointer;
   touch-action: none;
   transition: transform 70ms ease, background 70ms ease, border-color 70ms ease;
-
-  &:nth-child(3),
-  &:nth-child(4) {
-    border-color: rgba(217, 167, 74, 0.36);
-  }
-
+  &:nth-child(3), &:nth-child(4) { border-color: rgba(217, 167, 74, 0.36); }
   &.is-active {
     transform: scale(0.96);
     background: color-mix(in oklab, var(--ui-ice) 28%, transparent);
     border-color: var(--ui-ice);
     color: #fff;
   }
-
-  &:nth-child(3).is-active,
-  &:nth-child(4).is-active {
+  &:nth-child(3).is-active, &:nth-child(4).is-active {
     background: color-mix(in oklab, var(--ui-accent) 30%, transparent);
     border-color: var(--ui-accent);
   }
@@ -96,7 +86,9 @@
 }
 
 .track-title { font-weight: 700; font-size: 14px; }
+
 .track-meta { font-size: 12px; color: var(--ui-muted); }
+
 .track-best { font-size: 11px; color: var(--ui-ice); margin-top: 2px; }
 
 .control-row {

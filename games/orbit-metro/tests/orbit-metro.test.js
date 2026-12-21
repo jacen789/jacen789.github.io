@@ -477,7 +477,8 @@ test('static hygiene: zero innerHTML, render/engine decoupling, relative paths, 
   assert.equal(html.includes('maximum-scale'), false);
   assert.equal(/(?:src|href)=["']\/(?!\/)/.test(html), false, 'index.html must use strictly relative paths');
 
-  const css = fs.readFileSync(path.join(GAME_ROOT, 'css/orbit-metro.css'), 'utf8');
+  assert.ok(html.includes('../../shared/fx.css'));
+  const css = fs.readFileSync(path.join(GAME_ROOT, '../../shared/fx.css'), 'utf8') + '\n' + fs.readFileSync(path.join(GAME_ROOT, 'css/orbit-metro.css'), 'utf8');
   assert.ok(css.includes('color-scheme: dark;'));
 
   const appSrc = fs.readFileSync(path.join(GAME_ROOT, 'js/app.js'), 'utf8');

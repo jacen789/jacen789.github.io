@@ -161,42 +161,41 @@ export class CameraApp {
   }
 
   _buildStaticControls() {
+    const signal = this.listeners.signal;
+    const makeRadioBtn = (props, text, onClick) => {
+      const btn = el('button', { type: 'button', className: 'mini-btn', role: 'radio', ...props }, text);
+      btn.addEventListener('click', onClick, { signal });
+      return btn;
+    };
+
     const filmGrid = byId('film-grid');
     if (filmGrid) {
-      const nodes = LOOKS.map((look, i) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'film-card';
-        btn.setAttribute('role', 'radio');
-        btn.setAttribute('aria-checked', String(i === this.lookIndex));
-        btn.dataset.lookIndex = String(i);
-        btn.title = look.note;
-
-        const thumb = document.createElement('div');
-        thumb.className = 'film-thumb';
-        thumb.style.background = `linear-gradient(135deg, ${look.swatch[0]}, ${look.swatch[1]})`;
-        const c = document.createElement('canvas');
-        c.width = 96;
-        c.height = 72;
-        this.filmThumbCanvases.set(look.id, c);
-        const code = document.createElement('span');
-        code.className = 'film-code';
-        code.textContent = look.code;
-        thumb.append(c, code);
-
-        const name = document.createElement('span');
-        name.className = 'film-name';
-        name.textContent = look.label;
-        btn.append(thumb, name);
-        btn.addEventListener('click', () => {
-          this.lookIndex = i;
-          this.audio.playDetent();
-          this.dirty = true;
-          this.sync();
-        }, { signal: this.listeners.signal });
-        return btn;
-      });
-      filmGrid.replaceChildren(...nodes);
+      filmGrid.replaceChildren(
+        ...LOOKS.map((look, i) => {
+          const c = el('canvas', { width: 96, height: 72 });
+          this.filmThumbCanvases.set(look.id, c);
+          const btn = el(
+            'button',
+            {
+              type: 'button',
+              className: 'film-card',
+              role: 'radio',
+              'aria-checked': String(i === this.lookIndex),
+              dataset: { lookIndex: String(i) },
+              title: look.note,
+            },
+            el('div', { className: 'film-thumb', style: { background: `linear-gradient(135deg, ${look.swatch[0]}, ${look.swatch[1]})` } }, c, el('span', 'film-code', look.code)),
+            el('span', 'film-name', look.label),
+          );
+          btn.addEventListener('click', () => {
+            this.lookIndex = i;
+            this.audio.playDetent();
+            this.dirty = true;
+            this.sync();
+          }, { signal });
+          return btn;
+        }),
+      );
     }
 
     const proofs = byId('film-samples')?.children;
@@ -205,99 +204,54 @@ export class CameraApp {
       photo.onload = () => {
         const crop = { sx: 0, sy: 0, sw: photo.naturalWidth, sh: photo.naturalHeight };
         for (const button of proofs) {
-          const thumb = renderGradedCanvas(photo, crop, false, button.dataset.film, { maxEdge: 240 });
-          button.prepend(thumb);
+          button.prepend(renderGradedCanvas(photo, crop, false, button.dataset.film, { maxEdge: 240 }));
         }
       };
       photo.src = new URL('../sample.webp', import.meta.url).href;
       for (const button of proofs) {
-        button.addEventListener('click', () => {
-          const index = LOOKS.findIndex(look => look.id === button.dataset.film);
-          this.openSample(index);
-        }, { signal: this.listeners.signal });
+        button.addEventListener('click', () => this.openSample(LOOKS.findIndex((look) => look.id === button.dataset.film)), { signal });
       }
     }
 
-    const ratioPills = byId('ratio-pills');
-    if (ratioPills) {
-      const nodes = RATIOS.map((_, i) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'mini-btn';
-        btn.setAttribute('role', 'radio');
-        btn.dataset.ratioIndex = String(i);
-        btn.addEventListener('click', () => {
-          this.ratioIndex = i;
-          this.panX = this.panY = 0;
-          this.audio.playDetent();
-          this.dirty = true;
-          this.sync();
-        }, { signal: this.listeners.signal });
-        return btn;
-      });
-      ratioPills.replaceChildren(...nodes);
-    }
+    byId('ratio-pills')?.replaceChildren(
+      ...RATIOS.map((_, i) => makeRadioBtn({ dataset: { ratioIndex: String(i) } }, null, () => {
+        this.ratioIndex = i;
+        this.panX = this.panY = 0;
+        this.audio.playDetent();
+        this.dirty = true;
+        this.sync();
+      })),
+    );
 
-    const gridPills = byId('grid-pills');
-    if (gridPills) {
-      const nodes = GRIDS.map((g, i) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'mini-btn';
-        btn.setAttribute('role', 'radio');
-        btn.dataset.gridIndex = String(i);
-        btn.textContent = g.id === 'off' ? '关闭' : g.label;
-        btn.addEventListener('click', () => {
-          this.gridIndex = i;
-          this.audio.playDetent();
-          this.sync();
-        }, { signal: this.listeners.signal });
-        return btn;
-      });
-      gridPills.replaceChildren(...nodes);
-    }
+    byId('grid-pills')?.replaceChildren(
+      ...GRIDS.map((g, i) => makeRadioBtn({ dataset: { gridIndex: String(i) } }, g.id === 'off' ? '关闭' : g.label, () => {
+        this.gridIndex = i;
+        this.audio.playDetent();
+        this.sync();
+      })),
+    );
 
     const buildFrameButtons = (container, liveReencode) => {
-      if (!container) return;
-      const nodes = FRAMES.map((f) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'mini-btn';
-        btn.setAttribute('role', liveReencode ? 'button' : 'radio');
-        btn.dataset.frameId = f.id;
-        btn.textContent = f.label;
-        btn.addEventListener('click', () => {
+      container?.replaceChildren(
+        ...FRAMES.map((f) => makeRadioBtn({ role: liveReencode ? 'button' : 'radio', dataset: { frameId: f.id } }, f.label, () => {
           if (this.frameId === f.id) return;
           this.frameId = f.id;
           this.audio.playDetent();
           this.sync();
           if (liveReencode && this.reviewUrl && !this.encoding) this.reencodeReview();
-        }, { signal: this.listeners.signal });
-        return btn;
-      });
-      container.replaceChildren(...nodes);
+        })),
+      );
     };
     buildFrameButtons(byId('frame-pills'), false);
     buildFrameButtons(byId('review-frames'), true);
 
-    const formatPills = byId('format-pills');
-    if (formatPills) {
-      const nodes = EXPORT_FORMATS.map((fmt) => {
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'mini-btn';
-        btn.setAttribute('role', 'radio');
-        btn.dataset.formatId = fmt.id;
-        btn.textContent = fmt.label;
-        btn.addEventListener('click', () => {
-          this.formatId = fmt.id;
-          this.audio.playDetent();
-          this.sync();
-        }, { signal: this.listeners.signal });
-        return btn;
-      });
-      formatPills.replaceChildren(...nodes);
-    }
+    byId('format-pills')?.replaceChildren(
+      ...EXPORT_FORMATS.map((fmt) => makeRadioBtn({ dataset: { formatId: fmt.id } }, fmt.label, () => {
+        this.formatId = fmt.id;
+        this.audio.playDetent();
+        this.sync();
+      })),
+    );
 
     this._renderRecipes();
   }
@@ -1703,24 +1657,24 @@ export class CameraApp {
     const dialog = byId('roll-dialog');
     const grid = byId('roll-grid');
     if (!dialog || !grid || !this.roll.length) return;
-    const items = this.roll.map((entry) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'roll-item';
-      const img = document.createElement('img');
-      img.src = entry.url;
-      img.alt = `底片 ${entry.label}`;
-      const span = document.createElement('span');
-      span.textContent = `${entry.label} · ${entry.meta.format.label}`;
-      btn.append(img, span);
-      btn.addEventListener('click', () => {
-        dialog.close();
-        this._setReview(entry.blob, { sx: 0, sy: 0, sw: entry.meta.width, sh: entry.meta.height }, entry.meta);
-        this.sync();
-      });
-      return btn;
-    });
-    grid.replaceChildren(...items);
+    grid.replaceChildren(
+      ...this.roll.map((entry) =>
+        el(
+          'button',
+          {
+            type: 'button',
+            className: 'roll-item',
+            onClick: () => {
+              dialog.close();
+              this._setReview(entry.blob, { sx: 0, sy: 0, sw: entry.meta.width, sh: entry.meta.height }, entry.meta);
+              this.sync();
+            },
+          },
+          el('img', { src: entry.url, alt: `底片 ${entry.label}` }),
+          el('span', null, `${entry.label} · ${entry.meta.format.label}`),
+        ),
+      ),
+    );
     dialog.showModal();
   }
 
@@ -1819,41 +1773,39 @@ export class CameraApp {
     const list = byId('recipe-list');
     if (!list) return;
     if (!this.recipes.length) {
-      const p = document.createElement('span');
-      p.className = 'recipe-empty';
-      p.textContent = '微调后点「+ 保存」，可随时一键复用。';
-      list.replaceChildren(p);
+      list.replaceChildren(el('span', 'recipe-empty', '微调后点「+ 保存」，可随时一键复用。'));
       return;
     }
-    const chips = this.recipes.map((r, idx) => {
-      const wrap = document.createElement('span');
-      wrap.className = 'recipe-chip';
-      const apply = document.createElement('button');
-      apply.type = 'button';
-      apply.textContent = r.name;
-      apply.addEventListener('click', () => {
-        const li = LOOKS.findIndex((l) => l.id === r.lookId);
-        this._pushHistory();
-        this.lookIndex = li >= 0 ? li : 0;
-        this.grade = cloneGrade(r.grade);
-        this.dirty = true;
-        this.sync();
-        this.toast(`已载入配方「${r.name}」`);
-      });
-      const del = document.createElement('button');
-      del.type = 'button';
-      del.className = 'del';
-      del.textContent = '×';
-      del.setAttribute('aria-label', `删除配方 ${r.name}`);
-      del.addEventListener('click', () => {
-        this.recipes.splice(idx, 1);
-        saveRecipes(this.recipes);
-        this._renderRecipes();
-      });
-      wrap.append(apply, del);
-      return wrap;
-    });
-    list.replaceChildren(...chips);
+    list.replaceChildren(
+      ...this.recipes.map((r, idx) =>
+        el(
+          'span',
+          'recipe-chip',
+          el('button', {
+            type: 'button',
+            onClick: () => {
+              const li = LOOKS.findIndex((l) => l.id === r.lookId);
+              this._pushHistory();
+              this.lookIndex = li >= 0 ? li : 0;
+              this.grade = cloneGrade(r.grade);
+              this.dirty = true;
+              this.sync();
+              this.toast(`已载入配方「${r.name}」`);
+            },
+          }, r.name),
+          el('button', {
+            type: 'button',
+            className: 'del',
+            'aria-label': `删除配方 ${r.name}`,
+            onClick: () => {
+              this.recipes.splice(idx, 1);
+              saveRecipes(this.recipes);
+              this._renderRecipes();
+            },
+          }, '×'),
+        ),
+      ),
+    );
   }
 
   exportCubeLut() {
@@ -1894,17 +1846,9 @@ export class CameraApp {
     sample.width = 0;
     if (!imgData?.data) return;
     const swatches = extractDominantPalette(imgData.data, sw, sh, 5);
-    const nodes = swatches.map((hex) => {
-      const chip = document.createElement('div');
-      chip.className = 'palette-chip';
-      const bar = document.createElement('i');
-      bar.style.background = hex;
-      const code = document.createElement('span');
-      code.textContent = hex.toUpperCase();
-      chip.append(bar, code);
-      return chip;
-    });
-    host.replaceChildren(...nodes);
+    host.replaceChildren(
+      ...swatches.map((hex) => el('div', 'palette-chip', el('i', { style: { background: hex } }), el('span', null, hex.toUpperCase()))),
+    );
   }
 
   releaseReview() {
@@ -2006,15 +1950,7 @@ export class CameraApp {
       ['拍摄时间', formatExifDate(this.exif?.dateTime) || '—'],
       ['像素尺寸', this.crop.sw ? `${this.crop.sw} × ${this.crop.sh}` : '—'],
     ];
-    const nodes = [];
-    for (const [k, v] of rows) {
-      const dt = document.createElement('dt');
-      dt.textContent = k;
-      const dd = document.createElement('dd');
-      dd.textContent = v;
-      nodes.push(dt, dd);
-    }
-    dl.replaceChildren(...nodes);
+    dl.replaceChildren(...rows.flatMap(([k, v]) => [el('dt', null, k), el('dd', null, v)]));
   }
 
   sync() {

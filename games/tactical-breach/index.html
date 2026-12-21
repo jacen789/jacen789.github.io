@@ -12,50 +12,51 @@
   <meta name="description" content="零随机 8×8 机甲位移战棋。率领泰坦盾卫、星轨火炮与脉冲狙击，在 100% 透明敌军预警中用撞壁追加与熔岩裂谷秒杀守护电力网格。" />
   <link rel="icon" href="./icons/icon.svg?v=1" type="image/svg+xml" />
   <link rel="manifest" href="./manifest.webmanifest?v=4" />
-  <link rel="stylesheet" href="../../shared/fx.css?v=1">
+  <link rel="stylesheet" href="../../shared/fx.css?v=2">
+  <link rel="stylesheet" href="../../shared/ui.css">
   <link rel="stylesheet" href="./css/tactical-breach.css?v=2" />
   <link rel="stylesheet" href="../../shared/mobile.css?v=3">
   <script defer data-mobile="tactical-breach" src="../../shared/mobile.js?v=5"></script>
 </head>
 <body>
-  <div id="tb-app" class="tb-shell">
+  <div id="tb-app" class="ui-shell tb-shell">
     <!-- Top Tactical Command Bar -->
-    <header class="tb-topbar">
-      <div class="tb-top-brand">
-        <a href="../../index.html" class="tb-btn tb-icon-btn" id="tb-back-link" aria-label="返回作品库首页" title="返回作品库首页">←</a>
-        <div class="tb-title-lockup">
-          <h1 class="tb-title">断轨战棋 <span class="tb-title-en" lang="en">TACTICAL BREACH</span></h1>
-          <span class="tb-daily-tag" id="tb-daily-tag" hidden>✦ 每日推演</span>
+    <header class="ui-bar tb-topbar">
+      <div class="ui-bar-brand tb-top-brand">
+        <a href="../../index.html" class="ui-btn ui-icon-btn tb-btn tb-icon-btn" id="tb-back-link" aria-label="返回作品库首页" title="返回作品库首页">←</a>
+        <div class="ui-title-lockup tb-title-lockup">
+          <h1 class="ui-title tb-title">断轨战棋 <span class="ui-title-en tb-title-en" lang="en">TACTICAL BREACH</span></h1>
+          <span class="ui-daily-tag tb-daily-tag" id="tb-daily-tag" hidden>✦ 每日推演</span>
         </div>
       </div>
 
-      <div class="tb-hud-strip" aria-label="战局核心遥测">
-        <div class="tb-pill tb-pill--sector" title="当前防区与回合进度">
-          <span class="tb-pill-label" id="tb-sector-name">防区 1/4</span>
-          <strong class="tb-mono tb-pill-val" id="tb-turn-val">回合 1/4</strong>
+      <div class="ui-hud-strip tb-hud-strip" aria-label="战局核心遥测">
+        <div class="ui-stat-pill tb-pill tb-pill--sector" title="当前防区与回合进度">
+          <span class="ui-pill-label tb-pill-label" id="tb-sector-name">防区 1/4</span>
+          <strong class="ui-pill-val tb-mono tb-pill-val" id="tb-turn-val">回合 1/4</strong>
         </div>
 
-        <div class="tb-pill tb-pill--grid" id="tb-grid-pill" title="共享电力网格（归零即战败）">
+        <div class="ui-stat-pill tb-pill tb-pill--grid" id="tb-grid-pill" title="共享电力网格（归零即战败）">
           <span class="tb-grid-bolt" aria-hidden="true">⚡</span>
-          <span class="tb-pill-label">电力</span>
+          <span class="ui-pill-label tb-pill-label">电力</span>
           <div class="tb-grid-pips" id="tb-grid-pips" aria-hidden="true"></div>
-          <strong class="tb-mono tb-pill-val" id="tb-grid-val">6/6</strong>
+          <strong class="ui-pill-val tb-mono tb-pill-val" id="tb-grid-val">6/6</strong>
         </div>
 
-        <div class="tb-pill tb-pill--score" title="战术积分与击杀数">
-          <span class="tb-pill-label">积分</span>
-          <strong class="tb-mono tb-pill-val" id="tb-score-val">0</strong>
+        <div class="ui-stat-pill tb-pill tb-pill--score" title="战术积分与击杀数">
+          <span class="ui-pill-label tb-pill-label">积分</span>
+          <strong class="ui-pill-val tb-mono tb-pill-val" id="tb-score-val">0</strong>
         </div>
       </div>
 
-      <div class="tb-top-actions">
+      <div class="ui-bar-actions tb-top-actions">
         <div class="tb-mode-switch" role="group" aria-label="切换模式">
           <button type="button" class="tb-mode-btn is-active" id="tb-mode-standard" aria-pressed="true">战役</button>
           <button type="button" class="tb-mode-btn" id="tb-mode-daily" aria-pressed="false">✦ 每日</button>
         </div>
-        <button type="button" class="tb-btn tb-icon-btn" id="tb-restart-btn" aria-label="重新开始战役 (R)" title="重新开始 (R)">↻</button>
-        <button type="button" class="tb-btn tb-icon-btn" id="tb-rules-btn" aria-label="战术手册与快捷键 (?)" title="战术手册 (?)">?</button>
-        <button type="button" class="tb-btn tb-icon-btn" id="tb-mute-btn" aria-pressed="false" aria-label="开关游戏音效 (M)" title="开关音效 (M)">♪</button>
+        <button type="button" class="ui-btn ui-icon-btn tb-btn tb-icon-btn" id="tb-restart-btn" aria-label="重新开始战役 (R)" title="重新开始 (R)">↻</button>
+        <button type="button" class="ui-btn ui-icon-btn tb-btn tb-icon-btn" id="tb-rules-btn" aria-label="战术手册与快捷键 (?)" title="战术手册 (?)">?</button>
+        <button type="button" class="ui-btn ui-icon-btn tb-btn tb-icon-btn" id="tb-mute-btn" aria-pressed="false" aria-label="开关游戏音效 (M)" title="开关音效 (M)">♪</button>
       </div>
     </header>
 
@@ -138,18 +139,18 @@
   </div>
 
   <!-- Native Rules & Tactical Briefing Modal Dialog -->
-  <dialog id="tb-rules-dialog" class="tb-dialog" closedby="any" aria-labelledby="tb-rules-title">
-    <div class="tb-dialog-card">
-      <div class="tb-dialog-hero">
-        <img src="./cover.webp" alt="断轨战棋 TACTICAL BREACH 熔岩裂谷机甲战棋封面" class="tb-dialog-cover" width="640" height="360" />
-        <div class="tb-dialog-scrim" aria-hidden="true"></div>
+  <dialog id="tb-rules-dialog" class="ui-dialog tb-dialog" closedby="any" aria-labelledby="tb-rules-title">
+    <div class="ui-dialog-card tb-dialog-card">
+      <div class="ui-dialog-hero tb-dialog-hero">
+        <img src="./cover.webp" alt="断轨战棋 TACTICAL BREACH 熔岩裂谷机甲战棋封面" class="ui-dialog-cover tb-dialog-cover" width="640" height="360" />
+        <div class="ui-dialog-scrim tb-dialog-scrim" aria-hidden="true"></div>
         <div class="tb-dialog-hero-head">
           <div>
             <span class="tb-eyebrow">TACTICAL BRIEFING · 零随机位移战棋手册</span>
             <h2 id="tb-rules-title">断轨战棋 · TACTICAL BREACH</h2>
           </div>
           <form method="dialog">
-            <button type="submit" class="tb-btn tb-icon-btn tb-dialog-close" aria-label="关闭战术手册">×</button>
+            <button type="submit" class="ui-btn ui-icon-btn tb-btn tb-icon-btn tb-dialog-close" aria-label="关闭战术手册">×</button>
           </form>
         </div>
       </div>
@@ -196,15 +197,15 @@
   </dialog>
 
   <!-- Native Sector Clear Upgrade Picker Dialog -->
-  <dialog id="tb-upgrade-dialog" class="tb-dialog" closedby="any" aria-labelledby="tb-upgrade-title">
-    <div class="tb-dialog-card tb-upgrade-card">
+  <dialog id="tb-upgrade-dialog" class="ui-dialog tb-dialog" closedby="any" aria-labelledby="tb-upgrade-title">
+    <div class="ui-dialog-card tb-dialog-card tb-upgrade-card">
       <div class="tb-upgrade-head">
         <div>
           <span class="tb-eyebrow" id="tb-upgrade-eyebrow">SECTOR SECURED · 防区肃清</span>
           <h2 id="tb-upgrade-title">选择战地强化模块</h2>
         </div>
         <form method="dialog">
-          <button type="submit" class="tb-btn tb-icon-btn tb-dialog-close" aria-label="暂时收起以查看战局">×</button>
+          <button type="submit" class="ui-btn ui-icon-btn tb-btn tb-icon-btn tb-dialog-close" aria-label="暂时收起以查看战局">×</button>
         </form>
       </div>
       <p class="tb-upgrade-note" id="tb-upgrade-note">防区已肃清！电力网格自动修复 +1，全队机甲装甲恢复满值，请选择 1 项永久强化进入下一防区：</p>
@@ -213,15 +214,15 @@
   </dialog>
 
   <!-- Native Mission Debrief (Victory / Defeat) Dialog -->
-  <dialog id="tb-summary-dialog" class="tb-dialog" closedby="any" aria-labelledby="tb-summary-title">
-    <div class="tb-dialog-card tb-summary-card">
+  <dialog id="tb-summary-dialog" class="ui-dialog tb-dialog" closedby="any" aria-labelledby="tb-summary-title">
+    <div class="ui-dialog-card tb-dialog-card tb-summary-card">
       <div class="tb-summary-head">
         <div>
           <span class="tb-eyebrow" id="tb-summary-eyebrow">CAMPAIGN COMPLETE · 战役结算</span>
           <h2 id="tb-summary-title">防区肃清</h2>
         </div>
         <form method="dialog">
-          <button type="submit" class="tb-btn tb-icon-btn tb-dialog-close" aria-label="关闭战报查看棋盘">×</button>
+          <button type="submit" class="ui-btn ui-icon-btn tb-btn tb-icon-btn tb-dialog-close" aria-label="关闭战报查看棋盘">×</button>
         </form>
       </div>
 

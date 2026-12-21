@@ -12,53 +12,54 @@
   <meta name="description" content="零构建空间货舱自走棋。在 8×6 钛金货舱中自由旋转拼装武器、护盾、反应堆与无人机，激活星位共振与 12 种实时可见锻造合成，在耐力供需仪表盘与蓝图许愿系统中迎战 10 轮星际舰长。" />
   <link rel="icon" href="./icons/icon.svg?v=1" type="image/svg+xml" />
   <link rel="manifest" href="./manifest.webmanifest?v=4" />
-  <link rel="stylesheet" href="../../shared/fx.css?v=1">
+  <link rel="stylesheet" href="../../shared/fx.css?v=2">
+  <link rel="stylesheet" href="../../shared/ui.css">
   <link rel="stylesheet" href="./css/pack-forge.css?v=3" />
   <script defer data-mobile="pack-forge" src="../../shared/mobile.js?v=5"></script>
 </head>
 <body>
-  <div id="pf-app" class="pf-shell">
+  <div id="pf-app" class="ui-shell pf-shell">
     <!-- Top Command Bar -->
-    <header class="pf-topbar">
-      <div class="pf-top-brand">
-        <a href="../../index.html" class="pf-btn pf-icon-btn" id="pf-back-link" aria-label="返回作品库首页" title="返回作品库首页">←</a>
-        <div class="pf-title-lockup">
-          <h1 class="pf-title">星舱乱斗 <span class="pf-title-en" lang="en">PACK FORGE</span></h1>
-          <span class="pf-daily-tag" id="pf-daily-tag" hidden>✦ 每日星域</span>
+    <header class="ui-bar pf-topbar">
+      <div class="ui-bar-brand pf-top-brand">
+        <a href="../../index.html" class="ui-btn ui-icon-btn pf-btn pf-icon-btn" id="pf-back-link" aria-label="返回作品库首页" title="返回作品库首页">←</a>
+        <div class="ui-title-lockup pf-title-lockup">
+          <h1 class="ui-title pf-title">星舱乱斗 <span class="ui-title-en pf-title-en" lang="en">PACK FORGE</span></h1>
+          <span class="ui-daily-tag pf-daily-tag" id="pf-daily-tag" hidden>✦ 每日星域</span>
         </div>
       </div>
 
-      <div class="pf-hud-strip" aria-label="航程核心遥测">
-        <div class="pf-pill pf-pill--round" title="当前轮次与胜场目标">
-          <span class="pf-pill-label" id="pf-round-label">第 1 轮</span>
-          <strong class="pf-mono pf-pill-val" id="pf-wins-val">胜 0/10</strong>
+      <div class="ui-hud-strip pf-hud-strip" aria-label="航程核心遥测">
+        <div class="ui-stat-pill pf-pill pf-pill--round" title="当前轮次与胜场目标">
+          <span class="ui-pill-label pf-pill-label" id="pf-round-label">第 1 轮</span>
+          <strong class="ui-pill-val pf-mono pf-pill-val" id="pf-wins-val">胜 0/10</strong>
         </div>
 
-        <div class="pf-pill pf-pill--lives" id="pf-lives-pill" title="剩余舰体生命（归零即结束航程）">
+        <div class="ui-stat-pill pf-pill pf-pill--lives" id="pf-lives-pill" title="剩余舰体生命（归零即结束航程）">
           <span class="pf-heart-icon" aria-hidden="true">❤</span>
           <div class="pf-life-pips" id="pf-life-pips" aria-hidden="true"></div>
-          <strong class="pf-mono pf-pill-val" id="pf-lives-val">5/5</strong>
+          <strong class="ui-pill-val pf-mono pf-pill-val" id="pf-lives-val">5/5</strong>
         </div>
 
-        <div class="pf-pill pf-pill--gold" title="当前星币">
+        <div class="ui-stat-pill pf-pill pf-pill--gold" title="当前星币">
           <span class="pf-gold-icon" aria-hidden="true">◈</span>
-          <span class="pf-pill-label">星币</span>
-          <strong class="pf-mono pf-pill-val" id="pf-gold-val">12</strong>
+          <span class="ui-pill-label pf-pill-label">星币</span>
+          <strong class="ui-pill-val pf-mono pf-pill-val" id="pf-gold-val">12</strong>
         </div>
 
-        <div class="pf-pill pf-pill--cargo" title="已解锁货舱格数">
-          <span class="pf-pill-label">货舱</span>
-          <strong class="pf-mono pf-pill-val" id="pf-cargo-val">20/48</strong>
+        <div class="ui-stat-pill pf-pill pf-pill--cargo" title="已解锁货舱格数">
+          <span class="ui-pill-label pf-pill-label">货舱</span>
+          <strong class="ui-pill-val pf-mono pf-pill-val" id="pf-cargo-val">20/48</strong>
         </div>
       </div>
 
-      <div class="pf-top-actions">
-        <button type="button" class="pf-btn pf-pill-btn pf-cmd-btn" id="pf-commander-btn" title="查看或切换流派舰长">
+      <div class="ui-bar-actions pf-top-actions">
+        <button type="button" class="ui-btn pf-btn pf-pill-btn pf-cmd-btn" id="pf-commander-btn" title="查看或切换流派舰长">
           <span class="pf-cmd-dot" id="pf-cmd-dot" aria-hidden="true"></span>
           <span id="pf-cmd-name">疾刃猎手</span>
         </button>
 
-        <button type="button" class="pf-btn pf-pill-btn pf-bp-btn" id="pf-blueprints-btn" title="打开合成蓝图与商店许愿 (B)">
+        <button type="button" class="ui-btn pf-btn pf-pill-btn pf-bp-btn" id="pf-blueprints-btn" title="打开合成蓝图与商店许愿 (B)">
           <span>✦ 蓝图</span>
           <span class="pf-badge-count pf-mono" id="pf-bp-badge" hidden>0</span>
         </button>
@@ -68,9 +69,9 @@
           <button type="button" class="pf-mode-btn" id="pf-mode-daily" aria-pressed="false">✦ 每日</button>
         </div>
 
-        <button type="button" class="pf-btn pf-icon-btn" id="pf-restart-btn" aria-label="开启新航程" title="开启新航程">↻</button>
-        <button type="button" class="pf-btn pf-icon-btn" id="pf-rules-btn" aria-label="规则与快捷键 (?)" title="规则与快捷键 (?)">?</button>
-        <button type="button" class="pf-btn pf-icon-btn" id="pf-mute-btn" aria-pressed="false" aria-label="开关音效 (M)" title="开关音效 (M)">♪</button>
+        <button type="button" class="ui-btn ui-icon-btn pf-btn pf-icon-btn" id="pf-restart-btn" aria-label="开启新航程" title="开启新航程">↻</button>
+        <button type="button" class="ui-btn ui-icon-btn pf-btn pf-icon-btn" id="pf-rules-btn" aria-label="规则与快捷键 (?)" title="规则与快捷键 (?)">?</button>
+        <button type="button" class="ui-btn ui-icon-btn pf-btn pf-icon-btn" id="pf-mute-btn" aria-pressed="false" aria-label="开关音效 (M)" title="开关音效 (M)">♪</button>
       </div>
     </header>
 
@@ -135,7 +136,7 @@
                 <button type="button" class="pf-speed-btn" data-speed="2" aria-pressed="false">2×</button>
                 <button type="button" class="pf-speed-btn" data-speed="4" aria-pressed="false">4×</button>
               </div>
-              <button type="button" class="pf-btn pf-skip-btn" id="pf-skip-battle-btn">立即结算</button>
+              <button type="button" class="ui-btn pf-btn pf-skip-btn" id="pf-skip-battle-btn">立即结算</button>
             </div>
 
             <div class="pf-fighter pf-fighter--rival" id="pf-fighter-rival">
@@ -204,12 +205,12 @@
           <div class="pf-bench-head">
             <span class="pf-section-title">暂存台 <span class="pf-mono pf-muted">6 槽 · 换位暂存不参战</span></span>
             <div class="pf-bench-actions">
-              <button type="button" class="pf-btn pf-tool-btn" id="pf-cancel-btn" hidden>取消</button>
-              <button type="button" class="pf-btn pf-tool-btn" id="pf-rotate-btn" title="旋转当前选中或拿起模块 (R)">
+              <button type="button" class="ui-btn pf-btn pf-tool-btn" id="pf-cancel-btn" hidden>取消</button>
+              <button type="button" class="ui-btn pf-btn pf-tool-btn" id="pf-rotate-btn" title="旋转当前选中或拿起模块 (R)">
                 <span>↻ 旋转</span>
                 <kbd>R</kbd>
               </button>
-              <button type="button" class="pf-btn pf-tool-btn pf-sell-btn" id="pf-sell-btn" title="出售当前选中模块返还 60% 星币 (S)">
+              <button type="button" class="ui-btn pf-btn pf-tool-btn pf-sell-btn" id="pf-sell-btn" title="出售当前选中模块返还 60% 星币 (S)">
                 <span id="pf-sell-label">💰 出售</span>
                 <kbd>S</kbd>
               </button>
@@ -236,10 +237,10 @@
             <div class="pf-shop-slots" id="pf-shop-slots"></div>
 
             <div class="pf-shop-actions">
-              <button type="button" class="pf-btn pf-reroll-btn" id="pf-reroll-btn">
+              <button type="button" class="ui-btn pf-btn pf-reroll-btn" id="pf-reroll-btn">
                 <span id="pf-reroll-label">免费刷新</span>
               </button>
-              <button type="button" class="pf-btn" id="pf-intel-btn">详情</button>
+              <button type="button" class="ui-btn pf-btn" id="pf-intel-btn">详情</button>
               <button type="button" class="pf-battle-btn" id="pf-battle-btn">
                 <span class="pf-battle-btn-main" id="pf-battle-btn-label">⚔ 开始第 1 轮战斗</span>
                 <kbd>Space</kbd>
@@ -273,7 +274,7 @@
                 <div class="pf-rival-chips" id="pf-next-rival-chips"></div>
               </div>
 
-              <button type="button" class="pf-btn pf-bp-shortcut-btn" id="pf-shop-bp-btn">✦ 合成蓝图 <kbd>B</kbd></button>
+              <button type="button" class="ui-btn pf-btn pf-bp-shortcut-btn" id="pf-shop-bp-btn">✦ 合成蓝图 <kbd>B</kbd></button>
             </section>
           </div>
         </div>
@@ -300,11 +301,11 @@
     </main>
   </div>
 
-  <dialog class="pf-dialog" id="pf-intel-dialog" closedby="any" aria-label="模块与敌舰详情">
-    <div class="pf-dialog-card">
-      <div class="pf-dialog-head">
+  <dialog class="ui-dialog pf-dialog" id="pf-intel-dialog" closedby="any" aria-label="模块与敌舰详情">
+    <div class="ui-dialog-card pf-dialog-card">
+      <div class="ui-dialog-head pf-dialog-head">
         <strong>模块与敌舰详情</strong>
-        <form method="dialog"><button class="pf-btn" aria-label="关闭详情">关闭</button></form>
+        <form method="dialog"><button class="ui-btn pf-btn" aria-label="关闭详情">关闭</button></form>
       </div>
       <div id="pf-intel-body"></div>
     </div>
@@ -317,15 +318,15 @@
   <div id="pf-live-region" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 
   <!-- Native Dialog 1: Commander Selection -->
-  <dialog id="pf-commander-dialog" class="pf-dialog" closedby="any" aria-labelledby="pf-cmd-dialog-title">
-    <div class="pf-dialog-card pf-cmd-card">
-      <div class="pf-dialog-head">
+  <dialog id="pf-commander-dialog" class="ui-dialog pf-dialog" closedby="any" aria-labelledby="pf-cmd-dialog-title">
+    <div class="ui-dialog-card pf-dialog-card pf-cmd-card">
+      <div class="ui-dialog-head pf-dialog-head">
         <div>
           <span class="pf-eyebrow">COMMANDER CHASSIS · 选择舰长流派</span>
           <h2 id="pf-cmd-dialog-title">部署星舱舰长</h2>
         </div>
         <form method="dialog">
-          <button type="submit" class="pf-btn pf-icon-btn" aria-label="关闭舰长选择">×</button>
+          <button type="submit" class="ui-btn ui-icon-btn pf-btn pf-icon-btn" aria-label="关闭舰长选择">×</button>
         </form>
       </div>
       <p class="pf-dialog-note">选择舰长会重新开局。每位舰长都有专属的起始装备和被动天赋。</p>
@@ -334,15 +335,15 @@
   </dialog>
 
   <!-- Native Dialog 2: Synthesis Blueprints & Wish System -->
-  <dialog id="pf-blueprint-dialog" class="pf-dialog pf-dialog--wide" closedby="any" aria-labelledby="pf-bp-dialog-title">
-    <div class="pf-dialog-card pf-bp-card">
-      <div class="pf-dialog-head">
+  <dialog id="pf-blueprint-dialog" class="ui-dialog pf-dialog pf-dialog--wide" closedby="any" aria-labelledby="pf-bp-dialog-title">
+    <div class="ui-dialog-card pf-dialog-card pf-bp-card">
+      <div class="ui-dialog-head pf-dialog-head">
         <div>
           <span class="pf-eyebrow">FORGE BLUEPRINTS · 12 项星舱锻造蓝图与许愿</span>
           <h2 id="pf-bp-dialog-title">合成蓝图与定向许愿</h2>
         </div>
         <form method="dialog">
-          <button type="submit" class="pf-btn pf-icon-btn" aria-label="关闭合成蓝图">×</button>
+          <button type="submit" class="ui-btn ui-icon-btn pf-btn pf-icon-btn" aria-label="关闭合成蓝图">×</button>
         </form>
       </div>
       <p class="pf-dialog-note">将两件材料在钛金货舱内<strong>上下或左右紧邻</strong>，开战自动锻造（或点击立即锻造）。点击任意蓝图的<strong>「★ 商店许愿」</strong>可大幅提升所缺材料在商店的刷新权重！</p>
@@ -357,18 +358,18 @@
   </dialog>
 
   <!-- Native Dialog 3: Rules & Career Records -->
-  <dialog id="pf-rules-dialog" class="pf-dialog" closedby="any" aria-labelledby="pf-rules-title">
-    <div class="pf-dialog-card">
-      <div class="pf-dialog-hero">
-        <img src="./cover.webp" alt="星舱乱斗 PACK FORGE 钛金空间货舱封面" class="pf-dialog-cover" width="640" height="360" />
-        <div class="pf-dialog-scrim" aria-hidden="true"></div>
+  <dialog id="pf-rules-dialog" class="ui-dialog pf-dialog" closedby="any" aria-labelledby="pf-rules-title">
+    <div class="ui-dialog-card pf-dialog-card">
+      <div class="ui-dialog-hero pf-dialog-hero">
+        <img src="./cover.webp" alt="星舱乱斗 PACK FORGE 钛金空间货舱封面" class="ui-dialog-cover pf-dialog-cover" width="640" height="360" />
+        <div class="ui-dialog-scrim pf-dialog-scrim" aria-hidden="true"></div>
         <div class="pf-dialog-hero-head">
           <div>
             <span class="pf-eyebrow">PACK FORGE BRIEFING · 星舱自走棋指南</span>
             <h2 id="pf-rules-title">星舱乱斗 · PACK FORGE</h2>
           </div>
           <form method="dialog">
-            <button type="submit" class="pf-btn pf-icon-btn" aria-label="关闭规则手册">×</button>
+            <button type="submit" class="ui-btn ui-icon-btn pf-btn pf-icon-btn" aria-label="关闭规则手册">×</button>
           </form>
         </div>
       </div>
@@ -415,15 +416,15 @@
   </dialog>
 
   <!-- Native Dialog 4: Run Summary (10-Win Victory / Endless / Defeat) -->
-  <dialog id="pf-summary-dialog" class="pf-dialog" closedby="any" aria-labelledby="pf-summary-title">
-    <div class="pf-dialog-card pf-summary-card">
-      <div class="pf-dialog-head">
+  <dialog id="pf-summary-dialog" class="ui-dialog pf-dialog" closedby="any" aria-labelledby="pf-summary-title">
+    <div class="ui-dialog-card pf-dialog-card pf-summary-card">
+      <div class="ui-dialog-head pf-dialog-head">
         <div>
           <span class="pf-eyebrow" id="pf-summary-eyebrow">VOYAGE COMPLETE · 航程结算</span>
           <h2 id="pf-summary-title">星海制霸</h2>
         </div>
         <form method="dialog">
-          <button type="submit" class="pf-btn pf-icon-btn" aria-label="关闭战报">×</button>
+          <button type="submit" class="ui-btn ui-icon-btn pf-btn pf-icon-btn" aria-label="关闭战报">×</button>
         </form>
       </div>
 

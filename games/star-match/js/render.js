@@ -3,6 +3,9 @@
  * 严格解耦：仅消费纯数据快照与动画帧，不导入核心逻辑模块，100% Node 安全。
  */
 
+import { roundedRectPath } from '../../../shared/canvas-path.js';
+import { JuiceBox } from '../../../shared/juice.js';
+
 const BOARD_DIM = 8;
 
 export const GEM_PALETTE = [
@@ -34,17 +37,6 @@ function easeInQuad(t) {
   return k * k;
 }
 
-function roundedRectPath(ctx, x, y, w, h, r) {
-  const rr = Math.min(r, w * 0.5, h * 0.5);
-  ctx.beginPath();
-  ctx.moveTo(x + rr, y);
-  ctx.arcTo(x + w, y, x + w, y + h, rr);
-  ctx.arcTo(x + w, y + h, x, y + h, rr);
-  ctx.arcTo(x, y + h, x, y, rr);
-  ctx.arcTo(x, y, x + w, y, rr);
-  ctx.closePath();
-}
-
 export class StarMatchRenderer {
   constructor(canvas = null) {
     this.canvas = canvas;
@@ -70,15 +62,10 @@ export class StarMatchRenderer {
     this.onStepStart = null;
     this.onQueueComplete = null;
 
-    this.particles = [];
+    this.juice = new JuiceBox({ maxParticles: 200 });
     this.beams = [];
     this.arcs = [];
-    this.rings = [];
     this.badges = [];
-    this.flashAlpha = 0;
-    this.flashColor = '#fef3c7';
-    this.shakeTime = 0;
-    this.shakeMag = 0;
   }
 
   setReducedMotion(flag) {
@@ -199,22 +186,13 @@ export class StarMatchRenderer {
       const origin = this.cellCenter(step.origin.r, step.origin.c);
       const targets = (step.targets || []).map((t) => this.cellCenter(t.r, t.c));
       this.arcs.push({ origin, targets, age: 0, life: 0.34, color: '#fde68a' });
-      this.flashAlpha = 0.22;
-      this.flashColor = '#fde68a';
+      if (!this.reducedMotion) this.juice.flash('#fde68a', 0.22, 1.8);
       this.spawnBadge(origin.x, origin.y - this.cellSize * 0.3, COMBO_LABELS[step.comboType] || '虹晶超载!', '#fde68a', 1.15);
       return;
     }
 
     if (step.type === 'shuffle') {
-      this.rings.push({
-        x: this.width * 0.5,
-        y: this.height * 0.5,
-        maxR: this.width * 0.54,
-        color: '#e2a84b',
-        age: 0,
-        life: 0.48,
-        lineWidth: 5,
-      });
+      this.juice.ring(this.width * 0.5, this.height * 0.5, { maxRadius: this.width * 0.54, color: '#e2a84b', life: 0.48, lineWidth: 5 });
       this.spawnBadge(this.width * 0.5, this.height * 0.48, '星阵重排 · AUTO SHUFFLE', '#fde68a', 1.1);
       return;
     }
@@ -231,42 +209,13 @@ export class StarMatchRenderer {
       sumY += pt.y;
       const pal = item.color >= 0 ? GEM_PALETTE[item.color % GEM_PALETTE.length] : GEM_PALETTE[0];
       const count = cleared.length > 20 ? 3 : 6;
-      for (let i = 0; i < count; i += 1) {
-        const ang = (Math.PI * 2 * i) / count + ((item.id * 0.73 + i) % 1) * 0.6;
-        const speed = 75 + ((item.id * 31 + i * 47) % 140);
-        this.particles.push({
-          x: pt.x,
-          y: pt.y,
-          vx: Math.cos(ang) * speed,
-          vy: Math.sin(ang) * speed - 35,
-          size: 3.5 + ((item.id + i) % 4),
-          color: i % 3 === 0 ? pal.hi : pal.fill,
-          rot: ang,
-          vrot: (i % 2 === 0 ? 1 : -1) * 6,
-          age: 0,
-          life: 0.42 + ((i * 0.05) % 0.18),
-        });
-      }
+      this.juice.burst(pt.x, pt.y, { color: pal.fill, count, speed: 175, size: 4.5, life: 0.48, gravity: 300, drag: 1.4 });
     }
 
     // 2. 破冰碎片
     for (const iceHit of step.iceBroken || []) {
       const pt = this.cellCenter(iceHit.r, iceHit.c);
-      for (let i = 0; i < 4; i += 1) {
-        const ang = (Math.PI * 2 * i) / 4 + 0.4;
-        this.particles.push({
-          x: pt.x,
-          y: pt.y,
-          vx: Math.cos(ang) * 95,
-          vy: Math.sin(ang) * 95 - 20,
-          size: 4.5,
-          color: '#bae6fd',
-          rot: ang,
-          vrot: 7,
-          age: 0,
-          life: 0.4,
-        });
-      }
+      this.juice.burst(pt.x, pt.y, { color: '#bae6fd', count: 5, speed: 120, size: 4.2, life: 0.4, gravity: 240, drag: 1.5 });
     }
 
     // 3. 激光 / 闪电 / 超新星震荡波
@@ -287,48 +236,28 @@ export class StarMatchRenderer {
       } else if (fx.type === 'nova') {
         const pt = this.cellCenter(fx.row, fx.col);
         const maxR = (fx.radius + 0.85) * this.cellSize;
-        this.rings.push({
-          x: pt.x,
-          y: pt.y,
-          maxR,
-          color: fx.mega ? '#fde68a' : '#f59e0b',
-          age: 0,
-          life: fx.mega ? 0.45 : 0.34,
-          lineWidth: fx.mega ? 7 : 4.5,
-        });
-        this.rings.push({
-          x: pt.x,
-          y: pt.y,
-          maxR: maxR * 0.75,
-          color: '#38bdf8',
-          age: 0,
-          life: 0.32,
-          lineWidth: 3,
-        });
-        this.flashAlpha = Math.max(this.flashAlpha, fx.mega ? 0.32 : 0.16);
-        this.flashColor = '#fef3c7';
+        this.juice.ring(pt.x, pt.y, { maxRadius: maxR, color: fx.mega ? '#fde68a' : '#f59e0b', life: fx.mega ? 0.45 : 0.34, lineWidth: fx.mega ? 7 : 4.5 });
+        this.juice.ring(pt.x, pt.y, { maxRadius: maxR * 0.75, color: '#38bdf8', life: 0.32, lineWidth: 3 });
+        if (!this.reducedMotion) this.juice.flash('#fef3c7', fx.mega ? 0.32 : 0.16, 1.8);
         shake = Math.max(shake, fx.mega ? 10 : 6);
       } else if (fx.type === 'lightning') {
         const origin = this.cellCenter(fx.origin.r, fx.origin.c);
         const targets = (fx.targets || []).map((t) => this.cellCenter(t.r, t.c));
         const pal = fx.targetColor >= 0 ? GEM_PALETTE[fx.targetColor % GEM_PALETTE.length] : GEM_PALETTE[0];
         this.arcs.push({ origin, targets, age: 0, life: 0.38, color: pal.hi });
-        this.flashAlpha = Math.max(this.flashAlpha, 0.24);
-        this.flashColor = '#e0f2fe';
+        if (!this.reducedMotion) this.juice.flash('#e0f2fe', 0.24, 1.8);
         shake = Math.max(shake, 6.5);
       } else if (fx.type === 'supernova_wipe') {
         const pt = this.cellCenter(fx.origin.r, fx.origin.c);
-        this.rings.push({ x: pt.x, y: pt.y, maxR: this.width * 0.82, color: '#fde68a', age: 0, life: 0.55, lineWidth: 10 });
-        this.rings.push({ x: pt.x, y: pt.y, maxR: this.width * 0.65, color: '#38bdf8', age: 0, life: 0.48, lineWidth: 6 });
-        this.flashAlpha = 0.48;
-        this.flashColor = '#ffffff';
+        this.juice.ring(pt.x, pt.y, { maxRadius: this.width * 0.82, color: '#fde68a', life: 0.55, lineWidth: 10 });
+        this.juice.ring(pt.x, pt.y, { maxRadius: this.width * 0.65, color: '#38bdf8', life: 0.48, lineWidth: 6 });
+        if (!this.reducedMotion) this.juice.flash('#ffffff', 0.45, 1.8);
         shake = 12;
       }
     }
 
     if (shake > 0 && !this.reducedMotion) {
-      this.shakeTime = 0.22;
-      this.shakeMag = Math.max(this.shakeMag, shake);
+      this.juice.shake(Math.min(1, shake / 12), shake);
     }
 
     // 4. 飘字徽章（得分、连消倍率、特效组合名与极速加时）
@@ -374,27 +303,7 @@ export class StarMatchRenderer {
       }
     }
 
-    if (this.shakeTime > 0) {
-      this.shakeTime = Math.max(0, this.shakeTime - safeDt);
-      if (this.shakeTime === 0) this.shakeMag = 0;
-    }
-
-    if (this.flashAlpha > 0) {
-      this.flashAlpha = Math.max(0, this.flashAlpha - safeDt * 1.6);
-    }
-
-    for (let i = this.particles.length - 1; i >= 0; i -= 1) {
-      const p = this.particles[i];
-      p.age += safeDt;
-      if (p.age >= p.life) {
-        this.particles.splice(i, 1);
-      } else {
-        p.x += p.vx * safeDt;
-        p.y += p.vy * safeDt;
-        p.vy += 320 * safeDt;
-        p.rot += p.vrot * safeDt;
-      }
-    }
+    this.juice.step(safeDt);
 
     for (let i = this.beams.length - 1; i >= 0; i -= 1) {
       this.beams[i].age += safeDt;
@@ -404,11 +313,6 @@ export class StarMatchRenderer {
     for (let i = this.arcs.length - 1; i >= 0; i -= 1) {
       this.arcs[i].age += safeDt;
       if (this.arcs[i].age >= this.arcs[i].life) this.arcs.splice(i, 1);
-    }
-
-    for (let i = this.rings.length - 1; i >= 0; i -= 1) {
-      this.rings[i].age += safeDt;
-      if (this.rings[i].age >= this.rings[i].life) this.rings.splice(i, 1);
     }
 
     for (let i = this.badges.length - 1; i >= 0; i -= 1) {
@@ -427,12 +331,7 @@ export class StarMatchRenderer {
     ctx.scale(this.dpr, this.dpr);
 
     // 轻微震屏
-    if (this.shakeTime > 0 && !this.reducedMotion) {
-      const ratio = this.shakeTime / 0.22;
-      const dx = Math.sin(this.time * 90) * this.shakeMag * ratio;
-      const dy = Math.cos(this.time * 115) * this.shakeMag * ratio;
-      ctx.translate(dx, dy);
-    }
+    if (!this.reducedMotion) this.juice.applyShake(ctx);
 
     this._drawBoardFrame(ctx);
     this._drawSocketsAndIce(ctx);
@@ -446,15 +345,7 @@ export class StarMatchRenderer {
     this._drawSelectionAndHint(ctx);
     this._drawBeams(ctx);
     this._drawArcs(ctx);
-    this._drawRings(ctx);
-    this._drawParticles(ctx);
-
-    if (this.flashAlpha > 0.005) {
-      ctx.fillStyle = this.flashColor;
-      ctx.globalAlpha = this.flashAlpha;
-      ctx.fillRect(0, 0, this.width, this.height);
-      ctx.globalAlpha = 1;
-    }
+    this.juice.render(ctx, this.width, this.height);
     ctx.restore();
 
     this._drawBadges(ctx);
@@ -1129,46 +1020,6 @@ export class StarMatchRenderer {
         drawBolt('#e2a84b', 4.5);
         drawBolt(arc.color || '#ffffff', 1.8);
       }
-    }
-    ctx.restore();
-  }
-
-  _drawRings(ctx) {
-    if (!this.rings.length) return;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (const ring of this.rings) {
-      const t = easeOutCubic(ring.age / ring.life);
-      const alpha = Math.max(0, 1 - t);
-      ctx.globalAlpha = alpha;
-      ctx.strokeStyle = ring.color;
-      ctx.lineWidth = Math.max(1.5, ring.lineWidth * (1 - t * 0.5));
-      ctx.beginPath();
-      ctx.arc(ring.x, ring.y, Math.max(4, ring.maxR * t), 0, Math.PI * 2);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  _drawParticles(ctx) {
-    if (!this.particles.length) return;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (const p of this.particles) {
-      const alpha = Math.max(0, 1 - p.age / p.life);
-      ctx.save();
-      ctx.globalAlpha = alpha;
-      ctx.translate(p.x, p.y);
-      ctx.rotate(p.rot);
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.moveTo(0, -p.size);
-      ctx.lineTo(p.size * 0.78, 0);
-      ctx.lineTo(0, p.size);
-      ctx.lineTo(-p.size * 0.78, 0);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
     }
     ctx.restore();
   }

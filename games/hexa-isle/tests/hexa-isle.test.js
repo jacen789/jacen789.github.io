@@ -507,7 +507,8 @@ test('static hygiene: render.js decoupling, innerHTML, SW precache, relative pat
   assert.equal(html.includes('maximum-scale'), false);
   assert.equal(/(?:src|href)=["']\/(?!\/)/.test(html), false, 'index.html must use strictly relative paths');
 
-  const css = fs.readFileSync(path.join(GAME_ROOT, 'css/hexa-isle.css'), 'utf8');
+  assert.ok(html.includes('../../shared/fx.css'));
+  const css = fs.readFileSync(path.join(GAME_ROOT, '../../shared/fx.css'), 'utf8') + '\n' + fs.readFileSync(path.join(GAME_ROOT, 'css/hexa-isle.css'), 'utf8');
   assert.ok(css.includes('color-scheme: dark;'));
 
   const appSrc = fs.readFileSync(path.join(GAME_ROOT, 'js/app.js'), 'utf8');

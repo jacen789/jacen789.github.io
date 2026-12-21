@@ -22,6 +22,11 @@ export function roundedRect(ctx, x, y, width, height, radius) {
   ctx.closePath();
 }
 
+export function roundedRectPath(ctx, x, y, width, height, radius) {
+  ctx.beginPath();
+  roundedRect(ctx, x, y, width, height, radius);
+}
+
 export function fillRoundedRect(ctx, x, y, width, height, radius, fillStyle) {
   ctx.beginPath();
   roundedRect(ctx, x, y, width, height, radius);

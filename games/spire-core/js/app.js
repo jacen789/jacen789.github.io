@@ -16,7 +16,7 @@ import {
   resolveCardSpec,
 } from './engine.js';
 import { SpireAudio } from './audio.js';
-import { el, svgEl, registerServiceWorker } from '../../../shared/app-kit.js';
+import { el, svgEl, registerServiceWorker, bindIds } from '../../../shared/app-kit.js';
 import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'spire_core_v1';
@@ -331,83 +331,18 @@ function boot() {
   let eventPickChoiceId = null; // null | 'free_remove' | 'duplicate_best' | 'shrine_upgrade'
   let currentPileTab = 'deck';
 
-  const dom = {
-    dailyTag: document.getElementById('sc-daily-tag'),
-    pilotName: document.getElementById('sc-pilot-name'),
-    floorVal: document.getElementById('sc-floor-val'),
-    hpPill: document.getElementById('sc-hp-pill'),
-    hpVal: document.getElementById('sc-hp-val'),
-    goldVal: document.getElementById('sc-gold-val'),
-    deckBtn: document.getElementById('sc-deck-btn'),
-    deckCount: document.getElementById('sc-deck-count'),
-    modeStandard: document.getElementById('sc-mode-standard'),
-    modeDaily: document.getElementById('sc-mode-daily'),
-    pilotBtn: document.getElementById('sc-pilot-btn'),
-    rulesBtn: document.getElementById('sc-rules-btn'),
-    muteBtn: document.getElementById('sc-mute-btn'),
-    relicList: document.getElementById('sc-relic-list'),
-    banner: document.getElementById('sc-banner'),
-    bannerBadge: document.getElementById('sc-banner-badge'),
-    bannerText: document.getElementById('sc-banner-text'),
-    // Views
-    viewMap: document.getElementById('sc-view-map'),
-    viewCombat: document.getElementById('sc-view-combat'),
-    viewReward: document.getElementById('sc-view-reward'),
-    viewCampfire: document.getElementById('sc-view-campfire'),
-    viewShop: document.getElementById('sc-view-shop'),
-    viewEvent: document.getElementById('sc-view-event'),
-    // Map
-    mapEn: document.getElementById('sc-map-en'),
-    mapTitle: document.getElementById('sc-map-title'),
-    actStepper: document.getElementById('sc-act-stepper'),
-    mapEdges: document.getElementById('sc-map-edges'),
-    mapNodes: document.getElementById('sc-map-nodes'),
-    // Combat
-    arena: document.getElementById('sc-arena'),
-    vfxLayer: document.getElementById('sc-vfx-layer'),
-    playerBox: document.getElementById('sc-player-box'),
-    playerTitle: document.getElementById('sc-player-title'),
-    turnBadge: document.getElementById('sc-turn-badge'),
-    playerArt: document.getElementById('sc-player-art'),
-    playerHpText: document.getElementById('sc-player-hp-text'),
-    playerBlockBadge: document.getElementById('sc-player-block-badge'),
-    playerHpFill: document.getElementById('sc-player-hp-fill'),
-    playerHpShadow: document.getElementById('sc-player-hp-shadow'),
-    threatBadge: document.getElementById('sc-threat-badge'),
-    playerStatuses: document.getElementById('sc-player-statuses'),
-    enemiesGrid: document.getElementById('sc-enemies-grid'),
-    energyOrb: document.getElementById('sc-energy-orb'),
-    drawBtn: document.getElementById('sc-draw-btn'),
-    drawCount: document.getElementById('sc-draw-count'),
-    discardBtn: document.getElementById('sc-discard-btn'),
-    discardCount: document.getElementById('sc-discard-count'),
-    exhaustBtn: document.getElementById('sc-exhaust-btn'),
-    exhaustCount: document.getElementById('sc-exhaust-count'),
-    mulliganBtn: document.getElementById('sc-mulligan-btn'),
-    mulliganLabel: document.getElementById('sc-mulligan-label'),
-    hintBtn: document.getElementById('sc-hint-btn'),
-    targetBtn: document.getElementById('sc-target-btn'),
-    endTurnBtn: document.getElementById('sc-end-turn-btn'),
-    handWrap: document.getElementById('sc-hand-wrap'),
-    hand: document.getElementById('sc-hand'),
-    // Dialogs
-    pilotDialog: document.getElementById('sc-pilot-dialog'),
-    pilotGrid: document.getElementById('sc-pilot-grid'),
-    rulesDialog: document.getElementById('sc-rules-dialog'),
-    rulesRecords: document.getElementById('sc-rules-records'),
-    pileDialog: document.getElementById('sc-pile-dialog'),
-    pileTitle: document.getElementById('sc-pile-title'),
-    pileTabs: document.getElementById('sc-pile-tabs'),
-    pileGrid: document.getElementById('sc-pile-grid'),
-    summaryDialog: document.getElementById('sc-summary-dialog'),
-    summaryEyebrow: document.getElementById('sc-summary-eyebrow'),
-    summaryTitle: document.getElementById('sc-summary-title'),
-    summaryNote: document.getElementById('sc-summary-note'),
-    summaryStats: document.getElementById('sc-summary-stats'),
-    summaryRetryBtn: document.getElementById('sc-summary-retry-btn'),
-    summaryDailyBtn: document.getElementById('sc-summary-daily-btn'),
-    summaryPilotBtn: document.getElementById('sc-summary-pilot-btn'),
-  };
+  const dom = bindIds('sc-', `
+    dailyTag pilotName floorVal hpPill hpVal goldVal deckBtn deckCount modeStandard
+    modeDaily pilotBtn rulesBtn muteBtn relicList banner bannerBadge bannerText viewMap
+    viewCombat viewReward viewCampfire viewShop viewEvent mapEn mapTitle actStepper mapEdges
+    mapNodes arena vfxLayer playerBox playerTitle turnBadge playerArt playerHpText
+    playerBlockBadge playerHpFill playerHpShadow threatBadge playerStatuses enemiesGrid
+    energyOrb drawBtn drawCount discardBtn discardCount exhaustBtn exhaustCount mulliganBtn
+    mulliganLabel hintBtn targetBtn endTurnBtn handWrap hand pilotDialog pilotGrid
+    rulesDialog rulesRecords pileDialog pileTitle pileTabs pileGrid summaryDialog
+    summaryEyebrow summaryTitle summaryNote summaryStats summaryRetryBtn summaryDailyBtn
+    summaryPilotBtn
+  `);
 
   [dom.pilotDialog, dom.rulesDialog, dom.pileDialog, dom.summaryDialog].forEach(setupLightDismissFallback);
 

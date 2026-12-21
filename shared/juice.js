@@ -120,9 +120,11 @@ export class JuiceBox {
       size = 15,
       life = 0.75,
       vy = -44,
+      delay = 0,
+      stroke = false,
     } = opts;
     if (this.texts.length > 24) this.texts.shift();
-    this.texts.push({ x, y, text: String(text), color, size, life, maxLife: life, vy });
+    this.texts.push({ x, y, text: String(text), color, size, life, maxLife: life, vy, delay, stroke });
   }
 
   step(dt) {
@@ -166,6 +168,10 @@ export class JuiceBox {
 
     for (let i = this.texts.length - 1; i >= 0; i -= 1) {
       const t = this.texts[i];
+      if (t.delay > 0) {
+        t.delay -= safeDt;
+        continue;
+      }
       t.life -= safeDt;
       if (t.life <= 0) {
         this.texts.splice(i, 1);
@@ -227,11 +233,18 @@ export class JuiceBox {
       ctx.textBaseline = 'middle';
       for (let i = 0; i < this.texts.length; i += 1) {
         const item = this.texts[i];
+        if (item.delay > 0) continue;
         const ratio = Math.max(0, item.life / item.maxLife);
         ctx.globalAlpha = Math.min(1, ratio * 1.5);
-        ctx.font = `700 ${item.size}px system-ui, -apple-system, sans-serif`;
-        ctx.fillStyle = 'rgba(7, 10, 18, 0.72)';
-        ctx.fillText(item.text, item.x, item.y + 1.5);
+        ctx.font = `800 ${item.size}px system-ui, -apple-system, sans-serif`;
+        if (item.stroke) {
+          ctx.lineWidth = 3.5;
+          ctx.strokeStyle = 'rgba(7, 10, 18, 0.92)';
+          ctx.strokeText(item.text, item.x, item.y);
+        } else {
+          ctx.fillStyle = 'rgba(7, 10, 18, 0.72)';
+          ctx.fillText(item.text, item.x, item.y + 1.5);
+        }
         ctx.fillStyle = item.color;
         ctx.fillText(item.text, item.x, item.y);
       }

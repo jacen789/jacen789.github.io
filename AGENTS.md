@@ -83,7 +83,7 @@
 - **能力与依赖极简（零重复造轮子）**：Web 平台原生能力优先于手写 JS，成熟单文件标准库优先于自研脆弱轮子。通用基础设施全仓只保留一份权威实现，禁止在作品中散落手写副本：
   - 安全存储：`shared/game-storage.js`（`gameStorage`、`readJson`、`writeJson`），业务代码不直接裸调 `localStorage`；
   - 确定性随机与日期键：`shared/rng.js`（`createMulberry32`、`hashSeed`、`hashCoords` 等）；
-  - 通用运行时、状态与借力原语：`shared/app-kit.js`（`clamp`、`lerp`、`el`、`svgEl`、`formatBytes`、`formatClock`、`createToast`、`createStateMachine`、`createOverlayController`、`openDialog`、`closeDialog`、`downloadBlob`、`downloadText`、`copyText`、`shareContent`、`compressToUrlToken`、`decompressFromUrlToken`、`handoffSend`、`handoffReceive`、`bindGlobalDropAndPaste`、`consumeLaunchFiles`、`resizeCanvasDpr`、`bindTablist`、`watchReducedMotion`、`watchAutoHideBar`、`bindDialogFallback`、`registerServiceWorker`）；
+  - 通用运行时、状态与借力原语：`shared/app-kit.js`（`clamp`、`lerp`、`el`、`svgEl`、`bindIds`、`formatBytes`、`formatClock`、`createToast`、`createStateMachine`、`createOverlayController`、`openDialog`、`closeDialog`、`downloadBlob`、`downloadText`、`copyText`、`shareContent`、`compressToUrlToken`、`decompressFromUrlToken`、`handoffSend`、`handoffReceive`、`bindGlobalDropAndPaste`、`consumeLaunchFiles`、`resizeCanvasDpr`、`bindTablist`、`watchReducedMotion`、`watchAutoHideBar`、`bindDialogFallback`、`registerServiceWorker`）；
   - Canvas 游戏外壳与动效：`shared/game-shell.js`（`createCanvasGame`、循环与常亮/后台暂停）、`shared/juice.js`、`shared/synth.js`、`shared/sw-shell.js`。
 - **数据与控制流极简**：优先声明式配置表与数据驱动（如战绩表、关卡表、音效表、分类映射），用清晰的数据结构替代大段结构重复的过程式 `if/else` 与 DOM 拼接。保持作品列表、卡片与测试的单一真源。
 - **抽象与文件极简**：共享层同样克制——只沉淀已被多款作品验证的薄原语，不为单次需求造框架。不留僵尸文件、死函数、废弃样式与过时注释；图像优先 WebP/SVG、音效优先 Web Audio 实时合成以最小化离线包体积。

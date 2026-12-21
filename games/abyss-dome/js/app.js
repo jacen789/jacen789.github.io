@@ -16,7 +16,7 @@ import {
 import { AbyssDomeGame, PHASES, getDailyKey } from './engine.js';
 import { AbyssDomeRenderer } from './render.js';
 import { AbyssDomeAudio } from './audio.js';
-import { el, registerServiceWorker, watchReducedMotion, createToast } from '../../../shared/app-kit.js';
+import { el, registerServiceWorker, watchReducedMotion, createToast, bindIds } from '../../../shared/app-kit.js';
 import { gameStorage } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'abyss_dome_v1';
@@ -124,85 +124,19 @@ function boot() {
   // Motion preference sync
   watchReducedMotion((reduced) => renderer.setReducedMotion(reduced));
 
-  const dom = {
-    dailyTag: document.getElementById('ad-daily-tag'),
-    phaseLabel: document.getElementById('ad-phase-label'),
-    waveVal: document.getElementById('ad-wave-val'),
-    hpPill: document.getElementById('ad-hp-pill'),
-    hpVal: document.getElementById('ad-hp-val'),
-    ironVal: document.getElementById('ad-iron-val'),
-    cobaltVal: document.getElementById('ad-cobalt-val'),
-    energyVal: document.getElementById('ad-energy-val'),
-    relicVal: document.getElementById('ad-relic-val'),
-    modeStandard: document.getElementById('ad-mode-standard'),
-    modeDaily: document.getElementById('ad-mode-daily'),
-    domeBtn: document.getElementById('ad-dome-btn'),
-    restartBtn: document.getElementById('ad-restart-btn'),
-    rulesBtn: document.getElementById('ad-rules-btn'),
-    muteBtn: document.getElementById('ad-mute-btn'),
-
-    etaBar: document.getElementById('ad-eta-bar'),
-    etaBadge: document.getElementById('ad-eta-badge'),
-    etaReadout: document.getElementById('ad-eta-readout'),
-    etaFill: document.getElementById('ad-eta-fill'),
-    etaNotch: document.getElementById('ad-eta-notch'),
-
-    floatBar: document.getElementById('ad-dome-float-bar'),
-    floatWorkshop: document.getElementById('ad-float-workshop'),
-    floatDefend: document.getElementById('ad-float-defend'),
-    toast: document.getElementById('ad-toast'),
-
-    scoreVal: document.getElementById('ad-score-val'),
-    domeName: document.getElementById('ad-dome-name'),
-    domeSub: document.getElementById('ad-dome-sub'),
-    stratumVal: document.getElementById('ad-stratum-val'),
-    cargoVal: document.getElementById('ad-cargo-val'),
-    droneVal: document.getElementById('ad-drone-val'),
-    warpVal: document.getElementById('ad-warp-val'),
-    shaftHint: document.getElementById('ad-shaft-hint'),
-    gadgetList: document.getElementById('ad-gadget-list'),
-
-    workshopBtn: document.getElementById('ad-workshop-btn'),
-    sonarBtn: document.getElementById('ad-sonar-btn'),
-    sonarLabel: document.getElementById('ad-sonar-label'),
-    warpBtn: document.getElementById('ad-warp-btn'),
-    warpLabel: document.getElementById('ad-warp-label'),
-    tossBtn: document.getElementById('ad-toss-btn'),
-    overchargeBtn: document.getElementById('ad-overcharge-btn'),
-    overchargeLabel: document.getElementById('ad-overcharge-label'),
-    autofireBtn: document.getElementById('ad-autofire-btn'),
-    autofireLabel: document.getElementById('ad-autofire-label'),
-
-    joystick: document.getElementById('ad-joystick'),
-    joystickKnob: document.getElementById('ad-joystick-knob'),
-    touchSonar: document.getElementById('ad-touch-sonar'),
-    touchWarp: document.getElementById('ad-touch-warp'),
-    touchToss: document.getElementById('ad-touch-toss'),
-    touchPrimary: document.getElementById('ad-touch-primary'),
-
-    workshopDialog: document.getElementById('ad-workshop-dialog'),
-    upgradeGrid: document.getElementById('ad-upgrade-grid'),
-    wsIron: document.getElementById('ad-ws-iron'),
-    wsCobalt: document.getElementById('ad-ws-cobalt'),
-    wsEnergy: document.getElementById('ad-ws-energy'),
-    wsRepairBtn: document.getElementById('ad-ws-repair-btn'),
-
-    domeDialog: document.getElementById('ad-dome-dialog'),
-    domeGrid: document.getElementById('ad-dome-grid'),
-    domeLaunchBtn: document.getElementById('ad-dome-launch-btn'),
-
-    rulesDialog: document.getElementById('ad-rules-dialog'),
-    rulesCareer: document.getElementById('ad-rules-career'),
-
-    summaryDialog: document.getElementById('ad-summary-dialog'),
-    summaryEyebrow: document.getElementById('ad-summary-eyebrow'),
-    summaryTitle: document.getElementById('ad-summary-title'),
-    summaryNote: document.getElementById('ad-summary-note'),
-    summaryGrid: document.getElementById('ad-summary-grid'),
-    summaryEndlessBtn: document.getElementById('ad-summary-endless-btn'),
-    summaryDailyBtn: document.getElementById('ad-summary-daily-btn'),
-    summaryRetryBtn: document.getElementById('ad-summary-retry-btn'),
-  };
+  const dom = bindIds('ad-', `
+    dailyTag phaseLabel waveVal hpPill hpVal ironVal cobaltVal energyVal relicVal
+    modeStandard modeDaily domeBtn restartBtn rulesBtn muteBtn etaBar etaBadge etaReadout
+    etaFill etaNotch floatWorkshop floatDefend toast scoreVal domeName domeSub stratumVal
+    cargoVal droneVal warpVal shaftHint gadgetList workshopBtn sonarBtn sonarLabel warpBtn
+    warpLabel tossBtn overchargeBtn overchargeLabel autofireBtn autofireLabel joystick
+    joystickKnob touchSonar touchWarp touchToss touchPrimary workshopDialog upgradeGrid
+    wsIron wsCobalt wsEnergy wsRepairBtn domeDialog domeGrid domeLaunchBtn rulesDialog
+    rulesCareer summaryDialog summaryEyebrow summaryTitle summaryNote summaryGrid
+    summaryEndlessBtn summaryDailyBtn summaryRetryBtn
+  `, {
+    floatBar: 'ad-dome-float-bar',
+  });
 
   const allDialogs = [dom.workshopDialog, dom.domeDialog, dom.rulesDialog, dom.summaryDialog];
   allDialogs.forEach((dlg) => {

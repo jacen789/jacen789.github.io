@@ -39,88 +39,104 @@ import {
   normalizeRotation,
 } from './engine.js';
 import { PackForgeAudio } from './audio.js';
-import { el, svgEl, registerServiceWorker } from '../../../shared/app-kit.js';
+import { el, svgEl, registerServiceWorker, bindIds } from '../../../shared/app-kit.js';
+
+const ITEM_ICON_ALIASES = {
+  blade_gold: 'blade', blade_cryo: 'blade', blade_flame: 'blade', saber: 'blade', reaper: 'blade',
+  furnace: 'flame', venom_cannon: 'venom', aegis: 'shield', cryo: 'battery', reactor: 'battery',
+  heal: 'flask', pouch_long: 'pouch',
+};
+
+const ITEM_ICON_SHAPES = {
+  blade: (a) => [
+    ['path', { d: 'M16 3 L21 12 L18 23 L14 23 L11 12 Z', fill: a, stroke: '#f8fafc', 'stroke-width': 1.2 }],
+    ['path', { d: 'M16 5 L17.5 14 L16 21 L14.5 14 Z', fill: '#0b0f17', opacity: 0.45 }],
+    ['rect', { x: 11, y: 22, width: 10, height: 2.8, rx: 1.2, fill: '#cbd5e1' }],
+    ['rect', { x: 14.5, y: 24.8, width: 3, height: 4.5, rx: 1, fill: '#94a3b8' }],
+  ],
+  twinblades: () => [
+    ['path', { d: 'M10 4 L14 11 L13 24 L9 24 L8 11 Z', fill: '#38bdf8', stroke: '#e0f2fe', 'stroke-width': 1.1 }],
+    ['path', { d: 'M22 4 L24 11 L23 24 L19 24 L18 11 Z', fill: '#fb923c', stroke: '#fef08a', 'stroke-width': 1.1 }],
+    ['circle', { cx: 16, cy: 15, r: 3.5, fill: '#fde047' }],
+  ],
+  spear: (a, icon) => [
+    ['path', { d: 'M16 2 L21 11 L16 14 L11 11 Z', fill: a, stroke: '#fef9c3', 'stroke-width': 1.2 }],
+    ['rect', { x: 14.8, y: 13, width: 2.4, height: 16, rx: 1, fill: '#cbd5e1' }],
+    ...(icon === 'thunder_lance' ? [
+      ['path', { d: 'M8 14 L13 17 L9 22', fill: 'none', stroke: '#38bdf8', 'stroke-width': 1.8, 'stroke-linecap': 'round' }],
+      ['path', { d: 'M24 14 L19 17 L23 22', fill: 'none', stroke: '#fde047', 'stroke-width': 1.8, 'stroke-linecap': 'round' }],
+    ] : []),
+  ],
+  axe: (a) => [
+    ['rect', { x: 14.5, y: 7, width: 3, height: 21, rx: 1, fill: '#94a3b8' }],
+    ['path', { d: 'M6 9 Q16 5 26 9 L24 19 Q16 16 8 19 Z', fill: a, stroke: '#fed7aa', 'stroke-width': 1.3 }],
+  ],
+  flame: (a) => [
+    ['path', { d: 'M16 4 C21 10 25 14 23 21 C21 26 11 26 9 21 C7 15 11 11 13 8 C13 11 15 12 16 4 Z', fill: a, stroke: '#fef08a', 'stroke-width': 1.2 }],
+    ['path', { d: 'M16 13 C19 16 20 20 18 23 C16 24.5 14 24.5 13 22 C12 19 14 16 16 13 Z', fill: '#fde047' }],
+  ],
+  venom: (a) => [
+    ['path', { d: 'M16 4 C20 11 24 16 22 22 C20 27 12 27 10 22 C8 16 12 11 16 4 Z', fill: a, stroke: '#d1fae5', 'stroke-width': 1.2 }],
+    ['circle', { cx: 14, cy: 19, r: 2.2, fill: '#0b0f17' }],
+    ['circle', { cx: 19, cy: 17, r: 1.6, fill: '#0b0f17' }],
+  ],
+  shield: (a, icon) => [
+    ['path', { d: 'M7 6 L16 3.5 L25 6 L24 17 C23.5 22.5 19.5 26.5 16 28.5 C12.5 26.5 8.5 22.5 8 17 Z', fill: a, 'fill-opacity': 0.88, stroke: '#e0f2fe', 'stroke-width': 1.4 }],
+    ['path', { d: 'M11 10 L16 8 L21 10 L20.2 17 C19.8 20.4 17.8 22.6 16 24 C14.2 22.6 12.2 20.4 11.8 17 Z', fill: '#0b0f17', 'fill-opacity': 0.5 }],
+    ...(icon === 'thorns' || icon === 'bastion'
+      ? [['path', { d: 'M4 12 L8 14 L4 16 M28 12 L24 14 L28 16', fill: 'none', stroke: '#fde047', 'stroke-width': 1.8, 'stroke-linecap': 'round' }]]
+      : icon === 'immortal_shield'
+        ? [['path', { d: 'M16 12 L16 20 M12 16 L20 16', stroke: '#a7f3d0', 'stroke-width': 2.4, 'stroke-linecap': 'round' }]]
+        : []),
+  ],
+  battery: (a) => [
+    ['rect', { x: 9, y: 6, width: 14, height: 21, rx: 3.5, fill: '#121a28', stroke: a, 'stroke-width': 1.8 }],
+    ['rect', { x: 13, y: 3, width: 6, height: 3, rx: 1, fill: a }],
+    ['rect', { x: 12, y: 10, width: 8, height: 13, rx: 2, fill: a, opacity: 0.85 }],
+    ['path', { d: 'M17 11 L13.5 16.5 L16.5 16.5 L15 22 L19 15.8 L16 15.8 Z', fill: '#0b0f17' }],
+  ],
+  coil: (a) => [
+    ['circle', { cx: 16, cy: 16, r: 10, fill: 'none', stroke: a, 'stroke-width': 2.2, 'stroke-dasharray': '5 3' }],
+    ['circle', { cx: 16, cy: 16, r: 4.5, fill: '#fde047' }],
+    ['path', { d: 'M16 4 L16 10 M16 22 L16 28 M4 16 L10 16 M22 16 L28 16', stroke: a, 'stroke-width': 1.8 }],
+  ],
+  flask: (a) => [
+    ['rect', { x: 13, y: 4, width: 6, height: 4, rx: 1, fill: '#cbd5e1' }],
+    ['path', { d: 'M12 8 L20 8 L24 23 C24.5 25.5 22.8 27 20.5 27 L11.5 27 C9.2 27 7.5 25.5 8 23 Z', fill: a, 'fill-opacity': 0.85, stroke: '#ecfdf5', 'stroke-width': 1.2 }],
+    ['path', { d: 'M16 14 L16 22 M12 18 L20 18', stroke: '#0b0f17', 'stroke-width': 2.4, 'stroke-linecap': 'round' }],
+  ],
+  drone: (a, icon) => [
+    ['polygon', { points: '16,5 26,16 16,27 6,16', fill: '#121a28', stroke: a, 'stroke-width': 1.8 }],
+    ['circle', { cx: 16, cy: 16, r: 4.2, fill: a }],
+    ...(icon === 'swarm' ? [
+      ['circle', { cx: 7, cy: 8, r: 2.5, fill: '#fde047' }],
+      ['circle', { cx: 25, cy: 8, r: 2.5, fill: '#fde047' }],
+      ['circle', { cx: 25, cy: 24, r: 2.5, fill: '#38bdf8' }],
+    ] : []),
+  ],
+  fang: (a) => [['path', { d: 'M9 6 C14 14 14 21 11 27 C17 22 21 15 23 6 C18 9 14 9 9 6 Z', fill: a, stroke: '#fecdd3', 'stroke-width': 1.3 }]],
+  pouch: (a) => [
+    ['rect', { x: 5, y: 6, width: 22, height: 20, rx: 4, fill: '#10292b', stroke: a, 'stroke-width': 1.8, 'stroke-dasharray': '4 2' }],
+    ['path', { d: 'M16 11 L16 21 M11 16 L21 16', stroke: a, 'stroke-width': 2.4, 'stroke-linecap': 'round' }],
+  ],
+  gem: (a) => [
+    ['polygon', { points: '16,3 27,13 22,27 10,27 5,13', fill: a, stroke: '#f8fafc', 'stroke-width': 1.3 }],
+    ['polygon', { points: '16,8 22,14 19,22 13,22 10,14', fill: '#0b0f17', opacity: 0.35 }],
+  ],
+};
+ITEM_ICON_SHAPES.thunder_lance = ITEM_ICON_SHAPES.spear;
+ITEM_ICON_SHAPES.thorns = ITEM_ICON_SHAPES.bastion = ITEM_ICON_SHAPES.immortal_shield = ITEM_ICON_SHAPES.shield;
+ITEM_ICON_SHAPES.swarm = ITEM_ICON_SHAPES.drone;
 
 function createItemIconSvg(itemDef, size = 26) {
   const accent = itemDef?.accent || '#e2a84b';
   const icon = itemDef?.icon || 'gem';
-  const svg = svgEl('svg', {
-    viewBox: '0 0 32 32',
-    width: size,
-    height: size,
-    class: 'pf-mod-svg',
-    'aria-hidden': 'true',
-  });
-
-  const add = (tag, attrs) => svg.appendChild(svgEl(tag, attrs));
-
-  if (icon === 'blade' || icon === 'blade_gold' || icon === 'blade_cryo' || icon === 'blade_flame' || icon === 'saber' || icon === 'reaper') {
-    add('path', { d: 'M16 3 L21 12 L18 23 L14 23 L11 12 Z', fill: accent, stroke: '#f8fafc', 'stroke-width': 1.2 });
-    add('path', { d: 'M16 5 L17.5 14 L16 21 L14.5 14 Z', fill: '#0b0f17', opacity: 0.45 });
-    add('rect', { x: 11, y: 22, width: 10, height: 2.8, rx: 1.2, fill: '#cbd5e1' });
-    add('rect', { x: 14.5, y: 24.8, width: 3, height: 4.5, rx: 1, fill: '#94a3b8' });
-  } else if (icon === 'twinblades') {
-    add('path', { d: 'M10 4 L14 11 L13 24 L9 24 L8 11 Z', fill: '#38bdf8', stroke: '#e0f2fe', 'stroke-width': 1.1 });
-    add('path', { d: 'M22 4 L24 11 L23 24 L19 24 L18 11 Z', fill: '#fb923c', stroke: '#fef08a', 'stroke-width': 1.1 });
-    add('circle', { cx: 16, cy: 15, r: 3.5, fill: '#fde047' });
-  } else if (icon === 'spear' || icon === 'thunder_lance') {
-    add('path', { d: 'M16 2 L21 11 L16 14 L11 11 Z', fill: accent, stroke: '#fef9c3', 'stroke-width': 1.2 });
-    add('rect', { x: 14.8, y: 13, width: 2.4, height: 16, rx: 1, fill: '#cbd5e1' });
-    if (icon === 'thunder_lance') {
-      add('path', { d: 'M8 14 L13 17 L9 22', fill: 'none', stroke: '#38bdf8', 'stroke-width': 1.8, 'stroke-linecap': 'round' });
-      add('path', { d: 'M24 14 L19 17 L23 22', fill: 'none', stroke: '#fde047', 'stroke-width': 1.8, 'stroke-linecap': 'round' });
-    }
-  } else if (icon === 'axe') {
-    add('rect', { x: 14.5, y: 7, width: 3, height: 21, rx: 1, fill: '#94a3b8' });
-    add('path', { d: 'M6 9 Q16 5 26 9 L24 19 Q16 16 8 19 Z', fill: accent, stroke: '#fed7aa', 'stroke-width': 1.3 });
-  } else if (icon === 'flame' || icon === 'furnace') {
-    add('path', { d: 'M16 4 C21 10 25 14 23 21 C21 26 11 26 9 21 C7 15 11 11 13 8 C13 11 15 12 16 4 Z', fill: accent, stroke: '#fef08a', 'stroke-width': 1.2 });
-    add('path', { d: 'M16 13 C19 16 20 20 18 23 C16 24.5 14 24.5 13 22 C12 19 14 16 16 13 Z', fill: '#fde047' });
-  } else if (icon === 'venom' || icon === 'venom_cannon') {
-    add('path', { d: 'M16 4 C20 11 24 16 22 22 C20 27 12 27 10 22 C8 16 12 11 16 4 Z', fill: accent, stroke: '#d1fae5', 'stroke-width': 1.2 });
-    add('circle', { cx: 14, cy: 19, r: 2.2, fill: '#0b0f17' });
-    add('circle', { cx: 19, cy: 17, r: 1.6, fill: '#0b0f17' });
-  } else if (icon === 'shield' || icon === 'aegis' || icon === 'thorns' || icon === 'bastion' || icon === 'immortal_shield') {
-    add('path', { d: 'M7 6 L16 3.5 L25 6 L24 17 C23.5 22.5 19.5 26.5 16 28.5 C12.5 26.5 8.5 22.5 8 17 Z', fill: accent, 'fill-opacity': 0.88, stroke: '#e0f2fe', 'stroke-width': 1.4 });
-    add('path', { d: 'M11 10 L16 8 L21 10 L20.2 17 C19.8 20.4 17.8 22.6 16 24 C14.2 22.6 12.2 20.4 11.8 17 Z', fill: '#0b0f17', 'fill-opacity': 0.5 });
-    if (icon === 'thorns' || icon === 'bastion') {
-      add('path', { d: 'M4 12 L8 14 L4 16 M28 12 L24 14 L28 16', fill: 'none', stroke: '#fde047', 'stroke-width': 1.8, 'stroke-linecap': 'round' });
-    } else if (icon === 'immortal_shield') {
-      add('path', { d: 'M16 12 L16 20 M12 16 L20 16', stroke: '#a7f3d0', 'stroke-width': 2.4, 'stroke-linecap': 'round' });
-    }
-  } else if (icon === 'battery' || icon === 'cryo' || icon === 'reactor') {
-    add('rect', { x: 9, y: 6, width: 14, height: 21, rx: 3.5, fill: '#121a28', stroke: accent, 'stroke-width': 1.8 });
-    add('rect', { x: 13, y: 3, width: 6, height: 3, rx: 1, fill: accent });
-    add('rect', { x: 12, y: 10, width: 8, height: 13, rx: 2, fill: accent, opacity: 0.85 });
-    add('path', { d: 'M17 11 L13.5 16.5 L16.5 16.5 L15 22 L19 15.8 L16 15.8 Z', fill: '#0b0f17' });
-  } else if (icon === 'coil') {
-    add('circle', { cx: 16, cy: 16, r: 10, fill: 'none', stroke: accent, 'stroke-width': 2.2, 'stroke-dasharray': '5 3' });
-    add('circle', { cx: 16, cy: 16, r: 4.5, fill: '#fde047' });
-    add('path', { d: 'M16 4 L16 10 M16 22 L16 28 M4 16 L10 16 M22 16 L28 16', stroke: accent, 'stroke-width': 1.8 });
-  } else if (icon === 'flask' || icon === 'heal') {
-    add('rect', { x: 13, y: 4, width: 6, height: 4, rx: 1, fill: '#cbd5e1' });
-    add('path', { d: 'M12 8 L20 8 L24 23 C24.5 25.5 22.8 27 20.5 27 L11.5 27 C9.2 27 7.5 25.5 8 23 Z', fill: accent, 'fill-opacity': 0.85, stroke: '#ecfdf5', 'stroke-width': 1.2 });
-    add('path', { d: 'M16 14 L16 22 M12 18 L20 18', stroke: '#0b0f17', 'stroke-width': 2.4, 'stroke-linecap': 'round' });
-  } else if (icon === 'drone' || icon === 'swarm') {
-    add('polygon', { points: '16,5 26,16 16,27 6,16', fill: '#121a28', stroke: accent, 'stroke-width': 1.8 });
-    add('circle', { cx: 16, cy: 16, r: 4.2, fill: accent });
-    if (icon === 'swarm') {
-      add('circle', { cx: 7, cy: 8, r: 2.5, fill: '#fde047' });
-      add('circle', { cx: 25, cy: 8, r: 2.5, fill: '#fde047' });
-      add('circle', { cx: 25, cy: 24, r: 2.5, fill: '#38bdf8' });
-    }
-  } else if (icon === 'fang') {
-    add('path', { d: 'M9 6 C14 14 14 21 11 27 C17 22 21 15 23 6 C18 9 14 9 9 6 Z', fill: accent, stroke: '#fecdd3', 'stroke-width': 1.3 });
-  } else if (icon === 'pouch' || icon === 'pouch_long') {
-    add('rect', { x: 5, y: 6, width: 22, height: 20, rx: 4, fill: '#10292b', stroke: accent, 'stroke-width': 1.8, 'stroke-dasharray': '4 2' });
-    add('path', { d: 'M16 11 L16 21 M11 16 L21 16', stroke: accent, 'stroke-width': 2.4, 'stroke-linecap': 'round' });
-  } else {
-    // gem / core / catalyst
-    add('polygon', { points: '16,3 27,13 22,27 10,27 5,13', fill: accent, stroke: '#f8fafc', 'stroke-width': 1.3 });
-    add('polygon', { points: '16,8 22,14 19,22 13,22 10,14', fill: '#0b0f17', opacity: 0.35 });
-  }
-
-  return svg;
+  const builder = ITEM_ICON_SHAPES[ITEM_ICON_ALIASES[icon] || icon] || ITEM_ICON_SHAPES.gem;
+  return svgEl(
+    'svg',
+    { viewBox: '0 0 32 32', width: size, height: size, class: 'pf-mod-svg', 'aria-hidden': 'true' },
+    ...builder(accent, icon).map(([tag, attrs]) => svgEl(tag, attrs)),
+  );
 }
 
 function createShapeMiniGrid(itemDef, rotation = 0) {
@@ -152,135 +168,25 @@ function boot() {
   const audio = new PackForgeAudio();
   let career = loadCareer();
 
-  const dom = {
-    intel: document.getElementById('pf-intel'),
-    intelDialog: document.getElementById('pf-intel-dialog'),
-    intelBtn: document.getElementById('pf-intel-btn'),
-    cancelBtn: document.getElementById('pf-cancel-btn'),
-    dailyTag: document.getElementById('pf-daily-tag'),
-    roundLabel: document.getElementById('pf-round-label'),
-    winsVal: document.getElementById('pf-wins-val'),
-    livesPill: document.getElementById('pf-lives-pill'),
-    lifePips: document.getElementById('pf-life-pips'),
-    livesVal: document.getElementById('pf-lives-val'),
-    goldVal: document.getElementById('pf-gold-val'),
-    cargoVal: document.getElementById('pf-cargo-val'),
-    commanderBtn: document.getElementById('pf-commander-btn'),
-    cmdDot: document.getElementById('pf-cmd-dot'),
-    cmdName: document.getElementById('pf-cmd-name'),
-    blueprintsBtn: document.getElementById('pf-blueprints-btn'),
-    bpBadge: document.getElementById('pf-bp-badge'),
-    modeStandard: document.getElementById('pf-mode-standard'),
-    modeDaily: document.getElementById('pf-mode-daily'),
-    restartBtn: document.getElementById('pf-restart-btn'),
-    rulesBtn: document.getElementById('pf-rules-btn'),
-    muteBtn: document.getElementById('pf-mute-btn'),
-
-    staminaStrip: document.getElementById('pf-stamina-strip'),
-    stamBadge: document.getElementById('pf-stam-badge'),
-    stamSupply: document.getElementById('pf-stam-supply'),
-    stamDemand: document.getElementById('pf-stam-demand'),
-    stamEff: document.getElementById('pf-stam-eff'),
-    stamFill: document.getElementById('pf-stam-fill'),
-    stamMsg: document.getElementById('pf-stam-msg'),
-    forgeNowBtn: document.getElementById('pf-forge-now-btn'),
-    forgeReadyCount: document.getElementById('pf-forge-ready-count'),
-
-    arena: document.getElementById('pf-arena'),
-    fighterPlayer: document.getElementById('pf-fighter-player'),
-    fighterRival: document.getElementById('pf-fighter-rival'),
-    pName: document.getElementById('pf-p-name'),
-    pHpText: document.getElementById('pf-p-hp-text'),
-    pHpBar: document.getElementById('pf-p-hp-bar'),
-    pBlockBar: document.getElementById('pf-p-block-bar'),
-    pBlockText: document.getElementById('pf-p-block-text'),
-    pStamBar: document.getElementById('pf-p-stam-bar'),
-    pStamText: document.getElementById('pf-p-stam-text'),
-    pStatus: document.getElementById('pf-p-status'),
-    rName: document.getElementById('pf-r-name'),
-    rHpText: document.getElementById('pf-r-hp-text'),
-    rHpBar: document.getElementById('pf-r-hp-bar'),
-    rBlockBar: document.getElementById('pf-r-block-bar'),
-    rBlockText: document.getElementById('pf-r-block-text'),
-    rStamBar: document.getElementById('pf-r-stam-bar'),
-    rStamText: document.getElementById('pf-r-stam-text'),
-    rStatus: document.getElementById('pf-r-status'),
-    battleClock: document.getElementById('pf-battle-clock'),
-    fatigueTag: document.getElementById('pf-fatigue-tag'),
-    skipBattleBtn: document.getElementById('pf-skip-battle-btn'),
-    fxStage: document.getElementById('pf-fx-stage'),
-    battleResult: document.getElementById('pf-battle-result'),
-    resultTitle: document.getElementById('pf-result-title'),
-    resultSub: document.getElementById('pf-result-sub'),
-    nextRoundBtn: document.getElementById('pf-next-round-btn'),
-
-    stageBanner: document.getElementById('pf-stage-banner'),
-    bannerBadge: document.getElementById('pf-banner-badge'),
-    bannerText: document.getElementById('pf-banner-text'),
-    synergyChip: document.getElementById('pf-synergy-chip'),
-    forgeChip: document.getElementById('pf-forge-chip'),
-
-    gridStage: document.getElementById('pf-grid-stage'),
+  const dom = bindIds('pf-', `
+    intel intelDialog intelBtn cancelBtn dailyTag roundLabel winsVal livesPill lifePips
+    livesVal goldVal cargoVal commanderBtn cmdDot cmdName blueprintsBtn bpBadge modeStandard
+    modeDaily restartBtn rulesBtn muteBtn staminaStrip stamBadge stamSupply stamDemand
+    stamEff stamFill stamMsg forgeNowBtn forgeReadyCount arena fighterPlayer fighterRival
+    pName pHpText pHpBar pBlockBar pBlockText pStamBar pStamText pStatus rName rHpText
+    rHpBar rBlockBar rBlockText rStamBar rStamText rStatus battleClock fatigueTag
+    skipBattleBtn fxStage battleResult resultTitle resultSub nextRoundBtn stageBanner
+    bannerBadge bannerText synergyChip forgeChip gridStage gridItems gridSvg gridStars
+    gridGhost benchSlots rotateBtn sellBtn sellLabel shopConsole battleConsole inspRarity
+    inspName inspCost inspStats inspDesc inspSynergies inspRecipes wishPill wishText
+    wishClear shopSlots rerollBtn rerollLabel shopBpBtn nextRivalTag nextRivalName
+    nextRivalSub nextRivalChips battleBtn battleBtnLabel dpsTotal dpsList rivalItemCount
+    rivalList dragFloat liveRegion commanderDialog cmdGrid blueprintDialog bpList bpForgeBtn
+    rulesDialog rulesRecords summaryDialog summaryEyebrow summaryTitle summaryBadges
+    summaryNote summaryGrid summaryEndlessBtn summaryNewBtn summaryDailyBtn
+  `, {
     gridCells: gridCellsEl,
-    gridItems: document.getElementById('pf-grid-items'),
-    gridSvg: document.getElementById('pf-grid-svg'),
-    gridStars: document.getElementById('pf-grid-stars'),
-    gridGhost: document.getElementById('pf-grid-ghost'),
-
-    benchSlots: document.getElementById('pf-bench-slots'),
-    rotateBtn: document.getElementById('pf-rotate-btn'),
-    sellBtn: document.getElementById('pf-sell-btn'),
-    sellLabel: document.getElementById('pf-sell-label'),
-
-    shopConsole: document.getElementById('pf-shop-console'),
-    battleConsole: document.getElementById('pf-battle-console'),
-    inspRarity: document.getElementById('pf-insp-rarity'),
-    inspName: document.getElementById('pf-insp-name'),
-    inspCost: document.getElementById('pf-insp-cost'),
-    inspStats: document.getElementById('pf-insp-stats'),
-    inspDesc: document.getElementById('pf-insp-desc'),
-    inspSynergies: document.getElementById('pf-insp-synergies'),
-    inspRecipes: document.getElementById('pf-insp-recipes'),
-
-    wishPill: document.getElementById('pf-wish-pill'),
-    wishText: document.getElementById('pf-wish-text'),
-    wishClear: document.getElementById('pf-wish-clear'),
-    shopSlots: document.getElementById('pf-shop-slots'),
-    rerollBtn: document.getElementById('pf-reroll-btn'),
-    rerollLabel: document.getElementById('pf-reroll-label'),
-    shopBpBtn: document.getElementById('pf-shop-bp-btn'),
-    nextRivalTag: document.getElementById('pf-next-rival-tag'),
-    nextRivalName: document.getElementById('pf-next-rival-name'),
-    nextRivalSub: document.getElementById('pf-next-rival-sub'),
-    nextRivalChips: document.getElementById('pf-next-rival-chips'),
-    battleBtn: document.getElementById('pf-battle-btn'),
-    battleBtnLabel: document.getElementById('pf-battle-btn-label'),
-
-    dpsTotal: document.getElementById('pf-dps-total'),
-    dpsList: document.getElementById('pf-dps-list'),
-    rivalItemCount: document.getElementById('pf-rival-item-count'),
-    rivalList: document.getElementById('pf-rival-list'),
-
-    dragFloat: document.getElementById('pf-drag-float'),
-    liveRegion: document.getElementById('pf-live-region'),
-
-    commanderDialog: document.getElementById('pf-commander-dialog'),
-    cmdGrid: document.getElementById('pf-cmd-grid'),
-    blueprintDialog: document.getElementById('pf-blueprint-dialog'),
-    bpList: document.getElementById('pf-bp-list'),
-    bpForgeBtn: document.getElementById('pf-bp-forge-btn'),
-    rulesDialog: document.getElementById('pf-rules-dialog'),
-    rulesRecords: document.getElementById('pf-rules-records'),
-    summaryDialog: document.getElementById('pf-summary-dialog'),
-    summaryEyebrow: document.getElementById('pf-summary-eyebrow'),
-    summaryTitle: document.getElementById('pf-summary-title'),
-    summaryBadges: document.getElementById('pf-summary-badges'),
-    summaryNote: document.getElementById('pf-summary-note'),
-    summaryGrid: document.getElementById('pf-summary-grid'),
-    summaryEndlessBtn: document.getElementById('pf-summary-endless-btn'),
-    summaryNewBtn: document.getElementById('pf-summary-new-btn'),
-    summaryDailyBtn: document.getElementById('pf-summary-daily-btn'),
-  };
+  });
 
   // Setup Safari closedby light-dismiss fallback on all native dialogs
   [dom.commanderDialog, dom.blueprintDialog, dom.rulesDialog, dom.summaryDialog, dom.intelDialog].forEach(setupLightDismissFallback);

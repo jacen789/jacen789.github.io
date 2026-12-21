@@ -5,6 +5,8 @@
  */
 
 import { hashCoords as hashFloat } from '../../../shared/rng.js';
+import { roundedRectPath as drawRoundedRect } from '../../../shared/canvas-path.js';
+import { JuiceBox } from '../../../shared/juice.js';
 
 export const HEX_RADIUS = 56;
 export const ISO_Y_SCALE = 0.88;
@@ -165,17 +167,6 @@ function easeOutBack(t) {
   const c1 = 1.70158;
   const c3 = c1 + 1;
   return 1 + c3 * ((t - 1) ** 3) + c1 * ((t - 1) ** 2);
-}
-
-function drawRoundedRect(ctx, x, y, w, h, r) {
-  const rad = Math.min(r, w * 0.5, h * 0.5);
-  ctx.beginPath();
-  ctx.moveTo(x + rad, y);
-  ctx.arcTo(x + w, y, x + w, y + h, rad);
-  ctx.arcTo(x + w, y + h, x, y + h, rad);
-  ctx.arcTo(x, y + h, x, y, rad);
-  ctx.arcTo(x, y, x + w, y, rad);
-  ctx.closePath();
 }
 
 /**
@@ -968,7 +959,7 @@ export class HexaIsleRenderer {
     this.placeAnims = new Map();
     this.matchBeams = [];
     this.clusterBlooms = [];
-    this.particles = [];
+    this.juice = new JuiceBox({ maxParticles: 200 });
     this.floatingTexts = [];
     this.ripples = [];
   }
@@ -991,7 +982,7 @@ export class HexaIsleRenderer {
     this.placeAnims.clear();
     this.matchBeams = [];
     this.clusterBlooms = [];
-    this.particles = [];
+    this.juice.clear();
     this.floatingTexts = [];
     this.ripples = [];
   }
@@ -1028,20 +1019,8 @@ export class HexaIsleRenderer {
       });
       const mx = (va.x + vb.x) * 0.5;
       const my = (va.y + vb.y) * 0.5;
-      for (let i = 0; i < 6; i += 1) {
-        const ang = hashFloat(evt.q * 17 + i, evt.r * 23 + dir, Math.floor(this.time * 100)) * TWO_PI;
-        const spd = 28 + hashFloat(i, dir, 5) * 65;
-        this.particles.push({
-          x: mx,
-          y: my,
-          vx: Math.cos(ang) * spd,
-          vy: Math.sin(ang) * spd - 22,
-          size: 2.2 + hashFloat(dir, i, 9) * 2.4,
-          color: i % 2 === 0 ? '#fde047' : '#38bdf8',
-          age: 0,
-          duration: 0.55 + hashFloat(i, dir, 13) * 0.3,
-        });
-      }
+      this.juice.burst(mx, my, { count: 4, color: '#fde047', speed: 85, size: 3.2, life: 0.65, gravity: 85, drag: 2.2 });
+      this.juice.burst(mx, my, { count: 2, color: '#38bdf8', speed: 75, size: 2.8, life: 0.6, gravity: 85, drag: 2.2 });
     }
 
     // 漂浮得分文字
@@ -1084,37 +1063,12 @@ export class HexaIsleRenderer {
       });
 
       const p = axialToWorld(coord.q, coord.r);
-      for (let k = 0; k < 5; k += 1) {
-        const ang = ((k / 5) + idx * 0.17) * TWO_PI;
-        const spd = 36 + (k % 3) * 28;
-        this.particles.push({
-          x: p.x,
-          y: p.y - 6,
-          vx: Math.cos(ang) * spd,
-          vy: Math.sin(ang) * spd - 35,
-          size: 2.6 + (k % 2) * 1.4,
-          color: k % 2 === 0 ? '#fde047' : st.bright,
-          age: -Math.min(0.3, idx * 0.03),
-          duration: 0.85,
-        });
-      }
+      this.juice.burst(p.x, p.y - 6, { count: 4, color: idx % 2 === 0 ? '#fde047' : st.bright, speed: 78, size: 3.2, life: 0.85, gravity: 85, drag: 2 });
     });
 
     // 中心烟花礼炮
-    for (let i = 0; i < 20; i += 1) {
-      const ang = (i / 20) * TWO_PI;
-      const spd = 55 + (i % 4) * 26;
-      this.particles.push({
-        x: originPos.x,
-        y: originPos.y - 16,
-        vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 40,
-        size: 3 + (i % 3) * 1.1,
-        color: i % 3 === 0 ? '#fde047' : (i % 3 === 1 ? st.bright : '#38bdf8'),
-        age: 0,
-        duration: 0.95,
-      });
-    }
+    this.juice.burst(originPos.x, originPos.y - 16, { count: 12, color: '#fde047', speed: 115, size: 3.8, life: 0.95, gravity: 85, drag: 1.8 });
+    this.juice.burst(originPos.x, originPos.y - 16, { count: 8, color: st.bright, speed: 100, size: 3.4, life: 0.9, gravity: 85, drag: 1.8 });
 
     this.floatingTexts.push({
       x: originPos.x,
@@ -1151,15 +1105,7 @@ export class HexaIsleRenderer {
       return c.age < c.delay + c.duration;
     });
 
-    this.particles = this.particles.filter((p) => {
-      p.age += safeDt;
-      if (p.age < 0) return true;
-      p.x += p.vx * safeDt;
-      p.y += p.vy * safeDt;
-      p.vy += 85 * safeDt;
-      p.vx *= 0.96;
-      return p.age < p.duration;
-    });
+    this.juice.step(safeDt);
 
     this.floatingTexts = this.floatingTexts.filter((ft) => {
       ft.age += safeDt;
@@ -1252,7 +1198,7 @@ export class HexaIsleRenderer {
     this._drawQuestBadges(ctx, snapshot.activeQuests || [], interaction.focusedQuestId);
 
     // 10. 烟花粒子与漂浮加分文字
-    this._drawParticles(ctx);
+    this.juice.render(ctx);
     this._drawFloatingTexts(ctx);
 
     ctx.restore(); // end world coords
@@ -1645,22 +1591,6 @@ export class HexaIsleRenderer {
       ctx.stroke();
       ctx.restore();
     }
-  }
-
-  _drawParticles(ctx) {
-    if (!this.particles.length) return;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (const p of this.particles) {
-      if (p.age < 0) continue;
-      const t = Math.min(1, p.age / p.duration);
-      ctx.globalAlpha = (1 - t) * 0.95;
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.size * (1 - t * 0.45), 0, TWO_PI);
-      ctx.fill();
-    }
-    ctx.restore();
   }
 
   _drawFloatingTexts(ctx) {

@@ -516,6 +516,12 @@ test('Less is More guardrails: single-source shared primitives and zero duplicat
     if (rel !== 'shared/app-kit.js' && /\bfunction\s+(?:openDialogSafe|closeDialogSafe)\s*\(/.test(code)) {
       violations.push(`${rel}: duplicate dialog open/close wrapper (use openDialog/closeDialog from shared/app-kit.js)`);
     }
+    if (rel !== 'shared/canvas-path.js' && /\bfunction\s+(?:roundedRectPath|roundRectPath|drawRoundedRect|traceRoundRect)\s*\(/.test(code)) {
+      violations.push(`${rel}: duplicate rounded-rect path helper (use roundedRectPath from shared/canvas-path.js)`);
+    }
+    if (rel.startsWith('games/') && /\bnew\s+(?:window\.)?(?:AudioContext|webkitAudioContext)\b/.test(code)) {
+      violations.push(`${rel}: raw AudioContext instantiation in game (extend Synth from shared/synth.js)`);
+    }
   }
 
   const cssFiles = walkFiles(REPO_ROOT).filter((f) => f.endsWith('.css') && !f.startsWith(path.join(REPO_ROOT, 'shared') + path.sep));
@@ -525,8 +531,8 @@ test('Less is More guardrails: single-source shared primitives and zero duplicat
     if (/box-sizing:\s*border-box/.test(css)) {
       violations.push(`${rel}: duplicate box-sizing reset (inherited from shared/fx.css)`);
     }
-    if (/::-webkit-scrollbar/.test(css)) {
-      violations.push(`${rel}: duplicate ::-webkit-scrollbar (provided by shared/fx.css)`);
+    if (/::-webkit-scrollbar/.test(css) || /@supports\s+not\s*\(\s*scrollbar-color/.test(css)) {
+      violations.push(`${rel}: duplicate scrollbar fallback (provided by shared/fx.css)`);
     }
     if (/-webkit-backdrop-filter/.test(css)) {
       violations.push(`${rel}: obsolete -webkit-backdrop-filter prefix`);
@@ -546,6 +552,9 @@ test('Less is More guardrails: single-source shared primitives and zero duplicat
     if (/@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)\s*\{\s*\*\s*,\s*\*::before\s*,\s*\*::after\s*\{\s*(?:animation|transition)-duration/i.test(css)) {
       violations.push(`${rel}: duplicate global prefers-reduced-motion animation reset (provided by shared/fx.css)`);
     }
+    if (/^[ \t]*dialog:modal\s*\{\s*(?:margin:\s*auto;\s*)?overscroll-behavior:\s*contain;?\s*\}/m.test(css)) {
+      violations.push(`${rel}: duplicate dialog:modal overscroll rule (provided by shared/fx.css)`);
+    }
   }
 
   const htmlFiles = walkFiles(REPO_ROOT).filter((f) => f.endsWith('.html'));
@@ -559,3 +568,64 @@ test('Less is More guardrails: single-source shared primitives and zero duplicat
 
   assert.deepEqual(violations, []);
 });
+
+test('offline service workers precache all direct and transitive shared dependencies', () => {
+  const missing = [];
+  const importRe = /(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+\.js)['"]|import\(\s*['"]([^'"]+\.js)['"]\s*\)/g;
+
+  for (const appDir of appDirectories()) {
+    const swPath = path.join(appDir, 'sw.js');
+    if (!fs.existsSync(swPath)) continue;
+    const sw = fs.readFileSync(swPath, 'utf8');
+    const precached = new Set(
+      [...sw.matchAll(/['"]([^'"]+)['"]/g)].map((m) => path.resolve(appDir, m[1].split(/[?#]/)[0])),
+    );
+
+    const needed = new Set();
+    const queue = [];
+
+    // 1. HTML-linked stylesheets and scripts pointing into shared/
+    const html = fs.readFileSync(path.join(appDir, 'index.html'), 'utf8');
+    for (const [, href] of html.matchAll(/(?:href|src)\s*=\s*["']([^"']+)["']/gi)) {
+      const clean = href.split(/[?#]/)[0];
+      if (!clean || /^(?:https?:|data:|mailto:|#)/i.test(clean)) continue;
+      const target = path.resolve(appDir, clean);
+      if (target.startsWith(path.join(REPO_ROOT, 'shared') + path.sep)) {
+        needed.add(target);
+        if (target.endsWith('.js')) queue.push(target);
+      }
+    }
+
+    // 2. All local JS modules in the work + transitive imports into shared/
+    const visited = new Set();
+    for (const jsFile of walkFiles(appDir).filter((f) => f.endsWith('.js') && path.basename(f) !== 'sw.js')) {
+      queue.push(jsFile);
+    }
+    while (queue.length > 0) {
+      const cur = queue.pop();
+      if (visited.has(cur) || !fs.existsSync(cur)) continue;
+      visited.add(cur);
+      const src = fs.readFileSync(cur, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
+      for (const m of src.matchAll(importRe)) {
+        const spec = m[1] || m[2];
+        if (!spec || (!spec.startsWith('./') && !spec.startsWith('../'))) continue;
+        const target = path.resolve(path.dirname(cur), spec);
+        if (target.startsWith(path.join(REPO_ROOT, 'shared') + path.sep)) {
+          needed.add(target);
+          queue.push(target);
+        }
+      }
+    }
+
+    const relApp = path.relative(REPO_ROOT, appDir).split(path.sep).join('/');
+    for (const dep of needed) {
+      if (!precached.has(dep)) {
+        const relDep = path.relative(REPO_ROOT, dep).split(path.sep).join('/');
+        missing.push(`${relApp}/sw.js missing ${relDep}`);
+      }
+    }
+  }
+
+  assert.deepEqual(missing, []);
+});
+

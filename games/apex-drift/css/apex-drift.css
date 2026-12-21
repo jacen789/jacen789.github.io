@@ -28,10 +28,7 @@
 @media (hover: hover) and (pointer: fine) {
   .touch-controls {
     opacity: 0.24;
-
-    &:hover {
-      opacity: 0.88;
-    }
+    &:hover { opacity: 0.88; }
   }
 }
 
@@ -104,8 +101,11 @@
 }
 
 .circuit-title { font-weight: 700; font-size: 14px; }
+
 .circuit-meta { font-size: 12px; color: var(--ui-muted); }
+
 .circuit-best { font-size: 11px; color: var(--ui-ice); margin-top: 2px; }
+
 .key-hint { font-size: 12px; color: var(--ui-muted); }
 
 .medal-badge {

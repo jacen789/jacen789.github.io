@@ -1,3 +1,4 @@
+import { roundedRectPath } from '../../../../shared/canvas-path.js';
 import {
   ARENA_BUSHES,
   ARENA_OBSTACLES,
@@ -669,9 +670,7 @@ export function drawEnergyOrbs(ctx, orbs, elapsed = 0, inView = () => true) {
       const th = 12;
       const tx = -tw * 0.5;
       const ty = podR + 4;
-      ctx.beginPath();
-      if (typeof ctx.roundRect === 'function') ctx.roundRect(tx, ty, tw, th, 4);
-      else ctx.rect(tx, ty, tw, th);
+      roundedRectPath(ctx, tx, ty, tw, th, 4);
       ctx.fill();
       ctx.stroke();
 

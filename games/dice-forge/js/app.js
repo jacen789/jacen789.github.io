@@ -17,7 +17,7 @@ import {
 } from './data.js';
 import { DiceForgeRun, getDailyKey } from './engine.js';
 import { DiceForgeAudio } from './audio.js';
-import { createToast, el, registerServiceWorker } from '../../../shared/app-kit.js';
+import { createToast, el, registerServiceWorker, bindIds } from '../../../shared/app-kit.js';
 
 const PIP_LAYOUTS = {
   1: [4],
@@ -98,87 +98,19 @@ class DiceForgeApp {
   }
 
   _cacheDom() {
-    const $ = (id) => document.getElementById(id);
-    this.el = {
-      actLabel: $('df-act-label'),
-      floorLabel: $('df-floor-label'),
-      modeBadge: $('df-mode-badge'),
-      relicsStrip: $('df-relics-strip'),
-      menuBtn: $('df-menu-btn'),
-      hintBtn: $('df-hint-btn'),
-      helpBtn: $('df-help-btn'),
-      muteBtn: $('df-mute-btn'),
-
-      canvas: $('df-stage-canvas'),
-      intentBanner: $('df-intent-banner'),
-      intentText: $('df-intent-text'),
-      toast: $('df-toast'),
-
-      heroName: $('df-hero-name'),
-      turnPill: $('df-turn-pill'),
-      heroHpText: $('df-hero-hp-text'),
-      heroHpBar: $('df-hero-hp-bar'),
-      heroStatuses: $('df-hero-statuses'),
-
-      enemyName: $('df-enemy-name'),
-      enemySub: $('df-enemy-sub'),
-      enemyHpText: $('df-enemy-hp-text'),
-      enemyHpBar: $('df-enemy-hp-bar'),
-      enemyStatuses: $('df-enemy-statuses'),
-
-      selectionHint: $('df-selection-hint'),
-      buffStrip: $('df-buff-strip'),
-      skillGrid: $('df-skill-grid'),
-
-      diceCount: $('df-dice-count'),
-      diceTray: $('df-dice-tray'),
-      limitBtn: $('df-limit-btn'),
-      limitFill: $('df-limit-fill'),
-      limitName: $('df-limit-name'),
-      limitStatus: $('df-limit-status'),
-      endBtn: $('df-end-btn'),
-      endBtnTitle: $('df-end-btn-title'),
-      endBtnSub: $('df-end-btn-sub'),
-      dragGhost: $('df-drag-ghost'),
-
-      // Overlays
-      titleOverlay: $('df-title-overlay'),
-      modeClassic: $('df-mode-classic'),
-      modeDaily: $('df-mode-daily'),
-      dailySeedLabel: $('df-daily-seed-label'),
-      heroGrid: $('df-hero-grid'),
-      careerStrip: $('df-career-strip'),
-      startBtn: $('df-start-btn'),
-
-      rewardOverlay: $('df-reward-overlay'),
-      rewardEyebrow: $('df-reward-eyebrow'),
-      rewardTitle: $('df-reward-title'),
-      rewardDesc: $('df-reward-desc'),
-      rewardGrid: $('df-reward-grid'),
-      replacePanel: $('df-replace-panel'),
-      replaceTitle: $('df-replace-title'),
-      replaceGrid: $('df-replace-grid'),
-      rewardVitalityBtn: $('df-reward-vitality-btn'),
-      rewardSkipBtn: $('df-reward-skip-btn'),
-
-      campfireOverlay: $('df-campfire-overlay'),
-      campfireDesc: $('df-campfire-desc'),
-      campRestBtn: $('df-camp-rest-btn'),
-      campRestDesc: $('df-camp-rest-desc'),
-      forgeList: $('df-forge-list'),
-
-      endOverlay: $('df-end-overlay'),
-      endEyebrow: $('df-end-eyebrow'),
-      endTitle: $('df-end-title'),
-      endDesc: $('df-end-desc'),
-      summaryGrid: $('df-summary-grid'),
-      retryBtn: $('df-retry-btn'),
-      changeHeroBtn: $('df-change-hero-btn'),
-
-      helpOverlay: $('df-help-overlay'),
-      helpCloseBtn: $('df-help-close-btn'),
-      helpOkBtn: $('df-help-ok-btn'),
-    };
+    this.el = bindIds('df-', `
+      actLabel floorLabel modeBadge relicsStrip menuBtn hintBtn helpBtn muteBtn intentBanner
+      intentText toast heroName turnPill heroHpText heroHpBar heroStatuses enemyName enemySub
+      enemyHpText enemyHpBar enemyStatuses selectionHint buffStrip skillGrid diceCount
+      diceTray limitBtn limitFill limitName limitStatus endBtn endBtnTitle endBtnSub dragGhost
+      titleOverlay modeClassic modeDaily dailySeedLabel heroGrid careerStrip startBtn
+      rewardOverlay rewardEyebrow rewardTitle rewardDesc rewardGrid replacePanel replaceTitle
+      replaceGrid rewardVitalityBtn rewardSkipBtn campfireOverlay campfireDesc campRestBtn
+      campRestDesc forgeList endOverlay endEyebrow endTitle endDesc summaryGrid retryBtn
+      changeHeroBtn helpOverlay helpCloseBtn helpOkBtn
+    `, {
+      canvas: 'df-stage-canvas',
+    });
   }
 
   _bindEvents() {
@@ -793,10 +725,11 @@ class DiceForgeApp {
   }
 
   _showDragGhost(die, x, y) {
-    const ghostDie = document.createElement('div');
-    ghostDie.className = `df-die${die.golden ? ' is-golden' : ''}`;
-    ghostDie.dataset.value = String(die.value);
-    ghostDie.appendChild(buildPipsElement(die.value));
+    const ghostDie = el(
+      'div',
+      { className: `df-die${die.golden ? ' is-golden' : ''}`, dataset: { value: String(die.value) } },
+      buildPipsElement(die.value),
+    );
     this.el.dragGhost.replaceChildren(ghostDie);
     this.el.dragGhost.style.left = `${x}px`;
     this.el.dragGhost.style.top = `${y}px`;
@@ -840,34 +773,22 @@ class DiceForgeApp {
     this.el.actLabel.textContent = snap.actName || '第 1 幕';
     this.el.floorLabel.textContent = `${snap.floor} / ${snap.totalFloors} 层 · ${snap.floorTitle}`;
     this.el.modeBadge.hidden = snap.mode !== 'daily';
-    if (snap.mode === 'daily') {
-      this.el.modeBadge.textContent = `每日 ${snap.dailyKey}`;
-    }
+    if (snap.mode === 'daily') this.el.modeBadge.textContent = `每日 ${snap.dailyKey}`;
 
-    // Relics strip
-    const relicNodes = [];
-    const relics = snap.player?.relics || [];
-    if (relics.length === 0) {
-      const empty = document.createElement('span');
-      empty.className = 'df-relic-empty';
-      empty.textContent = '击败精英获取圣物';
-      relicNodes.push(empty);
-    } else {
-      for (const rId of relics) {
-        const def = RELICS[rId];
-        if (!def) continue;
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'df-relic-chip';
-        btn.title = `${def.name}：${def.desc}`;
-        btn.textContent = `${def.icon} ${def.name}`;
-        btn.addEventListener('click', () => {
-          this.audio.select();
-          this.showToast(`${def.icon}【${def.name}】${def.desc}`, 3800);
-        });
-        relicNodes.push(btn);
-      }
-    }
+    const relics = (snap.player?.relics || []).map((id) => RELICS[id]).filter(Boolean);
+    const relicNodes = relics.length
+      ? relics.map((def) =>
+          el('button', {
+            type: 'button',
+            className: 'df-relic-chip',
+            title: `${def.name}：${def.desc}`,
+            onClick: () => {
+              this.audio.select();
+              this.showToast(`${def.icon}【${def.name}】${def.desc}`, 3800);
+            },
+          }, `${def.icon} ${def.name}`),
+        )
+      : [el('span', 'df-relic-empty', '击败精英获取圣物')];
     this.el.relicsStrip.replaceChildren(...relicNodes);
   }
 
@@ -880,24 +801,21 @@ class DiceForgeApp {
     this.el.heroName.textContent = snap.hero.name;
     this.el.turnPill.textContent = `回合 ${snap.turn} · 骰容 ${snap.player.diceCount}`;
     this.el.heroHpText.textContent = `${snap.player.hp} / ${snap.player.maxHp}`;
-    const heroPct = Math.max(0, Math.min(100, (snap.player.hp / snap.player.maxHp) * 100));
-    this.el.heroHpBar.style.width = `${heroPct}%`;
+    this.el.heroHpBar.style.width = `${Math.max(0, Math.min(100, (snap.player.hp / snap.player.maxHp) * 100))}%`;
 
-    const heroPills = [];
-    if (snap.player.armor > 0) heroPills.push(this._makeStatPill(`🛡 ${snap.player.armor}`, 'armor'));
-    if (snap.player.nextMultiplier > 1) {
-      heroPills.push(this._makeStatPill(`✦ 下张 ×${snap.player.nextMultiplier}`, 'mult'));
-    }
-    if (snap.player.burn > 0) heroPills.push(this._makeStatPill(`🔥 ${snap.player.burn}`, 'burn'));
-    if (snap.player.poison > 0) heroPills.push(this._makeStatPill(`☠ ${snap.player.poison}`, 'poison'));
+    const heroPills = [
+      snap.player.armor > 0 && this._makeStatPill(`🛡 ${snap.player.armor}`, 'armor'),
+      snap.player.nextMultiplier > 1 && this._makeStatPill(`✦ 下张 ×${snap.player.nextMultiplier}`, 'mult'),
+      snap.player.burn > 0 && this._makeStatPill(`🔥 ${snap.player.burn}`, 'burn'),
+      snap.player.poison > 0 && this._makeStatPill(`☠ ${snap.player.poison}`, 'poison'),
+    ].filter(Boolean);
     this.el.heroStatuses.replaceChildren(...heroPills);
 
-    // Buff strip near skills header
-    const buffNodes = [];
-    if (snap.player.nextMultiplier > 1) {
-      buffNodes.push(this._makeStatPill(`⚡ 倍增激活：下张技能 ×${snap.player.nextMultiplier}`, 'mult'));
-    }
-    this.el.buffStrip.replaceChildren(...buffNodes);
+    this.el.buffStrip.replaceChildren(
+      ...(snap.player.nextMultiplier > 1
+        ? [this._makeStatPill(`⚡ 倍增激活：下张技能 ×${snap.player.nextMultiplier}`, 'mult')]
+        : []),
+    );
 
     // Enemy HUD & Intent Banner
     if (snap.enemy) {
@@ -905,8 +823,7 @@ class DiceForgeApp {
       this.el.enemySub.textContent = snap.enemy.phase === 2 ? '第二阶段 · 熔核暴走' : snap.enemy.title;
       this.el.enemySub.classList.toggle('is-phase2', snap.enemy.phase === 2);
       this.el.enemyHpText.textContent = `${snap.enemy.hp} / ${snap.enemy.maxHp}`;
-      const enemyPct = Math.max(0, Math.min(100, (snap.enemy.hp / snap.enemy.maxHp) * 100));
-      this.el.enemyHpBar.style.width = `${enemyPct}%`;
+      this.el.enemyHpBar.style.width = `${Math.max(0, Math.min(100, (snap.enemy.hp / snap.enemy.maxHp) * 100))}%`;
 
       this.el.intentBanner.hidden = false;
       this.el.intentText.textContent = snap.enemy.intentText;
@@ -914,11 +831,12 @@ class DiceForgeApp {
       this.el.intentBanner.classList.toggle('is-defensive', intentType === 'charge');
       this.el.intentBanner.classList.toggle('is-heavy', intentType === 'heavy' || intentType === 'burn_burst');
 
-      const enemyPills = [];
-      if (snap.enemy.armor > 0) enemyPills.push(this._makeStatPill(`🛡 ${snap.enemy.armor}`, 'armor'));
-      if (snap.enemy.burn > 0) enemyPills.push(this._makeStatPill(`🔥 灼烧 ${snap.enemy.burn}`, 'burn'));
-      if (snap.enemy.poison > 0) enemyPills.push(this._makeStatPill(`☠ 剧毒 ${snap.enemy.poison}`, 'poison'));
-      if (snap.enemy.frost > 0) enemyPills.push(this._makeStatPill(`❄ 冰霜 ${snap.enemy.frost}`, 'frost'));
+      const enemyPills = [
+        snap.enemy.armor > 0 && this._makeStatPill(`🛡 ${snap.enemy.armor}`, 'armor'),
+        snap.enemy.burn > 0 && this._makeStatPill(`🔥 灼烧 ${snap.enemy.burn}`, 'burn'),
+        snap.enemy.poison > 0 && this._makeStatPill(`☠ 剧毒 ${snap.enemy.poison}`, 'poison'),
+        snap.enemy.frost > 0 && this._makeStatPill(`❄ 冰霜 ${snap.enemy.frost}`, 'frost'),
+      ].filter(Boolean);
       this.el.enemyStatuses.replaceChildren(...enemyPills);
     } else {
       this.el.intentBanner.hidden = true;
@@ -926,33 +844,23 @@ class DiceForgeApp {
 
     // Selection hint
     const selectedDie = snap.dice.find((d) => d.id === this.selectedDieId) || null;
-    if (selectedDie) {
-      this.el.selectionHint.textContent = `已选中 [${selectedDie.value}] 点骰 — 点击亮起的金色技能卡立即投入！`;
-    } else if (snap.dice.some((d) => d.locked)) {
-      this.el.selectionHint.textContent = '存在锁定骰 (⛓)：可选普通骰献祭破锁，或直接点锁定骰付 3 生命破锁';
-    } else {
-      this.el.selectionHint.textContent = '点选或拖拽下方黄铜骰投入技能槽（悬停可看精确数值预览）';
-    }
+    this.el.selectionHint.textContent = selectedDie
+      ? `已选中 [${selectedDie.value}] 点骰 — 点击亮起的金色技能卡立即投入！`
+      : snap.dice.some((d) => d.locked)
+        ? '存在锁定骰 (⛓)：可选普通骰献祭破锁，或直接点锁定骰付 3 生命破锁'
+        : '点选或拖拽下方黄铜骰投入技能槽（悬停可看精确数值预览）';
 
-    // Skill Cards Grid
-    const skillNodes = snap.player.skills.map((inst, idx) => this._buildSkillCard(inst, idx, selectedDie));
-    this.el.skillGrid.replaceChildren(...skillNodes);
-
-    // Dice Tray
+    // Skill Cards Grid & Dice Tray
+    this.el.skillGrid.replaceChildren(...snap.player.skills.map((inst, idx) => this._buildSkillCard(inst, idx, selectedDie)));
     this.el.diceCount.textContent = String(snap.dice.length);
-    if (snap.dice.length === 0) {
-      const empty = document.createElement('span');
-      empty.className = 'df-dice-empty';
-      empty.textContent = '本回合骰子已全部投入 — 点击右侧【结束回合】迎接敌方行动！';
-      this.el.diceTray.replaceChildren(empty);
-    } else {
-      const dieNodes = snap.dice.map((die, idx) => this._buildDieButton(die, idx));
-      this.el.diceTray.replaceChildren(...dieNodes);
-    }
+    this.el.diceTray.replaceChildren(
+      ...(snap.dice.length
+        ? snap.dice.map((die, idx) => this._buildDieButton(die, idx))
+        : [el('span', 'df-dice-empty', '本回合骰子已全部投入 — 点击右侧【结束回合】迎接敌方行动！')]),
+    );
 
     // Limit Break Button
-    const maxCharge = snap.hero.limitBreak.maxCharge;
-    const chargePct = Math.min(100, Math.round((snap.player.limitCharge / maxCharge) * 100));
+    const chargePct = Math.min(100, Math.round((snap.player.limitCharge / snap.hero.limitBreak.maxCharge) * 100));
     const ready = this.run.canTriggerLimitBreak();
     this.el.limitName.textContent = snap.hero.limitBreak.name;
     this.el.limitFill.style.width = `${chargePct}%`;
@@ -973,154 +881,97 @@ class DiceForgeApp {
   }
 
   _makeStatPill(text, variant) {
-    const span = document.createElement('span');
-    span.className = `df-stat-pill df-stat-pill--${variant}`;
-    span.textContent = text;
-    return span;
+    return el('span', `df-stat-pill df-stat-pill--${variant}`, text);
   }
 
   _buildSkillCard(inst, idx, selectedDie) {
     const spec = getSkillSpec(inst.id, inst.upgraded);
     const exhausted = !spec.reusable && inst.usedCount >= spec.maxUses;
-    const check = selectedDie ? this.run.canSlotDie(selectedDie.id, idx) : null;
-    const isCompat = Boolean(check && check.ok);
+    const isCompat = Boolean(selectedDie && this.run.canSlotDie(selectedDie.id, idx).ok);
     const isIncompat = Boolean(selectedDie && !isCompat && !exhausted);
     const isRec = this.recommendation?.type === 'slot' && this.recommendation.skillIndex === idx;
+    const cls = [
+      'df-skill-card',
+      inst.upgraded && 'is-upgraded',
+      exhausted && 'is-used',
+      isCompat && 'is-compatible',
+      isIncompat && 'is-incompatible',
+      isRec && 'is-recommended',
+    ].filter(Boolean).join(' ');
 
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'df-skill-card';
-    btn.dataset.skillIndex = String(idx);
-    btn.dataset.cat = spec.category;
+    const footContent = isCompat && selectedDie
+      ? el('span', 'df-card-preview', `▶ ${this.run.previewDieOnSkill(selectedDie.id, idx).summary}`)
+      : el(
+          'div',
+          'df-card-tags',
+          exhausted
+            ? el('span', 'df-tag df-tag--used', '本回合已触发')
+            : spec.reusable
+              ? el('span', 'df-tag df-tag--reusable', spec.slotRule === 'countdown' ? '可连续充能' : '∞ 可无限连击')
+              : spec.maxUses > 1
+                ? el('span', 'df-tag', `剩余 ${spec.maxUses - inst.usedCount}/${spec.maxUses} 次`)
+                : null,
+          spec.slotRule === 'countdown'
+            ? el('span', 'df-tag df-tag--countdown', `进度 ${spec.countdown - inst.countdownLeft}/${spec.countdown}`)
+            : null,
+        );
 
-    if (inst.upgraded) btn.classList.add('is-upgraded');
-    if (exhausted) btn.classList.add('is-used');
-    if (isCompat) btn.classList.add('is-compatible');
-    if (isIncompat) btn.classList.add('is-incompatible');
-    if (isRec) btn.classList.add('is-recommended');
-
-    // Top row: Icon + Name + Slot Well
-    const top = document.createElement('div');
-    top.className = 'df-card-top';
-
-    const nameWrap = document.createElement('div');
-    nameWrap.className = 'df-card-name-wrap';
-
-    const iconSpan = document.createElement('span');
-    iconSpan.className = 'df-card-icon';
-    iconSpan.setAttribute('aria-hidden', 'true');
-    iconSpan.textContent = spec.icon;
-
-    const titleSpan = document.createElement('strong');
-    titleSpan.className = 'df-card-title';
-    titleSpan.textContent = spec.name;
-
-    nameWrap.append(iconSpan, titleSpan);
-
-    const slotWell = document.createElement('span');
-    slotWell.className = 'df-slot-well';
-    slotWell.textContent =
-      spec.slotRule === 'countdown' ? `⏳ ${inst.countdownLeft}` : SLOT_RULES[spec.slotRule]?.label || '任意';
-
-    top.append(nameWrap, slotWell);
-
-    // Description
-    const desc = document.createElement('p');
-    desc.className = 'df-card-desc';
-    desc.textContent = spec.desc;
-
-    // Footer: tags OR live numeric preview when die selected
-    const foot = document.createElement('div');
-    foot.className = 'df-card-foot';
-
-    if (isCompat && selectedDie) {
-      const preview = this.run.previewDieOnSkill(selectedDie.id, idx);
-      const badge = document.createElement('span');
-      badge.className = 'df-card-preview';
-      badge.textContent = `▶ ${preview.summary}`;
-      foot.appendChild(badge);
-    } else {
-      const tags = document.createElement('div');
-      tags.className = 'df-card-tags';
-
-      if (exhausted) {
-        const t = document.createElement('span');
-        t.className = 'df-tag df-tag--used';
-        t.textContent = '本回合已触发';
-        tags.appendChild(t);
-      } else if (spec.reusable) {
-        const t = document.createElement('span');
-        t.className = 'df-tag df-tag--reusable';
-        t.textContent = spec.slotRule === 'countdown' ? '可连续充能' : '∞ 可无限连击';
-        tags.appendChild(t);
-      } else if (spec.maxUses > 1) {
-        const t = document.createElement('span');
-        t.className = 'df-tag';
-        t.textContent = `剩余 ${spec.maxUses - inst.usedCount}/${spec.maxUses} 次`;
-        tags.appendChild(t);
-      }
-
-      if (spec.slotRule === 'countdown') {
-        const cd = document.createElement('span');
-        cd.className = 'df-tag df-tag--countdown';
-        cd.textContent = `进度 ${spec.countdown - inst.countdownLeft}/${spec.countdown}`;
-        tags.appendChild(cd);
-      }
-
-      foot.appendChild(tags);
-    }
-
-    btn.append(top, desc, foot);
-    btn.addEventListener('click', () => this._handleSkillClick(idx));
-    return btn;
+    return el(
+      'button',
+      {
+        type: 'button',
+        className: cls,
+        dataset: { skillIndex: String(idx), cat: spec.category },
+        onClick: () => this._handleSkillClick(idx),
+      },
+      el(
+        'div',
+        'df-card-top',
+        el(
+          'div',
+          'df-card-name-wrap',
+          el('span', { className: 'df-card-icon', 'aria-hidden': 'true' }, spec.icon),
+          el('strong', 'df-card-title', spec.name),
+        ),
+        el('span', 'df-slot-well', spec.slotRule === 'countdown' ? `⏳ ${inst.countdownLeft}` : SLOT_RULES[spec.slotRule]?.label || '任意'),
+      ),
+      el('p', 'df-card-desc', spec.desc),
+      el('div', 'df-card-foot', footContent),
+    );
   }
 
   _buildDieButton(die, idx) {
-    const btn = document.createElement('button');
-    btn.type = 'button';
-    btn.className = 'df-die';
-    btn.dataset.dieId = String(die.id);
-    btn.dataset.value = String(die.value);
-    btn.setAttribute(
-      'aria-label',
-      `${die.locked ? '锁定' : ''}${die.golden ? '黄金' : ''}骰子 ${die.value} 点（快捷键 ${idx + 1}）`
-    );
-    btn.setAttribute('aria-pressed', String(this.selectedDieId === die.id));
-
-    if (die.golden) btn.classList.add('is-golden');
-    if (die.locked) btn.classList.add('is-locked');
-    if (this.selectedDieId === die.id) btn.classList.add('is-selected');
-    if (
+    const isRec =
       (this.recommendation?.type === 'slot' && this.recommendation.dieId === die.id) ||
       (this.recommendation?.type === 'unlock' &&
-        (this.recommendation.dieId === die.id || this.recommendation.sacrificeDieId === die.id))
-    ) {
-      btn.classList.add('is-recommended');
-    }
+        (this.recommendation.dieId === die.id || this.recommendation.sacrificeDieId === die.id));
+    const fresh = Boolean(die.fresh);
+    if (die.fresh) die.fresh = false;
+    const cls = [
+      'df-die',
+      die.golden && 'is-golden',
+      die.locked && 'is-locked',
+      this.selectedDieId === die.id && 'is-selected',
+      isRec && 'is-recommended',
+      fresh && 'is-rolling',
+    ].filter(Boolean).join(' ');
 
-    if (die.fresh) {
-      btn.classList.add('is-rolling');
-      btn.style.animationDelay = `${idx * 48}ms`;
-      die.fresh = false;
-    }
-
-    const keyTag = document.createElement('span');
-    keyTag.className = 'df-die-key';
-    keyTag.textContent = String(idx + 1);
-
-    btn.append(keyTag, buildPipsElement(die.value));
-
-    if (die.locked) {
-      const lock = document.createElement('span');
-      lock.className = 'df-die-lock-badge';
-      lock.setAttribute('aria-hidden', 'true');
-      lock.textContent = '⛓';
-      btn.appendChild(lock);
-    }
-
-    btn.addEventListener('pointerdown', (e) => this._onDiePointerDown(e, die));
-    btn.addEventListener('click', () => this._handleDieClick(die.id));
-    return btn;
+    return el(
+      'button',
+      {
+        type: 'button',
+        className: cls,
+        dataset: { dieId: String(die.id), value: String(die.value) },
+        'aria-label': `${die.locked ? '锁定' : ''}${die.golden ? '黄金' : ''}骰子 ${die.value} 点（快捷键 ${idx + 1}）`,
+        'aria-pressed': String(this.selectedDieId === die.id),
+        style: fresh ? { animationDelay: `${idx * 48}ms` } : null,
+        onPointerdown: (e) => this._onDiePointerDown(e, die),
+        onClick: () => this._handleDieClick(die.id),
+      },
+      el('span', 'df-die-key', String(idx + 1)),
+      buildPipsElement(die.value),
+      die.locked ? el('span', { className: 'df-die-lock-badge', 'aria-hidden': 'true' }, '⛓') : null,
+    );
   }
 
   _renderTitleModal() {
@@ -1131,80 +982,39 @@ class DiceForgeApp {
     this.el.modeDaily.classList.toggle('is-active', this.selectedMode === 'daily');
     this.el.modeDaily.setAttribute('aria-checked', String(this.selectedMode === 'daily'));
 
-    // Hero cards
     const heroNodes = HEROES.map((h) => {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'df-hero-card';
-      btn.role = 'radio';
-      btn.setAttribute('aria-checked', String(h.id === this.selectedHeroId));
+      const btn = el(
+        'button',
+        {
+          type: 'button',
+          className: `df-hero-card${h.id === this.selectedHeroId ? ' is-selected' : ''}`,
+          role: 'radio',
+          'aria-checked': String(h.id === this.selectedHeroId),
+          onClick: () => {
+            this.audio.select();
+            this.selectedHeroId = h.id;
+            this._renderTitleModal();
+          },
+        },
+        el('div', 'df-hero-card-head', el('strong', null, h.name), el('span', 'df-hero-badge', h.badge)),
+        el('div', 'df-hero-stats', el('span', null, `❤ ${h.maxHp} 生命`), el('span', null, `🎲 ${h.baseDice}→${h.maxDice} 骰`)),
+        el('div', 'df-hero-lb', `⚡ ${h.limitBreak.name}：${h.limitBreak.shortDesc}`),
+        el('div', 'df-hero-skills', h.starterSkills.map((skId) => el('span', 'df-mini-pill', SKILLS[skId]?.name || skId))),
+      );
       btn.style.setProperty('--hero-accent', h.accent);
-      if (h.id === this.selectedHeroId) btn.classList.add('is-selected');
-
-      const head = document.createElement('div');
-      head.className = 'df-hero-card-head';
-      const title = document.createElement('strong');
-      title.textContent = h.name;
-      const badge = document.createElement('span');
-      badge.className = 'df-hero-badge';
-      badge.textContent = h.badge;
-      head.append(title, badge);
-
-      const stats = document.createElement('div');
-      stats.className = 'df-hero-stats';
-      const hpSpan = document.createElement('span');
-      hpSpan.textContent = `❤ ${h.maxHp} 生命`;
-      const diceSpan = document.createElement('span');
-      diceSpan.textContent = `🎲 ${h.baseDice}→${h.maxDice} 骰`;
-      stats.append(hpSpan, diceSpan);
-
-      const lb = document.createElement('div');
-      lb.className = 'df-hero-lb';
-      lb.textContent = `⚡ ${h.limitBreak.name}：${h.limitBreak.shortDesc}`;
-
-      const skRow = document.createElement('div');
-      skRow.className = 'df-hero-skills';
-      for (const skId of h.starterSkills) {
-        const pill = document.createElement('span');
-        pill.className = 'df-mini-pill';
-        pill.textContent = SKILLS[skId]?.name || skId;
-        skRow.appendChild(pill);
-      }
-
-      btn.append(head, stats, lb, skRow);
-      btn.addEventListener('click', () => {
-        this.audio.select();
-        this.selectedHeroId = h.id;
-        this._renderTitleModal();
-      });
       return btn;
     });
     this.el.heroGrid.replaceChildren(...heroNodes);
 
-    // Career strip
     const todayRec = this.career.daily[today];
-    const dailyText = todayRec?.cleared
-      ? '已通关'
-      : todayRec?.bestFloor
-        ? `第 ${todayRec.bestFloor} 层`
-        : '未挑战';
+    const dailyText = todayRec?.cleared ? '已通关' : todayRec?.bestFloor ? `第 ${todayRec.bestFloor} 层` : '未挑战';
     const items = [
       ['最高层数', `${this.career.bestFloor} / 9 层`],
       ['通关次数', `${this.career.wins} 次`],
       ['单次最高伤', `${this.career.bestDamage}`],
       ['今日每日', dailyText],
     ];
-    const careerNodes = items.map(([k, v]) => {
-      const box = document.createElement('div');
-      box.className = 'df-career-item';
-      const label = document.createElement('span');
-      label.textContent = k;
-      const val = document.createElement('strong');
-      val.textContent = v;
-      box.append(label, val);
-      return box;
-    });
-    this.el.careerStrip.replaceChildren(...careerNodes);
+    this.el.careerStrip.replaceChildren(...items.map(([k, v]) => el('div', 'df-career-item', el('span', null, k), el('strong', null, v))));
   }
 
   _renderRewardModal() {
@@ -1222,76 +1032,58 @@ class DiceForgeApp {
 
       const cards = snap.pendingSkillChoices.map((skillId) => {
         const spec = getSkillSpec(skillId, false);
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'df-reward-card';
-        if (this.pendingReplaceSkillId === skillId) btn.classList.add('is-picked');
-
-        const head = document.createElement('div');
-        head.className = 'df-reward-card-head';
-        const title = document.createElement('strong');
-        title.textContent = `${spec.icon} ${spec.name}`;
-        const rule = document.createElement('span');
-        rule.className = 'df-slot-well';
-        rule.textContent =
-          spec.slotRule === 'countdown' ? `⏳ ${spec.countdown}` : SLOT_RULES[spec.slotRule]?.label || '任意';
-        head.append(title, rule);
-
-        const desc = document.createElement('p');
-        desc.textContent = spec.desc;
-
-        btn.append(head, desc);
-        btn.addEventListener('click', () => this.handlePickSkill(skillId));
-        return btn;
+        return el(
+          'button',
+          {
+            type: 'button',
+            className: `df-reward-card${this.pendingReplaceSkillId === skillId ? ' is-picked' : ''}`,
+            onClick: () => this.handlePickSkill(skillId),
+          },
+          el(
+            'div',
+            'df-reward-card-head',
+            el('strong', null, `${spec.icon} ${spec.name}`),
+            el('span', 'df-slot-well', spec.slotRule === 'countdown' ? `⏳ ${spec.countdown}` : SLOT_RULES[spec.slotRule]?.label || '任意'),
+          ),
+          el('p', null, spec.desc),
+        );
       });
       this.el.rewardGrid.replaceChildren(...cards);
 
-      // Optional skill replacement picker when full
       if (this.pendingReplaceSkillId && snap.player.skills.length >= MAX_ACTIVE_SKILLS) {
         this.el.replacePanel.hidden = false;
-        const incoming = SKILLS[this.pendingReplaceSkillId];
-        this.el.replaceTitle.textContent = `请选择要被【${incoming.name}】替换的现有技能：`;
-        const repNodes = snap.player.skills.map((inst, idx) => {
-          const spec = getSkillSpec(inst.id, inst.upgraded);
-          const b = document.createElement('button');
-          b.type = 'button';
-          b.className = 'df-replace-btn';
-          b.textContent = `替换：${spec.icon} ${spec.name}`;
-          b.addEventListener('click', () => this.handlePickSkill(this.pendingReplaceSkillId, idx));
-          return b;
-        });
-        this.el.replaceGrid.replaceChildren(...repNodes);
+        this.el.replaceTitle.textContent = `请选择要被【${SKILLS[this.pendingReplaceSkillId].name}】替换的现有技能：`;
+        this.el.replaceGrid.replaceChildren(
+          ...snap.player.skills.map((inst, idx) => {
+            const spec = getSkillSpec(inst.id, inst.upgraded);
+            return el('button', {
+              type: 'button',
+              className: 'df-replace-btn',
+              onClick: () => this.handlePickSkill(this.pendingReplaceSkillId, idx),
+            }, `替换：${spec.icon} ${spec.name}`);
+          }),
+        );
       } else {
         this.el.replacePanel.hidden = true;
       }
     } else {
-      // Relic Chest 3-choose-1
       this.el.rewardEyebrow.textContent = 'ELITE TREASURE · 圣物宝箱';
       this.el.rewardTitle.textContent = '开启黄金宝箱！择一圣物';
       this.el.rewardDesc.textContent = '每件圣物都将永久改写你在本次地牢中的战斗法则！';
       this.el.rewardVitalityBtn.hidden = true;
       this.el.replacePanel.hidden = true;
 
-      const cards = snap.pendingRelicChoices.map((relicId) => {
-        const def = RELICS[relicId];
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'df-reward-card';
-
-        const head = document.createElement('div');
-        head.className = 'df-reward-card-head';
-        const title = document.createElement('strong');
-        title.textContent = `${def.icon} ${def.name}`;
-        head.appendChild(title);
-
-        const desc = document.createElement('p');
-        desc.textContent = def.desc;
-
-        btn.append(head, desc);
-        btn.addEventListener('click', () => this.handlePickRelic(relicId));
-        return btn;
-      });
-      this.el.rewardGrid.replaceChildren(...cards);
+      this.el.rewardGrid.replaceChildren(
+        ...snap.pendingRelicChoices.map((relicId) => {
+          const def = RELICS[relicId];
+          return el(
+            'button',
+            { type: 'button', className: 'df-reward-card', onClick: () => this.handlePickRelic(relicId) },
+            el('div', 'df-reward-card-head', el('strong', null, `${def.icon} ${def.name}`)),
+            el('p', null, def.desc),
+          );
+        }),
+      );
     }
   }
 
@@ -1303,39 +1095,32 @@ class DiceForgeApp {
     this.el.campfireDesc.textContent = plan?.grantDiceOnExit
       ? '整备完毕跨入下一幕时，你的每回合骰子上限还将永久 +1！'
       : '在迎战黑曜熔炉领主前做好最后整备：回复生命或锻造一张黄金 + 技能！';
-
     this.el.campRestDesc.textContent = `回复 35% 最大生命（+${healAmt} HP，当前 ${snap.player.hp}/${snap.player.maxHp}）`;
 
-    const forgeNodes = snap.player.skills.map((inst, idx) => {
-      const baseSpec = getSkillSpec(inst.id, false);
-      const upSpec = getSkillSpec(inst.id, true);
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'df-forge-item';
-      btn.disabled = inst.upgraded;
-
-      const title = document.createElement('strong');
-      title.textContent = inst.upgraded
-        ? `${upSpec.icon} ${upSpec.name}（已锻造）`
-        : `${baseSpec.icon} ${baseSpec.name} → ${upSpec.name}`;
-
-      const detail = document.createElement('small');
-      detail.textContent = inst.upgraded ? upSpec.desc : `升级后：${upSpec.desc}`;
-
-      btn.append(title, detail);
-      if (!inst.upgraded) {
-        btn.addEventListener('click', () => {
-          const res = this.run.forgeUpgradeSkill(idx);
-          if (res.ok) {
-            this.audio.forge();
-            this.showToast(`⚒ 锻造完成！【${res.skillName}】焕发黄金光辉！`);
-            this._syncAfterTransition();
-          }
-        });
-      }
-      return btn;
-    });
-    this.el.forgeList.replaceChildren(...forgeNodes);
+    this.el.forgeList.replaceChildren(
+      ...snap.player.skills.map((inst, idx) => {
+        const baseSpec = getSkillSpec(inst.id, false);
+        const upSpec = getSkillSpec(inst.id, true);
+        return el(
+          'button',
+          {
+            type: 'button',
+            className: 'df-forge-item',
+            disabled: inst.upgraded,
+            onClick: inst.upgraded ? null : () => {
+              const res = this.run.forgeUpgradeSkill(idx);
+              if (res.ok) {
+                this.audio.forge();
+                this.showToast(`⚒ 锻造完成！【${res.skillName}】焕发黄金光辉！`);
+                this._syncAfterTransition();
+              }
+            },
+          },
+          el('strong', null, inst.upgraded ? `${upSpec.icon} ${upSpec.name}（已锻造）` : `${baseSpec.icon} ${baseSpec.name} → ${upSpec.name}`),
+          el('small', null, inst.upgraded ? upSpec.desc : `升级后：${upSpec.desc}`),
+        );
+      }),
+    );
   }
 
   _renderEndModal(snap) {
@@ -1354,17 +1139,7 @@ class DiceForgeApp {
       ['累计伤害', `${snap.stats.totalDamageDealt}`],
       ['收集圣物', `${snap.player.relics.length} 件`],
     ];
-    const nodes = summaryItems.map(([k, v]) => {
-      const box = document.createElement('div');
-      box.className = 'df-career-item';
-      const label = document.createElement('span');
-      label.textContent = k;
-      const val = document.createElement('strong');
-      val.textContent = v;
-      box.append(label, val);
-      return box;
-    });
-    this.el.summaryGrid.replaceChildren(...nodes);
+    this.el.summaryGrid.replaceChildren(...summaryItems.map(([k, v]) => el('div', 'df-career-item', el('span', null, k), el('strong', null, v))));
   }
 
   _registerServiceWorker() {

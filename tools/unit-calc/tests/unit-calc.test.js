@@ -396,15 +396,16 @@ test('unit-calc passes zero eval/Function, zero innerHTML="", SW precache, and M
   assert.equal(/maximum-scale\s*=\s*1|user-scalable\s*=\s*no/i.test(html), false, 'Viewport must not block zoom');
   assert.equal(/(?:href|src)=["']\/(?!\/)/.test(html), false, 'index.html must not use root-absolute paths');
 
-  // CSS Modern Web Guidance checks
-  const css = fs.readFileSync(path.join(APP_ROOT, 'css/unit-calc.css'), 'utf8');
+  // CSS Modern Web Guidance checks (shared/fx.css + local stylesheet)
+  assert.ok(html.includes('../../shared/fx.css'));
+  const css = fs.readFileSync(path.join(APP_ROOT, '../../shared/fx.css'), 'utf8') + '\n' + fs.readFileSync(path.join(APP_ROOT, 'css/unit-calc.css'), 'utf8');
   assert.ok(css.includes('color-scheme: dark;'));
   assert.ok(css.includes('accent-color: var(--brass);'));
   assert.ok(css.includes('container-type: inline-size;'));
   assert.ok(css.includes('@container (width < 580px)'));
   assert.ok(css.includes('position: sticky;'));
   assert.ok(css.includes('dialog:modal'));
-  assert.ok(css.includes('dialog::backdrop'));
+  assert.ok(css.includes('dialog)::backdrop') || css.includes('dialog::backdrop'));
   assert.ok(css.includes('overscroll-behavior: contain;'));
 
   // app.js Modern Web Guidance & Node-safety checks

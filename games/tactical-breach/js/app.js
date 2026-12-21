@@ -11,7 +11,7 @@ import {
 } from './engine.js';
 import { TacticalBreachRenderer } from './render.js';
 import { TacticalBreachAudio } from './audio.js';
-import { el } from '../../../shared/app-kit.js';
+import { el, bindIds } from '../../../shared/app-kit.js';
 import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'tactical_breach_v1';
@@ -69,54 +69,15 @@ function boot() {
   const audio = new TacticalBreachAudio();
 
   // DOM references
-  const dom = {
-    dailyTag: document.getElementById('tb-daily-tag'),
-    sectorName: document.getElementById('tb-sector-name'),
-    turnVal: document.getElementById('tb-turn-val'),
-    gridPill: document.getElementById('tb-grid-pill'),
-    gridPips: document.getElementById('tb-grid-pips'),
-    gridVal: document.getElementById('tb-grid-val'),
-    scoreVal: document.getElementById('tb-score-val'),
-    modeStandard: document.getElementById('tb-mode-standard'),
-    modeDaily: document.getElementById('tb-mode-daily'),
-    restartBtn: document.getElementById('tb-restart-btn'),
-    rulesBtn: document.getElementById('tb-rules-btn'),
-    muteBtn: document.getElementById('tb-mute-btn'),
-    banner: document.getElementById('tb-banner'),
-    bannerBadge: document.getElementById('tb-banner-badge'),
-    bannerText: document.getElementById('tb-banner-text'),
-    reopenUpgradeBtn: document.getElementById('tb-reopen-upgrade-btn'),
-    readyCount: document.getElementById('tb-ready-count'),
-    mechRoster: document.getElementById('tb-mech-roster'),
-    weaponTitle: document.getElementById('tb-weapon-title'),
-    weaponDesc: document.getElementById('tb-weapon-desc'),
-    skillList: document.getElementById('tb-skill-list'),
-    stanceMove: document.getElementById('tb-stance-move'),
-    stanceAim: document.getElementById('tb-stance-aim'),
-    intelLabel: document.getElementById('tb-intel-label'),
-    intelThreat: document.getElementById('tb-intel-threat'),
-    intelBody: document.getElementById('tb-intel-body'),
-    intelTags: document.getElementById('tb-intel-tags'),
-    undoMoveBtn: document.getElementById('tb-undo-move-btn'),
-    resetTurnBtn: document.getElementById('tb-reset-turn-btn'),
-    resetLabel: document.getElementById('tb-reset-label'),
-    hintBtn: document.getElementById('tb-hint-btn'),
-    endTurnBtn: document.getElementById('tb-end-turn-btn'),
-    rulesDialog: document.getElementById('tb-rules-dialog'),
-    rulesRecords: document.getElementById('tb-rules-records'),
-    upgradeDialog: document.getElementById('tb-upgrade-dialog'),
-    upgradeEyebrow: document.getElementById('tb-upgrade-eyebrow'),
-    upgradeNote: document.getElementById('tb-upgrade-note'),
-    upgradeGrid: document.getElementById('tb-upgrade-grid'),
-    summaryDialog: document.getElementById('tb-summary-dialog'),
-    summaryEyebrow: document.getElementById('tb-summary-eyebrow'),
-    summaryTitle: document.getElementById('tb-summary-title'),
-    summaryBadges: document.getElementById('tb-summary-badges'),
-    summaryNote: document.getElementById('tb-summary-note'),
-    summaryGrid: document.getElementById('tb-summary-grid'),
-    summaryRetryBtn: document.getElementById('tb-summary-retry-btn'),
-    summaryDailyBtn: document.getElementById('tb-summary-daily-btn'),
-  };
+  const dom = bindIds('tb-', `
+    dailyTag sectorName turnVal gridPill gridPips gridVal scoreVal modeStandard modeDaily
+    restartBtn rulesBtn muteBtn banner bannerBadge bannerText reopenUpgradeBtn readyCount
+    mechRoster weaponTitle weaponDesc skillList stanceMove stanceAim intelLabel intelThreat
+    intelBody intelTags undoMoveBtn resetTurnBtn resetLabel hintBtn endTurnBtn rulesDialog
+    rulesRecords upgradeDialog upgradeEyebrow upgradeNote upgradeGrid summaryDialog
+    summaryEyebrow summaryTitle summaryBadges summaryNote summaryGrid summaryRetryBtn
+    summaryDailyBtn
+  `);
 
   setupLightDismissFallback(dom.rulesDialog);
   setupLightDismissFallback(dom.upgradeDialog);

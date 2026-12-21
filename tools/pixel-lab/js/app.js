@@ -16,16 +16,15 @@ import {
   renderProcessedCanvas,
 } from './processor.js';
 import { createZip, buildBatchZipFilename } from './zip.js';
-import {
-  bindGlobalDropAndPaste,
+import { bindGlobalDropAndPaste,
   consumeLaunchFiles,
   createToast,
   downloadBlob as triggerBlobDownload,
+  el,
   handoffReceive,
   handoffSend,
   registerServiceWorker,
-  shareContent,
-} from '../../../shared/app-kit.js';
+  shareContent, bindIds } from '../../../shared/app-kit.js';
 import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
 
 export const PREFS_STORAGE_KEY = 'pixel_lab_prefs_v1';
@@ -483,83 +482,27 @@ function initPixelLabStudio() {
   const appEl = document.getElementById('app');
   if (!appEl) return;
 
-  const els = {
-    fileInput: document.getElementById('file-input'),
-    welcomeStage: document.getElementById('welcome-stage'),
-    loupeWorkspace: document.getElementById('loupe-workspace'),
-    telemetryBar: document.getElementById('telemetry-bar'),
-    telemetrySizes: document.getElementById('telemetry-sizes'),
-    telemetrySavings: document.getElementById('telemetry-savings'),
-    telemetryDims: document.getElementById('telemetry-dims'),
-    telemetryFmt: document.getElementById('telemetry-fmt'),
-    privacyIdlePill: document.getElementById('privacy-idle-pill'),
-    btnHeaderImport: document.getElementById('btn-header-import'),
-    btnHeaderSample: document.getElementById('btn-header-sample'),
-    btnHeaderExport: document.getElementById('btn-header-export'),
-    btnWelcomeImport: document.getElementById('btn-welcome-import'),
-    btnWelcomeSample: document.getElementById('btn-welcome-sample'),
-    btnModeSplit: document.getElementById('btn-mode-split'),
-    btnModeSide: document.getElementById('btn-mode-side'),
+  const els = bindIds('', `
+    fileInput welcomeStage loupeWorkspace telemetryBar telemetrySizes telemetrySavings
+    telemetryDims telemetryFmt privacyIdlePill btnHeaderImport btnHeaderSample
+    btnHeaderExport btnWelcomeImport btnWelcomeSample btnModeSplit btnModeSide
+    btnHoldOriginal btnToggleHist btnResetView compareViewport splitStage sideStage
+    imgBefore imgAfter imgSideBefore imgSideAfter labelOrigSize labelOutSize sideOrigSize
+    sideOutSize splitDivider peekBanner processingPill histogramHud histogramCanvas histMean
+    histShadow histHighlight queueSummary queueStrip btnQueueAdd btnQueueClear formatHint
+    btnFmtAvif avifStatus qualityControl qualitySlider qualityValue pngLosslessNote
+    resizeReadout inputCustomW inputCustomH exifByteOrder gpsAlertBanner gpsCoordsText
+    exifList watermarkToggle watermarkOptions watermarkText watermarkOpacity
+    watermarkOpacityVal watermarkScale watermarkScaleVal btnExportCurrent btnExportAll
+    btnExportAllLabel btnCopyClipboard dropOverlay toast
+  `, {
     zoomBtns: [...document.querySelectorAll('.zoom-btn')],
-    btnHoldOriginal: document.getElementById('btn-hold-original'),
-    btnToggleHist: document.getElementById('btn-toggle-hist'),
-    btnResetView: document.getElementById('btn-reset-view'),
-    compareViewport: document.getElementById('compare-viewport'),
-    splitStage: document.getElementById('split-stage'),
-    sideStage: document.getElementById('side-stage'),
-    imgBefore: document.getElementById('img-before'),
-    imgAfter: document.getElementById('img-after'),
-    imgSideBefore: document.getElementById('img-side-before'),
-    imgSideAfter: document.getElementById('img-side-after'),
-    labelOrigSize: document.getElementById('label-orig-size'),
-    labelOutSize: document.getElementById('label-out-size'),
-    sideOrigSize: document.getElementById('side-orig-size'),
-    sideOutSize: document.getElementById('side-out-size'),
-    splitDivider: document.getElementById('split-divider'),
-    peekBanner: document.getElementById('peek-banner'),
-    processingPill: document.getElementById('processing-pill'),
-    histogramHud: document.getElementById('histogram-hud'),
-    histogramCanvas: document.getElementById('histogram-canvas'),
-    histMean: document.getElementById('hist-mean'),
-    histShadow: document.getElementById('hist-shadow'),
-    histHighlight: document.getElementById('hist-highlight'),
-    queueSummary: document.getElementById('queue-summary'),
-    queueStrip: document.getElementById('queue-strip'),
-    btnQueueAdd: document.getElementById('btn-queue-add'),
-    btnQueueClear: document.getElementById('btn-queue-clear'),
-    formatHint: document.getElementById('format-hint'),
     fmtBtns: [...document.querySelectorAll('.fmt-btn')],
-    btnFmtAvif: document.getElementById('btn-fmt-avif'),
-    avifStatus: document.getElementById('avif-status'),
-    qualityControl: document.getElementById('quality-control'),
-    qualitySlider: document.getElementById('quality-slider'),
-    qualityValue: document.getElementById('quality-value'),
     qualityPresets: [...document.querySelectorAll('.quality-preset')],
-    pngLosslessNote: document.getElementById('png-lossless-note'),
-    resizeReadout: document.getElementById('resize-readout'),
     resizeBtns: [...document.querySelectorAll('.preset-tile')],
-    inputCustomW: document.getElementById('input-custom-w'),
-    inputCustomH: document.getElementById('input-custom-h'),
-    exifByteOrder: document.getElementById('exif-byte-order'),
-    gpsAlertBanner: document.getElementById('gps-alert-banner'),
-    gpsCoordsText: document.getElementById('gps-coords-text'),
-    exifList: document.getElementById('exif-list'),
     frameBtns: [...document.querySelectorAll('.frame-btn')],
-    watermarkToggle: document.getElementById('watermark-toggle'),
-    watermarkOptions: document.getElementById('watermark-options'),
-    watermarkText: document.getElementById('watermark-text'),
     wmPosBtns: [...document.querySelectorAll('.wm-pos-btn')],
-    watermarkOpacity: document.getElementById('watermark-opacity'),
-    watermarkOpacityVal: document.getElementById('watermark-opacity-val'),
-    watermarkScale: document.getElementById('watermark-scale'),
-    watermarkScaleVal: document.getElementById('watermark-scale-val'),
-    btnExportCurrent: document.getElementById('btn-export-current'),
-    btnExportAll: document.getElementById('btn-export-all'),
-    btnExportAllLabel: document.getElementById('btn-export-all-label'),
-    btnCopyClipboard: document.getElementById('btn-copy-clipboard'),
-    dropOverlay: document.getElementById('drop-overlay'),
-    toast: document.getElementById('toast'),
-  };
+  });
 
   const state = {
     prefs: loadPrefs(),
@@ -847,41 +790,25 @@ function initPixelLabStudio() {
     if (!item) {
       els.exifByteOrder.hidden = true;
       els.gpsAlertBanner.hidden = true;
-      const empty = document.createElement('div');
-      empty.className = 'exif-empty';
-      empty.textContent = '导入图片后将自动解析 JPEG 二进制 EXIF 与 GPS 标签';
-      els.exifList.replaceChildren(empty);
+      els.exifList.replaceChildren(el('div', 'exif-empty', '导入图片后将自动解析 JPEG 二进制 EXIF 与 GPS 标签'));
       return;
     }
 
     const exif = item.exif;
     const summary = formatExifSummary(exif);
+    els.exifByteOrder.hidden = !exif?.byteOrder;
+    if (exif?.byteOrder) els.exifByteOrder.textContent = exif.byteOrder === 'II' ? 'TIFF · LE' : 'TIFF · BE';
 
-    if (exif?.byteOrder) {
-      els.exifByteOrder.textContent = exif.byteOrder === 'II' ? 'TIFF · LE' : 'TIFF · BE';
-      els.exifByteOrder.hidden = false;
-    } else {
-      els.exifByteOrder.hidden = true;
-    }
-
+    els.gpsAlertBanner.hidden = !summary.gpsAlert;
     if (summary.gpsAlert) {
-      els.gpsAlertBanner.hidden = false;
       els.gpsCoordsText.textContent = summary.gpsText
         ? `${summary.gpsText} · 导出时将自动彻底剥离`
         : '原图含 GPS 地理位置元数据，导出时将自动清除';
-    } else {
-      els.gpsAlertBanner.hidden = true;
     }
 
     const rows = [];
     const addRow = (label, value, isGpsWarn = false) => {
-      if (!value) return;
-      const dt = document.createElement('dt');
-      dt.textContent = label;
-      const dd = document.createElement('dd');
-      dd.textContent = value;
-      if (isGpsWarn) dd.className = 'is-gps-warn';
-      rows.push(dt, dd);
+      if (value) rows.push(el('dt', null, label), el('dd', isGpsWarn ? 'is-gps-warn' : '', value));
     };
 
     if (summary.hasExif) {
@@ -893,14 +820,9 @@ function initPixelLabStudio() {
       addRow('GPS 隐私', summary.gpsAlert ? summary.gpsText || '已检测到坐标（将剥离）' : '未检测到 GPS', summary.gpsAlert);
     }
 
-    if (rows.length === 0) {
-      const empty = document.createElement('div');
-      empty.className = 'exif-empty';
-      empty.textContent = '未检测到 EXIF 元数据（当前文件无拍摄隐私标签）';
-      els.exifList.replaceChildren(empty);
-    } else {
-      els.exifList.replaceChildren(...rows);
-    }
+    els.exifList.replaceChildren(
+      ...(rows.length ? rows : [el('div', 'exif-empty', '未检测到 EXIF 元数据（当前文件无拍摄隐私标签）')]),
+    );
   }
 
   // ================= Telemetry & Queue Strip Rendering =================
@@ -988,80 +910,47 @@ function initPixelLabStudio() {
       els.queueSummary.textContent = `${count} 张 · 原图共 ${formatBytes(totalOrig)}`;
     }
 
-    const fragment = document.createDocumentFragment();
-
-    for (const item of state.items) {
-      const wrap = document.createElement('div');
-      wrap.className = 'queue-card';
-      wrap.setAttribute('role', 'listitem');
-      wrap.setAttribute('tabindex', '0');
-      wrap.setAttribute('aria-current', String(item.id === state.activeId));
-      wrap.dataset.id = String(item.id);
-
-      const thumbWrap = document.createElement('div');
-      thumbWrap.className = 'queue-thumb-wrap';
-      const thumb = document.createElement('img');
-      thumb.className = 'queue-thumb';
-      thumb.src = item.thumbUrl;
-      thumb.alt = item.name;
-      thumbWrap.append(thumb);
-
-      if (item.exif?.hasGps) {
-        const gpsDot = document.createElement('span');
-        gpsDot.className = 'queue-gps-dot';
-        gpsDot.title = '检测到 GPS 坐标（导出将剥离）';
-        thumbWrap.append(gpsDot);
-      }
-
-      const info = document.createElement('div');
-      info.className = 'queue-info';
-
-      const nameEl = document.createElement('span');
-      nameEl.className = 'queue-name';
-      nameEl.textContent = item.name;
-
-      const sizesEl = document.createElement('span');
-      sizesEl.className = 'queue-sizes';
-      sizesEl.textContent = item.processedSize
-        ? `${formatBytes(item.originalSize)} → ${formatBytes(item.processedSize)}`
-        : `${formatBytes(item.originalSize)} → 待处理`;
-
-      const badge = document.createElement('span');
-      badge.className = 'queue-badge';
-      if (item.processedSize) {
-        const sav = computeSavings(item.originalSize, item.processedSize);
-        badge.textContent = sav.label;
-        badge.dataset.state = sav.isSmaller ? 'saved' : sav.isLarger ? 'larger' : 'same';
-      } else {
-        badge.textContent = '队列等待中';
-        badge.dataset.state = 'pending';
-      }
-
-      info.append(nameEl, sizesEl, badge);
-
-      const removeBtn = document.createElement('button');
-      removeBtn.type = 'button';
-      removeBtn.className = 'queue-remove';
-      removeBtn.setAttribute('aria-label', `移除 ${item.name}`);
-      removeBtn.textContent = '×';
-      removeBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        removeQueueItem(item.id);
-      });
-
-      wrap.addEventListener('click', () => selectItem(item.id));
-      wrap.addEventListener('keydown', (e) => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault();
-          selectItem(item.id);
-        }
-      });
-
-      wrap.append(thumbWrap, info, removeBtn);
-      fragment.append(wrap);
-    }
-
-    els.queueStrip.replaceChildren(fragment);
+    els.queueStrip.replaceChildren(
+      ...state.items.map((item) => {
+        const sav = item.processedSize ? computeSavings(item.originalSize, item.processedSize) : null;
+        return el(
+          'div',
+          {
+            className: 'queue-card',
+            role: 'listitem',
+            tabindex: '0',
+            'aria-current': String(item.id === state.activeId),
+            dataset: { id: String(item.id) },
+            onClick: () => selectItem(item.id),
+            onKeydown: (e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                selectItem(item.id);
+              }
+            },
+          },
+          el(
+            'div',
+            'queue-thumb-wrap',
+            el('img', { className: 'queue-thumb', src: item.thumbUrl, alt: item.name }),
+            item.exif?.hasGps ? el('span', { className: 'queue-gps-dot', title: '检测到 GPS 坐标（导出将剥离）' }) : null,
+          ),
+          el(
+            'div',
+            'queue-info',
+            el('span', 'queue-name', item.name),
+            el('span', 'queue-sizes', item.processedSize ? `${formatBytes(item.originalSize)} → ${formatBytes(item.processedSize)}` : `${formatBytes(item.originalSize)} → 待处理`),
+            el('span', { className: 'queue-badge', dataset: { state: sav ? (sav.isSmaller ? 'saved' : sav.isLarger ? 'larger' : 'same') : 'pending' } }, sav ? sav.label : '队列等待中'),
+          ),
+          el('button', {
+            type: 'button',
+            className: 'queue-remove',
+            'aria-label': `移除 ${item.name}`,
+            onClick: (e) => { e.stopPropagation(); removeQueueItem(item.id); },
+          }, '×'),
+        );
+      }),
+    );
   }
 
   // ================= Processing Pipeline =================

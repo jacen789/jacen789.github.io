@@ -162,7 +162,15 @@ export function el(tag, props = null, ...children) {
       if (key === 'className' || key === 'class') node.className = String(val);
       else if (key === 'text') node.textContent = String(val);
       else if (key === 'dataset' && typeof val === 'object') {
-        for (const [dk, dv] of Object.entries(val)) node.dataset[dk] = String(dv);
+        for (const [dk, dv] of Object.entries(val)) {
+          if (dv !== undefined && dv !== null) node.dataset[dk] = String(dv);
+        }
+      } else if (key === 'style' && typeof val === 'object') {
+        for (const [sk, sv] of Object.entries(val)) {
+          if (sv === undefined || sv === null) continue;
+          if (sk.startsWith('--')) node.style.setProperty(sk, String(sv));
+          else node.style[sk] = String(sv);
+        }
       } else if (key.startsWith('on') && typeof val === 'function') {
         node.addEventListener(key.slice(2).toLowerCase(), val);
       } else if (val === true) {
@@ -198,6 +206,25 @@ export function svgEl(tag, attrs = null, ...children) {
     node.append(typeof child === 'string' || typeof child === 'number' ? String(child) : child);
   }
   return node;
+}
+
+export function bindIds(prefix, keys, extra = null, root = typeof document !== 'undefined' ? document : null) {
+  const out = {};
+  if (!root || typeof root.getElementById !== 'function') return out;
+  const list = typeof keys === 'string' ? keys.trim().split(/\s+/).filter(Boolean) : (Array.isArray(keys) ? keys : []);
+  for (const key of list) {
+    const kebab = key
+      .replace(/([a-z0-9])([A-Z])/g, '$1-$2')
+      .replace(/([A-Z]+)([A-Z][a-z])/g, '$1-$2')
+      .toLowerCase();
+    out[key] = root.getElementById(`${prefix}${kebab}`);
+  }
+  if (extra && typeof extra === 'object') {
+    for (const [key, id] of Object.entries(extra)) {
+      out[key] = typeof id === 'string' ? root.getElementById(id) : id;
+    }
+  }
+  return out;
 }
 
 export function bindTablist(tabs, onSelect) {

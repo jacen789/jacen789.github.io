@@ -12,62 +12,63 @@
   <meta name="description" content="60fps 高清动作肉鸽神殿闯关。三把圣殿兵器、四位星神祝福与六大直显双重共振，清晰赤红前摇与极限闪避子弹时间，紧凑 9 室三幕迎战穹顶剑圣。" />
   <link rel="icon" href="./icons/icon.svg?v=1" type="image/svg+xml" />
   <link rel="manifest" href="./manifest.webmanifest?v=4" />
-  <link rel="stylesheet" href="../../shared/fx.css?v=1">
+  <link rel="stylesheet" href="../../shared/fx.css?v=2">
+  <link rel="stylesheet" href="../../shared/ui.css">
   <link rel="stylesheet" href="./css/astra-blade.css?v=2" />
   <script defer data-mobile="astra-blade" src="../../shared/mobile.js?v=5"></script>
 </head>
 <body>
-  <div id="ab-app" class="ab-shell">
+  <div id="ab-app" class="ui-shell ab-shell">
     <!-- Top Orbital Command Bar -->
-    <header class="ab-topbar">
-      <div class="ab-top-brand">
-        <a href="../../index.html" class="ab-btn ab-icon-btn" id="ab-back-link" aria-label="返回作品库首页" title="返回作品库首页">←</a>
-        <div class="ab-title-lockup">
-          <h1 class="ab-title">星殿斩魂 <span class="ab-title-en" lang="en">ASTRA BLADE</span></h1>
-          <span class="ab-daily-tag" id="ab-daily-tag" hidden>✦ 每日试炼</span>
+    <header class="ui-bar ab-topbar">
+      <div class="ui-bar-brand ab-top-brand">
+        <a href="../../index.html" class="ui-btn ui-icon-btn ab-btn ab-icon-btn" id="ab-back-link" aria-label="返回作品库首页" title="返回作品库首页">←</a>
+        <div class="ui-title-lockup ab-title-lockup">
+          <h1 class="ui-title ab-title">星殿斩魂 <span class="ui-title-en ab-title-en" lang="en">ASTRA BLADE</span></h1>
+          <span class="ui-daily-tag ab-daily-tag" id="ab-daily-tag" hidden>✦ 每日试炼</span>
         </div>
       </div>
 
-      <div class="ab-hud-strip" aria-label="战局核心遥测">
-        <div class="ab-pill ab-pill--room" title="当前幕数与星殿室数">
-          <span class="ab-pill-label" id="ab-act-label">第 1 幕</span>
-          <strong class="ab-mono ab-pill-val" id="ab-room-val">1/9 室</strong>
+      <div class="ui-hud-strip ab-hud-strip" aria-label="战局核心遥测">
+        <div class="ui-stat-pill ab-pill ab-pill--room" title="当前幕数与星殿室数">
+          <span class="ui-pill-label ab-pill-label" id="ab-act-label">第 1 幕</span>
+          <strong class="ui-pill-val ab-mono ab-pill-val" id="ab-room-val">1/9 室</strong>
         </div>
 
-        <div class="ab-pill ab-pill--hp" id="ab-hp-pill" title="当前生命与护盾">
+        <div class="ui-stat-pill ab-pill ab-pill--hp" id="ab-hp-pill" title="当前生命与护盾">
           <span class="ab-hp-heart" aria-hidden="true">♥</span>
           <div class="ab-hp-track" aria-hidden="true">
             <div class="ab-hp-fill" id="ab-hp-fill"></div>
           </div>
-          <strong class="ab-mono ab-pill-val" id="ab-hp-val">100/100</strong>
+          <strong class="ui-pill-val ab-mono ab-pill-val" id="ab-hp-val">100/100</strong>
           <span class="ab-shield-tag ab-mono" id="ab-shield-val" hidden>+0盾</span>
         </div>
 
-        <div class="ab-pill ab-pill--charges" title="相位闪避充能与星标弹药">
-          <span class="ab-pill-label">闪避</span>
+        <div class="ui-stat-pill ab-pill ab-pill--charges" title="相位闪避充能与星标弹药">
+          <span class="ui-pill-label ab-pill-label">闪避</span>
           <div class="ab-pips" id="ab-dash-pips" aria-hidden="true"></div>
           <span class="ab-pill-divider" aria-hidden="true"></span>
-          <span class="ab-pill-label">星标</span>
+          <span class="ui-pill-label ab-pill-label">星标</span>
           <div class="ab-pips" id="ab-cast-pips" aria-hidden="true"></div>
         </div>
 
-        <div class="ab-pill ab-pill--res" title="星币与命运重骰">
+        <div class="ui-stat-pill ab-pill ab-pill--res" title="星币与命运重骰">
           <span class="ab-gold-val ab-mono" id="ab-gold-val">◈ 0</span>
           <span class="ab-pill-divider" aria-hidden="true"></span>
           <span class="ab-reroll-val ab-mono" id="ab-reroll-val">🎲 3</span>
         </div>
       </div>
 
-      <div class="ab-top-actions">
+      <div class="ui-bar-actions ab-top-actions">
         <div class="ab-mode-switch" role="group" aria-label="切换模式">
           <button type="button" class="ab-mode-btn is-active" id="ab-mode-standard" aria-pressed="true">闯关</button>
           <button type="button" class="ab-mode-btn" id="ab-mode-daily" aria-pressed="false">✦ 每日</button>
         </div>
-        <button type="button" class="ab-btn ab-chip-btn is-on" id="ab-autoaim-btn" aria-pressed="true" title="智能锁定辅助（键鼠/纯键盘/触屏友好）">锁敌: 开</button>
-        <button type="button" class="ab-btn ab-chip-btn" id="ab-weapon-btn" title="选择圣殿兵器或重新开局">⚔ 兵器</button>
-        <button type="button" class="ab-btn ab-chip-btn" id="ab-codex-btn" title="查看双重共振图鉴与操作指南 (?)">✦ 图鉴</button>
-        <button type="button" class="ab-btn ab-icon-btn" id="ab-pause-btn" aria-label="暂停或继续 (P)" title="暂停 / 继续 (P)">⏸</button>
-        <button type="button" class="ab-btn ab-icon-btn" id="ab-mute-btn" aria-pressed="false" aria-label="开关音效 (M)" title="开关音效 (M)">♪</button>
+        <button type="button" class="ui-btn ab-btn ab-chip-btn is-on" id="ab-autoaim-btn" aria-pressed="true" title="智能锁定辅助（键鼠/纯键盘/触屏友好）">锁敌: 开</button>
+        <button type="button" class="ui-btn ab-btn ab-chip-btn" id="ab-weapon-btn" title="选择圣殿兵器或重新开局">⚔ 兵器</button>
+        <button type="button" class="ui-btn ab-btn ab-chip-btn" id="ab-codex-btn" title="查看双重共振图鉴与操作指南 (?)">✦ 图鉴</button>
+        <button type="button" class="ui-btn ui-icon-btn ab-btn ab-icon-btn" id="ab-pause-btn" aria-label="暂停或继续 (P)" title="暂停 / 继续 (P)">⏸</button>
+        <button type="button" class="ui-btn ui-icon-btn ab-btn ab-icon-btn" id="ab-mute-btn" aria-pressed="false" aria-label="开关音效 (M)" title="开关音效 (M)">♪</button>
       </div>
     </header>
 
@@ -145,15 +146,15 @@
   </div>
 
   <!-- 1. Native Boon & Hammer Picker Dialog (with Duo Preview & Fate Reroll!) -->
-  <dialog id="ab-boon-dialog" class="ab-dialog" closedby="any" aria-labelledby="ab-boon-title">
-    <div class="ab-dialog-card ab-boon-card-shell">
-      <div class="ab-dialog-head">
+  <dialog id="ab-boon-dialog" class="ui-dialog ab-dialog" closedby="any" aria-labelledby="ab-boon-title">
+    <div class="ui-dialog-card ab-dialog-card ab-boon-card-shell">
+      <div class="ui-dialog-head ab-dialog-head">
         <div>
           <span class="ab-eyebrow" id="ab-boon-eyebrow">STAR PATRON BOONS · 星殿赐福</span>
           <h2 id="ab-boon-title">众神星殿祝福 · 三选一</h2>
         </div>
         <form method="dialog">
-          <button type="submit" class="ab-btn ab-icon-btn ab-dialog-close" aria-label="暂时收起查看战场">×</button>
+          <button type="submit" class="ui-btn ui-icon-btn ab-btn ab-icon-btn ab-dialog-close" aria-label="暂时收起查看战场">×</button>
         </form>
       </div>
 
@@ -173,18 +174,18 @@
   </dialog>
 
   <!-- 2. Native Weapon Select & Run Config Dialog -->
-  <dialog id="ab-weapon-dialog" class="ab-dialog" closedby="any" aria-labelledby="ab-weapon-title">
-    <div class="ab-dialog-card ab-weapon-shell">
-      <div class="ab-dialog-hero">
-        <img src="./cover.webp" alt="星殿斩魂 ASTRA BLADE 圣殿动作肉鸽封面" class="ab-dialog-cover" width="640" height="360" />
-        <div class="ab-dialog-scrim" aria-hidden="true"></div>
+  <dialog id="ab-weapon-dialog" class="ui-dialog ab-dialog" closedby="any" aria-labelledby="ab-weapon-title">
+    <div class="ui-dialog-card ab-dialog-card ab-weapon-shell">
+      <div class="ui-dialog-hero ab-dialog-hero">
+        <img src="./cover.webp" alt="星殿斩魂 ASTRA BLADE 圣殿动作肉鸽封面" class="ui-dialog-cover ab-dialog-cover" width="640" height="360" />
+        <div class="ui-dialog-scrim ab-dialog-scrim" aria-hidden="true"></div>
         <div class="ab-dialog-hero-head">
           <div>
             <span class="ab-eyebrow">ARMORY · 选择圣殿兵器并开启 9 室星殿闯关</span>
             <h2 id="ab-weapon-title">圣殿兵器库 · ASTRA BLADE</h2>
           </div>
           <form method="dialog">
-            <button type="submit" class="ab-btn ab-icon-btn ab-dialog-close" aria-label="关闭兵器库">×</button>
+            <button type="submit" class="ui-btn ui-icon-btn ab-btn ab-icon-btn ab-dialog-close" aria-label="关闭兵器库">×</button>
           </form>
         </div>
       </div>
@@ -204,9 +205,9 @@
   </dialog>
 
   <!-- 3. Native Brass Merchant Shop Dialog -->
-  <dialog id="ab-shop-dialog" class="ab-dialog" closedby="any" aria-labelledby="ab-shop-title">
-    <div class="ab-dialog-card ab-shop-shell">
-      <div class="ab-dialog-head">
+  <dialog id="ab-shop-dialog" class="ui-dialog ab-dialog" closedby="any" aria-labelledby="ab-shop-title">
+    <div class="ui-dialog-card ab-dialog-card ab-shop-shell">
+      <div class="ui-dialog-head ab-dialog-head">
         <div>
           <span class="ab-eyebrow">ASTRAL MERCHANT · 星殿行商圣所</span>
           <h2 id="ab-shop-title">星币补给与强化</h2>
@@ -215,7 +216,7 @@
           <span class="ab-gold-val ab-mono" id="ab-shop-gold">◈ 0</span>
           <span class="ab-mono ab-shop-hp" id="ab-shop-hp">♥ 100/100</span>
           <form method="dialog">
-            <button type="submit" class="ab-btn ab-icon-btn ab-dialog-close" aria-label="关闭商店">×</button>
+            <button type="submit" class="ui-btn ui-icon-btn ab-btn ab-icon-btn ab-dialog-close" aria-label="关闭商店">×</button>
           </form>
         </div>
       </div>
@@ -232,15 +233,15 @@
   </dialog>
 
   <!-- 4. Native Boon Codex & Combat Rules Dialog -->
-  <dialog id="ab-codex-dialog" class="ab-dialog" closedby="any" aria-labelledby="ab-codex-title">
-    <div class="ab-dialog-card ab-codex-shell">
-      <div class="ab-dialog-head">
+  <dialog id="ab-codex-dialog" class="ui-dialog ab-dialog" closedby="any" aria-labelledby="ab-codex-title">
+    <div class="ui-dialog-card ab-dialog-card ab-codex-shell">
+      <div class="ui-dialog-head ab-dialog-head">
         <div>
           <span class="ab-eyebrow">CODEX &amp; MECHANICS · 祝福图鉴与操作指南</span>
           <h2 id="ab-codex-title">星殿斩魂图鉴</h2>
         </div>
         <form method="dialog">
-          <button type="submit" class="ab-btn ab-icon-btn ab-dialog-close" aria-label="关闭图鉴">×</button>
+          <button type="submit" class="ui-btn ui-icon-btn ab-btn ab-icon-btn ab-dialog-close" aria-label="关闭图鉴">×</button>
         </form>
       </div>
 
@@ -289,15 +290,15 @@
   </dialog>
 
   <!-- 5. Native Run Summary (Victory / Defeat) Dialog -->
-  <dialog id="ab-summary-dialog" class="ab-dialog" closedby="any" aria-labelledby="ab-summary-title">
-    <div class="ab-dialog-card ab-summary-shell">
-      <div class="ab-dialog-head">
+  <dialog id="ab-summary-dialog" class="ui-dialog ab-dialog" closedby="any" aria-labelledby="ab-summary-title">
+    <div class="ui-dialog-card ab-dialog-card ab-summary-shell">
+      <div class="ui-dialog-head ab-dialog-head">
         <div>
           <span class="ab-eyebrow" id="ab-summary-eyebrow">RUN COMPLETE · 星殿结算</span>
           <h2 id="ab-summary-title">星殿斩魂结算</h2>
         </div>
         <form method="dialog">
-          <button type="submit" class="ab-btn ab-icon-btn ab-dialog-close" aria-label="关闭结算弹窗">×</button>
+          <button type="submit" class="ui-btn ui-icon-btn ab-btn ab-icon-btn ab-dialog-close" aria-label="关闭结算弹窗">×</button>
         </form>
       </div>
 

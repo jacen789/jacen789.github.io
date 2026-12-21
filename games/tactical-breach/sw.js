@@ -1,10 +1,11 @@
 importScripts('../../shared/sw-shell.js');
 
 const CACHE_PREFIX = 'tactical-breach-';
-const CACHE_NAME = `${CACHE_PREFIX}v20`;
+const CACHE_NAME = `${CACHE_PREFIX}v21`;
 const APP_SHELL = [
   '../../shared/celebrate.js',
   '../../shared/fx.css',
+  '../../shared/ui.css',
   '../../shared/rng.js',
   '../../shared/synth.js',
   '../../shared/vendor/confetti.esm.js',
@@ -27,6 +28,8 @@ const APP_SHELL = [
   '../../shared/screen-awake.js',
   '../../shared/game-shell.js',
   '../../shared/game-storage.js',
+  '../../shared/canvas-path.js',
+  '../../shared/juice.js',
 ];
 
 registerAppShell(CACHE_PREFIX, CACHE_NAME, APP_SHELL);

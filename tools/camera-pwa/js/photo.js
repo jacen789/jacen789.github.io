@@ -1,4 +1,5 @@
 import { clamp, lerp } from '../../../shared/app-kit.js';
+import { roundedRectPath } from '../../../shared/canvas-path.js';
 import { formatCameraTitle, formatExifDate, formatExposureLine } from './exif.js';
 
 const IDENTITY_MAT = Object.freeze([
@@ -1215,8 +1216,7 @@ export function drawFramedExport(
     const radius = Math.max(2, Math.round(holeW * 0.22));
     ctx.fillStyle = '#1b1d22';
     const drawHole = (x, y) => {
-      ctx.beginPath();
-      ctx.roundRect ? ctx.roundRect(x, y, holeW, holeH, radius) : ctx.rect(x, y, holeW, holeH);
+      roundedRectPath(ctx, x, y, holeW, holeH, radius);
       ctx.fill();
     };
     const topY = Math.round((padTop - holeH) * 0.38);
@@ -1320,9 +1320,7 @@ export function drawFramedExport(
       const hex = swatches[i];
       const cx = padSide + i * (chipW + gap);
       ctx.fillStyle = hex;
-      ctx.beginPath();
-      if (ctx.roundRect) ctx.roundRect(cx, swatchY, chipW, swatchH, chipRadius);
-      else ctx.rect(cx, swatchY, chipW, swatchH);
+      roundedRectPath(ctx, cx, swatchY, chipW, swatchH, chipRadius);
       ctx.fill();
       ctx.strokeStyle = 'rgba(20, 22, 26, 0.14)';
       ctx.lineWidth = Math.max(1, Math.round(Math.min(pw, ph) / 1000));

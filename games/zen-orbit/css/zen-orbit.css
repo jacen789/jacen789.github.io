@@ -7,18 +7,13 @@
   pointer-events: none;
   letter-spacing: 0.04em;
   transition: opacity 300ms ease;
-
-  &.is-hidden {
-    opacity: 0;
-  }
+  &.is-hidden { opacity: 0; }
 }
-
 .stage-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
   gap: 8px;
 }
-
 .stage-btn {
   padding: 10px;
   border-radius: 12px;
@@ -37,7 +32,6 @@
   & strong { font-size: 13px; }
   & span { font-size: 11px; color: var(--ui-muted); }
 }
-
 @media (max-height: 430px) {
   .stage-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
   .stage-btn { padding: 7px 8px; }

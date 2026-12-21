@@ -19,13 +19,11 @@ import {
 } from './engine.js';
 import { SurvivorRenderer } from './render.js';
 import { SurvivorAudio } from './audio.js';
-import {
-  closeDialog as closeDialogSafe,
+import { closeDialog as closeDialogSafe,
   el as createEl,
   formatClock,
   openDialog as openDialogSafe,
-  svgEl,
-} from '../../../shared/app-kit.js';
+  svgEl, bindIds } from '../../../shared/app-kit.js';
 
 export { formatClock };
 export const STORAGE_KEY = 'orbit_survivor_v1';
@@ -85,60 +83,18 @@ function bootstrap() {
   const canvas = document.getElementById('sv-canvas');
   if (!canvas) return;
 
-  const ui = {
-    hud: document.getElementById('sv-hud'),
-    loadout: document.getElementById('sv-loadout'),
-    hpWrap: document.querySelector('.sv-hp-wrap'),
-    hpFill: document.getElementById('sv-hp-fill'),
-    hpText: document.getElementById('sv-hp-text'),
-    clock: document.getElementById('sv-clock'),
-    modePill: document.getElementById('sv-mode-pill'),
-    kills: document.getElementById('sv-kills'),
-    muteBtn: document.getElementById('sv-mute'),
-    titleMuteBtn: document.getElementById('sv-title-mute'),
-    pauseBtn: document.getElementById('sv-pause-btn'),
-    lvBadge: document.getElementById('sv-lv-badge'),
-    xpFill: document.getElementById('sv-xp-fill'),
-    bossBar: document.getElementById('sv-boss-bar'),
-    bossName: document.getElementById('sv-boss-name'),
-    bossHpText: document.getElementById('sv-boss-hp-text'),
-    bossFill: document.getElementById('sv-boss-fill'),
-    bossAlert: document.getElementById('sv-boss-alert'),
-    alertName: document.getElementById('sv-alert-name'),
-    alertSub: document.getElementById('sv-alert-sub'),
-    jackpot: document.getElementById('sv-jackpot'),
-    jackpotList: document.getElementById('sv-jackpot-list'),
-    weaponChips: document.getElementById('sv-weapon-chips'),
-    passiveChips: document.getElementById('sv-passive-chips'),
-
-    titleOverlay: document.getElementById('sv-title'),
-    shipGrid: document.getElementById('sv-ship-grid'),
-    modeGroup: document.getElementById('sv-mode-group'),
-    startBtn: document.getElementById('sv-start-btn'),
-    titleRecords: document.getElementById('sv-title-records'),
-
-    levelUpDialog: document.getElementById('sv-levelup'),
-    lvSub: document.getElementById('sv-lv-sub'),
-    lvTitle: document.getElementById('sv-lv-title'),
-    upgradeGrid: document.getElementById('sv-upgrade-grid'),
-
-    pauseDialog: document.getElementById('sv-pause'),
-    pauseStats: document.getElementById('sv-pause-stats'),
-    resumeBtn: document.getElementById('sv-resume-btn'),
-    pauseRestartBtn: document.getElementById('sv-pause-restart'),
-    pauseTitleBtn: document.getElementById('sv-pause-title-btn'),
-
-    endDialog: document.getElementById('sv-end'),
-    endEyebrow: document.getElementById('sv-end-eyebrow'),
-    endTitle: document.getElementById('sv-end-title'),
-    endTime: document.getElementById('sv-end-time'),
-    endNewBest: document.getElementById('sv-end-newbest'),
-    endStats: document.getElementById('sv-end-stats'),
-    endWeapons: document.getElementById('sv-end-weapons'),
-    continueEndlessBtn: document.getElementById('sv-continue-endless'),
-    retryBtn: document.getElementById('sv-retry-btn'),
-    backTitleBtn: document.getElementById('sv-back-title-btn'),
-  };
+  const ui = bindIds('sv-', `
+    hud loadout hpFill hpText clock modePill kills pauseBtn lvBadge xpFill bossBar bossName
+    bossHpText bossFill bossAlert alertName alertSub jackpot jackpotList weaponChips
+    passiveChips shipGrid modeGroup startBtn titleRecords lvSub lvTitle upgradeGrid
+    pauseStats resumeBtn pauseTitleBtn endEyebrow endTitle endTime endStats endWeapons
+    retryBtn backTitleBtn
+  `, {
+    muteBtn: 'sv-mute', titleMuteBtn: 'sv-title-mute', titleOverlay: 'sv-title',
+    levelUpDialog: 'sv-levelup', pauseDialog: 'sv-pause',
+    pauseRestartBtn: 'sv-pause-restart', endDialog: 'sv-end', endNewBest: 'sv-end-newbest',
+    continueEndlessBtn: 'sv-continue-endless', hpWrap: document.querySelector('.sv-hp-wrap'),
+  });
 
   const engine = new SurvivorEngine();
   const renderer = new SurvivorRenderer(canvas);

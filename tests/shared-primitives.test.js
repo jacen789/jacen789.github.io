@@ -11,11 +11,12 @@ import { closeDialogSmooth } from '../shared/dialog.js';
 import {
   clamp, lerp, prefersReducedMotion, watchReducedMotion, registerServiceWorker,
   downloadBlob, downloadText, copyText, formatBytes, formatClock, createToast, resizeCanvasDpr,
-  el, svgEl, bindTablist, openDialog, closeDialog, createStateMachine, createOverlayController,
+  el, svgEl, bindIds, bindTablist, openDialog, closeDialog, createStateMachine, createOverlayController,
   watchAutoHideBar, bindDialogFallback, bindDialogFallbacks, isImeEvent, isOutsideDialog,
   compressToUrlToken, decompressFromUrlToken, shareContent, handoffSend, handoffReceive,
   bindGlobalDropAndPaste, consumeLaunchFiles,
 } from '../shared/app-kit.js';
+import { roundedRectPath } from '../shared/canvas-path.js';
 import { readJson, writeJson } from '../shared/game-storage.js';
 import { createCanvasGame, bindMuteToggle, bindTouchPads } from '../shared/game-shell.js';
 
@@ -449,3 +450,72 @@ test('shared/app-kit svgEl, bindTablist ARIA keyboard navigation, and shared/gam
   assert.equal(readJson('demo_k', 'fallback', { storage: null }), 'fallback');
   assert.equal(writeJson('demo_k', { ok: 1 }, { storage: null }), false);
 });
+
+test('shared/app-kit bindIds & el style objects, JuiceBox delayed stroked floatText, and roundedRectPath work cleanly', () => {
+  const fakeRoot = { getElementById: (id) => ({ id }) };
+  const extraNode = { tag: 'EXTRA' };
+  const bound = bindIds('pf-', 'intel intelDialog pHpBar', { custom: 'other-id', raw: extraNode }, fakeRoot);
+  assert.deepEqual(bound, {
+    intel: { id: 'pf-intel' },
+    intelDialog: { id: 'pf-intel-dialog' },
+    pHpBar: { id: 'pf-p-hp-bar' },
+    custom: { id: 'other-id' },
+    raw: extraNode,
+  });
+  assert.deepEqual(bindIds('x-', 'a b', null, null), {});
+
+  const origDoc = globalThis.document;
+  try {
+    const propsSet = new Map();
+    globalThis.document = {
+      createElement: (tag) => ({
+        tag,
+        className: '',
+        dataset: {},
+        style: { setProperty: (k, v) => propsSet.set(k, v) },
+        setAttribute() {},
+        append() {},
+      }),
+    };
+    const node = el('div', { style: { width: '50%', '--accent': '#e2a84b', ignored: null }, dataset: { id: 7, skip: null } });
+    assert.equal(node.style.width, '50%');
+    assert.equal(propsSet.get('--accent'), '#e2a84b');
+    assert.equal(node.dataset.id, '7');
+    assert.equal('skip' in node.dataset, false);
+  } finally {
+    if (origDoc === undefined) delete globalThis.document;
+    else globalThis.document = origDoc;
+  }
+
+  // JuiceBox delayed + stroked floatText
+  const juice = new JuiceBox();
+  juice.floatText(10, 20, '+1 撞击', { delay: 0.08, life: 0.5, stroke: true });
+  let strokes = 0;
+  let fills = 0;
+  const mockCtx = {
+    save() {}, restore() {},
+    strokeText() { strokes += 1; },
+    fillText() { fills += 1; },
+  };
+  juice.render(mockCtx);
+  assert.equal(strokes, 0, 'delayed text should not render before delay expires');
+  juice.step(0.05);
+  juice.render(mockCtx);
+  assert.equal(strokes, 0);
+  juice.step(0.05);
+  juice.render(mockCtx);
+  assert.equal(strokes, 1, 'stroked text should strokeText once delay expires');
+  assert.equal(fills, 1);
+
+  // roundedRectPath fallback without ctx.roundRect
+  const calls = [];
+  const pathCtx = {
+    beginPath() { calls.push('begin'); },
+    moveTo() { calls.push('move'); },
+    arcTo() { calls.push('arcTo'); },
+    closePath() { calls.push('close'); },
+  };
+  roundedRectPath(pathCtx, 0, 0, 100, 50, 10);
+  assert.deepEqual(calls, ['begin', 'move', 'arcTo', 'arcTo', 'arcTo', 'arcTo', 'close']);
+});
+

@@ -12,54 +12,55 @@
   <meta name="description" content="紧凑 12 层三幕星塔牌组构筑肉鸽。三大尖兵职业、52 张可升格卡牌、18 件遗物，内置每回合免费战术调牌、营火免费熔解删牌与动态实算来伤预警。" />
   <link rel="icon" href="./icons/icon.svg?v=1" type="image/svg+xml" />
   <link rel="manifest" href="./manifest.webmanifest?v=4" />
-  <link rel="stylesheet" href="../../shared/fx.css?v=1">
+  <link rel="stylesheet" href="../../shared/fx.css?v=2">
+  <link rel="stylesheet" href="../../shared/ui.css">
   <link rel="stylesheet" href="./css/spire-core.css?v=2" />
   <link rel="stylesheet" href="../../shared/mobile.css?v=3">
   <script defer data-mobile="spire-core" src="../../shared/mobile.js?v=5"></script>
 </head>
 <body>
-  <div id="sc-app" class="sc-shell">
+  <div id="sc-app" class="ui-shell sc-shell">
     <!-- Top Tactical Command Bar -->
-    <header class="sc-topbar">
-      <div class="sc-top-brand">
-        <a href="../../index.html" class="sc-btn sc-icon-btn" id="sc-back-link" aria-label="返回作品库首页" title="返回作品库首页">←</a>
-        <div class="sc-title-lockup">
-          <h1 class="sc-title">穹塔尖兵 <span class="sc-title-en" lang="en">SPIRE CORE</span></h1>
-          <span class="sc-daily-tag" id="sc-daily-tag" hidden>✦ 每日星塔</span>
+    <header class="ui-bar sc-topbar">
+      <div class="ui-bar-brand sc-top-brand">
+        <a href="../../index.html" class="ui-icon-btn sc-btn sc-icon-btn" id="sc-back-link" aria-label="返回作品库首页" title="返回作品库首页">←</a>
+        <div class="ui-title-lockup sc-title-lockup">
+          <h1 class="ui-title sc-title">穹塔尖兵 <span class="ui-title-en sc-title-en" lang="en">SPIRE CORE</span></h1>
+          <span class="ui-daily-tag sc-daily-tag" id="sc-daily-tag" hidden>✦ 每日星塔</span>
         </div>
       </div>
 
-      <div class="sc-hud-strip" aria-label="星塔核心遥测">
-        <div class="sc-pill" title="当前职业、星塔幕数与层数">
-          <span class="sc-pill-label" id="sc-pilot-name">铁壁重装</span>
-          <strong class="sc-mono sc-pill-val" id="sc-floor-val">幕1 · 0/12层</strong>
+      <div class="ui-hud-strip sc-hud-strip" aria-label="星塔核心遥测">
+        <div class="ui-stat-pill sc-pill" title="当前职业、星塔幕数与层数">
+          <span class="ui-pill-label sc-pill-label" id="sc-pilot-name">铁壁重装</span>
+          <strong class="ui-pill-val sc-mono sc-pill-val" id="sc-floor-val">幕1 · 0/12层</strong>
         </div>
 
-        <div class="sc-pill sc-pill--hp" id="sc-hp-pill" title="尖兵当前生命与最大生命">
+        <div class="ui-stat-pill sc-pill sc-pill--hp" id="sc-hp-pill" title="尖兵当前生命与最大生命">
           <span aria-hidden="true">♥</span>
-          <strong class="sc-mono sc-pill-val" id="sc-hp-val">80/80</strong>
+          <strong class="ui-pill-val sc-mono sc-pill-val" id="sc-hp-val">80/80</strong>
         </div>
 
-        <div class="sc-pill sc-pill--gold" title="星塔金币（商店恒定 50 金删牌）">
+        <div class="ui-stat-pill sc-pill sc-pill--gold" title="星塔金币（商店恒定 50 金删牌）">
           <span aria-hidden="true">◈</span>
-          <strong class="sc-mono sc-pill-val" id="sc-gold-val">99</strong>
+          <strong class="ui-pill-val sc-mono sc-pill-val" id="sc-gold-val">99</strong>
         </div>
 
-        <button type="button" class="sc-pill sc-pill--btn" id="sc-deck-btn" aria-label="查看完整牌组 (D)">
+        <button type="button" class="ui-stat-pill sc-pill sc-pill--btn" id="sc-deck-btn" aria-label="查看完整牌组 (D)">
           <span aria-hidden="true">❖</span>
-          <span class="sc-pill-label">牌组</span>
-          <strong class="sc-mono sc-pill-val" id="sc-deck-count">10</strong>
+          <span class="ui-pill-label sc-pill-label">牌组</span>
+          <strong class="ui-pill-val sc-mono sc-pill-val" id="sc-deck-count">10</strong>
         </button>
       </div>
 
-      <div class="sc-top-actions">
+      <div class="ui-bar-actions sc-top-actions">
         <div class="sc-mode-switch" role="group" aria-label="切换标准或每日星塔模式">
           <button type="button" class="sc-mode-btn is-active" id="sc-mode-standard" aria-pressed="true">标准</button>
           <button type="button" class="sc-mode-btn" id="sc-mode-daily" aria-pressed="false">✦ 每日</button>
         </div>
         <button type="button" class="sc-btn" id="sc-pilot-btn" aria-label="选择尖兵职业并开启新局">换职业</button>
-        <button type="button" class="sc-btn sc-icon-btn" id="sc-rules-btn" aria-label="战术手册与快捷键 (?)" title="战术手册 (?)">?</button>
-        <button type="button" class="sc-btn sc-icon-btn" id="sc-mute-btn" aria-pressed="false" aria-label="开关游戏音效" title="开关音效">♪</button>
+        <button type="button" class="ui-icon-btn sc-btn sc-icon-btn" id="sc-rules-btn" aria-label="战术手册与快捷键 (?)" title="战术手册 (?)">?</button>
+        <button type="button" class="ui-icon-btn sc-btn sc-icon-btn" id="sc-mute-btn" aria-pressed="false" aria-label="开关游戏音效" title="开关音效">♪</button>
       </div>
     </header>
 
@@ -206,18 +207,18 @@
   </div>
 
   <!-- Native Pilot Select Dialog -->
-  <dialog id="sc-pilot-dialog" class="sc-dialog" closedby="any" aria-labelledby="sc-pilot-dialog-title">
-    <div class="sc-dialog-card">
-      <div class="sc-dialog-hero">
-        <img src="./cover.webp" alt="穹塔尖兵 SPIRE CORE 太空轨道尖塔卡牌肉鸽封面" class="sc-dialog-cover" width="640" height="360" />
-        <div class="sc-dialog-scrim" aria-hidden="true"></div>
+  <dialog id="sc-pilot-dialog" class="ui-dialog sc-dialog" closedby="any" aria-labelledby="sc-pilot-dialog-title">
+    <div class="ui-dialog-card sc-dialog-card">
+      <div class="ui-dialog-hero sc-dialog-hero">
+        <img src="./cover.webp" alt="穹塔尖兵 SPIRE CORE 太空轨道尖塔卡牌肉鸽封面" class="ui-dialog-cover sc-dialog-cover" width="640" height="360" />
+        <div class="ui-dialog-scrim sc-dialog-scrim" aria-hidden="true"></div>
         <div class="sc-dialog-hero-head">
           <div>
             <span class="sc-eyebrow" lang="en">PILOT DEPLOYMENT · 尖兵出击配置</span>
             <h2 id="sc-pilot-dialog-title">选择尖兵职业 · 攀登三幕星塔</h2>
           </div>
           <form method="dialog">
-            <button type="submit" class="sc-btn sc-icon-btn" aria-label="关闭职业选择窗口">×</button>
+            <button type="submit" class="ui-icon-btn sc-btn sc-icon-btn" aria-label="关闭职业选择窗口">×</button>
           </form>
         </div>
       </div>
@@ -228,18 +229,18 @@
   </dialog>
 
   <!-- Native Rules & Shortcuts Dialog -->
-  <dialog id="sc-rules-dialog" class="sc-dialog" closedby="any" aria-labelledby="sc-rules-title">
-    <div class="sc-dialog-card">
-      <div class="sc-dialog-hero">
-        <img src="./cover.webp" alt="穹塔尖兵 SPIRE CORE 战术手册封面" class="sc-dialog-cover" width="640" height="360" />
-        <div class="sc-dialog-scrim" aria-hidden="true"></div>
+  <dialog id="sc-rules-dialog" class="ui-dialog sc-dialog" closedby="any" aria-labelledby="sc-rules-title">
+    <div class="ui-dialog-card sc-dialog-card">
+      <div class="ui-dialog-hero sc-dialog-hero">
+        <img src="./cover.webp" alt="穹塔尖兵 SPIRE CORE 战术手册封面" class="ui-dialog-cover sc-dialog-cover" width="640" height="360" />
+        <div class="ui-dialog-scrim sc-dialog-scrim" aria-hidden="true"></div>
         <div class="sc-dialog-hero-head">
           <div>
             <span class="sc-eyebrow" lang="en">TACTICAL MANUAL · 星塔牌组肉鸽手册</span>
             <h2 id="sc-rules-title">穹塔尖兵 · SPIRE CORE</h2>
           </div>
           <form method="dialog">
-            <button type="submit" class="sc-btn sc-icon-btn" aria-label="关闭战术手册">×</button>
+            <button type="submit" class="ui-icon-btn sc-btn sc-icon-btn" aria-label="关闭战术手册">×</button>
           </form>
         </div>
       </div>
@@ -283,15 +284,15 @@
   </dialog>
 
   <!-- Native Deck & Pile Inspector Dialog -->
-  <dialog id="sc-pile-dialog" class="sc-dialog" closedby="any" aria-labelledby="sc-pile-title">
-    <div class="sc-dialog-card">
-      <div class="sc-dialog-head">
+  <dialog id="sc-pile-dialog" class="ui-dialog sc-dialog" closedby="any" aria-labelledby="sc-pile-title">
+    <div class="ui-dialog-card sc-dialog-card">
+      <div class="ui-dialog-head sc-dialog-head">
         <div>
           <span class="sc-eyebrow" lang="en">DECK TELEMETRY · 牌组与牌堆透视</span>
           <h2 id="sc-pile-title">当前牌组</h2>
         </div>
         <form method="dialog">
-          <button type="submit" class="sc-btn sc-icon-btn" aria-label="关闭牌组窗口">×</button>
+          <button type="submit" class="ui-icon-btn sc-btn sc-icon-btn" aria-label="关闭牌组窗口">×</button>
         </form>
       </div>
       <div class="sc-dialog-body">
@@ -302,15 +303,15 @@
   </dialog>
 
   <!-- Native Run Summary (Victory / Defeat) Dialog -->
-  <dialog id="sc-summary-dialog" class="sc-dialog" closedby="any" aria-labelledby="sc-summary-title">
-    <div class="sc-dialog-card">
-      <div class="sc-dialog-head">
+  <dialog id="sc-summary-dialog" class="ui-dialog sc-dialog" closedby="any" aria-labelledby="sc-summary-title">
+    <div class="ui-dialog-card sc-dialog-card">
+      <div class="ui-dialog-head sc-dialog-head">
         <div>
           <span class="sc-eyebrow" id="sc-summary-eyebrow" lang="en">EXPEDITION DEBRIEF · 星塔结算</span>
           <h2 id="sc-summary-title">征程结算</h2>
         </div>
         <form method="dialog">
-          <button type="submit" class="sc-btn sc-icon-btn" aria-label="关闭结算窗口">×</button>
+          <button type="submit" class="ui-icon-btn sc-btn sc-icon-btn" aria-label="关闭结算窗口">×</button>
         </form>
       </div>
       <div class="sc-dialog-body">

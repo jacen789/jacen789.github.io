@@ -15,7 +15,7 @@ import {
 } from './engine.js';
 import { PlanetRenderer, renderPlanetPreview } from './render.js';
 import { PlanetAudio } from './audio.js';
-import { watchReducedMotion } from '../../../shared/app-kit.js';
+import { watchReducedMotion, bindIds } from '../../../shared/app-kit.js';
 import { readJson, writeJson } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'planet_merge_v1';
@@ -74,42 +74,14 @@ function boot() {
   const canvas = document.getElementById('pm-canvas');
   if (!canvas) return;
 
-  const ui = {
-    frame: document.getElementById('pm-frame'),
-    score: document.getElementById('pm-score'),
-    bestPill: document.getElementById('pm-best-pill'),
-    peakPill: document.getElementById('pm-peak-pill'),
-    chainPill: document.getElementById('pm-chain-pill'),
-    modeTag: document.getElementById('pm-mode-tag'),
-    muteBtn: document.getElementById('pm-mute'),
-    restartBtn: document.getElementById('pm-restart'),
-    holdBtn: document.getElementById('pm-hold-btn'),
-    holdCanvas: document.getElementById('pm-hold-canvas'),
-    holdName: document.getElementById('pm-hold-name'),
-    nextCanvas: document.getElementById('pm-next-canvas'),
-    nextName: document.getElementById('pm-next-name'),
-    shakeBtn: document.getElementById('pm-shake-btn'),
-    shakePips: document.getElementById('pm-shake-pips'),
-    vaporizeBtn: document.getElementById('pm-vaporize-btn'),
-    vaporizePips: document.getElementById('pm-vaporize-pips'),
-    evoBar: document.getElementById('pm-evo-bar'),
-    tip: document.getElementById('pm-tip'),
-    titleOverlay: document.getElementById('pm-title'),
-    titleParade: document.getElementById('pm-title-parade'),
-    startBtn: document.getElementById('pm-start'),
-    dailyBtn: document.getElementById('pm-daily'),
-    titleRecord: document.getElementById('pm-title-record'),
-    overDialog: document.getElementById('pm-over'),
-    overMode: document.getElementById('pm-over-mode'),
-    overScore: document.getElementById('pm-over-score'),
-    overBest: document.getElementById('pm-over-best'),
-    overPlanet: document.getElementById('pm-over-planet'),
-    overTier: document.getElementById('pm-over-tier'),
-    overChain: document.getElementById('pm-over-chain'),
-    overMerges: document.getElementById('pm-over-merges'),
-    overRecord: document.getElementById('pm-over-record'),
-    overSwitch: document.getElementById('pm-over-switch'),
-  };
+  const ui = bindIds('pm-', `
+    frame score bestPill peakPill chainPill modeTag holdBtn holdCanvas holdName nextCanvas
+    nextName shakeBtn shakePips vaporizeBtn vaporizePips evoBar tip titleParade titleRecord
+    overMode overScore overBest overPlanet overTier overChain overMerges overRecord overSwitch
+  `, {
+    muteBtn: 'pm-mute', restartBtn: 'pm-restart', titleOverlay: 'pm-title',
+    startBtn: 'pm-start', dailyBtn: 'pm-daily', overDialog: 'pm-over',
+  });
 
   const game = new PlanetMergeGame();
   const renderer = new PlanetRenderer(canvas);

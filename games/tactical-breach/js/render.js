@@ -1,23 +1,9 @@
-import { clamp, lerp } from '../../../shared/app-kit.js';
+import { clamp } from '../../../shared/app-kit.js';
+import { roundedRectPath } from '../../../shared/canvas-path.js';
+import { JuiceBox } from '../../../shared/juice.js';
 // Pure Canvas 2D diorama renderer for Tactical Breach (strictly decoupled from engine).
 
 const TWO_PI = Math.PI * 2;
-
-
-function roundedRectPath(ctx, x, y, w, h, r) {
-  const rad = Math.min(r, w * 0.5, h * 0.5);
-  ctx.beginPath();
-  ctx.moveTo(x + rad, y);
-  ctx.lineTo(x + w - rad, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + rad);
-  ctx.lineTo(x + w, y + h - rad);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - rad, y + h);
-  ctx.lineTo(x + rad, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - rad);
-  ctx.lineTo(x, y + rad);
-  ctx.quadraticCurveTo(x, y, x + rad, y);
-  ctx.closePath();
-}
 
 export class TacticalBreachRenderer {
   constructor(canvas) {
@@ -44,14 +30,10 @@ export class TacticalBreachRenderer {
       size: 1.5 + (i % 3) * 0.9,
       phase: i * 1.1,
     }));
-    this.particles = [];
-    this.shockwaves = [];
+    this.juice = new JuiceBox({ maxParticles: 180 });
     this.beams = [];
     this.arcs = [];
-    this.floatingTexts = [];
     this.unitSlides = new Map(); // id -> { dx, dy, ttl, maxTtl }
-    this.shakeTime = 0;
-    this.shakeMag = 0;
   }
 
   resize(cssWidth, cssHeight, dpr = 1) {
@@ -94,43 +76,29 @@ export class TacticalBreachRenderer {
     return { r, c };
   }
 
-  addShake(mag = 6, duration = 0.22) {
-    this.shakeMag = Math.max(this.shakeMag, mag);
-    this.shakeTime = Math.max(this.shakeTime, duration);
+  addShake(mag = 6) {
+    this.juice.shake(Math.min(1, mag / 10), mag);
   }
 
   spawnParticles(cx, cy, color, count = 12, speed = 130) {
-    for (let i = 0; i < count; i += 1) {
-      const ang = (TWO_PI * i) / count + (Math.random() - 0.5) * 0.45;
-      const spd = speed * (0.45 + Math.random() * 0.75);
-      this.particles.push({
-        x: cx,
-        y: cy,
-        vx: Math.cos(ang) * spd,
-        vy: Math.sin(ang) * spd - 20,
-        size: 2.2 + Math.random() * 3.2,
-        color,
-        ttl: 0.35 + Math.random() * 0.35,
-        maxTtl: 0.7,
-      });
-    }
+    this.juice.burst(cx, cy, { color, count, speed, size: 3.2, life: 0.55, gravity: 180, drag: 1.4 });
   }
 
   addFloatingText(r, c, text, color = '#f8fafc', delay = 0) {
     const rect = this.tileToRect(r, c);
-    this.floatingTexts.push({
-      x: rect.cx,
-      y: rect.cy - this.tileSize * 0.2,
-      text,
+    this.juice.floatText(rect.cx, rect.cy - this.tileSize * 0.2, text, {
       color,
-      ttl: 1.05,
-      maxTtl: 1.05,
+      size: Math.max(12, Math.round(this.tileSize * 0.21)),
+      life: 1.05,
+      vy: -32,
       delay,
+      stroke: true,
     });
   }
 
   triggerEvents(events = []) {
     if (!Array.isArray(events)) return;
+    const ring = (x, y, maxRadius, color, life) => this.juice.ring(x, y, { startRadius: 8, maxRadius, color, life, lineWidth: 3.5 });
     for (const ev of events) {
       if (ev.type === 'mech_move' || ev.type === 'mech_undo_move') {
         const dx = (ev.from.c - ev.to.c) * this.tileSize;
@@ -142,47 +110,20 @@ export class TacticalBreachRenderer {
         const orig = this.tileToRect(ev.origin.r, ev.origin.c);
         const tgt = this.tileToRect(ev.target.r, ev.target.c);
         if (ev.skillId === 'shock_mortar') {
-          this.arcs.push({
-            x1: orig.cx,
-            y1: orig.cy,
-            x2: tgt.cx,
-            y2: tgt.cy,
-            color: '#38bdf8',
-            ttl: 0.32,
-            maxTtl: 0.32,
-          });
-          this.shockwaves.push({
-            x: tgt.cx,
-            y: tgt.cy,
-            maxR: this.tileSize * 1.45,
-            color: '#38bdf8',
-            ttl: 0.38,
-            maxTtl: 0.38,
-          });
-          this.addShake(7, 0.24);
+          this.arcs.push({ x1: orig.cx, y1: orig.cy, x2: tgt.cx, y2: tgt.cy, color: '#38bdf8', ttl: 0.32, maxTtl: 0.32 });
+          ring(tgt.cx, tgt.cy, this.tileSize * 1.45, '#38bdf8', 0.38);
+          this.addShake(7);
         } else if (ev.skillId === 'pulse_push' || ev.skillId === 'pulse_pull') {
           const hitTile = ev.impactTiles[0] || ev.target;
           const endRect = this.tileToRect(hitTile.r, hitTile.c);
           this.beams.push({
-            x1: orig.cx,
-            y1: orig.cy,
-            x2: endRect.cx,
-            y2: endRect.cy,
-            color: ev.skillId === 'pulse_pull' ? '#2dd4bf' : '#38bdf8',
-            ttl: 0.28,
-            maxTtl: 0.28,
+            x1: orig.cx, y1: orig.cy, x2: endRect.cx, y2: endRect.cy,
+            color: ev.skillId === 'pulse_pull' ? '#2dd4bf' : '#38bdf8', ttl: 0.28, maxTtl: 0.28,
           });
-          this.addShake(4.5, 0.18);
+          this.addShake(4.5);
         } else {
-          this.shockwaves.push({
-            x: tgt.cx,
-            y: tgt.cy,
-            maxR: this.tileSize * 0.85,
-            color: '#e2a84b',
-            ttl: 0.28,
-            maxTtl: 0.28,
-          });
-          this.addShake(6, 0.2);
+          ring(tgt.cx, tgt.cy, this.tileSize * 0.85, '#e2a84b', 0.28);
+          this.addShake(6);
         }
 
         for (const p of ev.pushes || []) {
@@ -194,16 +135,9 @@ export class TacticalBreachRenderer {
           if (p.chasmKill) {
             const cr = this.tileToRect(p.to.r, p.to.c);
             this.spawnParticles(cr.cx, cr.cy, '#fb923c', 22, 165);
-            this.shockwaves.push({
-              x: cr.cx,
-              y: cr.cy,
-              maxR: this.tileSize * 1.05,
-              color: '#fb923c',
-              ttl: 0.44,
-              maxTtl: 0.44,
-            });
+            ring(cr.cx, cr.cy, this.tileSize * 1.05, '#fb923c', 0.44);
             this.addFloatingText(p.to.r, p.to.c, '裂谷秒杀!', '#fb923c');
-            this.addShake(8, 0.26);
+            this.addShake(8);
           } else if (p.bumpTarget) {
             const br = this.tileToRect(p.bumpTarget.r, p.bumpTarget.c);
             this.spawnParticles(br.cx, br.cy, '#e2a84b', 14, 130);
@@ -216,7 +150,7 @@ export class TacticalBreachRenderer {
           const dr = this.tileToRect(d.r, d.c);
           if (d.shielded) {
             this.addFloatingText(d.r, d.c, '护盾抵挡', '#2dd4bf');
-            this.shockwaves.push({ x: dr.cx, y: dr.cy, maxR: this.tileSize * 0.65, color: '#2dd4bf', ttl: 0.28, maxTtl: 0.28 });
+            ring(dr.cx, dr.cy, this.tileSize * 0.65, '#2dd4bf', 0.28);
           } else if (d.amount > 0) {
             const col = d.targetKind === 'building' ? '#f43f5e' : d.bump ? '#fbbf24' : '#f8fafc';
             const label = d.targetKind === 'building' ? `电网 -${d.amount}` : `-${d.amount}`;
@@ -227,7 +161,7 @@ export class TacticalBreachRenderer {
 
         for (const sb of ev.savedBuildings || []) {
           const sbr = this.tileToRect(sb.r, sb.c);
-          this.shockwaves.push({ x: sbr.cx, y: sbr.cy, maxR: this.tileSize * 0.78, color: '#2dd4bf', ttl: 0.4, maxTtl: 0.4 });
+          ring(sbr.cx, sbr.cy, this.tileSize * 0.78, '#2dd4bf', 0.4);
           this.addFloatingText(sb.r, sb.c, '电网保全!', '#2dd4bf', 0.12);
         }
       } else if (ev.type === 'enemy_attack') {
@@ -239,7 +173,7 @@ export class TacticalBreachRenderer {
           } else {
             this.beams.push({ x1: fromRect.cx, y1: fromRect.cy, x2: tr.cx, y2: tr.cy, color: '#f43f5e', ttl: 0.26, maxTtl: 0.26 });
           }
-          this.shockwaves.push({ x: tr.cx, y: tr.cy, maxR: this.tileSize * 0.7, color: '#f43f5e', ttl: 0.3, maxTtl: 0.3 });
+          ring(tr.cx, tr.cy, this.tileSize * 0.7, '#f43f5e', 0.3);
         }
         for (const d of ev.damageEvents || []) {
           const dr = this.tileToRect(d.r, d.c);
@@ -250,22 +184,15 @@ export class TacticalBreachRenderer {
             const col = d.friendlyFire ? '#fbbf24' : '#f43f5e';
             this.addFloatingText(d.r, d.c, label, col);
             this.spawnParticles(dr.cx, dr.cy, col, 12, 115);
-            if (d.targetKind === 'building') this.addShake(7, 0.24);
+            if (d.targetKind === 'building') this.addShake(7);
           }
         }
       } else if (ev.type === 'spawn_blocked') {
         const sr = this.tileToRect(ev.r, ev.c);
-        this.shockwaves.push({ x: sr.cx, y: sr.cy, maxR: this.tileSize * 0.72, color: '#e2a84b', ttl: 0.35, maxTtl: 0.35 });
+        ring(sr.cx, sr.cy, this.tileSize * 0.72, '#e2a84b', 0.35);
         this.addFloatingText(ev.r, ev.c, '阻断虫巢!', '#e2a84b');
       } else if (ev.type === 'turn_reset') {
-        this.shockwaves.push({
-          x: this.boardX + this.boardSize * 0.5,
-          y: this.boardY + this.boardSize * 0.5,
-          maxR: this.boardSize * 0.65,
-          color: '#38bdf8',
-          ttl: 0.45,
-          maxTtl: 0.45,
-        });
+        ring(this.boardX + this.boardSize * 0.5, this.boardY + this.boardSize * 0.5, this.boardSize * 0.65, '#38bdf8', 0.45);
       }
     }
   }
@@ -273,11 +200,7 @@ export class TacticalBreachRenderer {
   step(dt) {
     const delta = clamp(dt || 0.016, 0.001, 0.05);
     this.time += delta;
-
-    if (this.shakeTime > 0) {
-      this.shakeTime = Math.max(0, this.shakeTime - delta);
-      if (this.shakeTime <= 0) this.shakeMag = 0;
-    }
+    this.juice.step(delta);
 
     for (const ember of this.embers) {
       ember.y -= ember.speed * delta;
@@ -285,23 +208,6 @@ export class TacticalBreachRenderer {
         ember.y = 1.05;
         ember.x = (ember.x + 0.37) % 1;
       }
-    }
-
-    for (let i = this.particles.length - 1; i >= 0; i -= 1) {
-      const p = this.particles[i];
-      p.ttl -= delta;
-      if (p.ttl <= 0) {
-        this.particles.splice(i, 1);
-        continue;
-      }
-      p.x += p.vx * delta;
-      p.y += p.vy * delta;
-      p.vy += 180 * delta;
-    }
-
-    for (let i = this.shockwaves.length - 1; i >= 0; i -= 1) {
-      this.shockwaves[i].ttl -= delta;
-      if (this.shockwaves[i].ttl <= 0) this.shockwaves.splice(i, 1);
     }
 
     for (let i = this.beams.length - 1; i >= 0; i -= 1) {
@@ -312,17 +218,6 @@ export class TacticalBreachRenderer {
     for (let i = this.arcs.length - 1; i >= 0; i -= 1) {
       this.arcs[i].ttl -= delta;
       if (this.arcs[i].ttl <= 0) this.arcs.splice(i, 1);
-    }
-
-    for (let i = this.floatingTexts.length - 1; i >= 0; i -= 1) {
-      const ft = this.floatingTexts[i];
-      if (ft.delay > 0) {
-        ft.delay -= delta;
-        continue;
-      }
-      ft.ttl -= delta;
-      ft.y -= 28 * delta;
-      if (ft.ttl <= 0) this.floatingTexts.splice(i, 1);
     }
 
     for (const [id, slide] of this.unitSlides.entries()) {
@@ -386,11 +281,7 @@ export class TacticalBreachRenderer {
     }
 
     // Apply micro screen shake
-    if (this.shakeTime > 0 && this.shakeMag > 0) {
-      const sx = (Math.random() - 0.5) * 2 * this.shakeMag * (this.shakeTime / 0.24);
-      const sy = (Math.random() - 0.5) * 2 * this.shakeMag * (this.shakeTime / 0.24);
-      ctx.translate(sx, sy);
-    }
+    this.juice.applyShake(ctx);
 
     // 2) Raised 3D Obsidian-Titanium Platform Base & LED Trim
     this._drawPlatformChassis(ctx);
@@ -1482,7 +1373,7 @@ export class TacticalBreachRenderer {
   }
 
   _drawCombatVfx(ctx) {
-    if (this.beams.length || this.arcs.length || this.shockwaves.length || this.particles.length) {
+    if (this.beams.length || this.arcs.length) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       ctx.lineCap = 'round';
@@ -1525,43 +1416,9 @@ export class TacticalBreachRenderer {
         ctx.fill();
       }
 
-      // Shockwaves
-      for (const sw of this.shockwaves) {
-        const p = 1 - clamp(sw.ttl / sw.maxTtl, 0, 1);
-        ctx.strokeStyle = sw.color;
-        ctx.globalAlpha = (1 - p) * 0.85;
-        ctx.lineWidth = 3.5 * (1 - p) + 1;
-        ctx.beginPath();
-        ctx.arc(sw.x, sw.y, lerp(8, sw.maxR, p), 0, TWO_PI);
-        ctx.stroke();
-      }
-
-      // Particles
-      for (const p of this.particles) {
-        const a = clamp(p.ttl / p.maxTtl, 0, 1);
-        ctx.fillStyle = p.color;
-        ctx.globalAlpha = a;
-        ctx.fillRect(p.x - p.size * 0.5, p.y - p.size * 0.5, p.size, p.size);
-      }
-
       ctx.restore();
     }
 
-    // Floating damage & tactical texts
-    for (const ft of this.floatingTexts) {
-      if (ft.delay > 0) continue;
-      const a = clamp(ft.ttl / ft.maxTtl, 0, 1);
-      ctx.save();
-      ctx.globalAlpha = Math.min(1, a * 1.4);
-      ctx.font = `800 ${Math.max(12, Math.round(this.tileSize * 0.21))}px system-ui, -apple-system, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.lineWidth = 3.5;
-      ctx.strokeStyle = 'rgba(11, 15, 23, 0.92)';
-      ctx.strokeText(ft.text, ft.x, ft.y);
-      ctx.fillStyle = ft.color;
-      ctx.fillText(ft.text, ft.x, ft.y);
-      ctx.restore();
-    }
+    this.juice.render(ctx);
   }
 }

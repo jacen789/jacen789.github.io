@@ -450,7 +450,9 @@ test('pdf-forge SW precache, HTML/CSS constraints, and zero innerHTML="" hygiene
   assert.equal(/(?:href|src)="\/(?!\/)/.test(htmlSource), false, 'index.html must use strict relative paths only');
 
   // CSS dark scheme & dialog closedby JS fallback checks
-  assert.match(cssSource, /color-scheme:\s*dark;/);
+  assert.ok(htmlSource.includes('../../shared/fx.css'));
+  const combinedCss = fs.readFileSync(path.join(APP_ROOT, '../../shared/fx.css'), 'utf8') + '\n' + cssSource;
+  assert.match(combinedCss, /color-scheme:\s*dark;/);
   assert.match(appSource, /bindDialogFallbacks\(/);
   assert.match(appSource, /registerServiceWorker\(/);
 

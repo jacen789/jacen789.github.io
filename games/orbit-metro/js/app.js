@@ -22,7 +22,7 @@ import {
 import { OrbitMetroGame } from './engine.js';
 import { OrbitMetroRenderer, screenToWorld } from './render.js';
 import { OrbitMetroAudio } from './audio.js';
-import { el, svgEl, bindDialogFallback } from '../../../shared/app-kit.js';
+import { el, svgEl, bindDialogFallback, bindIds } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'orbit_metro_v1';
 const CLOCK_CIRCUMFERENCE = 2 * Math.PI * 11;
@@ -200,54 +200,16 @@ function buildUpgradeIconSvg(iconType) {
 // ============================================================================
 
 function initBrowserApp() {
-  const dom = {
-    canvas: document.getElementById('om-canvas'),
-    stageWrap: document.getElementById('om-stage-wrap'),
-    cityName: document.getElementById('om-city-name'),
-    modeBadge: document.getElementById('om-mode-badge'),
-    score: document.getElementById('om-score'),
-    clockArc: document.getElementById('om-clock-arc'),
-    dayLabel: document.getElementById('om-day-label'),
-    pauseBtn: document.getElementById('om-pause-btn'),
-    speed1Btn: document.getElementById('om-speed-1-btn'),
-    speed2Btn: document.getElementById('om-speed-2-btn'),
-    hintBtn: document.getElementById('om-hint-btn'),
-    rulesBtn: document.getElementById('om-rules-btn'),
-    muteBtn: document.getElementById('om-mute-btn'),
-    menuBtn: document.getElementById('om-menu-btn'),
-    onboardingTip: document.getElementById('om-onboarding-tip'),
-    pausedBanner: document.getElementById('om-paused-banner'),
-    toast: document.getElementById('om-toast'),
-    toastText: document.getElementById('om-toast-text'),
-    applyHintBtn: document.getElementById('om-apply-hint-btn'),
-    toastCloseBtn: document.getElementById('om-toast-close-btn'),
-    linesDock: document.getElementById('om-lines-dock'),
-    resTrainsBtn: document.getElementById('om-res-trains-btn'),
-    resTrainsVal: document.getElementById('om-res-trains-val'),
-    resCarriagesBtn: document.getElementById('om-res-carriages-btn'),
-    resCarriagesVal: document.getElementById('om-res-carriages-val'),
-    resTunnels: document.getElementById('om-res-tunnels'),
-    resTunnelsVal: document.getElementById('om-res-tunnels-val'),
-    menuOverlay: document.getElementById('om-menu-overlay'),
-    careerStrip: document.getElementById('om-career-strip'),
-    mapGrid: document.getElementById('om-map-grid'),
-    startBtn: document.getElementById('om-start-btn'),
-    dailyBtn: document.getElementById('om-daily-btn'),
-    dailyBtnLabel: document.getElementById('om-daily-btn-label'),
-    resumeBtn: document.getElementById('om-resume-btn'),
-    draftOverlay: document.getElementById('om-draft-overlay'),
-    draftTitle: document.getElementById('om-draft-title'),
-    draftSub: document.getElementById('om-draft-sub'),
-    draftCards: document.getElementById('om-draft-cards'),
-    rulesDialog: document.getElementById('om-rules-dialog'),
-    summaryDialog: document.getElementById('om-summary-dialog'),
-    summaryBestBadge: document.getElementById('om-summary-best-badge'),
-    summaryCause: document.getElementById('om-summary-cause'),
-    summaryGrid: document.getElementById('om-summary-grid'),
-    retryBtn: document.getElementById('om-retry-btn'),
-    summaryDailyBtn: document.getElementById('om-summary-daily-btn'),
-    summaryMenuBtn: document.getElementById('om-summary-menu-btn'),
-  };
+  const dom = bindIds('om-', `
+    canvas stageWrap cityName modeBadge score clockArc dayLabel pauseBtn hintBtn rulesBtn
+    muteBtn menuBtn onboardingTip pausedBanner toast toastText applyHintBtn toastCloseBtn
+    linesDock resTrainsBtn resTrainsVal resCarriagesBtn resCarriagesVal resTunnels
+    resTunnelsVal menuOverlay careerStrip mapGrid startBtn dailyBtn dailyBtnLabel resumeBtn
+    draftOverlay draftTitle draftSub draftCards rulesDialog summaryDialog summaryBestBadge
+    summaryCause summaryGrid retryBtn summaryDailyBtn summaryMenuBtn
+  `, {
+    speed1Btn: 'om-speed-1-btn', speed2Btn: 'om-speed-2-btn',
+  });
 
   if (!dom.canvas || !dom.stageWrap) return;
 

@@ -34,6 +34,7 @@ import {
   copyText as copyToClipboard,
   createToast,
   downloadText,
+  el as makeEl,
   formatBytes,
   handoffSend,
   registerServiceWorker,
@@ -302,115 +303,63 @@ function initBrowserWorkbench() {
     diffStatUnchanged.textContent = `=${result.stats.unchanged} 未变`;
 
     if (textA === '' && textB === '') {
-      const banner = document.createElement('div');
-      banner.className = 'diff-empty-banner';
-      banner.textContent = '在上方输入原文本与新文本，或点击「载入示例对比」立即查看差异。';
-      diffOutput.replaceChildren(banner);
+      diffOutput.replaceChildren(makeEl('div', 'diff-empty-banner', '在上方输入原文本与新文本，或点击「载入示例对比」立即查看差异。'));
       return;
     }
 
     if (result.stats.isIdentical && onlyChanges) {
-      const banner = document.createElement('div');
-      banner.className = 'diff-empty-banner is-match';
-      banner.textContent = '✓ 两份文本在当前比对规则下完全一致，没有任何差异行。';
-      diffOutput.replaceChildren(banner);
+      diffOutput.replaceChildren(makeEl('div', 'diff-empty-banner is-match', '✓ 两份文本在当前比对规则下完全一致，没有任何差异行。'));
       return;
     }
 
     const frag = document.createDocumentFragment();
+    const buildSplitCell = (sideCls, cell, isChanged, stateCls, sigilChar, markCls) => {
+      if (!cell) return makeEl('div', `diff-cell ${sideCls} is-empty`);
+      const code = makeEl('div', 'diff-code');
+      appendHighlightedCode(code, cell.text, cell.segments, markCls);
+      return makeEl(
+        'div',
+        `diff-cell ${sideCls} ${isChanged ? stateCls : 'is-equal'}`,
+        makeEl('span', 'diff-ln', String(cell.lineNo)),
+        makeEl('span', 'diff-sigil', isChanged ? sigilChar : '='),
+        code,
+      );
+    };
 
     if (prefs.diffView === 'split') {
-      const header = document.createElement('div');
-      header.className = 'diff-split-header';
-      const hLeft = document.createElement('div');
-      hLeft.textContent = '原文本 · Version A (- 删除)';
-      const hRight = document.createElement('div');
-      hRight.textContent = '新文本 · Version B (+ 新增)';
-      header.append(hLeft, hRight);
-      frag.appendChild(header);
-
-      const grid = document.createElement('div');
-      grid.className = 'diff-split-table';
-
+      frag.appendChild(makeEl('div', 'diff-split-header', makeEl('div', null, '原文本 · Version A (- 删除)'), makeEl('div', null, '新文本 · Version B (+ 新增)')));
+      const grid = makeEl('div', 'diff-split-table');
       for (const row of result.rows) {
         if (row.kind === 'equal') {
           inChange = false;
           if (onlyChanges) continue;
         }
-        // Left Cell
-        const leftCell = document.createElement('div');
-        leftCell.className = 'diff-cell diff-cell-left';
-        if (row.left) {
-          const isDel = row.kind === 'delete' || row.kind === 'replace';
-          leftCell.classList.add(isDel ? 'is-delete' : 'is-equal');
-          const ln = document.createElement('span');
-          ln.className = 'diff-ln';
-          ln.textContent = String(row.left.lineNo);
-          const sigil = document.createElement('span');
-          sigil.className = 'diff-sigil';
-          sigil.textContent = isDel ? '-' : '=';
-          const code = document.createElement('div');
-          code.className = 'diff-code';
-          appendHighlightedCode(code, row.left.text, row.left.segments, 'diff-mark-del');
-          leftCell.append(ln, sigil, code);
-        } else {
-          leftCell.classList.add('is-empty');
-        }
-
-        // Right Cell
-        const rightCell = document.createElement('div');
-        rightCell.className = 'diff-cell diff-cell-right';
-        if (row.right) {
-          const isIns = row.kind === 'insert' || row.kind === 'replace';
-          rightCell.classList.add(isIns ? 'is-insert' : 'is-equal');
-          const ln = document.createElement('span');
-          ln.className = 'diff-ln';
-          ln.textContent = String(row.right.lineNo);
-          const sigil = document.createElement('span');
-          sigil.className = 'diff-sigil';
-          sigil.textContent = isIns ? '+' : '=';
-          const code = document.createElement('div');
-          code.className = 'diff-code';
-          appendHighlightedCode(code, row.right.text, row.right.segments, 'diff-mark-ins');
-          rightCell.append(ln, sigil, code);
-        } else {
-          rightCell.classList.add('is-empty');
-        }
-
+        const leftCell = buildSplitCell('diff-cell-left', row.left, row.kind === 'delete' || row.kind === 'replace', 'is-delete', '-', 'diff-mark-del');
+        const rightCell = buildSplitCell('diff-cell-right', row.right, row.kind === 'insert' || row.kind === 'replace', 'is-insert', '+', 'diff-mark-ins');
         if (row.kind !== 'equal') recordChange(leftCell, rightCell);
         grid.append(leftCell, rightCell);
       }
-
       frag.appendChild(grid);
     } else {
-      const list = document.createElement('div');
-      list.className = 'diff-unified-list';
-
+      const list = makeEl('div', 'diff-unified-list');
       for (const op of result.ops) {
         if (op.type === 'equal') {
           inChange = false;
           if (onlyChanges) continue;
         }
-        const lineEl = document.createElement('div');
-        lineEl.className = `diff-u-row is-${op.type}`;
-        const lnA = document.createElement('span');
-        lnA.className = 'diff-ln';
-        lnA.textContent = op.lineA !== null ? String(op.lineA) : '';
-        const lnB = document.createElement('span');
-        lnB.className = 'diff-ln';
-        lnB.textContent = op.lineB !== null ? String(op.lineB) : '';
-        const sigil = document.createElement('span');
-        sigil.className = 'diff-sigil';
-        sigil.textContent = op.type === 'insert' ? '+' : op.type === 'delete' ? '-' : '=';
-        const code = document.createElement('div');
-        code.className = 'diff-code';
-        const markClass = op.type === 'delete' ? 'diff-mark-del' : 'diff-mark-ins';
-        appendHighlightedCode(code, op.text, op.segments, markClass);
-        lineEl.append(lnA, lnB, sigil, code);
+        const code = makeEl('div', 'diff-code');
+        appendHighlightedCode(code, op.text, op.segments, op.type === 'delete' ? 'diff-mark-del' : 'diff-mark-ins');
+        const lineEl = makeEl(
+          'div',
+          `diff-u-row is-${op.type}`,
+          makeEl('span', 'diff-ln', op.lineA !== null ? String(op.lineA) : ''),
+          makeEl('span', 'diff-ln', op.lineB !== null ? String(op.lineB) : ''),
+          makeEl('span', 'diff-sigil', op.type === 'insert' ? '+' : op.type === 'delete' ? '-' : '='),
+          code,
+        );
         if (op.type !== 'equal') recordChange(lineEl);
         list.appendChild(lineEl);
       }
-
       frag.appendChild(list);
     }
 
@@ -754,52 +703,25 @@ function initBrowserWorkbench() {
       ? `匹配 ${visibleRows.length} / ${rows.length} 行 × ${headers.length} 列`
       : `${rows.length} 行 × ${headers.length} 列`;
 
-    // Build semantic thead
-    const trHead = document.createElement('tr');
-    for (const col of headers) {
-      const th = document.createElement('th');
-      th.scope = 'col';
-      th.textContent = col;
-      trHead.appendChild(th);
-    }
-    tableHead.replaceChildren(trHead);
+    tableHead.replaceChildren(makeEl('tr', null, headers.map((col) => makeEl('th', { scope: 'col' }, col))));
 
-    // Build semantic tbody (first column uses <th scope="row"> for sticky row header + mobile card header)
-    const bodyFrag = document.createDocumentFragment();
     const maxRender = Math.min(visibleRows.length, 500);
-
-    for (let r = 0; r < maxRender; r++) {
-      const row = visibleRows[r];
-      const tr = document.createElement('tr');
-      for (let c = 0; c < headers.length; c++) {
-        const val = row[c] ?? '';
-        if (c === 0) {
-          const th = document.createElement('th');
-          th.scope = 'row';
-          th.textContent = val;
-          th.title = val;
-          tr.appendChild(th);
-        } else {
-          const td = document.createElement('td');
-          td.dataset.label = headers[c];
-          td.textContent = val;
-          td.title = val;
-          tr.appendChild(td);
-        }
-      }
-      bodyFrag.appendChild(tr);
-    }
-
+    const bodyRows = visibleRows.slice(0, maxRender).map((row) =>
+      makeEl(
+        'tr',
+        null,
+        headers.map((col, c) => {
+          const val = row[c] ?? '';
+          return c === 0
+            ? makeEl('th', { scope: 'row', title: val }, val)
+            : makeEl('td', { dataset: { label: col }, title: val }, val);
+        }),
+      ),
+    );
     if (visibleRows.length > maxRender) {
-      const trNote = document.createElement('tr');
-      const tdNote = document.createElement('td');
-      tdNote.colSpan = headers.length;
-      tdNote.textContent = `…已预览前 ${maxRender} 行（共 ${visibleRows.length} 行，导出文件将保留全部数据）`;
-      trNote.appendChild(tdNote);
-      bodyFrag.appendChild(trNote);
+      bodyRows.push(makeEl('tr', null, makeEl('td', { colspan: headers.length }, `…已预览前 ${maxRender} 行（共 ${visibleRows.length} 行，导出文件将保留全部数据）`)));
     }
-
-    tableBody.replaceChildren(bodyFrag);
+    tableBody.replaceChildren(...bodyRows);
   }
 
   function setStatusPill(el, text, kind) {

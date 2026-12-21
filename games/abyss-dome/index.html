@@ -12,68 +12,69 @@
   <meta name="description" content="60fps 地底掘矿与穹顶防卫双循环肉鸽。磁轨竖井急升、自动运矿无人机、地质脉冲声呐、实时返航 ETA 安全线与紧急折跃锚，深入四层星岩挖掘远古遗物，击退十波异虫与星渊利维坦！" />
   <link rel="icon" href="./icons/icon.svg?v=1" type="image/svg+xml" />
   <link rel="manifest" href="./manifest.webmanifest?v=4" />
-  <link rel="stylesheet" href="../../shared/fx.css?v=1">
+  <link rel="stylesheet" href="../../shared/fx.css?v=2">
+  <link rel="stylesheet" href="../../shared/ui.css">
   <link rel="stylesheet" href="./css/abyss-dome.css?v=2" />
   <link rel="stylesheet" href="../../shared/mobile.css?v=3">
   <script defer data-mobile="abyss-dome" src="../../shared/mobile.js?v=5"></script>
 </head>
 <body>
-  <div id="ad-app" class="ad-shell">
+  <div id="ad-app" class="ui-shell ad-shell">
     <!-- Top Orbital Titanium Telemetry Bar -->
-    <header class="ad-topbar">
-      <div class="ad-brand">
-        <a href="../../index.html" class="ad-btn ad-icon-btn" id="ad-back-link" aria-label="返回作品库首页" title="返回作品库首页">←</a>
-        <div class="ad-title-lockup">
-          <h1 class="ad-title">穹渊矿卫 <span class="ad-title-en" lang="en">ABYSS DOME</span></h1>
-          <span class="ad-daily-tag" id="ad-daily-tag" hidden>✦ 每日陨星</span>
+    <header class="ui-bar ad-topbar">
+      <div class="ui-bar-brand ad-brand">
+        <a href="../../index.html" class="ui-btn ui-icon-btn ad-btn ad-icon-btn" id="ad-back-link" aria-label="返回作品库首页" title="返回作品库首页">←</a>
+        <div class="ui-title-lockup ad-title-lockup">
+          <h1 class="ui-title ad-title">穹渊矿卫 <span class="ui-title-en ad-title-en" lang="en">ABYSS DOME</span></h1>
+          <span class="ui-daily-tag ad-daily-tag" id="ad-daily-tag" hidden>✦ 每日陨星</span>
         </div>
       </div>
 
-      <div class="ad-hud-strip" aria-label="核心资源与战局遥测">
-        <div class="ad-pill" title="当前波次与阶段">
-          <span class="ad-pill-label" id="ad-phase-label">深渊掘矿</span>
-          <strong class="ad-mono ad-pill-val" id="ad-wave-val">第 1/10 波</strong>
+      <div class="ui-hud-strip ad-hud-strip" aria-label="核心资源与战局遥测">
+        <div class="ui-stat-pill ad-pill" title="当前波次与阶段">
+          <span class="ui-pill-label ad-pill-label" id="ad-phase-label">深渊掘矿</span>
+          <strong class="ui-pill-val ad-mono ad-pill-val" id="ad-wave-val">第 1/10 波</strong>
         </div>
 
-        <div class="ad-pill ad-pill--hp" id="ad-hp-pill" title="穹顶装甲生命值与护盾">
-          <span class="ad-pill-label">穹顶</span>
-          <strong class="ad-mono ad-pill-val" id="ad-hp-val">130/130</strong>
+        <div class="ui-stat-pill ad-pill ad-pill--hp" id="ad-hp-pill" title="穹顶装甲生命值与护盾">
+          <span class="ui-pill-label ad-pill-label">穹顶</span>
+          <strong class="ui-pill-val ad-mono ad-pill-val" id="ad-hp-val">130/130</strong>
         </div>
 
-        <div class="ad-pill" title="黄铜铁矿 — 基础升级与修复">
+        <div class="ui-stat-pill ad-pill" title="黄铜铁矿 — 基础升级与修复">
           <span class="ad-dot ad-dot--iron" aria-hidden="true"></span>
-          <span class="ad-pill-label">铁</span>
-          <strong class="ad-mono ad-pill-val" id="ad-iron-val">2</strong>
+          <span class="ui-pill-label ad-pill-label">铁</span>
+          <strong class="ui-pill-val ad-mono ad-pill-val" id="ad-iron-val">2</strong>
         </div>
 
-        <div class="ad-pill" title="冰蓝钴晶 — 高阶科技与主炮升级">
+        <div class="ui-stat-pill ad-pill" title="冰蓝钴晶 — 高阶科技与主炮升级">
           <span class="ad-dot ad-dot--cobalt" aria-hidden="true"></span>
-          <span class="ad-pill-label">钴</span>
-          <strong class="ad-mono ad-pill-val" id="ad-cobalt-val">0</strong>
+          <span class="ui-pill-label ad-pill-label">钴</span>
+          <strong class="ui-pill-val ad-mono ad-pill-val" id="ad-cobalt-val">0</strong>
         </div>
 
-        <div class="ad-pill" title="蓄能水晶 — 过载大招与高阶系统">
+        <div class="ui-stat-pill ad-pill" title="蓄能水晶 — 过载大招与高阶系统">
           <span class="ad-dot ad-dot--energy" aria-hidden="true"></span>
-          <span class="ad-pill-label">晶</span>
-          <strong class="ad-mono ad-pill-val" id="ad-energy-val">1</strong>
+          <span class="ui-pill-label ad-pill-label">晶</span>
+          <strong class="ui-pill-val ad-mono ad-pill-val" id="ad-energy-val">1</strong>
         </div>
 
-        <div class="ad-pill" title="远古遗物舱挖掘进度（集齐 3 个可直接唤醒胜利）">
+        <div class="ui-stat-pill ad-pill" title="远古遗物舱挖掘进度（集齐 3 个可直接唤醒胜利）">
           <span class="ad-dot ad-dot--relic" aria-hidden="true"></span>
-          <span class="ad-pill-label">遗物</span>
-          <strong class="ad-mono ad-pill-val" id="ad-relic-val">0/3</strong>
+          <span class="ui-pill-label ad-pill-label">遗物</span>
+          <strong class="ui-pill-val ad-mono ad-pill-val" id="ad-relic-val">0/3</strong>
         </div>
       </div>
 
-      <div class="ad-top-actions">
+      <div class="ui-bar-actions ad-top-actions">
         <div class="ad-mode-switch" role="group" aria-label="切换模式">
           <button type="button" class="ad-mode-btn is-active" id="ad-mode-standard" aria-pressed="true">战役</button>
           <button type="button" class="ad-mode-btn" id="ad-mode-daily" aria-pressed="false">✦ 每日</button>
         </div>
-        <button type="button" class="ad-btn ad-btn--accent" id="ad-dome-btn" title="切换 3 款穹顶型号">穹顶型号</button>
-        <button type="button" class="ad-btn ad-icon-btn" id="ad-restart-btn" aria-label="重新开始本局 (R)" title="重新开始 (R)">↻</button>
-        <button type="button" class="ad-btn ad-icon-btn" id="ad-rules-btn" aria-label="掘进与防卫手册 (?)" title="游戏手册 (?)">?</button>
-        <button type="button" class="ad-btn ad-icon-btn" id="ad-mute-btn" aria-pressed="false" aria-label="开关游戏音效 (M)" title="开关音效 (M)">♪</button>
+        <button type="button" class="ui-btn ad-btn ad-btn--accent" id="ad-dome-btn" title="切换 3 款穹顶型号">穹顶型号</button>
+        <button type="button" class="ui-btn ui-icon-btn ad-btn ad-icon-btn" id="ad-restart-btn" aria-label="重新开始本局 (R)" title="重新开始 (R)">↻</button>
+        <button type="button" class="ui-btn ui-icon-btn ad-btn ad-icon-btn" id="ad-rules-btn" aria-label="掘进与防卫手册 (?)" title="游戏手册 (?)">?</button>
+        <button type="button" class="ui-btn ui-icon-btn ad-btn ad-icon-btn" id="ad-mute-btn" aria-pressed="false" aria-label="开关游戏音效 (M)" title="开关音效 (M)">♪</button>
       </div>
     </header>
 
@@ -213,15 +214,15 @@
   </div>
 
   <!-- Native Dialog 1: Tech Workshop (Pauses Timer Cleanly) -->
-  <dialog id="ad-workshop-dialog" class="ad-dialog" closedby="any" aria-labelledby="ad-workshop-title">
-    <div class="ad-dialog-card">
-      <div class="ad-dialog-head">
+  <dialog id="ad-workshop-dialog" class="ui-dialog ad-dialog" closedby="any" aria-labelledby="ad-workshop-title">
+    <div class="ui-dialog-card ad-dialog-card">
+      <div class="ui-dialog-head ad-dialog-head">
         <div>
           <span class="ad-eyebrow">ORBITAL WORKSHOP · 科技工坊（波次倒计时已暂停）</span>
           <h2 id="ad-workshop-title">矿石精炼与科技升级树</h2>
         </div>
         <form method="dialog">
-          <button type="submit" class="ad-btn ad-icon-btn" aria-label="关闭科技工坊">×</button>
+          <button type="submit" class="ui-btn ui-icon-btn ad-btn ad-icon-btn" aria-label="关闭科技工坊">×</button>
         </form>
       </div>
       <div class="ad-dialog-body">
@@ -232,10 +233,10 @@
             <button type="button" class="ad-tab-btn" data-branch="defense" role="tab" aria-selected="false">穹顶防卫</button>
           </div>
 
-          <div class="ad-hud-strip">
-            <span class="ad-pill"><span class="ad-dot ad-dot--iron"></span>铁 <strong class="ad-mono" id="ad-ws-iron">0</strong></span>
-            <span class="ad-pill"><span class="ad-dot ad-dot--cobalt"></span>钴 <strong class="ad-mono" id="ad-ws-cobalt">0</strong></span>
-            <span class="ad-pill"><span class="ad-dot ad-dot--energy"></span>晶 <strong class="ad-mono" id="ad-ws-energy">0</strong></span>
+          <div class="ui-hud-strip ad-hud-strip">
+            <span class="ui-stat-pill ad-pill"><span class="ad-dot ad-dot--iron"></span>铁 <strong class="ad-mono" id="ad-ws-iron">0</strong></span>
+            <span class="ui-stat-pill ad-pill"><span class="ad-dot ad-dot--cobalt"></span>钴 <strong class="ad-mono" id="ad-ws-cobalt">0</strong></span>
+            <span class="ui-stat-pill ad-pill"><span class="ad-dot ad-dot--energy"></span>晶 <strong class="ad-mono" id="ad-ws-energy">0</strong></span>
             <button type="button" class="ad-secondary-btn" id="ad-ws-repair-btn">纳米修复 (+35% HP · 2铁)</button>
           </div>
         </div>
@@ -250,18 +251,18 @@
   </dialog>
 
   <!-- Native Dialog 2: Dome Selector -->
-  <dialog id="ad-dome-dialog" class="ad-dialog" closedby="any" aria-labelledby="ad-dome-dialog-title">
-    <div class="ad-dialog-card">
-      <div class="ad-dialog-hero">
-        <img src="./cover.webp" alt="穹渊矿卫 ABYSS DOME 装甲穹顶与地底矿脉剖面封面" class="ad-dialog-cover" width="640" height="360" />
-        <div class="ad-dialog-scrim" aria-hidden="true"></div>
-        <div class="ad-dialog-head">
+  <dialog id="ad-dome-dialog" class="ui-dialog ad-dialog" closedby="any" aria-labelledby="ad-dome-dialog-title">
+    <div class="ui-dialog-card ad-dialog-card">
+      <div class="ui-dialog-hero ad-dialog-hero">
+        <img src="./cover.webp" alt="穹渊矿卫 ABYSS DOME 装甲穹顶与地底矿脉剖面封面" class="ui-dialog-cover ad-dialog-cover" width="640" height="360" />
+        <div class="ui-dialog-scrim ad-dialog-scrim" aria-hidden="true"></div>
+        <div class="ui-dialog-head ad-dialog-head">
           <div>
             <span class="ad-eyebrow">ORBITAL HANGAR · 穹顶型号配置</span>
             <h2 id="ad-dome-dialog-title">选择你的星际矿卫穹顶</h2>
           </div>
           <form method="dialog">
-            <button type="submit" class="ad-btn ad-icon-btn" aria-label="关闭穹顶选择">×</button>
+            <button type="submit" class="ui-btn ui-icon-btn ad-btn ad-icon-btn" aria-label="关闭穹顶选择">×</button>
           </form>
         </div>
       </div>
@@ -269,7 +270,7 @@
         <div class="ad-dome-grid" id="ad-dome-grid"></div>
         <div class="ad-dialog-actions">
           <form method="dialog">
-            <button type="submit" class="ad-btn">取消</button>
+            <button type="submit" class="ui-btn ad-btn">取消</button>
           </form>
           <button type="button" class="ad-primary-btn" id="ad-dome-launch-btn">以此型号开启新局</button>
         </div>
@@ -278,18 +279,18 @@
   </dialog>
 
   <!-- Native Dialog 3: Rules & Mechanics Guide -->
-  <dialog id="ad-rules-dialog" class="ad-dialog" closedby="any" aria-labelledby="ad-rules-title">
-    <div class="ad-dialog-card">
-      <div class="ad-dialog-hero">
-        <img src="./cover.webp" alt="穹渊矿卫 ABYSS DOME 封面" class="ad-dialog-cover" width="640" height="360" />
-        <div class="ad-dialog-scrim" aria-hidden="true"></div>
-        <div class="ad-dialog-head">
+  <dialog id="ad-rules-dialog" class="ui-dialog ad-dialog" closedby="any" aria-labelledby="ad-rules-title">
+    <div class="ui-dialog-card ad-dialog-card">
+      <div class="ui-dialog-hero ad-dialog-hero">
+        <img src="./cover.webp" alt="穹渊矿卫 ABYSS DOME 封面" class="ui-dialog-cover ad-dialog-cover" width="640" height="360" />
+        <div class="ui-dialog-scrim ad-dialog-scrim" aria-hidden="true"></div>
+        <div class="ui-dialog-head ad-dialog-head">
           <div>
             <span class="ad-eyebrow">FIELD MANUAL · 掘进与穹顶防卫手册</span>
             <h2 id="ad-rules-title">穹渊矿卫 · ABYSS DOME</h2>
           </div>
           <form method="dialog">
-            <button type="submit" class="ad-btn ad-icon-btn" aria-label="关闭手册">×</button>
+            <button type="submit" class="ui-btn ui-icon-btn ad-btn ad-icon-btn" aria-label="关闭手册">×</button>
           </form>
         </div>
       </div>
@@ -324,15 +325,15 @@
   </dialog>
 
   <!-- Native Dialog 4: Victory / Defeat Run Summary -->
-  <dialog id="ad-summary-dialog" class="ad-dialog" closedby="any" aria-labelledby="ad-summary-title">
-    <div class="ad-dialog-card">
-      <div class="ad-dialog-head">
+  <dialog id="ad-summary-dialog" class="ui-dialog ad-dialog" closedby="any" aria-labelledby="ad-summary-title">
+    <div class="ui-dialog-card ad-dialog-card">
+      <div class="ui-dialog-head ad-dialog-head">
         <div>
           <span class="ad-eyebrow" id="ad-summary-eyebrow">EXPEDITION DEBRIEF · 远征结算</span>
           <h2 id="ad-summary-title">远征胜利</h2>
         </div>
         <form method="dialog">
-          <button type="submit" class="ad-btn ad-icon-btn" aria-label="关闭结算查看战场">×</button>
+          <button type="submit" class="ui-btn ui-icon-btn ad-btn ad-icon-btn" aria-label="关闭结算查看战场">×</button>
         </form>
       </div>
       <div class="ad-dialog-body">

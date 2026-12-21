@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js');
 
 const CACHE_PREFIX = 'apex-drift-';
-const CACHE_NAME = `${CACHE_PREFIX}v6`;
+const CACHE_NAME = `${CACHE_PREFIX}v7`;
 const APP_SHELL = [
   './',
   './index.html',
@@ -26,6 +26,7 @@ const APP_SHELL = [
   '../../shared/screen-awake.js',
   '../../shared/synth.js',
   '../../shared/ui.css',
+  '../../shared/vendor/confetti.esm.js',
   '../../shared/view-transition.js',
 ];
 

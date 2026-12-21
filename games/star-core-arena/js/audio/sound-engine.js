@@ -1,3 +1,5 @@
+import { Synth } from '../../../../shared/synth.js';
+import { clamp } from '../../../../shared/app-kit.js';
 import { FX_PALETTE, RAINBOW } from '../core/constants.js';
 
 // 4-Bar Dm - Bb - F - C progression (16th-note grid, 64 steps)
@@ -15,9 +17,40 @@ const BGM_MELODY = [
   783.99, 0, 0, 659.25, 0, 0, 587.33, 0, 523.25, 0, 587.33, 0, 659.25, 0, 0, 0,
 ];
 
-export class SoundEngine {
+// Declarative SFX tone recipes: [freq, duration, type, volume, slideTo?, delay?]
+const SFX_RECIPES = Object.freeze({
+  boost: [[360, 0.09, 'triangle', 0.08, 720]],
+  slay: [[523.25, 0.12, 'square', 0.11, 783.99], [783.99, 0.16, 'triangle', 0.14, 1046.5, 0.07], [1046.5, 0.26, 'sine', 0.13, 1318.5, 0.14]],
+  victory: [[523.25, 0.14, 'triangle', 0.12], [659.25, 0.16, 'triangle', 0.13, null, 0.08], [783.99, 0.2, 'sine', 0.14, null, 0.16], [1046.5, 0.36, 'sine', 0.15, 1174.66, 0.25]],
+  gameover: [[310, 0.22, 'sawtooth', 0.12, 220], [215, 0.32, 'sawtooth', 0.11, 110, 0.14]],
+  phaseShift: [[760, 0.09, 'sawtooth', 0.11, 280], [1240, 0.13, 'triangle', 0.08, 460, 0.02]],
+  slashCut: [[1180, 0.07, 'sawtooth', 0.12, 340], [540, 0.11, 'triangle', 0.10, 180, 0.02]],
+  warn: [[880, 0.07, 'sine', 0.08, 660]],
+  warp: [[260, 0.18, 'sine', 0.11, 980], [390, 0.22, 'triangle', 0.08, 1280, 0.04]],
+  sniper: [[1174.66, 0.15, 'triangle', 0.085, 293.66], [587.33, 0.12, 'sine', 0.055, 293.66, 0.015]],
+  meteor: [[120, 0.3, 'triangle', 0.15, 38], [659.25, 0.16, 'sine', 0.1, 880, 0.04], [987.77, 0.22, 'sine', 0.1, 1318.5, 0.1]],
+  graze: [[1180, 0.06, 'sine', 0.05, 1560]],
+  turretLock: [[880, 0.06, 'sawtooth', 0.085, 620], [1046.5, 0.08, 'sine', 0.075, 740, 0.045]],
+  shutdown: [[587.33, 0.12, 'triangle', 0.13, 880], [880, 0.18, 'sine', 0.14, 1174.66, 0.08], [1174.66, 0.28, 'sine', 0.15, 1567.98, 0.16]],
+  spellblade: [[987.77, 0.055, 'sine', 0.042, 1318.5]],
+  bossSpawn: [[146.83, 0.28, 'triangle', 0.12, 98], [440, 0.22, 'sine', 0.10, 587.33, 0.06], [659.25, 0.30, 'triangle', 0.11, 880, 0.14]],
+  shieldBlock: [[698.46, 0.11, 'sine', 0.10, 1046.5], [1318.5, 0.16, 'triangle', 0.08, 1567.98, 0.03]],
+  heal: [[523.25, 0.10, 'sine', 0.085, 659.25], [659.25, 0.13, 'triangle', 0.085, 783.99, 0.05]],
+  frost: [[1396.91, 0.13, 'sine', 0.085, 1760], [1046.5, 0.16, 'triangle', 0.06, 698.46, 0.03]],
+  ghost: [[440, 0.16, 'sine', 0.09, 180], [660, 0.14, 'triangle', 0.06, 260, 0.02]],
+  dash: [[340, 0.10, 'sine', 0.085, 780], [640, 0.08, 'triangle', 0.055, 290, 0.02]],
+  pickup: [[783.99, 0.08, 'sine', 0.08, 1046.5], [1046.5, 0.11, 'triangle', 0.07, 1318.5, 0.045]],
+  skillReady: [[880, 0.05, 'sine', 0.048, null], [1318.5, 0.07, 'sine', 0.055, null, 0.045]],
+  cancel: [[420, 0.07, 'sine', 0.058, 240]],
+  fire: [[195, 0.13, 'sawtooth', 0.075, 92], [460, 0.09, 'triangle', 0.06, 180, 0.02]],
+  emp: [[920, 0.10, 'triangle', 0.08, 360], [1480, 0.11, 'sine', 0.065, 620, 0.015]],
+});
+
+const EVENT_ALIASES = Object.freeze({ cut: 'slashCut', phase: 'phaseShift' });
+
+export class SoundEngine extends Synth {
   constructor() {
-    this.ctx = null;
+    super({ muted: false, gain: 1.0 });
     this.enabled = true;
     this.bgmEnabled = true;
 
@@ -30,6 +63,7 @@ export class SoundEngine {
     this._iosUnlocked = false;
     this._lastExplosionAt = -1;
     this._lastArrowAt = -1;
+    this._lastHitAt = -1;
 
     this._bgmTimer = null;
     this._bgmWanted = false;
@@ -46,7 +80,7 @@ export class SoundEngine {
       sfxGain.gain.value = 1.0;
       if (typeof this.ctx.createDynamicsCompressor === 'function') {
         const comp = this.ctx.createDynamicsCompressor();
-        comp.threshold.value = -12;
+        Object.assign(comp.threshold, { value: -12 });
         comp.knee.value = 12;
         comp.ratio.value = 6;
         comp.attack.value = 0.004;
@@ -64,33 +98,26 @@ export class SoundEngine {
       filter.type = 'lowpass';
       filter.frequency.value = this._bgmDanger ? 2300 : 1900;
       filter.Q.value = 0.7;
-
       const gain = this.ctx.createGain();
       gain.gain.value = 0.0001;
-
       filter.connect(gain);
       gain.connect(this.ctx.destination);
       this._bgmFilter = filter;
       this._bgmGain = gain;
     }
+    const sampleRate = this.ctx.sampleRate || 44100;
     if (!this._noiseBuffer) {
-      const sampleRate = this.ctx.sampleRate || 44100;
       const len = Math.floor(sampleRate * 0.08);
       const buf = this.ctx.createBuffer(1, len, sampleRate);
       const data = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) {
-        data[i] = Math.random() * 2 - 1;
-      }
+      for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
       this._noiseBuffer = buf;
     }
     if (!this._emberNoiseBuffer) {
-      const sampleRate = this.ctx.sampleRate || 44100;
       const len = Math.floor(sampleRate * 0.14);
       const buf = this.ctx.createBuffer(1, len, sampleRate);
       const data = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) {
-        data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.4);
-      }
+      for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 1.4);
       this._emberNoiseBuffer = buf;
     }
   }
@@ -103,23 +130,13 @@ export class SoundEngine {
   unlock() {
     if (!this.enabled && !this.bgmEnabled) return;
     try {
-      if (!this.ctx && typeof window !== 'undefined') {
-        const AudioCtx = window.AudioContext || window.webkitAudioContext;
-        if (AudioCtx) this.ctx = new AudioCtx();
-      }
+      super.ensure();
       if (!this.ctx) return;
       this._ensureGraph();
-
-      if (this.ctx.state !== 'running' && typeof this.ctx.resume === 'function') {
-        const p = this.ctx.resume();
-        if (p && typeof p.catch === 'function') p.catch(() => {});
-      }
-
       if (!this._iosUnlocked) {
         this._iosUnlocked = true;
-        const silentBuf = this.ctx.createBuffer(1, 1, 22050);
         const src = this.ctx.createBufferSource();
-        src.buffer = silentBuf;
+        src.buffer = this.ctx.createBuffer(1, 1, 22050);
         src.connect(this.ctx.destination);
         src.start(0);
       }
@@ -132,8 +149,7 @@ export class SoundEngine {
   }
 
   toggle() {
-    this.enabled = !this.enabled;
-    return this.enabled;
+    return this.setEnabled(!this.enabled);
   }
 
   setBGMEnabled(val) {
@@ -152,19 +168,32 @@ export class SoundEngine {
     return this.setBGMEnabled(!this.bgmEnabled);
   }
 
+  isBGMPlaying() {
+    return Boolean(this._bgmWanted && this._bgmTimer);
+  }
+
   setBGMMood({ danger = false, boosting = false } = {}) {
     const nextDanger = Boolean(danger);
     const nextBoosting = Boolean(boosting);
     if (nextDanger === this._bgmDanger && nextBoosting === this._bgmBoosting) return;
     this._bgmDanger = nextDanger;
     this._bgmBoosting = nextBoosting;
-
     if (this.ctx && this._bgmFilter) {
       try {
-        const targetFreq = (nextDanger ? 2300 : 1900) + (nextBoosting ? 450 : 0);
-        this._bgmFilter.frequency.setTargetAtTime(targetFreq, this.ctx.currentTime, 0.08);
+        this._bgmFilter.frequency.setTargetAtTime((nextDanger ? 2300 : 1900) + (nextBoosting ? 450 : 0), this.ctx.currentTime, 0.08);
       } catch (_) {}
     }
+  }
+
+  _fadeBgm(target, sec) {
+    if (!this.ctx || !this._bgmGain) return;
+    try {
+      const now = this.ctx.currentTime;
+      this._bgmGain.gain.cancelScheduledValues(now);
+      this._bgmGain.gain.setValueAtTime(Math.max(0.0001, this._bgmGain.gain.value), now);
+      if (target > 0.001) this._bgmGain.gain.linearRampToValueAtTime(target, now + sec);
+      else this._bgmGain.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(0.04, sec));
+    } catch (_) {}
   }
 
   startBGM() {
@@ -173,14 +202,7 @@ export class SoundEngine {
     this.unlock();
     if (!this.ctx) return;
     this._ensureGraph();
-
-    try {
-      const now = this.ctx.currentTime;
-      this._bgmGain.gain.cancelScheduledValues(now);
-      this._bgmGain.gain.setValueAtTime(Math.max(0.0001, this._bgmGain.gain.value), now);
-      this._bgmGain.gain.linearRampToValueAtTime(0.55, now + 0.25);
-    } catch (_) {}
-
+    this._fadeBgm(0.55, 0.25);
     if (this._bgmTimer) return;
     this._bgmNextTime = this.ctx.currentTime + 0.05;
     this._bgmTimer = setInterval(() => this._tickBGM(), 50);
@@ -188,30 +210,15 @@ export class SoundEngine {
 
   stopBGM(fadeSec = 0.16) {
     this._bgmWanted = false;
-    if (this._bgmTimer) {
-      clearInterval(this._bgmTimer);
-      this._bgmTimer = null;
-    }
-    if (this.ctx && this._bgmGain) {
-      try {
-        const now = this.ctx.currentTime;
-        this._bgmGain.gain.cancelScheduledValues(now);
-        this._bgmGain.gain.setValueAtTime(Math.max(0.0001, this._bgmGain.gain.value), now);
-        this._bgmGain.gain.exponentialRampToValueAtTime(0.0001, now + Math.max(0.04, fadeSec));
-      } catch (_) {}
-    }
+    if (this._bgmTimer) { clearInterval(this._bgmTimer); this._bgmTimer = null; }
+    this._fadeBgm(0.0001, fadeSec);
   }
 
   pauseForHidden() {
     this._hiddenPaused = true;
-    if (this._bgmTimer) {
-      clearInterval(this._bgmTimer);
-      this._bgmTimer = null;
-    }
+    if (this._bgmTimer) { clearInterval(this._bgmTimer); this._bgmTimer = null; }
     if (this.ctx && typeof this.ctx.suspend === 'function' && this.ctx.state === 'running') {
-      try {
-        Promise.resolve(this.ctx.suspend()).catch(() => {});
-      } catch (_) {}
+      try { Promise.resolve(this.ctx.suspend()).catch(() => {}); } catch (_) {}
     }
   }
 
@@ -219,23 +226,12 @@ export class SoundEngine {
     if (!this._hiddenPaused) return;
     this._hiddenPaused = false;
     if (!this.ctx) return;
-    if (
-      typeof this.ctx.resume === 'function' &&
-      this.ctx.state === 'suspended' &&
-      (this.enabled || (this.bgmEnabled && this._bgmWanted))
-    ) {
-      try {
-        Promise.resolve(this.ctx.resume()).catch(() => {});
-      } catch (_) {}
+    if (typeof this.ctx.resume === 'function' && this.ctx.state === 'suspended' && (this.enabled || (this.bgmEnabled && this._bgmWanted))) {
+      try { Promise.resolve(this.ctx.resume()).catch(() => {}); } catch (_) {}
     }
     if (this.bgmEnabled && this._bgmWanted && !this._bgmTimer) {
       this._ensureGraph();
-      try {
-        const now = this.ctx.currentTime;
-        this._bgmGain.gain.cancelScheduledValues(now);
-        this._bgmGain.gain.setValueAtTime(Math.max(0.0001, this._bgmGain.gain.value), now);
-        this._bgmGain.gain.linearRampToValueAtTime(0.55, now + 0.18);
-      } catch (_) {}
+      this._fadeBgm(0.55, 0.18);
       this._bgmNextTime = this.ctx.currentTime + 0.05;
       this._bgmTimer = setInterval(() => this._tickBGM(), 50);
     }
@@ -246,17 +242,11 @@ export class SoundEngine {
   }
 
   _tickBGM() {
-    if (!this._bgmWanted || !this.bgmEnabled || !this.ctx || !this._bgmFilter) return;
-    if (this.ctx.state !== 'running') return;
-
+    if (!this._bgmWanted || !this.bgmEnabled || !this.ctx || !this._bgmFilter || this.ctx.state !== 'running') return;
     const bpm = (this._bgmDanger ? 124 : 116) + (this._bgmBoosting ? 6 : 0);
     const stepDur = 60 / bpm / 4;
     const horizon = this.ctx.currentTime + 0.14;
-
-    if (this._bgmNextTime < this.ctx.currentTime - 0.2) {
-      this._bgmNextTime = this.ctx.currentTime + 0.02;
-    }
-
+    if (this._bgmNextTime < this.ctx.currentTime - 0.2) this._bgmNextTime = this.ctx.currentTime + 0.02;
     while (this._bgmNextTime < horizon) {
       this._scheduleBGMStep(this._bgmStep, this._bgmNextTime, stepDur);
       this._bgmStep = (this._bgmStep + 1) % 64;
@@ -265,61 +255,29 @@ export class SoundEngine {
   }
 
   _scheduleBGMStep(step, time, stepDur) {
-    const bar = Math.floor(step / 16);
+    const chord = BGM_CHORDS[Math.floor(step / 16)];
     const beatStep = step % 16;
-    const chord = BGM_CHORDS[bar];
-
-    if (step % 2 === 0) {
-      const oct = beatStep === 6 || beatStep === 14 ? 2 : 1;
-      this._playBGMNote(chord.bass * oct, time, stepDur * 1.65, 'triangle', 0.11);
-    }
-
-    const arpFreq = chord.arp[step % chord.arp.length];
-    this._playBGMNote(arpFreq, time, stepDur * 0.9, 'sine', 0.045);
-
-    const melFreq = BGM_MELODY[step];
-    if (melFreq > 0) {
-      this._playBGMNote(melFreq, time, stepDur * 2.2, 'triangle', 0.068);
-    }
-
-    if (beatStep % 4 === 0) {
-      this._playBGMKick(time);
-    }
-    if (beatStep % 4 === 2 || (this._bgmDanger && beatStep % 2 === 1)) {
-      this._playBGMHat(time, beatStep % 4 === 2 ? 0.026 : 0.013);
-    }
+    if (step % 2 === 0) this._playBGMNote(chord.bass * (beatStep === 6 || beatStep === 14 ? 2 : 1), time, stepDur * 1.65, 'triangle', 0.11);
+    this._playBGMNote(chord.arp[step % chord.arp.length], time, stepDur * 0.9, 'sine', 0.045);
+    if (BGM_MELODY[step] > 0) this._playBGMNote(BGM_MELODY[step], time, stepDur * 2.2, 'triangle', 0.068);
+    if (beatStep % 4 === 0) this._playBGMNote(128, time, 0.11, 'sine', 0.16, 46, 0.006, 0.09);
+    if (beatStep % 4 === 2 || (this._bgmDanger && beatStep % 2 === 1)) this._playBGMHat(time, beatStep % 4 === 2 ? 0.026 : 0.013);
   }
 
-  _playBGMNote(freq, time, duration, type, volume) {
+  _playBGMNote(freq, time, duration, type, volume, slideTo = null, attack = 0.012, slideDur = duration) {
     try {
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = type;
       osc.frequency.setValueAtTime(freq, time);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, time + slideDur);
       gain.gain.setValueAtTime(0.0001, time);
-      gain.gain.linearRampToValueAtTime(volume, time + 0.012);
+      gain.gain.linearRampToValueAtTime(volume, time + attack);
       gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
       osc.connect(gain);
       gain.connect(this._bgmFilter);
       osc.start(time);
       osc.stop(time + duration + 0.02);
-    } catch (_) {}
-  }
-
-  _playBGMKick(time) {
-    try {
-      const osc = this.ctx.createOscillator();
-      const gain = this.ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(128, time);
-      osc.frequency.exponentialRampToValueAtTime(46, time + 0.09);
-      gain.gain.setValueAtTime(0.0001, time);
-      gain.gain.linearRampToValueAtTime(0.16, time + 0.006);
-      gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.11);
-      osc.connect(gain);
-      gain.connect(this._bgmFilter);
-      osc.start(time);
-      osc.stop(time + 0.13);
     } catch (_) {}
   }
 
@@ -344,7 +302,7 @@ export class SoundEngine {
   }
 
   playTone(freq, duration = 0.12, type = 'sine', volume = 0.12, slideTo = null, delay = 0) {
-    if (!this.enabled || !this.ctx || (this.ctx.state && this.ctx.state !== 'running')) return;
+    if (!this._canPlaySfx()) return;
     try {
       const dest = this._getSfxDestination();
       const now = this.ctx.currentTime + delay;
@@ -363,9 +321,10 @@ export class SoundEngine {
     } catch (_) {}
   }
 
-  playBoostStart() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(360, 0.09, 'triangle', 0.08, 720);
+  _playRecipe(name) {
+    const notes = SFX_RECIPES[name];
+    if (!notes || !this._canPlaySfx()) return;
+    for (const args of notes) this.playTone(...args);
   }
 
   playEat(color) {
@@ -374,51 +333,12 @@ export class SoundEngine {
     this.playTone(base, 0.08, 'triangle', 0.1, base * 1.15);
   }
 
-  playGhostSlay() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(523.25, 0.12, 'square', 0.11, 783.99);
-    this.playTone(783.99, 0.16, 'triangle', 0.14, 1046.5, 0.07);
-    this.playTone(1046.5, 0.26, 'sine', 0.13, 1318.5, 0.14);
-  }
-
-  playVictory() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(523.25, 0.14, 'triangle', 0.12);
-    this.playTone(659.25, 0.16, 'triangle', 0.13, null, 0.08);
-    this.playTone(783.99, 0.2, 'sine', 0.14, null, 0.16);
-    this.playTone(1046.5, 0.36, 'sine', 0.15, 1174.66, 0.25);
-  }
-
-  playGameOver() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(310, 0.22, 'sawtooth', 0.12, 220);
-    this.playTone(215, 0.32, 'sawtooth', 0.11, 110, 0.14);
-  }
-
-  playPhaseShift() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(760, 0.09, 'sawtooth', 0.11, 280);
-    this.playTone(1240, 0.13, 'triangle', 0.08, 460, 0.02);
-  }
-
-  playSlashCut() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(1180, 0.07, 'sawtooth', 0.12, 340);
-    this.playTone(540, 0.11, 'triangle', 0.10, 180, 0.02);
-  }
-
-  playPhaseWarning() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(880, 0.07, 'sine', 0.08, 660);
-  }
-
   playExplosion(intensity = 1) {
-    const volScale = Math.max(0, Math.min(1, Number.isFinite(intensity) ? intensity : 1));
+    const volScale = clamp(Number.isFinite(intensity) ? intensity : 1, 0, 1);
     if (volScale < 0.08 || !this._canPlaySfx()) return;
     const now = this.ctx.currentTime;
     if (now - this._lastExplosionAt < 0.14) return;
     this._lastExplosionAt = now;
-
     this.playTone(146.83, 0.18, 'sine', 0.068 * volScale, 58.27);
     this.playTone(293.66, 0.13, 'triangle', 0.036 * volScale, 146.83, 0.01);
     try {
@@ -443,36 +363,12 @@ export class SoundEngine {
     } catch (_) {}
   }
 
-  playWarp() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(260, 0.18, 'sine', 0.11, 980);
-    this.playTone(390, 0.22, 'triangle', 0.08, 1280, 0.04);
-  }
-
   playArrow() {
     if (!this._canPlaySfx()) return;
     const now = this.ctx.currentTime;
     if (now - this._lastArrowAt < 0.08) return;
     this._lastArrowAt = now;
     this.playTone(880, 0.06, 'triangle', 0.065, 523.25);
-  }
-
-  playSniper() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(1174.66, 0.15, 'triangle', 0.085, 293.66);
-    this.playTone(587.33, 0.12, 'sine', 0.055, 293.66, 0.015);
-  }
-
-  playMeteor() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(120, 0.3, 'triangle', 0.15, 38);
-    this.playTone(659.25, 0.16, 'sine', 0.1, 880, 0.04);
-    this.playTone(987.77, 0.22, 'sine', 0.1, 1318.5, 0.1);
-  }
-
-  playGraze() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(1180, 0.06, 'sine', 0.05, 1560);
   }
 
   playStreak(combo) {
@@ -486,7 +382,7 @@ export class SoundEngine {
   playHit(isHeavy = false) {
     if (!this._canPlaySfx()) return;
     const now = this.ctx.currentTime;
-    if (now - (this._lastHitAt || -1) < 0.07) return;
+    if (now - this._lastHitAt < 0.07) return;
     this._lastHitAt = now;
     if (isHeavy) {
       this.playTone(142, 0.16, 'triangle', 0.13, 52);
@@ -497,128 +393,44 @@ export class SoundEngine {
     }
   }
 
-  isBGMPlaying() {
-    return Boolean(this._bgmWanted && this._bgmTimer);
-  }
-
-  playTurretLock() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(880, 0.06, 'sawtooth', 0.085, 620);
-    this.playTone(1046.5, 0.08, 'sine', 0.075, 740, 0.045);
-  }
-
-  playShutdown() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(587.33, 0.12, 'triangle', 0.13, 880);
-    this.playTone(880, 0.18, 'sine', 0.14, 1174.66, 0.08);
-    this.playTone(1174.66, 0.28, 'sine', 0.15, 1567.98, 0.16);
-  }
-
-  playSpellblade() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(987.77, 0.055, 'sine', 0.042, 1318.5);
-  }
-
-  playBossSpawn() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(146.83, 0.28, 'triangle', 0.12, 98);
-    this.playTone(440, 0.22, 'sine', 0.10, 587.33, 0.06);
-    this.playTone(659.25, 0.30, 'triangle', 0.11, 880, 0.14);
-  }
-
-  playShieldBlock() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(698.46, 0.11, 'sine', 0.10, 1046.5);
-    this.playTone(1318.5, 0.16, 'triangle', 0.08, 1567.98, 0.03);
-  }
-
-  playHeal() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(523.25, 0.10, 'sine', 0.085, 659.25);
-    this.playTone(659.25, 0.13, 'triangle', 0.085, 783.99, 0.05);
-  }
-
-  playFrost() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(1396.91, 0.13, 'sine', 0.085, 1760);
-    this.playTone(1046.5, 0.16, 'triangle', 0.06, 698.46, 0.03);
-  }
-
-  playGhost() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(440, 0.16, 'sine', 0.09, 180);
-    this.playTone(660, 0.14, 'triangle', 0.06, 260, 0.02);
-  }
-
-  playDash() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(340, 0.10, 'sine', 0.085, 780);
-    this.playTone(640, 0.08, 'triangle', 0.055, 290, 0.02);
-  }
-
-  playPickup() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(783.99, 0.08, 'sine', 0.08, 1046.5);
-    this.playTone(1046.5, 0.11, 'triangle', 0.07, 1318.5, 0.045);
-  }
-
-  playSkillReady() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(880, 0.05, 'sine', 0.048, null);
-    this.playTone(1318.5, 0.07, 'sine', 0.055, null, 0.045);
-  }
-
-  playCancel() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(420, 0.07, 'sine', 0.058, 240);
-  }
-
-  playFire() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(195, 0.13, 'sawtooth', 0.075, 92);
-    this.playTone(460, 0.09, 'triangle', 0.06, 180, 0.02);
-  }
-
-  playEmp() {
-    if (!this._canPlaySfx()) return;
-    this.playTone(920, 0.10, 'triangle', 0.08, 360);
-    this.playTone(1480, 0.11, 'sine', 0.065, 620, 0.015);
-  }
-
   playEvent(ev) {
     if (!ev) return;
-    switch (ev) {
-      case 'boost': this.playBoostStart(); break;
-      case 'slay': this.playGhostSlay(); break;
-      case 'victory': this.playVictory(); break;
-      case 'gameover': this.playGameOver(); break;
-      case 'cut':
-      case 'slashCut': this.playSlashCut(); break;
-      case 'phase':
-      case 'phaseShift': this.playPhaseShift(); break;
-      case 'warn': this.playPhaseWarning(); break;
-      case 'warp': this.playWarp(); break;
-      case 'arrow': this.playArrow(); break;
-      case 'sniper': this.playSniper(); break;
-      case 'meteor': this.playMeteor(); break;
-      case 'graze': this.playGraze(); break;
-      case 'hit': this.playHit(false); break;
-      case 'hitHeavy': this.playHit(true); break;
-      case 'turretLock': this.playTurretLock(); break;
-      case 'shutdown': this.playShutdown(); break;
-      case 'spellblade': this.playSpellblade(); break;
-      case 'bossSpawn': this.playBossSpawn(); break;
-      case 'shieldBlock': this.playShieldBlock(); break;
-      case 'heal': this.playHeal(); break;
-      case 'frost': this.playFrost(); break;
-      case 'ghost': this.playGhost(); break;
-      case 'dash': this.playDash(); break;
-      case 'pickup': this.playPickup(); break;
-      case 'skillReady': this.playSkillReady(); break;
-      case 'cancel': this.playCancel(); break;
-      case 'fire': this.playFire(); break;
-      case 'emp': this.playEmp(); break;
-      default: break;
-    }
+    if (ev === 'arrow') return this.playArrow();
+    if (ev === 'hit') return this.playHit(false);
+    if (ev === 'hitHeavy') return this.playHit(true);
+    this._playRecipe(EVENT_ALIASES[ev] || ev);
   }
+}
+
+// Bind backwards-compatible named SFX helpers directly from the declarative recipe table
+const METHOD_TO_RECIPE = {
+  playBoostStart: 'boost',
+  playGhostSlay: 'slay',
+  playVictory: 'victory',
+  playGameOver: 'gameover',
+  playPhaseShift: 'phaseShift',
+  playSlashCut: 'slashCut',
+  playPhaseWarning: 'warn',
+  playWarp: 'warp',
+  playSniper: 'sniper',
+  playMeteor: 'meteor',
+  playGraze: 'graze',
+  playTurretLock: 'turretLock',
+  playShutdown: 'shutdown',
+  playSpellblade: 'spellblade',
+  playBossSpawn: 'bossSpawn',
+  playShieldBlock: 'shieldBlock',
+  playHeal: 'heal',
+  playFrost: 'frost',
+  playGhost: 'ghost',
+  playDash: 'dash',
+  playPickup: 'pickup',
+  playSkillReady: 'skillReady',
+  playCancel: 'cancel',
+  playFire: 'fire',
+  playEmp: 'emp',
+};
+
+for (const [method, recipe] of Object.entries(METHOD_TO_RECIPE)) {
+  SoundEngine.prototype[method] = function () { this._playRecipe(recipe); };
 }
