@@ -32,7 +32,7 @@ def check_preferences(page, base):
     """)
     page.goto(base + 'games/star-core-arena/')
     page.evaluate("""
-      localStorage.setItem('star_match_v1', JSON.stringify({bestScore: 227, bestStage: 3}));
+      localStorage.setItem('hexa_isle_v1', JSON.stringify({bestScore: 227, bestPerfects: 3}));
       localStorage.setItem('planet_merge_v1', JSON.stringify({bestScore: 22, bestTier: 4}));
       localStorage.setItem('unit_calc_v1', JSON.stringify({tape: ['2+3=5']}));
       localStorage.setItem('star_core_arena_career_v1', JSON.stringify({
@@ -45,15 +45,15 @@ def check_preferences(page, base):
     with page.expect_download() as download:
         page.locator('#backup-save').click()
     backup = download.value.path().read_bytes()
-    assert b'star_match_v1' in backup and b'unit_calc_v1' not in backup
-    page.evaluate("localStorage.removeItem('star_match_v1'); localStorage.removeItem('planet_merge_v1'); localStorage.removeItem('star_core_arena_career_v1')")
+    assert b'hexa_isle_v1' in backup and b'unit_calc_v1' not in backup
+    page.evaluate("localStorage.removeItem('hexa_isle_v1'); localStorage.removeItem('planet_merge_v1'); localStorage.removeItem('star_core_arena_career_v1')")
     page.locator('#game-backup input').set_input_files({
         'name': 'records.json', 'mimeType': 'application/json',
         'buffer': download.value.path().read_bytes()})
     page.wait_for_function("JSON.parse(localStorage.getItem('planet_merge_v1'))?.bestScore === 22")
     assert page.evaluate("JSON.parse(localStorage.getItem('star_core_arena_career_v1')).heroExp['4']") == 50
-    assert page.evaluate("JSON.parse(localStorage.getItem('star_match_v1')).bestStage") == 3
-    assert '227' in page.locator('#stat-star-match').inner_text()
+    assert page.evaluate("JSON.parse(localStorage.getItem('hexa_isle_v1')).bestPerfects") == 3
+    assert '227' in page.locator('#stat-hexa-isle').inner_text()
     assert '3 场' in page.locator('#stat-star-core-arena').text_content()
     page.locator('#game-backup form button').click()
     page.locator('#backup-open').click()
@@ -275,57 +275,6 @@ def visible_box(page, selector):
     return box
 
 
-def check_joystick(page, zone, knob):
-    # Use actual touch sequences so pointer capture and browser cancellation run.
-    bounds = visible_box(page, zone)
-    x = bounds['x'] + bounds['width'] / 2
-    y = bounds['y'] + bounds['height'] / 2
-    first = dict(x=x + 22, y=y, id=1)
-    second = dict(x=x - 22, y=y, id=2)
-    handle = page.locator(knob)
-    origin = handle.bounding_box()['x']
-    session = page.context.new_cdp_session(page)
-    try:
-        for points in ([first], [first, second]):
-            session.send('Input.dispatchTouchEvent', dict(type='touchStart', touchPoints=points))
-            assert handle.bounding_box()['x'] > origin + 10, zone
-        session.send('Input.dispatchTouchEvent', dict(type='touchCancel', touchPoints=[]))
-        assert abs(handle.bounding_box()['x'] - origin) < 1, zone
-    finally:
-        session.detach()
-
-
-def check_inventory_drag(page):
-    def center(selector):
-        box = page.locator(selector).first.bounding_box()
-        return dict(x=box['x'] + box['width'] / 2, y=box['y'] + box['height'] / 2, id=1)
-
-    session = page.context.new_cdp_session(page)
-
-    def touch(kind, *points):
-        session.send('Input.dispatchTouchEvent', dict(type=kind, touchPoints=list(points)))
-
-    try:
-        ghost = page.locator('#pf-drag-float')
-        assert ghost.is_hidden()
-        start = center('.pf-mod-cell')
-        move = dict(start, x=start['x'] + 45)
-        second = dict(center('.pf-bench-slot'), id=2)
-        touch('touchStart', start)
-        touch('touchMove', move)
-        ghost.wait_for()
-        touch('touchStart', move, second)
-        touch('touchEnd', second)
-        assert ghost.is_visible()
-        assert not page.locator('.pf-bench-slot.has-item').count()
-        touch('touchMove', center('.pf-bench-slot'))
-        touch('touchEnd')
-        page.locator('.pf-bench-slot.has-item').first.wait_for()
-        assert ghost.is_hidden()
-    finally:
-        session.detach()
-
-
 def check_landscape(page, name):
     if name == 'planet-merge':
         visible_box(page, '#pm-start')
@@ -342,91 +291,12 @@ def check_landscape(page, name):
     elif name == 'orbit-metro':
         assert visible_box(page, '#om-canvas')['height'] >= 240
         visible_box(page, '#om-res-trains-btn')
-    elif name == 'tactical-breach':
-        assert visible_box(page, '#tb-canvas')['height'] >= 170
     elif name == 'unit-calc':
         visible_box(page, '.main-keypad')
-    elif name == 'astra-blade':
-        check_joystick(page, '#ab-joystick-zone', '#ab-joystick-knob')
-        page.keyboard.press('p')
-        assert page.locator('#ab-pause-overlay').is_visible()
-        page.keyboard.press('p')
-        assert page.locator('#ab-pause-overlay').is_hidden()
-        page.evaluate("window.dispatchEvent(new Event('pagehide'))")
-        assert '生命' in page.locator('#ab-pause-overlay h2').inner_text()
-        page.locator('#ab-resume-btn').tap()
-        assert page.locator('#ab-pause-overlay').is_hidden()
-    elif name == 'abyss-dome':
-        check_joystick(page, '#ad-joystick', '#ad-joystick-knob')
-        for button in ('#ad-touch-toss', '#ad-touch-primary'):
-            box = visible_box(page, button)
-            assert box['y'] + box['height'] <= page.locator('.mobile-pages').bounding_box()['y']
-    elif name == 'goldhand':
-        visible_box(page, '#gh-play-btn')
-        page.locator('#gh-hint-btn').tap()
-        assert page.locator('#gh-target').inner_text().startswith(('差 ', '预计过关'))
-        page.locator('#gh-play-btn').tap()
-        page.wait_for_function("document.querySelector('#gh-hands-left').textContent === '3'")
-    elif name == 'star-match':
-        assert visible_box(page, '#sm-canvas')['width'] >= 240
-        page.locator('#sm-hint-btn').tap()
-        assert '方案 1/' in page.locator('#sm-tip').text_content()
-    elif name == 'pack-forge':
-        visible_box(page, '#pf-grid-stage')
-        visible_box(page, '#pf-battle-btn')
-        check_inventory_drag(page)
-        page.locator('.pf-bench-slot.has-item').first.tap()
-        page.locator('.pf-cell.is-target').first.tap()
-        assert not page.locator('.pf-bench-slot.has-item').count()
-        check_auto_battle(page)
-
-
-def check_auto_battle(page):
-    page.locator('#pf-battle-btn').click()
-    assert page.locator('#pf-shop-console').is_hidden()
-    assert page.locator('#pf-battle-result').is_hidden()
-    assert page.locator('#pf-next-round-btn').is_hidden()
-    page.locator('.pf-speed-btn[data-speed="2"]').click()
-    page.locator('#pf-skip-battle-btn').click()
-    assert page.locator('#pf-skip-battle-btn').is_hidden()
-    assert '第 1 轮' in page.locator('#pf-result-title').inner_text()
-    page.locator('#pf-next-round-btn').click()
-    assert '第 2 轮' in page.locator('#pf-round-label').inner_text()
-    assert page.locator('#pf-battle-console').is_hidden()
-    assert page.locator('.pf-shop-price').count() == 5
 
 
 def check_game_opening(page, name):
-    if name == 'pack-forge':
-        visible_box(page, '#pf-battle-btn')
-        assert page.locator('#pf-battle-console').is_hidden()
-        page.locator('#pf-forge-now-btn').tap()
-        assert page.locator('#pf-forge-now-btn').is_hidden()
-        # The last slot is always an expansion on round one.
-        pouch = page.locator('.pf-shop-card').last
-        pouch.locator('.pf-shop-lock-btn').tap()
-        pouch.locator('.pf-shop-name').tap()
-        assert page.locator('.pf-cell.is-target').count()
-        page.locator('#pf-intel-btn').tap()
-        assert page.locator('#pf-intel-dialog').is_visible()
-        page.locator('#pf-intel-dialog form button').tap()
-        page.locator('#pf-cancel-btn').tap()
-        pouch.locator('.pf-shop-name').tap()
-        page.locator('#pf-reroll-btn').tap()
-        assert page.locator('#pf-cancel-btn').is_hidden()
-        assert pouch.locator('.pf-shop-lock-btn.is-locked').count()
-        gold = int(page.locator('#pf-gold-val').inner_text())
-        pouch.locator('.pf-shop-price').tap()
-        assert int(page.locator('#pf-gold-val').inner_text()) < gold
-        assert int(page.locator('#pf-cargo-val').inner_text().split('/')[0]) > 20
-        assert page.locator('.pf-shop-card.is-sold').count() == 1
-    elif name == 'goldhand':
-        page.locator('#gh-start-btn').tap()
-    elif name == 'dice-forge':
-        visible_box(page, '#df-start-btn')
-        page.locator('#df-start-btn').tap()
-        page.locator('#df-title-overlay').wait_for(state='hidden')
-    elif name == 'hexa-isle':
+    if name == 'hexa-isle':
         visible_box(page, '#hi-start-classic-btn')
         page.locator('#hi-start-classic-btn').tap()
         page.locator('#hi-menu-overlay').wait_for(state='hidden')
@@ -457,18 +327,6 @@ def check_game_opening(page, name):
         assert '侦察蜂×5' in page.locator('#ad-wave-btn').get_attribute('title')
         page.locator('#ad-wave-btn').tap()
         assert '1/20' in page.locator('#ad-wave-label').inner_text()
-    elif name == 'tactical-breach':
-        hint = page.locator('#tb-hint-btn')
-        hint.tap()
-        if '采纳移动' in hint.inner_text():
-            hint.tap()
-        assert '确认开火' in hint.inner_text()
-        assert '3/3' in page.locator('#tb-ready-count').text_content()
-        hint.tap()
-        assert '2/3' in page.locator('#tb-ready-count').text_content()
-        page.locator('#tb-end-turn-btn').tap()
-        assert '确认跳过' in page.locator('#tb-end-turn-btn').inner_text()
-        assert '2/3' in page.locator('#tb-ready-count').text_content()
     elif name == 'pulse-beat':
         page.locator('#btn-start').tap()
         page.locator('#lobby-overlay').wait_for(state='hidden')
@@ -477,31 +335,6 @@ def check_game_opening(page, name):
         page.locator('#btn-start').tap()
         page.locator('#lobby-overlay').wait_for(state='hidden')
         page.locator('.drive-pad[data-action="right"]').tap()
-    elif name == 'zen-orbit':
-        page.locator('#orbit-canvas').wait_for(state='visible')
-        page.locator('#btn-stages').tap()
-        page.locator('#stage-overlay').wait_for(state='visible')
-        page.locator('#btn-close-stages').tap()
-        page.locator('#stage-overlay').wait_for(state='hidden')
-    elif name == 'shadow-step':
-        page.locator('#ss-canvas').wait_for(state='visible')
-        page.locator('#ss-vaults-btn').tap()
-        page.locator('#ss-vault-overlay').wait_for(state='visible')
-        page.locator('#ss-close-vaults').tap()
-        page.locator('#ss-vault-overlay').wait_for(state='hidden')
-        page.locator('#ss-hint-btn').tap()
-        page.locator('#ss-wait-btn').tap()
-        assert page.locator('#ss-turns').inner_text().startswith('1 / ')
-        page.locator('#ss-undo-btn').tap()
-        assert page.locator('#ss-turns').inner_text().startswith('0 / ')
-    elif name == 'prism-runner':
-        page.locator('#pr-start-btn').wait_for(state='visible')
-        page.locator('#pr-start-btn').tap()
-        page.locator('#pr-title-overlay').wait_for(state='hidden')
-        page.locator('#pr-flip-btn').tap()
-        page.locator('#pr-dash-btn').tap()
-        page.wait_for_timeout(140)
-        page.locator('#pr-pause-btn').tap()
 
 
 def check_restricted_browser(browser, routes):
@@ -528,9 +361,6 @@ def check_restricted_browser(browser, routes):
         page.goto(url)
         if url.endswith('/orbit-survivor/'):
             page.locator('#sv-start-btn').tap(timeout=3000)
-        elif url.endswith('/pack-forge/'):
-            page.locator('.pf-shop-price').last.tap(timeout=3000)
-            assert page.locator('.pf-shop-card.is-sold').count() == 1
         page.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
         assert not errors, errors
     page.close()
@@ -575,15 +405,15 @@ def check_categories(page, base):
 
     page.locator('.category-filter[href="#games/strategy"]').tap()
     check_selection('games/strategy')
-    page.locator('#pack-forge .work-tag[href="#games/autobattler"]').tap()
-    check_selection('games/autobattler')
+    page.locator('#aegis-defense .work-tag[href="#games/defense"]').tap()
+    check_selection('games/defense')
     page.reload()
-    check_selection('games/autobattler')
-    page.locator('#pack-forge .save').tap()
+    check_selection('games/defense')
+    page.locator('#aegis-defense .save').tap()
     page.locator('nav a[href="#saved"]').tap()
     page.locator('nav a[href="#saved"][aria-current]').wait_for()
     assert page.locator('.card:visible').count() == 1
-    page.locator('#pack-forge .save').tap()
+    page.locator('#aegis-defense .save').tap()
     page.locator('.empty').wait_for()
 
     page.locator('nav a[href="#tools"]').tap()
@@ -606,12 +436,12 @@ def check_categories(page, base):
     assert page.locator('#pixel-lab').is_visible()
     page.goto(base)
     assert page.locator('#daily-tour').is_visible()
-    assert page.locator('#daily-tour-pips .daily-pip').count() == 16
+    assert page.locator('#daily-tour-pips .daily-pip').count() == 5
     assert page.locator('#daily-tour-next').get_attribute('href')
     page.locator('#palette-open').tap()
     page.locator('#portal-palette').wait_for(state='visible')
-    page.locator('#palette-input').fill('暗影')
-    assert '暗影潜行' in page.locator('#palette-list').inner_text()
+    page.locator('#palette-input').fill('星轨')
+    assert '星轨地铁' in page.locator('#palette-list').inner_text()
     page.locator('#portal-palette form button').tap()
     page.locator('#portal-palette').wait_for(state='hidden')
     print('Unified categories, reservations, favorites, daily tour, palette and old bookmarks passed', flush=True)
@@ -714,10 +544,6 @@ def check(browser, base, mobile):
                 check_game_opening(page, name)
             else:
                 check_tool(page, name)
-        if not mobile and url.endswith('/pack-forge/'):
-            page.locator('.pf-shop-price').last.click()
-            assert page.locator('.pf-shop-card.is-sold').count() == 1
-            check_auto_battle(page)
         if mobile and url.endswith('/orbit-survivor/'):
             page.locator('#sv-start-btn').tap()
         elif mobile and url.endswith('/star-core-arena/'):
@@ -801,7 +627,6 @@ def check(browser, base, mobile):
             'games/hexa-isle': '#hi-start-classic-btn',
             'games/orbit-survivor': '#sv-start-btn',
             'games/planet-merge': '#pm-start',
-            'games/prism-runner': '#pr-start-btn',
             'games/star-core-arena': '#btn-start',
             'tools/pixel-lab': '#btn-welcome-sample',
             'tools/pdf-forge': '#btn-welcome-demo',

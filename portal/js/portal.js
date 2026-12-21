@@ -2,16 +2,15 @@ import { openDialog, watchAutoHideBar } from '../../shared/app-kit.js';
 import { bindSmoothDialogExit, setupLightDismissFallback } from '../../shared/dialog.js';
 import { readJson, writeJson } from '../../shared/game-storage.js';
 import { runViewTransition } from '../../shared/view-transition.js';
-import { bindBackup } from './portal-backup.js?v=33';
+import { bindBackup } from './portal-backup.js?v=34';
 import { bindWakePreference } from '../../shared/screen-awake.js';
-import { syncHeroRecordBadge, syncProgress } from './portal-records.js?v=36';
+import { syncProgress } from './portal-records.js?v=37';
 import { bindAppUpdates } from './portal-updates.js?v=28';
 import { initArenaPreview } from './portal-arena-preview.js?v=29';
-import { HAND_TYPES } from '../../shared/hand-types.js';
 import { WORLD_H, WORLD_W } from '../../shared/arena-map.js';
-import { bindCategories } from './portal-filters.js?v=7';
+import { bindCategories } from './portal-filters.js?v=8';
 import { bindPortalPalette } from './portal-palette.js?v=1';
-import { bindDailyTour } from './portal-daily.js?v=1';
+import { bindDailyTour } from './portal-daily.js?v=2';
 
 const STORAGE_KEY = 'jacen789.library';
 
@@ -24,10 +23,6 @@ function showDetails(id) {
   const dialog = document.getElementById(id + '-info');
   if (!dialog) return;
   openDialog(dialog);
-  if (id === 'goldhand') {
-    syncHeroRecordBadge(HAND_TYPES.length);
-    return;
-  }
   if (id !== 'arena') return;
 
   dialog.querySelector('canvas')?.setAttribute('aria-label', WORLD_W + ' × ' + WORLD_H + ' 战术地图');

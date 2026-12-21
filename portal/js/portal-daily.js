@@ -1,5 +1,5 @@
 /**
- * Portal Daily Tour (今日巡礼) — unifies all 16 ?mode=daily games into a live
+ * Portal Daily Tour (今日巡礼) — unifies all ?mode=daily games into a live
  * daily progress bar, next-unplayed launcher, card stamp badges, and shareable summary card.
  */
 

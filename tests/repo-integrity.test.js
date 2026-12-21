@@ -213,7 +213,6 @@ function supportsOffline(dir) {
 test('portal links every published app and advertised daily challenge', () => {
   const portalSrc = fs.readFileSync(path.join(REPO_ROOT, 'portal', 'js', 'portal.js'), 'utf8');
   assert.ok(portalSrc.includes('../../shared/arena-map.js'));
-  assert.ok(portalSrc.includes('../../shared/hand-types.js'));
 
   const indexHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
   assert.ok(!indexHtml.includes('href="./archive.html"'));

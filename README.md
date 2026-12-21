@@ -10,7 +10,7 @@
 
 ## 分类与预留位
 
-游戏按玩法分类，工具按用途分类。点击分类栏或卡片标签可以筛选，同一作品可以出现在多个分类中。复制筛选后的网址即可分享，例如[自走棋](./index.html#games/autobattler)和[摄影图像](./index.html#tools/image)。所有作品都在首页展示，分类数字统计带有该标签的作品数。
+游戏按玩法分类，工具按用途分类。点击分类栏或卡片标签可以筛选，同一作品可以出现在多个分类中。复制筛选后的网址即可分享，例如[策略](./index.html#games/strategy)和[摄影图像](./index.html#tools/image)。所有作品都在首页展示，分类数字统计带有该标签的作品数。
 
 首页各分区的「待开发」列出整个仓库尚未覆盖的类型和选题示例。选题时优先考虑这些空缺。预留位不计入作品数量，也无需创建空目录。
 
@@ -26,25 +26,14 @@
 
 | 作品 | 类型 | 核心亮点 | 入口 |
 | --- | --- | --- | --- |
-| **穹塔尖兵 · SPIRE CORE** | 爬塔构筑 | 3 职业 52 张可锻造卡牌 + 18 遗物 + 营火免费熔解删牌 + 每回合免费调牌 + 来伤阴影预览 | [./games/spire-core/](./games/spire-core/) |
-| **星舱乱斗 · PACK FORGE** | 背包自走棋 | 8×6 星舱拼放 + 12 合成蓝图光束预览 + 耐力供需预警 + 首刷免费许愿 + 4× 变速与 DPS 统计 | [./games/pack-forge/](./games/pack-forge/) |
-| **星殿斩魂 · ASTRA BLADE** | 动作肉鸽 | 3 兵器 4 圣主 6 重双重共振直显 + 清晰红圈前摇 + 极限闪避慢放 + 命运重骰 + 紧凑 9 室星殿 | [./games/astra-blade/](./games/astra-blade/) |
-| **穹渊矿卫 · ABYSS DOME** | 掘矿守卫 | 3 穹顶深潜挖矿与波次防卫双循环，磁轨竖井 + 运矿无人机 + 地质声呐 + 返航 ETA 与紧急折跃 | [./games/abyss-dome/](./games/abyss-dome/) |
 | **机甲防线 · AEGIS DEFENSE** | 策略塔防 | 3 张战术峡谷图、5 种三阶双分支炮塔、轨道空袭大招与 20 波首领战、机炮与减速塔推荐布防 | [./games/aegis-defense/](./games/aegis-defense/) |
 | **星核竞技场 · STAR CORE ARENA** | 5v5 联机 | 十台机甲实时峡谷攻防，单人辅助、AI 代打与 2–10 人 PeerJS 开黑 | [./games/star-core-arena/](./games/star-core-arena/) |
-| **断轨战棋 · TACTICAL BREACH** | 机甲战棋 | 8×8 零随机透明意图战棋，推撞、熔岩秒杀、友军误伤、时光回溯与战术建议、分步移动与开火确认 | [./games/tactical-breach/](./games/tactical-breach/) |
-| **千番金筹 · GOLDHAND** | 纸牌肉鸽 | 零瞄准不限时，3 牌盒 + 24 奇印 + 实时预估破关分 + 首刷免费 + 每日同局 | [./games/goldhand/](./games/goldhand/) |
-| **骰刃地牢 · DICEFORGE** | 骰子地牢 | 零瞄准回合骰子构筑，3 英雄 + 20 张锻造技能 + 12 遗物 + 9 层首领战 | [./games/dice-forge/](./games/dice-forge/) |
 | **星屿拓境 · HEXA ISLE** | 六边筑城 | 六边形群岛拼放、智能吸附最优朝向、完美六契、浮标任务与 3 次撤回 | [./games/hexa-isle/](./games/hexa-isle/) |
 | **星轨地铁 · ORBIT METRO** | 轨道调度 | 3 张城市图、跨河隧道、多线换乘、周度三选一升级、智能线路建议与每日同局、三站自动通车开局 | [./games/orbit-metro/](./games/orbit-metro/) |
 | **星环幸存者 · ORBIT SURVIVOR** | 弹幕割草 | 单手走位、全自动齐射，4 战舰 + 6 武器六阶进化 + 精英宝箱 | [./games/orbit-survivor/](./games/orbit-survivor/) |
 | **合星物语 · PLANET MERGE** | 物理合星 | 2D 重力舱、精确落点虚影、同阶共振高亮、暂存震舱与一键微尘净化翻盘 | [./games/planet-merge/](./games/planet-merge/) |
-| **晶穹三消 · STAR MATCH** | 特效三消 | 四消激光、L/T 炸弹、五消虹晶与双特效互换合体，闯关祝福/60s 极速双模式 | [./games/star-match/](./games/star-match/) |
 | **星脉节拍 · PULSE BEAT** | 音乐节奏 | 4 轨霓虹电音节奏挑战，纯 Web Audio 实时合成曲目、15 连击 Fever ×2、镜像/隐匿模组、毫秒快慢指示与一键校准 | [./games/pulse-beat/](./games/pulse-beat/) |
 | **极弯漂移 · APEX DRIFT** | 漂移竞速 | 俯视角霓虹极弯计时赛，真实侧滑角蓄能氮气弹射、贴弯回氮加成、幽灵车实时分段差与每日赛道 | [./games/apex-drift/](./games/apex-drift/) |
-| **引力弦 · ZEN ORBIT** | 物理模拟 | 极简牛顿引力弹弓解谜，单指拉弦实时预览星轨与上杆轨迹残影，15 关含虫洞折跃星图与每日星轨 | [./games/zen-orbit/](./games/zen-orbit/) |
-| **暗影潜行 · SHADOW STEP** | 潜行解谜 | 12 座递进金库与每日金库、真实 2D 射线视锥、守卫下步意图与悬停风险预警、BFS 战术推演与暗影跃迁 | [./games/shadow-step/](./games/shadow-step/) |
-| **棱镜疾行 · PRISM RUNNER** | 重力跑酷 | 60 FPS 双轨重力翻转、空中冲刺悬停碎晶瞬返冷却、三连碎裂棱镜超频（×2 磁吸）、擦弹连击与每日同轨 | [./games/prism-runner/](./games/prism-runner/) |
 
 ## 实用工具
 

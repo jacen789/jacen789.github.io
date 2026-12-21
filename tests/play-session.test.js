@@ -79,29 +79,29 @@ function memory() {
 
 test('record backups omit unrelated data, restore missing records and preserve conflicts', () => {
   const source = memory();
-  source.setItem('star_match_v1', '{"bestScore":12}');
-  source.setItem('goldhand_records_v1', '{"bestHand":30}');
+  source.setItem('hexa_isle_v1', '{"bestScore":12}');
+  source.setItem('orbit_metro_v1', '{"bestPassengers":30}');
   source.setItem('qr_studio_v1', '{"text":"private"}');
   source.setItem('focus_pulse_v1', '{"totalRounds":5,"tasks":[{"title":"secret-note"}]}');
   const backup = exportRecords(source);
   assert.ok(!backup.includes('private'));
   assert.ok(!backup.includes('secret-note'));
   const target = memory();
-  target.setItem('star_match_v1', '{"bestScore":7}');
+  target.setItem('hexa_isle_v1', '{"bestScore":7}');
   assert.deepEqual(restoreRecords(backup, target), { added: 1, skipped: 1 });
-  assert.equal(target.getItem('star_match_v1'), '{"bestScore":7}');
-  assert.equal(target.getItem('goldhand_records_v1'), '{"bestHand":30}');
+  assert.equal(target.getItem('hexa_isle_v1'), '{"bestScore":7}');
+  assert.equal(target.getItem('orbit_metro_v1'), '{"bestPassengers":30}');
 });
 
 test('unknown keys and incompatible backup versions fail before any write', () => {
   const target = memory();
   const data = { format: 'jacen789-game-records', version: 1,
-    records: { star_match_v1: { bestScore: 1 }, unexpected: {} } };
+    records: { hexa_isle_v1: { bestScore: 1 }, unexpected: {} } };
   assert.throws(() => restoreRecords(JSON.stringify(data), target));
   delete data.records.unexpected;
   data.version++;
   assert.throws(() => restoreRecords(JSON.stringify(data), target));
-  assert.equal(target.getItem('star_match_v1'), null);
+  assert.equal(target.getItem('hexa_isle_v1'), null);
 });
 
 test('one backup covers every game including arena achievements and mastery', () => {
@@ -110,13 +110,13 @@ test('one backup covers every game including arena achievements and mastery', ()
   const arena = new CareerStore(source);
   arena.recordMatch({ heroIdx: 4, win: true, kills: 3, deaths: 1, assists: 2 });
   const fields = {
-    goldhand_records: 'bestHand', pack_forge: 'bestRound', spire_core: 'bestFloor',
-    abyss_dome: 'bestWave', astra_blade: 'bestRoom', dice_forge: 'bestFloor',
-    orbit_metro: 'bestPassengers', orbit_survivor: 'bestTime',
-    tactical_breach: 'bestScore', hexa_isle: 'bestScore',
-    star_match: 'bestScore', planet_merge: 'bestScore', aegis_defense: 'bestScore',
-    pulse_beat: 'bestScore', apex_drift: 'bestScore', zen_orbit: 'bestScore',
-    shadow_step: 'bestScore', prism_runner: 'bestScore',
+    orbit_metro: 'bestPassengers',
+    orbit_survivor: 'bestTime',
+    hexa_isle: 'bestScore',
+    planet_merge: 'bestScore',
+    aegis_defense: 'bestScore',
+    pulse_beat: 'bestScore',
+    apex_drift: 'bestScore',
   };
   for (const [key, field] of Object.entries(fields)) source.setItem(key + '_v1', JSON.stringify({ [field]: 2 }));
   const backup = exportRecords(source);
@@ -130,28 +130,28 @@ test('one backup covers every game including arena achievements and mastery', ()
 
 test('reject unsupported career data and invalid scores before writing any records', () => {
   const target = memory();
-  const records = { star_match_v1: { bestScore: 3 }, [CAREER_STORAGE_KEY]: { v: 99, matches: 1 } };
+  const records = { hexa_isle_v1: { bestScore: 3 }, [CAREER_STORAGE_KEY]: { v: 99, matches: 1 } };
   const file = JSON.stringify({ format: 'jacen789-game-records', version: 1, records });
   assert.throws(() => restoreRecords(file, target), /版本/);
-  assert.equal(target.getItem('star_match_v1'), null);
+  assert.equal(target.getItem('hexa_isle_v1'), null);
   assert.equal(target.getItem(CAREER_STORAGE_KEY), null);
 
   const badScore = JSON.stringify({
     format: 'jacen789-game-records',
     version: 1,
-    records: { star_match_v1: { bestScore: 5 }, planet_merge_v1: { bestScore: 'bad' } }
+    records: { hexa_isle_v1: { bestScore: 5 }, planet_merge_v1: { bestScore: 'bad' } }
   });
   assert.throws(() => restoreRecords(badScore, target));
-  assert.equal(target.getItem('star_match_v1'), null);
+  assert.equal(target.getItem('hexa_isle_v1'), null);
   assert.equal(target.getItem('planet_merge_v1'), null);
 });
 
 test('portal palette query matching and file drop router dispatch cleanly', () => {
-  const item = { title: '暗影潜行', slug: 'shadow-step', badge: '潜行解谜', desc: '光学射线潜行', tags: '潜行 益智' };
+  const item = { title: '星轨地铁', slug: 'orbit-metro', badge: '轨道调度', desc: '跨河隧道多线换乘', tags: '模拟经营 策略' };
   assert.equal(matchWorkQuery(item, ''), true);
-  assert.equal(matchWorkQuery(item, '暗影 射线'), true);
-  assert.equal(matchWorkQuery(item, 'SHADOW'), true);
-  assert.equal(matchWorkQuery(item, '暗影 竞速'), false);
+  assert.equal(matchWorkQuery(item, '星轨 换乘'), true);
+  assert.equal(matchWorkQuery(item, 'METRO'), true);
+  assert.equal(matchWorkQuery(item, '星轨 竞速'), false);
 
   const csvRoute = routeDroppedFile('sales.csv', 'a,b\n1,2');
   assert.equal(csvRoute.target, 'chart-craft');
@@ -174,27 +174,27 @@ test('daily stamp ledger tracks consecutive UTC streaks, builds portal daily tou
     removeItem: (k) => { store.delete(k); },
   };
 
-  recordDailyStamp('zen-orbit', { dateKey: '2026-12-19', score: 1200, label: '一杆入港' }, { storage });
-  recordDailyStamp('shadow-step', { dateKey: '2026-12-20', score: 1500, label: '三星幽灵' }, { storage });
-  recordDailyStamp('zen-orbit', { dateKey: '2026-12-21', score: 1850, label: '一杆入港' }, { storage });
+  recordDailyStamp('hexa-isle', { dateKey: '2026-12-19', score: 1200, label: '完美六契' }, { storage });
+  recordDailyStamp('orbit-metro', { dateKey: '2026-12-20', score: 1500, label: '满载通车' }, { storage });
+  recordDailyStamp('hexa-isle', { dateKey: '2026-12-21', score: 1850, label: '完美六契' }, { storage });
 
   const stamps = readDailyStamps('2026-12-21', { storage });
   assert.equal(stamps.streakDays, 3);
-  assert.equal(stamps.today['zen-orbit'].score, 1850);
+  assert.equal(stamps.today['hexa-isle'].score, 1850);
   assert.ok(storage.getItem(DAILY_STAMPS_KEY));
 
   // Verify game record backup export ignores daily stamps key when no game records exist
   assert.throws(() => exportRecords(storage));
 
   const tour = buildDailyTourState([
-    { slug: 'zen-orbit', title: '引力弦', dailyHref: './games/zen-orbit/?mode=daily' },
-    { slug: 'shadow-step', title: '暗影潜行', dailyHref: './games/shadow-step/?mode=daily' },
+    { slug: 'hexa-isle', title: '星屿拓境', dailyHref: './games/hexa-isle/?mode=daily' },
+    { slug: 'orbit-metro', title: '星轨地铁', dailyHref: './games/orbit-metro/?mode=daily' },
   ], stamps);
   assert.equal(tour.doneCount, 1);
   assert.equal(tour.total, 2);
-  assert.equal(tour.next.slug, 'shadow-step');
+  assert.equal(tour.next.slug, 'orbit-metro');
   const share = formatDailyShareText(tour);
-  assert.ok(share.includes('◆◇ 1/2') && share.includes('连续 3 天') && share.includes('引力弦'));
+  assert.ok(share.includes('◆◇ 1/2') && share.includes('连续 3 天') && share.includes('星屿拓境'));
 });
 
 test('shared/mobile.js enforces single-entry screen controls across portrait/landscape/desktop, sessionStorage & custom targets', async () => {
@@ -290,7 +290,7 @@ test('shared/mobile.js enforces single-entry screen controls across portrait/lan
     body.append(overlaySlot, hudSlot, deckPane);
 
     const scriptEl = new FakeEl('script');
-    scriptEl.dataset = { mobile: 'zen-orbit', orientation: 'landscape' };
+    scriptEl.dataset = { mobile: 'pulse-beat', orientation: 'landscape' };
     doc.documentElement = root;
     doc.head = head;
     doc.body = body;
@@ -320,7 +320,7 @@ test('shared/mobile.js enforces single-entry screen controls across portrait/lan
     win.matchMedia = (q) => ({ matches: touch && q.includes('pointer: coarse') });
     win.setTimeout = setTimeout;
     win.clearTimeout = clearTimeout;
-    win.location = { pathname: '/games/zen-orbit/' };
+    win.location = { pathname: '/games/pulse-beat/' };
     win.navigator = { maxTouchPoints: touch ? 5 : 0 };
     win.screen = {
       orientation: {

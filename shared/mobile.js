@@ -19,10 +19,7 @@ function installMobileLayout() {
       ['#panel-cleaner', '编辑 清洗 统计', '.cleaner-main-col', '.cleaner-deck-col', '.telemetry-grid'],
       ['#panel-json-csv', '编辑 表格', '.dual-editor-grid', '.table-preview-card'],
       ['#panel-encode', '编解码 时间戳 哈希', '.panel-body > :first-child', '.ts-card', '.hash-card']
-    ],
-    'abyss-dome': [['.ad-main', '掘进 控制台', '.ad-stage-col', '.ad-console']],
-    'spire-core': [['#sc-view-map', '路线 情报', '.sc-map-card', '.sc-map-sidebar']],
-    'tactical-breach': [['.tb-console', '机甲 武器 战况', '.tb-section-head, .tb-mech-roster', '.tb-weapon-panel', '.tb-intel-panel']]
+    ]
   };
 
   for (const [selector, labels, ...groups] of layouts[app] || []) {
@@ -39,7 +36,7 @@ function installMobileLayout() {
         nodes.forEach(node => node.toggleAttribute('data-mobile-away', i !== index));
       });
       if (phone.matches) {
-        const scroller = root.closest('.ad-main, .sc-main, .tb-console, .app-shell > main, .app-shell > .studio-body, .app-shell > .studio-grid');
+        const scroller = root.closest('.app-shell > main, .app-shell > .studio-body, .app-shell > .studio-grid');
         if (scroller) scroller.scrollTop = 0;
         window.dispatchEvent(new Event('resize'));
       }

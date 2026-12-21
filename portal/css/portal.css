@@ -260,7 +260,6 @@ nav a[aria-current]::after {
   transition: transform .42s ease;
 }
 
-[data-id="goldhand"] .card-media { object-position: 75% center; }
 [data-id="arena"] .card-media { object-position: 70% 22%; }
 .card:has(a.card-link:hover) .card-media { transform: scale(1.035); }
 

@@ -454,11 +454,11 @@ test('shared/app-kit svgEl, bindTablist ARIA keyboard navigation, and shared/gam
 test('shared/app-kit bindIds & el style objects, JuiceBox delayed stroked floatText, and roundedRectPath work cleanly', () => {
   const fakeRoot = { getElementById: (id) => ({ id }) };
   const extraNode = { tag: 'EXTRA' };
-  const bound = bindIds('pf-', 'intel intelDialog pHpBar', { custom: 'other-id', raw: extraNode }, fakeRoot);
+  const bound = bindIds('ui-', 'panel infoDialog hpBar', { custom: 'other-id', raw: extraNode }, fakeRoot);
   assert.deepEqual(bound, {
-    intel: { id: 'pf-intel' },
-    intelDialog: { id: 'pf-intel-dialog' },
-    pHpBar: { id: 'pf-p-hp-bar' },
+    panel: { id: 'ui-panel' },
+    infoDialog: { id: 'ui-info-dialog' },
+    hpBar: { id: 'ui-hp-bar' },
     custom: { id: 'other-id' },
     raw: extraNode,
   });
