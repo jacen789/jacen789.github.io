@@ -622,3 +622,12 @@
   border-bottom: 0;
 }
 
+@media (pointer: coarse) {
+  :where(.ui-tab, .ui-select, .ui-input) {
+    min-height: 40px;
+  }
+
+  :where(.ui-topbar) :where(.ui-chip) {
+    min-height: 38px;
+  }
+}

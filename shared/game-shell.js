@@ -87,6 +87,14 @@ export function createCanvasGame({
     }
   };
 
+  const onPageHide = () => {
+    onInputReset?.();
+    if (isActive() && onVisibilityPause) {
+      onVisibilityPause();
+    }
+    screenAwake.setWanted(false);
+  };
+
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     const target = resizeTarget || canvas?.parentElement;
     if (target && typeof ResizeObserver !== 'undefined') {
@@ -95,6 +103,7 @@ export function createCanvasGame({
     }
     window.addEventListener('resize', resize);
     window.addEventListener('blur', onBlur);
+    window.addEventListener('pagehide', onPageHide);
     document.addEventListener('visibilitychange', onVis);
     resize();
     if (registerSw) registerServiceWorker();
@@ -113,6 +122,7 @@ export function createCanvasGame({
       if (typeof window !== 'undefined') {
         window.removeEventListener('resize', resize);
         window.removeEventListener('blur', onBlur);
+        window.removeEventListener('pagehide', onPageHide);
       }
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', onVis);
@@ -122,26 +132,38 @@ export function createCanvasGame({
   };
 }
 
-export function bindMuteToggle(button, audio) {
-  if (!button || !audio) return;
-  button.addEventListener('click', () => {
-    const muted = audio.toggleMute();
+export function bindMuteToggle(button, audio, { labelOn = '关闭音效', labelOff = '开启音效' } = {}) {
+  if (!button || !audio) return () => {};
+  const sync = () => {
+    const muted = Boolean(audio.isMuted?.());
     button.setAttribute('aria-pressed', String(muted));
+    button.setAttribute('aria-label', muted ? labelOff : labelOn);
+    button.title = muted ? `${labelOff} (M)` : `${labelOn} (M)`;
     button.textContent = muted ? '🔇' : '🔊';
+    return muted;
+  };
+  sync();
+  button.addEventListener('click', () => {
+    audio.toggleMute();
+    sync();
   });
+  return sync;
 }
 
 export function bindTouchPads(elements, onChange) {
   if (typeof window === 'undefined' || !elements?.length) return () => {};
   const activePointers = new Map();
+  const downHandlers = [];
 
   for (const pad of elements) {
-    pad.addEventListener('pointerdown', (e) => {
+    const onDown = (e) => {
       e.preventDefault();
       activePointers.set(e.pointerId, pad);
       pad.classList.add('is-active');
       onChange(pad, true, e);
-    });
+    };
+    pad.addEventListener('pointerdown', onDown);
+    downHandlers.push([pad, onDown]);
   }
 
   const release = (e) => {
@@ -152,10 +174,32 @@ export function bindTouchPads(elements, onChange) {
     onChange(pad, false, e);
   };
 
+  const releaseAll = () => {
+    if (!activePointers.size) return;
+    const entries = [...activePointers.entries()];
+    activePointers.clear();
+    for (const [, pad] of entries) {
+      pad.classList.remove('is-active');
+      onChange(pad, false, null);
+    }
+  };
+
+  const onVis = () => {
+    if (document.hidden) releaseAll();
+  };
+
   window.addEventListener('pointerup', release);
   window.addEventListener('pointercancel', release);
+  window.addEventListener('blur', releaseAll);
+  document.addEventListener('visibilitychange', onVis);
   return () => {
+    releaseAll();
+    for (const [pad, onDown] of downHandlers) {
+      pad.removeEventListener('pointerdown', onDown);
+    }
     window.removeEventListener('pointerup', release);
     window.removeEventListener('pointercancel', release);
+    window.removeEventListener('blur', releaseAll);
+    document.removeEventListener('visibilitychange', onVis);
   };
 }

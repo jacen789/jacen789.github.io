@@ -166,6 +166,10 @@
   color: inherit;
 }
 
+:where(html:has(dialog:modal[open])) {
+  overflow: hidden;
+}
+
 :where(dialog:modal) {
   margin: auto;
   overscroll-behavior: contain;
@@ -174,7 +178,6 @@
 :where(dialog)::backdrop {
   background: rgba(5, 8, 15, 0.76);
   backdrop-filter: blur(5px);
-  overflow: hidden;
   overscroll-behavior: contain;
 }
 

@@ -1,7 +1,7 @@
 // Keep the original controls mounted so switching panes preserves edits and files.
 function installMobileLayout() {
   const phone = matchMedia('(max-width: 980px), (pointer: coarse) and (max-height: 540px)');
-  const { mobile: app, orientation = 'landscape' } = document.querySelector('script[data-mobile]').dataset;
+  const { mobile: app = '', orientation = 'landscape' } = document.querySelector('script[data-mobile]')?.dataset || {};
   const layouts = {
     'pixel-lab': [['.studio-body', '预览 尺寸与格式 隐私与导出', '.stage-column',
       '.panel-section:nth-child(-n+2)', '.panel-section:nth-child(n+3)']],
@@ -27,6 +27,7 @@ function installMobileLayout() {
 
   for (const [selector, labels, ...groups] of layouts[app] || []) {
     const root = document.querySelector(selector);
+    if (!root) continue;
     const panes = groups.map(group => [...root.querySelectorAll(group)]);
     if (panes.some(nodes => !nodes.length)) continue;
     const nav = document.createElement('nav');
@@ -38,7 +39,8 @@ function installMobileLayout() {
         nodes.forEach(node => node.toggleAttribute('data-mobile-away', i !== index));
       });
       if (phone.matches) {
-        root.closest('.ad-main, .sc-main, .tb-console, .app-shell > main, .app-shell > .studio-body, .app-shell > .studio-grid').scrollTop = 0;
+        const scroller = root.closest('.ad-main, .sc-main, .tb-console, .app-shell > main, .app-shell > .studio-body, .app-shell > .studio-grid');
+        if (scroller) scroller.scrollTop = 0;
         window.dispatchEvent(new Event('resize'));
       }
     }

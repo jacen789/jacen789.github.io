@@ -33,7 +33,7 @@ export function registerServiceWorker(path = './sw.js', scope = './') {
   }
 }
 
-export function downloadBlob(blob, filename, revokeMs = 1500) {
+export function downloadBlob(blob, filename, revokeMs = 15000) {
   if (typeof document === 'undefined' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') return false;
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
@@ -240,8 +240,11 @@ export function bindTablist(tabs, onSelect) {
   };
 
   for (const tab of list) {
+    if (tab.getAttribute?.('aria-selected') === 'true') tab.tabIndex = 0;
+    else if (list.some((t) => t.getAttribute?.('aria-selected') === 'true')) tab.tabIndex = -1;
     tab.addEventListener('click', () => activate(tab, false));
     tab.addEventListener('keydown', (e) => {
+      if (isImeEvent(e)) return;
       const idx = list.indexOf(tab);
       let next = -1;
       if (e.key === 'ArrowRight') next = (idx + 1) % list.length;
@@ -255,6 +258,39 @@ export function bindTablist(tabs, onSelect) {
     });
   }
   return activate;
+}
+
+export function bindRadioGroup(container, onSelect = null, itemSelector = '[role="radio"]') {
+  if (!container || typeof container.addEventListener !== 'function') return () => {};
+  const getItems = () => Array.from(container.querySelectorAll(itemSelector)).filter((el) => !el.disabled && !el.hidden);
+  const syncTabindex = () => {
+    const items = getItems();
+    if (!items.length) return;
+    const checked = items.find((el) => el.getAttribute('aria-checked') === 'true') || items[0];
+    for (const item of items) item.tabIndex = item === checked ? 0 : -1;
+  };
+  const onKeyDown = (e) => {
+    if (isImeEvent(e)) return;
+    const items = getItems();
+    if (items.length < 2) return;
+    const idx = items.indexOf(e.target.closest?.(itemSelector));
+    if (idx < 0) return;
+    let next = -1;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = (idx + 1) % items.length;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = (idx - 1 + items.length) % items.length;
+    else if (e.key === 'Home') next = 0;
+    else if (e.key === 'End') next = items.length - 1;
+    if (next < 0) return;
+    e.preventDefault();
+    const target = items[next];
+    for (const item of items) item.tabIndex = item === target ? 0 : -1;
+    target.focus();
+    if (typeof onSelect === 'function') onSelect(target, next);
+    else target.click();
+  };
+  syncTabindex();
+  container.addEventListener('keydown', onKeyDown);
+  return () => container.removeEventListener('keydown', onKeyDown);
 }
 
 export function watchReducedMotion(onChange) {
@@ -418,19 +454,40 @@ export async function compressToUrlToken(value) {
   return `u.${bytesToBase64Url(raw)}`;
 }
 
-export async function decompressFromUrlToken(token) {
+export async function decompressFromUrlToken(token, maxBytes = 2 * 1024 * 1024) {
   if (typeof token !== 'string' || token.length < 3) return null;
   const mode = token.slice(0, 2);
   const body = token.slice(2);
   if (mode !== 'z.' && mode !== 'u.') return null;
   try {
     const bytes = base64UrlToBytes(body);
+    if (bytes.byteLength > maxBytes) return null;
     if (mode === 'u.') return new TextDecoder().decode(bytes);
-    if (typeof DecompressionStream !== 'function' || typeof Blob === 'undefined' || typeof Response === 'undefined') {
+    if (typeof DecompressionStream !== 'function' || typeof Blob === 'undefined') {
       return null;
     }
     const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
-    const inflated = new Uint8Array(await new Response(stream).arrayBuffer());
+    const reader = stream.getReader();
+    const chunks = [];
+    let total = 0;
+    while (true) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      if (value) {
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {});
+          return null;
+        }
+        chunks.push(value);
+      }
+    }
+    const inflated = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      inflated.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
     return new TextDecoder().decode(inflated);
   } catch {
     return null;
@@ -501,7 +558,13 @@ export function bindGlobalDropAndPaste({ onFiles = null, onText = null, target =
   };
   const onPaste = (e) => {
     if (isEditable(e.target)) return;
-    const files = e.clipboardData?.files ? Array.from(e.clipboardData.files) : [];
+    let files = e.clipboardData?.files ? Array.from(e.clipboardData.files) : [];
+    if (!files.length && e.clipboardData?.items) {
+      files = Array.from(e.clipboardData.items)
+        .filter((item) => item?.kind === 'file')
+        .map((item) => item.getAsFile?.())
+        .filter(Boolean);
+    }
     if (files.length && onFiles) {
       e.preventDefault();
       onFiles(files);

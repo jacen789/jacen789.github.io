@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { Synth, pentatonicFreq } from '../shared/synth.js';
+import { Synth, pentatonicFreq, AUDIO_MUTE_KEY } from '../shared/synth.js';
 import { hashSeed, hashCoords, createMulberry32, createRngToolkit, formatUtcDateKey, formatLocalDateKey } from '../shared/rng.js';
 import { JuiceBox, damp } from '../shared/juice.js';
 import { runViewTransition } from '../shared/view-transition.js';
@@ -11,7 +11,7 @@ import { closeDialogSmooth } from '../shared/dialog.js';
 import {
   clamp, lerp, prefersReducedMotion, watchReducedMotion, registerServiceWorker,
   downloadBlob, downloadText, copyText, formatBytes, formatClock, createToast, resizeCanvasDpr,
-  el, svgEl, bindIds, bindTablist, openDialog, closeDialog, createStateMachine, createOverlayController,
+  el, svgEl, bindIds, bindTablist, bindRadioGroup, openDialog, closeDialog, createStateMachine, createOverlayController,
   watchAutoHideBar, bindDialogFallback, bindDialogFallbacks, isImeEvent, isOutsideDialog,
   compressToUrlToken, decompressFromUrlToken, shareContent, handoffSend, handoffReceive,
   bindGlobalDropAndPaste, consumeLaunchFiles,
@@ -517,5 +517,119 @@ test('shared/app-kit bindIds & el style objects, JuiceBox delayed stroked floatT
   };
   roundedRectPath(pathCtx, 0, 0, 100, 50, 10);
   assert.deepEqual(calls, ['begin', 'move', 'arcTo', 'arcTo', 'arcTo', 'arcTo', 'close']);
+});
+
+test('shared primitives persist Synth mute, sync mute toggle, cap URL decompression, and support clipboardData.items & radiogroup', async () => {
+  // 1. Synth site-wide mute persistence & bindMuteToggle initial state sync
+  const store = new Map();
+  const origLs = globalThis.localStorage;
+  try {
+    globalThis.localStorage = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => store.set(k, String(v)),
+      removeItem: (k) => store.delete(k),
+    };
+    const s1 = new Synth();
+    assert.equal(s1.isMuted(), false);
+    s1.setMuted(true);
+    assert.equal(store.get(AUDIO_MUTE_KEY), '1');
+
+    const s2 = new Synth();
+    assert.equal(s2.isMuted(), true, 'new Synth should restore persisted mute state');
+
+    const attrs = new Map();
+    let clickFn = null;
+    const mockBtn = {
+      textContent: '🔊',
+      title: '',
+      setAttribute: (k, v) => attrs.set(k, v),
+      addEventListener: (ev, fn) => { if (ev === 'click') clickFn = fn; },
+    };
+    const syncMute = bindMuteToggle(mockBtn, s2);
+    assert.equal(mockBtn.textContent, '🔇', 'bindMuteToggle should sync muted icon immediately');
+    assert.equal(attrs.get('aria-pressed'), 'true');
+    assert.equal(attrs.get('aria-label'), '开启音效');
+    clickFn();
+    assert.equal(s2.isMuted(), false);
+    assert.equal(mockBtn.textContent, '🔊');
+    assert.equal(attrs.get('aria-pressed'), 'false');
+    s2.setMuted(true);
+    syncMute();
+    assert.equal(mockBtn.textContent, '🔇');
+
+    const sNoPersist = new Synth({ persist: false });
+    assert.equal(sNoPersist.isMuted(), false);
+  } finally {
+    if (origLs === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = origLs;
+  }
+
+  // 2. decompressFromUrlToken enforces maxBytes against oversized payloads
+  const big = 'A'.repeat(4096);
+  const bigToken = await compressToUrlToken(big);
+  assert.equal(await decompressFromUrlToken(bigToken, 1024), null, 'oversized inflated payload should be rejected');
+  assert.equal(await decompressFromUrlToken(bigToken, 8192), big);
+
+  // 3. bindGlobalDropAndPaste falls back to clipboardData.items for image pastes
+  const listeners = new Map();
+  let receivedFiles = null;
+  const mockTarget = {
+    addEventListener: (ev, fn) => listeners.set(ev, fn),
+    removeEventListener: (ev) => listeners.delete(ev),
+  };
+  const stopDrop = bindGlobalDropAndPaste({
+    target: mockTarget,
+    onFiles: (files) => { receivedFiles = files; },
+  });
+  const fakeFile = { name: 'paste.png', type: 'image/png' };
+  let prevented = false;
+  listeners.get('paste')({
+    target: { tagName: 'BODY', isContentEditable: false },
+    clipboardData: {
+      files: [],
+      items: [{ kind: 'file', getAsFile: () => fakeFile }],
+      getData: () => '',
+    },
+    preventDefault: () => { prevented = true; },
+  });
+  assert.equal(prevented, true);
+  assert.deepEqual(receivedFiles, [fakeFile]);
+  stopDrop();
+
+  // 4. bindRadioGroup supports ArrowRight/Home/End and ignores IME
+  let groupHandler = null;
+  const makeRadio = (id, checked) => {
+    const a = new Map([['aria-checked', String(checked)]]);
+    return {
+      id,
+      tabIndex: 0,
+      disabled: false,
+      hidden: false,
+      focused: false,
+      clicked: 0,
+      getAttribute: (k) => a.get(k),
+      closest() { return this; },
+      focus() { this.focused = true; },
+      click() { this.clicked += 1; },
+    };
+  };
+  const radios = [makeRadio('r0', true), makeRadio('r1', false), makeRadio('r2', false)];
+  const container = {
+    querySelectorAll: () => radios,
+    addEventListener: (ev, fn) => { if (ev === 'keydown') groupHandler = fn; },
+    removeEventListener: () => {},
+  };
+  const selected = [];
+  const stopGroup = bindRadioGroup(container, (el) => selected.push(el.id));
+  assert.deepEqual(radios.map((r) => r.tabIndex), [0, -1, -1]);
+  groupHandler({ key: 'ArrowRight', isComposing: true, target: radios[0], preventDefault() {} });
+  assert.deepEqual(selected, []);
+  groupHandler({ key: 'ArrowRight', isComposing: false, target: radios[0], preventDefault() {} });
+  assert.deepEqual(selected, ['r1']);
+  assert.equal(radios[1].focused, true);
+  assert.deepEqual(radios.map((r) => r.tabIndex), [-1, 0, -1]);
+  groupHandler({ key: 'End', isComposing: false, target: radios[1], preventDefault() {} });
+  assert.deepEqual(selected, ['r1', 'r2']);
+  stopGroup();
 });
 

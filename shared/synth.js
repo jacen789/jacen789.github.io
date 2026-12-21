@@ -4,6 +4,10 @@
  * throttling, oscillators, arpeggios, and pentatonic combo scaling for all games and tools.
  */
 
+import { gameStorage } from './game-storage.js';
+
+export const AUDIO_MUTE_KEY = 'jacen789_audio_muted_v1';
+
 const PENTATONIC_SEMITONES = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24];
 
 export function pentatonicFreq(step = 0, baseHz = 261.63) {
@@ -19,12 +23,41 @@ export class Synth {
     if (typeof options === 'boolean') {
       options = { muted: options };
     }
-    this.muted = Boolean(options.muted);
+    this._persistKey = options.persist === false
+      ? null
+      : (typeof options.persistKey === 'string' && options.persistKey ? options.persistKey : AUDIO_MUTE_KEY);
+    if (options.muted !== undefined) {
+      this.muted = Boolean(options.muted);
+    } else if (this._persistKey) {
+      const storage = gameStorage({ silent: true });
+      this.muted = storage ? storage.getItem(this._persistKey) === '1' : false;
+    } else {
+      this.muted = false;
+    }
     this.masterGain = Number.isFinite(options.gain) ? options.gain : 0.34;
     this.ctx = null;
     this.master = null;
     this._noiseBuf = null;
     this._lastPlayed = new Map();
+    this._onLifecycleBound = null;
+  }
+
+  _bindLifecycle() {
+    if (this._onLifecycleBound || typeof window === 'undefined' || typeof document === 'undefined') return;
+    const onSuspend = () => {
+      if (this.ctx && this.ctx.state === 'running') {
+        this.ctx.suspend().catch(() => {});
+      }
+    };
+    const onVis = () => {
+      if (document.hidden) onSuspend();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    window.addEventListener('pagehide', onSuspend);
+    this._onLifecycleBound = () => {
+      document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener('pagehide', onSuspend);
+    };
   }
 
   isMuted() {
@@ -33,9 +66,20 @@ export class Synth {
 
   setMuted(muted) {
     this.muted = Boolean(muted);
+    if (this._persistKey) {
+      const storage = gameStorage({ silent: true });
+      try {
+        storage?.setItem(this._persistKey, this.muted ? '1' : '0');
+      } catch {
+        // Ignore quota / SecurityError.
+      }
+    }
     if (this.master && this.ctx) {
       try {
         this.master.gain.setTargetAtTime(this.muted ? 0 : this.masterGain, this.ctx.currentTime, 0.015);
+        if (!this.muted && this.ctx.state === 'suspended') {
+          this.ctx.resume().catch(() => {});
+        }
       } catch {
         // Ignore disposed context errors.
       }
@@ -61,6 +105,7 @@ export class Synth {
         this.master = this.ctx.createGain();
         this.master.gain.value = this.muted ? 0 : this.masterGain;
         this.master.connect(this.ctx.destination);
+        this._bindLifecycle();
       } catch {
         this.ctx = null;
         this.master = null;
@@ -232,6 +277,8 @@ export class Synth {
   }
 
   dispose() {
+    this._onLifecycleBound?.();
+    this._onLifecycleBound = null;
     if (!this.ctx) return;
     try {
       this.ctx.close();
