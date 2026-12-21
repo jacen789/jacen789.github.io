@@ -6,6 +6,7 @@ import {
   createDailyTrack,
   generateChart,
   createSession,
+  collectAiDueLanes,
   judgeLaneHit,
   stepSession,
   summarizeSession,
@@ -120,6 +121,24 @@ test('pulse-beat resets dailyBest on UTC day rollover and PulseAudio passes cano
     assert.equal('vol' in opts, false, 'PulseAudio must use gain, not vol');
     assert.equal('filter' in opts, false, 'PulseAudio must use filterType/filterFreq, not filter');
     assert.equal('spacing' in opts, false, 'PulseAudio must use step, not spacing');
+  }
+});
+
+test('pulse-beat AI autoplay completes every track and daily mirrored chart with S+ Full Combo', () => {
+  for (const trackId of [...TRACKS.map((t) => t.id), 'daily']) {
+    const s = createSession(trackId, { dateKey: '2026-12-21', mirror: trackId === 'daily' });
+    s.usedAi = true;
+    for (let tick = 0; tick < 5000 && s.phase !== 'finished'; tick += 1) {
+      stepSession(s, 0.016);
+      for (const lane of collectAiDueLanes(s)) {
+        judgeLaneHit(s, lane);
+      }
+    }
+    assert.equal(s.phase, 'finished', `AI must finish track ${trackId}`);
+    const sum = summarizeSession(s);
+    assert.equal(sum.usedAi, true);
+    assert.equal(sum.fullCombo, true, `AI should achieve Full Combo on ${trackId}, misses=${sum.counts.miss}`);
+    assert.equal(sum.grade, 'S+');
   }
 });
 

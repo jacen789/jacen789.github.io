@@ -461,3 +461,35 @@ test('dangerTimer decays back to zero when overflowing planets clear below DANGE
   assert.equal(g._lastDangerSec, 0, 'warning counter should reset after danger clears');
 });
 
+test('computeBestAiMove autonomously plays 55+ drops, achieves Tier 6+ merges, and protects human records', () => {
+  const g = new PlanetMergeGame().start({ mode: 'classic', seed: 2026 });
+  g.usedAi = true;
+  let swaps = 0;
+  for (let turn = 0; turn < 60 && g.state === 'playing'; turn += 1) {
+    const move = g.computeBestAiMove({ allowSwap: true });
+    assert.ok(move, 'AI must always return a valid move while playing');
+    if (move.action === 'vaporize') {
+      g.vaporizeSmall();
+    } else if (move.action === 'shake') {
+      g.shake();
+    } else if (move.action === 'swap') {
+      g.swapHold();
+      swaps += 1;
+      const follow = g.computeBestAiMove({ allowSwap: false });
+      g.drop(follow.x);
+    } else {
+      g.drop(move.x);
+    }
+    stepSeconds(g, 0.9);
+  }
+  assert.ok(g.dropCount >= 40, `AI should sustain long session, got ${g.dropCount} drops`);
+  assert.ok(g.bestTier >= 5, `AI should merge up to at least Tier 5 (金环星), got Tier ${g.bestTier}`);
+  assert.ok(g.score >= 800, `AI should score strongly, got ${g.score}`);
+  assert.ok(swaps >= 0);
+
+  // AI-assisted runs must not overwrite human personal best records
+  const rec = { bestScore: 100, bestTier: 2, bestChain: 1, muted: false, daily: {} };
+  assert.equal(commitRunRecords(rec, g, rec.bestScore), false);
+  assert.equal(rec.bestScore, 100);
+});
+

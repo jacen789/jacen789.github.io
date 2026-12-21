@@ -294,3 +294,20 @@ test('apex-drift interpolates ghost poses, persists camera preference & track be
     assert.equal('filter' in opts, false);
   }
 });
+
+test('apex-drift AI driver autonomously finishes 3 full laps cleanly across all circuits', () => {
+  for (const circuit of CIRCUITS) {
+    const s = createRaceSession(circuit.id);
+    s.phase = 'racing';
+    s.usedAi = true;
+    for (let tick = 0; tick < 3600 && s.phase !== 'finished'; tick += 1) {
+      stepRace(s, 0.025, computeDemoInput(s));
+    }
+    assert.equal(s.phase, 'finished', `AI must finish 3 laps on ${circuit.id}`);
+    assert.equal(s.lapTimes.length, 3);
+    const sum = summarizeRace(s);
+    assert.equal(sum.usedAi, true);
+    assert.ok(sum.driftScore > 500, `AI should drift actively on ${circuit.id}, got ${sum.driftScore}`);
+    assert.ok(sum.totalSec <= circuit.silverSec, `AI finished ${circuit.id} in ${sum.totalSec.toFixed(2)}s (> silver ${circuit.silverSec}s)`);
+  }
+});

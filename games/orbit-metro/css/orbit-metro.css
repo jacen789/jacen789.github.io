@@ -1130,7 +1130,11 @@ button {
 }
 
 @media (max-width: 480px) {
-  .om-city-name { font-size: 0.84rem; }
+  .om-topbar { --target-size: 36px; gap: 4px; padding-inline: 6px; }
+  .om-top-left, .om-top-right { gap: 4px; }
+  .om-btn { padding: 0 7px; font-size: 0.78rem; }
+  .om-city-chip { padding: 3px 7px; }
+  .om-city-name { font-size: 0.8rem; }
   .om-stat-pill,
     .om-clock-pill {
       padding: 3px 8px;
@@ -1159,8 +1163,10 @@ button {
 
 @media (orientation: landscape) and (max-height: 540px) {
   .om-shell { display: grid; grid-template: auto minmax(0,1fr) / minmax(0,1fr) clamp(184px,32vw,240px); }
-  .om-topbar { grid-column: 1 / -1; padding-block: 4px; gap: 4px; }
+  .om-topbar { grid-column: 1 / -1; flex-wrap: nowrap; padding-block: 4px; gap: 4px; }
   .om-top-center { order: 0; inline-size: auto; gap: 4px; }
+  .om-city-chip, .om-stat-unit { display: none; }
+  .om-day-label { font-size: 0.74rem; }
   .om-stage-wrap { min-width: 0; }
   .om-dock { flex-direction: column; align-items: stretch; padding: 6px; gap: 6px; overflow-y: auto; }
   .om-lines-dock { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px; }
@@ -1169,7 +1175,9 @@ button {
   .om-res-chip { min-inline-size: 0; padding-inline: 2px; gap: 3px; }
   #om-res-tunnels { grid-column: 1 / -1; }
   .om-top-left, .om-top-right { gap: 3px; }
-  .om-city-chip, .om-stat-pill, .om-clock-pill { padding-inline: 5px; }
+  .om-stat-pill, .om-clock-pill { padding-inline: 6px; gap: 4px; }
+  .om-seg-btn { min-inline-size: 28px; padding: 0 5px; font-size: 0.74rem; }
+  .om-btn { padding: 0 7px; font-size: 0.78rem; }
   .om-topbar { padding-inline: 5px; }
   .om-onboarding-pill { max-width: 95%; top: 6px; font-size: 12px; padding: 5px; }
 }

@@ -577,3 +577,29 @@ test('loadCareer recovers from corrupt payloads and prunes dailyBest to the 45 m
   assert.equal(keys[0], 'orbit-metro-daily-2026-10-16', 'oldest 15 entries must be pruned');
   assert.equal(keys[keys.length - 1], 'orbit-metro-daily-2026-11-29', 'most recent entry must be preserved');
 });
+
+test('OrbitMetro AI dispatcher autonomously operates across all 3 maps, completes weekly drafts, and marks usedAi', () => {
+  for (const map of MAPS) {
+    const game = new OrbitMetroGame();
+    game.start({ mapId: map.id, seed: `ai-dispatcher-${map.id}` });
+    let elapsed = 0;
+    let draftPicks = 0;
+    while (game.phase !== 'gameover' && elapsed < 120) {
+      if (Math.floor(elapsed * 2) !== Math.floor((elapsed - 0.05) * 2)) {
+        const res = game.stepAiDispatch();
+        if (res.ok && res.kind === 'upgrade') draftPicks += 1;
+      }
+      if (game.phase === 'playing') {
+        game.tick(0.05);
+      }
+      elapsed += 0.05;
+    }
+    assert.equal(game.usedAi, true, `${map.id} must mark usedAi`);
+    assert.equal(game.getSummaryStats().usedAi, true, `${map.id} summary must expose usedAi`);
+    assert.ok(game.week >= 4, `${map.id} AI must survive through multiple weekly drafts, reached week ${game.week}`);
+    assert.ok(draftPicks >= 3, `${map.id} AI must resolve weekly drafts automatically, got ${draftPicks}`);
+    assert.ok(game.score >= 80, `${map.id} AI must deliver >= 80 passengers cleanly, delivered ${game.score}`);
+    const activeLines = game.lines.filter((l) => l.stationIds.length >= 2).length;
+    assert.ok(activeLines >= 2, `${map.id} AI must expand into multi-line network, active lines=${activeLines}`);
+  }
+});

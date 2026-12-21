@@ -110,15 +110,15 @@
   }
 }
 
-/* Native <details> smooth intrinsic-size open/close animation (zero JS, progressive enhancement) */
+/* Native <details> smooth intrinsic-size open/close animation (zero JS, progressive enhancement).
+ * Keep open ::details-content unclipped & free of layout containment so floating popovers inside <details> stay visible and clickable. */
 :where(details)::details-content {
   interpolate-size: allow-keywords;
-  overflow: clip;
-  contain: layout;
 }
 
 :where(details:not([open]))::details-content {
   block-size: 0;
+  overflow: clip;
 }
 
 @media (prefers-reduced-motion: no-preference) {

@@ -70,6 +70,7 @@ export class OrbitMetroGame {
     this.totalConnectionsEver = 0;
     this.activeLineId = 0;
     this.failedStationId = null;
+    this.usedAi = false;
 
     this.stations = [];
     this.lines = [];
@@ -147,6 +148,7 @@ export class OrbitMetroGame {
     this.totalConnectionsEver = 0;
     this.activeLineId = 0;
     this.failedStationId = null;
+    this.usedAi = false;
 
     this.stations = [];
     this.effects = [];
@@ -1751,7 +1753,7 @@ export class OrbitMetroGame {
 
     for (const st of isolated) {
       const shapeName = SHAPE_MAP[st.shape]?.name || st.shape;
-      // 1a. 尝试从已开通线路端点延伸至该孤立站
+      // 1a. 尝试从已开通线路端点延伸至该孤立站（若全线已成环，则顺手插入距该孤立站最近的站旁）
       for (const line of unlockedLines) {
         if (line.stationIds.length >= 2 && !line.isLoop) {
           const headId = line.stationIds[0];
@@ -1772,6 +1774,26 @@ export class OrbitMetroGame {
             `${line.shortName}延伸至 #${st.id} ${shapeName}，打通未覆盖区域`
           );
           if (cTail) candidates.push(cTail);
+        } else if (line.stationIds.length >= 3 && line.isLoop) {
+          let nearestId = line.stationIds[0];
+          let nearestD = Infinity;
+          for (const sid of line.stationIds) {
+            const existing = this.getStation(sid);
+            if (!existing) continue;
+            const d = distance(existing, st);
+            if (d < nearestD) {
+              nearestD = d;
+              nearestId = sid;
+            }
+          }
+          const cInsert = tryBuildCandidate(
+            line.id,
+            nearestId,
+            st.id,
+            960 + st.passengers.length * 40 + st.overcrowdRatio * 300 - line.stationIds.length * 16,
+            `${line.shortName}环线顺路接入 #${st.id} ${shapeName}`
+          );
+          if (cInsert) candidates.push(cInsert);
         }
       }
       // 1b. 若有空闲新线，直接连接孤立站与最近的异形站点
@@ -1920,6 +1942,275 @@ export class OrbitMetroGame {
   }
 
   // ==========================================================================
+  // 内置 AI 托管调度器（纯逻辑，零 DOM 依赖，可独立用于单测与对局托管）
+  // ==========================================================================
+
+  /**
+   * 在每周三选一扩容时，按当前路网瓶颈评分选出最有利升级方案
+   */
+  pickBestWeeklyUpgrade() {
+    if (this.phase !== 'draft' || !this.weeklyDraft || !this.weeklyDraft.choices.length) return null;
+    const cache = this._ensureRoutingCache();
+    const isolatedCount = this.stations.filter((s) => (cache.stationLineMap.get(s.id) || []).length === 0).length;
+    const maxOvercrowd = this.stations.reduce((m, s) => Math.max(m, s.overcrowdRatio), 0);
+    const busiestStation = this._pickBusiestUpgradeableStation();
+    const activeLines = this.lines.filter((l) => l.unlocked && l.stationIds.length >= 2);
+
+    let bestId = this.weeklyDraft.choices[0].id;
+    let bestScore = -Infinity;
+
+    for (const choice of this.weeklyDraft.choices) {
+      let score = 0;
+      if (choice.id === 'tunnels') {
+        score = this.availableTunnels === 0
+          ? 165 + isolatedCount * 20
+          : this.availableTunnels <= 1
+            ? 125 + isolatedCount * 15
+            : 58;
+      } else if (choice.id === 'interchange') {
+        const pressure = busiestStation
+          ? (busiestStation.overcrowdRatio * 90 + (busiestStation.passengers.length / busiestStation.capacity) * 40)
+          : 0;
+        score = (maxOvercrowd >= 0.3 ? 155 : 95) + pressure + (this.stations.length >= 8 ? 18 : 0);
+      } else if (choice.id === 'express_train') {
+        score = 132 + activeLines.length * 6;
+      } else if (choice.id === 'new_line') {
+        score = (this.unlockedLineCount < 4 || this.stations.length >= this.unlockedLineCount * 3) ? 142 : 88;
+      } else if (choice.id === 'carriage') {
+        score = activeLines.length > 0 ? 112 : 70;
+      }
+      if (score > bestScore) {
+        bestScore = score;
+        bestId = choice.id;
+      }
+    }
+    return bestId;
+  }
+
+  /**
+   * 执行一步 AI 自主调度：每周选卡 → 接驳孤立站 → 打通不可达客流 → 增派机车/车厢 → 合理闭环 → 疏导过载站
+   */
+  stepAiDispatch() {
+    if (this.phase === 'draft' && this.weeklyDraft) {
+      this.usedAi = true;
+      const upgradeId = this.pickBestWeeklyUpgrade();
+      if (!upgradeId) return { ok: false, reason: 'no_draft_choice' };
+      const res = this.applyWeeklyUpgrade(upgradeId);
+      return { ...res, kind: 'upgrade', upgradeId };
+    }
+
+    if (this.phase !== 'playing' || this.stations.length < 2) {
+      return { ok: false, reason: 'not_playing' };
+    }
+    this.usedAi = true;
+
+    const cache = this._ensureRoutingCache();
+    const unlockedLines = this.lines.filter((l) => l.unlocked);
+    const activeLines = unlockedLines.filter((l) => l.stationIds.length >= 2);
+    const emptyLine = unlockedLines.find((l) => l.stationIds.length === 0) || null;
+
+    const scoreConnect = (lineId, fromId, toId, basePriority) => {
+      const prev = this.previewConnection(lineId, fromId, toId);
+      if (!prev.valid) return null;
+      const a = this.getStation(fromId);
+      const b = this.getStation(toId);
+      const dist = distance(a, b);
+      const line = this.getLine(lineId);
+      const lengthPenalty = line.stationIds.length * 24;
+      return {
+        lineId,
+        fromId,
+        toId,
+        action: prev.action,
+        score: basePriority - dist * 0.14 - Math.max(0, prev.tunnelDelta) * 55 - lengthPenalty,
+      };
+    };
+
+    // 1. 最高优先：接驳完全未接入任何线路的孤立站
+    const isolated = this.stations
+      .filter((s) => (cache.stationLineMap.get(s.id) || []).length === 0)
+      .sort((a, b) => (b.overcrowdRatio - a.overcrowdRatio) || (b.passengers.length - a.passengers.length) || (a.id - b.id));
+
+    if (isolated.length > 0) {
+      const st = isolated[0];
+      const candidates = [];
+      const shortestLineLen = activeLines.length > 0
+        ? Math.min(...activeLines.map((l) => l.stationIds.length))
+        : 0;
+
+      // 1a. 若已有线路普遍较长且仍有空闲线路与列车，从已连网的近邻枢纽新开一条线以分流负载
+      if (emptyLine && this.availableTrains > 0) {
+        const partners = this.stations
+          .filter((other) => other.id !== st.id)
+          .sort((a, b) => distance(st, a) - distance(st, b))
+          .slice(0, 5);
+        for (const partner of partners) {
+          const isServed = (cache.stationLineMap.get(partner.id) || []).length > 0;
+          const shapeBonus = partner.shape !== st.shape ? 55 : 0;
+          const transferBonus = activeLines.length > 0 ? (isServed ? 110 : -120) : 40;
+          const splitBonus = shortestLineLen >= 5 ? 140 : (activeLines.length === 0 ? 120 : -45);
+          const cand = scoreConnect(emptyLine.id, st.id, partner.id, 980 + shapeBonus + transferBonus + splitBonus);
+          if (cand) candidates.push(cand);
+        }
+      }
+
+      // 1b. 从现有线路首尾延伸或环线顺路插站
+      for (const line of activeLines) {
+        if (!line.isLoop) {
+          const headId = line.stationIds[0];
+          const tailId = line.stationIds[line.stationIds.length - 1];
+          const cH = scoreConnect(line.id, headId, st.id, 1020);
+          const cT = scoreConnect(line.id, tailId, st.id, 1020);
+          if (cH) candidates.push(cH);
+          if (cT) candidates.push(cT);
+        }
+        // 中途/环线就近插站（尤其是环线或距中段更近的孤立站）
+        let nearestId = line.stationIds[0];
+        let nearestD = Infinity;
+        for (const sid of line.stationIds) {
+          const s = this.getStation(sid);
+          if (!s) continue;
+          const d = distance(s, st);
+          if (d < nearestD) {
+            nearestD = d;
+            nearestId = sid;
+          }
+        }
+        const cIns = scoreConnect(line.id, nearestId, st.id, line.isLoop ? 965 : 920);
+        if (cIns) candidates.push(cIns);
+      }
+
+      if (candidates.length > 0) {
+        candidates.sort((a, b) => b.score - a.score);
+        const pick = candidates[0];
+        const res = this.connectStations(pick.lineId, pick.fromId, pick.toId);
+        if (res.ok) return { ...res, kind: 'connect_isolated', fromId: pick.fromId, toId: pick.toId };
+      }
+    }
+
+    // 2. 打通不可达客流（多连通分量之间建立换乘桥）
+    const unreachableNeeds = [];
+    for (const st of this.stations) {
+      for (const p of st.passengers) {
+        if (!Number.isFinite(this.getShortestCostToShape(st.id, p.targetShape))) {
+          unreachableNeeds.push({ st, targetShape: p.targetShape });
+          break;
+        }
+      }
+    }
+    if (unreachableNeeds.length > 0) {
+      const { st, targetShape } = unreachableNeeds[0];
+      const targets = this.stations
+        .filter((t) => t.shape === targetShape)
+        .sort((a, b) => distance(st, a) - distance(st, b))
+        .slice(0, 3);
+      const candidates = [];
+      for (const tgt of targets) {
+        if (emptyLine && this.availableTrains > 0) {
+          const c = scoreConnect(emptyLine.id, st.id, tgt.id, 950);
+          if (c) candidates.push(c);
+        }
+        for (const line of activeLines) {
+          if (line.stationIds.includes(st.id) && !line.stationIds.includes(tgt.id)) {
+            const c = scoreConnect(line.id, st.id, tgt.id, 940);
+            if (c) candidates.push(c);
+          } else if (line.stationIds.includes(tgt.id) && !line.stationIds.includes(st.id)) {
+            const c = scoreConnect(line.id, tgt.id, st.id, 940);
+            if (c) candidates.push(c);
+          }
+        }
+      }
+      if (candidates.length > 0) {
+        candidates.sort((a, b) => b.score - a.score);
+        const pick = candidates[0];
+        const res = this.connectStations(pick.lineId, pick.fromId, pick.toId);
+        if (res.ok) return { ...res, kind: 'bridge_unreachable', fromId: pick.fromId, toId: pick.toId };
+      }
+    }
+
+    // 3. 立即挂载待命车厢
+    if (this.availableCarriages > 0 && activeLines.length > 0) {
+      const busyTrainLine = this._pickBusiestLine(true);
+      if (busyTrainLine) {
+        const res = this.attachCarriageToLine(busyTrainLine.id);
+        if (res.ok) return { ...res, kind: 'attach_carriage' };
+      }
+    }
+
+    // 4. 增派待命列车至最繁忙线路（若有空闲新线等待后续扩张，尽量保留 1 列；危机或长线则立即投入）
+    if (this.availableTrains > 0 && activeLines.length > 0) {
+      const busyLine = this._pickBusiestLine(false);
+      const anyPressure = this.stations.some((s) => s.overcrowdRatio > 0.12 || s.passengers.length >= Math.max(3, s.capacity - 2));
+      const shouldDeploy = !emptyLine
+        || this.availableTrains >= 2
+        || anyPressure
+        || (busyLine && busyLine.stationIds.length >= 4);
+      if (busyLine && shouldDeploy) {
+        const res = this.assignTrainToLine(busyLine.id, true);
+        if (res.ok) return { ...res, kind: 'deploy_train' };
+      }
+    }
+
+    // 5. 条件成熟时将紧凑的 4~7 站非环线闭合成双向星环
+    for (const line of activeLines) {
+      if (line.isLoop || line.stationIds.length < 4 || line.stationIds.length > 7) continue;
+      const firstId = line.stationIds[0];
+      const lastId = line.stationIds[line.stationIds.length - 1];
+      const a = this.getStation(firstId);
+      const b = this.getStation(lastId);
+      if (!a || !b || distance(a, b) > 460) continue;
+      const prev = this.previewConnection(line.id, lastId, firstId);
+      if (prev.valid && (prev.tunnelDelta <= 0 || (prev.tunnelDelta === 1 && this.availableTunnels >= 2))) {
+        const res = this.connectStations(line.id, lastId, firstId);
+        if (res.ok) return { ...res, kind: 'close_loop' };
+      }
+    }
+
+    // 6. 高压站紧急分流（候车超容或过载计时 >= 30% 时引入新线/第二条线路直达疏导）
+    const critical = this.stations
+      .filter((s) => s.overcrowdRatio >= 0.3 || s.passengers.length >= s.capacity)
+      .sort((a, b) => (b.overcrowdRatio - a.overcrowdRatio) || (b.passengers.length - a.passengers.length));
+
+    if (critical.length > 0) {
+      const st = critical[0];
+      const demand = new Map();
+      for (const p of st.passengers) {
+        demand.set(p.targetShape, (demand.get(p.targetShape) || 0) + 1);
+      }
+      const topEntry = [...demand.entries()].sort((a, b) => b[1] - a[1])[0];
+      if (topEntry) {
+        const topShape = topEntry[0];
+        const targets = this.stations
+          .filter((t) => t.shape === topShape)
+          .sort((a, b) => distance(st, a) - distance(st, b))
+          .slice(0, 2);
+        const candidates = [];
+        for (const tgt of targets) {
+          if (emptyLine && this.availableTrains > 0) {
+            const c = scoreConnect(emptyLine.id, st.id, tgt.id, 920);
+            if (c) candidates.push(c);
+          }
+          for (const line of activeLines) {
+            if (line.stationIds.length > 7) continue;
+            if (!line.stationIds.includes(st.id) && line.stationIds.includes(tgt.id)) {
+              const c = scoreConnect(line.id, tgt.id, st.id, 860);
+              if (c) candidates.push(c);
+            }
+          }
+        }
+        if (candidates.length > 0) {
+          candidates.sort((a, b) => b.score - a.score);
+          const pick = candidates[0];
+          const res = this.connectStations(pick.lineId, pick.fromId, pick.toId);
+          if (res.ok) return { ...res, kind: 'relief_overcrowd', fromId: pick.fromId, toId: pick.toId };
+        }
+      }
+    }
+
+    return { ok: false, reason: 'healthy' };
+  }
+
+  // ==========================================================================
   // 视觉微效 & 状态快照（供纯 Canvas 渲染器只读消费）
   // ==========================================================================
 
@@ -1950,6 +2241,7 @@ export class OrbitMetroGame {
       mapName: this.map.name,
       mode: this.mode,
       dailyKey: this.dailyKey,
+      usedAi: this.usedAi,
       score: this.score,
       day: this.day,
       week: this.week,
@@ -1981,6 +2273,7 @@ export class OrbitMetroGame {
       speed: this.speed,
       mode: this.mode,
       dailyKey: this.dailyKey,
+      usedAi: this.usedAi,
       map: this.map,
       elapsedTime: this.elapsedTime,
       day: this.day,

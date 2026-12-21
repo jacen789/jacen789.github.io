@@ -19,7 +19,7 @@
 ## 交互状态机与多端布局原则
 
 - **状态流转与输入回收**：显式区分菜单、运行、每周选卡与终局态，辅以暂停与倍速切换；菜单与每周选卡覆层均标注对话无障碍角色，规则与结算采用共享 `openDialog`/`bindDialogFallback` 原生弹窗（结算窗提供显式关闭键便于回看终局轨网）；切后台自动暂停并释放常亮。
-- **多模态操控**：拖拽站到站连线、点击延展、右键或回拖缩线；键盘支持 `Space` 暂停/继续、数字键切线或选卡、`H` 聚焦过载站、`R` 重开、`M` 静音、`?` 规则与 `Esc` 取消/关窗（带输入法保护），城市地图网格支持方向键单选切换且即时预览背景。
+- **多模态操控**：拖拽站到站连线、点击延展、右键或回拖缩线；键盘支持 `Space` 暂停/继续、数字键切线或选卡、`H` / `Shift+H` 智能线路建议与采纳、`I` 一键切换内置 **AI 托管调度**（自动铺线接驳孤立站与不可达客流、合理闭环、调派待命列车与加挂车厢、自动完成每周三选一扩容；启用 AI 的对局仍正常结算并标注 AI 托管，但不覆盖人类生涯纪录与每日印章）、`R` 重开、`M` 静音、`?` 规则与 `Esc` 取消/关窗（带输入法保护），城市地图网格支持方向键单选切换且即时预览背景。
 - **多端视口与屏幕方向**：全屏城市水系画布搭配顶栏时钟/运量/倍速键与底部线路机车坞，兼顾竖屏、短横屏与桌面的完整轨网视野与单排线路切换。
 - **横屏与全屏单入口**：开屏菜单覆层声明 `data-screen-slot="overlay-corner"`，局内顶栏声明 `data-screen-slot`，交由 [共享移动控屏模块](../../shared/mobile.js) 单一入口托管。
 
@@ -31,12 +31,12 @@
 
 ## 程序架构与数据契约
 
-- **模块职责边界**：[城市水系地图](js/maps.js) + [多线换乘路由](js/routing.js) → [纯逻辑调度引擎](js/engine.js)（站点生成、列车运行、过载计时与每周选卡，零 DOM 耦合）→ [Canvas 渲染器](js/render.js)（严格解耦引擎）→ [音频](js/audio.js) → [入口控制器](js/app.js)。
+- **模块职责边界**：[城市水系地图](js/maps.js) + [多线换乘路由](js/routing.js) → [纯逻辑调度引擎](js/engine.js)（站点生成、列车运行、过载计时、每周选卡与 AI 托管调度，零 DOM 耦合）→ [Canvas 渲染器](js/render.js)（严格解耦引擎）→ [音频](js/audio.js) → [入口控制器](js/app.js)。
 - **共享能力**：复用 `shared/app-kit.js`、`shared/canvas-path.js`、`shared/celebrate.js`、`shared/dialog.js`、`shared/fx.css`、`shared/game-shell.js`、`shared/game-storage.js`、`shared/mobile.js`、`shared/rng.js`、`shared/synth.js`、`shared/ui.css`。
 - **持久化与离线交付**：版本化存储键 `orbit_metro_v1`（各图最高运量、最长周数与定期裁剪的每日纪录，损坏自动回退默认值），接入 [作品库战绩备份](../../portal/js/portal-records.js) 与每日印章；活跃运行且未暂停时按需申请常亮，[离线清单](sw.js) 预缓存启动依赖，`manifest.webmanifest` 为 `fullscreen` + `landscape`。
 
 ## 验证方法与验收边界
 
-- **自动化单测**：运行 `node --test games/orbit-metro/tests/orbit-metro.test.js`，覆盖跨河隧道判定、反向多源换乘路由、三站起步、枢纽与快车/车厢升级、过载判负、每日得分与日期键归档及损坏存档恢复裁剪。
+- **自动化单测**：运行 `node --test games/orbit-metro/tests/orbit-metro.test.js`，覆盖跨河隧道判定、反向多源换乘路由、三站起步、枢纽与快车/车厢升级、过载判负、AI 托管跨周调度与运客表现、每日得分与日期键归档及损坏存档恢复裁剪。
 - **浏览器回归**：运行 `CHECK_WORK=orbit-metro npm run test:pages`，验证三站起步生成站线、横屏画布高度、单入口控屏及离线重载。
 - **人工与真机复核项**：小屏触屏拖拽跨站连线与回拖缩线的精准度、密集高峰多站帧率与物理旋转布局。

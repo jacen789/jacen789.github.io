@@ -241,7 +241,7 @@ function buildUpgradeIconSvg(iconType) {
 
 function initBrowserApp() {
   const dom = bindIds('om-', `
-    canvas stageWrap cityName modeBadge score clockArc dayLabel pauseBtn hintBtn rulesBtn
+    canvas stageWrap cityName modeBadge score clockArc dayLabel pauseBtn aiBtn aiLabel hintBtn rulesBtn
     muteBtn menuBtn onboardingTip pausedBanner toast toastText applyHintBtn toastCloseBtn
     linesDock resTrainsBtn resTrainsVal resCarriagesBtn resCarriagesVal resTunnels
     resTunnelsVal menuOverlay careerStrip mapGrid startBtn dailyBtn dailyBtnLabel resumeBtn
@@ -259,6 +259,8 @@ function initBrowserApp() {
   let selectedMapId = MAPS[0].id;
   let hasActiveRun = false;
   let toastTimer = null;
+  let aiEnabled = false;
+  let aiCooldown = 0;
 
   const uiState = {
     selectedStationId: null,
@@ -362,6 +364,7 @@ function initBrowserApp() {
         uiState.drag = null;
         uiState.preview = null;
         uiState.selectedStationId = null;
+        if (aiEnabled) aiCooldown = Math.max(aiCooldown, 0.85);
         renderWeeklyDraft(evt);
         break;
       case 'upgrade_applied':
@@ -375,18 +378,23 @@ function initBrowserApp() {
         uiState.drag = null;
         uiState.preview = null;
         uiState.selectedStationId = null;
-        const recorded = recordRunResult(career, evt.stats);
-        career = recorded.career;
-        saveCareer(career);
-        if (evt.stats.mode === 'daily') {
-          recordDailyStamp('orbit-metro', {
-            dateKey: extractDailyDateKey(evt.stats.dailyKey),
-            score: evt.stats.score,
-            label: `${evt.stats.score} 人`,
-          });
+        const isAiRun = Boolean(evt.stats?.usedAi || aiEnabled);
+        let isNewBest = false;
+        if (!isAiRun) {
+          const recorded = recordRunResult(career, evt.stats);
+          career = recorded.career;
+          isNewBest = recorded.isNewBest;
+          saveCareer(career);
+          if (evt.stats.mode === 'daily') {
+            recordDailyStamp('orbit-metro', {
+              dateKey: extractDailyDateKey(evt.stats.dailyKey),
+              score: evt.stats.score,
+              label: `${evt.stats.score} 人`,
+            });
+          }
         }
         renderMenuCards();
-        openSummaryDialog(evt.stats, recorded.isNewBest);
+        openSummaryDialog({ ...evt.stats, usedAi: isAiRun }, isNewBest);
         syncHud();
         break;
       }
@@ -642,7 +650,13 @@ function initBrowserApp() {
   }
 
   function openSummaryDialog(stats, isNewBest) {
-    dom.summaryBestBadge.hidden = !isNewBest;
+    if (stats.usedAi) {
+      dom.summaryBestBadge.textContent = 'AI 托管（未覆盖纪录）';
+      dom.summaryBestBadge.hidden = false;
+    } else {
+      dom.summaryBestBadge.textContent = '✦ 新纪录';
+      dom.summaryBestBadge.hidden = !isNewBest;
+    }
     if (stats.failedStation) {
       dom.summaryCause.textContent = `#${stats.failedStation.id} ${stats.failedStation.shapeName} 候车人数达 ${stats.failedStation.waiting} 人，超过容载倒计时上限。`;
     } else {
@@ -682,8 +696,13 @@ function initBrowserApp() {
 
     selectedMapId = mode === 'daily' ? getDailyMapId() : mapId;
     game.start({ mapId: selectedMapId, mode });
+    if (aiEnabled) {
+      game.usedAi = true;
+      aiCooldown = 0.25;
+    }
     hasActiveRun = true;
     lastLinesSignature = '';
+    syncAiUi();
     syncHud();
     renderMenuCards();
   }
@@ -899,6 +918,30 @@ function initBrowserApp() {
     }
   }
 
+  function syncAiUi() {
+    if (dom.aiBtn) dom.aiBtn.setAttribute('aria-pressed', String(aiEnabled));
+    if (dom.aiLabel) dom.aiLabel.textContent = aiEnabled ? 'AI中' : 'AI';
+  }
+
+  function toggleAiMode() {
+    audio.unlock();
+    aiEnabled = !aiEnabled;
+    if (aiEnabled) {
+      aiCooldown = 0.15;
+      if (dom.menuOverlay.hidden && (game.phase === 'playing' || game.phase === 'draft')) {
+        game.usedAi = true;
+        if (game.phase === 'playing' && game.paused) game.setPaused(false);
+      }
+      showToast('AI 托管调度已开启（本局不覆盖人类纪录）', { variant: 'info', duration: 2800 });
+    } else {
+      showToast('已切回手动调度，可随时拖拽或点击调整线路', { variant: 'info', duration: 2200 });
+    }
+    syncAiUi();
+    syncHud();
+  }
+
+  if (dom.aiBtn) dom.aiBtn.addEventListener('click', toggleAiMode);
+
   dom.hintBtn.addEventListener('click', triggerHint);
   dom.applyHintBtn.addEventListener('click', applyHintNow);
   dom.toastCloseBtn.addEventListener('click', () => {
@@ -980,8 +1023,13 @@ function initBrowserApp() {
     const tag = e.target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
-    // 每周三选一期间支持 1 / 2 / 3 快捷键
+    // 每周三选一期间支持 1 / 2 / 3 快捷键与 I 切换 AI
     if (game.phase === 'draft' && game.weeklyDraft) {
+      if (e.key === 'i' || e.key === 'I') {
+        e.preventDefault();
+        toggleAiMode();
+        return;
+      }
       if (e.key === '1' || e.key === '2' || e.key === '3') {
         const idx = Number(e.key) - 1;
         const choice = game.weeklyDraft.choices[idx];
@@ -1033,6 +1081,9 @@ function initBrowserApp() {
       } else {
         triggerHint();
       }
+    } else if (e.key === 'i' || e.key === 'I') {
+      e.preventDefault();
+      toggleAiMode();
     } else if (e.key === 'r' || e.key === 'R') {
       e.preventDefault();
       startNewRun({ mapId: game.map.id, mode: game.mode });
@@ -1058,6 +1109,7 @@ function initBrowserApp() {
     game.start({ mapId: selectedMapId, mode: 'classic' });
     game.setPaused(true);
     renderMenuCards();
+    syncAiUi();
     syncHud();
     dom.menuOverlay.hidden = false;
   }
@@ -1083,6 +1135,14 @@ function initBrowserApp() {
     },
     onFrame: (dt, now) => {
       if (dom.menuOverlay.hidden && !dom.rulesDialog.open) {
+        if (aiEnabled && (game.phase === 'draft' || (game.phase === 'playing' && !game.paused))) {
+          aiCooldown -= dt;
+          if (aiCooldown <= 0) {
+            const action = game.stepAiDispatch();
+            aiCooldown = action.ok ? (action.kind === 'upgrade' ? 0.55 : 0.6) : 0.5;
+            if (action.ok) syncHud();
+          }
+        }
         game.tick(dt);
       }
 

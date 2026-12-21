@@ -154,8 +154,22 @@
   background: rgba(9, 13, 24, 0.55);
 }
 
-@media (max-height: 430px) {
+#btn-ai[aria-pressed="true"] {
+  border-color: var(--ui-accent);
+  color: #fef08a;
+  background: color-mix(in oklab, var(--ui-accent) 24%, rgba(15, 23, 42, 0.9));
+}
+
+@media (max-width: 720px), (max-height: 430px) {
   .track-pill, .track-best, .key-hint { display: none; }
+  .ui-hud { gap: 4px; padding-inline: 8px; }
+  .ui-hud > div { gap: 4px; flex-wrap: nowrap; }
+  .ui-hud .ui-pill > span { display: none; }
+  .ui-hud .ui-chip, .ui-hud .ui-pill {
+    white-space: nowrap;
+    padding-inline: 8px;
+    font-size: 12px;
+  }
   .track-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   .track-card { padding: 8px 10px; }
   .control-row { padding: 6px 10px; gap: 8px; }

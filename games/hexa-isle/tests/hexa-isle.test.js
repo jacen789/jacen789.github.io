@@ -600,3 +600,63 @@ test('loadCareer safely falls back to defaults on corrupt JSON, arrays, or inval
   );
 });
 
+test('enclosed uncompletable quests automatically close to free slots and restore cleanly on undo', () => {
+  const game = new HexaIsleGame();
+  game.start({ seed: 'enclosed-quest-test' });
+  game.tiles.clear();
+  game.quests = [];
+
+  // Origin tile has a single rail edge facing East (dir 0), rest are wheat
+  const originEdges = ['rail', 'wheat', 'wheat', 'wheat', 'wheat', 'wheat'];
+  game.tiles.set(coordKey(0, 0), {
+    id: 1, q: 0, r: 0, key: coordKey(0, 0),
+    edges: originEdges, rotation: 0, rotatedEdges: [...originEdges],
+    isOrigin: true, isPerfect: false, placedOrder: 0, questId: 1,
+  });
+  game.quests = [{
+    id: 1, q: 0, r: 0, key: coordKey(0, 0),
+    biome: 'rail', target: 4, current: 1,
+    rewardScore: 240, rewardTiles: 5, completed: false, failed: false, completedAtTurn: null,
+  }];
+  game._rebuildFrontier();
+  assert.equal(game.getActiveQuests().length, 1);
+
+  // Seal the only rail edge (dir 0 -> (1, 0)) with all-wheat tile
+  game.currentTile = { id: 2, edges: ['wheat', 'wheat', 'wheat', 'wheat', 'wheat', 'wheat'], questSpec: null };
+  const res = game.placeTile(1, 0, 0);
+  assert.equal(res.ok, true);
+  assert.equal(res.failedQuests.length, 1);
+  assert.equal(game.getActiveQuests().length, 0, 'sealed impossible quest must leave active quest list');
+
+  // Undo must restore the quest as active again
+  assert.equal(game.undo().ok, true);
+  assert.equal(game.getActiveQuests().length, 1, 'undo must restore previously enclosed quest');
+});
+
+test('HexaIsle AI autonomously plays strong runs, earns quest/perfect refills, and protects career records when usedAi', () => {
+  const app = new HexaIsleApp();
+  app.game.start({ mode: 'classic', seed: 'ai-full-playthrough' });
+  app.usedAi = true;
+
+  // Let AI execute 65 moves (beyond initial 36 tiles thanks to quest & Perfect-6 refills)
+  let steps = 0;
+  while (app.game.phase === 'playing' && steps < 65) {
+    const best = app.game.findBestMove();
+    assert.ok(best, `AI must find a valid move on step ${steps}`);
+    assert.equal(app.placeAt(best.q, best.r, best.rotation), true);
+    steps += 1;
+  }
+  assert.ok(app.game.placedCount >= 50, `AI should trigger refills beyond initial 36 tiles, placed ${app.game.placedCount}`);
+  assert.ok(app.game.score >= 3000, `AI should build a strong score, got ${app.game.score}`);
+  assert.ok(app.game.questsCompleted >= 3, `AI should complete multiple biome quests, got ${app.game.questsCompleted}`);
+  assert.ok(app.game.perfectCount >= 2, `AI should achieve Perfect-6 placements, got ${app.game.perfectCount}`);
+
+  // Drain remaining stack to verify gameover with usedAi=true does not overwrite human career records
+  app.game.tilesRemaining = 1;
+  app.game.queue = [];
+  const lastMove = app.game.findBestMove();
+  assert.ok(lastMove);
+  app.placeAt(lastMove.q, lastMove.r, lastMove.rotation);
+  assert.equal(app.career.bestScore, 0, 'AI-assisted run must not overwrite human career bestScore');
+});
+

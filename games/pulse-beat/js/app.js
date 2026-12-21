@@ -9,7 +9,7 @@ import { readJson, recordDailyStamp, writeJson } from '../../../shared/game-stor
 import { JuiceBox } from '../../../shared/juice.js';
 import { PulseAudio } from './audio.js';
 import {
-  STORAGE_KEY, TRACKS, applyResultToRecords, computeAccuracy, createDailyTrack,
+  STORAGE_KEY, TRACKS, applyResultToRecords, collectAiDueLanes, computeAccuracy, createDailyTrack,
   createDefaultRecords, createSession, judgeLaneHit, stepSession, summarizeSession,
 } from './engine.js';
 import { PulseRenderer } from './render.js';
@@ -31,6 +31,7 @@ function boot() {
     result: $('result-overlay'),
   });
   const btnPause = $('btn-pause');
+  const btnAi = $('btn-ai');
   const speedSelect = $('speed-select');
   const offsetRange = $('offset-range');
   const lanePads = [...document.querySelectorAll('.lane-pad')];
@@ -47,6 +48,22 @@ function boot() {
   let session = null;
   let resumeCountdownSec = 0;
   let lastCountdownBeat = 0;
+  let aiEnabled = false;
+  const aiPadFlashSec = [0, 0, 0, 0];
+
+  const syncAiBtn = () => {
+    if (!btnAi) return;
+    btnAi.textContent = aiEnabled ? 'AI中' : 'AI';
+    btnAi.setAttribute('aria-pressed', String(aiEnabled));
+    btnAi.setAttribute('aria-label', `${aiEnabled ? '关闭' : '开启'} AI 自动演奏辅助（快捷键 I）`);
+  };
+
+  const toggleAiMode = () => {
+    aiEnabled = !aiEnabled;
+    if (aiEnabled && session && flow.is('playing')) session.usedAi = true;
+    syncAiBtn();
+    announce(aiEnabled ? '已开启 AI 自动演奏（不覆盖个人纪录）' : '已关闭 AI 自动演奏');
+  };
 
   const flow = createStateMachine('lobby', {
     lobby: ['playing'],
@@ -164,19 +181,26 @@ function boot() {
   function finishTrack() {
     releaseAllLanes();
     const summary = summarizeSession(session);
-    const updated = applyResultToRecords(records, summary);
-    records = updated.records;
-    writeJson(STORAGE_KEY, records);
-    if (summary.dailyDate) recordDailyStamp('pulse-beat', { dateKey: summary.dailyDate, score: summary.score, label: `${summary.grade} · ${summary.accuracy.toFixed(0)}%` });
+    let isNewBest = false;
+    if (!summary.usedAi) {
+      const updated = applyResultToRecords(records, summary);
+      records = updated.records;
+      isNewBest = updated.isNewBest;
+      writeJson(STORAGE_KEY, records);
+      if (summary.dailyDate) recordDailyStamp('pulse-beat', { dateKey: summary.dailyDate, score: summary.score, label: `${summary.grade} · ${summary.accuracy.toFixed(0)}%` });
+    }
 
     audio.playFinish(summary.grade);
-    if (summary.fullCombo || summary.grade === 'S+' || summary.grade === 'S' || updated.isNewBest) {
+    if (summary.fullCombo || summary.grade === 'S+' || summary.grade === 'S' || isNewBest) {
       celebrate(summary.fullCombo ? 'epic' : 'win');
     }
 
     const modTag = summary.mods?.mult > 1 ? ` · ×${summary.mods.mult.toFixed(1)} 挑战` : '';
-    $('res-track').textContent = `${session.track.subtitle} · ${Math.round(session.chart.effectiveBpm)} BPM${modTag}`;
-    $('res-headline').textContent = summary.fullCombo ? 'FULL COMBO · 完美全连！' : updated.isNewBest ? '刷新个人最高纪录！' : '演奏完成';
+    const aiTag = summary.usedAi ? ' · AI 演奏' : '';
+    $('res-track').textContent = `${session.track.subtitle} · ${Math.round(session.chart.effectiveBpm)} BPM${modTag}${aiTag}`;
+    $('res-headline').textContent = summary.usedAi
+      ? `AI 自动演奏${summary.fullCombo ? ' · FULL COMBO' : ''}（未覆盖纪录）`
+      : (summary.fullCombo ? 'FULL COMBO · 完美全连！' : isNewBest ? '刷新个人最高纪录！' : '演奏完成');
     $('res-grade').textContent = summary.grade;
     $('res-score').textContent = summary.score.toLocaleString();
     $('res-acc').textContent = `${summary.accuracy.toFixed(1)}%`;
@@ -191,7 +215,7 @@ function boot() {
     ].map((text) => el('span', { text })));
 
     if (btnAutoOffset) {
-      const shouldSuggest = summary.deltaCount >= 5 && Math.abs(summary.meanDeltaMs) >= 8 && summary.recommendedOffsetMs !== records.offsetMs;
+      const shouldSuggest = !summary.usedAi && summary.deltaCount >= 5 && Math.abs(summary.meanDeltaMs) >= 8 && summary.recommendedOffsetMs !== records.offsetMs;
       suggestedOffsetMs = summary.recommendedOffsetMs;
       btnAutoOffset.hidden = !shouldSuggest;
       btnAutoOffset.disabled = false;
@@ -248,6 +272,10 @@ function boot() {
       syncMute();
       return;
     }
+    if (e.code === 'KeyI') {
+      toggleAiMode();
+      return;
+    }
     if ((e.code === 'Escape' || e.code === 'KeyP') && flow.is('playing', 'paused')) {
       togglePause();
       return;
@@ -273,6 +301,7 @@ function boot() {
   window.addEventListener('pointerup', releaseCanvas);
   window.addEventListener('pointercancel', releaseCanvas);
 
+  btnAi?.addEventListener('click', toggleAiMode);
   $('btn-start').addEventListener('click', () => startTrack(selectedTrackId));
   $('btn-retry').addEventListener('click', () => startTrack(selectedTrackId));
   $('btn-resume')?.addEventListener('click', togglePause);
@@ -321,6 +350,30 @@ function boot() {
             renderer.triggerJudge('miss', note.lane, 0);
             audio.playMiss();
           });
+          // Decay AI pad visual glow cleanly
+          for (let i = 0; i < 4; i += 1) {
+            if (aiPadFlashSec[i] > 0) {
+              aiPadFlashSec[i] = Math.max(0, aiPadFlashSec[i] - rawDt);
+              if (aiPadFlashSec[i] === 0) {
+                lanePads[i]?.classList.remove('is-active');
+                session.laneHeld[i] = false;
+              }
+            }
+          }
+          if (aiEnabled && session.phase === 'playing') {
+            session.usedAi = true;
+            const dueLanes = collectAiDueLanes(session);
+            for (const lane of dueLanes) {
+              const hit = judgeLaneHit(session, lane);
+              if (hit) {
+                lanePads[lane]?.classList.add('is-active');
+                session.laneHeld[lane] = true;
+                aiPadFlashSec[lane] = 0.085;
+                renderer.triggerJudge(hit.judge, lane, hit.deltaMs);
+                audio.playHit(hit.judge, hit.note.pitchDeg, session.track.rootHz, hit.fever);
+              }
+            }
+          }
           syncHud();
           if (prev === 'playing' && session.phase === 'finished') finishTrack();
         }
@@ -329,6 +382,7 @@ function boot() {
     },
   });
 
+  syncAiBtn();
   renderLobby();
   overlays.open('lobby');
 }

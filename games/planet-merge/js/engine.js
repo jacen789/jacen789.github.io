@@ -152,6 +152,7 @@ export class PlanetMergeGame {
     this.currentTier = this._drawTier(0);
     this.nextTier = this._drawTier(1);
     this.aimX = W * 0.5;
+    this.usedAi = false;
     this.setAimX(this.aimX);
 
     this._emit({ type: 'start', mode: this.mode, dailyKey: this.dailyKey, seed: this.seed });
@@ -366,11 +367,10 @@ export class PlanetMergeGame {
   }
 
   /**
-   * 计算当前待落星球的预测落点 Y，用于渲染虚线落轨与光环
+   * 计算指定列与星阶的预测落点 Y，用于渲染虚线落轨与 AI 智能决策
    */
-  predictDropY() {
-    const r = TIERS[this.currentTier].r;
-    const x = this.aimX;
+  predictDropY(x = this.aimX, tier = this.currentTier) {
+    const r = TIERS[tier].r;
     let landingY = this.floorY - r;
     for (const p of this.planets) {
       const dx = x - p.x;
@@ -387,6 +387,99 @@ export class PlanetMergeGame {
       }
     }
     return landingY;
+  }
+
+  /**
+   * 智能合星 AI 决策：综合直接合体、相邻升阶链、防小压大、低堆叠稳定性、暂存换球与危机自救
+   */
+  computeBestAiMove({ allowSwap = true } = {}) {
+    if (this.state !== 'playing') return null;
+
+    // 1. Emergency crisis recovery when stack threatens the danger line
+    if (this.dangerTimer >= 0.8) {
+      if (this.vaporizeCharges > 0 && this.hasSmallPlanets()) {
+        return { action: 'vaporize', reason: 'crisis_vaporize' };
+      }
+      if (this.shakeCharges > 0 && this.shakeCooldown <= 0 && this.planets.length >= 5) {
+        return { action: 'shake', reason: 'crisis_shake' };
+      }
+    }
+
+    const evaluateTier = (tier) => {
+      const r = TIERS[tier].r;
+      const { minX, maxX } = this.getAimBounds(tier);
+      const candidates = [];
+      const steps = 22;
+      for (let i = 0; i <= steps; i += 1) {
+        candidates.push(minX + ((maxX - minX) * i) / steps);
+      }
+      // Also probe exact centers & slight shoulders of same/adjacent tier planets
+      for (const p of this.planets) {
+        if (Math.abs(p.tier - tier) <= 1) {
+          const offset = (r + p.r) * 0.42;
+          candidates.push(clamp(p.x, minX, maxX));
+          candidates.push(clamp(p.x - offset, minX, maxX));
+          candidates.push(clamp(p.x + offset, minX, maxX));
+        }
+      }
+
+      let best = { x: W * 0.5, y: this.floorY - r, score: -Infinity, directMerge: false };
+      for (let i = 0; i < candidates.length; i += 1) {
+        const cx = candidates[i];
+        const cy = this.predictDropY(cx, tier);
+        let score = (cy - this.dangerY) * 0.48;
+        let directMerge = false;
+        let touchesNext = false;
+
+        if (cy - r <= this.dangerY + 18) score -= 420;
+        if (cy <= this.dropY + 8) score -= 700;
+
+        for (const p of this.planets) {
+          const dist = Math.hypot(cx - p.x, cy - p.y);
+          const gap = dist - (r + p.r);
+          if (gap <= 7) {
+            if (p.tier === tier) {
+              directMerge = true;
+              score += 180 + tier * 42;
+            } else if (p.tier === tier + 1) {
+              touchesNext = true;
+              score += 56 + tier * 6;
+            } else if (p.tier < tier && p.y > cy - 4) {
+              // Strongly penalize burying smaller balls underneath a bigger ball
+              score -= 58 * (tier - p.tier);
+            } else if (p.tier > tier + 1) {
+              score -= 10 * (p.tier - tier);
+            }
+          } else if (gap <= 36) {
+            if (p.tier === tier) score += 28;
+            else if (p.tier === tier + 1) score += 14;
+          }
+        }
+
+        // Encourage chain setup: direct merge near a tier+1 planet is jackpot!
+        if (directMerge && touchesNext) score += 85;
+        // Mildly favor keeping larger spheres settled toward sides & empty pockets
+        const wallDist = Math.min(cx - minX, maxX - cx);
+        if (!directMerge && tier >= 3 && wallDist < 42) score += 12;
+
+        if (score > best.score) {
+          best = { x: cx, y: cy, score, directMerge };
+        }
+      }
+      return best;
+    };
+
+    const curBest = evaluateTier(this.currentTier);
+    if (allowSwap) {
+      const altTier = this.holdTier !== null ? this.holdTier : this.nextTier;
+      if (altTier !== this.currentTier) {
+        const altBest = evaluateTier(altTier);
+        if (altBest.score > curBest.score + 48) {
+          return { action: 'swap', x: altBest.x, y: altBest.y, score: altBest.score, reason: 'better_merge' };
+        }
+      }
+    }
+    return { action: 'drop', x: curBest.x, y: curBest.y, score: curBest.score, directMerge: curBest.directMerge };
   }
 
   step(dt) {

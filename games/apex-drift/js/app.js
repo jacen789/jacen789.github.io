@@ -12,7 +12,7 @@ import { readJson, recordDailyStamp, writeJson } from '../../../shared/game-stor
 import { JuiceBox } from '../../../shared/juice.js';
 import { DriftAudio } from './audio.js';
 import {
-  CIRCUITS, STORAGE_KEY, applyRaceResult, computeDemoInput, createDailyCircuit,
+  CIRCUITS, STORAGE_KEY, applyRaceResult, computeAiDriverInput, createDailyCircuit,
   createRaceSession, decodeGhostChallenge, encodeGhostChallenge, formatRaceTime,
   normalizeRecords, stepRace, summarizeRace,
 } from './engine.js';
@@ -45,6 +45,7 @@ function boot() {
   let lastSummary = null;
   let cachedShareUrl = '';
   let pausedPhase = 'racing';
+  let aiEnabled = false;
 
   const makeDemoSession = (circuitId) => {
     const dateKey = activeChallenge?.circuitId === 'daily' && circuitId === 'daily'
@@ -59,6 +60,22 @@ function boot() {
   const announce = (msg) => {
     const live = $('status-live');
     if (live) live.textContent = msg;
+  };
+
+  const syncAiBtn = () => {
+    const btn = $('btn-ai');
+    if (!btn) return;
+    btn.textContent = aiEnabled ? 'AI中' : 'AI';
+    btn.setAttribute('aria-pressed', String(aiEnabled));
+    btn.setAttribute('aria-label', `${aiEnabled ? '关闭' : '开启'} AI 领航托管（快捷键 I）`);
+  };
+
+  const toggleAiMode = () => {
+    aiEnabled = !aiEnabled;
+    if (aiEnabled && flow.is('active') && !session.isDemo) session.usedAi = true;
+    clearInputs();
+    syncAiBtn();
+    announce(aiEnabled ? '已开启 AI 领航托管（不覆盖个人纪录）' : '已切换为手动驾驶');
   };
 
   const syncCameraBtn = () => {
@@ -271,26 +288,33 @@ function boot() {
     const summary = summarizeRace(session);
     lastSummary = summary;
     cachedShareUrl = '';
-    const updated = applyRaceResult(records, summary);
-    records = updated.records;
-    writeJson(STORAGE_KEY, records);
-    if (summary.dailyDate) {
-      recordDailyStamp('apex-drift', {
-        dateKey: summary.dailyDate,
-        score: summary.score,
-        label: `${formatRaceTime(summary.totalSec)} · ${summary.medal}`,
-      });
+    let isNewTrackBest = false;
+    if (!summary.usedAi) {
+      const updated = applyRaceResult(records, summary);
+      records = updated.records;
+      isNewTrackBest = updated.isNewTrackBest;
+      writeJson(STORAGE_KEY, records);
+      if (summary.dailyDate) {
+        recordDailyStamp('apex-drift', {
+          dateKey: summary.dailyDate,
+          score: summary.score,
+          label: `${formatRaceTime(summary.totalSec)} · ${summary.medal}`,
+        });
+      }
     }
 
     audio.playLap(true);
-    const beatRival = summary.challengeDeltaSec !== null && summary.challengeDeltaSec < 0;
-    if (summary.medal === 'GOLD' || updated.isNewTrackBest || beatRival) {
+    const beatRival = !summary.usedAi && summary.challengeDeltaSec !== null && summary.challengeDeltaSec < 0;
+    if (summary.medal === 'GOLD' || isNewTrackBest || beatRival) {
       celebrate(summary.medal === 'GOLD' || beatRival ? 'epic' : 'win');
     }
 
-    $('res-circuit').textContent = `${session.circuit.subtitle} · 漂移分 ${summary.driftScore.toLocaleString()}${summary.apexClips ? ` · 内弯贴心 ×${summary.apexClips}` : ''}`;
-    let headline = updated.isNewTrackBest ? '刷新赛道纪录 · 幽灵车已更新！' : '完赛冲线';
-    if (summary.challengeDeltaSec !== null) {
+    const aiTag = summary.usedAi ? ' · AI 领航' : '';
+    $('res-circuit').textContent = `${session.circuit.subtitle}${aiTag} · 漂移分 ${summary.driftScore.toLocaleString()}${summary.apexClips ? ` · 内弯贴心 ×${summary.apexClips}` : ''}`;
+    let headline = summary.usedAi
+      ? 'AI 领航完赛（未覆盖个人纪录）'
+      : (isNewTrackBest ? '刷新赛道纪录 · 幽灵车已更新！' : '完赛冲线');
+    if (!summary.usedAi && summary.challengeDeltaSec !== null) {
       const sign = summary.challengeDeltaSec <= 0 ? '' : '+';
       headline = summary.challengeDeltaSec <= 0
         ? `击败挑战幽灵 ${sign}${summary.challengeDeltaSec.toFixed(2)}s！`
@@ -341,6 +365,10 @@ function boot() {
       toggleCameraMode();
       return;
     }
+    if (e.code === 'KeyI' && !e.repeat && flow.is('active')) {
+      toggleAiMode();
+      return;
+    }
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code) && flow.is('active')) {
       e.preventDefault();
     }
@@ -385,6 +413,7 @@ function boot() {
     input[pad.dataset.action] = down;
   });
 
+  $('btn-ai')?.addEventListener('click', toggleAiMode);
   $('btn-camera')?.addEventListener('click', toggleCameraMode);
   $('btn-clear-challenge')?.addEventListener('click', () => {
     activeChallenge = null;
@@ -445,7 +474,7 @@ function boot() {
     onFrame: (rawDt) => {
       const dt = juice.step(rawDt);
       if (flow.is('lobby') && session.isDemo) {
-        stepRace(session, dt, computeDemoInput(session));
+        stepRace(session, dt, computeAiDriverInput(session));
         if (session.car.drifting && !reducedMotion && Math.random() < 0.35) {
           const rearX = session.car.x - Math.cos(session.car.heading) * 16;
           const rearY = session.car.y - Math.sin(session.car.heading) * 16;
@@ -457,7 +486,12 @@ function boot() {
 
       if (flow.is('active') && (session.phase === 'countdown' || session.phase === 'racing')) {
         const prev = session.phase;
-        stepRace(session, dt, input);
+        let stepInput = input;
+        if (aiEnabled && session.phase === 'racing') {
+          session.usedAi = true;
+          stepInput = computeAiDriverInput(session);
+        }
+        stepRace(session, dt, stepInput);
         for (const ev of session.events) {
           if (ev.type === 'countdown') audio.playCountdown(ev.value);
           else if (ev.type === 'go') audio.playCountdown(0);
@@ -515,6 +549,7 @@ function boot() {
     },
   });
 
+  syncAiBtn();
   syncCameraBtn();
   renderLobby();
   overlays.open('lobby');

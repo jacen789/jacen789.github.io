@@ -52,6 +52,7 @@ export function saveRecords(records) {
 }
 
 export function commitRunRecords(records, game, baselineBestScore = records.bestScore) {
+  if (game?.usedAi) return false;
   const prevBest = Number.isFinite(baselineBestScore) ? baselineBestScore : records.bestScore;
   const isNewBest = game.score > prevBest && game.score > 0;
   records.bestScore = Math.max(records.bestScore, game.score);
@@ -80,7 +81,7 @@ function boot() {
     nextName shakeBtn shakePips vaporizeBtn vaporizePips evoBar tip titleParade titleRecord
     overMode overScore overBest overPlanet overTier overChain overMerges overRecord overSwitch
   `, {
-    muteBtn: 'pm-mute', restartBtn: 'pm-restart', titleOverlay: 'pm-title',
+    aiBtn: 'pm-ai', muteBtn: 'pm-mute', restartBtn: 'pm-restart', titleOverlay: 'pm-title',
     startBtn: 'pm-start', dailyBtn: 'pm-daily', overDialog: 'pm-over',
   });
 
@@ -114,9 +115,31 @@ function boot() {
   let lastDangerBucket = -1;
   let tipResetTimer = 0;
   let hitstopTimer = 0;
+  let aiEnabled = false;
+  let aiMove = null;
+  let aiThinkCooldown = 0;
+  let aiSwappedThisTurn = false;
 
   const heldKeys = { left: false, right: false };
   const evoItems = [];
+
+  function syncAiUI() {
+    if (!ui.aiBtn) return;
+    ui.aiBtn.textContent = aiEnabled ? 'AI中' : 'AI';
+    ui.aiBtn.setAttribute('aria-pressed', String(aiEnabled));
+    ui.aiBtn.setAttribute('aria-label', `${aiEnabled ? '关闭' : '开启'} AI 智能合星托管（快捷键 I）`);
+  }
+
+  function toggleAiMode() {
+    aiEnabled = !aiEnabled;
+    aiMove = null;
+    aiThinkCooldown = 0.12;
+    aiSwappedThisTurn = false;
+    if (aiEnabled && game.state === 'playing') game.usedAi = true;
+    syncAiUI();
+    syncHUD(true);
+    setTip(aiEnabled ? 'AI 智能合星托管已开启（本局不覆盖个人纪录）' : '已切换为手动投放', 2.2);
+  }
 
   function setTip(text, autoResetSec = 0) {
     if (!ui.tip) return;
@@ -262,8 +285,8 @@ function boot() {
     if (force || game.score !== lastScoreRendered) {
       lastScoreRendered = game.score;
       if (ui.score) ui.score.textContent = String(game.score);
-      const displayBest = Math.max(records.bestScore, game.score);
-      if (ui.bestPill) ui.bestPill.textContent = `最高 ${displayBest}`;
+      const displayBest = game.usedAi ? records.bestScore : Math.max(records.bestScore, game.score);
+      if (ui.bestPill) ui.bestPill.textContent = game.usedAi ? 'AI 托管' : `最高 ${displayBest}`;
     }
 
     if (force || game.chainCount !== lastChainRendered) {
@@ -359,9 +382,10 @@ function boot() {
 
     const peakSpec = TIERS[Math.min(TIERS.length - 1, game.bestTier)];
     if (ui.overMode) {
-      ui.overMode.textContent = game.mode === 'daily'
+      const aiSuffix = game.usedAi ? ' · AI 托管（未覆盖纪录）' : '';
+      ui.overMode.textContent = (game.mode === 'daily'
         ? `合星物语 · 每日同局 (${game.dailyKey})`
-        : '合星物语 · 经典结算';
+        : '合星物语 · 经典结算') + aiSuffix;
     }
     if (ui.overScore) ui.overScore.textContent = String(game.score);
     if (ui.overBest) ui.overBest.hidden = !isNewBest;
@@ -397,8 +421,12 @@ function boot() {
       ui.modeTag.textContent = activeMode === 'daily' ? `每日 ${getDailyKey().slice(5)}` : '';
     }
     hitstopTimer = 0;
+    aiMove = null;
+    aiThinkCooldown = 0.25;
+    aiSwappedThisTurn = false;
     renderer.resetEffects();
     game.start({ mode: activeMode });
+    if (aiEnabled) game.usedAi = true;
     game.drainEvents();
     setTip(defaultTip(), 0);
     syncHUD(true);
@@ -446,7 +474,7 @@ function boot() {
     const res = game.vaporizeSmall();
     if (res) {
       audio.playVaporize(res.count);
-      if (game.score > records.bestScore) {
+      if (!game.usedAi && game.score > records.bestScore) {
         records.bestScore = game.score;
         saveRecords(records);
       }
@@ -514,6 +542,7 @@ function boot() {
     startRun('daily');
   });
 
+  ui.aiBtn?.addEventListener('click', toggleAiMode);
   ui.holdBtn?.addEventListener('click', handleSwap);
   ui.shakeBtn?.addEventListener('click', handleShake);
   ui.vaporizeBtn?.addEventListener('click', handleVaporize);
@@ -548,7 +577,7 @@ function boot() {
     }
   });
 
-  // Keyboard controls: ArrowLeft/Right/A/D, Space/Enter drop, C swap, X shake, V vaporize, M mute, R restart
+  // Keyboard controls: ArrowLeft/Right/A/D, Space/Enter drop, C swap, X shake, V vaporize, I AI, M mute, R restart
   window.addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey || isImeEvent(e)) return;
     const tag = e.target && e.target.tagName;
@@ -557,10 +586,16 @@ function boot() {
     const key = e.key;
     const lower = key.toLowerCase();
 
-    if (e.repeat && ['m', 'r', 'c', 'x', 'v'].includes(lower)) return;
+    if (e.repeat && ['m', 'r', 'c', 'x', 'v', 'i'].includes(lower)) return;
     if (lower === 'm') {
       e.preventDefault();
       ui.muteBtn?.click();
+      return;
+    }
+
+    if (lower === 'i') {
+      e.preventDefault();
+      toggleAiMode();
       return;
     }
 
@@ -626,6 +661,7 @@ function boot() {
   // Initial setup
   buildTitleParade();
   buildEvolutionBar();
+  syncAiUI();
   syncMuteUI();
   syncTitleRecord();
 
@@ -652,6 +688,43 @@ function boot() {
         const moveDir = (heldKeys.right ? 1 : 0) - (heldKeys.left ? 1 : 0);
         if (moveDir !== 0) {
           game.moveAim(moveDir * 310 * dt);
+        }
+
+        // Smooth AI Autopilot aiming, swapping, crisis recovery & dropping
+        if (aiEnabled && !dragging) {
+          game.usedAi = true;
+          if (aiThinkCooldown > 0) {
+            aiThinkCooldown = Math.max(0, aiThinkCooldown - dt);
+          } else if (game.canDrop()) {
+            if (!aiMove) {
+              aiMove = game.computeBestAiMove({ allowSwap: !aiSwappedThisTurn });
+            }
+            if (aiMove?.action === 'vaporize') {
+              handleVaporize();
+              aiMove = null;
+              aiThinkCooldown = 0.35;
+            } else if (aiMove?.action === 'shake') {
+              handleShake();
+              aiMove = null;
+              aiThinkCooldown = 0.5;
+            } else if (aiMove?.action === 'swap') {
+              handleSwap();
+              aiSwappedThisTurn = true;
+              aiMove = null;
+              aiThinkCooldown = 0.14;
+            } else if (aiMove?.action === 'drop') {
+              const dx = aiMove.x - game.aimX;
+              if (Math.abs(dx) <= 6) {
+                game.setAimX(aiMove.x);
+                handleDrop();
+                aiMove = null;
+                aiSwappedThisTurn = false;
+                aiThinkCooldown = 0.24;
+              } else {
+                game.moveAim(Math.sign(dx) * Math.min(Math.abs(dx), 420 * dt));
+              }
+            }
+          }
         }
 
         if (hitstopTimer > 0) {
@@ -686,7 +759,7 @@ function boot() {
               } else if (ev.milestone || bonuses.length > 0) {
                 setTip(`里程碑达成：${TIERS[ev.tier].name}${bonusSuffix}`, 2.8);
               }
-              if (game.score > records.bestScore) {
+              if (!game.usedAi && game.score > records.bestScore) {
                 records.bestScore = game.score;
                 saveRecords(records);
               }

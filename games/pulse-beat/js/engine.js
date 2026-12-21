@@ -242,7 +242,27 @@ export function createSession(trackId = TRACKS[0].id, {
     lanePulse: [0, 0, 0, 0],
     laneHeld: [false, false, false, false],
     beatEnergy: 0,
+    usedAi: false,
   };
+}
+
+/**
+ * Returns lane indices whose earliest unhit note has arrived in the AI PERFECT strike window.
+ */
+export function collectAiDueLanes(session) {
+  if (!session || session.phase !== 'playing') return [];
+  const songTime = session.elapsedSec - session.offsetSec;
+  const lanes = [];
+  const seen = new Set();
+  for (const note of session.chart.notes) {
+    if (note.hit || note.missed) continue;
+    if (note.timeSec > songTime + 0.012) break;
+    if (songTime - note.timeSec <= JUDGE_WINDOWS_MS.good / 1000 && !seen.has(note.lane)) {
+      seen.add(note.lane);
+      lanes.push(note.lane);
+    }
+  }
+  return lanes;
 }
 
 export function judgeLaneHit(session, lane) {
@@ -367,6 +387,7 @@ export function summarizeSession(session) {
     deltaCount: session.deltaCount,
     mods: { ...(session.mods || { mirror: false, hidden: false, mult: 1 }) },
     dailyDate: session.track.dailyDate || null,
+    usedAi: Boolean(session.usedAi),
   };
 }
 

@@ -1005,10 +1005,18 @@ dialog.hi-dialog {
   .hi-btn-text { display: none; }
   .hi-hint-btn { padding: 0; }
 }
-@media (max-width: 420px) {
-  .hi-topbar { gap: 3px; padding-inline: max(6px, env(safe-area-inset-left, 0px)) max(6px, env(safe-area-inset-right, 0px)); }
-  .hi-top-left, .hi-top-center, .hi-top-right { gap: 3px; }
-  .hi-stat-pill { padding: 2px 6px; gap: 3px; }
+@media (max-width: 460px) {
+  .hi-topbar {
+    flex-wrap: wrap;
+    row-gap: 4px;
+    gap: 4px;
+    --target-size: 36px;
+    padding-inline: max(6px, env(safe-area-inset-left, 0px)) max(6px, env(safe-area-inset-right, 0px));
+  }
+  .hi-top-left, .hi-top-center, .hi-top-right { gap: 4px; }
+  .hi-top-center { order: 3; inline-size: 100%; justify-content: center; }
+  .hi-stat-pill { padding: 2px 8px; gap: 4px; }
+  #hi-ai-btn { padding: 0 7px; font-size: 0.78rem; }
 }
 @media (max-width: 560px) {
   .hi-quests-panel {

@@ -209,6 +209,7 @@ function cloneQuest(quest) {
     rewardScore: quest.rewardScore,
     rewardTiles: quest.rewardTiles,
     completed: Boolean(quest.completed),
+    failed: Boolean(quest.failed),
     completedAtTurn: quest.completedAtTurn ?? null,
   };
 }
@@ -394,7 +395,7 @@ export class HexaIsleGame {
 
     // 决定是否携带浮标任务（保持场上随时有活跃目标，又不过载）
     let questSpec = null;
-    const activeQuestCount = this.quests.filter((q) => !q.completed).length;
+    const activeQuestCount = this.quests.filter((q) => !q.completed && !q.failed).length;
     const queuedQuestCount = (this.currentTile?.questSpec ? 1 : 0)
       + this.queue.filter((t) => Boolean(t.questSpec)).length;
     const totalPendingOrActive = activeQuestCount + queuedQuestCount;
@@ -508,7 +509,7 @@ export class HexaIsleGame {
   }
 
   getActiveQuests() {
-    return this.quests.filter((q) => !q.completed);
+    return this.quests.filter((q) => !q.completed && !q.failed);
   }
 
   rotateCurrent(delta = 1) {
@@ -534,20 +535,24 @@ export class HexaIsleGame {
 
     const origin = getAt(startKey);
     if (!origin || !origin.rotatedEdges.includes(biome)) {
-      return { keys: new Set(), coords: [], size: 0 };
+      return { keys: new Set(), coords: [], size: 0, openEdges: 0 };
     }
 
     const visited = new Set([startKey]);
     const coords = [{ q: origin.q, r: origin.r, key: startKey }];
     const queue = [origin];
+    let openEdges = 0;
 
     while (queue.length > 0) {
       const curr = queue.shift();
       for (const n of getNeighbors(curr.q, curr.r)) {
-        if (visited.has(n.key)) continue;
         if (curr.rotatedEdges[n.dir] !== biome) continue;
         const neighbor = getAt(n.key);
-        if (!neighbor) continue;
+        if (!neighbor) {
+          openEdges += 1;
+          continue;
+        }
+        if (visited.has(n.key)) continue;
         if (neighbor.rotatedEdges[n.oppDir] !== biome) continue;
         visited.add(n.key);
         coords.push({ q: neighbor.q, r: neighbor.r, key: n.key });
@@ -559,6 +564,7 @@ export class HexaIsleGame {
       keys: visited,
       coords,
       size: visited.size,
+      openEdges,
     };
   }
 
@@ -668,9 +674,10 @@ export class HexaIsleGame {
     let questBonus = 0;
     let questTilesRefill = 0;
     let questProgressGain = 0;
+    let sealedQuests = 0;
 
     for (const quest of this.quests) {
-      if (quest.completed) continue;
+      if (quest.completed || quest.failed) continue;
       const cluster = this.getConnectedCluster(quest.q, quest.r, quest.biome, virtualTile);
       const gain = Math.max(0, cluster.size - quest.current);
       if (gain > 0) questProgressGain += gain;
@@ -688,6 +695,8 @@ export class HexaIsleGame {
         });
         questBonus += quest.rewardScore;
         questTilesRefill += quest.rewardTiles;
+      } else if (cluster.openEdges === 0) {
+        sealedQuests += 1;
       }
     }
 
@@ -711,6 +720,8 @@ export class HexaIsleGame {
         });
         questBonus += spec.rewardScore;
         questTilesRefill += spec.rewardTiles;
+      } else if (cluster.openEdges === 0) {
+        sealedQuests += 1;
       }
     }
 
@@ -740,13 +751,14 @@ export class HexaIsleGame {
       questBonus,
       questTilesRefill,
       questProgressGain,
+      sealedQuests,
       totalScore,
       totalTilesRefill,
     };
   }
 
   _scoreCandidateForAutoAlign(ev) {
-    // 兼顾：匹配边数最多、完成任务、完美六契、任务进度推进、减少失配
+    // 兼顾：匹配边数最多、完成任务、完美六契、任务进度推进、减少失配并避免封死活跃任务
     return (
       ev.completedQuests.length * 10000
       + ev.perfectCount * 8000
@@ -754,11 +766,12 @@ export class HexaIsleGame {
       + ev.totalScore * 2
       + ev.questProgressGain * 120
       - ev.mismatchedEdges * 180
+      - (ev.sealedQuests || 0) * 1800
     );
   }
 
   _scoreCandidateForBestMove(ev) {
-    // 全局策略评分：优先完成任务与完美六契，其次高分连契与推进任务群落，避免破坏待封口区域
+    // 全局策略评分：优先完成任务与完美六契，其次高分连契与推进任务群落，避免破坏待封口区域与封死任务
     const cleanFitBonus = ev.mismatchedEdges === 0 && ev.matchedEdges > 0 ? 110 : 0;
     const compactnessBonus = ev.mismatchedEdges === 0 ? ev.neighborCount * 22 : 0;
     return (
@@ -770,6 +783,7 @@ export class HexaIsleGame {
       + cleanFitBonus
       + compactnessBonus
       - ev.mismatchedEdges * 220
+      - (ev.sealedQuests || 0) * 2600
     );
   }
 
@@ -958,6 +972,7 @@ export class HexaIsleGame {
         rewardScore: spec.rewardScore,
         rewardTiles: spec.rewardTiles,
         completed: false,
+        failed: false,
         completedAtTurn: null,
       };
       placedTile.questId = newQuest.id;
@@ -965,13 +980,14 @@ export class HexaIsleGame {
       spawnedQuest = newQuest;
     }
 
-    // 刷新全部活跃任务的连通群落规模并结算达标任务
+    // 刷新全部活跃任务的连通群落规模并结算达标或已彻底封死的任务
     const completedQuests = [];
+    const failedQuests = [];
     let questBonus = 0;
     let questTilesRefill = 0;
 
     for (const quest of this.quests) {
-      if (quest.completed) continue;
+      if (quest.completed || quest.failed) continue;
       const cluster = this.getConnectedCluster(quest.q, quest.r, quest.biome);
       quest.current = cluster.size;
       if (cluster.size > this.maxClusterSize) {
@@ -987,6 +1003,9 @@ export class HexaIsleGame {
           ...cloneQuest(quest),
           clusterCoords: cluster.coords,
         });
+      } else if (cluster.openEdges === 0) {
+        quest.failed = true;
+        failedQuests.push(cloneQuest(quest));
       }
     }
 
@@ -1072,6 +1091,13 @@ export class HexaIsleGame {
       });
     }
 
+    for (const fq of failedQuests) {
+      this.events.push({
+        type: 'quest_closed',
+        quest: fq,
+      });
+    }
+
     if (this.phase === 'gameover') {
       this.events.push({
         type: 'game_over',
@@ -1095,6 +1121,7 @@ export class HexaIsleGame {
       perfectTilesRefill,
       perfectCoords,
       completedQuests,
+      failedQuests,
       questBonus,
       questTilesRefill,
       totalScore: totalScoreGain,

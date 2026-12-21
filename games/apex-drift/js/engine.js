@@ -373,36 +373,92 @@ export function createRaceSession(circuitId = CIRCUITS[0].id, options = {}) {
     nextGhostSampleSec: 0,
     lastSplitDeltaSec: null,
     liveSplit: null,
+    usedAi: false,
     events: [],
   };
 }
 
 /**
- * Lightweight lookahead spline follower for the live 2.5D lobby showcase.
+ * Race-grade lookahead spline driver powering both the live 2.5D lobby showcase
+ * and in-race AI Autopilot Assist (hugs inner apex curbs, counter-steers slides,
+ * releases drift for exit slingshots, fires nitro on straights, and recovers cleanly).
  */
-export function computeDemoInput(session) {
+export function computeAiDriverInput(session) {
   const { geometry, car } = session;
   const samples = geometry.samples;
   const n = samples.length;
   const closest = findClosestSample(geometry, car.x, car.y);
-  const aim = samples[(closest.index + 9) % n];
-  const bend = samples[(closest.index + 6) % n];
-  const innerBias = Math.abs(aim.smoothCurvature) >= 0.035
-    ? Math.sign(aim.smoothCurvature) * geometry.roadHalfWidth * 0.34
+  const lookAhead = Math.round(clamp(6 + car.speed / 60, 7, 13));
+  const aim = samples[(closest.index + lookAhead) % n];
+  const near = samples[(closest.index + 4) % n];
+
+  // Scan upcoming curvature to anticipate tight hairpins & chicanes cleanly
+  let peakCurv = 0;
+  let peakSigned = 0;
+  for (let k = 2; k <= 10; k += 1) {
+    const sc = samples[(closest.index + k) % n].smoothCurvature;
+    if (Math.abs(sc) > peakCurv) {
+      peakCurv = Math.abs(sc);
+      peakSigned = sc;
+    }
+  }
+
+  // Hug true inner apex on curves; stay centered on straights or when recovering from off-track
+  const innerBias = !car.offTrack && peakCurv >= 0.036
+    ? Math.sign(peakSigned) * geometry.roadHalfWidth * 0.44
     : 0;
   const tx = aim.x + aim.nx * innerBias;
   const ty = aim.y + aim.ny * innerBias;
   const err = wrapAngle(Math.atan2(ty - car.y, tx - car.x) - car.heading);
-  const sharpTurn = Math.abs(bend.smoothCurvature) >= 0.044 || Math.abs(err) > 0.28;
+
+  const enteringTightBend = peakCurv >= 0.044 || Math.abs(err) > 0.27;
+  const exitingToStraight = peakCurv < 0.032 && Math.abs(near.smoothCurvature) < 0.03 && Math.abs(err) < 0.22;
+  const recovering = car.offTrack || Math.abs(err) > 1.15;
+
+  let wantDrift = false;
+  if (!recovering && car.speed > 155) {
+    if (car.drifting) {
+      // Hold drift through the apex, then release right as the exit straight opens for Slingshot!
+      wantDrift = !exitingToStraight && (peakCurv >= 0.034 || Math.abs(err) > 0.16);
+    } else {
+      wantDrift = enteringTightBend && car.speed > 175;
+    }
+  }
+
+  let left = err < -0.07;
+  let right = err > 0.07;
+  if (car.drifting && wantDrift && car.driftDir !== 0) {
+    // Use real counter-steer when nose turns too far inside the bend!
+    const alignedErr = err * car.driftDir;
+    if (alignedErr < -0.14) {
+      left = car.driftDir > 0;
+      right = car.driftDir < 0;
+    } else if (alignedErr > 0.1) {
+      left = car.driftDir < 0;
+      right = car.driftDir > 0;
+    } else {
+      left = false;
+      right = false;
+    }
+  }
+
+  const fireNitro = !recovering
+    && !wantDrift
+    && car.nitro >= 42
+    && peakCurv < 0.034
+    && Math.abs(err) < 0.18;
+
   return {
     throttle: true,
-    left: err < -0.09,
-    right: err > 0.09,
-    brake: false,
-    drift: sharpTurn && car.speed > 170,
-    nitro: car.nitro >= 72 && Math.abs(bend.smoothCurvature) < 0.022 && Math.abs(err) < 0.14,
+    left,
+    right,
+    brake: Math.abs(err) > 1.35 && car.speed > 260,
+    drift: wantDrift,
+    nitro: fireNitro,
   };
 }
+
+export const computeDemoInput = computeAiDriverInput;
 
 export function stepRace(session, dtSec, input = {}) {
   session.events = [];
@@ -749,6 +805,7 @@ export function summarizeRace(session) {
     bestLapGhost: session.bestLapGhost,
     dailyDate: session.circuit.dailyDate || null,
     challengeDeltaSec,
+    usedAi: Boolean(session.usedAi),
   };
 }
 

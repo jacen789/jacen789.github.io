@@ -126,6 +126,10 @@ export class HexaIsleApp {
     this.focusTimer = 0;
     this.hasStartedSession = false;
     this.summaryRecorded = false;
+    this.aiEnabled = false;
+    this.usedAi = false;
+    this._aiTimer = 0;
+    this._aiPendingMove = null;
 
     this.camera = { x: 0, y: 0, zoom: 1.05 };
     this.targetCamera = { x: 0, y: 0, zoom: 1.05 };
@@ -190,6 +194,7 @@ export class HexaIsleApp {
       toastCloseBtn: byId('hi-toast-close-btn'),
 
       menuBtn: byId('hi-menu-btn'),
+      aiBtn: byId('hi-ai-btn'),
       hintBtn: byId('hi-hint-btn'),
       rulesBtn: byId('hi-rules-btn'),
       muteBtn: byId('hi-mute-btn'),
@@ -244,6 +249,11 @@ export class HexaIsleApp {
       this.audio.unlock();
       this._renderCareerStrip();
       this._showMenuOverlay(true);
+    });
+
+    this.dom.aiBtn?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.toggleAiMode();
     });
 
     this.dom.hintBtn?.addEventListener('click', () => {
@@ -414,6 +424,9 @@ export class HexaIsleApp {
     this.renderer?.resetEffects();
     this.hasStartedSession = true;
     this.summaryRecorded = false;
+    this.usedAi = this.aiEnabled;
+    this._aiTimer = 0.25;
+    this._aiPendingMove = null;
     this.hoverSlot = null;
     this.pendingSlot = null;
     this.manualOverrideKey = null;
@@ -466,6 +479,22 @@ export class HexaIsleApp {
     }
     this._showToast(
       this.autoAlign ? '智能自动吸附已开启：悬停空位自动对齐最佳朝向' : '智能自动吸附已关闭：纯手动控制旋转朝向',
+      { duration: 2200 }
+    );
+  }
+
+  toggleAiMode() {
+    this.aiEnabled = !this.aiEnabled;
+    this._aiPendingMove = null;
+    this._aiTimer = 0.16;
+    if (this.aiEnabled && this.game.phase === 'playing') this.usedAi = true;
+    if (this.dom.aiBtn) {
+      this.dom.aiBtn.setAttribute('aria-pressed', String(this.aiEnabled));
+      const label = this.dom.aiBtn.querySelector('#hi-ai-label');
+      if (label) label.textContent = this.aiEnabled ? 'AI中' : 'AI';
+    }
+    this._showToast(
+      this.aiEnabled ? 'AI 自动拓境已开启（本局不覆盖生涯纪录）' : '已切换为手动拼岛',
       { duration: 2200 }
     );
   }
@@ -616,7 +645,7 @@ export class HexaIsleApp {
   _handleGameOver(summary) {
     this.audio.playGameOver();
     let isNewBest = false;
-    if (!this.summaryRecorded) {
+    if (!this.summaryRecorded && !this.usedAi) {
       const rec = recordRunResult(this.career, summary);
       this.career = rec.career;
       isNewBest = rec.isNewBest;
@@ -628,6 +657,8 @@ export class HexaIsleApp {
       }
       this.summaryRecorded = true;
       this._renderCareerStrip();
+    } else if (!this.summaryRecorded) {
+      this.summaryRecorded = true;
     }
 
     this.fitCameraToIsland(false);
@@ -643,9 +674,10 @@ export class HexaIsleApp {
     if (!this.dom.summaryDialog) return;
 
     if (this.dom.summaryEyebrow) {
-      this.dom.summaryEyebrow.textContent = summary.mode === 'daily'
+      const aiSuffix = this.usedAi ? ' · AI 托管（未覆盖纪录）' : '';
+      this.dom.summaryEyebrow.textContent = (summary.mode === 'daily'
         ? `DAILY ARCHIPELAGO · 每日同局 (${(summary.dailyKey || '').replace('hexa-isle-daily-', '')})`
-        : 'ARCHIPELAGO COMPLETE · 经典无尽拓境竣工';
+        : 'ARCHIPELAGO COMPLETE · 经典无尽拓境竣工') + aiSuffix;
     }
     if (this.dom.summaryTitle) {
       this.dom.summaryTitle.textContent = summary.score >= 2500
@@ -1104,6 +1136,10 @@ export class HexaIsleApp {
       event.preventDefault();
       this.audio.unlock();
       this.showBestMoveHint(event.shiftKey);
+    } else if (lower === 'i') {
+      event.preventDefault();
+      this.audio.unlock();
+      this.toggleAiMode();
     } else if (lower === 'z') {
       event.preventDefault();
       this.audio.unlock();
@@ -1149,6 +1185,33 @@ export class HexaIsleApp {
         this.dom.canvas?.classList.remove('is-panning');
       },
       onFrame: (dt) => {
+        // AI 自动拓境托管（预览对齐 -> 落子两段顺滑节奏）
+        if (this.aiEnabled && this.game.phase === 'playing' && this.game.currentTile && !this._isOverlayBlocking()) {
+          this.usedAi = true;
+          this._aiTimer -= dt;
+          if (this._aiTimer <= 0) {
+            if (!this._aiPendingMove) {
+              const best = this.game.findBestMove();
+              if (best) {
+                this._aiPendingMove = best;
+                this.hintMove = best;
+                this.hoverSlot = { q: best.q, r: best.r, key: best.key };
+                this.game.setRotation(best.rotation);
+                this._previewDirty = true;
+                const worldPos = axialToWorld(best.q, best.r);
+                this.targetCamera.x = worldPos.x;
+                this.targetCamera.y = worldPos.y;
+                this._aiTimer = 0.22;
+              }
+            } else {
+              const { q, r, rotation } = this._aiPendingMove;
+              this._aiPendingMove = null;
+              this.placeAt(q, r, rotation);
+              this._aiTimer = 0.24;
+            }
+          }
+        }
+
         // 平滑相机插值
         const factor = 1 - Math.exp(-10 * dt);
         this.camera.x += (this.targetCamera.x - this.camera.x) * factor;
