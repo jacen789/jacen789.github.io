@@ -9,7 +9,7 @@
   <link rel="icon" href="./portal/icons/icon.svg?v=23">
   <link rel="manifest" href="./manifest.webmanifest?v=26">
   <link rel="stylesheet" href="./shared/fx.css?v=5">
-  <link rel="stylesheet" href="./portal/css/portal.css?v=31">
+  <link rel="stylesheet" href="./portal/css/portal.css?v=32">
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -23,6 +23,7 @@
     <symbol id="tool" viewBox="0 0 24 24"><path d="M14.7 6.3a4.5 4.5 0 0 0-5.8 5.8L4 17a2.1 2.1 0 0 0 3 3l4.9-4.9a4.5 4.5 0 0 0 5.8-5.8l-2.6 2.6-2.4-2.4 2-3.2Z"/></symbol>
     <symbol id="list" viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5"/></symbol>
     <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
+    <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></symbol>
   </svg>
 
   <header class="top-bar">
@@ -45,9 +46,14 @@
     <section class="intro-bar" aria-label="作品库导览">
       <div>
         <h1 id="heading">全部作品</h1>
-        <p class="intro-note">按玩法选游戏，按用途找工具。</p>
+        <p class="intro-note">按玩法选游戏，按用途找工具，也可拖入文件或按 ⌘K 速搜直达。</p>
       </div>
       <div class="intro-meta">
+        <button type="button" id="palette-open" class="palette-trigger" aria-label="速搜与快捷指令 (Ctrl+K 或 /)" aria-keyshortcuts="Control+K Meta+K /">
+          <svg aria-hidden="true"><use href="#search"/></svg>
+          <span>速搜</span>
+          <kbd>⌘K</kbd>
+        </button>
         <span id="count" aria-live="polite"></span>
         <div class="views" role="group" aria-label="排列方式">
           <button type="button" aria-pressed="true" aria-label="网格视图"><svg><use href="#boxes"/></svg></button>
@@ -364,6 +370,42 @@
             </div>
           </footer>
         </article>
+
+        <article class="card" data-type="games" data-id="shadowstep" id="shadow-step">
+          <img class="card-media" src="./games/shadow-step/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <span class="card-badge">潜行解谜</span>
+          <button type="button" class="save" aria-label="收藏暗影潜行" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./games/shadow-step/">暗影潜行</a></h3>
+            <p class="card-stat" id="stat-shadow-step">12 金库 · 实时视锥 · 暗影跃迁</p>
+          </header>
+          <p class="card-desc">回合制光学潜行：避开墙体遮挡的巡逻视锥与激光束，丢硬币引开守卫并暗影跃迁直取核心。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-shadowstep">开始潜行</span></span>
+            <div class="foot-links">
+              <a class="ghost-btn" href="./games/shadow-step/?mode=daily">每日</a>
+              <button type="button" class="ghost-btn" data-detail="shadowstep" aria-label="暗影潜行玩法"><svg><use href="#info"/></svg></button>
+            </div>
+          </footer>
+        </article>
+
+        <article class="card" data-type="games" data-id="prismrunner" id="prism-runner">
+          <img class="card-media" src="./games/prism-runner/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <span class="card-badge">重力跑酷</span>
+          <button type="button" class="save" aria-label="收藏棱镜疾行" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./games/prism-runner/">棱镜疾行</a></h3>
+            <p class="card-stat" id="stat-prism-runner">双轨翻转 · 相位冲刺 · 擦弹连击</p>
+          </header>
+          <p class="card-desc">一键翻转上下双轨重力，释放相位冲刺粉碎冰蓝晶障即刻刷新冷却，贴障擦弹叠满 8 倍狂飙。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-prismrunner">开始冲刺</span></span>
+            <div class="foot-links">
+              <a class="ghost-btn" href="./games/prism-runner/?mode=daily">每日</a>
+              <button type="button" class="ghost-btn" data-detail="prismrunner" aria-label="棱镜疾行玩法"><svg><use href="#info"/></svg></button>
+            </div>
+          </footer>
+        </article>
       </div>
     </section>
 
@@ -522,6 +564,40 @@
             <span class="cta-pill"><svg><use href="#play"/></svg><span>打开音台</span></span>
             <div class="foot-links">
               <button type="button" class="ghost-btn" data-detail="soundcraft" aria-label="星音台说明"><svg><use href="#info"/></svg>说明</button>
+            </div>
+          </footer>
+        </article>
+
+        <article class="card" data-type="tools" data-id="focuspulse" id="focus-pulse">
+          <img class="card-media" src="./tools/focus-pulse/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <span class="card-badge">专注番茄</span>
+          <button type="button" class="save" aria-label="收藏星钟专注" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./tools/focus-pulse/">星钟专注</a></h3>
+            <p class="card-stat" id="stat-focus-pulse">轨道番茄钟 · 实时白噪 · 专注清单</p>
+          </header>
+          <p class="card-desc">零音源体积 Web Audio 合成细雨与深空声景，集成多段番茄节律、任务队列、7 日统计与日报一键接力。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span>开启专注</span></span>
+            <div class="foot-links">
+              <button type="button" class="ghost-btn" data-detail="focuspulse" aria-label="星钟专注说明"><svg><use href="#info"/></svg>说明</button>
+            </div>
+          </footer>
+        </article>
+
+        <article class="card" data-type="tools" data-id="sketchpad" id="sketch-pad">
+          <img class="card-media" src="./tools/sketch-pad/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <span class="card-badge">对称绘画</span>
+          <button type="button" class="save" aria-label="收藏星绘工坊" aria-pressed="false"><svg><use href="#heart"/></svg></button>
+          <header class="card-head">
+            <h3><a class="card-link" href="./tools/sketch-pad/">星绘工坊</a></h3>
+            <p class="card-stat">8× 万花筒对称 · 像素画板 · SVG/PNG</p>
+          </header>
+          <p class="card-desc">默认 8 折径向对称画板随手成图，支持样条墨迹、霓虹笔刷、垫图临摹与 16/32 像素油漆桶创作。</p>
+          <footer class="card-foot">
+            <span class="cta-pill"><svg><use href="#play"/></svg><span>打开画板</span></span>
+            <div class="foot-links">
+              <button type="button" class="ghost-btn" data-detail="sketchpad" aria-label="星绘工坊说明"><svg><use href="#info"/></svg>说明</button>
             </div>
           </footer>
         </article>
@@ -737,11 +813,50 @@
     <div class="actions"><a class="primary" href="./tools/sound-craft/">打开音台</a></div>
   </dialog>
 
+  <dialog id="shadowstep-info" closedby="any" aria-labelledby="shadowstep-help">
+    <form method="dialog"><h2 id="shadowstep-help">暗影潜行 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>高辨识度回合制光学潜行解谜：内置 12 座递进金库与每日随机金库，所有巡逻守卫的视线均按真实 2D 射线受墙体遮挡，躲进青蓝阴影龛即可彻底隐匿身形。</p>
+    <p>支持「暗影跃迁」瞬跨两格穿行、「诱饵硬币」引开守卫朝向与关闭激光终端，内置无限悔步（Z）与一键重开（R），零惊动零失误可斩获三星幽灵评级。</p>
+    <div class="actions"><a class="primary" href="./games/shadow-step/">开始潜行</a><a href="./games/shadow-step/?mode=daily">每日金库</a></div>
+  </dialog>
+
+  <dialog id="prismrunner-info" closedby="any" aria-labelledby="prismrunner-help">
+    <form method="dialog"><h2 id="prismrunner-help">棱镜疾行 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>60 FPS 高速双轨重力翻转跑酷：单击屏幕或按空格瞬切天花板与地板轨道，上滑或按 Shift 触发「相位冲刺」直接粉碎冰蓝棱镜障并立即返还 100% 冲刺冷却！</p>
+    <p>高速贴近障碍触发「擦弹 GRAZE」最高叠满 ×8 连击倍率；涵盖三段提速赛段、无尽超频与每日同轨挑战，并自带个人最佳里程碑幽灵标记。</p>
+    <div class="actions"><a class="primary" href="./games/prism-runner/">开始冲刺</a><a href="./games/prism-runner/?mode=daily">每日同轨</a></div>
+  </dialog>
+
+  <dialog id="focuspulse-info" closedby="any" aria-labelledby="focuspulse-help">
+    <form method="dialog"><h2 id="focuspulse-help">星钟专注 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>极简离线深度专注与任务节奏工作台：高精度矢量星环实时倒计时并同步显示在浏览器标签页，内置 25/5、50/10、15/3、90/15 四档科学节律与常亮锁屏。</p>
+    <p>零 MP3 体积，全部采用 Web Audio 实时合成「细雨沙沙」「深空低鸣」「8Hz 专注谐波」三套环境声景；完成专注自动累计 7 日统计，并支持一键把今日总结 Markdown 接力到星笺文档。</p>
+    <div class="actions"><a class="primary" href="./tools/focus-pulse/">开启专注</a></div>
+  </dialog>
+
+  <dialog id="sketchpad-info" closedby="any" aria-labelledby="sketchpad-help">
+    <form method="dialog"><h2 id="sketchpad-help">星绘工坊 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <p>双模式纯本地离线创意画板：矢量对称模式默认开启 8 折万花筒径向对称，配备二次样条平滑墨迹、霓虹发光、半透马克笔与橡皮擦，支持直接拖入或粘贴图片作垫图临摹。</p>
+    <p>一键切入 16×16 / 32×32 像素精灵工坊，支持镜像绘制、区域油漆桶与吸管取色；双模式均支持 60 步撤销重做，并可导出无限清晰的真矢量 SVG 与高清 PNG。</p>
+    <div class="actions"><a class="primary" href="./tools/sketch-pad/">打开画板</a></div>
+  </dialog>
+
+  <dialog id="portal-palette" closedby="any" aria-labelledby="palette-title">
+    <form method="dialog" class="palette-head"><h2 id="palette-title">速搜与快捷指令</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
+    <div class="palette-search">
+      <svg aria-hidden="true"><use href="#search"/></svg>
+      <input id="palette-input" type="search" placeholder="输入作品名、玩法标签、英文名或快捷指令…" autocomplete="off" spellcheck="false" aria-label="搜索作品或快捷指令">
+    </div>
+    <p id="palette-status" class="palette-status" role="status" aria-live="polite"></p>
+    <ul id="palette-list" class="palette-list" aria-label="匹配结果"></ul>
+    <p class="palette-hint">快捷键：<kbd>⌘K</kbd> / <kbd>/</kbd> 唤起 · <kbd>Enter</kbd> 启动 · <kbd>Shift+Enter</kbd> 每日同局 · 拖入 .md/.csv/.json 或粘贴链接自动分流</p>
+  </dialog>
+
   <dialog id="game-update" closedby="any" aria-labelledby="update-title">
     <form method="dialog"><h2 id="update-title">正在准备新版本</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
     <p role="status"></p>
     <form method="dialog" class="actions"><button>返回</button><a hidden>继续本地缓存版本</a></form>
   </dialog>
-  <script type="module" src="./portal/js/portal.js?v=37"></script>
+  <script type="module" src="./portal/js/portal.js?v=38"></script>
 </body>
 </html>

@@ -43,6 +43,8 @@
 | **星脉节拍 · PULSE BEAT** | 音乐节奏 | 4 轨霓虹电音节奏挑战，纯 Web Audio 实时合成曲目、15 连击 Fever ×2、延迟校准与每日混音 | [./games/pulse-beat/](./games/pulse-beat/) |
 | **极弯漂移 · APEX DRIFT** | 漂移竞速 | 俯视角霓虹极弯计时赛，真实侧滑角蓄能氮气弹射、幽灵车回放与每日赛道 | [./games/apex-drift/](./games/apex-drift/) |
 | **引力弦 · ZEN ORBIT** | 物理模拟 | 极简牛顿引力弹弓解谜，单指拉弦实时预览星轨，12 关引力星图与每日星轨 | [./games/zen-orbit/](./games/zen-orbit/) |
+| **暗影潜行 · SHADOW STEP** | 潜行解谜 | 12 座递进金库与每日金库、真实 2D 射线墙体遮挡视锥、阴影龛隐匿、诱饵硬币与暗影跃迁 | [./games/shadow-step/](./games/shadow-step/) |
+| **棱镜疾行 · PRISM RUNNER** | 重力跑酷 | 60 FPS 双轨重力翻转、相位冲刺粉碎晶障瞬返冷却、擦弹 ×8 连击、无尽超频与每日同轨 | [./games/prism-runner/](./games/prism-runner/) |
 
 ## 实用工具
 
@@ -57,6 +59,8 @@
 | **星笺文档 · MARK DECK** | 笔记演示 | 离线 Markdown 多文档工作台，XSS 安全渲染、实时大纲、`---` 一键切幻灯片演示与独立 HTML/PDF 导出 | [./tools/mark-deck/](./tools/mark-deck/) |
 | **星图工坊 · CHART CRAFT** | 数据图表 | 本地 CSV/TSV/JSON 数据透视与统计摘要，柱状/折线/面积/环形/散点 5 图切换与 2× PNG/矢量 SVG 导出 | [./tools/chart-craft/](./tools/chart-craft/) |
 | **星音台 · SOUND CRAFT** | 声学工具 | 纯 Web Audio 实时示波器、Tap 测速节拍器、17 键合成琴、参考频率发生器与本地麦克风半音阶调音器 | [./tools/sound-craft/](./tools/sound-craft/) |
+| **星钟专注 · FOCUS PULSE** | 专注番茄 | 轨道环计时、零 MP3 体积 Web Audio 合成细雨/深空/心流白噪音、任务队列、7 日统计与日报一键接力星笺 | [./tools/focus-pulse/](./tools/focus-pulse/) |
+| **星绘工坊 · SKETCH PAD** | 对称绘画 | 默认 8× 万花筒径向对称矢量画板、霓虹笔刷、垫图临摹与 16/32 像素油漆桶画板，导出真矢量 SVG/PNG | [./tools/sketch-pad/](./tools/sketch-pad/) |
 
 ## 开发导航
 

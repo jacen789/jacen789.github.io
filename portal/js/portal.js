@@ -4,12 +4,13 @@ import { readJson, writeJson } from '../../shared/game-storage.js';
 import { runViewTransition } from '../../shared/view-transition.js';
 import { bindBackup } from './portal-backup.js?v=33';
 import { bindWakePreference } from '../../shared/screen-awake.js';
-import { syncHeroRecordBadge, syncProgress } from './portal-records.js?v=34';
+import { syncHeroRecordBadge, syncProgress } from './portal-records.js?v=35';
 import { bindAppUpdates } from './portal-updates.js?v=28';
 import { initArenaPreview } from './portal-arena-preview.js?v=29';
 import { HAND_TYPES } from '../../shared/hand-types.js';
 import { WORLD_H, WORLD_W } from '../../shared/arena-map.js';
-import { bindCategories } from './portal-filters.js?v=6';
+import { bindCategories } from './portal-filters.js?v=7';
+import { bindPortalPalette } from './portal-palette.js?v=1';
 
 const STORAGE_KEY = 'jacen789.library';
 
@@ -60,6 +61,11 @@ function boot() {
     if (animated) runViewTransition(apply);
     else apply();
   }
+
+  bindPortalPalette({
+    cards,
+    onToggleLayout: () => { setLayout(!library.list, true); save(); },
+  });
 
   for (const button of document.querySelectorAll('[data-detail]')) {
     button.addEventListener('click', () => showDetails(button.dataset.detail));

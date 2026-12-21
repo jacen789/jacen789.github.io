@@ -4,6 +4,7 @@ import { setImmediate as settle } from 'node:timers/promises';
 import { ScreenAwake } from '../shared/screen-awake.js';
 import { CareerStore, CAREER_STORAGE_KEY } from '../games/star-core-arena/js/platform/career.js';
 import { exportRecords, restoreRecords } from '../portal/js/portal-records.js';
+import { matchWorkQuery, routeDroppedFile } from '../portal/js/portal-palette.js';
 
 function fakePage() {
   const doc = new EventTarget();
@@ -81,8 +82,10 @@ test('record backups omit unrelated data, restore missing records and preserve c
   source.setItem('star_match_v1', '{"bestScore":12}');
   source.setItem('goldhand_records_v1', '{"bestHand":30}');
   source.setItem('qr_studio_v1', '{"text":"private"}');
+  source.setItem('focus_pulse_v1', '{"totalRounds":5,"tasks":[{"title":"secret-note"}]}');
   const backup = exportRecords(source);
   assert.ok(!backup.includes('private'));
+  assert.ok(!backup.includes('secret-note'));
   const target = memory();
   target.setItem('star_match_v1', '{"bestScore":7}');
   assert.deepEqual(restoreRecords(backup, target), { added: 1, skipped: 1 });
@@ -112,7 +115,8 @@ test('one backup covers every game including arena achievements and mastery', ()
     orbit_metro: 'bestPassengers', orbit_survivor: 'bestTime',
     tactical_breach: 'bestScore', hexa_isle: 'bestScore',
     star_match: 'bestScore', planet_merge: 'bestScore', aegis_defense: 'bestScore',
-    pulse_beat: 'bestScore', apex_drift: 'bestScore', zen_orbit: 'bestScore'
+    pulse_beat: 'bestScore', apex_drift: 'bestScore', zen_orbit: 'bestScore',
+    shadow_step: 'bestScore', prism_runner: 'bestScore',
   };
   for (const [key, field] of Object.entries(fields)) source.setItem(key + '_v1', JSON.stringify({ [field]: 2 }));
   const backup = exportRecords(source);
@@ -140,4 +144,22 @@ test('reject unsupported career data and invalid scores before writing any recor
   assert.throws(() => restoreRecords(badScore, target));
   assert.equal(target.getItem('star_match_v1'), null);
   assert.equal(target.getItem('planet_merge_v1'), null);
+});
+
+test('portal palette query matching and file drop router dispatch cleanly', () => {
+  const item = { title: '暗影潜行', slug: 'shadow-step', badge: '潜行解谜', desc: '光学射线潜行', tags: '潜行 益智' };
+  assert.equal(matchWorkQuery(item, ''), true);
+  assert.equal(matchWorkQuery(item, '暗影 射线'), true);
+  assert.equal(matchWorkQuery(item, 'SHADOW'), true);
+  assert.equal(matchWorkQuery(item, '暗影 竞速'), false);
+
+  const csvRoute = routeDroppedFile('sales.csv', 'a,b\n1,2');
+  assert.equal(csvRoute.target, 'chart-craft');
+  assert.equal(csvRoute.payload.raw, 'a,b\n1,2');
+
+  const mdRoute = routeDroppedFile('notes.md', '# Hello');
+  assert.equal(mdRoute.target, 'mark-deck');
+  assert.equal(mdRoute.payload.content, '# Hello');
+
+  assert.equal(routeDroppedFile('archive.zip', 'bin'), null);
 });

@@ -1,0 +1,26 @@
+{
+  "name": "暗影潜行 · SHADOW STEP",
+  "short_name": "暗影潜行",
+  "description": "实时射线视野锥潜行策略解谜：借掩体阴影、诱饵硬币与暗影瞬步绕过巡逻哨卫与激光探头，无声窃取星核并安全撤离。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#080b13",
+  "theme_color": "#080b13",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "每日金库",
+      "short_name": "每日金库",
+      "url": "./?mode=daily"
+    }
+  ]
+}

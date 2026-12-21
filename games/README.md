@@ -27,6 +27,8 @@
 | **星脉节拍 · PULSE BEAT** | 4 轨霓虹电音节奏挑战，纯 Web Audio 合成曲目、15 连击 Fever ×2、延迟校准与每日混音 | [./pulse-beat/](./pulse-beat/) |
 | **极弯漂移 · APEX DRIFT** | 俯视角霓虹极弯计时赛，真实侧滑角蓄能氮气弹射、幽灵车回放与每日赛道 | [./apex-drift/](./apex-drift/) |
 | **引力弦 · ZEN ORBIT** | 极简牛顿引力弹弓解谜，单指拉弦实时预览星轨，12 关引力星图与每日星轨 | [./zen-orbit/](./zen-orbit/) |
+| **暗影潜行 · SHADOW STEP** | 回合制 2D 射线遮挡光学潜行，12 金库与每日金库、阴影隐匿、诱饵硬币与暗影跃迁 | [./shadow-step/](./shadow-step/) |
+| **棱镜疾行 · PRISM RUNNER** | 60 FPS 双轨重力翻转跑酷，相位冲刺粉碎晶障冷却清零、擦弹 ×8 连击与每日同轨 | [./prism-runner/](./prism-runner/) |
 
 详见[作品库总览](../README.md)与[星核竞技场技术说明](./star-core-arena/README.md)。
 
@@ -45,6 +47,8 @@
 | 地形、单位和升级配置 | [断轨战棋数据](tactical-breach/js/data.js) |
 | 卡牌效果说明 | [穹塔尖兵卡牌描述](spire-core/js/card-description.js) |
 | 祭坛动画与首领绘制 | [骰刃地牢舞台](dice-forge/js/arena-stage.js) |
+| 潜行规则与射线视锥 | [暗影潜行引擎](shadow-step/js/engine.js)、[视锥渲染](shadow-step/js/render.js) |
+| 双轨重力与晶障跑酷 | [棱镜疾行引擎](prism-runner/js/engine.js)、[星轨渲染](prism-runner/js/render.js) |
 
 ## 新增游戏
 

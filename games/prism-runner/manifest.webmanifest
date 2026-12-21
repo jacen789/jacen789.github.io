@@ -1,0 +1,26 @@
+{
+  "name": "棱镜疾行 · PRISM RUNNER",
+  "short_name": "棱镜疾行",
+  "description": "极简双键重力翻转跑酷：一键倒置上下星轨、相位冲刺击碎棱镜屏障、极限擦弹连击与每日同轨速通。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#080b13",
+  "theme_color": "#080b13",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "每日同轨",
+      "short_name": "每日同轨",
+      "url": "./?mode=daily"
+    }
+  ]
+}

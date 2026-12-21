@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>暗影潜行 · SHADOW STEP</title>
+  <meta name="description" content="实时射线视野锥潜行策略解谜：借掩体阴影、诱饵硬币与暗影瞬步绕过哨卫与激光探头，无声窃取星核并安全撤离。">
+  <meta name="theme-color" content="#080b13">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+  <link rel="stylesheet" href="../../shared/mobile.css">
+  <link rel="stylesheet" href="../../shared/fx.css">
+  <link rel="stylesheet" href="../../shared/ui.css">
+  <link rel="stylesheet" href="./css/shadow-step.css">
+  <script defer data-mobile="shadow-step" data-orientation="landscape" src="../../shared/mobile.js?v=4"></script>
+</head>
+<body>
+  <div class="ui-stage" id="ss-stage">
+    <canvas id="ss-canvas" aria-label="暗影潜行金库战术画布"></canvas>
+
+    <header class="ui-hud" aria-label="金库潜行状态">
+      <div>
+        <a class="ui-chip" href="../../index.html" aria-label="返回作品库">← 作品库</a>
+        <div class="ui-pill"><span id="ss-vault-name">初入暗廊</span><strong id="ss-vault-num">1 / 12</strong></div>
+        <div class="ui-pill"><span>回合</span><strong id="ss-turns">0 / 12</strong></div>
+        <div class="ui-pill"><span>星核</span><strong id="ss-cores">0 / 1</strong></div>
+      </div>
+      <div>
+        <button type="button" class="ui-chip" id="ss-daily-btn" title="切换今日限定金库">每日</button>
+        <button type="button" class="ui-chip" id="ss-vaults-btn">金库</button>
+        <button type="button" class="ui-chip" id="ss-mute-btn" aria-pressed="false" title="静音">🔊</button>
+      </div>
+    </header>
+
+    <p class="ss-hint" id="ss-hint">点选邻格或 WASD 潜行 · 阴影格隐身 · Q 抛诱饵引开视线 · Shift 瞬步 2 格</p>
+
+    <nav class="ss-dock" aria-label="潜行战术动作">
+      <button type="button" class="ui-chip ss-tool" id="ss-dash-btn" aria-pressed="false" title="暗影瞬步（跨越 2 格，快捷键 Shift）">⚡ 瞬步 <strong id="ss-dash-count">2</strong></button>
+      <button type="button" class="ui-chip ss-tool" id="ss-decoy-btn" aria-pressed="false" title="抛诱饵硬币吸引 4 格内哨卫转头（快捷键 Q）">🪙 诱饵 <strong id="ss-decoy-count">2</strong></button>
+      <button type="button" class="ui-chip ss-tool" id="ss-wait-btn" title="原地等待 1 回合观察巡逻（快捷键 Space）">⏳ 等待</button>
+      <button type="button" class="ui-chip ss-tool" id="ss-undo-btn" title="撤回上一步（快捷键 Z）">↶ 撤回</button>
+      <button type="button" class="ui-chip ss-tool" id="ss-reset-btn" title="重开本关（快捷键 R）">↻ 重来</button>
+    </nav>
+
+    <section class="ui-overlay" id="ss-vault-overlay" hidden aria-label="选择潜行金库">
+      <div class="ui-panel">
+        <div class="ui-panel-head">
+          <div>
+            <p class="ui-eyebrow">SHADOW STEP · TACTICAL STEALTH</p>
+            <h1>暗影潜行</h1>
+          </div>
+          <div class="ui-career" id="ss-career-strip">已通关 0 / 12 · 幽灵评级 0</div>
+        </div>
+        <div class="ss-vault-grid" id="ss-vault-grid"></div>
+        <div class="ui-panel-head">
+          <div class="ui-group">
+            <a class="ui-chip" href="../../index.html#game-backup">备份战绩</a>
+            <button type="button" class="ui-chip" id="ss-open-daily">✦ 每日金库</button>
+          </div>
+          <button type="button" class="ui-btn-primary fx-press" id="ss-close-vaults">返回潜行</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="ui-overlay" id="ss-result-overlay" hidden aria-label="行动结算">
+      <div class="ui-panel ui-panel--compact">
+        <div class="ui-panel-head">
+          <div>
+            <p class="ui-eyebrow" id="ss-res-eyebrow">VAULT EXTRACTED</p>
+            <h2 id="ss-res-title">无痕撤离</h2>
+          </div>
+          <div class="ui-career" id="ss-res-score">+1,500</div>
+        </div>
+        <div class="ss-summary-row" id="ss-res-stats"></div>
+        <div class="ui-panel-head">
+          <div class="ui-group">
+            <button type="button" class="ui-chip" id="ss-res-replay">重试</button>
+            <button type="button" class="ui-chip" id="ss-res-undo" hidden>↶ 撤回上步</button>
+            <button type="button" class="ui-chip" id="ss-res-share">分享战报</button>
+          </div>
+          <button type="button" class="ui-btn-primary fx-press" id="ss-res-next">下一金库 →</button>
+        </div>
+      </div>
+    </section>
+
+    <div class="ui-toast" id="ss-toast" role="status" aria-live="polite"></div>
+  </div>
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>

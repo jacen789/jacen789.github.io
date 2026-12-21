@@ -19,8 +19,11 @@ const AEGIS_DEFENSE_KEY = 'aegis_defense_v1';
 const PULSE_BEAT_KEY = 'pulse_beat_v1';
 const APEX_DRIFT_KEY = 'apex_drift_v1';
 const ZEN_ORBIT_KEY = 'zen_orbit_v1';
+const SHADOW_STEP_KEY = 'shadow_step_v1';
+const PRISM_RUNNER_KEY = 'prism_runner_v1';
 const PDF_FORGE_KEY = 'pdf_forge_v1';
 const QR_STUDIO_KEY = 'qr_studio_v1';
+const FOCUS_PULSE_KEY = 'focus_pulse_v1';
 
 const num = (v) => Number(v) || 0;
 const fmt = (v) => num(v).toLocaleString();
@@ -53,8 +56,11 @@ const PROGRESS_SPECS = [
   ['stat-pulse-beat', PULSE_BEAT_KEY, (r) => num(r?.bestScore) > 0 && `最高 ${fmt(r.bestScore)} · 全连 ${num(r.fullCombos)} 次`, 'cta-pulsebeat', '继续演奏'],
   ['stat-apex-drift', APEX_DRIFT_KEY, (r) => num(r?.bestScore) > 0 && `最高 ${fmt(r.bestScore)} · 金牌 ${num(r.goldMedals)} 枚`, 'cta-apexdrift', '继续冲刺'],
   ['stat-zen-orbit', ZEN_ORBIT_KEY, (r) => (num(r?.bestScore) > 0 || (Array.isArray(r?.clearedStages) && r.clearedStages.length > 0)) && `已通关 ${Array.isArray(r.clearedStages) ? r.clearedStages.length : 0}/12 · 一杆入港 ${num(r.oneShotClears)} 次`, 'cta-zenorbit', '继续拉弦'],
+  ['stat-shadow-step', SHADOW_STEP_KEY, (r) => (num(r?.bestScore) > 0 || (Array.isArray(r?.clearedVaults) && r.clearedVaults.length > 0)) && `已通关 ${Array.isArray(r.clearedVaults) ? r.clearedVaults.length : 0}/12 · 幽灵 ${Array.isArray(r.ghostVaults) ? r.ghostVaults.length : 0} 关`, 'cta-shadowstep', '继续潜行'],
+  ['stat-prism-runner', PRISM_RUNNER_KEY, (r) => (num(r?.bestScore) > 0 || num(r?.bestDistance) > 0) && `最佳 ${fmt(r.bestScore)} 分 · 最远 ${fmt(r.bestDistance)} m`, 'cta-prismrunner', '继续冲刺'],
   ['stat-pdf-forge', PDF_FORGE_KEY, (r) => num(r?.exportedPdfs) > 0 && `已离线生成 ${num(r.exportedPdfs)} 份 PDF · 共 ${num(r.totalPagesExported)} 页`],
   ['stat-qr-studio', QR_STUDIO_KEY, (r) => Array.isArray(r?.history) && r.history.length > 0 && `本地已存 ${r.history.length} 条历史 · 永不过期`],
+  ['stat-focus-pulse', FOCUS_PULSE_KEY, (r) => num(r?.totalRounds) > 0 && `已完成 ${num(r.totalRounds)} 轮专注 · 轨道计时`],
 ];
 
 // Remember only the labels replaced by records, so clearing storage restores the HTML defaults.
@@ -100,6 +106,7 @@ const recordFields = new Map([
   ...[
     TACTICAL_BREACH_KEY, HEXA_ISLE_KEY, STAR_MATCH_KEY, PLANET_MERGE_KEY,
     AEGIS_DEFENSE_KEY, PULSE_BEAT_KEY, APEX_DRIFT_KEY, ZEN_ORBIT_KEY,
+    SHADOW_STEP_KEY, PRISM_RUNNER_KEY,
   ].map((key) => [key, 'bestScore']),
 ]);
 

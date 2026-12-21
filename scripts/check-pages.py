@@ -234,6 +234,26 @@ def check_tool(page, name):
         page.locator('#panel-tuner').wait_for(state='visible')
         page.locator('#tab-metro').tap()
         page.locator('#panel-metro').wait_for(state='visible')
+    elif name == 'focus-pulse':
+        assert page.locator('#fp-clock').inner_text() == '25:00'
+        page.locator('#fp-presets .ui-tab[data-preset="deep"]').tap()
+        assert page.locator('#fp-clock').inner_text() == '50:00'
+        page.locator('#fp-toggle-btn').tap()
+        page.wait_for_timeout(120)
+        page.locator('#fp-toggle-btn').tap()
+        page.locator('#fp-task-input').fill('专注验证任务')
+        page.locator('#fp-task-form button[type="submit"]').tap()
+        assert '专注验证任务' in page.locator('#fp-task-list').inner_text()
+    elif name == 'sketch-pad':
+        page.locator('#sp-vector-canvas').wait_for(state='visible')
+        page.locator('#sp-mode-tabs .ui-tab[data-mode="pixel"]').tap()
+        page.locator('#sp-pixel-canvas').wait_for(state='visible')
+        page.locator('#sp-pixel-tools').wait_for(state='visible')
+        page.locator('#sp-mode-tabs .ui-tab[data-mode="vector"]').tap()
+        page.locator('#sp-vector-canvas').wait_for(state='visible')
+        with page.expect_download() as download:
+            page.locator('#sp-export-svg').tap()
+        assert '<svg' in download.value.path().read_text()
     assert not page.evaluate('!!document.fullscreenElement'), name
 
 
@@ -453,6 +473,24 @@ def check_game_opening(page, name):
         page.locator('#stage-overlay').wait_for(state='visible')
         page.locator('#btn-close-stages').tap()
         page.locator('#stage-overlay').wait_for(state='hidden')
+    elif name == 'shadow-step':
+        page.locator('#ss-canvas').wait_for(state='visible')
+        page.locator('#ss-vaults-btn').tap()
+        page.locator('#ss-vault-overlay').wait_for(state='visible')
+        page.locator('#ss-close-vaults').tap()
+        page.locator('#ss-vault-overlay').wait_for(state='hidden')
+        page.locator('#ss-wait-btn').tap()
+        assert page.locator('#ss-turns').inner_text().startswith('1 / ')
+        page.locator('#ss-undo-btn').tap()
+        assert page.locator('#ss-turns').inner_text().startswith('0 / ')
+    elif name == 'prism-runner':
+        page.locator('#pr-start-btn').wait_for(state='visible')
+        page.locator('#pr-start-btn').tap()
+        page.locator('#pr-title-overlay').wait_for(state='hidden')
+        page.locator('#pr-flip-btn').tap()
+        page.locator('#pr-dash-btn').tap()
+        page.wait_for_timeout(140)
+        page.locator('#pr-pause-btn').tap()
 
 
 def check_restricted_browser(browser, routes):
@@ -556,7 +594,13 @@ def check_categories(page, base):
     check_selection('tools/privacy')
     assert page.locator('#pixel-lab').is_visible()
     page.goto(base)
-    print('Unified categories, reservations, favorites and old bookmarks passed', flush=True)
+    page.locator('#palette-open').tap()
+    page.locator('#portal-palette').wait_for(state='visible')
+    page.locator('#palette-input').fill('暗影')
+    assert '暗影潜行' in page.locator('#palette-list').inner_text()
+    page.locator('#portal-palette form button').tap()
+    page.locator('#portal-palette').wait_for(state='hidden')
+    print('Unified categories, reservations, favorites, palette and old bookmarks passed', flush=True)
 
 
 def check(browser, base, mobile):
@@ -642,6 +686,7 @@ def check(browser, base, mobile):
             'games/hexa-isle': '#hi-start-classic-btn',
             'games/orbit-survivor': '#sv-start-btn',
             'games/planet-merge': '#pm-start',
+            'games/prism-runner': '#pr-start-btn',
             'games/star-core-arena': '#btn-start',
             'tools/pixel-lab': '#btn-welcome-sample',
             'tools/pdf-forge': '#btn-welcome-demo',
