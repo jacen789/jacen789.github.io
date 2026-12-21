@@ -25,7 +25,7 @@ import {
   renderQrCanvas,
   renderQrSvg,
 } from './render.js';
-import { registerServiceWorker, downloadBlob, copyText, createToast, isImeEvent } from '../../../shared/app-kit.js';
+import { handoffReceive, registerServiceWorker, downloadBlob, copyText, createToast, isImeEvent, shareContent } from '../../../shared/app-kit.js';
 import { gameStorage } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'qr_studio_v1';
@@ -531,6 +531,8 @@ function initQrStudioApp() {
     btnExportSvg.disabled = disabled;
     btnCopyPng.disabled = disabled;
     btnPrintCard.disabled = disabled;
+    const btnShare = $('btn-share-qr');
+    if (btnShare) btnShare.disabled = disabled;
   }
 
   // ==================== History Rendering ====================
@@ -1145,7 +1147,36 @@ function initQrStudioApp() {
     showToast('已导入工坊，可自由定制配色与样式');
   });
 
+  const btnShareQr = $('btn-share-qr');
+  if (btnShareQr) {
+    btnShareQr.addEventListener('click', async () => {
+      if (!currentQr) return;
+      saveCurrentToHistory();
+      let files = null;
+      if (typeof File === 'function' && typeof canvas.toBlob === 'function') {
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+        if (blob) files = [new File([blob], buildExportFilename(currentPayload, 'png'), { type: 'image/png' })];
+      }
+      const res = await shareContent({ title: '星码工坊二维码', text: currentPayload, files });
+      if (res === 'shared') showToast('已调起系统分享');
+      else if (res === 'copied') showToast('已复制二维码内容到剪贴板');
+    });
+  }
+
   window.addEventListener('beforeunload', stopCamera);
+
+  // Support cross-work incoming ?text= / ?url= or local handoff
+  const params = new URLSearchParams(window.location.search);
+  const incomingText = params.get('text') || params.get('url') || handoffReceive('qr-studio')?.text || '';
+  if (incomingText.trim()) {
+    if (isSafeWebUrl(incomingText.trim())) {
+      state.template = 'url';
+      state.fields.url = incomingText.trim();
+    } else {
+      state.template = 'text';
+      state.fields.plainText = incomingText;
+    }
+  }
 
   // Register Service Worker
   registerServiceWorker();

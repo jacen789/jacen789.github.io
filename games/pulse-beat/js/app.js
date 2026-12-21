@@ -2,7 +2,7 @@
  * PULSE BEAT · Slim Game Controller powered by shared/game-shell.js & shared/app-kit.js.
  */
 
-import { createOverlayController, createStateMachine, el } from '../../../shared/app-kit.js';
+import { createOverlayController, createStateMachine, el, shareContent } from '../../../shared/app-kit.js';
 import { celebrate } from '../../../shared/celebrate.js';
 import { bindMuteToggle, bindTouchPads, createCanvasGame } from '../../../shared/game-shell.js';
 import { readJson, writeJson } from '../../../shared/game-storage.js';
@@ -207,6 +207,17 @@ function boot() {
   $('btn-retry').addEventListener('click', () => startTrack(selectedTrackId));
   $('btn-lobby').addEventListener('click', openLobby);
   $('btn-res-lobby').addEventListener('click', openLobby);
+  $('btn-share-score')?.addEventListener('click', async () => {
+    if (!session) return;
+    const btn = $('btn-share-score');
+    const url = selectedTrackId === 'daily' ? new URL('./?mode=daily', window.location.href).href : window.location.href;
+    const text = `《星脉节拍》${session.track.name} · 评级 ${$('res-grade').textContent} · ${$('res-score').textContent} 分 (${$('res-acc').textContent})`;
+    const res = await shareContent({ title: '星脉节拍 · PULSE BEAT', text, url });
+    if (res === 'copied' || res === 'shared') {
+      btn.textContent = res === 'shared' ? '已分享' : '已复制';
+      setTimeout(() => { btn.textContent = '分享战绩'; }, 1800);
+    }
+  });
   btnPause.addEventListener('click', togglePause);
   bindMuteToggle($('btn-mute'), audio);
   speedSelect.addEventListener('change', syncTuningLabel);

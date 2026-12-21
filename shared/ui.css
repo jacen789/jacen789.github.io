@@ -80,13 +80,13 @@
   backdrop-filter: blur(8px);
   border-bottom: 1px solid var(--ui-border);
   flex-wrap: wrap;
+}
 
-  & .ui-group {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    flex-wrap: wrap;
-  }
+.ui-group {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
 .ui-brand {
@@ -281,6 +281,11 @@
   background: #0a101d;
   color: var(--ui-text);
   font-size: 13px;
+}
+
+.ui-select {
+  field-sizing: content;
+  max-inline-size: 26ch;
 }
 
 .ui-kbd {

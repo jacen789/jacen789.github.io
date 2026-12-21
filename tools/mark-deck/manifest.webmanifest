@@ -8,6 +8,15 @@
   "orientation": "landscape",
   "background_color": "#090c14",
   "theme_color": "#090c14",
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": {
+        "text/markdown": [".md", ".markdown"],
+        "text/plain": [".txt"]
+      }
+    }
+  ],
   "icons": [
     {
       "src": "./icons/icon.svg",

@@ -130,6 +130,15 @@ test('zero root-absolute paths, exact case-sensitive asset references, and HTTPS
         assert.ok(target.startsWith(scope + path.sep), `${rel} shortcut outside app scope: ${shortcut.url}`);
         assert.ok(existsExactCase(target), `${rel} shortcut missing: ${shortcut.url}`);
       }
+      for (const handler of manifest.file_handlers || []) {
+        assert.ok(handler.action?.startsWith('./'), `${rel} file_handler action must be relative: ${handler.action}`);
+        const route = handler.action.split(/[?#]/)[0];
+        const target = path.resolve(path.dirname(abs), route, route.endsWith('/') ? 'index.html' : '');
+        const scope = path.resolve(path.dirname(abs), manifest.scope || './');
+        assert.ok(target.startsWith(scope + path.sep), `${rel} file_handler outside app scope: ${handler.action}`);
+        assert.ok(existsExactCase(target), `${rel} file_handler action missing: ${handler.action}`);
+        assert.ok(handler.accept && Object.keys(handler.accept).length > 0, `${rel} file_handler requires accept map`);
+      }
       for (const icon of manifest.icons || []) {
         if (!icon.src || icon.src.startsWith('data:') || icon.src.startsWith('https://')) continue;
         assert.equal(icon.src.startsWith('/'), false, `${rel} icon src must be relative: ${icon.src}`);

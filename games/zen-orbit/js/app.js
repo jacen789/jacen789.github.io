@@ -2,7 +2,7 @@
  * ZEN ORBIT · Minimalist Gravity Slingshot Controller (~135 lines).
  */
 
-import { createOverlayController, el } from '../../../shared/app-kit.js';
+import { createOverlayController, el, shareContent } from '../../../shared/app-kit.js';
 import { celebrate } from '../../../shared/celebrate.js';
 import { bindMuteToggle, createCanvasGame } from '../../../shared/game-shell.js';
 import { readJson, writeJson } from '../../../shared/game-storage.js';
@@ -124,6 +124,16 @@ function boot() {
   $('btn-stages').addEventListener('click', openStages);
   $('btn-close-stages').addEventListener('click', () => overlays.close('stages'));
   $('btn-replay').addEventListener('click', () => loadStage(stageId));
+  $('btn-share-score')?.addEventListener('click', async () => {
+    const btn = $('btn-share-score');
+    const url = state.stage.id === 'daily' ? new URL('./?mode=daily', window.location.href).href : window.location.href;
+    const text = `《引力弦》${state.stage.name} · ${state.shots === 1 ? '一杆入港' : `${state.shots} 次入港`} (${$('win-score').textContent})`;
+    const res = await shareContent({ title: '引力弦 · ZEN ORBIT', text, url });
+    if (res === 'copied' || res === 'shared') {
+      btn.textContent = res === 'shared' ? '已分享' : '已复制';
+      setTimeout(() => { btn.textContent = '分享战绩'; }, 1800);
+    }
+  });
   $('btn-next').addEventListener('click', nextStage);
   bindMuteToggle($('btn-mute'), audio);
 

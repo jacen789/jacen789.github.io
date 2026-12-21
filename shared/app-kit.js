@@ -335,3 +335,156 @@ export function bindDialogFallbacks(root = typeof document !== 'undefined' ? doc
     }
   }
 }
+
+function bytesToBase64Url(bytes) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function base64UrlToBytes(str) {
+  const padded = str.replace(/-/g, '+').replace(/_/g, '/') + '='.repeat((4 - (str.length % 4)) % 4);
+  const binary = atob(padded);
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i);
+  return out;
+}
+
+export async function compressToUrlToken(value) {
+  const text = typeof value === 'string' ? value : JSON.stringify(value);
+  const raw = new TextEncoder().encode(text);
+  if (typeof CompressionStream === 'function' && typeof Blob !== 'undefined' && typeof Response !== 'undefined') {
+    try {
+      const stream = new Blob([raw]).stream().pipeThrough(new CompressionStream('deflate-raw'));
+      const zipped = new Uint8Array(await new Response(stream).arrayBuffer());
+      if (zipped.length < raw.length) return `z.${bytesToBase64Url(zipped)}`;
+    } catch {
+      // Fallback to raw Base64URL below
+    }
+  }
+  return `u.${bytesToBase64Url(raw)}`;
+}
+
+export async function decompressFromUrlToken(token) {
+  if (typeof token !== 'string' || token.length < 3) return null;
+  const mode = token.slice(0, 2);
+  const body = token.slice(2);
+  if (mode !== 'z.' && mode !== 'u.') return null;
+  try {
+    const bytes = base64UrlToBytes(body);
+    if (mode === 'u.') return new TextDecoder().decode(bytes);
+    if (typeof DecompressionStream !== 'function' || typeof Blob === 'undefined' || typeof Response === 'undefined') {
+      return null;
+    }
+    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    const inflated = new Uint8Array(await new Response(stream).arrayBuffer());
+    return new TextDecoder().decode(inflated);
+  } catch {
+    return null;
+  }
+}
+
+export async function shareContent({ title = '', text = '', url = '', files = null } = {}) {
+  if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+    const payload = {};
+    if (title) payload.title = String(title);
+    if (text) payload.text = String(text);
+    if (url) payload.url = String(url);
+    if (Array.isArray(files) && files.length && typeof navigator.canShare === 'function' && navigator.canShare({ files })) {
+      payload.files = files;
+    }
+    try {
+      await navigator.share(payload);
+      return 'shared';
+    } catch (err) {
+      if (err?.name === 'AbortError') return 'cancelled';
+    }
+  }
+  const fallback = url || text || title;
+  if (fallback && await copyText(fallback)) return 'copied';
+  return 'unsupported';
+}
+
+const HANDOFF_PREFIX = 'jacen789_handoff_v1:';
+
+export function handoffSend(target, payload) {
+  try {
+    if (typeof sessionStorage === 'undefined') return false;
+    sessionStorage.setItem(HANDOFF_PREFIX + target, JSON.stringify({ ...payload, at: Date.now() }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function handoffReceive(target, maxAgeMs = 120000) {
+  try {
+    if (typeof sessionStorage === 'undefined') return null;
+    const key = HANDOFF_PREFIX + target;
+    const raw = sessionStorage.getItem(key);
+    if (!raw) return null;
+    sessionStorage.removeItem(key);
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object') return null;
+    if (typeof parsed.at === 'number' && Date.now() - parsed.at > maxAgeMs) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function bindGlobalDropAndPaste({ onFiles = null, onText = null, target = typeof document !== 'undefined' ? document : null } = {}) {
+  if (!target || typeof target.addEventListener !== 'function') return () => {};
+  const isEditable = (el) => Boolean(el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable));
+  const onDragOver = (e) => {
+    if (onFiles && e.dataTransfer?.types && Array.from(e.dataTransfer.types).includes('Files')) {
+      e.preventDefault();
+    }
+  };
+  const onDrop = (e) => {
+    if (!onFiles || !e.dataTransfer?.files?.length) return;
+    e.preventDefault();
+    onFiles(Array.from(e.dataTransfer.files));
+  };
+  const onPaste = (e) => {
+    if (isEditable(e.target)) return;
+    const files = e.clipboardData?.files ? Array.from(e.clipboardData.files) : [];
+    if (files.length && onFiles) {
+      e.preventDefault();
+      onFiles(files);
+      return;
+    }
+    const text = e.clipboardData?.getData?.('text/plain');
+    if (text && onText) {
+      e.preventDefault();
+      onText(text);
+    }
+  };
+  target.addEventListener('dragover', onDragOver);
+  target.addEventListener('drop', onDrop);
+  target.addEventListener('paste', onPaste);
+  return () => {
+    target.removeEventListener('dragover', onDragOver);
+    target.removeEventListener('drop', onDrop);
+    target.removeEventListener('paste', onPaste);
+  };
+}
+
+export function consumeLaunchFiles(onFiles) {
+  if (typeof window === 'undefined' || typeof onFiles !== 'function') return;
+  if (!window.launchQueue || typeof window.launchQueue.setConsumer !== 'function') return;
+  window.launchQueue.setConsumer(async (params) => {
+    if (!params?.files?.length) return;
+    const files = [];
+    for (const handle of params.files) {
+      try {
+        if (typeof handle?.getFile === 'function') files.push(await handle.getFile());
+      } catch {
+        // Ignore unreadable file handles cleanly
+      }
+    }
+    if (files.length) onFiles(files);
+  });
+}

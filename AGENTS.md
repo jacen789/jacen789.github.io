@@ -76,10 +76,14 @@
 - **留白与静默，尊重心流**：克制 HUD 噪点、弹窗轰炸与常驻说明文字；非必要顶栏随向下滚动退场、引导提示在首次操作后自动淡出、按输入方式显隐辅助触控垫，把打断留给真正不可逆的决策。
 - **克制策展，重质不重量**：作品库与门户聚焦差异化精品与零干扰检索，拒绝同质化充数（涉及下架或删改作品仍须遵守存档与可信交付底线，由用户拍板）。
 - **视觉与样式极简**：复用 [`shared/fx.css`](shared/fx.css) 与 [`shared/ui.css`](shared/ui.css) 的设计令牌、基础盒模型、焦点环、滚动条、减动效与原生 `<dialog>` 动效及滚动隔离，作品只维护自身差异化样式。善用现代原生 CSS（`:where()`/`:is()`/`:not()`、原生嵌套、`clamp()`、`color-mix()`、`currentColor`、`inherit`、逻辑属性），严禁保留未使用的死选择器与重复重置。
+- **善于借力（Leverage Everything Existing）**：少即是多不仅是删减，更是杠杆——优先撬动已经存在且久经考验的能力，而不是从零重写：
+  - **借平台与系统之力**：优先用 Web/OS 原生能力替代手写代码与后端（`CompressionStream` + URL Hash 零后端分享、`navigator.share` 系统分享、PWA `file_handlers`/`launchQueue`/`shortcuts`、全局剪贴板粘贴与全屏拖放、`@media print`、CSS `interpolate-size` 与 `field-sizing`、`Intl.Segmenter`、`crypto.subtle`）；
+  - **借生态与仓库之力**：复杂标准协议或重型渲染/物理/数据能力优先引入许可清晰、体量克制的成熟单文件开源库；仓库内作品遵循 Unix 组合思想，通过薄本地接力管道（`handoffSend`/`handoffReceive` 或查询参数）互相赋能（如文本台→星图工坊→星笺文档、任意页→星码工坊）；
+  - **借认知、自然法则与免费基建之力**：复用用户早已习得的现实隐喻与快捷键，用物理公式、音频合成与确定性种子涌现内容，用 GitHub Pages、Service Worker、本地存储与 WebRTC 保持零运维成本。
 - **能力与依赖极简（零重复造轮子）**：Web 平台原生能力优先于手写 JS，成熟单文件标准库优先于自研脆弱轮子。通用基础设施全仓只保留一份权威实现，禁止在作品中散落手写副本：
   - 安全存储：`shared/game-storage.js`（`gameStorage`、`readJson`、`writeJson`），业务代码不直接裸调 `localStorage`；
   - 确定性随机与日期键：`shared/rng.js`（`createMulberry32`、`hashSeed`、`hashCoords` 等）；
-  - 通用运行时与状态原语：`shared/app-kit.js`（`clamp`、`lerp`、`el`、`formatBytes`、`createToast`、`createStateMachine`、`createOverlayController`、`openDialog`、`closeDialog`、`downloadBlob`、`downloadText`、`copyText`、`resizeCanvasDpr`、`bindTablist`、`watchReducedMotion`、`watchAutoHideBar`、`bindDialogFallback`、`registerServiceWorker`）；
+  - 通用运行时、状态与借力原语：`shared/app-kit.js`（`clamp`、`lerp`、`el`、`formatBytes`、`formatClock`、`createToast`、`createStateMachine`、`createOverlayController`、`openDialog`、`closeDialog`、`downloadBlob`、`downloadText`、`copyText`、`shareContent`、`compressToUrlToken`、`decompressFromUrlToken`、`handoffSend`、`handoffReceive`、`bindGlobalDropAndPaste`、`consumeLaunchFiles`、`resizeCanvasDpr`、`bindTablist`、`watchReducedMotion`、`watchAutoHideBar`、`bindDialogFallback`、`registerServiceWorker`）；
   - Canvas 游戏外壳与动效：`shared/game-shell.js`（`createCanvasGame`、循环与常亮/后台暂停）、`shared/juice.js`、`shared/synth.js`、`shared/sw-shell.js`。
 - **数据与控制流极简**：优先声明式配置表与数据驱动（如战绩表、关卡表、音效表、分类映射），用清晰的数据结构替代大段结构重复的过程式 `if/else` 与 DOM 拼接。保持作品列表、卡片与测试的单一真源。
 - **抽象与文件极简**：共享层同样克制——只沉淀已被多款作品验证的薄原语，不为单次需求造框架。不留僵尸文件、死函数、废弃样式与过时注释；图像优先 WebP/SVG、音效优先 Web Audio 实时合成以最小化离线包体积。

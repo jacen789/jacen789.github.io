@@ -15,7 +15,7 @@ import {
   renderSheetToCanvas,
   createDemoDocumentCanvases,
 } from './render.js';
-import { registerServiceWorker, bindDialogFallbacks, createToast, downloadBlob as triggerBlobDownload } from '../../../shared/app-kit.js';
+import { consumeLaunchFiles, registerServiceWorker, bindDialogFallbacks, createToast, downloadBlob as triggerBlobDownload } from '../../../shared/app-kit.js';
 import { gameStorage } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'pdf_forge_v1';
@@ -1227,6 +1227,7 @@ function initPdfForgeApp() {
   updateStatsReadout();
   updateAllViews();
 
+  consumeLaunchFiles(importImageFiles);
   registerServiceWorker();
 }
 

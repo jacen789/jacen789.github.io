@@ -26,7 +26,7 @@ import {
   formatTimestampInfo,
   computeHashes,
 } from './engine.js';
-import { formatBytes, registerServiceWorker, copyText as copyToClipboard, createToast, downloadText, bindDialogFallbacks } from '../../../shared/app-kit.js';
+import { consumeLaunchFiles, formatBytes, handoffSend, registerServiceWorker, copyText as copyToClipboard, createToast, downloadText, bindDialogFallbacks } from '../../../shared/app-kit.js';
 export { formatBytes };
 import { gameStorage } from '../../../shared/game-storage.js';
 
@@ -1274,6 +1274,37 @@ function initBrowserWorkbench() {
 
   hashInput.value = 'Text Forge · 离线摘要校验';
   refreshHashes();
+
+  const btnSendChart = document.getElementById('btn-send-chart');
+  if (btnSendChart) {
+    btnSendChart.addEventListener('click', () => {
+      const raw = csvInput.value.trim() || jsonInput.value.trim();
+      if (!raw) { showToast('请先在 JSON 或 CSV 区域输入表格数据'); return; }
+      handoffSend('chart-craft', { raw, title: '全能文本台数据表' });
+      window.location.href = '../chart-craft/?from=text-forge';
+    });
+  }
+
+  consumeLaunchFiles(async (files) => {
+    const file = files[0];
+    if (!file) return;
+    const text = await file.text();
+    const ext = file.name.split('.').pop()?.toLowerCase() || '';
+    if (ext === 'csv' || ext === 'tsv') {
+      csvInput.value = text;
+      validateCsvLive({ syncTable: true });
+      activateTab('json-csv', { moveFocus: false, save: false });
+    } else if (ext === 'json') {
+      jsonInput.value = text;
+      validateJsonLive({ syncTable: true });
+      activateTab('json-csv', { moveFocus: false, save: false });
+    } else {
+      cleanerInput.value = text;
+      updateCleanerTelemetry();
+      activateTab('cleaner', { moveFocus: false, save: false });
+    }
+    showToast(`已打开 ${file.name}`);
+  });
 
   activateTab(initialTab, { moveFocus: false, save: false });
 

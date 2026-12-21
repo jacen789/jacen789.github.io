@@ -4,7 +4,8 @@
  */
 
 import {
-  bindTablist, clamp, createStateMachine, createToast, el, registerServiceWorker, resizeCanvasDpr, watchReducedMotion,
+  bindTablist, clamp, createStateMachine, createToast, el, registerServiceWorker, resizeCanvasDpr,
+  shareContent, watchReducedMotion,
 } from '../../../shared/app-kit.js';
 import { PIANO_KEYS, detectPitchHz, estimateTapBpm, frequencyToNote, midiToFreq } from './engine.js';
 
@@ -312,6 +313,32 @@ function boot() {
     }
     window.requestAnimationFrame(drawScope);
   }
+
+  const presetParams = new URLSearchParams(window.location.search);
+  const qBpm = Number(presetParams.get('bpm'));
+  if (Number.isFinite(qBpm) && qBpm >= 30 && qBpm <= 240) setBpm(qBpm);
+  const qSig = Number(presetParams.get('sig'));
+  if ([2, 3, 4, 6].includes(qSig)) { beatsPerBar = qSig; sigSelect.value = String(qSig); }
+  const qWave = presetParams.get('wave');
+  if (['triangle', 'sine', 'sawtooth', 'square'].includes(qWave)) waveSelect.value = qWave;
+  const qHz = Number(presetParams.get('hz'));
+  if (Number.isFinite(qHz) && qHz >= 80 && qHz <= 2000) setToneHz(Math.round(qHz));
+
+  $('btn-share-preset')?.addEventListener('click', async () => {
+    const shareUrl = new URL(window.location.href);
+    shareUrl.searchParams.set('bpm', String(bpm));
+    shareUrl.searchParams.set('sig', String(beatsPerBar));
+    shareUrl.searchParams.set('wave', waveSelect.value);
+    shareUrl.searchParams.set('hz', String(Number(toneRange.value) || 440));
+    window.history.replaceState(null, '', shareUrl.search);
+    const res = await shareContent({
+      title: `星音台预设 · ${bpm} BPM`,
+      text: `${bpm} BPM (${beatsPerBar}/4) · ${Number(toneRange.value) || 440} Hz`,
+      url: shareUrl.href,
+    });
+    if (res === 'shared') showToast('已调起系统分享');
+    else if (res === 'copied') showToast('已复制星音台预设链接');
+  });
 
   renderBeatOrbs();
   registerServiceWorker();

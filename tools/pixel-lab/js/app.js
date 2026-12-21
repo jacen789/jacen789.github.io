@@ -16,7 +16,7 @@ import {
   renderProcessedCanvas,
 } from './processor.js';
 import { createZip, buildBatchZipFilename } from './zip.js';
-import { registerServiceWorker, downloadBlob as triggerBlobDownload } from '../../../shared/app-kit.js';
+import { consumeLaunchFiles, registerServiceWorker, downloadBlob as triggerBlobDownload } from '../../../shared/app-kit.js';
 import { gameStorage } from '../../../shared/game-storage.js';
 
 export const PREFS_STORAGE_KEY = 'pixel_lab_prefs_v1';
@@ -1779,6 +1779,7 @@ function initPixelLabStudio() {
   renderExifPanel(null);
 
   // Register offline Service Worker
+  consumeLaunchFiles(ingestFiles);
   registerServiceWorker();
 }
 

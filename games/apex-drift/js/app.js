@@ -2,7 +2,7 @@
  * APEX DRIFT · Slim Racing Controller powered by shared/game-shell.js & shared/app-kit.js.
  */
 
-import { createOverlayController, createStateMachine, el } from '../../../shared/app-kit.js';
+import { createOverlayController, createStateMachine, el, shareContent } from '../../../shared/app-kit.js';
 import { celebrate } from '../../../shared/celebrate.js';
 import { bindMuteToggle, bindTouchPads, createCanvasGame } from '../../../shared/game-shell.js';
 import { readJson, writeJson } from '../../../shared/game-storage.js';
@@ -155,6 +155,16 @@ function boot() {
   $('btn-restart').addEventListener('click', () => startRace(selectedCircuitId));
   $('btn-lobby').addEventListener('click', openLobby);
   $('btn-res-lobby').addEventListener('click', openLobby);
+  $('btn-share-score')?.addEventListener('click', async () => {
+    const btn = $('btn-share-score');
+    const url = selectedCircuitId === 'daily' ? new URL('./?mode=daily', window.location.href).href : window.location.href;
+    const text = `《极弯漂移》${session.circuit.name} · ${$('res-medal').textContent} · 3 圈 ${$('res-time').textContent} (最快单圈 ${$('res-best-lap').textContent})`;
+    const res = await shareContent({ title: '极弯漂移 · APEX DRIFT', text, url });
+    if (res === 'copied' || res === 'shared') {
+      btn.textContent = res === 'shared' ? '已分享' : '已复制';
+      setTimeout(() => { btn.textContent = '分享战绩'; }, 1800);
+    }
+  });
   bindMuteToggle($('btn-mute'), audio);
 
   const shell = createCanvasGame({

@@ -3,7 +3,9 @@
  */
 
 import {
-  bindTablist, copyText, createToast, downloadText, el, registerServiceWorker,
+  bindGlobalDropAndPaste, bindTablist, compressToUrlToken, consumeLaunchFiles, copyText,
+  createToast, decompressFromUrlToken, downloadText, el, handoffReceive, registerServiceWorker,
+  shareContent,
 } from '../../../shared/app-kit.js';
 import { readJson, writeJson } from '../../../shared/game-storage.js';
 import { runViewTransition } from '../../../shared/view-transition.js';
@@ -102,6 +104,20 @@ function boot() {
     syncPreviewAndStats();
   }
 
+  function addIncomingDoc(title, content, prefix = 'import') {
+    const id = `${prefix}-${Date.now()}`;
+    notebook.docs.unshift({ id, title: title || '导入文档', content, updatedAt: Date.now() });
+    notebook.activeId = id;
+    saveNotebook(notebook);
+    loadActiveDoc();
+  }
+
+  async function importMarkdownFile(file) {
+    if (!file) return;
+    addIncomingDoc(file.name.replace(/\.(md|markdown|txt)$/i, '') || '导入文档', await file.text());
+    showToast(`已导入 ${file.name}`);
+  }
+
   function commitEdit() {
     const doc = activeDoc();
     doc.content = editor.value;
@@ -121,16 +137,11 @@ function boot() {
   docSelect.addEventListener('change', () => { notebook.activeId = docSelect.value; saveNotebook(notebook); loadActiveDoc(); });
 
   $('btn-new-doc').addEventListener('click', () => {
-    const id = `doc-${Date.now()}`;
-    notebook.docs.unshift({
-      id,
-      title: `新星笺 ${notebook.docs.length + 1}`,
-      content: '# 新星笺\n\n在这里记录想法，用 `---` 分隔即可切为幻灯片。\n\n---\n\n## 第二页\n\n- 要点一\n- 要点二\n',
-      updatedAt: Date.now(),
-    });
-    notebook.activeId = id;
-    saveNotebook(notebook);
-    loadActiveDoc();
+    addIncomingDoc(
+      `新星笺 ${notebook.docs.length + 1}`,
+      '# 新星笺\n\n在这里记录想法，用 `---` 分隔即可切为幻灯片。\n\n---\n\n## 第二页\n\n- 要点一\n- 要点二\n',
+      'doc',
+    );
     showToast('已创建本地新文档');
   });
 
@@ -158,13 +169,7 @@ function boot() {
   fileImport.addEventListener('change', async () => {
     const file = fileImport.files?.[0];
     fileImport.value = '';
-    if (!file) return;
-    const id = `import-${Date.now()}`;
-    notebook.docs.unshift({ id, title: file.name.replace(/\.(md|markdown|txt)$/i, '') || '导入文档', content: await file.text(), updatedAt: Date.now() });
-    notebook.activeId = id;
-    saveNotebook(notebook);
-    loadActiveDoc();
-    showToast(`已导入 ${file.name}`);
+    await importMarkdownFile(file);
   });
 
   const activateTab = bindTablist(document.querySelectorAll('.mode-tab'), (tab) => {
@@ -189,12 +194,55 @@ function boot() {
     else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); slideIdx -= 1; renderSlide(); }
   });
 
+  $('btn-share-link')?.addEventListener('click', async () => {
+    const doc = activeDoc();
+    const token = await compressToUrlToken({ title: doc.title, content: editor.value, mode });
+    const shareUrl = new URL(window.location.href);
+    shareUrl.search = '';
+    shareUrl.hash = `share=${token}`;
+    window.history.replaceState(null, '', shareUrl.hash);
+    const res = await shareContent({ title: doc.title || '星笺文档', text: `${doc.title || 'Markdown 文档'}（打开即阅）`, url: shareUrl.href });
+    if (res === 'shared') showToast('已调起系统分享');
+    else if (res === 'copied') showToast('已复制离线文档链接（零后端可直达）');
+  });
+
   $('btn-copy-md').addEventListener('click', async () => showToast(await copyText(editor.value) ? '已复制 Markdown 到剪贴板' : '复制失败'));
   $('btn-export-md').addEventListener('click', () => { downloadText(editor.value, `${safeFile()}.md`, 'text/markdown;charset=utf-8'); showToast(`已导出 ${safeFile()}.md`); });
   $('btn-export-html').addEventListener('click', () => { downloadText(buildStandaloneHtml(activeDoc().title, editor.value), `${safeFile()}.html`, 'text/html;charset=utf-8'); showToast(`已导出独立网页 ${safeFile()}.html`); });
   $('btn-print').addEventListener('click', () => window.print());
 
-  loadActiveDoc();
+  bindGlobalDropAndPaste({ onFiles: (files) => importMarkdownFile(files[0]) });
+  consumeLaunchFiles((files) => importMarkdownFile(files[0]));
+
+  async function hydrateInitial() {
+    const shareMatch = /^#share=(.+)$/.exec(window.location.hash || '');
+    if (shareMatch) {
+      const jsonText = await decompressFromUrlToken(shareMatch[1]);
+      if (jsonText) {
+        try {
+          const shared = JSON.parse(jsonText);
+          if (typeof shared?.content === 'string') {
+            addIncomingDoc(shared.title || '分享星笺', shared.content, 'shared');
+            if (shared.mode === 'deck') activateTab($('tab-deck'));
+            showToast('已从离线链接恢复星笺文档');
+            return;
+          }
+        } catch {
+          // Fall through cleanly
+        }
+      }
+    }
+    const incoming = handoffReceive('mark-deck');
+    if (incoming?.content) {
+      addIncomingDoc(incoming.title || '跨工具导入', String(incoming.content), 'handoff');
+      if (incoming.mode === 'deck') activateTab($('tab-deck'));
+      showToast('已接收跨工具数据页');
+      return;
+    }
+    loadActiveDoc();
+  }
+
+  hydrateInitial();
   registerServiceWorker();
 }
 

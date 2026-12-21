@@ -13,6 +13,8 @@ import {
   downloadBlob, downloadText, copyText, formatBytes, formatClock, createToast, resizeCanvasDpr,
   el, bindTablist, openDialog, closeDialog, createStateMachine, createOverlayController,
   watchAutoHideBar, bindDialogFallback, bindDialogFallbacks, isImeEvent, isOutsideDialog,
+  compressToUrlToken, decompressFromUrlToken, shareContent, handoffSend, handoffReceive,
+  bindGlobalDropAndPaste, consumeLaunchFiles,
 } from '../shared/app-kit.js';
 import { createCanvasGame, bindMuteToggle, bindTouchPads } from '../shared/game-shell.js';
 
@@ -227,4 +229,156 @@ test('shared/app-kit state machine, overlay mutex, dialog helpers, and formatter
   const stopBar = watchAutoHideBar(null);
   assert.equal(typeof stopBar, 'function');
   stopBar();
+});
+
+test('shared/app-kit compressToUrlToken / decompressFromUrlToken round-trips ASCII, Chinese, JSON, and rejects corrupt tokens', async () => {
+  const payload = {
+    title: '季度营收趋势 · 零后端分享',
+    mode: 'deck',
+    content: '# 星笺演播\n\n'.repeat(30) + '测试数据：128, 256, 512',
+  };
+  const token = await compressToUrlToken(payload);
+  assert.ok(token.startsWith('z.'), `long repetitive payload should use deflate-raw (z.), got ${token.slice(0, 6)}`);
+  const rawLen = Buffer.byteLength(JSON.stringify(payload), 'utf8');
+  assert.ok(token.length < rawLen, 'compressed URL token should be smaller than raw JSON');
+  assert.deepEqual(JSON.parse(await decompressFromUrlToken(token)), payload);
+
+  const tiny = await compressToUrlToken('ok');
+  assert.equal(await decompressFromUrlToken(tiny), 'ok');
+
+  assert.equal(await decompressFromUrlToken(''), null);
+  assert.equal(await decompressFromUrlToken('x.abc'), null);
+  assert.equal(await decompressFromUrlToken('z.!!!not-valid-base64!!!'), null);
+  assert.equal(await decompressFromUrlToken(null), null);
+});
+
+test('shared/app-kit shareContent uses navigator.share, handles AbortError, and falls back to copyText', async () => {
+  const navDesc = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
+  const setNav = (val) => Object.defineProperty(globalThis, 'navigator', { value: val, configurable: true, writable: true });
+  try {
+    let sharedPayload = null;
+    setNav({
+      canShare: ({ files }) => Array.isArray(files) && files.length === 1,
+      share: async (p) => { sharedPayload = p; },
+    });
+    const fakeFile = { name: 'qr.png' };
+    assert.equal(await shareContent({ title: 'QR', text: 'hello', url: 'https://example.org', files: [fakeFile] }), 'shared');
+    assert.deepEqual(sharedPayload, { title: 'QR', text: 'hello', url: 'https://example.org', files: [fakeFile] });
+
+    setNav({
+      share: async () => {
+        const err = new Error('User cancelled');
+        err.name = 'AbortError';
+        throw err;
+      },
+    });
+    assert.equal(await shareContent({ title: 'Score', text: '100' }), 'cancelled');
+
+    let copied = '';
+    setNav({
+      clipboard: { writeText: async (txt) => { copied = txt; } },
+    });
+    assert.equal(await shareContent({ title: 'Link', url: 'https://example.org/#share=u.abc' }), 'copied');
+    assert.equal(copied, 'https://example.org/#share=u.abc');
+
+    setNav({});
+    assert.equal(await shareContent({ title: 'NoFallback' }), 'unsupported');
+  } finally {
+    if (navDesc) Object.defineProperty(globalThis, 'navigator', navDesc);
+    else delete globalThis.navigator;
+  }
+});
+
+test('shared/app-kit handoffSend / handoffReceive delivers one-shot local payloads and expires stale ones', () => {
+  const origStorage = globalThis.sessionStorage;
+  try {
+    const store = new Map();
+    globalThis.sessionStorage = {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: (k) => { store.delete(k); },
+    };
+
+    assert.equal(handoffSend('chart-craft', { source: 'text-forge', data: 'a,b\n1,2' }), true);
+    const first = handoffReceive('chart-craft');
+    assert.equal(first?.source, 'text-forge');
+    assert.equal(first?.data, 'a,b\n1,2');
+    assert.equal(handoffReceive('chart-craft'), null, 'handoff payload must be consumed once');
+
+    store.set('jacen789_handoff_v1:mark-deck', JSON.stringify({ content: 'stale', at: Date.now() - 600000 }));
+    assert.equal(handoffReceive('mark-deck', 1000), null, 'expired handoff payload must be rejected');
+
+    globalThis.sessionStorage = {
+      getItem() { throw new Error('SecurityError'); },
+      setItem() { throw new Error('SecurityError'); },
+      removeItem() { throw new Error('SecurityError'); },
+    };
+    assert.equal(handoffSend('chart-craft', { data: 'x' }), false);
+    assert.equal(handoffReceive('chart-craft'), null);
+  } finally {
+    if (origStorage === undefined) delete globalThis.sessionStorage;
+    else globalThis.sessionStorage = origStorage;
+  }
+});
+
+test('shared/app-kit bindGlobalDropAndPaste and consumeLaunchFiles handle drop, paste, editable guard, and launchQueue', async () => {
+  const listeners = new Map();
+  const fakeTarget = {
+    addEventListener: (type, fn) => listeners.set(type, fn),
+    removeEventListener: (type, fn) => { if (listeners.get(type) === fn) listeners.delete(type); },
+  };
+  const dropped = [];
+  const pasted = [];
+  const dispose = bindGlobalDropAndPaste({
+    target: fakeTarget,
+    onFiles: (files) => dropped.push(...files),
+    onText: (txt) => pasted.push(txt),
+  });
+
+  let prevented = false;
+  listeners.get('dragover')({ dataTransfer: { types: ['Files'] }, preventDefault: () => { prevented = true; } });
+  assert.equal(prevented, true);
+
+  listeners.get('drop')({ dataTransfer: { files: [{ name: 'data.csv' }] }, preventDefault: () => {} });
+  assert.equal(dropped.length, 1);
+  assert.equal(dropped[0].name, 'data.csv');
+
+  // Paste inside TEXTAREA must be ignored
+  listeners.get('paste')({
+    target: { tagName: 'TEXTAREA' },
+    clipboardData: { files: [], getData: () => 'ignored' },
+    preventDefault: () => assert.fail('must not intercept paste in editable element'),
+  });
+  assert.equal(pasted.length, 0);
+
+  // Paste outside editable targets should invoke onText
+  listeners.get('paste')({
+    target: { tagName: 'BODY' },
+    clipboardData: { files: [], getData: () => 'month,val\n1,10' },
+    preventDefault: () => {},
+  });
+  assert.deepEqual(pasted, ['month,val\n1,10']);
+
+  dispose();
+  assert.equal(listeners.size, 0);
+
+  // Test consumeLaunchFiles with mock window.launchQueue
+  const origWindow = globalThis.window;
+  try {
+    let consumer = null;
+    globalThis.window = { launchQueue: { setConsumer: (fn) => { consumer = fn; } } };
+    let launched = [];
+    consumeLaunchFiles((files) => { launched = files; });
+    assert.equal(typeof consumer, 'function');
+    await consumer({
+      files: [
+        { getFile: async () => ({ name: 'ok.md' }) },
+        { getFile: async () => { throw new Error('unreadable'); } },
+      ],
+    });
+    assert.deepEqual(launched, [{ name: 'ok.md' }]);
+  } finally {
+    if (origWindow === undefined) delete globalThis.window;
+    else globalThis.window = origWindow;
+  }
 });

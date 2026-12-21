@@ -3,7 +3,9 @@
  */
 
 import {
-  copyText, createToast, downloadBlob, downloadText, el, registerServiceWorker,
+  bindGlobalDropAndPaste, compressToUrlToken, consumeLaunchFiles, copyText, createToast,
+  decompressFromUrlToken, downloadBlob, downloadText, el, handoffReceive, handoffSend,
+  registerServiceWorker, shareContent,
 } from '../../../shared/app-kit.js';
 import { runViewTransition } from '../../../shared/view-transition.js';
 import { SAMPLE_DATASETS, extractChartData, formatStatValue, parseTabularInput } from './engine.js';
@@ -40,7 +42,7 @@ function boot() {
     tooltip.style.top = `${Math.max(12, info.y - 34)}px`;
   };
 
-  const exportBtns = ['btn-export-svg', 'btn-export-png', 'btn-export-json', 'btn-copy-stats'].map($);
+  const exportBtns = ['btn-export-svg', 'btn-export-png', 'btn-export-json', 'btn-copy-stats', 'btn-share-link', 'btn-send-deck'].map($);
   const setExportEnabled = (ok) => exportBtns.forEach((btn) => { if (btn) btn.disabled = !ok; });
 
   const hideTooltip = () => { tooltip.hidden = true; };
@@ -113,6 +115,15 @@ function boot() {
     ingestRawText(true);
   }
 
+  async function ingestFile(file) {
+    if (!file) return;
+    rawInput.value = await file.text();
+    state.title = file.name.replace(/\.(csv|tsv|json|txt)$/i, '') || '导入数据';
+    chartTitle.value = state.title;
+    ingestRawText(true);
+    showToast(`已载入 ${file.name}`);
+  }
+
   function exportPng2x() {
     if (!currentSvg) return;
     const url = URL.createObjectURL(new Blob([serializeSvg(currentSvg)], { type: 'image/svg+xml;charset=utf-8' }));
@@ -139,12 +150,7 @@ function boot() {
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files?.[0];
     fileInput.value = '';
-    if (!file) return;
-    rawInput.value = await file.text();
-    state.title = file.name.replace(/\.(csv|tsv|json|txt)$/i, '');
-    chartTitle.value = state.title;
-    ingestRawText(true);
-    showToast(`已载入 ${file.name}`);
+    await ingestFile(file);
   });
   typePills.forEach((pill) => pill.addEventListener('click', () => {
     state.chartType = pill.dataset.type;
@@ -155,6 +161,44 @@ function boot() {
   xColSelect.addEventListener('change', () => { state.xCol = xColSelect.value; redrawChart(); });
   paletteSelect.addEventListener('change', () => { state.paletteKey = paletteSelect.value; redrawChart(); });
   chkLegend.addEventListener('change', () => { state.showLegend = chkLegend.checked; redrawChart(); });
+
+  $('btn-share-link')?.addEventListener('click', async () => {
+    if (!dataset) return;
+    const token = await compressToUrlToken({
+      raw: rawInput.value, title: state.title, chartType: state.chartType,
+      paletteKey: state.paletteKey, xCol: state.xCol, seriesCols: state.seriesCols, showLegend: state.showLegend,
+    });
+    const shareUrl = new URL(window.location.href);
+    shareUrl.search = '';
+    shareUrl.hash = `share=${token}`;
+    window.history.replaceState(null, '', shareUrl.hash);
+    const res = await shareContent({ title: state.title || '星图工坊', text: `${state.title || '数据图表'}（打开即看）`, url: shareUrl.href });
+    if (res === 'shared') showToast('已调起系统分享');
+    else if (res === 'copied') showToast('已复制离线图表链接（零后端可直达）');
+  });
+
+  $('btn-send-deck')?.addEventListener('click', () => {
+    if (!dataset) return;
+    const statRows = dataset.columns.filter((c) => c.stats).map((c) => (
+      `| ${c.name} | ${c.stats.count} | ${formatStatValue(c.stats.min)} | ${formatStatValue(c.stats.median)} | ${formatStatValue(c.stats.mean)} | ${formatStatValue(c.stats.max)} |`
+    ));
+    const md = [
+      `# ${state.title || '星图工坊数据汇报'}`,
+      '',
+      `> 共 **${dataset.rows.length}** 行 · **${dataset.headers.length}** 列 · 推荐图表：\`${state.chartType}\``,
+      '',
+      '---',
+      '',
+      '## 核心指标统计摘要',
+      '',
+      '| 字段 | 样本数 | 最小值 | 中位数 | 均值 | 最大值 |',
+      '| --- | ---: | ---: | ---: | ---: | ---: |',
+      ...statRows,
+      '',
+    ].join('\n');
+    handoffSend('mark-deck', { title: state.title || '星图数据汇报', content: md, mode: 'deck' });
+    window.location.href = '../mark-deck/?from=chart-craft';
+  });
 
   $('btn-export-svg').addEventListener('click', () => { if (currentSvg) { downloadText(serializeSvg(currentSvg), `chart-craft-${state.chartType}.svg`, 'image/svg+xml;charset=utf-8'); showToast('已导出矢量 SVG 图表'); } });
   $('btn-export-png').addEventListener('click', exportPng2x);
@@ -167,7 +211,59 @@ function boot() {
     showToast(await copyText(txt) ? '已复制统计摘要到剪贴板' : '复制失败');
   });
 
-  loadSample(SAMPLE_DATASETS[0].id);
+  bindGlobalDropAndPaste({
+    onFiles: (files) => ingestFile(files[0]),
+    onText: (text) => {
+      if (!parseTabularInput(text).ok) return;
+      rawInput.value = text;
+      ingestRawText(true);
+      showToast('已从剪贴板导入表格数据');
+    },
+  });
+  consumeLaunchFiles((files) => ingestFile(files[0]));
+
+  async function hydrateInitial() {
+    const shareMatch = /^#share=(.+)$/.exec(window.location.hash || '');
+    if (shareMatch) {
+      const jsonText = await decompressFromUrlToken(shareMatch[1]);
+      if (jsonText) {
+        try {
+          const shared = JSON.parse(jsonText);
+          if (shared?.raw) {
+            rawInput.value = String(shared.raw);
+            state.title = String(shared.title || '分享图表');
+            state.chartType = shared.chartType || 'bar';
+            state.paletteKey = shared.paletteKey || 'titanium';
+            state.showLegend = shared.showLegend !== false;
+            if (shared.xCol) state.xCol = shared.xCol;
+            if (Array.isArray(shared.seriesCols)) state.seriesCols = shared.seriesCols;
+            chartTitle.value = state.title;
+            paletteSelect.value = state.paletteKey;
+            chkLegend.checked = state.showLegend;
+            syncTypePills();
+            ingestRawText(false);
+            showToast('已从离线链接恢复交互图表');
+            return;
+          }
+        } catch {
+          // Fall through cleanly to default dataset
+        }
+      }
+    }
+    const incoming = handoffReceive('chart-craft');
+    if (incoming?.raw) {
+      rawInput.value = String(incoming.raw);
+      state.title = String(incoming.title || '导入表格');
+      chartTitle.value = state.title;
+      syncTypePills();
+      ingestRawText(true);
+      showToast('已接收跨工具表格数据');
+      return;
+    }
+    loadSample(SAMPLE_DATASETS[0].id);
+  }
+
+  hydrateInitial();
   registerServiceWorker();
 }
 
