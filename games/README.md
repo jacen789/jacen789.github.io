@@ -38,7 +38,7 @@
 
 | 任务 | 代码入口 |
 | --- | --- |
-| 机甲对战与联机 | [星核竞技场开发指南](star-core-arena/README.md#实现与验证) |
+| 机甲对战与联机 | [星核竞技场开发指南](star-core-arena/README.md#程序架构与数据契约) |
 | 战场边界与命中判定 | [星殿斩魂几何计算](astra-blade/js/geometry.js) |
 | 每日关卡与随机数 | [穹渊矿卫每日种子](abyss-dome/js/daily-seed.js) |
 | 列车换乘与路径成本 | [星轨地铁路由](orbit-metro/js/routing.js) |
@@ -52,7 +52,7 @@
 
 ## 新增游戏
 
-1. 先按[作品规格模板](../docs/work-spec-template.md)起草 `games/<英文短名>/README.md`（复杂作品可附 `docs/` 子规范），写清核心循环、数值公式、状态机、视口预算、视听规范与验收边界后再动代码。
+1. 先按[作品规格模板](../docs/work-spec-template.md)起草 `games/<英文短名>/README.md`（复杂作品可附 `docs/` 子规范），写清核心玩法意图、机制关系、交互状态机、多端布局、视听方向与硬不变量（克制具体调参数值）后再动代码。
 2. 新建 `games/<英文短名>/`，放入 `index.html`、CSS、JS、封面、图标、Manifest，离线作品另提供独立 `sw.js`。
 3. 遵循[仓库约定](../AGENTS.md)，所有资源使用 `./`、`../` 相对路径，顶栏声明 `data-screen-slot`。
 4. 在[首页](../index.html)独立游戏区添加对应卡片，同步更新本文件与测试。

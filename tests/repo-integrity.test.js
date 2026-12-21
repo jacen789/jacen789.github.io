@@ -484,12 +484,23 @@ test('every published work maintains a complete specification README and indexes
     assert.match(content, /data-screen-slot/, `${rel}/README.md must document single-entry screen-mode slot`);
     assert.match(content, /npm run test:pages/, `${rel}/README.md must document browser regression command`);
 
+    // Keep specs focused on design intent & invariants instead of brittle implementation snapshots
+    const specFiles = [readmePath];
     const subDocsDir = path.join(dir, 'docs');
     if (fs.existsSync(subDocsDir)) {
       for (const entry of fs.readdirSync(subDocsDir)) {
         if (!entry.endsWith('.md')) continue;
         assert.ok(content.includes(`docs/${entry}`), `${rel}/README.md must index sub-spec docs/${entry}`);
+        specFiles.push(path.join(subDocsDir, entry));
       }
+    }
+    for (const specPath of specFiles) {
+      const specRel = path.relative(REPO_ROOT, specPath).split(path.sep).join('/');
+      const body = fs.readFileSync(specPath, 'utf8').replace(/^```.*?^```/gms, '');
+      const hexMatches = body.match(/#[0-9a-fA-F]{6}\b/g) || [];
+      assert.equal(hexMatches.length, 0, `${specRel} should describe semantic color roles rather than hard-coding Hex values (${hexMatches.join(', ')})`);
+      assert.equal(/\d+\s*项测试/.test(body), false, `${specRel} must not hard-code brittle test case counts`);
+      assert.equal(/\([a-z0-9-]+-v\d+\)/.test(body), false, `${specRel} must not hard-code brittle Service Worker cache versions`);
     }
   }
 });
@@ -567,6 +578,9 @@ test('Less is More guardrails: single-source shared primitives and zero duplicat
     }
     if (rel.startsWith('games/') && /\bnew\s+(?:window\.)?(?:AudioContext|webkitAudioContext)\b/.test(code)) {
       violations.push(`${rel}: raw AudioContext instantiation in game (extend Synth from shared/synth.js)`);
+    }
+    if (rel !== 'shared/synth.js' && /\.(?:tone|noise|arp)\s*\([^)]*\{[^}]*\b(?:vol|spacing|stepMs)\s*:/.test(code)) {
+      violations.push(`${rel}: non-canonical Synth option key (use gain/step/filterType/filterFreq from shared/synth.js)`);
     }
   }
 

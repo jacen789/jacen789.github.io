@@ -1,41 +1,43 @@
 # 星脉节拍（Pulse Beat）作品规格说明
 
-适用范围：`games/pulse-beat/` 现行实现说明与迭代开发契约。在线入口：[直接打开](https://jacen789.github.io/games/pulse-beat/)。
+适用范围：`games/pulse-beat/` 产品意图、交互契约与开发边界。在线入口：[直接打开](https://jacen789.github.io/games/pulse-beat/)。
 
 ## 产品定位与非目标
 
-- **目标用户与核心价值**：4 轨霓虹电音节奏挑战，曲目与打击音效 100% 由 Web Audio 实时合成，零音频素材包即可秒开离线演奏，内置 15 连击 Fever ×2、模组加成与延迟一键校准。
-- **首屏 3 秒路径**：打开 `#lobby-overlay` 直接选中默认曲目，点「开始演奏」进入 1.6s 预备拍（`?mode=daily` 预选每日混音），低频的倍速/延迟/镜像/隐匿配置收进 `<details>` 折叠区。
-- **明确不做（Non-Goals）**：不内嵌体积庞大的 MP3/OGG 音轨、不做长按滑条、不做中途血条强制判负（每首均可完整演奏并拿延迟校准统计）。
+- **目标用户与核心价值**：4 轨电音节奏挑战，曲目伴奏与打击反馈完全由 Web Audio 实时合成，无需重型音频包即可秒开离线演奏；结合连击 Fever 倍率、可选挑战模组与局末一键延迟校准，提供纯粹爽快的打歌循环。
+- **首屏即玩路径**：开屏即选中默认曲目，点击主操作按钮进入预备拍开奏（`?mode=daily` 自动预选每日混音）；倍速、延迟微调、镜像与隐匿等进阶设置收进折叠区，不打扰首屏开局。
+- **明确不做（Non-Goals）**：不内嵌大体积 MP3/OGG 音轨、不做复杂长按滑条、不做中途血条强制中断（每首曲目均可完整演奏到底并获得延迟校准参考）。
 
-## 核心规则与数值设计
+## 核心玩法与设计原则
 
-- **核心循环与唯一高频动词**：观察透视音轨下落音符 → 按节拍敲击 4 条轨道 → 累积 15 连击进入 Fever ×2 → 结算评级并根据平均偏移毫秒一键校准延迟。
-- **判定窗口与得分公式**：预备拍 `1.6s`、尾拍 `1.6s`、可视前瞻 `1.45s`；判定阈值 `PERFECT ≤ 48ms`（300分 / 准度 1.0）、`GREAT ≤ 92ms`（200分 / 0.75）、`GOOD ≤ 138ms`（100分 / 0.45）、`MISS > 138ms`（断连并退出 Fever）。
-- **加成与评级**：连击加分 `min(120, floor(combo / 5) × 15)`；Fever（`combo ≥ 15`）倍率 `2×`；镜像模组（`lane = 3 - lane`，`+10%`）与隐匿模组（过半渐隐，`+20%`）构成 `modMult`；单音符得分 `round((base + comboBonus) × feverMult × modMult)`。评级线：`S+`（准度 ≥97% 且 0 Miss）、`S`（≥94%）、`A`（≥85%）、`B`（≥72%）、`C`（<72%）。
-- **曲库与校准**：3 首内置合成曲（`星港漫游` 108 BPM / 20 小节、`霓虹疾驰` 124 BPM / 24 小节、`超新星爆发` 138 BPM / 28 小节）+ `每日混音`（UTC 种子 `pulse-beat-daily:${dateKey}`，114–138 BPM / 24 小节）；支持 `1.0× / 1.15× / 1.25×` 倍速与 `-100..+100ms`（步进 5ms）偏移，局末有效样本 ≥5 且 `|meanDeltaMs| ≥ 8ms` 时提示一键应用校准值。
+- **核心循环与高频动词**：预读透视音轨下落的节拍音符 → 精准敲击 4 条对应轨道 → 累积连击激活 Fever 加成 → 完曲查看准度评级并按偏移统计一键校准延迟。
+- **判定与加成机制**：
+  - 按命中时间偏差划分由高到低的多档精准度与失误判定，高连击显著拉升单音符得分并触发 Fever 倍率，失误则断连退出 Fever；
+  - 镜像模组翻转轨道布局、隐匿模组在下落中段渐隐音符，两者均给予额外分数加成以鼓励高手进阶；
+  - 局末基于有效命中偏移均值提示一键应用音频延迟校准，解决不同耳机/外放的时差痛点。
+- **曲库与模式**：提供由易到难的多首内置合成曲，以及基于 UTC 日期种子（`pulse-beat-daily:${dateKey}`）的每日混音；跨日自动刷新当日最佳成绩，不混淆昨日记录。
 
-## 交互状态机与多端视口预算
+## 交互状态机与多端布局原则
 
-- **状态流转**：使用 `createStateMachine` 显式管理 `lobby | playing | paused | finished`，配合 `createOverlayController({ lobby, result })`；切后台自动暂停音频与计时并释放常亮。
-- **操控映射**：键盘 `D/F/J/K`、`1/2/3/4` 或 `←/↓/↑/→` 对应 0–3 轨，`P/Esc` 暂停/继续；触屏底部 4 枚 `.lane-pad` 或直点画布对应轨道列。
-- **多端视口预算**：桌面细指针下底部触控垫自动降透明至 `0.24`（悬停 `0.85`）；`<=430px` 横屏矮视口隐藏次要曲名与键帽提示、曲目卡片改 4 列横排、触控垫压缩至 `50px` 高。
-- **横屏与全屏**：顶栏 `.ui-hud` 右侧动作组声明 `data-screen-slot`，大厅 `#lobby-overlay` 声明 `data-screen-slot="overlay-corner"`，统一接入 [共享移动控屏模块](../../shared/mobile.js)。
+- **状态流转与输入回收**：通过 `createStateMachine` 显式管理 `lobby | playing | paused | finished`，配 `createOverlayController` 互斥展示大厅、暂停与结算浮层；暂停后恢复演奏必须提供简短倒计时缓冲（再切回音频与谱面推进），切后台自动暂停并释放常亮与按键态。
+- **多模态操控**：支持键盘 4 轨多组习惯键位（如 `D/F/J/K`、`1-4` 与方向键）、`P/Esc` 暂停与恢复、`M` 静音、`Enter` 快速开局及曲目列表方向键切换；触屏提供底部 4 轨触控垫并支持直点画布对应列。
+- **多端视口与屏幕方向**：判定线与触控热区保留清晰垂直间距，防止触控垫遮挡键位提示与判定区；桌面细指针下自动弱化触控垫干扰，矮横屏下紧凑排布曲目卡片保证开局按钮免滚动可见。
+- **横屏与全屏单入口**：顶栏声明 `data-screen-slot`，大厅浮层声明 `data-screen-slot="overlay-corner"`，统一交由 [共享移动控屏模块](../../shared/mobile.js) 单入口托管。
 
-## 美术与音频规范
+## 美术与音频设计方向
 
-- **视觉语言与配色**：复用 [公共界面样式](../../shared/ui.css) 深钛黑底，Canvas 透视公路（`z = p^1.85`）配 4 轨冷暖色编码（`#38bdf8`、`#5cc8ff`、`#f5b942`、`#d9a74a`）、节拍同步 10×2 频谱柱、双押连接线与 `FAST/SLOW` 毫秒指示器。
-- **动效反馈**：由 [动效盒](../../shared/juice.js) 渲染打击光环、粒子爆裂与微震，全连/高评级触发 [庆祝动效](../../shared/celebrate.js)。
-- **音频规格**：[合成音序器](js/audio.js)（`PulseAudio extends Synth`，`gain: 0.42`）在 `stepSession` 中提前 `15ms` 调度底鼓、军鼓、踩镲、锯齿贝斯与三角波五声主旋律，外加独立打击/失误/结算音效；静音键 `#btn-mute` 作用于当前会话。
+- **视觉气质与语义分层**：深色舞台配合透视音轨公路，以冷暖对称配色清晰区隔左右手 4 轨，搭配节拍律动频谱、双押连线及 `FAST/SLOW` 偏移反馈，让玩家无需视线离开判定线即可修正节奏。
+- **动效反馈与减动效降级**：借 [动效盒](../../shared/juice.js) 与 [庆祝动效](../../shared/celebrate.js) 呈现打击光环与高评级庆贺；`prefers-reduced-motion` 下抑制画面震动、强闪光与高频背景闪烁。
+- **音频语义与静音边界**：[实时合成音序器](js/audio.js)（继承 [共享合成器](../../shared/synth.js)）在演奏循环中提前调度鼓组、贝斯与五声旋律，并叠合独立打击/失误/结算提示音；严格使用标准合成参数，遵循全站静音同步与切后台自动挂起。
 
 ## 程序架构与数据契约
 
-- **模块边界**：[引擎](js/engine.js)（谱面生成、时间判定、Fever、评级与记录，纯逻辑）→ [音序器](js/audio.js)（实时 Web Audio 演奏）→ [渲染](js/render.js)（透视音轨绘制）→ [入口](js/app.js)（状态机、输入、校准与分享）。
-- **共享依赖**：`shared/game-shell.js`、`shared/game-storage.js`、`shared/rng.js`、`shared/juice.js`、`shared/synth.js`、`shared/celebrate.js`、`shared/app-kit.js`、`shared/mobile.js`、`shared/ui.css`。
-- **持久化与离线**：存储键 `pulse_beat_v1`（`bestScore`、`bestCombo`、`bestAccuracy`、`fullCombos`、`plays`、`offsetMs`、`clearedTracks`、`trackBests`、`dailyBest`、`dailyDate`），接入 [作品库战绩备份](../../portal/js/portal-records.js) 与每日印章；[离线清单](sw.js) 预缓存全部资源，`manifest.webmanifest` 为 `fullscreen` + `landscape`，演奏中自动常亮。
+- **模块职责边界**：[引擎](js/engine.js)（确定性谱面生成、时间窗口判定、Fever 与评级记录，零 DOM 耦合）→ [音序器](js/audio.js)（Web Audio 编曲与音效）→ [渲染](js/render.js)（Canvas 透视音轨）→ [入口](js/app.js)（状态机、倒计时恢复、校准与分享）。
+- **共享能力**：复用 `shared/game-shell.js`、`shared/game-storage.js`、`shared/rng.js`、`shared/juice.js`、`shared/synth.js`、`shared/celebrate.js`、`shared/app-kit.js`、`shared/mobile.js`、`shared/ui.css`。
+- **持久化与离线交付**：版本化存储键 `pulse_beat_v1`（最高分、连击、准度、全连次数、延迟校准值、单曲最佳与按 UTC 日期重置的每日记录），接入 [作品库战绩备份](../../portal/js/portal-records.js) 与每日印章；演奏中自动申请常亮，[离线清单](sw.js) 预缓存启动依赖，`manifest.webmanifest` 为 `fullscreen` + `landscape`。
 
-## 测试矩阵与验收边界
+## 验证方法与验收边界
 
-- **自动化单测**：运行 `node --test games/pulse-beat/tests/pulse-beat.test.js`（4 项测试，验证谱面确定性、各窗口判定与 15 连击 Fever、S+ 结算记录持久化、镜像/隐匿模组与延迟均值校准）。
-- **浏览器端到端回归**：运行 `CHECK_WORK=pulse-beat npm run test:pages`，验证开局、轨道点击、单入口全屏及离线重载。
-- **需真机复核项**：蓝牙耳机与手机扬声器下的真实音频硬件延迟、四指多点同时双押触控响应。
+- **自动化单测**：运行 `node --test games/pulse-beat/tests/pulse-beat.test.js`，校验谱面与每日混音确定性、多档判定与 Fever 切换、镜像/隐匿模组、延迟校准建议、UTC 跨日归零与标准合成器调用。
+- **浏览器回归**：运行 `CHECK_WORK=pulse-beat npm run test:pages`，验证开局、轨道点击、暂停恢复、单入口全屏及离线重载。
+- **人工与真机复核项**：蓝牙耳机与手机扬声器下的真实音画同步手感、四指同时多点双押触控表现。
