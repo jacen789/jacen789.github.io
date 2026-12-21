@@ -14,7 +14,7 @@ import {
   SurvivorEngine,
   WEAPONS,
 } from '../js/engine.js';
-import { STORAGE_KEY, formatClock, loadRecords } from '../js/app.js';
+import { STORAGE_KEY, formatClock, loadRecords, saveRecords } from '../js/app.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -310,3 +310,92 @@ test('reroll keeps evolution, replaces other choices and spends only one charge'
   assert.equal(g.rerollUpgrades(), false);
   assert.ok(g.pickUpgrade('blades'));
 });
+
+test('Overdrive fallback triggers when all weapons and passives are maxed', () => {
+  const g = new SurvivorEngine().start({ shipId: 'skywalker', mode: 'endless', seed: 4040 });
+  g.enemies = [];
+  g.gems = [];
+  g.spawnTimer = 999;
+
+  for (const w of WEAPONS) g.weapons[w.id] = MAX_WEAPON_LEVEL;
+  for (const p of PASSIVES) g.passives[p.id] = MAX_PASSIVE_LEVEL;
+  assert.equal(g._buildEligibleUpgrades().length, 0, 'Eligible normal upgrade pool must be empty when all items maxed');
+
+  // Trigger level-up -> must fall back to the 3 Overdrive choices
+  g.player.hp = Math.max(1, g.player.maxHp - 60);
+  g.player.xp = g.player.xpNext;
+  g.step(1 / 60);
+  assert.equal(g.state, 'levelup');
+  assert.equal(g.upgradeChoices.length, 3);
+  assert.deepEqual(
+    g.upgradeChoices.map((c) => c.id),
+    ['od_heal', 'od_fury', 'od_nova'],
+    'Maxed build must offer all 3 emergency overdrive choices',
+  );
+  assert.equal(g.rerollPool().length, 0, 'Reroll pool must be empty when only overdrives remain');
+
+  // Pick od_heal -> restores up to 45 HP
+  const hpBefore = g.player.hp;
+  assert.equal(g.pickUpgrade('od_heal'), true);
+  assert.equal(g.state, 'playing');
+  assert.equal(g.player.hp, Math.min(g.player.maxHp, hpBefore + 45));
+
+  // Level up again and pick od_fury -> stacks +12% overdrive damage bonus
+  const bonusBefore = g.overdriveDmgBonus;
+  g.player.xp = g.player.xpNext;
+  g.step(1 / 60);
+  assert.equal(g.pickUpgrade('od_fury'), true);
+  assert.ok(Math.abs(g.overdriveDmgBonus - (bonusBefore + 0.12)) < 1e-6);
+
+  // Level up again and pick od_nova -> magnetizes gems and fires mega nova ring
+  g._spawnGem(g.player.x + 500, g.player.y + 500, 5, 1);
+  assert.equal(g.gems[0].magnetized, false);
+  const ringsBefore = g.novaRings.length;
+  g.player.xp = g.player.xpNext;
+  g.step(1 / 60);
+  assert.equal(g.pickUpgrade('od_nova'), true);
+  assert.equal(g.gems[0].magnetized, true, 'Overdrive nova must magnetize all XP gems');
+  assert.equal(g.novaRings.length, ringsBefore + 1, 'Overdrive nova must emit a shockwave ring');
+});
+
+test('Corrupt and partial orbit_survivor_v1 records recover safely without throwing', () => {
+  const createStore = (initial) => {
+    const map = new Map(initial ? [[STORAGE_KEY, initial]] : []);
+    return {
+      getItem: (k) => (map.has(k) ? map.get(k) : null),
+      setItem: (k, v) => map.set(k, String(v)),
+    };
+  };
+
+  const defaults = { bestTime: 0, bestKills: 0, bestLevel: 1, wins: 0 };
+
+  assert.deepEqual(loadRecords(createStore('{broken-json')), defaults);
+  assert.deepEqual(loadRecords(createStore('[]')), defaults);
+  assert.deepEqual(loadRecords(createStore('"corrupt"')), defaults);
+  assert.deepEqual(loadRecords(createStore('null')), defaults);
+
+  // Negative, NaN, and fractional values should be sanitized cleanly
+  const partialStore = createStore(JSON.stringify({
+    bestTime: -25,
+    bestKills: 88.9,
+    bestLevel: 0,
+    wins: 'bad',
+  }));
+  assert.deepEqual(loadRecords(partialStore), {
+    bestTime: 0,
+    bestKills: 88,
+    bestLevel: 1,
+    wins: 0,
+  });
+
+  // Valid round-trip persistence via saveRecords/loadRecords
+  const store = createStore();
+  assert.equal(saveRecords({ bestTime: 184.7, bestKills: 312, bestLevel: 19, wins: 2 }, store), true);
+  assert.deepEqual(loadRecords(store), {
+    bestTime: 184,
+    bestKills: 312,
+    bestLevel: 19,
+    wins: 2,
+  });
+});
+

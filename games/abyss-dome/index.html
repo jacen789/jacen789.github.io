@@ -83,7 +83,7 @@
       <!-- Primary 60fps Cross-Section Canvas Column -->
       <section class="ad-stage-col" aria-label="深渊地层与穹顶防卫主画面">
         <!-- Live Return ETA Safety Bar -->
-        <div class="ad-eta-bar" id="ad-eta-bar" data-tone="safe" role="status" aria-live="polite">
+        <div class="ad-eta-bar" id="ad-eta-bar" data-tone="safe">
           <div class="ad-eta-head">
             <span class="ad-eta-badge" id="ad-eta-badge">已驻守穹顶</span>
             <span class="ad-eta-readout ad-mono" id="ad-eta-readout">返航需 0.0s / 警报剩 46.0s</span>
@@ -109,7 +109,7 @@
             <button type="button" class="ad-float-pill ad-float-pill--cyan" id="ad-float-defend">▶ 提前迎战 [Space]</button>
           </div>
 
-          <div class="ad-toast" id="ad-toast" hidden></div>
+          <div class="ad-toast" id="ad-toast" role="status" aria-live="polite" hidden></div>
 
           <!-- Touch Controls Overlay (coarse pointer / mobile) -->
           <div class="ad-touch-layer" id="ad-touch-layer" aria-label="触屏虚拟摇杆与技能键">

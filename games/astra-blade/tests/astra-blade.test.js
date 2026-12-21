@@ -521,3 +521,71 @@ test('Proactive Perfect Dodge triggers when dashing through late-windup crimson 
   assert.equal(eng.bulletTimeTimer, 0.35);
 });
 
+test('Defeat flow transitions phase, emits defeat event, freezes combat, and records defeat without incrementing wins', () => {
+  const eng = new AstraBladeEngine({ weaponId: 'twinblades', seed: 'defeat-flow-test' });
+  eng.room = 4;
+  eng.drainEvents();
+
+  const lethal = eng.hitPlayer(eng.player.maxHp + 50, 'boss_cleave');
+  assert.equal(lethal, true);
+  assert.equal(eng.player.hp, 0);
+  assert.equal(eng.phase, 'defeat');
+
+  const events = eng.drainEvents();
+  assert.ok(events.some((e) => e.type === 'player_hit'));
+  assert.ok(events.some((e) => e.type === 'defeat' && e.room === 4));
+
+  // Stepping after defeat must not advance simulation elapsed time
+  const elapsedBefore = eng.elapsed;
+  eng.step(FIXED_DT);
+  assert.equal(eng.elapsed, elapsedBefore);
+
+  // Career recording on defeat updates bestRoom/bestScore without incrementing wins
+  const store = makeMemoryStorage();
+  const { career } = recordRunResult(loadCareer(store), {
+    room: eng.room,
+    score: 1250,
+    victory: false,
+    perfectDodges: 2,
+    mode: 'daily',
+    dailyKey: '2026-12-21',
+  });
+  saveCareer(career, store);
+  const reloaded = loadCareer(store);
+  assert.equal(reloaded.bestRoom, 4);
+  assert.equal(reloaded.bestScore, 1250);
+  assert.equal(reloaded.wins, 0);
+  assert.equal(reloaded.perfectDodges, 2);
+  assert.deepEqual(reloaded.dailyCleared, []);
+
+  // Reduced motion bypasses hit-stop freeze frames
+  const rmEng = new AstraBladeEngine({ weaponId: 'gauntlets', seed: 'rm-hitstop', reducedMotion: true });
+  rmEng.hitStopTimer = 0.2;
+  const t0 = rmEng.elapsed;
+  rmEng.step(FIXED_DT);
+  assert.equal(rmEng.hitStopTimer, 0);
+  assert.ok(rmEng.elapsed > t0);
+});
+
+test('Corrupt or partial astra_blade_v1 storage recovers safely to sanitized defaults', () => {
+  const store = makeMemoryStorage();
+  store.setItem(STORAGE_KEY, '{corrupt json');
+  assert.deepEqual(loadCareer(store), createDefaultCareer());
+
+  store.setItem(STORAGE_KEY, JSON.stringify({
+    bestRoom: -5,
+    bestScore: 'NaN',
+    wins: Infinity,
+    perfectDodges: 3.9,
+    dailyCleared: ['2026-12-20', 'bad-date', 123, '2026-12-20'],
+  }));
+  assert.deepEqual(loadCareer(store), {
+    bestRoom: 0,
+    bestScore: 0,
+    wins: 0,
+    perfectDodges: 3,
+    dailyCleared: ['2026-12-20'],
+  });
+});
+
+

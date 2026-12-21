@@ -25,6 +25,7 @@ import {
   saveCareer,
   recordRunResult,
   parseInitialMode,
+  StarMatchApp,
 } from '../js/app.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -536,3 +537,51 @@ test('static hygiene: render.js decoupling, SW precache, innerHTML, dialog fallb
   // cover.webp 必须保留完好
   assert.ok(fs.existsSync(path.join(GAME_ROOT, 'cover.webp')));
 });
+
+test('Blitz timeout during active swap animation finalizes gameover cleanly on animation completion', () => {
+  const app = new StarMatchApp(null);
+  app.game.start({ mode: 'blitz', seed: 'blitz-anim-timeout' });
+  const best = app.game.findBestSwap();
+  assert.ok(best, 'blitz board must have a valid swap');
+
+  app._attemptSwap(best.r1, best.c1, best.r2, best.c2);
+  assert.equal(app.renderer.isAnimating(), true, 'swap must enqueue animations');
+
+  // Timer expires mid-animation
+  const tickRes = app.game.tick(120);
+  assert.equal(tickRes.gameOver, true);
+  assert.equal(app.game.phase, 'gameover');
+  assert.equal(app.runRecorded, false, 'run should wait until animation settles');
+
+  // Advance renderer until animation queue drains and triggers onComplete
+  for (let i = 0; i < 80 && app.renderer.isAnimating(); i += 1) {
+    app.renderer.step(0.05);
+  }
+  assert.equal(app.renderer.isAnimating(), false);
+  assert.equal(app.runRecorded, true, 'gameover must finalize cleanly after animation completes');
+});
+
+test('blast_amp buff is excluded from future 3-choice rolls once already owned', () => {
+  const game = new StarMatchGame();
+  game.start({ mode: 'campaign', seed: 'blast-amp-dedupe' });
+
+  // Clear stage 1 and acquire blast_amp
+  game.phase = 'stage_clear';
+  game.pendingBuffChoices = BUFF_POOL.slice(0, 3);
+  const pick = game.chooseBuff('blast_amp');
+  assert.equal(pick.ok, true);
+  assert.equal(game.activeBuffs.blastAmp, 1);
+
+  // Across many subsequent rolls, blast_amp must never reappear and 3 distinct choices must be offered
+  for (let i = 0; i < 30; i += 1) {
+    const choices = game._rollBuffChoices();
+    assert.equal(choices.length, 3);
+    assert.equal(new Set(choices.map((b) => b.id)).size, 3, 'choices must be distinct');
+    assert.equal(
+      choices.some((b) => b.id === 'blast_amp'),
+      false,
+      'owned blast_amp must not be offered again'
+    );
+  }
+});
+

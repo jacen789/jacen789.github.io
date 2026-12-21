@@ -12,6 +12,7 @@ export class HexaIsleAudio extends Synth {
   }
 
   playPlace(matchedEdges = 0, chainBonus = 0) {
+    if (!this.throttle('place', 60)) return;
     this.tone({ freq: 145, endFreq: 82, type: 'triangle', dur: 0.11, gain: 0.08, attack: 0.005 });
     if (matchedEdges <= 0) {
       this.tone({ freq: 220, endFreq: 185, type: 'sine', dur: 0.12, gain: 0.035, delay: 0.02 });
@@ -31,29 +32,36 @@ export class HexaIsleAudio extends Synth {
     }
   }
 
-  playPerfectSix() {
+  playPerfectSix(delayOffset = 0) {
+    if (!this.throttle('perfect', 180)) return;
+    const d = Math.max(0, Number(delayOffset) || 0);
     [392.0, 523.25, 659.25, 783.99, 987.77, 1046.5].forEach((freq, i) => {
-      this.tone({ freq, type: i % 2 === 0 ? 'sine' : 'triangle', dur: 0.58, gain: 0.062, delay: i * 0.052, attack: 0.012 });
+      this.tone({ freq, type: i % 2 === 0 ? 'sine' : 'triangle', dur: 0.58, gain: 0.062, delay: d + i * 0.052, attack: 0.012 });
     });
   }
 
-  playQuestComplete() {
-    this.tone({ freq: 261.63, type: 'triangle', dur: 0.72, gain: 0.055, delay: 0.02, attack: 0.03 });
-    this.tone({ freq: 392.0, type: 'sine', dur: 0.68, gain: 0.05, delay: 0.06, attack: 0.025 });
-    this.arp([523.25, 659.25, 783.99, 880.0, 1046.5], { type: 'sine', dur: 0.44, gain: 0.058, delay: 0.08, step: 0.058, attack: 0.01 });
+  playQuestComplete(delayOffset = 0) {
+    if (!this.throttle('quest', 180)) return;
+    const d = Math.max(0, Number(delayOffset) || 0);
+    this.tone({ freq: 261.63, type: 'triangle', dur: 0.72, gain: 0.055, delay: d + 0.02, attack: 0.03 });
+    this.tone({ freq: 392.0, type: 'sine', dur: 0.68, gain: 0.05, delay: d + 0.06, attack: 0.025 });
+    this.arp([523.25, 659.25, 783.99, 880.0, 1046.5], { type: 'sine', dur: 0.44, gain: 0.058, delay: d + 0.08, step: 0.058, attack: 0.01 });
   }
 
   playUndo() {
+    if (!this.throttle('undo', 80)) return;
     this.tone({ freq: 523.25, endFreq: 392.0, type: 'sine', dur: 0.14, gain: 0.055 });
     this.tone({ freq: 392.0, endFreq: 293.66, type: 'triangle', dur: 0.18, gain: 0.05, delay: 0.06 });
   }
 
   playHint() {
+    if (!this.throttle('hint', 80)) return;
     this.tone({ freq: 659.25, type: 'sine', dur: 0.18, gain: 0.055, attack: 0.008 });
     this.tone({ freq: 880.0, type: 'sine', dur: 0.28, gain: 0.05, delay: 0.07, attack: 0.008 });
   }
 
   playError() {
+    if (!this.throttle('error', 100)) return;
     this.tone({ freq: 190, endFreq: 150, type: 'triangle', dur: 0.09, gain: 0.045 });
   }
 

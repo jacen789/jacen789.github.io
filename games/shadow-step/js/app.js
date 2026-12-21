@@ -7,7 +7,7 @@ import { createCanvasGame, bindMuteToggle } from '../../../shared/game-shell.js'
 import { Synth, pentatonicFreq } from '../../../shared/synth.js';
 import { celebrate } from '../../../shared/celebrate.js';
 import {
-  el, bindIds, createOverlayController, createToast, shareContent, isImeEvent,
+  el, bindIds, createOverlayController, createToast, shareContent, isImeEvent, watchReducedMotion,
 } from '../../../shared/app-kit.js';
 import { VAULTS, ShadowStepGame, generateDailyVault, DIR_VECS, forecastTileSafety, computeTacticalHint } from './engine.js';
 import { ShadowStepRenderer } from './render.js';
@@ -62,7 +62,7 @@ export function recordClear(rec, result) {
   return next;
 }
 
-function playEventsAudio(synth, events) {
+export function playEventsAudio(synth, events) {
   for (const ev of events) {
     if (ev.type === 'step') synth.tone({ freq: 180, endFreq: 120, dur: 0.05, gain: 0.14, type: 'triangle' });
     else if (ev.type === 'wait') synth.tone({ freq: 240, dur: 0.04, gain: 0.08, type: 'sine' });
@@ -70,13 +70,13 @@ function playEventsAudio(synth, events) {
       synth.noise({ dur: 0.11, gain: 0.16, filterFreq: 1800, q: 2.2 });
       synth.tone({ freq: 520, endFreq: 260, dur: 0.12, gain: 0.18, type: 'sine' });
     } else if (ev.type === 'decoy') {
-      synth.arp([1320, 1760], { stepMs: 45, dur: 0.12, gain: 0.2, type: 'sine' });
+      synth.arp([1320, 1760], { step: 0.045, dur: 0.12, gain: 0.2, type: 'sine' });
     } else if (ev.type === 'core') {
-      synth.arp([pentatonicFreq(3), pentatonicFreq(5), pentatonicFreq(7)], { stepMs: 55, dur: 0.16, gain: 0.22 });
+      synth.arp([pentatonicFreq(3), pentatonicFreq(5), pentatonicFreq(7)], { step: 0.055, dur: 0.16, gain: 0.22 });
     } else if (ev.type === 'terminal') {
-      synth.arp([440, 660, 880], { stepMs: 45, dur: 0.12, gain: 0.2, type: 'triangle' });
+      synth.arp([440, 660, 880], { step: 0.045, dur: 0.12, gain: 0.2, type: 'triangle' });
     } else if (ev.type === 'won') {
-      synth.arp([pentatonicFreq(0), pentatonicFreq(2), pentatonicFreq(4), pentatonicFreq(5)], { stepMs: 65, dur: 0.22, gain: 0.25 });
+      synth.arp([pentatonicFreq(0), pentatonicFreq(2), pentatonicFreq(4), pentatonicFreq(5)], { step: 0.065, dur: 0.22, gain: 0.25 });
     } else if (ev.type === 'caught') {
       synth.tone({ freq: 165, endFreq: 85, dur: 0.28, gain: 0.3, type: 'sawtooth' });
     }
@@ -96,10 +96,8 @@ function boot() {
 
   let records = loadRecords();
   const synth = new Synth({ gain: 0.36 });
-  synth.setMuted(records.muted);
-  ui.muteBtn.setAttribute('aria-pressed', String(records.muted));
-  ui.muteBtn.textContent = records.muted ? '🔇' : '🔊';
-  bindMuteToggle(ui.muteBtn, synth);
+  if (records.muted && !synth.muted) synth.setMuted(true);
+  const muteCtrl = bindMuteToggle(ui.muteBtn, synth);
   ui.muteBtn.addEventListener('click', () => {
     records = { ...records, muted: synth.muted };
     saveRecords(records);
@@ -113,7 +111,17 @@ function boot() {
   let dailyMode = isDailyParam;
   const game = new ShadowStepGame(dailyMode ? generateDailyVault() : VAULTS[0]);
   const renderer = new ShadowStepRenderer(canvas);
-  renderer.resetVisuals(game.getSnapshot());
+  let reducedMotion = false;
+  let needsRender = true;
+  let cachedSnap = game.getSnapshot();
+  let cachedReachable = [];
+
+  watchReducedMotion((enabled) => {
+    reducedMotion = enabled;
+    renderer.setReducedMotion(enabled);
+    needsRender = true;
+  });
+  renderer.resetVisuals(cachedSnap);
 
   let mode = 'move'; // 'move' | 'dash' | 'decoy'
   let hoverTile = null;
@@ -122,15 +130,38 @@ function boot() {
   let hinted = false;
   let lastResult = null;
 
+  function computeReachable(snap) {
+    const list = [];
+    for (const { dx, dy } of DIR_VECS) {
+      const x1 = snap.player.x + dx;
+      const y1 = snap.player.y + dy;
+      if (game.canMoveTo(x1, y1, false)) list.push({ x: x1, y: y1, dash: false });
+      if (mode === 'dash') {
+        const x2 = snap.player.x + dx * 2;
+        const y2 = snap.player.y + dy * 2;
+        if (game.canMoveTo(x2, y2, true)) list.push({ x: x2, y: y2, dash: true });
+      }
+    }
+    return list;
+  }
+
+  function invalidateCache() {
+    cachedSnap = game.getSnapshot();
+    cachedReachable = computeReachable(cachedSnap);
+    needsRender = true;
+  }
+
   function recomputeHoverSafety() {
     if (!hoverTile || mode === 'decoy' || game.state.phase !== 'playing') {
       hoverSafety = null;
+      needsRender = true;
       return;
     }
     const p = game.state.player;
     const dist = Math.abs(hoverTile.x - p.x) + Math.abs(hoverTile.y - p.y);
     const isDash = dist === 2 && (hoverTile.x === p.x || hoverTile.y === p.y) && (mode === 'dash' || game.state.dashLeft > 0);
     hoverSafety = forecastTileSafety(game, hoverTile.x, hoverTile.y, isDash);
+    needsRender = true;
   }
 
   function requestHint() {
@@ -138,6 +169,7 @@ function boot() {
     if (game.state.phase !== 'playing') return;
     const best = computeTacticalHint(game);
     hintAction = best;
+    needsRender = true;
     if (!best) {
       showToast('当前位置暂无直达路线，可先撤回一步或尝试诱饵');
       return;
@@ -157,9 +189,10 @@ function boot() {
       showToast('本关诱饵硬币已用完');
       return;
     }
-    mode = mode === next ? 'move' : next;
+    mode = next === 'move' ? 'move' : (mode === next ? 'move' : next);
     ui.dashBtn.setAttribute('aria-pressed', String(mode === 'dash'));
     ui.decoyBtn.setAttribute('aria-pressed', String(mode === 'decoy'));
+    cachedReachable = computeReachable(cachedSnap);
     recomputeHoverSafety();
   }
 
@@ -169,13 +202,14 @@ function boot() {
     overlays.closeAll();
     const spec = dailyMode ? generateDailyVault() : VAULTS[vaultIdx];
     game.loadVault(spec);
-    renderer.resetVisuals(game.getSnapshot());
+    invalidateCache();
+    renderer.resetVisuals(cachedSnap);
     recomputeHoverSafety();
     syncHud();
   }
 
   function syncHud() {
-    const snap = game.getSnapshot();
+    const snap = cachedSnap;
     ui.vaultName.textContent = snap.spec.name;
     ui.vaultNum.textContent = dailyMode ? 'DAILY' : `${vaultIdx + 1} / ${VAULTS.length}`;
     ui.turns.textContent = `${snap.turns} / ${snap.spec.par}`;
@@ -195,7 +229,7 @@ function boot() {
     ui.vaultGrid.replaceChildren(
       ...VAULTS.map((v, idx) => {
         const stars = records.vaultStars[v.id] || 0;
-        const btn = el('button', {
+        return el('button', {
           type: 'button',
           class: `ss-vault-btn${!dailyMode && idx === vaultIdx ? ' is-active' : ''}`,
           onClick: () => {
@@ -204,11 +238,9 @@ function boot() {
             loadCurrentVault();
           },
         },
-          el('small', { text: `VAULT ${String(v.id).padStart(2, '0')} · 标准 ${v.par} 步` }),
-          el('strong', { text: v.name }),
-          el('span', { class: 'ss-stars', text: stars > 0 ? '★'.repeat(stars) + '☆'.repeat(3 - stars) : '☆☆☆' }),
-        );
-        return btn;
+        el('small', { text: `VAULT ${String(v.id).padStart(2, '0')} · 标准 ${v.par} 步` }),
+        el('strong', { text: v.name }),
+        el('span', { class: 'ss-stars', text: stars > 0 ? '★'.repeat(stars) + '☆'.repeat(3 - stars) : '☆☆☆' }));
       }),
     );
   }
@@ -231,7 +263,7 @@ function boot() {
       ui.resEyebrow.textContent = 'ALARM TRIGGERED · 暴露行踪';
       ui.resTitle.textContent = '被视野锁定';
       ui.resScore.textContent = `第 ${res.turns} 回合`;
-      ui.resUndo.hidden = !game.getSnapshot().canUndo;
+      ui.resUndo.hidden = !cachedSnap.canUndo;
       ui.resNext.hidden = true;
     }
     ui.resStats.replaceChildren(
@@ -251,6 +283,7 @@ function boot() {
     }
     mode = 'move';
     hintAction = null;
+    invalidateCache();
     renderer.triggerEvents(out.events);
     playEventsAudio(synth, out.events);
     recomputeHoverSafety();
@@ -260,20 +293,13 @@ function boot() {
     return true;
   }
 
-  function getReachable() {
-    const snap = game.getSnapshot();
-    const list = [];
-    for (const { dx, dy } of DIR_VECS) {
-      const x1 = snap.player.x + dx;
-      const y1 = snap.player.y + dy;
-      if (game.canMoveTo(x1, y1, false)) list.push({ x: x1, y: y1, dash: false });
-      if (mode === 'dash' || snap.dashLeft > 0) {
-        const x2 = snap.player.x + dx * 2;
-        const y2 = snap.player.y + dy * 2;
-        if (mode === 'dash' && game.canMoveTo(x2, y2, true)) list.push({ x: x2, y: y2, dash: true });
-      }
-    }
-    return list;
+  function undoStep() {
+    if (!game.undo()) return;
+    hintAction = null;
+    overlays.closeAll();
+    invalidateCache();
+    recomputeHoverSafety();
+    syncHud();
   }
 
   canvas.addEventListener('pointermove', (e) => {
@@ -305,8 +331,25 @@ function boot() {
   });
 
   window.addEventListener('keydown', (e) => {
-    if (isImeEvent(e) || overlays.isOpen()) return;
+    if (isImeEvent(e) || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
+    if (k === 'm' && !e.repeat) {
+      synth.setMuted(!synth.muted);
+      muteCtrl.sync();
+      records = { ...records, muted: synth.muted };
+      saveRecords(records);
+      return;
+    }
+    if (k === 'escape' && !e.repeat) {
+      if (overlays.isOpen()) {
+        overlays.closeAll();
+        needsRender = true;
+      } else if (mode !== 'move') {
+        setMode('move');
+      }
+      return;
+    }
+    if (overlays.isOpen()) return;
     const map = { w: [0, -1], arrowup: [0, -1], s: [0, 1], arrowdown: [0, 1], a: [-1, 0], arrowleft: [-1, 0], d: [1, 0], arrowright: [1, 0] };
     if (map[k]) {
       e.preventDefault();
@@ -322,7 +365,7 @@ function boot() {
     } else if (k === 'h') {
       requestHint();
     } else if (k === 'z') {
-      if (game.undo()) { hintAction = null; overlays.closeAll(); recomputeHoverSafety(); syncHud(); }
+      undoStep();
     } else if (k === 'r') {
       loadCurrentVault();
     }
@@ -332,14 +375,14 @@ function boot() {
   ui.decoyBtn.addEventListener('click', () => setMode('decoy'));
   ui.waitBtn.addEventListener('click', () => perform({ type: 'wait' }));
   ui.hintBtn.addEventListener('click', requestHint);
-  ui.undoBtn.addEventListener('click', () => { if (game.undo()) { hintAction = null; overlays.closeAll(); recomputeHoverSafety(); syncHud(); } });
+  ui.undoBtn.addEventListener('click', undoStep);
   ui.resetBtn.addEventListener('click', loadCurrentVault);
   ui.vaultsBtn.addEventListener('click', () => { renderVaultPicker(); overlays.open('vaults'); });
-  ui.closeVaults.addEventListener('click', () => overlays.closeAll());
+  ui.closeVaults.addEventListener('click', () => { overlays.closeAll(); needsRender = true; });
   ui.dailyBtn.addEventListener('click', () => { dailyMode = !dailyMode; loadCurrentVault(); });
   ui.openDaily.addEventListener('click', () => { dailyMode = true; loadCurrentVault(); });
   ui.resReplay.addEventListener('click', loadCurrentVault);
-  ui.resUndo.addEventListener('click', () => { if (game.undo()) { hintAction = null; overlays.closeAll(); recomputeHoverSafety(); syncHud(); } });
+  ui.resUndo.addEventListener('click', undoStep);
   ui.resNext.addEventListener('click', () => {
     if (dailyMode) {
       dailyMode = false;
@@ -361,19 +404,37 @@ function boot() {
     else if (st === 'shared') showToast('已调起系统分享');
   });
 
+  invalidateCache();
   syncHud();
+  let ambientAcc = 0;
   createCanvasGame({
     canvas,
-    onResize: ({ width, height, dpr }) => renderer.resize(width, height, dpr),
+    onResize: ({ width, height, dpr }) => {
+      renderer.resize(width, height, dpr);
+      needsRender = true;
+    },
     onFrame: (dt) => {
-      const snap = game.getSnapshot();
-      renderer.step(dt, snap);
-      renderer.render(snap, {
+      const animating = renderer.isAnimating(cachedSnap);
+      if (animating) {
+        renderer.step(dt, cachedSnap);
+        needsRender = true;
+      } else if (!reducedMotion && !overlays.isOpen()) {
+        // Gentle ambient pulse at ~20Hz only when live & not reduced-motion
+        ambientAcc += dt;
+        if (ambientAcc >= 0.05) {
+          renderer.step(ambientAcc, cachedSnap);
+          ambientAcc = 0;
+          needsRender = true;
+        }
+      }
+      if (!needsRender) return;
+      needsRender = false;
+      renderer.render(cachedSnap, {
         mode,
         hoverTile,
         hoverSafety,
         hintAction,
-        reachable: getReachable(),
+        reachable: cachedReachable,
         canDecoy: Boolean(hoverTile && game.canThrowDecoy(hoverTile.x, hoverTile.y)),
       });
     },

@@ -703,6 +703,7 @@ export class TacticalBreachGame {
   constructor() {
     this.mode = 'standard';
     this.seed = 'tactical-breach-default';
+    this.dailyKey = null;
     this.rng = createRng(this.seed);
     this.sector = 1;
     this.turn = 1;
@@ -735,8 +736,11 @@ export class TacticalBreachGame {
     this.mode = mode === 'daily' ? 'daily' : 'standard';
     if (this.mode === 'daily') {
       this.seed = seed || getDailyKey(date);
+      const dateMatch = typeof this.seed === 'string' ? this.seed.match(/\d{4}-\d{2}-\d{2}/) : null;
+      this.dailyKey = dateMatch ? dateMatch[0] : formatLocalDateKey(date);
     } else {
       this.seed = seed || `tb-${Date.now()}-${Math.floor(Math.random() * 1e6)}`;
+      this.dailyKey = null;
     }
     this.rng = createRng(this.seed);
     this.sector = 1;
@@ -1492,6 +1496,9 @@ export class TacticalBreachGame {
     if (this.powerGrid <= 0) {
       this.phase = 'defeat';
       this.events.push({ type: 'defeat', reason: 'power_grid_depleted' });
+    } else if (this.mechs.every((m) => m.disabled)) {
+      this.phase = 'defeat';
+      this.events.push({ type: 'defeat', reason: 'all_mechs_disabled' });
     }
 
     return {
@@ -1633,7 +1640,11 @@ export class TacticalBreachGame {
         };
         applyDamageToTileOrUnit(this._rawState(), sp.r, sp.c, 1, { spawnBlock: true }, blockLog);
         if (blockLog.killedEnemyIds.size > 0) {
-          this.totalKills += blockLog.killedEnemyIds.size;
+          for (const enemyId of blockLog.killedEnemyIds) {
+            const e = this.getEnemy(enemyId);
+            if (e) this.score += ENEMY_SPECS[e.type].scoreValue;
+            this.totalKills += 1;
+          }
           this.enemies = this.enemies.filter((e) => e.alive);
         }
         this.spawnsBlockedCount += 1;
@@ -1930,6 +1941,7 @@ export class TacticalBreachGame {
       gridSize: GRID_SIZE,
       mode: this.mode,
       seed: this.seed,
+      dailyKey: this.dailyKey,
       sector: this.sector,
       sectorName: SECTOR_NAMES[this.sector - 1] || `防区 ${this.sector}`,
       totalSectors: this.totalSectors,

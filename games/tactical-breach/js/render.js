@@ -14,6 +14,7 @@ export class TacticalBreachRenderer {
     this.dpr = 1;
     this.time = 0;
     this.gridSize = 8;
+    this.reducedMotion = false;
 
     // Computed layout metrics
     this.boardX = 32;
@@ -34,6 +35,10 @@ export class TacticalBreachRenderer {
     this.beams = [];
     this.arcs = [];
     this.unitSlides = new Map(); // id -> { dx, dy, ttl, maxTtl }
+  }
+
+  setReducedMotion(flag) {
+    this.reducedMotion = Boolean(flag);
   }
 
   resize(cssWidth, cssHeight, dpr = 1) {
@@ -77,10 +82,12 @@ export class TacticalBreachRenderer {
   }
 
   addShake(mag = 6) {
+    if (this.reducedMotion) return;
     this.juice.shake(Math.min(1, mag / 10), mag);
   }
 
   spawnParticles(cx, cy, color, count = 12, speed = 130) {
+    if (this.reducedMotion) return;
     this.juice.burst(cx, cy, { color, count, speed, size: 3.2, life: 0.55, gravity: 180, drag: 1.4 });
   }
 
@@ -90,7 +97,7 @@ export class TacticalBreachRenderer {
       color,
       size: Math.max(12, Math.round(this.tileSize * 0.21)),
       life: 1.05,
-      vy: -32,
+      vy: this.reducedMotion ? 0 : -32,
       delay,
       stroke: true,
     });
@@ -101,9 +108,11 @@ export class TacticalBreachRenderer {
     const ring = (x, y, maxRadius, color, life) => this.juice.ring(x, y, { startRadius: 8, maxRadius, color, life, lineWidth: 3.5 });
     for (const ev of events) {
       if (ev.type === 'mech_move' || ev.type === 'mech_undo_move') {
-        const dx = (ev.from.c - ev.to.c) * this.tileSize;
-        const dy = (ev.from.r - ev.to.r) * this.tileSize;
-        this.unitSlides.set(ev.mechId, { dx, dy, ttl: 0.16, maxTtl: 0.16 });
+        if (!this.reducedMotion) {
+          const dx = (ev.from.c - ev.to.c) * this.tileSize;
+          const dy = (ev.from.r - ev.to.r) * this.tileSize;
+          this.unitSlides.set(ev.mechId, { dx, dy, ttl: 0.16, maxTtl: 0.16 });
+        }
         const dst = this.tileToRect(ev.to.r, ev.to.c);
         this.spawnParticles(dst.cx, dst.cy + this.tileSize * 0.22, '#38bdf8', 6, 55);
       } else if (ev.type === 'mech_attack') {
@@ -127,7 +136,7 @@ export class TacticalBreachRenderer {
         }
 
         for (const p of ev.pushes || []) {
-          if (!p.blocked && !p.chasmKill) {
+          if (!p.blocked && !p.chasmKill && !this.reducedMotion) {
             const dx = (p.from.c - p.to.c) * this.tileSize;
             const dy = (p.from.r - p.to.r) * this.tileSize;
             this.unitSlides.set(p.unitId, { dx, dy, ttl: 0.2, maxTtl: 0.2 });
@@ -202,11 +211,13 @@ export class TacticalBreachRenderer {
     this.time += delta;
     this.juice.step(delta);
 
-    for (const ember of this.embers) {
-      ember.y -= ember.speed * delta;
-      if (ember.y < -0.05) {
-        ember.y = 1.05;
-        ember.x = (ember.x + 0.37) % 1;
+    if (!this.reducedMotion) {
+      for (const ember of this.embers) {
+        ember.y -= ember.speed * delta;
+        if (ember.y < -0.05) {
+          ember.y = 1.05;
+          ember.x = (ember.x + 0.37) % 1;
+        }
       }
     }
 
@@ -271,17 +282,19 @@ export class TacticalBreachRenderer {
     ctx.fillRect(0, 0, this.width, this.height);
 
     // Ambient rising volcanic embers
-    for (const ember of this.embers) {
-      const ex = ember.x * this.width + Math.sin(this.time * 1.4 + ember.phase) * 8;
-      const ey = ember.y * this.height;
-      ctx.fillStyle = `rgba(251, 146, 60, ${0.2 + 0.25 * Math.sin(this.time * 3 + ember.phase)})`;
-      ctx.beginPath();
-      ctx.arc(ex, ey, ember.size, 0, TWO_PI);
-      ctx.fill();
+    if (!this.reducedMotion) {
+      for (const ember of this.embers) {
+        const ex = ember.x * this.width + Math.sin(this.time * 1.4 + ember.phase) * 8;
+        const ey = ember.y * this.height;
+        ctx.fillStyle = `rgba(251, 146, 60, ${0.2 + 0.25 * Math.sin(this.time * 3 + ember.phase)})`;
+        ctx.beginPath();
+        ctx.arc(ex, ey, ember.size, 0, TWO_PI);
+        ctx.fill();
+      }
     }
 
     // Apply micro screen shake
-    this.juice.applyShake(ctx);
+    if (!this.reducedMotion) this.juice.applyShake(ctx);
 
     // 2) Raised 3D Obsidian-Titanium Platform Base & LED Trim
     this._drawPlatformChassis(ctx);
@@ -392,7 +405,7 @@ export class TacticalBreachRenderer {
       const ly = y + s + depth * 0.42;
       const lw = this.tileSize * 0.32;
       const lh = Math.max(3, depth * 0.22);
-      const pulse = 0.55 + 0.35 * Math.sin(this.time * 2.4 + i * 0.7);
+      const pulse = this.reducedMotion ? 0.7 : 0.55 + 0.35 * Math.sin(this.time * 2.4 + i * 0.7);
       ctx.fillStyle = `rgba(56, 189, 248, ${pulse})`;
       roundedRectPath(ctx, lx, ly, lw, lh, 2);
       ctx.fill();
@@ -442,10 +455,10 @@ export class TacticalBreachRenderer {
       const ly = iy + lavaPad;
       const lw = iw - lavaPad * 2;
       const lh = ih - lavaPad * 2;
-      const wave = 0.5 + 0.5 * Math.sin(this.time * 2.6 + tile.r * 1.1 + tile.c * 0.9);
+      const wave = this.reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(this.time * 2.6 + tile.r * 1.1 + tile.c * 0.9);
       const lavaGrad = ctx.createRadialGradient(
-        rect.cx + Math.sin(this.time + tile.r) * 4,
-        rect.cy + Math.cos(this.time + tile.c) * 4,
+        rect.cx + (this.reducedMotion ? 0 : Math.sin(this.time + tile.r) * 4),
+        rect.cy + (this.reducedMotion ? 0 : Math.cos(this.time + tile.c) * 4),
         lw * 0.08,
         rect.cx,
         rect.cy,
@@ -463,8 +476,8 @@ export class TacticalBreachRenderer {
       ctx.strokeStyle = `rgba(254, 240, 138, ${0.28 + wave * 0.3})`;
       ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.moveTo(lx + lw * 0.18, ly + lh * 0.35 + Math.sin(this.time * 2 + tile.c) * 2);
-      ctx.quadraticCurveTo(rect.cx, rect.cy, lx + lw * 0.82, ly + lh * 0.65 - Math.cos(this.time * 2 + tile.r) * 2);
+      ctx.moveTo(lx + lw * 0.18, ly + lh * 0.35 + (this.reducedMotion ? 0 : Math.sin(this.time * 2 + tile.c) * 2));
+      ctx.quadraticCurveTo(rect.cx, rect.cy, lx + lw * 0.82, ly + lh * 0.65 - (this.reducedMotion ? 0 : Math.cos(this.time * 2 + tile.r) * 2));
       ctx.stroke();
 
       // Inner dark lip shadow
@@ -536,7 +549,7 @@ export class TacticalBreachRenderer {
 
     // Threatened vs Saved Building status ring
     if (flags.saved) {
-      const pulse = 0.65 + 0.35 * Math.sin(this.time * 6);
+      const pulse = this.reducedMotion ? 0.75 : 0.65 + 0.35 * Math.sin(this.time * 6);
       roundedRectPath(ctx, ix + 1, iy + 1, iw - 2, ih - 2, 5);
       ctx.fillStyle = `rgba(45, 212, 191, ${0.18 + pulse * 0.12})`;
       ctx.fill();
@@ -544,7 +557,7 @@ export class TacticalBreachRenderer {
       ctx.lineWidth = 2.6;
       ctx.stroke();
     } else if (flags.threatened || flags.newlyThreatened) {
-      const pulse = 0.55 + 0.45 * Math.sin(this.time * 6.5);
+      const pulse = this.reducedMotion ? 0.75 : 0.55 + 0.45 * Math.sin(this.time * 6.5);
       roundedRectPath(ctx, ix + 1, iy + 1, iw - 2, ih - 2, 5);
       ctx.fillStyle = `rgba(244, 63, 94, ${0.14 + pulse * 0.16})`;
       ctx.fill();
@@ -635,7 +648,7 @@ export class TacticalBreachRenderer {
     const s = this.tileSize;
     const cx = rect.cx;
     const cy = rect.cy;
-    const pulse = 0.65 + 0.35 * Math.sin(this.time * 3.2 + tile.r + tile.c);
+    const pulse = this.reducedMotion ? 0.75 : 0.65 + 0.35 * Math.sin(this.time * 3.2 + tile.r + tile.c);
 
     // Base metallic plinth
     ctx.fillStyle = '#1e293b';
@@ -714,7 +727,7 @@ export class TacticalBreachRenderer {
   _drawSpawnPad(ctx, sp) {
     const rect = this.tileToRect(sp.r, sp.c);
     const s = this.tileSize;
-    const pulse = 0.5 + 0.5 * Math.sin(this.time * 5.2 + sp.r + sp.c);
+    const pulse = this.reducedMotion ? 0.65 : 0.5 + 0.5 * Math.sin(this.time * 5.2 + sp.r + sp.c);
 
     ctx.save();
     // Pulsing warning hatch
@@ -731,7 +744,7 @@ export class TacticalBreachRenderer {
     ctx.lineWidth = 2;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    const shift = Math.sin(this.time * 5) * 2.5;
+    const shift = this.reducedMotion ? 0 : Math.sin(this.time * 5) * 2.5;
     ctx.beginPath();
     ctx.moveTo(rect.cx - s * 0.13, rect.cy + s * 0.05 + shift);
     ctx.lineTo(rect.cx, rect.cy - s * 0.1 + shift);
@@ -752,7 +765,7 @@ export class TacticalBreachRenderer {
     ctx.strokeStyle = '#38bdf8';
     ctx.lineWidth = Math.max(2.5, this.tileSize * 0.05);
     ctx.setLineDash([6, 5]);
-    ctx.lineDashOffset = -this.time * 28;
+    ctx.lineDashOffset = this.reducedMotion ? 0 : -this.time * 28;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
     ctx.beginPath();
@@ -774,7 +787,7 @@ export class TacticalBreachRenderer {
       if (!targets || targets.length === 0) continue;
 
       ctx.save();
-      const pulse = 0.65 + 0.35 * Math.sin(this.time * 6 + enemy.order);
+      const pulse = this.reducedMotion ? 0.75 : 0.65 + 0.35 * Math.sin(this.time * 6 + enemy.order);
 
       if (enemy.intent?.kind === 'artillery') {
         const tgt = this.tileToRect(targets[0].r, targets[0].c);
@@ -783,7 +796,7 @@ export class TacticalBreachRenderer {
         ctx.strokeStyle = `rgba(244, 63, 94, ${0.7 + pulse * 0.25})`;
         ctx.lineWidth = 2.4;
         ctx.setLineDash([6, 4]);
-        ctx.lineDashOffset = -this.time * 32;
+        ctx.lineDashOffset = this.reducedMotion ? 0 : -this.time * 32;
         ctx.beginPath();
         ctx.moveTo(from.cx, from.cy - this.tileSize * 0.14);
         ctx.quadraticCurveTo(midX, midY, tgt.cx, tgt.cy);
@@ -837,7 +850,7 @@ export class TacticalBreachRenderer {
     const rect = this.tileToRect(mech.r, mech.c);
     const { ox, oy } = this._getSlideOffset(mech.id);
     const s = this.tileSize;
-    const hoverBob = mech.disabled ? 0 : Math.sin(this.time * 3.2 + (mech.id === 'vanguard' ? 0 : mech.id === 'artillery' ? 2 : 4)) * 1.4;
+    const hoverBob = (mech.disabled || this.reducedMotion) ? 0 : Math.sin(this.time * 3.2 + (mech.id === 'vanguard' ? 0 : mech.id === 'artillery' ? 2 : 4)) * 1.4;
     const cx = rect.cx + ox;
     const cy = rect.cy + oy + hoverBob;
 
@@ -1016,7 +1029,7 @@ export class TacticalBreachRenderer {
     const rect = this.tileToRect(enemy.r, enemy.c);
     const { ox, oy } = this._getSlideOffset(enemy.id);
     const s = this.tileSize;
-    const scuttle = Math.sin(this.time * 4.5 + enemy.order * 1.4) * 1.2;
+    const scuttle = this.reducedMotion ? 0 : Math.sin(this.time * 4.5 + enemy.order * 1.4) * 1.2;
     const cx = rect.cx + ox;
     const cy = rect.cy + oy + scuttle;
 
@@ -1185,7 +1198,7 @@ export class TacticalBreachRenderer {
       ctx.strokeStyle = '#38bdf8';
       ctx.lineWidth = 3;
       ctx.setLineDash([7, 5]);
-      ctx.lineDashOffset = -this.time * 40;
+      ctx.lineDashOffset = this.reducedMotion ? 0 : -this.time * 40;
       ctx.beginPath();
       ctx.moveTo(orig.cx, orig.cy);
       ctx.quadraticCurveTo(midX, midY, tgt.cx, tgt.cy);
@@ -1291,7 +1304,7 @@ export class TacticalBreachRenderer {
     if (!mech) return;
     const fromR = this.tileToRect(mech.r, mech.c);
     const moveR = this.tileToRect(hint.moveTo.r, hint.moveTo.c);
-    const pulse = 0.55 + 0.45 * Math.sin(this.time * 5.5);
+    const pulse = this.reducedMotion ? 0.65 : 0.55 + 0.45 * Math.sin(this.time * 5.5);
 
     ctx.save();
     // Golden beacon ring around recommended mech
@@ -1333,7 +1346,7 @@ export class TacticalBreachRenderer {
     ctx.lineCap = 'round';
     if (dashed) {
       ctx.setLineDash([7, 5]);
-      ctx.lineDashOffset = -this.time * 36;
+      ctx.lineDashOffset = this.reducedMotion ? 0 : -this.time * 36;
     }
     ctx.beginPath();
     ctx.moveTo(sx, sy);

@@ -1621,10 +1621,21 @@ export class AbyssDomeGame {
         if (d <= bladeReach + 14) {
           const ang = Math.atan2(p.y - originY, p.x - originX);
           if (Math.abs(normalizeAngle(ang - this.bladeAngle)) <= bladeHalfArc + 0.28) {
-            this._spawnParticles(p.x, p.y, '#99f6e4', 8, 95);
+            this._spawnParticles(p.x, p.y, '#99f6e4', 10, 110);
+            this.explosions.push({
+              kind: 'emp_ring',
+              x: p.x,
+              y: p.y,
+              radius: 26,
+              age: 0,
+              duration: 0.22,
+              color: '#99f6e4',
+            });
+            this._addFloatingText(p.x, p.y - 10, '弹反 +10', '#99f6e4');
+            this.screenShake = Math.max(this.screenShake, 2.2);
             this.enemyProjectiles.splice(i, 1);
             this.score += 10;
-            this._emit('projectile_parried', {});
+            this._emit('projectile_parried', { x: p.x, y: p.y });
           }
         }
       }

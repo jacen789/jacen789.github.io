@@ -17,7 +17,7 @@ import {
 } from './data.js';
 import { DiceForgeRun, getDailyKey } from './engine.js';
 import { DiceForgeAudio } from './audio.js';
-import { createToast, el, registerServiceWorker, bindIds } from '../../../shared/app-kit.js';
+import { bindIds, bindRadioGroup, createToast, el, isImeEvent, registerServiceWorker, watchReducedMotion } from '../../../shared/app-kit.js';
 
 const PIP_LAYOUTS = {
   1: [4],
@@ -28,18 +28,45 @@ const PIP_LAYOUTS = {
   6: [0, 2, 3, 5, 6, 8],
 };
 
+const MAX_DAILY_RECORDS = 45;
+
+function safeNonNegativeInt(val) {
+  const n = Number(val);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
+}
+
+export function pruneDailyCareer(daily, maxDays = MAX_DAILY_RECORDS) {
+  if (!daily || typeof daily !== 'object' || Array.isArray(daily)) return {};
+  const validKeys = Object.keys(daily)
+    .filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k) && daily[k] && typeof daily[k] === 'object' && !Array.isArray(daily[k]))
+    .sort();
+  const keep = validKeys.slice(-maxDays);
+  const out = {};
+  for (const k of keep) {
+    out[k] = {
+      cleared: Boolean(daily[k].cleared),
+      bestFloor: safeNonNegativeInt(daily[k].bestFloor),
+    };
+  }
+  return out;
+}
+
 export function loadCareer() {
   const parsed = readJson(STORAGE_KEY, null);
-  if (!parsed || typeof parsed !== 'object') return { bestFloor: 0, wins: 0, bestDamage: 0, daily: {} };
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { bestFloor: 0, wins: 0, bestDamage: 0, daily: {} };
+  }
   return {
-    bestFloor: Number(parsed.bestFloor) || 0,
-    wins: Number(parsed.wins) || 0,
-    bestDamage: Number(parsed.bestDamage) || 0,
-    daily: parsed.daily && typeof parsed.daily === 'object' ? parsed.daily : {},
+    bestFloor: safeNonNegativeInt(parsed.bestFloor),
+    wins: safeNonNegativeInt(parsed.wins),
+    bestDamage: safeNonNegativeInt(parsed.bestDamage),
+    daily: pruneDailyCareer(parsed.daily),
   };
 }
 
 export function saveCareer(career) {
+  if (!career || typeof career !== 'object') return;
+  career.daily = pruneDailyCareer(career.daily);
   writeJson(STORAGE_KEY, career);
 }
 
@@ -71,6 +98,8 @@ class DiceForgeApp {
     this.recommendation = null;
     this.pendingReplaceSkillId = null;
     this.rollAnimTick = 0;
+    this._runFinishedRecorded = false;
+    this._unwatchReducedMotion = null;
 
     // Pointer drag state
     this.drag = {
@@ -91,6 +120,10 @@ class DiceForgeApp {
     this._registerServiceWorker();
   }
 
+  _hasActiveRun() {
+    return this.run.phase === 'combat' || this.run.phase === 'reward' || this.run.phase === 'campfire';
+  }
+
   _detectInitialMode() {
     if (typeof window === 'undefined') return 'classic';
     const params = new URLSearchParams(window.location.search);
@@ -103,7 +136,7 @@ class DiceForgeApp {
       intentText toast heroName turnPill heroHpText heroHpBar heroStatuses enemyName enemySub
       enemyHpText enemyHpBar enemyStatuses selectionHint buffStrip skillGrid diceCount
       diceTray limitBtn limitFill limitName limitStatus endBtn endBtnTitle endBtnSub dragGhost
-      titleOverlay modeClassic modeDaily dailySeedLabel heroGrid careerStrip startBtn
+      titleOverlay modeGroup modeClassic modeDaily dailySeedLabel heroGrid careerStrip resumeBtn startBtn
       rewardOverlay rewardEyebrow rewardTitle rewardDesc rewardGrid replacePanel replaceTitle
       replaceGrid rewardVitalityBtn rewardSkipBtn campfireOverlay campfireDesc campRestBtn
       campRestDesc forgeList endOverlay endEyebrow endTitle endDesc summaryGrid retryBtn
@@ -113,8 +146,44 @@ class DiceForgeApp {
     });
   }
 
+  _syncMuteButton() {
+    const muted = this.audio.isMuted();
+    this.el.muteBtn.setAttribute('aria-pressed', String(muted));
+    this.el.muteBtn.setAttribute('aria-label', muted ? '开启游戏音效 (M)' : '关闭游戏音效 (M)');
+    this.el.muteBtn.title = muted ? '开启音效 (M)' : '关闭音效 (M)';
+    this.el.muteBtn.textContent = muted ? '🔇' : '♪';
+  }
+
   _bindEvents() {
     window.addEventListener('resize', () => this.stage.resize());
+    this._unwatchReducedMotion = watchReducedMotion((reduced) => this.stage.setReducedMotion(reduced));
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        this._cancelDrag();
+        this.stage.stop();
+      } else {
+        this.stage.start();
+      }
+    });
+    window.addEventListener('pagehide', (e) => {
+      this._cancelDrag();
+      if (e?.persisted) {
+        this.stage.stop();
+      } else {
+        this.stage.destroy();
+        this._unwatchReducedMotion?.();
+        this._unwatchReducedMotion = null;
+      }
+    });
+    window.addEventListener('pageshow', (e) => {
+      if (e?.persisted) {
+        if (!this._unwatchReducedMotion) {
+          this._unwatchReducedMotion = watchReducedMotion((reduced) => this.stage.setReducedMotion(reduced));
+        }
+        this.stage.start();
+      }
+    });
 
     // Title controls
     this.el.modeClassic.addEventListener('click', () => {
@@ -126,6 +195,13 @@ class DiceForgeApp {
       this.audio.select();
       this.selectedMode = 'daily';
       this._renderTitleModal();
+    });
+    bindRadioGroup(this.el.modeGroup);
+    bindRadioGroup(this.el.heroGrid);
+    this.el.resumeBtn.addEventListener('click', () => {
+      if (!this._hasActiveRun()) return;
+      this.audio.select();
+      this.el.titleOverlay.hidden = true;
     });
     this.el.startBtn.addEventListener('click', () => this.startNewRun());
 
@@ -146,10 +222,10 @@ class DiceForgeApp {
     this.el.helpOkBtn.addEventListener('click', () => {
       this.el.helpOverlay.hidden = true;
     });
+    this._syncMuteButton();
     this.el.muteBtn.addEventListener('click', () => {
       const muted = this.audio.toggleMute();
-      this.el.muteBtn.setAttribute('aria-pressed', String(muted));
-      this.el.muteBtn.textContent = muted ? '✕' : '♪';
+      this._syncMuteButton();
       this.showToast(muted ? '音效已静音' : '音效已开启');
     });
 
@@ -199,7 +275,7 @@ class DiceForgeApp {
   }
 
   _onKeyDown(e) {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (isImeEvent(e) || e.metaKey || e.ctrlKey || e.altKey) return;
     const key = e.key.toLowerCase();
 
     if (key === 'm') {
@@ -213,6 +289,11 @@ class DiceForgeApp {
     if (key === 'escape') {
       if (!this.el.helpOverlay.hidden) {
         this.el.helpOverlay.hidden = true;
+        return;
+      }
+      if (!this.el.titleOverlay.hidden && this._hasActiveRun()) {
+        this.audio.select();
+        this.el.titleOverlay.hidden = true;
         return;
       }
       if (this.selectedDieId !== null) {
@@ -264,6 +345,7 @@ class DiceForgeApp {
 
   _updateCareer(isVictory = false) {
     let changed = false;
+    const isFinished = isVictory || this.run.phase === 'gameover';
     if (this.run.floor > this.career.bestFloor) {
       this.career.bestFloor = this.run.floor;
       changed = true;
@@ -272,7 +354,7 @@ class DiceForgeApp {
       this.career.bestDamage = this.run.stats.bestSingleHit;
       changed = true;
     }
-    if (isVictory) {
+    if (isVictory && !this._runFinishedRecorded) {
       this.career.wins += 1;
       changed = true;
     }
@@ -284,7 +366,16 @@ class DiceForgeApp {
         this.career.daily[this.run.dailyKey] = { cleared: nextCleared, bestFloor: nextBest };
         changed = true;
       }
-      recordDailyStamp('dice-forge', { dateKey: this.run.dailyKey, score: this.run.floor, label: `第 ${this.run.floor} 层` });
+      if (isFinished && !this._runFinishedRecorded) {
+        recordDailyStamp('dice-forge', {
+          dateKey: this.run.dailyKey,
+          score: this.run.floor,
+          label: isVictory ? '每日通关' : `第 ${this.run.floor} 层`,
+        });
+      }
+    }
+    if (isFinished) {
+      this._runFinishedRecorded = true;
     }
     if (changed) saveCareer(this.career);
   }
@@ -295,6 +386,7 @@ class DiceForgeApp {
     this.recommendation = null;
     this.pendingReplaceSkillId = null;
     this.rollAnimTick += 1;
+    this._runFinishedRecorded = false;
 
     this.run.start({
       heroId: this.selectedHeroId,
@@ -360,6 +452,7 @@ class DiceForgeApp {
         }
       } else if (ev.type === 'heal') {
         this.stage.spawnFloater('player', `+${ev.amount} 生命`, '#2dd4bf', false);
+        this.audio.heal();
       } else if (ev.type === 'status') {
         if (ev.status === 'burn') {
           this.stage.spawnFloater(ev.target, `🔥+${ev.amount}`, '#fb923c', false);
@@ -403,6 +496,7 @@ class DiceForgeApp {
           ev.hpLost >= 10
         );
       } else if (ev.type === 'boss_phase2') {
+        this.audio.bossPhase2();
         this.stage.triggerShake(14);
         this.stage.spawnVfx('enemy', 'fire');
         this.showToast(`🔥 ${ev.text}`, 3600);
@@ -977,20 +1071,31 @@ class DiceForgeApp {
 
   _renderTitleModal() {
     const today = getDailyKey();
-    this.el.dailySeedLabel.textContent = `今日种子 ${today} · 固定骰运`;
-    this.el.modeClassic.classList.toggle('is-active', this.selectedMode === 'classic');
-    this.el.modeClassic.setAttribute('aria-checked', String(this.selectedMode === 'classic'));
-    this.el.modeDaily.classList.toggle('is-active', this.selectedMode === 'daily');
-    this.el.modeDaily.setAttribute('aria-checked', String(this.selectedMode === 'daily'));
+    const activeRun = this._hasActiveRun();
+    this.el.resumeBtn.hidden = !activeRun;
+    this.el.startBtn.className = activeRun ? 'df-secondary-btn' : 'df-primary-btn';
+    this.el.startBtn.textContent = activeRun ? '重开新局' : '踏入黑曜地牢';
 
+    this.el.dailySeedLabel.textContent = `今日种子 ${today} · 固定骰运`;
+    const isClassic = this.selectedMode === 'classic';
+    this.el.modeClassic.classList.toggle('is-active', isClassic);
+    this.el.modeClassic.setAttribute('aria-checked', String(isClassic));
+    this.el.modeClassic.tabIndex = isClassic ? 0 : -1;
+    this.el.modeDaily.classList.toggle('is-active', !isClassic);
+    this.el.modeDaily.setAttribute('aria-checked', String(!isClassic));
+    this.el.modeDaily.tabIndex = !isClassic ? 0 : -1;
+
+    const hadHeroFocus = typeof document !== 'undefined' && this.el.heroGrid.contains(document.activeElement);
     const heroNodes = HEROES.map((h) => {
+      const selected = h.id === this.selectedHeroId;
       const btn = el(
         'button',
         {
           type: 'button',
-          className: `df-hero-card${h.id === this.selectedHeroId ? ' is-selected' : ''}`,
+          className: `df-hero-card${selected ? ' is-selected' : ''}`,
           role: 'radio',
-          'aria-checked': String(h.id === this.selectedHeroId),
+          'aria-checked': String(selected),
+          tabindex: selected ? '0' : '-1',
           onClick: () => {
             this.audio.select();
             this.selectedHeroId = h.id;
@@ -1006,6 +1111,9 @@ class DiceForgeApp {
       return btn;
     });
     this.el.heroGrid.replaceChildren(...heroNodes);
+    if (hadHeroFocus) {
+      this.el.heroGrid.querySelector('[aria-checked="true"]')?.focus();
+    }
 
     const todayRec = this.career.daily[today];
     const dailyText = todayRec?.cleared ? '已通关' : todayRec?.bestFloor ? `第 ${todayRec.bestFloor} 层` : '未挑战';

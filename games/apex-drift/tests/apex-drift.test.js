@@ -13,7 +13,9 @@ import {
   summarizeRace,
   applyRaceResult,
   createDefaultRecords,
+  normalizeRecords,
 } from '../js/engine.js';
+import { DriftAudio } from '../js/audio.js';
 
 test('apex-drift builds smooth closed circuit geometry and deterministic daily circuits', () => {
   const geom = buildTrackGeometry(CIRCUITS[0]);
@@ -105,4 +107,71 @@ test('apex-drift interpolates ghost car poses and persists track bests & ghost f
   assert.equal(records.goldMedals, 1);
   assert.equal(records.dailyDate, '2026-12-20');
   assert.ok(Array.isArray(records.ghosts.daily));
+});
+
+test('apex-drift preserves faster PB ghost on slow Lap 1, completes 3 laps, clears stale daily ghost on rollover, and uses canonical Synth keys', () => {
+  const savedFastGhost = [[0, 0, 0, 0], [4, 50, 0, 0], [8.5, 100, 0, 0]];
+  const session = createRaceSession('neon-oval', { ghostFrames: savedFastGhost });
+  session.phase = 'racing';
+  const samples = session.geometry.samples;
+  const finishLap = (lapDuration) => {
+    session.furthestCheckpoint = 3;
+    session.lastSampleIdx = samples.length - 2;
+    session.raceTimeSec += lapDuration;
+    session.car.x = samples[1].x;
+    session.car.y = samples[1].y;
+    session.car.vx = Math.cos(samples[1].heading) * 200;
+    session.car.vy = Math.sin(samples[1].heading) * 200;
+    session.car.heading = samples[1].heading;
+    session.currentLapGhost = [[0, 0, 0, 0], [lapDuration, 10, 0, 0]];
+    stepRace(session, 0.01, { throttle: true });
+  };
+
+  // Slow Lap 1 (14s > 8.5s saved ghost) must NOT clobber the faster saved PB ghost!
+  finishLap(14);
+  assert.equal(session.lap, 2);
+  assert.equal(session.ghostPlayback, savedFastGhost);
+
+  // Blazing Lap 2 (7.2s < 8.5s) DOES promote the new faster lap ghost for Lap 3
+  finishLap(7.2);
+  assert.equal(session.lap, 3);
+  assert.notEqual(session.ghostPlayback, savedFastGhost);
+
+  // Lap 3 finishes the 3-lap race cleanly
+  finishLap(7.5);
+  assert.equal(session.phase, 'finished');
+  assert.equal(session.lapTimes.length, 3);
+
+  // Stale daily best & ghost are invalidated when UTC day rolls over
+  const prevRecords = {
+    ...createDefaultRecords(),
+    dailyDate: '2026-12-20',
+    dailyBestSec: 36.2,
+    bestTimes: { daily: 36.2, 'neon-oval': 34.0 },
+    ghosts: { daily: savedFastGhost, 'neon-oval': savedFastGhost },
+  };
+  const rolled = normalizeRecords(prevRecords, '2026-12-21');
+  assert.equal(rolled.bestTimes.daily, undefined);
+  assert.equal(rolled.ghosts.daily, undefined);
+  assert.equal(rolled.bestTimes['neon-oval'], 34.0);
+  assert.ok(Array.isArray(rolled.ghosts['neon-oval']));
+
+  // DriftAudio passes canonical Synth options only (gain/filterType/filterFreq/step)
+  const audio = new DriftAudio();
+  const calls = [];
+  audio.tone = (opts) => calls.push(['tone', opts]);
+  audio.noise = (opts) => calls.push(['noise', opts]);
+  audio.arp = (_notes, opts) => calls.push(['arp', opts]);
+  audio.playCountdown(1);
+  audio.playDriftChirp(2);
+  audio.playSlingshot(2);
+  audio.playNitro();
+  audio.playWall();
+  audio.playLap(true);
+  assert.ok(calls.length >= 6);
+  for (const [, opts] of calls) {
+    assert.equal('vol' in opts, false);
+    assert.equal('spacing' in opts, false);
+    assert.equal('filter' in opts, false);
+  }
 });

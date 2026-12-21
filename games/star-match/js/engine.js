@@ -1358,7 +1358,7 @@ export class StarMatchGame {
   }
 
   _rollBuffChoices() {
-    const pool = BUFF_POOL.slice();
+    const pool = BUFF_POOL.filter((b) => !(b.id === 'blast_amp' && this.activeBuffs.blastAmp > 0));
     for (let i = pool.length - 1; i > 0; i -= 1) {
       const j = this._randInt(i + 1);
       const tmp = pool[i];

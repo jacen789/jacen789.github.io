@@ -15,7 +15,7 @@
   <script defer data-mobile="pulse-beat" data-orientation="landscape" src="../../shared/mobile.js?v=7"></script>
 </head>
 <body>
-  <div class="ui-stage" id="pulse-stage">
+  <main class="ui-stage" id="pulse-stage">
     <canvas id="pulse-canvas" aria-label="星脉节拍 4 轨音游赛道"></canvas>
 
     <header class="ui-hud" aria-label="对局信息">
@@ -29,13 +29,14 @@
         <div class="ui-pill"><span>连击</span><strong id="hud-combo">0</strong></div>
       </div>
       <div data-screen-slot>
-        <button type="button" class="ui-chip" id="btn-mute" aria-pressed="false" title="切换静音">🔊</button>
-        <button type="button" class="ui-chip" id="btn-pause" title="暂停或继续" disabled>暂停</button>
+        <button type="button" class="ui-chip" id="btn-mute" aria-pressed="false" aria-label="关闭音效" title="关闭音效 (M)">🔊</button>
+        <button type="button" class="ui-chip" id="btn-pause" title="暂停或继续 (P)" disabled>暂停</button>
         <button type="button" class="ui-chip" id="btn-lobby" title="选择曲目">曲库</button>
       </div>
     </header>
 
     <div class="progress-rail" aria-hidden="true"><div class="progress-fill" id="song-progress"></div></div>
+    <p class="sr-only" id="pulse-live" role="status" aria-live="polite"></p>
 
     <div class="touch-lanes" id="touch-lanes" aria-label="4 轨触控打击区">
       <button type="button" class="lane-pad" data-lane="0" aria-label="第 1 轨 D">D</button>
@@ -44,7 +45,7 @@
       <button type="button" class="lane-pad" data-lane="3" aria-label="第 4 轨 K">K</button>
     </div>
 
-    <section class="ui-overlay" id="lobby-overlay" data-screen-slot="overlay-corner" aria-label="曲目选择">
+    <section class="ui-overlay" id="lobby-overlay" role="dialog" aria-modal="true" data-screen-slot="overlay-corner" aria-label="曲目选择">
       <div class="ui-panel">
         <div class="ui-panel-head">
           <div>
@@ -84,7 +85,25 @@
       </div>
     </section>
 
-    <section class="ui-overlay" id="result-overlay" hidden aria-label="演奏结算">
+    <section class="ui-overlay" id="pause-overlay" role="dialog" aria-modal="true" hidden aria-label="演奏已暂停">
+      <div class="ui-panel ui-panel--compact">
+        <div class="ui-panel-head">
+          <div>
+            <p class="ui-eyebrow">PAUSED · 节奏暂挂</p>
+            <h2>演奏已暂停</h2>
+          </div>
+        </div>
+        <div class="ui-panel-head">
+          <div class="ui-group">
+            <button type="button" class="ui-chip" id="btn-pause-restart">重新演奏</button>
+            <button type="button" class="ui-chip" id="btn-pause-lobby">更换曲目</button>
+          </div>
+          <button type="button" class="ui-btn-primary fx-press" id="btn-resume">继续演奏</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="ui-overlay" id="result-overlay" role="dialog" aria-modal="true" hidden aria-label="演奏结算">
       <div class="ui-panel ui-panel--compact">
         <div class="ui-panel-head">
           <div>
@@ -109,7 +128,7 @@
         </div>
       </div>
     </section>
-  </div>
+  </main>
   <script type="module" src="./js/app.js"></script>
 </body>
 </html>

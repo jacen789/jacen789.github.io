@@ -67,7 +67,7 @@
         <button type="button" class="ui-btn ab-btn ab-chip-btn is-on" id="ab-autoaim-btn" aria-pressed="true" title="智能锁定辅助（键鼠/纯键盘/触屏友好）">锁敌: 开</button>
         <button type="button" class="ui-btn ab-btn ab-chip-btn" id="ab-weapon-btn" title="选择圣殿兵器或重新开局">⚔ 兵器</button>
         <button type="button" class="ui-btn ab-btn ab-chip-btn" id="ab-codex-btn" title="查看双重共振图鉴与操作指南 (?)">✦ 图鉴</button>
-        <button type="button" class="ui-btn ui-icon-btn ab-btn ab-icon-btn" id="ab-pause-btn" aria-label="暂停或继续 (P)" title="暂停 / 继续 (P)">⏸</button>
+        <button type="button" class="ui-btn ui-icon-btn ab-btn ab-icon-btn" id="ab-pause-btn" aria-pressed="false" aria-label="暂停或继续 (P)" title="暂停 / 继续 (P)">⏸</button>
         <button type="button" class="ui-btn ui-icon-btn ab-btn ab-icon-btn" id="ab-mute-btn" aria-pressed="false" aria-label="开关音效 (M)" title="开关音效 (M)">♪</button>
       </div>
     </header>
@@ -83,6 +83,7 @@
             height="660"
             aria-label="星殿斩魂 60fps 动作肉鸽神殿竞技场"
           ></canvas>
+          <div class="sr-only" id="ab-live-status" role="status" aria-live="polite"></div>
 
           <!-- Contextual Floating Action Prompts -->
           <div class="ab-stage-prompts" id="ab-stage-prompts">

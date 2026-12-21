@@ -30,10 +30,15 @@ export class PulseRenderer {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.juice = juice;
+    this.reducedMotion = false;
     this.w = 800;
     this.h = 450;
     this.dpr = 1;
     this.judgePop = { text: '', color: '#fff', age: 1 };
+  }
+
+  setReducedMotion(flag) {
+    this.reducedMotion = Boolean(flag);
   }
 
   resize(w, h, dpr) {
@@ -78,7 +83,7 @@ export class PulseRenderer {
     const h = this.h;
     const cx = w * 0.5;
     const topY = h * 0.14;
-    const hitY = h * 0.80;
+    const hitY = h * 0.76;
     const botY = h * 0.98;
     const topHalfW = Math.min(w * 0.15, 130);
     const hitHalfW = Math.min(w * 0.39, 340);
@@ -114,7 +119,7 @@ export class PulseRenderer {
     return clamp(Math.floor(normalized * LANE_COUNT), 0, LANE_COUNT - 1);
   }
 
-  render(session, dtSec) {
+  render(session, dtSec, resumeCountdownSec = 0) {
     const ctx = this.ctx;
     const m = this._metrics();
     this.judgePop.age = Math.min(1, this.judgePop.age + dtSec * 2.7);
@@ -132,7 +137,7 @@ export class PulseRenderer {
 
     this.juice.applyShake(ctx);
 
-    const energy = session ? session.beatEnergy : 0.25;
+    const energy = this.reducedMotion ? 0.2 : (session ? session.beatEnergy : 0.25);
     const fever = Boolean(session?.fever);
 
     // Horizon sun / synth bloom
@@ -152,7 +157,9 @@ export class PulseRenderer {
     const barCount = 10;
     for (let side = -1; side <= 1; side += 2) {
       for (let i = 0; i < barCount; i += 1) {
-        const wave = 0.28 + 0.72 * Math.abs(Math.sin(t * 4.2 + i * 0.65 + side));
+        const wave = this.reducedMotion
+          ? 0.42 + (i % 3) * 0.12
+          : 0.28 + 0.72 * Math.abs(Math.sin(t * 4.2 + i * 0.65 + side));
         const bh = (18 + 68 * wave * (0.55 + energy * 0.65)) * (m.h / 460);
         const bx = side < 0
           ? m.cx - m.hitHalfW - 22 - i * 14
@@ -370,6 +377,24 @@ export class PulseRenderer {
         }
         ctx.restore();
       }
+    }
+
+    if (resumeCountdownSec > 0) {
+      const beat = Math.max(1, Math.ceil(resumeCountdownSec / 0.55));
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = 'rgba(6, 9, 16, 0.56)';
+      ctx.beginPath();
+      ctx.arc(m.cx, m.h * 0.44, 46, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = '#f5b942';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = '#fef08a';
+      ctx.font = '900 44px system-ui, -apple-system, sans-serif';
+      ctx.fillText(String(beat), m.cx, m.h * 0.44 + 2);
+      ctx.restore();
     }
 
     // 6. JuiceBox Additive Particles + Shockwaves + Screen Flash

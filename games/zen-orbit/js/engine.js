@@ -13,7 +13,7 @@ export const PROBE_R = 7;
 export const MAX_LAUNCH_SPEED = 460;
 const GRAV_K = 460000;
 
-// 12 minimalist handcrafted stages: positive mass = gravity well, negative mass = repulsor
+// 15 minimalist handcrafted stages: positive mass = gravity well, negative mass = repulsor
 export const STAGES = [
   { id: 1, name: '初弦', start: [140, 280], goal: [850, 280], bodies: [{ x: 500, y: 390, r: 44, m: 120 }], stars: [[500, 225]] },
   { id: 2, name: '弧光', start: [130, 420], goal: [860, 150], bodies: [{ x: 490, y: 280, r: 50, m: 165 }], stars: [[360, 175], [640, 145]] },
@@ -32,16 +32,32 @@ export const STAGES = [
   { id: 15, name: '银河终曲', start: [115, 150], goal: [875, 420], bodies: [{ x: 350, y: 320, r: 42, m: 165 }, { x: 520, y: 160, r: 36, m: -120 }, { x: 700, y: 310, r: 44, m: 175 }], portals: [[260, 420], [610, 130]], stars: [[205, 300], [510, 305], [780, 230]] },
 ];
 
+const PHYSICS_DT = 1 / 240;
+const STAR_BODY_CLEARANCE = PROBE_R + 30;
+
+function pickSafeStar(rng, minX, maxX, bodies, existingStars) {
+  for (let attempt = 0; attempt < 48; attempt += 1) {
+    const sx = rng.int(minX, maxX);
+    const sy = rng.int(100, WORLD_H - 100);
+    const clearBodies = bodies.every((b) => Math.hypot(sx - b.x, sy - b.y) >= b.r + STAR_BODY_CLEARANCE);
+    const clearStars = existingStars.every(([ox, oy]) => Math.hypot(sx - ox, sy - oy) >= 72);
+    if (clearBodies && clearStars) return [sx, sy];
+  }
+  // Deterministic safe fallback above/below the nearest body
+  const ref = bodies[0];
+  const fy = ref.y > WORLD_H * 0.5 ? Math.max(96, ref.y - ref.r - STAR_BODY_CLEARANCE - 24) : Math.min(WORLD_H - 96, ref.y + ref.r + STAR_BODY_CLEARANCE + 24);
+  return [Math.round((minX + maxX) * 0.5), Math.round(fy)];
+}
+
 export function createDailyStage(dateKey = formatUtcDateKey()) {
   const rng = createRngToolkit(hashSeed(`zen-orbit-daily:${dateKey}`));
   const bodies = [
     { x: rng.int(340, 440), y: rng.int(170, 390), r: rng.int(34, 46), m: rng.int(115, 175) },
     { x: rng.int(560, 680), y: rng.int(160, 400), r: rng.int(32, 44), m: rng.next() < 0.45 ? -rng.int(95, 130) : rng.int(110, 165) },
   ];
-  const stars = [
-    [rng.int(310, 460), rng.int(120, 440)],
-    [rng.int(530, 720), rng.int(120, 440)],
-  ];
+  const stars = [];
+  stars.push(pickSafeStar(rng, 290, 470, bodies, stars));
+  stars.push(pickSafeStar(rng, 520, 740, bodies, stars));
   return {
     id: 'daily',
     name: `每日星轨 · ${dateKey.slice(5)}`,
@@ -66,6 +82,7 @@ export function createOrbitState(stageId = 1, dateKey = formatUtcDateKey()) {
     shots: 0,
     flightSec: 0,
     warpCooldown: 0,
+    accumSec: 0,
     probe: { x: stage.start[0], y: stage.start[1], vx: 0, vy: 0 },
     trail: [],
     lastTrail: [],
@@ -111,6 +128,7 @@ export function launchProbe(state, vx, vy) {
   state.stars.forEach((s) => { s.collected = false; });
   state.flightSec = 0;
   state.warpCooldown = 0;
+  state.accumSec = 0;
   state.shots += 1;
   state.phase = 'flying';
   return true;
@@ -126,27 +144,38 @@ export function predictTrajectory(stage, vx, vy, steps = 90) {
   let curVy = vy * scale;
   let warpCd = 0;
   const pts = [[x, y]];
-  const dt = 0.025;
+  // Integrate with the exact same PHYSICS_DT substeps as stepOrbit so preview matches flight at any refresh rate.
+  const substepsPerDot = 6; // 6 * (1/240) = 0.025s per preview dot
   for (let i = 0; i < steps; i += 1) {
-    warpCd = Math.max(0, warpCd - dt);
-    const { ax, ay } = gravityAccel(x, y, stage.bodies);
-    curVx += ax * dt;
-    curVy += ay * dt;
-    x += curVx * dt;
-    y += curVy * dt;
-    if (warpCd <= 0 && stage.portals) {
-      const warp = tryPortalWarp(x, y, stage.portals);
-      if (warp) {
-        x = warp.toX;
-        y = warp.toY;
-        warpCd = 0.25;
-        pts.push([x, y, true]);
-        continue;
+    let warped = false;
+    let ended = false;
+    for (let s = 0; s < substepsPerDot; s += 1) {
+      warpCd = Math.max(0, warpCd - PHYSICS_DT);
+      const { ax, ay } = gravityAccel(x, y, stage.bodies);
+      curVx += ax * PHYSICS_DT;
+      curVy += ay * PHYSICS_DT;
+      x += curVx * PHYSICS_DT;
+      y += curVy * PHYSICS_DT;
+      if (warpCd <= 0 && stage.portals) {
+        const warp = tryPortalWarp(x, y, stage.portals);
+        if (warp) {
+          x = warp.toX;
+          y = warp.toY;
+          warpCd = 0.25;
+          warped = true;
+        }
+      }
+      if (x < -80 || x > WORLD_W + 80 || y < -80 || y > WORLD_H + 80) {
+        ended = true;
+        break;
+      }
+      if (stage.bodies.some((b) => Math.hypot(x - b.x, y - b.y) <= b.r + PROBE_R)) {
+        ended = true;
+        break;
       }
     }
-    pts.push([x, y]);
-    if (x < -80 || x > WORLD_W + 80 || y < -80 || y > WORLD_H + 80) break;
-    if (stage.bodies.some((b) => Math.hypot(x - b.x, y - b.y) <= b.r + PROBE_R)) break;
+    pts.push(warped ? [x, y, true] : [x, y]);
+    if (ended) break;
   }
   return pts;
 }
@@ -155,19 +184,21 @@ export function stepOrbit(state, dtSec) {
   state.events = [];
   if (state.phase !== 'flying') return;
   const totalDt = clamp(dtSec, 0, 0.05);
-  const substeps = 4;
-  const dt = totalDt / substeps;
+  state.accumSec = (state.accumSec || 0) + totalDt;
   const p = state.probe;
   let warpedThisStep = false;
+  let stepped = false;
 
-  for (let s = 0; s < substeps; s += 1) {
-    state.flightSec += dt;
-    state.warpCooldown = Math.max(0, state.warpCooldown - dt);
+  while (state.accumSec >= PHYSICS_DT) {
+    state.accumSec -= PHYSICS_DT;
+    stepped = true;
+    state.flightSec += PHYSICS_DT;
+    state.warpCooldown = Math.max(0, state.warpCooldown - PHYSICS_DT);
     const { ax, ay } = gravityAccel(p.x, p.y, state.stage.bodies);
-    p.vx += ax * dt;
-    p.vy += ay * dt;
-    p.x += p.vx * dt;
-    p.y += p.vy * dt;
+    p.vx += ax * PHYSICS_DT;
+    p.vy += ay * PHYSICS_DT;
+    p.x += p.vx * PHYSICS_DT;
+    p.y += p.vy * PHYSICS_DT;
 
     if (state.warpCooldown <= 0 && state.stage.portals) {
       const warp = tryPortalWarp(p.x, p.y, state.stage.portals);
@@ -215,8 +246,10 @@ export function stepOrbit(state, dtSec) {
     }
   }
 
-  state.trail.push(warpedThisStep ? [p.x, p.y, true] : [p.x, p.y]);
-  if (state.trail.length > 220) state.trail.shift();
+  if (stepped) {
+    state.trail.push(warpedThisStep ? [p.x, p.y, true] : [p.x, p.y]);
+    if (state.trail.length > 220) state.trail.shift();
+  }
 }
 
 export function createDefaultRecords() {

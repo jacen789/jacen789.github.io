@@ -17,7 +17,7 @@ import {
 import { AstraBladeEngine, getDailyKey, getDailyWeaponId } from './engine.js';
 import { AstraBladeRenderer } from './render.js';
 import { AstraBladeAudio } from './audio.js';
-import { el, formatClock, registerServiceWorker, watchReducedMotion, bindIds } from '../../../shared/app-kit.js';
+import { el, formatClock, watchReducedMotion, bindIds, bindTablist, isImeEvent } from '../../../shared/app-kit.js';
 import { gameStorage, recordDailyStamp } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'astra_blade_v1';
@@ -110,11 +110,14 @@ function boot() {
   const renderer = new AstraBladeRenderer(canvas);
   const audio = new AstraBladeAudio();
 
-  watchReducedMotion((reduced) => renderer.setReducedMotion(reduced));
+  watchReducedMotion((reduced) => {
+    renderer.setReducedMotion(reduced);
+    engine.setReducedMotion(reduced);
+  });
 
   const dom = bindIds('ab-', `
     dailyTag actLabel roomVal hpPill hpFill hpVal shieldVal dashPips castPips goldVal
-    rerollVal modeStandard modeDaily weaponBtn codexBtn pauseBtn muteBtn reopenBoonBtn
+    rerollVal modeStandard modeDaily weaponBtn codexBtn pauseBtn muteBtn liveStatus reopenBoonBtn
     reopenShopBtn rerollGatesBtn rerollGatesCount pauseOverlay resumeBtn pauseWeaponBtn
     pauseCodexBtn buildWeapon buildDuos buildBoons boonDialog boonEyebrow boonTitle boonGrid
     boonRerollBtn boonRerollCount boonOpenCodexBtn weaponDialog weaponGrid weaponRecords
@@ -158,6 +161,7 @@ function boot() {
     engine.paused = manualPaused || isAnyDialogOpen();
     if (engine.paused) clearMovement();
     dom.pauseOverlay.hidden = !manualPaused || isAnyDialogOpen();
+    dom.pauseBtn.setAttribute('aria-pressed', String(manualPaused));
     dom.pauseBtn.textContent = manualPaused ? '▶' : '⏸';
     if (manualPaused && engine.player) {
       const p = engine.player;
@@ -458,94 +462,140 @@ function boot() {
     }
   }
 
+  let lastHudScalarKey = '';
+  let lastDashKey = '';
+  let lastCastKey = '';
+  let lastBuildKey = '';
+  let lastAnnouncedBanner = '';
+
+  function announceMilestone(text) {
+    if (!dom.liveStatus || !text || text === lastAnnouncedBanner) return;
+    lastAnnouncedBanner = text;
+    dom.liveStatus.textContent = text;
+  }
+
   function syncHud() {
     const snap = engine.getSnapshot();
     const p = snap.player;
 
-    dom.dailyTag.hidden = snap.mode !== 'daily';
-    dom.modeStandard.classList.toggle('is-active', snap.mode === 'standard');
-    dom.modeStandard.setAttribute('aria-pressed', String(snap.mode === 'standard'));
-    dom.modeDaily.classList.toggle('is-active', snap.mode === 'daily');
-    dom.modeDaily.setAttribute('aria-pressed', String(snap.mode === 'daily'));
+    if (snap.banner?.timer > 0 && snap.banner.text) {
+      const msg = snap.banner.sub ? `${snap.banner.text}，${snap.banner.sub}` : snap.banner.text;
+      announceMilestone(msg);
+    }
 
-    dom.actLabel.textContent = `第 ${snap.act} 幕 · ${snap.actName}`;
-    dom.roomVal.textContent = `${snap.room}/${snap.totalRooms} 室`;
+    const hpCeil = Math.ceil(p.hp);
+    const shieldCeil = Math.ceil(p.shield);
+    const specialTenths = p.specialCooldown > 0 ? Math.ceil(p.specialCooldown * 10) : 0;
+    const castReady = p.castAmmo > 0 && !p.castCooldown ? 1 : 0;
+    const boonOpen = dom.boonDialog.open ? 1 : 0;
+    const shopOpen = dom.shopDialog.open ? 1 : 0;
+    const canRerollGates = (snap.phase === 'gate_select' || snap.phase === 'shop') && snap.gates.length > 1 && p.rerolls > 0 ? 1 : 0;
 
-    const hpPct = Math.max(0, Math.min(100, (p.hp / Math.max(1, p.maxHp)) * 100));
-    dom.hpFill.style.width = `${hpPct.toFixed(1)}%`;
-    dom.hpVal.textContent = `${Math.ceil(p.hp)}/${p.maxHp}`;
-    dom.hpPill.classList.toggle('is-low', hpPct <= 30);
-    dom.shieldVal.hidden = p.shield <= 0;
-    dom.shieldVal.textContent = `+${Math.ceil(p.shield)}盾`;
+    const scalarKey = `${snap.mode}|${snap.act}|${snap.room}|${hpCeil}|${p.maxHp}|${shieldCeil}|${p.gold}|${p.rerolls}|${engine.autoAimEnabled ? 1 : 0}|${snap.phase}|${boonOpen}|${shopOpen}|${canRerollGates}|${specialTenths}|${p.dashCharges}|${p.castAmmo}|${castReady}`;
+    if (scalarKey !== lastHudScalarKey) {
+      lastHudScalarKey = scalarKey;
 
-    // Keep touch targets active for buffered inputs while showing actual readiness.
-    const seconds = p.specialCooldown > 0 ? (Math.ceil(p.specialCooldown * 10) / 10).toFixed(1) + 's' : '';
-    for (const [button, label, detail, ready] of [
-      [dom.touchSpecial, '战技', seconds, !seconds],
-      [dom.touchDash, '闪避', String(p.dashCharges), p.dashCharges > 0],
-      [dom.touchCast, '星标', String(p.castAmmo), p.castAmmo > 0 && !p.castCooldown],
-    ]) {
-      button.classList.toggle('is-spent', !ready);
-      if (button.dataset.detail !== detail) {
-        button.dataset.detail = detail;
-        button.setAttribute('aria-label', label + (detail ? ' 剩余 ' + detail : ' 就绪'));
+      dom.dailyTag.hidden = snap.mode !== 'daily';
+      dom.modeStandard.classList.toggle('is-active', snap.mode === 'standard');
+      dom.modeStandard.setAttribute('aria-pressed', String(snap.mode === 'standard'));
+      dom.modeDaily.classList.toggle('is-active', snap.mode === 'daily');
+      dom.modeDaily.setAttribute('aria-pressed', String(snap.mode === 'daily'));
+
+      dom.actLabel.textContent = `第 ${snap.act} 幕 · ${snap.actName}`;
+      dom.roomVal.textContent = `${snap.room}/${snap.totalRooms} 室`;
+
+      const hpPct = Math.max(0, Math.min(100, (p.hp / Math.max(1, p.maxHp)) * 100));
+      dom.hpFill.style.width = `${hpPct.toFixed(1)}%`;
+      dom.hpVal.textContent = `${hpCeil}/${p.maxHp}`;
+      dom.hpPill.classList.toggle('is-low', hpPct <= 30);
+      dom.shieldVal.hidden = p.shield <= 0;
+      dom.shieldVal.textContent = `+${shieldCeil}盾`;
+
+      // Keep touch targets active for buffered inputs while showing actual readiness.
+      const seconds = specialTenths > 0 ? (specialTenths / 10).toFixed(1) + 's' : '';
+      for (const [button, label, detail, ready] of [
+        [dom.touchSpecial, '战技', seconds, !seconds],
+        [dom.touchDash, '闪避', String(p.dashCharges), p.dashCharges > 0],
+        [dom.touchCast, '星标', String(p.castAmmo), Boolean(castReady)],
+      ]) {
+        button.classList.toggle('is-spent', !ready);
+        if (button.dataset.detail !== detail) {
+          button.dataset.detail = detail;
+          button.setAttribute('aria-label', label + (detail ? ' 剩余 ' + detail : ' 就绪'));
+        }
       }
+
+      dom.goldVal.textContent = `◈ ${p.gold}`;
+      dom.rerollVal.textContent = `🎲 ${p.rerolls}`;
+
+      dom.autoAimBtn.textContent = `锁敌: ${engine.autoAimEnabled ? '开' : '关'}`;
+      dom.autoAimBtn.classList.toggle('is-on', engine.autoAimEnabled);
+      dom.autoAimBtn.setAttribute('aria-pressed', String(engine.autoAimEnabled));
+
+      // Floating contextual arena prompts
+      dom.reopenBoonBtn.hidden = !(snap.phase === 'reward_choice' && !dom.boonDialog.open);
+      dom.reopenShopBtn.hidden = !(snap.phase === 'shop' && !dom.shopDialog.open);
+      dom.rerollGatesBtn.hidden = !canRerollGates;
+      dom.rerollGatesCount.textContent = String(p.rerolls);
     }
 
-    // Dash & Cast pips
-    const dashNodes = [];
-    for (let i = 0; i < p.maxDashCharges; i++) {
-      dashNodes.push(el('span', `ab-pip ab-pip--dash${i < p.dashCharges ? ' is-ready' : ''}`));
+    // Dash & Cast pips (rebuilt only when count/max changes)
+    const dashKey = `${p.dashCharges}/${p.maxDashCharges}`;
+    if (dashKey !== lastDashKey) {
+      lastDashKey = dashKey;
+      const dashNodes = [];
+      for (let i = 0; i < p.maxDashCharges; i++) {
+        dashNodes.push(el('span', `ab-pip ab-pip--dash${i < p.dashCharges ? ' is-ready' : ''}`));
+      }
+      dom.dashPips.replaceChildren(...dashNodes);
     }
-    dom.dashPips.replaceChildren(...dashNodes);
 
-    const castNodes = [];
-    for (let i = 0; i < p.maxCastAmmo; i++) {
-      castNodes.push(el('span', `ab-pip ab-pip--cast${i < p.castAmmo ? ' is-ready' : ''}`));
+    const castKey = `${p.castAmmo}/${p.maxCastAmmo}`;
+    if (castKey !== lastCastKey) {
+      lastCastKey = castKey;
+      const castNodes = [];
+      for (let i = 0; i < p.maxCastAmmo; i++) {
+        castNodes.push(el('span', `ab-pip ab-pip--cast${i < p.castAmmo ? ' is-ready' : ''}`));
+      }
+      dom.castPips.replaceChildren(...castNodes);
     }
-    dom.castPips.replaceChildren(...castNodes);
 
-    dom.goldVal.textContent = `◈ ${p.gold}`;
-    dom.rerollVal.textContent = `🎲 ${p.rerolls}`;
+    // Active Build Bar (rebuilt only when weapon, duos, hammers, or boons change)
+    const buildKey = `${snap.weapon.id}|${snap.unlockedDuos.map((d) => d.id).join(',')}|${snap.ownedHammers.map((h) => h.id).join(',')}|${snap.ownedBoons.map((b) => `${b.spec.id}:${b.level}`).join(',')}`;
+    if (buildKey !== lastBuildKey) {
+      lastBuildKey = buildKey;
+      dom.buildWeapon.textContent = `⚔ ${snap.weapon.name}`;
+      dom.buildDuos.replaceChildren(
+        ...snap.unlockedDuos.map((d) => el('span', 'ab-tag ab-tag--duo', `✦ ${d.name}`))
+      );
 
-    dom.autoAimBtn.textContent = `锁敌: ${engine.autoAimEnabled ? '开' : '关'}`;
-    dom.autoAimBtn.classList.toggle('is-on', engine.autoAimEnabled);
-    dom.autoAimBtn.setAttribute('aria-pressed', String(engine.autoAimEnabled));
-
-    // Floating contextual arena prompts
-    dom.reopenBoonBtn.hidden = !(snap.phase === 'reward_choice' && !dom.boonDialog.open);
-    dom.reopenShopBtn.hidden = !(snap.phase === 'shop' && !dom.shopDialog.open);
-    const canRerollGates = (snap.phase === 'gate_select' || snap.phase === 'shop') && snap.gates.length > 1 && p.rerolls > 0;
-    dom.rerollGatesBtn.hidden = !canRerollGates;
-    dom.rerollGatesCount.textContent = String(p.rerolls);
-
-    // Active Build Bar
-    dom.buildWeapon.textContent = `⚔ ${snap.weapon.name}`;
-    dom.buildDuos.replaceChildren(
-      ...snap.unlockedDuos.map((d) => el('span', 'ab-tag ab-tag--duo', `✦ ${d.name}`))
-    );
-
-    const boonNodes = [];
-    for (const h of snap.ownedHammers) {
-      boonNodes.push(el('span', 'ab-tag ab-tag--hammer', `⚒ ${h.name}`));
+      const boonNodes = [];
+      for (const h of snap.ownedHammers) {
+        boonNodes.push(el('span', 'ab-tag ab-tag--hammer', `⚒ ${h.name}`));
+      }
+      for (const b of snap.ownedBoons) {
+        const node = el('span', 'ab-tag', `${b.patronMeta.symbol} ${b.spec.name}${b.level > 1 ? ` ×${b.level}` : ''}`);
+        node.style.borderColor = b.patronMeta.color;
+        boonNodes.push(node);
+      }
+      if (boonNodes.length === 0) {
+        boonNodes.push(el('span', 'ab-tag', '肃清首室解锁众神祝福'));
+      }
+      dom.buildBoons.replaceChildren(...boonNodes);
     }
-    for (const b of snap.ownedBoons) {
-      const node = el('span', 'ab-tag', `${b.patronMeta.symbol} ${b.spec.name}${b.level > 1 ? ` ×${b.level}` : ''}`);
-      node.style.borderColor = b.patronMeta.color;
-      boonNodes.push(node);
-    }
-    if (boonNodes.length === 0) {
-      boonNodes.push(el('span', 'ab-tag', '肃清首室解锁众神祝福'));
-    }
-    dom.buildBoons.replaceChildren(...boonNodes);
   }
 
   function startNewRun(mode = currentMode, weaponId = selectedWeaponId) {
     currentMode = mode === 'daily' ? 'daily' : 'standard';
-    const resolvedWeapon = mode === 'daily' ? (weaponId || getDailyWeaponId(getDailyKey())) : weaponId;
+    const resolvedWeapon = currentMode === 'daily' ? getDailyWeaponId(getDailyKey()) : weaponId;
     selectedWeaponId = resolvedWeapon;
     runRecorded = false;
     manualPaused = false;
+    lastHudScalarKey = '';
+    lastDashKey = '';
+    lastCastKey = '';
+    lastBuildKey = '';
+    lastAnnouncedBanner = '';
     allDialogs.forEach((d) => {
       if (d.open) d.close();
     });
@@ -570,7 +620,7 @@ function boot() {
   });
 
   dom.startStandardBtn.addEventListener('click', () => startNewRun('standard', selectedWeaponId));
-  dom.startDailyBtn.addEventListener('click', () => startNewRun('daily', selectedWeaponId));
+  dom.startDailyBtn.addEventListener('click', () => startNewRun('daily', getDailyWeaponId(getDailyKey())));
 
   dom.codexBtn.addEventListener('click', () => {
     renderCodexDialog();
@@ -651,22 +701,22 @@ function boot() {
     syncPauseState();
   });
 
-  // Codex tab switching
+  // Codex tab switching (roving tabindex + arrow keys via shared bindTablist)
   const tabPairs = [
     [dom.tabDuos, dom.panelDuos],
     [dom.tabBoons, dom.panelBoons],
     [dom.tabGuide, dom.panelGuide],
   ];
-  tabPairs.forEach(([tab, panel]) => {
-    tab.addEventListener('click', () => {
+  bindTablist(
+    tabPairs.map(([tab]) => tab),
+    (activeTab) => {
       tabPairs.forEach(([t, p]) => {
-        const active = t === tab;
+        const active = t === activeTab;
         t.classList.toggle('is-active', active);
-        t.setAttribute('aria-selected', String(active));
         p.hidden = !active;
       });
-    });
-  });
+    },
+  );
 
   dom.summaryRetryBtn.addEventListener('click', () => startNewRun(currentMode, engine.player.weaponId));
   dom.summaryWeaponBtn.addEventListener('click', () => {
@@ -692,7 +742,7 @@ function boot() {
   }
 
   window.addEventListener('keydown', (event) => {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (isImeEvent(event) || event.ctrlKey || event.metaKey || event.altKey) return;
     if (dom.boonDialog.open) {
       if (event.key === '1') {
         event.preventDefault();
@@ -713,6 +763,12 @@ function boot() {
     if (isAnyDialogOpen()) return;
 
     const code = event.code;
+    if (event.key === 'Escape' && manualPaused) {
+      event.preventDefault();
+      manualPaused = false;
+      syncPauseState();
+      return;
+    }
     if (code === 'KeyP' && event.repeat) return;
     if (manualPaused && !['KeyP', 'KeyM'].includes(code)) return;
     if (['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(code)) {
@@ -948,6 +1004,7 @@ function boot() {
     isActive: () => !engine.paused && engine.phase === 'combat',
     onVisibilityPause: suspendCombat,
     onInputReset: () => {
+      clearMovement();
       engine.player.buffer = { action: null, timer: 0, aimAngle: null };
     },
     onFrame: (rawDt) => {

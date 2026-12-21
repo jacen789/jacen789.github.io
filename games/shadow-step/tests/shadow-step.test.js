@@ -5,7 +5,7 @@ import {
   VAULTS, ShadowStepGame, generateDailyVault, solveVault, hasLineOfSight, isPlayerSpottedBy,
   forecastTileSafety, computeTacticalHint,
 } from '../js/engine.js';
-import { createDefaultRecords, recordClear } from '../js/app.js';
+import { createDefaultRecords, recordClear, playEventsAudio } from '../js/app.js';
 
 test('shadow-step: all 12 handcrafted vaults are guaranteed solvable via BFS', () => {
   assert.equal(VAULTS.length, 12);
@@ -15,7 +15,7 @@ test('shadow-step: all 12 handcrafted vaults are guaranteed solvable via BFS', (
   }
 });
 
-test('shadow-step: walls block raycast LOS, shadow alcoves cloak at range > 1, and decoy lures guards', () => {
+test('shadow-step: walls block raycast LOS, shadow alcoves cloak at range > 1, and decoy lures guards for 2 full turns', () => {
   const grid = [
     ['#', '#', '#', '#', '#', '#'],
     ['#', '.', '#', '.', '~', '#'],
@@ -33,8 +33,72 @@ test('shadow-step: walls block raycast LOS, shadow alcoves cloak at range > 1, a
   const decoyRes = game.act({ type: 'decoy', x: 3, y: 1 });
   assert.equal(decoyRes.ok, true);
   assert.equal(game.state.decoyLeft, VAULTS[2].decoy - 1);
+  assert.equal(game.state.decoy?.ttl, 2, 'decoy must retain full 2-turn duration after throw turn');
+  game.act({ type: 'wait' });
+  assert.equal(game.state.decoy?.ttl, 1, 'decoy persists through first subsequent turn');
   assert.equal(game.undo(), true, 'undo must restore pre-action state');
+  assert.equal(game.undo(), true);
   assert.equal(game.state.decoyLeft, VAULTS[2].decoy);
+});
+
+test('shadow-step: lasers block walking & decoys, dash vaults over lasers, terminal disables lasers, and caught->undo clears ghost status', () => {
+  const miniVault = {
+    id: 99,
+    name: 'Test Lab',
+    par: 6,
+    dash: 1,
+    decoy: 1,
+    rows: [
+      '#######',
+      '#STLC.#',
+      '#....E#',
+      '#######',
+    ],
+    enemies: [],
+  };
+  const game = new ShadowStepGame(miniVault);
+  assert.equal(game.canThrowDecoy(3, 1), false, 'cannot throw decoy onto active laser');
+  assert.equal(game.canMoveTo(2, 1, false), true);
+  game.act({ type: 'move', x: 2, y: 1, dash: false }); // Step on Terminal T -> disables lasers!
+  assert.equal(game.state.lasersActive, false);
+  assert.equal(game.canThrowDecoy(3, 1), true, 'can throw decoy on disabled laser');
+
+  // Verify dash-over-laser while active
+  const game2 = new ShadowStepGame({
+    ...miniVault,
+    rows: [
+      '#######',
+      '#S.L.C#',
+      '#....E#',
+      '#######',
+    ],
+    enemies: [],
+  });
+  game2.act({ type: 'move', x: 2, y: 1, dash: false });
+  assert.equal(game2.canMoveTo(3, 1, false), false, 'active laser blocks normal walk');
+  assert.equal(game2.canMoveTo(4, 1, true), true, 'dash vaults over active laser');
+
+  // Verify caught -> undo recovers playing state but removes ghost bonus
+  const game3 = new ShadowStepGame({
+    id: 98,
+    name: 'Alert Lab',
+    par: 6,
+    dash: 1,
+    decoy: 0,
+    rows: [
+      '######',
+      '#S..E#',
+      '#..C.#',
+      '######',
+    ],
+    enemies: [{ kind: 'guard', path: [[4, 1]], dir: 2 }],
+  });
+  const caughtRes = game3.act({ type: 'move', x: 2, y: 1, dash: false });
+  assert.equal(caughtRes.ok, true);
+  assert.equal(game3.state.phase, 'caught');
+  assert.equal(game3.undo(), true);
+  assert.equal(game3.state.phase, 'playing');
+  assert.equal(game3.getResult().ghost, false, 'alarm triggered earlier in attempt removes ghost star even after undo');
 });
 
 test('shadow-step: forecastTileSafety predicts tile safety without mutating state, and computeTacticalHint returns optimal next step', () => {
@@ -54,11 +118,24 @@ test('shadow-step: forecastTileSafety predicts tile safety without mutating stat
   assert.notEqual(game.state.phase, 'caught');
 });
 
-test('shadow-step: daily vault is deterministic, solvable, and records update cleanly', () => {
+test('shadow-step: daily vault is deterministic, solvable, audio uses canonical Synth step seconds, and records update cleanly', () => {
   const v1 = generateDailyVault('2026-12-21');
   const v2 = generateDailyVault('2026-12-21');
   assert.deepEqual(v1.rows, v2.rows);
   assert.ok(solveVault(v1, 32), 'Daily vault must be solvable');
+
+  const arpCalls = [];
+  const fakeSynth = {
+    tone: () => {},
+    noise: () => {},
+    arp: (_notes, opts) => arpCalls.push(opts),
+  };
+  playEventsAudio(fakeSynth, [{ type: 'decoy' }, { type: 'core' }, { type: 'terminal' }, { type: 'won' }]);
+  assert.equal(arpCalls.length, 4);
+  for (const opts of arpCalls) {
+    assert.equal('stepMs' in opts, false);
+    assert.ok(opts.step > 0 && opts.step < 0.2);
+  }
 
   const rec = recordClear(createDefaultRecords(), { vaultId: 1, stars: 3, ghost: true, score: 1500 });
   assert.equal(rec.bestScore, 1500);

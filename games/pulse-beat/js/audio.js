@@ -21,15 +21,15 @@ export class PulseAudio extends Synth {
         freq: 148,
         endFreq: 42,
         dur: 0.14,
-        vol: 0.46,
+        gain: 0.46,
         attack: 0.004,
       });
     }
     if (step.snare) {
       this.noise({
         dur: 0.095,
-        vol: 0.22,
-        filter: 'highpass',
+        gain: 0.22,
+        filterType: 'highpass',
         filterFreq: 1100,
       });
       this.tone({
@@ -37,14 +37,14 @@ export class PulseAudio extends Synth {
         freq: 210,
         endFreq: 115,
         dur: 0.06,
-        vol: 0.16,
+        gain: 0.16,
       });
     }
     if (step.hat) {
       this.noise({
         dur: 0.032,
-        vol: step.chorus ? 0.09 : 0.055,
-        filter: 'highpass',
+        gain: step.chorus ? 0.09 : 0.055,
+        filterType: 'highpass',
         filterFreq: 5200,
       });
     }
@@ -54,9 +54,10 @@ export class PulseAudio extends Synth {
         type: 'sawtooth',
         freq: bassHz,
         dur: 0.18,
-        vol: 0.16,
+        gain: 0.16,
         attack: 0.008,
-        filter: 420,
+        filterType: 'lowpass',
+        filterFreq: 420,
       });
     }
     if (step.leadDeg >= 0) {
@@ -65,7 +66,7 @@ export class PulseAudio extends Synth {
         type: 'triangle',
         freq: leadHz,
         dur: step.chorus ? 0.22 : 0.16,
-        vol: step.chorus ? 0.14 : 0.10,
+        gain: step.chorus ? 0.14 : 0.10,
         attack: 0.01,
       });
     }
@@ -74,23 +75,23 @@ export class PulseAudio extends Synth {
   playHit(judge, pitchDeg, rootHz = 261.63, fever = false) {
     const freq = pentatonicFreq(pitchDeg + (fever ? 5 : 0), rootHz * 2);
     if (judge === 'perfect') {
-      this.tone({ type: 'sine', freq, dur: 0.11, vol: 0.24, attack: 0.003 });
-      this.tone({ type: 'triangle', freq: freq * 1.5, dur: 0.09, vol: 0.12, attack: 0.004 });
+      this.tone({ type: 'sine', freq, dur: 0.11, gain: 0.24, attack: 0.003 });
+      this.tone({ type: 'triangle', freq: freq * 1.5, dur: 0.09, gain: 0.12, attack: 0.004 });
     } else if (judge === 'great') {
-      this.tone({ type: 'triangle', freq, dur: 0.09, vol: 0.18, attack: 0.004 });
+      this.tone({ type: 'triangle', freq, dur: 0.09, gain: 0.18, attack: 0.004 });
     } else {
-      this.tone({ type: 'sine', freq: freq * 0.85, dur: 0.07, vol: 0.12, attack: 0.005 });
+      this.tone({ type: 'sine', freq: freq * 0.85, dur: 0.07, gain: 0.12, attack: 0.005 });
     }
   }
 
   playMiss() {
-    this.tone({ type: 'sawtooth', freq: 130, endFreq: 86, dur: 0.11, vol: 0.15, filter: 500 });
+    this.tone({ type: 'sawtooth', freq: 130, endFreq: 86, dur: 0.11, gain: 0.15, filterType: 'lowpass', filterFreq: 500 });
   }
 
   playFinish(grade) {
     const notes = grade === 'S+' || grade === 'S'
       ? [523.25, 659.25, 783.99, 1046.5]
       : [440, 523.25, 659.25];
-    this.arp(notes, { spacing: 0.085, dur: 0.28, vol: 0.24, type: 'triangle' });
+    this.arp(notes, { step: 0.085, dur: 0.28, gain: 0.24, type: 'triangle' });
   }
 }

@@ -23,6 +23,7 @@ import { MultiplayerController } from './net/multiplayer.js';
 import { CareerStore } from './platform/career.js';
 import { loadPlayerProfile, savePlayerProfile } from './platform/profile-store.js';
 import { ScreenAwake } from '../../../shared/screen-awake.js';
+import { bindDialogFallback, openDialog } from '../../../shared/app-kit.js';
 import { readStorageItem, writeStorageItem } from './platform/storage.js';
 import { GameRenderer } from './render/renderer.js';
 import {
@@ -264,8 +265,8 @@ export class StarCoreArenaApp {
     const bindBtn = (id, fn) => {
       const el = document.getElementById(id);
       if (!el) return;
-      this._listen(el, 'click', () => {
-        el.blur?.();
+      this._listen(el, 'click', (e) => {
+        if (e?.detail > 0) el.blur?.();
         fn();
       });
     };
@@ -279,7 +280,12 @@ export class StarCoreArenaApp {
     });
     this._syncAssist();
     const guide = document.getElementById('controls-guide');
-    bindBtn('guide-btn', () => guide.showModal());
+    if (guide) {
+      const guideAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      bindDialogFallback(guide, null, guideAbort?.signal);
+      if (guideAbort) this._cleanups.push(() => guideAbort.abort());
+      bindBtn('guide-btn', () => openDialog(guide));
+    }
     bindBtn('pause-menu', () => {
       if (!this.multiplayer.active) this.returnToMenu(false);
     });
@@ -303,8 +309,8 @@ export class StarCoreArenaApp {
 
     const hudStrip = document.getElementById('hud-strip');
     if (hudStrip) {
-      this._listen(hudStrip, 'click', () => {
-        hudStrip.blur?.();
+      this._listen(hudStrip, 'click', (e) => {
+        if (e?.detail > 0) hudStrip.blur?.();
         this.toggleLeaderboard();
       });
       this._listen(hudStrip, 'keydown', (e) => {
@@ -319,7 +325,7 @@ export class StarCoreArenaApp {
     if (lbToggle) {
       this._listen(lbToggle, 'click', (e) => {
         e.stopPropagation();
-        lbToggle.blur?.();
+        if (e?.detail > 0) lbToggle.blur?.();
         this.toggleLeaderboard(false);
       });
     }
@@ -352,6 +358,13 @@ export class StarCoreArenaApp {
         }
       }
     });
+    if (typeof window !== 'undefined') {
+      this._listen(window, 'pagehide', () => {
+        this.sound.stopBGM(0.05);
+        this.sound.pauseForHidden?.();
+        this.multiplayer.cleanup?.();
+      });
+    }
   }
 
   _bindViewportObservers() {
@@ -447,6 +460,11 @@ export class StarCoreArenaApp {
 
   _closeOpenPopovers() {
     if (typeof document !== 'undefined') {
+      const settingsEl = document.getElementById('arena-settings');
+      if (settingsEl?.open) {
+        settingsEl.open = false;
+        return true;
+      }
       const careerEl = document.getElementById('overlay-career');
       if (careerEl?.classList?.contains('visible')) {
         this.closeCareerModal();
@@ -693,6 +711,7 @@ export class StarCoreArenaApp {
 
     this.hud.hideOverlays();
     this.hud.clearKillFeed?.();
+    this.hud.clearAchievementToast?.();
     this.sound.unlock();
     this.sound.startBGM();
 
@@ -915,7 +934,7 @@ export class StarCoreArenaApp {
     const isMvp = Boolean(selfEntry && selfEntry.mvpBadge === 'MVP');
 
     const localPeakLen = Math.max(5, local?.maxLen || 5, local ? getMechLength(local) : 5);
-    this.career.recordMatch({
+    const recordRes = this.career.recordMatch({
       heroIdx: local?.heroIdx ?? this.soloHeroIdx,
       win,
       kills,
@@ -934,6 +953,9 @@ export class StarCoreArenaApp {
     this.lobby.updateHeroSelection(this.soloHeroIdx);
 
     this.hud.showGameOver(this.world, this.bestKills, isNewBest);
+    if (recordRes?.newlyUnlocked?.length) {
+      this.hud.showAchievementToast?.(recordRes.newlyUnlocked);
+    }
     this.hud.syncHUD(this.world, { multiplayerActive: false, bestKills: this.bestKills });
     this.hud.syncSkillPads(this.world);
     this.hud.syncLeaderboard(this.world, true);
@@ -951,7 +973,7 @@ export class StarCoreArenaApp {
         : Boolean(m.winner === this.multiplayer.localId);
     const isMvp = m.summary?.mvpId != null && m.summary.mvpId === this.multiplayer.localId;
 
-    this.career.recordMatch({
+    const recordRes = this.career.recordMatch({
       heroIdx: meSummary?.heroIdx ?? meSummary?.color ?? local?.heroIdx ?? this.soloHeroIdx,
       win,
       kills: meSummary?.kills ?? local?.kills ?? 0,
@@ -965,6 +987,9 @@ export class StarCoreArenaApp {
       usedAI: Boolean(this.world.usedAIThisRun || this.world.aiEnabled),
       isMvp,
     });
+    if (recordRes?.newlyUnlocked?.length) {
+      this.hud.showAchievementToast?.(recordRes.newlyUnlocked);
+    }
     this.world.usedAIThisRun = Boolean(this.world.aiEnabled);
     this.lobby.renderRoster();
     this.lobby.updateHeroSelection(this.soloHeroIdx);
@@ -1109,13 +1134,24 @@ export class StarCoreArenaApp {
     }
     this._resizeObserver?.disconnect?.();
     this.input.destroy();
+    this.lobby.destroy?.();
+    this.hud.destroy?.();
+    this.renderer.destroy?.();
     this.screenAwake.destroy();
     this.sound.stopBGM(0.05);
-    try {
-      this.sound.ctx?.close?.();
-    } catch {}
-    this.multiplayer.cleanup?.();
-    for (const off of this._cleanups) off();
+    if (typeof this.sound.dispose === 'function') {
+      this.sound.dispose();
+    } else {
+      try {
+        this.sound.ctx?.close?.();
+      } catch {}
+    }
+    if (typeof this.multiplayer.destroy === 'function') {
+      this.multiplayer.destroy();
+    } else {
+      this.multiplayer.cleanup?.();
+    }
+    for (const off of this._cleanups) off?.();
     this._cleanups.length = 0;
   }
 }

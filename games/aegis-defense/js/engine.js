@@ -992,6 +992,12 @@ export class AegisDefenseGame {
     return { ok: false, reason: 'max_level' };
   }
 
+  getSellRefund(tower) {
+    if (!tower) return 0;
+    const rate = this.wave === 0 ? 1 : SELL_REFUND_RATE;
+    return Math.round(tower.totalSpent * rate);
+  }
+
   sellTower(towerId) {
     if (this.status !== 'playing') {
       return { ok: false, reason: 'not_playing' };
@@ -1001,7 +1007,7 @@ export class AegisDefenseGame {
       return { ok: false, reason: 'not_found' };
     }
     const tower = this.towers[idx];
-    const refund = Math.round(tower.totalSpent * SELL_REFUND_RATE);
+    const refund = this.getSellRefund(tower);
     this.towers.splice(idx, 1);
     this.towerTiles.delete(tileKey(tower.col, tower.row));
     this.credits += refund;

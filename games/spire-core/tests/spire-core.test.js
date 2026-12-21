@@ -663,3 +663,100 @@ test('threat follows zap, poison and earlier enemy debuffs without mutating the 
   game.endTurn();
   assert.equal(game.player.hp, threat.remainingHp);
 });
+
+test('thermal_vent preview matches vulnerable x1.5 and echoRemaining lethal preview matches actual combat', () => {
+  const game = new SpireCoreGame();
+  game.startRun('savant', { seed: 'THERMAL-ECHO-PARITY' });
+  game.startCombat('boss', ['twin_alpha', 'twin_beta']);
+  const c = game.combat;
+  const [alpha, beta] = c.enemies;
+
+  alpha.hp = 60;
+  alpha.maxHp = 60;
+  alpha.block = 0;
+  alpha.vulnerable = 2; // +50% damage
+  beta.hp = 60;
+  beta.maxHp = 60;
+  beta.block = 0;
+  beta.vulnerable = 0;
+
+  c.charge = 4; // 4 * 4 = 16 base; on vulnerable alpha: floor(16 * 1.5) = 24
+  const ventCard = game._createCardInstance('thermal_vent', false);
+  c.hand = [ventCard];
+  c.energy = 3;
+
+  const effAlpha = game.computeEffectiveCard(ventCard, alpha);
+  const effBeta = game.computeEffectiveCard(ventCard, beta);
+  assert.equal(effAlpha.thermalDamage, 24);
+  assert.equal(effAlpha.totalDamage, 24);
+  assert.equal(effBeta.thermalDamage, 16);
+  assert.equal(effBeta.totalDamage, 16);
+
+  // Execute Thermal Vent and confirm exact combat damage parity
+  game.playCard(ventCard.uid);
+  assert.equal(alpha.hp, 60 - effAlpha.thermalDamage);
+  assert.equal(beta.hp, 60 - effBeta.thermalDamage);
+
+  // Now verify echoRemaining > 0 lethal preview for both standard attack and thermal_vent
+  const strike = game._createCardInstance('strike', false); // 6 dmg -> echoed 12 dmg
+  const vent2 = game._createCardInstance('thermal_vent', false); // charge 4 -> 16 + 8 = 24 dmg (on non-vuln)
+  c.hand = [strike, vent2];
+  c.energy = 3;
+  c.charge = 4;
+  c.echoRemaining = 1;
+  beta.vulnerable = 0;
+  beta.hp = 12;
+  beta.block = 0;
+
+  const strikeEchoEff = game.computeEffectiveCard(strike, beta);
+  assert.equal(strikeEchoEff.echoCasts, 2);
+  assert.equal(strikeEchoEff.projectedTotalDamage, 12);
+  assert.equal(strikeEchoEff.wouldKillTarget, true);
+
+  beta.hp = 13;
+  assert.equal(game.computeEffectiveCard(strike, beta).wouldKillTarget, false);
+
+  // Thermal Vent echoed with 4 charge deals 16 + 8 = 24 on non-vuln beta
+  beta.hp = 24;
+  const ventEchoLethal = game.computeEffectiveCard(vent2, beta);
+  assert.equal(ventEchoLethal.projectedTotalDamage, 24);
+  assert.equal(ventEchoLethal.wouldKillTarget, true);
+  beta.hp = 25;
+  assert.equal(game.computeEffectiveCard(vent2, beta).wouldKillTarget, false);
+
+  // Confirm actual playCard with echo kills beta at 24 HP cleanly
+  beta.hp = 24;
+  game.playCard(vent2.uid, beta.uid);
+  assert.equal(beta.alive, false);
+  assert.equal(beta.hp, 0);
+});
+
+test('MIN_DECK_SIZE blocks deck removal at 3 cards across campfire, shop, and narrative events', async () => {
+  const { MIN_DECK_SIZE } = await import('../js/engine.js');
+  assert.equal(MIN_DECK_SIZE, 3);
+
+  const game = new SpireCoreGame();
+  game.startRun('vanguard', { seed: 'MIN-DECK-TEST' });
+  game.deck = game.deck.slice(0, MIN_DECK_SIZE);
+  game.player.gold = 300;
+
+  // Campfire removal rejected at MIN_DECK_SIZE
+  game._enterCampfire();
+  assert.equal(game.campfire.canRemove, false);
+  assert.equal(game.campfireRemove(game.deck[0].uid).ok, false);
+  assert.equal(game.deck.length, MIN_DECK_SIZE);
+
+  // Shop removal rejected at MIN_DECK_SIZE
+  game._enterShop();
+  assert.equal(game.shopRemoveCard(game.deck[0].uid).ok, false);
+  assert.equal(game.deck.length, MIN_DECK_SIZE);
+
+  // Event free_remove respects MIN_DECK_SIZE
+  const meltEvent = EVENTS.find((ev) => ev.choices.some((ch) => ch.id === 'free_remove'));
+  assert.ok(meltEvent);
+  game.eventState = { event: meltEvent, resolved: false, outcomeText: '' };
+  game.phase = 'event';
+  game.chooseEventOption('free_remove', game.deck[0].uid);
+  assert.equal(game.deck.length, MIN_DECK_SIZE);
+});
+

@@ -1281,6 +1281,27 @@
       font-size: 10.5px;
       font-weight: 800;
     }
+  .hud-ach-toast {
+    position: absolute;
+    top: max(14px, env(safe-area-inset-top));
+    inset-inline: 0;
+    margin-inline: auto;
+    width: fit-content;
+    z-index: calc(var(--z-duel) + 10);
+    max-width: min(460px, 90vw);
+    padding: 8px 16px;
+    border-radius: 999px;
+    background: linear-gradient(120deg, rgba(16, 25, 41, 0.96), rgba(38, 28, 12, 0.94));
+    border: 1px solid rgba(226, 168, 75, 0.78);
+    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55), 0 0 18px rgba(226, 168, 75, 0.25);
+    color: #fef3c7;
+    font-size: 12.5px;
+    font-weight: 800;
+    line-height: 1.35;
+    text-align: center;
+    pointer-events: none;
+    animation: kf-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
+  }
 }
 
 @keyframes kf-in {
@@ -1289,6 +1310,9 @@
 }
 
 @layer responsive {
+  @media (prefers-reduced-motion: reduce) {
+    .hud-ach-toast { animation: none; }
+  }
   @container (max-height: 500px) {
     .hud-kill-feed {
       top: 42px;

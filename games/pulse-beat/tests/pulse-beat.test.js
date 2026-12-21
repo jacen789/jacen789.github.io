@@ -91,3 +91,35 @@ test('pulse-beat mirror flips lanes, hidden boosts score, and hit offsets comput
   assert.ok(sum.meanDeltaMs >= 20 && sum.meanDeltaMs <= 30, `Expected ~25ms mean delta, got ${sum.meanDeltaMs}`);
   assert.equal(sum.recommendedOffsetMs, Math.round(10 + sum.meanDeltaMs));
 });
+
+test('pulse-beat resets dailyBest on UTC day rollover and PulseAudio passes canonical Synth options', async () => {
+  const day1 = applyResultToRecords(createDefaultRecords(), {
+    trackId: 'daily', score: 95000, maxCombo: 60, accuracy: 99, fullCombo: true, grade: 'S+', dailyDate: '2026-12-20',
+  }).records;
+  assert.equal(day1.dailyDate, '2026-12-20');
+  assert.equal(day1.dailyBest, 95000);
+
+  const day2 = applyResultToRecords(day1, {
+    trackId: 'daily', score: 42000, maxCombo: 20, accuracy: 90, fullCombo: false, grade: 'A', dailyDate: '2026-12-21',
+  }).records;
+  assert.equal(day2.dailyDate, '2026-12-21');
+  assert.equal(day2.dailyBest, 42000, 'A lower score on a new UTC day must replace previous dailyBest');
+
+  const { PulseAudio } = await import('../js/audio.js');
+  const pa = new PulseAudio();
+  const captured = [];
+  pa.tone = (opts) => captured.push(['tone', opts]);
+  pa.noise = (opts) => captured.push(['noise', opts]);
+  pa.arp = (_notes, opts) => captured.push(['arp', opts]);
+  pa.setMuted(false);
+  pa.playStep({ kick: true, snare: true, hat: true, bassDeg: 0, leadDeg: 2, chorus: true }, { rootHz: 261.63 });
+  pa.playMiss();
+  pa.playFinish('S+');
+  assert.ok(captured.length >= 6);
+  for (const [, opts] of captured) {
+    assert.equal('vol' in opts, false, 'PulseAudio must use gain, not vol');
+    assert.equal('filter' in opts, false, 'PulseAudio must use filterType/filterFreq, not filter');
+    assert.equal('spacing' in opts, false, 'PulseAudio must use step, not spacing');
+  }
+});
+

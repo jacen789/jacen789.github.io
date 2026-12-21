@@ -31,6 +31,7 @@ export class HudView {
     this.doc = doc;
     this.leaderboardExpanded = false;
     this._killFeedTimers = new Set();
+    this._achToastTimer = null;
     this._cache = {
       teamScore: null,
       blueBaseHp: null,
@@ -114,6 +115,7 @@ export class HudView {
     this.elMechName = this._el('hud-mech-name');
     this.elWakeStatus = this._el('wake-status');
     this.elKillFeed = this._el('hud-kill-feed');
+    this.elAchToast = this._el('hud-ach-toast');
     this.elAiStatus = this._el('hud-ai-status');
     this.elAssistHint = this._el('assist-hint');
     this.elAiReason = this._el('hud-ai-reason');
@@ -233,19 +235,28 @@ export class HudView {
     }
     const paused = state === 'paused';
     if (this.elBtnPause) {
-      this.elBtnPause.classList.toggle('pause-active', paused);
+      this.elBtnPause.classList?.toggle?.('pause-active', paused);
+      this.elBtnPause.setAttribute?.('aria-pressed', String(paused));
+      const pauseLabel = paused ? '继续对局 (P)' : '暂停对局 (P)';
+      this.elBtnPause.setAttribute?.('aria-label', pauseLabel);
+      this.elBtnPause.setAttribute?.('title', pauseLabel);
       this._setBtnIconLabel(this.elBtnPause, paused ? '▶' : '⏸', paused ? '继续' : '暂停');
     }
     if (this.elBtnAI) {
-      this.elBtnAI.classList.toggle('active', Boolean(aiEnabled));
-      this._setBtnIconLabel(this.elBtnAI, '🤖', aiEnabled ? '代打中' : 'AI代打');
+      const aiOn = Boolean(aiEnabled);
+      this.elBtnAI.classList?.toggle?.('active', aiOn);
+      this.elBtnAI.setAttribute?.('aria-pressed', String(aiOn));
+      const aiLabel = aiOn ? '关闭 AI 代打托管 (T)' : '开启 AI 代打托管 (T)';
+      this.elBtnAI.setAttribute?.('aria-label', aiLabel);
+      this.elBtnAI.setAttribute?.('title', aiLabel);
+      this._setBtnIconLabel(this.elBtnAI, '🤖', aiOn ? '代打中' : 'AI代打');
     }
     if (this.elBtnCamMode) {
       const modeId = cameraMode || 'standard';
       const modeCfg = CAMERA_VIEW_MODES.find((m) => m.id === modeId);
       const icon = modeId === 'wide' ? '🔭' : modeId === 'standard' ? '🎯' : '👁️';
       const label = modeCfg?.shortLabel || '防遮挡';
-      this.elBtnCamMode.classList.toggle('cam-clear', modeId !== 'standard');
+      this.elBtnCamMode.classList?.toggle?.('cam-clear', modeId !== 'standard');
       this._setBtnIconLabel(this.elBtnCamMode, icon, label);
     }
     if (this.elBtnSpeed) {
@@ -254,12 +265,22 @@ export class HudView {
       this._setBtnIconLabel(this.elBtnSpeed, '⚡', `${mult}×`);
     }
     if (this.elBtnSound) {
-      this._setBtnIconLabel(this.elBtnSound, soundEnabled ? '🔊' : '🔇', soundEnabled ? '音效' : '静音');
+      const soundOn = soundEnabled !== false;
+      this.elBtnSound.classList?.toggle?.('muted', !soundOn);
+      this.elBtnSound.setAttribute?.('aria-pressed', String(soundOn));
+      const soundLabel = soundOn ? '关闭音效 (M)' : '开启音效 (M)';
+      this.elBtnSound.setAttribute?.('aria-label', soundLabel);
+      this.elBtnSound.setAttribute?.('title', soundLabel);
+      this._setBtnIconLabel(this.elBtnSound, soundOn ? '🔊' : '🔇', soundOn ? '音效' : '静音');
     }
     if (this.elBtnBgm) {
       const on = bgmEnabled !== false;
-      this.elBtnBgm.classList.toggle('muted', !on);
-      this._setBtnIconLabel(this.elBtnBgm, on ? '🎵' : '🔕', '音乐');
+      this.elBtnBgm.classList?.toggle?.('muted', !on);
+      this.elBtnBgm.setAttribute?.('aria-pressed', String(on));
+      const bgmLabel = on ? '关闭背景音乐 (B)' : '开启背景音乐 (B)';
+      this.elBtnBgm.setAttribute?.('aria-label', bgmLabel);
+      this.elBtnBgm.setAttribute?.('title', bgmLabel);
+      this._setBtnIconLabel(this.elBtnBgm, on ? '🎵' : '🔕', on ? '音乐' : '静音');
     }
   }
 
@@ -756,7 +777,33 @@ export class HudView {
     renderLeaderboard(this, world, force, LEADERBOARD_HEAD_HTML);
   }
 
+  showAchievementToast(newlyUnlocked, durationMs = 4200) {
+    if (!this.elAchToast || !Array.isArray(newlyUnlocked) || newlyUnlocked.length === 0) return false;
+    const names = newlyUnlocked.map((a) => `${a.icon ? `${a.icon} ` : ''}${a.name || a.id}`).join(' · ');
+    const prefix = newlyUnlocked.length > 1 ? `🏆 解锁 ${newlyUnlocked.length} 项成就：` : '🏆 解锁成就：';
+    this.elAchToast.textContent = `${prefix}${names}`;
+    this.elAchToast.hidden = false;
+    this.elAchToast.classList?.add?.('visible');
+    clearTimeout(this._achToastTimer);
+    this._achToastTimer = setTimeout(() => {
+      this._achToastTimer = null;
+      if (!this.elAchToast) return;
+      this.elAchToast.classList?.remove?.('visible');
+      this.elAchToast.hidden = true;
+    }, durationMs);
+    return true;
+  }
+
+  clearAchievementToast() {
+    clearTimeout(this._achToastTimer);
+    this._achToastTimer = null;
+    if (!this.elAchToast) return;
+    this.elAchToast.classList?.remove?.('visible');
+    this.elAchToast.hidden = true;
+  }
+
   destroy() {
     this.clearKillFeed();
+    this.clearAchievementToast();
   }
 }

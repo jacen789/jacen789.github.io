@@ -7,28 +7,62 @@ import { celebrate } from '../../../shared/celebrate.js';
 import { JuiceBox } from '../../../shared/juice.js';
 import { HAND_MAP, HAND_TYPES, SUIT_META, getHandStats, rankLabel } from './hands.js';
 import { ENHANCEMENTS, MAX_JOKERS, STARTER_DECKS, computeBlindTarget, getFurnaceMultiplier } from './jokers.js';
-import { el, registerServiceWorker, prefersReducedMotion, resizeCanvasDpr, bindIds } from '../../../shared/app-kit.js';
+import {
+  bindDialogFallback,
+  bindIds,
+  bindRadioGroup,
+  el,
+  isImeEvent,
+  openDialog,
+  registerServiceWorker,
+  resizeCanvasDpr,
+  watchReducedMotion,
+} from '../../../shared/app-kit.js';
 import { gameStorage, readJson, recordDailyStamp, writeJson } from '../../../shared/game-storage.js';
 
 export const GOLDHAND_STORAGE_KEY = 'goldhand_records_v1';
+const MAX_DAILY_RECORDS = 45;
+const celebrationFxRegistry = new WeakMap();
 
 function formatMult(mult) {
   return Number.isInteger(mult) ? String(mult) : Number(mult.toFixed(2)).toString();
 }
 
+function safeInt(val, min = 0) {
+  const n = Number(val);
+  return Number.isFinite(n) && n >= min ? Math.floor(n) : min;
+}
+
+export function pruneGoldhandDaily(daily, maxDays = MAX_DAILY_RECORDS) {
+  if (!daily || typeof daily !== 'object' || Array.isArray(daily)) return {};
+  const keys = Object.keys(daily)
+    .filter((k) => /^\d{4}-\d{2}-\d{2}$/.test(k) && daily[k] && typeof daily[k] === 'object' && !Array.isArray(daily[k]))
+    .sort();
+  const out = {};
+  for (const k of keys.slice(-maxDays)) {
+    out[k] = {
+      bestHand: safeInt(daily[k].bestHand, 0),
+      ante: safeInt(daily[k].ante, 1),
+    };
+  }
+  return out;
+}
+
 export function loadGoldhandRecords() {
   const fallback = { bestHand: 0, bestAnte: 1, wins: 0, daily: {} };
   const p = readJson(GOLDHAND_STORAGE_KEY, null);
-  if (!p || typeof p !== 'object') return fallback;
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return fallback;
   return {
-    bestHand: Math.max(0, Number(p.bestHand) || 0),
-    bestAnte: Math.max(1, Number(p.bestAnte) || 1),
-    wins: Math.max(0, Number(p.wins) || 0),
-    daily: p.daily && typeof p.daily === 'object' ? p.daily : {},
+    bestHand: safeInt(p.bestHand, 0),
+    bestAnte: safeInt(p.bestAnte, 1),
+    wins: safeInt(p.wins, 0),
+    daily: pruneGoldhandDaily(p.daily),
   };
 }
 
-function saveGoldhandRecords(rec) {
+export function saveGoldhandRecords(rec) {
+  if (!rec || typeof rec !== 'object') return;
+  rec.daily = pruneGoldhandDaily(rec.daily);
   writeJson(GOLDHAND_STORAGE_KEY, rec);
 }
 
@@ -36,11 +70,14 @@ function wait(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-function createCelebrationFx(canvas, reduceMotion) {
-  if (!canvas) return { burst() {}, destroy() {} };
+function createCelebrationFx(canvas, initialReduceMotion) {
+  if (!canvas) return { burst() {}, setReducedMotion() {}, destroy() {} };
+  celebrationFxRegistry.get(canvas)?.();
+
   const ctx = canvas.getContext('2d');
   const juice = new JuiceBox({ maxParticles: 180 });
   const palette = ['#fde047', '#e2a84b', '#38bdf8', '#e5484d', '#f8f4ea'];
+  let reduceMotion = Boolean(initialReduceMotion);
   let rafId = null;
   let lastTs = 0;
 
@@ -49,9 +86,16 @@ function createCelebrationFx(canvas, reduceMotion) {
     ctx?.setTransform(dpr, 0, 0, dpr, 0, 0);
   };
 
+  const stopLoop = () => {
+    if (rafId !== null) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+  };
+
   const loop = (now) => {
     rafId = null;
-    if (!ctx) return;
+    if (!ctx || reduceMotion || (typeof document !== 'undefined' && document.hidden)) return;
     const dt = lastTs ? Math.min(0.05, Math.max(0.001, (now - lastTs) * 0.001)) : 0.016;
     lastTs = now;
     juice.step(dt);
@@ -79,14 +123,27 @@ function createCelebrationFx(canvas, reduceMotion) {
     }
   };
 
-  window.addEventListener('resize', resize);
-  return {
-    burst,
-    destroy() {
-      window.removeEventListener('resize', resize);
-      if (rafId !== null) cancelAnimationFrame(rafId);
-    },
+  const setReducedMotion = (reduced) => {
+    reduceMotion = Boolean(reduced);
+    if (reduceMotion) {
+      stopLoop();
+      juice.clear();
+      ctx?.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    }
   };
+
+  const destroy = () => {
+    window.removeEventListener('resize', resize);
+    stopLoop();
+    juice.clear();
+    if (celebrationFxRegistry.get(canvas) === destroy) {
+      celebrationFxRegistry.delete(canvas);
+    }
+  };
+
+  window.addEventListener('resize', resize);
+  celebrationFxRegistry.set(canvas, destroy);
+  return { burst, setReducedMotion, destroy };
 }
 
 function buildCardElement(card, { selected = false, scoring = false, onClick = null, disabled = false } = {}) {
@@ -141,15 +198,21 @@ export function bootGoldhand() {
   if (typeof document === 'undefined') return null;
   const root = document.getElementById('gh-app');
   if (!root) return null;
+  window.__GOLDHAND__?.destroy?.();
 
-  const reduceMotion = prefersReducedMotion();
+  let reduceMotion = false;
   const run = new GoldhandRun();
   const audio = new GoldhandAudio();
   const fx = createCelebrationFx(document.getElementById('gh-fx-canvas'), reduceMotion);
+  const unwatchReducedMotion = watchReducedMotion((reduced) => {
+    reduceMotion = reduced;
+    fx.setReducedMotion(reduced);
+  });
   let records = loadGoldhandRecords();
   let selectedDeckId = STARTER_DECKS[0].id;
   let inspectedJokerUid = null;
   let animating = false;
+  let runToken = 0;
 
   const els = bindIds('gh-', `
     ante blind bossPill jokerTray jiName jiDesc jiLeft jiRight jiSell jiClose guideBtn
@@ -166,13 +229,23 @@ export function bootGoldhand() {
     shopOverlay: 'gh-shop', overOverlay: 'gh-over',
   });
 
+  const syncMuteButton = () => {
+    const muted = audio.isMuted();
+    els.muteBtn?.classList.toggle('is-muted', muted);
+    els.muteBtn?.setAttribute('aria-pressed', String(muted));
+    els.muteBtn?.setAttribute('aria-label', muted ? '开启音效 (M)' : '关闭音效 (M)');
+    if (els.muteBtn) {
+      els.muteBtn.title = muted ? '开启音效 (M)' : '关闭音效 (M)';
+      els.muteBtn.textContent = muted ? '🔇' : '♪';
+    }
+  };
+
   try {
-    if (gameStorage()?.getItem('goldhand_muted') === 'true') {
+    if (gameStorage({ silent: true })?.getItem('goldhand_muted') === 'true') {
       audio.setMuted(true);
-      els.muteBtn?.classList.add('is-muted');
-      els.muteBtn?.setAttribute('aria-pressed', 'true');
     }
   } catch { /* ignore */ }
+  syncMuteButton();
 
   const persistRecords = (isWin = false) => {
     records = loadGoldhandRecords();
@@ -198,20 +271,26 @@ export function bootGoldhand() {
   };
 
   const renderDeckPicker = () => {
+    const hadFocus = els.deckBar.contains(document.activeElement);
     els.deckBar.replaceChildren(
-      ...STARTER_DECKS.map((d) =>
-        el('button', {
+      ...STARTER_DECKS.map((d) => {
+        const selected = d.id === selectedDeckId;
+        return el('button', {
           type: 'button',
-          className: `gh-deck-pill${d.id === selectedDeckId ? ' is-selected' : ''}`,
+          className: `gh-deck-pill${selected ? ' is-selected' : ''}`,
           role: 'radio',
-          'aria-checked': String(d.id === selectedDeckId),
+          'aria-checked': String(selected),
+          tabindex: selected ? '0' : '-1',
           onClick: () => {
             selectedDeckId = d.id;
             renderDeckPicker();
           },
-        }, d.name),
-      ),
+        }, d.name);
+      }),
     );
+    if (hadFocus) {
+      els.deckBar.querySelector('[aria-checked="true"]')?.focus();
+    }
     const active = STARTER_DECKS.find((d) => d.id === selectedDeckId) || STARTER_DECKS[0];
     els.deckDesc.textContent = active.summary;
   };
@@ -383,7 +462,9 @@ export function bootGoldhand() {
     const pv = renderFormulaPreview();
     renderHand(pv);
     els.sortRank.classList.toggle('is-active', run.sortMode === 'rank');
+    els.sortRank.setAttribute('aria-pressed', String(run.sortMode === 'rank'));
     els.sortSuit.classList.toggle('is-active', run.sortMode === 'suit');
+    els.sortSuit.setAttribute('aria-pressed', String(run.sortMode === 'suit'));
     els.playBtn.disabled = animating || !run.canPlay();
     els.discardBtn.disabled = animating || !run.canDiscard();
     els.hintBtn.disabled = animating || run.state !== 'playing';
@@ -559,6 +640,7 @@ export function bootGoldhand() {
     if (animating || !run.canPlay()) return;
     audio.unlock();
     closeInspector();
+    const token = runToken;
     const scoreBefore = run.roundScore;
     const outcome = run.playSelected();
     if (!outcome) return;
@@ -583,19 +665,19 @@ export function bootGoldhand() {
     const scoringSet = new Set(outcome.scoreRes.scoringIds);
     const playedMap = new Map();
     const playedNodes = outcome.playedCards.map((c) => {
-      const el = buildCardElement(c, { selected: false, scoring: false, disabled: true });
-      if (!scoringSet.has(c.id)) el.classList.add('is-dim');
-      playedMap.set(c.id, el);
-      return el;
+      const node = buildCardElement(c, { selected: false, scoring: false, disabled: true });
+      if (!scoringSet.has(c.id)) node.classList.add('is-dim');
+      playedMap.set(c.id, node);
+      return node;
     });
     els.playedRow.replaceChildren(...playedNodes);
 
     // Keep held cards visible in hand during cascade
     const heldMap = new Map();
     const heldNodes = outcome.heldCards.map((c) => {
-      const el = buildCardElement(c, { disabled: true });
-      heldMap.set(c.id, el);
-      return el;
+      const node = buildCardElement(c, { disabled: true });
+      heldMap.set(c.id, node);
+      return node;
     });
     els.handRow.replaceChildren(...heldNodes);
 
@@ -622,6 +704,7 @@ export function bootGoldhand() {
     };
 
     for (const step of outcome.scoreRes.steps) {
+      if (token !== runToken) return;
       if (step.kind === 'base') {
         els.handName.textContent = step.handName;
         els.handLv.hidden = false;
@@ -629,13 +712,14 @@ export function bootGoldhand() {
         bumpFormula(step.chips, step.mult, true, true);
         audio.playScoreStep(0);
         await wait(stepDelay);
+        if (token !== runToken) return;
       } else if (step.kind === 'card' || step.kind === 'retrigger' || step.kind === 'card_debuff') {
-        const el = playedMap.get(step.cardId);
-        if (el) {
-          el.classList.add('is-pop');
+        const node = playedMap.get(step.cardId);
+        if (node) {
+          node.classList.add('is-pop');
           const variant = step.xMult > 1 ? 'is-xmult' : step.addMult > 0 ? 'is-mult' : 'is-chips';
-          attachPopTag(el, step.label, variant);
-          setTimeout(() => el.classList.remove('is-pop'), Math.max(90, stepDelay));
+          attachPopTag(node, step.label, variant);
+          setTimeout(() => node.classList.remove('is-pop'), Math.max(90, stepDelay));
         }
         if (step.kind === 'retrigger' && step.jokerUid) {
           const jEl = els.jokerTray.querySelector(`[data-joker-uid="${step.jokerUid}"]`);
@@ -652,24 +736,27 @@ export function bootGoldhand() {
           isRetrigger: step.kind === 'retrigger',
         });
         await wait(Math.max(55, stepDelay - Math.min(55, chimeIdx * 5)));
+        if (token !== runToken) return;
       } else if (step.kind === 'shatter') {
-        const el = playedMap.get(step.cardId);
-        if (el) {
-          el.classList.add('is-shatter');
-          attachPopTag(el, step.label, 'is-mult');
+        const node = playedMap.get(step.cardId);
+        if (node) {
+          node.classList.add('is-shatter');
+          attachPopTag(node, step.label, 'is-mult');
         }
         audio.playShatter();
         await wait(stepDelay);
+        if (token !== runToken) return;
       } else if (step.kind === 'held_steel') {
-        const el = heldMap.get(step.cardId);
-        if (el) {
-          el.classList.add('is-pop');
-          attachPopTag(el, step.label, 'is-xmult');
-          setTimeout(() => el.classList.remove('is-pop'), 200);
+        const node = heldMap.get(step.cardId);
+        if (node) {
+          node.classList.add('is-pop');
+          attachPopTag(node, step.label, 'is-xmult');
+          setTimeout(() => node.classList.remove('is-pop'), 200);
         }
         bumpFormula(step.chips, step.mult, false, true);
         audio.playScoreStep(chimeIdx++, { isXMult: true });
         await wait(stepDelay);
+        if (token !== runToken) return;
       } else if (step.kind === 'joker') {
         const jEl = els.jokerTray.querySelector(`[data-joker-uid="${step.jokerUid}"]`);
         if (jEl) {
@@ -692,6 +779,7 @@ export function bootGoldhand() {
           isXMult: Boolean(step.xMult > 1),
         });
         await wait(Math.max(70, stepDelay - Math.min(45, chimeIdx * 4)));
+        if (token !== runToken) return;
       } else if (step.kind === 'total') {
         const isOneShot = Boolean(outcome.blindCleared && outcome.reward?.oneShot);
         els.totalBurst.textContent = isOneShot
@@ -704,7 +792,9 @@ export function bootGoldhand() {
         els.progressFill.style.width = `${pct}%`;
         if (isOneShot) {
           fx.burst(76, 0.38);
-          setTimeout(() => fx.burst(38, 0.48), 160);
+          setTimeout(() => {
+            if (token === runToken) fx.burst(38, 0.48);
+          }, 160);
         } else if (outcome.blindCleared || step.total >= run.targetScore * 0.7) {
           fx.burst(outcome.blindCleared ? 54 : 26, 0.42);
         }
@@ -715,9 +805,11 @@ export function bootGoldhand() {
         else if (outcome.gameOver) audio.playGameOver();
         else audio.playCoin();
         await wait(reduceMotion ? 160 : isOneShot ? 740 : 580);
+        if (token !== runToken) return;
       }
     }
 
+    if (token !== runToken) return;
     els.playedRow.replaceChildren();
     els.totalBurst.hidden = true;
     els.totalBurst.classList.remove('is-oneshot');
@@ -750,6 +842,8 @@ export function bootGoldhand() {
   };
 
   const startNewRun = (mode = 'standard') => {
+    runToken += 1;
+    animating = false;
     audio.unlock();
     closeInspector();
     els.titleOverlay.hidden = true;
@@ -758,6 +852,7 @@ export function bootGoldhand() {
     els.overOverlay.hidden = true;
     els.playedRow.replaceChildren();
     els.totalBurst.hidden = true;
+    els.totalBurst.classList.remove('is-oneshot');
     els.stageHint.hidden = false;
     run.start({ deckId: selectedDeckId, mode, dailyKey: getDailyKey() });
     audio.playCardTick(true);
@@ -765,16 +860,24 @@ export function bootGoldhand() {
   };
 
   const toTitle = () => {
+    runToken += 1;
+    animating = false;
     closeInspector();
     els.victoryOverlay.hidden = true;
     els.shopOverlay.hidden = true;
     els.overOverlay.hidden = true;
+    els.playedRow.replaceChildren();
+    els.totalBurst.hidden = true;
+    els.totalBurst.classList.remove('is-oneshot');
+    els.stageHint.hidden = false;
     els.titleOverlay.hidden = false;
     run.state = 'title';
     renderTitleRecords();
   };
 
   // Wire events
+  const unbindDeckRadio = bindRadioGroup(els.deckBar);
+  bindDialogFallback(els.guideDialog);
   els.startBtn.addEventListener('click', () => startNewRun('standard'));
   els.dailyBtn.addEventListener('click', () => startNewRun('daily'));
   els.restartBtn.addEventListener('click', () => startNewRun(run.mode));
@@ -801,13 +904,12 @@ export function bootGoldhand() {
   });
   els.guideBtn.addEventListener('click', () => {
     renderHandGuide();
-    els.guideDialog.showModal();
+    openDialog(els.guideDialog);
   });
   els.muteBtn.addEventListener('click', () => {
-    audio.setMuted(!audio.muted);
-    els.muteBtn.classList.toggle('is-muted', audio.muted);
-    els.muteBtn.setAttribute('aria-pressed', String(audio.muted));
-    try { gameStorage()?.setItem('goldhand_muted', String(audio.muted)); } catch { /* ignore */ }
+    audio.toggleMute();
+    syncMuteButton();
+    try { gameStorage({ silent: true })?.setItem('goldhand_muted', String(audio.isMuted())); } catch { /* ignore */ }
   });
 
   els.jiLeft.addEventListener('click', () => {
@@ -879,10 +981,24 @@ export function bootGoldhand() {
   els.overRetry.addEventListener('click', () => startNewRun(run.mode));
   els.overTitleBtn.addEventListener('click', toTitle);
 
-  window.addEventListener('keydown', (e) => {
-    if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  const onKeyDown = (e) => {
+    if (isImeEvent(e) || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
     if (els.guideDialog.open) return;
     const k = String(e.key || '').toLowerCase();
+    if (k === 'escape') {
+      if (run.pendingGlyph && !els.glyphPicker.hidden) {
+        e.preventDefault();
+        run.cancelGlyphPicker();
+        renderShop();
+        return;
+      }
+      if (!els.inspector.hidden) {
+        e.preventDefault();
+        closeInspector();
+        return;
+      }
+      return;
+    }
     if (k === 'm') {
       els.muteBtn.click();
       return;
@@ -902,7 +1018,23 @@ export function bootGoldhand() {
         syncPlayingUi();
       }
     }
-  });
+  };
+  window.addEventListener('keydown', onKeyDown);
+
+  const destroy = () => {
+    runToken += 1;
+    animating = false;
+    window.removeEventListener('keydown', onKeyDown);
+    window.removeEventListener('pagehide', onPageHide);
+    unbindDeckRadio?.();
+    unwatchReducedMotion?.();
+    fx.destroy();
+  };
+
+  const onPageHide = (e) => {
+    if (!e?.persisted) destroy();
+  };
+  window.addEventListener('pagehide', onPageHide);
 
   renderDeckPicker();
   renderTitleRecords();
@@ -919,8 +1051,8 @@ export function bootGoldhand() {
     startNewRun('standard');
   }
 
-  window.__GOLDHAND__ = { run, startNewRun, audio, fx };
-  return { run, startNewRun };
+  window.__GOLDHAND__ = { run, startNewRun, audio, fx, destroy };
+  return { run, startNewRun, destroy };
 }
 
 if (typeof document !== 'undefined') {

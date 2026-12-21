@@ -10,6 +10,8 @@ export class ArenaStage {
     this.time = 0;
     this.lastFrame = 0;
     this.rafId = 0;
+    this._started = false;
+    this.reducedMotion = false;
 
     this.hero = null;
     this.player = null;
@@ -47,6 +49,30 @@ export class ArenaStage {
     }
   }
 
+  _hasTransientFx() {
+    return (
+      this.enemyHitFlash > 0 ||
+      this.heroHitFlash > 0 ||
+      this.particles.length > 0 ||
+      this.slashes.length > 0 ||
+      this.floaters.length > 0 ||
+      this.confetti.length > 0
+    );
+  }
+
+  setReducedMotion(reduced) {
+    this.reducedMotion = Boolean(reduced);
+    if (this.reducedMotion) {
+      this.shake = 0;
+      this.enemyRecoil = 0;
+      this.heroRecoil = 0;
+    }
+    this.draw();
+    if (!this.reducedMotion && this._started) {
+      this.start();
+    }
+  }
+
   resize() {
     if (!this.canvas || !this.canvas.parentElement) return;
     const rect = this.canvas.parentElement.getBoundingClientRect();
@@ -58,6 +84,7 @@ export class ArenaStage {
     this.canvas.width = Math.round(w * dpr);
     this.canvas.height = Math.round(h * dpr);
     this.ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (this.reducedMotion && !this.rafId) this.draw();
   }
 
   syncState(snapshot) {
@@ -65,22 +92,50 @@ export class ArenaStage {
     this.player = snapshot.player;
     this.enemy = snapshot.enemy;
     this.phase = snapshot.phase;
+    if (this.reducedMotion && !this.rafId) this.draw();
   }
 
   start() {
+    this._started = true;
+    if (typeof document !== 'undefined' && document.hidden) return;
     if (this.rafId) return;
+    if (this.reducedMotion && !this._hasTransientFx()) {
+      this.draw();
+      return;
+    }
     this.lastFrame = performance.now();
     const loop = (now) => {
+      if (!this._started || (typeof document !== 'undefined' && document.hidden)) {
+        this.rafId = 0;
+        return;
+      }
       const dt = Math.min(0.05, Math.max(0.001, (now - this.lastFrame) / 1000));
       this.lastFrame = now;
       this.update(dt);
       this.draw();
+      if (this.reducedMotion && !this._hasTransientFx()) {
+        this.rafId = 0;
+        return;
+      }
       this.rafId = requestAnimationFrame(loop);
     };
     this.rafId = requestAnimationFrame(loop);
   }
 
+  stop() {
+    if (this.rafId) {
+      cancelAnimationFrame(this.rafId);
+      this.rafId = 0;
+    }
+  }
+
+  destroy() {
+    this._started = false;
+    this.stop();
+  }
+
   triggerShake(amount = 8) {
+    if (this.reducedMotion) return;
     this.shake = Math.min(18, Math.max(this.shake, amount));
   }
 
@@ -97,6 +152,7 @@ export class ArenaStage {
       life: 1.05,
       maxLife: 1.05,
     });
+    if (this._started && !this.rafId) this.start();
   }
 
   spawnVfx(side, kind = 'slash') {
@@ -105,10 +161,10 @@ export class ArenaStage {
 
     if (side === 'enemy') {
       this.enemyHitFlash = 1;
-      this.enemyRecoil = kind === 'heavy' ? 20 : 12;
+      if (!this.reducedMotion) this.enemyRecoil = kind === 'heavy' ? 20 : 12;
     } else {
       this.heroHitFlash = 1;
-      this.heroRecoil = -12;
+      if (!this.reducedMotion) this.heroRecoil = -12;
     }
 
     if (kind === 'slash' || kind === 'heavy') {
@@ -134,7 +190,8 @@ export class ArenaStage {
       lock: ['#f43f5e', '#94a3b8'],
     };
     const colors = paletteMap[kind] || paletteMap.slash;
-    const count = kind === 'heavy' || kind === 'limit' ? 26 : 16;
+    const baseCount = kind === 'heavy' || kind === 'limit' ? 26 : 16;
+    const count = this.reducedMotion ? Math.min(6, baseCount) : baseCount;
 
     for (let i = 0; i < count; i++) {
       const ang = Math.random() * Math.PI * 2;
@@ -150,9 +207,11 @@ export class ArenaStage {
         maxLife: 0.8,
       });
     }
+    if (this._started && !this.rafId) this.start();
   }
 
   spawnConfetti() {
+    if (this.reducedMotion) return;
     const colors = ['#f6ce7c', '#e2a84b', '#38bdf8', '#2dd4bf', '#fb923c'];
     for (let i = 0; i < 65; i++) {
       this.confetti.push({
@@ -168,24 +227,30 @@ export class ArenaStage {
         life: 2.6 + Math.random() * 1.4,
       });
     }
+    if (this._started && !this.rafId) this.start();
   }
 
   update(dt) {
-    this.time += dt;
-    this.shake = Math.max(0, this.shake - dt * 36);
+    if (!this.reducedMotion) {
+      this.time += dt;
+      this.shake = Math.max(0, this.shake - dt * 36);
+      this.enemyRecoil *= Math.pow(0.015, dt);
+      this.heroRecoil *= Math.pow(0.015, dt);
+      for (const e of this.embers) {
+        e.y -= e.vy * dt;
+        e.x += e.vx * dt;
+        if (e.y < -0.05) {
+          e.y = 1.05;
+          e.x = Math.random();
+        }
+      }
+    } else {
+      this.shake = 0;
+      this.enemyRecoil = 0;
+      this.heroRecoil = 0;
+    }
     this.enemyHitFlash = Math.max(0, this.enemyHitFlash - dt * 4.5);
     this.heroHitFlash = Math.max(0, this.heroHitFlash - dt * 4.5);
-    this.enemyRecoil *= Math.pow(0.015, dt);
-    this.heroRecoil *= Math.pow(0.015, dt);
-
-    for (const e of this.embers) {
-      e.y -= e.vy * dt;
-      e.x += e.vx * dt;
-      if (e.y < -0.05) {
-        e.y = 1.05;
-        e.x = Math.random();
-      }
-    }
 
     for (let i = this.particles.length - 1; i >= 0; i--) {
       const p = this.particles[i];
@@ -235,7 +300,7 @@ export class ArenaStage {
     ctx.clearRect(0, 0, w, h);
 
     ctx.save();
-    if (this.shake > 0.2) {
+    if (!this.reducedMotion && this.shake > 0.2) {
       ctx.translate((Math.random() - 0.5) * this.shake, (Math.random() - 0.5) * this.shake);
     }
 
@@ -267,15 +332,17 @@ export class ArenaStage {
       this._drawRuneCircle(ctx, enemyX, baseY, this.enemy.kind === 'boss' ? 84 : 62, eColor, 0.28);
     }
 
-    // Drifting altar embers
-    for (const e of this.embers) {
-      ctx.globalAlpha = e.alpha;
-      ctx.fillStyle = e.hue;
-      ctx.beginPath();
-      ctx.arc(e.x * w, e.y * h, e.r, 0, Math.PI * 2);
-      ctx.fill();
+    // Drifting altar embers (skipped under reduced motion)
+    if (!this.reducedMotion) {
+      for (const e of this.embers) {
+        ctx.globalAlpha = e.alpha;
+        ctx.fillStyle = e.hue;
+        ctx.beginPath();
+        ctx.arc(e.x * w, e.y * h, e.r, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
     }
-    ctx.globalAlpha = 1;
 
     // Draw Hero Crest Emblem on Left
     if (this.hero) {

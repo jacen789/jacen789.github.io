@@ -7,7 +7,7 @@ import { createCanvasGame, bindMuteToggle } from '../../../shared/game-shell.js'
 import { Synth, pentatonicFreq } from '../../../shared/synth.js';
 import { celebrate } from '../../../shared/celebrate.js';
 import {
-  el, bindIds, createOverlayController, createToast, shareContent, isImeEvent,
+  el, bindIds, createOverlayController, createToast, shareContent, isImeEvent, watchReducedMotion,
 } from '../../../shared/app-kit.js';
 import { SECTORS, PrismRunnerGame } from './engine.js';
 import { PrismRunnerRenderer } from './render.js';
@@ -69,12 +69,10 @@ function boot() {
 
   let records = loadRecords();
   const synth = new Synth({ gain: 0.36 });
-  synth.setMuted(records.muted);
-  ui.muteBtn.setAttribute('aria-pressed', String(records.muted));
-  ui.muteBtn.textContent = records.muted ? '🔇' : '🔊';
-  bindMuteToggle(ui.muteBtn, synth);
+  if (records.muted && !synth.isMuted()) synth.setMuted(true);
+  const syncMute = bindMuteToggle(ui.muteBtn, synth);
   ui.muteBtn.addEventListener('click', () => {
-    records = { ...records, muted: synth.muted };
+    records = { ...records, muted: synth.isMuted() };
     saveRecords(records);
   });
 
@@ -86,9 +84,25 @@ function boot() {
   let dailyMode = dailyParam;
   let hinted = false;
   let lastResult = null;
+  let lastHudDist = '';
+  let lastHudScore = '';
+  let lastHudCombo = '';
+  let lastDashDisabled = null;
   const game = new PrismRunnerGame(selectedSector, { daily: dailyMode });
   game.phase = 'paused';
   const renderer = new PrismRunnerRenderer(canvas);
+  watchReducedMotion((reduced) => renderer.setReducedMotion(reduced));
+
+  function syncHud() {
+    const distText = `${game.getMeters()}${game.sector.targetMeters ? ` / ${game.sector.targetMeters}` : ''} m`;
+    const scoreText = Math.round(game.score).toLocaleString();
+    const comboText = game.overdriveTimer > 0 ? `×${game.combo} ⚡×2` : `×${game.combo}`;
+    const dashDisabled = game.dashCd > 0;
+    if (distText !== lastHudDist) { lastHudDist = distText; ui.dist.textContent = distText; }
+    if (scoreText !== lastHudScore) { lastHudScore = scoreText; ui.score.textContent = scoreText; }
+    if (comboText !== lastHudCombo) { lastHudCombo = comboText; ui.combo.textContent = comboText; }
+    if (dashDisabled !== lastDashDisabled) { lastDashDisabled = dashDisabled; ui.dashBtn.disabled = dashDisabled; }
+  }
 
   function renderSectorGrid() {
     ui.careerStrip.textContent = `最佳 ${records.bestScore.toLocaleString()} 分 · 最远 ${records.bestDistance} m · 碎裂 ${records.shatteredTotal}`;
@@ -115,7 +129,9 @@ function boot() {
     game.start(selectedSector, { daily: dailyMode });
     renderer.juice.clear();
     ui.pauseBtn.setAttribute('aria-pressed', 'false');
+    ui.pauseBtn.textContent = '暂停';
     ui.sectorLabel.textContent = `${game.sector.code} ${game.sector.name}`;
+    syncHud();
     shell.syncAwake();
   }
 
@@ -139,12 +155,16 @@ function boot() {
     shell.syncAwake();
   }
 
+  function playFlipCue(gravDir) {
+    synth.tone({ freq: gravDir < 0 ? 420 : 280, endFreq: gravDir < 0 ? 640 : 190, dur: 0.08, gain: 0.16, type: 'triangle' });
+  }
+
   function doFlip() {
     synth.unlock();
     if (game.phase !== 'running') return;
     if (!hinted) { hinted = true; ui.hint.classList.add('is-faded'); }
     if (game.requestFlip()) {
-      synth.tone({ freq: game.gravDir < 0 ? 420 : 280, endFreq: game.gravDir < 0 ? 640 : 190, dur: 0.08, gain: 0.16, type: 'triangle' });
+      playFlipCue(game.gravDir);
       renderer.triggerEvents([{ type: 'flip', y: game.py }], game.corridorH);
     }
   }
@@ -161,38 +181,68 @@ function boot() {
 
   function playEvents(events) {
     for (const ev of events) {
-      if (ev.type === 'orb') synth.tone({ freq: pentatonicFreq(game.combo), dur: 0.09, gain: 0.15, type: 'sine' });
+      if (ev.type === 'flip') playFlipCue(ev.gravDir);
+      else if (ev.type === 'orb') synth.tone({ freq: pentatonicFreq(game.combo), dur: 0.09, gain: 0.15, type: 'sine' });
       else if (ev.type === 'shatter') {
         synth.noise({ dur: 0.14, gain: 0.24, filterFreq: 3200, q: 1.2 });
-        synth.arp([pentatonicFreq(ev.combo), pentatonicFreq(ev.combo + 2), pentatonicFreq(ev.combo + 4)], { stepMs: 36, dur: 0.14, gain: 0.22 });
+        synth.arp([pentatonicFreq(ev.combo), pentatonicFreq(ev.combo + 2), pentatonicFreq(ev.combo + 4)], { step: 0.036, dur: 0.14, gain: 0.22 });
       } else if (ev.type === 'overdrive') {
-        synth.arp([pentatonicFreq(2), pentatonicFreq(4), pentatonicFreq(6), pentatonicFreq(8), pentatonicFreq(10)], { stepMs: 34, dur: 0.18, gain: 0.24, type: 'triangle' });
+        synth.arp([pentatonicFreq(2), pentatonicFreq(4), pentatonicFreq(6), pentatonicFreq(8), pentatonicFreq(10)], { step: 0.034, dur: 0.18, gain: 0.24, type: 'triangle' });
       } else if (ev.type === 'graze') {
         synth.tone({ freq: pentatonicFreq(ev.combo + 3), dur: 0.07, gain: 0.16, type: 'triangle' });
       } else if (ev.type === 'crash') {
         synth.noise({ dur: 0.28, gain: 0.32, filterFreq: 600, q: 0.9 });
         synth.tone({ freq: 150, endFreq: 55, dur: 0.3, gain: 0.28, type: 'sawtooth' });
       } else if (ev.type === 'won') {
-        synth.arp([pentatonicFreq(0), pentatonicFreq(2), pentatonicFreq(4), pentatonicFreq(5), pentatonicFreq(7)], { stepMs: 55, dur: 0.22, gain: 0.24 });
+        synth.arp([pentatonicFreq(0), pentatonicFreq(2), pentatonicFreq(4), pentatonicFreq(5), pentatonicFreq(7)], { step: 0.055, dur: 0.22, gain: 0.24 });
       }
     }
   }
 
+  let touchPointerId = null;
   let touchStartX = 0;
+  let touchDashed = false;
+  const resetTouch = () => { touchPointerId = null; touchStartX = 0; touchDashed = false; };
   canvas.addEventListener('pointerdown', (e) => {
     if (overlays.isOpen() || game.phase !== 'running') return;
-    touchStartX = e.clientX;
     const rect = canvas.getBoundingClientRect();
-    if (e.clientX - rect.left > rect.width * 0.65) doDash();
-    else doFlip();
+    if (e.clientX - rect.left > rect.width * 0.65) {
+      doDash();
+    } else {
+      touchPointerId = e.pointerId;
+      touchStartX = e.clientX;
+      touchDashed = false;
+      doFlip();
+    }
   });
-  canvas.addEventListener('pointerup', (e) => {
-    if (game.phase === 'running' && e.clientX - touchStartX > 48) doDash();
+  canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== touchPointerId || touchDashed || game.phase !== 'running') return;
+    if (e.clientX - touchStartX > 54) {
+      touchDashed = true;
+      doDash();
+    }
   });
+  canvas.addEventListener('pointerup', (e) => { if (e.pointerId === touchPointerId) resetTouch(); });
+  canvas.addEventListener('pointercancel', (e) => { if (e.pointerId === touchPointerId) resetTouch(); });
+
+  function setPaused(paused) {
+    if (overlays.isOpen()) return;
+    game.phase = paused ? 'paused' : 'running';
+    ui.pauseBtn.setAttribute('aria-pressed', String(paused));
+    ui.pauseBtn.textContent = paused ? '继续' : '暂停';
+    shell.syncAwake();
+  }
 
   window.addEventListener('keydown', (e) => {
-    if (isImeEvent(e)) return;
+    if (isImeEvent(e) || e.ctrlKey || e.metaKey || e.altKey) return;
     const k = e.key.toLowerCase();
+    if (k === 'm') {
+      synth.toggleMute();
+      syncMute();
+      records = { ...records, muted: synth.isMuted() };
+      saveRecords(records);
+      return;
+    }
     if (overlays.active === 'over' && (k === ' ' || k === 'enter' || k === 'r')) {
       e.preventDefault();
       startRun();
@@ -203,6 +253,7 @@ function boot() {
       startRun();
       return;
     }
+    if (overlays.isOpen()) return;
     if (k === ' ' || k === 'w' || k === 's' || k === 'arrowup' || k === 'arrowdown') {
       e.preventDefault();
       doFlip();
@@ -210,15 +261,8 @@ function boot() {
       e.preventDefault();
       doDash();
     } else if (k === 'p' || k === 'escape') {
-      if (game.phase === 'running') {
-        game.phase = 'paused';
-        ui.pauseBtn.setAttribute('aria-pressed', 'true');
-        shell.syncAwake();
-      } else if (game.phase === 'paused' && !overlays.isOpen()) {
-        game.phase = 'running';
-        ui.pauseBtn.setAttribute('aria-pressed', 'false');
-        shell.syncAwake();
-      }
+      if (game.phase === 'running') setPaused(true);
+      else if (game.phase === 'paused') setPaused(false);
     }
   });
 
@@ -228,15 +272,15 @@ function boot() {
   ui.dailyBtn.addEventListener('click', () => { dailyMode = true; startRun(); });
   ui.sectorsBtn.addEventListener('click', () => {
     game.phase = 'paused';
+    ui.pauseBtn.setAttribute('aria-pressed', 'false');
+    ui.pauseBtn.textContent = '暂停';
     renderSectorGrid();
     overlays.open('title');
     shell.syncAwake();
   });
   ui.pauseBtn.addEventListener('click', () => {
     if (overlays.isOpen()) return;
-    game.phase = game.phase === 'running' ? 'paused' : 'running';
-    ui.pauseBtn.setAttribute('aria-pressed', String(game.phase === 'paused'));
-    shell.syncAwake();
+    setPaused(game.phase === 'running');
   });
   ui.overMenu.addEventListener('click', () => { renderSectorGrid(); overlays.open('title'); });
   ui.overRetry.addEventListener('click', startRun);
@@ -249,16 +293,14 @@ function boot() {
   });
 
   renderSectorGrid();
-  if (dailyParam) overlays.open('title');
+  overlays.open('title');
 
   const shell = createCanvasGame({
     canvas,
     isActive: () => game.phase === 'running',
+    onInputReset: resetTouch,
     onVisibilityPause: () => {
-      if (game.phase === 'running') {
-        game.phase = 'paused';
-        ui.pauseBtn.setAttribute('aria-pressed', 'true');
-      }
+      if (game.phase === 'running') setPaused(true);
     },
     onResize: ({ width, height, dpr }) => renderer.resize(width, height, dpr),
     onFrame: (dt) => {
@@ -271,11 +313,8 @@ function boot() {
         }
         if (game.phase === 'won' || game.phase === 'crashed') finishRun();
       }
-      ui.dist.textContent = `${game.getMeters()}${game.sector.targetMeters ? ` / ${game.sector.targetMeters}` : ''} m`;
-      ui.score.textContent = Math.round(game.score).toLocaleString();
-      ui.combo.textContent = game.overdriveTimer > 0 ? `×${game.combo} ⚡×2` : `×${game.combo}`;
-      ui.dashBtn.disabled = game.dashCd > 0;
-      renderer.render(game, records.bestDistance);
+      syncHud();
+      renderer.render(game, records.bestDistance, game.phase === 'paused' && !overlays.isOpen());
     },
   });
 }

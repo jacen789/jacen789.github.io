@@ -1,5 +1,5 @@
-import { gameStorage, readJson, recordDailyStamp, writeJson } from '../../../shared/game-storage.js';
-import { createCanvasGame } from '../../../shared/game-shell.js';
+import { gameStorage, getDailyStampDateKey, readJson, recordDailyStamp, writeJson } from '../../../shared/game-storage.js';
+import { bindMuteToggle, createCanvasGame } from '../../../shared/game-shell.js';
 import { celebrate } from '../../../shared/celebrate.js';
 /**
  * 《星轨地铁 · ORBIT METRO》前端交互控制器
@@ -22,10 +22,46 @@ import {
 import { OrbitMetroGame } from './engine.js';
 import { OrbitMetroRenderer, screenToWorld } from './render.js';
 import { OrbitMetroAudio } from './audio.js';
-import { el, svgEl, bindDialogFallback, bindIds } from '../../../shared/app-kit.js';
+import {
+  el,
+  svgEl,
+  bindDialogFallback,
+  bindIds,
+  bindRadioGroup,
+  openDialog,
+  closeDialog,
+  isImeEvent,
+  watchReducedMotion,
+} from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'orbit_metro_v1';
+export const MAX_DAILY_BEST_ENTRIES = 45;
 const CLOCK_CIRCUMFERENCE = 2 * Math.PI * 11;
+
+export function extractDailyDateKey(dailyKey) {
+  const match = typeof dailyKey === 'string' ? dailyKey.match(/\d{4}-\d{2}-\d{2}/) : null;
+  return match ? match[0] : getDailyStampDateKey();
+}
+
+function sanitizeScoreMap(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const out = {};
+  for (const [key, val] of Object.entries(raw)) {
+    if (!val || typeof val !== 'object' || Array.isArray(val)) continue;
+    const passengers = Number.isFinite(val.passengers) ? Math.max(0, Math.floor(val.passengers)) : 0;
+    const days = Number.isFinite(val.days) ? Math.max(0, Math.floor(val.days)) : 0;
+    out[key] = { passengers, days };
+  }
+  return out;
+}
+
+export function pruneDailyBest(dailyBest, maxEntries = MAX_DAILY_BEST_ENTRIES) {
+  const sanitized = sanitizeScoreMap(dailyBest);
+  const entries = Object.entries(sanitized);
+  if (entries.length <= maxEntries) return sanitized;
+  entries.sort((a, b) => b[0].localeCompare(a[0]));
+  return Object.fromEntries(entries.slice(0, maxEntries));
+}
 
 export function createDefaultCareer() {
   return {
@@ -39,13 +75,13 @@ export function createDefaultCareer() {
 
 export function loadCareer(storage = gameStorage()) {
   const parsed = readJson(STORAGE_KEY, null, { storage });
-  if (!parsed || typeof parsed !== 'object') return createDefaultCareer();
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return createDefaultCareer();
   return {
-    bestPassengers: Number.isFinite(parsed.bestPassengers) ? parsed.bestPassengers : 0,
-    bestDays: Number.isFinite(parsed.bestDays) ? parsed.bestDays : 0,
-    bestByMap: parsed.bestByMap && typeof parsed.bestByMap === 'object' ? { ...parsed.bestByMap } : {},
-    dailyBest: parsed.dailyBest && typeof parsed.dailyBest === 'object' ? { ...parsed.dailyBest } : {},
-    gamesPlayed: Number.isFinite(parsed.gamesPlayed) ? parsed.gamesPlayed : 0,
+    bestPassengers: Number.isFinite(parsed.bestPassengers) ? Math.max(0, Math.floor(parsed.bestPassengers)) : 0,
+    bestDays: Number.isFinite(parsed.bestDays) ? Math.max(0, Math.floor(parsed.bestDays)) : 0,
+    bestByMap: sanitizeScoreMap(parsed.bestByMap),
+    dailyBest: pruneDailyBest(parsed.dailyBest),
+    gamesPlayed: Number.isFinite(parsed.gamesPlayed) ? Math.max(0, Math.floor(parsed.gamesPlayed)) : 0,
   };
 }
 
@@ -55,38 +91,42 @@ export function saveCareer(career, storage = gameStorage()) {
 
 export function recordRunResult(career, stats) {
   const next = {
-    bestPassengers: career.bestPassengers || 0,
-    bestDays: career.bestDays || 0,
-    bestByMap: { ...(career.bestByMap || {}) },
-    dailyBest: { ...(career.dailyBest || {}) },
-    gamesPlayed: (career.gamesPlayed || 0) + 1,
+    bestPassengers: Number.isFinite(career?.bestPassengers) ? Math.max(0, Math.floor(career.bestPassengers)) : 0,
+    bestDays: Number.isFinite(career?.bestDays) ? Math.max(0, Math.floor(career.bestDays)) : 0,
+    bestByMap: sanitizeScoreMap(career?.bestByMap),
+    dailyBest: sanitizeScoreMap(career?.dailyBest),
+    gamesPlayed: (Number.isFinite(career?.gamesPlayed) ? Math.max(0, Math.floor(career.gamesPlayed)) : 0) + 1,
   };
 
+  const score = Number.isFinite(stats?.score) ? Math.max(0, Math.floor(stats.score)) : 0;
+  const day = Number.isFinite(stats?.day) ? Math.max(0, Math.floor(stats.day)) : 0;
+
   let isNewBest = false;
-  if (stats.score > next.bestPassengers) {
-    next.bestPassengers = stats.score;
+  if (score > next.bestPassengers) {
+    next.bestPassengers = score;
     isNewBest = true;
   }
-  if (stats.day > next.bestDays) {
-    next.bestDays = stats.day;
+  if (day > next.bestDays) {
+    next.bestDays = day;
   }
 
   const prevMap = next.bestByMap[stats.mapId] || { passengers: 0, days: 0 };
-  if (stats.score > prevMap.passengers || stats.day > prevMap.days) {
-    if (stats.score > prevMap.passengers) isNewBest = true;
+  if (score > prevMap.passengers || day > prevMap.days) {
+    if (score > prevMap.passengers) isNewBest = true;
     next.bestByMap[stats.mapId] = {
-      passengers: Math.max(prevMap.passengers, stats.score),
-      days: Math.max(prevMap.days, stats.day),
+      passengers: Math.max(prevMap.passengers, score),
+      days: Math.max(prevMap.days, day),
     };
   }
 
   if (stats.mode === 'daily' && stats.dailyKey) {
     const prevDaily = next.dailyBest[stats.dailyKey] || { passengers: 0, days: 0 };
-    if (stats.score > prevDaily.passengers) isNewBest = true;
+    if (score > prevDaily.passengers) isNewBest = true;
     next.dailyBest[stats.dailyKey] = {
-      passengers: Math.max(prevDaily.passengers, stats.score),
-      days: Math.max(prevDaily.days, stats.day),
+      passengers: Math.max(prevDaily.passengers, score),
+      days: Math.max(prevDaily.days, day),
     };
+    next.dailyBest = pruneDailyBest(next.dailyBest);
   }
 
   return { career: next, isNewBest };
@@ -233,6 +273,9 @@ function initBrowserApp() {
 
   bindDialogFallback(dom.rulesDialog);
   bindDialogFallback(dom.summaryDialog);
+  bindRadioGroup(dom.mapGrid);
+  watchReducedMotion((reduced) => renderer.setReducedMotion(reduced));
+  bindMuteToggle(dom.muteBtn, audio);
 
   // --------------------------------------------------------------------------
   // Toast / 提示反馈
@@ -335,7 +378,13 @@ function initBrowserApp() {
         const recorded = recordRunResult(career, evt.stats);
         career = recorded.career;
         saveCareer(career);
-        if (evt.stats.mode === 'daily') recordDailyStamp('orbit-metro', { dateKey: evt.stats.dailyKey, score: evt.stats.passengers, label: `${evt.stats.passengers} 人` });
+        if (evt.stats.mode === 'daily') {
+          recordDailyStamp('orbit-metro', {
+            dateKey: extractDailyDateKey(evt.stats.dailyKey),
+            score: evt.stats.score,
+            label: `${evt.stats.score} 人`,
+          });
+        }
         renderMenuCards();
         openSummaryDialog(evt.stats, recorded.isNewBest);
         syncHud();
@@ -489,6 +538,7 @@ function initBrowserApp() {
   // 地图选择菜单 & 每周三选一扩容 & 结算弹层
   // --------------------------------------------------------------------------
   function renderMenuCards() {
+    const hadFocusInGrid = dom.mapGrid.contains(document.activeElement);
     // 生涯纪录条
     const dailyKey = getDailyKey();
     const dailyRec = career.dailyBest[dailyKey];
@@ -512,13 +562,18 @@ function initBrowserApp() {
 
     // 三城市地图卡
     const frag = document.createDocumentFragment();
+    let selectedCard = null;
     for (const map of MAPS) {
       const card = el('button', 'om-map-card');
       card.type = 'button';
       card.setAttribute('role', 'radio');
       const isSel = map.id === selectedMapId;
       card.setAttribute('aria-checked', String(isSel));
-      if (isSel) card.classList.add('is-selected');
+      card.tabIndex = isSel ? 0 : -1;
+      if (isSel) {
+        card.classList.add('is-selected');
+        selectedCard = card;
+      }
 
       const preview = buildMiniMapSvg(map);
       const head = el('div', 'om-map-head');
@@ -534,13 +589,21 @@ function initBrowserApp() {
 
       card.append(preview, head, desc, foot);
       card.addEventListener('click', () => {
+        if (selectedMapId === map.id) return;
         selectedMapId = map.id;
+        if (!hasActiveRun) {
+          game.start({ mapId: selectedMapId, mode: 'classic' });
+          game.setPaused(true);
+          lastLinesSignature = '';
+          syncHud();
+        }
         renderMenuCards();
       });
 
       frag.appendChild(card);
     }
     dom.mapGrid.replaceChildren(frag);
+    if (hadFocusInGrid && selectedCard) selectedCard.focus();
     dom.resumeBtn.hidden = !(hasActiveRun && game.phase === 'playing');
   }
 
@@ -601,10 +664,7 @@ function initBrowserApp() {
       frag.appendChild(tile);
     }
     dom.summaryGrid.replaceChildren(frag);
-
-    if (typeof dom.summaryDialog.showModal === 'function' && !dom.summaryDialog.open) {
-      dom.summaryDialog.showModal();
-    }
+    openDialog(dom.summaryDialog);
   }
 
   // --------------------------------------------------------------------------
@@ -613,7 +673,7 @@ function initBrowserApp() {
   function startNewRun({ mapId = selectedMapId, mode = 'classic' } = {}) {
     audio.unlock();
     hideToast();
-    if (dom.summaryDialog.open) dom.summaryDialog.close();
+    closeDialog(dom.summaryDialog);
     dom.draftOverlay.hidden = true;
     dom.menuOverlay.hidden = true;
     uiState.selectedStationId = null;
@@ -849,15 +909,7 @@ function initBrowserApp() {
 
   dom.rulesBtn.addEventListener('click', () => {
     audio.unlock();
-    if (typeof dom.rulesDialog.showModal === 'function' && !dom.rulesDialog.open) {
-      dom.rulesDialog.showModal();
-    }
-  });
-
-  dom.muteBtn.addEventListener('click', () => {
-    const muted = audio.toggleMute();
-    dom.muteBtn.setAttribute('aria-pressed', String(muted));
-    dom.muteBtn.textContent = muted ? '✕' : '♪';
+    openDialog(dom.rulesDialog);
   });
 
   dom.menuBtn.addEventListener('click', () => {
@@ -893,7 +945,7 @@ function initBrowserApp() {
   dom.retryBtn.addEventListener('click', () => startNewRun({ mapId: game.map.id, mode: game.mode }));
   dom.summaryDailyBtn.addEventListener('click', () => startNewRun({ mode: 'daily' }));
   dom.summaryMenuBtn.addEventListener('click', () => {
-    if (dom.summaryDialog.open) dom.summaryDialog.close();
+    closeDialog(dom.summaryDialog);
     renderMenuCards();
     dom.menuOverlay.hidden = false;
   });
@@ -924,7 +976,7 @@ function initBrowserApp() {
 
   // 全局快捷键
   window.addEventListener('keydown', (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || isImeEvent(e)) return;
     const tag = e.target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 

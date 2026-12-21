@@ -941,9 +941,11 @@ html, body {
       padding: 6px 9px;
     }
   .tb-icon-btn {
-      width: 30px;
-      height: 30px;
-      font-size: 0.92rem;
+      width: 38px;
+      height: 38px;
+      min-width: 38px;
+      min-height: 38px;
+      font-size: 0.96rem;
     }
   .tb-mode-btn {
       padding: 4px 7px;
@@ -979,9 +981,11 @@ html, body {
       gap: 5px;
     }
     & .tb-icon-btn {
-      width: 30px;
-      height: 30px;
-      font-size: 0.9rem;
+      width: 38px;
+      height: 38px;
+      min-width: 38px;
+      min-height: 38px;
+      font-size: 0.96rem;
     }
     & .tb-mode-btn {
       padding: 3px 6px;
@@ -1063,4 +1067,10 @@ html, body {
 
 @media (pointer: coarse) {
   .tb-action-btn kbd, .tb-endturn-btn kbd, .tb-chip-btn kbd, .tb-kbd-strip { display: none; }
+  .tb-icon-btn {
+    width: 38px;
+    height: 38px;
+    min-width: 38px;
+    min-height: 38px;
+  }
 }

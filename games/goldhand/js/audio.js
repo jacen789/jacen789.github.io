@@ -8,15 +8,18 @@ export class GoldhandAudio extends Synth {
   }
 
   playCardTick(selected = true) {
+    if (!this.throttle('cardTick', 35)) return;
     this.tone({ freq: selected ? 520 : 340, endFreq: selected ? 680 : 250, dur: 0.055, type: 'triangle', gain: 0.1 });
   }
 
   playDiscard() {
+    if (!this.throttle('discard', 60)) return;
     this.tone({ freq: 280, endFreq: 140, dur: 0.09, type: 'sine', gain: 0.12 });
     this.tone({ freq: 210, endFreq: 110, dur: 0.08, type: 'triangle', gain: 0.08, delay: 0.04 });
   }
 
   playScoreStep(stepIndex = 0, { isMult = false, isXMult = false, isRetrigger = false } = {}) {
+    if (!this.throttle('scoreStep', 25)) return;
     const idx = Math.min(SCALE_HZ.length - 1, stepIndex);
     const freq = SCALE_HZ[idx] * (stepIndex >= SCALE_HZ.length ? Math.pow(1.06, Math.min(8, stepIndex - SCALE_HZ.length + 1)) : 1);
     if (isXMult) {
@@ -34,21 +37,25 @@ export class GoldhandAudio extends Synth {
   }
 
   playShatter() {
+    if (!this.throttle('shatter', 60)) return;
     this.tone({ freq: 1850, endFreq: 420, dur: 0.12, type: 'sawtooth', gain: 0.1 });
     this.tone({ freq: 1320, endFreq: 290, dur: 0.16, type: 'triangle', gain: 0.1, delay: 0.03 });
   }
 
   playCoin() {
+    if (!this.throttle('coin', 50)) return;
     this.tone({ freq: 1046.5, dur: 0.12, type: 'sine', gain: 0.14 });
     this.tone({ freq: 1318.51, dur: 0.2, type: 'sine', gain: 0.16, delay: 0.055 });
   }
 
   playBlindClear() {
+    if (!this.throttle('blindClear', 150)) return;
     this.arp([4, 6, 7, 9].map((i) => SCALE_HZ[i]), { type: 'triangle', dur: 0.34, gain: 0.16, step: 0.065 });
     this.tone({ freq: 146.83, endFreq: 73.4, dur: 0.45, type: 'sine', gain: 0.22, delay: 0.04 });
   }
 
   playGameOver() {
+    if (!this.throttle('gameOver', 150)) return;
     this.tone({ freq: 261.63, endFreq: 196.0, dur: 0.24, type: 'triangle', gain: 0.16 });
     this.tone({ freq: 196.0, endFreq: 130.81, dur: 0.42, type: 'sine', gain: 0.18, delay: 0.18 });
   }

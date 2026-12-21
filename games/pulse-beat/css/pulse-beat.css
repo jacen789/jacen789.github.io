@@ -15,15 +15,15 @@
 .touch-lanes {
   position: absolute;
   inset: auto 0 env(safe-area-inset-bottom, 0px) 0;
-  height: 22%;
-  max-height: 112px;
-  min-height: 62px;
+  height: 16%;
+  max-height: 84px;
+  min-height: 52px;
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   width: min(78%, 680px);
   margin-inline: auto;
   gap: 8px;
-  padding: 6px 8px 10px;
+  padding: 4px 8px 8px;
   z-index: 4;
   touch-action: none;
   transition: opacity 180ms ease;

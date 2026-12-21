@@ -55,10 +55,10 @@ export const SKILL_SPECS = Object.freeze({
     name: '牵引钩索 · 拉拽',
     enName: 'Grapple Beam',
     baseDamage: 1,
-    rangeMin: 1,
+    rangeMin: 2,
     rangeMax: 7,
     mode: 'beam_pull',
-    shortDesc: '直线钩索命中首个目标造成 1 伤并向机甲方向牵引 1 格',
+    shortDesc: '直线钩索命中 2–7 格首个目标造成 1 伤并向机甲方向牵引 1 格',
   }),
 });
 

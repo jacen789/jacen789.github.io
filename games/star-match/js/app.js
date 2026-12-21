@@ -1,5 +1,5 @@
-import { gameStorage, readJson, recordDailyStamp, writeJson } from '../../../shared/game-storage.js';
-import { createCanvasGame } from '../../../shared/game-shell.js';
+import { gameStorage, getDailyStampDateKey, readJson, recordDailyStamp, writeJson } from '../../../shared/game-storage.js';
+import { bindMuteToggle, createCanvasGame } from '../../../shared/game-shell.js';
 import { celebrate } from '../../../shared/celebrate.js';
 /**
  * 《晶穹三消 · STAR MATCH》浏览器控制器（支持 Node 安全导入测试，纯 DOM API 构建）
@@ -14,7 +14,7 @@ import {
 } from './engine.js';
 import { StarMatchRenderer } from './render.js';
 import { StarMatchAudio } from './audio.js';
-import { bindDialogFallback, watchReducedMotion } from '../../../shared/app-kit.js';
+import { bindDialogFallback, closeDialog, isImeEvent, openDialog, watchReducedMotion } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'star_match_v1';
 export const IDLE_HINT_SEC = 4.5;
@@ -105,6 +105,10 @@ export class StarMatchApp {
     this.runRecorded = false;
     this.lastScoreShown = 0;
     this.deltaTimer = null;
+    this._syncMuteBtn = null;
+    this._lastGoalChipsKey = '';
+    this._lastBuffsKey = '';
+    this._lastCounterText = '';
 
     if (doc && this.canvas) {
       this._cacheElements();
@@ -181,16 +185,13 @@ export class StarMatchApp {
 
   _bindEvents() {
     watchReducedMotion((reduced) => this.renderer.setReducedMotion(reduced));
-    if (typeof window !== 'undefined') {
-      window.addEventListener('resize', () => this._handleResize());
-    }
 
     // 对话框关闭按钮与 Safari closedby 兜底
     for (const dlg of [this.els.rulesDialog, this.els.buffDialog, this.els.overDialog]) {
       if (!dlg) continue;
       bindDialogFallback(dlg);
       dlg.querySelectorAll('[data-close-dialog]').forEach((btn) => {
-        btn.addEventListener('click', () => dlg.close());
+        btn.addEventListener('click', () => closeDialog(dlg));
       });
     }
 
@@ -214,17 +215,17 @@ export class StarMatchApp {
 
     // 顶部操作按钮
     this.els.rulesBtn?.addEventListener('click', () => this._openRules());
-    this.els.muteBtn?.addEventListener('click', () => this._toggleMute());
+    this._syncMuteBtn = bindMuteToggle(this.els.muteBtn, this.audio);
     this.els.restartBtn?.addEventListener('click', () => this.startMode(this.game.mode));
     this.els.hintBtn?.addEventListener('click', () => this._triggerManualHint());
 
     // 结算弹窗按钮
     this.els.overRetryBtn?.addEventListener('click', () => {
-      this.els.overDialog?.close();
+      closeDialog(this.els.overDialog);
       this.startMode(this.game.mode);
     });
     this.els.overSwitchBtn?.addEventListener('click', () => {
-      this.els.overDialog?.close();
+      closeDialog(this.els.overDialog);
       const nextMode = this.game.mode === 'blitz' ? 'campaign' : 'blitz';
       this.startMode(nextMode);
     });
@@ -260,6 +261,9 @@ export class StarMatchApp {
     this.activeHint = null;
     this.idleTimer = 0;
     this.runRecorded = false;
+    this._lastGoalChipsKey = '';
+    this._lastBuffsKey = '';
+    this._lastCounterText = '';
 
     const snap = this.game.start({ mode });
     this.lastScoreShown = snap.score;
@@ -308,12 +312,8 @@ export class StarMatchApp {
   }
 
   _toggleMute() {
-    const muted = this.audio.toggleMute();
-    if (this.els?.muteBtn) {
-      this.els.muteBtn.setAttribute('aria-pressed', muted ? 'true' : 'false');
-      this.els.muteBtn.textContent = muted ? '✕' : '♪';
-      this.els.muteBtn.title = muted ? '已静音 (M 开启)' : '音效已开启 (M 静音)';
-    }
+    this.audio.toggleMute();
+    this._syncMuteBtn?.();
   }
 
   _openRules() {
@@ -323,9 +323,7 @@ export class StarMatchApp {
     this.els.careerBestBlitz.textContent = this.career.bestBlitz.toLocaleString();
     this.els.careerBestCombo.textContent = `×${this.career.bestCombo || 0}`;
     this.els.careerGames.textContent = `${this.career.gamesPlayed || 0} 局`;
-    if (!this.els.rulesDialog.open) {
-      this.els.rulesDialog.showModal();
-    }
+    openDialog(this.els.rulesDialog);
   }
 
   _triggerManualHint() {
@@ -462,6 +460,7 @@ export class StarMatchApp {
   }
 
   _onKeyDown(e) {
+    if (e.ctrlKey || e.metaKey || e.altKey || isImeEvent(e)) return;
     if (this._anyDialogOpen()) return;
     const key = e.key;
     const lower = key.toLowerCase();
@@ -546,7 +545,13 @@ export class StarMatchApp {
       if (res.reason === 'invalid_swap' && res.steps.length > 0) {
         this.audio.playInvalid();
         this._setTip('无效交换已自动回弹，不消耗步数！按 H 可查看最佳交换提示。');
-        this.renderer.enqueueSteps(res.steps);
+        this.renderer.enqueueSteps(res.steps, {
+          onComplete: () => {
+            if (this.game.phase === 'gameover') {
+              this._finalizeGameOver();
+            }
+          },
+        });
       }
       return;
     }
@@ -584,7 +589,7 @@ export class StarMatchApp {
           this.audio.playStageClear();
           celebrate('milestone');
           this._openBuffDialog();
-        } else if (res.gameOver) {
+        } else if (res.gameOver || this.game.phase === 'gameover') {
           this._finalizeGameOver();
         } else if (res.maxChain >= 3) {
           this._setTip(`超爽 ${res.maxChain} 连瀑布暴击！本次共收获 +${res.totalScore} 星能！`);
@@ -627,38 +632,52 @@ export class StarMatchApp {
       this.els.primaryBadge.textContent = g.feverActive ? 'FEVER ×2 狂热中' : '极速狂热模式';
       this.els.primaryBadge.classList.toggle('is-fever', g.feverActive);
       this.els.primaryCounterLabel.textContent = '剩余时间';
-      this.els.primaryCounterVal.textContent = `${g.timeRemaining.toFixed(1)}s`;
+      const counterText = `${g.timeRemaining.toFixed(1)}s`;
+      if (counterText !== this._lastCounterText) {
+        this._lastCounterText = counterText;
+        this.els.primaryCounterVal.textContent = counterText;
+      }
       isDanger = g.timeRemaining <= 10;
       this.els.primaryCounterVal.classList.toggle('is-danger', isDanger);
 
       const pct = Math.max(0, Math.min(100, (g.fever / FEVER_MAX) * 100));
+      const pctRounded = Math.round(pct);
       this.els.progressFill.style.width = `${pct}%`;
       this.els.progressFill.classList.toggle('is-fever', g.feverActive);
       if (this.els.goalPct) {
-        this.els.goalPct.textContent = g.feverActive ? '×2.0' : `${Math.round(pct)}%`;
+        this.els.goalPct.textContent = g.feverActive ? '×2.0' : `${pctRounded}%`;
         this.els.goalPct.classList.toggle('is-fever', g.feverActive);
       }
 
-      const chips = [];
-      const feverChip = this.doc.createElement('span');
-      feverChip.className = `sm-goal-chip${g.feverActive ? ' is-done' : ''}`;
-      feverChip.textContent = g.feverActive
-        ? `⚡ 双倍狂热 ${g.feverTimer.toFixed(1)}s`
-        : `⚡ 狂热充能 ${Math.round(pct)}%`;
-      chips.push(feverChip);
+      const feverSec = Math.ceil(g.feverTimer);
+      const goalKey = `blitz|${g.feverActive ? 1 : 0}|${g.feverActive ? feverSec : pctRounded}|${g.blitzBonusTotal}`;
+      if (goalKey !== this._lastGoalChipsKey) {
+        this._lastGoalChipsKey = goalKey;
+        const chips = [];
+        const feverChip = this.doc.createElement('span');
+        feverChip.className = `sm-goal-chip${g.feverActive ? ' is-done' : ''}`;
+        feverChip.textContent = g.feverActive
+          ? `⚡ 双倍狂热 ${feverSec}s`
+          : `⚡ 狂热充能 ${pctRounded}%`;
+        chips.push(feverChip);
 
-      const bonusChip = this.doc.createElement('span');
-      bonusChip.className = 'sm-goal-chip';
-      bonusChip.textContent = `⏱ 累计加时 +${g.blitzBonusTotal}s`;
-      chips.push(bonusChip);
+        const bonusChip = this.doc.createElement('span');
+        bonusChip.className = 'sm-goal-chip';
+        bonusChip.textContent = `⏱ 累计加时 +${g.blitzBonusTotal}s`;
+        chips.push(bonusChip);
 
-      this.els.goalChips.replaceChildren(...chips);
+        this.els.goalChips.replaceChildren(...chips);
+      }
     } else {
       const modeTag = g.mode === 'daily' ? `每日同局 · 第 ${g.stage} 关` : `第 ${g.stage} 关`;
       this.els.primaryBadge.textContent = modeTag;
       this.els.primaryBadge.classList.remove('is-fever');
       this.els.primaryCounterLabel.textContent = '剩余步数';
-      this.els.primaryCounterVal.textContent = `${g.movesRemaining}`;
+      const counterText = `${g.movesRemaining}`;
+      if (counterText !== this._lastCounterText) {
+        this._lastCounterText = counterText;
+        this.els.primaryCounterVal.textContent = counterText;
+      }
       isDanger = g.movesRemaining <= 5;
       this.els.primaryCounterVal.classList.toggle('is-danger', isDanger);
 
@@ -672,31 +691,35 @@ export class StarMatchApp {
         this.els.goalPct.classList.remove('is-fever');
       }
 
-      const chips = [];
-
-      const scoreChip = this.doc.createElement('span');
-      const scoreDone = g.score >= g.stageTargetScore;
-      scoreChip.className = `sm-goal-chip${scoreDone ? ' is-done' : ''}`;
-      scoreChip.textContent = `★ ${g.score.toLocaleString()}/${g.stageTargetScore.toLocaleString()}`;
-      chips.push(scoreChip);
-
       const iceLeft = g.getIceRemaining();
-      const iceChip = this.doc.createElement('span');
-      iceChip.className = `sm-goal-chip${iceLeft === 0 ? ' is-done' : ''}`;
-      iceChip.textContent = iceLeft === 0 ? '❄ 破冰达成' : `❄ 冰晶剩 ${iceLeft}`;
-      chips.push(iceChip);
+      const goalKey = `stage|${g.stage}|${g.score}|${g.stageTargetScore}|${iceLeft}|${g.goalGemColor}|${g.goalGemCollected}|${g.goalGemTarget}`;
+      if (goalKey !== this._lastGoalChipsKey) {
+        this._lastGoalChipsKey = goalKey;
+        const chips = [];
 
-      if (g.goalGemColor !== null) {
-        const meta = GEM_TYPES[g.goalGemColor];
-        const done = g.goalGemCollected >= g.goalGemTarget;
-        const gemChip = this.doc.createElement('span');
-        gemChip.className = `sm-goal-chip${done ? ' is-done' : ''}`;
-        gemChip.style.setProperty('--chip-accent', meta.color);
-        gemChip.textContent = `${GEM_SHAPE_GLYPHS[meta.id]} ${Math.min(g.goalGemCollected, g.goalGemTarget)}/${g.goalGemTarget}`;
-        chips.push(gemChip);
+        const scoreChip = this.doc.createElement('span');
+        const scoreDone = g.score >= g.stageTargetScore;
+        scoreChip.className = `sm-goal-chip${scoreDone ? ' is-done' : ''}`;
+        scoreChip.textContent = `★ ${g.score.toLocaleString()}/${g.stageTargetScore.toLocaleString()}`;
+        chips.push(scoreChip);
+
+        const iceChip = this.doc.createElement('span');
+        iceChip.className = `sm-goal-chip${iceLeft === 0 ? ' is-done' : ''}`;
+        iceChip.textContent = iceLeft === 0 ? '❄ 破冰达成' : `❄ 冰晶剩 ${iceLeft}`;
+        chips.push(iceChip);
+
+        if (g.goalGemColor !== null) {
+          const meta = GEM_TYPES[g.goalGemColor];
+          const done = g.goalGemCollected >= g.goalGemTarget;
+          const gemChip = this.doc.createElement('span');
+          gemChip.className = `sm-goal-chip${done ? ' is-done' : ''}`;
+          gemChip.style.setProperty('--chip-accent', meta.color);
+          gemChip.textContent = `${GEM_SHAPE_GLYPHS[meta.id]} ${Math.min(g.goalGemCollected, g.goalGemTarget)}/${g.goalGemTarget}`;
+          chips.push(gemChip);
+        }
+
+        this.els.goalChips.replaceChildren(...chips);
       }
-
-      this.els.goalChips.replaceChildren(...chips);
     }
 
     this.els.primaryCounterCard?.classList.toggle('is-danger', isDanger);
@@ -711,22 +734,26 @@ export class StarMatchApp {
       this.els.comboBadge.hidden = true;
     }
 
-    // 祝福徽章条
-    const buffCounts = new Map();
-    for (const id of g.activeBuffs.list) {
-      buffCounts.set(id, (buffCounts.get(id) || 0) + 1);
+    // 祝福徽章条（仅在祝福集合变动时重建 DOM）
+    const buffsKey = g.activeBuffs.list.join(',');
+    if (buffsKey !== this._lastBuffsKey) {
+      this._lastBuffsKey = buffsKey;
+      const buffCounts = new Map();
+      for (const id of g.activeBuffs.list) {
+        buffCounts.set(id, (buffCounts.get(id) || 0) + 1);
+      }
+      const buffNodes = [];
+      for (const [id, count] of buffCounts.entries()) {
+        const def = BUFF_POOL.find((b) => b.id === id);
+        if (!def) continue;
+        const chip = this.doc.createElement('span');
+        chip.className = 'sm-buff-pill';
+        chip.textContent = count > 1 ? `${def.icon} ${def.name} ×${count}` : `${def.icon} ${def.name}`;
+        buffNodes.push(chip);
+      }
+      this.els.buffStrip.replaceChildren(...buffNodes);
+      this.els.buffStrip.hidden = buffNodes.length === 0;
     }
-    const buffNodes = [];
-    for (const [id, count] of buffCounts.entries()) {
-      const def = BUFF_POOL.find((b) => b.id === id);
-      if (!def) continue;
-      const chip = this.doc.createElement('span');
-      chip.className = 'sm-buff-pill';
-      chip.textContent = count > 1 ? `${def.icon} ${def.name} ×${count}` : `${def.icon} ${def.name}`;
-      buffNodes.push(chip);
-    }
-    this.els.buffStrip.replaceChildren(...buffNodes);
-    this.els.buffStrip.hidden = buffNodes.length === 0;
 
     // 底部轻数据条
     this.els.bestComboFoot.textContent = `×${g.bestCombo}`;
@@ -746,7 +773,7 @@ export class StarMatchApp {
       btn.className = 'sm-buff-card';
       btn.addEventListener('click', () => {
         this._applyBuffChoice(buff.id);
-        this.els.buffDialog.close();
+        closeDialog(this.els.buffDialog);
       });
 
       const head = this.doc.createElement('div');
@@ -776,9 +803,7 @@ export class StarMatchApp {
     });
 
     this.els.buffGrid.replaceChildren(...cards);
-    if (!this.els.buffDialog.open) {
-      this.els.buffDialog.showModal();
-    }
+    openDialog(this.els.buffDialog);
   }
 
   _applyBuffChoice(buffId) {
@@ -807,7 +832,11 @@ export class StarMatchApp {
     });
     this.career = career;
     saveCareer(this.career);
-    if (this.game.mode === 'daily') recordDailyStamp('star-match', { score: this.game.score, label: `${this.game.score} 分` });
+    if (this.game.mode === 'daily') {
+      const dateMatch = /(\d{4}-\d{2}-\d{2})$/.exec(this.game.seed || '');
+      const dateKey = dateMatch ? dateMatch[1] : getDailyStampDateKey();
+      recordDailyStamp('star-match', { dateKey, score: this.game.score, label: `${this.game.score} 分` });
+    }
     this._syncHud();
 
     if (!this.els?.overDialog) return;
@@ -829,9 +858,7 @@ export class StarMatchApp {
     this.els.overStat3Val.textContent = `${this.game.totalCleared}`;
     this.els.overSwitchBtn.textContent = isBlitz ? '切换闯关模式' : '挑战 60 秒极速';
 
-    if (!this.els.overDialog.open) {
-      this.els.overDialog.showModal();
-    }
+    openDialog(this.els.overDialog);
   }
 
   _startLoop() {
@@ -840,6 +867,9 @@ export class StarMatchApp {
       resizeTarget: this.els.boardFrame,
       manageCanvasSize: false,
       onResize: () => this._handleResize(),
+      onInputReset: () => {
+        this.dragState = null;
+      },
       isActive: () => this.game.phase === 'playing' && !this._anyDialogOpen(),
       onFrame: (dt) => {
         const modalOpen = this._anyDialogOpen();
@@ -866,6 +896,8 @@ export class StarMatchApp {
               }
             }
           }
+        } else if (this.game.phase === 'gameover' && !this.runRecorded && !this.renderer.isAnimating()) {
+          this._finalizeGameOver();
         }
 
         this.renderer.step(dt);

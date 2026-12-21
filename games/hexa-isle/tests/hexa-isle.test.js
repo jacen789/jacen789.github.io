@@ -544,3 +544,59 @@ test('星屿拓境只在正常抬手时落子，取消或失去指针捕获后�
     assert.equal(placed.length, type === 'pointerup' ? 1 : 0);
   }
 });
+
+test('performUndo() recovers cleanly from gameover and resets summaryRecorded so improved finishes persist', () => {
+  const app = new HexaIsleApp();
+  app.game.start({ seed: 'undo-from-gameover' });
+  app.game.quests = [];
+  app.game.tilesRemaining = 1;
+  app.game.queue = [];
+  // Give a tile matching at least one edge on origin (forest) when rotated properly
+  app.game.currentTile = {
+    id: 88,
+    edges: ['forest', 'forest', 'forest', 'forest', 'forest', 'forest'],
+    questSpec: null,
+  };
+  const originEdges = app.game.getTile(0, 0).rotatedEdges;
+  const nonForestDir = originEdges.findIndex((b) => b !== 'forest');
+  const forestDir = originEdges.findIndex((b) => b === 'forest');
+  assert.ok(nonForestDir >= 0 && forestDir >= 0);
+
+  const nonMatchCoord = getNeighborCoord(0, 0, nonForestDir);
+  const matchCoord = getNeighborCoord(0, 0, forestDir);
+
+  // Place on a 0-match slot to trigger gameover with score 0
+  assert.equal(app.placeAt(nonMatchCoord.q, nonMatchCoord.r, 0), true);
+  assert.equal(app.game.phase, 'gameover');
+  assert.equal(app.summaryRecorded, true);
+  assert.equal(app.career.bestScore, 0);
+
+  // Undo out of gameover: phase returns to playing and summaryRecorded resets
+  app.performUndo();
+  assert.equal(app.game.phase, 'playing');
+  assert.equal(app.game.tilesRemaining, 1);
+  assert.equal(app.summaryRecorded, false);
+
+  // Re-place on a matching forest edge -> finishes again with higher score and persists!
+  assert.equal(app.placeAt(matchCoord.q, matchCoord.r, 0), true);
+  assert.equal(app.game.phase, 'gameover');
+  assert.equal(app.summaryRecorded, true);
+  assert.equal(app.career.bestScore, EDGE_MATCH_SCORE);
+});
+
+test('loadCareer safely falls back to defaults on corrupt JSON, arrays, or invalid numeric fields', () => {
+  const makeStorage = (raw) => ({
+    getItem: () => raw,
+    setItem: () => {},
+  });
+
+  assert.deepEqual(loadCareer(makeStorage('{broken-json')), createDefaultCareer());
+  assert.deepEqual(loadCareer(makeStorage('[]')), createDefaultCareer());
+  assert.deepEqual(loadCareer(makeStorage('"string"')), createDefaultCareer());
+  assert.deepEqual(loadCareer(makeStorage('null')), createDefaultCareer());
+  assert.deepEqual(
+    loadCareer(makeStorage(JSON.stringify({ bestScore: -50, bestTiles: 'oops', bestPerfects: 2.9, bestQuests: NaN, gamesPlayed: 4 }))),
+    { bestScore: 0, bestTiles: 0, bestPerfects: 2, bestQuests: 0, gamesPlayed: 4 }
+  );
+});
+

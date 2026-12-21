@@ -2,7 +2,7 @@
  * 《合星物语 · PLANET MERGE》交互控制、存档同步与离线上报
  */
 
-import { createCanvasGame } from '../../../shared/game-shell.js';
+import { bindMuteToggle, createCanvasGame } from '../../../shared/game-shell.js';
 import { celebrate } from '../../../shared/celebrate.js';
 import {
   DANGER_GRACE_SEC,
@@ -15,7 +15,7 @@ import {
 } from './engine.js';
 import { PlanetRenderer, renderPlanetPreview } from './render.js';
 import { PlanetAudio } from './audio.js';
-import { watchReducedMotion, bindIds } from '../../../shared/app-kit.js';
+import { bindDialogFallback, bindIds, closeDialog, isImeEvent, openDialog, watchReducedMotion } from '../../../shared/app-kit.js';
 import { readJson, recordDailyStamp, writeJson } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'planet_merge_v1';
@@ -51,9 +51,9 @@ export function saveRecords(records) {
   });
 }
 
-export function commitRunRecords(records, game) {
-  const prevBest = records.bestScore;
-  const isNewBest = game.score > prevBest;
+export function commitRunRecords(records, game, baselineBestScore = records.bestScore) {
+  const prevBest = Number.isFinite(baselineBestScore) ? baselineBestScore : records.bestScore;
+  const isNewBest = game.score > prevBest && game.score > 0;
   records.bestScore = Math.max(records.bestScore, game.score);
   records.bestTier = Math.max(records.bestTier, game.bestTier);
   records.bestChain = Math.max(records.bestChain, game.bestChain);
@@ -91,12 +91,14 @@ function boot() {
   audio.setMuted(records.muted);
 
   watchReducedMotion((reduced) => renderer.setReducedMotion(reduced));
+  bindDialogFallback(ui.overDialog);
 
   const coarsePointerQuery = typeof window.matchMedia === 'function'
     ? window.matchMedia('(pointer: coarse)')
     : null;
 
   let activeMode = 'classic';
+  let runStartBestScore = records.bestScore;
   let dragging = false;
   let activePointerId = null;
   let lastScoreRendered = -1;
@@ -215,11 +217,10 @@ function boot() {
     }
   }
 
+  const syncMuteToggle = bindMuteToggle(ui.muteBtn, audio);
   function syncMuteUI() {
-    if (!ui.muteBtn) return;
-    ui.muteBtn.classList.toggle('is-muted', audio.muted);
-    ui.muteBtn.setAttribute('aria-pressed', String(audio.muted));
-    ui.muteBtn.textContent = audio.muted ? '✕' : '♪';
+    const muted = syncMuteToggle();
+    ui.muteBtn?.classList.toggle('is-muted', muted);
   }
 
   function syncTitleRecord() {
@@ -352,7 +353,7 @@ function boot() {
   }
 
   function showGameOver() {
-    const isNewBest = commitRunRecords(records, game);
+    const isNewBest = commitRunRecords(records, game, runStartBestScore);
     syncTitleRecord();
     if (!ui.overDialog) return;
 
@@ -373,22 +374,22 @@ function boot() {
     }
     renderPlanetPreview(ui.overPlanet, game.bestTier, { size: 48, showFace: true });
 
-    if (typeof ui.overDialog.showModal === 'function') {
-      if (!ui.overDialog.open) ui.overDialog.showModal();
-    } else {
-      ui.overDialog.setAttribute('open', '');
-    }
+    openDialog(ui.overDialog);
   }
 
   function closeGameOver() {
-    if (ui.overDialog && ui.overDialog.open) {
-      ui.overDialog.close();
-    }
+    closeDialog(ui.overDialog);
   }
 
   function startRun(mode = activeMode) {
     clearInput();
+    // Persist bestTier/bestChain/daily progress before mid-run restart
+    if (game.state === 'playing' && (game.score > 0 || game.dropCount > 0)) {
+      commitRunRecords(records, game, runStartBestScore);
+      syncTitleRecord();
+    }
     activeMode = mode === 'daily' ? 'daily' : 'classic';
+    runStartBestScore = records.bestScore;
     closeGameOver();
     if (ui.titleOverlay) ui.titleOverlay.hidden = true;
     if (ui.modeTag) {
@@ -518,11 +519,11 @@ function boot() {
   ui.vaporizeBtn?.addEventListener('click', handleVaporize);
 
   ui.muteBtn?.addEventListener('click', () => {
-    audio.setMuted(!audio.muted);
-    records.muted = audio.muted;
+    const muted = audio.isMuted();
+    ui.muteBtn.classList.toggle('is-muted', muted);
+    records.muted = muted;
     saveRecords(records);
-    syncMuteUI();
-    if (!audio.muted) {
+    if (!muted) {
       audio.unlock();
       audio.playSwap();
     }
@@ -549,7 +550,7 @@ function boot() {
 
   // Keyboard controls: ArrowLeft/Right/A/D, Space/Enter drop, C swap, X shake, V vaporize, M mute, R restart
   window.addEventListener('keydown', (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || isImeEvent(e)) return;
     const tag = e.target && e.target.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 
@@ -643,6 +644,7 @@ function boot() {
   createCanvasGame({
     canvas,
     manageCanvasSize: false,
+    onResize: () => renderer.resize(),
     isActive: () => game.state === 'playing',
     onInputReset: clearInput,
     onFrame: (dt) => {

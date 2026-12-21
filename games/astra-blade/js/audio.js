@@ -41,6 +41,7 @@ export class AstraBladeAudio extends Synth {
   }
 
   playHit(isCrit = false, element = null) {
+    if (!this.throttle('hit', 42)) return;
     this.tone({ type: 'sine', freq: isCrit ? 220 : 155, endFreq: 58, dur: 0.09, gain: isCrit ? 0.15 : 0.1 });
     if (isCrit) this.tone({ type: 'triangle', freq: 920, endFreq: 1480, dur: 0.14, gain: 0.11 });
     if (element === 'volt') this.noise({ dur: 0.07, gain: 0.08, filterFreq: 3200, q: 2.2 });
@@ -60,12 +61,14 @@ export class AstraBladeAudio extends Synth {
   }
 
   playShatter() {
+    if (!this.throttle('shatter', 65)) return;
     this.tone({ type: 'triangle', freq: 1560, endFreq: 720, dur: 0.14, gain: 0.11 });
     this.tone({ type: 'sine', freq: 2040, endFreq: 1180, dur: 0.16, gain: 0.09, delay: 0.04 });
     this.noise({ dur: 0.12, gain: 0.09, filterFreq: 3400, q: 2.0 });
   }
 
   playLightning() {
+    if (!this.throttle('lightning', 55)) return;
     this.noise({ dur: 0.09, gain: 0.1, filterFreq: 3800, q: 2.5 });
     this.tone({ type: 'sawtooth', freq: 880, endFreq: 260, dur: 0.09, gain: 0.07 });
   }

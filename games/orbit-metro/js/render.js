@@ -237,6 +237,11 @@ export class OrbitMetroRenderer {
     this.viewport = computeViewport(1200, 750);
     this.dpr = 1;
     this.animTime = 0;
+    this.reducedMotion = false;
+  }
+
+  setReducedMotion(flag) {
+    this.reducedMotion = Boolean(flag);
   }
 
   resize(cssWidth, cssHeight, dpr = 1) {
@@ -414,7 +419,7 @@ export class OrbitMetroRenderer {
       ctx.strokeStyle = COLOR_WATER_CONTOUR;
       ctx.lineWidth = 1.6;
       ctx.setLineDash([22, 18, 8, 16]);
-      ctx.lineDashOffset = -this.animTime * 14;
+      ctx.lineDashOffset = this.reducedMotion ? 0 : -this.animTime * 14;
       ctx.stroke();
       ctx.setLineDash([]);
     }
@@ -569,7 +574,7 @@ export class OrbitMetroRenderer {
     if (!a || !b) return;
 
     const pts = computeOctilinearPoints(a, b, state.map);
-    const pulse = 0.55 + 0.45 * Math.sin(this.animTime * 5.2);
+    const pulse = this.reducedMotion ? 0.7 : 0.55 + 0.45 * Math.sin(this.animTime * 5.2);
 
     ctx.save();
     ctx.lineCap = 'round';
@@ -586,7 +591,7 @@ export class OrbitMetroRenderer {
     ctx.strokeStyle = COLOR_HUB_BRIGHT;
     ctx.lineWidth = 4;
     ctx.setLineDash([12, 10]);
-    ctx.lineDashOffset = -this.animTime * 42;
+    ctx.lineDashOffset = this.reducedMotion ? 0 : -this.animTime * 42;
     ctx.stroke();
     ctx.setLineDash([]);
 
@@ -616,7 +621,7 @@ export class OrbitMetroRenderer {
     ctx.save();
 
     // 起点呼吸光环
-    const pulse = 0.5 + 0.5 * Math.sin(this.animTime * 6.5);
+    const pulse = this.reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(this.animTime * 6.5);
     ctx.beginPath();
     ctx.arc(anchor.x, anchor.y, 23 + pulse * 4, 0, Math.PI * 2);
     ctx.strokeStyle = activeLine.color;
@@ -643,7 +648,7 @@ export class OrbitMetroRenderer {
       ctx.strokeStyle = strokeColor;
       ctx.lineWidth = 4.6;
       ctx.setLineDash(uiState.drag?.snapStation ? [] : [10, 8]);
-      ctx.lineDashOffset = -this.animTime * 28;
+      ctx.lineDashOffset = this.reducedMotion ? 0 : -this.animTime * 28;
       ctx.stroke();
       ctx.setLineDash([]);
 
@@ -818,9 +823,9 @@ export class OrbitMetroRenderer {
     const snapId = uiState.drag?.snapStation?.id || null;
 
     for (const st of state.stations) {
-      const popScale = st.spawnAge < 1
-        ? 0.4 + 0.6 * (1 - Math.pow(1 - st.spawnAge, 3)) + Math.sin(st.spawnAge * Math.PI) * 0.14
-        : 1;
+      const popScale = (this.reducedMotion || st.spawnAge >= 1)
+        ? 1
+        : 0.4 + 0.6 * (1 - Math.pow(1 - st.spawnAge, 3)) + Math.sin(st.spawnAge * Math.PI) * 0.14;
       const baseR = st.isInterchange ? 15.5 : 12.2;
       const isFailed = state.failedStationId === st.id;
       const isHighlighted = hoverId === st.id || snapId === st.id;
@@ -844,7 +849,9 @@ export class OrbitMetroRenderer {
       if (st.overcrowdRatio > 0.01) {
         const crowded = st.passengers.length > st.capacity;
         const urgent = crowded && st.overcrowdRatio >= 0.6;
-        const blink = urgent ? 0.55 + 0.45 * Math.sin(this.animTime * (8 + st.overcrowdRatio * 10)) : 0.75;
+        const blink = urgent
+          ? (this.reducedMotion ? 0.85 : 0.55 + 0.45 * Math.sin(this.animTime * (8 + st.overcrowdRatio * 10)))
+          : 0.75;
         const ringR = baseR + 10.5;
 
         if (urgent) {

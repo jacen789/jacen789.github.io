@@ -55,8 +55,8 @@
       <nav class="top-actions" aria-label="游戏控制" data-screen-slot>
         <span id="wake-status" class="wake-status" role="status" hidden></span>
         <button id="btn-leave-duel" class="icon-btn" hidden>退出房间</button>
-        <button id="btn-ai" class="icon-btn ai-btn" title="AI 代打托管 (T)" aria-label="AI 代打">🤖<span class="btn-label"> AI</span></button>
-        <button id="btn-pause" class="icon-btn" title="暂停 / 继续 (P)" aria-label="暂停或继续">⏸<span class="btn-label"> 暂停</span></button>
+        <button id="btn-ai" class="icon-btn ai-btn" aria-pressed="false" title="开启 AI 代打托管 (T)" aria-label="开启 AI 代打托管 (T)">🤖<span class="btn-label"> AI</span></button>
+        <button id="btn-pause" class="icon-btn" aria-pressed="false" title="暂停对局 (P)" aria-label="暂停对局 (P)">⏸<span class="btn-label"> 暂停</span></button>
         <details class="arena-settings" id="arena-settings">
           <summary class="icon-btn" title="更多控制与设置" aria-label="更多设置">⚙</summary>
           <div class="toolbar-popover">
@@ -64,8 +64,8 @@
             <button id="btn-lb-open" class="icon-btn" title="5v5 实时战绩 (Tab)" aria-label="打开战绩面板">📊<span class="btn-label"> 战绩</span></button>
             <button id="btn-cam-mode" class="icon-btn" title="切换触控防遮挡视野 (C)" aria-label="视野模式">👁️<span class="btn-label"> 防遮挡</span></button>
             <button id="btn-speed" class="icon-btn" title="切换游戏速度 (V)" aria-label="游戏速度">⚡<span class="btn-label"> 1.0×</span></button>
-            <button id="btn-sound" class="icon-btn" title="音效开关 (M)" aria-label="音效开关">🔊<span class="btn-label"> 音效</span></button>
-            <button id="btn-bgm" class="icon-btn" title="背景音乐开关 (B)" aria-label="背景音乐开关">🎵<span class="btn-label"> 音乐</span></button>
+            <button id="btn-sound" class="icon-btn" aria-pressed="true" title="关闭音效 (M)" aria-label="关闭音效 (M)">🔊<span class="btn-label"> 音效</span></button>
+            <button id="btn-bgm" class="icon-btn" aria-pressed="true" title="关闭背景音乐 (B)" aria-label="关闭背景音乐 (B)">🎵<span class="btn-label"> 音乐</span></button>
             <button id="btn-restart" class="icon-btn restart-action" title="重新开始 (R)" aria-label="重新开始">↻<span class="btn-label"> 重开</span></button>
           </div>
         </details>
@@ -171,7 +171,7 @@
                     <button id="btn-start">开始 5v5 <span>→</span></button>
                   </div>
                 </footer>
-                <dialog id="controls-guide" aria-labelledby="guide-heading">
+                <dialog id="controls-guide" closedby="any" aria-labelledby="guide-heading">
                   <form method="dialog">
                     <h2 id="guide-heading">操作说明</h2>
                     <h3>实时 5v5</h3>
@@ -329,6 +329,7 @@
                 </details>
               </div>
             </div>
+            <div id="hud-ach-toast" class="hud-ach-toast" role="status" aria-live="polite" hidden></div>
           </div>
 
           <div id="overlay-career" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="career-title" aria-hidden="true">

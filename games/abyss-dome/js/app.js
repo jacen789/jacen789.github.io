@@ -16,7 +16,7 @@ import {
 import { AbyssDomeGame, PHASES, getDailyKey } from './engine.js';
 import { AbyssDomeRenderer } from './render.js';
 import { AbyssDomeAudio } from './audio.js';
-import { el, registerServiceWorker, watchReducedMotion, createToast, bindIds } from '../../../shared/app-kit.js';
+import { el, watchReducedMotion, createToast, bindIds, bindTablist, isImeEvent, openDialog, closeDialog } from '../../../shared/app-kit.js';
 import { gameStorage, recordDailyStamp } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'abyss_dome_v1';
@@ -120,6 +120,7 @@ function boot() {
   let autoFireDefense = true;
   let firePointerId = null;
   let runRecorded = false;
+  let recordedRelics = 0;
 
   // Motion preference sync
   watchReducedMotion((reduced) => renderer.setReducedMotion(reduced));
@@ -183,7 +184,7 @@ function boot() {
         break;
       case 'phase_defense':
         audio.playWaveAlarm(evt.boss);
-        if (dom.workshopDialog?.open) dom.workshopDialog.close();
+        if (dom.workshopDialog?.open) closeDialog(dom.workshopDialog);
         showToast(evt.boss ? `⚠ 终局首领波次：${evt.title}！` : `异虫来袭 · 第 ${evt.wave} 波：${evt.title}`, 2800);
         break;
       case 'weapon_fire':
@@ -192,6 +193,9 @@ function boot() {
         break;
       case 'flak_explode':
         audio.playFlakExplode();
+        break;
+      case 'projectile_parried':
+        audio.playParry();
         break;
       case 'overcharge_used':
         audio.playOvercharge();
@@ -232,6 +236,7 @@ function boot() {
 
   function startNewRun({ domeId = game.domeId, daily = game.daily } = {}) {
     runRecorded = false;
+    recordedRelics = 0;
     game.reset({ domeId, daily });
     pendingDomeId = game.domeId;
 
@@ -283,7 +288,7 @@ function boot() {
     }
     game.miner.carrying.length > 0 && game._depositMinerCargo();
     renderWorkshop();
-    dom.workshopDialog.showModal();
+    openDialog(dom.workshopDialog);
     syncPauseState();
   }
 
@@ -302,6 +307,7 @@ function boot() {
       const isSelected = btn.dataset.branch === activeBranch;
       btn.classList.toggle('is-active', isSelected);
       btn.setAttribute('aria-selected', String(isSelected));
+      btn.tabIndex = isSelected ? 0 : -1;
     });
 
     const cards = [];
@@ -360,7 +366,7 @@ function boot() {
   function openDomeSelector() {
     pendingDomeId = game.domeId;
     renderDomeCards();
-    dom.domeDialog.showModal();
+    openDialog(dom.domeDialog);
     syncPauseState();
   }
 
@@ -399,18 +405,20 @@ function boot() {
         return box;
       })
     );
-    dom.rulesDialog.showModal();
+    openDialog(dom.rulesDialog);
     syncPauseState();
   }
 
   function openSummary(victory) {
     if (!runRecorded) {
       runRecorded = true;
+      const deltaRelics = Math.max(0, game.relicsFound - recordedRelics);
+      recordedRelics = game.relicsFound;
       const res = recordRunResult(career, {
         wave: game.wave,
         score: game.score,
         victory,
-        relicsFound: game.relicsFound,
+        relicsFound: deltaRelics,
         daily: game.daily,
         dailyKey: game.dailyKey,
       });
@@ -449,7 +457,7 @@ function boot() {
     );
 
     dom.summaryEndlessBtn.hidden = !victory;
-    dom.summaryDialog.showModal();
+    openDialog(dom.summaryDialog);
     syncPauseState();
   }
 
@@ -610,13 +618,20 @@ function boot() {
   }
 
   window.addEventListener('keydown', (ev) => {
-    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    if (isImeEvent(ev) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     const code = ev.code;
     if (ev.repeat && !code.startsWith('Arrow') && !['KeyA', 'KeyW', 'KeyD', 'KeyS', 'KeyJ', 'Space'].includes(code)) return;
 
+    if (code === 'KeyR' && dom.summaryDialog?.open) {
+      ev.preventDefault();
+      closeDialog(dom.summaryDialog);
+      startNewRun({ domeId: game.domeId, daily: game.daily });
+      return;
+    }
+
     if (code === 'KeyU') {
       ev.preventDefault();
-      if (dom.workshopDialog.open) dom.workshopDialog.close();
+      if (dom.workshopDialog.open) closeDialog(dom.workshopDialog);
       else openWorkshop();
       return;
     }
@@ -795,11 +810,9 @@ function boot() {
     else game.triggerOvercharge();
   });
 
-  document.querySelectorAll('.ad-tab-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      activeBranch = btn.dataset.branch || 'dig';
-      renderWorkshop();
-    });
+  bindTablist(document.querySelectorAll('.ad-tab-btn'), (btn) => {
+    activeBranch = btn.dataset.branch || 'dig';
+    renderWorkshop();
   });
 
   dom.wsRepairBtn.addEventListener('click', () => {
@@ -807,23 +820,25 @@ function boot() {
   });
 
   dom.domeLaunchBtn.addEventListener('click', () => {
-    dom.domeDialog.close();
+    closeDialog(dom.domeDialog);
     startNewRun({ domeId: pendingDomeId, daily: game.daily });
   });
 
   dom.summaryEndlessBtn.addEventListener('click', () => {
-    dom.summaryDialog.close();
-    game.continueEndless();
-    showToast('已进入无尽深渊模式！冲击极限波次吧！', 2800);
+    closeDialog(dom.summaryDialog);
+    if (game.continueEndless()) {
+      runRecorded = false;
+      showToast('已进入无尽深渊模式！冲击极限波次吧！', 2800);
+    }
   });
 
   dom.summaryRetryBtn.addEventListener('click', () => {
-    dom.summaryDialog.close();
+    closeDialog(dom.summaryDialog);
     startNewRun({ domeId: game.domeId, daily: game.daily });
   });
 
   dom.summaryDailyBtn.addEventListener('click', () => {
-    dom.summaryDialog.close();
+    closeDialog(dom.summaryDialog);
     startNewRun({ domeId: game.domeId, daily: true });
   });
 
@@ -845,6 +860,11 @@ function boot() {
       renderer.resize(rect.width, rect.height, window.devicePixelRatio || 1);
     },
     isActive: () => !game.paused && game.status === 'playing',
+    onVisibilityPause: () => {
+      if (game.status === 'playing' && !allDialogs.some((d) => d && d.open)) {
+        openRules();
+      }
+    },
     onInputReset: clearInput,
     onFrame: (dt) => {
       syncInputFromDevices();

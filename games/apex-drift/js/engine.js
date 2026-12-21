@@ -454,7 +454,8 @@ export function stepRace(session, dtSec, input = {}) {
   if (session.furthestCheckpoint === 3 && session.lastSampleIdx > totalSamples * 0.8 && closest.index < totalSamples * 0.2) {
     const lapSec = session.raceTimeSec - session.lapStartSec;
     session.lapTimes.push(lapSec);
-    if (lapSec < session.bestLapSec) {
+    const beatSessionBest = lapSec < session.bestLapSec;
+    if (beatSessionBest) {
       session.bestLapSec = lapSec;
       session.bestLapGhost = session.currentLapGhost.slice();
     }
@@ -472,8 +473,11 @@ export function stepRace(session, dtSec, input = {}) {
       session.events.push({ type: 'finish', lapSec });
     } else {
       session.lap += 1;
-      // Race against your own fastest lap ghost immediately on Lap 2+!
-      if (session.bestLapGhost && (!session.ghostPlayback || lapSec <= session.bestLapSec)) {
+      // Only replace ghostPlayback if no ghost exists yet or this lap beat the active ghost's lap time!
+      const playbackSec = Array.isArray(session.ghostPlayback) && session.ghostPlayback.length > 0
+        ? session.ghostPlayback[session.ghostPlayback.length - 1][0]
+        : Infinity;
+      if (beatSessionBest && session.bestLapGhost && (!session.ghostPlayback || lapSec < playbackSec)) {
         session.ghostPlayback = session.bestLapGhost;
         session.ghostSectorTimes = computeGhostSectorTimes(session.geometry, session.ghostPlayback);
       }
@@ -531,14 +535,31 @@ export function createDefaultRecords() {
   };
 }
 
-export function applyRaceResult(records, summary) {
+export function normalizeRecords(raw, todayKey = formatUtcDateKey()) {
+  const base = createDefaultRecords();
+  if (!raw || typeof raw !== 'object') return base;
   const next = {
-    ...createDefaultRecords(),
-    ...(records || {}),
-    clearedCircuits: Array.isArray(records?.clearedCircuits) ? [...records.clearedCircuits] : [],
-    bestTimes: { ...(records?.bestTimes || {}) },
-    ghosts: { ...(records?.ghosts || {}) },
+    bestScore: Number.isFinite(raw.bestScore) ? raw.bestScore : 0,
+    races: Number.isFinite(raw.races) ? raw.races : 0,
+    goldMedals: Number.isFinite(raw.goldMedals) ? raw.goldMedals : 0,
+    bestDrift: Number.isFinite(raw.bestDrift) ? raw.bestDrift : 0,
+    clearedCircuits: Array.isArray(raw.clearedCircuits) ? [...new Set(raw.clearedCircuits)] : [],
+    bestTimes: raw.bestTimes && typeof raw.bestTimes === 'object' ? { ...raw.bestTimes } : {},
+    ghosts: raw.ghosts && typeof raw.ghosts === 'object' ? { ...raw.ghosts } : {},
+    dailyDate: typeof raw.dailyDate === 'string' ? raw.dailyDate : '',
+    dailyBestSec: Number.isFinite(raw.dailyBestSec) ? raw.dailyBestSec : 0,
   };
+  if (next.dailyDate && next.dailyDate !== todayKey) {
+    delete next.bestTimes.daily;
+    delete next.ghosts.daily;
+    next.dailyBestSec = 0;
+  }
+  return next;
+}
+
+export function applyRaceResult(records, summary) {
+  const todayKey = summary.dailyDate || formatUtcDateKey();
+  const next = normalizeRecords(records, todayKey);
   next.races += 1;
   if (summary.score > next.bestScore) next.bestScore = summary.score;
   if (summary.driftScore > next.bestDrift) next.bestDrift = summary.driftScore;

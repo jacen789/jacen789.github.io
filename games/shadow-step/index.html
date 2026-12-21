@@ -15,7 +15,7 @@
   <script defer data-mobile="shadow-step" data-orientation="landscape" src="../../shared/mobile.js?v=7"></script>
 </head>
 <body>
-  <div class="ui-stage" id="ss-stage">
+  <main class="ui-stage" id="ss-stage">
     <canvas id="ss-canvas" aria-label="暗影潜行金库战术画布"></canvas>
 
     <header class="ui-hud" aria-label="金库潜行状态">
@@ -28,7 +28,7 @@
       <div data-screen-slot>
         <button type="button" class="ui-chip" id="ss-daily-btn" title="切换今日限定金库">每日</button>
         <button type="button" class="ui-chip" id="ss-vaults-btn">金库</button>
-        <button type="button" class="ui-chip" id="ss-mute-btn" aria-pressed="false" title="静音">🔊</button>
+        <button type="button" class="ui-chip" id="ss-mute-btn" aria-pressed="false" aria-label="切换静音" title="切换静音（M）">🔊</button>
       </div>
     </header>
 
@@ -43,7 +43,7 @@
       <button type="button" class="ui-chip ss-tool" id="ss-reset-btn" title="重开本关（快捷键 R）">↻ 重来</button>
     </nav>
 
-    <section class="ui-overlay" id="ss-vault-overlay" hidden aria-label="选择潜行金库">
+    <section class="ui-overlay" id="ss-vault-overlay" role="dialog" aria-modal="true" hidden aria-label="选择潜行金库">
       <div class="ui-panel">
         <div class="ui-panel-head">
           <div>
@@ -63,7 +63,7 @@
       </div>
     </section>
 
-    <section class="ui-overlay" id="ss-result-overlay" hidden aria-label="行动结算">
+    <section class="ui-overlay" id="ss-result-overlay" role="dialog" aria-modal="true" hidden aria-label="行动结算">
       <div class="ui-panel ui-panel--compact">
         <div class="ui-panel-head">
           <div>
@@ -85,7 +85,7 @@
     </section>
 
     <div class="ui-toast" id="ss-toast" role="status" aria-live="polite"></div>
-  </div>
+  </main>
   <script type="module" src="./js/app.js"></script>
 </body>
 </html>

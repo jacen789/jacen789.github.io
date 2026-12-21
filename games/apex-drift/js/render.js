@@ -19,6 +19,11 @@ export class DriftRenderer {
     this.camY = 0;
     this.camZoom = 1;
     this.camReady = false;
+    this.reducedMotion = false;
+  }
+
+  setReducedMotion(enabled) {
+    this.reducedMotion = Boolean(enabled);
   }
 
   resize(w, h, dpr) {
@@ -175,12 +180,14 @@ export class DriftRenderer {
     this.camX = lerp(this.camX, lookX, smooth);
     this.camY = lerp(this.camY, lookY, smooth);
     const baseZoom = clamp(Math.min(this.w / 820, this.h / 460), 0.72, 1.15);
-    const targetZoom = baseZoom * (car.nitroActiveSec > 0 ? 0.90 : 1.0);
-    this.camZoom = lerp(this.camZoom, targetZoom, 1 - Math.exp(-5 * dtSec));
+    const targetZoom = baseZoom * (!this.reducedMotion && car.nitroActiveSec > 0 ? 0.90 : 1.0);
+    this.camZoom = this.reducedMotion ? baseZoom : lerp(this.camZoom, targetZoom, 1 - Math.exp(-5 * dtSec));
 
     // World space transform
     ctx.save();
-    ctx.translate(this.w * 0.5 + this.juice.shakeX, this.h * 0.5 + this.juice.shakeY);
+    const shakeX = this.reducedMotion ? 0 : this.juice.shakeX;
+    const shakeY = this.reducedMotion ? 0 : this.juice.shakeY;
+    ctx.translate(this.w * 0.5 + shakeX, this.h * 0.5 + shakeY);
     ctx.scale(this.camZoom, this.camZoom);
     ctx.translate(-this.camX, -this.camY);
 
@@ -331,7 +338,7 @@ export class DriftRenderer {
     ctx.restore();
 
     // 5. Screen-space Nitro Warp Streaks, Sector Split Delta, Countdown & Minimap
-    if (car.nitroActiveSec > 0 && session.phase === 'racing') {
+    if (!this.reducedMotion && car.nitroActiveSec > 0 && session.phase === 'racing') {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
       const cx = this.w * 0.5;

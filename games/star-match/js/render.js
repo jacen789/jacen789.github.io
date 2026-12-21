@@ -207,15 +207,19 @@ export class StarMatchRenderer {
       const pt = this.cellCenter(item.r, item.c);
       sumX += pt.x;
       sumY += pt.y;
-      const pal = item.color >= 0 ? GEM_PALETTE[item.color % GEM_PALETTE.length] : GEM_PALETTE[0];
-      const count = cleared.length > 20 ? 3 : 6;
-      this.juice.burst(pt.x, pt.y, { color: pal.fill, count, speed: 175, size: 4.5, life: 0.48, gravity: 300, drag: 1.4 });
+      if (!this.reducedMotion) {
+        const pal = item.color >= 0 ? GEM_PALETTE[item.color % GEM_PALETTE.length] : GEM_PALETTE[0];
+        const count = cleared.length > 20 ? 3 : 6;
+        this.juice.burst(pt.x, pt.y, { color: pal.fill, count, speed: 175, size: 4.5, life: 0.48, gravity: 300, drag: 1.4 });
+      }
     }
 
     // 2. 破冰碎片
-    for (const iceHit of step.iceBroken || []) {
-      const pt = this.cellCenter(iceHit.r, iceHit.c);
-      this.juice.burst(pt.x, pt.y, { color: '#bae6fd', count: 5, speed: 120, size: 4.2, life: 0.4, gravity: 240, drag: 1.5 });
+    if (!this.reducedMotion) {
+      for (const iceHit of step.iceBroken || []) {
+        const pt = this.cellCenter(iceHit.r, iceHit.c);
+        this.juice.burst(pt.x, pt.y, { color: '#bae6fd', count: 5, speed: 120, size: 4.2, life: 0.4, gravity: 240, drag: 1.5 });
+      }
     }
 
     // 3. 激光 / 闪电 / 超新星震荡波
@@ -366,7 +370,7 @@ export class StarMatchRenderer {
     // 狂热模式下黄铜金呼吸边框
     const borderGrad = ctx.createLinearGradient(0, 0, w, h);
     if (this.feverActive) {
-      const pulse = 0.65 + 0.35 * Math.sin(this.time * 10);
+      const pulse = this.reducedMotion ? 0.85 : 0.65 + 0.35 * Math.sin(this.time * 10);
       borderGrad.addColorStop(0, `rgba(253, 230, 138, ${pulse})`);
       borderGrad.addColorStop(0.5, '#f59e0b');
       borderGrad.addColorStop(1, '#38bdf8');
@@ -493,7 +497,9 @@ export class StarMatchRenderer {
       for (const mv of anim.step.moves || []) {
         const curRow = mv.fromRow + (mv.toRow - mv.fromRow) * eased;
         const pt = this.cellCenter(curRow, mv.col);
-        const bounce = progress > 0.82 ? 1 + Math.sin(((progress - 0.82) / 0.18) * Math.PI) * 0.08 : 1;
+        const bounce = (!this.reducedMotion && progress > 0.82)
+          ? 1 + Math.sin(((progress - 0.82) / 0.18) * Math.PI) * 0.08
+          : 1;
         this._drawSingleGem(ctx, mv, pt.x, pt.y, bounce, 1);
       }
       return;
@@ -589,7 +595,7 @@ export class StarMatchRenderer {
         if (!g) continue;
         const pt = this.cellCenter(r, c);
         const isSel = this.selected && this.selected.r === r && this.selected.c === c;
-        const pulse = isSel ? 1.09 + 0.04 * Math.sin(this.time * 8) : 1;
+        const pulse = isSel ? (this.reducedMotion ? 1.08 : 1.09 + 0.04 * Math.sin(this.time * 8)) : 1;
         this._drawSingleGem(ctx, g, pt.x, pt.y, pulse, 1);
       }
     }
@@ -611,7 +617,7 @@ export class StarMatchRenderer {
 
     // 柔光底晕（特效晶增强脉动）
     const hasSpecial = Boolean(gem.special);
-    const glowR = r * (hasSpecial ? 1.42 + 0.1 * Math.sin(this.time * 6) : 1.12);
+    const glowR = r * (hasSpecial ? (this.reducedMotion ? 1.42 : 1.42 + 0.1 * Math.sin(this.time * 6)) : 1.12);
     const halo = ctx.createRadialGradient(0, 0, r * 0.15, 0, 0, glowR);
     halo.addColorStop(0, pal.glow);
     halo.addColorStop(1, 'rgba(0, 0, 0, 0)');
@@ -719,7 +725,7 @@ export class StarMatchRenderer {
   }
 
   _drawBeamOverlay(ctx, r, horizontal) {
-    const pulse = 0.72 + 0.28 * Math.sin(this.time * 8);
+    const pulse = this.reducedMotion ? 0.88 : 0.72 + 0.28 * Math.sin(this.time * 8);
     ctx.save();
     if (!horizontal) ctx.rotate(Math.PI / 2);
 
@@ -735,7 +741,7 @@ export class StarMatchRenderer {
     ctx.fillRect(-r * 1.08, -r * 0.14, r * 2.16, r * 0.28);
 
     // 左右双能量箭头
-    const tip = r * (0.98 + 0.08 * Math.sin(this.time * 9));
+    const tip = r * (this.reducedMotion ? 0.98 : 0.98 + 0.08 * Math.sin(this.time * 9));
     ctx.fillStyle = '#ffffff';
     ctx.strokeStyle = '#0b0f17';
     ctx.lineWidth = 1.2;
@@ -762,11 +768,11 @@ export class StarMatchRenderer {
   }
 
   _drawBombOverlay(ctx, r) {
-    const pulse = 0.86 + 0.14 * Math.sin(this.time * 9);
+    const pulse = this.reducedMotion ? 0.92 : 0.86 + 0.14 * Math.sin(this.time * 9);
     ctx.save();
 
     // 旋转轨道约束环
-    ctx.rotate(this.time * 1.9);
+    if (!this.reducedMotion) ctx.rotate(this.time * 1.9);
     ctx.strokeStyle = '#fef3c7';
     ctx.lineWidth = 2.1;
     ctx.setLineDash([r * 0.45, r * 0.26]);
@@ -776,7 +782,7 @@ export class StarMatchRenderer {
     ctx.setLineDash([]);
 
     // 反向内核环
-    ctx.rotate(-this.time * 3.8);
+    if (!this.reducedMotion) ctx.rotate(-this.time * 3.8);
     ctx.strokeStyle = '#38bdf8';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -797,7 +803,7 @@ export class StarMatchRenderer {
   }
 
   _drawSolarCore(ctx, r) {
-    const pulse = 0.94 + 0.08 * Math.sin(this.time * 7);
+    const pulse = this.reducedMotion ? 0.96 : 0.94 + 0.08 * Math.sin(this.time * 7);
     ctx.save();
 
     // 炫彩星核外晕
@@ -821,7 +827,7 @@ export class StarMatchRenderer {
 
     // 6 色环绕晶瓣（黄铜/冰蓝/翡翠/赤曜/烈阳/银霜 — 零紫色）
     ctx.save();
-    ctx.rotate(this.time * 1.4);
+    if (!this.reducedMotion) ctx.rotate(this.time * 1.4);
     for (let i = 0; i < GEM_PALETTE.length; i += 1) {
       const ang = (Math.PI * 2 * i) / GEM_PALETTE.length;
       const px = Math.cos(ang) * r * 0.64;
@@ -838,7 +844,7 @@ export class StarMatchRenderer {
 
     // 旋转八芒星冠
     ctx.save();
-    ctx.rotate(-this.time * 2.1);
+    if (!this.reducedMotion) ctx.rotate(-this.time * 2.1);
     ctx.fillStyle = '#fef08a';
     ctx.strokeStyle = '#e2a84b';
     ctx.lineWidth = 1.2;
@@ -911,7 +917,7 @@ export class StarMatchRenderer {
 
     // 智能提示呼吸微光 + 方向指引箭头
     if (this.hint && !this.isAnimating()) {
-      const pulse = 0.5 + 0.5 * Math.sin(this.time * 6.5);
+      const pulse = this.reducedMotion ? 0.75 : 0.5 + 0.5 * Math.sin(this.time * 6.5);
       const cells = [
         { r: this.hint.r1, c: this.hint.c1 },
         { r: this.hint.r2, c: this.hint.c2 },
@@ -934,7 +940,7 @@ export class StarMatchRenderer {
       const p2 = this.cellCenter(this.hint.r2, this.hint.c2);
       const mx = (p1.x + p2.x) * 0.5;
       const my = (p1.y + p2.y) * 0.5;
-      const slide = Math.sin(this.time * 7) * 4;
+      const slide = this.reducedMotion ? 0 : Math.sin(this.time * 7) * 4;
       const dx = Math.sign(p2.x - p1.x);
       const dy = Math.sign(p2.y - p1.y);
 
@@ -1008,7 +1014,7 @@ export class StarMatchRenderer {
           const segs = 5;
           for (let s = 1; s < segs; s += 1) {
             const f = s / segs;
-            const jitter = Math.sin(this.time * 42 + i * 3.1 + s * 4.7) * 9;
+            const jitter = this.reducedMotion ? 0 : Math.sin(this.time * 42 + i * 3.1 + s * 4.7) * 9;
             ctx.lineTo(arc.origin.x + dx * f + nx * jitter, arc.origin.y + dy * f + ny * jitter);
           }
           ctx.lineTo(dst.x, dst.y);

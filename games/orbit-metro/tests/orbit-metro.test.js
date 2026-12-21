@@ -513,3 +513,67 @@ test('daily runs keep manual routing even with the starter option available', ()
   assert.equal(game.buildStarterLine(), false);
   assert.equal(game.totalConnectionsEver, 0);
 });
+
+test('daily summary stats expose numeric score and valid dateKey extraction for daily stamp', async () => {
+  const appMod = await import('../js/app.js');
+  const game = new OrbitMetroGame();
+  game.start({ mode: 'daily', date: new Date(2026, 11, 21) });
+  const stats = game.getSummaryStats();
+  assert.equal(stats.mode, 'daily');
+  assert.equal(typeof stats.score, 'number');
+  assert.ok(Number.isFinite(stats.score));
+  assert.equal(stats.passengers, undefined, 'summary uses stats.score rather than stats.passengers');
+  assert.equal(appMod.extractDailyDateKey(stats.dailyKey), '2026-12-21');
+  assert.match(appMod.extractDailyDateKey(null), /^\d{4}-\d{2}-\d{2}$/);
+
+  const appSrc = fs.readFileSync(path.join(GAME_ROOT, 'js/app.js'), 'utf8');
+  assert.equal(appSrc.includes('evt.stats.passengers'), false, 'recordDailyStamp must not read undefined evt.stats.passengers');
+  assert.ok(appSrc.includes('score: evt.stats.score'), 'recordDailyStamp must record evt.stats.score');
+});
+
+test('loadCareer recovers from corrupt payloads and prunes dailyBest to the 45 most recent days', async () => {
+  const appMod = await import('../js/app.js');
+  const makeStore = (raw) => ({
+    getItem: (k) => (k === appMod.STORAGE_KEY ? raw : null),
+    setItem: () => {},
+  });
+
+  assert.deepEqual(appMod.loadCareer(makeStore('{corrupt json')), appMod.createDefaultCareer());
+  assert.deepEqual(appMod.loadCareer(makeStore('[]')), appMod.createDefaultCareer());
+  assert.deepEqual(
+    appMod.loadCareer(makeStore(JSON.stringify({
+      bestPassengers: -10,
+      bestDays: 'NaN',
+      bestByMap: ['bad'],
+      dailyBest: { 'orbit-metro-daily-2026-12-01': 'invalid', 'orbit-metro-daily-2026-12-02': { passengers: 88.9, days: -3 } },
+      gamesPlayed: 2.7,
+    }))),
+    {
+      bestPassengers: 0,
+      bestDays: 0,
+      bestByMap: {},
+      dailyBest: { 'orbit-metro-daily-2026-12-02': { passengers: 88, days: 0 } },
+      gamesPlayed: 2,
+    }
+  );
+
+  // Build 60 daily entries and verify pruning keeps only the 45 most recent days
+  let career = appMod.createDefaultCareer();
+  const base = Date.UTC(2026, 9, 1); // 2026-10-01
+  for (let i = 0; i < 60; i += 1) {
+    const iso = new Date(base + i * 86400000).toISOString().slice(0, 10);
+    const res = appMod.recordRunResult(career, {
+      mapId: 'ring',
+      mode: 'daily',
+      dailyKey: `orbit-metro-daily-${iso}`,
+      score: 10 + i,
+      day: 5,
+    });
+    career = res.career;
+  }
+
+  const keys = Object.keys(career.dailyBest).sort();
+  assert.equal(keys.length, 45);
+  assert.equal(keys[0], 'orbit-metro-daily-2026-10-16', 'oldest 15 entries must be pruned');
+  assert.equal(keys[keys.length - 1], 'orbit-metro-daily-2026-11-29', 'most recent entry must be preserved');
+});

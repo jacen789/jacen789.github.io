@@ -39,6 +39,7 @@ export class OrbitMetroAudio extends Synth {
   }
 
   playOvercrowdWarning(ratio = 0.7) {
+    if (!this.throttle('overcrowd', 600)) return;
     const pitch = ratio >= 0.82 ? 220 : 185;
     this.tone({ freq: pitch, endFreq: pitch * 0.82, type: 'sine', dur: 0.16, gain: 0.06 });
     if (ratio >= 0.82) this.tone({ freq: pitch * 1.25, type: 'triangle', dur: 0.12, gain: 0.045, delay: 0.11 });

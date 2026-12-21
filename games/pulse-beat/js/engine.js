@@ -411,10 +411,9 @@ export function applyResultToRecords(records, summary) {
     };
   }
   if (summary.dailyDate) {
-    if (next.dailyDate !== summary.dailyDate || summary.score > next.dailyBest) {
-      next.dailyDate = summary.dailyDate;
-      next.dailyBest = Math.max(next.dailyDate === summary.dailyDate ? next.dailyBest : 0, summary.score);
-    }
+    const sameDay = next.dailyDate === summary.dailyDate;
+    next.dailyDate = summary.dailyDate;
+    next.dailyBest = sameDay ? Math.max(next.dailyBest, summary.score) : summary.score;
   }
   return { records: next, isNewBest };
 }

@@ -492,3 +492,117 @@ test('end-turn forecast matches frost, armor, burn, poison and pre-attack kills'
   run.enemy.poison = run.enemy.hp;
   assert.ok(run.forecastTurn().victory);
 });
+
+test('unlockDie rejects HP unlock when player hp <= 3 without consuming HP or unlocking die', () => {
+  const run = makeControlledRun('ironclad', 1201);
+  const [locked] = setDice(run, [{ value: 6, locked: true }]);
+
+  run.player.hp = 3;
+  const atThree = run.unlockDie(locked.id, null);
+  assert.equal(atThree.ok, false);
+  assert.equal(run.player.hp, 3);
+  assert.equal(locked.locked, true);
+
+  run.player.hp = 1;
+  const atOne = run.unlockDie(locked.id, null);
+  assert.equal(atOne.ok, false);
+  assert.equal(run.player.hp, 1);
+  assert.equal(locked.locked, true);
+
+  run.player.hp = 4;
+  const atFour = run.unlockDie(locked.id, null);
+  assert.equal(atFour.ok, true);
+  assert.equal(run.player.hp, 1);
+  assert.equal(locked.locked, false);
+});
+
+test('6-skill cap requires replacement index on reward draft and replaces chosen slot cleanly', () => {
+  const run = makeControlledRun('ironclad', 1202);
+  // Fill active skills to MAX_ACTIVE_SKILLS (6)
+  run.player.skills.push(run._createSkillInstance('shield_slam', false));
+  run.player.skills.push(run._createSkillInstance('twin_fang', false));
+  assert.equal(run.player.skills.length, 6);
+
+  // Trigger victory to enter reward draft
+  run.enemy.hp = 4;
+  const [die] = setDice(run, [6]);
+  run.useDieOnSkill(die.id, 0);
+  assert.equal(run.phase, 'reward');
+
+  const candidateId = run.pendingSkillChoices[0];
+  // Without replaceIndex -> rejected cleanly
+  const noIdx = run.pickRewardSkill(candidateId, null);
+  assert.equal(noIdx.ok, false);
+  assert.equal(run.player.skills.length, 6);
+  assert.equal(run.skillDraftDone, false);
+
+  // Out-of-range replaceIndex -> rejected cleanly
+  const badIdx = run.pickRewardSkill(candidateId, 99);
+  assert.equal(badIdx.ok, false);
+  assert.equal(run.skillDraftDone, false);
+
+  // Valid replaceIndex replaces target slot while keeping exactly 6 skills
+  const replaced = run.pickRewardSkill(candidateId, 2);
+  assert.equal(replaced.ok, true);
+  assert.equal(run.player.skills.length, 6);
+  assert.equal(run.player.skills[2].id, candidateId);
+});
+
+test('corrupt career storage recovers safely and prunes daily map to 45 recent days', async () => {
+  const { STORAGE_KEY } = await import('../js/data.js');
+  const { loadCareer, saveCareer, pruneDailyCareer } = await import('../js/app.js');
+  const { DiceForgeAudio } = await import('../js/audio.js');
+
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: (k) => { store.delete(k); },
+    },
+  });
+
+  try {
+    // Malformed JSON
+    store.set(STORAGE_KEY, '{corrupt json');
+    assert.deepEqual(loadCareer(), { bestFloor: 0, wins: 0, bestDamage: 0, daily: {} });
+
+    // Non-object / array payload
+    store.set(STORAGE_KEY, '["bad"]');
+    assert.deepEqual(loadCareer(), { bestFloor: 0, wins: 0, bestDamage: 0, daily: {} });
+
+    // Invalid field types and 60 daily entries + bogus keys
+    const manyDaily = { bad_key: { cleared: true, bestFloor: 9 }, '2026-01-01': 'broken' };
+    for (let i = 0; i < 60; i += 1) {
+      const dt = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+      manyDaily[dt] = { cleared: i % 2 === 0, bestFloor: i === 59 ? 'NaN' : 5 };
+    }
+    store.set(STORAGE_KEY, JSON.stringify({ bestFloor: -3, wins: 'oops', bestDamage: 42.9, daily: manyDaily }));
+    const loaded = loadCareer();
+    assert.equal(loaded.bestFloor, 0);
+    assert.equal(loaded.wins, 0);
+    assert.equal(loaded.bestDamage, 42);
+    assert.equal(Object.keys(loaded.daily).length, 45);
+    assert.equal(loaded.daily.bad_key, undefined);
+    assert.equal(loaded.daily['2026-03-01'].bestFloor, 0);
+
+    // saveCareer also prunes to 45 days
+    const extra = { bestFloor: 9, wins: 1, bestDamage: 50, daily: { ...manyDaily } };
+    saveCareer(extra);
+    assert.equal(Object.keys(extra.daily).length, 45);
+    assert.equal(Object.keys(pruneDailyCareer(manyDaily, 45)).length, 45);
+
+    // Audio exposes heal and bossPhase2 safely in Node
+    const audio = new DiceForgeAudio();
+    assert.equal(typeof audio.heal, 'function');
+    assert.equal(typeof audio.bossPhase2, 'function');
+    audio.heal();
+    audio.bossPhase2();
+  } finally {
+    if (prevStorage === undefined) delete globalThis.localStorage;
+    else Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: prevStorage });
+  }
+});
+

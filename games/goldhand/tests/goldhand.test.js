@@ -487,3 +487,129 @@ test('Goldhand production files preserve zero-innerHTML, relative-path, and SW v
   assert.ok(swSrc.includes("const CACHE_PREFIX = 'goldhand-';"));
   assert.match(swSrc, /`\$\{CACHE_PREFIX\}v\d+`/);
 });
+
+test('Boss blind rules enforce iron_wall, three_hands, suit debuff, blind_draw, and grand_finale', async () => {
+  const { BOSS_MAP, computeBlindTarget } = await import('../js/jokers.js');
+
+  // 1. iron_wall: 1.3x target multiplier + +4 bonus gold
+  const normalBossTarget = computeBlindTarget(2, 2, null);
+  const ironTarget = computeBlindTarget(2, 2, BOSS_MAP.iron_wall);
+  assert.ok(ironTarget > normalBossTarget);
+
+  // 2. three_hands: 3 hands and baseDiscards + 1
+  const run = new GoldhandRun().start({ deckId: 'imperial', mode: 'standard', seed: 1337 });
+  run.blindIndex = 2;
+  run._chooseBossForAnte = () => BOSS_MAP.three_hands;
+  run._startBlind();
+  assert.equal(run.handsLeft, 3);
+  assert.equal(run.discardsLeft, run.baseDiscards + 1);
+
+  // 3. seal_hearts / seal_spades: debuffed cards contribute 0 chips/enhancements but still form Flush
+  const debuffedFlush = resolveHandScore({
+    playedCards: [
+      c(1, 'hearts', 2, { enhance: 'mult' }),
+      c(2, 'hearts', 5, { enhance: 'gold' }),
+      c(3, 'hearts', 8),
+      c(4, 'hearts', 11),
+      c(5, 'hearts', 14),
+    ],
+    boss: BOSS_MAP.seal_hearts,
+  });
+  assert.equal(debuffedFlush.handId, 'flush');
+  // Base Flush 45 x 4, zero card chips/mult added because all hearts are debuffed
+  assert.equal(debuffedFlush.chips, 45);
+  assert.equal(debuffedFlush.mult, 4);
+  assert.equal(debuffedFlush.total, 180);
+  assert.ok(debuffedFlush.steps.some((s) => s.kind === 'card_debuff'));
+
+  // 4. blind_draw: first card drawn after discard is faceDown, and playing it flips faceDown=false
+  run._chooseBossForAnte = () => BOSS_MAP.blind_draw;
+  run._startBlind();
+  assert.equal(run.hand.some((card) => card.faceDown), false, 'initial hand is face-up');
+  run.selectedIds = [run.hand[0].id];
+  run.discardSelected();
+  const faceDownCard = run.hand.find((card) => card.faceDown);
+  assert.ok(faceDownCard, 'blind_draw flips first drawn card face-down');
+  run.selectedIds = [faceDownCard.id];
+  run.playSelected();
+  assert.equal(faceDownCard.faceDown, false, 'playing a face-down card flips it face-up');
+
+  // 5. grand_finale: Ante 8 Boss always selects grand_finale and clearing triggers victory_run
+  const finaleRun = new GoldhandRun().start({ deckId: 'imperial', mode: 'standard', seed: 888 });
+  finaleRun.ante = 8;
+  finaleRun.blindIndex = 2;
+  finaleRun._startBlind();
+  assert.equal(finaleRun.boss.id, 'grand_finale');
+  finaleRun.targetScore = 1;
+  finaleRun.selectedIds = [finaleRun.hand[0].id];
+  const finOut = finaleRun.playSelected();
+  assert.equal(finOut.runWon, true);
+  assert.equal(finaleRun.state, 'victory_run');
+});
+
+test('Goldhand records recover cleanly from corrupt storage and prune daily map to 45 days', async () => {
+  const {
+    GOLDHAND_STORAGE_KEY,
+    loadGoldhandRecords,
+    saveGoldhandRecords,
+    pruneGoldhandDaily,
+  } = await import('../js/app.js');
+  const { GoldhandAudio } = await import('../js/audio.js');
+
+  const store = new Map();
+  const prevStorage = globalThis.localStorage;
+  Object.defineProperty(globalThis, 'localStorage', {
+    configurable: true,
+    value: {
+      getItem: (k) => (store.has(k) ? store.get(k) : null),
+      setItem: (k, v) => { store.set(k, String(v)); },
+      removeItem: (k) => { store.delete(k); },
+    },
+  });
+
+  try {
+    store.set(GOLDHAND_STORAGE_KEY, '{broken');
+    assert.deepEqual(loadGoldhandRecords(), { bestHand: 0, bestAnte: 1, wins: 0, daily: {} });
+
+    store.set(GOLDHAND_STORAGE_KEY, 'null');
+    assert.deepEqual(loadGoldhandRecords(), { bestHand: 0, bestAnte: 1, wins: 0, daily: {} });
+
+    store.set(GOLDHAND_STORAGE_KEY, '[1,2,3]');
+    assert.deepEqual(loadGoldhandRecords(), { bestHand: 0, bestAnte: 1, wins: 0, daily: {} });
+
+    const manyDaily = { nope: { bestHand: 999, ante: 8 }, '2026-01-01': null };
+    for (let i = 0; i < 60; i += 1) {
+      const dt = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
+      manyDaily[dt] = { bestHand: i === 59 ? -100 : 1200 + i, ante: i === 59 ? 'bad' : 3 };
+    }
+    store.set(GOLDHAND_STORAGE_KEY, JSON.stringify({
+      bestHand: 'NaN',
+      bestAnte: -5,
+      wins: Infinity,
+      daily: manyDaily,
+    }));
+
+    const loaded = loadGoldhandRecords();
+    assert.equal(loaded.bestHand, 0);
+    assert.equal(loaded.bestAnte, 1);
+    assert.equal(loaded.wins, 0);
+    assert.equal(Object.keys(loaded.daily).length, 45);
+    assert.equal(loaded.daily.nope, undefined);
+    assert.equal(loaded.daily['2026-03-01'].bestHand, 0);
+    assert.equal(loaded.daily['2026-03-01'].ante, 1);
+
+    const rec = { bestHand: 5000, bestAnte: 4, wins: 1, daily: { ...manyDaily } };
+    saveGoldhandRecords(rec);
+    assert.equal(Object.keys(rec.daily).length, 45);
+    assert.equal(Object.keys(pruneGoldhandDaily(manyDaily, 45)).length, 45);
+
+    const audio = new GoldhandAudio();
+    audio.playCardTick(true);
+    audio.playScoreStep(0);
+    audio.playCoin();
+  } finally {
+    if (prevStorage === undefined) delete globalThis.localStorage;
+    else Object.defineProperty(globalThis, 'localStorage', { configurable: true, value: prevStorage });
+  }
+});
+

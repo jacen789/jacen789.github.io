@@ -48,6 +48,22 @@ const SFX_RECIPES = Object.freeze({
 
 const EVENT_ALIASES = Object.freeze({ cut: 'slashCut', phase: 'phaseShift' });
 
+const RECIPE_THROTTLE_MS = Object.freeze({
+  graze: 55,
+  shieldBlock: 75,
+  frost: 75,
+  fire: 65,
+  spellblade: 55,
+});
+
+function disconnectNodes(nodes) {
+  for (const node of nodes) {
+    try {
+      node?.disconnect?.();
+    } catch (_) {}
+  }
+}
+
 export class SoundEngine extends Synth {
   constructor() {
     super({ muted: false, gain: 1.0 });
@@ -138,6 +154,7 @@ export class SoundEngine extends Synth {
         const src = this.ctx.createBufferSource();
         src.buffer = this.ctx.createBuffer(1, 1, 22050);
         src.connect(this.ctx.destination);
+        src.onended = () => disconnectNodes([src]);
         src.start(0);
       }
     } catch (_) {}
@@ -237,6 +254,18 @@ export class SoundEngine extends Synth {
     }
   }
 
+  dispose() {
+    this.stopBGM(0.05);
+    disconnectNodes([this._sfxBus, this._sfxCompressor, this._bgmFilter, this._bgmGain]);
+    this._sfxBus = null;
+    this._sfxCompressor = null;
+    this._bgmFilter = null;
+    this._bgmGain = null;
+    this._noiseBuffer = null;
+    this._emberNoiseBuffer = null;
+    super.dispose();
+  }
+
   _canPlaySfx() {
     return Boolean(this.enabled && this.ctx && (!this.ctx.state || this.ctx.state === 'running'));
   }
@@ -266,24 +295,32 @@ export class SoundEngine extends Synth {
 
   _playBGMNote(freq, time, duration, type, volume, slideTo = null, attack = 0.012, slideDur = duration) {
     try {
+      const safeFreq = Number.isFinite(freq) ? Math.max(20, freq) : 220;
+      const safeDur = Number.isFinite(duration) ? Math.max(0.02, duration) : 0.1;
+      const safeVol = Number.isFinite(volume) ? Math.max(0.0002, volume) : 0.0002;
+      const safeSlide = slideTo && Number.isFinite(slideTo) ? Math.max(20, slideTo) : null;
+      const safeAttack = Math.min(safeDur * 0.5, Number.isFinite(attack) ? Math.max(0.002, attack) : 0.012);
+      const safeSlideDur = Number.isFinite(slideDur) ? Math.max(0.01, slideDur) : safeDur;
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = type;
-      osc.frequency.setValueAtTime(freq, time);
-      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, time + slideDur);
+      osc.frequency.setValueAtTime(safeFreq, time);
+      if (safeSlide) osc.frequency.exponentialRampToValueAtTime(safeSlide, time + safeSlideDur);
       gain.gain.setValueAtTime(0.0001, time);
-      gain.gain.linearRampToValueAtTime(volume, time + attack);
-      gain.gain.exponentialRampToValueAtTime(0.0001, time + duration);
+      gain.gain.linearRampToValueAtTime(safeVol, time + safeAttack);
+      gain.gain.exponentialRampToValueAtTime(0.0001, time + safeDur);
       osc.connect(gain);
       gain.connect(this._bgmFilter);
+      osc.onended = () => disconnectNodes([osc, gain]);
       osc.start(time);
-      osc.stop(time + duration + 0.02);
+      osc.stop(time + safeDur + 0.02);
     } catch (_) {}
   }
 
   _playBGMHat(time, volume) {
     if (!this._noiseBuffer) return;
     try {
+      const safeVol = Number.isFinite(volume) ? Math.max(0.0002, volume) : 0.0002;
       const src = this.ctx.createBufferSource();
       src.buffer = this._noiseBuffer;
       const hp = this.ctx.createBiquadFilter();
@@ -291,11 +328,12 @@ export class SoundEngine extends Synth {
       hp.frequency.setValueAtTime(6500, time);
       const gain = this.ctx.createGain();
       gain.gain.setValueAtTime(0.0001, time);
-      gain.gain.linearRampToValueAtTime(volume, time + 0.004);
+      gain.gain.linearRampToValueAtTime(safeVol, time + 0.004);
       gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.045);
       src.connect(hp);
       hp.connect(gain);
       gain.connect(this._bgmFilter);
+      src.onended = () => disconnectNodes([src, hp, gain]);
       src.start(time);
       src.stop(time + 0.06);
     } catch (_) {}
@@ -305,30 +343,39 @@ export class SoundEngine extends Synth {
     if (!this._canPlaySfx()) return;
     try {
       const dest = this._getSfxDestination();
-      const now = this.ctx.currentTime + delay;
+      const safeFreq = Number.isFinite(freq) ? Math.max(20, freq) : 440;
+      const safeDur = Number.isFinite(duration) ? Math.max(0.02, duration) : 0.12;
+      const safeVol = Number.isFinite(volume) ? Math.max(0.0002, volume) : 0.0002;
+      const safeSlide = slideTo && Number.isFinite(slideTo) ? Math.max(20, slideTo) : null;
+      const safeDelay = Number.isFinite(delay) ? Math.max(0, delay) : 0;
+      const now = this.ctx.currentTime + safeDelay;
+      const attackEnd = now + Math.min(0.012, safeDur * 0.5);
       const osc = this.ctx.createOscillator();
       const gain = this.ctx.createGain();
       osc.type = type;
-      osc.frequency.setValueAtTime(freq, now);
-      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+      osc.frequency.setValueAtTime(safeFreq, now);
+      if (safeSlide) osc.frequency.exponentialRampToValueAtTime(safeSlide, now + safeDur);
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.exponentialRampToValueAtTime(volume, now + 0.012);
-      gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+      gain.gain.exponentialRampToValueAtTime(safeVol, attackEnd);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + safeDur);
       osc.connect(gain);
       gain.connect(dest);
+      osc.onended = () => disconnectNodes([osc, gain]);
       osc.start(now);
-      osc.stop(now + duration + 0.02);
+      osc.stop(now + safeDur + 0.02);
     } catch (_) {}
   }
 
   _playRecipe(name) {
     const notes = SFX_RECIPES[name];
     if (!notes || !this._canPlaySfx()) return;
+    const minMs = RECIPE_THROTTLE_MS[name];
+    if (minMs && !this.throttle(name, minMs)) return;
     for (const args of notes) this.playTone(...args);
   }
 
   playEat(color) {
-    if (!this._canPlaySfx()) return;
+    if (!this._canPlaySfx() || !this.throttle('eat', 50)) return;
     const base = color === RAINBOW ? 880 : (FX_PALETTE[color] || FX_PALETTE[0]).freq;
     this.playTone(base, 0.08, 'triangle', 0.1, base * 1.15);
   }
@@ -353,11 +400,12 @@ export class SoundEngine extends Synth {
       filter.frequency.exponentialRampToValueAtTime(260, now + 0.14);
       const gain = this.ctx.createGain();
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(0.042 * volScale, now + 0.015);
+      gain.gain.linearRampToValueAtTime(Math.max(0.0002, 0.042 * volScale), now + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
       src.connect(filter);
       filter.connect(gain);
       gain.connect(this._getSfxDestination());
+      src.onended = () => disconnectNodes([src, filter, gain]);
       src.start(now);
       src.stop(now + 0.15);
     } catch (_) {}

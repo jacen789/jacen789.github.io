@@ -13,6 +13,7 @@ import {
   INITIAL_VAPORIZE_CHARGES,
   MAX_VAPORIZE_CHARGES,
   PlanetMergeGame,
+  SHAKE_DANGER_GRACE_SEC,
   SPAWN_MAX_TIER,
   TIERS,
   VAPORIZE_CHARGE_MIN_TIER,
@@ -23,7 +24,7 @@ import {
   getDailyKey,
 } from '../js/engine.js';
 import { PlanetAudio } from '../js/audio.js';
-import { STORAGE_KEY, loadRecords } from '../js/app.js';
+import { STORAGE_KEY, commitRunRecords, loadRecords } from '../js/app.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -402,3 +403,61 @@ test('drop guide stops at the emitter when the top of a stack already touches it
   game.planets[0].y = game.dropY - r * 3;
   assert.equal(game.predictDropY(), FLOOR_Y - r);
 });
+
+test('commitRunRecords detects isNewBest against runStartBestScore even after live mid-run updates', () => {
+  const records = { bestScore: 500, bestTier: 3, bestChain: 2, muted: false, daily: {} };
+  const runStartBest = records.bestScore;
+
+  // Simulate live mid-run score beating bestScore and mutating records.bestScore
+  const game = new PlanetMergeGame().start({ mode: 'classic', seed: 505 });
+  game.score = 720;
+  game.bestTier = 5;
+  game.bestChain = 4;
+  records.bestScore = game.score; // mutated live during gameplay
+
+  const isNewBest = commitRunRecords(records, game, runStartBest);
+  assert.equal(isNewBest, true, 'must detect new best against run-start baseline');
+  assert.equal(records.bestScore, 720);
+  assert.equal(records.bestTier, 5);
+  assert.equal(records.bestChain, 4);
+
+  // Subsequent run with lower or equal score must not flag new best
+  const lowerGame = new PlanetMergeGame().start({ mode: 'classic', seed: 506 });
+  lowerGame.score = 720;
+  assert.equal(commitRunRecords(records, lowerGame, records.bestScore), false);
+});
+
+test('shake() grants danger grace window that pauses and decays dangerTimer instead of punishing rescue', () => {
+  const g = new PlanetMergeGame().start({ seed: 606 });
+  // Place a packed overflowing planet near gameover
+  g.planets = [
+    g._createPlanet(10, W * 0.5, FLOOR_Y - 112, 0, 0, { spawnImmunity: 0 }),
+    g._createPlanet(9, W * 0.5, DANGER_Y - 10, 0, 0, { spawnImmunity: 0 }),
+  ];
+  g.dangerTimer = DANGER_GRACE_SEC - 0.3;
+
+  assert.equal(g.shake(1), true);
+  assert.equal(g.dangerGraceTimer, SHAKE_DANGER_GRACE_SEC);
+
+  const timerBefore = g.dangerTimer;
+  stepSeconds(g, 0.5);
+  assert.equal(g.state, 'playing', 'must not die during shake danger grace window');
+  assert.ok(g.dangerTimer < timerBefore, `dangerTimer should decay during shake grace (${g.dangerTimer} < ${timerBefore})`);
+  assert.ok(g.dangerGraceTimer > 0 && g.dangerGraceTimer < SHAKE_DANGER_GRACE_SEC);
+});
+
+test('dangerTimer decays back to zero when overflowing planets clear below DANGER_Y', () => {
+  const g = new PlanetMergeGame().start({ seed: 707 });
+  g.planets = [
+    g._createPlanet(2, W * 0.5, FLOOR_Y - TIERS[2].r, 0, 0, { spawnImmunity: 0 }),
+  ];
+  g.dangerTimer = 1.6;
+  g._lastDangerSec = 1;
+
+  stepSeconds(g, 0.5);
+  assert.ok(g.dangerTimer < 1.6, 'dangerTimer should decay when no planet breaches DANGER_Y');
+  stepSeconds(g, 0.5);
+  assert.equal(g.dangerTimer, 0, 'dangerTimer should reach 0 cleanly');
+  assert.equal(g._lastDangerSec, 0, 'warning counter should reset after danger clears');
+});
+

@@ -419,3 +419,100 @@ test('strict repo invariants: zero innerHTML, zero root-absolute paths, SW & cov
   assert.ok(sw.includes('./icons/icon.svg'), 'SW must precache ./icons/icon.svg');
   assert.ok(sw.includes('./manifest.webmanifest'), 'SW must precache ./manifest.webmanifest');
 });
+
+test('Arc Blade parry emits projectile_parried with coordinates and visual/audio feedback', () => {
+  const game = new AbyssDomeGame({ domeId: 'arc', seed: 'parry-event-test' });
+  game.startDefenseEarly();
+  game.enemies.length = 0;
+  game.spawnQueue = [{ delay: 10, type: 'walker', side: 1 }];
+
+  const parried = [];
+  game.onEvent((evt) => {
+    if (evt.type === 'projectile_parried') parried.push(evt);
+  });
+
+  const scoreBefore = game.score;
+  game.enemyProjectiles.push({
+    id: 7777,
+    x: WORLD.DOME_X,
+    y: -130,
+    vx: 0,
+    vy: 60,
+    gravity: 0,
+    damage: 12,
+    radius: 7,
+    age: 0,
+  });
+  game.input.aimMode = 'pointer';
+  game.input.aimX = WORLD.DOME_X;
+  game.input.aimY = -160;
+  game.step(1 / 60);
+
+  assert.equal(parried.length, 1);
+  assert.ok(Number.isFinite(parried[0].x) && Number.isFinite(parried[0].y));
+  assert.equal(game.score, scoreBefore + 10);
+  assert.ok(game.explosions.some((ex) => ex.kind === 'emp_ring'));
+  assert.ok(game.floatingTexts.some((ft) => ft.text.includes('弹反')));
+
+  const audio = new AbyssDomeAudio();
+  audio.playParry();
+  assert.equal(audio.isMuted(), false);
+});
+
+test('Endless continuation advances past Wave 10 and updates persistent career high scores without double-counting wins', () => {
+  const mem = new Map();
+  const fakeStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+  };
+
+  const game = new AbyssDomeGame({ domeId: 'laser', seed: 'endless-persist-test' });
+  game.wave = WORLD.WIN_WAVE;
+  game.startDefenseEarly();
+  game.enemies.length = 0;
+  game.spawnQueue.length = 0;
+  const boss = game._spawnEnemy('leviathan', 1, 1);
+  game._damageEnemy(boss, boss.maxHp + 100, 'weapon');
+  assert.equal(game.status, 'victory');
+
+  let career = loadCareer(fakeStorage);
+  career = recordRunResult(career, {
+    wave: game.wave,
+    score: game.score,
+    victory: true,
+    relicsFound: game.relicsFound,
+  }).career;
+  saveCareer(career, fakeStorage);
+
+  const initialScore = game.score;
+  const initialWins = career.wins;
+  assert.equal(game.continueEndless(), true);
+  assert.equal(game.endlessMode, true);
+  assert.equal(game.status, 'playing');
+  assert.equal(game.wave, WORLD.WIN_WAVE + 1);
+
+  // Simulate reaching a higher Endless wave & score then losing
+  game.wave = 14;
+  game.score = initialScore + 1800;
+  game._damageDome(99999, null);
+  assert.equal(game.status, 'defeat');
+
+  const afterEndless = recordRunResult(loadCareer(fakeStorage), {
+    wave: game.wave,
+    score: game.score,
+    victory: false,
+    relicsFound: 0,
+  });
+  saveCareer(afterEndless.career, fakeStorage);
+
+  const reloaded = loadCareer(fakeStorage);
+  assert.equal(afterEndless.isNewBest, true);
+  assert.equal(reloaded.bestWave, 14);
+  assert.equal(reloaded.bestScore, initialScore + 1800);
+  assert.equal(reloaded.wins, initialWins);
+
+  // Verify browser controller resets runRecorded when continuing Endless
+  const appSrc = fs.readFileSync(path.join(GAME_ROOT, 'js', 'app.js'), 'utf8');
+  assert.match(appSrc, /summaryEndlessBtn[\s\S]*?runRecorded\s*=\s*false/);
+});
+

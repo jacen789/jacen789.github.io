@@ -1767,7 +1767,7 @@ dialog.sc-dialog {
     }
   #sc-app .sc-energy-orb {
       min-width: 62px;
-      height: 32px;
+      height: 38px;
       font-size: 0.84rem;
       white-space: nowrap;
     }
@@ -1776,8 +1776,8 @@ dialog.sc-dialog {
     #sc-app .sc-hint-btn,
     #sc-app #sc-target-btn,
     #sc-app .sc-endturn-btn {
-      min-height: 32px;
-      padding: 3px 8px;
+      min-height: 38px;
+      padding: 4px 8px;
       font-size: 0.72rem;
       white-space: nowrap;
     }
@@ -1814,6 +1814,13 @@ dialog.sc-dialog {
       font-size: 0.66rem;
       line-height: 1.28;
     }
+}
+
+.sc-map-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
 }
 
 @media (orientation: landscape) and (max-height: 540px) {
@@ -1895,7 +1902,7 @@ dialog.sc-dialog {
     }
   #sc-app .sc-energy-orb {
       min-width: auto;
-      height: 28px;
+      height: 38px;
       padding: 0 8px;
       font-size: 0.78rem;
       white-space: nowrap;
@@ -1905,9 +1912,9 @@ dialog.sc-dialog {
     #sc-app .sc-hint-btn,
     #sc-app #sc-target-btn,
     #sc-app .sc-endturn-btn {
-      min-height: 28px;
-      padding: 2px 6px;
-      font-size: 0.69rem;
+      min-height: 38px;
+      padding: 4px 7px;
+      font-size: 0.7rem;
       white-space: nowrap;
     }
   #sc-app .sc-hand-wrap {

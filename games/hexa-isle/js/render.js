@@ -942,6 +942,7 @@ export class HexaIsleRenderer {
     this.height = 760;
     this.dpr = 1;
     this.time = 0;
+    this.reducedMotion = false;
 
     // 预生成星尘背景点
     this.stars = [];
@@ -962,6 +963,10 @@ export class HexaIsleRenderer {
     this.juice = new JuiceBox({ maxParticles: 200 });
     this.floatingTexts = [];
     this.ripples = [];
+  }
+
+  setReducedMotion(flag) {
+    this.reducedMotion = Boolean(flag);
   }
 
   resize(width, height, dpr = 1) {
@@ -990,7 +995,9 @@ export class HexaIsleRenderer {
   triggerPlaceEffect(evt) {
     if (!evt) return;
     const pos = axialToWorld(evt.q, evt.r);
-    this.placeAnims.set(evt.key, { progress: 0, duration: 0.34 });
+    if (!this.reducedMotion) {
+      this.placeAnims.set(evt.key, { progress: 0, duration: 0.34 });
+    }
 
     // 扩散涟漪
     this.ripples.push({
@@ -1017,10 +1024,12 @@ export class HexaIsleRenderer {
         duration: 0.72,
         color: evt.matchedEdges >= 4 ? '#fef08a' : '#f8d483',
       });
-      const mx = (va.x + vb.x) * 0.5;
-      const my = (va.y + vb.y) * 0.5;
-      this.juice.burst(mx, my, { count: 4, color: '#fde047', speed: 85, size: 3.2, life: 0.65, gravity: 85, drag: 2.2 });
-      this.juice.burst(mx, my, { count: 2, color: '#38bdf8', speed: 75, size: 2.8, life: 0.6, gravity: 85, drag: 2.2 });
+      if (!this.reducedMotion) {
+        const mx = (va.x + vb.x) * 0.5;
+        const my = (va.y + vb.y) * 0.5;
+        this.juice.burst(mx, my, { count: 4, color: '#fde047', speed: 85, size: 3.2, life: 0.65, gravity: 85, drag: 2.2 });
+        this.juice.burst(mx, my, { count: 2, color: '#38bdf8', speed: 75, size: 2.8, life: 0.6, gravity: 85, drag: 2.2 });
+      }
     }
 
     // 漂浮得分文字
@@ -1057,18 +1066,22 @@ export class HexaIsleRenderer {
         q: coord.q,
         r: coord.r,
         color: st.bright,
-        delay: Math.min(0.45, idx * 0.045),
+        delay: this.reducedMotion ? 0 : Math.min(0.45, idx * 0.045),
         age: 0,
         duration: 0.85,
       });
 
-      const p = axialToWorld(coord.q, coord.r);
-      this.juice.burst(p.x, p.y - 6, { count: 4, color: idx % 2 === 0 ? '#fde047' : st.bright, speed: 78, size: 3.2, life: 0.85, gravity: 85, drag: 2 });
+      if (!this.reducedMotion) {
+        const p = axialToWorld(coord.q, coord.r);
+        this.juice.burst(p.x, p.y - 6, { count: 4, color: idx % 2 === 0 ? '#fde047' : st.bright, speed: 78, size: 3.2, life: 0.85, gravity: 85, drag: 2 });
+      }
     });
 
     // 中心烟花礼炮
-    this.juice.burst(originPos.x, originPos.y - 16, { count: 12, color: '#fde047', speed: 115, size: 3.8, life: 0.95, gravity: 85, drag: 1.8 });
-    this.juice.burst(originPos.x, originPos.y - 16, { count: 8, color: st.bright, speed: 100, size: 3.4, life: 0.9, gravity: 85, drag: 1.8 });
+    if (!this.reducedMotion) {
+      this.juice.burst(originPos.x, originPos.y - 16, { count: 12, color: '#fde047', speed: 115, size: 3.8, life: 0.95, gravity: 85, drag: 1.8 });
+      this.juice.burst(originPos.x, originPos.y - 16, { count: 8, color: st.bright, speed: 100, size: 3.4, life: 0.9, gravity: 85, drag: 1.8 });
+    }
 
     this.floatingTexts.push({
       x: originPos.x,
@@ -1167,7 +1180,7 @@ export class HexaIsleRenderer {
         seedR: tile.r,
         isOrigin: tile.isOrigin,
         isPerfect: tile.isPerfect,
-        time: this.time,
+        time: this.reducedMotion ? 0 : this.time,
       });
       ctx.restore();
     }
@@ -1233,7 +1246,9 @@ export class HexaIsleRenderer {
     for (const s of this.stars) {
       const sx = ((s.nx * w - camera.x * 0.06) % w + w) % w;
       const sy = ((s.ny * h - camera.y * 0.06) % h + h) % h;
-      const alpha = 0.18 + 0.28 * (0.5 + 0.5 * Math.sin(this.time * 1.4 + s.phase));
+      const alpha = this.reducedMotion
+        ? 0.32
+        : 0.18 + 0.28 * (0.5 + 0.5 * Math.sin(this.time * 1.4 + s.phase));
       ctx.fillStyle = s.tint;
       ctx.globalAlpha = alpha;
       ctx.beginPath();
@@ -1266,7 +1281,7 @@ export class HexaIsleRenderer {
   _drawFrontierSlots(ctx, frontier, interaction) {
     const hoverKey = interaction.hoverSlot ? interaction.hoverSlot.key : null;
     const hintKey = interaction.hintMove ? interaction.hintMove.key : null;
-    const pulse = 0.5 + 0.5 * Math.sin(this.time * 2.6);
+    const pulse = this.reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(this.time * 2.6);
 
     for (const slot of frontier) {
       const pos = axialToWorld(slot.q, slot.r);
@@ -1312,7 +1327,7 @@ export class HexaIsleRenderer {
 
   _drawHoverGhost(ctx, tile, hoverSlot, hoverEval) {
     const pos = axialToWorld(hoverSlot.q, hoverSlot.r);
-    const bob = -5 + Math.sin(this.time * 4.5) * 1.8;
+    const bob = this.reducedMotion ? -5 : -5 + Math.sin(this.time * 4.5) * 1.8;
 
     // 悬停预览地块本体
     drawHexTile(ctx, {
@@ -1326,7 +1341,7 @@ export class HexaIsleRenderer {
       seedR: (tile.id || 1) * 5,
       isGhost: true,
       showEdgePips: true,
-      time: this.time,
+      time: this.reducedMotion ? 0 : this.time,
     });
 
     // 高亮每条匹配边（金光连契线）与失配边（柔和珊瑚虚线提示）
@@ -1412,7 +1427,7 @@ export class HexaIsleRenderer {
 
   _drawHintBeacon(ctx, hint) {
     const pos = axialToWorld(hint.q, hint.r);
-    const pulse = 0.5 + 0.5 * Math.sin(this.time * 5.2);
+    const pulse = this.reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(this.time * 5.2);
     const outerR = HEX_RADIUS * (1.03 + pulse * 0.08);
     const outerVerts = getHexVertices(pos.x, pos.y, outerR, ISO_Y_SCALE);
     const innerVerts = getHexVertices(pos.x, pos.y, HEX_RADIUS * 0.93, ISO_Y_SCALE);
@@ -1451,7 +1466,7 @@ export class HexaIsleRenderer {
     for (const quest of quests) {
       const pos = axialToWorld(quest.q, quest.r);
       const st = BIOME_STYLE[quest.biome] || BIOME_STYLE.forest;
-      const bob = Math.sin(this.time * 2.8 + quest.id * 1.7) * 3.2;
+      const bob = this.reducedMotion ? 0 : Math.sin(this.time * 2.8 + quest.id * 1.7) * 3.2;
       const isFocused = focusedQuestId === quest.id;
       const isNear = quest.target - quest.current <= 1;
       const ratio = Math.min(1, Math.max(0, quest.current / Math.max(1, quest.target)));
@@ -1476,7 +1491,7 @@ export class HexaIsleRenderer {
 
       // 外圈临近脉冲环
       if (isNear || isFocused) {
-        const pulseR = 24 + Math.sin(this.time * 5.2 + quest.id) * 3;
+        const pulseR = this.reducedMotion ? 24 : 24 + Math.sin(this.time * 5.2 + quest.id) * 3;
         ctx.strokeStyle = isFocused ? 'rgba(56, 189, 248, 0.7)' : 'rgba(253, 224, 71, 0.55)';
         ctx.lineWidth = 2;
         ctx.beginPath();

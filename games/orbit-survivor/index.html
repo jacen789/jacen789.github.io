@@ -55,7 +55,7 @@
         </div>
       </div>
 
-      <div class="sv-boss-bar" id="sv-boss-bar" hidden aria-live="polite">
+      <div class="sv-boss-bar" id="sv-boss-bar" hidden>
         <div class="sv-boss-head">
           <strong id="sv-boss-name">赤曜督军</strong>
           <span id="sv-boss-hp-text">920 / 920</span>
@@ -82,7 +82,7 @@
       <div class="sv-chip-row sv-chip-row--passive" id="sv-passive-chips"></div>
     </footer>
 
-    <section class="sv-title-overlay" id="sv-title" aria-labelledby="sv-main-title">
+    <section class="sv-title-overlay" id="sv-title" role="dialog" aria-modal="true" aria-labelledby="sv-main-title">
       <div class="sv-title-card">
         <div class="sv-title-top" data-screen-slot="overlay">
           <a href="../../index.html" class="sv-back-pill" aria-label="返回作品库首页">← 返回作品库</a>
@@ -120,17 +120,17 @@
     <dialog class="sv-dialog sv-dialog--wide" id="sv-levelup" closedby="none" aria-labelledby="sv-lv-title">
       <div class="sv-dialog-inner">
         <span class="sv-eyebrow" id="sv-lv-sub">LEVEL UP · 超频模块三选一</span>
-        <h1 class="sv-dialog-title" id="sv-lv-title">战机等级提升</h1>
-        <button type="button" id="sv-reroll" class="sv-secondary-btn">换一批 · 保留进化（本局一次）</button>
+        <h2 class="sv-dialog-title" id="sv-lv-title">战机等级提升</h2>
+        <button type="button" id="sv-reroll" class="sv-secondary-btn">换一批 · 保留进化（本局一次 · R）</button>
         <div class="sv-upgrade-grid" id="sv-upgrade-grid"></div>
-        <p class="sv-dialog-hint">点击卡片或按键盘 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 立即装配</p>
+        <p class="sv-dialog-hint">点击卡片或按键盘 <kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> 立即装配 · <kbd>R</kbd> 换一批</p>
       </div>
     </dialog>
 
-    <dialog class="sv-dialog" id="sv-pause" aria-labelledby="sv-pause-title">
+    <dialog class="sv-dialog" id="sv-pause" closedby="any" aria-labelledby="sv-pause-title">
       <div class="sv-dialog-inner">
         <span class="sv-eyebrow">SYSTEM PAUSED</span>
-        <h1 class="sv-dialog-title" id="sv-pause-title">星域暂停</h1>
+        <h2 class="sv-dialog-title" id="sv-pause-title">星域暂停</h2>
         <div class="sv-stat-grid" id="sv-pause-stats"></div>
         <div class="sv-dialog-actions">
           <button type="button" class="sv-primary-btn" id="sv-resume-btn" autofocus>继续战斗 (P)</button>
@@ -143,7 +143,7 @@
     <dialog class="sv-dialog" id="sv-end" closedby="none" aria-labelledby="sv-end-title">
       <div class="sv-dialog-inner">
         <span class="sv-eyebrow" id="sv-end-eyebrow">MISSION REPORT</span>
-        <h1 class="sv-dialog-title" id="sv-end-title">任务结算</h1>
+        <h2 class="sv-dialog-title" id="sv-end-title">任务结算</h2>
         <div class="sv-end-time" id="sv-end-time">00:00</div>
         <div class="sv-record-badge" id="sv-end-newbest" hidden>★ 刷新生涯新纪录</div>
         <div class="sv-stat-grid" id="sv-end-stats"></div>

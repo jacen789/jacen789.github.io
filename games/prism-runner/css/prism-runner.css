@@ -37,6 +37,17 @@
   }
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .pr-touch {
+    opacity: 0.25;
+    transition: opacity 160ms ease;
+
+    &:hover {
+      opacity: 0.9;
+    }
+  }
+}
+
 .pr-sector-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
@@ -96,14 +107,14 @@
   }
 
   .pr-hint {
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 52px);
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 56px);
   }
 
   .pr-touch {
     bottom: 6px;
 
     & button {
-      min-height: 38px;
+      min-height: 44px;
     }
   }
 }

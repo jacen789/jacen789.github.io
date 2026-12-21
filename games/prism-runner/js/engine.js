@@ -62,6 +62,7 @@ export class PrismRunnerGame {
     this.trail = [];
 
     this.nextSpawnX = 560;
+    this.lastFullGlassX = -1000;
     this.nextId = 1;
     this.entities = [];
     this._fillTrack();
@@ -108,12 +109,18 @@ export class PrismRunnerGame {
       if (r < 0.34) {
         // Classic alternating laser spike + arc of golden orbs
         this.entities.push({ id: this.nextId++, kind: 'spike', lane, x, w: 34, h: 52, grazed: false });
-        this.entities.push({ id: this.nextId++, kind: 'orb', x: x - 55, y: lane === 'bottom' ? 120 : 120, collected: false });
+        this.entities.push({ id: this.nextId++, kind: 'orb', x: x - 55, y: this.corridorH * 0.5, collected: false });
         this.entities.push({ id: this.nextId++, kind: 'orb', x: x + 45, y: opp === 'bottom' ? this.corridorH - 34 : 34, collected: false });
         this.nextSpawnX += spacing;
       } else if (r < 0.62) {
-        // Shatterable cyan Prism Glass Barrier (rewarding dash chain!)
-        const full = this.rng() < 0.38;
+        // Shatterable cyan Prism Glass Barrier (full-height barriers stay spaced fairly with a recharge orb ahead)
+        const minFullGap = this.speed * DASH_COOLDOWN + 140;
+        const canFull = (x - this.lastFullGlassX) >= minFullGap;
+        const full = canFull && this.rng() < 0.38;
+        if (full) {
+          this.lastFullGlassX = x;
+          this.entities.push({ id: this.nextId++, kind: 'orb', x: x - 90, y: lane === 'bottom' ? this.corridorH - 36 : 36, collected: false });
+        }
         this.entities.push({
           id: this.nextId++,
           kind: 'glass',
@@ -199,7 +206,7 @@ export class PrismRunnerGame {
       events.push({ type: 'land', y: this.py });
       if (this.flipBuffer > 0) {
         this._executeFlip();
-        events.push({ type: 'flip', gravDir: this.gravDir });
+        events.push({ type: 'flip', gravDir: this.gravDir, y: this.py });
       }
     }
 

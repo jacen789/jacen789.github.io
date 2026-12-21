@@ -2,7 +2,9 @@
  * APEX DRIFT · Slim Racing Controller powered by shared/game-shell.js & shared/app-kit.js.
  */
 
-import { createOverlayController, createStateMachine, el, shareContent } from '../../../shared/app-kit.js';
+import {
+  bindRadioGroup, createOverlayController, createStateMachine, el, isImeEvent, shareContent, watchReducedMotion,
+} from '../../../shared/app-kit.js';
 import { celebrate } from '../../../shared/celebrate.js';
 import { bindMuteToggle, bindTouchPads, createCanvasGame } from '../../../shared/game-shell.js';
 import { readJson, recordDailyStamp, writeJson } from '../../../shared/game-storage.js';
@@ -10,24 +12,39 @@ import { JuiceBox } from '../../../shared/juice.js';
 import { DriftAudio } from './audio.js';
 import {
   CIRCUITS, STORAGE_KEY, applyRaceResult, createDailyCircuit,
-  createDefaultRecords, createRaceSession, formatRaceTime, stepRace, summarizeRace,
+  createRaceSession, formatRaceTime, normalizeRecords, stepRace, summarizeRace,
 } from './engine.js';
 import { DriftRenderer } from './render.js';
 
 function boot() {
   const $ = (id) => document.getElementById(id);
   const canvas = $('drift-canvas');
-  const overlays = createOverlayController({ lobby: $('lobby-overlay'), result: $('result-overlay') });
+  const overlays = createOverlayController({
+    lobby: $('lobby-overlay'),
+    pause: $('pause-overlay'),
+    result: $('result-overlay'),
+  });
 
   const audio = new DriftAudio();
   const juice = new JuiceBox({ maxParticles: 110 });
   const renderer = new DriftRenderer(canvas, juice);
+  let reducedMotion = false;
+  watchReducedMotion((enabled) => {
+    reducedMotion = enabled;
+    renderer.setReducedMotion(enabled);
+  });
 
-  let records = { ...createDefaultRecords(), ...(readJson(STORAGE_KEY) || {}) };
+  let records = normalizeRecords(readJson(STORAGE_KEY));
   let selectedCircuitId = new URLSearchParams(window.location.search).get('mode') === 'daily' ? 'daily' : CIRCUITS[0].id;
   let session = createRaceSession(selectedCircuitId, { ghostFrames: records.ghosts?.[selectedCircuitId] });
   session.phase = 'paused';
+  let pausedPhase = 'racing';
   renderer.resetCamera(session.car);
+
+  const announce = (msg) => {
+    const live = $('status-live');
+    if (live) live.textContent = msg;
+  };
 
   const input = { left: false, right: false, brake: false, drift: false, nitro: false, throttle: true };
   const clearInputs = () => {
@@ -41,15 +58,29 @@ function boot() {
 
   const flow = createStateMachine('lobby', {
     lobby: ['active'],
-    active: ['finished', 'lobby'],
+    active: ['paused', 'finished', 'lobby'],
+    paused: ['active', 'lobby'],
     finished: ['active', 'lobby'],
   }, (next) => {
     if (next === 'lobby') overlays.open('lobby');
+    else if (next === 'paused') overlays.open('pause');
     else if (next === 'finished') overlays.open('result');
     else overlays.closeAll();
+    const pauseBtn = $('btn-pause');
+    if (pauseBtn) pauseBtn.hidden = next !== 'active';
   });
 
+  function selectCircuit(circuitId) {
+    records = normalizeRecords(records);
+    selectedCircuitId = circuitId;
+    session = createRaceSession(circuitId, { ghostFrames: records.ghosts?.[circuitId] });
+    session.phase = 'paused';
+    renderer.resetCamera(session.car);
+    renderLobby();
+  }
+
   function renderLobby() {
+    records = normalizeRecords(records);
     $('career-strip').textContent = `最佳积分 ${records.bestScore.toLocaleString()} · 金牌 ${records.goldMedals} 枚 · 漂移王 ${records.bestDrift.toLocaleString()}`;
     $('circuit-grid').replaceChildren(...[...CIRCUITS, createDailyCircuit()].map((c) => {
       const bestTime = records.bestTimes?.[c.id];
@@ -57,20 +88,20 @@ function boot() {
         type: 'button',
         class: 'circuit-card',
         role: 'radio',
+        'data-circuit': c.id,
         'aria-checked': String(c.id === selectedCircuitId),
-        onClick: () => {
-          selectedCircuitId = c.id;
-          session = createRaceSession(c.id, { ghostFrames: records.ghosts?.[c.id] });
-          session.phase = 'paused';
-          renderer.resetCamera(session.car);
-          renderLobby();
-        },
+        tabindex: c.id === selectedCircuitId ? '0' : '-1',
+        onClick: () => selectCircuit(c.id),
       },
       el('div', { class: 'circuit-title', text: c.name }),
       el('div', { class: 'circuit-meta', text: `${c.difficulty} · 金牌 ≤ ${c.goldSec}s` }),
       el('div', { class: 'circuit-best', text: bestTime ? `纪录 ${formatRaceTime(bestTime)}${records.ghosts?.[c.id] ? ' · 幽灵车就绪' : ''}` : c.subtitle }));
     }));
   }
+
+  bindRadioGroup($('circuit-grid'), (card) => {
+    if (card?.dataset?.circuit) selectCircuit(card.dataset.circuit);
+  }, '.circuit-card');
 
   function syncHud() {
     $('hud-lap').textContent = `${session.lap} / ${session.totalLaps}`;
@@ -83,6 +114,7 @@ function boot() {
   function startRace(circuitId = selectedCircuitId) {
     audio.unlock();
     clearInputs();
+    records = normalizeRecords(records);
     selectedCircuitId = circuitId;
     session = createRaceSession(circuitId, { ghostFrames: records.ghosts?.[circuitId] });
     shell.resetClock();
@@ -91,6 +123,30 @@ function boot() {
     audio.playCountdown(3);
     flow.reset('active');
     syncHud();
+    announce(`开始挑战 ${session.circuit.name}`);
+    shell.syncAwake();
+  }
+
+  function pauseRace() {
+    if (!flow.is('active')) return;
+    clearInputs();
+    pausedPhase = session.phase === 'countdown' ? 'countdown' : 'racing';
+    session.phase = 'paused';
+    $('pause-circuit').textContent = `${session.circuit.name} · 第 ${session.lap} / ${session.totalLaps} 圈`;
+    $('pause-time').textContent = formatRaceTime(session.raceTimeSec);
+    flow.transition('paused');
+    announce('比赛已暂停');
+    shell.syncAwake();
+  }
+
+  function resumeRace() {
+    if (!flow.is('paused')) return;
+    audio.unlock();
+    clearInputs();
+    session.phase = pausedPhase;
+    shell.resetClock();
+    flow.transition('active');
+    announce('继续比赛');
     shell.syncAwake();
   }
 
@@ -123,6 +179,7 @@ function boot() {
     $('res-score').textContent = summary.score.toLocaleString();
     $('res-laps').replaceChildren(...summary.lapTimes.map((t, i) => el('span', { text: `第 ${i + 1} 圈 ${formatRaceTime(t)}` })));
     flow.transition('finished');
+    announce(`完赛冲线，用时 ${formatRaceTime(summary.totalSec)}，评级 ${summary.medal}`);
     shell.syncAwake();
   }
 
@@ -131,12 +188,40 @@ function boot() {
     ArrowDown: 'brake', KeyS: 'brake', Space: 'drift',
     ShiftLeft: 'nitro', ShiftRight: 'nitro', KeyN: 'nitro',
   };
+  const muteCtrl = bindMuteToggle($('btn-mute'), audio);
   window.addEventListener('keydown', (e) => {
+    if (isImeEvent(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'KeyM' && !e.repeat) {
+      audio.setMuted(!audio.muted);
+      muteCtrl.sync();
+      return;
+    }
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code) && flow.is('active')) {
       e.preventDefault();
     }
-    if (e.code === 'Escape' && !e.repeat && flow.is('active')) { openLobby(); return; }
-    if ((e.code === 'KeyR' || (e.code === 'Enter' && flow.is('finished'))) && !e.repeat && !flow.is('lobby')) {
+    if (e.code === 'Escape' && !e.repeat) {
+      if (flow.is('active')) pauseRace();
+      else if (flow.is('paused')) resumeRace();
+      return;
+    }
+    if (e.code === 'Enter' && !e.repeat) {
+      if (flow.is('lobby') && document.activeElement?.tagName !== 'A') {
+        e.preventDefault();
+        startRace(selectedCircuitId);
+        return;
+      }
+      if (flow.is('paused')) {
+        e.preventDefault();
+        resumeRace();
+        return;
+      }
+      if (flow.is('finished')) {
+        e.preventDefault();
+        startRace(selectedCircuitId);
+        return;
+      }
+    }
+    if (e.code === 'KeyR' && !e.repeat && !flow.is('lobby')) {
       startRace(selectedCircuitId);
       return;
     }
@@ -152,6 +237,10 @@ function boot() {
   });
 
   $('btn-start').addEventListener('click', () => startRace(selectedCircuitId));
+  $('btn-resume').addEventListener('click', resumeRace);
+  $('btn-pause').addEventListener('click', pauseRace);
+  $('btn-pause-restart').addEventListener('click', () => startRace(selectedCircuitId));
+  $('btn-pause-lobby').addEventListener('click', openLobby);
   $('btn-retry').addEventListener('click', () => startRace(selectedCircuitId));
   $('btn-restart').addEventListener('click', () => startRace(selectedCircuitId));
   $('btn-lobby').addEventListener('click', openLobby);
@@ -166,13 +255,12 @@ function boot() {
       setTimeout(() => { btn.textContent = '分享战绩'; }, 1800);
     }
   });
-  bindMuteToggle($('btn-mute'), audio);
 
   const shell = createCanvasGame({
     canvas,
     onResize: ({ width, height, dpr }) => renderer.resize(width, height, dpr),
     isActive: () => flow.is('active') && (session.phase === 'racing' || session.phase === 'countdown'),
-    onVisibilityPause: openLobby,
+    onVisibilityPause: pauseRace,
     onInputReset: clearInputs,
     onFrame: (rawDt) => {
       const dt = juice.step(rawDt);
@@ -184,7 +272,7 @@ function boot() {
           else if (ev.type === 'go') audio.playCountdown(0);
           else if (ev.type === 'nitro') {
             audio.playNitro();
-            juice.shake(0.28, 7);
+            if (!reducedMotion) juice.shake(0.28, 7);
             juice.ring(session.car.x, session.car.y, { color: '#fef08a', maxRadius: 56, life: 0.3 });
           } else if (ev.type === 'slingshot') {
             audio.playSlingshot(ev.tier);
@@ -197,7 +285,7 @@ function boot() {
             juice.floatText(ev.x, ev.y - 28, 'APEX CLIP! +25% NITRO', { color: '#fde68a', size: 14, life: 0.78 });
           } else if (ev.type === 'wall') {
             audio.playWall();
-            juice.shake(0.22, 6);
+            if (!reducedMotion) juice.shake(0.22, 6);
             juice.burst(session.car.x, session.car.y, { count: 8, color: '#fb7185', speed: 130, life: 0.28 });
           } else if (ev.type === 'lap') {
             audio.playLap(false);
@@ -206,7 +294,7 @@ function boot() {
         }
         if (session.car.drifting && session.car.speed > 140) {
           audio.playDriftChirp(session.car.driftTier);
-          if (Math.random() < 0.42) {
+          if (!reducedMotion && Math.random() < 0.42) {
             juice.burst(session.car.x - Math.cos(session.car.heading) * 16, session.car.y - Math.sin(session.car.heading) * 16, {
               count: 2, color: session.car.driftTier >= 3 ? '#fef08a' : '#5cc8ff', speed: 75, life: 0.22, size: 2.5,
             });

@@ -52,6 +52,7 @@ export class PackForgeAudio extends Synth {
   }
 
   playHit(isCrit = false, isEnergy = false) {
+    if (!this.throttle(isCrit ? 'crit' : 'hit', isCrit ? 65 : 55)) return;
     if (isCrit) {
       this.tone({ type: 'sawtooth', freq: 880, endFreq: 220, dur: 0.15, gain: 0.095 });
       this.tone({ type: 'sine', freq: 1320, endFreq: 660, dur: 0.14, gain: 0.08, delay: 0.02 });
@@ -67,11 +68,24 @@ export class PackForgeAudio extends Synth {
   }
 
   playShield() {
+    if (!this.throttle('shield', 75)) return;
     this.tone({ type: 'sine', freq: 360, endFreq: 520, dur: 0.09, gain: 0.065 });
   }
 
   playHeal() {
+    if (!this.throttle('heal', 85)) return;
     this.tone({ type: 'sine', freq: 520, endFreq: 780, dur: 0.11, gain: 0.055 });
+  }
+
+  playStatus(kind = 'burn') {
+    if (!this.throttle('status', 95)) return;
+    if (kind === 'frost') {
+      this.tone({ type: 'sine', freq: 920, endFreq: 620, dur: 0.08, gain: 0.045 });
+    } else if (kind === 'poison') {
+      this.tone({ type: 'triangle', freq: 310, endFreq: 210, dur: 0.09, gain: 0.045 });
+    } else {
+      this.noise({ dur: 0.06, gain: 0.04, filterFreq: 1800, filterType: 'bandpass' });
+    }
   }
 
   playVictory() {

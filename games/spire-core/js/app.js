@@ -1,4 +1,3 @@
-import { setupLightDismissFallback } from '../../../shared/dialog.js';
 import { celebrate } from '../../../shared/celebrate.js';
 // UI controller, stylized SVG artwork renderer, input bindings, and local career persistence
 // for 《穹塔尖兵 · SPIRE CORE》. Zero innerHTML, zero banned purple hexes, Node-safe imports.
@@ -16,7 +15,17 @@ import {
   resolveCardSpec,
 } from './engine.js';
 import { SpireAudio } from './audio.js';
-import { el, svgEl, registerServiceWorker, bindIds } from '../../../shared/app-kit.js';
+import {
+  bindDialogFallback,
+  bindIds,
+  bindTablist,
+  closeDialog,
+  el,
+  isImeEvent,
+  openDialog,
+  registerServiceWorker,
+  svgEl,
+} from '../../../shared/app-kit.js';
 import { gameStorage, readJson, recordDailyStamp, writeJson } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'spire_core_v1';
@@ -334,7 +343,7 @@ function boot() {
   const dom = bindIds('sc-', `
     dailyTag pilotName floorVal hpPill hpVal goldVal deckBtn deckCount modeStandard
     modeDaily pilotBtn rulesBtn muteBtn relicList banner bannerBadge bannerText viewMap
-    viewCombat viewReward viewCampfire viewShop viewEvent mapEn mapTitle actStepper mapEdges
+    viewCombat viewReward viewCampfire viewShop viewEvent mapEn mapTitle newRunBtn actStepper mapEdges
     mapNodes arena vfxLayer playerBox playerTitle turnBadge playerArt playerHpText
     playerBlockBadge playerHpFill playerHpShadow threatBadge playerStatuses enemiesGrid
     energyOrb drawBtn drawCount discardBtn discardCount exhaustBtn exhaustCount mulliganBtn
@@ -344,7 +353,16 @@ function boot() {
     summaryPilotBtn
   `);
 
-  [dom.pilotDialog, dom.rulesDialog, dom.pileDialog, dom.summaryDialog].forEach(setupLightDismissFallback);
+  [dom.pilotDialog, dom.rulesDialog, dom.pileDialog, dom.summaryDialog].forEach((d) => bindDialogFallback(d));
+
+  function syncMuteButton() {
+    const muted = audio.isMuted();
+    dom.muteBtn.setAttribute('aria-pressed', String(muted));
+    dom.muteBtn.setAttribute('aria-label', muted ? '开启游戏音效' : '关闭游戏音效');
+    dom.muteBtn.title = muted ? '开启音效' : '关闭音效';
+    dom.muteBtn.textContent = muted ? '🔇' : '♪';
+  }
+  syncMuteButton();
 
   // ==================== VFX POPUPS & SHAKE ====================
 
@@ -515,6 +533,9 @@ function boot() {
 
     dom.mapEn.textContent = map.meta.en;
     dom.mapTitle.textContent = map.meta.name;
+    if (dom.newRunBtn) {
+      dom.newRunBtn.hidden = snap.phase !== 'victory' && snap.phase !== 'defeat';
+    }
 
     // Act stepper
     dom.actStepper.replaceChildren();
@@ -527,7 +548,7 @@ function boot() {
 
     // Node coordinates (bottom-to-top climbing!)
     const rowY = { 0: 86, 1: 62, 2: 38, 3: 14 }; // percentage top
-    const availableSet = new Set(snap.availableNodes);
+    const availableSet = new Set(snap.phase === 'map' ? snap.availableNodes : []);
     const nodeById = new Map(map.nodes.map((n) => [n.id, n]));
 
     // Render SVG connecting edges
@@ -671,13 +692,12 @@ function boot() {
         card.disabled = true;
       }
 
-      // Check hovered card lethal kill preview!
+      // Check hovered card lethal kill preview (includes echo & vulnerable parity)
       let isLethalPreview = false;
       if (enemy.alive && hoveredCard) {
         const hEff = game.computeEffectiveCard(hoveredCard, enemy);
         if (
-          hEff.totalDamage >= enemy.hp + enemy.block &&
-          hEff.totalDamage > 0 &&
+          hEff.wouldKillTarget &&
           (hEff.spec.target === 'all_enemies' || (hEff.spec.target === 'enemy' && isTargeted))
         ) {
           isLethalPreview = true;
@@ -828,8 +848,7 @@ function boot() {
       if (hoveredCard) {
         const eff = game.computeEffectiveCard(hoveredCard, enemy);
         if (
-          eff.totalDamage >= enemy.hp + enemy.block &&
-          eff.totalDamage > 0 &&
+          eff.wouldKillTarget &&
           (eff.spec.target === 'all_enemies' || (eff.spec.target === 'enemy' && isTargeted))
         ) {
           lethal = true;
@@ -1458,14 +1477,14 @@ function boot() {
       const deployBtn = el('button', 'sc-primary-btn', `部署 ${pilot.name} 出击`);
       deployBtn.type = 'button';
       deployBtn.addEventListener('click', () => {
-        dom.pilotDialog.close();
+        closeDialog(dom.pilotDialog);
         startNewRun(pid, game.mode);
       });
       card.appendChild(deployBtn);
 
       dom.pilotGrid.appendChild(card);
     }
-    if (!dom.pilotDialog.open) dom.pilotDialog.showModal();
+    openDialog(dom.pilotDialog);
   }
 
   function renderCareerStats(container, extraStats = []) {
@@ -1488,38 +1507,16 @@ function boot() {
 
   function openRulesDialog() {
     renderCareerStats(dom.rulesRecords);
-    if (!dom.rulesDialog.open) dom.rulesDialog.showModal();
+    openDialog(dom.rulesDialog);
   }
 
   function openPileDialog(tab = 'deck') {
     currentPileTab = tab;
     renderPileDialogContent();
-    if (!dom.pileDialog.open) dom.pileDialog.showModal();
+    openDialog(dom.pileDialog);
   }
 
-  function renderPileDialogContent() {
-    const c = game.combat;
-    const tabs = [{ id: 'deck', label: `完整牌组 (${game.deck.length})`, cards: game.deck }];
-    if (c) {
-      tabs.push({ id: 'draw', label: `抽牌堆 (${c.drawPile.length})`, cards: c.drawPile });
-      tabs.push({ id: 'discard', label: `弃牌堆 (${c.discardPile.length})`, cards: c.discardPile });
-      tabs.push({ id: 'exhaust', label: `消耗堆 (${c.exhaustPile.length})`, cards: c.exhaustPile });
-    }
-    if (!tabs.some((t) => t.id === currentPileTab)) currentPileTab = 'deck';
-
-    dom.pileTabs.replaceChildren();
-    for (const t of tabs) {
-      const btn = el('button', `sc-btn${t.id === currentPileTab ? ' sc-secondary-btn' : ''}`, t.label);
-      btn.type = 'button';
-      btn.setAttribute('role', 'tab');
-      btn.setAttribute('aria-selected', String(t.id === currentPileTab));
-      btn.addEventListener('click', () => {
-        currentPileTab = t.id;
-        renderPileDialogContent();
-      });
-      dom.pileTabs.appendChild(btn);
-    }
-
+  function renderPileGrid(tabs) {
     const activeTab = tabs.find((t) => t.id === currentPileTab) || tabs[0];
     dom.pileTitle.textContent =
       activeTab.id === 'draw'
@@ -1543,6 +1540,37 @@ function boot() {
     }
   }
 
+  function renderPileDialogContent() {
+    const c = game.combat;
+    const tabs = [{ id: 'deck', label: `完整牌组 (${game.deck.length})`, cards: game.deck }];
+    if (c) {
+      tabs.push({ id: 'draw', label: `抽牌堆 (${c.drawPile.length})`, cards: c.drawPile });
+      tabs.push({ id: 'discard', label: `弃牌堆 (${c.discardPile.length})`, cards: c.discardPile });
+      tabs.push({ id: 'exhaust', label: `消耗堆 (${c.exhaustPile.length})`, cards: c.exhaustPile });
+    }
+    if (!tabs.some((t) => t.id === currentPileTab)) currentPileTab = 'deck';
+
+    const tabButtons = tabs.map((t) => {
+      const selected = t.id === currentPileTab;
+      return el('button', {
+        type: 'button',
+        className: `sc-btn${selected ? ' sc-secondary-btn' : ''}`,
+        role: 'tab',
+        'aria-selected': String(selected),
+        dataset: { tabId: t.id },
+      }, t.label);
+    });
+    dom.pileTabs.replaceChildren(...tabButtons);
+    bindTablist(tabButtons, (selectedBtn) => {
+      currentPileTab = selectedBtn.dataset.tabId || 'deck';
+      for (const btn of tabButtons) {
+        btn.classList.toggle('sc-secondary-btn', btn === selectedBtn);
+      }
+      renderPileGrid(tabs);
+    });
+    renderPileGrid(tabs);
+  }
+
   function openSummaryDialog(victory) {
     dom.summaryEyebrow.textContent = victory ? 'SPIRE CONQUERED · 星塔通关' : 'SIGNAL LOST · 尖兵失联';
     dom.summaryTitle.textContent = victory ? '♛ 三幕星塔全破！' : `征程止步于第 ${game.floor} 层`;
@@ -1558,7 +1586,7 @@ function boot() {
       { label: '战术调牌使用', val: `${game.stats.mulligansUsed} 次` },
     ]);
 
-    if (!dom.summaryDialog.open) dom.summaryDialog.showModal();
+    openDialog(dom.summaryDialog);
   }
 
   // ==================== BUTTON & KEYBOARD EVENTS ====================
@@ -1569,6 +1597,7 @@ function boot() {
   dom.modeDaily.addEventListener('click', () => {
     if (game.mode !== 'daily') startNewRun(game.pilotId, 'daily');
   });
+  dom.newRunBtn?.addEventListener('click', () => startNewRun(game.pilotId, game.mode));
   dom.pilotBtn.addEventListener('click', openPilotDialog);
   dom.rulesBtn.addEventListener('click', openRulesDialog);
   dom.deckBtn.addEventListener('click', () => openPileDialog('deck'));
@@ -1577,10 +1606,8 @@ function boot() {
   dom.exhaustBtn.addEventListener('click', () => openPileDialog('exhaust'));
 
   dom.muteBtn.addEventListener('click', () => {
-    const next = !audio.isMuted();
-    audio.setMuted(next);
-    dom.muteBtn.setAttribute('aria-pressed', String(next));
-    dom.muteBtn.textContent = next ? '✕' : '♪';
+    audio.toggleMute();
+    syncMuteButton();
   });
 
   dom.mulliganBtn.addEventListener('click', () => {
@@ -1617,24 +1644,69 @@ function boot() {
   dom.endTurnBtn.addEventListener('click', handleEndTurn);
 
   dom.summaryRetryBtn.addEventListener('click', () => {
-    dom.summaryDialog.close();
+    closeDialog(dom.summaryDialog);
     startNewRun(game.pilotId, game.mode);
   });
   dom.summaryDailyBtn.addEventListener('click', () => {
-    dom.summaryDialog.close();
+    closeDialog(dom.summaryDialog);
     startNewRun(game.pilotId, 'daily');
   });
   dom.summaryPilotBtn.addEventListener('click', () => {
-    dom.summaryDialog.close();
+    closeDialog(dom.summaryDialog);
     openPilotDialog();
+  });
+  dom.summaryDialog.addEventListener('close', () => {
+    if (game.phase === 'victory' || game.phase === 'defeat') {
+      renderAll();
+      dom.banner.dataset.tone = game.phase === 'victory' ? 'brass' : 'danger';
+      dom.bannerText.textContent = '本局征程已结束，点击星图顶部的「新开一局」或「换职业」再次出发。';
+      dom.newRunBtn?.focus?.({ preventScroll: true });
+    }
   });
 
   window.addEventListener('keydown', (ev) => {
-    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    if (isImeEvent(ev) || ev.metaKey || ev.ctrlKey || ev.altKey) return;
     const anyDialogOpen = [dom.pilotDialog, dom.rulesDialog, dom.pileDialog, dom.summaryDialog].some((d) => d?.open);
     if (anyDialogOpen) return;
 
     const key = ev.key;
+    if (key === 'Escape') {
+      if (game.phase === 'combat' && (mulliganMode || activeHint)) {
+        ev.preventDefault();
+        mulliganMode = false;
+        activeHint = null;
+        renderCombatView();
+        return;
+      }
+      if (game.phase === 'campfire' && campfirePickMode) {
+        ev.preventDefault();
+        campfirePickMode = null;
+        renderCampfireView();
+        return;
+      }
+      if (game.phase === 'shop' && shopPickMode) {
+        ev.preventDefault();
+        shopPickMode = null;
+        renderShopView();
+        return;
+      }
+      if (game.phase === 'event') {
+        if (eventPickChoiceId) {
+          ev.preventDefault();
+          eventPickChoiceId = null;
+          renderEventView();
+          return;
+        }
+        if (game.eventState?.resolved) {
+          ev.preventDefault();
+          game.finishEvent();
+          audio.playSelect();
+          renderAll();
+          return;
+        }
+      }
+      return;
+    }
     if (key === '?' || (key === '/' && ev.shiftKey)) {
       ev.preventDefault();
       openRulesDialog();
@@ -1648,12 +1720,6 @@ function boot() {
 
     if (game.phase !== 'combat' || !game.combat) return;
 
-    if (key === 'Escape' && mulliganMode) {
-      ev.preventDefault();
-      mulliganMode = false;
-      renderCombatView();
-      return;
-    }
     if (key === 'Tab') {
       const living = game.combat.enemies.filter((e) => e.alive);
       if (living.length >= 2) {
@@ -1699,7 +1765,7 @@ function boot() {
   renderAll();
 
   // Register scoped Service Worker
-  registerServiceWorker('./sw.js?v=1');
+  registerServiceWorker('./sw.js');
 }
 
 if (typeof document !== 'undefined') {

@@ -15,12 +15,11 @@ import {
   TOWER_DEFS,
   TOWER_ORDER,
   TARGET_MODES,
-  SELL_REFUND_RATE,
   getTowerStats,
 } from './engine.js';
 import { renderGame } from './render.js';
 import { AegisAudio } from './audio.js';
-import { el, resizeCanvasDpr, svgEl, bindIds } from '../../../shared/app-kit.js';
+import { el, resizeCanvasDpr, svgEl, bindIds, watchReducedMotion, bindRadioGroup, isImeEvent } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'aegis_defense_v1';
 
@@ -188,7 +187,7 @@ function bootAegisDefense() {
     mapName waveLabel lives credits score speedBtn pauseBtn muteBtn menuBtn banner modePill
     buildPanel towerBar orbitalBtn orbitalFill orbitalStatus waveBtn waveBtnTitle waveBtnSub
     inspector inspLv inspName inspStats inspPriority inspUpgrades inspClose sellBtn
-    titleOverlay mapGrid recordStrip startBtn pauseOverlay resumeBtn pauseRestartBtn
+    titleOverlay mapGrid recordStrip titleResumeBtn startBtn pauseOverlay resumeBtn pauseRestartBtn
     pauseMapsBtn resultOverlay resultEyebrow resultTitle resultStars resWave resKills
     resScore resRecord endlessBtn retryBtn resultMapsBtn
   `, {
@@ -202,6 +201,8 @@ function bootAegisDefense() {
 
   const ui = {
     started: false,
+    hasLiveRun: false,
+    reducedMotion: false,
     selectedBuildType: 'railgun',
     selectedTowerId: null,
     armedOrbital: false,
@@ -213,6 +214,10 @@ function bootAegisDefense() {
     resultShown: false,
     lastInspectorKey: '',
   };
+
+  watchReducedMotion((reduced) => {
+    ui.reducedMotion = Boolean(reduced);
+  });
 
   // HiDPI canvas setup
   function syncCanvasDpr() {
@@ -231,6 +236,7 @@ function bootAegisDefense() {
   }
 
   function renderMapSelector() {
+    const hadFocus = typeof document !== 'undefined' && document.activeElement && els.mapGrid.contains(document.activeElement);
     els.mapGrid.replaceChildren(
       ...MAP_LIST.map((map) => {
         const bestWave = progress.bestWaves[map.id] || 0;
@@ -240,18 +246,22 @@ function bootAegisDefense() {
           : bestWave > 0
             ? `最高抵达第 ${bestWave} 波`
             : `初始能源 $${map.startCredits} · 尚未通关`;
+        const isSelected = map.id === chosenMapId;
         return el(
           'button',
           {
             type: 'button',
             className: 'ad-map-card',
             role: 'radio',
-            'aria-checked': String(map.id === chosenMapId),
+            tabindex: isSelected ? '0' : '-1',
+            'aria-checked': String(isSelected),
             dataset: { mapId: map.id },
             onClick: () => {
               audio.unlock();
               chosenMapId = map.id;
-              game.reset(chosenMapId);
+              if (!ui.hasLiveRun) {
+                game.reset(chosenMapId);
+              }
               renderMapSelector();
               updateHud(true);
             },
@@ -263,6 +273,9 @@ function bootAegisDefense() {
         );
       }),
     );
+    if (hadFocus) {
+      els.mapGrid.querySelector('[role="radio"][aria-checked="true"]')?.focus();
+    }
 
     const clearedCount = progress.clearedMaps.length;
     els.recordStrip.textContent = progress.bestScore > 0
@@ -332,11 +345,13 @@ function bootAegisDefense() {
     chosenMapId = mapId;
     game.reset(chosenMapId);
     ui.started = true;
+    ui.hasLiveRun = true;
     ui.resultShown = false;
     ui.selectedBuildType = 'railgun';
     ui.selectedTowerId = null;
     ui.armedOrbital = false;
     ui.lastInspectorKey = '';
+    els.titleResumeBtn.hidden = true;
     els.titleOverlay.hidden = true;
     els.pauseOverlay.hidden = true;
     els.resultOverlay.hidden = true;
@@ -344,16 +359,29 @@ function bootAegisDefense() {
     updateHud(true);
   }
 
+  function resumeCurrentMatch() {
+    if (!ui.hasLiveRun || game.status !== 'playing') return;
+    audio.unlock();
+    chosenMapId = game.map.id;
+    ui.started = true;
+    game.setPaused(false);
+    els.titleOverlay.hidden = true;
+    els.pauseOverlay.hidden = true;
+    updateHud(true);
+  }
+
   function openMapSelect() {
+    const canResume = ui.hasLiveRun && game.status === 'playing';
     game.setPaused(true);
     ui.started = false;
     ui.armedOrbital = false;
     ui.selectedTowerId = null;
     els.pauseOverlay.hidden = true;
     els.resultOverlay.hidden = true;
+    els.titleResumeBtn.hidden = !canResume;
     renderMapSelector();
     els.titleOverlay.hidden = false;
-    els.startBtn.focus();
+    (canResume ? els.titleResumeBtn : els.startBtn).focus();
   }
 
   function togglePause(forceState = null) {
@@ -378,7 +406,7 @@ function bootAegisDefense() {
     els.inspector.hidden = false;
 
     const stats = getTowerStats(tower);
-    const refund = Math.round(tower.totalSpent * SELL_REFUND_RATE);
+    const refund = game.getSellRefund(tower);
     const options = game.getUpgradeOptions(tower.id);
     const key = `${tower.id}|${tower.level}|${tower.branch || ''}|${tower.targeting}|${options.map((o) => game.credits >= o.cost ? '1' : '0').join('')}`;
 
@@ -527,6 +555,7 @@ function bootAegisDefense() {
 
   function showResultOverlay(isVictory) {
     ui.resultShown = true;
+    ui.hasLiveRun = false;
     ui.armedOrbital = false;
     ui.selectedTowerId = null;
 
@@ -636,11 +665,13 @@ function bootAegisDefense() {
   document.getElementById('ad-starter-btn').addEventListener('click', () => {
     startMatch(chosenMapId);
     if (game.deployStarterDefense()) {
+      processGameEvents();
       selectBuildType(null);
       showBanner('霜冻减速，机炮集火 · 点「开始第 1 波」迎敌', { duration: 5 });
       updateHud(true);
     }
   });
+  els.titleResumeBtn.addEventListener('click', resumeCurrentMatch);
   els.startBtn.addEventListener('click', () => startMatch(chosenMapId));
   els.menuBtn.addEventListener('click', openMapSelect);
   els.speedBtn.addEventListener('click', () => {
@@ -693,6 +724,7 @@ function bootAegisDefense() {
     audio.unlock();
     if (game.continueEndless().ok) {
       ui.resultShown = false;
+      ui.hasLiveRun = true;
       els.resultOverlay.hidden = true;
       showBanner('进入无尽模式 · 抵御第 21 波及以上精英攻势！', { duration: 2.8 });
       updateHud(true);
@@ -703,17 +735,21 @@ function bootAegisDefense() {
 
   // Keyboard shortcuts
   window.addEventListener('keydown', (ev) => {
-    if (ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    if (isImeEvent(ev) || ev.altKey || ev.ctrlKey || ev.metaKey) return;
     const key = ev.key.toLowerCase();
 
     if (key === 'escape') {
-      if (!els.pauseOverlay.hidden) {
+      if (!els.titleOverlay.hidden && ui.hasLiveRun && game.status === 'playing') {
+        resumeCurrentMatch();
+      } else if (!els.pauseOverlay.hidden) {
         togglePause(false);
       } else if (ui.armedOrbital || ui.selectedBuildType || ui.selectedTowerId != null) {
         ui.armedOrbital = false;
         ui.selectedBuildType = null;
         ui.selectedTowerId = null;
         updateHud(true);
+      } else if (ui.started && game.status === 'playing') {
+        togglePause(true);
       }
       return;
     }
@@ -797,6 +833,7 @@ function bootAegisDefense() {
 
   buildTowerDock();
   renderMapSelector();
+  bindRadioGroup(els.mapGrid);
   updateHud(true);
 
   let hudAccum = 0;
@@ -808,6 +845,11 @@ function bootAegisDefense() {
     isActive: () => ui.started && game.waveActive && !game.paused && game.status === 'playing',
     onVisibilityPause: () => {
       if (ui.started && game.status === 'playing' && !game.paused) togglePause(true);
+    },
+    onInputReset: () => {
+      ui.hoverTile = null;
+      ui.hoverWorld = null;
+      ui.armedOrbital = false;
     },
     onFrame: (rawDt) => {
       if (ui.started && !game.paused && game.status === 'playing') {
@@ -836,6 +878,7 @@ function bootAegisDefense() {
         armedOrbital: ui.armedOrbital,
         hoverTile: ui.hoverTile,
         hoverWorld: ui.hoverWorld,
+        reducedMotion: ui.reducedMotion,
       });
 
       hudAccum += rawDt;

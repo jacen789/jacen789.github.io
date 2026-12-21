@@ -1,5 +1,5 @@
-import { gameStorage, readJson, recordDailyStamp, writeJson } from '../../../shared/game-storage.js';
-import { createCanvasGame } from '../../../shared/game-shell.js';
+import { gameStorage, getDailyStampDateKey, readJson, recordDailyStamp, writeJson } from '../../../shared/game-storage.js';
+import { bindMuteToggle, createCanvasGame } from '../../../shared/game-shell.js';
 import { celebrate } from '../../../shared/celebrate.js';
 /**
  * 《星屿拓境 · HEXA ISLE》前端交互控制器
@@ -25,7 +25,7 @@ import {
   worldToAxial,
 } from './render.js';
 import { HexaIsleAudio } from './audio.js';
-import { createToast, el } from '../../../shared/app-kit.js';
+import { el, isImeEvent, openDialog, watchReducedMotion } from '../../../shared/app-kit.js';
 import { bindSmoothDialogExit, closeDialogSmooth as closeDialogSafely, setupLightDismissFallback } from '../../../shared/dialog.js';
 
 export const STORAGE_KEY = 'hexa_isle_v1';
@@ -46,13 +46,13 @@ export function createDefaultCareer() {
 
 export function loadCareer(storage = gameStorage()) {
   const parsed = readJson(STORAGE_KEY, null, { storage });
-  if (!parsed || typeof parsed !== 'object') return createDefaultCareer();
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return createDefaultCareer();
   return {
-    bestScore: Number.isFinite(parsed.bestScore) ? parsed.bestScore : 0,
-    bestTiles: Number.isFinite(parsed.bestTiles) ? parsed.bestTiles : 0,
-    bestPerfects: Number.isFinite(parsed.bestPerfects) ? parsed.bestPerfects : 0,
-    bestQuests: Number.isFinite(parsed.bestQuests) ? parsed.bestQuests : 0,
-    gamesPlayed: Number.isFinite(parsed.gamesPlayed) ? parsed.gamesPlayed : 0,
+    bestScore: Number.isFinite(parsed.bestScore) ? Math.max(0, Math.floor(parsed.bestScore)) : 0,
+    bestTiles: Number.isFinite(parsed.bestTiles) ? Math.max(0, Math.floor(parsed.bestTiles)) : 0,
+    bestPerfects: Number.isFinite(parsed.bestPerfects) ? Math.max(0, Math.floor(parsed.bestPerfects)) : 0,
+    bestQuests: Number.isFinite(parsed.bestQuests) ? Math.max(0, Math.floor(parsed.bestQuests)) : 0,
+    gamesPlayed: Number.isFinite(parsed.gamesPlayed) ? Math.max(0, Math.floor(parsed.gamesPlayed)) : 0,
   };
 }
 
@@ -139,6 +139,7 @@ export class HexaIsleApp {
     this._rafId = null;
     this._lastFrameTs = 0;
     this._previewDirty = true;
+    this._syncMuteBtn = null;
 
     this.dom = {};
     this.renderer = null;
@@ -233,7 +234,10 @@ export class HexaIsleApp {
   }
 
   _bindEvents() {
-    window.addEventListener('resize', () => this._resizeCanvas());
+    watchReducedMotion((reduced) => {
+      this.renderer?.setReducedMotion(reduced);
+      this._previewDirty = true;
+    });
 
     // 顶部 HUD 按钮
     this.dom.menuBtn?.addEventListener('click', () => {
@@ -249,14 +253,12 @@ export class HexaIsleApp {
 
     this.dom.rulesBtn?.addEventListener('click', () => {
       this.audio.unlock();
-      this.dom.rulesDialog?.showModal();
+      openDialog(this.dom.rulesDialog);
     });
 
+    this._syncMuteBtn = bindMuteToggle(this.dom.muteBtn, this.audio);
     this.dom.muteBtn?.addEventListener('click', () => {
-      const muted = this.audio.toggleMute();
-      this.dom.muteBtn.setAttribute('aria-pressed', String(muted));
-      this.dom.muteBtn.textContent = muted ? '✕' : '♪';
-      if (!muted) this.audio.playRotate();
+      if (!this.audio.isMuted()) this.audio.playRotate();
     });
 
     // Toast 控制
@@ -560,19 +562,27 @@ export class HexaIsleApp {
     }
 
     if (hadPerfect) {
-      this.audio.playPerfectSix();
+      this.audio.playPerfectSix(0.24);
       celebrate('milestone');
-      this._showToast(`★ 完美六契！+${res.perfectBonus} 分 · +${res.perfectTilesRefill} 额外地块`, { duration: 3000 });
     }
     if (hadQuest) {
-      this.audio.playQuestComplete();
+      this.audio.playQuestComplete(hadPerfect ? 0.54 : 0.24);
       const firstQ = res.completedQuests[0];
       const meta = BIOME_META[firstQ.biome];
-      this._showToast(
-        `✦ 浮标任务达成（${meta.name}）！+${res.questBonus} 分 · +${res.questTilesRefill} 新地块`,
-        { duration: 3200 }
-      );
-    } else if (!hadPerfect) {
+      if (hadPerfect) {
+        this._showToast(
+          `★ 完美六契 + 浮标任务（${meta.name}）双喜达成！+${res.totalScore} 分 · +${res.totalTilesRefill} 新地块`,
+          { duration: 3600 }
+        );
+      } else {
+        this._showToast(
+          `✦ 浮标任务达成（${meta.name}）！+${res.questBonus} 分 · +${res.questTilesRefill} 新地块`,
+          { duration: 3200 }
+        );
+      }
+    } else if (hadPerfect) {
+      this._showToast(`★ 完美六契！+${res.perfectBonus} 分 · +${res.perfectTilesRefill} 额外地块`, { duration: 3000 });
+    } else {
       this._hideToast();
     }
 
@@ -581,12 +591,17 @@ export class HexaIsleApp {
   }
 
   performUndo() {
+    const wasGameOver = this.game.phase === 'gameover';
     const res = this.game.undo();
     if (!res.ok) {
       this.audio.playError();
       const msg = res.reason === 'no_charges' ? '本局 3 次撤回配额已用完' : '暂无可撤回的上一步操作';
       this._showToast(msg, { duration: 2000 });
       return;
+    }
+    if (wasGameOver && this.game.phase !== 'gameover') {
+      this.summaryRecorded = false;
+      if (this.dom.summaryDialog?.open) closeDialogSafely(this.dom.summaryDialog);
     }
     this.game.consumeEvents();
     this.hintMove = null;
@@ -606,7 +621,11 @@ export class HexaIsleApp {
       this.career = rec.career;
       isNewBest = rec.isNewBest;
       saveCareer(this.career);
-      if (summary.mode === 'daily') recordDailyStamp('hexa-isle', { dateKey: summary.dailyKey, score: summary.score, label: `${summary.score} 分` });
+      if (summary.mode === 'daily') {
+        const match = /(\d{4}-\d{2}-\d{2})$/.exec(summary.dailyKey || '');
+        const dateKey = match ? match[1] : getDailyStampDateKey();
+        recordDailyStamp('hexa-isle', { dateKey, score: summary.score, label: `${summary.score} 分` });
+      }
       this.summaryRecorded = true;
       this._renderCareerStrip();
     }
@@ -656,9 +675,7 @@ export class HexaIsleApp {
     });
     this.dom.summaryGrid?.replaceChildren(...nodes);
 
-    if (!this.dom.summaryDialog.open) {
-      this.dom.summaryDialog.showModal();
-    }
+    openDialog(this.dom.summaryDialog);
   }
 
   _syncHud() {
@@ -723,7 +740,7 @@ export class HexaIsleApp {
 
     // 同步后续 2 张待发槽显隐
     for (let i = 0; i < 2; i += 1) {
-      const slotEl = this.dom.queueSlots[i];
+      const slotEl = this.dom.queueSlots?.[i];
       if (slotEl) {
         slotEl.style.opacity = snap.queue[i] ? '1' : '0.28';
       }
@@ -1035,23 +1052,44 @@ export class HexaIsleApp {
   }
 
   _handleKeyDown(event) {
-    if (event.metaKey || event.altKey) return;
+    if (event.ctrlKey || event.metaKey || event.altKey || isImeEvent(event)) return;
     const tag = event.target?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
 
     const key = event.key;
     const lower = key.toLowerCase();
 
+    if (key === 'Escape') {
+      if (this.dom.menuOverlay && !this.dom.menuOverlay.hidden) {
+        event.preventDefault();
+        this.hasStartedSession = true;
+        this._showMenuOverlay(false);
+        return;
+      }
+      if (!this._isOverlayBlocking() && (this.pendingSlot || this.hintMove)) {
+        event.preventDefault();
+        this.pendingSlot = null;
+        this.hoverSlot = null;
+        this.hintMove = null;
+        this.dom.canvas?.classList.remove('is-hover-slot');
+        this._hideToast();
+        return;
+      }
+    }
+
     if (key === '?' || (key === '/' && event.shiftKey)) {
       event.preventDefault();
       if (this.dom.rulesDialog?.open) closeDialogSafely(this.dom.rulesDialog);
-      else this.dom.rulesDialog?.showModal();
+      else openDialog(this.dom.rulesDialog);
       return;
     }
 
-    if (this.dom.summaryDialog?.open && lower === 'n') {
+    if (
+      lower === 'n'
+      && (this.dom.summaryDialog?.open || (this.game.phase === 'gameover' && !this._isOverlayBlocking()))
+    ) {
       event.preventDefault();
-      closeDialogSafely(this.dom.summaryDialog);
+      if (this.dom.summaryDialog?.open) closeDialogSafely(this.dom.summaryDialog);
       this.startNewRun(this.game.mode);
       return;
     }
@@ -1079,9 +1117,8 @@ export class HexaIsleApp {
       this.fitCameraToIsland(false);
     } else if (lower === 'm') {
       event.preventDefault();
-      const muted = this.audio.toggleMute();
-      this.dom.muteBtn?.setAttribute('aria-pressed', String(muted));
-      if (this.dom.muteBtn) this.dom.muteBtn.textContent = muted ? '✕' : '♪';
+      this.audio.toggleMute();
+      this._syncMuteBtn?.();
     } else if (key === '+' || key === '=') {
       event.preventDefault();
       this._stepZoom(1.18);
@@ -1105,6 +1142,12 @@ export class HexaIsleApp {
       resizeTarget: this.dom.stageWrap,
       manageCanvasSize: false,
       onResize: () => this._resizeCanvas(),
+      onInputReset: () => {
+        this.activePointers.clear();
+        this.dragState = null;
+        this.pinchState = null;
+        this.dom.canvas?.classList.remove('is-panning');
+      },
       onFrame: (dt) => {
         // 平滑相机插值
         const factor = 1 - Math.exp(-10 * dt);
@@ -1139,7 +1182,7 @@ export class HexaIsleApp {
   }
 
   _renderDockPreviews(snapshot) {
-    const t = this.renderer ? this.renderer.time : 0;
+    const t = this.renderer && !this.renderer.reducedMotion ? this.renderer.time : 0;
     if (this.dom.currentCanvas) {
       renderTilePreview(this.dom.currentCanvas, snapshot.currentTile, snapshot.currentRotation, t, {
         compact: false,

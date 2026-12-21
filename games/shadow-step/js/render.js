@@ -45,21 +45,47 @@ export class ShadowStepRenderer {
     this.juice = new JuiceBox({ maxParticles: 160 });
     this.visualPlayer = null;
     this.visualEnemies = new Map();
+    this.coneCache = new Map();
+    this.reducedMotion = false;
+  }
+
+  setReducedMotion(enabled) {
+    this.reducedMotion = Boolean(enabled);
   }
 
   resize(w, h, dpr = 1) {
     this.width = Math.max(240, Math.round(Number.isFinite(w) ? w : this.width));
     this.height = Math.max(200, Math.round(Number.isFinite(h) ? h : this.height));
     this.dpr = Math.min(2, Math.max(1, Number.isFinite(dpr) ? dpr : 1));
+    this.coneCache.clear();
   }
 
   resetVisuals(snap) {
     this.juice.clear();
+    this.coneCache.clear();
     this.visualPlayer = { x: snap.player.x, y: snap.player.y };
     this.visualEnemies.clear();
     for (const e of snap.enemies) {
       this.visualEnemies.set(e.id, { x: e.x, y: e.y, angle: e.angle });
     }
+  }
+
+  isAnimating(snap) {
+    if (this.juice.particles.length > 0 || this.juice.rings.length > 0 || this.juice.texts.length > 0 || this.juice.flashAlpha > 0.005 || this.juice.shakeTimer > 0) {
+      return true;
+    }
+    if (!snap || !this.visualPlayer) return false;
+    if (Math.hypot(this.visualPlayer.x - snap.player.x, this.visualPlayer.y - snap.player.y) > 0.004) return true;
+    for (const e of snap.enemies) {
+      const ve = this.visualEnemies.get(e.id);
+      if (!ve) return true;
+      if (Math.hypot(ve.x - e.x, ve.y - e.y) > 0.004) return true;
+      let diff = (e.angle - ve.angle) % TWO_PI;
+      if (diff > Math.PI) diff -= TWO_PI;
+      if (diff < -Math.PI) diff += TWO_PI;
+      if (Math.abs(diff) > 0.005) return true;
+    }
+    return false;
   }
 
   _layout(cols, rows) {
@@ -105,7 +131,7 @@ export class ShadowStepRenderer {
         const p = this.tileCenter(ev.x, ev.y);
         this.juice.ring(p.x, p.y, { color: '#f6c76b', maxRadius: this.tile * 1.4, life: 0.45, lineWidth: 3.5 });
         this.juice.burst(p.x, p.y, { color: '#fde68a', count: 20, speed: 180, size: 3.8 });
-        this.juice.flash('#fde68a', 0.16, 4.5);
+        if (!this.reducedMotion) this.juice.flash('#fde68a', 0.16, 4.5);
         this.juice.floatText(p.x, p.y - 18, ev.remaining === 0 ? '✦ 气闸已解锁!' : '✦ 窃取星核!', { color: '#fde68a', size: 14, stroke: true });
       } else if (ev.type === 'terminal') {
         const p = this.tileCenter(ev.x, ev.y);
@@ -114,8 +140,10 @@ export class ShadowStepRenderer {
         this.juice.floatText(p.x, p.y - 16, '激光已断电', { color: '#5eead4', size: 14, stroke: true });
       } else if (ev.type === 'caught') {
         const p = this.tileCenter(ev.x, ev.y);
-        this.juice.shake(0.55, 10);
-        this.juice.flash('#f43f5e', 0.28, 3.2);
+        if (!this.reducedMotion) {
+          this.juice.shake(0.55, 10);
+          this.juice.flash('#f43f5e', 0.28, 3.2);
+        }
         this.juice.ring(p.x, p.y, { color: '#f43f5e', maxRadius: this.tile * 1.6, life: 0.5, lineWidth: 4 });
       }
     }
@@ -123,7 +151,7 @@ export class ShadowStepRenderer {
 
   step(dt, snap) {
     const safeDt = Math.min(0.05, Math.max(0, dt || 0));
-    this.time += safeDt;
+    if (!this.reducedMotion) this.time += safeDt;
     this.juice.step(safeDt);
     if (!snap) return;
 
@@ -131,8 +159,20 @@ export class ShadowStepRenderer {
       this.resetVisuals(snap);
       return;
     }
+    if (this.reducedMotion) {
+      this.visualPlayer.x = snap.player.x;
+      this.visualPlayer.y = snap.player.y;
+      for (const e of snap.enemies) {
+        this.visualEnemies.set(e.id, { x: e.x, y: e.y, angle: e.angle });
+      }
+      return;
+    }
     this.visualPlayer.x = damp(this.visualPlayer.x, snap.player.x, 18, safeDt);
     this.visualPlayer.y = damp(this.visualPlayer.y, snap.player.y, 18, safeDt);
+    if (Math.hypot(this.visualPlayer.x - snap.player.x, this.visualPlayer.y - snap.player.y) < 0.002) {
+      this.visualPlayer.x = snap.player.x;
+      this.visualPlayer.y = snap.player.y;
+    }
 
     for (const e of snap.enemies) {
       let ve = this.visualEnemies.get(e.id);
@@ -142,11 +182,15 @@ export class ShadowStepRenderer {
       }
       ve.x = damp(ve.x, e.x, 14, safeDt);
       ve.y = damp(ve.y, e.y, 14, safeDt);
+      if (Math.hypot(ve.x - e.x, ve.y - e.y) < 0.002) {
+        ve.x = e.x;
+        ve.y = e.y;
+      }
       // Shortest-arc angular damping
       let diff = (e.angle - ve.angle) % TWO_PI;
       if (diff > Math.PI) diff -= TWO_PI;
       if (diff < -Math.PI) diff += TWO_PI;
-      ve.angle += diff * (1 - Math.exp(-13 * safeDt));
+      ve.angle = Math.abs(diff) < 0.003 ? e.angle : ve.angle + diff * (1 - Math.exp(-13 * safeDt));
     }
   }
 
@@ -315,7 +359,7 @@ export class ShadowStepRenderer {
     ctx.setLineDash([]);
     ctx.restore();
 
-    // 3. True 2D Raycasted Volumetric Vision Cones (clipped cleanly by walls!)
+    // 3. True 2D Raycasted Volumetric Vision Cones (clipped cleanly by walls, cached while idle!)
     for (const e of snap.enemies) {
       const ve = this.visualEnemies.get(e.id) || e;
       const range = e.kind === 'cam' ? CAM_RANGE : GUARD_RANGE;
@@ -325,14 +369,24 @@ export class ShadowStepRenderer {
       const scx = bx + ox * t;
       const scy = by + oy * t;
       const rays = 32;
+      const cacheKey = `${e.id}|${ox.toFixed(3)}|${oy.toFixed(3)}|${ve.angle.toFixed(3)}|${t}`;
+      let poly = this.coneCache.get(cacheKey);
+      if (!poly) {
+        poly = [];
+        for (let i = 0; i <= rays; i += 1) {
+          const ang = ve.angle - halfFov + (halfFov * 2 * i) / rays;
+          const dist = raycastDistance(snap.grid, ox, oy, ang, range);
+          poly.push([scx + Math.cos(ang) * dist * t, scy + Math.sin(ang) * dist * t]);
+        }
+        if (this.coneCache.size > 64) this.coneCache.clear();
+        this.coneCache.set(cacheKey, poly);
+      }
 
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(scx, scy);
-      for (let i = 0; i <= rays; i += 1) {
-        const ang = ve.angle - halfFov + (halfFov * 2 * i) / rays;
-        const dist = raycastDistance(snap.grid, ox, oy, ang, range);
-        ctx.lineTo(scx + Math.cos(ang) * dist * t, scy + Math.sin(ang) * dist * t);
+      for (let i = 0; i < poly.length; i += 1) {
+        ctx.lineTo(poly[i][0], poly[i][1]);
       }
       ctx.closePath();
 
@@ -367,7 +421,7 @@ export class ShadowStepRenderer {
         ctx.lineWidth = 1.6;
         ctx.setLineDash([6, 4]);
         ctx.beginPath();
-        ctx.arc(c.x, c.y, t * 4.2, 0, TWO_PI);
+        ctx.arc(c.x, c.y, t * 4.3, 0, TWO_PI);
         ctx.fill();
         ctx.stroke();
         ctx.setLineDash([]);
@@ -414,7 +468,7 @@ export class ShadowStepRenderer {
         const hx = ui.hintAction.type === 'wait' ? snap.player.x : ui.hintAction.x;
         const hy = ui.hintAction.type === 'wait' ? snap.player.y : ui.hintAction.y;
         const c = this.tileCenter(hx, hy);
-        const pulse = 0.5 + 0.5 * Math.sin(this.time * 7);
+        const pulse = this.reducedMotion ? 0.75 : (0.5 + 0.5 * Math.sin(this.time * 7));
         ctx.save();
         ctx.strokeStyle = `rgba(94, 234, 212, ${0.55 + 0.45 * pulse})`;
         ctx.fillStyle = `rgba(45, 212, 191, ${0.14 + 0.1 * pulse})`;
@@ -435,11 +489,11 @@ export class ShadowStepRenderer {
     // 5. Star Cores
     for (const core of snap.coresList) {
       const c = this.tileCenter(core.x, core.y);
-      const bob = Math.sin(this.time * 4 + core.x) * 3;
+      const bob = this.reducedMotion ? 0 : Math.sin(this.time * 4 + core.x) * 3;
       const r = t * 0.26;
       ctx.save();
       ctx.translate(c.x, c.y + bob);
-      ctx.rotate(this.time * 1.1);
+      if (!this.reducedMotion) ctx.rotate(this.time * 1.1);
       ctx.fillStyle = '#fde68a';
       ctx.strokeStyle = '#d9a74a';
       ctx.lineWidth = 2;
@@ -459,7 +513,7 @@ export class ShadowStepRenderer {
     // 6. Active Decoy Coin
     if (snap.decoy) {
       const c = this.tileCenter(snap.decoy.x, snap.decoy.y);
-      const pulse = (this.time * 2.2) % 1;
+      const pulse = this.reducedMotion ? 0.35 : ((this.time * 2.2) % 1);
       ctx.save();
       ctx.strokeStyle = `rgba(246, 199, 107, ${(1 - pulse) * 0.75})`;
       ctx.lineWidth = 2;

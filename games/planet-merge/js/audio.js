@@ -18,6 +18,7 @@ export class PlanetAudio extends Synth {
   }
 
   playMerge(tier = 1, chain = 1) {
+    if (!this.throttle('merge', 55)) return;
     const root = this.pentatonic(Math.min(14, tier + Math.min(4, Math.max(0, chain - 1))), 261.63);
     this.tone({ freq: root * 0.92, endFreq: root, dur: 0.22, type: 'triangle', gain: 0.17, attack: 0.004 });
     this.tone({ freq: root * 2, endFreq: root * 2.02, dur: 0.28, type: 'sine', gain: 0.085, delay: 0.014, attack: 0.005 });

@@ -3,14 +3,17 @@
   left: 50%;
   bottom: calc(env(safe-area-inset-bottom, 0px) + 66px);
   transform: translateX(-50%);
+  max-width: calc(100vw - 24px);
   padding: 6px 14px;
-  border-radius: 999px;
+  border-radius: 16px;
   background: rgba(15, 22, 37, 0.86);
   border: 1px solid var(--ui-border);
   font-size: 12.5px;
+  line-height: 1.35;
+  text-align: center;
   color: var(--ui-muted);
   pointer-events: none;
-  white-space: nowrap;
+  white-space: normal;
   z-index: 4;
   transition: opacity 260ms ease;
 
@@ -24,10 +27,13 @@
   left: 50%;
   bottom: calc(env(safe-area-inset-bottom, 0px) + 12px);
   transform: translateX(-50%);
+  max-width: calc(100vw - 16px);
   display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
   align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
+  gap: 6px;
+  padding: 6px 8px;
   border-radius: 14px;
   background: rgba(13, 19, 32, 0.9);
   border: 1px solid var(--ui-border);

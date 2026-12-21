@@ -16,6 +16,7 @@ export class PrismRunnerRenderer {
     this.height = 540;
     this.dpr = 1;
     this.time = 0;
+    this.reducedMotion = false;
     this.juice = new JuiceBox({ maxParticles: 220 });
     this.stars = Array.from({ length: 48 }, (_, i) => ({
       x: (i * 73) % 1000,
@@ -23,6 +24,14 @@ export class PrismRunnerRenderer {
       r: 0.8 + (i % 3) * 0.6,
       speed: 0.12 + (i % 4) * 0.08,
     }));
+  }
+
+  setReducedMotion(flag) {
+    this.reducedMotion = Boolean(flag);
+  }
+
+  _runnerScreenX() {
+    return Math.min(180, Math.max(88, Math.round(this.width * 0.28)));
   }
 
   resize(w, h, dpr = 1) {
@@ -40,13 +49,15 @@ export class PrismRunnerRenderer {
 
   triggerEvents(events, corridorH = 240) {
     const { top, scale } = this._corridorBounds(corridorH);
+    const rx = this._runnerScreenX();
+    const xShift = rx - 180;
     for (const ev of events || []) {
       const sy = top + (ev.y ?? 120) * scale;
-      const sx = ev.x ?? 180;
+      const sx = ev.x !== undefined ? ev.x + xShift : rx;
       if (ev.type === 'flip') {
-        this.juice.burst(180, sy, { color: '#5cc8ff', count: 8, speed: 120, size: 2.6, life: 0.28 });
+        this.juice.burst(rx, sy, { color: '#5cc8ff', count: 8, speed: 120, size: 2.6, life: 0.28 });
       } else if (ev.type === 'land') {
-        this.juice.burst(180, sy, { color: '#e2a84b', count: 6, speed: 85, size: 2.2, life: 0.22 });
+        this.juice.burst(rx, sy, { color: '#e2a84b', count: 6, speed: 85, size: 2.2, life: 0.22 });
       } else if (ev.type === 'orb') {
         this.juice.burst(sx, sy, { color: '#fde68a', count: 10, speed: 130, size: 2.8, life: 0.34 });
         this.juice.ring(sx, sy, { color: '#f6c76b', maxRadius: 34, life: 0.25 });
@@ -61,9 +72,9 @@ export class PrismRunnerRenderer {
       } else if (ev.type === 'overdrive') {
         this.juice.shake(0.5, 11);
         this.juice.flash('#fde68a', 0.24, 4);
-        this.juice.ring(180, sy, { color: '#fde68a', maxRadius: 130, life: 0.52, lineWidth: 4 });
-        this.juice.burst(180, sy, { color: '#5eead4', count: 26, speed: 280, size: 3.8, life: 0.55 });
-        this.juice.floatText(220, sy - 34, '✦ PRISM OVERDRIVE ×2!', { color: '#fde68a', size: 17, stroke: true });
+        this.juice.ring(rx, sy, { color: '#fde68a', maxRadius: 130, life: 0.52, lineWidth: 4 });
+        this.juice.burst(rx, sy, { color: '#5eead4', count: 26, speed: 280, size: 3.8, life: 0.55 });
+        this.juice.floatText(rx + 40, sy - 34, '✦ PRISM OVERDRIVE ×2!', { color: '#fde68a', size: 17, stroke: true });
       } else if (ev.type === 'graze') {
         this.juice.burst(sx, sy, { color: '#fde047', count: 10, speed: 140, size: 2.6, life: 0.32 });
         this.juice.floatText(sx + 14, sy - 22, `GRAZE ×${ev.combo}`, { color: '#fde047', size: 13, stroke: true });
@@ -81,13 +92,16 @@ export class PrismRunnerRenderer {
     return this.juice.step(safeDt);
   }
 
-  render(game, bestMeters = 0) {
+  render(game, bestMeters = 0, showPausedBadge = false) {
     if (!this.ctx || !game) return;
     const ctx = this.ctx;
     const w = this.width;
     const h = this.height;
     const { top, h: cH, scale } = this._corridorBounds(game.corridorH);
     const bottom = top + cH;
+    const rx = this._runnerScreenX();
+    const xShift = rx - 180;
+    const animT = this.reducedMotion ? 0 : this.time;
 
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
@@ -101,7 +115,8 @@ export class PrismRunnerRenderer {
     ctx.fillRect(0, 0, w, h);
 
     for (const s of this.stars) {
-      const sx = ((s.x / 1000) * w - game.distancePx * s.speed) % w;
+      const parallax = this.reducedMotion ? 0 : game.distancePx * s.speed;
+      const sx = ((s.x / 1000) * w - parallax) % w;
       const drawX = sx < 0 ? sx + w : sx;
       const drawY = (s.y / 1000) * h;
       ctx.fillStyle = 'rgba(148, 163, 184, 0.35)';
@@ -133,7 +148,7 @@ export class PrismRunnerRenderer {
 
     // 3. Personal Best Ghost Milestone Line & Finish Line
     if (bestMeters > 20) {
-      const gx = bestMeters * PX_PER_METER - game.distancePx + 180;
+      const gx = bestMeters * PX_PER_METER - game.distancePx + rx;
       if (gx > -40 && gx < w + 40) {
         ctx.save();
         ctx.strokeStyle = 'rgba(246, 199, 107, 0.6)';
@@ -152,7 +167,7 @@ export class PrismRunnerRenderer {
     }
 
     if (game.sector.targetMeters > 0) {
-      const fx = game.sector.targetMeters * PX_PER_METER - game.distancePx + 180;
+      const fx = game.sector.targetMeters * PX_PER_METER - game.distancePx + rx;
       if (fx > -40 && fx < w + 80) {
         ctx.fillStyle = 'rgba(45, 212, 191, 0.25)';
         ctx.fillRect(fx - 10, top, 20, cH);
@@ -167,12 +182,12 @@ export class PrismRunnerRenderer {
 
     // 4. Entities (orbs, spikes, cyan prism glass, pulse drones)
     for (const ent of game.entities) {
-      const sx = ent.x - game.distancePx;
+      const sx = ent.x - game.distancePx + xShift;
       if (sx < -60 || sx > w + 80) continue;
 
       if (ent.kind === 'orb' && !ent.collected) {
         const sy = top + ent.y * scale;
-        const pulse = 1 + 0.12 * Math.sin(this.time * 7 + ent.id);
+        const pulse = this.reducedMotion ? 1 : 1 + 0.12 * Math.sin(animT * 7 + ent.id);
         ctx.save();
         ctx.strokeStyle = '#fde68a';
         ctx.lineWidth = 2.4;
@@ -225,7 +240,7 @@ export class PrismRunnerRenderer {
         const dr = ent.r * scale;
         ctx.save();
         ctx.translate(sx, dy);
-        ctx.rotate(this.time * 2.5);
+        ctx.rotate(animT * 2.5);
         ctx.fillStyle = '#fb923c';
         ctx.strokeStyle = '#fef08a';
         ctx.lineWidth = 2;
@@ -258,19 +273,18 @@ export class PrismRunnerRenderer {
             : `rgba(246, 199, 107, ${frac * 0.75})`;
         ctx.lineWidth = (b.dashing || b.overdrive ? 16 : 9) * frac * scale;
         ctx.beginPath();
-        ctx.moveTo(a.x - game.distancePx + 180, top + a.y * scale);
-        ctx.lineTo(b.x - game.distancePx + 180, top + b.y * scale);
+        ctx.moveTo(a.x - game.distancePx + rx, top + a.y * scale);
+        ctx.lineTo(b.x - game.distancePx + rx, top + b.y * scale);
         ctx.stroke();
       }
       ctx.restore();
     }
 
     // 6. Cybernetic Runner Avatar + Dash Charge Arc + Overdrive Magnetic Field
-    const rx = 180;
     const ry = top + game.py * scale;
     const pr = 16 * scale;
     if (game.overdriveTimer > 0) {
-      const auraR = pr + 18 + Math.sin(this.time * 12) * 4;
+      const auraR = pr + 18 + (this.reducedMotion ? 0 : Math.sin(animT * 12) * 4);
       ctx.save();
       ctx.strokeStyle = 'rgba(253, 230, 138, 0.72)';
       ctx.fillStyle = 'rgba(94, 234, 212, 0.14)';
@@ -318,15 +332,18 @@ export class PrismRunnerRenderer {
       const frac = Math.min(1, game.overdriveTimer / 5.0);
       ctx.save();
       roundedRectPath(ctx, barX, barY, barW, 18, 9);
-      ctx.fillStyle = 'rgba(10, 20, 34, 0.84)';
+      ctx.fillStyle = 'rgba(10, 20, 34, 0.9)';
       ctx.fill();
       roundedRectPath(ctx, barX + 2, barY + 2, (barW - 4) * frac, 14, 7);
       ctx.fillStyle = '#fde68a';
       ctx.fill();
-      ctx.fillStyle = '#080b13';
       ctx.font = '800 10px ui-monospace, SFMono-Regular, monospace';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(8, 11, 19, 0.92)';
+      ctx.strokeText(`OVERDRIVE ×2 · ${game.overdriveTimer.toFixed(1)}s`, w * 0.5, barY + 9.5);
+      ctx.fillStyle = '#ffffff';
       ctx.fillText(`OVERDRIVE ×2 · ${game.overdriveTimer.toFixed(1)}s`, w * 0.5, barY + 9.5);
       ctx.restore();
     } else if (game.shatterChain > 0) {
@@ -347,6 +364,24 @@ export class PrismRunnerRenderer {
       const pct = Math.min(1, game.getMeters() / game.sector.targetMeters);
       ctx.fillStyle = '#5eead4';
       ctx.fillRect(0, top - 3, w * pct, 3);
+    }
+
+    if (showPausedBadge) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(6, 9, 16, 0.52)';
+      ctx.fillRect(0, 0, w, h);
+      roundedRectPath(ctx, w * 0.5 - 108, h * 0.5 - 26, 216, 52, 14);
+      ctx.fillStyle = 'rgba(15, 22, 37, 0.92)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(226, 168, 75, 0.55)';
+      ctx.lineWidth = 1.6;
+      ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#fde68a';
+      ctx.font = '800 15px system-ui, -apple-system, sans-serif';
+      ctx.fillText('已暂停 · 按 P / Esc 继续', w * 0.5, h * 0.5 + 1);
+      ctx.restore();
     }
 
     this.juice.render(ctx, w, h);

@@ -48,6 +48,7 @@ export function drawPlanet(ctx, tierIndex, x, y, r, opts = {}) {
   const showFace = opts.showFace !== undefined ? opts.showFace : r >= 13;
   const happy = Boolean(opts.happy);
   const danger = Boolean(opts.danger);
+  const reducedMotion = Boolean(opts.reducedMotion);
 
   const drawR = Math.max(2, r * scale);
 
@@ -92,12 +93,12 @@ export function drawPlanet(ctx, tierIndex, x, y, r, opts = {}) {
   // 2. Coronal solar rays behind Tier 9 & Tier 10
   if (spec.hasCorona && drawR >= 10) {
     const rays = tierIndex === 10 ? 14 : 10;
-    const spin = time * (tierIndex === 10 ? 0.55 : 0.35);
+    const spin = reducedMotion ? 0 : time * (tierIndex === 10 ? 0.55 : 0.35);
     ctx.save();
     ctx.rotate(spin);
     for (let i = 0; i < rays; i++) {
       const a = (i / rays) * Math.PI * 2;
-      const pulse = 1 + Math.sin(time * 3.2 + i * 1.3) * 0.08;
+      const pulse = reducedMotion ? 1 : 1 + Math.sin(time * 3.2 + i * 1.3) * 0.08;
       const len = drawR * (tierIndex === 10 ? 1.34 : 1.24) * pulse;
       const halfW = (Math.PI / rays) * 0.55;
       ctx.beginPath();
@@ -144,7 +145,7 @@ export function drawPlanet(ctx, tierIndex, x, y, r, opts = {}) {
   ctx.arc(0, 0, drawR, 0, Math.PI * 2);
   ctx.clip();
   ctx.rotate(angle);
-  _drawPlanetSurface(ctx, tierIndex, drawR, time);
+  _drawPlanetSurface(ctx, tierIndex, drawR, reducedMotion ? 0 : time);
   ctx.restore();
 
   // 6. Subtle cool orbital rim light & crisp glossy specular crescent
@@ -187,7 +188,7 @@ export function drawPlanet(ctx, tierIndex, x, y, r, opts = {}) {
 
   // 9. Danger pulsing ring if breaching
   if (danger) {
-    const pulse = 0.5 + 0.5 * Math.sin(time * 7.5);
+    const pulse = reducedMotion ? 0.6 : 0.5 + 0.5 * Math.sin(time * 7.5);
     ctx.beginPath();
     ctx.arc(0, 0, drawR + 3 + pulse * 2.5, 0, Math.PI * 2);
     ctx.strokeStyle = `rgba(244, 63, 94, ${0.45 + pulse * 0.45})`;
@@ -496,7 +497,6 @@ export class PlanetRenderer {
     this.popups = [];
     this.flashAlpha = 0;
     this.flashColor = '#fde68a';
-    this.hitstopTimer = 0;
     this.impactShake = 0;
     this.reducedMotion = false;
     this._setupDpr();
@@ -504,9 +504,17 @@ export class PlanetRenderer {
 
   _setupDpr() {
     const dpr = typeof window !== 'undefined' ? Math.min(2, window.devicePixelRatio || 1) : 1;
+    const targetW = Math.round(W * dpr);
+    const targetH = Math.round(H * dpr);
     this.dpr = dpr;
-    this.canvas.width = Math.round(W * dpr);
-    this.canvas.height = Math.round(H * dpr);
+    if (this.canvas.width !== targetW || this.canvas.height !== targetH) {
+      this.canvas.width = targetW;
+      this.canvas.height = targetH;
+    }
+  }
+
+  resize() {
+    this._setupDpr();
   }
 
   setReducedMotion(flag) {
@@ -518,7 +526,6 @@ export class PlanetRenderer {
     this.rings.length = 0;
     this.popups.length = 0;
     this.flashAlpha = 0;
-    this.hitstopTimer = 0;
     this.impactShake = 0;
   }
 
@@ -698,7 +705,6 @@ export class PlanetRenderer {
         maxLife: 0.62,
       });
       if (!this.reducedMotion) {
-        this.hitstopTimer = Math.max(this.hitstopTimer, 0.045);
         this.impactShake = Math.max(this.impactShake, Math.min(6.5, 2.8 + (ev.tier - 5) * 0.7));
         this.flashAlpha = Math.max(this.flashAlpha, ev.isUltimate ? 0.18 : ev.tier >= 7 ? 0.13 : 0.09);
         this.flashColor = ev.tier >= 7 ? spec.color : '#fde68a';
@@ -781,9 +787,6 @@ export class PlanetRenderer {
     const stepDt = Math.min(0.05, Math.max(0, dt));
     if (this.flashAlpha > 0) {
       this.flashAlpha = Math.max(0, this.flashAlpha - stepDt * 0.55);
-    }
-    if (this.hitstopTimer > 0) {
-      this.hitstopTimer = Math.max(0, this.hitstopTimer - stepDt);
     }
     if (this.impactShake > 0) {
       this.impactShake = Math.max(0, this.impactShake - stepDt * 26);
@@ -897,6 +900,7 @@ export class PlanetRenderer {
         scale: p.popScale,
         happy: p.happyTimer > 0,
         danger: isBreaching && game.dangerTimer > 0.2,
+        reducedMotion: this.reducedMotion,
       });
 
       if (isMatch) {
@@ -1210,6 +1214,7 @@ export class PlanetRenderer {
       scale: ready ? 1 : 0.72,
       alpha: ready ? 0.98 : 0.34,
       showFace: true,
+      reducedMotion: this.reducedMotion,
     });
   }
 

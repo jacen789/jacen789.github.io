@@ -5,6 +5,7 @@
  */
 import { roundedRect } from '../../../shared/canvas-path.js';
 import { hashCoords as hash2d } from '../../../shared/rng.js';
+import { watchReducedMotion } from '../../../shared/app-kit.js';
 
 const STAR_LAYERS = [
   { tile: 420, parallax: 0.16, count: 28, size: 1.2, alpha: 0.34, color: '#cbd5e1' },
@@ -19,13 +20,17 @@ function posMod(v, m) {
 export class SurvivorRenderer {
   constructor(canvas) {
     this.canvas = canvas;
-    this.ctx = canvas.getContext('2d', { alpha: false });
+    this.ctx = canvas ? canvas.getContext('2d', { alpha: false }) : null;
     this.width = 800;
     this.height = 600;
     this.dpr = 1;
     this.idleClock = 0;
     this.camX = 0;
     this.camY = 0;
+    this.reducedMotion = false;
+    this._unwatchReducedMotion = watchReducedMotion((reduced) => {
+      this.reducedMotion = Boolean(reduced);
+    });
     this.starSeeds = STAR_LAYERS.map((layer, idx) => {
       const pts = [];
       for (let i = 0; i < layer.count; i++) {
@@ -39,6 +44,10 @@ export class SurvivorRenderer {
     });
   }
 
+  setReducedMotion(flag) {
+    this.reducedMotion = Boolean(flag);
+  }
+
   resize(width, height, dpr = 1) {
     const w = Math.max(320, Math.floor(width));
     const h = Math.max(320, Math.floor(height));
@@ -47,10 +56,12 @@ export class SurvivorRenderer {
     this.width = w;
     this.height = h;
     this.dpr = ratio;
-    this.canvas.width = Math.floor(w * ratio);
-    this.canvas.height = Math.floor(h * ratio);
-    this.canvas.style.width = `${w}px`;
-    this.canvas.style.height = `${h}px`;
+    if (this.canvas) {
+      this.canvas.width = Math.floor(w * ratio);
+      this.canvas.height = Math.floor(h * ratio);
+      this.canvas.style.width = `${w}px`;
+      this.canvas.style.height = `${h}px`;
+    }
   }
 
   render(snapshot, dt = 1 / 60, stickVisual = null) {
@@ -62,11 +73,13 @@ export class SurvivorRenderer {
     const h = this.height;
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
-    // Smooth camera tracking (with subtle drift on title screen)
+    // Smooth camera tracking (with subtle drift on title screen unless reduced motion)
     const isTitle = !snapshot || snapshot.state === 'title';
     if (isTitle) {
-      this.camX = this.idleClock * 26;
-      this.camY = this.idleClock * 14;
+      if (!this.reducedMotion) {
+        this.camX = this.idleClock * 26;
+        this.camY = this.idleClock * 14;
+      }
     } else {
       const leadX = snapshot.player.vx * 0.08;
       const leadY = snapshot.player.vy * 0.08;
@@ -79,7 +92,7 @@ export class SurvivorRenderer {
 
     let shakeX = 0;
     let shakeY = 0;
-    if (snapshot && snapshot.shake > 0.1) {
+    if (!this.reducedMotion && snapshot && snapshot.shake > 0.1) {
       const mag = snapshot.shake;
       shakeX = Math.sin(this.idleClock * 63.7) * mag;
       shakeY = Math.cos(this.idleClock * 51.3) * mag;
@@ -203,7 +216,7 @@ export class SurvivorRenderer {
 
       for (let i = 0; i < seeds.length; i++) {
         const s = seeds[i];
-        const pulse = 0.72 + 0.28 * Math.sin(this.idleClock * 2.1 + s.twinkle);
+        const pulse = this.reducedMotion ? 0.82 : (0.72 + 0.28 * Math.sin(this.idleClock * 2.1 + s.twinkle));
         ctx.globalAlpha = layer.alpha * pulse;
         for (let tx = -layer.tile; tx < w + layer.tile; tx += layer.tile) {
           const sx = tx + s.x - ox;
@@ -226,7 +239,7 @@ export class SurvivorRenderer {
     const ringR = Math.min(w, h) * 0.36;
     ctx.save();
     ctx.translate(cx, cy);
-    ctx.rotate(this.idleClock * 0.22);
+    if (!this.reducedMotion) ctx.rotate(this.idleClock * 0.22);
     ctx.strokeStyle = 'rgba(226, 168, 75, 0.12)';
     ctx.lineWidth = 2;
     ctx.setLineDash([14, 10]);
@@ -257,7 +270,7 @@ export class SurvivorRenderer {
     for (let i = 0; i < pillars.length; i++) {
       const p = pillars[i];
       const fade = Math.min(1, p.life / 0.55);
-      const pulse = 0.88 + 0.12 * Math.sin(this.idleClock * 16 + i);
+      const pulse = this.reducedMotion ? 0.94 : (0.88 + 0.12 * Math.sin(this.idleClock * 16 + i));
       const r = p.radius * pulse;
 
       ctx.save();
@@ -272,8 +285,9 @@ export class SurvivorRenderer {
 
       ctx.strokeStyle = `rgba(245, 201, 122, ${0.65 * fade})`;
       ctx.lineWidth = 2;
+      const startAng = this.reducedMotion ? 0 : this.idleClock * 3;
       ctx.beginPath();
-      ctx.arc(p.x, p.y, r * 0.76, this.idleClock * 3, this.idleClock * 3 + Math.PI * 1.4);
+      ctx.arc(p.x, p.y, r * 0.76, startAng, startAng + Math.PI * 1.4);
       ctx.stroke();
       ctx.restore();
     }
@@ -891,7 +905,8 @@ export class SurvivorRenderer {
         const pts = [{ x: seg.x1, y: seg.y1 }];
         for (let k = 1; k < steps; k++) {
           const frac = k / steps;
-          const jitter = (hash2d(k + s * 7, Math.floor(this.idleClock * 30), i + 1) - 0.5) * (arc.evolved ? 24 : 16);
+          const jitterSeed = this.reducedMotion ? 0 : Math.floor(this.idleClock * 30);
+          const jitter = (hash2d(k + s * 7, jitterSeed, i + 1) - 0.5) * (this.reducedMotion ? 8 : (arc.evolved ? 24 : 16));
           pts.push({
             x: seg.x1 + dx * frac + nx * jitter,
             y: seg.y1 + dy * frac + ny * jitter,
@@ -943,14 +958,18 @@ export class SurvivorRenderer {
       ctx.stroke();
     }
 
-    // Brief iFrame blink
-    if (p.iFrames > 0 && Math.floor(this.idleClock * 24) % 2 === 0 && p.hitFlash <= 0) {
-      ctx.globalAlpha = 0.62;
+    // Calm static translucency under reduced motion instead of 24Hz iFrame strobe flicker
+    if (p.iFrames > 0 && p.hitFlash <= 0) {
+      if (this.reducedMotion) {
+        ctx.globalAlpha = 0.68;
+      } else if (Math.floor(this.idleClock * 24) % 2 === 0) {
+        ctx.globalAlpha = 0.62;
+      }
     }
 
     ctx.rotate(p.angle);
     const speedRatio = Math.min(1, Math.hypot(p.vx, p.vy) / 220);
-    const flameLen = 11 + speedRatio * 14 + Math.sin(this.idleClock * 42) * 3;
+    const flameLen = 11 + speedRatio * 14 + (this.reducedMotion ? 0 : Math.sin(this.idleClock * 42) * 3);
 
     // Twin ice-blue ion thruster plumes
     ctx.fillStyle = 'rgba(56, 189, 248, 0.35)';
@@ -973,7 +992,7 @@ export class SurvivorRenderer {
     ctx.lineTo(-12, 6.2);
     ctx.fill();
 
-    const accent = p.hitFlash > 0 ? '#f43f5e' : (ship?.accent || '#e2a84b');
+    const accent = !this.reducedMotion && p.hitFlash > 0 ? '#f43f5e' : (ship?.accent || '#e2a84b');
     const style = ship?.hullStyle || 'delta';
 
     if (style === 'cruiser') {
@@ -1175,7 +1194,7 @@ export class SurvivorRenderer {
   }
 
   _drawDamageVignette(ctx, w, h, flash, dirAngle) {
-    if (flash <= 0.02) return;
+    if (flash <= 0.02 || this.reducedMotion) return;
     ctx.save();
     const edgeX = w * 0.5 + Math.cos(dirAngle) * w * 0.45;
     const edgeY = h * 0.5 + Math.sin(dirAngle) * h * 0.45;

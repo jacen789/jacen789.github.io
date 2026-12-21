@@ -117,7 +117,7 @@
   </div>
 
   <!-- Start / City Map Selector Overlay -->
-  <section class="om-overlay" id="om-menu-overlay" data-screen-slot="overlay-corner" aria-labelledby="om-menu-title">
+  <section class="om-overlay" id="om-menu-overlay" role="dialog" aria-modal="true" data-screen-slot="overlay-corner" aria-labelledby="om-menu-title">
     <div class="om-modal-card om-menu-card">
       <div class="om-hero-banner">
         <img src="./cover.webp" alt="星轨地铁 ORBIT METRO 蓝图封面" class="om-hero-img" width="640" height="360" />
@@ -148,7 +148,7 @@
   </section>
 
   <!-- Weekly Milestone Draft Overlay -->
-  <section class="om-overlay" id="om-draft-overlay" aria-labelledby="om-draft-title" hidden>
+  <section class="om-overlay" id="om-draft-overlay" role="dialog" aria-modal="true" aria-labelledby="om-draft-title" hidden>
     <div class="om-modal-card om-draft-card">
       <div class="om-draft-header">
         <span class="om-eyebrow" id="om-draft-eyebrow">WEEKLY MILESTONE · 每周运营达标</span>
@@ -220,7 +220,12 @@
           <span class="om-eyebrow" id="om-summary-eyebrow">TRANSIT SUMMARY · 运营结报</span>
           <h2 id="om-summary-title">站点超载 · 本轮运营结束</h2>
         </div>
-        <span class="om-best-badge" id="om-summary-best-badge" hidden>✦ 新纪录</span>
+        <div class="om-dialog-head-actions">
+          <span class="om-best-badge" id="om-summary-best-badge" hidden>✦ 新纪录</span>
+          <form method="dialog">
+            <button type="submit" class="om-btn om-icon-btn" aria-label="关闭运营结报">×</button>
+          </form>
+        </div>
       </div>
 
       <p class="om-summary-cause" id="om-summary-cause"></p>

@@ -144,7 +144,7 @@ export class AstraBladeRenderer {
     this.drawParticles(ctx, snap);
 
     // 12. Bullet-Time Glacial Vignette + Floating Popups + Boss HP Bar + Banner
-    if (snap.bulletTimeTimer > 0) {
+    if (snap.bulletTimeTimer > 0 && !this.reducedMotion) {
       this.drawBulletTimeOverlay(ctx, snap.bulletTimeTimer);
     }
     this.drawPopups(ctx, snap);
@@ -732,9 +732,10 @@ export class AstraBladeRenderer {
       ctx.fill();
     }
 
-    // Blink slight opacity when hurt invulnerable
-    if (p.hitInvulnTimer > 0 && Math.floor(snap.elapsed * 18) % 2 === 0) {
-      ctx.globalAlpha = 0.55;
+    // Calm translucency under reduced motion instead of 18Hz hurt strobe
+    if (p.hitInvulnTimer > 0) {
+      if (this.reducedMotion) ctx.globalAlpha = 0.72;
+      else if (Math.floor(snap.elapsed * 18) % 2 === 0) ctx.globalAlpha = 0.55;
     }
 
     ctx.rotate(p.aimAngle);
@@ -875,7 +876,7 @@ export class AstraBladeRenderer {
     // Body silhouette rotated to facing
     ctx.save();
     ctx.rotate(e.facing);
-    const fillCol = e.flashTimer > 0 ? '#ffffff' : e.color;
+    const fillCol = !this.reducedMotion && e.flashTimer > 0 ? '#ffffff' : e.color;
     const strokeCol = e.aiState === 'telegraph' ? '#f43f5e' : '#fde68a';
 
     if (e.isBoss) {

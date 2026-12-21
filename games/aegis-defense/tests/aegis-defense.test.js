@@ -386,13 +386,26 @@ test('Orbital Strike deals massive AoE kills, stuns survivors, and enforces 22s 
   assert.equal(game.orbitalCooldown, 0);
 });
 
-test('sellTower refunds exact 75% of totalSpent and frees the tile', () => {
+test('sellTower refunds 100% before Wave 1 starts and exact 75% once waves begin', () => {
   const game = new AegisDefenseGame({ mapId: 'canyon' });
   game.credits = 500;
   const tile = findPrimeBuildTile(game.map);
+  const preWaveTower = game.buildTower('railgun', tile.col, tile.row).tower;
+  const creditsAfterBuild = game.credits;
+  assert.equal(game.wave, 0);
+  assert.equal(game.getSellRefund(preWaveTower), TOWER_DEFS.railgun.cost);
+  const preSold = game.sellTower(preWaveTower.id);
+  assert.equal(preSold.ok, true);
+  assert.equal(preSold.refund, TOWER_DEFS.railgun.cost);
+  assert.equal(game.credits, creditsAfterBuild + TOWER_DEFS.railgun.cost);
+  assert.equal(game.canBuildAt(tile.col, tile.row), true, 'sold Wave-0 tile must be buildable again');
+
+  // Once Wave 1 starts, selling refunds 75% of totalSpent
   const tower = game.buildTower('tesla', tile.col, tile.row).tower;
   assert.equal(game.upgradeTower(tower.id).ok, true);
   assert.equal(game.upgradeTower(tower.id, 'B').ok, true);
+  assert.equal(game.startNextWave().ok, true);
+  assert.equal(game.wave, 1);
 
   const expectedSpent =
     TOWER_DEFS.tesla.cost +
@@ -540,3 +553,43 @@ test('recommended defense pays normal costs once and clears the first wave on ev
     assert.equal(game.lives, map.startLives);
   }
 });
+
+test('Endless mode progresses across multiple waves with escalating HP scale and 5-wave Boss cadence', () => {
+  const game = new AegisDefenseGame({ mapId: 'canyon' });
+  game.wave = MAX_CAMPAIGN_WAVES;
+  game.waveActive = true;
+  game.spawnQueue = [];
+  game.enemies = [];
+  game.step(0.05);
+  assert.equal(game.status, 'victory');
+
+  assert.equal(game.continueEndless().ok, true);
+  assert.equal(game.endless, true);
+  assert.equal(game.status, 'playing');
+
+  let prevScale = getWaveSpec(MAX_CAMPAIGN_WAVES).hpScale;
+  for (let expectedWave = 21; expectedWave <= 25; expectedWave++) {
+    const spec = getWaveSpec(expectedWave);
+    assert.ok(spec.hpScale > prevScale, `Wave ${expectedWave} hpScale must escalate`);
+    prevScale = spec.hpScale;
+    assert.equal(spec.isBossWave, expectedWave % 5 === 0);
+
+    const startRes = game.startNextWave();
+    assert.equal(startRes.ok, true);
+    assert.equal(startRes.wave, expectedWave);
+    assert.equal(startRes.isBossWave, expectedWave % 5 === 0);
+
+    // Clear current Endless wave and confirm status remains playing (never re-triggers campaign victory)
+    game.spawnQueue = [];
+    game.enemies = [];
+    game.step(0.05);
+    assert.equal(game.waveActive, false);
+    assert.equal(game.status, 'playing');
+  }
+
+  // Wave 30 (extra=10) scales to double bosses
+  const w30 = getWaveSpec(30);
+  assert.equal(w30.isBossWave, true);
+  assert.equal(w30.groups.find((g) => g.type === 'boss')?.count, 2);
+});
+

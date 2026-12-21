@@ -40,6 +40,7 @@ import { PackForgeAudio } from '../js/audio.js';
 import {
   STORAGE_KEY,
   createDefaultCareer,
+  isDailyCleared,
   loadCareer,
   recordRunResult,
   saveCareer,
@@ -57,6 +58,9 @@ test('Node imports all modules cleanly and audio synthesizer is Node-safe', () =
   audio.playHit(true, true);
   audio.playShield();
   audio.playHeal();
+  audio.playStatus('burn');
+  audio.playStatus('frost');
+  audio.playStatus('poison');
   audio.playVictory();
   audio.setMuted(true);
   assert.equal(audio.isMuted(), true);
@@ -452,7 +456,7 @@ test('Daily mode determinism produces identical shops and battles for the same s
   assert.deepEqual(gA.battle.resolveAll(), gB.battle.resolveAll());
 });
 
-test('Career persistence under pack_forge_v1 saves and reloads all required fields', () => {
+test('Career persistence under pack_forge_v1 saves and reloads all required fields with date-scoped dailyClearedDate', () => {
   assert.equal(STORAGE_KEY, 'pack_forge_v1');
   const mem = new Map();
   const mockStore = {
@@ -462,6 +466,7 @@ test('Career persistence under pack_forge_v1 saves and reloads all required fiel
 
   let career = loadCareer(mockStore);
   assert.deepEqual(career, createDefaultCareer());
+  assert.equal(career.dailyClearedDate, null);
 
   const res = recordRunResult(career, {
     runWins: 10,
@@ -470,6 +475,7 @@ test('Career persistence under pack_forge_v1 saves and reloads all required fiel
     forgedCount: 4,
     victory: true,
     daily: true,
+    dailyKey: '2026-12-21',
   });
   assert.equal(saveCareer(res.career, mockStore), true);
 
@@ -480,8 +486,70 @@ test('Career persistence under pack_forge_v1 saves and reloads all required fiel
     bestDps: 42.6,
     wins: 1,
     forgedCount: 4,
-    dailyCleared: true,
+    dailyClearedDate: '2026-12-21',
   });
+  assert.equal(isDailyCleared(loaded, '2026-12-21'), true);
+  assert.equal(isDailyCleared(loaded, '2026-12-22'), false, 'Next day daily must not appear cleared');
+});
+
+test('Endless gameover updates best records without double-counting career.wins or forgedCount', () => {
+  let career = createDefaultCareer();
+
+  // 1. Player reaches 10 wins (victory_choice) -> records 1 win and 4 forged modules
+  const winRes = recordRunResult(career, {
+    runWins: 10,
+    round: 10,
+    peakDps: 45.2,
+    forgedCount: 4,
+    victory: true,
+    daily: true,
+    dailyKey: '2026-12-21',
+    alreadyRecorded: false,
+  });
+  career = winRes.career;
+  assert.equal(career.wins, 1);
+  assert.equal(career.forgedCount, 4);
+  assert.equal(career.bestWins, 10);
+  assert.equal(career.bestRound, 10);
+  assert.equal(career.dailyClearedDate, '2026-12-21');
+
+  // 2. Player continues into Endless, wins 3 more rounds, forges more items, then hits gameover
+  const endlessEndRes = recordRunResult(career, {
+    runWins: 13,
+    round: 15,
+    peakDps: 71.8,
+    forgedCount: 6,
+    victory: true,
+    daily: true,
+    dailyKey: '2026-12-21',
+    alreadyRecorded: true,
+  });
+  career = endlessEndRes.career;
+  assert.equal(career.wins, 1, 'Endless gameover must NOT double-count career.wins');
+  assert.equal(career.forgedCount, 4, 'Endless gameover must NOT re-add forgedCount');
+  assert.equal(career.bestWins, 13, 'Endless gameover must update bestWins');
+  assert.equal(career.bestRound, 15, 'Endless gameover must update bestRound');
+  assert.equal(career.bestDps, 71.8, 'Endless gameover must update bestDps');
+  assert.equal(career.dailyClearedDate, '2026-12-21');
+});
+
+test('Corrupt or legacy pack_forge_v1 storage recovers cleanly without throwing', () => {
+  const makeStore = (raw) => ({
+    getItem: () => raw,
+    setItem: () => {},
+  });
+  assert.deepEqual(loadCareer(makeStore('{broken')), createDefaultCareer());
+  assert.deepEqual(loadCareer(makeStore('[]')), createDefaultCareer());
+  const legacy = loadCareer(makeStore(JSON.stringify({
+    bestWins: 8,
+    bestRound: 10,
+    bestDps: 33.4,
+    wins: 0,
+    forgedCount: 2,
+    dailyCleared: true,
+  })));
+  assert.equal(legacy.dailyClearedDate, null, 'Legacy boolean dailyCleared must not masquerade as a valid date');
+  assert.equal(legacy.bestWins, 8);
 });
 
 test('Strict repository invariants: zero .innerHTML, zero root-absolute paths, valid viewport & SW', () => {

@@ -15,7 +15,7 @@
   <script defer data-mobile="zen-orbit" data-orientation="landscape" src="../../shared/mobile.js?v=7"></script>
 </head>
 <body>
-  <div class="ui-stage" id="orbit-stage">
+  <main class="ui-stage" id="orbit-stage">
     <canvas id="orbit-canvas" aria-label="引力弦星轨画布"></canvas>
 
     <header class="ui-hud" aria-label="星轨信息">
@@ -26,15 +26,16 @@
         <div class="ui-pill"><span>矢量</span><strong id="hud-aim">--</strong></div>
       </div>
       <div data-screen-slot>
-        <button type="button" class="ui-chip" id="btn-reset">重置</button>
-        <button type="button" class="ui-chip" id="btn-stages">选关</button>
-        <button type="button" class="ui-chip" id="btn-mute" aria-pressed="false" title="静音">🔊</button>
+        <button type="button" class="ui-chip" id="btn-reset" aria-label="重置当前星轨">重置</button>
+        <button type="button" class="ui-chip" id="btn-stages" aria-label="选择星轨关卡">选关</button>
+        <button type="button" class="ui-chip" id="btn-mute" aria-pressed="false" aria-label="关闭音效" title="关闭音效 (M)">🔊</button>
       </div>
     </header>
 
     <p class="zen-hint" id="zen-hint">按住画面任意处向后拉弦，松手借引力与虫洞入港（附上次轨迹虚影）</p>
+    <p class="sr-only" id="zen-live" role="status" aria-live="polite"></p>
 
-    <section class="ui-overlay" id="stage-overlay" hidden aria-label="选择星轨关卡">
+    <section class="ui-overlay" id="stage-overlay" role="dialog" aria-modal="true" hidden aria-label="选择星轨关卡">
       <div class="ui-panel">
         <div class="ui-panel-head">
           <div>
@@ -51,7 +52,7 @@
       </div>
     </section>
 
-    <section class="ui-overlay" id="win-overlay" hidden aria-label="入港结算">
+    <section class="ui-overlay" id="win-overlay" role="dialog" aria-modal="true" hidden aria-label="入港结算">
       <div class="ui-panel ui-panel--compact">
         <div class="ui-panel-head">
           <div>
@@ -69,7 +70,7 @@
         </div>
       </div>
     </section>
-  </div>
+  </main>
   <script type="module" src="./js/app.js"></script>
 </body>
 </html>

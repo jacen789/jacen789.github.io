@@ -159,7 +159,7 @@
         </div>
 
         <div class="df-modal-body">
-          <div class="df-mode-row" role="radiogroup" aria-label="选择游戏模式">
+          <div class="df-mode-row" id="df-mode-group" role="radiogroup" aria-label="选择游戏模式">
             <button type="button" class="df-mode-btn is-active" id="df-mode-classic" role="radio" aria-checked="true">
               <strong>经典地牢</strong>
               <span>随机遭遇 · 9 层 3 幕征途</span>
@@ -175,6 +175,7 @@
           <div class="df-career-strip" id="df-career-strip" aria-label="历史战绩统计"></div>
 
           <div class="df-modal-actions">
+            <button type="button" class="df-primary-btn" id="df-resume-btn" hidden>继续当前战斗</button>
             <button type="button" class="df-primary-btn" id="df-start-btn">踏入黑曜地牢</button>
             <a href="../../index.html" class="df-secondary-btn">返回作品库</a>
           </div>

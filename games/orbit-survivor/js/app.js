@@ -19,11 +19,18 @@ import {
 } from './engine.js';
 import { SurvivorRenderer } from './render.js';
 import { SurvivorAudio } from './audio.js';
-import { closeDialog as closeDialogSafe,
+import {
+  bindDialogFallback,
+  bindIds,
+  bindRadioGroup,
+  closeDialog as closeDialogSafe,
   el as createEl,
   formatClock,
+  isImeEvent,
   openDialog as openDialogSafe,
-  svgEl, bindIds } from '../../../shared/app-kit.js';
+  svgEl,
+  watchReducedMotion,
+} from '../../../shared/app-kit.js';
 
 export { formatClock };
 export const STORAGE_KEY = 'orbit_survivor_v1';
@@ -42,24 +49,28 @@ const ICON_PATHS = Object.freeze({
   fury: 'M12 2l2.8 6.2L21 9l-4.8 4.4L17.5 20 12 16.6 6.5 20l1.3-6.6L3 9l6.2-.8L12 2z',
 });
 
-export function loadRecords() {
-  const parsed = readJson(STORAGE_KEY, null);
-  if (!parsed || typeof parsed !== 'object') return { bestTime: 0, bestKills: 0, bestLevel: 1, wins: 0 };
+export function loadRecords(storage = null) {
+  const opts = storage ? { storage } : undefined;
+  const parsed = readJson(STORAGE_KEY, null, opts);
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    return { bestTime: 0, bestKills: 0, bestLevel: 1, wins: 0 };
+  }
   return {
-    bestTime: Number.isFinite(parsed.bestTime) ? parsed.bestTime : 0,
-    bestKills: Number.isFinite(parsed.bestKills) ? parsed.bestKills : 0,
-    bestLevel: Number.isFinite(parsed.bestLevel) ? parsed.bestLevel : 1,
-    wins: Number.isFinite(parsed.wins) ? parsed.wins : 0,
+    bestTime: Number.isFinite(parsed.bestTime) ? Math.max(0, Math.floor(parsed.bestTime)) : 0,
+    bestKills: Number.isFinite(parsed.bestKills) ? Math.max(0, Math.floor(parsed.bestKills)) : 0,
+    bestLevel: Number.isFinite(parsed.bestLevel) ? Math.max(1, Math.floor(parsed.bestLevel)) : 1,
+    wins: Number.isFinite(parsed.wins) ? Math.max(0, Math.floor(parsed.wins)) : 0,
   };
 }
 
-export function saveRecords(records) {
-  writeJson(STORAGE_KEY, {
-    bestTime: Math.max(0, Math.floor(records.bestTime || 0)),
-    bestKills: Math.max(0, Math.floor(records.bestKills || 0)),
-    bestLevel: Math.max(1, Math.floor(records.bestLevel || 1)),
-    wins: Math.max(0, Math.floor(records.wins || 0)),
-  });
+export function saveRecords(records, storage = null) {
+  const opts = storage ? { storage } : undefined;
+  return writeJson(STORAGE_KEY, {
+    bestTime: Number.isFinite(records?.bestTime) ? Math.max(0, Math.floor(records.bestTime)) : 0,
+    bestKills: Number.isFinite(records?.bestKills) ? Math.max(0, Math.floor(records.bestKills)) : 0,
+    bestLevel: Number.isFinite(records?.bestLevel) ? Math.max(1, Math.floor(records.bestLevel)) : 1,
+    wins: Number.isFinite(records?.wins) ? Math.max(0, Math.floor(records.wins)) : 0,
+  }, opts);
 }
 
 function createGlyphSvg(iconName, strokeColor, className = '') {
@@ -100,6 +111,11 @@ function bootstrap() {
   const renderer = new SurvivorRenderer(canvas);
   const audio = new SurvivorAudio();
 
+  watchReducedMotion((reduced) => {
+    renderer.setReducedMotion(reduced);
+  });
+  bindDialogFallback(ui.pauseDialog);
+
   const params = new URLSearchParams(window.location.search);
   let selectedShipId = SHIPS[0].id;
   let selectedMode = params.get('mode') === 'endless' ? 'endless' : 'sprint';
@@ -107,6 +123,8 @@ function bootstrap() {
   let lastLoadoutSig = '';
   let lastJackpotRef = null;
   let endCommitted = false;
+  let hudAccum = 0;
+  let lastHud = null;
 
   const keys = new Set();
   const stick = {
@@ -150,6 +168,8 @@ function bootstrap() {
   }
 
   function renderShipSelector() {
+    const restoreFocus = Boolean(document.activeElement && ui.shipGrid.contains(document.activeElement));
+    let selectedBtn = null;
     const cards = SHIPS.map((ship) => {
       const btn = createEl('button', 'sv-ship-card');
       btn.type = 'button';
@@ -158,7 +178,9 @@ function bootstrap() {
       btn.setAttribute('role', 'radio');
       const selected = ship.id === selectedShipId;
       btn.setAttribute('aria-checked', String(selected));
+      btn.tabIndex = selected ? 0 : -1;
       btn.classList.toggle('is-selected', selected);
+      if (selected) selectedBtn = btn;
 
       const head = createEl('div', 'sv-ship-head');
       const name = createEl('span', 'sv-ship-name', ship.name);
@@ -177,6 +199,7 @@ function bootstrap() {
       return btn;
     });
     ui.shipGrid.replaceChildren(...cards);
+    if (restoreFocus && selectedBtn) selectedBtn.focus();
     const ship = SHIPS.find(item => item.id === selectedShipId);
     const weapon = WEAPON_MAP[ship.starterWeapon];
     renderer.drawShipPreview(document.getElementById('sv-preview'), ship);
@@ -190,6 +213,7 @@ function bootstrap() {
       const active = btn.dataset.mode === selectedMode;
       btn.classList.toggle('is-selected', active);
       btn.setAttribute('aria-checked', String(active));
+      btn.tabIndex = active ? 0 : -1;
     }
   }
 
@@ -227,6 +251,8 @@ function bootstrap() {
     endCommitted = false;
     lastLoadoutSig = '';
     lastJackpotRef = null;
+    lastHud = null;
+    hudAccum = 0;
     ui.titleOverlay.hidden = true;
     ui.hud.hidden = false;
     ui.loadout.hidden = false;
@@ -436,43 +462,105 @@ function bootstrap() {
   }
 
   function syncHud(snap) {
+    const prev = lastHud || (lastHud = {});
     const hpRatio = snap.player.maxHp > 0 ? Math.max(0, Math.min(1, snap.player.hp / snap.player.maxHp)) : 0;
-    ui.hpFill.style.width = `${(hpRatio * 100).toFixed(1)}%`;
-    ui.hpText.textContent = `${Math.ceil(snap.player.hp)} / ${snap.player.maxHp}`;
-    ui.hpWrap.classList.toggle('is-low', hpRatio < 0.32);
+    const hpWidth = `${(hpRatio * 100).toFixed(1)}%`;
+    const hpText = `${Math.ceil(snap.player.hp)} / ${snap.player.maxHp}`;
+    const hpLow = hpRatio < 0.32;
+    if (prev.hpWidth !== hpWidth) {
+      ui.hpFill.style.width = hpWidth;
+      prev.hpWidth = hpWidth;
+    }
+    if (prev.hpText !== hpText) {
+      ui.hpText.textContent = hpText;
+      prev.hpText = hpText;
+    }
+    if (prev.hpLow !== hpLow) {
+      ui.hpWrap.classList.toggle('is-low', hpLow);
+      prev.hpLow = hpLow;
+    }
 
-    ui.clock.textContent = formatClock(snap.elapsed);
+    const clockText = formatClock(snap.elapsed);
+    if (prev.clock !== clockText) {
+      ui.clock.textContent = clockText;
+      prev.clock = clockText;
+    }
     const isEndless = snap.mode === 'endless';
-    ui.modePill.textContent = isEndless
+    const modeText = isEndless
       ? '无尽生存'
       : `极速 ${formatClock(Math.max(0, SPRINT_DURATION - snap.elapsed))}`;
-    ui.modePill.classList.toggle('is-endless', isEndless);
-    ui.kills.textContent = String(snap.kills);
+    if (prev.modeText !== modeText) {
+      ui.modePill.textContent = modeText;
+      prev.modeText = modeText;
+    }
+    if (prev.isEndless !== isEndless) {
+      ui.modePill.classList.toggle('is-endless', isEndless);
+      prev.isEndless = isEndless;
+    }
+    const killsText = String(snap.kills);
+    if (prev.kills !== killsText) {
+      ui.kills.textContent = killsText;
+      prev.kills = killsText;
+    }
 
-    ui.lvBadge.textContent = `LV ${snap.player.level}`;
+    const lvText = `LV ${snap.player.level}`;
+    if (prev.lvBadge !== lvText) {
+      ui.lvBadge.textContent = lvText;
+      prev.lvBadge = lvText;
+    }
     const xpRatio = snap.player.xpNext > 0 ? Math.max(0, Math.min(1, snap.player.xp / snap.player.xpNext)) : 0;
-    ui.xpFill.style.width = `${(xpRatio * 100).toFixed(1)}%`;
+    const xpWidth = `${(xpRatio * 100).toFixed(1)}%`;
+    if (prev.xpWidth !== xpWidth) {
+      ui.xpFill.style.width = xpWidth;
+      prev.xpWidth = xpWidth;
+    }
 
-    if (snap.activeBoss) {
-      ui.bossBar.hidden = false;
-      ui.bossName.textContent = snap.activeBoss.name;
-      ui.bossHpText.textContent = `${Math.max(0, Math.ceil(snap.activeBoss.hp))} / ${snap.activeBoss.maxHp}`;
+    const hasBoss = Boolean(snap.activeBoss);
+    if (prev.hasBoss !== hasBoss) {
+      ui.bossBar.hidden = !hasBoss;
+      prev.hasBoss = hasBoss;
+    }
+    if (hasBoss) {
+      const bossName = snap.activeBoss.name;
+      const bossHpText = `${Math.max(0, Math.ceil(snap.activeBoss.hp))} / ${snap.activeBoss.maxHp}`;
       const bossPct = Math.max(0, Math.min(100, (snap.activeBoss.hp / snap.activeBoss.maxHp) * 100));
-      ui.bossFill.style.width = `${bossPct.toFixed(1)}%`;
-    } else {
-      ui.bossBar.hidden = true;
+      const bossWidth = `${bossPct.toFixed(1)}%`;
+      if (prev.bossName !== bossName) {
+        ui.bossName.textContent = bossName;
+        prev.bossName = bossName;
+      }
+      if (prev.bossHpText !== bossHpText) {
+        ui.bossHpText.textContent = bossHpText;
+        prev.bossHpText = bossHpText;
+      }
+      if (prev.bossWidth !== bossWidth) {
+        ui.bossFill.style.width = bossWidth;
+        prev.bossWidth = bossWidth;
+      }
     }
 
-    if (snap.bossAlertBanner) {
-      ui.bossAlert.hidden = false;
-      ui.alertName.textContent = snap.bossAlertBanner.name;
-      ui.alertSub.textContent = snap.bossAlertBanner.sub;
-    } else {
-      ui.bossAlert.hidden = true;
+    const hasAlert = Boolean(snap.bossAlertBanner);
+    if (prev.hasAlert !== hasAlert) {
+      ui.bossAlert.hidden = !hasAlert;
+      prev.hasAlert = hasAlert;
+    }
+    if (hasAlert) {
+      if (prev.alertName !== snap.bossAlertBanner.name) {
+        ui.alertName.textContent = snap.bossAlertBanner.name;
+        prev.alertName = snap.bossAlertBanner.name;
+      }
+      if (prev.alertSub !== snap.bossAlertBanner.sub) {
+        ui.alertSub.textContent = snap.bossAlertBanner.sub;
+        prev.alertSub = snap.bossAlertBanner.sub;
+      }
     }
 
-    if (snap.jackpotBanner) {
-      ui.jackpot.hidden = false;
+    const hasJackpot = Boolean(snap.jackpotBanner);
+    if (prev.hasJackpot !== hasJackpot) {
+      ui.jackpot.hidden = !hasJackpot;
+      prev.hasJackpot = hasJackpot;
+    }
+    if (hasJackpot) {
       if (snap.jackpotBanner !== lastJackpotRef) {
         lastJackpotRef = snap.jackpotBanner;
         const pills = snap.jackpotBanner.items.map((it) =>
@@ -481,7 +569,6 @@ function bootstrap() {
         ui.jackpotList.replaceChildren(...pills);
       }
     } else {
-      ui.jackpot.hidden = true;
       lastJackpotRef = null;
     }
 
@@ -552,8 +639,8 @@ function bootstrap() {
 
   // ===== Keyboard Controls =====
   window.addEventListener('keydown', (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
-    if (e.repeat && ['KeyM', 'KeyP', 'Escape'].includes(e.code)) return;
+    if (isImeEvent(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.repeat && ['KeyM', 'KeyP', 'Escape', 'KeyR'].includes(e.code)) return;
     if (e.code === 'KeyM') {
       audio.toggleMuted();
       updateMuteUi();
@@ -562,6 +649,14 @@ function bootstrap() {
 
     if (engine.state === 'levelup') {
       if (e.repeat) return;
+      if (e.code === 'KeyR') {
+        if (engine.rerollUpgrades()) {
+          e.preventDefault();
+          audio.unlock();
+          openLevelUpModal();
+        }
+        return;
+      }
       if (e.key === '1' || e.key === '2' || e.key === '3') {
         e.preventDefault();
         chooseUpgradeByIndex(Number(e.key) - 1);
@@ -648,6 +743,7 @@ function bootstrap() {
     audio.unlock();
     if (engine.continueEndless()) {
       endCommitted = false;
+      hudAccum = 0;
       closeDialogSafe(ui.endDialog);
       syncHud(engine.getSnapshot());
     }
@@ -658,10 +754,13 @@ function bootstrap() {
   // Initial setup
   renderShipSelector();
   syncModeButtons();
+  bindRadioGroup(ui.shipGrid);
+  bindRadioGroup(ui.modeGroup);
   renderTitleRecords();
   updateMuteUi();
 
   const FIXED_DT = 1 / 60;
+  const HUD_INTERVAL = 0.1;
   let accum = 0;
 
   createCanvasGame({
@@ -683,7 +782,11 @@ function bootstrap() {
         audio.handleEvents(events);
 
         const snap = engine.getSnapshot();
-        syncHud(snap);
+        hudAccum += rawDt;
+        if (hudAccum >= HUD_INTERVAL || engine.state !== 'playing') {
+          hudAccum = 0;
+          syncHud(snap);
+        }
 
         if (engine.state === 'levelup') {
           openLevelUpModal();

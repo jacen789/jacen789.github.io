@@ -1,4 +1,4 @@
-import { prefersReducedMotion } from '../../../../shared/app-kit.js';
+import { watchReducedMotion } from '../../../../shared/app-kit.js';
 import { drawMinions } from './minions.js';
 import { drawObjectiveCue, drawPilotMarker } from './edge-indicators.js';
 import { isAssisted } from '../core/battle-guide.js';
@@ -63,6 +63,10 @@ export class GameRenderer {
     this._emaFrameMs = 16.6;
     this._lowFpsSec = 0;
     this._highFpsSec = 0;
+    this._reducedMotion = false;
+    this._unwatchReducedMotion = watchReducedMotion((reduced) => {
+      this._reducedMotion = Boolean(reduced);
+    });
 
     this.sprites = new SpriteAtlas();
     this._minimapState = {
@@ -87,6 +91,11 @@ export class GameRenderer {
 
     this._skillAim = null;
     this.syncDpr(true);
+  }
+
+  destroy() {
+    this._unwatchReducedMotion?.();
+    this._unwatchReducedMotion = null;
   }
 
   setSkillAim(aim) {
@@ -187,7 +196,7 @@ export class GameRenderer {
     if (local) this.headAngle = local.angle;
 
     const guided = isAssisted(world, local);
-    const shake = prefersReducedMotion() ? 0 : guided ? .3 : 1;
+    const shake = this._reducedMotion ? 0 : guided ? 0.3 : 1;
     const camX = (world.camX ?? local?.x ?? CANVAS_W * 0.5) + (world._camPunchX || 0) * shake;
     const camY = (world.camY ?? local?.y ?? CANVAS_H * 0.5) + (world._camPunchY || 0) * shake;
     const zoom = (world.camZoom || 1) + (world._camZoomPunch || 0) * shake;

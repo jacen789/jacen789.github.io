@@ -64,42 +64,53 @@ export class SurvivorAudio extends Synth {
     this.noise({ dur: 0.13, gain: 0.08, filterFreq: 420, q: 1.1 });
   }
 
-  playLevelUp() {
-    this.arp([523.25, 659.25, 783.99, 1046.5, 1174.66], { dur: 0.34, type: 'triangle', gain: 0.12, step: 0.055 });
+  playLevelUp(delayOffset = 0) {
+    if (!this.throttle('levelup', 180)) return false;
+    this.arp([523.25, 659.25, 783.99, 1046.5, 1174.66], { dur: 0.34, type: 'triangle', gain: 0.12, step: 0.055, delay: delayOffset });
+    return true;
   }
 
-  playEvolution() {
+  playEvolution(delayOffset = 0) {
+    if (!this.throttle('evolution', 220)) return false;
     [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98].forEach((f, i) => {
-      this.tone({ freq: f, dur: 0.42, type: 'triangle', gain: 0.13, delay: i * 0.05 });
-      this.tone({ freq: f * 0.5, dur: 0.38, type: 'sine', gain: 0.07, delay: i * 0.05 });
+      this.tone({ freq: f, dur: 0.42, type: 'triangle', gain: 0.13, delay: delayOffset + i * 0.05 });
+      this.tone({ freq: f * 0.5, dur: 0.38, type: 'sine', gain: 0.07, delay: delayOffset + i * 0.05 });
     });
+    return true;
   }
 
   playBossAlert() {
+    if (!this.throttle('boss_alert', 250)) return;
     this.tone({ freq: 146.83, endFreq: 138.59, dur: 0.42, type: 'sawtooth', gain: 0.16 });
     this.tone({ freq: 110.0, endFreq: 98.0, dur: 0.46, type: 'sawtooth', gain: 0.17, delay: 0.26 });
     this.tone({ freq: 293.66, endFreq: 277.18, dur: 0.38, type: 'triangle', gain: 0.09, delay: 0.26 });
   }
 
-  playChestJackpot() {
-    this.arp([587.33, 739.99, 880.0, 1174.66, 1479.98, 1760.0], { dur: 0.32, type: 'triangle', gain: 0.125, step: 0.048 });
+  playChestJackpot(delayOffset = 0) {
+    if (!this.throttle('chest', 220)) return false;
+    this.arp([587.33, 739.99, 880.0, 1174.66, 1479.98, 1760.0], { dur: 0.32, type: 'triangle', gain: 0.125, step: 0.048, delay: delayOffset });
+    return true;
   }
 
   playRepair() {
+    if (!this.throttle('repair', 120)) return;
     this.tone({ freq: 523.25, endFreq: 783.99, dur: 0.16, type: 'sine', gain: 0.11 });
     this.tone({ freq: 783.99, endFreq: 1046.5, dur: 0.2, type: 'triangle', gain: 0.1, delay: 0.07 });
   }
 
   playMagnet() {
+    if (!this.throttle('magnet', 160)) return;
     this.tone({ freq: 340, endFreq: 1280, dur: 0.36, type: 'sine', gain: 0.13 });
     this.tone({ freq: 510, endFreq: 1920, dur: 0.34, type: 'triangle', gain: 0.07, delay: 0.04 });
   }
 
   playVictory() {
+    if (!this.throttle('victory', 300)) return;
     this.arp([523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98], { dur: 0.55, type: 'triangle', gain: 0.12, step: 0.07 });
   }
 
   playGameOver() {
+    if (!this.throttle('gameover', 300)) return;
     [392.0, 349.23, 293.66, 220.0].forEach((f, i) => {
       this.tone({ freq: f, endFreq: f * 0.94, dur: 0.36, type: 'triangle', gain: 0.12, delay: i * 0.1 });
     });
@@ -107,6 +118,7 @@ export class SurvivorAudio extends Synth {
 
   handleEvents(events) {
     if (!events || events.length === 0) return;
+    let fanfareDelay = 0;
     for (let i = 0; i < events.length; i += 1) {
       const ev = events[i];
       switch (ev.type) {
@@ -120,11 +132,17 @@ export class SurvivorAudio extends Synth {
         case 'weapon_drone': this.playDroneShot(); break;
         case 'enemy_kill': this.playEnemyKill(); break;
         case 'player_hit': this.playPlayerHit(); break;
-        case 'levelup': this.playLevelUp(); break;
-        case 'weapon_evolved': this.playEvolution(); break;
+        case 'levelup':
+          if (this.playLevelUp(fanfareDelay)) fanfareDelay += 0.24;
+          break;
+        case 'weapon_evolved':
+          if (this.playEvolution(fanfareDelay)) fanfareDelay += 0.26;
+          break;
         case 'boss_spawn': this.playBossAlert(); break;
         case 'boss_killed': this.playExplosion(true); break;
-        case 'chest_jackpot': this.playChestJackpot(); break;
+        case 'chest_jackpot':
+          if (this.playChestJackpot(fanfareDelay)) fanfareDelay += 0.26;
+          break;
         case 'pickup_repair': this.playRepair(); break;
         case 'pickup_magnet': this.playMagnet(); break;
         case 'victory': this.playVictory(); break;

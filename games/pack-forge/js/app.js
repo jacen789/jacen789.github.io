@@ -1,6 +1,6 @@
-import { loadCareer, saveCareer, recordRunResult } from './career.js';
+import { loadCareer, saveCareer, recordRunResult, isDailyCleared } from './career.js';
 import { recordDailyStamp } from '../../../shared/game-storage.js';
-export { STORAGE_KEY, createDefaultCareer, loadCareer, saveCareer, recordRunResult } from './career.js';
+export { STORAGE_KEY, createDefaultCareer, loadCareer, saveCareer, recordRunResult, isDailyCleared } from './career.js';
 import { setupLightDismissFallback } from '../../../shared/dialog.js';
 import { ScreenAwake } from '../../../shared/screen-awake.js';
 import { celebrate } from '../../../shared/celebrate.js';
@@ -40,7 +40,15 @@ import {
   normalizeRotation,
 } from './engine.js';
 import { PackForgeAudio } from './audio.js';
-import { el, svgEl, registerServiceWorker, bindIds } from '../../../shared/app-kit.js';
+import {
+  bindIds,
+  el,
+  isImeEvent,
+  prefersReducedMotion,
+  registerServiceWorker,
+  svgEl,
+  watchReducedMotion,
+} from '../../../shared/app-kit.js';
 
 const ITEM_ICON_ALIASES = {
   blade_gold: 'blade', blade_cryo: 'blade', blade_flame: 'blade', saber: 'blade', reaper: 'blade',
@@ -202,6 +210,7 @@ function boot() {
     isPointerDragging: false,
     battleSpeed: 1,
     battleRafId: null,
+    battleTickFn: null,
     lastFrameTs: 0,
     simAccum: 0,
     firingUntil: new Map(), // instanceId -> timestamp ms
@@ -209,7 +218,13 @@ function boot() {
     bannerBadge: '整备阶段',
     bannerText: dom.bannerText.textContent,
     careerRecordedThisRun: false,
+    reducedMotion: prefersReducedMotion(),
   };
+
+  watchReducedMotion((reduced) => {
+    ui.reducedMotion = reduced;
+    if (reduced && dom.fxStage) dom.fxStage.replaceChildren();
+  });
 
   function announce(message) {
     if (!dom.liveRegion) return;
@@ -348,6 +363,9 @@ function boot() {
   function renderTopHud(s, blueprints) {
     const cmd = game.getCommander();
     dom.dailyTag.hidden = s.mode !== 'daily';
+    if (s.mode === 'daily') {
+      dom.dailyTag.textContent = isDailyCleared(career, s.dailyKey) ? '✦ 今日已通关' : '✦ 每日星域';
+    }
     dom.modeStandard.classList.toggle('is-active', s.mode === 'standard');
     dom.modeStandard.setAttribute('aria-pressed', String(s.mode === 'standard'));
     dom.modeDaily.classList.toggle('is-active', s.mode === 'daily');
@@ -1072,8 +1090,11 @@ function boot() {
     dom.rivalList.replaceChildren(...rivalChips);
   }
 
+  const MAX_FLOAT_NUMS = 12;
+
   function spawnFloatNumber(side, text, kind = 'dmg') {
-    if (dom.fxStage.childElementCount > 18) {
+    if (ui.reducedMotion || prefersReducedMotion()) return;
+    while (dom.fxStage.childElementCount >= MAX_FLOAT_NUMS) {
       dom.fxStage.firstElementChild?.remove();
     }
     const node = el('span', `pf-float-num pf-float-num--${kind}`, text);
@@ -1098,9 +1119,11 @@ function boot() {
       if (ev.type === 'attack') {
         const label = ev.crit ? `💥 -${ev.value}` : `-${ev.value}`;
         spawnFloatNumber(ev.targetSide, label, ev.crit ? 'crit' : 'dmg');
-        const targetCard = ev.targetSide === 'player' ? dom.fighterPlayer : dom.fighterRival;
-        targetCard.classList.add('is-hit');
-        setTimeout(() => targetCard.classList.remove('is-hit'), 120);
+        if (!ui.reducedMotion) {
+          const targetCard = ev.targetSide === 'player' ? dom.fighterPlayer : dom.fighterRival;
+          targetCard.classList.add('is-hit');
+          setTimeout(() => targetCard.classList.remove('is-hit'), 120);
+        }
         if (!playedSoundThisTick) {
           audio.playHit(ev.crit, ev.category === 'drone');
           playedSoundThisTick = true;
@@ -1123,18 +1146,30 @@ function boot() {
           audio.playHit(true, true);
           playedSoundThisTick = true;
         }
+      } else if (ev.type === 'status') {
+        if (!playedSoundThisTick && ev.side === 'player') {
+          audio.playStatus(ev.kind);
+          playedSoundThisTick = true;
+        }
       } else if (ev.type === 'burn_tick' || ev.type === 'poison_tick') {
         if (ev.value >= 3) {
           spawnFloatNumber(ev.targetSide, `${ev.type === 'burn_tick' ? '🔥' : '☠'} -${ev.value}`, 'dot');
+        }
+        if (!playedSoundThisTick) {
+          audio.playStatus(ev.type === 'burn_tick' ? 'burn' : 'poison');
+          playedSoundThisTick = true;
         }
       }
     }
   }
 
-  function stopBattleLoop() {
+  function stopBattleLoop(clearTick = true) {
     if (ui.battleRafId !== null) {
       cancelAnimationFrame(ui.battleRafId);
       ui.battleRafId = null;
+    }
+    if (clearTick) {
+      ui.battleTickFn = null;
     }
   }
 
@@ -1159,8 +1194,8 @@ function boot() {
   }
 
   function persistCareerIfNeeded() {
-    if (ui.careerRecordedThisRun && game.state.phase !== 'gameover') return;
     const s = game.state;
+    if (ui.careerRecordedThisRun && s.phase !== 'gameover') return;
     const victory = s.wins >= VICTORY_WINS;
     const res = recordRunResult(career, {
       runWins: s.wins,
@@ -1169,10 +1204,15 @@ function boot() {
       forgedCount: s.forgedCount,
       victory,
       daily: s.mode === 'daily',
+      dailyKey: s.dailyKey,
+      alreadyRecorded: ui.careerRecordedThisRun,
     });
     career = res.career;
     saveCareer(career);
-    if (s.mode === 'daily') recordDailyStamp('pack-forge', { dateKey: s.dailyKey, score: s.wins, label: `${s.wins} 胜` });
+    if (s.mode === 'daily') {
+      recordDailyStamp('pack-forge', { dateKey: s.dailyKey, score: s.wins, label: `${s.wins} 胜` });
+      dom.dailyTag.textContent = isDailyCleared(career, s.dailyKey) ? '✦ 今日已通关' : '✦ 每日星域';
+    }
     ui.careerRecordedThisRun = true;
   }
 
@@ -1207,8 +1247,9 @@ function boot() {
     const build = computeBuildStats(game.state.gridItems, game.state.commanderId);
     let lastStatsTs = -Infinity;
     const tickLoop = (ts) => {
-      if (game.state.phase !== 'battle' || !game.battle) return;
-      const elapsedSec = Math.min(0.1, (ts - ui.lastFrameTs) / 1000);
+      ui.battleRafId = null;
+      if (document.hidden || game.state.phase !== 'battle' || !game.battle) return;
+      const elapsedSec = Math.min(0.1, Math.max(0, (ts - ui.lastFrameTs) / 1000));
       ui.lastFrameTs = ts;
       ui.simAccum += elapsedSec * ui.battleSpeed;
 
@@ -1240,8 +1281,25 @@ function boot() {
       ui.battleRafId = requestAnimationFrame(tickLoop);
     };
 
-    ui.battleRafId = requestAnimationFrame(tickLoop);
+    ui.battleTickFn = tickLoop;
+    if (!document.hidden) {
+      ui.battleRafId = requestAnimationFrame(tickLoop);
+    }
   }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) {
+      stopBattleLoop(false);
+    } else if (game.state.phase === 'battle' && game.battle && !game.battle.finished && ui.battleTickFn && ui.battleRafId === null) {
+      ui.lastFrameTs = performance.now();
+      ui.battleRafId = requestAnimationFrame(ui.battleTickFn);
+    }
+  });
+
+  window.addEventListener('pagehide', () => {
+    stopBattleLoop();
+    screenAwake.destroy();
+  });
 
   function advanceRoundFlow() {
     if (game.state.phase === 'gameover' || game.state.phase === 'victory_choice') {
@@ -1977,6 +2035,7 @@ function boot() {
 
   // Global Keyboard Shortcuts
   document.addEventListener('keydown', (event) => {
+    if (isImeEvent(event)) return;
     const anyDialogOpen = [
       dom.commanderDialog,
       dom.blueprintDialog,
@@ -1985,14 +2044,15 @@ function boot() {
       dom.intelDialog,
     ].some((d) => d && d.open);
 
-    if (event.key === 'Escape' && !anyDialogOpen && ui.held) {
+    if (event.key === 'Escape' && !anyDialogOpen && (ui.held || ui.selected)) {
+      event.preventDefault();
       cancelSelection();
       return;
     }
 
     if (anyDialogOpen || event.repeat) return;
     if (event.metaKey || event.ctrlKey || event.altKey) return;
-    if (event.code === 'Space' && event.target.matches('button:focus-visible')) return;
+    if (event.code === 'Space' && event.target?.matches?.('button:focus-visible')) return;
 
     const key = event.key.toLowerCase();
     if (key === 'r') {

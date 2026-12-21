@@ -1,5 +1,4 @@
-import { setupLightDismissFallback } from '../../../shared/dialog.js';
-import { createCanvasGame } from '../../../shared/game-shell.js';
+import { bindMuteToggle, createCanvasGame } from '../../../shared/game-shell.js';
 import { celebrate } from '../../../shared/celebrate.js';
 import {
   ENEMY_SPECS,
@@ -11,7 +10,16 @@ import {
 } from './engine.js';
 import { TacticalBreachRenderer } from './render.js';
 import { TacticalBreachAudio } from './audio.js';
-import { el, bindIds } from '../../../shared/app-kit.js';
+import {
+  el,
+  bindIds,
+  bindDialogFallback,
+  bindRadioGroup,
+  openDialog,
+  closeDialog,
+  isImeEvent,
+  watchReducedMotion,
+} from '../../../shared/app-kit.js';
 import { gameStorage, readJson, recordDailyStamp, writeJson } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'tactical_breach_v1';
@@ -28,7 +36,7 @@ export function createDefaultCareer() {
 
 export function loadCareer(storage = null) {
   const parsed = readJson(STORAGE_KEY, null, { storage: storage || gameStorage() });
-  if (!parsed || typeof parsed !== 'object') return createDefaultCareer();
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return createDefaultCareer();
   return {
     bestScore: Number.isFinite(parsed.bestScore) ? Math.max(0, Math.floor(parsed.bestScore)) : 0,
     bestSector: Number.isFinite(parsed.bestSector) ? Math.max(0, Math.floor(parsed.bestSector)) : 0,
@@ -79,9 +87,12 @@ function boot() {
     summaryDailyBtn
   `);
 
-  setupLightDismissFallback(dom.rulesDialog);
-  setupLightDismissFallback(dom.upgradeDialog);
-  setupLightDismissFallback(dom.summaryDialog);
+  bindDialogFallback(dom.rulesDialog);
+  bindDialogFallback(dom.upgradeDialog);
+  bindDialogFallback(dom.summaryDialog);
+  bindRadioGroup(dom.mechRoster);
+  bindMuteToggle(dom.muteBtn, audio);
+  watchReducedMotion((reduced) => renderer.setReducedMotion(reduced));
 
   let career = loadCareer();
   let selectedMechId = 'vanguard';
@@ -91,6 +102,39 @@ function boot() {
   let activeHint = null;
   let runRecorded = false;
   let currentMode = new URLSearchParams(window.location.search).get('mode') === 'daily' ? 'daily' : 'standard';
+
+  // Dirty cache avoids structuredClone + BFS 60x/sec in the render loop
+  let stateDirty = true;
+  let overlayDirty = true;
+  let cachedRenderState = null;
+  let cachedOverlay = null;
+
+  function markStateDirty() {
+    stateDirty = true;
+    overlayDirty = true;
+  }
+
+  function markOverlayDirty() {
+    overlayDirty = true;
+  }
+
+  function getCachedRenderState() {
+    if (stateDirty || !cachedRenderState) {
+      cachedRenderState = game.getRenderState();
+      stateDirty = false;
+      overlayDirty = true;
+    }
+    return cachedRenderState;
+  }
+
+  function getCachedOverlay() {
+    const state = getCachedRenderState();
+    if (overlayDirty || !cachedOverlay) {
+      cachedOverlay = computeUiOverlay(state);
+      overlayDirty = false;
+    }
+    return cachedOverlay;
+  }
 
   function setBanner(badge, text, tone = 'idle') {
     dom.banner.dataset.tone = tone;
@@ -109,6 +153,7 @@ function boot() {
       aimMode = false;
     }
     armedTarget = null;
+    markOverlayDirty();
   }
 
   function getSelectedMech() {
@@ -230,7 +275,7 @@ function boot() {
           processEvents(game.consumeEvents());
           activeHint = null;
           pickDefaultReadyMech();
-          if (dom.upgradeDialog.open) dom.upgradeDialog.close();
+          closeDialog(dom.upgradeDialog);
           setBanner('强化就绪', `已装配「${choice.name}（${choice.tag}）」，进入第 ${res.nextSector} 防区！`, 'good');
           syncUi();
         }
@@ -238,13 +283,12 @@ function boot() {
       dom.upgradeGrid.append(btn);
     }
 
-    if (!dom.upgradeDialog.open) {
-      dom.upgradeDialog.showModal();
-    }
+    openDialog(dom.upgradeDialog);
   }
 
   function openSummaryModal(renderState) {
     const victory = renderState.phase === 'victory';
+    const allDown = !victory && renderState.mechs.every((m) => m.disabled);
     let isNewBest = false;
     if (!runRecorded) {
       runRecorded = true;
@@ -257,18 +301,30 @@ function boot() {
       career = recorded.career;
       isNewBest = recorded.isNewBest;
       saveCareer(career);
-      if (renderState.mode === 'daily') recordDailyStamp('tactical-breach', { dateKey: renderState.dailyKey, score: renderState.score, label: `第 ${renderState.sector} 区` });
+      if (renderState.mode === 'daily') {
+        recordDailyStamp('tactical-breach', {
+          dateKey: renderState.dailyKey,
+          score: renderState.score,
+          label: `第 ${renderState.sector} 区`,
+        });
+      }
       renderRecordsStrip();
     }
 
     dom.summaryEyebrow.textContent = victory
       ? 'ALL SECTORS SECURED · 四防区全境肃清'
-      : 'POWER GRID OFFLINE · 电力网格崩溃';
-    dom.summaryTitle.textContent = victory ? '防线全胜 · 断轨凯旋' : '电网失守 · 战术撤离';
+      : allDown
+        ? 'ALL MECHS DISABLED · 机甲编队瘫痪'
+        : 'POWER GRID OFFLINE · 电力网格崩溃';
+    dom.summaryTitle.textContent = victory
+      ? '防线全胜 · 断轨凯旋'
+      : allDown
+        ? '编队瘫痪 · 战术撤离'
+        : '电网失守 · 战术撤离';
 
     dom.summaryBadges.replaceChildren();
     if (renderState.mode === 'daily') {
-      dom.summaryBadges.append(el('span', 'tb-tag', `✦ 每日种子 ${getDailyKey().slice(-10)}`));
+      dom.summaryBadges.append(el('span', 'tb-tag', `✦ 每日种子 ${renderState.dailyKey || getDailyKey().slice(-10)}`));
     }
     if (isNewBest) {
       dom.summaryBadges.append(el('span', 'tb-tag tb-tag--kill', '★ 刷新最高分纪录'));
@@ -285,7 +341,9 @@ function boot() {
 
     dom.summaryNote.textContent = victory
       ? `三台黄铜机甲成功击溃领主母虫，以 ${renderState.powerGrid}/${renderState.maxPowerGrid} 剩余电力守住全部 4 座轨道防区！`
-      : `在第 ${renderState.sector} 防区（回合 ${renderState.turn}/${renderState.turnsPerSector}）电力网格耗尽。善用「裂谷秒杀」「撞壁 +1」与「友军误伤」可无伤化解危机！`;
+      : allDown
+        ? `在第 ${renderState.sector} 防区（回合 ${renderState.turn}/${renderState.turnsPerSector}）全队机甲均已瘫痪。善用「裂谷秒杀」「撞壁 +1」与「护盾」保护机甲编队！`
+        : `在第 ${renderState.sector} 防区（回合 ${renderState.turn}/${renderState.turnsPerSector}）电力网格耗尽。善用「裂谷秒杀」「撞壁 +1」与「友军误伤」可无伤化解危机！`;
 
     dom.summaryGrid.replaceChildren();
     const metrics = [
@@ -300,9 +358,7 @@ function boot() {
       dom.summaryGrid.append(box);
     }
 
-    if (!dom.summaryDialog.open) {
-      dom.summaryDialog.showModal();
-    }
+    openDialog(dom.summaryDialog);
   }
 
   function updateIntelCard(renderState, overlay) {
@@ -398,8 +454,9 @@ function boot() {
     confirmPass = false;
     dom.endTurnBtn.querySelector('span').textContent = '结束回合';
     dom.endTurnBtn.classList.remove('is-confirming');
-    const state = game.getRenderState();
-    const overlay = computeUiOverlay(state);
+    markStateDirty();
+    const state = getCachedRenderState();
+    const overlay = getCachedOverlay();
 
     // Top bar telemetry
     dom.dailyTag.hidden = state.mode !== 'daily';
@@ -431,17 +488,24 @@ function boot() {
     dom.reopenUpgradeBtn.hidden = !(state.phase === 'upgrade' && !dom.upgradeDialog.open);
 
     // Mech roster cards
+    const hadFocusInRoster = dom.mechRoster.contains(document.activeElement);
     const readyCount = state.mechs.filter((m) => !m.disabled && !m.acted).length;
     dom.readyCount.textContent = `${readyCount}/3 待命`;
     dom.mechRoster.replaceChildren();
+    let selectedCard = null;
 
     for (const m of state.mechs) {
       const spec = MECH_SPECS[m.id];
       const btn = el('button', 'tb-mech-card');
       btn.type = 'button';
       btn.setAttribute('role', 'radio');
-      btn.setAttribute('aria-checked', String(selectedMechId === m.id));
-      if (selectedMechId === m.id) btn.classList.add('is-selected');
+      const isSel = selectedMechId === m.id;
+      btn.setAttribute('aria-checked', String(isSel));
+      btn.tabIndex = isSel ? 0 : -1;
+      if (isSel) {
+        btn.classList.add('is-selected');
+        selectedCard = btn;
+      }
       if (m.acted) btn.classList.add('is-acted');
       if (m.disabled) btn.classList.add('is-disabled');
 
@@ -478,6 +542,7 @@ function boot() {
       });
       dom.mechRoster.append(btn);
     }
+    if (hadFocusInRoster && selectedCard) selectedCard.focus();
 
     // Weapon & stance panel
     const selMech = getSelectedMech();
@@ -534,8 +599,8 @@ function boot() {
     activeHint = null;
     armedTarget = null;
     hoverTile = null;
-    if (dom.upgradeDialog.open) dom.upgradeDialog.close();
-    if (dom.summaryDialog.open) dom.summaryDialog.close();
+    closeDialog(dom.upgradeDialog);
+    closeDialog(dom.summaryDialog);
 
     game.start({ mode: currentMode });
     processEvents(game.consumeEvents());
@@ -561,7 +626,7 @@ function boot() {
 
     if (game.phase === 'defeat') {
       syncUi();
-      openSummaryModal(game.getRenderState());
+      openSummaryModal(getCachedRenderState());
       return;
     }
 
@@ -571,7 +636,7 @@ function boot() {
 
   function handleEndTurn() {
     if (game.phase !== 'player') return;
-    const preview = game.getRenderState();
+    const preview = getCachedRenderState();
     const ready = preview.mechs.filter(m => !m.disabled && !m.acted).length;
     if (ready && !confirmPass) {
       const loss = Math.min(preview.powerGrid, preview.projectedGridDamage);
@@ -587,22 +652,28 @@ function boot() {
     if (!res.ok) return;
     processEvents(game.consumeEvents());
 
-    const state = game.getRenderState();
+    markStateDirty();
+    const state = getCachedRenderState();
     if (state.phase === 'victory' || state.phase === 'defeat') {
+      const allDown = state.phase === 'defeat' && state.mechs.every((m) => m.disabled);
       setBanner(
-        state.phase === 'victory' ? '战役胜利' : '电网崩溃',
-        state.phase === 'victory' ? '4 座防区全部肃清，断轨行动完美收官！' : '电力网格耗尽，查看终盘战报或重新部署。',
+        state.phase === 'victory' ? '战役胜利' : allDown ? '编队瘫痪' : '电网崩溃',
+        state.phase === 'victory'
+          ? '4 座防区全部肃清，断轨行动完美收官！'
+          : allDown
+            ? '三台机甲全部瘫痪，查看终盘战报或重新部署。'
+            : '电力网格耗尽，查看终盘战报或重新部署。',
         state.phase === 'victory' ? 'good' : 'warn'
       );
       syncUi();
-      openSummaryModal(state);
+      openSummaryModal(getCachedRenderState());
       return;
     }
 
     if (state.phase === 'upgrade') {
       setBanner('防区肃清', `防区 ${state.sector} 守卫成功！电力网格修复 +1，请选择强化模块。`, 'good');
       syncUi();
-      openUpgradeModal(state);
+      openUpgradeModal(getCachedRenderState());
       return;
     }
 
@@ -678,21 +749,27 @@ function boot() {
       (tile?.r ?? -1) !== (hoverTile?.r ?? -1) || (tile?.c ?? -1) !== (hoverTile?.c ?? -1);
     if (changed) {
       hoverTile = tile;
-      syncUi();
+      markOverlayDirty();
+      const state = getCachedRenderState();
+      const overlay = getCachedOverlay();
+      updateIntelCard(state, overlay);
     }
   });
 
   canvas.addEventListener('pointerleave', () => {
     if (hoverTile) {
       hoverTile = null;
-      syncUi();
+      markOverlayDirty();
+      const state = getCachedRenderState();
+      const overlay = getCachedOverlay();
+      updateIntelCard(state, overlay);
     }
   });
 
   canvas.addEventListener('contextmenu', (event) => {
     event.preventDefault();
     if (game.phase !== 'player') return;
-    if (aimMode || activeHint) {
+    if (aimMode || activeHint || armedTarget) {
       activeHint = null;
       aimMode = false;
       armedTarget = null;
@@ -779,7 +856,7 @@ function boot() {
     }
 
     // Clicking elsewhere cancels the pending action.
-    if (aimMode || activeHint) {
+    if (aimMode || activeHint || armedTarget) {
       activeHint = null;
       aimMode = false;
       armedTarget = null;
@@ -793,13 +870,7 @@ function boot() {
   dom.restartBtn.addEventListener('click', () => startNewCampaign(currentMode));
   dom.rulesBtn.addEventListener('click', () => {
     renderRecordsStrip();
-    dom.rulesDialog.showModal();
-  });
-  dom.muteBtn.addEventListener('click', () => {
-    const next = !audio.isMuted();
-    audio.setMuted(next);
-    dom.muteBtn.setAttribute('aria-pressed', String(next));
-    dom.muteBtn.textContent = next ? '✕' : '♪';
+    openDialog(dom.rulesDialog);
   });
 
   dom.stanceMove.addEventListener('click', () => {
@@ -847,18 +918,31 @@ function boot() {
   dom.endTurnBtn.addEventListener('click', handleEndTurn);
 
   dom.reopenUpgradeBtn.addEventListener('click', () => {
-    if (game.phase === 'upgrade') openUpgradeModal(game.getRenderState());
+    if (game.phase === 'upgrade') openUpgradeModal(getCachedRenderState());
   });
   dom.upgradeDialog.addEventListener('close', () => syncUi());
 
   dom.summaryRetryBtn.addEventListener('click', () => startNewCampaign(currentMode));
   dom.summaryDailyBtn.addEventListener('click', () => startNewCampaign('daily'));
 
-  // Keyboard shortcuts: 1/2/3, Q/Space, U, H, Z, E, R, M, ?
+  // Keyboard shortcuts: 1/2/3, Q/Space, Esc, U, H, Z, E, R, M, ?
   window.addEventListener('keydown', (event) => {
-    if (event.metaKey || event.ctrlKey || event.altKey) return;
+    if (event.metaKey || event.ctrlKey || event.altKey || isImeEvent(event)) return;
+    const tag = event.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
     const anyDialogOpen = dom.rulesDialog.open || dom.upgradeDialog.open || dom.summaryDialog.open;
     if (anyDialogOpen) return;
+
+    if (event.key === 'Escape') {
+      if (aimMode || activeHint || armedTarget) {
+        event.preventDefault();
+        activeHint = null;
+        aimMode = false;
+        armedTarget = null;
+        syncUi();
+      }
+      return;
+    }
 
     const key = event.key.toLowerCase();
     if (key === '1' || key === '2' || key === '3') {
@@ -921,10 +1005,16 @@ function boot() {
         renderer.resize(rect.width, rect.height, window.devicePixelRatio || 1);
       }
     },
+    onInputReset: () => {
+      if (hoverTile) {
+        hoverTile = null;
+        markOverlayDirty();
+      }
+    },
     onFrame: (dt) => {
       renderer.step(dt);
-      const state = game.getRenderState();
-      const overlay = computeUiOverlay(state);
+      const state = getCachedRenderState();
+      const overlay = getCachedOverlay();
       renderer.render(state, overlay);
     },
   });

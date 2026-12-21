@@ -2,7 +2,7 @@
  * PULSE BEAT · Slim Game Controller powered by shared/game-shell.js & shared/app-kit.js.
  */
 
-import { createOverlayController, createStateMachine, el, shareContent } from '../../../shared/app-kit.js';
+import { bindRadioGroup, createOverlayController, createStateMachine, el, isImeEvent, shareContent, watchReducedMotion } from '../../../shared/app-kit.js';
 import { celebrate } from '../../../shared/celebrate.js';
 import { bindMuteToggle, bindTouchPads, createCanvasGame } from '../../../shared/game-shell.js';
 import { readJson, recordDailyStamp, writeJson } from '../../../shared/game-storage.js';
@@ -24,7 +24,12 @@ const KEY_TO_LANE = new Map([
 function boot() {
   const $ = (id) => document.getElementById(id);
   const canvas = $('pulse-canvas');
-  const overlays = createOverlayController({ lobby: $('lobby-overlay'), result: $('result-overlay') });
+  const live = $('pulse-live');
+  const overlays = createOverlayController({
+    lobby: $('lobby-overlay'),
+    pause: $('pause-overlay'),
+    result: $('result-overlay'),
+  });
   const btnPause = $('btn-pause');
   const speedSelect = $('speed-select');
   const offsetRange = $('offset-range');
@@ -33,10 +38,15 @@ function boot() {
   const audio = new PulseAudio();
   const juice = new JuiceBox({ maxParticles: 110 });
   const renderer = new PulseRenderer(canvas, juice);
+  watchReducedMotion((reduced) => renderer.setReducedMotion(reduced));
+
+  const announce = (msg) => { if (live) live.textContent = msg; };
 
   let records = { ...createDefaultRecords(), ...(readJson(STORAGE_KEY) || {}) };
   let selectedTrackId = new URLSearchParams(window.location.search).get('mode') === 'daily' ? 'daily' : TRACKS[0].id;
   let session = null;
+  let resumeCountdownSec = 0;
+  let lastCountdownBeat = 0;
 
   const flow = createStateMachine('lobby', {
     lobby: ['playing'],
@@ -47,6 +57,7 @@ function boot() {
     btnPause.disabled = !(next === 'playing' || next === 'paused');
     btnPause.textContent = next === 'paused' ? '继续' : '暂停';
     if (next === 'lobby') overlays.open('lobby');
+    else if (next === 'paused') overlays.open('pause');
     else if (next === 'finished') overlays.open('result');
     else overlays.closeAll();
   });
@@ -84,11 +95,13 @@ function boot() {
     $('career-strip').textContent = `最高分 ${records.bestScore.toLocaleString()} · 最大连击 ${records.bestCombo} · 全连 ${records.fullCombos} 次`;
     $('track-grid').replaceChildren(...[...TRACKS, createDailyTrack()].map((track) => {
       const best = records.trackBests?.[track.id];
+      const selected = track.id === selectedTrackId;
       return el('button', {
         type: 'button',
         class: 'track-card',
         role: 'radio',
-        'aria-checked': String(track.id === selectedTrackId),
+        tabIndex: selected ? 0 : -1,
+        'aria-checked': String(selected),
         onClick: () => { selectedTrackId = track.id; renderLobby(); },
       },
       el('div', { class: 'track-title', text: track.name }),
@@ -96,6 +109,7 @@ function boot() {
       el('div', { class: 'track-best', text: best ? `最佳 ${best.grade} · ${best.score.toLocaleString()} (${best.accuracy}%)` : track.subtitle }));
     }));
   }
+  bindRadioGroup($('track-grid'));
 
   function syncHud() {
     if (!session) return;
@@ -122,6 +136,8 @@ function boot() {
     writeJson(STORAGE_KEY, records);
 
     releaseAllLanes();
+    resumeCountdownSec = 0;
+    lastCountdownBeat = 0;
     session = createSession(trackId, {
       speed: Number(speedSelect.value) || 1,
       offsetMs: records.offsetMs,
@@ -132,11 +148,13 @@ function boot() {
     juice.clear();
     flow.reset('playing');
     syncHud();
+    announce(`开始演奏 ${session.track.name}`);
     shell.syncAwake();
   }
 
   function openLobby() {
     if (session && session.phase === 'playing') session.phase = 'paused';
+    resumeCountdownSec = 0;
     releaseAllLanes();
     renderLobby();
     flow.reset('lobby');
@@ -182,6 +200,7 @@ function boot() {
       }
     }
 
+    announce(`演奏完成，评级 ${summary.grade}，得分 ${summary.score}`);
     flow.transition('finished');
     shell.syncAwake();
   }
@@ -191,14 +210,14 @@ function boot() {
     lanePads[lane]?.classList.toggle('is-active', down);
     if (!session) return;
     session.laneHeld[lane] = down;
-    if (!down || !flow.is('playing')) return;
+    if (!down || !flow.is('playing') || resumeCountdownSec > 0) return;
     audio.unlock();
     const hit = judgeLaneHit(session, lane);
     if (hit) {
       renderer.triggerJudge(hit.judge, lane, hit.deltaMs);
       audio.playHit(hit.judge, hit.note.pitchDeg, session.track.rootHz, hit.fever);
     } else {
-      audio.tone({ type: 'sine', freq: 180 + lane * 45, dur: 0.035, vol: 0.05 });
+      audio.tone({ type: 'sine', freq: 180 + lane * 45, dur: 0.035, gain: 0.05 });
     }
     syncHud();
   }
@@ -207,16 +226,28 @@ function boot() {
     if (!session) return;
     if (flow.is('playing') && flow.transition('paused')) {
       session.phase = 'paused';
+      resumeCountdownSec = 0;
       releaseAllLanes();
+      announce('演奏已暂停');
     } else if (flow.is('paused') && flow.transition('playing')) {
       session.phase = 'playing';
+      resumeCountdownSec = 1.65;
+      lastCountdownBeat = 4;
       shell.resetClock();
+      announce('倒计时后继续演奏');
     }
     shell.syncAwake();
   }
 
+  const syncMute = bindMuteToggle($('btn-mute'), audio);
+
   window.addEventListener('keydown', (e) => {
-    if (e.repeat) return;
+    if (isImeEvent(e) || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    if (e.code === 'KeyM') {
+      audio.toggleMute();
+      syncMute();
+      return;
+    }
     if ((e.code === 'Escape' || e.code === 'KeyP') && flow.is('playing', 'paused')) {
       togglePause();
       return;
@@ -244,6 +275,9 @@ function boot() {
 
   $('btn-start').addEventListener('click', () => startTrack(selectedTrackId));
   $('btn-retry').addEventListener('click', () => startTrack(selectedTrackId));
+  $('btn-resume')?.addEventListener('click', togglePause);
+  $('btn-pause-restart')?.addEventListener('click', () => startTrack(selectedTrackId));
+  $('btn-pause-lobby')?.addEventListener('click', openLobby);
   $('btn-lobby').addEventListener('click', openLobby);
   $('btn-res-lobby').addEventListener('click', openLobby);
   $('btn-share-score')?.addEventListener('click', async () => {
@@ -258,7 +292,6 @@ function boot() {
     }
   });
   btnPause.addEventListener('click', togglePause);
-  bindMuteToggle($('btn-mute'), audio);
   speedSelect.addEventListener('change', syncTuningLabel);
   offsetRange.addEventListener('input', () => {
     syncTuningLabel();
@@ -275,15 +308,24 @@ function boot() {
     onFrame: (rawDt) => {
       const dt = juice.step(rawDt);
       if (session && flow.is('playing')) {
-        const prev = session.phase;
-        stepSession(session, dt, (step) => audio.playStep(step, session.track), (note) => {
-          renderer.triggerJudge('miss', note.lane, 0);
-          audio.playMiss();
-        });
-        syncHud();
-        if (prev === 'playing' && session.phase === 'finished') finishTrack();
+        if (resumeCountdownSec > 0) {
+          resumeCountdownSec = Math.max(0, resumeCountdownSec - rawDt);
+          const beat = Math.ceil(resumeCountdownSec / 0.55);
+          if (beat > 0 && beat < lastCountdownBeat) {
+            lastCountdownBeat = beat;
+            audio.tone({ type: 'triangle', freq: 440 + (3 - beat) * 110, dur: 0.08, gain: 0.16 });
+          }
+        } else {
+          const prev = session.phase;
+          stepSession(session, dt, (step) => audio.playStep(step, session.track), (note) => {
+            renderer.triggerJudge('miss', note.lane, 0);
+            audio.playMiss();
+          });
+          syncHud();
+          if (prev === 'playing' && session.phase === 'finished') finishTrack();
+        }
       }
-      renderer.render(session, rawDt);
+      renderer.render(session, rawDt, resumeCountdownSec);
     },
   });
 

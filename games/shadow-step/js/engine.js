@@ -360,6 +360,7 @@ export class ShadowStepGame {
 
     this.totalCores = cores.size;
     this.history = [];
+    this.hadAlarm = false;
     this.state = {
       player: { x: start.x, y: start.y, dir: 0 },
       cores,
@@ -414,7 +415,7 @@ export class ShadowStepGame {
 
   canThrowDecoy(x, y) {
     if (this.state.phase !== 'playing' || this.state.decoyLeft <= 0) return false;
-    if (isWall(this.grid, x, y)) return false;
+    if (this.isBlocked(x, y)) return false;
     const dist = Math.hypot(x - this.state.player.x, y - this.state.player.y);
     return dist > 0.5 && dist <= 4.3;
   }
@@ -429,6 +430,8 @@ export class ShadowStepGame {
     if (this.state.phase !== 'playing') return { ok: false, events: [] };
     const events = [];
     const s = this.state;
+    const freshlyLured = new Set();
+    let threwDecoyThisTurn = false;
 
     if (action.type === 'decoy') {
       if (!this.canThrowDecoy(action.x, action.y)) return { ok: false, events };
@@ -436,6 +439,7 @@ export class ShadowStepGame {
       s.decoyLeft -= 1;
       s.turns += 1;
       s.decoy = { x: action.x, y: action.y, ttl: 2 };
+      threwDecoyThisTurn = true;
       let lured = 0;
       for (const e of s.enemies) {
         if (e.kind !== 'guard') continue;
@@ -443,6 +447,7 @@ export class ShadowStepGame {
         if (d <= 4.3) {
           e.angle = Math.atan2(action.y - e.y, action.x - e.x);
           e.distractTimer = 2;
+          freshlyLured.add(e.id);
           lured += 1;
         }
       }
@@ -489,8 +494,8 @@ export class ShadowStepGame {
       return { ok: false, events };
     }
 
-    // Advance enemies
-    if (s.decoy) {
+    // Advance enemies (keep freshly thrown decoy active for 2 full guard turns)
+    if (s.decoy && !threwDecoyThisTurn) {
       s.decoy.ttl -= 1;
       if (s.decoy.ttl <= 0) s.decoy = null;
     }
@@ -500,6 +505,8 @@ export class ShadowStepGame {
         e.stepIdx = (e.stepIdx + 1) % e.dirs.length;
         e.dir = e.dirs[e.stepIdx];
         e.angle = e.dir * Math.PI * 0.5;
+      } else if (freshlyLured.has(e.id)) {
+        // Guard turned to inspect the decoy this turn; distraction ticks down on the next 2 turns
       } else if (e.distractTimer > 0) {
         e.distractTimer -= 1;
         if (e.distractTimer === 0 && e.path.length === 1) {
@@ -523,6 +530,7 @@ export class ShadowStepGame {
     for (let i = 0; i < s.enemies.length; i += 1) {
       if (isPlayerSpottedBy(this.grid, s.enemies[i], s.player.x, s.player.y)) {
         s.alerts += 1;
+        this.hadAlarm = true;
         s.phase = 'caught';
         s.spottedBy = i;
         events.push({ type: 'caught', enemyIndex: i, x: s.player.x, y: s.player.y });
@@ -536,7 +544,7 @@ export class ShadowStepGame {
   getResult() {
     const s = this.state;
     const withinPar = s.turns <= this.spec.par;
-    const ghost = s.alerts === 0;
+    const ghost = s.alerts === 0 && !this.hadAlarm;
     const stars = s.phase === 'won' ? 1 + (ghost ? 1 : 0) + (withinPar ? 1 : 0) : 0;
     const score = s.phase === 'won'
       ? Math.max(400, 1000 + Math.max(0, this.spec.par - s.turns) * 75 + (ghost ? 350 : 0) + (s.dashLeft + s.decoyLeft) * 60)

@@ -546,41 +546,73 @@ export class SpireCoreGame {
       damage = baseDamage + shivAdd + chargeAdd + strAdd;
     }
 
+    const refEnemy = targetOverride || target || (c ? c.enemies.find((e) => e.alive) : null);
+
     if (hasDamage) {
       if (c && c.weak > 0) damage = Math.floor(damage * 0.75);
       if (spec.target === 'enemy' && target && target.vulnerable > 0) {
         damage = Math.floor(damage * 1.5);
-      } else if (spec.target === 'all_enemies' && c) {
-        const refEnemy = c.enemies.find((e) => e.alive);
-        if (refEnemy && refEnemy.vulnerable > 0) {
-          damage = Math.floor(damage * 1.5);
-        }
+      } else if (spec.target === 'all_enemies' && refEnemy && refEnemy.vulnerable > 0) {
+        damage = Math.floor(damage * 1.5);
       }
       damage = Math.max(0, damage);
       if (damage > baseDamage) damageState = 'boosted';
       else if (damage < baseDamage) damageState = 'weakened';
     }
 
-    // Thermal Vent special preview
+    // Thermal Vent special preview (matches _applyCardEffectsOnce including target vulnerable ×1.5)
     let thermalDamage = 0;
     let thermalBlock = 0;
     if (fx.thermalVent) {
       const ch = c ? c.charge : 0;
       thermalDamage = ch * fx.thermalVent.dmgPerCharge;
       if (c && c.weak > 0) thermalDamage = Math.floor(thermalDamage * 0.75);
+      if (refEnemy && refEnemy.vulnerable > 0) {
+        thermalDamage = Math.floor(thermalDamage * 1.5);
+      }
+      thermalDamage = Math.max(0, thermalDamage);
       thermalBlock = ch > 0
         ? Math.max(0, ch * fx.thermalVent.blockPerCharge + (c ? c.dexterity : 0) + (this.hasRelic('aegis_dynamo') ? 2 : 0))
         : 0;
     }
 
     const totalDamage = fx.thermalVent ? thermalDamage : hasDamage ? damage * hits : 0;
+    const willEcho = Boolean(c && c.echoRemaining > 0 && (spec.type === 'attack' || spec.type === 'skill'));
+    let projectedTotalDamage = totalDamage;
+    if (willEcho && totalDamage > 0) {
+      if (fx.thermalVent) {
+        const ch2 = Math.floor((c ? c.charge : 0) / 2);
+        let cast2Thermal = ch2 * fx.thermalVent.dmgPerCharge;
+        if (c && c.weak > 0) cast2Thermal = Math.floor(cast2Thermal * 0.75);
+        if (refEnemy && refEnemy.vulnerable > 0) cast2Thermal = Math.floor(cast2Thermal * 1.5);
+        projectedTotalDamage = thermalDamage + Math.max(0, cast2Thermal);
+      } else {
+        const enemyVulnOnCast2 = Boolean((refEnemy && refEnemy.vulnerable > 0) || fx.vulnerable);
+        let cast2Dmg = 0;
+        if (fx.bodySlam) {
+          cast2Dmg = (c ? c.block : 0) + (c ? c.strength : 0);
+        } else if (fx.finisherDamage) {
+          cast2Dmg = fx.finisherDamage + (c ? c.strength : 0);
+        } else {
+          const shivAdd = fx.isShiv && c ? c.shivBonus : 0;
+          const chargeAfterCast1 = (c ? c.charge : 0) + (fx.charge || 0);
+          const chargeAdd = fx.chargeDamagePer ? chargeAfterCast1 * fx.chargeDamagePer : 0;
+          const strAdd = c ? c.strength * (fx.strMult || 1) : 0;
+          cast2Dmg = baseDamage + shivAdd + chargeAdd + strAdd;
+        }
+        if (c && c.weak > 0) cast2Dmg = Math.floor(cast2Dmg * 0.75);
+        if (enemyVulnOnCast2) cast2Dmg = Math.floor(cast2Dmg * 1.5);
+        projectedTotalDamage = totalDamage + Math.max(0, cast2Dmg) * hits;
+      }
+    }
+
     const poison = fx.poison ? fx.poison + (this.hasRelic('venom_amp') ? 2 : 0) : 0;
     const wouldKillTarget = Boolean(
       target &&
       target.alive &&
-      totalDamage > 0 &&
+      projectedTotalDamage > 0 &&
       (spec.target === 'enemy' || spec.target === 'all_enemies') &&
-      totalDamage >= target.hp + target.block
+      projectedTotalDamage >= target.hp + target.block
     );
 
     const eff = {
@@ -589,6 +621,8 @@ export class SpireCoreGame {
       baseDamage,
       hits,
       totalDamage,
+      projectedTotalDamage,
+      echoCasts: willEcho ? 2 : 1,
       damageState,
       block,
       baseBlock,
@@ -1779,8 +1813,7 @@ export class SpireCoreGame {
           }
         }
       } else if (spec.target === 'all_enemies') {
-        const eff = this.computeEffectiveCard(card, living[0]);
-        const killCount = living.filter((en) => eff.totalDamage >= en.hp + en.block).length;
+        const killCount = living.filter((en) => this.computeEffectiveCard(card, en).wouldKillTarget).length;
         if (killCount > 0) {
           return {
             kind: 'play',

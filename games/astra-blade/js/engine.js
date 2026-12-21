@@ -48,9 +48,14 @@ export class AstraBladeEngine {
   constructor(options = {}) {
     this.autoAimEnabled = options.autoAimEnabled !== false;
     this.paused = false;
+    this.reducedMotion = Boolean(options.reducedMotion);
     this.events = [];
     this.nextId = 1;
     this.startRun(options);
+  }
+
+  setReducedMotion(flag) {
+    this.reducedMotion = Boolean(flag);
   }
 
   uid(prefix = 'e') {
@@ -1925,8 +1930,10 @@ export class AstraBladeEngine {
     this.elapsed += clampedDt;
     this.roomElapsed += clampedDt;
 
-    // Micro hit-stop freeze frames for tactile impact feel
-    if (this.hitStopTimer > 0) {
+    // Micro hit-stop freeze frames for tactile impact feel (skipped under reduced motion)
+    if (this.reducedMotion) {
+      this.hitStopTimer = 0;
+    } else if (this.hitStopTimer > 0) {
       this.hitStopTimer = Math.max(0, this.hitStopTimer - clampedDt);
       this.updateVisualTimers(clampedDt * 0.4);
       return;

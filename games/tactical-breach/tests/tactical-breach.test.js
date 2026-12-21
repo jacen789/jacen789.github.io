@@ -576,7 +576,7 @@ test('static hygiene: render.js decoupling, innerHTML, SW precache, relative pat
   assert.ok(css.includes('overscroll-behavior: contain;'));
 
   const appSrc = fs.readFileSync(path.join(GAME_ROOT, 'js/app.js'), 'utf8');
-  assert.ok(appSrc.includes("from '../../../shared/dialog.js'"));
+  assert.ok(appSrc.includes('bindDialogFallback('));
   const dialogSrc = fs.readFileSync(path.join(GAME_ROOT, '../../shared/dialog.js'), 'utf8');
   assert.ok(dialogSrc.includes("if (!('closedBy' in HTMLDialogElement.prototype))"));
   assert.ok(appSrc.includes("typeof window !== 'undefined' && typeof document !== 'undefined'"));
@@ -587,4 +587,102 @@ test('static hygiene: render.js decoupling, innerHTML, SW precache, relative pat
 
   // cover.webp preserved intact
   assert.ok(fs.existsSync(path.join(GAME_ROOT, 'cover.webp')));
+});
+
+test('getRenderState() exposes valid YYYY-MM-DD dailyKey in daily mode and null in standard mode', () => {
+  const dailyGame = new TacticalBreachGame();
+  const dailyState = dailyGame.start({ mode: 'daily', date: new Date(2026, 11, 18) });
+  assert.equal(dailyState.dailyKey, '2026-12-18');
+  assert.equal(dailyGame.getRenderState().dailyKey, '2026-12-18');
+
+  const stdGame = new TacticalBreachGame();
+  const stdState = stdGame.start({ mode: 'standard', seed: 'std-1' });
+  assert.equal(stdState.dailyKey, null);
+});
+
+test('pulse_pull enforces rangeMin: 2 and rejects distance-1 targets', () => {
+  assert.equal(SKILL_SPECS.pulse_pull.rangeMin, 2);
+
+  const game = makeSandboxGame('pulse-pull-range-test');
+  // Lancer at (7,1): adjacent enemy West at (7,0) (dist 1) and unobstructed enemy East at (7,3) (dist 2)
+  addEnemy(game, { id: 'adj_bug', type: 'charger', r: 7, c: 0, hp: 2, order: 1 });
+  addEnemy(game, { id: 'far_bug', type: 'charger', r: 7, c: 3, hp: 2, order: 2 });
+
+  const targets = game.getValidAttackTargets('lancer', 'pulse_pull');
+  assert.equal(targets.some((t) => t.dist < 2), false, 'pulse_pull must not offer distance-1 tiles');
+  assert.equal(targets.some((t) => t.r === 7 && t.c === 3), true, 'distance-2 tile must be valid');
+
+  const pvClose = game.previewAttack('lancer', 'pulse_pull', 7, 0);
+  assert.equal(pvClose.valid, false);
+  assert.equal(pvClose.reason, 'out_of_range');
+
+  const exClose = game.executeAttack('lancer', 'pulse_pull', 7, 0);
+  assert.equal(exClose.ok, false);
+  assert.equal(exClose.reason, 'out_of_range');
+
+  const exFar = game.executeAttack('lancer', 'pulse_pull', 7, 3);
+  assert.equal(exFar.ok, true);
+  assert.equal(game.getEnemy('far_bug').c, 2, 'dist-2 enemy is pulled 1 tile toward Lancer');
+});
+
+test('spawn-block kill awards ENEMY_SPECS[e.type].scoreValue in addition to spawn-block bonus', () => {
+  const game = makeSandboxGame('spawn-block-kill-score');
+  // Keep 1 healthy enemy alive so sector does not clear on turn end
+  addEnemy(game, {
+    id: 'survivor',
+    type: 'charger',
+    r: 0,
+    c: 7,
+    hp: 2,
+    order: 1,
+    intent: { kind: 'melee', dr: -1, dc: 0, damage: 1 },
+  });
+  // Place a 1-HP Scarab (scoreValue 90) directly on a pending spawn pad
+  addEnemy(game, {
+    id: 'doomed_scarab',
+    type: 'scarab',
+    r: 3,
+    c: 4,
+    hp: 1,
+    order: 2,
+    intent: { kind: 'artillery', dr: 0, dc: 1, offR: 0, offC: 2, damage: 2 },
+  });
+  game.spawns = [{ id: 'sp1', r: 3, c: 4, enemyType: 'charger' }];
+
+  const scoreBefore = game.score;
+  const endRes = game.endTurn();
+  assert.equal(endRes.ok, true);
+  assert.equal(game.getEnemy('doomed_scarab'), null, '1-HP enemy blocking spawn must die from 1 block damage');
+  assert.equal(game.totalKills, 1);
+  assert.equal(game.spawnsBlockedCount, 1);
+  assert.equal(
+    game.score - scoreBefore,
+    25 + ENEMY_SPECS.scarab.scoreValue,
+    'must award both 25 spawn-block bonus and ENEMY_SPECS.scarab.scoreValue'
+  );
+});
+
+test('executeAttack() immediately triggers all_mechs_disabled defeat when last mech goes down', () => {
+  const game = makeSandboxGame('all-mechs-disabled-attack');
+  // Artillery (1 HP, last active mech) fires Shock Mortar at (6,3), pushing (6,2) enemy West into Artillery for +1 bump
+  game.mechs[0].disabled = true;
+  game.mechs[0].hp = 0;
+  game.mechs[2].disabled = true;
+  game.mechs[2].hp = 0;
+  game.mechs[1].r = 6;
+  game.mechs[1].c = 1;
+  game.mechs[1].hp = 1;
+  game.mechs[1].disabled = false;
+  addEnemy(game, { id: 'bumper', type: 'charger', r: 6, c: 2, hp: 2, order: 1 });
+
+  const res = game.executeAttack('artillery', 'shock_mortar', 6, 3);
+  assert.equal(res.ok, true);
+  assert.equal(game.getMech('artillery').disabled, true, 'bump collision must disable 1-HP Artillery');
+  assert.equal(game.phase, 'defeat', 'executeAttack must immediately transition to defeat when all mechs are disabled');
+  assert.equal(res.phase, 'defeat');
+  const events = game.consumeEvents();
+  assert.ok(
+    events.some((ev) => ev.type === 'defeat' && ev.reason === 'all_mechs_disabled'),
+    'must emit all_mechs_disabled defeat event immediately'
+  );
 });

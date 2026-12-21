@@ -16,12 +16,17 @@ export class OrbitRenderer {
     this.canvas = canvas;
     this.ctx = canvas.getContext('2d');
     this.juice = juice;
+    this.reducedMotion = false;
     this.w = 960;
     this.h = 540;
     this.dpr = 1;
     this.scale = 1;
     this.ox = 0;
     this.oy = 0;
+  }
+
+  setReducedMotion(flag) {
+    this.reducedMotion = Boolean(flag);
   }
 
   resize(w, h, dpr) {
@@ -43,6 +48,7 @@ export class OrbitRenderer {
 
   render(state, aimPreview, dragVec, timeSec) {
     const ctx = this.ctx;
+    const animT = this.reducedMotion ? 0 : timeSec;
     ctx.save();
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
@@ -58,7 +64,8 @@ export class OrbitRenderer {
 
     // Subtle ambient stars
     for (const s of BG_STARS) {
-      ctx.fillStyle = `rgba(186, 230, 253, ${s.a + Math.sin(timeSec * 1.6 + s.x) * 0.08})`;
+      const alpha = this.reducedMotion ? s.a : s.a + Math.sin(animT * 1.6 + s.x) * 0.08;
+      ctx.fillStyle = `rgba(186, 230, 253, ${alpha})`;
       ctx.beginPath();
       ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
       ctx.fill();
@@ -72,7 +79,7 @@ export class OrbitRenderer {
 
       // Concentric field rings
       for (let ring = 1; ring <= 3; ring += 1) {
-        const pulse = (timeSec * (isRepel ? 18 : -18) + ring * 26) % 78;
+        const pulse = (animT * (isRepel ? 18 : -18) + ring * 26) % 78;
         const rr = b.r + (pulse < 0 ? pulse + 78 : pulse);
         ctx.strokeStyle = isRepel ? 'rgba(251, 113, 133, 0.14)' : 'rgba(92, 200, 255, 0.16)';
         ctx.lineWidth = 1.2;
@@ -114,7 +121,7 @@ export class OrbitRenderer {
       [[ax, ay, '#2dd4bf', 1], [bx, by, '#fbbf24', -1]].forEach(([px, py, col, dir]) => {
         ctx.save();
         ctx.translate(px, py);
-        ctx.rotate(timeSec * 2.2 * dir);
+        ctx.rotate(animT * 2.2 * dir);
         const aura = ctx.createRadialGradient(0, 0, 4, 0, 0, 30);
         aura.addColorStop(0, 'rgba(45, 212, 191, 0.34)');
         aura.addColorStop(1, 'rgba(0,0,0,0)');
@@ -143,7 +150,7 @@ export class OrbitRenderer {
     const allCollected = state.stars.every((s) => s.collected);
     ctx.save();
     ctx.translate(gx, gy);
-    ctx.rotate(timeSec * (allCollected ? 1.4 : 0.45));
+    ctx.rotate(animT * (allCollected ? 1.4 : 0.45));
     ctx.strokeStyle = allCollected ? '#fef08a' : 'rgba(148, 163, 184, 0.45)';
     ctx.lineWidth = allCollected ? 3 : 2;
     ctx.setLineDash([12, 8]);
@@ -160,10 +167,10 @@ export class OrbitRenderer {
     // 3. Starlight Nodes
     for (const star of state.stars) {
       if (star.collected) continue;
-      const pulse = 1 + Math.sin(timeSec * 4.5 + star.id) * 0.14;
+      const pulse = this.reducedMotion ? 1 : 1 + Math.sin(animT * 4.5 + star.id) * 0.14;
       ctx.save();
       ctx.translate(star.x, star.y);
-      ctx.rotate(timeSec * 0.9 + star.id);
+      ctx.rotate(animT * 0.9 + star.id);
       ctx.scale(pulse, pulse);
       ctx.fillStyle = '#fef08a';
       ctx.beginPath();

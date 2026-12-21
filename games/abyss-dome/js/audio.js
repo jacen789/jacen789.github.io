@@ -12,16 +12,19 @@ export class AbyssDomeAudio extends Synth {
   }
 
   playTileBreak(hasOre = false) {
+    if (!this.throttle('tileBreak', 45)) return;
     this.noise({ dur: 0.11, gain: 0.085, filterFreq: 760, filterType: 'lowpass' });
     this.tone({ type: 'triangle', freq: 190, endFreq: 68, dur: 0.1, gain: 0.08 });
     if (hasOre) this.tone({ type: 'sine', freq: 660, endFreq: 980, dur: 0.12, gain: 0.065, delay: 0.03 });
   }
 
   playOrePickup() {
+    if (!this.throttle('orePickup', 45)) return;
     this.tone({ type: 'triangle', freq: 580, endFreq: 860, dur: 0.08, gain: 0.07 });
   }
 
   playOreDeposit() {
+    if (!this.throttle('oreDeposit', 55)) return;
     this.tone({ type: 'sine', freq: 523, endFreq: 784, dur: 0.1, gain: 0.08 });
     this.tone({ type: 'triangle', freq: 784, endFreq: 1046, dur: 0.12, gain: 0.06, delay: 0.055 });
   }
@@ -66,6 +69,7 @@ export class AbyssDomeAudio extends Synth {
   }
 
   playFlakExplode() {
+    if (!this.throttle('flakExplode', 55)) return;
     this.noise({ dur: 0.18, gain: 0.1, filterFreq: 480, filterType: 'lowpass' });
     this.tone({ type: 'sine', freq: 120, endFreq: 42, dur: 0.19, gain: 0.11 });
   }
@@ -75,6 +79,12 @@ export class AbyssDomeAudio extends Synth {
     this.noise({ dur: 0.06, gain: 0.045, filterFreq: 2600 });
   }
 
+  playParry() {
+    if (!this.throttle('parry', 50)) return;
+    this.tone({ type: 'triangle', freq: 920, endFreq: 1480, dur: 0.11, gain: 0.09 });
+    this.tone({ type: 'sine', freq: 1480, endFreq: 1960, dur: 0.09, gain: 0.06, delay: 0.03 });
+  }
+
   playOvercharge() {
     this.tone({ type: 'sawtooth', freq: 240, endFreq: 980, dur: 0.26, gain: 0.11 });
     this.tone({ type: 'triangle', freq: 620, endFreq: 1280, dur: 0.28, gain: 0.08, delay: 0.08 });
@@ -82,6 +92,7 @@ export class AbyssDomeAudio extends Synth {
   }
 
   playEnemyPop(isBoss = false) {
+    if (!isBoss && !this.throttle('enemyPop', 45)) return;
     this.tone({
       type: 'triangle',
       freq: isBoss ? 180 : 340,
@@ -93,6 +104,7 @@ export class AbyssDomeAudio extends Synth {
   }
 
   playDomeHit() {
+    if (!this.throttle('domeHit', 80)) return;
     this.tone({ type: 'sawtooth', freq: 150, endFreq: 56, dur: 0.18, gain: 0.12 });
     this.noise({ dur: 0.12, gain: 0.08, filterFreq: 620, filterType: 'lowpass' });
   }

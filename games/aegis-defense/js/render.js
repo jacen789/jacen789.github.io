@@ -27,7 +27,7 @@ function drawHexPath(ctx, cx, cy, r, rotation = 0) {
   ctx.closePath();
 }
 
-function drawTerrain(ctx, map, time) {
+function drawTerrain(ctx, map, time, reducedMotion = false) {
   const { theme } = map;
 
   // Base canyon bedrock gradient
@@ -61,7 +61,7 @@ function drawTerrain(ctx, map, time) {
 
       if (map.primePadSet.has(key)) {
         // Highlighted prime hexagonal build pad
-        const pulse = 0.72 + Math.sin(time * 2.2 + col * 0.7 + row * 0.9) * 0.28;
+        const pulse = reducedMotion ? 0.85 : (0.72 + Math.sin(time * 2.2 + col * 0.7 + row * 0.9) * 0.28);
         drawHexPath(ctx, cx, cy, 19, Math.PI / 6);
         ctx.fillStyle = 'rgba(18, 32, 52, 0.78)';
         ctx.fill();
@@ -112,7 +112,7 @@ function drawTerrain(ctx, map, time) {
   }
 }
 
-function drawRoad(ctx, map, time) {
+function drawRoad(ctx, map, time, reducedMotion = false) {
   const { points, theme } = map;
   if (points.length < 2) return;
 
@@ -151,13 +151,13 @@ function drawRoad(ctx, map, time) {
   ctx.strokeStyle = 'rgba(148, 184, 218, 0.14)';
   ctx.lineWidth = 2;
   ctx.setLineDash([8, 10]);
-  ctx.lineDashOffset = -time * 28;
+  ctx.lineDashOffset = reducedMotion ? 0 : -time * 28;
   ctx.stroke();
   ctx.setLineDash([]);
 
   // Animated directional chevrons along each road segment
   const spacing = 38;
-  const scroll = (time * 36) % spacing;
+  const scroll = reducedMotion ? 16 : (time * 36) % spacing;
 
   for (let i = 0; i < points.length - 1; i++) {
     const a = points[i];
@@ -171,7 +171,7 @@ function drawRoad(ctx, map, time) {
       if (d < 12) continue;
       const px = a.x + (dx / len) * d;
       const py = a.y + (dy / len) * d;
-      const alpha = 0.25 + 0.35 * Math.sin(time * 4 - d * 0.06);
+      const alpha = reducedMotion ? 0.36 : (0.25 + 0.35 * Math.sin(time * 4 - d * 0.06));
 
       ctx.save();
       ctx.translate(px, py);
@@ -191,7 +191,7 @@ function drawRoad(ctx, map, time) {
   ctx.restore();
 }
 
-function drawGates(ctx, map, state) {
+function drawGates(ctx, map, state, reducedMotion = false) {
   const { time, lives, maxLives } = state;
   const start = map.points[0];
   const next = map.points[1] || start;
@@ -211,7 +211,7 @@ function drawGates(ctx, map, state) {
   ctx.stroke();
 
   // Pulsing warning portal glow
-  const pulse = 0.55 + Math.sin(time * 5) * 0.45;
+  const pulse = reducedMotion ? 0.65 : (0.55 + Math.sin(time * 5) * 0.45);
   ctx.fillStyle = `rgba(239, 68, 68, ${(0.3 + pulse * 0.35).toFixed(3)})`;
   ctx.beginPath();
   roundedRect(ctx, -14, -13, 18, 26, 4);
@@ -254,7 +254,7 @@ function drawGates(ctx, map, state) {
 
   // Rotating containment ring
   ctx.save();
-  ctx.rotate(time * 1.1);
+  if (!reducedMotion) ctx.rotate(time * 1.1);
   ctx.strokeStyle = coreColor;
   ctx.lineWidth = 2;
   ctx.setLineDash([7, 5]);
@@ -265,7 +265,7 @@ function drawGates(ctx, map, state) {
   ctx.restore();
 
   // Inner reactor gem
-  const gemPulse = 8 + Math.sin(time * 4) * 1.4;
+  const gemPulse = reducedMotion ? 8.2 : (8 + Math.sin(time * 4) * 1.4);
   ctx.fillStyle = coreColor;
   ctx.beginPath();
   ctx.arc(0, 0, gemPulse, 0, Math.PI * 2);
@@ -278,7 +278,7 @@ function drawGates(ctx, map, state) {
   ctx.restore();
 }
 
-function drawBurnZones(ctx, burnZones, time) {
+function drawBurnZones(ctx, burnZones, time, reducedMotion = false) {
   for (const z of burnZones) {
     const fade = Math.min(1, (z.duration - z.age) / 0.7);
     ctx.save();
@@ -297,7 +297,7 @@ function drawBurnZones(ctx, burnZones, time) {
     ctx.strokeStyle = 'rgba(251, 146, 60, 0.6)';
     ctx.lineWidth = 1.6;
     ctx.setLineDash([6, 6]);
-    ctx.lineDashOffset = time * 18;
+    ctx.lineDashOffset = reducedMotion ? 0 : time * 18;
     ctx.beginPath();
     ctx.arc(z.x, z.y, z.radius * 0.84, 0, Math.PI * 2);
     ctx.stroke();
@@ -348,11 +348,11 @@ function drawTowerBase(ctx, tower, isSelected) {
   ctx.restore();
 }
 
-function drawTowerWeapon(ctx, tower, time) {
+function drawTowerWeapon(ctx, tower, time, reducedMotion = false) {
   ctx.save();
   ctx.translate(tower.x, tower.y);
 
-  const recoilShift = -tower.recoil * 4.2;
+  const recoilShift = reducedMotion ? 0 : -tower.recoil * 4.2;
 
   if (tower.type === 'railgun') {
     ctx.rotate(tower.angle);
@@ -401,11 +401,11 @@ function drawTowerWeapon(ctx, tower, time) {
     ctx.arc(-2, 0, 4.5, 0, Math.PI * 2);
     ctx.fill();
   } else if (tower.type === 'cryo') {
-    const pulse = 0.8 + Math.sin(time * 4 + tower.id) * 0.2;
+    const pulse = reducedMotion ? 0.9 : (0.8 + Math.sin(time * 4 + tower.id) * 0.2);
 
     // Orbiting frost ring(s)
     ctx.save();
-    ctx.rotate(tower.spinAngle);
+    if (!reducedMotion) ctx.rotate(tower.spinAngle);
     ctx.strokeStyle = tower.branch === 'B' ? '#f5c16c' : '#7dd3fc';
     ctx.lineWidth = tower.level >= 2 ? 2.2 : 1.6;
     ctx.setLineDash([7, 5]);
@@ -462,7 +462,7 @@ function drawTowerWeapon(ctx, tower, time) {
     if (tower.level === 3 && tower.branch === 'B') {
       // Tri-node storm web emitters
       for (let i = 0; i < 3; i++) {
-        const a = time * 1.8 + (Math.PI * 2 * i) / 3;
+        const a = (reducedMotion ? 0 : time * 1.8) + (Math.PI * 2 * i) / 3;
         ctx.fillStyle = '#67e8f9';
         ctx.beginPath();
         ctx.arc(Math.cos(a) * 12, Math.sin(a) * 12, 3, 0, Math.PI * 2);
@@ -471,7 +471,7 @@ function drawTowerWeapon(ctx, tower, time) {
     }
 
     // Crackling plasma orb
-    const orbR = 5.5 + Math.sin(time * 12 + tower.id) * 1.1;
+    const orbR = reducedMotion ? 5.8 : (5.5 + Math.sin(time * 12 + tower.id) * 1.1);
     const orbGrad = ctx.createRadialGradient(0, 0, 1, 0, 0, orbR + 4);
     orbGrad.addColorStop(0, '#ffffff');
     orbGrad.addColorStop(0.45, tower.branch === 'A' ? '#fde68a' : '#67e8f9');
@@ -561,7 +561,7 @@ function drawTowerWeapon(ctx, tower, time) {
   ctx.restore();
 }
 
-function drawEnemy(ctx, enemy, time) {
+function drawEnemy(ctx, enemy, time, reducedMotion = false) {
   ctx.save();
   ctx.translate(enemy.x, enemy.y);
 
@@ -582,7 +582,7 @@ function drawEnemy(ctx, enemy, time) {
     for (let side of [-1, 1]) {
       for (let leg = 0; leg < 4; leg++) {
         const baseA = side * (0.45 + leg * 0.44);
-        const swing = Math.sin(enemy.walkPhase * 1.4 + leg * 1.5 + (side > 0 ? 0 : Math.PI)) * 0.22;
+        const swing = reducedMotion ? 0 : Math.sin(enemy.walkPhase * 1.4 + leg * 1.5 + (side > 0 ? 0 : Math.PI)) * 0.22;
         const kneeX = Math.cos(baseA + swing) * 18;
         const kneeY = Math.sin(baseA + swing) * 18;
         const footX = Math.cos(baseA + swing * 1.2) * 28;
@@ -680,7 +680,7 @@ function drawEnemy(ctx, enemy, time) {
     ctx.fill();
   } else if (enemy.type === 'splitter') {
     // Volatile twin-core automaton
-    const pulse = 1 + Math.sin(time * 8 + enemy.id) * 0.08;
+    const pulse = reducedMotion ? 1 : (1 + Math.sin(time * 8 + enemy.id) * 0.08);
     ctx.scale(pulse, pulse);
     ctx.fillStyle = enemy.hitFlash > 0 ? '#ffffff' : '#ea580c';
     ctx.strokeStyle = '#fde68a';
@@ -742,7 +742,7 @@ function drawEnemy(ctx, enemy, time) {
   if (enemy.stunTimer > 0) {
     ctx.strokeStyle = '#fde047';
     ctx.lineWidth = 1.6;
-    const a = time * 10;
+    const a = reducedMotion ? 0 : time * 10;
     ctx.beginPath();
     ctx.arc(0, -enemy.radius - 5, 5, a, a + Math.PI * 1.2);
     ctx.stroke();
@@ -772,13 +772,13 @@ function drawEnemy(ctx, enemy, time) {
   ctx.restore();
 }
 
-function drawActiveBeams(ctx, towers, time) {
+function drawActiveBeams(ctx, towers, time, reducedMotion = false) {
   for (const tower of towers) {
     if (!tower.activeBeams || tower.activeBeams.length === 0) continue;
     for (const b of tower.activeBeams) {
       const rampNorm = Math.min(1, (b.ramp - 1) / Math.max(0.5, (b.maxRamp || 2.5) - 1));
       const width = (b.primary ? 3.2 : 2.2) + rampNorm * 5.2;
-      const flicker = 0.88 + Math.sin(time * 42) * 0.12;
+      const flicker = reducedMotion ? 0.94 : (0.88 + Math.sin(time * 42) * 0.12);
 
       ctx.save();
       ctx.lineCap = 'round';
@@ -874,7 +874,7 @@ function drawProjectiles(ctx, projectiles, bomblets) {
   }
 }
 
-function drawEffects(ctx, effects) {
+function drawEffects(ctx, effects, reducedMotion = false) {
   if (!effects.length) return;
   ctx.save();
   ctx.globalCompositeOperation = 'lighter';
@@ -937,8 +937,10 @@ function drawEffects(ctx, effects) {
           ctx.moveTo(a.x, a.y);
           for (let s = 1; s < segs; s++) {
             const frac = s / segs;
-            const jx = (Math.sin(i * 19 + s * 31 + fx.age * 90) * 9);
-            const jy = (Math.cos(i * 23 + s * 17 + fx.age * 90) * 9);
+            const jitterPhase = reducedMotion ? 0 : fx.age * 90;
+            const amp = reducedMotion ? 4 : 9;
+            const jx = (Math.sin(i * 19 + s * 31 + jitterPhase) * amp);
+            const jy = (Math.cos(i * 23 + s * 17 + jitterPhase) * amp);
             ctx.lineTo(a.x + (b.x - a.x) * frac + jx, a.y + (b.y - a.y) * frac + jy);
           }
           ctx.lineTo(b.x, b.y);
@@ -1025,6 +1027,7 @@ function drawFloatingTexts(ctx, floatingTexts) {
 
 function drawTacticalOverlays(ctx, state, uiState) {
   const { map, towers, time } = state;
+  const reducedMotion = Boolean(uiState.reducedMotion);
 
   // 1. Selected existing tower range ring & lock brackets
   if (uiState.selectedTowerId != null) {
@@ -1055,7 +1058,7 @@ function drawTacticalOverlays(ctx, state, uiState) {
     ctx.strokeStyle = '#f5c16c';
     ctx.lineWidth = 2;
     ctx.setLineDash([8, 6]);
-    ctx.lineDashOffset = -time * 32;
+    ctx.lineDashOffset = reducedMotion ? 0 : -time * 32;
     ctx.beginPath();
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.fill();
@@ -1063,7 +1066,7 @@ function drawTacticalOverlays(ctx, state, uiState) {
     ctx.setLineDash([]);
 
     // Rotating crosshair
-    ctx.rotate(time * 1.4);
+    if (!reducedMotion) ctx.rotate(time * 1.4);
     ctx.strokeStyle = '#ffe4a8';
     ctx.lineWidth = 1.8;
     for (let i = 0; i < 4; i++) {
@@ -1124,20 +1127,21 @@ function drawTacticalOverlays(ctx, state, uiState) {
 export function renderGame(ctx, state, uiState = {}) {
   if (!ctx || !state) return;
 
+  const reducedMotion = Boolean(uiState.reducedMotion);
   ctx.save();
 
-  // Subtle impact screen shake
-  if (state.screenShake > 0) {
+  // Subtle impact screen shake (disabled under prefers-reduced-motion)
+  if (!reducedMotion && state.screenShake > 0) {
     const mag = Math.min(7, state.screenShake * 14);
     const ox = Math.sin(state.time * 75) * mag;
     const oy = Math.cos(state.time * 61) * mag;
     ctx.translate(ox, oy);
   }
 
-  drawTerrain(ctx, state.map, state.time);
-  drawRoad(ctx, state.map, state.time);
-  drawBurnZones(ctx, state.burnZones, state.time);
-  drawGates(ctx, state.map, state);
+  drawTerrain(ctx, state.map, state.time, reducedMotion);
+  drawRoad(ctx, state.map, state.time, reducedMotion);
+  drawBurnZones(ctx, state.burnZones, state.time, reducedMotion);
+  drawGates(ctx, state.map, state, reducedMotion);
   drawTacticalOverlays(ctx, state, uiState);
 
   for (const tower of state.towers) {
@@ -1148,16 +1152,16 @@ export function renderGame(ctx, state, uiState = {}) {
   // Draw ground enemies sorted by Y for crisp overlap
   const sortedEnemies = [...state.enemies].sort((a, b) => a.y - b.y);
   for (const enemy of sortedEnemies) {
-    drawEnemy(ctx, enemy, state.time);
+    drawEnemy(ctx, enemy, state.time, reducedMotion);
   }
 
   for (const tower of state.towers) {
-    drawTowerWeapon(ctx, tower, state.time);
+    drawTowerWeapon(ctx, tower, state.time, reducedMotion);
   }
 
-  drawActiveBeams(ctx, state.towers, state.time);
+  drawActiveBeams(ctx, state.towers, state.time, reducedMotion);
   drawProjectiles(ctx, state.projectiles, state.bomblets);
-  drawEffects(ctx, state.effects);
+  drawEffects(ctx, state.effects, reducedMotion);
   drawFloatingTexts(ctx, state.floatingTexts);
 
   ctx.restore();

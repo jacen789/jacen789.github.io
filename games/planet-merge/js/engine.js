@@ -15,6 +15,7 @@ export const DROP_Y = 52;
 
 export const SPAWN_MAX_TIER = 4;
 export const DANGER_GRACE_SEC = 2.8;
+export const SHAKE_DANGER_GRACE_SEC = 1.2;
 export const DROP_COOLDOWN_SEC = 0.42;
 export const SHAKE_COOLDOWN_SEC = 1.1;
 export const INITIAL_SHAKE_CHARGES = 2;
@@ -102,6 +103,7 @@ export class PlanetMergeGame {
     this.vaporizeCharges = INITIAL_VAPORIZE_CHARGES;
 
     this.dangerTimer = 0;
+    this.dangerGraceTimer = 0;
     this.dangerPlanetId = null;
     this._lastDangerSec = 0;
     this.time = 0;
@@ -141,6 +143,7 @@ export class PlanetMergeGame {
     this.vaporizeCharges = INITIAL_VAPORIZE_CHARGES;
 
     this.dangerTimer = 0;
+    this.dangerGraceTimer = 0;
     this.dangerPlanetId = null;
     this._lastDangerSec = 0;
     this.time = 0;
@@ -292,6 +295,7 @@ export class PlanetMergeGame {
     this.shakeCharges--;
     this.shakeCooldown = SHAKE_COOLDOWN_SEC;
     this.shakeAnim = 0.44;
+    this.dangerGraceTimer = Math.max(this.dangerGraceTimer, SHAKE_DANGER_GRACE_SEC);
 
     for (const p of this.planets) {
       const weightScale = clamp(32 / p.r, 0.55, 1.25);
@@ -783,6 +787,16 @@ export class PlanetMergeGame {
   }
 
   _updateDangerTimer(dt) {
+    if (this.dangerGraceTimer > 0) {
+      this.dangerGraceTimer = Math.max(0, this.dangerGraceTimer - dt);
+      this.dangerPlanetId = null;
+      if (this.dangerTimer > 0) {
+        this.dangerTimer = Math.max(0, this.dangerTimer - dt * 1.5);
+        if (this.dangerTimer < 0.25) this._lastDangerSec = 0;
+      }
+      return;
+    }
+
     let highest = null;
     for (const p of this.planets) {
       if (p.spawnImmunity > 0) continue;
