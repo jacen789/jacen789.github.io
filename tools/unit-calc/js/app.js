@@ -36,7 +36,43 @@ import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.j
 
 export const STORAGE_KEY = 'unit_calc_v1';
 export const MAX_TAPE_ITEMS = 50;
+export const MAX_EXPR_QUERY_LENGTH = 512;
 export const TAB_IDS = Object.freeze(['calc', 'units', 'finance', 'date']);
+
+export function buildCalcShareUrl(baseHref, expr, angleMode = 'DEG') {
+  const url = new URL(baseHref);
+  const cleanExpr = String(expr ?? '').trim().slice(0, MAX_EXPR_QUERY_LENGTH);
+  if (cleanExpr) url.searchParams.set('expr', cleanExpr);
+  else url.searchParams.delete('expr');
+  url.searchParams.set('angle', angleMode === 'RAD' ? 'RAD' : 'DEG');
+  return url.toString();
+}
+
+export function parseCalcShareParams(search) {
+  const params = new URLSearchParams(search || '');
+  const rawExpr = params.get('expr');
+  const rawAngle = params.get('angle');
+  const angleMode = rawAngle === 'RAD' ? 'RAD' : rawAngle === 'DEG' ? 'DEG' : null;
+  const expr = rawExpr ? rawExpr.slice(0, MAX_EXPR_QUERY_LENGTH) : null;
+  return { expr, angleMode };
+}
+
+export function buildCompoundChartPayload(res) {
+  if (!res?.yearly?.length) return null;
+  const lines = [
+    '年份,期末总资产(元),累计本金(元),复利收益(元)',
+    ...res.yearly.map((pt) => [
+      `第${pt.year}年`,
+      Math.round(pt.balance),
+      Math.round(pt.principal),
+      Math.round(pt.interest),
+    ].join(',')),
+  ];
+  return {
+    title: `定投复利曲线 (${res.annualRatePercent}% · ${res.years}年)`,
+    raw: lines.join('\n'),
+  };
+}
 
 export function createDefaultStorage() {
   return {
@@ -55,7 +91,7 @@ function sanitizeTape(list) {
   const cleaned = [];
   for (const item of list) {
     if (!item || typeof item !== 'object') continue;
-    const expr = String(item.expr ?? '').trim().slice(0, 200);
+    const expr = String(item.expr ?? '').trim().slice(0, MAX_EXPR_QUERY_LENGTH);
     const value = Number(item.value);
     if (!expr || !Number.isFinite(value)) continue;
     cleaned.push({
@@ -202,8 +238,40 @@ function initUnitCalcApp() {
     }, storage);
   };
 
-  // --- Toast Helper ---
-  const showToast = createToast('#toast', 2000, 'is-visible');
+  // --- Toast Helper (with optional non-blocking Undo action) ---
+  const toastEl = document.getElementById('toast');
+  const baseToast = createToast(toastEl, 2000, 'is-visible');
+  let toastActionTimer = 0;
+
+  function showToast(message, durationMs = 2000) {
+    window.clearTimeout(toastActionTimer);
+    toastActionTimer = 0;
+    toastEl?.classList.remove('has-action');
+    baseToast(message, durationMs);
+  }
+
+  function showUndoToast(message, onUndo, durationMs = 5000) {
+    if (!toastEl) return;
+    window.clearTimeout(toastActionTimer);
+    baseToast(message, durationMs);
+    toastEl.classList.add('has-action');
+    const undoBtn = createEl('button', {
+      type: 'button',
+      class: 'toast-action-btn',
+      text: '撤销',
+      onClick: () => {
+        window.clearTimeout(toastActionTimer);
+        toastActionTimer = 0;
+        toastEl.classList.remove('has-action');
+        onUndo();
+      },
+    });
+    toastEl.replaceChildren(createEl('span', '', message), undoBtn);
+    toastActionTimer = window.setTimeout(() => {
+      toastActionTimer = 0;
+      toastEl.classList.remove('has-action');
+    }, durationMs);
+  }
 
   async function copyText(text, successMsg) {
     const payload = String(text ?? '').trim();
@@ -221,6 +289,7 @@ function initUnitCalcApp() {
   const tablist = document.getElementById('main-tablist');
   const tabs = [...document.querySelectorAll('#main-tablist [role="tab"]')];
   const panels = [...document.querySelectorAll('.panels-stage > [role="tabpanel"]')];
+  let syncWorldClockTimer = () => {};
 
   function activateTab(tabId, { focusTab = false, save = true } = {}) {
     if (!TAB_IDS.includes(tabId)) return;
@@ -257,6 +326,7 @@ function initUnitCalcApp() {
     else applyDom();
 
     if (save) persist();
+    syncWorldClockTimer();
   }
 
   bindTablist(tabs, (tab) => activateTab(tab.dataset.tab));
@@ -539,10 +609,20 @@ function initUnitCalcApp() {
 
   if (btnTapeClear) {
     btnTapeClear.addEventListener('click', () => {
+      if (!state.tape.length) {
+        showToast('历史纸带已为空');
+        return;
+      }
+      const prevTape = state.tape.slice();
       state.tape = [];
       renderTape();
       persist();
-      showToast('已清空历史纸带');
+      showUndoToast(`已清空 ${prevTape.length} 条历史纸带`, () => {
+        state.tape = prevTape;
+        renderTape();
+        persist();
+        showToast('已恢复历史纸带');
+      });
     });
   }
 
@@ -575,6 +655,7 @@ function initUnitCalcApp() {
   // Global keyboard shortcuts (Alt+1..4 for tabs, direct typing on Calculator tab)
   document.addEventListener('keydown', (event) => {
     if (helpDialog && helpDialog.open) return;
+    if (isImeEvent(event)) return;
 
     if (event.altKey && !event.ctrlKey && !event.metaKey) {
       const tabIndex = ['1', '2', '3', '4'].indexOf(event.key);
@@ -588,7 +669,11 @@ function initUnitCalcApp() {
     if (state.activeTab !== 'calc') return;
     const active = document.activeElement;
     if (active === exprInput) return;
-    if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.tagName === 'SELECT')) {
+    const focusTarget = active || event.target;
+    if (
+      focusTarget
+      && (/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(focusTarget.tagName || '') || focusTarget.isContentEditable)
+    ) {
       return;
     }
     if (event.ctrlKey || event.metaKey || event.altKey) return;
@@ -609,7 +694,6 @@ function initUnitCalcApp() {
       event.preventDefault();
       insertCalcText(' ÷ ');
     } else if (event.key === 'Enter' || event.key === '=') {
-      if (isImeEvent(event)) return;
       event.preventDefault();
       commitCalculation();
     } else if (event.key === 'Backspace') {
@@ -1089,6 +1173,7 @@ function initUnitCalcApp() {
       annualRatePercent: Number(compRateInput?.value) || 0,
       years: Number(compYearsInput?.value) || 1,
     });
+    state.lastCompoundRes = res;
 
     setText('comp-final-wealth', formatCurrencyCNY(res.finalWealth, 0));
     setText('comp-total-principal', formatCurrencyCNY(res.totalPrincipal, 0));
@@ -1126,6 +1211,16 @@ function initUnitCalcApp() {
     });
     compoundChartEl.replaceChildren(...cols);
   }
+
+  document.getElementById('btn-compound-chart')?.addEventListener('click', () => {
+    const payload = buildCompoundChartPayload(state.lastCompoundRes);
+    if (!payload) return showToast('请先计算定投复利方案');
+    if (handoffSend('chart-craft', payload)) {
+      window.location.href = '../chart-craft/';
+    } else {
+      showToast('当前环境禁止会话传递');
+    }
+  });
 
   bindSliderPair('comp-initial-range', 'comp-initial-input', renderCompound);
   bindSliderPair('comp-monthly-range', 'comp-monthly-input', renderCompound);
@@ -1412,31 +1507,52 @@ function initUnitCalcApp() {
     worldClockGrid.replaceChildren(...cards);
   }
 
+  let worldClockTimerId = 0;
+
+  function stopWorldClockTimer() {
+    if (worldClockTimerId) {
+      window.clearInterval(worldClockTimerId);
+      worldClockTimerId = 0;
+    }
+  }
+
+  syncWorldClockTimer = () => {
+    const shouldRun = state.activeTab === 'date' && !document.hidden;
+    if (shouldRun) {
+      renderWorldClocks();
+      if (!worldClockTimerId) {
+        worldClockTimerId = window.setInterval(renderWorldClocks, 1000);
+      }
+    } else {
+      stopWorldClockTimer();
+    }
+  };
+
+  document.addEventListener('visibilitychange', syncWorldClockTimer);
+  window.addEventListener('pagehide', stopWorldClockTimer);
+  window.addEventListener('pageshow', syncWorldClockTimer);
+
   const btnShareCalc = document.getElementById('btn-share-calc');
   btnShareCalc?.addEventListener('click', async () => {
     const expr = exprInput?.value.trim() || '';
     if (!expr) { showToast('请先输入算式'); return; }
-    const url = new URL(window.location.href);
-    url.searchParams.set('expr', expr);
-    if (state.angleMode === 'RAD') url.searchParams.set('angle', 'RAD');
-    else url.searchParams.delete('angle');
-    window.history.replaceState(null, '', url.toString());
+    const shareUrl = buildCalcShareUrl(window.location.href, expr, state.angleMode);
+    window.history.replaceState(null, '', shareUrl);
     const resultText = livePreview?.textContent?.trim() || '';
     const res = await shareContent({
       title: '全能换算计算器',
       text: resultText ? `${expr} ${resultText}` : expr,
-      url: url.toString(),
+      url: shareUrl,
     });
     if (res === 'shared') showToast('已调起系统分享');
     else if (res === 'copied') showToast('已复制算式链接，打开即可复现');
   });
 
-  const urlParams = new URLSearchParams(window.location.search);
-  const incomingExpr = urlParams.get('expr');
-  if (urlParams.get('angle') === 'RAD') state.angleMode = 'RAD';
-  if (incomingExpr && exprInput) {
+  const sharedParams = parseCalcShareParams(window.location.search);
+  if (sharedParams.angleMode) state.angleMode = sharedParams.angleMode;
+  if (sharedParams.expr && exprInput) {
     state.activeTab = 'calc';
-    exprInput.value = incomingExpr.slice(0, 200);
+    exprInput.value = sharedParams.expr;
   }
 
   // ==================== Initial Hydration ====================
@@ -1458,7 +1574,6 @@ function initUnitCalcApp() {
   renderDateDiff();
   renderDateOffset();
   renderWorldClocks();
-  window.setInterval(renderWorldClocks, 1000);
 
   activateTab(state.activeTab, { save: false });
 

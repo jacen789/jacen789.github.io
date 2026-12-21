@@ -26,17 +26,20 @@ import {
   renderQrSvg,
 } from './render.js';
 import {
+  bindDialogFallback,
   bindGlobalDropAndPaste,
   bindTablist,
+  closeDialog,
   copyText,
   createToast,
   downloadBlob,
   handoffReceive,
   isImeEvent,
+  openDialog,
   registerServiceWorker,
   shareContent,
 } from '../../../shared/app-kit.js';
-import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
+import { gameStorage } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'qr_studio_v1';
 export const MAX_HISTORY = 10;
@@ -123,6 +126,20 @@ export function buildExportFilename(template, caption, ext) {
     .replace(/^-+|-+$/g, '')
     .slice(0, 28) || 'qrcode';
   return `qr-studio-${baseSlug}.${ext}`;
+}
+
+export function buildShareSummary(state, payload = '') {
+  const raw = String(payload ?? '').trim();
+  const template = state?.template;
+  const caption = sanitizeCaption(state?.style?.caption ?? state?.caption ?? '');
+  if (template === 'wifi' || /^WIFI:/i.test(raw)) {
+    const ssidMatch = raw.match(/(?:^|;)S:((?:\\.|[^;])*)/i);
+    const parsedSsid = ssidMatch ? ssidMatch[1].replace(/\\([\\;:,"])/g, '$1') : '';
+    const ssid = String(state?.fields?.wifiSsid || parsedSsid || '').trim();
+    const networkLabel = ssid ? `Wi-Fi · ${ssid}` : 'Wi-Fi 二维码';
+    return caption ? `${caption}（${networkLabel}，密码已隐藏）` : `${networkLabel}（密码已隐藏）`;
+  }
+  return raw || caption || '星码工坊二维码';
 }
 
 function withoutWifiPassword(fields) {
@@ -280,18 +297,25 @@ function initQrStudioApp() {
   const showcase = $('showcase');
   const presentation = $('showcase-code');
   const showButtons = document.querySelectorAll('.show-code');
+  bindDialogFallback(showcase);
   for (const button of showButtons) {
     button.onclick = () => {
       if (!currentQr) return;
       presentation.width = canvas.width;
       presentation.height = canvas.height;
       presentation.getContext('2d').drawImage(canvas, 0, 0);
-      showcase.showModal();
+      openDialog(showcase);
     };
   }
-  showcase.onclose = () => { presentation.width = 0; };
+  showcase.onclose = () => {
+    presentation.width = 0;
+    presentation.height = 0;
+  };
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden && showcase.open) showcase.close();
+    if (document.hidden) {
+      if (showcase.open) closeDialog(showcase);
+      stopCamera();
+    }
   });
   const previewIssue = $('preview-issue');
   $('proof-open').onclick = () => {
@@ -371,6 +395,7 @@ function initQrStudioApp() {
     colorBgHex.textContent = colorBg.value.toLowerCase();
     styleGradient.checked = Boolean(state.style.useGradient);
     styleQuiet.value = String(state.style.quietZone ?? 4);
+    styleQuiet.setAttribute('aria-valuetext', `${styleQuiet.value} 格`);
     styleQuietVal.textContent = `${styleQuiet.value} 格`;
     styleEmblem.value = state.style.emblem || '';
     styleCaption.value = state.style.caption || '';
@@ -802,22 +827,59 @@ function initQrStudioApp() {
     }
   }
 
+  function loadDecodePreview(url) {
+    return new Promise((resolve) => {
+      const done = () => resolve();
+      decodePreviewImg.addEventListener('load', done, { once: true });
+      decodePreviewImg.addEventListener('error', done, { once: true });
+      decodePreviewImg.src = url;
+      decodePreviewWrap.hidden = false;
+    });
+  }
+
   async function handleDecodeFile(file) {
     if (!file || !file.type.startsWith('image/')) {
       showToast('请提供有效的图片文件');
       return;
     }
-    const objectUrl = URL.createObjectURL(file);
+    const url = URL.createObjectURL(file);
     try {
-      const bitmap = await createImageBitmap(file);
-      await decodeImageSource(bitmap, objectUrl);
-      if (typeof bitmap.close === 'function') bitmap.close();
+      if (typeof createImageBitmap === 'function') {
+        try {
+          const bitmap = await createImageBitmap(file);
+          try {
+            await Promise.all([
+              loadDecodePreview(url),
+              decodeImageSource(bitmap, null),
+            ]);
+          } finally {
+            bitmap.close?.();
+          }
+          return;
+        } catch {
+          // Fallback to HTMLImageElement below
+        }
+      }
+      await new Promise((resolve, reject) => {
+        const img = new Image();
+        img.onload = async () => {
+          try {
+            await Promise.all([
+              loadDecodePreview(url),
+              decodeImageSource(img, null),
+            ]);
+            resolve();
+          } catch (err) {
+            reject(err);
+          }
+        };
+        img.onerror = () => reject(new Error('decode image load failed'));
+        img.src = url;
+      });
     } catch {
-      const img = new Image();
-      img.onload = async () => {
-        await decodeImageSource(img, objectUrl);
-      };
-      img.src = objectUrl;
+      showToast('图像识别失败，请确认图片格式完整');
+    } finally {
+      URL.revokeObjectURL(url);
     }
   }
 
@@ -1001,6 +1063,7 @@ function initQrStudioApp() {
 
   styleQuiet.addEventListener('input', () => {
     state.style.quietZone = Number(styleQuiet.value);
+    styleQuiet.setAttribute('aria-valuetext', `${state.style.quietZone} 格`);
     styleQuietVal.textContent = `${state.style.quietZone} 格`;
     renderStudio();
   });
@@ -1049,15 +1112,44 @@ function initQrStudioApp() {
     window.print();
   });
 
-  btnSaveHistory.addEventListener('click', () => saveCurrentToHistory({ announce: true }));
+  let clearHistoryArmed = false;
+  let clearHistoryTimer = 0;
+  function disarmClearHistory() {
+    clearHistoryArmed = false;
+    clearTimeout(clearHistoryTimer);
+    clearHistoryTimer = 0;
+    btnClearHistory.textContent = '清空';
+    delete btnClearHistory.dataset.armed;
+  }
+
+  btnSaveHistory.addEventListener('click', () => {
+    disarmClearHistory();
+    saveCurrentToHistory({ announce: true });
+  });
   btnClearHistory.addEventListener('click', () => {
+    if (!state.history.length) {
+      disarmClearHistory();
+      showToast('当前暂无本地历史记录');
+      return;
+    }
+    if (!clearHistoryArmed) {
+      clearHistoryArmed = true;
+      btnClearHistory.textContent = '确认清空？';
+      btnClearHistory.dataset.armed = 'true';
+      clearTimeout(clearHistoryTimer);
+      clearHistoryTimer = setTimeout(disarmClearHistory, 4000);
+      showToast('再次点击「确认清空？」清空全部本地记录');
+      return;
+    }
+    disarmClearHistory();
     state.history = [];
     saveStorageState(state);
     renderHistoryList();
     showToast('已清空本地历史记录');
   });
+  btnClearHistory.addEventListener('blur', disarmClearHistory);
 
-  // Decoder Interactions
+  // Decoder Interactions (file drops & clipboard pastes flow once via bindGlobalDropAndPaste)
   decodeDropzone.addEventListener('click', () => decodeFileInput.click());
   decodeDropzone.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' && !isImeEvent(e)) decodeFileInput.click();
@@ -1080,27 +1172,8 @@ function initQrStudioApp() {
   decodeDropzone.addEventListener('dragleave', () => {
     decodeDropzone.classList.remove('is-dragover');
   });
-  decodeDropzone.addEventListener('drop', (e) => {
-    e.preventDefault();
+  decodeDropzone.addEventListener('drop', () => {
     decodeDropzone.classList.remove('is-dragover');
-    const file = e.dataTransfer?.files?.[0];
-    if (file) handleDecodeFile(file);
-  });
-
-  window.addEventListener('paste', (e) => {
-    if (panelDecode.hidden) return;
-    const items = e.clipboardData?.items;
-    if (!items) return;
-    for (const item of items) {
-      if (item.type.startsWith('image/')) {
-        const file = item.getAsFile();
-        if (file) {
-          e.preventDefault();
-          handleDecodeFile(file);
-          break;
-        }
-      }
-    }
   });
 
   btnCameraToggle.addEventListener('click', toggleCameraScanner);
@@ -1140,18 +1213,22 @@ function initQrStudioApp() {
     btnShareQr.addEventListener('click', async () => {
       if (!currentQr) return;
       saveCurrentToHistory();
+      const filename = buildExportFilename(state.template, state.style.caption, 'png');
       let files = null;
       if (typeof File === 'function' && typeof canvas.toBlob === 'function') {
         const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
-        if (blob) files = [new File([blob], buildExportFilename(currentPayload, 'png'), { type: 'image/png' })];
+        if (blob) files = [new File([blob], filename, { type: 'image/png' })];
       }
-      const res = await shareContent({ title: '星码工坊二维码', text: currentPayload, files });
+      const shareText = buildShareSummary(state, currentPayload);
+      const res = await shareContent({ title: '星码工坊二维码', text: shareText, files });
       if (res === 'shared') showToast('已调起系统分享');
-      else if (res === 'copied') showToast('已复制二维码内容到剪贴板');
+      else if (res === 'copied') {
+        showToast(state.template === 'wifi' ? '已复制 Wi-Fi 分享摘要（密码未明文复制）' : '已复制二维码内容到剪贴板');
+      }
     });
   }
 
-  window.addEventListener('beforeunload', stopCamera);
+  window.addEventListener('pagehide', stopCamera);
 
   function applyIncomingText(rawText) {
     const trimmed = String(rawText || '').trim();

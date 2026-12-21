@@ -19,12 +19,12 @@
     <header class="ui-topbar">
       <div class="ui-group">
         <a class="ui-chip" href="../../index.html" aria-label="返回作品库">← 作品库</a>
-        <div class="ui-brand">星绘工坊 <small>SKETCH PAD</small></div>
+        <h1 class="ui-brand">星绘工坊 <small>SKETCH PAD</small></h1>
       </div>
 
       <div class="ui-tabs" role="tablist" aria-label="绘图模式" id="sp-mode-tabs">
-        <button type="button" class="ui-tab" role="tab" data-mode="vector" aria-selected="true" tabindex="0">矢量对称画板</button>
-        <button type="button" class="ui-tab" role="tab" data-mode="pixel" aria-selected="false" tabindex="-1">像素绘板</button>
+        <button type="button" class="ui-tab" role="tab" id="sp-tab-vector" data-mode="vector" aria-selected="true" aria-controls="sp-vector-canvas" tabindex="0">矢量对称画板</button>
+        <button type="button" class="ui-tab" role="tab" id="sp-tab-pixel" data-mode="pixel" aria-selected="false" aria-controls="sp-pixel-canvas" tabindex="-1">像素绘板</button>
       </div>
 
       <div class="ui-group" data-screen-slot>
@@ -94,6 +94,7 @@
             <button type="button" class="ui-chip" id="sp-send-pixel" title="将当前作品直接发往光影工坊压图、裁切或加画廊边框">光影加工 ↗</button>
             <button type="button" class="ui-chip" id="sp-send-pdf" title="将当前作品直接发往快印 PDF 排版导出">快印 PDF ↗</button>
           </div>
+          <button type="button" class="ui-chip" id="sp-clear-ref" hidden>清除临摹底图</button>
           <button type="button" class="ui-chip" id="sp-share-btn">分享作品</button>
         </div>
       </aside>

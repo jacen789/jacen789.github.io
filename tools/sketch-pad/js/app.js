@@ -7,7 +7,8 @@ import {
   resizeCanvasDpr, shareContent, bindGlobalDropAndPaste, isImeEvent, registerServiceWorker,
 } from '../../../shared/app-kit.js';
 import {
-  PALETTE, expandSymmetryPoints, exportVectorSvg, createPixelGrid, floodFillGrid, exportPixelSvg,
+  PALETTE, createStrokeHistory, drawVectorStroke, renderCleanVectorCanvas, renderCleanPixelCanvas,
+  exportVectorSvg, createPixelGrid, floodFillGrid, exportPixelSvg,
   buildShowcaseMandalaStrokes, buildShowcasePixelShip,
 } from './engine.js';
 
@@ -18,7 +19,7 @@ function boot() {
   const ui = bindIds('sp-', `
     modeTabs demoBtn undoBtn redoBtn clearBtn copyPng exportSvg exportPng
     vectorTools pixelTools sizeRange sizeVal pxMirror swatches colorInput
-    sendPixel sendPdf shareBtn canvasWrap vectorCanvas pixelCanvas toast
+    sendPixel sendPdf clearRef shareBtn canvasWrap vectorCanvas pixelCanvas toast
   `);
 
   const showToast = createToast(ui.toast);
@@ -33,9 +34,8 @@ function boot() {
   let bgColor = '#0a0f1c';
   let refImage = null;
 
-  // Vector stroke history
-  let strokes = [];
-  let redoStrokes = [];
+  // Vector stroke history (snapshot stack makes clear & demo undoable)
+  const vectorHistory = createStrokeHistory(60);
   let activeStroke = null;
   let canvasW = 800;
   let canvasH = 520;
@@ -66,45 +66,6 @@ function boot() {
     );
   }
 
-  function drawStroke(ctx, s, cx, cy) {
-    if (!s.points.length) return;
-    const replicas = expandSymmetryPoints(0, 0, 0, 0, s.symmetry).length;
-    const lanes = Array.from({ length: replicas }, () => []);
-    for (const pt of s.points) {
-      const syms = expandSymmetryPoints(pt.x, pt.y, cx, cy, s.symmetry);
-      syms.forEach((sp, idx) => lanes[idx].push(sp));
-    }
-
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-    ctx.strokeStyle = s.brush === 'eraser' ? bgColor : s.color;
-    ctx.lineWidth = s.size;
-    ctx.globalAlpha = s.brush === 'marker' ? 0.42 : 1;
-    if (s.brush === 'neon') {
-      ctx.shadowColor = s.color;
-      ctx.shadowBlur = s.size * 3;
-    }
-
-    for (const lane of lanes) {
-      ctx.beginPath();
-      ctx.moveTo(lane[0].x, lane[0].y);
-      if (lane.length === 1) {
-        ctx.lineTo(lane[0].x + 0.1, lane[0].y);
-      } else {
-        for (let i = 1; i < lane.length - 1; i += 1) {
-          const mx = (lane[i].x + lane[i + 1].x) * 0.5;
-          const my = (lane[i].y + lane[i + 1].y) * 0.5;
-          ctx.quadraticCurveTo(lane[i].x, lane[i].y, mx, my);
-        }
-        const last = lane[lane.length - 1];
-        ctx.lineTo(last.x, last.y);
-      }
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
   function redrawVector() {
     if (!vCtx) return;
     vCtx.save();
@@ -112,7 +73,7 @@ function boot() {
     vCtx.fillStyle = bgColor;
     vCtx.fillRect(0, 0, canvasW, canvasH);
 
-    // Optional reference image for tracing
+    // Optional reference image for tracing (preview only — excluded from clean exports)
     if (refImage) {
       const scale = Math.min(canvasW / refImage.width, canvasH / refImage.height) * 0.85;
       const rw = refImage.width * scale;
@@ -123,7 +84,7 @@ function boot() {
       vCtx.restore();
     }
 
-    // Subtle symmetry guide axes
+    // Subtle symmetry guide axes (preview only — excluded from clean exports)
     const cx = canvasW * 0.5;
     const cy = canvasH * 0.5;
     if (symmetry > 1) {
@@ -144,8 +105,8 @@ function boot() {
       vCtx.restore();
     }
 
-    for (const s of strokes) drawStroke(vCtx, s, cx, cy);
-    if (activeStroke) drawStroke(vCtx, activeStroke, cx, cy);
+    for (const s of vectorHistory.strokes) drawVectorStroke(vCtx, s, cx, cy, bgColor);
+    if (activeStroke) drawVectorStroke(vCtx, activeStroke, cx, cy, bgColor);
     vCtx.restore();
   }
 
@@ -156,20 +117,9 @@ function boot() {
       ui.pixelCanvas.width = dim;
       ui.pixelCanvas.height = dim;
     }
+    renderCleanPixelCanvas(pCtx, pxGrid, pxSize, dim, bgColor);
+
     const cell = dim / pxSize;
-    pCtx.fillStyle = bgColor;
-    pCtx.fillRect(0, 0, dim, dim);
-
-    for (let y = 0; y < pxSize; y += 1) {
-      for (let x = 0; x < pxSize; x += 1) {
-        const col = pxGrid[y * pxSize + x];
-        if (col) {
-          pCtx.fillStyle = col;
-          pCtx.fillRect(x * cell, y * cell, cell, cell);
-        }
-      }
-    }
-
     pCtx.strokeStyle = bgColor === '#f8f5ee' ? 'rgba(15, 23, 42, 0.1)' : 'rgba(148, 163, 184, 0.14)';
     pCtx.lineWidth = 1;
     for (let i = 1; i < pxSize; i += 1) {
@@ -183,10 +133,27 @@ function boot() {
     }
   }
 
+  function createCleanExportCanvas() {
+    const offscreen = document.createElement('canvas');
+    if (mode === 'vector') {
+      offscreen.width = Math.max(1, Math.round(canvasW * canvasDpr));
+      offscreen.height = Math.max(1, Math.round(canvasH * canvasDpr));
+      const ctx = offscreen.getContext('2d');
+      renderCleanVectorCanvas(ctx, vectorHistory.strokes, canvasW, canvasH, bgColor, canvasDpr);
+    } else {
+      const dim = 480;
+      offscreen.width = dim;
+      offscreen.height = dim;
+      const ctx = offscreen.getContext('2d');
+      renderCleanPixelCanvas(ctx, pxGrid, pxSize, dim, bgColor);
+    }
+    return offscreen;
+  }
+
   function syncUndoBtns() {
     if (mode === 'vector') {
-      ui.undoBtn.disabled = strokes.length === 0;
-      ui.redoBtn.disabled = redoStrokes.length === 0;
+      ui.undoBtn.disabled = !vectorHistory.canUndo;
+      ui.redoBtn.disabled = !vectorHistory.canRedo;
     } else {
       ui.undoBtn.disabled = pxUndo.length === 0;
       ui.redoBtn.disabled = pxRedo.length === 0;
@@ -226,9 +193,7 @@ function boot() {
 
   const endVectorStroke = () => {
     if (!activeStroke) return;
-    strokes.push(activeStroke);
-    if (strokes.length > 60) strokes.shift();
-    redoStrokes = [];
+    vectorHistory.add(activeStroke);
     activeStroke = null;
     redrawVector();
     syncUndoBtns();
@@ -335,8 +300,7 @@ function boot() {
 
   function undo() {
     if (mode === 'vector') {
-      if (!strokes.length) return;
-      redoStrokes.push(strokes.pop());
+      if (!vectorHistory.undo()) return;
       redrawVector();
     } else {
       if (!pxUndo.length) return;
@@ -349,8 +313,7 @@ function boot() {
 
   function redo() {
     if (mode === 'vector') {
-      if (!redoStrokes.length) return;
-      strokes.push(redoStrokes.pop());
+      if (!vectorHistory.redo()) return;
       redrawVector();
     } else {
       if (!pxRedo.length) return;
@@ -365,46 +328,58 @@ function boot() {
   ui.redoBtn.addEventListener('click', redo);
   ui.clearBtn.addEventListener('click', () => {
     if (mode === 'vector') {
-      strokes = [];
-      redoStrokes = [];
-      refImage = null;
-      redrawVector();
+      if (vectorHistory.clear()) {
+        redrawVector();
+        showToast('画布已清空（可按 Ctrl+Z 撤销）');
+      } else {
+        showToast('画布已为空');
+      }
     } else {
       pxUndo.push([...pxGrid]);
       pxGrid = createPixelGrid(pxSize);
       pxRedo = [];
       redrawPixel();
+      showToast('画布已清空（可按 Ctrl+Z 撤销）');
     }
     syncUndoBtns();
-    showToast('画布已清空');
+  });
+
+  ui.clearRef?.addEventListener('click', () => {
+    if (!refImage) return;
+    refImage = null;
+    ui.clearRef.hidden = true;
+    redrawVector();
+    showToast('已清除临摹底图，笔迹已保留');
   });
 
   ui.exportSvg.addEventListener('click', () => {
     const svg = mode === 'vector'
-      ? exportVectorSvg(strokes, canvasW, canvasH, bgColor)
+      ? exportVectorSvg(vectorHistory.strokes, canvasW, canvasH, bgColor)
       : exportPixelSvg(pxGrid, pxSize, bgColor);
     downloadText(svg, `sketch-pad-${mode}.svg`, 'image/svg+xml;charset=utf-8');
     showToast('已导出矢量 SVG');
   });
 
   const exportCanvasBlob = (cb) => {
-    const target = mode === 'vector' ? ui.vectorCanvas : ui.pixelCanvas;
-    target.toBlob((blob) => { if (blob) cb(blob); }, 'image/png');
+    const clean = createCleanExportCanvas();
+    clean.toBlob((blob) => {
+      clean.width = 0;
+      if (blob) cb(blob);
+    }, 'image/png');
   };
 
   ui.exportPng.addEventListener('click', () => {
     exportCanvasBlob((blob) => {
       downloadBlob(blob, `sketch-pad-${mode}.png`);
-      showToast('已导出高清 PNG');
+      showToast('已导出纯净高清 PNG');
     });
   });
 
   ui.demoBtn?.addEventListener('click', () => {
     if (mode === 'vector') {
-      strokes = buildShowcaseMandalaStrokes(canvasW, canvasH);
-      redoStrokes = [];
+      vectorHistory.replace(buildShowcaseMandalaStrokes(canvasW, canvasH));
       redrawVector();
-      showToast('已载入 8× 星轨曼陀罗示范，可继续叠加创作');
+      showToast('已载入 8× 星轨曼陀罗示范（可撤销）');
     } else {
       pxUndo.push([...pxGrid]);
       pxGrid = buildShowcasePixelShip(pxSize);
@@ -422,7 +397,7 @@ function boot() {
           throw new Error('unsupported');
         }
         await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
-        showToast('已复制高清 PNG 图像到剪贴板');
+        showToast('已复制纯净高清 PNG 图像到剪贴板');
       } catch {
         downloadBlob(blob, `sketch-pad-${mode}.png`);
         showToast('当前环境不支持图像剪贴板，已改为下载 PNG');
@@ -431,8 +406,9 @@ function boot() {
   });
 
   const sendCanvasToTool = (target, href) => {
-    const canvasEl = mode === 'vector' ? ui.vectorCanvas : ui.pixelCanvas;
-    const dataUrl = canvasEl.toDataURL('image/png');
+    const clean = createCleanExportCanvas();
+    const dataUrl = clean.toDataURL('image/png');
+    clean.width = 0;
     if (handoffSend(target, { name: `sketch-pad-${mode}.png`, dataUrl })) {
       location.href = href;
     } else {
@@ -454,7 +430,7 @@ function boot() {
     });
   });
 
-  // Global image drop to load a tracing reference layer
+  // Global image drop/paste to load a tracing reference layer (revokes object URL on both load & error)
   bindGlobalDropAndPaste({
     onFiles: (files) => {
       const imgFile = files.find((f) => f.type?.startsWith('image/'));
@@ -464,8 +440,13 @@ function boot() {
       img.onload = () => {
         refImage = img;
         URL.revokeObjectURL(url);
+        if (ui.clearRef) ui.clearRef.hidden = false;
         redrawVector();
-        showToast('已载入透明临摹底图');
+        showToast('已载入透明临摹底图（不会混入导出）');
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        showToast('参考图加载失败，请更换图片文件重试');
       };
       img.src = url;
     },

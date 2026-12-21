@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js');
 
 const CACHE_PREFIX = 'pixel-lab-';
-const CACHE_NAME = `${CACHE_PREFIX}v23`;
+const CACHE_NAME = `${CACHE_PREFIX}v24`;
 const APP_SHELL = [
   '../../shared/exif.js',
   '../../shared/fx.css',

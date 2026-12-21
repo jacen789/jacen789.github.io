@@ -19,12 +19,10 @@
     <header class="ui-topbar">
       <div class="ui-group">
         <a class="ui-chip" href="../../index.html" aria-label="返回作品库">← 作品库</a>
-        <div class="ui-brand">星图工坊 <small>CHART CRAFT</small></div>
+        <h1 class="ui-brand">星图工坊 <small>CHART CRAFT</small></h1>
         <select class="ui-select" id="sample-select" aria-label="载入示例数据集"></select>
-        <label class="ui-chip">
-          导入 CSV/JSON
-          <input type="file" id="file-input" accept=".csv,.tsv,.json,.txt,text/csv,application/json" hidden>
-        </label>
+        <button type="button" class="ui-chip" id="btn-import-file">导入 CSV/JSON</button>
+        <input type="file" id="file-input" accept=".csv,.tsv,.json,.txt,text/csv,application/json" hidden>
       </div>
       <div class="ui-group" data-screen-slot>
         <button type="button" class="ui-chip" id="btn-share-link">分享链接</button>
@@ -36,24 +34,27 @@
     </header>
 
     <main class="studio-grid">
-      <section class="pane" aria-label="数据输入与配置">
+      <section class="pane pane--editor" aria-label="数据输入与配置">
         <div class="ui-card">
           <div class="card-head">
             <h2>原始数据（CSV / TSV / JSON）</h2>
             <span class="badge" id="data-badge">0 行</span>
           </div>
           <textarea id="raw-input" spellcheck="false" aria-label="粘贴 CSV、TSV 或 JSON 数据"></textarea>
-          <p class="error-banner" id="parse-error" role="alert" hidden></p>
+          <div class="error-banner" id="parse-error" role="alert" hidden>
+            <span id="parse-error-text"></span>
+            <button type="button" class="ui-chip error-recover-btn" id="btn-recover-sample">恢复示例数据</button>
+          </div>
         </div>
 
         <div class="ui-card">
           <div class="card-head"><h2>图表配置</h2></div>
           <div class="type-pills" role="radiogroup" aria-label="选择图表类型">
-            <button type="button" class="type-pill" role="radio" data-type="bar" aria-checked="true">柱状图</button>
-            <button type="button" class="type-pill" role="radio" data-type="line" aria-checked="false">折线图</button>
-            <button type="button" class="type-pill" role="radio" data-type="area" aria-checked="false">面积图</button>
-            <button type="button" class="type-pill" role="radio" data-type="donut" aria-checked="false">环形图</button>
-            <button type="button" class="type-pill" role="radio" data-type="scatter" aria-checked="false">散点图</button>
+            <button type="button" class="type-pill" role="radio" data-type="bar" aria-checked="true" tabindex="0">柱状图</button>
+            <button type="button" class="type-pill" role="radio" data-type="line" aria-checked="false" tabindex="-1">折线图</button>
+            <button type="button" class="type-pill" role="radio" data-type="area" aria-checked="false" tabindex="-1">面积图</button>
+            <button type="button" class="type-pill" role="radio" data-type="donut" aria-checked="false" tabindex="-1">环形图</button>
+            <button type="button" class="type-pill" role="radio" data-type="scatter" aria-checked="false" tabindex="-1">散点图</button>
           </div>
 
           <div class="field-grid">
@@ -77,7 +78,7 @@
         </div>
       </section>
 
-      <section class="pane" aria-label="图表画布与统计摘要">
+      <section class="pane pane--preview" aria-label="图表画布与统计摘要">
         <div class="ui-card chart-card"><div class="chart-stage" id="chart-stage"></div></div>
         <div class="ui-card">
           <div class="card-head">

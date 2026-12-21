@@ -154,18 +154,29 @@ export function computeDocStats(markdown) {
   return { chars: text.length, words, lines, slides, readMin };
 }
 
+export const MAX_SHARE_RAW_LEN = 60000;
+export const MAX_SHARE_TOKEN_LEN = 16000;
+
 export function renderMarkdownHtml(markdown) {
   const raw = marked.parse(String(markdown ?? ''));
   return typeof raw === 'string' ? raw : '';
 }
 
-function stripUnsafeHtmlFallback(html) {
+export function stripUnsafeHtmlFallback(html) {
   // Deterministic Node-side fallback when no browser DOM exists (browser uses setHTML / DOMPurify)
-  return String(html)
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, '')
-    .replace(/<iframe\b[^>]*>[\s\S]*?<\/iframe>/gi, '')
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
-    .replace(/javascript\s*:/gi, 'blocked:');
+  let out = String(html ?? '');
+  for (let pass = 0; pass < 3; pass += 1) {
+    const next = out
+      .replace(/<(script|iframe|svg|object|embed|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, '')
+      .replace(/<\/?(script|iframe|svg|object|embed|style)\b[^>]*\/?>/gi, '')
+      .replace(/\s(?:on[a-z]+|srcdoc)\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, '')
+      .replace(/\s(?:on[a-z]+|srcdoc)\b(?=[\s/>])/gi, '')
+      .replace(/(?:javascript|vbscript)\s*:/gi, 'blocked:')
+      .replace(/data\s*:\s*text\/html/gi, 'blocked:');
+    if (next === out) break;
+    out = next;
+  }
+  return out;
 }
 
 export function sanitizeHtmlString(rawHtml) {

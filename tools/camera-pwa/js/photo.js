@@ -1428,6 +1428,59 @@ export function encodePhoto(source, crop, mirrored, look, options = {}) {
   });
   const lookObj = typeof look === 'string' ? LOOK_MAP[look] || LOOKS[0] : look || LOOKS[0];
   const photoCanvas = renderGradedCanvas(source, crop, mirrored, lookObj, { ...options, createCanvas });
+  const frameId = options.frameId || 'none';
+  const finalCanvas = drawFramedExport(
+    photoCanvas,
+    frameId,
+    {
+      look: lookObj,
+      exif: options.exif,
+      caption: options.caption,
+      frameNo: options.frameNo || 1,
+    },
+    createCanvas
+  );
+
+  const format = EXPORT_FORMATS.find((f) => f.id === options.format) || EXPORT_FORMATS[0];
+  const quality = format.id === 'png' ? undefined : clamp(options.quality ?? 0.94, 0.5, 1);
+
+  const canvasToBlob = (canvas) => new Promise((resolve) => {
+    canvas.toBlob((b) => resolve(b || null), format.mime, quality);
+  });
+
+  const needsSeparateBase = Boolean(options.withBase && finalCanvas !== photoCanvas);
+  const basePromise = needsSeparateBase ? canvasToBlob(photoCanvas) : Promise.resolve(null);
+  if (!needsSeparateBase && finalCanvas !== photoCanvas) photoCanvas.width = 0;
+
+  return Promise.all([canvasToBlob(finalCanvas), basePromise]).then(([blob, baseBlob]) => {
+    const width = finalCanvas.width;
+    const height = finalCanvas.height;
+    finalCanvas.width = 0;
+    if (needsSeparateBase) photoCanvas.width = 0;
+    if (!blob) throw new Error('无法编码照片');
+    if (options.withMeta) {
+      return { blob, baseBlob: baseBlob || blob, width, height, format };
+    }
+    return blob;
+  });
+}
+
+export function reframePhoto(source, look, options = {}) {
+  const createCanvas = options.createCanvas || ((w, h) => {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    return c;
+  });
+  const rawW = source?.naturalWidth || source?.videoWidth || source?.width || 0;
+  const rawH = source?.naturalHeight || source?.videoHeight || source?.height || 0;
+  if (!rawW || !rawH) return Promise.reject(new Error('无效的照片来源'));
+
+  const lookObj = typeof look === 'string' ? LOOK_MAP[look] || LOOKS[0] : look || LOOKS[0];
+  const photoCanvas = createCanvas(rawW, rawH);
+  const ctx = photoCanvas.getContext('2d');
+  ctx.drawImage(source, 0, 0, rawW, rawH);
+
   const finalCanvas = drawFramedExport(
     photoCanvas,
     options.frameId || 'none',

@@ -42,6 +42,7 @@ import {
   buildActivePayload,
   detectPayloadCategory,
   buildExportFilename,
+  buildShareSummary,
   loadStorageState,
   saveStorageState,
   pushHistoryEntry,
@@ -552,4 +553,50 @@ test('Wi-Fi passwords stay out of stored drafts, labels, history keys and payloa
   assert.ok(!data.includes(secret));
   assert.equal(loadStorageState(storage).history[0].fields.wifiSsid, 'example');
   assert.equal(state.fields.wifiPass, secret);
+});
+
+test('buildShareSummary redacts Wi-Fi passwords in both wifi template and raw WIFI: payloads', () => {
+  const secret = 'UltraSecret#2026!';
+  const state = createDefaultState();
+  state.template = 'wifi';
+  state.fields.wifiSsid = 'Studio_5G';
+  state.fields.wifiPass = secret;
+  state.style.caption = '访客无线网络';
+  const payload = buildActivePayload('wifi', state.fields);
+  assert.ok(payload.includes(secret));
+
+  const summary = buildShareSummary(state, payload);
+  assert.equal(summary.includes(secret), false, 'Wi-Fi password must never leak into share summary');
+  assert.equal(summary.includes('P:'), false, 'Raw WIFI password field must not appear in share summary');
+  assert.ok(summary.includes('Studio_5G'));
+  assert.ok(summary.includes('访客无线网络'));
+
+  // Raw WIFI: payload pasted under plain text template must also be redacted
+  const textState = createDefaultState();
+  textState.template = 'text';
+  const rawWifiSummary = buildShareSummary(textState, `WIFI:T:WPA;S:Guest\\;Net;P:${secret};;`);
+  assert.equal(rawWifiSummary.includes(secret), false);
+  assert.ok(rawWifiSummary.includes('Guest;Net'));
+
+  // Non-Wi-Fi URL template preserves safe URL
+  const urlState = createDefaultState();
+  assert.equal(buildShareSummary(urlState, 'https://jacen789.github.io/'), 'https://jacen789.github.io/');
+
+  // Export filename uses 3 args (template, caption, ext) and never leaks password
+  const pngName = buildExportFilename(state.template, state.style.caption, 'png');
+  assert.ok(pngName.endsWith('.png'));
+  assert.equal(pngName.includes(secret), false);
+});
+
+test('qr-studio uses closedby="any" dialog, tab aria-controls, single paste/drop handler, and redacted share', () => {
+  const htmlSrc = fs.readFileSync(path.join(APP_ROOT, 'index.html'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(APP_ROOT, 'js/app.js'), 'utf8');
+  assert.match(htmlSrc, /<dialog\b[^>]*id="showcase"[^>]*closedby="any"/);
+  assert.match(htmlSrc, /id="tab-generate"[^>]*aria-controls="panel-generate"/);
+  assert.match(htmlSrc, /id="tab-decode"[^>]*aria-controls="panel-decode"/);
+  assert.match(htmlSrc, /id="style-quiet"[^>]*aria-valuetext=/);
+  assert.equal(/window\.addEventListener\(\s*['"]paste['"]/.test(appSrc), false, 'Must not register duplicate window paste listener');
+  assert.match(appSrc, /bindDialogFallback\(\s*showcase\s*\)/);
+  assert.match(appSrc, /buildShareSummary\(/);
+  assert.match(appSrc, /buildExportFilename\(\s*state\.template\s*,\s*state\.style\.caption\s*,\s*'png'\s*\)/);
 });

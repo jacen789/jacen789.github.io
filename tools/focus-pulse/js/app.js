@@ -12,27 +12,87 @@ import {
   bindGlobalDropAndPaste, isImeEvent, registerServiceWorker,
 } from '../../../shared/app-kit.js';
 import {
-  PRESETS, sanitizeState, computeStreak, getLast7Days, completeFocusRound,
-  buildMarkdownReport, parseChecklistMarkdown,
+  MAX_TASKS, MAX_TIMER_SEC, PRESETS, sanitizeState, computeStreak, getLast7Days,
+  completeFocusRound, buildMarkdownReport, parseChecklistMarkdown,
+  addTask, getToggleButtonLabel, extendTimerSeconds, format7DaySummary,
 } from './engine.js';
 
 export const STORAGE_KEY = 'focus_pulse_v1';
 const RING_CIRC = 2 * Math.PI * 96;
+const AMBIENT_FADE_SEC = 0.08;
 
-class AmbientEngine extends Synth {
+export class AmbientEngine extends Synth {
   constructor() {
     super({ gain: 0.24 });
     this.mode = 'off';
     this.activeNodes = [];
+    this.activeSources = [];
+    this.ambientGain = null;
   }
 
-  stopAmbient() {
-    for (const node of this.activeNodes) {
-      try { node.stop?.(); } catch {}
-      try { node.disconnect?.(); } catch {}
-    }
+  stopAmbient({ immediate = false } = {}) {
+    const nodes = this.activeNodes;
+    const sources = this.activeSources;
+    const gainNode = this.ambientGain;
     this.activeNodes = [];
+    this.activeSources = [];
+    this.ambientGain = null;
     this.mode = 'off';
+
+    if (!nodes.length && !sources.length) return;
+
+    const disconnectAll = () => {
+      for (const node of nodes) {
+        try { node.disconnect?.(); } catch {}
+      }
+    };
+
+    const canRamp = !immediate
+      && this.ctx
+      && this.ctx.state === 'running'
+      && gainNode?.gain
+      && typeof gainNode.gain.linearRampToValueAtTime === 'function';
+
+    if (canRamp) {
+      const now = this.ctx.currentTime;
+      const fadeEnd = now + AMBIENT_FADE_SEC;
+      try {
+        gainNode.gain.cancelScheduledValues?.(now);
+        gainNode.gain.setValueAtTime(gainNode.gain.value, now);
+        gainNode.gain.linearRampToValueAtTime(0, fadeEnd);
+      } catch {}
+
+      let pending = sources.length;
+      let cleaned = false;
+      const finish = () => {
+        if (cleaned) return;
+        cleaned = true;
+        disconnectAll();
+      };
+      const fallbackTimer = setTimeout(finish, Math.ceil((AMBIENT_FADE_SEC + 0.06) * 1000));
+      fallbackTimer?.unref?.();
+
+      for (const src of sources) {
+        src.onended = () => {
+          pending -= 1;
+          if (pending <= 0) {
+            clearTimeout(fallbackTimer);
+            finish();
+          }
+        };
+        try { src.stop?.(fadeEnd + 0.01); } catch {}
+      }
+      if (!sources.length) {
+        clearTimeout(fallbackTimer);
+        finish();
+      }
+      return;
+    }
+
+    for (const src of sources) {
+      try { src.stop?.(); } catch {}
+    }
+    disconnectAll();
   }
 
   setMode(mode) {
@@ -41,6 +101,7 @@ class AmbientEngine extends Synth {
     if (!this.unlock() || !this.ctx || !this.master) return;
     this.mode = mode;
     const ctx = this.ctx;
+    const now = ctx.currentTime;
 
     if (mode === 'rain' || mode === 'space') {
       const length = ctx.sampleRate * 3;
@@ -63,22 +124,29 @@ class AmbientEngine extends Synth {
       filter.Q.value = mode === 'space' ? 0.7 : 0.55;
 
       const g = ctx.createGain();
-      g.gain.value = mode === 'space' ? 0.42 : 0.26;
+      const targetGain = mode === 'space' ? 0.42 : 0.26;
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(targetGain, now + AMBIENT_FADE_SEC);
       src.connect(filter).connect(g).connect(this.master);
-      src.start();
+      src.start(now);
+      this.ambientGain = g;
+      this.activeSources.push(src);
       this.activeNodes.push(src, filter, g);
     } else if (mode === 'alpha') {
       // Warm 8Hz binaural-inspired harmonic drone (144Hz + 152Hz + 216Hz fifth)
       const g = ctx.createGain();
-      g.gain.value = 0.09;
+      g.gain.setValueAtTime(0.0001, now);
+      g.gain.linearRampToValueAtTime(0.09, now + AMBIENT_FADE_SEC);
       g.connect(this.master);
+      this.ambientGain = g;
       this.activeNodes.push(g);
       for (const freq of [144, 152, 216]) {
         const osc = ctx.createOscillator();
         osc.type = 'sine';
         osc.frequency.value = freq;
         osc.connect(g);
-        osc.start();
+        osc.start(now);
+        this.activeSources.push(osc);
         this.activeNodes.push(osc);
       }
     }
@@ -89,7 +157,7 @@ class AmbientEngine extends Synth {
     const notes = isBreak
       ? [pentatonicFreq(4), pentatonicFreq(2), pentatonicFreq(0)]
       : [pentatonicFreq(0), pentatonicFreq(2), pentatonicFreq(4), pentatonicFreq(5)];
-    this.arp(notes, { stepMs: 90, dur: 0.32, gain: 0.26, type: 'sine' });
+    this.arp(notes, { step: 0.09, dur: 0.32, gain: 0.26, type: 'sine' });
   }
 }
 
@@ -100,7 +168,7 @@ function boot() {
   const ui = bindIds('fp-', `
     presets todayMins exportMd shareBtn phaseFocus phaseBreak ringProg phaseTag
     clock activeTask toggleBtn plus5Btn resetBtn skipBtn taskSummary taskForm
-    taskInput taskList streak weekBars toast
+    taskInput taskList taskEmpty streak weekSummary weekBars toast
   `);
 
   const showToast = createToast(ui.toast);
@@ -130,7 +198,7 @@ function boot() {
     ui.phaseTag.textContent = phase === 'focus' ? 'FOCUS · 专注中' : 'BREATHE · 休整中';
     ui.phaseFocus.setAttribute('aria-pressed', String(phase === 'focus'));
     ui.phaseBreak.setAttribute('aria-pressed', String(phase === 'break'));
-    ui.toggleBtn.textContent = running ? '暂停 (Space)' : (remainSec < totalSec ? '继续专注 (Space)' : '开始专注 (Space)');
+    ui.toggleBtn.textContent = getToggleButtonLabel(phase, running, remainSec, totalSec);
     const task = activeTask();
     ui.activeTask.textContent = task ? task.title : '专注当前目标';
     document.title = running ? `${clockText} · 星钟专注` : '星钟专注 · FOCUS PULSE';
@@ -139,26 +207,43 @@ function boot() {
   function renderTasks() {
     const done = state.tasks.filter((t) => t.done).length;
     ui.taskSummary.textContent = `${done} / ${state.tasks.length} 完成`;
+    const isEmpty = state.tasks.length === 0;
+    ui.taskList.hidden = isEmpty;
+    if (ui.taskEmpty) ui.taskEmpty.hidden = !isEmpty;
+
     ui.taskList.replaceChildren(
       ...state.tasks.map((task) => {
+        const isActive = task.id === state.activeTaskId;
         const chk = el('input', {
           type: 'checkbox',
           checked: task.done || undefined,
-          'aria-label': `完成 ${task.title}`,
-          onClick: (e) => {
-            e.stopPropagation();
-            task.done = !task.done;
+          'aria-label': `标记完成：${task.title}`,
+          onChange: () => {
+            task.done = chk.checked;
             save();
             renderTasks();
           },
         });
+        const selectBtn = el('button', {
+          type: 'button',
+          class: 'fp-task-select',
+          'aria-pressed': String(isActive),
+          onClick: () => {
+            state.activeTaskId = task.id;
+            save();
+            renderTasks();
+            syncTimerUi();
+          },
+        },
+          el('span', { class: 'fp-task-title', text: task.title }),
+          task.rounds > 0 ? el('span', { class: 'fp-task-pomo', text: `●${task.rounds}`, 'aria-label': `已完成 ${task.rounds} 轮` }) : null,
+        );
         const del = el('button', {
           type: 'button',
           class: 'ui-chip',
           'aria-label': `删除 ${task.title}`,
           text: '×',
-          onClick: (e) => {
-            e.stopPropagation();
+          onClick: () => {
             state.tasks = state.tasks.filter((item) => item.id !== task.id);
             if (state.activeTaskId === task.id) {
               state.activeTaskId = state.tasks.find((item) => !item.done)?.id || state.tasks[0]?.id || null;
@@ -169,17 +254,10 @@ function boot() {
           },
         });
         return el('li', {
-          class: `fp-task-item${task.id === state.activeTaskId ? ' is-active' : ''}${task.done ? ' is-done' : ''}`,
-          onClick: () => {
-            state.activeTaskId = task.id;
-            save();
-            renderTasks();
-            syncTimerUi();
-          },
+          class: `fp-task-item${isActive ? ' is-active' : ''}${task.done ? ' is-done' : ''}`,
         },
           chk,
-          el('span', { class: 'fp-task-title', text: task.title }),
-          task.rounds > 0 ? el('span', { class: 'fp-task-pomo', text: `●${task.rounds}` }) : null,
+          selectBtn,
           del,
         );
       }),
@@ -194,13 +272,21 @@ function boot() {
     ui.streak.textContent = `连续 ${streak} 天 · ${state.totalRounds} 轮`;
 
     const days = getLast7Days(state.dailyMinutes);
+    const summary = format7DaySummary(days);
+    if (ui.weekSummary) ui.weekSummary.textContent = summary;
+    ui.weekBars.setAttribute('aria-label', summary);
     const maxMins = Math.max(25, ...days.map((d) => d.minutes));
     ui.weekBars.replaceChildren(
       ...days.map((d) => {
         const hPct = d.minutes > 0 ? Math.max(12, Math.round((d.minutes / maxMins) * 100)) : 6;
-        return el('div', { class: 'fp-day-col', title: `${d.key}: ${d.minutes} 分钟` },
-          el('div', { class: 'fp-day-bar', style: { height: `${hPct}%`, opacity: d.minutes > 0 ? '0.95' : '0.2' } }),
-          el('small', { text: d.label }),
+        return el('div', {
+          class: 'fp-day-col',
+          role: 'listitem',
+          title: `${d.key}: ${d.minutes} 分钟`,
+          'aria-label': `${d.label}（${d.key}）：${d.minutes} 分钟`,
+        },
+          el('div', { class: 'fp-day-bar', 'aria-hidden': 'true', style: { height: `${hPct}%`, opacity: d.minutes > 0 ? '0.95' : '0.2' } }),
+          el('small', { 'aria-hidden': 'true', text: d.label }),
         );
       }),
     );
@@ -291,20 +377,29 @@ function boot() {
   ui.phaseBreak.addEventListener('click', () => { stopTimer(); setPhase('break', true); });
   ui.toggleBtn.addEventListener('click', toggleTimer);
   ui.plus5Btn.addEventListener('click', () => {
-    totalSec += 300;
-    remainSec += 300;
+    const res = extendTimerSeconds(totalSec, remainSec, 300, MAX_TIMER_SEC);
+    if (res.addedSec === 0) {
+      showToast(`单轮计时已达上限（${Math.round(MAX_TIMER_SEC / 60)} 分钟）`);
+      return;
+    }
+    totalSec = res.totalSec;
+    remainSec = res.remainSec;
     syncTimerUi();
+    if (res.capped) showToast(`已延长至单轮上限（${Math.round(MAX_TIMER_SEC / 60)} 分钟）`);
   });
   ui.resetBtn.addEventListener('click', () => { stopTimer(); setPhase(phase, true); });
   ui.skipBtn.addEventListener('click', () => completeCurrentPhase(true));
 
   ui.taskForm.addEventListener('submit', (e) => {
     e.preventDefault();
-    const title = ui.taskInput.value.trim();
-    if (!title) return;
-    const id = `t${Date.now().toString(36)}`;
-    state.tasks.unshift({ id, title, done: false, rounds: 0 });
-    state.activeTaskId = id;
+    const res = addTask(state, ui.taskInput.value, `t${Date.now().toString(36)}`);
+    if (!res.ok) {
+      if (res.reason === 'limit') {
+        showToast(`任务队列已达上限（最多 ${MAX_TASKS} 项），请先清理已有任务`);
+      }
+      return;
+    }
+    state = res.state;
     ui.taskInput.value = '';
     save();
     renderTasks();
@@ -335,7 +430,8 @@ function boot() {
   });
 
   window.addEventListener('keydown', (e) => {
-    if (isImeEvent(e) || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '')) return;
+    if (isImeEvent(e) || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (/^(INPUT|TEXTAREA|SELECT|BUTTON|A)$/.test(e.target?.tagName || '') || e.target?.isContentEditable) return;
     if (e.code === 'Space') { e.preventDefault(); toggleTimer(); }
     else if (e.key.toLowerCase() === 'r') { stopTimer(); setPhase(phase, true); }
   });
@@ -343,14 +439,24 @@ function boot() {
   const importChecklistText = (raw) => {
     const titles = parseChecklistMarkdown(raw);
     if (!titles.length) return false;
+    const slots = Math.max(0, MAX_TASKS - state.tasks.length);
+    if (slots === 0) {
+      showToast(`任务队列已达上限（最多 ${MAX_TASKS} 项），无法继续导入`);
+      return false;
+    }
     const base = Date.now();
-    const added = titles.map((title, i) => ({ id: `t${(base + i).toString(36)}`, title, done: false, rounds: 0 }));
-    state.tasks = [...added, ...state.tasks].slice(0, 30);
+    const accepted = titles.slice(0, slots);
+    const added = accepted.map((title, i) => ({ id: `t${(base + i).toString(36)}`, title, done: false, rounds: 0 }));
+    state.tasks = [...added, ...state.tasks];
     state.activeTaskId = added[0].id;
     save();
     renderTasks();
     syncTimerUi();
-    showToast(`已批量导入 ${added.length} 项待办任务`);
+    showToast(
+      accepted.length < titles.length
+        ? `已导入 ${accepted.length} 项（已达 ${MAX_TASKS} 项上限）`
+        : `已批量导入 ${added.length} 项待办任务`,
+    );
     return true;
   };
 
@@ -366,8 +472,11 @@ function boot() {
   });
 
   window.addEventListener('pagehide', () => {
-    audio.stopAmbient();
+    stopTimer();
+    audio.stopAmbient({ immediate: true });
+    audio.dispose();
     awake.setWanted(false);
+    for (const b of soundBtns) b.setAttribute('aria-pressed', String(b.dataset.sound === 'off'));
   });
 
   renderTasks();

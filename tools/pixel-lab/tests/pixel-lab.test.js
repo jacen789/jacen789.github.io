@@ -600,4 +600,72 @@ test('pixel-lab static hygiene: zero innerHTML=""', () => {
       assert.equal(/\.innerHTML\s*=\s*(['"])\1/.test(content), false, `${rel} must not use .innerHTML = ""`);
     }
   }
+
+  const appSource = fs.readFileSync(path.join(APP_ROOT, 'js/app.js'), 'utf8');
+  assert.equal(/window\.addEventListener\(\s*['"]paste['"]/.test(appSource), false, 'app.js must not register duplicate window paste listener');
+  assert.match(appSource, /className:\s*'queue-select'/, 'queue-card must use sibling select button instead of nested interactive elements');
+  assert.match(appSource, /isImeEvent\(/);
+  assert.match(appSource, /handoffSend\(\s*'pdf-forge'/);
+  assert.match(appSource, /shareContent\(/);
+  assert.match(appSource, /window\.addEventListener\(\s*'pagehide'/);
+});
+
+test('pixel-lab edge cases: loadPrefs clamping, layout bounds, empty histograms, and filename fallback', () => {
+  const store = new Map();
+  const mockStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+  };
+
+  // Corrupted JSON falls back cleanly
+  mockStorage.setItem(PREFS_STORAGE_KEY, '{invalid-json');
+  assert.equal(loadPrefs(mockStorage).format, 'webp');
+
+  // Out-of-bounds and unknown values are clamped/sanitized
+  mockStorage.setItem(PREFS_STORAGE_KEY, JSON.stringify({
+    format: 'bmp',
+    quality: 999,
+    resizePreset: 'unknown',
+    frameStyle: 'neon',
+    watermarkPosition: 'top-left',
+    watermarkOpacity: 3,
+    watermarkScale: 500,
+    watermarkText: 'A'.repeat(120),
+    compareMode: 'invalid',
+  }));
+  const sanitized = loadPrefs(mockStorage);
+  assert.equal(sanitized.format, 'webp');
+  assert.equal(sanitized.quality, 100);
+  assert.equal(sanitized.resizePreset, 'original');
+  assert.equal(sanitized.frameStyle, 'none');
+  assert.equal(sanitized.watermarkPosition, 'bottom-right');
+  assert.equal(sanitized.watermarkOpacity, 15);
+  assert.equal(sanitized.watermarkScale, 180);
+  assert.equal(sanitized.watermarkText.length, 48);
+  assert.equal(sanitized.compareMode, 'split');
+
+  // Layout clamping for zero dims, custom single-axis, and excessive borderPct
+  const zeroLayout = computeOutputLayout({ srcW: 0, srcH: -50, preset: 'original' });
+  assert.equal(zeroLayout.outW, 1);
+  assert.equal(zeroLayout.outH, 1);
+
+  const customWidthOnly = computeOutputLayout({ srcW: 2000, srcH: 1000, preset: 'custom', customW: 500, customH: 0 });
+  assert.equal(customWidthOnly.outW, 500);
+  assert.equal(customWidthOnly.outH, 250);
+
+  const clampedBorder = computeOutputLayout({ srcW: 400, srcH: 200, preset: 'original', borderPct: 80 });
+  assert.equal(clampedBorder.borderPx, 50); // capped at 25% of 200
+
+  // Empty & fully transparent buffers produce zeroed histogram with no NaN
+  const emptyHist = computeHistogramBins(new Uint8ClampedArray(0));
+  assert.equal(emptyHist.meanLuma, 0);
+  assert.equal(emptyHist.shadowClipPct, 0);
+
+  const transparentHist = computeHistogramBins(new Uint8ClampedArray([255, 255, 255, 0, 0, 0, 0, 5]), { pixelStride: 1 });
+  assert.equal(transparentHist.meanLuma, 0);
+  assert.equal(Number.isNaN(transparentHist.highlightClipPct), false);
+
+  // Filename fallback on empty / punctuation-only names
+  assert.equal(buildExportFilename('   ', 'webp'), 'image-pixellab.webp');
+  assert.equal(buildExportFilename('***.png', 'png'), 'image-pixellab.png');
 });

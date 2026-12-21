@@ -168,7 +168,8 @@ def check_tool(page, name):
         page.locator('.quick-proof .show-code').tap()
         assert page.locator('#showcase-code').is_visible()
         page.locator('#showcase button').tap()
-        assert page.locator('#showcase').is_hidden()
+        assert not page.evaluate("document.querySelector('#showcase').open")
+        page.locator('#showcase').wait_for(state='hidden')
         page.locator('#proof-open').tap()
         with page.expect_download() as download:
             page.locator('#btn-export-svg').tap()

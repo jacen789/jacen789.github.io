@@ -473,4 +473,49 @@ test('pdf-forge SW precache, HTML/CSS constraints, and zero innerHTML="" hygiene
       assert.equal(/\.innerHTML\s*=/.test(content), false, `${rel} must not assign .innerHTML`);
     }
   }
+
+  // Single <h1>, non-blocking clear (no window.confirm), single drop/paste handler, inert, and shareContent
+  const h1Matches = htmlSource.match(/<h1\b/gi) || [];
+  assert.equal(h1Matches.length, 1, 'index.html must contain exactly one <h1>');
+  assert.equal(/\bconfirm\s*\(/.test(appSource), false, 'app.js must not use blocking window.confirm');
+  assert.equal(/window\.addEventListener\(\s*['"]paste['"]/.test(appSource), false, 'app.js must not register duplicate window paste handler');
+  assert.match(appSource, /\.inert\s*=/);
+  assert.match(appSource, /isImeEvent\(/);
+  assert.match(appSource, /shareContent\(/);
+});
+
+test('pdf-forge edge cases: filename sanitization, density clamping, reorder bounds, and layout fallbacks', () => {
+  assert.equal(buildOutputFilename('   ', 'pdf'), '快印文档.pdf');
+  assert.equal(buildOutputFilename('a/b:c*d?e"f<g>h|i.jpeg', 'png', 0), 'a-b-c-d-e-f-g-h-i.png');
+  assert.equal(buildOutputFilename('合同.PDF', 'pdf', -3), '合同.pdf');
+  assert.equal(buildOutputFilename('单页', 'png', 5), '单页-p5.png');
+
+  assert.equal(formatDensityLabel(0), '稀疏');
+  assert.equal(formatDensityLabel(-10), '稀疏');
+  assert.equal(formatDensityLabel(99), '严密');
+  assert.equal(formatDensityLabel(Number.NaN), '适中');
+
+  assert.deepEqual(reorderArray(null, 0, 1), []);
+  assert.deepEqual(reorderArray(['x', 'y'], -1, 1), ['x', 'y']);
+  assert.deepEqual(reorderArray(['x', 'y'], 0, 5), ['x', 'y']);
+  assert.deepEqual(reorderArray(['x', 'y'], 1, 1), ['x', 'y']);
+
+  assert.deepEqual(groupPagesIntoSheets([], 'id-2up'), []);
+  assert.equal(groupPagesIntoSheets([{ id: 1 }, { id: 2 }], 'unknown-mode').length, 2);
+
+  // Full-bleed clamps huge image edges safely while keeping aspect ratio
+  const hugeBleed = computeSheetSpec({
+    layoutId: 'full-bleed',
+    dpi: 150,
+    firstItem: { width: 6000, height: 3000, rotation: 0 },
+  });
+  assert.equal(hugeBleed.widthPx, 2400);
+  assert.equal(hugeBleed.heightPx, 1200);
+  assert.equal(hugeBleed.marginPx, 0);
+
+  // Full-bleed slots always span full sheet with zero margin
+  assert.deepEqual(
+    computeSheetSlots({ layoutId: 'full-bleed', sheetW: 800, sheetH: 600, marginPx: 50, hasPageNumber: true }),
+    [{ x: 0, y: 0, w: 800, h: 600 }],
+  );
 });

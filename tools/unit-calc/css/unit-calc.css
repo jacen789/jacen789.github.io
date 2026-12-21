@@ -1977,6 +1977,13 @@ code {
   cursor: pointer;
 }
 
+.compound-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
 .toast {
   position: fixed;
   left: 50%;
@@ -1997,6 +2004,27 @@ code {
   &.is-visible {
     opacity: 1;
     transform: translate(-50%, 0);
+  }
+  &.is-visible.has-action {
+    pointer-events: auto;
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+  }
+}
+
+.toast-action-btn {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(226, 168, 75, 0.65);
+  background: var(--brass);
+  color: var(--brass-ink);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  &:hover {
+    background: var(--brass-bright);
   }
 }
 

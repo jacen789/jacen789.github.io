@@ -4,14 +4,14 @@
 
 import {
   bindGlobalDropAndPaste, bindTablist, compressToUrlToken, consumeLaunchFiles, copyText,
-  createToast, decompressFromUrlToken, downloadText, el, handoffReceive, handoffSend, registerServiceWorker,
-  shareContent,
+  createToast, decompressFromUrlToken, downloadText, el, handoffReceive, handoffSend, isImeEvent,
+  registerServiceWorker, shareContent,
 } from '../../../shared/app-kit.js';
 import { readJson, writeJson } from '../../../shared/game-storage.js';
 import { runViewTransition } from '../../../shared/view-transition.js';
 import {
-  STORAGE_KEY, buildStandaloneHtml, computeDocStats, createInitialNotebook,
-  extractOutline, renderSafeMarkdownInto, splitSlides,
+  MAX_SHARE_RAW_LEN, MAX_SHARE_TOKEN_LEN, STORAGE_KEY, buildStandaloneHtml, computeDocStats,
+  createInitialNotebook, extractOutline, renderSafeMarkdownInto, splitSlides,
 } from './engine.js';
 
 function loadNotebook() {
@@ -35,14 +35,27 @@ function boot() {
   const slideContent = $('slide-content');
   const slideCounter = $('slide-counter');
   const fileImport = $('file-import');
+  const deleteBtn = $('btn-delete-doc');
   const showToast = createToast('#toast', 2200);
 
   let notebook = loadNotebook();
   let mode = 'split';
   let slideIdx = 0;
+  let deleteArmed = false;
+  let deleteArmTimer = 0;
 
   const activeDoc = () => notebook.docs.find((d) => d.id === notebook.activeId) || notebook.docs[0];
   const safeFile = () => (activeDoc().title || 'mark-deck').replace(/[\\/:*?"<>|]/g, '-');
+
+  function disarmDelete() {
+    deleteArmed = false;
+    clearTimeout(deleteArmTimer);
+    deleteArmTimer = 0;
+    if (deleteBtn) {
+      deleteBtn.textContent = '删除当前';
+      delete deleteBtn.dataset.armed;
+    }
+  }
 
   function renderDocSelector() {
     docSelect.replaceChildren(...notebook.docs.map((doc) => el('option', {
@@ -50,7 +63,8 @@ function boot() {
       text: doc.title || '未命名文档',
       selected: doc.id === notebook.activeId,
     })));
-    $('btn-delete-doc').disabled = notebook.docs.length <= 1;
+    if (deleteBtn) deleteBtn.disabled = notebook.docs.length <= 1;
+    if (notebook.docs.length <= 1) disarmDelete();
   }
 
   function renderOutline(md) {
@@ -95,6 +109,7 @@ function boot() {
   }
 
   function loadActiveDoc() {
+    disarmDelete();
     const doc = activeDoc();
     notebook.activeId = doc.id;
     docTitleInput.value = doc.title;
@@ -104,12 +119,23 @@ function boot() {
     syncPreviewAndStats();
   }
 
-  function addIncomingDoc(title, content, prefix = 'import') {
+  function addIncomingDoc(title, content, prefix = 'import', dedupe = false) {
+    const cleanTitle = title || '导入文档';
+    if (dedupe) {
+      const existing = notebook.docs.find((d) => d.title === cleanTitle && d.content === content);
+      if (existing) {
+        notebook.activeId = existing.id;
+        saveNotebook(notebook);
+        loadActiveDoc();
+        return false;
+      }
+    }
     const id = `${prefix}-${Date.now()}`;
-    notebook.docs.unshift({ id, title: title || '导入文档', content, updatedAt: Date.now() });
+    notebook.docs.unshift({ id, title: cleanTitle, content, updatedAt: Date.now() });
     notebook.activeId = id;
     saveNotebook(notebook);
     loadActiveDoc();
+    return true;
   }
 
   async function importMarkdownFile(file) {
@@ -119,6 +145,7 @@ function boot() {
   }
 
   function commitEdit() {
+    disarmDelete();
     const doc = activeDoc();
     doc.content = editor.value;
     doc.updatedAt = Date.now();
@@ -128,6 +155,7 @@ function boot() {
 
   editor.addEventListener('input', commitEdit);
   docTitleInput.addEventListener('input', () => {
+    disarmDelete();
     const doc = activeDoc();
     doc.title = docTitleInput.value.trim() || '未命名文档';
     doc.updatedAt = Date.now();
@@ -145,8 +173,18 @@ function boot() {
     showToast('已创建本地新文档');
   });
 
-  $('btn-delete-doc').addEventListener('click', () => {
+  deleteBtn?.addEventListener('click', () => {
     if (notebook.docs.length <= 1) return;
+    if (!deleteArmed) {
+      deleteArmed = true;
+      deleteBtn.textContent = '确认删除？';
+      deleteBtn.dataset.armed = 'true';
+      clearTimeout(deleteArmTimer);
+      deleteArmTimer = setTimeout(disarmDelete, 4000);
+      showToast('再次点击「确认删除」以移除当前文档（4 秒后取消）');
+      return;
+    }
+    disarmDelete();
     notebook.docs = notebook.docs.filter((d) => d.id !== notebook.activeId);
     notebook.activeId = notebook.docs[0].id;
     saveNotebook(notebook);
@@ -166,6 +204,7 @@ function boot() {
     });
   }
 
+  $('btn-import-md')?.addEventListener('click', () => fileImport.click());
   fileImport.addEventListener('change', async () => {
     const file = fileImport.files?.[0];
     fileImport.value = '';
@@ -194,19 +233,36 @@ function boot() {
   $('btn-next-slide').addEventListener('click', () => { slideIdx += 1; renderSlide(); });
   syncScreenTarget();
   window.addEventListener('keydown', (e) => {
-    if (mode !== 'deck') return;
+    if (mode !== 'deck' || isImeEvent(e)) return;
+    const tag = e.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
     if (e.key === 'Escape' && !document.fullscreenElement) { activateTab($('tab-split')); return; }
-    if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); slideIdx += 1; renderSlide(); }
-    else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); slideIdx -= 1; renderSlide(); }
+    if (e.key === ' ' && e.target?.closest?.('button,a')) return;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown' || e.key === 'PageDown' || e.key === ' ') {
+      e.preventDefault();
+      slideIdx += 1;
+      renderSlide();
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp' || e.key === 'PageUp') {
+      e.preventDefault();
+      slideIdx -= 1;
+      renderSlide();
+    }
   });
 
   $('btn-share-link')?.addEventListener('click', async () => {
     const doc = activeDoc();
+    if (editor.value.length > MAX_SHARE_RAW_LEN) {
+      showToast('文档内容过长，超出离线链接上限，请改为导出 .md / HTML');
+      return;
+    }
     const token = await compressToUrlToken({ title: doc.title, content: editor.value, mode });
+    if (token.length > MAX_SHARE_TOKEN_LEN) {
+      showToast('压缩后链接超出浏览器长度限制，请改为导出 .md / HTML');
+      return;
+    }
     const shareUrl = new URL(window.location.href);
     shareUrl.search = '';
     shareUrl.hash = `share=${token}`;
-    window.history.replaceState(null, '', shareUrl.hash);
     const res = await shareContent({ title: doc.title || '星笺文档', text: `${doc.title || 'Markdown 文档'}（打开即阅）`, url: shareUrl.href });
     if (res === 'shared') showToast('已调起系统分享');
     else if (res === 'copied') showToast('已复制离线文档链接（零后端可直达）');
@@ -239,18 +295,25 @@ function boot() {
   async function hydrateInitial() {
     const shareMatch = /^#share=(.+)$/.exec(window.location.hash || '');
     if (shareMatch) {
-      const jsonText = await decompressFromUrlToken(shareMatch[1]);
-      if (jsonText) {
-        try {
-          const shared = JSON.parse(jsonText);
-          if (typeof shared?.content === 'string') {
-            addIncomingDoc(shared.title || '分享星笺', shared.content, 'shared');
-            if (shared.mode === 'deck') activateTab($('tab-deck'));
-            showToast('已从离线链接恢复星笺文档');
-            return;
+      const clearHash = () => window.history.replaceState(null, '', window.location.pathname + window.location.search);
+      if (shareMatch[1].length > MAX_SHARE_TOKEN_LEN) {
+        clearHash();
+        showToast('分享链接超出安全长度限制');
+      } else {
+        const jsonText = await decompressFromUrlToken(shareMatch[1]);
+        if (jsonText) {
+          try {
+            const shared = JSON.parse(jsonText);
+            if (typeof shared?.content === 'string') {
+              const created = addIncomingDoc(shared.title || '分享星笺', shared.content, 'shared', true);
+              clearHash();
+              if (shared.mode === 'deck') activateTab($('tab-deck'));
+              showToast(created ? '已从离线链接恢复星笺文档' : '已切换到同名分享星笺');
+              return;
+            }
+          } catch {
+            // Fall through cleanly
           }
-        } catch {
-          // Fall through cleanly
         }
       }
     }

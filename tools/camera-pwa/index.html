@@ -143,6 +143,8 @@
               <button type="button" id="retake">重新拍摄</button>
               <button type="button" id="copy-photo" hidden>复制</button>
               <button type="button" id="share-photo" hidden>分享</button>
+              <button type="button" id="send-pixel" title="将当前成片直送光影工坊压缩、裁切或加边框">光影加工 ↗</button>
+              <button type="button" id="send-pdf" title="将当前成片直送快印 PDF 排版封装">快印 PDF ↗</button>
               <a id="save" class="gold" download>保存照片</a>
             </div>
           </div>
@@ -369,13 +371,15 @@
         <h2 id="recipe-dialog-title">导入或保存配方</h2>
         <button type="submit" class="mini-btn" aria-label="关闭">取消</button>
       </form>
-      <div class="field-row">
-        <label id="recipe-field-label" for="recipe-input">配方名称</label>
-        <input type="text" id="recipe-input" maxlength="2048" autocomplete="off">
-      </div>
-      <div class="dialog-actions">
-        <button type="button" id="recipe-confirm" class="gold">确认</button>
-      </div>
+      <form id="recipe-form">
+        <div class="field-row">
+          <label id="recipe-field-label" for="recipe-input">配方名称</label>
+          <input type="text" id="recipe-input" maxlength="2048" autocomplete="off">
+        </div>
+        <div class="dialog-actions">
+          <button type="submit" id="recipe-confirm" class="gold">确认</button>
+        </div>
+      </form>
     </dialog>
 
     <div id="drop-hint" class="drop-hint" hidden aria-hidden="true">

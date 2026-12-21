@@ -281,7 +281,8 @@ button:disabled {
 
 .btn-text--danger {
   color: var(--muted);
-  &:hover:not(:disabled) {
+  &:hover:not(:disabled),
+  &[data-armed="true"] {
     background: var(--rose-soft);
     color: var(--rose);
   }
@@ -821,29 +822,44 @@ button:disabled {
   position: relative;
   flex: none;
   width: 186px;
-  display: grid;
-  grid-template-columns: 46px minmax(0, 1fr);
-  gap: 9px;
-  align-items: center;
-  padding: 7px 26px 7px 7px;
   border-radius: 10px;
   background: var(--surface-2);
   border: 1px solid var(--line);
-  text-align: left;
-  cursor: pointer;
   transition: border-color 0.14s ease, background-color 0.14s ease;
   &:hover {
     border-color: var(--line-strong);
     background: var(--surface-3);
   }
-  &[aria-current="true"] {
+  &[data-active="true"] {
     border-color: var(--brass);
     background: rgba(226, 168, 75, 0.09);
   }
 }
 
+.queue-select {
+  display: grid;
+  grid-template-columns: 46px minmax(0, 1fr);
+  gap: 9px;
+  align-items: center;
+  width: 100%;
+  padding: 7px 26px 7px 7px;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  text-align: left;
+  font-weight: inherit;
+  &:hover:not(:disabled) {
+    background: transparent;
+    border-color: transparent;
+  }
+  &:active:not(:disabled) {
+    transform: none;
+  }
+}
+
 .queue-thumb-wrap {
   position: relative;
+  display: block;
   width: 46px;
   height: 46px;
   border-radius: 7px;
@@ -908,6 +924,7 @@ button:disabled {
   position: absolute;
   top: 5px;
   right: 5px;
+  z-index: 2;
   width: 22px;
   height: 22px;
   padding: 0;

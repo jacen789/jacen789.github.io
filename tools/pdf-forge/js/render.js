@@ -450,36 +450,41 @@ function drawItemIntoSlot(ctx, item, slot, globalFilter, isFullBleed) {
 
   // Render rotated image into an exact-size offscreen canvas so pixel filters run at target resolution
   const tile = makeCanvas(drawW, drawH);
-  const tctx = tile.getContext('2d', { willReadFrequently: effectiveFilter !== 'original' });
-  tctx.fillStyle = '#ffffff';
-  tctx.fillRect(0, 0, drawW, drawH);
-  tctx.imageSmoothingEnabled = true;
-  tctx.imageSmoothingQuality = 'high';
+  try {
+    const tctx = tile.getContext('2d', { willReadFrequently: effectiveFilter !== 'original' });
+    tctx.fillStyle = '#ffffff';
+    tctx.fillRect(0, 0, drawW, drawH);
+    tctx.imageSmoothingEnabled = true;
+    tctx.imageSmoothingQuality = 'high';
 
-  tctx.save();
-  tctx.translate(drawW / 2, drawH / 2);
-  if (rot !== 0) {
-    tctx.rotate((rot * Math.PI) / 180);
-  }
-  const innerW = rot === 90 || rot === 270 ? drawH : drawW;
-  const innerH = rot === 90 || rot === 270 ? drawW : drawH;
-  tctx.drawImage(source, -innerW / 2, -innerH / 2, innerW, innerH);
-  tctx.restore();
+    tctx.save();
+    tctx.translate(drawW / 2, drawH / 2);
+    if (rot !== 0) {
+      tctx.rotate((rot * Math.PI) / 180);
+    }
+    const innerW = rot === 90 || rot === 270 ? drawH : drawW;
+    const innerH = rot === 90 || rot === 270 ? drawW : drawH;
+    tctx.drawImage(source, -innerW / 2, -innerH / 2, innerW, innerH);
+    tctx.restore();
 
-  if (effectiveFilter !== 'original') {
-    const imgData = tctx.getImageData(0, 0, drawW, drawH);
-    applyScanFilterToRgba(imgData.data, drawW, drawH, effectiveFilter);
-    tctx.putImageData(imgData, 0, 0);
-  }
+    if (effectiveFilter !== 'original') {
+      const imgData = tctx.getImageData(0, 0, drawW, drawH);
+      applyScanFilterToRgba(imgData.data, drawW, drawH, effectiveFilter);
+      tctx.putImageData(imgData, 0, 0);
+    }
 
-  ctx.save();
-  if (isFullBleed) {
-    ctx.beginPath();
-    ctx.rect(slot.x, slot.y, slot.w, slot.h);
-    ctx.clip();
+    ctx.save();
+    if (isFullBleed) {
+      ctx.beginPath();
+      ctx.rect(slot.x, slot.y, slot.w, slot.h);
+      ctx.clip();
+    }
+    ctx.drawImage(tile, drawX, drawY, drawW, drawH);
+    ctx.restore();
+  } finally {
+    tile.width = 0;
+    tile.height = 0;
   }
-  ctx.drawImage(tile, drawX, drawY, drawW, drawH);
-  ctx.restore();
 }
 
 /**

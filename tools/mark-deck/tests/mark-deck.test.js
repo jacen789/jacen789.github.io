@@ -8,6 +8,7 @@ import {
   computeDocStats,
   renderMarkdownHtml,
   sanitizeHtmlString,
+  stripUnsafeHtmlFallback,
   buildStandaloneHtml,
   createInitialNotebook,
 } from '../js/engine.js';
@@ -44,4 +45,31 @@ test('mark-deck renders GFM tables/tasks and strips script/event XSS payloads in
   assert.ok(html.includes('测试&lt;Doc&gt;'));
   assert.ok(html.includes('<table>'));
   assert.equal(createInitialNotebook().docs.length, TEMPLATES.length);
+});
+
+test('mark-deck hardened stripUnsafeHtmlFallback strips svg, object, embed, style, srcdoc, and data:text/html URIs', () => {
+  const nasty = [
+    '<p>Safe</p>',
+    '<svg onload="alert(1)"><circle r="5"/></svg>',
+    '<svg/onload=alert(2)>',
+    '<object data="data:text/html,<script>alert(3)</script>"></object>',
+    '<embed src="evil.swf" type="application/x-shockwave-flash">',
+    '<style>body { display: none !important; }</style>',
+    '<iframe srcdoc="<script>alert(4)</script>"></iframe>',
+    '<div srcdoc="payload" onclick="hack()">Keep</div>',
+    '<a href="data:text/html;base64,PHNjcmlwdD4=">bad</a>',
+    '<a href="javascript:alert(5)">js</a>',
+  ].join('');
+
+  const cleaned = stripUnsafeHtmlFallback(nasty);
+  assert.ok(cleaned.includes('<p>Safe</p>'));
+  assert.equal(/<svg\b/i.test(cleaned), false, 'must strip <svg>');
+  assert.equal(/<object\b/i.test(cleaned), false, 'must strip <object>');
+  assert.equal(/<embed\b/i.test(cleaned), false, 'must strip <embed>');
+  assert.equal(/<style\b/i.test(cleaned), false, 'must strip <style>');
+  assert.equal(/<iframe\b/i.test(cleaned), false, 'must strip <iframe>');
+  assert.equal(/\bsrcdoc\b/i.test(cleaned), false, 'must strip srcdoc attribute');
+  assert.equal(/data\s*:\s*text\/html/i.test(cleaned), false, 'must block data:text/html URI');
+  assert.equal(/javascript\s*:/i.test(cleaned), false, 'must block javascript: URI');
+  assert.equal(/\bon[a-z]+\s*=/i.test(cleaned), false, 'must strip inline event handlers');
 });

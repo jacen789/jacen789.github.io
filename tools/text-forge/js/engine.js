@@ -442,6 +442,24 @@ export function formatUnifiedDiff(textA, textB, options = {}) {
 const TEXT_ENCODER = new TextEncoder();
 const TEXT_DECODER = new TextDecoder('utf-8', { fatal: true });
 
+/**
+ * Truncates text so its UTF-8 byte length is at most maxBytes without splitting code points.
+ */
+export function truncateUtf8Bytes(text, maxBytes = 270) {
+  const src = String(text ?? '');
+  if (maxBytes <= 0 || !src) return '';
+  if (TEXT_ENCODER.encode(src).length <= maxBytes) return src;
+  let out = '';
+  let used = 0;
+  for (const ch of src) {
+    const chBytes = TEXT_ENCODER.encode(ch).length;
+    if (used + chBytes > maxBytes) break;
+    out += ch;
+    used += chBytes;
+  }
+  return out;
+}
+
 export function analyzeTextStats(text) {
   const src = String(text ?? '');
   const codePoints = Array.from(src);
@@ -786,13 +804,13 @@ function computeJsonDepth(value, current = 0) {
 }
 
 export function formatJson(input, options = {}) {
-  const raw = String(input ?? '').trim();
-  if (!raw) {
+  const source = String(input ?? '').replace(/\r\n?/g, '\n');
+  if (!source.trim()) {
     return { ok: false, error: { message: '输入内容为空', line: 1, column: 1, snippet: '' } };
   }
 
   try {
-    let parsed = JSON.parse(raw);
+    let parsed = JSON.parse(source);
     if (options.sortKeys) {
       parsed = sortJsonKeys(parsed);
     }
@@ -820,7 +838,7 @@ export function formatJson(input, options = {}) {
     };
   } catch (err) {
     const message = err instanceof Error ? err.message : 'JSON 语法错误';
-    const { line, column } = locateJsonError(raw, message);
+    const { line, column } = locateJsonError(source, message);
     return {
       ok: false,
       parsed: null,
@@ -830,7 +848,7 @@ export function formatJson(input, options = {}) {
         message,
         line,
         column,
-        snippet: buildErrorSnippet(raw, line, column),
+        snippet: buildErrorSnippet(source, line, column),
       },
     };
   }
@@ -1031,7 +1049,13 @@ export function decodeBase64Utf8(base64Input) {
   if (clean === '') return '';
   // Accept URL-safe Base64 variant (- and _) and auto-pad missing '='
   clean = clean.replace(/-/g, '+').replace(/_/g, '/');
+  if (!/^[^=]*={0,2}$/.test(clean)) {
+    throw new Error('包含非法 Base64 字符或错误填充');
+  }
   const mod = clean.length % 4;
+  if (clean.includes('=') && mod !== 0) {
+    throw new Error('Base64 填充长度无效');
+  }
   if (mod === 1) {
     throw new Error('Base64 长度无效（不能为 4n+1）');
   }
@@ -1053,7 +1077,7 @@ export function decodeBase64Utf8(base64Input) {
     const v2 = pad2 ? 0 : c2 < 128 ? B64_LOOKUP[c2] : -1;
     const v3 = pad3 ? 0 : c3 < 128 ? B64_LOOKUP[c3] : -1;
 
-    if (v0 < 0 || v1 < 0 || v2 < 0 || v3 < 0 || (pad2 && !pad3)) {
+    if (v0 < 0 || v1 < 0 || v2 < 0 || v3 < 0 || (pad2 && !pad3) || ((pad2 || pad3) && i + 4 < clean.length)) {
       throw new Error('包含非法 Base64 字符或错误填充');
     }
 
@@ -1124,6 +1148,9 @@ function pad3(n) {
 }
 
 const WEEKDAYS_ZH = ['星期日', '星期一', '星期二', '星期三', '星期四', '星期五', '星期六'];
+const MAX_DATE_MS_BIG = 8640000000000000n;
+const NS_PER_MS_BIG = 1000000n;
+const NS_PER_SEC_BIG = 1000000000n;
 
 function formatRelativeTime(targetMs, nowMs) {
   const diffSec = Math.round((targetMs - nowMs) / 1000);
@@ -1137,7 +1164,7 @@ function formatRelativeTime(targetMs, nowMs) {
   return `${(abs / (86400 * 365)).toFixed(1)} 年${suffix}`;
 }
 
-export function formatTimestampInfo(ms, detectedUnit = 'ms', nowMs = Date.now()) {
+export function formatTimestampInfo(ms, detectedUnit = 'ms', nowMs = Date.now(), extra = {}) {
   const d = new Date(ms);
   if (Number.isNaN(d.getTime())) {
     return { ok: false, error: '时间戳超出有效日期范围' };
@@ -1152,12 +1179,16 @@ export function formatTimestampInfo(ms, detectedUnit = 'ms', nowMs = Date.now())
   const localTime = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
   const localDatetimeInput = `${localDate}T${localTime}`;
   const localFormatted = `${localDate} ${localTime}.${pad3(d.getMilliseconds())} (${tzOffset})`;
+  const baseIso = d.toISOString();
+  const isoUtc = extra.subSecNs ? baseIso.replace(/\.\d{3}Z$/, `.${extra.subSecNs}Z`) : baseIso;
+  const nanoseconds = extra.nanoseconds ?? (BigInt(d.getTime()) * NS_PER_MS_BIG).toString();
 
   return {
     ok: true,
     ms: d.getTime(),
     seconds: Math.floor(d.getTime() / 1000),
-    isoUtc: d.toISOString(),
+    nanoseconds,
+    isoUtc,
     utcString: d.toUTCString(),
     localDate,
     localTime,
@@ -1169,6 +1200,17 @@ export function formatTimestampInfo(ms, detectedUnit = 'ms', nowMs = Date.now())
     detectedUnit,
     error: null,
   };
+}
+
+function floorDivBig(n, d) {
+  let q = n / d;
+  if (n % d < 0n) q -= 1n;
+  return q;
+}
+
+function posModBig(n, d) {
+  const r = n % d;
+  return r < 0n ? r + d : r;
 }
 
 /**
@@ -1187,8 +1229,44 @@ export function parseTimestamp(input, options = {}) {
     return formatTimestampInfo(nowMs, 'ms', nowMs);
   }
 
-  // Pure numeric timestamp (integer or float, optional leading minus)
-  if (/^-?\d+(?:\.\d+)?$/.test(raw)) {
+  // Exact integer timestamps via BigInt to preserve 19-digit nanosecond precision without IEEE-754 loss
+  if (/^-?\d+$/.test(raw)) {
+    const big = BigInt(raw);
+    const absBig = big < 0n ? -big : big;
+
+    let unit = forceUnit;
+    if (unit === 'auto') {
+      if (absBig >= 100000000000000000n) unit = 'ns';
+      else if (absBig >= 100000000000000n) unit = 'us';
+      else if (absBig >= 100000000000n) unit = 'ms';
+      else unit = 's';
+    }
+
+    let msBig;
+    let extra = {};
+    if (unit === 'ns') {
+      msBig = floorDivBig(big, NS_PER_MS_BIG);
+      const subSecNs = posModBig(big, NS_PER_SEC_BIG).toString().padStart(9, '0');
+      extra = { nanoseconds: big.toString(), subSecNs };
+    } else if (unit === 'us') {
+      msBig = floorDivBig(big, 1000n);
+      extra = { nanoseconds: (big * 1000n).toString() };
+    } else if (unit === 'ms') {
+      msBig = big;
+      extra = { nanoseconds: (big * NS_PER_MS_BIG).toString() };
+    } else {
+      msBig = big * 1000n;
+      extra = { nanoseconds: (big * NS_PER_SEC_BIG).toString() };
+    }
+
+    if (msBig < -MAX_DATE_MS_BIG || msBig > MAX_DATE_MS_BIG) {
+      return { ok: false, error: '时间戳超出有效日期范围' };
+    }
+    return formatTimestampInfo(Number(msBig), unit, nowMs, extra);
+  }
+
+  // Floating-point numeric timestamp
+  if (/^-?\d+\.\d+$/.test(raw)) {
     const num = Number(raw);
     if (!Number.isFinite(num)) {
       return { ok: false, error: '无效的数字时间戳' };
@@ -1214,8 +1292,63 @@ export function parseTimestamp(input, options = {}) {
     return formatTimestampInfo(Math.round(num * 1000), 's', nowMs);
   }
 
-  // Support "YYYY-MM-DD HH:mm:ss" and "YYYY/MM/DD HH:mm:ss" as local time cleanly
-  const localMatch = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:\.(\d{1,3}))?)?)?$/.exec(
+  // Strict ISO-8601 with explicit timezone (reject calendar or H/M/S rollover and keep sub-ms ns)
+  const isoTzMatch = /^(\d{4})-(\d{1,2})-(\d{1,2})[T ](\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:\.(\d{1,9}))?)?(Z|[+-]\d{2}:?\d{2})$/i.exec(
+    raw
+  );
+  if (isoTzMatch) {
+    const year = Number(isoTzMatch[1]);
+    const month = Number(isoTzMatch[2]) - 1;
+    const day = Number(isoTzMatch[3]);
+    const hour = Number(isoTzMatch[4]);
+    const minute = Number(isoTzMatch[5]);
+    const second = Number(isoTzMatch[6] || 0);
+    const fracRaw = isoTzMatch[7] || '';
+    const milli = Number(fracRaw.slice(0, 3).padEnd(3, '0'));
+    const tzRaw = isoTzMatch[8].toUpperCase();
+
+    if (hour > 23 || minute > 59 || second > 59) {
+      return { ok: false, error: '时间数值超出有效范围（时 0–23、分 0–59、秒 0–59）' };
+    }
+    if (month < 0 || month > 11 || day < 1 || day > 31) {
+      return { ok: false, error: '日期数值超出日历范围' };
+    }
+    const utcCheck = new Date(Date.UTC(year, month, day, hour, minute, second, milli));
+    if (
+      utcCheck.getUTCFullYear() !== year ||
+      utcCheck.getUTCMonth() !== month ||
+      utcCheck.getUTCDate() !== day
+    ) {
+      return { ok: false, error: '日期数值超出日历范围' };
+    }
+
+    let offsetMs = 0;
+    if (tzRaw !== 'Z') {
+      const tzSign = tzRaw[0] === '-' ? -1 : 1;
+      const tzDigits = tzRaw.slice(1).replace(':', '');
+      const tzHour = Number(tzDigits.slice(0, 2));
+      const tzMin = Number(tzDigits.slice(2, 4));
+      if (tzHour > 23 || tzMin > 59) {
+        return { ok: false, error: '时区偏移量超出有效范围' };
+      }
+      offsetMs = tzSign * (tzHour * 60 + tzMin) * 60 * 1000;
+    }
+
+    const epochMs = utcCheck.getTime() - offsetMs;
+    const extra = fracRaw.length > 3
+      ? {
+          subSecNs: fracRaw.padEnd(9, '0'),
+          nanoseconds: (
+            BigInt(Math.floor(epochMs / 1000)) * NS_PER_SEC_BIG
+            + BigInt(fracRaw.padEnd(9, '0'))
+          ).toString(),
+        }
+      : {};
+    return formatTimestampInfo(epochMs, 'date', nowMs, extra);
+  }
+
+  // Support "YYYY-MM-DD HH:mm:ss" and "YYYY/MM/DD HH:mm:ss" as local time cleanly (strict range check)
+  const localMatch = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[ T](\d{1,2}):(\d{1,2})(?::(\d{1,2})(?:\.(\d{1,9}))?)?)?$/.exec(
     raw
   );
   if (localMatch) {
@@ -1225,12 +1358,24 @@ export function parseTimestamp(input, options = {}) {
     const hour = Number(localMatch[4] || 0);
     const minute = Number(localMatch[5] || 0);
     const second = Number(localMatch[6] || 0);
-    const milli = Number((localMatch[7] || '0').padEnd(3, '0'));
+    const fracRaw = localMatch[7] || '';
+    const milli = Number(fracRaw.slice(0, 3).padEnd(3, '0'));
+
+    if (hour > 23 || minute > 59 || second > 59) {
+      return { ok: false, error: '时间数值超出有效范围（时 0–23、分 0–59、秒 0–59）' };
+    }
+    if (month < 0 || month > 11 || day < 1 || day > 31) {
+      return { ok: false, error: '日期数值超出日历范围' };
+    }
     const d = new Date(year, month, day, hour, minute, second, milli);
     if (
       d.getFullYear() === year &&
       d.getMonth() === month &&
-      d.getDate() === day
+      d.getDate() === day &&
+      d.getHours() === hour &&
+      d.getMinutes() === minute &&
+      d.getSeconds() === second &&
+      d.getMilliseconds() === milli
     ) {
       return formatTimestampInfo(d.getTime(), 'date', nowMs);
     }

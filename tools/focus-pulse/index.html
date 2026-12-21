@@ -19,14 +19,14 @@
     <header class="ui-topbar">
       <div class="ui-group">
         <a class="ui-chip" href="../../index.html" aria-label="返回作品库">← 作品库</a>
-        <div class="ui-brand">星钟专注 <small>FOCUS PULSE</small></div>
+        <h1 class="ui-brand">星钟专注 <small>FOCUS PULSE</small></h1>
       </div>
 
       <div class="ui-tabs" role="tablist" aria-label="专注时长预设" id="fp-presets">
-        <button type="button" class="ui-tab" role="tab" data-preset="pomodoro" aria-selected="true" tabindex="0">25/5 番茄</button>
-        <button type="button" class="ui-tab" role="tab" data-preset="deep" aria-selected="false" tabindex="-1">50/10 深度</button>
-        <button type="button" class="ui-tab" role="tab" data-preset="sprint" aria-selected="false" tabindex="-1">15/3 冲刺</button>
-        <button type="button" class="ui-tab" role="tab" data-preset="flow" aria-selected="false" tabindex="-1">90/15 心流</button>
+        <button type="button" class="ui-tab" role="tab" id="fp-tab-pomodoro" data-preset="pomodoro" aria-controls="fp-chrono-panel" aria-selected="true" tabindex="0">25/5 番茄</button>
+        <button type="button" class="ui-tab" role="tab" id="fp-tab-deep" data-preset="deep" aria-controls="fp-chrono-panel" aria-selected="false" tabindex="-1">50/10 深度</button>
+        <button type="button" class="ui-tab" role="tab" id="fp-tab-sprint" data-preset="sprint" aria-controls="fp-chrono-panel" aria-selected="false" tabindex="-1">15/3 冲刺</button>
+        <button type="button" class="ui-tab" role="tab" id="fp-tab-flow" data-preset="flow" aria-controls="fp-chrono-panel" aria-selected="false" tabindex="-1">90/15 心流</button>
       </div>
 
       <div class="ui-group" data-screen-slot>
@@ -37,7 +37,7 @@
     </header>
 
     <main class="fp-main">
-      <section class="ui-card fp-chrono-card" aria-label="轨道专注计时器">
+      <section class="ui-card fp-chrono-card" id="fp-chrono-panel" aria-label="轨道专注计时器">
         <div class="ui-group">
           <button type="button" class="ui-chip" id="fp-phase-focus" aria-pressed="true">专注轮次</button>
           <button type="button" class="ui-chip" id="fp-phase-break" aria-pressed="false">休整呼吸</button>
@@ -86,6 +86,7 @@
           </form>
 
           <ul class="fp-task-list" id="fp-task-list"></ul>
+          <p class="fp-task-empty" id="fp-task-empty" hidden>任务队列为空 — 在上方输入要专注的事项，或直接拖入 / 粘贴 Markdown 清单批量导入。</p>
         </section>
 
         <section class="ui-card" aria-label="近 7 日专注节奏">
@@ -96,7 +97,8 @@
             </div>
             <span class="ui-career" id="fp-streak">连续 0 天 · 0 轮</span>
           </div>
-          <div class="fp-week-bars" id="fp-week-bars"></div>
+          <p class="sr-only" id="fp-week-summary"></p>
+          <div class="fp-week-bars" id="fp-week-bars" role="list" aria-label="近 7 日每日专注时长"></div>
         </section>
       </div>
     </main>

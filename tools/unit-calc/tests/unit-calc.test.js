@@ -15,6 +15,7 @@ import {
   convertAllUnits,
   parseUnitInput,
   calcMortgageComparison,
+  COMPOUND_BOUNDS,
   calcCompoundGrowth,
   calcDiscountSplit,
   parseIsoDate,
@@ -28,10 +29,14 @@ import {
 import {
   STORAGE_KEY,
   MAX_TAPE_ITEMS,
+  MAX_EXPR_QUERY_LENGTH,
   createDefaultStorage,
   loadStorageState,
   saveStorageState,
   pushTapeEntry,
+  buildCalcShareUrl,
+  parseCalcShareParams,
+  buildCompoundChartPayload,
 } from '../js/app.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -477,3 +482,68 @@ test('unit input accepts full-width decimals and rejects misplaced separators', 
   const items = convertAllUnits('length', 'm', 0.00123456789).items;
   for (const item of items) assert.equal(parseUnitInput(item.rawFormatted), item.value);
 });
+
+test('evaluateExpression rejects adjacent numbers without an operator while keeping implicit multiplication', () => {
+  for (const bad of ['2 3', '12 34', '10 + 2 3', '(2 3)', '1.2.3', '2..3', '2^3 4']) {
+    const res = evaluateExpression(bad);
+    assert.equal(res.ok, false, `Expected adjacent-number syntax error for "${bad}"`);
+  }
+  // Legitimate implicit multiplication still succeeds
+  assert.equal(evaluateExpression('2(3+4)').value, 14);
+  assert.equal(evaluateExpression('(2+3)(4+5)').value, 45);
+  assert.equal(evaluateExpression('2sin(30)', { angleMode: 'DEG' }).value, 1);
+});
+
+test('calcCompoundGrowth clamps negative rates cleanly and aligns rate/year bounds with UI', () => {
+  assert.deepEqual(COMPOUND_BOUNDS, { minRate: 0, maxRate: 30, minYears: 1, maxYears: 40 });
+
+  const neg = calcCompoundGrowth({ initial: 50000, monthlyDeposit: 1000, annualRatePercent: -15, years: 5 });
+  assert.equal(neg.annualRatePercent, 0);
+  assert.equal(neg.totalPrincipal, 110000);
+  assert.equal(neg.finalWealth, 110000);
+  assert.equal(neg.totalInterest, 0);
+  assert.equal(neg.principalRatioPct, 100);
+  assert.equal(neg.interestRatioPct, 0);
+
+  const high = calcCompoundGrowth({ initial: 10000, monthlyDeposit: 0, annualRatePercent: 99, years: 99 });
+  assert.equal(high.annualRatePercent, 30);
+  assert.equal(high.years, 40);
+  assert.equal(high.yearly.length, 40);
+  assert.ok(high.principalRatioPct >= 0 && high.principalRatioPct <= 100);
+  assert.ok(high.interestRatioPct >= 0 && high.interestRatioPct <= 100);
+
+  const chartPayload = buildCompoundChartPayload(neg);
+  assert.ok(chartPayload);
+  assert.ok(chartPayload.title.includes('定投复利曲线'));
+  assert.ok(chartPayload.raw.startsWith('年份,期末总资产(元),累计本金(元),复利收益(元)\n'));
+  assert.equal(chartPayload.raw.split('\n').length, 6);
+});
+
+test('URL sharing round-trips ?angle=DEG explicitly and accepts up to 512-char expressions', () => {
+  assert.equal(MAX_EXPR_QUERY_LENGTH, 512);
+  const degUrl = buildCalcShareUrl('https://jacen789.github.io/tools/unit-calc/', 'sin(30)', 'DEG');
+  const parsedDegUrl = new URL(degUrl);
+  assert.equal(parsedDegUrl.searchParams.get('angle'), 'DEG');
+  assert.equal(parsedDegUrl.searchParams.get('expr'), 'sin(30)');
+  assert.deepEqual(parseCalcShareParams(parsedDegUrl.search), { expr: 'sin(30)', angleMode: 'DEG' });
+
+  const radUrl = buildCalcShareUrl('https://jacen789.github.io/tools/unit-calc/', 'sin(pi/2)', 'RAD');
+  assert.deepEqual(parseCalcShareParams(new URL(radUrl).search), { expr: 'sin(pi/2)', angleMode: 'RAD' });
+
+  // Incoming expression longer than old 200-char cap up to 512 chars is preserved
+  const longExpr = '1+'.repeat(150) + '1'; // 301 chars
+  const longUrl = buildCalcShareUrl('https://jacen789.github.io/tools/unit-calc/', longExpr, 'DEG');
+  assert.equal(parseCalcShareParams(new URL(longUrl).search).expr, longExpr);
+
+  // Over-512-char query is cleanly capped at 512
+  const tooLong = '9'.repeat(600);
+  assert.equal(parseCalcShareParams(`?expr=${tooLong}`).expr.length, 512);
+
+  // Verify HTML ARIA controls and Chart Craft button
+  const html = fs.readFileSync(path.join(APP_ROOT, 'index.html'), 'utf8');
+  for (const panelId of ['panel-calc', 'panel-units', 'panel-finance', 'panel-date']) {
+    assert.ok(html.includes(`aria-controls="${panelId}"`), `missing aria-controls="${panelId}"`);
+  }
+  assert.ok(html.includes('id="btn-compound-chart"'));
+});
+

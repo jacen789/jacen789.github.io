@@ -454,6 +454,11 @@ svg {
     background: var(--brass-soft);
     color: var(--brass-bright);
   }
+  &[data-armed="true"] {
+    border-color: rgba(244, 63, 94, 0.55);
+    background: var(--rose-soft);
+    color: #fecdd3;
+  }
 }
 
 .field-row-between {

@@ -194,3 +194,119 @@ export function buildShowcasePixelShip(size = 16) {
   }
   return grid;
 }
+
+/**
+ * Snapshot-based stroke history so adding strokes, clearing, and loading demos are all undoable/redoable.
+ */
+export function createStrokeHistory(limit = 60) {
+  let strokes = [];
+  let undoStack = [];
+  let redoStack = [];
+
+  const commit = (next) => {
+    undoStack.push([...strokes]);
+    if (undoStack.length > limit) undoStack.shift();
+    strokes = [...next];
+    redoStack = [];
+  };
+
+  return {
+    get strokes() { return strokes; },
+    get canUndo() { return undoStack.length > 0; },
+    get canRedo() { return redoStack.length > 0; },
+    add(stroke) {
+      commit([...strokes, stroke]);
+    },
+    replace(nextStrokes) {
+      commit(nextStrokes);
+    },
+    clear() {
+      if (!strokes.length) return false;
+      commit([]);
+      return true;
+    },
+    undo() {
+      if (!undoStack.length) return false;
+      redoStack.push([...strokes]);
+      strokes = undoStack.pop();
+      return true;
+    },
+    redo() {
+      if (!redoStack.length) return false;
+      undoStack.push([...strokes]);
+      strokes = redoStack.pop();
+      return true;
+    },
+  };
+}
+
+export function drawVectorStroke(ctx, s, cx, cy, bgColor = '#0a0f1c') {
+  if (!s?.points?.length) return;
+  const replicas = expandSymmetryPoints(0, 0, 0, 0, s.symmetry).length;
+  const lanes = Array.from({ length: replicas }, () => []);
+  for (const pt of s.points) {
+    const syms = expandSymmetryPoints(pt.x, pt.y, cx, cy, s.symmetry);
+    syms.forEach((sp, idx) => lanes[idx].push(sp));
+  }
+
+  ctx.save();
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.strokeStyle = s.brush === 'eraser' ? bgColor : s.color;
+  ctx.lineWidth = s.size;
+  ctx.globalAlpha = s.brush === 'marker' ? 0.42 : 1;
+  if (s.brush === 'neon') {
+    ctx.shadowColor = s.color;
+    ctx.shadowBlur = s.size * 3;
+  }
+
+  for (const lane of lanes) {
+    ctx.beginPath();
+    ctx.moveTo(lane[0].x, lane[0].y);
+    if (lane.length === 1) {
+      ctx.lineTo(lane[0].x + 0.1, lane[0].y);
+    } else {
+      for (let i = 1; i < lane.length - 1; i += 1) {
+        const mx = (lane[i].x + lane[i + 1].x) * 0.5;
+        const my = (lane[i].y + lane[i + 1].y) * 0.5;
+        ctx.quadraticCurveTo(lane[i].x, lane[i].y, mx, my);
+      }
+      const last = lane[lane.length - 1];
+      ctx.lineTo(last.x, last.y);
+    }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/**
+ * Clean vector artwork renderer (background + strokes only — zero symmetry axes, zero trace refImage).
+ */
+export function renderCleanVectorCanvas(ctx, strokes, width, height, bgColor = '#0a0f1c', dpr = 1) {
+  ctx.save();
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(0, 0, width, height);
+  const cx = width * 0.5;
+  const cy = height * 0.5;
+  for (const s of strokes) drawVectorStroke(ctx, s, cx, cy, bgColor);
+  ctx.restore();
+}
+
+/**
+ * Clean pixel artwork renderer (background + colored cells only — zero gridlines).
+ */
+export function renderCleanPixelCanvas(ctx, grid, size, dim = 480, bgColor = '#0a0f1c') {
+  const cell = dim / size;
+  ctx.fillStyle = bgColor;
+  ctx.fillRect(0, 0, dim, dim);
+  for (let y = 0; y < size; y += 1) {
+    for (let x = 0; x < size; x += 1) {
+      const col = grid[y * size + x];
+      if (col) {
+        ctx.fillStyle = col;
+        ctx.fillRect(x * cell, y * cell, cell, cell);
+      }
+    }
+  }
+}

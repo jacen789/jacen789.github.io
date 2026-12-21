@@ -19,18 +19,18 @@
     <header class="ui-topbar">
       <div class="ui-group">
         <a class="ui-chip" href="../../index.html" aria-label="返回作品库">← 作品库</a>
-        <div class="ui-brand">星音台 <small>SOUND CRAFT</small></div>
+        <h1 class="ui-brand">星音台 <small>SOUND CRAFT</small></h1>
       </div>
 
       <div class="ui-tabs" role="tablist" aria-label="声学模块">
-        <button type="button" class="ui-tab sc-tab" role="tab" id="tab-metro" data-panel="panel-metro" aria-selected="true" tabindex="0">节拍器</button>
-        <button type="button" class="ui-tab sc-tab" role="tab" id="tab-synth" data-panel="panel-synth" aria-selected="false" tabindex="-1">合成琴 / 频率</button>
-        <button type="button" class="ui-tab sc-tab" role="tab" id="tab-seq" data-panel="panel-seq" aria-selected="false" tabindex="-1">步进编曲</button>
-        <button type="button" class="ui-tab sc-tab" role="tab" id="tab-tuner" data-panel="panel-tuner" aria-selected="false" tabindex="-1">调音器</button>
+        <button type="button" class="ui-tab sc-tab" role="tab" id="tab-metro" data-panel="panel-metro" aria-controls="panel-metro" aria-selected="true" tabindex="0">节拍器</button>
+        <button type="button" class="ui-tab sc-tab" role="tab" id="tab-synth" data-panel="panel-synth" aria-controls="panel-synth" aria-selected="false" tabindex="-1">合成琴 / 频率</button>
+        <button type="button" class="ui-tab sc-tab" role="tab" id="tab-seq" data-panel="panel-seq" aria-controls="panel-seq" aria-selected="false" tabindex="-1">步进编曲</button>
+        <button type="button" class="ui-tab sc-tab" role="tab" id="tab-tuner" data-panel="panel-tuner" aria-controls="panel-tuner" aria-selected="false" tabindex="-1">调音器</button>
       </div>
 
       <div class="ui-group" data-screen-slot>
-        <label class="vol-wrap"><span>音量</span><input type="range" id="master-vol" min="0" max="100" value="55" aria-label="主音量"></label>
+        <label class="vol-wrap"><span>音量</span><input type="range" id="master-vol" min="0" max="100" value="55" aria-label="主音量" aria-valuetext="55%"></label>
         <button type="button" class="ui-chip" id="btn-share-preset">分享预设</button>
       </div>
     </header>
@@ -49,13 +49,13 @@
           <div class="beat-orbs" id="beat-orbs" aria-label="节拍指示灯"></div>
           <div class="metro-actions">
             <button type="button" class="ui-chip" id="btn-tap">轻点测速 Tap</button>
-            <button type="button" class="ui-btn-primary fx-press" id="btn-metro-toggle">启动节拍</button>
+            <button type="button" class="ui-btn-primary fx-press" id="btn-metro-toggle" aria-pressed="false">启动节拍</button>
           </div>
         </div>
         <div class="metro-controls">
-          <button type="button" class="ui-chip" id="btn-bpm-minus">−1</button>
-          <input type="range" id="bpm-range" min="30" max="240" value="120" aria-label="BPM 速度">
-          <button type="button" class="ui-chip" id="btn-bpm-plus">+1</button>
+          <button type="button" class="ui-chip" id="btn-bpm-minus" aria-label="BPM 减 1">−1</button>
+          <input type="range" id="bpm-range" min="30" max="240" value="120" aria-label="BPM 速度" aria-valuetext="120 BPM">
+          <button type="button" class="ui-chip" id="btn-bpm-plus" aria-label="BPM 加 1">+1</button>
           <select class="ui-select" id="sig-select" aria-label="拍号">
             <option value="2">2/4 拍</option>
             <option value="3">3/4 拍</option>
@@ -81,9 +81,9 @@
             <button type="button" class="ui-chip" data-tone="1000">1kHz 测试</button>
           </div>
           <div class="ui-group">
-            <input type="range" id="tone-range" min="80" max="2000" value="440" aria-label="发生器频率">
+            <input type="range" id="tone-range" min="80" max="2000" value="440" aria-label="发生器频率" aria-valuetext="440 Hz">
             <strong class="hz-label" id="tone-hz">440 Hz</strong>
-            <button type="button" class="ui-chip ui-chip--accent" id="btn-tone-toggle">播放参考音</button>
+            <button type="button" class="ui-chip ui-chip--accent" id="btn-tone-toggle" aria-pressed="false">播放参考音</button>
           </div>
         </div>
         <div class="piano-rail" id="piano-rail" aria-label="可弹奏双八度键盘"></div>
@@ -107,7 +107,7 @@
 
       <section class="ui-card module-panel" id="panel-tuner" role="tabpanel" aria-labelledby="tab-tuner" hidden>
         <div class="tuner-layout">
-          <div class="tuner-readout">
+          <div class="tuner-readout" id="tuner-readout">
             <div class="big-readout" id="tuner-note">--</div>
             <p class="sub-label" id="tuner-hz">点击开启麦克风本地识音（绝不录音或上传）</p>
           </div>
@@ -115,12 +115,13 @@
             <div class="cents-center"></div>
             <div class="cents-needle" id="cents-needle"></div>
           </div>
-          <button type="button" class="ui-btn-primary fx-press" id="btn-mic-toggle">开启麦克风调音</button>
+          <button type="button" class="ui-btn-primary fx-press" id="btn-mic-toggle" aria-pressed="false">开启麦克风调音</button>
         </div>
       </section>
     </main>
 
-    <div class="ui-toast" id="toast" role="status" aria-live="polite"></div>
+    <p class="sr-only" id="studio-status" role="status" aria-live="polite" aria-atomic="true"></p>
+    <div class="ui-toast" id="toast" role="status" aria-live="polite" aria-atomic="true"></div>
   </div>
   <script type="module" src="./js/app.js"></script>
 </body>

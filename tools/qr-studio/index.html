@@ -28,11 +28,11 @@
 
       <!-- Primary Mode Tabs -->
       <div class="mode-tabs" role="tablist" aria-label="工作区模式">
-        <button type="button" id="tab-generate" class="mode-tab" role="tab" aria-selected="true" tabindex="0">
+        <button type="button" id="tab-generate" class="mode-tab" role="tab" aria-controls="panel-generate" aria-selected="true" tabindex="0">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><path d="M14 14h3v3h-3zM19 14h2v2h-2zM14 19h2v2h-2zM18 18h3v3h-3z"/></svg>
           <span>码阵工坊</span>
         </button>
-        <button type="button" id="tab-decode" class="mode-tab" role="tab" aria-selected="false" tabindex="-1">
+        <button type="button" id="tab-decode" class="mode-tab" role="tab" aria-controls="panel-decode" aria-selected="false" tabindex="-1">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8V5a1 1 0 0 1 1-1h3M16 4h3a1 1 0 0 1 1 1v3M20 16v3a1 1 0 0 1-1 1h-3M8 20H5a1 1 0 0 1-1-1v-3"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
           <span>扫码识别</span>
         </button>
@@ -378,7 +378,7 @@
 
                   <div class="quiet-control">
                     <label for="style-quiet" class="muted-label">静默留白</label>
-                    <input type="range" id="style-quiet" min="2" max="6" step="1" value="4">
+                    <input type="range" id="style-quiet" min="2" max="6" step="1" value="4" aria-valuetext="4 格">
                     <span id="style-quiet-val" class="mono-val">4 格</span>
                   </div>
                 </div>
@@ -522,7 +522,7 @@
                 <span class="step-badge" aria-hidden="true">QR</span>
                 <h2 class="card-title">本地离线扫码识别</h2>
               </div>
-              <span id="decoder-engine-pill" class="engine-pill" data-state="checking">检测原生引擎中…</span>
+              <span id="decoder-engine-pill" class="engine-pill" data-state="checking" role="status" aria-live="polite">检测原生引擎中…</span>
             </div>
 
             <div id="decoder-unsupported-banner" class="alert-banner alert-info" hidden>
@@ -556,7 +556,7 @@
             <div id="camera-stage" class="camera-stage" hidden>
               <video id="camera-video" class="camera-video" playsinline muted autoplay></video>
               <div class="camera-reticle" aria-hidden="true"></div>
-              <p id="camera-hint" class="camera-hint">将二维码置于取景框内，自动离线扫描…</p>
+              <p id="camera-hint" class="camera-hint" role="status" aria-live="polite">将二维码置于取景框内，自动离线扫描…</p>
             </div>
           </div>
 
@@ -579,7 +579,7 @@
               <p class="muted-label">导入图片、粘贴截图或开启本地摄像头后，解析出的原始文本与安全操作将显示在此处。</p>
             </div>
 
-            <div id="decode-result-box" class="decode-result-box" hidden>
+            <div id="decode-result-box" class="decode-result-box" aria-live="polite" hidden>
               <pre id="decode-result-text" class="decode-result-text"></pre>
               <div class="decode-actions">
                 <button type="button" id="btn-decode-copy" class="btn-brass">复制识别内容</button>
@@ -597,7 +597,7 @@
   </div>
 
   <script type="module" src="./js/app.js?v=2"></script>
-  <dialog id="showcase" aria-label="出示二维码">
+  <dialog id="showcase" closedby="any" aria-label="出示二维码">
     <canvas id="showcase-code" aria-label="供他人扫描的二维码"></canvas>
     <form method="dialog"><button type="submit" autofocus>收起二维码</button></form>
   </dialog>

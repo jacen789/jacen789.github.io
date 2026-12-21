@@ -256,7 +256,8 @@ svg {
   color: var(--muted);
 }
 
-.text-btn-danger:hover {
+.text-btn-danger:hover,
+.text-btn-danger[data-armed="true"] {
   background: var(--rose-soft);
   color: var(--rose);
 }
@@ -1164,6 +1165,12 @@ input[type="range"]::-moz-range-thumb {
   font-size: 13px;
 }
 
+.export-sub-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
 .stats-caption {
   font-size: 11px;
   color: var(--muted);
@@ -1269,7 +1276,7 @@ input[type="range"]::-moz-range-thumb {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  & h2 {
+  & h2, & h3 {
     font-size: 14px;
     font-weight: 700;
     color: var(--brass-bright);

@@ -18,11 +18,15 @@ import {
 import {
   bindDialogFallbacks,
   bindGlobalDropAndPaste,
+  bindTablist,
   consumeLaunchFiles,
   createToast,
   downloadBlob as triggerBlobDownload,
   el,
+  formatBytes,
   handoffReceive,
+  isImeEvent,
+  openDialog,
   registerServiceWorker,
   shareContent,
 } from '../../../shared/app-kit.js';
@@ -98,21 +102,12 @@ export function saveForgeStats(stats, storage) {
  * @returns {string}
  */
 export function formatDensityLabel(level) {
-  const clamped = Math.max(1, Math.min(3, Math.round(Number(level) || 2)));
+  const raw = typeof level === 'number' || (typeof level === 'string' && level.trim() !== '') ? Number(level) : Number.NaN;
+  const clamped = Number.isFinite(raw) ? Math.max(1, Math.min(3, Math.round(raw))) : 2;
   return DENSITY_LABELS[clamped];
 }
 
-/**
- * Format byte count into readable B / KB / MB string.
- * @param {number} bytes
- * @returns {string}
- */
-export function formatByteSize(bytes) {
-  const n = Math.max(0, Number(bytes) || 0);
-  if (n < 1024) return `${Math.round(n)} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
-}
+export { formatBytes as formatByteSize };
 
 /**
  * Sanitize user-entered export filename and enforce target extension.
@@ -172,9 +167,10 @@ function installDialogClosedByFallback() {
 /**
  * Decode an uploaded/pasted image File or Blob into a Canvas element for fast zero-CORS manipulation.
  * @param {Blob} blob
+ * @param {Set<string>} [trackedUrls]
  * @returns {Promise<{ canvas: HTMLCanvasElement, width: number, height: number }>}
  */
-async function decodeImageBlobToCanvas(blob) {
+async function decodeImageBlobToCanvas(blob, trackedUrls = null) {
   if (typeof createImageBitmap === 'function') {
     try {
       const bitmap = await createImageBitmap(blob);
@@ -194,6 +190,11 @@ async function decodeImageBlobToCanvas(blob) {
 
   return new Promise((resolve, reject) => {
     const url = URL.createObjectURL(blob);
+    trackedUrls?.add(url);
+    const cleanup = () => {
+      URL.revokeObjectURL(url);
+      trackedUrls?.delete(url);
+    };
     const img = new Image();
     img.onload = () => {
       try {
@@ -206,15 +207,15 @@ async function decodeImageBlobToCanvas(blob) {
         ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, w, h);
         ctx.drawImage(img, 0, 0, w, h);
-        URL.revokeObjectURL(url);
+        cleanup();
         resolve({ canvas, width: w, height: h });
       } catch (err) {
-        URL.revokeObjectURL(url);
+        cleanup();
         reject(err);
       }
     };
     img.onerror = () => {
-      URL.revokeObjectURL(url);
+      cleanup();
       reject(new Error('无法解码图片文件'));
     };
     img.src = url;
@@ -238,24 +239,29 @@ function generatePageThumbnailUrl(page, globalFilter) {
   const thumb = document.createElement('canvas');
   thumb.width = w;
   thumb.height = h;
-  const effectiveFilter = page.filter !== 'inherit' ? page.filter : globalFilter;
-  const ctx = thumb.getContext('2d', { willReadFrequently: effectiveFilter !== 'original' });
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, w, h);
-  ctx.save();
-  ctx.translate(w / 2, h / 2);
-  if (rot !== 0) ctx.rotate((rot * Math.PI) / 180);
-  const innerW = rot === 90 || rot === 270 ? h : w;
-  const innerH = rot === 90 || rot === 270 ? w : h;
-  ctx.drawImage(page.canvas, -innerW / 2, -innerH / 2, innerW, innerH);
-  ctx.restore();
+  try {
+    const effectiveFilter = page.filter !== 'inherit' ? page.filter : globalFilter;
+    const ctx = thumb.getContext('2d', { willReadFrequently: effectiveFilter !== 'original' });
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, w, h);
+    ctx.save();
+    ctx.translate(w / 2, h / 2);
+    if (rot !== 0) ctx.rotate((rot * Math.PI) / 180);
+    const innerW = rot === 90 || rot === 270 ? h : w;
+    const innerH = rot === 90 || rot === 270 ? w : h;
+    ctx.drawImage(page.canvas, -innerW / 2, -innerH / 2, innerW, innerH);
+    ctx.restore();
 
-  if (effectiveFilter !== 'original') {
-    const imgData = ctx.getImageData(0, 0, w, h);
-    applyScanFilterToRgba(imgData.data, w, h, effectiveFilter);
-    ctx.putImageData(imgData, 0, 0);
+    if (effectiveFilter !== 'original') {
+      const imgData = ctx.getImageData(0, 0, w, h);
+      applyScanFilterToRgba(imgData.data, w, h, effectiveFilter);
+      ctx.putImageData(imgData, 0, 0);
+    }
+    return thumb.toDataURL('image/jpeg', 0.78);
+  } finally {
+    thumb.width = 0;
+    thumb.height = 0;
   }
-  return thumb.toDataURL('image/jpeg', 0.78);
 }
 
 /**
@@ -381,7 +387,9 @@ function initPdfForgeApp() {
   const btnExportPdf = document.getElementById('btn-export-pdf');
   const btnExportPdfLabel = document.getElementById('btn-export-pdf-label');
   const btnExportPng = document.getElementById('btn-export-png');
+  const btnSharePdf = document.getElementById('btn-share-pdf');
   const localStatsLine = document.getElementById('local-stats-line');
+  const activeObjectUrls = new Set();
 
   const dropOverlay = document.getElementById('drop-overlay');
   const guideDialog = document.getElementById('guide-dialog');
@@ -488,7 +496,9 @@ function initPdfForgeApp() {
     }
 
     paperOptionsGroup.dataset.disabled = String(!layoutInfo.usesPaperSize);
+    paperOptionsGroup.inert = !layoutInfo.usesPaperSize;
     wmControlsBody.dataset.disabled = String(!state.watermark.enabled);
+    wmControlsBody.inert = !state.watermark.enabled;
     chkWmEnabled.checked = state.watermark.enabled;
     chkPageNumbers.checked = state.showPageNumbers;
 
@@ -505,6 +515,9 @@ function initPdfForgeApp() {
     queueCountBadge.textContent = `${state.pages.length} 张`;
     btnQueueClear.hidden = !hasPages;
     btnQueueUndo.hidden = !lastRemoval;
+    if (lastRemoval) {
+      btnQueueUndo.textContent = lastRemoval.type === 'clear' ? '撤销清空' : '撤销删除';
+    }
     queueEmpty.hidden = hasPages;
 
     const sheets = getSheets();
@@ -604,20 +617,23 @@ function initPdfForgeApp() {
       return;
     }
     sheetStrip.hidden = false;
-    sheetStrip.replaceChildren(
-      ...sheets.map((_, idx) =>
-        el('button', {
-          type: 'button',
-          className: 'sheet-pill',
-          role: 'tab',
-          'aria-selected': String(idx === state.activeSheetIndex),
-          onClick: () => {
-            state.activeSheetIndex = idx;
-            updateAllViews();
-          },
-        }, String(idx + 1)),
-      ),
+    const tabs = sheets.map((_, idx) =>
+      el('button', {
+        type: 'button',
+        className: 'sheet-pill',
+        role: 'tab',
+        'aria-controls': 'sheet-viewport',
+        'aria-selected': String(idx === state.activeSheetIndex),
+        tabindex: idx === state.activeSheetIndex ? '0' : '-1',
+      }, String(idx + 1)),
     );
+    sheetStrip.replaceChildren(...tabs);
+    bindTablist(tabs, (_, idx) => {
+      if (idx !== state.activeSheetIndex) {
+        state.activeSheetIndex = idx;
+        updateAllViews();
+      }
+    });
   }
 
   function schedulePreviewRender() {
@@ -636,6 +652,7 @@ function initPdfForgeApp() {
     previewWorkspace.hidden = !hasPages;
     btnExportPdf.disabled = !hasPages || isExporting;
     btnExportPng.disabled = !hasPages || isExporting;
+    if (btnSharePdf) btnSharePdf.disabled = !hasPages || isExporting;
 
     const layoutInfo = LAYOUT_MAP[state.layoutId] || LAYOUT_MAP['single-a4'];
 
@@ -675,7 +692,7 @@ function initPdfForgeApp() {
     const megapixels = (exportSpec.widthPx * exportSpec.heightPx) / 1e6;
     const bppFactor = 0.045 + ((state.jpegQuality - 65) / 31) * 0.14;
     const estBytes = Math.round(megapixels * 1e6 * bppFactor * sheets.length * (state.globalFilter === 'bw-scan' ? 0.68 : 1));
-    estSizeTag.textContent = `约 ${formatByteSize(estBytes)}`;
+    estSizeTag.textContent = `约 ${formatBytes(estBytes, 'adaptive')}`;
 
     telemetryText.textContent =
       `共 ${sheets.length} 张成页 · ${state.pages.length} 张源图 · ${layoutInfo.shortName} · 100% 本地离线`;
@@ -744,21 +761,48 @@ function initPdfForgeApp() {
   function removePage(pageId) {
     const idx = state.pages.findIndex((p) => p.id === pageId);
     if (idx === -1) return;
-    lastRemoval = { page: state.pages[idx], idx };
+    disarmClearQueue();
+    lastRemoval = { type: 'single', page: state.pages[idx], idx };
     state.pages.splice(idx, 1);
     const sheets = getSheets();
     state.activeSheetIndex = Math.max(0, Math.min(state.activeSheetIndex, Math.max(0, sheets.length - 1)));
     updateAllViews();
   }
 
+  let clearQueueArmed = false;
+  let clearQueueTimer = 0;
+
+  function disarmClearQueue() {
+    clearQueueArmed = false;
+    clearTimeout(clearQueueTimer);
+    clearQueueTimer = 0;
+    if (btnQueueClear) {
+      btnQueueClear.textContent = '清空';
+      delete btnQueueClear.dataset.armed;
+    }
+  }
+
   function clearAllPages() {
     if (state.pages.length === 0) return;
-    if (!confirm('清空全部 ' + state.pages.length + ' 张源图？清空后无法撤销。')) return;
-    lastRemoval = null;
+    if (!clearQueueArmed) {
+      clearQueueArmed = true;
+      if (btnQueueClear) {
+        btnQueueClear.textContent = '确认清空？';
+        btnQueueClear.dataset.armed = 'true';
+      }
+      clearTimeout(clearQueueTimer);
+      clearQueueTimer = setTimeout(disarmClearQueue, 4000);
+      showToast(`再次点击「确认清空？」清空全部 ${state.pages.length} 张源图`);
+      return;
+    }
+    disarmClearQueue();
+    lastRemoval = { type: 'clear', pages: state.pages.slice(), activeSheetIndex: state.activeSheetIndex };
     state.pages = [];
     state.activeSheetIndex = 0;
+    previewCanvas.width = 0;
+    previewCanvas.height = 0;
     updateAllViews();
-    showToast('已清空所有页面');
+    showToast('已清空所有页面，可点击「撤销清空」恢复');
   }
 
   async function importImageFiles(fileList) {
@@ -767,11 +811,12 @@ function initPdfForgeApp() {
       showToast('未检测到有效图片文件（支持 JPEG / PNG / WebP / AVIF）');
       return;
     }
+    disarmClearQueue();
 
     let added = 0;
     for (const file of files) {
       try {
-        const decoded = await decodeImageBlobToCanvas(file);
+        const decoded = await decodeImageBlobToCanvas(file, activeObjectUrls);
         const page = {
           id: nextPageSeq++,
           name: file.name || `粘贴图片-${nextPageSeq}.png`,
@@ -801,6 +846,7 @@ function initPdfForgeApp() {
   }
 
   function loadDemoDocuments() {
+    disarmClearQueue();
     const demos = createDemoDocumentCanvases();
     lastRemoval = null;
     state.pages = demos.map((d) => {
@@ -822,17 +868,9 @@ function initPdfForgeApp() {
     showToast('已载入 3 页示例文档，可切换「证件正反合一」或「黑白扫描增强」体验');
   }
 
-  async function exportMultiPagePdf() {
-    const sheets = getSheets();
-    if (sheets.length === 0 || isExporting) return;
-
-    isExporting = true;
-    btnExportPdf.disabled = true;
-    btnExportPng.disabled = true;
-    btnExportPdfLabel.textContent = '正在本地封装 PDF...';
-
+  async function buildPdfExportBundle(sheets) {
+    const exportCanvas = document.createElement('canvas');
     try {
-      const exportCanvas = document.createElement('canvas');
       const pdfPages = [];
       const quality01 = state.jpegQuality / 100;
 
@@ -858,17 +896,65 @@ function initPdfForgeApp() {
         creator: '快印 PDF · PDF FORGE (100% Local Offline)',
         producer: 'PDF FORGE Pure JS PDF 1.4 Writer',
       });
-
       const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+      return { blob, pdfBytes, filename };
+    } finally {
+      exportCanvas.width = 0;
+      exportCanvas.height = 0;
+    }
+  }
+
+  function recordExportStats(sheetCount) {
+    stats.exportedPdfs += 1;
+    stats.totalPagesExported += sheetCount;
+    stats.lastLayout = state.layoutId;
+    saveForgeStats(stats, storage);
+    updateStatsReadout();
+  }
+
+  async function exportMultiPagePdf({ preferShare = false } = {}) {
+    const sheets = getSheets();
+    if (sheets.length === 0 || isExporting) return;
+
+    isExporting = true;
+    btnExportPdf.disabled = true;
+    btnExportPng.disabled = true;
+    if (btnSharePdf) btnSharePdf.disabled = true;
+    btnExportPdfLabel.textContent = '正在本地封装 PDF...';
+
+    try {
+      const { blob, pdfBytes, filename } = await buildPdfExportBundle(sheets);
+
+      if (preferShare && typeof File === 'function') {
+        const pdfFile = new File([blob], filename, { type: 'application/pdf' });
+        const canSharePdfFile = typeof navigator !== 'undefined'
+          && typeof navigator.canShare === 'function'
+          && navigator.canShare({ files: [pdfFile] });
+        if (canSharePdfFile) {
+          const shareRes = await shareContent({
+            title: filename.replace(/\.pdf$/i, ''),
+            text: `快印 PDF · ${sheets.length} 页文档`,
+            files: [pdfFile],
+          });
+          if (shareRes === 'shared') {
+            recordExportStats(sheets.length);
+            showToast(`已调起系统分享 ${sheets.length} 页 PDF（${formatBytes(pdfBytes.byteLength, 'adaptive')}）`);
+            return;
+          }
+          if (shareRes === 'cancelled') {
+            showToast('已取消系统分享');
+            return;
+          }
+        }
+        triggerBlobDownload(blob, filename);
+        recordExportStats(sheets.length);
+        showToast(`当前环境不支持直接分享文件，已改为下载 PDF（${formatBytes(pdfBytes.byteLength, 'adaptive')}）`);
+        return;
+      }
+
       triggerBlobDownload(blob, filename);
-
-      stats.exportedPdfs += 1;
-      stats.totalPagesExported += sheets.length;
-      stats.lastLayout = state.layoutId;
-      saveForgeStats(stats, storage);
-      updateStatsReadout();
-
-      showToast(`已离线生成 ${sheets.length} 页标准 PDF（${formatByteSize(pdfBytes.byteLength)}）`);
+      recordExportStats(sheets.length);
+      showToast(`已离线生成 ${sheets.length} 页标准 PDF（${formatBytes(pdfBytes.byteLength, 'adaptive')}）`);
     } catch (err) {
       showToast(`导出 PDF 失败：${err?.message || '未知错误'}`);
     } finally {
@@ -884,18 +970,21 @@ function initPdfForgeApp() {
     isExporting = true;
     btnExportPdf.disabled = true;
     btnExportPng.disabled = true;
+    if (btnSharePdf) btnSharePdf.disabled = true;
 
+    const exportCanvas = document.createElement('canvas');
     try {
       const activeSheet = sheets[state.activeSheetIndex] || sheets[0];
-      const exportCanvas = document.createElement('canvas');
       renderSheetToCanvas(exportCanvas, activeSheet, getRenderOptions(null));
       const pngBlob = await canvasToPngBlob(exportCanvas);
       const filename = buildOutputFilename(state.filename, 'png', state.activeSheetIndex + 1);
       triggerBlobDownload(pngBlob, filename);
-      showToast(`已导出当前成页 PNG（${formatByteSize(pngBlob.size)}）`);
+      showToast(`已导出当前成页 PNG（${formatBytes(pngBlob.size, 'adaptive')}）`);
     } catch (err) {
       showToast(`导出 PNG 失败：${err?.message || '未知错误'}`);
     } finally {
+      exportCanvas.width = 0;
+      exportCanvas.height = 0;
       isExporting = false;
       renderPreviewNow();
     }
@@ -917,6 +1006,19 @@ function initPdfForgeApp() {
 
   btnQueueUndo.addEventListener('click', () => {
     if (!lastRemoval) return;
+    disarmClearQueue();
+    if (lastRemoval.type === 'clear') {
+      state.pages = lastRemoval.pages.slice();
+      for (const page of state.pages) {
+        page.thumbUrl = generatePageThumbnailUrl(page, state.globalFilter);
+      }
+      state.activeSheetIndex = lastRemoval.activeSheetIndex || 0;
+      const restoredCount = state.pages.length;
+      lastRemoval = null;
+      updateAllViews();
+      showToast(`已恢复全部 ${restoredCount} 张源图`);
+      return;
+    }
     const { page, idx } = lastRemoval;
     page.thumbUrl = generatePageThumbnailUrl(page, state.globalFilter);
     state.pages.splice(idx, 0, page);
@@ -927,6 +1029,7 @@ function initPdfForgeApp() {
     showToast('已还原第 ' + (idx + 1) + ' 张源图');
   });
   btnQueueClear?.addEventListener('click', clearAllPages);
+  btnQueueClear?.addEventListener('blur', disarmClearQueue);
 
   fileInput?.addEventListener('change', (e) => {
     if (e.target.files && e.target.files.length > 0) {
@@ -934,28 +1037,7 @@ function initPdfForgeApp() {
     }
   });
 
-  // Global clipboard paste (Ctrl+V / Cmd+V)
-  window.addEventListener('paste', (e) => {
-    const target = e.target;
-    if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA')) {
-      return;
-    }
-    const items = e.clipboardData?.items;
-    if (!items) return;
-    const blobs = [];
-    for (const item of items) {
-      if (item.type && item.type.startsWith('image/')) {
-        const f = item.getAsFile();
-        if (f) blobs.push(f);
-      }
-    }
-    if (blobs.length > 0) {
-      e.preventDefault();
-      importImageFiles(blobs);
-    }
-  });
-
-  // Global drag-and-drop image import (ignore internal list reorder drags)
+  // Visual drag curtain only — actual drop & paste file import runs once via bindGlobalDropAndPaste
   window.addEventListener('dragenter', (e) => {
     if (draggingPageId !== null) return;
     if (!e.dataTransfer || !e.dataTransfer.types.includes('Files')) return;
@@ -979,14 +1061,10 @@ function initPdfForgeApp() {
     }
   });
 
-  window.addEventListener('drop', (e) => {
+  window.addEventListener('drop', () => {
     if (draggingPageId !== null) return;
     dragDepth = 0;
     dropOverlay.hidden = true;
-    if (e.dataTransfer?.files && e.dataTransfer.files.length > 0) {
-      e.preventDefault();
-      importImageFiles(e.dataTransfer.files);
-    }
   });
 
   // Layout mode selector
@@ -1148,9 +1226,11 @@ function initPdfForgeApp() {
     syncControlStates();
   });
 
-  // Keyboard sheet pagination shortcuts `[` and `]`
+  // Keyboard sheet pagination shortcuts `[` and `]` (guarded against IME & form inputs)
   window.addEventListener('keydown', (e) => {
-    if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+    if (isImeEvent(e) || e.metaKey || e.ctrlKey || e.altKey) return;
+    const tag = e.target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || e.target?.isContentEditable) return;
     if (guideDialog?.open) return;
     const sheets = getSheets();
     if (sheets.length <= 1) return;
@@ -1163,19 +1243,49 @@ function initPdfForgeApp() {
     }
   });
 
-  // Export buttons
-  btnExportPdf?.addEventListener('click', exportMultiPagePdf);
+  // Export & share buttons
+  btnExportPdf?.addEventListener('click', () => exportMultiPagePdf({ preferShare: false }));
+  btnSharePdf?.addEventListener('click', () => exportMultiPagePdf({ preferShare: true }));
   btnExportPng?.addEventListener('click', exportActiveSheetPng);
 
   // Guide modal dialog + Modern Web Guidance closedby fallback & returnValue reset
   installDialogClosedByFallback();
   document.getElementById('btn-open-guide')?.addEventListener('click', () => {
-    if (guideDialog && typeof guideDialog.showModal === 'function') {
-      guideDialog.showModal();
-    }
+    openDialog(guideDialog);
   });
   guideDialog?.addEventListener('close', () => {
     guideDialog.returnValue = '';
+  });
+
+  window.addEventListener('pagehide', (e) => {
+    if (renderRafId) {
+      cancelAnimationFrame(renderRafId);
+      renderRafId = null;
+    }
+    disarmClearQueue();
+    for (const url of activeObjectUrls) URL.revokeObjectURL(url);
+    activeObjectUrls.clear();
+    if (!e.persisted) {
+      previewCanvas.width = 0;
+      previewCanvas.height = 0;
+      for (const page of state.pages) {
+        if (page.canvas) {
+          page.canvas.width = 0;
+          page.canvas.height = 0;
+        }
+      }
+      if (lastRemoval?.type === 'single' && lastRemoval.page?.canvas) {
+        lastRemoval.page.canvas.width = 0;
+        lastRemoval.page.canvas.height = 0;
+      } else if (lastRemoval?.type === 'clear') {
+        for (const page of lastRemoval.pages) {
+          if (page.canvas) {
+            page.canvas.width = 0;
+            page.canvas.height = 0;
+          }
+        }
+      }
+    }
   });
 
   // Initialize UI & Service Worker
@@ -1184,6 +1294,7 @@ function initPdfForgeApp() {
 
   bindGlobalDropAndPaste({
     onFiles: (files) => {
+      if (draggingPageId !== null) return;
       const imgs = files.filter((f) => f.type?.startsWith('image/'));
       if (imgs.length) importImageFiles(imgs);
     },

@@ -314,8 +314,13 @@ export function evaluateExpression(raw, options = {}) {
           continue;
         }
 
+        // Reject adjacent numbers without an operator (e.g. "2 3" or "1.2.3")
+        if (tok.type === 'NUMBER') {
+          throw new Error(`数字「${tok.raw ?? tok.value}」前缺少运算符`);
+        }
+
         // Implicit multiplication (e.g. 2pi, 2(3+4), (2+3)(4+5), 2sin(30))
-        if (canStartPrimary(tok)) {
+        if (tok.type === 'IDENT' || tok.type === 'LPAREN') {
           const right = parseUnary();
           left *= right;
           continue;
@@ -1021,6 +1026,13 @@ export function calcMortgageComparison({ loanWan = 100, years = 30, annualRatePe
   };
 }
 
+export const COMPOUND_BOUNDS = Object.freeze({
+  minRate: 0,
+  maxRate: 30,
+  minYears: 1,
+  maxYears: 40,
+});
+
 /**
  * Calculate regular investment compound growth with monthly compounding (end-of-month deposit).
  */
@@ -1032,8 +1044,11 @@ export function calcCompoundGrowth({
 } = {}) {
   const safeInitial = Math.max(0, Number(initial) || 0);
   const safeMonthly = Math.max(0, Number(monthlyDeposit) || 0);
-  const safeRate = Math.max(-50, Math.min(100, Number(annualRatePercent) || 0));
-  const safeYears = Math.max(1, Math.min(60, Math.round(Number(years) || 1)));
+  const safeRate = Math.max(COMPOUND_BOUNDS.minRate, Math.min(COMPOUND_BOUNDS.maxRate, Number(annualRatePercent) || 0));
+  const safeYears = Math.max(
+    COMPOUND_BOUNDS.minYears,
+    Math.min(COMPOUND_BOUNDS.maxYears, Math.round(Number(years) || COMPOUND_BOUNDS.minYears)),
+  );
 
   const monthlyRate = safeRate / 100 / 12;
   let balance = safeInitial;
@@ -1057,8 +1072,10 @@ export function calcCompoundGrowth({
   const finalWealth = cleanFloat(balance);
   const cleanPrincipal = cleanFloat(totalPrincipal);
   const totalInterest = cleanFloat(finalWealth - cleanPrincipal);
-  const principalRatioPct = finalWealth > 0 ? cleanFloat((cleanPrincipal / finalWealth) * 100) : 100;
-  const interestRatioPct = cleanFloat(100 - principalRatioPct);
+  const principalRatioPct = finalWealth > 0
+    ? cleanFloat(Math.max(0, Math.min(100, (cleanPrincipal / finalWealth) * 100)))
+    : 100;
+  const interestRatioPct = cleanFloat(Math.max(0, Math.min(100, 100 - principalRatioPct)));
   const multiple = cleanPrincipal > 0 ? cleanFloat(finalWealth / cleanPrincipal) : 1;
 
   return {
@@ -1328,14 +1345,12 @@ export const WORLD_TIMEZONES = Object.freeze([
   { id: 'sydney', city: '悉尼', enCity: 'Sydney', region: '澳大利亚', iana: 'Australia/Sydney', standardOffset: 'UTC+10' },
 ]);
 
-/**
- * Format a live world-clock snapshot for a given IANA time zone using Intl.DateTimeFormat.
- */
-export function formatTimezoneSnapshot(nowDate, tzItem, refIana = 'Asia/Shanghai') {
-  const date = nowDate instanceof Date ? nowDate : new Date(nowDate);
+const TIMEZONE_FORMATTERS = new Map();
 
-  const getParts = (iana) => {
-    const fmt = new Intl.DateTimeFormat('en-CA', {
+function getTimezoneFormatter(iana) {
+  let fmt = TIMEZONE_FORMATTERS.get(iana);
+  if (!fmt) {
+    fmt = new Intl.DateTimeFormat('en-CA', {
       timeZone: iana,
       year: 'numeric',
       month: '2-digit',
@@ -1346,6 +1361,19 @@ export function formatTimezoneSnapshot(nowDate, tzItem, refIana = 'Asia/Shanghai
       hourCycle: 'h23',
       timeZoneName: 'shortOffset',
     });
+    TIMEZONE_FORMATTERS.set(iana, fmt);
+  }
+  return fmt;
+}
+
+/**
+ * Format a live world-clock snapshot for a given IANA time zone using cached Intl.DateTimeFormat.
+ */
+export function formatTimezoneSnapshot(nowDate, tzItem, refIana = 'Asia/Shanghai') {
+  const date = nowDate instanceof Date ? nowDate : new Date(nowDate);
+
+  const getParts = (iana) => {
+    const fmt = getTimezoneFormatter(iana);
     const map = {};
     for (const part of fmt.formatToParts(date)) {
       map[part.type] = part.value;
@@ -1354,7 +1382,7 @@ export function formatTimezoneSnapshot(nowDate, tzItem, refIana = 'Asia/Shanghai
   };
 
   const parts = getParts(tzItem.iana);
-  const refParts = getParts(refIana);
+  const refParts = tzItem.iana === refIana ? parts : getParts(refIana);
 
   const isoDay = `${parts.year}-${parts.month}-${parts.day}`;
   const refIsoDay = `${refParts.year}-${refParts.month}-${refParts.day}`;

@@ -30,6 +30,7 @@ import {
   parseTimestamp,
   sha256Hex,
   computeHashes,
+  truncateUtf8Bytes,
 } from '../js/engine.js';
 
 import {
@@ -39,6 +40,7 @@ import {
   saveStorageState,
   formatBytes,
   buildDownloadFilename,
+  parseTabFromHash,
 } from '../js/app.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -468,3 +470,98 @@ test('CSV preserves explicit empty records but ignores trailing blank lines', ()
   const values = [{ name: 'first' }, { name: '' }];
   assert.deepEqual(csvToJson(jsonToCsv(values).csv).data, values);
 });
+
+test('truncateUtf8Bytes limits CJK and emoji payloads strictly by UTF-8 byte count without splitting surrogates', () => {
+  const encoder = new TextEncoder();
+  const cjk = '中'.repeat(120); // 360 UTF-8 bytes
+  const truncatedCjk = truncateUtf8Bytes(cjk, 270);
+  assert.equal(truncatedCjk.length, 90);
+  assert.equal(encoder.encode(truncatedCjk).length, 270);
+
+  const emojis = '🚀'.repeat(80); // 320 UTF-8 bytes (4 bytes each)
+  const truncatedEmoji = truncateUtf8Bytes(emojis, 270);
+  assert.ok(encoder.encode(truncatedEmoji).length <= 270);
+  assert.equal(encoder.encode(truncatedEmoji).length, 268); // 67 * 4
+  assert.equal(Array.from(truncatedEmoji).length, 67);
+
+  assert.equal(truncateUtf8Bytes('hello', 270), 'hello');
+  assert.equal(truncateUtf8Bytes('ab', 0), '');
+});
+
+test('formatJson preserves leading blank lines and indentation when reporting syntax error line/column', () => {
+  const withLeadingBlanks = '\n\n{\n  "name": "Text Forge",\n  "count": 42\n  "missingComma": true\n}';
+  const errRes = formatJson(withLeadingBlanks);
+  assert.equal(errRes.ok, false);
+  assert.equal(errRes.error.line, 6);
+  assert.equal(errRes.error.column, 3);
+  assert.ok(errRes.error.snippet.startsWith('6 | '));
+
+  const leadingBlankAndSpaces = '\n\n    {"a": 1 "b": 2}';
+  const spaceErr = formatJson(leadingBlankAndSpaces);
+  assert.equal(spaceErr.ok, false);
+  assert.equal(spaceErr.error.line, 3);
+  assert.equal(spaceErr.error.column, 13);
+  assert.ok(spaceErr.error.snippet.startsWith('3 | '));
+});
+
+test('decodeBase64Utf8 rejects malformed mid-string or invalid "=" padding', () => {
+  assert.equal(decodeBase64Utf8('YQ=='), 'a');
+  assert.equal(decodeBase64Utf8('YQ'), 'a');
+  for (const bad of ['YQ==YQ==', 'abc=defg', 'Y=Q==', 'YQ=A', 'YQ=', '====', 'YQ===']) {
+    assert.throws(() => decodeBase64Utf8(bad), `Expected Base64 error for "${bad}"`);
+  }
+});
+
+test('parseTimestamp rejects invalid H/M/S rollover and preserves 19-digit nanosecond precision', () => {
+  for (const invalid of [
+    '2026-12-18 25:99:99',
+    '2026-12-18 01:99:99',
+    '2026-12-18 24:00:00',
+    '2026-12-18 12:60:00',
+    '2026-12-18 12:00:60',
+    '2026-12-18T25:99:99Z',
+    '2026-02-30T10:00:00Z',
+  ]) {
+    const res = parseTimestamp(invalid);
+    assert.equal(res.ok, false, `Expected parseTimestamp to reject "${invalid}"`);
+  }
+
+  // 19-digit nanosecond string precision without IEEE-754 rounding loss
+  const ns1 = parseTimestamp('1700000000123456789');
+  assert.equal(ns1.ok, true);
+  assert.equal(ns1.detectedUnit, 'ns');
+  assert.equal(ns1.seconds, 1700000000);
+  assert.equal(ns1.ms, 1700000000123);
+  assert.equal(ns1.nanoseconds, '1700000000123456789');
+  assert.equal(ns1.isoUtc, '2023-11-14T22:13:20.123456789Z');
+
+  // IEEE-754 trap: Number('1700000000999999999') rounds to 1700000001000000000 (+1 second!)
+  const nsTrap = parseTimestamp('1700000000999999999');
+  assert.equal(nsTrap.ok, true);
+  assert.equal(nsTrap.detectedUnit, 'ns');
+  assert.equal(nsTrap.seconds, 1700000000);
+  assert.equal(nsTrap.ms, 1700000000999);
+  assert.equal(nsTrap.nanoseconds, '1700000000999999999');
+  assert.equal(nsTrap.isoUtc, '2023-11-14T22:13:20.999999999Z');
+});
+
+test('text-forge persists paperMode, parses tab hashes, and exposes tab aria-controls and hash status live region', () => {
+  const mem = new Map();
+  const mockStorage = {
+    getItem: (k) => (mem.has(k) ? mem.get(k) : null),
+    setItem: (k, v) => mem.set(k, String(v)),
+  };
+  saveStorageState({ ...createDefaultStorage(), paperMode: false }, mockStorage);
+  assert.equal(loadStorageState(mockStorage).paperMode, false);
+
+  assert.equal(parseTabFromHash('#tab=encode'), 'encode');
+  assert.equal(parseTabFromHash('#tab=JSON-CSV'), 'json-csv');
+  assert.equal(parseTabFromHash('#tab=unknown'), null);
+
+  const html = fs.readFileSync(path.join(APP_ROOT, 'index.html'), 'utf8');
+  for (const panelId of ['panel-diff', 'panel-cleaner', 'panel-json-csv', 'panel-encode']) {
+    assert.ok(html.includes(`aria-controls="${panelId}"`), `missing aria-controls="${panelId}"`);
+  }
+  assert.match(html, /id="hash-compare-status"[^>]*aria-live="polite"/);
+});
+

@@ -59,49 +59,73 @@ export function estimateTapBpm(timestampsMs) {
   return clamp(Math.round(60000 / avgMs), 30, 240);
 }
 
+export function formatTimeSignature(beatsPerBar) {
+  const beats = [2, 3, 4, 6].includes(Number(beatsPerBar)) ? Number(beatsPerBar) : 4;
+  const beatUnit = beats === 6 ? 8 : 4;
+  return `${beats}/${beatUnit}`;
+}
+
 /**
- * Autocorrelation pitch detector with parabolic peak refinement (60 Hz – 1400 Hz).
+ * Autocorrelation pitch detector with DC-offset removal, lag normalization,
+ * and parabolic peak refinement (60 Hz – 1400 Hz).
  */
 export function detectPitchHz(buffer, sampleRate = 44100) {
-  const n = buffer.length;
+  const n = buffer?.length || 0;
   if (n < 256) return null;
 
-  let rms = 0;
-  for (let i = 0; i < n; i += 1) rms += buffer[i] * buffer[i];
-  rms = Math.sqrt(rms / n);
-  if (rms < 0.012) return null;
+  // 1. Remove DC bias so microphone offsets cannot pass the RMS gate or skew correlation
+  let mean = 0;
+  for (let i = 0; i < n; i += 1) mean += buffer[i];
+  mean /= n;
+
+  const centered = new Float32Array(n);
+  let sqSum = 0;
+  for (let i = 0; i < n; i += 1) {
+    const v = buffer[i] - mean;
+    centered[i] = v;
+    sqSum += v * v;
+  }
+  const variance = sqSum / n;
+  const rms = Math.sqrt(variance);
+  if (rms < 0.012 || variance <= 1e-12) return null;
 
   const minLag = Math.max(8, Math.floor(sampleRate / 1400));
   const maxLag = Math.min(Math.floor(n / 2), Math.ceil(sampleRate / 60));
+  if (maxLag <= minLag + 1) return null;
 
+  // 2. Lag-normalized autocorrelation r(lag) = (sum / (n - lag)) / variance
   const corr = new Float32Array(maxLag + 2);
-  let bestLag = -1;
-  let bestVal = 0;
   let passedZero = false;
-
-  for (let lag = minLag; lag <= maxLag; lag += 1) {
+  for (let lag = 1; lag <= maxLag + 1 && lag < n; lag += 1) {
     let sum = 0;
-    for (let i = 0; i < n - lag; i += 1) sum += buffer[i] * buffer[i + lag];
-    corr[lag] = sum;
-    if (sum < 0) passedZero = true;
-    if (passedZero && sum > bestVal) {
-      bestVal = sum;
-      bestLag = lag;
+    const limit = n - lag;
+    for (let i = 0; i < limit; i += 1) sum += centered[i] * centered[i + lag];
+    const norm = (sum / limit) / variance;
+    corr[lag] = norm;
+    if (lag < minLag && norm < 0) passedZero = true;
+  }
+
+  // 3. Collect local peaks after first zero-crossing to avoid subharmonic (octave-down) lock
+  const peaks = [];
+  let maxPeak = 0;
+  for (let lag = minLag; lag <= maxLag; lag += 1) {
+    const v = corr[lag];
+    if (v < 0) passedZero = true;
+    if (passedZero && v > 0 && v >= corr[lag - 1] && v >= corr[lag + 1]) {
+      peaks.push(lag);
+      if (v > maxPeak) maxPeak = v;
     }
   }
 
-  // Fallback when signal has no negative lobe within [minLag, maxLag]
-  if (bestLag < 0) {
-    for (let lag = minLag; lag <= maxLag; lag += 1) {
-      if (corr[lag] > bestVal) {
-        bestVal = corr[lag];
-        bestLag = lag;
-      }
-    }
-  }
+  // Reject unpitched noise
+  if (!peaks.length || maxPeak < 0.35) return null;
+
+  // Pick the earliest strong fundamental peak (>= 90% of global maximum)
+  const threshold = maxPeak * 0.9;
+  const bestLag = peaks.find((lag) => corr[lag] >= threshold) ?? -1;
   if (bestLag <= minLag || bestLag >= maxLag) return null;
 
-  // Parabolic interpolation around bestLag for sub-sample cent precision
+  // 4. Parabolic interpolation around bestLag for sub-sample cent precision
   const y0 = corr[bestLag - 1];
   const y1 = corr[bestLag];
   const y2 = corr[bestLag + 1];

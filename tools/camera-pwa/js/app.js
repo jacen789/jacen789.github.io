@@ -3,7 +3,9 @@ import { ShutterAudio } from './shutter-audio.js';
 import {
   bindDialogFallback,
   bindGlobalDropAndPaste,
+  bindRadioGroup,
   clamp,
+  closeDialog,
   consumeLaunchFiles,
   copyText,
   createToast,
@@ -11,12 +13,16 @@ import {
   el,
   formatBytes,
   handoffSend,
+  isImeEvent,
+  openDialog,
   prefersReducedMotion,
   registerServiceWorker,
   shareContent,
   svgEl,
+  watchReducedMotion,
 } from '../../../shared/app-kit.js';
 import { gameStorage } from '../../../shared/game-storage.js';
+import { ScreenAwake } from '../../../shared/screen-awake.js';
 import {
   SAMPLE_EXIF,
   formatAperture,
@@ -47,6 +53,7 @@ import {
   extractDominantPalette,
   frameFor,
   isDefaultGrade,
+  reframePhoto,
   renderGradedCanvas,
 } from './photo.js';
 import { DarkroomPreview } from './gl-preview.js';
@@ -93,7 +100,14 @@ export class CameraApp {
     this.gridBtn = byId('btn-grid');
     this.lookBtn = byId('btn-look');
     this.previewCanvas = byId('preview-canvas');
-    this.preview = this.previewCanvas ? new DarkroomPreview(this.previewCanvas) : null;
+    this.preview = this.previewCanvas
+      ? new DarkroomPreview(this.previewCanvas, {
+          onContextRestored: () => {
+            this.dirty = true;
+            this.renderPreview();
+          },
+        })
+      : null;
 
     this.facingMode = 'user';
     this.deviceId = '';
@@ -139,7 +153,9 @@ export class CameraApp {
     this.isOwnedFileUrl = false;
     this.reviewUrl = null;
     this.reviewBlob = null;
+    this.reviewBaseBlob = null;
     this.reviewMeta = null;
+    this.reviewEntry = null;
     this.roll = [];
     this.lastHist = null;
     this.lastHistAt = 0;
@@ -148,6 +164,15 @@ export class CameraApp {
     this.dragCurveIdx = -1;
     this.filmThumbCanvases = new Map();
     this.reduceMotion = prefersReducedMotion();
+    this._cleanups = [];
+
+    this._cleanups.push(watchReducedMotion((reduced) => {
+      this.reduceMotion = reduced;
+    }));
+
+    const awakeDoc = typeof document !== 'undefined' && typeof document.addEventListener === 'function' ? document : null;
+    const awakeNav = typeof navigator !== 'undefined' ? navigator : null;
+    this.screenAwake = new ScreenAwake(awakeNav, awakeDoc);
 
     this.audio = new ShutterAudio();
     try {
@@ -188,6 +213,7 @@ export class CameraApp {
             el('span', 'film-name', look.label),
           );
           btn.addEventListener('click', () => {
+            if (this.lookIndex !== i) this._pushHistory();
             this.lookIndex = i;
             this.audio.playDetent();
             this.dirty = true;
@@ -196,6 +222,7 @@ export class CameraApp {
           return btn;
         }),
       );
+      this._cleanups.push(bindRadioGroup(filmGrid));
     }
 
     const proofs = byId('film-samples')?.children;
@@ -213,7 +240,8 @@ export class CameraApp {
       }
     }
 
-    byId('ratio-pills')?.replaceChildren(
+    const ratioPills = byId('ratio-pills');
+    ratioPills?.replaceChildren(
       ...RATIOS.map((_, i) => makeRadioBtn({ dataset: { ratioIndex: String(i) } }, null, () => {
         this.ratioIndex = i;
         this.panX = this.panY = 0;
@@ -222,14 +250,17 @@ export class CameraApp {
         this.sync();
       })),
     );
+    if (ratioPills) this._cleanups.push(bindRadioGroup(ratioPills));
 
-    byId('grid-pills')?.replaceChildren(
+    const gridPills = byId('grid-pills');
+    gridPills?.replaceChildren(
       ...GRIDS.map((g, i) => makeRadioBtn({ dataset: { gridIndex: String(i) } }, g.id === 'off' ? '关闭' : g.label, () => {
         this.gridIndex = i;
         this.audio.playDetent();
         this.sync();
       })),
     );
+    if (gridPills) this._cleanups.push(bindRadioGroup(gridPills));
 
     const buildFrameButtons = (container, liveReencode) => {
       container?.replaceChildren(
@@ -242,16 +273,20 @@ export class CameraApp {
         })),
       );
     };
-    buildFrameButtons(byId('frame-pills'), false);
+    const framePills = byId('frame-pills');
+    buildFrameButtons(framePills, false);
+    if (framePills) this._cleanups.push(bindRadioGroup(framePills));
     buildFrameButtons(byId('review-frames'), true);
 
-    byId('format-pills')?.replaceChildren(
+    const formatPills = byId('format-pills');
+    formatPills?.replaceChildren(
       ...EXPORT_FORMATS.map((fmt) => makeRadioBtn({ dataset: { formatId: fmt.id } }, fmt.label, () => {
         this.formatId = fmt.id;
         this.audio.playDetent();
         this.sync();
       })),
     );
+    if (formatPills) this._cleanups.push(bindRadioGroup(formatPills));
 
     this._renderRecipes();
   }
@@ -319,13 +354,29 @@ export class CameraApp {
       'btn-load-recipe': () => this.openRecipeDialog('import'),
       'btn-share-recipe': () => this.copyRecipeCode(),
       'btn-export-lut': () => this.exportCubeLut(),
-      'recipe-confirm': () => this.confirmRecipeDialog(),
       'btn-roll-toggle': () => this.openRollDialog(),
       'copy-photo': () => this.copyReviewPhoto(),
       'share-photo': () => this.shareReviewPhoto(),
+      'send-pixel': () => this.sendReviewToTool('pixel-lab', '../pixel-lab/'),
+      'send-pdf': () => this.sendReviewToTool('pdf-forge', '../pdf-forge/'),
       'btn-torch': () => this.toggleTorch(),
     };
     for (const [id, action] of Object.entries(actions)) listen(byId(id), 'click', action);
+
+    const recipeForm = byId('recipe-form');
+    if (recipeForm) {
+      listen(recipeForm, 'submit', (e) => {
+        e.preventDefault();
+        this.confirmRecipeDialog();
+      });
+    } else {
+      listen(byId('recipe-confirm'), 'click', () => this.confirmRecipeDialog());
+    }
+    listen(byId('recipe-input'), 'keydown', (e) => {
+      if (e.key === 'Enter' && isImeEvent(e)) {
+        e.preventDefault();
+      }
+    });
 
     listen(byId('file'), 'change', (e) => {
       const file = e.target.files?.[0];
@@ -430,7 +481,7 @@ export class CameraApp {
     bindDialogFallback(byId('roll-dialog'), null, signal);
     bindDialogFallback(byId('recipe-dialog'), null, signal);
 
-    // Drag & drop and clipboard paste import
+    // Drag & drop visual cue + shared global drop/paste photo import
     let dragDepth = 0;
     const dropHint = byId('drop-hint');
     listen(globalThis.window, 'dragenter', (e) => {
@@ -438,28 +489,22 @@ export class CameraApp {
       dragDepth++;
       if (dropHint) dropHint.hidden = false;
     });
-    listen(globalThis.window, 'dragover', (e) => {
-      if (e.dataTransfer?.types?.includes('Files')) e.preventDefault();
-    });
     listen(globalThis.window, 'dragleave', () => {
       dragDepth = Math.max(0, dragDepth - 1);
       if (!dragDepth && dropHint) dropHint.hidden = true;
     });
-    listen(globalThis.window, 'drop', (e) => {
+    listen(globalThis.window, 'drop', () => {
       dragDepth = 0;
       if (dropHint) dropHint.hidden = true;
-      const file = e.dataTransfer?.files?.[0];
-      if (file && file.type.startsWith('image/')) {
-        e.preventDefault();
-        this.openFile(file);
-      }
     });
-    listen(globalThis.window, 'paste', (e) => {
-      if (e.target?.closest?.('input,textarea')) return;
-      const item = [...(e.clipboardData?.items || [])].find((it) => it.type.startsWith('image/'));
-      const file = item?.getAsFile?.();
-      if (file) this.openFile(file);
-    });
+    this._cleanups.push(bindGlobalDropAndPaste({
+      onFiles: (files) => {
+        dragDepth = 0;
+        if (dropHint) dropHint.hidden = true;
+        const img = files.find((f) => f.type?.startsWith('image/'));
+        if (img) this.openFile(img);
+      },
+    }));
     consumeLaunchFiles((files) => {
       const img = files.find((f) => f.type?.startsWith('image/')) || files[0];
       if (img) this.openFile(img);
@@ -472,9 +517,20 @@ export class CameraApp {
     }
 
     listen(globalThis.window, 'keydown', (event) => {
-      if (event.altKey || event.ctrlKey || event.metaKey || event.repeat) return;
-      if (event.target?.closest?.('input[type="text"],textarea,select')) return;
+      if (isImeEvent(event) || event.repeat) return;
+      const inEditable = Boolean(event.target?.closest?.('input[type="text"],textarea,select'));
       const key = event.key.toLowerCase();
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && key === 'z') {
+        if (inEditable) return;
+        if (this.isRunning && !this.reviewUrl && this.gradeHistory.length) {
+          event.preventDefault();
+          this.undoGrade();
+          this.toast('已撤销上一步调色');
+        }
+        return;
+      }
+      if (event.altKey || event.ctrlKey || event.metaKey) return;
+      if (inEditable) return;
       if (key === 'escape') {
         if (byId('roll-dialog')?.open || byId('recipe-dialog')?.open) return;
         if (this.timer) this.cancelTimer();
@@ -500,12 +556,26 @@ export class CameraApp {
     });
 
     listen(globalThis.document, 'visibilitychange', () => {
-      if (document.hidden && (this.stream || this.isStarting)) this.disconnect();
-      else if (!document.hidden) this._scheduleLoop();
+      if (document.hidden) {
+        this.screenAwake?.setWanted(false);
+        if (this.stream || this.isStarting) this.disconnect();
+      } else {
+        this._syncScreenAwake();
+        this._scheduleLoop();
+      }
     });
     listen(globalThis.window, 'pagehide', (e) => {
-      if (e.persisted) this.disconnect();
-      else this.destroy();
+      this.screenAwake?.setWanted(false);
+      this._stopLevel();
+      this.levelActive = false;
+      if (e?.persisted) {
+        this.disconnect();
+        if (this.audio?.ctx?.state === 'running') {
+          this.audio.ctx.suspend().catch(() => {});
+        }
+      } else {
+        this.destroy();
+      }
     });
   }
 
@@ -801,7 +871,7 @@ export class CameraApp {
 
   _stopLevel() {
     if (this._onOrient) {
-      window.removeEventListener('deviceorientation', this._onOrient);
+      globalThis.window?.removeEventListener?.('deviceorientation', this._onOrient);
       this._onOrient = null;
     }
   }
@@ -1045,7 +1115,13 @@ export class CameraApp {
   disconnect() {
     this.cancelTimer();
     this._stopLoop();
-    if (this.fileUrl) return;
+    this._stopLevel();
+    this.levelActive = false;
+    this.screenAwake?.setWanted(false);
+    if (this.fileUrl) {
+      this.sync();
+      return;
+    }
     this.session++;
     this.isStarting = this.isRunning = this.encoding = false;
     for (const track of this.stream?.getTracks() || []) {
@@ -1559,7 +1635,100 @@ export class CameraApp {
       format: this.formatId,
       quality: this.quality,
       withMeta: true,
+      withBase: true,
     };
+  }
+
+  _loadBlobImage(blob) {
+    return new Promise((resolve, reject) => {
+      if (!blob) {
+        reject(new Error('missing blob'));
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        resolve(img);
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error('无法解码图片'));
+      };
+      img.src = url;
+    });
+  }
+
+  async _blobToPng(blob) {
+    if (!blob) throw new Error('missing blob');
+    if (blob.type === 'image/png') return blob;
+    const img = await this._loadBlobImage(blob);
+    const w = img.naturalWidth || img.width || 0;
+    const h = img.naturalHeight || img.height || 0;
+    if (!w || !h) throw new Error('无效图片尺寸');
+    const canvas = document.createElement('canvas');
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(img, 0, 0, w, h);
+    return new Promise((resolve, reject) => {
+      canvas.toBlob((pngBlob) => {
+        canvas.width = 0;
+        if (pngBlob) resolve(pngBlob);
+        else reject(new Error('PNG 转码失败'));
+      }, 'image/png');
+    });
+  }
+
+  async _blobToDataUrl(blob, maxBytes = 3_200_000) {
+    let targetBlob = blob;
+    if (targetBlob.size > maxBytes) {
+      const img = await this._loadBlobImage(targetBlob);
+      const maxEdge = 1920;
+      const w = img.naturalWidth || img.width || 1;
+      const h = img.naturalHeight || img.height || 1;
+      const scale = Math.min(1, maxEdge / Math.max(w, h));
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.max(1, Math.round(w * scale));
+      canvas.height = Math.max(1, Math.round(h * scale));
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      targetBlob = await new Promise((resolve, reject) => {
+        canvas.toBlob((b) => {
+          canvas.width = 0;
+          if (b) resolve(b);
+          else reject(new Error('压缩失败'));
+        }, 'image/jpeg', 0.9);
+      });
+    }
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('读取失败'));
+      reader.readAsDataURL(targetBlob);
+    });
+  }
+
+  async sendPhotoToTool(blob, target, href, filename = 'trueview-photo.jpg') {
+    if (!blob) return false;
+    try {
+      const dataUrl = await this._blobToDataUrl(blob);
+      if (handoffSend(target, { name: filename, dataUrl })) {
+        globalThis.window.location.href = href;
+        return true;
+      }
+      this.toast('照片体积较大或当前环境禁止会话传递，请先保存照片');
+      return false;
+    } catch {
+      this.toast('跨工具发送失败，请先保存照片');
+      return false;
+    }
+  }
+
+  sendReviewToTool(target, href) {
+    if (!this.reviewBlob) return Promise.resolve(false);
+    const lookId = this.reviewEntry?.lookId || LOOKS[this.lookIndex]?.id || 'natural';
+    const ext = this.reviewMeta?.format?.ext || 'jpg';
+    return this.sendPhotoToTool(this.reviewBlob, target, href, `TrueView-${lookId}-${Date.now()}.${ext}`);
   }
 
   async takePhoto() {
@@ -1571,10 +1740,19 @@ export class CameraApp {
     this.sync();
     try {
       const look = LOOKS[this.lookIndex];
+      const frameNo = this.frameCounter;
       const res = await encodePhoto(this.activeSource, crop, this.isMirrored, look, this._encodeOptions());
       if (this.session !== session) return;
+      const entry = this._appendToRoll(res.blob, res, {
+        baseBlob: res.baseBlob || res.blob,
+        frameId: this.frameId,
+        exif: this.exif ? { ...this.exif } : null,
+        caption: this.caption,
+        frameNo,
+      });
+      this.reviewEntry = entry || null;
+      this.reviewBaseBlob = res.baseBlob || res.blob;
       this._setReview(res.blob, crop, res);
-      this._appendToRoll(res.blob, res);
       if (!this.fileUrl) {
         byId('flash')?.animate?.([{ background: 'rgba(255,255,255,0.92)' }, { background: 'transparent' }], 180);
         this.audio.playShutter();
@@ -1591,13 +1769,32 @@ export class CameraApp {
   }
 
   async reencodeReview() {
-    if (!this.reviewCrop || !this.activeSource || this.encoding) return;
+    if (!this.reviewCrop || this.encoding) return;
+    const selectedBlob = this.reviewEntry?.baseBlob || this.reviewBaseBlob || this.reviewEntry?.blob || null;
+    if (!selectedBlob && !this.activeSource) return;
     const session = this.session;
     this.encoding = true;
     this.sync();
     try {
-      const look = LOOKS[this.lookIndex];
-      const res = await encodePhoto(this.activeSource, this.reviewCrop, this.isMirrored, look, this._encodeOptions());
+      let res;
+      if (selectedBlob) {
+        const img = await this._loadBlobImage(selectedBlob);
+        if (this.session !== session) return;
+        const entry = this.reviewEntry;
+        const look = LOOKS.find((l) => l.id === entry?.lookId) || LOOKS[this.lookIndex];
+        res = await reframePhoto(img, look, {
+          frameId: this.frameId,
+          exif: entry ? entry.exif : this.exif,
+          caption: entry ? entry.caption : this.caption,
+          frameNo: entry?.frameNo || this.frameCounter,
+          format: this.formatId,
+          quality: this.quality,
+          withMeta: true,
+        });
+      } else {
+        const look = LOOKS[this.lookIndex];
+        res = await encodePhoto(this.activeSource, this.reviewCrop, this.isMirrored, look, this._encodeOptions());
+      }
       if (this.session !== session) return;
       this._setReview(res.blob, this.reviewCrop, res);
     } catch {
@@ -1619,7 +1816,7 @@ export class CameraApp {
     const review = byId('review');
     if (review) review.src = this.reviewUrl;
     const save = byId('save');
-    const look = LOOKS[this.lookIndex];
+    const look = LOOKS.find((l) => l.id === this.reviewEntry?.lookId) || LOOKS[this.lookIndex];
     const ext = meta?.format?.ext || 'jpg';
     if (save) {
       save.href = this.reviewUrl;
@@ -1633,24 +1830,32 @@ export class CameraApp {
     this._stopLoop();
   }
 
-  _appendToRoll(blob, meta) {
+  _appendToRoll(blob, meta, extra = {}) {
     if (this.fileUrl && !this.isOwnedFileUrl && this.roll.length && this.roll[0].isSample && this.roll[0].lookId === LOOKS[this.lookIndex].id) {
-      return;
+      return this.roll[0];
     }
     const url = URL.createObjectURL(blob);
+    const frameNo = extra.frameNo || this.frameCounter;
     const label = String(this.frameCounter++).padStart(2, '0') + 'A';
-    this.roll.unshift({
+    const entry = {
       url,
       blob,
+      baseBlob: extra.baseBlob || blob,
       label,
       meta,
       lookId: LOOKS[this.lookIndex].id,
+      frameId: extra.frameId ?? this.frameId,
+      exif: extra.exif !== undefined ? extra.exif : (this.exif ? { ...this.exif } : null),
+      caption: extra.caption !== undefined ? extra.caption : this.caption,
+      frameNo,
       isSample: Boolean(this.fileUrl && !this.isOwnedFileUrl),
-    });
+    };
+    this.roll.unshift(entry);
     while (this.roll.length > MAX_ROLL) {
       const old = this.roll.pop();
       URL.revokeObjectURL(old.url);
     }
+    return entry;
   }
 
   openRollDialog() {
@@ -1658,24 +1863,55 @@ export class CameraApp {
     const grid = byId('roll-grid');
     if (!dialog || !grid || !this.roll.length) return;
     grid.replaceChildren(
-      ...this.roll.map((entry) =>
-        el(
-          'button',
-          {
-            type: 'button',
-            className: 'roll-item',
-            onClick: () => {
-              dialog.close();
-              this._setReview(entry.blob, { sx: 0, sy: 0, sw: entry.meta.width, sh: entry.meta.height }, entry.meta);
-              this.sync();
+      ...this.roll.map((entry) => {
+        const ext = entry.meta?.format?.ext || 'jpg';
+        const fileName = `TrueView-${entry.lookId || 'photo'}-${entry.label}.${ext}`;
+        return el(
+          'div',
+          { className: 'roll-card' },
+          el(
+            'button',
+            {
+              type: 'button',
+              className: 'roll-item',
+              onClick: () => {
+                closeDialog(dialog);
+                this.reviewEntry = entry;
+                this.reviewBaseBlob = entry.baseBlob || entry.blob;
+                this.frameId = entry.frameId || 'none';
+                this._setReview(entry.blob, { sx: 0, sy: 0, sw: entry.meta.width, sh: entry.meta.height }, entry.meta);
+                this.sync();
+              },
             },
-          },
-          el('img', { src: entry.url, alt: `底片 ${entry.label}` }),
-          el('span', null, `${entry.label} · ${entry.meta.format.label}`),
-        ),
-      ),
+            el('img', { src: entry.url, alt: `底片 ${entry.label}` }),
+            el('span', null, `${entry.label} · ${entry.meta.format.label}`),
+          ),
+          el(
+            'div',
+            { className: 'roll-item-actions' },
+            el('button', {
+              type: 'button',
+              className: 'mini-btn',
+              title: '将此底片直送光影工坊',
+              onClick: () => {
+                closeDialog(dialog);
+                this.sendPhotoToTool(entry.blob, 'pixel-lab', '../pixel-lab/', fileName);
+              },
+            }, '光影 ↗'),
+            el('button', {
+              type: 'button',
+              className: 'mini-btn',
+              title: '将此底片直送快印 PDF',
+              onClick: () => {
+                closeDialog(dialog);
+                this.sendPhotoToTool(entry.blob, 'pdf-forge', '../pdf-forge/', fileName);
+              },
+            }, 'PDF ↗'),
+          ),
+        );
+      }),
     );
-    dialog.showModal();
+    openDialog(dialog);
   }
 
   async copyReviewPhoto() {
@@ -1684,7 +1920,8 @@ export class CameraApp {
       return;
     }
     try {
-      await navigator.clipboard.write([new ClipboardItem({ [this.reviewBlob.type || 'image/png']: this.reviewBlob })]);
+      const pngBlob = await this._blobToPng(this.reviewBlob);
+      await navigator.clipboard.write([new ClipboardItem({ 'image/png': pngBlob })]);
       this.toast('照片已复制到剪贴板');
     } catch {
       this.toast('复制失败，请使用保存照片按钮');
@@ -1717,7 +1954,7 @@ export class CameraApp {
       input.value = '';
       input.placeholder = '{"lookId":"classic","grade":{...}}';
     }
-    dialog.showModal();
+    openDialog(dialog);
     input.select();
   }
 
@@ -1734,7 +1971,7 @@ export class CameraApp {
       this.recipes = this.recipes.slice(0, MAX_RECIPES);
       saveRecipes(this.recipes);
       this._renderRecipes();
-      dialog.close();
+      closeDialog(dialog);
       this.toast(`已保存配方「${name}」`);
     } else {
       try {
@@ -1746,7 +1983,7 @@ export class CameraApp {
         this.grade = cloneGrade(parsed.grade);
         this.dirty = true;
         this.sync();
-        dialog.close();
+        closeDialog(dialog);
         this.toast(`已套用导入配方（${LOOKS[idx].label}）`);
       } catch {
         this.toast('配方码格式不正确');
@@ -1858,7 +2095,16 @@ export class CameraApp {
     byId('save')?.removeAttribute('href');
     this.reviewUrl = null;
     this.reviewBlob = null;
+    this.reviewBaseBlob = null;
     this.reviewMeta = null;
+    this.reviewEntry = null;
+  }
+
+  _syncScreenAwake() {
+    const liveActive = Boolean(this.isRunning && !this.fileUrl && !this.reviewUrl);
+    const active = Boolean(liveActive || this.timer);
+    const hidden = typeof document !== 'undefined' && Boolean(document.hidden);
+    this.screenAwake?.setWanted(active && !hidden);
   }
 
   resume() {
@@ -1977,6 +2223,8 @@ export class CameraApp {
       this.mainBtn.setAttribute('aria-label', this.mainBtn.textContent);
     }
 
+    this._syncScreenAwake();
+
     const root = byId('camera');
     if (!root) return;
     root.dataset.mode = mode;
@@ -2066,26 +2314,35 @@ export class CameraApp {
     }
 
     for (const card of document.querySelectorAll('.film-card')) {
-      card.setAttribute('aria-checked', String(Number(card.dataset.lookIndex) === this.lookIndex));
+      const checked = Number(card.dataset.lookIndex) === this.lookIndex;
+      card.setAttribute('aria-checked', String(checked));
+      card.tabIndex = checked ? 0 : -1;
     }
     const filmNote = byId('film-note');
     if (filmNote) filmNote.textContent = `${look.code} · ${look.note}`;
 
     for (const btn of document.querySelectorAll('#ratio-pills button')) {
       const i = Number(btn.dataset.ratioIndex);
+      const checked = i === this.ratioIndex;
       btn.textContent = labels[i];
-      btn.setAttribute('aria-checked', String(i === this.ratioIndex));
+      btn.setAttribute('aria-checked', String(checked));
+      btn.tabIndex = checked ? 0 : -1;
     }
     for (const btn of document.querySelectorAll('#grid-pills button')) {
-      btn.setAttribute('aria-checked', String(Number(btn.dataset.gridIndex) === this.gridIndex));
+      const checked = Number(btn.dataset.gridIndex) === this.gridIndex;
+      btn.setAttribute('aria-checked', String(checked));
+      btn.tabIndex = checked ? 0 : -1;
     }
     for (const btn of document.querySelectorAll('[data-frame-id]')) {
       const on = btn.dataset.frameId === this.frameId;
       btn.setAttribute('aria-checked', String(on));
       btn.setAttribute('aria-pressed', String(on));
+      if (btn.getAttribute('role') === 'radio') btn.tabIndex = on ? 0 : -1;
     }
     for (const btn of document.querySelectorAll('[data-format-id]')) {
-      btn.setAttribute('aria-checked', String(btn.dataset.formatId === this.formatId));
+      const checked = btn.dataset.formatId === this.formatId;
+      btn.setAttribute('aria-checked', String(checked));
+      btn.tabIndex = checked ? 0 : -1;
     }
 
     const undoBtn = byId('btn-undo-grade');
@@ -2103,7 +2360,7 @@ export class CameraApp {
       }
     }
 
-    // Share & copy availability in review
+    // Share, copy & handoff availability in review
     const copyBtn = byId('copy-photo');
     if (copyBtn) copyBtn.hidden = mode !== 'review' || !navigator.clipboard?.write;
     const shareBtn = byId('share-photo');
@@ -2111,6 +2368,10 @@ export class CameraApp {
       const canShare = mode === 'review' && typeof navigator.canShare === 'function';
       shareBtn.hidden = !canShare;
     }
+    const sendPixelBtn = byId('send-pixel');
+    if (sendPixelBtn) sendPixelBtn.hidden = mode !== 'review';
+    const sendPdfBtn = byId('send-pdf');
+    if (sendPdfBtn) sendPdfBtn.hidden = mode !== 'review';
 
     const wasDirty = this.dirty;
     this._syncSliderOutputs();
@@ -2133,6 +2394,10 @@ export class CameraApp {
 
   destroy() {
     this.listeners.abort();
+    while (this._cleanups.length) {
+      try { this._cleanups.pop()(); } catch { /* ignore */ }
+    }
+    this.screenAwake?.destroy();
     this.resize?.disconnect();
     this._stopLevel();
     this._stopLoop();
@@ -2141,7 +2406,7 @@ export class CameraApp {
     this.roll.length = 0;
     this.preview?.destroy();
     clearTimeout(this.focusTimer);
-    this.audio.close();
+    this.audio.dispose();
   }
 }
 

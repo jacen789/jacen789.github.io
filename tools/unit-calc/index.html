@@ -42,22 +42,22 @@
     <!-- Primary Accessible Tab Navigation -->
     <nav class="tabs-shell" aria-label="核心模块切换">
       <div id="main-tablist" class="tabs-bar" role="tablist" focusgroup="tablist nomemory" aria-label="全能换算器功能标签">
-        <button type="button" role="tab" id="tab-calc" class="tab-btn" data-tab="calc" aria-selected="true" tabindex="0" focusgroupstart>
+        <button type="button" role="tab" id="tab-calc" class="tab-btn" data-tab="calc" aria-controls="panel-calc" aria-selected="true" tabindex="0" focusgroupstart>
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2.5"/><path d="M8 7h8M8 12h2M14 12h2M8 16h2M14 16h2"/></svg>
           <span>科学计算</span>
           <span class="tab-kbd hide-sm" aria-hidden="true">Alt+1</span>
         </button>
-        <button type="button" role="tab" id="tab-units" class="tab-btn" data-tab="units" aria-selected="false" tabindex="-1">
+        <button type="button" role="tab" id="tab-units" class="tab-btn" data-tab="units" aria-controls="panel-units" aria-selected="false" tabindex="-1">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h16M4 16h16M8 4l-4 4 4 4M16 12l4 4-4 4"/></svg>
           <span>单位换算</span>
           <span class="tab-kbd hide-sm" aria-hidden="true">Alt+2</span>
         </button>
-        <button type="button" role="tab" id="tab-finance" class="tab-btn" data-tab="finance" aria-selected="false" tabindex="-1">
+        <button type="button" role="tab" id="tab-finance" class="tab-btn" data-tab="finance" aria-controls="panel-finance" aria-selected="false" tabindex="-1">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19h16M6 15l4-4 3 3 5-6"/><path d="M15 8h3v3"/></svg>
           <span>房贷理财</span>
           <span class="tab-kbd hide-sm" aria-hidden="true">Alt+3</span>
         </button>
-        <button type="button" role="tab" id="tab-date" class="tab-btn" data-tab="date" aria-selected="false" tabindex="-1">
+        <button type="button" role="tab" id="tab-date" class="tab-btn" data-tab="date" aria-controls="panel-date" aria-selected="false" tabindex="-1">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18"/><circle cx="12" cy="15" r="2"/></svg>
           <span>日期时区</span>
           <span class="tab-kbd hide-sm" aria-hidden="true">Alt+4</span>
@@ -119,44 +119,44 @@
                 <button type="button" class="sci-key" data-insert="sin(">sin</button>
                 <button type="button" class="sci-key" data-insert="cos(">cos</button>
                 <button type="button" class="sci-key" data-insert="tan(">tan</button>
-                <button type="button" class="sci-key" data-insert="sqrt(">√</button>
-                <button type="button" class="sci-key" data-insert="^">xʸ</button>
+                <button type="button" class="sci-key" data-insert="sqrt(" aria-label="平方根">√</button>
+                <button type="button" class="sci-key" data-insert="^" aria-label="乘方">xʸ</button>
                 <button type="button" class="sci-key" data-insert="log(">log</button>
                 <button type="button" class="sci-key" data-insert="ln(">ln</button>
                 <button type="button" class="sci-key" data-insert="abs(">abs</button>
-                <button type="button" class="sci-key" data-insert="(">(</button>
-                <button type="button" class="sci-key" data-insert=")">)</button>
-                <button type="button" class="sci-key" data-insert="π">π</button>
-                <button type="button" class="sci-key" data-insert="e">e</button>
-                <button type="button" class="sci-key sci-key-accent" data-insert="ANS">ANS</button>
-                <button type="button" class="sci-key" data-insert="!">n!</button>
+                <button type="button" class="sci-key" data-insert="(" aria-label="左括号">(</button>
+                <button type="button" class="sci-key" data-insert=")" aria-label="右括号">)</button>
+                <button type="button" class="sci-key" data-insert="π" aria-label="圆周率 π">π</button>
+                <button type="button" class="sci-key" data-insert="e" aria-label="自然常数 e">e</button>
+                <button type="button" class="sci-key sci-key-accent" data-insert="ANS" aria-label="上次结果 ANS">ANS</button>
+                <button type="button" class="sci-key" data-insert="!" aria-label="阶乘">n!</button>
               </div>
 
               <!-- Main Tactile 4-Column Keypad -->
               <div class="main-keypad" role="group" aria-label="数字与四则运算键盘">
-                <button type="button" class="calc-key key-danger" data-action="clear">AC</button>
+                <button type="button" class="calc-key key-danger" data-action="clear" aria-label="清空 AC">AC</button>
                 <button type="button" class="calc-key key-fn" data-action="backspace" aria-label="退格删除">⌫</button>
-                <button type="button" class="calc-key key-op" data-insert="%">%</button>
-                <button type="button" class="calc-key key-op" data-insert=" ÷ ">÷</button>
+                <button type="button" class="calc-key key-op" data-insert="%" aria-label="百分号或取模">%</button>
+                <button type="button" class="calc-key key-op" data-insert=" ÷ " aria-label="除">÷</button>
 
                 <button type="button" class="calc-key" data-insert="7">7</button>
                 <button type="button" class="calc-key" data-insert="8">8</button>
                 <button type="button" class="calc-key" data-insert="9">9</button>
-                <button type="button" class="calc-key key-op" data-insert=" × ">×</button>
+                <button type="button" class="calc-key key-op" data-insert=" × " aria-label="乘">×</button>
 
                 <button type="button" class="calc-key" data-insert="4">4</button>
                 <button type="button" class="calc-key" data-insert="5">5</button>
                 <button type="button" class="calc-key" data-insert="6">6</button>
-                <button type="button" class="calc-key key-op" data-insert=" - ">−</button>
+                <button type="button" class="calc-key key-op" data-insert=" - " aria-label="减">−</button>
 
                 <button type="button" class="calc-key" data-insert="1">1</button>
                 <button type="button" class="calc-key" data-insert="2">2</button>
                 <button type="button" class="calc-key" data-insert="3">3</button>
-                <button type="button" class="calc-key key-op" data-insert=" + ">+</button>
+                <button type="button" class="calc-key key-op" data-insert=" + " aria-label="加">+</button>
 
                 <button type="button" class="calc-key key-fn" data-action="negate" aria-label="正负号切换">±</button>
                 <button type="button" class="calc-key" data-insert="0">0</button>
-                <button type="button" class="calc-key" data-insert=".">.</button>
+                <button type="button" class="calc-key" data-insert="." aria-label="小数点">.</button>
                 <button type="button" class="calc-key key-equals" data-action="evaluate" aria-label="计算结果">=</button>
               </div>
             </div>
@@ -460,8 +460,8 @@
                         <span class="unit-suffix">%</span>
                       </div>
                     </div>
-                    <input type="range" id="comp-rate-range" class="precision-slider" min="0" max="20" step="0.5" value="6">
-                    <div class="slider-scale mono-val"><span>0%</span><span>10%</span><span>20%</span></div>
+                    <input type="range" id="comp-rate-range" class="precision-slider" min="0" max="30" step="0.5" value="6">
+                    <div class="slider-scale mono-val"><span>0%</span><span>15%</span><span>30%</span></div>
                   </div>
 
                   <div class="slider-field">
@@ -502,9 +502,12 @@
               <div class="instrument-card compound-visual-card">
                 <div class="card-head">
                   <h3 class="card-title">资产构成与复利曲线</h3>
-                  <div class="legend-inline">
-                    <span class="legend-item"><i class="swatch swatch-ice"></i>累计本金 <strong id="comp-p-pct" class="mono-val">0%</strong></span>
-                    <span class="legend-item"><i class="swatch swatch-teal"></i>复利收益 <strong id="comp-i-pct" class="mono-val">0%</strong></span>
+                  <div class="compound-head-actions">
+                    <div class="legend-inline">
+                      <span class="legend-item"><i class="swatch swatch-ice"></i>累计本金 <strong id="comp-p-pct" class="mono-val">0%</strong></span>
+                      <span class="legend-item"><i class="swatch swatch-teal"></i>复利收益 <strong id="comp-i-pct" class="mono-val">0%</strong></span>
+                    </div>
+                    <button type="button" id="btn-compound-chart" class="mini-btn" title="将定投复利年度增长曲线发往星图工坊生成可视化图表">发往星图 ↗</button>
                   </div>
                 </div>
                 <div class="ratio-track ratio-track-lg" aria-hidden="true">

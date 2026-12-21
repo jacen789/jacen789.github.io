@@ -16,15 +16,19 @@ import {
   renderProcessedCanvas,
 } from './processor.js';
 import { createZip, buildBatchZipFilename } from './zip.js';
-import { bindGlobalDropAndPaste,
+import {
+  bindGlobalDropAndPaste,
+  bindIds,
   consumeLaunchFiles,
   createToast,
   downloadBlob as triggerBlobDownload,
   el,
   handoffReceive,
   handoffSend,
+  isImeEvent,
   registerServiceWorker,
-  shareContent, bindIds } from '../../../shared/app-kit.js';
+  shareContent,
+} from '../../../shared/app-kit.js';
 import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
 
 export const PREFS_STORAGE_KEY = 'pixel_lab_prefs_v1';
@@ -431,7 +435,13 @@ async function generateDemoSampleFile() {
   ctx.putImageData(imgData, 0, 0);
 
   // Encode high-quality source JPEG and inject genuine binary APP1 EXIF + GPS header
-  const rawJpegBlob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.96));
+  let rawJpegBlob;
+  try {
+    rawJpegBlob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.96));
+  } finally {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
   const rawBuf = new Uint8Array(await rawJpegBlob.arrayBuffer());
   const app1 = buildExifApp1Segment(
     {
@@ -456,6 +466,21 @@ async function generateDemoSampleFile() {
   });
 }
 
+function zeroCanvas(canvas) {
+  if (!canvas) return;
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
+function blobToDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('读取图片数据失败'));
+    reader.readAsDataURL(blob);
+  });
+}
+
 function loadImageElement(objectUrl) {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -473,9 +498,13 @@ function createThumbnailUrl(img, maxDim = 112) {
   const c = document.createElement('canvas');
   c.width = Math.max(1, Math.round(w * scale));
   c.height = Math.max(1, Math.round(h * scale));
-  const ctx = c.getContext('2d');
-  ctx.drawImage(img, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', 0.76);
+  try {
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.76);
+  } finally {
+    zeroCanvas(c);
+  }
 }
 
 function initPixelLabStudio() {
@@ -484,7 +513,7 @@ function initPixelLabStudio() {
 
   const els = bindIds('', `
     fileInput welcomeStage loupeWorkspace telemetryBar telemetrySizes telemetrySavings
-    telemetryDims telemetryFmt privacyIdlePill btnHeaderImport btnHeaderSample
+    telemetryDims telemetryFmt privacyIdlePill btnQueueUndo btnHeaderImport btnHeaderSample
     btnHeaderExport btnWelcomeImport btnWelcomeSample btnModeSplit btnModeSide
     btnHoldOriginal btnToggleHist btnResetView compareViewport splitStage sideStage
     imgBefore imgAfter imgSideBefore imgSideAfter labelOrigSize labelOutSize sideOrigSize
@@ -494,7 +523,7 @@ function initPixelLabStudio() {
     resizeReadout inputCustomW inputCustomH exifByteOrder gpsAlertBanner gpsCoordsText
     exifList watermarkToggle watermarkOptions watermarkText watermarkOpacity
     watermarkOpacityVal watermarkScale watermarkScaleVal btnExportCurrent btnExportAll
-    btnExportAllLabel btnCopyClipboard dropOverlay toast
+    btnExportAllLabel btnCopyClipboard btnShareCurrent btnSendPdf dropOverlay toast
   `, {
     zoomBtns: [...document.querySelectorAll('.zoom-btn')],
     fmtBtns: [...document.querySelectorAll('.fmt-btn')],
@@ -521,6 +550,8 @@ function initPixelLabStudio() {
     dragDepth: 0,
     activeCanvas: null,
     isBatchExporting: false,
+    clearArmTimer: null,
+    clearedBackup: null,
   };
 
   // ================= Utility UI Helpers =================
@@ -538,9 +569,53 @@ function initPixelLabStudio() {
   }
 
   function revokeItemUrls(item) {
+    if (!item) return;
     if (item.originalUrl) URL.revokeObjectURL(item.originalUrl);
     if (item.processedUrl) URL.revokeObjectURL(item.processedUrl);
     if (item.referenceUrl) URL.revokeObjectURL(item.referenceUrl);
+  }
+
+  function disarmClearQueue() {
+    if (state.clearArmTimer) {
+      clearTimeout(state.clearArmTimer);
+      state.clearArmTimer = null;
+    }
+    if (els.btnQueueClear) {
+      delete els.btnQueueClear.dataset.armed;
+      els.btnQueueClear.textContent = '清空队列';
+    }
+  }
+
+  function discardClearedBackup() {
+    if (state.clearedBackup) {
+      for (const item of state.clearedBackup.items) {
+        revokeItemUrls(item);
+      }
+      state.clearedBackup = null;
+    }
+    if (els.btnQueueUndo) els.btnQueueUndo.hidden = true;
+  }
+
+  function clearActivePreview() {
+    setPeekingOriginal(false);
+    zeroCanvas(state.activeCanvas);
+    state.activeCanvas = null;
+    for (const imgEl of [els.imgBefore, els.imgAfter, els.imgSideBefore, els.imgSideAfter]) {
+      if (imgEl) imgEl.removeAttribute('src');
+    }
+    const histCtx = els.histogramCanvas?.getContext('2d');
+    if (histCtx) {
+      histCtx.clearRect(0, 0, els.histogramCanvas.width, els.histogramCanvas.height);
+    }
+    if (els.histMean) els.histMean.textContent = 'L —';
+    if (els.histShadow) {
+      els.histShadow.textContent = '暗部 0%';
+      els.histShadow.dataset.warn = 'false';
+    }
+    if (els.histHighlight) {
+      els.histHighlight.textContent = '高光 0%';
+      els.histHighlight.dataset.warn = 'false';
+    }
   }
 
   // ================= Sync Controls from Prefs =================
@@ -697,7 +772,7 @@ function initPixelLabStudio() {
   }
 
   function setPeekingOriginal(active) {
-    if (!getActiveItem()) return;
+    if (active && !getActiveItem()) return;
     state.peeking = Boolean(active);
     els.compareViewport.classList.toggle('peeking-original', state.peeking);
     els.peekBanner.hidden = !state.peeking;
@@ -725,9 +800,14 @@ function initPixelLabStudio() {
     const sampleCanvas = document.createElement('canvas');
     sampleCanvas.width = aw;
     sampleCanvas.height = ah;
-    const sctx = sampleCanvas.getContext('2d', { willReadFrequently: true });
-    sctx.drawImage(canvasSource, 0, 0, aw, ah);
-    const rgba = sctx.getImageData(0, 0, aw, ah).data;
+    let rgba;
+    try {
+      const sctx = sampleCanvas.getContext('2d', { willReadFrequently: true });
+      sctx.drawImage(canvasSource, 0, 0, aw, ah);
+      rgba = sctx.getImageData(0, 0, aw, ah).data;
+    } finally {
+      zeroCanvas(sampleCanvas);
+    }
 
     const stats = computeHistogramBins(rgba, { bins: 64, pixelStride: 1 });
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -850,9 +930,12 @@ function initPixelLabStudio() {
     els.privacyIdlePill.hidden = hasFiles;
     els.btnHeaderExport.hidden = !hasFiles;
 
-    els.btnExportCurrent.disabled = !item || !item.processedBlob;
+    const hasProcessed = Boolean(item && item.processedBlob);
+    els.btnExportCurrent.disabled = !hasProcessed;
     syncBatchExportButton();
-    els.btnCopyClipboard.disabled = !item || !item.processedBlob;
+    els.btnCopyClipboard.disabled = !hasProcessed;
+    if (els.btnShareCurrent) els.btnShareCurrent.disabled = !hasProcessed;
+    if (els.btnSendPdf) els.btnSendPdf.disabled = !hasProcessed;
 
     if (!item) return;
 
@@ -913,40 +996,42 @@ function initPixelLabStudio() {
     els.queueStrip.replaceChildren(
       ...state.items.map((item) => {
         const sav = item.processedSize ? computeSavings(item.originalSize, item.processedSize) : null;
+        const isActive = item.id === state.activeId;
         return el(
           'div',
           {
             className: 'queue-card',
             role: 'listitem',
-            tabindex: '0',
-            'aria-current': String(item.id === state.activeId),
-            dataset: { id: String(item.id) },
-            onClick: () => selectItem(item.id),
-            onKeydown: (e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                selectItem(item.id);
-              }
-            },
+            dataset: { id: String(item.id), active: String(isActive) },
           },
           el(
-            'div',
-            'queue-thumb-wrap',
-            el('img', { className: 'queue-thumb', src: item.thumbUrl, alt: item.name }),
-            item.exif?.hasGps ? el('span', { className: 'queue-gps-dot', title: '检测到 GPS 坐标（导出将剥离）' }) : null,
-          ),
-          el(
-            'div',
-            'queue-info',
-            el('span', 'queue-name', item.name),
-            el('span', 'queue-sizes', item.processedSize ? `${formatBytes(item.originalSize)} → ${formatBytes(item.processedSize)}` : `${formatBytes(item.originalSize)} → 待处理`),
-            el('span', { className: 'queue-badge', dataset: { state: sav ? (sav.isSmaller ? 'saved' : sav.isLarger ? 'larger' : 'same') : 'pending' } }, sav ? sav.label : '队列等待中'),
+            'button',
+            {
+              type: 'button',
+              className: 'queue-select',
+              'aria-current': String(isActive),
+              'aria-label': `选择 ${item.name}`,
+              onClick: () => selectItem(item.id),
+            },
+            el(
+              'span',
+              'queue-thumb-wrap',
+              el('img', { className: 'queue-thumb', src: item.thumbUrl, alt: '' }),
+              item.exif?.hasGps ? el('span', { className: 'queue-gps-dot', title: '检测到 GPS 坐标（导出将剥离）' }) : null,
+            ),
+            el(
+              'span',
+              'queue-info',
+              el('span', 'queue-name', item.name),
+              el('span', 'queue-sizes', item.processedSize ? `${formatBytes(item.originalSize)} → ${formatBytes(item.processedSize)}` : `${formatBytes(item.originalSize)} → 待处理`),
+              el('span', { className: 'queue-badge', dataset: { state: sav ? (sav.isSmaller ? 'saved' : sav.isLarger ? 'larger' : 'same') : 'pending' } }, sav ? sav.label : '队列等待中'),
+            ),
           ),
           el('button', {
             type: 'button',
             className: 'queue-remove',
             'aria-label': `移除 ${item.name}`,
-            onClick: (e) => { e.stopPropagation(); removeQueueItem(item.id); },
+            onClick: () => removeQueueItem(item.id),
           }, '×'),
         );
       }),
@@ -972,7 +1057,7 @@ function initPixelLabStudio() {
     };
   }
 
-  async function processItem(item, { includeReference = false } = {}) {
+  async function processItem(item, { includeReference = false, keepCanvas = false } = {}) {
     const sig = buildSettingsSignature(state.prefs);
     const needsRef =
       includeReference &&
@@ -993,20 +1078,31 @@ function initPixelLabStudio() {
     item.mimeType = result.mimeType;
     item.settingsSignature = sig;
 
-    if (needsRef && result.referenceCanvas) {
-      const refMime = state.supportedFormats.webp ? 'image/webp' : 'image/png';
-      const refBlob = await new Promise((resolve) => result.referenceCanvas.toBlob(resolve, refMime, 0.99));
-      if (refBlob) {
-        item.referenceUrl = URL.createObjectURL(refBlob);
+    if (result.referenceCanvas) {
+      try {
+        if (needsRef) {
+          const refMime = state.supportedFormats.webp ? 'image/webp' : 'image/png';
+          const refBlob = await new Promise((resolve) => result.referenceCanvas.toBlob(resolve, refMime, 0.99));
+          if (refBlob) {
+            item.referenceUrl = URL.createObjectURL(refBlob);
+          }
+        }
+      } finally {
+        zeroCanvas(result.referenceCanvas);
       }
     }
 
+    if (!keepCanvas) {
+      zeroCanvas(result.canvas);
+      return null;
+    }
     return result.canvas;
   }
 
   async function renderActiveItem() {
     const item = getActiveItem();
     if (!item) {
+      clearActivePreview();
       updateHeaderTelemetry(null);
       renderExifPanel(null);
       renderQueueStrip();
@@ -1017,9 +1113,15 @@ function initPixelLabStudio() {
     els.processingPill.hidden = false;
 
     try {
-      const renderedCanvas = await processItem(item, { includeReference: true });
-      if (epoch !== state.renderEpoch) return;
+      const renderedCanvas = await processItem(item, { includeReference: true, keepCanvas: true });
+      if (epoch !== state.renderEpoch) {
+        zeroCanvas(renderedCanvas);
+        return;
+      }
 
+      if (state.activeCanvas && state.activeCanvas !== renderedCanvas) {
+        zeroCanvas(state.activeCanvas);
+      }
       state.activeCanvas = renderedCanvas;
       const beforeSrc = item.referenceUrl || item.originalUrl;
       const afterSrc = item.processedUrl;
@@ -1058,7 +1160,7 @@ function initPixelLabStudio() {
         return;
       }
       try {
-        await processItem(target, { includeReference: false });
+        await processItem(target, { includeReference: false, keepCanvas: false });
         if (batchId === state.batchEpoch) {
           renderQueueStrip();
         }
@@ -1094,10 +1196,11 @@ function initPixelLabStudio() {
 
     const added = [];
     for (const file of incoming) {
+      let originalUrl = '';
       try {
         const buffer = await file.arrayBuffer();
         const exif = parseJpegExif(buffer);
-        const originalUrl = URL.createObjectURL(file);
+        originalUrl = URL.createObjectURL(file);
         const img = await loadImageElement(originalUrl);
         const thumbUrl = createThumbnailUrl(img);
         const item = {
@@ -1122,11 +1225,14 @@ function initPixelLabStudio() {
         state.items.push(item);
         added.push(item);
       } catch {
+        if (originalUrl) URL.revokeObjectURL(originalUrl);
         showToast(`无法读取文件：${file.name}`, 'error');
       }
     }
 
     if (added.length > 0) {
+      disarmClearQueue();
+      discardClearedBackup();
       selectItem(added[0].id);
       const gpsCount = added.filter((it) => it.exif?.hasGps).length;
       if (gpsCount > 0) {
@@ -1146,14 +1252,22 @@ function initPixelLabStudio() {
   }
 
   function removeQueueItem(id) {
+    disarmClearQueue();
     const idx = state.items.findIndex((it) => it.id === id);
     if (idx < 0) return;
     const [removed] = state.items.splice(idx, 1);
     revokeItemUrls(removed);
 
     if (state.items.length === 0) {
+      if (state.renderTimer) {
+        clearTimeout(state.renderTimer);
+        state.renderTimer = null;
+      }
+      state.renderEpoch += 1;
+      state.batchEpoch += 1;
+      els.processingPill.hidden = true;
       state.activeId = null;
-      state.activeCanvas = null;
+      clearActivePreview();
       updateHeaderTelemetry(null);
       renderExifPanel(null);
       renderQueueStrip();
@@ -1169,16 +1283,51 @@ function initPixelLabStudio() {
   }
 
   function clearQueue() {
-    for (const item of state.items) {
-      revokeItemUrls(item);
+    if (state.items.length === 0) return;
+    if (els.btnQueueClear?.dataset.armed !== 'true') {
+      if (state.clearArmTimer) clearTimeout(state.clearArmTimer);
+      els.btnQueueClear.dataset.armed = 'true';
+      els.btnQueueClear.textContent = '确认清空？';
+      state.clearArmTimer = setTimeout(disarmClearQueue, 4000);
+      showToast(`再次点击确认清空全部 ${state.items.length} 张图片（清空后可撤销）`, 'info', 2800);
+      return;
     }
+    disarmClearQueue();
+
+    if (state.renderTimer) {
+      clearTimeout(state.renderTimer);
+      state.renderTimer = null;
+    }
+    state.renderEpoch += 1;
+    state.batchEpoch += 1;
+    els.processingPill.hidden = true;
+    clearActivePreview();
+
+    discardClearedBackup();
+    state.clearedBackup = {
+      items: state.items,
+      activeId: state.activeId,
+    };
     state.items = [];
     state.activeId = null;
-    state.activeCanvas = null;
+    if (els.btnQueueUndo) els.btnQueueUndo.hidden = false;
     updateHeaderTelemetry(null);
     renderExifPanel(null);
     renderQueueStrip();
-    showToast('已清空批量队列');
+    showToast('已清空批量队列，可点击顶部「撤销清空」恢复', 'info', 3400);
+  }
+
+  function undoClearQueue() {
+    if (!state.clearedBackup || state.clearedBackup.items.length === 0) return;
+    const backup = state.clearedBackup;
+    state.clearedBackup = null;
+    if (els.btnQueueUndo) els.btnQueueUndo.hidden = true;
+    state.items = backup.items;
+    const targetId = state.items.some((it) => it.id === backup.activeId)
+      ? backup.activeId
+      : state.items[0].id;
+    selectItem(targetId);
+    showToast(`已恢复 ${state.items.length} 张图片到批量队列`, 'success');
   }
 
   async function loadDemoSample() {
@@ -1196,20 +1345,73 @@ function initPixelLabStudio() {
   }
 
   // ================= Export & Clipboard Actions =================
-  async function exportCurrentItem() {
+  async function ensureActiveProcessed() {
     const item = getActiveItem();
-    if (!item) return;
+    if (!item) return null;
     const sig = buildSettingsSignature(state.prefs);
     if (!item.processedBlob || item.settingsSignature !== sig) {
-      await processItem(item, { includeReference: true });
+      await processItem(item, { includeReference: true, keepCanvas: false });
+      updateHeaderTelemetry(item);
+      renderQueueStrip();
     }
     const fmtKey =
       Object.keys(OUTPUT_FORMATS).find((k) => OUTPUT_FORMATS[k].mime === item.mimeType) ||
       state.prefs.format;
     const filename = buildExportFilename(item.name, fmtKey);
+    return { item, filename };
+  }
+
+  async function exportCurrentItem() {
+    const prepared = await ensureActiveProcessed();
+    if (!prepared) return;
+    const { item, filename } = prepared;
     triggerBlobDownload(item.processedBlob, filename);
     const sav = computeSavings(item.originalSize, item.processedSize);
     showToast(`已导出 ${filename}（${formatBytes(item.processedSize)}，${sav.label}，EXIF 已清除）`, 'success', 3200);
+  }
+
+  async function shareCurrentItem() {
+    try {
+      const prepared = await ensureActiveProcessed();
+      if (!prepared) return;
+      const { item, filename } = prepared;
+      const file = new File([item.processedBlob], filename, {
+        type: item.mimeType || item.processedBlob.type || 'image/webp',
+      });
+      if (typeof navigator !== 'undefined' && typeof navigator.canShare === 'function' && navigator.canShare({ files: [file] })) {
+        const result = await shareContent({
+          title: filename,
+          text: '由光影工坊本地无 EXIF 导出',
+          files: [file],
+        });
+        if (result === 'shared') {
+          showToast(`已调起系统分享：${filename}`, 'success');
+          return;
+        }
+        if (result === 'cancelled') return;
+      }
+      triggerBlobDownload(item.processedBlob, filename);
+      showToast(`当前环境不支持系统文件分享，已直接下载 ${filename}`, 'info', 3000);
+    } catch (err) {
+      showToast(`分享失败：${err.message || '未知错误'}`, 'error');
+    }
+  }
+
+  async function sendCurrentToPdfForge() {
+    try {
+      const prepared = await ensureActiveProcessed();
+      if (!prepared) return;
+      const { item, filename } = prepared;
+      const dataUrl = await blobToDataUrl(item.processedBlob);
+      const ok = handoffSend('pdf-forge', { dataUrl, name: filename });
+      if (!ok) {
+        showToast('单图体积超出浏览器跨工具中转上限，请先调低质量或下载后拖入快印 PDF', 'error', 3600);
+        return;
+      }
+      window.location.href = '../pdf-forge/index.html';
+    } catch (err) {
+      showToast(`送入快印 PDF 失败：${err.message || '未知错误'}`, 'error');
+    }
   }
 
   async function exportAllItems() {
@@ -1228,7 +1430,7 @@ function initPixelLabStudio() {
       if (total === 1) {
         const [item] = queueSnapshot;
         if (!item.processedBlob || item.settingsSignature !== sig) {
-          await processItem(item, { includeReference: item.id === state.activeId });
+          await processItem(item, { includeReference: item.id === state.activeId, keepCanvas: false });
           renderQueueStrip();
           if (item.id === state.activeId) {
             updateHeaderTelemetry(item);
@@ -1250,7 +1452,7 @@ function initPixelLabStudio() {
         const item = queueSnapshot[i];
         if (!item.processedBlob || item.settingsSignature !== sig) {
           showToast(`正在编码队列：${i + 1} / ${total}（${item.name}）`, 'info', 2200);
-          await processItem(item, { includeReference: false });
+          await processItem(item, { includeReference: false, keepCanvas: false });
           renderQueueStrip();
         }
         const fmtKey =
@@ -1336,6 +1538,7 @@ function initPixelLabStudio() {
 
     // Keyboard accessibility for split slider
     els.splitDivider.addEventListener('keydown', (e) => {
+      if (isImeEvent(e)) return;
       const step = e.shiftKey ? 10 : 2;
       if (e.key === 'ArrowLeft') {
         e.preventDefault();
@@ -1354,7 +1557,7 @@ function initPixelLabStudio() {
 
     // Panning when zoomed to 100% / 200%
     els.compareViewport.addEventListener('keydown', (event) => {
-      if (event.target !== els.compareViewport || state.zoomMode === 'fit') return;
+      if (isImeEvent(event) || event.target !== els.compareViewport || state.zoomMode === 'fit') return;
       const step = event.shiftKey ? 64 : 8;
       switch (event.key) {
         case 'ArrowLeft': state.panX += step; break;
@@ -1435,6 +1638,8 @@ function initPixelLabStudio() {
   els.btnWelcomeSample.addEventListener('click', loadDemoSample);
   els.btnHeaderSample.addEventListener('click', loadDemoSample);
   els.btnQueueClear.addEventListener('click', clearQueue);
+  els.btnQueueClear.addEventListener('blur', disarmClearQueue);
+  els.btnQueueUndo?.addEventListener('click', undoClearQueue);
 
   // Format selector
   for (const btn of els.fmtBtns) {
@@ -1538,25 +1743,40 @@ function initPixelLabStudio() {
     setZoomMode('fit');
   });
 
-  // Hold button to peek original (pointer + touch)
+  // Hold button to peek original (pointer + touch + keyboard)
+  const releasePeek = () => {
+    if (state.peeking) setPeekingOriginal(false);
+  };
   els.btnHoldOriginal.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     setPeekingOriginal(true);
   });
-  const releasePeek = () => {
-    if (state.peeking) setPeekingOriginal(false);
-  };
+  els.btnHoldOriginal.addEventListener('keydown', (e) => {
+    if (isImeEvent(e)) return;
+    if (e.code === 'Space' || e.key === 'Enter') {
+      e.preventDefault();
+      if (!e.repeat) setPeekingOriginal(true);
+    }
+  });
+  els.btnHoldOriginal.addEventListener('keyup', (e) => {
+    if (e.code === 'Space' || e.key === 'Enter') {
+      releasePeek();
+    }
+  });
+  els.btnHoldOriginal.addEventListener('blur', releasePeek);
   window.addEventListener('pointerup', releasePeek);
   window.addEventListener('pointercancel', releasePeek);
   window.addEventListener('blur', releasePeek);
 
-  // Export buttons
+  // Export, share, and cross-tool handoff buttons
   els.btnHeaderExport.addEventListener('click', exportCurrentItem);
   els.btnExportCurrent.addEventListener('click', exportCurrentItem);
   els.btnExportAll.addEventListener('click', exportAllItems);
   els.btnCopyClipboard.addEventListener('click', copyProcessedToClipboard);
+  els.btnShareCurrent?.addEventListener('click', shareCurrentItem);
+  els.btnSendPdf?.addEventListener('click', sendCurrentToPdfForge);
 
-  // Global Drag & Drop
+  // Visual drag overlay only (file ingestion handled once via bindGlobalDropAndPaste)
   window.addEventListener('dragenter', (e) => {
     if (!e.dataTransfer || !e.dataTransfer.types.includes('Files')) return;
     e.preventDefault();
@@ -1577,42 +1797,13 @@ function initPixelLabStudio() {
     e.preventDefault();
     state.dragDepth = 0;
     els.dropOverlay.hidden = true;
-    if (e.dataTransfer?.files?.length) {
-      ingestFiles(e.dataTransfer.files);
-    }
-  });
-
-  // Clipboard Paste (Ctrl+V)
-  window.addEventListener('paste', (e) => {
-    const activeTag = document.activeElement?.tagName;
-    if (activeTag === 'INPUT' || activeTag === 'TEXTAREA') {
-      const items = [...(e.clipboardData?.items || [])];
-      const hasImage = items.some((it) => it.type.startsWith('image/'));
-      if (!hasImage) return;
-    }
-    const items = [...(e.clipboardData?.items || [])];
-    const files = items
-      .filter((it) => it.kind === 'file' && it.type.startsWith('image/'))
-      .map((it, idx) => {
-        const file = it.getAsFile();
-        if (!file) return null;
-        if (file.name) return file;
-        const ext = (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
-        return new File([file], `clipboard-${Date.now()}-${idx + 1}.${ext}`, { type: file.type });
-      })
-      .filter(Boolean);
-
-    if (files.length > 0) {
-      e.preventDefault();
-      ingestFiles(files);
-    }
   });
 
   // Keyboard Shortcuts: C toggle compare mode, Space hold to peek original
   window.addEventListener('keydown', (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    if (isImeEvent(e) || e.metaKey || e.ctrlKey || e.altKey) return;
     const tag = document.activeElement?.tagName;
-    const isEditing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT';
+    const isEditing = tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || document.activeElement?.isContentEditable;
     if (isEditing) return;
 
     if ((e.key === 'c' || e.key === 'C') && getActiveItem()) {
@@ -1625,8 +1816,29 @@ function initPixelLabStudio() {
   });
 
   window.addEventListener('keyup', (e) => {
+    if (isImeEvent(e)) return;
     if (e.code === 'Space' && state.peeking) {
       setPeekingOriginal(false);
+    }
+  });
+
+  window.addEventListener('pagehide', (e) => {
+    if (state.renderTimer) {
+      clearTimeout(state.renderTimer);
+      state.renderTimer = null;
+    }
+    state.renderEpoch += 1;
+    state.batchEpoch += 1;
+    disarmClearQueue();
+    releasePeek();
+    if (!e.persisted) {
+      for (const item of state.items) {
+        revokeItemUrls(item);
+      }
+      discardClearedBackup();
+      zeroCanvas(state.activeCanvas);
+      state.activeCanvas = null;
+      zeroCanvas(els.histogramCanvas);
     }
   });
 
@@ -1656,11 +1868,17 @@ function initPixelLabStudio() {
   updateHeaderTelemetry(null);
   renderExifPanel(null);
 
-  // Register global clipboard paste/drop, OS file handler, and offline Service Worker
+  // Register global clipboard paste/drop (single ingestion path), OS file handler, and Service Worker
   bindGlobalDropAndPaste({
     onFiles: (files) => {
-      const imgs = files.filter((f) => f.type?.startsWith('image/'));
-      if (imgs.length) ingestFiles(imgs);
+      const normalized = files
+        .filter((f) => f && (f.type?.startsWith('image/') || /\.(jpe?g|png|webp|avif|gif|bmp)$/i.test(f.name || '')))
+        .map((file, idx) => {
+          if (file.name) return file;
+          const ext = (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg');
+          return new File([file], `clipboard-${Date.now()}-${idx + 1}.${ext}`, { type: file.type || 'image/png' });
+        });
+      if (normalized.length) ingestFiles(normalized);
     },
   });
   consumeLaunchFiles(ingestFiles);

@@ -4,6 +4,9 @@
 
 import { formatLocalDateKey } from '../../../shared/rng.js';
 
+export const MAX_TASKS = 30;
+export const MAX_TIMER_SEC = 180 * 60;
+
 export const PRESETS = {
   pomodoro: { id: 'pomodoro', label: '25/5 番茄', focusSec: 25 * 60, breakSec: 5 * 60 },
   deep:     { id: 'deep',     label: '50/10 深度', focusSec: 50 * 60, breakSec: 10 * 60 },
@@ -30,7 +33,7 @@ export function sanitizeState(raw, today = formatLocalDateKey()) {
   const tasks = Array.isArray(raw.tasks)
     ? raw.tasks
       .filter((t) => t && typeof t.title === 'string' && t.title.trim())
-      .slice(0, 30)
+      .slice(0, MAX_TASKS)
       .map((t, i) => ({
         id: typeof t.id === 'string' ? t.id : `t${i + 1}`,
         title: t.title.trim().slice(0, 80),
@@ -149,3 +152,50 @@ export function parseChecklistMarkdown(raw, limit = 20) {
   }
   return out;
 }
+
+export function addTask(state, rawTitle, id = `t${Date.now().toString(36)}`) {
+  const title = String(rawTitle ?? '').trim().slice(0, 80);
+  if (!title) return { ok: false, reason: 'empty', state };
+  const tasks = Array.isArray(state?.tasks) ? state.tasks : [];
+  if (tasks.length >= MAX_TASKS) return { ok: false, reason: 'limit', state };
+  const task = { id, title, done: false, rounds: 0 };
+  return {
+    ok: true,
+    reason: null,
+    task,
+    state: {
+      ...state,
+      tasks: [task, ...tasks],
+      activeTaskId: task.id,
+    },
+  };
+}
+
+export function getToggleButtonLabel(phase, running, remainSec, totalSec) {
+  const isBreak = phase === 'break';
+  if (running) return isBreak ? '暂停休息 (Space)' : '暂停专注 (Space)';
+  if (remainSec < totalSec) return isBreak ? '继续休息 (Space)' : '继续专注 (Space)';
+  return isBreak ? '开始休息 (Space)' : '开始专注 (Space)';
+}
+
+export function extendTimerSeconds(totalSec, remainSec, addSec = 300, maxSec = MAX_TIMER_SEC) {
+  const safeTotal = Math.max(0, Number(totalSec) || 0);
+  const safeRemain = Math.max(0, Number(remainSec) || 0);
+  const room = Math.max(0, maxSec - safeTotal);
+  const addedSec = Math.min(Math.max(0, Number(addSec) || 0), room);
+  const nextTotal = safeTotal + addedSec;
+  return {
+    totalSec: nextTotal,
+    remainSec: safeRemain + addedSec,
+    addedSec,
+    capped: nextTotal >= maxSec,
+  };
+}
+
+export function format7DaySummary(days) {
+  const list = Array.isArray(days) ? days : [];
+  const totalMins = list.reduce((sum, d) => sum + (Number(d?.minutes) || 0), 0);
+  const parts = list.map((d) => `${d.label} ${Number(d?.minutes) || 0} 分钟`);
+  return `近 7 日共专注 ${totalMins} 分钟：${parts.join('、')}`;
+}
+

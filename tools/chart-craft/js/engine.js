@@ -59,6 +59,9 @@ v2.0,740,42,192`,
   },
 ];
 
+export const MAX_SHARE_RAW_LEN = 60000;
+export const MAX_SHARE_TOKEN_LEN = 12000;
+
 function parseNumericCell(value) {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (value === null || value === undefined) return null;
@@ -66,6 +69,40 @@ function parseNumericCell(value) {
   if (!cleaned) return null;
   const n = Number(cleaned);
   return Number.isFinite(n) ? n : null;
+}
+
+function isPlainObject(val) {
+  return Boolean(val) && typeof val === 'object' && !Array.isArray(val);
+}
+
+function formatCellPrimitive(val) {
+  if (val === null || val === undefined) return '';
+  if (typeof val === 'string' || typeof val === 'number' || typeof val === 'boolean') return val;
+  if (Array.isArray(val)) {
+    const simple = val.every((item) => item === null || item === undefined || typeof item !== 'object');
+    return simple ? val.filter((v) => v !== null && v !== undefined).join(', ') : JSON.stringify(val);
+  }
+  return JSON.stringify(val);
+}
+
+function flattenJsonRecord(obj, prefix = '', out = {}, depth = 0) {
+  if (!isPlainObject(obj)) return out;
+  for (const [rawKey, val] of Object.entries(obj)) {
+    const cleanKey = String(rawKey).trim();
+    if (!cleanKey) continue;
+    const key = prefix ? `${prefix}.${cleanKey}` : cleanKey;
+    if (isPlainObject(val)) {
+      const entries = Object.keys(val);
+      if (entries.length && depth < 4) {
+        flattenJsonRecord(val, key, out, depth + 1);
+      } else {
+        out[key] = entries.length ? JSON.stringify(val) : '';
+      }
+    } else {
+      out[key] = formatCellPrimitive(val);
+    }
+  }
+  return out;
 }
 
 export function parseTabularInput(rawText) {
@@ -82,20 +119,22 @@ export function parseTabularInput(rawText) {
     try {
       const parsed = JSON.parse(trimmed);
       const list = Array.isArray(parsed) ? parsed : [parsed];
-      if (!list.length || typeof list[0] !== 'object' || list[0] === null) {
+      if (!list.length || !isPlainObject(list[0])) {
         return { ok: false, error: 'JSON 必须是对象数组，例如 [{"项目":"A","数值":10}]。' };
       }
+      const flattened = list.map((obj) => flattenJsonRecord(obj));
       const keySet = new Set();
-      for (const obj of list) {
-        if (obj && typeof obj === 'object') {
-          for (const k of Object.keys(obj)) keySet.add(k);
-        }
+      for (const rec of flattened) {
+        for (const k of Object.keys(rec)) keySet.add(k);
       }
       headers = [...keySet];
-      rows = list.map((obj) => {
-        const rec = {};
-        for (const h of headers) rec[h] = obj && Object.prototype.hasOwnProperty.call(obj, h) ? obj[h] : '';
-        return rec;
+      if (!headers.length) {
+        return { ok: false, error: 'JSON 对象中没有可用字段。' };
+      }
+      rows = flattened.map((rec) => {
+        const out = {};
+        for (const h of headers) out[h] = Object.prototype.hasOwnProperty.call(rec, h) ? rec[h] : '';
+        return out;
       });
       format = 'json';
     } catch (err) {
@@ -106,12 +145,27 @@ export function parseTabularInput(rawText) {
       header: true,
       skipEmptyLines: 'greedy',
       dynamicTyping: false,
+      transformHeader: (header) => String(header ?? '').replace(/^\uFEFF/, '').trim(),
     });
-    headers = (res.meta?.fields || []).map((f) => String(f).trim()).filter(Boolean);
+    const seen = new Set();
+    headers = (res.meta?.fields || [])
+      .map((f) => String(f ?? '').trim())
+      .filter((f) => {
+        if (!f || seen.has(f)) return false;
+        seen.add(f);
+        return true;
+      });
     if (!headers.length || !res.data.length) {
       return { ok: false, error: '未识别到有效表头与数据行，请确保首行为列名。' };
     }
-    rows = res.data;
+    rows = res.data.map((rawRow) => {
+      const rec = {};
+      for (const h of headers) {
+        const val = rawRow && Object.prototype.hasOwnProperty.call(rawRow, h) ? rawRow[h] : '';
+        rec[h] = typeof val === 'string' ? val.trim() : (val ?? '');
+      }
+      return rec;
+    });
     format = res.meta?.delimiter === '\t' ? 'tsv' : 'csv';
   }
 
@@ -184,7 +238,8 @@ export function extractChartData(dataset, xCol, seriesCols) {
 
   const labels = dataset.rows.map((r, idx) => {
     const v = r[xCol];
-    return v === '' || v === null || v === undefined ? `#${idx + 1}` : String(v);
+    if (v === '' || v === null || v === undefined) return `#${idx + 1}`;
+    return typeof v === 'object' ? JSON.stringify(v) : String(v);
   });
 
   const series = activeSeries.map((col) => ({
@@ -204,4 +259,32 @@ export function formatStatValue(n) {
   if (abs >= 1e6) return `${(n / 1e6).toFixed(2)}M`;
   if (abs >= 1e4) return `${(n / 1e3).toFixed(1)}K`;
   return Number.isInteger(n) ? n.toLocaleString() : Number(n.toFixed(2)).toLocaleString();
+}
+
+export function escapeMarkdownTableCell(value) {
+  return String(value ?? '')
+    .replace(/\r?\n/g, ' ')
+    .replace(/\|/g, '\\|')
+    .trim();
+}
+
+export function buildMarkdownReport(dataset, { title = '', chartType = 'bar' } = {}) {
+  const safeTitle = String(title || '星图工坊数据汇报').replace(/\r?\n/g, ' ').trim();
+  const statRows = dataset.columns.filter((c) => c.stats).map((c) => (
+    `| ${escapeMarkdownTableCell(c.name)} | ${c.stats.count} | ${escapeMarkdownTableCell(formatStatValue(c.stats.min))} | ${escapeMarkdownTableCell(formatStatValue(c.stats.median))} | ${escapeMarkdownTableCell(formatStatValue(c.stats.mean))} | ${escapeMarkdownTableCell(formatStatValue(c.stats.max))} |`
+  ));
+  return [
+    `# ${safeTitle}`,
+    '',
+    `> 共 **${dataset.rows.length}** 行 · **${dataset.headers.length}** 列 · 推荐图表：\`${chartType}\``,
+    '',
+    '---',
+    '',
+    '## 核心指标统计摘要',
+    '',
+    '| 字段 | 样本数 | 最小值 | 中位数 | 均值 | 最大值 |',
+    '| --- | ---: | ---: | ---: | ---: | ---: |',
+    ...statRows,
+    '',
+  ].join('\n');
 }

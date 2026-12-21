@@ -239,7 +239,7 @@ function compileShader(gl, type, source) {
  * downscaled Canvas 2D fallback when WebGL is unavailable.
  */
 export class DarkroomPreview {
-  constructor(canvas) {
+  constructor(canvas, options = {}) {
     this.canvas = canvas;
     this.gl = null;
     this.ctx2d = null;
@@ -247,10 +247,39 @@ export class DarkroomPreview {
     this.u = {};
     this.tex = null;
     this.lutTex = null;
+    this.buf = null;
     this.lutBytes = new Uint8Array(256 * 4);
     this.lastSource = null;
     this.lastSourceKey = '';
     this.maxTexSize = 2048;
+    this._contextLost = false;
+    this._uploadCanvas = null;
+    this._createCanvas = options.createCanvas || ((w, h) => {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      return c;
+    });
+    this.onContextRestored = options.onContextRestored || null;
+    this._onContextLost = (e) => {
+      e?.preventDefault?.();
+      this._contextLost = true;
+      this.invalidateSource();
+    };
+    this._onContextRestored = () => {
+      this._contextLost = false;
+      this.gl = null;
+      this.program = null;
+      this.tex = null;
+      this.lutTex = null;
+      this.buf = null;
+      this.u = {};
+      this.invalidateSource();
+      this._init();
+      this.onContextRestored?.();
+    };
+    this.canvas?.addEventListener?.('webglcontextlost', this._onContextLost);
+    this.canvas?.addEventListener?.('webglcontextrestored', this._onContextRestored);
     this._init();
   }
 
@@ -335,6 +364,27 @@ export class DarkroomPreview {
     this.lastSourceKey = '';
   }
 
+  _prepareTextureSource(source, rawW, rawH) {
+    const limit = Math.max(64, this.maxTexSize || 2048);
+    if (Math.max(rawW, rawH) <= limit) return source;
+    const scale = limit / Math.max(rawW, rawH);
+    const dw = Math.max(1, Math.round(rawW * scale));
+    const dh = Math.max(1, Math.round(rawH * scale));
+    if (!this._uploadCanvas) {
+      this._uploadCanvas = this._createCanvas(dw, dh);
+    } else if (this._uploadCanvas.width !== dw || this._uploadCanvas.height !== dh) {
+      this._uploadCanvas.width = dw;
+      this._uploadCanvas.height = dh;
+    }
+    const ctx = this._uploadCanvas.getContext?.('2d');
+    if (!ctx) return source;
+    ctx.imageSmoothingEnabled = true;
+    if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
+    ctx.clearRect(0, 0, dw, dh);
+    ctx.drawImage(source, 0, 0, dw, dh);
+    return this._uploadCanvas;
+  }
+
   render(source, state) {
     const {
       crop, mirrored, flipY, rotate90, straightenDeg, zoom, panX, panY,
@@ -367,15 +417,16 @@ export class DarkroomPreview {
     }
 
     const gl = this.gl;
-    if (gl.isContextLost?.()) return;
+    if (this._contextLost || gl.isContextLost?.()) return;
 
     const key = isVideo ? '' : `${source.src || 'img'}:${rawW}x${rawH}`;
     if (isVideo || this.lastSource !== source || this.lastSourceKey !== key) {
+      const texSource = this._prepareTextureSource(source, rawW, rawH);
       gl.activeTexture(gl.TEXTURE0);
       gl.bindTexture(gl.TEXTURE_2D, this.tex);
       gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
       try {
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, texSource);
       } catch {
         return;
       }
@@ -474,6 +525,12 @@ export class DarkroomPreview {
   }
 
   destroy() {
+    this.canvas?.removeEventListener?.('webglcontextlost', this._onContextLost);
+    this.canvas?.removeEventListener?.('webglcontextrestored', this._onContextRestored);
+    if (this._uploadCanvas) {
+      this._uploadCanvas.width = 0;
+      this._uploadCanvas = null;
+    }
     if (this.gl) {
       try {
         if (this.tex) this.gl.deleteTexture(this.tex);

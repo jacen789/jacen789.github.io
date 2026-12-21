@@ -3,12 +3,15 @@
  */
 
 import {
-  bindGlobalDropAndPaste, compressToUrlToken, consumeLaunchFiles, copyText, createToast,
+  bindGlobalDropAndPaste, bindRadioGroup, compressToUrlToken, consumeLaunchFiles, copyText, createToast,
   decompressFromUrlToken, downloadBlob, downloadText, el, handoffReceive, handoffSend,
   registerServiceWorker, shareContent,
 } from '../../../shared/app-kit.js';
 import { runViewTransition } from '../../../shared/view-transition.js';
-import { SAMPLE_DATASETS, extractChartData, formatStatValue, parseTabularInput } from './engine.js';
+import {
+  MAX_SHARE_RAW_LEN, MAX_SHARE_TOKEN_LEN, SAMPLE_DATASETS,
+  buildMarkdownReport, extractChartData, formatStatValue, parseTabularInput,
+} from './engine.js';
 import { renderChartSvg, serializeSvg } from './render.js';
 
 function boot() {
@@ -17,11 +20,13 @@ function boot() {
   const fileInput = $('file-input');
   const rawInput = $('raw-input');
   const parseError = $('parse-error');
+  const parseErrorText = $('parse-error-text');
   const chartTitle = $('chart-title');
   const xColSelect = $('x-col-select');
   const paletteSelect = $('palette-select');
   const chkLegend = $('chk-legend');
   const tooltip = $('chart-tooltip');
+  const typePillsGroup = document.querySelector('.type-pills');
   const typePills = [...document.querySelectorAll('.type-pill')];
   const showToast = createToast('#toast', 2200);
 
@@ -49,7 +54,11 @@ function boot() {
   window.addEventListener('blur', hideTooltip);
   window.addEventListener('scroll', hideTooltip, { passive: true });
 
-  const syncTypePills = () => typePills.forEach((p) => p.setAttribute('aria-checked', String(p.dataset.type === state.chartType)));
+  const syncTypePills = () => typePills.forEach((p) => {
+    const active = p.dataset.type === state.chartType;
+    p.setAttribute('aria-checked', String(active));
+    p.tabIndex = active ? 0 : -1;
+  });
   const redrawChart = () => {
     hideTooltip();
     if (dataset) currentSvg = renderChartSvg($('chart-stage'), extractChartData(dataset, state.xCol, state.seriesCols), state, handleHover);
@@ -87,7 +96,13 @@ function boot() {
   function ingestRawText(resetSelection = false) {
     const res = parseTabularInput(rawInput.value);
     if (!res.ok) {
-      parseError.textContent = res.error;
+      dataset = null;
+      currentSvg = null;
+      hideTooltip();
+      renderChartSvg($('chart-stage'), { labels: [], series: [] }, state);
+      $('stats-body').replaceChildren();
+      if (parseErrorText) parseErrorText.textContent = res.error;
+      else parseError.textContent = res.error;
       parseError.hidden = false;
       $('data-badge').textContent = '解析错误';
       setExportEnabled(false);
@@ -107,6 +122,7 @@ function boot() {
 
   function loadSample(id) {
     const sample = SAMPLE_DATASETS.find((s) => s.id === id) || SAMPLE_DATASETS[0];
+    sampleSelect.value = sample.id;
     rawInput.value = sample.raw;
     state.title = sample.title;
     state.chartType = sample.chartType;
@@ -146,6 +162,11 @@ function boot() {
   }
 
   sampleSelect.addEventListener('change', () => loadSample(sampleSelect.value));
+  $('btn-import-file')?.addEventListener('click', () => fileInput.click());
+  $('btn-recover-sample')?.addEventListener('click', () => {
+    loadSample(sampleSelect.value || SAMPLE_DATASETS[0].id);
+    showToast('已恢复示例数据集');
+  });
   rawInput.addEventListener('input', () => ingestRawText(false));
   fileInput.addEventListener('change', async () => {
     const file = fileInput.files?.[0];
@@ -157,6 +178,7 @@ function boot() {
     syncTypePills();
     runViewTransition(redrawChart);
   }));
+  bindRadioGroup(typePillsGroup);
   chartTitle.addEventListener('input', () => { state.title = chartTitle.value; redrawChart(); });
   xColSelect.addEventListener('change', () => { state.xCol = xColSelect.value; redrawChart(); });
   paletteSelect.addEventListener('change', () => { state.paletteKey = paletteSelect.value; redrawChart(); });
@@ -164,10 +186,18 @@ function boot() {
 
   $('btn-share-link')?.addEventListener('click', async () => {
     if (!dataset) return;
+    if (rawInput.value.length > MAX_SHARE_RAW_LEN) {
+      showToast('数据量过大，超出离线链接上限，请改为导出 SVG / PNG / JSON');
+      return;
+    }
     const token = await compressToUrlToken({
       raw: rawInput.value, title: state.title, chartType: state.chartType,
       paletteKey: state.paletteKey, xCol: state.xCol, seriesCols: state.seriesCols, showLegend: state.showLegend,
     });
+    if (token.length > MAX_SHARE_TOKEN_LEN) {
+      showToast('压缩后链接仍超出浏览器长度限制，请改为导出文件分享');
+      return;
+    }
     const shareUrl = new URL(window.location.href);
     shareUrl.search = '';
     shareUrl.hash = `share=${token}`;
@@ -179,23 +209,7 @@ function boot() {
 
   $('btn-send-deck')?.addEventListener('click', () => {
     if (!dataset) return;
-    const statRows = dataset.columns.filter((c) => c.stats).map((c) => (
-      `| ${c.name} | ${c.stats.count} | ${formatStatValue(c.stats.min)} | ${formatStatValue(c.stats.median)} | ${formatStatValue(c.stats.mean)} | ${formatStatValue(c.stats.max)} |`
-    ));
-    const md = [
-      `# ${state.title || '星图工坊数据汇报'}`,
-      '',
-      `> 共 **${dataset.rows.length}** 行 · **${dataset.headers.length}** 列 · 推荐图表：\`${state.chartType}\``,
-      '',
-      '---',
-      '',
-      '## 核心指标统计摘要',
-      '',
-      '| 字段 | 样本数 | 最小值 | 中位数 | 均值 | 最大值 |',
-      '| --- | ---: | ---: | ---: | ---: | ---: |',
-      ...statRows,
-      '',
-    ].join('\n');
+    const md = buildMarkdownReport(dataset, { title: state.title, chartType: state.chartType });
     handoffSend('mark-deck', { title: state.title || '星图数据汇报', content: md, mode: 'deck' });
     window.location.href = '../mark-deck/?from=chart-craft';
   });
@@ -225,28 +239,32 @@ function boot() {
   async function hydrateInitial() {
     const shareMatch = /^#share=(.+)$/.exec(window.location.hash || '');
     if (shareMatch) {
-      const jsonText = await decompressFromUrlToken(shareMatch[1]);
-      if (jsonText) {
-        try {
-          const shared = JSON.parse(jsonText);
-          if (shared?.raw) {
-            rawInput.value = String(shared.raw);
-            state.title = String(shared.title || '分享图表');
-            state.chartType = shared.chartType || 'bar';
-            state.paletteKey = shared.paletteKey || 'titanium';
-            state.showLegend = shared.showLegend !== false;
-            if (shared.xCol) state.xCol = shared.xCol;
-            if (Array.isArray(shared.seriesCols)) state.seriesCols = shared.seriesCols;
-            chartTitle.value = state.title;
-            paletteSelect.value = state.paletteKey;
-            chkLegend.checked = state.showLegend;
-            syncTypePills();
-            ingestRawText(false);
-            showToast('已从离线链接恢复交互图表');
-            return;
+      if (shareMatch[1].length > MAX_SHARE_TOKEN_LEN) {
+        showToast('分享链接超出安全长度限制，已载入默认示例');
+      } else {
+        const jsonText = await decompressFromUrlToken(shareMatch[1]);
+        if (jsonText) {
+          try {
+            const shared = JSON.parse(jsonText);
+            if (shared?.raw) {
+              rawInput.value = String(shared.raw);
+              state.title = String(shared.title || '分享图表');
+              state.chartType = shared.chartType || 'bar';
+              state.paletteKey = shared.paletteKey || 'titanium';
+              state.showLegend = shared.showLegend !== false;
+              if (shared.xCol) state.xCol = shared.xCol;
+              if (Array.isArray(shared.seriesCols)) state.seriesCols = shared.seriesCols;
+              chartTitle.value = state.title;
+              paletteSelect.value = state.paletteKey;
+              chkLegend.checked = state.showLegend;
+              syncTypePills();
+              ingestRawText(false);
+              showToast('已从离线链接恢复交互图表');
+              return;
+            }
+          } catch {
+            // Fall through cleanly to default dataset
           }
-        } catch {
-          // Fall through cleanly to default dataset
         }
       }
     }

@@ -25,6 +25,7 @@ import {
   parseTimestamp,
   formatTimestampInfo,
   computeHashes,
+  truncateUtf8Bytes,
 } from './engine.js';
 import {
   bindDialogFallbacks,
@@ -37,10 +38,11 @@ import {
   el as makeEl,
   formatBytes,
   handoffSend,
+  isImeEvent,
   registerServiceWorker,
   shareContent,
 } from '../../../shared/app-kit.js';
-export { formatBytes };
+export { formatBytes, truncateUtf8Bytes };
 import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'text_forge_v1';
@@ -48,6 +50,13 @@ export const STORAGE_KEY = 'text_forge_v1';
 const VALID_TABS = ['diff', 'cleaner', 'json-csv', 'encode'];
 const VALID_DIFF_VIEWS = ['split', 'unified'];
 const VALID_CODEC_MODES = ['base64', 'url', 'html'];
+
+export function parseTabFromHash(hash) {
+  const m = /^#tab=([a-z-]+)$/i.exec(String(hash || '').trim());
+  if (!m) return null;
+  const tab = m[1].toLowerCase();
+  return VALID_TABS.includes(tab) ? tab : null;
+}
 
 export function createDefaultStorage() {
   return {
@@ -59,6 +68,7 @@ export function createDefaultStorage() {
     csvInferTypes: true,
     codecMode: 'base64',
     hashUppercase: false,
+    paperMode: true,
   };
 }
 
@@ -75,6 +85,7 @@ export function loadStorageState(storage) {
     csvInferTypes: parsed.csvInferTypes === undefined ? defaults.csvInferTypes : Boolean(parsed.csvInferTypes),
     codecMode: VALID_CODEC_MODES.includes(parsed.codecMode) ? parsed.codecMode : defaults.codecMode,
     hashUppercase: Boolean(parsed.hashUppercase),
+    paperMode: parsed.paperMode === undefined ? defaults.paperMode : Boolean(parsed.paperMode),
   };
 }
 
@@ -89,6 +100,7 @@ export function saveStorageState(state, storage) {
     csvInferTypes: Boolean(state.csvInferTypes),
     codecMode: VALID_CODEC_MODES.includes(state.codecMode) ? state.codecMode : defaults.codecMode,
     hashUppercase: Boolean(state.hashUppercase),
+    paperMode: state.paperMode === undefined ? defaults.paperMode : Boolean(state.paperMode),
   }, { storage });
 }
 
@@ -127,8 +139,9 @@ function initBrowserWorkbench() {
   const tablist = document.getElementById('forge-tablist');
   const tabButtons = [...document.querySelectorAll('.forge-tab[role="tab"]')];
   const tabPanels = [...document.querySelectorAll('.forge-panel[role="tabpanel"]')];
+  let syncClockTimer = () => {};
 
-  function activateTab(tabId, { moveFocus = false, save = true } = {}) {
+  function activateTab(tabId, { moveFocus = false, save = true, syncHash = true } = {}) {
     if (!VALID_TABS.includes(tabId)) return;
     const changed = prefs.activeTab !== tabId;
     prefs.activeTab = tabId;
@@ -150,10 +163,28 @@ function initBrowserWorkbench() {
 
     if (save && changed) runViewTransition(applyDom);
     else applyDom();
+    if (syncHash) {
+      const targetHash = `#tab=${tabId}`;
+      if (window.location.hash !== targetHash) {
+        try {
+          window.history.replaceState(null, '', targetHash);
+        } catch {
+          // Ignore restricted history API contexts.
+        }
+      }
+    }
     if (save) persistPrefs();
+    syncClockTimer();
   }
 
   bindTablist(tabButtons, (btn) => activateTab(btn.dataset.tab));
+
+  window.addEventListener('hashchange', () => {
+    const targetTab = parseTabFromHash(window.location.hash);
+    if (targetTab && targetTab !== prefs.activeTab) {
+      activateTab(targetTab, { moveFocus: false, save: true, syncHash: false });
+    }
+  });
 
   // Sync tab selection when native Find-in-Page reveals a hidden="until-found" panel
   for (const panel of tabPanels) {
@@ -162,8 +193,9 @@ function initBrowserWorkbench() {
     });
   }
 
-  // Global Alt+1..4 shortcuts
+  // Global Alt+1..4 shortcuts (IME-safe)
   window.addEventListener('keydown', (event) => {
+    if (isImeEvent(event)) return;
     if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
       const num = Number(event.key);
       if (num >= 1 && num <= tabButtons.length) {
@@ -197,10 +229,17 @@ function initBrowserWorkbench() {
 
   // ==================== 2. Panel 1: Text Diff Workbench ====================
 
+  const appShell = document.getElementById('app');
   const paperMode = document.getElementById('paper-mode');
+  const syncPaperMode = () => {
+    appShell?.classList.toggle('paper-mode', prefs.paperMode);
+    paperMode?.setAttribute('aria-pressed', String(prefs.paperMode));
+  };
+  syncPaperMode();
   paperMode.onclick = () => {
-    const active = document.getElementById('app').classList.toggle('paper-mode');
-    paperMode.setAttribute('aria-pressed', String(active));
+    prefs.paperMode = !prefs.paperMode;
+    syncPaperMode();
+    persistPrefs();
   };
 
   const diffInputA = document.getElementById('diff-input-a');
@@ -957,16 +996,38 @@ function initBrowserWorkbench() {
   const tsOutExtra = document.getElementById('ts-out-extra');
 
   let clockPaused = false;
+  let clockTimerId = 0;
   let lastValidTimestampMs = Date.now();
 
   function tickClock() {
-    if (clockPaused) return;
+    if (clockPaused || document.hidden) return;
     const now = Date.now();
     const info = formatTimestampInfo(now, 'ms', now);
     clockLiveSec.textContent = String(info.seconds);
     clockLiveMs.textContent = String(info.ms);
     clockLiveLocal.textContent = `${info.localDate} ${info.localTime} ${info.weekday} · ${info.tzOffset}`;
   }
+
+  function stopClockTimer() {
+    if (clockTimerId) {
+      window.clearInterval(clockTimerId);
+      clockTimerId = 0;
+    }
+  }
+
+  syncClockTimer = () => {
+    const shouldRun = !clockPaused && !document.hidden && prefs.activeTab === 'encode';
+    if (shouldRun) {
+      tickClock();
+      if (!clockTimerId) clockTimerId = window.setInterval(tickClock, 1000);
+    } else {
+      stopClockTimer();
+    }
+  };
+
+  document.addEventListener('visibilitychange', syncClockTimer);
+  window.addEventListener('pagehide', stopClockTimer);
+  window.addEventListener('pageshow', syncClockTimer);
 
   const UNIT_LABELS = {
     s: '识别为 秒 (s)',
@@ -992,7 +1053,8 @@ function initBrowserWorkbench() {
     tsOutMs.textContent = String(res.ms);
     tsOutLocal.textContent = `${res.localFormatted} · ${res.weekday}`;
     tsOutIso.textContent = res.isoUtc;
-    tsOutExtra.textContent = `UTC: ${res.utcString} ｜ 相对当前：${res.relative}`;
+    const nsNote = res.detectedUnit === 'ns' && res.nanoseconds ? `ns: ${res.nanoseconds} ｜ ` : '';
+    tsOutExtra.textContent = `${nsNote}UTC: ${res.utcString} ｜ 相对当前：${res.relative}`;
     if (syncPicker && tsPicker) {
       tsPicker.value = res.localDatetimeInput;
     }
@@ -1031,7 +1093,7 @@ function initBrowserWorkbench() {
     btnTsPause.setAttribute('aria-pressed', String(clockPaused));
     btnTsPause.textContent = clockPaused ? '继续时钟' : '暂停时钟';
     if (clockDot) clockDot.classList.toggle('is-paused', clockPaused);
-    if (!clockPaused) tickClock();
+    syncClockTimer();
   });
 
   document.getElementById('btn-copy-now-sec').addEventListener('click', () => {
@@ -1138,8 +1200,8 @@ function initBrowserWorkbench() {
   // ==================== 7. Initial Hydration & Service Worker ====================
 
   // Support optional hash deep link e.g. #tab=json-csv
-  const hashMatch = /^#tab=([a-z-]+)$/i.exec(window.location.hash || '');
-  const initialTab = hashMatch && VALID_TABS.includes(hashMatch[1]) ? hashMatch[1] : prefs.activeTab;
+  const hashTab = parseTabFromHash(window.location.hash);
+  const initialTab = hashTab || prefs.activeTab;
 
   syncDiffViewButtons();
   syncCodecModeButtons();
@@ -1167,7 +1229,6 @@ function initBrowserWorkbench() {
   tsInput.value = String(Math.floor(Date.now() / 1000));
   tickClock();
   updateTimestampOutput({ syncPicker: true });
-  setInterval(tickClock, 1000);
 
   hashInput.value = 'Text Forge · 离线摘要校验';
   refreshHashes();
@@ -1189,7 +1250,7 @@ function initBrowserWorkbench() {
   document.getElementById('btn-send-qr')?.addEventListener('click', () => {
     const text = cleanerInput.value.trim();
     if (!text) { showToast('清洗区域为空，无法生成二维码'); return; }
-    handoffSend('qr-studio', { text: text.slice(0, 270) });
+    handoffSend('qr-studio', { text: truncateUtf8Bytes(text, 270) });
     window.location.href = '../qr-studio/?from=text-forge';
   });
 
@@ -1216,7 +1277,7 @@ function initBrowserWorkbench() {
   bindGlobalDropAndPaste({ onFiles: openTextFiles });
   consumeLaunchFiles(openTextFiles);
 
-  activateTab(initialTab, { moveFocus: false, save: false });
+  activateTab(initialTab, { moveFocus: false, save: false, syncHash: Boolean(hashTab) });
 
   registerServiceWorker();
 }

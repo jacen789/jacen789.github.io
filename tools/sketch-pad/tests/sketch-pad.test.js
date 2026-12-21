@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   expandSymmetryPoints, pointsToSvgPath, exportVectorSvg, createPixelGrid, floodFillGrid, exportPixelSvg,
   buildShowcaseMandalaStrokes, buildShowcasePixelShip,
+  createStrokeHistory, renderCleanVectorCanvas, renderCleanPixelCanvas,
 } from '../js/engine.js';
 
 test('sketch-pad: radial symmetry expansion and quadratic SVG export work accurately', () => {
@@ -43,4 +44,71 @@ test('sketch-pad: pixel BFS flood fill fills bounded region and exports crisp SV
   const ship = buildShowcasePixelShip(16);
   assert.equal(ship.length, 256);
   assert.ok(ship.filter(Boolean).length > 30, 'showcase pixel ship should populate sprite pixels');
+});
+
+test('sketch-pad: vector stroke history makes clear and demo replacement undoable and redoable', () => {
+  const history = createStrokeHistory(20);
+  const s1 = { brush: 'ink', color: '#f6c76b', size: 4, symmetry: 4, points: [{ x: 10, y: 10 }, { x: 20, y: 20 }] };
+  const s2 = { brush: 'neon', color: '#5cc8ff', size: 3, symmetry: 2, points: [{ x: 30, y: 30 }, { x: 40, y: 40 }] };
+
+  assert.equal(history.canUndo, false);
+  history.add(s1);
+  history.add(s2);
+  assert.equal(history.strokes.length, 2);
+  assert.equal(history.canUndo, true);
+
+  // Clear is undoable and redoable
+  assert.equal(history.clear(), true);
+  assert.equal(history.strokes.length, 0);
+  assert.equal(history.canUndo, true);
+  assert.equal(history.undo(), true);
+  assert.equal(history.strokes.length, 2, 'undo after clear must restore all previous strokes');
+  assert.equal(history.redo(), true);
+  assert.equal(history.strokes.length, 0, 'redo re-applies clear');
+  history.undo();
+
+  // Demo replace is undoable and redoable
+  const demo = buildShowcaseMandalaStrokes(640, 480);
+  history.replace(demo);
+  assert.equal(history.strokes.length, demo.length);
+  assert.equal(history.undo(), true);
+  assert.equal(history.strokes.length, 2, 'undo after demo load must restore user strokes');
+  assert.equal(history.redo(), true);
+  assert.equal(history.strokes.length, demo.length);
+});
+
+test('sketch-pad: clean offscreen export renders strokes and pixels without guide axes, gridlines, or refImage', () => {
+  let dashedCalls = 0;
+  let drawImageCalls = 0;
+  let strokeCalls = 0;
+  let fillRectCalls = 0;
+
+  const makeMockCtx = () => ({
+    save: () => {},
+    restore: () => {},
+    setTransform: () => {},
+    setLineDash: () => { dashedCalls += 1; },
+    drawImage: () => { drawImageCalls += 1; },
+    fillRect: () => { fillRectCalls += 1; },
+    beginPath: () => {},
+    moveTo: () => {},
+    lineTo: () => {},
+    quadraticCurveTo: () => {},
+    stroke: () => { strokeCalls += 1; },
+  });
+
+  const strokes = [{ brush: 'ink', color: '#f6c76b', size: 4, symmetry: 8, points: [{ x: 100, y: 100 }, { x: 150, y: 120 }] }];
+  renderCleanVectorCanvas(makeMockCtx(), strokes, 400, 300, '#0a0f1c', 2);
+  assert.equal(dashedCalls, 0, 'clean vector export must not draw symmetry guide axes');
+  assert.equal(drawImageCalls, 0, 'clean vector export must not draw tracing refImage');
+  assert.equal(strokeCalls, 8, '8x symmetry stroke should draw exactly 8 artwork paths');
+
+  strokeCalls = 0;
+  fillRectCalls = 0;
+  const grid = createPixelGrid(4);
+  grid[0] = '#f6c76b';
+  grid[5] = '#5cc8ff';
+  renderCleanPixelCanvas(makeMockCtx(), grid, 4, 480, '#0a0f1c');
+  assert.equal(strokeCalls, 0, 'clean pixel export must not stroke pixel gridlines');
+  assert.equal(fillRectCalls, 3, 'clean pixel export draws backdrop + 2 painted cells only');
 });
