@@ -111,10 +111,8 @@ test('one backup covers every game including arena achievements and mastery', ()
   arena.recordMatch({ heroIdx: 4, win: true, kills: 3, deaths: 1, assists: 2 });
   const fields = {
     orbit_metro: 'bestPassengers',
-    orbit_survivor: 'bestTime',
     hexa_isle: 'bestScore',
     planet_merge: 'bestScore',
-    aegis_defense: 'bestScore',
     pulse_beat: 'bestScore',
     apex_drift: 'bestScore',
   };

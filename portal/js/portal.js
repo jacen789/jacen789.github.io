@@ -2,13 +2,13 @@ import { openDialog, watchAutoHideBar } from '../../shared/app-kit.js';
 import { bindSmoothDialogExit, setupLightDismissFallback } from '../../shared/dialog.js';
 import { readJson, writeJson } from '../../shared/game-storage.js';
 import { runViewTransition } from '../../shared/view-transition.js';
-import { bindBackup } from './portal-backup.js?v=34';
+import { bindBackup } from './portal-backup.js?v=35';
 import { bindWakePreference } from '../../shared/screen-awake.js';
-import { syncProgress } from './portal-records.js?v=37';
+import { syncProgress } from './portal-records.js?v=38';
 import { bindAppUpdates } from './portal-updates.js?v=28';
 import { initArenaPreview } from './portal-arena-preview.js?v=29';
 import { WORLD_H, WORLD_W } from '../../shared/arena-map.js';
-import { bindCategories } from './portal-filters.js?v=8';
+import { bindCategories } from './portal-filters.js?v=9';
 import { bindPortalPalette } from './portal-palette.js?v=1';
 import { bindDailyTour } from './portal-daily.js?v=2';
 

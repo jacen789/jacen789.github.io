@@ -5,9 +5,7 @@ const STAR_CORE_ARENA_KEY = STORAGE_KEYS.career;
 const STAR_CORE_ARENA_BEST_KILLS_KEY = STORAGE_KEYS.bestKills;
 const ORBIT_METRO_KEY = 'orbit_metro_v1';
 const HEXA_ISLE_KEY = 'hexa_isle_v1';
-const ORBIT_SURVIVOR_KEY = 'orbit_survivor_v1';
 const PLANET_MERGE_KEY = 'planet_merge_v1';
-const AEGIS_DEFENSE_KEY = 'aegis_defense_v1';
 const PULSE_BEAT_KEY = 'pulse_beat_v1';
 const APEX_DRIFT_KEY = 'apex_drift_v1';
 const PDF_FORGE_KEY = 'pdf_forge_v1';
@@ -23,17 +21,7 @@ const PROGRESS_SPECS = [
   ['stat-star-core-arena', STAR_CORE_ARENA_KEY, (r) => r?.matches > 0 && `已完成 ${num(r.matches)} 场 · 获胜 ${num(r.wins)} 场`],
   ['stat-orbit-metro', ORBIT_METRO_KEY, (r) => num(r?.bestPassengers) > 0 && `最高运送 ${fmt(r.bestPassengers)} 人 · 第 ${Math.max(1, num(r.bestDays))} 天`, 'cta-orbitmetro', '继续调度'],
   ['stat-hexa-isle', HEXA_ISLE_KEY, (r) => num(r?.bestScore) > 0 && `最高 ${fmt(r.bestScore)} · 完美六契 ${num(r.bestPerfects)}`, 'cta-hexaisle', '继续拓境'],
-  ['stat-orbit-survivor', ORBIT_SURVIVOR_KEY, (r) => {
-    if (num(r?.bestKills) <= 0 && num(r?.bestTime) <= 0) return false;
-    const secs = Math.max(0, Math.floor(num(r.bestTime)));
-    return `最佳 ${String(Math.floor(secs / 60)).padStart(2, '0')}:${String(secs % 60).padStart(2, '0')} · 击破 ${fmt(r.bestKills)}`;
-  }, 'cta-survivor', '继续生存'],
   ['stat-planet-merge', PLANET_MERGE_KEY, (r) => num(r?.bestScore) > 0 && `最高 ${fmt(r.bestScore)} · 最高 ${Math.max(1, num(r.bestTier) + 1)} 阶`, 'cta-planetmerge', '继续合星'],
-  ['stat-aegis-defense', AEGIS_DEFENSE_KEY, (r) => {
-    if (num(r?.bestScore) <= 0) return false;
-    const cleared = Array.isArray(r.clearedMaps) ? r.clearedMaps.length : 0;
-    return cleared > 0 ? `已通关 ${cleared}/3 图 · 最高 ${fmt(r.bestScore)}` : `最高分 ${fmt(r.bestScore)}`;
-  }, 'cta-aegis', '继续守卫'],
   ['stat-pulse-beat', PULSE_BEAT_KEY, (r) => num(r?.bestScore) > 0 && `最高 ${fmt(r.bestScore)} · 全连 ${num(r.fullCombos)} 次`, 'cta-pulsebeat', '继续演奏'],
   ['stat-apex-drift', APEX_DRIFT_KEY, (r) => num(r?.bestScore) > 0 && `最高 ${fmt(r.bestScore)} · 金牌 ${num(r.goldMedals)} 枚`, 'cta-apexdrift', '继续冲刺'],
   ['stat-pdf-forge', PDF_FORGE_KEY, (r) => num(r?.exportedPdfs) > 0 && `已离线生成 ${num(r.exportedPdfs)} 份 PDF · 共 ${num(r.totalPagesExported)} 页`],
@@ -70,9 +58,8 @@ const recordFields = new Map([
   [STAR_CORE_ARENA_KEY, 'matches'],
   [STAR_CORE_ARENA_BEST_KILLS_KEY, null],
   [ORBIT_METRO_KEY, 'bestPassengers'],
-  [ORBIT_SURVIVOR_KEY, 'bestTime'],
   ...[
-    HEXA_ISLE_KEY, PLANET_MERGE_KEY, AEGIS_DEFENSE_KEY, PULSE_BEAT_KEY, APEX_DRIFT_KEY,
+    HEXA_ISLE_KEY, PLANET_MERGE_KEY, PULSE_BEAT_KEY, APEX_DRIFT_KEY,
   ].map((key) => [key, 'bestScore']),
 ]);
 

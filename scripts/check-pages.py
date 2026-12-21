@@ -59,18 +59,18 @@ def check_preferences(page, base):
     page.locator('#backup-open').click()
     page.locator('#game-backup form button').click()
     page.locator('#wake-play').uncheck()
-    page.goto(base + 'games/orbit-survivor/')
-    page.locator('#sv-start-btn').tap()
+    page.goto(base + 'games/apex-drift/')
+    page.locator('#btn-start').tap()
     page.wait_for_timeout(200)
     assert page.evaluate('locks') == 0
     page.goto(base)
     page.locator('#wake-play').check()
-    page.goto(base + 'games/orbit-survivor/')
-    page.locator('#sv-start-btn').tap()
+    page.goto(base + 'games/apex-drift/')
+    page.locator('#btn-start').tap()
     page.wait_for_function('locks === 1', timeout=3000)
-    page.locator('#sv-pause-btn').tap()
+    page.locator('#btn-pause').tap()
     page.wait_for_function('locks === 0', timeout=3000)
-    page.locator('#sv-resume-btn').tap()
+    page.locator('#btn-resume').tap()
     page.wait_for_function('locks === 1', timeout=3000)
     page.goto(base + 'tools/unit-calc/')
     page.locator('.calc-key[data-action="clear"]').tap()
@@ -285,9 +285,6 @@ def check_landscape(page, name):
         assert visible_box(page, '#hi-canvas')['height'] >= 250
         visible_box(page, '#hi-rotate-btn')
         visible_box(page, '#hi-undo-btn')
-    elif name == 'aegis-defense':
-        assert visible_box(page, '#ad-canvas')['width'] >= 380
-        visible_box(page, '#ad-wave-btn')
     elif name == 'orbit-metro':
         assert visible_box(page, '#om-canvas')['height'] >= 240
         visible_box(page, '#om-res-trains-btn')
@@ -320,13 +317,6 @@ def check_game_opening(page, name):
     elif name == 'orbit-metro':
         page.locator('#om-starter-btn').tap()
         assert '3站·1车' in page.locator('#om-lines-dock').inner_text()
-    elif name == 'aegis-defense':
-        page.locator('#ad-starter-btn').tap()
-        assert page.locator('#ad-credits').inner_text() == '$30'
-        assert '9台' in page.locator('#ad-wave-btn-sub').text_content()
-        assert '侦察蜂×5' in page.locator('#ad-wave-btn').get_attribute('title')
-        page.locator('#ad-wave-btn').tap()
-        assert '1/20' in page.locator('#ad-wave-label').inner_text()
     elif name == 'pulse-beat':
         page.locator('#btn-start').tap()
         page.locator('#lobby-overlay').wait_for(state='hidden')
@@ -359,8 +349,8 @@ def check_restricted_browser(browser, routes):
         if '/games/' not in url:
             continue
         page.goto(url)
-        if url.endswith('/orbit-survivor/'):
-            page.locator('#sv-start-btn').tap(timeout=3000)
+        if url.endswith('/apex-drift/'):
+            page.locator('#btn-start').tap(timeout=3000)
         page.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
         assert not errors, errors
     page.close()
@@ -405,15 +395,15 @@ def check_categories(page, base):
 
     page.locator('.category-filter[href="#games/strategy"]').tap()
     check_selection('games/strategy')
-    page.locator('#aegis-defense .work-tag[href="#games/defense"]').tap()
-    check_selection('games/defense')
+    page.locator('#hexa-isle .work-tag[href="#games/puzzle"]').tap()
+    check_selection('games/puzzle')
     page.reload()
-    check_selection('games/defense')
-    page.locator('#aegis-defense .save').tap()
+    check_selection('games/puzzle')
+    page.locator('#hexa-isle .save').tap()
     page.locator('nav a[href="#saved"]').tap()
     page.locator('nav a[href="#saved"][aria-current]').wait_for()
     assert page.locator('.card:visible').count() == 1
-    page.locator('#aegis-defense .save').tap()
+    page.locator('#hexa-isle .save').tap()
     page.locator('.empty').wait_for()
 
     page.locator('nav a[href="#tools"]').tap()
@@ -544,9 +534,7 @@ def check(browser, base, mobile):
                 check_game_opening(page, name)
             else:
                 check_tool(page, name)
-        if mobile and url.endswith('/orbit-survivor/'):
-            page.locator('#sv-start-btn').tap()
-        elif mobile and url.endswith('/star-core-arena/'):
+        if mobile and url.endswith('/star-core-arena/'):
             page.locator('#btn-start').tap()
             page.wait_for_timeout(150)
             assert not page.evaluate("document.documentElement.classList.contains('auto-landscape')"), 'star-core-arena must not silently CSS-rotate'
@@ -622,11 +610,11 @@ def check(browser, base, mobile):
         # Start a fresh page in landscape. A tap would silently scroll a
         # concealed start button into view, masking a broken first screen.
         launchers = {
-            'games/aegis-defense': '#ad-starter-btn',
             'games/orbit-metro': '#om-starter-btn',
             'games/hexa-isle': '#hi-start-classic-btn',
-            'games/orbit-survivor': '#sv-start-btn',
             'games/planet-merge': '#pm-start',
+            'games/pulse-beat': '#btn-start',
+            'games/apex-drift': '#btn-start',
             'games/star-core-arena': '#btn-start',
             'tools/pixel-lab': '#btn-welcome-sample',
             'tools/pdf-forge': '#btn-welcome-demo',

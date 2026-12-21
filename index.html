@@ -86,23 +86,6 @@
         </div>
       </div>
       <div class="works" id="games-grid">
-        <article class="card" data-type="games" data-id="aegis" id="aegis-defense">
-          <img class="card-media" src="./games/aegis-defense/cover.webp" width="1280" height="720" alt="" fetchpriority="high">
-          <span class="card-badge">策略塔防</span>
-          <button type="button" class="save" aria-label="收藏机甲防线" aria-pressed="false"><svg><use href="#heart"/></svg></button>
-          <header class="card-head">
-            <h3><a class="card-link" href="./games/aegis-defense/">机甲防线</a></h3>
-            <p class="card-stat" id="stat-aegis-defense">推荐布防 · 5 类炮塔 · 轨道空袭</p>
-          </header>
-          <p class="card-desc">把减速塔放在弯道，让更多炮塔能反复命中同一群敌人。</p>
-          <footer class="card-foot">
-            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-aegis">部署防线</span></span>
-            <div class="foot-links">
-              <button type="button" class="ghost-btn" data-detail="aegis" aria-label="机甲防线玩法"><svg><use href="#info"/></svg>玩法</button>
-            </div>
-          </footer>
-        </article>
-
         <article class="card" data-type="games" data-id="arena" id="star-core-arena">
           <img class="card-media" src="./games/star-core-arena/orbit.webp" width="1280" height="720" alt="" fetchpriority="high">
           <span class="card-badge">5v5 联机</span>
@@ -156,25 +139,8 @@
           </footer>
         </article>
 
-        <article class="card" data-type="games" data-id="survivor" id="orbit-survivor">
-          <img class="card-media" src="./games/orbit-survivor/cover.webp" width="1280" height="720" alt="" loading="lazy">
-          <span class="card-badge">弹幕割草</span>
-          <button type="button" class="save" aria-label="收藏星环幸存者" aria-pressed="false"><svg><use href="#heart"/></svg></button>
-          <header class="card-head">
-            <h3><a class="card-link" href="./games/orbit-survivor/">星环幸存者</a></h3>
-            <p class="card-stat" id="stat-orbit-survivor">零瞄准走位 · 6 武器进化</p>
-          </header>
-          <p class="card-desc">绕着敌群拾取晶体。升级时可以补一件新武器，也可以集中升到六级进化。</p>
-          <footer class="card-foot">
-            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-survivor">出击生存</span></span>
-            <div class="foot-links">
-              <button type="button" class="ghost-btn" data-detail="survivor" aria-label="星环幸存者玩法"><svg><use href="#info"/></svg>玩法</button>
-            </div>
-          </footer>
-        </article>
-
         <article class="card" data-type="games" data-id="planetmerge" id="planet-merge">
-          <img class="card-media" src="./games/planet-merge/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <img class="card-media" src="./games/planet-merge/cover.webp" width="1280" height="720" alt="" fetchpriority="high">
           <span class="card-badge">物理合星</span>
           <button type="button" class="save" aria-label="收藏合星物语" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
@@ -460,13 +426,6 @@
     <div class="actions"><a class="primary" href="./games/planet-merge/">开始合星</a><a href="./games/planet-merge/?mode=daily">每日同局</a></div>
   </dialog>
 
-  <dialog id="survivor-info" closedby="any" aria-labelledby="survivor-help">
-    <form method="dialog"><h2 id="survivor-help">星环幸存者 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>零瞄准弹幕割草肉鸽。键盘 WASD / 方向键或屏幕任意处单指拖动虚拟摇杆即可操控飞船走位，所有武器自动锁定开火。</p>
-    <p>共有 4 艘特色战舰与 6 种自动武器（星环飞刃、脉冲电弧、追踪星弹、重力震波、轨道光矛、磁暴无人机），升至 6 阶触发超强进化，击败精英首领掉落三连强化宝箱。</p>
-    <div class="actions"><a class="primary" href="./games/orbit-survivor/">出击生存</a></div>
-  </dialog>
-
   <dialog id="arena-info" closedby="any" aria-labelledby="arena-help">
     <form method="dialog"><h2 id="arena-help">星核竞技场 · 5v5 战术地图</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
     <canvas id="arena-preview-canvas" width="420" height="420" aria-label="战术地图"></canvas>
@@ -523,14 +482,6 @@
     <p>内含星环都市、双岸河谷、群岛枢纽 3 张地图与每日同局；每七日自动触发周度三选一升级（新线路、高速快车、加挂车厢、黄金枢纽、跨河隧道），内置一键线路建议（H）。</p>
     <p>首次运营可选「三站起步」，自动铺设首条线路并派车。</p>
     <div class="actions"><a class="primary" href="./games/orbit-metro/">开启调度</a><a href="./games/orbit-metro/?mode=daily">每日同局</a></div>
-  </dialog>
-
-  <dialog id="aegis-info" closedby="any" aria-labelledby="aegis-help">
-    <form method="dialog"><h2 id="aegis-help">机甲防线 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>三张战术峡谷地图，5 种分工明确的防御塔（轨道机炮、霜冻信标、电弧尖塔、聚能射线、迫击星炮），每座炮塔升至 3 阶都可二选一分支进化。</p>
-    <p>蓄满冷却后按 E 或点击「轨道空袭」呼叫天基光束清场，支持 1×/2×/3× 倍速、提前唤波赚额外经费，通关 20 波可续战无尽模式。</p>
-    <p>选择「推荐布防」会花费 135 能源，在同一路段布置机炮与霜冻信标。</p>
-    <div class="actions"><a class="primary" href="./games/aegis-defense/">部署防线</a></div>
   </dialog>
 
   <dialog id="pulsebeat-info" closedby="any" aria-labelledby="pulsebeat-help">
@@ -598,6 +549,6 @@
     <p role="status"></p>
     <form method="dialog" class="actions"><button>返回</button><a hidden>继续本地缓存版本</a></form>
   </dialog>
-  <script type="module" src="./portal/js/portal.js?v=40"></script>
+  <script type="module" src="./portal/js/portal.js?v=41"></script>
 </body>
 </html>
