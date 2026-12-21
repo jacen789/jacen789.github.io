@@ -33,7 +33,8 @@
   font-weight: 600;
   cursor: pointer;
 
-  &:hover { border-color: var(--ui-ice); }
+  &:hover:not(:disabled) { border-color: var(--ui-ice); }
+  &:disabled { opacity: 0.4; cursor: default; }
 }
 
 .fmt-btn--gold { border-color: rgba(217, 167, 74, 0.45); color: #fde68a; }
@@ -49,6 +50,8 @@
   &[data-mode="write"] {
     grid-template-columns: 210px 1fr;
     & .preview-pane, & .deck-pane { display: none; }
+    & .editor-pane { background: #0a0f1a; justify-content: center; border-right: 0; }
+    & #md-editor { max-width: 78ch; padding-inline: clamp(18px, 4vw, 40px); }
   }
 
   &[data-mode="deck"] {

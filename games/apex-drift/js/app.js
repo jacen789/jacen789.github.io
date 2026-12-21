@@ -2,7 +2,7 @@
  * APEX DRIFT · Slim Racing Controller powered by shared/game-shell.js & shared/app-kit.js.
  */
 
-import { el } from '../../../shared/app-kit.js';
+import { createOverlayController, createStateMachine, el } from '../../../shared/app-kit.js';
 import { celebrate } from '../../../shared/celebrate.js';
 import { bindMuteToggle, bindTouchPads, createCanvasGame } from '../../../shared/game-shell.js';
 import { readJson, writeJson } from '../../../shared/game-storage.js';
@@ -17,8 +17,7 @@ import { DriftRenderer } from './render.js';
 function boot() {
   const $ = (id) => document.getElementById(id);
   const canvas = $('drift-canvas');
-  const lobbyOverlay = $('lobby-overlay');
-  const resultOverlay = $('result-overlay');
+  const overlays = createOverlayController({ lobby: $('lobby-overlay'), result: $('result-overlay') });
 
   const audio = new DriftAudio();
   const juice = new JuiceBox({ maxParticles: 110 });
@@ -31,6 +30,24 @@ function boot() {
   renderer.resetCamera(session.car);
 
   const input = { left: false, right: false, brake: false, drift: false, nitro: false, throttle: true };
+  const clearInputs = () => {
+    input.left = false;
+    input.right = false;
+    input.brake = false;
+    input.drift = false;
+    input.nitro = false;
+    document.querySelectorAll('.drive-pad.is-active').forEach((p) => p.classList.remove('is-active'));
+  };
+
+  const flow = createStateMachine('lobby', {
+    lobby: ['active'],
+    active: ['finished', 'lobby'],
+    finished: ['active', 'lobby'],
+  }, (next) => {
+    if (next === 'lobby') overlays.open('lobby');
+    else if (next === 'finished') overlays.open('result');
+    else overlays.closeAll();
+  });
 
   function renderLobby() {
     $('career-strip').textContent = `最佳积分 ${records.bestScore.toLocaleString()} · 金牌 ${records.goldMedals} 枚 · 漂移王 ${records.bestDrift.toLocaleString()}`;
@@ -65,27 +82,28 @@ function boot() {
 
   function startRace(circuitId = selectedCircuitId) {
     audio.unlock();
+    clearInputs();
     selectedCircuitId = circuitId;
     session = createRaceSession(circuitId, { ghostFrames: records.ghosts?.[circuitId] });
     shell.resetClock();
     renderer.resetCamera(session.car);
     juice.clear();
     audio.playCountdown(3);
-    lobbyOverlay.hidden = true;
-    resultOverlay.hidden = true;
+    flow.reset('active');
     syncHud();
     shell.syncAwake();
   }
 
   function openLobby() {
+    clearInputs();
     session.phase = 'paused';
     renderLobby();
-    resultOverlay.hidden = true;
-    lobbyOverlay.hidden = false;
+    flow.reset('lobby');
     shell.syncAwake();
   }
 
   function finishRace() {
+    clearInputs();
     const summary = summarizeRace(session);
     const updated = applyRaceResult(records, summary);
     records = updated.records;
@@ -103,7 +121,7 @@ function boot() {
     $('res-best-lap').textContent = formatRaceTime(summary.bestLapSec);
     $('res-score').textContent = summary.score.toLocaleString();
     $('res-laps').replaceChildren(...summary.lapTimes.map((t, i) => el('span', { text: `第 ${i + 1} 圈 ${formatRaceTime(t)}` })));
-    resultOverlay.hidden = false;
+    flow.transition('finished');
     shell.syncAwake();
   }
 
@@ -113,11 +131,15 @@ function boot() {
     ShiftLeft: 'nitro', ShiftRight: 'nitro', KeyN: 'nitro',
   };
   window.addEventListener('keydown', (e) => {
-    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code) && lobbyOverlay.hidden && resultOverlay.hidden) {
+    if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code) && flow.is('active')) {
       e.preventDefault();
     }
-    if (e.code === 'KeyR' && !e.repeat && lobbyOverlay.hidden) { startRace(selectedCircuitId); return; }
-    if (KEY_MAP[e.code]) input[KEY_MAP[e.code]] = true;
+    if (e.code === 'Escape' && !e.repeat && flow.is('active')) { openLobby(); return; }
+    if ((e.code === 'KeyR' || (e.code === 'Enter' && flow.is('finished'))) && !e.repeat && !flow.is('lobby')) {
+      startRace(selectedCircuitId);
+      return;
+    }
+    if (KEY_MAP[e.code] && flow.is('active')) input[KEY_MAP[e.code]] = true;
   });
   window.addEventListener('keyup', (e) => {
     if (KEY_MAP[e.code]) input[KEY_MAP[e.code]] = false;
@@ -138,11 +160,12 @@ function boot() {
   const shell = createCanvasGame({
     canvas,
     onResize: ({ width, height, dpr }) => renderer.resize(width, height, dpr),
-    isActive: () => session.phase === 'racing' || session.phase === 'countdown',
+    isActive: () => flow.is('active') && (session.phase === 'racing' || session.phase === 'countdown'),
     onVisibilityPause: openLobby,
+    onInputReset: clearInputs,
     onFrame: (rawDt) => {
       const dt = juice.step(rawDt);
-      if (session.phase === 'countdown' || session.phase === 'racing') {
+      if (flow.is('active') && (session.phase === 'countdown' || session.phase === 'racing')) {
         const prev = session.phase;
         stepRace(session, dt, input);
         for (const ev of session.events) {
@@ -181,6 +204,7 @@ function boot() {
   });
 
   renderLobby();
+  overlays.open('lobby');
 }
 
 if (typeof document !== 'undefined') {

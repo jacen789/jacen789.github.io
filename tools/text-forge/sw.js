@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js');
 
 const CACHE_PREFIX = 'text-forge-';
-const CACHE_NAME = `${CACHE_PREFIX}v16`;
+const CACHE_NAME = `${CACHE_PREFIX}v17`;
 const APP_SHELL = [
   '../../shared/fx.css',
   '../../shared/vendor/diff.esm.js',

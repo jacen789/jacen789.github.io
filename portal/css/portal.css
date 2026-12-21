@@ -36,6 +36,14 @@ svg:not([fill]) { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-li
 
 .wrap { width: min(94%, 1360px); margin: 0 auto; }
 
+html {
+  container-type: scroll-state;
+}
+
+:target {
+  scroll-margin-top: 4.5rem;
+}
+
 .top-bar {
   position: sticky;
   top: 0;
@@ -43,6 +51,21 @@ svg:not([fill]) { fill: none; stroke: currentColor; stroke-width: 1.8; stroke-li
   background: rgba(11, 13, 16, 0.88);
   backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--line);
+  transition: transform 220ms var(--fx-ease, ease);
+}
+
+@container scroll-state((scrolled: bottom) and (scrollable: top)) {
+  .top-bar {
+    transform: translateY(-100%);
+  }
+}
+
+.top-bar.is-hidden:not(:focus-within) {
+  transform: translateY(-100%);
+}
+
+.top-bar:focus-within {
+  transform: none;
 }
 
 .bar {
@@ -355,6 +378,18 @@ nav a[aria-current]::after {
 .ghost-btn svg { width: 14px; height: 14px; color: var(--muted); }
 .ghost-btn:hover { background: rgba(255, 255, 255, 0.14); border-color: rgba(244, 195, 117, 0.5); color: #fff; }
 .ghost-btn:hover svg { color: var(--gold); }
+
+@media (hover: hover) and (pointer: fine) {
+  .card .save[aria-pressed="false"],
+  .card .ghost-btn {
+    opacity: 0.72;
+    transition: opacity 180ms ease, color 180ms ease, background-color 180ms ease, border-color 180ms ease;
+  }
+
+  .card:is(:hover, :focus-within) :is(.save, .ghost-btn) {
+    opacity: 1;
+  }
+}
 
 /* List view mode */
 body.list-view .works {

@@ -39,20 +39,13 @@ import {
   normalizeRotation,
 } from './engine.js';
 import { PackForgeAudio } from './audio.js';
-import { registerServiceWorker } from '../../../shared/app-kit.js';
+import { el, registerServiceWorker } from '../../../shared/app-kit.js';
 
 // =========================================================================
 // Safe DOM & SVG Builders (strictly replaceChildren + createElement / createElementNS)
 // =========================================================================
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function el(tag, className = '', text = null) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== null && text !== undefined) node.textContent = String(text);
-  return node;
-}
 
 function svgEl(tag, attrs = {}) {
   const node = document.createElementNS(SVG_NS, tag);

@@ -763,6 +763,9 @@ function bootAegisDefense() {
     audio.unlock();
     togglePause();
   });
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && ui.started && game.status === 'playing' && !game.paused) togglePause(true);
+  });
   els.muteBtn.addEventListener('click', () => {
     audio.unlock();
     audio.toggleMute();

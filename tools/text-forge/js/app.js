@@ -26,7 +26,8 @@ import {
   formatTimestampInfo,
   computeHashes,
 } from './engine.js';
-import { registerServiceWorker, copyText as copyToClipboard, createToast, downloadText, bindDialogFallbacks } from '../../../shared/app-kit.js';
+import { formatBytes, registerServiceWorker, copyText as copyToClipboard, createToast, downloadText, bindDialogFallbacks } from '../../../shared/app-kit.js';
+export { formatBytes };
 import { gameStorage } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'text_forge_v1';
@@ -90,13 +91,6 @@ export function saveStorageState(state, storage) {
   } catch {
     return false;
   }
-}
-
-export function formatBytes(bytes) {
-  const n = Math.max(0, Number(bytes) || 0);
-  if (n < 1024) return `${n} B`;
-  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
-  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
 }
 
 export function buildDownloadFilename(prefix, ext) {

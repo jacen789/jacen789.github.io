@@ -2,6 +2,7 @@
  * Pure zero-DOM binary JPEG APP1 EXIF parser (via shared/exif.js), builder, and formatters.
  */
 
+import { formatBytes as formatBytesBase } from '../../../shared/app-kit.js';
 import { readJpegExifRaw, toDataView } from '../../../shared/exif.js';
 
 const asciiEncoder = new TextEncoder();
@@ -197,20 +198,7 @@ export function formatExifSummary(exif) {
 /**
  * Formats a byte count into a concise human-readable string (B / KB / MB / GB).
  */
-export function formatBytes(bytes) {
-  if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
-  if (bytes < 1024) return `${Math.round(bytes)} B`;
-  const kb = bytes / 1024;
-  if (kb < 1024) {
-    return `${kb >= 100 ? Math.round(kb) : kb.toFixed(1)} KB`;
-  }
-  const mb = kb / 1024;
-  if (mb < 1024) {
-    return `${mb.toFixed(2)} MB`;
-  }
-  const gb = mb / 1024;
-  return `${gb.toFixed(2)} GB`;
-}
+export const formatBytes = (bytes) => formatBytesBase(bytes, 'adaptive');
 
 /**
  * Builds a valid binary JPEG APP1 EXIF segment (including 0xFFE1 marker & length)

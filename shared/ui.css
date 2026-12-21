@@ -293,6 +293,44 @@
   font-weight: 700;
 }
 
+.ui-disclosure {
+  border-radius: 12px;
+  border: 1px solid var(--ui-border);
+  background: rgba(10, 16, 29, 0.72);
+  padding: 8px 12px;
+
+  & > summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    cursor: pointer;
+    list-style: none;
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--ui-muted);
+
+    &::-webkit-details-marker {
+      display: none;
+    }
+
+    &::after {
+      content: '▾';
+      color: var(--ui-ice);
+      transition: transform 160ms ease;
+    }
+  }
+
+  &[open] > summary {
+    color: var(--ui-text);
+    margin-bottom: 10px;
+
+    &::after {
+      transform: rotate(180deg);
+    }
+  }
+}
+
 .ui-toast {
   position: fixed;
   left: 50%;

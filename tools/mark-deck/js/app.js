@@ -48,6 +48,7 @@ function boot() {
       text: doc.title || '未命名文档',
       selected: doc.id === notebook.activeId,
     })));
+    $('btn-delete-doc').disabled = notebook.docs.length <= 1;
   }
 
   function renderOutline(md) {
@@ -68,11 +69,17 @@ function boot() {
     })));
   }
 
+  function syncSlideControls(total) {
+    slideIdx = Math.max(0, Math.min(total - 1, slideIdx));
+    slideCounter.textContent = `${slideIdx + 1} / ${total}`;
+    $('btn-prev-slide').disabled = slideIdx <= 0;
+    $('btn-next-slide').disabled = slideIdx >= total - 1;
+  }
+
   function renderSlide() {
     const slides = splitSlides(editor.value);
-    slideIdx = Math.max(0, Math.min(slides.length - 1, slideIdx));
+    syncSlideControls(slides.length);
     renderSafeMarkdownInto(slideContent, slides[slideIdx]);
-    slideCounter.textContent = `${slideIdx + 1} / ${slides.length}`;
   }
 
   function syncPreviewAndStats() {
@@ -82,10 +89,7 @@ function boot() {
     renderSafeMarkdownInto(preview, md);
     renderOutline(md);
     if (mode === 'deck') renderSlide();
-    else {
-      slideIdx = Math.max(0, Math.min(stats.slides - 1, slideIdx));
-      slideCounter.textContent = `${slideIdx + 1} / ${stats.slides}`;
-    }
+    else syncSlideControls(stats.slides);
   }
 
   function loadActiveDoc() {
@@ -131,7 +135,7 @@ function boot() {
   });
 
   $('btn-delete-doc').addEventListener('click', () => {
-    if (notebook.docs.length <= 1) { showToast('至少保留 1 份文档'); return; }
+    if (notebook.docs.length <= 1) return;
     notebook.docs = notebook.docs.filter((d) => d.id !== notebook.activeId);
     notebook.activeId = notebook.docs[0].id;
     saveNotebook(notebook);
@@ -163,7 +167,7 @@ function boot() {
     showToast(`已导入 ${file.name}`);
   });
 
-  bindTablist(document.querySelectorAll('.mode-tab'), (tab) => {
+  const activateTab = bindTablist(document.querySelectorAll('.mode-tab'), (tab) => {
     mode = tab.dataset.mode;
     if (mode === 'deck') renderSlide();
     runViewTransition(() => {
@@ -180,6 +184,7 @@ function boot() {
   });
   window.addEventListener('keydown', (e) => {
     if (mode !== 'deck') return;
+    if (e.key === 'Escape' && !document.fullscreenElement) { activateTab($('tab-split')); return; }
     if (e.key === 'ArrowRight' || e.key === 'PageDown' || e.key === ' ') { e.preventDefault(); slideIdx += 1; renderSlide(); }
     else if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); slideIdx -= 1; renderSlide(); }
   });

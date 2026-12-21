@@ -22,7 +22,7 @@ import {
 import { OrbitMetroGame } from './engine.js';
 import { OrbitMetroRenderer, screenToWorld } from './render.js';
 import { OrbitMetroAudio } from './audio.js';
-import { registerServiceWorker, bindDialogFallback } from '../../../shared/app-kit.js';
+import { el, registerServiceWorker, bindDialogFallback } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'orbit_metro_v1';
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -110,13 +110,6 @@ export function recordRunResult(career, stats) {
 // ============================================================================
 // 纯 DOM / SVG 辅助构建工具（零 innerHTML）
 // ============================================================================
-
-function el(tag, className = '', text = null) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== null) node.textContent = String(text);
-  return node;
-}
 
 function svgEl(tag, attrs = {}) {
   const node = document.createElementNS(SVG_NS, tag);

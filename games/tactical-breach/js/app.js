@@ -10,7 +10,7 @@ import {
 } from './engine.js';
 import { TacticalBreachRenderer } from './render.js';
 import { TacticalBreachAudio } from './audio.js';
-import { registerServiceWorker } from '../../../shared/app-kit.js';
+import { el, registerServiceWorker } from '../../../shared/app-kit.js';
 import { gameStorage } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'tactical_breach_v1';
@@ -72,13 +72,6 @@ export function recordRunResult(career, { score = 0, sector = 1, victory = false
     gamesPlayed: prev.gamesPlayed + 1,
   };
   return { career: next, isNewBest };
-}
-
-function el(tag, className = '', text = null) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== null) node.textContent = String(text);
-  return node;
 }
 
 

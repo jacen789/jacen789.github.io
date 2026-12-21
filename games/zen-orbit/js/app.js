@@ -2,7 +2,7 @@
  * ZEN ORBIT · Minimalist Gravity Slingshot Controller (~135 lines).
  */
 
-import { el } from '../../../shared/app-kit.js';
+import { createOverlayController, el } from '../../../shared/app-kit.js';
 import { celebrate } from '../../../shared/celebrate.js';
 import { bindMuteToggle, createCanvasGame } from '../../../shared/game-shell.js';
 import { readJson, writeJson } from '../../../shared/game-storage.js';
@@ -18,8 +18,7 @@ function boot() {
   const $ = (id) => document.getElementById(id);
   const canvas = $('orbit-canvas');
   const hint = $('zen-hint');
-  const stageOverlay = $('stage-overlay');
-  const winOverlay = $('win-overlay');
+  const overlays = createOverlayController({ stages: $('stage-overlay'), win: $('win-overlay') });
 
   const audio = new Synth({ gain: 0.34 });
   const juice = new JuiceBox({ maxParticles: 90 });
@@ -31,7 +30,10 @@ function boot() {
   let dragStart = null;
   let dragVec = null;
   let aimPreview = [];
+  let crashTimer = 0;
   let elapsed = 0;
+
+  const clearDrag = () => { dragStart = null; dragVec = null; aimPreview = []; };
 
   function syncHud() {
     $('hud-stage-name').textContent = state.stage.name;
@@ -40,20 +42,19 @@ function boot() {
   }
 
   function loadStage(id) {
+    clearTimeout(crashTimer);
     stageId = id;
     state = createOrbitState(id);
-    dragStart = null;
-    dragVec = null;
-    aimPreview = [];
+    clearDrag();
     juice.clear();
-    winOverlay.hidden = true;
-    stageOverlay.hidden = true;
+    overlays.closeAll();
     hint.classList.remove('is-hidden');
     syncHud();
     shell.syncAwake();
   }
 
   function openStages() {
+    clearDrag();
     $('career-strip').textContent = `已通关 ${records.clearedStages.length} / ${STAGES.length} · 一杆入港 ${records.oneShotClears} 次`;
     const list = [...STAGES, createDailyStage()];
     $('stage-grid').replaceChildren(...list.map((s) => {
@@ -66,22 +67,22 @@ function boot() {
       el('strong', { text: s.id === 'daily' ? '★ 每日' : `${String(s.id).padStart(2, '0')} ${s.name}` }),
       el('span', { text: cleared ? '已入港' : `${s.stars.length} 星核` }));
     }));
-    stageOverlay.hidden = false;
+    overlays.open('stages');
   }
 
   function resetAim() {
+    clearTimeout(crashTimer);
     state.phase = 'aim';
     state.probe = { x: state.stage.start[0], y: state.stage.start[1], vx: 0, vy: 0 };
     state.trail = [];
     state.stars.forEach((s) => { s.collected = false; });
-    aimPreview = [];
-    dragVec = null;
+    clearDrag();
     shell.syncAwake();
   }
 
   // Single-gesture drag-anywhere slingshot input
   canvas.addEventListener('pointerdown', (e) => {
-    if (!stageOverlay.hidden || !winOverlay.hidden) return;
+    if (overlays.isOpen()) return;
     audio.unlock();
     if (state.phase === 'flying' || state.phase === 'crashed') resetAim();
     dragStart = renderer.clientToWorld(e.clientX, e.clientY);
@@ -102,9 +103,7 @@ function boot() {
     const cur = renderer.clientToWorld(e.clientX, e.clientY);
     const vx = (dragStart.x - cur.x) * 2.1;
     const vy = (dragStart.y - cur.y) * 2.1;
-    dragStart = null;
-    dragVec = null;
-    aimPreview = [];
+    clearDrag();
     if (launchProbe(state, vx, vy)) {
       hint.classList.add('is-hidden');
       audio.tone({ type: 'triangle', freq: 330, endFreq: 520, dur: 0.14, vol: 0.2 });
@@ -113,24 +112,26 @@ function boot() {
     }
   };
   canvas.addEventListener('pointerup', releaseShot);
-  canvas.addEventListener('pointercancel', () => { dragStart = null; dragVec = null; aimPreview = []; });
+  canvas.addEventListener('pointercancel', clearDrag);
 
+  const nextStage = () => loadStage(stageId === 'daily' ? 1 : (Number(stageId) % STAGES.length) + 1);
   window.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyR' && stageOverlay.hidden && winOverlay.hidden) loadStage(stageId);
+    if (e.code === 'Escape' && overlays.isOpen('stages')) { overlays.close('stages'); return; }
+    if ((e.code === 'Enter' || e.code === 'Space') && overlays.isOpen('win')) { e.preventDefault(); nextStage(); return; }
+    if (e.code === 'KeyR' && !overlays.isOpen()) loadStage(stageId);
   });
   $('btn-reset').addEventListener('click', () => loadStage(stageId));
   $('btn-stages').addEventListener('click', openStages);
-  $('btn-close-stages').addEventListener('click', () => { stageOverlay.hidden = true; });
+  $('btn-close-stages').addEventListener('click', () => overlays.close('stages'));
   $('btn-replay').addEventListener('click', () => loadStage(stageId));
-  $('btn-next').addEventListener('click', () => {
-    loadStage(stageId === 'daily' ? 1 : (Number(stageId) % STAGES.length) + 1);
-  });
+  $('btn-next').addEventListener('click', nextStage);
   bindMuteToggle($('btn-mute'), audio);
 
   const shell = createCanvasGame({
     canvas,
     onResize: ({ width, height, dpr }) => renderer.resize(width, height, dpr),
     isActive: () => state.phase === 'flying',
+    onInputReset: clearDrag,
     onFrame: (rawDt) => {
       elapsed += rawDt;
       const dt = juice.step(rawDt);
@@ -145,7 +146,8 @@ function boot() {
             audio.tone({ type: 'sawtooth', freq: 150, endFreq: 68, dur: 0.16, vol: 0.18, filter: 480 });
             juice.shake(0.24, 6);
             juice.burst(ev.x, ev.y, { count: 14, color: '#fb7185', speed: 140, life: 0.35 });
-            setTimeout(() => { if (state.phase === 'crashed') resetAim(); }, 480);
+            clearTimeout(crashTimer);
+            crashTimer = setTimeout(() => { if (state.phase === 'crashed') resetAim(); }, 480);
           } else if (ev.type === 'win') {
             records = applyClearToRecords(records, state.stage, ev.score, ev.oneShot);
             writeJson(STORAGE_KEY, records);
@@ -155,7 +157,7 @@ function boot() {
             $('win-sub').textContent = ev.oneShot ? 'ONE-SHOT PERFECTION · 一杆入港' : `${state.shots} 次发射入港`;
             $('win-title').textContent = `${state.stage.name} · 通关`;
             $('win-score').textContent = `+${ev.score.toLocaleString()}`;
-            winOverlay.hidden = false;
+            overlays.open('win');
             shell.syncAwake();
           }
         }

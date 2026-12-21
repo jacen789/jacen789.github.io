@@ -106,6 +106,16 @@
   animation-timing-function: var(--fx-ease);
 }
 
+/* Prevent background page scroll chaining under modal <dialog> */
+:where(dialog:modal) {
+  overscroll-behavior: contain;
+}
+
+:where(dialog)::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
 /* Native <dialog> smooth top-layer entry for all dialogs (low specificity via :where) */
 :where(dialog[open]) {
   opacity: 1;

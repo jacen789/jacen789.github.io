@@ -56,21 +56,24 @@
 
         <div class="track-grid" id="track-grid" role="radiogroup" aria-label="选择挑战曲目"></div>
 
-        <div class="control-row">
-          <label class="ctrl-item" for="speed-select">
-            <span>流速</span>
-            <select class="ui-select" id="speed-select">
-              <option value="1">1.0× 标准</option>
-              <option value="1.15">1.15× 疾速</option>
-              <option value="1.25">1.25× 极速</option>
-            </select>
-          </label>
-          <label class="ctrl-item" for="offset-range">
-            <span>延迟校准 <strong id="offset-val">0 ms</strong></span>
-            <input type="range" id="offset-range" min="-100" max="100" step="5" value="0" aria-valuetext="0 毫秒">
-          </label>
-          <a class="ui-chip" href="../../index.html#game-backup">备份战绩</a>
-        </div>
+        <details class="ui-disclosure">
+          <summary>流速与延迟校准 <span id="tune-summary">1.0× · 0 ms</span></summary>
+          <div class="control-row">
+            <label class="ctrl-item" for="speed-select">
+              <span>流速</span>
+              <select class="ui-select" id="speed-select">
+                <option value="1">1.0× 标准</option>
+                <option value="1.15">1.15× 疾速</option>
+                <option value="1.25">1.25× 极速</option>
+              </select>
+            </label>
+            <label class="ctrl-item" for="offset-range">
+              <span>延迟校准 <strong id="offset-val">0 ms</strong></span>
+              <input type="range" id="offset-range" min="-100" max="100" step="5" value="0" aria-valuetext="0 毫秒">
+            </label>
+            <a class="ui-chip" href="../../index.html#game-backup">备份战绩</a>
+          </div>
+        </details>
 
         <div class="ui-panel-head">
           <p class="key-hint">键盘 <kbd class="ui-kbd">D</kbd> <kbd class="ui-kbd">F</kbd> <kbd class="ui-kbd">J</kbd> <kbd class="ui-kbd">K</kbd> 或触控 4 轨 · 15 连击 FEVER ×2</p>

@@ -93,7 +93,13 @@ export function formatBytes(bytes, decimals = 1) {
     value /= 1024;
     idx += 1;
   }
-  return `${value.toFixed(decimals)} ${units[idx]}`;
+  const precision = decimals === 'adaptive' ? (idx === 0 ? (value >= 100 ? 0 : 1) : 2) : decimals;
+  return `${value.toFixed(precision)} ${units[idx]}`;
+}
+
+export function formatClock(seconds) {
+  const total = Math.max(0, Math.floor(Number(seconds) || 0));
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
 }
 
 export function createToast(target, defaultDurationMs = 2400, activeClass = 'show') {
@@ -145,7 +151,9 @@ export function resizeCanvasDpr(canvas, width, height, maxDpr = 2) {
 
 export function el(tag, props = null, ...children) {
   const node = document.createElement(tag);
-  if (props) {
+  if (typeof props === 'string') {
+    if (props) node.className = props;
+  } else if (props) {
     for (const [key, val] of Object.entries(props)) {
       if (val === undefined || val === null || val === false) continue;
       if (key === 'className' || key === 'class') node.className = String(val);
@@ -207,17 +215,106 @@ export function watchReducedMotion(onChange) {
   return () => mq.removeEventListener?.('change', handler);
 }
 
+export function openDialog(dialog) {
+  if (!dialog) return;
+  if ('returnValue' in dialog) dialog.returnValue = '';
+  if (typeof dialog.showModal === 'function') {
+    if (!dialog.open) dialog.showModal();
+  } else {
+    dialog.setAttribute?.('open', '');
+  }
+}
+
+export function closeDialog(dialog, returnValue) {
+  if (!dialog) return;
+  if (typeof dialog.close === 'function') {
+    if (dialog.open !== false) {
+      if (returnValue !== undefined) dialog.close(returnValue);
+      else dialog.close();
+    }
+  } else {
+    dialog.removeAttribute?.('open');
+  }
+}
+
+export function createStateMachine(initial, transitions, onChange = null) {
+  let current = initial;
+  return {
+    get state() { return current; },
+    is(...states) { return states.includes(current); },
+    can(next) { return Boolean(transitions[current]?.includes(next)); },
+    transition(next, payload) {
+      if (next === current || !transitions[current]?.includes(next)) return false;
+      const prev = current;
+      current = next;
+      onChange?.(current, prev, payload);
+      return true;
+    },
+    reset(state = initial) {
+      const prev = current;
+      current = state;
+      if (prev !== current) onChange?.(current, prev);
+    },
+  };
+}
+
+export function createOverlayController(overlays = {}, onChange = null) {
+  let active = null;
+  const sync = (next) => {
+    active = next && overlays[next] ? next : null;
+    for (const [key, node] of Object.entries(overlays)) {
+      if (node) node.hidden = key !== active;
+    }
+    onChange?.(active);
+    return active;
+  };
+  return {
+    get active() { return active; },
+    isOpen(name) { return name ? active === name : active !== null; },
+    open(name) { return sync(name); },
+    close(name) { return (!name || active === name) ? sync(null) : active; },
+    closeAll() { return sync(null); },
+  };
+}
+
+export function watchAutoHideBar(bar) {
+  if (!bar || typeof window === 'undefined' || typeof document === 'undefined') return () => {};
+  if (typeof CSS !== 'undefined' && CSS.supports?.('container-type', 'scroll-state')) return () => {};
+  let lastY = Math.max(0, window.scrollY || 0);
+  const onScroll = () => {
+    const maxY = Math.max(0, (document.documentElement?.scrollHeight || 0) - (window.innerHeight || 0));
+    const y = clamp(window.scrollY || 0, 0, maxY);
+    if (y === lastY) return;
+    bar.classList?.toggle('is-hidden', y > lastY && y > (bar.offsetHeight || 48));
+    lastY = y;
+  };
+  window.addEventListener('scroll', onScroll, { passive: true });
+  return () => window.removeEventListener('scroll', onScroll);
+}
+
 export function bindDialogFallback(dialog, triggerBtn = null, signal = undefined) {
   if (!dialog) return;
   const opts = signal ? { signal } : undefined;
   if (triggerBtn && typeof HTMLButtonElement !== 'undefined' && !('commandForElement' in HTMLButtonElement.prototype)) {
-    triggerBtn.addEventListener('click', () => {
-      if (!dialog.open) dialog.showModal();
-    }, opts);
+    triggerBtn.addEventListener('click', () => openDialog(dialog), opts);
   }
   if (typeof HTMLDialogElement !== 'undefined' && !('closedBy' in HTMLDialogElement.prototype)) {
+    let pressedOutside = false;
+    let sawPointerDown = false;
+    dialog.addEventListener('pointerdown', (event) => {
+      sawPointerDown = true;
+      pressedOutside = isOutsideDialog(dialog, event);
+    }, opts);
+    dialog.addEventListener('pointerup', (event) => {
+      if (pressedOutside && isOutsideDialog(dialog, event)) closeDialog(dialog);
+      pressedOutside = false;
+    }, opts);
     dialog.addEventListener('click', (event) => {
-      if (isOutsideDialog(dialog, event)) dialog.close();
+      if (sawPointerDown) {
+        sawPointerDown = false;
+        return;
+      }
+      if (isOutsideDialog(dialog, event)) closeDialog(dialog);
     }, opts);
   }
 }
@@ -233,7 +330,7 @@ export function bindDialogFallbacks(root = typeof document !== 'undefined' ? doc
     for (const btn of root.querySelectorAll('button[command="show-modal"][commandfor]')) {
       btn.addEventListener('click', () => {
         const target = document.getElementById(btn.getAttribute('commandfor'));
-        if (target && typeof target.showModal === 'function' && !target.open) target.showModal();
+        if (target) openDialog(target);
       });
     }
   }

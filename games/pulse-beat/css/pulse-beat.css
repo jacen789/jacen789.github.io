@@ -44,7 +44,9 @@
   border: 1px solid rgba(92, 200, 255, 0.3);
   background: rgba(15, 23, 42, 0.36);
   color: rgba(241, 245, 249, 0.72);
-  font: 800 15px/1 inherit;
+  font-size: 15px;
+  font-weight: 800;
+  line-height: 1;
   cursor: pointer;
   touch-action: none;
   transition: transform 70ms ease, background 70ms ease, border-color 70ms ease;

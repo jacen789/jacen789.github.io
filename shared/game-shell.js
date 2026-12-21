@@ -13,6 +13,7 @@ export function createCanvasGame({
   onFrame,
   isActive = () => false,
   onVisibilityPause = null,
+  onInputReset = null,
   maxDpr = 2,
   registerSw = true,
 }) {
@@ -42,15 +43,23 @@ export function createCanvasGame({
     rafId = window.requestAnimationFrame(tick);
   }
 
+  const onBlur = () => {
+    onInputReset?.();
+  };
+
   const onVis = () => {
-    if (document.hidden && isActive() && onVisibilityPause) {
-      onVisibilityPause();
-      syncAwake();
+    if (document.hidden) {
+      onInputReset?.();
+      if (isActive() && onVisibilityPause) {
+        onVisibilityPause();
+        syncAwake();
+      }
     }
   };
 
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     window.addEventListener('resize', resize);
+    window.addEventListener('blur', onBlur);
     document.addEventListener('visibilitychange', onVis);
     resize();
     if (registerSw) registerServiceWorker();
@@ -65,6 +74,7 @@ export function createCanvasGame({
       if (typeof window !== 'undefined') {
         window.cancelAnimationFrame(rafId);
         window.removeEventListener('resize', resize);
+        window.removeEventListener('blur', onBlur);
       }
       if (typeof document !== 'undefined') {
         document.removeEventListener('visibilitychange', onVis);

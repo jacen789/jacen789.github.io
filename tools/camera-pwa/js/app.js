@@ -1,6 +1,6 @@
 import { MAX_RECIPES, loadRecipes, saveRecipes } from './recipes.js';
 import { ShutterAudio } from './shutter-audio.js';
-import { bindDialogFallback, clamp, copyText, downloadText, prefersReducedMotion } from '../../../shared/app-kit.js';
+import { bindDialogFallback, clamp, copyText, downloadText, formatBytes, prefersReducedMotion } from '../../../shared/app-kit.js';
 import { gameStorage } from '../../../shared/game-storage.js';
 import {
   SAMPLE_EXIF,
@@ -55,12 +55,6 @@ function svgEl(tag, attrs = {}) {
   const el = document.createElementNS(SVG_NS, tag);
   for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
   return el;
-}
-
-function formatBytes(bytes) {
-  if (!bytes) return '';
-  if (bytes >= 1024 * 1024) return (bytes / (1024 * 1024)).toFixed(2) + ' MB';
-  return Math.max(1, Math.round(bytes / 1024)) + ' KB';
 }
 
 function syncSlider(input, text) {

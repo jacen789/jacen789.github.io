@@ -56,7 +56,21 @@ export function bindSmoothDialogExit(dialog) {
 export function setupLightDismissFallback(dialog) {
   if (!dialog || typeof HTMLDialogElement === 'undefined') return;
   if (!('closedBy' in HTMLDialogElement.prototype)) {
+    let pressedOutside = false;
+    let sawPointerDown = false;
+    dialog.addEventListener('pointerdown', (event) => {
+      sawPointerDown = true;
+      pressedOutside = isOutsideDialog(dialog, event);
+    });
+    dialog.addEventListener('pointerup', (event) => {
+      if (pressedOutside && isOutsideDialog(dialog, event)) closeDialogSmooth(dialog);
+      pressedOutside = false;
+    });
     dialog.addEventListener('click', (event) => {
+      if (sawPointerDown) {
+        sawPointerDown = false;
+        return;
+      }
       if (isOutsideDialog(dialog, event)) closeDialogSmooth(dialog);
     });
   }

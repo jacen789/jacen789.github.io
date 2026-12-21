@@ -8,7 +8,7 @@ import { PALETTES, formatStatValue } from './engine.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
-function el(tag, attrs = {}, text = '') {
+function svgEl(tag, attrs = {}, text = '') {
   const node = document.createElementNS(SVG_NS, tag);
   for (const [k, v] of Object.entries(attrs)) {
     if (v !== undefined && v !== null) node.setAttribute(k, String(v));
@@ -39,7 +39,7 @@ export function renderChartSvg(container, chartData, config, onHover = null) {
   const plotW = width - pad.left - pad.right;
   const plotH = height - pad.top - pad.bottom;
 
-  const svg = el('svg', {
+  const svg = svgEl('svg', {
     xmlns: SVG_NS,
     viewBox: `0 0 ${width} ${height}`,
     role: 'img',
@@ -48,10 +48,10 @@ export function renderChartSvg(container, chartData, config, onHover = null) {
   });
 
   // Obsidian backdrop so exported SVG & PNG stay publication-ready standalone
-  svg.appendChild(el('rect', { x: 0, y: 0, width, height, rx: 14, fill: '#0c1220' }));
+  svg.appendChild(svgEl('rect', { x: 0, y: 0, width, height, rx: 14, fill: '#0c1220' }));
 
   if (title) {
-    svg.appendChild(el('text', {
+    svg.appendChild(svgEl('text', {
       x: pad.left,
       y: 34,
       fill: '#f8fafc',
@@ -64,7 +64,7 @@ export function renderChartSvg(container, chartData, config, onHover = null) {
   const { labels, series } = chartData;
   const n = labels.length;
   if (!n || !series.length) {
-    svg.appendChild(el('text', {
+    svg.appendChild(svgEl('text', {
       x: width / 2,
       y: height / 2,
       'text-anchor': 'middle',
@@ -108,7 +108,7 @@ export function renderChartSvg(container, chartData, config, onHover = null) {
       const iy2 = cy + Math.sin(angle) * innerR;
       const color = palette[idx % palette.length];
 
-      const path = el('path', {
+      const path = svgEl('path', {
         d: `M ${x1} ${y1} A ${outerR} ${outerR} 0 ${large} 1 ${x2} ${y2} L ${ix1} ${iy1} A ${innerR} ${innerR} 0 ${large} 0 ${ix2} ${iy2} Z`,
         fill: color,
         stroke: '#0c1220',
@@ -119,11 +119,11 @@ export function renderChartSvg(container, chartData, config, onHover = null) {
       angle = end;
     });
 
-    svg.appendChild(el('text', {
+    svg.appendChild(svgEl('text', {
       x: cx, y: cy - 6, 'text-anchor': 'middle', fill: '#94a3b8', 'font-size': 12,
       'font-family': 'system-ui, sans-serif',
     }, active.name));
-    svg.appendChild(el('text', {
+    svg.appendChild(svgEl('text', {
       x: cx, y: cy + 18, 'text-anchor': 'middle', fill: '#f8fafc', 'font-size': 20, 'font-weight': 800,
       'font-family': 'system-ui, sans-serif',
     }, formatStatValue(total)));
@@ -136,8 +136,8 @@ export function renderChartSvg(container, chartData, config, onHover = null) {
         const val = Math.max(0, active.values[idx]);
         const pct = ((val / total) * 100).toFixed(1);
         const col = palette[idx % palette.length];
-        svg.appendChild(el('rect', { x: lx, y: ly - 10, width: 12, height: 12, rx: 3, fill: col }));
-        svg.appendChild(el('text', {
+        svg.appendChild(svgEl('rect', { x: lx, y: ly - 10, width: 12, height: 12, rx: 3, fill: col }));
+        svg.appendChild(svgEl('text', {
           x: lx + 18, y: ly, fill: '#e2e8f0', 'font-size': 12, 'font-family': 'system-ui, sans-serif',
         }, `${lbl.slice(0, 12)} · ${pct}%`));
       });
@@ -158,12 +158,12 @@ export function renderChartSvg(container, chartData, config, onHover = null) {
   for (let i = 0; i <= ticks; i += 1) {
     const ratio = i / ticks;
     const y = pad.top + plotH - ratio * plotH;
-    svg.appendChild(el('line', {
+    svg.appendChild(svgEl('line', {
       x1: pad.left, y1: y, x2: pad.left + plotW, y2: y,
       stroke: i === 0 ? 'rgba(148,163,184,0.45)' : 'rgba(148,163,184,0.14)',
       'stroke-dasharray': i === 0 ? null : '4 4',
     }));
-    svg.appendChild(el('text', {
+    svg.appendChild(svgEl('text', {
       x: pad.left - 10, y: y + 4, 'text-anchor': 'end', fill: '#94a3b8', 'font-size': 11,
       'font-family': 'system-ui, sans-serif',
     }, formatStatValue(yMax * ratio)));
@@ -176,7 +176,7 @@ export function renderChartSvg(container, chartData, config, onHover = null) {
     const cx = chartType === 'bar'
       ? pad.left + (i + 0.5) * stepX
       : pad.left + (n > 1 ? i * stepX : plotW / 2);
-    svg.appendChild(el('text', {
+    svg.appendChild(svgEl('text', {
       x: cx, y: pad.top + plotH + 20, 'text-anchor': 'middle', fill: '#cbd5e1', 'font-size': 11,
       'font-family': 'system-ui, sans-serif',
     }, labels[i].slice(0, 10)));
@@ -191,13 +191,13 @@ export function renderChartSvg(container, chartData, config, onHover = null) {
         const h = Math.max(2, (Math.max(0, v) / yMax) * plotH);
         const bx = pad.left + (idx + 0.5) * stepX - groupW / 2 + si * (barW + 4);
         const by = pad.top + plotH - h;
-        const rect = el('rect', { x: bx, y: by, width: barW, height: h, rx: 4, fill: col });
+        const rect = svgEl('rect', { x: bx, y: by, width: barW, height: h, rx: 4, fill: col });
         attachHover(rect, `${labels[idx]} · ${s.name}`, formatStatValue(v), col);
         svg.appendChild(rect);
       });
     });
   } else if (chartType === 'line' || chartType === 'area') {
-    const defs = el('defs');
+    const defs = svgEl('defs');
     svg.appendChild(defs);
 
     series.forEach((s, si) => {
@@ -211,25 +211,25 @@ export function renderChartSvg(container, chartData, config, onHover = null) {
 
       if (chartType === 'area' && pts.length > 1) {
         const gradId = `area-grad-${si}`;
-        const grad = el('linearGradient', { id: gradId, x1: 0, y1: 0, x2: 0, y2: 1 });
-        grad.appendChild(el('stop', { offset: '0%', 'stop-color': col, 'stop-opacity': 0.36 }));
-        grad.appendChild(el('stop', { offset: '100%', 'stop-color': col, 'stop-opacity': 0.02 }));
+        const grad = svgEl('linearGradient', { id: gradId, x1: 0, y1: 0, x2: 0, y2: 1 });
+        grad.appendChild(svgEl('stop', { offset: '0%', 'stop-color': col, 'stop-opacity': 0.36 }));
+        grad.appendChild(svgEl('stop', { offset: '100%', 'stop-color': col, 'stop-opacity': 0.02 }));
         defs.appendChild(grad);
 
         const baseY = pad.top + plotH;
         const d = `M ${pts[0].x} ${baseY} `
           + pts.map((p) => `L ${p.x} ${p.y}`).join(' ')
           + ` L ${pts[pts.length - 1].x} ${baseY} Z`;
-        svg.appendChild(el('path', { d, fill: `url(#${gradId})` }));
+        svg.appendChild(svgEl('path', { d, fill: `url(#${gradId})` }));
       }
 
       const linePath = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x} ${p.y}`).join(' ');
-      svg.appendChild(el('path', {
+      svg.appendChild(svgEl('path', {
         d: linePath, fill: 'none', stroke: col, 'stroke-width': 2.8, 'stroke-linecap': 'round', 'stroke-linejoin': 'round',
       }));
 
       pts.forEach((p) => {
-        const dot = el('circle', { cx: p.x, cy: p.y, r: 4.5, fill: '#0c1220', stroke: col, 'stroke-width': 2.4 });
+        const dot = svgEl('circle', { cx: p.x, cy: p.y, r: 4.5, fill: '#0c1220', stroke: col, 'stroke-width': 2.4 });
         attachHover(dot, `${p.lbl} · ${s.name}`, formatStatValue(p.v), col);
         svg.appendChild(dot);
       });
@@ -240,7 +240,7 @@ export function renderChartSvg(container, chartData, config, onHover = null) {
       s.values.forEach((v, idx) => {
         const px = pad.left + (n > 1 ? idx * stepX : plotW / 2);
         const py = pad.top + plotH - (Math.max(0, v) / yMax) * plotH;
-        const dot = el('circle', { cx: px, cy: py, r: 6.5, fill: col, 'fill-opacity': 0.82, stroke: '#f8fafc', 'stroke-width': 1.2 });
+        const dot = svgEl('circle', { cx: px, cy: py, r: 6.5, fill: col, 'fill-opacity': 0.82, stroke: '#f8fafc', 'stroke-width': 1.2 });
         attachHover(dot, `${labels[idx]} · ${s.name}`, formatStatValue(v), col);
         svg.appendChild(dot);
       });
@@ -253,8 +253,8 @@ export function renderChartSvg(container, chartData, config, onHover = null) {
     const ly = height - 18;
     series.forEach((s, si) => {
       const col = palette[si % palette.length];
-      svg.appendChild(el('rect', { x: lx, y: ly - 10, width: 12, height: 12, rx: 3, fill: col }));
-      svg.appendChild(el('text', {
+      svg.appendChild(svgEl('rect', { x: lx, y: ly - 10, width: 12, height: 12, rx: 3, fill: col }));
+      svg.appendChild(svgEl('text', {
         x: lx + 17, y: ly, fill: '#cbd5e1', 'font-size': 12, 'font-family': 'system-ui, sans-serif',
       }, s.name));
       lx += Math.max(82, s.name.length * 14 + 34);

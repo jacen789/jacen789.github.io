@@ -10,8 +10,9 @@ import { readJpegExifRaw } from '../shared/exif.js';
 import { closeDialogSmooth } from '../shared/dialog.js';
 import {
   clamp, lerp, prefersReducedMotion, watchReducedMotion, registerServiceWorker,
-  downloadBlob, downloadText, copyText, formatBytes, createToast, resizeCanvasDpr,
-  el, bindTablist, bindDialogFallback, bindDialogFallbacks, isImeEvent, isOutsideDialog,
+  downloadBlob, downloadText, copyText, formatBytes, formatClock, createToast, resizeCanvasDpr,
+  el, bindTablist, openDialog, closeDialog, createStateMachine, createOverlayController,
+  watchAutoHideBar, bindDialogFallback, bindDialogFallbacks, isImeEvent, isOutsideDialog,
 } from '../shared/app-kit.js';
 import { createCanvasGame, bindMuteToggle, bindTouchPads } from '../shared/game-shell.js';
 
@@ -156,4 +157,74 @@ test('shared/app-kit primitives work deterministically and safely in Node', asyn
   shell.destroy();
   bindMuteToggle(null, null);
   bindTouchPads([], () => {});
+});
+
+test('shared/app-kit state machine, overlay mutex, dialog helpers, and formatters enforce invariants', () => {
+  assert.equal(formatBytes(251904, 'adaptive'), '246 KB');
+  assert.equal(formatBytes(1_929_379, 'adaptive'), '1.84 MB');
+  assert.equal(formatClock(0), '00:00');
+  assert.equal(formatClock(125.9), '02:05');
+  assert.equal(formatClock(-5), '00:00');
+
+  const log = [];
+  const fsm = createStateMachine('lobby', {
+    lobby: ['playing'],
+    playing: ['paused', 'finished'],
+    paused: ['playing', 'lobby'],
+    finished: ['lobby'],
+  }, (next, prev, payload) => log.push([prev, next, payload]));
+
+  assert.equal(fsm.state, 'lobby');
+  assert.equal(fsm.is('lobby'), true);
+  assert.equal(fsm.can('finished'), false);
+  assert.equal(fsm.transition('finished'), false);
+  assert.equal(fsm.state, 'lobby');
+  assert.equal(fsm.transition('playing', { id: 1 }), true);
+  assert.equal(fsm.transition('paused'), true);
+  assert.equal(fsm.transition('finished'), false);
+  assert.equal(fsm.transition('playing'), true);
+  assert.equal(fsm.transition('finished'), true);
+  assert.deepEqual(log, [
+    ['lobby', 'playing', { id: 1 }],
+    ['playing', 'paused', undefined],
+    ['paused', 'playing', undefined],
+    ['playing', 'finished', undefined],
+  ]);
+  fsm.reset('lobby');
+  assert.equal(fsm.state, 'lobby');
+
+  const a = { hidden: true };
+  const b = { hidden: true };
+  const overlays = createOverlayController({ a, b });
+  assert.equal(overlays.isOpen(), false);
+  overlays.open('a');
+  assert.equal(overlays.active, 'a');
+  assert.equal(a.hidden, false);
+  assert.equal(b.hidden, true);
+  overlays.open('b');
+  assert.equal(a.hidden, true);
+  assert.equal(b.hidden, false);
+  overlays.close('a');
+  assert.equal(overlays.active, 'b');
+  overlays.closeAll();
+  assert.equal(overlays.active, null);
+  assert.equal(a.hidden, true);
+  assert.equal(b.hidden, true);
+
+  const mockDialog = {
+    open: false,
+    returnValue: 'stale',
+    showModal() { this.open = true; },
+    close(val) { this.open = false; if (val !== undefined) this.returnValue = val; },
+  };
+  openDialog(mockDialog);
+  assert.equal(mockDialog.open, true);
+  assert.equal(mockDialog.returnValue, '');
+  closeDialog(mockDialog, 'ok');
+  assert.equal(mockDialog.open, false);
+  assert.equal(mockDialog.returnValue, 'ok');
+
+  const stopBar = watchAutoHideBar(null);
+  assert.equal(typeof stopBar, 'function');
+  stopBar();
 });

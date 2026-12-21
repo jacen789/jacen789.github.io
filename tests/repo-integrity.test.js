@@ -486,6 +486,18 @@ test('Less is More guardrails: single-source shared primitives and zero duplicat
     if (rel !== 'shared/app-kit.js' && /\bmatchMedia\??\.\(\s*['"]\(prefers-reduced-motion/.test(code)) {
       violations.push(`${rel}: inline reduced-motion query (use shared/app-kit.js)`);
     }
+    if (rel !== 'shared/app-kit.js' && /\bfunction\s+(?:el|createEl|makeEl)\s*\(/.test(code)) {
+      violations.push(`${rel}: duplicate DOM builder helper (use el from shared/app-kit.js)`);
+    }
+    if (rel !== 'shared/app-kit.js' && /\bfunction\s+formatBytes\s*\(/.test(code)) {
+      violations.push(`${rel}: duplicate formatBytes (use formatBytes from shared/app-kit.js)`);
+    }
+    if (rel !== 'shared/app-kit.js' && /\bfunction\s+formatClock\s*\(/.test(code)) {
+      violations.push(`${rel}: duplicate formatClock (use formatClock from shared/app-kit.js)`);
+    }
+    if (rel !== 'shared/app-kit.js' && /\bfunction\s+(?:openDialogSafe|closeDialogSafe)\s*\(/.test(code)) {
+      violations.push(`${rel}: duplicate dialog open/close wrapper (use openDialog/closeDialog from shared/app-kit.js)`);
+    }
   }
 
   const cssFiles = walkFiles(REPO_ROOT).filter((f) => f.endsWith('.css') && !f.startsWith(path.join(REPO_ROOT, 'shared') + path.sep));
@@ -503,6 +515,15 @@ test('Less is More guardrails: single-source shared primitives and zero duplicat
     }
     if (/@starting-style\b/.test(css)) {
       violations.push(`${rel}: duplicate dialog @starting-style (provided by shared/fx.css)`);
+    }
+  }
+
+  const htmlFiles = walkFiles(REPO_ROOT).filter((f) => f.endsWith('.html'));
+  for (const abs of htmlFiles) {
+    const rel = path.relative(REPO_ROOT, abs).split(path.sep).join('/');
+    const html = fs.readFileSync(abs, 'utf8');
+    if (/<dialog\b[^>]*(?:\brole=["']dialog["']|\baria-modal=)/i.test(html)) {
+      violations.push(`${rel}: redundant role="dialog" or aria-modal on native <dialog>`);
     }
   }
 

@@ -17,7 +17,7 @@ import {
 import { AstraBladeEngine, getDailyKey, getDailyWeaponId } from './engine.js';
 import { AstraBladeRenderer } from './render.js';
 import { AstraBladeAudio } from './audio.js';
-import { registerServiceWorker, watchReducedMotion } from '../../../shared/app-kit.js';
+import { el, formatClock, registerServiceWorker, watchReducedMotion } from '../../../shared/app-kit.js';
 import { gameStorage } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'astra_blade_v1';
@@ -89,21 +89,6 @@ export function recordRunResult(
     dailyCleared: nextDaily.slice(-30),
   };
   return { career: next, isNewBest };
-}
-
-function el(tag, className = '', text = null) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== null) node.textContent = String(text);
-  return node;
-}
-
-
-function formatClock(sec) {
-  const total = Math.max(0, Math.floor(sec));
-  const m = String(Math.floor(total / 60)).padStart(2, '0');
-  const s = String(total % 60).padStart(2, '0');
-  return `${m}:${s}`;
 }
 
 function boot() {

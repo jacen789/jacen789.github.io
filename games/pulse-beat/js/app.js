@@ -2,7 +2,7 @@
  * PULSE BEAT · Slim Game Controller powered by shared/game-shell.js & shared/app-kit.js.
  */
 
-import { el } from '../../../shared/app-kit.js';
+import { createOverlayController, createStateMachine, el } from '../../../shared/app-kit.js';
 import { celebrate } from '../../../shared/celebrate.js';
 import { bindMuteToggle, bindTouchPads, createCanvasGame } from '../../../shared/game-shell.js';
 import { readJson, writeJson } from '../../../shared/game-storage.js';
@@ -24,8 +24,7 @@ const KEY_TO_LANE = new Map([
 function boot() {
   const $ = (id) => document.getElementById(id);
   const canvas = $('pulse-canvas');
-  const lobbyOverlay = $('lobby-overlay');
-  const resultOverlay = $('result-overlay');
+  const overlays = createOverlayController({ lobby: $('lobby-overlay'), result: $('result-overlay') });
   const btnPause = $('btn-pause');
   const speedSelect = $('speed-select');
   const offsetRange = $('offset-range');
@@ -39,13 +38,29 @@ function boot() {
   let selectedTrackId = new URLSearchParams(window.location.search).get('mode') === 'daily' ? 'daily' : TRACKS[0].id;
   let session = null;
 
+  const flow = createStateMachine('lobby', {
+    lobby: ['playing'],
+    playing: ['paused', 'finished', 'lobby'],
+    paused: ['playing', 'lobby'],
+    finished: ['playing', 'lobby'],
+  }, (next) => {
+    btnPause.disabled = !(next === 'playing' || next === 'paused');
+    btnPause.textContent = next === 'paused' ? '继续' : '暂停';
+    if (next === 'lobby') overlays.open('lobby');
+    else if (next === 'finished') overlays.open('result');
+    else overlays.closeAll();
+  });
+
   offsetRange.value = String(records.offsetMs || 0);
-  const syncOffsetLabel = () => {
+  const syncTuningLabel = () => {
     const val = Number(offsetRange.value) || 0;
-    $('offset-val').textContent = `${val >= 0 ? '+' : ''}${val} ms`;
+    const offsetText = `${val > 0 ? '+' : ''}${val} ms`;
+    $('offset-val').textContent = offsetText;
     offsetRange.setAttribute('aria-valuetext', `${val} 毫秒`);
+    const summary = $('tune-summary');
+    if (summary) summary.textContent = `${Number(speedSelect.value || 1).toFixed(2).replace(/0$/, '')}× · ${offsetText}`;
   };
-  syncOffsetLabel();
+  syncTuningLabel();
 
   function renderLobby() {
     $('career-strip').textContent = `最高分 ${records.bestScore.toLocaleString()} · 最大连击 ${records.bestCombo} · 全连 ${records.fullCombos} 次`;
@@ -73,34 +88,40 @@ function boot() {
     $('song-progress').style.width = `${Math.min(100, Math.max(0, (session.elapsedSec / session.chart.durationSec) * 100)).toFixed(1)}%`;
   }
 
+  const canvasPointers = new Map();
+  function releaseAllLanes() {
+    canvasPointers.clear();
+    lanePads.forEach((pad, idx) => {
+      pad.classList.remove('is-active');
+      if (session) session.laneHeld[idx] = false;
+    });
+  }
+
   function startTrack(trackId = selectedTrackId) {
     audio.unlock();
     selectedTrackId = trackId;
     records.offsetMs = Number(offsetRange.value) || 0;
     writeJson(STORAGE_KEY, records);
 
+    releaseAllLanes();
     session = createSession(trackId, { speed: Number(speedSelect.value) || 1, offsetMs: records.offsetMs });
     shell.resetClock();
     juice.clear();
-    btnPause.disabled = false;
-    btnPause.textContent = '暂停';
-    lobbyOverlay.hidden = true;
-    resultOverlay.hidden = true;
+    flow.reset('playing');
     syncHud();
     shell.syncAwake();
   }
 
   function openLobby() {
     if (session && session.phase === 'playing') session.phase = 'paused';
-    btnPause.disabled = true;
+    releaseAllLanes();
     renderLobby();
-    resultOverlay.hidden = true;
-    lobbyOverlay.hidden = false;
+    flow.reset('lobby');
     shell.syncAwake();
   }
 
   function finishTrack() {
-    btnPause.disabled = true;
+    releaseAllLanes();
     const summary = summarizeSession(session);
     const updated = applyResultToRecords(records, summary);
     records = updated.records;
@@ -122,7 +143,7 @@ function boot() {
       `GOOD ${summary.counts.good}`, `MISS ${summary.counts.miss}`,
     ].map((text) => el('span', { text })));
 
-    resultOverlay.hidden = false;
+    flow.transition('finished');
     shell.syncAwake();
   }
 
@@ -131,7 +152,7 @@ function boot() {
     lanePads[lane]?.classList.toggle('is-active', down);
     if (!session) return;
     session.laneHeld[lane] = down;
-    if (!down || session.phase !== 'playing') return;
+    if (!down || !flow.is('playing')) return;
     audio.unlock();
     const hit = judgeLaneHit(session, lane);
     if (hit) {
@@ -144,22 +165,25 @@ function boot() {
   }
 
   function togglePause() {
-    if (!session || session.phase === 'finished') return;
-    const resuming = session.phase !== 'playing';
-    session.phase = resuming ? 'playing' : 'paused';
-    btnPause.textContent = resuming ? '暂停' : '继续';
-    if (resuming) shell.resetClock();
+    if (!session) return;
+    if (flow.is('playing') && flow.transition('paused')) {
+      session.phase = 'paused';
+      releaseAllLanes();
+    } else if (flow.is('paused') && flow.transition('playing')) {
+      session.phase = 'playing';
+      shell.resetClock();
+    }
     shell.syncAwake();
   }
 
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
-    if ((e.code === 'Escape' || e.code === 'KeyP') && session && session.phase !== 'finished' && lobbyOverlay.hidden && resultOverlay.hidden) {
+    if ((e.code === 'Escape' || e.code === 'KeyP') && flow.is('playing', 'paused')) {
       togglePause();
       return;
     }
     const lane = KEY_TO_LANE.get(e.code);
-    if (lane !== undefined) { e.preventDefault(); setLane(lane, true); }
+    if (lane !== undefined && flow.is('playing')) { e.preventDefault(); setLane(lane, true); }
   });
   window.addEventListener('keyup', (e) => {
     const lane = KEY_TO_LANE.get(e.code);
@@ -167,9 +191,8 @@ function boot() {
   });
 
   bindTouchPads(lanePads, (pad, down) => setLane(Number(pad.dataset.lane), down));
-  const canvasPointers = new Map();
   canvas.addEventListener('pointerdown', (e) => {
-    if (!session || session.phase !== 'playing') return;
+    if (!session || !flow.is('playing')) return;
     const lane = renderer.hitLaneFromClientX(e.clientX);
     if (lane >= 0) { canvasPointers.set(e.pointerId, lane); setLane(lane, true); }
   });
@@ -186,8 +209,9 @@ function boot() {
   $('btn-res-lobby').addEventListener('click', openLobby);
   btnPause.addEventListener('click', togglePause);
   bindMuteToggle($('btn-mute'), audio);
+  speedSelect.addEventListener('change', syncTuningLabel);
   offsetRange.addEventListener('input', () => {
-    syncOffsetLabel();
+    syncTuningLabel();
     records.offsetMs = Number(offsetRange.value) || 0;
     writeJson(STORAGE_KEY, records);
   });
@@ -195,11 +219,12 @@ function boot() {
   const shell = createCanvasGame({
     canvas,
     onResize: ({ width, height, dpr }) => renderer.resize(width, height, dpr),
-    isActive: () => Boolean(session && session.phase === 'playing'),
-    onVisibilityPause: () => { if (session?.phase === 'playing') togglePause(); },
+    isActive: () => flow.is('playing'),
+    onVisibilityPause: () => { if (flow.is('playing')) togglePause(); },
+    onInputReset: releaseAllLanes,
     onFrame: (rawDt) => {
       const dt = juice.step(rawDt);
-      if (session && session.phase === 'playing') {
+      if (session && flow.is('playing')) {
         const prev = session.phase;
         stepSession(session, dt, (step) => audio.playStep(step, session.track), (note) => {
           renderer.triggerJudge('miss', note.lane, 0);
@@ -213,6 +238,7 @@ function boot() {
   });
 
   renderLobby();
+  overlays.open('lobby');
 }
 
 if (typeof document !== 'undefined') {

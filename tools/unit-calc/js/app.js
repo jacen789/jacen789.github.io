@@ -21,7 +21,7 @@ import {
   WORLD_TIMEZONES,
   formatTimezoneSnapshot,
 } from './engine.js';
-import { registerServiceWorker, copyText as copyToClipboard, createToast, bindDialogFallback, isImeEvent } from '../../../shared/app-kit.js';
+import { el as createEl, registerServiceWorker, copyText as copyToClipboard, createToast, bindDialogFallback, isImeEvent } from '../../../shared/app-kit.js';
 import { gameStorage } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'unit_calc_v1';
@@ -118,13 +118,6 @@ export function pushTapeEntry(tapeList, entry, maxItems = MAX_TAPE_ITEMS) {
 function setText(id, text) {
   const el = document.getElementById(id);
   if (el) el.textContent = text;
-}
-
-function createEl(tag, className, text) {
-  const el = document.createElement(tag);
-  if (className) el.className = className;
-  if (text !== undefined) el.textContent = text;
-  return el;
 }
 
 const CAT_ICON_PATHS = Object.freeze({

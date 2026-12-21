@@ -16,7 +16,7 @@ import {
   resolveCardSpec,
 } from './engine.js';
 import { SpireAudio } from './audio.js';
-import { registerServiceWorker } from '../../../shared/app-kit.js';
+import { el, registerServiceWorker } from '../../../shared/app-kit.js';
 import { gameStorage } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'spire_core_v1';
@@ -90,13 +90,6 @@ export function recordRunResult(
 // ==================== PURE DOM & SVG HELPERS (ZERO innerHTML) ====================
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function el(tag, className = '', text = null) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== null) node.textContent = String(text);
-  return node;
-}
 
 function svgEl(tag, attrs = {}, children = []) {
   const node = document.createElementNS(SVG_NS, tag);

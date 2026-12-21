@@ -1,3 +1,4 @@
+import { openDialog, watchAutoHideBar } from '../../shared/app-kit.js';
 import { bindSmoothDialogExit, setupLightDismissFallback } from '../../shared/dialog.js';
 import { readJson, writeJson } from '../../shared/game-storage.js';
 import { runViewTransition } from '../../shared/view-transition.js';
@@ -20,7 +21,7 @@ function loadLibrary() {
 function showDetails(id) {
   const dialog = document.getElementById(id + '-info');
   if (!dialog) return;
-  dialog.showModal();
+  openDialog(dialog);
   if (id === 'goldhand') {
     syncHeroRecordBadge(HAND_TYPES.length);
     return;
@@ -35,6 +36,7 @@ function showDetails(id) {
 }
 
 function boot() {
+  watchAutoHideBar(document.querySelector('.top-bar'));
   bindBackup();
   bindWakePreference(document.getElementById('wake-play'));
   bindAppUpdates();

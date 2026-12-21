@@ -19,8 +19,15 @@ import {
 } from './engine.js';
 import { SurvivorRenderer } from './render.js';
 import { SurvivorAudio } from './audio.js';
-import { registerServiceWorker } from '../../../shared/app-kit.js';
+import {
+  closeDialog as closeDialogSafe,
+  el as createEl,
+  formatClock,
+  openDialog as openDialogSafe,
+  registerServiceWorker,
+} from '../../../shared/app-kit.js';
 
+export { formatClock };
 export const STORAGE_KEY = 'orbit_survivor_v1';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
@@ -38,13 +45,6 @@ const ICON_PATHS = Object.freeze({
   engine: 'M5 12h9m0 0-4-4m4 4-4 4m8-10v12',
   fury: 'M12 2l2.8 6.2L21 9l-4.8 4.4L17.5 20 12 16.6 6.5 20l1.3-6.6L3 9l6.2-.8L12 2z',
 });
-
-export function formatClock(seconds) {
-  const s = Math.max(0, Math.floor(seconds));
-  const mm = String(Math.floor(s / 60)).padStart(2, '0');
-  const ss = String(s % 60).padStart(2, '0');
-  return `${mm}:${ss}`;
-}
 
 export function loadRecords() {
   const fallback = { bestTime: 0, bestKills: 0, bestLevel: 1, wins: 0 };
@@ -95,31 +95,6 @@ function createGlyphSvg(iconName, strokeColor, className = '') {
   path.setAttribute('d', ICON_PATHS[iconName] || ICON_PATHS.blades);
   svg.appendChild(path);
   return svg;
-}
-
-function openDialogSafe(dialog) {
-  if (!dialog) return;
-  if (typeof dialog.showModal === 'function') {
-    if (!dialog.open) dialog.showModal();
-  } else {
-    dialog.setAttribute('open', '');
-  }
-}
-
-function closeDialogSafe(dialog) {
-  if (!dialog) return;
-  if (typeof dialog.close === 'function') {
-    if (dialog.open) dialog.close();
-  } else {
-    dialog.removeAttribute('open');
-  }
-}
-
-function createEl(tag, className, text) {
-  const el = document.createElement(tag);
-  if (className) el.className = className;
-  if (text !== undefined) el.textContent = text;
-  return el;
 }
 
 function bootstrap() {
@@ -683,14 +658,16 @@ function bootstrap() {
     }
   });
 
-  window.addEventListener('blur', () => {
+  const suspendRun = () => {
     keys.clear();
     releaseStick();
     if (engine.state === 'playing') {
       engine.setPaused(true);
       openPauseModal();
     }
-  });
+  };
+  window.addEventListener('blur', suspendRun);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) suspendRun(); });
 
   // ===== Dialog & Button Events =====
   ui.levelUpDialog.addEventListener('cancel', (e) => e.preventDefault());

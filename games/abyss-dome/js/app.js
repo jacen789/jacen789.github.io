@@ -16,7 +16,7 @@ import {
 import { AbyssDomeGame, PHASES, getDailyKey } from './engine.js';
 import { AbyssDomeRenderer } from './render.js';
 import { AbyssDomeAudio } from './audio.js';
-import { registerServiceWorker, watchReducedMotion, createToast } from '../../../shared/app-kit.js';
+import { el, registerServiceWorker, watchReducedMotion, createToast } from '../../../shared/app-kit.js';
 import { gameStorage } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'abyss_dome_v1';
@@ -89,13 +89,6 @@ export function recordRunResult(career, {
     career: next,
     isNewBest: safeScore > prev.bestScore,
   };
-}
-
-function el(tag, className = '', text = null) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== null) node.textContent = String(text);
-  return node;
 }
 
 function formatCost(cost) {

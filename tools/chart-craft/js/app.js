@@ -40,19 +40,29 @@ function boot() {
     tooltip.style.top = `${Math.max(12, info.y - 34)}px`;
   };
 
+  const exportBtns = ['btn-export-svg', 'btn-export-png', 'btn-export-json', 'btn-copy-stats'].map($);
+  const setExportEnabled = (ok) => exportBtns.forEach((btn) => { if (btn) btn.disabled = !ok; });
+
+  const hideTooltip = () => { tooltip.hidden = true; };
+  window.addEventListener('blur', hideTooltip);
+  window.addEventListener('scroll', hideTooltip, { passive: true });
+
   const syncTypePills = () => typePills.forEach((p) => p.setAttribute('aria-checked', String(p.dataset.type === state.chartType)));
   const redrawChart = () => {
+    hideTooltip();
     if (dataset) currentSvg = renderChartSvg($('chart-stage'), extractChartData(dataset, state.xCol, state.seriesCols), state, handleHover);
   };
 
   function renderControls() {
     xColSelect.replaceChildren(...dataset.headers.map((h) => el('option', { value: h, text: h, selected: h === state.xCol })));
+    const lockSingle = state.seriesCols.length <= 1;
     $('series-chips').replaceChildren(...dataset.numericCols.map((col) => {
-      const cb = el('input', { type: 'checkbox', checked: state.seriesCols.includes(col) });
+      const checked = state.seriesCols.includes(col);
+      const cb = el('input', { type: 'checkbox', checked, disabled: lockSingle && checked });
       cb.addEventListener('change', () => {
         if (cb.checked) { if (!state.seriesCols.includes(col)) state.seriesCols.push(col); }
         else if (state.seriesCols.length > 1) state.seriesCols = state.seriesCols.filter((c) => c !== col);
-        else { cb.checked = true; showToast('至少保留 1 个数值系列'); return; }
+        renderControls();
         redrawChart();
       });
       return el('label', { class: 'series-chip' }, cb, el('span', { text: col }));
@@ -78,10 +88,12 @@ function boot() {
       parseError.textContent = res.error;
       parseError.hidden = false;
       $('data-badge').textContent = '解析错误';
+      setExportEnabled(false);
       return;
     }
     parseError.hidden = true;
     dataset = res;
+    setExportEnabled(true);
     $('data-badge').textContent = `${res.rows.length} 行 · ${res.headers.length} 列 (${res.format.toUpperCase()})`;
     if (resetSelection || !res.headers.includes(state.xCol)) state.xCol = res.defaultX;
     const kept = state.seriesCols.filter((c) => res.numericCols.includes(c));

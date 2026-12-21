@@ -67,14 +67,19 @@
 
 ### 少即是多（Less is More）
 
-「少即是多」是本仓库贯穿产品、界面、架构、数据与测试的默认准则。目标不是牺牲可读性去压行，而是持续消除**多余步骤、视觉噪音、知识重复与无用抽象**，让保留下来的每一处交互和每一行代码都承担明确价值。
+「少即是多」是本仓库贯穿**产品设计、交互心流、视觉界面、状态架构、共享能力与测试**的默认准则。目标不是牺牲可读性去压行，而是持续消除**多余规则、配置焦虑、非法状态、视觉噪音、知识重复与无用抽象**，让保留下来的每一条规则、每一处交互和每一行代码都承担明确价值。
 
-- **入口与交互极简**：打开即玩、打开即用；能直达核心画布或工作区就不堆砌启动屏、冗长引导与无意义确认。按输入方式与上下文显隐辅助控件（例如桌面精细指针下自动淡化触控垫），优先用实时预览（轨道虚线、落点影、预估分）替代大段文字教程。
-- **视觉与样式极简**：复用 [`shared/fx.css`](shared/fx.css) 与 [`shared/ui.css`](shared/ui.css) 的设计令牌、基础盒模型、焦点环、滚动条、减动效与原生 `<dialog>` 动效，作品只维护自身差异化样式。善用现代原生 CSS（`:where()`/`:is()`/`:not()`、原生嵌套、`clamp()`、`color-mix()`、`currentColor`、`inherit`、逻辑属性），严禁保留未使用的死选择器与重复重置。
+- **极简规则，最大涌现**：优先用一两条直觉清晰的物理或策略核心规则组合出深度变化（如引力弹弓、位移撞墙、连锁共振），不靠堆砌冗长词条、数值养成或重复子系统掩盖玩法单薄。
+- **单一高频核心动词做到极致**：把玩家或用户每几秒执行一次的核心动作打磨到极致手感与即时反馈，低频次要设置统一收进按需展开区（如原生 `<details>`），绝不为 5% 的边缘参数污染首屏。
+- **有态度的好默认值**：打开即玩、打开即用；首次进入就给出可直接交互的最佳预设、内置样片或推荐配置，帮用户消除无效选项与配置焦虑；优先用实时预览（轨道虚线、落点影、预估分）替代大段文字教程。
+- **让非法状态无法表达**：优先用显式有限状态机（`createStateMachine`）、单浮层互斥控制器（`createOverlayController`）与控件禁用态表达真实约束，替代互相纠缠的布尔标志和「允许点击再弹错」的补救式校验；切后台、失焦与关闭对话框时自动回收输入与过期 `returnValue`。
+- **留白与静默，尊重心流**：克制 HUD 噪点、弹窗轰炸与常驻说明文字；非必要顶栏随向下滚动退场、引导提示在首次操作后自动淡出、按输入方式显隐辅助触控垫，把打断留给真正不可逆的决策。
+- **克制策展，重质不重量**：作品库与门户聚焦差异化精品与零干扰检索，拒绝同质化充数（涉及下架或删改作品仍须遵守存档与可信交付底线，由用户拍板）。
+- **视觉与样式极简**：复用 [`shared/fx.css`](shared/fx.css) 与 [`shared/ui.css`](shared/ui.css) 的设计令牌、基础盒模型、焦点环、滚动条、减动效与原生 `<dialog>` 动效及滚动隔离，作品只维护自身差异化样式。善用现代原生 CSS（`:where()`/`:is()`/`:not()`、原生嵌套、`clamp()`、`color-mix()`、`currentColor`、`inherit`、逻辑属性），严禁保留未使用的死选择器与重复重置。
 - **能力与依赖极简（零重复造轮子）**：Web 平台原生能力优先于手写 JS，成熟单文件标准库优先于自研脆弱轮子。通用基础设施全仓只保留一份权威实现，禁止在作品中散落手写副本：
   - 安全存储：`shared/game-storage.js`（`gameStorage`、`readJson`、`writeJson`），业务代码不直接裸调 `localStorage`；
-  - 确定性随机与日期键：`shared/rng.js`（`createMulberry32`、`hashSeed` 等）；
-  - 通用运行时原语：`shared/app-kit.js`（`clamp`、`lerp`、`el`、`createToast`、`downloadBlob`、`downloadText`、`copyText`、`resizeCanvasDpr`、`bindTablist`、`watchReducedMotion`、`bindDialogFallback`、`registerServiceWorker`）；
+  - 确定性随机与日期键：`shared/rng.js`（`createMulberry32`、`hashSeed`、`hashCoords` 等）；
+  - 通用运行时与状态原语：`shared/app-kit.js`（`clamp`、`lerp`、`el`、`formatBytes`、`createToast`、`createStateMachine`、`createOverlayController`、`openDialog`、`closeDialog`、`downloadBlob`、`downloadText`、`copyText`、`resizeCanvasDpr`、`bindTablist`、`watchReducedMotion`、`watchAutoHideBar`、`bindDialogFallback`、`registerServiceWorker`）；
   - Canvas 游戏外壳与动效：`shared/game-shell.js`（`createCanvasGame`、循环与常亮/后台暂停）、`shared/juice.js`、`shared/synth.js`、`shared/sw-shell.js`。
 - **数据与控制流极简**：优先声明式配置表与数据驱动（如战绩表、关卡表、音效表、分类映射），用清晰的数据结构替代大段结构重复的过程式 `if/else` 与 DOM 拼接。保持作品列表、卡片与测试的单一真源。
 - **抽象与文件极简**：共享层同样克制——只沉淀已被多款作品验证的薄原语，不为单次需求造框架。不留僵尸文件、死函数、废弃样式与过时注释；图像优先 WebP/SVG、音效优先 Web Audio 实时合成以最小化离线包体积。

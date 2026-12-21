@@ -24,7 +24,7 @@ import {
   worldToAxial,
 } from './render.js';
 import { HexaIsleAudio } from './audio.js';
-import { registerServiceWorker } from '../../../shared/app-kit.js';
+import { el, registerServiceWorker } from '../../../shared/app-kit.js';
 import { bindSmoothDialogExit, closeDialogSmooth as closeDialogSafely, setupLightDismissFallback } from '../../../shared/dialog.js';
 
 export const STORAGE_KEY = 'hexa_isle_v1';
@@ -96,13 +96,6 @@ export function recordRunResult(career, stats) {
   };
 
   return { career: next, isNewBest };
-}
-
-function el(tag, className = '', text = null) {
-  const node = document.createElement(tag);
-  if (className) node.className = className;
-  if (text !== null) node.textContent = String(text);
-  return node;
 }
 
 function summarizeTileBiomes(edges) {
