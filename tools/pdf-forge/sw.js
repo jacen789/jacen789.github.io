@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js');
 
 const CACHE_PREFIX = 'pdf-forge-';
-const CACHE_NAME = `${CACHE_PREFIX}v19`;
+const CACHE_NAME = `${CACHE_PREFIX}v20`;
 const APP_SHELL = [
   '../../shared/fx.css',
   '../../shared/ui.css',

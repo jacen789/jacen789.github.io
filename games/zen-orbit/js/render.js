@@ -99,6 +99,45 @@ export class OrbitRenderer {
       ctx.fill();
     }
 
+    // 1b. Paired Wormhole Portals (Teal <-> Amber quantum link)
+    if (Array.isArray(state.stage.portals) && state.stage.portals.length >= 2) {
+      const [[ax, ay], [bx, by]] = state.stage.portals;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(45, 212, 191, 0.16)';
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([6, 8]);
+      ctx.beginPath();
+      ctx.moveTo(ax, ay);
+      ctx.lineTo(bx, by);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      [[ax, ay, '#2dd4bf', 1], [bx, by, '#fbbf24', -1]].forEach(([px, py, col, dir]) => {
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(timeSec * 2.2 * dir);
+        const aura = ctx.createRadialGradient(0, 0, 4, 0, 0, 30);
+        aura.addColorStop(0, 'rgba(45, 212, 191, 0.34)');
+        aura.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath();
+        ctx.arc(0, 0, 30, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = col;
+        ctx.lineWidth = 2.6;
+        ctx.setLineDash([9, 5]);
+        ctx.beginPath();
+        ctx.arc(0, 0, 20, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = '#08101c';
+        ctx.beginPath();
+        ctx.arc(0, 0, 11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      });
+      ctx.restore();
+    }
+
     // 2. Portal Goal Ring (locks until all stars collected)
     const [gx, gy] = state.stage.goal;
     const allCollected = state.stars.every((s) => s.collected);
@@ -139,6 +178,23 @@ export class OrbitRenderer {
       ctx.restore();
     }
 
+    // 3b. Last-Shot Ghost Trail Echo (precision calibration reference)
+    if (state.phase === 'aim' && state.lastTrail?.length > 2) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([4, 6]);
+      ctx.beginPath();
+      for (let i = 0; i < state.lastTrail.length; i += 1) {
+        const pt = state.lastTrail[i];
+        if (i === 0 || pt[2]) ctx.moveTo(pt[0], pt[1]);
+        else ctx.lineTo(pt[0], pt[1]);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+
     // 4. Predictive Dotted Aim Arc + Elastic Sling Line
     if (state.phase === 'aim' && aimPreview.length > 1) {
       ctx.save();
@@ -168,6 +224,7 @@ export class OrbitRenderer {
       ctx.globalCompositeOperation = 'lighter';
       ctx.lineCap = 'round';
       for (let i = 1; i < state.trail.length; i += 1) {
+        if (state.trail[i][2]) continue; // do not draw chord across wormhole warp
         const frac = i / state.trail.length;
         ctx.strokeStyle = `rgba(245, 185, 66, ${frac * 0.72})`;
         ctx.lineWidth = 1.2 + frac * 3.4;

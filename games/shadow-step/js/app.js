@@ -2,14 +2,14 @@
  * 《暗影潜行 · SHADOW STEP》浏览器入口与交互控制器（Node 安全）
  */
 
-import { readJson, writeJson, gameStorage } from '../../../shared/game-storage.js';
+import { readJson, recordDailyStamp, writeJson, gameStorage } from '../../../shared/game-storage.js';
 import { createCanvasGame, bindMuteToggle } from '../../../shared/game-shell.js';
 import { Synth, pentatonicFreq } from '../../../shared/synth.js';
 import { celebrate } from '../../../shared/celebrate.js';
 import {
   el, bindIds, createOverlayController, createToast, shareContent, isImeEvent,
 } from '../../../shared/app-kit.js';
-import { VAULTS, ShadowStepGame, generateDailyVault, DIR_VECS } from './engine.js';
+import { VAULTS, ShadowStepGame, generateDailyVault, DIR_VECS, forecastTileSafety, computeTacticalHint } from './engine.js';
 import { ShadowStepRenderer } from './render.js';
 
 export const STORAGE_KEY = 'shadow_step_v1';
@@ -89,7 +89,7 @@ function boot() {
 
   const ui = bindIds('ss-', `
     stage vaultName vaultNum turns cores dailyBtn vaultsBtn muteBtn hint
-    dashBtn dashCount decoyBtn decoyCount waitBtn undoBtn resetBtn
+    dashBtn dashCount decoyBtn decoyCount waitBtn hintBtn undoBtn resetBtn
     vaultOverlay careerStrip vaultGrid openDaily closeVaults
     resultOverlay resEyebrow resTitle resScore resStats resReplay resUndo resShare resNext toast
   `);
@@ -117,8 +117,36 @@ function boot() {
 
   let mode = 'move'; // 'move' | 'dash' | 'decoy'
   let hoverTile = null;
+  let hoverSafety = null;
+  let hintAction = null;
   let hinted = false;
   let lastResult = null;
+
+  function recomputeHoverSafety() {
+    if (!hoverTile || mode === 'decoy' || game.state.phase !== 'playing') {
+      hoverSafety = null;
+      return;
+    }
+    const p = game.state.player;
+    const dist = Math.abs(hoverTile.x - p.x) + Math.abs(hoverTile.y - p.y);
+    const isDash = dist === 2 && (hoverTile.x === p.x || hoverTile.y === p.y) && (mode === 'dash' || game.state.dashLeft > 0);
+    hoverSafety = forecastTileSafety(game, hoverTile.x, hoverTile.y, isDash);
+  }
+
+  function requestHint() {
+    synth.unlock();
+    if (game.state.phase !== 'playing') return;
+    const best = computeTacticalHint(game);
+    hintAction = best;
+    if (!best) {
+      showToast('当前位置暂无直达路线，可先撤回一步或尝试诱饵');
+      return;
+    }
+    synth.tone({ freq: pentatonicFreq(4), endFreq: pentatonicFreq(6), dur: 0.11, gain: 0.16, type: 'sine' });
+    if (best.type === 'wait') showToast('推演建议：原地等待 1 回合观察视野');
+    else if (best.dash) showToast('推演建议：暗影瞬步至青色高亮格');
+    else showToast('推演建议：移动至青色高亮格');
+  }
 
   function setMode(next) {
     if (next === 'dash' && game.state.dashLeft <= 0) {
@@ -132,14 +160,17 @@ function boot() {
     mode = mode === next ? 'move' : next;
     ui.dashBtn.setAttribute('aria-pressed', String(mode === 'dash'));
     ui.decoyBtn.setAttribute('aria-pressed', String(mode === 'decoy'));
+    recomputeHoverSafety();
   }
 
   function loadCurrentVault() {
     mode = 'move';
+    hintAction = null;
     overlays.closeAll();
     const spec = dailyMode ? generateDailyVault() : VAULTS[vaultIdx];
     game.loadVault(spec);
     renderer.resetVisuals(game.getSnapshot());
+    recomputeHoverSafety();
     syncHud();
   }
 
@@ -188,6 +219,7 @@ function boot() {
     if (won) {
       records = recordClear(records, res);
       saveRecords(records);
+      if (res.dailyKey) recordDailyStamp('shadow-step', { dateKey: res.dailyKey, score: res.score, label: res.ghost ? '三星幽灵' : `${res.turns} 回合` });
       celebrate(res.stars === 3 ? 'victory' : 'win');
       ui.resEyebrow.textContent = res.ghost ? 'GHOST EXTRACTION · 无痕潜行' : 'VAULT EXTRACTED';
       ui.resTitle.textContent = `${'★'.repeat(res.stars)}${'☆'.repeat(3 - res.stars)} ${res.vaultName}`;
@@ -218,8 +250,10 @@ function boot() {
       ui.hint.classList.add('is-faded');
     }
     mode = 'move';
+    hintAction = null;
     renderer.triggerEvents(out.events);
     playEventsAudio(synth, out.events);
+    recomputeHoverSafety();
     syncHud();
     if (game.state.phase === 'won') openResult(true);
     else if (game.state.phase === 'caught') openResult(false);
@@ -244,7 +278,11 @@ function boot() {
 
   canvas.addEventListener('pointermove', (e) => {
     const rect = canvas.getBoundingClientRect();
-    hoverTile = renderer.pixelToTile(e.clientX - rect.left, e.clientY - rect.top);
+    const nextTile = renderer.pixelToTile(e.clientX - rect.left, e.clientY - rect.top);
+    if (nextTile?.x !== hoverTile?.x || nextTile?.y !== hoverTile?.y) {
+      hoverTile = nextTile;
+      recomputeHoverSafety();
+    }
   });
 
   canvas.addEventListener('pointerdown', (e) => {
@@ -281,8 +319,10 @@ function boot() {
       perform({ type: 'wait' });
     } else if (k === 'q') {
       setMode('decoy');
+    } else if (k === 'h') {
+      requestHint();
     } else if (k === 'z') {
-      if (game.undo()) { overlays.closeAll(); syncHud(); }
+      if (game.undo()) { hintAction = null; overlays.closeAll(); recomputeHoverSafety(); syncHud(); }
     } else if (k === 'r') {
       loadCurrentVault();
     }
@@ -291,14 +331,15 @@ function boot() {
   ui.dashBtn.addEventListener('click', () => setMode('dash'));
   ui.decoyBtn.addEventListener('click', () => setMode('decoy'));
   ui.waitBtn.addEventListener('click', () => perform({ type: 'wait' }));
-  ui.undoBtn.addEventListener('click', () => { if (game.undo()) { overlays.closeAll(); syncHud(); } });
+  ui.hintBtn.addEventListener('click', requestHint);
+  ui.undoBtn.addEventListener('click', () => { if (game.undo()) { hintAction = null; overlays.closeAll(); recomputeHoverSafety(); syncHud(); } });
   ui.resetBtn.addEventListener('click', loadCurrentVault);
   ui.vaultsBtn.addEventListener('click', () => { renderVaultPicker(); overlays.open('vaults'); });
   ui.closeVaults.addEventListener('click', () => overlays.closeAll());
   ui.dailyBtn.addEventListener('click', () => { dailyMode = !dailyMode; loadCurrentVault(); });
   ui.openDaily.addEventListener('click', () => { dailyMode = true; loadCurrentVault(); });
   ui.resReplay.addEventListener('click', loadCurrentVault);
-  ui.resUndo.addEventListener('click', () => { if (game.undo()) { overlays.closeAll(); syncHud(); } });
+  ui.resUndo.addEventListener('click', () => { if (game.undo()) { hintAction = null; overlays.closeAll(); recomputeHoverSafety(); syncHud(); } });
   ui.resNext.addEventListener('click', () => {
     if (dailyMode) {
       dailyMode = false;
@@ -330,6 +371,8 @@ function boot() {
       renderer.render(snap, {
         mode,
         hoverTile,
+        hoverSafety,
+        hintAction,
         reachable: getReachable(),
         canDecoy: Boolean(hoverTile && game.canThrowDecoy(hoverTile.x, hoverTile.y)),
       });

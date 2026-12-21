@@ -16,7 +16,7 @@ import {
 import { PlanetRenderer, renderPlanetPreview } from './render.js';
 import { PlanetAudio } from './audio.js';
 import { watchReducedMotion, bindIds } from '../../../shared/app-kit.js';
-import { readJson, writeJson } from '../../../shared/game-storage.js';
+import { readJson, recordDailyStamp, writeJson } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'planet_merge_v1';
 
@@ -65,6 +65,7 @@ export function commitRunRecords(records, game) {
       bestTier: Math.max(prevDaily.bestTier || 0, game.bestTier),
       bestChain: Math.max(prevDaily.bestChain || 0, game.bestChain),
     };
+    recordDailyStamp('planet-merge', { dateKey: game.dailyKey, score: game.score, label: `${game.score} 分` });
   }
   saveRecords(records);
   return isNewBest;

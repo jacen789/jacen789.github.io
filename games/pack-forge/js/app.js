@@ -1,4 +1,5 @@
 import { loadCareer, saveCareer, recordRunResult } from './career.js';
+import { recordDailyStamp } from '../../../shared/game-storage.js';
 export { STORAGE_KEY, createDefaultCareer, loadCareer, saveCareer, recordRunResult } from './career.js';
 import { setupLightDismissFallback } from '../../../shared/dialog.js';
 import { ScreenAwake } from '../../../shared/screen-awake.js';
@@ -1171,6 +1172,7 @@ function boot() {
     });
     career = res.career;
     saveCareer(career);
+    if (s.mode === 'daily') recordDailyStamp('pack-forge', { dateKey: s.dailyKey, score: s.wins, label: `${s.wins} 胜` });
     ui.careerRecordedThisRun = true;
   }
 

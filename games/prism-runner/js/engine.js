@@ -52,6 +52,9 @@ export class PrismRunnerGame {
     this.combo = 1;
     this.maxCombo = 1;
     this.comboTimer = 0;
+    this.shatterChain = 0;
+    this.overdriveTimer = 0;
+    this.overdriveCount = 0;
     this.score = 0;
     this.shattered = 0;
     this.grazes = 0;
@@ -87,7 +90,7 @@ export class PrismRunnerGame {
     if (this.dashTimer > 0 || this.dashCd > 0) return false;
     this.dashTimer = DASH_DURATION;
     this.dashCd = DASH_COOLDOWN;
-    this.vy *= 0.25;
+    this.vy = 0; // Suspend vertical momentum for crisp mid-air horizontal shatters!
     return true;
   }
 
@@ -156,12 +159,14 @@ export class PrismRunnerGame {
     const targetSpeed = this.sector.baseSpeed + (this.sector.maxSpeed - this.sector.baseSpeed) * progress;
     this.speed += (targetSpeed - this.speed) * Math.min(1, safeDt * 3);
     const activeSpeed = this.dashTimer > 0 ? this.speed * 1.48 : this.speed;
+    const scoreMult = this.overdriveTimer > 0 ? 2 : 1;
 
     this.distancePx += activeSpeed * safeDt;
-    this.score += activeSpeed * safeDt * 0.06 * this.combo;
+    this.score += activeSpeed * safeDt * 0.06 * this.combo * scoreMult;
 
     if (this.dashTimer > 0) this.dashTimer = Math.max(0, this.dashTimer - safeDt);
     if (this.dashCd > 0) this.dashCd = Math.max(0, this.dashCd - safeDt);
+    if (this.overdriveTimer > 0) this.overdriveTimer = Math.max(0, this.overdriveTimer - safeDt);
     if (this.coyoteTimer > 0) this.coyoteTimer = Math.max(0, this.coyoteTimer - safeDt);
     if (this.flipBuffer > 0) this.flipBuffer = Math.max(0, this.flipBuffer - safeDt);
     if (this.combo > 1) {
@@ -169,11 +174,14 @@ export class PrismRunnerGame {
       if (this.comboTimer <= 0) this.combo = 1;
     }
 
-    // Vertical gravity integration (suspended slightly during phase dash)
-    const gravScale = this.dashTimer > 0 ? 0.25 : 1;
-    this.vy += this.gravDir * GRAVITY * gravScale * safeDt;
-    this.vy = clamp(this.vy, -1100, 1100);
-    this.py += this.vy * safeDt;
+    // Vertical gravity integration (fully suspended during phase dash for mid-air laser shatters)
+    if (this.dashTimer > 0) {
+      this.vy = 0;
+    } else {
+      this.vy += this.gravDir * GRAVITY * safeDt;
+      this.vy = clamp(this.vy, -1100, 1100);
+      this.py += this.vy * safeDt;
+    }
 
     const wasGrounded = this.grounded;
     this.grounded = false;
@@ -196,7 +204,7 @@ export class PrismRunnerGame {
     }
 
     // Record ribbon trail
-    this.trail.push({ x: this.distancePx, y: this.py, dashing: this.dashTimer > 0 });
+    this.trail.push({ x: this.distancePx, y: this.py, dashing: this.dashTimer > 0, overdrive: this.overdriveTimer > 0 });
     if (this.trail.length > 26) this.trail.shift();
 
     // Spawn ahead & prune behind
@@ -204,15 +212,25 @@ export class PrismRunnerGame {
     const pxWorld = this.distancePx + PLAYER_X;
     this.entities = this.entities.filter((ent) => ent.x > this.distancePx - 120);
 
-    // Collisions, shatter chains, orbs, and graze combos
+    // Collisions, shatter chains, magnetic orbs during Overdrive, and graze combos
     const hitR = PLAYER_R * 0.78;
     for (const ent of this.entities) {
       if (ent.kind === 'orb' && !ent.collected) {
+        if (this.overdriveTimer > 0) {
+          const dx = pxWorld - ent.x;
+          const dy = this.py - ent.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist > 1 && dist < 175) {
+            const pull = Math.min(dist, 680 * safeDt);
+            ent.x += (dx / dist) * pull;
+            ent.y += (dy / dist) * pull;
+          }
+        }
         if (Math.hypot(ent.x - pxWorld, ent.y - this.py) <= PLAYER_R + 16) {
           ent.collected = true;
           this.orbs += 1;
           this.dashCd = Math.max(0, this.dashCd - 0.35);
-          this.score += 60 * this.combo;
+          this.score += 60 * this.combo * scoreMult;
           events.push({ type: 'orb', x: ent.x - this.distancePx, y: ent.y });
         }
       } else if (ent.kind === 'glass' && !ent.shattered) {
@@ -224,15 +242,24 @@ export class PrismRunnerGame {
           if (this.dashTimer > 0) {
             ent.shattered = true;
             this.shattered += 1;
+            this.shatterChain += 1;
             this.combo = Math.min(8, this.combo + 1);
             this.maxCombo = Math.max(this.maxCombo, this.combo);
             this.comboTimer = 4.2;
             this.dashCd = 0; // Instant dash chain refund!
-            const bonus = 250 * this.combo;
+            const bonus = 250 * this.combo * scoreMult;
             this.score += bonus;
             events.push({ type: 'shatter', x: ent.x - this.distancePx, y: this.py, combo: this.combo, bonus });
+            if (this.shatterChain >= 3) {
+              this.shatterChain = 0;
+              this.overdriveTimer = 5.0;
+              this.overdriveCount += 1;
+              events.push({ type: 'overdrive', x: PLAYER_X, y: this.py, duration: 5.0 });
+            }
           } else {
             this.phase = 'crashed';
+            this.shatterChain = 0;
+            this.overdriveTimer = 0;
             events.push({ type: 'crash', x: PLAYER_X, y: this.py });
             return events;
           }
@@ -246,16 +273,18 @@ export class PrismRunnerGame {
           if (this.dashTimer > 0) {
             if (!ent.grazed) {
               ent.grazed = true;
-              this._awardGraze(ent.x - this.distancePx, this.py, events);
+              this._awardGraze(ent.x - this.distancePx, this.py, events, scoreMult);
             }
           } else {
             this.phase = 'crashed';
+            this.shatterChain = 0;
+            this.overdriveTimer = 0;
             events.push({ type: 'crash', x: PLAYER_X, y: this.py });
             return events;
           }
         } else if (!ent.grazed && pxWorld > ent.x + ent.w * 0.5 && dx < 46 && dy < 44) {
           ent.grazed = true;
-          this._awardGraze(PLAYER_X, this.py, events);
+          this._awardGraze(PLAYER_X, this.py, events, scoreMult);
         }
       } else if (ent.kind === 'drone') {
         const dyPos = ent.y + Math.sin(this.elapsed * 3.4 + ent.phase) * 34;
@@ -264,16 +293,18 @@ export class PrismRunnerGame {
           if (this.dashTimer > 0) {
             if (!ent.grazed) {
               ent.grazed = true;
-              this._awardGraze(ent.x - this.distancePx, dyPos, events);
+              this._awardGraze(ent.x - this.distancePx, dyPos, events, scoreMult);
             }
           } else {
             this.phase = 'crashed';
+            this.shatterChain = 0;
+            this.overdriveTimer = 0;
             events.push({ type: 'crash', x: PLAYER_X, y: this.py });
             return events;
           }
         } else if (!ent.grazed && pxWorld > ent.x + ent.r && dist < ent.r + 48) {
           ent.grazed = true;
-          this._awardGraze(PLAYER_X, this.py, events);
+          this._awardGraze(PLAYER_X, this.py, events, scoreMult);
         }
       }
     }
@@ -288,12 +319,12 @@ export class PrismRunnerGame {
     return events;
   }
 
-  _awardGraze(sx, sy, events) {
+  _awardGraze(sx, sy, events, scoreMult = 1) {
     this.grazes += 1;
     this.combo = Math.min(8, this.combo + 1);
     this.maxCombo = Math.max(this.maxCombo, this.combo);
     this.comboTimer = 3.8;
-    const bonus = 120 * this.combo;
+    const bonus = 120 * this.combo * scoreMult;
     this.score += bonus;
     events.push({ type: 'graze', x: sx, y: sy, combo: this.combo, bonus });
   }
@@ -314,6 +345,7 @@ export class PrismRunnerGame {
       maxCombo: this.maxCombo,
       shattered: this.shattered,
       grazes: this.grazes,
+      overdriveCount: this.overdriveCount,
       elapsed: Number(this.elapsed.toFixed(2)),
     };
   }

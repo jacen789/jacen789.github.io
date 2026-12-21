@@ -2,7 +2,7 @@
  * 《棱镜疾行 · PRISM RUNNER》浏览器控制器与存储（Node 安全）
  */
 
-import { readJson, writeJson, gameStorage } from '../../../shared/game-storage.js';
+import { readJson, recordDailyStamp, writeJson, gameStorage } from '../../../shared/game-storage.js';
 import { createCanvasGame, bindMuteToggle } from '../../../shared/game-shell.js';
 import { Synth, pentatonicFreq } from '../../../shared/synth.js';
 import { celebrate } from '../../../shared/celebrate.js';
@@ -124,6 +124,7 @@ function boot() {
     lastResult = res;
     records = recordRun(records, res);
     saveRecords(records);
+    if (res.dailyKey) recordDailyStamp('prism-runner', { dateKey: res.dailyKey, score: res.score, label: `${res.meters}m · ${res.score} 分` });
     if (res.won) celebrate('victory');
     ui.overEyebrow.textContent = res.won ? 'SECTOR CLEARED · 破风完赛' : 'SHATTERED · 冲刺终止';
     ui.overTitle.textContent = res.won ? `${res.sectorName} 完赛!` : `抵达 ${res.meters} m`;
@@ -164,6 +165,8 @@ function boot() {
       else if (ev.type === 'shatter') {
         synth.noise({ dur: 0.14, gain: 0.24, filterFreq: 3200, q: 1.2 });
         synth.arp([pentatonicFreq(ev.combo), pentatonicFreq(ev.combo + 2), pentatonicFreq(ev.combo + 4)], { stepMs: 36, dur: 0.14, gain: 0.22 });
+      } else if (ev.type === 'overdrive') {
+        synth.arp([pentatonicFreq(2), pentatonicFreq(4), pentatonicFreq(6), pentatonicFreq(8), pentatonicFreq(10)], { stepMs: 34, dur: 0.18, gain: 0.24, type: 'triangle' });
       } else if (ev.type === 'graze') {
         synth.tone({ freq: pentatonicFreq(ev.combo + 3), dur: 0.07, gain: 0.16, type: 'triangle' });
       } else if (ev.type === 'crash') {
@@ -270,7 +273,7 @@ function boot() {
       }
       ui.dist.textContent = `${game.getMeters()}${game.sector.targetMeters ? ` / ${game.sector.targetMeters}` : ''} m`;
       ui.score.textContent = Math.round(game.score).toLocaleString();
-      ui.combo.textContent = `×${game.combo}`;
+      ui.combo.textContent = game.overdriveTimer > 0 ? `×${game.combo} ⚡×2` : `×${game.combo}`;
       ui.dashBtn.disabled = game.dashCd > 0;
       renderer.render(game, records.bestDistance);
     },

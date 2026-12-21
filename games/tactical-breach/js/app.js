@@ -12,7 +12,7 @@ import {
 import { TacticalBreachRenderer } from './render.js';
 import { TacticalBreachAudio } from './audio.js';
 import { el, bindIds } from '../../../shared/app-kit.js';
-import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
+import { gameStorage, readJson, recordDailyStamp, writeJson } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'tactical_breach_v1';
 
@@ -257,6 +257,7 @@ function boot() {
       career = recorded.career;
       isNewBest = recorded.isNewBest;
       saveCareer(career);
+      if (renderState.mode === 'daily') recordDailyStamp('tactical-breach', { dateKey: renderState.dailyKey, score: renderState.score, label: `第 ${renderState.sector} 区` });
       renderRecordsStrip();
     }
 

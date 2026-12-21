@@ -262,20 +262,55 @@ export class ShadowStepRenderer {
       }
     }
 
-    // 2. Patrol path dotted guides
+    // 2. Patrol path dotted guides & enemy next-turn intention indicators
     ctx.save();
     for (const e of snap.enemies) {
-      if (e.kind !== 'guard' || e.path.length < 2) continue;
-      ctx.strokeStyle = 'rgba(226, 168, 75, 0.18)';
-      ctx.lineWidth = 2;
-      ctx.setLineDash([4, 5]);
-      ctx.beginPath();
-      e.path.forEach(([px, py], i) => {
-        const c = this.tileCenter(px, py);
-        if (i === 0) ctx.moveTo(c.x, c.y);
-        else ctx.lineTo(c.x, c.y);
-      });
-      ctx.stroke();
+      if (e.kind === 'guard' && e.path.length >= 2) {
+        ctx.strokeStyle = 'rgba(226, 168, 75, 0.18)';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([4, 5]);
+        ctx.beginPath();
+        e.path.forEach(([px, py], i) => {
+          const c = this.tileCenter(px, py);
+          if (i === 0) ctx.moveTo(c.x, c.y);
+          else ctx.lineTo(c.x, c.y);
+        });
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      // Next-turn movement arrow or camera sweep tick
+      if (e.kind === 'guard' && Number.isFinite(e.nextX) && (e.nextX !== e.x || e.nextY !== e.y)) {
+        const from = this.tileCenter(e.x, e.y);
+        const to = this.tileCenter(e.nextX, e.nextY);
+        const ang = Math.atan2(to.y - from.y, to.x - from.x);
+        const midX = from.x + (to.x - from.x) * 0.68;
+        const midY = from.y + (to.y - from.y) * 0.68;
+        ctx.strokeStyle = 'rgba(246, 199, 107, 0.62)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.moveTo(from.x + Math.cos(ang) * t * 0.28, from.y + Math.sin(ang) * t * 0.28);
+        ctx.lineTo(midX, midY);
+        ctx.stroke();
+        ctx.fillStyle = 'rgba(246, 199, 107, 0.8)';
+        ctx.beginPath();
+        ctx.moveTo(midX + Math.cos(ang) * 5, midY + Math.sin(ang) * 5);
+        ctx.lineTo(midX + Math.cos(ang + 2.4) * 5, midY + Math.sin(ang + 2.4) * 5);
+        ctx.lineTo(midX + Math.cos(ang - 2.4) * 5, midY + Math.sin(ang - 2.4) * 5);
+        ctx.closePath();
+        ctx.fill();
+      } else if (e.kind === 'cam' && Number.isFinite(e.nextAngle)) {
+        const c = this.tileCenter(e.x, e.y);
+        const tipX = c.x + Math.cos(e.nextAngle) * t * 0.68;
+        const tipY = c.y + Math.sin(e.nextAngle) * t * 0.68;
+        ctx.strokeStyle = 'rgba(251, 113, 133, 0.55)';
+        ctx.lineWidth = 1.8;
+        ctx.setLineDash([3, 3]);
+        ctx.beginPath();
+        ctx.moveTo(c.x + Math.cos(e.nextAngle) * t * 0.28, c.y + Math.sin(e.nextAngle) * t * 0.28);
+        ctx.lineTo(tipX, tipY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
     }
     ctx.setLineDash([]);
     ctx.restore();
@@ -322,7 +357,7 @@ export class ShadowStepRenderer {
       ctx.restore();
     }
 
-    // 4. Interactive targetable highlights (move / dash / decoy)
+    // 4. Interactive targetable highlights (move / dash / decoy) + safety forecast + hint
     if (snap.phase === 'playing') {
       if (ui.mode === 'decoy' && ui.hoverTile && ui.canDecoy) {
         const c = this.tileCenter(ui.hoverTile.x, ui.hoverTile.y);
@@ -342,15 +377,58 @@ export class ShadowStepRenderer {
           const px = bx + cell.x * t;
           const py = by + cell.y * t;
           const isHover = ui.hoverTile && ui.hoverTile.x === cell.x && ui.hoverTile.y === cell.y;
+          const danger = isHover && ui.hoverSafety === 'danger';
+          const shadow = isHover && ui.hoverSafety === 'shadow';
+          const win = isHover && ui.hoverSafety === 'win';
           roundedRectPath(ctx, px + 5, py + 5, t - 10, t - 10, 7);
-          ctx.fillStyle = cell.dash
-            ? (isHover ? 'rgba(92, 200, 255, 0.34)' : 'rgba(92, 200, 255, 0.14)')
-            : (isHover ? 'rgba(246, 199, 107, 0.28)' : 'rgba(92, 200, 255, 0.1)');
+          ctx.fillStyle = danger
+            ? 'rgba(244, 63, 94, 0.34)'
+            : win
+              ? 'rgba(45, 212, 191, 0.34)'
+              : shadow
+                ? 'rgba(92, 200, 255, 0.32)'
+                : cell.dash
+                  ? (isHover ? 'rgba(92, 200, 255, 0.34)' : 'rgba(92, 200, 255, 0.14)')
+                  : (isHover ? 'rgba(246, 199, 107, 0.28)' : 'rgba(92, 200, 255, 0.1)');
           ctx.fill();
-          ctx.strokeStyle = cell.dash ? 'rgba(92, 200, 255, 0.75)' : (isHover ? '#f6c76b' : 'rgba(148, 163, 184, 0.3)');
-          ctx.lineWidth = isHover ? 2 : 1.2;
+          ctx.strokeStyle = danger
+            ? '#fb7185'
+            : win
+              ? '#5eead4'
+              : cell.dash
+                ? 'rgba(92, 200, 255, 0.78)'
+                : (isHover ? '#f6c76b' : 'rgba(148, 163, 184, 0.3)');
+          ctx.lineWidth = isHover ? 2.2 : 1.2;
           ctx.stroke();
+          if (danger) {
+            ctx.fillStyle = '#fecdd3';
+            ctx.font = `900 ${Math.max(10, Math.round(t * 0.24))}px system-ui, sans-serif`;
+            ctx.textAlign = 'right';
+            ctx.textBaseline = 'top';
+            ctx.fillText('!', px + t - 8, py + 7);
+          }
         }
+      }
+
+      if (ui.hintAction) {
+        const hx = ui.hintAction.type === 'wait' ? snap.player.x : ui.hintAction.x;
+        const hy = ui.hintAction.type === 'wait' ? snap.player.y : ui.hintAction.y;
+        const c = this.tileCenter(hx, hy);
+        const pulse = 0.5 + 0.5 * Math.sin(this.time * 7);
+        ctx.save();
+        ctx.strokeStyle = `rgba(94, 234, 212, ${0.55 + 0.45 * pulse})`;
+        ctx.fillStyle = `rgba(45, 212, 191, ${0.14 + 0.1 * pulse})`;
+        ctx.lineWidth = 2.6;
+        roundedRectPath(ctx, bx + hx * t + 3, by + hy * t + 3, t - 6, t - 6, 9);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#ccfbf1';
+        ctx.font = `800 ${Math.max(10, Math.round(t * 0.22))}px system-ui, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        const tag = ui.hintAction.type === 'wait' ? '等' : (ui.hintAction.dash ? '瞬' : '荐');
+        ctx.fillText(tag, c.x, c.y);
+        ctx.restore();
       }
     }
 

@@ -6,6 +6,8 @@ import {
   frequencyToNote,
   estimateTapBpm,
   detectPitchHz,
+  SEQ_PRESETS,
+  encodeSequencerWav,
 } from '../js/engine.js';
 
 test('sound-craft converts MIDI notes, frequencies, and cents accurately', () => {
@@ -36,4 +38,20 @@ test('sound-craft estimates tap tempo BPM and detects pure sine pitch via autoco
   const detected = detectPitchHz(buf, sampleRate);
   assert.ok(detected && Math.abs(detected - targetHz) < 1.5, `Expected ~440Hz, got ${detected}`);
   assert.equal(detectPitchHz(new Float32Array(2048), sampleRate), null);
+});
+
+test('sound-craft offline 5x8 sequencer renders valid 16-bit PCM RIFF/WAVE binary', () => {
+  const preset = SEQ_PRESETS.orbit;
+  const wav = encodeSequencerWav(preset, { bpm: 120, loops: 1, sampleRate: 22050 });
+  assert.ok(wav instanceof Uint8Array && wav.byteLength > 44);
+  const header = String.fromCharCode(...wav.slice(0, 4), ...wav.slice(8, 12), ...wav.slice(36, 40));
+  assert.equal(header, 'RIFFWAVEdata');
+  // Verify non-silent audio waveform in PCM payload
+  const view = new DataView(wav.buffer, wav.byteOffset, wav.byteLength);
+  let peak = 0;
+  for (let off = 44; off < wav.byteLength; off += 2) {
+    const sample = Math.abs(view.getInt16(off, true));
+    if (sample > peak) peak = sample;
+  }
+  assert.ok(peak > 1000, `Expected audible PCM peak > 1000, got ${peak}`);
 });

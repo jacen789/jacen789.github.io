@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   expandSymmetryPoints, pointsToSvgPath, exportVectorSvg, createPixelGrid, floodFillGrid, exportPixelSvg,
+  buildShowcaseMandalaStrokes, buildShowcasePixelShip,
 } from '../js/engine.js';
 
 test('sketch-pad: radial symmetry expansion and quadratic SVG export work accurately', () => {
@@ -19,6 +20,10 @@ test('sketch-pad: radial symmetry expansion and quadratic SVG export work accura
   const svg = exportVectorSvg([{ brush: 'neon', color: '#f6c76b', size: 4, symmetry: 4, points: [{ x: 120, y: 100 }, { x: 150, y: 130 }] }], 400, 300);
   assert.ok(svg.includes('<svg') && svg.includes('</svg>'));
   assert.equal((svg.match(/<path /g) || []).length, 8, '4 symmetry lanes x 2 neon glow+core paths');
+
+  const demoStrokes = buildShowcaseMandalaStrokes(640, 480);
+  assert.ok(demoStrokes.length >= 3);
+  assert.ok(exportVectorSvg(demoStrokes, 640, 480).includes('<path '));
 });
 
 test('sketch-pad: pixel BFS flood fill fills bounded region and exports crisp SVG rects', () => {
@@ -34,4 +39,8 @@ test('sketch-pad: pixel BFS flood fill fills bounded region and exports crisp SV
   const svg = exportPixelSvg(filled, 4);
   assert.ok(svg.includes('shape-rendering="crispEdges"'));
   assert.ok(svg.includes('fill="#5cc8ff"'));
+
+  const ship = buildShowcasePixelShip(16);
+  assert.equal(ship.length, 256);
+  assert.ok(ship.filter(Boolean).length > 30, 'showcase pixel ship should populate sprite pixels');
 });

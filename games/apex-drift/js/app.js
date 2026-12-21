@@ -5,7 +5,7 @@
 import { createOverlayController, createStateMachine, el, shareContent } from '../../../shared/app-kit.js';
 import { celebrate } from '../../../shared/celebrate.js';
 import { bindMuteToggle, bindTouchPads, createCanvasGame } from '../../../shared/game-shell.js';
-import { readJson, writeJson } from '../../../shared/game-storage.js';
+import { readJson, recordDailyStamp, writeJson } from '../../../shared/game-storage.js';
 import { JuiceBox } from '../../../shared/juice.js';
 import { DriftAudio } from './audio.js';
 import {
@@ -108,13 +108,14 @@ function boot() {
     const updated = applyRaceResult(records, summary);
     records = updated.records;
     writeJson(STORAGE_KEY, records);
+    if (summary.dailyDate) recordDailyStamp('apex-drift', { dateKey: summary.dailyDate, score: summary.score, label: `${formatRaceTime(summary.totalSec)} · ${summary.medal}` });
 
     audio.playLap(true);
     if (summary.medal === 'GOLD' || updated.isNewTrackBest) {
       celebrate(summary.medal === 'GOLD' ? 'epic' : 'win');
     }
 
-    $('res-circuit').textContent = `${session.circuit.subtitle} · 漂移分 ${summary.driftScore.toLocaleString()}`;
+    $('res-circuit').textContent = `${session.circuit.subtitle} · 漂移分 ${summary.driftScore.toLocaleString()}${summary.apexClips ? ` · 贴弯 ×${summary.apexClips}` : ''}`;
     $('res-headline').textContent = updated.isNewTrackBest ? '刷新赛道纪录 · 幽灵车已更新！' : '完赛冲线';
     $('res-medal').textContent = summary.medal;
     $('res-time').textContent = formatRaceTime(summary.totalSec);
@@ -189,6 +190,11 @@ function boot() {
             audio.playSlingshot(ev.tier);
             juice.burst(session.car.x, session.car.y, { count: 14, color: '#fef08a', speed: 165, life: 0.32 });
             juice.floatText(session.car.x, session.car.y - 24, `+${ev.points} SLINGSHOT!`, { color: '#fef08a', size: 14, life: 0.65 });
+          } else if (ev.type === 'apex') {
+            audio.playSlingshot(3);
+            juice.ring(ev.x, ev.y, { color: '#f5b942', maxRadius: 68, life: 0.36 });
+            juice.burst(ev.x, ev.y, { count: 12, color: '#fde68a', speed: 150, life: 0.3 });
+            juice.floatText(ev.x, ev.y - 28, 'APEX CLIP! +25% NITRO', { color: '#fde68a', size: 14, life: 0.78 });
           } else if (ev.type === 'wall') {
             audio.playWall();
             juice.shake(0.22, 6);

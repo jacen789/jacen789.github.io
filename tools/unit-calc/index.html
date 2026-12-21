@@ -168,7 +168,10 @@
                   <h2 id="heading-tape" class="card-title">历史纸带</h2>
                   <span id="tape-count" class="count-pill mono-val">0 / 50</span>
                 </div>
-                <button type="button" id="btn-tape-clear" class="mini-btn mini-btn-danger">清空纸带</button>
+                <div class="preset-row">
+                  <button type="button" id="btn-tape-markdeck" class="mini-btn" title="将计算纸带导出为 Markdown 笔记到星笺文档">发往星笺 ↗</button>
+                  <button type="button" id="btn-tape-clear" class="mini-btn mini-btn-danger">清空纸带</button>
+                </div>
               </div>
               <p class="card-hint">点击任意结果直接插入当前算式，或一键复制数值（自动离线保存在本地）。</p>
 
@@ -276,6 +279,7 @@
                     <button type="button" class="chip-btn" data-rate-preset="3.10">商贷 3.10%</button>
                     <button type="button" class="chip-btn" data-rate-preset="3.45">组合 3.45%</button>
                     <button type="button" class="chip-btn" data-rate-preset="0">免息 0%</button>
+                    <button type="button" id="btn-mortgage-chart" class="mini-btn" title="将年度本息对比数据发往星图工坊生成可视化图表">发往星图 ↗</button>
                   </div>
                 </div>
 

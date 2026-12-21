@@ -17,7 +17,7 @@ import {
 } from './engine.js';
 import { SpireAudio } from './audio.js';
 import { el, svgEl, registerServiceWorker, bindIds } from '../../../shared/app-kit.js';
-import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
+import { gameStorage, readJson, recordDailyStamp, writeJson } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'spire_core_v1';
 
@@ -455,6 +455,7 @@ function boot() {
       dailyKey: game.mode === 'daily' ? game.dailyKey : null,
     });
     saveCareer(career);
+    if (game.mode === 'daily') recordDailyStamp('spire-core', { dateKey: game.dailyKey, score: game.floor, label: `第 ${game.floor} 层` });
     if (victory) {
       audio.playVictory();
       celebrate('win');

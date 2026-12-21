@@ -92,8 +92,13 @@
   flex-wrap: wrap;
 }
 
+#ss-toast {
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 70px);
+}
+
 @media (max-height: 440px) {
-  .ss-hint {
+  .ss-hint,
+  #ss-toast {
     bottom: calc(env(safe-area-inset-bottom, 0px) + 52px);
   }
 

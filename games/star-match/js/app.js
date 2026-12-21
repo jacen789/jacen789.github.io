@@ -1,4 +1,4 @@
-import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
+import { gameStorage, readJson, recordDailyStamp, writeJson } from '../../../shared/game-storage.js';
 import { createCanvasGame } from '../../../shared/game-shell.js';
 import { celebrate } from '../../../shared/celebrate.js';
 /**
@@ -807,6 +807,7 @@ export class StarMatchApp {
     });
     this.career = career;
     saveCareer(this.career);
+    if (this.game.mode === 'daily') recordDailyStamp('star-match', { score: this.game.score, label: `${this.game.score} 分` });
     this._syncHud();
 
     if (!this.els?.overDialog) return;

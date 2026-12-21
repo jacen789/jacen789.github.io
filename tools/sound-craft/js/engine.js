@@ -109,3 +109,109 @@ export function detectPitchHz(buffer, sampleRate = 44100) {
   const shift = Math.abs(denom) > 1e-6 ? clamp((y2 - y0) / denom, -0.5, 0.5) : 0;
   return sampleRate / (bestLag + shift);
 }
+
+export const SEQ_STEPS = 8;
+
+export const SEQ_TRACKS = [
+  { id: 'e5', label: 'E5', kind: 'tone', midi: 76 },
+  { id: 'd5', label: 'D5', kind: 'tone', midi: 74 },
+  { id: 'c5', label: 'C5', kind: 'tone', midi: 72 },
+  { id: 'g4', label: 'G4', kind: 'tone', midi: 67 },
+  { id: 'kick', label: '底鼓', kind: 'kick', midi: 0 },
+];
+
+export const SEQ_PRESETS = {
+  orbit: [
+    [1, 0, 0, 0, 0, 0, 1, 0],
+    [0, 0, 1, 0, 0, 1, 0, 0],
+    [0, 1, 0, 0, 1, 0, 0, 1],
+    [1, 0, 0, 1, 0, 0, 0, 0],
+    [1, 0, 0, 0, 1, 0, 1, 0],
+  ],
+  pulse: [
+    [0, 0, 1, 0, 0, 0, 1, 0],
+    [0, 1, 0, 1, 0, 1, 0, 1],
+    [1, 0, 0, 0, 1, 0, 0, 0],
+    [1, 0, 1, 0, 0, 0, 1, 0],
+    [1, 0, 1, 0, 1, 0, 1, 0],
+  ],
+  clear: [
+    [0, 0, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0],
+    [0, 0, 0, 0, 0, 0, 0, 0],
+  ],
+};
+
+function oscSample(wave, phase) {
+  const frac = phase - Math.floor(phase);
+  if (wave === 'square') return frac < 0.5 ? 1 : -1;
+  if (wave === 'sawtooth') return 2 * frac - 1;
+  if (wave === 'triangle') return 4 * Math.abs(frac - 0.5) - 1;
+  return Math.sin(frac * Math.PI * 2);
+}
+
+/**
+ * Pure offline 16-bit mono PCM WAV synthesizer for the 5×8 step sequencer (Node-safe).
+ */
+export function encodeSequencerWav(grid, { bpm = 120, wave = 'triangle', loops = 2, sampleRate = 22050 } = {}) {
+  const safeBpm = clamp(Number(bpm) || 120, 30, 240);
+  const stepSec = 60 / safeBpm / 2; // 8th-note steps
+  const totalSteps = SEQ_STEPS * Math.max(1, loops);
+  const totalSamples = Math.ceil((totalSteps * stepSec + 0.35) * sampleRate);
+  const mix = new Float32Array(totalSamples);
+
+  for (let step = 0; step < totalSteps; step += 1) {
+    const col = step % SEQ_STEPS;
+    const startSample = Math.floor(step * stepSec * sampleRate);
+    for (let row = 0; row < SEQ_TRACKS.length; row += 1) {
+      if (!grid?.[row]?.[col]) continue;
+      const track = SEQ_TRACKS[row];
+      if (track.kind === 'kick') {
+        const dur = Math.floor(0.18 * sampleRate);
+        let phase = 0;
+        for (let i = 0; i < dur && startSample + i < totalSamples; i += 1) {
+          const t = i / sampleRate;
+          const freq = 140 * Math.exp(-t * 22) + 46;
+          phase += freq / sampleRate;
+          const env = Math.exp(-t * 18);
+          mix[startSample + i] += Math.sin(phase * Math.PI * 2) * env * 0.48;
+        }
+      } else {
+        const freq = midiToFreq(track.midi);
+        const dur = Math.floor(Math.min(0.32, stepSec * 1.4) * sampleRate);
+        for (let i = 0; i < dur && startSample + i < totalSamples; i += 1) {
+          const t = i / sampleRate;
+          const attack = Math.min(1, t / 0.008);
+          const env = attack * Math.exp(-t * 8.5);
+          mix[startSample + i] += oscSample(wave, freq * t) * env * 0.24;
+        }
+      }
+    }
+  }
+
+  const dataBytes = totalSamples * 2;
+  const buf = new ArrayBuffer(44 + dataBytes);
+  const view = new DataView(buf);
+  const writeStr = (off, str) => { for (let i = 0; i < str.length; i += 1) view.setUint8(off + i, str.charCodeAt(i)); };
+  writeStr(0, 'RIFF');
+  view.setUint32(4, 36 + dataBytes, true);
+  writeStr(8, 'WAVE');
+  writeStr(12, 'fmt ');
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true); // PCM
+  view.setUint16(22, 1, true); // mono
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  writeStr(36, 'data');
+  view.setUint32(40, dataBytes, true);
+
+  for (let i = 0; i < totalSamples; i += 1) {
+    const s = clamp(mix[i], -1, 1);
+    view.setInt16(44 + i * 2, Math.round(s * 32767), true);
+  }
+  return new Uint8Array(buf);
+}

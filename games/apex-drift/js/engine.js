@@ -206,10 +206,30 @@ export function sampleGhostAt(frames, timeSec) {
   return null;
 }
 
+export function computeGhostSectorTimes(geometry, ghostFrames) {
+  if (!geometry?.samples?.length || !Array.isArray(ghostFrames) || ghostFrames.length < 3) return null;
+  const total = geometry.samples.length;
+  let s1 = null;
+  let s2 = null;
+  for (const frame of ghostFrames) {
+    if (!Array.isArray(frame) || frame.length < 3) continue;
+    const closest = findClosestSample(geometry, frame[1], frame[2]);
+    const progress = closest.index / total;
+    if (s1 === null && progress > 0.22 && progress < 0.45) {
+      s1 = frame[0];
+    } else if (s1 !== null && s2 === null && progress > 0.48 && progress < 0.72) {
+      s2 = frame[0];
+      break;
+    }
+  }
+  return s1 !== null || s2 !== null ? { 1: s1, 2: s2 } : null;
+}
+
 export function createRaceSession(circuitId = CIRCUITS[0].id, { ghostFrames = null, dateKey = formatUtcDateKey() } = {}) {
   const circuit = getCircuitById(circuitId, dateKey);
   const geometry = buildTrackGeometry(circuit);
   const start = geometry.samples[0];
+  const ghostPlayback = Array.isArray(ghostFrames) ? ghostFrames : null;
   return {
     circuit,
     geometry,
@@ -224,6 +244,8 @@ export function createRaceSession(circuitId = CIRCUITS[0].id, { ghostFrames = nu
     furthestCheckpoint: 0,
     lastSampleIdx: 0,
     driftScore: 0,
+    apexClips: 0,
+    apexCooldown: 0,
     car: {
       x: start.x,
       y: start.y,
@@ -240,11 +262,13 @@ export function createRaceSession(circuitId = CIRCUITS[0].id, { ghostFrames = nu
       offTrack: false,
     },
     skids: [],
-    ghostPlayback: Array.isArray(ghostFrames) ? ghostFrames : null,
+    ghostPlayback,
+    ghostSectorTimes: computeGhostSectorTimes(geometry, ghostPlayback),
     currentLapGhost: [],
     bestLapGhost: null,
     nextGhostSampleSec: 0,
     lastSplitDeltaSec: null,
+    liveSplit: null,
     events: [],
   };
 }
@@ -270,6 +294,11 @@ export function stepRace(session, dtSec, input = {}) {
   }
 
   session.raceTimeSec += dt;
+  if (session.apexCooldown > 0) session.apexCooldown = Math.max(0, session.apexCooldown - dt);
+  if (session.liveSplit) {
+    session.liveSplit.age += dt;
+    if (session.liveSplit.age > 2.4) session.liveSplit = null;
+  }
   const car = session.car;
   const steer = clamp((input.right ? 1 : 0) - (input.left ? 1 : 0), -1, 1);
   const brake = Boolean(input.brake);
@@ -355,6 +384,22 @@ export function stepRace(session, dtSec, input = {}) {
     session.events.push({ type: 'wall' });
   }
 
+  // Apex Clipping Bonus: tight drift kissing the curb of a high-curvature corner
+  if (
+    car.drifting
+    && !car.offTrack
+    && car.speed > 140
+    && closest.sample.curvature >= 0.055
+    && closest.dist >= halfW * 0.32
+    && session.apexCooldown <= 0
+  ) {
+    car.nitro = clamp(car.nitro + 25, 0, 100);
+    session.driftScore += 150;
+    session.apexClips += 1;
+    session.apexCooldown = 1.4;
+    session.events.push({ type: 'apex', x: car.x, y: car.y, points: 150 });
+  }
+
   // Record twin tire skid marks while drifting
   if (car.drifting && car.speed > 130) {
     const rearX = car.x - fwdX * 14;
@@ -384,13 +429,23 @@ export function stepRace(session, dtSec, input = {}) {
     session.nextGhostSampleSec += GHOST_SAMPLE_SEC;
   }
 
-  // Checkpoint progression & Lap completion
+  // Checkpoint progression, live ghost sector split & Lap completion
   const totalSamples = session.geometry.samples.length;
   const progress = closest.index / totalSamples;
+  const recordSectorSplit = (sector) => {
+    const refSec = session.ghostSectorTimes?.[sector];
+    if (Number.isFinite(refSec)) {
+      const deltaSec = Math.round((lapElapsed - refSec) * 100) / 100;
+      session.liveSplit = { sector, deltaSec, age: 0 };
+      session.events.push({ type: 'split', sector, deltaSec });
+    }
+  };
   if (progress > 0.22 && progress < 0.45 && session.furthestCheckpoint === 0) {
     session.furthestCheckpoint = 1;
+    recordSectorSplit(1);
   } else if (progress > 0.48 && progress < 0.72 && session.furthestCheckpoint === 1) {
     session.furthestCheckpoint = 2;
+    recordSectorSplit(2);
   } else if (progress > 0.75 && session.furthestCheckpoint === 2) {
     session.furthestCheckpoint = 3;
   }
@@ -420,6 +475,7 @@ export function stepRace(session, dtSec, input = {}) {
       // Race against your own fastest lap ghost immediately on Lap 2+!
       if (session.bestLapGhost && (!session.ghostPlayback || lapSec <= session.bestLapSec)) {
         session.ghostPlayback = session.bestLapGhost;
+        session.ghostSectorTimes = computeGhostSectorTimes(session.geometry, session.ghostPlayback);
       }
       session.events.push({ type: 'lap', lap: session.lap, lapSec });
     }
@@ -453,6 +509,7 @@ export function summarizeRace(session) {
     bestLapSec: Number.isFinite(session.bestLapSec) ? session.bestLapSec : totalSec,
     lapTimes: [...session.lapTimes],
     driftScore: session.driftScore,
+    apexClips: session.apexClips || 0,
     medal,
     score,
     bestLapGhost: session.bestLapGhost,

@@ -27,6 +27,9 @@ export const STAGES = [
   { id: 10, name: '深渊巨星', start: [130, 280], goal: [870, 280], bodies: [{ x: 500, y: 280, r: 66, m: 280 }], stars: [[500, 110], [500, 450]] },
   { id: 11, name: '引力芭蕾', start: [125, 430], goal: [865, 430], bodies: [{ x: 320, y: 220, r: 42, m: 155 }, { x: 680, y: 220, r: 42, m: 155 }, { x: 500, y: 410, r: 30, m: -105 }], stars: [[320, 100], [500, 245], [680, 100]] },
   { id: 12, name: '奇点终章', start: [110, 280], goal: [890, 280], bodies: [{ x: 340, y: 190, r: 34, m: 130 }, { x: 520, y: 360, r: 44, m: 185 }, { x: 690, y: 185, r: 34, m: -120 }], stars: [[340, 330], [520, 195], [720, 340]] },
+  { id: 13, name: '虫洞初鸣', start: [120, 420], goal: [870, 150], bodies: [{ x: 500, y: 280, r: 58, m: 210 }], portals: [[330, 175], [680, 390]], stars: [[245, 295], [785, 270]] },
+  { id: 14, name: '折跃星门', start: [115, 280], goal: [885, 280], bodies: [{ x: 420, y: 280, r: 44, m: -130 }, { x: 640, y: 165, r: 38, m: 155 }], portals: [[310, 130], [660, 415]], stars: [[245, 190], [745, 360], [820, 225]] },
+  { id: 15, name: '银河终曲', start: [115, 150], goal: [875, 420], bodies: [{ x: 350, y: 320, r: 42, m: 165 }, { x: 520, y: 160, r: 36, m: -120 }, { x: 700, y: 310, r: 44, m: 175 }], portals: [[260, 420], [610, 130]], stars: [[205, 300], [510, 305], [780, 230]] },
 ];
 
 export function createDailyStage(dateKey = formatUtcDateKey()) {
@@ -62,8 +65,10 @@ export function createOrbitState(stageId = 1, dateKey = formatUtcDateKey()) {
     phase: 'aim', // 'aim' | 'flying' | 'won' | 'crashed'
     shots: 0,
     flightSec: 0,
+    warpCooldown: 0,
     probe: { x: stage.start[0], y: stage.start[1], vx: 0, vy: 0 },
     trail: [],
+    lastTrail: [],
     stars: stage.stars.map(([x, y], i) => ({ id: i, x, y, collected: false })),
     goalR: 26,
     events: [],
@@ -85,10 +90,19 @@ function gravityAccel(x, y, bodies) {
   return { ax, ay };
 }
 
+function tryPortalWarp(x, y, portals) {
+  if (!Array.isArray(portals) || portals.length < 2) return null;
+  const [[ax, ay], [bx, by]] = portals;
+  if (Math.hypot(x - ax, y - ay) <= 22) return { fromX: ax, fromY: ay, toX: bx, toY: by };
+  if (Math.hypot(x - bx, y - by) <= 22) return { fromX: bx, fromY: by, toX: ax, toY: ay };
+  return null;
+}
+
 export function launchProbe(state, vx, vy) {
   const speed = Math.hypot(vx, vy);
   if (speed < 25) return false;
   const scale = speed > MAX_LAUNCH_SPEED ? MAX_LAUNCH_SPEED / speed : 1;
+  if (state.trail.length > 2) state.lastTrail = state.trail.slice();
   state.probe.x = state.stage.start[0];
   state.probe.y = state.stage.start[1];
   state.probe.vx = vx * scale;
@@ -96,6 +110,7 @@ export function launchProbe(state, vx, vy) {
   state.trail = [[state.probe.x, state.probe.y]];
   state.stars.forEach((s) => { s.collected = false; });
   state.flightSec = 0;
+  state.warpCooldown = 0;
   state.shots += 1;
   state.phase = 'flying';
   return true;
@@ -109,14 +124,26 @@ export function predictTrajectory(stage, vx, vy, steps = 90) {
   let y = stage.start[1];
   let curVx = vx * scale;
   let curVy = vy * scale;
+  let warpCd = 0;
   const pts = [[x, y]];
   const dt = 0.025;
   for (let i = 0; i < steps; i += 1) {
+    warpCd = Math.max(0, warpCd - dt);
     const { ax, ay } = gravityAccel(x, y, stage.bodies);
     curVx += ax * dt;
     curVy += ay * dt;
     x += curVx * dt;
     y += curVy * dt;
+    if (warpCd <= 0 && stage.portals) {
+      const warp = tryPortalWarp(x, y, stage.portals);
+      if (warp) {
+        x = warp.toX;
+        y = warp.toY;
+        warpCd = 0.25;
+        pts.push([x, y, true]);
+        continue;
+      }
+    }
     pts.push([x, y]);
     if (x < -80 || x > WORLD_W + 80 || y < -80 || y > WORLD_H + 80) break;
     if (stage.bodies.some((b) => Math.hypot(x - b.x, y - b.y) <= b.r + PROBE_R)) break;
@@ -131,14 +158,27 @@ export function stepOrbit(state, dtSec) {
   const substeps = 4;
   const dt = totalDt / substeps;
   const p = state.probe;
+  let warpedThisStep = false;
 
   for (let s = 0; s < substeps; s += 1) {
     state.flightSec += dt;
+    state.warpCooldown = Math.max(0, state.warpCooldown - dt);
     const { ax, ay } = gravityAccel(p.x, p.y, state.stage.bodies);
     p.vx += ax * dt;
     p.vy += ay * dt;
     p.x += p.vx * dt;
     p.y += p.vy * dt;
+
+    if (state.warpCooldown <= 0 && state.stage.portals) {
+      const warp = tryPortalWarp(p.x, p.y, state.stage.portals);
+      if (warp) {
+        p.x = warp.toX;
+        p.y = warp.toY;
+        state.warpCooldown = 0.25;
+        warpedThisStep = true;
+        state.events.push({ type: 'warp', ...warp });
+      }
+    }
 
     for (const star of state.stars) {
       if (!star.collected && Math.hypot(p.x - star.x, p.y - star.y) <= 22) {
@@ -150,6 +190,7 @@ export function stepOrbit(state, dtSec) {
     for (const b of state.stage.bodies) {
       if (Math.hypot(p.x - b.x, p.y - b.y) <= b.r + PROBE_R) {
         state.phase = 'crashed';
+        state.lastTrail = state.trail.slice();
         state.events.push({ type: 'crash', x: p.x, y: p.y });
         return;
       }
@@ -168,12 +209,13 @@ export function stepOrbit(state, dtSec) {
 
     if (p.x < -120 || p.x > WORLD_W + 120 || p.y < -120 || p.y > WORLD_H + 120 || state.flightSec > 12) {
       state.phase = 'crashed';
+      state.lastTrail = state.trail.slice();
       state.events.push({ type: 'lost', x: clamp(p.x, 20, WORLD_W - 20), y: clamp(p.y, 20, WORLD_H - 20) });
       return;
     }
   }
 
-  state.trail.push([p.x, p.y]);
+  state.trail.push(warpedThisStep ? [p.x, p.y, true] : [p.x, p.y]);
   if (state.trail.length > 220) state.trail.shift();
 }
 

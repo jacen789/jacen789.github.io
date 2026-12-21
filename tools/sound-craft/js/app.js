@@ -4,10 +4,13 @@
  */
 
 import {
-  bindTablist, clamp, createStateMachine, createToast, el, registerServiceWorker, resizeCanvasDpr,
-  shareContent, watchReducedMotion,
+  bindTablist, clamp, createStateMachine, createToast, downloadBlob, el, registerServiceWorker,
+  resizeCanvasDpr, shareContent, watchReducedMotion,
 } from '../../../shared/app-kit.js';
-import { PIANO_KEYS, detectPitchHz, estimateTapBpm, frequencyToNote, midiToFreq } from './engine.js';
+import {
+  PIANO_KEYS, SEQ_PRESETS, SEQ_STEPS, SEQ_TRACKS, detectPitchHz, encodeSequencerWav,
+  estimateTapBpm, frequencyToNote, midiToFreq,
+} from './engine.js';
 
 function boot() {
   const $ = (id) => document.getElementById(id);
@@ -242,7 +245,137 @@ function boot() {
     }
   }
   $('btn-mic-toggle').addEventListener('click', toggleMic);
-  window.addEventListener('pagehide', () => { metro.transition('idle'); stopTone(); stopMic(); });
+
+  // 4b. 5×8 Pentatonic Step Sequencer + Offline PCM WAV Export
+  let seqGrid = SEQ_PRESETS.orbit.map((row) => [...row]);
+  let seqTimer = 0;
+  let seqStep = 0;
+  let seqRunning = false;
+  const seqPads = [];
+
+  function playKick() {
+    const ac = ensureAudio();
+    if (!ac) return;
+    const now = ac.currentTime;
+    const osc = ac.createOscillator();
+    const g = ac.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(145, now);
+    osc.frequency.exponentialRampToValueAtTime(46, now + 0.14);
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.68, now + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+    osc.connect(g);
+    g.connect(masterGain);
+    osc.start(now);
+    osc.stop(now + 0.18);
+  }
+
+  function renderSeqGrid() {
+    const gridEl = $('seq-grid');
+    if (!gridEl) return;
+    seqPads.length = 0;
+    gridEl.replaceChildren(
+      ...SEQ_TRACKS.map((track, r) => {
+        const rowPads = [];
+        const rowEl = el('div', { class: 'seq-row' },
+          el('span', { class: 'seq-label', text: track.label }),
+          ...Array.from({ length: SEQ_STEPS }, (_, c) => {
+            const btn = el('button', {
+              type: 'button',
+              class: `seq-pad${track.kind === 'kick' ? ' is-kick' : ''}`,
+              'aria-pressed': String(Boolean(seqGrid[r][c])),
+              'aria-label': `${track.label} 第 ${c + 1} 步`,
+              onClick: () => {
+                seqGrid[r][c] = seqGrid[r][c] ? 0 : 1;
+                btn.setAttribute('aria-pressed', String(Boolean(seqGrid[r][c])));
+                if (seqGrid[r][c]) {
+                  if (track.kind === 'kick') playKick();
+                  else playNote(track.midi);
+                }
+              },
+            });
+            rowPads.push(btn);
+            return btn;
+          }),
+        );
+        seqPads.push(rowPads);
+        return rowEl;
+      }),
+    );
+  }
+
+  function tickSeq() {
+    const col = seqStep % SEQ_STEPS;
+    seqStep += 1;
+    for (let r = 0; r < SEQ_TRACKS.length; r += 1) {
+      for (let c = 0; c < SEQ_STEPS; c += 1) {
+        seqPads[r]?.[c]?.classList.toggle('is-step', c === col);
+      }
+      if (seqGrid[r][col]) {
+        const track = SEQ_TRACKS[r];
+        if (track.kind === 'kick') playKick();
+        else playNote(track.midi);
+      }
+    }
+  }
+
+  function stopSeq() {
+    seqRunning = false;
+    clearInterval(seqTimer);
+    seqTimer = 0;
+    const btn = $('btn-seq-toggle');
+    if (btn) {
+      btn.textContent = '▶ 播放循环';
+      btn.setAttribute('aria-pressed', 'false');
+    }
+    for (const row of seqPads) for (const pad of row) pad.classList.remove('is-step');
+  }
+
+  function startSeq() {
+    ensureAudio();
+    seqRunning = true;
+    seqStep = 0;
+    const btn = $('btn-seq-toggle');
+    if (btn) {
+      btn.textContent = '■ 停止循环';
+      btn.setAttribute('aria-pressed', 'true');
+    }
+    const note = $('seq-bpm-note');
+    if (note) note.textContent = `同步当前 BPM · ${bpm}`;
+    clearInterval(seqTimer);
+    tickSeq();
+    seqTimer = setInterval(tickSeq, 60000 / bpm / 2);
+  }
+
+  $('btn-seq-toggle')?.addEventListener('click', () => {
+    if (seqRunning) stopSeq();
+    else startSeq();
+  });
+  for (const btn of document.querySelectorAll('[data-seq-preset]')) {
+    btn.addEventListener('click', () => {
+      const preset = SEQ_PRESETS[btn.dataset.seqPreset];
+      if (!preset) return;
+      seqGrid = preset.map((row) => [...row]);
+      renderSeqGrid();
+    });
+  }
+  $('btn-seq-wav')?.addEventListener('click', () => {
+    const wavBytes = encodeSequencerWav(seqGrid, { bpm, wave: waveSelect.value, loops: 2 });
+    downloadBlob(new Blob([wavBytes], { type: 'audio/wav' }), `sound-craft-${bpm}bpm.wav`);
+    showToast(`已合成并导出 ${bpm} BPM 离线 WAV 音频`);
+  });
+  bpmRange.addEventListener('input', () => {
+    const note = $('seq-bpm-note');
+    if (note) note.textContent = `同步当前 BPM · ${bpm}`;
+    if (seqRunning) {
+      clearInterval(seqTimer);
+      seqTimer = setInterval(tickSeq, 60000 / bpm / 2);
+    }
+  });
+  renderSeqGrid();
+
+  window.addEventListener('pagehide', () => { metro.transition('idle'); stopSeq(); stopTone(); stopMic(); });
 
   // 5. Real-Time Luminous Oscilloscope + Live Pitch Readout
   let scopeSize = { width: 640, height: 140, dpr: 1 };

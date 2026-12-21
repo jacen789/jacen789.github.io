@@ -163,3 +163,36 @@ test('portal palette query matching and file drop router dispatch cleanly', () =
 
   assert.equal(routeDroppedFile('archive.zip', 'bin'), null);
 });
+
+test('daily stamp ledger tracks consecutive UTC streaks, builds portal daily tour, and stays isolated from game record backups', async () => {
+  const { recordDailyStamp, readDailyStamps, DAILY_STAMPS_KEY } = await import('../shared/game-storage.js');
+  const { buildDailyTourState, formatDailyShareText } = await import('../portal/js/portal-daily.js');
+  const store = new Map();
+  const storage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => { store.set(k, String(v)); },
+    removeItem: (k) => { store.delete(k); },
+  };
+
+  recordDailyStamp('zen-orbit', { dateKey: '2026-12-19', score: 1200, label: '一杆入港' }, { storage });
+  recordDailyStamp('shadow-step', { dateKey: '2026-12-20', score: 1500, label: '三星幽灵' }, { storage });
+  recordDailyStamp('zen-orbit', { dateKey: '2026-12-21', score: 1850, label: '一杆入港' }, { storage });
+
+  const stamps = readDailyStamps('2026-12-21', { storage });
+  assert.equal(stamps.streakDays, 3);
+  assert.equal(stamps.today['zen-orbit'].score, 1850);
+  assert.ok(storage.getItem(DAILY_STAMPS_KEY));
+
+  // Verify game record backup export ignores daily stamps key when no game records exist
+  assert.throws(() => exportRecords(storage));
+
+  const tour = buildDailyTourState([
+    { slug: 'zen-orbit', title: '引力弦', dailyHref: './games/zen-orbit/?mode=daily' },
+    { slug: 'shadow-step', title: '暗影潜行', dailyHref: './games/shadow-step/?mode=daily' },
+  ], stamps);
+  assert.equal(tour.doneCount, 1);
+  assert.equal(tour.total, 2);
+  assert.equal(tour.next.slug, 'shadow-step');
+  const share = formatDailyShareText(tour);
+  assert.ok(share.includes('◆◇ 1/2') && share.includes('连续 3 天') && share.includes('引力弦'));
+});

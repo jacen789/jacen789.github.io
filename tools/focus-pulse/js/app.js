@@ -9,10 +9,11 @@ import { celebrate } from '../../../shared/celebrate.js';
 import { formatLocalDateKey } from '../../../shared/rng.js';
 import {
   el, bindIds, bindTablist, createToast, formatClock, handoffSend, shareContent,
-  isImeEvent, registerServiceWorker,
+  bindGlobalDropAndPaste, isImeEvent, registerServiceWorker,
 } from '../../../shared/app-kit.js';
 import {
-  PRESETS, sanitizeState, computeStreak, getLast7Days, completeFocusRound, buildMarkdownReport,
+  PRESETS, sanitizeState, computeStreak, getLast7Days, completeFocusRound,
+  buildMarkdownReport, parseChecklistMarkdown,
 } from './engine.js';
 
 export const STORAGE_KEY = 'focus_pulse_v1';
@@ -339,9 +340,34 @@ function boot() {
     else if (e.key.toLowerCase() === 'r') { stopTimer(); setPhase(phase, true); }
   });
 
+  const importChecklistText = (raw) => {
+    const titles = parseChecklistMarkdown(raw);
+    if (!titles.length) return false;
+    const base = Date.now();
+    const added = titles.map((title, i) => ({ id: `t${(base + i).toString(36)}`, title, done: false, rounds: 0 }));
+    state.tasks = [...added, ...state.tasks].slice(0, 30);
+    state.activeTaskId = added[0].id;
+    save();
+    renderTasks();
+    syncTimerUi();
+    showToast(`已批量导入 ${added.length} 项待办任务`);
+    return true;
+  };
+
+  bindGlobalDropAndPaste({
+    onFiles: async (files) => {
+      const file = files.find((f) => /\.(md|markdown|txt)$/i.test(f.name || '') || f.type?.startsWith('text/'));
+      if (!file) return;
+      importChecklistText(await file.text().catch(() => ''));
+    },
+    onText: (text) => {
+      if (/\n/.test(text) || /^[-*+]\s/.test(text.trim())) importChecklistText(text);
+    },
+  });
+
   window.addEventListener('pagehide', () => {
     audio.stopAmbient();
-    awake.release();
+    awake.setWanted(false);
   });
 
   renderTasks();

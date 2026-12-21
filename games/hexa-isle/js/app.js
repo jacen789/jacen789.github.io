@@ -1,4 +1,4 @@
-import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
+import { gameStorage, readJson, recordDailyStamp, writeJson } from '../../../shared/game-storage.js';
 import { createCanvasGame } from '../../../shared/game-shell.js';
 import { celebrate } from '../../../shared/celebrate.js';
 /**
@@ -606,6 +606,7 @@ export class HexaIsleApp {
       this.career = rec.career;
       isNewBest = rec.isNewBest;
       saveCareer(this.career);
+      if (summary.mode === 'daily') recordDailyStamp('hexa-isle', { dateKey: summary.dailyKey, score: summary.score, label: `${summary.score} 分` });
       this.summaryRecorded = true;
       this._renderCareerStrip();
     }

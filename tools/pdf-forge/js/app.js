@@ -1189,6 +1189,17 @@ function initPdfForgeApp() {
     },
   });
   consumeLaunchFiles(importImageFiles);
+  const incomingHandoff = handoffReceive('pdf-forge');
+  if (incomingHandoff?.dataUrl) {
+    fetch(incomingHandoff.dataUrl)
+      .then((res) => res.blob())
+      .then((blob) => {
+        const file = new File([blob], incomingHandoff.name || 'handoff.png', { type: blob.type || 'image/png' });
+        importImageFiles([file]);
+        showToast('已接收跨工具图像，可直接排版导出 PDF');
+      })
+      .catch(() => {});
+  }
   registerServiceWorker();
 }
 

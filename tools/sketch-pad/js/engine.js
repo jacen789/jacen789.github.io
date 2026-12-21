@@ -126,3 +126,71 @@ export function exportPixelSvg(grid, size, bgColor = '#0a0f1c', cellPx = 20) {
   parts.push('</svg>');
   return parts.join('\n');
 }
+
+export function buildShowcaseMandalaStrokes(width = 800, height = 520) {
+  const cx = width * 0.5;
+  const cy = height * 0.5;
+  const r = Math.min(width, height) * 0.36;
+  const petal = [];
+  for (let i = 0; i <= 18; i += 1) {
+    const t = i / 18;
+    const a = -0.35 + t * 0.72;
+    const rad = r * (0.24 + 0.56 * Math.sin(t * Math.PI));
+    petal.push({ x: cx + Math.cos(a) * rad, y: cy + Math.sin(a) * rad });
+  }
+  const outer = [];
+  for (let i = 0; i <= 14; i += 1) {
+    const t = i / 14;
+    const a = -0.15 + t * 0.62;
+    const rad = r * (0.72 + 0.22 * Math.sin(t * Math.PI));
+    outer.push({ x: cx + Math.cos(a) * rad, y: cy + Math.sin(a) * rad });
+  }
+  const core = [];
+  for (let i = 0; i <= 10; i += 1) {
+    const t = i / 10;
+    const a = t * 0.78;
+    const rad = r * (0.14 + 0.1 * Math.cos(t * Math.PI * 2));
+    core.push({ x: cx + Math.cos(a) * rad, y: cy + Math.sin(a) * rad });
+  }
+  return [
+    { brush: 'ink', color: '#f6c76b', size: 3.5, symmetry: 8, points: petal },
+    { brush: 'neon', color: '#5cc8ff', size: 3.2, symmetry: 8, points: outer },
+    { brush: 'neon', color: '#2dd4bf', size: 2.6, symmetry: 8, points: core },
+  ];
+}
+
+export function buildShowcasePixelShip(size = 16) {
+  const grid = createPixelGrid(size);
+  const art = [
+    '.......GG.......',
+    '......GWWG......',
+    '......GWWG......',
+    '.....GGCCGG.....',
+    '.....GCCCCG.....',
+    '....GGCCCCGG....',
+    '...GGWGGGGWGG...',
+    '..GGWWGGGGWWGG..',
+    '.GGWWGCCCCGWWGG.',
+    '.GWWGGCCCCGGWWG.',
+    '.GG..GGGGGG..GG.',
+    '.....GGRRGG.....',
+    '....G.RRRR.G....',
+    '......O..O......',
+    '......O..O......',
+    '................',
+  ];
+  const map = { G: '#f6c76b', W: '#f8fafc', C: '#5cc8ff', R: '#f43f5e', O: '#fb923c' };
+  const scale = size >= 32 ? 2 : 1;
+  for (let y = 0; y < 16; y += 1) {
+    for (let x = 0; x < 16; x += 1) {
+      const col = map[art[y][x]];
+      if (!col) continue;
+      for (let dy = 0; dy < scale; dy += 1) {
+        for (let dx = 0; dx < scale; dx += 1) {
+          grid[(y * scale + dy) * size + (x * scale + dx)] = col;
+        }
+      }
+    }
+  }
+  return grid;
+}

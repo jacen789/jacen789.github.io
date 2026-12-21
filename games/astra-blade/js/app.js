@@ -18,7 +18,7 @@ import { AstraBladeEngine, getDailyKey, getDailyWeaponId } from './engine.js';
 import { AstraBladeRenderer } from './render.js';
 import { AstraBladeAudio } from './audio.js';
 import { el, formatClock, registerServiceWorker, watchReducedMotion, bindIds } from '../../../shared/app-kit.js';
-import { gameStorage } from '../../../shared/game-storage.js';
+import { gameStorage, recordDailyStamp } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'astra_blade_v1';
 
@@ -410,6 +410,7 @@ function boot() {
       career = rec.career;
       isNewBest = rec.isNewBest;
       saveCareer(career);
+      if (snap.mode === 'daily') recordDailyStamp('astra-blade', { dateKey: snap.dailyKey, score: snap.stats.score, label: `第 ${snap.room} 室` });
     }
 
     dom.summaryEyebrow.textContent = isVictory ? 'VICTORY · 星殿通关凯旋' : 'RUN ENDED · 星殿斩魂结算';

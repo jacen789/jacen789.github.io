@@ -25,6 +25,7 @@
       <div class="ui-tabs" role="tablist" aria-label="声学模块">
         <button type="button" class="ui-tab sc-tab" role="tab" id="tab-metro" data-panel="panel-metro" aria-selected="true" tabindex="0">节拍器</button>
         <button type="button" class="ui-tab sc-tab" role="tab" id="tab-synth" data-panel="panel-synth" aria-selected="false" tabindex="-1">合成琴 / 频率</button>
+        <button type="button" class="ui-tab sc-tab" role="tab" id="tab-seq" data-panel="panel-seq" aria-selected="false" tabindex="-1">步进编曲</button>
         <button type="button" class="ui-tab sc-tab" role="tab" id="tab-tuner" data-panel="panel-tuner" aria-selected="false" tabindex="-1">调音器</button>
       </div>
 
@@ -86,6 +87,22 @@
           </div>
         </div>
         <div class="piano-rail" id="piano-rail" aria-label="可弹奏双八度键盘"></div>
+      </section>
+
+      <section class="ui-card module-panel" id="panel-seq" role="tabpanel" aria-labelledby="tab-seq" hidden>
+        <div class="synth-bar">
+          <div class="ui-group">
+            <button type="button" class="ui-btn-primary fx-press" id="btn-seq-toggle" aria-pressed="false">▶ 播放循环</button>
+            <button type="button" class="ui-chip" data-seq-preset="orbit">✦ 星港律动</button>
+            <button type="button" class="ui-chip" data-seq-preset="pulse">⚡ 极速脉搏</button>
+            <button type="button" class="ui-chip" data-seq-preset="clear">清空</button>
+          </div>
+          <div class="ui-group">
+            <span class="sub-label" id="seq-bpm-note">同步当前 BPM · 120</span>
+            <button type="button" class="ui-chip ui-chip--accent" id="btn-seq-wav">导出 WAV</button>
+          </div>
+        </div>
+        <div class="seq-grid" id="seq-grid" aria-label="5 轨 8 步旋律编曲矩阵"></div>
       </section>
 
       <section class="ui-card module-panel" id="panel-tuner" role="tabpanel" aria-labelledby="tab-tuner" hidden>

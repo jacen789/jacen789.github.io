@@ -4,7 +4,7 @@
 
 import {
   bindGlobalDropAndPaste, bindTablist, compressToUrlToken, consumeLaunchFiles, copyText,
-  createToast, decompressFromUrlToken, downloadText, el, handoffReceive, registerServiceWorker,
+  createToast, decompressFromUrlToken, downloadText, el, handoffReceive, handoffSend, registerServiceWorker,
   shareContent,
 } from '../../../shared/app-kit.js';
 import { readJson, writeJson } from '../../../shared/game-storage.js';
@@ -204,6 +204,22 @@ function boot() {
     const res = await shareContent({ title: doc.title || '星笺文档', text: `${doc.title || 'Markdown 文档'}（打开即阅）`, url: shareUrl.href });
     if (res === 'shared') showToast('已调起系统分享');
     else if (res === 'copied') showToast('已复制离线文档链接（零后端可直达）');
+  });
+
+  $('btn-send-qr')?.addEventListener('click', async () => {
+    const doc = activeDoc();
+    const token = await compressToUrlToken({ title: doc.title, content: editor.value, mode });
+    const shareUrl = new URL(window.location.href);
+    shareUrl.search = '';
+    shareUrl.hash = `share=${token}`;
+    const payload = shareUrl.href.length <= 1600
+      ? shareUrl.href
+      : `${doc.title || '星笺文档'}\n\n${editor.value.slice(0, 600)}`;
+    if (handoffSend('qr-studio', { text: payload })) {
+      window.location.href = '../qr-studio/';
+    } else {
+      showToast('当前环境禁止会话传递');
+    }
   });
 
   $('btn-copy-md').addEventListener('click', async () => showToast(await copyText(editor.value) ? '已复制 Markdown 到剪贴板' : '复制失败'));

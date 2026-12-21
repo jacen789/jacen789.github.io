@@ -1,4 +1,4 @@
-import { readJson, writeJson } from '../../../shared/game-storage.js';
+import { readJson, recordDailyStamp, writeJson } from '../../../shared/game-storage.js';
 import { celebrate } from '../../../shared/celebrate.js';
 import { ArenaStage } from './arena-stage.js';
 /**
@@ -284,6 +284,7 @@ class DiceForgeApp {
         this.career.daily[this.run.dailyKey] = { cleared: nextCleared, bestFloor: nextBest };
         changed = true;
       }
+      recordDailyStamp('dice-forge', { dateKey: this.run.dailyKey, score: this.run.floor, label: `第 ${this.run.floor} 层` });
     }
     if (changed) saveCareer(this.career);
   }

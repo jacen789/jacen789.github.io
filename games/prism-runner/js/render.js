@@ -58,6 +58,12 @@ export class PrismRunnerRenderer {
         this.juice.burst(sx, sy, { color: '#fde68a', count: 12, speed: 210, size: 3.2, life: 0.44 });
         this.juice.ring(sx, sy, { color: '#5cc8ff', maxRadius: 82, life: 0.36, lineWidth: 3.5 });
         this.juice.floatText(sx + 18, sy - 20, `碎裂 ×${ev.combo}! +${ev.bonus}`, { color: '#7dd3fc', size: 15, stroke: true });
+      } else if (ev.type === 'overdrive') {
+        this.juice.shake(0.5, 11);
+        this.juice.flash('#fde68a', 0.24, 4);
+        this.juice.ring(180, sy, { color: '#fde68a', maxRadius: 130, life: 0.52, lineWidth: 4 });
+        this.juice.burst(180, sy, { color: '#5eead4', count: 26, speed: 280, size: 3.8, life: 0.55 });
+        this.juice.floatText(220, sy - 34, '✦ PRISM OVERDRIVE ×2!', { color: '#fde68a', size: 17, stroke: true });
       } else if (ev.type === 'graze') {
         this.juice.burst(sx, sy, { color: '#fde047', count: 10, speed: 140, size: 2.6, life: 0.32 });
         this.juice.floatText(sx + 14, sy - 22, `GRAZE ×${ev.combo}`, { color: '#fde047', size: 13, stroke: true });
@@ -105,12 +111,12 @@ export class PrismRunnerRenderer {
     this.juice.applyShake(ctx);
 
     // 2. Track corridor & speed grid
-    ctx.fillStyle = 'rgba(10, 16, 29, 0.86)';
+    ctx.fillStyle = game.overdriveTimer > 0 ? 'rgba(14, 28, 44, 0.9)' : 'rgba(10, 16, 29, 0.86)';
     ctx.fillRect(0, top, w, cH);
 
     const gridStep = 64;
     const offset = -(game.distancePx % gridStep);
-    ctx.strokeStyle = 'rgba(92, 200, 255, 0.08)';
+    ctx.strokeStyle = game.overdriveTimer > 0 ? 'rgba(253, 230, 138, 0.14)' : 'rgba(92, 200, 255, 0.08)';
     ctx.lineWidth = 1;
     for (let gx = offset; gx < w; gx += gridStep) {
       ctx.beginPath();
@@ -119,10 +125,10 @@ export class PrismRunnerRenderer {
       ctx.stroke();
     }
 
-    // Dual glowing titanium rails (top ice-blue, bottom brass-gold)
-    ctx.fillStyle = '#5cc8ff';
+    // Dual glowing titanium rails (top ice-blue, bottom brass-gold; prismatic pulse in Overdrive)
+    ctx.fillStyle = game.overdriveTimer > 0 ? '#5eead4' : '#5cc8ff';
     ctx.fillRect(0, top - 3, w, 3);
-    ctx.fillStyle = '#e2a84b';
+    ctx.fillStyle = game.overdriveTimer > 0 ? '#fde68a' : '#e2a84b';
     ctx.fillRect(0, bottom, w, 3);
 
     // 3. Personal Best Ghost Milestone Line & Finish Line
@@ -245,8 +251,12 @@ export class PrismRunnerRenderer {
         const a = game.trail[i - 1];
         const b = game.trail[i];
         const frac = i / game.trail.length;
-        ctx.strokeStyle = b.dashing ? `rgba(125, 211, 252, ${frac * 0.9})` : `rgba(246, 199, 107, ${frac * 0.75})`;
-        ctx.lineWidth = (b.dashing ? 16 : 9) * frac * scale;
+        ctx.strokeStyle = b.overdrive
+          ? `rgba(94, 234, 212, ${frac * 0.92})`
+          : b.dashing
+            ? `rgba(125, 211, 252, ${frac * 0.9})`
+            : `rgba(246, 199, 107, ${frac * 0.75})`;
+        ctx.lineWidth = (b.dashing || b.overdrive ? 16 : 9) * frac * scale;
         ctx.beginPath();
         ctx.moveTo(a.x - game.distancePx + 180, top + a.y * scale);
         ctx.lineTo(b.x - game.distancePx + 180, top + b.y * scale);
@@ -255,18 +265,32 @@ export class PrismRunnerRenderer {
       ctx.restore();
     }
 
-    // 6. Cybernetic Runner Avatar + Dash Charge Arc
+    // 6. Cybernetic Runner Avatar + Dash Charge Arc + Overdrive Magnetic Field
     const rx = 180;
     const ry = top + game.py * scale;
     const pr = 16 * scale;
+    if (game.overdriveTimer > 0) {
+      const auraR = pr + 18 + Math.sin(this.time * 12) * 4;
+      ctx.save();
+      ctx.strokeStyle = 'rgba(253, 230, 138, 0.72)';
+      ctx.fillStyle = 'rgba(94, 234, 212, 0.14)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 4]);
+      ctx.beginPath();
+      ctx.arc(rx, ry, auraR, 0, TWO_PI);
+      ctx.fill();
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
     ctx.save();
     ctx.translate(rx, ry);
     if (game.dashTimer > 0) {
       ctx.scale(1.38, 0.72);
     }
-    ctx.fillStyle = game.dashTimer > 0 ? '#7dd3fc' : '#f6c76b';
-    ctx.shadowColor = game.dashTimer > 0 ? '#5cc8ff' : '#e2a84b';
-    ctx.shadowBlur = game.dashTimer > 0 ? 22 : 12;
+    ctx.fillStyle = game.overdriveTimer > 0 ? '#5eead4' : (game.dashTimer > 0 ? '#7dd3fc' : '#f6c76b');
+    ctx.shadowColor = game.overdriveTimer > 0 ? '#fde68a' : (game.dashTimer > 0 ? '#5cc8ff' : '#e2a84b');
+    ctx.shadowBlur = game.dashTimer > 0 || game.overdriveTimer > 0 ? 22 : 12;
     ctx.beginPath();
     ctx.moveTo(pr * 1.1, 0);
     ctx.lineTo(-pr * 0.85, -pr * 0.82 * game.gravDir);
@@ -285,6 +309,38 @@ export class PrismRunnerRenderer {
     ctx.arc(rx, ry, pr + 8, -Math.PI * 0.5, -Math.PI * 0.5 + TWO_PI * cdFrac);
     ctx.stroke();
     ctx.restore();
+
+    // 7. Shatter-chain pips (or active Overdrive Fever bar) above corridor
+    if (game.overdriveTimer > 0) {
+      const barW = 190;
+      const barX = Math.round((w - barW) * 0.5);
+      const barY = Math.max(54, top - 28);
+      const frac = Math.min(1, game.overdriveTimer / 5.0);
+      ctx.save();
+      roundedRectPath(ctx, barX, barY, barW, 18, 9);
+      ctx.fillStyle = 'rgba(10, 20, 34, 0.84)';
+      ctx.fill();
+      roundedRectPath(ctx, barX + 2, barY + 2, (barW - 4) * frac, 14, 7);
+      ctx.fillStyle = '#fde68a';
+      ctx.fill();
+      ctx.fillStyle = '#080b13';
+      ctx.font = '800 10px ui-monospace, SFMono-Regular, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`OVERDRIVE ×2 · ${game.overdriveTimer.toFixed(1)}s`, w * 0.5, barY + 9.5);
+      ctx.restore();
+    } else if (game.shatterChain > 0) {
+      const cx = w * 0.5;
+      const cy = Math.max(60, top - 16);
+      ctx.save();
+      for (let i = 0; i < 3; i += 1) {
+        ctx.fillStyle = i < game.shatterChain ? '#7dd3fc' : 'rgba(148, 163, 184, 0.25)';
+        ctx.beginPath();
+        ctx.arc(cx + (i - 1) * 14, cy, 4, 0, TWO_PI);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
 
     // Progress bar along top rail for finite sectors
     if (game.sector.targetMeters > 0) {

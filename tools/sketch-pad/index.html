@@ -28,9 +28,11 @@
       </div>
 
       <div class="ui-group">
+        <button type="button" class="ui-chip" id="sp-demo-btn" title="一键生成星轨曼陀罗或像素星舰示范">✦ 示范</button>
         <button type="button" class="ui-chip" id="sp-undo-btn" title="撤销 (Ctrl+Z)">↶ 撤销</button>
         <button type="button" class="ui-chip" id="sp-redo-btn" title="重做 (Ctrl+Y)">↷ 重做</button>
         <button type="button" class="ui-chip" id="sp-clear-btn">清空</button>
+        <button type="button" class="ui-chip" id="sp-copy-png" title="复制高清 PNG 到剪贴板">复制图</button>
         <button type="button" class="ui-chip" id="sp-export-svg">导出 SVG</button>
         <button type="button" class="ui-chip ui-chip--accent" id="sp-export-png">导出 PNG</button>
       </div>
@@ -85,10 +87,12 @@
         </div>
 
         <div class="sp-section">
-          <span class="sp-label">画纸底色</span>
+          <span class="sp-label">画纸底色与接力</span>
           <div class="sp-btn-grid">
             <button type="button" class="ui-chip" data-bg="#0a0f1c" aria-pressed="true">深钛黑</button>
             <button type="button" class="ui-chip" data-bg="#f8f5ee" aria-pressed="false">暖宣纸</button>
+            <button type="button" class="ui-chip" id="sp-send-pixel" title="将当前作品直接发往光影工坊压图、裁切或加画廊边框">光影加工 ↗</button>
+            <button type="button" class="ui-chip" id="sp-send-pdf" title="将当前作品直接发往快印 PDF 排版导出">快印 PDF ↗</button>
           </div>
           <button type="button" class="ui-chip" id="sp-share-btn">分享作品</button>
         </div>

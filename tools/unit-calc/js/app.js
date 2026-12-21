@@ -27,6 +27,7 @@ import {
   copyText as copyToClipboard,
   createToast,
   el as createEl,
+  handoffSend,
   isImeEvent,
   registerServiceWorker,
   shareContent,
@@ -545,6 +546,22 @@ function initUnitCalcApp() {
     });
   }
 
+  document.getElementById('btn-tape-markdeck')?.addEventListener('click', () => {
+    if (!state.tape.length) return showToast('历史纸带为空，请先计算几笔算式');
+    const lines = [
+      '# 计算纸带汇总',
+      '',
+      '| 算式 | 结果 |',
+      '| --- | ---: |',
+      ...state.tape.map((item) => `| \`${item.expr}\` | **${item.formatted}** |`),
+    ];
+    if (handoffSend('mark-deck', { title: '全能换算器计算纸带', content: lines.join('\n') })) {
+      window.location.href = '../mark-deck/';
+    } else {
+      showToast('当前环境禁止会话传递');
+    }
+  });
+
   for (const sampleBtn of document.querySelectorAll('[data-sample-expr]')) {
     sampleBtn.addEventListener('click', () => {
       if (!exprInput) return;
@@ -936,8 +953,32 @@ function initUnitCalcApp() {
       setText('mortgage-crossover-text', `首月多还 ${formatCurrencyCNY(cmp.firstMonthDiff)}${crossNote}`);
     }
 
+    state.lastMortgageRes = res;
     renderMortgageTable(res);
   }
+
+  document.getElementById('btn-mortgage-chart')?.addEventListener('click', () => {
+    const res = state.lastMortgageRes;
+    if (!res?.comparison?.combinedYearly?.length) return showToast('请先计算房贷方案');
+    const lines = [
+      '年份,等额本息年还(元),等额本金年还(元),等额本息年利息(元),等额本金年利息(元)',
+      ...res.comparison.combinedYearly.map((r) => [
+        `第${r.year}年`,
+        Math.round(r.eiPayment),
+        Math.round(r.epPayment),
+        Math.round(r.eiInterest),
+        Math.round(r.epInterest),
+      ].join(',')),
+    ];
+    if (handoffSend('chart-craft', {
+      title: `房贷年度对比 (${loanWanInput?.value || 100}万 · ${loanYearsInput?.value || 30}年)`,
+      raw: lines.join('\n'),
+    })) {
+      window.location.href = '../chart-craft/';
+    } else {
+      showToast('当前环境禁止会话传递');
+    }
+  });
 
   function renderMortgageTable(res) {
     if (!mortgageTable || !mortgageThead || !mortgageTbody) return;

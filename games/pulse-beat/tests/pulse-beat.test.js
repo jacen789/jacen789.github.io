@@ -73,3 +73,21 @@ test('pulse-beat finishes cleanly and updates persistent records accurately', ()
   assert.equal(records.dailyDate, '2026-12-20');
   assert.equal(records.dailyBest, summary.score);
 });
+
+test('pulse-beat mirror flips lanes, hidden boosts score, and hit offsets compute auto-calibration recommendation', () => {
+  const base = createSession('orbit-cruise');
+  const modded = createSession('orbit-cruise', { mirror: true, hidden: true, offsetMs: 10 });
+  assert.equal(modded.chart.notes[0].lane, 3 - base.chart.notes[0].lane, 'mirror mod must invert lanes');
+  assert.ok(modded.mods.mult > 1.25, 'mirror + hidden mods should increase score multiplier');
+
+  // Hit 6 notes consistently 25ms late (SLOW)
+  for (let i = 0; i < 6; i += 1) {
+    const n = modded.chart.notes[i];
+    modded.elapsedSec = n.timeSec + 0.025 + modded.offsetSec;
+    const hit = judgeLaneHit(modded, n.lane);
+    assert.ok(hit && hit.deltaMs > 15);
+  }
+  const sum = summarizeSession(modded);
+  assert.ok(sum.meanDeltaMs >= 20 && sum.meanDeltaMs <= 30, `Expected ~25ms mean delta, got ${sum.meanDeltaMs}`);
+  assert.equal(sum.recommendedOffsetMs, Math.round(10 + sum.meanDeltaMs));
+});

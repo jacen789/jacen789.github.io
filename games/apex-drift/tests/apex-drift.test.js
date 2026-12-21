@@ -5,6 +5,7 @@ import {
   CIRCUITS,
   createDailyCircuit,
   buildTrackGeometry,
+  computeGhostSectorTimes,
   createRaceSession,
   stepRace,
   sampleGhostAt,
@@ -47,6 +48,37 @@ test('apex-drift countdown transitions to racing, drifts charge nitro, and nitro
   // Trigger nitro boost
   stepRace(session, 0.05, { throttle: true, nitro: true });
   assert.ok(session.car.nitroActiveSec > 0);
+});
+
+test('apex-drift awards apex clipping nitro bonus and computes ghost sector splits', () => {
+  const geom = buildTrackGeometry(CIRCUITS[1]); // harbor-hairpins has sharp bends
+  const sharp = geom.samples.find((s) => s.curvature >= 0.06);
+  assert.ok(sharp, 'Circuit must contain high-curvature apex sample');
+
+  const s1Sample = geom.samples[Math.floor(geom.samples.length * 0.3)];
+  const s2Sample = geom.samples[Math.floor(geom.samples.length * 0.6)];
+  const ghost = [
+    [0, geom.samples[0].x, geom.samples[0].y, geom.samples[0].heading],
+    [4.2, s1Sample.x, s1Sample.y, s1Sample.heading],
+    [8.8, s2Sample.x, s2Sample.y, s2Sample.heading],
+  ];
+  const sectors = computeGhostSectorTimes(geom, ghost);
+  assert.equal(sectors[1], 4.2);
+  assert.equal(sectors[2], 8.8);
+
+  const session = createRaceSession('harbor-hairpins', { ghostFrames: ghost });
+  session.phase = 'racing';
+  session.car.x = sharp.x + sharp.nx * (geom.roadHalfWidth * 0.6);
+  session.car.y = sharp.y + sharp.ny * (geom.roadHalfWidth * 0.6);
+  session.car.heading = sharp.heading;
+  session.car.vx = Math.cos(sharp.heading) * 240;
+  session.car.vy = Math.sin(sharp.heading) * 240;
+  session.car.speed = 240;
+  session.car.nitro = 20;
+  stepRace(session, 0.02, { throttle: true, right: true, drift: true });
+  assert.equal(session.apexClips, 1);
+  assert.ok(session.events.some((ev) => ev.type === 'apex'));
+  assert.ok(session.car.nitro >= 45);
 });
 
 test('apex-drift interpolates ghost car poses and persists track bests & ghost frames', () => {

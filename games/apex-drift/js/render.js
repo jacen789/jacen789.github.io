@@ -252,6 +252,26 @@ export class DriftRenderer {
       ctx.strokeStyle = side < 0 ? 'rgba(92, 200, 255, 0.72)' : 'rgba(217, 167, 74, 0.68)';
       ctx.lineWidth = 3.2;
       ctx.stroke();
+
+      // Highlight tight high-curvature apex clipping curbs
+      ctx.strokeStyle = 'rgba(254, 240, 138, 0.85)';
+      ctx.lineWidth = 4.6;
+      ctx.setLineDash([10, 8]);
+      ctx.beginPath();
+      let inApex = false;
+      for (let i = 0; i < samples.length; i += 1) {
+        const s = samples[i];
+        if (s.curvature >= 0.055) {
+          const px = s.x + s.nx * side * (hw - 2);
+          const py = s.y + s.ny * side * (hw - 2);
+          if (!inApex) { ctx.moveTo(px, py); inApex = true; }
+          else ctx.lineTo(px, py);
+        } else {
+          inApex = false;
+        }
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
     }
 
     // Start/Finish Checkered Laser Line at sample[0]
@@ -310,7 +330,51 @@ export class DriftRenderer {
     this.juice.render(ctx, 0, 0);
     ctx.restore();
 
-    // 5. Screen-space Countdown Banner & Minimap
+    // 5. Screen-space Nitro Warp Streaks, Sector Split Delta, Countdown & Minimap
+    if (car.nitroActiveSec > 0 && session.phase === 'racing') {
+      ctx.save();
+      ctx.globalCompositeOperation = 'lighter';
+      const cx = this.w * 0.5;
+      const cy = this.h * 0.5;
+      const rad = Math.hypot(cx, cy);
+      const streakAlpha = Math.min(0.45, car.nitroActiveSec * 0.5);
+      for (let i = 0; i < 16; i += 1) {
+        const ang = (i / 16) * Math.PI * 2 + (session.raceTimeSec * 2.4 % 0.4);
+        const r0 = rad * (0.62 + (i % 3) * 0.06);
+        const r1 = rad * 1.02;
+        ctx.strokeStyle = i % 2 === 0
+          ? `rgba(125, 211, 252, ${streakAlpha})`
+          : `rgba(254, 240, 138, ${streakAlpha * 0.85})`;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.moveTo(cx + Math.cos(ang) * r0, cy + Math.sin(ang) * r0);
+        ctx.lineTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    if (session.liveSplit && session.liveSplit.age < 2.2 && session.phase === 'racing') {
+      const { sector, deltaSec, age } = session.liveSplit;
+      const fade = age > 1.7 ? Math.max(0, (2.2 - age) / 0.5) : 1;
+      const ahead = deltaSec <= 0;
+      const label = `S${sector} ${ahead ? '' : '+'}${deltaSec.toFixed(2)}s`;
+      const bw = 118;
+      const bh = 28;
+      const bx = Math.round((this.w - bw) * 0.5);
+      const by = 58;
+      ctx.save();
+      ctx.globalAlpha = fade;
+      fillRoundedRect(ctx, bx, by, bw, bh, 14, ahead ? 'rgba(6, 78, 59, 0.85)' : 'rgba(136, 19, 55, 0.85)');
+      strokeRoundedRect(ctx, bx, by, bw, bh, 14, ahead ? '#34d399' : '#fb7185', 1.4);
+      ctx.fillStyle = ahead ? '#a7f3d0' : '#fecdd3';
+      ctx.font = '800 13px ui-monospace, SFMono-Regular, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(label, this.w * 0.5, by + bh * 0.5 + 0.5);
+      ctx.restore();
+    }
+
     if (session.phase === 'countdown') {
       const label = Math.max(1, Math.ceil(session.countdownSec));
       ctx.save();

@@ -130,3 +130,22 @@ export function buildMarkdownReport(state, today = formatLocalDateKey()) {
   ];
   return lines.join('\n');
 }
+
+export function parseChecklistMarkdown(raw, limit = 20) {
+  if (typeof raw !== 'string' || !raw.trim()) return [];
+  const out = [];
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    if (/^[-*+]\s*\[[xX]\]/.test(trimmed)) continue; // skip already completed items
+    const cleaned = trimmed
+      .replace(/^[-*+]\s*\[\s\]\s*/, '')
+      .replace(/^[-*+]\s+/, '')
+      .replace(/^\d+[.)、]\s*/, '')
+      .trim()
+      .slice(0, 80);
+    if (cleaned) out.push(cleaned);
+    if (out.length >= limit) break;
+  }
+  return out;
+}

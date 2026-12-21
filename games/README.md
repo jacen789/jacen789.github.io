@@ -24,11 +24,11 @@
 | **星环幸存者 · ORBIT SURVIVOR** | 零瞄准单手走位弹幕割草，4 战舰、6 武器六阶进化与精英宝箱三连抽 | [./orbit-survivor/](./orbit-survivor/) |
 | **合星物语 · PLANET MERGE** | 真实 2D 物理重力舱，精确落点虚影、同阶共振高亮、暂存震舱与微尘净化 | [./planet-merge/](./planet-merge/) |
 | **晶穹三消 · STAR MATCH** | 四消激光、L/T 炸弹、五消虹晶与双特效互换合体，闯关三选一祝福与 60s 极速双模式 | [./star-match/](./star-match/) |
-| **星脉节拍 · PULSE BEAT** | 4 轨霓虹电音节奏挑战，纯 Web Audio 合成曲目、15 连击 Fever ×2、延迟校准与每日混音 | [./pulse-beat/](./pulse-beat/) |
-| **极弯漂移 · APEX DRIFT** | 俯视角霓虹极弯计时赛，真实侧滑角蓄能氮气弹射、幽灵车回放与每日赛道 | [./apex-drift/](./apex-drift/) |
-| **引力弦 · ZEN ORBIT** | 极简牛顿引力弹弓解谜，单指拉弦实时预览星轨，12 关引力星图与每日星轨 | [./zen-orbit/](./zen-orbit/) |
-| **暗影潜行 · SHADOW STEP** | 回合制 2D 射线遮挡光学潜行，12 金库与每日金库、阴影隐匿、诱饵硬币与暗影跃迁 | [./shadow-step/](./shadow-step/) |
-| **棱镜疾行 · PRISM RUNNER** | 60 FPS 双轨重力翻转跑酷，相位冲刺粉碎晶障冷却清零、擦弹 ×8 连击与每日同轨 | [./prism-runner/](./prism-runner/) |
+| **星脉节拍 · PULSE BEAT** | 4 轨霓虹电音节奏挑战，纯 Web Audio 合成曲目、15 连击 Fever ×2、镜像/隐匿模组、快慢毫秒指示与一键校准 | [./pulse-beat/](./pulse-beat/) |
+| **极弯漂移 · APEX DRIFT** | 俯视角霓虹极弯计时赛，真实侧滑角蓄能氮气弹射、贴弯回氮加成、幽灵车分段差与每日赛道 | [./apex-drift/](./apex-drift/) |
+| **引力弦 · ZEN ORBIT** | 极简牛顿引力弹弓解谜，单指拉弦实时预览星轨与上杆残影，15 关含虫洞折跃星图与每日星轨 | [./zen-orbit/](./zen-orbit/) |
+| **暗影潜行 · SHADOW STEP** | 回合制 2D 射线遮挡光学潜行，12 金库与每日金库、守卫意图与悬停风险预警、BFS 战术提示与暗影跃迁 | [./shadow-step/](./shadow-step/) |
+| **棱镜疾行 · PRISM RUNNER** | 60 FPS 双轨重力翻转跑酷，空中冲刺悬停碎晶返冷却、三连碎裂棱镜超频（×2 磁吸）与每日同轨 | [./prism-runner/](./prism-runner/) |
 
 详见[作品库总览](../README.md)与[星核竞技场技术说明](./star-core-arena/README.md)。
 

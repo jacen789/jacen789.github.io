@@ -55,7 +55,7 @@ const PROGRESS_SPECS = [
   }, 'cta-aegis', '继续守卫'],
   ['stat-pulse-beat', PULSE_BEAT_KEY, (r) => num(r?.bestScore) > 0 && `最高 ${fmt(r.bestScore)} · 全连 ${num(r.fullCombos)} 次`, 'cta-pulsebeat', '继续演奏'],
   ['stat-apex-drift', APEX_DRIFT_KEY, (r) => num(r?.bestScore) > 0 && `最高 ${fmt(r.bestScore)} · 金牌 ${num(r.goldMedals)} 枚`, 'cta-apexdrift', '继续冲刺'],
-  ['stat-zen-orbit', ZEN_ORBIT_KEY, (r) => (num(r?.bestScore) > 0 || (Array.isArray(r?.clearedStages) && r.clearedStages.length > 0)) && `已通关 ${Array.isArray(r.clearedStages) ? r.clearedStages.length : 0}/12 · 一杆入港 ${num(r.oneShotClears)} 次`, 'cta-zenorbit', '继续拉弦'],
+  ['stat-zen-orbit', ZEN_ORBIT_KEY, (r) => (num(r?.bestScore) > 0 || (Array.isArray(r?.clearedStages) && r.clearedStages.length > 0)) && `已通关 ${Array.isArray(r.clearedStages) ? r.clearedStages.length : 0}/15 · 一杆入港 ${num(r.oneShotClears)} 次`, 'cta-zenorbit', '继续拉弦'],
   ['stat-shadow-step', SHADOW_STEP_KEY, (r) => (num(r?.bestScore) > 0 || (Array.isArray(r?.clearedVaults) && r.clearedVaults.length > 0)) && `已通关 ${Array.isArray(r.clearedVaults) ? r.clearedVaults.length : 0}/12 · 幽灵 ${Array.isArray(r.ghostVaults) ? r.ghostVaults.length : 0} 关`, 'cta-shadowstep', '继续潜行'],
   ['stat-prism-runner', PRISM_RUNNER_KEY, (r) => (num(r?.bestScore) > 0 || num(r?.bestDistance) > 0) && `最佳 ${fmt(r.bestScore)} 分 · 最远 ${fmt(r.bestDistance)} m`, 'cta-prismrunner', '继续冲刺'],
   ['stat-pdf-forge', PDF_FORGE_KEY, (r) => num(r?.exportedPdfs) > 0 && `已离线生成 ${num(r.exportedPdfs)} 份 PDF · 共 ${num(r.totalPagesExported)} 页`],

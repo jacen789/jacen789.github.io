@@ -8,7 +8,7 @@ import { JuiceBox } from '../../../shared/juice.js';
 import { HAND_MAP, HAND_TYPES, SUIT_META, getHandStats, rankLabel } from './hands.js';
 import { ENHANCEMENTS, MAX_JOKERS, STARTER_DECKS, computeBlindTarget, getFurnaceMultiplier } from './jokers.js';
 import { el, registerServiceWorker, prefersReducedMotion, resizeCanvasDpr, bindIds } from '../../../shared/app-kit.js';
-import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
+import { gameStorage, readJson, recordDailyStamp, writeJson } from '../../../shared/game-storage.js';
 
 export const GOLDHAND_STORAGE_KEY = 'goldhand_records_v1';
 
@@ -190,6 +190,7 @@ export function bootGoldhand() {
       if (run.bestHandScore > prev) {
         records.daily[run.dailyKey] = { bestHand: run.bestHandScore, ante: run.ante };
       }
+      recordDailyStamp('goldhand', { dateKey: run.dailyKey, score: run.bestHandScore, label: `第 ${run.ante} 关` });
     }
     saveGoldhandRecords(records);
     renderTitleRecords();

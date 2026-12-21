@@ -227,6 +227,12 @@ def check_tool(page, name):
         page.locator('#scope-canvas').wait_for(state='visible')
         page.locator('#btn-bpm-plus').tap()
         assert page.locator('#bpm-display').inner_text() == '121'
+        page.locator('#tab-seq').tap()
+        page.locator('#panel-seq').wait_for(state='visible')
+        assert page.locator('#seq-grid .seq-pad').count() == 40
+        with page.expect_download() as download:
+            page.locator('#btn-seq-wav').tap()
+        assert download.value.path().read_bytes()[:4] == b'RIFF'
         page.locator('#tab-synth').tap()
         page.locator('#panel-synth').wait_for(state='visible')
         assert page.locator('#piano-rail .piano-key').count() == 17
@@ -246,6 +252,7 @@ def check_tool(page, name):
         assert '专注验证任务' in page.locator('#fp-task-list').inner_text()
     elif name == 'sketch-pad':
         page.locator('#sp-vector-canvas').wait_for(state='visible')
+        page.locator('#sp-demo-btn').tap()
         page.locator('#sp-mode-tabs .ui-tab[data-mode="pixel"]').tap()
         page.locator('#sp-pixel-canvas').wait_for(state='visible')
         page.locator('#sp-pixel-tools').wait_for(state='visible')
@@ -479,6 +486,7 @@ def check_game_opening(page, name):
         page.locator('#ss-vault-overlay').wait_for(state='visible')
         page.locator('#ss-close-vaults').tap()
         page.locator('#ss-vault-overlay').wait_for(state='hidden')
+        page.locator('#ss-hint-btn').tap()
         page.locator('#ss-wait-btn').tap()
         assert page.locator('#ss-turns').inner_text().startswith('1 / ')
         page.locator('#ss-undo-btn').tap()
@@ -594,13 +602,16 @@ def check_categories(page, base):
     check_selection('tools/privacy')
     assert page.locator('#pixel-lab').is_visible()
     page.goto(base)
+    assert page.locator('#daily-tour').is_visible()
+    assert page.locator('#daily-tour-pips .daily-pip').count() == 16
+    assert page.locator('#daily-tour-next').get_attribute('href')
     page.locator('#palette-open').tap()
     page.locator('#portal-palette').wait_for(state='visible')
     page.locator('#palette-input').fill('暗影')
     assert '暗影潜行' in page.locator('#palette-list').inner_text()
     page.locator('#portal-palette form button').tap()
     page.locator('#portal-palette').wait_for(state='hidden')
-    print('Unified categories, reservations, favorites, palette and old bookmarks passed', flush=True)
+    print('Unified categories, reservations, favorites, daily tour, palette and old bookmarks passed', flush=True)
 
 
 def check(browser, base, mobile):

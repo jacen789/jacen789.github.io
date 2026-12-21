@@ -1664,6 +1664,17 @@ function initPixelLabStudio() {
     },
   });
   consumeLaunchFiles(ingestFiles);
+  const incomingHandoff = handoffReceive('pixel-lab');
+  if (incomingHandoff?.dataUrl) {
+    fetch(incomingHandoff.dataUrl)
+      .then((res) => res.blob())
+      .then((blob) => {
+        const file = new File([blob], incomingHandoff.name || 'handoff.png', { type: blob.type || 'image/png' });
+        ingestFiles([file]);
+        showToast('已接收跨工具画作，可直接压缩、裁切或加框');
+      })
+      .catch(() => {});
+  }
   registerServiceWorker();
 }
 

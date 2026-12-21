@@ -5,7 +5,7 @@
 import { createOverlayController, createStateMachine, el, shareContent } from '../../../shared/app-kit.js';
 import { celebrate } from '../../../shared/celebrate.js';
 import { bindMuteToggle, bindTouchPads, createCanvasGame } from '../../../shared/game-shell.js';
-import { readJson, writeJson } from '../../../shared/game-storage.js';
+import { readJson, recordDailyStamp, writeJson } from '../../../shared/game-storage.js';
 import { JuiceBox } from '../../../shared/juice.js';
 import { PulseAudio } from './audio.js';
 import {
@@ -51,15 +51,33 @@ function boot() {
     else overlays.closeAll();
   });
 
+  const modMirror = $('mod-mirror');
+  const modHidden = $('mod-hidden');
+  const btnAutoOffset = $('btn-auto-offset');
+  let suggestedOffsetMs = 0;
+
   offsetRange.value = String(records.offsetMs || 0);
   const syncTuningLabel = () => {
     const val = Number(offsetRange.value) || 0;
     const offsetText = `${val > 0 ? '+' : ''}${val} ms`;
     $('offset-val').textContent = offsetText;
     offsetRange.setAttribute('aria-valuetext', `${val} 毫秒`);
+    const tags = [];
+    if (modMirror?.checked) tags.push('镜像');
+    if (modHidden?.checked) tags.push('隐身');
     const summary = $('tune-summary');
-    if (summary) summary.textContent = `${Number(speedSelect.value || 1).toFixed(2).replace(/0$/, '')}× · ${offsetText}`;
+    if (summary) summary.textContent = `${Number(speedSelect.value || 1).toFixed(2).replace(/0$/, '')}× · ${offsetText}${tags.length ? ` · ${tags.join('+')}` : ''}`;
   };
+  modMirror?.addEventListener('change', syncTuningLabel);
+  modHidden?.addEventListener('change', syncTuningLabel);
+  btnAutoOffset?.addEventListener('click', () => {
+    offsetRange.value = String(suggestedOffsetMs);
+    records.offsetMs = suggestedOffsetMs;
+    writeJson(STORAGE_KEY, records);
+    syncTuningLabel();
+    btnAutoOffset.textContent = `已校准为 ${suggestedOffsetMs > 0 ? '+' : ''}${suggestedOffsetMs} ms`;
+    btnAutoOffset.disabled = true;
+  });
   syncTuningLabel();
 
   function renderLobby() {
@@ -104,7 +122,12 @@ function boot() {
     writeJson(STORAGE_KEY, records);
 
     releaseAllLanes();
-    session = createSession(trackId, { speed: Number(speedSelect.value) || 1, offsetMs: records.offsetMs });
+    session = createSession(trackId, {
+      speed: Number(speedSelect.value) || 1,
+      offsetMs: records.offsetMs,
+      mirror: Boolean(modMirror?.checked),
+      hidden: Boolean(modHidden?.checked),
+    });
     shell.resetClock();
     juice.clear();
     flow.reset('playing');
@@ -126,22 +149,38 @@ function boot() {
     const updated = applyResultToRecords(records, summary);
     records = updated.records;
     writeJson(STORAGE_KEY, records);
+    if (summary.dailyDate) recordDailyStamp('pulse-beat', { dateKey: summary.dailyDate, score: summary.score, label: `${summary.grade} · ${summary.accuracy.toFixed(0)}%` });
 
     audio.playFinish(summary.grade);
     if (summary.fullCombo || summary.grade === 'S+' || summary.grade === 'S' || updated.isNewBest) {
       celebrate(summary.fullCombo ? 'epic' : 'win');
     }
 
-    $('res-track').textContent = `${session.track.subtitle} · ${Math.round(session.chart.effectiveBpm)} BPM`;
+    const modTag = summary.mods?.mult > 1 ? ` · ×${summary.mods.mult.toFixed(1)} 挑战` : '';
+    $('res-track').textContent = `${session.track.subtitle} · ${Math.round(session.chart.effectiveBpm)} BPM${modTag}`;
     $('res-headline').textContent = summary.fullCombo ? 'FULL COMBO · 完美全连！' : updated.isNewBest ? '刷新个人最高纪录！' : '演奏完成';
     $('res-grade').textContent = summary.grade;
     $('res-score').textContent = summary.score.toLocaleString();
     $('res-acc').textContent = `${summary.accuracy.toFixed(1)}%`;
     $('res-combo').textContent = `${summary.maxCombo} / ${summary.totalNotes}`;
+    const timingStat = summary.deltaCount >= 4
+      ? `均偏 ${summary.meanDeltaMs > 0 ? '+' : ''}${summary.meanDeltaMs}ms`
+      : null;
     $('res-breakdown').replaceChildren(...[
       `PERFECT ${summary.counts.perfect}`, `GREAT ${summary.counts.great}`,
       `GOOD ${summary.counts.good}`, `MISS ${summary.counts.miss}`,
+      ...(timingStat ? [timingStat] : []),
     ].map((text) => el('span', { text })));
+
+    if (btnAutoOffset) {
+      const shouldSuggest = summary.deltaCount >= 5 && Math.abs(summary.meanDeltaMs) >= 8 && summary.recommendedOffsetMs !== records.offsetMs;
+      suggestedOffsetMs = summary.recommendedOffsetMs;
+      btnAutoOffset.hidden = !shouldSuggest;
+      btnAutoOffset.disabled = false;
+      if (shouldSuggest) {
+        btnAutoOffset.textContent = `校准延迟至 ${suggestedOffsetMs > 0 ? '+' : ''}${suggestedOffsetMs} ms`;
+      }
+    }
 
     flow.transition('finished');
     shell.syncAwake();

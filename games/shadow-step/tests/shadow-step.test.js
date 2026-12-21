@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   VAULTS, ShadowStepGame, generateDailyVault, solveVault, hasLineOfSight, isPlayerSpottedBy,
+  forecastTileSafety, computeTacticalHint,
 } from '../js/engine.js';
 import { createDefaultRecords, recordClear } from '../js/app.js';
 
@@ -34,6 +35,23 @@ test('shadow-step: walls block raycast LOS, shadow alcoves cloak at range > 1, a
   assert.equal(game.state.decoyLeft, VAULTS[2].decoy - 1);
   assert.equal(game.undo(), true, 'undo must restore pre-action state');
   assert.equal(game.state.decoyLeft, VAULTS[2].decoy);
+});
+
+test('shadow-step: forecastTileSafety predicts tile safety without mutating state, and computeTacticalHint returns optimal next step', () => {
+  const game = new ShadowStepGame(VAULTS[0]);
+  const turnsBefore = game.state.turns;
+  const safety = forecastTileSafety(game, 2, 1, false);
+  assert.equal(safety, 'safe');
+  assert.equal(game.state.turns, turnsBefore, 'forecastTileSafety must not mutate game state');
+
+  const snap = game.getSnapshot();
+  assert.ok(Number.isFinite(snap.enemies[0].nextX), 'snapshot must include enemy next-turn intention');
+
+  const hint = computeTacticalHint(game);
+  assert.ok(hint && (hint.type === 'move' || hint.type === 'wait'));
+  const applied = game.act(hint);
+  assert.equal(applied.ok, true);
+  assert.notEqual(game.state.phase, 'caught');
 });
 
 test('shadow-step: daily vault is deterministic, solvable, and records update cleanly', () => {

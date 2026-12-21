@@ -1,4 +1,4 @@
-import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
+import { gameStorage, readJson, recordDailyStamp, writeJson } from '../../../shared/game-storage.js';
 import { createCanvasGame } from '../../../shared/game-shell.js';
 import { celebrate } from '../../../shared/celebrate.js';
 /**
@@ -335,6 +335,7 @@ function initBrowserApp() {
         const recorded = recordRunResult(career, evt.stats);
         career = recorded.career;
         saveCareer(career);
+        if (evt.stats.mode === 'daily') recordDailyStamp('orbit-metro', { dateKey: evt.stats.dailyKey, score: evt.stats.passengers, label: `${evt.stats.passengers} 人` });
         renderMenuCards();
         openSummaryDialog(evt.stats, recorded.isNewBest);
         syncHud();

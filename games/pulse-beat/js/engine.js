@@ -212,14 +212,21 @@ export function computeGrade(accuracy, misses) {
   return 'C';
 }
 
-export function createSession(trackId = TRACKS[0].id, { speed = 1, offsetMs = 0, dateKey = formatUtcDateKey() } = {}) {
+export function createSession(trackId = TRACKS[0].id, {
+  speed = 1, offsetMs = 0, mirror = false, hidden = false, dateKey = formatUtcDateKey(),
+} = {}) {
   const track = getTrackById(trackId, dateKey);
   const chart = generateChart(track, speed);
+  if (mirror) {
+    for (const note of chart.notes) note.lane = LANE_COUNT - 1 - note.lane;
+  }
+  const modMult = 1 + (mirror ? 0.1 : 0) + (hidden ? 0.2 : 0);
   return {
     track,
     chart,
     speed: clamp(Number(speed) || 1, 0.85, 1.35),
     offsetSec: clamp(Number(offsetMs) || 0, -120, 120) / 1000,
+    mods: { mirror: Boolean(mirror), hidden: Boolean(hidden), mult: modMult },
     phase: 'playing', // 'playing' | 'paused' | 'finished'
     elapsedSec: 0,
     nextAudioIdx: 0,
@@ -228,6 +235,8 @@ export function createSession(trackId = TRACKS[0].id, { speed = 1, offsetMs = 0,
     maxCombo: 0,
     fever: false,
     counts: { perfect: 0, great: 0, good: 0, miss: 0 },
+    deltaSumMs: 0,
+    deltaCount: 0,
     lastJudge: null,
     lastDeltaMs: 0,
     lanePulse: [0, 0, 0, 0],
@@ -276,10 +285,12 @@ export function judgeLaneHit(session, lane) {
 
   const feverMult = session.fever ? 2 : 1;
   const comboBonus = Math.min(120, Math.floor(session.combo / 5) * 15);
-  const gained = (JUDGE_POINTS[judge] + comboBonus) * feverMult;
+  const gained = Math.round((JUDGE_POINTS[judge] + comboBonus) * feverMult * (session.mods?.mult || 1));
   session.score += gained;
   session.lastJudge = judge;
   session.lastDeltaMs = Math.round(bestDeltaSec * 1000);
+  session.deltaSumMs += session.lastDeltaMs;
+  session.deltaCount += 1;
 
   return {
     judge,
@@ -338,6 +349,9 @@ export function summarizeSession(session) {
   const accuracy = computeAccuracy(session.counts);
   const fullCombo = session.counts.miss === 0 && session.chart.notes.length > 0;
   const grade = computeGrade(accuracy, session.counts.miss);
+  const meanDeltaMs = session.deltaCount > 0 ? Math.round(session.deltaSumMs / session.deltaCount) : 0;
+  const currentOffsetMs = Math.round(session.offsetSec * 1000);
+  const recommendedOffsetMs = clamp(Math.round((currentOffsetMs + meanDeltaMs) / 5) * 5, -100, 100);
   return {
     trackId: session.track.id,
     trackName: session.track.name,
@@ -348,6 +362,10 @@ export function summarizeSession(session) {
     fullCombo,
     counts: { ...session.counts },
     totalNotes: session.chart.notes.length,
+    meanDeltaMs,
+    recommendedOffsetMs,
+    deltaCount: session.deltaCount,
+    mods: { ...(session.mods || { mirror: false, hidden: false, mult: 1 }) },
     dailyDate: session.track.dailyDate || null,
   };
 }

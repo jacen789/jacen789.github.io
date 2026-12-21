@@ -564,6 +564,7 @@ export class ShadowStepGame {
       totalCores: this.totalCores,
       canUndo: this.history.length > 0,
       ...this.state,
+      enemies: this.state.enemies.map((e) => ({ ...e, ...computeEnemyNext(e) })),
       coresList: [...this.state.cores].map((k) => {
         const [x, y] = k.split(',').map(Number);
         return { x, y };
@@ -572,19 +573,99 @@ export class ShadowStepGame {
   }
 }
 
+function computeEnemyNext(enemy) {
+  if (enemy.kind === 'cam') {
+    const nextIdx = (enemy.stepIdx + 1) % enemy.dirs.length;
+    const nextDir = enemy.dirs[nextIdx];
+    return { nextX: enemy.x, nextY: enemy.y, nextAngle: nextDir * Math.PI * 0.5 };
+  }
+  if (enemy.distractTimer > 0) {
+    const nextAngle = enemy.distractTimer === 1 && enemy.path.length === 1
+      ? enemy.idleDir * Math.PI * 0.5
+      : enemy.angle;
+    return { nextX: enemy.x, nextY: enemy.y, nextAngle };
+  }
+  if (enemy.path.length > 1) {
+    const nextIdx = (enemy.stepIdx + 1) % enemy.path.length;
+    const [nx, ny] = enemy.path[nextIdx];
+    const nextAngle = nx !== enemy.x || ny !== enemy.y
+      ? Math.atan2(ny - enemy.y, nx - enemy.x)
+      : enemy.angle;
+    return { nextX: nx, nextY: ny, nextAngle };
+  }
+  return { nextX: enemy.x, nextY: enemy.y, nextAngle: enemy.angle };
+}
+
+function stateKeyOf(s) {
+  return `${s.player.x},${s.player.y}|${[...s.cores].sort().join(';')}|${s.lasersActive ? 1 : 0}|${s.dashLeft}|${s.decoyLeft}|${s.enemies.map((e) => `${e.x},${e.y},${Math.round(e.angle * 10)},${e.distractTimer}`).join('/')}`;
+}
+
+/**
+ * Simulates moving to (tx, ty) without mutating `game`, returning next-turn safety:
+ * 'win' | 'danger' | 'shadow' | 'safe' | null
+ */
+export function forecastTileSafety(game, tx, ty, dash = false) {
+  if (!game || game.state.phase !== 'playing') return null;
+  if (!game.canMoveTo(tx, ty, dash)) return null;
+  const sim = new ShadowStepGame(game.spec);
+  sim.state = cloneState(game.state);
+  const isWait = tx === game.state.player.x && ty === game.state.player.y;
+  const res = sim.act(isWait ? { type: 'wait' } : { type: 'move', x: tx, y: ty, dash });
+  if (!res.ok) return null;
+  if (sim.state.phase === 'won') return 'win';
+  if (sim.state.phase === 'caught') return 'danger';
+  if (sim.grid[ty]?.[tx] === '~') return 'shadow';
+  return 'safe';
+}
+
+/**
+ * Bounded BFS from the live game state returning the optimal next step action (or null).
+ */
+export function computeTacticalHint(game, maxNodes = 4500, maxDepth = 26) {
+  if (!game || game.state.phase !== 'playing') return null;
+  const visited = new Set([stateKeyOf(game.state)]);
+  const queue = [{ state: cloneState(game.state), firstAction: null, depth: 0 }];
+  let head = 0;
+
+  while (head < queue.length && visited.size < maxNodes) {
+    const cur = queue[head++];
+    if (cur.depth >= maxDepth) continue;
+    const p = cur.state.player;
+    const candidates = [{ type: 'wait' }];
+    for (const { dx, dy } of DIR_VECS) {
+      candidates.push({ type: 'move', x: p.x + dx, y: p.y + dy, dash: false });
+      if (cur.state.dashLeft > 0) {
+        candidates.push({ type: 'move', x: p.x + dx * 2, y: p.y + dy * 2, dash: true });
+      }
+    }
+    for (const act of candidates) {
+      const sim = new ShadowStepGame(game.spec);
+      sim.state = cloneState(cur.state);
+      const res = sim.act(act);
+      if (!res.ok || sim.state.phase === 'caught') continue;
+      const firstAction = cur.firstAction || act;
+      if (sim.state.phase === 'won') return firstAction;
+      const k = stateKeyOf(sim.state);
+      if (!visited.has(k)) {
+        visited.add(k);
+        queue.push({ state: cloneState(sim.state), firstAction, depth: cur.depth + 1 });
+      }
+    }
+  }
+  return null;
+}
+
 /**
  * Deterministic BFS solver used by tests & daily generator to verify every vault is solvable.
  */
 export function solveVault(spec, maxTurns = 30) {
   const startGame = new ShadowStepGame(spec);
-  const visited = new Set();
-  const keyOf = (s) => `${s.player.x},${s.player.y}|${[...s.cores].sort().join(';')}|${s.lasersActive ? 1 : 0}|${s.dashLeft}|${s.decoyLeft}|${s.enemies.map((e) => `${e.x},${e.y},${Math.round(e.angle * 10)},${e.distractTimer}`).join('/')}`;
-
+  const visited = new Set([stateKeyOf(startGame.state)]);
   const queue = [{ state: cloneState(startGame.state), actions: [] }];
-  visited.add(keyOf(startGame.state));
+  let head = 0;
 
-  while (queue.length > 0) {
-    const cur = queue.shift();
+  while (head < queue.length) {
+    const cur = queue[head++];
     if (cur.actions.length >= maxTurns) continue;
     const p = cur.state.player;
     const candidates = [{ type: 'wait' }];
@@ -601,7 +682,7 @@ export function solveVault(spec, maxTurns = 30) {
       if (!res.ok || sim.state.phase === 'caught') continue;
       const nextActions = [...cur.actions, act];
       if (sim.state.phase === 'won') return nextActions;
-      const k = keyOf(sim.state);
+      const k = stateKeyOf(sim.state);
       if (!visited.has(k)) {
         visited.add(k);
         queue.push({ state: cloneState(sim.state), actions: nextActions });

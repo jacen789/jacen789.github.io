@@ -17,7 +17,7 @@ import { AbyssDomeGame, PHASES, getDailyKey } from './engine.js';
 import { AbyssDomeRenderer } from './render.js';
 import { AbyssDomeAudio } from './audio.js';
 import { el, registerServiceWorker, watchReducedMotion, createToast, bindIds } from '../../../shared/app-kit.js';
-import { gameStorage } from '../../../shared/game-storage.js';
+import { gameStorage, recordDailyStamp } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'abyss_dome_v1';
 
@@ -416,6 +416,7 @@ function boot() {
       });
       career = res.career;
       saveCareer(career);
+      if (game.daily) recordDailyStamp('abyss-dome', { dateKey: game.dailyKey, score: game.score, label: `第 ${game.wave} 波` });
       syncModeButtons();
     }
 

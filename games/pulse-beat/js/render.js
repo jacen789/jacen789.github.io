@@ -314,7 +314,11 @@ export class PulseRenderer {
         const nh = Math.max(8, 22 * pt.scale);
 
         ctx.save();
-        ctx.globalAlpha = note.missed ? 0.35 : clamp(progress * 2.2, 0.15, 1);
+        let alpha = note.missed ? 0.35 : clamp(progress * 2.2, 0.15, 1);
+        if (!note.missed && session.mods?.hidden && progress > 0.5) {
+          alpha *= clamp(1 - (progress - 0.5) / 0.34, 0, 1);
+        }
+        ctx.globalAlpha = alpha;
         fillRoundedRect(ctx, pt.x - nw / 2, pt.y - nh / 2, nw, nh, Math.max(3, 6 * pt.scale), col.main);
         // Inner specular core
         fillRoundedRect(
@@ -358,6 +362,12 @@ export class PulseRenderer {
         ctx.font = '800 20px system-ui, -apple-system, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillText(this.judgePop.text, m.cx, m.hitY - 52 - lift);
+        if (Math.abs(session.lastDeltaMs || 0) >= 12 && session.lastJudge !== 'miss') {
+          const early = session.lastDeltaMs < 0;
+          ctx.fillStyle = early ? '#7dd3fc' : '#fbbf24';
+          ctx.font = '700 12px ui-monospace, monospace';
+          ctx.fillText(`${early ? 'FAST' : 'SLOW'} ${session.lastDeltaMs > 0 ? '+' : ''}${session.lastDeltaMs}ms`, m.cx, m.hitY - 32 - lift);
+        }
         ctx.restore();
       }
     }

@@ -3,11 +3,12 @@
  */
 
 import {
-  el, bindIds, bindTablist, createToast, downloadBlob, downloadText,
+  el, bindIds, bindTablist, createToast, downloadBlob, downloadText, handoffSend,
   resizeCanvasDpr, shareContent, bindGlobalDropAndPaste, isImeEvent, registerServiceWorker,
 } from '../../../shared/app-kit.js';
 import {
   PALETTE, expandSymmetryPoints, exportVectorSvg, createPixelGrid, floodFillGrid, exportPixelSvg,
+  buildShowcaseMandalaStrokes, buildShowcasePixelShip,
 } from './engine.js';
 
 function boot() {
@@ -15,9 +16,9 @@ function boot() {
   registerServiceWorker();
 
   const ui = bindIds('sp-', `
-    modeTabs undoBtn redoBtn clearBtn exportSvg exportPng
+    modeTabs demoBtn undoBtn redoBtn clearBtn copyPng exportSvg exportPng
     vectorTools pixelTools sizeRange sizeVal pxMirror swatches colorInput
-    shareBtn canvasWrap vectorCanvas pixelCanvas toast
+    sendPixel sendPdf shareBtn canvasWrap vectorCanvas pixelCanvas toast
   `);
 
   const showToast = createToast(ui.toast);
@@ -397,6 +398,49 @@ function boot() {
       showToast('已导出高清 PNG');
     });
   });
+
+  ui.demoBtn?.addEventListener('click', () => {
+    if (mode === 'vector') {
+      strokes = buildShowcaseMandalaStrokes(canvasW, canvasH);
+      redoStrokes = [];
+      redrawVector();
+      showToast('已载入 8× 星轨曼陀罗示范，可继续叠加创作');
+    } else {
+      pxUndo.push([...pxGrid]);
+      pxGrid = buildShowcasePixelShip(pxSize);
+      pxRedo = [];
+      redrawPixel();
+      showToast('已载入像素星舰示范，可直接上色改造');
+    }
+    syncUndoBtns();
+  });
+
+  ui.copyPng?.addEventListener('click', () => {
+    exportCanvasBlob(async (blob) => {
+      try {
+        if (typeof ClipboardItem === 'undefined' || !navigator.clipboard?.write) {
+          throw new Error('unsupported');
+        }
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        showToast('已复制高清 PNG 图像到剪贴板');
+      } catch {
+        downloadBlob(blob, `sketch-pad-${mode}.png`);
+        showToast('当前环境不支持图像剪贴板，已改为下载 PNG');
+      }
+    });
+  });
+
+  const sendCanvasToTool = (target, href) => {
+    const canvasEl = mode === 'vector' ? ui.vectorCanvas : ui.pixelCanvas;
+    const dataUrl = canvasEl.toDataURL('image/png');
+    if (handoffSend(target, { name: `sketch-pad-${mode}.png`, dataUrl })) {
+      location.href = href;
+    } else {
+      showToast('当前环境禁止会话传递');
+    }
+  };
+  ui.sendPixel?.addEventListener('click', () => sendCanvasToTool('pixel-lab', '../pixel-lab/'));
+  ui.sendPdf?.addEventListener('click', () => sendCanvasToTool('pdf-forge', '../pdf-forge/'));
 
   ui.shareBtn.addEventListener('click', () => {
     exportCanvasBlob(async (blob) => {
