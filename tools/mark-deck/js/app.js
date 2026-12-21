@@ -183,10 +183,18 @@ function boot() {
 
   $('btn-prev-slide').addEventListener('click', () => { slideIdx -= 1; renderSlide(); });
   $('btn-next-slide').addEventListener('click', () => { slideIdx += 1; renderSlide(); });
-  $('btn-fullscreen').addEventListener('click', () => {
+  const btnFullscreen = $('btn-fullscreen');
+  const syncSlideFullscreen = () => {
+    const active = document.fullscreenElement === deckPane;
+    btnFullscreen.textContent = active ? '退出全屏' : '全屏放映';
+    btnFullscreen.setAttribute('aria-pressed', String(active));
+  };
+  btnFullscreen.addEventListener('click', () => {
     if (!document.fullscreenElement) deckPane.requestFullscreen?.().catch(() => {});
     else document.exitFullscreen?.().catch(() => {});
   });
+  document.addEventListener('fullscreenchange', syncSlideFullscreen);
+  syncSlideFullscreen();
   window.addEventListener('keydown', (e) => {
     if (mode !== 'deck') return;
     if (e.key === 'Escape' && !document.fullscreenElement) { activateTab($('tab-split')); return; }

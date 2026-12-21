@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js');
 
 const CACHE_PREFIX = 'pack-forge-';
-const CACHE_NAME = `${CACHE_PREFIX}v21`;
+const CACHE_NAME = `${CACHE_PREFIX}v22`;
 const APP_SHELL = [
   '../../shared/celebrate.js',
   '../../shared/fx.css',

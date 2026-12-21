@@ -164,6 +164,7 @@ export class FullscreenController {
       if (res && typeof res.then === 'function') {
         await res;
       }
+      try { this.screen?.orientation?.unlock?.(); } catch {}
       this._wasActive = this.isActive();
       this.document?.documentElement?.classList?.toggle('is-fullscreen', this._wasActive);
       this.onChange(this._wasActive, this.isSupported());

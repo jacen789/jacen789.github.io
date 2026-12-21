@@ -627,6 +627,13 @@ def check(browser, base, mobile):
               return lock(mode);
             };
           }
+          if (screen.orientation?.unlock) {
+            const unlock = screen.orientation.unlock.bind(screen.orientation);
+            screen.orientation.unlock = () => {
+              window.unlockedOrientation = true;
+              return unlock();
+            };
+          }
         """)
     errors = []
     page = context.new_page()
@@ -653,9 +660,19 @@ def check(browser, base, mobile):
         if mobile:
             page.set_viewport_size(dict(width=360, height=640))
         game = '/games/' in url
+        name = url.rstrip('/').split('/')[-1]
+
+        # 1. Entering a game/tool must show the explicit prompt bar and NEVER hijack orientation/fullscreen on load.
+        screen_bar = page.locator('[data-screen-mode]')
+        screen_bar.wait_for(state='visible')
+        assert screen_bar.get_attribute('data-screen-state') == 'prompt', url
+        assert screen_bar.locator('[data-screen-prompt]').is_visible(), url
+        toggle_btn = screen_bar.locator('[data-screen-toggle]')
+        dismiss_btn = screen_bar.locator('[data-screen-dismiss]')
+        assert toggle_btn.is_visible() and dismiss_btn.is_visible(), url
+        assert not page.evaluate('!!document.fullscreenElement'), url
         if mobile:
-            name = url.rstrip('/').split('/')[-1]
-            assert page.evaluate('window.requestedOrientation') == 'landscape', name
+            assert page.evaluate('window.requestedOrientation') is None, name
             if game:
                 check_game_opening(page, name)
             else:
@@ -668,11 +685,37 @@ def check(browser, base, mobile):
             page.locator('#sv-start-btn').tap()
         else:
             page.keyboard.press('z')
-        if game:
-            page.wait_for_function('!!document.fullscreenElement', timeout=3000)
-            page.evaluate('document.exitFullscreen()')
-            page.keyboard.press('z')
+
+        # 2. Normal gameplay taps/keys must NEVER hijack into fullscreen or orientation lock.
         assert not page.evaluate('!!document.fullscreenElement'), url
+        if mobile:
+            assert page.evaluate('window.requestedOrientation') is None, name
+
+        # 3. Dismissing prompt keeps compact switch button; explicit toggle enters & exits fullscreen cleanly.
+        if mobile:
+            dismiss_btn.tap()
+        else:
+            dismiss_btn.click()
+        assert screen_bar.get_attribute('data-screen-state') == 'compact', url
+        assert not page.evaluate('!!document.fullscreenElement'), url
+        if mobile:
+            toggle_btn.tap()
+        else:
+            toggle_btn.click()
+        page.wait_for_function('!!document.fullscreenElement', timeout=3000)
+        assert screen_bar.get_attribute('data-screen-state') == 'active', url
+        assert '退出全屏' in toggle_btn.inner_text(), url
+        assert toggle_btn.get_attribute('aria-pressed') == 'true', url
+        if mobile:
+            assert page.evaluate('window.requestedOrientation') == 'landscape', name
+            toggle_btn.tap()
+        else:
+            toggle_btn.click()
+        page.wait_for_function('!document.fullscreenElement', timeout=3000)
+        assert screen_bar.get_attribute('data-screen-state') == 'compact', url
+        if mobile:
+            assert page.evaluate('window.unlockedOrientation') is True, name
+
         if mobile:
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), url
             page.set_viewport_size(dict(width=640, height=360))

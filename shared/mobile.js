@@ -54,77 +54,420 @@ function installMobileLayout() {
     select(0);
   }
 
-  const game = location.pathname.includes('/games/');
-  const lockDirection = async () => {
-    if (!matchMedia('(pointer: coarse)').matches || !screen.orientation?.lock) return;
-    try {
-      await screen.orientation.lock(orientation);
-    } catch {
-      // Some browsers require user activation or an installed / fullscreen app.
-      // Both layouts remain usable if the system blocks orientation changes.
-    }
-  };
-  void lockDirection();
-  if (game) installFullscreen(lockDirection);
-  else {
-    // Do not consume a tool's activation with a fullscreen request (camera,
-    // file and clipboard actions need it). Retry when the user interacts.
-    window.addEventListener('pointerup', lockDirection, { once: true, passive: true });
-    document.addEventListener('fullscreenchange', () => {
-      if (document.fullscreenElement) void lockDirection();
-    });
-  }
+  installScreenModeBar({ orientation });
 }
 
-function installFullscreen(lockDirection) {
-  const root = document.documentElement;
-  const active = () => document.fullscreenElement || document.webkitFullscreenElement ||
-    matchMedia('(display-mode: fullscreen)').matches;
-  if (active()) return;
-  const request = root.requestFullscreen || root.webkitRequestFullscreen;
-  if (!request || (document.fullscreenEnabled ?? document.webkitFullscreenEnabled) === false) return;
+function injectScreenModeStyles() {
+  if (document.getElementById('screen-mode-style')) return;
+  const style = document.createElement('style');
+  style.id = 'screen-mode-style';
+  style.textContent = `
+.screen-mode-bar {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 52px);
+  right: calc(env(safe-area-inset-right, 0px) + 10px);
+  z-index: 9990;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  max-width: calc(100vw - 20px);
+  padding: 5px 7px 5px 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(226, 168, 75, 0.36);
+  background: rgba(11, 17, 29, 0.9);
+  color: #e6eef8;
+  font: 600 12px/1.25 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(10px);
+  box-sizing: border-box;
+}
+.screen-mode-bar[hidden] { display: none; }
+.screen-mode-bar[data-screen-state="compact"],
+.screen-mode-bar[data-screen-state="active"] {
+  padding: 3px;
+  border-color: rgba(148, 163, 184, 0.3);
+  background: rgba(11, 17, 29, 0.78);
+}
+.screen-mode-bar[data-screen-state="active"] {
+  border-color: rgba(92, 200, 255, 0.48);
+  background: rgba(11, 20, 34, 0.88);
+}
+.screen-mode-text {
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+.screen-mode-status {
+  color: #fde68a;
+  font-weight: 500;
+}
+.screen-mode-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 120ms ease;
+}
+.screen-mode-btn:focus-visible {
+  outline: 2px solid #5cc8ff;
+  outline-offset: 2px;
+}
+.screen-mode-btn--primary {
+  background: #e2a84b;
+  color: #0b101b;
+  font-weight: 700;
+}
+.screen-mode-btn--primary:hover { background: #f0bc68; }
+.screen-mode-btn--compact {
+  background: transparent;
+  color: #dce8f5;
+}
+.screen-mode-btn--compact:hover {
+  background: rgba(92, 200, 255, 0.14);
+  color: #ffffff;
+}
+.screen-mode-btn--exit {
+  background: rgba(92, 200, 255, 0.18);
+  border-color: rgba(92, 200, 255, 0.55);
+  color: #e0f2fe;
+  font-weight: 700;
+}
+.screen-mode-btn--exit:hover {
+  background: rgba(92, 200, 255, 0.3);
+}
+.screen-mode-btn--dismiss {
+  background: rgba(148, 163, 184, 0.14);
+  color: #cbd5e1;
+  padding: 0 9px;
+}
+.screen-mode-btn--dismiss:hover {
+  background: rgba(148, 163, 184, 0.26);
+  color: #ffffff;
+}
+@media (pointer: coarse) {
+  .screen-mode-btn { min-height: 36px; padding: 0 12px; }
+}
+@media (max-width: 520px) {
+  .screen-mode-bar[data-screen-state="prompt"]:not(.screen-mode-bar--inline) {
+    top: calc(env(safe-area-inset-top, 0px) + 50px);
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    flex-wrap: nowrap;
+    justify-content: space-between;
+    padding: 5px 7px 5px 11px;
+    border-radius: 16px;
+  }
+  .screen-mode-bar.screen-mode-bar--stage[data-screen-state="prompt"]:not(.screen-mode-bar--inline) {
+    top: calc(env(safe-area-inset-top, 0px) + 106px);
+  }
+}
+.screen-mode-bar--inline {
+  position: relative;
+  top: auto;
+  right: auto;
+  bottom: auto;
+  left: auto;
+  transform: none;
+  flex-shrink: 0;
+  display: flex;
+  width: 100%;
+  max-width: none;
+  justify-content: space-between;
+  padding: 5px max(10px, env(safe-area-inset-right, 0px)) 5px max(12px, env(safe-area-inset-left, 0px));
+  border-radius: 0;
+  border-width: 0 0 1px 0;
+  box-shadow: none;
+  z-index: 30;
+}
+.screen-mode-bar--inline .screen-mode-text {
+  margin-right: auto;
+}
+.screen-mode-bar--corner {
+  top: auto;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
+  right: calc(env(safe-area-inset-right, 0px) + 10px);
+}
+@media (max-width: 980px), (pointer: coarse) and (max-height: 540px) {
+  .has-mobile-pages .screen-mode-bar--corner {
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 64px);
+  }
+}
+@media (max-height: 440px) {
+  .screen-mode-bar:not(.screen-mode-bar--inline):not(.screen-mode-bar--corner) {
+    top: calc(env(safe-area-inset-top, 0px) + 46px);
+    right: calc(env(safe-area-inset-right, 0px) + 8px);
+  }
+  .screen-mode-btn { min-height: 30px; padding: 0 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .screen-mode-btn { transition: none; }
+}
+`;
+  (document.head || document.documentElement).append(style);
+}
 
-  // Stop after entry so Escape and the system back gesture remain effective.
-  const listeners = new AbortController();
+function installScreenModeBar({ orientation = 'landscape' } = {}) {
+  const root = document.documentElement;
+  if (!root || !document.body || document.querySelector('[data-screen-mode]')) return;
+
+  const isToolShell = !location.pathname.includes('/games/')
+    ? document.querySelector('.app-shell, .sound-shell')
+    : null;
+  const isStageCanvas = Boolean(document.querySelector('.ui-stage'));
+  const isTouch = () =>
+    Boolean(window.matchMedia?.('(pointer: coarse)')?.matches) || (navigator.maxTouchPoints || 0) > 0;
+  const isPortrait = () => (window.innerHeight || 0) > (window.innerWidth || 0);
+  const wantLandscape = orientation === 'landscape';
+  const getRequestFn = () => root.requestFullscreen || root.webkitRequestFullscreen || null;
+  const getExitFn = () => document.exitFullscreen || document.webkitExitFullscreen || null;
+  const supportsFullscreen = () =>
+    Boolean(getRequestFn()) && (document.fullscreenEnabled ?? document.webkitFullscreenEnabled) !== false;
+  const supportsOrientationLock = () => Boolean(isTouch() && screen.orientation?.lock);
+  const isStandaloneFullscreen = () => Boolean(window.matchMedia?.('(display-mode: fullscreen)')?.matches);
+  const isFullscreenActive = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+
+  let orientationLocked = false;
+  let dismissed = false;
   let pending = false;
-  async function enter(event) {
-    if (listeners.signal.aborted || pending || active()) return;
-    if (event) {
-      if (!event.isTrusted || event.metaKey || event.ctrlKey || event.altKey ||
-          event.repeat || ['Escape', 'F11', 'Tab'].includes(event.key)) return;
-      // File pickers and other privileged controls need their own activation.
-      if (event.target.closest?.('a[href], [data-fullscreen-toggle], input[type=file]') ||
-          event.target.closest?.('label')?.querySelector('input[type=file]') ||
-          navigator.userActivation?.isActive === false) return;
+  let statusTimer = 0;
+
+  const canSwitch = () => supportsFullscreen() || supportsOrientationLock();
+  const isActive = () => isFullscreenActive() || orientationLocked;
+
+  if (isStandaloneFullscreen() && !supportsOrientationLock()) return;
+  if (!canSwitch() && !(isTouch() && wantLandscape && isPortrait())) return;
+
+  injectScreenModeStyles();
+
+  const bar = document.createElement('aside');
+  bar.className = isStageCanvas ? 'screen-mode-bar screen-mode-bar--stage' : 'screen-mode-bar';
+  bar.setAttribute('data-screen-mode', '');
+  bar.setAttribute('role', 'region');
+  bar.setAttribute('aria-label', '横屏全屏控制');
+
+  const promptEl = document.createElement('span');
+  promptEl.className = 'screen-mode-text';
+  promptEl.setAttribute('data-screen-prompt', '');
+
+  const toggleBtn = document.createElement('button');
+  toggleBtn.type = 'button';
+  toggleBtn.className = 'screen-mode-btn';
+  toggleBtn.setAttribute('data-screen-toggle', '');
+  toggleBtn.setAttribute('data-fullscreen-toggle', '');
+
+  const dismissBtn = document.createElement('button');
+  dismissBtn.type = 'button';
+  dismissBtn.className = 'screen-mode-btn screen-mode-btn--dismiss';
+  dismissBtn.setAttribute('data-screen-dismiss', '');
+
+  const statusEl = document.createElement('span');
+  statusEl.className = 'screen-mode-status';
+  statusEl.setAttribute('role', 'status');
+  statusEl.setAttribute('aria-live', 'polite');
+  statusEl.hidden = true;
+
+  bar.append(promptEl, toggleBtn, dismissBtn, statusEl);
+  document.body.append(bar);
+
+  function showStatus(message) {
+    window.clearTimeout(statusTimer);
+    statusEl.textContent = message;
+    statusEl.hidden = !message;
+    if (message) {
+      statusTimer = window.setTimeout(() => {
+        statusEl.textContent = '';
+        statusEl.hidden = true;
+      }, 3600);
     }
+  }
+
+  function syncMountHost(state) {
+    const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
+    if (fsEl && fsEl !== root && fsEl !== document.body && fsEl.nodeType === 1) {
+      bar.classList.remove('screen-mode-bar--inline', 'screen-mode-bar--corner');
+      if (bar.parentNode !== fsEl) fsEl.append(bar);
+      return;
+    }
+    if (isToolShell && state === 'prompt') {
+      bar.classList.add('screen-mode-bar--inline');
+      bar.classList.remove('screen-mode-bar--corner');
+      if (bar.parentNode !== isToolShell) isToolShell.prepend(bar);
+      return;
+    }
+    bar.classList.remove('screen-mode-bar--inline');
+    bar.classList.toggle('screen-mode-bar--corner', Boolean(isToolShell && state === 'compact'));
+    if (bar.parentNode !== document.body) document.body.append(bar);
+  }
+
+  function syncUI() {
+    const active = isActive();
+    const touch = isTouch();
+    const portrait = isPortrait();
+    const switchable = canSwitch();
+    const landscapeLabel = touch && wantLandscape;
+
+    if (!active && !switchable && !(touch && wantLandscape && portrait)) {
+      bar.hidden = true;
+      return;
+    }
+    if (!active && !switchable && dismissed) {
+      bar.hidden = true;
+      return;
+    }
+
+    bar.hidden = false;
+    const state = active ? 'active' : (dismissed ? 'compact' : 'prompt');
+    syncMountHost(state);
+    bar.setAttribute('data-screen-state', state);
+
+    if (state === 'active') {
+      promptEl.hidden = true;
+      dismissBtn.hidden = true;
+      toggleBtn.hidden = false;
+      const exitText = isFullscreenActive() ? '退出全屏' : '退出横屏';
+      toggleBtn.className = 'screen-mode-btn screen-mode-btn--exit';
+      toggleBtn.textContent = `⤢ ${exitText}`;
+      toggleBtn.setAttribute('aria-pressed', 'true');
+      toggleBtn.setAttribute('aria-label', exitText);
+      return;
+    }
+
+    if (state === 'prompt') {
+      promptEl.hidden = false;
+      dismissBtn.hidden = false;
+      if (!switchable) {
+        promptEl.textContent = '建议横屏体验，请旋转设备';
+        toggleBtn.hidden = true;
+        dismissBtn.textContent = '知道了';
+        dismissBtn.setAttribute('aria-label', '关闭横屏提示');
+        return;
+      }
+      promptEl.textContent = landscapeLabel
+        ? (portrait ? '建议横屏全屏体验' : '可切换横屏全屏')
+        : '可切换全屏体验';
+      const enterText = landscapeLabel ? (supportsFullscreen() ? '横屏全屏' : '切换横屏') : '进入全屏';
+      toggleBtn.hidden = false;
+      toggleBtn.className = 'screen-mode-btn screen-mode-btn--primary';
+      toggleBtn.textContent = `⛶ ${enterText}`;
+      toggleBtn.setAttribute('aria-pressed', 'false');
+      toggleBtn.setAttribute('aria-label', `点击切换${enterText}`);
+      dismissBtn.textContent = '暂不';
+      dismissBtn.setAttribute('aria-label', '暂不切换，收起提示');
+      return;
+    }
+
+    // Compact corner button after user dismissed the prompt or exited fullscreen
+    promptEl.hidden = true;
+    dismissBtn.hidden = true;
+    toggleBtn.hidden = false;
+    const compactText = landscapeLabel ? (supportsFullscreen() ? '横屏全屏' : '横屏') : '全屏';
+    toggleBtn.className = 'screen-mode-btn screen-mode-btn--compact';
+    toggleBtn.textContent = `⛶ ${compactText}`;
+    toggleBtn.setAttribute('aria-pressed', 'false');
+    toggleBtn.setAttribute('aria-label', `切换${compactText}`);
+  }
+
+  async function enterScreenMode() {
+    let enteredFs = isFullscreenActive();
+    let lockedDir = orientationLocked;
+
+    if (!enteredFs && supportsFullscreen()) {
+      try {
+        if (root.requestFullscreen) {
+          try { await root.requestFullscreen({ navigationUI: 'hide' }); }
+          catch { await root.requestFullscreen(); }
+        } else if (root.webkitRequestFullscreen) {
+          await root.webkitRequestFullscreen();
+        }
+        enteredFs = isFullscreenActive();
+      } catch {
+        enteredFs = isFullscreenActive();
+      }
+    }
+
+    if (supportsOrientationLock()) {
+      try {
+        await screen.orientation.lock(orientation);
+        lockedDir = true;
+        orientationLocked = true;
+      } catch {
+        // Orientation lock may be rejected on devices or browsers without system permission.
+      }
+    }
+
+    if (enteredFs || lockedDir) {
+      dismissed = true;
+      showStatus('');
+    } else {
+      showStatus('当前浏览器受限，可手动横屏或全屏');
+    }
+    syncUI();
+  }
+
+  async function exitScreenMode() {
+    let unlocked = false;
+    if (isFullscreenActive()) {
+      const exitFn = getExitFn();
+      if (exitFn) {
+        const hadLock = orientationLocked;
+        try { await exitFn.call(document); } catch {}
+        if (hadLock && !orientationLocked) unlocked = true;
+      }
+    }
+    if (!unlocked && (orientationLocked || isTouch())) {
+      orientationLocked = false;
+      try { screen.orientation?.unlock?.(); } catch {}
+    }
+    dismissed = true;
+    showStatus('');
+    syncUI();
+  }
+
+  toggleBtn.addEventListener('click', async (event) => {
+    if (pending) return;
     pending = true;
     try {
-      if (root.requestFullscreen) await root.requestFullscreen({ navigationUI: 'hide' });
-      else await root.webkitRequestFullscreen();
-      if (!listeners.signal.aborted) onChange();
-    } catch {
-      // A denied automatic request can still succeed on a subsequent gesture.
+      if (isActive()) await exitScreenMode();
+      else await enterScreenMode();
     } finally {
       pending = false;
+      // Avoid leaving button focused after pointer clicks so Space in games never toggles fullscreen.
+      if (event.detail > 0) toggleBtn.blur();
     }
-  }
-  function onChange() {
-    if (!active()) return;
-    listeners.abort();
-    void lockDirection();
-  }
-  const options = { signal: listeners.signal, passive: true };
-  document.addEventListener('fullscreenchange', onChange, options);
-  document.addEventListener('webkitfullscreenchange', onChange, options);
-  // Touch controls can suppress the synthetic click on a game canvas.
-  window.addEventListener('touchend', enter, { ...options, capture: true });
-  window.addEventListener('click', enter, options);
-  window.addEventListener('keydown', enter, options);
-  // Managed browsers can explicitly grant gesture-free fullscreen.
-  navigator.permissions?.query({ name: 'fullscreen', allowWithoutGesture: true })
-    .then(permission => {
-      if (permission.state === 'granted') return enter();
-    }).catch(() => {});
+  });
+
+  dismissBtn.addEventListener('click', (event) => {
+    dismissed = true;
+    showStatus('');
+    syncUI();
+    if (event.detail > 0) dismissBtn.blur();
+  });
+
+  const onFullscreenChange = () => {
+    if (!isFullscreenActive() && orientationLocked) {
+      orientationLocked = false;
+      try { screen.orientation?.unlock?.(); } catch {}
+    }
+    if (isFullscreenActive()) dismissed = true;
+    syncUI();
+  };
+
+  document.addEventListener('fullscreenchange', onFullscreenChange);
+  document.addEventListener('webkitfullscreenchange', onFullscreenChange);
+  window.addEventListener('resize', syncUI, { passive: true });
+  window.addEventListener('orientationchange', syncUI, { passive: true });
+
+  syncUI();
 }
 
 if (typeof document !== 'undefined') installMobileLayout();
