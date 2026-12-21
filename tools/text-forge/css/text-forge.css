@@ -11,6 +11,7 @@
 }
 
 :root {
+  --fx-focus-ring: var(--fx-brand);
   color-scheme: dark;
   --bg: #0b0f17;
   --surface: #131924;
@@ -49,22 +50,6 @@
   }}
 
 /* Preserve hidden="until-found" find-in-page behavior while keeping plain [hidden] display:none */
-[hidden]:not([hidden="until-found"]) {
-  display: none !important;
-}
-
-.sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  padding: 0;
-  margin: -1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-  white-space: nowrap;
-  border: 0;
-}
-
 html, body {
   margin: 0;
   padding: 0;
@@ -89,11 +74,6 @@ h1, h2, h3, p, ul, pre {
 button, a, input, select, textarea {
   font: inherit;
   color: inherit;
-}
-
-:focus-visible {
-  outline: 2px solid var(--brass);
-  outline-offset: 2px;
 }
 
 svg {
@@ -1771,13 +1751,6 @@ dialog::backdrop {
   .hash-verify-row {
     flex-direction: column;
     align-items: stretch;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
   }
 }
 

@@ -1,6 +1,21 @@
 import { MAX_RECIPES, loadRecipes, saveRecipes } from './recipes.js';
 import { ShutterAudio } from './shutter-audio.js';
-import { bindDialogFallback, clamp, copyText, downloadText, formatBytes, prefersReducedMotion } from '../../../shared/app-kit.js';
+import {
+  bindDialogFallback,
+  bindGlobalDropAndPaste,
+  clamp,
+  consumeLaunchFiles,
+  copyText,
+  createToast,
+  downloadText,
+  el,
+  formatBytes,
+  handoffSend,
+  prefersReducedMotion,
+  registerServiceWorker,
+  shareContent,
+  svgEl,
+} from '../../../shared/app-kit.js';
 import { gameStorage } from '../../../shared/game-storage.js';
 import {
   SAMPLE_EXIF,
@@ -38,7 +53,6 @@ import { DarkroomPreview } from './gl-preview.js';
 
 export { computeCoverCrop, applyPixelLook } from './photo.js';
 
-const SVG_NS = 'http://www.w3.org/2000/svg';
 const DELAYS = [0, 3, 10];
 const MUTE_KEY = 'trueview_muted';
 const MAX_ROLL = 12;
@@ -50,12 +64,6 @@ const CURVE_PRESETS = Object.freeze({
 });
 
 const byId = (id) => document.getElementById(id);
-
-function svgEl(tag, attrs = {}) {
-  const el = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, String(v));
-  return el;
-}
 
 function syncSlider(input, text) {
   if (!input) return;
@@ -497,6 +505,10 @@ export class CameraApp {
       const item = [...(e.clipboardData?.items || [])].find((it) => it.type.startsWith('image/'));
       const file = item?.getAsFile?.();
       if (file) this.openFile(file);
+    });
+    consumeLaunchFiles((files) => {
+      const img = files.find((f) => f.type?.startsWith('image/')) || files[0];
+      if (img) this.openFile(img);
     });
 
     listen(this.video, 'resize', () => { this.dirty = true; this.fit(); });
@@ -1726,12 +1738,11 @@ export class CameraApp {
   }
 
   async shareReviewPhoto() {
-    if (!this.reviewBlob || !navigator.share) return;
+    if (!this.reviewBlob) return;
     const ext = this.reviewMeta?.format?.ext || 'jpg';
     const file = new File([this.reviewBlob], `TrueView-${Date.now()}.${ext}`, { type: this.reviewBlob.type || 'image/jpeg' });
-    try {
-      await navigator.share({ files: [file], title: 'TrueView 照片' });
-    } catch { /* user cancelled */ }
+    const status = await shareContent({ title: 'TrueView 照片', files: [file] });
+    if (status === 'unsupported') this.toast('当前浏览器不支持系统分享，请点击保存照片');
   }
 
   openRecipeDialog(mode) {
@@ -2180,12 +2191,8 @@ export class CameraApp {
   }
 
   toast(message) {
-    const toast = byId('cam-toast');
-    if (!toast) return;
-    toast.textContent = message;
-    toast.hidden = false;
-    clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => { toast.hidden = true; }, 2600);
+    if (!this._showToast) this._showToast = createToast('#cam-toast', 2600, 'hidden');
+    this._showToast(message);
   }
 
   destroy() {
@@ -2197,7 +2204,6 @@ export class CameraApp {
     for (const entry of this.roll) URL.revokeObjectURL(entry.url);
     this.roll.length = 0;
     this.preview?.destroy();
-    clearTimeout(this.toastTimer);
     clearTimeout(this.focusTimer);
     this.audio.close();
   }
@@ -2205,5 +2211,5 @@ export class CameraApp {
 
 if (typeof document !== 'undefined') {
   window.__TRUEVIEW_CAMERA__ = new CameraApp();
-  navigator.serviceWorker?.register('./sw.js').catch(() => {});
+  registerServiceWorker();
 }

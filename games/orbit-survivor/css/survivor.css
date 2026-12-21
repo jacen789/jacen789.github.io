@@ -27,15 +27,6 @@ body {
   overflow: hidden;
 }
 
-[hidden] {
-  display: none !important;
-}
-
-:where(a:any-link, button):focus-visible {
-  outline: 2.5px solid var(--sv-cyan);
-  outline-offset: 2px;
-}
-
 #survivor-app {
   position: relative;
   width: 100vw;
@@ -1124,25 +1115,6 @@ dialog.sv-dialog::backdrop {
   .sv-dialog-hint,
   .sv-up-key {
     display: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .sv-hp-wrap.is-low {
-    animation: none;
-  }
-
-  .sv-hp-fill,
-  .sv-xp-fill,
-  .sv-boss-fill,
-  .sv-icon-btn,
-  .sv-ship-card,
-  .sv-mode-btn,
-  .sv-up-card,
-  .sv-primary-btn,
-  .sv-secondary-btn,
-  .sv-ghost-btn {
-    transition-duration: 0.01ms !important;
   }
 }
 

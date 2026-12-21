@@ -10,10 +10,6 @@ html, body {
   -webkit-tap-highlight-color: transparent;
 }
 
-[hidden] {
-  display: none !important;
-}
-
 #pm-app {
   position: fixed;
   inset: 0;
@@ -130,16 +126,6 @@ html, body {
 
 .pm-btn:hover:not(:disabled) {
   border-color: #e2a84b;
-}
-
-.pm-btn:focus-visible,
-.pm-slot-btn:focus-visible,
-.pm-shake-btn:focus-visible,
-.pm-vaporize-btn:focus-visible,
-.pm-primary:focus-visible,
-.pm-secondary:focus-visible {
-  outline: 2px solid #38bdf8;
-  outline-offset: 2px;
 }
 
 .pm-btn.is-muted {

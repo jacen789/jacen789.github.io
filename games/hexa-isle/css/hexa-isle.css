@@ -93,16 +93,6 @@ button:disabled {
   opacity: 0.46;
 }
 
-button:focus-visible,
-a:focus-visible {
-  outline: 2px solid var(--accent-ice);
-  outline-offset: 2px;
-}
-
-[hidden] {
-  display: none !important;
-}
-
 .hi-num {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -456,10 +446,6 @@ a:focus-visible {
   transition: opacity 260ms ease, transform 260ms ease;
 }
 
-.hi-floating-pill[hidden] {
-  display: none;
-}
-
 .hi-pulse-dot {
   inline-size: 8px;
   block-size: 8px;
@@ -487,10 +473,6 @@ a:focus-visible {
   box-shadow: var(--shadow-panel);
   font-size: 0.84rem;
   z-index: 14;
-}
-
-.hi-toast[hidden] {
-  display: none;
 }
 
 .hi-toast-text {
@@ -619,10 +601,6 @@ a:focus-visible {
   white-space: nowrap;
 }
 
-.hi-current-quest-pill[hidden] {
-  display: none;
-}
-
 /* 后续预览队列 */
 .hi-queue-group {
   display: flex;
@@ -716,10 +694,6 @@ a:focus-visible {
   backdrop-filter: blur(8px);
   z-index: 40;
   overflow-y: auto;
-}
-
-.hi-overlay[hidden] {
-  display: none;
 }
 
 .hi-modal-card {

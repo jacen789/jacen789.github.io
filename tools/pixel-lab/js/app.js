@@ -16,8 +16,17 @@ import {
   renderProcessedCanvas,
 } from './processor.js';
 import { createZip, buildBatchZipFilename } from './zip.js';
-import { consumeLaunchFiles, registerServiceWorker, downloadBlob as triggerBlobDownload } from '../../../shared/app-kit.js';
-import { gameStorage } from '../../../shared/game-storage.js';
+import {
+  bindGlobalDropAndPaste,
+  consumeLaunchFiles,
+  createToast,
+  downloadBlob as triggerBlobDownload,
+  handoffReceive,
+  handoffSend,
+  registerServiceWorker,
+  shareContent,
+} from '../../../shared/app-kit.js';
+import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
 
 export const PREFS_STORAGE_KEY = 'pixel_lab_prefs_v1';
 
@@ -39,61 +48,49 @@ export const DEFAULT_PREFS = Object.freeze({
 
 export function loadPrefs(storage = gameStorage({ silent: true })) {
   const merged = { ...DEFAULT_PREFS };
-  if (!storage) return merged;
-  try {
-    const raw = storage.getItem(PREFS_STORAGE_KEY);
-    if (!raw) return merged;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return merged;
+  const parsed = readJson(PREFS_STORAGE_KEY, null, { storage });
+  if (!parsed || typeof parsed !== 'object') return merged;
 
-    if (parsed.format && OUTPUT_FORMATS[parsed.format]) merged.format = parsed.format;
-    if (Number.isFinite(Number(parsed.quality))) {
-      merged.quality = Math.min(100, Math.max(10, Math.round(Number(parsed.quality))));
-    }
-    if (parsed.resizePreset && RESIZE_PRESETS[parsed.resizePreset]) {
-      merged.resizePreset = parsed.resizePreset;
-    }
-    if (typeof parsed.customW === 'string' || typeof parsed.customW === 'number') {
-      merged.customW = String(parsed.customW);
-    }
-    if (typeof parsed.customH === 'string' || typeof parsed.customH === 'number') {
-      merged.customH = String(parsed.customH);
-    }
-    if (parsed.frameStyle && FRAME_STYLES[parsed.frameStyle]) {
-      merged.frameStyle = parsed.frameStyle;
-    }
-    merged.watermarkEnabled = Boolean(parsed.watermarkEnabled);
-    if (typeof parsed.watermarkText === 'string') {
-      merged.watermarkText = parsed.watermarkText.slice(0, 48);
-    }
-    if (['bottom-right', 'bottom-left', 'center'].includes(parsed.watermarkPosition)) {
-      merged.watermarkPosition = parsed.watermarkPosition;
-    }
-    if (Number.isFinite(Number(parsed.watermarkOpacity))) {
-      merged.watermarkOpacity = Math.min(100, Math.max(15, Math.round(Number(parsed.watermarkOpacity))));
-    }
-    if (Number.isFinite(Number(parsed.watermarkScale))) {
-      merged.watermarkScale = Math.min(180, Math.max(60, Math.round(Number(parsed.watermarkScale))));
-    }
-    if (parsed.compareMode === 'split' || parsed.compareMode === 'side') {
-      merged.compareMode = parsed.compareMode;
-    }
-    if (typeof parsed.showHistogram === 'boolean') {
-      merged.showHistogram = parsed.showHistogram;
-    }
-  } catch {
-    // Ignore corrupt localStorage payload
+  if (parsed.format && OUTPUT_FORMATS[parsed.format]) merged.format = parsed.format;
+  if (Number.isFinite(Number(parsed.quality))) {
+    merged.quality = Math.min(100, Math.max(10, Math.round(Number(parsed.quality))));
+  }
+  if (parsed.resizePreset && RESIZE_PRESETS[parsed.resizePreset]) {
+    merged.resizePreset = parsed.resizePreset;
+  }
+  if (typeof parsed.customW === 'string' || typeof parsed.customW === 'number') {
+    merged.customW = String(parsed.customW);
+  }
+  if (typeof parsed.customH === 'string' || typeof parsed.customH === 'number') {
+    merged.customH = String(parsed.customH);
+  }
+  if (parsed.frameStyle && FRAME_STYLES[parsed.frameStyle]) {
+    merged.frameStyle = parsed.frameStyle;
+  }
+  merged.watermarkEnabled = Boolean(parsed.watermarkEnabled);
+  if (typeof parsed.watermarkText === 'string') {
+    merged.watermarkText = parsed.watermarkText.slice(0, 48);
+  }
+  if (['bottom-right', 'bottom-left', 'center'].includes(parsed.watermarkPosition)) {
+    merged.watermarkPosition = parsed.watermarkPosition;
+  }
+  if (Number.isFinite(Number(parsed.watermarkOpacity))) {
+    merged.watermarkOpacity = Math.min(100, Math.max(15, Math.round(Number(parsed.watermarkOpacity))));
+  }
+  if (Number.isFinite(Number(parsed.watermarkScale))) {
+    merged.watermarkScale = Math.min(180, Math.max(60, Math.round(Number(parsed.watermarkScale))));
+  }
+  if (parsed.compareMode === 'split' || parsed.compareMode === 'side') {
+    merged.compareMode = parsed.compareMode;
+  }
+  if (typeof parsed.showHistogram === 'boolean') {
+    merged.showHistogram = parsed.showHistogram;
   }
   return merged;
 }
 
 export function savePrefs(prefs, storage = gameStorage({ silent: true })) {
-  if (!storage) return;
-  try {
-    storage.setItem(PREFS_STORAGE_KEY, JSON.stringify(prefs));
-  } catch {
-    // Ignore storage quota or private mode failures
-  }
+  writeJson(PREFS_STORAGE_KEY, prefs, { storage });
 }
 
 export function buildSettingsSignature(prefs) {
@@ -578,22 +575,14 @@ function initPixelLabStudio() {
     renderTimer: null,
     renderEpoch: 0,
     batchEpoch: 0,
-    toastTimer: null,
     dragDepth: 0,
     activeCanvas: null,
     isBatchExporting: false,
   };
 
   // ================= Utility UI Helpers =================
-  function showToast(message, tone = 'info', duration = 2600) {
-    if (state.toastTimer) clearTimeout(state.toastTimer);
-    els.toast.textContent = message;
-    els.toast.dataset.tone = tone;
-    els.toast.hidden = false;
-    state.toastTimer = setTimeout(() => {
-      els.toast.hidden = true;
-    }, duration);
-  }
+  const _toast = createToast(els.toast, 2600, 'hidden');
+  const showToast = (message, tone = 'info', duration = 2600) => _toast(message, duration, tone);
 
   function syncRangeSlider(input) {
     input.style.setProperty('--attr-min', input.min || '0');
@@ -1778,7 +1767,13 @@ function initPixelLabStudio() {
   updateHeaderTelemetry(null);
   renderExifPanel(null);
 
-  // Register offline Service Worker
+  // Register global clipboard paste/drop, OS file handler, and offline Service Worker
+  bindGlobalDropAndPaste({
+    onFiles: (files) => {
+      const imgs = files.filter((f) => f.type?.startsWith('image/'));
+      if (imgs.length) ingestFiles(imgs);
+    },
+  });
   consumeLaunchFiles(ingestFiles);
   registerServiceWorker();
 }

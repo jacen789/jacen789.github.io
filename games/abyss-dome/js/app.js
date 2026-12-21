@@ -1,5 +1,5 @@
 import { setupLightDismissFallback } from '../../../shared/dialog.js';
-import { ScreenAwake } from '../../../shared/screen-awake.js';
+import { createCanvasGame } from '../../../shared/game-shell.js';
 import { celebrate } from '../../../shared/celebrate.js';
 // Browser controller, HUD synchronization, modal management, input & persistence
 // for Abyss Dome (穹渊矿卫 · ABYSS DOME). 100% Node-safe imports.
@@ -102,7 +102,6 @@ function formatCost(cost) {
 
 
 function boot() {
-  const screenAwake = new ScreenAwake();
   const canvas = document.getElementById('ad-canvas');
   const canvasWrap = document.getElementById('ad-canvas-wrap');
   if (!canvas || !canvasWrap) return;
@@ -121,7 +120,6 @@ function boot() {
   let autoFireDefense = true;
   let firePointerId = null;
   let runRecorded = false;
-  let toastTimer = null;
 
   // Motion preference sync
   watchReducedMotion((reduced) => renderer.setReducedMotion(reduced));
@@ -738,8 +736,6 @@ function boot() {
     firePointerId = null;
     releaseJoy();
   }
-  window.addEventListener('blur', clearInput);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) clearInput(); });
 
   // Canvas pointer aiming & firing in Defense phase
   function updatePointerAim(ev) {
@@ -896,64 +892,51 @@ function boot() {
     startNewRun({ domeId: game.domeId, daily: true });
   });
 
-  // Responsive Canvas Resize Observer
-  function handleResize() {
-    const rect = canvasWrap.getBoundingClientRect();
-    renderer.resize(rect.width, rect.height, window.devicePixelRatio || 1);
-  }
-  handleResize();
-  if (typeof ResizeObserver !== 'undefined') {
-    new ResizeObserver(handleResize).observe(canvasWrap);
-  } else {
-    window.addEventListener('resize', handleResize);
-  }
-
-  // Service Worker Registration
-  registerServiceWorker();
-
-  // Initial HUD sync & 60fps Fixed-Timestep RAF Loop
+  // Initial HUD sync & unified 60fps Fixed-Timestep Loop
   syncModeButtons();
   renderGadgets();
   updateHud();
 
   const FIXED_DT = 1 / 60;
-  let lastTs = performance.now();
   let accumulator = 0;
   let hudTick = 0;
 
-  function frame(now) {
-    screenAwake.setWanted(!game.paused && game.status === 'playing');
-    const dt = Math.min(0.08, (now - lastTs) / 1000);
-    lastTs = now;
+  createCanvasGame({
+    canvas,
+    resizeTarget: canvasWrap,
+    manageCanvasSize: false,
+    onResize: () => {
+      const rect = canvasWrap.getBoundingClientRect();
+      renderer.resize(rect.width, rect.height, window.devicePixelRatio || 1);
+    },
+    isActive: () => !game.paused && game.status === 'playing',
+    onInputReset: clearInput,
+    onFrame: (dt) => {
+      syncInputFromDevices();
 
-    syncInputFromDevices();
-
-    if (!game.paused && game.status === 'playing') {
-      accumulator += dt;
-      while (accumulator >= FIXED_DT) {
-        game.step(FIXED_DT);
-        if (game.phase === PHASES.MINING && game.miner.drillingTile) {
-          audio.playDrillTick();
+      if (!game.paused && game.status === 'playing') {
+        accumulator += dt;
+        while (accumulator >= FIXED_DT) {
+          game.step(FIXED_DT);
+          if (game.phase === PHASES.MINING && game.miner.drillingTile) {
+            audio.playDrillTick();
+          }
+          if (game.phase === PHASES.DEFENSE && game.domeId === 'laser' && game.laserBeam?.active) {
+            audio.playLaserPulse();
+          }
+          accumulator -= FIXED_DT;
         }
-        if (game.phase === PHASES.DEFENSE && game.domeId === 'laser' && game.laserBeam?.active) {
-          audio.playLaserPulse();
-        }
-        accumulator -= FIXED_DT;
       }
-    }
 
-    renderer.render(game);
+      renderer.render(game);
 
-    hudTick += dt;
-    if (hudTick >= 0.08) {
-      hudTick = 0;
-      updateHud();
-    }
-
-    window.requestAnimationFrame(frame);
-  }
-
-  window.requestAnimationFrame(frame);
+      hudTick += dt;
+      if (hudTick >= 0.08) {
+        hudTick = 0;
+        updateHud();
+      }
+    },
+  });
 }
 
 if (typeof document !== 'undefined') {

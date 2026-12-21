@@ -21,8 +21,17 @@ import {
   WORLD_TIMEZONES,
   formatTimezoneSnapshot,
 } from './engine.js';
-import { el as createEl, registerServiceWorker, copyText as copyToClipboard, createToast, bindDialogFallback, isImeEvent } from '../../../shared/app-kit.js';
-import { gameStorage } from '../../../shared/game-storage.js';
+import {
+  bindDialogFallback,
+  bindTablist,
+  copyText as copyToClipboard,
+  createToast,
+  el as createEl,
+  isImeEvent,
+  registerServiceWorker,
+  shareContent,
+} from '../../../shared/app-kit.js';
+import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'unit_calc_v1';
 export const MAX_TAPE_ITEMS = 50;
@@ -62,50 +71,36 @@ function sanitizeTape(list) {
 
 export function loadStorageState(storage) {
   const defaults = createDefaultStorage();
-  if (!storage || typeof storage.getItem !== 'function') return defaults;
-  try {
-    const raw = storage.getItem(STORAGE_KEY);
-    if (!raw) return defaults;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return defaults;
-    const validTab = TAB_IDS.includes(parsed.lastTab) ? parsed.lastTab : defaults.lastTab;
-    const validCat = getUnitCategory(parsed.lastUnitCategory) ? parsed.lastUnitCategory : defaults.lastUnitCategory;
-    const validFin = ['mortgage', 'compound', 'discount'].includes(parsed.lastFinanceMode)
-      ? parsed.lastFinanceMode
-      : defaults.lastFinanceMode;
-    return {
-      lastTab: validTab,
-      angleMode: parsed.angleMode === 'RAD' ? 'RAD' : 'DEG',
-      ans: Number.isFinite(Number(parsed.ans)) ? Number(parsed.ans) : 0,
-      tape: sanitizeTape(parsed.tape),
-      lastUnitCategory: validCat,
-      binaryData: parsed.binaryData !== false,
-      lastFinanceMode: validFin,
-    };
-  } catch {
-    return defaults;
-  }
+  const parsed = readJson(STORAGE_KEY, null, { storage });
+  if (!parsed || typeof parsed !== 'object') return defaults;
+  const validTab = TAB_IDS.includes(parsed.lastTab) ? parsed.lastTab : defaults.lastTab;
+  const validCat = getUnitCategory(parsed.lastUnitCategory) ? parsed.lastUnitCategory : defaults.lastUnitCategory;
+  const validFin = ['mortgage', 'compound', 'discount'].includes(parsed.lastFinanceMode)
+    ? parsed.lastFinanceMode
+    : defaults.lastFinanceMode;
+  return {
+    lastTab: validTab,
+    angleMode: parsed.angleMode === 'RAD' ? 'RAD' : 'DEG',
+    ans: Number.isFinite(Number(parsed.ans)) ? Number(parsed.ans) : 0,
+    tape: sanitizeTape(parsed.tape),
+    lastUnitCategory: validCat,
+    binaryData: parsed.binaryData !== false,
+    lastFinanceMode: validFin,
+  };
 }
 
 export function saveStorageState(state, storage) {
-  if (!storage || typeof storage.setItem !== 'function') return false;
-  try {
-    const payload = {
-      lastTab: TAB_IDS.includes(state.lastTab) ? state.lastTab : 'calc',
-      angleMode: state.angleMode === 'RAD' ? 'RAD' : 'DEG',
-      ans: Number.isFinite(Number(state.ans)) ? Number(state.ans) : 0,
-      tape: sanitizeTape(state.tape),
-      lastUnitCategory: getUnitCategory(state.lastUnitCategory) ? state.lastUnitCategory : 'length',
-      binaryData: state.binaryData !== false,
-      lastFinanceMode: ['mortgage', 'compound', 'discount'].includes(state.lastFinanceMode)
-        ? state.lastFinanceMode
-        : 'mortgage',
-    };
-    storage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    return true;
-  } catch {
-    return false;
-  }
+  return writeJson(STORAGE_KEY, {
+    lastTab: TAB_IDS.includes(state.lastTab) ? state.lastTab : 'calc',
+    angleMode: state.angleMode === 'RAD' ? 'RAD' : 'DEG',
+    ans: Number.isFinite(Number(state.ans)) ? Number(state.ans) : 0,
+    tape: sanitizeTape(state.tape),
+    lastUnitCategory: getUnitCategory(state.lastUnitCategory) ? state.lastUnitCategory : 'length',
+    binaryData: state.binaryData !== false,
+    lastFinanceMode: ['mortgage', 'compound', 'discount'].includes(state.lastFinanceMode)
+      ? state.lastFinanceMode
+      : 'mortgage',
+  }, { storage });
 }
 
 export function pushTapeEntry(tapeList, entry, maxItems = MAX_TAPE_ITEMS) {
@@ -263,24 +258,9 @@ function initUnitCalcApp() {
     if (save) persist();
   }
 
-  for (const tab of tabs) {
-    tab.addEventListener('click', () => activateTab(tab.dataset.tab));
-  }
+  bindTablist(tabs, (tab) => activateTab(tab.dataset.tab));
 
   if (tablist) {
-    tablist.addEventListener('keydown', (event) => {
-      const idx = tabs.indexOf(document.activeElement);
-      if (idx === -1) return;
-      let nextIdx = -1;
-      if (event.key === 'ArrowRight') nextIdx = (idx + 1) % tabs.length;
-      else if (event.key === 'ArrowLeft') nextIdx = (idx - 1 + tabs.length) % tabs.length;
-      else if (event.key === 'Home') nextIdx = 0;
-      else if (event.key === 'End') nextIdx = tabs.length - 1;
-      if (nextIdx >= 0) {
-        event.preventDefault();
-        activateTab(tabs[nextIdx].dataset.tab, { focusTab: true });
-      }
-    });
 
     // Edge-fade fallback when scroll-driven animations are unavailable
     if (typeof CSS !== 'undefined' && typeof CSS.supports === 'function' && !CSS.supports('animation-timeline', 'scroll()')) {
@@ -1389,6 +1369,33 @@ function initUnitCalcApp() {
     });
 
     worldClockGrid.replaceChildren(...cards);
+  }
+
+  const btnShareCalc = document.getElementById('btn-share-calc');
+  btnShareCalc?.addEventListener('click', async () => {
+    const expr = exprInput?.value.trim() || '';
+    if (!expr) { showToast('请先输入算式'); return; }
+    const url = new URL(window.location.href);
+    url.searchParams.set('expr', expr);
+    if (state.angleMode === 'RAD') url.searchParams.set('angle', 'RAD');
+    else url.searchParams.delete('angle');
+    window.history.replaceState(null, '', url.toString());
+    const resultText = livePreview?.textContent?.trim() || '';
+    const res = await shareContent({
+      title: '全能换算计算器',
+      text: resultText ? `${expr} ${resultText}` : expr,
+      url: url.toString(),
+    });
+    if (res === 'shared') showToast('已调起系统分享');
+    else if (res === 'copied') showToast('已复制算式链接，打开即可复现');
+  });
+
+  const urlParams = new URLSearchParams(window.location.search);
+  const incomingExpr = urlParams.get('expr');
+  if (urlParams.get('angle') === 'RAD') state.angleMode = 'RAD';
+  if (incomingExpr && exprInput) {
+    state.activeTab = 'calc';
+    exprInput.value = incomingExpr.slice(0, 200);
   }
 
   // ==================== Initial Hydration ====================

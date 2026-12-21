@@ -1,4 +1,5 @@
-import { gameStorage } from '../../../shared/game-storage.js';
+import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
+import { createCanvasGame } from '../../../shared/game-shell.js';
 import { celebrate } from '../../../shared/celebrate.js';
 /**
  * 《星屿拓境 · HEXA ISLE》前端交互控制器
@@ -24,7 +25,7 @@ import {
   worldToAxial,
 } from './render.js';
 import { HexaIsleAudio } from './audio.js';
-import { el, registerServiceWorker } from '../../../shared/app-kit.js';
+import { createToast, el } from '../../../shared/app-kit.js';
 import { bindSmoothDialogExit, closeDialogSmooth as closeDialogSafely, setupLightDismissFallback } from '../../../shared/dialog.js';
 
 export const STORAGE_KEY = 'hexa_isle_v1';
@@ -44,39 +45,25 @@ export function createDefaultCareer() {
 }
 
 export function loadCareer(storage = gameStorage()) {
-  const base = createDefaultCareer();
-  if (!storage) return base;
-  try {
-    const raw = storage.getItem(STORAGE_KEY);
-    if (!raw) return base;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return base;
-    return {
-      bestScore: Number.isFinite(parsed.bestScore) ? parsed.bestScore : 0,
-      bestTiles: Number.isFinite(parsed.bestTiles) ? parsed.bestTiles : 0,
-      bestPerfects: Number.isFinite(parsed.bestPerfects) ? parsed.bestPerfects : 0,
-      bestQuests: Number.isFinite(parsed.bestQuests) ? parsed.bestQuests : 0,
-      gamesPlayed: Number.isFinite(parsed.gamesPlayed) ? parsed.gamesPlayed : 0,
-    };
-  } catch {
-    return base;
-  }
+  const parsed = readJson(STORAGE_KEY, null, { storage });
+  if (!parsed || typeof parsed !== 'object') return createDefaultCareer();
+  return {
+    bestScore: Number.isFinite(parsed.bestScore) ? parsed.bestScore : 0,
+    bestTiles: Number.isFinite(parsed.bestTiles) ? parsed.bestTiles : 0,
+    bestPerfects: Number.isFinite(parsed.bestPerfects) ? parsed.bestPerfects : 0,
+    bestQuests: Number.isFinite(parsed.bestQuests) ? parsed.bestQuests : 0,
+    gamesPlayed: Number.isFinite(parsed.gamesPlayed) ? parsed.gamesPlayed : 0,
+  };
 }
 
 export function saveCareer(career, storage = gameStorage()) {
-  if (!storage) return false;
-  try {
-    storage.setItem(STORAGE_KEY, JSON.stringify({
-      bestScore: Number(career.bestScore) || 0,
-      bestTiles: Number(career.bestTiles) || 0,
-      bestPerfects: Number(career.bestPerfects) || 0,
-      bestQuests: Number(career.bestQuests) || 0,
-      gamesPlayed: Number(career.gamesPlayed) || 0,
-    }));
-    return true;
-  } catch {
-    return false;
-  }
+  return writeJson(STORAGE_KEY, {
+    bestScore: Number(career.bestScore) || 0,
+    bestTiles: Number(career.bestTiles) || 0,
+    bestPerfects: Number(career.bestPerfects) || 0,
+    bestQuests: Number(career.bestQuests) || 0,
+    gamesPlayed: Number(career.gamesPlayed) || 0,
+  }, { storage });
 }
 
 export function recordRunResult(career, stats) {
@@ -181,7 +168,6 @@ export class HexaIsleApp {
       this._showMenuOverlay(true);
     }
 
-    this._registerServiceWorker();
     this._startLoop();
   }
 
@@ -1113,43 +1099,42 @@ export class HexaIsleApp {
   }
 
   _startLoop() {
-    const tick = (ts) => {
-      const dt = this._lastFrameTs ? Math.min(0.05, (ts - this._lastFrameTs) / 1000) : 0.016;
-      this._lastFrameTs = ts;
+    this._shell = createCanvasGame({
+      canvas: this.dom.canvas,
+      resizeTarget: this.dom.stageWrap,
+      manageCanvasSize: false,
+      onResize: () => this._resizeCanvas(),
+      onFrame: (dt) => {
+        // 平滑相机插值
+        const factor = 1 - Math.exp(-10 * dt);
+        this.camera.x += (this.targetCamera.x - this.camera.x) * factor;
+        this.camera.y += (this.targetCamera.y - this.camera.y) * factor;
+        this.camera.zoom += (this.targetCamera.zoom - this.camera.zoom) * factor;
 
-      // 平滑相机插值
-      const lerp = 1 - Math.exp(-10 * dt);
-      this.camera.x += (this.targetCamera.x - this.camera.x) * lerp;
-      this.camera.y += (this.targetCamera.y - this.camera.y) * lerp;
-      this.camera.zoom += (this.targetCamera.zoom - this.camera.zoom) * lerp;
+        if (this.focusTimer > 0) {
+          this.focusTimer -= dt;
+          if (this.focusTimer <= 0) this.focusedQuestId = null;
+        }
 
-      if (this.focusTimer > 0) {
-        this.focusTimer -= dt;
-        if (this.focusTimer <= 0) this.focusedQuestId = null;
-      }
+        this.renderer?.step(dt);
 
-      this.renderer?.step(dt);
+        const snapshot = this.game.getSnapshot();
+        const hoverEval = (this.hoverSlot && snapshot.phase === 'playing' && snapshot.currentTile)
+          ? this.game.evaluatePlacement(this.hoverSlot.q, this.hoverSlot.r, snapshot.currentRotation)
+          : null;
 
-      const snapshot = this.game.getSnapshot();
-      const hoverEval = (this.hoverSlot && snapshot.phase === 'playing' && snapshot.currentTile)
-        ? this.game.evaluatePlacement(this.hoverSlot.q, this.hoverSlot.r, snapshot.currentRotation)
-        : null;
+        this.renderer?.render(snapshot, {
+          camera: this.camera,
+          hoverSlot: this.hoverSlot,
+          hoverEval,
+          hintMove: this.hintMove,
+          focusedQuestId: this.focusedQuestId,
+        });
 
-      this.renderer?.render(snapshot, {
-        camera: this.camera,
-        hoverSlot: this.hoverSlot,
-        hoverEval,
-        hintMove: this.hintMove,
-        focusedQuestId: this.focusedQuestId,
-      });
-
-      // 重绘底部手牌与后续队列预览（保持动感水波与即时旋转同步）
-      this._renderDockPreviews(snapshot);
-
-      this._rafId = window.requestAnimationFrame(tick);
-    };
-
-    this._rafId = window.requestAnimationFrame(tick);
+        // 重绘底部手牌与后续队列预览（保持动感水波与即时旋转同步）
+        this._renderDockPreviews(snapshot);
+      },
+    });
   }
 
   _renderDockPreviews(snapshot) {
@@ -1168,10 +1153,6 @@ export class HexaIsleApp {
       }
       this._previewDirty = false;
     }
-  }
-
-  _registerServiceWorker() {
-    registerServiceWorker();
   }
 }
 

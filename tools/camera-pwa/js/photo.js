@@ -1,3 +1,4 @@
+import { clamp, lerp } from '../../../shared/app-kit.js';
 import { formatCameraTitle, formatExifDate, formatExposureLine } from './exif.js';
 
 const IDENTITY_MAT = Object.freeze([
@@ -247,7 +248,6 @@ export const EXPORT_FORMATS = Object.freeze([
   Object.freeze({ id: 'png', mime: 'image/png', ext: 'png', label: 'PNG' }),
 ]);
 
-const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const clampByte = (v) => (v <= 0 ? 0 : v >= 255 ? 255 : Math.round(v));
 
@@ -428,7 +428,6 @@ export function resolveGradeParams(lookId = 'natural', rawGrade = DEFAULT_GRADE)
   const look = LOOK_MAP[id] || LOOKS[0];
   const g = rawGrade || DEFAULT_GRADE;
   const s = clamp01((Number.isFinite(g.strength) ? g.strength : 100) / 100);
-  const lerp = (a, b, t) => a + (b - a) * t;
 
   const matrix = new Float32Array(9);
   for (let i = 0; i < 9; i++) {

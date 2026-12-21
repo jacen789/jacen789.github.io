@@ -4,18 +4,8 @@
  * enabling interactive tooltips, instant .svg download, and 2x Retina .png rasterization.
  */
 
+import { SVG_NS, svgEl } from '../../../shared/app-kit.js';
 import { PALETTES, formatStatValue } from './engine.js';
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function svgEl(tag, attrs = {}, text = '') {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    if (v !== undefined && v !== null) node.setAttribute(k, String(v));
-  }
-  if (text) node.textContent = text;
-  return node;
-}
 
 function niceMax(val) {
   if (val <= 0) return 10;

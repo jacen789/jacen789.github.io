@@ -2,6 +2,7 @@
  * 《合星物语 · PLANET MERGE》交互控制、存档同步与离线上报
  */
 
+import { createCanvasGame } from '../../../shared/game-shell.js';
 import { celebrate } from '../../../shared/celebrate.js';
 import {
   DANGER_GRACE_SEC,
@@ -14,7 +15,7 @@ import {
 } from './engine.js';
 import { PlanetRenderer, renderPlanetPreview } from './render.js';
 import { PlanetAudio } from './audio.js';
-import { registerServiceWorker, watchReducedMotion } from '../../../shared/app-kit.js';
+import { watchReducedMotion } from '../../../shared/app-kit.js';
 import { readJson, writeJson } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'planet_merge_v1';
@@ -647,80 +648,6 @@ function boot() {
     dragging = false;
     activePointerId = null;
   }
-  window.addEventListener('blur', clearInput);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) clearInput(); });
-
-  // Main animation loop
-  let lastTs = performance.now();
-  function frame(ts) {
-    const dt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
-    lastTs = ts;
-
-    if (game.state === 'playing') {
-      const moveDir = (heldKeys.right ? 1 : 0) - (heldKeys.left ? 1 : 0);
-      if (moveDir !== 0) {
-        game.moveAim(moveDir * 310 * dt);
-      }
-
-      if (hitstopTimer > 0) {
-        hitstopTimer = Math.max(0, hitstopTimer - dt);
-      } else {
-        game.step(dt);
-      }
-
-      const events = game.drainEvents();
-      if (events.length > 0) {
-        renderer.ingestEvents(events);
-        for (const ev of events) {
-          if (ev.type === 'bounce') {
-            audio.playBounce(ev.intensity, ev.tier);
-          } else if (ev.type === 'merge') {
-            audio.playMerge(ev.tier, ev.chain);
-            if ((ev.tier >= 5 || ev.annihilate) && !renderer.reducedMotion) {
-              hitstopTimer = Math.max(hitstopTimer, 0.045);
-            }
-            if (ev.milestone) {
-              audio.playMilestone(ev.isUltimate);
-              celebrate(ev.isUltimate ? 'win' : 'gold');
-            }
-            const bonuses = [];
-            if (ev.earnedShake) bonuses.push('晃动 +1');
-            if (ev.earnedVaporize) bonuses.push('净化 +1');
-            const bonusSuffix = bonuses.length > 0 ? ` · ${bonuses.join(' / ')}` : '';
-            if (ev.annihilate) {
-              setTip(`双阳湮灭！+${ev.pts} 分${bonusSuffix}`, 3.2);
-            } else if (ev.chain >= 2) {
-              setTip(`${ev.chain}连合！合成 ${TIERS[ev.tier].name}（+${ev.pts} 分）${bonusSuffix}`, 2.4);
-            } else if (ev.milestone || bonuses.length > 0) {
-              setTip(`里程碑达成：${TIERS[ev.tier].name}${bonusSuffix}`, 2.8);
-            }
-            if (game.score > records.bestScore) {
-              records.bestScore = game.score;
-              saveRecords(records);
-            }
-          } else if (ev.type === 'danger') {
-            audio.playDangerTick();
-          } else if (ev.type === 'gameover') {
-            audio.playGameOver();
-            showGameOver();
-          }
-        }
-      }
-    }
-
-    if (tipResetTimer > 0) {
-      tipResetTimer -= dt;
-      if (tipResetTimer <= 0) {
-        tipResetTimer = 0;
-        if (ui.tip) ui.tip.textContent = defaultTip();
-      }
-    }
-
-    renderer.update(dt);
-    renderer.render(game);
-    syncHUD(false);
-    requestAnimationFrame(frame);
-  }
 
   // Initial setup
   buildTitleParade();
@@ -740,10 +667,77 @@ function boot() {
     syncHUD(true);
   }
 
-  requestAnimationFrame(frame);
+  createCanvasGame({
+    canvas,
+    manageCanvasSize: false,
+    isActive: () => game.state === 'playing',
+    onInputReset: clearInput,
+    onFrame: (dt) => {
+      if (game.state === 'playing') {
+        const moveDir = (heldKeys.right ? 1 : 0) - (heldKeys.left ? 1 : 0);
+        if (moveDir !== 0) {
+          game.moveAim(moveDir * 310 * dt);
+        }
 
-  // Scoped Service Worker registration
-  registerServiceWorker();
+        if (hitstopTimer > 0) {
+          hitstopTimer = Math.max(0, hitstopTimer - dt);
+        } else {
+          game.step(dt);
+        }
+
+        const events = game.drainEvents();
+        if (events.length > 0) {
+          renderer.ingestEvents(events);
+          for (const ev of events) {
+            if (ev.type === 'bounce') {
+              audio.playBounce(ev.intensity, ev.tier);
+            } else if (ev.type === 'merge') {
+              audio.playMerge(ev.tier, ev.chain);
+              if ((ev.tier >= 5 || ev.annihilate) && !renderer.reducedMotion) {
+                hitstopTimer = Math.max(hitstopTimer, 0.045);
+              }
+              if (ev.milestone) {
+                audio.playMilestone(ev.isUltimate);
+                celebrate(ev.isUltimate ? 'win' : 'gold');
+              }
+              const bonuses = [];
+              if (ev.earnedShake) bonuses.push('晃动 +1');
+              if (ev.earnedVaporize) bonuses.push('净化 +1');
+              const bonusSuffix = bonuses.length > 0 ? ` · ${bonuses.join(' / ')}` : '';
+              if (ev.annihilate) {
+                setTip(`双阳湮灭！+${ev.pts} 分${bonusSuffix}`, 3.2);
+              } else if (ev.chain >= 2) {
+                setTip(`${ev.chain}连合！合成 ${TIERS[ev.tier].name}（+${ev.pts} 分）${bonusSuffix}`, 2.4);
+              } else if (ev.milestone || bonuses.length > 0) {
+                setTip(`里程碑达成：${TIERS[ev.tier].name}${bonusSuffix}`, 2.8);
+              }
+              if (game.score > records.bestScore) {
+                records.bestScore = game.score;
+                saveRecords(records);
+              }
+            } else if (ev.type === 'danger') {
+              audio.playDangerTick();
+            } else if (ev.type === 'gameover') {
+              audio.playGameOver();
+              showGameOver();
+            }
+          }
+        }
+      }
+
+      if (tipResetTimer > 0) {
+        tipResetTimer -= dt;
+        if (tipResetTimer <= 0) {
+          tipResetTimer = 0;
+          if (ui.tip) ui.tip.textContent = defaultTip();
+        }
+      }
+
+      renderer.update(dt);
+      renderer.render(game);
+      syncHUD(false);
+    },
+  });
 }
 
 if (typeof document !== 'undefined') {

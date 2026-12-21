@@ -9,6 +9,8 @@ import { ScreenAwake } from './screen-awake.js';
 
 export function createCanvasGame({
   canvas,
+  resizeTarget = null,
+  manageCanvasSize = true,
   onResize = null,
   onFrame,
   isActive = () => false,
@@ -16,16 +18,25 @@ export function createCanvasGame({
   onInputReset = null,
   maxDpr = 2,
   registerSw = true,
+  autoStart = true,
 }) {
   const screenAwake = new ScreenAwake();
   let rafId = 0;
+  let running = false;
   let lastFrameMs = typeof performance !== 'undefined' ? performance.now() : 0;
 
   function resize() {
-    if (!canvas || !canvas.parentElement) return;
-    const rect = canvas.parentElement.getBoundingClientRect();
+    if (!canvas) return;
+    if (!manageCanvasSize) {
+      onResize?.();
+      return;
+    }
+    const target = resizeTarget || canvas.parentElement || canvas;
+    if (!target || typeof target.getBoundingClientRect !== 'function') return;
+    const rect = target.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
     const sized = resizeCanvasDpr(canvas, rect.width, rect.height, maxDpr);
-    if (onResize) onResize(sized);
+    onResize?.(sized);
   }
 
   function syncAwake() {
@@ -36,11 +47,30 @@ export function createCanvasGame({
     lastFrameMs = typeof performance !== 'undefined' ? performance.now() : 0;
   }
 
+  let resizeObserver = null;
+
   function tick(nowMs) {
+    if (!running) return;
+    syncAwake();
     const rawDt = Math.min(0.05, Math.max(0, (nowMs - lastFrameMs) / 1000));
     lastFrameMs = nowMs;
     onFrame(rawDt, nowMs);
+    if (running) rafId = window.requestAnimationFrame(tick);
+  }
+
+  function start() {
+    if (running || typeof window === 'undefined') return;
+    running = true;
+    resetClock();
     rafId = window.requestAnimationFrame(tick);
+  }
+
+  function stop() {
+    running = false;
+    if (typeof window !== 'undefined' && rafId) {
+      window.cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
   }
 
   const onBlur = () => {
@@ -58,21 +88,29 @@ export function createCanvasGame({
   };
 
   if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    const target = resizeTarget || canvas?.parentElement;
+    if (target && typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(resize);
+      resizeObserver.observe(target);
+    }
     window.addEventListener('resize', resize);
     window.addEventListener('blur', onBlur);
     document.addEventListener('visibilitychange', onVis);
     resize();
     if (registerSw) registerServiceWorker();
-    rafId = window.requestAnimationFrame(tick);
+    if (autoStart) start();
   }
 
   return {
     resize,
     syncAwake,
     resetClock,
+    start,
+    stop,
     destroy() {
+      stop();
+      resizeObserver?.disconnect();
       if (typeof window !== 'undefined') {
-        window.cancelAnimationFrame(rafId);
         window.removeEventListener('resize', resize);
         window.removeEventListener('blur', onBlur);
       }

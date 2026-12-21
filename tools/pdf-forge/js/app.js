@@ -15,8 +15,18 @@ import {
   renderSheetToCanvas,
   createDemoDocumentCanvases,
 } from './render.js';
-import { consumeLaunchFiles, registerServiceWorker, bindDialogFallbacks, createToast, downloadBlob as triggerBlobDownload } from '../../../shared/app-kit.js';
-import { gameStorage } from '../../../shared/game-storage.js';
+import {
+  bindDialogFallbacks,
+  bindGlobalDropAndPaste,
+  consumeLaunchFiles,
+  createToast,
+  downloadBlob as triggerBlobDownload,
+  el,
+  handoffReceive,
+  registerServiceWorker,
+  shareContent,
+} from '../../../shared/app-kit.js';
+import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'pdf_forge_v1';
 
@@ -53,25 +63,18 @@ export function createDefaultStats() {
  */
 export function loadForgeStats(storage) {
   const defaults = createDefaultStats();
-  if (!storage || typeof storage.getItem !== 'function') return defaults;
-  try {
-    const raw = storage.getItem(STORAGE_KEY);
-    if (!raw) return defaults;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return defaults;
-    const exportedPdfs = Number.isFinite(parsed.exportedPdfs) && parsed.exportedPdfs >= 0
-      ? Math.floor(parsed.exportedPdfs)
-      : 0;
-    const totalPagesExported = Number.isFinite(parsed.totalPagesExported) && parsed.totalPagesExported >= 0
-      ? Math.floor(parsed.totalPagesExported)
-      : 0;
-    const lastLayout = typeof parsed.lastLayout === 'string' && LAYOUT_MAP[parsed.lastLayout]
-      ? parsed.lastLayout
-      : defaults.lastLayout;
-    return { exportedPdfs, totalPagesExported, lastLayout };
-  } catch {
-    return defaults;
-  }
+  const parsed = readJson(STORAGE_KEY, null, { storage });
+  if (!parsed || typeof parsed !== 'object') return defaults;
+  const exportedPdfs = Number.isFinite(parsed.exportedPdfs) && parsed.exportedPdfs >= 0
+    ? Math.floor(parsed.exportedPdfs)
+    : 0;
+  const totalPagesExported = Number.isFinite(parsed.totalPagesExported) && parsed.totalPagesExported >= 0
+    ? Math.floor(parsed.totalPagesExported)
+    : 0;
+  const lastLayout = typeof parsed.lastLayout === 'string' && LAYOUT_MAP[parsed.lastLayout]
+    ? parsed.lastLayout
+    : defaults.lastLayout;
+  return { exportedPdfs, totalPagesExported, lastLayout };
 }
 
 /**
@@ -81,19 +84,12 @@ export function loadForgeStats(storage) {
  * @returns {boolean}
  */
 export function saveForgeStats(stats, storage) {
-  if (!storage || typeof storage.setItem !== 'function') return false;
-  try {
-    const safeLayout = stats && LAYOUT_MAP[stats.lastLayout] ? stats.lastLayout : 'single-a4';
-    const payload = {
-      exportedPdfs: Math.max(0, Math.floor(Number(stats?.exportedPdfs) || 0)),
-      totalPagesExported: Math.max(0, Math.floor(Number(stats?.totalPagesExported) || 0)),
-      lastLayout: safeLayout,
-    };
-    storage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    return true;
-  } catch {
-    return false;
-  }
+  const safeLayout = stats && LAYOUT_MAP[stats.lastLayout] ? stats.lastLayout : 'single-a4';
+  return writeJson(STORAGE_KEY, {
+    exportedPdfs: Math.max(0, Math.floor(Number(stats?.exportedPdfs) || 0)),
+    totalPagesExported: Math.max(0, Math.floor(Number(stats?.totalPagesExported) || 0)),
+    lastLayout: safeLayout,
+  }, { storage });
 }
 
 /**
@@ -308,7 +304,6 @@ function initPdfForgeApp() {
   const stats = loadForgeStats(storage);
 
   let nextPageSeq = 1;
-  let toastTimer = null;
   let renderRafId = null;
   let dragDepth = 0;
   let draggingPageId = null;
@@ -1227,6 +1222,12 @@ function initPdfForgeApp() {
   updateStatsReadout();
   updateAllViews();
 
+  bindGlobalDropAndPaste({
+    onFiles: (files) => {
+      const imgs = files.filter((f) => f.type?.startsWith('image/'));
+      if (imgs.length) importImageFiles(imgs);
+    },
+  });
   consumeLaunchFiles(importImageFiles);
   registerServiceWorker();
 }

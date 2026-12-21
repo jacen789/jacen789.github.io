@@ -1,5 +1,5 @@
-import { gameStorage } from '../../../shared/game-storage.js';
-import { ScreenAwake } from '../../../shared/screen-awake.js';
+import { readJson, writeJson } from '../../../shared/game-storage.js';
+import { createCanvasGame } from '../../../shared/game-shell.js';
 import { celebrate } from '../../../shared/celebrate.js';
 /**
  * 《星环幸存者 · ORBIT SURVIVOR》UI 控制器、主循环与触控/键盘输入
@@ -24,13 +24,11 @@ import {
   el as createEl,
   formatClock,
   openDialog as openDialogSafe,
-  registerServiceWorker,
+  svgEl,
 } from '../../../shared/app-kit.js';
 
 export { formatClock };
 export const STORAGE_KEY = 'orbit_survivor_v1';
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
 
 const ICON_PATHS = Object.freeze({
   blades: 'M12 2a10 10 0 1 0 10 10M12 6l4 4-4 2-4-2 4-4zm6 6-4 4-2-4 2-4 4 4zm-6 6-4-4 4-2 4 2-4 4zm-6-6 4-4 2 4-2 4-4-4z',
@@ -47,58 +45,43 @@ const ICON_PATHS = Object.freeze({
 });
 
 export function loadRecords() {
-  const fallback = { bestTime: 0, bestKills: 0, bestLevel: 1, wins: 0 };
-  const storage = gameStorage();
-  if (!storage) return fallback;
-  try {
-    const raw = storage.getItem(STORAGE_KEY);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw);
-    return {
-      bestTime: Number.isFinite(parsed.bestTime) ? parsed.bestTime : 0,
-      bestKills: Number.isFinite(parsed.bestKills) ? parsed.bestKills : 0,
-      bestLevel: Number.isFinite(parsed.bestLevel) ? parsed.bestLevel : 1,
-      wins: Number.isFinite(parsed.wins) ? parsed.wins : 0,
-    };
-  } catch {
-    return fallback;
-  }
+  const parsed = readJson(STORAGE_KEY, null);
+  if (!parsed || typeof parsed !== 'object') return { bestTime: 0, bestKills: 0, bestLevel: 1, wins: 0 };
+  return {
+    bestTime: Number.isFinite(parsed.bestTime) ? parsed.bestTime : 0,
+    bestKills: Number.isFinite(parsed.bestKills) ? parsed.bestKills : 0,
+    bestLevel: Number.isFinite(parsed.bestLevel) ? parsed.bestLevel : 1,
+    wins: Number.isFinite(parsed.wins) ? parsed.wins : 0,
+  };
 }
 
 export function saveRecords(records) {
-  const storage = gameStorage();
-  if (!storage) return;
-  try {
-    storage.setItem(STORAGE_KEY, JSON.stringify({
-      bestTime: Math.max(0, Math.floor(records.bestTime || 0)),
-      bestKills: Math.max(0, Math.floor(records.bestKills || 0)),
-      bestLevel: Math.max(1, Math.floor(records.bestLevel || 1)),
-      wins: Math.max(0, Math.floor(records.wins || 0)),
-    }));
-  } catch {
-    /* ignore quota errors */
-  }
+  writeJson(STORAGE_KEY, {
+    bestTime: Math.max(0, Math.floor(records.bestTime || 0)),
+    bestKills: Math.max(0, Math.floor(records.bestKills || 0)),
+    bestLevel: Math.max(1, Math.floor(records.bestLevel || 1)),
+    wins: Math.max(0, Math.floor(records.wins || 0)),
+  });
 }
 
 function createGlyphSvg(iconName, strokeColor, className = '') {
-  const svg = document.createElementNS(SVG_NS, 'svg');
-  svg.setAttribute('viewBox', '0 0 24 24');
-  svg.setAttribute('fill', 'none');
-  svg.setAttribute('stroke', strokeColor || '#38bdf8');
-  svg.setAttribute('stroke-width', '2');
-  svg.setAttribute('stroke-linecap', 'round');
-  svg.setAttribute('stroke-linejoin', 'round');
-  svg.setAttribute('aria-hidden', 'true');
-  if (className) svg.setAttribute('class', className);
-
-  const path = document.createElementNS(SVG_NS, 'path');
-  path.setAttribute('d', ICON_PATHS[iconName] || ICON_PATHS.blades);
-  svg.appendChild(path);
-  return svg;
+  return svgEl(
+    'svg',
+    {
+      viewBox: '0 0 24 24',
+      fill: 'none',
+      stroke: strokeColor || '#38bdf8',
+      'stroke-width': '2',
+      'stroke-linecap': 'round',
+      'stroke-linejoin': 'round',
+      'aria-hidden': 'true',
+      class: className || undefined,
+    },
+    svgEl('path', { d: ICON_PATHS[iconName] || ICON_PATHS.blades }),
+  );
 }
 
 function bootstrap() {
-  const screenAwake = new ScreenAwake();
   const canvas = document.getElementById('sv-canvas');
   if (!canvas) return;
 
@@ -666,8 +649,6 @@ function bootstrap() {
       openPauseModal();
     }
   };
-  window.addEventListener('blur', suspendRun);
-  document.addEventListener('visibilitychange', () => { if (document.hidden) suspendRun(); });
 
   // ===== Dialog & Button Events =====
   ui.levelUpDialog.addEventListener('cancel', (e) => e.preventDefault());
@@ -718,62 +699,52 @@ function bootstrap() {
   ui.retryBtn.addEventListener('click', startRun);
   ui.backTitleBtn.addEventListener('click', returnToTitle);
 
-  window.addEventListener('resize', syncCanvasSize);
-
-  // ===== Fixed-Timestep Animation Loop =====
-  const FIXED_DT = 1 / 60;
-  let accum = 0;
-  let lastTs = performance.now();
-
-  function frame(ts) {
-    screenAwake.setWanted(engine.state === 'playing');
-    const rawDt = Math.min(0.08, Math.max(0, (ts - lastTs) / 1000));
-    lastTs = ts;
-
-    if (engine.state === 'playing') {
-      accum += rawDt;
-      while (accum >= FIXED_DT && engine.state === 'playing') {
-        engine.step(FIXED_DT);
-        accum -= FIXED_DT;
-      }
-      if (engine.state !== 'playing') {
-        accum = 0;
-      }
-
-      const events = engine.drainEvents();
-      audio.handleEvents(events);
-
-      const snap = engine.getSnapshot();
-      syncHud(snap);
-
-      if (engine.state === 'levelup') {
-        openLevelUpModal();
-      } else if (engine.state === 'victory') {
-        celebrate('win');
-        openEndModal(true);
-      } else if (engine.state === 'gameover') {
-        openEndModal(false);
-      }
-      renderer.render(snap, rawDt, stick);
-    } else {
-      const events = engine.drainEvents();
-      if (events.length > 0) audio.handleEvents(events);
-      renderer.render(engine.getSnapshot(), rawDt, null);
-    }
-
-    requestAnimationFrame(frame);
-  }
-
   // Initial setup
-  syncCanvasSize();
   renderShipSelector();
   syncModeButtons();
   renderTitleRecords();
   updateMuteUi();
-  requestAnimationFrame(frame);
 
-  // Register scoped Service Worker
-  registerServiceWorker();
+  const FIXED_DT = 1 / 60;
+  let accum = 0;
+
+  createCanvasGame({
+    canvas,
+    manageCanvasSize: false,
+    onResize: syncCanvasSize,
+    isActive: () => engine.state === 'playing',
+    onInputReset: suspendRun,
+    onFrame: (rawDt) => {
+      if (engine.state === 'playing') {
+        accum += rawDt;
+        while (accum >= FIXED_DT && engine.state === 'playing') {
+          engine.step(FIXED_DT);
+          accum -= FIXED_DT;
+        }
+        if (engine.state !== 'playing') accum = 0;
+
+        const events = engine.drainEvents();
+        audio.handleEvents(events);
+
+        const snap = engine.getSnapshot();
+        syncHud(snap);
+
+        if (engine.state === 'levelup') {
+          openLevelUpModal();
+        } else if (engine.state === 'victory') {
+          celebrate('win');
+          openEndModal(true);
+        } else if (engine.state === 'gameover') {
+          openEndModal(false);
+        }
+        renderer.render(snap, rawDt, stick);
+      } else {
+        const events = engine.drainEvents();
+        if (events.length > 0) audio.handleEvents(events);
+        renderer.render(engine.getSnapshot(), rawDt, null);
+      }
+    },
+  });
 }
 
 if (typeof document !== 'undefined') {

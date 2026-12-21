@@ -1,3 +1,4 @@
+import { downloadBlob, shareContent } from '../../../../shared/app-kit.js';
 import { APP_VERSION, CORE_MODULES, DEFAULT_HERO_SKIN, HERO_ROSTER, SKILL_TYPES } from '../core/constants.js';
 import { drawMechaRoleChassis } from '../render/sprites.js';
 
@@ -157,52 +158,30 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
 export function downloadBattlePoster(matchData, filename = `star-core-arena-v${APP_VERSION}.png`) {
   const canvas = renderBattlePoster(matchData);
   if (!canvas) return false;
-  const trigger = (url, revoke = false) => {
+  const triggerDataUrl = () => {
+    if (typeof canvas.toDataURL !== 'function') return false;
     const a = document.createElement('a');
-    a.href = url;
+    a.href = canvas.toDataURL('image/png');
     a.download = filename;
     document.body?.appendChild?.(a);
     a.click();
     a.remove?.();
-    if (revoke && typeof URL !== 'undefined' && URL.revokeObjectURL) {
-      setTimeout(() => URL.revokeObjectURL(url), 1500);
-    }
-  };
-  const triggerBlobDownload = (blob) => {
-    const url = URL.createObjectURL(blob);
-    trigger(url, true);
+    return true;
   };
   if (typeof canvas.toBlob === 'function') {
-    canvas.toBlob((blob) => {
+    canvas.toBlob(async (blob) => {
       if (!blob) {
-        if (typeof canvas.toDataURL === 'function') trigger(canvas.toDataURL('image/png'), false);
+        triggerDataUrl();
         return;
       }
-      if (
-        typeof File === 'function' &&
-        typeof navigator !== 'undefined' &&
-        typeof navigator.canShare === 'function' &&
-        typeof navigator.share === 'function'
-      ) {
-        try {
-          const file = new File([blob], filename, { type: 'image/png' });
-          if (navigator.canShare({ files: [file] })) {
-            Promise.resolve(navigator.share({ files: [file], title: '星核竞技场战报' })).catch((err) => {
-              if (err?.name !== 'AbortError') triggerBlobDownload(blob);
-            });
-            return;
-          }
-        } catch {
-          // Fall through to browser download anchor when native Web Share rejects or is unavailable.
-        }
+      if (typeof File === 'function' && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        const file = new File([blob], filename, { type: 'image/png' });
+        const status = await shareContent({ title: '星核竞技场战报', files: [file] });
+        if (status === 'shared' || status === 'cancelled') return;
       }
-      triggerBlobDownload(blob);
+      downloadBlob(blob, filename);
     }, 'image/png');
     return true;
   }
-  if (typeof canvas.toDataURL === 'function') {
-    trigger(canvas.toDataURL('image/png'), false);
-    return true;
-  }
-  return false;
+  return triggerDataUrl();
 }

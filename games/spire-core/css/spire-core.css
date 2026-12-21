@@ -38,11 +38,6 @@ a {
   color: inherit;
 }
 
-:where(a:any-link, button, [tabindex]):focus-visible {
-  outline: 2.5px solid var(--sc-cyan-hi);
-  outline-offset: 2px;
-}
-
 kbd {
   display: inline-flex;
   align-items: center;
@@ -436,10 +431,6 @@ kbd {
   display: flex;
   flex-direction: column;
   min-height: 0;
-}
-
-.sc-view[hidden] {
-  display: none !important;
 }
 
 /* ==================== STAR SPIRE MAP VIEW ==================== */

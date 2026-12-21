@@ -1,5 +1,5 @@
-import { gameStorage } from '../../../shared/game-storage.js';
-import { ScreenAwake } from '../../../shared/screen-awake.js';
+import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
+import { createCanvasGame } from '../../../shared/game-shell.js';
 import { celebrate } from '../../../shared/celebrate.js';
 import {
   MAP_LIST,
@@ -20,10 +20,9 @@ import {
 } from './engine.js';
 import { renderGame } from './render.js';
 import { AegisAudio } from './audio.js';
-import { registerServiceWorker, resizeCanvasDpr } from '../../../shared/app-kit.js';
+import { el, resizeCanvasDpr, svgEl } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'aegis_defense_v1';
-const SVG_NS = 'http://www.w3.org/2000/svg';
 
 export function createDefaultProgress() {
   return {
@@ -35,31 +34,18 @@ export function createDefaultProgress() {
 }
 
 export function loadProgress(storage = gameStorage()) {
-  const fallback = createDefaultProgress();
-  if (!storage) return fallback;
-  try {
-    const raw = storage.getItem(STORAGE_KEY);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw);
-    return {
-      bestWaves: parsed?.bestWaves && typeof parsed.bestWaves === 'object' ? { ...parsed.bestWaves } : {},
-      mapStars: parsed?.mapStars && typeof parsed.mapStars === 'object' ? { ...parsed.mapStars } : {},
-      clearedMaps: Array.isArray(parsed?.clearedMaps) ? [...new Set(parsed.clearedMaps)] : [],
-      bestScore: Number.isFinite(parsed?.bestScore) ? parsed.bestScore : 0,
-    };
-  } catch {
-    return fallback;
-  }
+  const parsed = readJson(STORAGE_KEY, null, { storage });
+  if (!parsed || typeof parsed !== 'object') return createDefaultProgress();
+  return {
+    bestWaves: parsed.bestWaves && typeof parsed.bestWaves === 'object' ? { ...parsed.bestWaves } : {},
+    mapStars: parsed.mapStars && typeof parsed.mapStars === 'object' ? { ...parsed.mapStars } : {},
+    clearedMaps: Array.isArray(parsed.clearedMaps) ? [...new Set(parsed.clearedMaps)] : [],
+    bestScore: Number.isFinite(parsed.bestScore) ? parsed.bestScore : 0,
+  };
 }
 
 export function saveProgress(progress, storage = gameStorage()) {
-  if (!storage) return false;
-  try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(progress));
-    return true;
-  } catch {
-    return false;
-  }
+  return writeJson(STORAGE_KEY, progress, { storage });
 }
 
 export function recordRunProgress(progress, { mapId, wave, score, stars = 0, cleared = false }) {
@@ -90,14 +76,6 @@ export function recordRunProgress(progress, { mapId, wave, score, stars = 0, cle
     isNewRecord = true;
   }
   return { progress: next, isNewRecord };
-}
-
-function svgEl(tag, attrs = {}) {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    node.setAttribute(k, String(v));
-  }
-  return node;
 }
 
 function buildTowerIconSvg(type) {
@@ -207,7 +185,6 @@ function formatTowerStatsText(tower, stats) {
 }
 
 function bootAegisDefense() {
-  const screenAwake = new ScreenAwake();
   const canvas = document.getElementById('ad-canvas');
   if (!canvas) return;
   const ctx = canvas.getContext('2d');
@@ -287,7 +264,6 @@ function bootAegisDefense() {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
   syncCanvasDpr();
-  window.addEventListener('resize', syncCanvasDpr);
 
   function showBanner(text, { boss = false, duration = 2.6 } = {}) {
     ui.bannerText = text;
@@ -763,9 +739,6 @@ function bootAegisDefense() {
     audio.unlock();
     togglePause();
   });
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && ui.started && game.status === 'playing' && !game.paused) togglePause(true);
-  });
   els.muteBtn.addEventListener('click', () => {
     audio.unlock();
     audio.toggleMute();
@@ -913,55 +886,52 @@ function bootAegisDefense() {
   renderMapSelector();
   updateHud(true);
 
-  let lastTs = performance.now();
   let hudAccum = 0;
 
-  function frame(ts) {
-    screenAwake.setWanted(ui.started && game.waveActive && !game.paused && game.status === 'playing');
-    const rawDt = Math.min(0.05, Math.max(0, (ts - lastTs) / 1000));
-    lastTs = ts;
+  createCanvasGame({
+    canvas,
+    manageCanvasSize: false,
+    onResize: syncCanvasDpr,
+    isActive: () => ui.started && game.waveActive && !game.paused && game.status === 'playing',
+    onVisibilityPause: () => {
+      if (ui.started && game.status === 'playing' && !game.paused) togglePause(true);
+    },
+    onFrame: (rawDt) => {
+      if (ui.started && !game.paused && game.status === 'playing') {
+        game.step(rawDt * game.speed);
+        processGameEvents();
+      } else if (!ui.started) {
+        game.time += rawDt;
+      }
 
-    if (ui.started && !game.paused && game.status === 'playing') {
-      game.step(rawDt * game.speed);
-      processGameEvents();
-    } else if (!ui.started) {
-      // Gentle ambient animation on background battlefield behind title overlay
-      game.time += rawDt;
-    }
+      if (ui.bannerTimer > 0) {
+        ui.bannerTimer = Math.max(0, ui.bannerTimer - rawDt);
+        if (ui.bannerTimer === 0) els.banner.hidden = true;
+      }
 
-    if (ui.bannerTimer > 0) {
-      ui.bannerTimer = Math.max(0, ui.bannerTimer - rawDt);
-      if (ui.bannerTimer === 0) els.banner.hidden = true;
-    }
+      const snap = game.getSnapshot();
+      const selTower = ui.selectedTowerId != null ? game.getTowerById(ui.selectedTowerId) : null;
+      const selStats = selTower ? getTowerStats(selTower) : null;
+      const buildDef = ui.selectedBuildType ? TOWER_DEFS[ui.selectedBuildType] : null;
 
-    const snap = game.getSnapshot();
-    const selTower = ui.selectedTowerId != null ? game.getTowerById(ui.selectedTowerId) : null;
-    const selStats = selTower ? getTowerStats(selTower) : null;
-    const buildDef = ui.selectedBuildType ? TOWER_DEFS[ui.selectedBuildType] : null;
+      renderGame(ctx, snap, {
+        selectedBuildType: ui.selectedBuildType,
+        buildPreviewRange: buildDef ? buildDef.levels[0].range : 0,
+        canAffordSelected: buildDef ? snap.credits >= buildDef.cost : false,
+        selectedTowerId: ui.selectedTowerId,
+        selectedTowerRange: selStats ? selStats.range : 0,
+        armedOrbital: ui.armedOrbital,
+        hoverTile: ui.hoverTile,
+        hoverWorld: ui.hoverWorld,
+      });
 
-    renderGame(ctx, snap, {
-      selectedBuildType: ui.selectedBuildType,
-      buildPreviewRange: buildDef ? buildDef.levels[0].range : 0,
-      canAffordSelected: buildDef ? snap.credits >= buildDef.cost : false,
-      selectedTowerId: ui.selectedTowerId,
-      selectedTowerRange: selStats ? selStats.range : 0,
-      armedOrbital: ui.armedOrbital,
-      hoverTile: ui.hoverTile,
-      hoverWorld: ui.hoverWorld,
-    });
-
-    hudAccum += rawDt;
-    if (hudAccum >= 0.1) {
-      hudAccum = 0;
-      updateHud(false);
-    }
-
-    requestAnimationFrame(frame);
-  }
-  requestAnimationFrame(frame);
-
-  // Register scoped offline Service Worker
-  registerServiceWorker();
+      hudAccum += rawDt;
+      if (hudAccum >= 0.1) {
+        hudAccum = 0;
+        updateHud(false);
+      }
+    },
+  });
 }
 
 if (typeof document !== 'undefined') {

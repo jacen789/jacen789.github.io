@@ -4,6 +4,7 @@
    ========================================================================== */
 
 :root {
+  --fx-focus-ring: var(--fx-brand);
   --bg-void: #090d14;
   --bg-altar: #121824;
   --bg-card: #1a2436;
@@ -41,10 +42,6 @@
   --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 }
 
-[hidden] {
-  display: none !important;
-}
-
 html,
 body {
   margin: 0;
@@ -62,11 +59,6 @@ button,
 a {
   font-family: inherit;
   color: inherit;
-}
-
-:where(button, a, [tabindex]):focus-visible {
-  outline: 2.5px solid var(--brass-bright);
-  outline-offset: 2px;
 }
 
 /* ==========================================================================
@@ -1631,15 +1623,6 @@ a {
   }
   50% {
     transform: translateY(-9px);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .df-die.is-rolling,
-  .df-die.is-recommended,
-  .df-skill-card.is-recommended,
-  .df-limit-btn.is-ready {
-    animation: none;
   }
 }
 

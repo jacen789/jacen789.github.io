@@ -1,4 +1,5 @@
 :root {
+  --fx-focus-ring: var(--fx-brand);
   color-scheme: dark;
   --bg: #0b0e13;
   --surface: #141923;
@@ -25,10 +26,6 @@
   --font-sans: system-ui, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", -apple-system, sans-serif;
   --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", "Cascadia Mono", monospace;
   scrollbar-color: rgba(226, 168, 75, 0.45) #0f131b;
-}
-
-[hidden] {
-  display: none !important;
 }
 
 html, body {
@@ -61,11 +58,6 @@ input[type="checkbox"],
 input[type="radio"],
 input[type="range"] {
   accent-color: var(--brass);
-}
-
-:focus-visible {
-  outline: 2px solid var(--brass);
-  outline-offset: 2px;
 }
 
 svg {
@@ -1624,13 +1616,6 @@ button:disabled {
   .btn-ice,
   .btn-surface {
     min-height: 44px;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    transition-duration: 0.01ms !important;
-    animation-duration: 0.01ms !important;
   }
 }
 

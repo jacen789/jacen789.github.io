@@ -1629,10 +1629,6 @@ html.mobile-landscape .top-actions {
   pointer-events: auto;
 }
 
-.hud-ai-status[hidden] {
-  display: none !important;
-}
-
 .ai-stance-btn {
   border: 1px solid rgba(226, 168, 75, 0.5);
   border-radius: 999px;

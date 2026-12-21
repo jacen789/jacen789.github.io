@@ -39,12 +39,6 @@ a {
   color: inherit;
 }
 
-button:focus-visible,
-a:focus-visible {
-  outline: 2px solid var(--ad-cyan-hi);
-  outline-offset: 2px;
-}
-
 kbd {
   display: inline-flex;
   align-items: center;
@@ -1017,13 +1011,6 @@ kbd {
 
   .ad-kbd-help {
     display: none;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .ad-eta-fill,
-  .ad-eta-notch {
-    transition-duration: 0.05s;
   }
 }
 

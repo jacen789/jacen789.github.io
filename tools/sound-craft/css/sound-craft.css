@@ -15,7 +15,7 @@
 .scope-card { padding: 8px; }
 #scope-canvas { display: block; width: 100%; height: clamp(110px, 24dvh, 190px); border-radius: 10px; background: #070a12; }
 
-.module-panel { gap: 14px; &[hidden] { display: none; } }
+.module-panel { gap: 14px; }
 
 .metro-hero,
 .synth-bar {

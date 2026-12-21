@@ -1,4 +1,5 @@
-import { gameStorage } from '../../../shared/game-storage.js';
+import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
+import { createCanvasGame } from '../../../shared/game-shell.js';
 import { celebrate } from '../../../shared/celebrate.js';
 /**
  * 《晶穹三消 · STAR MATCH》浏览器控制器（支持 Node 安全导入测试，纯 DOM API 构建）
@@ -13,7 +14,7 @@ import {
 } from './engine.js';
 import { StarMatchRenderer } from './render.js';
 import { StarMatchAudio } from './audio.js';
-import { registerServiceWorker, bindDialogFallback, watchReducedMotion } from '../../../shared/app-kit.js';
+import { bindDialogFallback, watchReducedMotion } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'star_match_v1';
 export const IDLE_HINT_SEC = 4.5;
@@ -31,39 +32,25 @@ export function createDefaultCareer() {
 }
 
 export function loadCareer(storage = gameStorage()) {
-  const base = createDefaultCareer();
-  if (!storage || typeof storage.getItem !== 'function') return base;
-  try {
-    const raw = storage.getItem(STORAGE_KEY);
-    if (!raw) return base;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return base;
-    return {
-      bestScore: Number.isFinite(parsed.bestScore) ? Math.max(0, Math.floor(parsed.bestScore)) : 0,
-      bestStage: Number.isFinite(parsed.bestStage) ? Math.max(0, Math.floor(parsed.bestStage)) : 0,
-      bestBlitz: Number.isFinite(parsed.bestBlitz) ? Math.max(0, Math.floor(parsed.bestBlitz)) : 0,
-      bestCombo: Number.isFinite(parsed.bestCombo) ? Math.max(0, Math.floor(parsed.bestCombo)) : 0,
-      gamesPlayed: Number.isFinite(parsed.gamesPlayed) ? Math.max(0, Math.floor(parsed.gamesPlayed)) : 0,
-    };
-  } catch {
-    return base;
-  }
+  const parsed = readJson(STORAGE_KEY, null, { storage });
+  if (!parsed || typeof parsed !== 'object') return createDefaultCareer();
+  return {
+    bestScore: Number.isFinite(parsed.bestScore) ? Math.max(0, Math.floor(parsed.bestScore)) : 0,
+    bestStage: Number.isFinite(parsed.bestStage) ? Math.max(0, Math.floor(parsed.bestStage)) : 0,
+    bestBlitz: Number.isFinite(parsed.bestBlitz) ? Math.max(0, Math.floor(parsed.bestBlitz)) : 0,
+    bestCombo: Number.isFinite(parsed.bestCombo) ? Math.max(0, Math.floor(parsed.bestCombo)) : 0,
+    gamesPlayed: Number.isFinite(parsed.gamesPlayed) ? Math.max(0, Math.floor(parsed.gamesPlayed)) : 0,
+  };
 }
 
 export function saveCareer(career, storage = gameStorage()) {
-  if (!storage || typeof storage.setItem !== 'function') return false;
-  try {
-    storage.setItem(STORAGE_KEY, JSON.stringify({
-      bestScore: Math.max(0, Math.floor(career.bestScore || 0)),
-      bestStage: Math.max(0, Math.floor(career.bestStage || 0)),
-      bestBlitz: Math.max(0, Math.floor(career.bestBlitz || 0)),
-      bestCombo: Math.max(0, Math.floor(career.bestCombo || 0)),
-      gamesPlayed: Math.max(0, Math.floor(career.gamesPlayed || 0)),
-    }));
-    return true;
-  } catch {
-    return false;
-  }
+  return writeJson(STORAGE_KEY, {
+    bestScore: Math.max(0, Math.floor(career.bestScore || 0)),
+    bestStage: Math.max(0, Math.floor(career.bestStage || 0)),
+    bestBlitz: Math.max(0, Math.floor(career.bestBlitz || 0)),
+    bestCombo: Math.max(0, Math.floor(career.bestCombo || 0)),
+    gamesPlayed: Math.max(0, Math.floor(career.gamesPlayed || 0)),
+  }, { storage });
 }
 
 export function recordRunResult(career, { mode = 'campaign', score = 0, stage = 1, bestCombo = 0 } = {}) {
@@ -126,7 +113,6 @@ export class StarMatchApp {
       const initialMode = parseInitialMode(typeof window !== 'undefined' ? window.location.search : '');
       this.startMode(initialMode);
       this._startLoop();
-      this._registerServiceWorker();
     }
   }
 
@@ -182,10 +168,6 @@ export class StarMatchApp {
       overRetryBtn: $('sm-over-retry'),
       overSwitchBtn: $('sm-over-switch'),
     };
-  }
-
-  _registerServiceWorker() {
-    registerServiceWorker();
   }
 
   _anyDialogOpen() {
@@ -852,42 +834,43 @@ export class StarMatchApp {
   }
 
   _startLoop() {
-    if (typeof requestAnimationFrame === 'undefined') return;
-    const tickFrame = (ts) => {
-      const dt = this.lastFrameTs ? Math.min(0.05, (ts - this.lastFrameTs) / 1000) : 0.016;
-      this.lastFrameTs = ts;
+    this._shell = createCanvasGame({
+      canvas: this.canvas,
+      resizeTarget: this.els.boardFrame,
+      manageCanvasSize: false,
+      onResize: () => this._handleResize(),
+      isActive: () => this.game.phase === 'playing' && !this._anyDialogOpen(),
+      onFrame: (dt) => {
+        const modalOpen = this._anyDialogOpen();
 
-      const modalOpen = this._anyDialogOpen();
+        // 实时倒计时与狂热衰减（打开规则弹窗时自动暂停计时）
+        if (this.game.phase === 'playing' && !modalOpen) {
+          const tRes = this.game.tick(dt);
+          if (tRes.changed) {
+            this.renderer.feverActive = this.game.feverActive;
+            this._syncHud();
+          }
+          if (tRes.gameOver && !this.renderer.isAnimating()) {
+            this._finalizeGameOver();
+          }
 
-      // 实时倒计时与狂热衰减（打开规则弹窗时自动暂停计时）
-      if (this.game.phase === 'playing' && !modalOpen) {
-        const tRes = this.game.tick(dt);
-        if (tRes.changed) {
-          this.renderer.feverActive = this.game.feverActive;
-          this._syncHud();
-        }
-        if (tRes.gameOver && !this.renderer.isAnimating()) {
-          this._finalizeGameOver();
-        }
-
-        // 4.5s 空闲智能微光提示
-        if (!this.renderer.isAnimating() && !this.activeHint) {
-          this.idleTimer += dt;
-          if (this.idleTimer >= IDLE_HINT_SEC) {
-            const best = this.game.findBestSwap();
-            if (best) {
-              this.activeHint = best;
-              this.renderer.setHint(best);
+          // 4.5s 空闲智能微光提示
+          if (!this.renderer.isAnimating() && !this.activeHint) {
+            this.idleTimer += dt;
+            if (this.idleTimer >= IDLE_HINT_SEC) {
+              const best = this.game.findBestSwap();
+              if (best) {
+                this.activeHint = best;
+                this.renderer.setHint(best);
+              }
             }
           }
         }
-      }
 
-      this.renderer.step(dt);
-      this.renderer.render();
-      this.rafId = requestAnimationFrame(tickFrame);
-    };
-    this.rafId = requestAnimationFrame(tickFrame);
+        this.renderer.step(dt);
+        this.renderer.render();
+      },
+    });
   }
 }
 

@@ -1,4 +1,4 @@
-import { gameStorage } from '../../../shared/game-storage.js';
+import { readJson, writeJson } from '../../../shared/game-storage.js';
 import { celebrate } from '../../../shared/celebrate.js';
 import { ArenaStage } from './arena-stage.js';
 /**
@@ -17,7 +17,7 @@ import {
 } from './data.js';
 import { DiceForgeRun, getDailyKey } from './engine.js';
 import { DiceForgeAudio } from './audio.js';
-import { registerServiceWorker } from '../../../shared/app-kit.js';
+import { createToast, el, registerServiceWorker } from '../../../shared/app-kit.js';
 
 const PIP_LAYOUTS = {
   1: [4],
@@ -29,50 +29,30 @@ const PIP_LAYOUTS = {
 };
 
 export function loadCareer() {
-  const fallback = { bestFloor: 0, wins: 0, bestDamage: 0, daily: {} };
-  const storage = gameStorage();
-  if (!storage) return fallback;
-  try {
-    const raw = storage.getItem(STORAGE_KEY);
-    if (!raw) return fallback;
-    const parsed = JSON.parse(raw);
-    return {
-      bestFloor: Number(parsed.bestFloor) || 0,
-      wins: Number(parsed.wins) || 0,
-      bestDamage: Number(parsed.bestDamage) || 0,
-      daily: parsed.daily && typeof parsed.daily === 'object' ? parsed.daily : {},
-    };
-  } catch {
-    return fallback;
-  }
+  const parsed = readJson(STORAGE_KEY, null);
+  if (!parsed || typeof parsed !== 'object') return { bestFloor: 0, wins: 0, bestDamage: 0, daily: {} };
+  return {
+    bestFloor: Number(parsed.bestFloor) || 0,
+    wins: Number(parsed.wins) || 0,
+    bestDamage: Number(parsed.bestDamage) || 0,
+    daily: parsed.daily && typeof parsed.daily === 'object' ? parsed.daily : {},
+  };
 }
 
 export function saveCareer(career) {
-  const storage = gameStorage();
-  if (!storage) return;
-  try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(career));
-  } catch {
-    // Ignore storage quota or private-mode errors
-  }
+  writeJson(STORAGE_KEY, career);
 }
 
 /**
  * 构建 3×3 点数矩阵 DOM 节点（零 innerHTML）
  */
 function buildPipsElement(value) {
-  const grid = document.createElement('span');
-  grid.className = 'df-pips';
-  grid.setAttribute('aria-hidden', 'true');
   const active = new Set(PIP_LAYOUTS[value] || PIP_LAYOUTS[1]);
-  for (let i = 0; i < 9; i++) {
-    const cell = document.createElement('span');
-    if (active.has(i)) {
-      cell.className = 'df-pip';
-    }
-    grid.appendChild(cell);
-  }
-  return grid;
+  return el(
+    'span',
+    { className: 'df-pips', 'aria-hidden': 'true' },
+    Array.from({ length: 9 }, (_, i) => el('span', active.has(i) ? 'df-pip' : '')),
+  );
 }
 
 /**
@@ -90,7 +70,6 @@ class DiceForgeApp {
     this.hoverSkillIndex = null;
     this.recommendation = null;
     this.pendingReplaceSkillId = null;
-    this.toastTimer = null;
     this.rollAnimTick = 0;
 
     // Pointer drag state
@@ -347,12 +326,8 @@ class DiceForgeApp {
   }
 
   showToast(message, durationMs = 2600) {
-    this.el.toast.textContent = message;
-    this.el.toast.hidden = false;
-    if (this.toastTimer) clearTimeout(this.toastTimer);
-    this.toastTimer = setTimeout(() => {
-      this.el.toast.hidden = true;
-    }, durationMs);
+    if (!this._toast) this._toast = createToast(this.el.toast, 2600, 'hidden');
+    this._toast(message, durationMs);
   }
 
   _updateCareer(isVictory = false) {

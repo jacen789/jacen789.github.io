@@ -282,16 +282,6 @@ kbd {
   border-color: var(--ab-border-brass);
 }
 
-.ab-btn:focus-visible,
-.ab-mode-btn:focus-visible,
-.ab-primary-btn:focus-visible,
-.ab-secondary-btn:focus-visible,
-.ab-ghost-btn:focus-visible,
-.ab-tab-btn:focus-visible {
-  outline: 2px solid var(--ab-cyan);
-  outline-offset: 2px;
-}
-
 .ab-icon-btn {
   width: 30px;
   padding: 0;
@@ -426,10 +416,6 @@ kbd {
   background: rgba(6, 9, 16, 0.72);
   backdrop-filter: blur(4px);
   z-index: 8;
-}
-
-.ab-pause-overlay[hidden] {
-  display: none;
 }
 
 .ab-pause-card {

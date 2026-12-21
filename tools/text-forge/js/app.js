@@ -26,9 +26,21 @@ import {
   formatTimestampInfo,
   computeHashes,
 } from './engine.js';
-import { consumeLaunchFiles, formatBytes, handoffSend, registerServiceWorker, copyText as copyToClipboard, createToast, downloadText, bindDialogFallbacks } from '../../../shared/app-kit.js';
+import {
+  bindDialogFallbacks,
+  bindGlobalDropAndPaste,
+  bindTablist,
+  consumeLaunchFiles,
+  copyText as copyToClipboard,
+  createToast,
+  downloadText,
+  formatBytes,
+  handoffSend,
+  registerServiceWorker,
+  shareContent,
+} from '../../../shared/app-kit.js';
 export { formatBytes };
-import { gameStorage } from '../../../shared/game-storage.js';
+import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'text_forge_v1';
 
@@ -51,46 +63,32 @@ export function createDefaultStorage() {
 
 export function loadStorageState(storage) {
   const defaults = createDefaultStorage();
-  if (!storage || typeof storage.getItem !== 'function') return defaults;
-  try {
-    const raw = storage.getItem(STORAGE_KEY);
-    if (!raw) return defaults;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return defaults;
-    return {
-      activeTab: VALID_TABS.includes(parsed.activeTab) ? parsed.activeTab : defaults.activeTab,
-      diffView: VALID_DIFF_VIEWS.includes(parsed.diffView) ? parsed.diffView : defaults.diffView,
-      diffIgnoreWs: Boolean(parsed.diffIgnoreWs),
-      diffIgnoreCase: Boolean(parsed.diffIgnoreCase),
-      csvUtf8Bom: parsed.csvUtf8Bom === undefined ? defaults.csvUtf8Bom : Boolean(parsed.csvUtf8Bom),
-      csvInferTypes: parsed.csvInferTypes === undefined ? defaults.csvInferTypes : Boolean(parsed.csvInferTypes),
-      codecMode: VALID_CODEC_MODES.includes(parsed.codecMode) ? parsed.codecMode : defaults.codecMode,
-      hashUppercase: Boolean(parsed.hashUppercase),
-    };
-  } catch {
-    return defaults;
-  }
+  const parsed = readJson(STORAGE_KEY, null, { storage });
+  if (!parsed || typeof parsed !== 'object') return defaults;
+  return {
+    activeTab: VALID_TABS.includes(parsed.activeTab) ? parsed.activeTab : defaults.activeTab,
+    diffView: VALID_DIFF_VIEWS.includes(parsed.diffView) ? parsed.diffView : defaults.diffView,
+    diffIgnoreWs: Boolean(parsed.diffIgnoreWs),
+    diffIgnoreCase: Boolean(parsed.diffIgnoreCase),
+    csvUtf8Bom: parsed.csvUtf8Bom === undefined ? defaults.csvUtf8Bom : Boolean(parsed.csvUtf8Bom),
+    csvInferTypes: parsed.csvInferTypes === undefined ? defaults.csvInferTypes : Boolean(parsed.csvInferTypes),
+    codecMode: VALID_CODEC_MODES.includes(parsed.codecMode) ? parsed.codecMode : defaults.codecMode,
+    hashUppercase: Boolean(parsed.hashUppercase),
+  };
 }
 
 export function saveStorageState(state, storage) {
-  if (!storage || typeof storage.setItem !== 'function') return false;
-  try {
-    const defaults = createDefaultStorage();
-    const payload = {
-      activeTab: VALID_TABS.includes(state.activeTab) ? state.activeTab : defaults.activeTab,
-      diffView: VALID_DIFF_VIEWS.includes(state.diffView) ? state.diffView : defaults.diffView,
-      diffIgnoreWs: Boolean(state.diffIgnoreWs),
-      diffIgnoreCase: Boolean(state.diffIgnoreCase),
-      csvUtf8Bom: Boolean(state.csvUtf8Bom),
-      csvInferTypes: Boolean(state.csvInferTypes),
-      codecMode: VALID_CODEC_MODES.includes(state.codecMode) ? state.codecMode : defaults.codecMode,
-      hashUppercase: Boolean(state.hashUppercase),
-    };
-    storage.setItem(STORAGE_KEY, JSON.stringify(payload));
-    return true;
-  } catch {
-    return false;
-  }
+  const defaults = createDefaultStorage();
+  return writeJson(STORAGE_KEY, {
+    activeTab: VALID_TABS.includes(state.activeTab) ? state.activeTab : defaults.activeTab,
+    diffView: VALID_DIFF_VIEWS.includes(state.diffView) ? state.diffView : defaults.diffView,
+    diffIgnoreWs: Boolean(state.diffIgnoreWs),
+    diffIgnoreCase: Boolean(state.diffIgnoreCase),
+    csvUtf8Bom: Boolean(state.csvUtf8Bom),
+    csvInferTypes: Boolean(state.csvInferTypes),
+    codecMode: VALID_CODEC_MODES.includes(state.codecMode) ? state.codecMode : defaults.codecMode,
+    hashUppercase: Boolean(state.hashUppercase),
+  }, { storage });
 }
 
 export function buildDownloadFilename(prefix, ext) {
@@ -140,44 +138,21 @@ function initBrowserWorkbench() {
         btn.setAttribute('aria-selected', String(selected));
         btn.tabIndex = selected ? 0 : -1;
         if (selected) {
-          if (typeof btn.scrollIntoView === 'function') {
-            btn.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-          }
+          btn.scrollIntoView?.({ block: 'nearest', inline: 'nearest' });
           if (moveFocus) btn.focus();
         }
       }
-
       for (const panel of tabPanels) {
-        const active = panel.dataset.panel === tabId;
-        if (active) {
-          panel.hidden = false;
-        } else {
-          panel.hidden = 'until-found';
-        }
+        panel.hidden = panel.dataset.panel === tabId ? false : 'until-found';
       }
     };
 
     if (save && changed) runViewTransition(applyDom);
     else applyDom();
-
     if (save) persistPrefs();
   }
 
-  tabButtons.forEach((btn, idx) => {
-    btn.addEventListener('click', () => activateTab(btn.dataset.tab));
-    btn.addEventListener('keydown', (event) => {
-      let nextIdx = null;
-      if (event.key === 'ArrowRight') nextIdx = (idx + 1) % tabButtons.length;
-      else if (event.key === 'ArrowLeft') nextIdx = (idx - 1 + tabButtons.length) % tabButtons.length;
-      else if (event.key === 'Home') nextIdx = 0;
-      else if (event.key === 'End') nextIdx = tabButtons.length - 1;
-
-      if (nextIdx !== null) {
-        event.preventDefault();
-        activateTab(tabButtons[nextIdx].dataset.tab, { moveFocus: true });
-      }
-    });
-  });
+  bindTablist(tabButtons, (btn) => activateTab(btn.dataset.tab));
 
   // Sync tab selection when native Find-in-Page reveals a hidden="until-found" panel
   for (const panel of tabPanels) {
@@ -1275,18 +1250,29 @@ function initBrowserWorkbench() {
   hashInput.value = 'Text Forge · 离线摘要校验';
   refreshHashes();
 
-  const btnSendChart = document.getElementById('btn-send-chart');
-  if (btnSendChart) {
-    btnSendChart.addEventListener('click', () => {
-      const raw = csvInput.value.trim() || jsonInput.value.trim();
-      if (!raw) { showToast('请先在 JSON 或 CSV 区域输入表格数据'); return; }
-      handoffSend('chart-craft', { raw, title: '全能文本台数据表' });
-      window.location.href = '../chart-craft/?from=text-forge';
-    });
-  }
+  document.getElementById('btn-send-chart')?.addEventListener('click', () => {
+    const raw = csvInput.value.trim() || jsonInput.value.trim();
+    if (!raw) { showToast('请先在 JSON 或 CSV 区域输入表格数据'); return; }
+    handoffSend('chart-craft', { raw, title: '全能文本台数据表' });
+    window.location.href = '../chart-craft/?from=text-forge';
+  });
 
-  consumeLaunchFiles(async (files) => {
-    const file = files[0];
+  document.getElementById('btn-send-deck')?.addEventListener('click', () => {
+    const content = cleanerInput.value.trim();
+    if (!content) { showToast('清洗区域为空，无法送往星笺文档'); return; }
+    handoffSend('mark-deck', { title: '文本台文档', content, mode: 'split' });
+    window.location.href = '../mark-deck/?from=text-forge';
+  });
+
+  document.getElementById('btn-send-qr')?.addEventListener('click', () => {
+    const text = cleanerInput.value.trim();
+    if (!text) { showToast('清洗区域为空，无法生成二维码'); return; }
+    handoffSend('qr-studio', { text: text.slice(0, 270) });
+    window.location.href = '../qr-studio/?from=text-forge';
+  });
+
+  const openTextFiles = async (files) => {
+    const file = files?.[0];
     if (!file) return;
     const text = await file.text();
     const ext = file.name.split('.').pop()?.toLowerCase() || '';
@@ -1304,7 +1290,9 @@ function initBrowserWorkbench() {
       activateTab('cleaner', { moveFocus: false, save: false });
     }
     showToast(`已打开 ${file.name}`);
-  });
+  };
+  bindGlobalDropAndPaste({ onFiles: openTextFiles });
+  consumeLaunchFiles(openTextFiles);
 
   activateTab(initialTab, { moveFocus: false, save: false });
 

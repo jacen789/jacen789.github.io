@@ -25,8 +25,18 @@ import {
   renderQrCanvas,
   renderQrSvg,
 } from './render.js';
-import { handoffReceive, registerServiceWorker, downloadBlob, copyText, createToast, isImeEvent, shareContent } from '../../../shared/app-kit.js';
-import { gameStorage } from '../../../shared/game-storage.js';
+import {
+  bindGlobalDropAndPaste,
+  bindTablist,
+  copyText,
+  createToast,
+  downloadBlob,
+  handoffReceive,
+  isImeEvent,
+  registerServiceWorker,
+  shareContent,
+} from '../../../shared/app-kit.js';
+import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'qr_studio_v1';
 export const MAX_HISTORY = 10;
@@ -196,7 +206,6 @@ function initQrStudioApp() {
   const state = loadStorageState();
   let currentQr = null;
   let currentPayload = '';
-  let toastTimer = null;
 
   // Decoder runtime state
   let barcodeDetector = null;
@@ -718,28 +727,7 @@ function initQrStudioApp() {
     }
   }
 
-  for (const tab of modeTabs) {
-    tab.addEventListener('click', () => {
-      switchMode(tab === tabGenerate ? 'generate' : 'decode');
-    });
-    tab.addEventListener('keydown', (e) => {
-      let nextIdx = -1;
-      const curIdx = modeTabs.indexOf(tab);
-      if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-        nextIdx = (curIdx + 1) % modeTabs.length;
-      } else if (e.key === 'Home') {
-        nextIdx = 0;
-      } else if (e.key === 'End') {
-        nextIdx = modeTabs.length - 1;
-      }
-      if (nextIdx >= 0) {
-        e.preventDefault();
-        const target = modeTabs[nextIdx];
-        switchMode(target === tabGenerate ? 'generate' : 'decode');
-        target.focus();
-      }
-    });
-  }
+  bindTablist(modeTabs, (tab) => switchMode(tab === tabGenerate ? 'generate' : 'decode'));
 
   // ==================== Local Decoder (BarcodeDetector + Camera) ====================
 
@@ -1165,18 +1153,38 @@ function initQrStudioApp() {
 
   window.addEventListener('beforeunload', stopCamera);
 
-  // Support cross-work incoming ?text= / ?url= or local handoff
-  const params = new URLSearchParams(window.location.search);
-  const incomingText = params.get('text') || params.get('url') || handoffReceive('qr-studio')?.text || '';
-  if (incomingText.trim()) {
-    if (isSafeWebUrl(incomingText.trim())) {
+  function applyIncomingText(rawText) {
+    const trimmed = String(rawText || '').trim();
+    if (!trimmed) return false;
+    if (isSafeWebUrl(trimmed)) {
       state.template = 'url';
-      state.fields.url = incomingText.trim();
+      state.fields.url = trimmed;
     } else {
       state.template = 'text';
-      state.fields.plainText = incomingText;
+      state.fields.plainText = trimmed;
     }
+    return true;
   }
+
+  // Support cross-work incoming ?text= / ?url= or local handoff
+  const params = new URLSearchParams(window.location.search);
+  applyIncomingText(params.get('text') || params.get('url') || handoffReceive('qr-studio')?.text || '');
+
+  bindGlobalDropAndPaste({
+    onFiles: (files) => {
+      const img = files.find((f) => f.type?.startsWith('image/'));
+      if (!img) return;
+      switchMode('decode');
+      handleDecodeFile(img);
+    },
+    onText: (text) => {
+      if (!applyIncomingText(text)) return;
+      switchMode('generate');
+      hydrateControlsFromState();
+      renderStudio();
+      showToast('已从剪贴板生成二维码');
+    },
+  });
 
   // Register Service Worker
   registerServiceWorker();

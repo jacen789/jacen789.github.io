@@ -16,8 +16,8 @@ import {
   resolveCardSpec,
 } from './engine.js';
 import { SpireAudio } from './audio.js';
-import { el, registerServiceWorker } from '../../../shared/app-kit.js';
-import { gameStorage } from '../../../shared/game-storage.js';
+import { el, svgEl, registerServiceWorker } from '../../../shared/app-kit.js';
+import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'spire_core_v1';
 
@@ -31,39 +31,22 @@ export function createDefaultCareer() {
   };
 }
 
-const resolveStorage = (storage) => storage || gameStorage();
-
 export function loadCareer(storage = null) {
-  const store = resolveStorage(storage);
-  const base = createDefaultCareer();
-  if (!store) return base;
-  try {
-    const raw = store.getItem(STORAGE_KEY);
-    if (!raw) return base;
-    const parsed = JSON.parse(raw);
-    return {
-      bestFloor: Number.isFinite(parsed?.bestFloor) ? Math.max(0, Math.floor(parsed.bestFloor)) : 0,
-      bestAct: Number.isFinite(parsed?.bestAct) ? Math.max(0, Math.floor(parsed.bestAct)) : 0,
-      wins: Number.isFinite(parsed?.wins) ? Math.max(0, Math.floor(parsed.wins)) : 0,
-      bestDamage: Number.isFinite(parsed?.bestDamage) ? Math.max(0, Math.floor(parsed.bestDamage)) : 0,
-      dailyCleared: Array.isArray(parsed?.dailyCleared)
-        ? parsed.dailyCleared.filter((x) => typeof x === 'string').slice(-30)
-        : [],
-    };
-  } catch {
-    return base;
-  }
+  const parsed = readJson(STORAGE_KEY, null, { storage: storage || gameStorage() });
+  if (!parsed || typeof parsed !== 'object') return createDefaultCareer();
+  return {
+    bestFloor: Number.isFinite(parsed.bestFloor) ? Math.max(0, Math.floor(parsed.bestFloor)) : 0,
+    bestAct: Number.isFinite(parsed.bestAct) ? Math.max(0, Math.floor(parsed.bestAct)) : 0,
+    wins: Number.isFinite(parsed.wins) ? Math.max(0, Math.floor(parsed.wins)) : 0,
+    bestDamage: Number.isFinite(parsed.bestDamage) ? Math.max(0, Math.floor(parsed.bestDamage)) : 0,
+    dailyCleared: Array.isArray(parsed.dailyCleared)
+      ? parsed.dailyCleared.filter((x) => typeof x === 'string').slice(-30)
+      : [],
+  };
 }
 
 export function saveCareer(career, storage = null) {
-  const store = resolveStorage(storage);
-  if (!store) return false;
-  try {
-    store.setItem(STORAGE_KEY, JSON.stringify(career));
-    return true;
-  } catch {
-    return false;
-  }
+  return writeJson(STORAGE_KEY, career, { storage: storage || gameStorage() });
 }
 
 export function recordRunResult(
@@ -85,21 +68,6 @@ export function recordRunResult(
     bestDamage: Math.max(prev.bestDamage, safeDmg),
     dailyCleared: [...dailySet].slice(-30),
   };
-}
-
-// ==================== PURE DOM & SVG HELPERS (ZERO innerHTML) ====================
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function svgEl(tag, attrs = {}, children = []) {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    node.setAttribute(k, String(v));
-  }
-  for (const child of children) {
-    if (child) node.appendChild(child);
-  }
-  return node;
 }
 
 function buildPilotSvg(pilotId) {

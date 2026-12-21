@@ -11,11 +11,12 @@ import { closeDialogSmooth } from '../shared/dialog.js';
 import {
   clamp, lerp, prefersReducedMotion, watchReducedMotion, registerServiceWorker,
   downloadBlob, downloadText, copyText, formatBytes, formatClock, createToast, resizeCanvasDpr,
-  el, bindTablist, openDialog, closeDialog, createStateMachine, createOverlayController,
+  el, svgEl, bindTablist, openDialog, closeDialog, createStateMachine, createOverlayController,
   watchAutoHideBar, bindDialogFallback, bindDialogFallbacks, isImeEvent, isOutsideDialog,
   compressToUrlToken, decompressFromUrlToken, shareContent, handoffSend, handoffReceive,
   bindGlobalDropAndPaste, consumeLaunchFiles,
 } from '../shared/app-kit.js';
+import { readJson, writeJson } from '../shared/game-storage.js';
 import { createCanvasGame, bindMuteToggle, bindTouchPads } from '../shared/game-shell.js';
 
 test('shared/synth Synth is Node-safe, tracks mute/throttle state, and computes rising pentatonic pitches', () => {
@@ -381,4 +382,70 @@ test('shared/app-kit bindGlobalDropAndPaste and consumeLaunchFiles handle drop, 
     if (origWindow === undefined) delete globalThis.window;
     else globalThis.window = origWindow;
   }
+});
+
+test('shared/app-kit svgEl, bindTablist ARIA keyboard navigation, and shared/game-storage readJson/writeJson storage injection work cleanly', () => {
+  const origDoc = globalThis.document;
+  try {
+    globalThis.document = {
+      createElementNS: (ns, tag) => ({
+        ns,
+        tag,
+        attrs: {},
+        children: [],
+        textContent: '',
+        setAttribute(k, v) { this.attrs[k] = v; },
+        append(...items) { this.children.push(...items); },
+      }),
+    };
+    const pathNode = svgEl('path', { d: 'M0 0 L10 10', stroke: '#fff', ignored: false });
+    const icon = svgEl('svg', { viewBox: '0 0 24 24', className: 'icon' }, pathNode, 'label');
+    assert.equal(icon.ns, 'http://www.w3.org/2000/svg');
+    assert.equal(icon.attrs.class, 'icon');
+    assert.equal(pathNode.attrs.ignored, undefined);
+    assert.deepEqual(icon.children, [pathNode, 'label']);
+  } finally {
+    if (origDoc === undefined) delete globalThis.document;
+    else globalThis.document = origDoc;
+  }
+
+  // Test bindTablist ArrowRight / ArrowLeft / Home / End focus & aria-selected invariants
+  const makeTab = (id) => {
+    const handlers = new Map();
+    return {
+      id,
+      attrs: {},
+      tabIndex: -1,
+      focused: false,
+      setAttribute(k, v) { this.attrs[k] = v; },
+      focus() { this.focused = true; },
+      addEventListener(type, fn) { handlers.set(type, fn); },
+      fire(type, e) { handlers.get(type)?.(e); },
+    };
+  };
+  const tabs = [makeTab('a'), makeTab('b'), makeTab('c')];
+  const selected = [];
+  bindTablist(tabs, (tab) => selected.push(tab.id));
+  tabs[0].fire('keydown', { key: 'ArrowRight', preventDefault() {} });
+  assert.equal(tabs[1].attrs['aria-selected'], 'true');
+  assert.equal(tabs[1].tabIndex, 0);
+  assert.equal(tabs[1].focused, true);
+  tabs[1].fire('keydown', { key: 'End', preventDefault() {} });
+  assert.equal(tabs[2].attrs['aria-selected'], 'true');
+  tabs[2].fire('keydown', { key: 'Home', preventDefault() {} });
+  assert.equal(tabs[0].attrs['aria-selected'], 'true');
+  tabs[0].fire('keydown', { key: 'ArrowLeft', preventDefault() {} });
+  assert.equal(tabs[2].attrs['aria-selected'], 'true');
+  assert.deepEqual(selected, ['b', 'c', 'a', 'c']);
+
+  // Test readJson / writeJson explicit storage injection
+  const map = new Map();
+  const mockStore = {
+    getItem: (k) => (map.has(k) ? map.get(k) : null),
+    setItem: (k, v) => map.set(k, String(v)),
+  };
+  assert.equal(writeJson('demo_k', { ok: 42 }, { storage: mockStore }), true);
+  assert.deepEqual(readJson('demo_k', null, { storage: mockStore }), { ok: 42 });
+  assert.equal(readJson('demo_k', 'fallback', { storage: null }), 'fallback');
+  assert.equal(writeJson('demo_k', { ok: 1 }, { storage: null }), false);
 });

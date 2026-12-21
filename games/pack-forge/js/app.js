@@ -39,21 +39,7 @@ import {
   normalizeRotation,
 } from './engine.js';
 import { PackForgeAudio } from './audio.js';
-import { el, registerServiceWorker } from '../../../shared/app-kit.js';
-
-// =========================================================================
-// Safe DOM & SVG Builders (strictly replaceChildren + createElement / createElementNS)
-// =========================================================================
-
-const SVG_NS = 'http://www.w3.org/2000/svg';
-
-function svgEl(tag, attrs = {}) {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    node.setAttribute(k, String(v));
-  }
-  return node;
-}
+import { el, svgEl, registerServiceWorker } from '../../../shared/app-kit.js';
 
 function createItemIconSvg(itemDef, size = 26) {
   const accent = itemDef?.accent || '#e2a84b';

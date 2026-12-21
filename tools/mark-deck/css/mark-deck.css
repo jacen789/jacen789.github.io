@@ -157,7 +157,6 @@
   padding: 16px;
   gap: 12px;
   background: radial-gradient(circle at top, #131e33, #080b13 72%);
-  &[hidden] { display: none; }
 }
 
 .slide-stage { display: grid; place-items: center; min-height: 0; overflow: auto; }

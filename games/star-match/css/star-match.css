@@ -1,6 +1,7 @@
 /* 《晶穹三消 · STAR MATCH》Orbital Titanium 晶石质感界面 */
 
 :root {
+  --fx-focus-ring: var(--fx-brand);
   color-scheme: dark;
   --bg-void: #0b0f17;
   --bg-deep: #070b12;
@@ -41,21 +42,12 @@ html, body {
   overflow-wrap: break-word;
 }
 
-[hidden] {
-  display: none !important;
-}
-
 h1, h2 {
   text-wrap: balance;
 }
 
 p {
   text-wrap: pretty;
-}
-
-:where(a, button, canvas, [tabindex]):focus-visible {
-  outline: 2px solid var(--brass-bright);
-  outline-offset: 2px;
 }
 
 /* 居中单列容器，适配 1280×800 桌面单屏与 390×844 移动端零横向溢出 */
@@ -888,14 +880,6 @@ p {
   .sm-metric {
     padding: 5px 8px;
     font-size: 0.66rem;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
   }
 }
 

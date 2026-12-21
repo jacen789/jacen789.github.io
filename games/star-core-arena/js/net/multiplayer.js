@@ -1,4 +1,4 @@
-import { copyText } from '../../../../shared/app-kit.js';
+import { copyText, shareContent } from '../../../../shared/app-kit.js';
 import { APP_VERSION } from '../core/config.js';
 import {
   DEFAULT_HERO_IDX,
@@ -270,13 +270,12 @@ export class MultiplayerController {
     on('duel-copy', 'onclick', () => copyVal($('duel-link')?.value || '', $('duel-copy'), '已复制'));
     on('duel-copy-code', 'onclick', () => copyVal($('duel-code')?.textContent || '', $('duel-copy-code'), '已复制'));
     on('duel-share', 'onclick', async () => {
-      try {
-        await navigator.share({
-          title: '星核竞技场：5v5 组队邀请',
-          text: `房间码 ${this.code}`,
-          url: $('duel-link')?.value || '',
-        });
-      } catch {}
+      const status = await shareContent({
+        title: '星核竞技场：5v5 组队邀请',
+        text: `房间码 ${this.code}`,
+        url: $('duel-link')?.value || '',
+      });
+      if (status === 'copied') this.status('已复制邀请链接，发给好友即可入房。');
     });
     on('duel-paste', 'onclick', async () => {
       try {

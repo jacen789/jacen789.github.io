@@ -1,4 +1,5 @@
 import { setupLightDismissFallback } from '../../../shared/dialog.js';
+import { createCanvasGame } from '../../../shared/game-shell.js';
 import { celebrate } from '../../../shared/celebrate.js';
 import {
   ENEMY_SPECS,
@@ -10,8 +11,8 @@ import {
 } from './engine.js';
 import { TacticalBreachRenderer } from './render.js';
 import { TacticalBreachAudio } from './audio.js';
-import { el, registerServiceWorker } from '../../../shared/app-kit.js';
-import { gameStorage } from '../../../shared/game-storage.js';
+import { el } from '../../../shared/app-kit.js';
+import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'tactical_breach_v1';
 
@@ -25,37 +26,20 @@ export function createDefaultCareer() {
   };
 }
 
-const resolveStorage = (storage) => storage || gameStorage();
-
 export function loadCareer(storage = null) {
-  const store = resolveStorage(storage);
-  const base = createDefaultCareer();
-  if (!store) return base;
-  try {
-    const raw = store.getItem(STORAGE_KEY);
-    if (!raw) return base;
-    const parsed = JSON.parse(raw);
-    return {
-      bestScore: Number.isFinite(parsed?.bestScore) ? Math.max(0, Math.floor(parsed.bestScore)) : 0,
-      bestSector: Number.isFinite(parsed?.bestSector) ? Math.max(0, Math.floor(parsed.bestSector)) : 0,
-      wins: Number.isFinite(parsed?.wins) ? Math.max(0, Math.floor(parsed.wins)) : 0,
-      totalKills: Number.isFinite(parsed?.totalKills) ? Math.max(0, Math.floor(parsed.totalKills)) : 0,
-      gamesPlayed: Number.isFinite(parsed?.gamesPlayed) ? Math.max(0, Math.floor(parsed.gamesPlayed)) : 0,
-    };
-  } catch {
-    return base;
-  }
+  const parsed = readJson(STORAGE_KEY, null, { storage: storage || gameStorage() });
+  if (!parsed || typeof parsed !== 'object') return createDefaultCareer();
+  return {
+    bestScore: Number.isFinite(parsed.bestScore) ? Math.max(0, Math.floor(parsed.bestScore)) : 0,
+    bestSector: Number.isFinite(parsed.bestSector) ? Math.max(0, Math.floor(parsed.bestSector)) : 0,
+    wins: Number.isFinite(parsed.wins) ? Math.max(0, Math.floor(parsed.wins)) : 0,
+    totalKills: Number.isFinite(parsed.totalKills) ? Math.max(0, Math.floor(parsed.totalKills)) : 0,
+    gamesPlayed: Number.isFinite(parsed.gamesPlayed) ? Math.max(0, Math.floor(parsed.gamesPlayed)) : 0,
+  };
 }
 
 export function saveCareer(career, storage = null) {
-  const store = resolveStorage(storage);
-  if (!store) return false;
-  try {
-    store.setItem(STORAGE_KEY, JSON.stringify(career));
-    return true;
-  } catch {
-    return false;
-  }
+  return writeJson(STORAGE_KEY, career, { storage: storage || gameStorage() });
 }
 
 export function recordRunResult(career, { score = 0, sector = 1, victory = false, kills = 0 } = {}) {
@@ -962,38 +946,26 @@ function boot() {
     }
   });
 
-  // Responsive canvas sizing + 60fps diorama animation loop
-  function resizeCanvas() {
-    const rect = canvasWrap.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0) {
-      renderer.resize(rect.width, rect.height, window.devicePixelRatio || 1);
-    }
-  }
-
-  if (typeof ResizeObserver !== 'undefined') {
-    const ro = new ResizeObserver(() => resizeCanvas());
-    ro.observe(canvasWrap);
-  }
-  window.addEventListener('resize', resizeCanvas);
-
-  let lastTs = 0;
-  function frame(ts) {
-    const dt = lastTs ? (ts - lastTs) / 1000 : 0.016;
-    lastTs = ts;
-    renderer.step(dt);
-    const state = game.getRenderState();
-    const overlay = computeUiOverlay(state);
-    renderer.render(state, overlay);
-    window.requestAnimationFrame(frame);
-  }
-
-  // Register Service Worker
-  registerServiceWorker();
-
   renderRecordsStrip();
-  resizeCanvas();
   startNewCampaign(currentMode);
-  window.requestAnimationFrame(frame);
+
+  createCanvasGame({
+    canvas,
+    resizeTarget: canvasWrap,
+    manageCanvasSize: false,
+    onResize: () => {
+      const rect = canvasWrap.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        renderer.resize(rect.width, rect.height, window.devicePixelRatio || 1);
+      }
+    },
+    onFrame: (dt) => {
+      renderer.step(dt);
+      const state = game.getRenderState();
+      const overlay = computeUiOverlay(state);
+      renderer.render(state, overlay);
+    },
+  });
 }
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {

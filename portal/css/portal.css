@@ -13,7 +13,7 @@
 }
 
 body, h1, h2, h3, p { margin: 0; }
-[hidden], .symbols { display: none !important; }
+.symbols { display: none !important; }
 
 button, a {
   display: inline-flex;

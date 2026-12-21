@@ -480,7 +480,7 @@ test('Less is More guardrails: single-source shared primitives and zero duplicat
     if (rel !== 'shared/game-storage.js' && /\blocalStorage\b/.test(code)) {
       violations.push(`${rel}: raw localStorage (use shared/game-storage.js)`);
     }
-    if (rel !== 'shared/app-kit.js' && /\bserviceWorker\.register\s*\(/.test(code)) {
+    if (rel !== 'shared/app-kit.js' && /\bserviceWorker\??\.register\s*\(/.test(code)) {
       violations.push(`${rel}: manual serviceWorker.register (use shared/app-kit.js)`);
     }
     if (rel !== 'shared/rng.js' && /\+\s*0x6d2b79f5\b/.test(code)) {
@@ -492,11 +492,20 @@ test('Less is More guardrails: single-source shared primitives and zero duplicat
     if (rel !== 'shared/app-kit.js' && /\bnavigator\.clipboard\??\.writeText\b/.test(code)) {
       violations.push(`${rel}: direct clipboard.writeText (use copyText from shared/app-kit.js)`);
     }
+    if (rel !== 'shared/app-kit.js' && /\bnavigator\.share\s*\(/.test(code)) {
+      violations.push(`${rel}: raw navigator.share (use shareContent from shared/app-kit.js)`);
+    }
     if (rel !== 'shared/app-kit.js' && /\bmatchMedia\??\.\(\s*['"]\(prefers-reduced-motion/.test(code)) {
       violations.push(`${rel}: inline reduced-motion query (use shared/app-kit.js)`);
     }
     if (rel !== 'shared/app-kit.js' && /\bfunction\s+(?:el|createEl|makeEl)\s*\(/.test(code)) {
       violations.push(`${rel}: duplicate DOM builder helper (use el from shared/app-kit.js)`);
+    }
+    if (rel !== 'shared/app-kit.js' && /\bfunction\s+svgEl\s*\(/.test(code)) {
+      violations.push(`${rel}: duplicate svgEl helper (use svgEl from shared/app-kit.js)`);
+    }
+    if (rel !== 'shared/app-kit.js' && /(?:\bfunction\s+(?:clamp|lerp)\s*\(|\bconst\s+(?:clamp|lerp)\s*=\s*\()/.test(code)) {
+      violations.push(`${rel}: duplicate clamp/lerp helper (use clamp/lerp from shared/app-kit.js)`);
     }
     if (rel !== 'shared/app-kit.js' && /\bfunction\s+formatBytes\s*\(/.test(code)) {
       violations.push(`${rel}: duplicate formatBytes (use formatBytes from shared/app-kit.js)`);
@@ -524,6 +533,18 @@ test('Less is More guardrails: single-source shared primitives and zero duplicat
     }
     if (/@starting-style\b/.test(css)) {
       violations.push(`${rel}: duplicate dialog @starting-style (provided by shared/fx.css)`);
+    }
+    if (/^[ \t]*(?:\[hidden\](?::not\(\[hidden="until-found"\]\))?|\.[a-z0-9_-]+\[hidden\]|&\[hidden\])\s*\{\s*display:\s*none(?:\s*!important)?\s*;?\s*\}/m.test(css)) {
+      violations.push(`${rel}: duplicate [hidden] display:none rule (provided by shared/fx.css)`);
+    }
+    if (/@supports[^{]*\{\s*\}/.test(css)) {
+      violations.push(`${rel}: empty @supports block`);
+    }
+    if (/\.(?:[a-z]+-)?sr-only\s*\{/.test(css)) {
+      violations.push(`${rel}: duplicate .sr-only rule (provided by shared/fx.css)`);
+    }
+    if (/@media\s*\(\s*prefers-reduced-motion\s*:\s*reduce\s*\)\s*\{\s*\*\s*,\s*\*::before\s*,\s*\*::after\s*\{\s*(?:animation|transition)-duration/i.test(css)) {
+      violations.push(`${rel}: duplicate global prefers-reduced-motion animation reset (provided by shared/fx.css)`);
     }
   }
 

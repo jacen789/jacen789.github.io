@@ -1,3 +1,4 @@
+import { lerp } from '../../../../shared/app-kit.js';
 import { MAX_MINIONS, minionHealth } from '../engine/minions.js';
 import {
   ENEMY_SKILL_MAP,
@@ -133,7 +134,7 @@ export function applyTimers(mech, arr) {
   }
 }
 
-export const lerp = (a, b, t) => a + (b - a) * t;
+export { lerp };
 export const lerpAngle = (a, b, t) => a + Math.atan2(Math.sin(b - a), Math.cos(b - a)) * t;
 
 export function lerpFlat(a, b, t, out = null) {

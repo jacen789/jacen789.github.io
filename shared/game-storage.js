@@ -21,7 +21,7 @@ export function gameStorage({ silent = false } = {}) {
 }
 
 export function readJson(key, fallback = null, opts) {
-  const storage = gameStorage(opts);
+  const storage = opts && 'storage' in opts ? opts.storage : gameStorage(opts);
   if (!storage) return fallback;
   try {
     const raw = storage.getItem(key);
@@ -32,7 +32,7 @@ export function readJson(key, fallback = null, opts) {
 }
 
 export function writeJson(key, value, opts) {
-  const storage = gameStorage(opts);
+  const storage = opts && 'storage' in opts ? opts.storage : gameStorage(opts);
   if (!storage) return false;
   try {
     storage.setItem(key, JSON.stringify(value));

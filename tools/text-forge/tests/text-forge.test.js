@@ -421,7 +421,7 @@ test('text-forge assets satisfy zero innerHTML="", SW precache, and Modern Web G
   assert.ok(appJs.includes('bindDialogFallbacks('));
   assert.ok(appJs.includes("if (typeof window !== 'undefined' && typeof document !== 'undefined')"));
   assert.ok(appJs.includes('registerServiceWorker('));
-  assert.ok(appJs.includes("'ArrowLeft'") && appJs.includes("'ArrowRight'") && appJs.includes("'Home'") && appJs.includes("'End'"));
+  assert.ok(appJs.includes('bindTablist('));
 
   // Service Worker compliance
   const swSrc = fs.readFileSync(path.join(APP_ROOT, 'sw.js'), 'utf8');

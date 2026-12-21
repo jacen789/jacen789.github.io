@@ -1,5 +1,5 @@
-import { gameStorage } from '../../../shared/game-storage.js';
-import { ScreenAwake } from '../../../shared/screen-awake.js';
+import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
+import { createCanvasGame } from '../../../shared/game-shell.js';
 import { celebrate } from '../../../shared/celebrate.js';
 /**
  * 《星轨地铁 · ORBIT METRO》前端交互控制器
@@ -22,10 +22,9 @@ import {
 import { OrbitMetroGame } from './engine.js';
 import { OrbitMetroRenderer, screenToWorld } from './render.js';
 import { OrbitMetroAudio } from './audio.js';
-import { el, registerServiceWorker, bindDialogFallback } from '../../../shared/app-kit.js';
+import { el, svgEl, bindDialogFallback } from '../../../shared/app-kit.js';
 
 export const STORAGE_KEY = 'orbit_metro_v1';
-const SVG_NS = 'http://www.w3.org/2000/svg';
 const CLOCK_CIRCUMFERENCE = 2 * Math.PI * 11;
 
 export function createDefaultCareer() {
@@ -39,33 +38,19 @@ export function createDefaultCareer() {
 }
 
 export function loadCareer(storage = gameStorage()) {
-  const base = createDefaultCareer();
-  if (!storage) return base;
-  try {
-    const raw = storage.getItem(STORAGE_KEY);
-    if (!raw) return base;
-    const parsed = JSON.parse(raw);
-    if (!parsed || typeof parsed !== 'object') return base;
-    return {
-      bestPassengers: Number.isFinite(parsed.bestPassengers) ? parsed.bestPassengers : 0,
-      bestDays: Number.isFinite(parsed.bestDays) ? parsed.bestDays : 0,
-      bestByMap: parsed.bestByMap && typeof parsed.bestByMap === 'object' ? { ...parsed.bestByMap } : {},
-      dailyBest: parsed.dailyBest && typeof parsed.dailyBest === 'object' ? { ...parsed.dailyBest } : {},
-      gamesPlayed: Number.isFinite(parsed.gamesPlayed) ? parsed.gamesPlayed : 0,
-    };
-  } catch {
-    return base;
-  }
+  const parsed = readJson(STORAGE_KEY, null, { storage });
+  if (!parsed || typeof parsed !== 'object') return createDefaultCareer();
+  return {
+    bestPassengers: Number.isFinite(parsed.bestPassengers) ? parsed.bestPassengers : 0,
+    bestDays: Number.isFinite(parsed.bestDays) ? parsed.bestDays : 0,
+    bestByMap: parsed.bestByMap && typeof parsed.bestByMap === 'object' ? { ...parsed.bestByMap } : {},
+    dailyBest: parsed.dailyBest && typeof parsed.dailyBest === 'object' ? { ...parsed.dailyBest } : {},
+    gamesPlayed: Number.isFinite(parsed.gamesPlayed) ? parsed.gamesPlayed : 0,
+  };
 }
 
 export function saveCareer(career, storage = gameStorage()) {
-  if (!storage) return false;
-  try {
-    storage.setItem(STORAGE_KEY, JSON.stringify(career));
-    return true;
-  } catch {
-    return false;
-  }
+  return writeJson(STORAGE_KEY, career, { storage });
 }
 
 export function recordRunResult(career, stats) {
@@ -105,18 +90,6 @@ export function recordRunResult(career, stats) {
   }
 
   return { career: next, isNewBest };
-}
-
-// ============================================================================
-// 纯 DOM / SVG 辅助构建工具（零 innerHTML）
-// ============================================================================
-
-function svgEl(tag, attrs = {}) {
-  const node = document.createElementNS(SVG_NS, tag);
-  for (const [k, v] of Object.entries(attrs)) {
-    node.setAttribute(k, String(v));
-  }
-  return node;
 }
 
 function buildMiniMapSvg(map) {
@@ -227,7 +200,6 @@ function buildUpgradeIconSvg(iconType) {
 // ============================================================================
 
 function initBrowserApp() {
-  const screenAwake = new ScreenAwake();
   const dom = {
     canvas: document.getElementById('om-canvas'),
     stageWrap: document.getElementById('om-stage-wrap'),
@@ -856,12 +828,6 @@ function initBrowserApp() {
   // --------------------------------------------------------------------------
   // 按钮与快捷键绑定
   // --------------------------------------------------------------------------
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden || game.phase !== 'playing' || !dom.menuOverlay.hidden) return;
-    uiState.drag = uiState.preview = null;
-    game.setPaused(true);
-    syncHud();
-  });
 
   dom.pauseBtn.addEventListener('click', () => {
     audio.unlock();
@@ -1063,46 +1029,6 @@ function initBrowserApp() {
     }
   });
 
-  // --------------------------------------------------------------------------
-  // Canvas 自适应尺寸 & 60fps 渲染主循环
-  // --------------------------------------------------------------------------
-  function handleResize() {
-    const rect = dom.stageWrap.getBoundingClientRect();
-    renderer.resize(rect.width, rect.height, window.devicePixelRatio || 1);
-  }
-
-  handleResize();
-  if (typeof ResizeObserver !== 'undefined') {
-    const ro = new ResizeObserver(handleResize);
-    ro.observe(dom.stageWrap);
-  } else {
-    window.addEventListener('resize', handleResize);
-  }
-
-  let lastFrame = performance.now();
-  let hudAccumulator = 0;
-
-  function frame(now) {
-    screenAwake.setWanted(dom.menuOverlay.hidden && !dom.rulesDialog.open && game.phase === 'playing' && !game.paused);
-    const dt = Math.min(0.1, (now - lastFrame) / 1000);
-    lastFrame = now;
-
-    if (dom.menuOverlay.hidden && !dom.rulesDialog.open) {
-      game.tick(dt);
-    }
-
-    const snap = game.getSnapshot();
-    renderer.render(snap, uiState, now / 1000);
-
-    hudAccumulator += dt;
-    if (hudAccumulator >= 0.12) {
-      hudAccumulator = 0;
-      syncHud();
-    }
-
-    requestAnimationFrame(frame);
-  }
-
   // 初始界面：检查 ?mode=daily 直达每日挑战，否则展示精致地图选择界面并在背后预热城市画布
   const params = new URLSearchParams(window.location.search);
   const queryMode = params.get('mode');
@@ -1121,10 +1047,40 @@ function initBrowserApp() {
     dom.menuOverlay.hidden = false;
   }
 
-  requestAnimationFrame(frame);
+  let hudAccumulator = 0;
 
-  // 注册作用域离线 Service Worker
-  registerServiceWorker();
+  createCanvasGame({
+    canvas: dom.canvas,
+    resizeTarget: dom.stageWrap,
+    manageCanvasSize: false,
+    onResize: () => {
+      const rect = dom.stageWrap.getBoundingClientRect();
+      renderer.resize(rect.width, rect.height, window.devicePixelRatio || 1);
+    },
+    isActive: () => dom.menuOverlay.hidden && !dom.rulesDialog.open && game.phase === 'playing' && !game.paused,
+    onInputReset: () => {
+      uiState.drag = uiState.preview = null;
+    },
+    onVisibilityPause: () => {
+      if (game.phase !== 'playing' || !dom.menuOverlay.hidden) return;
+      game.setPaused(true);
+      syncHud();
+    },
+    onFrame: (dt, now) => {
+      if (dom.menuOverlay.hidden && !dom.rulesDialog.open) {
+        game.tick(dt);
+      }
+
+      const snap = game.getSnapshot();
+      renderer.render(snap, uiState, now / 1000);
+
+      hudAccumulator += dt;
+      if (hudAccumulator >= 0.12) {
+        hudAccumulator = 0;
+        syncHud();
+      }
+    },
+  });
 }
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {

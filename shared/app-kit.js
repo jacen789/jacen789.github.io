@@ -104,9 +104,12 @@ export function formatClock(seconds) {
 
 export function createToast(target, defaultDurationMs = 2400, activeClass = 'show') {
   let timer = 0;
-  const resolveEl = () => (typeof target === 'string' && typeof document !== 'undefined'
-    ? document.querySelector(target)
-    : target);
+  const resolveEl = () => {
+    if (typeof target !== 'string') return target;
+    return typeof document !== 'undefined' && typeof document.querySelector === 'function'
+      ? document.querySelector(target)
+      : null;
+  };
   return function showToast(message, durationMs = defaultDurationMs, tone = '') {
     const node = resolveEl();
     if (!node) return;
@@ -167,6 +170,27 @@ export function el(tag, props = null, ...children) {
       } else {
         node.setAttribute(key, String(val));
       }
+    }
+  }
+  for (const child of children.flat()) {
+    if (child === null || child === undefined || child === false) continue;
+    node.append(typeof child === 'string' || typeof child === 'number' ? String(child) : child);
+  }
+  return node;
+}
+
+export const SVG_NS = 'http://www.w3.org/2000/svg';
+
+export function svgEl(tag, attrs = null, ...children) {
+  const node = document.createElementNS(SVG_NS, tag);
+  if (typeof attrs === 'string') {
+    if (attrs) node.setAttribute('class', attrs);
+  } else if (attrs) {
+    for (const [key, val] of Object.entries(attrs)) {
+      if (val === undefined || val === null || val === false) continue;
+      if (key === 'text') node.textContent = String(val);
+      else if (key === 'className') node.setAttribute('class', String(val));
+      else node.setAttribute(key, String(val));
     }
   }
   for (const child of children.flat()) {

@@ -83,12 +83,6 @@ button {
   padding: 0;
 }
 
-button:focus-visible,
-a:focus-visible {
-  outline: 2px solid var(--accent-ice);
-  outline-offset: 2px;
-}
-
 .om-num {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
@@ -356,10 +350,6 @@ a:focus-visible {
 .om-best-badge[hidden],
 .om-mode-badge[hidden],
 .om-ghost-btn[hidden],
-.om-toast-action[hidden] {
-  display: none;
-}
-
 .om-paused-pill {
   border-color: var(--border-ice);
   color: var(--accent-ice);

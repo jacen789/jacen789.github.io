@@ -1,4 +1,5 @@
 :root {
+  --fx-focus-ring: var(--fx-brand);
   color-scheme: dark;
   font: 14px/1.45 system-ui, "PingFang SC", "Microsoft YaHei", -apple-system, sans-serif;
   color: #f6f4ee;
@@ -17,7 +18,6 @@
   --mono: ui-monospace, "SF Mono", "JetBrains Mono", monospace;
 }
 
-[hidden] { display: none !important }
 body, h1, h2, p, dl, dd, dt { margin: 0 }
 body { background: var(--bg); color: var(--text, #f6f4ee); overflow: hidden }
 
@@ -31,7 +31,6 @@ button, a {
 }
 button:hover:not(:disabled), a:hover { border-color: var(--line-strong); background: #222732 }
 button:active:not(:disabled) { transform: scale(0.97) }
-:focus-visible { outline: 2px solid var(--gold); outline-offset: 2px }
 button:disabled { opacity: 0.42; cursor: default }
 svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; flex: none }
 
@@ -557,10 +556,6 @@ dialog::backdrop { background: rgba(3, 5, 8, 0.78); backdrop-filter: blur(8px) }
   .actions { margin-top: 10px }
   .actions > * { min-height: 38px; font-size: 13px }
   #main-btn { width: 54px; height: 54px }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  button, a, dialog, dialog::backdrop, .studio-panel, #level-indicator i { transition-duration: 0.01ms !important }
 }
 
 /* Film contact sheet and viewfinder controls */

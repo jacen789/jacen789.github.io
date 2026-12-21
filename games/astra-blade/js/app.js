@@ -1,5 +1,5 @@
 import { setupLightDismissFallback } from '../../../shared/dialog.js';
-import { ScreenAwake } from '../../../shared/screen-awake.js';
+import { createCanvasGame } from '../../../shared/game-shell.js';
 import { celebrate } from '../../../shared/celebrate.js';
 import {
   ARENA_H,
@@ -92,7 +92,6 @@ export function recordRunResult(
 }
 
 function boot() {
-  const screenAwake = new ScreenAwake();
   const canvas = document.getElementById('ab-canvas');
   const canvasWrap = document.getElementById('ab-canvas-wrap');
   if (!canvas || !canvasWrap) return;
@@ -832,7 +831,6 @@ function boot() {
     manualPaused = true;
     syncPauseState();
   }
-  document.addEventListener('visibilitychange', () => { if (document.hidden) suspendCombat(); });
   window.addEventListener('pagehide', suspendCombat);
 
   // Mouse & Pointer Controls on Arena Canvas
@@ -995,57 +993,47 @@ function boot() {
     if (hudDirty) syncHud();
   }
 
-  // Responsive Canvas Sizing + Fixed-Timestep 60fps Loop
+  // Unified Canvas Sizing + Fixed-Timestep 60fps Loop
   const touchControls = canvasWrap.querySelector('.ab-touch-controls');
-  function resizeCanvas() {
-    const rect = canvasWrap.getBoundingClientRect();
-    if (rect.width > 0 && rect.height > 0) {
-      renderer.resize(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio || 1,
-        touchControls?.offsetHeight || 0);
-    }
-  }
-
-  if (typeof ResizeObserver !== 'undefined') {
-    const ro = new ResizeObserver(() => resizeCanvas());
-    ro.observe(canvasWrap);
-  }
-  window.addEventListener('resize', resizeCanvas);
-
-  let lastTs = 0;
   let accum = 0;
   let hudTick = 0;
 
-  function frame(ts) {
-    screenAwake.setWanted(!engine.paused && engine.phase === 'combat');
-    const rawDt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : FIXED_DT;
-    lastTs = ts;
-
-    if (!engine.paused) {
-      accum += rawDt;
-      while (accum >= FIXED_DT) {
-        engine.step(FIXED_DT);
-        accum -= FIXED_DT;
-      }
-      processEngineEvents();
-      hudTick += rawDt;
-      if (hudTick >= 0.12) {
-        hudTick = 0;
-        syncHud();
-      }
-    }
-
-    renderer.render(engine.getSnapshot(), { hoveredGateIndex, pointer: lastPointerArena });
-    window.requestAnimationFrame(frame);
-  }
-
-  // Register Service Worker
-  registerServiceWorker();
-
-  resizeCanvas();
   syncHud();
   syncPauseState();
-  renderer.render(engine.getSnapshot(), { hoveredGateIndex, pointer: lastPointerArena });
-  window.requestAnimationFrame(frame);
+
+  createCanvasGame({
+    canvas,
+    resizeTarget: canvasWrap,
+    manageCanvasSize: false,
+    onResize: () => {
+      const rect = canvasWrap.getBoundingClientRect();
+      if (rect.width > 0 && rect.height > 0) {
+        renderer.resize(canvas.clientWidth, canvas.clientHeight, window.devicePixelRatio || 1,
+          touchControls?.offsetHeight || 0);
+      }
+    },
+    isActive: () => !engine.paused && engine.phase === 'combat',
+    onVisibilityPause: suspendCombat,
+    onInputReset: () => {
+      engine.player.buffer = { action: null, timer: 0, aimAngle: null };
+    },
+    onFrame: (rawDt) => {
+      if (!engine.paused) {
+        accum += rawDt;
+        while (accum >= FIXED_DT) {
+          engine.step(FIXED_DT);
+          accum -= FIXED_DT;
+        }
+        processEngineEvents();
+        hudTick += rawDt;
+        if (hudTick >= 0.12) {
+          hudTick = 0;
+          syncHud();
+        }
+      }
+      renderer.render(engine.getSnapshot(), { hoveredGateIndex, pointer: lastPointerArena });
+    },
+  });
 }
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') {

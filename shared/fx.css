@@ -51,6 +51,10 @@
   }
 }
 
+:where([hidden]:not([hidden="until-found"])) {
+  display: none !important;
+}
+
 :where(.sr-only, .visually-hidden) {
   position: absolute;
   width: 1px;
@@ -67,7 +71,7 @@
   accent-color: var(--accent, var(--fx-brand));
 }
 
-:where(button, a, summary, input, select, textarea, [tabindex]):focus-visible {
+:where(button, a, summary, input, select, textarea, canvas, [tabindex], [role="button"], [role="radio"], [role="tab"]):focus-visible {
   outline: 2px solid var(--fx-focus-ring);
   outline-offset: 2px;
 }
@@ -219,17 +223,16 @@
     --fx-snap-ms: 100ms;
   }
 
+  :where(*, *::before, *::after) {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
   ::view-transition-group(*),
   ::view-transition-old(*),
   ::view-transition-new(*) {
     animation-duration: 1ms !important;
-  }
-
-  :where(dialog),
-  :where(dialog[open]),
-  :where(dialog)::backdrop,
-  :where(dialog[open])::backdrop {
-    transition-duration: 100ms;
-    transition-timing-function: ease-out;
   }
 }
