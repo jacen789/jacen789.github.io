@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="../../shared/fx.css">
   <link rel="stylesheet" href="../../shared/ui.css">
   <link rel="stylesheet" href="./css/sound-craft.css">
-  <script defer data-mobile="sound-craft" data-orientation="landscape" src="../../shared/mobile.js?v=6"></script>
+  <script defer data-mobile="sound-craft" data-orientation="landscape" src="../../shared/mobile.js?v=7"></script>
 </head>
 <body>
   <div class="sound-shell" id="sound-craft-app">
@@ -29,7 +29,7 @@
         <button type="button" class="ui-tab sc-tab" role="tab" id="tab-tuner" data-panel="panel-tuner" aria-selected="false" tabindex="-1">调音器</button>
       </div>
 
-      <div class="ui-group">
+      <div class="ui-group" data-screen-slot>
         <label class="vol-wrap"><span>音量</span><input type="range" id="master-vol" min="0" max="100" value="55" aria-label="主音量"></label>
         <button type="button" class="ui-chip" id="btn-share-preset">分享预设</button>
       </div>

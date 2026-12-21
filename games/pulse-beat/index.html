@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="../../shared/fx.css">
   <link rel="stylesheet" href="../../shared/ui.css">
   <link rel="stylesheet" href="./css/pulse-beat.css">
-  <script defer data-mobile="pulse-beat" data-orientation="landscape" src="../../shared/mobile.js?v=6"></script>
+  <script defer data-mobile="pulse-beat" data-orientation="landscape" src="../../shared/mobile.js?v=7"></script>
 </head>
 <body>
   <div class="ui-stage" id="pulse-stage">
@@ -28,7 +28,7 @@
         <div class="ui-pill"><span>准度</span><strong id="hud-acc">100.0%</strong></div>
         <div class="ui-pill"><span>连击</span><strong id="hud-combo">0</strong></div>
       </div>
-      <div>
+      <div data-screen-slot>
         <button type="button" class="ui-chip" id="btn-mute" aria-pressed="false" title="切换静音">🔊</button>
         <button type="button" class="ui-chip" id="btn-pause" title="暂停或继续" disabled>暂停</button>
         <button type="button" class="ui-chip" id="btn-lobby" title="选择曲目">曲库</button>
@@ -44,7 +44,7 @@
       <button type="button" class="lane-pad" data-lane="3" aria-label="第 4 轨 K">K</button>
     </div>
 
-    <section class="ui-overlay" id="lobby-overlay" aria-label="曲目选择">
+    <section class="ui-overlay" id="lobby-overlay" data-screen-slot="overlay-corner" aria-label="曲目选择">
       <div class="ui-panel">
         <div class="ui-panel-head">
           <div>

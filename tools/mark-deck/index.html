@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="../../shared/fx.css">
   <link rel="stylesheet" href="../../shared/ui.css">
   <link rel="stylesheet" href="./css/mark-deck.css">
-  <script defer data-mobile="mark-deck" data-orientation="landscape" src="../../shared/mobile.js?v=6"></script>
+  <script defer data-mobile="mark-deck" data-orientation="landscape" src="../../shared/mobile.js?v=7"></script>
 </head>
 <body>
   <div class="app-shell" id="mark-deck-app">
@@ -30,7 +30,7 @@
         <button type="button" class="ui-tab mode-tab" role="tab" id="tab-deck" data-mode="deck" aria-selected="false" tabindex="-1">演示幻灯片</button>
       </div>
 
-      <div class="ui-group">
+      <div class="ui-group" data-screen-slot>
         <button type="button" class="ui-chip" id="btn-share-link">分享链接</button>
         <button type="button" class="ui-chip" id="btn-send-qr" title="压缩当前文档为离线链接并发送到星码工坊生成二维码">扫码分享 ↗</button>
         <button type="button" class="ui-chip" id="btn-copy-md">复制 MD</button>
@@ -82,7 +82,6 @@
           <button type="button" class="ui-chip" id="btn-prev-slide">← 上一页</button>
           <span class="slide-counter" id="slide-counter">1 / 1</span>
           <button type="button" class="ui-chip" id="btn-next-slide">下一页 →</button>
-          <button type="button" class="ui-chip ui-chip--accent" id="btn-fullscreen">全屏放映</button>
         </div>
       </section>
     </main>

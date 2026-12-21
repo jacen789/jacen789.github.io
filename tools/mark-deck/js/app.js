@@ -172,6 +172,14 @@ function boot() {
     await importMarkdownFile(file);
   });
 
+  const syncScreenTarget = () => {
+    window.screenMode?.setTarget(
+      mode === 'deck'
+        ? { element: deckPane, enterLabel: '全屏放映', exitLabel: '退出放映' }
+        : null
+    );
+  };
+
   const activateTab = bindTablist(document.querySelectorAll('.mode-tab'), (tab) => {
     mode = tab.dataset.mode;
     if (mode === 'deck') renderSlide();
@@ -179,22 +187,12 @@ function boot() {
       workspace.dataset.mode = mode;
       deckPane.hidden = mode !== 'deck';
     });
+    syncScreenTarget();
   });
 
   $('btn-prev-slide').addEventListener('click', () => { slideIdx -= 1; renderSlide(); });
   $('btn-next-slide').addEventListener('click', () => { slideIdx += 1; renderSlide(); });
-  const btnFullscreen = $('btn-fullscreen');
-  const syncSlideFullscreen = () => {
-    const active = document.fullscreenElement === deckPane;
-    btnFullscreen.textContent = active ? '退出全屏' : '全屏放映';
-    btnFullscreen.setAttribute('aria-pressed', String(active));
-  };
-  btnFullscreen.addEventListener('click', () => {
-    if (!document.fullscreenElement) deckPane.requestFullscreen?.().catch(() => {});
-    else document.exitFullscreen?.().catch(() => {});
-  });
-  document.addEventListener('fullscreenchange', syncSlideFullscreen);
-  syncSlideFullscreen();
+  syncScreenTarget();
   window.addEventListener('keydown', (e) => {
     if (mode !== 'deck') return;
     if (e.key === 'Escape' && !document.fullscreenElement) { activateTab($('tab-split')); return; }

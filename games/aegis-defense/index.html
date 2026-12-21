@@ -14,7 +14,7 @@
   <link rel="stylesheet" href="../../shared/fx.css?v=2">
   <link rel="stylesheet" href="./css/aegis-defense.css?v=2" />
   <link rel="stylesheet" href="../../shared/mobile.css?v=3">
-  <script defer data-mobile="aegis-defense" src="../../shared/mobile.js?v=6"></script>
+  <script defer data-mobile="aegis-defense" src="../../shared/mobile.js?v=7"></script>
 </head>
 <body>
   <div id="aegis-app" class="ad-shell">
@@ -43,7 +43,7 @@
         </div>
       </div>
 
-      <div class="ad-top-group ad-top-right">
+      <div class="ad-top-group ad-top-right" data-screen-slot>
         <button type="button" class="ad-btn ad-ctrl-btn" id="ad-speed-btn" aria-label="切换战斗倍速" title="切换倍速 (V)">1×</button>
         <button type="button" class="ad-btn ad-ctrl-btn" id="ad-pause-btn" aria-pressed="false" aria-label="暂停战斗" title="暂停 / 继续 (P)">暂停</button>
         <button type="button" class="ad-btn ad-icon-btn" id="ad-mute-btn" aria-pressed="false" aria-label="音效开关" title="音效开关 (M)">♪</button>
@@ -94,7 +94,7 @@
     </footer>
 
     <!-- Title / Map Selection Overlay -->
-    <section class="ad-overlay" id="ad-title-overlay" role="dialog" aria-modal="true" aria-labelledby="ad-title-h1">
+    <section class="ad-overlay" id="ad-title-overlay" data-screen-slot="overlay-corner" role="dialog" aria-modal="true" aria-labelledby="ad-title-h1">
       <div class="ad-modal ad-modal--start">
         <div class="ad-hero-media">
           <img src="./cover.webp" alt="机甲防线峡谷防御战主视觉" width="1280" height="720" />

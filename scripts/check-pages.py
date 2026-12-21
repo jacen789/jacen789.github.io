@@ -204,9 +204,11 @@ def check_tool(page, name):
         page.wait_for_function("document.querySelector('#md-preview').textContent.includes('Test Title')")
         assert not page.evaluate('Boolean(window.__xss)')
         assert page.locator('#md-preview script').count() == 0
+        assert page.locator('#btn-fullscreen').count() == 0
         page.locator('#tab-deck').tap()
         page.locator('#deck-pane').wait_for(state='visible')
         assert page.locator('#slide-counter').inner_text().startswith('1 / 2')
+        assert count_visible_screen_controls(page) == 1
         page.locator('#btn-next-slide').tap()
         assert page.locator('#slide-counter').inner_text() == '2 / 2'
         page.locator('#tab-split').tap()
@@ -614,6 +616,31 @@ def check_categories(page, base):
     print('Unified categories, reservations, favorites, daily tour, palette and old bookmarks passed', flush=True)
 
 
+def count_visible_screen_controls(page):
+    return page.evaluate("""() => {
+        const seen = new Set();
+        const candidates = [
+            ...document.querySelectorAll('[data-screen-control]'),
+            ...document.querySelectorAll('button'),
+        ];
+        let count = 0;
+        for (const el of candidates) {
+            if (seen.has(el)) continue;
+            seen.add(el);
+            const isScreenCtrl = el.hasAttribute('data-screen-control') || /全屏|退出横屏/.test(
+                `${el.textContent || ''} ${el.getAttribute('aria-label') || ''} ${el.getAttribute('title') || ''}`
+            );
+            if (!isScreenCtrl) continue;
+            if (el.hidden || el.closest('[hidden]')) continue;
+            const cs = getComputedStyle(el);
+            if (cs.display === 'none' || cs.visibility === 'hidden' || cs.pointerEvents === 'none' || cs.opacity === '0') continue;
+            const r = el.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0) count += 1;
+        }
+        return count;
+    }""")
+
+
 def check(browser, base, mobile):
     context = browser.new_context(
         viewport=dict(width=360, height=640) if mobile else dict(width=1366, height=768),
@@ -662,14 +689,23 @@ def check(browser, base, mobile):
         game = '/games/' in url
         name = url.rstrip('/').split('/')[-1]
 
-        # 1. Entering a game/tool must show the explicit prompt bar and NEVER hijack orientation/fullscreen on load.
-        screen_bar = page.locator('[data-screen-mode]')
-        screen_bar.wait_for(state='visible')
-        assert screen_bar.get_attribute('data-screen-state') == 'prompt', url
-        assert screen_bar.locator('[data-screen-prompt]').is_visible(), url
-        toggle_btn = screen_bar.locator('[data-screen-toggle]')
-        dismiss_btn = screen_bar.locator('[data-screen-dismiss]')
-        assert toggle_btn.is_visible() and dismiss_btn.is_visible(), url
+        # 1. Verify tiered initial state, strict single-entry control (== 1), and ZERO silent hijacking.
+        prompt_bar = page.locator('[data-screen-prompt-bar]')
+        toggle_btn = page.locator('[data-screen-toggle]')
+        dismiss_btn = page.locator('[data-screen-dismiss]')
+        page.wait_for_function("Boolean(document.documentElement.dataset.screenMode)", timeout=5000)
+        mode = page.evaluate('document.documentElement.dataset.screenMode')
+        if mobile and idx == 0:
+            assert mode == 'prompt', (url, mode)
+            assert prompt_bar.is_visible(), url
+            assert toggle_btn.is_hidden(), url
+            assert dismiss_btn.is_visible(), url
+        else:
+            # Desktop, mobile landscape, and subsequent works after session dismissal stay calm in idle.
+            assert mode == 'idle', (url, mode)
+            assert prompt_bar.is_hidden(), url
+            assert toggle_btn.is_visible(), url
+        assert count_visible_screen_controls(page) == 1, url
         assert not page.evaluate('!!document.fullscreenElement'), url
         if mobile:
             assert page.evaluate('window.requestedOrientation') is None, name
@@ -683,6 +719,11 @@ def check(browser, base, mobile):
             check_auto_battle(page)
         if mobile and url.endswith('/orbit-survivor/'):
             page.locator('#sv-start-btn').tap()
+        elif mobile and url.endswith('/star-core-arena/'):
+            page.locator('#btn-start').tap()
+            page.wait_for_timeout(150)
+            assert not page.evaluate("document.documentElement.classList.contains('auto-landscape')"), 'star-core-arena must not silently CSS-rotate'
+            assert count_visible_screen_controls(page) == 1, url
         else:
             page.keyboard.press('z')
 
@@ -691,30 +732,47 @@ def check(browser, base, mobile):
         if mobile:
             assert page.evaluate('window.requestedOrientation') is None, name
 
-        # 3. Dismissing prompt keeps compact switch button; explicit toggle enters & exits fullscreen cleanly.
-        if mobile:
+        # 3. Dismiss portrait prompt if shown (persists in sessionStorage), then verify explicit toggle enter & exit.
+        if mode == 'prompt':
             dismiss_btn.tap()
-        else:
-            dismiss_btn.click()
-        assert screen_bar.get_attribute('data-screen-state') == 'compact', url
-        assert not page.evaluate('!!document.fullscreenElement'), url
+            assert page.evaluate('document.documentElement.dataset.screenMode') == 'idle', url
+            assert prompt_bar.is_hidden() and toggle_btn.is_visible(), url
+            assert count_visible_screen_controls(page) == 1, url
         if mobile:
             toggle_btn.tap()
         else:
             toggle_btn.click()
         page.wait_for_function('!!document.fullscreenElement', timeout=3000)
-        assert screen_bar.get_attribute('data-screen-state') == 'active', url
+        assert page.evaluate('document.documentElement.dataset.screenMode') == 'active', url
         assert '退出全屏' in toggle_btn.inner_text(), url
         assert toggle_btn.get_attribute('aria-pressed') == 'true', url
+        assert count_visible_screen_controls(page) == 1, url
         if mobile:
             assert page.evaluate('window.requestedOrientation') == 'landscape', name
             toggle_btn.tap()
         else:
             toggle_btn.click()
         page.wait_for_function('!document.fullscreenElement', timeout=3000)
-        assert screen_bar.get_attribute('data-screen-state') == 'compact', url
+        assert page.evaluate('document.documentElement.dataset.screenMode') == 'idle', url
+        assert count_visible_screen_controls(page) == 1, url
         if mobile:
             assert page.evaluate('window.unlockedOrientation') is True, name
+
+        # 4. Special single-entry verification for mark-deck slide mode fullscreen delegation.
+        if name == 'mark-deck':
+            assert page.locator('#btn-fullscreen').count() == 0
+            (page.locator('#tab-deck').tap() if mobile else page.locator('#tab-deck').click())
+            page.locator('#deck-pane').wait_for(state='visible')
+            assert '全屏放映' in toggle_btn.inner_text(), url
+            assert count_visible_screen_controls(page) == 1, url
+            (toggle_btn.tap() if mobile else toggle_btn.click())
+            page.wait_for_function("document.fullscreenElement === document.getElementById('deck-pane')", timeout=3000)
+            assert '退出放映' in toggle_btn.inner_text(), url
+            assert count_visible_screen_controls(page) == 1, url
+            (toggle_btn.tap() if mobile else toggle_btn.click())
+            page.wait_for_function('!document.fullscreenElement', timeout=3000)
+            assert count_visible_screen_controls(page) == 1, url
+            (page.locator('#tab-split').tap() if mobile else page.locator('#tab-split').click())
 
         if mobile:
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), url
@@ -732,6 +790,8 @@ def check(browser, base, mobile):
                 context.set_offline(False)
         print('mobile' if mobile else 'desktop', url, flush=True)
     if mobile:
+        # Start a fresh page in landscape with cleared session: no portrait prompt should appear.
+        page.evaluate("try { sessionStorage.clear(); } catch {}")
         # Start a fresh page in landscape. A tap would silently scroll a
         # concealed start button into view, masking a broken first screen.
         launchers = {
@@ -750,6 +810,9 @@ def check(browser, base, mobile):
                 continue
             page.set_viewport_size(dict(width=844, height=390))
             page.goto(base + route + '/')
+            assert page.evaluate('document.documentElement.dataset.screenMode') == 'idle', route
+            assert page.locator('[data-screen-prompt-bar]').is_hidden(), route
+            assert count_visible_screen_controls(page) == 1, route
             for width, height in [(844, 390), (640, 360)]:
                 page.set_viewport_size(dict(width=width, height=height))
                 page.locator(button).wait_for()

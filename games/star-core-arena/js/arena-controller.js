@@ -21,7 +21,6 @@ import { pilotTimeScale } from './core/battle-guide.js';
 import { SimulationWorld } from './engine/world.js';
 import { MultiplayerController } from './net/multiplayer.js';
 import { CareerStore } from './platform/career.js';
-import { FullscreenController } from './platform/fullscreen.js';
 import { loadPlayerProfile, savePlayerProfile } from './platform/profile-store.js';
 import { ScreenAwake } from '../../../shared/screen-awake.js';
 import { readStorageItem, writeStorageItem } from './platform/storage.js';
@@ -74,11 +73,6 @@ export class StarCoreArenaApp {
       typeof document !== 'undefined' ? document : undefined,
       (status) => this._handleWakeStatus(status)
     );
-
-    this.fullscreen = new FullscreenController({
-      autoEnter: opts.autoFullscreen === true,
-      onChange: (active, supported) => this._syncFullscreenUI(active, supported),
-    });
 
     this.lobby = new LobbyView(document, {
       onSelectHero: (idx, persist = true) => this.selectHero(idx, persist),
@@ -188,7 +182,6 @@ export class StarCoreArenaApp {
 
     this.syncLayoutMode();
     this.syncPauseUI();
-    this._syncFullscreenUI(this.fullscreen.isActive(), this.fullscreen.isSupported());
     this.hud.syncSkillPads(this.world);
     this.hud.syncLeaderboard(this.world, true);
     this.multiplayer.bindDOM();
@@ -299,8 +292,6 @@ export class StarCoreArenaApp {
     });
     bindBtn('btn-sound', () => this.toggleSound());
     bindBtn('btn-bgm', () => this.toggleBGM());
-    bindBtn('btn-fullscreen', () => this.toggleFullscreen());
-    bindBtn('btn-lobby-fullscreen', () => this.toggleFullscreen());
     bindBtn('btn-ai', () => this.toggleAI());
     bindBtn('btn-ai-stance', () => this.cycleAiStance());
     bindBtn('btn-speed', () => this.cycleSpeed());
@@ -363,42 +354,11 @@ export class StarCoreArenaApp {
     });
   }
 
-  toggleFullscreen() {
-    return this.fullscreen?.toggle();
-  }
-
-  _syncFullscreenUI(active, supported) {
-    if (typeof document === 'undefined') return;
-    const standalone = Boolean(this.fullscreen?.isStandalone?.());
-    const hideBtn = !supported || standalone;
-    const hudBtn = document.getElementById('btn-fullscreen');
-    if (hudBtn) {
-      hudBtn.hidden = hideBtn;
-      hudBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
-      if (typeof document.createTextNode === 'function' && typeof hudBtn.replaceChildren === 'function') {
-        const labelSpan = document.createElement('span');
-        labelSpan.className = 'btn-label';
-        labelSpan.textContent = active ? ' 退出' : ' 全屏';
-        hudBtn.replaceChildren(document.createTextNode(active ? '🗗' : '⛶'), labelSpan);
-      } else {
-        hudBtn.textContent = active ? '🗗 退出' : '⛶ 全屏';
-      }
-      hudBtn.title = active ? '退出全屏 (Esc)' : '进入全屏';
-    }
-    const lobbyBtn = document.getElementById('btn-lobby-fullscreen');
-    if (lobbyBtn) {
-      lobbyBtn.hidden = hideBtn;
-      lobbyBtn.setAttribute('aria-pressed', active ? 'true' : 'false');
-      lobbyBtn.textContent = active ? '🗗 退出全屏' : '⛶ 全屏';
-    }
-  }
-
   _bindViewportObservers() {
     if (typeof window === 'undefined' || typeof document === 'undefined') return;
     let lastVw = window.innerWidth || 0;
     let lastVh = window.innerHeight || 0;
     const onResize = () => {
-      const wasRotated = this.isCssLandscapeRotated();
       this.syncLayoutMode();
       const vw = window.innerWidth || 0;
       const vh = window.innerHeight || 0;
@@ -406,18 +366,15 @@ export class StarCoreArenaApp {
       const dh = Math.abs(vh - lastVh);
       lastVw = vw;
       lastVh = vh;
-      if (wasRotated !== this.isCssLandscapeRotated() || dw > 80 || dh > 140) {
+      if (dw > 80 || dh > 140) {
         this.input.resetInputs();
       }
     };
     const onFullscreenResize = () => {
-      const wasRotated = this.isCssLandscapeRotated();
       this.syncLayoutMode();
       lastVw = window.innerWidth || 0;
       lastVh = window.innerHeight || 0;
-      if (wasRotated !== this.isCssLandscapeRotated()) {
-        this.input.resetInputs();
-      }
+      window.screenMode?.sync?.();
     };
     this._listen(window, 'resize', onResize);
     this._listen(window, 'orientationchange', () => setTimeout(onResize, 60));
@@ -434,7 +391,7 @@ export class StarCoreArenaApp {
   }
 
   isCssLandscapeRotated() {
-    return typeof document !== 'undefined' && this.world.state !== 'menu' && document.documentElement.classList.contains('auto-landscape');
+    return false;
   }
 
   syncLayoutMode() {
@@ -449,10 +406,9 @@ export class StarCoreArenaApp {
       this.world.setCameraMode(isTouch ? TOUCH_DEFAULT_CAMERA_MODE : DEFAULT_CAMERA_MODE);
     }
     const isMobileTwin = isTouch && Math.min(vw, vh) <= 900;
-    const shouldRotate = isMobileTwin && vh > vw * 1.05;
 
     document.documentElement.classList.toggle('mobile-landscape', isMobileTwin);
-    document.documentElement.classList.toggle('auto-landscape', shouldRotate);
+    document.documentElement.classList.remove('auto-landscape');
     if (this.input?.joyGuideCenter) {
       this.input.joyGuideCenter.textContent = isTouch ? '360°' : 'WASD';
     }
@@ -1154,7 +1110,6 @@ export class StarCoreArenaApp {
     this._resizeObserver?.disconnect?.();
     this.input.destroy();
     this.screenAwake.destroy();
-    this.fullscreen?.destroy();
     this.sound.stopBGM(0.05);
     try {
       this.sound.ctx?.close?.();

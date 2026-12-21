@@ -18,7 +18,7 @@
   <link rel="stylesheet" href="css/hud.css?v=100" />
   <link rel="stylesheet" href="css/lobby.css?v=101" />
   <link rel="stylesheet" href="css/multiplayer.css?v=100" />
-  <script defer data-mobile="star-core-arena" src="../../shared/mobile.js?v=6"></script>
+  <script defer data-mobile="star-core-arena" src="../../shared/mobile.js?v=7"></script>
 </head>
 <body>
   <div class="app-shell" data-state="menu">
@@ -52,7 +52,7 @@
           <small id="hud-best" hidden></small>
         </div>
       </div>
-      <nav class="top-actions" aria-label="游戏控制">
+      <nav class="top-actions" aria-label="游戏控制" data-screen-slot>
         <span id="wake-status" class="wake-status" role="status" hidden></span>
         <button id="btn-leave-duel" class="icon-btn" hidden>退出房间</button>
         <button id="btn-ai" class="icon-btn ai-btn" title="AI 代打托管 (T)" aria-label="AI 代打">🤖<span class="btn-label"> AI</span></button>
@@ -66,7 +66,6 @@
             <button id="btn-speed" class="icon-btn" title="切换游戏速度 (V)" aria-label="游戏速度">⚡<span class="btn-label"> 1.0×</span></button>
             <button id="btn-sound" class="icon-btn" title="音效开关 (M)" aria-label="音效开关">🔊<span class="btn-label"> 音效</span></button>
             <button id="btn-bgm" class="icon-btn" title="背景音乐开关 (B)" aria-label="背景音乐开关">🎵<span class="btn-label"> 音乐</span></button>
-            <button id="btn-fullscreen" class="icon-btn" data-fullscreen-toggle title="切换全屏" aria-label="切换全屏">⛶<span class="btn-label"> 全屏</span></button>
             <button id="btn-restart" class="icon-btn restart-action" title="重新开始 (R)" aria-label="重新开始">↻<span class="btn-label"> 重开</span></button>
           </div>
         </details>
@@ -89,10 +88,9 @@
 
             <div id="overlay-start" class="overlay visible">
               <section class="launch-card" aria-label="对战准备">
-                <header class="moba-header">
+                <header class="moba-header" data-screen-slot="overlay">
                   <a href="../../index.html" id="btn-back-portal" aria-label="返回作品库">←</a>
                   <h1>星核竞技场 <small>STAR CORE ARENA</small></h1>
-                  <button id="btn-lobby-fullscreen" data-fullscreen-toggle>全屏</button>
                   <button id="btn-career">生涯档案</button>
                 </header>
 

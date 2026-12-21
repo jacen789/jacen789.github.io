@@ -13,7 +13,7 @@
   <link rel="manifest" href="./manifest.webmanifest?v=4" />
   <link rel="stylesheet" href="../../shared/fx.css?v=2">
   <link rel="stylesheet" href="./css/survivor.css?v=4" />
-  <script defer data-mobile="orbit-survivor" src="../../shared/mobile.js?v=6"></script>
+  <script defer data-mobile="orbit-survivor" src="../../shared/mobile.js?v=7"></script>
 </head>
 <body>
   <main id="survivor-app" aria-label="星环幸存者游戏界面">
@@ -42,7 +42,7 @@
           </div>
         </div>
 
-        <div class="sv-hud-right">
+        <div class="sv-hud-right" data-screen-slot>
           <button type="button" class="sv-icon-btn" id="sv-mute" aria-label="音效开关" aria-pressed="false" title="音效开关 (M)">♪</button>
           <button type="button" class="sv-icon-btn" id="sv-pause-btn" aria-label="暂停游戏" title="暂停 (P / Esc)">Ⅱ</button>
         </div>
@@ -84,7 +84,7 @@
 
     <section class="sv-title-overlay" id="sv-title" aria-labelledby="sv-main-title">
       <div class="sv-title-card">
-        <div class="sv-title-top">
+        <div class="sv-title-top" data-screen-slot="overlay">
           <a href="../../index.html" class="sv-back-pill" aria-label="返回作品库首页">← 返回作品库</a>
           <button type="button" class="sv-icon-btn" id="sv-title-mute" aria-label="音效开关" aria-pressed="false" title="音效开关 (M)">♪</button>
         </div>

@@ -108,6 +108,26 @@
   }
 }
 
+@media (max-width: 520px) {
+  .ui-hud {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    padding: 6px 8px;
+
+    & > * {
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+
+    & .ui-chip,
+    & .ui-pill {
+      padding: 4px 8px;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+  }
+}
+
 .ui-topbar {
   position: sticky;
   top: 0;

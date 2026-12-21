@@ -811,7 +811,9 @@ p { text-wrap: pretty; }
   }
   .sm-stage { grid-area: 1 / 1 / 5 / 2; align-self: center; }
   .sm-board-frame { width: 100%; }
-  .sm-header { flex-wrap: wrap; row-gap: 4px; }
+  .sm-header { --target-size: 32px; flex-wrap: wrap; row-gap: 4px; }
+  .sm-header-left, .sm-header-right { gap: 4px; }
+  .sm-subtitle { display: none; }
   .sm-mode-switch { order: 3; width: 100%; justify-content: space-between; }
   .sm-mode-btn { flex: 1; text-align: center; min-height: 36px; }
   .sm-hud { grid-template-columns: 1fr 1fr; gap: 5px; }

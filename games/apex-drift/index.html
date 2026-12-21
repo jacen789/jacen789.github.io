@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="../../shared/fx.css">
   <link rel="stylesheet" href="../../shared/ui.css">
   <link rel="stylesheet" href="./css/apex-drift.css">
-  <script defer data-mobile="apex-drift" data-orientation="landscape" src="../../shared/mobile.js?v=6"></script>
+  <script defer data-mobile="apex-drift" data-orientation="landscape" src="../../shared/mobile.js?v=7"></script>
 </head>
 <body>
   <div class="ui-stage" id="drift-stage">
@@ -32,7 +32,7 @@
         </div>
         <div class="ui-pill"><span>漂移分</span><strong id="hud-drift">0</strong></div>
       </div>
-      <div>
+      <div data-screen-slot>
         <button type="button" class="ui-chip" id="btn-mute" aria-pressed="false" title="切换静音">🔊</button>
         <button type="button" class="ui-chip" id="btn-restart" title="快速重开">重开</button>
         <button type="button" class="ui-chip" id="btn-lobby" title="选择赛道">赛道</button>
@@ -50,7 +50,7 @@
       </div>
     </div>
 
-    <section class="ui-overlay" id="lobby-overlay" aria-label="选择赛道">
+    <section class="ui-overlay" id="lobby-overlay" data-screen-slot="overlay-corner" aria-label="选择赛道">
       <div class="ui-panel">
         <div class="ui-panel-head">
           <div>

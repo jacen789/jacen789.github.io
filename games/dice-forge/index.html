@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="../../shared/ui.css">
   <link rel="stylesheet" href="./css/dice-forge.css?v=2" />
   <link rel="stylesheet" href="../../shared/mobile.css?v=3">
-  <script defer data-mobile="dice-forge" src="../../shared/mobile.js?v=6"></script>
+  <script defer data-mobile="dice-forge" src="../../shared/mobile.js?v=7"></script>
 </head>
 <body>
   <div id="df-app" class="df-shell">
@@ -35,7 +35,7 @@
         <div class="df-relics-strip" id="df-relics-strip" role="group" aria-label="已获得的圣物"></div>
       </div>
 
-      <div class="df-top-right">
+      <div class="df-top-right" data-screen-slot>
         <button type="button" class="df-btn df-hint-btn" id="df-hint-btn" aria-label="智能战术推荐 (H)" title="智能战术推荐 (H)">
           <span aria-hidden="true">✦</span>
           <span class="df-btn-label">推荐</span>
@@ -140,7 +140,7 @@
     <div class="df-drag-ghost" id="df-drag-ghost" aria-hidden="true" hidden></div>
 
     <!-- Title / Hero Selection Overlay -->
-    <section class="df-overlay" id="df-title-overlay" role="dialog" aria-modal="true" aria-labelledby="df-title-h1">
+    <section class="df-overlay" id="df-title-overlay" data-screen-slot="overlay-corner" role="dialog" aria-modal="true" aria-labelledby="df-title-h1">
       <div class="df-modal df-modal--start">
         <div class="df-hero-banner">
           <img

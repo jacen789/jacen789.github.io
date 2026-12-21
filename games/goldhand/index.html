@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="../../shared/fx.css?v=2">
   <link rel="stylesheet" href="../../shared/ui.css">
   <link rel="stylesheet" href="./css/goldhand.css?v=4" />
-  <script defer data-mobile="goldhand" src="../../shared/mobile.js?v=6"></script>
+  <script defer data-mobile="goldhand" src="../../shared/mobile.js?v=7"></script>
 </head>
 <body>
   <canvas id="gh-fx-canvas" aria-hidden="true"></canvas>
@@ -31,7 +31,7 @@
 
       <div class="gh-joker-tray" id="gh-joker-tray" aria-label="奇印槽位（最多 5 枚）"></div>
 
-      <div class="gh-top-right">
+      <div class="gh-top-right" data-screen-slot>
         <button type="button" class="gh-icon-btn gh-text-btn" id="gh-guide-btn" title="查看牌型与铭刻说明">牌型表</button>
         <button type="button" class="gh-icon-btn" id="gh-mute-btn" title="音效开关 (M)" aria-label="音效开关" aria-pressed="false">♪</button>
         <button type="button" class="gh-icon-btn" id="gh-restart-btn" title="重新开局" aria-label="重新开局">↻</button>
@@ -129,7 +129,7 @@
   </div>
 
   <!-- Title Screen Overlay -->
-  <section class="gh-overlay gh-title-overlay" id="gh-title" aria-label="开始千番金筹">
+  <section class="gh-overlay gh-title-overlay" id="gh-title" data-screen-slot="overlay-corner" aria-label="开始千番金筹">
     <div class="gh-title-stage">
       <p class="gh-eyebrow">GOLDHAND · 策略纸牌</p>
       <h1 class="gh-title-h1">千番金筹</h1>

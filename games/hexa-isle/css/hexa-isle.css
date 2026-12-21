@@ -1004,6 +1004,13 @@ dialog.hi-dialog {
     }
   .hi-btn-text { display: none; }
   .hi-hint-btn { padding: 0; }
+}
+@media (max-width: 420px) {
+  .hi-topbar { gap: 3px; padding-inline: max(6px, env(safe-area-inset-left, 0px)) max(6px, env(safe-area-inset-right, 0px)); }
+  .hi-top-left, .hi-top-center, .hi-top-right { gap: 3px; }
+  .hi-stat-pill { padding: 2px 6px; gap: 3px; }
+}
+@media (max-width: 560px) {
   .hi-quests-panel {
       inset-block-start: 8px;
       inset-inline-start: 8px;

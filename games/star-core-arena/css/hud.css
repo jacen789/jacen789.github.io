@@ -1491,39 +1491,6 @@
       & .cancel-label { font-size: 8.5px; }
     }
   }
-  html.auto-landscape .top-bar {
-      top: max(6px, env(safe-area-inset-right));
-      left: max(8px, env(safe-area-inset-top));
-      right: max(8px, env(safe-area-inset-bottom));
-    }
-  html.auto-landscape .hud-hero-bar { bottom: max(6px, env(safe-area-inset-left)); }
-  html.auto-landscape .joy-idle-guide {
-      width: 88px;
-      height: 88px;
-      margin: 0 0 max(10px, env(safe-area-inset-left)) max(12px, env(safe-area-inset-top));
-    }
-  html.auto-landscape .mobile-right {
-      width: 238px;
-      height: 196px;
-      right: max(6px, env(safe-area-inset-bottom));
-      bottom: max(4px, env(safe-area-inset-left));
-    }
-  html.auto-landscape .skill-arc-guide {
-      right: -14px;
-      bottom: -14px;
-      width: 170px;
-      height: 170px;
-    }
-  html.auto-landscape .mobile-right .skill-slot-aa { right: 8px; bottom: 8px; }
-  html.auto-landscape .mobile-right .skill-slot-f { right: 8px; bottom: 118px; }
-  html.auto-landscape .mobile-right .skill-slot-e { right: 76px; bottom: 74px; }
-  html.auto-landscape .mobile-right .skill-slot-q { right: 108px; bottom: 8px; }
-  html.auto-landscape .mobile-right .skill-slot-recover { right: 176px; bottom: 10px; }
-  html.auto-landscape .phase-btn.attack-btn { width: 60px; height: 60px; }
-  html.auto-landscape .skill-slot-f .phase-btn { width: 66px; height: 66px; }
-  html.auto-landscape .phase-btn.tactical-btn { width: 56px; height: 56px; }
-  html.auto-landscape .phase-btn.recover-btn { width: 46px; height: 46px; }
-  html.auto-landscape .skill-cancel-zone { right: 8px; bottom: 206px; width: 54px; height: 54px; }
 }
 
 @layer components {

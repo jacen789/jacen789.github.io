@@ -105,28 +105,6 @@
 }
 
 @layer responsive {
-  /* Auto-Landscape CSS 90deg Fallback for Touch Devices Held in Portrait */
-  html.auto-landscape,
-    html.auto-landscape body {
-      width: 100%;
-      height: 100%;
-      overflow: hidden;
-      padding: 0;
-    }
-  html.auto-landscape .app-shell:not([data-state="menu"]) {
-      position: fixed;
-      top: 0;
-      left: 100vw;
-      left: 100dvw;
-      width: 100vh;
-      width: 100dvh;
-      height: 100vw;
-      height: 100dvw;
-      max-width: none;
-      transform-origin: 0 0;
-      transform: rotate(90deg);
-      padding: 0;
-    }
   @media (max-width: 960px), (max-height: 620px) {
     .overlay:not(#overlay-start) { padding: 8px 12px; }
     .overlay-card {

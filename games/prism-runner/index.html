@@ -12,7 +12,7 @@
   <link rel="stylesheet" href="../../shared/fx.css">
   <link rel="stylesheet" href="../../shared/ui.css">
   <link rel="stylesheet" href="./css/prism-runner.css">
-  <script defer data-mobile="prism-runner" data-orientation="landscape" src="../../shared/mobile.js?v=6"></script>
+  <script defer data-mobile="prism-runner" data-orientation="landscape" src="../../shared/mobile.js?v=7"></script>
 </head>
 <body>
   <div class="ui-stage" id="pr-stage">
@@ -25,7 +25,7 @@
         <div class="ui-pill"><span>得分</span><strong id="pr-score">0</strong></div>
         <div class="ui-pill"><span>连击</span><strong id="pr-combo">×1</strong></div>
       </div>
-      <div>
+      <div data-screen-slot>
         <button type="button" class="ui-chip" id="pr-sectors-btn">赛道</button>
         <button type="button" class="ui-chip" id="pr-pause-btn" aria-pressed="false">暂停</button>
         <button type="button" class="ui-chip" id="pr-mute-btn" aria-pressed="false" title="静音">🔊</button>
@@ -39,7 +39,7 @@
       <button type="button" class="ui-chip ui-chip--accent" id="pr-dash-btn">⚡ 相位冲刺</button>
     </div>
 
-    <section class="ui-overlay" id="pr-title-overlay" aria-label="选择赛道与开始">
+    <section class="ui-overlay" id="pr-title-overlay" data-screen-slot="overlay-corner" aria-label="选择赛道与开始">
       <div class="ui-panel">
         <div class="ui-panel-head">
           <div>

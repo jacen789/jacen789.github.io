@@ -197,7 +197,7 @@ test('daily stamp ledger tracks consecutive UTC streaks, builds portal daily tou
   assert.ok(share.includes('◆◇ 1/2') && share.includes('连续 3 天') && share.includes('引力弦'));
 });
 
-test('shared/mobile.js shows explicit prompt + switch/exit buttons and never hijacks gameplay gestures', async () => {
+test('shared/mobile.js enforces single-entry screen controls across portrait/landscape/desktop, sessionStorage & custom targets', async () => {
   const fs = await import('node:fs');
   const vm = await import('node:vm');
   const src = fs.readFileSync(new URL('../shared/mobile.js', import.meta.url), 'utf8');
@@ -210,142 +210,238 @@ test('shared/mobile.js shows explicit prompt + switch/exit buttons and never hij
       this.attrs = new Map();
       this.children = [];
       this.parentNode = null;
+      this.parentElement = null;
       this.className = '';
       this.textContent = '';
       this.hidden = false;
       this.id = '';
       this.dataset = {};
-      this.classList = { add() {}, remove() {}, toggle() {} };
+      this.classList = {
+        add: (...cls) => { this.className = [...new Set([...this.className.split(/\s+/).filter(Boolean), ...cls])].join(' '); },
+        remove: (...cls) => { this.className = this.className.split(/\s+/).filter((c) => c && !cls.includes(c)).join(' '); },
+        contains: (c) => this.className.split(/\s+/).includes(c),
+        toggle: (c, f) => {
+          const has = this.classList.contains(c);
+          const next = f === undefined ? !has : Boolean(f);
+          if (next) this.classList.add(c);
+          else this.classList.remove(c);
+        },
+      };
       this.blurred = false;
     }
     setAttribute(k, v) { this.attrs.set(k, String(v)); }
     getAttribute(k) { return this.attrs.get(k) ?? null; }
     toggleAttribute(k, f) { if (f === false) this.attrs.delete(k); else this.attrs.set(k, ''); }
+    closest(sel) {
+      if (sel !== '[hidden]') return null;
+      let cur = this;
+      while (cur) {
+        if (cur.hidden) return cur;
+        cur = cur.parentElement;
+      }
+      return null;
+    }
     append(...nodes) {
       for (const n of nodes) {
         if (n.parentNode) n.parentNode.children = n.parentNode.children.filter((c) => c !== n);
         n.parentNode = this;
+        n.parentElement = this;
         this.children.push(n);
       }
     }
-    blur() { this.blurred = true; }
-    querySelector(sel) {
-      const m = sel.match(/^\[([a-z0-9-]+)\]$/i);
-      for (const c of this.children) {
-        if (m && c.attrs.has(m[1])) return c;
-        const found = c.querySelector(sel);
-        if (found) return found;
+    prepend(...nodes) {
+      for (const n of [...nodes].reverse()) {
+        if (n.parentNode) n.parentNode.children = n.parentNode.children.filter((c) => c !== n);
+        n.parentNode = this;
+        n.parentElement = this;
+        this.children.unshift(n);
       }
-      return null;
+    }
+    blur() { this.blurred = true; }
+    querySelectorAll(sel) {
+      const m = sel.match(/^\[([a-z0-9-]+)\]$/i);
+      const out = [];
+      for (const c of this.children) {
+        if (m && c.attrs.has(m[1])) out.push(c);
+        out.push(...c.querySelectorAll(sel));
+      }
+      return out;
+    }
+    querySelector(sel) {
+      return this.querySelectorAll(sel)[0] || null;
     }
   }
 
-  let fsRequested = 0;
-  let fsExited = 0;
-  let lockCalls = [];
-  let unlockCalls = 0;
+  function createEnv({ width, height, touch, sessionMap = new Map(), throwSession = false }) {
+    let fsRequested = 0;
+    let fsExited = 0;
+    let lockCalls = [];
+    let unlockCalls = 0;
 
-  const doc = new EventTarget();
-  const root = new FakeEl('html');
-  const head = new FakeEl('head');
-  const body = new FakeEl('body');
-  const scriptEl = new FakeEl('script');
-  scriptEl.dataset = { mobile: 'zen-orbit', orientation: 'landscape' };
-  doc.documentElement = root;
-  doc.head = head;
-  doc.body = body;
-  doc.fullscreenEnabled = true;
-  doc.fullscreenElement = null;
-  doc.createElement = (tag) => new FakeEl(tag);
-  doc.getElementById = (id) => (head.children.find((c) => c.id === id) || null);
-  doc.querySelector = (sel) => {
-    if (sel === 'script[data-mobile]') return scriptEl;
-    return body.querySelector(sel);
-  };
-  root.requestFullscreen = async () => {
-    fsRequested += 1;
-    doc.fullscreenElement = root;
-    doc.dispatchEvent(new Event('fullscreenchange'));
-  };
-  doc.exitFullscreen = async () => {
-    fsExited += 1;
+    const doc = new EventTarget();
+    const root = new FakeEl('html');
+    const head = new FakeEl('head');
+    const body = new FakeEl('body');
+    const overlaySlot = new FakeEl('header');
+    overlaySlot.setAttribute('data-screen-slot', 'overlay');
+    const hudSlot = new FakeEl('nav');
+    hudSlot.setAttribute('data-screen-slot', '');
+    const deckPane = new FakeEl('section');
+    body.append(overlaySlot, hudSlot, deckPane);
+
+    const scriptEl = new FakeEl('script');
+    scriptEl.dataset = { mobile: 'zen-orbit', orientation: 'landscape' };
+    doc.documentElement = root;
+    doc.head = head;
+    doc.body = body;
+    doc.fullscreenEnabled = true;
     doc.fullscreenElement = null;
-    doc.dispatchEvent(new Event('fullscreenchange'));
-  };
+    doc.createElement = (tag) => new FakeEl(tag);
+    doc.getElementById = (id) => (head.children.find((c) => c.id === id) || null);
+    doc.querySelector = (sel) => (sel === 'script[data-mobile]' ? scriptEl : body.querySelector(sel));
+    doc.querySelectorAll = (sel) => body.querySelectorAll(sel);
 
-  const win = new EventTarget();
-  win.innerWidth = 360;
-  win.innerHeight = 640;
-  win.matchMedia = (q) => ({ matches: q.includes('pointer: coarse') });
-  win.setTimeout = setTimeout;
-  win.clearTimeout = clearTimeout;
-  win.location = { pathname: '/games/zen-orbit/' };
-  win.navigator = { maxTouchPoints: 5 };
-  win.screen = {
-    orientation: {
-      lock: async (dir) => { lockCalls.push(dir); },
-      unlock: () => { unlockCalls += 1; },
-    },
-  };
-  win.document = doc;
-  win.window = win;
+    const makeReqFs = (el) => async () => {
+      fsRequested += 1;
+      doc.fullscreenElement = el;
+      doc.dispatchEvent(new Event('fullscreenchange'));
+    };
+    root.requestFullscreen = makeReqFs(root);
+    deckPane.requestFullscreen = makeReqFs(deckPane);
+    doc.exitFullscreen = async () => {
+      fsExited += 1;
+      doc.fullscreenElement = null;
+      doc.dispatchEvent(new Event('fullscreenchange'));
+    };
 
-  vm.runInNewContext(src, {
-    window: win,
-    document: doc,
-    screen: win.screen,
-    navigator: win.navigator,
-    location: win.location,
-    matchMedia: win.matchMedia,
-    Event,
-    setTimeout,
-    clearTimeout,
-  });
+    const win = new EventTarget();
+    win.innerWidth = width;
+    win.innerHeight = height;
+    win.matchMedia = (q) => ({ matches: touch && q.includes('pointer: coarse') });
+    win.setTimeout = setTimeout;
+    win.clearTimeout = clearTimeout;
+    win.location = { pathname: '/games/zen-orbit/' };
+    win.navigator = { maxTouchPoints: touch ? 5 : 0 };
+    win.screen = {
+      orientation: {
+        lock: async (dir) => { lockCalls.push(dir); },
+        unlock: () => { unlockCalls += 1; },
+      },
+    };
+    if (throwSession) {
+      Object.defineProperty(win, 'sessionStorage', {
+        get() { throw new Error('SecurityError'); },
+      });
+    } else {
+      win.sessionStorage = {
+        getItem: (k) => (sessionMap.has(k) ? sessionMap.get(k) : null),
+        setItem: (k, v) => { sessionMap.set(k, String(v)); },
+      };
+    }
+    win.document = doc;
+    win.window = win;
 
-  // 1. No silent lock or fullscreen on load or gameplay gestures
-  assert.equal(fsRequested, 0);
-  assert.deepEqual(lockCalls, []);
-  win.dispatchEvent(new Event('click'));
-  win.dispatchEvent(new Event('touchend'));
-  win.dispatchEvent(new Event('pointerup'));
-  win.dispatchEvent(new Event('keydown'));
+    vm.runInNewContext(src, {
+      window: win,
+      document: doc,
+      screen: win.screen,
+      navigator: win.navigator,
+      location: win.location,
+      matchMedia: win.matchMedia,
+      Event,
+      setTimeout,
+      clearTimeout,
+    });
+
+    const visibleControls = () =>
+      doc.querySelectorAll('[data-screen-control]').filter((el) => !el.hidden && !el.closest('[hidden]'));
+
+    return {
+      win, doc, root, body, overlaySlot, hudSlot, deckPane,
+      get fsRequested() { return fsRequested; },
+      get fsExited() { return fsExited; },
+      get lockCalls() { return lockCalls; },
+      get unlockCalls() { return unlockCalls; },
+      visibleControls,
+    };
+  }
+
+  // Case 1: Mobile portrait -> prompt shown, topbar toggle hidden (strictly 1 visible control), zero silent hijack
+  const session = new Map();
+  const mob = createEnv({ width: 360, height: 640, touch: true, sessionMap: session });
+  assert.equal(mob.root.dataset.screenMode, 'prompt');
+  assert.equal(mob.fsRequested, 0);
+  assert.deepEqual(mob.lockCalls, []);
+  mob.win.dispatchEvent(new Event('click'));
+  mob.win.dispatchEvent(new Event('touchend'));
+  mob.win.dispatchEvent(new Event('pointerup'));
+  mob.win.dispatchEvent(new Event('keydown'));
   await settle();
-  assert.equal(fsRequested, 0, 'gameplay gestures must never hijack into fullscreen');
-  assert.deepEqual(lockCalls, [], 'gameplay gestures must never silently lock orientation');
+  assert.equal(mob.fsRequested, 0, 'gameplay gestures must never hijack into fullscreen');
+  assert.deepEqual(mob.lockCalls, [], 'gameplay gestures must never silently lock orientation');
 
-  // 2. Visible prompt bar with explicit switch and dismiss buttons
-  const bar = body.querySelector('[data-screen-mode]');
-  assert.ok(bar);
-  assert.equal(bar.getAttribute('data-screen-state'), 'prompt');
-  const promptEl = bar.querySelector('[data-screen-prompt]');
-  const toggleBtn = bar.querySelector('[data-screen-toggle]');
-  const dismissBtn = bar.querySelector('[data-screen-dismiss]');
-  assert.equal(promptEl.hidden, false);
-  assert.ok(promptEl.textContent.includes('横屏全屏'));
-  assert.equal(toggleBtn.hidden, false);
-  assert.equal(dismissBtn.hidden, false);
+  const promptBar = mob.body.querySelector('[data-screen-prompt-bar]');
+  const toggleBtn = mob.body.querySelector('[data-screen-toggle]');
+  const dismissBtn = mob.body.querySelector('[data-screen-dismiss]');
+  assert.equal(promptBar.hidden, false);
+  assert.equal(toggleBtn.hidden, true, 'topbar toggle must stay hidden while portrait prompt is open');
+  assert.equal(mob.visibleControls().length, 1, 'strictly 1 visible fullscreen control in prompt state');
 
-  // 3. Dismiss collapses prompt to compact button without switching screen
+  // Dismiss persists in sessionStorage and switches cleanly to single topbar button in overlay slot
   dismissBtn.dispatchEvent(new Event('click'));
-  assert.equal(bar.getAttribute('data-screen-state'), 'compact');
-  assert.equal(promptEl.hidden, true);
+  assert.equal(mob.root.dataset.screenMode, 'idle');
+  assert.equal(promptBar.hidden, true);
   assert.equal(toggleBtn.hidden, false);
-  assert.equal(fsRequested, 0);
+  assert.equal(toggleBtn.parentNode, mob.overlaySlot);
+  assert.equal(mob.visibleControls().length, 1);
 
-  // 4. Explicit switch enters fullscreen + landscape lock and exposes Exit button
+  // Dual-slot migration when overlay hides -> same single button moves into gameplay HUD slot
+  mob.overlaySlot.hidden = true;
+  mob.win.screenMode.sync();
+  assert.equal(toggleBtn.parentNode, mob.hudSlot);
+  assert.equal(mob.visibleControls().length, 1);
+
+  // Custom element target (mark-deck style): button reparents into deckPane on fullscreen & returns on exit
+  mob.win.screenMode.setTarget({ element: mob.deckPane, enterLabel: '全屏放映', exitLabel: '退出放映' });
+  assert.ok(toggleBtn.textContent.includes('全屏放映'));
   toggleBtn.dispatchEvent(new Event('click'));
   await settle();
-  assert.equal(fsRequested, 1);
-  assert.deepEqual(lockCalls, ['landscape']);
-  assert.equal(bar.getAttribute('data-screen-state'), 'active');
-  assert.equal(toggleBtn.getAttribute('aria-pressed'), 'true');
-  assert.ok(toggleBtn.textContent.includes('退出全屏'));
+  assert.equal(mob.fsRequested, 1);
+  assert.deepEqual(mob.lockCalls, ['landscape']);
+  assert.equal(mob.doc.fullscreenElement, mob.deckPane);
+  assert.equal(toggleBtn.parentNode, mob.deckPane);
+  assert.ok(toggleBtn.textContent.includes('退出放映'));
+  assert.equal(mob.visibleControls().length, 1);
 
-  // 5. Explicit exit leaves fullscreen + unlocks orientation
   toggleBtn.dispatchEvent(new Event('click'));
   await settle();
-  assert.equal(fsExited, 1);
-  assert.equal(unlockCalls, 1);
-  assert.equal(bar.getAttribute('data-screen-state'), 'compact');
-  assert.equal(toggleBtn.getAttribute('aria-pressed'), 'false');
+  assert.equal(mob.fsExited, 1);
+  assert.equal(mob.unlockCalls, 1, 'orientation.unlock must run once on exit');
+  assert.equal(toggleBtn.parentNode, mob.hudSlot);
+  assert.equal(mob.root.dataset.screenMode, 'idle');
+  assert.equal(mob.visibleControls().length, 1);
+
+  // Case 2: Next page in same session remembers dismissal -> starts directly in idle without re-prompting
+  const mobNext = createEnv({ width: 360, height: 640, touch: true, sessionMap: session });
+  assert.equal(mobNext.root.dataset.screenMode, 'idle');
+  assert.equal(mobNext.body.querySelector('[data-screen-prompt-bar]').hidden, true);
+  assert.equal(mobNext.visibleControls().length, 1);
+
+  // Case 3: Desktop & Mobile landscape start directly in idle (no prompt banner)
+  const desk = createEnv({ width: 1366, height: 768, touch: false });
+  assert.equal(desk.root.dataset.screenMode, 'idle');
+  assert.equal(desk.body.querySelector('[data-screen-prompt-bar]').hidden, true);
+  assert.equal(desk.visibleControls().length, 1);
+
+  const land = createEnv({ width: 640, height: 360, touch: true });
+  assert.equal(land.root.dataset.screenMode, 'idle');
+  assert.equal(land.body.querySelector('[data-screen-prompt-bar]').hidden, true);
+  assert.equal(land.visibleControls().length, 1);
+
+  // Case 4: Restricted browser throwing SecurityError on sessionStorage still boots & dismisses cleanly
+  const restricted = createEnv({ width: 360, height: 640, touch: true, throwSession: true });
+  assert.equal(restricted.root.dataset.screenMode, 'prompt');
+  restricted.body.querySelector('[data-screen-dismiss]').dispatchEvent(new Event('click'));
+  assert.equal(restricted.root.dataset.screenMode, 'idle');
+  assert.equal(restricted.visibleControls().length, 1);
 });

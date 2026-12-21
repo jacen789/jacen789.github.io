@@ -54,7 +54,25 @@ function installMobileLayout() {
     select(0);
   }
 
-  installScreenModeBar({ orientation });
+  installScreenMode({ orientation });
+}
+
+const SCREEN_PROMPT_DISMISS_KEY = 'jacen789_screen_prompt_dismissed_v1';
+
+function readSessionDismissed() {
+  try {
+    return window.sessionStorage?.getItem(SCREEN_PROMPT_DISMISS_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function writeSessionDismissed() {
+  try {
+    window.sessionStorage?.setItem(SCREEN_PROMPT_DISMISS_KEY, '1');
+  } catch {
+    // Restricted WebViews may throw SecurityError when accessing sessionStorage.
+  }
 }
 
 function injectScreenModeStyles() {
@@ -62,120 +80,34 @@ function injectScreenModeStyles() {
   const style = document.createElement('style');
   style.id = 'screen-mode-style';
   style.textContent = `
-.screen-mode-bar {
+.screen-mode-prompt {
   position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + 52px);
-  right: calc(env(safe-area-inset-right, 0px) + 10px);
+  top: calc(env(safe-area-inset-top, 0px) + 50px);
+  left: 50%;
+  transform: translateX(-50%);
   z-index: 9990;
   display: inline-flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 6px;
-  max-width: calc(100vw - 20px);
+  max-width: calc(100vw - 16px);
   padding: 5px 7px 5px 11px;
-  border-radius: 999px;
-  border: 1px solid rgba(226, 168, 75, 0.36);
-  background: rgba(11, 17, 29, 0.9);
+  border-radius: 16px;
+  border: 1px solid rgba(226, 168, 75, 0.38);
+  background: rgba(11, 17, 29, 0.92);
   color: #e6eef8;
   font: 600 12px/1.25 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
   backdrop-filter: blur(10px);
   box-sizing: border-box;
 }
-.screen-mode-bar[hidden] { display: none; }
-.screen-mode-bar[data-screen-state="compact"],
-.screen-mode-bar[data-screen-state="active"] {
-  padding: 3px;
-  border-color: rgba(148, 163, 184, 0.3);
-  background: rgba(11, 17, 29, 0.78);
+.screen-mode-prompt[hidden] { display: none !important; }
+.screen-mode-prompt--stage {
+  top: calc(env(safe-area-inset-top, 0px) + 106px);
 }
-.screen-mode-bar[data-screen-state="active"] {
-  border-color: rgba(92, 200, 255, 0.48);
-  background: rgba(11, 20, 34, 0.88);
-}
-.screen-mode-text {
-  color: #cbd5e1;
-  white-space: nowrap;
-}
-.screen-mode-status {
-  color: #fde68a;
-  font-weight: 500;
-}
-.screen-mode-btn {
-  appearance: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  min-height: 30px;
-  padding: 0 11px;
-  border-radius: 999px;
-  border: 1px solid transparent;
-  font: inherit;
-  cursor: pointer;
-  white-space: nowrap;
-  touch-action: manipulation;
-  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 120ms ease;
-}
-.screen-mode-btn:focus-visible {
-  outline: 2px solid #5cc8ff;
-  outline-offset: 2px;
-}
-.screen-mode-btn--primary {
-  background: #e2a84b;
-  color: #0b101b;
-  font-weight: 700;
-}
-.screen-mode-btn--primary:hover { background: #f0bc68; }
-.screen-mode-btn--compact {
-  background: transparent;
-  color: #dce8f5;
-}
-.screen-mode-btn--compact:hover {
-  background: rgba(92, 200, 255, 0.14);
-  color: #ffffff;
-}
-.screen-mode-btn--exit {
-  background: rgba(92, 200, 255, 0.18);
-  border-color: rgba(92, 200, 255, 0.55);
-  color: #e0f2fe;
-  font-weight: 700;
-}
-.screen-mode-btn--exit:hover {
-  background: rgba(92, 200, 255, 0.3);
-}
-.screen-mode-btn--dismiss {
-  background: rgba(148, 163, 184, 0.14);
-  color: #cbd5e1;
-  padding: 0 9px;
-}
-.screen-mode-btn--dismiss:hover {
-  background: rgba(148, 163, 184, 0.26);
-  color: #ffffff;
-}
-@media (pointer: coarse) {
-  .screen-mode-btn { min-height: 36px; padding: 0 12px; }
-}
-@media (max-width: 520px) {
-  .screen-mode-bar[data-screen-state="prompt"]:not(.screen-mode-bar--inline) {
-    top: calc(env(safe-area-inset-top, 0px) + 50px);
-    left: 50%;
-    right: auto;
-    transform: translateX(-50%);
-    flex-wrap: nowrap;
-    justify-content: space-between;
-    padding: 5px 7px 5px 11px;
-    border-radius: 16px;
-  }
-  .screen-mode-bar.screen-mode-bar--stage[data-screen-state="prompt"]:not(.screen-mode-bar--inline) {
-    top: calc(env(safe-area-inset-top, 0px) + 106px);
-  }
-}
-.screen-mode-bar--inline {
+.screen-mode-prompt--inline {
   position: relative;
   top: auto;
-  right: auto;
-  bottom: auto;
   left: auto;
   transform: none;
   flex-shrink: 0;
@@ -189,25 +121,138 @@ function injectScreenModeStyles() {
   box-shadow: none;
   z-index: 30;
 }
-.screen-mode-bar--inline .screen-mode-text {
+.screen-mode-prompt--inline .screen-mode-text {
   margin-right: auto;
 }
-.screen-mode-bar--corner {
-  top: auto;
-  bottom: calc(env(safe-area-inset-bottom, 0px) + 10px);
-  right: calc(env(safe-area-inset-right, 0px) + 10px);
+.screen-mode-text {
+  color: #cbd5e1;
+  white-space: nowrap;
 }
-@media (max-width: 980px), (pointer: coarse) and (max-height: 540px) {
-  .has-mobile-pages .screen-mode-bar--corner {
-    bottom: calc(env(safe-area-inset-bottom, 0px) + 64px);
-  }
+.screen-mode-btn {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  flex-shrink: 0;
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0 8px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  background: rgba(15, 23, 38, 0.72);
+  color: #dce8f5;
+  font: 600 12px/1.2 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  cursor: pointer;
+  white-space: nowrap;
+  touch-action: manipulation;
+  box-sizing: border-box;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, transform 120ms ease;
 }
-@media (max-height: 440px) {
-  .screen-mode-bar:not(.screen-mode-bar--inline):not(.screen-mode-bar--corner) {
-    top: calc(env(safe-area-inset-top, 0px) + 46px);
-    right: calc(env(safe-area-inset-right, 0px) + 8px);
-  }
-  .screen-mode-btn { min-height: 30px; padding: 0 10px; }
+.screen-mode-btn[hidden] { display: none !important; }
+.screen-mode-btn:hover {
+  background: rgba(92, 200, 255, 0.16);
+  border-color: rgba(92, 200, 255, 0.45);
+  color: #ffffff;
+}
+.screen-mode-btn:focus-visible {
+  outline: 2px solid #5cc8ff;
+  outline-offset: 2px;
+}
+.screen-mode-btn--icon {
+  padding: 0;
+  width: 30px;
+  height: 30px;
+  font-size: 14px;
+}
+.screen-mode-btn--primary {
+  padding: 0 11px;
+  border-color: transparent;
+  background: #e2a84b;
+  color: #0b101b;
+  font-weight: 700;
+}
+.screen-mode-btn--primary:hover {
+  background: #f0bc68;
+  border-color: transparent;
+  color: #0b101b;
+}
+.screen-mode-btn--accent {
+  padding: 0 11px;
+  border-color: rgba(226, 168, 75, 0.52);
+  background: rgba(226, 168, 75, 0.18);
+  color: #fde68a;
+  font-weight: 700;
+}
+.screen-mode-btn--accent:hover {
+  background: rgba(226, 168, 75, 0.3);
+  border-color: rgba(226, 168, 75, 0.78);
+  color: #fffbeb;
+}
+.screen-mode-btn--exit {
+  padding: 0 10px;
+  background: rgba(92, 200, 255, 0.2);
+  border-color: rgba(92, 200, 255, 0.58);
+  color: #e0f2fe;
+  font-weight: 700;
+}
+.screen-mode-btn--exit:hover {
+  background: rgba(92, 200, 255, 0.32);
+  border-color: rgba(92, 200, 255, 0.85);
+  color: #ffffff;
+}
+.screen-mode-btn--dismiss {
+  padding: 0 9px;
+  border-color: transparent;
+  background: rgba(148, 163, 184, 0.16);
+  color: #cbd5e1;
+}
+.screen-mode-btn--dismiss:hover {
+  background: rgba(148, 163, 184, 0.28);
+  border-color: transparent;
+  color: #ffffff;
+}
+.screen-mode-btn--float {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  right: calc(env(safe-area-inset-right, 0px) + 12px);
+  z-index: 9992;
+  min-height: 34px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
+  backdrop-filter: blur(10px);
+}
+.screen-mode-btn--overlay-corner {
+  position: absolute;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  right: calc(env(safe-area-inset-right, 0px) + 12px);
+  z-index: 25;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.4);
+  backdrop-filter: blur(8px);
+}
+.screen-mode-toast {
+  position: fixed;
+  bottom: calc(env(safe-area-inset-bottom, 0px) + 16px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 9995;
+  max-width: calc(100vw - 24px);
+  padding: 7px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(226, 168, 75, 0.36);
+  background: rgba(11, 17, 29, 0.92);
+  color: #fde68a;
+  font: 500 12px/1.35 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.screen-mode-toast[hidden] { display: none !important; }
+@media (pointer: coarse) {
+  .screen-mode-prompt .screen-mode-btn { min-height: 36px; }
+}
+@media (max-width: 520px) {
+  .screen-mode-btn--icon { width: 28px; height: 28px; min-width: 28px; min-height: 28px; font-size: 13px; }
+  .screen-mode-btn--exit { padding: 0 8px; font-size: 11px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .screen-mode-btn { transition: none; }
@@ -216,9 +261,27 @@ function injectScreenModeStyles() {
   (document.head || document.documentElement).append(style);
 }
 
-function installScreenModeBar({ orientation = 'landscape' } = {}) {
+function isElementVisible(el) {
+  if (!el || el.nodeType !== 1) return false;
+  if (typeof el.closest === 'function' && el.closest('[hidden]')) return false;
+  if (typeof window.getComputedStyle === 'function') {
+    let cur = el;
+    while (cur && cur.nodeType === 1 && cur !== document.documentElement) {
+      if (cur.hidden) return false;
+      const cs = window.getComputedStyle(cur);
+      if (cs) {
+        if (cs.display === 'none' || cs.visibility === 'hidden' || cs.opacity === '0') return false;
+        if (cur === el && cs.pointerEvents === 'none') return false;
+      }
+      cur = cur.parentElement;
+    }
+  }
+  return true;
+}
+
+function installScreenMode({ orientation = 'landscape' } = {}) {
   const root = document.documentElement;
-  if (!root || !document.body || document.querySelector('[data-screen-mode]')) return;
+  if (!root || !document.body || document.querySelector('[data-screen-toggle]')) return;
 
   const isToolShell = !location.pathname.includes('/games/')
     ? document.querySelector('.app-shell, .sound-shell')
@@ -228,85 +291,121 @@ function installScreenModeBar({ orientation = 'landscape' } = {}) {
     Boolean(window.matchMedia?.('(pointer: coarse)')?.matches) || (navigator.maxTouchPoints || 0) > 0;
   const isPortrait = () => (window.innerHeight || 0) > (window.innerWidth || 0);
   const wantLandscape = orientation === 'landscape';
-  const getRequestFn = () => root.requestFullscreen || root.webkitRequestFullscreen || null;
+
+  let targetConfig = null;
+  let orientationLocked = false;
+  let dismissed = readSessionDismissed();
+  let pending = false;
+  let statusTimer = 0;
+
+  const getTargetEl = () => targetConfig?.element || root;
+  const getRequestFn = (el = getTargetEl()) => el?.requestFullscreen || el?.webkitRequestFullscreen || null;
   const getExitFn = () => document.exitFullscreen || document.webkitExitFullscreen || null;
   const supportsFullscreen = () =>
     Boolean(getRequestFn()) && (document.fullscreenEnabled ?? document.webkitFullscreenEnabled) !== false;
   const supportsOrientationLock = () => Boolean(isTouch() && screen.orientation?.lock);
   const isStandaloneFullscreen = () => Boolean(window.matchMedia?.('(display-mode: fullscreen)')?.matches);
   const isFullscreenActive = () => Boolean(document.fullscreenElement || document.webkitFullscreenElement);
-
-  let orientationLocked = false;
-  let dismissed = false;
-  let pending = false;
-  let statusTimer = 0;
-
   const canSwitch = () => supportsFullscreen() || supportsOrientationLock();
   const isActive = () => isFullscreenActive() || orientationLocked;
 
   if (isStandaloneFullscreen() && !supportsOrientationLock()) return;
-  if (!canSwitch() && !(isTouch() && wantLandscape && isPortrait())) return;
 
   injectScreenModeStyles();
 
-  const bar = document.createElement('aside');
-  bar.className = isStageCanvas ? 'screen-mode-bar screen-mode-bar--stage' : 'screen-mode-bar';
-  bar.setAttribute('data-screen-mode', '');
-  bar.setAttribute('role', 'region');
-  bar.setAttribute('aria-label', '横屏全屏控制');
+  // 1. Portrait prompt banner (shown ONLY on mobile portrait when not dismissed in session)
+  const promptBar = document.createElement('aside');
+  promptBar.className = isStageCanvas
+    ? 'screen-mode-prompt screen-mode-prompt--stage'
+    : 'screen-mode-prompt';
+  promptBar.setAttribute('data-screen-prompt-bar', '');
+  promptBar.setAttribute('role', 'region');
+  promptBar.setAttribute('aria-label', '横屏全屏提示');
+  promptBar.hidden = true;
 
-  const promptEl = document.createElement('span');
-  promptEl.className = 'screen-mode-text';
-  promptEl.setAttribute('data-screen-prompt', '');
+  const promptText = document.createElement('span');
+  promptText.className = 'screen-mode-text';
+  promptText.setAttribute('data-screen-prompt', '');
 
-  const toggleBtn = document.createElement('button');
-  toggleBtn.type = 'button';
-  toggleBtn.className = 'screen-mode-btn';
-  toggleBtn.setAttribute('data-screen-toggle', '');
-  toggleBtn.setAttribute('data-fullscreen-toggle', '');
+  const promptEnterBtn = document.createElement('button');
+  promptEnterBtn.type = 'button';
+  promptEnterBtn.className = 'screen-mode-btn screen-mode-btn--primary';
+  promptEnterBtn.setAttribute('data-screen-prompt-toggle', '');
+  promptEnterBtn.setAttribute('data-screen-control', '');
 
   const dismissBtn = document.createElement('button');
   dismissBtn.type = 'button';
   dismissBtn.className = 'screen-mode-btn screen-mode-btn--dismiss';
   dismissBtn.setAttribute('data-screen-dismiss', '');
 
-  const statusEl = document.createElement('span');
-  statusEl.className = 'screen-mode-status';
-  statusEl.setAttribute('role', 'status');
-  statusEl.setAttribute('aria-live', 'polite');
-  statusEl.hidden = true;
+  promptBar.append(promptText, promptEnterBtn, dismissBtn);
+  if (isToolShell) {
+    promptBar.classList.add('screen-mode-prompt--inline');
+    isToolShell.prepend(promptBar);
+  } else {
+    document.body.append(promptBar);
+  }
 
-  bar.append(promptEl, toggleBtn, dismissBtn, statusEl);
-  document.body.append(bar);
+  // 2. The ONE AND ONLY persistent toggle/exit button (mounted in the active topbar slot)
+  const toggleBtn = document.createElement('button');
+  toggleBtn.type = 'button';
+  toggleBtn.className = 'screen-mode-btn screen-mode-btn--icon';
+  toggleBtn.setAttribute('data-screen-toggle', '');
+  toggleBtn.setAttribute('data-screen-control', '');
+  toggleBtn.hidden = true;
+
+  // 3. Polite status toast for restricted browser feedback
+  const statusToast = document.createElement('div');
+  statusToast.className = 'screen-mode-toast';
+  statusToast.setAttribute('data-screen-status', '');
+  statusToast.setAttribute('role', 'status');
+  statusToast.setAttribute('aria-live', 'polite');
+  statusToast.hidden = true;
+  document.body.append(statusToast);
 
   function showStatus(message) {
     window.clearTimeout(statusTimer);
-    statusEl.textContent = message;
-    statusEl.hidden = !message;
+    statusToast.textContent = message;
+    statusToast.hidden = !message;
     if (message) {
       statusTimer = window.setTimeout(() => {
-        statusEl.textContent = '';
-        statusEl.hidden = true;
+        statusToast.textContent = '';
+        statusToast.hidden = true;
       }, 3600);
     }
   }
 
-  function syncMountHost(state) {
+  function findActiveSlot() {
+    const slots = typeof document.querySelectorAll === 'function'
+      ? [...document.querySelectorAll('[data-screen-slot]')]
+      : [];
+    if (!slots.length) return null;
+    // Overlay/priority slots take precedence when visible (e.g. title/lobby overlay over gameplay topbar).
+    slots.sort((a, b) => {
+      const av = a.getAttribute('data-screen-slot') || '';
+      const bv = b.getAttribute('data-screen-slot') || '';
+      const pa = av === 'overlay' || av === 'overlay-corner' ? 1 : 0;
+      const pb = bv === 'overlay' || bv === 'overlay-corner' ? 1 : 0;
+      return pb - pa;
+    });
+    return slots.find(isElementVisible) || null;
+  }
+
+  function syncToggleHost() {
     const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
     if (fsEl && fsEl !== root && fsEl !== document.body && fsEl.nodeType === 1) {
-      bar.classList.remove('screen-mode-bar--inline', 'screen-mode-bar--corner');
-      if (bar.parentNode !== fsEl) fsEl.append(bar);
-      return;
+      if (toggleBtn.parentNode !== fsEl) fsEl.append(toggleBtn);
+      return ' screen-mode-btn--float';
     }
-    if (isToolShell && state === 'prompt') {
-      bar.classList.add('screen-mode-bar--inline');
-      bar.classList.remove('screen-mode-bar--corner');
-      if (bar.parentNode !== isToolShell) isToolShell.prepend(bar);
-      return;
+    const slot = findActiveSlot();
+    if (slot) {
+      if (toggleBtn.parentNode !== slot) slot.append(toggleBtn);
+      return slot.getAttribute('data-screen-slot') === 'overlay-corner'
+        ? ' screen-mode-btn--overlay-corner'
+        : '';
     }
-    bar.classList.remove('screen-mode-bar--inline');
-    bar.classList.toggle('screen-mode-bar--corner', Boolean(isToolShell && state === 'compact'));
-    if (bar.parentNode !== document.body) document.body.append(bar);
+    if (toggleBtn.parentNode !== document.body) document.body.append(toggleBtn);
+    return ' screen-mode-btn--float';
   }
 
   function syncUI() {
@@ -314,80 +413,91 @@ function installScreenModeBar({ orientation = 'landscape' } = {}) {
     const touch = isTouch();
     const portrait = isPortrait();
     const switchable = canSwitch();
-    const landscapeLabel = touch && wantLandscape;
+    const shouldPrompt = !active && !dismissed && touch && wantLandscape && portrait;
 
-    if (!active && !switchable && !(touch && wantLandscape && portrait)) {
-      bar.hidden = true;
-      return;
-    }
-    if (!active && !switchable && dismissed) {
-      bar.hidden = true;
-      return;
-    }
+    const placement = syncToggleHost();
 
-    bar.hidden = false;
-    const state = active ? 'active' : (dismissed ? 'compact' : 'prompt');
-    syncMountHost(state);
-    bar.setAttribute('data-screen-state', state);
-
-    if (state === 'active') {
-      promptEl.hidden = true;
-      dismissBtn.hidden = true;
+    if (active) {
+      root.dataset.screenMode = 'active';
+      promptBar.hidden = true;
+      const exitLabel = targetConfig?.exitLabel || (isFullscreenActive() ? '退出全屏' : '退出横屏');
       toggleBtn.hidden = false;
-      const exitText = isFullscreenActive() ? '退出全屏' : '退出横屏';
-      toggleBtn.className = 'screen-mode-btn screen-mode-btn--exit';
-      toggleBtn.textContent = `⤢ ${exitText}`;
+      toggleBtn.className = `screen-mode-btn screen-mode-btn--exit${placement}`;
+      toggleBtn.textContent = `⤢ ${exitLabel}`;
       toggleBtn.setAttribute('aria-pressed', 'true');
-      toggleBtn.setAttribute('aria-label', exitText);
+      toggleBtn.setAttribute('aria-label', exitLabel);
+      toggleBtn.title = `${exitLabel} (Esc)`;
       return;
     }
 
-    if (state === 'prompt') {
-      promptEl.hidden = false;
-      dismissBtn.hidden = false;
+    if (shouldPrompt) {
+      root.dataset.screenMode = 'prompt';
+      // Strict single-entry rule: hide the topbar button while the portrait prompt banner is open.
+      toggleBtn.hidden = true;
+      promptBar.hidden = false;
       if (!switchable) {
-        promptEl.textContent = '建议横屏体验，请旋转设备';
-        toggleBtn.hidden = true;
+        promptText.textContent = '建议横持手机体验';
+        promptEnterBtn.hidden = true;
         dismissBtn.textContent = '知道了';
         dismissBtn.setAttribute('aria-label', '关闭横屏提示');
         return;
       }
-      promptEl.textContent = landscapeLabel
-        ? (portrait ? '建议横屏全屏体验' : '可切换横屏全屏')
-        : '可切换全屏体验';
-      const enterText = landscapeLabel ? (supportsFullscreen() ? '横屏全屏' : '切换横屏') : '进入全屏';
-      toggleBtn.hidden = false;
-      toggleBtn.className = 'screen-mode-btn screen-mode-btn--primary';
-      toggleBtn.textContent = `⛶ ${enterText}`;
-      toggleBtn.setAttribute('aria-pressed', 'false');
-      toggleBtn.setAttribute('aria-label', `点击切换${enterText}`);
+      const enterText = supportsFullscreen() ? '横屏全屏' : '切换横屏';
+      promptText.textContent = '建议横屏全屏体验';
+      promptEnterBtn.hidden = false;
+      promptEnterBtn.textContent = `⛶ ${enterText}`;
+      promptEnterBtn.setAttribute('aria-pressed', 'false');
+      promptEnterBtn.setAttribute('aria-label', `点击切换${enterText}`);
       dismissBtn.textContent = '暂不';
-      dismissBtn.setAttribute('aria-label', '暂不切换，收起提示');
+      dismissBtn.setAttribute('aria-label', '暂不切换，本次会话不再提示');
       return;
     }
 
-    // Compact corner button after user dismissed the prompt or exited fullscreen
-    promptEl.hidden = true;
-    dismissBtn.hidden = true;
+    promptBar.hidden = true;
+    if (!switchable) {
+      root.dataset.screenMode = 'unsupported';
+      toggleBtn.hidden = true;
+      return;
+    }
+
+    root.dataset.screenMode = 'idle';
     toggleBtn.hidden = false;
-    const compactText = landscapeLabel ? (supportsFullscreen() ? '横屏全屏' : '横屏') : '全屏';
-    toggleBtn.className = 'screen-mode-btn screen-mode-btn--compact';
-    toggleBtn.textContent = `⛶ ${compactText}`;
+    const customEnter = targetConfig?.enterLabel || '';
+    if (customEnter) {
+      toggleBtn.className = `screen-mode-btn screen-mode-btn--accent${placement}`;
+      toggleBtn.textContent = `⛶ ${customEnter}`;
+      toggleBtn.setAttribute('aria-label', customEnter);
+      toggleBtn.title = customEnter;
+    } else {
+      const tip = touch && wantLandscape
+        ? (supportsFullscreen() ? '切换横屏全屏' : '切换横屏')
+        : '进入全屏';
+      toggleBtn.className = `screen-mode-btn screen-mode-btn--icon${placement}`;
+      toggleBtn.textContent = '⛶';
+      toggleBtn.setAttribute('aria-label', tip);
+      toggleBtn.title = tip;
+    }
     toggleBtn.setAttribute('aria-pressed', 'false');
-    toggleBtn.setAttribute('aria-label', `切换${compactText}`);
+  }
+
+  function markDismissed() {
+    dismissed = true;
+    writeSessionDismissed();
   }
 
   async function enterScreenMode() {
     let enteredFs = isFullscreenActive();
     let lockedDir = orientationLocked;
+    const targetEl = getTargetEl();
+    const reqFn = getRequestFn(targetEl);
 
-    if (!enteredFs && supportsFullscreen()) {
+    if (!enteredFs && reqFn && (document.fullscreenEnabled ?? document.webkitFullscreenEnabled) !== false) {
       try {
-        if (root.requestFullscreen) {
-          try { await root.requestFullscreen({ navigationUI: 'hide' }); }
-          catch { await root.requestFullscreen(); }
-        } else if (root.webkitRequestFullscreen) {
-          await root.webkitRequestFullscreen();
+        if (targetEl.requestFullscreen) {
+          try { await targetEl.requestFullscreen({ navigationUI: 'hide' }); }
+          catch { await targetEl.requestFullscreen(); }
+        } else if (targetEl.webkitRequestFullscreen) {
+          await targetEl.webkitRequestFullscreen();
         }
         enteredFs = isFullscreenActive();
       } catch {
@@ -401,12 +511,12 @@ function installScreenModeBar({ orientation = 'landscape' } = {}) {
         lockedDir = true;
         orientationLocked = true;
       } catch {
-        // Orientation lock may be rejected on devices or browsers without system permission.
+        // Orientation lock may be rejected on devices or browsers without permission.
       }
     }
 
     if (enteredFs || lockedDir) {
-      dismissed = true;
+      markDismissed();
       showStatus('');
     } else {
       showStatus('当前浏览器受限，可手动横屏或全屏');
@@ -428,12 +538,12 @@ function installScreenModeBar({ orientation = 'landscape' } = {}) {
       orientationLocked = false;
       try { screen.orientation?.unlock?.(); } catch {}
     }
-    dismissed = true;
+    markDismissed();
     showStatus('');
     syncUI();
   }
 
-  toggleBtn.addEventListener('click', async (event) => {
+  async function handleToggleClick(event) {
     if (pending) return;
     pending = true;
     try {
@@ -441,16 +551,17 @@ function installScreenModeBar({ orientation = 'landscape' } = {}) {
       else await enterScreenMode();
     } finally {
       pending = false;
-      // Avoid leaving button focused after pointer clicks so Space in games never toggles fullscreen.
-      if (event.detail > 0) toggleBtn.blur();
+      if (event?.detail > 0) event.currentTarget?.blur?.();
     }
-  });
+  }
 
+  toggleBtn.addEventListener('click', handleToggleClick);
+  promptEnterBtn.addEventListener('click', handleToggleClick);
   dismissBtn.addEventListener('click', (event) => {
-    dismissed = true;
+    markDismissed();
     showStatus('');
     syncUI();
-    if (event.detail > 0) dismissBtn.blur();
+    if (event?.detail > 0) dismissBtn.blur();
   });
 
   const onFullscreenChange = () => {
@@ -458,7 +569,7 @@ function installScreenModeBar({ orientation = 'landscape' } = {}) {
       orientationLocked = false;
       try { screen.orientation?.unlock?.(); } catch {}
     }
-    if (isFullscreenActive()) dismissed = true;
+    if (isFullscreenActive()) markDismissed();
     syncUI();
   };
 
@@ -466,6 +577,34 @@ function installScreenModeBar({ orientation = 'landscape' } = {}) {
   document.addEventListener('webkitfullscreenchange', onFullscreenChange);
   window.addEventListener('resize', syncUI, { passive: true });
   window.addEventListener('orientationchange', syncUI, { passive: true });
+
+  // Automatically migrate the single button across dual-view headers (e.g. lobby <-> gameplay).
+  const initialSlots = typeof document.querySelectorAll === 'function'
+    ? [...document.querySelectorAll('[data-screen-slot]')]
+    : [];
+  if (initialSlots.length > 1 && typeof MutationObserver !== 'undefined') {
+    const observed = new Set();
+    const observer = new MutationObserver(() => syncUI());
+    for (const slot of initialSlots) {
+      let cur = slot;
+      while (cur && cur !== document.body && cur !== document.documentElement) {
+        if (!observed.has(cur)) {
+          observed.add(cur);
+          observer.observe(cur, { attributes: true, attributeFilter: ['hidden', 'class', 'style'] });
+        }
+        cur = cur.parentElement;
+      }
+    }
+  }
+
+  window.screenMode = {
+    setTarget(config) {
+      targetConfig = config && config.element ? config : null;
+      syncUI();
+    },
+    sync: syncUI,
+    isActive,
+  };
 
   syncUI();
 }

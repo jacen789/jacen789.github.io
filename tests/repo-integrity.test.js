@@ -366,7 +366,8 @@ test('all production HTML avoids zoom-blocking viewport tags and production JS a
   }
 });
 
-test('games default to fullscreen and tools preserve browser controls', () => {
+test('games default to fullscreen and tools preserve browser controls with single-entry screen mode', () => {
+  const privateScreenApi = /\b(?:webkit|moz)?[Rr]equestFull[Ss]creen\b|\b(?:webkit)?[Ee]xitFullscreen\b|\bmozCancelFullScreen\b|\borientation\s*\??\.\s*lock\b/;
   for (const dir of appDirectories()) {
     const worker = path.join(dir, 'sw.js');
     const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.webmanifest'), 'utf8'));
@@ -379,7 +380,17 @@ test('games default to fullscreen and tools preserve browser controls', () => {
     assert.ok(['landscape', 'portrait'].includes(direction), dir);
     assert.equal(manifest.orientation, direction, dir);
     assert.equal(path.resolve(dir, script[2]), path.join(REPO_ROOT, 'shared/mobile.js'));
+    assert.ok(/\bdata-screen-slot\b/.test(html), `${dir}/index.html must declare a data-screen-slot for single-entry screen controls`);
     if (supportsOffline(dir)) assert.ok(fs.readFileSync(worker, 'utf8').includes(script[2]), dir);
+    for (const file of walkFiles(dir)) {
+      if (!file.endsWith('.js') || file.includes(`${path.sep}vendor${path.sep}`)) continue;
+      const src = fs.readFileSync(file, 'utf8');
+      assert.equal(
+        privateScreenApi.test(src),
+        false,
+        `${path.relative(REPO_ROOT, file)} must delegate fullscreen/orientation control to shared/mobile.js instead of calling browser APIs directly`
+      );
+    }
   }
 });
 
