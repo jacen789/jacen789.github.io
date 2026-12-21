@@ -13,8 +13,8 @@
 | 任务 | 阅读入口 | 实现或验证位置 |
 | --- | --- | --- |
 | 本地运行与测试 | [本地运行](README.md#本地运行)、[验证](README.md#验证) | [项目命令](package.json) |
-| 新增或修改游戏 | [游戏目录与接入步骤](games/README.md)、对应作品目录的 README（如有） | [游戏源码](games/)、[门户](index.html) |
-| 修改工具 | [工具目录与接入步骤](tools/README.md) | 对应工具根目录的 index.html 和 js/ |
+| 新增或修改游戏 | [游戏目录与接入步骤](games/README.md)、[作品规格模板](docs/work-spec-template.md)、对应作品 `README.md` | [游戏源码](games/)、[门户](index.html) |
+| 修改工具 | [工具目录与接入步骤](tools/README.md)、[作品规格模板](docs/work-spec-template.md)、对应作品 `README.md` | 对应工具根目录的 index.html 和 js/ |
 | 战绩与存储 | [备份与恢复](README.md#战绩备份与恢复) | [战绩模块](portal/js/portal-records.js)、[恢复测试](tests/play-session.test.js) |
 | 发布验收 | [质量检查表](docs/quality-checklist.md) | [仓库检查](tests/repo-integrity.test.js)、[浏览器回归](scripts/check-pages.py) |
 
@@ -33,9 +33,10 @@
 ### 文档命名与组织
 
 - 保留工具自动识别的入口名。各级 `README.md` 介绍所在目录，`AGENTS.md` 记录开发约定，`CLAUDE.md` 引用同一份约定。
-- 跨作品专题放在 `docs/`，单个作品的补充文档放在其目录下的 `docs/`。文件名用英文小写连字符，按「主题-用途」命名，如 `quality-checklist.md`、`game-records-format.md`。避免用日期、版本号、临时状态或作者名区分同一主题。
+- **先写单作品规格，再进行开发**：每个游戏和工具目录都必须维护独立的 `README.md` 规格说明（按 [作品规格模板](docs/work-spec-template.md) 覆盖产品定位与 Non-Goals、策划/任务规则与数值契约、交互状态机与视口预算、美术与音频规范、程序架构与数据契约、测试验收边界）。大型复杂作品可在其目录下的 `docs/` 拆分补充文档（如 `docs/design-spec.md`、`docs/architecture-spec.md`），并由该作品 `README.md` 统一索引。修改玩法、核心公式、交互状态、存储键或视口布局时，必须同步更新对应作品文档，防止文档腐烂误导后续开发。
+- 跨作品专题放在 `docs/`，单个作品的补充文档放在其目录下的 `docs/`。文件名用英文小写连字符，按「主题-用途」命名，如 `quality-checklist.md`、`work-spec-template.md`。避免用日期、版本号、临时状态或作者名区分同一主题。
 - 每篇文档只设一个一级标题，写明对象与用途。章节标题保持稳定，数量和版本写在正文。开头说明适用范围，操作说明给出相关路径、命令和预期结果。区分现行规则、实现说明和历史验收记录。
-- 同一规则只在一处维护，其他文档用相对链接引用。新增专题时从相关入口链接，移动时同步更新路径和章节锚点。修改后运行 `npm test` 检查文件名、一级标题和本地链接。
+- 同一规则只在一处维护，其他文档用相对链接引用。新增专题时从相关入口链接，移动时同步更新路径和章节锚点。修改后运行 `npm test` 检查文件名、一级标题、单作品规格覆盖和本地链接。
 
 ### 目录、职责与依赖
 

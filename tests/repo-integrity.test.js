@@ -459,6 +459,41 @@ test('Markdown documents have descriptive filenames, one title and valid local l
   }
 });
 
+test('every published work maintains a complete specification README and indexes any docs/ sub-specs', () => {
+  assert.ok(fs.existsSync(path.join(REPO_ROOT, 'docs/work-spec-template.md')), 'docs/work-spec-template.md must exist');
+  const requiredDimensions = [
+    { name: 'product/non-goals', pattern: /产品定位|非目标/ },
+    { name: 'rules/task', pattern: /规则|数值|玩法|任务|算法/ },
+    { name: 'interaction/viewport', pattern: /交互|状态机|视口|操控/ },
+    { name: 'visual/audio', pattern: /美术|音频|视觉/ },
+    { name: 'architecture/verification', pattern: /架构|数据|实现|测试|验证|验收/ },
+  ];
+
+  for (const dir of appDirectories()) {
+    const rel = path.relative(REPO_ROOT, dir).split(path.sep).join('/');
+    const readmePath = path.join(dir, 'README.md');
+    assert.ok(fs.existsSync(readmePath), `${rel} must maintain a README.md specification`);
+    const content = fs.readFileSync(readmePath, 'utf8').replace(/^```.*?^```/gms, '');
+    const h2Headings = [...content.matchAll(/^## +(.+)$/gm)].map(([, title]) => title.trim());
+    assert.ok(h2Headings.length >= 5, `${rel}/README.md must cover at least 5 core spec sections (found ${h2Headings.length})`);
+    const headingBlob = h2Headings.join('\n');
+    for (const dim of requiredDimensions) {
+      assert.match(headingBlob, dim.pattern, `${rel}/README.md missing ${dim.name} section`);
+    }
+    assert.match(content, /明确不做|Non-Goals/, `${rel}/README.md must explicitly define Non-Goals`);
+    assert.match(content, /data-screen-slot/, `${rel}/README.md must document single-entry screen-mode slot`);
+    assert.match(content, /npm run test:pages/, `${rel}/README.md must document browser regression command`);
+
+    const subDocsDir = path.join(dir, 'docs');
+    if (fs.existsSync(subDocsDir)) {
+      for (const entry of fs.readdirSync(subDocsDir)) {
+        if (!entry.endsWith('.md')) continue;
+        assert.ok(content.includes(`docs/${entry}`), `${rel}/README.md must index sub-spec docs/${entry}`);
+      }
+    }
+  }
+});
+
 test('published works have distinct routes, a local app entry and a working return path', () => {
   const routes = appDirectories().map(dir => path.relative(REPO_ROOT, dir).split(path.sep).join('/'));
   const portal = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
