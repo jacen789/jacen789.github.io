@@ -1,17 +1,22 @@
 /**
- * APEX DRIFT · Deterministic Spline Circuit & Slip-Angle Drift Physics Engine (Node-safe).
- * Features Catmull-Rom closed circuits, 3 handcrafted + daily procedural track,
- * slip-angle drift nitro charging, checkpoint-verified 3-lap time attack, and Ghost Replay.
+ * APEX DRIFT · Deterministic Spline Circuit, Counter-Steer Drift Physics & Ghost Codec (Node-safe).
+ * Features Catmull-Rom closed circuits with signed curvature, deterministic skyline architecture,
+ * yaw-inertia counter-steer powerslides, true inner-apex clipping, S-curve drift chains,
+ * demo autopilot, and compressed zero-backend URL Ghost Challenge codec.
  */
 
-import { clamp, lerp } from '../../../shared/app-kit.js';
+import {
+  clamp, compressToUrlToken, decompressFromUrlToken, lerp,
+} from '../../../shared/app-kit.js';
 import { createRngToolkit, formatUtcDateKey, hashSeed } from '../../../shared/rng.js';
 
 export const STORAGE_KEY = 'apex_drift_v1';
 export const TOTAL_LAPS = 3;
+export const CAMERA_MODES = ['chase25d', 'overhead'];
 const SAMPLES_PER_SEG = 20;
 const GHOST_SAMPLE_SEC = 0.08;
 const MAX_GHOST_FRAMES = 320;
+const MAX_SHARE_GHOST_FRAMES = 140;
 
 export const CIRCUITS = [
   {
@@ -59,6 +64,13 @@ export const CIRCUITS = [
   },
 ];
 
+export function wrapAngle(rad) {
+  let a = rad;
+  while (a > Math.PI) a -= Math.PI * 2;
+  while (a < -Math.PI) a += Math.PI * 2;
+  return a;
+}
+
 export function createDailyCircuit(dateKey = formatUtcDateKey()) {
   const rng = createRngToolkit(hashSeed(`apex-drift-daily:${dateKey}`));
   const count = 12;
@@ -99,6 +111,61 @@ function catmullRom(p0, p1, p2, p3, t) {
   );
 }
 
+function generateCircuitBuildings(circuit, samples, bounds, roadHalfWidth) {
+  const rng = createRngToolkit(hashSeed(`apex-drift-arch:${circuit.id}:${circuit.dailyDate || 'std'}`));
+  const buildings = [];
+  const margin = 240;
+  const minX = bounds.minX - margin;
+  const maxX = bounds.maxX + margin;
+  const minY = bounds.minY - margin;
+  const maxY = bounds.maxY + margin;
+  const accents = ['#5cc8ff', '#d9a74a', '#94a3b8'];
+
+  for (let attempt = 0; attempt < 220 && buildings.length < 34; attempt += 1) {
+    const w = Math.round(rng.range(48, 118));
+    const d = Math.round(rng.range(48, 110));
+    const h = Math.round(rng.range(38, 148));
+    const x = Math.round(rng.range(minX, maxX));
+    const y = Math.round(rng.range(minY, maxY));
+    const footprintRadius = Math.hypot(w, d) * 0.5;
+    const minRoadClearance = roadHalfWidth + footprintRadius + 46;
+
+    // Ensure building never overlaps the track ribbon or stays too far away to be seen
+    let nearestSq = Infinity;
+    for (let i = 0; i < samples.length; i += 2) {
+      const dx = x - samples[i].x;
+      const dy = y - samples[i].y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < nearestSq) nearestSq = d2;
+    }
+    const nearest = Math.sqrt(nearestSq);
+    if (nearest < minRoadClearance || nearest > roadHalfWidth + 320) continue;
+
+    // Keep clean spacing between buildings
+    let overlaps = false;
+    for (let i = 0; i < buildings.length; i += 1) {
+      const other = buildings[i];
+      const minGap = footprintRadius + Math.hypot(other.w, other.d) * 0.5 + 22;
+      if (Math.hypot(x - other.x, y - other.y) < minGap) {
+        overlaps = true;
+        break;
+      }
+    }
+    if (overlaps) continue;
+
+    buildings.push({
+      x,
+      y,
+      w,
+      d,
+      h,
+      accent: accents[buildings.length % accents.length],
+      tone: rng.range(0, 1),
+    });
+  }
+  return buildings;
+}
+
 export function buildTrackGeometry(circuit) {
   const ctrl = circuit.points;
   const n = ctrl.length;
@@ -133,18 +200,20 @@ export function buildTrackGeometry(circuit) {
     const len = Math.hypot(dx, dy) || 1;
     cur.tx = dx / len;
     cur.ty = dy / len;
+    // Right-hand normal in Y-down world coordinates
     cur.nx = -cur.ty;
     cur.ny = cur.tx;
     cur.heading = Math.atan2(cur.ty, cur.tx);
 
-    // Local curvature for highlighting tight apex curbs
+    // Signed local curvature: positive = right turn (inner curb at +nx/+ny), negative = left turn (-nx/-ny)
     const ax = cur.x - prev.x;
     const ay = cur.y - prev.y;
     const bx = next.x - cur.x;
     const by = next.y - cur.y;
-    const cross = Math.abs(ax * by - ay * bx);
+    const rawCross = ax * by - ay * bx;
     const segLen = (Math.hypot(ax, ay) * Math.hypot(bx, by)) || 1;
-    cur.curvature = cross / segLen;
+    cur.signedCurvature = rawCross / segLen;
+    cur.curvature = Math.abs(cur.signedCurvature);
 
     if (i > 0) totalLength += Math.hypot(cur.x - prev.x, cur.y - prev.y);
     cur.dist = totalLength;
@@ -154,12 +223,30 @@ export function buildTrackGeometry(circuit) {
     if (cur.y > maxY) maxY = cur.y;
   }
 
+  // Smoothed signed curvature over a 3-sample window for clean inner curbs & entry cues
+  for (let i = 0; i < samples.length; i += 1) {
+    const a = samples[(i - 1 + samples.length) % samples.length].signedCurvature;
+    const b = samples[i].signedCurvature;
+    const c = samples[(i + 1) % samples.length].signedCurvature;
+    samples[i].smoothCurvature = (a + b * 2 + c) * 0.25;
+  }
+
+  const bounds = { minX, maxX, minY, maxY };
+  const buildings = generateCircuitBuildings(circuit, samples, bounds, circuit.roadHalfWidth);
+  const gates = [
+    { id: 'start', label: 'START', index: 0, color: '#f5b942' },
+    { id: 's1', label: 'S1', index: Math.floor(samples.length * 0.30), color: '#5cc8ff' },
+    { id: 's2', label: 'S2', index: Math.floor(samples.length * 0.60), color: '#5cc8ff' },
+  ];
+
   return {
     circuit,
     samples,
     totalLength,
     roadHalfWidth: circuit.roadHalfWidth,
-    bounds: { minX, maxX, minY, maxY },
+    bounds,
+    buildings,
+    gates,
   };
 }
 
@@ -193,9 +280,7 @@ export function sampleGhostAt(frames, timeSec) {
     if (timeSec >= a[0] && timeSec <= b[0]) {
       const span = Math.max(0.0001, b[0] - a[0]);
       const t = (timeSec - a[0]) / span;
-      let da = b[3] - a[3];
-      while (da > Math.PI) da -= Math.PI * 2;
-      while (da < -Math.PI) da += Math.PI * 2;
+      const da = wrapAngle(b[3] - a[3]);
       return {
         x: lerp(a[1], b[1], t),
         y: lerp(a[2], b[2], t),
@@ -225,16 +310,27 @@ export function computeGhostSectorTimes(geometry, ghostFrames) {
   return s1 !== null || s2 !== null ? { 1: s1, 2: s2 } : null;
 }
 
-export function createRaceSession(circuitId = CIRCUITS[0].id, { ghostFrames = null, dateKey = formatUtcDateKey() } = {}) {
+export function createRaceSession(circuitId = CIRCUITS[0].id, options = {}) {
+  const {
+    ghostFrames = null,
+    dateKey = formatUtcDateKey(),
+    challenge = null,
+    isDemo = false,
+  } = options;
   const circuit = getCircuitById(circuitId, dateKey);
   const geometry = buildTrackGeometry(circuit);
   const start = geometry.samples[0];
-  const ghostPlayback = Array.isArray(ghostFrames) ? ghostFrames : null;
+  const activeGhost = Array.isArray(challenge?.frames)
+    ? challenge.frames
+    : (Array.isArray(ghostFrames) ? ghostFrames : null);
+
   return {
     circuit,
     geometry,
-    phase: 'countdown', // 'countdown' | 'racing' | 'paused' | 'finished'
-    countdownSec: 2.4,
+    isDemo: Boolean(isDemo),
+    challenge: challenge || null,
+    phase: isDemo ? 'racing' : 'countdown', // 'countdown' | 'racing' | 'paused' | 'finished'
+    countdownSec: isDemo ? 0 : 2.4,
     raceTimeSec: 0,
     lapStartSec: 0,
     lap: 1,
@@ -245,25 +341,33 @@ export function createRaceSession(circuitId = CIRCUITS[0].id, { ghostFrames = nu
     lastSampleIdx: 0,
     driftScore: 0,
     apexClips: 0,
+    apexStreak: 0,
     apexCooldown: 0,
     car: {
       x: start.x,
       y: start.y,
-      vx: 0,
-      vy: 0,
+      vx: isDemo ? Math.cos(start.heading) * 260 : 0,
+      vy: isDemo ? Math.sin(start.heading) * 260 : 0,
       heading: start.heading,
-      speed: 0,
+      yawVel: 0,
+      steerVisual: 0,
+      speed: isDemo ? 260 : 0,
       slipAngle: 0,
       drifting: false,
+      driftDir: 0, // -1 left | 0 none | +1 right
       driftTier: 0, // 0..3
       driftHoldSec: 0,
+      driftChain: 0,
+      chainWindowSec: 0,
       nitro: 45, // 0..100
       nitroActiveSec: 0,
       offTrack: false,
+      lastSkid: null,
     },
     skids: [],
-    ghostPlayback,
-    ghostSectorTimes: computeGhostSectorTimes(geometry, ghostPlayback),
+    newSkids: [],
+    ghostPlayback: activeGhost,
+    ghostSectorTimes: computeGhostSectorTimes(geometry, activeGhost),
     currentLapGhost: [],
     bestLapGhost: null,
     nextGhostSampleSec: 0,
@@ -273,8 +377,36 @@ export function createRaceSession(circuitId = CIRCUITS[0].id, { ghostFrames = nu
   };
 }
 
+/**
+ * Lightweight lookahead spline follower for the live 2.5D lobby showcase.
+ */
+export function computeDemoInput(session) {
+  const { geometry, car } = session;
+  const samples = geometry.samples;
+  const n = samples.length;
+  const closest = findClosestSample(geometry, car.x, car.y);
+  const aim = samples[(closest.index + 9) % n];
+  const bend = samples[(closest.index + 6) % n];
+  const innerBias = Math.abs(aim.smoothCurvature) >= 0.035
+    ? Math.sign(aim.smoothCurvature) * geometry.roadHalfWidth * 0.34
+    : 0;
+  const tx = aim.x + aim.nx * innerBias;
+  const ty = aim.y + aim.ny * innerBias;
+  const err = wrapAngle(Math.atan2(ty - car.y, tx - car.x) - car.heading);
+  const sharpTurn = Math.abs(bend.smoothCurvature) >= 0.044 || Math.abs(err) > 0.28;
+  return {
+    throttle: true,
+    left: err < -0.09,
+    right: err > 0.09,
+    brake: false,
+    drift: sharpTurn && car.speed > 170,
+    nitro: car.nitro >= 72 && Math.abs(bend.smoothCurvature) < 0.022 && Math.abs(err) < 0.14,
+  };
+}
+
 export function stepRace(session, dtSec, input = {}) {
   session.events = [];
+  session.newSkids = [];
   if (session.phase === 'paused' || session.phase === 'finished') return;
   const dt = clamp(dtSec, 0, 0.05);
 
@@ -299,15 +431,16 @@ export function stepRace(session, dtSec, input = {}) {
     session.liveSplit.age += dt;
     if (session.liveSplit.age > 2.4) session.liveSplit = null;
   }
+
   const car = session.car;
   const steer = clamp((input.right ? 1 : 0) - (input.left ? 1 : 0), -1, 1);
   const brake = Boolean(input.brake);
   const throttle = brake ? 0 : (input.throttle !== false ? 1 : 0);
-  const wantDrift = Boolean(input.drift) && car.speed > 125;
+  const wantDrift = Boolean(input.drift) && car.speed > (car.drifting ? 95 : 125);
 
   // Activate Apex Nitro when requested and >= 25 charge
   if (input.nitro && car.nitro >= 25 && car.nitroActiveSec <= 0.05) {
-    car.nitroActiveSec = Math.min(2.2, 0.8 + (car.nitro / 100) * 1.3);
+    car.nitroActiveSec = Math.min(2.2, 0.85 + (car.nitro / 100) * 1.3);
     car.nitro = Math.max(0, car.nitro - 45);
     session.events.push({ type: 'nitro' });
   }
@@ -315,52 +448,102 @@ export function stepRace(session, dtSec, input = {}) {
   if (car.nitroActiveSec > 0) {
     car.nitroActiveSec = Math.max(0, car.nitroActiveSec - dt);
   }
+  if (car.chainWindowSec > 0) {
+    car.chainWindowSec = Math.max(0, car.chainWindowSec - dt);
+    if (car.chainWindowSec === 0 && !car.drifting) car.driftChain = 0;
+  }
 
   const boostMult = car.nitroActiveSec > 0 ? 1.38 : 1.0;
   const offTrackDrag = car.offTrack ? 0.72 : 1.0;
 
-  // Steering & Drift Dynamics
+  // Steering & Counter-Steer Drift Dynamics with Yaw Inertia
   const wasDrifting = car.drifting;
-  car.drifting = wantDrift && Math.abs(steer) > 0.05;
+  if (!wasDrifting) {
+    if (wantDrift && Math.abs(steer) > 0.05) {
+      car.drifting = true;
+      car.driftDir = steer > 0 ? 1 : -1;
+      if (car.chainWindowSec > 0) {
+        car.driftChain = Math.min(6, car.driftChain + 1);
+      } else {
+        car.driftChain = 1;
+      }
+      car.chainWindowSec = 0;
+    } else {
+      car.drifting = false;
+      car.driftDir = 0;
+    }
+  } else if (!wantDrift) {
+    car.drifting = false;
+  }
 
-  const turnRate = car.drifting ? 3.25 : 2.35;
   const speedTurnFactor = clamp(car.speed / 120, 0.35, 1.15);
-  car.heading += steer * turnRate * speedTurnFactor * dt;
+  let targetYawRate;
+  if (car.drifting) {
+    // Counter-steering widens/straightens the slide without breaking the drift!
+    const steerAlign = steer * car.driftDir; // +1 into bend, 0 neutral, -1 counter-steer
+    if (steerAlign > 0.05) targetYawRate = car.driftDir * 3.4;
+    else if (steerAlign < -0.05) targetYawRate = car.driftDir * 0.45;
+    else targetYawRate = car.driftDir * 1.65;
+  } else {
+    targetYawRate = steer * 2.4;
+  }
 
-  // Release drift -> Mini-turbo slingshot if charged!
-  if (wasDrifting && !car.drifting && car.driftHoldSec >= 0.45) {
-    const bonus = clamp(car.driftHoldSec * 0.45, 0.28, 0.85);
-    car.nitroActiveSec = Math.max(car.nitroActiveSec, bonus);
-    const pts = Math.round(car.driftHoldSec * 220);
-    session.driftScore += pts;
-    session.events.push({ type: 'slingshot', points: pts, tier: car.driftTier });
+  const yawResponse = 1 - Math.exp(-(car.drifting ? 11.5 : 14.5) * dt);
+  car.yawVel = lerp(car.yawVel, targetYawRate * speedTurnFactor, yawResponse);
+  car.heading = wrapAngle(car.heading + car.yawVel * dt);
+  car.steerVisual = lerp(car.steerVisual, steer * 0.48, 1 - Math.exp(-16 * dt));
+
+  // Release drift -> Mini-turbo slingshot if charged, opening S-curve chain window!
+  if (wasDrifting && !car.drifting) {
+    car.lastSkid = null;
+    if (car.driftHoldSec >= 0.42) {
+      const chainMult = 1 + Math.min(4, Math.max(0, car.driftChain - 1)) * 0.25;
+      const bonus = clamp(car.driftHoldSec * 0.46 + (car.driftChain - 1) * 0.08, 0.28, 0.95);
+      car.nitroActiveSec = Math.max(car.nitroActiveSec, bonus);
+      const pts = Math.round(car.driftHoldSec * 220 * chainMult);
+      session.driftScore += pts;
+      car.chainWindowSec = 1.45;
+      session.events.push({
+        type: 'slingshot',
+        points: pts,
+        tier: car.driftTier,
+        chain: car.driftChain,
+      });
+    } else {
+      car.driftChain = 0;
+      car.chainWindowSec = 0;
+    }
+    car.driftDir = 0;
   }
 
   if (car.drifting) {
     car.driftHoldSec += dt;
-    car.driftTier = car.driftHoldSec >= 1.4 ? 3 : car.driftHoldSec >= 0.8 ? 2 : 1;
-    car.nitro = clamp(car.nitro + dt * 24, 0, 100);
-    session.driftScore += Math.round(dt * 140);
+    car.driftTier = car.driftHoldSec >= 1.35 ? 3 : car.driftHoldSec >= 0.72 ? 2 : 1;
+    const slipBoost = 1 + clamp(Math.abs(car.slipAngle) * 1.1, 0, 0.45);
+    car.nitro = clamp(car.nitro + dt * 24 * slipBoost, 0, 100);
+    const chainMult = 1 + Math.min(4, Math.max(0, car.driftChain - 1)) * 0.25;
+    session.driftScore += Math.round(dt * 140 * chainMult);
   } else {
     car.driftHoldSec = 0;
     car.driftTier = 0;
+    car.lastSkid = null;
   }
 
   const fwdX = Math.cos(car.heading);
   const fwdY = Math.sin(car.heading);
 
-  // Decompose velocity into forward & lateral components for crisp arcade slip angle
+  // Decompose velocity into forward & lateral components for tactile arcade slip angle
   const vFwd = car.vx * fwdX + car.vy * fwdY;
   const vLat = -car.vx * fwdY + car.vy * fwdX;
 
-  const accel = (throttle * 430 * boostMult - (brake ? 460 : 0)) * offTrackDrag;
-  const maxSpeed = 435 * boostMult * offTrackDrag;
+  const accel = (throttle * 435 * boostMult - (brake ? 460 : 0)) * offTrackDrag;
+  const maxSpeed = 440 * boostMult * offTrackDrag;
   let nextFwd = vFwd + accel * dt;
   nextFwd *= Math.pow(car.offTrack ? 0.56 : 0.86, dt);
   nextFwd = clamp(nextFwd, -110, maxSpeed);
 
-  // Low lateral grip during drift creates wide controllable powerslides!
-  const lateralGrip = car.drifting ? 2.4 : 7.6;
+  // Low lateral grip during drift creates wide controllable powerslides
+  const lateralGrip = car.drifting ? 2.25 : 7.8;
   const nextLat = vLat * Math.exp(-lateralGrip * dt);
 
   car.vx = fwdX * nextFwd - fwdY * nextLat;
@@ -374,52 +557,82 @@ export function stepRace(session, dtSec, input = {}) {
   const closest = findClosestSample(session.geometry, car.x, car.y);
   const halfW = session.geometry.roadHalfWidth;
   car.offTrack = closest.dist > halfW;
-  const wallLimit = halfW + 30;
+  const wallLimit = halfW + 28;
   if (closest.dist > wallLimit) {
     const sign = closest.signedOffset >= 0 ? 1 : -1;
     car.x = closest.sample.x + closest.sample.nx * sign * wallLimit;
     car.y = closest.sample.y + closest.sample.ny * sign * wallLimit;
     car.vx *= 0.72;
     car.vy *= 0.72;
+    car.driftChain = 0;
+    car.chainWindowSec = 0;
+    session.apexStreak = 0;
     session.events.push({ type: 'wall' });
   }
 
-  // Apex Clipping Bonus: tight drift kissing the curb of a high-curvature corner
+  // True Inner Apex Clipping Bonus: must hug the INSIDE curb of a high-curvature bend!
+  const signedCurv = closest.sample.signedCurvature;
+  const innerSide = signedCurv >= 0 ? 1 : -1;
+  const innerOffset = closest.signedOffset * innerSide;
   if (
     car.drifting
     && !car.offTrack
-    && car.speed > 140
-    && closest.sample.curvature >= 0.055
-    && closest.dist >= halfW * 0.32
+    && car.speed > 135
+    && closest.sample.curvature >= 0.05
+    && innerOffset >= halfW * 0.28
     && session.apexCooldown <= 0
   ) {
-    car.nitro = clamp(car.nitro + 25, 0, 100);
-    session.driftScore += 150;
     session.apexClips += 1;
-    session.apexCooldown = 1.4;
-    session.events.push({ type: 'apex', x: car.x, y: car.y, points: 150 });
+    session.apexStreak += 1;
+    const pts = 150 + Math.min(4, session.apexStreak - 1) * 50;
+    car.nitro = clamp(car.nitro + 25, 0, 100);
+    session.driftScore += pts;
+    session.apexCooldown = 1.35;
+    session.events.push({
+      type: 'apex',
+      x: car.x,
+      y: car.y,
+      points: pts,
+      combo: session.apexStreak,
+    });
   }
 
-  // Record twin tire skid marks while drifting
-  if (car.drifting && car.speed > 130) {
+  // Record twin tire skid segments while drifting (for both persistent canvas stamping & state)
+  if (car.drifting && car.speed > 125) {
     const rearX = car.x - fwdX * 14;
     const rearY = car.y - fwdY * 14;
-    const sideX = -fwdY * 7;
-    const sideY = fwdX * 7;
-    session.skids.push({
+    const sideX = -fwdY * 7.5;
+    const sideY = fwdX * 7.5;
+    const curPt = {
       x1: rearX + sideX,
       y1: rearY + sideY,
       x2: rearX - sideX,
       y2: rearY - sideY,
       tier: car.driftTier,
-      alpha: 0.75,
-    });
-    if (session.skids.length > 150) session.skids.shift();
+      alpha: 0.78,
+    };
+    if (car.lastSkid && Math.hypot(curPt.x1 - car.lastSkid.x1, curPt.y1 - car.lastSkid.y1) <= 44) {
+      session.newSkids.push({
+        px1: car.lastSkid.x1,
+        py1: car.lastSkid.y1,
+        px2: car.lastSkid.x2,
+        py2: car.lastSkid.y2,
+        x1: curPt.x1,
+        y1: curPt.y1,
+        x2: curPt.x2,
+        y2: curPt.y2,
+        tier: car.driftTier,
+        slip: clamp(Math.abs(car.slipAngle), 0, 1.2),
+      });
+    }
+    car.lastSkid = curPt;
+    session.skids.push(curPt);
+    if (session.skids.length > 180) session.skids.shift();
   }
 
-  // Ghost recording for current lap
+  // Ghost recording for current lap (skipped for lobby demo sessions)
   const lapElapsed = session.raceTimeSec - session.lapStartSec;
-  if (lapElapsed >= session.nextGhostSampleSec && session.currentLapGhost.length < MAX_GHOST_FRAMES) {
+  if (!session.isDemo && lapElapsed >= session.nextGhostSampleSec && session.currentLapGhost.length < MAX_GHOST_FRAMES) {
     session.currentLapGhost.push([
       Math.round(lapElapsed * 100) / 100,
       Math.round(car.x),
@@ -436,7 +649,12 @@ export function stepRace(session, dtSec, input = {}) {
     const refSec = session.ghostSectorTimes?.[sector];
     if (Number.isFinite(refSec)) {
       const deltaSec = Math.round((lapElapsed - refSec) * 100) / 100;
-      session.liveSplit = { sector, deltaSec, age: 0 };
+      session.liveSplit = {
+        sector,
+        deltaSec,
+        age: 0,
+        isChallenge: Boolean(session.challenge),
+      };
       session.events.push({ type: 'split', sector, deltaSec });
     }
   };
@@ -453,6 +671,13 @@ export function stepRace(session, dtSec, input = {}) {
   // Detect crossing start/finish line forward after hitting all 3 checkpoints
   if (session.furthestCheckpoint === 3 && session.lastSampleIdx > totalSamples * 0.8 && closest.index < totalSamples * 0.2) {
     const lapSec = session.raceTimeSec - session.lapStartSec;
+    if (session.isDemo) {
+      session.lapStartSec = session.raceTimeSec;
+      session.furthestCheckpoint = 0;
+      session.lastSampleIdx = closest.index;
+      return;
+    }
+
     session.lapTimes.push(lapSec);
     const beatSessionBest = lapSec < session.bestLapSec;
     if (beatSessionBest) {
@@ -473,13 +698,15 @@ export function stepRace(session, dtSec, input = {}) {
       session.events.push({ type: 'finish', lapSec });
     } else {
       session.lap += 1;
-      // Only replace ghostPlayback if no ghost exists yet or this lap beat the active ghost's lap time!
-      const playbackSec = Array.isArray(session.ghostPlayback) && session.ghostPlayback.length > 0
-        ? session.ghostPlayback[session.ghostPlayback.length - 1][0]
-        : Infinity;
-      if (beatSessionBest && session.bestLapGhost && (!session.ghostPlayback || lapSec < playbackSec)) {
-        session.ghostPlayback = session.bestLapGhost;
-        session.ghostSectorTimes = computeGhostSectorTimes(session.geometry, session.ghostPlayback);
+      // Preserve challenger ghost throughout a shared challenge; otherwise upgrade PB ghost only if faster!
+      if (!session.challenge) {
+        const playbackSec = Array.isArray(session.ghostPlayback) && session.ghostPlayback.length > 0
+          ? session.ghostPlayback[session.ghostPlayback.length - 1][0]
+          : Infinity;
+        if (beatSessionBest && session.bestLapGhost && (!session.ghostPlayback || lapSec < playbackSec)) {
+          session.ghostPlayback = session.bestLapGhost;
+          session.ghostSectorTimes = computeGhostSectorTimes(session.geometry, session.ghostPlayback);
+        }
       }
       session.events.push({ type: 'lap', lap: session.lap, lapSec });
     }
@@ -506,6 +733,9 @@ export function summarizeRace(session) {
   const timeBonus = Math.max(0, Math.round((90 - totalSec) * 120));
   const medalBonus = medal === 'GOLD' ? 3000 : medal === 'SILVER' ? 1500 : 500;
   const score = Math.max(100, timeBonus + medalBonus + session.driftScore);
+  const challengeDeltaSec = Number.isFinite(session.challenge?.totalSec)
+    ? Math.round((totalSec - session.challenge.totalSec) * 100) / 100
+    : null;
   return {
     circuitId: session.circuit.id,
     circuitName: session.circuit.name,
@@ -518,6 +748,130 @@ export function summarizeRace(session) {
     score,
     bestLapGhost: session.bestLapGhost,
     dailyDate: session.circuit.dailyDate || null,
+    challengeDeltaSec,
+  };
+}
+
+const CIRCUIT_CODES = ['neon-oval', 'harbor-hairpins', 'skyway-chicane', 'daily'];
+
+/**
+ * Uniformly resamples, delta-quantizes, and compresses a ghost lap into an ultra-compact URL token.
+ * Full links use up to 140 frames (~450 chars); QR mode uses 12-18 frames fitting QR Version 10 Level M (<= 213 bytes).
+ */
+export async function encodeGhostChallenge(summary, { maxFrames = MAX_SHARE_GHOST_FRAMES, quantStep = 1 } = {}) {
+  if (!summary || !Array.isArray(summary.bestLapGhost) || summary.bestLapGhost.length < 3) return null;
+  const src = summary.bestLapGhost;
+  const cIdx = CIRCUIT_CODES.indexOf(summary.circuitId);
+  if (cIdx < 0) return null;
+
+  const limit = clamp(Math.round(maxFrames), 8, MAX_SHARE_GHOST_FRAMES);
+  const count = Math.min(src.length, limit);
+  const durSec = Math.max(0.5, src[src.length - 1][0] - src[0][0]);
+  const qStep = clamp(Math.round(quantStep), 1, 20);
+  const hScale = qStep > 1 ? 16 : 50; // 0.06 rad in QR mode, 0.02 rad in full link mode
+
+  const delta = [];
+  let px = 0;
+  let py = 0;
+  let ph = 0;
+  for (let i = 0; i < count; i += 1) {
+    const t = src[0][0] + (count > 1 ? (i / (count - 1)) * durSec : 0);
+    const pose = sampleGhostAt(src, t) || { x: src[0][1], y: src[0][2], heading: src[0][3] };
+    const x = Math.round(pose.x / qStep);
+    const y = Math.round(pose.y / qStep);
+    const h = Math.round(wrapAngle(pose.heading) * hScale);
+    if (i === 0) {
+      delta.push(x, y, h);
+    } else {
+      const halfTurn = Math.round(Math.PI * hScale);
+      const fullTurn = halfTurn * 2;
+      let dh = h - ph;
+      while (dh > halfTurn) dh -= fullTurn;
+      while (dh < -halfTurn) dh += fullTurn;
+      delta.push(x - px, y - py, dh);
+    }
+    px = x;
+    py = y;
+    ph = h;
+  }
+
+  // Compact positional array: [version, circuitIdx, dailyDate, totalCs, bestCs, medalChar, qStep, durCs, ...deltas]
+  const payload = [
+    2,
+    cIdx,
+    summary.dailyDate || '',
+    Math.round(summary.totalSec * 100),
+    Math.round(summary.bestLapSec * 100),
+    String(summary.medal || 'B')[0],
+    qStep,
+    Math.round(durSec * 100),
+    ...delta,
+  ];
+  return compressToUrlToken(payload);
+}
+
+/**
+ * Validates and decodes a shared `#ghost=<token>` URL challenge back into playable ghost frames.
+ */
+export async function decodeGhostChallenge(token) {
+  if (typeof token !== 'string' || !token) return null;
+  const raw = await decompressFromUrlToken(token, 48 * 1024);
+  if (!raw) return null;
+  let parsed;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!Array.isArray(parsed) || parsed.length < 17 || parsed[0] !== 2) return null;
+  const [, cIdx, dailyDate, totalCs, bestCs, medalChar, qStep, durCs] = parsed;
+  const circuitId = CIRCUIT_CODES[cIdx];
+  if (!circuitId) return null;
+  if (circuitId === 'daily' && !/^\d{4}-\d{2}-\d{2}$/.test(String(dailyDate || ''))) return null;
+  if (!Number.isFinite(totalCs) || totalCs <= 0 || totalCs > 360000) return null;
+  if (!Number.isFinite(bestCs) || bestCs <= 0 || bestCs > 360000) return null;
+  if (!Number.isFinite(qStep) || qStep < 1 || qStep > 20) return null;
+  if (!Number.isFinite(durCs) || durCs <= 0 || durCs > 360000) return null;
+
+  const flatLen = parsed.length - 8;
+  if (flatLen < 9 || flatLen > MAX_GHOST_FRAMES * 3 || flatLen % 3 !== 0) return null;
+  const count = flatLen / 3;
+  const durSec = durCs / 100;
+  const hScale = qStep > 1 ? 16 : 50;
+
+  const frames = [];
+  let x = 0;
+  let y = 0;
+  let h = 0;
+  for (let i = 0; i < count; i += 1) {
+    const baseIdx = 8 + i * 3;
+    const dx = parsed[baseIdx];
+    const dy = parsed[baseIdx + 1];
+    const dh = parsed[baseIdx + 2];
+    if (!Number.isFinite(dx) || !Number.isFinite(dy) || !Number.isFinite(dh)) return null;
+    if (i === 0) {
+      x = dx;
+      y = dy;
+      h = dh;
+    } else {
+      x += dx;
+      y += dy;
+      h += dh;
+    }
+    const wx = Math.round(x * qStep);
+    const wy = Math.round(y * qStep);
+    if (Math.abs(wx) > 10000 || Math.abs(wy) > 10000) return null;
+    const tSec = count > 1 ? Math.round(((i / (count - 1)) * durSec) * 100) / 100 : 0;
+    frames.push([tSec, wx, wy, Math.round(wrapAngle(h / hScale) * 100) / 100]);
+  }
+  const medalMap = { G: 'GOLD', S: 'SILVER', B: 'BRONZE' };
+  return {
+    circuitId,
+    dailyDate: circuitId === 'daily' ? dailyDate : '',
+    totalSec: totalCs / 100,
+    bestLapSec: bestCs / 100,
+    medal: medalMap[medalChar] || 'BRONZE',
+    frames,
   };
 }
 
@@ -532,6 +886,7 @@ export function createDefaultRecords() {
     ghosts: {},
     dailyDate: '',
     dailyBestSec: 0,
+    cameraMode: 'chase25d',
   };
 }
 
@@ -548,6 +903,7 @@ export function normalizeRecords(raw, todayKey = formatUtcDateKey()) {
     ghosts: raw.ghosts && typeof raw.ghosts === 'object' ? { ...raw.ghosts } : {},
     dailyDate: typeof raw.dailyDate === 'string' ? raw.dailyDate : '',
     dailyBestSec: Number.isFinite(raw.dailyBestSec) ? raw.dailyBestSec : 0,
+    cameraMode: CAMERA_MODES.includes(raw.cameraMode) ? raw.cameraMode : 'chase25d',
   };
   if (next.dailyDate && next.dailyDate !== todayKey) {
     delete next.bestTimes.daily;

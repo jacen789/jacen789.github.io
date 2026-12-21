@@ -4,8 +4,8 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>极弯漂移 · APEX DRIFT</title>
-  <meta name="description" content="俯视角霓虹极弯漂移计时赛，真实侧滑角蓄力氮气、幽灵车回放与每日赛道挑战。">
-  <meta name="theme-color" content="#090c14">
+  <meta name="description" content="2.5D 追尾霓虹漂移计时赛：反打侧滑蓄能、三圈持久胎痕画布、零后端幽灵车链接挑战与每日赛道。">
+  <meta name="theme-color" content="#070a12">
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
   <link rel="stylesheet" href="../../shared/mobile.css">
@@ -16,27 +16,28 @@
 </head>
 <body>
   <main class="ui-stage" id="drift-stage">
-    <canvas id="drift-canvas" aria-label="极弯漂移赛道画布"></canvas>
+    <canvas id="drift-canvas" aria-label="极弯漂移 2.5D 赛道画布"></canvas>
 
-    <header class="ui-hud" aria-label="赛道遥测">
+    <header class="ui-hud" id="race-hud" hidden aria-label="赛道遥测">
       <div>
         <a class="ui-chip" href="../../index.html" aria-label="返回作品库">← 作品库</a>
         <div class="ui-pill"><span>圈数</span><strong id="hud-lap">1 / 3</strong></div>
         <div class="ui-pill"><span>计时</span><strong id="hud-time">00:00.00</strong></div>
       </div>
-      <div>
+      <div class="hud-telemetry">
         <div class="ui-pill"><span>时速</span><strong id="hud-speed">0 km/h</strong></div>
         <div class="ui-pill" aria-label="氮气充能">
           <span>NITRO</span>
           <div class="nitro-bar"><div class="nitro-fill" id="hud-nitro-fill"></div></div>
         </div>
-        <div class="ui-pill"><span>漂移分</span><strong id="hud-drift">0</strong></div>
+        <div class="ui-pill hud-drift-pill"><span>漂移</span><strong id="hud-drift">0</strong></div>
       </div>
       <div data-screen-slot>
-        <button type="button" class="ui-chip" id="btn-mute" aria-pressed="false" aria-label="切换静音" title="切换静音（M）">🔊</button>
-        <button type="button" class="ui-chip" id="btn-pause" hidden title="暂停比赛（Esc）">暂停</button>
-        <button type="button" class="ui-chip" id="btn-restart" title="快速重开（R）">重开</button>
-        <button type="button" class="ui-chip" id="btn-lobby" title="选择赛道">赛道</button>
+        <button type="button" class="ui-chip" id="btn-camera" aria-pressed="true" aria-label="切换视角（快捷键 C）">2.5D</button>
+        <button type="button" class="ui-chip" id="btn-mute" aria-pressed="false" aria-label="切换静音（快捷键 M）">🔊</button>
+        <button type="button" class="ui-chip" id="btn-pause" hidden aria-label="暂停比赛（快捷键 Esc）">暂停</button>
+        <button type="button" class="ui-chip" id="btn-restart" aria-label="快速重开（快捷键 R）">重开</button>
+        <button type="button" class="ui-chip" id="btn-lobby" aria-label="选择赛道">赛道</button>
       </div>
     </header>
 
@@ -46,23 +47,27 @@
         <button type="button" class="drive-pad" data-action="right" aria-label="右转">▶</button>
       </div>
       <div class="touch-group">
-        <button type="button" class="drive-pad drive-pad--drift" data-action="drift" aria-label="按住漂移">漂移</button>
-        <button type="button" class="drive-pad drive-pad--nitro" data-action="nitro" aria-label="氮气加速">氮气</button>
+        <button type="button" class="drive-pad drive-pad--nitro" id="pad-nitro" data-action="nitro" aria-label="氮气加速">氮气</button>
+        <button type="button" class="drive-pad drive-pad--drift" id="pad-drift" data-action="drift" aria-label="按住漂移">漂移</button>
       </div>
     </div>
 
-    <section class="ui-overlay" id="lobby-overlay" role="dialog" aria-modal="true" data-screen-slot="overlay-corner" aria-label="选择赛道">
-      <div class="ui-panel">
+    <section class="ui-overlay lobby-showcase" id="lobby-overlay" role="dialog" aria-modal="true" data-screen-slot="overlay-corner" aria-labelledby="lobby-title">
+      <div class="ui-panel lobby-panel">
         <div class="ui-panel-head">
           <div>
-            <p class="ui-eyebrow">APEX DRIFT · TIME ATTACK &amp; GHOST REPLAY</p>
-            <h1>极弯漂移</h1>
+            <p class="ui-eyebrow">APEX DRIFT · 2.5D TIME ATTACK &amp; GHOST DUEL</p>
+            <h1 id="lobby-title">极弯漂移</h1>
           </div>
           <div class="ui-career" id="career-strip">最佳分 0 · 金牌 0 枚</div>
         </div>
+        <div class="challenge-banner" id="challenge-banner" hidden>
+          <span id="challenge-text">幽灵挑战已就绪</span>
+          <button type="button" class="ui-chip" id="btn-clear-challenge">退出挑战</button>
+        </div>
         <div class="circuit-grid" id="circuit-grid" role="radiogroup" aria-label="选择挑战赛道"></div>
-        <div class="ui-panel-head">
-          <p class="key-hint">自动给油 · <kbd class="ui-kbd">A</kbd><kbd class="ui-kbd">D</kbd> 转向 · <kbd class="ui-kbd">Space</kbd> 漂移 · <kbd class="ui-kbd">Shift</kbd> 氮气 · <kbd class="ui-kbd">Esc</kbd> 暂停 · <kbd class="ui-kbd">M</kbd> 静音</p>
+        <div class="ui-panel-head lobby-footer">
+          <p class="key-hint">自动给油 · <kbd class="ui-kbd">A</kbd><kbd class="ui-kbd">D</kbd> 转向/反打 · <kbd class="ui-kbd">Space</kbd> 漂移 · <kbd class="ui-kbd">Shift</kbd> 氮气 · <kbd class="ui-kbd">C</kbd> 视角 · <kbd class="ui-kbd">Esc</kbd> 暂停</p>
           <div class="action-btns">
             <a class="ui-chip" href="../../index.html#game-backup">备份战绩</a>
             <button type="button" class="ui-btn-primary fx-press" id="btn-start">发车冲刺</button>
@@ -71,12 +76,12 @@
       </div>
     </section>
 
-    <section class="ui-overlay" id="pause-overlay" role="dialog" aria-modal="true" hidden aria-label="比赛已暂停">
+    <section class="ui-overlay" id="pause-overlay" role="dialog" aria-modal="true" hidden aria-labelledby="pause-title">
       <div class="ui-panel ui-panel--compact">
         <div class="ui-panel-head">
           <div>
             <p class="ui-eyebrow" id="pause-circuit">APEX DRIFT</p>
-            <h2>比赛已暂停</h2>
+            <h2 id="pause-title">比赛已暂停</h2>
           </div>
           <div class="ui-career" id="pause-time">00:00.00</div>
         </div>
@@ -90,7 +95,7 @@
       </div>
     </section>
 
-    <section class="ui-overlay" id="result-overlay" role="dialog" aria-modal="true" hidden aria-label="完赛结算">
+    <section class="ui-overlay" id="result-overlay" role="dialog" aria-modal="true" hidden aria-labelledby="res-headline">
       <div class="ui-panel ui-panel--compact">
         <div class="ui-panel-head">
           <div>
@@ -105,12 +110,16 @@
           <div class="res-card"><span>综合积分</span><strong id="res-score">0</strong></div>
         </div>
         <div class="lap-strip" id="res-laps"></div>
-        <div class="ui-panel-head">
+        <div class="result-actions">
+          <div class="ui-group">
+            <button type="button" class="ui-chip" id="btn-share-score">分享幽灵挑战</button>
+            <button type="button" class="ui-chip" id="btn-share-qr">挑战二维码</button>
+            <button type="button" class="ui-chip" id="btn-export-poster">胎痕海报</button>
+          </div>
           <div class="ui-group">
             <button type="button" class="ui-chip" id="btn-res-lobby">更换赛道</button>
-            <button type="button" class="ui-chip" id="btn-share-score">分享战绩</button>
+            <button type="button" class="ui-btn-primary fx-press" id="btn-retry">挑战幽灵车</button>
           </div>
-          <button type="button" class="ui-btn-primary fx-press" id="btn-retry">挑战幽灵车</button>
         </div>
       </div>
     </section>

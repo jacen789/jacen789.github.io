@@ -1,5 +1,5 @@
 .nitro-bar {
-  width: 72px;
+  width: 66px;
   height: 7px;
   border-radius: 999px;
   background: rgba(148, 163, 184, 0.22);
@@ -27,8 +27,8 @@
 
 @media (hover: hover) and (pointer: fine) {
   .touch-controls {
-    opacity: 0.24;
-    &:hover { opacity: 0.88; }
+    opacity: 0.16;
+    &:hover { opacity: 0.85; }
   }
 }
 
@@ -52,27 +52,65 @@
   font: 800 15px/1 inherit;
   cursor: pointer;
   touch-action: none;
+  transition: transform 90ms ease, border-color 140ms ease, opacity 140ms ease;
 
   &.is-active {
-    background: color-mix(in oklab, var(--ui-ice) 32%, rgba(15, 23, 42, 0.85));
+    background: color-mix(in oklab, var(--ui-ice) 32%, rgba(15, 23, 42, 0.88));
     border-color: var(--ui-ice);
     transform: scale(0.95);
   }
 }
 
 .drive-pad--drift {
-  border-color: rgba(92, 200, 255, 0.45);
+  min-width: 72px;
+  min-height: 62px;
+  border-color: rgba(92, 200, 255, 0.54);
   color: #bae6fd;
 }
 
 .drive-pad--nitro {
-  border-color: rgba(217, 167, 74, 0.55);
-  color: #fef08a;
+  border-color: rgba(217, 167, 74, 0.35);
+  color: rgba(254, 240, 138, 0.65);
+  opacity: 0.62;
+
+  &.is-ready {
+    opacity: 1;
+    border-color: rgba(245, 185, 66, 0.85);
+    color: #fef08a;
+    box-shadow: 0 0 14px rgba(245, 185, 66, 0.25);
+  }
 
   &.is-active {
     background: color-mix(in oklab, var(--ui-accent) 36%, rgba(15, 23, 42, 0.88));
     border-color: var(--ui-accent);
   }
+}
+
+/* Live 2.5D lobby showcase: let the sculpted track & demo car shine above the glass dock */
+.lobby-showcase {
+  align-items: flex-end;
+  padding-bottom: max(18px, env(safe-area-inset-bottom, 18px));
+  background: linear-gradient(180deg, rgba(6, 10, 18, 0.14) 0%, rgba(6, 10, 18, 0.42) 45%, rgba(6, 10, 18, 0.82) 100%);
+  backdrop-filter: none;
+}
+
+.lobby-panel {
+  background: rgba(9, 14, 26, 0.78);
+  backdrop-filter: blur(12px);
+}
+
+.challenge-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: color-mix(in oklab, #f472b6 14%, rgba(15, 23, 42, 0.85));
+  border: 1px solid rgba(244, 114, 182, 0.5);
+  color: #fbcfe8;
+  font-size: 12px;
+  font-weight: 700;
 }
 
 .circuit-grid {
@@ -83,7 +121,7 @@
 
 .circuit-card {
   text-align: left;
-  padding: 12px;
+  padding: 11px 12px;
   border-radius: 14px;
   border: 1px solid var(--ui-border);
   background: rgba(10, 15, 27, 0.72);
@@ -146,9 +184,48 @@
   font-variant-numeric: tabular-nums;
 }
 
+.result-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 780px) {
+  .ui-hud {
+    flex-wrap: nowrap;
+    gap: 6px;
+    padding: 8px 10px;
+  }
+  .ui-hud > div {
+    flex-wrap: nowrap;
+    gap: 5px;
+  }
+  .ui-hud .ui-chip,
+  .ui-hud .ui-pill {
+    white-space: nowrap;
+    padding: 5px 8px;
+    font-size: 11px;
+    min-height: 30px;
+  }
+  .ui-hud .ui-pill span { display: none; }
+  .hud-drift-pill,
+  #btn-lobby { display: none; }
+  .nitro-bar { width: 46px; }
+}
+
 @media (max-height: 430px) {
+  .lobby-showcase { padding-bottom: max(10px, env(safe-area-inset-bottom, 10px)); }
   .circuit-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
   .circuit-card { padding: 8px 10px; }
   .circuit-best, .key-hint { display: none; }
   .drive-pad { min-width: 50px; min-height: 50px; }
+  .drive-pad--drift { min-width: 62px; min-height: 54px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .drive-pad,
+  .nitro-fill,
+  .touch-controls { transition: none; }
 }

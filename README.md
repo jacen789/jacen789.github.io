@@ -31,7 +31,7 @@
 | **星轨地铁 · ORBIT METRO** | 轨道调度 | 3 张城市图、跨河隧道、多线换乘、周度三选一升级、智能线路建议与每日同局、三站自动通车开局 | [./games/orbit-metro/](./games/orbit-metro/) |
 | **合星物语 · PLANET MERGE** | 物理合星 | 2D 重力舱、精确落点虚影、同阶共振高亮、暂存震舱与一键微尘净化翻盘 | [./games/planet-merge/](./games/planet-merge/) |
 | **星脉节拍 · PULSE BEAT** | 音乐节奏 | 4 轨霓虹电音节奏挑战，纯 Web Audio 实时合成曲目、15 连击 Fever ×2、镜像/隐匿模组、毫秒快慢指示与一键校准 | [./games/pulse-beat/](./games/pulse-beat/) |
-| **极弯漂移 · APEX DRIFT** | 漂移竞速 | 俯视角霓虹极弯计时赛，真实侧滑角蓄能氮气弹射、贴弯回氮加成、幽灵车实时分段差与每日赛道 | [./games/apex-drift/](./games/apex-drift/) |
+| **极弯漂移 · APEX DRIFT** | 漂移竞速 | 2.5D 追尾霓虹极弯计时赛，反打侧滑蓄能与 S 弯连漂、真实内弯贴心、三圈持久胎痕海报与零后端幽灵车链接挑战 | [./games/apex-drift/](./games/apex-drift/) |
 
 ## 实用工具
 

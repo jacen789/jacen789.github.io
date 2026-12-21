@@ -5,6 +5,7 @@ import {
   CIRCUITS,
   createDailyCircuit,
   buildTrackGeometry,
+  computeDemoInput,
   computeGhostSectorTimes,
   createRaceSession,
   stepRace,
@@ -12,15 +13,32 @@ import {
   formatRaceTime,
   summarizeRace,
   applyRaceResult,
+  encodeGhostChallenge,
+  decodeGhostChallenge,
   createDefaultRecords,
   normalizeRecords,
 } from '../js/engine.js';
 import { DriftAudio } from '../js/audio.js';
 
-test('apex-drift builds smooth closed circuit geometry and deterministic daily circuits', () => {
+test('apex-drift builds smooth closed circuit geometry, signed curvature, clearance-safe buildings, and deterministic daily circuits', () => {
   const geom = buildTrackGeometry(CIRCUITS[0]);
-  assert.ok(geom.samples.length === CIRCUITS[0].points.length * 20);
+  assert.equal(geom.samples.length, CIRCUITS[0].points.length * 20);
   assert.ok(geom.totalLength > 2000);
+  assert.ok(geom.buildings.length >= 10, 'Circuit should generate deterministic skyline blocks');
+  assert.equal(geom.gates.length, 3);
+
+  // Every architectural block must keep safe clearance from all road samples
+  for (const b of geom.buildings) {
+    const minDist = geom.roadHalfWidth + Math.hypot(b.w, b.d) * 0.5 + 30;
+    for (const s of geom.samples) {
+      assert.ok(Math.hypot(b.x - s.x, b.y - s.y) >= minDist - 12, 'Building must not intrude onto track');
+    }
+  }
+
+  // Signed curvature matches magnitude and distinguishes left vs right bends on skyway-chicane
+  const chicane = buildTrackGeometry(CIRCUITS[2]);
+  assert.ok(chicane.samples.some((s) => s.signedCurvature > 0.05));
+  assert.ok(chicane.samples.some((s) => s.signedCurvature < -0.05));
 
   const d1 = createDailyCircuit('2026-12-20');
   const d2 = createDailyCircuit('2026-12-20');
@@ -29,33 +47,66 @@ test('apex-drift builds smooth closed circuit geometry and deterministic daily c
   assert.notDeepEqual(d1.points, d3.points);
 });
 
-test('apex-drift countdown transitions to racing, drifts charge nitro, and nitro triggers boost', () => {
+test('apex-drift supports counter-steer drift hold, S-curve drift chains, persistent skid emission, and demo autopilot', () => {
   const session = createRaceSession('neon-oval');
   assert.equal(session.phase, 'countdown');
 
   for (let i = 0; i < 60; i += 1) stepRace(session, 0.05, {});
   assert.equal(session.phase, 'racing');
 
-  // Accelerate along opening straightaway up to drift speed
+  // Accelerate up to drift speed
   for (let i = 0; i < 16; i += 1) stepRace(session, 0.05, { throttle: true });
   assert.ok(session.car.speed > 180);
 
-  // Hold drift + steer -> charges nitro and builds drift score
+  // Initiate right drift
   const nitroBefore = session.car.nitro;
-  for (let i = 0; i < 20; i += 1) stepRace(session, 0.05, { throttle: true, right: true, drift: true });
+  let emittedSkids = 0;
+  for (let i = 0; i < 10; i += 1) {
+    stepRace(session, 0.05, { throttle: true, right: true, drift: true });
+    emittedSkids += session.newSkids.length;
+  }
+  assert.equal(session.car.drifting, true);
+  assert.equal(session.car.driftDir, 1);
+  assert.ok(emittedSkids > 0, 'Drifting should emit incremental skid segments');
+
+  // Counter-steering LEFT while holding drift MUST sustain the slide without breaking driftHoldSec!
+  const holdBeforeCounter = session.car.driftHoldSec;
+  for (let i = 0; i < 6; i += 1) {
+    stepRace(session, 0.05, { throttle: true, left: true, drift: true });
+  }
+  assert.equal(session.car.drifting, true);
+  assert.ok(session.car.driftHoldSec > holdBeforeCounter);
   assert.ok(session.car.nitro > nitroBefore);
   assert.ok(session.driftScore > 0);
   assert.ok(session.skids.length > 0);
 
-  // Trigger nitro boost
+  // Release drift -> triggers Slingshot boost & opens S-curve chain window
+  stepRace(session, 0.05, { throttle: true, drift: false });
+  assert.ok(session.events.some((ev) => ev.type === 'slingshot'));
+  assert.ok(session.car.chainWindowSec > 0);
+
+  // Chain into an opposite-direction drift inside the chain window -> driftChain increments to 2
+  stepRace(session, 0.05, { throttle: true, left: true, drift: true });
+  assert.equal(session.car.driftChain, 2);
+
+  // Trigger nitro boost explicitly
+  session.car.nitroActiveSec = 0;
   stepRace(session, 0.05, { throttle: true, nitro: true });
   assert.ok(session.car.nitroActiveSec > 0);
+
+  // Demo autopilot yields valid driving controls
+  const demo = createRaceSession('harbor-hairpins', { isDemo: true });
+  assert.equal(demo.phase, 'racing');
+  const demoInput = computeDemoInput(demo);
+  assert.equal(demoInput.throttle, true);
+  assert.equal(typeof demoInput.drift, 'boolean');
 });
 
-test('apex-drift awards apex clipping nitro bonus and computes ghost sector splits', () => {
+test('apex-drift awards apex clipping ONLY on the true inner curb (not outer wall) and computes ghost sector splits', () => {
   const geom = buildTrackGeometry(CIRCUITS[1]); // harbor-hairpins has sharp bends
   const sharp = geom.samples.find((s) => s.curvature >= 0.06);
   assert.ok(sharp, 'Circuit must contain high-curvature apex sample');
+  const innerSide = sharp.signedCurvature >= 0 ? 1 : -1;
 
   const s1Sample = geom.samples[Math.floor(geom.samples.length * 0.3)];
   const s2Sample = geom.samples[Math.floor(geom.samples.length * 0.6)];
@@ -68,22 +119,85 @@ test('apex-drift awards apex clipping nitro bonus and computes ghost sector spli
   assert.equal(sectors[1], 4.2);
   assert.equal(sectors[2], 8.8);
 
-  const session = createRaceSession('harbor-hairpins', { ghostFrames: ghost });
-  session.phase = 'racing';
-  session.car.x = sharp.x + sharp.nx * (geom.roadHalfWidth * 0.6);
-  session.car.y = sharp.y + sharp.ny * (geom.roadHalfWidth * 0.6);
-  session.car.heading = sharp.heading;
-  session.car.vx = Math.cos(sharp.heading) * 240;
-  session.car.vy = Math.sin(sharp.heading) * 240;
-  session.car.speed = 240;
-  session.car.nitro = 20;
-  stepRace(session, 0.02, { throttle: true, right: true, drift: true });
-  assert.equal(session.apexClips, 1);
-  assert.ok(session.events.some((ev) => ev.type === 'apex'));
-  assert.ok(session.car.nitro >= 45);
+  // 1. Sliding near the OUTER edge of the same sharp turn must NOT award Apex Clip
+  const outerSession = createRaceSession('harbor-hairpins', { ghostFrames: ghost });
+  outerSession.phase = 'racing';
+  outerSession.car.x = sharp.x - sharp.nx * innerSide * (geom.roadHalfWidth * 0.6);
+  outerSession.car.y = sharp.y - sharp.ny * innerSide * (geom.roadHalfWidth * 0.6);
+  outerSession.car.heading = sharp.heading;
+  outerSession.car.vx = Math.cos(sharp.heading) * 240;
+  outerSession.car.vy = Math.sin(sharp.heading) * 240;
+  outerSession.car.speed = 240;
+  stepRace(outerSession, 0.02, { throttle: true, right: innerSide > 0, left: innerSide < 0, drift: true });
+  assert.equal(outerSession.apexClips, 0, 'Outer edge slide must not trigger inner apex clip');
+
+  // 2. Hugging the TRUE INNER curb triggers Apex Clip + nitro bonus + streak combo
+  const innerSession = createRaceSession('harbor-hairpins', { ghostFrames: ghost });
+  innerSession.phase = 'racing';
+  innerSession.car.x = sharp.x + sharp.nx * innerSide * (geom.roadHalfWidth * 0.6);
+  innerSession.car.y = sharp.y + sharp.ny * innerSide * (geom.roadHalfWidth * 0.6);
+  innerSession.car.heading = sharp.heading;
+  innerSession.car.vx = Math.cos(sharp.heading) * 240;
+  innerSession.car.vy = Math.sin(sharp.heading) * 240;
+  innerSession.car.speed = 240;
+  innerSession.car.nitro = 20;
+  stepRace(innerSession, 0.02, { throttle: true, right: innerSide > 0, left: innerSide < 0, drift: true });
+  assert.equal(innerSession.apexClips, 1);
+  assert.ok(innerSession.events.some((ev) => ev.type === 'apex' && ev.combo === 1));
+  assert.ok(innerSession.car.nitro >= 45);
 });
 
-test('apex-drift interpolates ghost car poses and persists track bests & ghost frames', () => {
+test('apex-drift compresses & validates zero-backend URL ghost challenges and tracks rival challenge margin', async () => {
+  const frames = [];
+  for (let i = 0; i < 180; i += 1) {
+    const t = Math.round(i * 0.08 * 100) / 100;
+    const ang = (i / 180) * Math.PI * 2;
+    frames.push([t, Math.round(Math.cos(ang) * 400), Math.round(Math.sin(ang) * 260), Math.round(ang * 100) / 100]);
+  }
+  const summary = {
+    circuitId: 'daily',
+    dailyDate: '2026-12-21',
+    totalSec: 39.42,
+    bestLapSec: 12.88,
+    medal: 'GOLD',
+    bestLapGhost: frames,
+  };
+
+  const token = await encodeGhostChallenge(summary);
+  assert.ok(typeof token === 'string' && token.length > 20 && token.length < 1800);
+
+  // Compact QR mode fits comfortably inside QR Studio Version 10 Level M (213 bytes) including production URL prefix
+  const qrToken = await encodeGhostChallenge(summary, { maxFrames: 12, quantStep: 6 });
+  assert.ok(typeof qrToken === 'string' && (`https://jacen789.github.io/games/apex-drift/#ghost=${qrToken}`).length <= 213);
+  const qrDecoded = await decodeGhostChallenge(qrToken);
+  assert.ok(qrDecoded && qrDecoded.frames.length === 12);
+
+  const decoded = await decodeGhostChallenge(token);
+  assert.ok(decoded);
+  assert.equal(decoded.circuitId, 'daily');
+  assert.equal(decoded.dailyDate, '2026-12-21');
+  assert.equal(decoded.totalSec, 39.42);
+  assert.equal(decoded.bestLapSec, 12.88);
+  assert.equal(decoded.medal, 'GOLD');
+  assert.ok(decoded.frames.length <= 140 && decoded.frames.length >= 100);
+  assert.equal(decoded.frames[0][1], frames[0][1]);
+
+  // Malformed tokens fail safely with null
+  assert.equal(await decodeGhostChallenge(''), null);
+  assert.equal(await decodeGhostChallenge('z.not-valid-base64!!!'), null);
+  assert.equal(await decodeGhostChallenge('u.e30'), null);
+
+  // Rival challenge session keeps rival ghost locked and computes win/loss delta
+  const challengeSession = createRaceSession('daily', { challenge: decoded, dateKey: '2026-12-21' });
+  assert.equal(challengeSession.ghostPlayback, decoded.frames);
+  challengeSession.raceTimeSec = 38.9;
+  challengeSession.bestLapSec = 12.5;
+  challengeSession.lapTimes = [13.2, 13.2, 12.5];
+  const challengeSummary = summarizeRace(challengeSession);
+  assert.equal(challengeSummary.challengeDeltaSec, -0.52);
+});
+
+test('apex-drift interpolates ghost poses, persists camera preference & track bests, preserves faster PB ghost, clears stale daily ghost, and keeps Synth audio safe', () => {
   const ghost = [
     [0, 0, 0, 0],
     [1, 100, 50, 1],
@@ -106,45 +220,45 @@ test('apex-drift interpolates ghost car poses and persists track bests & ghost f
   assert.equal(isNewTrackBest, true);
   assert.equal(records.goldMedals, 1);
   assert.equal(records.dailyDate, '2026-12-20');
+  assert.equal(records.cameraMode, 'chase25d');
   assert.ok(Array.isArray(records.ghosts.daily));
-});
 
-test('apex-drift preserves faster PB ghost on slow Lap 1, completes 3 laps, clears stale daily ghost on rollover, and uses canonical Synth keys', () => {
   const savedFastGhost = [[0, 0, 0, 0], [4, 50, 0, 0], [8.5, 100, 0, 0]];
-  const session = createRaceSession('neon-oval', { ghostFrames: savedFastGhost });
-  session.phase = 'racing';
-  const samples = session.geometry.samples;
+  const race = createRaceSession('neon-oval', { ghostFrames: savedFastGhost });
+  race.phase = 'racing';
+  const samples = race.geometry.samples;
   const finishLap = (lapDuration) => {
-    session.furthestCheckpoint = 3;
-    session.lastSampleIdx = samples.length - 2;
-    session.raceTimeSec += lapDuration;
-    session.car.x = samples[1].x;
-    session.car.y = samples[1].y;
-    session.car.vx = Math.cos(samples[1].heading) * 200;
-    session.car.vy = Math.sin(samples[1].heading) * 200;
-    session.car.heading = samples[1].heading;
-    session.currentLapGhost = [[0, 0, 0, 0], [lapDuration, 10, 0, 0]];
-    stepRace(session, 0.01, { throttle: true });
+    race.furthestCheckpoint = 3;
+    race.lastSampleIdx = samples.length - 2;
+    race.raceTimeSec += lapDuration;
+    race.car.x = samples[1].x;
+    race.car.y = samples[1].y;
+    race.car.vx = Math.cos(samples[1].heading) * 200;
+    race.car.vy = Math.sin(samples[1].heading) * 200;
+    race.car.heading = samples[1].heading;
+    race.currentLapGhost = [[0, 0, 0, 0], [lapDuration, 10, 0, 0]];
+    stepRace(race, 0.01, { throttle: true });
   };
 
-  // Slow Lap 1 (14s > 8.5s saved ghost) must NOT clobber the faster saved PB ghost!
+  // Slow Lap 1 must NOT overwrite faster PB ghost
   finishLap(14);
-  assert.equal(session.lap, 2);
-  assert.equal(session.ghostPlayback, savedFastGhost);
+  assert.equal(race.lap, 2);
+  assert.equal(race.ghostPlayback, savedFastGhost);
 
-  // Blazing Lap 2 (7.2s < 8.5s) DOES promote the new faster lap ghost for Lap 3
+  // Faster Lap 2 promotes new ghost for Lap 3
   finishLap(7.2);
-  assert.equal(session.lap, 3);
-  assert.notEqual(session.ghostPlayback, savedFastGhost);
+  assert.equal(race.lap, 3);
+  assert.notEqual(race.ghostPlayback, savedFastGhost);
 
-  // Lap 3 finishes the 3-lap race cleanly
+  // Lap 3 finishes cleanly
   finishLap(7.5);
-  assert.equal(session.phase, 'finished');
-  assert.equal(session.lapTimes.length, 3);
+  assert.equal(race.phase, 'finished');
+  assert.equal(race.lapTimes.length, 3);
 
-  // Stale daily best & ghost are invalidated when UTC day rolls over
+  // Stale daily best & ghost clear on UTC day rollover; camera preference validates cleanly
   const prevRecords = {
     ...createDefaultRecords(),
+    cameraMode: 'overhead',
     dailyDate: '2026-12-20',
     dailyBestSec: 36.2,
     bestTimes: { daily: 36.2, 'neon-oval': 34.0 },
@@ -154,9 +268,10 @@ test('apex-drift preserves faster PB ghost on slow Lap 1, completes 3 laps, clea
   assert.equal(rolled.bestTimes.daily, undefined);
   assert.equal(rolled.ghosts.daily, undefined);
   assert.equal(rolled.bestTimes['neon-oval'], 34.0);
-  assert.ok(Array.isArray(rolled.ghosts['neon-oval']));
+  assert.equal(rolled.cameraMode, 'overhead');
+  assert.equal(normalizeRecords({ cameraMode: 'invalid' }).cameraMode, 'chase25d');
 
-  // DriftAudio passes canonical Synth options only (gain/filterType/filterFreq/step)
+  // DriftAudio uses canonical Synth options only and stays Node-safe on continuous telemetry/silence/dispose
   const audio = new DriftAudio();
   const calls = [];
   audio.tone = (opts) => calls.push(['tone', opts]);
@@ -164,11 +279,15 @@ test('apex-drift preserves faster PB ghost on slow Lap 1, completes 3 laps, clea
   audio.arp = (_notes, opts) => calls.push(['arp', opts]);
   audio.playCountdown(1);
   audio.playDriftChirp(2);
-  audio.playSlingshot(2);
+  audio.playApexClip(3);
+  audio.playSlingshot(2, 2);
   audio.playNitro();
   audio.playWall();
   audio.playLap(true);
-  assert.ok(calls.length >= 6);
+  audio.updateTelemetry({ speed: 320, slipAngle: 0.4, drifting: true, driftTier: 2, nitroActiveSec: 0 }, true);
+  audio.silenceContinuous();
+  audio.dispose();
+  assert.ok(calls.length >= 7);
   for (const [, opts] of calls) {
     assert.equal('vol' in opts, false);
     assert.equal('spacing' in opts, false);

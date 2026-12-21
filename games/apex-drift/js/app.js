@@ -1,9 +1,10 @@
 /**
- * APEX DRIFT · Slim Racing Controller powered by shared/game-shell.js & shared/app-kit.js.
+ * APEX DRIFT · Slim 2.5D Racing Controller powered by shared/game-shell.js & shared/app-kit.js.
  */
 
 import {
-  bindRadioGroup, createOverlayController, createStateMachine, el, isImeEvent, shareContent, watchReducedMotion,
+  bindRadioGroup, createOverlayController, createStateMachine, downloadBlob,
+  el, handoffSend, isImeEvent, shareContent, watchReducedMotion,
 } from '../../../shared/app-kit.js';
 import { celebrate } from '../../../shared/celebrate.js';
 import { bindMuteToggle, bindTouchPads, createCanvasGame } from '../../../shared/game-shell.js';
@@ -11,8 +12,9 @@ import { readJson, recordDailyStamp, writeJson } from '../../../shared/game-stor
 import { JuiceBox } from '../../../shared/juice.js';
 import { DriftAudio } from './audio.js';
 import {
-  CIRCUITS, STORAGE_KEY, applyRaceResult, createDailyCircuit,
-  createRaceSession, formatRaceTime, normalizeRecords, stepRace, summarizeRace,
+  CIRCUITS, STORAGE_KEY, applyRaceResult, computeDemoInput, createDailyCircuit,
+  createRaceSession, decodeGhostChallenge, encodeGhostChallenge, formatRaceTime,
+  normalizeRecords, stepRace, summarizeRace,
 } from './engine.js';
 import { DriftRenderer } from './render.js';
 
@@ -35,15 +37,47 @@ function boot() {
   });
 
   let records = normalizeRecords(readJson(STORAGE_KEY));
+  let cameraMode = records.cameraMode || 'chase25d';
+  renderer.setCameraMode(cameraMode);
+
   let selectedCircuitId = new URLSearchParams(window.location.search).get('mode') === 'daily' ? 'daily' : CIRCUITS[0].id;
-  let session = createRaceSession(selectedCircuitId, { ghostFrames: records.ghosts?.[selectedCircuitId] });
-  session.phase = 'paused';
+  let activeChallenge = null;
+  let lastSummary = null;
+  let cachedShareUrl = '';
   let pausedPhase = 'racing';
+
+  const makeDemoSession = (circuitId) => {
+    const dateKey = activeChallenge?.circuitId === 'daily' && circuitId === 'daily'
+      ? activeChallenge.dailyDate
+      : undefined;
+    return createRaceSession(circuitId, { dateKey, isDemo: true });
+  };
+
+  let session = makeDemoSession(selectedCircuitId);
   renderer.resetCamera(session.car);
 
   const announce = (msg) => {
     const live = $('status-live');
     if (live) live.textContent = msg;
+  };
+
+  const syncCameraBtn = () => {
+    const btn = $('btn-camera');
+    if (!btn) return;
+    const is25d = cameraMode === 'chase25d';
+    btn.textContent = is25d ? '2.5D' : '俯视';
+    btn.setAttribute('aria-pressed', String(is25d));
+    btn.setAttribute('aria-label', `切换视角（当前${is25d ? '2.5D 追尾' : '经典俯视'}，快捷键 C）`);
+  };
+
+  const toggleCameraMode = () => {
+    cameraMode = cameraMode === 'chase25d' ? 'overhead' : 'chase25d';
+    renderer.setCameraMode(cameraMode);
+    renderer.resetCamera(session.car);
+    records = normalizeRecords({ ...records, cameraMode });
+    writeJson(STORAGE_KEY, records);
+    syncCameraBtn();
+    announce(cameraMode === 'chase25d' ? '已切换至 2.5D 追尾视角' : '已切换至经典俯视视角');
   };
 
   const input = { left: false, right: false, brake: false, drift: false, nitro: false, throttle: true };
@@ -66,24 +100,52 @@ function boot() {
     else if (next === 'paused') overlays.open('pause');
     else if (next === 'finished') overlays.open('result');
     else overlays.closeAll();
+
+    const hud = $('race-hud');
+    if (hud) hud.hidden = next === 'lobby';
     const pauseBtn = $('btn-pause');
     if (pauseBtn) pauseBtn.hidden = next !== 'active';
+    const touch = $('touch-controls');
+    if (touch) touch.inert = next !== 'active';
+    if (next !== 'active') audio.silenceContinuous();
   });
 
-  function selectCircuit(circuitId) {
+  function syncChallengeBanner() {
+    const banner = $('challenge-banner');
+    if (!banner) return;
+    if (!activeChallenge) {
+      banner.hidden = true;
+      return;
+    }
+    banner.hidden = false;
+    $('challenge-text').textContent = `幽灵踢馆 · 对手 3 圈 ${formatRaceTime(activeChallenge.totalSec)} · 最快单圈 ${formatRaceTime(activeChallenge.bestLapSec)} (${activeChallenge.medal})`;
+  }
+
+  function selectCircuit(circuitId, { keepChallenge = false } = {}) {
     records = normalizeRecords(records);
     selectedCircuitId = circuitId;
-    session = createRaceSession(circuitId, { ghostFrames: records.ghosts?.[circuitId] });
-    session.phase = 'paused';
+    if (!keepChallenge && activeChallenge && activeChallenge.circuitId !== circuitId) {
+      activeChallenge = null;
+    }
+    session = makeDemoSession(circuitId);
+    renderer.clearEffects();
     renderer.resetCamera(session.car);
     renderLobby();
   }
 
   function renderLobby() {
     records = normalizeRecords(records);
+    syncChallengeBanner();
     $('career-strip').textContent = `最佳积分 ${records.bestScore.toLocaleString()} · 金牌 ${records.goldMedals} 枚 · 漂移王 ${records.bestDrift.toLocaleString()}`;
-    $('circuit-grid').replaceChildren(...[...CIRCUITS, createDailyCircuit()].map((c) => {
+    const dailyCard = activeChallenge?.circuitId === 'daily' && activeChallenge.dailyDate
+      ? createDailyCircuit(activeChallenge.dailyDate)
+      : createDailyCircuit();
+    $('circuit-grid').replaceChildren(...[...CIRCUITS, dailyCard].map((c) => {
       const bestTime = records.bestTimes?.[c.id];
+      const isRivalTrack = activeChallenge?.circuitId === c.id;
+      const bestLabel = isRivalTrack
+        ? `挑战幽灵 · ${formatRaceTime(activeChallenge.totalSec)}`
+        : (bestTime ? `纪录 ${formatRaceTime(bestTime)}${records.ghosts?.[c.id] ? ' · 幽灵车就绪' : ''}` : c.subtitle);
       return el('button', {
         type: 'button',
         class: 'circuit-card',
@@ -95,8 +157,10 @@ function boot() {
       },
       el('div', { class: 'circuit-title', text: c.name }),
       el('div', { class: 'circuit-meta', text: `${c.difficulty} · 金牌 ≤ ${c.goldSec}s` }),
-      el('div', { class: 'circuit-best', text: bestTime ? `纪录 ${formatRaceTime(bestTime)}${records.ghosts?.[c.id] ? ' · 幽灵车就绪' : ''}` : c.subtitle }));
+      el('div', { class: 'circuit-best', text: bestLabel }));
     }));
+    const startBtn = $('btn-start');
+    if (startBtn) startBtn.textContent = activeChallenge ? '迎战幽灵车' : '发车冲刺';
   }
 
   bindRadioGroup($('circuit-grid'), (card) => {
@@ -108,7 +172,9 @@ function boot() {
     $('hud-time').textContent = formatRaceTime(session.raceTimeSec);
     $('hud-speed').textContent = `${Math.round(session.car.speed * 0.62)} km/h`;
     $('hud-nitro-fill').style.width = `${Math.round(session.car.nitro)}%`;
-    $('hud-drift').textContent = session.driftScore.toLocaleString();
+    const driftNode = $('hud-drift');
+    if (driftNode) driftNode.textContent = session.driftScore.toLocaleString();
+    $('pad-nitro')?.classList.toggle('is-ready', session.car.nitro >= 25);
   }
 
   function startRace(circuitId = selectedCircuitId) {
@@ -116,8 +182,17 @@ function boot() {
     clearInputs();
     records = normalizeRecords(records);
     selectedCircuitId = circuitId;
-    session = createRaceSession(circuitId, { ghostFrames: records.ghosts?.[circuitId] });
+    const challenge = activeChallenge && activeChallenge.circuitId === circuitId ? activeChallenge : null;
+    const dateKey = challenge?.circuitId === 'daily' && challenge.dailyDate ? challenge.dailyDate : undefined;
+    session = createRaceSession(circuitId, {
+      ghostFrames: records.ghosts?.[circuitId],
+      challenge,
+      dateKey,
+    });
+    lastSummary = null;
+    cachedShareUrl = '';
     shell.resetClock();
+    renderer.clearEffects();
     renderer.resetCamera(session.car);
     juice.clear();
     audio.playCountdown(3);
@@ -130,11 +205,13 @@ function boot() {
   function pauseRace() {
     if (!flow.is('active')) return;
     clearInputs();
+    audio.silenceContinuous();
     pausedPhase = session.phase === 'countdown' ? 'countdown' : 'racing';
     session.phase = 'paused';
     $('pause-circuit').textContent = `${session.circuit.name} · 第 ${session.lap} / ${session.totalLaps} 圈`;
     $('pause-time').textContent = formatRaceTime(session.raceTimeSec);
     flow.transition('paused');
+    $('btn-resume')?.focus();
     announce('比赛已暂停');
     shell.syncAwake();
   }
@@ -152,35 +229,99 @@ function boot() {
 
   function openLobby() {
     clearInputs();
-    session.phase = 'paused';
+    audio.silenceContinuous();
+    session = makeDemoSession(selectedCircuitId);
+    renderer.clearEffects();
+    renderer.resetCamera(session.car);
     renderLobby();
     flow.reset('lobby');
     shell.syncAwake();
   }
 
+  async function buildChallengeShareUrl({ qrSafe = false } = {}) {
+    if (!qrSafe && cachedShareUrl) return cachedShareUrl;
+    const base = new URL('./', window.location.href);
+    if (selectedCircuitId === 'daily' && !lastSummary?.bestLapGhost) {
+      base.searchParams.set('mode', 'daily');
+      return base.href;
+    }
+    if (qrSafe && lastSummary) {
+      for (const maxFrames of [24, 18, 12, 8]) {
+        const tok = await encodeGhostChallenge(lastSummary, { maxFrames, quantStep: 6 });
+        if (!tok) break;
+        const candidate = new URL('./', window.location.href);
+        candidate.hash = `ghost=${tok}`;
+        if (candidate.href.length <= 210) return candidate.href;
+      }
+      if (selectedCircuitId === 'daily') base.searchParams.set('mode', 'daily');
+      return base.href;
+    }
+    const token = lastSummary ? await encodeGhostChallenge(lastSummary) : null;
+    if (token) {
+      base.hash = `ghost=${token}`;
+      cachedShareUrl = base.href;
+      return cachedShareUrl;
+    }
+    return base.href;
+  }
+
   function finishRace() {
     clearInputs();
+    audio.silenceContinuous();
     const summary = summarizeRace(session);
+    lastSummary = summary;
+    cachedShareUrl = '';
     const updated = applyRaceResult(records, summary);
     records = updated.records;
     writeJson(STORAGE_KEY, records);
-    if (summary.dailyDate) recordDailyStamp('apex-drift', { dateKey: summary.dailyDate, score: summary.score, label: `${formatRaceTime(summary.totalSec)} · ${summary.medal}` });
-
-    audio.playLap(true);
-    if (summary.medal === 'GOLD' || updated.isNewTrackBest) {
-      celebrate(summary.medal === 'GOLD' ? 'epic' : 'win');
+    if (summary.dailyDate) {
+      recordDailyStamp('apex-drift', {
+        dateKey: summary.dailyDate,
+        score: summary.score,
+        label: `${formatRaceTime(summary.totalSec)} · ${summary.medal}`,
+      });
     }
 
-    $('res-circuit').textContent = `${session.circuit.subtitle} · 漂移分 ${summary.driftScore.toLocaleString()}${summary.apexClips ? ` · 贴弯 ×${summary.apexClips}` : ''}`;
-    $('res-headline').textContent = updated.isNewTrackBest ? '刷新赛道纪录 · 幽灵车已更新！' : '完赛冲线';
+    audio.playLap(true);
+    const beatRival = summary.challengeDeltaSec !== null && summary.challengeDeltaSec < 0;
+    if (summary.medal === 'GOLD' || updated.isNewTrackBest || beatRival) {
+      celebrate(summary.medal === 'GOLD' || beatRival ? 'epic' : 'win');
+    }
+
+    $('res-circuit').textContent = `${session.circuit.subtitle} · 漂移分 ${summary.driftScore.toLocaleString()}${summary.apexClips ? ` · 内弯贴心 ×${summary.apexClips}` : ''}`;
+    let headline = updated.isNewTrackBest ? '刷新赛道纪录 · 幽灵车已更新！' : '完赛冲线';
+    if (summary.challengeDeltaSec !== null) {
+      const sign = summary.challengeDeltaSec <= 0 ? '' : '+';
+      headline = summary.challengeDeltaSec <= 0
+        ? `击败挑战幽灵 ${sign}${summary.challengeDeltaSec.toFixed(2)}s！`
+        : `距挑战幽灵 ${sign}${summary.challengeDeltaSec.toFixed(2)}s · 再来一局！`;
+    }
+    $('res-headline').textContent = headline;
     $('res-medal').textContent = summary.medal;
     $('res-time').textContent = formatRaceTime(summary.totalSec);
     $('res-best-lap').textContent = formatRaceTime(summary.bestLapSec);
     $('res-score').textContent = summary.score.toLocaleString();
     $('res-laps').replaceChildren(...summary.lapTimes.map((t, i) => el('span', { text: `第 ${i + 1} 圈 ${formatRaceTime(t)}` })));
+    const retryBtn = $('btn-retry');
+    if (retryBtn) retryBtn.textContent = activeChallenge ? '再战幽灵' : '挑战幽灵车';
     flow.transition('finished');
+    retryBtn?.focus();
     announce(`完赛冲线，用时 ${formatRaceTime(summary.totalSec)}，评级 ${summary.medal}`);
     shell.syncAwake();
+  }
+
+  async function loadChallengeFromHash() {
+    const hash = window.location.hash || '';
+    const match = hash.match(/ghost=([A-Za-z0-9._-]+)/);
+    if (!match) return;
+    const decoded = await decodeGhostChallenge(match[1]);
+    if (!decoded) {
+      announce('幽灵挑战链接无效，已加载本地赛道');
+      return;
+    }
+    activeChallenge = decoded;
+    selectCircuit(decoded.circuitId, { keepChallenge: true });
+    announce(`已载入好友幽灵挑战：${formatRaceTime(decoded.totalSec)}`);
   }
 
   const KEY_MAP = {
@@ -196,6 +337,10 @@ function boot() {
       muteCtrl.sync();
       return;
     }
+    if (e.code === 'KeyC' && !e.repeat) {
+      toggleCameraMode();
+      return;
+    }
     if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(e.code) && flow.is('active')) {
       e.preventDefault();
     }
@@ -205,17 +350,18 @@ function boot() {
       return;
     }
     if (e.code === 'Enter' && !e.repeat) {
-      if (flow.is('lobby') && document.activeElement?.tagName !== 'A') {
+      const tag = document.activeElement?.tagName;
+      if (flow.is('lobby') && tag !== 'A' && tag !== 'BUTTON') {
         e.preventDefault();
         startRace(selectedCircuitId);
         return;
       }
-      if (flow.is('paused')) {
+      if (flow.is('paused') && tag !== 'BUTTON') {
         e.preventDefault();
         resumeRace();
         return;
       }
-      if (flow.is('finished')) {
+      if (flow.is('finished') && tag !== 'BUTTON') {
         e.preventDefault();
         startRace(selectedCircuitId);
         return;
@@ -230,12 +376,24 @@ function boot() {
   window.addEventListener('keyup', (e) => {
     if (KEY_MAP[e.code]) input[KEY_MAP[e.code]] = false;
   });
+  window.addEventListener('hashchange', () => {
+    loadChallengeFromHash();
+  });
 
   bindTouchPads(document.querySelectorAll('.drive-pad'), (pad, down) => {
     if (down) audio.unlock();
     input[pad.dataset.action] = down;
   });
 
+  $('btn-camera')?.addEventListener('click', toggleCameraMode);
+  $('btn-clear-challenge')?.addEventListener('click', () => {
+    activeChallenge = null;
+    if (window.location.hash.includes('ghost=')) {
+      window.history.replaceState(null, '', window.location.pathname + window.location.search);
+    }
+    renderLobby();
+    announce('已切换回本地个人幽灵模式');
+  });
   $('btn-start').addEventListener('click', () => startRace(selectedCircuitId));
   $('btn-resume').addEventListener('click', resumeRace);
   $('btn-pause').addEventListener('click', pauseRace);
@@ -245,25 +403,58 @@ function boot() {
   $('btn-restart').addEventListener('click', () => startRace(selectedCircuitId));
   $('btn-lobby').addEventListener('click', openLobby);
   $('btn-res-lobby').addEventListener('click', openLobby);
+
   $('btn-share-score')?.addEventListener('click', async () => {
     const btn = $('btn-share-score');
-    const url = selectedCircuitId === 'daily' ? new URL('./?mode=daily', window.location.href).href : window.location.href;
-    const text = `《极弯漂移》${session.circuit.name} · ${$('res-medal').textContent} · 3 圈 ${$('res-time').textContent} (最快单圈 ${$('res-best-lap').textContent})`;
-    const res = await shareContent({ title: '极弯漂移 · APEX DRIFT', text, url });
+    const url = await buildChallengeShareUrl();
+    const text = `《极弯漂移》${session.circuit.name} · ${$('res-medal').textContent} · 3 圈 ${$('res-time').textContent}（最快单圈 ${$('res-best-lap').textContent}），点链接同场挑战我的幽灵车！`;
+    const res = await shareContent({ title: '极弯漂移 · 幽灵车挑战', text, url });
     if (res === 'copied' || res === 'shared') {
-      btn.textContent = res === 'shared' ? '已分享' : '已复制';
-      setTimeout(() => { btn.textContent = '分享战绩'; }, 1800);
+      btn.textContent = res === 'shared' ? '已分享挑战' : '已复制链接';
+      setTimeout(() => { btn.textContent = '分享幽灵挑战'; }, 1800);
     }
+  });
+
+  $('btn-share-qr')?.addEventListener('click', async () => {
+    const url = await buildChallengeShareUrl({ qrSafe: true });
+    if (handoffSend('qr-studio', { text: url })) {
+      window.location.href = '../../tools/qr-studio/?from=apex-drift';
+    }
+  });
+
+  $('btn-export-poster')?.addEventListener('click', async () => {
+    if (!lastSummary) return;
+    const btn = $('btn-export-poster');
+    const blob = await renderer.exportPosterBlob(lastSummary, session.geometry);
+    if (!blob) return;
+    const slug = `${lastSummary.circuitId}-${Math.round(lastSummary.totalSec * 100)}`;
+    downloadBlob(blob, `apex-drift-poster-${slug}.png`);
+    btn.textContent = '已导出海报';
+    setTimeout(() => { btn.textContent = '胎痕海报'; }, 1800);
   });
 
   const shell = createCanvasGame({
     canvas,
     onResize: ({ width, height, dpr }) => renderer.resize(width, height, dpr),
     isActive: () => flow.is('active') && (session.phase === 'racing' || session.phase === 'countdown'),
-    onVisibilityPause: pauseRace,
+    onVisibilityPause: () => {
+      audio.silenceContinuous();
+      pauseRace();
+    },
     onInputReset: clearInputs,
     onFrame: (rawDt) => {
       const dt = juice.step(rawDt);
+      if (flow.is('lobby') && session.isDemo) {
+        stepRace(session, dt, computeDemoInput(session));
+        if (session.car.drifting && !reducedMotion && Math.random() < 0.35) {
+          const rearX = session.car.x - Math.cos(session.car.heading) * 16;
+          const rearY = session.car.y - Math.sin(session.car.heading) * 16;
+          renderer.spawnSmoke(rearX, rearY, session.car.vx, session.car.vy, session.car.driftTier);
+        }
+        renderer.render(session, rawDt);
+        return;
+      }
+
       if (flow.is('active') && (session.phase === 'countdown' || session.phase === 'racing')) {
         const prev = session.phase;
         stepRace(session, dt, input);
@@ -272,43 +463,62 @@ function boot() {
           else if (ev.type === 'go') audio.playCountdown(0);
           else if (ev.type === 'nitro') {
             audio.playNitro();
-            if (!reducedMotion) juice.shake(0.28, 7);
+            if (!reducedMotion) juice.shake(0.26, 6.5);
             juice.ring(session.car.x, session.car.y, { color: '#fef08a', maxRadius: 56, life: 0.3 });
           } else if (ev.type === 'slingshot') {
-            audio.playSlingshot(ev.tier);
+            audio.playSlingshot(ev.tier, ev.chain);
             juice.burst(session.car.x, session.car.y, { count: 14, color: '#fef08a', speed: 165, life: 0.32 });
-            juice.floatText(session.car.x, session.car.y - 24, `+${ev.points} SLINGSHOT!`, { color: '#fef08a', size: 14, life: 0.65 });
+            const chainTag = ev.chain >= 2 ? ` ×${ev.chain}` : '';
+            renderer.addCallout(session.car.x, session.car.y, `+${ev.points} SLINGSHOT${chainTag}!`, '#fef08a');
           } else if (ev.type === 'apex') {
-            audio.playSlingshot(3);
+            audio.playApexClip(ev.combo);
             juice.ring(ev.x, ev.y, { color: '#f5b942', maxRadius: 68, life: 0.36 });
             juice.burst(ev.x, ev.y, { count: 12, color: '#fde68a', speed: 150, life: 0.3 });
-            juice.floatText(ev.x, ev.y - 28, 'APEX CLIP! +25% NITRO', { color: '#fde68a', size: 14, life: 0.78 });
+            const streakTag = ev.combo >= 2 ? ` ×${ev.combo}` : '';
+            renderer.addCallout(ev.x, ev.y, `APEX CLIP${streakTag}! +25% NITRO`, '#fde68a');
           } else if (ev.type === 'wall') {
             audio.playWall();
             if (!reducedMotion) juice.shake(0.22, 6);
             juice.burst(session.car.x, session.car.y, { count: 8, color: '#fb7185', speed: 130, life: 0.28 });
           } else if (ev.type === 'lap') {
             audio.playLap(false);
-            juice.floatText(session.car.x, session.car.y - 30, `LAP ${ev.lap} · ${formatRaceTime(ev.lapSec)}`, { color: '#7dd3fc', size: 15, life: 0.9 });
+            renderer.addCallout(session.car.x, session.car.y, `LAP ${ev.lap} · ${formatRaceTime(ev.lapSec)}`, '#7dd3fc');
           }
         }
-        if (session.car.drifting && session.car.speed > 140) {
-          audio.playDriftChirp(session.car.driftTier);
-          if (!reducedMotion && Math.random() < 0.42) {
-            juice.burst(session.car.x - Math.cos(session.car.heading) * 16, session.car.y - Math.sin(session.car.heading) * 16, {
-              count: 2, color: session.car.driftTier >= 3 ? '#fef08a' : '#5cc8ff', speed: 75, life: 0.22, size: 2.5,
-            });
+
+        const racingNow = session.phase === 'racing';
+        audio.updateTelemetry(session.car, racingNow);
+        if (racingNow && session.car.drifting && session.car.speed > 135) {
+          if (!reducedMotion) {
+            const rearX = session.car.x - Math.cos(session.car.heading) * 16;
+            const rearY = session.car.y - Math.sin(session.car.heading) * 16;
+            if (Math.random() < 0.55) {
+              renderer.spawnSmoke(rearX, rearY, session.car.vx, session.car.vy, session.car.driftTier);
+            }
+            if (Math.random() < 0.38) {
+              juice.burst(rearX, rearY, {
+                count: 2,
+                color: session.car.driftTier >= 3 ? '#fef08a' : '#5cc8ff',
+                speed: 75,
+                life: 0.22,
+                size: 2.5,
+              });
+            }
           }
         }
         syncHud();
         if (prev === 'racing' && session.phase === 'finished') finishRace();
+      } else {
+        audio.silenceContinuous();
       }
       renderer.render(session, rawDt);
     },
   });
 
+  syncCameraBtn();
   renderLobby();
   overlays.open('lobby');
+  loadChallengeFromHash();
 }
 
 if (typeof document !== 'undefined') {
