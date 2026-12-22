@@ -332,6 +332,8 @@
   }
   .ui-hud .ui-pill span:not(.hud-item-icon) { display: none; }
   .hud-item-slot .hud-item-icon { display: inline; font-size: 13px; }
+  .hud-rank-pill strong::before { content: 'P'; color: var(--ui-accent); margin-right: 1px; }
+  .hud-lap-pill strong::before { content: '圈 '; color: var(--ui-muted); font-weight: 600; }
   .hud-drift-pill strong::before { content: '漂 '; color: var(--ui-muted); font-weight: 600; }
   #btn-lobby { display: none; }
   .nitro-bar { width: 32px; }
@@ -348,10 +350,35 @@
   .ui-hud > div { gap: 2px; }
   .ui-hud .ui-chip,
   .ui-hud .ui-pill { padding: 3px 4px; font-size: 10px; min-height: 26px; }
+  .hud-back-label { display: none; }
+  .hud-back-link { min-width: 28px; justify-content: center; }
+  .ui-hud .hud-item-slot {
+    min-width: 38px;
+    min-height: 30px;
+    padding: 3px 7px;
+    justify-content: center;
+  }
   .hud-telemetry > .ui-pill:first-child,
   #btn-camera,
   .hud-drift-pill,
   .ui-hud .ui-pill:has(.nitro-bar) { display: none; }
+  .touch-controls { inset: auto env(safe-area-inset-right, 8px) env(safe-area-inset-bottom, 12px) env(safe-area-inset-left, 8px); }
+  .touch-group { gap: 6px; }
+  .drive-pad { min-width: 48px; min-height: 50px; padding: 0 9px; font-size: 13px; }
+  .drive-pad--drift { min-width: 58px; min-height: 54px; }
+  .lobby-showcase { align-items: center; padding: 10px; }
+  .lobby-panel {
+    padding: 12px 14px;
+    gap: 10px;
+    max-height: calc(100dvh - 20px);
+    overflow-y: auto;
+  }
+  .circuit-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  .circuit-card { padding: 8px 9px; gap: 2px; }
+  .circuit-title { font-size: 13px; }
+  .circuit-meta { font-size: 11px; }
+  .circuit-best, .key-hint { display: none; }
+  .action-btns { width: 100%; justify-content: flex-end; gap: 6px; }
 }
 
 @media (max-height: 430px) {

@@ -353,7 +353,8 @@ function boot() {
 
     audio.playLap(true);
     const beatRival = !summary.usedAi && summary.challengeDeltaSec !== null && summary.challengeDeltaSec < 0;
-    if (summary.medal === 'GOLD' || isNewTrackBest || beatRival) {
+    const isPodium = summary.rank <= 3;
+    if ((isPodium && (summary.medal === 'GOLD' || isNewTrackBest)) || beatRival) {
       celebrate(summary.medal === 'GOLD' || beatRival ? 'epic' : 'win');
     }
 
@@ -364,7 +365,9 @@ function boot() {
       ? `AI 领航完赛 · ${rankTag}`
       : (summary.rank === 1
         ? `第 1 名 · 夺冠冲线！${isNewTrackBest ? '（刷新纪录）' : ''}`
-        : `${rankTag} · ${isNewTrackBest ? '刷新赛道纪录！' : '完赛冲线'}`);
+        : (isPodium
+          ? `${rankTag} · ${isNewTrackBest ? '刷新赛道纪录！' : '登上领奖台！'}`
+          : `${rankTag} · 完赛冲线`));
     if (!summary.usedAi && summary.challengeDeltaSec !== null) {
       const sign = summary.challengeDeltaSec <= 0 ? '' : '+';
       headline = summary.challengeDeltaSec <= 0

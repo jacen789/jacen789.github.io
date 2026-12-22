@@ -11,7 +11,7 @@
   <link rel="stylesheet" href="../../shared/mobile.css">
   <link rel="stylesheet" href="../../shared/fx.css">
   <link rel="stylesheet" href="../../shared/ui.css">
-  <link rel="stylesheet" href="./css/apex-drift.css?v=4">
+  <link rel="stylesheet" href="./css/apex-drift.css?v=5">
   <script defer data-mobile="apex-drift" data-orientation="landscape" src="../../shared/mobile.js?v=7"></script>
 </head>
 <body>
@@ -20,9 +20,9 @@
 
     <header class="ui-hud" id="race-hud" hidden aria-label="赛道遥测">
       <div>
-        <a class="ui-chip" href="../../index.html" aria-label="返回作品库">← 作品库</a>
-        <div class="ui-pill hud-rank-pill"><span>名次</span><strong id="hud-rank">4 / 5</strong></div>
-        <div class="ui-pill"><span>圈数</span><strong id="hud-lap">1 / 2</strong></div>
+        <a class="ui-chip hud-back-link" href="../../index.html" aria-label="返回作品库">←<span class="hud-back-label"> 作品库</span></a>
+        <div class="ui-pill hud-rank-pill"><span>名次</span><strong id="hud-rank">1 / 5</strong></div>
+        <div class="ui-pill hud-lap-pill"><span>圈数</span><strong id="hud-lap">1 / 2</strong></div>
         <div class="ui-pill"><span>计时</span><strong id="hud-time">00:00.00</strong></div>
       </div>
       <div class="hud-telemetry">
@@ -141,6 +141,6 @@
     </section>
     <div class="sr-only" id="status-live" role="status" aria-live="polite"></div>
   </main>
-  <script type="module" src="./js/app.js?v=3"></script>
+  <script type="module" src="./js/app.js?v=4"></script>
 </body>
 </html>

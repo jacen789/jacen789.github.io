@@ -9,7 +9,7 @@
 
 import { clamp, lerp } from '../../../shared/app-kit.js';
 import { fillRoundedRect, strokeRoundedRect } from '../../../shared/canvas-path.js';
-import { findClosestSample, formatRaceTime, sampleGhostAt, wrapAngle } from './engine.js';
+import { ITEM_TYPES, findClosestSample, formatRaceTime, sampleGhostAt, wrapAngle } from './engine.js';
 
 function createOffscreenCanvas(w, h) {
   if (typeof document === 'undefined') return null;
@@ -116,7 +116,7 @@ export class DriftRenderer {
     const maxY = geometry.bounds.maxY + pad;
     const spanX = Math.max(100, maxX - minX);
     const spanY = Math.max(100, maxY - minY);
-    const scale = Math.min(0.85, 2800 / Math.max(spanX, spanY));
+    const scale = Math.min(0.95, 3400 / Math.max(spanX, spanY));
     const uScale = scale * 0.5;
     const cw = Math.ceil(spanX * scale);
     const ch = Math.ceil(spanY * scale);
@@ -400,8 +400,32 @@ export class DriftRenderer {
     ];
     const lift = b.h * zoom * extrudeScale;
     const roof = base.map((p) => ({ x: p.x, y: p.y - lift }));
+    const accentColor = b.accent === '#5cc8ff'
+      ? 'rgba(92, 200, 255, 0.72)'
+      : b.accent === '#d9a74a'
+        ? 'rgba(245, 185, 66, 0.72)'
+        : 'rgba(148, 163, 184, 0.55)';
+    const windowRgb = b.accent === '#5cc8ff'
+      ? '125, 211, 252'
+      : b.accent === '#d9a74a'
+        ? '254, 240, 138'
+        : '203, 213, 225';
+
+    // Ground drop shadow offset away from light source
+    const shX = 16 * zoom;
+    const shY = 12 * zoom;
+    ctx.fillStyle = 'rgba(2, 6, 14, 0.48)';
+    ctx.beginPath();
+    ctx.moveTo(base[0].x + shX, base[0].y + shY);
+    ctx.lineTo(base[1].x + shX, base[1].y + shY);
+    ctx.lineTo(base[2].x + shX, base[2].y + shY);
+    ctx.lineTo(base[3].x + shX, base[3].y + shY);
+    ctx.closePath();
+    ctx.fill();
 
     // Draw front-facing vertical walls (clockwise polygon edge a->b faces south iff b.x < a.x)
+    const rows = clamp(Math.floor(b.h / 26), 2, 7);
+    const seed = Math.abs(Math.round(b.x * 7 + b.y * 13));
     for (let i = 0; i < 4; i += 1) {
       const a = base[i];
       const c = base[(i + 1) % 4];
@@ -411,7 +435,7 @@ export class DriftRenderer {
       const rc = roof[(i + 1) % 4];
       const len = Math.hypot(dx, a.y - c.y) || 1;
       const shade = clamp((dx / len) * 0.5 + 0.5, 0, 1);
-      const lum = Math.round(13 + shade * 14 + b.tone * 5);
+      const lum = Math.round(14 + shade * 15 + b.tone * 5);
       ctx.fillStyle = `rgb(${lum}, ${lum + 8}, ${lum + 22})`;
       ctx.beginPath();
       ctx.moveTo(a.x, a.y);
@@ -421,14 +445,43 @@ export class DriftRenderer {
       ctx.closePath();
       ctx.fill();
 
+      // Deterministic horizontal lit window stripes across each visible facade
+      if (lift > 16 && len > 20) {
+        const stripeH = Math.max(1.5, Math.min(3.5, lift / (rows * 3.4)));
+        for (let r = 0; r < rows; r += 1) {
+          const lit = ((seed + i * 5 + r * 3) % 3) !== 0;
+          if (!lit) continue;
+          const t = 0.16 + (r / rows) * 0.68;
+          const y0 = lerp(a.y, ra.y, t);
+          const y1 = lerp(c.y, rc.y, t);
+          const x0 = lerp(a.x, c.x, 0.1);
+          const x1 = lerp(a.x, c.x, 0.9);
+          const sy0 = lerp(y0, y1, 0.1);
+          const sy1 = lerp(y0, y1, 0.9);
+          const alpha = (0.18 + ((seed + r) % 4) * 0.08) * (0.6 + shade * 0.4);
+          ctx.strokeStyle = `rgba(${windowRgb}, ${alpha.toFixed(2)})`;
+          ctx.lineWidth = stripeH;
+          ctx.beginPath();
+          ctx.moveTo(x0, sy0);
+          ctx.lineTo(x1, sy1);
+          ctx.stroke();
+        }
+      }
+
       // Architectural rim highlight line near roof
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.12)';
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
       ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(a.x, a.y);
+      ctx.lineTo(c.x, c.y);
+      ctx.lineTo(rc.x, rc.y);
+      ctx.lineTo(ra.x, ra.y);
+      ctx.closePath();
       ctx.stroke();
     }
 
     // Roof cap
-    const rLum = Math.round(24 + b.tone * 10);
+    const rLum = Math.round(25 + b.tone * 11);
     ctx.fillStyle = `rgb(${rLum}, ${rLum + 10}, ${rLum + 24})`;
     ctx.beginPath();
     ctx.moveTo(roof[0].x, roof[0].y);
@@ -438,12 +491,35 @@ export class DriftRenderer {
     ctx.closePath();
     ctx.fill();
     ctx.strokeStyle = b.accent === '#5cc8ff'
-      ? 'rgba(92, 200, 255, 0.28)'
+      ? 'rgba(92, 200, 255, 0.34)'
       : b.accent === '#d9a74a'
-        ? 'rgba(217, 167, 74, 0.26)'
-        : 'rgba(148, 163, 184, 0.22)';
-    ctx.lineWidth = 1.2;
+        ? 'rgba(217, 167, 74, 0.32)'
+        : 'rgba(148, 163, 184, 0.24)';
+    ctx.lineWidth = 1.25;
     ctx.stroke();
+
+    // Inner rooftop penthouse frame + subtle accent beacon strip
+    const cx = (roof[0].x + roof[2].x) * 0.5;
+    const cy = (roof[0].y + roof[2].y) * 0.5;
+    ctx.fillStyle = `rgb(${rLum + 7}, ${rLum + 16}, ${rLum + 30})`;
+    ctx.beginPath();
+    ctx.moveTo(lerp(cx, roof[0].x, 0.52), lerp(cy, roof[0].y, 0.52) - 3 * zoom);
+    ctx.lineTo(lerp(cx, roof[1].x, 0.52), lerp(cy, roof[1].y, 0.52) - 3 * zoom);
+    ctx.lineTo(lerp(cx, roof[2].x, 0.52), lerp(cy, roof[2].y, 0.52) - 3 * zoom);
+    ctx.lineTo(lerp(cx, roof[3].x, 0.52), lerp(cy, roof[3].y, 0.52) - 3 * zoom);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
+    ctx.lineWidth = 0.9;
+    ctx.stroke();
+
+    // Glowing rooftop beacon corner accent
+    const bx = lerp(cx, roof[1].x, 0.36);
+    const by = lerp(cy, roof[1].y, 0.36) - 4 * zoom;
+    ctx.fillStyle = accentColor;
+    ctx.beginPath();
+    ctx.arc(bx, by, Math.max(1.8, 3 * zoom), 0, Math.PI * 2);
+    ctx.fill();
   }
 
   _drawGantry3D(ctx, gate, geometry, project, zoom, extrudeScale) {
@@ -487,15 +563,21 @@ export class DriftRenderer {
     ctx.lineTo(rt.x, rt.y);
     ctx.stroke();
 
-    // Gate marker text cleanly upright on beam center
-    if (extrudeScale > 0.1 && zoom > 0.65) {
+    // Gate marker text cleanly upright on beam center with dark pill backing
+    if (extrudeScale > 0.1 && zoom > 0.55) {
       const mx = (lt.x + rt.x) * 0.5;
-      const my = (lt.y + rt.y) * 0.5 - 8 * zoom;
+      const my = (lt.y + rt.y) * 0.5 - 11 * zoom;
+      const fontSize = Math.max(10, Math.round(12 * zoom));
+      ctx.font = `800 ${fontSize}px ui-monospace, SFMono-Regular, monospace`;
+      const tw = ctx.measureText(gate.label).width;
+      const pw = tw + 14;
+      const ph = fontSize + 7;
+      fillRoundedRect(ctx, mx - pw * 0.5, my - ph * 0.5, pw, ph, ph * 0.5, 'rgba(7, 11, 20, 0.9)');
+      strokeRoundedRect(ctx, mx - pw * 0.5, my - ph * 0.5, pw, ph, ph * 0.5, gate.color, 1.3);
       ctx.fillStyle = gate.color;
-      ctx.font = `800 ${Math.round(10 * zoom)}px ui-monospace, SFMono-Regular, monospace`;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(gate.label, mx, my);
+      ctx.fillText(gate.label, mx, my + 0.5);
     }
     ctx.restore();
   }
@@ -885,7 +967,7 @@ export class DriftRenderer {
     const anchorX = this.w * 0.5;
     const anchorY = session.isDemo
       ? this.h * 0.34
-      : (is25d ? this.h * 0.72 : this.h * 0.5);
+      : (is25d ? this.h * (this.h < 420 ? 0.66 : 0.72) : this.h * 0.5);
 
     // Camera tracking: smooth forward-facing chase in 2.5D, north-up in overhead
     const dt = clamp(dtSec, 0, 0.05);
@@ -1259,6 +1341,26 @@ export class DriftRenderer {
       ctx.restore();
     }
 
+    if (car.rouletteSec > 0 && car.rouletteDisplay && session.phase === 'racing' && !session.isDemo) {
+      const def = ITEM_TYPES[car.rouletteDisplay];
+      if (def) {
+        const rp = project(car.x, car.y, 38);
+        const label = `${def.icon} ${def.name}`;
+        ctx.save();
+        ctx.font = '800 12.5px system-ui, -apple-system, sans-serif';
+        const rw = ctx.measureText(label).width + 20;
+        const rx = Math.round(rp.x - rw * 0.5);
+        const ry = Math.round(rp.y - 24);
+        fillRoundedRect(ctx, rx, ry, rw, 26, 13, 'rgba(9, 14, 26, 0.92)');
+        strokeRoundedRect(ctx, rx, ry, rw, 26, 13, def.color || '#fef08a', 1.6);
+        ctx.fillStyle = def.color || '#fef08a';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, rp.x, ry + 13.5);
+        ctx.restore();
+      }
+    }
+
     if (session.incomingWarningSec > 0 && session.phase === 'racing' && !session.isDemo) {
       const warn = '⚠ 导弹来袭！按 ↑/E 开盾或漂移闪避';
       const pulse = 0.72 + Math.abs(Math.sin(session.raceTimeSec * 12)) * 0.28;
@@ -1267,7 +1369,7 @@ export class DriftRenderer {
       ctx.font = '800 13px system-ui, -apple-system, sans-serif';
       const ww = Math.min(this.w - 24, ctx.measureText(warn).width + 26);
       const wx = Math.round((this.w - ww) * 0.5);
-      const wy = 92;
+      const wy = 102;
       fillRoundedRect(ctx, wx, wy, ww, 30, 15, 'rgba(136, 19, 55, 0.92)');
       strokeRoundedRect(ctx, wx, wy, ww, 30, 15, '#fb7185', 1.6);
       ctx.fillStyle = '#ffe4e6';
@@ -1286,7 +1388,7 @@ export class DriftRenderer {
       const bw = isChallenge ? 164 : 122;
       const bh = 28;
       const bx = Math.round((this.w - bw) * 0.5);
-      const by = 58;
+      const by = session.usedAi ? 96 : 58;
       ctx.save();
       ctx.globalAlpha = fade;
       fillRoundedRect(ctx, bx, by, bw, bh, 14, ahead ? 'rgba(6, 78, 59, 0.88)' : 'rgba(136, 19, 55, 0.88)');

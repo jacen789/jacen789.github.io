@@ -27,10 +27,10 @@ export const ITEM_TYPES = {
 };
 
 export const RIVAL_PROFILES = [
-  { id: 'cyan', name: '苍穹', color: '#38bdf8', rim: '#bae6fd', pace: 0.92, lane: -54, gridStep: 6 },
-  { id: 'crimson', name: '绯刃', color: '#fb7185', rim: '#fecdd3', pace: 0.97, lane: 54, gridStep: 4 },
-  { id: 'emerald', name: '翡翠', color: '#34d399', rim: '#a7f3d0', pace: 1.01, lane: -54, gridStep: 2 },
-  { id: 'violet', name: '紫电', color: '#a78bfa', rim: '#ddd6fe', pace: 1.05, lane: 54, gridStep: -3 },
+  { id: 'cyan', name: '苍穹', color: '#38bdf8', rim: '#bae6fd', pace: 0.94, lane: -54, gridStep: -2 },
+  { id: 'crimson', name: '绯刃', color: '#fb7185', rim: '#fecdd3', pace: 0.98, lane: 54, gridStep: -4 },
+  { id: 'emerald', name: '翡翠', color: '#34d399', rim: '#a7f3d0', pace: 1.02, lane: -54, gridStep: -6 },
+  { id: 'violet', name: '紫电', color: '#a78bfa', rim: '#ddd6fe', pace: 1.06, lane: 54, gridStep: -8 },
 ];
 
 export const CIRCUITS = [
@@ -58,10 +58,10 @@ export const CIRCUITS = [
     goldSec: 94,
     silverSec: 114,
     points: [
-      [-1200, -1800], [1250, -1800], [2720, -1540], [3320, -760],
-      [2340, -140], [3260, 640], [2680, 1520], [1360, 1840],
-      [180, 1180], [-980, 1860], [-2420, 1580], [-3260, 820],
-      [-2240, 140], [-3220, -680], [-2560, -1520], [-1920, -1760],
+      [-1200, -1800], [1250, -1800], [2720, -1520], [3360, -820],
+      [2920, -80], [3320, 740], [2680, 1520], [1360, 1840],
+      [180, 1340], [-980, 1860], [-2420, 1580], [-3280, 880],
+      [-2860, 100], [-3240, -760], [-2560, -1520], [-1920, -1760],
     ],
   },
   {
@@ -73,11 +73,11 @@ export const CIRCUITS = [
     goldSec: 106,
     silverSec: 128,
     points: [
-      [-1250, -1900], [1180, -1900], [2680, -1680], [3460, -960],
-      [2520, -320], [3440, 340], [2920, 1260], [1840, 1880],
-      [620, 1340], [-340, 1940], [-1680, 1820], [-2920, 1340],
-      [-3480, 540], [-2440, -60], [-3420, -820], [-2820, -1580],
-      [-2020, -1860], [-1620, -1900],
+      [-1250, -1900], [950, -1900], [2480, -1680], [3400, -1040],
+      [2960, -240], [3420, 560], [2920, 1340], [1840, 1880],
+      [620, 1460], [-420, 1940], [-1720, 1820], [-2920, 1340],
+      [-3420, 620], [-2940, -120], [-3400, -920], [-2820, -1580],
+      [-2120, -1840], [-1680, -1900],
     ],
   },
 ];
@@ -95,7 +95,7 @@ export function createDailyCircuit(dateKey = formatUtcDateKey()) {
   const pts = [];
   for (let i = 0; i < count; i += 1) {
     const angle = (i / count) * Math.PI * 2 - Math.PI / 2;
-    const wobble = i % 4 === 0 ? rng.range(0.76, 0.92) : rng.range(0.95, 1.15);
+    const wobble = i % 4 === 0 ? rng.range(0.90, 0.96) : rng.range(0.96, 1.06);
     const rx = 2780 * wobble;
     const ry = 1780 * wobble;
     pts.push([Math.round(Math.cos(angle) * rx), Math.round(Math.sin(angle) * ry)]);
@@ -103,7 +103,7 @@ export function createDailyCircuit(dateKey = formatUtcDateKey()) {
   return {
     id: 'daily',
     name: `每日赛道 · ${dateKey.slice(5)}`,
-    subtitle: `DAILY CIRCUIT ${dateKey}`,
+    subtitle: `DAILY ${dateKey.slice(5)}`,
     difficulty: '每日同图',
     roadHalfWidth: 122,
     goldSec: 88,
@@ -163,7 +163,7 @@ function generateCircuitBuildings(circuit, samples, bounds, roadHalfWidth) {
     let overlaps = false;
     for (let i = 0; i < buildings.length; i += 1) {
       const other = buildings[i];
-      const minGap = footprintRadius + Math.hypot(other.w, other.d) * 0.5 + 44;
+      const minGap = footprintRadius + Math.hypot(other.w, other.d) * 0.5 + 90;
       if (Math.hypot(x - other.x, y - other.y) < minGap) {
         overlaps = true;
         break;
@@ -442,6 +442,7 @@ function makeRacerCar(sample, options = {}) {
     lastSkid: null,
     // Item & race-position state
     heldItem: null,
+    lastRolledItem: null,
     rouletteSec: 0,
     rouletteDisplay: null,
     shieldSec: 0,
@@ -538,7 +539,7 @@ export function createRaceSession(circuitId = CIRCUITS[0].id, options = {}) {
     itemBoxes,
     projectiles: [],
     hazards: [],
-    playerRank: 4,
+    playerRank: 1,
     totalRacers: rivals.length + 1,
     incomingWarningSec: 0,
     itemsUsed: 0,
@@ -590,8 +591,56 @@ export function computeAiDriverInput(session, car = session.car, targetLane = 0)
   if (Math.abs(closest.signedOffset) > geometry.roadHalfWidth * 0.62) {
     innerBias = -Math.sign(closest.signedOffset) * geometry.roadHalfWidth * 0.25;
   }
-  const tx = aim.x + aim.nx * innerBias;
-  const ty = aim.y + aim.ny * innerBias;
+  let tx = aim.x + aim.nx * innerBias;
+  let ty = aim.y + aim.ny * innerBias;
+
+  // On straights with no held item, actively steer toward nearest active mystery box ahead
+  if (!car.offTrack && peakCurv < 0.032 && !car.heldItem && car.rouletteSec <= 0 && session.itemBoxes?.length) {
+    const fx = Math.cos(car.heading);
+    const fy = Math.sin(car.heading);
+    let bestBox = null;
+    let bestDist = Infinity;
+    for (let i = 0; i < session.itemBoxes.length; i += 1) {
+      const box = session.itemBoxes[i];
+      if (box.respawnSec > 0) continue;
+      const dx = box.x - car.x;
+      const dy = box.y - car.y;
+      const d = Math.hypot(dx, dy);
+      if (d < 120 || d > 520) continue;
+      const dot = (dx * fx + dy * fy) / d;
+      if (dot > 0.72 && d < bestDist) {
+        bestDist = d;
+        bestBox = box;
+      }
+    }
+    if (bestBox) {
+      tx = bestBox.x;
+      ty = bestBox.y;
+    }
+  }
+
+  // Spread rivals laterally when another rival is directly ahead to reduce clumping
+  if (!car.isPlayer && session.rivals?.length) {
+    const fx = Math.cos(car.heading);
+    const fy = Math.sin(car.heading);
+    const rx = -fy;
+    const ry = fx;
+    for (let i = 0; i < session.rivals.length; i += 1) {
+      const other = session.rivals[i];
+      if (other === car) continue;
+      const dx = other.x - car.x;
+      const dy = other.y - car.y;
+      const fwd = dx * fx + dy * fy;
+      const lat = dx * rx + dy * ry;
+      if (fwd > 0 && fwd < 110 && Math.abs(lat) < 38) {
+        const dodge = lat >= 0 ? -32 : 32;
+        tx += aim.nx * dodge;
+        ty += aim.ny * dodge;
+        break;
+      }
+    }
+  }
+
   const err = wrapAngle(Math.atan2(ty - car.y, tx - car.x) - car.heading);
 
   const enteringTightBend = peakCurv >= 0.036 || Math.abs(err) > 0.26;
@@ -643,6 +692,9 @@ export const computeDemoInput = computeAiDriverInput;
 
 function getRacerProgressKey(car, totalSamples) {
   if (car.finished) return 1e9 - car.finishTimeSec;
+  if (car.lap === 1 && car.furthestCheckpoint === 0 && car.progressIdx > totalSamples * 0.8) {
+    return car.progressIdx - totalSamples;
+  }
   return (car.lap - 1) * totalSamples + car.progressIdx;
 }
 
@@ -862,14 +914,14 @@ function stepCarPhysics(session, car, dt, input, { recordPlayer = false, speedMu
     else targetYawRate = car.driftDir * 1.22;
   } else if (Math.abs(steer) > 0.05) {
     targetYawRate = car.steerSmooth * 1.95;
-  } else if (effInput.assist !== false && car.speed > 70) {
-    // Gentle straight-line & sweeping-bend lane-flow stabilization
+  } else if (effInput.assist !== false && car.speed > 70 && Math.abs(preClosest.sample.smoothCurvature) < 0.022) {
+    // Gentle straight-line lane-flow stabilization (releases control in corners so players must steer)
     const ahead = samples[(preClosest.index + 5) % samples.length];
     const roadErr = wrapAngle(ahead.heading - car.heading);
-    if (Math.abs(roadErr) < 0.78) {
+    if (Math.abs(roadErr) < 0.55) {
       const centerBias = -clamp(preClosest.signedOffset / (halfW * 1.5), -0.45, 0.45) * 0.36;
       const alignErr = wrapAngle(ahead.heading + centerBias - car.heading);
-      targetYawRate = clamp(alignErr * 2.1, -0.95, 0.95);
+      targetYawRate = clamp(alignErr * 1.15, -0.28, 0.28);
     } else {
       targetYawRate = 0;
     }
@@ -1001,7 +1053,11 @@ function stepCarPhysics(session, car, dt, input, { recordPlayer = false, speedMu
         box.respawnSec = 6.0;
         if (!car.heldItem && car.rouletteSec <= 0) {
           const rank = getRankOf(session, car);
-          const itemId = rollItemForRank(session._rng, rank);
+          let itemId = rollItemForRank(session._rng, rank);
+          if (itemId === car.lastRolledItem) {
+            itemId = rollItemForRank(session._rng, rank);
+          }
+          car.lastRolledItem = itemId;
           car.heldItem = itemId;
           if (car.isPlayer && !session.isDemo) {
             car.rouletteSec = 0.55;
@@ -1135,7 +1191,7 @@ export function stepRace(session, dtSec, input = {}) {
       const rivalProgress = getRacerProgressKey(rival, totalSamples);
       const gapSamples = rivalProgress - playerProgress;
       const rubberBand = session.isDemo ? 1.0 : clamp(1 - gapSamples * 0.0012, 0.95, 1.05);
-      const lanePref = (i % 2 === 0 ? -0.45 : 0.45);
+      const lanePref = [-0.58, 0.58, -0.22, 0.22][i % 4];
       const rivalInput = computeAiDriverInput(session, rival, lanePref);
       if (rival.heldItem && rival.rouletteSec <= 0) {
         rival.aiItemDelaySec -= dt;
