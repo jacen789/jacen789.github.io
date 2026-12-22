@@ -2,7 +2,7 @@
  * PULSE BEAT · Slim Game Controller powered by shared/game-shell.js & shared/app-kit.js.
  */
 
-import { bindRadioGroup, createOverlayController, createStateMachine, el, isImeEvent, shareContent, watchReducedMotion } from '../../../shared/app-kit.js';
+import { bindRadioGroup, createOverlayController, createStateMachine, el, formatClock, isImeEvent, shareContent, watchReducedMotion } from '../../../shared/app-kit.js';
 import { celebrate } from '../../../shared/celebrate.js';
 import { bindMuteToggle, bindTouchPads, createCanvasGame } from '../../../shared/game-shell.js';
 import { readJson, recordDailyStamp, writeJson } from '../../../shared/game-storage.js';
@@ -10,7 +10,7 @@ import { JuiceBox } from '../../../shared/juice.js';
 import { PulseAudio } from './audio.js';
 import {
   STORAGE_KEY, TRACKS, applyResultToRecords, collectAiDueLanes, computeAccuracy, createDailyTrack,
-  createDefaultRecords, createSession, judgeLaneHit, stepSession, summarizeSession,
+  createDefaultRecords, createSession, estimateTrackDurationSec, judgeLaneHit, stepSession, summarizeSession,
 } from './engine.js';
 import { PulseRenderer } from './render.js';
 
@@ -31,11 +31,17 @@ function boot() {
     result: $('result-overlay'),
   });
   const btnPause = $('btn-pause');
+  const pulseHud = $('pulse-hud');
   const btnAi = $('btn-ai');
   const aiCoachBar = $('ai-coach-bar');
   const aiCoachText = $('ai-coach-text');
+  const noteSpeedSelect = $('note-speed-select');
   const speedSelect = $('speed-select');
   const offsetRange = $('offset-range');
+  const pauseNoteSpeed = $('pause-note-speed');
+  const pauseOffsetRange = $('pause-offset-range');
+  const pauseOffsetVal = $('pause-offset-val');
+  const pauseSummary = $('pause-summary');
   const lanePads = [...document.querySelectorAll('.lane-pad')];
 
   const audio = new PulseAudio();
@@ -87,6 +93,7 @@ function boot() {
     paused: ['playing', 'lobby'],
     finished: ['playing', 'lobby'],
   }, (next) => {
+    if (pulseHud) pulseHud.hidden = next === 'lobby';
     btnPause.disabled = !(next === 'playing' || next === 'paused');
     btnPause.textContent = next === 'paused' ? '继续' : '暂停';
     if (next === 'lobby') overlays.open('lobby');
@@ -101,17 +108,26 @@ function boot() {
   const btnAutoOffset = $('btn-auto-offset');
   let suggestedOffsetMs = 0;
 
+  if (noteSpeedSelect) noteSpeedSelect.value = String(records.noteSpeed || 1.25);
   offsetRange.value = String(records.offsetMs || 0);
   const syncTuningLabel = () => {
     const val = Number(offsetRange.value) || 0;
+    const ns = Number(noteSpeedSelect?.value || records.noteSpeed || 1.25);
+    const sp = Number(speedSelect.value || 1);
     const offsetText = `${val > 0 ? '+' : ''}${val} ms`;
     $('offset-val').textContent = offsetText;
     offsetRange.setAttribute('aria-valuetext', `${val} 毫秒`);
+    if (pauseNoteSpeed) pauseNoteSpeed.value = String(ns);
+    if (pauseOffsetRange) {
+      pauseOffsetRange.value = String(val);
+      pauseOffsetRange.setAttribute('aria-valuetext', `${val} 毫秒`);
+    }
+    if (pauseOffsetVal) pauseOffsetVal.textContent = offsetText;
     const tags = [];
     if (modMirror?.checked) tags.push('镜像');
     if (modHidden?.checked) tags.push('隐身');
     const summary = $('tune-summary');
-    if (summary) summary.textContent = `${Number(speedSelect.value || 1).toFixed(2).replace(/0$/, '')}× · ${offsetText}${tags.length ? ` · ${tags.join('+')}` : ''}`;
+    if (summary) summary.textContent = `流速 ${ns}× · 曲速 ${sp.toFixed(2).replace(/0$/, '')}× · ${offsetText}${tags.length ? ` · ${tags.join('+')}` : ''}`;
   };
   modMirror?.addEventListener('change', syncTuningLabel);
   modHidden?.addEventListener('change', syncTuningLabel);
@@ -126,22 +142,29 @@ function boot() {
   syncTuningLabel();
 
   function renderLobby() {
+    const sp = Number(speedSelect.value || 1);
     $('career-strip').textContent = `最高分 ${records.bestScore.toLocaleString()} · 最大连击 ${records.bestCombo} · 全连 ${records.fullCombos} 次`;
     $('track-grid').replaceChildren(...[...TRACKS, createDailyTrack()].map((track) => {
       const best = records.trackBests?.[track.id];
       const selected = track.id === selectedTrackId;
+      const durText = formatClock(estimateTrackDurationSec(track, sp));
       return el('button', {
         type: 'button',
         class: 'track-card',
         role: 'radio',
         tabIndex: selected ? 0 : -1,
         'aria-checked': String(selected),
-        onClick: () => { selectedTrackId = track.id; renderLobby(); },
+        onClick: () => {
+          selectedTrackId = track.id;
+          audio.unlock();
+          audio.playPreview(track);
+          renderLobby();
+        },
       },
-      el('div', { class: 'track-title', text: track.name }),
-      el('div', { class: 'track-meta' },
-        el('span', { text: `${track.difficulty} · ${track.bpm} BPM` }),
+      el('div', { class: 'track-head' },
+        el('div', { class: 'track-title', text: track.name }),
         el('span', { class: 'track-stars', text: '★'.repeat(track.stars) })),
+      el('div', { class: 'track-meta', text: `${track.difficulty} · ${track.bpm} BPM · ${durText}` }),
       el('div', { class: 'track-best', text: best ? `最佳 ${best.grade} · ${best.score.toLocaleString()} (${best.accuracy}%)` : track.subtitle }));
     }));
   }
@@ -150,9 +173,23 @@ function boot() {
   function syncHud() {
     if (!session) return;
     $('hud-track').textContent = `${session.track.name} · ${Math.round(session.chart.effectiveBpm)} BPM`;
+    const modsEl = $('hud-mods');
+    if (modsEl) {
+      const parts = [
+        session.speed > 1 ? `${session.speed}×` : '',
+        session.mods?.mirror ? '镜像' : '',
+        session.mods?.hidden ? '隐身' : '',
+      ].filter(Boolean);
+      modsEl.hidden = parts.length === 0;
+      modsEl.textContent = parts.join(' · ');
+    }
     $('hud-score').textContent = session.score.toLocaleString();
     $('hud-acc').textContent = `${computeAccuracy(session.counts).toFixed(1)}%`;
     $('hud-combo').textContent = session.fever ? `${session.combo} 🔥` : String(session.combo);
+    const clockEl = $('hud-clock');
+    if (clockEl) {
+      clockEl.textContent = `${formatClock(session.elapsedSec)} / ${formatClock(session.chart.durationSec)}`;
+    }
     $('song-progress').style.width = `${Math.min(100, Math.max(0, (session.elapsedSec / session.chart.durationSec) * 100)).toFixed(1)}%`;
   }
 
@@ -169,6 +206,7 @@ function boot() {
     audio.unlock();
     selectedTrackId = trackId;
     records.offsetMs = Number(offsetRange.value) || 0;
+    records.noteSpeed = Number(noteSpeedSelect?.value || records.noteSpeed || 1.25);
     writeJson(STORAGE_KEY, records);
 
     releaseAllLanes();
@@ -178,6 +216,7 @@ function boot() {
     lastCoachMsg = '';
     session = createSession(trackId, {
       speed: Number(speedSelect.value) || 1,
+      noteSpeed: records.noteSpeed,
       offsetMs: records.offsetMs,
       mirror: Boolean(modMirror?.checked),
       hidden: Boolean(modHidden?.checked),
@@ -194,8 +233,10 @@ function boot() {
 
   function openLobby() {
     if (session && session.phase === 'playing') session.phase = 'paused';
+    aiEnabled = false;
     resumeCountdownSec = 0;
     releaseAllLanes();
+    syncAiBtn();
     renderLobby();
     flow.reset('lobby');
     shell.syncAwake();
@@ -203,6 +244,8 @@ function boot() {
 
   function finishTrack() {
     releaseAllLanes();
+    aiEnabled = false;
+    syncAiBtn();
     const summary = summarizeSession(session);
     let isNewBest = false;
     if (!summary.usedAi) {
@@ -214,15 +257,15 @@ function boot() {
     }
 
     audio.playFinish(summary.grade);
-    if (summary.fullCombo || summary.grade === 'S+' || summary.grade === 'S' || isNewBest) {
+    if (!summary.usedAi && (summary.fullCombo || summary.grade === 'S+' || summary.grade === 'S' || isNewBest)) {
       celebrate(summary.fullCombo ? 'epic' : 'win');
     }
 
     const modTag = summary.mods?.mult > 1 ? ` · ×${summary.mods.mult.toFixed(1)} 挑战` : '';
-    const aiTag = summary.usedAi ? ' · AI 演奏' : '';
+    const aiTag = summary.usedAi ? ' · AI 演奏（未计入纪录）' : '';
     $('res-track').textContent = `${session.track.subtitle} · ${Math.round(session.chart.effectiveBpm)} BPM${modTag}${aiTag}`;
     $('res-headline').textContent = summary.usedAi
-      ? `AI 自动演奏${summary.fullCombo ? ' · FULL COMBO' : ''}（未覆盖纪录）`
+      ? (summary.fullCombo ? 'AI 示范 · FULL COMBO' : 'AI 自动演奏')
       : (summary.fullCombo ? 'FULL COMBO · 完美全连！' : isNewBest ? '刷新个人最高纪录！' : '演奏完成');
     $('res-grade').textContent = summary.grade;
     $('res-score').textContent = summary.score.toLocaleString();
@@ -278,6 +321,15 @@ function boot() {
       session.phase = 'paused';
       resumeCountdownSec = 0;
       releaseAllLanes();
+      if (pauseSummary) {
+        pauseSummary.textContent = `${session.track.name} · 得分 ${session.score.toLocaleString()} · 准度 ${computeAccuracy(session.counts).toFixed(1)}% · 连击 ${session.combo}`;
+      }
+      if (pauseNoteSpeed) pauseNoteSpeed.value = String(session.noteSpeed || records.noteSpeed || 1.25);
+      if (pauseOffsetRange) {
+        const ms = Math.round(session.offsetSec * 1000);
+        pauseOffsetRange.value = String(ms);
+        if (pauseOffsetVal) pauseOffsetVal.textContent = `${ms > 0 ? '+' : ''}${ms} ms`;
+      }
       announce('演奏已暂停');
     } else if (flow.is('paused') && flow.transition('playing')) {
       session.phase = 'playing';
@@ -349,10 +401,38 @@ function boot() {
     }
   });
   btnPause.addEventListener('click', togglePause);
-  speedSelect.addEventListener('change', syncTuningLabel);
-  offsetRange.addEventListener('input', () => {
+  noteSpeedSelect?.addEventListener('change', () => {
+    const ns = Number(noteSpeedSelect.value) || 1.25;
+    records.noteSpeed = ns;
+    if (session) session.noteSpeed = ns;
+    writeJson(STORAGE_KEY, records);
     syncTuningLabel();
-    records.offsetMs = Number(offsetRange.value) || 0;
+  });
+  pauseNoteSpeed?.addEventListener('change', () => {
+    const ns = Number(pauseNoteSpeed.value) || 1.25;
+    records.noteSpeed = ns;
+    if (noteSpeedSelect) noteSpeedSelect.value = String(ns);
+    if (session) session.noteSpeed = ns;
+    writeJson(STORAGE_KEY, records);
+    syncTuningLabel();
+  });
+  speedSelect.addEventListener('change', () => {
+    syncTuningLabel();
+    renderLobby();
+  });
+  offsetRange.addEventListener('input', () => {
+    const ms = Number(offsetRange.value) || 0;
+    records.offsetMs = ms;
+    if (session) session.offsetSec = ms / 1000;
+    syncTuningLabel();
+    writeJson(STORAGE_KEY, records);
+  });
+  pauseOffsetRange?.addEventListener('input', () => {
+    const ms = Number(pauseOffsetRange.value) || 0;
+    offsetRange.value = String(ms);
+    records.offsetMs = ms;
+    if (session) session.offsetSec = ms / 1000;
+    syncTuningLabel();
     writeJson(STORAGE_KEY, records);
   });
 

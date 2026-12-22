@@ -40,7 +40,7 @@ export const TRACKS = [
     difficulty: '标准',
     stars: 2,
     bpm: 108,
-    bars: 20,
+    bars: 24,
     rootHz: 261.63, // C4
     chordRoots: [0, 3, 4, 2],
     density: 0.56,
@@ -54,7 +54,7 @@ export const TRACKS = [
     difficulty: '进阶',
     stars: 3,
     bpm: 124,
-    bars: 24,
+    bars: 28,
     rootHz: 293.66, // D4
     chordRoots: [0, 2, 4, 3],
     density: 0.72,
@@ -68,7 +68,7 @@ export const TRACKS = [
     difficulty: '大师',
     stars: 5,
     bpm: 138,
-    bars: 28,
+    bars: 32,
     rootHz: 220.0, // A3
     chordRoots: [0, 4, 3, 2],
     density: 0.86,
@@ -83,12 +83,12 @@ export function createDailyTrack(dateKey = formatUtcDateKey()) {
   const roots = [220, 246.94, 261.63, 293.66, 329.63];
   return {
     id: 'daily',
-    name: `每日混音 · ${dateKey.slice(5)}`,
-    subtitle: `DAILY REMIX ${dateKey}`,
-    difficulty: '每日同谱',
+    name: '每日混音',
+    subtitle: `DAILY ${dateKey.slice(5)}`,
+    difficulty: '每日',
     stars: 4,
     bpm,
-    bars: 24,
+    bars: 26,
     rootHz: rng.pick(roots),
     chordRoots: [0, rng.int(2, 4), rng.int(1, 4), rng.int(2, 4)],
     density: 0.76,
@@ -101,6 +101,12 @@ export function createDailyTrack(dateKey = formatUtcDateKey()) {
 export function getTrackById(trackId, dateKey = formatUtcDateKey()) {
   if (trackId === 'daily') return createDailyTrack(dateKey);
   return TRACKS.find((t) => t.id === trackId) || TRACKS[0];
+}
+
+export function estimateTrackDurationSec(track, speedMultiplier = 1) {
+  const speed = clamp(Number(speedMultiplier) || 1, 0.85, 1.35);
+  const stepSec = 60 / (track.bpm * speed) / 2;
+  return LEAD_IN_SEC + track.bars * 8 * stepSec + TAIL_OUT_SEC;
 }
 
 export function generateChart(track, speedMultiplier = 1) {
@@ -116,12 +122,17 @@ export function generateChart(track, speedMultiplier = 1) {
   let prevLane = rng.int(0, LANE_COUNT - 1);
   let noteId = 1;
 
+  const chorusStart = Math.floor(track.bars * 0.35);
+  const chorusEnd = Math.floor(track.bars * 0.82);
+
   for (let step = 0; step < totalSteps; step += 1) {
     const bar = Math.floor(step / 8);
     const stepInBar = step % 8;
+    const isIntro = bar < 2;
     const isDownbeat = stepInBar === 0;
     const isQuarter = stepInBar % 2 === 0;
-    const isChorus = bar >= Math.floor(track.bars * 0.35) && bar < Math.floor(track.bars * 0.82);
+    const isChorus = bar >= chorusStart && bar < chorusEnd;
+    const isPreChorusBreath = bar === chorusStart - 1 && stepInBar >= 6;
     const timeSec = LEAD_IN_SEC + step * stepSec;
 
     const chordDeg = track.chordRoots[bar % track.chordRoots.length];
@@ -137,26 +148,76 @@ export function generateChart(track, speedMultiplier = 1) {
       hat: true,
       bassDeg: isQuarter ? chordDeg : -1,
       leadDeg: isDownbeat || (isChorus && isQuarter) || (stepInBar === 3) ? leadStep : -1,
+      padDeg: isDownbeat ? chordDeg : -1,
+      arpDeg: isChorus && !isQuarter ? (chordDeg + ((stepInBar + bar) % 4)) : -1,
       chorus: isChorus,
     });
 
-    // Musical phrasing: brief breath on the last step before chorus drop
-    if (step === totalSteps - 1) continue;
-    const localDensity = clamp(track.density * (isChorus ? 1.15 : 0.88), 0.3, 0.96);
+    // Musical phrasing: brief breath before chorus drop and final beat
+    if (step === totalSteps - 1 || isPreChorusBreath) continue;
+
+    // 1. Deterministic 4-lane staircases on selected verse/build bars
+    const isStairBar = !isIntro && !isChorus && bar % 4 === 2;
+    const stairAsc = (bar >> 2) % 2 === 0;
+    if (isStairBar && ((track.stars >= 3 && stepInBar < 4) || (track.stars < 3 && isQuarter))) {
+      const idx = track.stars >= 3 ? stepInBar : stepInBar / 2;
+      const lane = stairAsc ? idx : (LANE_COUNT - 1 - idx);
+      prevLane = lane;
+      notes.push({
+        id: noteId++,
+        lane,
+        timeSec,
+        chord: false,
+        pitchDeg: leadStep + idx,
+        hit: false,
+        missed: false,
+        judge: null,
+      });
+      continue;
+    }
+
+    // 2. Alternating 2-lane trills on chorus peaks (3★+)
+    const isTrillBar = isChorus && track.stars >= 3 && (bar - chorusStart) % 4 === 2;
+    if (isTrillBar && stepInBar < 4) {
+      const baseLane = (bar % 2 === 0) ? 1 : 0;
+      const pairOffset = (bar % 2 === 0) ? 2 : 3; // inner (1-2) or outer (0-3) trill
+      const lane = stepInBar % 2 === 0 ? baseLane : pairOffset;
+      prevLane = lane;
+      notes.push({
+        id: noteId++,
+        lane,
+        timeSec,
+        chord: false,
+        pitchDeg: leadStep + (stepInBar % 2) * 2,
+        hit: false,
+        missed: false,
+        judge: null,
+      });
+      continue;
+    }
+
+    const densityScale = isIntro ? 0.72 : (isChorus ? 1.15 : 0.88);
+    const localDensity = clamp(track.density * densityScale, 0.3, 0.96);
     const shouldPlace = isDownbeat
       || (isQuarter && rng.next() < localDensity)
-      || (!isQuarter && rng.next() < localDensity * (isChorus ? 0.52 : 0.28));
+      || (!isQuarter && !isIntro && rng.next() < localDensity * (isChorus ? 0.52 : 0.28));
 
     if (!shouldPlace) continue;
 
-    // Smooth hand-friendly lane traversal
+    // Smooth hand-friendly lane traversal (avoid rapid accidental same-lane jacks)
     const delta = rng.pick([-2, -1, -1, 1, 1, 2]);
     let lane = (prevLane + delta + LANE_COUNT) % LANE_COUNT;
     if (lane === prevLane) lane = (lane + 1) % LANE_COUNT;
     prevLane = lane;
 
-    const makeChord = (isDownbeat || (isChorus && isQuarter)) && rng.next() < track.chordChance;
-    const secondLane = makeChord ? (lane + (lane < 2 ? 2 : -2) + LANE_COUNT) % LANE_COUNT : -1;
+    const makeChord = !isIntro && (isDownbeat || (isChorus && isQuarter)) && rng.next() < track.chordChance;
+    let secondLane = -1;
+    if (makeChord) {
+      // Allow symmetrical outer (0+3), inner (1+2), and cross-hand (0+2 / 1+3) chords
+      const sym = LANE_COUNT - 1 - lane;
+      const cross = (lane + (lane < 2 ? 2 : -2) + LANE_COUNT) % LANE_COUNT;
+      secondLane = rng.next() < 0.55 ? sym : cross;
+    }
 
     notes.push({
       id: noteId++,
@@ -213,7 +274,7 @@ export function computeGrade(accuracy, misses) {
 }
 
 export function createSession(trackId = TRACKS[0].id, {
-  speed = 1, offsetMs = 0, mirror = false, hidden = false, dateKey = formatUtcDateKey(),
+  speed = 1, noteSpeed = 1.25, offsetMs = 0, mirror = false, hidden = false, dateKey = formatUtcDateKey(),
 } = {}) {
   const track = getTrackById(trackId, dateKey);
   const chart = generateChart(track, speed);
@@ -225,6 +286,7 @@ export function createSession(trackId = TRACKS[0].id, {
     track,
     chart,
     speed: clamp(Number(speed) || 1, 0.85, 1.35),
+    noteSpeed: clamp(Number(noteSpeed) || 1.25, 0.85, 2.0),
     offsetSec: clamp(Number(offsetMs) || 0, -120, 120) / 1000,
     mods: { mirror: Boolean(mirror), hidden: Boolean(hidden), mult: modMult },
     phase: 'playing', // 'playing' | 'paused' | 'finished'
@@ -237,6 +299,7 @@ export function createSession(trackId = TRACKS[0].id, {
     counts: { perfect: 0, great: 0, good: 0, miss: 0 },
     deltaSumMs: 0,
     deltaCount: 0,
+    recentDeltas: [],
     lastJudge: null,
     lastDeltaMs: 0,
     lanePulse: [0, 0, 0, 0],
@@ -256,7 +319,7 @@ export function collectAiDueLanes(session) {
   const seen = new Set();
   for (const note of session.chart.notes) {
     if (note.hit || note.missed) continue;
-    if (note.timeSec > songTime + 0.012) break;
+    if (note.timeSec > songTime + 0.006) break;
     if (songTime - note.timeSec <= JUDGE_WINDOWS_MS.good / 1000 && !seen.has(note.lane)) {
       seen.add(note.lane);
       lanes.push(note.lane);
@@ -311,6 +374,9 @@ export function judgeLaneHit(session, lane) {
   session.lastDeltaMs = Math.round(bestDeltaSec * 1000);
   session.deltaSumMs += session.lastDeltaMs;
   session.deltaCount += 1;
+  if (!Array.isArray(session.recentDeltas)) session.recentDeltas = [];
+  session.recentDeltas.push(session.lastDeltaMs);
+  if (session.recentDeltas.length > 14) session.recentDeltas.shift();
 
   return {
     judge,
@@ -399,6 +465,7 @@ export function createDefaultRecords() {
     fullCombos: 0,
     plays: 0,
     offsetMs: 0,
+    noteSpeed: 1.25,
     clearedTracks: [],
     trackBests: {},
     dailyBest: 0,

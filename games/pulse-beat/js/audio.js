@@ -70,6 +70,41 @@ export class PulseAudio extends Synth {
         attack: 0.01,
       });
     }
+    if (step.padDeg >= 0) {
+      const padHz = pentatonicFreq(step.padDeg, root);
+      this.tone({
+        type: 'triangle',
+        freq: padHz,
+        dur: 0.34,
+        gain: 0.07,
+        attack: 0.02,
+        filterType: 'lowpass',
+        filterFreq: 960,
+      });
+    }
+    if (step.arpDeg >= 0) {
+      const arpHz = pentatonicFreq(step.arpDeg + 5, root);
+      this.tone({
+        type: 'sine',
+        freq: arpHz,
+        dur: 0.085,
+        gain: 0.055,
+        attack: 0.005,
+      });
+    }
+  }
+
+  playPreview(track) {
+    if (this.muted || !track) return;
+    const root = track.rootHz || 261.63;
+    const roots = track.chordRoots || [0, 2, 4, 3];
+    const motif = [
+      pentatonicFreq(roots[0], root),
+      pentatonicFreq(roots[1] + 2, root),
+      pentatonicFreq(roots[2] + 3, root),
+      pentatonicFreq(roots[3] + 5, root),
+    ];
+    this.arp(motif, { step: 0.075, dur: 0.16, gain: 0.14, type: 'triangle' });
   }
 
   playHit(judge, pitchDeg, rootHz = 261.63, fever = false) {

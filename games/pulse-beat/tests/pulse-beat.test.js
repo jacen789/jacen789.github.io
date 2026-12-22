@@ -113,10 +113,11 @@ test('pulse-beat resets dailyBest on UTC day rollover and PulseAudio passes cano
   pa.noise = (opts) => captured.push(['noise', opts]);
   pa.arp = (_notes, opts) => captured.push(['arp', opts]);
   pa.setMuted(false);
-  pa.playStep({ kick: true, snare: true, hat: true, bassDeg: 0, leadDeg: 2, chorus: true }, { rootHz: 261.63 });
+  pa.playStep({ kick: true, snare: true, hat: true, bassDeg: 0, leadDeg: 2, padDeg: 0, arpDeg: 1, chorus: true }, { rootHz: 261.63 });
+  pa.playPreview(TRACKS[0]);
   pa.playMiss();
   pa.playFinish('S+');
-  assert.ok(captured.length >= 6);
+  assert.ok(captured.length >= 9);
   for (const [, opts] of captured) {
     assert.equal('vol' in opts, false, 'PulseAudio must use gain, not vol');
     assert.equal('filter' in opts, false, 'PulseAudio must use filterType/filterFreq, not filter');
@@ -141,4 +142,24 @@ test('pulse-beat AI autoplay completes every track and daily mirrored chart with
     assert.equal(sum.grade, 'S+');
   }
 });
+
+test('pulse-beat clamps noteSpeed, caps recentDeltas at 14, and keeps empty-lane taps free', () => {
+  const s = createSession('supernova', { noteSpeed: 9.9 });
+  assert.equal(s.noteSpeed, 2.0, 'noteSpeed should clamp to 2.0');
+  assert.ok(s.chart.durationSec >= 45 && s.chart.durationSec <= 80, `Expected 45..80s duration, got ${s.chart.durationSec}`);
+
+  // Tapping an empty lane well before the first note must NOT add a miss or drop accuracy
+  s.elapsedSec = 0.2;
+  assert.equal(judgeLaneHit(s, 0), null);
+  assert.equal(s.counts.miss, 0);
+  assert.equal(summarizeSession(s).accuracy, 100);
+
+  // Hit 18 notes and verify recentDeltas ring buffer stays capped at 14
+  for (let i = 0; i < 18; i += 1) {
+    s.elapsedSec = s.chart.notes[i].timeSec + 0.01;
+    judgeLaneHit(s, s.chart.notes[i].lane);
+  }
+  assert.equal(s.recentDeltas.length, 14);
+});
+
 

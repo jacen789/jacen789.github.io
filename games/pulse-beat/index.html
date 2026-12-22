@@ -11,22 +11,24 @@
   <link rel="stylesheet" href="../../shared/mobile.css">
   <link rel="stylesheet" href="../../shared/fx.css">
   <link rel="stylesheet" href="../../shared/ui.css">
-  <link rel="stylesheet" href="./css/pulse-beat.css">
+  <link rel="stylesheet" href="./css/pulse-beat.css?v=2">
   <script defer data-mobile="pulse-beat" data-orientation="landscape" src="../../shared/mobile.js?v=7"></script>
 </head>
 <body>
   <main class="ui-stage" id="pulse-stage">
     <canvas id="pulse-canvas" aria-label="星脉节拍 4 轨音游赛道"></canvas>
 
-    <header class="ui-hud" aria-label="对局信息">
+    <header class="ui-hud" id="pulse-hud" hidden aria-label="对局信息">
       <div>
-        <a class="ui-chip" href="../../index.html" aria-label="返回作品库">← 作品库</a>
+        <a class="ui-chip hud-back-link" href="../../index.html" aria-label="返回作品库">←<span class="hud-back-label"> 作品库</span></a>
         <div class="ui-pill track-pill" id="hud-track">星港漫游 · 108 BPM</div>
+        <span class="hud-mod-badge" id="hud-mods" hidden></span>
       </div>
       <div>
-        <div class="ui-pill"><span>得分</span><strong id="hud-score">0</strong></div>
-        <div class="ui-pill"><span>准度</span><strong id="hud-acc">100.0%</strong></div>
-        <div class="ui-pill"><span>连击</span><strong id="hud-combo">0</strong></div>
+        <div class="ui-pill hud-score-pill"><span>得分</span><strong id="hud-score">0</strong></div>
+        <div class="ui-pill hud-acc-pill"><span>准度</span><strong id="hud-acc">100.0%</strong></div>
+        <div class="ui-pill hud-combo-pill"><span>连击</span><strong id="hud-combo">0</strong></div>
+        <div class="ui-pill hud-time-pill"><span>进度</span><strong id="hud-clock">0:00 / 0:56</strong></div>
       </div>
       <div data-screen-slot>
         <button type="button" class="ui-chip" id="btn-ai" aria-pressed="false" aria-label="切换 AI 自动演奏辅助（快捷键 I）">AI</button>
@@ -54,9 +56,12 @@
     <section class="ui-overlay" id="lobby-overlay" role="dialog" aria-modal="true" data-screen-slot="overlay-corner" aria-label="曲目选择">
       <div class="ui-panel">
         <div class="ui-panel-head">
-          <div>
-            <p class="ui-eyebrow">PULSE BEAT · 4-KEY SYNTH RHYTHM</p>
-            <h1>星脉节拍</h1>
+          <div class="lobby-title-group">
+            <a class="ui-chip lobby-back-link" href="../../index.html" aria-label="返回作品库">←</a>
+            <div>
+              <p class="ui-eyebrow">PULSE BEAT · 4-KEY SYNTH RHYTHM</p>
+              <h1>星脉节拍</h1>
+            </div>
           </div>
           <div class="ui-career" id="career-strip">最高分 0 · 全连 0 次</div>
         </div>
@@ -64,18 +69,29 @@
         <div class="track-grid" id="track-grid" role="radiogroup" aria-label="选择挑战曲目"></div>
 
         <details class="ui-disclosure">
-          <summary>流速、修饰器与延迟校准 <span id="tune-summary">1.0× · 0 ms</span></summary>
+          <summary>流速、修饰器与延迟校准 <span id="tune-summary">1.25× · 1.0× · 0 ms</span></summary>
           <div class="control-row">
+            <label class="ctrl-item" for="note-speed-select">
+              <span>下落流速</span>
+              <select class="ui-select" id="note-speed-select">
+                <option value="1">1.0× 舒缓</option>
+                <option value="1.25" selected>1.25× 标准</option>
+                <option value="1.5">1.5× 疾速</option>
+                <option value="1.75">1.75× 极速</option>
+                <option value="2">2.0× 超频</option>
+              </select>
+            </label>
             <label class="ctrl-item" for="speed-select">
-              <span>流速</span>
+              <span>曲速</span>
               <select class="ui-select" id="speed-select">
-                <option value="1">1.0× 标准</option>
+                <option value="1">1.0× 原速</option>
                 <option value="1.15">1.15× 疾速</option>
                 <option value="1.25">1.25× 极速</option>
+                <option value="1.35">1.35× 超频</option>
               </select>
             </label>
             <label class="ctrl-item" for="offset-range">
-              <span>延迟校准 <strong id="offset-val">0 ms</strong></span>
+              <span>延迟 <strong id="offset-val">0 ms</strong></span>
               <input type="range" id="offset-range" min="-100" max="100" step="5" value="0" aria-valuetext="0 毫秒">
             </label>
             <label class="ui-chip"><input type="checkbox" id="mod-mirror"> 镜像 +10%</label>
@@ -102,6 +118,23 @@
             <h2>演奏已暂停</h2>
           </div>
         </div>
+        <p class="pause-summary" id="pause-summary"></p>
+        <div class="pause-tune-row">
+          <label class="ctrl-item" for="pause-note-speed">
+            <span>下落流速</span>
+            <select class="ui-select" id="pause-note-speed">
+              <option value="1">1.0×</option>
+              <option value="1.25">1.25×</option>
+              <option value="1.5">1.5×</option>
+              <option value="1.75">1.75×</option>
+              <option value="2">2.0×</option>
+            </select>
+          </label>
+          <label class="ctrl-item" for="pause-offset-range">
+            <span>延迟 <strong id="pause-offset-val">0 ms</strong></span>
+            <input type="range" id="pause-offset-range" min="-100" max="100" step="5" value="0" aria-valuetext="0 毫秒">
+          </label>
+        </div>
         <div class="ui-panel-head">
           <div class="ui-group">
             <button type="button" class="ui-chip" id="btn-pause-restart">重新演奏</button>
@@ -114,7 +147,7 @@
 
     <section class="ui-overlay" id="result-overlay" role="dialog" aria-modal="true" hidden aria-label="演奏结算">
       <div class="ui-panel ui-panel--compact">
-        <div class="ui-panel-head">
+        <div class="ui-panel-head result-head">
           <div>
             <p class="ui-eyebrow" id="res-track">ORBIT CRUISE</p>
             <h2 id="res-headline">演奏完成</h2>
@@ -138,6 +171,6 @@
       </div>
     </section>
   </main>
-  <script type="module" src="./js/app.js"></script>
+  <script type="module" src="./js/app.js?v=2"></script>
 </body>
 </html>
