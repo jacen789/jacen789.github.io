@@ -9,7 +9,7 @@
   <link rel="icon" href="./portal/icons/icon.svg?v=23">
   <link rel="manifest" href="./manifest.webmanifest?v=30">
   <link rel="stylesheet" href="./shared/fx.css?v=5">
-  <link rel="stylesheet" href="./portal/css/portal.css?v=37">
+  <link rel="stylesheet" href="./portal/css/portal.css?v=39">
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -29,7 +29,7 @@
   <header class="top-bar">
     <div class="wrap bar">
       <a class="brand" href="./"><img src="./portal/icons/icon.svg?v=23" width="30" height="30" alt="">jacen789</a>
-      <nav aria-label="作品分类">
+      <nav aria-label="作品视图">
         <a href="#all" aria-current="page"><svg><use href="#home"/></svg>全部</a>
         <a href="#games"><svg><use href="#game"/></svg>游戏</a>
         <a href="#tools"><svg><use href="#tool"/></svg>工具</a>
@@ -44,9 +44,12 @@
 
   <main class="wrap">
     <section class="intro-bar" aria-label="作品库导览">
-      <div>
-        <h1 id="heading">全部作品</h1>
-        <p class="intro-note">按玩法选游戏，按用途找工具，也可拖入文件或按 ⌘K 速搜直达。</p>
+      <div class="intro-copy">
+        <div class="intro-title-row">
+          <h1 id="heading">全部作品</h1>
+          <span id="count" aria-live="polite"></span>
+        </div>
+        <p class="intro-note">独立网页游戏与纯本地离线工具，打开浏览器即刻上手；支持拖入文件或按 ⌘K 速搜。</p>
       </div>
       <div class="intro-meta">
         <button type="button" id="palette-open" class="palette-trigger" aria-label="速搜与快捷指令 (Ctrl+K 或 /)" aria-keyshortcuts="Control+K Meta+K /">
@@ -54,7 +57,6 @@
           <span>速搜</span>
           <kbd>⌘K</kbd>
         </button>
-        <span id="count" aria-live="polite"></span>
         <div class="views" role="group" aria-label="排列方式">
           <button type="button" aria-pressed="true" aria-label="网格视图"><svg><use href="#boxes"/></svg></button>
           <button type="button" aria-pressed="false" aria-label="列表视图"><svg><use href="#list"/></svg></button>
@@ -147,7 +149,7 @@
             <h3><a class="card-link" href="./games/apex-drift/">极弯漂移</a></h3>
             <p class="card-stat" id="stat-apex-drift">2.5D 大环道 · 随机道具 · 幽灵挑战</p>
           </header>
-          <p class="card-desc">两圈宽体大长图同场 5 车竞逐，直道自动稳道、踩加速带、吃道具箱释放导弹护盾，冲线留胎痕海报并支持幽灵踢馆。</p>
+          <p class="card-desc">两圈大环道五车竞逐，踩加速带、用随机道具，留胎痕海报与幽灵挑战。</p>
           <footer class="card-foot">
             <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-apexdrift">发车冲刺</span></span>
             <div class="foot-links">
@@ -319,7 +321,7 @@
     <form method="dialog" class="palette-head"><h2 id="palette-title">速搜与快捷指令</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
     <div class="palette-search">
       <svg aria-hidden="true"><use href="#search"/></svg>
-      <input id="palette-input" type="search" placeholder="输入作品名、玩法标签、英文名或快捷指令…" autocomplete="off" spellcheck="false" aria-label="搜索作品或快捷指令">
+      <input id="palette-input" type="search" placeholder="搜索作品名、关键词或快捷指令…" autocomplete="off" spellcheck="false" aria-label="搜索作品或快捷指令">
     </div>
     <p id="palette-status" class="palette-status" role="status" aria-live="polite"></p>
     <ul id="palette-list" class="palette-list" aria-label="匹配结果"></ul>
@@ -331,6 +333,6 @@
     <p role="status"></p>
     <form method="dialog" class="actions"><button>返回</button><a hidden>继续本地缓存版本</a></form>
   </dialog>
-  <script type="module" src="./portal/js/portal.js?v=44"></script>
+  <script type="module" src="./portal/js/portal.js?v=45"></script>
 </body>
 </html>

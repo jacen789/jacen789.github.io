@@ -240,73 +240,52 @@ def check_restricted_browser(browser, routes):
     print('Restricted storage and legacy Canvas checks passed', flush=True)
 
 
-def check_categories(page, base):
-    def check_selection(route):
-        active = page.locator(f'.category-filter[href="#{route}"][aria-current="true"]')
-        active.wait_for()
-        expected = int(active.locator('span').inner_text())
-        assert int(page.locator('#count').inner_text()) == expected
-        assert page.locator('.card:visible').count() == expected
-        assert page.locator(f'.card:visible .work-tag[href="#{route}"]').count() == expected
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-
+def check_portal(page, base):
     cards = page.locator('.card')
-    assert cards.count() == int(page.locator('#count').inner_text())
-    assert not page.locator('.card:not(:has(.work-tag))').count()
-    missing = page.evaluate("""async () => {
-      const { CATALOG } = await import('./portal/js/portal-categories.js');
-      return Object.fromEntries(Object.entries(CATALOG).map(([kind, {categories, works}]) => {
-        const used = new Set(Object.values(works).flat());
-        return [kind, Object.keys(categories).filter(key => !used.has(key)).map(key => categories[key][0])];
-      }));
-    }""")
-    for kind, labels in missing.items():
-        toggle = page.locator(f'#group-{kind} .reserve-toggle')
-        panel = page.locator(f'#{kind}-reservations')
-        if not labels:
-            assert not toggle.count() and not panel.count()
-            continue
-        assert panel.is_hidden()
-        toggle.tap()
-        assert panel.is_visible() and toggle.get_attribute('aria-expanded') == 'true'
-        assert panel.locator('.reserve-slot strong').all_text_contents() == labels
-        assert len(labels) == int(toggle.locator('span').inner_text())
-        assert not panel.locator('a, button, article').count()
-        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
-        toggle.tap()
-        assert panel.is_hidden()
+    assert cards.count() == int(page.locator('#count').inner_text()) == 8
+    assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    for removed in ('.category-filter', '.work-tag', '.reserve-toggle', '.reservations'):
+        assert page.locator(removed).count() == 0, f'Unexpected leftover {removed}'
 
-    page.locator('.category-filter[href="#games/strategy"]').tap()
-    check_selection('games/strategy')
-    page.locator('#hexa-isle .work-tag[href="#games/puzzle"]').tap()
-    check_selection('games/puzzle')
-    page.reload()
-    check_selection('games/puzzle')
+    page.locator('nav a[href="#games"]').tap()
+    page.locator('nav a[href="#games"][aria-current="page"]').wait_for()
+    assert page.locator('.card:visible').count() == 4
+    assert page.locator('#group-tools').is_hidden()
+
+    page.locator('nav a[href="#tools"]').tap()
+    page.locator('nav a[href="#tools"][aria-current="page"]').wait_for()
+    assert page.locator('.card:visible').count() == 4
+    assert page.locator('#group-games').is_hidden()
+    page.locator('.views button').last.tap()
+    page.wait_for_function("document.body.classList.contains('list-view')")
+    page.locator('.views button').first.tap()
+    page.wait_for_function("!document.body.classList.contains('list-view')")
+
+    page.locator('nav a[href="#all"]').tap()
+    page.locator('nav a[href="#all"][aria-current="page"]').wait_for()
+    assert page.locator('.card:visible').count() == 8
+
     page.locator('#hexa-isle .save').tap()
     page.locator('nav a[href="#saved"]').tap()
-    page.locator('nav a[href="#saved"][aria-current]').wait_for()
+    page.locator('nav a[href="#saved"][aria-current="page"]').wait_for()
     assert page.locator('.card:visible').count() == 1
     page.locator('#hexa-isle .save').tap()
     page.locator('.empty').wait_for()
 
-    page.locator('nav a[href="#tools"]').tap()
-    page.locator('.views button').last.tap()
-    page.locator('.category-filter[href="#tools/image"]').tap()
-    check_selection('tools/image')
-    page.locator('.views button').first.tap()
     page.goto(base + '#games/unknown')
-    page.locator('#group-games .category-filter[data-category=""][aria-current]').wait_for()
-    assert page.locator('.card:visible').count() == page.locator('#group-games .card').count()
-    page.locator('.category-filter[href="#games/management"]').tap()
-    check_selection('games/management')
+    page.locator('nav a[href="#games"][aria-current="page"]').wait_for()
+    assert page.locator('.card:visible').count() == 4
     assert page.locator('#orbit-metro').is_visible()
     page.locator('#orbit-metro [data-detail]').tap()
     page.locator('#orbitmetro-info').wait_for()
     page.locator('#orbitmetro-info button').first.tap()
+
     page.goto(base + 'archive.html#tools/privacy')
     page.wait_for_url(base + 'index.html#tools/privacy')
-    check_selection('tools/privacy')
+    page.locator('nav a[href="#tools"][aria-current="page"]').wait_for()
+    assert page.locator('.card:visible').count() == 4
     assert page.locator('#pixel-lab').is_visible()
+
     page.goto(base)
     assert page.locator('#daily-tour').is_visible()
     assert page.locator('#daily-tour-pips .daily-pip').count() == 3
@@ -317,7 +296,7 @@ def check_categories(page, base):
     assert '星轨地铁' in page.locator('#palette-list').inner_text()
     page.locator('#portal-palette form button').tap()
     page.locator('#portal-palette').wait_for(state='hidden')
-    print('Unified categories, reservations, favorites, daily tour, palette and old bookmarks passed', flush=True)
+    print('Portal views, favorites, daily tour, palette and legacy bookmarks passed', flush=True)
 
 
 def count_visible_screen_controls(page):
@@ -375,7 +354,11 @@ def check(browser, base, mobile):
     page.goto(base)
     work = os.getenv('CHECK_WORK')
     if mobile and not work:
-        check_categories(page, base)
+        check_portal(page, base)
+    elif not mobile and not work:
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        ys = page.locator('#games-grid .card').evaluate_all('els => els.map(e => Math.round(e.getBoundingClientRect().y))')
+        assert len(ys) == 4 and max(ys) - min(ys) <= 2, f'Expected 4 cards in one row on desktop, got y={ys}'
     routes = page.locator('a.card-link').evaluate_all('links => links.map(a => a.href)')
     assert len(routes) == page.locator('.card:visible .save').count()
     assert routes and len(set(routes)) == len(routes) and all(url.startswith(base) for url in routes)

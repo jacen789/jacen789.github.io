@@ -8,8 +8,8 @@ import { syncProgress } from './portal-records.js?v=40';
 import { bindAppUpdates } from './portal-updates.js?v=28';
 import { initArenaPreview } from './portal-arena-preview.js?v=29';
 import { WORLD_H, WORLD_W } from '../../shared/arena-map.js';
-import { bindCategories } from './portal-filters.js?v=11';
-import { bindPortalPalette } from './portal-palette.js?v=4';
+import { bindViews } from './portal-filters.js?v=12';
+import { bindPortalPalette } from './portal-palette.js?v=5';
 import { bindDailyTour } from './portal-daily.js?v=2';
 
 const STORAGE_KEY = 'jacen789.library';
@@ -44,7 +44,7 @@ function boot() {
 
   const library = loadLibrary();
   const cards = [...document.querySelectorAll('.works article.card')];
-  const filter = bindCategories(library.favorites);
+  const filter = bindViews(library.favorites);
   const views = [...document.querySelectorAll('.views button')];
   const save = () => writeJson(STORAGE_KEY, { favorites: [...library.favorites], list: library.list }, { silent: true });
 

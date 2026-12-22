@@ -9,12 +9,12 @@
   <style>
     :root {
       color-scheme: dark;
-      --bg: #0c0d11;
-      --surface: #13151c;
-      --border: rgba(244, 241, 234, 0.14);
-      --text: #f4f1ea;
-      --muted: #8a887f;
-      --brass: #e2a84b;
+      --bg: #090c11;
+      --surface: #121721;
+      --border: rgba(255, 255, 255, 0.11);
+      --text: #f3f5f8;
+      --muted: #8f9aaa;
+      --brass: #f0be6a;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -25,17 +25,20 @@
       display: grid;
       place-items: center;
       padding: 24px;
-      background: var(--bg);
+      background:
+        radial-gradient(ellipse 70% 45% at 50% 0%, rgba(240, 190, 106, 0.08), transparent 62%),
+        var(--bg);
       color: var(--text);
-      font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif;
+      font-family: Inter, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif;
     }
 
     .card {
       width: min(620px, 100%);
-      padding: 28px 24px;
+      padding: 30px 26px;
       border-radius: 20px;
-      background: var(--surface);
+      background: linear-gradient(180deg, #151b26 0%, var(--surface) 100%);
       border: 1px solid var(--border);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 24px 60px -20px rgba(0, 0, 0, 0.8);
       display: flex;
       flex-direction: column;
       gap: 14px;

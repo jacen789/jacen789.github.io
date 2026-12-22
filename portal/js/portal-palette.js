@@ -43,7 +43,7 @@ export function bindPortalPalette({ cards, onToggleLayout }) {
     dailyHref: card.querySelector('a[href*="mode=daily"]')?.getAttribute('href') || null,
     badge: card.querySelector('.card-badge')?.textContent?.trim() || '',
     desc: card.querySelector('.card-desc')?.textContent?.trim() || '',
-    tags: [...card.querySelectorAll('.work-tag')].map((t) => t.textContent).join(' '),
+    tags: card.querySelector('.card-stat')?.textContent?.trim() || '',
   }));
 
   const dailyWorks = works.filter((w) => w.dailyHref);

@@ -43,7 +43,7 @@
 - 游戏和工具分别放在 `games/<name>/`、`tools/<name>/`。根目录保留站点入口、错误页和站点安装清单。首页资源归 `portal/`，跨作品模块归 `shared/`。按需创建目录，不建空骨架。
 - 当前原生作品以 `index.html` 加载 `js/app.js`。入口负责启动和协调，规则、渲染、输入、存储按职责拆分。采用其他框架时保证发布入口、离线清单和首页更新检测一致。
 - 门户和各作品只能引用自身模块及共享模块。共享模块不得反向导入作品或门户。确有共同语义的数据和能力再提取，避免复制配置。修改共享模块时检查所有消费者、缓存和离线重载。
-- 所有作品统一收录在首页。新增或调整作品时同步维护[分类与预留位](README.md#分类与预留位)，规划新作品时优先补齐尚未覆盖的玩法和用途。
+- 所有作品统一收录在首页，按独立游戏与离线工具两区展示；新增或调整作品时同步维护首页卡片、清单、错误页与测试。
 - 作品列表和计数优先从已有目录或门户卡片得出。路径、概念变化时同步更新标识、注释、测试、文档和外部入口。测试按行为分类，避免以开发版本命名。单个作品的测试随作品存放，仓库级检查和跨作品流程分别放在 `tests/`、`scripts/`。
 - 文件按职责和修改范围拆分，不设行数上限。复杂作品提供简短的模块导航、操作路径和验证方法。注释说明原因、约束与算法依据。共享抽取和目录整理应保持按需加载，避免在渲染循环中增加分配或重复计算。
 - 通过 `npm test` 检查目录、启动入口、模块边界和资源引用。涉及页面的改动按发布检查执行浏览器回归。
@@ -91,7 +91,7 @@
   - 确定性随机与日期键：`shared/rng.js`（`createMulberry32`、`hashSeed`、`hashCoords` 等）；
   - 通用运行时、状态与借力原语：`shared/app-kit.js`（`clamp`、`lerp`、`el`、`svgEl`、`bindIds`、`formatBytes`、`formatClock`、`createToast`、`createStateMachine`、`createOverlayController`、`openDialog`、`closeDialog`、`downloadBlob`、`downloadText`、`copyText`、`shareContent`、`compressToUrlToken`、`decompressFromUrlToken`、`handoffSend`/`handoffReceive`、`bindGlobalDropAndPaste`、`consumeLaunchFiles`、`resizeCanvasDpr`、`bindTablist`、`watchReducedMotion`、`watchAutoHideBar`、`bindDialogFallback`、`registerServiceWorker`）；
   - Canvas 游戏外壳与动效：`shared/game-shell.js`（`createCanvasGame`、循环与常亮/后台暂停）、`shared/juice.js`、`shared/synth.js`、`shared/sw-shell.js`。
-- **数据与控制流极简**：优先声明式配置表与数据驱动（如战绩表、配置表、音效表、分类映射），用清晰的数据结构替代大段结构重复的过程式 `if/else` 与 DOM 拼接。保持作品列表、卡片与测试的单一真源。
+- **数据与控制流极简**：优先声明式配置表与数据驱动（如战绩表、配置表、音效表），用清晰的数据结构替代大段结构重复的过程式 `if/else` 与 DOM 拼接。保持作品列表、卡片与测试的单一真源。
 - **抽象与文件极简**：共享层同样克制——只沉淀已被多款作品验证的薄原语，不为单次需求造框架。不留僵尸文件、死函数、废弃样式与过时注释；图像优先 WebP/SVG、音效优先 Web Audio 实时合成以最小化离线包体积。
 - **测试极简且有效**：测试聚焦真实玩法、算法准确性、边界异常与全仓守卫（见 [仓库完整性检查](tests/repo-integrity.test.js)），避免把实现细节拷贝成脆弱的字符串断言。
 

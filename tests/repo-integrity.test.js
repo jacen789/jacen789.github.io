@@ -511,6 +511,10 @@ test('published works have distinct routes, a local app entry and a working retu
   assert.ok(!archive.includes('class="card-link"'), 'All works must appear directly on the portal');
   const cards = [...portal.matchAll(/<a\b[^>]*class="card-link"[^>]*href="\.\/([^"]+)\/"/g)];
   assert.deepEqual(cards.map(match => match[1]).sort(), routes.sort());
+  for (const [, attrs, body] of portal.matchAll(/<article class="card"([^>]*)>([\s\S]*?)<\/article>/g)) {
+    const slug = body.match(/class="card-link" href="\.\/(?:games|tools)\/([^/]+)\/"/)?.[1];
+    assert.equal(attrs.match(/\sid="([^"]+)"/)?.[1], slug, slug);
+  }
   const slugs = routes.map(route => route.split('/')[1]);
   assert.equal(new Set(slugs).size, routes.length, 'mobile layout and portal IDs require unique work names');
   for (const entry of fs.readdirSync(REPO_ROOT)) {
