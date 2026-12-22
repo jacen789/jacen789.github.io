@@ -241,10 +241,10 @@ function buildUpgradeIconSvg(iconType) {
 
 function initBrowserApp() {
   const dom = bindIds('om-', `
-    canvas stageWrap cityName modeBadge score clockArc dayLabel pauseBtn aiBtn aiLabel hintBtn rulesBtn
+    canvas stageWrap cityName modeBadge aiBadge score clockArc dayLabel pauseBtn aiBtn aiLabel hintBtn rulesBtn
     muteBtn menuBtn onboardingTip pausedBanner toast toastText applyHintBtn toastCloseBtn
     linesDock resTrainsBtn resTrainsVal resCarriagesBtn resCarriagesVal resTunnels
-    resTunnelsVal menuOverlay careerStrip mapGrid startBtn dailyBtn dailyBtnLabel resumeBtn
+    resTunnelsVal menuOverlay menuRulesBtn menuMuteBtn careerStrip mapGrid startBtn dailyBtn dailyBtnLabel resumeBtn
     draftOverlay draftTitle draftSub draftCards rulesDialog summaryDialog summaryBestBadge
     summaryCause summaryGrid retryBtn summaryDailyBtn summaryMenuBtn
     aiCoach aiCoachText takeoverBtn demoBtn
@@ -262,6 +262,7 @@ function initBrowserApp() {
   let toastTimer = null;
   let aiEnabled = false;
   let aiCooldown = 0;
+  let restartArmedUntil = 0;
 
   const uiState = {
     selectedStationId: null,
@@ -279,6 +280,13 @@ function initBrowserApp() {
   bindRadioGroup(dom.mapGrid);
   watchReducedMotion((reduced) => renderer.setReducedMotion(reduced));
   bindMuteToggle(dom.muteBtn, audio);
+  function syncMenuMute() {
+    if (!dom.menuMuteBtn || !dom.muteBtn) return;
+    const muted = dom.muteBtn.getAttribute('aria-pressed') === 'true';
+    dom.menuMuteBtn.setAttribute('aria-pressed', String(muted));
+    dom.menuMuteBtn.textContent = dom.muteBtn.textContent;
+  }
+  syncMenuMute();
 
   // --------------------------------------------------------------------------
   // Toast / 提示反馈
@@ -361,7 +369,7 @@ function initBrowserApp() {
         break;
       case 'week_complete':
         audio.playWeekComplete();
-        celebrate('milestone');
+        celebrate('milestone', { zIndex: 35 });
         uiState.drag = null;
         uiState.preview = null;
         uiState.selectedStationId = null;
@@ -409,10 +417,52 @@ function initBrowserApp() {
   // --------------------------------------------------------------------------
   let lastLinesSignature = '';
 
+  function getTrainsUnavailableReason(snap = game.getSnapshot()) {
+    const res = snap.resources;
+    const activeLine = snap.lines[snap.activeLineId];
+    const activeLineOperational = Boolean(activeLine && activeLine.unlocked && activeLine.stationIds.length >= 2);
+    if (!activeLineOperational) return '当前选中线路尚未开通，请先连接至少 2 座站点';
+    if (res.availableTrains <= 0) return '暂无待命列车，每周日达标选卡可补充机车';
+    return '';
+  }
+
+  function getCarriagesUnavailableReason(snap = game.getSnapshot()) {
+    const res = snap.resources;
+    const activeLine = snap.lines[snap.activeLineId];
+    const activeLineOperational = Boolean(activeLine && activeLine.unlocked && activeLine.stationIds.length >= 2);
+    if (res.availableCarriages <= 0) return '暂无待命车厢，每周日达标选卡可获得扩容车厢';
+    if (!activeLineOperational || !activeLine.trains.length) return '当前选中线路暂无运行中列车';
+    if (activeLine.trains.every((t) => t.carriages >= 3)) return '该线路所有列车均已满挂车厢（每列最多 3 节）';
+    return '';
+  }
+
   function syncHud() {
     const snap = game.getSnapshot();
     dom.cityName.textContent = snap.map.name;
-    dom.modeBadge.hidden = snap.mode !== 'daily';
+    const isDaily = snap.mode === 'daily';
+    dom.modeBadge.hidden = !isDaily;
+    if (isDaily) {
+      const dailyRec = career.dailyBest[snap.dailyKey || getDailyKey()];
+      dom.modeBadge.textContent = '每日';
+      dom.modeBadge.title = dailyRec
+        ? `今日挑战 · 最佳 ${dailyRec.passengers} 人次`
+        : '今日挑战 · 尚无纪录';
+    }
+    if (dom.aiBadge) {
+      if (aiEnabled && (snap.phase === 'playing' || snap.phase === 'draft')) {
+        dom.aiBadge.hidden = false;
+        dom.aiBadge.textContent = 'AI 托管';
+        dom.aiBadge.classList.remove('is-practice');
+        dom.aiBadge.title = 'AI 自动调度中（不覆盖个人纪录）';
+      } else if (snap.usedAi && (snap.phase === 'playing' || snap.phase === 'draft')) {
+        dom.aiBadge.hidden = false;
+        dom.aiBadge.textContent = '已接管 · 练习';
+        dom.aiBadge.classList.add('is-practice');
+        dom.aiBadge.title = '本局曾开启 AI 示范，结束时不会覆盖个人纪录';
+      } else {
+        dom.aiBadge.hidden = true;
+      }
+    }
     dom.score.textContent = String(snap.score);
     dom.dayLabel.textContent = `第 ${snap.week} 周 · ${snap.dayName}`;
 
@@ -438,16 +488,20 @@ function initBrowserApp() {
 
     // 底部资源池
     const res = snap.resources;
-    const activeLine = snap.lines[snap.activeLineId];
-    const activeLineOperational = Boolean(activeLine && activeLine.unlocked && activeLine.stationIds.length >= 2);
+    const trainsReason = getTrainsUnavailableReason(snap);
+    const carriagesReason = getCarriagesUnavailableReason(snap);
 
     dom.resTrainsVal.textContent = res.availableExpressTrains > 0
       ? `${res.availableTrains} (快${res.availableExpressTrains})`
       : String(res.availableTrains);
-    dom.resTrainsBtn.disabled = !(res.availableTrains > 0 && activeLineOperational);
+    dom.resTrainsBtn.setAttribute('aria-disabled', String(Boolean(trainsReason)));
+    dom.resTrainsBtn.classList.toggle('is-unavailable', Boolean(trainsReason));
+    dom.resTrainsBtn.title = trainsReason || '点击向当前选中线路增派待命列车';
 
     dom.resCarriagesVal.textContent = String(res.availableCarriages);
-    dom.resCarriagesBtn.disabled = !(res.availableCarriages > 0 && activeLineOperational);
+    dom.resCarriagesBtn.setAttribute('aria-disabled', String(Boolean(carriagesReason)));
+    dom.resCarriagesBtn.classList.toggle('is-unavailable', Boolean(carriagesReason));
+    dom.resCarriagesBtn.title = carriagesReason || '点击为当前选中线路加挂扩容车厢 (+6 座)';
 
     dom.resTunnelsVal.textContent = `${res.availableTunnels}/${res.totalTunnels}`;
     dom.resTunnels.classList.toggle('is-empty', res.availableTunnels <= 0);
@@ -473,7 +527,8 @@ function initBrowserApp() {
 
       const selBtn = el('button', 'om-line-select-btn');
       selBtn.type = 'button';
-      selBtn.disabled = !line.unlocked;
+      selBtn.setAttribute('aria-disabled', String(!line.unlocked));
+      selBtn.title = line.unlocked ? `切换至${line.name}` : `${line.name}尚未解锁：每周日达标三选一时可解锁新线路`;
       selBtn.setAttribute('aria-label', line.unlocked ? `选择${line.name}` : `${line.name}（待每周解锁）`);
 
       const swatch = el('span', 'om-line-swatch');
@@ -497,6 +552,10 @@ function initBrowserApp() {
 
       selBtn.addEventListener('click', () => {
         audio.unlock();
+        if (!line.unlocked) {
+          showToast(`${line.name}尚未解锁：每周日达标三选一时可解锁新线路`, { duration: 2400 });
+          return;
+        }
         game.selectLine(line.id);
         uiState.selectedStationId = null;
         syncHud();
@@ -617,8 +676,14 @@ function initBrowserApp() {
   }
 
   function renderWeeklyDraft(evt) {
-    dom.draftTitle.textContent = `第 ${evt.completedWeek} 周顺利达标 · 选择一项扩容方案`;
-    dom.draftSub.textContent = `本周安全运送 ${evt.weeklyDelivered} 人次 · 点击卡片或按键盘 1 / 2 / 3 立即生效`;
+    const isTouchOrNarrow = Boolean(
+      (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches)
+      || window.innerWidth <= 900
+    );
+    dom.draftTitle.textContent = `第 ${evt.completedWeek} 周达标 · 选择扩容方案`;
+    dom.draftSub.textContent = isTouchOrNarrow
+      ? `本周安全运送 ${evt.weeklyDelivered} 人次 · 轻点卡片立即生效`
+      : `本周安全运送 ${evt.weeklyDelivered} 人次 · 点击卡片或按键盘 1 / 2 / 3 立即生效`;
 
     const frag = document.createDocumentFragment();
     evt.choices.forEach((choice, idx) => {
@@ -692,8 +757,10 @@ function initBrowserApp() {
     dom.draftOverlay.hidden = true;
     dom.menuOverlay.hidden = true;
     uiState.selectedStationId = null;
+    uiState.hoverStation = null;
     uiState.drag = null;
     uiState.preview = null;
+    restartArmedUntil = 0;
     aiEnabled = Boolean(demo);
 
     selectedMapId = mode === 'daily' ? getDailyMapId() : mapId;
@@ -710,7 +777,7 @@ function initBrowserApp() {
   }
 
   // --------------------------------------------------------------------------
-  // Canvas 指针交互（拖拽连线 + 轻点两站连线 + 右键快速撤回）
+  // Canvas 指针交互（拖拽连线 + 轻点两站连线 + 中段拖出插站 + 右键快速撤回）
   // --------------------------------------------------------------------------
   function getCanvasWorldPos(clientX, clientY) {
     const rect = dom.canvas.getBoundingClientRect();
@@ -748,6 +815,28 @@ function initBrowserApp() {
     return bestLineId;
   }
 
+  function findSegmentAtPoint(worldPt, isTouch = false) {
+    let best = null;
+    let bestD = isTouch ? 24 : 16;
+    for (const line of game.lines) {
+      if (!line.unlocked || line.stationIds.length < 2) continue;
+      for (let i = 0; i < line.segments.length; i += 1) {
+        const seg = line.segments[i];
+        const d = pointToPolylineDistance(worldPt, seg.points);
+        if (d < bestD) {
+          bestD = d;
+          best = {
+            lineId: line.id,
+            segIndex: i,
+            fromId: seg.fromId,
+            toId: seg.toId,
+          };
+        }
+      }
+    }
+    return best;
+  }
+
   function findSweptStation(fromPt, toPt, excludeId, isTouch = false) {
     const hitRadius = isTouch ? 30 : 22;
     let best = null;
@@ -781,6 +870,7 @@ function initBrowserApp() {
       dom.canvas.setPointerCapture(e.pointerId);
       uiState.drag = {
         pointerId: e.pointerId,
+        mode: 'connect',
         fromStationId: st.id,
         startScreenX: e.clientX,
         startScreenY: e.clientY,
@@ -792,8 +882,37 @@ function initBrowserApp() {
       };
       uiState.preview = null;
     } else {
-      uiState.selectedStationId = null;
-      uiState.preview = null;
+      const segHit = findSegmentAtPoint(wp, isTouch);
+      if (segHit) {
+        if (aiEnabled) {
+          aiEnabled = false;
+          syncAiUi();
+          showToast('已切回手动调度，可随时拖拽或点击调整线路', { variant: 'info', duration: 2200 });
+        }
+        game.selectLine(segHit.lineId);
+        syncHud();
+        dom.canvas.setPointerCapture(e.pointerId);
+        uiState.selectedStationId = null;
+        uiState.drag = {
+          pointerId: e.pointerId,
+          mode: 'insert',
+          lineId: segHit.lineId,
+          segIndex: segHit.segIndex,
+          fromStationId: segHit.fromId,
+          toStationId: segHit.toId,
+          startScreenX: e.clientX,
+          startScreenY: e.clientY,
+          lastWorldPoint: wp,
+          worldPoint: wp,
+          moved: false,
+          snapStation: null,
+          isTouch,
+        };
+        uiState.preview = { mode: 'insert', canAfford: true, tunnelDelta: 0 };
+      } else {
+        uiState.selectedStationId = null;
+        uiState.preview = null;
+      }
     }
   });
 
@@ -815,6 +934,30 @@ function initBrowserApp() {
         drag.moved = true;
         uiState.selectedStationId = null;
       }
+
+      if (drag.mode === 'insert') {
+        drag.lastWorldPoint = wp;
+        drag.worldPoint = wp;
+        const targetLine = game.getLine(drag.lineId);
+        const canInsert = Boolean(hovered && targetLine && !targetLine.stationIds.includes(hovered.id));
+        if (canInsert) {
+          drag.snapStation = hovered;
+          const nextIds = [...targetLine.stationIds];
+          nextIds.splice(drag.segIndex + 1, 0, hovered.id);
+          const built = game._buildSegmentsForSequence(nextIds, targetLine.isLoop);
+          const tunnelDelta = Math.max(0, built.tunnelsUsed - targetLine.tunnelsUsed);
+          uiState.preview = {
+            mode: 'insert',
+            tunnelDelta,
+            canAfford: tunnelDelta <= game.availableTunnels,
+          };
+        } else {
+          drag.snapStation = null;
+          uiState.preview = { mode: 'insert', tunnelDelta: 0, canAfford: true };
+        }
+        return;
+      }
+
       // 扫掠检测：快速拖过中间站点时顺势串接，避免跳站漏接
       if (drag.moved && drag.lastWorldPoint) {
         const swept = findSweptStation(drag.lastWorldPoint, wp, drag.fromStationId, isTouch);
@@ -856,6 +999,26 @@ function initBrowserApp() {
 
     const wp = getCanvasWorldPos(e.clientX, e.clientY);
     const targetSt = findStationAt(wp, drag.isTouch);
+
+    if (drag.mode === 'insert') {
+      if (drag.moved && targetSt) {
+        const targetLine = game.getLine(drag.lineId);
+        if (targetLine && !targetLine.stationIds.includes(targetSt.id)) {
+          const res = game.insertStationOnLine(drag.lineId, drag.segIndex, targetSt.id);
+          if (res.ok) {
+            audio.playConnect(false);
+            showToast(`已将 #${targetSt.id} 插入 ${LINE_PALETTE[drag.lineId].shortName}`, {
+              variant: 'success',
+              duration: 2200,
+            });
+            syncHud();
+          }
+        }
+      }
+      uiState.drag = null;
+      uiState.preview = null;
+      return;
+    }
 
     if (drag.moved) {
       if (targetSt && targetSt.id !== drag.fromStationId) {
@@ -1001,7 +1164,18 @@ function initBrowserApp() {
     audio.unlock();
     openDialog(dom.rulesDialog);
   });
-  dom.rulesDialog.addEventListener('close', () => { dom.rulesBtn?.blur(); });
+  dom.menuRulesBtn?.addEventListener('click', () => {
+    audio.unlock();
+    openDialog(dom.rulesDialog);
+  });
+  dom.muteBtn?.addEventListener('click', syncMenuMute);
+  dom.menuMuteBtn?.addEventListener('click', () => {
+    dom.muteBtn?.click();
+  });
+  dom.rulesDialog.addEventListener('close', () => {
+    dom.rulesBtn?.blur();
+    dom.menuRulesBtn?.blur();
+  });
 
   dom.menuBtn.addEventListener('click', () => {
     audio.unlock();
@@ -1052,6 +1226,11 @@ function initBrowserApp() {
 
   dom.resTrainsBtn.addEventListener('click', () => {
     audio.unlock();
+    const reason = getTrainsUnavailableReason();
+    if (reason) {
+      showToast(reason, { duration: 2400 });
+      return;
+    }
     const res = game.assignTrainToLine(game.activeLineId, true);
     if (res.ok) {
       audio.playUpgrade();
@@ -1063,6 +1242,11 @@ function initBrowserApp() {
 
   dom.resCarriagesBtn.addEventListener('click', () => {
     audio.unlock();
+    const reason = getCarriagesUnavailableReason();
+    if (reason) {
+      showToast(reason, { duration: 2400 });
+      return;
+    }
     const res = game.attachCarriageToLine(game.activeLineId);
     if (res.ok) {
       audio.playUpgrade();
@@ -1143,6 +1327,13 @@ function initBrowserApp() {
       toggleAiMode();
     } else if (e.key === 'r' || e.key === 'R') {
       e.preventDefault();
+      const now = performance.now();
+      if (game.phase === 'playing' && (game.totalConnectionsEver > 0 || game.day >= 2) && now > restartArmedUntil) {
+        restartArmedUntil = now + 3000;
+        showToast('再按一次 R 确认重新开始当前城市', { variant: 'info', duration: 3000 });
+        return;
+      }
+      restartArmedUntil = 0;
       startNewRun({ mapId: game.map.id, mode: game.mode });
     } else if (e.key === 'm' || e.key === 'M') {
       dom.muteBtn.click();

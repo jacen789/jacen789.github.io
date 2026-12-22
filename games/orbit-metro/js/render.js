@@ -290,7 +290,7 @@ export class OrbitMetroRenderer {
     }
 
     // 7. 拖拽 / 点选连线实时预览
-    if (uiState.preview || uiState.selectedStationId) {
+    if (uiState.preview || uiState.selectedStationId || uiState.drag?.mode === 'insert') {
       this._drawInteractionPreview(ctx, state, uiState);
     }
 
@@ -318,7 +318,7 @@ export class OrbitMetroRenderer {
     if (!a || !b) return;
     const pulse = this.reducedMotion ? 0.7 : 0.45 + 0.55 * Math.abs(Math.sin(this.animTime * 2.8));
     ctx.save();
-    ctx.strokeStyle = `rgba(226, 168, 75, ${(0.35 + pulse * 0.45).toFixed(3)})`;
+    ctx.strokeStyle = `rgba(226, 168, 75, ${(0.38 + pulse * 0.45).toFixed(3)})`;
     ctx.lineWidth = 4;
     ctx.setLineDash([10, 8]);
     ctx.lineDashOffset = this.reducedMotion ? 0 : -this.animTime * 36;
@@ -328,18 +328,13 @@ export class OrbitMetroRenderer {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    const mx = (a.x + b.x) * 0.5;
-    const my = Math.max(30, Math.min(a.y, b.y) - 42);
-    const label = '拖线相连 · 同形状乘客去同形状站';
-    ctx.font = '700 12.5px "Inter", "PingFang SC", system-ui, sans-serif';
-    const tw = ctx.measureText(label).width;
-    const pw = tw + 20;
-    fillRoundedRect(ctx, mx - pw * 0.5, my - 13, pw, 26, 13, 'rgba(9, 14, 26, 0.9)');
-    strokeRoundedRect(ctx, mx - pw * 0.5, my - 13, pw, 26, 13, 'rgba(226, 168, 75, 0.55)', 1);
-    ctx.fillStyle = '#fde68a';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, mx, my);
+    for (const st of [a, b]) {
+      ctx.beginPath();
+      ctx.arc(st.x, st.y, 20 + pulse * 6, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(248, 212, 131, ${(0.35 + pulse * 0.45).toFixed(3)})`;
+      ctx.lineWidth = 2.4;
+      ctx.stroke();
+    }
     ctx.restore();
   }
 
@@ -650,6 +645,60 @@ export class OrbitMetroRenderer {
   }
 
   _drawInteractionPreview(ctx, state, uiState) {
+    if (uiState.drag?.mode === 'insert') {
+      const drag = uiState.drag;
+      const line = state.lines[drag.lineId] || LINE_PALETTE[0];
+      const stA = state.stations.find((s) => s.id === drag.fromStationId);
+      const stB = state.stations.find((s) => s.id === drag.toStationId);
+      const midPt = drag.snapStation || drag.worldPoint;
+      if (!stA || !stB || !midPt) return;
+
+      const blocked = Boolean(uiState.preview && uiState.preview.canAfford === false);
+      const strokeColor = blocked ? COLOR_DANGER : line.color;
+      const leg1 = computeOctilinearPoints(stA, midPt, state.map);
+      const leg2 = computeOctilinearPoints(midPt, stB, state.map);
+
+      ctx.save();
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (const pts of [leg1, leg2]) {
+        traceRoundedPolyline(ctx, pts, 20);
+        ctx.strokeStyle = blocked ? 'rgba(244, 63, 94, 0.28)' : line.glow;
+        ctx.lineWidth = 14;
+        ctx.stroke();
+
+        traceRoundedPolyline(ctx, pts, 20);
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = 4.6;
+        ctx.setLineDash(drag.snapStation ? [] : [10, 8]);
+        ctx.lineDashOffset = this.reducedMotion ? 0 : -this.animTime * 28;
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      if (drag.snapStation) {
+        ctx.beginPath();
+        ctx.arc(drag.snapStation.x, drag.snapStation.y, 24, 0, Math.PI * 2);
+        ctx.strokeStyle = strokeColor;
+        ctx.lineWidth = 2.8;
+        ctx.stroke();
+        const label = blocked
+          ? `隧道不足 (需 ${uiState.preview?.tunnelDelta || 1})`
+          : uiState.preview?.tunnelDelta > 0
+            ? `插入站点 · 隧道 -${uiState.preview.tunnelDelta}`
+            : '松手插入站点';
+        this._drawBadgePill(
+          ctx,
+          drag.snapStation.x,
+          drag.snapStation.y - 34,
+          label,
+          blocked ? COLOR_DANGER : line.color,
+          blocked ? '#ffffff' : '#08111c'
+        );
+      }
+      ctx.restore();
+      return;
+    }
+
     const activeLine = state.lines[state.activeLineId] || LINE_PALETTE[0];
     const anchorId = uiState.drag?.fromStationId || uiState.selectedStationId;
     const anchor = anchorId ? state.stations.find((s) => s.id === anchorId) : null;
@@ -919,14 +968,18 @@ export class OrbitMetroRenderer {
 
       if (st.rescueSeconds != null) {
         ctx.save();
-        const y = -baseR - 29;
-        ctx.fillStyle = st.overcrowdRatio >= .6 ? '#ae1f41' : '#784417';
-        ctx.fillRect(-33, y - 10, 66, 20);
-        ctx.font = 'bold 14px system-ui';
+        const label = `${st.passengers.length}/${st.capacity} · ${st.rescueSeconds}s`;
+        ctx.font = '700 13.5px ui-monospace, "JetBrains Mono", system-ui, sans-serif';
+        const pillW = Math.max(70, ctx.measureText(label).width + 16);
+        const pillH = 22;
+        const py = Math.max(-st.y + 18, -baseR - 30);
+        const bg = st.overcrowdRatio >= 0.6 ? '#be123c' : '#92400e';
+        fillRoundedRect(ctx, -pillW * 0.5, py - pillH * 0.5, pillW, pillH, 11, bg);
+        strokeRoundedRect(ctx, -pillW * 0.5, py - pillH * 0.5, pillW, pillH, 11, 'rgba(255,246,221,0.35)', 1);
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillStyle = '#fff6dd';
-        ctx.fillText('+' + (st.passengers.length - st.capacity) + ' · ' + st.rescueSeconds + 's', 0, y);
+        ctx.fillStyle = '#fff7ed';
+        ctx.fillText(label, 0, py + 0.5);
         ctx.restore();
       }
 

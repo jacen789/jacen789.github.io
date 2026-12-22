@@ -456,7 +456,7 @@ export class OrbitMetroGame {
     // 新手宽容保护：玩家尚未修建任何线路且开局前 20 秒内，不让站点溢出致死
     const hasAnyActiveLine = this.lines.some((l) => l.stationIds.length >= 2);
     const eligibleStations = this.stations.filter((s) => {
-      if (!hasAnyActiveLine && this.totalConnectionsEver === 0 && s.passengers.length >= 4) {
+      if (!hasAnyActiveLine && this.totalConnectionsEver === 0 && this.elapsedTime < 20 && s.passengers.length >= 4) {
         return false;
       }
       return s.passengers.length < s.capacity + 6;

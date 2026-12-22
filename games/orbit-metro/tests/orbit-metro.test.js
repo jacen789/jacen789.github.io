@@ -472,7 +472,7 @@ test('static hygiene: zero innerHTML, render/engine decoupling, relative paths, 
   const html = fs.readFileSync(path.join(GAME_ROOT, 'index.html'), 'utf8');
   assert.ok(html.includes('href="../../index.html"'));
   assert.ok(html.includes('closedby="any"'));
-  assert.ok(html.includes('<script type="module" src="./js/app.js?v=4">'));
+  assert.ok(html.includes('<script type="module" src="./js/app.js?v=5">'));
   assert.equal(html.includes('user-scalable=no'), false);
   assert.equal(html.includes('maximum-scale'), false);
   assert.equal(/(?:src|href)=["']\/(?!\/)/.test(html), false, 'index.html must use strictly relative paths');
@@ -603,3 +603,24 @@ test('OrbitMetro AI dispatcher autonomously operates across all 3 maps, complete
     assert.ok(activeLines >= 2, `${map.id} AI must expand into multi-line network, active lines=${activeLines}`);
   }
 });
+
+test('0-line opening grace cap expires after 20 seconds so neglected boards can overcrowd', () => {
+  const game = new OrbitMetroGame();
+  game.start({ mapId: 'orbital', seed: 'zero-line-grace' });
+  game._stationSpawnTimer = 9999;
+
+  // Within first 20 seconds, stations with 0 lines cap at 4 waiting passengers
+  stepGame(game, 18, 0.05);
+  assert.ok(game.stations.every((s) => s.passengers.length <= 4), '0-line grace period should cap waiting passengers at 4 before 20s');
+  assert.equal(game.phase, 'playing');
+
+  // After 20 seconds, cap lifts and stations grow beyond standard capacity
+  game.elapsedTime = 21;
+  game._passengerSpawnTimer = 0.01;
+  for (let i = 0; i < 40; i += 1) {
+    game._spawnRandomPassenger();
+  }
+  const maxWaiting = Math.max(...game.stations.map((s) => s.passengers.length));
+  assert.ok(maxWaiting > STANDARD_CAPACITY, `expected passengers > ${STANDARD_CAPACITY} after 20s grace window, got ${maxWaiting}`);
+});
+
