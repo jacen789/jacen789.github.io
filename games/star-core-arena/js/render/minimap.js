@@ -5,6 +5,7 @@ import {
   ARENA_NEUTRAL_CAMPS,
   ARENA_OBSTACLES,
   ARENA_TURRETS,
+  CANVAS_W,
   MECHA_PICKUP_TYPES,
   TEAM_BLUE,
   WORLD_H,
@@ -336,10 +337,13 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
   ctx.restore();
 }
 
-export function drawMinimap(ctx, rendererState, world, myTeam, camLeft, camTop, viewW, viewH, topBarClearance = 16) {
-  const mmSize = topBarClearance > 96 ? 124 : 154;
-  const mx = 14;
-  const my = topBarClearance > 96 ? Math.min(76, Math.round(topBarClearance - 48)) : 12;
+export function drawMinimap(ctx, rendererState, world, myTeam, camLeft, camTop, viewW, viewH, topBarClearance = 16, canvasW = CANVAS_W) {
+  const isPortrait = canvasW < 900;
+  const mmSize = isPortrait ? 148 : (topBarClearance > 96 ? 124 : 154);
+  const mx = isPortrait ? 14 : 18;
+  const my = isPortrait
+    ? Math.max(88, Math.round((topBarClearance || 96) + 6))
+    : (topBarClearance > 96 ? Math.max(76, Math.min(108, Math.round(topBarClearance - 16))) : 12);
   rendererState.minimapRect.x = mx;
   rendererState.minimapRect.y = my;
   rendererState.minimapRect.w = mmSize;

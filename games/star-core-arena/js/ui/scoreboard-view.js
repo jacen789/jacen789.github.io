@@ -64,7 +64,10 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
     view.elOverReason.title = reason;
     view.elOverReason.classList.toggle('danger', !victory);
   }
-  if (view.elOverEyebrow) view.elOverEyebrow.textContent = world.usedSoloAssist ? '5v5 · 单人辅助' : '5v5 · 峡谷攻防';
+  if (view.elOverEyebrow) {
+    const base = world.usedSoloAssist ? '5v5 · 单人辅助' : '5v5 · 峡谷攻防';
+    view.elOverEyebrow.textContent = world.usedAIThisRun ? `${base} · 含 AI 托管` : base;
+  }
   if (view.elOverHeading) view.elOverHeading.textContent = victory ? '攻破敌方水晶' : '我方水晶失守';
   if (view.elGoScore) view.elGoScore.textContent = `🔵 ${tk[0] || 0} : ${tk[1] || 0} 🔴`;
   if (view.elGoSlays) view.elGoSlays.textContent = `${local?.kills || 0}/${local?.deaths || 0}/${local?.assists || 0}`;

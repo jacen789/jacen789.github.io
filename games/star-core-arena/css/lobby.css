@@ -96,11 +96,11 @@
   #hero-spot-role { color: var(--accent); font-size: 14px; font-weight: 700; letter-spacing: .12em }
   #hero-spot-name { margin: 3px 0 9px; font-size: clamp(24px,2.3vw,38px); letter-spacing: .07em }
   #hero-spot-title { color: #d6e0f3; font-size: 14px }
-  .setup { padding: 0 5% 20px }
+  .setup { padding: 0 5% 20px; overflow-y: auto; min-height: 0 }
   .hero-spot-badges { display:flex; justify-content: space-between; padding-block: 15px; font-size: 13px; color: #b6c8d9 }
   #hero-spot-hp { color: #76d9b4 }
   #hero-skill-orbs, #core-mod-bar { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px }
-  #hero-skill-orbs button, #core-mod-bar button { padding: 10px 0; font-size: 13px }
+  #hero-skill-orbs button, #core-mod-bar button { padding: 10px 2px; font-size: 12px; white-space: nowrap }
   .launch-card button.active { border-color: var(--accent); background-color: #2b739844; color: #bce5ff }
   .hero-kit-row:not(.active) { display: none }
   .hero-kit-row { margin: 15px 0 8px; font-size: 13px; min-height: 100px }
@@ -112,26 +112,38 @@
   .growth { padding-bottom: 14px; border-bottom: 1px solid var(--line) }
   .growth summary { cursor: pointer; font-size: 13px; color: var(--accent) }
   .growth b { color: var(--main) }
-  @media (pointer: coarse) {
+  .lobby-audio-btn {
+    padding: 6px 9px;
+    min-width: 34px;
+    min-height: 34px;
+    font-size: 14px;
+    line-height: 1;
+    flex: 0 0 auto;
+    &.muted { opacity: 0.52; }
+  }
+  @media (pointer: coarse), (max-width: 820px), (max-height: 500px) {
       #hero-skill-orbs kbd { display: none }
-      #hero-skill-orbs button { font-size: 14px; min-height: 40px }
-      .growth summary { padding: 5px 0; font-size: 14px }
+      #hero-skill-orbs button { font-size: 11.5px; min-height: 34px }
+      .growth summary { padding: 5px 0; font-size: 13px }
     }
   .setup h3 { font-size: 16px; margin: 14px 0 10px }
   #core-mod-bar .active { border-color: var(--main); color: var(--main); background: #fac17014 }
   .moba-footer { min-height: 88px; border-top: 1px solid var(--line); padding-bottom: env(safe-area-inset-bottom) }
-  #solo-team-row { gap: 6px }
-  #solo-team-row button::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #45baff; margin-right: 8px }
+  .moba-footer button { white-space: nowrap }
+  #solo-team-row { gap: 6px; flex: 0 0 auto }
+  #solo-team-row button { white-space: nowrap }
+  #solo-team-row button::before { content: ""; display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #45baff; margin-right: 6px }
   #solo-team-row .red::before { background: #ff6279 }
   #solo-team-row .red.active { border-color: #f86a80; background: #fd55731c; color: #ffb1c1 }
-  .start-actions { margin-left: auto }
+  .start-actions { margin-left: auto; flex: 0 0 auto }
   .start-actions button { padding: 13px 22px; font-size: 15px }
   #btn-start { background: var(--main); color: #161109; font-weight: 750; padding-inline: 32px; border-color: transparent }
   #btn-start:hover { background: #ffda94 }
   #btn-start span { margin-left: 12px }
   #controls-guide {
-      width: min(490px,94vw); background: #101e30; color: white; margin: auto;
-      border-radius: 14px; border: 1px solid var(--line); padding: 24px;
+      width: min(490px,94vw); max-height: min(86dvh, 620px); overflow-y: auto; overscroll-behavior: contain;
+      background: #101e30; color: white; margin: auto;
+      border-radius: 14px; border: 1px solid var(--line); padding: 18px 20px;
     }
   #controls-guide::backdrop { background: #030710bf }
   #controls-guide h3 { margin: 16px 0 4px; color: var(--accent); font-size: 16px }
@@ -170,12 +182,16 @@
     .launch-card { --gutter: 14px }
     .moba-footer, .start-actions { gap: 6px }
   }
+  @media (pointer: coarse), (max-width: 820px), (max-height: 500px) {
+    #hero-skill-orbs kbd { display: none !important }
+  }
   @media (max-width: 740px) and (min-height: 521px), (max-width: 639px) {
     .launch-card { --gutter: 12px }
-    .moba-header { gap: 6px }
-    h1 { font-size: 16px; white-space: nowrap }
+    .moba-header { gap: 5px }
+    h1 { font-size: 15px; white-space: nowrap }
     h1 small { display: none }
-    .moba-header button { padding: 8px 6px; font-size: 12px; white-space: nowrap }
+    .moba-header button { padding: 6px 6px; font-size: 11.5px; white-space: nowrap }
+    .lobby-audio-btn { min-width: 30px; min-height: 30px; padding: 4px 5px }
     .moba-stage { display: flex; flex-direction: column; gap: 16px; padding: 6px 0 18px; scrollbar-width: none }
     #hero-spotlight { flex: none }
     .match-intro { min-height: 116px }
@@ -188,8 +204,11 @@
     .hero-card.selected::after { padding: 1px 3px 1px 5px; font-size: 11px }
     .hero-card span { font-size: 9px; padding: 1px }
     .hero-stage-banner { min-height: 106px }
-    .moba-footer { display: grid; grid-template-columns: 1fr auto; gap: 6px; padding: 6px 0 max(8px,env(safe-area-inset-bottom)) }
-    .moba-footer button { font-size: 12px; padding: 6px 10px }
+    .moba-footer { display: grid; grid-template-columns: auto auto 1fr; gap: 4px; padding: 6px 0 max(8px,env(safe-area-inset-bottom)) }
+    .moba-footer button { font-size: 11px; padding: 6px 6px; white-space: nowrap }
+    #solo-team-row { gap: 4px }
+    #solo-team-row button::before { width: 7px; height: 7px; margin-right: 4px }
+    #solo-assist { overflow: hidden; text-overflow: ellipsis; padding-inline: 5px }
     .start-actions { grid-column: 1/-1; margin: 0 }
     .start-actions button { min-height: 44px; padding-inline: 3px; flex: 1 }
     #btn-start { flex: 1.8; font-size: 14px; padding-inline: 4px }
@@ -198,10 +217,12 @@
   @media (max-height: 520px) and (min-width: 640px) {
     .moba-header, .moba-footer { min-height: 49px }
     h1 small { display: none }
-    .moba-footer button, .moba-header button { padding-inline: 8px; font-size: 12px }
+    .moba-footer, .start-actions { gap: 4px }
+    .moba-footer button, .moba-header button { padding: 5px 7px; font-size: 11px; white-space: nowrap }
+    #btn-start { padding-inline: 10px }
+    #btn-start span { display: none }
     .hero-card strong { font-size: 10px }
     .moba-stage { padding-block: 8px; grid-template-columns: 1.15fr 1fr }
-    .moba-header button, .moba-footer button { padding-block: 6px }
     .match-intro { min-height: 65px; flex: none }
     .match-intro h2 { font-size: 21px; margin: 0 }
     .match-intro p { max-width: none; font-size: 11px }
@@ -269,6 +290,7 @@
     justify-content: space-between;
     align-items: center;
     gap: 12px;
+    padding-inline-end: 42px;
     & h2 {
       margin: 0;
       font-size: 18px;

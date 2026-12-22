@@ -15,9 +15,9 @@
   <link rel="stylesheet" href="../../shared/fx.css?v=2">
   <link rel="stylesheet" href="css/tokens.css?v=100" />
   <link rel="stylesheet" href="css/layout.css?v=100" />
-  <link rel="stylesheet" href="css/hud.css?v=104" />
-  <link rel="stylesheet" href="css/lobby.css?v=101" />
-  <link rel="stylesheet" href="css/multiplayer.css?v=100" />
+  <link rel="stylesheet" href="css/hud.css?v=106" />
+  <link rel="stylesheet" href="css/lobby.css?v=103" />
+  <link rel="stylesheet" href="css/multiplayer.css?v=101" />
   <script defer data-mobile="star-core-arena" src="../../shared/mobile.js?v=7"></script>
 </head>
 <body>
@@ -53,6 +53,7 @@
         </div>
       </div>
       <nav class="top-actions" aria-label="游戏控制" data-screen-slot>
+        <span id="hud-ai-badge" class="hud-ai-badge" hidden aria-live="polite">AI 代打</span>
         <span id="wake-status" class="wake-status" role="status" hidden></span>
         <button id="btn-leave-duel" class="icon-btn" hidden>退出房间</button>
         <button id="btn-ai" class="icon-btn ai-btn" aria-pressed="false" title="开启 AI 代打托管 (T)" aria-label="开启 AI 代打托管 (T)">🤖<span class="btn-label"> AI</span></button>
@@ -92,6 +93,8 @@
                 <header class="moba-header" data-screen-slot="overlay">
                   <a href="../../index.html" id="btn-back-portal" aria-label="返回作品库">←</a>
                   <h1>星核竞技场 <small>STAR CORE ARENA</small></h1>
+                  <button class="lobby-audio-btn" id="btn-lobby-sound" type="button" aria-pressed="true" aria-label="关闭音效" title="切换音效 (M)">🔊</button>
+                  <button class="lobby-audio-btn" id="btn-lobby-bgm" type="button" aria-pressed="true" aria-label="关闭背景音乐" title="切换音乐 (B)">🎵</button>
                   <button id="btn-career">生涯档案</button>
                 </header>
 
@@ -144,10 +147,10 @@
                         <p><b id="hero-spot-stats"></b></p>
                         <p id="hero-spot-details"></p>
                         <p id="hero-spot-growth"></p>
-                        <p><b>2 阶</b> <span id="hero-spot-ms-2"></span></p>
-                        <p><b>3 阶</b> <span id="hero-spot-ms-3"></span></p>
-                        <p><b>4 阶</b> <span id="hero-spot-ms-4"></span></p>
-                        <p><b>5 阶</b> <span id="hero-spot-ms-5"></span></p>
+                        <p><span id="hero-spot-ms-2"></span></p>
+                        <p><span id="hero-spot-ms-3"></span></p>
+                        <p><span id="hero-spot-ms-4"></span></p>
+                        <p><span id="hero-spot-ms-5"></span></p>
                       </details>
                       <h3>战术星核</h3>
                       <div id="core-mod-bar" role="radiogroup" aria-label="战术星核">
@@ -180,7 +183,7 @@
                     <p>开启辅助后，全队会在塔边等你出发。点「跟队」自动前进、攻击和施放技能，再点停下。也可以按住普攻或 J，松手停下。随时可以接管方向，在暂停时关闭辅助。</p>
                     <p>自己带路时也会自动普攻。命中四次会引发星爆，获得护盾。每次出战第一次生命告急时会有应急护盾，跟队时会暂时撤回。</p>
                     <h3>键盘与鼠标</h3>
-                    <p>WASD 移动，鼠标瞄准。左键或 J 普攻，按住 Q、E、F 预瞄，松开施放。H 回复，P 暂停，Tab 查看战绩。</p>
+                    <p>WASD 移动，鼠标瞄准。左键或 J 普攻，按住 Q、E、F 预瞄，松开施放。H 回复，Tab 查看战绩，P / Esc 暂停或关闭弹窗，M 切换音效，B 切换音乐，R 重开。</p>
                     <h3>触屏操作</h3>
                     <p>左手拖动摇杆移动，右手点击普攻，拖动技能键瞄准后松开。拖动小地图查看远处。开启 AI 代打后，移动即可接管。</p>
                     <button>返回备战</button>
@@ -493,6 +496,6 @@
     </main>
   </div>
 
-  <script type="module" src="./js/app.js?v=111"></script>
+  <script type="module" src="./js/app.js?v=112"></script>
 </body>
 </html>

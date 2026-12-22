@@ -114,6 +114,7 @@ export class HudView {
     this.elLength = this._el('hud-length');
     this.elMechName = this._el('hud-mech-name');
     this.elWakeStatus = this._el('wake-status');
+    this.elAiBadge = this._el('hud-ai-badge');
     this.elKillFeed = this._el('hud-kill-feed');
     this.elAchToast = this._el('hud-ach-toast');
     this.elAiStatus = this._el('hud-ai-status');
@@ -129,6 +130,8 @@ export class HudView {
     this.elBtnSpeed = this._el('btn-speed');
     this.elBtnSound = this._el('btn-sound');
     this.elBtnBgm = this._el('btn-bgm');
+    this.elBtnLobbySound = this._el('btn-lobby-sound');
+    this.elBtnLobbyBgm = this._el('btn-lobby-bgm');
 
     this.elOvStart = this._el('overlay-start');
     this.elOvPause = this._el('overlay-pause');
@@ -273,6 +276,15 @@ export class HudView {
       this.elBtnSound.setAttribute?.('title', soundLabel);
       this._setBtnIconLabel(this.elBtnSound, soundOn ? '🔊' : '🔇', soundOn ? '音效' : '静音');
     }
+    if (this.elBtnLobbySound) {
+      const soundOn = soundEnabled !== false;
+      this.elBtnLobbySound.classList?.toggle?.('muted', !soundOn);
+      this.elBtnLobbySound.setAttribute?.('aria-pressed', String(soundOn));
+      const soundLabel = soundOn ? '关闭音效 (M)' : '开启音效 (M)';
+      this.elBtnLobbySound.setAttribute?.('aria-label', soundLabel);
+      this.elBtnLobbySound.setAttribute?.('title', soundLabel);
+      this.elBtnLobbySound.textContent = soundOn ? '🔊' : '🔇';
+    }
     if (this.elBtnBgm) {
       const on = bgmEnabled !== false;
       this.elBtnBgm.classList?.toggle?.('muted', !on);
@@ -281,6 +293,15 @@ export class HudView {
       this.elBtnBgm.setAttribute?.('aria-label', bgmLabel);
       this.elBtnBgm.setAttribute?.('title', bgmLabel);
       this._setBtnIconLabel(this.elBtnBgm, on ? '🎵' : '🔕', on ? '音乐' : '静音');
+    }
+    if (this.elBtnLobbyBgm) {
+      const on = bgmEnabled !== false;
+      this.elBtnLobbyBgm.classList?.toggle?.('muted', !on);
+      this.elBtnLobbyBgm.setAttribute?.('aria-pressed', String(on));
+      const bgmLabel = on ? '关闭背景音乐 (B)' : '开启背景音乐 (B)';
+      this.elBtnLobbyBgm.setAttribute?.('aria-label', bgmLabel);
+      this.elBtnLobbyBgm.setAttribute?.('title', bgmLabel);
+      this.elBtnLobbyBgm.textContent = on ? '🎵' : '🔕';
     }
   }
 
@@ -470,6 +491,18 @@ export class HudView {
     }
 
     const aiVisible = Boolean(world.state === 'playing' && world.aiEnabled);
+    if (this.elAiBadge) {
+      const showAiBadge = (world.state === 'playing' || world.state === 'paused') && (world.aiEnabled || world.usedAIThisRun);
+      const badgeMode = !showAiBadge ? 'hidden' : world.aiEnabled ? 'live' : 'takeover';
+      if (this._cache.aiBadgeMode !== badgeMode) {
+        this._cache.aiBadgeMode = badgeMode;
+        this.elAiBadge.hidden = !showAiBadge;
+        this.elAiBadge.classList?.toggle?.('is-live', badgeMode === 'live');
+        this.elAiBadge.classList?.toggle?.('is-takeover', badgeMode === 'takeover');
+        if (badgeMode === 'live') this.elAiBadge.textContent = '🤖 AI 代打';
+        else if (badgeMode === 'takeover') this.elAiBadge.textContent = '🎮 已接管 · 含AI';
+      }
+    }
     if (this.elAssistHint) {
       const cue = multiplayerActive ? '' : assistPrompt(world, local, globalThis.navigator?.maxTouchPoints);
       if (this.elAssistHint.textContent !== cue) {
@@ -631,9 +664,9 @@ export class HudView {
       const queued = Boolean(local && (local.skillBuffers?.[s] || 0) > 0);
 
       const status = active
-        ? `${rem.toFixed(1)}s`
+        ? `${Math.max(0.1, Math.ceil(rem * 10) / 10).toFixed(1)}s`
         : cdVal > 0
-          ? `${(Math.ceil(cdVal * 10) / 10).toFixed(1)}s`
+          ? `${Math.max(0.1, Math.ceil(cdVal * 10) / 10).toFixed(1)}s`
           : '就绪';
       const flags =
         (active ? 1 : 0) |
@@ -684,9 +717,9 @@ export class HudView {
       const recDenied = Boolean(local && (local.recoverDeniedTimer || 0) > 0);
       const recUrgent = !disabled && !recActive && !recCooling && Boolean(local && local.maxHp > 0 && (local.hp / local.maxHp) <= 0.35);
       const recStatus = recActive
-        ? `${recRem.toFixed(1)}s`
+        ? `${Math.max(0.1, Math.ceil(recRem * 10) / 10).toFixed(1)}s`
         : recCd > 0
-          ? `${(Math.ceil(recCd * 10) / 10).toFixed(1)}s`
+          ? `${Math.max(0.1, Math.ceil(recCd * 10) / 10).toFixed(1)}s`
           : recUrgent
             ? '回血!'
             : '就绪';

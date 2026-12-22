@@ -1,3 +1,4 @@
+import { CANVAS_H, CANVAS_W } from '../core/constants.js';
 import { bindDesktopInput, computeMouseWorldAngle } from './input-desktop.js';
 import {
   bindAimSkillPad,
@@ -26,6 +27,7 @@ export class InputController {
     this.getLocalMech = opts.getLocalMech || (() => null);
     this.getCamera = opts.getCamera || (() => ({ camX: 0, camY: 0, camZoom: 1 }));
     this.getMinimapRect = opts.getMinimapRect || (() => null);
+    this.getLogicalSize = opts.getLogicalSize || (() => ({ w: CANVAS_W, h: CANVAS_H }));
 
     this.onManualTakeover = opts.onManualTakeover || (() => {});
     this.onSteerAngle = opts.onSteerAngle || (() => {});

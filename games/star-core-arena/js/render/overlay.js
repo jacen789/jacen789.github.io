@@ -25,7 +25,7 @@ const ACTIVE_SKILL_SPECS = Object.freeze([
   ['greed', 'greedTimer'],
 ]);
 
-export function drawActiveSkillsHUD(ctx, world, localMech) {
+export function drawActiveSkillsHUD(ctx, world, localMech, canvasW = CANVAS_W, canvasH = CANVAS_H) {
   if (world.state !== 'playing' || !localMech || localMech.dead) return;
   let activeCount = 0;
   for (let i = 0; i < ACTIVE_SKILL_SPECS.length; i++) {
@@ -50,12 +50,12 @@ export function drawActiveSkillsHUD(ctx, world, localMech) {
   if (overlordRem > 0) activeCount++;
   if (activeCount === 0) return;
 
-  const pillW = 120;
+  const pillW = canvasW < 900 ? 104 : 120;
   const pillH = 26;
   const gap = 8;
   const totalW = activeCount * pillW + (activeCount - 1) * gap;
-  let x = Math.round(CANVAS_W * 0.5 - totalW * 0.5);
-  const y = CANVAS_H - 178;
+  let x = Math.round(canvasW * 0.5 - totalW * 0.5);
+  const y = canvasW < 900 ? Math.max(240, canvasH - 360) : canvasH - 178;
 
   ctx.save();
   const drawPill = (icon, name, rem, duration, color, glow) => {
@@ -119,7 +119,7 @@ export function drawActiveSkillsHUD(ctx, world, localMech) {
 
 const _bannerWidthCache = new Map();
 
-export function drawBanner(ctx, banner, topBarClearance = 16) {
+export function drawBanner(ctx, banner, topBarClearance = 16, canvasW = CANVAS_W) {
   const fadeIn = Math.min(1, ((banner.maxLife || 2.6) - banner.life) * 6);
   const fadeOut = Math.min(1, banner.life * 2.2);
   const alpha = clamp(Math.min(fadeIn, fadeOut), 0, 1);
@@ -135,9 +135,9 @@ export function drawBanner(ctx, banner, topBarClearance = 16) {
     if (_bannerWidthCache.size >= 64) _bannerWidthCache.clear();
     _bannerWidthCache.set(banner.text, txtW);
   }
-  const w = Math.max(220, txtW + 36);
-  const x = CANVAS_W * 0.5 - w * 0.5;
-  const y = Math.max(84, Math.min(185, Math.round((topBarClearance || 76) + 18)));
+  const w = Math.min(canvasW - 28, Math.max(220, txtW + 36));
+  const x = canvasW * 0.5 - w * 0.5;
+  const y = Math.max(84, Math.min(240, Math.round((topBarClearance || 76) + 18)));
   ctx.fillStyle = 'rgba(7, 16, 28, 0.88)';
   roundRectPath(ctx, x, y, w, 30, 15);
   ctx.fill();
@@ -145,31 +145,31 @@ export function drawBanner(ctx, banner, topBarClearance = 16) {
   ctx.lineWidth = 1.6;
   ctx.stroke();
   ctx.fillStyle = banner.color || '#f8fafc';
-  ctx.fillText(banner.text, CANVAS_W * 0.5, y + 15.5);
+  ctx.fillText(banner.text, canvasW * 0.5, y + 15.5, w - 24);
   ctx.restore();
 }
 
-export function drawMultiplayerCanvasOverlay(ctx, world, mpView) {
+export function drawMultiplayerCanvasOverlay(ctx, world, mpView, canvasW = CANVAS_W, canvasH = CANVAS_H) {
   if (!mpView) return;
   if (mpView.phase === 'countdown') {
     ctx.save();
     ctx.fillStyle = '#07142188';
-    ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    ctx.fillRect(0, 0, canvasW, canvasH);
     ctx.fillStyle = '#f0c05a';
     ctx.font = '700 88px system-ui';
     ctx.textAlign = 'center';
-    ctx.fillText(String(Math.max(1, Math.ceil(mpView.countdown || 1))), 800, 455);
+    ctx.fillText(String(Math.max(1, Math.ceil(mpView.countdown || 1))), canvasW * 0.5, canvasH * 0.5 + 5);
     ctx.font = '20px system-ui';
     ctx.fillStyle = '#e2e8f0';
-    ctx.fillText('全军出击 · 准备交锋', 800, 505);
+    ctx.fillText('全军出击 · 准备交锋', canvasW * 0.5, canvasH * 0.5 + 55);
     ctx.restore();
   }
 }
 
-export function drawRespawnOverlay(ctx, localMech, elapsed = 0) {
+export function drawRespawnOverlay(ctx, localMech, elapsed = 0, canvasW = CANVAS_W, canvasH = CANVAS_H) {
   if (!localMech || !localMech.dead) return;
-  const W = CANVAS_W;
-  const H = CANVAS_H;
+  const W = canvasW;
+  const H = canvasH;
   const rem = Math.max(0, localMech.respawnTimer || 0);
   const maxT = Math.max(0.5, localMech.respawnMaxTimer || 6);
   const pct = Math.max(0, Math.min(1, 1 - rem / maxT));
@@ -270,7 +270,7 @@ export function drawRespawnOverlay(ctx, localMech, elapsed = 0) {
   ctx.restore();
 }
 
-export function drawScreenVignette(ctx, world, localMech, sprites = null) {
+export function drawScreenVignette(ctx, world, localMech, sprites = null, canvasW = CANVAS_W, canvasH = CANVAS_H) {
   if (!localMech || world.state !== 'playing') return;
   const maxHp = localMech.maxHp || 170;
   const hpRatio = maxHp > 0 ? (localMech.hp ?? maxHp) / maxHp : 1;
@@ -291,7 +291,7 @@ export function drawScreenVignette(ctx, world, localMech, sprites = null) {
   ctx.save();
   if (sprite) {
     ctx.globalAlpha = alpha;
-    ctx.drawImage(sprite, 0, 0, CANVAS_W, CANVAS_H);
+    ctx.drawImage(sprite, 0, 0, canvasW, canvasH);
     ctx.restore();
     return;
   }
@@ -300,16 +300,16 @@ export function drawScreenVignette(ctx, world, localMech, sprites = null) {
     ? `rgba(244, 63, 94, ${alpha.toFixed(3)})`
     : `rgba(34, 197, 94, ${alpha.toFixed(3)})`;
   const grad = ctx.createRadialGradient(
-    CANVAS_W * 0.5,
-    CANVAS_H * 0.5,
-    Math.min(CANVAS_W, CANVAS_H) * 0.36,
-    CANVAS_W * 0.5,
-    CANVAS_H * 0.5,
-    CANVAS_W * 0.62
+    canvasW * 0.5,
+    canvasH * 0.5,
+    Math.min(canvasW, canvasH) * 0.36,
+    canvasW * 0.5,
+    canvasH * 0.5,
+    Math.max(canvasW, canvasH) * 0.62
   );
   grad.addColorStop(0, 'rgba(0, 0, 0, 0)');
   grad.addColorStop(1, color);
   ctx.fillStyle = grad;
-  ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+  ctx.fillRect(0, 0, canvasW, canvasH);
   ctx.restore();
 }

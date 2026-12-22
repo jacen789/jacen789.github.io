@@ -10,10 +10,13 @@ export function computeMouseWorldAngle(ctrl, clientX, clientY) {
   if (local) {
     const cam = ctrl.getCamera();
     const zoom = cam.camZoom || 1;
-    const screenX = (pt.x / pt.width) * CANVAS_W;
-    const screenY = (pt.y / pt.height) * CANVAS_H;
-    const worldX = cam.camX + (screenX - CANVAS_W * 0.5) / zoom;
-    const worldY = cam.camY + (screenY - CANVAS_H * 0.5) / zoom;
+    const size = ctrl.getLogicalSize?.() || { w: CANVAS_W, h: CANVAS_H };
+    const lw = size.w || CANVAS_W;
+    const lh = size.h || CANVAS_H;
+    const screenX = (pt.x / pt.width) * lw;
+    const screenY = (pt.y / pt.height) * lh;
+    const worldX = cam.camX + (screenX - lw * 0.5) / zoom;
+    const worldY = cam.camY + (screenY - lh * 0.5) / zoom;
     const dx = worldX - local.x;
     const dy = worldY - local.y;
     if (Math.hypot(dx, dy) < 8) return local.angle || 0;

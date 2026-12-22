@@ -54,6 +54,8 @@ export class GameRenderer {
     this.ctx = canvas.getContext('2d');
     this.physW = 0;
     this.physH = 0;
+    this.logicalW = CANVAS_W;
+    this.logicalH = CANVAS_H;
     this.scaleX = 1;
     this.scaleY = 1;
     this.dpr = 1;
@@ -142,14 +144,26 @@ export class GameRenderer {
     this.physW = physW;
     this.physH = physH;
     this.dpr = nativeDpr;
-    this.scaleX = physW / CANVAS_W;
-    this.scaleY = physH / CANVAS_H;
+    const ar = physW / Math.max(1, physH);
+    let logicalW = CANVAS_W;
+    let logicalH = CANVAS_H;
+    if (ar >= 1) {
+      logicalH = CANVAS_H;
+      logicalW = Math.max(640, Math.round(CANVAS_H * ar));
+    } else {
+      logicalW = 720;
+      logicalH = Math.max(CANVAS_H, Math.round(logicalW / ar));
+    }
+    this.logicalW = logicalW;
+    this.logicalH = logicalH;
+    this.scaleX = physW / logicalW;
+    this.scaleY = physH / logicalH;
     this.canvas.width = physW;
     this.canvas.height = physH;
     this.ctx.setTransform(this.scaleX, 0, 0, this.scaleY, 0, 0);
     this.ctx.imageSmoothingEnabled = true;
     this.ctx.imageSmoothingQuality = 'high';
-    this.sprites.initBackground(physW, physH, this.scaleX, this.scaleY);
+    this.sprites.initBackground(physW, physH, this.scaleX, this.scaleY, logicalW, logicalH);
   }
 
   reset(angleOrDir) {
@@ -175,10 +189,12 @@ export class GameRenderer {
 
   _drawTileLayer(ctx, tile, tileSize, factor, camX, camY) {
     if (!tile) return;
+    const lw = this.logicalW || CANVAS_W;
+    const lh = this.logicalH || CANVAS_H;
     const ox = -((((camX * factor) % tileSize) + tileSize) % tileSize);
     const oy = -((((camY * factor) % tileSize) + tileSize) % tileSize);
-    for (let tx = ox; tx < CANVAS_W; tx += tileSize) {
-      for (let ty = oy; ty < CANVAS_H; ty += tileSize) {
+    for (let tx = ox; tx < lw; tx += tileSize) {
+      for (let ty = oy; ty < lh; ty += tileSize) {
         ctx.drawImage(tile, tx, ty, tileSize, tileSize);
       }
     }
@@ -188,6 +204,10 @@ export class GameRenderer {
     if (this.physW === 0 || this.physH === 0) {
       this.syncDpr(true);
     }
+    const lw = this.logicalW || CANVAS_W;
+    const lh = this.logicalH || CANVAS_H;
+    world._viewLogicalW = lw;
+    world._viewLogicalH = lh;
     const ctx = this.ctx;
     ctx.setTransform(this.scaleX, 0, 0, this.scaleY, 0, 0);
     ctx.save();
@@ -197,11 +217,11 @@ export class GameRenderer {
 
     const guided = isAssisted(world, local);
     const shake = this._reducedMotion ? 0 : guided ? 0.3 : 1;
-    const camX = (world.camX ?? local?.x ?? CANVAS_W * 0.5) + (world._camPunchX || 0) * shake;
-    const camY = (world.camY ?? local?.y ?? CANVAS_H * 0.5) + (world._camPunchY || 0) * shake;
+    const camX = (world.camX ?? local?.x ?? lw * 0.5) + (world._camPunchX || 0) * shake;
+    const camY = (world.camY ?? local?.y ?? lh * 0.5) + (world._camPunchY || 0) * shake;
     const zoom = (world.camZoom || 1) + (world._camZoomPunch || 0) * shake;
-    const viewW = CANVAS_W / zoom;
-    const viewH = CANVAS_H / zoom;
+    const viewW = lw / zoom;
+    const viewH = lh / zoom;
     const camLeft = camX - viewW * 0.5;
     const camTop = camY - viewH * 0.5;
     this._camLeft = camLeft;
@@ -210,10 +230,10 @@ export class GameRenderer {
     this._viewH = viewH;
 
     if (this.sprites.gridCache) {
-      ctx.drawImage(this.sprites.gridCache, 0, 0, CANVAS_W, CANVAS_H);
+      ctx.drawImage(this.sprites.gridCache, 0, 0, lw, lh);
     } else {
       ctx.fillStyle = '#090e1a';
-      ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+      ctx.fillRect(0, 0, lw, lh);
     }
 
     this._drawTileLayer(ctx, this.sprites.starTileFar, 560, 0.25, camX, camY);
@@ -227,7 +247,7 @@ export class GameRenderer {
       shakeX = (Math.random() - 0.5) * pw;
       shakeY = (Math.random() - 0.5) * pw;
     }
-    ctx.translate(CANVAS_W * 0.5 + shakeX, CANVAS_H * 0.5 + shakeY);
+    ctx.translate(lw * 0.5 + shakeX, lh * 0.5 + shakeY);
     ctx.scale(zoom, zoom);
     ctx.translate(-camX, -camY);
 
@@ -284,17 +304,17 @@ export class GameRenderer {
 
     ctx.restore();
 
-    drawScreenVignette(ctx, world, local, this.sprites);
-    drawEdgeRadar(ctx, world, myTeam, camX, camY, zoom);
-    drawThumbZoneAlerts(ctx, world, myTeam, camX, camY, zoom, Boolean(viewState.showThumbAlerts));
-    drawMinimap(ctx, this._minimapState, world, myTeam, camLeft, camTop, viewW, viewH, viewState.topBarClearance);
-    drawActiveSkillsHUD(ctx, world, local);
+    drawScreenVignette(ctx, world, local, this.sprites, lw, lh);
+    drawEdgeRadar(ctx, world, myTeam, camX, camY, zoom, lw, lh);
+    drawThumbZoneAlerts(ctx, world, myTeam, camX, camY, zoom, Boolean(viewState.showThumbAlerts), lw, lh);
+    drawMinimap(ctx, this._minimapState, world, myTeam, camLeft, camTop, viewW, viewH, viewState.topBarClearance, lw);
+    drawActiveSkillsHUD(ctx, world, local, lw, lh);
     if (local?.dead && typeof drawRespawnOverlay === 'function') {
-      drawRespawnOverlay(ctx, local, elapsed);
+      drawRespawnOverlay(ctx, local, elapsed, lw, lh);
     }
-    if (world.banner) drawBanner(ctx, world.banner, viewState.topBarClearance);
-    if (world._camPeek?.active) drawCameraPeekBadge(ctx, world, viewState.topBarClearance);
-    if (viewState.multiplayer) drawMultiplayerCanvasOverlay(ctx, world, viewState.multiplayer);
+    if (world.banner) drawBanner(ctx, world.banner, viewState.topBarClearance, lw);
+    if (world._camPeek?.active) drawCameraPeekBadge(ctx, world, viewState.topBarClearance, lw);
+    if (viewState.multiplayer) drawMultiplayerCanvasOverlay(ctx, world, viewState.multiplayer, lw, lh);
 
     ctx.restore();
   }

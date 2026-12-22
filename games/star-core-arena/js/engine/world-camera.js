@@ -77,8 +77,10 @@ export function snapCameraToLocal(world) {
   world._camAimPanY = 0;
   const zoom = getPilotZoom(world, local, modeCfg);
   world.camZoom = zoom;
-  const viewW = CANVAS_W / zoom;
-  const viewH = CANVAS_H / zoom;
+  const cw = world._viewLogicalW || CANVAS_W;
+  const ch = world._viewLogicalH || CANVAS_H;
+  const viewW = cw / zoom;
+  const viewH = ch / zoom;
   world.camX = WORLD_W > viewW ? clamp(local.x, viewW * 0.5, WORLD_W - viewW * 0.5) : WORLD_W * 0.5;
   world.camY = WORLD_H > viewH
     ? clamp(local.y + (modeCfg.heroOffsetY || 0), viewH * 0.5, WORLD_H - viewH * 0.5)
@@ -120,8 +122,10 @@ export function updateWorldCamera(world, dt) {
   world._camAimPanX = (world._camAimPanX || 0) + (desiredPanX - (world._camAimPanX || 0)) * panLerp;
   world._camAimPanY = (world._camAimPanY || 0) + (desiredPanY - (world._camAimPanY || 0)) * panLerp;
 
-  const viewW = CANVAS_W / world.camZoom;
-  const viewH = CANVAS_H / world.camZoom;
+  const cw = world._viewLogicalW || CANVAS_W;
+  const ch = world._viewLogicalH || CANVAS_H;
+  const viewW = cw / world.camZoom;
+  const viewH = ch / world.camZoom;
   let targetCamX = world.camX;
   let targetCamY = world.camY;
   let camLerpRate = 5.2;
@@ -138,8 +142,8 @@ export function updateWorldCamera(world, dt) {
     const offsetY = modeCfg.heroOffsetY || 0;
     const baseFocusX = local.x + world._camLookX;
     const baseFocusY = local.y + world._camLookY;
-    const dzX = (CANVAS_W * (aimActive ? 0.02 : 0.13)) / world.camZoom;
-    const dzY = (CANVAS_H * (aimActive ? 0.02 : 0.12)) / world.camZoom;
+    const dzX = (cw * (aimActive ? 0.02 : 0.13)) / world.camZoom;
+    const dzY = (ch * (aimActive ? 0.02 : 0.12)) / world.camZoom;
     let baseTargetX = world._camBaseX;
     let baseTargetY = world._camBaseY;
     if (baseFocusX > world._camBaseX + dzX) baseTargetX = baseFocusX - dzX;

@@ -123,7 +123,7 @@ export function renderCareerModal(careerStore) {
       ['总 K/D/A', `${s.totalKills}/${s.totalDeaths}/${s.totalAssists}`],
       ['累计 MVP', `${s.totalMvps}`],
       ['最高连杀', `×${s.bestCombo}`],
-      ['峰值星能', `${s.bestLength}`],
+      ['峰值星能', s.matches > 0 ? `${s.bestLength}` : '0'],
       ['联机对局', `${s.mpMatches}`],
       ['已解锁成就', `${s.unlockedCount}/${s.totalAchievements}`],
     ];

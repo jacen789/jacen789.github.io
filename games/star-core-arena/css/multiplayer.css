@@ -33,7 +33,9 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 8px;
     margin-bottom: 8px;
+    padding-inline-end: 48px;
   }
   .duel-card h2 {
     font-size: 29px;
@@ -264,10 +266,10 @@
     font-weight: 800;
     color: #e2e8f0;
     text-align: center;
-    padding: 2px 4px;
+    padding: 3px 5px;
     border-radius: 6px;
     background: color-mix(in srgb, var(--role-col, #38bdf8) 18%, rgba(7, 14, 26, 0.85));
-    border-left: 2px solid var(--role-col, #38bdf8);
+    border-bottom: 2px solid var(--role-col, #38bdf8);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -619,6 +621,14 @@
 
 @layer responsive {
   @container (max-height: 580px) {
+    .app-shell .overlay-card.duel-card { padding: 12px 18px; border-radius: 16px; }
+    .duel-card h2 { font-size: 20px; margin: 0 0 4px; }
+    #duel-status { padding: 6px 10px; margin: 6px 0 8px; font-size: 11.5px; line-height: 1.4; }
+    .duel-profile { gap: 6px; }
+    .duel-card label { margin: 6px 0 4px; }
+    .duel-swatch.duel-hero-chip { padding: 3px 5px; font-size: 10px; }
+    .duel-card input { padding: 8px 10px; }
+    .duel-card .primary-btn, .duel-card .secondary-btn { min-height: 36px; padding: 6px 12px; }
     .duel-result { gap: 7px; margin: 4px 0 10px; }
     .duel-scoreboard { padding: 8px 12px; }
     .duel-score-vs { font-size: 20px; }

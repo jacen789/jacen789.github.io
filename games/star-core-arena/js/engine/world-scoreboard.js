@@ -145,7 +145,7 @@ export function buildLeaderboardEntries(world) {
       svpEntry = e;
     }
   }
-  if (mvpEntry) mvpEntry.mvpBadge = 'MVP';
-  if (svpEntry) svpEntry.mvpBadge = 'SVP';
+  if (mvpEntry && mvpEntry.mvpScore > 0) mvpEntry.mvpBadge = 'MVP';
+  if (svpEntry && svpEntry.mvpScore > 0) svpEntry.mvpBadge = 'SVP';
   return entries;
 }

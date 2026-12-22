@@ -107,6 +107,10 @@ export class StarCoreArenaApp {
         camZoom: this.world.camZoom,
       }),
       getMinimapRect: () => this.renderer.minimapRect,
+      getLogicalSize: () => ({
+        w: this.renderer.logicalW || 1600,
+        h: this.renderer.logicalH || 900,
+      }),
       getSkillAimSpec: (slot) => getSkillAimSpec(this.world.getLocalMech(), slot),
       onManualTakeover: () => this._handleManualTakeover(),
       onSteerAngle: (angle, manual, throttle) => this._handleSteerAngle(angle, manual, throttle),
@@ -122,9 +126,7 @@ export class StarCoreArenaApp {
       onTouchActivity: (act) => this._handleTouchActivity(act),
       onCycleCameraMode: () => this.cycleCameraMode(),
       onPause: () => this.togglePause(),
-      onRestart: () => {
-        if (!this.multiplayer.active) this.startGame(this.world.aiEnabled);
-      },
+      onRestart: () => this._requestRestartFromHotkey(),
       onToggleSound: () => this.toggleSound(),
       onToggleBGM: () => this.toggleBGM(),
       onToggleAI: () => this.toggleAI(),
@@ -284,20 +286,40 @@ export class StarCoreArenaApp {
       const guideAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
       bindDialogFallback(guide, null, guideAbort?.signal);
       if (guideAbort) this._cleanups.push(() => guideAbort.abort());
-      bindBtn('guide-btn', () => openDialog(guide));
+      bindBtn('guide-btn', () => {
+        openDialog(guide);
+        guide.scrollTop = 0;
+        if (typeof requestAnimationFrame === 'function') {
+          requestAnimationFrame(() => { guide.scrollTop = 0; });
+        }
+      });
     }
     bindBtn('pause-menu', () => {
-      if (!this.multiplayer.active) this.returnToMenu(false);
+      if (this.multiplayer.active) return;
+      const btn = document.getElementById('pause-menu');
+      if (this._needsLeaveConfirm() && btn) {
+        this._armConfirm('pause-menu', btn, '确认退出？', () => this.returnToMenu(false));
+        return;
+      }
+      this.returnToMenu(false);
     });
     bindBtn('btn-resume', () => this.togglePause());
     bindBtn('btn-play-again', () => this.startGame(this.world.aiEnabled));
     bindBtn('btn-back-menu', () => this.returnToMenu(false));
     bindBtn('btn-pause', () => this.togglePause());
     bindBtn('btn-restart', () => {
-      if (!this.multiplayer.active) this.startGame(this.world.aiEnabled);
+      if (this.multiplayer.active) return;
+      const btn = document.getElementById('btn-restart');
+      if (this._needsLeaveConfirm() && btn) {
+        this._armConfirm('btn-restart', btn, '确认重开？', () => this.startGame(this.world.aiEnabled));
+        return;
+      }
+      this.startGame(this.world.aiEnabled);
     });
     bindBtn('btn-sound', () => this.toggleSound());
     bindBtn('btn-bgm', () => this.toggleBGM());
+    bindBtn('btn-lobby-sound', () => this.toggleSound());
+    bindBtn('btn-lobby-bgm', () => this.toggleBGM());
     bindBtn('btn-ai', () => this.toggleAI());
     bindBtn('btn-ai-stance', () => this.cycleAiStance());
     bindBtn('btn-ai-takeover', () => {
@@ -442,6 +464,11 @@ export class StarCoreArenaApp {
 
   updateTopBarClearance() {
     if (typeof document === 'undefined') return this._topBarClearance;
+    const logicalH = this.renderer?.logicalH || 900;
+    if (this.world) {
+      this.world._viewLogicalW = this.renderer?.logicalW || 1600;
+      this.world._viewLogicalH = logicalH;
+    }
     const shell = document.querySelector('.app-shell');
     const bar = document.querySelector('.top-bar');
     if (!shell || !bar) {
@@ -453,7 +480,7 @@ export class StarCoreArenaApp {
     const stripBottom = strip ? (bar.offsetTop || 0) + (strip.offsetTop || 0) + (strip.offsetHeight || 0) : 0;
     const barBottom = Math.max((bar.offsetTop || 0) + (bar.offsetHeight || 0), stripBottom);
     if (shellH > 100 && barBottom > 20 && barBottom < shellH * 0.35) {
-      this._topBarClearance = Math.round(((barBottom + 10) / shellH) * 900);
+      this._topBarClearance = Math.round(((barBottom + 10) / shellH) * logicalH);
     } else {
       this._topBarClearance = 124;
     }
@@ -465,23 +492,91 @@ export class StarCoreArenaApp {
   }
 
   _closeOpenPopovers() {
+    let closed = false;
     if (typeof document !== 'undefined') {
+      const guideEl = document.getElementById('controls-guide');
+      if (guideEl?.open) {
+        guideEl.close?.();
+        closed = true;
+      }
       const settingsEl = document.getElementById('arena-settings');
       if (settingsEl?.open) {
         settingsEl.open = false;
-        return true;
+        closed = true;
       }
       const careerEl = document.getElementById('overlay-career');
       if (careerEl?.classList?.contains('visible')) {
         this.closeCareerModal();
-        return true;
+        closed = true;
       }
     }
     if (this.hud?.leaderboardExpanded) {
       this.toggleLeaderboard(false);
-      return true;
+      closed = true;
     }
-    return false;
+    return closed;
+  }
+
+  _needsLeaveConfirm() {
+    return Boolean(
+      !this.multiplayer?.active &&
+      (this.world.state === 'playing' || this.world.state === 'paused') &&
+      (this.world.simTime || 0) >= 8
+    );
+  }
+
+  _clearConfirm(key = null) {
+    if (!this._confirmState) this._confirmState = new Map();
+    const keys = key ? [key] : [...this._confirmState.keys()];
+    for (const k of keys) {
+      const st = this._confirmState.get(k);
+      if (!st) continue;
+      clearTimeout(st.timer);
+      if (st.el) {
+        st.el.classList?.remove?.('is-confirming');
+        if (st.origLabel !== undefined) {
+          const span = st.el.querySelector?.('.btn-label');
+          if (span) span.textContent = st.origLabel;
+          else st.el.textContent = st.origLabel;
+        }
+      }
+      this._confirmState.delete(k);
+    }
+  }
+
+  _armConfirm(key, el, confirmLabel, onConfirm) {
+    if (!this._confirmState) this._confirmState = new Map();
+    if (this._confirmState.has(key)) {
+      this._clearConfirm(key);
+      onConfirm();
+      return;
+    }
+    const span = el?.querySelector?.('.btn-label');
+    const origLabel = span ? span.textContent : el?.textContent;
+    if (el) {
+      el.classList?.add?.('is-confirming');
+      if (span) span.textContent = ` ${confirmLabel}`;
+      else el.textContent = confirmLabel;
+    }
+    const timer = setTimeout(() => this._clearConfirm(key), 3200);
+    this._confirmState.set(key, { el, origLabel, timer });
+  }
+
+  _requestRestartFromHotkey() {
+    if (this.multiplayer?.active) return;
+    if (this._needsLeaveConfirm()) {
+      if (!this._confirmState) this._confirmState = new Map();
+      if (this._confirmState.has('hotkey-restart')) {
+        this._clearConfirm('hotkey-restart');
+        this.startGame(this.world.aiEnabled);
+        return;
+      }
+      const timer = setTimeout(() => this._clearConfirm('hotkey-restart'), 3200);
+      this._confirmState.set('hotkey-restart', { el: null, origLabel: undefined, timer });
+      this.world.showBanner?.('再按一次 R 确认重开本局', '#fb7185', 2.4);
+      return;
+    }
+    this.startGame(this.world.aiEnabled);
   }
 
   _handleAutoPause() {
@@ -732,6 +827,7 @@ export class StarCoreArenaApp {
       waitForInput: true,
       name: '我',
     });
+    this._clearConfirm();
     this.world.usedAIThisRun = Boolean(aiEnabled);
     const startedLocal = this.world.getLocalMech();
     if (startedLocal) startedLocal.aiAuto = Boolean(this.world.aiEnabled);
@@ -748,11 +844,15 @@ export class StarCoreArenaApp {
       this.multiplayer.leaveRoom();
       return;
     }
+    this._clearConfirm();
     this.closeCareerModal();
     this._menuRendered = false;
     this.input.resetInputs();
     this._handleSkillAim(null);
     this.world.setCameraPeek?.(null);
+    this.toggleLeaderboard(false);
+    const settingsEl = typeof document !== 'undefined' ? document.getElementById('arena-settings') : null;
+    if (settingsEl?.open) settingsEl.open = false;
     this.hud.clearKillFeed?.();
     this.sound.stopBGM(0.15);
     this.world.duelMode = false;
@@ -768,6 +868,10 @@ export class StarCoreArenaApp {
       this.multiplayer.togglePause();
       return;
     }
+    this._clearConfirm();
+    const settingsEl = typeof document !== 'undefined' ? document.getElementById('arena-settings') : null;
+    if (settingsEl?.open) settingsEl.open = false;
+    this.toggleLeaderboard(false);
     if (this.world.state === 'playing') {
       this.world.state = 'paused';
       this.input.resetInputs();
@@ -893,7 +997,12 @@ export class StarCoreArenaApp {
   }
 
   toggleLeaderboard(force = null) {
-    return this.hud.toggleLeaderboard(this.world, force);
+    const expanded = this.hud.toggleLeaderboard(this.world, force);
+    if (expanded && typeof document !== 'undefined') {
+      const settingsEl = document.getElementById('arena-settings');
+      if (settingsEl?.open) settingsEl.open = false;
+    }
+    return expanded;
   }
 
   syncToolbarUI() {
@@ -1136,6 +1245,7 @@ export class StarCoreArenaApp {
   }
 
   destroy() {
+    this._clearConfirm();
     if (this._rafId && typeof cancelAnimationFrame === 'function') {
       cancelAnimationFrame(this._rafId);
       this._rafId = 0;

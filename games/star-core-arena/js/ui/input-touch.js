@@ -528,8 +528,11 @@ export function bindCanvasControls(ctrl) {
     const mm = ctrl.getMinimapRect?.();
     if (!mm || !(mm.w > 0) || !(mm.h > 0) || !rect || !(rect.width > 0) || !(rect.height > 0)) return null;
     const pt = mapTouchPoint(clientX, clientY, rect, ctrl.isRotated());
-    const sx = (pt.x / pt.width) * CANVAS_W;
-    const sy = (pt.y / pt.height) * CANVAS_H;
+    const size = ctrl.getLogicalSize?.() || { w: CANVAS_W, h: CANVAS_H };
+    const lw = size.w || CANVAS_W;
+    const lh = size.h || CANVAS_H;
+    const sx = (pt.x / pt.width) * lw;
+    const sy = (pt.y / pt.height) * lh;
     if (requireInside) {
       const pad = 6;
       if (sx < mm.x - pad || sx > mm.x + mm.w + pad || sy < mm.y - pad || sy > mm.y + mm.h + pad) {

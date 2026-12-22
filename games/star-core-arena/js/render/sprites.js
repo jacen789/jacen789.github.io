@@ -472,43 +472,45 @@ export class SpriteAtlas {
     return this.getVignetteSprite(kind);
   }
 
-  initBackground(physW, physH, scaleX, scaleY) {
+  initBackground(physW, physH, scaleX, scaleY, logicalW = CANVAS_W, logicalH = CANVAS_H) {
     if (typeof document === 'undefined' || !document.createElement) return;
+    const lw = logicalW || CANVAS_W;
+    const lh = logicalH || CANVAS_H;
     const c = document.createElement('canvas');
-    c.width = physW || CANVAS_W;
-    c.height = physH || CANVAS_H;
+    c.width = physW || lw;
+    c.height = physH || lh;
     const gctx = c.getContext('2d');
     gctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
     gctx.imageSmoothingEnabled = true;
     gctx.imageSmoothingQuality = 'high';
 
     const bg = gctx.createRadialGradient(
-      CANVAS_W * 0.5,
-      CANVAS_H * 0.48,
+      lw * 0.5,
+      lh * 0.48,
       30,
-      CANVAS_W * 0.5,
-      CANVAS_H * 0.5,
-      CANVAS_W * 0.74
+      lw * 0.5,
+      lh * 0.5,
+      Math.max(lw, lh) * 0.74
     );
     bg.addColorStop(0, '#0d1522');
     bg.addColorStop(0.55, '#080e18');
     bg.addColorStop(1, '#04070d');
     gctx.fillStyle = bg;
-    gctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    gctx.fillRect(0, 0, lw, lh);
 
-    const neb1 = gctx.createRadialGradient(CANVAS_W * 0.82, CANVAS_H * 0.2, 20, CANVAS_W * 0.82, CANVAS_H * 0.2, 520);
+    const neb1 = gctx.createRadialGradient(lw * 0.82, lh * 0.2, 20, lw * 0.82, lh * 0.2, 520);
     neb1.addColorStop(0, 'rgba(56, 189, 248, 0.042)');
     neb1.addColorStop(0.5, 'rgba(14, 116, 144, 0.015)');
     neb1.addColorStop(1, 'rgba(0, 0, 0, 0)');
     gctx.fillStyle = neb1;
-    gctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    gctx.fillRect(0, 0, lw, lh);
 
-    const neb2 = gctx.createRadialGradient(CANVAS_W * 0.16, CANVAS_H * 0.82, 20, CANVAS_W * 0.16, CANVAS_H * 0.82, 480);
+    const neb2 = gctx.createRadialGradient(lw * 0.16, lh * 0.82, 20, lw * 0.16, lh * 0.82, 480);
     neb2.addColorStop(0, 'rgba(226, 168, 75, 0.036)');
     neb2.addColorStop(0.5, 'rgba(180, 120, 40, 0.014)');
     neb2.addColorStop(1, 'rgba(0, 0, 0, 0)');
     gctx.fillStyle = neb2;
-    gctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+    gctx.fillRect(0, 0, lw, lh);
 
     this.gridCache = c;
 
