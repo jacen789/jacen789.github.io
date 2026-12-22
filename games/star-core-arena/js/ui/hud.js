@@ -489,7 +489,8 @@ export class HudView {
       this.elAiStatus.hidden = !aiVisible;
     }
     if (aiVisible) {
-      const reasonStr = world.aiPlan?.reason || '🤖 AI 托管中';
+      const rawReason = world.aiPlan?.reason || '跟兵线推塔攻防';
+      const reasonStr = `🤖 AI 示范：${rawReason}`;
       const stanceStr = AI_STANCE_LABELS[world.aiStance || 'balanced'] || '⚖️ 均衡';
       if (this.elAiReason && c.aiReason !== reasonStr) {
         c.aiReason = reasonStr;

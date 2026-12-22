@@ -613,13 +613,26 @@ export function stepRace(session, dtSec, input = {}) {
   const closest = findClosestSample(session.geometry, car.x, car.y);
   const halfW = session.geometry.roadHalfWidth;
   car.offTrack = closest.dist > halfW;
-  const wallLimit = halfW + 28;
+  const wallLimit = halfW + 10;
   if (closest.dist > wallLimit) {
     const sign = closest.signedOffset >= 0 ? 1 : -1;
-    car.x = closest.sample.x + closest.sample.nx * sign * wallLimit;
-    car.y = closest.sample.y + closest.sample.ny * sign * wallLimit;
-    car.vx *= 0.72;
-    car.vy *= 0.72;
+    const outNx = closest.sample.nx * sign;
+    const outNy = closest.sample.ny * sign;
+    car.x = closest.sample.x + outNx * wallLimit;
+    car.y = closest.sample.y + outNy * wallLimit;
+    const tx = Math.cos(closest.sample.heading);
+    const ty = Math.sin(closest.sample.heading);
+    const vOut = car.vx * outNx + car.vy * outNy;
+    const vTan = car.vx * tx + car.vy * ty;
+    const bouncedOut = vOut > 0 ? -vOut * 0.28 : vOut;
+    const nextTan = vTan * 0.86;
+    car.vx = tx * nextTan + outNx * bouncedOut;
+    car.vy = ty * nextTan + outNy * bouncedOut;
+    car.speed = Math.hypot(car.vx, car.vy);
+    const tangentDiff = wrapAngle(closest.sample.heading - car.heading);
+    if (Math.abs(tangentDiff) > 0.35) {
+      car.heading = wrapAngle(car.heading + tangentDiff * 0.22);
+    }
     car.driftChain = 0;
     car.chainWindowSec = 0;
     session.apexStreak = 0;

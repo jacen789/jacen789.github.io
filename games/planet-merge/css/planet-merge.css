@@ -755,6 +755,46 @@ html, body {
     inset 0 0 0 1px rgba(251, 113, 133, 0.55);
 }
 
+.pm-ai-coach {
+  position: absolute;
+  top: 8px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 6;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: calc(100% - 16px);
+  padding: 4px 5px 4px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(226, 168, 75, 0.65);
+  background: rgba(9, 14, 26, 0.92);
+  color: #fef08a;
+  font-size: 0.7rem;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+
+  & > span { overflow: hidden; text-overflow: ellipsis; }
+}
+
+.pm-takeover-btn {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid #e2a84b;
+  background: rgba(226, 168, 75, 0.24);
+  color: #fef08a;
+  font-size: 0.68rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+@media (max-width: 520px) {
+  .pm-slot-label em, .pm-shake-title em, .pm-vaporize-title em { display: none; }
+}
+
 @media (pointer: coarse) {
   .pm-btn {
       min-width: 44px;
@@ -773,6 +813,8 @@ html, body {
   .pm-score { font-size: 1.24rem; }
   .pm-title-parade { padding: 4px 8px; }
   .pm-parade-planet span { font-size: 0.62rem; }
+  .pm-card--title .pm-actions { gap: 5px; flex-wrap: nowrap; }
+  .pm-card--title .pm-actions button { padding: 7px 8px; font-size: 0.72rem; white-space: nowrap; }
   .pm-evo-wrap { padding: 4px 6px; }
   .pm-evo-canvas {
       width: 22px;

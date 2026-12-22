@@ -180,8 +180,8 @@
   }
   .toolbar-popover {
     position: absolute;
-    right: calc(100% + 8px);
-    top: 0;
+    right: 0;
+    top: calc(100% + 8px);
     width: max-content;
     max-width: min(350px, 60cqw);
     display: flex;
@@ -1525,8 +1525,51 @@
   @media (hover: hover) and (pointer: fine) {
     .mobile-left {
       pointer-events: none;
-      & .joy-idle-guide { opacity: 0.35; }
+      & .joy-idle-guide { opacity: 0; }
     }
+  }
+  @media (max-width: 540px) and (orientation: portrait) {
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: start;
+      gap: 4px;
+    }
+    .top-actions .wake-status { display: none; }
+    .hok-score-pill { padding-inline: 6px; }
+    .hok-kd-pill { padding-inline: 6px; }
+    .hok-kd-pill strong { white-space: nowrap; font-size: 0.74rem; }
+    .hud-base-row { width: 88px; }
+    .app-shell[data-state] .hud-hero-bar {
+      left: 50%;
+      bottom: calc(max(12px, env(safe-area-inset-bottom)) + 196px);
+      width: min(260px, calc(100% - 20px));
+    }
+    .app-shell #assist-hint,
+    .app-shell #hud-ai-status {
+      left: 50%;
+      bottom: calc(max(12px, env(safe-area-inset-bottom)) + 258px);
+      max-width: calc(100% - 16px);
+      flex-wrap: wrap;
+      justify-content: center;
+      white-space: normal;
+      text-align: center;
+      gap: 4px 6px;
+      border-radius: 12px;
+    }
+    .mobile-right {
+      width: 220px;
+      height: 184px;
+    }
+    .mobile-right .skill-slot-recover { right: 162px; bottom: 8px; }
+    .mobile-right .skill-slot-q { right: 102px; bottom: 6px; }
+    .mobile-right .skill-slot-e { right: 72px; bottom: 70px; }
+    .mobile-right .skill-slot-f { right: 6px; bottom: 112px; }
+    .mobile-right .skill-slot-aa { right: 6px; bottom: 6px; }
+  }
+  @media (max-height: 430px) and (orientation: landscape) {
+    .mobile-right .skill-slot-recover { right: 192px; }
+    .hud-hero-bar { width: clamp(172px, 26cqw, 214px); }
   }
 }
 

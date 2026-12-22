@@ -651,7 +651,7 @@ export class DriftRenderer {
     const mapH = compact ? 60 : 78;
     const pad = compact ? 8 : 10;
     const mx = this.w - mapW - 12;
-    const my = compact ? 48 : 56;
+    const my = compact ? 58 : 68;
     if (this.w < 520 || this.h < 320) return;
 
     const spanX = Math.max(1, b.maxX - b.minX);
@@ -1030,6 +1030,30 @@ export class DriftRenderer {
       ctx.textBaseline = 'middle';
       ctx.fillText(String(label), this.w * 0.5, this.h * 0.42);
       ctx.restore();
+    }
+
+    if (!session.isDemo && !session.usedAi && session.phase === 'racing' && session.lap === 1 && session.driftScore === 0) {
+      const closest = findClosestSample(session.geometry, car.x, car.y);
+      const upcoming = session.geometry.samples[(closest.index + 8) % session.geometry.samples.length];
+      if (session.raceTimeSec < 6 || upcoming.curvature >= 0.035) {
+        const isTouch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)')?.matches;
+        const cue = isTouch
+          ? '入弯按住「漂移」· 贴内弯赚氮气 · 松手弹射'
+          : '入弯按住 Space 漂移 · 贴内弯赚氮气 · 松手弹射';
+        ctx.save();
+        ctx.font = '700 12.5px system-ui, -apple-system, sans-serif';
+        const tw = ctx.measureText(cue).width;
+        const pw = Math.min(this.w - 24, tw + 24);
+        const px = Math.round((this.w - pw) * 0.5);
+        const py = Math.round(this.h - (this.h < 430 ? 96 : 112));
+        fillRoundedRect(ctx, px, py, pw, 28, 14, 'rgba(9, 14, 26, 0.86)');
+        strokeRoundedRect(ctx, px, py, pw, 28, 14, 'rgba(245, 185, 66, 0.56)', 1);
+        ctx.fillStyle = '#fef08a';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(cue, this.w * 0.5, py + 14);
+        ctx.restore();
+      }
     }
 
     if (!session.isDemo) {

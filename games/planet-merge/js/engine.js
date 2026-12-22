@@ -552,10 +552,12 @@ export class PlanetMergeGame {
           const dy = b.y - a.y;
           const minDist = a.r + b.r;
           const distSq = dx * dx + dy * dy;
-          if (distSq >= (minDist + 0.6) * (minDist + 0.6)) continue;
+          const isSameTier = a.tier === b.tier;
+          const maxEps = isSameTier && Math.hypot(a.vx - b.vx, a.vy - b.vy) < 28 ? 1.8 : 0.6;
+          if (distSq >= (minDist + maxEps) * (minDist + maxEps)) continue;
 
           // Identical tier collision -> schedule instant fusion
-          if (a.tier === b.tier) {
+          if (isSameTier) {
             a.merged = true;
             b.merged = true;
             mergePairs.push([a, b]);

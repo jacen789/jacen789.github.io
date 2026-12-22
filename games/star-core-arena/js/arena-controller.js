@@ -300,6 +300,12 @@ export class StarCoreArenaApp {
     bindBtn('btn-bgm', () => this.toggleBGM());
     bindBtn('btn-ai', () => this.toggleAI());
     bindBtn('btn-ai-stance', () => this.cycleAiStance());
+    bindBtn('btn-ai-takeover', () => {
+      if (this.world.aiEnabled) {
+        this.toggleAI();
+        this.world.showBanner?.('🎮 已接管操作 · 跟小兵进塔拆水晶', '#38bdf8', 1.6);
+      }
+    });
     bindBtn('btn-speed', () => this.cycleSpeed());
     bindBtn('btn-cam-mode', () => this.cycleCameraMode());
     bindBtn('btn-lb-open', () => this.toggleLeaderboard());
@@ -682,7 +688,9 @@ export class StarCoreArenaApp {
     for (const id of ['solo-assist', 'pause-assist']) {
       const btn = document.getElementById(id);
       if (!btn) continue;
-      btn.textContent = this.soloAssist ? '辅助开' : '辅助关';
+      btn.textContent = id === 'solo-assist'
+        ? (this.soloAssist ? '辅助开 · 跟队' : '辅助关')
+        : (this.soloAssist ? '辅助开' : '辅助关');
       btn.setAttribute('aria-pressed', String(this.soloAssist));
     }
   }

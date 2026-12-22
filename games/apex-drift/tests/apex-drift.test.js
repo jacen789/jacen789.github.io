@@ -100,6 +100,20 @@ test('apex-drift supports counter-steer drift hold, S-curve drift chains, persis
   const demoInput = computeDemoInput(demo);
   assert.equal(demoInput.throttle, true);
   assert.equal(typeof demoInput.drift, 'boolean');
+
+  // Outer guardrail collision keeps car inside limit and slides instead of stalling
+  const wallSession = createRaceSession('neon-oval');
+  wallSession.phase = 'racing';
+  const s0 = wallSession.geometry.samples[0];
+  wallSession.car.x = s0.x + s0.nx * (wallSession.geometry.roadHalfWidth + 24);
+  wallSession.car.y = s0.y + s0.ny * (wallSession.geometry.roadHalfWidth + 24);
+  wallSession.car.heading = s0.heading + 0.45;
+  wallSession.car.vx = Math.cos(s0.heading) * 260 + s0.nx * 120;
+  wallSession.car.vy = Math.sin(s0.heading) * 260 + s0.ny * 120;
+  wallSession.car.speed = Math.hypot(wallSession.car.vx, wallSession.car.vy);
+  stepRace(wallSession, 0.02, { throttle: true });
+  assert.ok(wallSession.events.some((ev) => ev.type === 'wall'), 'Expected wall event');
+  assert.ok(wallSession.car.speed > 170, `Expected car to slide along guardrail, got ${wallSession.car.speed}`);
 });
 
 test('apex-drift awards apex clipping ONLY on the true inner curb (not outer wall) and computes ghost sector splits', () => {

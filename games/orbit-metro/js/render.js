@@ -1,4 +1,4 @@
-import { roundedRect } from '../../../shared/canvas-path.js';
+import { fillRoundedRect, roundedRect, strokeRoundedRect } from '../../../shared/canvas-path.js';
 /**
  * 《星轨地铁 · ORBIT METRO》纯 Canvas 2D 渲染器
  * 渲染层与游戏模拟解耦 —— 仅接收只读 state 快照与 uiState，负责全部视觉绘制与坐标变换。
@@ -303,6 +303,43 @@ export class OrbitMetroRenderer {
     // 10. 瞬时特效（+1 飘字、新站波纹、险情解除脉冲）
     this._drawEffects(ctx, state.effects);
 
+    // 11. 首局零连线动态虚线引导
+    if (state.phase === 'playing' && !state.usedAi && state.stations.length >= 2
+      && state.lines.every((l) => !l.stationIds || l.stationIds.length < 2)) {
+      this._drawFirstLineGuide(ctx, state);
+    }
+
+    ctx.restore();
+  }
+
+  _drawFirstLineGuide(ctx, state) {
+    const a = state.stations[0];
+    const b = state.stations.find((s) => s.shape !== a.shape) || state.stations[1];
+    if (!a || !b) return;
+    const pulse = this.reducedMotion ? 0.7 : 0.45 + 0.55 * Math.abs(Math.sin(this.animTime * 2.8));
+    ctx.save();
+    ctx.strokeStyle = `rgba(226, 168, 75, ${(0.35 + pulse * 0.45).toFixed(3)})`;
+    ctx.lineWidth = 4;
+    ctx.setLineDash([10, 8]);
+    ctx.lineDashOffset = this.reducedMotion ? 0 : -this.animTime * 36;
+    ctx.beginPath();
+    ctx.moveTo(a.x, a.y);
+    ctx.lineTo(b.x, b.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    const mx = (a.x + b.x) * 0.5;
+    const my = Math.max(30, Math.min(a.y, b.y) - 42);
+    const label = '拖线相连 · 同形状乘客去同形状站';
+    ctx.font = '700 12.5px "Inter", "PingFang SC", system-ui, sans-serif';
+    const tw = ctx.measureText(label).width;
+    const pw = tw + 20;
+    fillRoundedRect(ctx, mx - pw * 0.5, my - 13, pw, 26, 13, 'rgba(9, 14, 26, 0.9)');
+    strokeRoundedRect(ctx, mx - pw * 0.5, my - 13, pw, 26, 13, 'rgba(226, 168, 75, 0.55)', 1);
+    ctx.fillStyle = '#fde68a';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, mx, my);
     ctx.restore();
   }
 

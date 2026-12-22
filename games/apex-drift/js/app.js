@@ -62,17 +62,33 @@ function boot() {
     if (live) live.textContent = msg;
   };
 
+  let lastCoachMsg = '';
+  const syncAiCoach = (msg) => {
+    const bar = $('ai-coach-bar');
+    const txt = $('ai-coach-text');
+    const show = Boolean(aiEnabled && flow.is('active') && !session?.isDemo);
+    if (bar) bar.hidden = !show;
+    if (show && msg && msg !== lastCoachMsg && txt) {
+      lastCoachMsg = msg;
+      txt.textContent = msg;
+    }
+  };
+
   const syncAiBtn = () => {
     const btn = $('btn-ai');
     if (!btn) return;
     btn.textContent = aiEnabled ? 'AI中' : 'AI';
     btn.setAttribute('aria-pressed', String(aiEnabled));
     btn.setAttribute('aria-label', `${aiEnabled ? '关闭' : '开启'} AI 领航托管（快捷键 I）`);
+    syncAiCoach(aiEnabled ? 'AI 示范：入弯按住漂移侧滑蓄能' : '');
   };
 
-  const toggleAiMode = () => {
-    aiEnabled = !aiEnabled;
+  const toggleAiMode = (forceState) => {
+    const next = typeof forceState === 'boolean' ? forceState : !aiEnabled;
+    if (next === aiEnabled && typeof forceState === 'boolean') return;
+    aiEnabled = next;
     if (aiEnabled && flow.is('active') && !session.isDemo) session.usedAi = true;
+    lastCoachMsg = '';
     clearInputs();
     syncAiBtn();
     announce(aiEnabled ? '已开启 AI 领航托管（不覆盖个人纪录）' : '已切换为手动驾驶');
@@ -84,7 +100,7 @@ function boot() {
     const is25d = cameraMode === 'chase25d';
     btn.textContent = is25d ? '2.5D' : '俯视';
     btn.setAttribute('aria-pressed', String(is25d));
-    btn.setAttribute('aria-label', `切换视角（当前${is25d ? '2.5D 追尾' : '经典俯视'}，快捷键 C）`);
+    btn.setAttribute('aria-label', `切换视角（当前${is25d ? '2.5D 斜俯视' : '经典俯视'}，快捷键 C）`);
   };
 
   const toggleCameraMode = () => {
@@ -94,7 +110,7 @@ function boot() {
     records = normalizeRecords({ ...records, cameraMode });
     writeJson(STORAGE_KEY, records);
     syncCameraBtn();
-    announce(cameraMode === 'chase25d' ? '已切换至 2.5D 追尾视角' : '已切换至经典俯视视角');
+    announce(cameraMode === 'chase25d' ? '已切换至 2.5D 斜俯视视角' : '已切换至经典俯视视角');
   };
 
   const input = { left: false, right: false, brake: false, drift: false, nitro: false, throttle: true };
@@ -123,7 +139,11 @@ function boot() {
     const pauseBtn = $('btn-pause');
     if (pauseBtn) pauseBtn.hidden = next !== 'active';
     const touch = $('touch-controls');
-    if (touch) touch.inert = next !== 'active';
+    if (touch) {
+      touch.hidden = next !== 'active';
+      touch.inert = next !== 'active';
+    }
+    syncAiCoach();
     if (next !== 'active') audio.silenceContinuous();
   });
 
@@ -194,11 +214,13 @@ function boot() {
     $('pad-nitro')?.classList.toggle('is-ready', session.car.nitro >= 25);
   }
 
-  function startRace(circuitId = selectedCircuitId) {
+  function startRace(circuitId = selectedCircuitId, { demo = false } = {}) {
     audio.unlock();
     clearInputs();
     records = normalizeRecords(records);
     selectedCircuitId = circuitId;
+    aiEnabled = Boolean(demo);
+    lastCoachMsg = '';
     const challenge = activeChallenge && activeChallenge.circuitId === circuitId ? activeChallenge : null;
     const dateKey = challenge?.circuitId === 'daily' && challenge.dailyDate ? challenge.dailyDate : undefined;
     session = createRaceSession(circuitId, {
@@ -206,6 +228,7 @@ function boot() {
       challenge,
       dateKey,
     });
+    if (aiEnabled) session.usedAi = true;
     lastSummary = null;
     cachedShareUrl = '';
     shell.resetClock();
@@ -214,8 +237,9 @@ function boot() {
     juice.clear();
     audio.playCountdown(3);
     flow.reset('active');
+    syncAiBtn();
     syncHud();
-    announce(`开始挑战 ${session.circuit.name}`);
+    announce(aiEnabled ? `正在播放 ${session.circuit.name} AI 示范` : `开始挑战 ${session.circuit.name}`);
     shell.syncAwake();
   }
 
@@ -399,7 +423,10 @@ function boot() {
       startRace(selectedCircuitId);
       return;
     }
-    if (KEY_MAP[e.code] && flow.is('active')) input[KEY_MAP[e.code]] = true;
+    if (KEY_MAP[e.code] && flow.is('active')) {
+      if (aiEnabled) toggleAiMode(false);
+      input[KEY_MAP[e.code]] = true;
+    }
   });
   window.addEventListener('keyup', (e) => {
     if (KEY_MAP[e.code]) input[KEY_MAP[e.code]] = false;
@@ -409,11 +436,16 @@ function boot() {
   });
 
   bindTouchPads(document.querySelectorAll('.drive-pad'), (pad, down) => {
-    if (down) audio.unlock();
+    if (down) {
+      audio.unlock();
+      if (aiEnabled && flow.is('active')) toggleAiMode(false);
+    }
     input[pad.dataset.action] = down;
   });
 
-  $('btn-ai')?.addEventListener('click', toggleAiMode);
+  $('btn-ai')?.addEventListener('click', () => toggleAiMode());
+  $('btn-demo')?.addEventListener('click', () => startRace(selectedCircuitId, { demo: true }));
+  $('btn-takeover')?.addEventListener('click', () => toggleAiMode(false));
   $('btn-camera')?.addEventListener('click', toggleCameraMode);
   $('btn-clear-challenge')?.addEventListener('click', () => {
     activeChallenge = null;
@@ -499,24 +531,36 @@ function boot() {
             audio.playNitro();
             if (!reducedMotion) juice.shake(0.26, 6.5);
             juice.ring(session.car.x, session.car.y, { color: '#fef08a', maxRadius: 56, life: 0.3 });
+            if (aiEnabled) syncAiCoach('AI 示范：直道引爆氮气冲刺！');
           } else if (ev.type === 'slingshot') {
             audio.playSlingshot(ev.tier, ev.chain);
             juice.burst(session.car.x, session.car.y, { count: 14, color: '#fef08a', speed: 165, life: 0.32 });
             const chainTag = ev.chain >= 2 ? ` ×${ev.chain}` : '';
-            renderer.addCallout(session.car.x, session.car.y, `+${ev.points} SLINGSHOT${chainTag}!`, '#fef08a');
+            renderer.addCallout(session.car.x, session.car.y, `出弯弹射 +${ev.points}${chainTag}!`, '#fef08a');
+            if (aiEnabled) syncAiCoach(`AI 示范：松开漂移触发出弯弹射${chainTag}！`);
           } else if (ev.type === 'apex') {
             audio.playApexClip(ev.combo);
             juice.ring(ev.x, ev.y, { color: '#f5b942', maxRadius: 68, life: 0.36 });
             juice.burst(ev.x, ev.y, { count: 12, color: '#fde68a', speed: 150, life: 0.3 });
             const streakTag = ev.combo >= 2 ? ` ×${ev.combo}` : '';
-            renderer.addCallout(ev.x, ev.y, `APEX CLIP${streakTag}! +25% NITRO`, '#fde68a');
+            renderer.addCallout(ev.x, ev.y, `贴内弯 +25% 氮气${streakTag}!`, '#fde68a');
+            if (aiEnabled) syncAiCoach('AI 示范：贴内弯路肩触发 +25% 氮气！');
           } else if (ev.type === 'wall') {
             audio.playWall();
             if (!reducedMotion) juice.shake(0.22, 6);
             juice.burst(session.car.x, session.car.y, { count: 8, color: '#fb7185', speed: 130, life: 0.28 });
           } else if (ev.type === 'lap') {
             audio.playLap(false);
-            renderer.addCallout(session.car.x, session.car.y, `LAP ${ev.lap} · ${formatRaceTime(ev.lapSec)}`, '#7dd3fc');
+            renderer.addCallout(session.car.x, session.car.y, `第 ${ev.lap} 圈 · ${formatRaceTime(ev.lapSec)}`, '#7dd3fc');
+          }
+        }
+        if (aiEnabled && session.phase === 'racing') {
+          if (session.car.nitroActiveSec > 0) {
+            syncAiCoach('AI 示范：氮气直道冲刺！（随时按键接管）');
+          } else if (session.car.drifting) {
+            syncAiCoach('AI 示范：入弯按住漂移侧滑蓄能，出弯松手弹射');
+          } else if (session.car.speed > 100 && !session.events.some((ev) => ev.type === 'slingshot' || ev.type === 'apex')) {
+            syncAiCoach('AI 示范：寻迹切向弯心准备起漂（随时按键接管）');
           }
         }
 

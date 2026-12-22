@@ -1616,9 +1616,12 @@ export class HexaIsleRenderer {
       ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
       ctx.font = `700 ${Math.round(14 * ft.scale)}px "Inter", "PingFang SC", system-ui, sans-serif`;
       const tw = ctx.measureText(ft.text).width;
-      const pw = tw + 18;
+      const pw = Math.min(this.width - 20, tw + 18);
       const ph = 26;
-      drawRoundedRect(ctx, ft.x - pw * 0.5, ft.y - ph * 0.5, pw, ph, 13);
+      const minX = pw * 0.5 + 10;
+      const maxX = Math.max(minX, this.width - pw * 0.5 - 10);
+      const cx = Math.max(minX, Math.min(maxX, ft.x));
+      drawRoundedRect(ctx, cx - pw * 0.5, ft.y - ph * 0.5, pw, ph, 13);
       ctx.fillStyle = 'rgba(11, 15, 23, 0.88)';
       ctx.fill();
       ctx.strokeStyle = ft.color;
@@ -1628,7 +1631,7 @@ export class HexaIsleRenderer {
       ctx.fillStyle = ft.color;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(ft.text, ft.x, ft.y + 0.5);
+      ctx.fillText(ft.text, cx, ft.y + 0.5, pw - 12);
       ctx.restore();
     }
   }

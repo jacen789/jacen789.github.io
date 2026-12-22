@@ -1216,6 +1216,28 @@ export class PlanetRenderer {
       showFace: true,
       reducedMotion: this.reducedMotion,
     });
+
+    if (game.state === 'playing' && game.dropCount === 0 && !game.usedAi) {
+      const cue = '左右瞄准 · 松手投放';
+      ctx.save();
+      ctx.font = '700 12px "Inter", "PingFang SC", system-ui, sans-serif';
+      const tw = ctx.measureText(cue).width;
+      const pw = tw + 20;
+      const px = Math.max(WALL_LEFT + 6, Math.min(WALL_RIGHT - pw - 6, x - pw * 0.5));
+      const py = y + spec.r + 14;
+      ctx.beginPath();
+      roundedRect(ctx, px, py, pw, 24, 12);
+      ctx.fillStyle = 'rgba(9, 14, 26, 0.88)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(226, 168, 75, 0.56)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.fillStyle = '#fde68a';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(cue, px + pw * 0.5, py + 12.5);
+      ctx.restore();
+    }
   }
 
   _drawVesselFront(ctx, game) {

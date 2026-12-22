@@ -14,7 +14,7 @@
   <link rel="manifest" href="./manifest.webmanifest?v=3" />
   <link rel="stylesheet" href="../../shared/fx.css?v=2">
   <link rel="stylesheet" href="../../shared/ui.css">
-  <link rel="stylesheet" href="./css/hexa-isle.css?v=3" />
+  <link rel="stylesheet" href="./css/hexa-isle.css?v=4" />
   <script defer data-mobile="hexa-isle" src="../../shared/mobile.js?v=7"></script>
 </head>
 <body>
@@ -76,6 +76,12 @@
       <div class="hi-floating-pill" id="hi-onboarding-tip" role="status" aria-live="polite">
         <span class="hi-pulse-dot" aria-hidden="true"></span>
         <span>轻点空位预览，调整朝向后再点同格拼合。鼠标悬停预览。</span>
+      </div>
+
+      <!-- AI 示范实时解说条 -->
+      <div class="hi-floating-pill hi-ai-coach" id="hi-ai-coach" role="status" aria-live="polite" hidden>
+        <span id="hi-ai-coach-text">AI 示范拓境中：观察相同地貌如何贴边得分</span>
+        <button type="button" class="hi-toast-action" id="hi-takeover-btn">我来接管</button>
       </div>
 
       <!-- 最佳落点建议与里程碑提示 Toast -->
@@ -180,6 +186,7 @@
             <span aria-hidden="true">✦</span>
             <span id="hi-daily-btn-label">每日同局挑战</span>
           </button>
+          <button type="button" class="hi-secondary-btn" id="hi-demo-btn">看 AI 示范</button>
           <button type="button" class="hi-ghost-btn" id="hi-resume-btn" hidden>继续当前岛屿</button>
         </div>
       </div>
@@ -242,7 +249,8 @@
             <span><kbd class="hi-kbd">Z</kbd> 一步撤回 (3次)</span>
             <span><kbd class="hi-kbd">A</kbd> 切换自动吸附</span>
             <span><kbd class="hi-kbd">C</kbd> 全岛自动居中</span>
-            <span><kbd class="hi-kbd">M</kbd> 静音 / 拖拽平移</span>
+            <span><kbd class="hi-kbd">M</kbd> 静音开关</span>
+            <span><kbd class="hi-kbd">拖拽</kbd> 平移视野</span>
           </div>
         </div>
       </div>
@@ -281,6 +289,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./js/app.js?v=2"></script>
+  <script type="module" src="./js/app.js?v=3"></script>
 </body>
 </html>

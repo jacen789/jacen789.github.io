@@ -42,7 +42,12 @@
       </div>
     </header>
 
-    <div class="touch-controls" id="touch-controls" aria-label="触控驾驶键">
+    <div class="ai-coach-bar" id="ai-coach-bar" role="status" aria-live="polite" hidden>
+      <span id="ai-coach-text">AI 示范：入弯按住漂移侧滑蓄能</span>
+      <button type="button" class="ui-chip ai-takeover-btn" id="btn-takeover">我来接管</button>
+    </div>
+
+    <div class="touch-controls" id="touch-controls" aria-label="触控驾驶键" hidden>
       <div class="touch-group">
         <button type="button" class="drive-pad" data-action="left" aria-label="左转">◀</button>
         <button type="button" class="drive-pad" data-action="right" aria-label="右转">▶</button>
@@ -56,9 +61,12 @@
     <section class="ui-overlay lobby-showcase" id="lobby-overlay" role="dialog" aria-modal="true" data-screen-slot="overlay-corner" aria-labelledby="lobby-title">
       <div class="ui-panel lobby-panel">
         <div class="ui-panel-head">
-          <div>
-            <p class="ui-eyebrow">APEX DRIFT · 2.5D TIME ATTACK &amp; GHOST DUEL</p>
-            <h1 id="lobby-title">极弯漂移</h1>
+          <div class="lobby-title-group">
+            <a class="ui-chip lobby-back-link" href="../../index.html" aria-label="返回作品库">←</a>
+            <div>
+              <p class="ui-eyebrow">APEX DRIFT · 2.5D TIME ATTACK &amp; GHOST DUEL</p>
+              <h1 id="lobby-title">极弯漂移</h1>
+            </div>
           </div>
           <div class="ui-career" id="career-strip">最佳分 0 · 金牌 0 枚</div>
         </div>
@@ -71,6 +79,7 @@
           <p class="key-hint">自动给油 · <kbd class="ui-kbd">A</kbd><kbd class="ui-kbd">D</kbd> 转向/反打 · <kbd class="ui-kbd">Space</kbd> 漂移 · <kbd class="ui-kbd">Shift</kbd> 氮气 · <kbd class="ui-kbd">C</kbd> 视角 · <kbd class="ui-kbd">Esc</kbd> 暂停</p>
           <div class="action-btns">
             <a class="ui-chip" href="../../index.html#game-backup">备份战绩</a>
+            <button type="button" class="ui-chip" id="btn-demo">看 AI 示范</button>
             <button type="button" class="ui-btn-primary fx-press" id="btn-start">发车冲刺</button>
           </div>
         </div>

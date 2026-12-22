@@ -15,7 +15,7 @@
   <link rel="stylesheet" href="../../shared/fx.css?v=2">
   <link rel="stylesheet" href="css/tokens.css?v=100" />
   <link rel="stylesheet" href="css/layout.css?v=100" />
-  <link rel="stylesheet" href="css/hud.css?v=100" />
+  <link rel="stylesheet" href="css/hud.css?v=104" />
   <link rel="stylesheet" href="css/lobby.css?v=101" />
   <link rel="stylesheet" href="css/multiplayer.css?v=100" />
   <script defer data-mobile="star-core-arena" src="../../shared/mobile.js?v=7"></script>
@@ -82,8 +82,9 @@
             <button type="button" class="hud-ai-status" id="assist-hint" aria-pressed="false" hidden></button>
             <div id="hud-kill-feed" class="hud-kill-feed" aria-live="polite" aria-atomic="false"></div>
             <div id="hud-ai-status" class="hud-ai-status" hidden>
-              <span id="hud-ai-reason">🤖 AI 托管中</span>
+              <span id="hud-ai-reason">🤖 AI 示范中</span>
               <button type="button" id="btn-ai-stance" class="ai-stance-btn" title="切换 AI 策略 (Y)">⚖️ 均衡</button>
+              <button type="button" id="btn-ai-takeover" class="ai-stance-btn">🎮 接管</button>
             </div>
 
             <div id="overlay-start" class="overlay visible">
@@ -164,9 +165,9 @@
                     <button id="solo-team-red" class="red">红队</button>
                   </div>
                   <button id="guide-btn">操作说明</button>
-                  <button id="solo-assist" aria-pressed="true" title="仅限实时单人。自动普攻，长按普攻可以带路并释放技能">辅助开</button>
+                  <button id="solo-assist" aria-pressed="true" title="仅限实时单人。自动普攻，长按普攻或点跟队自动走位释放技能，并带开局集结与应急护盾">辅助开 · 跟队护盾</button>
                   <div class="start-actions">
-                    <button id="btn-start-ai">AI 代打</button>
+                    <button id="btn-start-ai">看 AI 示范</button>
                     <button id="btn-multiplayer">好友联机</button>
                     <button id="btn-start">开始 5v5 <span>→</span></button>
                   </div>
@@ -492,6 +493,6 @@
     </main>
   </div>
 
-  <script type="module" src="./js/app.js?v=110"></script>
+  <script type="module" src="./js/app.js?v=111"></script>
 </body>
 </html>

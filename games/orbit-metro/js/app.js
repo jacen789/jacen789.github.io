@@ -247,6 +247,7 @@ function initBrowserApp() {
     resTunnelsVal menuOverlay careerStrip mapGrid startBtn dailyBtn dailyBtnLabel resumeBtn
     draftOverlay draftTitle draftSub draftCards rulesDialog summaryDialog summaryBestBadge
     summaryCause summaryGrid retryBtn summaryDailyBtn summaryMenuBtn
+    aiCoach aiCoachText takeoverBtn demoBtn
   `, {
     speed1Btn: 'om-speed-1-btn', speed2Btn: 'om-speed-2-btn',
   });
@@ -684,7 +685,7 @@ function initBrowserApp() {
   // --------------------------------------------------------------------------
   // 开局入口
   // --------------------------------------------------------------------------
-  function startNewRun({ mapId = selectedMapId, mode = 'classic' } = {}) {
+  function startNewRun({ mapId = selectedMapId, mode = 'classic', demo = false } = {}) {
     audio.unlock();
     hideToast();
     closeDialog(dom.summaryDialog);
@@ -693,6 +694,7 @@ function initBrowserApp() {
     uiState.selectedStationId = null;
     uiState.drag = null;
     uiState.preview = null;
+    aiEnabled = Boolean(demo);
 
     selectedMapId = mode === 'daily' ? getDailyMapId() : mapId;
     game.start({ mapId: selectedMapId, mode });
@@ -746,6 +748,21 @@ function initBrowserApp() {
     return bestLineId;
   }
 
+  function findSweptStation(fromPt, toPt, excludeId, isTouch = false) {
+    const hitRadius = isTouch ? 30 : 22;
+    let best = null;
+    let bestD = hitRadius;
+    for (const st of game.stations) {
+      if (st.id === excludeId) continue;
+      const d = pointToPolylineDistance(st, [fromPt, toPt]);
+      if (d <= bestD) {
+        bestD = d;
+        best = st;
+      }
+    }
+    return best;
+  }
+
   dom.canvas.addEventListener('pointerdown', (e) => {
     if (game.phase !== 'playing' || !dom.menuOverlay.hidden) return;
     if (e.button !== 0 || uiState.drag) return;
@@ -756,12 +773,18 @@ function initBrowserApp() {
     const st = findStationAt(wp, isTouch);
 
     if (st) {
+      if (aiEnabled) {
+        aiEnabled = false;
+        syncAiUi();
+        showToast('已切回手动调度，可随时拖拽或点击调整线路', { variant: 'info', duration: 2200 });
+      }
       dom.canvas.setPointerCapture(e.pointerId);
       uiState.drag = {
         pointerId: e.pointerId,
         fromStationId: st.id,
         startScreenX: e.clientX,
         startScreenY: e.clientY,
+        lastWorldPoint: wp,
         worldPoint: wp,
         moved: false,
         snapStation: null,
@@ -783,20 +806,33 @@ function initBrowserApp() {
     dom.canvas.style.cursor = hovered ? 'pointer' : 'crosshair';
 
     if (uiState.drag && uiState.drag.pointerId === e.pointerId) {
+      const drag = uiState.drag;
       const moveDist = Math.hypot(
-        e.clientX - uiState.drag.startScreenX,
-        e.clientY - uiState.drag.startScreenY
+        e.clientX - drag.startScreenX,
+        e.clientY - drag.startScreenY
       );
       if (moveDist > 10) {
-        uiState.drag.moved = true;
+        drag.moved = true;
         uiState.selectedStationId = null;
       }
-      uiState.drag.worldPoint = wp;
-      if (hovered && hovered.id !== uiState.drag.fromStationId) {
-        uiState.drag.snapStation = hovered;
-        uiState.preview = game.previewConnection(game.activeLineId, uiState.drag.fromStationId, hovered.id);
+      // 扫掠检测：快速拖过中间站点时顺势串接，避免跳站漏接
+      if (drag.moved && drag.lastWorldPoint) {
+        const swept = findSweptStation(drag.lastWorldPoint, wp, drag.fromStationId, isTouch);
+        if (swept && swept.id !== hovered?.id) {
+          const res = game.connectStations(game.activeLineId, drag.fromStationId, swept.id);
+          if (res.ok && (res.action === 'create' || res.action === 'extend_tail' || res.action === 'extend_head')) {
+            drag.fromStationId = swept.id;
+            syncHud();
+          }
+        }
+      }
+      drag.lastWorldPoint = wp;
+      drag.worldPoint = wp;
+      if (hovered && hovered.id !== drag.fromStationId) {
+        drag.snapStation = hovered;
+        uiState.preview = game.previewConnection(game.activeLineId, drag.fromStationId, hovered.id);
       } else {
-        uiState.drag.snapStation = null;
+        drag.snapStation = null;
         uiState.preview = null;
       }
     } else if (uiState.selectedStationId && hovered && hovered.id !== uiState.selectedStationId) {
@@ -918,14 +954,24 @@ function initBrowserApp() {
     }
   }
 
+  function syncAiCoach(msg) {
+    if (!dom.aiCoach) return;
+    const show = Boolean(aiEnabled && dom.menuOverlay.hidden && (game.phase === 'playing' || game.phase === 'draft'));
+    dom.aiCoach.hidden = !show;
+    if (show && msg && dom.aiCoachText) dom.aiCoachText.textContent = msg;
+  }
+
   function syncAiUi() {
     if (dom.aiBtn) dom.aiBtn.setAttribute('aria-pressed', String(aiEnabled));
     if (dom.aiLabel) dom.aiLabel.textContent = aiEnabled ? 'AI中' : 'AI';
+    syncAiCoach(aiEnabled ? 'AI 示范调度中：观察线路如何接驳不同形状站点' : '');
   }
 
-  function toggleAiMode() {
+  function toggleAiMode(forceState) {
     audio.unlock();
-    aiEnabled = !aiEnabled;
+    const next = typeof forceState === 'boolean' ? forceState : !aiEnabled;
+    if (next === aiEnabled && typeof forceState === 'boolean') return;
+    aiEnabled = next;
     if (aiEnabled) {
       aiCooldown = 0.15;
       if (dom.menuOverlay.hidden && (game.phase === 'playing' || game.phase === 'draft')) {
@@ -940,7 +986,8 @@ function initBrowserApp() {
     syncHud();
   }
 
-  if (dom.aiBtn) dom.aiBtn.addEventListener('click', toggleAiMode);
+  if (dom.aiBtn) dom.aiBtn.addEventListener('click', () => toggleAiMode());
+  if (dom.takeoverBtn) dom.takeoverBtn.addEventListener('click', () => toggleAiMode(false));
 
   dom.hintBtn.addEventListener('click', triggerHint);
   dom.applyHintBtn.addEventListener('click', applyHintNow);
@@ -954,6 +1001,7 @@ function initBrowserApp() {
     audio.unlock();
     openDialog(dom.rulesDialog);
   });
+  dom.rulesDialog.addEventListener('close', () => { dom.rulesBtn?.blur(); });
 
   dom.menuBtn.addEventListener('click', () => {
     audio.unlock();
@@ -975,10 +1023,19 @@ function initBrowserApp() {
     }
     syncHud();
   });
+  if (dom.demoBtn) {
+    dom.demoBtn.addEventListener('click', () => {
+      startNewRun({ mapId: selectedMapId, demo: true });
+      game.buildStarterLine();
+      syncAiCoach('AI 示范：已开通首条三站线，随时点站拖拽接管');
+      syncHud();
+    });
+  }
   dom.startBtn.addEventListener('click', () => startNewRun({ mapId: selectedMapId, mode: 'classic' }));
   dom.dailyBtn.addEventListener('click', () => startNewRun({ mode: 'daily' }));
   dom.resumeBtn.addEventListener('click', () => {
     dom.menuOverlay.hidden = true;
+    dom.menuBtn?.blur();
     if (game.phase === 'playing') {
       game.setPaused(false);
       syncHud();
@@ -1140,9 +1197,22 @@ function initBrowserApp() {
           if (aiCooldown <= 0) {
             const action = game.stepAiDispatch();
             aiCooldown = action.ok ? (action.kind === 'upgrade' ? 0.55 : 0.6) : 0.5;
-            if (action.ok) syncHud();
+            if (action.ok) {
+              const coachMap = {
+                upgrade: 'AI 示范：每周达标，自动挑选最优扩容方案',
+                connect_isolated: 'AI 示范：把孤立新站接入轨网，防止乘客积压',
+                bridge_unreachable: 'AI 示范：为候车乘客打通对应形状站点线路',
+                attach_carriage: 'AI 示范：给繁忙线路加挂车厢提升运力',
+                deploy_train: 'AI 示范：增派待命列车加快发车频率',
+                close_loop: 'AI 示范：闭合环线让列车双向高效巡航',
+                relief_overcrowd: 'AI 示范：增开分流线缓解站点拥挤预警',
+              };
+              syncAiCoach(coachMap[action.kind] || 'AI 示范：自动调度轨网与列车（点站接管）');
+              syncHud();
+            }
           }
         }
+        syncAiCoach();
         game.tick(dt);
       }
 

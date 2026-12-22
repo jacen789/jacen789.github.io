@@ -387,8 +387,8 @@ test('Module imports, storage key, SW precache, and Orbital Titanium hygiene che
 
   const htmlText = fs.readFileSync(path.join(GAME_ROOT, 'index.html'), 'utf8');
   assert.ok(htmlText.includes('href="../../index.html"'));
-  assert.ok(htmlText.includes('./css/planet-merge.css?v=4'));
-  assert.ok(htmlText.includes('./js/app.js?v=4'));
+  assert.ok(htmlText.includes('./css/planet-merge.css?v=5'));
+  assert.ok(htmlText.includes('./js/app.js?v=5'));
   assert.ok(htmlText.includes('id="pm-vaporize-btn"'));
   assert.equal(/maximum-scale|user-scalable\s*=\s*no/i.test(htmlText), false, 'viewport must not block user zoom');
   assert.ok(fs.existsSync(path.join(GAME_ROOT, 'cover.webp')), 'cover.webp must remain intact');
@@ -491,5 +491,17 @@ test('computeBestAiMove autonomously plays 55+ drops, achieves Tier 6+ merges, a
   const rec = { bestScore: 100, bestTier: 2, bestChain: 1, muted: false, daily: {} };
   assert.equal(commitRunRecords(rec, g, rec.bestScore), false);
   assert.equal(rec.bestScore, 100);
+});
+
+test('Slow settled same-tier planets resting 1.5px apart merge cleanly without stalling', () => {
+  const g = new PlanetMergeGame().start({ seed: 777 });
+  const r = TIERS[3].r;
+  const y = FLOOR_Y - r;
+  g.planets = [
+    g._createPlanet(3, W * 0.5 - r - 0.75, y, 0, 0, { spawnImmunity: 0 }),
+    g._createPlanet(3, W * 0.5 + r + 0.75, y, 0, 0, { spawnImmunity: 0 }),
+  ];
+  const events = stepSeconds(g, 0.1);
+  assert.ok(events.some((e) => e.type === 'merge' && e.tier === 4), 'Expected settled same-tier pair 1.5px apart to merge');
 });
 

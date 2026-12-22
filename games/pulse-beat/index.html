@@ -39,6 +39,11 @@
     <div class="progress-rail" aria-hidden="true"><div class="progress-fill" id="song-progress"></div></div>
     <p class="sr-only" id="pulse-live" role="status" aria-live="polite"></p>
 
+    <div class="ai-coach-bar" id="ai-coach-bar" role="status" aria-live="polite" hidden>
+      <span id="ai-coach-text">AI 示范演奏中：看音符落到光带时踩点敲击</span>
+      <button type="button" class="ui-chip ai-takeover-btn" id="btn-takeover">我来接管</button>
+    </div>
+
     <div class="touch-lanes" id="touch-lanes" aria-label="4 轨触控打击区">
       <button type="button" class="lane-pad" data-lane="0" aria-label="第 1 轨 D">D</button>
       <button type="button" class="lane-pad" data-lane="1" aria-label="第 2 轨 F">F</button>
@@ -79,9 +84,12 @@
           </div>
         </details>
 
-        <div class="ui-panel-head">
+        <div class="ui-panel-head lobby-footer">
           <p class="key-hint">键盘 <kbd class="ui-kbd">D</kbd> <kbd class="ui-kbd">F</kbd> <kbd class="ui-kbd">J</kbd> <kbd class="ui-kbd">K</kbd> 或触控 4 轨 · 15 连击 FEVER ×2</p>
-          <button type="button" class="ui-btn-primary fx-press" id="btn-start">开始演奏</button>
+          <div class="ui-group">
+            <button type="button" class="ui-chip" id="btn-demo">看 AI 示范</button>
+            <button type="button" class="ui-btn-primary fx-press" id="btn-start">开始演奏</button>
+          </div>
         </div>
       </div>
     </section>

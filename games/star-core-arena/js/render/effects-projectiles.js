@@ -894,15 +894,24 @@ export function drawParticles(ctx, particles, inView) {
 }
 
 export function drawPopups(ctx, popups, inView = null) {
+  const placed = [];
   for (const pop of popups) {
     if (inView && !inView(pop.x, pop.y, 120)) continue;
+    let px = pop.x;
+    let py = pop.y;
+    for (let step = 0; step < 5; step += 1) {
+      const hit = placed.some((q) => Math.abs(px - q.x) < 76 && Math.abs(py - q.y) < 22);
+      if (!hit) break;
+      py -= 22;
+    }
+    placed.push({ x: px, y: py });
     const life = Math.max(0, pop.life || 0);
     const maxLife = Math.max(0.2, pop.maxLife || 0.85);
     const age = maxLife - life;
     const spring = age < 0.14 ? (0.72 + Math.sin((age / 0.14) * Math.PI * 0.72) * 0.44) : 1.0;
     const isSpecial = typeof pop.text === 'string' && (pop.text.includes('⚡') || pop.text.includes('💰') || pop.text.includes('👁') || pop.text.endsWith('!'));
     ctx.save();
-    ctx.translate(pop.x, pop.y);
+    ctx.translate(px, py);
     ctx.scale(spring, spring);
     ctx.globalAlpha = Math.min(1, life * 1.45);
     ctx.font = `850 ${Math.round(15 * pop.scale)}px -apple-system, BlinkMacSystemFont, sans-serif`;

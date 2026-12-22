@@ -1143,8 +1143,21 @@ dialog.hi-dialog {
     & strong { font-size: 12px; }
   }
   .hi-menu-body .hi-career-cell {padding:5px}
-  #hi-menu-overlay .hi-menu-actions {padding-block:4px;display:grid;grid-template-columns:1fr 1.35fr}
-  #hi-menu-overlay .hi-menu-actions button {font-size:12px;padding-inline:3px}
+  #hi-menu-overlay .hi-menu-actions {padding-block:4px;display:grid;grid-template-columns:1.15fr 1fr 0.9fr;gap:4px}
+  #hi-menu-overlay .hi-menu-actions button {font-size:11.5px;padding-inline:3px;min-block-size:34px}
+  #hi-menu-overlay #hi-resume-btn {grid-column:1 / -1}
+}
+
+.hi-ai-coach {
+  top: 10px;
+  gap: 8px;
+  padding: 5px 6px 5px 12px;
+  border-color: rgba(226, 168, 75, 0.62);
+  background: rgba(11, 17, 29, 0.92);
+  color: var(--accent-gold-bright);
+  max-width: calc(100% - 20px);
+  pointer-events: auto;
+  z-index: 12;
 }
 
 .hi-current-tile-btn {

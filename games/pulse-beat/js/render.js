@@ -397,6 +397,26 @@ export class PulseRenderer {
       ctx.restore();
     }
 
+    if (session && !session.usedAi && session.phase === 'playing' && session.elapsedSec < 3.5
+      && (session.counts.perfect + session.counts.great + session.counts.good) < 2 && resumeCountdownSec <= 0) {
+      const fade = clamp((3.5 - session.elapsedSec) / 0.8, 0, 1);
+      const cue = '音符落到光带时敲击对应轨道';
+      ctx.save();
+      ctx.globalAlpha = fade;
+      ctx.font = '700 13px system-ui, -apple-system, sans-serif';
+      const tw = ctx.measureText(cue).width;
+      const pw = Math.min(m.w - 24, tw + 26);
+      const px = m.cx - pw / 2;
+      const py = m.hitY - 76;
+      fillRoundedRect(ctx, px, py, pw, 28, 14, 'rgba(9, 14, 26, 0.84)');
+      strokeRoundedRect(ctx, px, py, pw, 28, 14, 'rgba(92, 200, 255, 0.52)', 1);
+      ctx.fillStyle = '#e0f2fe';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(cue, m.cx, py + 14);
+      ctx.restore();
+    }
+
     // 6. JuiceBox Additive Particles + Shockwaves + Screen Flash
     this.juice.render(ctx, m.w, m.h);
     ctx.restore();

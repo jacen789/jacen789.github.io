@@ -32,6 +32,8 @@ function boot() {
   });
   const btnPause = $('btn-pause');
   const btnAi = $('btn-ai');
+  const aiCoachBar = $('ai-coach-bar');
+  const aiCoachText = $('ai-coach-text');
   const speedSelect = $('speed-select');
   const offsetRange = $('offset-range');
   const lanePads = [...document.querySelectorAll('.lane-pad')];
@@ -49,20 +51,34 @@ function boot() {
   let resumeCountdownSec = 0;
   let lastCountdownBeat = 0;
   let aiEnabled = false;
+  let lastCoachMsg = '';
   const aiPadFlashSec = [0, 0, 0, 0];
+
+  const syncAiCoach = (msg) => {
+    const show = Boolean(aiEnabled && flow.is('playing'));
+    if (aiCoachBar) aiCoachBar.hidden = !show;
+    if (show && msg && msg !== lastCoachMsg && aiCoachText) {
+      lastCoachMsg = msg;
+      aiCoachText.textContent = msg;
+    }
+  };
 
   const syncAiBtn = () => {
     if (!btnAi) return;
     btnAi.textContent = aiEnabled ? 'AI中' : 'AI';
     btnAi.setAttribute('aria-pressed', String(aiEnabled));
     btnAi.setAttribute('aria-label', `${aiEnabled ? '关闭' : '开启'} AI 自动演奏辅助（快捷键 I）`);
+    syncAiCoach(aiEnabled ? 'AI 示范：音符落到光带时踩点敲击' : '');
   };
 
-  const toggleAiMode = () => {
-    aiEnabled = !aiEnabled;
+  const toggleAiMode = (forceState) => {
+    const next = typeof forceState === 'boolean' ? forceState : !aiEnabled;
+    if (next === aiEnabled && typeof forceState === 'boolean') return;
+    aiEnabled = next;
     if (aiEnabled && session && flow.is('playing')) session.usedAi = true;
+    lastCoachMsg = '';
     syncAiBtn();
-    announce(aiEnabled ? '已开启 AI 自动演奏（不覆盖个人纪录）' : '已关闭 AI 自动演奏');
+    announce(aiEnabled ? '已开启 AI 自动演奏（不覆盖个人纪录）' : '已切换为手动演奏');
   };
 
   const flow = createStateMachine('lobby', {
@@ -77,6 +93,7 @@ function boot() {
     else if (next === 'paused') overlays.open('pause');
     else if (next === 'finished') overlays.open('result');
     else overlays.closeAll();
+    syncAiCoach();
   });
 
   const modMirror = $('mod-mirror');
@@ -122,7 +139,9 @@ function boot() {
         onClick: () => { selectedTrackId = track.id; renderLobby(); },
       },
       el('div', { class: 'track-title', text: track.name }),
-      el('div', { class: 'track-meta', text: `${track.difficulty} · ${track.bpm} BPM · ${'★'.repeat(track.stars)}` }),
+      el('div', { class: 'track-meta' },
+        el('span', { text: `${track.difficulty} · ${track.bpm} BPM` }),
+        el('span', { class: 'track-stars', text: '★'.repeat(track.stars) })),
       el('div', { class: 'track-best', text: best ? `最佳 ${best.grade} · ${best.score.toLocaleString()} (${best.accuracy}%)` : track.subtitle }));
     }));
   }
@@ -146,7 +165,7 @@ function boot() {
     });
   }
 
-  function startTrack(trackId = selectedTrackId) {
+  function startTrack(trackId = selectedTrackId, { demo = false } = {}) {
     audio.unlock();
     selectedTrackId = trackId;
     records.offsetMs = Number(offsetRange.value) || 0;
@@ -155,17 +174,21 @@ function boot() {
     releaseAllLanes();
     resumeCountdownSec = 0;
     lastCountdownBeat = 0;
+    aiEnabled = Boolean(demo);
+    lastCoachMsg = '';
     session = createSession(trackId, {
       speed: Number(speedSelect.value) || 1,
       offsetMs: records.offsetMs,
       mirror: Boolean(modMirror?.checked),
       hidden: Boolean(modHidden?.checked),
     });
+    if (aiEnabled) session.usedAi = true;
     shell.resetClock();
     juice.clear();
     flow.reset('playing');
+    syncAiBtn();
     syncHud();
-    announce(`开始演奏 ${session.track.name}`);
+    announce(aiEnabled ? `正在播放 ${session.track.name} AI 示范` : `开始演奏 ${session.track.name}`);
     shell.syncAwake();
   }
 
@@ -235,6 +258,9 @@ function boot() {
     if (!session) return;
     session.laneHeld[lane] = down;
     if (!down || !flow.is('playing') || resumeCountdownSec > 0) return;
+    if (aiEnabled) {
+      toggleAiMode(false);
+    }
     audio.unlock();
     const hit = judgeLaneHit(session, lane);
     if (hit) {
@@ -301,7 +327,9 @@ function boot() {
   window.addEventListener('pointerup', releaseCanvas);
   window.addEventListener('pointercancel', releaseCanvas);
 
-  btnAi?.addEventListener('click', toggleAiMode);
+  btnAi?.addEventListener('click', () => toggleAiMode());
+  $('btn-demo')?.addEventListener('click', () => startTrack(selectedTrackId, { demo: true }));
+  $('btn-takeover')?.addEventListener('click', () => toggleAiMode(false));
   $('btn-start').addEventListener('click', () => startTrack(selectedTrackId));
   $('btn-retry').addEventListener('click', () => startTrack(selectedTrackId));
   $('btn-resume')?.addEventListener('click', togglePause);
@@ -372,6 +400,15 @@ function boot() {
                 renderer.triggerJudge(hit.judge, lane, hit.deltaMs);
                 audio.playHit(hit.judge, hit.note.pitchDeg, session.track.rootHz, hit.fever);
               }
+            }
+            if (session.fever) {
+              syncAiCoach(`AI 示范：${session.combo} 连击进入 FEVER ×2 双倍得分`);
+            } else if (dueLanes.length >= 2) {
+              syncAiCoach('AI 示范：金线相连为双押，双指同时敲击');
+            } else if (session.combo > 0 && session.combo < 15) {
+              syncAiCoach(`AI 示范：再连 ${15 - session.combo} 个触发 FEVER ×2`);
+            } else {
+              syncAiCoach('AI 示范：音符落到光带时踩点敲击（点轨接管）');
             }
           }
           syncHud();

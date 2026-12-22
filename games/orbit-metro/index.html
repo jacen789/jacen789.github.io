@@ -14,7 +14,7 @@
   <link rel="manifest" href="./manifest.webmanifest?v=3" />
   <link rel="stylesheet" href="../../shared/fx.css?v=2">
   <link rel="stylesheet" href="../../shared/ui.css">
-  <link rel="stylesheet" href="./css/orbit-metro.css?v=2" />
+  <link rel="stylesheet" href="./css/orbit-metro.css?v=3" />
   <script defer data-mobile="orbit-metro" src="../../shared/mobile.js?v=7"></script>
 </head>
 <body>
@@ -84,6 +84,12 @@
         <span>⏸ 已暂停 · 可自由拖拽编辑线路 · 按 Space 继续</span>
       </div>
 
+      <!-- AI Demo live coaching bar -->
+      <div class="om-floating-pill om-ai-coach" id="om-ai-coach" role="status" aria-live="polite" hidden>
+        <span id="om-ai-coach-text">AI 示范调度中：观察线路如何接驳不同形状站点</span>
+        <button type="button" class="om-toast-action" id="om-takeover-btn">我来接管</button>
+      </div>
+
       <!-- Smart hint & feedback toast -->
       <div class="om-toast" id="om-toast" role="status" aria-live="polite" hidden>
         <span class="om-toast-text" id="om-toast-text"></span>
@@ -145,6 +151,7 @@
             <span id="om-daily-btn-label">每日星轨挑战</span>
           </button>
           <button type="button" class="om-secondary-btn" id="om-starter-btn">三站起步</button>
+          <button type="button" class="om-secondary-btn" id="om-demo-btn">看 AI 示范</button>
           <button type="button" class="om-ghost-btn" id="om-resume-btn" hidden>继续当前局</button>
         </div>
       </div>
@@ -245,6 +252,6 @@
     </div>
   </dialog>
 
-  <script type="module" src="./js/app.js?v=3"></script>
+  <script type="module" src="./js/app.js?v=4"></script>
 </body>
 </html>

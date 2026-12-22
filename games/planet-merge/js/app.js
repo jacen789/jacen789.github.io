@@ -82,7 +82,8 @@ function boot() {
     overMode overScore overBest overPlanet overTier overChain overMerges overRecord overSwitch
   `, {
     aiBtn: 'pm-ai', muteBtn: 'pm-mute', restartBtn: 'pm-restart', titleOverlay: 'pm-title',
-    startBtn: 'pm-start', dailyBtn: 'pm-daily', overDialog: 'pm-over',
+    startBtn: 'pm-start', dailyBtn: 'pm-daily', demoBtn: 'pm-demo', overDialog: 'pm-over',
+    aiCoach: 'pm-ai-coach', aiCoachText: 'pm-ai-coach-text', takeoverBtn: 'pm-takeover',
   });
 
   const game = new PlanetMergeGame();
@@ -123,15 +124,25 @@ function boot() {
   const heldKeys = { left: false, right: false };
   const evoItems = [];
 
+  function syncAiCoach(msg) {
+    if (!ui.aiCoach) return;
+    const show = Boolean(aiEnabled && game.state === 'playing');
+    ui.aiCoach.hidden = !show;
+    if (show && msg && ui.aiCoachText) ui.aiCoachText.textContent = msg;
+  }
+
   function syncAiUI() {
     if (!ui.aiBtn) return;
     ui.aiBtn.textContent = aiEnabled ? 'AI中' : 'AI';
     ui.aiBtn.setAttribute('aria-pressed', String(aiEnabled));
     ui.aiBtn.setAttribute('aria-label', `${aiEnabled ? '关闭' : '开启'} AI 智能合星托管（快捷键 I）`);
+    syncAiCoach(aiEnabled ? 'AI 示范：对准同阶星球投放触发合成' : '');
   }
 
-  function toggleAiMode() {
-    aiEnabled = !aiEnabled;
+  function toggleAiMode(forceState) {
+    const next = typeof forceState === 'boolean' ? forceState : !aiEnabled;
+    if (next === aiEnabled && typeof forceState === 'boolean') return;
+    aiEnabled = next;
     aiMove = null;
     aiThinkCooldown = 0.12;
     aiSwappedThisTurn = false;
@@ -148,7 +159,7 @@ function boot() {
   }
 
   function defaultTip() {
-    const isTouch = Boolean(coarsePointerQuery && coarsePointerQuery.matches);
+    const isTouch = Boolean((coarsePointerQuery && coarsePointerQuery.matches) || window.innerWidth <= 520);
     if (game.mode === 'daily') {
       return isTouch
         ? `每日同局 ${game.dailyKey} · 拖动投放 · 点击槽位暂存或触发技能`
@@ -405,14 +416,18 @@ function boot() {
     closeDialog(ui.overDialog);
   }
 
-  function startRun(mode = activeMode) {
+  function startRun(mode = activeMode, { demo = false } = {}) {
     clearInput();
+    if (document.activeElement?.classList?.contains('pm-evo-item')) {
+      document.activeElement.blur();
+    }
     // Persist bestTier/bestChain/daily progress before mid-run restart
     if (game.state === 'playing' && (game.score > 0 || game.dropCount > 0)) {
       commitRunRecords(records, game, runStartBestScore);
       syncTitleRecord();
     }
     activeMode = mode === 'daily' ? 'daily' : 'classic';
+    aiEnabled = Boolean(demo);
     runStartBestScore = records.bestScore;
     closeGameOver();
     if (ui.titleOverlay) ui.titleOverlay.hidden = true;
@@ -428,6 +443,7 @@ function boot() {
     game.start({ mode: activeMode });
     if (aiEnabled) game.usedAi = true;
     game.drainEvents();
+    syncAiUI();
     setTip(defaultTip(), 0);
     syncHUD(true);
   }
@@ -493,6 +509,7 @@ function boot() {
   canvas.addEventListener('pointerdown', (e) => {
     if (game.state !== 'playing') return;
     if (dragging || (e.button !== 0 && e.pointerType === 'mouse')) return;
+    if (aiEnabled) toggleAiMode(false);
     audio.unlock();
     dragging = true;
     activePointerId = e.pointerId;
@@ -542,7 +559,13 @@ function boot() {
     startRun('daily');
   });
 
-  ui.aiBtn?.addEventListener('click', toggleAiMode);
+  ui.demoBtn?.addEventListener('click', () => {
+    audio.unlock();
+    startRun('classic', { demo: true });
+  });
+
+  ui.takeoverBtn?.addEventListener('click', () => toggleAiMode(false));
+  ui.aiBtn?.addEventListener('click', () => toggleAiMode());
   ui.holdBtn?.addEventListener('click', handleSwap);
   ui.shakeBtn?.addEventListener('click', handleShake);
   ui.vaporizeBtn?.addEventListener('click', handleVaporize);
@@ -623,14 +646,17 @@ function boot() {
 
     if (key === 'ArrowLeft' || lower === 'a') {
       e.preventDefault();
+      if (aiEnabled) toggleAiMode(false);
       heldKeys.left = true;
       game.moveAim(-12);
     } else if (key === 'ArrowRight' || lower === 'd') {
       e.preventDefault();
+      if (aiEnabled) toggleAiMode(false);
       heldKeys.right = true;
       game.moveAim(12);
     } else if (key === ' ' || key === 'Enter' || key === 'ArrowDown' || lower === 's') {
       e.preventDefault();
+      if (aiEnabled) toggleAiMode(false);
       handleDrop();
     } else if (lower === 'c') {
       e.preventDefault();
@@ -700,19 +726,24 @@ function boot() {
               aiMove = game.computeBestAiMove({ allowSwap: !aiSwappedThisTurn });
             }
             if (aiMove?.action === 'vaporize') {
+              syncAiCoach('AI 示范：微尘净化清理底层碎屑');
               handleVaporize();
               aiMove = null;
               aiThinkCooldown = 0.35;
             } else if (aiMove?.action === 'shake') {
+              syncAiCoach('AI 示范：重力晃动打破卡球死角');
               handleShake();
               aiMove = null;
               aiThinkCooldown = 0.5;
             } else if (aiMove?.action === 'swap') {
+              syncAiCoach('AI 示范：暂存换球优化落球顺序');
               handleSwap();
               aiSwappedThisTurn = true;
               aiMove = null;
               aiThinkCooldown = 0.14;
             } else if (aiMove?.action === 'drop') {
+              const tierName = TIERS[game.currentTier]?.name || '星球';
+              syncAiCoach(`AI 示范：瞄准「${tierName}」最佳合体位`);
               const dx = aiMove.x - game.aimX;
               if (Math.abs(dx) <= 6) {
                 game.setAimX(aiMove.x);
@@ -726,6 +757,7 @@ function boot() {
             }
           }
         }
+        syncAiCoach();
 
         if (hitstopTimer > 0) {
           hitstopTimer = Math.max(0, hitstopTimer - dt);
