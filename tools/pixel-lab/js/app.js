@@ -1889,7 +1889,7 @@ function initPixelLabStudio() {
       .then((blob) => {
         const file = new File([blob], incomingHandoff.name || 'handoff.png', { type: blob.type || 'image/png' });
         ingestFiles([file]);
-        showToast('已接收跨工具画作，可直接压缩、裁切或加框');
+        showToast('已接收跨工具图像，可直接压缩、裁切或加框');
       })
       .catch(() => {});
   }

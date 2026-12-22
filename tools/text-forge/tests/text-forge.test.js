@@ -41,6 +41,7 @@ import {
   formatBytes,
   buildDownloadFilename,
   parseTabFromHash,
+  resolveTextFileTab,
 } from '../js/app.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -563,5 +564,17 @@ test('text-forge persists paperMode, parses tab hashes, and exposes tab aria-con
     assert.ok(html.includes(`aria-controls="${panelId}"`), `missing aria-controls="${panelId}"`);
   }
   assert.match(html, /id="hash-compare-status"[^>]*aria-live="polite"/);
+});
+
+test('text-forge resolveTextFileTab routes CSV/TSV/JSON to json-csv and text to cleaner with handoffReceive wired', () => {
+  assert.equal(resolveTextFileTab('sales.csv'), 'json-csv');
+  assert.equal(resolveTextFileTab('metrics.TSV'), 'json-csv');
+  assert.equal(resolveTextFileTab('config.json'), 'json-csv');
+  assert.equal(resolveTextFileTab('notes.md'), 'cleaner');
+  assert.equal(resolveTextFileTab('draft.txt'), 'cleaner');
+  assert.equal(resolveTextFileTab(''), 'cleaner');
+
+  const appSrc = fs.readFileSync(path.join(APP_ROOT, 'js/app.js'), 'utf8');
+  assert.ok(appSrc.includes("handoffReceive('text-forge')"), 'app.js must wire handoffReceive("text-forge")');
 });
 

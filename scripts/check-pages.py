@@ -34,7 +34,7 @@ def check_preferences(page, base):
     page.evaluate("""
       localStorage.setItem('hexa_isle_v1', JSON.stringify({bestScore: 227, bestPerfects: 3}));
       localStorage.setItem('planet_merge_v1', JSON.stringify({bestScore: 22, bestTier: 4}));
-      localStorage.setItem('unit_calc_v1', JSON.stringify({tape: ['2+3=5']}));
+      localStorage.setItem('text_forge_v1', JSON.stringify({paperMode: true}));
       localStorage.setItem('star_core_arena_career_v1', JSON.stringify({
         v: 1, matches: 3, wins: 2, heroExp: {'4': 50}, unlocked: ['first_win']
       }));
@@ -45,7 +45,7 @@ def check_preferences(page, base):
     with page.expect_download() as download:
         page.locator('#backup-save').click()
     backup = download.value.path().read_bytes()
-    assert b'hexa_isle_v1' in backup and b'unit_calc_v1' not in backup
+    assert b'hexa_isle_v1' in backup and b'text_forge_v1' not in backup
     page.evaluate("localStorage.removeItem('hexa_isle_v1'); localStorage.removeItem('planet_merge_v1'); localStorage.removeItem('star_core_arena_career_v1')")
     page.locator('#game-backup input').set_input_files({
         'name': 'records.json', 'mimeType': 'application/json',
@@ -72,14 +72,6 @@ def check_preferences(page, base):
     page.wait_for_function('locks === 0', timeout=3000)
     page.locator('#btn-resume').tap()
     page.wait_for_function('locks === 1', timeout=3000)
-    page.goto(base + 'tools/unit-calc/')
-    page.locator('.calc-key[data-action="clear"]').tap()
-    for value in ['2', ' + ', '3']:
-        page.locator(f'.calc-key[data-insert="{value}"]').tap()
-    page.locator('.key-equals').tap()
-    assert page.locator('#calc-live-preview').text_content() == '= 5'
-    page.locator('#panel-calc .mobile-pages button').last.tap()
-    assert page.locator('.tape-res').first.inner_text() == '= 5'
     assert not page.evaluate('!!document.fullscreenElement')
 
 
@@ -139,25 +131,6 @@ def check_tool(page, name):
         with page.expect_download() as download:
             page.locator('#btn-export-pdf').tap()
         assert download.value.path().read_bytes().startswith(b'%PDF-')
-    elif name == 'unit-calc':
-        page.locator('#calc-expr-input').fill('1+2')
-        page.locator('.key-equals').tap()
-        page.locator('#calc-expr-input').fill('ANS+2')
-        page.locator('.key-equals').tap()
-        assert page.locator('#calc-live-preview').inner_text() == '= 5'
-        page.locator('#send-to-units').tap()
-        assert page.locator('#unit-value-input').input_value() == '5'
-        page.locator('#tab-calc').tap()
-        page.locator('#tab-units').tap()
-        page.locator('#unit-value-input').fill('1,2')
-        assert page.locator('#unit-swap').is_disabled()
-        assert page.locator('#pair-result').is_disabled()
-        assert '逗号' in page.locator('#unit-hint-bar').inner_text()
-        page.locator('#unit-value-input').fill('１．２５')
-        assert '1250 m' in page.locator('#pair-result').inner_text().replace(',', '')
-        page.locator('#unit-swap').tap()
-        assert '1.25 km' in page.locator('#pair-result').inner_text()
-        page.locator('#tab-calc').tap()
     elif name == 'qr-studio':
         page.locator('#proof').wait_for()
         page.locator('#url-input').fill('')
@@ -200,70 +173,16 @@ def check_tool(page, name):
         page.locator('#diff-only-changes').check()
         page.locator('#diff-next').tap()
         assert page.locator('#diff-position').inner_text() == '1 / ' + total
-    elif name == 'mark-deck':
-        page.locator('#md-editor').fill('# Test Title\n\n<script>window.__xss=1</script>\n\n---\n\n## Slide Two')
-        page.wait_for_function("document.querySelector('#md-preview').textContent.includes('Test Title')")
-        assert not page.evaluate('Boolean(window.__xss)')
-        assert page.locator('#md-preview script').count() == 0
-        assert page.locator('#btn-fullscreen').count() == 0
-        page.locator('#tab-deck').tap()
-        page.locator('#deck-pane').wait_for(state='visible')
-        assert page.locator('#slide-counter').inner_text().startswith('1 / 2')
-        assert count_visible_screen_controls(page) == 1
-        page.locator('#btn-next-slide').tap()
-        assert page.locator('#slide-counter').inner_text() == '2 / 2'
-        page.locator('#tab-split').tap()
-        page.locator('#deck-pane').wait_for(state='hidden')
-        with page.expect_download() as download:
-            page.locator('#btn-export-md').tap()
-        assert '# Test Title' in download.value.path().read_text()
-    elif name == 'chart-craft':
-        page.locator('#chart-stage svg').wait_for()
-        assert page.locator('#stats-body tr').count() >= 1
-        page.locator('.type-pill[data-type="donut"]').tap()
-        page.locator('#chart-stage svg path').first.wait_for()
-        page.locator('.type-pill[data-type="line"]').tap()
-        with page.expect_download() as download:
-            page.locator('#btn-export-svg').tap()
-        assert '<svg' in download.value.path().read_text()
-    elif name == 'sound-craft':
-        page.locator('#scope-canvas').wait_for(state='visible')
-        page.locator('#btn-bpm-plus').tap()
-        assert page.locator('#bpm-display').inner_text() == '121'
-        page.locator('#tab-seq').tap()
-        page.locator('#panel-seq').wait_for(state='visible')
-        assert page.locator('#seq-grid .seq-pad').count() == 40
-        with page.expect_download() as download:
-            page.locator('#btn-seq-wav').tap()
-        assert download.value.path().read_bytes()[:4] == b'RIFF'
-        page.locator('#tab-synth').tap()
-        page.locator('#panel-synth').wait_for(state='visible')
-        assert page.locator('#piano-rail .piano-key').count() == 17
-        page.locator('#tab-tuner').tap()
-        page.locator('#panel-tuner').wait_for(state='visible')
-        page.locator('#tab-metro').tap()
-        page.locator('#panel-metro').wait_for(state='visible')
-    elif name == 'focus-pulse':
-        assert page.locator('#fp-clock').inner_text() == '25:00'
-        page.locator('#fp-presets .ui-tab[data-preset="deep"]').tap()
-        assert page.locator('#fp-clock').inner_text() == '50:00'
-        page.locator('#fp-toggle-btn').tap()
-        page.wait_for_timeout(120)
-        page.locator('#fp-toggle-btn').tap()
-        page.locator('#fp-task-input').fill('专注验证任务')
-        page.locator('#fp-task-form button[type="submit"]').tap()
-        assert '专注验证任务' in page.locator('#fp-task-list').inner_text()
-    elif name == 'sketch-pad':
-        page.locator('#sp-vector-canvas').wait_for(state='visible')
-        page.locator('#sp-demo-btn').tap()
-        page.locator('#sp-mode-tabs .ui-tab[data-mode="pixel"]').tap()
-        page.locator('#sp-pixel-canvas').wait_for(state='visible')
-        page.locator('#sp-pixel-tools').wait_for(state='visible')
-        page.locator('#sp-mode-tabs .ui-tab[data-mode="vector"]').tap()
-        page.locator('#sp-vector-canvas').wait_for(state='visible')
-        with page.expect_download() as download:
-            page.locator('#sp-export-svg').tap()
-        assert '<svg' in download.value.path().read_text()
+        page.evaluate("""() => {
+          sessionStorage.setItem('jacen789_handoff_v1:text-forge', JSON.stringify({
+            name: 'handoff.csv',
+            text: 'item,val\\nA,10\\nB,20',
+            at: Date.now(),
+          }));
+        }""")
+        page.reload()
+        page.locator('#panel-json-csv').wait_for(state='visible')
+        assert 'item,val' in page.locator('#csv-input').input_value()
     assert not page.evaluate('!!document.fullscreenElement'), name
 
 
@@ -288,8 +207,6 @@ def check_landscape(page, name):
     elif name == 'orbit-metro':
         assert visible_box(page, '#om-canvas')['height'] >= 240
         visible_box(page, '#om-res-trains-btn')
-    elif name == 'unit-calc':
-        visible_box(page, '.main-keypad')
 
 
 def check_game_opening(page, name):
@@ -317,10 +234,6 @@ def check_game_opening(page, name):
     elif name == 'orbit-metro':
         page.locator('#om-starter-btn').tap()
         assert '3站·1车' in page.locator('#om-lines-dock').inner_text()
-    elif name == 'pulse-beat':
-        page.locator('#btn-start').tap()
-        page.locator('#lobby-overlay').wait_for(state='hidden')
-        page.locator('.lane-pad[data-lane="0"]').tap()
     elif name == 'apex-drift':
         page.locator('#btn-start').tap()
         page.locator('#lobby-overlay').wait_for(state='hidden')
@@ -426,7 +339,7 @@ def check_categories(page, base):
     assert page.locator('#pixel-lab').is_visible()
     page.goto(base)
     assert page.locator('#daily-tour').is_visible()
-    assert page.locator('#daily-tour-pips .daily-pip').count() == 5
+    assert page.locator('#daily-tour-pips .daily-pip').count() == 4
     assert page.locator('#daily-tour-next').get_attribute('href')
     page.locator('#palette-open').tap()
     page.locator('#portal-palette').wait_for(state='visible')
@@ -573,22 +486,6 @@ def check(browser, base, mobile):
         if mobile:
             assert page.evaluate('window.unlockedOrientation') is True, name
 
-        # 4. Special single-entry verification for mark-deck slide mode fullscreen delegation.
-        if name == 'mark-deck':
-            assert page.locator('#btn-fullscreen').count() == 0
-            (page.locator('#tab-deck').tap() if mobile else page.locator('#tab-deck').click())
-            page.locator('#deck-pane').wait_for(state='visible')
-            assert '全屏放映' in toggle_btn.inner_text(), url
-            assert count_visible_screen_controls(page) == 1, url
-            (toggle_btn.tap() if mobile else toggle_btn.click())
-            page.wait_for_function("document.fullscreenElement === document.getElementById('deck-pane')", timeout=3000)
-            assert '退出放映' in toggle_btn.inner_text(), url
-            assert count_visible_screen_controls(page) == 1, url
-            (toggle_btn.tap() if mobile else toggle_btn.click())
-            page.wait_for_function('!document.fullscreenElement', timeout=3000)
-            assert count_visible_screen_controls(page) == 1, url
-            (page.locator('#tab-split').tap() if mobile else page.locator('#tab-split').click())
-
         if mobile:
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), url
             page.set_viewport_size(dict(width=640, height=360))
@@ -613,7 +510,6 @@ def check(browser, base, mobile):
             'games/orbit-metro': '#om-starter-btn',
             'games/hexa-isle': '#hi-start-classic-btn',
             'games/planet-merge': '#pm-start',
-            'games/pulse-beat': '#btn-start',
             'games/apex-drift': '#btn-start',
             'games/star-core-arena': '#btn-start',
             'tools/pixel-lab': '#btn-welcome-sample',

@@ -16,13 +16,15 @@ export function matchWorkQuery(item, rawQuery) {
 
 export function routeDroppedFile(name, text) {
   const lower = String(name || '').toLowerCase();
-  if (lower.endsWith('.csv') || lower.endsWith('.tsv') || lower.endsWith('.json')) {
-    return { target: 'chart-craft', href: './tools/chart-craft/', payload: { title: name, raw: text } };
-  }
-  if (lower.endsWith('.md') || lower.endsWith('.markdown') || lower.endsWith('.txt')) {
-    return { target: 'mark-deck', href: './tools/mark-deck/', payload: { title: name, content: text } };
+  if (/\.(csv|tsv|json|md|markdown|txt)$/.test(lower)) {
+    return { target: 'text-forge', href: './tools/text-forge/', payload: { name, text } };
   }
   return null;
+}
+
+export function isDroppableImageFile(name, type = '') {
+  if (String(type).toLowerCase().startsWith('image/')) return true;
+  return /\.(png|jpe?g|webp|avif|gif|bmp)$/i.test(String(name || ''));
 }
 
 export function bindPortalPalette({ cards, onToggleLayout }) {
@@ -181,6 +183,16 @@ export function bindPortalPalette({ cards, onToggleLayout }) {
         const route = routeDroppedFile(file.name, text);
         if (route && handoffSend(route.target, route.payload)) {
           location.href = route.href;
+        }
+      } else if (isDroppableImageFile(file.name, file.type) && file.size <= 2.5 * 1024 * 1024) {
+        const dataUrl = await new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+          reader.onerror = () => resolve('');
+          reader.readAsDataURL(file);
+        });
+        if (dataUrl && handoffSend('pixel-lab', { name: file.name || 'image.png', dataUrl })) {
+          location.href = './tools/pixel-lab/';
         }
       }
     },

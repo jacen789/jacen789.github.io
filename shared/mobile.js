@@ -9,11 +9,6 @@ function installMobileLayout() {
       '.panel-card:nth-child(1)', '.panel-card:nth-child(2)', '.panel-card:nth-child(3), .export-dock']],
     'qr-studio': [['#panel-generate', '内容 样式 配色 历史 导出',
       '.controls-column > :first-child', '.controls-column > :nth-child(2) > :nth-child(-n+3)', '.style-block:nth-child(n+4)', '.controls-column > :nth-child(3)', '.stage-column']],
-    'unit-calc': [
-      ['#panel-calc', '计算器 记录', '.calc-chassis', '.tape-panel'],
-      ['#panel-units', '输入 换算结果', '.units-console-card', '.unit-cards-grid'],
-      ['#panel-date', '日期计算 日期推算 世界时钟', '.date-card:first-child', '.date-card:last-child', '.world-clock-card']
-    ],
     'text-forge': [
       ['#panel-diff', '编辑 差异结果', '.dual-editor-grid', '.diff-result-card, .toolbar-group:nth-child(2)'],
       ['#panel-cleaner', '编辑 清洗 统计', '.cleaner-main-col', '.cleaner-deck-col', '.telemetry-grid'],
@@ -283,7 +278,7 @@ function installScreenMode({ orientation = 'landscape' } = {}) {
   if (!root || !document.body || document.querySelector('[data-screen-toggle]')) return;
 
   const isToolShell = !location.pathname.includes('/games/')
-    ? document.querySelector('.app-shell, .sound-shell')
+    ? document.querySelector('.app-shell')
     : null;
   const isStageCanvas = Boolean(document.querySelector('.ui-stage'));
   const isTouch = () =>

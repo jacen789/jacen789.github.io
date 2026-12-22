@@ -37,6 +37,7 @@ import {
   downloadText,
   el as makeEl,
   formatBytes,
+  handoffReceive,
   handoffSend,
   isImeEvent,
   registerServiceWorker,
@@ -56,6 +57,11 @@ export function parseTabFromHash(hash) {
   if (!m) return null;
   const tab = m[1].toLowerCase();
   return VALID_TABS.includes(tab) ? tab : null;
+}
+
+export function resolveTextFileTab(fileName) {
+  const ext = String(fileName || '').split('.').pop()?.toLowerCase() || '';
+  return (ext === 'csv' || ext === 'tsv' || ext === 'json') ? 'json-csv' : 'cleaner';
 }
 
 export function createDefaultStorage() {
@@ -1233,20 +1239,6 @@ function initBrowserWorkbench() {
   hashInput.value = 'Text Forge · 离线摘要校验';
   refreshHashes();
 
-  document.getElementById('btn-send-chart')?.addEventListener('click', () => {
-    const raw = csvInput.value.trim() || jsonInput.value.trim();
-    if (!raw) { showToast('请先在 JSON 或 CSV 区域输入表格数据'); return; }
-    handoffSend('chart-craft', { raw, title: '全能文本台数据表' });
-    window.location.href = '../chart-craft/?from=text-forge';
-  });
-
-  document.getElementById('btn-send-deck')?.addEventListener('click', () => {
-    const content = cleanerInput.value.trim();
-    if (!content) { showToast('清洗区域为空，无法送往星笺文档'); return; }
-    handoffSend('mark-deck', { title: '文本台文档', content, mode: 'split' });
-    window.location.href = '../mark-deck/?from=text-forge';
-  });
-
   document.getElementById('btn-send-qr')?.addEventListener('click', () => {
     const text = cleanerInput.value.trim();
     if (!text) { showToast('清洗区域为空，无法生成二维码'); return; }
@@ -1254,30 +1246,41 @@ function initBrowserWorkbench() {
     window.location.href = '../qr-studio/?from=text-forge';
   });
 
-  const openTextFiles = async (files) => {
-    const file = files?.[0];
-    if (!file) return;
-    const text = await file.text();
-    const ext = file.name.split('.').pop()?.toLowerCase() || '';
-    if (ext === 'csv' || ext === 'tsv') {
-      csvInput.value = text;
-      validateCsvLive({ syncTable: true });
-      activateTab('json-csv', { moveFocus: false, save: false });
-    } else if (ext === 'json') {
-      jsonInput.value = text;
-      validateJsonLive({ syncTable: true });
+  const openTextContent = (fileName, text) => {
+    const name = fileName || 'document.txt';
+    const ext = name.split('.').pop()?.toLowerCase() || '';
+    const tab = resolveTextFileTab(name);
+    if (tab === 'json-csv') {
+      if (ext === 'json') {
+        jsonInput.value = text;
+        validateJsonLive({ syncTable: true });
+      } else {
+        csvInput.value = text;
+        validateCsvLive({ syncTable: true });
+      }
       activateTab('json-csv', { moveFocus: false, save: false });
     } else {
       cleanerInput.value = text;
       updateCleanerTelemetry();
       activateTab('cleaner', { moveFocus: false, save: false });
     }
-    showToast(`已打开 ${file.name}`);
+    showToast(`已打开 ${name}`);
+  };
+  const openTextFiles = async (files) => {
+    const file = files?.[0];
+    if (!file) return;
+    const text = await file.text();
+    openTextContent(file.name, text);
   };
   bindGlobalDropAndPaste({ onFiles: openTextFiles });
   consumeLaunchFiles(openTextFiles);
 
-  activateTab(initialTab, { moveFocus: false, save: false, syncHash: Boolean(hashTab) });
+  const incoming = handoffReceive('text-forge');
+  if (incoming && typeof incoming.text === 'string') {
+    openTextContent(incoming.name || 'document.txt', incoming.text);
+  } else {
+    activateTab(initialTab, { moveFocus: false, save: false, syncHash: Boolean(hashTab) });
+  }
 
   registerServiceWorker();
 }

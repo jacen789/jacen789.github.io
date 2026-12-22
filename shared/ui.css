@@ -50,7 +50,7 @@
   --font-mono: var(--fx-font-mono);
 }
 
-:where(.ui-stage, .ui-panel, .ui-card, .ui-topbar, .ui-hud, .app-shell, .sound-shell) :where(h1, h2, h3, p, ul, ol) {
+:where(.ui-stage, .ui-panel, .ui-card, .ui-topbar, .ui-hud, .app-shell) :where(h1, h2, h3, p, ul, ol) {
   margin: 0;
   padding: 0;
 }

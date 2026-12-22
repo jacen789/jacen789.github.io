@@ -7,9 +7,9 @@
   <title>jacen789 · 独立游戏与实用工具</title>
   <meta name="description" content="不同类型零构建独立网页游戏与纯本地离线实用工具，打开浏览器即用、无需下载安装。">
   <link rel="icon" href="./portal/icons/icon.svg?v=23">
-  <link rel="manifest" href="./manifest.webmanifest?v=27">
+  <link rel="manifest" href="./manifest.webmanifest?v=29">
   <link rel="stylesheet" href="./shared/fx.css?v=5">
-  <link rel="stylesheet" href="./portal/css/portal.css?v=35">
+  <link rel="stylesheet" href="./portal/css/portal.css?v=36">
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -71,11 +71,11 @@
         <div class="daily-tour-main">
           <div class="daily-tour-title">
             <strong id="daily-tour-label">✦ 今日巡礼</strong>
-            <span class="daily-tour-count" id="daily-tour-count">0 / 5</span>
+            <span class="daily-tour-count" id="daily-tour-count">0 / 4</span>
             <span class="daily-tour-streak" id="daily-tour-streak" hidden></span>
           </div>
           <div class="daily-tour-track">
-            <progress id="daily-tour-bar" max="5" value="0" aria-labelledby="daily-tour-label"></progress>
+            <progress id="daily-tour-bar" max="4" value="0" aria-labelledby="daily-tour-label"></progress>
             <div class="daily-tour-pips" id="daily-tour-pips" aria-label="每日挑战打卡进度"></div>
           </div>
         </div>
@@ -153,24 +153,6 @@
             <div class="foot-links">
               <a class="ghost-btn" href="./games/planet-merge/?mode=daily">每日</a>
               <button type="button" class="ghost-btn" data-detail="planetmerge" aria-label="合星物语玩法"><svg><use href="#info"/></svg></button>
-            </div>
-          </footer>
-        </article>
-
-        <article class="card" data-type="games" data-id="pulsebeat" id="pulse-beat">
-          <img class="card-media" src="./games/pulse-beat/cover.webp" width="1280" height="720" alt="" loading="lazy">
-          <span class="card-badge">音乐节奏</span>
-          <button type="button" class="save" aria-label="收藏星脉节拍" aria-pressed="false"><svg><use href="#heart"/></svg></button>
-          <header class="card-head">
-            <h3><a class="card-link" href="./games/pulse-beat/">星脉节拍</a></h3>
-            <p class="card-stat" id="stat-pulse-beat">4 轨电音 · 实时合成 · 延迟校准</p>
-          </header>
-          <p class="card-desc">用 D F J K 或触控四条光轨踩准节拍，15 连击激活双倍 Fever，挑战全连与每日混音。</p>
-          <footer class="card-foot">
-            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-pulsebeat">开始演奏</span></span>
-            <div class="foot-links">
-              <a class="ghost-btn" href="./games/pulse-beat/?mode=daily">每日</a>
-              <button type="button" class="ghost-btn" data-detail="pulsebeat" aria-label="星脉节拍玩法"><svg><use href="#info"/></svg></button>
             </div>
           </footer>
         </article>
@@ -285,108 +267,6 @@
             </div>
           </footer>
         </article>
-
-        <article class="card" data-type="tools" data-id="unitcalc" id="unit-calc">
-          <img class="card-media" src="./tools/unit-calc/cover.webp" width="1280" height="720" alt="" loading="lazy">
-          <span class="card-badge">计算换算</span>
-          <button type="button" class="save" aria-label="收藏全能换算器" aria-pressed="false"><svg><use href="#heart"/></svg></button>
-          <header class="card-head">
-            <h3><a class="card-link" href="./tools/unit-calc/">全能换算器</a></h3>
-            <p class="card-stat">历史纸带 · 10 类换算 · 房贷日期</p>
-          </header>
-          <p class="card-desc">选好输入与目标单位，边输入边换算。交换单位反查数值，或复制结果。</p>
-          <footer class="card-foot">
-            <span class="cta-pill"><svg><use href="#play"/></svg><span>打开计算器</span></span>
-            <div class="foot-links">
-              <button type="button" class="ghost-btn" data-detail="unitcalc" aria-label="全能换算器说明"><svg><use href="#info"/></svg>说明</button>
-            </div>
-          </footer>
-        </article>
-
-        <article class="card" data-type="tools" data-id="markdeck" id="mark-deck">
-          <img class="card-media" src="./tools/mark-deck/cover.webp" width="1280" height="720" alt="" loading="lazy">
-          <span class="card-badge">笔记演示</span>
-          <button type="button" class="save" aria-label="收藏星笺文档" aria-pressed="false"><svg><use href="#heart"/></svg></button>
-          <header class="card-head">
-            <h3><a class="card-link" href="./tools/mark-deck/">星笺文档</a></h3>
-            <p class="card-stat">Markdown 笔记 · 一键幻灯片 · 安全导出</p>
-          </header>
-          <p class="card-desc">本地编写 Markdown 实时预览并提取大纲，用 --- 分页瞬间切入幻灯片演示，导出独立 HTML 或 PDF。</p>
-          <footer class="card-foot">
-            <span class="cta-pill"><svg><use href="#play"/></svg><span>打开星笺</span></span>
-            <div class="foot-links">
-              <button type="button" class="ghost-btn" data-detail="markdeck" aria-label="星笺文档说明"><svg><use href="#info"/></svg>说明</button>
-            </div>
-          </footer>
-        </article>
-
-        <article class="card" data-type="tools" data-id="chartcraft" id="chart-craft">
-          <img class="card-media" src="./tools/chart-craft/cover.webp" width="1280" height="720" alt="" loading="lazy">
-          <span class="card-badge">数据图表</span>
-          <button type="button" class="save" aria-label="收藏星图工坊" aria-pressed="false"><svg><use href="#heart"/></svg></button>
-          <header class="card-head">
-            <h3><a class="card-link" href="./tools/chart-craft/">星图工坊</a></h3>
-            <p class="card-stat">CSV/JSON 统计 · 5 图切换 · PNG/SVG</p>
-          </header>
-          <p class="card-desc">粘贴或导入表格自动统计均值中位数，一键切换柱状、折线、面积、环形与散点图并导出高清矢量图。</p>
-          <footer class="card-foot">
-            <span class="cta-pill"><svg><use href="#play"/></svg><span>打开工坊</span></span>
-            <div class="foot-links">
-              <button type="button" class="ghost-btn" data-detail="chartcraft" aria-label="星图工坊说明"><svg><use href="#info"/></svg>说明</button>
-            </div>
-          </footer>
-        </article>
-
-        <article class="card" data-type="tools" data-id="soundcraft" id="sound-craft">
-          <img class="card-media" src="./tools/sound-craft/cover.webp" width="1280" height="720" alt="" loading="lazy">
-          <span class="card-badge">声学音乐</span>
-          <button type="button" class="save" aria-label="收藏星音台" aria-pressed="false"><svg><use href="#heart"/></svg></button>
-          <header class="card-head">
-            <h3><a class="card-link" href="./tools/sound-craft/">星音台</a></h3>
-            <p class="card-stat">实时示波 · 节拍合成琴 · 调音器</p>
-          </header>
-          <p class="card-desc">本地 Web Audio 声学工作台：轻点测速节拍器、双八度合成琴、440Hz/1kHz 频率源与麦克风半音阶调音。</p>
-          <footer class="card-foot">
-            <span class="cta-pill"><svg><use href="#play"/></svg><span>打开音台</span></span>
-            <div class="foot-links">
-              <button type="button" class="ghost-btn" data-detail="soundcraft" aria-label="星音台说明"><svg><use href="#info"/></svg>说明</button>
-            </div>
-          </footer>
-        </article>
-
-        <article class="card" data-type="tools" data-id="focuspulse" id="focus-pulse">
-          <img class="card-media" src="./tools/focus-pulse/cover.webp" width="1280" height="720" alt="" loading="lazy">
-          <span class="card-badge">专注番茄</span>
-          <button type="button" class="save" aria-label="收藏星钟专注" aria-pressed="false"><svg><use href="#heart"/></svg></button>
-          <header class="card-head">
-            <h3><a class="card-link" href="./tools/focus-pulse/">星钟专注</a></h3>
-            <p class="card-stat" id="stat-focus-pulse">轨道番茄钟 · 实时白噪 · 专注清单</p>
-          </header>
-          <p class="card-desc">零音源体积 Web Audio 合成细雨与深空声景，集成多段番茄节律、任务队列、7 日统计与日报一键接力。</p>
-          <footer class="card-foot">
-            <span class="cta-pill"><svg><use href="#play"/></svg><span>开启专注</span></span>
-            <div class="foot-links">
-              <button type="button" class="ghost-btn" data-detail="focuspulse" aria-label="星钟专注说明"><svg><use href="#info"/></svg>说明</button>
-            </div>
-          </footer>
-        </article>
-
-        <article class="card" data-type="tools" data-id="sketchpad" id="sketch-pad">
-          <img class="card-media" src="./tools/sketch-pad/cover.webp" width="1280" height="720" alt="" loading="lazy">
-          <span class="card-badge">对称绘画</span>
-          <button type="button" class="save" aria-label="收藏星绘工坊" aria-pressed="false"><svg><use href="#heart"/></svg></button>
-          <header class="card-head">
-            <h3><a class="card-link" href="./tools/sketch-pad/">星绘工坊</a></h3>
-            <p class="card-stat">8× 万花筒对称 · 像素画板 · SVG/PNG</p>
-          </header>
-          <p class="card-desc">默认 8 折径向对称画板随手成图，支持样条墨迹、霓虹笔刷、垫图临摹与 16/32 像素油漆桶创作。</p>
-          <footer class="card-foot">
-            <span class="cta-pill"><svg><use href="#play"/></svg><span>打开画板</span></span>
-            <div class="foot-links">
-              <button type="button" class="ghost-btn" data-detail="sketchpad" aria-label="星绘工坊说明"><svg><use href="#info"/></svg>说明</button>
-            </div>
-          </footer>
-        </article>
       </div>
     </section>
 
@@ -448,13 +328,6 @@
     <div class="actions"><a class="primary" href="./tools/text-forge/">打开文本台</a></div>
   </dialog>
 
-  <dialog id="unitcalc-info" closedby="any" aria-labelledby="unitcalc-help">
-    <form method="dialog"><h2 id="unitcalc-help">全能换算器 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>日常高频计算四合一：安全表达式科学计算器配可点击历史纸带；10 大类单位（长度、重量、面积含亩/㎡、体积、温度、速度、存储、时间、压强、功率）输入一个数全部单位同步出结果。</p>
-    <p>内置房贷等额本息 vs 等额本金月供与省息对比明细表、定投复利与折扣分摊计算，以及两日期工作日统计、加减推算与全球六城实时时钟。</p>
-    <div class="actions"><a class="primary" href="./tools/unit-calc/">打开计算器</a></div>
-  </dialog>
-
   <dialog id="qrstudio-info" closedby="any" aria-labelledby="qrstudio-help">
     <form method="dialog"><h2 id="qrstudio-help">星码工坊 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
     <p>纯前端手写 ISO-18004 里德-所罗门纠错编码，所有二维码本地生成、永不过期、绝不插入广告短链。支持网址、Wi-Fi 一键连网、电子名片 vCard、文本与邮件五种模板。</p>
@@ -484,53 +357,11 @@
     <div class="actions"><a class="primary" href="./games/orbit-metro/">开启调度</a><a href="./games/orbit-metro/?mode=daily">每日同局</a></div>
   </dialog>
 
-  <dialog id="pulsebeat-info" closedby="any" aria-labelledby="pulsebeat-help">
-    <form method="dialog"><h2 id="pulsebeat-help">星脉节拍 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>纯 Web Audio 实时合成曲目的 4 轨霓虹电音节奏挑战，无需下载音频包即可离线畅玩。支持键盘 D F J K（或 1 2 3 4 / 方向键）与手机四轨多点触控。</p>
-    <p>内置星港漫游、霓虹疾驰、超新星爆发 3 首原创电音谱面与每日同谱混音；15 连击激活双倍 FEVER，提供 3 档流速与 -100ms 至 +100ms 音频延迟校准。</p>
-    <div class="actions"><a class="primary" href="./games/pulse-beat/">开始演奏</a><a href="./games/pulse-beat/?mode=daily">每日混音</a></div>
-  </dialog>
-
   <dialog id="apexdrift-info" closedby="any" aria-labelledby="apexdrift-help">
     <form method="dialog"><h2 id="apexdrift-help">极弯漂移 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
     <p>默认 2.5D 追尾斜俯视视角（按 C 切换经典正俯视）：自动给油并带直道稳道辅助，用 ←/→ 或 A/D 轻松过弯，入弯按住 Space（可自动识别弯向）漂移蓄氮，松手触发出弯弹射；按 ↑/W/E 或点道具槽释放随机道具。</p>
     <p>星环大道、港湾环线、天穹天路与每日大环道均采用 2 圈制（单圈约 32–47 秒），内置 4 名 AI 车手、路面加速带与 5 种道具（超级氮气、等离子盾、追踪导弹、干扰油渍、磁力领航）；完赛可导出胎痕海报或生成零后端幽灵挑战链接。</p>
     <div class="actions"><a class="primary" href="./games/apex-drift/">发车冲刺</a><a href="./games/apex-drift/?mode=daily">每日赛道</a></div>
-  </dialog>
-
-  <dialog id="markdeck-info" closedby="any" aria-labelledby="markdeck-help">
-    <form method="dialog"><h2 id="markdeck-help">星笺文档 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>100% 离线本地多文档 Markdown 笔记与幻灯片工作台，采用 marked + DOMPurify 与浏览器原生 Sanitizer API 保障预览安全，所有内容仅存本机。</p>
-    <p>支持双栏写作、专注模式、自动标题大纲、用 --- 分隔页秒切全屏幻灯片演示，并可一键导出 .md、自带样式的独立 .html 或直接打印输出 PDF。</p>
-    <div class="actions"><a class="primary" href="./tools/mark-deck/">打开星笺</a></div>
-  </dialog>
-
-  <dialog id="chartcraft-info" closedby="any" aria-labelledby="chartcraft-help">
-    <form method="dialog"><h2 id="chartcraft-help">星图工坊 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>纯本地运行的离线数据透视与矢量图表制作工坊：直接粘贴或拖入 CSV / TSV / JSON 文件，自动识别分类与数值列，实时生成样本数、均值、中位数与极值摘要表。</p>
-    <p>支持柱状图、折线图、面积图、环形图、散点图 5 种图表与三套高对比度配色切换，悬停查看精确数值，一键导出无限清晰的矢量 SVG 与 2× 高清 PNG。</p>
-    <div class="actions"><a class="primary" href="./tools/chart-craft/">打开工坊</a></div>
-  </dialog>
-
-  <dialog id="soundcraft-info" closedby="any" aria-labelledby="soundcraft-help">
-    <form method="dialog"><h2 id="soundcraft-help">星音台 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>纯前端 Web Audio 离线声学工作台：顶部配备实时声波示波器，内置精准时钟节拍器（30–240 BPM、多种拍号与 Tap 轻点测速）以及 5×8 五声步进编曲机，支持一键离线渲染导出 16-bit WAV 音频。</p>
-    <p>同时涵盖 17 键双八度触控/键盘合成琴、80Hz–2kHz 连续参考频率发生器，以及基于本地自相关算法的麦克风半音阶调音器，绝不录音或上传任何音频。</p>
-    <div class="actions"><a class="primary" href="./tools/sound-craft/">打开音台</a></div>
-  </dialog>
-
-  <dialog id="focuspulse-info" closedby="any" aria-labelledby="focuspulse-help">
-    <form method="dialog"><h2 id="focuspulse-help">星钟专注 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>极简离线深度专注与任务节奏工作台：高精度矢量星环实时倒计时并同步显示在浏览器标签页，内置 25/5、50/10、15/3、90/15 四档科学节律与常亮锁屏。</p>
-    <p>零 MP3 体积，全部采用 Web Audio 实时合成「细雨沙沙」「深空低鸣」「8Hz 专注谐波」三套环境声景；支持拖放或粘贴 Markdown 待办清单批量导入，并可一键将今日总结接力到星笺文档。</p>
-    <div class="actions"><a class="primary" href="./tools/focus-pulse/">开启专注</a></div>
-  </dialog>
-
-  <dialog id="sketchpad-info" closedby="any" aria-labelledby="sketchpad-help">
-    <form method="dialog"><h2 id="sketchpad-help">星绘工坊 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>双模式纯本地离线创意画板：矢量对称模式默认开启 8 折万花筒径向对称，内置一键示范作品与二次样条霓虹/水墨/马克笔刷，支持直接拖入或粘贴图片作垫图临摹。</p>
-    <p>一键切入 16×16 / 32×32 像素精灵工坊，支持镜像绘制、区域油漆桶与吸管取色；双模式均支持 60 步撤销重做、剪贴板复制 PNG、导出真矢量 SVG，并可一键接力送往光影工坊或快印 PDF。</p>
-    <div class="actions"><a class="primary" href="./tools/sketch-pad/">打开画板</a></div>
   </dialog>
 
   <dialog id="portal-palette" closedby="any" aria-labelledby="palette-title">
@@ -541,7 +372,7 @@
     </div>
     <p id="palette-status" class="palette-status" role="status" aria-live="polite"></p>
     <ul id="palette-list" class="palette-list" aria-label="匹配结果"></ul>
-    <p class="palette-hint">快捷键：<kbd>⌘K</kbd> / <kbd>/</kbd> 唤起 · <kbd>Enter</kbd> 启动 · <kbd>Shift+Enter</kbd> 每日同局 · 拖入 .md/.csv/.json 或粘贴链接自动分流</p>
+    <p class="palette-hint">快捷键：<kbd>⌘K</kbd> / <kbd>/</kbd> 唤起 · <kbd>Enter</kbd> 启动 · <kbd>Shift+Enter</kbd> 每日同局 · 拖入图片 / .md / .csv / .json 或粘贴链接自动分流</p>
   </dialog>
 
   <dialog id="game-update" closedby="any" aria-labelledby="update-title">
@@ -549,6 +380,6 @@
     <p role="status"></p>
     <form method="dialog" class="actions"><button>返回</button><a hidden>继续本地缓存版本</a></form>
   </dialog>
-  <script type="module" src="./portal/js/portal.js?v=41"></script>
+  <script type="module" src="./portal/js/portal.js?v=43"></script>
 </body>
 </html>

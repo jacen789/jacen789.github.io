@@ -6,7 +6,7 @@
 
 - **目标用户与核心价值**：完全离线本地多图拼版、身份证正反面 CR80 物理比例防盗水印与纯 JS ISO PDF 1.4 封装工具，彻底解决证件与合同上传在线 PDF 转换站带来的隐私风险，且防盗水印直接像素级烘焙入图像层，无法被 PDF 编辑器轻易选中剔除。
 - **首屏即用路径**：打开即提供程序化示范样张一键载入，立即预览单页、证件二合一、四宫格与满出血版式及斜向防盗水印，并直接导出或分享标准 PDF。
-- **跨作品接力**：通过 `handoffReceive('pdf-forge')` 无缝接收 [星绘工坊](../sketch-pad/README.md)、[光影工坊](../pixel-lab/README.md) 与 [实景相机](../camera-pwa/README.md) 传来的图像；支持单通道全屏拖放、剪贴板粘贴与 PWA `launchQueue`。
+- **跨作品接力**：通过 `handoffReceive('pdf-forge')` 无缝接收 [光影工坊](../pixel-lab/README.md) 与 [实景相机](../camera-pwa/README.md) 传来的图像；支持单通道全屏拖放、剪贴板粘贴与 PWA `launchQueue`。
 - **明确不做（Non-Goals）**：绝不上传原始照片、绝不在本地存储中持久化用户图片或敏感水印文案、不做可被文本层轻松剥离的假矢量文字水印、不使用阻塞式 `window.confirm` 弹窗。
 
 ## 核心任务与能力边界

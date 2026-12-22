@@ -6,7 +6,7 @@
 
 - **目标用户与核心价值**：完全离线本地批量图片压缩、像素级对比放大镜、EXIF/GPS 隐私体检与干净房间抹除工具；无需上传原图即可实时看体积节省与直方图，并内置纯 JS PKZIP 批量打包、画廊相框与系统分享。
 - **首屏即用路径**：打开即自动生成一张含模拟 EXIF 与 GPS 坐标的高清风景样片，3 秒内即可拖动分屏滑帘对比画质、审阅 GPS 隐私告警并体验去元数据压缩。
-- **跨作品接力**：通过 `handoffReceive('pixel-lab')` 承接 [星绘工坊](../sketch-pad/README.md) 与 [实景相机](../camera-pwa/README.md) 传入的图片，并可通过 `handoffSend('pdf-forge')` 将处理结果一键送往 [快印 PDF](../pdf-forge/README.md) 拼版封装；支持单通道拖放、粘贴与 PWA `launchQueue`。
+- **跨作品接力**：通过 `handoffReceive('pixel-lab')` 承接 [实景相机](../camera-pwa/README.md) 传入的图片，并可通过 `handoffSend('pdf-forge')` 将处理结果一键送往 [快印 PDF](../pdf-forge/README.md) 拼版封装；支持单通道拖放、粘贴与 PWA `launchQueue`。
 - **明确不做（Non-Goals）**：绝不上传图片到任何服务器、绝不在本地存储留存用户原图或 EXIF 信息、不引入重型服务端压缩依赖。
 
 ## 核心任务与能力边界

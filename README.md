@@ -30,8 +30,7 @@
 | **星屿拓境 · HEXA ISLE** | 六边筑城 | 六边形群岛拼放、智能吸附最优朝向、完美六契、浮标任务与 3 次撤回 | [./games/hexa-isle/](./games/hexa-isle/) |
 | **星轨地铁 · ORBIT METRO** | 轨道调度 | 3 张城市图、跨河隧道、多线换乘、周度三选一升级、智能线路建议与每日同局、三站自动通车开局 | [./games/orbit-metro/](./games/orbit-metro/) |
 | **合星物语 · PLANET MERGE** | 物理合星 | 2D 重力舱、精确落点虚影、同阶共振高亮、暂存震舱与一键微尘净化翻盘 | [./games/planet-merge/](./games/planet-merge/) |
-| **星脉节拍 · PULSE BEAT** | 音乐节奏 | 4 轨霓虹电音节奏挑战，纯 Web Audio 实时合成曲目、15 连击 Fever ×2、镜像/隐匿模组、毫秒快慢指示与一键校准 | [./games/pulse-beat/](./games/pulse-beat/) |
-| **极弯漂移 · APEX DRIFT** | 漂移竞速 | 2.5D 追尾霓虹极弯计时赛，反打侧滑蓄能与 S 弯连漂、真实内弯贴心、三圈持久胎痕海报与零后端幽灵车链接挑战 | [./games/apex-drift/](./games/apex-drift/) |
+| **极弯漂移 · APEX DRIFT** | 漂移竞速 | 2.5D 追尾霓虹大环道道具竞速，两圈 5 车同场竞逐、加速带与 5 种随机道具、反打侧滑漂移、胎痕海报与零后端幽灵车挑战 | [./games/apex-drift/](./games/apex-drift/) |
 
 ## 实用工具
 
@@ -42,12 +41,6 @@
 | **光影工坊 · PIXEL LAB** | 压图打包 | 批量 WebP/JPEG 压缩并零依赖一键打包 ZIP、分屏对比、EXIF/GPS 隐私剥离与水印 | [./tools/pixel-lab/](./tools/pixel-lab/) |
 | **星码工坊 · QR STUDIO** | 二维码工坊 | 纯前端 ISO-18004 里德-所罗门编码、Wi-Fi/名片模板、艺术点阵、SVG/PNG 导出与扫码 | [./tools/qr-studio/](./tools/qr-studio/) |
 | **全能文本台 · TEXT FORGE** | 文本效率 | Myers 文本对比 Diff、字数与盘古之白清洗、RFC 4180 JSON↔CSV 表格、Base64/SHA-256 | [./tools/text-forge/](./tools/text-forge/) |
-| **全能换算器 · UNIT CALC** | 计算换算 | 安全表达式计算器与历史纸带、10 类单位同步换算、等额本息/本金房贷与跨工具一键接力 | [./tools/unit-calc/](./tools/unit-calc/) |
-| **星笺文档 · MARK DECK** | 笔记演示 | 离线 Markdown 多文档工作台，XSS 安全渲染、实时大纲、`---` 一键切幻灯片演示、扫码分享与独立 HTML/PDF 导出 | [./tools/mark-deck/](./tools/mark-deck/) |
-| **星图工坊 · CHART CRAFT** | 数据图表 | 本地 CSV/TSV/JSON 数据透视与统计摘要，柱状/折线/面积/环形/散点 5 图切换与 2× PNG/矢量 SVG 导出 | [./tools/chart-craft/](./tools/chart-craft/) |
-| **星音台 · SOUND CRAFT** | 声学工具 | 纯 Web Audio 实时示波器、节拍器、5×8 五声步进编曲与离线 16-bit WAV 导出、17 键合成琴与半音阶调音器 | [./tools/sound-craft/](./tools/sound-craft/) |
-| **星钟专注 · FOCUS PULSE** | 专注番茄 | 轨道环计时、零 MP3 体积 Web Audio 合成细雨/深空/心流白噪音、Markdown 清单拖放导入与日报一键接力星笺 | [./tools/focus-pulse/](./tools/focus-pulse/) |
-| **星绘工坊 · SKETCH PAD** | 对称绘画 | 默认 8× 万花筒径向对称矢量画板、一键示范作品、像素油漆桶画板、PNG 剪贴板复制与接力压图/PDF | [./tools/sketch-pad/](./tools/sketch-pad/) |
 
 ## 开发导航
 
@@ -79,5 +72,3 @@ python3 -m http.server 8765 --bind 127.0.0.1
 - canvas-confetti v1.9.4（ISC）：[shared/vendor/confetti-LICENSE](shared/vendor/confetti-LICENSE)
 - jsdiff v9.0.0（BSD-3-Clause）：[shared/vendor/diff-LICENSE](shared/vendor/diff-LICENSE)
 - PapaParse v5.7.2（MIT）：[shared/vendor/papaparse-LICENSE](shared/vendor/papaparse-LICENSE)
-- marked v14.1.4（MIT）：[shared/vendor/marked-LICENSE](shared/vendor/marked-LICENSE)
-- DOMPurify v3.5.2（Apache-2.0 / MPL-2.0）：[shared/vendor/dompurify-LICENSE](shared/vendor/dompurify-LICENSE)

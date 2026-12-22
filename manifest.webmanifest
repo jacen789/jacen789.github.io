@@ -11,13 +11,13 @@
     { "name": "星核竞技场 · 5v5", "url": "./games/star-core-arena/" },
     { "name": "星屿拓境 · 筑城", "url": "./games/hexa-isle/" },
     { "name": "星轨地铁 · 调度", "url": "./games/orbit-metro/" },
-    { "name": "星脉节拍 · 音游", "url": "./games/pulse-beat/" },
+    { "name": "合星物语 · 合星", "url": "./games/planet-merge/" },
     { "name": "极弯漂移 · 竞速", "url": "./games/apex-drift/" },
-    { "name": "星笺文档 · Markdown", "url": "./tools/mark-deck/" },
-    { "name": "星图工坊 · 图表", "url": "./tools/chart-craft/" },
-    { "name": "星音台 · 声学", "url": "./tools/sound-craft/" },
-    { "name": "全能文本台", "url": "./tools/text-forge/" },
-    { "name": "光影工坊 · 图片", "url": "./tools/pixel-lab/" }
+    { "name": "实景相机 · 暗房", "url": "./tools/camera-pwa/" },
+    { "name": "快印 PDF · 证件", "url": "./tools/pdf-forge/" },
+    { "name": "光影工坊 · 图片", "url": "./tools/pixel-lab/" },
+    { "name": "星码工坊 · 二维码", "url": "./tools/qr-studio/" },
+    { "name": "全能文本台", "url": "./tools/text-forge/" }
   ],
   "icons": [
     {

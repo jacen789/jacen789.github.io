@@ -6,11 +6,9 @@ const STAR_CORE_ARENA_BEST_KILLS_KEY = STORAGE_KEYS.bestKills;
 const ORBIT_METRO_KEY = 'orbit_metro_v1';
 const HEXA_ISLE_KEY = 'hexa_isle_v1';
 const PLANET_MERGE_KEY = 'planet_merge_v1';
-const PULSE_BEAT_KEY = 'pulse_beat_v1';
 const APEX_DRIFT_KEY = 'apex_drift_v1';
 const PDF_FORGE_KEY = 'pdf_forge_v1';
 const QR_STUDIO_KEY = 'qr_studio_v1';
-const FOCUS_PULSE_KEY = 'focus_pulse_v1';
 
 const num = (v) => Number(v) || 0;
 const fmt = (v) => num(v).toLocaleString();
@@ -22,11 +20,9 @@ const PROGRESS_SPECS = [
   ['stat-orbit-metro', ORBIT_METRO_KEY, (r) => num(r?.bestPassengers) > 0 && `最高运送 ${fmt(r.bestPassengers)} 人 · 第 ${Math.max(1, num(r.bestDays))} 天`, 'cta-orbitmetro', '继续调度'],
   ['stat-hexa-isle', HEXA_ISLE_KEY, (r) => num(r?.bestScore) > 0 && `最高 ${fmt(r.bestScore)} · 完美六契 ${num(r.bestPerfects)}`, 'cta-hexaisle', '继续拓境'],
   ['stat-planet-merge', PLANET_MERGE_KEY, (r) => num(r?.bestScore) > 0 && `最高 ${fmt(r.bestScore)} · 最高 ${Math.max(1, num(r.bestTier) + 1)} 阶`, 'cta-planetmerge', '继续合星'],
-  ['stat-pulse-beat', PULSE_BEAT_KEY, (r) => num(r?.bestScore) > 0 && `最高 ${fmt(r.bestScore)} · 全连 ${num(r.fullCombos)} 次`, 'cta-pulsebeat', '继续演奏'],
   ['stat-apex-drift', APEX_DRIFT_KEY, (r) => num(r?.bestScore) > 0 && `最高 ${fmt(r.bestScore)} · 金牌 ${num(r.goldMedals)} 枚`, 'cta-apexdrift', '继续冲刺'],
   ['stat-pdf-forge', PDF_FORGE_KEY, (r) => num(r?.exportedPdfs) > 0 && `已离线生成 ${num(r.exportedPdfs)} 份 PDF · 共 ${num(r.totalPagesExported)} 页`],
   ['stat-qr-studio', QR_STUDIO_KEY, (r) => Array.isArray(r?.history) && r.history.length > 0 && `本地已存 ${r.history.length} 条历史 · 永不过期`],
-  ['stat-focus-pulse', FOCUS_PULSE_KEY, (r) => num(r?.totalRounds) > 0 && `已完成 ${num(r.totalRounds)} 轮专注 · 轨道计时`],
 ];
 
 // Remember only the labels replaced by records, so clearing storage restores the HTML defaults.
@@ -59,7 +55,7 @@ const recordFields = new Map([
   [STAR_CORE_ARENA_BEST_KILLS_KEY, null],
   [ORBIT_METRO_KEY, 'bestPassengers'],
   ...[
-    HEXA_ISLE_KEY, PLANET_MERGE_KEY, PULSE_BEAT_KEY, APEX_DRIFT_KEY,
+    HEXA_ISLE_KEY, PLANET_MERGE_KEY, APEX_DRIFT_KEY,
   ].map((key) => [key, 'bestScore']),
 ]);
 

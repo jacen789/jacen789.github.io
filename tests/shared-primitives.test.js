@@ -237,7 +237,7 @@ test('shared/app-kit compressToUrlToken / decompressFromUrlToken round-trips ASC
   const payload = {
     title: '季度营收趋势 · 零后端分享',
     mode: 'deck',
-    content: '# 星笺演播\n\n'.repeat(30) + '测试数据：128, 256, 512',
+    content: '# 离线分享演播\n\n'.repeat(30) + '测试数据：128, 256, 512',
   };
   const token = await compressToUrlToken(payload);
   assert.ok(token.startsWith('z.'), `long repetitive payload should use deflate-raw (z.), got ${token.slice(0, 6)}`);
@@ -301,22 +301,22 @@ test('shared/app-kit handoffSend / handoffReceive delivers one-shot local payloa
       removeItem: (k) => { store.delete(k); },
     };
 
-    assert.equal(handoffSend('chart-craft', { source: 'text-forge', data: 'a,b\n1,2' }), true);
-    const first = handoffReceive('chart-craft');
+    assert.equal(handoffSend('qr-studio', { source: 'text-forge', data: 'a,b\n1,2' }), true);
+    const first = handoffReceive('qr-studio');
     assert.equal(first?.source, 'text-forge');
     assert.equal(first?.data, 'a,b\n1,2');
-    assert.equal(handoffReceive('chart-craft'), null, 'handoff payload must be consumed once');
+    assert.equal(handoffReceive('qr-studio'), null, 'handoff payload must be consumed once');
 
-    store.set('jacen789_handoff_v1:mark-deck', JSON.stringify({ content: 'stale', at: Date.now() - 600000 }));
-    assert.equal(handoffReceive('mark-deck', 1000), null, 'expired handoff payload must be rejected');
+    store.set('jacen789_handoff_v1:pdf-forge', JSON.stringify({ content: 'stale', at: Date.now() - 600000 }));
+    assert.equal(handoffReceive('pdf-forge', 1000), null, 'expired handoff payload must be rejected');
 
     globalThis.sessionStorage = {
       getItem() { throw new Error('SecurityError'); },
       setItem() { throw new Error('SecurityError'); },
       removeItem() { throw new Error('SecurityError'); },
     };
-    assert.equal(handoffSend('chart-craft', { data: 'x' }), false);
-    assert.equal(handoffReceive('chart-craft'), null);
+    assert.equal(handoffSend('qr-studio', { data: 'x' }), false);
+    assert.equal(handoffReceive('qr-studio'), null);
   } finally {
     if (origStorage === undefined) delete globalThis.sessionStorage;
     else globalThis.sessionStorage = origStorage;

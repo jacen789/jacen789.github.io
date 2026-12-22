@@ -4,7 +4,7 @@ import { setImmediate as settle } from 'node:timers/promises';
 import { ScreenAwake } from '../shared/screen-awake.js';
 import { CareerStore, CAREER_STORAGE_KEY } from '../games/star-core-arena/js/platform/career.js';
 import { exportRecords, restoreRecords } from '../portal/js/portal-records.js';
-import { matchWorkQuery, routeDroppedFile } from '../portal/js/portal-palette.js';
+import { matchWorkQuery, routeDroppedFile, isDroppableImageFile } from '../portal/js/portal-palette.js';
 
 function fakePage() {
   const doc = new EventTarget();
@@ -82,7 +82,7 @@ test('record backups omit unrelated data, restore missing records and preserve c
   source.setItem('hexa_isle_v1', '{"bestScore":12}');
   source.setItem('orbit_metro_v1', '{"bestPassengers":30}');
   source.setItem('qr_studio_v1', '{"text":"private"}');
-  source.setItem('focus_pulse_v1', '{"totalRounds":5,"tasks":[{"title":"secret-note"}]}');
+  source.setItem('text_forge_v1', '{"paperMode":true,"note":"secret-note"}');
   const backup = exportRecords(source);
   assert.ok(!backup.includes('private'));
   assert.ok(!backup.includes('secret-note'));
@@ -113,7 +113,6 @@ test('one backup covers every game including arena achievements and mastery', ()
     orbit_metro: 'bestPassengers',
     hexa_isle: 'bestScore',
     planet_merge: 'bestScore',
-    pulse_beat: 'bestScore',
     apex_drift: 'bestScore',
   };
   for (const [key, field] of Object.entries(fields)) source.setItem(key + '_v1', JSON.stringify({ [field]: 2 }));
@@ -152,14 +151,19 @@ test('portal palette query matching and file drop router dispatch cleanly', () =
   assert.equal(matchWorkQuery(item, '星轨 竞速'), false);
 
   const csvRoute = routeDroppedFile('sales.csv', 'a,b\n1,2');
-  assert.equal(csvRoute.target, 'chart-craft');
-  assert.equal(csvRoute.payload.raw, 'a,b\n1,2');
+  assert.equal(csvRoute.target, 'text-forge');
+  assert.equal(csvRoute.payload.name, 'sales.csv');
+  assert.equal(csvRoute.payload.text, 'a,b\n1,2');
 
   const mdRoute = routeDroppedFile('notes.md', '# Hello');
-  assert.equal(mdRoute.target, 'mark-deck');
-  assert.equal(mdRoute.payload.content, '# Hello');
+  assert.equal(mdRoute.target, 'text-forge');
+  assert.equal(mdRoute.payload.name, 'notes.md');
+  assert.equal(mdRoute.payload.text, '# Hello');
 
   assert.equal(routeDroppedFile('archive.zip', 'bin'), null);
+  assert.equal(isDroppableImageFile('photo.jpg', ''), true);
+  assert.equal(isDroppableImageFile('unnamed', 'image/webp'), true);
+  assert.equal(isDroppableImageFile('archive.zip', 'application/zip'), false);
 });
 
 test('daily stamp ledger tracks consecutive UTC streaks, builds portal daily tour, and stays isolated from game record backups', async () => {
@@ -288,7 +292,7 @@ test('shared/mobile.js enforces single-entry screen controls across portrait/lan
     body.append(overlaySlot, hudSlot, deckPane);
 
     const scriptEl = new FakeEl('script');
-    scriptEl.dataset = { mobile: 'pulse-beat', orientation: 'landscape' };
+    scriptEl.dataset = { mobile: 'apex-drift', orientation: 'landscape' };
     doc.documentElement = root;
     doc.head = head;
     doc.body = body;
@@ -318,7 +322,7 @@ test('shared/mobile.js enforces single-entry screen controls across portrait/lan
     win.matchMedia = (q) => ({ matches: touch && q.includes('pointer: coarse') });
     win.setTimeout = setTimeout;
     win.clearTimeout = clearTimeout;
-    win.location = { pathname: '/games/pulse-beat/' };
+    win.location = { pathname: '/games/apex-drift/' };
     win.navigator = { maxTouchPoints: touch ? 5 : 0 };
     win.screen = {
       orientation: {
@@ -399,7 +403,7 @@ test('shared/mobile.js enforces single-entry screen controls across portrait/lan
   assert.equal(toggleBtn.parentNode, mob.hudSlot);
   assert.equal(mob.visibleControls().length, 1);
 
-  // Custom element target (mark-deck style): button reparents into deckPane on fullscreen & returns on exit
+  // Custom element target: button reparents into deckPane on fullscreen & returns on exit
   mob.win.screenMode.setTarget({ element: mob.deckPane, enterLabel: '全屏放映', exitLabel: '退出放映' });
   assert.ok(toggleBtn.textContent.includes('全屏放映'));
   toggleBtn.dispatchEvent(new Event('click'));

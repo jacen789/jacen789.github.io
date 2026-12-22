@@ -9,12 +9,6 @@
 | 图片处理与批量打包 | [光影工坊规格](pixel-lab/README.md) | [处理器](pixel-lab/js/processor.js)、[压缩包](pixel-lab/js/zip.js) |
 | 二维码生成与解码 | [星码工坊规格](qr-studio/README.md) | [编码](qr-studio/js/qr-encode.js)、[绘制](qr-studio/js/render.js) |
 | 文本转换和比较 | [全能文本台规格](text-forge/README.md) | [文本引擎](text-forge/js/engine.js) |
-| 计算和换算 | [全能换算器规格](unit-calc/README.md) | [计算引擎](unit-calc/js/engine.js) |
-| Markdown 笔记与幻灯片 | [星笺文档规格](mark-deck/README.md) | [文档引擎](mark-deck/js/engine.js) |
-| 数据透视与矢量图表 | [星图工坊规格](chart-craft/README.md) | [统计引擎](chart-craft/js/engine.js)、[SVG 绘制](chart-craft/js/render.js) |
-| 声波示波器与调音节拍 | [星音台规格](sound-craft/README.md) | [声学引擎](sound-craft/js/engine.js) |
-| 轨道番茄钟与任务队列 | [星钟专注规格](focus-pulse/README.md) | [专注引擎](focus-pulse/js/engine.js) |
-| 对称矢量画板与像素工坊 | [星绘工坊规格](sketch-pad/README.md) | [绘图引擎](sketch-pad/js/engine.js) |
 
 工具默认保留浏览器控件，绝不在点击操作时静默切换方向或全屏；桌面端与手机横屏静默保留顶栏唯一全屏/退出键，手机竖屏提供可按会话收起的横屏提示（与顶栏按键互斥）。像幻灯片放映等局部全屏场景通过 `window.screenMode.setTarget()` 复用同一顶栏入口，不另建第二个全屏按钮。安装清单的 `orientation` 应与共享入口的方向一致，默认使用 `landscape`。
 
