@@ -140,10 +140,15 @@ export class HexaIsleApp {
     this.pinchState = null;
 
     this._toastTimer = null;
+    this._summaryTimer = null;
+    this._lastSummary = null;
+    this._confirmRestartMode = null;
+    this._confirmRestartTimer = null;
     this._rafId = null;
     this._lastFrameTs = 0;
     this._previewDirty = true;
     this._syncMuteBtn = null;
+    this._syncMenuMuteBtn = null;
 
     this.dom = {};
     this.renderer = null;
@@ -182,12 +187,14 @@ export class HexaIsleApp {
       stageWrap: byId('hi-stage-wrap'),
       canvas: byId('hi-canvas'),
       modeBadge: byId('hi-mode-badge'),
+      aiBadge: byId('hi-ai-badge'),
       scoreVal: byId('hi-score-val'),
       tilesPill: byId('hi-tiles-pill'),
       tilesVal: byId('hi-tiles-val'),
       perfectVal: byId('hi-perfect-val'),
       questsPanel: byId('hi-quests-panel'),
       onboardingTip: byId('hi-onboarding-tip'),
+      onboardingText: byId('hi-onboarding-text'),
       aiCoach: byId('hi-ai-coach'),
       aiCoachText: byId('hi-ai-coach-text'),
       takeoverBtn: byId('hi-takeover-btn'),
@@ -195,6 +202,9 @@ export class HexaIsleApp {
       toastText: byId('hi-toast-text'),
       applyHintBtn: byId('hi-apply-hint-btn'),
       toastCloseBtn: byId('hi-toast-close-btn'),
+      tourBar: byId('hi-tour-bar'),
+      tourSummaryBtn: byId('hi-tour-summary-btn'),
+      tourRetryBtn: byId('hi-tour-retry-btn'),
 
       menuBtn: byId('hi-menu-btn'),
       aiBtn: byId('hi-ai-btn'),
@@ -219,6 +229,8 @@ export class HexaIsleApp {
       undoCount: byId('hi-undo-count'),
 
       menuOverlay: byId('hi-menu-overlay'),
+      menuRulesBtn: byId('hi-menu-rules-btn'),
+      menuMuteBtn: byId('hi-menu-mute-btn'),
       careerStrip: byId('hi-career-strip'),
       startClassicBtn: byId('hi-start-classic-btn'),
       startDailyBtn: byId('hi-start-daily-btn'),
@@ -276,8 +288,18 @@ export class HexaIsleApp {
     });
 
     this._syncMuteBtn = bindMuteToggle(this.dom.muteBtn, this.audio);
+    this._syncMenuMuteBtn = bindMuteToggle(this.dom.menuMuteBtn, this.audio);
     this.dom.muteBtn?.addEventListener('click', () => {
+      this._syncMenuMuteBtn?.();
       if (!this.audio.isMuted()) this.audio.playRotate();
+    });
+    this.dom.menuMuteBtn?.addEventListener('click', () => {
+      this._syncMuteBtn?.();
+      if (!this.audio.isMuted()) this.audio.playRotate();
+    });
+    this.dom.menuRulesBtn?.addEventListener('click', () => {
+      this.audio.unlock();
+      openDialog(this.dom.rulesDialog);
     });
 
     // Toast 控制
@@ -289,6 +311,24 @@ export class HexaIsleApp {
     this.dom.toastCloseBtn?.addEventListener('click', () => {
       this.hintMove = null;
       this._hideToast();
+    });
+
+    // 终局赏岛快捷条
+    this.dom.tourSummaryBtn?.addEventListener('click', () => {
+      this.audio.unlock();
+      if (this._lastSummary) {
+        this._openSummaryDialog(this._lastSummary.summary, this._lastSummary.isNewBest);
+      } else if (this.game.phase === 'gameover') {
+        this._openSummaryDialog(this.game.getSummaryStats(), false);
+      }
+      this._syncTourBar();
+    });
+    this.dom.tourRetryBtn?.addEventListener('click', () => {
+      this.audio.unlock();
+      this.startNewRun(this.game.mode);
+    });
+    this.dom.summaryDialog?.addEventListener('close', () => {
+      this._syncTourBar();
     });
 
     // 镜头按钮
@@ -321,20 +361,20 @@ export class HexaIsleApp {
       this.performUndo();
     });
 
-    // 模式菜单按钮
+    // 模式菜单按钮（中盘进行中 >=3 步时开启二次点击确认，避免误清进度）
     this.dom.startClassicBtn?.addEventListener('click', () => {
       this.audio.unlock();
-      this.startNewRun('classic');
+      this._requestStartMode('classic');
     });
 
     this.dom.startDailyBtn?.addEventListener('click', () => {
       this.audio.unlock();
-      this.startNewRun('daily');
+      this._requestStartMode('daily');
     });
 
     this.dom.demoBtn?.addEventListener('click', () => {
       this.audio.unlock();
-      this.startNewRun('classic', { demo: true });
+      this._requestStartMode('classic', { demo: true });
     });
 
     this.dom.resumeBtn?.addEventListener('click', () => {
@@ -400,17 +440,103 @@ export class HexaIsleApp {
 
   _showMenuOverlay(visible) {
     if (!this.dom.menuOverlay) return;
+    if (!visible) this._clearRestartConfirm();
     this.dom.menuOverlay.hidden = !visible;
     if (this.dom.resumeBtn) {
       this.dom.resumeBtn.hidden = !(this.hasStartedSession && this.game.phase === 'playing');
     }
+    this._syncTourBar();
+    this._syncAiCoach();
+  }
+
+  _clearSummaryTimer() {
+    if (this._summaryTimer) {
+      clearTimeout(this._summaryTimer);
+      this._summaryTimer = null;
+    }
+  }
+
+  _clearRestartConfirm() {
+    if (this._confirmRestartTimer) {
+      clearTimeout(this._confirmRestartTimer);
+      this._confirmRestartTimer = null;
+    }
+    this._confirmRestartMode = null;
+    if (this.dom.startClassicBtn) this.dom.startClassicBtn.textContent = '经典无尽拓境';
+    if (this.dom.demoBtn) this.dom.demoBtn.textContent = '看 AI 示范';
+    this._renderDailyLabel();
+  }
+
+  _requestStartMode(mode = 'classic', opts = {}) {
+    const isDemo = Boolean(opts.demo);
+    const guardKey = isDemo ? 'demo' : mode;
+    const needsConfirm = this.hasStartedSession
+      && this.game.phase === 'playing'
+      && this.game.placedCount >= 3;
+
+    if (needsConfirm && this._confirmRestartMode !== guardKey) {
+      this._clearRestartConfirm();
+      this._confirmRestartMode = guardKey;
+      const confirmLabel = '确认重开（清空当前）';
+      if (guardKey === 'classic' && this.dom.startClassicBtn) {
+        this.dom.startClassicBtn.textContent = confirmLabel;
+      } else if (guardKey === 'daily' && this.dom.dailyBtnLabel) {
+        this.dom.dailyBtnLabel.textContent = confirmLabel;
+      } else if (guardKey === 'demo' && this.dom.demoBtn) {
+        this.dom.demoBtn.textContent = confirmLabel;
+      }
+      this._confirmRestartTimer = setTimeout(() => {
+        this._clearRestartConfirm();
+      }, 3200);
+      return false;
+    }
+
+    this._clearRestartConfirm();
+    this.startNewRun(mode, opts);
+    return true;
+  }
+
+  _syncTourBar() {
+    if (!this.dom.tourBar) return;
+    const toastVisible = Boolean(this.dom.toast && !this.dom.toast.hidden);
+    const show = this.game.phase === 'gameover'
+      && !this.dom.summaryDialog?.open
+      && !this._isOverlayBlocking()
+      && !toastVisible;
+    this.dom.tourBar.hidden = !show;
+  }
+
+  _syncAiBadge() {
+    if (!this.dom.aiBadge) return;
+    if (this.aiEnabled && this.game.phase === 'playing') {
+      this.dom.aiBadge.hidden = false;
+      this.dom.aiBadge.textContent = 'AI 托管';
+      this.dom.aiBadge.classList.remove('is-takeover');
+    } else if (this.usedAi && this.hasStartedSession) {
+      this.dom.aiBadge.hidden = false;
+      this.dom.aiBadge.textContent = '已接管 · 练习';
+      this.dom.aiBadge.classList.add('is-takeover');
+    } else {
+      this.dom.aiBadge.hidden = true;
+      this.dom.aiBadge.classList.remove('is-takeover');
+    }
+  }
+
+  _syncOnboardingCopy() {
+    if (!this.dom.onboardingText) return;
+    const isCoarse = typeof window !== 'undefined'
+      && typeof window.matchMedia === 'function'
+      && window.matchMedia('(pointer: coarse)').matches;
+    this.dom.onboardingText.textContent = isCoarse
+      ? '轻点空位预览 · 再点同格拼合'
+      : '悬停空位预览 · 单击拼合 · 滚轮 / R 旋转';
   }
 
   _renderDailyLabel() {
     if (!this.dom.dailyBtnLabel) return;
     const key = getDailyKey();
     const datePart = key.replace('hexa-isle-daily-', '');
-    this.dom.dailyBtnLabel.textContent = `每日同局 · ${datePart}`;
+    this.dom.dailyBtnLabel.textContent = `每日 · ${datePart.slice(5)}`;
   }
 
   _renderCareerStrip() {
@@ -434,6 +560,9 @@ export class HexaIsleApp {
   }
 
   startNewRun(mode = 'classic', { demo = false } = {}) {
+    this._clearSummaryTimer();
+    this._clearRestartConfirm();
+    this._lastSummary = null;
     this.game.start({ mode });
     this.game.consumeEvents();
     this.renderer?.resetEffects();
@@ -441,7 +570,7 @@ export class HexaIsleApp {
     this.summaryRecorded = false;
     this.aiEnabled = Boolean(demo);
     this.usedAi = this.aiEnabled;
-    this._aiTimer = 0.25;
+    this._aiTimer = 0.35;
     this._aiPendingMove = null;
     this._firstTileHint = null;
     this.hoverSlot = null;
@@ -452,17 +581,21 @@ export class HexaIsleApp {
     this._previewDirty = true;
 
     if (this.dom.aiBtn) {
+      this.dom.aiBtn.disabled = false;
       this.dom.aiBtn.setAttribute('aria-pressed', String(this.aiEnabled));
       const label = this.dom.aiBtn.querySelector('#hi-ai-label');
       if (label) label.textContent = this.aiEnabled ? 'AI中' : 'AI';
     }
 
+    this._syncOnboardingCopy();
     this._showMenuOverlay(false);
     this._hideToast();
-    this._syncAiCoach(this.aiEnabled ? 'AI 示范：寻找相同地貌贴边，推进浮标补块' : '');
+    this._syncAiBadge();
+    this._syncAiCoach(this.aiEnabled ? 'AI：寻找相同地貌贴边，推进浮标补块' : '');
     if (this.dom.onboardingTip) {
       this.dom.onboardingTip.hidden = this.aiEnabled;
     }
+    this._syncTourBar();
 
     // 同步 URL 查询参数（仅使用安全纯前端 query）
     try {
@@ -492,7 +625,7 @@ export class HexaIsleApp {
     }
     this._previewDirty = true;
     if (this.autoAlign) {
-      this._showToast('已手动旋转当前地块 60°', { duration: 1300 });
+      this._showToast('已手动旋转 60°（本格锁定朝向）', { duration: 1300 });
     }
   }
 
@@ -512,7 +645,13 @@ export class HexaIsleApp {
 
   _syncAiCoach(msg) {
     if (!this.dom.aiCoach) return;
-    const show = Boolean(this.aiEnabled && this.game.phase === 'playing' && !this._isOverlayBlocking());
+    const toastVisible = Boolean(this.dom.toast && !this.dom.toast.hidden);
+    const show = Boolean(
+      this.aiEnabled
+      && this.game.phase === 'playing'
+      && !this._isOverlayBlocking()
+      && !toastVisible
+    );
     this.dom.aiCoach.hidden = !show;
     if (show && msg && this.dom.aiCoachText) {
       this.dom.aiCoachText.textContent = msg;
@@ -520,18 +659,20 @@ export class HexaIsleApp {
   }
 
   toggleAiMode(forceState) {
+    if (this.game.phase !== 'playing' && forceState !== false) return;
     const next = typeof forceState === 'boolean' ? forceState : !this.aiEnabled;
     if (next === this.aiEnabled && typeof forceState === 'boolean') return;
     this.aiEnabled = next;
     this._aiPendingMove = null;
-    this._aiTimer = 0.16;
+    this._aiTimer = 0.25;
     if (this.aiEnabled && this.game.phase === 'playing') this.usedAi = true;
     if (this.dom.aiBtn) {
       this.dom.aiBtn.setAttribute('aria-pressed', String(this.aiEnabled));
       const label = this.dom.aiBtn.querySelector('#hi-ai-label');
       if (label) label.textContent = this.aiEnabled ? 'AI中' : 'AI';
     }
-    this._syncAiCoach(this.aiEnabled ? 'AI 示范：观察相同地貌贴边，随时点格接管' : '');
+    this._syncAiBadge();
+    this._syncAiCoach(this.aiEnabled ? 'AI：观察相同地貌贴边，随时点格接管' : '');
     if (this.aiEnabled && this.dom.onboardingTip) this.dom.onboardingTip.hidden = true;
     this._showToast(
       this.aiEnabled ? 'AI 自动拓境已开启（本局不覆盖生涯纪录）' : '已切换为手动拼岛',
@@ -667,6 +808,7 @@ export class HexaIsleApp {
   }
 
   performUndo() {
+    this._clearSummaryTimer();
     const wasGameOver = this.game.phase === 'gameover';
     const res = this.game.undo();
     if (!res.ok) {
@@ -676,8 +818,10 @@ export class HexaIsleApp {
       return;
     }
     if (wasGameOver && this.game.phase !== 'gameover') {
+      this._lastSummary = null;
       this.summaryRecorded = false;
       if (this.dom.summaryDialog?.open) closeDialogSafely(this.dom.summaryDialog);
+      this._syncTourBar();
     }
     this.game.consumeEvents();
     this.hintMove = null;
@@ -690,6 +834,17 @@ export class HexaIsleApp {
   }
 
   _handleGameOver(summary) {
+    this.aiEnabled = false;
+    this._aiPendingMove = null;
+    if (this.dom.aiBtn) {
+      this.dom.aiBtn.setAttribute('aria-pressed', 'false');
+      this.dom.aiBtn.disabled = true;
+      const label = this.dom.aiBtn.querySelector('#hi-ai-label');
+      if (label) label.textContent = 'AI';
+    }
+    this._syncAiCoach();
+    this._syncAiBadge();
+
     this.audio.playGameOver();
     let isNewBest = false;
     if (!this.summaryRecorded && !this.usedAi) {
@@ -708,23 +863,28 @@ export class HexaIsleApp {
       this.summaryRecorded = true;
     }
 
+    this._lastSummary = { summary, isNewBest };
+    this._clearSummaryTimer();
     this.fitCameraToIsland(false);
+    this._syncTourBar();
 
     // 稍作停顿让最后一块落子烟花绽放完毕，再弹出优雅结算面板
-    setTimeout(() => {
+    this._summaryTimer = setTimeout(() => {
+      this._summaryTimer = null;
       if (this.game.phase !== 'gameover') return;
       this._openSummaryDialog(summary, isNewBest);
-    }, 680);
+      this._syncTourBar();
+    }, 520);
   }
 
   _openSummaryDialog(summary, isNewBest) {
     if (!this.dom.summaryDialog) return;
 
     if (this.dom.summaryEyebrow) {
-      const aiSuffix = this.usedAi ? ' · AI 托管（未覆盖纪录）' : '';
+      const aiSuffix = this.usedAi ? ' · AI 练习' : '';
       this.dom.summaryEyebrow.textContent = (summary.mode === 'daily'
-        ? `DAILY ARCHIPELAGO · 每日同局 (${(summary.dailyKey || '').replace('hexa-isle-daily-', '')})`
-        : 'ARCHIPELAGO COMPLETE · 经典无尽拓境竣工') + aiSuffix;
+        ? `每日同局 · ${(summary.dailyKey || '').replace('hexa-isle-daily-', '')}`
+        : '经典无尽拓境竣工') + aiSuffix;
     }
     if (this.dom.summaryTitle) {
       this.dom.summaryTitle.textContent = summary.score >= 2500
@@ -767,6 +927,8 @@ export class HexaIsleApp {
       }
     }
 
+    this._syncAiBadge();
+
     if (this.dom.scoreVal) {
       this.dom.scoreVal.textContent = snap.score.toLocaleString('zh-CN');
     }
@@ -789,7 +951,13 @@ export class HexaIsleApp {
     }
 
     if (this.dom.undoBtn) {
-      this.dom.undoBtn.disabled = !snap.canUndo;
+      this.dom.undoBtn.disabled = false;
+      this.dom.undoBtn.setAttribute('aria-disabled', String(!snap.canUndo));
+      this.dom.undoBtn.classList.toggle('is-unavailable', !snap.canUndo);
+    }
+
+    if (this.dom.aiBtn) {
+      this.dom.aiBtn.disabled = snap.phase !== 'playing' || !snap.currentTile;
     }
 
     if (this.dom.rotateBtn) {
@@ -886,6 +1054,8 @@ export class HexaIsleApp {
       this.dom.applyHintBtn.hidden = !showApplyHint;
     }
     this.dom.toast.hidden = false;
+    this._syncAiCoach();
+    this._syncTourBar();
 
     if (this._toastTimer) {
       clearTimeout(this._toastTimer);
@@ -904,6 +1074,8 @@ export class HexaIsleApp {
       this._toastTimer = null;
     }
     if (this.dom.toast) this.dom.toast.hidden = true;
+    this._syncAiCoach();
+    this._syncTourBar();
   }
 
   // ============================================================================
@@ -1205,6 +1377,7 @@ export class HexaIsleApp {
       event.preventDefault();
       this.audio.toggleMute();
       this._syncMuteBtn?.();
+      this._syncMenuMuteBtn?.();
     } else if (key === '+' || key === '=') {
       event.preventDefault();
       this._stepZoom(1.18);
@@ -1256,14 +1429,14 @@ export class HexaIsleApp {
                 const worldPos = axialToWorld(best.q, best.r);
                 this.targetCamera.x = worldPos.x;
                 this.targetCamera.y = worldPos.y;
-                this._syncAiCoach(`AI 示范：${best.reason || '对齐相同地貌边'}（点格即可接管）`);
-                this._aiTimer = 0.28;
+                this._syncAiCoach(`AI：${best.reason || '对齐相同地貌边'}`);
+                this._aiTimer = 0.62;
               }
             } else {
               const { q, r, rotation } = this._aiPendingMove;
               this._aiPendingMove = null;
               this.placeAt(q, r, rotation);
-              this._aiTimer = 0.28;
+              this._aiTimer = 0.48;
             }
           }
         }

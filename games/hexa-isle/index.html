@@ -14,7 +14,7 @@
   <link rel="manifest" href="./manifest.webmanifest?v=3" />
   <link rel="stylesheet" href="../../shared/fx.css?v=2">
   <link rel="stylesheet" href="../../shared/ui.css">
-  <link rel="stylesheet" href="./css/hexa-isle.css?v=4" />
+  <link rel="stylesheet" href="./css/hexa-isle.css?v=5" />
   <script defer data-mobile="hexa-isle" src="../../shared/mobile.js?v=7"></script>
 </head>
 <body>
@@ -28,6 +28,7 @@
           <strong class="hi-title-name">星屿拓境</strong>
         </div>
         <span class="hi-mode-badge" id="hi-mode-badge" hidden>每日同局</span>
+        <span class="hi-ai-badge" id="hi-ai-badge" hidden>AI 托管</span>
       </div>
 
       <div class="hi-top-center" aria-label="本局得分与剩余地块">
@@ -75,7 +76,7 @@
       <!-- 首次落子轻语引导 -->
       <div class="hi-floating-pill" id="hi-onboarding-tip" role="status" aria-live="polite">
         <span class="hi-pulse-dot" aria-hidden="true"></span>
-        <span>轻点空位预览，调整朝向后再点同格拼合。鼠标悬停预览。</span>
+        <span id="hi-onboarding-text">轻点空位预览，再点同格拼合</span>
       </div>
 
       <!-- AI 示范实时解说条 -->
@@ -87,15 +88,22 @@
       <!-- 最佳落点建议与里程碑提示 Toast -->
       <div class="hi-toast" id="hi-toast" role="status" aria-live="polite" hidden>
         <span class="hi-toast-text" id="hi-toast-text"></span>
-        <button type="button" class="hi-toast-action" id="hi-apply-hint-btn" hidden>采纳落点 (Shift+H)</button>
+        <button type="button" class="hi-toast-action" id="hi-apply-hint-btn" hidden>采纳落点 <span class="hi-kbd-hint">(Shift+H)</span></button>
         <button type="button" class="hi-toast-close" id="hi-toast-close-btn" aria-label="关闭提示">×</button>
+      </div>
+
+      <!-- 终局赏岛悬浮操作条 -->
+      <div class="hi-floating-pill hi-tour-bar" id="hi-tour-bar" role="status" aria-live="polite" hidden>
+        <span>拓境竣工 · 可缩放赏岛</span>
+        <button type="button" class="hi-toast-action" id="hi-tour-summary-btn">查看结算</button>
+        <button type="button" class="hi-toast-action hi-toast-action--ghost" id="hi-tour-retry-btn">再来一局</button>
       </div>
 
       <!-- 右下角镜头控制（缩放 + 自动居中全览 C） -->
       <div class="hi-camera-controls" role="group" aria-label="画布镜头缩放与自动居中">
         <button type="button" class="hi-btn hi-cam-btn" id="hi-zoom-in-btn" aria-label="放大镜头" title="放大 (+)">+</button>
         <button type="button" class="hi-btn hi-cam-btn" id="hi-zoom-out-btn" aria-label="缩小镜头" title="缩小 (-)">−</button>
-        <button type="button" class="hi-btn hi-cam-btn" id="hi-center-btn" aria-label="自动适配全岛视角 (C)" title="全岛居中适配 (C)">◎</button>
+        <button type="button" class="hi-btn hi-cam-btn" id="hi-center-btn" aria-label="自动适配全岛视角 (C)" title="全岛居中适配 (C)">⌖</button>
       </div>
     </main>
 
@@ -133,13 +141,13 @@
 
         <button type="button" class="hi-btn hi-action-btn" id="hi-autoalign-btn"
           aria-pressed="true" aria-label="开关智能自动吸附最佳朝向 (A)" title="悬停边缘空位自动吸附最佳匹配朝向 (A)">
-          <span aria-hidden="true">◎</span>
+          <span aria-hidden="true">⟡</span>
           <span class="hi-action-label">自动吸附</span>
           <kbd class="hi-kbd">A</kbd>
         </button>
 
-        <button type="button" class="hi-btn hi-action-btn hi-action-btn--undo" id="hi-undo-btn"
-          aria-label="一步撤回上一次放置 (Z)" title="一步撤回 (Z，每局 3 次)" disabled>
+        <button type="button" class="hi-btn hi-action-btn hi-action-btn--undo is-unavailable" id="hi-undo-btn"
+          aria-disabled="true" aria-label="一步撤回上一次放置 (Z)" title="一步撤回 (Z，每局 3 次)">
           <span aria-hidden="true">↶</span>
           <span class="hi-action-label">撤回</span>
           <span class="hi-num hi-undo-count" id="hi-undo-count">3</span>
@@ -155,6 +163,10 @@
       <div class="hi-hero-banner">
         <img src="./cover.webp" alt="星屿拓境 HEXA ISLE 浮空六边形群岛封面" class="hi-hero-img" width="640" height="360" />
         <div class="hi-hero-scrim"></div>
+        <div class="hi-hero-tools">
+          <button type="button" class="hi-btn hi-icon-btn" id="hi-menu-rules-btn" aria-label="查看规则与快捷键" title="规则与快捷键 (?)">?</button>
+          <button type="button" class="hi-btn hi-icon-btn" id="hi-menu-mute-btn" aria-pressed="false" aria-label="开关音效 (M)" title="开关音效 (M)">♪</button>
+        </div>
         <div class="hi-hero-copy">
           <span class="hi-eyebrow">HEXA ISLE</span>
           <h1 id="hi-menu-title">星屿拓境</h1>
@@ -282,13 +294,13 @@
       <div class="hi-summary-grid" id="hi-summary-grid"></div>
 
       <div class="hi-summary-actions">
-        <button type="button" class="hi-primary-btn" id="hi-retry-btn">再来一局 (N)</button>
+        <button type="button" class="hi-primary-btn" id="hi-retry-btn">再来一局 <span class="hi-kbd-hint">(N)</span></button>
         <button type="button" class="hi-secondary-btn" id="hi-summary-daily-btn">每日同局挑战</button>
         <button type="button" class="hi-ghost-btn" id="hi-summary-menu-btn">返回主界面</button>
       </div>
     </div>
   </dialog>
 
-  <script type="module" src="./js/app.js?v=3"></script>
+  <script type="module" src="./js/app.js?v=4"></script>
 </body>
 </html>

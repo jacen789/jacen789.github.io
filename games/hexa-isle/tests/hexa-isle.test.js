@@ -25,6 +25,7 @@ import {
   getDailyKey,
 } from '../js/engine.js';
 import {
+  BIOME_STYLE,
   HexaIsleRenderer,
   axialToWorld,
   worldToAxial,
@@ -502,7 +503,7 @@ test('static hygiene: render.js decoupling, innerHTML, SW precache, relative pat
   const html = fs.readFileSync(path.join(GAME_ROOT, 'index.html'), 'utf8');
   assert.ok(html.includes('href="../../index.html"'));
   assert.ok(html.includes('closedby="any"'));
-  assert.ok(html.includes('<script type="module" src="./js/app.js?v=3">'));
+  assert.ok(html.includes('<script type="module" src="./js/app.js?v=4">'));
   assert.equal(html.includes('user-scalable=no'), false);
   assert.equal(html.includes('maximum-scale'), false);
   assert.equal(/(?:src|href)=["']\/(?!\/)/.test(html), false, 'index.html must use strictly relative paths');
@@ -660,3 +661,69 @@ test('HexaIsle AI autonomously plays strong runs, earns quest/perfect refills, a
   assert.equal(app.career.bestScore, 0, 'AI-assisted run must not overwrite human career bestScore');
 });
 
+test('gameover immediately disables AI, clears pending move, caches _lastSummary, and undo resets it cleanly', () => {
+  const app = new HexaIsleApp();
+  app.startNewRun('classic', { demo: true });
+  app.game.quests = [];
+  app.game.tilesRemaining = 1;
+  app.game.queue = [];
+  app._aiPendingMove = { q: 1, r: 0, rotation: 0 };
+
+  const last = app.game.findBestMove();
+  assert.ok(last);
+  assert.equal(app.placeAt(last.q, last.r, last.rotation), true);
+  assert.equal(app.game.phase, 'gameover');
+  assert.equal(app.aiEnabled, false, 'AI must stop immediately on gameover');
+  assert.equal(app._aiPendingMove, null, 'pending AI move must be cleared on gameover');
+  assert.ok(app._lastSummary && app._lastSummary.summary, 'gameover must cache _lastSummary for tour bar reopen');
+
+  // Clear pending timeout so Node test exits promptly
+  app._clearSummaryTimer();
+
+  // Undo out of gameover must reset _lastSummary
+  app.performUndo();
+  assert.equal(app.game.phase, 'playing');
+  assert.equal(app._lastSummary, null, 'undo from gameover must clear cached _lastSummary');
+});
+
+test('mid-run restart guard allows instant 1-tap start at placedCount < 3 and enforces 2-tap confirm at placedCount >= 3', () => {
+  const app = new HexaIsleApp();
+  app.startNewRun('classic');
+  assert.equal(app.game.placedCount, 0);
+
+  // At placedCount === 0 (matches check-pages.py opening flow), restart must execute in 1 tap
+  assert.equal(app._requestStartMode('classic'), true);
+  assert.equal(app._confirmRestartMode, null);
+
+  // Advance 3 moves
+  for (let i = 0; i < 3; i += 1) {
+    const move = app.game.findBestMove();
+    assert.ok(move);
+    assert.equal(app.placeAt(move.q, move.r, move.rotation), true);
+  }
+  assert.equal(app.game.placedCount, 3);
+
+  // First click arms confirm without wiping progress
+  assert.equal(app._requestStartMode('classic'), false);
+  assert.equal(app._confirmRestartMode, 'classic');
+  assert.equal(app.game.placedCount, 3);
+
+  // Second click confirms and resets cleanly
+  assert.equal(app._requestStartMode('classic'), true);
+  assert.equal(app._confirmRestartMode, null);
+  assert.equal(app.game.placedCount, 0);
+});
+
+test('town and rail biomes have clearly distinct base hues (warm terracotta vs cool titanium slate)', () => {
+  assert.notEqual(BIOME_STYLE.town.base, BIOME_STYLE.rail.base);
+  assert.notEqual(BIOME_STYLE.town.baseLight, BIOME_STYLE.rail.baseLight);
+  const parseRgb = (hex) => [
+    parseInt(hex.slice(1, 3), 16),
+    parseInt(hex.slice(3, 5), 16),
+    parseInt(hex.slice(5, 7), 16),
+  ];
+  const [tr, , tb] = parseRgb(BIOME_STYLE.town.base);
+  const [rr, , rb] = parseRgb(BIOME_STYLE.rail.base);
+  assert.ok(tr > tb + 30, `town base ${BIOME_STYLE.town.base} should be warm terracotta (R >> B)`);
+  assert.ok(rb > rr + 15, `rail base ${BIOME_STYLE.rail.base} should be cool slate (B > R)`);
+});

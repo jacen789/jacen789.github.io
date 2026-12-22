@@ -55,23 +55,23 @@ export const BIOME_STYLE = Object.freeze({
   town: Object.freeze({
     id: 'town',
     name: '灯火港镇',
-    base: '#475569',
-    baseLight: '#64748b',
+    base: '#7c3f2c',
+    baseLight: '#9a543d',
     accent: '#f97316',
     bright: '#fdba74',
-    dark: '#334155',
+    dark: '#4a2217',
     badgeBg: 'rgba(124, 45, 18, 0.92)',
-    cliffLeft: '#4c4948',
-    cliffRight: '#312f31',
+    cliffLeft: '#5e3c33',
+    cliffRight: '#3c2520',
   }),
   rail: Object.freeze({
     id: 'rail',
     name: '黄铜星轨',
-    base: '#334155',
-    baseLight: '#475569',
+    base: '#283548',
+    baseLight: '#3b4c63',
     accent: '#e2a84b',
     bright: '#f8d483',
-    dark: '#1e293b',
+    dark: '#162030',
     badgeBg: 'rgba(30, 41, 59, 0.94)',
     cliffLeft: '#475569',
     cliffRight: '#293548',
@@ -462,7 +462,7 @@ function drawRailCurves(ctx, cx, cy, verts, rotatedEdges, radius) {
 
     // 外层黄铜轨道宽线
     ctx.strokeStyle = '#e2a84b';
-    ctx.lineWidth = radius * 0.1;
+    ctx.lineWidth = radius * 0.115;
     ctx.beginPath();
     ctx.moveTo(p0.x, p0.y);
     ctx.quadraticCurveTo(cp.x, cp.y, p1.x, p1.y);
@@ -477,8 +477,8 @@ function drawRailCurves(ctx, cx, cy, verts, rotatedEdges, radius) {
     ctx.stroke();
 
     // 轨道金属高光
-    ctx.strokeStyle = 'rgba(254, 243, 199, 0.55)';
-    ctx.lineWidth = Math.max(1, radius * 0.016);
+    ctx.strokeStyle = 'rgba(254, 240, 138, 0.75)';
+    ctx.lineWidth = Math.max(1.1, radius * 0.02);
     ctx.beginPath();
     ctx.moveTo(p0.x, p0.y);
     ctx.quadraticCurveTo(cp.x, cp.y, p1.x, p1.y);
@@ -1045,7 +1045,7 @@ export class HexaIsleRenderer {
       }
       this.floatingTexts.push({
         x: pos.x,
-        y: pos.y - HEX_RADIUS * 0.45,
+        y: pos.y - HEX_RADIUS * 0.92,
         text: label,
         color: accent,
         age: 0,
@@ -1085,7 +1085,7 @@ export class HexaIsleRenderer {
 
     this.floatingTexts.push({
       x: originPos.x,
-      y: originPos.y - HEX_RADIUS * 0.95,
+      y: originPos.y - HEX_RADIUS * 1.38,
       text: `✦ 任务达成 +${quest.rewardScore} · +${quest.rewardTiles}地块!`,
       color: '#fde047',
       age: 0,
@@ -1210,11 +1210,14 @@ export class HexaIsleRenderer {
     // 9. 活跃浮标任务悬浮徽章（最顶层不被遮挡）
     this._drawQuestBadges(ctx, snapshot.activeQuests || [], interaction.focusedQuestId);
 
-    // 10. 烟花粒子与漂浮加分文字
+    // 10. 烟花粒子
     this.juice.render(ctx);
-    this._drawFloatingTexts(ctx);
 
     ctx.restore(); // end world coords
+
+    // 11. 屏幕空间漂浮加分文字（避免世界坐标误钳制与遮挡浮标）
+    this._drawFloatingTexts(ctx, camera, snapshot.activeQuests || []);
+
     ctx.restore(); // end dpr scale
   }
 
@@ -1608,21 +1611,66 @@ export class HexaIsleRenderer {
     }
   }
 
-  _drawFloatingTexts(ctx) {
+  _drawFloatingTexts(ctx, camera = { x: 0, y: 0, zoom: 1 }, activeQuests = []) {
+    const placedRects = activeQuests.map((quest) => {
+      const qPos = axialToWorld(quest.q, quest.r);
+      const qScreen = worldToScreen(qPos.x, qPos.y - HEX_RADIUS * 0.48, camera, this.width, this.height);
+      return {
+        cx: qScreen.x,
+        sy: qScreen.y,
+        pw: Math.max(58, 70 * camera.zoom),
+        ph: Math.max(28, 34 * camera.zoom),
+      };
+    });
     for (const ft of this.floatingTexts) {
       const t = Math.min(1, ft.age / ft.duration);
       const alpha = t < 0.15 ? t / 0.15 : (1 - Math.max(0, (t - 0.55) / 0.45));
       ctx.save();
       ctx.globalAlpha = Math.max(0, Math.min(1, alpha));
-      ctx.font = `700 ${Math.round(14 * ft.scale)}px "Inter", "PingFang SC", system-ui, sans-serif`;
+      ctx.font = `700 ${Math.round(13.5 * ft.scale)}px "Inter", "PingFang SC", system-ui, sans-serif`;
       const tw = ctx.measureText(ft.text).width;
       const pw = Math.min(this.width - 20, tw + 18);
-      const ph = 26;
+      const ph = 24;
+      const pt = worldToScreen(ft.x, ft.y, camera, this.width, this.height);
       const minX = pw * 0.5 + 10;
       const maxX = Math.max(minX, this.width - pw * 0.5 - 10);
-      const cx = Math.max(minX, Math.min(maxX, ft.x));
-      drawRoundedRect(ctx, cx - pw * 0.5, ft.y - ph * 0.5, pw, ph, 13);
-      ctx.fillStyle = 'rgba(11, 15, 23, 0.88)';
+      const cx = Math.max(minX, Math.min(maxX, pt.x));
+      let sy = Math.max(42, Math.min(this.height - 54, pt.y));
+
+      // Stagger simultaneous popups away from quest buoys and earlier popups;
+      // if pushing upward hits the top edge, step downward instead of stacking flat.
+      const collides = (candY) => placedRects.some((r) => (
+        Math.abs(cx - r.cx) < (pw + r.pw) * 0.5 + 4
+        && Math.abs(candY - r.sy) < (ph + (r.ph || ph)) * 0.5 + 4
+      ));
+      const baseSy = sy;
+      let resolved = !collides(sy);
+      if (!resolved) {
+        for (let step = 1; step <= 6; step += 1) {
+          const upY = baseSy - step * (ph + 6);
+          if (upY < 42) break;
+          if (!collides(upY)) {
+            sy = upY;
+            resolved = true;
+            break;
+          }
+        }
+      }
+      if (!resolved) {
+        const maxY = Math.max(42, this.height - 54);
+        for (let step = 1; step <= 6; step += 1) {
+          const downY = baseSy + step * (ph + 6);
+          if (downY > maxY) break;
+          if (!collides(downY)) {
+            sy = downY;
+            break;
+          }
+        }
+      }
+      placedRects.push({ cx, sy, pw, ph });
+
+      drawRoundedRect(ctx, cx - pw * 0.5, sy - ph * 0.5, pw, ph, 12);
+      ctx.fillStyle = 'rgba(11, 15, 23, 0.9)';
       ctx.fill();
       ctx.strokeStyle = ft.color;
       ctx.lineWidth = 1.4;
@@ -1631,7 +1679,7 @@ export class HexaIsleRenderer {
       ctx.fillStyle = ft.color;
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(ft.text, cx, ft.y + 0.5, pw - 12);
+      ctx.fillText(ft.text, cx, sy + 0.5, pw - 12);
       ctx.restore();
     }
   }
