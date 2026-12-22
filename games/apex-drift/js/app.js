@@ -12,7 +12,7 @@ import { readJson, recordDailyStamp, writeJson } from '../../../shared/game-stor
 import { JuiceBox } from '../../../shared/juice.js';
 import { DriftAudio } from './audio.js';
 import {
-  CIRCUITS, STORAGE_KEY, applyRaceResult, computeAiDriverInput, createDailyCircuit,
+  CIRCUITS, ITEM_TYPES, STORAGE_KEY, applyRaceResult, computeAiDriverInput, createDailyCircuit,
   createRaceSession, decodeGhostChallenge, encodeGhostChallenge, formatRaceTime,
   normalizeRecords, stepRace, summarizeRace,
 } from './engine.js';
@@ -113,13 +113,14 @@ function boot() {
     announce(cameraMode === 'chase25d' ? '已切换至 2.5D 斜俯视视角' : '已切换至经典俯视视角');
   };
 
-  const input = { left: false, right: false, brake: false, drift: false, nitro: false, throttle: true };
+  const input = { left: false, right: false, brake: false, drift: false, nitro: false, useItem: false, throttle: true };
   const clearInputs = () => {
     input.left = false;
     input.right = false;
     input.brake = false;
     input.drift = false;
     input.nitro = false;
+    input.useItem = false;
     document.querySelectorAll('.drive-pad.is-active').forEach((p) => p.classList.remove('is-active'));
   };
 
@@ -155,7 +156,7 @@ function boot() {
       return;
     }
     banner.hidden = false;
-    $('challenge-text').textContent = `幽灵踢馆 · 对手 3 圈 ${formatRaceTime(activeChallenge.totalSec)} · 最快单圈 ${formatRaceTime(activeChallenge.bestLapSec)} (${activeChallenge.medal})`;
+    $('challenge-text').textContent = `幽灵踢馆 · 对手 2 圈 ${formatRaceTime(activeChallenge.totalSec)} · 最快单圈 ${formatRaceTime(activeChallenge.bestLapSec)} (${activeChallenge.medal})`;
   }
 
   function selectCircuit(circuitId, { keepChallenge = false } = {}) {
@@ -205,13 +206,36 @@ function boot() {
   }, '.circuit-card');
 
   function syncHud() {
+    const rankNode = $('hud-rank');
+    if (rankNode) rankNode.textContent = `${session.playerRank || 1} / ${session.totalRacers || 5}`;
     $('hud-lap').textContent = `${session.lap} / ${session.totalLaps}`;
     $('hud-time').textContent = formatRaceTime(session.raceTimeSec);
-    $('hud-speed').textContent = `${Math.round(session.car.speed * 0.62)} km/h`;
+    $('hud-speed').textContent = `${Math.round(session.car.speed * 0.66)} km/h`;
     $('hud-nitro-fill').style.width = `${Math.round(session.car.nitro)}%`;
     const driftNode = $('hud-drift');
     if (driftNode) driftNode.textContent = session.driftScore.toLocaleString();
     $('pad-nitro')?.classList.toggle('is-ready', session.car.nitro >= 25);
+
+    const slot = $('hud-item-slot');
+    const iconEl = $('hud-item-icon');
+    const nameEl = $('hud-item-name');
+    const padItem = $('pad-item');
+    const isRoulette = session.car.rouletteSec > 0 && session.car.rouletteDisplay;
+    const itemDef = isRoulette
+      ? ITEM_TYPES[session.car.rouletteDisplay]
+      : (session.car.heldItem ? ITEM_TYPES[session.car.heldItem] : null);
+    const isArmed = Boolean(itemDef && !isRoulette);
+    if (slot) {
+      slot.classList.toggle('is-roulette', Boolean(isRoulette));
+      slot.classList.toggle('is-armed', isArmed);
+      slot.disabled = !isArmed;
+    }
+    if (iconEl) iconEl.textContent = itemDef ? itemDef.icon : '?';
+    if (nameEl) nameEl.textContent = itemDef ? itemDef.name : '无道具';
+    if (padItem) {
+      padItem.classList.toggle('is-ready', isArmed);
+      padItem.textContent = isArmed ? itemDef.icon : '道具';
+    }
   }
 
   function startRace(circuitId = selectedCircuitId, { demo = false } = {}) {
@@ -287,8 +311,8 @@ function boot() {
       return base.href;
     }
     if (qrSafe && lastSummary) {
-      for (const maxFrames of [24, 18, 12, 8]) {
-        const tok = await encodeGhostChallenge(lastSummary, { maxFrames, quantStep: 6 });
+      for (const [maxFrames, quantStep] of [[24, 8], [18, 10], [12, 12], [8, 16]]) {
+        const tok = await encodeGhostChallenge(lastSummary, { maxFrames, quantStep });
         if (!tok) break;
         const candidate = new URL('./', window.location.href);
         candidate.hash = `ghost=${tok}`;
@@ -334,10 +358,13 @@ function boot() {
     }
 
     const aiTag = summary.usedAi ? ' · AI 领航' : '';
-    $('res-circuit').textContent = `${session.circuit.subtitle}${aiTag} · 漂移分 ${summary.driftScore.toLocaleString()}${summary.apexClips ? ` · 内弯贴心 ×${summary.apexClips}` : ''}`;
+    const rankTag = `第 ${summary.rank} / ${summary.totalRacers} 名`;
+    $('res-circuit').textContent = `${session.circuit.subtitle}${aiTag} · ${rankTag} · 漂移分 ${summary.driftScore.toLocaleString()}${summary.apexClips ? ` · 内弯贴心 ×${summary.apexClips}` : ''}`;
     let headline = summary.usedAi
-      ? 'AI 领航完赛（未覆盖个人纪录）'
-      : (isNewTrackBest ? '刷新赛道纪录 · 幽灵车已更新！' : '完赛冲线');
+      ? `AI 领航完赛 · ${rankTag}`
+      : (summary.rank === 1
+        ? `第 1 名 · 夺冠冲线！${isNewTrackBest ? '（刷新纪录）' : ''}`
+        : `${rankTag} · ${isNewTrackBest ? '刷新赛道纪录！' : '完赛冲线'}`);
     if (!summary.usedAi && summary.challengeDeltaSec !== null) {
       const sign = summary.challengeDeltaSec <= 0 ? '' : '+';
       headline = summary.challengeDeltaSec <= 0
@@ -354,7 +381,7 @@ function boot() {
     if (retryBtn) retryBtn.textContent = activeChallenge ? '再战幽灵' : '挑战幽灵车';
     flow.transition('finished');
     retryBtn?.focus();
-    announce(`完赛冲线，用时 ${formatRaceTime(summary.totalSec)}，评级 ${summary.medal}`);
+    announce(`完赛冲线，${rankTag}，用时 ${formatRaceTime(summary.totalSec)}，评级 ${summary.medal}`);
     shell.syncAwake();
   }
 
@@ -376,6 +403,7 @@ function boot() {
     ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
     ArrowDown: 'brake', KeyS: 'brake', Space: 'drift',
     ShiftLeft: 'nitro', ShiftRight: 'nitro', KeyN: 'nitro',
+    ArrowUp: 'useItem', KeyW: 'useItem', KeyE: 'useItem', KeyF: 'useItem',
   };
   const muteCtrl = bindMuteToggle($('btn-mute'), audio);
   window.addEventListener('keydown', (e) => {
@@ -443,6 +471,12 @@ function boot() {
     input[pad.dataset.action] = down;
   });
 
+  $('hud-item-slot')?.addEventListener('click', () => {
+    if (!flow.is('active') || session.phase !== 'racing') return;
+    audio.unlock();
+    if (aiEnabled) toggleAiMode(false);
+    input.useItem = true;
+  });
   $('btn-ai')?.addEventListener('click', () => toggleAiMode());
   $('btn-demo')?.addEventListener('click', () => startRace(selectedCircuitId, { demo: true }));
   $('btn-takeover')?.addEventListener('click', () => toggleAiMode(false));
@@ -468,7 +502,8 @@ function boot() {
   $('btn-share-score')?.addEventListener('click', async () => {
     const btn = $('btn-share-score');
     const url = await buildChallengeShareUrl();
-    const text = `《极弯漂移》${session.circuit.name} · ${$('res-medal').textContent} · 3 圈 ${$('res-time').textContent}（最快单圈 ${$('res-best-lap').textContent}），点链接同场挑战我的幽灵车！`;
+    const rankTxt = lastSummary ? `第 ${lastSummary.rank} 名` : '';
+    const text = `《极弯漂移》${session.circuit.name} · ${rankTxt} · ${$('res-medal').textContent} · 2 圈 ${$('res-time').textContent}（最快单圈 ${$('res-best-lap').textContent}），点链接同场挑战我的幽灵车！`;
     const res = await shareContent({ title: '极弯漂移 · 幽灵车挑战', text, url });
     if (res === 'copied' || res === 'shared') {
       btn.textContent = res === 'shared' ? '已分享挑战' : '已复制链接';
@@ -506,7 +541,9 @@ function boot() {
     onFrame: (rawDt) => {
       const dt = juice.step(rawDt);
       if (flow.is('lobby') && session.isDemo) {
-        stepRace(session, dt, computeAiDriverInput(session));
+        const demoInp = computeAiDriverInput(session);
+        if (session.car.heldItem && session.car.rouletteSec <= 0) demoInp.useItem = true;
+        stepRace(session, dt, demoInp);
         if (session.car.drifting && !reducedMotion && Math.random() < 0.35) {
           const rearX = session.car.x - Math.cos(session.car.heading) * 16;
           const rearY = session.car.y - Math.sin(session.car.heading) * 16;
@@ -522,8 +559,10 @@ function boot() {
         if (aiEnabled && session.phase === 'racing') {
           session.usedAi = true;
           stepInput = computeAiDriverInput(session);
+          if (session.car.heldItem && session.car.rouletteSec <= 0) stepInput.useItem = true;
         }
         stepRace(session, dt, stepInput);
+        input.useItem = false;
         for (const ev of session.events) {
           if (ev.type === 'countdown') audio.playCountdown(ev.value);
           else if (ev.type === 'go') audio.playCountdown(0);
@@ -532,6 +571,46 @@ function boot() {
             if (!reducedMotion) juice.shake(0.26, 6.5);
             juice.ring(session.car.x, session.car.y, { color: '#fef08a', maxRadius: 56, life: 0.3 });
             if (aiEnabled) syncAiCoach('AI 示范：直道引爆氮气冲刺！');
+          } else if (ev.type === 'boostPad') {
+            audio.playBoostPad();
+            if (!reducedMotion) juice.shake(0.18, 4.5);
+            juice.ring(session.car.x, session.car.y, { color: '#5cc8ff', maxRadius: 64, life: 0.28 });
+            renderer.addCallout(session.car.x, session.car.y, '加速带冲刺!', '#5cc8ff');
+            if (aiEnabled) syncAiCoach('AI 示范：踩上路面加速带爆发提速！');
+          } else if (ev.type === 'itemPickup') {
+            audio.playItemPickup();
+            const def = ITEM_TYPES[ev.itemId];
+            if (def) {
+              renderer.addCallout(session.car.x, session.car.y, `获得 ${def.icon} ${def.name}`, def.color);
+              announce(`获得道具：${def.name}`);
+              if (aiEnabled) syncAiCoach(`AI 示范：获得 ${def.name}，择机释放！`);
+            }
+          } else if (ev.type === 'itemUse') {
+            const def = ITEM_TYPES[ev.itemId];
+            if (ev.isPlayer) {
+              audio.playItemUse(ev.itemId);
+              if (def) {
+                juice.ring(session.car.x, session.car.y, { color: def.color, maxRadius: 66, life: 0.34 });
+                renderer.addCallout(session.car.x, session.car.y, `${def.icon} ${def.name}!`, def.color);
+                if (aiEnabled) syncAiCoach(`AI 示范：释放 ${def.name}！`);
+              }
+            }
+          } else if (ev.type === 'shieldBlock') {
+            audio.playHit(true);
+            if (ev.isPlayer) {
+              juice.ring(session.car.x, session.car.y, { color: '#38bdf8', maxRadius: 70, life: 0.35 });
+              renderer.addCallout(session.car.x, session.car.y, '🛡️ 护盾格挡！', '#7dd3fc');
+            }
+          } else if (ev.type === 'playerHit') {
+            audio.playHit(false);
+            if (!reducedMotion) juice.shake(0.32, 8.5);
+            juice.burst(session.car.x, session.car.y, { count: 14, color: '#fb7185', speed: 165, life: 0.36 });
+            renderer.addCallout(session.car.x, session.car.y, '受击减速!', '#fb7185');
+          } else if (ev.type === 'hit') {
+            audio.playHit(false);
+            if (ev.ownerId === 'player') {
+              renderer.addCallout(session.car.x, session.car.y, `命中 ${ev.targetName}!`, '#f472b6');
+            }
           } else if (ev.type === 'slingshot') {
             audio.playSlingshot(ev.tier, ev.chain);
             juice.burst(session.car.x, session.car.y, { count: 14, color: '#fef08a', speed: 165, life: 0.32 });

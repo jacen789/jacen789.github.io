@@ -116,14 +116,15 @@ export class DriftRenderer {
     const maxY = geometry.bounds.maxY + pad;
     const spanX = Math.max(100, maxX - minX);
     const spanY = Math.max(100, maxY - minY);
-    const scale = Math.min(1.45, 2048 / Math.max(spanX, spanY));
+    const scale = Math.min(0.85, 2800 / Math.max(spanX, spanY));
+    const uScale = scale * 0.5;
     const cw = Math.ceil(spanX * scale);
     const ch = Math.ceil(spanY * scale);
 
     this._cacheKey = key;
     this._cacheBounds = { minX, minY, spanX, spanY };
     this._cacheScale = scale;
-    this._trackUnderside = createOffscreenCanvas(cw, ch);
+    this._trackUnderside = createOffscreenCanvas(spanX * uScale, spanY * uScale);
     this._trackTop = createOffscreenCanvas(cw, ch);
     this._skidCanvas = createOffscreenCanvas(cw, ch);
     this._skidCtx = this._skidCanvas ? this._skidCanvas.getContext('2d') : null;
@@ -131,8 +132,8 @@ export class DriftRenderer {
     if (!this._trackTop || !this._trackUnderside) return;
     const samples = geometry.samples;
 
-    const setupWorld = (c) => {
-      c.setTransform(scale, 0, 0, scale, -minX * scale, -minY * scale);
+    const setupWorld = (c, sFactor = scale) => {
+      c.setTransform(sFactor, 0, 0, sFactor, -minX * sFactor, -minY * sFactor);
       c.lineJoin = 'round';
       c.lineCap = 'round';
     };
@@ -147,9 +148,9 @@ export class DriftRenderer {
       c.closePath();
     };
 
-    // 1. Pre-bake elevated viaduct structural underside (used for 2.5D thickness)
+    // 1. Pre-bake elevated viaduct structural underside at half-res (75% less memory)
     const uctx = this._trackUnderside.getContext('2d');
-    setupWorld(uctx);
+    setupWorld(uctx, uScale);
     traceCenterline(uctx);
     uctx.strokeStyle = 'rgba(2, 6, 14, 0.92)';
     uctx.lineWidth = hw * 2 + 26;
@@ -279,11 +280,11 @@ export class DriftRenderer {
           tctx.translate(sp.x + sp.nx * innerSide * (hw * 0.24), sp.y + sp.ny * innerSide * (hw * 0.24));
           tctx.rotate(sp.heading);
           tctx.strokeStyle = `rgba(254, 240, 138, ${0.42 - k * 0.09})`;
-          tctx.lineWidth = 2.4;
+          tctx.lineWidth = 3.2;
           tctx.beginPath();
-          tctx.moveTo(-6, -11);
-          tctx.lineTo(5, 0);
-          tctx.lineTo(-6, 11);
+          tctx.moveTo(-9, -15);
+          tctx.lineTo(7, 0);
+          tctx.lineTo(-9, 15);
           tctx.stroke();
           tctx.restore();
         }
@@ -322,6 +323,32 @@ export class DriftRenderer {
       tctx.fillRect(0, -hw + c * cellH, 7, cellH);
     }
     tctx.restore();
+
+    // Pre-bake luminous highway Boost Pads (triple cyan/gold chevrons)
+    if (geometry.boostPads?.length) {
+      for (const pad of geometry.boostPads) {
+        const pw = pad.width || hw * 0.52;
+        const pl = pad.length || 88;
+        tctx.save();
+        tctx.translate(pad.x, pad.y);
+        tctx.rotate(pad.heading);
+        fillRoundedRect(tctx, -pl * 0.5, -pw * 0.5, pl, pw, 10, 'rgba(8, 32, 54, 0.92)');
+        strokeRoundedRect(tctx, -pl * 0.5, -pw * 0.5, pl, pw, 10, 'rgba(56, 189, 248, 0.85)', 3);
+        for (let k = -1; k <= 1; k += 1) {
+          const cx = k * 22;
+          tctx.strokeStyle = k === 1 ? '#fef08a' : '#5cc8ff';
+          tctx.lineWidth = 5;
+          tctx.lineCap = 'round';
+          tctx.lineJoin = 'round';
+          tctx.beginPath();
+          tctx.moveTo(cx - 8, -pw * 0.28);
+          tctx.lineTo(cx + 8, 0);
+          tctx.lineTo(cx - 8, pw * 0.28);
+          tctx.stroke();
+        }
+        tctx.restore();
+      }
+    }
   }
 
   stampSkids(newSkids) {
@@ -483,17 +510,24 @@ export class DriftRenderer {
       steerVisual = 0,
       nitroCharge = 0,
       driftChain = 0,
+      bodyColorOverride = null,
+      rimColorOverride = null,
+      shield = false,
+      magnet = false,
+      stun = false,
+      timeSec = 0,
     } = opts;
 
     const base = project(pose.x, pose.y, 0);
     const carAngle = pose.heading + rot;
     const is25d = extrudeScale > 0.05;
+    const carZoom = zoom * 1.15;
 
     const drawCarSlice = (zHeight, drawFn) => {
-      const liftY = zHeight * zoom * extrudeScale;
+      const liftY = zHeight * carZoom * extrudeScale;
       ctx.save();
       ctx.translate(base.x, base.y - liftY);
-      ctx.scale(zoom, zoom * tiltY);
+      ctx.scale(carZoom, carZoom * tiltY);
       ctx.rotate(carAngle);
       drawFn(ctx);
       ctx.restore();
@@ -592,10 +626,10 @@ export class DriftRenderer {
         c.restore();
       }
 
-      const bodyColor = ghost ? (rival ? '#f472b6' : '#5cc8ff') : '#d9a74a';
+      const bodyColor = ghost ? (rival ? '#f472b6' : '#5cc8ff') : (bodyColorOverride || '#d9a74a');
       const rimColor = ghost
         ? (rival ? '#fbcfe8' : '#e0f2fe')
-        : (drifting ? (tier >= 3 ? '#fef08a' : '#5cc8ff') : '#fef3c7');
+        : (drifting ? (tier >= 3 ? '#fef08a' : '#5cc8ff') : (rimColorOverride || '#fef3c7'));
 
       // Sculpted aerodynamic GT silhouette
       c.beginPath();
@@ -631,16 +665,126 @@ export class DriftRenderer {
       strokeRoundedRect(c, -8, -6.8, 17, 13.6, 4.5, ghost ? 'rgba(224,242,254,0.45)' : 'rgba(254,243,199,0.35)', 1);
 
       // Hood racing stripe accent
-      c.fillStyle = ghost ? (rival ? '#fbcfe8' : '#bae6fd') : '#fef08a';
+      c.fillStyle = ghost ? (rival ? '#fbcfe8' : '#bae6fd') : (rimColorOverride || '#fef08a');
       c.fillRect(9.5, -1.8, 7.5, 3.6);
 
       // Raised GT rear wing
       fillRoundedRect(c, -18.5, -10.5, 4.2, 21, 1.5, ghost ? (rival ? '#f472b6' : '#38bdf8') : '#1e293b');
       if (!ghost) {
-        c.fillStyle = driftChain >= 2 ? '#fef08a' : '#f5b942';
+        c.fillStyle = driftChain >= 2 ? '#fef08a' : (rimColorOverride || '#f5b942');
         c.fillRect(-17.8, -9.5, 1.8, 19);
       }
     });
+
+    // Layer 4: Status Auras (Shield forcefield, Magnet overdrive rings, Stun sparks)
+    if (!ghost && (shield || magnet || stun)) {
+      const auraR = 29 * carZoom;
+      const centerLift = (is25d ? 6 : 0) * carZoom * extrudeScale;
+      ctx.save();
+      if (shield) {
+        ctx.fillStyle = 'rgba(56, 189, 248, 0.14)';
+        ctx.strokeStyle = 'rgba(125, 211, 252, 0.88)';
+        ctx.lineWidth = 2.4;
+        ctx.beginPath();
+        ctx.arc(base.x, base.y - centerLift, auraR, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+      if (magnet) {
+        const pulse = 1 + Math.sin(timeSec * 12) * 0.12;
+        ctx.strokeStyle = 'rgba(52, 211, 153, 0.82)';
+        ctx.lineWidth = 2.2;
+        ctx.setLineDash([7, 6]);
+        ctx.beginPath();
+        ctx.arc(base.x, base.y - centerLift, auraR * 1.18 * pulse, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+      if (stun) {
+        ctx.strokeStyle = '#fb7185';
+        ctx.lineWidth = 2;
+        for (let k = 0; k < 3; k += 1) {
+          const ang = timeSec * 10 + k * (Math.PI * 2 / 3);
+          const sx = base.x + Math.cos(ang) * auraR * 0.82;
+          const sy = base.y - centerLift - 12 * carZoom + Math.sin(ang) * auraR * 0.36;
+          ctx.beginPath();
+          ctx.moveTo(sx - 4, sy);
+          ctx.lineTo(sx + 4, sy);
+          ctx.moveTo(sx, sy - 4);
+          ctx.lineTo(sx, sy + 4);
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+  }
+
+  _drawItemBox3D(ctx, box, project, zoom, extrudeScale, timeSec) {
+    const bob = Math.sin(timeSec * 3.8 + box.x * 0.02 + box.y * 0.02) * 6;
+    const base = project(box.x, box.y, 0);
+    const lift = (18 + bob) * zoom * (extrudeScale > 0.05 ? extrudeScale : 0.35);
+    const sz = Math.max(11, 18 * zoom);
+    ctx.save();
+    // Ground shadow
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.42)';
+    ctx.beginPath();
+    ctx.ellipse(base.x, base.y, sz * 0.8, sz * 0.45, 0, 0, Math.PI * 2);
+    ctx.fill();
+    // Floating glowing gold/cyan mystery cube
+    const bx = base.x - sz * 0.5;
+    const by = base.y - lift - sz * 0.5;
+    fillRoundedRect(ctx, bx, by, sz, sz, 4, 'rgba(245, 185, 66, 0.92)');
+    strokeRoundedRect(ctx, bx, by, sz, sz, 4, '#fef08a', 1.8);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = `900 ${Math.round(sz * 0.72)}px system-ui, -apple-system, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('?', base.x, base.y - lift + 0.5);
+    ctx.restore();
+  }
+
+  _drawOilHazard(ctx, oil, project, zoom, tiltY) {
+    const p = project(oil.x, oil.y, 0);
+    const rx = oil.radius * zoom * 0.92;
+    const ry = oil.radius * zoom * 0.92 * tiltY;
+    ctx.save();
+    ctx.fillStyle = 'rgba(15, 10, 28, 0.88)';
+    ctx.beginPath();
+    ctx.ellipse(p.x, p.y, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(167, 139, 250, 0.65)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = 'rgba(56, 189, 248, 0.28)';
+    ctx.beginPath();
+    ctx.ellipse(p.x - rx * 0.22, p.y - ry * 0.16, rx * 0.34, ry * 0.22, -0.3, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _drawMissile(ctx, m, project, rot, zoom, extrudeScale) {
+    const p = project(m.x, m.y, 10);
+    const ang = m.heading + rot;
+    const len = 18 * zoom;
+    ctx.save();
+    ctx.translate(p.x, p.y - (extrudeScale > 0.05 ? 4 : 0));
+    ctx.rotate(ang);
+    ctx.fillStyle = 'rgba(244, 114, 182, 0.35)';
+    ctx.beginPath();
+    ctx.ellipse(-len * 0.6, 0, len * 0.75, 5 * zoom, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#f472b6';
+    ctx.beginPath();
+    ctx.moveTo(len * 0.65, 0);
+    ctx.lineTo(-len * 0.5, -5.5 * zoom);
+    ctx.lineTo(-len * 0.3, 0);
+    ctx.lineTo(-len * 0.5, 5.5 * zoom);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#fdf2f8';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.restore();
   }
 
   _drawMinimap(ctx, session, ghostPose) {
@@ -680,6 +824,17 @@ export class DriftRenderer {
       ctx.beginPath();
       ctx.arc(ox + ghostPose.x * scale, oy + ghostPose.y * scale, 3.2, 0, Math.PI * 2);
       ctx.fill();
+    }
+
+    // AI rival dots on minimap
+    if (session.rivals?.length) {
+      for (let i = 0; i < session.rivals.length; i += 1) {
+        const rv = session.rivals[i];
+        ctx.fillStyle = rv.color || '#38bdf8';
+        ctx.beginPath();
+        ctx.arc(ox + rv.x * scale, oy + rv.y * scale, 3.1, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
 
     // Player dot + subtle heading cone on minimap
@@ -730,22 +885,22 @@ export class DriftRenderer {
     const anchorX = this.w * 0.5;
     const anchorY = session.isDemo
       ? this.h * 0.34
-      : (is25d ? this.h * 0.65 : this.h * 0.5);
+      : (is25d ? this.h * 0.72 : this.h * 0.5);
 
     // Camera tracking: smooth forward-facing chase in 2.5D, north-up in overhead
     const dt = clamp(dtSec, 0, 0.05);
     if (is25d) {
       const closest = findClosestSample(geom, car.x, car.y);
-      const ahead = geom.samples[(closest.index + 8) % geom.samples.length];
+      const ahead = geom.samples[(closest.index + 12) % geom.samples.length];
       const velAngle = car.speed > 75 ? Math.atan2(car.vy, car.vx) : car.heading;
-      const targetAngle = wrapAngle(ahead.heading + wrapAngle(velAngle - ahead.heading) * 0.48);
-      const angSmooth = 1 - Math.exp(-(session.isDemo ? 2.8 : 4.1) * dt);
+      const targetAngle = wrapAngle(ahead.heading + wrapAngle(velAngle - ahead.heading) * 0.22);
+      const angSmooth = 1 - Math.exp(-(session.isDemo ? 2.2 : 2.6) * dt);
       this.camAngle = wrapAngle(this.camAngle + wrapAngle(targetAngle - this.camAngle) * angSmooth);
     } else {
       this.camAngle = -Math.PI / 2;
     }
 
-    const fwdLead = is25d ? 62 : 0;
+    const fwdLead = is25d ? 115 : 0;
     const lookX = car.x + Math.cos(this.camAngle) * fwdLead + car.vx * (is25d ? 0.14 : 0.22);
     const lookY = car.y + Math.sin(this.camAngle) * fwdLead + car.vy * (is25d ? 0.14 : 0.22);
     const smooth = 1 - Math.exp(-8.5 * dt);
@@ -753,8 +908,8 @@ export class DriftRenderer {
     this.camY = lerp(this.camY, lookY, smooth);
 
     const baseZoom = is25d
-      ? clamp(Math.min(this.w / 690, this.h / 420), 0.78, 1.32)
-      : clamp(Math.min(this.w / 820, this.h / 460), 0.72, 1.15);
+      ? clamp(Math.min(this.w / 1080, this.h / 620), 0.56, 0.96)
+      : clamp(Math.min(this.w / 1240, this.h / 680), 0.50, 0.88);
     const speedFactor = car.nitroActiveSec > 0 ? 0.89 : (car.speed > 340 ? 0.96 : 1.0);
     const targetZoom = baseZoom * (this.reducedMotion ? 1.0 : speedFactor);
     this.camZoom = this.reducedMotion ? baseZoom : lerp(this.camZoom, targetZoom, 1 - Math.exp(-5 * dt));
@@ -900,6 +1055,48 @@ export class DriftRenderer {
       }
     }
 
+    // Active oil slick hazards on road plane
+    if (session.hazards?.length) {
+      for (let i = 0; i < session.hazards.length; i += 1) {
+        const oil = session.hazards[i];
+        if (Math.abs(oil.x - this.camX) > cullSpan || Math.abs(oil.y - this.camY) > cullSpan) continue;
+        const op = project(oil.x, oil.y, 0);
+        queue.push({
+          ry: op.ry - 24,
+          draw: () => this._drawOilHazard(ctx, oil, project, zoom, tiltY),
+        });
+      }
+    }
+
+    // Active mystery item boxes
+    if (session.itemBoxes?.length) {
+      for (let i = 0; i < session.itemBoxes.length; i += 1) {
+        const box = session.itemBoxes[i];
+        if (box.respawnSec > 0) continue;
+        if (Math.abs(box.x - this.camX) > cullSpan || Math.abs(box.y - this.camY) > cullSpan) continue;
+        const bp = project(box.x, box.y, 0);
+        queue.push({
+          ry: bp.ry,
+          draw: () => this._drawItemBox3D(ctx, box, project, zoom, extrudeScale, session.raceTimeSec),
+        });
+      }
+    }
+
+    // Active homing missiles
+    const lockedTargetIds = new Set();
+    if (session.projectiles?.length) {
+      for (let i = 0; i < session.projectiles.length; i += 1) {
+        const m = session.projectiles[i];
+        if (m.targetId) lockedTargetIds.add(m.targetId);
+        if (Math.abs(m.x - this.camX) > cullSpan || Math.abs(m.y - this.camY) > cullSpan) continue;
+        const mp = project(m.x, m.y, 10);
+        queue.push({
+          ry: mp.ry + 6,
+          draw: () => this._drawMissile(ctx, m, project, rot, zoom, extrudeScale),
+        });
+      }
+    }
+
     if (ghostPose) {
       const gp = project(ghostPose.x, ghostPose.y, 0);
       queue.push({
@@ -909,6 +1106,32 @@ export class DriftRenderer {
           rival: Boolean(session.challenge),
         }, project, rot, zoom, tiltY, extrudeScale),
       });
+    }
+
+    // 4 AI Rival cars
+    if (session.rivals?.length) {
+      for (let i = 0; i < session.rivals.length; i += 1) {
+        const rv = session.rivals[i];
+        if (Math.abs(rv.x - this.camX) > cullSpan || Math.abs(rv.y - this.camY) > cullSpan) continue;
+        const rp = project(rv.x, rv.y, 0);
+        queue.push({
+          ry: rp.ry,
+          draw: () => this._drawCar25D(ctx, rv, {
+            nitro: rv.nitroActiveSec > 0,
+            drifting: rv.drifting,
+            tier: rv.driftTier,
+            steerVisual: rv.steerVisual || 0,
+            nitroCharge: rv.nitro,
+            driftChain: rv.driftChain || 0,
+            bodyColorOverride: rv.color,
+            rimColorOverride: rv.rim,
+            shield: rv.shieldSec > 0,
+            magnet: rv.magnetSec > 0,
+            stun: rv.stunSec > 0,
+            timeSec: session.raceTimeSec,
+          }, project, rot, zoom, tiltY, extrudeScale),
+        });
+      }
     }
 
     const cp = project(car.x, car.y, 0);
@@ -921,6 +1144,10 @@ export class DriftRenderer {
         steerVisual: car.steerVisual || 0,
         nitroCharge: car.nitro,
         driftChain: car.driftChain || 0,
+        shield: car.shieldSec > 0,
+        magnet: car.magnetSec > 0,
+        stun: car.stunSec > 0,
+        timeSec: session.raceTimeSec,
       }, project, rot, zoom, tiltY, extrudeScale),
     });
 
@@ -943,6 +1170,39 @@ export class DriftRenderer {
 
     queue.sort((a, b) => a.ry - b.ry);
     for (let i = 0; i < queue.length; i += 1) queue[i].draw();
+
+    // Upright rival name pills & missile lock-on reticles
+    if (!session.isDemo && session.rivals?.length) {
+      ctx.save();
+      ctx.font = '800 10.5px system-ui, -apple-system, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      for (let i = 0; i < session.rivals.length; i += 1) {
+        const rv = session.rivals[i];
+        if (Math.abs(rv.x - this.camX) > cullSpan || Math.abs(rv.y - this.camY) > cullSpan) continue;
+        const p = project(rv.x, rv.y, 28);
+        if (p.x < 10 || p.x > this.w - 10 || p.y < 50 || p.y > this.h - 20) continue;
+        const label = rv.name;
+        const pw = ctx.measureText(label).width + 12;
+        fillRoundedRect(ctx, p.x - pw * 0.5, p.y - 9, pw, 18, 9, 'rgba(9, 13, 24, 0.78)');
+        strokeRoundedRect(ctx, p.x - pw * 0.5, p.y - 9, pw, 18, 9, rv.color || '#38bdf8', 1.2);
+        ctx.fillStyle = rv.rim || '#e2e8f0';
+        ctx.fillText(label, p.x, p.y + 0.5);
+        if (lockedTargetIds.has(rv.id)) {
+          const lr = 24 + Math.sin(session.raceTimeSec * 16) * 3;
+          ctx.strokeStyle = '#f472b6';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y + 18 - lr);
+          ctx.lineTo(p.x + lr, p.y + 18);
+          ctx.lineTo(p.x, p.y + 18 + lr);
+          ctx.lineTo(p.x - lr, p.y + 18);
+          ctx.closePath();
+          ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
 
     // 3. Subtle upper atmospheric depth vignette in 2.5D mode (enhances horizon feel cleanly)
     if (is25d) {
@@ -975,7 +1235,7 @@ export class DriftRenderer {
       ctx.restore();
     }
 
-    // 5. Screen-space Nitro Warp Streaks, Sector Split Delta, Countdown & Minimap
+    // 5. Screen-space Nitro Warp Streaks, Incoming Missile Alert, Sector Split Delta, Countdown & Minimap
     if (!this.reducedMotion && car.nitroActiveSec > 0 && session.phase === 'racing' && !session.isDemo) {
       ctx.save();
       ctx.globalCompositeOperation = 'lighter';
@@ -996,6 +1256,24 @@ export class DriftRenderer {
         ctx.lineTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
         ctx.stroke();
       }
+      ctx.restore();
+    }
+
+    if (session.incomingWarningSec > 0 && session.phase === 'racing' && !session.isDemo) {
+      const warn = '⚠ 导弹来袭！按 ↑/E 开盾或漂移闪避';
+      const pulse = 0.72 + Math.abs(Math.sin(session.raceTimeSec * 12)) * 0.28;
+      ctx.save();
+      ctx.globalAlpha = pulse;
+      ctx.font = '800 13px system-ui, -apple-system, sans-serif';
+      const ww = Math.min(this.w - 24, ctx.measureText(warn).width + 26);
+      const wx = Math.round((this.w - ww) * 0.5);
+      const wy = 92;
+      fillRoundedRect(ctx, wx, wy, ww, 30, 15, 'rgba(136, 19, 55, 0.92)');
+      strokeRoundedRect(ctx, wx, wy, ww, 30, 15, '#fb7185', 1.6);
+      ctx.fillStyle = '#ffe4e6';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(warn, this.w * 0.5, wy + 15);
       ctx.restore();
     }
 
@@ -1038,8 +1316,8 @@ export class DriftRenderer {
       if (session.raceTimeSec < 6 || upcoming.curvature >= 0.035) {
         const isTouch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)')?.matches;
         const cue = isTouch
-          ? '入弯按住「漂移」· 贴内弯赚氮气 · 松手弹射'
-          : '入弯按住 Space 漂移 · 贴内弯赚氮气 · 松手弹射';
+          ? '直道自动稳道 · 吃「?」随机道具 · 踩加速带超车！'
+          : '直道自动稳道 · ←/→ 过弯 · ↑/E 放道具 · Space 漂移';
         ctx.save();
         ctx.font = '700 12.5px system-ui, -apple-system, sans-serif';
         const tw = ctx.measureText(cue).width;
@@ -1063,7 +1341,7 @@ export class DriftRenderer {
   }
 
   /**
-   * Composites the pre-baked track deck + the player's actual 3-lap tire-skid calligraphy
+   * Composites the pre-baked track deck + the player's actual 2-lap tire-skid calligraphy
    * into a crisp editorial PNG art poster (zero duplicate track geometry logic!).
    */
   exportPosterBlob(summary, geometry) {
@@ -1082,7 +1360,7 @@ export class DriftRenderer {
     // Subtle editorial border frame
     strokeRoundedRect(ctx, 28, 28, 1144, 694, 22, 'rgba(148, 163, 184, 0.22)', 1.5);
 
-    // Fit track + 3-lap tire calligraphy centered in main gallery frame
+    // Fit track + 2-lap tire calligraphy centered in main gallery frame
     const boxW = 1040;
     const boxH = 470;
     const scale = Math.min(boxW / this._trackTop.width, boxH / this._trackTop.height);
@@ -1099,7 +1377,7 @@ export class DriftRenderer {
     // Header typography
     ctx.fillStyle = '#5cc8ff';
     ctx.font = '700 14px ui-monospace, SFMono-Regular, monospace';
-    ctx.fillText('APEX DRIFT · 3-LAP DRIFT CALLIGRAPHY', 62, 74);
+    ctx.fillText('APEX DRIFT · 2-LAP DRIFT CALLIGRAPHY', 62, 74);
 
     ctx.fillStyle = '#f8fafc';
     ctx.font = '900 34px system-ui, -apple-system, sans-serif';
@@ -1118,10 +1396,10 @@ export class DriftRenderer {
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     const stats = [
-      ['3 圈总时', formatRaceTime(summary.totalSec)],
+      ['2 圈总时', formatRaceTime(summary.totalSec)],
+      ['最终名次', `第 ${summary.rank || 1} / ${summary.totalRacers || 5} 名`],
       ['最快单圈', formatRaceTime(summary.bestLapSec)],
       ['漂移积分', summary.driftScore.toLocaleString()],
-      ['内弯贴心', `×${summary.apexClips}`],
     ];
     stats.forEach(([label, val], idx) => {
       const sx = 62 + idx * 276;

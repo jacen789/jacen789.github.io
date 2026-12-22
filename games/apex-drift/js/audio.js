@@ -186,4 +186,36 @@ export class DriftAudio extends Synth {
       type: 'triangle',
     });
   }
+
+  playBoostPad() {
+    if (!this.throttle('pad', 180)) return;
+    this.tone({ type: 'sawtooth', freq: 260, endFreq: 760, dur: 0.22, gain: 0.19, filterType: 'lowpass', filterFreq: 1800 });
+  }
+
+  playItemPickup() {
+    this.arp([659.25, 783.99, 1046.5], { step: 0.045, dur: 0.14, gain: 0.2, type: 'triangle' });
+  }
+
+  playItemUse(itemId) {
+    if (itemId === 'turbo') {
+      this.playNitro();
+    } else if (itemId === 'shield') {
+      this.arp([440, 659.25, 880], { step: 0.05, dur: 0.2, gain: 0.2, type: 'sine' });
+    } else if (itemId === 'magnet') {
+      this.arp([523.25, 659.25, 987.77, 1318.5], { step: 0.045, dur: 0.16, gain: 0.19, type: 'triangle' });
+    } else if (itemId === 'missile') {
+      this.tone({ type: 'sawtooth', freq: 780, endFreq: 210, dur: 0.24, gain: 0.22, filterType: 'bandpass', filterFreq: 1100 });
+    } else if (itemId === 'oil') {
+      this.tone({ type: 'sine', freq: 220, endFreq: 110, dur: 0.14, gain: 0.2 });
+    }
+  }
+
+  playHit(blocked = false) {
+    if (blocked) {
+      this.tone({ type: 'triangle', freq: 920, endFreq: 520, dur: 0.16, gain: 0.22 });
+    } else {
+      this.noise({ dur: 0.18, gain: 0.2, filterType: 'lowpass', filterFreq: 720 });
+      this.tone({ type: 'sine', freq: 160, endFreq: 48, dur: 0.22, gain: 0.26 });
+    }
+  }
 }

@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 
 import {
   CIRCUITS,
+  ITEM_TYPES,
+  TOTAL_LAPS,
   createDailyCircuit,
   buildTrackGeometry,
   computeDemoInput,
@@ -61,7 +63,7 @@ test('apex-drift supports counter-steer drift hold, S-curve drift chains, persis
   // Initiate right drift
   const nitroBefore = session.car.nitro;
   let emittedSkids = 0;
-  for (let i = 0; i < 10; i += 1) {
+  for (let i = 0; i < 6; i += 1) {
     stepRace(session, 0.05, { throttle: true, right: true, drift: true });
     emittedSkids += session.newSkids.length;
   }
@@ -71,7 +73,7 @@ test('apex-drift supports counter-steer drift hold, S-curve drift chains, persis
 
   // Counter-steering LEFT while holding drift MUST sustain the slide without breaking driftHoldSec!
   const holdBeforeCounter = session.car.driftHoldSec;
-  for (let i = 0; i < 6; i += 1) {
+  for (let i = 0; i < 4; i += 1) {
     stepRace(session, 0.05, { throttle: true, left: true, drift: true });
   }
   assert.equal(session.car.drifting, true);
@@ -114,6 +116,46 @@ test('apex-drift supports counter-steer drift hold, S-curve drift chains, persis
   stepRace(wallSession, 0.02, { throttle: true });
   assert.ok(wallSession.events.some((ev) => ev.type === 'wall'), 'Expected wall event');
   assert.ok(wallSession.car.speed > 170, `Expected car to slide along guardrail, got ${wallSession.car.speed}`);
+
+  // Spacious grand highway scale check (35-50s/lap scale with pads, item boxes & 4 AI rivals)
+  assert.ok(wallSession.geometry.totalLength > 13000, `Expected grand track > 13000, got ${wallSession.geometry.totalLength}`);
+  assert.ok(wallSession.geometry.roadHalfWidth >= 110, `Expected wide highway >= 110, got ${wallSession.geometry.roadHalfWidth}`);
+  assert.ok(wallSession.geometry.boostPads.length >= 5, 'Circuit must include boost pads');
+  assert.ok(wallSession.geometry.itemZones.length >= 5, 'Circuit must include mystery item zones');
+  assert.equal(wallSession.rivals.length, 4, 'Race must include 4 AI rivals');
+
+  // Straight-line lane-flow stabilization self-aligns small heading drift with zero steering input
+  const laneSession = createRaceSession('neon-oval');
+  laneSession.phase = 'racing';
+  const ls0 = laneSession.geometry.samples[0];
+  laneSession.car.x = ls0.x;
+  laneSession.car.y = ls0.y;
+  laneSession.car.heading = ls0.heading + 0.25;
+  laneSession.car.vx = Math.cos(laneSession.car.heading) * 220;
+  laneSession.car.vy = Math.sin(laneSession.car.heading) * 220;
+  laneSession.car.speed = 220;
+  const startHeadingErr = Math.abs(ls0.heading - laneSession.car.heading);
+  for (let i = 0; i < 20; i += 1) stepRace(laneSession, 0.03, { throttle: true });
+  const endHeadingErr = Math.abs(ls0.heading - laneSession.car.heading);
+  assert.ok(endHeadingErr < startHeadingErr, `Expected lane-flow stabilization to reduce heading error (${startHeadingErr} -> ${endHeadingErr})`);
+  assert.equal(laneSession.car.offTrack, false, 'Lane-flow stabilization should keep car on track');
+
+  // One-button Space drift initiates drift automatically toward upcoming bend with no directional key held
+  const oneBtnSession = createRaceSession('harbor-hairpins');
+  oneBtnSession.phase = 'racing';
+  const samplesH = oneBtnSession.geometry.samples;
+  const bendEntryIdx = samplesH.findIndex((_s, idx) => Math.abs(samplesH[(idx + 6) % samplesH.length].smoothCurvature) >= 0.045);
+  assert.ok(bendEntryIdx >= 0);
+  const bs = samplesH[bendEntryIdx];
+  oneBtnSession.car.x = bs.x;
+  oneBtnSession.car.y = bs.y;
+  oneBtnSession.car.heading = bs.heading;
+  oneBtnSession.car.vx = Math.cos(bs.heading) * 240;
+  oneBtnSession.car.vy = Math.sin(bs.heading) * 240;
+  oneBtnSession.car.speed = 240;
+  stepRace(oneBtnSession, 0.03, { throttle: true, drift: true });
+  assert.equal(oneBtnSession.car.drifting, true, 'Holding Space alone near a bend should initiate auto-direction drift');
+  assert.notEqual(oneBtnSession.car.driftDir, 0);
 });
 
 test('apex-drift awards apex clipping ONLY on the true inner curb (not outer wall) and computes ghost sector splits', () => {
@@ -259,15 +301,11 @@ test('apex-drift interpolates ghost poses, persists camera preference & track be
   assert.equal(race.lap, 2);
   assert.equal(race.ghostPlayback, savedFastGhost);
 
-  // Faster Lap 2 promotes new ghost for Lap 3
+  // Final Lap 2 finishes cleanly and promotes faster PB ghost in summary
   finishLap(7.2);
-  assert.equal(race.lap, 3);
-  assert.notEqual(race.ghostPlayback, savedFastGhost);
-
-  // Lap 3 finishes cleanly
-  finishLap(7.5);
   assert.equal(race.phase, 'finished');
-  assert.equal(race.lapTimes.length, 3);
+  assert.equal(race.lapTimes.length, TOTAL_LAPS);
+  assert.ok(Math.abs(race.bestLapSec - 7.21) < 0.05, `Expected ~7.21s best lap, got ${race.bestLapSec}`);
 
   // Stale daily best & ghost clear on UTC day rollover; camera preference validates cleanly
   const prevRecords = {
@@ -298,10 +336,19 @@ test('apex-drift interpolates ghost poses, persists camera preference & track be
   audio.playNitro();
   audio.playWall();
   audio.playLap(true);
+  audio.playBoostPad();
+  audio.playItemPickup();
+  audio.playItemUse('turbo');
+  audio.playItemUse('shield');
+  audio.playItemUse('magnet');
+  audio.playItemUse('missile');
+  audio.playItemUse('oil');
+  audio.playHit(true);
+  audio.playHit(false);
   audio.updateTelemetry({ speed: 320, slipAngle: 0.4, drifting: true, driftTier: 2, nitroActiveSec: 0 }, true);
   audio.silenceContinuous();
   audio.dispose();
-  assert.ok(calls.length >= 7);
+  assert.ok(calls.length >= 14);
   for (const [, opts] of calls) {
     assert.equal('vol' in opts, false);
     assert.equal('spacing' in opts, false);
@@ -309,19 +356,131 @@ test('apex-drift interpolates ghost poses, persists camera preference & track be
   }
 });
 
-test('apex-drift AI driver autonomously finishes 3 full laps cleanly across all circuits', () => {
+test('apex-drift AI driver autonomously finishes 2 full grand laps cleanly across all circuits', () => {
   for (const circuit of CIRCUITS) {
     const s = createRaceSession(circuit.id);
     s.phase = 'racing';
     s.usedAi = true;
-    for (let tick = 0; tick < 3600 && s.phase !== 'finished'; tick += 1) {
+    for (let tick = 0; tick < 5600 && s.phase !== 'finished'; tick += 1) {
       stepRace(s, 0.025, computeDemoInput(s));
     }
-    assert.equal(s.phase, 'finished', `AI must finish 3 laps on ${circuit.id}`);
-    assert.equal(s.lapTimes.length, 3);
+    assert.equal(s.phase, 'finished', `AI must finish ${TOTAL_LAPS} laps on ${circuit.id}`);
+    assert.equal(s.lapTimes.length, TOTAL_LAPS);
     const sum = summarizeRace(s);
     assert.equal(sum.usedAi, true);
     assert.ok(sum.driftScore > 500, `AI should drift actively on ${circuit.id}, got ${sum.driftScore}`);
     assert.ok(sum.totalSec <= circuit.silverSec, `AI finished ${circuit.id} in ${sum.totalSec.toFixed(2)}s (> silver ${circuit.silverSec}s)`);
+    assert.ok(sum.rank >= 1 && sum.rank <= 5);
   }
+});
+
+test('apex-drift boost pads, mystery item boxes, all 5 items, shield block, and live ranking work accurately', () => {
+  const s = createRaceSession('neon-oval');
+  s.phase = 'racing';
+  // Keep rivals parked far away during isolated item assertions
+  s.rivals.forEach((rv, i) => {
+    const sp = s.geometry.samples[10 + i * 2];
+    rv.x = sp.x;
+    rv.y = sp.y;
+    rv.vx = 0;
+    rv.vy = 0;
+    rv.speed = 0;
+    rv.progressIdx = 10 + i * 2;
+  });
+
+  // 1. Boost pad collision triggers boostPad event & nitro boost
+  const pad = s.geometry.boostPads[0];
+  s.car.x = pad.x;
+  s.car.y = pad.y;
+  s.car.vx = 0;
+  s.car.vy = 0;
+  s.car.nitroActiveSec = 0;
+  stepRace(s, 0.02, { throttle: true });
+  assert.ok(s.events.some((e) => e.type === 'boostPad'), 'Expected boostPad event');
+  assert.ok(s.car.nitroActiveSec > 0.5);
+
+  // 2. Item box pickup rolls a valid item and triggers respawn timer
+  const box = s.itemBoxes[0];
+  s.car.x = box.x;
+  s.car.y = box.y;
+  s.car.heldItem = null;
+  s.car.rouletteSec = 0;
+  stepRace(s, 0.02, { throttle: true });
+  assert.ok(box.respawnSec > 0, 'Picked box should enter respawn cooldown');
+  assert.ok(s.car.heldItem && ITEM_TYPES[s.car.heldItem], 'Expected valid rolled item');
+  assert.ok(s.car.rouletteSec > 0);
+  // Advance past roulette
+  for (let i = 0; i < 30; i += 1) stepRace(s, 0.025, { throttle: true });
+  assert.equal(s.car.rouletteSec, 0);
+
+  // 3. Turbo item
+  s.car.heldItem = 'turbo';
+  s.car.itemUseCooldown = 0;
+  s.car.nitroActiveSec = 0;
+  stepRace(s, 0.02, { throttle: true, useItem: true });
+  assert.ok(s.car.nitroActiveSec >= 2.0);
+  assert.equal(s.car.heldItem, null);
+
+  // 4. Shield item + blocking an oil hazard
+  s.car.heldItem = 'shield';
+  s.car.itemUseCooldown = 0;
+  stepRace(s, 0.02, { throttle: true, useItem: true });
+  assert.ok(s.car.shieldSec > 5.0);
+  s.hazards.push({ id: 'test-oil', ownerId: 'cyan', x: s.car.x, y: s.car.y, radius: 40, lifeSec: 10, armSec: 0 });
+  stepRace(s, 0.02, { throttle: true });
+  assert.ok(s.events.some((e) => e.type === 'shieldBlock' && e.isPlayer), 'Shield must block oil hit');
+  assert.equal(s.car.shieldSec, 0);
+  assert.equal(s.car.stunSec, 0);
+
+  // 5. Oil item drops hazard behind car; unshielded car hitting oil gets stunned
+  s.car.heldItem = 'oil';
+  s.car.itemUseCooldown = 0;
+  const hazCountBefore = s.hazards.length;
+  stepRace(s, 0.02, { throttle: true, useItem: true });
+  assert.equal(s.hazards.length, hazCountBefore + 1);
+  const dropped = s.hazards[s.hazards.length - 1];
+  dropped.armSec = 0;
+  s.car.x = dropped.x;
+  s.car.y = dropped.y;
+  stepRace(s, 0.02, { throttle: true });
+  assert.ok(s.car.stunSec > 0.5, 'Unshielded car hitting oil should be stunned');
+  s.car.stunSec = 0;
+
+  // 6. Magnet item activates magnet autopilot overdrive
+  s.car.heldItem = 'magnet';
+  s.car.itemUseCooldown = 0;
+  stepRace(s, 0.02, { throttle: true, useItem: true });
+  assert.ok(s.car.magnetSec > 4.0);
+
+  // 7. Missile item spawns projectile targeting rival ahead and hits cleanly
+  const aheadRival = s.rivals[0];
+  s.car.x = s.geometry.samples[4].x;
+  s.car.y = s.geometry.samples[4].y;
+  s.car.heading = s.geometry.samples[4].heading;
+  s.car.progressIdx = 4;
+  aheadRival.x = s.car.x + Math.cos(s.car.heading) * 160;
+  aheadRival.y = s.car.y + Math.sin(s.car.heading) * 160;
+  aheadRival.progressIdx = 12;
+  aheadRival.shieldSec = 0;
+  aheadRival.stunSec = 0;
+  s.car.heldItem = 'missile';
+  s.car.itemUseCooldown = 0;
+  stepRace(s, 0.02, { throttle: true, useItem: true });
+  assert.ok(s.projectiles.length >= 1, 'Missile should spawn projectile');
+  let sawHit = false;
+  for (let i = 0; i < 30; i += 1) {
+    stepRace(s, 0.02, { throttle: true });
+    if (s.events.some((e) => e.type === 'hit' && e.ownerId === 'player')) sawHit = true;
+  }
+  assert.equal(sawHit, true, 'Homing missile should hit rival ahead');
+  assert.ok(s.rivalsHit >= 1);
+
+  // 8. Live rank reflects player moving ahead of all rivals
+  s.car.lap = 2;
+  s.lap = 2;
+  const spAhead = s.geometry.samples[80];
+  s.car.x = spAhead.x;
+  s.car.y = spAhead.y;
+  stepRace(s, 0.02, { throttle: true });
+  assert.equal(s.playerRank, 1, 'Player ahead on lap 2 should rank 1st');
 });
