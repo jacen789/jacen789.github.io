@@ -529,6 +529,50 @@ export class PlanetRenderer {
     this.impactShake = 0;
   }
 
+  _pushPopup(pop) {
+    const minY = DANGER_Y + 26;
+    const maxY = FLOOR_Y - 34;
+    const baseY = Math.max(minY, Math.min(maxY, pop.y));
+    const offsets = [0, -32, 32, -64, 64, -96];
+    let bestY = baseY;
+    let bestOverlap = Infinity;
+
+    for (const off of offsets) {
+      const candY = Math.max(minY, Math.min(maxY, baseY + off));
+      let collisions = 0;
+      for (const existing of this.popups) {
+        if (Math.abs(existing.x - pop.x) < 86 && Math.abs(existing.y - candY) < 30) {
+          collisions += 1;
+        }
+      }
+      if (collisions === 0) {
+        bestY = candY;
+        break;
+      }
+      if (collisions < bestOverlap) {
+        bestOverlap = collisions;
+        bestY = candY;
+      }
+    }
+
+    pop.y = bestY;
+    if (this.popups.length >= 6) {
+      // Evict the oldest smallest popup first so milestone banners remain visible.
+      let evictIdx = 0;
+      let evictScore = Infinity;
+      for (let i = 0; i < this.popups.length; i++) {
+        const p = this.popups[i];
+        const score = (p.size || 14) + p.life * 2;
+        if (score < evictScore) {
+          evictScore = score;
+          evictIdx = i;
+        }
+      }
+      this.popups.splice(evictIdx, 1);
+    }
+    this.popups.push(pop);
+  }
+
   ingestEvents(events) {
     for (const ev of events) {
       if (ev.type === 'merge') {
@@ -540,7 +584,7 @@ export class PlanetRenderer {
       } else if (ev.type === 'vaporize') {
         this._spawnVaporizeFx(ev);
       } else if (ev.type === 'shake_charge') {
-        this.popups.push({
+        this._pushPopup({
           x: W * 0.5,
           y: DANGER_Y + 34,
           vy: -36,
@@ -552,7 +596,7 @@ export class PlanetRenderer {
           maxLife: 1.35,
         });
       } else if (ev.type === 'vaporize_charge') {
-        this.popups.push({
+        this._pushPopup({
           x: W * 0.5,
           y: DANGER_Y + 52,
           vy: -36,
@@ -647,7 +691,7 @@ export class PlanetRenderer {
       }
     }
 
-    this.popups.push({
+    this._pushPopup({
       x: W * 0.5,
       y: DANGER_Y + 76,
       vy: -28,
@@ -735,7 +779,7 @@ export class PlanetRenderer {
     const clampedX = Math.max(66, Math.min(W - 66, ev.x));
     const clampedY = Math.max(DANGER_Y + 20, Math.min(FLOOR_Y - 24, ev.y - baseR * 0.4));
     const chainLabel = ev.chain >= 2 ? `${ev.chain}连合! ×${ev.multiplier.toFixed(1)}` : '';
-    this.popups.push({
+    this._pushPopup({
       x: clampedX,
       y: clampedY,
       vy: -44,
@@ -749,7 +793,7 @@ export class PlanetRenderer {
 
     // Milestone banner popup
     if (ev.annihilate) {
-      this.popups.push({
+      this._pushPopup({
         x: W * 0.5,
         y: DANGER_Y + 72,
         vy: -22,
@@ -765,7 +809,7 @@ export class PlanetRenderer {
         this.flashColor = '#fef08a';
       }
     } else if (ev.milestone) {
-      this.popups.push({
+      this._pushPopup({
         x: W * 0.5,
         y: DANGER_Y + 64,
         vy: -24,
@@ -1033,14 +1077,43 @@ export class PlanetRenderer {
   _drawDangerLine(ctx, game) {
     const ratio = Math.min(1, game.dangerTimer / DANGER_GRACE_SEC);
     const active = ratio > 0.01;
-    const pulse = active && !this.reducedMotion ? 0.5 + 0.5 * Math.sin(game.time * 8) : 0.5;
+    let minTop = FLOOR_Y;
+    for (const p of game.planets) {
+      if ((p.spawnImmunity || 0) <= 0) {
+        const top = p.y - p.r;
+        if (top < minTop) minTop = top;
+      }
+    }
+    const proximity = Math.max(0, Math.min(1, (DANGER_Y + 95 - minTop) / 95));
+    const pulse = (active || proximity > 0.1) && !this.reducedMotion
+      ? 0.5 + 0.5 * Math.sin(game.time * (active ? 8 : 3.6 + proximity * 3.2))
+      : 0.5;
 
     ctx.save();
+    if (active || proximity > 0.15) {
+      const bandAlpha = active
+        ? 0.16 + pulse * 0.12
+        : proximity * (0.08 + pulse * 0.07);
+      const bandGrad = ctx.createLinearGradient(0, DANGER_Y - 12, 0, DANGER_Y + 12);
+      const rgb = active || proximity > 0.72 ? '244, 63, 94' : '251, 191, 36';
+      bandGrad.addColorStop(0, `rgba(${rgb}, 0)`);
+      bandGrad.addColorStop(0.5, `rgba(${rgb}, ${bandAlpha.toFixed(3)})`);
+      bandGrad.addColorStop(1, `rgba(${rgb}, 0)`);
+      ctx.fillStyle = bandGrad;
+      ctx.fillRect(WALL_LEFT + 2, DANGER_Y - 12, WALL_RIGHT - WALL_LEFT - 4, 24);
+    }
+
     ctx.setLineDash([8, 6]);
-    ctx.lineWidth = active ? 2.2 : 1.4;
-    ctx.strokeStyle = active
-      ? `rgba(244, 63, 94, ${0.65 + pulse * 0.35})`
-      : 'rgba(226, 168, 75, 0.35)';
+    ctx.lineWidth = active ? 2.2 : 1.5 + proximity * 0.6;
+    if (active) {
+      ctx.strokeStyle = `rgba(244, 63, 94, ${(0.65 + pulse * 0.35).toFixed(3)})`;
+    } else if (proximity > 0.72) {
+      ctx.strokeStyle = `rgba(244, 63, 94, ${(0.52 + proximity * 0.25 + pulse * 0.18).toFixed(3)})`;
+    } else if (proximity > 0.15) {
+      ctx.strokeStyle = `rgba(251, 191, 36, ${(0.48 + proximity * 0.26 + pulse * 0.14).toFixed(3)})`;
+    } else {
+      ctx.strokeStyle = 'rgba(226, 168, 75, 0.48)';
+    }
     ctx.beginPath();
     ctx.moveTo(WALL_LEFT + 4, DANGER_Y);
     ctx.lineTo(WALL_RIGHT - 4, DANGER_Y);
@@ -1048,7 +1121,11 @@ export class PlanetRenderer {
     ctx.setLineDash([]);
 
     // Small brass/amber boundary ticks
-    ctx.fillStyle = active ? '#f43f5e' : 'rgba(226, 168, 75, 0.58)';
+    ctx.fillStyle = active || proximity > 0.72
+      ? '#f43f5e'
+      : proximity > 0.2
+        ? '#fbbf24'
+        : 'rgba(226, 168, 75, 0.68)';
     ctx.fillRect(WALL_LEFT - 1, DANGER_Y - 3, 6, 6);
     ctx.fillRect(WALL_RIGHT - 5, DANGER_Y - 3, 6, 6);
 
@@ -1090,11 +1167,12 @@ export class PlanetRenderer {
     const bob = ready && !this.reducedMotion ? Math.sin(game.time * 3.8) * 1.6 : 0;
     const y = DROP_Y + bob;
 
-    // Predict exact landing Y and check if landing will immediately touch a same-tier planet
-    const landY = game.predictDropY();
+    // Predict exact landing Y ignoring freshly dropped fast-falling planets
+    const landY = game.predictDropY(game.aimX, game.currentTier, { ignoreFalling: true });
     let match = null;
     for (const p of game.planets) {
       if (p.tier !== game.currentTier) continue;
+      if ((p.vy || 0) > 150 && (p.age || 0) < 0.85) continue;
       const dist = Math.hypot(x - p.x, landY - p.y);
       if (Math.abs(dist - spec.r - p.r) < .01) {
         match = p;
@@ -1224,7 +1302,7 @@ export class PlanetRenderer {
       const tw = ctx.measureText(cue).width;
       const pw = tw + 20;
       const px = Math.max(WALL_LEFT + 6, Math.min(WALL_RIGHT - pw - 6, x - pw * 0.5));
-      const py = y + spec.r + 14;
+      const py = Math.max(y + spec.r + 14, DANGER_Y + 18);
       ctx.beginPath();
       roundedRect(ctx, px, py, pw, 24, 12);
       ctx.fillStyle = 'rgba(9, 14, 26, 0.88)';

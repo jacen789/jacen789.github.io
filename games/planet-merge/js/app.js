@@ -109,12 +109,16 @@ function boot() {
   let lastNextRendered = -1;
   let lastShakeCharges = -1;
   let lastShakeDisabled = null;
+  let lastShakeReason = '';
   let lastVaporizeCharges = -1;
   let lastVaporizeDisabled = null;
+  let lastVaporizeReason = '';
   let lastBestTierRendered = -1;
   let lastChainRendered = -1;
   let lastDangerBucket = -1;
   let tipResetTimer = 0;
+  let restartArmedTimer = 0;
+  let modeSwitchArmedTimer = 0;
   let hitstopTimer = 0;
   let aiEnabled = false;
   let aiMove = null;
@@ -124,10 +128,66 @@ function boot() {
   const heldKeys = { left: false, right: false };
   const evoItems = [];
 
+  function syncLiveRecords() {
+    if (game.usedAi) return;
+    let changed = false;
+    if (game.score > records.bestScore) {
+      records.bestScore = game.score;
+      changed = true;
+    }
+    if (game.bestTier > records.bestTier) {
+      records.bestTier = game.bestTier;
+      changed = true;
+    }
+    if (game.bestChain > records.bestChain) {
+      records.bestChain = game.bestChain;
+      changed = true;
+    }
+    if (game.mode === 'daily' && game.dailyKey) {
+      const prevDaily = records.daily[game.dailyKey] || { bestScore: 0, bestTier: 0, bestChain: 0 };
+      const nextScore = Math.max(prevDaily.bestScore || 0, game.score);
+      const nextTier = Math.max(prevDaily.bestTier || 0, game.bestTier);
+      const nextChain = Math.max(prevDaily.bestChain || 0, game.bestChain);
+      if (
+        nextScore !== (prevDaily.bestScore || 0) ||
+        nextTier !== (prevDaily.bestTier || 0) ||
+        nextChain !== (prevDaily.bestChain || 0)
+      ) {
+        records.daily[game.dailyKey] = {
+          bestScore: nextScore,
+          bestTier: nextTier,
+          bestChain: nextChain,
+        };
+        changed = true;
+      }
+    }
+    if (changed) saveRecords(records);
+  }
+
+  function syncConfirmButtons() {
+    if (ui.restartBtn) {
+      const armed = restartArmedTimer > 0;
+      ui.restartBtn.classList.toggle('is-armed', armed);
+      ui.restartBtn.textContent = armed ? '确认?' : '↻';
+      ui.restartBtn.title = armed ? '再点一次或按 R 确认重新开始' : '重新开始 (R)';
+    }
+    if (ui.modeTag) {
+      const armed = modeSwitchArmedTimer > 0;
+      const isDaily = activeMode === 'daily';
+      const dateKey = game.dailyKey || getDailyKey();
+      ui.modeTag.hidden = false;
+      ui.modeTag.classList.toggle('is-daily', isDaily && !armed);
+      ui.modeTag.classList.toggle('is-armed', armed);
+      ui.modeTag.textContent = armed ? '确认切换?' : (isDaily ? `每日 ${dateKey.slice(5)}` : '经典');
+      ui.modeTag.title = isDaily ? '切换为经典模式' : '切换为每日同局';
+    }
+  }
+
   function syncAiCoach(msg) {
     if (!ui.aiCoach) return;
     const show = Boolean(aiEnabled && game.state === 'playing');
     ui.aiCoach.hidden = !show;
+    if (ui.tip) ui.tip.hidden = show;
     if (show && msg && ui.aiCoachText) ui.aiCoachText.textContent = msg;
   }
 
@@ -292,23 +352,51 @@ function boot() {
     ui.vaporizePips.setAttribute('aria-label', `剩余 ${game.vaporizeCharges} 次微尘净化`);
   }
 
+  function getShakeUnavailableReason() {
+    if (game.state !== 'playing') return '先开始游戏后再晃动容器';
+    if (game.shakeCharges <= 0) return '晃动次数已用尽，合出极光星及以上可充能 +1';
+    if (game.planets.length === 0) return '容器为空，先投放星球后再晃动';
+    if (game.shakeCooldown > 0) return `晃动冷却中（${game.shakeCooldown.toFixed(1)}s）`;
+    return '';
+  }
+
+  function getVaporizeUnavailableReason() {
+    if (game.state !== 'playing') return '先开始游戏后再使用微尘净化';
+    if (game.vaporizeCharges <= 0) return '净化充能已用尽，合出金环星及以上可充能 +1';
+    if (!game.hasSmallPlanets()) return '场内暂无星尘或冰卫可净化（未消耗充能）';
+    return '';
+  }
+
   function syncHUD(force = false) {
     if (force || game.score !== lastScoreRendered) {
       lastScoreRendered = game.score;
       if (ui.score) ui.score.textContent = String(game.score);
-      const displayBest = game.usedAi ? records.bestScore : Math.max(records.bestScore, game.score);
-      if (ui.bestPill) ui.bestPill.textContent = game.usedAi ? 'AI 托管' : `最高 ${displayBest}`;
+      if (ui.bestPill) {
+        if (aiEnabled) {
+          ui.bestPill.textContent = 'AI 托管';
+        } else if (game.usedAi) {
+          ui.bestPill.textContent = '已接管 · 练习';
+        } else if (game.mode === 'daily') {
+          const dailyBest = Math.max(records.daily?.[game.dailyKey]?.bestScore || 0, game.score);
+          ui.bestPill.textContent = `今日最高 ${dailyBest}`;
+        } else {
+          const displayBest = Math.max(records.bestScore || 0, game.score);
+          ui.bestPill.textContent = `最高 ${displayBest}`;
+        }
+      }
     }
 
     if (force || game.chainCount !== lastChainRendered) {
       lastChainRendered = game.chainCount;
+      const showChain = Boolean(game.chainCount >= 2 && game.chainTimer > 0);
       if (ui.chainPill) {
-        if (game.chainCount >= 2 && game.chainTimer > 0) {
+        if (showChain) {
           ui.chainPill.hidden = false;
           ui.chainPill.textContent = `${game.chainCount}连合!`;
         } else {
           ui.chainPill.hidden = true;
         }
+        ui.chainPill.parentElement?.classList.toggle('has-chain', showChain);
       }
     }
 
@@ -341,24 +429,36 @@ function boot() {
       }
     }
 
-    const shakeDisabled = game.state !== 'playing' || game.shakeCharges <= 0 || game.shakeCooldown > 0 || game.planets.length === 0;
+    const shakeReason = getShakeUnavailableReason();
+    const shakeDisabled = Boolean(shakeReason);
     if (force || game.shakeCharges !== lastShakeCharges) {
       lastShakeCharges = game.shakeCharges;
       syncShakePips();
     }
-    if (force || shakeDisabled !== lastShakeDisabled) {
+    if (force || shakeDisabled !== lastShakeDisabled || shakeReason !== lastShakeReason) {
       lastShakeDisabled = shakeDisabled;
-      if (ui.shakeBtn) ui.shakeBtn.disabled = shakeDisabled;
+      lastShakeReason = shakeReason;
+      if (ui.shakeBtn) {
+        ui.shakeBtn.setAttribute('aria-disabled', String(shakeDisabled));
+        ui.shakeBtn.classList.toggle('is-unavailable', shakeDisabled);
+        ui.shakeBtn.title = shakeReason || '重力晃动玻璃仓，打破卡顿 (X)';
+      }
     }
 
-    const vaporizeDisabled = game.state !== 'playing' || game.vaporizeCharges <= 0 || !game.hasSmallPlanets();
+    const vaporizeReason = getVaporizeUnavailableReason();
+    const vaporizeDisabled = Boolean(vaporizeReason);
     if (force || game.vaporizeCharges !== lastVaporizeCharges) {
       lastVaporizeCharges = game.vaporizeCharges;
       syncVaporizePips();
     }
-    if (force || vaporizeDisabled !== lastVaporizeDisabled) {
+    if (force || vaporizeDisabled !== lastVaporizeDisabled || vaporizeReason !== lastVaporizeReason) {
       lastVaporizeDisabled = vaporizeDisabled;
-      if (ui.vaporizeBtn) ui.vaporizeBtn.disabled = vaporizeDisabled;
+      lastVaporizeReason = vaporizeReason;
+      if (ui.vaporizeBtn) {
+        ui.vaporizeBtn.setAttribute('aria-disabled', String(vaporizeDisabled));
+        ui.vaporizeBtn.classList.toggle('is-unavailable', vaporizeDisabled);
+        ui.vaporizeBtn.title = vaporizeReason || '微尘净化：清除容器内所有星尘与冰卫，合出金环星及以上充能 +1 (V)';
+      }
     }
 
     if (force || game.bestTier !== lastBestTierRendered) {
@@ -418,6 +518,8 @@ function boot() {
 
   function startRun(mode = activeMode, { demo = false } = {}) {
     clearInput();
+    restartArmedTimer = 0;
+    modeSwitchArmedTimer = 0;
     if (document.activeElement?.classList?.contains('pm-evo-item')) {
       document.activeElement.blur();
     }
@@ -431,10 +533,6 @@ function boot() {
     runStartBestScore = records.bestScore;
     closeGameOver();
     if (ui.titleOverlay) ui.titleOverlay.hidden = true;
-    if (ui.modeTag) {
-      ui.modeTag.hidden = activeMode !== 'daily';
-      ui.modeTag.textContent = activeMode === 'daily' ? `每日 ${getDailyKey().slice(5)}` : '';
-    }
     hitstopTimer = 0;
     aiMove = null;
     aiThinkCooldown = 0.25;
@@ -443,9 +541,35 @@ function boot() {
     game.start({ mode: activeMode });
     if (aiEnabled) game.usedAi = true;
     game.drainEvents();
+    syncConfirmButtons();
     syncAiUI();
     setTip(defaultTip(), 0);
     syncHUD(true);
+  }
+
+  function requestRestart() {
+    audio.unlock();
+    if (game.state === 'playing' && game.dropCount >= 5 && restartArmedTimer <= 0) {
+      restartArmedTimer = 3.0;
+      modeSwitchArmedTimer = 0;
+      syncConfirmButtons();
+      setTip('再点一次 ↻ 或按 R 确认重新开始', 3.0);
+      return;
+    }
+    startRun(activeMode);
+  }
+
+  function requestModeSwitch() {
+    audio.unlock();
+    const nextMode = activeMode === 'daily' ? 'classic' : 'daily';
+    if (game.state === 'playing' && game.dropCount >= 5 && modeSwitchArmedTimer <= 0) {
+      modeSwitchArmedTimer = 3.0;
+      restartArmedTimer = 0;
+      syncConfirmButtons();
+      setTip(`再点一次确认切换到${nextMode === 'daily' ? '每日同局' : '经典模式'}`, 3.0);
+      return;
+    }
+    startRun(nextMode);
   }
 
   function handleDrop() {
@@ -469,6 +593,11 @@ function boot() {
 
   function handleShake() {
     audio.unlock();
+    const reason = getShakeUnavailableReason();
+    if (reason) {
+      setTip(reason, 2.0);
+      return;
+    }
     if (game.shake()) {
       audio.playShake();
       setTip(`重力晃动触发！剩余 ${game.shakeCharges} 次`, 1.8);
@@ -478,22 +607,15 @@ function boot() {
 
   function handleVaporize() {
     audio.unlock();
-    if (game.state !== 'playing') return;
-    if (game.vaporizeCharges <= 0) {
-      setTip('微尘净化充能不足，合成金环星及以上可充能 +1！', 2.0);
-      return;
-    }
-    if (!game.hasSmallPlanets()) {
-      setTip('容器内暂无星尘或冰卫可净化（未消耗充能）。', 1.8);
+    const reason = getVaporizeUnavailableReason();
+    if (reason) {
+      setTip(reason, 2.0);
       return;
     }
     const res = game.vaporizeSmall();
     if (res) {
       audio.playVaporize(res.count);
-      if (!game.usedAi && game.score > records.bestScore) {
-        records.bestScore = game.score;
-        saveRecords(records);
-      }
+      syncLiveRecords();
       setTip(`微尘净化清除 ${res.count} 颗碎屑（+${res.points} 分）· 剩余 ${game.vaporizeCharges} 次`, 2.2);
       syncHUD(true);
     }
@@ -565,6 +687,7 @@ function boot() {
   });
 
   ui.takeoverBtn?.addEventListener('click', () => toggleAiMode(false));
+  ui.modeTag?.addEventListener('click', requestModeSwitch);
   ui.aiBtn?.addEventListener('click', () => toggleAiMode());
   ui.holdBtn?.addEventListener('click', handleSwap);
   ui.shakeBtn?.addEventListener('click', handleShake);
@@ -581,10 +704,7 @@ function boot() {
     }
   });
 
-  ui.restartBtn?.addEventListener('click', () => {
-    audio.unlock();
-    startRun(activeMode);
-  });
+  ui.restartBtn?.addEventListener('click', requestRestart);
 
   // Native <dialog> close handling (always reset returnValue per Modern Web Guidance)
   ui.overDialog?.addEventListener('close', () => {
@@ -624,8 +744,7 @@ function boot() {
 
     if (lower === 'r') {
       e.preventDefault();
-      audio.unlock();
-      startRun(activeMode);
+      requestRestart();
       return;
     }
 
@@ -687,6 +806,7 @@ function boot() {
   // Initial setup
   buildTitleParade();
   buildEvolutionBar();
+  syncConfirmButtons();
   syncAiUI();
   syncMuteUI();
   syncTitleRecord();
@@ -700,6 +820,7 @@ function boot() {
     game.start({ mode: 'classic' });
     game.state = 'idle';
     game.drainEvents();
+    syncConfirmButtons();
     syncHUD(true);
   }
 
@@ -750,7 +871,7 @@ function boot() {
                 handleDrop();
                 aiMove = null;
                 aiSwappedThisTurn = false;
-                aiThinkCooldown = 0.24;
+                aiThinkCooldown = 0.42;
               } else {
                 game.moveAim(Math.sign(dx) * Math.min(Math.abs(dx), 420 * dt));
               }
@@ -791,10 +912,7 @@ function boot() {
               } else if (ev.milestone || bonuses.length > 0) {
                 setTip(`里程碑达成：${TIERS[ev.tier].name}${bonusSuffix}`, 2.8);
               }
-              if (!game.usedAi && game.score > records.bestScore) {
-                records.bestScore = game.score;
-                saveRecords(records);
-              }
+              syncLiveRecords();
             } else if (ev.type === 'danger') {
               audio.playDangerTick();
             } else if (ev.type === 'gameover') {
@@ -803,6 +921,16 @@ function boot() {
             }
           }
         }
+      }
+
+      if (restartArmedTimer > 0) {
+        restartArmedTimer = Math.max(0, restartArmedTimer - dt);
+        if (restartArmedTimer === 0) syncConfirmButtons();
+      }
+
+      if (modeSwitchArmedTimer > 0) {
+        modeSwitchArmedTimer = Math.max(0, modeSwitchArmedTimer - dt);
+        if (modeSwitchArmedTimer === 0) syncConfirmButtons();
       }
 
       if (tipResetTimer > 0) {

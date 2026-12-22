@@ -387,8 +387,8 @@ test('Module imports, storage key, SW precache, and Orbital Titanium hygiene che
 
   const htmlText = fs.readFileSync(path.join(GAME_ROOT, 'index.html'), 'utf8');
   assert.ok(htmlText.includes('href="../../index.html"'));
-  assert.ok(htmlText.includes('./css/planet-merge.css?v=5'));
-  assert.ok(htmlText.includes('./js/app.js?v=5'));
+  assert.ok(htmlText.includes('./css/planet-merge.css?v=6'));
+  assert.ok(htmlText.includes('./js/app.js?v=6'));
   assert.ok(htmlText.includes('id="pm-vaporize-btn"'));
   assert.equal(/maximum-scale|user-scalable\s*=\s*no/i.test(htmlText), false, 'viewport must not block user zoom');
   assert.ok(fs.existsSync(path.join(GAME_ROOT, 'cover.webp')), 'cover.webp must remain intact');
@@ -505,3 +505,24 @@ test('Slow settled same-tier planets resting 1.5px apart merge cleanly without s
   assert.ok(events.some((e) => e.type === 'merge' && e.tier === 4), 'Expected settled same-tier pair 1.5px apart to merge');
 });
 
+test('predictDropY ignores fast-falling fresh planets when ignoreFalling is true', () => {
+  const g = new PlanetMergeGame().start({ seed: 808 });
+  const r = TIERS[g.currentTier].r;
+  const settledR = TIERS[2].r;
+  const falling = g._createPlanet(1, g.aimX, 210, 0, 320, { spawnImmunity: 0 });
+  falling.age = 0.2;
+  const settled = g._createPlanet(2, g.aimX, FLOOR_Y - settledR, 0, 0, { spawnImmunity: 0 });
+  settled.age = 2.0;
+  g.planets = [falling, settled];
+
+  const defaultY = g.predictDropY(g.aimX, g.currentTier);
+  assert.equal(defaultY, falling.y - (r + falling.r), 'default predictDropY should retain exact raycast against all planets');
+
+  const previewY = g.predictDropY(g.aimX, g.currentTier, { ignoreFalling: true });
+  assert.equal(previewY, settled.y - (r + settled.r), 'preview predictDropY should skip fresh fast-falling planets and land on settled stack');
+});
+
+test('all 11 planet tiers have distinct base colors', () => {
+  const colors = TIERS.map((t) => t.color.toLowerCase());
+  assert.equal(new Set(colors).size, TIERS.length, `expected ${TIERS.length} distinct tier colors, got ${colors.join(', ')}`);
+});

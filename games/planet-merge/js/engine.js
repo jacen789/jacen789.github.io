@@ -39,9 +39,9 @@ export const TIERS = Object.freeze([
   Object.freeze({ tier: 4, name: '海蓝星', en: 'OCEANUS', r: 44, color: '#38bdf8', accent: '#bae6fd', shadow: '#075985', pts: 44 }),
   Object.freeze({ tier: 5, name: '金环星', en: 'SATURN', r: 53, color: '#e2a84b', accent: '#fef3c7', shadow: '#92400e', pts: 80, hasRing: true }),
   Object.freeze({ tier: 6, name: '赤焰星', en: 'FLARE', r: 63, color: '#f43f5e', accent: '#fecdd3', shadow: '#881337', pts: 140 }),
-  Object.freeze({ tier: 7, name: '极光星', en: 'AURORA', r: 74, color: '#34d399', accent: '#d1fae5', shadow: '#065f46', pts: 240 }),
+  Object.freeze({ tier: 7, name: '极光星', en: 'AURORA', r: 74, color: '#a855f7', accent: '#f3e8ff', shadow: '#581c87', pts: 240 }),
   Object.freeze({ tier: 8, name: '白矮星', en: 'WHITE DWARF', r: 86, color: '#e0f2fe', accent: '#ffffff', shadow: '#0284c7', pts: 400 }),
-  Object.freeze({ tier: 9, name: '超新星', en: 'SUPERNOVA', r: 99, color: '#fbbf24', accent: '#fef9c3', shadow: '#b45309', pts: 700, hasCorona: true }),
+  Object.freeze({ tier: 9, name: '超新星', en: 'SUPERNOVA', r: 99, color: '#f59e0b', accent: '#fde047', shadow: '#9a3412', pts: 700, hasCorona: true }),
   Object.freeze({ tier: 10, name: '耀阳主星', en: 'SOLAR SOVEREIGN', r: 112, color: '#fef08a', accent: '#ffffff', shadow: '#d97706', pts: 1500, hasCorona: true, isUltimate: true }),
 ]);
 
@@ -369,10 +369,11 @@ export class PlanetMergeGame {
   /**
    * 计算指定列与星阶的预测落点 Y，用于渲染虚线落轨与 AI 智能决策
    */
-  predictDropY(x = this.aimX, tier = this.currentTier) {
+  predictDropY(x = this.aimX, tier = this.currentTier, { ignoreFalling = false } = {}) {
     const r = TIERS[tier].r;
     let landingY = this.floorY - r;
     for (const p of this.planets) {
+      if (ignoreFalling && (p.vy || 0) > 150 && (p.age || 0) < 0.85) continue;
       const dx = x - p.x;
       const sumR = r + p.r;
       if (Math.abs(dx) < sumR) {
