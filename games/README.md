@@ -13,7 +13,6 @@
 | **星核竞技场 · STAR CORE ARENA** | 十台机甲实时 5v5 峡谷攻防，支持单人辅助、AI 代打与 2–10 人 WebRTC 联机 | [./star-core-arena/](./star-core-arena/) | [总览与分册](./star-core-arena/README.md) |
 | **星屿拓境 · HEXA ISLE** | 六边形浮空群岛拼图筑城，智能吸附朝向、完美六契、浮标任务与 3 次撤回 | [./hexa-isle/](./hexa-isle/) | [规格](./hexa-isle/README.md) |
 | **星轨地铁 · ORBIT METRO** | 极简轨道调度策略，3 张城市图、跨河隧道、多线换乘、周度升级与智能建议、三站自动通车开局 | [./orbit-metro/](./orbit-metro/) | [规格](./orbit-metro/README.md) |
-| **合星物语 · PLANET MERGE** | 真实 2D 物理重力舱，精确落点虚影、同阶共振高亮、暂存震舱与微尘净化 | [./planet-merge/](./planet-merge/) | [规格](./planet-merge/README.md) |
 | **极弯漂移 · APEX DRIFT** | 2.5D 追尾霓虹大环道道具竞速，两圈 5 车同场竞逐、加速带与 5 种随机道具、反打侧滑蓄能、胎痕海报与零后端幽灵车挑战 | [./apex-drift/](./apex-drift/) | [规格](./apex-drift/README.md) |
 
 详见[作品库总览](../README.md)、[单作品规格模板](../docs/work-spec-template.md)与[星核竞技场技术说明](./star-core-arena/README.md)。

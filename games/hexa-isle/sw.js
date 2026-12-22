@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js');
 
 const CACHE_PREFIX = 'hexa-isle-';
-const CACHE_NAME = `${CACHE_PREFIX}v29`;
+const CACHE_NAME = `${CACHE_PREFIX}v30`;
 const APP_SHELL = [
   '../../shared/celebrate.js',
   '../../shared/fx.css',

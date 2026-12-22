@@ -263,9 +263,9 @@ test('shared/app-kit shareContent uses navigator.share, handles AbortError, and 
       canShare: ({ files }) => Array.isArray(files) && files.length === 1,
       share: async (p) => { sharedPayload = p; },
     });
-    const fakeFile = { name: 'qr.png' };
-    assert.equal(await shareContent({ title: 'QR', text: 'hello', url: 'https://example.org', files: [fakeFile] }), 'shared');
-    assert.deepEqual(sharedPayload, { title: 'QR', text: 'hello', url: 'https://example.org', files: [fakeFile] });
+    const fakeFile = { name: 'photo.png' };
+    assert.equal(await shareContent({ title: 'Photo', text: 'hello', url: 'https://example.org', files: [fakeFile] }), 'shared');
+    assert.deepEqual(sharedPayload, { title: 'Photo', text: 'hello', url: 'https://example.org', files: [fakeFile] });
 
     setNav({
       share: async () => {
@@ -301,11 +301,11 @@ test('shared/app-kit handoffSend / handoffReceive delivers one-shot local payloa
       removeItem: (k) => { store.delete(k); },
     };
 
-    assert.equal(handoffSend('qr-studio', { source: 'text-forge', data: 'a,b\n1,2' }), true);
-    const first = handoffReceive('qr-studio');
-    assert.equal(first?.source, 'text-forge');
+    assert.equal(handoffSend('text-forge', { source: 'portal', data: 'a,b\n1,2' }), true);
+    const first = handoffReceive('text-forge');
+    assert.equal(first?.source, 'portal');
     assert.equal(first?.data, 'a,b\n1,2');
-    assert.equal(handoffReceive('qr-studio'), null, 'handoff payload must be consumed once');
+    assert.equal(handoffReceive('text-forge'), null, 'handoff payload must be consumed once');
 
     store.set('jacen789_handoff_v1:pdf-forge', JSON.stringify({ content: 'stale', at: Date.now() - 600000 }));
     assert.equal(handoffReceive('pdf-forge', 1000), null, 'expired handoff payload must be rejected');
@@ -315,8 +315,8 @@ test('shared/app-kit handoffSend / handoffReceive delivers one-shot local payloa
       setItem() { throw new Error('SecurityError'); },
       removeItem() { throw new Error('SecurityError'); },
     };
-    assert.equal(handoffSend('qr-studio', { data: 'x' }), false);
-    assert.equal(handoffReceive('qr-studio'), null);
+    assert.equal(handoffSend('text-forge', { data: 'x' }), false);
+    assert.equal(handoffReceive('text-forge'), null);
   } finally {
     if (origStorage === undefined) delete globalThis.sessionStorage;
     else globalThis.sessionStorage = origStorage;

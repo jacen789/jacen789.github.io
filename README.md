@@ -29,7 +29,6 @@
 | **星核竞技场 · STAR CORE ARENA** | 5v5 联机 | 十台机甲实时峡谷攻防，单人辅助、AI 代打与 2–10 人 PeerJS 开黑 | [./games/star-core-arena/](./games/star-core-arena/) |
 | **星屿拓境 · HEXA ISLE** | 六边筑城 | 六边形群岛拼放、智能吸附最优朝向、完美六契、浮标任务与 3 次撤回 | [./games/hexa-isle/](./games/hexa-isle/) |
 | **星轨地铁 · ORBIT METRO** | 轨道调度 | 3 张城市图、跨河隧道、多线换乘、周度三选一升级、智能线路建议与每日同局、三站自动通车开局 | [./games/orbit-metro/](./games/orbit-metro/) |
-| **合星物语 · PLANET MERGE** | 物理合星 | 2D 重力舱、精确落点虚影、同阶共振高亮、暂存震舱与一键微尘净化翻盘 | [./games/planet-merge/](./games/planet-merge/) |
 | **极弯漂移 · APEX DRIFT** | 漂移竞速 | 2.5D 追尾霓虹大环道道具竞速，两圈 5 车同场竞逐、加速带与 5 种随机道具、反打侧滑漂移、胎痕海报与零后端幽灵车挑战 | [./games/apex-drift/](./games/apex-drift/) |
 
 ## 实用工具
@@ -39,7 +38,6 @@
 | **实景相机 · TrueView** | 胶片暗房 | 旁轴取景、9 款胶片、分离色调与胶片红晕、色卡相纸框、一键导出标准 `.cube` 3D LUT | [./tools/camera-pwa/](./tools/camera-pwa/) |
 | **快印 PDF · PDF FORGE** | 证件 PDF | 多图/证件本地合成 ISO PDF 1.4、证件双面合一、全屏斜铺防盗水印与黑白扫描增强 | [./tools/pdf-forge/](./tools/pdf-forge/) |
 | **光影工坊 · PIXEL LAB** | 压图打包 | 批量 WebP/JPEG 压缩并零依赖一键打包 ZIP、分屏对比、EXIF/GPS 隐私剥离与水印 | [./tools/pixel-lab/](./tools/pixel-lab/) |
-| **星码工坊 · QR STUDIO** | 二维码工坊 | 纯前端 ISO-18004 里德-所罗门编码、Wi-Fi/名片模板、艺术点阵、SVG/PNG 导出与扫码 | [./tools/qr-studio/](./tools/qr-studio/) |
 | **全能文本台 · TEXT FORGE** | 文本效率 | Myers 文本对比 Diff、字数与盘古之白清洗、RFC 4180 JSON↔CSV 表格、Base64/SHA-256 | [./tools/text-forge/](./tools/text-forge/) |
 
 ## 开发导航

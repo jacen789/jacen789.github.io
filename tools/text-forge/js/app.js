@@ -25,7 +25,6 @@ import {
   parseTimestamp,
   formatTimestampInfo,
   computeHashes,
-  truncateUtf8Bytes,
 } from './engine.js';
 import {
   bindDialogFallbacks,
@@ -38,12 +37,11 @@ import {
   el as makeEl,
   formatBytes,
   handoffReceive,
-  handoffSend,
   isImeEvent,
   registerServiceWorker,
   shareContent,
 } from '../../../shared/app-kit.js';
-export { formatBytes, truncateUtf8Bytes };
+export { formatBytes };
 import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
 
 export const STORAGE_KEY = 'text_forge_v1';
@@ -1238,13 +1236,6 @@ function initBrowserWorkbench() {
 
   hashInput.value = 'Text Forge · 离线摘要校验';
   refreshHashes();
-
-  document.getElementById('btn-send-qr')?.addEventListener('click', () => {
-    const text = cleanerInput.value.trim();
-    if (!text) { showToast('清洗区域为空，无法生成二维码'); return; }
-    handoffSend('qr-studio', { text: truncateUtf8Bytes(text, 270) });
-    window.location.href = '../qr-studio/?from=text-forge';
-  });
 
   const openTextContent = (fileName, text) => {
     const name = fileName || 'document.txt';

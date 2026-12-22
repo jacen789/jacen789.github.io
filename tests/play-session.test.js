@@ -81,7 +81,7 @@ test('record backups omit unrelated data, restore missing records and preserve c
   const source = memory();
   source.setItem('hexa_isle_v1', '{"bestScore":12}');
   source.setItem('orbit_metro_v1', '{"bestPassengers":30}');
-  source.setItem('qr_studio_v1', '{"text":"private"}');
+  source.setItem('pdf_forge_v1', '{"exportedPdfs":2,"note":"private"}');
   source.setItem('text_forge_v1', '{"paperMode":true,"note":"secret-note"}');
   const backup = exportRecords(source);
   assert.ok(!backup.includes('private'));
@@ -112,7 +112,6 @@ test('one backup covers every game including arena achievements and mastery', ()
   const fields = {
     orbit_metro: 'bestPassengers',
     hexa_isle: 'bestScore',
-    planet_merge: 'bestScore',
     apex_drift: 'bestScore',
   };
   for (const [key, field] of Object.entries(fields)) source.setItem(key + '_v1', JSON.stringify({ [field]: 2 }));
@@ -136,11 +135,11 @@ test('reject unsupported career data and invalid scores before writing any recor
   const badScore = JSON.stringify({
     format: 'jacen789-game-records',
     version: 1,
-    records: { hexa_isle_v1: { bestScore: 5 }, planet_merge_v1: { bestScore: 'bad' } }
+    records: { hexa_isle_v1: { bestScore: 5 }, apex_drift_v1: { bestScore: 'bad' } }
   });
   assert.throws(() => restoreRecords(badScore, target));
   assert.equal(target.getItem('hexa_isle_v1'), null);
-  assert.equal(target.getItem('planet_merge_v1'), null);
+  assert.equal(target.getItem('apex_drift_v1'), null);
 });
 
 test('portal palette query matching and file drop router dispatch cleanly', () => {

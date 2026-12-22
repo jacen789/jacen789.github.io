@@ -4,7 +4,7 @@
 
 import {
   bindRadioGroup, createOverlayController, createStateMachine, downloadBlob,
-  el, handoffSend, isImeEvent, shareContent, watchReducedMotion,
+  el, isImeEvent, shareContent, watchReducedMotion,
 } from '../../../shared/app-kit.js';
 import { celebrate } from '../../../shared/celebrate.js';
 import { bindMuteToggle, bindTouchPads, createCanvasGame } from '../../../shared/game-shell.js';
@@ -303,22 +303,11 @@ function boot() {
     shell.syncAwake();
   }
 
-  async function buildChallengeShareUrl({ qrSafe = false } = {}) {
-    if (!qrSafe && cachedShareUrl) return cachedShareUrl;
+  async function buildChallengeShareUrl() {
+    if (cachedShareUrl) return cachedShareUrl;
     const base = new URL('./', window.location.href);
     if (selectedCircuitId === 'daily' && !lastSummary?.bestLapGhost) {
       base.searchParams.set('mode', 'daily');
-      return base.href;
-    }
-    if (qrSafe && lastSummary) {
-      for (const [maxFrames, quantStep] of [[24, 8], [18, 10], [12, 12], [8, 16]]) {
-        const tok = await encodeGhostChallenge(lastSummary, { maxFrames, quantStep });
-        if (!tok) break;
-        const candidate = new URL('./', window.location.href);
-        candidate.hash = `ghost=${tok}`;
-        if (candidate.href.length <= 210) return candidate.href;
-      }
-      if (selectedCircuitId === 'daily') base.searchParams.set('mode', 'daily');
       return base.href;
     }
     const token = lastSummary ? await encodeGhostChallenge(lastSummary) : null;
@@ -511,13 +500,6 @@ function boot() {
     if (res === 'copied' || res === 'shared') {
       btn.textContent = res === 'shared' ? '已分享挑战' : '已复制链接';
       setTimeout(() => { btn.textContent = '分享幽灵挑战'; }, 1800);
-    }
-  });
-
-  $('btn-share-qr')?.addEventListener('click', async () => {
-    const url = await buildChallengeShareUrl({ qrSafe: true });
-    if (handoffSend('qr-studio', { text: url })) {
-      window.location.href = '../../tools/qr-studio/?from=apex-drift';
     }
   });
 

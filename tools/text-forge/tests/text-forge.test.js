@@ -30,7 +30,6 @@ import {
   parseTimestamp,
   sha256Hex,
   computeHashes,
-  truncateUtf8Bytes,
 } from '../js/engine.js';
 
 import {
@@ -403,7 +402,7 @@ test('text-forge assets satisfy zero innerHTML="", SW precache, and Modern Web G
   assert.ok(html.includes('role="region"'));
   assert.ok(html.includes('<table id="csv-preview-table"'));
   assert.ok(html.includes('closedby="any"'));
-  assert.ok(html.includes('src="./js/app.js?v=1"'));
+  assert.ok(html.includes('src="./js/app.js?v=2"'));
   assert.equal(/maximum-scale\s*=\s*1|user-scalable\s*=\s*no/i.test(html), false, 'Viewport must not block zoom');
   assert.equal(/(?:href|src)=["']\/(?!\/)/.test(html), false, 'index.html must not use root-absolute paths');
 
@@ -470,23 +469,6 @@ test('CSV preserves explicit empty records but ignores trailing blank lines', ()
   assert.deepEqual(csvToJson('a\n""').rows, [['']]);
   const values = [{ name: 'first' }, { name: '' }];
   assert.deepEqual(csvToJson(jsonToCsv(values).csv).data, values);
-});
-
-test('truncateUtf8Bytes limits CJK and emoji payloads strictly by UTF-8 byte count without splitting surrogates', () => {
-  const encoder = new TextEncoder();
-  const cjk = '中'.repeat(120); // 360 UTF-8 bytes
-  const truncatedCjk = truncateUtf8Bytes(cjk, 270);
-  assert.equal(truncatedCjk.length, 90);
-  assert.equal(encoder.encode(truncatedCjk).length, 270);
-
-  const emojis = '🚀'.repeat(80); // 320 UTF-8 bytes (4 bytes each)
-  const truncatedEmoji = truncateUtf8Bytes(emojis, 270);
-  assert.ok(encoder.encode(truncatedEmoji).length <= 270);
-  assert.equal(encoder.encode(truncatedEmoji).length, 268); // 67 * 4
-  assert.equal(Array.from(truncatedEmoji).length, 67);
-
-  assert.equal(truncateUtf8Bytes('hello', 270), 'hello');
-  assert.equal(truncateUtf8Bytes('ab', 0), '');
 });
 
 test('formatJson preserves leading blank lines and indentation when reporting syntax error line/column', () => {

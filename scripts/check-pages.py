@@ -33,7 +33,7 @@ def check_preferences(page, base):
     page.goto(base + 'games/star-core-arena/')
     page.evaluate("""
       localStorage.setItem('hexa_isle_v1', JSON.stringify({bestScore: 227, bestPerfects: 3}));
-      localStorage.setItem('planet_merge_v1', JSON.stringify({bestScore: 22, bestTier: 4}));
+      localStorage.setItem('apex_drift_v1', JSON.stringify({bestScore: 22, goldMedals: 1}));
       localStorage.setItem('text_forge_v1', JSON.stringify({paperMode: true}));
       localStorage.setItem('star_core_arena_career_v1', JSON.stringify({
         v: 1, matches: 3, wins: 2, heroExp: {'4': 50}, unlocked: ['first_win']
@@ -46,11 +46,11 @@ def check_preferences(page, base):
         page.locator('#backup-save').click()
     backup = download.value.path().read_bytes()
     assert b'hexa_isle_v1' in backup and b'text_forge_v1' not in backup
-    page.evaluate("localStorage.removeItem('hexa_isle_v1'); localStorage.removeItem('planet_merge_v1'); localStorage.removeItem('star_core_arena_career_v1')")
+    page.evaluate("localStorage.removeItem('hexa_isle_v1'); localStorage.removeItem('apex_drift_v1'); localStorage.removeItem('star_core_arena_career_v1')")
     page.locator('#game-backup input').set_input_files({
         'name': 'records.json', 'mimeType': 'application/json',
         'buffer': download.value.path().read_bytes()})
-    page.wait_for_function("JSON.parse(localStorage.getItem('planet_merge_v1'))?.bestScore === 22")
+    page.wait_for_function("JSON.parse(localStorage.getItem('apex_drift_v1'))?.bestScore === 22")
     assert page.evaluate("JSON.parse(localStorage.getItem('star_core_arena_career_v1')).heroExp['4']") == 50
     assert page.evaluate("JSON.parse(localStorage.getItem('hexa_isle_v1')).bestPerfects") == 3
     assert '227' in page.locator('#stat-hexa-isle').inner_text()
@@ -131,31 +131,6 @@ def check_tool(page, name):
         with page.expect_download() as download:
             page.locator('#btn-export-pdf').tap()
         assert download.value.path().read_bytes().startswith(b'%PDF-')
-    elif name == 'qr-studio':
-        page.locator('#proof').wait_for()
-        page.locator('#url-input').fill('')
-        page.wait_for_function("document.querySelector('#btn-export-svg').disabled")
-        assert page.locator('#proof').is_hidden()
-        page.locator('#url-input').fill('https://example.org/')
-        page.wait_for_function("document.querySelector('#payload-preview').textContent.includes('example.org')")
-        page.locator('.quick-proof .show-code').tap()
-        assert page.locator('#showcase-code').is_visible()
-        page.locator('#showcase button').tap()
-        assert not page.evaluate("document.querySelector('#showcase').open")
-        page.locator('#showcase').wait_for(state='hidden')
-        page.locator('#proof-open').tap()
-        with page.expect_download() as download:
-            page.locator('#btn-export-svg').tap()
-        assert '<svg' in download.value.path().read_text()
-        page.locator('.mobile-pages button').first.tap()
-        page.locator('[data-template="wifi"]').first.tap()
-        page.locator('#wifi-ssid').fill('Example')
-        assert page.locator('#btn-export-svg').is_disabled()
-        page.locator('#wifi-pass').fill('example-test')
-        assert 'example-test' not in page.locator('#payload-preview').inner_text()
-        page.locator('#btn-toggle-wifi-pass').tap()
-        assert 'example-test' in page.locator('#payload-preview').inner_text()
-        assert 'example-test' not in page.evaluate("localStorage.getItem('qr_studio_v1')")
     elif name == 'text-forge':
         page.locator('#btn-diff-sample-contract').tap()
         before = page.locator('#diff-input-a').input_value()
@@ -195,12 +170,7 @@ def visible_box(page, selector):
 
 
 def check_landscape(page, name):
-    if name == 'planet-merge':
-        visible_box(page, '#pm-start')
-        page.locator('#pm-start').tap()
-        assert visible_box(page, '#pm-canvas')['height'] >= 300
-        visible_box(page, '#pm-vaporize-btn')
-    elif name == 'hexa-isle':
+    if name == 'hexa-isle':
         assert visible_box(page, '#hi-canvas')['height'] >= 250
         visible_box(page, '#hi-rotate-btn')
         visible_box(page, '#hi-undo-btn')
@@ -339,7 +309,7 @@ def check_categories(page, base):
     assert page.locator('#pixel-lab').is_visible()
     page.goto(base)
     assert page.locator('#daily-tour').is_visible()
-    assert page.locator('#daily-tour-pips .daily-pip').count() == 4
+    assert page.locator('#daily-tour-pips .daily-pip').count() == 3
     assert page.locator('#daily-tour-next').get_attribute('href')
     page.locator('#palette-open').tap()
     page.locator('#portal-palette').wait_for(state='visible')
@@ -509,7 +479,6 @@ def check(browser, base, mobile):
         launchers = {
             'games/orbit-metro': '#om-starter-btn',
             'games/hexa-isle': '#hi-start-classic-btn',
-            'games/planet-merge': '#pm-start',
             'games/apex-drift': '#btn-start',
             'games/star-core-arena': '#btn-start',
             'tools/pixel-lab': '#btn-welcome-sample',

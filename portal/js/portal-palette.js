@@ -172,7 +172,7 @@ export function bindPortalPalette({ cards, onToggleLayout }) {
     }
   });
 
-  // Zero-friction global file drop & URL paste router on portal
+  // Zero-friction global file drop router on portal
   bindGlobalDropAndPaste({
     onFiles: async (files) => {
       const file = files[0];
@@ -194,12 +194,6 @@ export function bindPortalPalette({ cards, onToggleLayout }) {
         if (dataUrl && handoffSend('pixel-lab', { name: file.name || 'image.png', dataUrl })) {
           location.href = './tools/pixel-lab/';
         }
-      }
-    },
-    onText: (text) => {
-      const clean = String(text || '').trim();
-      if (/^https?:\/\/\S+$/i.test(clean) && handoffSend('qr-studio', { text: clean })) {
-        location.href = './tools/qr-studio/';
       }
     },
   });

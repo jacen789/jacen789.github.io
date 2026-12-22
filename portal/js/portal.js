@@ -2,14 +2,14 @@ import { openDialog, watchAutoHideBar } from '../../shared/app-kit.js';
 import { bindSmoothDialogExit, setupLightDismissFallback } from '../../shared/dialog.js';
 import { readJson, writeJson } from '../../shared/game-storage.js';
 import { runViewTransition } from '../../shared/view-transition.js';
-import { bindBackup } from './portal-backup.js?v=36';
+import { bindBackup } from './portal-backup.js?v=37';
 import { bindWakePreference } from '../../shared/screen-awake.js';
-import { syncProgress } from './portal-records.js?v=39';
+import { syncProgress } from './portal-records.js?v=40';
 import { bindAppUpdates } from './portal-updates.js?v=28';
 import { initArenaPreview } from './portal-arena-preview.js?v=29';
 import { WORLD_H, WORLD_W } from '../../shared/arena-map.js';
-import { bindCategories } from './portal-filters.js?v=10';
-import { bindPortalPalette } from './portal-palette.js?v=3';
+import { bindCategories } from './portal-filters.js?v=11';
+import { bindPortalPalette } from './portal-palette.js?v=4';
 import { bindDailyTour } from './portal-daily.js?v=2';
 
 const STORAGE_KEY = 'jacen789.library';

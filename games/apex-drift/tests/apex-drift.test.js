@@ -222,11 +222,11 @@ test('apex-drift compresses & validates zero-backend URL ghost challenges and tr
   const token = await encodeGhostChallenge(summary);
   assert.ok(typeof token === 'string' && token.length > 20 && token.length < 1800);
 
-  // Compact QR mode fits comfortably inside QR Studio Version 10 Level M (213 bytes) including production URL prefix
-  const qrToken = await encodeGhostChallenge(summary, { maxFrames: 12, quantStep: 6 });
-  assert.ok(typeof qrToken === 'string' && (`https://jacen789.github.io/games/apex-drift/#ghost=${qrToken}`).length <= 213);
-  const qrDecoded = await decodeGhostChallenge(qrToken);
-  assert.ok(qrDecoded && qrDecoded.frames.length === 12);
+  // Compact token mode supports shorter URL budgets with custom frame/quantization caps
+  const compactToken = await encodeGhostChallenge(summary, { maxFrames: 12, quantStep: 6 });
+  assert.ok(typeof compactToken === 'string' && (`https://jacen789.github.io/games/apex-drift/#ghost=${compactToken}`).length <= 213);
+  const compactDecoded = await decodeGhostChallenge(compactToken);
+  assert.ok(compactDecoded && compactDecoded.frames.length === 12);
 
   const decoded = await decodeGhostChallenge(token);
   assert.ok(decoded);

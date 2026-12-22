@@ -442,24 +442,6 @@ export function formatUnifiedDiff(textA, textB, options = {}) {
 const TEXT_ENCODER = new TextEncoder();
 const TEXT_DECODER = new TextDecoder('utf-8', { fatal: true });
 
-/**
- * Truncates text so its UTF-8 byte length is at most maxBytes without splitting code points.
- */
-export function truncateUtf8Bytes(text, maxBytes = 270) {
-  const src = String(text ?? '');
-  if (maxBytes <= 0 || !src) return '';
-  if (TEXT_ENCODER.encode(src).length <= maxBytes) return src;
-  let out = '';
-  let used = 0;
-  for (const ch of src) {
-    const chBytes = TEXT_ENCODER.encode(ch).length;
-    if (used + chBytes > maxBytes) break;
-    out += ch;
-    used += chBytes;
-  }
-  return out;
-}
-
 export function analyzeTextStats(text) {
   const src = String(text ?? '');
   const codePoints = Array.from(src);

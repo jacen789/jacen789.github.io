@@ -7,9 +7,9 @@
   <title>jacen789 · 独立游戏与实用工具</title>
   <meta name="description" content="不同类型零构建独立网页游戏与纯本地离线实用工具，打开浏览器即用、无需下载安装。">
   <link rel="icon" href="./portal/icons/icon.svg?v=23">
-  <link rel="manifest" href="./manifest.webmanifest?v=29">
+  <link rel="manifest" href="./manifest.webmanifest?v=30">
   <link rel="stylesheet" href="./shared/fx.css?v=5">
-  <link rel="stylesheet" href="./portal/css/portal.css?v=36">
+  <link rel="stylesheet" href="./portal/css/portal.css?v=37">
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -71,11 +71,11 @@
         <div class="daily-tour-main">
           <div class="daily-tour-title">
             <strong id="daily-tour-label">✦ 今日巡礼</strong>
-            <span class="daily-tour-count" id="daily-tour-count">0 / 4</span>
+            <span class="daily-tour-count" id="daily-tour-count">0 / 3</span>
             <span class="daily-tour-streak" id="daily-tour-streak" hidden></span>
           </div>
           <div class="daily-tour-track">
-            <progress id="daily-tour-bar" max="4" value="0" aria-labelledby="daily-tour-label"></progress>
+            <progress id="daily-tour-bar" max="3" value="0" aria-labelledby="daily-tour-label"></progress>
             <div class="daily-tour-pips" id="daily-tour-pips" aria-label="每日挑战打卡进度"></div>
           </div>
         </div>
@@ -139,26 +139,8 @@
           </footer>
         </article>
 
-        <article class="card" data-type="games" data-id="planetmerge" id="planet-merge">
-          <img class="card-media" src="./games/planet-merge/cover.webp" width="1280" height="720" alt="" fetchpriority="high">
-          <span class="card-badge">物理合星</span>
-          <button type="button" class="save" aria-label="收藏合星物语" aria-pressed="false"><svg><use href="#heart"/></svg></button>
-          <header class="card-head">
-            <h3><a class="card-link" href="./games/planet-merge/">合星物语</a></h3>
-            <p class="card-stat" id="stat-planet-merge">11 阶星球 · 落点虚影 · 微尘净化</p>
-          </header>
-          <p class="card-desc">松手投放星球，让同阶星球碰撞合成。位置不合适时先暂存，给大星球留空间。</p>
-          <footer class="card-foot">
-            <span class="cta-pill"><svg><use href="#play"/></svg><span id="cta-planetmerge">开始合星</span></span>
-            <div class="foot-links">
-              <a class="ghost-btn" href="./games/planet-merge/?mode=daily">每日</a>
-              <button type="button" class="ghost-btn" data-detail="planetmerge" aria-label="合星物语玩法"><svg><use href="#info"/></svg></button>
-            </div>
-          </footer>
-        </article>
-
         <article class="card" data-type="games" data-id="apexdrift" id="apex-drift">
-          <img class="card-media" src="./games/apex-drift/cover.webp" width="1280" height="720" alt="" loading="lazy">
+          <img class="card-media" src="./games/apex-drift/cover.webp" width="1280" height="720" alt="" fetchpriority="high">
           <span class="card-badge">漂移竞速</span>
           <button type="button" class="save" aria-label="收藏极弯漂移" aria-pressed="false"><svg><use href="#heart"/></svg></button>
           <header class="card-head">
@@ -234,23 +216,6 @@
           </footer>
         </article>
 
-        <article class="card" data-type="tools" data-id="qrstudio" id="qr-studio">
-          <img class="card-media" src="./tools/qr-studio/cover.webp" width="1280" height="720" alt="" loading="lazy">
-          <span class="card-badge">二维码工坊</span>
-          <button type="button" class="save" aria-label="收藏星码工坊" aria-pressed="false"><svg><use href="#heart"/></svg></button>
-          <header class="card-head">
-            <h3><a class="card-link" href="./tools/qr-studio/">星码工坊</a></h3>
-            <p class="card-stat" id="stat-qr-studio">Wi-Fi/名片 · 艺术点阵 · SVG/扫码</p>
-          </header>
-          <p class="card-desc">输入网址或 Wi-Fi 信息，检查二维码和对比度，再导出可印刷的矢量图。</p>
-          <footer class="card-foot">
-            <span class="cta-pill"><svg><use href="#play"/></svg><span>打开工坊</span></span>
-            <div class="foot-links">
-              <button type="button" class="ghost-btn" data-detail="qrstudio" aria-label="星码工坊说明"><svg><use href="#info"/></svg>说明</button>
-            </div>
-          </footer>
-        </article>
-
         <article class="card" data-type="tools" data-id="textforge" id="text-forge">
           <img class="card-media" src="./tools/text-forge/cover.webp" width="1280" height="720" alt="" loading="lazy">
           <span class="card-badge">文本效率</span>
@@ -299,13 +264,6 @@
     <div class="actions"><a class="primary" href="./games/hexa-isle/">开始拓境</a><a href="./games/hexa-isle/?mode=daily">每日同局</a></div>
   </dialog>
 
-  <dialog id="planetmerge-info" closedby="any" aria-labelledby="planetmerge-help">
-    <form method="dialog"><h2 id="planetmerge-help">合星物语 · 玩法速览</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>投放前自带精确落点虚影圆与同阶星球共振光环，两颗相同星阶碰在一起立刻爆出冲击波进化为更大星球，一路冲向第 11 阶「耀阳主星」。</p>
-    <p>支持暂存切换（C）、震舱（X）以及「微尘净化（V）」一键气化 0–1 阶星尘杂球，关键时刻逆转翻盘。</p>
-    <div class="actions"><a class="primary" href="./games/planet-merge/">开始合星</a><a href="./games/planet-merge/?mode=daily">每日同局</a></div>
-  </dialog>
-
   <dialog id="arena-info" closedby="any" aria-labelledby="arena-help">
     <form method="dialog"><h2 id="arena-help">星核竞技场 · 5v5 战术地图</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
     <canvas id="arena-preview-canvas" width="420" height="420" aria-label="战术地图"></canvas>
@@ -326,13 +284,6 @@
     <p>高频办公与开发合一的离线文本工作台：支持行级/词级文本差异对比（Diff）、双语字数统计与一键排版清洗（去空行、去重、排序、全半角、中英文盘古之白空格、链接/邮箱提取）。</p>
     <p>内置 JSON 格式化校验与 RFC 4180 JSON↔CSV 表格互转（带 Excel UTF-8 BOM 导出）、UTF-8 Base64 / URL 编解码、Unix 时间戳换算与 SHA-256 哈希校验。</p>
     <div class="actions"><a class="primary" href="./tools/text-forge/">打开文本台</a></div>
-  </dialog>
-
-  <dialog id="qrstudio-info" closedby="any" aria-labelledby="qrstudio-help">
-    <form method="dialog"><h2 id="qrstudio-help">星码工坊 · 工具说明</h2><button aria-label="关闭"><svg><use href="#close"/></svg></button></form>
-    <p>纯前端手写 ISO-18004 里德-所罗门纠错编码，所有二维码本地生成、永不过期、绝不插入广告短链。支持网址、Wi-Fi 一键连网、电子名片 vCard、文本与邮件五种模板。</p>
-    <p>提供四种点阵与三种码眼造型、居中徽标、底部桌面卡片标题、实时可扫对比度监测、1024px PNG / 矢量 SVG / 打印导出，以及本地图片与摄像头扫码识别。</p>
-    <div class="actions"><a class="primary" href="./tools/qr-studio/">打开工坊</a></div>
   </dialog>
 
   <dialog id="pixellab-info" closedby="any" aria-labelledby="pixellab-help">
@@ -372,7 +323,7 @@
     </div>
     <p id="palette-status" class="palette-status" role="status" aria-live="polite"></p>
     <ul id="palette-list" class="palette-list" aria-label="匹配结果"></ul>
-    <p class="palette-hint">快捷键：<kbd>⌘K</kbd> / <kbd>/</kbd> 唤起 · <kbd>Enter</kbd> 启动 · <kbd>Shift+Enter</kbd> 每日同局 · 拖入图片 / .md / .csv / .json 或粘贴链接自动分流</p>
+    <p class="palette-hint">快捷键：<kbd>⌘K</kbd> / <kbd>/</kbd> 唤起 · <kbd>Enter</kbd> 启动 · <kbd>Shift+Enter</kbd> 每日同局 · 拖入图片 / .md / .csv / .json 自动分流</p>
   </dialog>
 
   <dialog id="game-update" closedby="any" aria-labelledby="update-title">
@@ -380,6 +331,6 @@
     <p role="status"></p>
     <form method="dialog" class="actions"><button>返回</button><a hidden>继续本地缓存版本</a></form>
   </dialog>
-  <script type="module" src="./portal/js/portal.js?v=43"></script>
+  <script type="module" src="./portal/js/portal.js?v=44"></script>
 </body>
 </html>

@@ -7,7 +7,6 @@
 | 相机取景、调色和导出 | [实景相机规格](camera-pwa/README.md) | [实时预览](camera-pwa/js/gl-preview.js)、[照片处理](camera-pwa/js/photo.js) |
 | PDF 排版与写入 | [快印 PDF 规格](pdf-forge/README.md) | [预览](pdf-forge/js/render.js)、[写入](pdf-forge/js/pdf-writer.js) |
 | 图片处理与批量打包 | [光影工坊规格](pixel-lab/README.md) | [处理器](pixel-lab/js/processor.js)、[压缩包](pixel-lab/js/zip.js) |
-| 二维码生成与解码 | [星码工坊规格](qr-studio/README.md) | [编码](qr-studio/js/qr-encode.js)、[绘制](qr-studio/js/render.js) |
 | 文本转换和比较 | [全能文本台规格](text-forge/README.md) | [文本引擎](text-forge/js/engine.js) |
 
 工具默认保留浏览器控件，绝不在点击操作时静默切换方向或全屏；桌面端与手机横屏静默保留顶栏唯一全屏/退出键，手机竖屏提供可按会话收起的横屏提示（与顶栏按键互斥）。像幻灯片放映等局部全屏场景通过 `window.screenMode.setTarget()` 复用同一顶栏入口，不另建第二个全屏按钮。安装清单的 `orientation` 应与共享入口的方向一致，默认使用 `landscape`。

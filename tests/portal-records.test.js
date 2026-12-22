@@ -4,8 +4,8 @@ import { syncProgress } from '../portal/js/portal-records.js';
 
 test('portal restores default card text when a record is removed or unreadable', (t) => {
   const stats = { textContent: '游戏介绍' };
-  const action = { textContent: '开始合星' };
-  const elements = { 'stat-planet-merge': stats, 'cta-planetmerge': action };
+  const action = { textContent: '开始拓境' };
+  const elements = { 'stat-hexa-isle': stats, 'cta-hexaisle': action };
   let record;
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   t.after(() => {
@@ -16,17 +16,17 @@ test('portal restores default card text when a record is removed or unreadable',
   globalThis.document = { getElementById: (id) => elements[id] };
   Object.defineProperty(globalThis, 'localStorage', {
     configurable: true,
-    value: { getItem: (key) => key === 'planet_merge_v1' ? record : null },
+    value: { getItem: (key) => key === 'hexa_isle_v1' ? record : null },
   });
 
   for (const invalid of [null, '{', '{"bestScore":0}']) {
-    record = JSON.stringify({ bestScore: 99, bestTier: 4 });
+    record = JSON.stringify({ bestScore: 99, bestPerfects: 4 });
     syncProgress();
     assert.match(stats.textContent, /99/);
-    assert.equal(action.textContent, '继续合星');
+    assert.equal(action.textContent, '继续拓境');
     record = invalid;
     syncProgress();
     assert.equal(stats.textContent, '游戏介绍');
-    assert.equal(action.textContent, '开始合星');
+    assert.equal(action.textContent, '开始拓境');
   }
 });
