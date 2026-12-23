@@ -94,12 +94,31 @@ export function bindPortalPalette({ works, onToggleLayout }) {
       : '没有找到匹配项。试试“照片”“地铁”或“备份”。';
   }
 
+  // A phone keyboard can shrink the visual viewport without changing CSS viewport units.
+  const viewport = window.visualViewport;
+  function fitVisibleArea() {
+    if (!viewport || !dialog.open) return;
+    const zoomed = viewport.scale > 1.01;
+    const height = zoomed ? window.innerHeight : Math.floor(viewport.height);
+    dialog.style.setProperty('--visible-height', height + 'px');
+    dialog.style.setProperty('--visible-top', (zoomed ? 0 : viewport.offsetTop) + 'px');
+    dialog.classList.toggle('is-short', height < 300);
+  }
+
   function openPalette() {
     input.value = '';
     renderResults();
     openDialog(dialog);
+    fitVisibleArea();
+    viewport?.addEventListener('resize', fitVisibleArea);
+    viewport?.addEventListener('scroll', fitVisibleArea);
     input.focus();
   }
+  dialog.addEventListener('close', () => {
+    if (dialog.open) return;
+    viewport?.removeEventListener('resize', fitVisibleArea);
+    viewport?.removeEventListener('scroll', fitVisibleArea);
+  });
 
   document.getElementById('palette-open').addEventListener('click', openPalette);
   clear.addEventListener('click', () => {

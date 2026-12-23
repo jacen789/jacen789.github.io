@@ -22,8 +22,8 @@
   <link rel="manifest" href="./manifest.webmanifest?v=31">
   <link rel="stylesheet" href="./shared/fx.css?v=5">
   <link rel="stylesheet" href="./shared/ui.css">
-  <link rel="stylesheet" href="./portal/css/portal.css?v=40">
-  <script type="module" src="./portal/js/portal.js?v=46"></script>
+  <link rel="stylesheet" href="./portal/css/portal.css?v=41">
+  <script type="module" src="./portal/js/portal.js?v=47"></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -255,7 +255,7 @@
   <div id="notice" role="status"></div>
   <dialog id="daily-dialog" closedby="any" aria-labelledby="daily-title">
     <form method="dialog"><h2 id="daily-title">每日挑战</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
-    <p>同一天，同一款游戏的开局相同。<span id="daily-tour-streak" hidden></span></p>
+    <p>每款游戏每天的开局固定。<span id="daily-tour-streak" hidden></span></p>
     <div id="daily-tour-pips"></div>
     <p class="reset-note">星屿拓境和星轨地铁在本地零点更新，极弯漂移在 UTC 零点更新。</p>
     <div class="actions">
@@ -353,7 +353,7 @@
     <div class="palette-search">
       <svg aria-hidden="true"><use href="#search"/></svg>
       <input id="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list"
-             placeholder="搜作品或功能，如“压缩”" autofocus autocomplete="off" spellcheck="false" aria-label="搜索作品或快捷指令">
+             placeholder="搜作品或功能" autofocus autocomplete="off" spellcheck="false" aria-label="搜索作品或快捷指令">
       <button type="button" id="palette-clear" hidden>清空</button>
     </div>
     <p id="palette-status" role="status"></p>

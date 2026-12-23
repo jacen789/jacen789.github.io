@@ -1,3 +1,4 @@
+import { el } from '../../shared/app-kit.js';
 import { STORAGE_KEYS } from '../../shared/arena-storage.js';
 import { readJson } from '../../shared/game-storage.js';
 
@@ -12,36 +13,37 @@ const num = (v) => Number(v) || 0;
 const fmt = (v) => num(v).toLocaleString();
 const read = (key) => readJson(key, null, { silent: true });
 
-// Declarative portal progress table: [statId, storageKey, formatText, ctaId?, ctaLabel?]
+// Declarative portal progress table: [statId, storageKey, formatStats, ctaId?, ctaLabel?]
 const PROGRESS_SPECS = [
-  ['stat-star-core-arena', STAR_CORE_ARENA_KEY, (r) => r?.matches > 0 && `已完成 ${num(r.matches)} 场 · 获胜 ${num(r.wins)} 场`],
-  ['stat-orbit-metro', ORBIT_METRO_KEY, (r) => num(r?.bestPassengers) > 0 && `最高运送 ${fmt(r.bestPassengers)} 人 · 第 ${Math.max(1, num(r.bestDays))} 天`, 'cta-orbitmetro', '继续调度'],
-  ['stat-hexa-isle', HEXA_ISLE_KEY, (r) => num(r?.bestScore) > 0 && `最高 ${fmt(r.bestScore)} · 完美六契 ${num(r.bestPerfects)}`, 'cta-hexaisle', '继续拓境'],
-  ['stat-apex-drift', APEX_DRIFT_KEY, (r) => num(r?.bestScore) > 0 && `最高 ${fmt(r.bestScore)} · 金牌 ${num(r.goldMedals)} 枚`, 'cta-apexdrift', '继续冲刺'],
-  ['stat-pdf-forge', PDF_FORGE_KEY, (r) => num(r?.exportedPdfs) > 0 && `已离线生成 ${num(r.exportedPdfs)} 份 PDF · 共 ${num(r.totalPagesExported)} 页`],
+  ['stat-star-core-arena', STAR_CORE_ARENA_KEY, (r) => r?.matches > 0 && [`已完成 ${num(r.matches)} 场`, `获胜 ${num(r.wins)} 场`]],
+  ['stat-orbit-metro', ORBIT_METRO_KEY, (r) => num(r?.bestPassengers) > 0 && [`最高运送 ${fmt(r.bestPassengers)} 人`, `第 ${Math.max(1, num(r.bestDays))} 天`], 'cta-orbitmetro', '继续调度'],
+  ['stat-hexa-isle', HEXA_ISLE_KEY, (r) => num(r?.bestScore) > 0 && [`最高 ${fmt(r.bestScore)}`, `完美六契 ${num(r.bestPerfects)}`], 'cta-hexaisle', '继续拓境'],
+  ['stat-apex-drift', APEX_DRIFT_KEY, (r) => num(r?.bestScore) > 0 && [`最高 ${fmt(r.bestScore)}`, `金牌 ${num(r.goldMedals)} 枚`], 'cta-apexdrift', '继续冲刺'],
+  ['stat-pdf-forge', PDF_FORGE_KEY, (r) => num(r?.exportedPdfs) > 0 && [`已导出 ${num(r.exportedPdfs)} 份 PDF`, `共 ${num(r.totalPagesExported)} 页`]],
 ];
 
 // Remember only the labels replaced by records, so clearing storage restores the HTML defaults.
 const originalLabels = new Map();
 
-function setText(id, value) {
-  const el = document.getElementById(id);
-  if (!el) return;
-  if (!originalLabels.has(el)) originalLabels.set(el, el.textContent);
-  el.textContent = value;
+function setCardContent(id, ...content) {
+  const target = document.getElementById(id);
+  if (!target) return;
+  if (!originalLabels.has(target)) originalLabels.set(target, target.textContent);
+  target.replaceChildren(...content);
 }
 
 export function syncProgress() {
   if (typeof document === 'undefined') return;
-  for (const [el, label] of originalLabels) el.textContent = label;
+  for (const [target, label] of originalLabels) target.textContent = label;
   originalLabels.clear();
 
   for (const [statId, key, format, ctaId, ctaLabel] of PROGRESS_SPECS) {
-    const text = format(read(key));
-    if (text) {
-      setText(statId, text);
-      if (ctaId) setText(ctaId, ctaLabel);
-    }
+    const stats = format(read(key));
+    if (!stats) continue;
+    // Keep each figure with its unit when a narrow card needs a second line.
+    const [primary, secondary] = stats;
+    setCardContent(statId, el('span', { text: primary }), ' ', el('span', { text: secondary }));
+    if (ctaId) setCardContent(ctaId, ctaLabel);
   }
 }
 

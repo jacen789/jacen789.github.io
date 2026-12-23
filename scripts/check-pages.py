@@ -311,9 +311,10 @@ def check_portal_workflows(browser, base):
     page.goto(base)
     page.evaluate("""
       localStorage.setItem('jacen789.library', '{"favorites":42}');
+      localStorage.setItem('hexa_isle_v1', '{"bestScore":9620,"bestPerfects":36}');
       localStorage.setItem('jacen789_daily_stamps_v1', JSON.stringify({ v: 1, days: {
         '2026-12-21': { 'hexa-isle': { label: '今日拓境' } },
-        '2026-12-20': { 'apex-drift': { label: '完赛' }, 'orbit-metro': { label: '昨日地铁' } }
+        '2026-12-20': { 'apex-drift': { label: '完赛 1:18.492 · BRONZE' }, 'orbit-metro': { label: '昨日地铁' } }
       } }));
     """)
     page.reload()
@@ -322,6 +323,27 @@ def check_portal_workflows(browser, base):
     assert 'orbit-metro/?mode=daily' in page.locator('#daily-tour-next').get_attribute('href')
     assert '完赛' in page.locator('#daily-dialog').inner_text()
     assert '昨日地铁' not in page.locator('#daily-dialog').inner_text()
+
+    # On a narrow phone, progress must not split the title or a score's unit.
+    page.set_viewport_size(dict(width=320, height=568))
+    for selector, text in [('#stat-hexa-isle', '完美六契 36'),
+                           ('#daily-dialog .daily-pip[href*="apex-drift"]', '极弯漂移')]:
+        assert page.locator(selector).evaluate("""(item, text) => {
+            const nodes = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
+            while (nodes.nextNode()) {
+                const node = nodes.currentNode;
+                const i = node.data.indexOf(text);
+                if (i < 0) continue;
+                const range = document.createRange();
+                range.setStart(node, i);
+                range.setEnd(node, i + text.length);
+                const rect = range.getBoundingClientRect();
+                const size = parseFloat(getComputedStyle(node.parentNode).fontSize);
+                return rect.width > 0 && rect.height < 1.85 * size;
+            }
+            return false;
+        }""", text), text
+    page.set_viewport_size(dict(width=1280, height=720))
     page.evaluate("""
       Object.defineProperty(navigator, 'share', { value: undefined });
       Object.defineProperty(navigator, 'clipboard', { value: {

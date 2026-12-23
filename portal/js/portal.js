@@ -3,11 +3,11 @@ import { bindSmoothDialogExit, setupLightDismissFallback } from '../../shared/di
 import { readJson, writeJson } from '../../shared/game-storage.js';
 import { runViewTransition } from '../../shared/view-transition.js';
 import { bindWakePreference, wakeEnabled } from '../../shared/screen-awake.js';
-import { bindBackup } from './portal-backup.js?v=37';
-import { syncProgress } from './portal-records.js?v=40';
+import { bindBackup } from './portal-backup.js?v=38';
+import { syncProgress } from './portal-records.js?v=41';
 import { bindAppUpdates } from './portal-updates.js?v=29';
 import { bindViews } from './portal-filters.js?v=13';
-import { bindPortalPalette } from './portal-palette.js?v=6';
+import { bindPortalPalette } from './portal-palette.js?v=7';
 import { bindDailyTour } from './portal-daily.js?v=3';
 import { bindFileImport } from './portal-files.js?v=1';
 
