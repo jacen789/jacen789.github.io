@@ -1,129 +1,112 @@
-/**
- * Portal Daily Tour (今日巡礼) — unifies all ?mode=daily games into a live
- * daily progress bar, next-unplayed launcher, card stamp badges, and shareable summary card.
- */
-
-import { el, shareContent } from '../../shared/app-kit.js';
+import { el, openDialog, shareContent } from '../../shared/app-kit.js';
 import { readDailyStamps } from '../../shared/game-storage.js';
+import { formatLocalDateKey, formatUtcDateKey } from '../../shared/rng.js';
 
-export function buildDailyTourState(dailyWorks, stamps) {
+export function buildDailyTourState(dailyWorks, stamps, utcStamps = stamps) {
   const list = Array.isArray(dailyWorks) ? dailyWorks : [];
-  const todayMap = stamps?.today && typeof stamps.today === 'object' ? stamps.today : {};
-  const items = list.map((w) => {
-    const rec = todayMap[w.slug] || null;
+  const items = list.map(work => {
+    // Match the date used by each game's generator and saved result.
+    const ledger = work.clock === 'utc' ? utcStamps : stamps;
+    const rec = ledger?.today?.[work.slug];
     return {
-      slug: w.slug,
-      title: w.title,
-      href: w.dailyHref,
+      slug: work.slug,
+      title: work.title,
+      href: work.dailyHref,
       done: Boolean(rec),
-      label: rec?.label || '',
+      label: typeof rec?.label === 'string' ? rec.label : '',
     };
   });
-  const completed = items.filter((it) => it.done);
-  const next = items.find((it) => !it.done) || items[0] || null;
+  const doneCount = items.filter(it => it.done).length;
   return {
     dateKey: stamps?.dateKey || '',
     total: items.length,
-    doneCount: completed.length,
+    doneCount,
     streakDays: Number(stamps?.streakDays) || 0,
-    allDone: items.length > 0 && completed.length === items.length,
-    next,
+    allDone: items.length > 0 && doneCount === items.length,
+    next: items.find(it => !it.done) || items[0] || null,
     items,
   };
 }
 
 export function formatDailyShareText(tour) {
-  const dots = tour.items.map((it) => (it.done ? '◆' : '◇')).join('');
-  const clearedNames = tour.items.filter((it) => it.done).map((it) => it.title);
+  const dots = tour.items.map(it => it.done ? '◆' : '◇').join('');
+  const clearedNames = tour.items.filter(it => it.done).map(it => it.title);
   const streak = tour.streakDays > 0 ? ` · 连续 ${tour.streakDays} 天` : '';
   const detail = clearedNames.length
-    ? `\n已破：${clearedNames.join(' / ')}`
-    : '\n今日尚未打卡，挑一局开启连胜！';
-  return `✦ jacen789 今日挑战巡礼 (${tour.dateKey})\n${dots} ${tour.doneCount}/${tour.total}${streak}${detail}`;
+    ? `已完成 ${clearedNames.join(' / ')}`
+    : '一起来试试今天的挑战吧！';
+  return `Jacen 的每日挑战 · ${tour.dateKey}\n${dots} ${tour.doneCount}/${tour.total}${streak}\n${detail}`;
 }
 
-export function bindDailyTour(cards) {
-  const bar = document.getElementById('daily-tour');
-  const countEl = document.getElementById('daily-tour-count');
-  const streakEl = document.getElementById('daily-tour-streak');
-  const progressEl = document.getElementById('daily-tour-bar');
-  const pipsEl = document.getElementById('daily-tour-pips');
+export function bindDailyTour(works) {
+  const trigger = document.getElementById('daily-tour');
+  const dialog = document.getElementById('daily-dialog');
+  const count = document.getElementById('daily-tour-count');
+  const streak = document.getElementById('daily-tour-streak');
+  const entries = document.getElementById('daily-tour-pips');
   const nextLink = document.getElementById('daily-tour-next');
-  const shareBtn = document.getElementById('daily-tour-share');
-  const statusEl = document.getElementById('daily-tour-status');
-  if (!bar || !progressEl) return () => {};
-
-  const dailyWorks = cards
-    .map((card) => {
-      const dailyAnchor = card.querySelector('a[href*="mode=daily"]');
-      if (!dailyAnchor) return null;
-      return {
-        slug: card.id,
-        title: card.querySelector('h3 a')?.textContent?.trim() || card.id,
-        dailyHref: dailyAnchor.getAttribute('href'),
-        anchor: dailyAnchor,
-      };
-    })
-    .filter(Boolean);
-
-  if (!dailyWorks.length) {
-    bar.hidden = true;
+  const share = document.getElementById('daily-tour-share');
+  const status = document.getElementById('daily-tour-status');
+  if (!works.length) {
+    trigger.hidden = true;
     return () => {};
   }
 
-  let currentTour = null;
-  let statusTimer = 0;
-
-  function sync() {
-    const stamps = readDailyStamps();
-    currentTour = buildDailyTourState(dailyWorks, stamps);
-
-    progressEl.max = Math.max(1, currentTour.total);
-    progressEl.value = currentTour.doneCount;
-    if (countEl) countEl.textContent = `${currentTour.doneCount} / ${currentTour.total}`;
-    if (streakEl) {
-      streakEl.hidden = currentTour.streakDays <= 0;
-      streakEl.textContent = `连签 ${currentTour.streakDays} 天`;
-    }
-    if (nextLink && currentTour.next) {
-      nextLink.href = currentTour.next.href;
-      nextLink.textContent = currentTour.allDone
-        ? '今日全满贯 · 重温每日'
-        : `下一局：${currentTour.next.title} →`;
-    }
-
-    if (pipsEl) {
-      pipsEl.replaceChildren(
-        ...currentTour.items.map((it) => el('a', {
-          href: it.href,
-          class: `daily-pip${it.done ? ' is-done' : ''}`,
-          title: it.done ? `${it.title} · 今日已打卡${it.label ? ` (${it.label})` : ''}` : `${it.title} · 前往今日挑战`,
-          'aria-label': it.done ? `${it.title} 今日已打卡` : `前往 ${it.title} 每日挑战`,
-        })),
-      );
-    }
-
-    for (const work of dailyWorks) {
-      const done = Boolean(stamps.today[work.slug]);
-      work.anchor.classList.toggle('is-daily-done', done);
-      work.anchor.textContent = done ? '每日 ✓' : '每日';
-    }
-  }
-
-  shareBtn?.addEventListener('click', async () => {
-    if (!currentTour) sync();
-    const res = await shareContent({
-      title: 'jacen789 今日挑战巡礼',
-      text: formatDailyShareText(currentTour),
-      url: location.href.split('#')[0],
-    });
-    if (statusEl) {
-      clearTimeout(statusTimer);
-      statusEl.textContent = res === 'shared' ? '已分享巡礼卡' : res === 'copied' ? '巡礼战报已复制' : '当前浏览器不支持分享';
-      statusTimer = setTimeout(() => { statusEl.textContent = ''; }, 2400);
-    }
+  const challenges = works.map(work => {
+    const result = el('small');
+    const link = el('a', { class: 'daily-pip', href: work.dailyHref },
+      el('img', { width: 60, height: 38, alt: '', loading: 'lazy', src: work.card.querySelector('img').src }),
+      work.title, result);
+    entries.append(link);
+    return { ...work, clock: work.daily.dataset.clock, result, entry: link };
   });
 
-  sync();
+  let tour;
+  let refreshTimer;
+  function sync() {
+    const now = new Date();
+    const local = formatLocalDateKey(now);
+    const utc = formatUtcDateKey(now);
+    const stamps = readDailyStamps(local);
+    tour = buildDailyTourState(challenges, stamps, local === utc ? stamps : readDailyStamps(utc));
+    count.textContent = `${tour.doneCount}/${tour.total}`;
+    streak.hidden = tour.streakDays <= 0;
+    streak.textContent = ` 连续挑战 ${tour.streakDays} 天。`;
+    nextLink.href = tour.next.href;
+    nextLink.textContent = tour.allDone ? '再玩一轮' : `下一局 · ${tour.next.title}`;
+    tour.items.forEach((item, i) => {
+      const { daily, entry, result } = challenges[i];
+      entry.classList.toggle('is-done', item.done);
+      result.textContent = item.done ? '✓ ' + (item.label || '已完成') : '未完成';
+      daily.classList.toggle('is-daily-done', item.done);
+      daily.querySelector('use').setAttribute('href', item.done ? '#complete' : '#calendar');
+      daily.title = item.done ? '每日挑战已完成' : '每日挑战';
+      daily.setAttribute('aria-label', item.title + daily.title);
+    });
+
+    clearTimeout(refreshTimer);
+    const nextDay = Math.min(new Date(now).setHours(24, 0, 0, 0), new Date(now).setUTCHours(24, 0, 0, 0));
+    refreshTimer = setTimeout(sync, nextDay - now.getTime() + 100);
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) sync();
+  });
+  trigger.addEventListener('click', () => {
+    sync();
+    status.textContent = '';
+    openDialog(dialog);
+  });
+  share.addEventListener('click', async () => {
+    // Keep both the progress and the link when Web Share falls back to plain text.
+    const text = formatDailyShareText(tour) + '\n' + new URL('./#games', document.baseURI).href;
+    const result = await shareContent({ title: 'Jacen 的每日挑战', text });
+    status.textContent = {
+      shared: '已分享挑战进度。',
+      copied: '已复制挑战进度和链接。',
+      cancelled: '',
+      unsupported: '无法分享，请检查浏览器的剪贴板权限。',
+    }[result];
+  });
   return sync;
 }

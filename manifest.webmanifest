@@ -1,12 +1,12 @@
 {
-  "name": "jacen789 · 游戏与工具作品库",
+  "name": "Jacen 的作品集 · 独立游戏与离线工具",
   "short_name": "jacen789",
-  "description": "零构建独立网页游戏与纯本地离线实用工具，打开浏览器即可使用。",
+  "description": "Jacen 的独立网页游戏与离线工具，在浏览器里玩游戏、处理照片、PDF 和文字。",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0b0d10",
-  "theme_color": "#0b0d10",
+  "background_color": "#0b0e13",
+  "theme_color": "#0b0e13",
   "shortcuts": [
     { "name": "星核竞技场 · 5v5", "url": "./games/star-core-arena/" },
     { "name": "星屿拓境 · 筑城", "url": "./games/hexa-isle/" },

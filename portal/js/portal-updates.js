@@ -25,48 +25,48 @@ export function bindAppUpdates() {
   const status = dialog.querySelector('p');
   const fallback = dialog.querySelector('a');
   let attempt = 0;
-  for (const card of document.querySelectorAll('a.card-link')) {
-    const path = card.getAttribute('href');
-    const scope = new URL(path, document.baseURI).href;
+  const scopes = new Set([...document.querySelectorAll('a.card-link')].map(link => link.href));
+
+  // A daily link can change destination after midnight or when another tab saves a result.
+  // Resolve its current scope at activation time, keeping ordinary external links native.
+  document.addEventListener('click', async event => {
+    const link = event.target.closest?.('a[href]');
+    if (!link || link === fallback || event.defaultPrevented || event.button ||
+        event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || link.target || link.hasAttribute('download')) return;
+    const url = link.href;
+    const scope = url.split(/[?#]/, 1)[0];
+    if (!scopes.has(scope)) return;
+    event.preventDefault();
+    const id = ++attempt;
     const featureUrl = new URL('js/app.js', scope).href;
     const current = async reg => !reg.installing && !reg.waiting &&
       reg.active?.state === 'activated' && Boolean(await caches.match(featureUrl));
-    const links = document.querySelectorAll('a[href^="' + path + '"]');
-    const stop = new AbortController();
-    const installed = (async () => {
-      const reg = await navigator.serviceWorker.getRegistration(scope);
-      if (reg?.scope !== scope || !reg.active) return null;
-      if (await current(reg)) return null;
-      return reg;
-    })().catch(() => null);
-    installed.then(reg => { if (!reg) stop.abort(); });
-    for (const link of links) link.addEventListener('click', async event => {
-      if (event.defaultPrevented || event.button || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
-      event.preventDefault();
-      const id = ++attempt;
-      const url = link.href;
-      const reg = await installed;
-      if (id !== attempt) return;
-      if (!reg) return location.assign(url);
-      title.textContent = '正在准备新版本';
-      status.textContent = '正在更新本机的离线版本，完成后会自动进入。';
-      fallback.hidden = true;
-      dialog.showModal();
-      let ready = false;
-      try {
-        ready = await current(reg) || (navigator.onLine && await activateUpdate(reg) && await current(reg));
-      } catch { /* Leave the old installation available if the connection fails. */ }
-      if (ready) stop.abort();
-      if (id !== attempt || !dialog.open) return;
-      if (ready) {
-        dialog.close();
-        location.assign(url);
-      } else {
-        title.textContent = '新版本需要更新';
-        status.textContent = '联网后可以再试。本地已缓存的版本仍然可以玩。';
-        fallback.href = scope;
-        fallback.hidden = false;
-      }
-    }, { signal: stop.signal });
-  }
+    let reg;
+    try {
+      reg = await navigator.serviceWorker.getRegistration(scope);
+      if (reg?.scope !== scope || !reg?.active || await current(reg)) reg = null;
+    } catch { reg = null; }
+    if (id !== attempt) return;
+    if (!reg) return location.assign(url);
+
+    title.textContent = '正在准备新版本';
+    status.textContent = '正在更新本机的离线版本，完成后会自动进入。';
+    fallback.hidden = true;
+    link.closest('dialog[open]')?.close();
+    dialog.showModal();
+    let ready = false;
+    try {
+      ready = navigator.onLine && await activateUpdate(reg) && await current(reg);
+    } catch { /* Leave the old installation available if the connection fails. */ }
+    if (id !== attempt || !dialog.open) return;
+    if (ready) {
+      dialog.close();
+      location.assign(url);
+    } else {
+      title.textContent = '新版本需要更新';
+      status.textContent = '联网后可以再试，也可以继续使用本机缓存的版本。';
+      fallback.href = url;
+      fallback.hidden = false;
+    }
+  });
 }

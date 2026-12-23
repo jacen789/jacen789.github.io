@@ -7,62 +7,60 @@ const VIEW_TITLES = {
   saved: '我的收藏',
 };
 
-const VIEW_NOTES = {
-  games: '精选独立网页游戏，打开浏览器即刻开局。',
-  tools: '纯本地离线实用工坊，文件与数据全程不上传。',
-};
-
-export function bindViews(favorites) {
+export function bindViews(works, favorites) {
   const groups = [...document.querySelectorAll('section.group')];
-  for (const group of groups) {
-    for (const card of group.querySelectorAll('.card')) {
-      if (card.id) card.style.viewTransitionName = 'card-' + card.id;
-    }
-  }
-
   const nav = [...document.querySelectorAll('.top-bar nav a')];
-  const note = document.querySelector('.intro-note');
-  const defaultNote = note?.textContent || '';
+  const intro = document.querySelector('.intro');
   const heading = document.getElementById('heading');
-  const introBar = document.querySelector('.intro-bar');
-  const countEl = document.getElementById('count');
-  const emptyEl = document.querySelector('.empty');
+  const count = document.getElementById('count');
+  const savedCount = document.getElementById('saved-count');
+  const empty = document.querySelector('.empty');
+  const homeTitle = document.title;
+  for (const work of works) work.card.style.viewTransitionName = 'card-' + work.slug;
 
   function applyView() {
     const route = location.hash.slice(1).split('/')[0];
-    const section = nav.some((link) => link.hash === '#' + route) ? route : 'all';
+    const section = Object.hasOwn(VIEW_TITLES, route) ? route : 'all';
     const saved = section === 'saved';
+    const all = section === 'all';
+    const oldSelection = works.filter(w => !w.card.hidden);
+    const focusIndex = oldSelection.findIndex(w => w.card.contains(document.activeElement));
 
     for (const link of nav) {
       if (link.hash === '#' + section) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
     }
+    intro.hidden = !all;
+    heading.hidden = all;
+    heading.textContent = VIEW_TITLES[section];
+    document.title = all ? homeTitle : VIEW_TITLES[section] + ' · Jacen 的作品集';
 
-    let total = 0;
+    let savedTotal = 0;
+    const visible = [];
+    for (const { card, id, save, type } of works) {
+      const favorite = favorites.has(id);
+      if (favorite) savedTotal++;
+      save.setAttribute('aria-pressed', String(favorite));
+      save.title = favorite ? '取消收藏' : '收藏';
+      card.hidden = saved ? !favorite : !all && section !== type;
+      if (!card.hidden) visible.push(card);
+    }
     for (const group of groups) {
-      const type = group.dataset.type;
-      const cards = [...group.querySelectorAll('.card')];
-      let shown = 0;
-      for (const card of cards) {
-        const favorite = favorites.has(card.dataset.id);
-        card.querySelector('.save')?.setAttribute('aria-pressed', String(favorite));
-        card.hidden = saved ? !favorite : (section !== 'all' && section !== type);
-        if (!card.hidden) shown++;
-      }
+      const shown = visible.filter(card => card.dataset.type === group.dataset.type).length;
       group.hidden = shown === 0;
       group.querySelector('.group-count').textContent = String(shown).padStart(2, '0');
       group.classList.toggle('favorites', saved);
-      total += shown;
     }
+    savedCount.hidden = !savedTotal;
+    savedCount.textContent = savedTotal || '';
+    if (count.textContent !== String(visible.length)) count.textContent = visible.length;
+    empty.hidden = visible.length > 0;
 
-    if (heading) heading.textContent = VIEW_TITLES[section];
-    if (introBar) introBar.dataset.section = section;
-    if (note) {
-      note.textContent = section === 'all' ? defaultNote : (VIEW_NOTES[section] || '');
-      note.hidden = saved;
+    // Keep keyboard users in the collection when they remove the focused item.
+    if (saved && focusIndex >= 0 && oldSelection[focusIndex].card.hidden) {
+      const next = visible[Math.min(focusIndex, visible.length - 1)];
+      (next || empty).querySelector(next ? '.save' : 'a').focus();
     }
-    if (countEl) countEl.textContent = String(total).padStart(2, '0');
-    if (emptyEl) emptyEl.hidden = total > 0;
   }
 
   function render(animated = false) {
@@ -70,6 +68,12 @@ export function bindViews(favorites) {
     else applyView();
   }
 
+  document.querySelector('.skip').addEventListener('click', event => {
+    event.preventDefault();
+    const target = document.getElementById('works');
+    target.focus({ preventScroll: true });
+    target.scrollIntoView();
+  });
   window.addEventListener('hashchange', () => {
     render(true);
     if (/^#(games|tools|all|saved)(\/|$)/.test(location.hash)) window.scrollTo(0, 0);

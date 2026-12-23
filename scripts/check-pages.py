@@ -299,6 +299,107 @@ def check_portal(page, base):
     print('Portal views, favorites, daily tour, palette and legacy bookmarks passed', flush=True)
 
 
+def check_portal_workflows(browser, base):
+    # Separate state so the real backup/export round trip still starts clean.
+    context = browser.new_context(viewport=dict(width=1280, height=720),
+                                  timezone_id='Asia/Shanghai', reduced_motion='reduce')
+    page = context.new_page()
+    errors = []
+    page.on('pageerror', lambda e: errors.append((page.url, str(e))))
+    page.set_default_timeout(8000)
+    page.clock.set_fixed_time('2026-12-20T17:30:00Z')
+    page.goto(base)
+    page.evaluate("""
+      localStorage.setItem('jacen789.library', '{"favorites":42}');
+      localStorage.setItem('jacen789_daily_stamps_v1', JSON.stringify({ v: 1, days: {
+        '2026-12-21': { 'hexa-isle': { label: '今日拓境' } },
+        '2026-12-20': { 'apex-drift': { label: '完赛' }, 'orbit-metro': { label: '昨日地铁' } }
+      } }));
+    """)
+    page.reload()
+    page.locator('#daily-tour').click()
+    assert page.locator('#daily-tour-count').inner_text() == '2/3'
+    assert 'orbit-metro/?mode=daily' in page.locator('#daily-tour-next').get_attribute('href')
+    assert '完赛' in page.locator('#daily-dialog').inner_text()
+    assert '昨日地铁' not in page.locator('#daily-dialog').inner_text()
+    page.evaluate("""
+      Object.defineProperty(navigator, 'share', { value: undefined });
+      Object.defineProperty(navigator, 'clipboard', { value: {
+        writeText: async text => { window.copied = text; }
+      } });
+    """)
+    page.locator('#daily-tour-share').click()
+    page.wait_for_function('!!window.copied')
+    copied = page.evaluate('window.copied')
+    assert '2/3' in copied and '星屿拓境' in copied and (base + '#games') in copied
+    page.keyboard.press('Escape')
+    page.locator('#daily-dialog').wait_for(state='hidden')
+
+    # An empty search and Chinese IME confirmation must not launch an app.
+    page.keyboard.press('/')
+    search = page.locator('#palette-input')
+    search.fill('no-such-command')
+    search.press('Enter')
+    assert not search.get_attribute('aria-activedescendant')
+    page.locator('#palette-clear').click()
+    assert search.evaluate('el => el === document.activeElement && !el.value')
+    search.press('ArrowUp')
+    assert page.evaluate("""() => {
+        const active = document.getElementById(document.activeElement.getAttribute('aria-activedescendant'));
+        const box = active.getBoundingClientRect();
+        const list = active.parentElement.getBoundingClientRect();
+        return box.top >= list.top - 1 && box.bottom <= list.bottom + 1;
+    }""")
+    search.fill('备份')
+    search.dispatch_event('keydown', dict(key='Enter', isComposing=True))
+    assert search.is_visible()
+    search.press('Enter')
+    page.locator('#game-backup').wait_for()
+    page.locator('#portal-palette').wait_for(state='hidden')
+    page.keyboard.press('/')
+    assert not page.locator('#portal-palette').is_visible()
+    page.keyboard.press('Escape')
+    page.locator('#game-backup').wait_for(state='hidden')
+
+    # The saved view must be consistent in another tab and after reloading.
+    other = context.new_page()
+    other.goto(base + '#saved')
+    other.locator('.empty').wait_for()
+    page.locator('#hexa-isle .save').click()
+    other.locator('#hexa-isle').wait_for()
+    page.locator('.views button').last.click()
+    other.wait_for_selector('body.list-view')
+    page.reload()
+    assert page.locator('body.list-view').count() == 1
+    other.locator('#hexa-isle .save').focus()
+    other.keyboard.press('Space')
+    other.wait_for_selector('.empty a:focus')
+    page.wait_for_selector('#hexa-isle .save[aria-pressed="false"]')
+    other.close()
+
+    # Activate a daily game from search even when its card is filtered out.
+    page.goto(base + '#tools')
+    page.keyboard.press('Control+k')
+    search.fill('地铁')
+    search.press('Shift+Enter')
+    page.wait_for_url(base + 'games/orbit-metro/?mode=daily')
+
+    # Exercise both error recovery and the real tool reading the handoff once.
+    page.goto(base)
+    page.locator('#import-open').click()
+    picker = page.locator('#import-file')
+    picker.set_input_files(dict(name='empty.csv', mimeType='text/csv', buffer=b''))
+    assert '空' in page.locator('#import-status').inner_text()
+    sample = 'name,count\nexample,3'
+    picker.set_input_files(dict(name='sample.csv', mimeType='text/csv', buffer=sample.encode()))
+    page.wait_for_url(base + 'tools/text-forge/')
+    assert page.locator('#csv-input').input_value() == sample
+    assert not page.evaluate("sessionStorage.getItem('jacen789_handoff_v1:text-forge')")
+    assert not errors, errors
+    context.close()
+    print('Portal search, sharing, date boundaries, cross-tab preferences and file handoff passed', flush=True)
+
+
 def count_visible_screen_controls(page):
     return page.evaluate("""() => {
         const seen = new Set();
@@ -495,6 +596,8 @@ if __name__ == '__main__':
     with ThreadingHTTPServer(('127.0.0.1', 0), QuietHandler) as server, sync_playwright() as p:
         Thread(target=server.serve_forever, daemon=True).start()
         browser = p.chromium.launch(executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'))
+        if not os.getenv('CHECK_WORK'):
+            check_portal_workflows(browser, f'http://127.0.0.1:{server.server_port}/')
         for mobile in (True, False):
             check(browser, f'http://127.0.0.1:{server.server_port}/', mobile)
         browser.close()

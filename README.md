@@ -6,7 +6,16 @@
 
 所有游戏和工具均不劫持开始点击或静默切屏；仅在手机竖屏进入横屏向作品时显示可收起的提示条（按会话记忆），手机横屏与桌面端仅在顶栏保留唯一全屏/退出全屏按键，杜绝界面多处重复入口。部分浏览器受限时可手动旋转或直接游玩。游戏尽量同屏操作，工具允许滚动查看复杂内容。
 
-首页底部可关闭实时对局常亮。
+## 使用个人主页
+
+[Jacen 的作品集](https://jacen789.github.io/)提供[游戏](https://jacen789.github.io/#games)、[工具](https://jacen789.github.io/#tools)和[收藏](https://jacen789.github.io/#saved)三个视图。点作品封面或标题可直接进入，点信息图标可先看操作说明。「随机玩一局」仅从游戏中抽取。
+
+- **找作品**　按 `/`、`Ctrl+K` 或 `⌘K` 打开搜索。可用空格组合名称和功能，例如「工具 压缩」。上下键选择，回车打开，`Esc` 关闭。选中有每日挑战的游戏时，可按 `Shift+Enter` 直接开局。
+- **管理收藏**　点击爱心添加或取消收藏。收藏和网格／列表偏好沿用当前浏览器的 `jacen789.library`，同源标签页会同步。浏览器禁止写入时，更改只在当前页面生效。首页底部可关闭对局常亮。
+- **玩每日挑战**　打开「每日挑战」查看各游戏进度、选择下一局或分享成绩。星屿拓境和星轨地铁按本地日期更新，极弯漂移按 UTC 日期更新。浏览器不支持系统分享时会尝试复制进度与链接。
+- **打开文件**　点「打开文件」，也可拖入或粘贴单个文件。图片（≤ 2.5 MiB）交给光影工坊，TXT、Markdown、CSV、TSV、JSON（≤ 5 MiB）交给全能文本台。文件通过同一标签页的 `sessionStorage` 临时传递，目标工具读取时即删除临时副本，不上传文件。浏览器配额可能更低，超限或批量处理时请直接进入工具。恢复战绩请使用下方专用入口。
+
+首页是静态导航页。单个作品首次联网并缓存成功后，才可从其独立地址离线重开。使用联机功能仍需网络。
 
 ## 战绩备份与恢复
 
@@ -52,11 +61,13 @@ python3 -m http.server 8765 --bind 127.0.0.1
 
 使用 Node.js 24 运行 `npm test` 检查核心逻辑、存储、路径、启动依赖和模块边界。浏览器测试另需 Python 3、Playwright 和 Chromium。安装 Python 的 playwright 包后，可使用系统 Chromium、设置环境变量 `CHROMIUM` 指向可执行文件，或运行 `python3 -m playwright install chromium`。
 
-运行 `npm run test:pages` 启动仅监听本机的临时静态服务器。脚本遍历门户作品，在手机模拟和桌面 Chromium 下检查启动、全屏行为与离线重载，并抽测战绩备份、常亮生命周期和各工具的典型操作。测试使用独立的临时浏览器环境。常亮接口使用模拟对象，真机和完整玩法验收参见 [验收与评分表](docs/quality-checklist.md)。
+运行 `npm run test:pages` 启动仅监听本机的临时静态服务器。门户回归覆盖键盘搜索、分享内容、跨日进度、跨标签页收藏和 CSV 文件传递，详见[个人主页改版验收](docs/quality-checklist.md#个人主页改版验收)。脚本遍历门户作品，在手机模拟和桌面 Chromium 下检查启动、全屏行为与离线重载，并抽测战绩备份、常亮生命周期和各工具的典型操作。测试使用独立的临时浏览器环境。常亮接口使用模拟对象，真机和完整玩法验收参见 [验收与评分表](docs/quality-checklist.md)。
 
 ## 许可
 
-代码沿用 MIT License。第三方离线库及其许可均随库附带：
+[首页图像](portal/images/)随站点一起发布。海港和星环插画使用 OpenAI 图像生成工具为本站创作，使用依据为 [OpenAI 使用条款](https://openai.com/policies/terms-of-use/)中有关输出的约定。作品缩略图由仓库已有的游戏和工具封面转码生成，沿用原图权利归属。星核竞技场与实景相机分别使用 `orbit.webp` 和 `studio.webp`，其他作品使用各自的 `cover.webp`。页面无需调用在线图像服务。
+
+代码沿用 MIT License。仓库随附的第三方库和许可如下。
 
 - PeerJS（MIT）：[games/star-core-arena/vendor/peerjs-LICENSE](games/star-core-arena/vendor/peerjs-LICENSE)
 - canvas-confetti v1.9.4（ISC）：[shared/vendor/confetti-LICENSE](shared/vendor/confetti-LICENSE)

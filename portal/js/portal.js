@@ -1,94 +1,169 @@
-import { openDialog, watchAutoHideBar } from '../../shared/app-kit.js';
+import { createToast, openDialog, watchAutoHideBar } from '../../shared/app-kit.js';
 import { bindSmoothDialogExit, setupLightDismissFallback } from '../../shared/dialog.js';
 import { readJson, writeJson } from '../../shared/game-storage.js';
 import { runViewTransition } from '../../shared/view-transition.js';
+import { bindWakePreference, wakeEnabled } from '../../shared/screen-awake.js';
 import { bindBackup } from './portal-backup.js?v=37';
-import { bindWakePreference } from '../../shared/screen-awake.js';
 import { syncProgress } from './portal-records.js?v=40';
-import { bindAppUpdates } from './portal-updates.js?v=28';
-import { initArenaPreview } from './portal-arena-preview.js?v=29';
-import { WORLD_H, WORLD_W } from '../../shared/arena-map.js';
-import { bindViews } from './portal-filters.js?v=12';
-import { bindPortalPalette } from './portal-palette.js?v=5';
-import { bindDailyTour } from './portal-daily.js?v=2';
+import { bindAppUpdates } from './portal-updates.js?v=29';
+import { bindViews } from './portal-filters.js?v=13';
+import { bindPortalPalette } from './portal-palette.js?v=6';
+import { bindDailyTour } from './portal-daily.js?v=3';
+import { bindFileImport } from './portal-files.js?v=1';
 
 const STORAGE_KEY = 'jacen789.library';
 
 function loadLibrary() {
   const saved = readJson(STORAGE_KEY, null, { silent: true });
-  return { favorites: new Set(saved?.favorites), list: saved?.list === true };
+  const ids = Array.isArray(saved?.favorites) ? saved.favorites.filter(id => typeof id === 'string') : [];
+  return { favorites: new Set(ids), list: saved?.list === true };
 }
 
-function showDetails(id) {
+async function showDetails(id) {
   const dialog = document.getElementById(id + '-info');
-  if (!dialog) return;
+  if (!dialog || dialog.open) return;
   openDialog(dialog);
   if (id !== 'arena') return;
 
-  dialog.querySelector('canvas')?.setAttribute('aria-label', WORLD_W + ' × ' + WORLD_H + ' 战术地图');
-  const preview = initArenaPreview();
+  // The map renderer is not needed to browse or launch any work.
+  const map = document.getElementById('arena-preview');
+  const caption = document.getElementById('arena-stage-caption');
+  caption.textContent = '正在加载战术地图…';
+  const controller = new AbortController();
   dialog.addEventListener('close', () => {
-    preview?.destroy();
+    controller.abort();
+    map.hidden = true;
   }, { once: true });
+  try {
+    const [{ initArenaPreview }, { WORLD_W, WORLD_H }] = await Promise.all([
+      import('./portal-arena-preview.js?v=29'), import('../../shared/arena-map.js'),
+    ]);
+    if (!dialog.open || controller.signal.aborted) return;
+    map.hidden = false;
+    map.querySelector('canvas').setAttribute('aria-label', WORLD_W + ' × ' + WORLD_H + ' 战术地图');
+    const preview = initArenaPreview();
+    if (!preview) {
+      map.hidden = true;
+      caption.textContent = '此浏览器无法绘制战术地图。';
+      return;
+    }
+    controller.signal.addEventListener('abort', () => preview.destroy(), { once: true });
+  } catch {
+    if (controller.signal.aborted) return;
+    map.hidden = true;
+    caption.textContent = '地图加载失败。请检查网络，刷新页面后再试。';
+  }
+}
+
+function readWork(card) {
+  const link = card.querySelector('.card-link');
+  const daily = card.querySelector('.daily-link');
+  return {
+    card, link, daily,
+    id: card.dataset.id,
+    slug: card.id,
+    type: card.dataset.type,
+    title: link.textContent.trim(),
+    save: card.querySelector('.save'),
+    dailyHref: daily?.getAttribute('href'),
+    badge: card.querySelector('.card-badge').textContent.trim(),
+    desc: card.querySelector('.summary').textContent.trim(),
+    tags: card.dataset.keywords,
+  };
 }
 
 function boot() {
-  watchAutoHideBar(document.querySelector('.top-bar'));
-  bindBackup();
-  bindWakePreference(document.getElementById('wake-play'));
-  bindAppUpdates();
+  const header = document.querySelector('.top-bar');
+  watchAutoHideBar(header);
+  // At larger text sizes the navigation may wrap before the viewport breakpoint.
+  if ('ResizeObserver' in window) {
+    const observer = new ResizeObserver(() => {
+      document.documentElement.style.setProperty('--header-height', header.offsetHeight + 'px');
+    });
+    observer.observe(header);
+  }
+  const wake = document.getElementById('wake-play');
+  bindWakePreference(wake);
   for (const dialog of document.querySelectorAll('dialog[closedby="any"]')) {
     setupLightDismissFallback(dialog);
     bindSmoothDialogExit(dialog);
   }
+  // A history navigation can arrive while a different modal is open.
+  window.addEventListener('hashchange', () => {
+    document.querySelector('dialog[open]')?.close();
+  });
+  bindBackup();
 
-  const library = loadLibrary();
-  const cards = [...document.querySelectorAll('.works article.card')];
-  const filter = bindViews(library.favorites);
+  const works = [...document.querySelectorAll('.works .card')].map(readWork);
+  const games = works.filter(work => work.type === 'games');
   const views = [...document.querySelectorAll('.views button')];
-  const save = () => writeJson(STORAGE_KEY, { favorites: [...library.favorites], list: library.list }, { silent: true });
+  const library = loadLibrary();
+  const filter = bindViews(works, library.favorites);
+  const notify = createToast('#notice', 3200);
+  const syncDaily = bindDailyTour(works.filter(work => work.daily));
+  bindFileImport();
+  bindAppUpdates();
 
-  function setLayout(list, animated = false) {
-    const apply = () => {
-      library.list = list;
-      document.body.classList.toggle('list-view', list);
-      views.forEach((button, i) => button.setAttribute('aria-pressed', String(list === (i === 1))));
-    };
-    if (animated) runViewTransition(apply);
-    else apply();
+  function saveLibrary() {
+    const data = { favorites: [...library.favorites], list: library.list };
+    if (!writeJson(STORAGE_KEY, data, { silent: true })) {
+      notify('浏览器无法保存偏好，本次更改仅在当前页面有效。');
+    }
   }
 
-  bindPortalPalette({
-    cards,
-    onToggleLayout: () => { setLayout(!library.list, true); save(); },
-  });
-  const syncDaily = bindDailyTour(cards);
+  function applyLayout() {
+    document.body.classList.toggle('list-view', library.list);
+    views.forEach((button, i) => button.setAttribute('aria-pressed', String(library.list === (i === 1))));
+  }
 
+  function setLayout(list) {
+    if (list === library.list) return;
+    // Persist the intended mode synchronously, even if a transition is skipped.
+    library.list = list;
+    saveLibrary();
+    runViewTransition(applyLayout);
+  }
+
+  bindPortalPalette({ works, onToggleLayout: () => setLayout(!library.list) });
+  document.getElementById('surprise').addEventListener('click', () => {
+    games[Math.floor(Math.random() * games.length)].link.click();
+  });
   for (const button of document.querySelectorAll('[data-detail]')) {
     button.addEventListener('click', () => showDetails(button.dataset.detail));
   }
-  views.forEach((button, i) => {
-    button.addEventListener('click', () => { setLayout(i === 1, true); save(); });
-  });
-  for (const card of cards) {
-    const { id } = card.dataset;
-    const button = card.querySelector('.save');
-    button?.addEventListener('click', () => {
+  views.forEach((button, i) => button.addEventListener('click', () => setLayout(i === 1)));
+  for (const { id, save } of works) {
+    save.addEventListener('click', () => {
       if (!library.favorites.delete(id)) library.favorites.add(id);
-      save();
-      if (location.hash === '#saved') filter(true);
-      else button.setAttribute('aria-pressed', String(library.favorites.has(id)));
+      saveLibrary();
+      filter(location.hash.startsWith('#saved'));
     });
   }
 
-  setLayout(library.list);
-  const syncAll = () => {
+  function syncLibrary() {
+    const saved = loadLibrary();
+    library.favorites.clear();
+    for (const id of saved.favorites) library.favorites.add(id);
+    library.list = saved.list;
+    applyLayout();
+    filter();
+  }
+  function syncRecords() {
     syncProgress();
     syncDaily();
-  };
-  window.addEventListener('pageshow', syncAll);
-  window.addEventListener('storage', syncAll);
-  syncAll();
+    wake.checked = wakeEnabled();
+  }
+  window.addEventListener('pageshow', event => {
+    if (event.persisted) { syncLibrary(); syncRecords(); }
+  });
+  window.addEventListener('storage', event => {
+    if (event.key === STORAGE_KEY || event.key === null) syncLibrary();
+    if (event.key !== STORAGE_KEY) syncRecords();
+  });
+  applyLayout();
+  syncRecords();
+  document.querySelector('.controls').removeAttribute('inert');
+  document.documentElement.classList.add('ready');
 }
 
 if (typeof document !== 'undefined') boot();

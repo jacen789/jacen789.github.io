@@ -4,7 +4,8 @@ import { setImmediate as settle } from 'node:timers/promises';
 import { ScreenAwake } from '../shared/screen-awake.js';
 import { CareerStore, CAREER_STORAGE_KEY } from '../games/star-core-arena/js/platform/career.js';
 import { exportRecords, restoreRecords } from '../portal/js/portal-records.js';
-import { matchWorkQuery, routeDroppedFile, isDroppableImageFile } from '../portal/js/portal-palette.js';
+import { matchWorkQuery } from '../portal/js/portal-palette.js';
+import { routeDroppedFile, isDroppableImageFile } from '../portal/js/portal-files.js';
 
 function fakePage() {
   const doc = new EventTarget();
@@ -163,6 +164,34 @@ test('portal palette query matching and file drop router dispatch cleanly', () =
   assert.equal(isDroppableImageFile('photo.jpg', ''), true);
   assert.equal(isDroppableImageFile('unnamed', 'image/webp'), true);
   assert.equal(isDroppableImageFile('archive.zip', 'application/zip'), false);
+});
+
+test('portal search combines category, daily, full-width and case-insensitive terms', () => {
+  const game = { type: 'games', slug: 'orbit-metro', title: '星轨地铁', daily: true };
+  const tool = { type: 'tools', slug: 'pdf-forge', title: '快印 PDF' };
+  assert.ok(matchWorkQuery(game, ' 游戏　每日 ｍＥＴＲＯ '));
+  assert.ok(matchWorkQuery(tool, '离线工具 ＰＤＦ'));
+  assert.equal(matchWorkQuery(tool, '每日'), false);
+  assert.equal(matchWorkQuery(game, '工具'), false);
+});
+
+test('daily tour uses the corresponding local or UTC day at a date boundary', async () => {
+  const { buildDailyTourState } = await import('../portal/js/portal-daily.js');
+  const works = [
+    { slug: 'hexa-isle', dailyHref: 'isle' },
+    { slug: 'orbit-metro', dailyHref: 'metro' },
+    { slug: 'apex-drift', dailyHref: 'race', clock: 'utc' },
+  ];
+  const local = { dateKey: '2026-12-21', today: { 'hexa-isle': { label: '新岛' } } };
+  const utc = { dateKey: '2026-12-20', today: { 'orbit-metro': {}, 'apex-drift': { label: '完赛' } } };
+  const tour = buildDailyTourState(works, local, utc);
+  assert.deepEqual(tour.items.map(item => item.done), [true, false, true]);
+  assert.equal(tour.next.href, 'metro');
+  assert.equal(tour.items[2].label, '完赛');
+  assert.equal(tour.dateKey, local.dateKey);
+  assert.equal(tour.doneCount, 2);
+  const previous = buildDailyTourState(works, utc, local);
+  assert.deepEqual(previous.items.map(item => item.done), [false, true, false]);
 });
 
 test('daily stamp ledger tracks consecutive UTC streaks, builds portal daily tour, and stays isolated from game record backups', async () => {
