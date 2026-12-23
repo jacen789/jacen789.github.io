@@ -421,13 +421,13 @@ test('headless drawRespawnOverlay, SoundEngine.isBGMPlaying, and HUD column head
 
   drawRespawnOverlay(
     fakeCtx,
-    { dead: true, respawnTimer: 5.5, respawnMax: 8, deathKillerName: '星轨锐狙', deathReason: '普攻击破' },
+    { dead: true, respawnTimer: 5.5, respawnMax: 8, deathKillerName: '蛊雕', deathReason: '普攻击破' },
     1.0
   );
 
   assert.ok(fillTextCalls.length >= 2, 'respawn overlay draws heading and killer attribution');
   assert.equal(
-    fillTextCalls.some((c) => c.txt.includes('星轨锐狙')),
+    fillTextCalls.some((c) => c.txt.includes('蛊雕')),
     true,
     'respawn overlay includes killer attribution'
   );
@@ -438,6 +438,6 @@ test('headless drawRespawnOverlay, SoundEngine.isBGMPlaying, and HUD column head
 
   assert.equal(typeof SoundEngine.prototype.isBGMPlaying, 'function');
   const hudCode = fs.readFileSync(path.join(GAME_ROOT, 'js', 'ui', 'hud.js'), 'utf8');
-  assert.equal(hudCode.includes('<span>星能</span>'), true);
+  assert.equal(hudCode.includes('<span>灵力</span>'), true);
   assert.equal(hudCode.includes('<span>长</span>'), false);
 });

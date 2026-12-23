@@ -59,11 +59,11 @@ function starburst(world, unit) {
   world.addShockwave(point.x, point.y, 205, '#ffd581');
   world.spawnBurst(point.x, point.y, '#ffe1a4', 26);
   world.addVfxArc(unit.x, unit.y, point.x, point.y, '#ffce72', 'lightning', .38);
-  world.addPopup(point.x, point.y - 46, '星爆 · 获得护盾', '#ffde8c', 1.3, 1);
+  world.addPopup(point.x, point.y - 46, '灵爆 · 获得护盾', '#ffde8c', 1.3, 1);
   world.pushSound('phaseShift');
   for (const s of [...world.mechs]) {
     if (!s.dead && s.team !== unit.team && distance(point, s) <= 205) {
-      damageMech(world, s, 43, unit.id, '星爆', { dmgSource: 'skill', ignoreBurstCap: true, starburst: true });
+      damageMech(world, s, 43, unit.id, '灵爆', { dmgSource: 'skill', ignoreBurstCap: true, starburst: true });
     }
   }
   for (const s of world.structures) {
@@ -116,6 +116,24 @@ function targets(world, unit, cfg) {
   return { threat, closest, building };
 }
 
+// Lushu can aid a wounded companion before an opponent enters attack range.
+// Prefer a nearby injured ally, but don't chase anyone across the entire map.
+function findCompanion(world, unit) {
+  let chosen = null;
+  let best = Infinity;
+  for (const ally of world.mechs) {
+    if (ally === unit || ally.team !== unit.team || ally.dead || ally.hp <= 0) continue;
+    const gap = distance(unit, ally);
+    if (gap > 640) continue;
+    const injured = ally.hp < ally.maxHp * .85;
+    const score = gap - (injured ? 160 : 0);
+    if (score >= best) continue;
+    best = score;
+    chosen = { ally, gap, injured };
+  }
+  return chosen;
+}
+
 export function assistPilot(world, unit, dt) {
   if (unit.burstPoint) starburst(world, unit);
   if (world.state !== 'playing') return null;
@@ -132,7 +150,10 @@ export function assistPilot(world, unit, dt) {
   const { threat, closest, building } = targets(world, unit, cfg);
   const engaged = threat && closest < cfg.range;
   const withdrawing = unit.following && !walking && unit.coverUntil > world.simTime;
-  if (unit.following && !withdrawing && (threat || building)) {
+  const companion = unit.following && !withdrawing && unit.ownSkill === 'greed'
+    ? findCompanion(world, unit) : null;
+  const needsHealing = companion?.injured && companion.gap <= 330;
+  if (unit.following && !withdrawing && (threat || building || needsHealing)) {
     // Only holding the non-directional attack delegates skills. Aiming a skill
     // or using a mouse never hands over the player's aim.
     const plan = world.ai.decideForMech(world, unit);
@@ -151,6 +172,12 @@ export function assistPilot(world, unit, dt) {
   if (withdrawing) {
     const base = getTeamBase(world, unit.team);
     return { angle: approachAngle(world, unit, base), throttle: distance(unit, base) > 130 ? 1 : 0 };
+  }
+  // Stay inside the 330-unit healing radius when the frontline splits.
+  // Dodging a point-blank attack and answering a base alarm take precedence.
+  if (companion && companion.gap > 255 && !building && closest > cfg.range * .45 &&
+      !(getTeamBase(world, unit.team)?.underAttackCd > 0)) {
+    return { angle: approachAngle(world, unit, companion.ally), throttle: 1 };
   }
   if (threat) {
     const angle = Math.atan2(threat.y - unit.y, threat.x - unit.x);

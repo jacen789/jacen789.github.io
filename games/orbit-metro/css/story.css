@@ -1,0 +1,94 @@
+:root {
+  --ink: #161735;
+  --veil: #0e1437;
+  --glass: #141839ef;
+  --paper: #fff8e7;
+  --gold: #ffe5b5;
+  --button: #ffcf9c;
+  --btn-ink: #38142b;
+  --edge: #dce4ff66;
+}
+#story { background: #101536 }
+#title { text-shadow: 2px 5px #8f405d, 0 7px 24px #130e33 }
+#opening { background: linear-gradient(90deg,#0b1030ed 0%, #16173ed6 24%, #12133344 47%, transparent 61%) }
+#night {
+  position: absolute; top: var(--top); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 14px; font-size: 14px; font-weight: 600;
+  min-height: 44px; border-radius: 12px; background: var(--glass); text-align: center; padding: 5px 16px;
+  color: var(--paper); line-height: 1.25; white-space: nowrap;
+}
+#ticks { width: 86px; height: 5px; border-radius: 8px; background: linear-gradient(to right,#ffdc9a var(--remaining),#edf1ff3d var(--remaining)) }
+#controls {
+  position: absolute; bottom: var(--bottom); left: var(--left); right: var(--right);
+  display: flex; justify-content: center; gap: clamp(6px,1vw,14px); align-items: stretch;
+}
+#controls button { padding-inline: clamp(9px,2vw,25px); font-size: clamp(14px,1.65vw,17px); min-height: clamp(48px,7.6cqh,62px) }
+#controls button:disabled { opacity: 1; background: #202142df; color: #acaebe }
+#controls .traveller { gap: 11px; width: clamp(99px,17vw,180px) }
+.traveller b { font-size: .87em; font-weight: 600 }
+#herder { --tint: #98efe2; color: var(--tint) }
+#weaver { --tint: #ffc5cb; color: var(--tint) }
+#controls .traveller[aria-pressed=true] { color: #161630; background: var(--tint); border-color: var(--tint) }
+#controls .traveller[aria-pressed=true]::before { content: ''; width: 7px; height: 7px; background: currentColor; transform: rotate(45deg) }
+#cue { font-size: clamp(13px,2.1cqh,17px); bottom: calc(var(--bottom) + clamp(56px,9cqh,78px)); padding: 6px 13px; border-radius: 10px }
+.crossing {
+  position: absolute; transform: translate(-50%,-50%); width: var(--size,50px); height: var(--size,50px); min-height: 44px;
+  padding: 0; border-radius: 50%; color: #301433; font: bold clamp(17px,2.6cqh,24px)/1 var(--fx-font-sans);
+  background: radial-gradient(circle at 50% 20%,#fffcec,#ffcc87); border: 2px solid #ffefba;
+  box-shadow: inset 0 0 0 2px #c46948b3,0 0 18px #ffeba681,0 3px 7px #1c183c7a;
+}
+.crossing::before, .crossing::after {
+  content: ''; position: absolute; z-index: -1; pointer-events: none;
+  width: 13px; height: 13px; border: 1px solid #ffee8b;
+  background: #ffe7a5; transform: rotate(45deg); top: -6px;
+}
+.crossing::after { top: auto; bottom: -6px }
+.crossing.faint { background: #1d244d; box-shadow: none; color: #cfcee9; border: 1px dashed #c2bee8a3 }
+.crossing.faint::before,.crossing.faint::after { display: none }
+.crossing.guided, .crossing:focus-visible { outline: 3px solid #fcffb6; outline-offset: 6px }
+.crossing.final { background: #fff6f1; box-shadow: inset 0 0 0 3px #f39199,0 0 18px #fb6b94 }
+#undo.available { background: var(--button); color: var(--btn-ink) }
+@container (max-width: 720px) {
+  #night { left: calc(var(--left) + 50px); transform: none; padding-inline: 10px; gap: 9px }
+}
+@container (max-width: 465px) {
+  #night { min-width: 96px; display: grid; gap: 1px; padding: 4px 7px; font-size: 12.5px; justify-items: center }
+  #ticks { width: 70px; height: 4px }
+  #controls button { min-width: 44px; gap: 5px; padding-inline: 8px; font-size: 14px }
+  #controls .traveller { flex: 1; gap: 6px; max-width: 125px; padding-inline: 3px }
+  #controls .traveller[aria-pressed=true]::before { width: 5px; height: 5px }
+  #cue { font-size: 13px; max-width: 96%; padding-inline: 9px }
+  html[data-screen-mode=active] #night { top: calc(52px + var(--top)); left: var(--left) }
+}
+@container (max-aspect-ratio: 10/11) {
+  #opening { background: linear-gradient(0deg,#100d2c 1%,#17143bf7 31%,#191638dc 43%,transparent 61%) }
+  #start { min-width: 0; font-size: 15px }
+}
+@container (max-height: 510px) {
+  #start { min-width: 0; min-height: 44px; font-size: 14px }
+  .cover-copy { padding: 0 }
+}
+@container (max-height: 340px) {
+  .folio { display: none }
+  .lead { font-size: 13px }
+}
+#controls .traveller { white-space: nowrap; padding-inline: 7px }
+#gameplay .crossing::before,#gameplay .crossing::after { height: 9px; width: 9px }
+@container (min-width: 466px) and (max-width: 730px) {
+  #controls .traveller { width: 116px; gap: 7px }
+}
+@container (max-width: 355px) {
+  #controls .traveller { padding-inline: 1px; font-size: 13px; gap: 3px }
+}
+
+.crossing.faint:disabled { opacity: .9 }
+#controls .traveller:disabled { opacity: 1; border-color: transparent; background: #191a37ee }
+#controls .traveller[aria-pressed=true]:disabled { color: var(--tint); border-color: currentColor }
+@container (max-width: 430px) {
+  #outcome .actions { gap: 5px }
+  #outcome .actions button { padding-inline: 4px; font-size: 13px }
+  #outcome #again { flex: 1.3 }
+  #guide .actions { gap: 5px }
+  #guide .actions button { padding-inline: 6px }
+}
+#outcome #again { grid-column: auto }

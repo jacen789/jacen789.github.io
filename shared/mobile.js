@@ -3,15 +3,15 @@ function installMobileLayout() {
   const phone = matchMedia('(max-width: 980px), (pointer: coarse) and (max-height: 540px)');
   const { mobile: app = '', orientation = 'landscape' } = document.querySelector('script[data-mobile]')?.dataset || {};
   const layouts = {
-    'pixel-lab': [['.studio-body', '预览 尺寸与格式 隐私与导出', '.stage-column',
-      '.panel-section:nth-child(-n+2)', '.panel-section:nth-child(n+3)']],
+    'pixel-lab': [['.studio-body', '预览 格式与尺寸 画框与水印 检查与导出', '.stage-column',
+      '.compress-settings', '.frame-settings', '.privacy-settings, .panel-section--export']],
     'pdf-forge': [['.studio-grid', '预览 队列 版式 水印 导出', '.preview-stage', '.queue-rail',
       '.panel-card:nth-child(1)', '.panel-card:nth-child(2)', '.panel-card:nth-child(3), .export-dock']],
     'text-forge': [
-      ['#panel-diff', '编辑 差异结果', '.dual-editor-grid', '.diff-result-card, .toolbar-group:nth-child(2)'],
+      ['#panel-diff', '编辑 差异结果', '.editor-area', '.diff-results'],
       ['#panel-cleaner', '编辑 清洗 统计', '.cleaner-main-col', '.cleaner-deck-col', '.telemetry-grid'],
-      ['#panel-json-csv', '编辑 表格', '.dual-editor-grid', '.table-preview-card'],
-      ['#panel-encode', '编解码 时间戳 哈希', '.panel-body > :first-child', '.ts-card', '.hash-card']
+      ['#panel-json-csv', '编辑 表格', '.conversion-editor', '.table-preview-card'],
+      ['#panel-encode', '编解码 时间戳 摘要', '.codec-card', '.ts-card', '.hash-card']
     ]
   };
 
@@ -23,11 +23,16 @@ function installMobileLayout() {
     const nav = document.createElement('nav');
     nav.className = 'mobile-pages';
     nav.setAttribute('aria-label', '切换工作区');
+    // The first inspector pane follows the always-visible desktop work area.
+    const firstSetting = { 'pixel-lab': 1, 'pdf-forge': 2 }[app] ?? 0;
     function select(index) {
       panes.forEach((nodes, i) => {
         nav.children[i].setAttribute('aria-pressed', String(i === index));
         nodes.forEach(node => node.toggleAttribute('data-mobile-away', i !== index));
       });
+      if (firstSetting) {
+        for (const pane of root.querySelectorAll('.inspector, .inspector-rail, .inspector-scroll')) pane.scrollTop = 0;
+      }
       if (phone.matches) {
         const scroller = root.closest('.app-shell > main, .app-shell > .studio-body, .app-shell > .studio-grid');
         if (scroller) scroller.scrollTop = 0;
@@ -43,7 +48,14 @@ function installMobileLayout() {
     });
     root.append(nav);
     document.documentElement.classList.add('has-mobile-pages');
-    select(0);
+    if (firstSetting) {
+      phone.addEventListener?.('change', () => {
+        const selected = nav.querySelector('[aria-pressed="true"]');
+        if (!phone.matches && [...nav.children].indexOf(selected) < firstSetting) select(firstSetting);
+        if (phone.matches && !root.closest('[data-has-pages="true"], [data-has-files="true"]')) select(0);
+      });
+    }
+    select(phone.matches ? 0 : firstSetting);
   }
 
   installScreenMode({ orientation });
@@ -72,53 +84,46 @@ function injectScreenModeStyles() {
   const style = document.createElement('style');
   style.id = 'screen-mode-style';
   style.textContent = `
+/* Reserve a separate strip. Full-viewport games and fixed overlays share its inset. */
+html[data-screen-mode="prompt"] {
+  --screen-prompt-height: calc(53px + env(safe-area-inset-top, 0px));
+}
+html[data-screen-mode="prompt"] [data-screen-stage] {
+  position: relative;
+  top: var(--screen-prompt-height);
+  height: calc(100vh - var(--screen-prompt-height));
+  height: calc(100dvh - var(--screen-prompt-height));
+}
+html[data-screen-mode="prompt"] [data-screen-layer] {
+  top: var(--screen-prompt-height);
+}
 .screen-mode-prompt {
   position: fixed;
-  top: calc(env(safe-area-inset-top, 0px) + 50px);
-  left: 50%;
-  transform: translateX(-50%);
+  inset: 0 0 auto;
   z-index: 9990;
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  flex-wrap: nowrap;
-  gap: 6px;
-  max-width: calc(100vw - 16px);
-  padding: 5px 7px 5px 11px;
-  border-radius: 16px;
-  border: 1px solid rgba(226, 168, 75, 0.38);
-  background: rgba(11, 17, 29, 0.92);
+  justify-content: center;
+  gap: 8px;
+  height: var(--screen-prompt-height);
+  padding: calc(4px + env(safe-area-inset-top, 0px)) max(8px, env(safe-area-inset-right)) 4px max(12px, env(safe-area-inset-left));
+  border-bottom: 1px solid #34404f;
+  background: #101a28;
   color: #e6eef8;
-  font: 600 12px/1.25 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
-  backdrop-filter: blur(10px);
+  font: 600 13px/1.3 system-ui, -apple-system, "PingFang SC", "Microsoft YaHei", sans-serif;
   box-sizing: border-box;
 }
 .screen-mode-prompt[hidden] { display: none !important; }
-.screen-mode-prompt--stage {
-  top: calc(env(safe-area-inset-top, 0px) + 106px);
-}
 .screen-mode-prompt--inline {
   position: relative;
-  top: auto;
-  left: auto;
-  transform: none;
   flex-shrink: 0;
-  display: flex;
   width: 100%;
-  max-width: none;
-  justify-content: space-between;
-  padding: 5px max(10px, env(safe-area-inset-right, 0px)) 5px max(12px, env(safe-area-inset-left, 0px));
-  border-radius: 0;
-  border-width: 0 0 1px 0;
-  box-shadow: none;
   z-index: 30;
 }
-.screen-mode-prompt--inline .screen-mode-text {
-  margin-right: auto;
-}
 .screen-mode-text {
-  color: #cbd5e1;
-  white-space: nowrap;
+  min-width: 0;
+  color: #dbe7f3;
+  text-wrap: balance;
 }
 .screen-mode-btn {
   appearance: none;
@@ -239,12 +244,23 @@ function injectScreenModeStyles() {
   white-space: nowrap;
 }
 .screen-mode-toast[hidden] { display: none !important; }
-@media (pointer: coarse) {
-  .screen-mode-prompt .screen-mode-btn { min-height: 36px; }
+.screen-mode-prompt .screen-mode-btn {
+  min-width: 48px;
+  min-height: 44px;
+  font-size: 13px;
+  padding-inline: 12px;
+  border-radius: 10px;
 }
-@media (max-width: 520px) {
-  .screen-mode-btn--icon { width: 28px; height: 28px; min-width: 28px; min-height: 28px; font-size: 13px; }
-  .screen-mode-btn--exit { padding: 0 8px; font-size: 11px; }
+.screen-mode-btn--icon { width: 40px; height: 40px; font-size: 17px; }
+.screen-mode-btn--exit { min-height: 40px; }
+@media (pointer: coarse) {
+  .screen-mode-btn--icon { width: 44px; height: 44px; }
+  .screen-mode-btn--exit { min-height: 44px; }
+}
+@media (max-width: 380px) {
+  .screen-mode-btn--exit { padding: 0 6px; font-size: 12px; }
+  .screen-mode-prompt { gap: 5px; }
+  .screen-mode-prompt .screen-mode-btn { padding-inline: 8px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .screen-mode-btn { transition: none; }
@@ -255,7 +271,7 @@ function injectScreenModeStyles() {
 
 function isElementVisible(el) {
   if (!el || el.nodeType !== 1) return false;
-  if (typeof el.closest === 'function' && el.closest('[hidden]')) return false;
+  if (typeof el.closest === 'function' && (el.closest('[hidden]') || el.closest('[inert]'))) return false;
   if (typeof window.getComputedStyle === 'function') {
     let cur = el;
     while (cur && cur.nodeType === 1 && cur !== document.documentElement) {
@@ -278,7 +294,6 @@ function installScreenMode({ orientation = 'landscape' } = {}) {
   const isToolShell = !location.pathname.includes('/games/')
     ? document.querySelector('.app-shell')
     : null;
-  const isStageCanvas = Boolean(document.querySelector('.ui-stage'));
   const isTouch = () =>
     Boolean(window.matchMedia?.('(pointer: coarse)')?.matches) || (navigator.maxTouchPoints || 0) > 0;
   const isPortrait = () => (window.innerHeight || 0) > (window.innerWidth || 0);
@@ -307,9 +322,7 @@ function installScreenMode({ orientation = 'landscape' } = {}) {
 
   // 1. Portrait prompt banner (shown ONLY on mobile portrait when not dismissed in session)
   const promptBar = document.createElement('aside');
-  promptBar.className = isStageCanvas
-    ? 'screen-mode-prompt screen-mode-prompt--stage'
-    : 'screen-mode-prompt';
+  promptBar.className = 'screen-mode-prompt';
   promptBar.setAttribute('data-screen-prompt-bar', '');
   promptBar.setAttribute('role', 'region');
   promptBar.setAttribute('aria-label', '横屏全屏提示');
@@ -431,15 +444,15 @@ function installScreenMode({ orientation = 'landscape' } = {}) {
         promptText.textContent = '建议横持手机体验';
         promptEnterBtn.hidden = true;
         dismissBtn.textContent = '知道了';
-        dismissBtn.setAttribute('aria-label', '关闭横屏提示');
+        dismissBtn.setAttribute('aria-label', '知道了，关闭横屏提示');
         return;
       }
       const enterText = supportsFullscreen() ? '横屏全屏' : '切换横屏';
-      promptText.textContent = '建议横屏全屏体验';
+      promptText.textContent = '横屏视野更宽';
       promptEnterBtn.hidden = false;
       promptEnterBtn.textContent = `⛶ ${enterText}`;
       promptEnterBtn.setAttribute('aria-pressed', 'false');
-      promptEnterBtn.setAttribute('aria-label', `点击切换${enterText}`);
+      promptEnterBtn.setAttribute('aria-label', enterText);
       dismissBtn.textContent = '暂不';
       dismissBtn.setAttribute('aria-label', '暂不切换，本次会话不再提示');
       return;
@@ -582,7 +595,7 @@ function installScreenMode({ orientation = 'landscape' } = {}) {
       while (cur && cur !== document.body && cur !== document.documentElement) {
         if (!observed.has(cur)) {
           observed.add(cur);
-          observer.observe(cur, { attributes: true, attributeFilter: ['hidden', 'class', 'style'] });
+          observer.observe(cur, { attributes: true, attributeFilter: ['hidden', 'inert', 'class', 'style', 'data-state'] });
         }
         cur = cur.parentElement;
       }

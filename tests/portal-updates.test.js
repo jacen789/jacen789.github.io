@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { activateUpdate } from '../portal/js/portal-updates.js';
+import { activateUpdate, hasRelease } from '../portal/js/portal-updates.js';
 
 function worker(state) {
   return Object.assign(new EventTarget(), {
@@ -44,4 +44,23 @@ test('a failed update keeps the previous game available and never starts a compe
   assert.equal(await ready, false);
   assert.equal(registration.active.state, 'activated');
   assert.equal(await activateUpdate({ active: null }), false);
+});
+
+test('offline release checks isolate works, handle older tabs and reject incomplete installs', async () => {
+  const release = { scope: 'https://library.test/tools/pixel-lab/', slug: 'pixel-lab', version: 12 };
+  const names = ['camera-pwa-v24', 'pixel-lab-v8', 'pixel-lab-v12'];
+  const filled = new Set(['camera-pwa-v24', 'pixel-lab-v8']);
+  const lookup = {
+    keys: async () => names,
+    match: async (url, { cacheName }) => {
+      assert.equal(url, release.scope);
+      assert.ok(cacheName.startsWith('pixel-lab-'));
+      return filled.has(cacheName);
+    },
+  };
+  assert.equal(await hasRelease(lookup, release), false);
+  filled.add('pixel-lab-v12');
+  assert.equal(await hasRelease(lookup, release), true);
+  assert.equal(await hasRelease(lookup, { ...release, version: 11 }), true);
+  assert.equal(await hasRelease(lookup, { ...release, version: 13 }), false);
 });

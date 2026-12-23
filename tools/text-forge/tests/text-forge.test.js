@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import diff from '../../../shared/vendor/diff.esm.js';
 
 import {
   DIFF_SAMPLES,
@@ -28,6 +29,8 @@ import {
   escapeHtmlEntities,
   unescapeHtmlEntities,
   parseTimestamp,
+  offsetTimestamp,
+  detectDelimiter,
   sha256Hex,
   computeHashes,
 } from '../js/engine.js';
@@ -145,11 +148,11 @@ test('cleanText handles dedup, empty lines, sorting, fullwidth->halfwidth, Pangu
   // Entity extractors on CLEANER_SAMPLE
   const urls = extractEntities(CLEANER_SAMPLE, 'urls');
   assert.deepEqual(urls, [
-    'https://jacen789.github.io/text-forge/',
+    'https://jacen789.github.io/tools/text-forge/',
     'https://example.com/docs?lang=zh',
   ]);
   const emails = extractEntities(CLEANER_SAMPLE, 'emails');
-  assert.deepEqual(emails, ['lin.dev@example.com', 'ops-team@orbital.io']);
+  assert.deepEqual(emails, ['lin.dev@example.com', 'ops-team@example.org']);
   const phones = extractEntities(CLEANER_SAMPLE, 'phones');
   assert.deepEqual(phones, ['13800138000', '+86 13912345678']);
 
@@ -395,14 +398,14 @@ test('text-forge assets satisfy zero innerHTML="", SW precache, and Modern Web G
   // index.html compliance
   const html = fs.readFileSync(path.join(APP_ROOT, 'index.html'), 'utf8');
   assert.ok(html.includes('href="../../index.html"'));
-  assert.ok(html.includes('<meta name="color-scheme" content="dark">'));
+  assert.ok(html.includes('<meta name="color-scheme" content="light dark">'));
   assert.ok(html.includes('role="tablist"'));
   assert.ok(html.includes('aria-selected="true"'));
   assert.ok(html.includes('hidden="until-found"'));
   assert.ok(html.includes('role="region"'));
   assert.ok(html.includes('<table id="csv-preview-table"'));
   assert.ok(html.includes('closedby="any"'));
-  assert.ok(html.includes('src="./js/app.js?v=2"'));
+  assert.match(html, /src="\.\/js\/app\.js\?v=\d+"/);
   assert.equal(/maximum-scale\s*=\s*1|user-scalable\s*=\s*no/i.test(html), false, 'Viewport must not block zoom');
   assert.equal(/(?:href|src)=["']\/(?!\/)/.test(html), false, 'index.html must not use root-absolute paths');
 
@@ -439,6 +442,7 @@ test('text-forge assets satisfy zero innerHTML="", SW precache, and Modern Web G
     "'./css/text-forge.css'",
     "'./js/engine.js'",
     "'./js/app.js'",
+    "'./js/worker.js'",
   ]) {
     assert.ok(swSrc.includes(precached), `sw.js must precache ${precached}`);
   }
@@ -560,3 +564,71 @@ test('text-forge resolveTextFileTab routes CSV/TSV/JSON to json-csv and text to 
   assert.ok(appSrc.includes("handoffReceive('text-forge')"), 'app.js must wire handoffReceive("text-forge")');
 });
 
+
+test('complete patches apply to the actual source, including EOF changes and empty inputs', () => {
+  for (const [left, right] of [
+    ['', '第一行'], ['空白\n', ''], ['hello', 'hello\n'], ['hello\n', 'hello'],
+    ['\n\nx\n', 'x\n\n'], ['A  b\n结束', 'a b\n结束了'], ['a\nb\n', 'a\nc\n'],
+  ]) {
+    for (const context of [0, 3]) {
+      const patch = formatUnifiedDiff(left, right, { ignoreCase: true, context });
+      assert.equal(diff.applyPatch(left, patch), right);
+    }
+  }
+});
+
+test('formatting and CSV conversion preserve long JSON numbers even inside nested values', () => {
+  const source = '[{"z":9007199254740993123,"n":1.234567890123456789,"a":[-0,1e400,-99999999999999999]}]';
+  const sorted = formatJson(source, { sortKeys: true, minify: true });
+  if (typeof JSON.rawJSON !== 'function') {
+    assert.equal(sorted.ok, false);
+    assert.match(sorted.error.message, /长编号/);
+    return;
+  }
+  assert.equal(sorted.formatted, '[{"a":[-0,1e400,-99999999999999999],"n":1.234567890123456789,"z":9007199254740993123}]');
+  assert.equal(sorted.stats.depth, 3);
+  assert.deepEqual(jsonToCsv(source).rows[0], ['9007199254740993123', '1.234567890123456789', '[-0,1e400,-99999999999999999]']);
+  assert.deepEqual(jsonToCsv('[9007199254740993123,2]').rows, [['9007199254740993123'], ['2']]);
+});
+
+test('detects TSV and quoted CSV delimiters without coercing identifiers or precise decimals', () => {
+  const tsv = '编号\t姓名\t费用\n002\t沙沙\t0.1234567890123456789';
+  assert.equal(detectDelimiter(tsv), '\t');
+  assert.equal(detectDelimiter('x,y', 'data.TSV'), '\t');
+  assert.equal(detectDelimiter('a;b\n"tt,ff";gg'), ';');
+  assert.equal(detectDelimiter('a,b\n"tt;ff",gg'), ',');
+  const res = csvToJson(tsv, { delimiter: detectDelimiter(tsv), inferTypes: true });
+  assert.deepEqual(res.data, [{ 编号: '002', 姓名: '沙沙', 费用: '0.1234567890123456789' }]);
+});
+
+test('day offsets, fractional instants and pre-epoch times round-trip to the nanosecond', () => {
+  const late = parseTimestamp('1704067200123456789');
+  assert.equal(offsetTimestamp(late, -86400), '1703980800123456789');
+  assert.equal(offsetTimestamp(parseTimestamp('bad input'), 30), null);
+  for (const value of ['1704067200.123456789', '-0.000000001', '2024-01-01T00:00:00.999999999Z',
+    '2024-01-01 08:00:01.999888777', '99999999999', '100000000000000000']) {
+    const info = parseTimestamp(value);
+    assert.equal(info.ok, true, value);
+    const shifted = parseTimestamp(offsetTimestamp(info, -1));
+    assert.equal(BigInt(shifted.nanoseconds), BigInt(info.nanoseconds) - 1000000000n, value);
+  }
+  assert.equal(parseTimestamp('1970-01-01T00:00:00.000000001Z').nanoseconds, '1');
+  assert.equal(parseTimestamp('1704067200.1234567891').ok, false);
+  assert.equal(parseTimestamp('-0.000000001').isoUtc, '1969-12-31T23:59:59.999999999Z');
+  assert.equal(parseTimestamp('0099-01-01T00:00:00Z').isoUtc, '0099-01-01T00:00:00.000Z');
+});
+
+test('preserves actual Unicode text including an initial BOM and non-BMP Han codepoints', () => {
+  const text = '\uFEFF𠀀山川𠮷☕';
+  assert.equal(decodeBase64Utf8(encodeBase64Utf8(text)), text);
+  assert.equal(analyzeTextStats(text).cjkChars, 4);
+});
+
+test('formatJson returns a repair hint and a bounded excerpt next to a late syntax error', () => {
+  const text = '\n\n[{"备注":"' + '山'.repeat(50000) + '",}]';
+  const { error } = formatJson(text);
+  assert.equal(error.line, 3);
+  assert.equal(error.column, text.length - 3);
+  assert.match(error.hint, /逗号/);
+  assert.ok(error.snippet.length < 180);
+});

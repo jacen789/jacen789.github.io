@@ -1,5 +1,6 @@
 import { el } from '../../shared/app-kit.js';
 import { STORAGE_KEYS } from '../../shared/arena-storage.js';
+import { STORY_KEYS, validStory } from '../../shared/story-records.js';
 import { readJson } from '../../shared/game-storage.js';
 
 const STAR_CORE_ARENA_KEY = STORAGE_KEYS.career;
@@ -13,42 +14,62 @@ const num = (v) => Number(v) || 0;
 const fmt = (v) => num(v).toLocaleString();
 const read = (key) => readJson(key, null, { silent: true });
 
-// Declarative portal progress table: [statId, storageKey, formatStats, ctaId?, ctaLabel?]
+// Story wins and classic scores are independent. Prefer the main game on
+// the card and keep the classic figure available beside its own launch link.
 const PROGRESS_SPECS = [
-  ['stat-star-core-arena', STAR_CORE_ARENA_KEY, (r) => r?.matches > 0 && [`已完成 ${num(r.matches)} 场`, `获胜 ${num(r.wins)} 场`]],
-  ['stat-orbit-metro', ORBIT_METRO_KEY, (r) => num(r?.bestPassengers) > 0 && [`最高运送 ${fmt(r.bestPassengers)} 人`, `第 ${Math.max(1, num(r.bestDays))} 天`], 'cta-orbitmetro', '继续调度'],
-  ['stat-hexa-isle', HEXA_ISLE_KEY, (r) => num(r?.bestScore) > 0 && [`最高 ${fmt(r.bestScore)}`, `完美六契 ${num(r.bestPerfects)}`], 'cta-hexaisle', '继续拓境'],
-  ['stat-apex-drift', APEX_DRIFT_KEY, (r) => num(r?.bestScore) > 0 && [`最高 ${fmt(r.bestScore)}`, `金牌 ${num(r.goldMedals)} 枚`], 'cta-apexdrift', '继续冲刺'],
-  ['stat-pdf-forge', PDF_FORGE_KEY, (r) => num(r?.exportedPdfs) > 0 && [`已导出 ${num(r.exportedPdfs)} 份 PDF`, `共 ${num(r.totalPagesExported)} 页`]],
+  ['star-core-arena', STAR_CORE_ARENA_KEY,
+    r => r?.matches > 0 && [`已完成 ${num(r.matches)} 场`, `获胜 ${num(r.wins)} 场`],
+    r => [`守住两村 ${fmt(r.runs)} 次`, `最多入海 ${r.best}%`]],
+  ['orbit-metro', ORBIT_METRO_KEY,
+    r => num(r?.bestPassengers) > 0 && [`最高运送 ${fmt(r.bestPassengers)} 人`, `第 ${Math.max(1, num(r.bestDays))} 天`],
+    r => [`已相会 ${fmt(r.runs)} 次`, `最多余 ${r.best} 步`]],
+  ['hexa-isle', HEXA_ISLE_KEY,
+    r => num(r?.bestScore) > 0 && [`最高 ${fmt(r.bestScore)}`, `完美六契 ${num(r.bestPerfects)}`],
+    r => [`护舟 ${fmt(r.runs)} 艘`, `最少往返 ${fmt(r.best)} 趟`]],
+  ['apex-drift', APEX_DRIFT_KEY,
+    r => num(r?.bestScore) > 0 && [`最高 ${fmt(r.bestScore)}`, `金牌 ${num(r.goldMedals)} 枚`],
+    r => [`逐日 ${fmt(r.runs)} 回`, `最多为 ${r.best} 人遮荫`]],
+  ['pdf-forge', PDF_FORGE_KEY,
+    r => num(r?.exportedPdfs) > 0 && [`已导出 ${num(r.exportedPdfs)} 份 PDF`, `共 ${num(r.totalPagesExported)} 页`]],
 ];
 
-// Remember only the labels replaced by records, so clearing storage restores the HTML defaults.
-const originalLabels = new Map();
-
-function setCardContent(id, ...content) {
-  const target = document.getElementById(id);
-  if (!target) return;
-  if (!originalLabels.has(target)) originalLabels.set(target, target.textContent);
-  target.replaceChildren(...content);
+function renderStats(id, figures) {
+  const node = document.getElementById(id);
+  if (!node) return;
+  if (!figures) {
+    node.replaceChildren();
+    return;
+  }
+  // Keep each figure with its unit when a narrow card needs a second line.
+  node.replaceChildren(el('span', { text: figures[0] }), ' ', el('span', { text: figures[1] }));
 }
 
 export function syncProgress() {
   if (typeof document === 'undefined') return;
-  for (const [target, label] of originalLabels) target.textContent = label;
-  originalLabels.clear();
-
-  for (const [statId, key, format, ctaId, ctaLabel] of PROGRESS_SPECS) {
-    const stats = format(read(key));
-    if (!stats) continue;
-    // Keep each figure with its unit when a narrow card needs a second line.
-    const [primary, secondary] = stats;
-    setCardContent(statId, el('span', { text: primary }), ' ', el('span', { text: secondary }));
-    if (ctaId) setCardContent(ctaId, ctaLabel);
+  for (const [slug, key, format, formatStory] of PROGRESS_SPECS) {
+    let figures = format(read(key));
+    if (formatStory) {
+      renderStats('classic-stat-' + slug, figures);
+      const storyKey = STORY_KEYS[slug];
+      const record = read(storyKey);
+      if (validStory(record, storyKey) && record.runs) figures = formatStory(record);
+      else if (figures) figures = ['经典 · ' + figures[0], figures[1]];
+    }
+    renderStats('stat-' + slug, figures);
   }
 }
 
 // Explicit allowlist. Never enumerate the origin's storage (it also contains tool data).
+const baseKeys = new Map([
+  [STAR_CORE_ARENA_BEST_KILLS_KEY, STAR_CORE_ARENA_KEY],
+  [STORY_KEYS['star-core-arena'], STAR_CORE_ARENA_KEY],
+  [STORY_KEYS['hexa-isle'], HEXA_ISLE_KEY],
+  [STORY_KEYS['orbit-metro'], ORBIT_METRO_KEY],
+  [STORY_KEYS['apex-drift'], APEX_DRIFT_KEY],
+]);
+
 const recordFields = new Map([
+  ...Object.values(STORY_KEYS).map(key => [key, 'runs']),
   [STAR_CORE_ARENA_KEY, 'matches'],
   [STAR_CORE_ARENA_BEST_KILLS_KEY, null],
   [ORBIT_METRO_KEY, 'bestPassengers'],
@@ -58,6 +79,9 @@ const recordFields = new Map([
 ]);
 
 function checkRecord(key, record) {
+  if (Object.values(STORY_KEYS).includes(key) && !validStory(record, key)) {
+    throw new Error('无法识别故事记录，请检查文件版本。');
+  }
   if (key === STAR_CORE_ARENA_BEST_KILLS_KEY) {
     if (!Number.isSafeInteger(record) || record < 0) throw new Error('无法识别最高击杀记录。');
     return;
@@ -97,7 +121,7 @@ export function restoreRecords(text, storage) {
   const added = new Set();
   try {
     for (const [key, record] of entries) {
-      const game = key === STAR_CORE_ARENA_BEST_KILLS_KEY ? STAR_CORE_ARENA_KEY : key;
+      const game = baseKeys.get(key) || key;
       games.add(game);
       if (storage.getItem(key) !== null) continue;
       storage.setItem(key, JSON.stringify(record));

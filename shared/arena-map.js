@@ -13,7 +13,7 @@ export const ARENA_BASES = Object.freeze([
     id: 'blue_base',
     team: TEAM_BLUE,
     kind: 'base',
-    name: '蓝方基地水晶',
+    name: '蓝方基地灵玉',
     x: 520,
     y: 2280,
     r: 74,
@@ -28,7 +28,7 @@ export const ARENA_BASES = Object.freeze([
     id: 'red_base',
     team: TEAM_RED,
     kind: 'base',
-    name: '红方基地水晶',
+    name: '红方基地灵玉',
     x: 2280,
     y: 520,
     r: 74,
@@ -115,33 +115,33 @@ export const ARENA_BUSHES = Object.freeze([
 
 export const ARENA_NEUTRAL_CAMPS = Object.freeze([
   Object.freeze({
-    id: 'blue_buff_0', kind: 'blue_buff', isBoss: false, name: '苍蓝魔像',
+    id: 'blue_buff_0', kind: 'blue_buff', isBoss: false, name: '玄水石灵',
     x: 720, y: 1320, r: 26, maxHp: 420, firstSpawn: 4, respawnCd: 45,
     atkDmg: 12, atkRange: 180, atkInterval: 1.3, leashDist: 260, color: '#38bdf8', accent: '#bae6fd', buffDur: 35,
   }),
   Object.freeze({
-    id: 'blue_buff_1', kind: 'blue_buff', isBoss: false, name: '苍蓝魔像',
+    id: 'blue_buff_1', kind: 'blue_buff', isBoss: false, name: '玄水石灵',
     x: 2080, y: 1480, r: 26, maxHp: 420, firstSpawn: 4, respawnCd: 45,
     atkDmg: 12, atkRange: 180, atkInterval: 1.3, leashDist: 260, color: '#38bdf8', accent: '#bae6fd', buffDur: 35,
   }),
   Object.freeze({
-    id: 'red_buff_0', kind: 'red_buff', isBoss: false, name: '绯红石像',
+    id: 'red_buff_0', kind: 'red_buff', isBoss: false, name: '赤焰石灵',
     x: 1480, y: 2080, r: 26, maxHp: 420, firstSpawn: 4, respawnCd: 45,
     atkDmg: 14, atkRange: 140, atkInterval: 1.25, leashDist: 260, color: '#ef4444', accent: '#fca5a5', buffDur: 35,
   }),
   Object.freeze({
-    id: 'red_buff_1', kind: 'red_buff', isBoss: false, name: '绯红石像',
+    id: 'red_buff_1', kind: 'red_buff', isBoss: false, name: '赤焰石灵',
     x: 1320, y: 720, r: 26, maxHp: 420, firstSpawn: 4, respawnCd: 45,
     atkDmg: 14, atkRange: 140, atkInterval: 1.25, leashDist: 260, color: '#ef4444', accent: '#fca5a5', buffDur: 35,
   }),
   Object.freeze({
-    id: 'boss_tyrant', kind: 'tyrant', isBoss: true, name: '星核暴君',
+    id: 'boss_tyrant', kind: 'tyrant', isBoss: true, name: '烛龙',
     x: 720, y: 720, r: 44, maxHp: 1550, firstSpawn: 25, respawnCd: 65,
     atkDmg: 26, atkRange: 220, atkInterval: 1.45, aoeCd: 6.0, aoeRadius: 185, aoeDmg: 30,
     leashDist: 290, color: '#f59e0b', accent: '#fde68a', buffDur: 40,
   }),
   Object.freeze({
-    id: 'boss_overlord', kind: 'overlord', isBoss: true, name: '暗影主宰',
+    id: 'boss_overlord', kind: 'overlord', isBoss: true, name: '穷奇',
     x: 2080, y: 2080, r: 48, maxHp: 1850, firstSpawn: 45, respawnCd: 75,
     atkDmg: 28, atkRange: 240, atkInterval: 1.40, aoeCd: 5.8, aoeRadius: 205, aoeDmg: 34,
     leashDist: 290, color: '#22d3ee', accent: '#a5f3fc', buffDur: 45,

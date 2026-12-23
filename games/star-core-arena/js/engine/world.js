@@ -707,7 +707,7 @@ export class SimulationWorld {
     const winName = resolvedWin === TEAM_BLUE ? '蓝方' : '红方';
     const localTeam = this.getLocalMech()?.team ?? this.preferredTeam;
     this.winnerTeam = resolvedWin;
-    this.gameoverReason = `${winName}摧毁敌方基地水晶，夺取胜利！`;
+    this.gameoverReason = `${winName}摧毁敌方基地灵玉，夺取胜利！`;
     this.gameoverVictory = resolvedWin === localTeam;
     this.state = 'gameover';
     this.barrageArrows = [];

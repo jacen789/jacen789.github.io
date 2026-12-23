@@ -1,145 +1,88 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>极弯漂移 · APEX DRIFT</title>
-  <meta name="description" content="2.5D 追尾霓虹漂移计时赛：反打侧滑蓄能、三圈持久胎痕画布、零后端幽灵车链接挑战与每日赛道。">
-  <meta name="theme-color" content="#070a12">
-  <link rel="manifest" href="./manifest.webmanifest">
-  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
-  <link rel="stylesheet" href="../../shared/mobile.css?v=5">
-  <link rel="stylesheet" href="../../shared/fx.css">
-  <link rel="stylesheet" href="../../shared/ui.css">
-  <link rel="stylesheet" href="./css/apex-drift.css?v=5">
-  <script defer data-mobile="apex-drift" data-orientation="landscape" src="../../shared/mobile.js?v=9"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#15171c">
+  <title>夸父逐日 · Kua Fu Chases the Sun</title>
+  <meta property="og:title" content="夸父逐日 · Kua Fu Chases the Sun">
+  <meta property="og:description" content="追入日影，在河渭俯身饮水。大泽未至，选择让手杖在哪儿化作邓林。">
+  <meta property="og:image" content="https://jacen789.github.io/portal/images/apex-drift-768.webp?v=21">
+  <meta name="description" content="追入日影，在河渭俯身饮水。大泽未至，选择让手杖在哪儿化作邓林。">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=21">
+  <link rel="manifest" href="./manifest.webmanifest?v=21">
+  <link rel="preload" href="../../shared/fonts/brush.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../../shared/fx.css?v=6">
+  <link rel="stylesheet" href="../../shared/story.css?v=1">
+  <link rel="stylesheet" href="./css/story.css?v=21">
+  <script defer data-mobile="apex-drift" src="../../shared/mobile.js?v=10"></script>
 </head>
 <body>
-  <main class="ui-stage" id="drift-stage">
-    <canvas id="drift-canvas" aria-label="极弯漂移 2.5D 赛道画布"></canvas>
-
-    <header class="ui-hud" id="race-hud" hidden aria-label="赛道遥测">
-      <div>
-        <a class="ui-chip hud-back-link" href="../../index.html" aria-label="返回作品库">←<span class="hud-back-label"> 作品库</span></a>
-        <div class="ui-pill hud-rank-pill"><span>名次</span><strong id="hud-rank">1 / 5</strong></div>
-        <div class="ui-pill hud-lap-pill"><span>圈数</span><strong id="hud-lap">1 / 2</strong></div>
-        <div class="ui-pill"><span>计时</span><strong id="hud-time">00:00.00</strong></div>
-      </div>
-      <div class="hud-telemetry">
-        <div class="ui-pill"><span>时速</span><strong id="hud-speed">0 km/h</strong></div>
-        <button type="button" class="ui-pill hud-item-slot" id="hud-item-slot" aria-label="释放道具（快捷键 ↑ / W / E）" disabled>
-          <span class="hud-item-icon" id="hud-item-icon">?</span>
-          <strong id="hud-item-name">无道具</strong>
-        </button>
-        <div class="ui-pill" aria-label="氮气充能">
-          <span>NITRO</span>
-          <div class="nitro-bar"><div class="nitro-fill" id="hud-nitro-fill"></div></div>
-        </div>
-        <div class="ui-pill hud-drift-pill"><span>漂移</span><strong id="hud-drift">0</strong></div>
-      </div>
-      <div data-screen-slot>
-        <button type="button" class="ui-chip" id="btn-ai" aria-pressed="false" aria-label="切换 AI 领航托管（快捷键 I）">AI</button>
-        <button type="button" class="ui-chip" id="btn-camera" aria-pressed="true" aria-label="切换视角（快捷键 C）">2.5D</button>
-        <button type="button" class="ui-chip" id="btn-mute" aria-pressed="false" aria-label="切换静音（快捷键 M）">🔊</button>
-        <button type="button" class="ui-chip" id="btn-pause" hidden aria-label="暂停比赛（快捷键 Esc）">暂停</button>
-        <button type="button" class="ui-chip" id="btn-restart" aria-label="快速重开（快捷键 R）">重开</button>
-        <button type="button" class="ui-chip" id="btn-lobby" aria-label="选择赛道">赛道</button>
+  <main id="story" data-mode="opening" data-screen-stage>
+    <canvas id="world" aria-label="夸父追日的山河长卷。点地面定落脚，河畔按住饮水，最后选择掷杖地点。" tabindex="-1"></canvas>
+    <header>
+      <a class="icon" href="../../index.html" aria-label="返回作品库"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12H21M11 5l-7 7 7 7"/></svg></a>
+      <span id="menu-title" aria-hidden="true" hidden>夸父逐日</span>
+      <div class="settings" data-screen-slot>
+        <button id="help" type="button" aria-label="玩法与出处" title="玩法与出处"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5a11 11 0 0 1 8 1 11 11 0 0 1 8-1v14a11 11 0 0 0-8 1 11 11 0 0 0-8-1zM12 6v14"/></svg><span>玩法</span></button>
+        <button id="mute" type="button" class="icon" aria-label="关闭声音" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 9 5 0 5-4v14l-5-4H3z"/><path class="sound-on" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path class="sound-off" d="m16 9 6 6m0-6-6 6"/></svg></button>
+        <button id="pause" type="button" class="icon" aria-label="暂停与玩法" title="暂停与玩法 (P)" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3"/></svg></button>
       </div>
     </header>
-
-    <div class="ai-coach-bar" id="ai-coach-bar" role="status" aria-live="polite" hidden>
-      <span id="ai-coach-text">AI 示范：入弯按住漂移侧滑蓄能</span>
-      <button type="button" class="ui-chip ai-takeover-btn" id="btn-takeover">我来接管</button>
-    </div>
-
-    <div class="touch-controls" id="touch-controls" aria-label="触控驾驶键" hidden>
-      <div class="touch-group">
-        <button type="button" class="drive-pad" data-action="left" aria-label="左转">◀</button>
-        <button type="button" class="drive-pad" data-action="right" aria-label="右转">▶</button>
-      </div>
-      <div class="touch-group touch-group--right">
-        <button type="button" class="drive-pad drive-pad--item" id="pad-item" data-action="useItem" aria-label="释放道具">道具</button>
-        <button type="button" class="drive-pad drive-pad--nitro" id="pad-nitro" data-action="nitro" aria-label="氮气加速">氮气</button>
-        <button type="button" class="drive-pad drive-pad--drift" id="pad-drift" data-action="drift" aria-label="按住漂移">漂移</button>
-      </div>
-    </div>
-
-    <section class="ui-overlay lobby-showcase" id="lobby-overlay" role="dialog" aria-modal="true" data-screen-slot="overlay-corner" aria-labelledby="lobby-title">
-      <div class="ui-panel lobby-panel">
-        <div class="ui-panel-head">
-          <div class="lobby-title-group">
-            <a class="ui-chip lobby-back-link" href="../../index.html" aria-label="返回作品库">←</a>
-            <div>
-              <p class="ui-eyebrow">APEX DRIFT · 2.5D GRAND ITEM RACING</p>
-              <h1 id="lobby-title">极弯漂移</h1>
-            </div>
-          </div>
-          <div class="ui-career" id="career-strip">最佳分 0 · 金牌 0 枚</div>
+    <section id="opening" aria-labelledby="title">
+      <div class="cover-copy">
+        <div class="folio"><i></i>海外北经</div>
+        <h1 id="title">夸父逐日</h1>
+        <p class="lead">跨过山阴，俯饮河渭。<br>你能追进那一轮落日吗？</p>
+        <div class="actions">
+          <button id="start" type="button" class="primary">举步逐日<b aria-hidden="true">→</b></button>
+          <a href="./classic.html" class="classic">经典 · 环道竞速</a>
         </div>
-        <div class="challenge-banner" id="challenge-banner" hidden>
-          <span id="challenge-text">幽灵挑战已就绪</span>
-          <button type="button" class="ui-chip" id="btn-clear-challenge">退出挑战</button>
-        </div>
-        <div class="circuit-grid" id="circuit-grid" role="radiogroup" aria-label="选择挑战赛道"></div>
-        <div class="ui-panel-head lobby-footer">
-          <p class="key-hint">自动稳道 · <kbd class="ui-kbd">←</kbd><kbd class="ui-kbd">→</kbd> 轻松过弯 · <kbd class="ui-kbd">↑</kbd>/<kbd class="ui-kbd">E</kbd> 放道具 · <kbd class="ui-kbd">Space</kbd> 漂移 · <kbd class="ui-kbd">Shift</kbd> 氮气</p>
-          <div class="action-btns">
-            <a class="ui-chip" href="../../index.html#game-backup">备份战绩</a>
-            <button type="button" class="ui-chip" id="btn-demo">看 AI 示范</button>
-            <button type="button" class="ui-btn-primary fx-press" id="btn-start">发车冲刺</button>
-          </div>
-        </div>
+        <p id="record" hidden></p>
       </div>
     </section>
-
-    <section class="ui-overlay" id="pause-overlay" role="dialog" aria-modal="true" hidden aria-labelledby="pause-title">
-      <div class="ui-panel ui-panel--compact">
-        <div class="ui-panel-head">
-          <div>
-            <p class="ui-eyebrow" id="pause-circuit">APEX DRIFT</p>
-            <h2 id="pause-title">比赛已暂停</h2>
-          </div>
-          <div class="ui-career" id="pause-time">00:00.00</div>
+    <section id="gameplay" aria-label="夸父逐日操作" hidden>
+      <div id="controls">
+        <div class="journey" id="readings">
+          <span id="stage-name"></span><div class="water-line"><span id="water-bar"></span><i id="water-preview" hidden></i></div><span id="water-left"></span>
         </div>
-        <div class="ui-panel-head">
-          <div class="ui-group">
-            <button type="button" class="ui-chip" id="btn-pause-lobby">更换赛道</button>
-            <button type="button" class="ui-chip" id="btn-pause-restart">重开本局</button>
-          </div>
-          <button type="button" class="ui-btn-primary fx-press" id="btn-resume">继续冲刺</button>
+        <div class="step-actions">
+          <button id="sip" type="button" hidden>按住饮水</button>
+          <button id="leap" type="button" class="primary">按住跨步</button>
         </div>
       </div>
+      <p id="cue" role="status" hidden></p>
     </section>
-
-    <section class="ui-overlay" id="result-overlay" role="dialog" aria-modal="true" hidden aria-labelledby="res-headline">
-      <div class="ui-panel ui-panel--compact">
-        <div class="ui-panel-head">
-          <div>
-            <p class="ui-eyebrow" id="res-circuit">NEON GRAND LOOP</p>
-            <h2 id="res-headline">完赛冲线</h2>
-          </div>
-          <div class="medal-badge" id="res-medal">GOLD</div>
-        </div>
-        <div class="result-stats">
-          <div class="res-card"><span>2 圈总时</span><strong id="res-time">00:00.00</strong></div>
-          <div class="res-card"><span>最快单圈</span><strong id="res-best-lap">00:00.00</strong></div>
-          <div class="res-card"><span>综合积分</span><strong id="res-score">0</strong></div>
-        </div>
-        <div class="lap-strip" id="res-laps"></div>
-        <div class="result-actions">
-          <div class="ui-group">
-            <button type="button" class="ui-chip" id="btn-share-score">分享幽灵挑战</button>
-            <button type="button" class="ui-chip" id="btn-export-poster">胎痕海报</button>
-          </div>
-          <div class="ui-group">
-            <button type="button" class="ui-chip" id="btn-res-lobby">更换赛道</button>
-            <button type="button" class="ui-btn-primary fx-press" id="btn-retry">挑战幽灵车</button>
-          </div>
-        </div>
+    <section id="outcome" aria-labelledby="ending-title" hidden>
+      <div class="result-copy">
+        <h2 id="ending-title"></h2>
+        <p id="ending-text"></p>
+        <p id="ending-record"></p>
+      </div>
+      <div class="actions">
+        <button id="again" class="primary" type="button">再来一次</button>
+        <button id="save-scene" type="button">存画卷</button>
+        <button id="home" type="button">开篇</button>
       </div>
     </section>
-    <div class="sr-only" id="status-live" role="status" aria-live="polite"></div>
+    <dialog id="guide" closedby="any" aria-labelledby="guide-title">
+      <form method="dialog">
+        <div class="guide-head"><h2 id="guide-title">玩法与出处</h2><button value="close" class="icon" aria-label="关闭">×</button></div>
+        <div class="guide-body" tabindex="0" role="region" aria-label="操作方法与故事来源">
+          <p><b>追日</b>　点前方地面定落脚。也可按住「跨步」或空格蓄力，松手迈出。越远越费水。日落时树影会拉长，在荫下落脚能省水。</p>
+          <p><b>饮水</b>　落在蓝色河床里，按住「饮水」或 S 键。在河床上力竭，可以饮水或就地弃杖。</p>
+          <p><b>掷杖</b>　力竭时向湿土掷杖，邓林能为行人遮荫。下一趟经过这里，还能借这片荫凉赶路。方向键调整落点，回车确认。</p>
+          <div class="source">取材于《山海经·海外北经》“夸父与日逐走，入日。渴欲得饮，饮于河、渭”，直至“未至，道渴而死。弃其杖，化为邓林”。行人受荫、林木在湿土上更茂盛和旧林留荫是游戏新编。</div>
+          <a href="../../index.html#game-backup">到作品库备份与恢复战绩 →</a>
+        </div>
+        <div class="actions">
+          <button id="continue" type="submit" class="primary" autofocus>继续</button>
+          <button id="restart" type="button" hidden>重来</button>
+          <button id="return-home" type="button" hidden>开篇</button>
+        </div>
+      </form>
+    </dialog>
   </main>
-  <script type="module" src="./js/app.js?v=5"></script>
+  <script type="module" src="./js/app.js?v=21"></script>
 </body>
 </html>

@@ -1,501 +1,96 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="application-version" content="100" />
-  <meta name="theme-color" content="#070c14" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>星核竞技场 · STAR CORE ARENA</title>
-  <meta name="description" content="十台星核机甲实时 5v5 峡谷攻防。支持单人辅助、AI 代打与 2–10 人 WebRTC 好友开黑联机。" />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2338bdf8'/%3E%3Cstop offset='1' stop-color='%23e2a84b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%23070c14'/%3E%3Cpolygon points='32,8 52,20 52,44 32,56 12,44 12,20' fill='none' stroke='url(%23g)' stroke-width='4.5' stroke-linejoin='round'/%3E%3Cpolygon points='32,18 44,25 44,39 32,46 20,39 20,25' fill='%23101929' stroke='%23e2a84b' stroke-width='2.2'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%2338bdf8'/%3E%3C/svg%3E" type="image/svg+xml" />
-  <link rel="manifest" href="manifest.webmanifest?v=105" />
-  <link rel="stylesheet" href="../../shared/fx.css?v=2">
-  <link rel="stylesheet" href="css/tokens.css?v=100" />
-  <link rel="stylesheet" href="css/layout.css?v=100" />
-  <link rel="stylesheet" href="css/hud.css?v=106" />
-  <link rel="stylesheet" href="css/lobby.css?v=103" />
-  <link rel="stylesheet" href="css/multiplayer.css?v=101" />
-  <script defer data-mobile="star-core-arena" src="../../shared/mobile.js?v=9"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#15171c">
+  <title>大禹治水 · Yu Tames the Flood</title>
+  <meta property="og:title" content="大禹治水 · Yu Tames the Flood">
+  <meta property="og:description" content="应龙画地，玄龟负泥，大禹开山。三者合力，疏洪入海。">
+  <meta property="og:image" content="https://jacen789.github.io/portal/images/star-core-arena-768.webp?v=139">
+  <meta name="description" content="应龙画地，玄龟负泥，大禹开山。三者合力，疏洪入海。">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=139">
+  <link rel="manifest" href="./manifest.webmanifest?v=139">
+  <link rel="preload" href="../../shared/fonts/brush.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../../shared/fx.css?v=6">
+  <link rel="stylesheet" href="../../shared/story.css?v=1">
+  <link rel="stylesheet" href="./css/story.css?v=139">
+  <script defer data-mobile="star-core-arena" src="../../shared/mobile.js?v=10"></script>
 </head>
 <body>
-  <div class="app-shell" data-state="menu">
-    <!-- Top Floating Header: Slim Top-Center Scoreboard & Compact Top-Right Utility Strip -->
-    <header class="top-bar">
-      <div class="hud-strip inferno-hud" id="hud-strip" role="button" tabindex="0" aria-label="点击展开或收起 5v5 战绩面板" title="点击或按 Tab 查看 5v5 战绩面板">
-        <div class="stat-pill hok-score-pill">
-          <span class="pill-row">
-            <strong id="hud-team-score">🔵 0 : 0 🔴</strong>
-          </span>
-          <div class="hud-base-row" aria-label="双方基地水晶生命值">
-            <div id="hud-blue-base-bar" class="hud-base-bar blue shielded" title="蓝方基地水晶生命">
-              <span class="hud-base-fill" id="hud-blue-base-fill"></span>
-              <span class="hud-base-val" id="hud-blue-base-hp">2400</span>
-            </div>
-            <div id="hud-red-base-bar" class="hud-base-bar red shielded" title="红方基地水晶生命">
-              <span class="hud-base-fill" id="hud-red-base-fill"></span>
-              <span class="hud-base-val" id="hud-red-base-hp">2400</span>
-            </div>
-          </div>
-          <small class="sub-val">先摧毁守护塔</small>
-        </div>
-        <div class="stat-pill hok-kd-pill" id="pill-slays">
-          <span class="pill-row">
-            <span class="label">⚔️</span>
-            <strong id="hud-score">0 杀 · 0 死</strong>
-          </span>
-          <small id="hud-decay" class="decay-val"></small>
-          <span id="hud-slays-label" hidden>连杀</span>
-          <strong id="hud-slays" hidden>×0</strong>
-          <small id="hud-best" hidden></small>
-        </div>
+  <main id="story" data-mode="opening" data-screen-stage>
+    <canvas id="world" aria-label="切换应龙、玄龟和大禹，分流、抬高堤岸、凿穿石脊，引水入海。" tabindex="-1"></canvas>
+    <header>
+      <a class="icon" href="../../index.html" aria-label="返回作品库"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12H21M11 5l-7 7 7 7"/></svg></a>
+      <span id="menu-title" aria-hidden="true" hidden>大禹治水</span>
+      <div class="settings" data-screen-slot>
+        <button id="help" type="button" aria-label="玩法与出处" title="玩法与出处"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5a11 11 0 0 1 8 1 11 11 0 0 1 8-1v14a11 11 0 0 0-8 1 11 11 0 0 0-8-1zM12 6v14"/></svg><span>玩法</span></button>
+        <button id="mute" type="button" class="icon" aria-label="关闭声音" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 9 5 0 5-4v14l-5-4H3z"/><path class="sound-on" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path class="sound-off" d="m16 9 6 6m0-6-6 6"/></svg></button>
+        <button id="pause" type="button" class="icon" aria-label="暂停与玩法" title="暂停与玩法 (P)" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3"/></svg></button>
       </div>
-      <nav class="top-actions" aria-label="游戏控制" data-screen-slot>
-        <span id="hud-ai-badge" class="hud-ai-badge" hidden aria-live="polite">AI 代打</span>
-        <span id="wake-status" class="wake-status" role="status" hidden></span>
-        <button id="btn-leave-duel" class="icon-btn" hidden>退出房间</button>
-        <button id="btn-ai" class="icon-btn ai-btn" aria-pressed="false" title="开启 AI 代打托管 (T)" aria-label="开启 AI 代打托管 (T)">🤖<span class="btn-label"> AI</span></button>
-        <button id="btn-pause" class="icon-btn" aria-pressed="false" title="暂停对局 (P)" aria-label="暂停对局 (P)">⏸<span class="btn-label"> 暂停</span></button>
-        <details class="arena-settings" id="arena-settings">
-          <summary class="icon-btn" title="更多控制与设置" aria-label="更多设置">⚙</summary>
-          <div class="toolbar-popover">
-            <div class="panel-eyebrow">战局控制</div>
-            <button id="btn-lb-open" class="icon-btn" title="5v5 实时战绩 (Tab)" aria-label="打开战绩面板">📊<span class="btn-label"> 战绩</span></button>
-            <button id="btn-cam-mode" class="icon-btn" title="切换触控防遮挡视野 (C)" aria-label="视野模式">👁️<span class="btn-label"> 防遮挡</span></button>
-            <button id="btn-speed" class="icon-btn" title="切换游戏速度 (V)" aria-label="游戏速度">⚡<span class="btn-label"> 1.0×</span></button>
-            <button id="btn-sound" class="icon-btn" aria-pressed="true" title="关闭音效 (M)" aria-label="关闭音效 (M)">🔊<span class="btn-label"> 音效</span></button>
-            <button id="btn-bgm" class="icon-btn" aria-pressed="true" title="关闭背景音乐 (B)" aria-label="关闭背景音乐 (B)">🎵<span class="btn-label"> 音乐</span></button>
-            <button id="btn-restart" class="icon-btn restart-action" title="重新开始 (R)" aria-label="重新开始">↻<span class="btn-label"> 重开</span></button>
-          </div>
-        </details>
-      </nav>
     </header>
-
-    <!-- Main Full-Viewport Arena -->
-    <main class="game-layout" id="game-layout">
-      <!-- Center Fullscreen Canvas Stage -->
-      <section class="stage-wrapper" id="stage-wrapper">
-        <div class="canvas-slot" id="canvas-slot">
-          <div class="canvas-frame">
-            <canvas id="game-canvas" width="1600" height="900"></canvas>
-            <button type="button" class="hud-ai-status" id="assist-hint" aria-pressed="false" hidden></button>
-            <div id="hud-kill-feed" class="hud-kill-feed" aria-live="polite" aria-atomic="false"></div>
-            <div id="hud-ai-status" class="hud-ai-status" hidden>
-              <span id="hud-ai-reason">🤖 AI 示范中</span>
-              <button type="button" id="btn-ai-stance" class="ai-stance-btn" title="切换 AI 策略 (Y)">⚖️ 均衡</button>
-              <button type="button" id="btn-ai-takeover" class="ai-stance-btn">🎮 接管</button>
-            </div>
-
-            <div id="overlay-start" class="overlay visible">
-              <section class="launch-card" aria-label="对战准备">
-                <header class="moba-header" data-screen-slot="overlay">
-                  <a href="../../index.html" id="btn-back-portal" aria-label="返回作品库">←</a>
-                  <h1>星核竞技场 <small>STAR CORE ARENA</small></h1>
-                  <button class="lobby-audio-btn" id="btn-lobby-sound" type="button" aria-pressed="true" aria-label="关闭音效" title="切换音效 (M)">🔊</button>
-                  <button class="lobby-audio-btn" id="btn-lobby-bgm" type="button" aria-pressed="true" aria-label="关闭背景音乐" title="切换音乐 (B)">🎵</button>
-                  <button id="btn-career">生涯档案</button>
-                </header>
-
-                <div class="moba-stage">
-                  <div class="hangar">
-                    <div class="match-intro">
-                      <small>实时 5V5 峡谷攻防</small>
-                      <h2>选择出战机甲</h2>
-                      <p>跟小兵进塔，先拆守护塔，再摧毁水晶。</p>
-                    </div>
-                    <div id="hero-roster-grid" role="radiogroup" aria-label="选择出战机甲"></div>
-                  </div>
-                  <section id="hero-spotlight" aria-label="机甲配置">
-                    <div class="hero-stage-banner">
-                      <div class="hero-stage-info" aria-live="polite">
-                        <span id="hero-spot-role"></span>
-                        <h2 id="hero-spot-name"></h2>
-                        <p id="hero-spot-title"></p>
-                      </div>
-                      <div class="portrait" aria-hidden="true"></div>
-                    </div>
-                    <div class="setup">
-                      <div class="hero-spot-badges"><span id="hero-spot-hp"></span><span id="hero-spot-wall"></span></div>
-                      <div id="hero-skill-orbs" role="tablist" aria-label="技能说明">
-                        <button id="hero-orb-aa" class="hero-skill-orb" data-skill-slot="aa" role="tab" aria-controls="hero-kit-panel-aa"><kbd>J</kbd> 普攻</button>
-                        <button id="hero-orb-q" class="hero-skill-orb" data-skill-slot="0" role="tab" aria-controls="hero-kit-panel-q"><kbd>Q</kbd> 技能一</button>
-                        <button id="hero-orb-e" class="hero-skill-orb" data-skill-slot="1" role="tab" aria-controls="hero-kit-panel-e"><kbd>E</kbd> 技能二</button>
-                        <button id="hero-orb-f" class="hero-skill-orb" data-skill-slot="2" role="tab" aria-controls="hero-kit-panel-f"><kbd>F</kbd> 大招</button>
-                      </div>
-                      <div class="hero-kit-list">
-                        <div id="hero-kit-panel-aa" class="hero-kit-row" data-skill-slot="aa" role="tabpanel" aria-labelledby="hero-orb-aa">
-                          <div><strong id="hero-kit-aa-name"></strong><span id="hero-kit-aa-tag"></span></div>
-                          <p id="hero-kit-aa-desc"></p>
-                        </div>
-                        <div id="hero-kit-panel-q" class="hero-kit-row" data-skill-slot="0" role="tabpanel" aria-labelledby="hero-orb-q">
-                          <div><strong id="hero-kit-q-name"></strong><span id="hero-kit-q-tag"></span></div>
-                          <p id="hero-kit-q-desc"></p>
-                        </div>
-                        <div id="hero-kit-panel-e" class="hero-kit-row" data-skill-slot="1" role="tabpanel" aria-labelledby="hero-orb-e">
-                          <div><strong id="hero-kit-e-name"></strong><span id="hero-kit-e-tag"></span></div>
-                          <p id="hero-kit-e-desc"></p>
-                        </div>
-                        <div id="hero-kit-panel-f" class="hero-kit-row" data-skill-slot="2" role="tabpanel" aria-labelledby="hero-orb-f">
-                          <div><strong id="hero-kit-f-name"></strong><span id="hero-kit-f-tag"></span></div>
-                          <p id="hero-kit-f-desc"></p>
-                        </div>
-                      </div>
-                      <details class="growth">
-                        <summary>查看技能数值和大招成长</summary>
-                        <p><b id="hero-spot-stats"></b></p>
-                        <p id="hero-spot-details"></p>
-                        <p id="hero-spot-growth"></p>
-                        <p><span id="hero-spot-ms-2"></span></p>
-                        <p><span id="hero-spot-ms-3"></span></p>
-                        <p><span id="hero-spot-ms-4"></span></p>
-                        <p><span id="hero-spot-ms-5"></span></p>
-                      </details>
-                      <h3>战术星核</h3>
-                      <div id="core-mod-bar" role="radiogroup" aria-label="战术星核">
-                        <button class="core-mod-btn" role="radio" data-mod="0">狂袭</button>
-                        <button class="core-mod-btn" role="radio" data-mod="1">磐石</button>
-                        <button class="core-mod-btn" role="radio" data-mod="2">超频</button>
-                      </div>
-                      <p id="core-desc" aria-live="polite"></p>
-                    </div>
-                  </section>
-                </div>
-                <footer class="moba-footer">
-                  <div id="solo-team-row" role="group" aria-label="选择阵营">
-                    <button id="solo-team-blue" class="blue">蓝队</button>
-                    <button id="solo-team-red" class="red">红队</button>
-                  </div>
-                  <button id="guide-btn">操作说明</button>
-                  <button id="solo-assist" aria-pressed="true" title="仅限实时单人。自动普攻，长按普攻或点跟队自动走位释放技能，并带开局集结与应急护盾">辅助开 · 跟队护盾</button>
-                  <div class="start-actions">
-                    <button id="btn-start-ai">看 AI 示范</button>
-                    <button id="btn-multiplayer">好友联机</button>
-                    <button id="btn-start">开始 5v5 <span>→</span></button>
-                  </div>
-                </footer>
-                <dialog id="controls-guide" closedby="any" aria-labelledby="guide-heading">
-                  <form method="dialog">
-                    <h2 id="guide-heading">操作说明</h2>
-                    <h3>实时 5v5</h3>
-                    <p>中路每 16 秒派出两名近战兵和一名远程兵。跟在小兵身后攻塔，攻击塔下敌方机甲会引来塔火。补刀小兵可获得成长。拆掉敌方守护塔能解除基地护盾，摧毁水晶即可获胜。回到己方泉水可以快速回血。</p>
-                    <p>开启辅助后，全队会在塔边等你出发。点「跟队」自动前进、攻击和施放技能，再点停下。也可以按住普攻或 J，松手停下。随时可以接管方向，在暂停时关闭辅助。</p>
-                    <p>自己带路时也会自动普攻。命中四次会引发星爆，获得护盾。每次出战第一次生命告急时会有应急护盾，跟队时会暂时撤回。</p>
-                    <h3>键盘与鼠标</h3>
-                    <p>WASD 移动，鼠标瞄准。左键或 J 普攻，按住 Q、E、F 预瞄，松开施放。H 回复，Tab 查看战绩，P / Esc 暂停或关闭弹窗，M 切换音效，B 切换音乐，R 重开。</p>
-                    <h3>触屏操作</h3>
-                    <p>左手拖动摇杆移动，右手点击普攻，拖动技能键瞄准后松开。拖动小地图查看远处。开启 AI 代打后，移动即可接管。</p>
-                    <button>返回备战</button>
-                  </form>
-                </dialog>
-              </section>
-            </div>
-
-            <div id="overlay-duel" class="overlay" role="dialog" aria-modal="true" aria-labelledby="duel-title">
-              <div class="overlay-card duel-card" data-view="lobby">
-                <div class="duel-heading"><span class="panel-eyebrow">STAR CORE / SQUAD</span><button id="duel-back" class="icon-btn">返回首页</button></div>
-                <h2 id="duel-title">5v5 组队开黑</h2>
-                <p id="duel-status" role="status" aria-live="polite">输入任意房间号（如 8888），好友输同号即可开黑，全员准备后 5v5 开战。</p>
-                <section id="duel-result" class="duel-result" hidden>
-                  <div class="duel-result-top">
-                    <span id="duel-result-badge" class="badge"></span>
-                    <div class="duel-result-meta">
-                      <span id="duel-sync-state" class="duel-sync-state">⏳ 正在同步战绩…</span>
-                      <span id="duel-result-time" class="duel-result-time"></span>
-                      <button id="duel-poster-btn" type="button" class="icon-btn">📸 战报图</button>
-                      <button id="duel-edit-profile" type="button" class="icon-btn duel-edit-btn">改名/换英雄</button>
-                    </div>
-                  </div>
-                  <div id="duel-scoreboard" class="duel-scoreboard"></div>
-                  <div id="duel-stats-body" class="duel-stats-table"></div>
-                </section>
-                <div class="duel-profile">
-                  <div class="duel-name-row">
-                    <label for="duel-name">你的昵称</label>
-                    <input id="duel-name" autocomplete="off" spellcheck="false" maxlength="12" placeholder="输入昵称（默认：玩家）">
-                  </div>
-                  <div class="duel-color-row">
-                    <span>选择出战英雄（按 5 大职业分栏）</span>
-                    <div id="duel-colors" class="duel-swatches" role="radiogroup" aria-label="选择出战英雄"></div>
-                  </div>
-                  <div class="duel-mode-row" id="duel-mode-row">
-                    <span>选择你的阵营（同阵营队友职业不重复）</span>
-                    <div class="duel-mode-btns">
-                      <button type="button" id="duel-join-blue" class="role-tab-btn duel-faction-btn blue active">🔵 加入蓝队</button>
-                      <button type="button" id="duel-join-red" class="role-tab-btn duel-faction-btn red">🔴 加入红队</button>
-                      <button type="button" id="duel-mode-vs" class="role-tab-btn active" hidden>⚔️ 5v5 对抗</button>
-                      <button type="button" id="duel-mode-coop" class="role-tab-btn" hidden>🤝 5v5 组队开黑</button>
-                    </div>
-                  </div>
-                </div>
-                <div id="duel-connect">
-                  <form id="duel-join-form" class="duel-join">
-                    <label for="duel-room">好友输入相同房间号即可自动匹配</label>
-                    <div><input id="duel-room" autocomplete="off" spellcheck="false" maxlength="512" placeholder="输入任意房间号，如 8888 / 666 或粘贴链接"><button id="duel-paste" type="button" class="secondary-btn">粘贴</button><button id="duel-join" type="submit" class="primary-btn">进入房间</button></div>
-                  </form>
-                  <div class="duel-connect-actions">
-                    <button id="duel-create" type="button" class="secondary-btn">🎲 随机生成房间</button>
-                    <button id="duel-retry" type="button" class="secondary-btn" hidden>重连上次房间</button>
-                  </div>
-                </div>
-                <div id="duel-invite" hidden>
-                  <div class="duel-invite-grid">
-                    <div class="duel-invite-info">
-                      <div class="duel-code-row">
-                        <span class="duel-code-label">当前房间号</span>
-                        <div class="duel-code-pill">
-                          <strong id="duel-code"></strong>
-                          <button id="duel-copy-code" type="button" class="secondary-btn">复制房间号</button>
-                          <button id="duel-cancel-wait" type="button" class="secondary-btn">换房间号</button>
-                        </div>
-                      </div>
-                      <label for="duel-link">邀请链接（保持本页打开）</label>
-                      <div class="duel-copy">
-                        <input id="duel-link" readonly>
-                        <button id="duel-copy" type="button" class="secondary-btn">复制链接</button>
-                        <button id="duel-share" type="button" class="secondary-btn" hidden>分享</button>
-                      </div>
-                    </div>
-                    <div id="duel-qr" class="duel-qr" aria-label="扫码加入房间二维码"></div>
-                  </div>
-                </div>
-                <div id="duel-rules-bar" class="duel-rules-bar" hidden>
-                  <label class="duel-rule-item" hidden>胜场目标
-                    <select id="duel-rule-kills">
-                      <option value="15">15 杀快战</option>
-                      <option value="20" selected>20 杀标准</option>
-                      <option value="30">30 杀酣战</option>
-                    </select>
-                  </label>
-                  <label class="duel-rule-check">
-                    <input type="checkbox" id="duel-rule-ai" checked />
-                    <span>允许 AI 托管</span>
-                  </label>
-                  <span id="duel-rules-summary" class="duel-rules-summary">攻陷敌方基地胜 · 允许 AI</span>
-                </div>
-                <p id="duel-host-hint" class="duel-host-hint" hidden></p>
-                <div id="duel-teams-board" class="duel-teams-board" hidden>
-                  <div class="duel-team-col blue">
-                    <div class="duel-team-hdr"><strong>🔵 蓝队阵营</strong><span id="duel-blue-count">0/5</span></div>
-                    <div id="duel-blue-roles" class="duel-role-strip"></div>
-                    <div id="duel-blue-list" class="duel-team-list"></div>
-                  </div>
-                  <div class="duel-team-col red">
-                    <div class="duel-team-hdr"><strong>🔴 红队阵营</strong><span id="duel-red-count">0/5</span></div>
-                    <div id="duel-red-roles" class="duel-role-strip"></div>
-                    <div id="duel-red-list" class="duel-team-list"></div>
-                  </div>
-                </div>
-                <div id="duel-emotes" class="duel-emotes" hidden aria-label="快捷表情"></div>
-                <div id="duel-emote-toast" class="duel-emote-toast" hidden></div>
-                <div id="duel-players" class="duel-players" hidden><span id="duel-me">你 · 未准备</span><span id="duel-other">好友 · 未准备</span></div>
-                <button id="duel-ready" class="primary-btn" hidden>准备对战</button>
-              </div>
-            </div>
-
-            <!-- Pause Floating Bar (non-blocking) -->
-            <div id="overlay-pause" class="overlay overlay-pause-bar" aria-hidden="true" role="dialog" aria-labelledby="pause-heading">
-              <div class="pause-pill">
-                <span class="pause-pill-text" id="pause-heading">已暂停</span>
-                <p id="pause-tip"></p>
-                <div class="pause-pill-actions">
-                  <button id="pause-assist" aria-pressed="true" class="pause-resume-btn" type="button">辅助开</button>
-                  <button id="pause-menu" class="pause-resume-btn" type="button">返回备战</button>
-                  <button id="btn-resume" class="pause-resume-btn" type="button">▶ 继续<span class="kbd-hint"> (P)</span></button>
-                </div>
-              </div>
-            </div>
-
-            <!-- Game Over Overlay -->
-            <div id="overlay-gameover" class="overlay" role="dialog" aria-modal="true" aria-labelledby="gameover-heading" aria-hidden="true">
-              <div class="overlay-card compact">
-                <div class="badge" id="gameover-reason">5v5 峡谷结算</div>
-                <p class="panel-eyebrow">5v5 峡谷结算</p>
-                <h2 id="gameover-heading">敌方基地水晶已毁！团队大捷。</h2>
-                <p id="go-team-summary" class="go-team-summary"></p>
-                <p id="go-pilot-summary"></p>
-                <p id="go-new-best" class="new-best hidden">🏆 刷新个人最高击杀！</p>
-                <div class="go-actions">
-                  <button id="btn-play-again" class="primary-btn">再来一局<span class="kbd-hint"> (Enter / R)</span></button>
-                  <button id="btn-go-poster" class="secondary-btn" type="button">📸 保存战报图</button>
-                  <button id="btn-back-menu" class="secondary-btn" type="button">返回备战</button>
-                </div>
-                <details id="go-stats">
-                  <summary>查看本局战绩</summary>
-                  <div class="summary-grid">
-                    <div><span>阵营比分</span><strong id="go-score">🔵 0 : 0 🔴</strong></div>
-                    <div><span>峰值星能</span><strong id="go-length">5</strong></div>
-                    <div><span>击败 / 阵亡 / 助攻</span><strong id="go-slays">0/0/0</strong></div>
-                    <div><span>最高连杀</span><strong id="go-chain">×0</strong></div>
-                  </div>
-                  <div id="go-mvp-table" class="go-mvp-table"></div>
-                </details>
-              </div>
-            </div>
-            <div id="hud-ach-toast" class="hud-ach-toast" role="status" aria-live="polite" hidden></div>
-          </div>
-
-          <div id="overlay-career" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="career-title" aria-hidden="true">
-            <div class="career-card">
-              <div class="career-card-hdr">
-                <div>
-                  <h2 id="career-title">🏆 生涯档案与成就</h2>
-                  <p class="career-subtitle">本机保存 · 战绩和成就随游戏战绩统一备份</p>
-                </div>
-                <button id="btn-career-close" class="secondary-btn" type="button">关闭</button>
-              </div>
-              <div id="career-stats" class="career-stats-grid"></div>
-              <div class="career-section-title">成就墙</div>
-              <div id="career-achievements" class="career-ach-grid"></div>
-              <a class="career-backup" href="../../index.html#game-backup">前往作品库备份与恢复战绩</a>
-            </div>
-          </div>
+    <section id="opening" aria-labelledby="title">
+      <div class="cover-copy">
+        <div class="folio"><i></i>天问</div>
+        <h1 id="title">大禹治水</h1>
+        <p class="lead">让龙尾划开河床，玄龟衔泥筑堤。<br>山石挡住去路时，换禹来凿。</p>
+        <div class="actions">
+          <button id="start" type="button" class="primary">引水入海<b aria-hidden="true">→</b></button>
+          <a href="./classic.html" class="classic">经典 · 昆仑对战</a>
         </div>
-      </section>
-
-      <!-- Centered 5v5 Scoreboard Modal (Collapsed by default; tap top score / 📊 / Tab to toggle) -->
-      <aside class="arena-leaderboard" id="arena-leaderboard" aria-label="实时战绩排行榜">
-        <div class="lb-panel" id="lb-panel">
-          <div class="lb-topbar">
-            <span id="lb-team-score" class="lb-team-score">🔵 我方 0 : 0 敌方 🔴</span>
-            <span class="lb-goal-hint">攻陷敌方基地获胜</span>
-            <button type="button" id="btn-lb-toggle" class="lb-toggle-btn" aria-expanded="false" title="关闭战绩面板 (Tab / Esc)">✕</button>
-          </div>
-          <div id="lb-body" class="lb-body"></div>
-        </div>
-      </aside>
-
-      <!-- Bottom-Center Hero Status & Segmented HP Bar (non-blocking) -->
-      <div class="hud-hero-bar" id="hud-hero-bar" aria-label="当前英雄生命与星能状态">
-        <div class="hero-bar-meta">
-          <span class="hero-bar-identity">
-            <span id="hud-hero-dot" class="hero-bar-dot"></span>
-            <strong id="hud-mech-name">极霜星灵</strong>
-            <span id="hud-tier-badge" class="hero-tier-badge">1阶1级</span>
-          </span>
-          <span class="hero-bar-right">
-            <span id="hud-recover-tag" class="hero-recover-tag" hidden>💚 恢复中</span>
-            <span class="hero-len-pill">⚡ <strong id="hud-length" class="accent-gold">5 / 200</strong></span>
-          </span>
-        </div>
-        <div class="hud-hp-track">
-          <div id="hud-hp-fill" class="hud-hp-fill"></div>
-          <div class="hud-hp-segments" aria-hidden="true"></div>
-          <strong id="hud-hp-text" class="hud-hp-text">158 / 158</strong>
-        </div>
+        <p id="record" hidden></p>
       </div>
-
-      <!-- Floating Bottom-Left 360° Joystick -->
-      <div class="mobile-side mobile-left" id="mobile-left">
-        <div class="joy-pad" id="joy-pad" aria-label="左下角浮动摇杆触控区">
-          <div class="joy-idle-guide" id="joy-idle-guide" aria-hidden="true">
-            <span class="joy-guide-arrow up" data-guide-dir="up">▲</span>
-            <span class="joy-guide-arrow left" data-guide-dir="left">◀</span>
-            <span class="joy-guide-center" id="joy-guide-center">🕹️ 360°</span>
-            <span class="joy-guide-arrow right" data-guide-dir="right">▶</span>
-            <span class="joy-guide-arrow down" data-guide-dir="down">▼</span>
-          </div>
-          <div class="joy-base" id="joy-base" aria-hidden="true">
-            <div class="joy-beam" id="joy-beam"></div>
-            <span class="joy-dir up" data-joy-dir="up">▲</span>
-            <span class="joy-dir left" data-joy-dir="left">◀</span>
-            <span class="joy-dir right" data-joy-dir="right">▶</span>
-            <span class="joy-dir down" data-joy-dir="down">▼</span>
-            <div class="joy-knob" id="joy-knob"></div>
-          </div>
-        </div>
+    </section>
+    <section id="gameplay" aria-label="大禹治水操作" hidden>
+      <div id="readout" role="group" aria-label="水情">
+        <span id="amount"></span><span id="gauge"><i></i></span>
       </div>
-
-      <!-- Ergonomic Right-Thumb Skill Arc (Recover + Q / E / F clockwise fan) -->
-      <div class="mobile-side mobile-right" id="mobile-right">
-        <div class="skill-arc-guide" aria-hidden="true"></div>
-        <div class="skill-pad phase-pad recover-pad skill-slot-recover">
-          <button type="button" class="boost-btn phase-btn recover-btn" id="btn-recover" aria-label="恢复（H）：就绪" title="H 通用恢复：瞬回 +26 血并持续回血 3.5 秒，同时解除减速（20s 冷却）">
-            <span class="skill-keycap keycap-recover" aria-hidden="true">H</span>
-            <svg class="boost-ring-svg" viewBox="0 0 120 120" aria-hidden="true">
-              <circle class="boost-ring-bg" cx="60" cy="60" r="52"></circle>
-              <circle class="boost-ring-fill" id="recover-ring-fill" cx="60" cy="60" r="52"></circle>
-            </svg>
-            <span class="boost-core">
-              <span class="boost-icon hero-skill-emoji" id="recover-icon" aria-hidden="true">💚</span>
-              <span class="boost-title" id="recover-title">恢复</span>
-              <span class="boost-pct" id="recover-status">就绪</span>
-            </span>
-          </button>
+      <div id="controls" role="group" aria-label="角色与水势">
+        <button type="button" id="undo" aria-label="撤回上一笔" title="撤回上一笔 (Z)" disabled>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4v7h7M4.5 10.5a8 8 0 1 1 1 8"/></svg>
+          <span id="drain" hidden>退水</span>
+        </button>
+        <div id="roles" role="group" aria-label="切换角色">
+          <button type="button" data-role="0" aria-pressed="true"><span>应龙</span><small>开河</small><i></i></button>
+          <button type="button" data-role="1" aria-pressed="false"><span>玄龟</span><small>筑堤</small><i></i></button>
+          <button type="button" data-role="2" aria-pressed="false"><span>大禹</span><small>凿山</small><i></i></button>
         </div>
-        <div class="skill-pad phase-pad tactical-pad skill-slot-q">
-          <button type="button" class="boost-btn phase-btn tactical-btn" id="btn-skill-1" aria-label="1技能（Q）：就绪" title="Q 释放或按住瞄准 1 技能">
-            <span class="skill-keycap" aria-hidden="true">Q</span>
-            <svg class="boost-ring-svg" viewBox="0 0 120 120" aria-hidden="true">
-              <circle class="boost-ring-bg" cx="60" cy="60" r="52"></circle>
-              <circle class="boost-ring-fill" id="skill1-ring-fill" cx="60" cy="60" r="52"></circle>
-            </svg>
-            <span class="boost-core">
-              <span class="boost-icon hero-skill-emoji" id="skill1-icon" aria-hidden="true">🧊</span>
-              <span class="boost-title" id="skill1-title">1技能</span>
-              <span class="boost-pct" id="skill1-status">就绪</span>
-            </span>
-            <span class="skill-aim-nub" aria-hidden="true"></span>
-          </button>
-        </div>
-        <div class="skill-pad phase-pad tactical-pad skill-slot-e">
-          <button type="button" class="boost-btn phase-btn tactical-btn" id="btn-skill-2" aria-label="2技能（E）：就绪" title="E 释放或按住瞄准 2 技能">
-            <span class="skill-keycap" aria-hidden="true">E</span>
-            <svg class="boost-ring-svg" viewBox="0 0 120 120" aria-hidden="true">
-              <circle class="boost-ring-bg" cx="60" cy="60" r="52"></circle>
-              <circle class="boost-ring-fill" id="skill2-ring-fill" cx="60" cy="60" r="52"></circle>
-            </svg>
-            <span class="boost-core">
-              <span class="boost-icon hero-skill-emoji" id="skill2-icon" aria-hidden="true">💠</span>
-              <span class="boost-title" id="skill2-title">2技能</span>
-              <span class="boost-pct" id="skill2-status">就绪</span>
-            </span>
-            <span class="skill-aim-nub" aria-hidden="true"></span>
-          </button>
-        </div>
-        <div class="skill-pad phase-pad skill-slot-f">
-          <button type="button" class="boost-btn phase-btn ult-btn" id="btn-phase" aria-label="终极技能（F）：就绪" title="F 释放或按住瞄准终极技能">
-            <span class="skill-keycap keycap-ult" aria-hidden="true">F</span>
-            <svg class="boost-ring-svg" viewBox="0 0 120 120" aria-hidden="true">
-              <circle class="boost-ring-bg" cx="60" cy="60" r="52"></circle>
-              <circle class="boost-ring-fill" id="phase-ring-fill" cx="60" cy="60" r="52"></circle>
-            </svg>
-            <span class="boost-core">
-              <span class="boost-icon hero-skill-emoji" id="phase-icon" aria-hidden="true">❄️</span>
-              <span class="boost-title" id="phase-title">极寒领域</span>
-              <span class="boost-pct" id="phase-status">就绪</span>
-            </span>
-            <span class="skill-aim-nub" aria-hidden="true"></span>
-          </button>
-        </div>
-        <div class="skill-pad phase-pad attack-pad skill-slot-aa">
-          <button type="button" class="boost-btn phase-btn attack-btn" id="btn-attack" aria-label="普攻（J / 左键）：就绪" title="J 或 鼠标左键朝指针普攻（支持长按连发，第3击强化）">
-            <span class="skill-keycap keycap-aa" aria-hidden="true">J</span>
-            <svg class="boost-ring-svg" viewBox="0 0 120 120" aria-hidden="true">
-              <circle class="boost-ring-bg" cx="60" cy="60" r="52"></circle>
-              <circle class="boost-ring-fill" id="attack-ring-fill" cx="60" cy="60" r="52"></circle>
-            </svg>
-            <span class="boost-core">
-              <span class="boost-icon hero-skill-emoji" id="attack-icon" aria-hidden="true">✦</span>
-              <span class="boost-title" id="attack-title">元素飞弹</span>
-              <span class="aa-combo-pips" id="attack-pips" aria-hidden="true">
-                <span class="aa-combo-pip"></span>
-                <span class="aa-combo-pip"></span>
-                <span class="aa-combo-pip"></span>
-                <span class="aa-combo-pip" hidden></span>
-              </span>
-            </span>
-          </button>
-        </div>
-        <div id="skill-cancel-zone" class="skill-cancel-zone" aria-hidden="true">
-          <span class="cancel-x">✕</span>
-          <span class="cancel-label">取消施法</span>
-        </div>
+        <button type="button" id="pour" class="primary" title="放水 (F)">放水</button>
       </div>
-    </main>
-  </div>
-
-  <script type="module" src="./js/app.js?v=112"></script>
+      <p id="cue" role="status" hidden></p>
+    </section>
+    <section id="outcome" aria-labelledby="ending-title" hidden>
+      <div class="result-copy">
+        <h2 id="ending-title"></h2>
+        <p id="ending-text"></p>
+        <p id="ending-record"></p>
+      </div>
+      <div class="actions">
+        <button id="again" class="primary" type="button">再来一次</button>
+        <button id="alternate" type="button">换河谷</button>
+        <button id="save-scene" type="button">存画卷</button>
+        <button id="home" type="button">开篇</button>
+      </div>
+    </section>
+    <dialog id="guide" closedby="any" aria-labelledby="guide-title">
+      <form method="dialog">
+        <div class="guide-head"><h2 id="guide-title">玩法与出处</h2><button value="close" class="icon" aria-label="关闭">×</button></div>
+        <div class="guide-body" tabindex="0" role="region" aria-label="操作方法与故事来源">
+          <p><b>一笔开河</b>　选好角色，在地面拖动。让至少四分之三的洪水流入海里，同时保住桑村和稻村。村子冒出红圈时，水已经浸到了屋脚。</p>
+          <p><b>三人合力</b>　应龙能划开软土，玄龟能抬高堤岸，禹能凿穿石山。角色下的细线是剩余力气。沟底渗出青色水纹，表示这里已连到洪口。</p>
+          <p><b>试水</b>　放水后仍可落笔抢险。点退水能保留河道重新试水。还可以撤回上一笔，或从头重画。</p>
+          <p><b>键盘</b>　1、2、3 换角色。方向键移动，按住空格走笔，Z 撤回或退水，F 放水或切换流速。</p>
+          <div class="source">王逸《楚辞章句》解释《天问》中的“应龙何画”，记应龙以尾画地、禹循迹导水。《拾遗记》还写到玄龟负青泥。让玄龟在村边筑堤、三者轮换治水，是依此展开的想象。</div>
+          <a href="../../index.html#game-backup">到作品库备份与恢复战绩 →</a>
+        </div>
+        <div class="actions">
+          <button id="continue" type="submit" class="primary" autofocus>继续</button>
+          <button id="restart" type="button" hidden>重来</button>
+          <button id="return-home" type="button" hidden>开篇</button>
+        </div>
+      </form>
+    </dialog>
+  </main>
+  <script type="module" src="./js/app.js?v=139"></script>
 </body>
 </html>

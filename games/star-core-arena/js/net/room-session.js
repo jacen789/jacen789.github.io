@@ -145,11 +145,15 @@ export function syncControllerLocalProfile(ctrl) {
   const id = ctrl.localId || 0;
   const fallback = `玩家 ${id + 1}`;
   const defaultHero = id === 0 ? DEFAULT_HERO_IDX : (id % HERO_ROSTER.length);
-  const curTeam = ctrl.players.find((p) => p.id === id)?.team ?? (ctrl.localProfile.team === TEAM_RED ? TEAM_RED : TEAM_BLUE);
+  const occupant = ctrl.players.find((p) => p.id === id);
+  const chosenTeam = ctrl.localProfile.team === TEAM_RED ? TEAM_RED : TEAM_BLUE;
+  const curTeam = ctrl.connected ? (occupant?.team ?? chosenTeam) : chosenTeam;
   const nextColor = ctrl.localProfile.color ?? defaultHero;
   const nextName = cleanName(ctrl.localProfile.name, fallback);
   const nextMod = normalizeCoreMod(ctrl.localProfile.coreMod);
   ctrl.profiles[id] = { name: nextName, color: nextColor, team: curTeam, coreMod: nextMod };
+  // The host is already seated while the first guest is still connecting.
+  if (!ctrl.connected && occupant) Object.assign(occupant, ctrl.profiles[id]);
   if (ctrl.connected) {
     if (ctrl.host) {
       const me = ctrl.players.find((p) => p.id === 0);
@@ -173,6 +177,7 @@ export function applyTeamSelection(ctrl, team) {
   const targetTeam = team === TEAM_RED ? TEAM_RED : TEAM_BLUE;
   ctrl.localProfile.team = targetTeam;
   saveLocalProfile(ctrl.localProfile);
+  if (!ctrl.connected) syncControllerLocalProfile(ctrl);
   ctrl.refreshDuelModeUI();
   if (!ctrl.connected) {
     ctrl.refreshSwatches();
@@ -376,7 +381,7 @@ export function leaveRoomOverlay(ctrl) {
   ctrl.onSyncPauseUI();
   ctrl.onSyncHudUI();
   const pill = ctrl.lobby.qs('.pause-pill-text');
-  if (pill) pill.textContent = '已暂停 · 攻陷敌方基地获胜 · 阵亡泉水计时复活';
+  if (pill) pill.textContent = '已暂停 · 击破敌方灵玉获胜 · 阵亡泉水计时复活';
   $('btn-multiplayer')?.focus?.();
 }
 

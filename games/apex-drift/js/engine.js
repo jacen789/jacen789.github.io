@@ -1,5 +1,5 @@
 /**
- * APEX DRIFT · Deterministic Spline Circuit, Counter-Steer Drift Physics & Ghost Codec (Node-safe).
+ * SUNSET CIRCUIT · Deterministic Spline Circuit, Counter-Steer Drift Physics & Ghost Codec (Node-safe).
  * Features Catmull-Rom closed circuits with signed curvature, deterministic skyline architecture,
  * yaw-inertia counter-steer powerslides, true inner-apex clipping, S-curve drift chains,
  * demo autopilot, and compressed zero-backend URL Ghost Challenge codec.
@@ -15,15 +15,28 @@ export const TOTAL_LAPS = 2;
 export const CAMERA_MODES = ['chase25d', 'overhead'];
 const SAMPLES_PER_SEG = 20;
 const GHOST_SAMPLE_SEC = 0.08;
+
+/** All displays use the same inclusive time boundary as the medal calculation. */
+export function sunlight(circuit, elapsed) {
+  const remaining = circuit.goldSec - elapsed;
+  return {
+    fraction: clamp(elapsed / circuit.goldSec, 0, 1),
+    day: remaining >= 0,
+    label: remaining >= 0 ? `日落前 ${Math.ceil(remaining)} 秒` : '日已落',
+  };
+}
+
+export const MEDAL_NAMES = { GOLD: '金牌', SILVER: '银牌', BRONZE: '铜牌' };
+
 const MAX_GHOST_FRAMES = 720;
 const MAX_SHARE_GHOST_FRAMES = 140;
 
 export const ITEM_TYPES = {
-  turbo: { id: 'turbo', name: '超级氮气', icon: '🚀', color: '#fef08a' },
-  shield: { id: 'shield', name: '等离子盾', icon: '🛡️', color: '#38bdf8' },
-  missile: { id: 'missile', name: '追踪导弹', icon: '🎯', color: '#f472b6' },
-  oil: { id: 'oil', name: '干扰油渍', icon: '🛢️', color: '#a78bfa' },
-  magnet: { id: 'magnet', name: '磁力领航', icon: '⚡', color: '#34d399' },
+  turbo: { id: 'turbo', name: '驭风', icon: '风', hint: '氮气冲刺', color: '#fef08a' },
+  shield: { id: 'shield', name: '玄盾', icon: '盾', hint: '抵挡攻击', color: '#38bdf8' },
+  missile: { id: 'missile', name: '逐影箭', icon: '箭', hint: '追击前车', color: '#f472b6' },
+  oil: { id: 'oil', name: '流沙', icon: '沙', hint: '身后布障', color: '#a78bfa' },
+  magnet: { id: 'magnet', name: '引星', icon: '星', hint: '稳道吸附', color: '#34d399' },
 };
 
 export const RIVAL_PROFILES = [
@@ -36,8 +49,8 @@ export const RIVAL_PROFILES = [
 export const CIRCUITS = [
   {
     id: 'neon-oval',
-    name: '星环大道',
-    subtitle: 'NEON GRAND LOOP',
+    name: '云岭大道',
+    subtitle: '向着初阳出发，借长直道加速。',
     difficulty: '标准',
     roadHalfWidth: 132,
     goldSec: 80,
@@ -51,8 +64,8 @@ export const CIRCUITS = [
   },
   {
     id: 'harbor-hairpins',
-    name: '港湾环线',
-    subtitle: 'HARBOR GRAND CIRCUIT',
+    name: '滨河双湾',
+    subtitle: '入连续急弯前，先贴外侧起漂。',
     difficulty: '进阶',
     roadHalfWidth: 122,
     goldSec: 94,
@@ -66,8 +79,8 @@ export const CIRCUITS = [
   },
   {
     id: 'skyway-chicane',
-    name: '天穹天路',
-    subtitle: 'SKYWAY GRAND CHICANE',
+    name: '松林山道',
+    subtitle: '松林窄道，贴内弯补充氮气。',
     difficulty: '大师',
     roadHalfWidth: 114,
     goldSec: 106,
@@ -102,9 +115,9 @@ export function createDailyCircuit(dateKey = formatUtcDateKey()) {
   }
   return {
     id: 'daily',
-    name: `每日赛道 · ${dateKey.slice(5)}`,
-    subtitle: `DAILY ${dateKey.slice(5)}`,
-    difficulty: '每日同图',
+    name: `每日 · ${dateKey.slice(5).replace('-', '/')}`,
+    subtitle: `${dateKey} · 所有车手使用同一张赛道图。`,
+    difficulty: '每日',
     roadHalfWidth: 122,
     goldSec: 88,
     silverSec: 106,
@@ -252,9 +265,9 @@ export function buildTrackGeometry(circuit) {
   const bounds = { minX, maxX, minY, maxY };
   const buildings = generateCircuitBuildings(circuit, samples, bounds, circuit.roadHalfWidth);
   const gates = [
-    { id: 'start', label: 'START', index: 0, color: '#f5b942' },
-    { id: 's1', label: 'S1', index: Math.floor(samples.length * 0.30), color: '#5cc8ff' },
-    { id: 's2', label: 'S2', index: Math.floor(samples.length * 0.60), color: '#5cc8ff' },
+    { id: 'start', label: '起点', index: 0, color: '#f5b942' },
+    { id: 's1', label: 'S1', index: Math.floor(samples.length * 0.22) + 1, color: '#5cc8ff' },
+    { id: 's2', label: 'S2', index: Math.floor(samples.length * 0.48) + 1, color: '#5cc8ff' },
   ];
 
   // Track boost pads placed on straight/exit zones avoiding sharpest apexes
@@ -335,6 +348,10 @@ export function findClosestSample(geometry, x, y) {
   const dist = Math.sqrt(bestDistSq);
   const signedOffset = (x - s.x) * s.nx + (y - s.y) * s.ny;
   return { index: bestIdx, sample: s, dist, signedOffset };
+}
+
+function ghostFrame(car, elapsed) {
+  return [Math.round(elapsed * 100) / 100, Math.round(car.x), Math.round(car.y), Math.round(car.heading * 100) / 100];
 }
 
 export function sampleGhostAt(frames, timeSec) {
@@ -480,8 +497,8 @@ export function createRaceSession(circuitId = CIRCUITS[0].id, options = {}) {
   const startSpeed = isDemo ? 260 : 0;
   const car = makeRacerCar(start, {
     id: 'player',
-    name: 'YOU',
-    color: '#d9a74a',
+    name: '你',
+    color: '#ed4325',
     rim: '#fef3c7',
     isPlayer: true,
     pace: 1,
@@ -550,6 +567,7 @@ export function createRaceSession(circuitId = CIRCUITS[0].id, options = {}) {
     ghostSectorTimes: computeGhostSectorTimes(geometry, activeGhost),
     currentLapGhost: [],
     bestLapGhost: null,
+    ghostInterval: GHOST_SAMPLE_SEC,
     nextGhostSampleSec: 0,
     lastSplitDeltaSec: null,
     liveSplit: null,
@@ -1319,14 +1337,15 @@ export function stepRace(session, dtSec, input = {}) {
 
   // Ghost recording for current lap (skipped for lobby demo sessions)
   const lapElapsed = session.raceTimeSec - session.lapStartSec;
-  if (!session.isDemo && lapElapsed >= session.nextGhostSampleSec && session.currentLapGhost.length < MAX_GHOST_FRAMES) {
-    session.currentLapGhost.push([
-      Math.round(lapElapsed * 100) / 100,
-      Math.round(car.x),
-      Math.round(car.y),
-      Math.round(car.heading * 100) / 100,
-    ]);
-    session.nextGhostSampleSec += GHOST_SAMPLE_SEC;
+  if (!session.isDemo && lapElapsed >= session.nextGhostSampleSec) {
+    // A first-time driver may need >57.6 s. Retain the entire lap in the same
+    // storage budget by thinning earlier samples, never by clipping the finish.
+    if (session.currentLapGhost.length >= MAX_GHOST_FRAMES - 1) {
+      session.currentLapGhost = session.currentLapGhost.filter((_, i) => i % 2 === 0);
+      session.ghostInterval *= 2;
+    }
+    session.currentLapGhost.push(ghostFrame(car, lapElapsed));
+    session.nextGhostSampleSec += session.ghostInterval;
   }
 
   // Checkpoint progression, live ghost sector split & Lap completion (player)
@@ -1368,6 +1387,10 @@ export function stepRace(session, dtSec, input = {}) {
       return;
     }
 
+    const finish = ghostFrame(car, lapSec);
+    const end = session.currentLapGhost.length - 1;
+    if (session.currentLapGhost[end]?.[0] === finish[0]) session.currentLapGhost[end] = finish;
+    else session.currentLapGhost.push(finish);
     session.lapTimes.push(lapSec);
     const beatSessionBest = lapSec < session.bestLapSec;
     if (beatSessionBest) {
@@ -1379,8 +1402,9 @@ export function stepRace(session, dtSec, input = {}) {
       : null;
 
     session.lapStartSec = session.raceTimeSec;
-    session.currentLapGhost = [];
-    session.nextGhostSampleSec = 0;
+    session.currentLapGhost = [ghostFrame(car, 0)];
+    session.ghostInterval = GHOST_SAMPLE_SEC;
+    session.nextGhostSampleSec = GHOST_SAMPLE_SEC;
     session.furthestCheckpoint = 0;
     car.furthestCheckpoint = 0;
 
@@ -1413,17 +1437,17 @@ export function stepRace(session, dtSec, input = {}) {
 
 export function formatRaceTime(sec) {
   if (!Number.isFinite(sec) || sec < 0) return '--:--.--';
-  const totalMs = Math.round(sec * 1000);
-  const mins = Math.floor(totalMs / 60000);
-  const secs = Math.floor((totalMs % 60000) / 1000);
-  const cs = Math.floor((totalMs % 1000) / 10);
+  const ticks = Math.round(sec * 100);
+  const mins = Math.floor(ticks / 6000);
+  const secs = Math.floor(ticks / 100) % 60;
+  const cs = ticks % 100;
   return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}.${String(cs).padStart(2, '0')}`;
 }
 
 export function summarizeRace(session) {
   const totalSec = session.raceTimeSec;
   const rank = session.playerRank || 1;
-  let medal = totalSec <= session.circuit.goldSec
+  let medal = sunlight(session.circuit, totalSec).day
     ? 'GOLD'
     : totalSec <= session.circuit.silverSec
       ? 'SILVER'
@@ -1618,9 +1642,13 @@ export function normalizeRecords(raw, todayKey = formatUtcDateKey()) {
   return next;
 }
 
-export function applyRaceResult(records, summary) {
-  const todayKey = summary.dailyDate || formatUtcDateKey();
+export function applyRaceResult(records, summary, todayKey = formatUtcDateKey()) {
   const next = normalizeRecords(records, todayKey);
+  // A shared link can still replay an old daily course, but it must never
+  // overwrite today's course, personal ghost or medal progress.
+  if (summary.usedAi || (summary.dailyDate && summary.dailyDate !== todayKey)) {
+    return { records: next, isNewTrackBest: false, practice: true };
+  }
   next.races += 1;
   if (summary.score > next.bestScore) next.bestScore = summary.score;
   if (summary.driftScore > next.bestDrift) next.bestDrift = summary.driftScore;
@@ -1633,9 +1661,11 @@ export function applyRaceResult(records, summary) {
   const isNewTrackBest = !prevBest || summary.totalSec < prevBest;
   if (isNewTrackBest) {
     next.bestTimes[summary.circuitId] = Math.round(summary.totalSec * 1000) / 1000;
-    if (summary.bestLapGhost && summary.bestLapGhost.length > 4) {
-      next.ghosts[summary.circuitId] = summary.bestLapGhost;
-    }
+  }
+  const prevGhost = next.ghosts[summary.circuitId];
+  const lastTime = prevGhost?.[prevGhost.length - 1]?.[0];
+  if (summary.bestLapGhost?.length > 4 && (!Number.isFinite(lastTime) || summary.bestLapSec < lastTime)) {
+    next.ghosts[summary.circuitId] = summary.bestLapGhost;
   }
   if (summary.dailyDate) {
     if (next.dailyDate !== summary.dailyDate || !next.dailyBestSec || summary.totalSec < next.dailyBestSec) {

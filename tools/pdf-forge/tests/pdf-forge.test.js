@@ -16,6 +16,7 @@ import {
 
 import {
   LAYOUT_MODES,
+  fitImage,
   normalizeRotation,
   getRotatedDimensions,
   groupPagesIntoSheets,
@@ -27,6 +28,7 @@ import {
 
 import {
   STORAGE_KEY,
+  snapshotDocument,
   createDefaultStats,
   loadForgeStats,
   saveForgeStats,
@@ -442,7 +444,7 @@ test('pdf-forge SW precache, HTML/CSS constraints, and zero innerHTML="" hygiene
 
   // HTML structure & accessibility checks
   assert.match(htmlSource, /href="\.\.\/\.\.\/index\.html"/, 'index.html must link back to ../../index.html');
-  assert.match(htmlSource, /<script type="module" src="\.\/js\/app\.js\?v=1"><\/script>/);
+  assert.match(htmlSource, /<script type="module" src="\.\/js\/app\.js\?v=\d+"><\/script>/);
   assert.equal(/user-scalable\s*=\s*no|maximum-scale\s*=\s*1(\.0)?\b/i.test(htmlSource), false, 'Viewport must not block zoom');
   assert.match(htmlSource, /<dialog\b[^>]*closedby="any"/, 'Guide dialog must declare closedby="any"');
   assert.equal(/<dialog\b[^>]*role="dialog"/.test(htmlSource), false, 'Native <dialog> must not add redundant role="dialog"');
@@ -518,4 +520,70 @@ test('pdf-forge edge cases: filename sanitization, density clamping, reorder bou
     computeSheetSlots({ layoutId: 'full-bleed', sheetW: 800, sheetH: 600, marginPx: 50, hasPageNumber: true }),
     [{ x: 0, y: 0, w: 800, h: 600 }],
   );
+});
+
+test('CR80 keeps physical dimensions on all three papers, including reduced previews', () => {
+  for (const pageSizeId of ['a4', 'letter', '16:9']) {
+    for (const dpi of [110, 150, 200]) {
+      for (const previewMaxEdge of [640, 1250, null]) {
+        for (const marginMm of [0, 12, 24]) {
+          const spec = computeSheetSpec({ layoutId: 'id-2up', pageSizeId, dpi, marginMm, previewMaxEdge });
+          const [front, back] = computeSheetSlots({
+            layoutId: 'id-2up', sheetW: spec.widthPx, sheetH: spec.heightPx, pageWidthPt: spec.pageWidthPt,
+            marginPx: spec.marginPx, hasPageNumber: true,
+          });
+          const mmPerPixel = spec.pageWidthPt * 25.4 / 72 / spec.widthPx;
+          assert.ok(Math.abs(front.w * mmPerPixel - 85.60) <= mmPerPixel / 2);
+          assert.ok(Math.abs(front.h * mmPerPixel - 53.98) <= mmPerPixel / 2);
+          assert.equal(front.w, back.w);
+          assert.equal(front.h, back.h);
+          assert.equal(front.x, back.x);
+          assert.equal(back.y - front.y - front.h, spec.marginPx);
+          assert.ok(front.y >= 0 && back.y + back.h < spec.heightPx * 0.97);
+        }
+      }
+    }
+  }
+});
+
+test('every watermark grid has a complete central impression at every density', () => {
+  for (const density of [1, 2, 3]) {
+    for (const textWidthPx of [35, 210, 2000]) {
+      assert.ok(computeWatermarkGrid(532, 316, { density, textWidthPx }).points.some(p => p.x === 0 && p.y === 0));
+    }
+  }
+});
+
+test('an in-flight PDF does not pick up edits, name changes or page rotations between yields', () => {
+  const original = { id: 4, width: 1080, height: 680, rotation: 0, crop: { x: 0.2, y: 0.4, zoom: 1.25 } };
+  const state = { pages: [original, { id: 6 }, { id: 8 }], activeSheetIndex: 1,
+    layoutId: 'id-2up', pageSizeId: 'a4', filename: '校对', idGapMm: 16, marginMm: 8,
+    jpegQuality: 88, watermark: { enabled: true, text: '仅用于样张' } };
+  const job = snapshotDocument(state);
+  state.pageSizeId = '16:9';
+  state.layoutId = 'single-a4';
+  state.filename = '另一份';
+  state.pages.reverse();
+  original.crop.x = 1;
+  original.rotation = 90;
+  state.watermark.enabled = false;
+  assert.deepEqual(job.sheets.map(s => s.items.map(p => p.id)), [[4, 6], [8]]);
+  assert.equal(job.options.marginMm, 16);
+  assert.equal(job.options.pageSizeId, 'a4');
+  assert.equal(job.options.watermark.enabled, true);
+  assert.equal(job.sheets[0].items[0].rotation, 0);
+  assert.equal(job.sheets[0].items[0].crop.x, 0.2);
+  assert.equal(job.filename, '校对');
+});
+
+test('default keeps the full photo, explicit crop never exposes background outside its source', () => {
+  const slot = { w: 506, h: 319 };
+  for (const [w, h] of [[720, 2400], [800, 1000], [10000, 40], [856, 540]]) {
+    const all = fitImage(w, h, slot);
+    assert.ok(all.w <= slot.w && all.h <= slot.h && all.x >= 0 && all.y >= 0);
+    for (const zoom of [1, 1.8, 5]) for (const pan of [-10, 0, 0.5, 1, 7]) {
+      const crop = fitImage(w, h, slot, { zoom, x: pan, y: pan });
+      assert.ok(crop.x <= 0 && crop.y <= 0 && crop.x + crop.w >= slot.w && crop.y + crop.h >= slot.h);
+    }
+  }
 });

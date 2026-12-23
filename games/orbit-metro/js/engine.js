@@ -1,6 +1,6 @@
-import { buildRoutingCache } from './routing.js';
+import { buildRoutingCache, hasRouteBetween } from './routing.js';
 /**
- * 《星轨地铁 · ORBIT METRO》纯核心游戏引擎
+ * 《星河调度 · STAR TRANSIT》纯核心游戏引擎
  * 100% 无 DOM / Canvas / Browser 依赖，可在 Node.js 中直接导入、模拟与单测。
  */
 
@@ -65,6 +65,7 @@ export class OrbitMetroGame {
 
     this.score = 0;
     this.weeklyDelivered = 0;
+    this.connectedWeeks = 0;
     this.peakPassengersPerMinute = 0;
     this.clutchSaves = 0;
     this.totalConnectionsEver = 0;
@@ -115,7 +116,7 @@ export class OrbitMetroGame {
   }
 
   /**
-   * 启动新一局星轨地铁运营
+   * 启动新一局星河调度运营
    * @param {{ mapId?: string, mode?: 'classic'|'daily', seed?: string|number, date?: Date }} config
    */
   start(config = {}) {
@@ -143,6 +144,7 @@ export class OrbitMetroGame {
 
     this.score = 0;
     this.weeklyDelivered = 0;
+    this.connectedWeeks = 0;
     this.peakPassengersPerMinute = 0;
     this.clutchSaves = 0;
     this.totalConnectionsEver = 0;
@@ -491,7 +493,7 @@ export class OrbitMetroGame {
   }
 
   // ==========================================================================
-  // 线路几何、隧道校验、连线 / 成环 / 插入 / 撤销 / 清空
+  // 线路几何、桥梁校验、连线 / 成环 / 插入 / 撤销 / 清空
   // ==========================================================================
 
   buildStarterLine() {
@@ -539,7 +541,7 @@ export class OrbitMetroGame {
   }
 
   /**
-   * 预览从 fromId 连线到 toId 的结果（用于渲染拖拽预览与隧道提示）
+   * 预览从 fromId 连线到 toId 的结果（用于渲染拖拽预览与桥梁提示）
    */
   previewConnection(lineId, fromId, toId) {
     const line = this.getLine(lineId);
@@ -882,7 +884,7 @@ export class OrbitMetroGame {
   }
 
   /**
-   * 移除线路末尾站（若为环线则先断开环线；若不足 2 站则整条清空并归还列车与隧道）
+   * 移除线路末尾站（若为环线则先断开环线；若不足 2 站则整条清空并归还列车与桥梁）
    */
   removeLastStation(lineId) {
     const line = this.getLine(lineId);
@@ -935,7 +937,7 @@ export class OrbitMetroGame {
   }
 
   /**
-   * 清空整条线路，全额退还隧道与列车/车厢资产，车上乘客妥善就近下车
+   * 清空整条线路，全额退还桥梁与列车/车厢资产，车上乘客妥善就近下车
    */
   clearLine(lineId) {
     const line = this.getLine(lineId);
@@ -1469,7 +1471,7 @@ export class OrbitMetroGame {
   }
 
   // ==========================================================================
-  // 每周里程碑三选一（新线路 / 高速快车 / 加挂车厢 / 枢纽扩建 / 跨河隧道）
+  // 每周里程碑三选一（新线路 / 高速快车 / 加挂车厢 / 枢纽扩建 / 桥梁）
   // ==========================================================================
 
   _pickBusiestLine(requireTrains = false) {
@@ -1531,7 +1533,7 @@ export class OrbitMetroGame {
       }
     }
 
-    // 隧道告急时优先纳入跨河隧道选项
+    // 桥梁告急时优先纳入桥梁选项
     if (this.availableTunnels <= 1 && selected.length < 3) {
       const tunIdx = remaining.findIndex((u) => u.id === 'tunnels');
       if (tunIdx !== -1 && this.rng.next() < 0.75) {
@@ -1564,7 +1566,7 @@ export class OrbitMetroGame {
           targetPreview = `扩建最繁忙站点 · #${busyStation.id} ${shapeName}`;
         }
       } else if (u.id === 'tunnels') {
-        targetPreview = `隧道总量 ${this.totalTunnels} → ${this.totalTunnels + 2}`;
+        targetPreview = `桥梁总量 ${this.totalTunnels} → ${this.totalTunnels + 2}`;
       }
       return {
         ...u,
@@ -1573,10 +1575,21 @@ export class OrbitMetroGame {
     });
   }
 
+  hasMainRoute() {
+    if (this.stations.length < 2) return false;
+    const routing = this._ensureRoutingCache();
+    if (routing.mainRoute === undefined) {
+      routing.mainRoute = hasRouteBetween(routing, this.stations[0].id, this.stations[1].id);
+    }
+    return routing.mainRoute;
+  }
+
   _triggerWeeklyDraft() {
     this.week += 1;
     const choices = this._buildWeeklyChoices();
     const weeklyDelivered = this.weeklyDelivered;
+    const mainRouteOpen = weeklyDelivered > 0 && this.hasMainRoute();
+    if (mainRouteOpen) this.connectedWeeks += 1;
     this.weeklyDelivered = 0;
 
     this.phase = 'draft';
@@ -1585,6 +1598,8 @@ export class OrbitMetroGame {
       completedWeek: this.week - 1,
       nextWeek: this.week,
       weeklyDelivered,
+      mainRouteOpen,
+      connectedWeeks: this.connectedWeeks,
       choices,
     };
 
@@ -1592,6 +1607,8 @@ export class OrbitMetroGame {
       completedWeek: this.week - 1,
       nextWeek: this.week,
       weeklyDelivered,
+      mainRouteOpen,
+      connectedWeeks: this.connectedWeeks,
       choices,
     });
   }
@@ -1694,7 +1711,7 @@ export class OrbitMetroGame {
       });
     } else if (upgradeId === 'tunnels') {
       this.totalTunnels += 2;
-      detail = `跨河隧道配额 +2（当前可用 ${this.availableTunnels} / ${this.totalTunnels}）`;
+      detail = `桥梁配额 +2（当前可用 ${this.availableTunnels} / ${this.totalTunnels}）`;
     }
 
     this._invalidateNetwork();
@@ -1877,7 +1894,7 @@ export class OrbitMetroGame {
       }
     }
 
-    // 3. 环线提速建议：已有 >= 4 站的非环线首尾闭合形成高效星环
+    // 3. 环线提速建议：已有 >= 4 站的非环线首尾闭合形成高效环线
     for (const line of unlockedLines) {
       if (!line.isLoop && line.stationIds.length >= 4) {
         const firstId = line.stationIds[0];
@@ -1887,7 +1904,7 @@ export class OrbitMetroGame {
           lastId,
           firstId,
           560 + line.stationIds.length * 18,
-          `将 ${line.shortName} 首尾闭合成星环循环线，全面提升周转效率`
+          `将 ${line.shortName} 首尾闭合成环线，全面提升周转效率`
         );
         if (cLoop) candidates.push(cLoop);
       }
@@ -2151,7 +2168,7 @@ export class OrbitMetroGame {
       }
     }
 
-    // 5. 条件成熟时将紧凑的 4~7 站非环线闭合成双向星环
+    // 5. 条件成熟时将紧凑的 4~7 站非环线闭合成双向环线
     for (const line of activeLines) {
       if (line.isLoop || line.stationIds.length < 4 || line.stationIds.length > 7) continue;
       const firstId = line.stationIds[0];
@@ -2246,6 +2263,7 @@ export class OrbitMetroGame {
       day: this.day,
       week: this.week,
       dayName: DAY_NAMES[(this.day - 1) % DAYS_PER_WEEK],
+      connectedWeeks: this.connectedWeeks,
       elapsedSeconds: Math.round(this.elapsedTime),
       peakPassengersPerMinute: this.peakPassengersPerMinute,
       clutchSaves: this.clutchSaves,
@@ -2279,6 +2297,7 @@ export class OrbitMetroGame {
       day: this.day,
       week: this.week,
       dayName: DAY_NAMES[(this.day - 1) % DAYS_PER_WEEK],
+      connectedWeeks: this.connectedWeeks,
       dayProgress: this.dayProgress,
       score: this.score,
       clutchSaves: this.clutchSaves,

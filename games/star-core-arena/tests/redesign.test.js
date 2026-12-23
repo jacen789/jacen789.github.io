@@ -112,7 +112,7 @@ function createFakeElement() {
 
 test('redesign legacy wording scan finds zero mech/tail/prism/equipment leftovers', () => {
   const relFiles = [
-    'games/star-core-arena/index.html',
+    'games/star-core-arena/classic.html',
     'games/star-core-arena/manifest.webmanifest',
     'games/star-core-arena/README.md',
     'games/star-core-arena/css/tokens.css',
@@ -536,7 +536,7 @@ test('InputController Q/E/F hold-to-aim, Esc cancel, and cursor-aimed left click
   }
 });
 
-test('renderBattlePoster renders Orbital Titanium card with core module and clean text', () => {
+test('renderBattlePoster renders Kunlun battle record with core module and clean text', () => {
   const texts = [];
   const createCanvas = (w, h) => ({
     width: w,
@@ -591,9 +591,9 @@ test('renderBattlePoster renders Orbital Titanium card with core module and clea
 
   assert.ok(canvas, 'renderBattlePoster should return a canvas');
   const joined = texts.join('\n');
-  assert.equal(joined.includes('星核竞技场'), true);
-  assert.equal(joined.includes('磐石星核'), true);
-  assert.equal(joined.includes('峰值星能'), true);
+  assert.equal(joined.includes('昆仑对战'), true);
+  assert.equal(joined.includes('磐石灵印'), true);
+  assert.equal(joined.includes('峰值灵力'), true);
   assert.equal(joined.includes('角斗场'), false);
   assert.equal(/\d+节/.test(joined), false);
 });

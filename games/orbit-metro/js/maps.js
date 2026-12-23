@@ -1,5 +1,5 @@
 /**
- * 《星轨地铁 · ORBIT METRO》地图几何、水系交叉数学、线路色板与确定性随机工具
+ * 《星河调度 · STAR TRANSIT》地图几何、水系交叉数学、线路色板与确定性随机工具
  * 纯 ES Module，无任何 DOM 依赖，可供引擎、渲染器与 Node 测试共同导入。
  */
 
@@ -12,7 +12,7 @@ export const WORLD_CENTER = Object.freeze({ x: WORLD_WIDTH / 2, y: WORLD_HEIGHT 
 export const LINE_PALETTE = Object.freeze([
   Object.freeze({
     id: 0,
-    name: '黄铜 1 号线',
+    name: '金梭 1 号线',
     shortName: '1号线',
     color: '#e2a84b',
     glow: 'rgba(226, 168, 75, 0.42)',
@@ -21,7 +21,7 @@ export const LINE_PALETTE = Object.freeze([
   }),
   Object.freeze({
     id: 1,
-    name: '冰蓝 2 号线',
+    name: '天青 2 号线',
     shortName: '2号线',
     color: '#38bdf8',
     glow: 'rgba(56, 189, 248, 0.42)',
@@ -39,7 +39,7 @@ export const LINE_PALETTE = Object.freeze([
   }),
   Object.freeze({
     id: 3,
-    name: '珊瑚 4 号线',
+    name: '绛霞 4 号线',
     shortName: '4号线',
     color: '#f43f5e',
     glow: 'rgba(244, 63, 94, 0.42)',
@@ -82,43 +82,43 @@ export const SHAPE_MAP = Object.freeze(
 export const WEEKLY_UPGRADES = Object.freeze([
   Object.freeze({
     id: 'new_line',
-    title: '新线路',
-    badge: '+1 轨道线 & +1 列车',
+    title: '金梭引线',
+    badge: '新线路 1 条 · 列车 1 辆',
     icon: 'line',
     accent: '#e2a84b',
-    description: '解锁一条全新彩色星轨并配发一列标准列车，快速分流高负载区域。',
+    description: '用新线路接上孤立的星站，或为忙碌的线路分流。',
   }),
   Object.freeze({
     id: 'express_train',
-    title: '高速快车',
+    title: '追星快车',
     badge: '+1 快车 · 1.65× 车速',
     icon: 'express',
     accent: '#38bdf8',
-    description: '投放一列星轨超导快车（速度提升至 1.65 倍），自动派驻最繁忙线路或加入待命池。',
+    description: '发车更快，适合长线路和两岸之间的远途。',
   }),
   Object.freeze({
     id: 'carriage',
-    title: '加挂车厢',
+    title: '添座迎客',
     badge: '+1 扩容车厢 · +6 座',
     icon: 'carriage',
     accent: '#2dd4bf',
-    description: '为最繁忙列车加挂额外客运车厢，单次载客上限提升 +6 人，缓解高峰积压。',
+    description: '每趟车多带六人，适合旅客常常挤不上车的线路。',
   }),
   Object.freeze({
     id: 'interchange',
-    title: '枢纽扩建',
+    title: '扩建路网',
     badge: '双倍容量 12 · 双倍上下客',
     icon: 'interchange',
     accent: '#f59e0b',
-    description: '将当前最繁忙站点扩建为黄金换乘枢纽：候车上限翻倍至 12 人，上下客速率加倍。',
+    description: '加快上下车，让换乘的旅客有足够的候车空间。',
   }),
   Object.freeze({
     id: 'tunnels',
-    title: '跨河隧道',
-    badge: '+2 跨河隧道',
+    title: '增建桥梁',
+    badge: '增加 2 座桥',
     icon: 'tunnel',
     accent: '#cbd5e1',
-    description: '增加 2 条深蓝航道跨河隧道配额，轻松连接河岸与群岛之间的新站点。',
+    description: '若新站隔河相望，可多铺两段跨河线路。',
   }),
 ]);
 
@@ -129,11 +129,11 @@ export const UPGRADE_MAP = Object.freeze(
 export const MAPS = Object.freeze([
   Object.freeze({
     id: 'orbital',
-    name: '星环都市',
-    subtitle: 'ORBITAL RING',
-    difficulty: '均衡规划',
+    name: '云津',
+    subtitle: 'CLOUD FERRY',
+    difficulty: '入门',
     difficultyRank: 1,
-    description: '运河穿过市中心，适合练习环线与换乘。',
+    description: '三站同岸，先连成一条线。',
     startingLines: 3,
     startingTrains: 3,
     startingTunnels: 3,
@@ -147,7 +147,7 @@ export const MAPS = Object.freeze([
     channels: Object.freeze([
       Object.freeze({
         id: 'central_canal',
-        name: '中央蓝宝石运河',
+        name: '云津渡口',
         halfWidth: 28,
         points: Object.freeze([
           Object.freeze({ x: -40, y: 470 }),
@@ -164,11 +164,11 @@ export const MAPS = Object.freeze([
   }),
   Object.freeze({
     id: 'rivers',
-    name: '双岸河谷',
-    subtitle: 'TWIN-BANK VALLEY',
-    difficulty: '隧道博弈',
+    name: '天河湾',
+    subtitle: 'CELESTIAL BEND',
+    difficulty: '跨河',
     difficultyRank: 2,
-    description: '河道曲折，尽量让多条线路共用跨河站。',
+    description: '两岸交错，让线路共用渡口。',
     startingLines: 3,
     startingTrains: 3,
     startingTunnels: 3,
@@ -182,7 +182,7 @@ export const MAPS = Object.freeze([
     channels: Object.freeze([
       Object.freeze({
         id: 's_river',
-        name: '星穹 S 河谷',
+        name: '天河九曲',
         halfWidth: 32,
         points: Object.freeze([
           Object.freeze({ x: -40, y: 515 }),
@@ -202,11 +202,11 @@ export const MAPS = Object.freeze([
   }),
   Object.freeze({
     id: 'archipelago',
-    name: '群岛枢纽',
-    subtitle: 'ARCHIPELAGO NEXUS',
-    difficulty: '多岛换乘',
+    name: '三仙洲',
+    subtitle: 'THREE ISLES',
+    difficulty: '多岛',
     difficultyRank: 3,
-    description: '利用额外隧道，在中岛建立换乘枢纽。',
+    description: '在中洲换乘，串起东西两岸。',
     startingLines: 3,
     startingTrains: 3,
     startingTunnels: 4,
@@ -220,7 +220,7 @@ export const MAPS = Object.freeze([
     channels: Object.freeze([
       Object.freeze({
         id: 'west_strait',
-        name: '西星海峡',
+        name: '西渡口',
         halfWidth: 28,
         points: Object.freeze([
           Object.freeze({ x: 425, y: -40 }),
@@ -232,7 +232,7 @@ export const MAPS = Object.freeze([
       }),
       Object.freeze({
         id: 'east_strait',
-        name: '东星海峡',
+        name: '东渡口',
         halfWidth: 28,
         points: Object.freeze([
           Object.freeze({ x: 775, y: -40 }),
@@ -433,8 +433,8 @@ export function getPolylineWaterCrossings(pathPoints, map) {
 }
 
 /**
- * 计算两站点之间的八向（0°/45°/90°）标准地铁折线节点
- * 保证 (a -> b) 与 (b -> a) 轨迹完全对称重合，且优先选择跨河更少、贴合星环外张曲线的折角。
+ * 计算两站点之间的八向（0°/45°/90°）标准星河折线节点
+ * 保证 (a -> b) 与 (b -> a) 轨迹完全对称重合，且优先选择跨河更少、贴合环线外张曲线的折角。
  */
 export function computeOctilinearPoints(a, b, map = null) {
   const swapped = a.x > b.x || (a.x === b.x && a.y > b.y);
@@ -467,7 +467,7 @@ export function computeOctilinearPoints(a, b, map = null) {
       if (crossA !== crossB) {
         chooseA = crossA < crossB;
       } else {
-        // 相等时优先选离中心更舒展（外弧星轨感）的折点
+        // 相等时优先选离中心更舒展（外弧星路感）的折点
         const radA = distance(elbowA, WORLD_CENTER);
         const radB = distance(elbowB, WORLD_CENTER);
         chooseA = radA >= radB;
@@ -483,7 +483,7 @@ export function computeOctilinearPoints(a, b, map = null) {
 }
 
 /**
- * 计算两站点间轨道实际需要消耗的跨河隧道数
+ * 计算两站点间轨道实际需要消耗的桥梁数
  */
 export function countEdgeWaterCrossings(a, b, map) {
   const pts = computeOctilinearPoints(a, b, map);

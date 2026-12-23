@@ -1,3 +1,4 @@
+import { portraitPosition } from '../core/heroes.js';
 import {
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
@@ -137,7 +138,7 @@ export class RoomViewController {
 
   clearSwatchHandlers() {
     for (const btn of this._swatchButtons) {
-      if (btn) btn.onclick = null;
+      if (btn) btn.onclick = btn.onkeydown = null;
     }
     this._swatchButtons.length = 0;
   }
@@ -160,7 +161,7 @@ export class RoomViewController {
       col.style?.setProperty?.('--role-col', roleMeta.color);
       const hdr = this.createElement('div');
       hdr.className = 'duel-role-hdr';
-      hdr.textContent = `${roleMeta.icon} ${roleMeta.name}`;
+      hdr.textContent = roleMeta.name;
       col.appendChild(hdr);
 
       HERO_ROSTER.forEach((hero, idx) => {
@@ -176,15 +177,27 @@ export class RoomViewController {
         btn.setAttribute('aria-checked', 'false');
         btn.setAttribute('aria-label', `${hero.name}（${roleMeta.name} · ${sk.name || ''}）`);
 
-        const dot = this._span('duel-hero-dot');
-        if (dot?.style) dot.style.background = hero.main;
-        const ico = this._span('duel-hero-ico', sk.icon || hero.roleIcon || '');
+        const ico = this._span('duel-hero-ico');
+        ico?.style?.setProperty?.('background-position', portraitPosition(idx));
         const nm = this._span('duel-hero-nm', hero.name);
         const lock = this._span('duel-hero-lock', '同职');
         if (lock) lock.hidden = true;
-        btn.append(dot, ico, nm, lock);
+        btn.append(ico, nm, lock);
 
         btn.onclick = () => onPickHero(idx);
+        btn.onkeydown = (event) => {
+          const options = this._swatchButtons.filter(item => item.getAttribute('aria-disabled') !== 'true');
+          const i = options.indexOf(btn);
+          const deltas = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 };
+          let dest;
+          if (event.key === 'Home') dest = options[0];
+          else if (event.key === 'End') dest = options[options.length - 1];
+          else if (Object.hasOwn(deltas, event.key)) dest = options[(i + deltas[event.key] + options.length) % options.length];
+          if (!dest) return;
+          event.preventDefault();
+          dest.focus();
+          dest.click();
+        };
         this._swatchButtons.push(btn);
         col.appendChild(btn);
       });
@@ -209,6 +222,8 @@ export class RoomViewController {
       const lock = btn.querySelector?.('.duel-hero-lock');
       if (lock) lock.hidden = !(taken && !sel);
       btn.setAttribute?.('aria-checked', String(sel));
+      btn.setAttribute?.('aria-disabled', String(taken && !sel));
+      btn.tabIndex = sel ? 0 : -1;
     });
   }
 
@@ -246,7 +261,7 @@ export class RoomViewController {
 
   resetLobbyUI(supportsPaste = false) {
     this.setCardView('lobby');
-    if (this.$('duel-title')) this.$('duel-title').textContent = '5v5 组队开黑';
+    if (this.$('duel-title')) this.$('duel-title').textContent = '5v5 好友对战';
     if (this.$('duel-connect')) this.$('duel-connect').hidden = false;
     if (this.$('duel-invite')) this.$('duel-invite').hidden = true;
     if (this.$('duel-rules-bar')) this.$('duel-rules-bar').hidden = true;
@@ -265,7 +280,7 @@ export class RoomViewController {
     if (this.$('duel-paste')) this.$('duel-paste').hidden = !supportsPaste;
     if (this.$('duel-copy')) this.$('duel-copy').textContent = '复制链接';
     if (this.$('duel-copy-code')) this.$('duel-copy-code').textContent = '复制房间号';
-    this.setStatus('输入任意房间号（如 8888），好友输同号即可开黑，全员准备后 5v5 开战。');
+    this.setStatus('输入相同房间号相聚昆仑。2 至 10 人准备后开战，空位由 AI 补齐。');
   }
 
   renderTeamsBoard({ players, localId, duelCoop, playerName, readyFlags }) {
@@ -516,7 +531,7 @@ export class RoomViewController {
         hdr.append(
           this._span('duel-stat-val left', '阵营 · 玩家'),
           this._span('duel-stat-label', 'K/D/A'),
-          this._span('duel-stat-val right', '伤害 · 星能')
+          this._span('duel-stat-val right', '伤害 · 灵力')
         );
         nodes.push(hdr);
         const sorted = summary.players.slice().sort(
@@ -552,7 +567,7 @@ export class RoomViewController {
           ['对决击杀', pMy.pvpKills, pOpp.pvpKills, 'high'],
           ['击杀敌方', pMy.botKills, pOpp.botKills, 'high'],
           ['阵亡次数', pMy.deaths, pOpp.deaths, 'low'],
-          ['峰值星能', pMy.maxLen, pOpp.maxLen, 'high'],
+          ['峰值灵力', pMy.maxLen, pOpp.maxLen, 'high'],
           ['最高连杀', `×${pMy.maxCombo}`, `×${pOpp.maxCombo}`, 'high', pMy.maxCombo, pOpp.maxCombo],
         ];
         for (const [label, vL, vR, rule, rawL = vL, rawR = vR] of rows) {

@@ -144,9 +144,10 @@ test('reject unsupported career data and invalid scores before writing any recor
 });
 
 test('portal palette query matching and file drop router dispatch cleanly', () => {
-  const item = { title: '星轨地铁', slug: 'orbit-metro', badge: '轨道调度', desc: '跨河隧道多线换乘', tags: '模拟经营 策略' };
+  const item = { title: '星河调度', slug: 'orbit-metro', badge: '轨道调度', desc: '跨河架桥多线换乘', tags: '星轨地铁 模拟经营 策略' };
   assert.equal(matchWorkQuery(item, ''), true);
   assert.equal(matchWorkQuery(item, '星轨 换乘'), true);
+  assert.equal(matchWorkQuery(item, '星河 换乘'), true);
   assert.equal(matchWorkQuery(item, 'METRO'), true);
   assert.equal(matchWorkQuery(item, '星轨 竞速'), false);
 
@@ -167,7 +168,7 @@ test('portal palette query matching and file drop router dispatch cleanly', () =
 });
 
 test('portal search combines category, daily, full-width and case-insensitive terms', () => {
-  const game = { type: 'games', slug: 'orbit-metro', title: '星轨地铁', daily: true };
+  const game = { type: 'games', slug: 'orbit-metro', title: '星河调度', daily: true };
   const tool = { type: 'tools', slug: 'pdf-forge', title: '快印 PDF' };
   assert.ok(matchWorkQuery(game, ' 游戏　每日 ｍＥＴＲＯ '));
   assert.ok(matchWorkQuery(tool, '离线工具 ＰＤＦ'));
@@ -217,14 +218,14 @@ test('daily stamp ledger tracks consecutive UTC streaks, builds portal daily tou
   assert.throws(() => exportRecords(storage));
 
   const tour = buildDailyTourState([
-    { slug: 'hexa-isle', title: '星屿拓境', dailyHref: './games/hexa-isle/?mode=daily' },
-    { slug: 'orbit-metro', title: '星轨地铁', dailyHref: './games/orbit-metro/?mode=daily' },
+    { slug: 'hexa-isle', title: '群岛拼图', dailyHref: './games/hexa-isle/?mode=daily' },
+    { slug: 'orbit-metro', title: '星河调度', dailyHref: './games/orbit-metro/?mode=daily' },
   ], stamps);
   assert.equal(tour.doneCount, 1);
   assert.equal(tour.total, 2);
   assert.equal(tour.next.slug, 'orbit-metro');
   const share = formatDailyShareText(tour);
-  assert.ok(share.includes('◆◇ 1/2') && share.includes('连续 3 天') && share.includes('星屿拓境'));
+  assert.ok(share.includes('◆◇ 1/2') && share.includes('连续 3 天') && share.includes('群岛拼图'));
 });
 
 test('shared/mobile.js enforces single-entry screen controls across portrait/landscape/desktop, sessionStorage & custom targets', async () => {

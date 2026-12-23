@@ -9,8 +9,8 @@ import { PAGE_SIZES } from './pdf-writer.js';
 export const LAYOUT_MODES = Object.freeze([
   Object.freeze({
     id: 'single-a4',
-    name: '单页适配 A4',
-    shortName: '单页 A4',
+    name: '单页适配',
+    shortName: '单页',
     desc: '每张图片独立成页，四周留白居中',
     itemsPerSheet: 1,
     usesPaperSize: true,
@@ -20,7 +20,7 @@ export const LAYOUT_MODES = Object.freeze([
     id: 'id-2up',
     name: '证件正反合一',
     shortName: '证件合一',
-    desc: '每 2 张图上下居中排入同一张 A4',
+    desc: '每两张居中排入一页，证件框为 85.60 × 53.98 mm',
     itemsPerSheet: 2,
     usesPaperSize: true,
     usesMargin: true,
@@ -215,13 +215,33 @@ export function computeSheetSpec({
   };
 }
 
+export const ID_WIDTH_MM = 85.60;
+export const ID_HEIGHT_MM = 53.98;
+export const ID_RATIO = ID_WIDTH_MM / ID_HEIGHT_MM;
+
+/** Frame coordinates in the rotated image. Pan is a fraction of the excess on each axis. */
+export function fitImage(width, height, slot, crop = null) {
+  const scale = crop
+    ? Math.max(slot.w / width, slot.h / height) * Math.min(5, Math.max(1, Number(crop.zoom) || 1))
+    : Math.min(slot.w / width, slot.h / height);
+  const w = Math.max(1, Math.round(width * scale));
+  const h = Math.max(1, Math.round(height * scale));
+  const fraction = v => Number.isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.5;
+  return {
+    w, h,
+    x: Math.round((slot.w - w) * fraction(crop?.x)),
+    y: Math.round((slot.h - h) * fraction(crop?.y)),
+  };
+}
+
 /**
  * Compute content slot boxes [{ x, y, w, h }] on a composed sheet.
  * @param {object} params
  * @param {string} params.layoutId
  * @param {number} params.sheetW
  * @param {number} params.sheetH
- * @param {number} [params.marginPx=0]
+ * @param {number} [params.pageWidthPt] - PDF MediaBox width, independent of the preview resolution
+ * @param {number} [params.marginPx=0] - Gap between faces for ID layout, outer margins otherwise
  * @param {boolean} [params.hasPageNumber=false]
  * @returns {Array<{ x: number, y: number, w: number, h: number }>}
  */
@@ -229,6 +249,7 @@ export function computeSheetSlots({
   layoutId = 'single-a4',
   sheetW,
   sheetH,
+  pageWidthPt = PAGE_SIZES.a4.widthPt,
   marginPx = 0,
   hasPageNumber = false,
 }) {
@@ -244,20 +265,14 @@ export function computeSheetSlots({
   const innerH = Math.max(1, sheetH - pad * 2 - footerReserve);
 
   if (layoutId === 'id-2up') {
-    // Classic Chinese & international A4 ID-card layout:
-    // Front & back centered cleanly in upper and lower halves with balanced archival whitespace.
-    const slotW = Math.round(innerW * 0.78);
-    const gap = Math.round(innerH * 0.075);
-    const maxSlotH = Math.floor((innerH - gap) / 2);
-    const slotH = Math.min(maxSlotH, Math.round(innerH * 0.38));
-    const totalBlockH = slotH * 2 + gap;
-    const startY = innerY + Math.round((innerH - totalBlockH) / 2);
-    const startX = innerX + Math.round((innerW - slotW) / 2);
-
-    return [
-      { x: startX, y: startY, w: slotW, h: slotH },
-      { x: startX, y: startY + slotH + gap, w: slotW, h: slotH },
-    ];
+    // ISO/IEC 7810 ID-1. A frame in millimetres, never a fraction of the paper.
+    const pxPerMm = sheetW * 72 / (pageWidthPt * 25.4);
+    const w = Math.round(ID_WIDTH_MM * pxPerMm);
+    const h = Math.round(ID_HEIGHT_MM * pxPerMm);
+    const gap = Math.min(pad, Math.max(0, sheetH - footerReserve - 2 * h));
+    const x = Math.round((sheetW - w) / 2);
+    const y = Math.round((sheetH - footerReserve - 2 * h - gap) / 2);
+    return [{ x, y, w, h }, { x, y: y + h + gap, w, h }];
   }
 
   if (layoutId === 'grid-4up') {
@@ -393,20 +408,18 @@ export function computeWatermarkGrid(sheetW, sheetH, { fontSizePx = 24, textWidt
   const xFactor = safeDensity === 1 ? 1.85 : safeDensity === 3 ? 1.2 : 1.48;
   const yFactor = safeDensity === 1 ? 6.8 : safeDensity === 3 ? 3.5 : 4.9;
 
-  const stepX = Math.max(Math.round(textWidthPx * xFactor), Math.round(fontSizePx * 7));
-  const stepY = Math.max(Math.round(fontSizePx * yFactor), 42);
+  // Anchor a complete imprint at the centre, even for small scans or long phrases.
+  const stepX = Math.max(textWidthPx * xFactor, fontSizePx * 7, 1);
+  const stepY = Math.max(fontSizePx * yFactor, 1);
   const halfSpan = Math.ceil(Math.hypot(sheetW, sheetH) * 0.65);
-
   const points = [];
-  let rowIndex = 0;
-  for (let y = -halfSpan; y <= halfSpan; y += stepY) {
-    const stagger = (rowIndex % 2) * Math.round(stepX * 0.5);
-    for (let x = -halfSpan - stepX; x <= halfSpan + stepX; x += stepX) {
-      points.push({ x: x + stagger, y });
+  const columns = Math.ceil(halfSpan / stepX);
+  const rows = Math.ceil(halfSpan / stepY);
+  for (let row = -rows; row <= rows; row += 1) {
+    for (let col = -columns; col <= columns; col += 1) {
+      points.push({ x: (col + Math.abs(row % 2) * 0.5) * stepX, y: row * stepY });
     }
-    rowIndex += 1;
   }
-
   return { stepX, stepY, halfSpan, points };
 }
 
@@ -431,59 +444,39 @@ function makeCanvas(w, h) {
  * @param {string} globalFilter
  * @param {boolean} isFullBleed
  */
-function drawItemIntoSlot(ctx, item, slot, globalFilter, isFullBleed) {
+export function drawItemIntoSlot(ctx, item, slot, globalFilter, layoutId) {
   const source = item.image || item.canvas;
-  if (!source) return;
-
+  if (!source) throw new Error('缺少图片，请重新选择文件');
   const rot = normalizeRotation(item.rotation || 0);
-  const rotDims = getRotatedDimensions(item.width, item.height, rot);
-  const fitScale = isFullBleed
-    ? Math.max(slot.w / rotDims.width, slot.h / rotDims.height)
-    : Math.min(slot.w / rotDims.width, slot.h / rotDims.height);
-
-  const drawW = Math.max(1, Math.round(rotDims.width * fitScale));
-  const drawH = Math.max(1, Math.round(rotDims.height * fitScale));
-  const drawX = Math.round(slot.x + (slot.w - drawW) / 2);
-  const drawY = Math.round(slot.y + (slot.h - drawH) / 2);
-
-  const effectiveFilter = item.filter && item.filter !== 'inherit' ? item.filter : globalFilter;
-
-  // Render rotated image into an exact-size offscreen canvas so pixel filters run at target resolution
-  const tile = makeCanvas(drawW, drawH);
+  const dims = getRotatedDimensions(item.width, item.height, rot);
+  const crop = layoutId === 'id-2up' && item.crop;
+  const clip = crop || layoutId === 'full-bleed';
+  const fit = fitImage(dims.width, dims.height, slot, crop);
+  if (layoutId === 'full-bleed') Object.assign(fit, { w: slot.w, h: slot.h, x: 0, y: 0 });
+  const bounds = clip ? slot : { x: slot.x + fit.x, y: slot.y + fit.y, w: fit.w, h: fit.h };
+  const filter = item.filter && item.filter !== 'inherit' ? item.filter : globalFilter;
+  // Memory use depends on the *visible* area, never on zoom or source dimensions.
+  const tile = makeCanvas(bounds.w, bounds.h);
   try {
-    const tctx = tile.getContext('2d', { willReadFrequently: effectiveFilter !== 'original' });
+    const tctx = tile.getContext('2d', { willReadFrequently: filter !== 'original' });
     tctx.fillStyle = '#ffffff';
-    tctx.fillRect(0, 0, drawW, drawH);
-    tctx.imageSmoothingEnabled = true;
+    tctx.fillRect(0, 0, bounds.w, bounds.h);
     tctx.imageSmoothingQuality = 'high';
-
     tctx.save();
-    tctx.translate(drawW / 2, drawH / 2);
-    if (rot !== 0) {
-      tctx.rotate((rot * Math.PI) / 180);
-    }
-    const innerW = rot === 90 || rot === 270 ? drawH : drawW;
-    const innerH = rot === 90 || rot === 270 ? drawW : drawH;
-    tctx.drawImage(source, -innerW / 2, -innerH / 2, innerW, innerH);
+    tctx.translate((clip ? fit.x : 0) + fit.w / 2, (clip ? fit.y : 0) + fit.h / 2);
+    if (rot) tctx.rotate(rot * Math.PI / 180);
+    const [w, h] = rot % 180 ? [fit.h, fit.w] : [fit.w, fit.h];
+    tctx.drawImage(source, -w / 2, -h / 2, w, h);
     tctx.restore();
-
-    if (effectiveFilter !== 'original') {
-      const imgData = tctx.getImageData(0, 0, drawW, drawH);
-      applyScanFilterToRgba(imgData.data, drawW, drawH, effectiveFilter);
-      tctx.putImageData(imgData, 0, 0);
+    if (filter !== 'original') {
+      const pixels = tctx.getImageData(0, 0, bounds.w, bounds.h);
+      applyScanFilterToRgba(pixels.data, bounds.w, bounds.h, filter);
+      tctx.putImageData(pixels, 0, 0);
     }
-
-    ctx.save();
-    if (isFullBleed) {
-      ctx.beginPath();
-      ctx.rect(slot.x, slot.y, slot.w, slot.h);
-      ctx.clip();
-    }
-    ctx.drawImage(tile, drawX, drawY, drawW, drawH);
-    ctx.restore();
+    ctx.drawImage(tile, bounds.x, bounds.y);
+    return bounds;
   } finally {
-    tile.width = 0;
-    tile.height = 0;
+    tile.width = tile.height = 0;
   }
 }
 
@@ -501,31 +494,46 @@ function drawWatermarkOverlay(ctx, sheetW, sheetH, pageWidthPt, wm) {
   if (!text) return;
 
   const ptToPx = sheetW / Math.max(1, pageWidthPt);
-  const fontSizePx = Math.max(10, Math.round((Number(wm.fontSizePt) || 22) * ptToPx));
-  const opacity = Math.max(0.04, Math.min(0.6, Number(wm.opacity) || 0.18));
-  const angleDeg = Math.max(-75, Math.min(75, Number(wm.angleDeg) ?? -30));
-  const colorHex = wm.colorHex || '#334155';
-
+  const angle = Number.isFinite(wm.angleDeg) ? wm.angleDeg : -30;
+  const rad = Math.max(-75, Math.min(75, angle)) * Math.PI / 180;
+  const unit = 64;
   ctx.save();
-  ctx.font = `600 ${fontSizePx}px "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif`;
-  ctx.fillStyle = colorHex;
-  ctx.globalAlpha = opacity;
+  ctx.font = `600 ${unit}px "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif`;
+  ctx.fillStyle = wm.colorHex || '#334155';
+  ctx.globalAlpha = Math.max(0.04, Math.min(0.6, Number(wm.opacity) || 0.18));
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
 
-  const measured = ctx.measureText(text).width;
-  const textWidthPx = Math.max(measured, fontSizePx * 4);
+  // Measure once in stable type units. Keep the centre label entirely inside the
+  // picture, wrapping long Chinese text instead of silently clipping its purpose.
+  const chars = [...text];
+  const perLine = Math.ceil(chars.length / Math.ceil(chars.length / 16));
+  const lines = [];
+  for (let i = 0; i < chars.length; i += perLine) lines.push(chars.slice(i, i + perLine).join(''));
+  const textWidth = Math.max(unit, ...lines.map(line => ctx.measureText(line).width));
+  const textHeight = lines.length * unit * 1.25;
+  const cos = Math.abs(Math.cos(rad));
+  const sin = Math.abs(Math.sin(rad));
+  const scale = Math.min(
+    (Number(wm.fontSizePt) || 22) * ptToPx / unit,
+    0.91 * sheetW / (textWidth * cos + textHeight * sin),
+    0.91 * sheetH / (textWidth * sin + textHeight * cos),
+  );
   const grid = computeWatermarkGrid(sheetW, sheetH, {
-    fontSizePx,
-    textWidthPx,
+    fontSizePx: Math.max(unit * scale, Math.max(sheetW, sheetH) / 150),
+    textWidthPx: textWidth * scale,
     density: wm.density,
   });
-
+  const rowStep = grid.stepY + (lines.length - 1) * unit * scale * 1.25;
   ctx.translate(sheetW / 2, sheetH / 2);
-  ctx.rotate((angleDeg * Math.PI) / 180);
-
+  ctx.rotate(rad);
+  ctx.scale(scale, scale);
   for (const pt of grid.points) {
-    ctx.fillText(text, pt.x, pt.y);
+    const y = pt.y * rowStep / grid.stepY;
+    if (Math.abs(y) > grid.halfSpan + textHeight * scale) continue;
+    lines.forEach((line, i) => {
+      ctx.fillText(line, pt.x / scale, y / scale + (i - (lines.length - 1) / 2) * unit * 1.25);
+    });
   }
   ctx.restore();
 }
@@ -598,19 +606,27 @@ export function renderSheetToCanvas(canvas, sheet, options) {
     sheetW: spec.widthPx,
     sheetH: spec.heightPx,
     marginPx: spec.marginPx,
+    pageWidthPt: spec.pageWidthPt,
     hasPageNumber: showFooterNum,
   });
 
   const items = sheet?.items || [];
   for (let i = 0; i < Math.min(items.length, slots.length); i += 1) {
-    drawItemIntoSlot(ctx, items[i], slots[i], options.globalFilter || 'original', isFullBleed);
+    const rect = drawItemIntoSlot(ctx, items[i], slots[i], options.globalFilter || 'original', options.layoutId);
+    if (i === 0) spec.firstImage = rect;
+    if (options.layoutId === 'id-2up' && options.watermark?.enabled) {
+      ctx.save();
+      ctx.translate(rect.x, rect.y);
+      ctx.beginPath();
+      ctx.rect(0, 0, rect.w, rect.h);
+      ctx.clip();
+      drawWatermarkOverlay(ctx, rect.w, rect.h, spec.pageWidthPt * rect.w / spec.widthPx, options.watermark);
+      ctx.restore();
+    }
   }
-
-  // Optional subtle hairline cut guide between top/bottom ID cards ONLY when 2 cards are present?
-  // No — keep exported paper 100% pure clean archival white so it is ready for official filing!
-
-  // Watermark baked across full page before JPEG encoding
-  drawWatermarkOverlay(ctx, spec.widthPx, spec.heightPx, spec.pageWidthPt, options.watermark);
+  if (options.layoutId !== 'id-2up') {
+    drawWatermarkOverlay(ctx, spec.widthPx, spec.heightPx, spec.pageWidthPt, options.watermark);
+  }
 
   if (showFooterNum && sheet) {
     drawPageNumberStamp(

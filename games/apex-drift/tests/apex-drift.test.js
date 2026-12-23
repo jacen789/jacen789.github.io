@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 
 import {
   CIRCUITS,
+  sunlight,
   ITEM_TYPES,
   TOTAL_LAPS,
   createDailyCircuit,
@@ -262,6 +263,9 @@ test('apex-drift interpolates ghost poses, persists camera preference & track be
   assert.equal(mid.x, 50);
   assert.equal(mid.y, 25);
   assert.equal(formatRaceTime(65.43), '01:05.43');
+  assert.equal(formatRaceTime(59.996), '01:00.00');
+  assert.equal(formatRaceTime(60.014), '01:00.01');
+  assert.equal(formatRaceTime(60.016), '01:00.02');
 
   const session = createRaceSession('daily', { dateKey: '2026-12-20' });
   session.raceTimeSec = 38.5;
@@ -272,7 +276,7 @@ test('apex-drift interpolates ghost poses, persists camera preference & track be
 
   const summary = summarizeRace(session);
   assert.equal(summary.medal, 'GOLD');
-  const { records, isNewTrackBest } = applyRaceResult(createDefaultRecords(), summary);
+  const { records, isNewTrackBest } = applyRaceResult(createDefaultRecords(), summary, '2026-12-20');
   assert.equal(isNewTrackBest, true);
   assert.equal(records.goldMedals, 1);
   assert.equal(records.dailyDate, '2026-12-20');
@@ -483,4 +487,50 @@ test('apex-drift boost pads, mystery item boxes, all 5 items, shield block, and 
   s.car.y = spAhead.y;
   stepRace(s, 0.02, { throttle: true });
   assert.equal(s.playerRank, 1, 'Player ahead on lap 2 should rank 1st');
+});
+
+test('sunset clock and actual medals share the same inclusive deadline on every track', () => {
+  for (const c of [...CIRCUITS, createDailyCircuit('2026-12-20')]) {
+    const race = createRaceSession(c.id);
+    for (const offset of [-0.1, 0, 0.1]) {
+      race.raceTimeSec = c.goldSec + offset;
+      const sun = sunlight(c, race.raceTimeSec);
+      assert.equal(sun.day, offset <= 0);
+      assert.equal(sun.day, summarizeRace(race).medal === 'GOLD');
+      assert.ok(sun.fraction <= 1 && sun.fraction > 0);
+    }
+  }
+});
+
+test('historic challenges and AI practice cannot replace a current daily ghost', () => {
+  const today = '2026-12-23';
+  const prev = { ...createDefaultRecords(), dailyDate: today, bestTimes: { daily: 93 }, dailyBestSec: 93 };
+  const s = summarizeRace(createRaceSession('daily', { dateKey: '2026-12-21' }));
+  assert.deepEqual(applyRaceResult(prev, s, today).records, prev);
+  assert.deepEqual(applyRaceResult(prev, { ...s, dailyDate: today, usedAi: true }, today).records, prev);
+});
+
+test('personal best lap and best two-lap time are independent', () => {
+  const ghost = (time) => Array.from({ length: 6 }, (_, i) => [i * time / 5, i, 0, 0]);
+  let records = createDefaultRecords();
+  for (const [totalSec, bestLapSec, bestTime, bestLap] of [[85, 35, 85, 35], [81, 39, 81, 35], [90, 32, 81, 32]]) {
+    const result = { ...summarizeRace(createRaceSession('neon-oval')), totalSec, bestLapSec, bestLapGhost: ghost(bestLapSec) };
+    records = applyRaceResult(records, result).records;
+    assert.equal(records.bestTimes['neon-oval'], bestTime);
+    assert.deepEqual(records.ghosts['neon-oval'], ghost(bestLap));
+  }
+});
+
+test('long laps include the crossing even after reaching the ghost budget', async () => {
+  const race = createRaceSession('skyway-chicane');
+  race.phase = 'racing';
+  for (let i = 0; i < 3900; ++i) stepRace(race, 1/60, { brake: true });
+  assert.ok(race.ghostInterval > 0.08);
+  for (let i = 0; i < 6000 && race.lap === 1; ++i) stepRace(race, 1/60, computeDemoInput(race));
+  assert.equal(race.lap, 2);
+  assert.ok(race.bestLapGhost.length <= 720);
+  assert.ok(Math.abs(race.bestLapGhost.at(-1)[0] - race.bestLapSec) < 0.01);
+  const token = await encodeGhostChallenge(summarizeRace(race));
+  const playback = await decodeGhostChallenge(token);
+  assert.ok(Math.abs(playback.frames.at(-1)[0] - race.bestLapSec) < 0.1);
 });

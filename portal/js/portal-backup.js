@@ -1,4 +1,4 @@
-import { exportRecords, restoreRecords, syncProgress } from './portal-records.js?v=41';
+import { exportRecords, restoreRecords, syncProgress } from './portal-records.js?v=42';
 import { downloadBlob } from '../../shared/app-kit.js';
 import { gameStorage } from '../../shared/game-storage.js';
 

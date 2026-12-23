@@ -147,7 +147,7 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
     const localMech = world.getLocalMech?.();
     if (localMech && localMech.team === struct.team) {
       const msg = struct.kind === 'base'
-        ? '🚨 警报：我方基地水晶正遭攻击，火速回防！'
+        ? '🚨 警报：我方基地灵玉正遭攻击，火速回防！'
         : '⚠️ 我方中路守护塔正遭攻击！';
       world.showBanner?.(msg, '#fb7185', 2.0);
     }
@@ -291,7 +291,7 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
         }
       }
       const teamName = killerTeam === TEAM_BLUE ? '蓝方' : '红方';
-      world.showBanner?.(`🐲 ${teamName}击杀${camp.overdrive ? '超载' : ''}星核暴君！全队获暴君之怒 (+伤害/+移速/+${energy}星能)`, '#f59e0b', 2.4);
+      world.showBanner?.(`🐲 ${teamName}击杀${camp.overdrive ? '超载' : ''}烛龙！全队获烛龙之怒 (+伤害/+移速/+${energy}灵力)`, '#f59e0b', 2.4);
     } else if (camp.kind === 'overlord' && (killerTeam === TEAM_BLUE || killerTeam === TEAM_RED)) {
       const dur = (camp.buffDur || 45) + (camp.overdrive ? 10 : 0);
       const energy = (MOBA_BUFF_CONFIG?.overlordStarBonus ?? 6) + (camp.overdrive ? 2 : 0);
@@ -303,7 +303,7 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
         }
       }
       const teamName = killerTeam === TEAM_BLUE ? '蓝方' : '红方';
-      world.showBanner?.(`👑 ${teamName}击杀${camp.overdrive ? '超载' : ''}暗影主宰！全队获主宰攻城之力 (+55%拆塔/+${energy}星能)`, '#38bdf8', 2.4);
+      world.showBanner?.(`👑 ${teamName}击杀${camp.overdrive ? '超载' : ''}穷奇！全队获穷奇攻城之力 (+55%拆塔/+${energy}灵力)`, '#38bdf8', 2.4);
     }
   }
 
@@ -317,8 +317,8 @@ export function stepStructuresAndNeutrals(world, dt) {
   const overdriveSec = world.usedSoloAssist && !world.duelMode ? 120 : COMBAT_DEPTH_CONFIG?.overdrivePhaseSec ?? 180;
   if ((world.simTime || 0) >= overdriveSec && !world.overdrivePhaseActive) {
     world.overdrivePhaseActive = true;
-    world.showBanner?.(world.duelMode ? '星核超载 · 暴君与主宰强化'
-      : '决胜时刻 · 双方水晶停止恢复，建筑多受六成伤害', '#f59e0b', 3.0);
+    world.showBanner?.(world.duelMode ? '灵印超载 · 烛龙与穷奇强化'
+      : '决胜时刻 · 双方灵玉停止恢复，建筑多受六成伤害', '#f59e0b', 3.0);
     world.pushSound?.('bossSpawn');
     for (const camp of world.neutrals || []) {
       if (camp && (camp.kind === 'tyrant' || camp.kind === 'overlord')) {
@@ -366,7 +366,7 @@ export function stepStructuresAndNeutrals(world, dt) {
             const ticks = Math.floor(mech._fountainLaserAcc / 0.25);
             mech._fountainLaserAcc -= ticks * 0.25;
             const dmg = Math.max(1, Math.round(laserDps * 0.25 * ticks));
-            damageMech(world, mech, dmg, null, '强闯敌方泉水遭激光击毁', {
+            damageMech(world, mech, dmg, null, '强闯敌方泉水遭金光击毁', {
               ownerTeam: f.team,
               ignoreBurstCap: true,
               bypassShield: true,
@@ -481,7 +481,7 @@ export function stepStructuresAndNeutrals(world, dt) {
             target,
             dmg,
             null,
-            s.kind === 'base' ? '被敌方基地防御激光击毁' : '被敌方守护塔激光击毁',
+            s.kind === 'base' ? '被敌方基地防御金光击毁' : '被敌方守护塔金光击毁',
             { ownerTeam: s.team, ignoreBurstCap: true, dmgSource: 'env', color: s.targetHeatStacks >= 2 ? '#ef4444' : '#fb7185' }
           );
           if (world.state !== 'playing') return;

@@ -417,7 +417,7 @@ test('HudView renders team-accurate orbs for Red Team, updates .lb-goal-hint and
   const world = new SimulationWorld();
   world.startSolo({ heroIdx: 4, team: 1, aiEnabled: false });
   hud.syncHUD(world, { multiplayerActive: false, bestKills: 0 });
-  assert.equal(lbGoalHint.textContent, '攻陷敌方基地获胜');
+  assert.equal(lbGoalHint.textContent, '击破敌方灵玉获胜');
   assert.ok(byId.get('hud-blue-base-hp').textContent.includes('2400'));
   assert.ok(byId.get('hud-red-base-hp').textContent.includes('2400'));
 

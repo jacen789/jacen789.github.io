@@ -37,7 +37,7 @@ export function recordKillFeedEntry(ctrl, ev) {
   const kProf = ctrl.players.find((p) => p.id === ev.killer);
   const killerTeam = kProf?.team ?? (ev.killer === 0 ? TEAM_BLUE : TEAM_RED);
   const victimTeam = killerTeam === TEAM_BLUE ? TEAM_RED : TEAM_BLUE;
-  const victimName = ev.victim === 'opp' ? '敌方英雄' : '敌方';
+  const victimName = ev.victim === 'opp' ? '敌方神兽' : '敌方';
   const comboText = ev.combo >= 2 ? ` ×${ev.combo}` : '';
   const killerName = ctrl.playerName(ev.killer);
   ctrl.killFeed.push({
@@ -119,7 +119,7 @@ export function processNetEvents(ctrl, events) {
           ctrl.onSound('boostStart');
           ctrl.onVibrate(14);
           w.spawnBurst(ev.x, ev.y, RAINBOW, 12);
-          w.addPopup(ev.x, ev.y - 16, '⚡ 星门加速!', '#7dd3fc', 1.18, 1.2);
+          w.addPopup(ev.x, ev.y - 16, '⚡ 山门加速!', '#7dd3fc', 1.18, 1.2);
         }
       } else if (ev.fx === 'skill') {
         const skId = PICK_KEYS[ev.c] || 'shield';
@@ -141,7 +141,7 @@ export function processNetEvents(ctrl, events) {
         }
       } else if (ev.fx === 'firstBlood') {
         ctrl.onSound('streak', 3);
-        const fbName = ev.who >= 0 ? ctrl.playerName(ev.who) : (HERO_ROSTER[ev.c]?.name || '英雄');
+        const fbName = ev.who >= 0 ? ctrl.playerName(ev.who) : (HERO_ROSTER[ev.c]?.name || '神兽');
         w.showBanner(`🩸 第一滴血 · ${fbName} 率先破局！`, '#fde047', 2.4);
       } else if (ev.fx === 'botKill') {
         const kIdx = (ev.c || 0) & 0x0f;
@@ -150,7 +150,7 @@ export function processNetEvents(ctrl, events) {
         const vTeam = ((ev.c || 0) >> 9) & 1;
         const kHero = HERO_ROSTER[kIdx];
         const vHero = HERO_ROSTER[vIdx];
-        const kName = kHero?.name || '英雄';
+        const kName = kHero?.name || '神兽';
         const vName = vHero?.name || '敌方';
         w.pushKillFeed?.({
           killerName: kName,
@@ -185,13 +185,13 @@ export function processNetEvents(ctrl, events) {
         ctrl.onSound('sniper');
       } else if (ev.fx === 'meteorWarn') {
         ctrl.onSound('warn');
-        w.showBanner('☄️ 星核即将在金色信标降临！抢占星圈获强力赐福', '#fde047', 2.8);
+        w.showBanner('☄️ 灵印即将在金色信标降临！抢占金阵获强力赐福', '#fde047', 2.8);
       } else if (ev.fx === 'meteor') {
         w.shockwaves.push({ x: ev.x, y: ev.y, radius: 18, maxRadius: 215, color: '#fde047', alpha: 1 });
         w.spawnBurst(ev.x, ev.y, RAINBOW, 28);
         ctrl.onSound('meteor');
         w.pushShake(11, 0.35);
-        w.showBanner('✨ 星核赐福降临！星圈内英雄获护盾、加速与强力成长', '#facc15', 2.8);
+        w.showBanner('✨ 灵印赐福降临！金阵内神兽获护盾、加速与强力成长', '#facc15', 2.8);
       } else if (ev.fx === 'streak' && ev.who === ctrl.localId) {
         ctrl.onSound('streak', ev.c || 3);
         w.showBanner(

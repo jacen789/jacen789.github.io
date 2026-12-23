@@ -4,7 +4,7 @@ export const TILE = 40;
 export const CANVAS_W = 1600;
 export const CANVAS_H = 900;
 
-export const APP_VERSION = '97';
+export const APP_VERSION = '139';
 export const ROOM_PROTOCOL = 'star-core-95';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const MOBA_BUFF_CONFIG = Object.freeze({
@@ -105,7 +105,7 @@ export const THUMB_OCCLUSION_ZONES = Object.freeze({
 export const CORE_MODULES = Object.freeze([
   Object.freeze({
     id: 'assault',
-    name: '狂袭星核',
+    name: '狂袭灵印',
     shortName: '狂袭',
     icon: 'assault',
     color: '#f59e0b',
@@ -115,7 +115,7 @@ export const CORE_MODULES = Object.freeze([
   }),
   Object.freeze({
     id: 'aegis',
-    name: '磐石星核',
+    name: '磐石灵印',
     shortName: '磐石',
     icon: 'aegis',
     color: '#38bdf8',
@@ -126,8 +126,8 @@ export const CORE_MODULES = Object.freeze([
   }),
   Object.freeze({
     id: 'velocity',
-    name: '超频星核',
-    shortName: '超频',
+    name: '乘风灵印',
+    shortName: '乘风',
     icon: 'velocity',
     color: '#22c55e',
     speedMult: 1.08,
@@ -193,7 +193,7 @@ export const MECHA_PICKUP_TYPES = Object.freeze({
   }),
   coolant: Object.freeze({
     id: 'coolant',
-    label: '散热超频模块',
+    label: '散热乘风模块',
     shortLabel: '散热',
     color: '#eab308',
     accent: '#fde047',
@@ -206,7 +206,7 @@ export const MECHA_PICKUP_TYPES = Object.freeze({
   }),
   salvage: Object.freeze({
     id: 'salvage',
-    label: '机甲残骸星核',
+    label: '神兽残骸灵印',
     shortLabel: '残骸',
     color: '#f59e0b',
     accent: '#fde68a',
@@ -237,7 +237,7 @@ export const MAX_MECH_LENGTH = 200;
 export const SKILL_Q_COOLDOWN = 6.5;
 export const SKILL_E_COOLDOWN = 11.0;
 export const HERO_SKILL_COOLDOWN = 20.0;
-export const DEFAULT_HERO_IDX = 4; // 极霜星灵
+export const DEFAULT_HERO_IDX = 4; // 应龙
 export const MIN_SURVIVE_SEGS = 3;
 
 export const RAINBOW = -1;
@@ -354,8 +354,8 @@ export const MAJOR_TIERS = Object.freeze([
   Object.freeze({ major: 1, name: '1阶·启明', icon: '', minLen: 0 }),
   Object.freeze({ major: 2, name: '2阶·破晓', icon: '⭐', minLen: 40 }),
   Object.freeze({ major: 3, name: '3阶·凌霄', icon: '🌟', minLen: 80 }),
-  Object.freeze({ major: 4, name: '4阶·星曜', icon: '🔥', minLen: 120 }),
-  Object.freeze({ major: 5, name: '5阶·星皇', icon: '👑', minLen: 160 }),
+  Object.freeze({ major: 4, name: '4阶·乘云', icon: '🔥', minLen: 120 }),
+  Object.freeze({ major: 5, name: '5阶·神君', icon: '👑', minLen: 160 }),
 ]);
 
 const LENGTH_THRESHOLDS = Array.from({ length: 25 }, (_, i) => i * 8);

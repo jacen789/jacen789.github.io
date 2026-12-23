@@ -13,7 +13,7 @@ import {
   downloadBlob, downloadText, copyText, formatBytes, formatClock, createToast, resizeCanvasDpr,
   el, svgEl, bindIds, bindTablist, bindRadioGroup, openDialog, closeDialog, createStateMachine, createOverlayController,
   watchAutoHideBar, bindDialogFallback, bindDialogFallbacks, isImeEvent, isOutsideDialog,
-  compressToUrlToken, decompressFromUrlToken, shareContent, handoffSend, handoffReceive,
+  compressToUrlToken, decompressFromUrlToken, shareContent, handoffSend, handoffReceive, readImageHandoff,
   bindGlobalDropAndPaste, consumeLaunchFiles,
 } from '../shared/app-kit.js';
 import { roundedRectPath } from '../shared/canvas-path.js';
@@ -291,7 +291,7 @@ test('shared/app-kit shareContent uses navigator.share, handles AbortError, and 
   }
 });
 
-test('shared/app-kit handoffSend / handoffReceive delivers one-shot local payloads and expires stale ones', () => {
+test('shared/app-kit handoffSend / handoffReceive delivers one-shot local payloads and expires stale ones', async () => {
   const origStorage = globalThis.sessionStorage;
   try {
     const store = new Map();
@@ -306,6 +306,20 @@ test('shared/app-kit handoffSend / handoffReceive delivers one-shot local payloa
     assert.equal(first?.source, 'portal');
     assert.equal(first?.data, 'a,b\n1,2');
     assert.equal(handoffReceive('text-forge'), null, 'handoff payload must be consumed once');
+
+    for (const at of [undefined, null, 'invalid', Date.now() + 60_000]) {
+      store.set('jacen789_handoff_v1:pdf-forge', JSON.stringify({ at }));
+      assert.equal(handoffReceive('pdf-forge'), null);
+    }
+    handoffSend('pixel-lab', { dataUrl: 'https://invalid.example/photo.png' });
+    await assert.rejects(readImageHandoff('pixel-lab'), /本机图片/);
+    assert.equal(await readImageHandoff('pixel-lab'), null);
+    handoffSend('pdf-forge', { dataUrl: 'data:image/png;base64,iVBORw==', name: '山.png' });
+    const image = await readImageHandoff('pdf-forge');
+    assert.equal(image.name, '山.png');
+    assert.equal(image.type, 'image/png');
+    assert.deepEqual([...new Uint8Array(await image.arrayBuffer())], [137, 80, 78, 71]);
+    assert.equal(await readImageHandoff('pdf-forge'), null);
 
     store.set('jacen789_handoff_v1:pdf-forge', JSON.stringify({ content: 'stale', at: Date.now() - 600000 }));
     assert.equal(handoffReceive('pdf-forge', 1000), null, 'expired handoff payload must be rejected');
@@ -438,6 +452,12 @@ test('shared/app-kit svgEl, bindTablist ARIA keyboard navigation, and shared/gam
   tabs[0].fire('keydown', { key: 'ArrowLeft', preventDefault() {} });
   assert.equal(tabs[2].attrs['aria-selected'], 'true');
   assert.deepEqual(selected, ['b', 'c', 'a', 'c']);
+  tabs[2].hidden = true;
+  tabs[0].fire('keydown', { key: 'End', preventDefault() {} });
+  assert.equal(tabs[1].tabIndex, 0);
+  tabs[1].fire('keydown', { key: 'ArrowRight', preventDefault() {} });
+  assert.equal(tabs[0].tabIndex, 0);
+  assert.deepEqual(selected.slice(-2), ['b', 'a']);
 
   // Test readJson / writeJson explicit storage injection
   const map = new Map();

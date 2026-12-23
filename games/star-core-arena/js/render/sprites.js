@@ -1,4 +1,3 @@
-import { roundedRect } from '../../../../shared/canvas-path.js';
 import { ARENA_OBSTACLES, CANVAS_H, CANVAS_W, DEFAULT_HERO_SKIN, WORLD_H, WORLD_W } from '../core/constants.js';
 
 const ALLY_PALETTE_OVERRIDE = Object.freeze({
@@ -25,352 +24,56 @@ export const GLOW_STOPS = Object.freeze({
   'portal-amber': Object.freeze([[0, 'rgba(245, 158, 11, 0.42)'], [0.65, 'rgba(251, 191, 36, 0.14)'], [1, 'rgba(0, 0, 0, 0)']]),
 });
 
-export function drawMechaRoleChassis(ctx, r, base, teamRim) {
-  const role = base.role || 'mage';
-  const skill = base.skill || '';
-  const main = base.main || '#38bdf8';
-  const light = base.light || '#bae6fd';
-  const dark = base.headDark || base.dark || '#0f172a';
-  const visor = base.eye || '#fde047';
+// Five columns in stable save-game order. Do not block the first frame on art.
+function loadSheet(url) {
+  if (typeof Image === 'undefined') return null;
+  const image = new Image();
+  image.src = url.href;
+  return image;
+}
+const landscape = loadSheet(new URL('../../kunlun.webp', import.meta.url));
+const spirits = loadSheet(new URL('../../spirits.webp', import.meta.url));
+const portraits = loadSheet(new URL('../../pilots.webp', import.meta.url));
+const ready = sheet => Boolean(sheet?.complete && sheet.naturalWidth);
 
-  ctx.save();
-  ctx.lineJoin = 'round';
-  ctx.lineCap = 'round';
-
-  // 1. Unique per-hero weapons & orbital wings beneath central chassis
-  if (skill === 'barrage') {
-    // Windstorm Ranger: swept compound bow limbs + bowstring + triple quiver fins
-    ctx.fillStyle = dark;
-    ctx.strokeStyle = main;
-    ctx.lineWidth = 2.0;
-    for (const dir of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(r * 0.28, dir * r * 0.32);
-      ctx.lineTo(r * 0.68, dir * r * 1.12);
-      ctx.lineTo(r * 0.14, dir * r * 0.90);
-      ctx.lineTo(-r * 0.40, dir * r * 0.42);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-    ctx.strokeStyle = light;
-    ctx.lineWidth = 1.6;
-    ctx.beginPath();
-    ctx.moveTo(r * 0.56, -r * 0.96);
-    ctx.lineTo(r * 0.08, 0);
-    ctx.lineTo(r * 0.56, r * 0.96);
-    ctx.stroke();
-    ctx.fillStyle = light;
-    ctx.beginPath();
-    ctx.moveTo(r * 1.32, 0);
-    ctx.lineTo(r * 0.88, -r * 0.18);
-    ctx.lineTo(r * 0.88, r * 0.18);
-    ctx.closePath();
-    ctx.fill();
-  } else if (skill === 'sniper' || role === 'marksman') {
-    // Precision Railgunner: extended twin-rail barrels + scope sensor + swept tail stabilizers
-    ctx.fillStyle = dark;
-    ctx.strokeStyle = main;
-    ctx.lineWidth = 1.8;
-    for (const dir of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(r * 0.30, dir * r * 0.24);
-      ctx.lineTo(r * 1.50, dir * r * 0.14);
-      ctx.lineTo(r * 1.50, dir * r * 0.04);
-      ctx.lineTo(r * 0.30, dir * r * 0.05);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-    ctx.strokeStyle = light;
-    ctx.lineWidth = 2.0;
-    ctx.beginPath();
-    ctx.moveTo(r * 0.45, 0);
-    ctx.lineTo(r * 1.46, 0);
-    ctx.stroke();
-    ctx.fillStyle = main;
-    for (const dir of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.15, dir * r * 0.48);
-      ctx.lineTo(-r * 0.88, dir * r * 0.96);
-      ctx.lineTo(-r * 0.72, dir * r * 0.38);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.fillStyle = '#fef08a';
-    ctx.beginPath();
-    ctx.arc(r * 1.44, 0, r * 0.10, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (skill === 'shield') {
-    // Vanguard Aegis: heavy twin fortress tower shields + golden crescent prow
-    ctx.fillStyle = dark;
-    ctx.strokeStyle = main;
-    ctx.lineWidth = 2.2;
-    for (const dir of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(r * 0.56, dir * r * 0.44);
-      ctx.lineTo(r * 0.42, dir * r * 1.08);
-      ctx.lineTo(-r * 0.58, dir * r * 1.04);
-      ctx.lineTo(-r * 0.84, dir * r * 0.52);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.strokeStyle = light;
-      ctx.lineWidth = 1.6;
-      ctx.beginPath();
-      ctx.moveTo(r * 0.36, dir * r * 0.90);
-      ctx.lineTo(-r * 0.48, dir * r * 0.88);
-      ctx.stroke();
-      ctx.strokeStyle = main;
-      ctx.lineWidth = 2.2;
-    }
-    ctx.strokeStyle = '#fde68a';
-    ctx.lineWidth = 3.4;
-    ctx.beginPath();
-    ctx.arc(r * 0.24, 0, r * 0.98, -0.82, 0.82);
-    ctx.stroke();
-  } else if (skill === 'pulse') {
-    // Seismic Juggernaut: wide flanking shock pistons + reinforced front ramming bar
-    ctx.fillStyle = dark;
-    ctx.strokeStyle = main;
-    ctx.lineWidth = 2.2;
-    for (const dir of [-1, 1]) {
-      ctx.beginPath();
-      ctx.rect(-r * 0.46, dir * r * 0.56 - (dir > 0 ? 0 : r * 0.44), r * 0.88, r * 0.44);
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = light;
-      ctx.beginPath();
-      ctx.arc(r * 0.02, dir * r * 0.78, r * 0.14, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = dark;
-    }
-    ctx.strokeStyle = light;
-    ctx.lineWidth = 3.0;
-    ctx.beginPath();
-    ctx.moveTo(r * 0.78, -r * 0.56);
-    ctx.lineTo(r * 1.04, -r * 0.24);
-    ctx.lineTo(r * 1.04, r * 0.24);
-    ctx.lineTo(r * 0.78, r * 0.56);
-    ctx.stroke();
-  } else if (skill === 'frenzy' || role === 'warrior') {
-    // Overdrive Berserker: forward twin plasma scythes + dual afterburner nozzles
-    ctx.fillStyle = dark;
-    ctx.strokeStyle = main;
-    ctx.lineWidth = 2.1;
-    for (const dir of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(r * 1.18, dir * r * 0.28);
-      ctx.lineTo(r * 0.34, dir * r * 1.02);
-      ctx.lineTo(-r * 0.38, dir * r * 0.72);
-      ctx.lineTo(r * 0.22, dir * r * 0.38);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-    ctx.fillStyle = '#fde047';
-    for (const dir of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(-r * 0.72, dir * r * 0.26);
-      ctx.lineTo(-r * 1.06, dir * r * 0.38);
-      ctx.lineTo(-r * 0.84, dir * r * 0.54);
-      ctx.closePath();
-      ctx.fill();
-    }
-  } else if (skill === 'decoy') {
-    // Holo Phantom: tri-shard mirror emitters + sharp asymmetric stealth fins
-    ctx.fillStyle = dark;
-    ctx.strokeStyle = light;
-    ctx.lineWidth = 1.6;
-    for (const dir of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(r * 0.64, dir * r * 0.28);
-      ctx.lineTo(r * 0.04, dir * r * 1.06);
-      ctx.lineTo(-r * 0.32, dir * r * 0.70);
-      ctx.lineTo(-r * 0.96, dir * r * 0.92);
-      ctx.lineTo(-r * 0.42, dir * r * 0.36);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-    ctx.fillStyle = light;
-    ctx.beginPath();
-    ctx.moveTo(r * 1.36, 0);
-    ctx.lineTo(r * 0.68, -r * 0.22);
-    ctx.lineTo(r * 0.80, 0);
-    ctx.lineTo(r * 0.68, r * 0.22);
-    ctx.closePath();
-    ctx.fill();
-  } else if (skill === 'ghost' || role === 'assassin') {
-    // Emerald Nightblade: swept twin phase daggers along flanks + needle nose spike
-    ctx.fillStyle = light;
-    ctx.strokeStyle = main;
-    ctx.lineWidth = 1.6;
-    for (const dir of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(r * 0.86, dir * r * 0.34);
-      ctx.lineTo(r * 0.18, dir * r * 0.98);
-      ctx.lineTo(-r * 1.08, dir * r * 0.84);
-      ctx.lineTo(-r * 0.44, dir * r * 0.42);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-    }
-    ctx.fillStyle = light;
-    ctx.beginPath();
-    ctx.moveTo(r * 1.34, 0);
-    ctx.lineTo(r * 0.56, -r * 0.26);
-    ctx.lineTo(r * 0.56, r * 0.26);
-    ctx.closePath();
-    ctx.fill();
-  } else if (skill === 'blaze') {
-    // Ignis Core: heavy twin thermal furnace cannons + magma prow
-    ctx.fillStyle = dark;
-    ctx.strokeStyle = main;
-    ctx.lineWidth = 1.9;
-    for (const dir of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(r * 0.72, dir * r * 0.52);
-      ctx.lineTo(r * 0.72, dir * r * 0.92);
-      ctx.lineTo(-r * 0.72, dir * r * 0.96);
-      ctx.lineTo(-r * 0.72, dir * r * 0.48);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath();
-      ctx.arc(r * 0.74, dir * r * 0.72, r * 0.13, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = dark;
-    }
-    ctx.fillStyle = light;
-    ctx.beginPath();
-    ctx.moveTo(r * 1.24, 0);
-    ctx.lineTo(r * 0.78, -r * 0.30);
-    ctx.lineTo(r * 0.78, r * 0.30);
-    ctx.closePath();
-    ctx.fill();
-  } else if (role === 'mage') {
-    // Glacial Sovereign (frost): 6 orbital cryo-prism petals + front ice spear emitter
-    ctx.fillStyle = light;
-    ctx.strokeStyle = main;
-    ctx.lineWidth = 1.6;
-    for (let k = 0; k < 6; k++) {
-      const a = (Math.PI * 2 * k) / 6 + Math.PI / 6;
-      const px = Math.cos(a) * r * 0.94;
-      const py = Math.sin(a) * r * 0.94;
-      ctx.save();
-      ctx.translate(px, py);
-      ctx.rotate(a);
-      ctx.beginPath();
-      ctx.moveTo(r * 0.24, 0);
-      ctx.lineTo(-r * 0.10, -r * 0.14);
-      ctx.lineTo(-r * 0.18, 0);
-      ctx.lineTo(-r * 0.10, r * 0.14);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    }
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(r * 1.26, 0);
-    ctx.lineTo(r * 0.84, -r * 0.22);
-    ctx.lineTo(r * 0.70, 0);
-    ctx.lineTo(r * 0.84, r * 0.22);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  } else {
-    // Solar Support (greed): golden rear solar halo arc + twin radiant orbital relays
-    ctx.strokeStyle = light;
-    ctx.lineWidth = 2.8;
-    ctx.beginPath();
-    ctx.arc(-r * 0.12, 0, r * 1.0, Math.PI * 0.54, Math.PI * 1.46);
-    ctx.stroke();
-    ctx.fillStyle = main;
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 1.4;
-    for (const dir of [-1, 1]) {
-      ctx.beginPath();
-      ctx.arc(r * 0.24, dir * r * 0.84, r * 0.24, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-    }
-  }
-
-  // 2. Central Armored Mecha Chassis (clean hexagonal-faceted silhouette)
-  const hullGrad = ctx.createLinearGradient(-r * 0.8, -r * 0.8, r * 0.9, r * 0.8);
-  hullGrad.addColorStop(0, light);
-  hullGrad.addColorStop(0.45, main);
-  hullGrad.addColorStop(1, dark);
-  ctx.fillStyle = hullGrad;
-
-  ctx.beginPath();
-  if (role === 'warrior') {
-    ctx.moveTo(r * 0.96, -r * 0.28);
-    ctx.lineTo(r * 0.96, r * 0.28);
-    ctx.lineTo(r * 0.42, r * 0.76);
-    ctx.lineTo(-r * 0.56, r * 0.74);
-    ctx.lineTo(-r * 0.86, r * 0.36);
-    ctx.lineTo(-r * 0.86, -r * 0.36);
-    ctx.lineTo(-r * 0.56, -r * 0.74);
-    ctx.lineTo(r * 0.42, -r * 0.76);
-  } else if (role === 'assassin') {
-    ctx.moveTo(r * 1.06, 0);
-    ctx.lineTo(r * 0.22, -r * 0.64);
-    ctx.lineTo(-r * 0.82, -r * 0.48);
-    ctx.lineTo(-r * 0.54, 0);
-    ctx.lineTo(-r * 0.82, r * 0.48);
-    ctx.lineTo(r * 0.22, r * 0.64);
-  } else {
-    ctx.moveTo(r * 1.02, 0);
-    ctx.lineTo(r * 0.38, -r * 0.68);
-    ctx.lineTo(-r * 0.54, -r * 0.64);
-    ctx.lineTo(-r * 0.82, 0);
-    ctx.lineTo(-r * 0.54, r * 0.64);
-    ctx.lineTo(r * 0.38, r * 0.68);
-  }
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.strokeStyle = teamRim;
-  ctx.lineWidth = 2.2;
-  ctx.stroke();
-
-  ctx.fillStyle = '#09101f';
-  ctx.beginPath();
-  ctx.moveTo(r * 0.58, 0);
-  ctx.lineTo(r * 0.12, -r * 0.38);
-  ctx.lineTo(-r * 0.42, -r * 0.32);
-  ctx.lineTo(-r * 0.52, 0);
-  ctx.lineTo(-r * 0.42, r * 0.32);
-  ctx.lineTo(r * 0.12, r * 0.38);
-  ctx.closePath();
-  ctx.fill();
-
-  ctx.strokeStyle = visor;
-  ctx.lineWidth = 2.6;
-  ctx.beginPath();
-  ctx.moveTo(r * 0.16, -r * 0.28);
-  ctx.lineTo(r * 0.46, 0);
-  ctx.lineTo(r * 0.16, r * 0.28);
-  ctx.stroke();
-
-  ctx.fillStyle = '#ffffff';
-  ctx.beginPath();
-  ctx.arc(-r * 0.16, 0, r * 0.14, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.strokeStyle = light;
-  ctx.lineWidth = 1.2;
-  ctx.stroke();
-
-  ctx.restore();
+function drawCell(ctx, sheet, index, radius) {
+  const side = sheet.naturalWidth / 5;
+  ctx.drawImage(sheet, (index % 5) * side, Math.floor(index / 5) * side,
+    side, side, -radius, -radius, radius * 2, radius * 2);
 }
 
-export function drawHeroCrestOnCtx(ctx, r, crest, skin) {
-  if (!crest) return;
-  drawMechaRoleChassis(ctx, r, skin || DEFAULT_HERO_SKIN, '#ffffff');
+export function drawBeast(ctx, r, base, rim, portrait = false) {
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fillStyle = '#071d29';
+  ctx.fill();
+  ctx.strokeStyle = rim;
+  ctx.lineWidth = r * 0.075;
+  ctx.stroke();
+  if (portrait && ready(portraits)) {
+    ctx.clip();
+    drawCell(ctx, portraits, base.idx, r);
+  } else if (ready(spirits)) {
+    drawCell(ctx, spirits, base.idx, r * 1.17);
+  } else {
+    // A named stone seal is readable even when the sheet fails to decode.
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = base.light || rim;
+    ctx.font = 'bold ' + Math.round(r * 1.22) + 'px serif';
+    ctx.fillText(base.name?.[0] || '灵', 0, 0);
+  }
+  if (!portrait) {
+    ctx.fillStyle = rim;
+    ctx.beginPath();
+    ctx.moveTo(r * 1.42, 0);
+    ctx.lineTo(r * 1.13, -r * 0.18);
+    ctx.lineTo(r * 1.13, r * 0.18);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
 }
 
 export class SpriteAtlas {
@@ -402,7 +105,7 @@ export class SpriteAtlas {
   getHeadSprite(skin, relation = 'self') {
     if (typeof document === 'undefined' || !document.createElement) return null;
     const base = skin || DEFAULT_HERO_SKIN;
-    const key = `mecha:${base.id || base.main}|${base.role || ''}|${base.skill || ''}|${relation}`;
+    const key = `beast:${ready(spirits)}:${base.id || base.main}|${base.role || ''}|${base.skill || ''}|${relation}`;
     let sprite = this._headCache.get(key);
     if (sprite) return sprite;
 
@@ -416,7 +119,7 @@ export class SpriteAtlas {
     sctx.translate(half, half);
 
     const teamRim = relation === 'self' ? '#fde047' : relation === 'ally' ? '#38bdf8' : '#f43f5e';
-    drawMechaRoleChassis(sctx, r, base, teamRim);
+    drawBeast(sctx, r, base, teamRim);
 
     this._headCache.set(key, sprite);
     return sprite;
@@ -544,7 +247,9 @@ export class SpriteAtlas {
   }
 
   getArenaDeckCache() {
-    if (this.arenaDeckCache) return this.arenaDeckCache;
+    // A match may start before the optional backdrop finishes decoding.
+    const textured = ready(landscape);
+    if (this.arenaDeckCache && this._deckTextured === textured) return this.arenaDeckCache;
     if (typeof document === 'undefined' || !document.createElement) return null;
     const S = 0.5;
     const W = Math.round(WORLD_W * S);
@@ -556,55 +261,18 @@ export class SpriteAtlas {
     if (!g) return null;
     g.scale(S, S);
 
-    // Base deep titanium deck gradient
-    const baseGrad = g.createLinearGradient(0, WORLD_H, WORLD_W, 0);
-    baseGrad.addColorStop(0, '#070f1c');
-    baseGrad.addColorStop(0.5, '#09111e');
-    baseGrad.addColorStop(1, '#100c18');
-    g.fillStyle = baseGrad;
+    g.fillStyle = '#0d2831';
     g.fillRect(0, 0, WORLD_W, WORLD_H);
+    if (textured) g.drawImage(landscape, 0, 0, WORLD_W, WORLD_H);
+    const wash = g.createLinearGradient(0, WORLD_H, WORLD_W, 0);
+    wash.addColorStop(0, 'rgba(9, 41, 78, .60)');
+    wash.addColorStop(0.45, 'rgba(4, 18, 38, .05)');
+    wash.addColorStop(1, 'rgba(80, 16, 35, .44)');
+    g.fillStyle = wash;
+    g.fillRect(0, 0, WORLD_W, WORLD_H);
+    this._deckTextured = textured;
 
-    // Subtle territory faction deck washes (Zero purple)
-    g.fillStyle = 'rgba(14, 165, 233, 0.032)';
-    g.beginPath();
-    g.moveTo(0, 0);
-    g.lineTo(0, WORLD_H);
-    g.lineTo(WORLD_W, WORLD_H);
-    g.closePath();
-    g.fill();
-
-    g.fillStyle = 'rgba(244, 63, 94, 0.030)';
-    g.beginPath();
-    g.moveTo(0, 0);
-    g.lineTo(WORLD_W, 0);
-    g.lineTo(WORLD_W, WORLD_H);
-    g.closePath();
-    g.fill();
-
-    // Bake beveled floor plates and service lights into the static terrain texture.
-    const pitch = 140;
-    const plate = g.createLinearGradient(0, 0, pitch, pitch);
-    plate.addColorStop(0, '#ffffff0b');
-    plate.addColorStop(.78, '#94cfff04');
-    plate.addColorStop(1, '#00000022');
-    for (let x = 0; x < WORLD_W; x += pitch) {
-      for (let y = 0; y < WORLD_H; y += pitch) {
-        g.save();
-        g.translate(x, y);
-        g.fillStyle = plate;
-        g.strokeStyle = '#abc9da14';
-        g.lineWidth = 2;
-        g.beginPath();
-        roundedRect(g, 2, 2, pitch - 4, pitch - 4, 12);
-        g.fill();
-        g.stroke();
-        g.fillStyle = x + y >= WORLD_W ? '#60caff42' : '#ff8a9036';
-        for (let i = 0; i < 3; i++) g.fillRect(14 + 8 * i, 12, 5, 3);
-        g.restore();
-      }
-    }
-
-    // Armored Canyon Lanes: outer rail trim + titanium deck core
+    // Jade causeways, inlaid with brass. Paint once at half resolution.
     const strokeLanes = (width, color) => {
       g.lineCap = 'round';
       g.lineJoin = 'round';
@@ -621,42 +289,56 @@ export class SpriteAtlas {
       g.lineTo(WORLD_W - 200, 200);
       g.stroke();
     };
-    strokeLanes(130, '#020917aa');
-    strokeLanes(124, '#5f8ba488');
-    strokeLanes(119, '#13243b');
-    strokeLanes(112, 'rgba(30, 41, 59, 0.56)');
-    strokeLanes(86, 'rgba(148, 163, 184, 0.06)');
-    g.setLineDash([35, 65]);
-    strokeLanes(5, '#82bad755');
+    strokeLanes(134, '#07151cb3');
+    strokeLanes(126, '#c5a8627d');
+    strokeLanes(121, '#10272c');
+    strokeLanes(108, '#8a996e66');
+    strokeLanes(104, '#16373c');
+    g.setLineDash([70, 3]);
+    strokeLanes(100, '#49857a3d');
     g.setLineDash([]);
 
-    // Mid lane dashed brass centerline
-    g.strokeStyle = 'rgba(226, 168, 75, 0.16)';
-    g.lineWidth = 3;
-    g.setLineDash([28, 24]);
-    g.beginPath();
-    g.moveTo(260, WORLD_H - 260);
-    g.lineTo(WORLD_W - 260, 260);
-    g.stroke();
-    g.setLineDash([]);
+    // Ruyi-shaped insets spaced along both sides of the central path.
+    g.save();
+    g.translate(WORLD_W / 2, WORLD_H / 2);
+    g.rotate(-Math.PI / 4);
+    g.strokeStyle = '#ffeab544';
+    g.lineWidth = 2;
+    for (let i = -8; i <= 8; i++) {
+      for (const sign of [-1, 1]) {
+        g.save();
+        g.translate(i * 195, sign * 50);
+        g.scale(1, -sign);
+        g.beginPath();
+        g.moveTo(-60, 0);
+        g.lineTo(-34, 7);
+        g.bezierCurveTo(-28, 18, -13, 12, -13, 11);
+        g.bezierCurveTo(-11, 28, 11, 28, 13, 11);
+        g.bezierCurveTo(13, 12, 28, 18, 34, 7);
+        g.lineTo(60, 0);
+        g.stroke();
+        g.restore();
+      }
+    }
+    g.restore();
 
-    // River terraced embankment + glowing cryo-channel
+    // A pair of gold banks frames the river at the crossing
     g.lineCap = 'round';
-    g.strokeStyle = 'rgba(15, 23, 42, 0.72)';
-    g.lineWidth = 176;
+    g.strokeStyle = '#827c59a1';
+    g.lineWidth = 164;
     g.beginPath();
     g.moveTo(120, 120);
     g.lineTo(WORLD_W - 120, WORLD_H - 120);
     g.stroke();
 
-    g.strokeStyle = 'rgba(14, 116, 144, 0.22)';
-    g.lineWidth = 148;
+    g.strokeStyle = '#104352';
+    g.lineWidth = 155;
     g.beginPath();
     g.moveTo(120, 120);
     g.lineTo(WORLD_W - 120, WORLD_H - 120);
     g.stroke();
 
-    // Central Octagonal Astrolabe Emblem
+    // Kunlun crossing
     const midX = WORLD_W * 0.5;
     const midY = WORLD_H * 0.5;
     g.fillStyle = 'rgba(12, 20, 36, 0.72)';
@@ -673,6 +355,41 @@ export class SpriteAtlas {
     g.strokeStyle = 'rgba(226, 168, 75, 0.30)';
     g.lineWidth = 3;
     g.stroke();
+
+    // Eight trigrams circle the taiji at the actual lane intersection.
+    g.save();
+    g.translate(midX, midY);
+    g.strokeStyle = '#ddc78777';
+    g.lineWidth = 5;
+    g.lineCap = 'butt';
+    for (const trigram of [7, 6, 2, 4, 0, 1, 5, 3]) {
+      for (let i = 0; i < 3; i++) {
+        const y = -148 + i * 10;
+        g.beginPath();
+        g.moveTo(-26, y);
+        if ((trigram & (1 << i)) === 0) {
+          g.lineTo(-4, y);
+          g.moveTo(4, y);
+        }
+        g.lineTo(26, y);
+        g.stroke();
+      }
+      g.rotate(Math.PI / 4);
+    }
+    for (const [yin, yang] of [['#28757994', '#ada17491'], ['#ada17491', '#174955']]) {
+      g.fillStyle = yin;
+      g.beginPath();
+      g.arc(0, 0, 102, -Math.PI / 2, Math.PI / 2);
+      g.arc(0, 51, 51, Math.PI / 2, -Math.PI / 2);
+      g.arc(0, -51, 51, Math.PI / 2, -Math.PI / 2, true);
+      g.fill();
+      g.fillStyle = yang;
+      g.beginPath();
+      g.arc(0, -51, 14, 0, Math.PI * 2);
+      g.fill();
+      g.rotate(Math.PI);
+    }
+    g.restore();
 
     // Pit geometric anchor rings for River Bosses & Buffs
     const pits = [
@@ -719,21 +436,21 @@ export class SpriteAtlas {
         g.lineTo(x2, y2);
         g.stroke();
 
-        g.strokeStyle = '#64748b';
+        g.strokeStyle = '#ad9562';
         g.lineWidth = r * 1.94;
         g.beginPath();
         g.moveTo(x1, y1);
         g.lineTo(x2, y2);
         g.stroke();
 
-        g.strokeStyle = '#1e293b';
+        g.strokeStyle = '#355354';
         g.lineWidth = r * 1.68;
         g.beginPath();
         g.moveTo(x1, y1);
         g.lineTo(x2, y2);
         g.stroke();
 
-        g.strokeStyle = '#0f172a';
+        g.strokeStyle = '#102b31';
         g.lineWidth = r * 1.06;
         g.beginPath();
         g.moveTo(x1, y1);
@@ -742,7 +459,7 @@ export class SpriteAtlas {
 
         g.strokeStyle = 'rgba(226, 168, 75, 0.54)';
         g.lineWidth = 2.6;
-        g.setLineDash([14, 12]);
+        g.setLineDash([2, 6, 26, 6]);
         g.beginPath();
         g.moveTo(x1, y1);
         g.lineTo(x2, y2);

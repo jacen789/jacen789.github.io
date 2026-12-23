@@ -50,7 +50,7 @@ export function grantNearbyAssist(world, killer, killerTeam, victimX, victimY, v
       growMech(world, ally, aGrowth, 2);
       refundCasterCd(ally, aRefund);
       if (ally.id === world.localMechId) {
-        world.addPopup(ally.x, ally.y - 20, `🤝 助攻 +${aGrowth}星能 · -${aRefund}s CD`, '#7dd3fc', 1.0, 1.0);
+        world.addPopup(ally.x, ally.y - 20, `🤝 助攻 +${aGrowth}灵力 · -${aRefund}s CD`, '#7dd3fc', 1.0, 1.0);
       }
     }
   }
@@ -141,13 +141,13 @@ export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVi
     growMech(world, killer, shutdownBounty, 3);
     refundCasterCd(killer, COMBAT_DEPTH_CONFIG?.shutdownCdRefund ?? 1.5, -1);
     healMech(world, killer, COMBAT_DEPTH_CONFIG?.shutdownHeal ?? 22, '#fde047', killer);
-    world.showBanner?.(`💰 终结赏金！${killer.name} 终结了 ${victim.name}（${victimStreak}连杀）+${shutdownBounty}星能`, '#fde047', 2.6);
+    world.showBanner?.(`💰 终结赏金！${killer.name} 终结了 ${victim.name}（${victimStreak}连杀）+${shutdownBounty}灵力`, '#fde047', 2.6);
     world.pushSound?.('shutdown');
     world.addMinimapPing?.(victim.x, victim.y, '#fde047', 30, 1.6);
   }
 
   world.pushKillFeed?.({
-    killerName: killer.name || '英雄',
+    killerName: killer.name || '神兽',
     killerTeam,
     victimName: victim?.name || '敌方',
     victimTeam,
@@ -200,8 +200,8 @@ export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVi
   }
 
   if (isLocal && victim && victim.id) {
-    const verb = mode === 'blaze' ? '🔥 烈焰地雷炸杀' : mode === 'sniper' ? '🎯 狙光击杀' : mode === 'barrage' ? '🏹 箭雨击杀' : '💥 击杀敌方';
-    const greedTag = (killer.greedTimer || 0) > 0 ? ' · 👑+2星能减CD' : '';
+    const verb = mode === 'blaze' ? '🔥 烈焰地雷炸杀' : mode === 'sniper' ? '🎯 金翎击杀' : mode === 'barrage' ? '🏹 箭雨击杀' : '💥 击杀敌方';
+    const greedTag = (killer.greedTimer || 0) > 0 ? ' · 👑+2灵力减CD' : '';
     const bountyTag = shutdownBounty > 0 ? ` · 💰终结+${shutdownBounty}★` : '';
     world.addPopup(
       victim.x,
@@ -350,8 +350,8 @@ export function respawnHumanMech(world, mech, reason = '阵亡') {
     world.snapCameraToLocal?.();
     const cleanReason = reason ? String(reason).replace(/^被/, '') : '';
     const msg = cleanReason
-      ? `⛲ 泉水重构完成（遭${cleanReason} · 保留 ${retainedLen} 星能）`
-      : `⛲ 泉水重构完毕，满血重返峡谷！`;
+      ? `⛲ 泉水复生完成（遭${cleanReason} · 保留 ${retainedLen} 灵力）`
+      : `⛲ 泉水复生完毕，满血重返峡谷！`;
     world.showBanner?.(msg, '#38bdf8', 1.8);
     world.addPopup?.(mech.x, mech.y - 22, `⛲ 泉水满血返场 (${retainedLen}★)`, '#38bdf8', 1.12, 1.3);
   }

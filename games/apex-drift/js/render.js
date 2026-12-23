@@ -1,7 +1,7 @@
 /**
- * APEX DRIFT · 2.5D Sculpted Chase-Perspective & Persistent Tire-Skid Canvas Renderer.
- * - Default 'chase25d': forward-aligned orthographic 2.5D tilt with lower-third car framing,
- *   elevated viaduct thickness, depth-sorted 3D minimalist skyline, overhead timing gantries,
+ * SUNSET CIRCUIT · 2.5D Sculpted Chase-Perspective & Persistent Tire-Skid Canvas Renderer.
+ * - Default 'chase25d': perspective 2.5D chase with lower-third car framing,
+ *   elevated viaduct thickness, dynamic sunset over layered ridges, overhead timing gantries,
  *   layered 3D sports car with front steering wheels, rising tire smoke, and ground charge arc.
  * - Optional 'overhead': classic north-up top-down view sharing the same pre-baked track & skid layers.
  * - Zero ctx.roundRect (uses shared/canvas-path.js) for restricted legacy Canvas resilience.
@@ -9,7 +9,8 @@
 
 import { clamp, lerp } from '../../../shared/app-kit.js';
 import { fillRoundedRect, strokeRoundedRect } from '../../../shared/canvas-path.js';
-import { ITEM_TYPES, findClosestSample, formatRaceTime, sampleGhostAt, wrapAngle } from './engine.js';
+import { chaseProjection, drawPass, paintValley } from './sunset.js';
+import { ITEM_TYPES, MEDAL_NAMES, findClosestSample, formatRaceTime, sampleGhostAt, wrapAngle } from './engine.js';
 
 function createOffscreenCanvas(w, h) {
   if (typeof document === 'undefined') return null;
@@ -35,18 +36,18 @@ export class DriftRenderer {
     this.camReady = false;
     this.reducedMotion = false;
 
-    // Offscreen pre-baked track + persistent 3-lap skid canvas cache
+    // Shared overhead/poster artwork and world-space trail bins for the chase view.
+    this.trails = new Map();
     this._cacheKey = '';
     this._cacheBounds = null;
     this._cacheScale = 1;
-    this._trackUnderside = null;
     this._trackTop = null;
     this._skidCanvas = null;
     this._skidCtx = null;
 
     // Rising 3D drift smoke puffs & crisp upright screen-projected callouts
     this._smoke = [];
-    this._callouts = [];
+    this._callout = null;
   }
 
   setReducedMotion(enabled) {
@@ -73,19 +74,19 @@ export class DriftRenderer {
 
   clearEffects() {
     this._smoke.length = 0;
-    this._callouts.length = 0;
+    this._callout = null;
     this.clearSkids();
   }
 
   clearSkids() {
+    this.trails.clear();
     if (this._skidCtx && this._skidCanvas) {
       this._skidCtx.clearRect(0, 0, this._skidCanvas.width, this._skidCanvas.height);
     }
   }
 
-  addCallout(wx, wy, text, color = '#fef08a') {
-    if (this._callouts.length > 10) this._callouts.shift();
-    this._callouts.push({ wx, wy, text, color, age: 0, life: 0.85 });
+  addCallout(text, color = '#fef08a') {
+    this._callout = { text, color, age: 0 };
   }
 
   spawnSmoke(wx, wy, vx, vy, tier = 1) {
@@ -117,19 +118,17 @@ export class DriftRenderer {
     const spanX = Math.max(100, maxX - minX);
     const spanY = Math.max(100, maxY - minY);
     const scale = Math.min(0.95, 3400 / Math.max(spanX, spanY));
-    const uScale = scale * 0.5;
     const cw = Math.ceil(spanX * scale);
     const ch = Math.ceil(spanY * scale);
 
     this._cacheKey = key;
     this._cacheBounds = { minX, minY, spanX, spanY };
     this._cacheScale = scale;
-    this._trackUnderside = createOffscreenCanvas(spanX * uScale, spanY * uScale);
     this._trackTop = createOffscreenCanvas(cw, ch);
     this._skidCanvas = createOffscreenCanvas(cw, ch);
     this._skidCtx = this._skidCanvas ? this._skidCanvas.getContext('2d') : null;
 
-    if (!this._trackTop || !this._trackUnderside) return;
+    if (!this._trackTop || !this._skidCtx) return;
     const samples = geometry.samples;
 
     const setupWorld = (c, sFactor = scale) => {
@@ -148,19 +147,7 @@ export class DriftRenderer {
       c.closePath();
     };
 
-    // 1. Pre-bake elevated viaduct structural underside at half-res (75% less memory)
-    const uctx = this._trackUnderside.getContext('2d');
-    setupWorld(uctx, uScale);
-    traceCenterline(uctx);
-    uctx.strokeStyle = 'rgba(2, 6, 14, 0.92)';
-    uctx.lineWidth = hw * 2 + 26;
-    uctx.stroke();
-    traceCenterline(uctx);
-    uctx.strokeStyle = '#182438';
-    uctx.lineWidth = hw * 2 + 18;
-    uctx.stroke();
-
-    // 2. Pre-bake top sculpted asphalt deck, true inner-apex curbs & corner entry cues
+    // Overhead and shared print deck.
     const tctx = this._trackTop.getContext('2d');
     setupWorld(tctx);
 
@@ -361,6 +348,11 @@ export class DriftRenderer {
     sctx.lineCap = 'round';
     for (let i = 0; i < newSkids.length; i += 1) {
       const seg = newSkids[i];
+      const key = `${Math.floor(seg.x1 / 360)},${Math.floor(seg.y1 / 360)}`;
+      if (!this.trails.has(key)) this.trails.set(key, []);
+      const bin = this.trails.get(key);
+      if (bin.length >= 600) bin.splice(0, 100);
+      bin.push(seg);
       // Permanent dark rubber tire calligraphy
       sctx.strokeStyle = `rgba(3, 6, 12, ${0.52 + seg.slip * 0.28})`;
       sctx.lineWidth = 4.8;
@@ -388,200 +380,6 @@ export class DriftRenderer {
     sctx.restore();
   }
 
-  _drawBuilding3D(ctx, b, project, zoom, extrudeScale) {
-    const hw = b.w * 0.5;
-    const hd = b.d * 0.5;
-    // Clockwise corners in Y-down world space: TL, TR, BR, BL
-    const base = [
-      project(b.x - hw, b.y - hd, 0),
-      project(b.x + hw, b.y - hd, 0),
-      project(b.x + hw, b.y + hd, 0),
-      project(b.x - hw, b.y + hd, 0),
-    ];
-    const lift = b.h * zoom * extrudeScale;
-    const roof = base.map((p) => ({ x: p.x, y: p.y - lift }));
-    const accentColor = b.accent === '#5cc8ff'
-      ? 'rgba(92, 200, 255, 0.72)'
-      : b.accent === '#d9a74a'
-        ? 'rgba(245, 185, 66, 0.72)'
-        : 'rgba(148, 163, 184, 0.55)';
-    const windowRgb = b.accent === '#5cc8ff'
-      ? '125, 211, 252'
-      : b.accent === '#d9a74a'
-        ? '254, 240, 138'
-        : '203, 213, 225';
-
-    // Ground drop shadow offset away from light source
-    const shX = 16 * zoom;
-    const shY = 12 * zoom;
-    ctx.fillStyle = 'rgba(2, 6, 14, 0.48)';
-    ctx.beginPath();
-    ctx.moveTo(base[0].x + shX, base[0].y + shY);
-    ctx.lineTo(base[1].x + shX, base[1].y + shY);
-    ctx.lineTo(base[2].x + shX, base[2].y + shY);
-    ctx.lineTo(base[3].x + shX, base[3].y + shY);
-    ctx.closePath();
-    ctx.fill();
-
-    // Draw front-facing vertical walls (clockwise polygon edge a->b faces south iff b.x < a.x)
-    const rows = clamp(Math.floor(b.h / 26), 2, 7);
-    const seed = Math.abs(Math.round(b.x * 7 + b.y * 13));
-    for (let i = 0; i < 4; i += 1) {
-      const a = base[i];
-      const c = base[(i + 1) % 4];
-      const dx = a.x - c.x;
-      if (dx <= 0.3) continue;
-      const ra = roof[i];
-      const rc = roof[(i + 1) % 4];
-      const len = Math.hypot(dx, a.y - c.y) || 1;
-      const shade = clamp((dx / len) * 0.5 + 0.5, 0, 1);
-      const lum = Math.round(14 + shade * 15 + b.tone * 5);
-      ctx.fillStyle = `rgb(${lum}, ${lum + 8}, ${lum + 22})`;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(c.x, c.y);
-      ctx.lineTo(rc.x, rc.y);
-      ctx.lineTo(ra.x, ra.y);
-      ctx.closePath();
-      ctx.fill();
-
-      // Deterministic horizontal lit window stripes across each visible facade
-      if (lift > 16 && len > 20) {
-        const stripeH = Math.max(1.5, Math.min(3.5, lift / (rows * 3.4)));
-        for (let r = 0; r < rows; r += 1) {
-          const lit = ((seed + i * 5 + r * 3) % 3) !== 0;
-          if (!lit) continue;
-          const t = 0.16 + (r / rows) * 0.68;
-          const y0 = lerp(a.y, ra.y, t);
-          const y1 = lerp(c.y, rc.y, t);
-          const x0 = lerp(a.x, c.x, 0.1);
-          const x1 = lerp(a.x, c.x, 0.9);
-          const sy0 = lerp(y0, y1, 0.1);
-          const sy1 = lerp(y0, y1, 0.9);
-          const alpha = (0.18 + ((seed + r) % 4) * 0.08) * (0.6 + shade * 0.4);
-          ctx.strokeStyle = `rgba(${windowRgb}, ${alpha.toFixed(2)})`;
-          ctx.lineWidth = stripeH;
-          ctx.beginPath();
-          ctx.moveTo(x0, sy0);
-          ctx.lineTo(x1, sy1);
-          ctx.stroke();
-        }
-      }
-
-      // Architectural rim highlight line near roof
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(a.x, a.y);
-      ctx.lineTo(c.x, c.y);
-      ctx.lineTo(rc.x, rc.y);
-      ctx.lineTo(ra.x, ra.y);
-      ctx.closePath();
-      ctx.stroke();
-    }
-
-    // Roof cap
-    const rLum = Math.round(25 + b.tone * 11);
-    ctx.fillStyle = `rgb(${rLum}, ${rLum + 10}, ${rLum + 24})`;
-    ctx.beginPath();
-    ctx.moveTo(roof[0].x, roof[0].y);
-    ctx.lineTo(roof[1].x, roof[1].y);
-    ctx.lineTo(roof[2].x, roof[2].y);
-    ctx.lineTo(roof[3].x, roof[3].y);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = b.accent === '#5cc8ff'
-      ? 'rgba(92, 200, 255, 0.34)'
-      : b.accent === '#d9a74a'
-        ? 'rgba(217, 167, 74, 0.32)'
-        : 'rgba(148, 163, 184, 0.24)';
-    ctx.lineWidth = 1.25;
-    ctx.stroke();
-
-    // Inner rooftop penthouse frame + subtle accent beacon strip
-    const cx = (roof[0].x + roof[2].x) * 0.5;
-    const cy = (roof[0].y + roof[2].y) * 0.5;
-    ctx.fillStyle = `rgb(${rLum + 7}, ${rLum + 16}, ${rLum + 30})`;
-    ctx.beginPath();
-    ctx.moveTo(lerp(cx, roof[0].x, 0.52), lerp(cy, roof[0].y, 0.52) - 3 * zoom);
-    ctx.lineTo(lerp(cx, roof[1].x, 0.52), lerp(cy, roof[1].y, 0.52) - 3 * zoom);
-    ctx.lineTo(lerp(cx, roof[2].x, 0.52), lerp(cy, roof[2].y, 0.52) - 3 * zoom);
-    ctx.lineTo(lerp(cx, roof[3].x, 0.52), lerp(cy, roof[3].y, 0.52) - 3 * zoom);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.22)';
-    ctx.lineWidth = 0.9;
-    ctx.stroke();
-
-    // Glowing rooftop beacon corner accent
-    const bx = lerp(cx, roof[1].x, 0.36);
-    const by = lerp(cy, roof[1].y, 0.36) - 4 * zoom;
-    ctx.fillStyle = accentColor;
-    ctx.beginPath();
-    ctx.arc(bx, by, Math.max(1.8, 3 * zoom), 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  _drawGantry3D(ctx, gate, geometry, project, zoom, extrudeScale) {
-    const s = geometry.samples[gate.index];
-    const span = geometry.roadHalfWidth + 10;
-    const lx = s.x - s.nx * span;
-    const ly = s.y - s.ny * span;
-    const rx = s.x + s.nx * span;
-    const ry = s.y + s.ny * span;
-    const h = gate.id === 'start' ? 48 : 38;
-    const lb = project(lx, ly, 0);
-    const rb = project(rx, ry, 0);
-    const lt = project(lx, ly, h);
-    const rt = project(rx, ry, h);
-
-    ctx.save();
-    ctx.lineCap = 'round';
-    // Twin vertical pylons
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = Math.max(2.5, 4.5 * zoom);
-    ctx.beginPath();
-    ctx.moveTo(lb.x, lb.y);
-    ctx.lineTo(lt.x, lt.y);
-    ctx.moveTo(rb.x, rb.y);
-    ctx.lineTo(rt.x, rt.y);
-    ctx.stroke();
-
-    // Overhead dark truss beam
-    ctx.strokeStyle = '#0f172a';
-    ctx.lineWidth = Math.max(4, 7.5 * zoom);
-    ctx.beginPath();
-    ctx.moveTo(lt.x, lt.y);
-    ctx.lineTo(rt.x, rt.y);
-    ctx.stroke();
-
-    // Glowing overhead laser strip
-    ctx.strokeStyle = gate.color;
-    ctx.lineWidth = Math.max(1.8, 2.8 * zoom);
-    ctx.beginPath();
-    ctx.moveTo(lt.x, lt.y);
-    ctx.lineTo(rt.x, rt.y);
-    ctx.stroke();
-
-    // Gate marker text cleanly upright on beam center with dark pill backing
-    if (extrudeScale > 0.1 && zoom > 0.55) {
-      const mx = (lt.x + rt.x) * 0.5;
-      const my = (lt.y + rt.y) * 0.5 - 11 * zoom;
-      const fontSize = Math.max(10, Math.round(12 * zoom));
-      ctx.font = `800 ${fontSize}px ui-monospace, SFMono-Regular, monospace`;
-      const tw = ctx.measureText(gate.label).width;
-      const pw = tw + 14;
-      const ph = fontSize + 7;
-      fillRoundedRect(ctx, mx - pw * 0.5, my - ph * 0.5, pw, ph, ph * 0.5, 'rgba(7, 11, 20, 0.9)');
-      strokeRoundedRect(ctx, mx - pw * 0.5, my - ph * 0.5, pw, ph, ph * 0.5, gate.color, 1.3);
-      ctx.fillStyle = gate.color;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillText(gate.label, mx, my + 0.5);
-    }
-    ctx.restore();
-  }
-
   _drawCar25D(ctx, pose, opts, project, rot, zoom, tiltY, extrudeScale) {
     const {
       ghost = false,
@@ -603,7 +401,8 @@ export class DriftRenderer {
     const base = project(pose.x, pose.y, 0);
     const carAngle = pose.heading + rot;
     const is25d = extrudeScale > 0.05;
-    const carZoom = zoom * 1.15;
+    if (base.x < -140 || base.x > this.w + 140 || base.y < 0 || base.y > this.h + 120 || base.ry < -2800) return;
+    const carZoom = zoom * base.k * (is25d ? 1.58 : 1.3);
 
     const drawCarSlice = (zHeight, drawFn) => {
       const liftY = zHeight * carZoom * extrudeScale;
@@ -708,7 +507,7 @@ export class DriftRenderer {
         c.restore();
       }
 
-      const bodyColor = ghost ? (rival ? '#f472b6' : '#5cc8ff') : (bodyColorOverride || '#d9a74a');
+      const bodyColor = ghost ? (rival ? '#f472b6' : '#5cc8ff') : (bodyColorOverride || '#e74228');
       const rimColor = ghost
         ? (rival ? '#fbcfe8' : '#e0f2fe')
         : (drifting ? (tier >= 3 ? '#fef08a' : '#5cc8ff') : (rimColorOverride || '#fef3c7'));
@@ -746,6 +545,21 @@ export class DriftRenderer {
       fillRoundedRect(c, -8, -6.8, 17, 13.6, 4.5, ghost ? 'rgba(12, 24, 42, 0.72)' : '#0f172a');
       strokeRoundedRect(c, -8, -6.8, 17, 13.6, 4.5, ghost ? 'rgba(224,242,254,0.45)' : 'rgba(254,243,199,0.35)', 1);
 
+      if (!ghost && !bodyColorOverride) {
+        c.fillStyle = '#ec4224';
+        c.fillRect(-5.5, -6, 8.5, 12);
+        c.fillStyle = '#ffd46e';
+        c.beginPath();
+        c.arc(-1.5, 0, 2.5, 0, Math.PI * 2);
+        c.fill();
+        for (const direction of [-1,1]) {
+          c.beginPath();
+          c.moveTo(-3, 0);
+          c.lineTo(-4.6, 5.4 * direction);
+          c.lineTo(1, 2 * direction);
+          c.fill();
+        }
+      }
       // Hood racing stripe accent
       c.fillStyle = ghost ? (rival ? '#fbcfe8' : '#bae6fd') : (rimColorOverride || '#fef08a');
       c.fillRect(9.5, -1.8, 7.5, 3.6);
@@ -802,8 +616,9 @@ export class DriftRenderer {
   }
 
   _drawItemBox3D(ctx, box, project, zoom, extrudeScale, timeSec) {
-    const bob = Math.sin(timeSec * 3.8 + box.x * 0.02 + box.y * 0.02) * 6;
+    const bob = this.reducedMotion ? 0 : Math.sin(timeSec * 3.8 + box.x * 0.02 + box.y * 0.02) * 6;
     const base = project(box.x, box.y, 0);
+    zoom *= base.k;
     const lift = (18 + bob) * zoom * (extrudeScale > 0.05 ? extrudeScale : 0.35);
     const sz = Math.max(11, 18 * zoom);
     ctx.save();
@@ -827,6 +642,7 @@ export class DriftRenderer {
 
   _drawOilHazard(ctx, oil, project, zoom, tiltY) {
     const p = project(oil.x, oil.y, 0);
+    zoom *= p.k;
     const rx = oil.radius * zoom * 0.92;
     const ry = oil.radius * zoom * 0.92 * tiltY;
     ctx.save();
@@ -846,6 +662,7 @@ export class DriftRenderer {
 
   _drawMissile(ctx, m, project, rot, zoom, extrudeScale) {
     const p = project(m.x, m.y, 10);
+    zoom *= p.k;
     const ang = m.heading + rot;
     const len = 18 * zoom;
     ctx.save();
@@ -945,8 +762,7 @@ export class DriftRenderer {
     ctx.save();
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
-    // Deep dark titanium metropolitan backdrop
-    ctx.fillStyle = '#070a12';
+    ctx.fillStyle = '#21191f';
     ctx.fillRect(0, 0, this.w, this.h);
 
     if (!session) {
@@ -956,7 +772,10 @@ export class DriftRenderer {
 
     const geom = session.geometry;
     this._ensureTrackCache(geom);
-    if (session.newSkids?.length) this.stampSkids(session.newSkids);
+    if (session.newSkids?.length && this.lastSkids !== session.newSkids) {
+      this.stampSkids(session.newSkids);
+      this.lastSkids = session.newSkids;
+    }
 
     const car = session.car;
     if (!this.camReady) this.resetCamera(car);
@@ -965,32 +784,26 @@ export class DriftRenderer {
     const tiltY = is25d ? 0.66 : 1.0;
     const extrudeScale = is25d ? Math.sqrt(1 - tiltY * tiltY) : 0;
     const anchorX = this.w * 0.5;
-    const anchorY = session.isDemo
-      ? this.h * 0.34
-      : (is25d ? this.h * (this.h < 420 ? 0.66 : 0.72) : this.h * 0.5);
+    const anchorY = this.h * 0.5;
 
     // Camera tracking: smooth forward-facing chase in 2.5D, north-up in overhead
     const dt = clamp(dtSec, 0, 0.05);
     if (is25d) {
       const closest = findClosestSample(geom, car.x, car.y);
-      const ahead = geom.samples[(closest.index + 12) % geom.samples.length];
+      const ahead = geom.samples[(closest.index + 4) % geom.samples.length];
       const velAngle = car.speed > 75 ? Math.atan2(car.vy, car.vx) : car.heading;
-      const targetAngle = wrapAngle(ahead.heading + wrapAngle(velAngle - ahead.heading) * 0.22);
-      const angSmooth = 1 - Math.exp(-(session.isDemo ? 2.2 : 2.6) * dt);
+      const targetAngle = wrapAngle(ahead.heading + wrapAngle(velAngle - ahead.heading) * 0.53);
+      const angSmooth = 1 - Math.exp(-5 * dt);
       this.camAngle = wrapAngle(this.camAngle + wrapAngle(targetAngle - this.camAngle) * angSmooth);
     } else {
       this.camAngle = -Math.PI / 2;
     }
 
-    const fwdLead = is25d ? 115 : 0;
-    const lookX = car.x + Math.cos(this.camAngle) * fwdLead + car.vx * (is25d ? 0.14 : 0.22);
-    const lookY = car.y + Math.sin(this.camAngle) * fwdLead + car.vy * (is25d ? 0.14 : 0.22);
     const smooth = 1 - Math.exp(-8.5 * dt);
-    this.camX = lerp(this.camX, lookX, smooth);
-    this.camY = lerp(this.camY, lookY, smooth);
-
+    this.camX = is25d ? car.x : lerp(this.camX, car.x + car.vx * .22, smooth);
+    this.camY = is25d ? car.y : lerp(this.camY, car.y + car.vy * .22, smooth);
     const baseZoom = is25d
-      ? clamp(Math.min(this.w / 1080, this.h / 620), 0.56, 0.96)
+      ? clamp(Math.min(this.w / 465, this.h / 358), .68, 1.68)
       : clamp(Math.min(this.w / 1240, this.h / 680), 0.50, 0.88);
     const speedFactor = car.nitroActiveSec > 0 ? 0.89 : (car.speed > 340 ? 0.96 : 1.0);
     const targetZoom = baseZoom * (this.reducedMotion ? 1.0 : speedFactor);
@@ -1003,7 +816,8 @@ export class DriftRenderer {
     const sinR = Math.sin(rot);
     const zoom = this.camZoom;
 
-    const project = (wx, wy, z = 0) => {
+    const camera = chaseProjection(this.w, this.h, zoom, car.x, car.y, this.camAngle, shakeX, shakeY);
+    const project = is25d ? camera.project : (wx, wy, z = 0) => {
       const dx = wx - this.camX;
       const dy = wy - this.camY;
       const rx = dx * cosR - dy * sinR;
@@ -1011,84 +825,29 @@ export class DriftRenderer {
       return {
         x: anchorX + shakeX + rx * zoom,
         y: anchorY + shakeY + ry * zoom * tiltY - z * zoom * extrudeScale,
-        ry,
+        ry, k: 1,
       };
     };
 
-    // 1. World Ground Plane (blueprint grid + viaduct underside + pre-baked asphalt + persistent skids)
+    const viewSpan = Math.max(this.w, this.h) / zoom + 260;
+    if (is25d) {
+      paintValley(ctx, session, this.w, this.h, camera.horizon, this.camAngle, this.reducedMotion);
+      drawPass(ctx, session, camera, zoom, this.w, this.h, this.trails);
+    }
     ctx.save();
-    ctx.translate(anchorX + shakeX, anchorY + shakeY);
+    ctx.translate(anchorX + shakeX, (is25d ? camera.base : anchorY) + shakeY);
     ctx.scale(zoom, zoom * tiltY);
     ctx.rotate(rot);
     ctx.translate(-this.camX, -this.camY);
-
-    // Subtle world metropolitan grid
-    const grid = 100;
-    const viewSpan = Math.max(this.w, this.h) / Math.max(0.5, zoom) + 260;
-    const gx0 = Math.floor((this.camX - viewSpan) / grid) * grid;
-    const gy0 = Math.floor((this.camY - viewSpan) / grid) * grid;
-    ctx.strokeStyle = 'rgba(92, 200, 255, 0.045)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let x = gx0; x <= this.camX + viewSpan; x += grid) {
-      ctx.moveTo(x, this.camY - viewSpan);
-      ctx.lineTo(x, this.camY + viewSpan);
+    if (!is25d && this._trackTop && this._cacheBounds) {
+      const { minX, minY, spanX, spanY } = this._cacheBounds;
+      ctx.drawImage(this._trackTop, minX, minY, spanX, spanY);
+      ctx.drawImage(this._skidCanvas, minX, minY, spanX, spanY);
     }
-    for (let y = gy0; y <= this.camY + viewSpan; y += grid) {
-      ctx.moveTo(this.camX - viewSpan, y);
-      ctx.lineTo(this.camX + viewSpan, y);
-    }
-    ctx.stroke();
-    ctx.restore();
-
-    // Elevated Viaduct Underside (screen-down offset creates solid 3D highway deck thickness!)
-    if (this._trackUnderside && this._cacheBounds && is25d) {
-      const dropPx = 15 * zoom * extrudeScale;
-      ctx.save();
-      ctx.translate(anchorX + shakeX, anchorY + shakeY + dropPx);
-      ctx.scale(zoom, zoom * tiltY);
-      ctx.rotate(rot);
-      ctx.translate(-this.camX, -this.camY);
-      ctx.drawImage(
-        this._trackUnderside,
-        this._cacheBounds.minX,
-        this._cacheBounds.minY,
-        this._cacheBounds.spanX,
-        this._cacheBounds.spanY,
-      );
-      ctx.restore();
-    }
-
-    // Main Top Track Deck + Permanent 3-Lap Tire Skid Layer + Ground Juice Rings/Sparks
-    ctx.save();
-    ctx.translate(anchorX + shakeX, anchorY + shakeY);
-    ctx.scale(zoom, zoom * tiltY);
-    ctx.rotate(rot);
-    ctx.translate(-this.camX, -this.camY);
-
-    if (this._trackTop && this._cacheBounds) {
-      ctx.drawImage(
-        this._trackTop,
-        this._cacheBounds.minX,
-        this._cacheBounds.minY,
-        this._cacheBounds.spanX,
-        this._cacheBounds.spanY,
-      );
-    }
-    if (this._skidCanvas && this._cacheBounds) {
-      ctx.drawImage(
-        this._skidCanvas,
-        this._cacheBounds.minX,
-        this._cacheBounds.minY,
-        this._cacheBounds.spanX,
-        this._cacheBounds.spanY,
-      );
-    }
-    // Render ground-plane Juice sparks & rings (texts are drawn upright in screen space below)
     this.juice.render(ctx, 0, 0);
     ctx.restore();
 
-    // 2. Depth-Sorted 3D Entities (Minimalist Skyline Towers + Timing Gantries + Cars + Smoke)
+    // World entities use the same perspective as the road below them.
     const lapElapsed = session.raceTimeSec - session.lapStartSec;
     const ghostPose = session.phase === 'racing' && !session.isDemo
       ? sampleGhostAt(session.ghostPlayback, lapElapsed)
@@ -1109,34 +868,7 @@ export class DriftRenderer {
     }
 
     const queue = [];
-    const cullSpan = viewSpan * 0.95;
-
-    if (is25d && geom.buildings) {
-      for (let i = 0; i < geom.buildings.length; i += 1) {
-        const b = geom.buildings[i];
-        if (Math.abs(b.x - this.camX) > cullSpan || Math.abs(b.y - this.camY) > cullSpan) continue;
-        const p = project(b.x, b.y, 0);
-        queue.push({
-          ry: p.ry,
-          draw: () => this._drawBuilding3D(ctx, b, project, zoom, extrudeScale),
-        });
-      }
-    }
-
-    if (is25d && geom.gates) {
-      for (let i = 0; i < geom.gates.length; i += 1) {
-        const gate = geom.gates[i];
-        const gs = geom.samples[gate.index];
-        if (Math.abs(gs.x - this.camX) > cullSpan || Math.abs(gs.y - this.camY) > cullSpan) continue;
-        const pl = project(gs.x - gs.nx * geom.roadHalfWidth, gs.y - gs.ny * geom.roadHalfWidth, 0);
-        const pr = project(gs.x + gs.nx * geom.roadHalfWidth, gs.y + gs.ny * geom.roadHalfWidth, 0);
-        queue.push({
-          ry: Math.max(pl.ry, pr.ry) + 14,
-          draw: () => this._drawGantry3D(ctx, gate, geom, project, zoom, extrudeScale),
-        });
-      }
-    }
-
+    const cullSpan = is25d ? 2800 : viewSpan * .95;
     // Active oil slick hazards on road plane
     if (session.hazards?.length) {
       for (let i = 0; i < session.hazards.length; i += 1) {
@@ -1157,6 +889,7 @@ export class DriftRenderer {
         if (box.respawnSec > 0) continue;
         if (Math.abs(box.x - this.camX) > cullSpan || Math.abs(box.y - this.camY) > cullSpan) continue;
         const bp = project(box.x, box.y, 0);
+        if (bp.x < -50 || bp.x > this.w + 50 || bp.y > this.h + 75 || bp.ry < -1850) continue;
         queue.push({
           ry: bp.ry,
           draw: () => this._drawItemBox3D(ctx, box, project, zoom, extrudeScale, session.raceTimeSec),
@@ -1179,7 +912,7 @@ export class DriftRenderer {
       }
     }
 
-    if (ghostPose) {
+    if (ghostPose && lapElapsed < session.ghostPlayback[session.ghostPlayback.length - 1][0]) {
       const gp = project(ghostPose.x, ghostPose.y, 0);
       queue.push({
         ry: gp.ry,
@@ -1259,10 +992,12 @@ export class DriftRenderer {
       ctx.font = '800 10.5px system-ui, -apple-system, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      for (let i = 0; i < session.rivals.length; i += 1) {
-        const rv = session.rivals[i];
-        if (Math.abs(rv.x - this.camX) > cullSpan || Math.abs(rv.y - this.camY) > cullSpan) continue;
-        const p = project(rv.x, rv.y, 28);
+      const names = [];
+      for (const rv of session.rivals) {
+        const p = project(rv.x, rv.y, 42);
+        const locked = lockedTargetIds.has(rv.id);
+        if (!locked && (p.ry < -1150 || p.ry > 25 || names.some((n) => Math.abs(p.x-n.x) < 44 && Math.abs(p.y-n.y) < 19))) continue;
+        names.push(p);
         if (p.x < 10 || p.x > this.w - 10 || p.y < 50 || p.y > this.h - 20) continue;
         const label = rv.name;
         const pw = ctx.measureText(label).width + 12;
@@ -1286,34 +1021,20 @@ export class DriftRenderer {
       ctx.restore();
     }
 
-    // 3. Subtle upper atmospheric depth vignette in 2.5D mode (enhances horizon feel cleanly)
-    if (is25d) {
-      const mist = ctx.createLinearGradient(0, 0, 0, this.h * 0.24);
-      mist.addColorStop(0, 'rgba(7, 10, 18, 0.72)');
-      mist.addColorStop(1, 'rgba(7, 10, 18, 0)');
-      ctx.fillStyle = mist;
-      ctx.fillRect(0, 0, this.w, this.h * 0.24);
-    }
-
-    // 4. Upright Screen-Projected Callouts (APEX CLIP, SLINGSHOT, LAP)
-    for (let i = this._callouts.length - 1; i >= 0; i -= 1) {
-      const c = this._callouts[i];
-      c.age += dt;
-      if (c.age >= c.life) {
-        this._callouts.splice(i, 1);
-        continue;
-      }
-      const p = project(c.wx, c.wy, 26);
-      const t = c.age / c.life;
+    // World-anchored text would trail off the road underneath the thumb pads.
+    // Keep the latest award legible and yield to time splits and safety alerts.
+    const cue = this._callout;
+    if (cue && (cue.age += dt) < 1.25 && session.incomingWarningSec <= 0 && !(session.liveSplit?.age < 2.2)) {
       ctx.save();
-      ctx.globalAlpha = t > 0.65 ? (1 - t) / 0.35 : 1;
-      ctx.font = '800 14px system-ui, -apple-system, sans-serif';
+      ctx.globalAlpha = Math.min(1, (1.25-cue.age) * 4);
+      ctx.font = '800 13px system-ui,sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillStyle = 'rgba(7, 10, 18, 0.72)';
-      ctx.fillText(c.text, p.x + 1, p.y - t * 28 + 1);
-      ctx.fillStyle = c.color;
-      ctx.fillText(c.text, p.x, p.y - t * 28);
+      const size = ctx.measureText(cue.text).width + 22;
+      const x = this.w < 520 ? (this.w - size) / 2 : 12;
+      fillRoundedRect(ctx, x, 58, size, 27, 8, '#23121cee');
+      ctx.fillStyle = cue.color;
+      ctx.fillText(cue.text, x + size / 2, 72);
       ctx.restore();
     }
 
@@ -1362,7 +1083,7 @@ export class DriftRenderer {
     }
 
     if (session.incomingWarningSec > 0 && session.phase === 'racing' && !session.isDemo) {
-      const warn = '⚠ 导弹来袭！按 ↑/E 开盾或漂移闪避';
+      const warn = car.heldItem === 'shield' ? '逐影箭来袭，释放玄盾' : '逐影箭来袭，注意闪避';
       const pulse = 0.72 + Math.abs(Math.sin(session.raceTimeSec * 12)) * 0.28;
       ctx.save();
       ctx.globalAlpha = pulse;
@@ -1383,12 +1104,12 @@ export class DriftRenderer {
       const { sector, deltaSec, age, isChallenge } = session.liveSplit;
       const fade = age > 1.7 ? Math.max(0, (2.2 - age) / 0.5) : 1;
       const ahead = deltaSec <= 0;
-      const prefix = isChallenge ? 'RIVAL ' : '';
+      const prefix = isChallenge ? '好友 ' : '';
       const label = `${prefix}S${sector} ${ahead ? '' : '+'}${deltaSec.toFixed(2)}s`;
       const bw = isChallenge ? 164 : 122;
       const bh = 28;
       const bx = Math.round((this.w - bw) * 0.5);
-      const by = session.usedAi ? 96 : 58;
+      const by = 56;
       ctx.save();
       ctx.globalAlpha = fade;
       fillRoundedRect(ctx, bx, by, bw, bh, 14, ahead ? 'rgba(6, 78, 59, 0.88)' : 'rgba(136, 19, 55, 0.88)');
@@ -1404,11 +1125,14 @@ export class DriftRenderer {
     if (session.phase === 'countdown' && !session.isDemo) {
       const label = Math.max(1, Math.ceil(session.countdownSec));
       ctx.save();
-      ctx.fillStyle = '#fef08a';
-      ctx.font = '900 72px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = '#fff5c9';
+      ctx.strokeStyle = '#40131a';
+      ctx.lineWidth = 6;
+      ctx.font = '900 62px system-ui, -apple-system, sans-serif';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(String(label), this.w * 0.5, this.h * 0.42);
+      ctx.strokeText(String(label), this.w * 0.5, this.h * .426);
+      ctx.fillText(String(label), this.w * 0.5, this.h * .426);
       ctx.restore();
     }
 
@@ -1418,14 +1142,14 @@ export class DriftRenderer {
       if (session.raceTimeSec < 6 || upcoming.curvature >= 0.035) {
         const isTouch = typeof window !== 'undefined' && window.matchMedia?.('(pointer: coarse)')?.matches;
         const cue = isTouch
-          ? '直道自动稳道 · 吃「?」随机道具 · 踩加速带超车！'
-          : '直道自动稳道 · ←/→ 过弯 · ↑/E 放道具 · Space 漂移';
+          ? '问号箱拿道具，蓝色箭头加速'
+          : '← → 过弯 · 空格漂移 · E 道具';
         ctx.save();
         ctx.font = '700 12.5px system-ui, -apple-system, sans-serif';
         const tw = ctx.measureText(cue).width;
         const pw = Math.min(this.w - 24, tw + 24);
         const px = Math.round((this.w - pw) * 0.5);
-        const py = Math.round(this.h - (this.h < 430 ? 96 : 112));
+        const py = Math.round(this.h - (this.w < 580 && isTouch ? 116 : 49));
         fillRoundedRect(ctx, px, py, pw, 28, 14, 'rgba(9, 14, 26, 0.86)');
         strokeRoundedRect(ctx, px, py, pw, 28, 14, 'rgba(245, 185, 66, 0.56)', 1);
         ctx.fillStyle = '#fef08a';
@@ -1454,8 +1178,8 @@ export class DriftRenderer {
 
     // Deep titanium gallery poster background
     const bg = ctx.createLinearGradient(0, 0, 1200, 750);
-    bg.addColorStop(0, '#070b14');
-    bg.addColorStop(1, '#101829');
+    bg.addColorStop(0, '#531e19');
+    bg.addColorStop(1, '#170e19');
     ctx.fillStyle = bg;
     ctx.fillRect(0, 0, 1200, 750);
 
@@ -1479,7 +1203,9 @@ export class DriftRenderer {
     // Header typography
     ctx.fillStyle = '#5cc8ff';
     ctx.font = '700 14px ui-monospace, SFMono-Regular, monospace';
-    ctx.fillText('APEX DRIFT · 2-LAP DRIFT CALLIGRAPHY', 62, 74);
+    ctx.fillStyle = '#ffcb72';
+    ctx.font = '750 18px system-ui, sans-serif';
+    ctx.fillText(`环道竞速　/　SUNSET CIRCUIT${summary.usedAi ? '　·　AI 练习' : ''}`, 62, 74);
 
     ctx.fillStyle = '#f8fafc';
     ctx.font = '900 34px system-ui, -apple-system, sans-serif';
@@ -1492,7 +1218,7 @@ export class DriftRenderer {
     ctx.font = '900 22px system-ui, -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(summary.medal, 1070, 83);
+    ctx.fillText(MEDAL_NAMES[summary.medal], 1070, 83);
 
     // Bottom telemetry strip
     ctx.textAlign = 'left';
@@ -1505,8 +1231,8 @@ export class DriftRenderer {
     ];
     stats.forEach(([label, val], idx) => {
       const sx = 62 + idx * 276;
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = '600 14px system-ui, -apple-system, sans-serif';
+      ctx.fillStyle = '#efcdae';
+      ctx.font = '600 16px system-ui, -apple-system, sans-serif';
       ctx.fillText(label, sx, 650);
       ctx.fillStyle = idx === 0 ? '#fef08a' : '#f8fafc';
       ctx.font = '800 28px ui-monospace, SFMono-Regular, monospace';

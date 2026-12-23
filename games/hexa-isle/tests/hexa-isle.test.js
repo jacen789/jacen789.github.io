@@ -27,6 +27,10 @@ import {
 import {
   BIOME_STYLE,
   HexaIsleRenderer,
+  islandFrame,
+  worldToScreen,
+  HEX_RADIUS,
+  SLAB_DEPTH,
   axialToWorld,
   worldToAxial,
   renderTilePreview,
@@ -39,7 +43,7 @@ import {
   loadCareer,
   saveCareer,
   recordRunResult,
-} from '../js/app.js';
+} from '../js/classic.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -312,7 +316,7 @@ test('getBestRotationFor() and findBestMove() accurately pick optimal rotation, 
   assert.equal(bestMove.r, 0);
   assert.equal(bestMove.rotation, 3);
   assert.equal(bestMove.completedQuests.length, 1);
-  assert.ok(bestMove.reason.includes('黄铜星轨'));
+  assert.ok(bestMove.reason.includes('跨海栈道'));
 });
 
 test('undo() restores full lossless state, enforces 3-charge cap, and rejects empty history', () => {
@@ -461,7 +465,7 @@ test('static hygiene: render.js decoupling, innerHTML, SW precache, relative pat
     'js/engine.js',
     'js/render.js',
     'js/audio.js',
-    'js/app.js',
+    'js/classic.js',
     'icons/icon.svg',
     'manifest.webmanifest',
     'sw.js',
@@ -494,25 +498,25 @@ test('static hygiene: render.js decoupling, innerHTML, SW precache, relative pat
     './js/engine.js',
     './js/render.js',
     './js/audio.js',
-    './js/app.js',
+    './js/classic.js',
   ]) {
     assert.ok(sw.includes(`'${entry}'`), `sw.js must precache ${entry}`);
   }
 
-  // index.html 与 CSS 规范校验
-  const html = fs.readFileSync(path.join(GAME_ROOT, 'index.html'), 'utf8');
+  // classic.html 与 CSS 规范校验
+  const html = fs.readFileSync(path.join(GAME_ROOT, 'classic.html'), 'utf8');
   assert.ok(html.includes('href="../../index.html"'));
   assert.ok(html.includes('closedby="any"'));
-  assert.ok(html.includes('<script type="module" src="./js/app.js?v=4">'));
+  assert.match(html, /<script type="module" src="\.\/js\/classic\.js\?v=\d+">/);
   assert.equal(html.includes('user-scalable=no'), false);
   assert.equal(html.includes('maximum-scale'), false);
-  assert.equal(/(?:src|href)=["']\/(?!\/)/.test(html), false, 'index.html must use strictly relative paths');
+  assert.equal(/(?:src|href)=["']\/(?!\/)/.test(html), false, 'classic.html must use strictly relative paths');
 
   assert.ok(html.includes('../../shared/fx.css'));
   const css = fs.readFileSync(path.join(GAME_ROOT, '../../shared/fx.css'), 'utf8') + '\n' + fs.readFileSync(path.join(GAME_ROOT, 'css/hexa-isle.css'), 'utf8');
   assert.ok(css.includes('color-scheme: dark;'));
 
-  const appSrc = fs.readFileSync(path.join(GAME_ROOT, 'js/app.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(GAME_ROOT, 'js/classic.js'), 'utf8');
   assert.ok(appSrc.includes('setupLightDismissFallback') && appSrc.includes('bindSmoothDialogExit'));
   assert.ok(appSrc.includes("typeof window !== 'undefined' && typeof document !== 'undefined'"));
 
@@ -524,7 +528,7 @@ test('static hygiene: render.js decoupling, innerHTML, SW precache, relative pat
   assert.ok(fs.existsSync(path.join(GAME_ROOT, 'cover.webp')));
 });
 
-test('星屿拓境只在正常抬手时落子，取消或失去指针捕获后可再次点击', () => {
+test('群岛拼图只在正常抬手时落子，取消或失去指针捕获后可再次点击', () => {
   const app = new HexaIsleApp();
   app.game.start({ seed: 'cancel-gesture' });
   app.dom.canvas = {
@@ -583,6 +587,7 @@ test('performUndo() recovers cleanly from gameover and resets summaryRecorded so
   assert.equal(app.game.phase, 'gameover');
   assert.equal(app.summaryRecorded, true);
   assert.equal(app.career.bestScore, EDGE_MATCH_SCORE);
+  assert.equal(app.career.gamesPlayed, 1, 'improving a finished board must not count as a new run');
 });
 
 test('loadCareer safely falls back to defaults on corrupt JSON, arrays, or invalid numeric fields', () => {
@@ -726,4 +731,55 @@ test('town and rail biomes have clearly distinct base hues (warm terracotta vs c
   const [rr, , rb] = parseRgb(BIOME_STYLE.rail.base);
   assert.ok(tr > tb + 30, `town base ${BIOME_STYLE.town.base} should be warm terracotta (R >> B)`);
   assert.ok(rb > rr + 15, `rail base ${BIOME_STYLE.rail.base} should be cool slate (B > R)`);
+});
+
+test('manual rotation survives choosing a slot, cancel, hint toggle and keyboard commit', () => {
+  const app = new HexaIsleApp();
+  app.startNewRun('daily');
+  const [slot] = app.game.getFrontierList();
+  app.rotateTile(1);
+  app._chooseSlot(slot);
+  assert.equal(app.game.currentRotation, 1);
+  assert.equal(app.pendingSlot, slot.key);
+  app._clearSelection();
+  assert.equal(app.pendingSlot, null);
+  assert.equal(app.game.placedCount, 0);
+  app.showBestMoveHint();
+  assert.ok(app.hintMove);
+  app.showBestMoveHint();
+  assert.equal(app.hintMove, null);
+  assert.equal(app.hoverSlot, null);
+  app._stepSelection(-1);
+  app.rotateTile(1);
+  const rotation = app.game.currentRotation;
+  const { q, r } = app.hoverSlot;
+  app._confirmSelection();
+  assert.equal(app.game.placedCount, 1);
+  assert.equal(app.game.getTile(q, r).rotation, rotation);
+  assert.equal(app.pendingSlot, null);
+  assert.equal(app.manualOverrideKey, null);
+});
+
+test('all coasts fit a small phone even for a long narrow island', () => {
+  const tiles = Array.from({ length: 64 }, (_, q) => ({ q, r: -Math.floor(q / 2) }));
+  for (const [width, height] of [[320, 375], [640, 218], [220, 130]]) {
+    const camera = islandFrame(tiles, width, height);
+    for (const tile of tiles) {
+      const { x, y } = axialToWorld(tile.q, tile.r);
+      const pt = worldToScreen(x, y, camera, width, height);
+      const r = HEX_RADIUS * camera.zoom;
+      assert.ok(pt.x >= r && pt.x + r <= width);
+      assert.ok(pt.y >= r && pt.y + r + SLAB_DEPTH * camera.zoom <= height);
+    }
+  }
+});
+
+test('the renderer uses the real canvas height under a wrapping touch prompt', () => {
+  const renderer = new HexaIsleRenderer(null);
+  renderer.resize(376, 168, 2);
+  assert.equal(renderer.height, 168);
+  renderer.setReducedMotion(true);
+  renderer.triggerPlaceEffect({ q: 0, r: 0, matchedEdges: 1, totalScore: 15 });
+  assert.equal(renderer.flight, null);
+  assert.equal(renderer.floatingTexts.length, 0);
 });

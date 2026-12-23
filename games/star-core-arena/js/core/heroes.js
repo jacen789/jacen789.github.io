@@ -7,7 +7,7 @@ export const HP_PER_LEVEL = 6;
 
 export const ROLE_BASIC_ATTACK = Object.freeze({
   marksman: Object.freeze({
-    name: '电磁速射',
+    name: '灵羽连射',
     icon: '🎯',
     melee: false,
     range: 440,
@@ -20,7 +20,7 @@ export const ROLE_BASIC_ATTACK = Object.freeze({
     empoweredMult: 1.5,
     empoweredSlow: 0.22,
     empoweredStrip: 1,
-    desc: '远程高速电磁箭 · 第3发穿甲增伤+减速+削减星能（墙体阻挡）',
+    desc: '远程高速灵羽箭 · 第3发穿甲增伤+减速+削减灵力（墙体阻挡）',
   }),
   mage: Object.freeze({
     name: '元素飞弹',
@@ -70,7 +70,7 @@ export const ROLE_BASIC_ATTACK = Object.freeze({
     desc: '近距高速影刃 · 第3击残血斩杀+重伤+减Q/E冷却',
   }),
   support: Object.freeze({
-    name: '星辉光束',
+    name: '灵光',
     icon: '✨',
     melee: false,
     range: 350,
@@ -84,7 +84,7 @@ export const ROLE_BASIC_ATTACK = Object.freeze({
     empoweredHealR: 300,
     empoweredAllyHeal: 8,
     empoweredAllyHaste: 0.6,
-    desc: '中程星能光弹 · 第3击命中折射治疗并加速残血队友',
+    desc: '中程灵力光弹 · 第3击命中折射治疗并加速残血队友',
   }),
 });
 
@@ -98,70 +98,70 @@ export const SKILL_ROLES = Object.freeze({
 
 const HERO_ROSTER_BASE = [
   Object.freeze({
-    idx: 0, id: 'crimson_frenzy', name: '绯红疾风', skill: 'frenzy', basicWallPierce: false,
-    role: 'support', roleLabel: '辅助', roleIcon: '✨', crest: 'chevrons', title: '超频引擎 · 团队疾行',
+    idx: 0, id: 'crimson_frenzy', name: '鸾鸟', skill: 'frenzy', basicWallPierce: false,
+    role: 'support', roleLabel: '辅助', roleIcon: '✨', crest: 'chevrons', title: '乘风之力 · 团队疾行',
     light: '#fda4af', main: '#e11d48', dark: '#881337', headDark: '#9f1239',
     glow: 'rgba(244, 63, 94, 0.72)', spine: 'rgba(244, 63, 94, 0.36)', spineCore: 'rgba(253, 164, 175, 0.45)',
     eye: '#fef08a', radarStroke: 'rgba(244, 63, 94, 0.95)', radarFill: 'rgba(136, 19, 55, 0.85)',
   }),
   Object.freeze({
-    idx: 1, id: 'violet_sniper', name: '星轨锐狙', skill: 'sniper', basicWallPierce: true,
-    role: 'marksman', roleLabel: '射手', roleIcon: '🏹', crest: 'visor', title: '超距锁敌 · 穿墙磁轨',
+    idx: 1, id: 'violet_sniper', name: '蛊雕', skill: 'sniper', basicWallPierce: true,
+    role: 'marksman', roleLabel: '射手', roleIcon: '🏹', crest: 'visor', title: '超距锁敌 · 穿墙飞翎',
     light: '#93c5fd', main: '#2563eb', dark: '#1e3a8a', headDark: '#1d4ed8',
     glow: 'rgba(59, 130, 246, 0.72)', spine: 'rgba(59, 130, 246, 0.36)', spineCore: 'rgba(147, 197, 253, 0.45)',
     eye: '#fef08a', radarStroke: 'rgba(96, 165, 250, 0.95)', radarFill: 'rgba(30, 58, 138, 0.85)',
   }),
   Object.freeze({
-    idx: 2, id: 'amber_shield', name: '炽金重铠', skill: 'shield', basicWallPierce: false,
+    idx: 2, id: 'amber_shield', name: '旋龟', skill: 'shield', basicWallPierce: false,
     role: 'warrior', roleLabel: '战士', roleIcon: '⚔️', crest: 'crown', title: '重盾猛进 · 圣光庇护',
     light: '#fef08a', main: '#f59e0b', dark: '#92400e', headDark: '#b45309',
     glow: 'rgba(245, 158, 11, 0.72)', spine: 'rgba(245, 158, 11, 0.36)', spineCore: 'rgba(254, 240, 138, 0.45)',
     eye: '#fffbeb', radarStroke: 'rgba(250, 204, 21, 0.95)', radarFill: 'rgba(120, 53, 15, 0.85)',
   }),
   Object.freeze({
-    idx: 3, id: 'emerald_ghost', name: '翠影夜刃', skill: 'ghost', basicWallPierce: false,
+    idx: 3, id: 'emerald_ghost', name: '狰', skill: 'ghost', basicWallPierce: false,
     role: 'assassin', roleLabel: '刺客', roleIcon: '🗡️', crest: 'fangs', title: '虚化穿墙 · 蚀影斩杀',
     light: '#6ee7b7', main: '#10b981', dark: '#064e3b', headDark: '#047857',
     glow: 'rgba(16, 185, 129, 0.72)', spine: 'rgba(16, 185, 129, 0.36)', spineCore: 'rgba(110, 231, 183, 0.45)',
     eye: '#fef08a', radarStroke: 'rgba(52, 211, 153, 0.95)', radarFill: 'rgba(6, 78, 59, 0.85)',
   }),
   Object.freeze({
-    idx: 4, id: 'glacier_frost', name: '极霜星灵', skill: 'frost', basicWallPierce: false,
+    idx: 4, id: 'glacier_frost', name: '应龙', skill: 'frost', basicWallPierce: false,
     role: 'mage', roleLabel: '法师', roleIcon: '🔮', crest: 'crystal', title: '绝对零度 · 领域控场',
     light: '#bae6fd', main: '#38bdf8', dark: '#0369a1', headDark: '#0284c7',
     glow: 'rgba(56, 189, 248, 0.72)', spine: 'rgba(56, 189, 248, 0.36)', spineCore: 'rgba(186, 230, 253, 0.45)',
     eye: '#fef08a', radarStroke: 'rgba(56, 189, 248, 0.95)', radarFill: 'rgba(3, 105, 161, 0.85)',
   }),
   Object.freeze({
-    idx: 5, id: 'ember_blaze', name: '炽核炎机', skill: 'blaze', basicWallPierce: true,
+    idx: 5, id: 'ember_blaze', name: '毕方', skill: 'blaze', basicWallPierce: true,
     role: 'mage', roleLabel: '法师', roleIcon: '🔮', crest: 'horns', title: '越墙火炮 · 炙热雷阵',
     light: '#fed7aa', main: '#f97316', dark: '#9a3412', headDark: '#c2410c',
     glow: 'rgba(249, 115, 22, 0.72)', spine: 'rgba(249, 115, 22, 0.36)', spineCore: 'rgba(254, 215, 170, 0.45)',
     eye: '#fef08a', radarStroke: 'rgba(251, 146, 60, 0.95)', radarFill: 'rgba(124, 45, 18, 0.85)',
   }),
   Object.freeze({
-    idx: 6, id: 'coral_pulse', name: '赤潮狂战', skill: 'pulse', basicWallPierce: true,
+    idx: 6, id: 'coral_pulse', name: '夔', skill: 'pulse', basicWallPierce: true,
     role: 'warrior', roleLabel: '战士', roleIcon: '⚔️', crest: 'spikes', title: '裂地跃墙 · 震荡清场',
     light: '#fecdd3', main: '#fb7185', dark: '#9f1239', headDark: '#be123c',
     glow: 'rgba(251, 113, 133, 0.72)', spine: 'rgba(251, 113, 133, 0.36)', spineCore: 'rgba(254, 205, 211, 0.45)',
     eye: '#fef08a', radarStroke: 'rgba(253, 164, 175, 0.95)', radarFill: 'rgba(136, 19, 55, 0.85)',
   }),
   Object.freeze({
-    idx: 7, id: 'indigo_decoy', name: '苍影幻刃', skill: 'decoy', basicWallPierce: true,
+    idx: 7, id: 'indigo_decoy', name: '九尾狐', skill: 'decoy', basicWallPierce: true,
     role: 'assassin', roleLabel: '刺客', roleIcon: '🗡️', crest: 'twin', title: '穿墙瞬影 · 影爆收割',
     light: '#99f6e4', main: '#14b8a6', dark: '#134e4a', headDark: '#0f766e',
     glow: 'rgba(20, 184, 166, 0.72)', spine: 'rgba(20, 184, 166, 0.36)', spineCore: 'rgba(153, 246, 228, 0.45)',
     eye: '#fde047', radarStroke: 'rgba(45, 212, 191, 0.95)', radarFill: 'rgba(19, 78, 74, 0.85)',
   }),
   Object.freeze({
-    idx: 8, id: 'lime_barrage', name: '青岚游侠', skill: 'barrage', basicWallPierce: false,
+    idx: 8, id: 'lime_barrage', name: '文鳐鱼', skill: 'barrage', basicWallPierce: false,
     role: 'marksman', roleLabel: '射手', roleIcon: '🏹', crest: 'plume', title: '翻滚越墙 · 连弩矢雨',
     light: '#d9f99d', main: '#84cc16', dark: '#3f6212', headDark: '#4d7c0f',
     glow: 'rgba(132, 204, 22, 0.72)', spine: 'rgba(132, 204, 22, 0.36)', spineCore: 'rgba(217, 249, 157, 0.45)',
     eye: '#fef08a', radarStroke: 'rgba(163, 230, 53, 0.95)', radarFill: 'rgba(63, 98, 18, 0.85)',
   }),
   Object.freeze({
-    idx: 9, id: 'gold_greed', name: '曜金圣枢', skill: 'greed', basicWallPierce: true,
+    idx: 9, id: 'gold_greed', name: '鹿蜀', skill: 'greed', basicWallPierce: true,
     role: 'support', roleLabel: '辅助', roleIcon: '✨', crest: 'halo', title: '越障圣光 · 团队圣辉',
     light: '#fef9c3', main: '#eab308', dark: '#713f12', headDark: '#a16207',
     glow: 'rgba(234, 179, 8, 0.72)', spine: 'rgba(234, 179, 8, 0.36)', spineCore: 'rgba(254, 249, 195, 0.45)',
@@ -194,4 +194,8 @@ export function getHeroMaxHp(heroIdx, totalLen = 5, coreMod = null) {
   }
   const mult = CORE_MODULES[coreMod]?.hpMult || 1;
   return Math.round(raw * mult);
+}
+
+export function portraitPosition(index) {
+  return (index % 5) * 25 + '% ' + Math.floor(index / 5) * 100 + '%';
 }

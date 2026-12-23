@@ -1,13 +1,12 @@
 import { fillRoundedRect, roundedRect, strokeRoundedRect } from '../../../shared/canvas-path.js';
 /**
- * 《星轨地铁 · ORBIT METRO》纯 Canvas 2D 渲染器
+ * 《星河调度 · STAR TRANSIT》纯 Canvas 2D 渲染器
  * 渲染层与游戏模拟解耦 —— 仅接收只读 state 快照与 uiState，负责全部视觉绘制与坐标变换。
  */
 
 import {
   WORLD_WIDTH,
   WORLD_HEIGHT,
-  WORLD_CENTER,
   LINE_PALETTE,
   computeOctilinearPoints,
   measurePolyline,
@@ -15,15 +14,9 @@ import {
   distance,
 } from './maps.js';
 
-const COLOR_BG_CENTER = '#0f1726';
-const COLOR_BG_MID = '#0b0f17';
-const COLOR_BG_EDGE = '#070a10';
-const COLOR_WATER_AURA = 'rgba(29, 78, 216, 0.22)';
-const COLOR_WATER_RIM = '#1d4ed8';
-const COLOR_WATER_BODY = '#132a46';
-const COLOR_WATER_DEEP = 'rgba(7, 17, 34, 0.42)';
-const COLOR_WATER_CONTOUR = 'rgba(56, 189, 248, 0.17)';
-const COLOR_STATION_FILL = '#0b0f17';
+import { drawStarChart, magpie } from './galaxy.js';
+
+const COLOR_STATION_FILL = '#141a38';
 const COLOR_STATION_STROKE = '#f1f5f9';
 const COLOR_HUB_GOLD = '#e2a84b';
 const COLOR_HUB_BRIGHT = '#f8d483';
@@ -48,6 +41,35 @@ export function computeViewport(cssWidth, cssHeight) {
   const offsetY = (safeH - WORLD_HEIGHT * scale) * 0.5;
 
   return { scale, offsetX, offsetY, cssWidth: safeW, cssHeight: safeH };
+}
+
+/**
+ * Frame the occupied section of the river. A handful of stations should
+ * be usable on a phone before the network expands across the full map.
+ */
+export function networkViewport(cssWidth, cssHeight, stations) {
+  if (!stations.length) return computeViewport(cssWidth, cssHeight);
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (const { x, y } of stations) {
+    left = Math.min(left, x);
+    right = Math.max(right, x);
+    top = Math.min(top, y);
+    bottom = Math.max(bottom, y);
+  }
+  const width = right - left;
+  const height = bottom - top;
+  const padding = Math.min(48, cssWidth / 5, cssHeight / 5);
+  const scale = Math.min(2.25, (cssWidth - 2 * padding) / Math.max(1, width),
+    (cssHeight - 2 * padding) / Math.max(1, height),
+    cssWidth / (width + 145), cssHeight / (height + 144));
+  return {
+    cssWidth, cssHeight, scale,
+    offsetX: (cssWidth - (left + right) * scale) / 2,
+    offsetY: (cssHeight - (top + bottom) * scale) / 2,
+  };
 }
 
 export function screenToWorld(screenX, screenY, viewport) {
@@ -238,6 +260,8 @@ export class OrbitMetroRenderer {
     this.dpr = 1;
     this.animTime = 0;
     this.reducedMotion = false;
+    this.chart = null;
+    this.layoutKey = null;
   }
 
   setReducedMotion(flag) {
@@ -253,6 +277,7 @@ export class OrbitMetroRenderer {
       this.canvas.height = Math.round(h * this.dpr);
     }
     this.viewport = computeViewport(w, h);
+    this.layoutKey = null;
     return this.viewport;
   }
 
@@ -261,27 +286,34 @@ export class OrbitMetroRenderer {
     if (!ctx || !state) return;
     this.animTime = nowSec;
 
-    const { cssWidth, cssHeight, scale, offsetX, offsetY } = this.viewport;
+    const { cssWidth, cssHeight } = this.viewport;
+    const first = state.stations[0];
+    const center = uiState.center;
+    const key = [state.map.id, state.stations.length, first?.x, first?.y, cssWidth, cssHeight, center?.x, center?.y].join('/');
+    // A newly spawned station must not shift the target during a pointer drag.
+    if (this.layoutKey !== key && (!uiState.drag || this.layoutKey === null)) {
+      this.layoutKey = key;
+      this.viewport = networkViewport(cssWidth, cssHeight, state.stations);
+      if (center) {
+        const zoom = Math.max(1.1, this.viewport.scale * 1.7);
+        this.viewport.scale = zoom;
+        this.viewport.offsetX = cssWidth / 2 - center.x * zoom;
+        this.viewport.offsetY = cssHeight / 2 - center.y * zoom;
+      }
+      this.chart = null;
+    }
+    const { scale, offsetX, offsetY } = this.viewport;
     ctx.save();
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
 
-    // 1. 全画布深钛蓝图底色
-    this._drawBackdrop(ctx, cssWidth, cssHeight);
-
-    // 进入 1200×750 逻辑世界坐标系
+    this._drawBackdrop(ctx, state.map);
     ctx.translate(offsetX, offsetY);
     ctx.scale(scale, scale);
-
-    // 2. 世界级蓝图网格与星环刻度
-    this._drawBlueprintGrid(ctx, state.map);
-
-    // 3. 蓝宝石水系航道
-    this._drawWaterChannels(ctx, state.map);
 
     // 4. 统计共轨通道平行偏移
     const corridorOffsets = this._computeCorridorOffsets(state.lines);
 
-    // 5. 八向轨道线与跨河隧道门洞
+    // 5. 八向轨道线与桥梁门洞
     this._drawTransitLines(ctx, state, corridorOffsets);
 
     // 6. 智能线路建议脉冲引导线
@@ -294,7 +326,7 @@ export class OrbitMetroRenderer {
       this._drawInteractionPreview(ctx, state, uiState);
     }
 
-    // 8. 发光星轨列车与加挂车厢
+    // 8. 发光星路列车与加挂车厢
     this._drawTrains(ctx, state, corridorOffsets);
 
     // 9. 几何车站、黄金枢纽环、拥挤倒计时环与候车乘客
@@ -309,6 +341,32 @@ export class OrbitMetroRenderer {
       this._drawFirstLineGuide(ctx, state);
     }
 
+    if (state.phase === 'playing' && state.stations.length < 9 && scale > 0.7) {
+      this._drawStarNames(ctx, state.stations);
+    }
+    ctx.restore();
+  }
+
+  _drawStarNames(ctx, stations) {
+    const { scale } = this.viewport;
+    const distance = scale * 23 * this._markerScale() + 12;
+    const points = stations.map(st => worldToScreen(st.x, st.y, this.viewport));
+    ctx.save();
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.font = 'bold 14px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (const [index, name, color] of [[0, '甲站', '#b9eaff'], [1, '乙站', '#ffcfc4']]) {
+      if (!points[index]) continue;
+      const { x, y } = points[index];
+      const target = [y - distance, y + distance].find(py =>
+        py > 10 && py < this.viewport.cssHeight - 10 &&
+        points.every((p, i) => index === i || Math.abs(p.x - x) > 41 || Math.abs(p.y - py) > 30));
+      if (!target) continue;
+      fillRoundedRect(ctx, x - 21, target - 11, 42, 22, 8, '#10172ecf');
+      ctx.fillStyle = color;
+      ctx.fillText(name, x, target);
+    }
     ctx.restore();
   }
 
@@ -338,125 +396,55 @@ export class OrbitMetroRenderer {
     ctx.restore();
   }
 
-  _drawBackdrop(ctx, w, h) {
-    const grad = ctx.createRadialGradient(w * 0.5, h * 0.48, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.72);
-    grad.addColorStop(0, COLOR_BG_CENTER);
-    grad.addColorStop(0.58, COLOR_BG_MID);
-    grad.addColorStop(1, COLOR_BG_EDGE);
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, w, h);
-  }
-
-  _drawBlueprintGrid(ctx, map) {
-    ctx.save();
-
-    // 细密蓝图方格线
-    ctx.lineWidth = 1;
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.032)';
-    ctx.beginPath();
-    for (let x = 0; x <= WORLD_WIDTH; x += 40) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, WORLD_HEIGHT);
+  _drawBackdrop(ctx, map) {
+    const { cssWidth, cssHeight, scale, offsetX, offsetY } = this.viewport;
+    if (!this.chart) {
+      const resolution = Math.min(this.dpr, 1.5);
+      const chart = this.canvas.ownerDocument.createElement('canvas');
+      chart.width = Math.round(cssWidth * resolution);
+      chart.height = Math.round(cssHeight * resolution);
+      const bg = chart.getContext('2d');
+      bg.scale(resolution, resolution);
+      drawStarChart(bg, cssWidth, cssHeight);
+      bg.translate(offsetX, offsetY);
+      bg.scale(scale, scale);
+      bg.lineCap = 'round';
+      bg.lineJoin = 'round';
+      for (const channel of map.channels) {
+        const width = channel.halfWidth * 2;
+        // Continue the two ends into the margins when the full map is in view.
+        const points = channel.points;
+        const extend = (point, next) => ({
+          x: point.x + (point.x - next.x) * 16,
+          y: point.y + (point.y - next.y) * 16,
+        });
+        const route = [extend(points[0], points[1]), ...points,
+          extend(points[points.length - 1], points[points.length - 2])];
+        traceSmoothRiver(bg, route);
+        for (const [thickness, color] of [[width + 24, '#6789ec25'], [width + 3, '#beb8ee96'],
+          [width, '#494982'], [width * 0.76, '#6862a78a'], [width * 0.43, '#848aca61']]) {
+          bg.strokeStyle = color;
+          bg.lineWidth = thickness;
+          bg.stroke();
+        }
+        bg.strokeStyle = '#ffe8bc8c';
+        bg.lineWidth = 2;
+        bg.setLineDash([2,12,6,24]);
+        bg.stroke();
+        bg.setLineDash([]);
+        for (let i = 0; i < 140; i++) {
+          const pt = samplePolyline(points, i / 140);
+          const dx = Math.sin(i * 21.8) * width * 0.31;
+          const dy = Math.cos(i * 87.3) * width * 0.31;
+          bg.fillStyle = i % 7 ? '#f6e9ff92' : '#ffe6af';
+          bg.beginPath();
+          bg.arc(pt.x + dx, pt.y + dy, i % 7 ? 0.9 : 1.55, 0, Math.PI * 2);
+          bg.fill();
+        }
+      }
+      this.chart = chart;
     }
-    for (let y = 0; y <= WORLD_HEIGHT; y += 40) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(WORLD_WIDTH, y);
-    }
-    ctx.stroke();
-
-    // 主分区网格线
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.065)';
-    ctx.beginPath();
-    for (let x = 0; x <= WORLD_WIDTH; x += 120) {
-      ctx.moveTo(x, 0);
-      ctx.lineTo(x, WORLD_HEIGHT);
-    }
-    for (let y = 0; y <= WORLD_HEIGHT; y += 120) {
-      ctx.moveTo(0, y);
-      ctx.lineTo(WORLD_WIDTH, y);
-    }
-    ctx.stroke();
-
-    // 星环同心轨道刻度（呼应 cover.webp 的星轨美学）
-    const rings = map?.orbitalRings || [150, 265, 385];
-    for (let i = 0; i < rings.length; i += 1) {
-      const r = rings[i];
-      ctx.beginPath();
-      ctx.arc(WORLD_CENTER.x, WORLD_CENTER.y, r, 0, Math.PI * 2);
-      ctx.strokeStyle = i === 1 ? 'rgba(226, 168, 75, 0.09)' : 'rgba(56, 189, 248, 0.075)';
-      ctx.lineWidth = i === 1 ? 1.25 : 1;
-      if (i === 0) ctx.setLineDash([6, 8]);
-      else ctx.setLineDash([]);
-      ctx.stroke();
-    }
-    ctx.setLineDash([]);
-
-    // 外环 12 方位微刻度线
-    const outerR = rings[rings.length - 1] || 385;
-    ctx.strokeStyle = 'rgba(203, 213, 225, 0.09)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let k = 0; k < 24; k += 1) {
-      const ang = (k / 24) * Math.PI * 2;
-      const tickLen = k % 6 === 0 ? 14 : 6;
-      ctx.moveTo(WORLD_CENTER.x + Math.cos(ang) * (outerR - tickLen * 0.5), WORLD_CENTER.y + Math.sin(ang) * (outerR - tickLen * 0.5));
-      ctx.lineTo(WORLD_CENTER.x + Math.cos(ang) * (outerR + tickLen * 0.5), WORLD_CENTER.y + Math.sin(ang) * (outerR + tickLen * 0.5));
-    }
-    ctx.stroke();
-
-    // 极简地图边界细框
-    ctx.strokeStyle = 'rgba(148, 163, 184, 0.1)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(10, 10, WORLD_WIDTH - 20, WORLD_HEIGHT - 20);
-
-    ctx.restore();
-  }
-
-  _drawWaterChannels(ctx, map) {
-    if (!map || !map.channels || map.channels.length === 0) return;
-
-    ctx.save();
-    ctx.lineCap = 'round';
-    ctx.lineJoin = 'round';
-
-    for (const channel of map.channels) {
-      const w = channel.halfWidth * 2;
-
-      // 1. 柔和蓝宝石外辉光
-      traceSmoothRiver(ctx, channel.points);
-      ctx.strokeStyle = COLOR_WATER_AURA;
-      ctx.lineWidth = w + 22;
-      ctx.stroke();
-
-      // 2. 发光蓝河岸边线
-      traceSmoothRiver(ctx, channel.points);
-      ctx.strokeStyle = COLOR_WATER_RIM;
-      ctx.lineWidth = w + 4;
-      ctx.stroke();
-
-      // 3. 深邃蓝宝石主河道
-      traceSmoothRiver(ctx, channel.points);
-      ctx.strokeStyle = COLOR_WATER_BODY;
-      ctx.lineWidth = w - 2;
-      ctx.stroke();
-
-      // 4. 河心深水暗槽
-      traceSmoothRiver(ctx, channel.points);
-      ctx.strokeStyle = COLOR_WATER_DEEP;
-      ctx.lineWidth = channel.halfWidth * 0.85;
-      ctx.stroke();
-
-      // 5. 缓慢流动的地形等高水纹线
-      traceSmoothRiver(ctx, channel.points);
-      ctx.strokeStyle = COLOR_WATER_CONTOUR;
-      ctx.lineWidth = 1.6;
-      ctx.setLineDash([22, 18, 8, 16]);
-      ctx.lineDashOffset = this.reducedMotion ? 0 : -this.animTime * 14;
-      ctx.stroke();
-      ctx.setLineDash([]);
-    }
-
-    ctx.restore();
+    ctx.drawImage(this.chart, 0, 0, cssWidth, cssHeight);
   }
 
   _computeCorridorOffsets(lines) {
@@ -530,10 +518,10 @@ export class OrbitMetroRenderer {
         ctx.lineWidth = 1.3;
         ctx.stroke();
 
-        // 5. 跨河隧道门洞标识
+        // 5. 桥梁标记
         if (seg.crossings && seg.crossings.length > 0) {
           for (const cross of seg.crossings) {
-            this._drawTunnelMarker(ctx, cross.x, cross.y, line.color);
+            this._drawBridge(ctx, cross.x, cross.y, line.color);
           }
         }
       }
@@ -583,20 +571,19 @@ export class OrbitMetroRenderer {
     ctx.restore();
   }
 
-  _drawTunnelMarker(ctx, x, y, color) {
+  _drawBridge(ctx, x, y, color) {
     ctx.save();
-    ctx.fillStyle = '#0b0f17';
-    ctx.strokeStyle = '#38bdf8';
-    ctx.lineWidth = 2;
+    ctx.translate(x, y);
+    const size = Math.max(0.8, Math.min(1.6, 0.85 / this.viewport.scale));
+    ctx.scale(size, size);
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2.25;
+    ctx.fillStyle = '#171538';
     ctx.beginPath();
-    ctx.arc(x, y, 7.5, 0, Math.PI * 2);
+    ctx.arc(0, 0, 14, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
-
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.arc(x, y, 3.2, 0, Math.PI * 2);
-    ctx.fill();
+    magpie(ctx, 2, 0, 0.55, '#ffe4a9');
     ctx.restore();
   }
 
@@ -682,9 +669,9 @@ export class OrbitMetroRenderer {
         ctx.lineWidth = 2.8;
         ctx.stroke();
         const label = blocked
-          ? `隧道不足 (需 ${uiState.preview?.tunnelDelta || 1})`
+          ? `桥梁不足 (需 ${uiState.preview?.tunnelDelta || 1})`
           : uiState.preview?.tunnelDelta > 0
-            ? `插入站点 · 隧道 -${uiState.preview.tunnelDelta}`
+            ? `插入站点 · 桥梁 -${uiState.preview.tunnelDelta}`
             : '松手插入站点';
         this._drawBadgePill(
           ctx,
@@ -740,11 +727,11 @@ export class OrbitMetroRenderer {
 
       const mid = samplePolyline(pts, 0.5);
       if (blocked) {
-        this._drawBadgePill(ctx, mid.x, mid.y - 16, `隧道不足 (需 ${preview.tunnelDelta})`, COLOR_DANGER, '#ffffff');
+        this._drawBadgePill(ctx, mid.x, mid.y - 16, `桥梁不足 (需 ${preview.tunnelDelta})`, COLOR_DANGER, '#ffffff');
       } else if (preview?.willBeLoop) {
-        this._drawBadgePill(ctx, mid.x, mid.y - 16, '星环闭合 ↻', '#2dd4bf', '#081515');
+        this._drawBadgePill(ctx, mid.x, mid.y - 16, '环线闭合 ↻', '#2dd4bf', '#081515');
       } else if (preview && preview.tunnelDelta > 0) {
-        this._drawBadgePill(ctx, mid.x, mid.y - 16, `跨河隧道 -${preview.tunnelDelta}`, '#38bdf8', '#08111c');
+        this._drawBadgePill(ctx, mid.x, mid.y - 16, `桥梁 -${preview.tunnelDelta}`, '#38bdf8', '#08111c');
       }
     }
 
@@ -758,8 +745,10 @@ export class OrbitMetroRenderer {
     const padX = 9;
     const h = 22;
     const w = textW + padX * 2;
-    const rx = Math.max(12, Math.min(WORLD_WIDTH - w - 12, x - w * 0.5));
-    const ry = Math.max(12, Math.min(WORLD_HEIGHT - h - 12, y - h * 0.5));
+    const { cssWidth, cssHeight, scale, offsetX, offsetY } = this.viewport;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    const rx = Math.max(6, Math.min(cssWidth - w - 6, x * scale + offsetX - w * 0.5));
+    const ry = Math.max(6, Math.min(cssHeight - h - 6, y * scale + offsetY - h * 0.5));
 
     ctx.fillStyle = bgColor;
     ctx.beginPath();
@@ -852,6 +841,8 @@ export class OrbitMetroRenderer {
     ctx.translate(x, y);
     ctx.rotate(angle);
 
+    const size = Math.max(1, Math.min(2, 0.59 / this.viewport.scale));
+    ctx.scale(size, size);
     const w = isCarriage ? 22 : isExpress ? 30 : 26;
     const h = isCarriage ? 12.5 : 14;
     const r = isCarriage ? 4 : 6.5;
@@ -904,21 +895,60 @@ export class OrbitMetroRenderer {
     ctx.restore();
   }
 
+  _markerScale() {
+    return Math.max(0.68 / this.viewport.scale, Math.min(1, 1.46 / this.viewport.scale));
+  }
+
   _drawStations(ctx, state, uiState) {
-    const hoverId = uiState.hoverStation?.id || null;
+    const hoverId = uiState.hoverStation?.id ?? null;
     const snapId = uiState.drag?.snapStation?.id || null;
 
+    const compact = this.viewport.scale < 0.72 || (state.stations.length > 14 && this.viewport.scale < 1);
     for (const st of state.stations) {
       const popScale = (this.reducedMotion || st.spawnAge >= 1)
         ? 1
         : 0.4 + 0.6 * (1 - Math.pow(1 - st.spawnAge, 3)) + Math.sin(st.spawnAge * Math.PI) * 0.14;
       const baseR = st.isInterchange ? 15.5 : 12.2;
       const isFailed = state.failedStationId === st.id;
-      const isHighlighted = hoverId === st.id || snapId === st.id;
+      const isHighlighted = hoverId === st.id || snapId === st.id || uiState.selectedStationId === st.id;
+      const markerScale = this._markerScale();
 
       ctx.save();
       ctx.translate(st.x, st.y);
-      ctx.scale(popScale, popScale);
+      ctx.scale(popScale * markerScale, popScale * markerScale);
+
+      if (compact) {
+        // The station itself becomes a count. Rows of tiny passengers and
+        // independent countdown labels would obscure neighboring stations.
+        const size = Math.min(1.5, Math.max(1, this.viewport.scale * 1.6));
+        ctx.scale(size / (markerScale * this.viewport.scale), size / (markerScale * this.viewport.scale));
+        const waiting = st.passengers.length;
+        const crowded = st.rescueSeconds != null;
+        const outline = crowded ? '#ff7779' : st.isInterchange ? COLOR_HUB_BRIGHT : '#f5ebe1';
+        if (isHighlighted || crowded) {
+          ctx.strokeStyle = isHighlighted ? '#8deeff' : '#ff697e';
+          ctx.lineWidth = 2.8;
+          ctx.beginPath();
+          ctx.arc(0, 0, 12.5, -Math.PI / 2, Math.PI * 2 * (isHighlighted ? 1 : st.overcrowdRatio) - Math.PI / 2);
+          ctx.stroke();
+        }
+        traceStationShape(ctx, st.shape, 0, 0, st.isInterchange ? 10.4 : 9);
+        ctx.fillStyle = crowded ? '#9f2138' : waiting >= st.capacity - 1 ? '#854320' : '#141d40';
+        ctx.fill();
+        ctx.strokeStyle = outline;
+        ctx.lineWidth = 1.65;
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+        if (waiting > 0) {
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#fff9e7';
+          ctx.font = 'bold 10px system-ui,sans-serif';
+          ctx.fillText(String(waiting), 0, st.shape === 'triangle' ? 2.5 : 0.4, 13);
+        }
+        ctx.restore();
+        continue;
+      }
 
       // 1. 悬停 / 吸附磁吸外圈
       if (isHighlighted) {
@@ -968,11 +998,11 @@ export class OrbitMetroRenderer {
 
       if (st.rescueSeconds != null) {
         ctx.save();
-        const label = `${st.passengers.length}/${st.capacity} · ${st.rescueSeconds}s`;
+        const label = this.viewport.scale < 0.9 || state.stations.length > 14 ? st.rescueSeconds + '秒' : st.passengers.length + '/' + st.capacity + ' · ' + st.rescueSeconds + '秒';
         ctx.font = '700 13.5px ui-monospace, "JetBrains Mono", system-ui, sans-serif';
-        const pillW = Math.max(70, ctx.measureText(label).width + 16);
+        const pillW = ctx.measureText(label).width + 12;
         const pillH = 22;
-        const py = Math.max(-st.y + 18, -baseR - 30);
+        const py = -baseR - 22;
         const bg = st.overcrowdRatio >= 0.6 ? '#be123c' : '#92400e';
         fillRoundedRect(ctx, -pillW * 0.5, py - pillH * 0.5, pillW, pillH, 11, bg);
         strokeRoundedRect(ctx, -pillW * 0.5, py - pillH * 0.5, pillW, pillH, 11, 'rgba(255,246,221,0.35)', 1);
@@ -983,7 +1013,7 @@ export class OrbitMetroRenderer {
         ctx.restore();
       }
 
-      // 3. 黄金换乘枢纽外星环（双倍容量视觉辨识）
+      // 3. 黄金换乘枢纽外环线（双倍容量视觉辨识）
       if (st.isInterchange) {
         ctx.beginPath();
         ctx.arc(0, 0, baseR + 6.5, 0, Math.PI * 2);
@@ -1038,16 +1068,21 @@ export class OrbitMetroRenderer {
   }
 
   _drawWaitingPassengers(ctx, st, baseR) {
-    const placeLeft = st.x > WORLD_WIDTH - 145;
+    const { scale, offsetX, cssWidth } = this.viewport;
+    const screenX = st.x * scale + offsetX;
+    const placeLeft = screenX > cssWidth / 2;
+    const size = this._markerScale();
+    ctx.save();
+    ctx.translate(st.x, st.y);
+    ctx.scale(size, size);
     const dir = placeLeft ? -1 : 1;
-    const perRow = 6;
+    const perRow = 4;
     const gapX = 11.5;
     const gapY = 12;
-    const startX = st.x + dir * (baseR + 15);
+    const startX = dir * (baseR + 10);
     const totalRows = Math.ceil(st.passengers.length / perRow);
-    const startY = st.y - ((totalRows - 1) * gapY) * 0.5 - 6;
+    const startY = -((totalRows - 1) * gapY) * 0.5;
 
-    ctx.save();
     for (let i = 0; i < st.passengers.length; i += 1) {
       const p = st.passengers[i];
       const col = i % perRow;

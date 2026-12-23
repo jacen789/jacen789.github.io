@@ -8,7 +8,7 @@ import {
 } from '../core/constants.js';
 import { getLengthTier } from '../core/roster.js';
 import { drawNameplate, roundRectPath } from './nameplate.js';
-import { drawMechaRoleChassis } from './sprites.js';
+import { drawBeast } from './sprites.js';
 
 export { drawNameplate, roundRectPath };
 
@@ -110,7 +110,7 @@ export function drawHead(ctx, cx, cy, scale, angle, skin, heroAccent = null, spr
     return;
   }
   const teamRim = relation === 'self' ? '#fde047' : relation === 'ally' ? '#38bdf8' : '#f43f5e';
-  drawMechaRoleChassis(ctx, 24 * scale, headSkin, teamRim);
+  drawBeast(ctx, 24 * scale, headSkin, teamRim);
   ctx.restore();
 }
 
@@ -738,7 +738,7 @@ export function drawDecoyMech(ctx, dc, myTeam = 0, inView = null, elapsed = 0) {
   ctx.font = '700 9.5px system-ui, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillStyle = light;
-  ctx.fillText(isAlly ? '镜像' : '全息镜像', 0, -26);
+  ctx.fillText(isAlly ? '镜像' : '幻术镜像', 0, -26);
   ctx.restore();
 }
 
@@ -765,7 +765,7 @@ export function drawAfterimages(ctx, afterimages, sprites, inView = () => true, 
       const sz = 104 * sc;
       ctx.drawImage(sprite, -sz * 0.5, -sz * 0.5, sz, sz);
     } else {
-      drawMechaRoleChassis(ctx, 20 * sc, teamSkin, rimColor);
+      drawBeast(ctx, 20 * sc, teamSkin, rimColor);
     }
     ctx.restore();
   }

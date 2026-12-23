@@ -4,6 +4,7 @@
 
 @layer tokens {
   :root {
+    --story-font: "Noto Serif CJK SC", "Songti SC", STSong, SimSun, serif;
     --bg: #070c14;
     --panel: #101929;
     --panel-border: rgba(148, 163, 184, 0.2);

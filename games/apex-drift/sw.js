@@ -1,18 +1,32 @@
 importScripts('../../shared/sw-shell.js');
 
 const CACHE_PREFIX = 'apex-drift-';
-const CACHE_NAME = `${CACHE_PREFIX}v20`;
+const CACHE_NAME = `${CACHE_PREFIX}v21`;
 const APP_SHELL = [
   './',
+  '../../shared/story.js',
+  '../../shared/story.css',
+  '../../shared/story-records.js',
+  '../../shared/fonts/brush.woff2',
   './index.html',
+  './classic.html',
+  './js/classic.js',
+  './js/stride.js',
+  './js/scene.js',
+  './js/giant.js',
+  './js/valley.js',
+  './css/story.css',
   './manifest.webmanifest',
   './cover.webp',
   './icons/icon.svg',
+  './icons/icon-512.png',
+  './icons/icon-192.png',
   './css/apex-drift.css',
   './js/app.js',
   './js/audio.js',
   './js/engine.js',
   './js/render.js',
+  './js/sunset.js',
   '../../shared/app-kit.js',
   '../../shared/canvas-path.js',
   '../../shared/celebrate.js',

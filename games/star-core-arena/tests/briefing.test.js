@@ -44,3 +44,33 @@ test('the HUD uses the shared match clock for guests and the simulation clock fo
   hud.syncHUD(world);
   assert.match(hud.elGoal.textContent, /^00:09 · /);
 });
+
+test('pre-match edits stay in the host seat until a friend joins', async () => {
+  const { applyTeamSelection, syncControllerLocalProfile } = await import('../js/net/room-session.js');
+  const occupant = { id: 0, color: 3, name: '山', team: 0, ready: false };
+  const ctrl = {
+    host: true, connected: false, localId: 0, players: [occupant], profiles: [],
+    localProfile: { color: 3, name: '山', team: 0, coreMod: 0 },
+    refreshSwatches() {},
+    refreshDuelModeUI() { assert.equal(occupant.team, 1); },
+  };
+  applyTeamSelection(ctrl, 1);
+  ctrl.localProfile.color = 6;
+  ctrl.localProfile.name = '云';
+  syncControllerLocalProfile(ctrl);
+  assert.equal(occupant.name, '云');
+  assert.equal(occupant.team, 1);
+  assert.equal(occupant.color, 6);
+  assert.equal(ctrl.profiles[0].color, 6);
+});
+
+test('each of the ten save slots has a distinct beast and a documented source', async () => {
+  const { BEAST_TALES } = await import('../js/ui/lobby.js');
+  assert.deepEqual(HERO_ROSTER.map(h => h.name), ['鸾鸟','蛊雕','旋龟','狰','应龙','毕方','夔','九尾狐','文鳐鱼','鹿蜀']);
+  HERO_ROSTER.forEach((hero, i) => {
+    assert.equal(hero.idx, i);
+    const [chapter, story] = BEAST_TALES[hero.skill];
+    assert.match(chapter, /经$/);
+    assert.ok(story.length >= 10);
+  });
+});

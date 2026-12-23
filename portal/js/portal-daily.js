@@ -54,9 +54,7 @@ export function bindDailyTour(works) {
 
   const challenges = works.map(work => {
     const result = el('small');
-    const link = el('a', { class: 'daily-pip', href: work.dailyHref },
-      el('img', { width: 60, height: 38, alt: '', loading: 'lazy', src: work.card.querySelector('img').src }),
-      work.title, result);
+    const link = el('a', { class: 'daily-pip', href: work.dailyHref }, work.title, result);
     entries.append(link);
     return { ...work, clock: work.daily.dataset.clock, result, entry: link };
   });

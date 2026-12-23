@@ -1,6 +1,6 @@
 import { downloadBlob, shareContent } from '../../../../shared/app-kit.js';
 import { APP_VERSION, CORE_MODULES, DEFAULT_HERO_SKIN, HERO_ROSTER, SKILL_TYPES } from '../core/constants.js';
-import { drawMechaRoleChassis } from '../render/sprites.js';
+import { drawBeast } from '../render/sprites.js';
 
 export function renderBattlePoster(matchData = {}, opts = {}) {
   const createCanvas = opts.createCanvas || ((w, h) => {
@@ -41,7 +41,7 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, W, H);
 
-  // Subtle orbital telemetry ring backdrop
+  // Halo behind the battle record
   ctx.save();
   ctx.strokeStyle = victory ? 'rgba(226, 168, 75, 0.08)' : 'rgba(244, 63, 94, 0.08)';
   ctx.lineWidth = 2;
@@ -63,12 +63,13 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillStyle = victory ? '#fde68a' : '#fda4af';
-  ctx.font = '900 44px system-ui, sans-serif';
-  ctx.fillText(victory ? '🏆 5v5 阵营凯旋' : '⚔️ 5v5 战绩档案', W * 0.5, 92);
+  ctx.font = '900 48px "Songti SC", "Noto Serif CJK SC", serif';
+  ctx.fillText(victory ? '昆仑对战 · 昆仑凯旋' : '昆仑对战 · 问战昆仑', W * 0.5, 92);
 
   ctx.fillStyle = '#94a3b8';
   ctx.font = '600 18px system-ui, sans-serif';
-  ctx.fillText(matchData.reason || '星核竞技场 · 5v5 峡谷攻防', W * 0.5, 138);
+  const result = matchData.reason || '昆仑对战 · 5v5 昆仑守阙';
+  ctx.fillText(result + (matchData.usedAI ? '  ·  含 AI 托管' : ''), W * 0.5, 138, W - 112);
 
   // Team score pill
   ctx.fillStyle = 'rgba(13, 21, 36, 0.9)';
@@ -91,37 +92,28 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
   ctx.lineWidth = 2.5;
   ctx.strokeRect(54, 276, W - 108, 170);
 
-  // Hero vector mecha chassis portrait
   ctx.save();
-  ctx.beginPath();
-  ctx.arc(138, 360, 50, 0, Math.PI * 2);
-  ctx.fillStyle = 'rgba(7, 12, 20, 0.9)';
-  ctx.fill();
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.3)';
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.translate(138, 360);
-  ctx.rotate(-0.35);
-  drawMechaRoleChassis(ctx, 22, hero, hero.main);
+  ctx.translate(132, 360);
+  drawBeast(ctx, 57, hero, hero.main, true);
   ctx.restore();
 
   ctx.textAlign = 'left';
   ctx.fillStyle = '#f8fafc';
   ctx.font = '800 28px system-ui, sans-serif';
-  ctx.fillText(`${matchData.playerName || '我'} · ${hero.roleIcon}${hero.name}`, 208, 326);
+  ctx.fillText(`${matchData.playerName || '我'} · ${hero.roleIcon}${hero.name}`, 208, 326, W - 268);
   ctx.fillStyle = '#cbd5e1';
   ctx.font = '600 18px system-ui, sans-serif';
-  const modTxt = modMeta ? `   星核：${modMeta.name}` : '';
+  const modTxt = modMeta ? `   灵印：${modMeta.name}` : '';
   ctx.fillText(`终极技：${skill.icon || ''}${skill.name || ''}${modTxt}   ${matchData.mvpBadge ? `🏅 本局 ${matchData.mvpBadge}` : ''}`, 208, 364, W - 268);
 
   ctx.fillStyle = '#fde68a';
   ctx.font = '800 22px system-ui, sans-serif';
-  ctx.fillText(`K/D/A: ${kills}/${deaths}/${assists}   输出: ${damage}   治疗: ${healing}   峰值星能: ${maxLen}   连杀: ×${maxCombo}`, 208, 406, W - 268);
+  ctx.fillText(`K/D/A: ${kills}/${deaths}/${assists}   输出: ${damage}   治疗: ${healing}   峰值灵力: ${maxLen}   连杀: ×${maxCombo}`, 208, 406, W - 268);
 
   // Scoreboard
   ctx.fillStyle = '#94a3b8';
   ctx.font = '700 17px system-ui, sans-serif';
-  ctx.fillText('全场 5v5 英雄表现', 60, 484);
+  ctx.fillText('十灵战绩  /  5v5', 60, 484);
 
   let y = 514;
   for (let i = 0; i < players.length; i++) {
@@ -133,7 +125,8 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
     ctx.fillStyle = p.team === 0 ? '#7dd3fc' : '#fda4af';
     ctx.font = '700 17px system-ui, sans-serif';
     const badge = p.mvpBadge ? ` [${p.mvpBadge}]` : '';
-    ctx.fillText(`${p.team === 0 ? '🔵' : '🔴'} ${p.name || pHero.name} (${pHero.name})${badge}`, 72, y + 23, 410);
+    const label = p.name && p.name !== pHero.name ? p.name + ' · ' + pHero.name : pHero.name;
+    ctx.fillText(`${p.team === 0 ? '🔵' : '🔴'} ${label}${badge}`, 72, y + 23, 410);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#fde68a';
@@ -141,16 +134,16 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
     ctx.fillStyle = '#fda4af';
     ctx.fillText(`${Math.round(p.damageDealt || 0)}伤`, 735, y + 23);
     ctx.fillStyle = '#94a3b8';
-    ctx.fillText(`${p.length || p.maxLen || 5}能`, 828, y + 23);
+    ctx.fillText(`${p.length || p.maxLen || 5}灵`, 828, y + 23);
     y += 52;
   }
 
   // Footer watermark
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#64748b';
+  ctx.fillStyle = '#9fbdbd';
   ctx.font = '600 15px system-ui, sans-serif';
-  const dur = Math.max(0, Math.round(matchData.durationSec || 0));
-  ctx.fillText(`星核竞技场 v${APP_VERSION} · 用时 ${Math.floor(dur / 60)}分${dur % 60}秒 · 纯前端零服务器极速对战`, W * 0.5, H - 56);
+  const dur = Math.max(0, Math.floor(matchData.durationSec || 0));
+  ctx.fillText(`两阙守玉  ·  用时 ${Math.floor(dur / 60)}分${dur % 60}秒  ·  jacen789.github.io`, W * 0.5, H - 56);
 
   return canvas;
 }
@@ -176,7 +169,7 @@ export function downloadBattlePoster(matchData, filename = `star-core-arena-v${A
       }
       if (typeof File === 'function' && typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
         const file = new File([blob], filename, { type: 'image/png' });
-        const status = await shareContent({ title: '星核竞技场战报', files: [file] });
+        const status = await shareContent({ title: '昆仑对战战报', files: [file] });
         if (status === 'shared' || status === 'cancelled') return;
       }
       downloadBlob(blob, filename);

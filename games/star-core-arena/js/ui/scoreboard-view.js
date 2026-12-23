@@ -1,4 +1,4 @@
-import { ARENA_BASES, TEAM_BLUE, TEAM_RED } from '../core/constants.js';
+import { HERO_ROSTER, ARENA_BASES, TEAM_BLUE, TEAM_RED } from '../core/constants.js';
 import { escapeHtml } from '../core/math.js';
 import { pilotSummary, formatElapsed } from '../core/battle-guide.js';
 import { getTeamBase } from '../engine/objectives.js';
@@ -37,7 +37,7 @@ function _buildGameOverMvpRow(doc, e) {
       'span',
       'go-mvp-hero',
       makeDot(doc, e.color),
-      domNode(doc, 'span', '', `${e.team === TEAM_RED ? '🔴' : '🔵'} ${e.icon || ''}${e.name || '英雄'}`),
+      domNode(doc, 'span', '', `${e.team === TEAM_RED ? '🔴' : '🔵'} ${e.icon || ''}${e.name || '神兽'}`),
       makeMvpTag(doc, e.mvpBadge),
     ),
     domNode(doc, 'span', 'go-mvp-kda', `${e.kills || 0}/${e.deaths || 0}/${e.assists || 0}`),
@@ -65,10 +65,15 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
     view.elOverReason.classList.toggle('danger', !victory);
   }
   if (view.elOverEyebrow) {
-    const base = world.usedSoloAssist ? '5v5 · 单人辅助' : '5v5 · 峡谷攻防';
+    const base = world.usedSoloAssist ? '5v5 · 单人辅助' : '5v5 · 昆仑守阙';
     view.elOverEyebrow.textContent = world.usedAIThisRun ? `${base} · 含 AI 托管` : base;
   }
-  if (view.elOverHeading) view.elOverHeading.textContent = victory ? '攻破敌方水晶' : '我方水晶失守';
+  const beast = HERO_ROSTER[local?.heroIdx]?.name || '神兽';
+  if (view.elOverHeading) view.elOverHeading.textContent = victory ? beast + '凯旋，敌方灵玉已破' : '我方灵玉失守，' + beast + '再战';
+  const details = view.doc?.getElementById?.('go-stats');
+  if (details) details.open = false;
+  const card = view.elOvOver?.querySelector?.('.overlay-card');
+  if (card) card.scrollTop = 0;
   if (view.elGoScore) view.elGoScore.textContent = `🔵 ${tk[0] || 0} : ${tk[1] || 0} 🔴`;
   if (view.elGoSlays) view.elGoSlays.textContent = `${local?.kills || 0}/${local?.deaths || 0}/${local?.assists || 0}`;
   if (view.elGoLength) view.elGoLength.textContent = String(len);
@@ -91,8 +96,8 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
 
   if (view.elGoTeamSummary) {
     view.elGoTeamSummary.textContent = victory
-      ? '我方水晶剩余 ' + (myTeam === TEAM_BLUE ? bHp : rHp) + ' 点生命'
-      : '敌方水晶剩余 ' + (myTeam === TEAM_BLUE ? rHp : bHp) + ' 点生命';
+      ? '我方灵玉剩余 ' + (myTeam === TEAM_BLUE ? bHp : rHp) + ' 点生命'
+      : '敌方灵玉剩余 ' + (myTeam === TEAM_BLUE ? rHp : bHp) + ' 点生命';
   }
   const summary = view.doc?.getElementById?.('go-pilot-summary');
   if (summary) summary.textContent = pilotSummary(local, victory, world.usedSoloAssist);
@@ -117,7 +122,7 @@ function _buildLbRow(doc, e) {
       'lb-hero',
       domNode(doc, 'span', 'lb-team-badge', badge),
       makeDot(doc, e.color),
-      domNode(doc, 'span', 'lb-name', `${e.icon || ''}${e.name || '英雄'}`),
+      domNode(doc, 'span', 'lb-name', `${e.icon || ''}${e.name || '神兽'}`),
       !e.alive && (e.respawnTimer || 0) > 0 ? domNode(doc, 'span', 'lb-respawn-tag', `⏳${Math.ceil(e.respawnTimer)}s`) : null,
       makeMvpTag(doc, e.mvpBadge),
     ),
@@ -165,7 +170,7 @@ export function renderLeaderboard(view, world, force = false, fallbackColHeadHtm
         'div',
         'lb-col',
         domNode(doc, 'div', `lb-team-divider ${cls}`, `${label} (${list.length})`),
-        domNode(doc, 'div', 'lb-head-row', ...['英雄', '阶', 'K/D/A', '伤害', '星能'].map((t) => domNode(doc, 'span', '', t))),
+        domNode(doc, 'div', 'lb-head-row', ...['神兽', '阶', 'K/D/A', '伤害', '灵力'].map((t) => domNode(doc, 'span', '', t))),
         ...list.map((e) => _buildLbRow(doc, e)),
       );
     view.elLbBody.replaceChildren(

@@ -330,7 +330,7 @@ export function resolveMechCollision(world, mech) {
         return Math.abs(sdx) <= segHit && Math.abs(sdy) <= segHit && sdx * sdx + sdy * sdy <= segHit2;
       });
     if (hitDecoy) {
-      damageMech(world, mech, 34, dc.owner, '触发敌方全息诡雷', {
+      damageMech(world, mech, 34, dc.owner, '触发敌方幻术诡雷', {
         bounceOnSurvive: true,
         sourcePt: dc,
         mode: 'cut',
@@ -388,7 +388,7 @@ export function checkGraze(world, mech, dt) {
       world.spawnBurst(mech.x, mech.y, 1, 5);
       if (mech.id === world.localMechId) {
         world.pushSound('graze');
-        world.addPopup(mech.x, mech.y - 20, `⚡ 闪避 +1星能 · -${cdRefund}s CD`, '#7dd3fc', 0.95, 0.78);
+        world.addPopup(mech.x, mech.y - 20, `⚡ 闪避 +1灵力 · -${cdRefund}s CD`, '#7dd3fc', 0.95, 0.78);
       }
       if (mech.playerId >= 0) {
         world.pushNetFx('graze', mech.playerId, mech.x, mech.y);

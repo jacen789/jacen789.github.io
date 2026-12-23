@@ -98,7 +98,7 @@ export function checkLocalTierPopup(world, mech) {
     const prevMajor = LENGTH_TIERS[prevIdx]?.majorTier || 1;
     const isMajorUp = t.majorTier > prevMajor;
     const msg = t.level >= 25
-      ? '👑 5阶5级满级至尊！星皇降临！'
+      ? '👑 5阶5级满级至尊！神君降临！'
       : isMajorUp
         ? `${t.icon} 突破 ${t.majorName}（${t.label}）！全技能威能进阶！`
         : `📈 升至 ${t.label}（${t.lvLabel} · 威能 +${Math.round((t.scale - 1) * 100)}%）`;

@@ -23,7 +23,7 @@ function readImage(file) {
   });
 }
 
-export function bindFileImport() {
+export function bindFileImport(pendingUpdate) {
   const dialog = document.getElementById('import-dialog');
   const input = document.getElementById('import-file');
   const status = document.getElementById('import-status');
@@ -55,6 +55,14 @@ export function bindFileImport() {
         payload: { name: file.name || 'image.png', dataUrl: await readImage(file) },
       };
       if (id !== request) return;
+      const update = await pendingUpdate(new URL(route.href, document.baseURI).href);
+      if (id !== request) return;
+      if (update) {
+        showPicker('正在更新离线工具…');
+        const ready = await update();
+        if (id !== request) return;
+        if (!ready) return showPicker('工具需要联网更新。也可以直接进入本机版本，再选择文件。');
+      }
       if (!handoffSend(route.target, route.payload)) {
         return showPicker('临时存储空间不足或不可用，请在对应工具内打开文件。');
       }

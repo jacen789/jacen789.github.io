@@ -47,6 +47,7 @@ export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
   const myRow = players.find((p) => p.isSelf);
   downloadBattlePoster({
     victory: win,
+    usedAI: Boolean(world.usedAIThisRun || world.aiEnabled),
     heroIdx: local?.heroIdx ?? soloHeroIdx,
     coreMod: local?.coreMod ?? world.preferredCoreMod ?? 0,
     playerName: local?.name || '我',
@@ -93,6 +94,7 @@ export function exportMultiplayerBattlePoster(world, multiplayer, soloHeroIdx, s
   const rawDurationMs = m.summary?.duration || m.simTime || 0;
   downloadBattlePoster({
     victory: win,
+    usedAI: Boolean(world.usedAIThisRun || world.aiEnabled),
     heroIdx: me?.heroIdx ?? me?.color ?? local?.heroIdx ?? soloHeroIdx,
     coreMod: me?.coreMod ?? local?.coreMod ?? world.preferredCoreMod ?? 0,
     playerName: me?.name || multiplayer.playerName?.(multiplayer.localId) || '我',
@@ -123,7 +125,7 @@ export function renderCareerModal(careerStore) {
       ['总 K/D/A', `${s.totalKills}/${s.totalDeaths}/${s.totalAssists}`],
       ['累计 MVP', `${s.totalMvps}`],
       ['最高连杀', `×${s.bestCombo}`],
-      ['峰值星能', s.matches > 0 ? `${s.bestLength}` : '0'],
+      ['峰值灵力', s.matches > 0 ? `${s.bestLength}` : '0'],
       ['联机对局', `${s.mpMatches}`],
       ['已解锁成就', `${s.unlockedCount}/${s.totalAchievements}`],
     ];

@@ -95,15 +95,15 @@ test('camera-pwa icons and manifest declare theme colors and local assets', () =
   }
 });
 
-test('camera-pwa index.html, gl-preview.js, and sw.js wire new grading controls, LUT export, palette frame, and v20 cache', () => {
+test('camera-pwa index.html, gl-preview.js, and sw.js wire new grading controls, LUT export, palette frame, and a versioned cache', () => {
   const html = fs.readFileSync(path.join(APP_ROOT, 'index.html'), 'utf8');
   assert.ok(html.includes('data-grade="shadowTint"'));
   assert.ok(html.includes('data-grade="highlightTint"'));
   assert.ok(html.includes('data-grade="halation"'));
   assert.ok(html.includes('id="btn-export-lut"'));
   assert.ok(html.includes('data-frame-id="palette"'));
-  assert.ok(html.includes('./css/camera.css?v=10'));
-  assert.ok(html.includes('./js/app.js?v=11'));
+  assert.match(html, /href="\.\/css\/camera\.css\?v=\d+"/);
+  assert.match(html, /src="\.\/js\/app\.js\?v=\d+"/);
   assert.equal(/user-scalable\s*=\s*no|maximum-scale\s*=\s*1(?:\.0)?\b/i.test(html), false);
 
   const glSrc = fs.readFileSync(path.join(APP_ROOT, 'js', 'gl-preview.js'), 'utf8');

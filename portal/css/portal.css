@@ -271,7 +271,7 @@ nav a:not([aria-current]):hover, .views button:not([aria-pressed=true]):hover, #
 .group-head h2 svg { color: var(--accent); width: 1.16em; height: 1.16em; }
 .group-count {
   color: var(--muted);
-  font: 500 .92rem/1 var(--font-mono);
+  font: 500 .92rem/1.5 var(--font-mono);
   letter-spacing: .015em;
 }
 .group-head button {
@@ -284,7 +284,7 @@ nav a:not([aria-current]):hover, .views button:not([aria-pressed=true]):hover, #
 .group-head button:hover { color: var(--text); }
 #daily-tour-count {
   color: var(--soft);
-  font: 500 .83rem/1 var(--font-mono);
+  font: 500 .83rem/1.5 var(--font-mono);
   letter-spacing: .02em;
   margin-left: 3px;
 }
@@ -369,7 +369,7 @@ nav a:not([aria-current]):hover, .views button:not([aria-pressed=true]):hover, #
 .launch svg { width: .92em; height: .92em; }
 [data-type=tools] .launch { flex-direction: row-reverse; }
 [data-type=tools] .launch svg { width: 1.15em; height: 1.15em; stroke-width: 2.15; }
-.save, .detail, .daily-link {
+.save, .detail {
   min-width: 44px;
   min-height: 44px;
   position: relative;
@@ -396,7 +396,6 @@ nav a:not([aria-current]):hover, .views button:not([aria-pressed=true]):hover, #
 .save svg, .detail svg, .daily-link svg { width: 18px; height: 18px; }
 .save[aria-pressed=true] svg { fill: currentColor; }
 .save[aria-pressed=true], .daily-link.is-daily-done { color: var(--gold); }
-.daily-link { padding: 0 5px; font-size: .84rem; gap: 5px; }
 @media (hover:hover) {
   .card:has(.card-link:hover) {
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 48%, transparent), 0 12px 25px #01040880;
@@ -405,7 +404,7 @@ nav a:not([aria-current]):hover, .views button:not([aria-pressed=true]):hover, #
     .card:has(.card-link:hover) { transform: translateY(-3px); }
     .card:has(.card-link:hover) .card-media { transform: scale(1.04); }
   }
-  .save:hover, .daily-link:hover, .detail:hover { color: var(--accent); }
+  .save:hover, .detail:hover { color: var(--accent); }
   .save:hover::before { background: var(--bg); }
 }
 
@@ -595,12 +594,26 @@ dialog [role=status], #daily-tour-streak { color: var(--ice); }
 }
 .actions > :hover, .actions [aria-pressed=true] { background: #ffffff16; border-color: var(--line-strong); }
 .actions [aria-pressed=true] { color: var(--gold); border-color: currentColor; }
+.classic-mode { margin-top: 20px; border-top: 1px solid var(--line); }
+.classic-mode summary {
+  min-height: 44px;
+  margin-top: 6px;
+  padding-block: 11px;
+  color: var(--soft);
+  font-weight: 600;
+  font-size: .9rem;
+  cursor: pointer;
+}
+.classic-mode summary:hover, .classic-mode[open] summary { color: var(--text); }
+.classic-mode summary + p { margin-top: 0; }
+.classic-stat:empty { display: none; }
+.classic-stat { color: var(--ice); }
 #arena-preview-canvas { display: block; max-width: 100%; width: min(100%, 42vh); height: auto; margin: 10px auto; border-radius: 12px; }
 #daily-tour-streak:not([hidden]) { display: inline-block; }
 #daily-tour-pips { display: grid; gap: 8px; margin-top: 14px; }
 .daily-pip {
   display: grid;
-  grid-template-columns: auto max-content minmax(0, 1fr);
+  grid-template-columns: max-content minmax(0, 1fr);
   padding: 8px 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
@@ -611,7 +624,6 @@ dialog [role=status], #daily-tour-streak { color: var(--ice); }
   font-weight: 600;
 }
 .daily-pip:hover { border-color: var(--gold); }
-.daily-pip img { border-radius: 5px; object-fit: cover; }
 .daily-pip small { min-width: 3.3em; word-break: keep-all; text-align: right; margin-left: auto; color: var(--soft); font-weight: 450; }
 .daily-pip.is-done small { color: var(--gold); }
 #choose-file {
@@ -850,13 +862,11 @@ body.is-dragging::after {
   .brand { min-height: 54px; }
   nav { order: 1; flex-basis: 100%; gap: 5px; justify-content: space-around; }
   nav a { min-height: 44px; }
-  .daily-link { padding: 0; }
-  .daily-link span { display: none; }
   .list-view {
     & .card { grid-template-columns: minmax(72px, 26%) minmax(0, 1fr); grid-template-rows: auto auto auto auto; gap: 0 12px; padding-bottom: 2px; }
     & .cover { grid-row: 1 / -1; margin-bottom: 8px; align-self: stretch; aspect-ratio: auto; min-height: 72px; }
     & .card-media { position: absolute; }
-    & .card h3 { font-size: 1rem; margin-right: 34px; }
+    & .card h3 { font-size: 1rem; margin-right: 36px; }
     & .card-foot { grid-column: 2; grid-row: 4; margin: 0 -8px 0 0; }
     & .save { position: absolute; top: 0; right: 0; grid-area: auto; }
   }
@@ -867,8 +877,7 @@ body.is-dragging::after {
   body:not(.list-view) .summary { display: none; }
 }
 @container page (width < 24rem) {
-  .daily-pip { grid-template-columns: auto minmax(0, 1fr); row-gap: 2px; }
-  .daily-pip img { grid-row: span 2; }
+  .daily-pip { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
   .daily-pip small { margin: 0; text-align: left; }
 }
 @container page (width < 316px) or (width < 19.5rem) {
@@ -880,8 +889,7 @@ body.is-dragging::after {
   .list-view .launch svg { display: none; }
 }
 @container page (width < 16.5rem) {
-  .daily-pip { grid-template-columns: minmax(0, 1fr); }
-  .daily-pip img, .list-view .cover, nav a:first-child span span { display: none; }
+  .list-view .cover, nav a:first-child span span { display: none; }
   .list-view .card { grid-template-columns: 0 minmax(0, 1fr); column-gap: 0; }
   .list-view .card h3 { grid-column: 2; }
   .group-head button { margin-left: 0; }
@@ -892,8 +900,7 @@ body.is-dragging::after {
 }
 @container card (width < 14rem) {
   .card-stat { flex-direction: column; }
-  .daily-link span, .launch svg { display: none; }
-  .daily-link { padding: 0; }
+  .launch svg { display: none; }
 }
 
 /* Keep SVG icons painted in the sticky bar during module startup on WebKit. */
@@ -964,17 +971,6 @@ html:not(.ready) :is(.save, .detail, #surprise, .group-head button, #backup-open
 }
 @container card (width < 9.3rem) {
   .launch { font-size: .77rem; }
-}
-@container card (width < 142px) {
-  .daily-link { position: absolute; top: 0; left: 0; color: white; }
-  .daily-link::before {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    inset: 7px;
-    border-radius: 50%;
-    background: #060a12bd;
-  }
 }
 @media (forced-colors: active) {
   .card, .palette-search, .detail, .save, .daily-link { border: 1px solid CanvasText; }

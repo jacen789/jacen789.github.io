@@ -1,14 +1,17 @@
 {
-  "name": "星核竞技场 · 实时 5v5 机甲对战",
-  "short_name": "星核竞技场",
-  "description": "十台星核机甲实时 5v5 峡谷攻防，支持单人辅助、AI 代打与 2–10 人 WebRTC 好友开黑联机。",
+  "name": "大禹治水 · Yu Tames the Flood",
+  "short_name": "大禹治水",
+  "description": "应龙画地，玄龟负泥，大禹开山。三者合力，疏洪入海。",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
-  "display_override": ["fullscreen", "standalone"],
+  "display_override": [
+    "fullscreen",
+    "standalone"
+  ],
   "orientation": "landscape",
-  "background_color": "#070c14",
-  "theme_color": "#070c14",
+  "background_color": "#092532",
+  "theme_color": "#092532",
   "icons": [
     {
       "src": "./icons/icon-192.png",
@@ -23,10 +26,17 @@
       "purpose": "any"
     },
     {
-      "src": "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop offset='0' stop-color='%2338bdf8'/%3E%3Cstop offset='1' stop-color='%23e2a84b'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='16' fill='%23070c14'/%3E%3Cpolygon points='32,8 52,20 52,44 32,56 12,44 12,20' fill='none' stroke='url(%23g)' stroke-width='4.5' stroke-linejoin='round'/%3E%3Cpolygon points='32,18 44,25 44,39 32,46 20,39 20,25' fill='%23101929' stroke='%23e2a84b' stroke-width='2.2'/%3E%3Ccircle cx='32' cy='32' r='6' fill='%2338bdf8'/%3E%3C/svg%3E",
+      "src": "./icons/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
       "purpose": "any maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "经典 · 昆仑对战",
+      "short_name": "昆仑对战",
+      "url": "./classic.html"
     }
   ]
 }

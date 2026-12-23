@@ -1,3 +1,4 @@
+import { portraitPosition } from '../core/heroes.js';
 import {
   CORE_MODULES,
   DEFAULT_HERO_IDX,
@@ -15,10 +16,22 @@ import {
 } from '../core/constants.js';
 import { BASIC_TIPS, PILOT_STYLES, SKILL_TIPS } from './pilot-tips.js';
 
-// One row per five pilots. Positions are percentages of the free background space.
-export function portraitPosition(index) {
-  return (index % 5) * 25 + '% ' + Math.floor(index / 5) * 100 + '%';
-}
+// Mythology informs the characters. Skills and the contest at Kunlun are original.
+export const BEAST_TALES = Object.freeze({
+  frenzy: ['西山经', '女床山有五彩神鸟，见则天下安宁。'],
+  sniper: ['南山经', '鹿吴山有角雕，鸣声如婴儿啼哭。'],
+  shield: ['南山经', '杻阳山的旋龟，龟身、鸟首、蛇尾。'],
+  ghost: ['西山经', '章莪山有兽如赤豹，五尾一角。'],
+  frost: ['大荒北经', '应龙曾为黄帝蓄水，迎战蚩尤。'],
+  blaze: ['西山经', '青羽白喙，独脚如鹤，出现时有火。'],
+  pulse: ['大荒东经', '流波山有独足兽，声如雷霆。'],
+  decoy: ['南山经', '青丘有狐，生有九尾，声如婴儿。'],
+  barrage: ['西山经', '鱼身鸟翼，在夜里振翅飞行。'],
+  greed: ['南山经', '白首赤尾，身如马，鸣声像歌谣。'],
+});
+
+// One row per five beasts. Positions are percentages of the free background space.
+export { portraitPosition };
 
 export class LobbyView {
   constructor(doc = typeof document !== 'undefined' ? document : null, opts = {}) {
@@ -139,6 +152,19 @@ export class LobbyView {
     }
 
     this.renderRoster();
+    const index = this._el('beast-index');
+    if (index) {
+      index.replaceChildren(...HERO_ROSTER.map(hero => {
+        const [chapter, tale] = BEAST_TALES[hero.skill];
+        const entry = this.doc.createElement('div');
+        const name = this.doc.createElement('dt');
+        const detail = this.doc.createElement('dd');
+        name.textContent = hero.name;
+        detail.textContent = '《' + chapter + '》' + tale;
+        entry.append(name, detail);
+        return entry;
+      }));
+    }
     this.updateTeamSelection(this.selectedTeam);
     this.updateCoreModSelection(this.selectedCoreMod);
     this.updateHeroSelection(this.selectedHeroIdx);
@@ -273,8 +299,11 @@ export class LobbyView {
     };
 
     this._el('hero-spotlight')?.style.setProperty('--portrait', portraitPosition(resolvedIdx));
+    const [chapter, tale] = BEAST_TALES[hero.skill];
+    setTxt('beast-tale', '《' + chapter + '》' + tale);
     setTxt('hero-spot-name', hero.name);
     setTxt('hero-spot-role', hero.roleLabel);
+    setTxt('hero-spot-range', aa.melee ? '近战' : '远程');
     setTxt('hero-spot-title', PILOT_STYLES[hero.skill] || hero.title);
     setTxt('hero-spot-hp', `生命 ${baseHp} · 每级 +${HP_PER_LEVEL}`);
     const wallEl = this._el('hero-spot-wall');

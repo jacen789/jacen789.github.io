@@ -194,11 +194,11 @@ export function detonateBlazeMine(world, z) {
     if (!hit.head && hit.cutIdx < 0) continue;
     mineHitEnemy = true;
     const dmg = hit.head ? Math.round(baseDmg * 1.15) : baseDmg;
-    const res = damageMech(world, target, dmg, z.owner, '被烈焰火雷炸毁', {
+    const res = damageMech(world, target, dmg, z.owner, '被毕方燎原炸毁', {
       color: '#f97316',
       mode: 'blaze',
       ownerTeam: zTeam,
-      shieldLabel: '🛡️ 护盾抵挡烈焰火雷!',
+      shieldLabel: '🛡️ 护盾抵挡毕方燎原!',
     });
     if (world.state !== 'playing') return;
     if (!res.killed && !res.blocked && world.mechs.includes(target)) {
@@ -456,7 +456,7 @@ export function collectWorldPickups(world, mech) {
 
         if (mech.id === world.localMechId) {
           let soundEv = 'pickup';
-          let popupText = `⚙ 回收残骸 +${val}星能 +${healAmt}HP`;
+          let popupText = `⚙ 回收残骸 +${val}灵力 +${healAmt}HP`;
           if (kind === 'repair') {
             soundEv = 'heal';
             popupText = `🔧 纳米维修 +${healAmt}HP 净化`;
@@ -468,7 +468,7 @@ export function collectWorldPickups(world, mech) {
             popupText = '🛡️ 偏导护盾 +1层格挡';
           } else if (kind === 'coolant') {
             soundEv = 'emp';
-            popupText = `❄️ 散热超频 -${cdRef.toFixed(1)}s CD · 冷却+40%`;
+            popupText = `❄️ 散热乘风 -${cdRef.toFixed(1)}s CD · 冷却+40%`;
           }
           world.pushSound(soundEv);
           world.addPopup(orb.x, orb.y - 16, popupText, col, 1.06, 1.05);
@@ -492,7 +492,7 @@ export function collectWorldPickups(world, mech) {
         world.pushSound('boost');
         world.pushVibrate(14);
         world.spawnBurst(ring.x, ring.y, '#38bdf8', 12, 1, { shape: 'spark', secondary: '#e0f2fe' });
-        world.addPopup(ring.x, ring.y - 16, `⚡ 矢量推进超频! 解控 -${rCd.toFixed(1)}s CD`, '#7dd3fc', 1.18, 1.2);
+        world.addPopup(ring.x, ring.y - 16, `⚡ 矢量推进乘风! 解控 -${rCd.toFixed(1)}s CD`, '#7dd3fc', 1.18, 1.2);
       }
       if (mech.playerId >= 0) {
         world.pushNetFx('ring', mech.playerId, ring.x, ring.y);
@@ -554,7 +554,7 @@ export function collectWorldPickups(world, mech) {
           world.pushShake(5, 0.16);
           world.pushSound('warp');
           world.pushVibrate(18);
-          world.addPopup(mech.x, mech.y - 18, '🌌 星域跃迁!', '#38bdf8', 1.2, 1.25);
+          world.addPopup(mech.x, mech.y - 18, '🌌 云中遁形!', '#38bdf8', 1.2, 1.25);
         }
         if (mech.playerId >= 0) {
           world.pushNetFx('warp', mech.playerId, mech.x, mech.y);

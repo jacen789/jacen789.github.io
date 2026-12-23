@@ -93,16 +93,16 @@ test('water channel intersection math and tunnel detection across all 3 maps', (
   // 运河在 y ≈ 445 附近
   assert.equal(isPointInWater({ x: 600, y: 445 }, orbital), true);
   assert.equal(isPointInWater({ x: 600, y: 200 }, orbital), false);
-  // 同岸不消耗隧道，南北跨运河消耗 1 条隧道
+  // 同岸不消耗桥梁，南北跨运河消耗 1 条桥梁
   assert.equal(countEdgeWaterCrossings({ x: 450, y: 220 }, { x: 750, y: 240 }, orbital), 0);
   assert.equal(countEdgeWaterCrossings({ x: 600, y: 240 }, { x: 600, y: 600 }, orbital), 1);
 
   const rivers = getMapById('rivers');
-  // 双岸河谷 S 形河道跨越南北消耗隧道
+  // 天河湾 S 形河道跨越南北消耗桥梁
   assert.ok(countEdgeWaterCrossings({ x: 565, y: 180 }, { x: 565, y: 560 }, rivers) >= 1);
 
   const arch = getMapById('archipelago');
-  // 群岛地图：西岛 -> 中岛 = 1 隧道，西岛 -> 东岛 = 2 隧道
+  // 群岛地图：西岛 -> 中岛 = 1 桥梁，西岛 -> 东岛 = 2 桥梁
   assert.equal(countEdgeWaterCrossings({ x: 220, y: 375 }, { x: 600, y: 375 }, arch), 1);
   assert.equal(countEdgeWaterCrossings({ x: 220, y: 375 }, { x: 980, y: 375 }, arch), 2);
 
@@ -119,7 +119,7 @@ test('line creation, extension, middle insertion, looping, tunnel enforcement, a
   assert.equal(initialTunnels, 3);
   assert.equal(game.availableTrains, 3);
 
-  // 初始 3 站都在运河北岸，连线不耗隧道，自动发车 1 列
+  // 初始 3 站都在运河北岸，连线不耗桥梁，自动发车 1 列
   const [s1, s2, s3] = game.stations;
   const r1 = game.connectStations(0, s1.id, s2.id);
   assert.equal(r1.ok, true);
@@ -134,7 +134,7 @@ test('line creation, extension, middle insertion, looping, tunnel enforcement, a
   assert.equal(r2.action, 'extend_tail');
   assert.deepEqual(game.lines[0].stationIds, [s1.id, s2.id, s3.id]);
 
-  // 闭合成星环循环线
+  // 闭合成环线
   const rLoop = game.connectStations(0, s3.id, s1.id);
   assert.equal(rLoop.ok, true);
   assert.equal(rLoop.action, 'loop');
@@ -147,7 +147,7 @@ test('line creation, extension, middle insertion, looping, tunnel enforcement, a
   assert.equal(rOpen.action, 'open_loop');
   assert.equal(game.lines[0].isLoop, false);
 
-  // 在运河南岸放置一个新站，测试跨河隧道扣减与配额不足拦截
+  // 在运河南岸放置一个新站，测试桥梁扣减与配额不足拦截
   const southStation = game._createStation('diamond', 600, 610, true);
   const rCross = game.connectStations(0, s3.id, southStation.id);
   assert.equal(rCross.ok, true);
@@ -160,7 +160,7 @@ test('line creation, extension, middle insertion, looping, tunnel enforcement, a
   assert.equal(rInsert.ok, true);
   assert.ok(game.lines[0].stationIds.includes(midStation.id));
 
-  // 将剩余隧道压至 0 后尝试跨河连接，应清晰拦截并触发 error_no_tunnels
+  // 将剩余桥梁压至 0 后尝试跨河连接，应清晰拦截并触发 error_no_tunnels
   game.totalTunnels = game.usedTunnels;
   assert.equal(game.availableTunnels, 0);
   game.consumeEvents();
@@ -170,7 +170,7 @@ test('line creation, extension, middle insertion, looping, tunnel enforcement, a
   const evts = game.consumeEvents();
   assert.ok(evts.some((e) => e.type === 'error_no_tunnels'));
 
-  // 清空 1 号线后全额退还隧道与列车，零泄漏
+  // 清空 1 号线后全额退还桥梁与列车，零泄漏
   game.totalTunnels = 3;
   const rClear = game.clearLine(0);
   assert.equal(rClear.ok, true);
@@ -218,7 +218,7 @@ test('BFS routing handles direct rides, multi-line interchange transfers, and si
   assert.equal(sawDelivery, true, 'passenger must board Line 1 and be delivered at C (star)');
   assert.equal(game.score, 1);
 
-  // 2. 测试单车循环星环线：A(circle) -> B(triangle) -> C(square) -> D(triangle) -> A
+  // 2. 测试单车循环环线线：A(circle) -> B(triangle) -> C(square) -> D(triangle) -> A
   const loopGame = new OrbitMetroGame();
   loopGame.start({ mapId: 'orbital', seed: 'loop-routing-test' });
   loopGame.stations = [];
@@ -299,7 +299,7 @@ test('weekly milestone draft triggers after 7 days and all 5 upgrades apply accu
   assert.equal(a.isInterchange, true);
   assert.equal(a.capacity, INTERCHANGE_CAPACITY);
 
-  // 5) tunnels (+2 隧道)
+  // 5) tunnels (+2 桥梁)
   const prevTunnels = fresh.totalTunnels;
   assert.equal(fresh.applyWeeklyUpgrade('tunnels').ok, true);
   assert.equal(fresh.totalTunnels, prevTunnels + 2);
@@ -374,7 +374,7 @@ test('findBestConnectionHint detects isolated or crowded stations and applyConne
 test('audio, renderer, and app modules import safely in Node and persist career under orbit_metro_v1', async () => {
   const audioMod = await import('../js/audio.js');
   const renderMod = await import('../js/render.js');
-  const appMod = await import('../js/app.js');
+  const appMod = await import('../js/classic.js');
 
   assert.equal(typeof audioMod.OrbitMetroAudio, 'function');
   assert.equal(typeof renderMod.OrbitMetroRenderer, 'function');
@@ -429,7 +429,7 @@ test('static hygiene: zero innerHTML, render/engine decoupling, relative paths, 
     'js/engine.js',
     'js/render.js',
     'js/audio.js',
-    'js/app.js',
+    'js/classic.js',
     'icons/icon.svg',
     'manifest.webmanifest',
     'sw.js',
@@ -463,25 +463,25 @@ test('static hygiene: zero innerHTML, render/engine decoupling, relative paths, 
     './js/engine.js',
     './js/render.js',
     './js/audio.js',
-    './js/app.js',
+    './js/classic.js',
   ]) {
     assert.ok(sw.includes(`'${requiredCacheEntry}'`), `sw.js must precache ${requiredCacheEntry}`);
   }
 
-  // index.html 与 CSS 规范校验
-  const html = fs.readFileSync(path.join(GAME_ROOT, 'index.html'), 'utf8');
+  // classic.html 与 CSS 规范校验
+  const html = fs.readFileSync(path.join(GAME_ROOT, 'classic.html'), 'utf8');
   assert.ok(html.includes('href="../../index.html"'));
   assert.ok(html.includes('closedby="any"'));
-  assert.ok(html.includes('<script type="module" src="./js/app.js?v=5">'));
+  assert.match(html, /<script type="module" src="\.\/js\/classic\.js\?v=\d+">/);
   assert.equal(html.includes('user-scalable=no'), false);
   assert.equal(html.includes('maximum-scale'), false);
-  assert.equal(/(?:src|href)=["']\/(?!\/)/.test(html), false, 'index.html must use strictly relative paths');
+  assert.equal(/(?:src|href)=["']\/(?!\/)/.test(html), false, 'classic.html must use strictly relative paths');
 
   assert.ok(html.includes('../../shared/fx.css'));
   const css = fs.readFileSync(path.join(GAME_ROOT, '../../shared/fx.css'), 'utf8') + '\n' + fs.readFileSync(path.join(GAME_ROOT, 'css/orbit-metro.css'), 'utf8');
   assert.ok(css.includes('color-scheme: dark;'));
 
-  const appSrc = fs.readFileSync(path.join(GAME_ROOT, 'js/app.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(GAME_ROOT, 'js/classic.js'), 'utf8');
   assert.ok(appSrc.includes('bindDialogFallback('));
   assert.ok(appSrc.includes("typeof window !== 'undefined' && typeof document !== 'undefined'"));
 
@@ -515,7 +515,7 @@ test('daily runs keep manual routing even with the starter option available', ()
 });
 
 test('daily summary stats expose numeric score and valid dateKey extraction for daily stamp', async () => {
-  const appMod = await import('../js/app.js');
+  const appMod = await import('../js/classic.js');
   const game = new OrbitMetroGame();
   game.start({ mode: 'daily', date: new Date(2026, 11, 21) });
   const stats = game.getSummaryStats();
@@ -526,13 +526,13 @@ test('daily summary stats expose numeric score and valid dateKey extraction for 
   assert.equal(appMod.extractDailyDateKey(stats.dailyKey), '2026-12-21');
   assert.match(appMod.extractDailyDateKey(null), /^\d{4}-\d{2}-\d{2}$/);
 
-  const appSrc = fs.readFileSync(path.join(GAME_ROOT, 'js/app.js'), 'utf8');
+  const appSrc = fs.readFileSync(path.join(GAME_ROOT, 'js/classic.js'), 'utf8');
   assert.equal(appSrc.includes('evt.stats.passengers'), false, 'recordDailyStamp must not read undefined evt.stats.passengers');
   assert.ok(appSrc.includes('score: evt.stats.score'), 'recordDailyStamp must record evt.stats.score');
 });
 
 test('loadCareer recovers from corrupt payloads and prunes dailyBest to the 45 most recent days', async () => {
-  const appMod = await import('../js/app.js');
+  const appMod = await import('../js/classic.js');
   const makeStore = (raw) => ({
     getItem: (k) => (k === appMod.STORAGE_KEY ? raw : null),
     setItem: () => {},
@@ -624,3 +624,59 @@ test('0-line opening grace cap expires after 20 seconds so neglected boards can 
   assert.ok(maxWaiting > STANDARD_CAPACITY, `expected passengers > ${STANDARD_CAPACITY} after 20s grace window, got ${maxWaiting}`);
 });
 
+
+test('Qixi requires service and the original two stations, including via transfers', () => {
+  for (const map of MAPS) {
+    const game = new OrbitMetroGame();
+    const start = () => game.start({ mapId: map.id, seed: 'qixi' });
+    start();
+    assert.equal(game.hasMainRoute(), false);
+    assert.equal(game.connectStations(0, 1, 3).ok, true);
+    assert.equal(game.hasMainRoute(), false);
+    assert.equal(game.connectStations(1, 3, 2).ok, true);
+    assert.equal(game.hasMainRoute(), true);
+    stepGame(game, 28.2);
+    assert.equal(game.weeklyDraft.mainRouteOpen, true);
+    assert.equal(game.getSummaryStats().connectedWeeks, 1);
+    assert.ok(game.score > 0);
+    start();
+    assert.equal(game.getSummaryStats().connectedWeeks, 0);
+    assert.equal(game.buildStarterLine(), true);
+    stepGame(game, 25);
+    assert.ok(game.score > 0);
+    game.clearLine(0);
+    assert.equal(game.hasMainRoute(), false);
+    stepGame(game, 3.2);
+    assert.equal(game.weeklyDraft.mainRouteOpen, false, 'an old route must not count after it was dismantled');
+    start();
+    stepGame(game, 27.9);
+    assert.equal(game.score, 0);
+    assert.equal(game.connectStations(0, 1, 2).ok, true);
+    stepGame(game, 0.3);
+    assert.equal(game.weeklyDraft.mainRouteOpen, false, 'no passengers were delivered this week');
+  }
+});
+
+test('auto framing makes the opening playable, and screen hit testing stays reversible', async () => {
+  const { networkViewport, worldToScreen, screenToWorld } = await import('../js/render.js');
+  for (const map of MAPS) {
+    for (const [w, h] of [[320, 305], [452, 253], [360, 371], [1160, 678]]) {
+      const stations = [...map.initialStations];
+      for (let i = 0; i < 2; i++) {
+        const frame = networkViewport(w, h, stations);
+        for (const st of stations) {
+          const p = worldToScreen(st.x, st.y, frame);
+          assert.ok(p.x >= 44 && p.y >= 44 && p.x <= w - 44 && p.y <= h - 44);
+          const original = screenToWorld(p.x, p.y, frame);
+          assert.ok(Math.hypot(st.x - original.x, st.y - original.y) < 1e-8);
+        }
+        if (i === 0) {
+          for (const a of stations) for (const b of stations) {
+            if (a !== b) assert.ok(Math.hypot(a.x - b.x, a.y - b.y) * frame.scale > 44);
+          }
+          stations.push({ x: 92, y: 70 }, { x: 1110, y: 705 });
+        }
+      }
+    }
+  }
+});

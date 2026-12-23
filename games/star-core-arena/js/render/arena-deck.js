@@ -479,7 +479,7 @@ export function drawBushes(ctx, bushes, elapsed, inView, localMech, world) {
     ctx.fillStyle = inside ? (hidden ? '#a7f3d0' : spotted ? '#fecdd3' : '#fef08a') : 'rgba(167, 243, 208, 0.72)';
     const label = inside
       ? (hidden ? '光学隐匿中' : spotted ? '已被敌方侦测' : '交战显形')
-      : '星域隐匿带';
+      : '迷雾隐匿带';
     ctx.fillText(label, 0, -r + 16);
     ctx.restore();
   }

@@ -1,5 +1,5 @@
 /**
- * APEX DRIFT · Continuous Procedural Motorsport Synthesizer (extends shared/synth.js).
+ * SUN CHASERS · Continuous Procedural Motorsport Synthesizer (extends shared/synth.js).
  * Zero external audio assets: synthesizes real-time speed-modulated engine harmonics,
  * slip-angle filtered tire screech, and pentatonic inner-apex chime chains.
  */

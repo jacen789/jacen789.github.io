@@ -5,12 +5,12 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#0b0e13">
   <title>Jacen 的作品集 · 独立游戏与离线工具</title>
-  <meta name="description" content="Jacen 的独立网页游戏与离线工具。驾驶机甲、拼接群岛、调度地铁或漂移竞速，也可以在本机处理照片、PDF 和文本。">
+  <meta name="description" content="Jacen 的独立网页游戏与离线工具。和应龙一起治水、化身精卫填海、为牛郎织女架鹊桥，或迈开夸父的脚步追逐太阳，也可以在本机处理照片、PDF 和文本。">
   <link rel="canonical" href="https://jacen789.github.io/">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="zh_CN">
   <meta property="og:title" content="Jacen 的作品集 · 独立游戏与离线工具">
-  <meta property="og:description" content="来玩一局网页游戏，或在浏览器里处理照片、PDF 和文本。">
+  <meta property="og:description" content="疏洪入海、衔石筑堤、搭鹊桥、追落日。四个可以亲手玩的中国故事。还有四款在本机处理照片、PDF 和文本的工具。">
   <meta property="og:url" content="https://jacen789.github.io/">
   <meta property="og:image" content="https://jacen789.github.io/portal/images/harbor-1440.webp">
   <meta property="og:image:type" content="image/webp">
@@ -19,11 +19,11 @@
   <meta property="og:image:alt" content="暮色里，一人一猫坐在屋顶上，眺望海港上空的星环。">
   <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="./portal/icons/icon.svg?v=23">
-  <link rel="manifest" href="./manifest.webmanifest?v=31">
-  <link rel="stylesheet" href="./shared/fx.css?v=5">
+  <link rel="manifest" href="./manifest.webmanifest?v=32">
+  <link rel="stylesheet" href="./shared/fx.css?v=6">
   <link rel="stylesheet" href="./shared/ui.css">
-  <link rel="stylesheet" href="./portal/css/portal.css?v=41">
-  <script type="module" src="./portal/js/portal.js?v=47"></script>
+  <link rel="stylesheet" href="./portal/css/portal.css?v=43">
+  <script type="module" src="./portal/js/portal.js?v=48"></script>
 </head>
 <body>
   <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
@@ -77,7 +77,7 @@
            sizes="(max-width: 480px) 480px, (max-height: 510px) 670px, (max-width: 1175px) 100vw, (max-width: 1640px) 82vw, 1340px" width="1440" height="482" alt="" fetchpriority="high">
       <div class="wrap">
         <h1>你好，我是 <em>Jacen</em><svg class="spark" viewBox="0 0 42 38" fill="currentColor" aria-hidden="true"><path d="M17 2Q19 16 32 17 19 19 17 33 15 19 2 17 15 16 17 2Zm17 0q.6 6 6 6-5.4 1-6 7-1-6-6-7 5-.6 6-6Z"/></svg></h1>
-        <p>我做游戏，也写工具。<span>打开网页就能用。</span></p>
+        <p>我把中国故事做成游戏，<span>也写能离线用的工具。</span></p>
         <div class="intro-actions">
           <button class="primary" id="surprise" type="button"><svg aria-hidden="true"><use href="#shuffle"/></svg>随机玩一局</button>
           <a href="https://github.com/jacen789" class="profile" target="_blank" rel="noopener" aria-label="GitHub 个人主页（新窗口）">
@@ -99,67 +99,64 @@
           </button>
         </div>
         <div class="works" id="games-grid">
-          <article class="card" data-type="games" data-id="arena" id="star-core-arena" data-keywords="机甲对战 5v5 MOBA WebRTC 团战 战斗 推塔 联机 好友 单机 AI 星核 竞技 峡谷">
+          <article class="card" data-type="games" data-id="arena" id="star-core-arena" data-release="139" data-keywords="应龙 玄龟 禹 鲧 洪水 水流 河道 疏导 开河 筑堤 开山 河海 楚辞 天问 多角色 山海经 神兽">
             <div class="cover">
-              <img class="card-media" decoding="async" src="./portal/images/star-core-arena-384.webp"
-                   srcset="./portal/images/star-core-arena-384.webp 384w, ./portal/images/star-core-arena-768.webp 768w"
-                   sizes="(max-width: 480px) 45vw, (max-height: 510px) 24vw, (max-width: 959px) 46vw, (max-width: 1400px) 23vw, 306px" width="384" height="154" alt="">
+              <img class="card-media" decoding="async" src="./portal/images/star-core-arena-384.webp?v=2"
+                   srcset="./portal/images/star-core-arena-384.webp?v=2 384w, ./portal/images/star-core-arena-768.webp?v=2 768w"
+                   sizes="(max-width: 480px) 45vw, (max-height: 510px) 24vw, (max-width: 959px) 46vw, (max-width: 1400px) 23vw, 306px" width="384" height="197" alt="">
             </div>
-            <h3><a class="card-link" href="./games/star-core-arena/">星核竞技场</a></h3>
-            <button type="button" class="save" aria-label="收藏星核竞技场" aria-pressed="false" title="收藏"><svg aria-hidden="true"><use href="#heart"/></svg></button>
-            <p class="card-desc"><span class="card-badge">5v5 机甲推塔</span><span class="summary">驾驶机甲，<span>单人练习或组队推塔。</span></span></p>
+            <h3><a class="card-link" href="./games/star-core-arena/">大禹治水</a></h3>
+            <button type="button" class="save" aria-label="收藏大禹治水" aria-pressed="false" title="收藏"><svg aria-hidden="true"><use href="#heart"/></svg></button>
+            <p class="card-desc"><span class="card-badge">水流模拟</span><span class="summary">划河、筑堤、凿山，<span>让洪水绕过村庄。</span></span></p>
             <p class="card-stat" id="stat-star-core-arena"></p>
             <div class="card-foot">
-              <span class="launch" aria-hidden="true"><svg aria-hidden="true"><use href="#play"/></svg><span>进入竞技场</span></span>
-              <button type="button" class="detail" data-detail="arena" aria-label="星核竞技场地图" title="地图" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#info"/></svg></button>
+              <span class="launch" aria-hidden="true"><svg aria-hidden="true"><use href="#play"/></svg><span>开河引水</span></span>
+              <button type="button" class="detail" data-detail="arena" aria-label="大禹治水玩法" title="玩法" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#info"/></svg></button>
             </div>
           </article>
-          <article class="card" data-type="games" data-id="hexaisle" id="hexa-isle" data-keywords="筑城 浮标 完美六契 建造 拼图 六边形 放置 策略 益智 岛屿 模拟 休闲">
+          <article class="card" data-type="games" data-id="hexaisle" id="hexa-isle" data-release="31" data-keywords="精卫 女娃 衔石 衔枝 北山经 山海经 东海 填海 石头 树枝 木石 风力 海浪 物理 投石 堤坝 飞行">
             <div class="cover">
-              <img class="card-media" decoding="async" src="./portal/images/hexa-isle-384.webp"
-                   srcset="./portal/images/hexa-isle-384.webp 384w, ./portal/images/hexa-isle-768.webp 768w"
-                   sizes="(max-width: 480px) 45vw, (max-height: 510px) 24vw, (max-width: 959px) 46vw, (max-width: 1400px) 23vw, 306px" width="384" height="216" alt="">
+              <img class="card-media" decoding="async" src="./portal/images/hexa-isle-384.webp?v=2"
+                   srcset="./portal/images/hexa-isle-384.webp?v=2 384w, ./portal/images/hexa-isle-768.webp?v=2 768w"
+                   sizes="(max-width: 480px) 45vw, (max-height: 510px) 24vw, (max-width: 959px) 46vw, (max-width: 1400px) 23vw, 306px" width="384" height="197" alt="">
             </div>
-            <h3><a class="card-link" href="./games/hexa-isle/">星屿拓境</a></h3>
-            <button type="button" class="save" aria-label="收藏星屿拓境" aria-pressed="false" title="收藏"><svg aria-hidden="true"><use href="#heart"/></svg></button>
-            <p class="card-desc"><span class="card-badge">六边拼图筑城</span><span class="summary">拼接六边地块，<span>建造海岛小镇。</span></span></p>
+            <h3><a class="card-link" href="./games/hexa-isle/">精卫填海</a></h3>
+            <button type="button" class="save" aria-label="收藏精卫填海" aria-pressed="false" title="收藏"><svg aria-hidden="true"><use href="#heart"/></svg></button>
+            <p class="card-desc"><span class="card-badge">迎风投石</span><span class="summary">衔来西山的木石，<span>为渔舟筑一道堤。</span></span></p>
             <p class="card-stat" id="stat-hexa-isle"></p>
             <div class="card-foot">
-              <span class="launch" aria-hidden="true"><svg aria-hidden="true"><use href="#play"/></svg><span id="cta-hexaisle">开始拓境</span></span>
-              <a class="daily-link" href="./games/hexa-isle/?mode=daily" aria-label="星屿拓境每日挑战" title="每日挑战"><svg aria-hidden="true"><use href="#calendar"/></svg><span>每日</span></a>
-              <button type="button" class="detail" data-detail="hexaisle" aria-label="星屿拓境玩法" title="玩法" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#info"/></svg></button>
+              <span class="launch" aria-hidden="true"><svg aria-hidden="true"><use href="#play"/></svg><span>衔石起飞</span></span>
+              <button type="button" class="detail" data-detail="hexaisle" aria-label="精卫填海玩法" title="玩法" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#info"/></svg></button>
             </div>
           </article>
-          <article class="card" data-type="games" data-id="orbitmetro" id="orbit-metro" data-keywords="轨道调度 地铁 交通 经营 策略 模拟 规划 换乘 跨河 隧道 周度升级">
+          <article class="card" data-type="games" data-id="orbitmetro" id="orbit-metro" data-release="31" data-keywords="七夕 牛郎织女 银河 天河 喜鹊 鹊桥 架桥 星路 同屏 合作 单人 双人 走棋 策略 益智 解谜">
             <div class="cover">
-              <img class="card-media" decoding="async" src="./portal/images/orbit-metro-384.webp"
-                   srcset="./portal/images/orbit-metro-384.webp 384w, ./portal/images/orbit-metro-768.webp 768w"
-                   sizes="(max-width: 480px) 45vw, (max-height: 510px) 24vw, (max-width: 959px) 46vw, (max-width: 1400px) 23vw, 306px" width="384" height="216" alt="" loading="lazy">
+              <img class="card-media" decoding="async" src="./portal/images/orbit-metro-384.webp?v=2"
+                   srcset="./portal/images/orbit-metro-384.webp?v=2 384w, ./portal/images/orbit-metro-768.webp?v=2 768w"
+                   sizes="(max-width: 480px) 45vw, (max-height: 510px) 24vw, (max-width: 959px) 46vw, (max-width: 1400px) 23vw, 306px" width="384" height="197" alt="" loading="lazy">
             </div>
-            <h3><a class="card-link" href="./games/orbit-metro/">星轨地铁</a></h3>
-            <button type="button" class="save" aria-label="收藏星轨地铁" aria-pressed="false" title="收藏"><svg aria-hidden="true"><use href="#heart"/></svg></button>
-            <p class="card-desc"><span class="card-badge">规划地铁线路</span><span class="summary">规划地铁线路，<span>给拥挤的车站分流。</span></span></p>
+            <h3><a class="card-link" href="./games/orbit-metro/">鹊桥相会</a></h3>
+            <button type="button" class="save" aria-label="收藏鹊桥相会" aria-pressed="false" title="收藏"><svg aria-hidden="true"><use href="#heart"/></svg></button>
+            <p class="card-desc"><span class="card-badge">双人解谜</span><span class="summary">牛郎走过的鹊桥，<span>会飞去接织女。</span></span></p>
             <p class="card-stat" id="stat-orbit-metro"></p>
             <div class="card-foot">
-              <span class="launch" aria-hidden="true"><svg aria-hidden="true"><use href="#play"/></svg><span id="cta-orbitmetro">开启调度</span></span>
-              <a class="daily-link" href="./games/orbit-metro/?mode=daily" aria-label="星轨地铁每日挑战" title="每日挑战"><svg aria-hidden="true"><use href="#calendar"/></svg><span>每日</span></a>
-              <button type="button" class="detail" data-detail="orbitmetro" aria-label="星轨地铁玩法" title="玩法" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#info"/></svg></button>
+              <span class="launch" aria-hidden="true"><svg aria-hidden="true"><use href="#play"/></svg><span>搭起鹊桥</span></span>
+              <button type="button" class="detail" data-detail="orbitmetro" aria-label="鹊桥相会玩法" title="玩法" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#info"/></svg></button>
             </div>
           </article>
-          <article class="card" data-type="games" data-id="apexdrift" id="apex-drift" data-keywords="赛车 赛车游戏 竞速 五车 道具 氮气 幽灵挑战 大环道">
+          <article class="card" data-type="games" data-id="apexdrift" id="apex-drift" data-release="21" data-keywords="夸父逐日 追日 山海经 落日 旸谷 邓林 河渭 奔跑 太阳 山河 饮水 掷杖 力竭 影子">
             <div class="cover">
-              <img class="card-media" decoding="async" src="./portal/images/apex-drift-384.webp"
-                   srcset="./portal/images/apex-drift-384.webp 384w, ./portal/images/apex-drift-768.webp 768w"
-                   sizes="(max-width: 480px) 45vw, (max-height: 510px) 24vw, (max-width: 959px) 46vw, (max-width: 1400px) 23vw, 306px" width="384" height="216" alt="" loading="lazy">
+              <img class="card-media" decoding="async" src="./portal/images/apex-drift-384.webp?v=2"
+                   srcset="./portal/images/apex-drift-384.webp?v=2 384w, ./portal/images/apex-drift-768.webp?v=2 768w"
+                   sizes="(max-width: 480px) 45vw, (max-height: 510px) 24vw, (max-width: 959px) 46vw, (max-width: 1400px) 23vw, 306px" width="384" height="197" alt="" loading="lazy">
             </div>
-            <h3><a class="card-link" href="./games/apex-drift/">极弯漂移</a></h3>
-            <button type="button" class="save" aria-label="收藏极弯漂移" aria-pressed="false" title="收藏"><svg aria-hidden="true"><use href="#heart"/></svg></button>
-            <p class="card-desc"><span class="card-badge">漂移道具赛</span><span class="summary">入弯漂移蓄力，<span>出弯加速超车。</span></span></p>
+            <h3><a class="card-link" href="./games/apex-drift/">夸父逐日</a></h3>
+            <button type="button" class="save" aria-label="收藏夸父逐日" aria-pressed="false" title="收藏"><svg aria-hidden="true"><use href="#heart"/></svg></button>
+            <p class="card-desc"><span class="card-badge">追日远行</span><span class="summary">跨山饮河逐日，<span>掷杖成林留荫。</span></span></p>
             <p class="card-stat" id="stat-apex-drift"></p>
             <div class="card-foot">
-              <span class="launch" aria-hidden="true"><svg aria-hidden="true"><use href="#play"/></svg><span id="cta-apexdrift">发车冲刺</span></span>
-              <a class="daily-link" data-clock="utc" href="./games/apex-drift/?mode=daily" aria-label="极弯漂移每日挑战" title="每日挑战"><svg aria-hidden="true"><use href="#calendar"/></svg><span>每日</span></a>
-              <button type="button" class="detail" data-detail="apexdrift" aria-label="极弯漂移玩法" title="玩法" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#info"/></svg></button>
+              <span class="launch" aria-hidden="true"><svg aria-hidden="true"><use href="#play"/></svg><span>迈步追日</span></span>
+              <button type="button" class="detail" data-detail="apexdrift" aria-label="夸父逐日玩法" title="玩法" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#info"/></svg></button>
             </div>
           </article>
         </div>
@@ -174,7 +171,7 @@
           </button>
         </div>
         <div class="works" id="tools-grid">
-          <article class="card" data-type="tools" data-id="camera" id="camera-pwa" data-keywords="胶片暗房 修图 滤镜 摄影 图片 调色 图片调色 分离色调 胶片红晕 .cube LUT TrueView">
+          <article class="card" data-type="tools" data-id="camera" id="camera-pwa" data-release="33" data-keywords="胶片暗房 修图 滤镜 摄影 图片 调色 图片调色 分离色调 胶片红晕 .cube LUT TrueView">
             <div class="cover">
               <img class="card-media" decoding="async" src="./portal/images/camera-pwa-384.webp"
                    srcset="./portal/images/camera-pwa-384.webp 384w, ./portal/images/camera-pwa-768.webp 768w"
@@ -188,7 +185,7 @@
               <button type="button" class="detail" data-detail="camera" aria-label="实景相机说明" title="说明" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#info"/></svg></button>
             </div>
           </article>
-          <article class="card" data-type="tools" data-id="pdfforge" id="pdf-forge" data-keywords="证件排版 证件照 身份证 照片 扫描 拼图 图片转PDF 图片 转PDF A4 排版 打印">
+          <article class="card" data-type="tools" data-id="pdfforge" id="pdf-forge" data-release="26" data-keywords="证件排版 证件照 身份证 照片 扫描 拼图 图片转PDF 图片 转PDF A4 排版 打印">
             <div class="cover">
               <img class="card-media" decoding="async" src="./portal/images/pdf-forge-384.webp"
                    srcset="./portal/images/pdf-forge-384.webp 384w, ./portal/images/pdf-forge-768.webp 768w"
@@ -203,7 +200,7 @@
               <button type="button" class="detail" data-detail="pdfforge" aria-label="快印 PDF 说明" title="说明" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#info"/></svg></button>
             </div>
           </article>
-          <article class="card" data-type="tools" data-id="pixellab" id="pixel-lab" data-keywords="照片 图片压缩 照片压缩 压缩照片 批处理 压图 裁剪 裁切 对比 水印 隐私 EXIF GPS ZIP WebP JPEG">
+          <article class="card" data-type="tools" data-id="pixellab" id="pixel-lab" data-release="27" data-keywords="照片 图片压缩 照片压缩 压缩照片 批处理 压图 裁剪 裁切 对比 水印 隐私 EXIF GPS ZIP WebP JPEG">
             <div class="cover">
               <img class="card-media" decoding="async" src="./portal/images/pixel-lab-384.webp"
                    srcset="./portal/images/pixel-lab-384.webp 384w, ./portal/images/pixel-lab-768.webp 768w"
@@ -217,7 +214,7 @@
               <button type="button" class="detail" data-detail="pixellab" aria-label="光影工坊说明" title="说明" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#info"/></svg></button>
             </div>
           </article>
-          <article class="card" data-type="tools" data-id="textforge" id="text-forge" data-keywords="文本处理 文本对比 文本差异 文字对比 字数 去重 排序 排版 格式化 JSON格式化 JSON CSV 差异 对比 Diff Base64 SHA-256 编码 解码 时间戳 URL">
+          <article class="card" data-type="tools" data-id="textforge" id="text-forge" data-release="27" data-keywords="文本处理 文本对比 文本差异 文字对比 字数 去重 排序 排版 格式化 JSON格式化 JSON CSV 差异 对比 Diff Base64 SHA-256 编码 解码 时间戳 URL">
             <div class="cover">
               <img class="card-media" decoding="async" src="./portal/images/text-forge-384.webp"
                    srcset="./portal/images/text-forge-384.webp 384w, ./portal/images/text-forge-768.webp 768w"
@@ -254,10 +251,10 @@
 
   <div id="notice" role="status"></div>
   <dialog id="daily-dialog" closedby="any" aria-labelledby="daily-title">
-    <form method="dialog"><h2 id="daily-title">每日挑战</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
-    <p>每款游戏每天的开局固定。<span id="daily-tour-streak" hidden></span></p>
+    <form method="dialog"><h2 id="daily-title">经典模式 · 每日挑战</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
+    <p>同一天的起点相同，可以反复挑战。<span id="daily-tour-streak" hidden></span></p>
     <div id="daily-tour-pips"></div>
-    <p class="reset-note">星屿拓境和星轨地铁在本地零点更新，极弯漂移在 UTC 零点更新。</p>
+    <p class="reset-note">群岛拼图和星河调度在本地零点更新，环道竞速在 UTC 零点更新。</p>
     <div class="actions">
       <a class="primary" id="daily-tour-next" href="./games/hexa-isle/?mode=daily">开始今日挑战</a>
       <button type="button" id="daily-tour-share">分享进度</button>
@@ -277,7 +274,7 @@
 
   <dialog id="game-backup" closedby="any" aria-labelledby="backup-title">
     <form method="dialog"><h2 id="backup-title">本地游戏战绩</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
-    <p>一个文件备份全部游戏在本机已保存的战绩和成就，不含进行中的对局或工具数据。</p>
+    <p>一个文件备份本机的故事记录、经典战绩和成就，不含进行中的对局或工具数据。</p>
     <p>请先关闭游戏页面。恢复时只补充缺失的记录，已有战绩会保留。文件仅在本机处理。</p>
     <input type="file" hidden accept=".json,application/json">
     <div class="actions">
@@ -289,21 +286,34 @@
   </dialog>
 
   <dialog id="hexaisle-info" closedby="any" aria-labelledby="hexaisle-help">
-    <form method="dialog"><h2 id="hexaisle-help">星屿拓境 · 玩法速览</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
-    <p>把森林接上森林，让铁轨和海岸延伸下去。地块会自动转到最合适的方向。手机上点一次看预览，再点一次放下。</p>
-    <p>完成浮标任务或让六条边全部吻合，就能获得额外地块。每局可撤回三次。按 <kbd>H</kbd> 查看落点建议，按 <kbd>Z</kbd> 撤回。</p>
-    <div class="actions"><a class="primary" href="./games/hexa-isle/">开始拓境</a><a href="./games/hexa-isle/?mode=daily">每日挑战</a></div>
+    <form method="dialog"><h2 id="hexaisle-help">精卫填海 · 玩法速览</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
+    <p>按住衔石，迎风飞到东海上空。金圈提示落点，松手投下。石子会顺坡滚，试试让两块石头夹住一根树枝。</p>
+    <p>涨潮时，浪会推开孤石。潮退后，堤坝还得连成一片才能护住渔舟。换个浅滩，试试能不能少飞一趟。</p>
+    <div class="actions"><a class="primary" href="./games/hexa-isle/">衔石起飞</a></div>
+    <details class="classic-mode" data-keywords="星屿拓境 六边形 六角 拼岛 筑城 浮标 完美六契 建造 拼图 放置 策略 益智 岛屿 模拟 休闲">
+      <summary>经典模式 · 群岛拼图</summary>
+      <p>转动六角地块，拼接相邻的林地、麦田与海岸。拼满六边或完成浮标任务，就能补充地块。</p>
+      <p class="classic-stat" id="classic-stat-hexa-isle"></p>
+      <div class="actions"><a class="classic-link" href="./games/hexa-isle/classic.html">群岛拼图</a><a class="daily-link" href="./games/hexa-isle/?mode=daily" aria-label="群岛拼图每日挑战"><svg aria-hidden="true"><use href="#calendar"/></svg>每日挑战</a></div>
+    </details>
   </dialog>
 
   <dialog id="arena-info" closedby="any" aria-labelledby="arena-help">
-    <form method="dialog"><h2 id="arena-help">星核竞技场 · 5v5 战术地图</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
-    <p>跟着小兵进塔，趁它们吸引火力推进。可以单人练习，也可以邀请好友联机，空位由 AI 补齐。</p>
-    <div id="arena-preview" hidden>
-      <canvas id="arena-preview-canvas" width="420" height="420" role="img" aria-label="战术地图"></canvas>
-      <div class="actions"><button type="button" id="arena-mode-tactical">全景战局</button><button type="button" id="arena-mode-objectives">野区目标</button><button type="button" id="arena-mode-lanes">攻防路线</button></div>
-    </div>
-    <p id="arena-stage-caption" role="status"></p>
-    <div class="actions"><a class="primary" href="./games/star-core-arena/">进入 5v5 竞技场</a></div>
+    <form method="dialog"><h2 id="arena-help">大禹治水 · 玩法速览</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
+    <p>应龙用尾巴划出河道，玄龟负泥筑堤，大禹凿开石山。切换角色，在地面上拖动，三者合力改变同一片山河。</p>
+    <p>放水试试。要让至少四分之三的洪水入海，还得保住桑村和稻村。哪里漫了水，可以当场补堤，也能退水改道。</p>
+    <div class="actions"><a class="primary" href="./games/star-core-arena/">开河引水</a></div>
+    <details class="classic-mode" data-keywords="星核竞技场 烛龙 穷奇 鸾鸟 蛊雕 旋龟 狰 毕方 夔 文鳐鱼 鹿蜀 神兽 应龙 九尾狐 山海经 昆仑 机甲 5v5 MOBA WebRTC 团战 战斗 推塔 联机 好友 单机 AI 星核 竞技 峡谷">
+      <summary>经典模式 · 昆仑对战</summary>
+      <p>5v5 神兽对战。跟着兵线破塔，击破敌方灵玉。可单人上阵，也可邀请好友联机。</p>
+      <p class="classic-stat" id="classic-stat-star-core-arena"></p>
+      <div class="actions"><a class="classic-link" href="./games/star-core-arena/classic.html">昆仑对战</a></div>
+      <div id="arena-preview" hidden>
+        <canvas id="arena-preview-canvas" width="420" height="420" role="img" aria-label="战术地图"></canvas>
+        <div class="actions"><button type="button" id="arena-mode-tactical">全景战局</button><button type="button" id="arena-mode-objectives">野区目标</button><button type="button" id="arena-mode-lanes">攻防路线</button></div>
+      </div>
+      <p id="arena-stage-caption" role="status"></p>
+    </details>
   </dialog>
 
   <dialog id="pdfforge-info" closedby="any" aria-labelledby="pdfforge-help">
@@ -335,17 +345,29 @@
   </dialog>
 
   <dialog id="orbitmetro-info" closedby="any" aria-labelledby="orbitmetro-help">
-    <form method="dialog"><h2 id="orbitmetro-help">星轨地铁 · 玩法速览</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
-    <p>拖过站点或依次点击，连起三站就能通车。也可以选“三站起步”，自动铺设首条线路并派车。</p>
-    <p>观察哪里在排队，再加车厢、改线或设换乘站。每过一周可以选一项升级。按空格暂停，按 <kbd>H</kbd> 查看线路建议。</p>
-    <div class="actions"><a class="primary" href="./games/orbit-metro/">开启调度</a><a href="./games/orbit-metro/?mode=daily">每日挑战</a></div>
+    <form method="dialog"><h2 id="orbitmetro-help">鹊桥相会 · 玩法速览</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
+    <p>选牛郎或织女，点亮星过桥。走一步用一只喜鹊，用过的喜鹊立刻飞到对方身边。先走得远，可能让对方多走一步。</p>
+    <p>天亮前让两人在同一颗星上相会。走错可以撤回。一个人能走两边，也可以两人同屏，各管一岸。</p>
+    <div class="actions"><a class="primary" href="./games/orbit-metro/">搭起鹊桥</a></div>
+    <details class="classic-mode" data-keywords="星轨地铁 轨道 交通 经营 策略 模拟 规划 换乘 跨河 桥梁 隧道 周度升级 运营 调度 线路">
+      <summary>经典模式 · 星河调度</summary>
+      <p>连起车站，让旅客坐车去往相同形状的目的地。每周让甲、乙两站通车，及时加车缓解拥挤。</p>
+      <p class="classic-stat" id="classic-stat-orbit-metro"></p>
+      <div class="actions"><a class="classic-link" href="./games/orbit-metro/classic.html">星河调度</a><a class="daily-link" href="./games/orbit-metro/?mode=daily" aria-label="星河调度每日挑战"><svg aria-hidden="true"><use href="#calendar"/></svg>每日挑战</a></div>
+    </details>
   </dialog>
 
   <dialog id="apexdrift-info" closedby="any" aria-labelledby="apexdrift-help">
-    <form method="dialog"><h2 id="apexdrift-help">极弯漂移 · 玩法速览</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
-    <p>赛车会自动加速。用左右方向键或 <kbd>A</kbd>、<kbd>D</kbd> 转向，入弯按住空格漂移，出弯松手加速。点击道具槽或按 <kbd>E</kbd> 使用道具。</p>
-    <p>和四名 AI 车手跑完两圈。完赛后可保存胎痕海报，或把幽灵车链接发给朋友，看看谁跑得更快。</p>
-    <div class="actions"><a class="primary" href="./games/apex-drift/">发车冲刺</a><a href="./games/apex-drift/?mode=daily">每日挑战</a></div>
+    <form method="dialog"><h2 id="apexdrift-help">夸父逐日 · 玩法速览</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
+    <p>点前方的地面，或按住蓄力，松手迈步。大步追得快，也更费水。瞄着树荫落脚，在黄河与渭水停下饮水。</p>
+    <p>力竭时，把手杖掷向湿润的土地。邓林能为多少人遮荫，取决于你最后的选择。下一趟路上，你也能走进这片树荫。</p>
+    <div class="actions"><a class="primary" href="./games/apex-drift/">迈步追日</a></div>
+    <details class="classic-mode" data-keywords="极弯漂移 赛车 飞车 竞速 五车 道具 氮气 幽灵挑战 大环道 弯道">
+      <summary>经典模式 · 环道竞速</summary>
+      <p>五车同场，日落前跑完两圈。入弯按住漂移，出弯松手加速。完赛后可以把幽灵车分享给好友。</p>
+      <p class="classic-stat" id="classic-stat-apex-drift"></p>
+      <div class="actions"><a class="classic-link" href="./games/apex-drift/classic.html">环道竞速</a><a class="daily-link" data-clock="utc" href="./games/apex-drift/?mode=daily" aria-label="环道竞速每日挑战"><svg aria-hidden="true"><use href="#calendar"/></svg>每日挑战</a></div>
+    </details>
   </dialog>
 
   <dialog id="portal-palette" closedby="any" aria-labelledby="palette-title">

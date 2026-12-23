@@ -618,11 +618,11 @@ export function stepSniperBeams(world, dt) {
           blastY = target.y;
 
           const dmg = (hitHead ? 38 : 24) + (bm.evoStage || 0) * 4;
-          const res = damageMech(world, target, dmg, bm.owner, '被狙光穿刺击杀', {
+          const res = damageMech(world, target, dmg, bm.owner, '被长虹贯日击杀', {
             color: col,
             mode: 'sniper',
             ownerTeam: bmTeam,
-            shieldLabel: '🛡️ 护盾抵挡狙光穿刺!',
+            shieldLabel: '🛡️ 护盾抵挡长虹贯日!',
           });
           if (world.state !== 'playing') return;
           if (!res.blocked && !res.killed && world.mechs.includes(target)) {

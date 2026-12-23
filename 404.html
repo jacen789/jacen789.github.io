@@ -1,142 +1,151 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#0c0d11" />
-  <title>404 · 偏离航道 — jacen789</title>
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230c0d11'/%3E%3Ccircle cx='16' cy='16' r='5' fill='%23e2a84b'/%3E%3C/svg%3E" type="image/svg+xml" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#0b0e13">
+  <meta name="robots" content="noindex">
+  <meta name="referrer" content="no-referrer">
+  <title>404 · 找不到这个页面 — Jacen 的作品集</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2040%2040'%20fill='%23efbc6a'%3E%3Cpath%20d='M1%2029%2018%204h9L10%2029zM13%2029l11-16h9l-11%2016zm8%207%2014-21%204%207-10%2014z'/%3E%3C/svg%3E" type="image/svg+xml">
   <style>
     :root {
       color-scheme: dark;
-      --bg: #090c11;
-      --surface: #121721;
-      --border: rgba(255, 255, 255, 0.11);
-      --text: #f3f5f8;
-      --muted: #8f9aaa;
-      --brass: #f0be6a;
+      --gold: #f7c574;
+      --pad: clamp(16px, 4vw, 32px);
+      font-family: system-ui, "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: #0b0e13;
+      color: #f5f6f8;
     }
-
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    :focus-visible { outline: 2px solid var(--brass); outline-offset: 3px; }
-
+    * { box-sizing: border-box; margin: 0; }
     body {
       min-height: 100vh;
+      min-height: 100svh;
       display: grid;
       place-items: center;
-      padding: 24px;
-      background:
-        radial-gradient(ellipse 70% 45% at 50% 0%, rgba(240, 190, 106, 0.08), transparent 62%),
-        var(--bg);
-      color: var(--text);
-      font-family: Inter, -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Segoe UI', sans-serif;
+      padding: clamp(12px, 3vw, 28px);
+      background: radial-gradient(ellipse at 50% 0%, #1c2839, transparent 68%);
     }
-
-    .card {
-      width: min(620px, 100%);
-      padding: 30px 26px;
+    main {
+      width: min(100%, 720px);
+      min-width: 0;
+      border: 1px solid #ffffff1c;
       border-radius: 20px;
-      background: linear-gradient(180deg, #151b26 0%, var(--surface) 100%);
-      border: 1px solid var(--border);
-      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 24px 60px -20px rgba(0, 0, 0, 0.8);
-      display: flex;
-      flex-direction: column;
-      gap: 14px;
+      background: #131820;
+      box-shadow: 0 22px 60px #0004;
     }
-
-    .kicker {
-      font-family: ui-monospace, monospace;
-      font-size: 0.72rem;
-      font-weight: 700;
-      letter-spacing: 0.14em;
-      color: var(--brass);
+    header {
+      padding: var(--pad) var(--pad) clamp(18px, 5vw, 40px);
+      background: linear-gradient(0deg, #131820, transparent 35%),
+        linear-gradient(90deg, #0e1525 1%, #0e162bcc 50%, #101c388c 100%),
+        var(--harbor, none) 75% 52% / cover;
+      border-radius: 20px 20px 0 0;
     }
-
-    h1 { font-size: 1.45rem; font-weight: 800; }
-    p { font-size: 0.9rem; line-height: 1.6; color: var(--muted); }
-
-    .path-pill {
-      padding: 8px 12px;
-      border-radius: 10px;
-      background: #08090c;
-      border: 1px solid var(--border);
-      font-family: ui-monospace, monospace;
-      font-size: 0.78rem;
-      color: #e2a84b;
-      word-break: break-all;
+    p { display: flex; gap: .55em; align-items: center; font-weight: 700; }
+    svg { color: var(--gold); width: 1.55em; height: 1.55em; }
+    span { color: var(--gold); font: bold .92rem/1.5 ui-monospace, monospace; }
+    h1 { margin: clamp(20px, 6vw, 48px) 0 5px; font-size: clamp(1.4rem, 5vw, 2rem); line-height: 1.35; }
+    code {
+      display: block;
+      width: fit-content;
+      max-width: 100%;
+      font: .84rem/1.55 ui-monospace, monospace;
+      overflow-wrap: anywhere;
+      color: #d9e4f1;
+      background: #070f20c9;
+      border-radius: 5px;
+      padding: 3px 8px;
     }
-
-    .actions {
+    nav {
       display: grid;
-      grid-template-columns: repeat(4, minmax(0, 1fr));
-      gap: 8px;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, max(21%, 6rem)), 1fr));
+      gap: 10px;
+      padding: 0 var(--pad) var(--pad);
     }
-
     a {
-      display: inline-flex;
+      display: flex;
       align-items: center;
       justify-content: center;
-      min-height: 40px;
-      padding: 8px 10px;
-      border-radius: 999px;
+      text-align: center;
+      min-height: 46px;
+      padding: 9px 6px;
+      font-size: .94rem;
+      font-weight: 600;
+      line-height: 1.4;
+      color: inherit;
       text-decoration: none;
-      font-size: 0.82rem;
-      font-weight: 700;
-      border: 1px solid var(--border);
-      color: var(--text);
-      white-space: nowrap;
-      transition: border-color 0.16s ease;
+      border-radius: 10px;
+      border: 1px solid #ffffff21;
+      background: #ffffff04;
     }
-
-    a:hover { border-color: rgba(226, 168, 75, 0.55); }
-
-    a.primary {
+    a:first-child {
       grid-column: 1 / -1;
-      border: none;
-      background: linear-gradient(125deg, #ecc06d, #c88b2e);
-      color: #101116;
+      background: var(--gold);
+      color: #14100c;
+      font-size: 1rem;
+      font-weight: 700;
+      margin-bottom: 6px;
     }
-
-    @media (max-width: 580px) {
-      .actions { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    a:first-child::after { content: "→"; margin-left: .6em; }
+    a:hover { border-color: var(--gold); background: #f7c57412; }
+    a:first-child:hover { background: #ffda95; }
+    a:focus-visible { outline: 3px solid #88ceff; outline-offset: 2px; }
+    @media (max-width: 36em) {
+      nav { grid-template-columns: repeat(auto-fit, minmax(min(100%, max(40%, 6rem)), 1fr)); }
+      p { flex-wrap: wrap; }
+    }
+    @media (max-height: 440px) {
+      header { padding-block: 12px; }
+      h1 { margin-top: 5px; font-size: 1.375rem; }
+      nav { gap: 6px; padding-bottom: 12px; }
     }
   </style>
 </head>
 <body>
-  <main class="card">
-    <div class="kicker">SIGNAL 404 · PATH NOT FOUND</div>
-    <h1>页面偏离航道</h1>
-    <p>未找到该静态路径。你可以直接返回首页，或跳转至任意独立作品：</p>
-    <div class="path-pill" id="bad-path">./</div>
-
-    <nav class="actions" aria-label="快捷导航">
-      <a href="./index.html" class="primary" id="link-home">返回首页 →</a>
-      <a href="./games/star-core-arena/" id="link-arena">星核竞技场</a>
-      <a href="./games/hexa-isle/" id="link-hexaisle">星屿拓境</a>
-      <a href="./games/orbit-metro/" id="link-orbitmetro">星轨地铁</a>
-      <a href="./games/apex-drift/" id="link-apexdrift">极弯漂移</a>
+  <main>
+    <header>
+      <p>
+        <svg viewBox="0 0 40 40" fill="currentColor" aria-hidden="true">
+          <path d="M1 29 18 4h9L10 29zM13 29l11-16h9l-11 16zm8 7 14-21 4 7-10 14z"/>
+        </svg>
+        jacen789 <span>／ 404</span>
+      </p>
+      <h1>找不到这个页面</h1>
+      <code id="bad-path" dir="ltr">./</code>
+    </header>
+    <nav aria-label="前往首页或作品">
+      <a href="./index.html" id="link-home">返回首页</a>
+      <a href="./games/star-core-arena/" id="link-arena">大禹治水</a>
+      <a href="./games/hexa-isle/" id="link-hexaisle">精卫填海</a>
+      <a href="./games/orbit-metro/" id="link-orbitmetro">鹊桥相会</a>
+      <a href="./games/apex-drift/" id="link-apexdrift">夸父逐日</a>
       <a href="./tools/camera-pwa/" id="link-camera">实景相机</a>
       <a href="./tools/pdf-forge/" id="link-pdfforge">快印 PDF</a>
       <a href="./tools/pixel-lab/" id="link-pixellab">光影工坊</a>
       <a href="./tools/text-forge/" id="link-textforge">全能文本台</a>
     </nav>
   </main>
-
   <script>
-    (function () {
-      var badEl = document.getElementById('bad-path');
-      var path = (window.location && window.location.pathname) || '/';
-      if (badEl) badEl.textContent = path;
+    // A Pages error document is served at the missing URL, including nested paths.
+    const path = location.protocol === 'file:' ? '/404.html' : location.pathname;
+    const root = '../'.repeat(path.split('/').length - 2) || './';
+    document.querySelector('header').style.setProperty('--harbor', 'url("' + root + 'portal/images/harbor-900.webp")');
+    let label = path;
+    try { label = decodeURI(path); } catch { /* A broken escape is still a valid reason to return home. */ }
+    const chars = Array.from(label.replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, ''));
+    document.getElementById('bad-path').textContent = chars.length > 64
+      ? chars.slice(0, 36).join('') + '…' + chars.slice(-24).join('') : chars.join('');
 
-      var trimmed = path.replace(/^\/+|\/+$/g, '');
-      if (!trimmed) return;
-      var parts = trimmed.split('/');
-      var depth = path.endsWith('/') ? parts.length : Math.max(0, parts.length - 1);
-      var prefix = depth > 0 ? new Array(depth + 1).join('../') : './';
-      document.querySelectorAll('a[href^="./"]').forEach(function (link) {
-        link.setAttribute('href', prefix + link.getAttribute('href').slice(2));
-      });
-    })();
+    const nav = document.querySelector('nav');
+    const home = document.getElementById('link-home');
+    for (const link of nav.querySelectorAll('a')) {
+      const target = link.getAttribute('href').slice(2);
+      link.href = root + target;
+      if (link !== home && path.startsWith('/' + target)) {
+        link.textContent = '打开' + link.textContent;
+        nav.prepend(link);
+      }
+    }
   </script>
 </body>
 </html>

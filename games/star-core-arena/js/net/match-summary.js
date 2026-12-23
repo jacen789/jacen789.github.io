@@ -73,13 +73,13 @@ export function evaluateMatchWin(ctrl) {
   let winTeam = null;
   if (redDead && blueDead) {
     winTeam = -1;
-    m.reason = '双方基地水晶同归于尽';
+    m.reason = '双方基地灵玉同归于尽';
   } else if (redDead) {
     winTeam = TEAM_BLUE;
-    m.reason = '🔵 蓝队摧毁红方基地水晶！';
+    m.reason = '🔵 蓝队摧毁红方基地灵玉！';
   } else if (blueDead) {
     winTeam = TEAM_RED;
-    m.reason = '🔴 红队摧毁蓝方基地水晶！';
+    m.reason = '🔴 红队摧毁蓝方基地灵玉！';
   } else {
     return;
   }

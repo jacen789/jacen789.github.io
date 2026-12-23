@@ -1,6 +1,7 @@
 """Run from the repository root with Python Playwright and Chromium installed."""
 import os
 import shutil
+from zipfile import ZipFile
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
@@ -30,8 +31,9 @@ def check_preferences(page, base):
         }
       }});
     """)
-    page.goto(base + 'games/star-core-arena/')
+    page.goto(base + 'games/star-core-arena/classic.html')
     page.evaluate("""
+      localStorage.setItem('orbit_metro_story_v1', JSON.stringify({v: 1, runs: 3, best: 2, chapters: 1}));
       localStorage.setItem('hexa_isle_v1', JSON.stringify({bestScore: 227, bestPerfects: 3}));
       localStorage.setItem('apex_drift_v1', JSON.stringify({bestScore: 22, goldMedals: 1}));
       localStorage.setItem('text_forge_v1', JSON.stringify({paperMode: true}));
@@ -45,7 +47,8 @@ def check_preferences(page, base):
     with page.expect_download() as download:
         page.locator('#backup-save').click()
     backup = download.value.path().read_bytes()
-    assert b'hexa_isle_v1' in backup and b'text_forge_v1' not in backup
+    assert b'orbit_metro_story_v1' in backup and b'hexa_isle_v1' in backup and b'text_forge_v1' not in backup
+    page.evaluate("localStorage.removeItem('orbit_metro_story_v1')")
     page.evaluate("localStorage.removeItem('hexa_isle_v1'); localStorage.removeItem('apex_drift_v1'); localStorage.removeItem('star_core_arena_career_v1')")
     page.locator('#game-backup input').set_input_files({
         'name': 'records.json', 'mimeType': 'application/json',
@@ -54,18 +57,19 @@ def check_preferences(page, base):
     assert page.evaluate("JSON.parse(localStorage.getItem('star_core_arena_career_v1')).heroExp['4']") == 50
     assert page.evaluate("JSON.parse(localStorage.getItem('hexa_isle_v1')).bestPerfects") == 3
     assert '227' in page.locator('#stat-hexa-isle').inner_text()
+    assert '相会 3 次' in page.locator('#stat-orbit-metro').inner_text()
     assert '3 场' in page.locator('#stat-star-core-arena').text_content()
     page.locator('#game-backup form button').click()
     page.locator('#backup-open').click()
     page.locator('#game-backup form button').click()
     page.locator('#wake-play').uncheck()
-    page.goto(base + 'games/apex-drift/')
+    page.goto(base + 'games/apex-drift/classic.html')
     page.locator('#btn-start').tap()
     page.wait_for_timeout(200)
     assert page.evaluate('locks') == 0
     page.goto(base)
     page.locator('#wake-play').check()
-    page.goto(base + 'games/apex-drift/')
+    page.goto(base + 'games/apex-drift/classic.html')
     page.locator('#btn-start').tap()
     page.wait_for_function('locks === 1', timeout=3000)
     page.locator('#btn-pause').tap()
@@ -112,6 +116,38 @@ def check_tool(page, name):
         assert viewport.evaluate(pan) == '0px'
         page.locator('.mobile-pages button').last.tap()
         page.wait_for_function("!document.querySelector('#btn-export-current').disabled")
+        # Two selections in quick succession, a corrupt file and a repeated name.
+        # The demo image is never part of the user's resulting archive.
+        page.evaluate('''async () => {
+            const canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 32;
+            const blob = await new Promise(resolve => canvas.toBlob(resolve));
+            const picker = document.getElementById('file-input');
+            for (const names of [['one', 'two', 'broken', 'three'], ['one']]) {
+                const transfer = new DataTransfer();
+                for (const name of names) {
+                    const data = name === 'broken' ? 'invalid' : blob;
+                    transfer.items.add(new File([data], name + '.png', { type: 'image/png' }));
+                }
+                picker.files = transfer.files;
+                picker.dispatchEvent(new Event('change', {bubbles:true}));
+            }
+        }''')
+        page.wait_for_function('''document.querySelectorAll('.queue-card').length === 4 &&
+            !document.getElementById('btn-export-all').disabled''')
+        queue = page.locator('.queue-select')
+        assert queue.evaluate_all('nodes => nodes.map(n => n.title)') == [
+            'one.png', 'two.png', 'three.png', 'one.png']
+        queue.nth(1).press('ArrowRight')
+        page.wait_for_selector('.queue-select[title="three.png"][aria-current="true"]')
+        page.locator('.mobile-pages button').last.tap()
+        with page.expect_download() as bundle:
+            page.locator('#btn-export-all').tap()
+        with ZipFile(bundle.value.path()) as archive:
+            assert archive.testzip() is None
+            names = archive.namelist()
+            assert len(names) == len(set(names)) == 4
+            assert [name.split('-')[0] for name in names] == ['one', 'two', 'three', 'one']
     elif name == 'pdf-forge':
         page.locator('[data-sheet="id-2up"]').tap()
         assert page.locator('.layout-card[data-layout="id-2up"]').get_attribute('aria-pressed') == 'true'
@@ -138,7 +174,7 @@ def check_tool(page, name):
         assert page.locator('#paper-mode').get_attribute('aria-pressed') == 'false'
         assert page.locator('#diff-input-a').input_value() == before
         page.locator('#panel-diff .mobile-pages button').last.tap()
-        page.locator('#diff-output > *').first.wait_for()
+        page.locator('#diff-output .diff-pair:visible, #diff-output .diff-u-row:visible').first.wait_for()
         page.locator('#diff-next').tap()
         assert page.locator('#diff-position').inner_text().startswith('1 / ')
         page.locator('#diff-prev').tap()
@@ -179,6 +215,62 @@ def check_landscape(page, name):
         visible_box(page, '#om-res-trains-btn')
 
 
+def check_story(page, name, mobile):
+    """Exercise an actual player action and its visible consequence for each story."""
+    def activate(selector):
+        control = page.locator(selector).first
+        control.tap() if mobile else control.click()
+
+    visible_box(page, '#start')
+    activate('#start')
+    page.locator('#gameplay').wait_for()
+    if name == 'star-core-arena':
+        for role in (1, 2, 0):
+            activate(f'[data-role="{role}"]')
+            assert page.locator(f'[data-role="{role}"]').get_attribute('aria-pressed') == 'true'
+        assert page.locator('#undo').is_disabled()
+        page.locator('#world').focus()
+        page.keyboard.down('Space')
+        for _ in range(8):
+            page.keyboard.press('ArrowDown' if mobile else 'ArrowRight')
+        page.keyboard.up('Space')
+        page.wait_for_function("!document.getElementById('undo').disabled")
+        activate('#pour')
+        page.locator('#drain').wait_for()
+        activate('#undo')
+        page.locator('#drain').wait_for(state='hidden')
+        assert page.locator('#undo').is_enabled(), 'Draining the flood must retain the channel'
+        activate('#undo')
+        assert page.locator('#undo').is_disabled()
+    elif name == 'hexa-isle':
+        assert page.locator('#wood').is_disabled()
+        journey = page.locator('#journey').inner_text()
+        activate('#stone')
+        page.wait_for_function("document.getElementById('stone').textContent === '点按投下'")
+        activate('#stone')
+        page.wait_for_function("start => document.getElementById('journey').textContent !== start", arg=journey)
+    elif name == 'orbit-metro':
+        previous = page.locator('#until').inner_text()
+        birds = page.locator('.traveller b').all_text_contents()
+        activate('.crossing:visible:enabled')
+        page.wait_for_function("start => document.getElementById('until').textContent !== start", arg=previous)
+        # The clock ticks during the crossing. Birds arrive together at the far bank.
+        page.wait_for_function('''before => [...document.querySelectorAll('.traveller b')]
+            .some((node, i) => before[i] !== node.textContent)''', arg=birds)
+        activate('#undo')
+        assert page.locator('#until').inner_text() == previous
+        assert birds == page.locator('.traveller b').all_text_contents()
+    elif name == 'apex-drift':
+        water = page.locator('#water-left').inner_text()
+        activate('#leap')
+        page.wait_for_function("start => document.getElementById('water-left').textContent !== start", arg=water)
+    activate('#pause')
+    page.locator('#guide').wait_for()
+    activate('#continue')
+    page.locator('#guide').wait_for(state='hidden')
+    assert page.locator('#gameplay').is_visible()
+
+
 def check_game_opening(page, name):
     if name == 'hexa-isle':
         visible_box(page, '#hi-start-classic-btn')
@@ -204,6 +296,13 @@ def check_game_opening(page, name):
     elif name == 'orbit-metro':
         page.locator('#om-starter-btn').tap()
         assert '3站·1车' in page.locator('#om-lines-dock').inner_text()
+        assert '第 1 周' in page.locator('#om-day-label').text_content()
+        assert '主站已通' in page.locator('#om-advisory').text_content()
+        page.locator('#om-speed-2-btn').tap()
+        page.locator('#om-draft-overlay').wait_for(timeout=40000)
+        assert '主站通车' in page.locator('#om-draft-title').inner_text()
+        page.locator('.om-upgrade-card').first.tap()
+        page.wait_for_function("document.getElementById('om-day-label').textContent.includes('第 2 周')")
     elif name == 'apex-drift':
         page.locator('#btn-start').tap()
         page.locator('#lobby-overlay').wait_for(state='hidden')
@@ -232,6 +331,11 @@ def check_restricted_browser(browser, routes):
         if '/games/' not in url:
             continue
         page.goto(url)
+        page.locator('#start').tap(timeout=4000)
+        page.locator('#gameplay').wait_for(timeout=4000)
+        page.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
+        assert not errors, errors
+        page.goto(url + 'classic.html')
         if url.endswith('/apex-drift/'):
             page.locator('#btn-start').tap(timeout=3000)
         page.evaluate('new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done)))')
@@ -292,8 +396,22 @@ def check_portal(page, base):
     assert page.locator('#daily-tour-next').get_attribute('href')
     page.locator('#palette-open').tap()
     page.locator('#portal-palette').wait_for(state='visible')
-    page.locator('#palette-input').fill('星轨')
-    assert '星轨地铁' in page.locator('#palette-list').inner_text()
+    # Historic titles and in-game roles should also work after the redesign.
+    for title, aliases in (
+        ('大禹治水', ('玄龟', '筑堤')),
+        ('精卫填海', ('女娃', '衔石')),
+        ('鹊桥相会', ('七夕', '牛郎织女')),
+        ('夸父逐日', ('邓林', '河渭')),
+        ('昆仑对战', ('星核竞技场', '烛龙')),
+        ('群岛拼图', ('星屿拓境', '拼岛')),
+        ('星河调度', ('星轨地铁', '地铁')),
+        ('环道竞速', ('极弯漂移', '赛车')),
+    ):
+        for query in (title, *aliases):
+            page.locator('#palette-input').fill(query)
+            assert page.locator('#palette-list strong').all_text_contents() == [title], query
+    page.locator('#palette-input').fill('应龙')
+    assert page.locator('#palette-list strong').all_text_contents() == ['大禹治水', '昆仑对战']
     page.locator('#portal-palette form button').tap()
     page.locator('#portal-palette').wait_for(state='hidden')
     print('Portal views, favorites, daily tour, palette and legacy bookmarks passed', flush=True)
@@ -327,7 +445,7 @@ def check_portal_workflows(browser, base):
     # On a narrow phone, progress must not split the title or a score's unit.
     page.set_viewport_size(dict(width=320, height=568))
     for selector, text in [('#stat-hexa-isle', '完美六契 36'),
-                           ('#daily-dialog .daily-pip[href*="apex-drift"]', '极弯漂移')]:
+                           ('#daily-dialog .daily-pip[href*="apex-drift"]', '环道竞速')]:
         assert page.locator(selector).evaluate("""(item, text) => {
             const nodes = document.createTreeWalker(item, NodeFilter.SHOW_TEXT);
             while (nodes.nextNode()) {
@@ -353,7 +471,7 @@ def check_portal_workflows(browser, base):
     page.locator('#daily-tour-share').click()
     page.wait_for_function('!!window.copied')
     copied = page.evaluate('window.copied')
-    assert '2/3' in copied and '星屿拓境' in copied and (base + '#games') in copied
+    assert '2/3' in copied and '群岛拼图' in copied and (base + '#games') in copied
     page.keyboard.press('Escape')
     page.locator('#daily-dialog').wait_for(state='hidden')
 
@@ -404,7 +522,8 @@ def check_portal_workflows(browser, base):
     page.keyboard.press('Control+k')
     search.fill('地铁')
     search.press('Shift+Enter')
-    page.wait_for_url(base + 'games/orbit-metro/?mode=daily')
+    page.wait_for_url(base + 'games/orbit-metro/classic.html?mode=daily')
+    page.locator('#om-mode-badge').wait_for()
 
     # Exercise both error recovery and the real tool reading the handoff once.
     page.goto(base)
@@ -414,12 +533,38 @@ def check_portal_workflows(browser, base):
     assert '空' in page.locator('#import-status').inner_text()
     sample = 'name,count\nexample,3'
     picker.set_input_files(dict(name='sample.csv', mimeType='text/csv', buffer=sample.encode()))
-    page.wait_for_url(base + 'tools/text-forge/')
+    page.wait_for_url(base + 'tools/text-forge/**')
     assert page.locator('#csv-input').input_value() == sample
     assert not page.evaluate("sessionStorage.getItem('jacen789_handoff_v1:text-forge')")
     assert not errors, errors
     context.close()
     print('Portal search, sharing, date boundaries, cross-tab preferences and file handoff passed', flush=True)
+
+
+def check_missing_bookmarks(browser, base):
+    # Pages returns 404.html under the requested URL, not the site root.
+    context = browser.new_context(viewport=dict(width=320, height=568), has_touch=True)
+    page = context.new_page()
+    page.goto(base)
+    targets = page.locator('a.card-link').evaluate_all('links => links.map(a => a.href)')
+    missing = Path('404.html').read_bytes()
+    page.route('**/lost/**', lambda route: route.fulfill(
+        status=404, body=missing, content_type='text/html; charset=utf-8'))
+    for path, destination in (('lost/old/file', 'index.html'),
+                              ('games/star-core-arena/lost/old/', 'games/star-core-arena/'),
+                              ('tools/text-forge/lost/文档', 'tools/text-forge/')):
+        response = page.goto(base + path + '?draft=private#secret')
+        assert response.status == 404
+        label = page.locator('#bad-path').inner_text()
+        assert label == '/' + path, label
+        links = page.locator('main a')
+        assert sorted(links.evaluate_all('links => links.map(a => a.href)')) == sorted(targets + [base + 'index.html'])
+        assert links.first.evaluate('a => a.href') == base + destination
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+    links.first.tap()
+    page.wait_for_url(base + 'tools/text-forge/')
+    context.close()
+    print('Broken bookmarks, deep links and private URL parameters passed', flush=True)
 
 
 def count_visible_screen_controls(page):
@@ -488,7 +633,9 @@ def check(browser, base, mobile):
     if work:
         routes = [url for url in routes if url.endswith('/' + work + '/')]
         assert len(routes) == 1, f'Unknown work: {work}'
-    for idx, url in enumerate(routes):
+    entries = [entry for url in routes for entry in
+               ([url, url + 'classic.html'] if '/games/' in url else [url])]
+    for idx, url in enumerate(entries):
         if not idx and not work:
             page.locator('a.card-link').first.click()
             page.wait_for_url(url)
@@ -497,7 +644,9 @@ def check(browser, base, mobile):
         if mobile:
             page.set_viewport_size(dict(width=360, height=640))
         game = '/games/' in url
-        name = url.rstrip('/').split('/')[-1]
+        classic = url.endswith('/classic.html')
+        story = game and not classic
+        name = url.removesuffix('classic.html').rstrip('/').split('/')[-1]
 
         # 1. Verify tiered initial state, strict single-entry control (== 1), and ZERO silent hijacking.
         prompt_bar = page.locator('[data-screen-prompt-bar]')
@@ -517,13 +666,15 @@ def check(browser, base, mobile):
             assert toggle_btn.is_visible(), url
         assert count_visible_screen_controls(page) == 1, url
         assert not page.evaluate('!!document.fullscreenElement'), url
+        if story:
+            check_story(page, name, mobile)
         if mobile:
             assert page.evaluate('window.requestedOrientation') is None, name
-            if game:
+            if classic:
                 check_game_opening(page, name)
-            else:
+            elif not game:
                 check_tool(page, name)
-        if mobile and url.endswith('/star-core-arena/'):
+        if mobile and url.endswith('/star-core-arena/classic.html'):
             page.locator('#btn-start').tap()
             page.wait_for_timeout(150)
             assert not page.evaluate("document.documentElement.classList.contains('auto-landscape')"), 'star-core-arena must not silently CSS-rotate'
@@ -567,13 +718,30 @@ def check(browser, base, mobile):
             page.set_viewport_size(dict(width=640, height=360))
             page.wait_for_timeout(120)
             assert page.evaluate('document.documentElement.scrollWidth <= innerWidth'), url
-            check_landscape(page, name)
+            if story:
+                visible_box(page, '#pause')
+                visible_box(page, '#controls')
+            else:
+                check_landscape(page, name)
         if page.locator('meta[name="network-mode"][content="online"]').count() == 0:
             page.wait_for_function('!!navigator.serviceWorker.controller', timeout=10000)
             context.set_offline(True)
             try:
                 response = page.reload()
                 assert response.ok and response.from_service_worker, url
+                page.wait_for_function("Boolean(document.documentElement.dataset.screenMode)", timeout=5000)
+                if story:
+                    page.locator('#start').click()
+                    page.locator('#gameplay').wait_for()
+                    page.locator('#pause').click()
+                    page.locator('#return-home').click()
+                    page.locator('a.classic').click()
+                    page.wait_for_url(url + 'classic.html')
+                    page.wait_for_function("Boolean(document.documentElement.dataset.screenMode)", timeout=5000)
+                    assert count_visible_screen_controls(page) == 1
+                    page.locator('a[href="./"]').first.click()
+                    page.wait_for_url(url)
+                    page.locator('#start').wait_for()
             finally:
                 context.set_offline(False)
         print('mobile' if mobile else 'desktop', url, flush=True)
@@ -590,11 +758,14 @@ def check(browser, base, mobile):
             'tools/pixel-lab': '#btn-welcome-sample',
             'tools/pdf-forge': '#btn-welcome-demo',
         }
-        for route, button in launchers.items():
+        launches = [(route, 'classic.html' if route.startswith('games/') else '', button)
+                    for route, button in launchers.items()]
+        launches += [(route, '', '#start') for route in launchers if route.startswith('games/')]
+        for route, entry, button in launches:
             if work and not route.endswith('/' + work):
                 continue
             page.set_viewport_size(dict(width=844, height=390))
-            page.goto(base + route + '/')
+            page.goto(base + route + '/' + entry)
             assert page.evaluate('document.documentElement.dataset.screenMode') == 'idle', route
             assert page.locator('[data-screen-prompt-bar]').is_hidden(), route
             assert count_visible_screen_controls(page) == 1, route
@@ -619,6 +790,7 @@ if __name__ == '__main__':
         Thread(target=server.serve_forever, daemon=True).start()
         browser = p.chromium.launch(executable_path=os.getenv('CHROMIUM') or shutil.which('chromium'))
         if not os.getenv('CHECK_WORK'):
+            check_missing_bookmarks(browser, f'http://127.0.0.1:{server.server_port}/')
             check_portal_workflows(browser, f'http://127.0.0.1:{server.server_port}/')
         for mobile in (True, False):
             check(browser, f'http://127.0.0.1:{server.server_port}/', mobile)

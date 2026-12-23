@@ -1,67 +1,14 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="星轨地铁 ORBIT METRO 图标">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
-    <radialGradient id="bg" cx="50%" cy="46%" r="65%">
-      <stop offset="0%" stop-color="#131c2e" />
-      <stop offset="65%" stop-color="#0b0f17" />
-      <stop offset="100%" stop-color="#070a10" />
-    </radialGradient>
-    <linearGradient id="water" x1="0%" y1="50%" x2="100%" y2="50%">
-      <stop offset="0%" stop-color="#132a46" />
-      <stop offset="50%" stop-color="#1d4ed8" />
-      <stop offset="100%" stop-color="#132a46" />
-    </linearGradient>
+    <linearGradient id="sky" x1="0" y1="0" x2=".8" y2="1"><stop stop-color="#37377a"/><stop offset="1" stop-color="#150f3b"/></linearGradient>
+    <linearGradient id="shine" x1=".2" y1="0" x2="1" y2=".8"><stop stop-color="#fff4c7"/><stop offset="1" stop-color="#ffdb9f"/></linearGradient>
   </defs>
-
-  <rect width="512" height="512" rx="112" fill="url(#bg)" />
-
-  <!-- Orbital blueprint rings -->
-  <circle cx="256" cy="256" r="196" fill="none" stroke="#e2a84b" stroke-opacity="0.32" stroke-width="4" />
-  <circle cx="256" cy="256" r="134" fill="none" stroke="#38bdf8" stroke-opacity="0.22" stroke-width="2.5" stroke-dasharray="10 10" />
-
-  <!-- Sapphire S-curve river -->
-  <path d="M 36 336 C 140 336, 175 208, 256 248 C 337 288, 372 176, 476 176"
-        fill="none" stroke="#1d4ed8" stroke-opacity="0.45" stroke-width="58" stroke-linecap="round" />
-  <path d="M 36 336 C 140 336, 175 208, 256 248 C 337 288, 372 176, 476 176"
-        fill="none" stroke="url(#water)" stroke-width="40" stroke-linecap="round" />
-
-  <!-- Transit Line 1 (Brass Gold) -->
-  <path d="M 118 168 L 210 168 L 266 224 L 386 224"
-        fill="none" stroke="#e2a84b" stroke-opacity="0.32" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M 118 168 L 210 168 L 266 224 L 386 224"
-        fill="none" stroke="#e2a84b" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" />
-
-  <!-- Transit Line 2 (Ice Blue) -->
-  <path d="M 160 368 L 236 292 L 266 224 L 266 118"
-        fill="none" stroke="#38bdf8" stroke-opacity="0.32" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M 160 368 L 236 292 L 266 224 L 266 118"
-        fill="none" stroke="#38bdf8" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" />
-
-  <!-- Transit Line 3 (Jade Teal) -->
-  <path d="M 266 224 L 352 310 L 352 384"
-        fill="none" stroke="#2dd4bf" stroke-opacity="0.32" stroke-width="24" stroke-linecap="round" stroke-linejoin="round" />
-  <path d="M 266 224 L 352 310 L 352 384"
-        fill="none" stroke="#2dd4bf" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" />
-
-  <!-- Geometric Stations -->
-  <!-- Circle station (top-left) -->
-  <circle cx="118" cy="168" r="24" fill="#0b0f17" stroke="#f8fafc" stroke-width="9" />
-
-  <!-- Triangle station (top) -->
-  <polygon points="266,92 292,136 240,136" fill="#0b0f17" stroke="#f8fafc" stroke-width="8" stroke-linejoin="round" />
-
-  <!-- Interchange Hub (center) -->
-  <circle cx="266" cy="224" r="34" fill="none" stroke="#e2a84b" stroke-width="5" />
-  <circle cx="266" cy="224" r="22" fill="#0b0f17" stroke="#f8d483" stroke-width="8" />
-  <circle cx="266" cy="224" r="6" fill="#e2a84b" />
-
-  <!-- Square station (bottom-right) -->
-  <rect x="331" y="363" width="42" height="42" rx="7" fill="#0b0f17" stroke="#f8fafc" stroke-width="8" />
-
-  <!-- Diamond station (bottom-left) -->
-  <polygon points="160,340 188,368 160,396 132,368" fill="#0b0f17" stroke="#f8fafc" stroke-width="8" stroke-linejoin="round" />
-
-  <!-- Bullet train capsule on Line 1 -->
-  <rect x="314" y="211" width="46" height="26" rx="13" fill="#e2a84b" stroke="#fef3c7" stroke-width="3.5" />
-  <circle cx="330" cy="224" r="4" fill="#0b0f17" />
-  <circle cx="344" cy="224" r="4" fill="#0b0f17" />
+  <path fill="url(#sky)" d="M0 0H64V64H0Z"/>
+  <circle cx="32" cy="32" r="27.5" stroke="#ffdb9f" stroke-opacity=".32" fill="none"/>
+  <g>
+    <path d="M13 43Q32 21 51 43M19 47Q32 30 45 47" fill="none" stroke="url(#shine)" stroke-width="3.5" stroke-linecap="round"/>
+    <path d="M23 13L25 20L32 23L25 25L23 32L21 25L14 23L21 20Z" fill="#ffb8c7"/>
+    <path d="M42 11L44 16L50 18L44 20L42 26L40 20L34 18L40 16Z" fill="#aee8ff"/>
+    <path d="M30 27Q33 25 35 29Q37 25 41 26L35 31Z" fill="white"/>
+  </g>
 </svg>

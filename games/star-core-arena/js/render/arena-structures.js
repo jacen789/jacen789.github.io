@@ -57,13 +57,59 @@ export function drawFountains(ctx, fountains, myTeam = TEAM_BLUE, elapsed = 0, i
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = isFriendly ? '#bbf7d0' : '#fecdd3';
-    ctx.fillText(isFriendly ? '己方泉水 · 极速回复' : '敌方泉水 · 禁区激光', 0, -r + 18);
+    ctx.fillText(isFriendly ? '己方泉水 · 极速回复' : '敌方泉水 · 禁区金光', 0, -r + 18);
 
     ctx.restore();
   }
 }
 
 export const drawBases = drawFountains;
+
+// A raised roof, two columns, a bright crossbeam and the team gem.
+function drawGate(ctx, r, main, base, isBlue) {
+  ctx.save();
+  const scale = r / 50;
+  ctx.scale(scale, scale);
+  const roof = (y, span) => {
+    ctx.beginPath();
+    ctx.moveTo(-span, y - 5);
+    ctx.quadraticCurveTo(-span * .55, y + 1, -6, y - 19);
+    ctx.lineTo(6, y - 19);
+    ctx.quadraticCurveTo(span * .55, y + 1, span, y - 5);
+    ctx.lineTo(span - 9, y + 5);
+    ctx.lineTo(9 - span, y + 5);
+    ctx.closePath();
+    ctx.fillStyle = isBlue ? '#123b43' : '#5d2734';
+    ctx.fill();
+    ctx.strokeStyle = '#f4cd82';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+  };
+  ctx.fillStyle = '#c89d56';
+  for (const x of [-26, 26]) {
+    ctx.fillRect(x - 4, -9, 8, 37);
+    ctx.fillRect(x - 8, 26, 16, 6);
+  }
+  ctx.fillStyle = main;
+  ctx.fillRect(-24, -10, 48, 5);
+  ctx.fillRect(-3, -42, 6, 22);
+  if (base) roof(-21, 34);
+  roof(-12, 44);
+  ctx.translate(0, 11);
+  const size = base ? 20 : 14;
+  const corners = [[0, -size], [size * .7, 0], [0, size], [-size * .7, 0]];
+  const facets = ['#f1fbff', main, isBlue ? '#1066ac' : '#b81c48', '#b8e3fa'];
+  for (let i = 0; i < corners.length; i++) {
+    ctx.fillStyle = facets[i];
+    ctx.beginPath();
+    ctx.moveTo(-size * .18, 2);
+    ctx.lineTo(...corners[i]);
+    ctx.lineTo(...corners[(i + 1) % 4]);
+    ctx.closePath();
+    ctx.fill();
+  }
+  ctx.restore();
+}
 
 export function drawStructures(ctx, structures, myTeam = TEAM_BLUE, elapsed = 0, inView = () => true, world = null, local = null) {
   const list = structures || [...(ARENA_BASES || []), ...(ARENA_TURRETS || [])];
@@ -197,35 +243,7 @@ export function drawStructures(ctx, structures, myTeam = TEAM_BLUE, elapsed = 0,
     ctx.lineWidth = 1.2;
     ctx.stroke();
 
-    // Struts and the core rotate independently, leaving the shield ring legible.
-    ctx.save();
-    ctx.rotate(elapsed * (isBase ? .4 : -.65));
-    for (let side = 0; side < 6; side++) {
-      ctx.rotate(Math.PI / 3);
-      ctx.fillStyle = side % 2 ? mainCol : '#ecf7ff';
-      ctx.fillRect(-r * .13, -r * .89, r * .26, 4);
-    }
-    ctx.restore();
-    const halo = ctx.createRadialGradient(0, 0, 1, 0, 0, r);
-    halo.addColorStop(0, mainCol);
-    halo.addColorStop(1, 'transparent');
-    ctx.fillStyle = halo;
-    ctx.fillRect(-r, -r, r * 2, r * 2);
-    const corners = isBase
-      ? [[0, -.7], [.41, -.12], [0, .67], [-.41, -.12]]
-      : [[0, -.56], [.5, .34], [-.5, .34]];
-    const facets = ['#f1fbff', mainCol, isBlue ? '#1066ac' : '#b81c48', '#b8e3fa'];
-    for (let j = 0; j < corners.length; j++) {
-      const [ax, ay] = corners[j];
-      const [bx, by] = corners[(j + 1) % corners.length];
-      ctx.fillStyle = facets[j];
-      ctx.beginPath();
-      ctx.moveTo(-r * .09, r * .04);
-      ctx.lineTo(ax * r, ay * r);
-      ctx.lineTo(bx * r, by * r);
-      ctx.closePath();
-      ctx.fill();
-    }
+    drawGate(ctx, r, mainCol, isBase, isBlue);
 
     if (isBase && turretAliveByTeam[isBlue ? 0 : 1]) {
       const pulse = 0.5 + 0.5 * Math.sin(elapsed * 4);
@@ -348,7 +366,7 @@ export function drawMeteorEvent(ctx, ev, elapsed, world = null, myTeam = 0) {
   ctx.textBaseline = 'middle';
   ctx.fillStyle = contested ? '#fdba74' : urgent ? '#fef08a' : '#fde047';
   const statusTag = contested ? ' · 争夺中!' : allyIn > 0 ? ' · 友方占领' : enemyIn > 0 ? ' · 敌方占领' : '';
-  ctx.fillText(`轨道空投反应堆 ${Math.max(0.1, ev.timer).toFixed(1)}s${statusTag}`, 0, -42);
+  ctx.fillText(`昆仑天赐 ${Math.max(0.1, ev.timer).toFixed(1)}s${statusTag}`, 0, -42);
   ctx.restore();
 }
 

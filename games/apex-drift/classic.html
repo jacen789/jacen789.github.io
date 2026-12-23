@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <link rel="preload" href="./cover.webp" as="image">
+  <title>环道竞速 · SUNSET CIRCUIT</title>
+  <meta property="og:title" content="环道竞速 · SUNSET CIRCUIT">
+  <meta property="og:description" content="日落前跑完两圈，争取金牌。五车同场跑两圈，漂移蓄力、使用道具，挑战每日赛道和好友的幽灵车。">
+  <meta property="og:image" content="https://jacen789.github.io/games/apex-drift/cover.webp?v=21">
+  <meta name="description" content="日落前跑完两圈，争取金牌。五车同场跑两圈，漂移蓄力、使用道具，挑战每日赛道和好友的幽灵车。">
+  <meta name="theme-color" content="#33141e">
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <link rel="manifest" href="./manifest.webmanifest?v=21">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=21">
+  <link rel="stylesheet" href="../../shared/mobile.css?v=5">
+  <link rel="stylesheet" href="../../shared/fx.css?v=6">
+  <link rel="stylesheet" href="../../shared/ui.css">
+  <link rel="stylesheet" href="./css/apex-drift.css?v=21">
+  <script type="importmap">
+    {"imports": {
+      "../../shared/app-kit.js": "../../shared/app-kit.js?v=2",
+      "../../shared/celebrate.js": "../../shared/celebrate.js?v=2",
+      "./js/audio.js": "./js/audio.js?v=21",
+      "./js/engine.js": "./js/engine.js?v=21",
+      "./js/render.js": "./js/render.js?v=21"
+    }}
+  </script>
+  <script defer data-mobile="apex-drift" data-orientation="landscape" src="../../shared/mobile.js?v=10"></script>
+</head>
+<body>
+  <main class="ui-stage" id="drift-stage" data-screen-stage>
+    <canvas tabindex="-1" id="drift-canvas" aria-label="环道竞速 2.5D 赛道画布"></canvas>
+
+    <header class="ui-hud" id="race-hud" hidden aria-label="赛道遥测">
+      <h1 class="sr-only">环道竞速 · 比赛中</h1>
+      <div class="timing">
+        <a class="ui-chip hud-back-link" href="../../index.html" aria-label="返回作品库">←<span class="hud-back-label"> 作品库</span></a>
+        <div class="ui-pill hud-rank-pill"><span>名次</span><strong id="hud-rank">1 / 5</strong></div>
+        <div class="ui-pill hud-lap-pill"><span>圈数</span><strong id="hud-lap">1 / 2</strong></div>
+        <div class="ui-pill timer"><span>用时</span><strong id="hud-time">00:00.00</strong></div>
+        <div class="sun-clock"><span aria-hidden="true"></span><strong id="sun-due">日落前 80 秒</strong></div>
+      </div>
+      <div class="hud-telemetry">
+        <div class="ui-pill speed"><span>时速</span><strong id="hud-speed">0 km/h</strong></div>
+        <button type="button" class="ui-pill hud-item-slot" id="hud-item-slot" aria-label="释放道具（快捷键 ↑ / W / E）" disabled>
+          <span class="hud-item-icon" id="hud-item-icon">?</span>
+          <strong id="hud-item-name">无道具</strong>
+        </button>
+        <div class="ui-pill boost">
+          <span>氮气</span>
+          <div class="nitro-bar"><div class="nitro-fill" id="hud-nitro-fill"></div></div>
+        </div>
+        <div class="ui-pill hud-drift-pill"><span>漂移</span><strong id="hud-drift">0</strong></div>
+      </div>
+      <div class="race-actions" data-screen-slot>
+        <button type="button" class="ui-chip" id="btn-ai" aria-pressed="false" aria-label="切换 AI 领航托管（快捷键 I）">AI</button>
+        <button type="button" class="ui-chip" id="btn-camera" aria-pressed="true" aria-label="切换视角（快捷键 C）">2.5D</button>
+        <button type="button" class="ui-chip" id="btn-mute" aria-pressed="false" aria-label="切换静音（快捷键 M）">🔊</button>
+        <button type="button" class="ui-chip" id="btn-pause" hidden aria-label="暂停比赛（快捷键 Esc）">暂停</button>
+        <button type="button" class="ui-chip" id="btn-restart" aria-label="快速重开（快捷键 R）">重开</button>
+        <button type="button" class="ui-chip" id="btn-lobby" aria-label="选择赛道">赛道</button>
+      </div>
+    </header>
+
+    <div class="ai-coach-bar" id="ai-coach-bar" role="status" aria-live="polite" hidden>
+      <span id="ai-coach-text">入弯按住漂移蓄力</span>
+      <button type="button" class="ui-chip ai-takeover-btn" id="btn-takeover">接管</button>
+    </div>
+
+    <div class="touch-controls" id="touch-controls" role="group" aria-label="触控驾驶键" hidden>
+      <div class="touch-group">
+        <button type="button" class="drive-pad" data-action="left" aria-label="左转">←</button>
+        <button type="button" class="drive-pad" data-action="right" aria-label="右转">→</button>
+      </div>
+      <div class="touch-group touch-group--right">
+        <button type="button" class="drive-pad drive-pad--item" id="pad-item" data-action="useItem" aria-label="释放道具">道具</button>
+        <button type="button" class="drive-pad drive-pad--nitro" id="pad-nitro" data-action="nitro" aria-label="氮气加速">氮气</button>
+        <button type="button" class="drive-pad drive-pad--drift" id="pad-drift" data-action="drift" aria-label="按住漂移">漂移</button>
+      </div>
+    </div>
+
+    <section class="lobby-showcase" id="lobby-overlay" aria-labelledby="lobby-title">
+      <div class="lobby-content">
+        <nav class="route-bar" data-screen-slot="overlay" aria-label="赛前操作">
+          <a class="ui-chip" href="./" aria-label="返回夸父逐日">←<span>夸父逐日</span></a>
+          <button class="ui-chip" id="btn-guide" type="button" aria-haspopup="dialog">玩法</button>
+          <a class="ui-chip backup" href="../../index.html#game-backup">备份<span>战绩</span></a>
+        </nav>
+        <div class="race-hero">
+          <div class="kicker">经典模式<span> /　 SUNSET CIRCUIT</span></div>
+          <h1 id="lobby-title">环道<span>竞速</span></h1>
+          <p class="race-objective">日落前跑完两圈，拿下金牌。</p>
+          <div id="career-strip"></div>
+        </div>
+        <div class="grid-dock">
+          <div class="challenge-banner" id="challenge-banner" hidden>
+            <span id="challenge-text">幽灵挑战已就绪</span>
+            <button type="button" class="ui-chip" id="btn-clear-challenge">退出挑战</button>
+          </div>
+          <div class="circuit-grid" id="circuit-grid" role="radiogroup" aria-label="选择赛道"></div>
+          <div class="start-grid">
+            <div class="track-detail">
+              <strong id="track-intro" aria-live="polite"></strong>
+              <p class="key-hint">自动给油　<span>← → 转向 · 空格漂移 · Shift 氮气 · E 道具</span><span>入弯按住漂移，出弯松手弹射</span></p>
+            </div>
+            <button type="button" class="ui-chip demo" id="btn-demo">看 AI 示范</button>
+            <button type="button" class="ui-btn-primary fx-press" id="btn-start">开始比赛</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <dialog id="race-guide" closedby="any" aria-labelledby="guide-title">
+      <form method="dialog">
+        <div class="guide-heading"><p class="ui-eyebrow">环道竞速 · 经典模式</p><button type="submit" class="ui-chip" aria-label="关闭玩法">×</button></div>
+        <h2 id="guide-title">在日落前冲线</h2>
+        <p>你开的是红车。连续跑两圈，计时从起跑开始。先冲线赢名次，在金牌限时内完赛拿金牌。</p>
+        <p>看远处的太阳判断剩余时间。天黑后仍能跑完全程，刷新自己的最快单圈。</p>
+        <h3>过弯与超车</h3>
+        <p>赛车自动给油。入弯时按住漂移，出弯时松手加速。贴近红金色的内弯补充氮气。蓝色箭头能提速，问号箱里有五种道具。</p>
+        <dl id="item-list"></dl>
+        <p>AI 示范可随时接管。用过 AI 的比赛属于练习，不更新个人纪录、幽灵车或每日印章。</p>
+        <p class="key-guide">← → 转向　↓ 刹车　空格漂移　Shift 氮气　E 道具<br>Esc 暂停　I 示范　C 视角　M 音效　R 重开</p>
+        <button type="submit" class="ui-btn-primary">返回选道</button>
+      </form>
+    </dialog>
+
+    <section class="ui-overlay" id="pause-overlay" role="dialog" aria-modal="true" hidden aria-labelledby="pause-title">
+      <div class="ui-panel ui-panel--compact">
+        <div class="ui-panel-head" data-screen-slot="overlay">
+          <div>
+            <p class="ui-eyebrow" id="pause-circuit">SUNSET CIRCUIT</p>
+            <h2 id="pause-title">比赛已暂停</h2>
+          </div>
+          <div class="ui-career" id="pause-time">00:00.00</div>
+        </div>
+        <p id="pause-goal" class="story-line"></p>
+        <p class="guide">自动给油，入弯按住漂移蓄力，出弯松手冲刺。路面箭头加速，拾取问号箱可得道具。</p>
+        <div class="pause-controls">
+          <button type="button" class="ui-chip" id="pause-camera">视角</button>
+          <button type="button" class="ui-chip" id="pause-mute">音效</button>
+          <button type="button" class="ui-chip" id="pause-ai">AI 领航</button>
+        </div>
+        <p class="key-guide">← → 转向　↓ 刹车　空格漂移　Shift 氮气　E 道具</p>
+        <div class="ui-panel-head">
+          <div class="ui-group">
+            <button type="button" class="ui-chip" id="btn-pause-lobby">更换赛道</button>
+            <button type="button" class="ui-chip" id="btn-pause-restart">重开本局</button>
+          </div>
+          <button type="button" class="ui-btn-primary fx-press" id="btn-resume">继续冲刺</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="ui-overlay" id="result-overlay" role="dialog" aria-modal="true" hidden aria-labelledby="res-headline">
+      <div class="ui-panel ui-panel--compact">
+        <div class="ui-panel-head" data-screen-slot="overlay">
+          <div>
+            <p class="ui-eyebrow" id="res-circuit">云岭大道</p>
+            <h2 id="res-headline">完赛冲线</h2>
+          </div>
+          <div class="medal-badge" id="res-medal">GOLD</div>
+        </div>
+        <p class="story-line" id="result-story"></p>
+        <div class="result-stats">
+          <div class="res-card"><span>2 圈总时</span><strong id="res-time">00:00.00</strong></div>
+          <div class="res-card"><span>最快单圈</span><strong id="res-best-lap">00:00.00</strong></div>
+          <div class="res-card"><span>综合积分</span><strong id="res-score">0</strong></div>
+        </div>
+        <div class="lap-strip" id="res-laps"></div>
+        <label class="link-fallback" hidden>复制挑战网址<input id="ghost-url" type="url" readonly></label>
+        <div class="result-actions">
+          <div class="ui-group">
+            <button type="button" class="ui-chip" id="btn-share-score">分享幽灵挑战</button>
+            <button type="button" class="ui-chip" id="btn-export-poster">胎痕海报</button>
+          </div>
+          <div class="ui-group">
+            <button type="button" class="ui-chip" id="btn-res-lobby">更换赛道</button>
+            <button type="button" class="ui-btn-primary fx-press" id="btn-retry">挑战幽灵车</button>
+          </div>
+        </div>
+      </div>
+    </section>
+    <div class="sr-only" id="status-live" role="status" aria-live="polite"></div>
+  </main>
+  <script type="module" src="./js/classic.js?v=21"></script>
+</body>
+</html>

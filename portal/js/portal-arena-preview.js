@@ -1,17 +1,15 @@
 import {
   ARENA_BASES, ARENA_BUSHES, ARENA_FOUNTAINS, ARENA_NEUTRAL_CAMPS,
   ARENA_OBSTACLES, ARENA_TURRETS, WORLD_W as WORLD_SIZE,
-} from '../../shared/arena-map.js';
+} from '../../shared/arena-map.js?v=2';
 import { resizeCanvasDpr, watchReducedMotion } from '../../shared/app-kit.js';
 
-const LANES = [
-  [[280, 2400], [270, 1400], [350, 350], [1400, 270], [2400, 280]],
-  [[320, 2480], [960, 1840], [1400, 1400], [1840, 960], [2480, 320]],
-  [[400, 2520], [1400, 2530], [2450, 2450], [2530, 1400], [2520, 400]],
-];
+// The only minion wave runs from gate to gate through the two central towers.
+const LANE = [ARENA_BASES[0], ARENA_TURRETS[0], ARENA_TURRETS[1], ARENA_BASES[1]]
+  .map(({ x, y }) => [x, y]);
 
 // [team, ax, ay, rx, ry, speed, phase]
-const MECHAS = [
+const GUARDIANS = [
   [0, 1210, 1480, 120, 95, 0.9, 0.2], [0, 1120, 1620, 90, 85, 0.75, 1.6],
   [0, 560, 1020, 140, 180, 0.6, 2.3], [0, 1580, 2240, 190, 95, 0.65, 3.8],
   [0, 790, 1320, 75, 75, 0.85, 4.9], [1, 1570, 1300, 115, 95, 0.88, 0.9],
@@ -20,9 +18,9 @@ const MECHAS = [
 ];
 
 const CAPTIONS = {
-  tactical: '2800×2800 · 5V5',
-  objectives: '双 BUFF · 暴君主宰',
-  lanes: '三线推进 · 护塔破晶',
+  tactical: '蓝方在左下，红方在右上。五人守一阙，先破对方灵玉获胜。',
+  objectives: '左上烛龙提升全队伤害和移速，右下穷奇提升攻城能力。',
+  lanes: '小兵沿中路前进。让它们先进塔，破塔后再攻灵玉。',
 };
 
 const strokeLine = (ctx, x1, y1, x2, y2, style, width) => {
@@ -50,9 +48,9 @@ function buildTerrainCache(pixelW, pixelH) {
 
   ctx.setTransform(pixelW / WORLD_SIZE, 0, 0, pixelW / WORLD_SIZE, 0, 0);
   const bg = ctx.createLinearGradient(0, WORLD_SIZE, WORLD_SIZE, 0);
-  bg.addColorStop(0, '#07111e');
-  bg.addColorStop(0.5, '#060c16');
-  bg.addColorStop(1, '#140c16');
+  bg.addColorStop(0, '#142f31');
+  bg.addColorStop(0.5, '#112622');
+  bg.addColorStop(1, '#351b23');
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, WORLD_SIZE, WORLD_SIZE);
 
@@ -65,11 +63,11 @@ function buildTerrainCache(pixelW, pixelH) {
   ctx.lineJoin = 'round';
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.08)';
   ctx.lineWidth = 175;
-  for (const pts of LANES) tracePath(ctx, pts);
+  tracePath(ctx, LANE);
 
   const river = ctx.createLinearGradient(0, 0, WORLD_SIZE, WORLD_SIZE);
   river.addColorStop(0, 'rgba(56, 189, 248, 0.08)');
-  river.addColorStop(0.5, 'rgba(56, 189, 248, 0.24)');
+  river.addColorStop(0.5, 'rgba(90, 190, 168, .27)');
   river.addColorStop(1, 'rgba(56, 189, 248, 0.08)');
   strokeLine(ctx, -60, -60, WORLD_SIZE + 60, WORLD_SIZE + 60, river, 220);
 
@@ -81,8 +79,8 @@ function buildTerrainCache(pixelW, pixelH) {
   }
   for (const o of ARENA_OBSTACLES) {
     strokeLine(ctx, o.x1 + 10, o.y1 + 12, o.x2 + 10, o.y2 + 12, 'rgba(4, 9, 18, 0.72)', o.r * 2.15);
-    strokeLine(ctx, o.x1, o.y1, o.x2, o.y2, '#142236', o.r * 2);
-    strokeLine(ctx, o.x1, o.y1, o.x2, o.y2, 'rgba(56, 189, 248, 0.24)', o.r * 1.15);
+    strokeLine(ctx, o.x1, o.y1, o.x2, o.y2, '#203634', o.r * 2);
+    strokeLine(ctx, o.x1, o.y1, o.x2, o.y2, 'rgba(90, 190, 168, .27)', o.r * 1.15);
   }
   for (const f of ARENA_FOUNTAINS) {
     ctx.strokeStyle = f.team === 0 ? '#38bdf8' : '#f43f5e';
@@ -132,11 +130,9 @@ export function initArenaPreview() {
       ctx.save();
       ctx.setLineDash([38, 28]);
       ctx.lineDashOffset = -elapsed * 120;
-      LANES.forEach((pts, i) => {
-        ctx.strokeStyle = i === 1 ? 'rgba(226, 168, 75, 0.85)' : 'rgba(56, 189, 248, 0.56)';
-        ctx.lineWidth = i === 1 ? 16 : 10;
-        tracePath(ctx, pts);
-      });
+      ctx.strokeStyle = '#ffdc7c';
+      ctx.lineWidth = 19;
+      tracePath(ctx, LANE);
       ctx.restore();
     }
 
@@ -191,32 +187,60 @@ export function initArenaPreview() {
       ctx.restore();
     }
 
-    const mid = [];
-    MECHAS.forEach(([team, ax, ay, rx, ry, speed, phase], i) => {
-      const t = elapsed * speed + phase;
-      const ux = ax + Math.cos(t) * rx;
-      const uy = ay + Math.sin(t * 1.15) * ry;
-      if (i === 0 || i === 5) mid.push(ux, uy);
-      ctx.save();
-      ctx.translate(ux, uy);
-      ctx.rotate(Math.atan2(Math.cos(t * 1.15) * ry * speed * 1.15, -Math.sin(t) * rx * speed));
-      ctx.fillStyle = team === 0 ? '#38bdf8' : '#f43f5e';
-      ctx.strokeStyle = '#f4f1ea';
-      ctx.lineWidth = 5;
-      ctx.beginPath();
-      ctx.moveTo(28, 0);
-      ctx.lineTo(-18, -18);
-      ctx.lineTo(-8, 0);
-      ctx.lineTo(-18, 18);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-      ctx.restore();
-    });
+    if (mode === 'tactical') {
+      const mid = [];
+      GUARDIANS.forEach(([team, ax, ay, rx, ry, speed, phase], i) => {
+        const t = elapsed * speed + phase;
+        const ux = ax + Math.cos(t) * rx;
+        const uy = ay + Math.sin(t * 1.15) * ry;
+        if (i === 0 || i === 5) mid.push(ux, uy);
+        ctx.save();
+        ctx.translate(ux, uy);
+        ctx.rotate(Math.atan2(Math.cos(t * 1.15) * ry * speed * 1.15, -Math.sin(t) * rx * speed));
+        ctx.fillStyle = team === 0 ? '#38bdf8' : '#f43f5e';
+        ctx.strokeStyle = '#f4f1ea';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(28, 0);
+        ctx.lineTo(-18, -18);
+        ctx.lineTo(-8, 0);
+        ctx.lineTo(-18, 18);
+        ctx.closePath();
+        ctx.fill();
+        ctx.stroke();
+        ctx.restore();
+      });
 
-    if (Math.sin(elapsed * 2.8) > 0.35 && mid.length === 4) {
-      ctx.globalAlpha = 0.72;
-      strokeLine(ctx, mid[0], mid[1], mid[2], mid[3], '#e2a84b', 8);
+      if (Math.sin(elapsed * 2.8) > 0.35 && mid.length === 4) {
+        ctx.globalAlpha = 0.72;
+        strokeLine(ctx, mid[0], mid[1], mid[2], mid[3], '#e2a84b', 8);
+      }
+    }
+    const label = (name, x, y, color) => {
+      ctx.save();
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineJoin = 'round';
+      ctx.font = 'bold 110px system-ui, sans-serif';
+      ctx.lineWidth = 28;
+      ctx.strokeStyle = '#0c171c';
+      ctx.strokeText(name, x, y);
+      ctx.fillStyle = color;
+      ctx.fillText(name, x, y);
+      ctx.restore();
+    };
+    for (const base of ARENA_BASES) {
+      const blue = base.team === 0;
+      label(blue ? '蓝方灵玉' : '红方灵玉', base.x, base.y + (blue ? 205 : -205), blue ? '#85eaff' : '#ff98a4');
+    }
+    if (mode === 'objectives') {
+      for (const camp of ARENA_NEUTRAL_CAMPS) {
+        label(camp.name, camp.x, camp.y + 146, camp.accent);
+      }
+    } else if (mode === 'lanes') {
+      for (const tower of ARENA_TURRETS) {
+        label('防御塔', tower.x + (tower.team ? -267 : 267), tower.y, '#ffdc8b');
+      }
     }
     ctx.restore();
   }
@@ -232,6 +256,7 @@ export function initArenaPreview() {
     mode = next;
     for (const b of buttons) b.el.setAttribute('aria-pressed', String(b.mode === next));
     if (caption && CAPTIONS[next]) caption.textContent = CAPTIONS[next];
+    canvas.setAttribute('aria-label', '昆仑双阙 · ' + CAPTIONS[next]);
     render(performance.now());
   };
 

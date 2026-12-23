@@ -245,15 +245,18 @@ export function bindTablist(tabs, onSelect) {
     tab.addEventListener('click', () => activate(tab, false));
     tab.addEventListener('keydown', (e) => {
       if (isImeEvent(e)) return;
-      const idx = list.indexOf(tab);
+      // Camera capabilities can reveal or hide a tab after initialization.
+      const visible = list.filter((item) => !item.hidden && !item.disabled);
+      const idx = visible.indexOf(tab);
+      if (idx < 0) return;
       let next = -1;
-      if (e.key === 'ArrowRight') next = (idx + 1) % list.length;
-      else if (e.key === 'ArrowLeft') next = (idx - 1 + list.length) % list.length;
+      if (e.key === 'ArrowRight') next = (idx + 1) % visible.length;
+      else if (e.key === 'ArrowLeft') next = (idx - 1 + visible.length) % visible.length;
       else if (e.key === 'Home') next = 0;
-      else if (e.key === 'End') next = list.length - 1;
+      else if (e.key === 'End') next = visible.length - 1;
       if (next >= 0) {
         e.preventDefault();
-        activate(list[next], true);
+        activate(visible[next], true);
       }
     });
   }
@@ -302,8 +305,20 @@ export function watchReducedMotion(onChange) {
   return () => mq.removeEventListener?.('change', handler);
 }
 
-export function openDialog(dialog) {
+export function openDialog(dialog, options = {}) {
   if (!dialog) return;
+  // A pointer released over the backdrop must not dismiss a dialog that
+  // opened mid-drag. Restore light dismissal on the next deliberate press.
+  if (options?.duringDrag && dialog.closedBy === 'any') {
+    dialog.closedBy = 'closerequest';
+    const restore = () => {
+      window.removeEventListener('pointerdown', restore, true);
+      dialog.removeEventListener('close', restore);
+      dialog.closedBy = 'any';
+    };
+    window.addEventListener('pointerdown', restore, true);
+    dialog.addEventListener('close', restore);
+  }
   if ('returnValue' in dialog) dialog.returnValue = '';
   if (typeof dialog.showModal === 'function') {
     if (!dialog.open) dialog.showModal();
@@ -536,11 +551,27 @@ export function handoffReceive(target, maxAgeMs = 120000) {
     sessionStorage.removeItem(key);
     const parsed = JSON.parse(raw);
     if (!parsed || typeof parsed !== 'object') return null;
-    if (typeof parsed.at === 'number' && Date.now() - parsed.at > maxAgeMs) return null;
+    const age = Date.now() - parsed.at;
+    if (!Number.isFinite(parsed.at) || age < 0 || age > maxAgeMs) return null;
     return parsed;
   } catch {
     return null;
   }
+}
+
+// Only decode FileReader data URLs. A malformed or old session entry must
+// never turn a local import into an HTTP request.
+export async function readImageHandoff(target) {
+  const payload = handoffReceive(target);
+  if (!payload) return null;
+  const { dataUrl, name } = payload;
+  if (typeof dataUrl !== 'string' || !/^data:(?:image\/[a-z0-9.+-]+|application\/octet-stream);base64,/i.test(dataUrl)) {
+    throw new TypeError('无法识别本机图片');
+  }
+  const blob = await (await fetch(dataUrl)).blob();
+  if (!blob.size) throw new TypeError('图片为空');
+  const type = blob.type === 'application/octet-stream' ? '' : blob.type;
+  return new File([blob], typeof name === 'string' && name ? name : 'handoff.png', { type });
 }
 
 export function bindGlobalDropAndPaste({ onFiles = null, onText = null, target = typeof document !== 'undefined' ? document : null } = {}) {

@@ -1,14 +1,26 @@
 {
-  "name": "极弯漂移 · APEX DRIFT",
-  "short_name": "极弯漂移",
-  "description": "俯视角霓虹极弯漂移计时赛，真实侧滑角蓄力氮气、幽灵车回放与每日赛道挑战。",
+  "name": "夸父逐日 · Kua Fu Chases the Sun",
+  "short_name": "夸父逐日",
+  "description": "追入日影，在河渭俯身饮水。大泽未至，选择让手杖在哪儿化作邓林。",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
   "orientation": "landscape",
-  "background_color": "#090c14",
-  "theme_color": "#090c14",
+  "background_color": "#33141e",
+  "theme_color": "#33141e",
   "icons": [
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
     {
       "src": "./icons/icon.svg",
       "sizes": "any",
@@ -17,6 +29,11 @@
     }
   ],
   "shortcuts": [
+    {
+      "name": "经典 · 环道竞速",
+      "short_name": "环道竞速",
+      "url": "./classic.html"
+    },
     {
       "name": "每日赛道",
       "short_name": "每日赛道",

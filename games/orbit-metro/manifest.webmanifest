@@ -1,14 +1,26 @@
 {
-  "name": "星轨地铁 · ORBIT METRO",
-  "short_name": "星轨地铁",
-  "description": "极简星轨轨道交通规划策略游戏。拖拽连线构建多线换乘星环，调度高速快车、加挂车厢与黄金枢纽，化解早晚高峰危机。",
+  "name": "鹊桥相会 · One Night on the Milky Way",
+  "short_name": "鹊桥相会",
+  "description": "让喜鹊驮着牛郎与织女渡过天河。走过的桥会飞向对岸，助另一人启程。",
   "start_url": "./index.html",
   "scope": "./",
   "display": "fullscreen",
   "orientation": "landscape",
-  "background_color": "#0b0f17",
-  "theme_color": "#0b0f17",
+  "background_color": "#150f3b",
+  "theme_color": "#150f3b",
   "icons": [
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
     {
       "src": "./icons/icon.svg",
       "sizes": "any",
@@ -18,9 +30,14 @@
   ],
   "shortcuts": [
     {
+      "name": "经典 · 星河调度",
+      "short_name": "星河调度",
+      "url": "./classic.html"
+    },
+    {
       "name": "每日星轨挑战",
       "short_name": "每日挑战",
-      "description": "使用今日固定种子开启星轨地铁挑战",
+      "description": "使用今日固定种子开启星河调度挑战",
       "url": "./index.html?mode=daily",
       "icons": [
         {

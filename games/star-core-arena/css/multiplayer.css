@@ -715,3 +715,96 @@
       text-align: center;
     }
 }
+
+@layer responsive {
+  .app-shell .overlay-card.duel-card {
+    --edge: clamp(12px, 2.2cqw, 24px);
+    --inlay: #caaa604f;
+    padding: 0 var(--edge) 12px;
+    border-radius: 16px;
+    border: 1px solid var(--inlay);
+    width: min(900px, 100%);
+    max-width: 900px;
+    max-height: 94%;
+    scroll-padding-block: 60px;
+    background: linear-gradient(#0c2027aa, #081623ed 80%), url('../kunlun.webp') bottom right / cover;
+  }
+  .duel-card .duel-heading {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    padding-block: 5px;
+    margin-bottom: 12px;
+    border-bottom: 1px solid var(--inlay);
+    background: #0c242a;
+  }
+  .duel-heading .panel-eyebrow { color: #ebdbae; font-size: 13px; letter-spacing: .07em }
+  .duel-card #duel-title { color: #fff4d8; font: bold clamp(19px, 3cqw, 24px)/1.3 var(--story-font) }
+  .duel-card #duel-status {
+    font-size: 14px; color: #b6e2da; line-height: 1.55; margin: 6px 0 10px;
+    padding: 0; border: 0; background: none; text-wrap: pretty;
+  }
+  .duel-card #duel-status[data-error=true] { color: #ffb7a8 }
+  .duel-card :is(.icon-btn, .primary-btn, .secondary-btn, .duel-faction-btn),
+  .duel-card .duel-hero-chip { min-height: 44px; font-size: 14px; padding-inline: 12px }
+  .duel-card .primary-btn { background: linear-gradient(130deg, #f7db98, #d79a3a); color: #221608 }
+  .duel-card .icon-btn { border-color: var(--inlay); color: #ebdbb7 }
+  .duel-card label, .duel-color-row > span, .duel-mode-row > span { font-size: 13px; color: #c6d9db }
+  .duel-card input { min-height: 44px; font-size: 16px; padding: 6px 12px }
+  .duel-card .duel-name-row { display: flex; align-items: center; gap: 10px }
+  .duel-name-row label { margin: 0 }
+  .duel-card .duel-profile { display: grid; gap: 10px; padding: 12px; background: #08222b8c }
+  .duel-card .duel-swatches { gap: 8px }
+  .duel-card .duel-role-col { padding: 0; border: 0; gap: 6px; background: none }
+  .duel-card .duel-role-hdr { font-size: 13px; color: #d8e9eb; background: none; border: 0; padding: 0 }
+  .duel-card .duel-hero-chip {
+    position: relative; gap: 6px; justify-content: center; padding: 3px;
+    border-color: #65838b66; border-radius: 6px;
+  }
+  .duel-card .duel-hero-chip.selected { background: #17444b; border-color: #edca7c; box-shadow: inset 0 -3px #edca7c }
+  .duel-card .duel-hero-chip span { margin: 0 }
+  .duel-card .duel-hero-ico {
+    width: 34px; height: 34px; background: url('../pilots.webp') center / 500% 200%; border-radius: 50%;
+  }
+  .duel-card .duel-hero-nm { font-size: 14px; color: #f2f5ec }
+  .duel-card .duel-hero-lock { position: absolute; bottom: 0; left: 1px; background: #241316; color: #ffdfb2; padding: 1px 3px; border-radius: 4px }
+  .duel-card #duel-ready {
+    position: sticky; bottom: 0; z-index: 4; box-shadow: 0 0 0 7px #0a1c26, 0 -8px 18px #071524;
+  }
+  #duel-code { max-width: 100%; overflow-wrap: anywhere; letter-spacing: .05em }
+  .duel-connect-actions { flex-wrap: wrap }
+  .duel-connect-actions button { flex: 1 1 auto }
+  @container (min-width: 636px) {
+    #duel-connect { display: flex; gap: 8px; align-items: end }
+    #duel-join-form { flex: 1 1 0; min-width: 0 }
+    .duel-connect-actions { flex: 0 1 auto; margin-top: 0; max-width: 38% }
+    .duel-profile { grid-template-columns: 1fr auto; align-items: end }
+    .duel-color-row { grid-column: 1/-1 }
+    .duel-profile .duel-mode-row { grid-column: 2; grid-row: 1; margin: 0 }
+  }
+  @container (max-width: 635px) {
+    .duel-card .duel-swatches { grid-template-columns: 1fr }
+    .duel-card .duel-role-col { display: grid; grid-template-columns: auto 1fr 1fr; align-items: center }
+    .duel-card .duel-role-hdr { text-align: left; padding-right: 4px }
+    .duel-card .duel-profile { padding: 10px 6px }
+    .duel-card .duel-join > div { gap: 5px }
+    .duel-card :is(.primary-btn, .secondary-btn, .icon-btn) { padding-inline: 8px; min-width: 44px }
+    .duel-invite-grid { grid-template-columns: 1fr }
+    .duel-qr { margin: 0 auto }
+    #duel-link { min-width: 48px }
+  }
+  @container (width < 390px) {
+    .duel-card .duel-hero-ico { width: 26px; height: 26px }
+    .duel-card .duel-hero-nm { font-size: 13px }
+    .duel-card .duel-heading { padding-inline-end: 53px }
+    .duel-heading .panel-eyebrow { font-size: 12px; letter-spacing: 0 }
+    .duel-connect-actions { gap: 6px }
+    .duel-card .duel-connect-actions button { width: auto }
+  }
+  @container (width < 540px) or (height < 540px) {
+    .app-shell #overlay-duel { padding: 0 }
+    .app-shell .overlay-card.duel-card { border: 0; border-radius: 0; max-height: 100% }
+    .duel-card .duel-heading { padding-inline-end: 64px; margin-bottom: 6px }
+    .duel-card #duel-ready { bottom: max(4px, env(safe-area-inset-bottom)) }
+  }
+}

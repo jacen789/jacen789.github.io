@@ -141,3 +141,17 @@ export function buildRoutingCache(lines, stations) {
     distOnLine,
   };
 }
+
+
+/** Traverse actual train directions, including transfers at shared platforms. */
+export function hasRouteBetween(cache, from, to) {
+  const visited = new Set([from]);
+  for (const station of visited) {
+    if (station === to) return true;
+    for (const line of cache.stationLineMap.get(station) || []) {
+      const adjacent = cache.lineForwardAdj.get(line)?.get(station);
+      if (adjacent) for (const other of adjacent) visited.add(other);
+    }
+  }
+  return false;
+}

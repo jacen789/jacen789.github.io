@@ -76,7 +76,7 @@ export function handleNetMessage(ctrl, m) {
     ctrl.status(
       ctrl.host
         ? `已有 ${ctrl.players.length} 人进入房间（${ctrl.code}），支持 2–10 人随时加入，全员准备即可开战。`
-        : '已连接房间！选择蓝/红阵营与英雄后点击“准备对战”。'
+        : '已连接房间！选择蓝/红阵营与神兽后点击“准备对战”。'
     );
 
     if (!ctrl.host) {

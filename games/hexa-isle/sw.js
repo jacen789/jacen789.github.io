@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js');
 
 const CACHE_PREFIX = 'hexa-isle-';
-const CACHE_NAME = `${CACHE_PREFIX}v30`;
+const CACHE_NAME = `${CACHE_PREFIX}v31`;
 const APP_SHELL = [
   '../../shared/celebrate.js',
   '../../shared/fx.css',
@@ -13,13 +13,28 @@ const APP_SHELL = [
   '../../shared/game-storage.js',
   '../../shared/mobile.js',
   './',
+  '../../shared/story.js',
+  '../../shared/story.css',
+  '../../shared/story-records.js',
+  '../../shared/fonts/brush.woff2',
   './index.html',
+  './classic.html',
+  './js/classic.js',
+  './js/tide.js',
+  './js/reef.js',
+  './js/scene.js',
+  './js/seabird.js',
+  './js/coast.js',
+  './css/story.css',
   './cover.webp',
   './manifest.webmanifest',
   './icons/icon.svg',
+  './icons/icon-512.png',
+  './icons/icon-192.png',
   './css/hexa-isle.css',
   './js/engine.js',
   './js/render.js',
+  './js/east-sea.js',
   './js/audio.js',
   './js/app.js',
   '../../shared/app-kit.js',

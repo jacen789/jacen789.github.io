@@ -99,6 +99,17 @@ test('CameraApp guards 0x0 takePhoto, leaked getUserMedia abort, and awaits vide
     assert.equal(app.isRunning, true);
     assert.equal(mirrorBtn.disabled, false);
     assert.equal(mainBtn.textContent, '拍照');
+
+    const blob = new Blob(['first photo'], { type: 'image/jpeg' });
+    const meta = { width: 840, height: 560, format: { label: 'JPEG', ext: 'jpg' } };
+    app._setReview(blob, { sw: 840, sh: 560 }, meta);
+    assert.equal(stoppedCount, 2, 'review must switch the physical camera off');
+    assert.equal(app.stream, null);
+    assert.equal(videoEl.srcObject, null);
+    assert.equal(app.reviewBlob, blob);
+    app.stopCamera();
+    assert.equal(stoppedCount, 2, 'closing a review must not stop the same stream twice');
+    assert.equal(app.reviewUrl, null);
   } finally {
     if (hadDoc && prevDoc) Object.defineProperty(globalThis, 'document', prevDoc);
     else delete globalThis.document;

@@ -1,262 +1,89 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="color-scheme" content="dark" />
-  <meta name="theme-color" content="#0b0f17" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>星轨地铁 · ORBIT METRO</title>
-  <meta name="description" content="零瞄准、三秒上手的极简星轨地铁规划策略游戏。拖拽或点选连线构建多线换乘星环，调度高速快车、加挂车厢与黄金枢纽，化解早晚高峰危机。" />
-  <link rel="icon" href="./icons/icon.svg?v=1" type="image/svg+xml" />
-  <link rel="manifest" href="./manifest.webmanifest?v=3" />
-  <link rel="stylesheet" href="../../shared/fx.css?v=2">
-  <link rel="stylesheet" href="../../shared/ui.css">
-  <link rel="stylesheet" href="./css/orbit-metro.css?v=4" />
-  <script defer data-mobile="orbit-metro" src="../../shared/mobile.js?v=9"></script>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#15171c">
+  <title>鹊桥相会 · One Night on the Milky Way</title>
+  <meta property="og:title" content="鹊桥相会 · One Night on the Milky Way">
+  <meta property="og:description" content="让喜鹊驮着牛郎与织女渡过天河。走过的桥会飞向对岸，助另一人启程。">
+  <meta property="og:image" content="https://jacen789.github.io/portal/images/orbit-metro-768.webp?v=31">
+  <meta name="description" content="让喜鹊驮着牛郎与织女渡过天河。走过的桥会飞向对岸，助另一人启程。">
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=31">
+  <link rel="manifest" href="./manifest.webmanifest?v=31">
+  <link rel="preload" href="../../shared/fonts/brush.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="../../shared/fx.css?v=6">
+  <link rel="stylesheet" href="../../shared/story.css?v=1">
+  <link rel="stylesheet" href="./css/story.css?v=31">
+  <script defer data-mobile="orbit-metro" src="../../shared/mobile.js?v=10"></script>
 </head>
 <body>
-  <div id="om-app" class="om-shell">
-    <!-- Top HUD Bar -->
-    <header class="om-topbar">
-      <div class="om-top-left">
-        <a href="../../index.html" class="om-btn om-icon-btn" id="om-back-link" aria-label="返回作品库首页" title="返回作品库首页">←</a>
-        <button type="button" class="om-btn om-icon-btn" id="om-menu-btn" aria-label="城市地图与模式菜单" title="切换城市 / 每日挑战">☰</button>
-        <div class="om-city-chip">
-          <strong class="om-city-name" id="om-city-name">星环都市</strong>
-          <span class="om-mode-badge" id="om-mode-badge" hidden>每日</span>
-          <span class="om-ai-badge" id="om-ai-badge" hidden>AI 托管</span>
-        </div>
-      </div>
-
-      <div class="om-top-center" aria-label="运营实况与时钟">
-        <div class="om-stat-pill om-stat-pill--score" title="累计安全送达乘客数">
-          <span class="om-stat-icon" aria-hidden="true">◈</span>
-          <strong class="om-num" id="om-score">0</strong>
-          <span class="om-stat-unit">人次</span>
-        </div>
-
-        <div class="om-clock-pill" title="每周日结束触发三选一扩容">
-          <svg class="om-clock-svg" viewBox="0 0 28 28" width="24" height="24" aria-hidden="true">
-            <circle cx="14" cy="14" r="11" fill="none" stroke="rgba(148,163,184,0.22)" stroke-width="2.6" />
-            <circle id="om-clock-arc" cx="14" cy="14" r="11" fill="none" stroke="#e2a84b" stroke-width="2.6"
-              stroke-linecap="round" stroke-dasharray="69.115" stroke-dashoffset="69.115"
-              transform="rotate(-90 14 14)" />
-          </svg>
-          <strong class="om-day-label" id="om-day-label">第 1 周 · 周一</strong>
-        </div>
-
-        <div class="om-speed-group" role="group" aria-label="暂停与倍速控制">
-          <button type="button" class="om-seg-btn" id="om-pause-btn" aria-pressed="false" aria-label="暂停或继续 (Space)" title="暂停 / 继续 (Space)">❚❚</button>
-          <button type="button" class="om-seg-btn is-active" id="om-speed-1-btn" aria-pressed="true" aria-label="标准速度 1×" title="标准速度 1×">1×</button>
-          <button type="button" class="om-seg-btn" id="om-speed-2-btn" aria-pressed="false" aria-label="倍速运营 2×" title="倍速运营 2×">2×</button>
-        </div>
-      </div>
-
-      <div class="om-top-right" data-screen-slot>
-        <button type="button" class="om-btn" id="om-ai-btn" aria-pressed="false" aria-label="切换 AI 托管调度 (I)" title="切换 AI 托管调度 (I)">
-          <span id="om-ai-label">AI</span>
-          <kbd class="om-kbd">I</kbd>
-        </button>
-        <button type="button" class="om-btn om-hint-btn" id="om-hint-btn" aria-label="一键智能线路建议 (H)" title="一键智能线路建议 (H)">
-          <span aria-hidden="true">✦</span>
-          <span class="om-btn-text">建议</span>
-          <kbd class="om-kbd">H</kbd>
-        </button>
-        <button type="button" class="om-btn om-icon-btn" id="om-rules-btn" aria-label="查看规则与快捷键" title="规则与快捷键 (?)">?</button>
-        <button type="button" class="om-btn om-icon-btn" id="om-mute-btn" aria-pressed="false" aria-label="开关游戏音效" title="开关音效 (M)">♪</button>
+  <main id="story" data-mode="opening" data-screen-stage>
+    <canvas id="world" aria-label="分居天河两岸的牛郎织女，唤鹊搭桥向彼此靠近。" tabindex="-1"></canvas>
+    <header>
+      <a class="icon" href="../../index.html" aria-label="返回作品库"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 12H21M11 5l-7 7 7 7"/></svg></a>
+      <span id="menu-title" aria-hidden="true" hidden>鹊桥相会</span>
+      <div class="settings" data-screen-slot>
+        <button id="help" type="button" aria-label="玩法与出处" title="玩法与出处"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5a11 11 0 0 1 8 1 11 11 0 0 1 8-1v14a11 11 0 0 0-8 1 11 11 0 0 0-8-1zM12 6v14"/></svg><span>玩法</span></button>
+        <button id="mute" type="button" class="icon" aria-label="关闭声音" aria-pressed="true"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m3 9 5 0 5-4v14l-5-4H3z"/><path class="sound-on" d="M16 8q4 4 0 8M19 5q7 7 0 14"/><path class="sound-off" d="m16 9 6 6m0-6-6 6"/></svg></button>
+        <button id="pause" type="button" class="icon" aria-label="暂停与玩法" title="暂停与玩法 (P)" hidden><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M8 5v14m8-14v14" stroke-width="3"/></svg></button>
       </div>
     </header>
-
-    <!-- Full-Bleed Interactive Transit Map Stage -->
-    <main class="om-stage-wrap" id="om-stage-wrap">
-      <canvas id="om-canvas" width="1200" height="750" aria-label="星轨地铁交互式轨道交通地图"></canvas>
-
-      <!-- Gentle first-time whisper pill -->
-      <div class="om-floating-pill om-onboarding-pill" id="om-onboarding-tip" role="status" aria-live="polite">
-        <span class="om-pulse-dot" aria-hidden="true"></span>
-        <span>拖拽或轻点两站连线 · 同形状乘客去同形状站</span>
-      </div>
-
-      <!-- Pause state indicator -->
-      <div class="om-floating-pill om-paused-pill" id="om-paused-banner" hidden>
-        <span>⏸ 已暂停 · 可自由拖拽编辑线路<span class="om-kbd-hint"> · 按 Space 继续</span></span>
-      </div>
-
-      <!-- AI Demo live coaching bar -->
-      <div class="om-floating-pill om-ai-coach" id="om-ai-coach" role="status" aria-live="polite" hidden>
-        <span id="om-ai-coach-text">AI 示范调度中：观察线路如何接驳不同形状站点</span>
-        <button type="button" class="om-toast-action" id="om-takeover-btn">我来接管</button>
-      </div>
-
-      <!-- Smart hint & feedback toast -->
-      <div class="om-toast" id="om-toast" role="status" aria-live="polite" hidden>
-        <span class="om-toast-text" id="om-toast-text"></span>
-        <button type="button" class="om-toast-action" id="om-apply-hint-btn" hidden>采纳建议<span class="om-kbd-hint"> (Shift+H)</span></button>
-        <button type="button" class="om-toast-close" id="om-toast-close-btn" aria-label="关闭提示">×</button>
-      </div>
-    </main>
-
-    <!-- Bottom Transit Line Selector & Resource Inventory Dock -->
-    <footer class="om-dock" aria-label="地铁线路选择与运力资产面板">
-      <div class="om-lines-dock" id="om-lines-dock" role="group" aria-label="星轨地铁线路 1 至 6"></div>
-
-      <div class="om-resources" role="group" aria-label="待命列车、扩容车厢与跨河隧道">
-        <button type="button" class="om-res-chip om-res-chip--action is-unavailable" id="om-res-trains-btn"
-          aria-disabled="true" title="点击向当前选中线路增派待命列车">
-          <span class="om-res-icon" aria-hidden="true">🚆</span>
-          <span class="om-res-label">列车</span>
-          <strong class="om-num" id="om-res-trains-val">3</strong>
-        </button>
-
-        <button type="button" class="om-res-chip om-res-chip--action is-unavailable" id="om-res-carriages-btn"
-          aria-disabled="true" title="点击为当前选中线路加挂扩容车厢 (+6 座)">
-          <span class="om-res-icon" aria-hidden="true">⊞</span>
-          <span class="om-res-label">车厢</span>
-          <strong class="om-num" id="om-res-carriages-val">0</strong>
-        </button>
-
-        <div class="om-res-chip" id="om-res-tunnels" title="跨河隧道剩余配额">
-          <span class="om-res-icon" aria-hidden="true">⋂</span>
-          <span class="om-res-label">隧道</span>
-          <strong class="om-num" id="om-res-tunnels-val">3/3</strong>
+    <section id="opening" aria-labelledby="title">
+      <div class="cover-copy">
+        <div class="folio"><i></i>七夕传说</div>
+        <h1 id="title">鹊桥相会</h1>
+        <p class="lead">隔着天河，一年只见一面。<br>你走过的鹊桥，会飞去接对岸的人。</p>
+        <div class="actions">
+          <button id="start" type="button" class="primary">唤鹊搭桥<b aria-hidden="true">→</b></button>
+          <a href="./classic.html" class="classic">经典 · 星河调度</a>
         </div>
+        <p id="record" hidden></p>
       </div>
-    </footer>
-  </div>
-
-  <!-- Start / City Map Selector Overlay -->
-  <section class="om-overlay" id="om-menu-overlay" role="dialog" aria-modal="true" data-screen-slot="overlay-corner" aria-labelledby="om-menu-title">
-    <div class="om-modal-card om-menu-card">
-      <div class="om-hero-banner">
-        <img src="./cover.webp" alt="星轨地铁 ORBIT METRO 蓝图封面" class="om-hero-img" width="640" height="360" />
-        <div class="om-hero-scrim"></div>
-        <div class="om-hero-tools">
-          <button type="button" class="om-btn om-icon-btn" id="om-menu-rules-btn" aria-label="查看规则与图例" title="规则与图例 (?)">?</button>
-          <button type="button" class="om-btn om-icon-btn" id="om-menu-mute-btn" aria-pressed="false" aria-label="开关游戏音效" title="开关音效 (M)">♪</button>
-        </div>
-        <div class="om-hero-copy">
-          <span class="om-eyebrow">ORBIT METRO</span>
-          <h1 id="om-menu-title">星轨地铁</h1>
-          <p class="om-hero-sub">连接站点运送乘客。「三站起步」会自动铺好首条线路。</p>
-        </div>
+    </section>
+    <section id="gameplay" aria-label="鹊桥相会操作" hidden>
+      <div id="night"><span id="until"></span><span id="ticks" aria-hidden="true"></span></div>
+      <div id="crossings" role="group" aria-label="选择落脚点"></div>
+      <div id="controls" role="group" aria-label="选择两岸人物与行动">
+        <button type="button" class="traveller" id="herder" aria-pressed="true"><span>牛郎</span><b></b></button>
+        <button type="button" id="undo" title="撤回一步 (Z)" disabled>撤回</button>
+        <button type="button" class="traveller" id="weaver" aria-pressed="false"><span>织女</span><b></b></button>
       </div>
-
-      <div class="om-menu-body">
-        <div class="om-career-strip" id="om-career-strip" aria-label="个人运营生涯纪录"></div>
-
-        <div class="om-map-grid" id="om-map-grid" role="radiogroup" aria-label="选择城市地图"></div>
-
-        <div class="om-menu-actions">
-          <button type="button" class="om-primary-btn" id="om-start-btn">开始星轨运营</button>
-          <button type="button" class="om-secondary-btn" id="om-daily-btn">
-            <span aria-hidden="true">✦</span>
-            <span id="om-daily-btn-label">每日星轨挑战</span>
-          </button>
-          <button type="button" class="om-secondary-btn" id="om-starter-btn">三站起步</button>
-          <button type="button" class="om-secondary-btn" id="om-demo-btn">看 AI 示范</button>
-          <button type="button" class="om-ghost-btn" id="om-resume-btn" hidden>继续当前局</button>
-        </div>
+      <p id="cue" role="status" hidden></p>
+    </section>
+    <section id="outcome" aria-labelledby="ending-title" hidden>
+      <div class="result-copy">
+        <h2 id="ending-title"></h2>
+        <p id="ending-text"></p>
+        <p id="ending-record"></p>
       </div>
-    </div>
-  </section>
-
-  <!-- Weekly Milestone Draft Overlay -->
-  <section class="om-overlay" id="om-draft-overlay" role="dialog" aria-modal="true" aria-labelledby="om-draft-title" hidden>
-    <div class="om-modal-card om-draft-card">
-      <div class="om-draft-header">
-        <span class="om-eyebrow" id="om-draft-eyebrow">WEEKLY MILESTONE · 每周运营达标</span>
-        <h2 id="om-draft-title">第 1 周达标 · 选择扩容方案</h2>
-        <p class="om-draft-sub" id="om-draft-sub">本周安全运送 0 人次</p>
+      <div class="actions">
+        <button id="again" class="primary" type="button">再来一次</button>
+        <button id="replay" type="button">再试</button>
+        <button id="save-scene" type="button">存画卷</button>
+        <button id="home" type="button">开篇</button>
       </div>
-      <div class="om-draft-grid" id="om-draft-cards"></div>
-    </div>
-  </section>
-
-  <!-- Rules & Legend Native Modal Dialog -->
-  <dialog id="om-rules-dialog" class="om-dialog" closedby="any" aria-labelledby="om-rules-title">
-    <div class="om-dialog-inner">
-      <div class="om-dialog-head">
-        <div>
-          <span class="om-eyebrow">OPERATOR MANUAL · 调度手册</span>
-          <h2 id="om-rules-title">3 秒上手星轨地铁</h2>
+    </section>
+    <dialog id="guide" closedby="any" aria-labelledby="guide-title">
+      <form method="dialog">
+        <div class="guide-head"><h2 id="guide-title">玩法与出处</h2><button value="close" class="icon" aria-label="关闭">×</button></div>
+        <div class="guide-body" tabindex="0" role="region" aria-label="操作方法与故事来源">
+          <p><b>点星</b>　选牛郎或织女，点带数字的亮星过桥。也可以从人物身上拖到星星，松手过桥。星上的数字是搭桥要用的喜鹊数。数字灰了，说明身边的喜鹊还不够。</p>
+          <p><b>送鹊</b>　一过桥，搭桥的喜鹊就飞去接对方，没出力的留下。可以连续走，只能朝对岸前进。长桥能给对方送更多鹊，也会耗去更多时间。</p>
+          <p><b>相会</b>　一只鹊托一步，走几步就用几只鹊，天亮前站到同一颗星上就能相会。思考不耗时间。可以在原来的星空再试，看看还能不能早一步。</p>
+          <p><b>同屏</b>　一个人可以引两人过桥，也可以两个人各照看一岸。A 选牛郎，D 选织女，方向键选亮星，回车过桥，Z 撤回，H 提示。</p>
+          <div class="source">取材于七夕牛郎织女隔河相望、群鹊架桥的民间传说。星屿、喜鹊接力和天亮前的步数是据此创作的游戏规则。</div>
+          <a href="../../index.html#game-backup">到作品库备份与恢复战绩 →</a>
         </div>
-        <form method="dialog">
-          <button type="submit" class="om-btn om-icon-btn" aria-label="关闭调度手册">×</button>
-        </form>
-      </div>
-
-      <div class="om-rules-grid">
-        <div class="om-rule-block">
-          <h3>核心玩法</h3>
-          <ul>
-            <li><strong>拖拽连线 / 点选连线：</strong>从任意站点拖向另一站（或依次点击两站），立刻铺设当前星轨并自动发车。</li>
-            <li><strong>闭合星环与微调：</strong>至少 3 座站首尾相连可闭合为循环星环；拖拽线路中段可顺势插站；反向拖回末段或点底部 ↶ 可快速撤回（桌面端支持右键）。</li>
-            <li><strong>真实多线换乘：</strong>乘客会沿轨道网智能规划换乘路径，只需让不同颜色线路在枢纽站交汇即可跨区直达。</li>
-            <li><strong>防拥挤倒计时：</strong>候车超过上限（普通站 6 人 / 黄金枢纽 12 人）将触发 18 秒红环倒计时；及时改线疏导可触发「险情解除」！</li>
-          </ul>
+        <div class="actions">
+          <button id="continue" type="submit" class="primary" autofocus>继续</button>
+          <button id="nudge" type="button" title="提示下一步 (H)" hidden>提示</button>
+          <button id="restart" type="button" hidden>重来</button>
+          <button id="return-home" type="button" hidden>开篇</button>
         </div>
-
-        <div class="om-rule-block">
-          <h3>几何站点图例（形状独立辨识）</h3>
-          <div class="om-shape-legend">
-            <span class="om-shape-chip"><strong>●</strong> 圆形站（常见）</span>
-            <span class="om-shape-chip"><strong>▲</strong> 三角站（常见）</span>
-            <span class="om-shape-chip"><strong>■</strong> 方形站（核心）</span>
-            <span class="om-shape-chip"><strong>◆</strong> 菱形站（第 5 天起）</span>
-            <span class="om-shape-chip"><strong>★</strong> 星形站（第 10 天起）</span>
-            <span class="om-shape-chip"><strong>✚</strong> 十字站（第 16 天起）</span>
-          </div>
-
-          <h3 class="om-rule-subhead">快捷键</h3>
-          <div class="om-kbd-grid">
-            <span><kbd>Space</kbd> 暂停 / 继续（暂停时可自由改线）</span>
-            <span><kbd>1</kbd>–<kbd>6</kbd> 切换星轨线路</span>
-            <span><kbd>H</kbd> 智能线路建议</span>
-            <span><kbd>Shift+H</kbd> 一键采纳建议</span>
-            <span><kbd>I</kbd> 切换 AI 托管调度</span>
-            <span><kbd>R</kbd> 重新开始当前城市</span>
-            <span><kbd>M</kbd> 静音切换</span>
-          </div>
-        </div>
-      </div>
-
-      <form method="dialog" class="om-dialog-foot">
-        <button type="submit" class="om-primary-btn">开始调度</button>
       </form>
-    </div>
-  </dialog>
-
-  <!-- Game Over Transit Summary Native Modal Dialog -->
-  <dialog id="om-summary-dialog" class="om-dialog" closedby="any" aria-labelledby="om-summary-title">
-    <div class="om-dialog-inner">
-      <div class="om-dialog-head">
-        <div>
-          <span class="om-eyebrow" id="om-summary-eyebrow">TRANSIT SUMMARY · 运营结报</span>
-          <h2 id="om-summary-title">站点超载 · 本轮运营结束</h2>
-        </div>
-        <div class="om-dialog-head-actions">
-          <span class="om-best-badge" id="om-summary-best-badge" hidden>✦ 新纪录</span>
-          <form method="dialog">
-            <button type="submit" class="om-btn om-icon-btn" aria-label="关闭运营结报">×</button>
-          </form>
-        </div>
-      </div>
-
-      <p class="om-summary-cause" id="om-summary-cause"></p>
-
-      <div class="om-summary-grid" id="om-summary-grid"></div>
-
-      <div class="om-summary-actions">
-        <button type="button" class="om-primary-btn" id="om-retry-btn">再来一局<span class="om-kbd-hint"> (R)</span></button>
-        <button type="button" class="om-secondary-btn" id="om-summary-daily-btn">今日星轨挑战</button>
-        <button type="button" class="om-ghost-btn" id="om-summary-menu-btn">切换城市</button>
-      </div>
-    </div>
-  </dialog>
-
-  <script type="module" src="./js/app.js?v=5"></script>
+    </dialog>
+  </main>
+  <script type="module" src="./js/app.js?v=31"></script>
 </body>
 </html>

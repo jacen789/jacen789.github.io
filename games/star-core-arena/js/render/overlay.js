@@ -90,10 +90,10 @@ export function drawActiveSkillsHUD(ctx, world, localMech, canvasW = CANVAS_W, c
     drawPill('❤️', '红BUFF', redRem, 35, '#ef4444', 'rgba(239, 68, 68, 0.88)');
   }
   if (tyrantRem > 0) {
-    drawPill('🐲', '暴君', tyrantRem, 40, '#f59e0b', 'rgba(245, 158, 11, 0.88)');
+    drawPill('🐲', '烛龙', tyrantRem, 40, '#f59e0b', 'rgba(245, 158, 11, 0.88)');
   }
   if (overlordRem > 0) {
-    drawPill('👑', '主宰', overlordRem, 45, '#22d3ee', 'rgba(34, 211, 238, 0.88)');
+    drawPill('👑', '穷奇', overlordRem, 45, '#22d3ee', 'rgba(34, 211, 238, 0.88)');
   }
   if (recoverRem > 0) {
     drawPill('💚', '恢复', recoverRem, 3.5, '#4ade80', 'rgba(74, 222, 128, 0.85)');
@@ -222,13 +222,13 @@ export function drawRespawnOverlay(ctx, localMech, elapsed = 0, canvasW = CANVAS
   ctx.textAlign = 'left';
   ctx.fillStyle = accent;
   ctx.font = '800 14px system-ui, -apple-system, sans-serif';
-  ctx.fillText('核心毁损 · 泉水重构中', x0 + 98, textTop);
+  ctx.fillText('核心毁损 · 泉水复生中', x0 + 98, textTop);
 
   ctx.fillStyle = '#cbd5e1';
   ctx.font = '600 12px system-ui, -apple-system, sans-serif';
   const pulse = '.'.repeat(1 + Math.floor(elapsed * 2.5) % 3);
   const killerAttr = localMech.deathKillerName
-    ? `遭 ${localMech.deathKillerName} 击败 · 泉水重构${pulse}`
+    ? `遭 ${localMech.deathKillerName} 击败 · 泉水复生${pulse}`
     : `将在${isBlue ? '蓝方' : '红方'}泉水满血返场${pulse}`;
   ctx.fillText(killerAttr, x0 + 98, textTop + 25);
 

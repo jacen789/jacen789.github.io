@@ -1,9 +1,10 @@
 /**
- * 《星屿拓境 · HEXA ISLE》Canvas 2D 浮空群岛微缩景观渲染器
+ * 《群岛拼图 · ISLAND MOSAIC》Canvas 2D 东海群岛微缩景观渲染器
  * 纯渲染模块：严格独立，不依赖核心规则引擎模块；100% Node.js 安全可导入。
- * Orbital Titanium 视觉体系：深钛黑海面 + 3D 岩层黄铜浮岛 + 5 大高辨识微缩生态。
+ * 远山、朝潮、海鸟与五类立体地貌。
  */
 
+import { drawEastSea, drawSeabird } from './east-sea.js';
 import { hashCoords as hashFloat } from '../../../shared/rng.js';
 import { roundedRectPath as drawRoundedRect } from '../../../shared/canvas-path.js';
 import { JuiceBox } from '../../../shared/juice.js';
@@ -19,32 +20,32 @@ export const BIOME_STYLE = Object.freeze({
   forest: Object.freeze({
     id: 'forest',
     name: '翠松林地',
-    base: '#166534',
-    baseLight: '#15803d',
-    accent: '#10b981',
+    base: '#237455',
+    baseLight: '#4c9966',
+    accent: '#84bc62',
     bright: '#34d399',
     dark: '#064e3b',
     badgeBg: 'rgba(6, 78, 59, 0.92)',
-    cliffLeft: '#3b4a3e',
-    cliffRight: '#243028',
+    cliffLeft: '#c88952',
+    cliffRight: '#865236',
   }),
   wheat: Object.freeze({
     id: 'wheat',
     name: '黄金麦田',
-    base: '#ca8a04',
-    baseLight: '#eab308',
+    base: '#d09121',
+    baseLight: '#f6c441',
     accent: '#e2a84b',
     bright: '#fde047',
     dark: '#854d0e',
     badgeBg: 'rgba(113, 63, 18, 0.92)',
-    cliffLeft: '#5c4d32',
-    cliffRight: '#3c3120',
+    cliffLeft: '#cd8951',
+    cliffRight: '#92572f',
   }),
   water: Object.freeze({
     id: 'water',
     name: '碧蓝海湾',
-    base: '#0369a1',
-    baseLight: '#0284c7',
+    base: '#1665a1',
+    baseLight: '#419ede',
     accent: '#38bdf8',
     bright: '#bae6fd',
     dark: '#0c4a6e',
@@ -55,18 +56,18 @@ export const BIOME_STYLE = Object.freeze({
   town: Object.freeze({
     id: 'town',
     name: '灯火港镇',
-    base: '#7c3f2c',
-    baseLight: '#9a543d',
+    base: '#a0492b',
+    baseLight: '#cf6f40',
     accent: '#f97316',
     bright: '#fdba74',
     dark: '#4a2217',
     badgeBg: 'rgba(124, 45, 18, 0.92)',
-    cliffLeft: '#5e3c33',
-    cliffRight: '#3c2520',
+    cliffLeft: '#ba7950',
+    cliffRight: '#905736',
   }),
   rail: Object.freeze({
     id: 'rail',
-    name: '黄铜星轨',
+    name: '跨海栈道',
     base: '#283548',
     baseLight: '#3b4c63',
     accent: '#e2a84b',
@@ -180,14 +181,14 @@ export function drawBiomeSymbol(ctx, biome, x, y, size) {
     // 翠松双层树冠 + 树干
     ctx.fillStyle = '#78350f';
     ctx.fillRect(-size * 0.12, size * 0.28, size * 0.24, size * 0.34);
-    ctx.fillStyle = '#10b981';
+    ctx.fillStyle = '#84bc62';
     ctx.beginPath();
     ctx.moveTo(0, -size * 0.22);
     ctx.lineTo(size * 0.55, size * 0.36);
     ctx.lineTo(-size * 0.55, size * 0.36);
     ctx.closePath();
     ctx.fill();
-    ctx.fillStyle = '#6ee7b7';
+    ctx.fillStyle = '#c0e883';
     ctx.beginPath();
     ctx.moveTo(0, -size * 0.65);
     ctx.lineTo(size * 0.42, -size * 0.04);
@@ -227,36 +228,18 @@ export function drawBiomeSymbol(ctx, biome, x, y, size) {
       ctx.stroke();
     }
   } else if (biome === 'town') {
-    // 尖顶灯火小屋
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillRect(-size * 0.36, -size * 0.02, size * 0.72, size * 0.52);
-    ctx.fillStyle = '#fb923c';
-    ctx.beginPath();
-    ctx.moveTo(0, -size * 0.58);
-    ctx.lineTo(size * 0.52, size * 0.02);
-    ctx.lineTo(-size * 0.52, size * 0.02);
-    ctx.closePath();
-    ctx.fill();
-    ctx.fillStyle = '#fef08a';
-    ctx.fillRect(-size * 0.14, size * 0.14, size * 0.28, size * 0.24);
+    drawCottage(ctx, 0, size * 0.16, size * 0.87);
   } else if (biome === 'rail') {
-    // 平行黄铜铁轨 + 枕木
-    ctx.strokeStyle = '#92400e';
-    ctx.lineWidth = Math.max(1.4, size * 0.15);
-    ctx.lineCap = 'round';
-    for (const dy of [-size * 0.32, 0, size * 0.32]) {
-      ctx.beginPath();
-      ctx.moveTo(-size * 0.44, dy);
-      ctx.lineTo(size * 0.44, dy);
-      ctx.stroke();
-    }
-    ctx.strokeStyle = '#f8d483';
-    ctx.lineWidth = Math.max(1.6, size * 0.17);
+    // 拱桥和木柱
+    ctx.strokeStyle = '#ffda8a';
+    ctx.lineWidth = Math.max(1.2, size * 0.13);
     ctx.beginPath();
-    ctx.moveTo(-size * 0.24, -size * 0.5);
-    ctx.lineTo(-size * 0.24, size * 0.5);
-    ctx.moveTo(size * 0.24, -size * 0.5);
-    ctx.lineTo(size * 0.24, size * 0.5);
+    ctx.moveTo(-size * 0.52, size * 0.13);
+    ctx.quadraticCurveTo(0, -size * 0.6, size * 0.52, size * 0.13);
+    for (const side of [-1, 1]) {
+      ctx.moveTo(side * size * 0.35, -size * 0.33);
+      ctx.lineTo(side * size * 0.35, size * 0.4);
+    }
     ctx.stroke();
   }
 
@@ -298,7 +281,7 @@ function drawPineTree(ctx, x, y, scale) {
   ctx.fill();
 
   // 中层明翠松冠
-  ctx.fillStyle = '#10b981';
+  ctx.fillStyle = '#84bc62';
   ctx.beginPath();
   ctx.moveTo(x, y - scale * 1.25);
   ctx.lineTo(x + scale * 0.5, y - scale * 0.32);
@@ -307,7 +290,7 @@ function drawPineTree(ctx, x, y, scale) {
   ctx.fill();
 
   // 顶层受光亮绿
-  ctx.fillStyle = '#6ee7b7';
+  ctx.fillStyle = '#c0e883';
   ctx.beginPath();
   ctx.moveTo(x, y - scale * 1.48);
   ctx.lineTo(x + scale * 0.28, y - scale * 0.8);
@@ -336,22 +319,18 @@ function drawCottage(ctx, x, y, scale, roofWarm = true) {
   ctx.fillStyle = '#cbd5e1';
   ctx.fillRect(x + scale * 0.06, y - scale * 0.24, scale * 0.42, scale * 0.58);
 
-  // 人字尖顶
-  ctx.fillStyle = roofWarm ? '#f97316' : '#d97706';
+  // 瓦檐两端略向上挑
+  ctx.fillStyle = roofWarm ? '#563529' : '#223647';
   ctx.beginPath();
-  ctx.moveTo(x, y - scale * 0.82);
-  ctx.lineTo(x + scale * 0.62, y - scale * 0.18);
-  ctx.lineTo(x - scale * 0.62, y - scale * 0.18);
-  ctx.closePath();
+  ctx.moveTo(x, y - scale * 0.87);
+  ctx.quadraticCurveTo(x + scale * 0.43, y - scale * 0.21, x + scale * 0.8, y - scale * 0.39);
+  ctx.lineTo(x + scale * 0.56, y - scale * 0.12);
+  ctx.lineTo(x - scale * 0.56, y - scale * 0.12);
+  ctx.lineTo(x - scale * 0.8, y - scale * 0.39);
+  ctx.quadraticCurveTo(x - scale * 0.43, y - scale * 0.21, x, y - scale * 0.87);
   ctx.fill();
-
-  // 屋脊高光
-  ctx.strokeStyle = '#fde68a';
-  ctx.lineWidth = Math.max(1, scale * 0.1);
-  ctx.beginPath();
-  ctx.moveTo(x, y - scale * 0.8);
-  ctx.lineTo(x - scale * 0.56, y - scale * 0.22);
-  ctx.stroke();
+  ctx.fillStyle = '#874023';
+  ctx.fillRect(x - scale * 0.12, y - scale * 0.12, scale * 0.24, scale * 0.47);
 
   // 发光窗格
   ctx.fillStyle = '#fef08a';
@@ -432,7 +411,7 @@ function drawWaterWedgeDecor(ctx, cx, cy, mid, radius, seedQ, seedR, edgeIdx, ti
   }
 }
 
-function drawRailCurves(ctx, cx, cy, verts, rotatedEdges, radius) {
+function drawBoardwalk(ctx, cx, cy, verts, rotatedEdges, radius) {
   const railDirs = [];
   for (let e = 0; e < 6; e += 1) {
     if (rotatedEdges[e] === 'rail') railDirs.push(e);
@@ -440,49 +419,21 @@ function drawRailCurves(ctx, cx, cy, verts, rotatedEdges, radius) {
   if (railDirs.length === 0) return;
 
   const drawSingleCurve = (p0, cp, p1) => {
-    // 碎石路基
-    ctx.strokeStyle = '#334155';
-    ctx.lineWidth = radius * 0.22;
-    ctx.lineCap = 'butt';
-    ctx.beginPath();
-    ctx.moveTo(p0.x, p0.y);
-    ctx.quadraticCurveTo(cp.x, cp.y, p1.x, p1.y);
-    ctx.stroke();
-
-    // 木质枕木虚线
     ctx.save();
-    ctx.strokeStyle = '#78350f';
-    ctx.lineWidth = radius * 0.16;
-    ctx.setLineDash([radius * 0.055, radius * 0.075]);
     ctx.beginPath();
     ctx.moveTo(p0.x, p0.y);
     ctx.quadraticCurveTo(cp.x, cp.y, p1.x, p1.y);
+    ctx.lineCap = 'butt';
+    ctx.strokeStyle = '#432213';
+    ctx.lineWidth = radius * 0.215;
+    ctx.stroke();
+    ctx.strokeStyle = '#bc7241';
+    ctx.lineWidth = radius * 0.178;
+    ctx.stroke();
+    ctx.strokeStyle = '#fed690';
+    ctx.setLineDash([radius * 0.057, radius * 0.025]);
     ctx.stroke();
     ctx.restore();
-
-    // 外层黄铜轨道宽线
-    ctx.strokeStyle = '#e2a84b';
-    ctx.lineWidth = radius * 0.115;
-    ctx.beginPath();
-    ctx.moveTo(p0.x, p0.y);
-    ctx.quadraticCurveTo(cp.x, cp.y, p1.x, p1.y);
-    ctx.stroke();
-
-    // 中央凹槽，制造双轨立体感
-    ctx.strokeStyle = '#1e293b';
-    ctx.lineWidth = radius * 0.048;
-    ctx.beginPath();
-    ctx.moveTo(p0.x, p0.y);
-    ctx.quadraticCurveTo(cp.x, cp.y, p1.x, p1.y);
-    ctx.stroke();
-
-    // 轨道金属高光
-    ctx.strokeStyle = 'rgba(254, 240, 138, 0.75)';
-    ctx.lineWidth = Math.max(1.1, radius * 0.02);
-    ctx.beginPath();
-    ctx.moveTo(p0.x, p0.y);
-    ctx.quadraticCurveTo(cp.x, cp.y, p1.x, p1.y);
-    ctx.stroke();
   };
 
   const center = { x: cx, y: cy };
@@ -496,7 +447,7 @@ function drawRailCurves(ctx, cx, cy, verts, rotatedEdges, radius) {
       const midCtrl = { x: (m.x + cx) * 0.5, y: (m.y + cy) * 0.5 };
       drawSingleCurve(m, midCtrl, center);
     }
-    // 中心黄铜星轨转盘
+    // 栈道上的小平台
     ctx.fillStyle = '#1e293b';
     ctx.strokeStyle = '#e2a84b';
     ctx.lineWidth = Math.max(1.5, radius * 0.045);
@@ -687,7 +638,7 @@ export function drawHexTile(ctx, {
     } else if (biome === 'water') {
       drawWaterWedgeDecor(ctx, cx, cy, mid, radius, seedQ, seedR, e, time);
     } else if (biome === 'town') {
-      const hScale = radius * 0.155;
+      const hScale = radius * 0.202;
       const hx = cx + dx * 0.56;
       const hy = cy + dy * 0.56;
       const warm = hashFloat(seedQ, seedR, e + 37) > 0.4;
@@ -768,31 +719,23 @@ export function drawHexTile(ctx, {
     }
   }
 
-  // 黄铜星轨（贯通弧线 + 枕木 + 双轨）
-  drawRailCurves(ctx, cx, cy, verts, rotatedEdges, radius);
+  // 跨海栈道与木柱
+  drawBoardwalk(ctx, cx, cy, verts, rotatedEdges, radius);
 
-  // 起点锚点星屿：中央黄铜星盘
+  // 东海第一块石头，用一枚朱印标示起点。
   if (isOrigin) {
-    ctx.fillStyle = 'rgba(11, 15, 23, 0.78)';
-    ctx.beginPath();
-    ctx.arc(cx, cy, radius * 0.24, 0, TWO_PI);
+    const side = radius * 0.38;
+    drawRoundedRect(ctx, cx - side / 2, cy - side / 2, side, side, radius * 0.065);
+    ctx.fillStyle = '#a7371e';
     ctx.fill();
-    ctx.strokeStyle = '#e2a84b';
-    ctx.lineWidth = Math.max(1.6, radius * 0.042);
+    ctx.lineWidth = radius * 0.032;
+    ctx.strokeStyle = '#ffe9b3';
     ctx.stroke();
-
-    ctx.fillStyle = '#f8d483';
-    ctx.beginPath();
-    for (let i = 0; i < 8; i += 1) {
-      const rPt = i % 2 === 0 ? radius * 0.15 : radius * 0.06;
-      const a = (i * Math.PI) / 4 - Math.PI / 2;
-      const px = cx + Math.cos(a) * rPt;
-      const py = cy + Math.sin(a) * rPt;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.fill();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#fff3c9';
+    ctx.font = 'bold ' + (radius * 0.28) + 'px serif';
+    ctx.fillText('石', cx, cy);
   }
 
   // 可选：在每条边中点内侧绘制清晰色点与微图标（手牌预览/悬停预览更直观）
@@ -944,17 +887,8 @@ export class HexaIsleRenderer {
     this.time = 0;
     this.reducedMotion = false;
 
-    // 预生成星尘背景点
-    this.stars = [];
-    for (let i = 0; i < 64; i += 1) {
-      this.stars.push({
-        nx: hashFloat(i, 19, 3),
-        ny: hashFloat(i, 41, 7),
-        r: 0.6 + hashFloat(i, 73, 11) * 1.4,
-        phase: hashFloat(i, 97, 13) * TWO_PI,
-        tint: i % 5 === 0 ? '#f8d483' : (i % 3 === 0 ? '#7dd3fc' : '#cbd5e1'),
-      });
-    }
+    this.sea = null;
+    this.flight = null;
 
     // 动态视觉特效状态
     this.placeAnims = new Map();
@@ -967,11 +901,12 @@ export class HexaIsleRenderer {
 
   setReducedMotion(flag) {
     this.reducedMotion = Boolean(flag);
+    if (this.reducedMotion) this.resetEffects();
   }
 
   resize(width, height, dpr = 1) {
-    this.width = Math.max(240, Math.round(width));
-    this.height = Math.max(240, Math.round(height));
+    this.width = Math.max(1, Math.round(width));
+    this.height = Math.max(1, Math.round(height));
     this.dpr = Math.min(2, Math.max(1, dpr || 1));
     if (this.canvas) {
       const targetW = Math.round(this.width * this.dpr);
@@ -984,6 +919,7 @@ export class HexaIsleRenderer {
   }
 
   resetEffects() {
+    this.flight = null;
     this.placeAnims.clear();
     this.matchBeams = [];
     this.clusterBlooms = [];
@@ -993,9 +929,10 @@ export class HexaIsleRenderer {
   }
 
   triggerPlaceEffect(evt) {
-    if (!evt) return;
+    if (!evt || this.reducedMotion) return;
     const pos = axialToWorld(evt.q, evt.r);
     if (!this.reducedMotion) {
+      this.flight = { ...pos, age: 0 };
       this.placeAnims.set(evt.key, { progress: 0, duration: 0.34 });
     }
 
@@ -1056,7 +993,7 @@ export class HexaIsleRenderer {
   }
 
   triggerQuestCompleteEffect(quest, clusterCoords = []) {
-    if (!quest) return;
+    if (!quest || this.reducedMotion) return;
     const st = BIOME_STYLE[quest.biome] || BIOME_STYLE.forest;
     const originPos = axialToWorld(quest.q, quest.r);
 
@@ -1097,6 +1034,10 @@ export class HexaIsleRenderer {
   step(dt) {
     const safeDt = Math.min(0.05, Math.max(0, dt || 0));
     this.time += safeDt;
+    if (this.flight) {
+      this.flight.age += safeDt;
+      if (this.flight.age >= 0.9) this.flight = null;
+    }
 
     for (const [key, anim] of this.placeAnims.entries()) {
       anim.progress += safeDt / anim.duration;
@@ -1137,8 +1078,7 @@ export class HexaIsleRenderer {
     ctx.save();
     ctx.scale(this.dpr, this.dpr);
 
-    // 1. 深空星海轨道底景
-    this._drawBackdrop(ctx, w, h, camera);
+    this._drawBackdrop(ctx, w, h);
 
     // 进入世界坐标系
     ctx.save();
@@ -1146,13 +1086,10 @@ export class HexaIsleRenderer {
     ctx.scale(camera.zoom, camera.zoom);
     ctx.translate(-camera.x, -camera.y);
 
-    // 2. 轨道罗盘刻度环（围绕锚点星屿 0,0）
-    this._drawOrbitalGuides(ctx);
-
     // 3. 开放边缘落点槽位
-    this._drawFrontierSlots(ctx, snapshot.frontier || [], interaction);
+    if (snapshot.phase === 'playing') this._drawFrontierSlots(ctx, snapshot.frontier || [], interaction);
 
-    // 4. 按 Painter's Order (r 升序、q 升序) 绘制全部 3D 浮空地块
+    // 4. 按 Painter's Order (r 升序、q 升序) 绘制全部 海岛地块
     const sortedTiles = [...(snapshot.tiles || [])].sort((a, b) => (a.r - b.r) || (a.q - b.q));
     for (const tile of sortedTiles) {
       const pos = axialToWorld(tile.q, tile.r);
@@ -1191,8 +1128,8 @@ export class HexaIsleRenderer {
     // 6. 落子涟漪与金色匹配边光束
     this._drawRipplesAndBeams(ctx);
 
-    // 7. 一键最佳建议金色双环星标 (H)
-    if (interaction.hintMove && snapshot.phase === 'playing') {
+    // 7. 推荐空位 (H)
+    if (interaction.hintMove && !interaction.hoverSlot && snapshot.phase === 'playing') {
       this._drawHintBeacon(ctx, interaction.hintMove);
     }
 
@@ -1208,10 +1145,26 @@ export class HexaIsleRenderer {
     }
 
     // 9. 活跃浮标任务悬浮徽章（最顶层不被遮挡）
-    this._drawQuestBadges(ctx, snapshot.activeQuests || [], interaction.focusedQuestId);
+    if (snapshot.phase === 'playing') this._drawQuestBadges(ctx, snapshot.activeQuests || [], interaction.focusedQuestId);
 
     // 10. 烟花粒子
     this.juice.render(ctx);
+    if (this.flight && !this.reducedMotion) {
+      const t = this.flight.age / 0.9;
+      const { x, y } = this.flight;
+      const distance = (t - 0.23) * 200;
+      const lift = 26 + distance * distance * 0.006;
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, (1 - t) * 3);
+      drawSeabird(ctx, x + distance - 26, y - lift, 1.02, 20 * t, t < 0.23);
+      if (t >= 0.23 && t < 0.4) {
+        ctx.fillStyle = '#ffd34e';
+        ctx.beginPath();
+        ctx.arc(x, y - 22 + 22 * ((t - 0.23) / 0.17) ** 2, 5, 0, TWO_PI);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
 
     ctx.restore(); // end world coords
 
@@ -1221,64 +1174,23 @@ export class HexaIsleRenderer {
     ctx.restore(); // end dpr scale
   }
 
-  _drawBackdrop(ctx, w, h, camera) {
-    const bg = ctx.createRadialGradient(w * 0.5, h * 0.45, 20, w * 0.5, h * 0.5, Math.max(w, h) * 0.78);
-    bg.addColorStop(0, '#131d31');
-    bg.addColorStop(0.55, '#0b0f17');
-    bg.addColorStop(1, '#06090f');
-    ctx.fillStyle = bg;
-    ctx.fillRect(0, 0, w, h);
-
-    // 极轻暖金星雾光晕跟随岛屿中心
-    const originScreen = worldToScreen(0, 0, camera, w, h);
-    const mist = ctx.createRadialGradient(
-      originScreen.x,
-      originScreen.y,
-      20,
-      originScreen.x,
-      originScreen.y,
-      Math.max(240, 340 * camera.zoom)
-    );
-    mist.addColorStop(0, 'rgba(226, 168, 75, 0.09)');
-    mist.addColorStop(0.55, 'rgba(56, 189, 248, 0.045)');
-    mist.addColorStop(1, 'rgba(11, 15, 23, 0)');
-    ctx.fillStyle = mist;
-    ctx.fillRect(0, 0, w, h);
-
-    // 微弱深空星辰闪烁
-    for (const s of this.stars) {
-      const sx = ((s.nx * w - camera.x * 0.06) % w + w) % w;
-      const sy = ((s.ny * h - camera.y * 0.06) % h + h) % h;
-      const alpha = this.reducedMotion
-        ? 0.32
-        : 0.18 + 0.28 * (0.5 + 0.5 * Math.sin(this.time * 1.4 + s.phase));
-      ctx.fillStyle = s.tint;
-      ctx.globalAlpha = alpha;
-      ctx.beginPath();
-      ctx.arc(sx, sy, s.r, 0, TWO_PI);
-      ctx.fill();
+  _drawBackdrop(ctx, w, h) {
+    const scale = Math.min(this.dpr, 1.5);
+    const width = Math.round(w * scale);
+    const height = Math.round(h * scale);
+    if (typeof document === 'undefined') {
+      drawEastSea(ctx, w, h);
+      return;
     }
-    ctx.globalAlpha = 1;
-  }
-
-  _drawOrbitalGuides(ctx) {
-    ctx.save();
-    ctx.scale(1, ISO_Y_SCALE);
-    const rings = [
-      { r: HEX_RADIUS * 2.2, color: 'rgba(226, 168, 75, 0.08)', dash: [] },
-      { r: HEX_RADIUS * 4.4, color: 'rgba(56, 189, 248, 0.075)', dash: [8, 12] },
-      { r: HEX_RADIUS * 6.8, color: 'rgba(148, 163, 184, 0.055)', dash: [4, 14] },
-    ];
-    for (const ring of rings) {
-      ctx.strokeStyle = ring.color;
-      ctx.lineWidth = 1.4;
-      ctx.setLineDash(ring.dash);
-      ctx.beginPath();
-      ctx.arc(0, 0, ring.r, 0, TWO_PI);
-      ctx.stroke();
+    if (!this.sea || this.sea.width !== width || this.sea.height !== height) {
+      this.sea = document.createElement('canvas');
+      this.sea.width = width;
+      this.sea.height = height;
+      const bg = this.sea.getContext('2d');
+      bg.scale(scale, scale);
+      drawEastSea(bg, w, h);
     }
-    ctx.setLineDash([]);
-    ctx.restore();
+    ctx.drawImage(this.sea, 0, 0, w, h);
   }
 
   _drawFrontierSlots(ctx, frontier, interaction) {
@@ -1289,7 +1201,7 @@ export class HexaIsleRenderer {
     for (const slot of frontier) {
       const pos = axialToWorld(slot.q, slot.r);
       const isHover = slot.key === hoverKey;
-      const isHint = slot.key === hintKey;
+      const isHint = !hoverKey && slot.key === hintKey;
       const verts = getHexVertices(pos.x, pos.y, HEX_RADIUS * 0.95, ISO_Y_SCALE);
 
       traceHexPath(ctx, verts);
@@ -1300,27 +1212,23 @@ export class HexaIsleRenderer {
         ctx.lineWidth = 2;
         ctx.stroke();
       } else if (isHint) {
-        ctx.fillStyle = `rgba(226, 168, 75, ${0.12 + pulse * 0.12})`;
+        ctx.fillStyle = `rgba(255, 235, 173, ${0.83 + pulse * 0.15})`;
         ctx.fill();
         ctx.strokeStyle = '#f8d483';
         ctx.lineWidth = 2.4;
         ctx.stroke();
       } else {
         const dense = slot.neighborCount >= 3;
-        ctx.fillStyle = dense
-          ? `rgba(56, 189, 248, ${0.065 + pulse * 0.035})`
-          : `rgba(148, 163, 184, ${0.03 + pulse * 0.02})`;
+        ctx.fillStyle = dense ? '#0a4e56a8' : '#0a4e5668';
         ctx.fill();
-        ctx.strokeStyle = dense
-          ? `rgba(56, 189, 248, ${0.32 + pulse * 0.18})`
-          : `rgba(148, 163, 184, ${0.18 + pulse * 0.1})`;
-        ctx.lineWidth = dense ? 1.5 : 1.1;
+        ctx.strokeStyle = dense ? '#fff9dbd9' : '#e2ffefb0';
+        ctx.lineWidth = dense ? 2 : 1.5;
         ctx.setLineDash(dense ? [] : [5, 5]);
         ctx.stroke();
         ctx.setLineDash([]);
 
         // 中心微弱星点引导落子
-        ctx.fillStyle = dense ? 'rgba(56, 189, 248, 0.45)' : 'rgba(148, 163, 184, 0.28)';
+        ctx.fillStyle = dense ? '#fff9db' : '#e2ffefab';
         ctx.beginPath();
         ctx.arc(pos.x, pos.y, dense ? 2.8 : 2, 0, TWO_PI);
         ctx.fill();
@@ -1383,85 +1291,30 @@ export class HexaIsleRenderer {
     ctx.setLineDash([]);
     ctx.restore();
 
-    // 悬停实时加分浮标
-    let pillText = hoverEval.totalScore > 0 ? `+${hoverEval.totalScore}` : '0 匹配';
-    let pillStroke = 'rgba(148, 163, 184, 0.45)';
-    let pillColor = '#cbd5e1';
-
-    if (hoverEval.completedQuests.length > 0) {
-      pillText = `✦ 任务达成 +${hoverEval.totalScore} · +${hoverEval.totalTilesRefill}地块`;
-      pillStroke = '#fde047';
-      pillColor = '#fef08a';
-    } else if (hoverEval.perfectCount > 0) {
-      pillText = `★ 完美六契 +${hoverEval.totalScore} · +${hoverEval.totalTilesRefill}地块`;
-      pillStroke = '#fde047';
-      pillColor = '#fef08a';
-    } else if (hoverEval.chainBonus > 0) {
-      pillText = `✦ ${hoverEval.matchedEdges}边连契 +${hoverEval.totalScore}`;
-      pillStroke = '#e2a84b';
-      pillColor = '#f8d483';
-    } else if (hoverEval.matchedEdges > 0) {
-      pillText = `+${hoverEval.totalScore} (${hoverEval.matchedEdges}契)`;
-      pillStroke = '#38bdf8';
-      pillColor = '#e0f2fe';
-    }
-
+    // 预估分留在格子中心，详细配对结果由操作栏呈现。
+    const label = '+' + hoverEval.totalScore;
     ctx.save();
-    ctx.font = '700 12.5px "Inter", "PingFang SC", system-ui, sans-serif';
-    const textW = ctx.measureText(pillText).width;
-    const pillW = textW + 18;
-    const pillH = 24;
-    const px = pos.x - pillW * 0.5;
-    const py = pos.y + bob - HEX_RADIUS * ISO_Y_SCALE - 28;
-
-    drawRoundedRect(ctx, px, py, pillW, pillH, 12);
-    ctx.fillStyle = 'rgba(11, 15, 23, 0.92)';
+    ctx.font = 'bold 15px system-ui, sans-serif';
+    const width = ctx.measureText(label).width + 14;
+    drawRoundedRect(ctx, pos.x - width / 2, pos.y + bob - 11, width, 22, 9);
+    ctx.fillStyle = '#0a3137f5';
     ctx.fill();
-    ctx.strokeStyle = pillStroke;
-    ctx.lineWidth = 1.6;
-    ctx.stroke();
-
-    ctx.fillStyle = pillColor;
+    ctx.fillStyle = '#fff5c7';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(pillText, pos.x, py + pillH * 0.52);
+    ctx.fillText(label, pos.x, pos.y + bob);
     ctx.restore();
   }
 
   _drawHintBeacon(ctx, hint) {
-    const pos = axialToWorld(hint.q, hint.r);
-    const pulse = this.reducedMotion ? 0.5 : 0.5 + 0.5 * Math.sin(this.time * 5.2);
-    const outerR = HEX_RADIUS * (1.03 + pulse * 0.08);
-    const outerVerts = getHexVertices(pos.x, pos.y, outerR, ISO_Y_SCALE);
-    const innerVerts = getHexVertices(pos.x, pos.y, HEX_RADIUS * 0.93, ISO_Y_SCALE);
-
+    const { x, y } = axialToWorld(hint.q, hint.r);
     ctx.save();
-    traceHexPath(ctx, outerVerts);
-    ctx.strokeStyle = `rgba(253, 224, 71, ${0.45 + pulse * 0.45})`;
-    ctx.lineWidth = 3.2;
-    ctx.stroke();
-
-    traceHexPath(ctx, innerVerts);
-    ctx.strokeStyle = '#f8d483';
-    ctx.lineWidth = 2;
-    ctx.setLineDash([7, 5]);
-    ctx.stroke();
-    ctx.setLineDash([]);
-
-    // 顶部星标指引气泡
-    const label = '✦ 最佳落点';
-    ctx.font = '700 12px "Inter", "PingFang SC", system-ui, sans-serif';
-    const lw = ctx.measureText(label).width + 16;
-    const lh = 22;
-    const bx = pos.x - lw * 0.5;
-    const by = pos.y - HEX_RADIUS * ISO_Y_SCALE - 30 - pulse * 4;
-    drawRoundedRect(ctx, bx, by, lw, lh, 11);
-    ctx.fillStyle = 'rgba(226, 168, 75, 0.95)';
-    ctx.fill();
-    ctx.fillStyle = '#0b0f17';
+    drawSeabird(ctx, x + 1, y - 3, 0.93, this.reducedMotion ? 0 : this.time * 4);
+    ctx.font = 'bold 14px system-ui, sans-serif';
+    ctx.fillStyle = '#143b3f';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(label, pos.x, by + lh * 0.52);
+    ctx.fillText('推荐', x, y + 20);
     ctx.restore();
   }
 
@@ -1683,4 +1536,62 @@ export class HexaIsleRenderer {
       ctx.restore();
     }
   }
+}
+
+/** Fit the whole coastline, including long chains and the depth of the cliffs. */
+export function islandFrame(tiles, width, height, playing = false) {
+  let left = Infinity;
+  let right = -Infinity;
+  let top = Infinity;
+  let bottom = -Infinity;
+  for (const t of tiles) {
+    const p = axialToWorld(t.q, t.r);
+    left = Math.min(left, p.x);
+    right = Math.max(right, p.x);
+    top = Math.min(top, p.y);
+    bottom = Math.max(bottom, p.y);
+  }
+  if (left === Infinity) return { x: 0, y: 0, zoom: 1 };
+  const horizon = playing ? 0 : Math.min(height * 0.14, 90);
+  const spanX = right - left + HEX_RADIUS * (playing ? 5.52 : 2.86);
+  const spanY = bottom - top + HEX_RADIUS * (playing ? 4.86 : 2.88) + (playing ? 0 : SLAB_DEPTH);
+  const zoom = Math.min(width / spanX, (height - horizon) / spanY);
+  return {
+    x: (left + right) / 2,
+    y: (top + bottom) / 2 + (playing ? 0 : SLAB_DEPTH / 2 - horizon / (2 * zoom)),
+    zoom,
+  };
+}
+
+/** Render a fixed-size keepsake, independent of the live camera or viewport. */
+export function islandPostcard(snapshot, practice) {
+  const page = document.createElement('canvas');
+  page.width = 1440;
+  page.height = 1440;
+  const ctx = page.getContext('2d');
+  const sea = document.createElement('canvas');
+  const renderer = new HexaIsleRenderer(sea);
+  renderer.resize(1440, 1152, 1);
+  renderer.setReducedMotion(true);
+  const camera = islandFrame(snapshot.tiles, 1360, 1112);
+  renderer.render(snapshot, { camera });
+  ctx.drawImage(sea, 0, 0);
+  ctx.fillStyle = '#fff4dc';
+  ctx.fillRect(0, 1152, 1440, 288);
+  ctx.fillStyle = '#174843';
+  ctx.font = 'bold 82px "Songti SC", "Noto Serif CJK SC", serif';
+  ctx.fillText('群岛拼图', 80, 1283);
+  ctx.font = '500 36px system-ui, sans-serif';
+  const caption = practice ? 'AI 练习' : snapshot.mode === 'daily'
+    ? '每日同局 · ' + snapshot.dailyKey.slice(-10) : '海岛图册';
+  ctx.fillText(caption, 84, 1368);
+  drawSeabird(ctx, 585, 1313, 3.24, 0.18, false);
+  ctx.textAlign = 'right';
+  ctx.font = 'bold 76px system-ui, sans-serif';
+  ctx.fillStyle = '#933615';
+  ctx.fillText(snapshot.score.toLocaleString('zh-CN') + ' 分', 1358, 1283);
+  ctx.fillStyle = '#174843';
+  ctx.font = '500 36px system-ui, sans-serif';
+  ctx.fillText('拼合 ' + snapshot.placedCount + ' 块  ·  六契 ' + snapshot.perfectCount + ' 次', 1358, 1368);
+  return page;
 }

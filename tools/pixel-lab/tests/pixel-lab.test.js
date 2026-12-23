@@ -553,8 +553,8 @@ test('pixel-lab SW precache covers 100% of shell assets with a versioned cache k
   const htmlSource = fs.readFileSync(path.join(APP_ROOT, 'index.html'), 'utf8');
 
   assert.match(swSource, /const CACHE_NAME = `\$\{CACHE_PREFIX\}v\d+`;/, 'sw.js must declare a versioned CACHE_NAME');
-  assert.match(htmlSource, /href="\.\/css\/pixel-lab\.css\?v=4"/, 'index.html CSS must use ?v=4');
-  assert.match(htmlSource, /src="\.\/js\/app\.js\?v=4"/, 'index.html app.js must use ?v=4');
+  assert.match(htmlSource, /href="\.\/css\/pixel-lab\.css\?v=\d+"/, 'index.html CSS must carry a release version');
+  assert.match(htmlSource, /src="\.\/js\/app\.js\?v=\d+"/, 'index.html app.js must carry a release version');
   assert.match(htmlSource, /id="btn-export-all"[\s\S]*?批量打包 ZIP/, 'index.html batch button must show 批量打包 ZIP');
 
   // Extract APP_SHELL entries from sw.js and confirm every runtime asset in pixel-lab/ is cached
@@ -668,4 +668,24 @@ test('pixel-lab edge cases: loadPrefs clamping, layout bounds, empty histograms,
   // Filename fallback on empty / punctuation-only names
   assert.equal(buildExportFilename('   ', 'webp'), 'image-pixellab.webp');
   assert.equal(buildExportFilename('***.png', 'png'), 'image-pixellab.png');
+});
+
+test('Tiny photos keep the text watermark and its full width inside the image', () => {
+  for (const position of ['center', 'bottom-left', 'bottom-right']) {
+    for (const w of [8, 32, 75, 1920]) {
+      const stamp = computeWatermarkPlacement({ contentW: w, contentH: 32, drawX: 4, drawY: 4, scale: 1.8, position });
+      assert.ok(stamp.y <= 36 && stamp.y >= 4 + stamp.fontSize / 2);
+      const left = stamp.x - stamp.maxWidth * (position === 'center' ? 0.5 : position === 'bottom-right' ? 1 : 0);
+      assert.ok(left >= 4 && left + stamp.maxWidth <= 4 + w);
+    }
+  }
+});
+
+test('Corrupt dimensions and inherited property names cannot become output settings', () => {
+  const prefs = loadPrefs({ getItem: () => JSON.stringify({
+    format: 'constructor', frameStyle: 'toString', resizePreset: '__proto__',
+    customW: '-90', customH: '1e12', watermarkEnabled: 'false',
+  }) });
+  assert.deepEqual([prefs.format, prefs.frameStyle, prefs.resizePreset], ['webp', 'none', 'original']);
+  assert.deepEqual([prefs.customW, prefs.customH, prefs.watermarkEnabled], ['32', '12000', false]);
 });

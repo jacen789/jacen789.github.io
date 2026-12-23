@@ -15,6 +15,7 @@ import {
   formatJson,
   jsonToCsv,
   csvToJson,
+  detectDelimiter,
   addUtf8Bom,
   encodeBase64Utf8,
   decodeBase64Utf8,
@@ -23,6 +24,7 @@ import {
   escapeHtmlEntities,
   unescapeHtmlEntities,
   parseTimestamp,
+  offsetTimestamp,
   formatTimestampInfo,
   computeHashes,
 } from './engine.js';
@@ -39,7 +41,6 @@ import {
   handoffReceive,
   isImeEvent,
   registerServiceWorker,
-  shareContent,
 } from '../../../shared/app-kit.js';
 export { formatBytes };
 import { gameStorage, readJson, writeJson } from '../../../shared/game-storage.js';
@@ -122,7 +123,11 @@ export function buildDownloadFilename(prefix, ext) {
 function initBrowserWorkbench() {
   const storage = gameStorage({ silent: true });
   const prefs = loadStorageState(storage);
-  const showToast = createToast('#toast', 2400, 'hidden');
+  const showToast = createToast('#toast', 2100, 'hidden');
+  // Acknowledgements should never linger over the next task.
+  for (const type of ['pointerdown', 'input', 'keydown']) {
+    document.addEventListener(type, () => { document.getElementById('toast').hidden = true; }, true);
+  }
 
   async function copyText(text, successLabel = '已复制到剪贴板') {
     const content = String(text ?? '');
@@ -138,15 +143,115 @@ function initBrowserWorkbench() {
   const downloadFile = (content, filename, mimeType) => downloadText(content, filename, mimeType);
   const persistPrefs = () => saveStorageState(prefs, storage);
 
-  // ==================== 1. Accessible Tabs & Scroll Fade ====================
+  // Workspaces and local actions
 
-  const tablist = document.getElementById('forge-tablist');
+  const byId = id => document.getElementById(id);
+
+  // Only application actions need snapshots. Native typing and composition keep
+  // their own undo history. Each tool has a private, bounded, in-memory stack.
+  function historyFor(button, capture, restore) {
+    const undo = [];
+    button.onclick = () => {
+      if (!undo.length) return;
+      restore(undo.pop());
+      button.disabled = !undo.length;
+    };
+    return () => {
+      undo.push(capture());
+      if (undo.length > 16) undo.shift();
+      button.disabled = false;
+    };
+  }
+
+  const jobs = new Map();
+  function cancelJob(type) {
+    const job = jobs.get(type);
+    if (!job) return;
+    clearTimeout(job.timer);
+    job.worker?.terminate();
+    jobs.delete(type);
+  }
+
+  function runJob(type, args, onResult, onFailure) {
+    cancelJob(type);
+    const job = {};
+    jobs.set(type, job);
+    const finish = (fn, data) => {
+      if (jobs.get(type) !== job) return;
+      cancelJob(type);
+      fn(data);
+    };
+    job.timer = setTimeout(() => {
+      try {
+        job.worker = new Worker(new URL('./worker.js', import.meta.url), { type: 'module' });
+        job.worker.onmessage = event => finish(onResult, event.data);
+        job.worker.onerror = () => finish(onFailure, '后台处理不可用，请刷新页面后重试。');
+        job.timer = setTimeout(() => finish(onFailure, '处理超时，请缩小范围或简化表达式。原文已保留。'),
+          type === 'compare' ? 5500 : 1700);
+        job.worker.postMessage({ type, args });
+      } catch {
+        finish(onFailure, '后台处理不可用，请使用新版浏览器。原文已保留。');
+      }
+    }, 110);
+  }
+  window.addEventListener('pagehide', event => {
+    if (!event.persisted) for (const name of jobs.keys()) cancelJob(name);
+  });
+
+  // The only floating settings groups. Closing one returns focus to its trigger.
+  let openOptions = null;
+  function hideOptions(focus = false) {
+    if (!openOptions) return;
+    const { trigger, panel } = openOptions;
+    trigger.setAttribute('aria-expanded', 'false');
+    panel.hidden = true;
+    openOptions = null;
+    if (focus) trigger.focus({ preventScroll: true });
+  }
+  for (const anchor of document.querySelectorAll('.options-anchor')) {
+    const trigger = anchor.querySelector('button');
+    const panel = anchor.querySelector('.options');
+    trigger.onclick = () => {
+      const wasOpen = !panel.hidden;
+      hideOptions();
+      if (wasOpen) return;
+      panel.hidden = false;
+      trigger.setAttribute('aria-expanded', 'true');
+      openOptions = { anchor, trigger, panel };
+      // Position relative to the viewport, even inside a scrolling editor.
+      const box = trigger.getBoundingClientRect();
+      panel.style.left = Math.max(7, Math.min(box.right - panel.offsetWidth, innerWidth - panel.offsetWidth - 7)) + 'px';
+      const top = box.bottom + 6;
+      panel.style.top = Math.max(6, Math.min(top, innerHeight - panel.offsetHeight - 7)) + 'px';
+    };
+  }
+  for (const type of ['pointerdown', 'focusin']) {
+    document.addEventListener(type, event => {
+      if (openOptions && !openOptions.anchor.contains(event.target)) hideOptions();
+    });
+  }
+  document.addEventListener('keydown', event => {
+    if (event.key === 'Escape' && openOptions) { event.preventDefault(); hideOptions(true); }
+  });
+  window.addEventListener('resize', () => {
+    hideOptions();
+    byId('toast').hidden = true;
+  });
+
+  function revealEditor(id) {
+    const first = byId('panel-' + id)?.querySelector('.mobile-pages button');
+    if (first?.getAttribute('aria-pressed') === 'false') first.click();
+    byId('panel-' + id).scrollTop = 0;
+  }
+
+
   const tabButtons = [...document.querySelectorAll('.forge-tab[role="tab"]')];
   const tabPanels = [...document.querySelectorAll('.forge-panel[role="tabpanel"]')];
   let syncClockTimer = () => {};
 
   function activateTab(tabId, { moveFocus = false, save = true, syncHash = true } = {}) {
     if (!VALID_TABS.includes(tabId)) return;
+    hideOptions();
     const changed = prefs.activeTab !== tabId;
     prefs.activeTab = tabId;
 
@@ -161,8 +266,10 @@ function initBrowserWorkbench() {
         }
       }
       for (const panel of tabPanels) {
-        panel.hidden = panel.dataset.panel === tabId ? false : 'until-found';
+        if (panel.dataset.panel === tabId) panel.removeAttribute('hidden');
+        else panel.setAttribute('hidden', 'until-found');
       }
+      if (changed) byId('panel-' + tabId).scrollTop = 0;
     };
 
     if (save && changed) runViewTransition(applyDom);
@@ -190,16 +297,24 @@ function initBrowserWorkbench() {
     }
   });
 
-  // Sync tab selection when native Find-in-Page reveals a hidden="until-found" panel
+  // The native page finder must be able to reveal inactive tabs synchronously.
+  const workbench = document.querySelector('.forge-main');
+  for (const event of ['focusin', 'input']) {
+    workbench.addEventListener(event, () => workbench.removeAttribute('data-finding'));
+  }
   for (const panel of tabPanels) {
     panel.addEventListener('beforematch', () => {
-      activateTab(panel.dataset.panel, { moveFocus: false });
+      activateTab(panel.dataset.panel, { save: false });
+      persistPrefs();
     });
   }
 
   // Global Alt+1..4 shortcuts (IME-safe)
   window.addEventListener('keydown', (event) => {
-    if (isImeEvent(event)) return;
+    if (isImeEvent(event) || document.querySelector('dialog[open]')) return;
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
+      workbench.setAttribute('data-finding', '');
+    }
     if (event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
       const num = Number(event.key);
       if (num >= 1 && num <= tabButtons.length) {
@@ -209,34 +324,14 @@ function initBrowserWorkbench() {
     }
   });
 
-  // Fallback for tablist edge fades when scroll-driven animations are unsupported
-  if (
-    tablist &&
-    typeof IntersectionObserver !== 'undefined' &&
-    (!window.CSS || !CSS.supports('animation-timeline', 'scroll()'))
-  ) {
-    const firstTab = tablist.firstElementChild;
-    const lastTab = tablist.lastElementChild;
-    if (firstTab && lastTab) {
-      const fadeObserver = new IntersectionObserver(
-        (entries) => {
-          for (const { target, intersectionRatio } of entries) {
-            tablist.classList.toggle(target === firstTab ? 'more-start' : 'more-end', intersectionRatio < 1);
-          }
-        },
-        { root: tablist, threshold: 1, rootMargin: '1px' }
-      );
-      fadeObserver.observe(firstTab);
-      fadeObserver.observe(lastTab);
-    }
-  }
-
   // ==================== 2. Panel 1: Text Diff Workbench ====================
 
   const appShell = document.getElementById('app');
   const paperMode = document.getElementById('paper-mode');
   const syncPaperMode = () => {
     appShell?.classList.toggle('paper-mode', prefs.paperMode);
+    document.documentElement.style.colorScheme = prefs.paperMode ? 'light' : 'dark';
+    document.querySelector('meta[name=theme-color]').content = prefs.paperMode ? '#f8f7f3' : '#12171e';
     paperMode?.setAttribute('aria-pressed', String(prefs.paperMode));
   };
   syncPaperMode();
@@ -296,185 +391,220 @@ function initBrowserWorkbench() {
     diffMetaB.textContent = `${bLines} 行 · ${Array.from(bVal).length} 字符`;
   }
 
-  const jumps = document.getElementById('diff-jumps');
-  const position = document.getElementById('diff-position');
-  const changes = [];
+  const jumps = byId('diff-jumps');
+  const position = byId('diff-position');
+  const diffSource = byId('diff-source');
+  const copyPatch = byId('btn-diff-copy-unified');
+  const summary = byId('change-summary');
+  let patch = '';
+  let comparison;
+  let displayRows = [];
+  let changes = [];
   let selected = -1;
+  let visibleStart = 0;
+  const pageLength = 360;
+
+  function splitCell(side, cell, changed) {
+    if (!cell) return makeEl('div', 'diff-cell is-empty');
+    const code = makeEl('div', 'diff-code');
+    appendHighlightedCode(code, cell.text, cell.segments, 'diff-mark-' + side);
+    return makeEl('div', 'diff-cell ' + (changed ? 'is-' + side : 'is-equal'),
+      makeEl('span', 'diff-ln', String(cell.lineNo)),
+      makeEl('span', 'diff-sigil', changed ? side === 'delete' ? '−' : '+' : ' '),
+      code);
+  }
+
+  function drawRows(first = 0) {
+    const split = prefs.diffView === 'split';
+    const frag = document.createDocumentFragment();
+    visibleStart = first;
+    const end = Math.min(first + pageLength, displayRows.length);
+    if (split) frag.appendChild(makeEl('div', 'diff-split-header',
+      makeEl('div', null, '原文 A'), makeEl('div', null, '修订 B')));
+    const list = makeEl('div', split ? 'diff-split-table' : 'diff-unified-list');
+    function more(offset, label) {
+      return makeEl('button', { type: 'button', className: 'more-lines', onClick: () => {
+        drawRows(offset);
+        diffOutput.focus({ preventScroll: true });
+      } }, label);
+    }
+    if (first) frag.append(more(Math.max(0, first - pageLength), '查看前面的内容'));
+    for (let i = first; i < end; i++) {
+      const { row, change } = displayRows[i];
+      let line;
+      if (split) {
+        line = makeEl('div', 'diff-pair', splitCell('delete', row.left, change >= 0),
+          splitCell('insert', row.right, change >= 0));
+      } else {
+        const code = makeEl('div', 'diff-code');
+        appendHighlightedCode(code, row.text, row.segments, 'diff-mark-' + row.type);
+        line = makeEl('div', 'diff-u-row is-' + row.type,
+          makeEl('span', 'diff-ln', String(row.lineA ?? '')),
+          makeEl('span', 'diff-ln', String(row.lineB ?? '')),
+          makeEl('span', 'diff-sigil', row.type === 'insert' ? '+' : row.type === 'delete' ? '−' : ' '),
+          code);
+      }
+      if (change >= 0) {
+        line.dataset.change = String(change);
+        line.classList.toggle('current-change', change === selected);
+      }
+      list.appendChild(line);
+    }
+    frag.append(list);
+    if (end < displayRows.length) frag.append(more(end, '继续查看余下 ' + (displayRows.length - end) + ' 行'));
+    diffOutput.replaceChildren(frag);
+    diffOutput.scrollTop = 0;
+  }
 
   function jumpToChange(step) {
     if (!changes.length) return;
-    changes[selected]?.forEach(el => el.classList.remove('current-change'));
     const start = selected === -1 && step < 0 ? 0 : selected;
     selected = (start + step + changes.length) % changes.length;
-    const group = changes[selected];
-    group.forEach(el => el.classList.add('current-change'));
     position.textContent = (selected + 1) + ' / ' + changes.length + ' 处';
-    const target = group.find(el => !el.classList.contains('is-empty'));
-    target.scrollIntoView({ block: 'center', inline: 'nearest' });
+    const row = changes[selected];
+    if (row < visibleStart || row >= visibleStart + pageLength) {
+      drawRows(Math.floor(row / pageLength) * pageLength);
+    }
+    for (const line of diffOutput.querySelectorAll('.current-change')) line.classList.remove('current-change');
+    const group = diffOutput.querySelectorAll(`[data-change="${selected}"]`);
+    group.forEach(line => line.classList.add('current-change'));
+    revealChange();
   }
-  document.getElementById('diff-next').onclick = () => jumpToChange(1);
-  document.getElementById('diff-prev').onclick = () => jumpToChange(-1);
+  function revealChange() {
+    const first = diffOutput.querySelector('.current-change');
+    if (!first || !diffOutput.clientHeight) return;
+    // Scroll only the results pane, keeping the next/previous controls steady.
+    const box = diffOutput.getBoundingClientRect();
+    diffOutput.scrollTop += first.getBoundingClientRect().top - box.top - Math.min(65, box.height * 0.2);
+  }
+  // Line wrapping and split/stacked rows change height on rotation.
+  new ResizeObserver(revealChange).observe(diffOutput);
+  byId('diff-next').onclick = () => jumpToChange(1);
+  byId('diff-prev').onclick = () => jumpToChange(-1);
 
-  function renderDiff() {
-    changes.length = 0;
+  function showComparison() {
+    if (!comparison) return;
+    changes = [];
     selected = -1;
     jumps.hidden = true;
-    let inChange = false;
-    function recordChange(...elements) {
-      if (!inChange) changes.push([]);
-      changes[changes.length - 1].push(...elements);
-      inChange = true;
-    }
-    updateDiffMeta();
-    const textA = diffInputA.value;
-    const textB = diffInputB.value;
-    const options = {
-      ignoreWhitespace: diffIgnoreWs.checked,
-      ignoreCase: diffIgnoreCase.checked,
-    };
-    const onlyChanges = diffOnlyChanges.checked;
-
-    const result = computeLineDiff(textA, textB, options);
-    const summary = document.getElementById('change-summary');
-    const { added, removed, unchanged } = result.stats;
-    summary.hidden = !textA && !textB;
+    displayRows = [];
+    const { stats } = comparison;
+    const { added, removed, unchanged } = stats;
+    summary.hidden = !added && !removed && !unchanged;
     [added, removed, unchanged].forEach((count, index) => {
       summary.children[index].style.flexGrow = count;
     });
-    diffStatAdded.textContent = `+${result.stats.added} 新增`;
-    diffStatRemoved.textContent = `-${result.stats.removed} 删除`;
-    diffStatUnchanged.textContent = `=${result.stats.unchanged} 未变`;
-
-    if (textA === '' && textB === '') {
-      diffOutput.replaceChildren(makeEl('div', 'diff-empty-banner', '在上方输入原文本与新文本，或点击「载入示例对比」立即查看差异。'));
+    diffStatAdded.textContent = `+${added} 新增`;
+    diffStatRemoved.textContent = `−${removed} 删除`;
+    diffStatUnchanged.textContent = `${unchanged} 未变`;
+    if (summary.hidden || stats.isIdentical) {
+      diffOutput.replaceChildren(makeEl('div', 'diff-empty-banner', summary.hidden
+        ? '在原文和修订区粘贴文字，或打开两份文件。'
+        : patch ? '按当前规则没有差异。关闭忽略项可查看原始改动。' : '两份文本一致。'));
       return;
     }
-
-    if (result.stats.isIdentical && onlyChanges) {
-      diffOutput.replaceChildren(makeEl('div', 'diff-empty-banner is-match', '✓ 两份文本在当前比对规则下完全一致，没有任何差异行。'));
-      return;
+    let changed = false;
+    const rows = prefs.diffView === 'split' ? comparison.rows : comparison.ops;
+    for (const row of rows) {
+      const equal = (row.kind ?? row.type) === 'equal';
+      if (!equal && !changed) changes.push(displayRows.length);
+      changed = !equal;
+      if (equal && diffOnlyChanges.checked) continue;
+      displayRows.push({ row, change: equal ? -1 : changes.length - 1 });
     }
-
-    const frag = document.createDocumentFragment();
-    const buildSplitCell = (sideCls, cell, isChanged, stateCls, sigilChar, markCls) => {
-      if (!cell) return makeEl('div', `diff-cell ${sideCls} is-empty`);
-      const code = makeEl('div', 'diff-code');
-      appendHighlightedCode(code, cell.text, cell.segments, markCls);
-      return makeEl(
-        'div',
-        `diff-cell ${sideCls} ${isChanged ? stateCls : 'is-equal'}`,
-        makeEl('span', 'diff-ln', String(cell.lineNo)),
-        makeEl('span', 'diff-sigil', isChanged ? sigilChar : '='),
-        code,
-      );
-    };
-
-    if (prefs.diffView === 'split') {
-      frag.appendChild(makeEl('div', 'diff-split-header', makeEl('div', null, '原文本 · Version A (- 删除)'), makeEl('div', null, '新文本 · Version B (+ 新增)')));
-      const grid = makeEl('div', 'diff-split-table');
-      for (const row of result.rows) {
-        if (row.kind === 'equal') {
-          inChange = false;
-          if (onlyChanges) continue;
-        }
-        const leftCell = buildSplitCell('diff-cell-left', row.left, row.kind === 'delete' || row.kind === 'replace', 'is-delete', '-', 'diff-mark-del');
-        const rightCell = buildSplitCell('diff-cell-right', row.right, row.kind === 'insert' || row.kind === 'replace', 'is-insert', '+', 'diff-mark-ins');
-        if (row.kind !== 'equal') recordChange(leftCell, rightCell);
-        grid.append(leftCell, rightCell);
-      }
-      frag.appendChild(grid);
-    } else {
-      const list = makeEl('div', 'diff-unified-list');
-      for (const op of result.ops) {
-        if (op.type === 'equal') {
-          inChange = false;
-          if (onlyChanges) continue;
-        }
-        const code = makeEl('div', 'diff-code');
-        appendHighlightedCode(code, op.text, op.segments, op.type === 'delete' ? 'diff-mark-del' : 'diff-mark-ins');
-        const lineEl = makeEl(
-          'div',
-          `diff-u-row is-${op.type}`,
-          makeEl('span', 'diff-ln', op.lineA !== null ? String(op.lineA) : ''),
-          makeEl('span', 'diff-ln', op.lineB !== null ? String(op.lineB) : ''),
-          makeEl('span', 'diff-sigil', op.type === 'insert' ? '+' : op.type === 'delete' ? '-' : '='),
-          code,
-        );
-        if (op.type !== 'equal') recordChange(lineEl);
-        list.appendChild(lineEl);
-      }
-      frag.appendChild(list);
-    }
-
-    diffOutput.replaceChildren(frag);
-    jumps.hidden = !changes.length;
+    jumps.hidden = false;
     position.textContent = '共 ' + changes.length + ' 处';
+    drawRows();
   }
 
-  function loadDiffSample(sampleId) {
-    const sample = DIFF_SAMPLES.find((s) => s.id === sampleId) || DIFF_SAMPLES[0];
-    diffInputA.value = sample.textA;
-    diffInputB.value = sample.textB;
-    renderDiff();
-    showToast(`已载入示例：${sample.label}`);
+  let pendingFrame;
+  function renderDiff() {
+    cancelAnimationFrame(pendingFrame);
+    pendingFrame = null;
+    cancelJob('compare');
+    updateDiffMeta();
+    const left = diffInputA.value;
+    const right = diffInputB.value;
+    byId('btn-diff-clear-a').disabled = !left;
+    byId('btn-diff-clear-b').disabled = !right;
+    byId('btn-diff-clear').disabled = !left && !right;
+    byId('btn-diff-swap').disabled = left === right;
+    const options = { ignoreWhitespace: diffIgnoreWs.checked, ignoreCase: diffIgnoreCase.checked };
+    const rulesOn = options.ignoreWhitespace || options.ignoreCase;
+    byId('comparison-settings').toggleAttribute('data-active', rulesOn);
+    byId('comparison-settings').setAttribute('aria-label', rulesOn ? '比对规则已启用' : '比对规则');
+    const receive = payload => {
+      comparison = payload.result;
+      patch = payload.patch;
+      copyPatch.disabled = !patch;
+      showComparison();
+    };
+    if (left.length + right.length < 3000) {
+      receive({ result: computeLineDiff(left, right, options), patch: formatUnifiedDiff(left, right) });
+      return;
+    }
+    comparison = null;
+    changes = displayRows = [];
+    patch = '';
+    copyPatch.disabled = jumps.hidden = summary.hidden = true;
+    diffStatAdded.textContent = diffStatRemoved.textContent = diffStatUnchanged.textContent = '';
+    diffOutput.textContent = '正在本机对比…';
+    runJob('compare', [left, right, options], receive, message => { diffOutput.textContent = message; });
   }
 
-  diffInputA.addEventListener('input', renderDiff);
-  diffInputB.addEventListener('input', renderDiff);
-  diffIgnoreWs.addEventListener('change', () => {
-    prefs.diffIgnoreWs = diffIgnoreWs.checked;
-    persistPrefs();
+  function setPair(left, right, source = '可打开两份文件直接对照') {
+    diffInputA.value = left;
+    diffInputB.value = right;
+    diffSource.textContent = source;
     renderDiff();
-  });
-  diffIgnoreCase.addEventListener('change', () => {
-    prefs.diffIgnoreCase = diffIgnoreCase.checked;
-    persistPrefs();
-    renderDiff();
-  });
-  diffOnlyChanges.addEventListener('change', renderDiff);
+  }
 
-  diffViewButtons.forEach((btn) => {
-    btn.addEventListener('click', () => {
+  const rememberPair = historyFor(byId('diff-undo'),
+    () => [diffInputA.value, diffInputB.value, diffSource.textContent], values => setPair(...values));
+  function loadDiffSample(sample) {
+    if (diffInputA.value === sample.textA && diffInputB.value === sample.textB) return;
+    rememberPair();
+    setPair(sample.textA, sample.textB);
+  }
+
+  for (const input of [diffInputA, diffInputB]) {
+    input.addEventListener('input', event => {
+      // Some input methods dispatch one event per inserted line. Never compute
+      // intermediate documents, or let an old patch be copied in the meantime.
+      if (pendingFrame != null) return;
+      cancelJob('compare');
+      copyPatch.disabled = true;
+      if (!event.isComposing) pendingFrame = requestAnimationFrame(renderDiff);
+    });
+    input.addEventListener('compositionend', renderDiff);
+  }
+  for (const [box, pref] of [[diffIgnoreWs, 'diffIgnoreWs'], [diffIgnoreCase, 'diffIgnoreCase']]) {
+    box.onchange = () => {
+      prefs[pref] = box.checked;
+      persistPrefs();
+      renderDiff();
+    };
+  }
+  diffOnlyChanges.onchange = showComparison;
+  for (const btn of diffViewButtons) {
+    btn.onclick = () => {
       prefs.diffView = btn.dataset.diffView;
       syncDiffViewButtons();
       persistPrefs();
-      renderDiff();
-    });
-  });
-
-  document.getElementById('btn-diff-sample-contract').addEventListener('click', () => loadDiffSample('contract'));
-  document.getElementById('btn-diff-sample-config').addEventListener('click', () => loadDiffSample('config'));
-  document.getElementById('btn-diff-swap').addEventListener('click', () => {
-    const tmp = diffInputA.value;
-    diffInputA.value = diffInputB.value;
-    diffInputB.value = tmp;
-    renderDiff();
-    showToast('已交换原文本与新文本');
-  });
-  document.getElementById('btn-diff-clear').addEventListener('click', () => {
-    diffInputA.value = '';
-    diffInputB.value = '';
-    renderDiff();
-  });
-  document.getElementById('btn-diff-clear-a').addEventListener('click', () => {
-    diffInputA.value = '';
-    renderDiff();
-  });
-  document.getElementById('btn-diff-clear-b').addEventListener('click', () => {
-    diffInputB.value = '';
-    renderDiff();
-  });
-  document.getElementById('btn-diff-copy-unified').addEventListener('click', () => {
-    const udiff = formatUnifiedDiff(diffInputA.value, diffInputB.value, {
-      ignoreWhitespace: diffIgnoreWs.checked,
-      ignoreCase: diffIgnoreCase.checked,
-    });
-    if (!udiff) {
-      showToast('两份文本完全一致，无 Unified Diff 差异');
-      return;
-    }
-    copyText(udiff, '已复制标准 Unified Diff');
-  });
+      showComparison();
+    };
+  }
+  for (const sample of DIFF_SAMPLES) {
+    byId('btn-diff-sample-' + sample.id).onclick = () => loadDiffSample(sample);
+  }
+  byId('btn-diff-swap').onclick = () => {
+    rememberPair();
+    setPair(diffInputB.value, diffInputA.value, '已交换原文和修订');
+  };
+  byId('btn-diff-clear').onclick = () => { rememberPair(); setPair('', ''); diffInputA.focus(); };
+  byId('btn-diff-clear-a').onclick = () => { rememberPair(); setPair('', diffInputB.value); diffInputA.focus(); };
+  byId('btn-diff-clear-b').onclick = () => { rememberPair(); setPair(diffInputA.value, ''); diffInputB.focus(); };
+  copyPatch.onclick = () => copyText(patch, '已复制完整补丁');
 
   // ==================== 3. Panel 2: Word Count & Cleaner ====================
 
@@ -520,29 +650,50 @@ function initBrowserWorkbench() {
     syncUndoUI();
   }
 
+  const replaceRun = byId('btn-replace-run');
+  const cleanSource = byId('clean-source');
+  let replacement = null;
+
   function updateReplacePreview() {
-    const query = replaceFindInput.value;
-    if (!query) {
-      replaceMatchBadge.textContent = '命中 0 处';
-      replaceError.hidden = true;
-      return;
-    }
-    const probe = applyBatchReplace(cleanerInput.value, query, replaceWithInput.value, {
+    cancelJob('replace');
+    replacement = null;
+    replaceRun.disabled = true;
+    replaceError.hidden = true;
+    replaceMatchBadge.textContent = '';
+    if (!replaceFindInput.value) return;
+    const args = [cleanerInput.value, replaceFindInput.value, replaceWithInput.value, {
       useRegex: replaceUseRegex.checked,
       caseSensitive: replaceCaseSensitive.checked,
-    });
-    if (!probe.ok) {
-      replaceMatchBadge.textContent = '正则无效';
-      replaceError.textContent = `正则表达式错误：${probe.error}`;
+    }];
+    const failure = message => {
+      replaceMatchBadge.textContent = '无法替换';
+      replaceError.textContent = message;
       replaceError.hidden = false;
+    };
+    const preview = result => {
+      if (!result.ok) return failure('请检查表达式。' + result.error);
+      replacement = result;
+      replaceMatchBadge.textContent = `匹配 ${result.matchCount} 处`;
+      replaceRun.disabled = !result.matchCount || result.result === cleanerInput.value;
+    };
+    if (replaceUseRegex.checked || cleanerInput.value.length > 50000) {
+      replaceMatchBadge.textContent = '匹配中…';
+      runJob('replace', args, preview, failure);
     } else {
-      replaceMatchBadge.textContent = `命中 ${probe.matchCount} 处`;
-      replaceError.hidden = true;
+      preview(applyBatchReplace(...args));
     }
   }
 
   function updateCleanerTelemetry() {
+    lastExtractedText = '';
+    extractCard.hidden = true;
+    extractPre.textContent = '';
+    const empty = !cleanerInput.value;
+    for (const button of document.querySelectorAll('[data-clean-action], [data-extract-kind], #btn-cleaner-copy, #btn-cleaner-clear, #download-text')) {
+      button.disabled = empty;
+    }
     const stats = analyzeTextStats(cleanerInput.value);
+    cleanSource.textContent = stats.totalChars.toLocaleString('zh-CN') + ' 字符 · ' + stats.lines.toLocaleString('zh-CN') + ' 行';
     statTotalChars.textContent = stats.totalChars.toLocaleString('en-US');
     statNetChars.textContent = stats.netChars.toLocaleString('en-US');
     statCjkChars.textContent = stats.cjkChars.toLocaleString('en-US');
@@ -562,13 +713,21 @@ function initBrowserWorkbench() {
     'sort-desc': '已按 Z→A 排序',
     'sort-length': '已按行长排序',
     'fullwidth-to-halfwidth': '已转半角标点与数字',
-    'pangu-spacing': '已完成盘古中英文加空格',
+    'pangu-spacing': '已添加中英文间隔',
     'to-upper': '已转为全部大写',
     'to-lower': '已转为全部小写',
     'to-title': '已转为首字母大写',
   };
 
-  cleanerInput.addEventListener('input', updateCleanerTelemetry);
+  cleanerInput.addEventListener('input', () => {
+    cleanerLastOp.hidden = true;
+    updateCleanerTelemetry();
+  });
+  byId('download-text').onclick = () => downloadFile(cleanerInput.value, buildDownloadFilename('text-forge','txt'), 'text/plain;charset=utf-8');
+  const replacePanel = document.querySelector('.replace-card');
+  replacePanel.ontoggle = () => {
+    if (replacePanel.open) replacePanel.scrollIntoView({ block: 'nearest' });
+  };
   replaceFindInput.addEventListener('input', updateReplacePreview);
   replaceWithInput.addEventListener('input', updateReplacePreview);
   replaceUseRegex.addEventListener('change', updateReplacePreview);
@@ -589,14 +748,14 @@ function initBrowserWorkbench() {
       cleanerLastOp.textContent = label;
       cleanerLastOp.hidden = false;
       updateCleanerTelemetry();
-      showToast(label);
+      revealEditor('cleaner');
     });
   });
 
   const EXTRACT_LABELS = {
-    urls: '提取全部链接 (URL)',
-    emails: '提取全部电子邮箱',
-    phones: '提取全部手机号',
+    urls: '链接',
+    emails: '邮箱',
+    phones: '手机号',
   };
 
   document.querySelectorAll('[data-extract-kind]').forEach((btn) => {
@@ -608,7 +767,8 @@ function initBrowserWorkbench() {
       lastExtractedText = items.join('\n');
       extractPre.textContent = items.length > 0 ? lastExtractedText : '（未在当前文本中检测到匹配内容）';
       extractCard.hidden = false;
-      showToast(`已提取 ${items.length} 条记录`);
+      byId('btn-extract-copy').disabled = byId('btn-extract-apply').disabled = !items.length;
+      extractCard.scrollIntoView({ block: 'nearest' });
     });
   });
 
@@ -626,40 +786,21 @@ function initBrowserWorkbench() {
     cleanerLastOp.textContent = '已替换为提取列表';
     cleanerLastOp.hidden = false;
     updateCleanerTelemetry();
-    showToast('已将提取结果写入编辑区（可撤销）');
+    revealEditor('cleaner');
   });
 
   document.getElementById('btn-extract-close').addEventListener('click', () => {
     extractCard.hidden = true;
   });
 
-  document.getElementById('btn-replace-run').addEventListener('click', () => {
-    const query = replaceFindInput.value;
-    if (!query) {
-      showToast('请输入要查找的内容');
-      return;
-    }
-    const res = applyBatchReplace(cleanerInput.value, query, replaceWithInput.value, {
-      useRegex: replaceUseRegex.checked,
-      caseSensitive: replaceCaseSensitive.checked,
-    });
-    if (!res.ok) {
-      replaceError.textContent = `正则表达式错误：${res.error}`;
-      replaceError.hidden = false;
-      return;
-    }
-    replaceError.hidden = true;
-    if (res.matchCount === 0) {
-      showToast('未找到匹配项');
-      return;
-    }
+  replaceRun.onclick = () => {
+    if (!replacement?.matchCount) return;
     pushUndoSnapshot(cleanerInput.value);
-    cleanerInput.value = res.result;
-    cleanerLastOp.textContent = `批量替换 ${res.matchCount} 处`;
+    cleanerInput.value = replacement.result;
+    cleanerLastOp.textContent = `已替换 ${replacement.matchCount} 处`;
     cleanerLastOp.hidden = false;
     updateCleanerTelemetry();
-    showToast(`已完成替换，共命中 ${res.matchCount} 处`);
-  });
+  };
 
   cleanerUndoBtn.addEventListener('click', () => {
     if (undoStack.length === 0) return;
@@ -668,16 +809,16 @@ function initBrowserWorkbench() {
     cleanerLastOp.textContent = '已撤销一步';
     cleanerLastOp.hidden = false;
     updateCleanerTelemetry();
-    showToast('已撤销上一步清洗操作');
+    revealEditor('cleaner');
   });
 
   document.getElementById('btn-cleaner-sample').addEventListener('click', () => {
-    if (cleanerInput.value) pushUndoSnapshot(cleanerInput.value);
+    pushUndoSnapshot(cleanerInput.value);
     cleanerInput.value = CLEANER_SAMPLE;
     cleanerLastOp.hidden = true;
     extractCard.hidden = true;
     updateCleanerTelemetry();
-    showToast('已载入办公排版清洗示例');
+    revealEditor('cleaner');
   });
 
   document.getElementById('btn-cleaner-copy').addEventListener('click', () => {
@@ -685,8 +826,10 @@ function initBrowserWorkbench() {
   });
 
   document.getElementById('btn-cleaner-clear').addEventListener('click', () => {
-    if (cleanerInput.value) pushUndoSnapshot(cleanerInput.value);
+    pushUndoSnapshot(cleanerInput.value);
     cleanerInput.value = '';
+    revealEditor('cleaner');
+    cleanerInput.focus();
     cleanerLastOp.hidden = true;
     extractCard.hidden = true;
     updateCleanerTelemetry();
@@ -748,7 +891,7 @@ function initBrowserWorkbench() {
 
     tableHead.replaceChildren(makeEl('tr', null, headers.map((col) => makeEl('th', { scope: 'col' }, col))));
 
-    const maxRender = Math.min(visibleRows.length, 500);
+    const maxRender = Math.min(visibleRows.length, 500, Math.max(1, Math.floor(6000 / headers.length)));
     const bodyRows = visibleRows.slice(0, maxRender).map((row) =>
       makeEl(
         'tr',
@@ -764,6 +907,9 @@ function initBrowserWorkbench() {
     if (visibleRows.length > maxRender) {
       bodyRows.push(makeEl('tr', null, makeEl('td', { colspan: headers.length }, `…已预览前 ${maxRender} 行（共 ${visibleRows.length} 行，导出文件将保留全部数据）`)));
     }
+    if (!visibleRows.length) {
+      bodyRows.push(makeEl('tr', null, makeEl('td', { colspan: headers.length }, '没有匹配行，试试其他关键词。')));
+    }
     tableBody.replaceChildren(...bodyRows);
   }
 
@@ -774,140 +920,166 @@ function initBrowserWorkbench() {
     if (kind === 'error') el.classList.add('is-error');
   }
 
-  function validateJsonLive({ syncTable = true } = {}) {
-    const raw = jsonInput.value;
-    if (!raw.trim()) {
-      setStatusPill(jsonStatusBadge, '待输入', 'idle');
-      jsonErrorBox.hidden = true;
-      if (syncTable) updatePreviewTable();
-      return null;
-    }
+  const delimiterMenu = byId('delimiter');
+  const tableSource = byId('table-source');
+  const tableNote = byId('table-note');
+  const toCsv = byId('btn-json-to-csv');
+  const toJson = byId('btn-csv-to-json');
+  let dataSource = 'json';
+  let separator = ',';
+  let isConverted = false;
+  let jsonError = null;
 
-    const res = formatJson(raw);
-    if (!res.ok) {
-      setStatusPill(jsonStatusBadge, `语法错误 L${res.error.line}:C${res.error.column}`, 'error');
-      jsonErrorTitle.textContent = `JSON 语法错误（第 ${res.error.line} 行，第 ${res.error.column} 列）：${res.error.message}`;
-      jsonErrorSnippet.textContent = res.error.snippet;
-      jsonErrorBox.hidden = false;
-      if (syncTable) updatePreviewTable();
-      return null;
-    }
-
-    jsonErrorBox.hidden = true;
-    const typeLabel = res.stats.type === 'array' ? `数组 ${res.stats.count} 项` : `${res.stats.type} · ${res.stats.count} 键`;
-    setStatusPill(jsonStatusBadge, `JSON 合法 · ${typeLabel}`, 'ok');
-
-    if (syncTable) updatePreviewTable(jsonToCsv(res.parsed));
-    return res;
+  function readSeparator() {
+    return { comma: ',', tab: '\t', semicolon: ';' }[delimiterMenu.value] ?? detectDelimiter(csvInput.value);
   }
 
-  function validateCsvLive({ syncTable = true } = {}) {
-    const raw = csvInput.value;
-    if (!raw.trim()) {
-      setStatusPill(csvStatusBadge, '待输入', 'idle');
-      csvErrorBox.hidden = true;
-      if (syncTable) updatePreviewTable();
-      return null;
+  function checkTable(source, linked = false) {
+    dataSource = source;
+    isConverted = linked;
+    separator = readSeparator();
+    const kind = separator === '\t' ? 'TSV' : 'CSV';
+    const sourceLabel = source === 'json' ? 'JSON' : kind;
+    const otherLabel = source === 'json' ? kind : 'JSON';
+    byId('csv-label').textContent = kind;
+    toCsv.textContent = 'JSON → ' + kind;
+    toJson.textContent = kind + ' → JSON';
+
+    const hasJson = Boolean(jsonInput.value.trim());
+    const hasCsv = Boolean(csvInput.value.trim());
+    const parsed = hasJson ? formatJson(jsonInput.value) : null;
+    jsonError = parsed?.error;
+    jsonErrorBox.hidden = !jsonError;
+    jsonInput.setAttribute('aria-invalid', String(Boolean(jsonError)));
+    jsonErrorTitle.textContent = jsonError
+      ? `第 ${jsonError.line} 行，第 ${jsonError.column} 列。${jsonError.hint}` : '';
+    jsonErrorTitle.title = jsonError?.message || '';
+    jsonErrorSnippet.replaceChildren();
+    if (jsonError) {
+      const { line, column } = jsonError;
+      const row = jsonInput.value.split('\n')[line - 1] || '';
+      const columnIndex = Math.min(column - 1, row.length);
+      const head = row.slice(0, columnIndex);
+      const tail = Array.from(row.slice(columnIndex, columnIndex + 43));
+      jsonErrorSnippet.append((head.length > 24 ? '…' : '') + head.slice(-24),
+        makeEl('mark', 'error-point', tail.shift() || '↵'), tail.join(''),
+        row.length > columnIndex + 43 ? '…' : '');
     }
-
-    const res = csvToJson(raw, { inferTypes: csvInferTypes.checked });
-    if (!res.ok) {
-      setStatusPill(csvStatusBadge, 'CSV 格式错误', 'error');
-      csvErrorTitle.textContent = res.error;
-      csvErrorBox.hidden = false;
-      if (syncTable) updatePreviewTable();
-      return null;
-    }
-
-    csvErrorBox.hidden = true;
-    setStatusPill(csvStatusBadge, `CSV 合法 · ${res.rowCount} 行 × ${res.colCount} 列`, 'ok');
-
-    if (syncTable) updatePreviewTable(res);
-    return res;
+    const model = parsed?.ok ? jsonToCsv(parsed.parsed, { delimiter: separator }) : null;
+    const csv = hasCsv ? csvToJson(csvInput.value, {
+      delimiter: separator, inferTypes: csvInferTypes.checked,
+    }) : null;
+    csvErrorBox.hidden = !csv?.error;
+    csvInput.setAttribute('aria-invalid', String(Boolean(csv?.error)));
+    csvErrorTitle.textContent = csv?.error || '';
+    const pending = hasJson && hasCsv && !linked;
+    const staleJson = pending && source === 'csv';
+    const staleCsv = pending && !staleJson;
+    const status = parsed?.stats;
+    const jsonType = status?.type === 'array' ? `${status.count} 项` :
+      status?.type === 'object' ? `${status.count} 个键` : '单值';
+    setStatusPill(jsonStatusBadge, !hasJson ? '待输入' : jsonError ? '请检查' : staleJson ? '未更新' : jsonType,
+      jsonError ? 'error' : hasJson && !staleJson ? 'ok' : 'idle');
+    setStatusPill(csvStatusBadge, !hasCsv ? '待输入' : csv.error ? '请检查' : staleCsv ? '未更新' :
+      `${csv.rowCount} 行 × ${csv.colCount} 列`, csv?.error ? 'error' : hasCsv && !staleCsv ? 'ok' : 'idle');
+    toCsv.disabled = !model?.ok || !model.headers.length;
+    toJson.disabled = !csv?.ok;
+    byId('data-clear').disabled = !hasJson && !hasCsv;
+    byId('btn-copy-json').disabled = byId('btn-download-json').disabled = !parsed?.ok || staleJson;
+    byId('btn-copy-csv').disabled = byId('btn-download-csv').disabled = !csv?.ok || staleCsv;
+    for (const control of document.querySelectorAll('.format-tools button')) control.disabled = !parsed?.ok;
+    tableSource.textContent = pending ? `${otherLabel} 未更新` : '';
+    tableNote.textContent = pending ? `${sourceLabel} 已修改。再次转换以更新 ${otherLabel}，原内容可撤销。`
+      : source === 'json' && model?.error ? '请用对象或数组生成表格。'
+      : separator === '\t' ? '制表符分列 · 第一行为表头' : separator === ';' ? '分号分列 · 第一行为表头' : '逗号分列 · 第一行为表头';
+    byId('preview-title').textContent = sourceLabel + ' 预览';
+    updatePreviewTable(source === 'json' ? model : csv);
   }
 
-  function convertJsonToCsv() {
-    const res = jsonToCsv(jsonInput.value);
-    if (!res.ok) {
-      validateJsonLive({ syncTable: false });
-      showToast(res.error);
-      return;
-    }
-    csvInput.value = res.csv;
-    validateJsonLive({ syncTable: false });
-    validateCsvLive({ syncTable: true });
-    showToast(`已转换 ${res.rowCount} 行 × ${res.colCount} 列为标准 CSV`);
+  function setData({ json, csv, mode, source, linked }) {
+    jsonInput.value = json;
+    csvInput.value = csv;
+    delimiterMenu.value = mode || 'auto';
+    tableFilterInput.value = '';
+    checkTable(source, linked);
   }
 
-  function convertCsvToJson() {
-    const res = validateCsvLive();
-    if (!res) {
-      showToast(csvInput.value.trim() ? csvErrorTitle.textContent : '请先输入 CSV 数据');
-      return;
-    }
-    jsonInput.value = res.json;
-    validateJsonLive({ syncTable: false });
-    showToast(`已解析 ${res.rowCount} 条 CSV 记录为 JSON 数组`);
+  const rememberData = historyFor(byId('data-undo'), () => ({
+    json: jsonInput.value, csv: csvInput.value, source: dataSource, linked: isConverted, mode: delimiterMenu.value,
+  }), setData);
+
+  function applyJsonFormat(options) {
+    const result = formatJson(jsonInput.value, options);
+    if (!result.ok || jsonInput.value === result.formatted) return;
+    rememberData();
+    jsonInput.value = result.formatted;
+    checkTable('json', isConverted && !options.sortKeys);
   }
 
-  function applyJsonFormat(options, label) {
-    const res = formatJson(jsonInput.value, options);
-    if (!res.ok) {
-      validateJsonLive({ syncTable: false });
-      showToast(`第 ${res.error.line} 行第 ${res.error.column} 列存在语法错误`);
-      return;
-    }
-    jsonInput.value = res.formatted;
-    validateJsonLive({ syncTable: true });
-    showToast(label);
+  function loadTableSample() {
+    setData({ json: JSON_CSV_SAMPLE, csv: jsonToCsv(JSON_CSV_SAMPLE).csv, source: 'json', linked: true });
   }
-
-  jsonInput.addEventListener('input', () => validateJsonLive({ syncTable: true }));
-  csvInput.addEventListener('input', () => validateCsvLive({ syncTable: true }));
-  tableFilterInput.addEventListener('input', renderPreviewTable);
-
-  csvInferTypes.addEventListener('change', () => {
+  jsonInput.oninput = () => checkTable('json');
+  csvInput.oninput = () => checkTable('csv');
+  tableFilterInput.oninput = renderPreviewTable;
+  delimiterMenu.onchange = () => checkTable(csvInput.value.trim() ? 'csv' : 'json');
+  csvInferTypes.onchange = () => {
     prefs.csvInferTypes = csvInferTypes.checked;
     persistPrefs();
-  });
-  csvUtf8Bom.addEventListener('change', () => {
+    if (dataSource === 'csv') checkTable('csv');
+  };
+  csvUtf8Bom.onchange = () => {
     prefs.csvUtf8Bom = csvUtf8Bom.checked;
     persistPrefs();
-  });
-
-  document.getElementById('btn-jc-sample').addEventListener('click', () => {
-    jsonInput.value = JSON_CSV_SAMPLE;
-    convertJsonToCsv();
-  });
-  document.getElementById('btn-json-format-2').addEventListener('click', () => applyJsonFormat({ indent: 2 }, '已格式化为 2 空格 JSON'));
-  document.getElementById('btn-json-format-4').addEventListener('click', () => applyJsonFormat({ indent: 4 }, '已格式化为 4 空格 JSON'));
-  document.getElementById('btn-json-minify').addEventListener('click', () => applyJsonFormat({ minify: true }, '已压缩为单行 JSON'));
-  document.getElementById('btn-json-sort-keys').addEventListener('click', () => applyJsonFormat({ indent: 2, sortKeys: true }, '已按字母序递归排列所有 Key'));
-  document.getElementById('btn-json-to-csv').addEventListener('click', convertJsonToCsv);
-  document.getElementById('btn-csv-to-json').addEventListener('click', convertCsvToJson);
-  document.getElementById('btn-copy-json').addEventListener('click', () => copyText(jsonInput.value, '已复制 JSON'));
-  document.getElementById('btn-copy-csv').addEventListener('click', () => copyText(csvInput.value, '已复制 CSV'));
-
-  document.getElementById('btn-download-json').addEventListener('click', () => {
-    if (!jsonInput.value.trim()) {
-      showToast('JSON 区域为空');
-      return;
-    }
+  };
+  byId('btn-jc-sample').onclick = () => { rememberData(); loadTableSample(); };
+  byId('data-clear').onclick = () => {
+    rememberData();
+    setData({ json: '', csv: '', source: 'json' });
+    jsonInput.focus();
+  };
+  byId('locate-error').onclick = () => {
+    if (!jsonError) return;
+    const lines = jsonInput.value.split('\n');
+    const line = jsonError.line - 1;
+    const pos = lines.slice(0, line).reduce((sum, text) => sum + text.length + 1, 0) + jsonError.column - 1;
+    jsonInput.focus();
+    jsonInput.setSelectionRange(pos, pos + 1);
+    jsonInput.scrollTop = Math.max(0, (line - 1) * parseFloat(getComputedStyle(jsonInput).lineHeight));
+  };
+  byId('btn-json-format-2').onclick = () => applyJsonFormat({ indent: 2 });
+  byId('btn-json-format-4').onclick = () => applyJsonFormat({ indent: 4 });
+  byId('btn-json-minify').onclick = () => applyJsonFormat({ minify: true });
+  byId('btn-json-sort-keys').onclick = () => applyJsonFormat({ sortKeys: true });
+  toCsv.onclick = () => {
+    const result = jsonToCsv(jsonInput.value, { delimiter: separator });
+    if (!result.ok) return;
+    rememberData();
+    csvInput.value = result.csv;
+    checkTable('json', true);
+    csvInput.scrollIntoView({ block: 'nearest' });
+    showToast('已生成 ' + result.rowCount + ' 行表格');
+  };
+  toJson.onclick = () => {
+    const result = csvToJson(csvInput.value, { delimiter: separator, inferTypes: csvInferTypes.checked });
+    if (!result.ok) return;
+    rememberData();
+    jsonInput.value = result.json;
+    checkTable('csv', true);
+    jsonInput.scrollIntoView({ block: 'nearest' });
+    showToast('已生成 ' + result.rowCount + ' 条记录');
+  };
+  byId('btn-copy-json').onclick = () => copyText(jsonInput.value, '已复制 JSON');
+  byId('btn-copy-csv').onclick = () => copyText(csvInput.value, '已复制表格');
+  byId('btn-download-json').onclick = () => {
     downloadFile(jsonInput.value, buildDownloadFilename('text-forge', 'json'), 'application/json;charset=utf-8');
-    showToast('已下载 .json 文件');
-  });
-
-  document.getElementById('btn-download-csv').addEventListener('click', () => {
-    if (!csvInput.value.trim()) {
-      showToast('CSV 区域为空');
-      return;
-    }
-    const payload = csvUtf8Bom.checked ? addUtf8Bom(csvInput.value) : csvInput.value;
-    downloadFile(payload, buildDownloadFilename('text-forge', 'csv'), 'text/csv;charset=utf-8');
-    showToast(csvUtf8Bom.checked ? '已下载 .csv（含 Excel UTF-8 BOM）' : '已下载 .csv 文件');
-  });
-
-  // ==================== 5. Panel 4: Codec, Timestamp & Hash ====================
+  };
+  byId('btn-download-csv').onclick = () => {
+    const text = csvUtf8Bom.checked ? addUtf8Bom(csvInput.value) : csvInput.value;
+    const tsv = separator === '\t';
+    downloadFile(text, buildDownloadFilename('text-forge', tsv ? 'tsv' : 'csv'),
+      tsv ? 'text/tab-separated-values;charset=utf-8' : 'text/csv;charset=utf-8');
+  };
 
   const codecPlainInput = document.getElementById('codec-plain-input');
   const codecEncodedInput = document.getElementById('codec-encoded-input');
@@ -932,14 +1104,24 @@ function initBrowserWorkbench() {
     return decodeBase64Utf8(text);
   }
 
+  const plainCopy = byId('btn-codec-copy-plain');
+  const encodedCopy = byId('btn-codec-copy-encoded');
+  function refreshCodecActions() {
+    byId('codec-label').textContent = prefs.codecMode === 'base64' ? 'Base64' : prefs.codecMode.toUpperCase();
+    plainCopy.disabled = !codecPlainInput.value;
+    encodedCopy.disabled = !codecEncodedInput.value || !codecError.hidden;
+    byId('btn-codec-clear').disabled = !codecPlainInput.value && !codecEncodedInput.value;
+  }
   function syncFromPlain() {
     codecError.hidden = true;
     try {
       codecEncodedInput.value = encodeByMode(codecPlainInput.value, prefs.codecMode);
     } catch (err) {
-      codecError.textContent = err instanceof Error ? err.message : '编码失败';
+      codecEncodedInput.value = '';
+      codecError.textContent = '无法编码，请检查原文中的特殊字符。';
       codecError.hidden = false;
     }
+    refreshCodecActions();
   }
 
   function syncFromEncoded() {
@@ -947,41 +1129,61 @@ function initBrowserWorkbench() {
     try {
       codecPlainInput.value = decodeByMode(codecEncodedInput.value, prefs.codecMode);
     } catch (err) {
-      codecError.textContent = err instanceof Error ? err.message : '解码失败';
+      codecPlainInput.value = '';
+      codecError.textContent = '无法还原为 UTF-8 文字，请检查编码格式及输入是否完整。';
       codecError.hidden = false;
     }
+    refreshCodecActions();
   }
 
+  const rememberCodec = historyFor(byId('codec-undo'),
+    () => [codecPlainInput.value, codecEncodedInput.value, prefs.codecMode, codecError.hidden],
+    ([plain, encoded, mode, valid]) => {
+      prefs.codecMode = mode;
+      persistPrefs();
+      syncCodecModeButtons();
+      codecPlainInput.value = plain;
+      codecEncodedInput.value = encoded;
+      if (valid) { codecError.hidden = true; refreshCodecActions(); }
+      else syncFromEncoded();
+    });
   codecPlainInput.addEventListener('input', syncFromPlain);
   codecEncodedInput.addEventListener('input', syncFromEncoded);
 
   codecModeButtons.forEach((btn) => {
     btn.addEventListener('click', () => {
+      if (prefs.codecMode === btn.dataset.codecMode) return;
+      rememberCodec();
       prefs.codecMode = btn.dataset.codecMode;
       syncCodecModeButtons();
       persistPrefs();
-      syncFromPlain();
+      if (codecError.hidden) syncFromPlain();
+      else syncFromEncoded();
     });
   });
 
-  document.getElementById('btn-codec-sample').addEventListener('click', () => {
+  byId('btn-codec-sample').addEventListener('click', () => {
+    rememberCodec();
     codecPlainInput.value =
       prefs.codecMode === 'html'
         ? '<section class="forge" data-note="中文 & 符号">全能文本台 · 100% 本地</section>'
         : prefs.codecMode === 'url'
-          ? 'https://jacen789.github.io/text-forge/?q=全能文本台&mode=离线 100%'
+          ? 'https://jacen789.github.io/tools/text-forge/?q=全能文本台&mode=离线 100%'
           : '全能文本台 Text Forge · 100% 本地离线 UTF-8 安全编解码 🚀';
     syncFromPlain();
   });
 
-  document.getElementById('btn-codec-clear').addEventListener('click', () => {
+  byId('btn-codec-clear').addEventListener('click', () => {
+    rememberCodec();
     codecPlainInput.value = '';
     codecEncodedInput.value = '';
     codecError.hidden = true;
+    refreshCodecActions();
+    codecPlainInput.focus();
   });
 
-  document.getElementById('btn-codec-copy-plain').addEventListener('click', () => copyText(codecPlainInput.value, '已复制明文'));
-  document.getElementById('btn-codec-copy-encoded').addEventListener('click', () => copyText(codecEncodedInput.value, '已复制编码结果'));
+  plainCopy.addEventListener('click', () => copyText(codecPlainInput.value, '已复制明文'));
+  encodedCopy.addEventListener('click', () => copyText(codecEncodedInput.value, '已复制编码结果'));
 
   // ---- Timestamp Converter ----
   const clockLiveSec = document.getElementById('clock-live-sec');
@@ -1001,7 +1203,7 @@ function initBrowserWorkbench() {
 
   let clockPaused = false;
   let clockTimerId = 0;
-  let lastValidTimestampMs = Date.now();
+  let currentTime = null;
 
   function tickClock() {
     if (clockPaused || document.hidden) return;
@@ -1043,24 +1245,28 @@ function initBrowserWorkbench() {
 
   function updateTimestampOutput({ syncPicker = true } = {}) {
     const res = parseTimestamp(tsInput.value);
+    currentTime = res.ok ? res : null;
+    for (const button of document.querySelectorAll('[data-ts-offset], .ts-card [data-copy-target]')) {
+      button.disabled = !res.ok;
+    }
+    tsInput.setAttribute('aria-invalid', String(!res.ok && !!tsInput.value.trim()));
     if (!res.ok) {
       tsError.textContent = res.error;
-      tsError.hidden = false;
-      tsDetectedBadge.textContent = '格式待修正';
+      tsError.hidden = !tsInput.value.trim();
+      tsDetectedBadge.textContent = tsError.hidden ? '待输入' : '请检查日期';
+      tsOutSec.textContent = tsOutMs.textContent = tsOutLocal.textContent = tsOutIso.textContent = '—';
+      tsOutExtra.textContent = tsPicker.value = '';
       return;
     }
-
     tsError.hidden = true;
-    lastValidTimestampMs = res.ms;
     tsDetectedBadge.textContent = UNIT_LABELS[res.detectedUnit] || '已解析';
     tsOutSec.textContent = String(res.seconds);
     tsOutMs.textContent = String(res.ms);
     tsOutLocal.textContent = `${res.localFormatted} · ${res.weekday}`;
     tsOutIso.textContent = res.isoUtc;
-    const nsNote = res.detectedUnit === 'ns' && res.nanoseconds ? `ns: ${res.nanoseconds} ｜ ` : '';
-    tsOutExtra.textContent = `${nsNote}UTC: ${res.utcString} ｜ 相对当前：${res.relative}`;
+    tsOutExtra.textContent = `${res.nanoseconds} ns · ${res.relative}`;
     if (syncPicker && tsPicker) {
-      tsPicker.value = res.localDatetimeInput;
+      tsPicker.value = res.localDatetimeInput + '.' + String(new Date(res.ms).getMilliseconds()).padStart(3, '0');
     }
   }
 
@@ -1079,8 +1285,9 @@ function initBrowserWorkbench() {
   document.querySelectorAll('[data-ts-offset]').forEach((btn) => {
     btn.addEventListener('click', () => {
       const deltaSec = Number(btn.dataset.tsOffset) || 0;
-      const nextSec = Math.floor(lastValidTimestampMs / 1000) + deltaSec;
-      tsInput.value = String(nextSec);
+      const next = offsetTimestamp(currentTime, deltaSec);
+      if (next == null) { showToast('超出可用日期范围'); return; }
+      tsInput.value = next;
       updateTimestampOutput({ syncPicker: true });
     });
   });
@@ -1137,7 +1344,7 @@ function initBrowserWorkbench() {
       if (matched) matchedAlgo = row.algo;
     }
 
-    if (!target) {
+    if (!target || !currentHashes.sha256) {
       hashCompareStatus.hidden = true;
       return;
     }
@@ -1166,9 +1373,21 @@ function initBrowserWorkbench() {
 
   async function refreshHashes() {
     const seq = ++hashJobSeq;
-    const res = await computeHashes(hashInput.value);
+    currentHashes = {};
+    for (const button of document.querySelectorAll('.hash-card [data-copy-target]')) button.disabled = true;
+    hashOut256.textContent = hashOut1.textContent = hashOut512.textContent = '…';
+    renderHashComparison();
+    let res;
+    try { res = await computeHashes(hashInput.value); }
+    catch {
+      if (hashJobSeq === seq) hashEngineBadge.textContent = '计算失败，请重新输入';
+      return;
+    }
     if (seq !== hashJobSeq) return;
     currentHashes = res;
+    for (const algo of ['sha256', 'sha1', 'sha512']) {
+      document.querySelector(`[data-copy-target="hash-out-${algo}"]`).disabled = !res[algo];
+    }
     hashEngineBadge.textContent = res.engine;
     displayHashes();
   }
@@ -1177,7 +1396,7 @@ function initBrowserWorkbench() {
   hashUppercase.addEventListener('change', () => {
     prefs.hashUppercase = hashUppercase.checked;
     persistPrefs();
-    displayHashes();
+    if (currentHashes.sha256) displayHashes();
   });
   hashCompareInput.addEventListener('input', renderHashComparison);
 
@@ -1219,13 +1438,7 @@ function initBrowserWorkbench() {
   syncUndoUI();
   updateCleanerTelemetry();
 
-  jsonInput.value = JSON_CSV_SAMPLE;
-  const initCsv = jsonToCsv(JSON_CSV_SAMPLE);
-  if (initCsv.ok) {
-    csvInput.value = initCsv.csv;
-  }
-  validateJsonLive({ syncTable: true });
-  validateCsvLive({ syncTable: false });
+  loadTableSample();
 
   codecPlainInput.value = '全能文本台 Text Forge · 100% 本地离线 UTF-8 安全编解码 🚀';
   syncFromPlain();
@@ -1237,32 +1450,63 @@ function initBrowserWorkbench() {
   hashInput.value = 'Text Forge · 离线摘要校验';
   refreshHashes();
 
-  const openTextContent = (fileName, text) => {
+  function openTextContent(fileName, text) {
     const name = fileName || 'document.txt';
-    const ext = name.split('.').pop()?.toLowerCase() || '';
     const tab = resolveTextFileTab(name);
     if (tab === 'json-csv') {
-      if (ext === 'json') {
-        jsonInput.value = text;
-        validateJsonLive({ syncTable: true });
-      } else {
-        csvInput.value = text;
-        validateCsvLive({ syncTable: true });
-      }
-      activateTab('json-csv', { moveFocus: false, save: false });
+      rememberData();
+      const isJson = /\.json$/i.test(name);
+      setData({
+        json: isJson ? text : '',
+        csv: isJson ? '' : text,
+        mode: /\.tsv$/i.test(name) ? 'tab' : 'auto',
+        source: isJson ? 'json' : 'csv',
+      });
     } else {
+      pushUndoSnapshot(cleanerInput.value);
       cleanerInput.value = text;
+      cleanerLastOp.hidden = true;
       updateCleanerTelemetry();
-      activateTab('cleaner', { moveFocus: false, save: false });
     }
-    showToast(`已打开 ${name}`);
-  };
-  const openTextFiles = async (files) => {
-    const file = files?.[0];
-    if (!file) return;
-    const text = await file.text();
-    openTextContent(file.name, text);
-  };
+    activateTab(tab, { save: false });
+    revealEditor(tab);
+    showToast('已在本机打开 ' + name);
+  }
+
+  let fileGeneration = 0;
+  const fileInput = byId('open-input');
+  byId('open-file').onclick = () => { fileInput.value = ''; fileInput.click(); };
+  fileInput.onchange = () => openTextFiles([...fileInput.files]);
+  for (const type of ['input', 'click']) {
+    document.querySelector('.forge-main').addEventListener(type, () => { fileGeneration++; }, true);
+  }
+  async function openTextFiles(files) {
+    if (!files?.length) return;
+    if (files.length > 2) {
+      showToast('一次可选一个文件，或选两个文件对比。编辑内容已保留。');
+      return;
+    }
+    const generation = ++fileGeneration;
+    try {
+      const sources = await Promise.all(Array.from(files, async file => {
+        const text = new TextDecoder('utf-8', { fatal: true }).decode(await file.arrayBuffer());
+        if (text.includes('\0')) throw new Error('binary');
+        return text;
+      }));
+      if (generation !== fileGeneration) return;
+      if (sources.length === 2) {
+        rememberPair();
+        setPair(...sources, files[0].name + ' → ' + files[1].name);
+        activateTab('diff', { save: false });
+        revealEditor('diff');
+        showToast('已按选择顺序加载两份文稿');
+      } else {
+        openTextContent(files[0].name, sources[0]);
+      }
+    } catch {
+      if (generation === fileGeneration) showToast('读取失败，原内容已保留。请选 UTF-8 文本文件。');
+    }
+  }
   bindGlobalDropAndPaste({ onFiles: openTextFiles });
   consumeLaunchFiles(openTextFiles);
 

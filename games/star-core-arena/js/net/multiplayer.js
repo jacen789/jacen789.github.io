@@ -271,7 +271,7 @@ export class MultiplayerController {
     on('duel-copy-code', 'onclick', () => copyVal($('duel-code')?.textContent || '', $('duel-copy-code'), '已复制'));
     on('duel-share', 'onclick', async () => {
       const status = await shareContent({
-        title: '星核竞技场：5v5 组队邀请',
+        title: '昆仑对战：5v5 组队邀请',
         text: `房间码 ${this.code}`,
         url: $('duel-link')?.value || '',
       });

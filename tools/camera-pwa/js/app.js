@@ -4,6 +4,7 @@ import {
   bindDialogFallback,
   bindGlobalDropAndPaste,
   bindRadioGroup,
+  bindTablist,
   clamp,
   closeDialog,
   consumeLaunchFiles,
@@ -28,7 +29,6 @@ import {
   formatAperture,
   formatCameraTitle,
   formatExifDate,
-  formatExposureLine,
   formatFocal,
   formatShutter,
   parseExif,
@@ -132,7 +132,7 @@ export class CameraApp {
     this.gradeHistory = [];
     this.recipes = loadRecipes();
 
-    this.showHist = true;
+    this.showHist = !globalThis.matchMedia?.('(max-width: 960px)').matches;
     this.zebra = false;
     this.peaking = false;
     this.compare = false;
@@ -147,7 +147,10 @@ export class CameraApp {
     this.isStarting = false;
     this.encoding = false;
     this.session = 0;
+    this.importNumber = 0;
     this.frameCounter = 1;
+    this.fromRoll = false;
+    this.panelAssist = false;
     this.exif = null;
     this.fileUrl = null;
     this.isOwnedFileUrl = false;
@@ -265,11 +268,12 @@ export class CameraApp {
     const buildFrameButtons = (container, liveReencode) => {
       container?.replaceChildren(
         ...FRAMES.map((f) => makeRadioBtn({ role: liveReencode ? 'button' : 'radio', dataset: { frameId: f.id } }, f.label, () => {
-          if (this.frameId === f.id) return;
+          if (this.frameId === f.id || this.encoding) return;
+          const previous = this.frameId;
           this.frameId = f.id;
           this.audio.playDetent();
           this.sync();
-          if (liveReencode && this.reviewUrl && !this.encoding) this.reencodeReview();
+          if (liveReencode && this.reviewUrl) this.reencodeReview(previous);
         })),
       );
     };
@@ -297,7 +301,12 @@ export class CameraApp {
     const actions = {
       'btn-idle-start': () => (this.isStarting ? this.stopCamera() : this.startCamera()),
       'main-btn': () => this.shutter(),
-      'btn-stop': () => this.stopCamera(),
+      'btn-stop': () => {
+        this.stopCamera();
+        byId('btn-idle-start')?.focus();
+      },
+      'idle-roll': () => this.openRollDialog(),
+      'btn-optics': () => this.setOptics(!this.panelAssist),
       'btn-flip': () => this.flipCamera(),
       'btn-look': () => this.cycleLook(),
       'btn-grid': () => this.cycleGrid(),
@@ -327,8 +336,8 @@ export class CameraApp {
         try { gameStorage({ silent: true })?.setItem(MUTE_KEY, String(this.audio.muted)); } catch { /* ignore */ }
         this.sync();
       },
-      'btn-drawer': () => { this.drawerOpen = !this.drawerOpen; this.sync(); },
-      'btn-panel-close': () => { this.drawerOpen = false; this.sync(); },
+      'btn-drawer': () => this.setDrawer(true),
+      'btn-panel-close': () => this.setDrawer(false),
       'btn-swap-ratio': () => {
         if (!this.ratioIndex || RATIOS[this.ratioIndex] === 1) return;
         this.swapRatio = !this.swapRatio;
@@ -363,6 +372,16 @@ export class CameraApp {
     };
     for (const [id, action] of Object.entries(actions)) listen(byId(id), 'click', action);
 
+    listen(globalThis.document, 'pointerdown', (event) => {
+      if (this.panelAssist && !byId('assist-bar')?.contains(event.target)) this.setOptics(false);
+    });
+    listen(globalThis.document, 'focusin', (event) => {
+      if (this.panelAssist && !byId('assist-bar')?.contains(event.target)) this.setOptics(false);
+    });
+    listen(byId('save'), 'click', (event) => {
+      if (this.encoding || !this.reviewBlob) event.preventDefault();
+      else this.toast('已请求下载，请在浏览器的下载记录中查看');
+    });
     const recipeForm = byId('recipe-form');
     if (recipeForm) {
       listen(recipeForm, 'submit', (e) => {
@@ -385,19 +404,20 @@ export class CameraApp {
     });
 
     // Main panel tabs & tone subtabs
-    for (const tab of document.querySelectorAll?.('.panel-tabs [role="tab"]') || []) {
-      listen(tab, 'click', () => {
-        this.activeTab = tab.dataset.tab;
-        this.sync();
-        if (this.activeTab === 'tone') this.drawCurve();
-      });
-    }
-    for (const sub of document.querySelectorAll?.('.subtabs [role="tab"]') || []) {
-      listen(sub, 'click', () => {
-        this.activeSubtab = sub.dataset.subtab;
-        this.sync();
-      });
-    }
+    bindTablist(document.querySelectorAll?.('.panel-tabs [role="tab"]'), (tab) => {
+      this.activeTab = tab.dataset.tab;
+      this.sync();
+      const body = document.querySelector('.panel-body');
+      if (body) body.scrollTop = 0;
+      if (this.activeTab === 'tone') {
+        this.drawCurve();
+        this.updateHistogram(true);
+      }
+    });
+    bindTablist(document.querySelectorAll?.('.subtabs [role="tab"]'), (tab) => {
+      this.activeSubtab = tab.dataset.subtab;
+      this.sync();
+    });
     for (const btn of document.querySelectorAll?.('[data-curve]') || []) {
       listen(btn, 'click', () => {
         const preset = CURVE_PRESETS[btn.dataset.curve];
@@ -512,12 +532,22 @@ export class CameraApp {
 
     listen(this.video, 'resize', () => { this.dirty = true; this.fit(); });
     if (byId('workspace') && typeof ResizeObserver !== 'undefined') {
-      this.resize = new ResizeObserver(() => { this.dirty = true; this.fit(); });
+      // Moving the single film strip changes the space available for the
+      // preview. Defer layout writes to avoid recursively notifying WebKit.
+      this.resize = new ResizeObserver(() => {
+        if (this.resizeFrame) return;
+        this.resizeFrame = requestAnimationFrame(() => {
+          this.resizeFrame = 0;
+          this.dirty = true;
+          this.fit();
+        });
+      });
       this.resize.observe(byId('workspace'));
     }
 
     listen(globalThis.window, 'keydown', (event) => {
       if (isImeEvent(event) || event.repeat) return;
+      if (byId('roll-dialog')?.open || byId('recipe-dialog')?.open) return;
       const inEditable = Boolean(event.target?.closest?.('input[type="text"],textarea,select'));
       const key = event.key.toLowerCase();
       if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && key === 'z') {
@@ -532,10 +562,12 @@ export class CameraApp {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
       if (inEditable) return;
       if (key === 'escape') {
-        if (byId('roll-dialog')?.open || byId('recipe-dialog')?.open) return;
-        if (this.timer) this.cancelTimer();
-        else if (this.drawerOpen) { this.drawerOpen = false; this.sync(); }
-        else if (this.reviewUrl) this.resume();
+        if (this.panelAssist) {
+          this.setOptics(false);
+          byId('btn-optics')?.focus();
+        } else if (this.timer) this.cancelTimer();
+        else if (this.drawerOpen) this.setDrawer(false);
+        else if (this.reviewUrl && (this.fileUrl || this.fromRoll)) this.resume();
         else this.stopCamera();
         return;
       }
@@ -559,6 +591,13 @@ export class CameraApp {
       if (document.hidden) {
         this.screenAwake?.setWanted(false);
         if (this.stream || this.isStarting) this.disconnect();
+        else {
+          this._stopLevel();
+          this.levelActive = false;
+          this._stopLoop();
+          this.sync();
+        }
+        if (this.audio?.ctx?.state === 'running') this.audio.ctx.suspend().catch(() => {});
       } else {
         this._syncScreenAwake();
         this._scheduleLoop();
@@ -577,6 +616,19 @@ export class CameraApp {
         this.destroy();
       }
     });
+  }
+
+  setOptics(open) {
+    this.panelAssist = Boolean(open);
+    byId('btn-optics')?.setAttribute('aria-expanded', String(this.panelAssist));
+  }
+
+  setDrawer(open) {
+    this.drawerOpen = open;
+    this.sync();
+    const focused = open ? byId('tab-' + this.activeTab) : byId('btn-drawer');
+    focused?.focus({ preventScroll: true });
+    if (open && this.activeTab === 'tone') this.drawCurve();
   }
 
   _bindStageInteractions(listen) {
@@ -725,9 +777,10 @@ export class CameraApp {
     listen(handle, 'pointerup', end);
     listen(handle, 'pointercancel', end);
     listen(handle, 'keydown', (e) => {
-      if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+      const change = { ArrowLeft: -0.04, ArrowRight: 0.04, ArrowUp: 0.04, ArrowDown: -0.04, Home: -1, End: 1 }[e.key];
+      if (change) {
         e.preventDefault();
-        this.splitPos = clamp(this.splitPos + (e.key === 'ArrowRight' ? 0.04 : -0.04), 0.05, 0.95);
+        this.splitPos = clamp(this.splitPos + change, 0.05, 0.95);
         handle.style.left = this.splitPos * 100 + '%';
         handle.setAttribute('aria-valuenow', String(Math.round(this.splitPos * 100)));
         this.dirty = true;
@@ -739,6 +792,25 @@ export class CameraApp {
   _bindCurveCanvas(listen) {
     const canvas = byId('curve-canvas');
     if (!canvas) return;
+    // Numeric equivalents keep fine adjustments available without dragging.
+    const controls = byId('curve-controls');
+    if (controls) {
+      const points = ['黑点', '暗部', '中间调', '亮部', '白点'];
+      controls.replaceChildren(...points.map((label, i) => {
+        const slider = el('input', { type: 'range', id: 'curve-at-' + i, min: '0', max: '100', step: '1', 'aria-label': label });
+        let dragging = false;
+        listen(slider, 'input', () => {
+          if (!dragging) this._pushHistory();
+          dragging = true;
+          this.grade.curve[i] = Number(slider.value) / 100;
+          this.dirty = true;
+          this.drawCurve();
+          this.renderPreview();
+        });
+        listen(slider, 'change', () => { dragging = false; this.sync(); this.updateHistogram(true); });
+        return el('label', { for: slider.id }, label, slider, el('span', { id: 'curve-value-' + i, 'aria-hidden': 'true' }));
+      }));
+    }
     const pad = 10;
     const coords = (e) => {
       const r = canvas.getBoundingClientRect();
@@ -832,6 +904,7 @@ export class CameraApp {
   }
 
   async toggleLevel() {
+    const session = this.session;
     if (this.levelActive) {
       this.levelActive = false;
       this._stopLevel();
@@ -854,6 +927,7 @@ export class CameraApp {
         return;
       }
     }
+    if (this.session !== session || !this.isRunning || this.reviewUrl || document.hidden) return;
     this.levelActive = true;
     this._onOrient = (ev) => {
       const tilt = Number.isFinite(ev.gamma) ? ev.gamma : 0;
@@ -952,6 +1026,7 @@ export class CameraApp {
   }
 
   async _inspectHardwareCapabilities(track) {
+    const activeTrack = () => this.stream?.getTracks().includes(track);
     const caps = track?.getCapabilities?.() || {};
     const settings = track?.getSettings?.() || {};
     let hasAny = false;
@@ -991,6 +1066,7 @@ export class CameraApp {
     if (selectRow && select && navigator.mediaDevices?.enumerateDevices) {
       try {
         const cams = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput');
+        if (!activeTrack()) return;
         if (cams.length >= 2) {
           const opts = cams.map((cam, idx) => {
             const o = document.createElement('option');
@@ -1010,6 +1086,7 @@ export class CameraApp {
       }
     }
 
+    if (!activeTrack()) return;
     const lensTab = byId('tab-lens');
     if (lensTab) lensTab.hidden = !hasAny;
     if (!hasAny && this.activeTab === 'lens') {
@@ -1073,7 +1150,7 @@ export class CameraApp {
       this.sync();
       this.refreshFilmThumbnails();
       this.updateHistogram(true);
-      this.toast('京都 · ' + LOOKS[index].label + '样片');
+      this.mainBtn?.focus({ preventScroll: true });
     } catch {
       if (session !== this.session) return;
       this.stopCamera();
@@ -1082,9 +1159,30 @@ export class CameraApp {
   }
 
   async openFile(file) {
+    // Decode the replacement before discarding the image being edited. An
+    // invalid file, or a late decode after another selection, must be harmless.
+    const attempt = ++this.importNumber;
+    const prior = this.session;
+    const url = URL.createObjectURL(file);
+    if ((this.isRunning && this.fileUrl) || this.reviewUrl) {
+      const probe = new Image();
+      probe.src = url;
+      try {
+        await probe.decode();
+      } catch {
+        URL.revokeObjectURL(url);
+        if (attempt === this.importNumber && prior === this.session) {
+          this.toast('无法读取这张图片，已保留当前照片。请尝试 JPEG、PNG 或 WebP。');
+        }
+        return;
+      }
+      if (attempt !== this.importNumber || prior !== this.session) {
+        URL.revokeObjectURL(url);
+        return;
+      }
+    }
     this.stopCamera();
     const session = this.session;
-    const url = URL.createObjectURL(file);
     this.fileUrl = url;
     this.isOwnedFileUrl = true;
     this.exif = null;
@@ -1094,6 +1192,8 @@ export class CameraApp {
         if (session === this.session) this.exif = parseExif(buf);
       } catch { /* ignore EXIF read failure */ }
     }
+    // A second import can finish reading EXIF before the first one.
+    if (session !== this.session) return;
     this.image.src = url;
     try {
       await this.image.decode();
@@ -1105,6 +1205,7 @@ export class CameraApp {
       this.sync();
       this.refreshFilmThumbnails();
       this.updateHistogram(true);
+      this.mainBtn?.focus({ preventScroll: true });
     } catch {
       if (session !== this.session) return;
       this.stopCamera();
@@ -1123,7 +1224,14 @@ export class CameraApp {
       return;
     }
     this.session++;
-    this.isStarting = this.isRunning = this.encoding = false;
+    this.encoding = false;
+    this._releaseCapture();
+    this.status('');
+    this.sync();
+  }
+
+  _releaseCapture() {
+    this.isStarting = this.isRunning = false;
     for (const track of this.stream?.getTracks() || []) {
       track.onended = null;
       track.stop();
@@ -1136,8 +1244,6 @@ export class CameraApp {
     const lensTab = byId('tab-lens');
     if (lensTab) lensTab.hidden = true;
     if (this.activeTab === 'lens') this.activeTab = 'film';
-    this.status('');
-    this.sync();
   }
 
   stopCamera() {
@@ -1150,6 +1256,8 @@ export class CameraApp {
     }
     this.exif = null;
     this.drawerOpen = false;
+    this.panelAssist = false;
+    this.fromRoll = false;
     this.compare = false;
     this.disconnect();
   }
@@ -1206,14 +1314,36 @@ export class CameraApp {
     return frameFor(effW, effH, this.ratioIndex, this.swapRatio);
   }
 
+  // Reuse the darkroom's actual radio group in portrait letterboxing. Never
+  // shrink the photo to make space for it, or create a second set of inputs.
+  _fitFilmShelf(workspace, w, h) {
+    const grid = byId('film-grid');
+    const shelf = byId('film-shelf');
+    const pane = byId('pane-film');
+    if (!grid || !shelf || !pane) return;
+    const showing = grid.parentElement === shelf;
+    const free = workspace.clientHeight + (showing ? shelf.offsetHeight + 6 : 0);
+    const quick = !this.reviewUrl && this.isRunning && !this.drawerOpen && w > 0 && h > 0 &&
+      getComputedStyle(workspace).getPropertyValue('--quick-film').trim() === '1' &&
+      free - (workspace.clientWidth - 10) * h / w >= 128;
+    if (quick !== showing) {
+      if (quick) shelf.append(grid);
+      else pane.prepend(grid);
+    }
+    if (!quick) return;
+    const current = grid.querySelector('[aria-checked="true"]');
+    if (!current) return;
+    const box = current.getBoundingClientRect();
+    const view = grid.getBoundingClientRect();
+    if (box.left < view.left || box.right > view.right) {
+      grid.scrollLeft += box.left - view.left + (box.width - view.width) / 2;
+    }
+  }
+
   fit() {
     const workspace = byId('workspace');
     const stage = byId('stage');
     if (!workspace || !stage || byId('studio-shell')?.hidden) return;
-    const pad = 20;
-    const availW = Math.max(80, workspace.clientWidth - pad);
-    const availH = Math.max(80, workspace.clientHeight - pad);
-
     let w = 0;
     let h = 0;
     if (this.reviewUrl && this.reviewMeta?.width && this.reviewMeta?.height) {
@@ -1225,9 +1355,13 @@ export class CameraApp {
       h = c.sh;
     }
     if (!w || !h) return;
+    this._fitFilmShelf(workspace, w, h);
+    const pad = workspace.clientWidth < 500 ? 10 : 20;
+    const availW = Math.max(1, workspace.clientWidth - pad);
+    const availH = Math.max(1, workspace.clientHeight - pad);
     const scale = Math.min(availW / w, availH / h);
-    const dw = Math.max(40, Math.round(w * scale));
-    const dh = Math.max(40, Math.round(h * scale));
+    const dw = Math.max(1, Math.round(w * scale));
+    const dh = Math.max(1, Math.round(h * scale));
     stage.style.width = dw + 'px';
     stage.style.height = dh + 'px';
     this._stageW = dw;
@@ -1493,6 +1627,15 @@ export class CameraApp {
   drawCurve() {
     const canvas = byId('curve-canvas');
     if (!canvas) return;
+    for (const [i, value] of this.grade.curve.entries()) {
+      const slider = byId('curve-at-' + i);
+      const percent = String(Math.round(value * 100));
+      if (slider && slider.getAttribute('aria-valuetext') !== percent + '%') {
+        slider.value = percent;
+        syncSlider(slider, percent + '%');
+        byId('curve-value-' + i).textContent = percent + '%';
+      }
+    }
     const ctx = canvas.getContext('2d');
     const w = canvas.width;
     const h = canvas.height;
@@ -1750,11 +1893,12 @@ export class CameraApp {
         caption: this.caption,
         frameNo,
       });
+      this.fromRoll = false;
       this.reviewEntry = entry || null;
       this.reviewBaseBlob = res.baseBlob || res.blob;
       this._setReview(res.blob, crop, res);
       if (!this.fileUrl) {
-        byId('flash')?.animate?.([{ background: 'rgba(255,255,255,0.92)' }, { background: 'transparent' }], 180);
+        if (!this.reduceMotion) byId('flash')?.animate?.([{ background: 'rgba(255,255,255,0.92)' }, { background: 'transparent' }], 180);
         this.audio.playShutter();
       }
     } catch {
@@ -1768,11 +1912,12 @@ export class CameraApp {
     }
   }
 
-  async reencodeReview() {
+  async reencodeReview(previousFrame = this.frameId) {
     if (!this.reviewCrop || this.encoding) return;
     const selectedBlob = this.reviewEntry?.baseBlob || this.reviewBaseBlob || this.reviewEntry?.blob || null;
     if (!selectedBlob && !this.activeSource) return;
     const session = this.session;
+    const trigger = globalThis.document?.activeElement;
     this.encoding = true;
     this.sync();
     try {
@@ -1798,11 +1943,17 @@ export class CameraApp {
       if (this.session !== session) return;
       this._setReview(res.blob, this.reviewCrop, res);
     } catch {
-      this.toast('切换画框失败，请重试。');
+      if (session === this.session) {
+        this.frameId = previousFrame;
+        this.toast('切换画框失败，已保留原照片');
+      }
     } finally {
       if (this.session === session) {
         this.encoding = false;
         this.sync();
+        if (trigger?.matches?.('#review-frames button') && document.activeElement === document.body) {
+          trigger.focus({ preventScroll: true });
+        }
       }
     }
   }
@@ -1827,13 +1978,19 @@ export class CameraApp {
       const label = meta?.format?.label || 'JPEG';
       sizeEl.textContent = `${label} · ${meta.width} × ${meta.height} · ${formatBytes(blob.size)}`;
     }
+    // Stop the hardware itself. Pausing rendering alone leaves the live camera
+    // indicator on and the stream capturing while the user reviews a photo.
+    this.cancelTimer();
     this._stopLoop();
+    this._stopLevel();
+    this.levelActive = false;
+    this.drawerOpen = false;
+    this.panelAssist = false;
+    if (this.stream) this._releaseCapture();
+    this._syncScreenAwake();
   }
 
   _appendToRoll(blob, meta, extra = {}) {
-    if (this.fileUrl && !this.isOwnedFileUrl && this.roll.length && this.roll[0].isSample && this.roll[0].lookId === LOOKS[this.lookIndex].id) {
-      return this.roll[0];
-    }
     const url = URL.createObjectURL(blob);
     const frameNo = extra.frameNo || this.frameCounter;
     const label = String(this.frameCounter++).padStart(2, '0') + 'A';
@@ -1876,11 +2033,13 @@ export class CameraApp {
               className: 'roll-item',
               onClick: () => {
                 closeDialog(dialog);
+                this.fromRoll = true;
                 this.reviewEntry = entry;
                 this.reviewBaseBlob = entry.baseBlob || entry.blob;
                 this.frameId = entry.frameId || 'none';
                 this._setReview(entry.blob, { sx: 0, sy: 0, sw: entry.meta.width, sh: entry.meta.height }, entry.meta);
                 this.sync();
+                byId('save')?.focus();
               },
             },
             el('img', { src: entry.url, alt: `底片 ${entry.label}` }),
@@ -2098,6 +2257,7 @@ export class CameraApp {
     this.reviewBaseBlob = null;
     this.reviewMeta = null;
     this.reviewEntry = null;
+    this.reviewCrop = null;
   }
 
   _syncScreenAwake() {
@@ -2108,10 +2268,14 @@ export class CameraApp {
   }
 
   resume() {
+    if (this.encoding) return;
+    const fromRoll = this.fromRoll;
+    this.fromRoll = false;
     this.releaseReview();
     this.dirty = true;
     this.sync();
-    if (!this.isRunning) this.startCamera();
+    if (fromRoll) this.openRollDialog();
+    else if (!this.isRunning) this.startCamera();
     else {
       this._scheduleLoop();
       this.mainBtn?.focus();
@@ -2177,13 +2341,12 @@ export class CameraApp {
       if (mode === 'idle') {
         banner.hidden = true;
       } else {
-        const parts = [];
-        if (this.exif?.model) parts.push(formatCameraTitle(this.exif));
-        const exp = formatExposureLine(this.exif);
-        if (exp) parts.push(exp);
-        if (this.crop.sw && this.crop.sh) parts.push(`${this.crop.sw}×${this.crop.sh}`);
-        banner.textContent = parts.join(' · ');
-        banner.hidden = !parts.length;
+        banner.textContent = mode === 'review'
+          ? '成片回看'
+          : mode === 'live'
+            ? (this.facingMode === 'environment' ? '后置镜头' : '前置镜头')
+            : (this.isOwnedFileUrl ? '本地照片' : '京都样片');
+        banner.hidden = false;
       }
     }
     if (!dl) return;
@@ -2218,7 +2381,7 @@ export class CameraApp {
     setButton(this.lookBtn, look.label, Boolean(this.lookIndex) || !isDefaultGrade(this.grade));
     setButton(this.gridBtn, GRIDS[this.gridIndex].label, Boolean(this.gridIndex));
     if (this.mainBtn) {
-      this.mainBtn.textContent = this.timer ? '取消' : mode === 'idle' ? '启动' : this.fileUrl ? (this.encoding ? '生成中…' : '导出预览') : '拍照';
+      this.mainBtn.textContent = this.timer ? '取消' : mode === 'idle' ? '启动' : this.fileUrl ? (this.encoding ? '生成中…' : '查看成片') : '拍照';
       this.mainBtn.disabled = this.encoding;
       this.mainBtn.setAttribute('aria-label', this.mainBtn.textContent);
     }
@@ -2236,13 +2399,33 @@ export class CameraApp {
     byId('start-label').textContent = this.isStarting ? '取消启动' : '开启镜头';
     const stopBtn = byId('btn-stop');
     stopBtn.hidden = mode === 'idle';
-    stopBtn.textContent = this.fileUrl || this.reviewUrl ? '完成' : '关闭镜头';
+    stopBtn.textContent = mode === 'review' ? '关闭成片' : mode === 'file' ? '退出修图' : '关闭镜头';
+    byId('studio-title').hidden = mode === 'idle';
+    byId('studio-title').textContent = mode === 'review' ? '实景相机 · 保存成片' : mode === 'file' ? '实景相机 · 胶片调色' : '实景相机 · 取景';
+    const idleRoll = byId('idle-roll');
+    idleRoll.hidden = !this.roll.length || mode !== 'idle';
+    idleRoll.textContent = `胶卷 ${this.roll.length}`;
+    byId('btn-level').hidden = mode !== 'live';
+    byId('btn-mute').hidden = mode !== 'live';
+    this.setOptics(editing && this.panelAssist);
     byId('assist-bar').hidden = !editing;
     byId('studio-panel').hidden = !editing;
     byId('studio-panel').classList.toggle('is-open', this.drawerOpen && editing);
 
     byId('result').hidden = mode !== 'review';
-    byId('retake').textContent = this.fileUrl ? '继续调整' : '重新拍摄';
+    byId('retake').textContent = this.fromRoll ? '回到胶卷' : this.fileUrl ? '继续调整' : '重新拍摄';
+    if (mode === 'review') {
+      const chosen = LOOKS.find((l) => l.id === this.reviewEntry?.lookId) || look;
+      byId('review-origin').textContent = `${this.reviewEntry?.label || '成片'}　/　${chosen.label}`;
+    }
+    byId('btn-roll-toggle').disabled = busy;
+    byId('result').setAttribute('aria-busy', String(this.encoding));
+    for (const btn of document.querySelectorAll('#result button')) btn.disabled = this.encoding;
+    const save = byId('save');
+    save.setAttribute('aria-disabled', String(this.encoding));
+    if (this.encoding) save.removeAttribute('href');
+    else if (this.reviewUrl && save.href !== this.reviewUrl) save.href = this.reviewUrl;
+    save.textContent = this.encoding ? '生成中…' : '保存照片';
 
     if (this.video) {
       this.video.hidden = mode !== 'live';
@@ -2275,7 +2458,6 @@ export class CameraApp {
     const drawerBtn = byId('btn-drawer');
     if (drawerBtn) {
       drawerBtn.setAttribute('aria-expanded', String(this.drawerOpen));
-      drawerBtn.setAttribute('aria-pressed', String(this.drawerOpen));
     }
 
     byId('hist-hud').hidden = !editing || !this.showHist;
@@ -2291,7 +2473,6 @@ export class CameraApp {
       const notes = [];
       if (this.zebra) notes.push('斑马线');
       if (this.peaking) notes.push('峰值对焦');
-      if (this.compare) notes.push('对比');
       if (this.zoom > 1.01) notes.push(`${this.zoom.toFixed(1)}×`);
       if (Math.abs(this.straightenDeg) >= 0.1) notes.push(`${this.straightenDeg > 0 ? '+' : ''}${this.straightenDeg.toFixed(1)}°`);
       badge.textContent = notes.join(' · ');
@@ -2302,6 +2483,7 @@ export class CameraApp {
     for (const tab of document.querySelectorAll('.panel-tabs [role="tab"]')) {
       const active = tab.dataset.tab === this.activeTab;
       tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
     }
     for (const pane of document.querySelectorAll('.panel-body .pane')) {
       pane.hidden = pane.id !== 'pane-' + this.activeTab;
@@ -2335,9 +2517,10 @@ export class CameraApp {
     }
     for (const btn of document.querySelectorAll('[data-frame-id]')) {
       const on = btn.dataset.frameId === this.frameId;
-      btn.setAttribute('aria-checked', String(on));
-      btn.setAttribute('aria-pressed', String(on));
-      if (btn.getAttribute('role') === 'radio') btn.tabIndex = on ? 0 : -1;
+      if (btn.getAttribute('role') === 'radio') {
+        btn.setAttribute('aria-checked', String(on));
+        btn.tabIndex = on ? 0 : -1;
+      } else btn.setAttribute('aria-pressed', String(on));
     }
     for (const btn of document.querySelectorAll('[data-format-id]')) {
       const checked = btn.dataset.formatId === this.formatId;
@@ -2357,6 +2540,7 @@ export class CameraApp {
       if (this.roll.length) {
         byId('roll-thumb-preview').src = this.roll[0].url;
         byId('roll-count').textContent = this.roll[0].label;
+        rollBtn.setAttribute('aria-label', `查看胶卷 · 最新底片 ${this.roll[0].label} · 共 ${this.roll.length} 张`);
       }
     }
 
@@ -2399,6 +2583,7 @@ export class CameraApp {
     }
     this.screenAwake?.destroy();
     this.resize?.disconnect();
+    if (this.resizeFrame) cancelAnimationFrame(this.resizeFrame);
     this._stopLevel();
     this._stopLoop();
     this.stopCamera();

@@ -1,7 +1,7 @@
 // TEXT FORGE · Pure DOM-Free Text Processing Engine
 // Backed by vendored jsdiff (BSD-3) & PapaParse (MIT) — 100% offline, Node & Browser ESM.
 
-import { diffArrays } from '../../../shared/vendor/diff.esm.js';
+import { createTwoFilesPatch, diffArrays } from '../../../shared/vendor/diff.esm.js';
 import Papa from '../../../shared/vendor/papaparse.esm.js';
 
 // ==================== 1. Built-In Samples ====================
@@ -68,19 +68,19 @@ export const DIFF_SAMPLES = [
 ];
 
 export const CLEANER_SAMPLE = [
-  '  项目周报（2026年12月）  ',
+  '  交接清单（示例）  ',
   '',
   '',
-  '本周完成TextForge离线文本台v1.0开发，支持100%纯前端运行！',
-  '  联系人：林工 lin.dev@example.com ，运维反馈 ops-team@orbital.io  ',
-  '项目仓库：https://jacen789.github.io/text-forge/ 与备选地址 https://example.com/docs?lang=zh 。',
-  '值班电话：13800138000，备用手机 +86 13912345678（全天畅通）。',
+  '下周要用Excel整理6份表格，先核对首行。',
+  '  林工 lin.dev@example.com  运营组 ops-team@example.org  ',
+  '工具地址 https://jacen789.github.io/tools/text-forge/ 与备选地址 https://example.com/docs?lang=zh 。',
+  '测试号码 13800138000，备用示例 +86 13912345678。',
   '',
   '待办事项：',
-  '优化Diff引擎性能',
-  '支持JSON与CSV双向转换',
-  '优化Diff引擎性能',
-  '补充SHA256离线摘要校验',
+  '汇总周报',
+  '将JSON转为CSV',
+  '汇总周报',
+  '核对表格编号',
   '   ',
 ].join('\n');
 
@@ -350,97 +350,22 @@ export function computeLineDiff(textA, textB, options = {}) {
   };
 }
 
-/**
- * Formats GNU Unified Diff output with @@ hunk headers and context lines.
- */
+/** The patch always reconstructs B from the original A, independent of display filters. */
 export function formatUnifiedDiff(textA, textB, options = {}) {
+  const before = String(textA ?? '');
+  const after = String(textB ?? '');
+  if (before === after) return '';
   const context = Number.isInteger(options.context) && options.context >= 0 ? options.context : 3;
-  const labelA = options.labelA || 'a/原文本.txt';
-  const labelB = options.labelB || 'b/新文本.txt';
-  const { ops, stats } = computeLineDiff(textA, textB, options);
-
-  if (stats.isIdentical) return '';
-
-  // Find indices of changed ops
-  const changedIndices = [];
-  for (let i = 0; i < ops.length; i++) {
-    if (ops[i].type !== 'equal') changedIndices.push(i);
-  }
-
-  // Group into overlapping hunk ranges with context
-  const ranges = [];
-  for (const ci of changedIndices) {
-    const start = Math.max(0, ci - context);
-    const end = Math.min(ops.length - 1, ci + context);
-    const prev = ranges[ranges.length - 1];
-    if (prev && start <= prev.end + 1) {
-      prev.end = Math.max(prev.end, end);
-    } else {
-      ranges.push({ start, end });
-    }
-  }
-
-  const out = [`--- ${labelA}`, `+++ ${labelB}`];
-
-  for (const { start, end } of ranges) {
-    let startA = null;
-    let startB = null;
-    let countA = 0;
-    let countB = 0;
-    const body = [];
-
-    for (let i = start; i <= end; i++) {
-      const op = ops[i];
-      if (op.type === 'equal') {
-        if (startA === null) startA = op.lineA;
-        if (startB === null) startB = op.lineB;
-        countA++;
-        countB++;
-        body.push(` ${op.text}`);
-      } else if (op.type === 'delete') {
-        if (startA === null) startA = op.lineA;
-        countA++;
-        body.push(`-${op.textA}`);
-      } else {
-        if (startB === null) startB = op.lineB;
-        countB++;
-        body.push(`+${op.textB}`);
-      }
-    }
-
-    if (startA === null) {
-      // Pure insertion hunk: find preceding A line number
-      let prevA = 0;
-      for (let i = start - 1; i >= 0; i--) {
-        if (ops[i].lineA !== null) {
-          prevA = ops[i].lineA;
-          break;
-        }
-      }
-      startA = prevA;
-    }
-    if (startB === null) {
-      let prevB = 0;
-      for (let i = start - 1; i >= 0; i--) {
-        if (ops[i].lineB !== null) {
-          prevB = ops[i].lineB;
-          break;
-        }
-      }
-      startB = prevB;
-    }
-
-    out.push(`@@ -${startA},${countA} +${startB},${countB} @@`);
-    out.push(...body);
-  }
-
-  return out.join('\n');
+  const patch = createTwoFilesPatch(options.labelA || 'a/source.txt', options.labelB || 'b/revised.txt',
+    before, after, '', '', { context });
+  // jsdiff prefixes the two filenames with a visual separator.
+  return patch.replace(/^=+\r?\n/, '');
 }
 
 // ==================== 3. Word Count, Text Cleaner & Extractor ====================
 
 const TEXT_ENCODER = new TextEncoder();
-const TEXT_DECODER = new TextDecoder('utf-8', { fatal: true });
+const TEXT_DECODER = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 
 export function analyzeTextStats(text) {
   const src = String(text ?? '');
@@ -448,7 +373,7 @@ export function analyzeTextStats(text) {
   const totalChars = codePoints.length;
   const netChars = Array.from(src.replace(/\s+/g, '')).length;
 
-  const cjkMatches = src.match(/[\u3400-\u4DBF\u4E00-\u9FFF\uF900-\uFAFF]/g);
+  const cjkMatches = src.match(/\p{Script=Han}/gu);
   const cjkChars = cjkMatches ? cjkMatches.length : 0;
 
   const engMatches = src.match(/[A-Za-z]+(?:['’-][A-Za-z]+)*/g);
@@ -696,7 +621,7 @@ export function applyBatchReplace(text, find, replaceStr, options = {}) {
     while ((m = counterRe.exec(src)) !== null) {
       matchCount++;
       if (m[0].length === 0) counterRe.lastIndex++;
-      if (!counterRe.global || matchCount > 200000) break;
+      if (!counterRe.global) break;
     }
 
     const result = options.useRegex
@@ -716,7 +641,25 @@ export function applyBatchReplace(text, find, replaceStr, options = {}) {
 
 // ==================== 4. JSON / CSV Studio (RFC 4180 Compliant) ====================
 
+// JSON.parse converts numeric literals to doubles *before* invoking a reviver.
+// Keep the original token if writing the double would change the value.
+function keepExactNumber(_key, value, context) {
+  if (typeof value !== 'number') return value;
+  if (context?.source && typeof JSON.rawJSON === 'function') {
+    return context.source === String(value) ? value : JSON.rawJSON(context.source);
+  }
+  if (!Number.isFinite(value) || (Number.isInteger(value) && !Number.isSafeInteger(value))) {
+    throw new RangeError('浏览器无法无损处理长编号，请用双引号包住编号，或更新浏览器');
+  }
+  return value;
+}
+
+function isRawNumber(value) {
+  return typeof JSON.isRawJSON === 'function' && JSON.isRawJSON(value);
+}
+
 export function sortJsonKeys(value) {
+  if (isRawNumber(value)) return value;
   if (Array.isArray(value)) {
     return value.map((item) => sortJsonKeys(item));
   }
@@ -749,8 +692,10 @@ function buildErrorSnippet(text, line, column) {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
   const rawLine = lines[line - 1] ?? '';
   const caretPos = Math.max(0, Math.min(column - 1, rawLine.length));
-  const prefix = `${line} | `;
-  return `${prefix}${rawLine}\n${' '.repeat(prefix.length + caretPos)}^`;
+  const start = Math.max(0, caretPos - 50);
+  const prefix = `${line} | ${start ? '…' : ''}`;
+  const shown = rawLine.slice(start, caretPos + 60);
+  return `${prefix}${shown}\n${' '.repeat(prefix.length + caretPos - start)}^`;
 }
 
 function locateJsonError(text, message) {
@@ -767,14 +712,26 @@ function locateJsonError(text, message) {
   if (posMatch) {
     return offsetToLineColumn(text, Number(posMatch[1]));
   }
-  // 3. Fallback line-by-line scan for unmatched punctuation
-  const lines = text.replace(/\r\n?/g, '\n').split('\n');
-  const fallbackLine = Math.max(1, lines.length);
-  return { line: fallbackLine, column: 1 };
+  // WebKit can omit the position. Use its first trailing comma outside strings
+  // if present. Otherwise identify the end of the document as a starting point.
+  const visible = text.replace(/"(?:[^"\\]|\\.)*"/g, token => ' '.repeat(token.length));
+  const comma = /,\s*[}\]]/.exec(visible);
+  return offsetToLineColumn(text, comma ? comma.index + comma[0].length - 1 : text.length);
+}
+
+function jsonRepairHint(source, line, column, message) {
+  if (/浏览器/.test(message)) return message;
+  const row = source.split('\n')[line - 1] || '';
+  if (/[,][\t ]*[}\]]$/.test(row.slice(0, column))) return '请删除右括号前多余的逗号。';
+  if (/quoted|property name|object key/i.test(message)) return '请用双引号包住键名，并检查前一项的逗号。';
+  if (/escape/i.test(message)) return '请检查反斜杠后的转义字符。';
+  if (/stack|recursion/i.test(message)) return '嵌套层级过深，请拆分数据后重试。';
+  if (/end|unterminated/i.test(message)) return '请检查引号和括号是否成对闭合。';
+  return '请检查标记处及其前面的引号、逗号或括号。';
 }
 
 function computeJsonDepth(value, current = 0) {
-  if (value === null || typeof value !== 'object') return current;
+  if (value === null || typeof value !== 'object' || isRawNumber(value)) return current;
   const children = Array.isArray(value) ? value : Object.values(value);
   if (children.length === 0) return current + 1;
   let maxDepth = current + 1;
@@ -792,14 +749,14 @@ export function formatJson(input, options = {}) {
   }
 
   try {
-    let parsed = JSON.parse(source);
+    let parsed = JSON.parse(source, keepExactNumber);
     if (options.sortKeys) {
       parsed = sortJsonKeys(parsed);
     }
     const indent = options.minify ? 0 : (options.indent ?? 2);
     const formatted = indent > 0 ? JSON.stringify(parsed, null, indent) : JSON.stringify(parsed);
 
-    const type = Array.isArray(parsed) ? 'array' : parsed === null ? 'null' : typeof parsed;
+    const type = isRawNumber(parsed) ? 'number' : Array.isArray(parsed) ? 'array' : parsed === null ? 'null' : typeof parsed;
     const count = Array.isArray(parsed)
       ? parsed.length
       : parsed && typeof parsed === 'object'
@@ -830,6 +787,7 @@ export function formatJson(input, options = {}) {
         message,
         line,
         column,
+        hint: jsonRepairHint(source, line, column, message),
         snippet: buildErrorSnippet(source, line, column),
       },
     };
@@ -860,7 +818,7 @@ export function jsonToCsv(input, options = {}) {
   let list;
   if (Array.isArray(parsed)) {
     list = parsed;
-  } else if (parsed && typeof parsed === 'object') {
+  } else if (parsed && typeof parsed === 'object' && !isRawNumber(parsed)) {
     list = [parsed];
   } else {
     return { ok: false, error: 'JSON 根节点需为对象数组（如 [{...}, {...}]）或单个对象' };
@@ -870,7 +828,7 @@ export function jsonToCsv(input, options = {}) {
     return { ok: true, csv: '', headers: [], rows: [], rowCount: 0, colCount: 0, error: null };
   }
 
-  const allObjects = list.every((item) => item !== null && typeof item === 'object' && !Array.isArray(item));
+  const allObjects = list.every((item) => item !== null && typeof item === 'object' && !Array.isArray(item) && !isRawNumber(item));
   const allArrays = list.every((item) => Array.isArray(item));
 
   let headers = [];
@@ -917,7 +875,9 @@ function inferCsvScalar(raw) {
   if (raw === 'null') return null;
   if (/^-?(?:0|[1-9]\d*)(?:\.\d+)?$/.test(raw)) {
     const num = Number(raw);
-    if (Number.isSafeInteger(num) || (Number.isFinite(num) && !Number.isInteger(num))) return num;
+    // An account number or exact decimal must survive type inference.
+    if (Number.isSafeInteger(num) && String(num) === raw) return num;
+    if (Number.isFinite(num) && !Number.isInteger(num) && String(num) === raw) return num;
   }
   return raw;
 }
@@ -925,6 +885,16 @@ function inferCsvScalar(raw) {
 /**
  * Full RFC 4180 CSV parser backed by vendored PapaParse (MIT).
  */
+export function detectDelimiter(csvText, fileName = '') {
+  if (/\.tsv$/i.test(fileName)) return '\t';
+  const sample = String(csvText ?? '').slice(0, 64000);
+  if (!sample) return ',';
+  // Inspect complete records, ignoring delimiters inside quoted fields.
+  const choices = [',', '\t', ';'];
+  const result = Papa.parse(sample, { preview: 12, delimitersToGuess: choices });
+  return choices.includes(result.meta.delimiter) ? result.meta.delimiter : ',';
+}
+
 export function parseCsvRecords(csvText, delimiter = ',') {
   const src = String(csvText ?? '').replace(/^\uFEFF/, '');
   if (src === '') return { ok: true, records: [], error: null };
@@ -1157,7 +1127,7 @@ export function formatTimestampInfo(ms, detectedUnit = 'ms', nowMs = Date.now(),
   const absOff = Math.abs(offsetMin);
   const tzOffset = `UTC${sign}${pad2(Math.floor(absOff / 60))}:${pad2(absOff % 60)}`;
 
-  const localDate = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  const localDate = `${String(d.getFullYear()).padStart(4, '0')}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
   const localTime = `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}`;
   const localDatetimeInput = `${localDate}T${localTime}`;
   const localFormatted = `${localDate} ${localTime}.${pad3(d.getMilliseconds())} (${tzOffset})`;
@@ -1211,67 +1181,29 @@ export function parseTimestamp(input, options = {}) {
     return formatTimestampInfo(nowMs, 'ms', nowMs);
   }
 
-  // Exact integer timestamps via BigInt to preserve 19-digit nanosecond precision without IEEE-754 loss
-  if (/^-?\d+$/.test(raw)) {
-    const big = BigInt(raw);
-    const absBig = big < 0n ? -big : big;
-
-    let unit = forceUnit;
-    if (unit === 'auto') {
-      if (absBig >= 100000000000000000n) unit = 'ns';
-      else if (absBig >= 100000000000000n) unit = 'us';
-      else if (absBig >= 100000000000n) unit = 'ms';
-      else unit = 's';
+  // Parse the integral and fractional digits separately, including negative
+  // pre-epoch instants. Converting via Number would destroy sub-ms precision.
+  const numeric = /^(-?)(\d+)(?:\.(\d+))?$/.exec(raw);
+  if (numeric) {
+    const integer = BigInt(numeric[2]);
+    const fraction = numeric[3] || '';
+    const unit = forceUnit !== 'auto' ? forceUnit
+      : integer >= 100000000000000000n ? 'ns'
+      : integer >= 100000000000000n ? 'us'
+      : integer >= 100000000000n ? 'ms' : 's';
+    const places = { s: 9, ms: 6, us: 3, ns: 0 }[unit];
+    if (places === undefined || fraction.slice(places).replace(/0/g, '')) {
+      return { ok: false, error: '最小精度为 1 纳秒，请检查单位与小数位数' };
     }
-
-    let msBig;
-    let extra = {};
-    if (unit === 'ns') {
-      msBig = floorDivBig(big, NS_PER_MS_BIG);
-      const subSecNs = posModBig(big, NS_PER_SEC_BIG).toString().padStart(9, '0');
-      extra = { nanoseconds: big.toString(), subSecNs };
-    } else if (unit === 'us') {
-      msBig = floorDivBig(big, 1000n);
-      extra = { nanoseconds: (big * 1000n).toString() };
-    } else if (unit === 'ms') {
-      msBig = big;
-      extra = { nanoseconds: (big * NS_PER_MS_BIG).toString() };
-    } else {
-      msBig = big * 1000n;
-      extra = { nanoseconds: (big * NS_PER_SEC_BIG).toString() };
-    }
-
-    if (msBig < -MAX_DATE_MS_BIG || msBig > MAX_DATE_MS_BIG) {
+    const digits = fraction.slice(0, places).padEnd(places, '0');
+    const nanos = BigInt(numeric[1] + integer.toString() + digits);
+    const millis = floorDivBig(nanos, NS_PER_MS_BIG);
+    if (millis < -MAX_DATE_MS_BIG || millis > MAX_DATE_MS_BIG) {
       return { ok: false, error: '时间戳超出有效日期范围' };
     }
-    return formatTimestampInfo(Number(msBig), unit, nowMs, extra);
-  }
-
-  // Floating-point numeric timestamp
-  if (/^-?\d+\.\d+$/.test(raw)) {
-    const num = Number(raw);
-    if (!Number.isFinite(num)) {
-      return { ok: false, error: '无效的数字时间戳' };
-    }
-
-    if (forceUnit === 's') {
-      return formatTimestampInfo(Math.round(num * 1000), 's', nowMs);
-    }
-    if (forceUnit === 'ms') {
-      return formatTimestampInfo(Math.round(num), 'ms', nowMs);
-    }
-
-    const abs = Math.abs(num);
-    if (abs >= 1e17) {
-      return formatTimestampInfo(Math.round(num / 1e6), 'ns', nowMs);
-    }
-    if (abs >= 1e14) {
-      return formatTimestampInfo(Math.round(num / 1e3), 'us', nowMs);
-    }
-    if (abs >= 1e11) {
-      return formatTimestampInfo(Math.round(num), 'ms', nowMs);
-    }
-    return formatTimestampInfo(Math.round(num * 1000), 's', nowMs);
+    const subSecNs = unit === 'ns' || nanos % NS_PER_MS_BIG
+      ? posModBig(nanos, NS_PER_SEC_BIG).toString().padStart(9, '0') : undefined;
+    return formatTimestampInfo(Number(millis), unit, nowMs, { nanoseconds: nanos.toString(), subSecNs });
   }
 
   // Strict ISO-8601 with explicit timezone (reject calendar or H/M/S rollover and keep sub-ms ns)
@@ -1295,7 +1227,9 @@ export function parseTimestamp(input, options = {}) {
     if (month < 0 || month > 11 || day < 1 || day > 31) {
       return { ok: false, error: '日期数值超出日历范围' };
     }
-    const utcCheck = new Date(Date.UTC(year, month, day, hour, minute, second, milli));
+    const utcCheck = new Date(0);
+    utcCheck.setUTCFullYear(year, month, day);
+    utcCheck.setUTCHours(hour, minute, second, milli);
     if (
       utcCheck.getUTCFullYear() !== year ||
       utcCheck.getUTCMonth() !== month ||
@@ -1349,7 +1283,9 @@ export function parseTimestamp(input, options = {}) {
     if (month < 0 || month > 11 || day < 1 || day > 31) {
       return { ok: false, error: '日期数值超出日历范围' };
     }
-    const d = new Date(year, month, day, hour, minute, second, milli);
+    const d = new Date(0);
+    d.setFullYear(year, month, day);
+    d.setHours(hour, minute, second, milli);
     if (
       d.getFullYear() === year &&
       d.getMonth() === month &&
@@ -1359,7 +1295,10 @@ export function parseTimestamp(input, options = {}) {
       d.getSeconds() === second &&
       d.getMilliseconds() === milli
     ) {
-      return formatTimestampInfo(d.getTime(), 'date', nowMs);
+      if (fracRaw.length <= 3) return formatTimestampInfo(d.getTime(), 'date', nowMs);
+      const subSecNs = fracRaw.padEnd(9, '0');
+      const nanos = BigInt(Math.floor(d.getTime() / 1000)) * NS_PER_SEC_BIG + BigInt(subSecNs);
+      return formatTimestampInfo(d.getTime(), 'date', nowMs, { nanoseconds: nanos.toString(), subSecNs });
     }
     return { ok: false, error: '日期数值超出日历范围' };
   }
@@ -1370,6 +1309,21 @@ export function parseTimestamp(input, options = {}) {
   }
 
   return formatTimestampInfo(parsedMs, 'date', nowMs);
+}
+
+/** Keep the input unit when possible, including a negative subsecond remainder. */
+export function offsetTimestamp(info, deltaSeconds) {
+  if (!info?.ok || !Number.isSafeInteger(deltaSeconds)) return null;
+  const nanos = BigInt(info.nanoseconds) + BigInt(deltaSeconds) * NS_PER_SEC_BIG;
+  const resolved = parseTimestamp(nanos.toString(), { unit: 'ns' });
+  if (!resolved.ok) return null;
+  const scale = { ns: 1n, us: 1000n, ms: NS_PER_MS_BIG, s: NS_PER_SEC_BIG }[info.detectedUnit];
+  if (scale && nanos % scale === 0n) {
+    const raw = (nanos / scale).toString();
+    if (parseTimestamp(raw).nanoseconds === nanos.toString()) return raw;
+  }
+  // Crossing a detection boundary must not silently change a unit.
+  return resolved.isoUtc;
 }
 
 // ==================== Pure-JS FIPS 180-4 SHA-256 Fallback ====================

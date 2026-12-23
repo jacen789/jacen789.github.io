@@ -23,7 +23,7 @@ import {
   createToast,
   downloadBlob as triggerBlobDownload,
   el,
-  handoffReceive,
+  readImageHandoff,
   handoffSend,
   isImeEvent,
   registerServiceWorker,
@@ -49,28 +49,33 @@ export const DEFAULT_PREFS = Object.freeze({
   showHistogram: true,
 });
 
+export function normalizeDimension(value) {
+  if (value === '' || !Number.isFinite(Number(value))) return '';
+  return String(Math.min(12000, Math.max(32, Math.round(Number(value)))));
+}
+
 export function loadPrefs(storage = gameStorage({ silent: true })) {
   const merged = { ...DEFAULT_PREFS };
   const parsed = readJson(PREFS_STORAGE_KEY, null, { storage });
   if (!parsed || typeof parsed !== 'object') return merged;
 
-  if (parsed.format && OUTPUT_FORMATS[parsed.format]) merged.format = parsed.format;
+  if (Object.hasOwn(OUTPUT_FORMATS, parsed.format)) merged.format = parsed.format;
   if (Number.isFinite(Number(parsed.quality))) {
     merged.quality = Math.min(100, Math.max(10, Math.round(Number(parsed.quality))));
   }
-  if (parsed.resizePreset && RESIZE_PRESETS[parsed.resizePreset]) {
+  if (Object.hasOwn(RESIZE_PRESETS, parsed.resizePreset)) {
     merged.resizePreset = parsed.resizePreset;
   }
   if (typeof parsed.customW === 'string' || typeof parsed.customW === 'number') {
-    merged.customW = String(parsed.customW);
+    merged.customW = normalizeDimension(parsed.customW);
   }
   if (typeof parsed.customH === 'string' || typeof parsed.customH === 'number') {
-    merged.customH = String(parsed.customH);
+    merged.customH = normalizeDimension(parsed.customH);
   }
-  if (parsed.frameStyle && FRAME_STYLES[parsed.frameStyle]) {
+  if (Object.hasOwn(FRAME_STYLES, parsed.frameStyle)) {
     merged.frameStyle = parsed.frameStyle;
   }
-  merged.watermarkEnabled = Boolean(parsed.watermarkEnabled);
+  merged.watermarkEnabled = parsed.watermarkEnabled === true;
   if (typeof parsed.watermarkText === 'string') {
     merged.watermarkText = parsed.watermarkText.slice(0, 48);
   }
@@ -83,7 +88,7 @@ export function loadPrefs(storage = gameStorage({ silent: true })) {
   if (Number.isFinite(Number(parsed.watermarkScale))) {
     merged.watermarkScale = Math.min(180, Math.max(60, Math.round(Number(parsed.watermarkScale))));
   }
-  if (parsed.compareMode === 'split' || parsed.compareMode === 'side') {
+  if (['split', 'side', 'output'].includes(parsed.compareMode)) {
     merged.compareMode = parsed.compareMode;
   }
   if (typeof parsed.showHistogram === 'boolean') {
@@ -513,12 +518,13 @@ function initPixelLabStudio() {
 
   const els = bindIds('', `
     fileInput welcomeStage loupeWorkspace telemetryBar telemetrySizes telemetrySavings
-    telemetryDims telemetryFmt privacyIdlePill btnQueueUndo btnHeaderImport btnHeaderSample
-    btnHeaderExport btnWelcomeImport btnWelcomeSample btnModeSplit btnModeSide
+    telemetryDims telemetryFmt privacyIdlePill btnQueueUndo btnHeaderImport stageStatus
+    exportName exportSummary exifEmpty gpsTitle btnGpsDetails customSizeRow resizeNote
+    btnHeaderExport btnWelcomeImport btnWelcomeSample btnModeSplit btnModeSide btnModeOutput stageColumn
     btnHoldOriginal btnToggleHist btnResetView compareViewport splitStage sideStage
     imgBefore imgAfter imgSideBefore imgSideAfter labelOrigSize labelOutSize sideOrigSize
     sideOutSize splitDivider peekBanner processingPill histogramHud histogramCanvas histMean
-    histShadow histHighlight queueSummary queueStrip btnQueueAdd btnQueueClear formatHint
+    histShadow histHighlight outputInfo importProgress queueSummary queueStrip btnQueueAdd btnQueueClear formatHint
     btnFmtAvif avifStatus qualityControl qualitySlider qualityValue pngLosslessNote
     resizeReadout inputCustomW inputCustomH exifByteOrder gpsAlertBanner gpsCoordsText
     exifList watermarkToggle watermarkOptions watermarkText watermarkOpacity
@@ -548,11 +554,29 @@ function initPixelLabStudio() {
     renderEpoch: 0,
     batchEpoch: 0,
     dragDepth: 0,
-    activeCanvas: null,
+    activeOutput: null,
     isBatchExporting: false,
     clearArmTimer: null,
     clearedBackup: null,
+    importEpoch: 0,
+    importCount: 0,
+    exportEpoch: 0,
+    readyId: null,
+    gpsVisibleId: null,
+    invalidSettings: false,
   };
+
+  const compact = matchMedia('(max-width: 980px), (pointer: coarse) and (max-height: 540px)');
+  if (compact.matches && typeof readJson(PREFS_STORAGE_KEY, {}, { storage: gameStorage({ silent: true }) })?.showHistogram !== 'boolean') {
+    state.prefs.showHistogram = false;
+  }
+
+  function showPreview() {
+    if (compact.matches) appEl.querySelector('.mobile-pages button')?.click();
+  }
+  function currentResult(item, signature = buildSettingsSignature(state.prefs)) {
+    return Boolean(!state.invalidSettings && item?.processedBlob && item.settingsSignature === signature);
+  }
 
   // ================= Utility UI Helpers =================
   const _toast = createToast(els.toast, 2600, 'hidden');
@@ -582,7 +606,7 @@ function initPixelLabStudio() {
     }
     if (els.btnQueueClear) {
       delete els.btnQueueClear.dataset.armed;
-      els.btnQueueClear.textContent = '清空队列';
+      els.btnQueueClear.textContent = '清空';
     }
   }
 
@@ -598,8 +622,8 @@ function initPixelLabStudio() {
 
   function clearActivePreview() {
     setPeekingOriginal(false);
-    zeroCanvas(state.activeCanvas);
-    state.activeCanvas = null;
+    state.activeOutput = null;
+    state.readyId = null;
     for (const imgEl of [els.imgBefore, els.imgAfter, els.imgSideBefore, els.imgSideAfter]) {
       if (imgEl) imgEl.removeAttribute('src');
     }
@@ -640,8 +664,9 @@ function initPixelLabStudio() {
     const isLossy = fmtMeta.lossy;
     els.qualityControl.hidden = !isLossy;
     document.querySelector('.quality-launch').hidden = !isLossy;
-    document.getElementById('output-info').textContent =
-      '导出为 ' + p.format.toUpperCase() + (isLossy ? ' · 质量 ' + p.quality + '%' : ' · 无损') + ' · 清除 EXIF 与定位';
+    els.outputInfo.textContent =
+      fmtMeta.label + (isLossy ? ' · 质量 ' + p.quality + '%' : ' · 无损') + ' · 移除 EXIF 与定位' +
+      (p.watermarkEnabled && p.watermarkText.trim() ? ' · 含文字水印' : '');
     els.pngLosslessNote.hidden = isLossy;
 
     // Quality slider & presets
@@ -657,8 +682,15 @@ function initPixelLabStudio() {
     for (const btn of els.resizeBtns) {
       btn.setAttribute('aria-pressed', String(btn.dataset.resize === p.resizePreset));
     }
-    els.inputCustomW.value = p.customW;
-    els.inputCustomH.value = p.customH;
+    if (document.activeElement !== els.inputCustomW) els.inputCustomW.value = p.customW;
+    if (document.activeElement !== els.inputCustomH) els.inputCustomH.value = p.customH;
+    els.customSizeRow.hidden = p.resizePreset !== 'custom';
+    state.invalidSettings = p.resizePreset === 'custom' && [els.inputCustomW, els.inputCustomH].some((input) => !input.validity.valid);
+    els.resizeNote.textContent = state.invalidSettings ? '请输入 32 到 12000 之间的整数，或留空。' :
+      p.resizePreset === 'custom' ? '等比缩小，允许只填一边。范围为 32 至 12000 像素。' :
+      p.resizePreset === 'original' ? '保留原图尺寸，不裁切。' :
+      p.resizePreset.startsWith('max') ? '按长边等比缩小，尺寸不足时不放大。' : '从中心裁切，导出前请检查画面边缘。';
+    els.resizeNote.classList.toggle('invalid', state.invalidSettings);
     const presetMeta = RESIZE_PRESETS[p.resizePreset] || RESIZE_PRESETS.original;
     els.resizeReadout.textContent = presetMeta.label;
 
@@ -670,7 +702,7 @@ function initPixelLabStudio() {
     // Watermark controls
     els.watermarkToggle.checked = p.watermarkEnabled;
     els.watermarkOptions.hidden = !p.watermarkEnabled;
-    els.watermarkText.value = p.watermarkText;
+    if (document.activeElement !== els.watermarkText) els.watermarkText.value = p.watermarkText;
     for (const btn of els.wmPosBtns) {
       btn.setAttribute('aria-pressed', String(btn.dataset.pos === p.watermarkPosition));
     }
@@ -685,17 +717,33 @@ function initPixelLabStudio() {
     els.watermarkScaleVal.textContent = `${scaleDisplay}×`;
     syncRangeSlider(els.watermarkScale);
 
-    // Compare mode & histogram visibility
-    const isSplit = p.compareMode !== 'side';
-    els.btnModeSplit.setAttribute('aria-pressed', String(isSplit));
-    els.btnModeSide.setAttribute('aria-pressed', String(!isSplit));
-    els.compareViewport.dataset.mode = isSplit ? 'split' : 'side';
-    els.splitStage.hidden = !isSplit;
-    els.sideStage.hidden = isSplit;
-
-    els.btnToggleHist.setAttribute('aria-pressed', String(p.showHistogram));
-    els.histogramHud.hidden = !p.showHistogram;
+    syncView();
   }
+
+  function syncView() {
+    const p = state.prefs;
+    // A compact inspector needs the whole output visible for checking an
+    // applied watermark. Preserve the selected comparison view on return.
+    const proof = compact.matches && els.stageColumn.hasAttribute('data-mobile-away');
+    const mode = proof ? 'output' : p.compareMode;
+    els.btnModeSplit.setAttribute('aria-pressed', String(mode === 'split'));
+    els.btnModeSide.setAttribute('aria-pressed', String(mode === 'side'));
+    els.btnModeOutput.setAttribute('aria-pressed', String(mode === 'output'));
+    els.compareViewport.dataset.mode = mode;
+    els.splitStage.hidden = mode === 'side';
+    els.sideStage.hidden = mode !== 'side';
+    els.splitDivider.hidden = mode !== 'split';
+    els.btnToggleHist.setAttribute('aria-pressed', String(p.showHistogram));
+    els.histogramHud.hidden = !p.showHistogram || proof;
+  }
+
+  function fitInspector() {
+    syncView();
+    if (compact.matches && els.stageColumn.hasAttribute('data-mobile-away')) setZoomMode('fit');
+    else updateStageGeometry();
+  }
+  new MutationObserver(fitInspector).observe(els.stageColumn, { attributes: true, attributeFilter: ['data-mobile-away'] });
+  compact.addEventListener('change', fitInspector);
 
   // ================= Viewport Sizing, Split & Pan =================
   function setSplitPct(pct) {
@@ -711,9 +759,11 @@ function initPixelLabStudio() {
     if (!item || !item.layout) return;
     const outW = item.layout.outW;
     const outH = item.layout.outH;
-    const vpW = Math.max(120, els.compareViewport.clientWidth - 20);
-    const vpH = Math.max(120, els.compareViewport.clientHeight - 20);
-    const sidePaneW = Math.max(80, els.compareViewport.clientWidth / 2 - 14);
+    const vpW = Math.max(1, els.compareViewport.clientWidth - 12);
+    const vpH = Math.max(1, els.compareViewport.clientHeight - 12);
+    const sidePane = els.sideStage.querySelector('.side-pane-inner');
+    const sidePaneW = Math.max(1, sidePane.clientWidth - 8);
+    const sidePaneH = Math.max(1, sidePane.clientHeight - 8);
 
     els.compareViewport.dataset.zoom = state.zoomMode;
 
@@ -722,7 +772,7 @@ function initPixelLabStudio() {
       const dispW = Math.max(1, Math.round(outW * fitScale));
       const dispH = Math.max(1, Math.round(outH * fitScale));
 
-      const sideScale = Math.min(sidePaneW / outW, vpH / outH, 1);
+      const sideScale = Math.min(sidePaneW / outW, sidePaneH / outH, 1);
       const sDispW = Math.max(1, Math.round(outW * sideScale));
       const sDispH = Math.max(1, Math.round(outH * sideScale));
 
@@ -737,7 +787,7 @@ function initPixelLabStudio() {
       els.compareViewport.style.setProperty('--pan-y', '0px');
     } else {
       const factor = state.zoomMode === '2' ? 2 : 1;
-      const pane = state.prefs.compareMode === 'side'
+      const pane = els.compareViewport.dataset.mode === 'side'
         ? els.sideStage.querySelector('.side-pane-inner') : els.splitStage;
       const maxPanX = Math.max(0, (outW * factor - pane.clientWidth) / 2);
       const maxPanY = Math.max(0, (outH * factor - pane.clientHeight) / 2);
@@ -786,13 +836,10 @@ function initPixelLabStudio() {
     const ctx = histCanvas.getContext('2d');
     if (!ctx) return;
 
-    const srcCtx = canvasSource.getContext('2d', { willReadFrequently: true });
-    if (!srcCtx) return;
-
     // Sample efficiently by downscaling large images into a small analysis buffer
     const maxSample = 240;
-    const sw = canvasSource.width;
-    const sh = canvasSource.height;
+    const sw = canvasSource.naturalWidth || canvasSource.width;
+    const sh = canvasSource.naturalHeight || canvasSource.height;
     const scale = Math.min(1, maxSample / Math.max(sw, sh));
     const aw = Math.max(1, Math.round(sw * scale));
     const ah = Math.max(1, Math.round(sh * scale));
@@ -867,57 +914,54 @@ function initPixelLabStudio() {
 
   // ================= EXIF Panel Rendering =================
   function renderExifPanel(item) {
-    if (!item) {
-      els.exifByteOrder.hidden = true;
-      els.gpsAlertBanner.hidden = true;
-      els.exifList.replaceChildren(el('div', 'exif-empty', '导入图片后将自动解析 JPEG 二进制 EXIF 与 GPS 标签'));
-      return;
-    }
-
-    const exif = item.exif;
+    const exif = item?.exif;
     const summary = formatExifSummary(exif);
+    const reveal = Boolean(item && item.id === state.gpsVisibleId);
     els.exifByteOrder.hidden = !exif?.byteOrder;
     if (exif?.byteOrder) els.exifByteOrder.textContent = exif.byteOrder === 'II' ? 'TIFF · LE' : 'TIFF · BE';
-
     els.gpsAlertBanner.hidden = !summary.gpsAlert;
-    if (summary.gpsAlert) {
-      els.gpsCoordsText.textContent = summary.gpsText
-        ? `${summary.gpsText} · 导出时将自动彻底剥离`
-        : '原图含 GPS 地理位置元数据，导出时将自动清除';
-    }
+    els.gpsTitle.textContent = item?.sample ? '样片含模拟定位' : '原图含定位';
+    els.btnGpsDetails.hidden = !summary.gpsText;
+    els.btnGpsDetails.setAttribute('aria-expanded', String(reveal));
+    els.btnGpsDetails.textContent = reveal ? '隐藏坐标' : '查看坐标';
+    els.gpsCoordsText.textContent = reveal && summary.gpsText ? summary.gpsText : '导出时移除 GPS 坐标';
 
     const rows = [];
-    const addRow = (label, value, isGpsWarn = false) => {
-      if (value) rows.push(el('dt', null, label), el('dd', isGpsWarn ? 'is-gps-warn' : '', value));
+    const addRow = (label, value) => {
+      if (value) rows.push(el('dt', null, label), el('dd', null, value));
     };
-
     if (summary.hasExif) {
-      addRow('机身型号', summary.camera);
-      addRow('镜头信息', exif.lensModel);
+      addRow('机身', summary.camera);
+      addRow('镜头', exif.lensModel);
       addRow('拍摄时间', summary.dateTime);
-      addRow('曝光参数', summary.settings);
-      addRow('方向标记', summary.orientationLabel);
-      addRow('GPS 隐私', summary.gpsAlert ? summary.gpsText || '已检测到坐标（将剥离）' : '未检测到 GPS', summary.gpsAlert);
+      addRow('曝光', summary.settings);
+      addRow('方向', summary.orientationLabel);
+      if (!summary.gpsAlert) addRow('位置', '未检出 GPS 标签');
     }
-
-    els.exifList.replaceChildren(
-      ...(rows.length ? rows : [el('div', 'exif-empty', '未检测到 EXIF 元数据（当前文件无拍摄隐私标签）')]),
-    );
+    els.exifList.replaceChildren(...rows);
+    els.exifList.hidden = !rows.length;
+    els.exifEmpty.hidden = Boolean(rows.length);
+    els.exifEmpty.textContent = !item ? '选图后可在这里查看 JPEG 拍摄信息。'
+      : item.originalFile.type === 'image/jpeg' ? '未读到可识别的 JPEG 拍摄信息。'
+      : '此格式不提供拍摄信息预览。导出时仍会重新绘制图像。';
   }
+
+  els.btnGpsDetails.addEventListener('click', () => {
+    const item = getActiveItem();
+    if (!item) return;
+    state.gpsVisibleId = item.id === state.gpsVisibleId ? null : item.id;
+    renderExifPanel(item);
+  });
 
   // ================= Telemetry & Queue Strip Rendering =================
   function syncBatchExportButton() {
     const count = state.items.length;
-    els.btnExportAll.disabled = state.isBatchExporting || count === 0;
-    if (count >= 2) {
-      els.btnExportAll.title = `将队列中 ${count} 张无 EXIF 图片一键打包为单个 ZIP 文件`;
-      els.btnExportAll.setAttribute('aria-label', `批量打包 ZIP（共 ${count} 张图片）`);
-    } else if (count === 1) {
-      els.btnExportAll.title = '当前队列仅 1 张图片，将直接导出单图';
-      els.btnExportAll.setAttribute('aria-label', '批量打包 ZIP（当前 1 张，直接导出单图）');
-    } else {
-      els.btnExportAll.removeAttribute('title');
-      els.btnExportAll.removeAttribute('aria-label');
+    const signature = buildSettingsSignature(state.prefs);
+    const done = state.items.filter((item) => currentResult(item, signature)).length;
+    els.btnExportAll.disabled = state.isBatchExporting || state.importCount > 0 || count < 2 || done !== count;
+    els.btnExportAll.hidden = count < 2;
+    if (!state.isBatchExporting) {
+      els.btnExportAllLabel.textContent = state.importCount ? '正在导入…' : done < count ? `已处理 ${done}/${count}` : `打包 ZIP · ${count} 张`;
     }
   }
 
@@ -930,8 +974,13 @@ function initPixelLabStudio() {
     els.privacyIdlePill.hidden = hasFiles;
     els.btnHeaderExport.hidden = !hasFiles;
 
-    const hasProcessed = Boolean(item && item.processedBlob);
+    const hasProcessed = currentResult(item) && item.id === state.readyId;
+    els.btnHeaderExport.disabled = !hasProcessed;
     els.btnExportCurrent.disabled = !hasProcessed;
+    els.exportName.textContent = item?.name || '选图后即可保存或分享。';
+    els.exportSummary.textContent = !item ? '' : state.invalidSettings ? '请先修正尺寸' : '正在处理…';
+    els.stageStatus.hidden = !item?.exif?.hasGps;
+    els.stageStatus.textContent = item?.sample ? '样片 · 模拟定位' : '原图含定位 · 导出时移除';
     syncBatchExportButton();
     els.btnCopyClipboard.disabled = !hasProcessed;
     if (els.btnShareCurrent) els.btnShareCurrent.disabled = !hasProcessed;
@@ -940,11 +989,11 @@ function initPixelLabStudio() {
     if (!item) return;
 
     const origText = formatBytes(item.originalSize);
-    const outText = item.processedSize ? formatBytes(item.processedSize) : '…';
+    const outText = hasProcessed ? formatBytes(item.processedSize) : '…';
     els.telemetrySizes.textContent = `原图 ${origText} → 导出 ${outText}`;
     const meter = els.telemetryBar.querySelector('.size-meter');
     const maxSize = Math.max(item.originalSize, item.processedSize || 0, 1);
-    meter.hidden = !item.processedSize || !item.originalSize;
+    meter.hidden = !hasProcessed || !item.originalSize;
     meter.style.setProperty('--source', item.originalSize / maxSize * 100 + '%');
     meter.style.setProperty('--result', (item.processedSize || 0) / maxSize * 100 + '%');
     els.labelOrigSize.textContent = origText;
@@ -952,32 +1001,44 @@ function initPixelLabStudio() {
     els.labelOutSize.textContent = outText;
     els.sideOutSize.textContent = outText;
 
-    if (item.processedSize) {
+    if (hasProcessed) {
       const sav = computeSavings(item.originalSize, item.processedSize);
       els.telemetrySavings.textContent = sav.label;
       els.telemetrySavings.dataset.state = sav.isSmaller ? 'saved' : sav.isLarger ? 'larger' : 'same';
     } else {
-      els.telemetrySavings.textContent = '计算中…';
+      els.telemetrySavings.textContent = state.invalidSettings ? '检查尺寸' : '计算中…';
       els.telemetrySavings.dataset.state = 'same';
     }
 
-    if (item.layout) {
+    if (hasProcessed && item.layout) {
       els.telemetryDims.textContent = `${item.layout.outW} × ${item.layout.outH}`;
     } else {
-      els.telemetryDims.textContent = `${item.srcW} × ${item.srcH}`;
+      els.telemetryDims.textContent = '—';
     }
 
     const fmtKey = Object.keys(OUTPUT_FORMATS).find(
       (k) => OUTPUT_FORMATS[k].mime === item.mimeType,
     ) || state.prefs.format;
-    els.telemetryFmt.textContent = (OUTPUT_FORMATS[fmtKey] || OUTPUT_FORMATS.webp).label;
+    els.telemetryFmt.textContent = (OUTPUT_FORMATS[hasProcessed ? fmtKey : state.prefs.format] || OUTPUT_FORMATS.webp).label;
+    if (hasProcessed) {
+      els.exportSummary.textContent = `${els.telemetryFmt.textContent} · ${els.telemetryDims.textContent} · ${outText}` +
+        (state.prefs.watermarkEnabled && state.prefs.watermarkText.trim() ? ' · 含水印' : '');
+    }
+  }
+
+  function queueLabel(item) {
+    if (item.sample) return '山间天文台';
+    const short = [...item.name];
+    return short.length > 15 ? short.slice(0, 7).join('') + '…' + short.slice(-6).join('') : item.name;
   }
 
   function renderQueueStrip() {
     syncBatchExportButton();
     const count = state.items.length;
     const totalOrig = state.items.reduce((acc, it) => acc + it.originalSize, 0);
-    const allProcessed = state.items.every((it) => it.processedSize > 0);
+    const signature = buildSettingsSignature(state.prefs);
+    const done = state.items.filter((it) => currentResult(it, signature)).length;
+    const allProcessed = done === count;
     const totalOut = state.items.reduce((acc, it) => acc + (it.processedSize || 0), 0);
 
     if (count === 0) {
@@ -988,14 +1049,18 @@ function initPixelLabStudio() {
 
     if (allProcessed && totalOrig > 0) {
       const totalSav = computeSavings(totalOrig, totalOut);
-      els.queueSummary.textContent = `${count} 张 · 共 ${formatBytes(totalOrig)} → ${formatBytes(totalOut)}（${totalSav.label}）`;
+      els.queueSummary.textContent = `${count} 张 · ${formatBytes(totalOut)}` + (count > 1 ? ' · ' + totalSav.label : '');
     } else {
-      els.queueSummary.textContent = `${count} 张 · 原图共 ${formatBytes(totalOrig)}`;
+      els.queueSummary.textContent = state.invalidSettings ? `${count} 张 · 需修正尺寸` : `${done}/${count} 已处理`;
     }
 
+    els.queueStrip.setAttribute('aria-label', els.queueSummary.textContent);
+    const focused = document.activeElement;
+    const focusedId = focused?.closest?.('.queue-card')?.dataset.id;
+    const scroll = els.queueStrip.scrollLeft;
     els.queueStrip.replaceChildren(
       ...state.items.map((item) => {
-        const sav = item.processedSize ? computeSavings(item.originalSize, item.processedSize) : null;
+        const sav = currentResult(item, signature) ? computeSavings(item.originalSize, item.processedSize) : null;
         const isActive = item.id === state.activeId;
         return el(
           'div',
@@ -1010,7 +1075,8 @@ function initPixelLabStudio() {
               type: 'button',
               className: 'queue-select',
               'aria-current': String(isActive),
-              'aria-label': `选择 ${item.name}`,
+              title: item.name,
+              'aria-description': item.name,
               onClick: () => selectItem(item.id),
             },
             el(
@@ -1022,8 +1088,8 @@ function initPixelLabStudio() {
             el(
               'span',
               'queue-info',
-              el('span', 'queue-name', item.name),
-              el('span', 'queue-sizes', item.processedSize ? `${formatBytes(item.originalSize)} → ${formatBytes(item.processedSize)}` : `${formatBytes(item.originalSize)} → 待处理`),
+              el('span', 'queue-name', queueLabel(item)),
+              el('span', 'queue-sizes', sav ? `${formatBytes(item.originalSize)} → ${formatBytes(item.processedSize)}` : item.failure || `${formatBytes(item.originalSize)} · 待处理`),
               el('span', { className: 'queue-badge', dataset: { state: sav ? (sav.isSmaller ? 'saved' : sav.isLarger ? 'larger' : 'same') : 'pending' } }, sav ? sav.label : '队列等待中'),
             ),
           ),
@@ -1032,10 +1098,16 @@ function initPixelLabStudio() {
             className: 'queue-remove',
             'aria-label': `移除 ${item.name}`,
             onClick: () => removeQueueItem(item.id),
-          }, '×'),
+          }, el('span', { 'aria-hidden': 'true' }, '×')),
         );
       }),
     );
+    els.queueStrip.scrollLeft = scroll;
+    if (focusedId) {
+      const selector = focused.classList.contains('queue-remove') ? '.queue-remove' : '.queue-select';
+      const button = els.queueStrip.querySelector(`[data-id="${focusedId}"] ${selector}`);
+      button?.focus({ preventScroll: true });
+    }
   }
 
   // ================= Processing Pipeline =================
@@ -1057,46 +1129,50 @@ function initPixelLabStudio() {
     };
   }
 
-  async function processItem(item, { includeReference = false, keepCanvas = false } = {}) {
+  // Prepare both URLs before touching the active result. A slower previous
+  // render can finish after a newer one, including after a clear / undo.
+  async function processItem(item, { includeReference = false, current }) {
     const sig = buildSettingsSignature(state.prefs);
-    const needsRef =
-      includeReference &&
-      (state.prefs.frameStyle !== 'none' || ['1:1', '3:4', '16:9'].includes(state.prefs.resizePreset));
-
+    const needsRef = includeReference && (state.prefs.frameStyle !== 'none' ||
+      ['1:1', '3:4', '16:9'].includes(state.prefs.resizePreset));
     const result = await renderProcessedCanvas(item.img, getRenderOptions(needsRef));
-
-    if (item.processedUrl) URL.revokeObjectURL(item.processedUrl);
-    if (item.referenceUrl) {
-      URL.revokeObjectURL(item.referenceUrl);
-      item.referenceUrl = null;
-    }
-
-    item.processedBlob = result.blob;
-    item.processedSize = result.blob.size;
-    item.processedUrl = URL.createObjectURL(result.blob);
-    item.layout = result.layout;
-    item.mimeType = result.mimeType;
-    item.settingsSignature = sig;
-
-    if (result.referenceCanvas) {
-      try {
-        if (needsRef) {
-          const refMime = state.supportedFormats.webp ? 'image/webp' : 'image/png';
-          const refBlob = await new Promise((resolve) => result.referenceCanvas.toBlob(resolve, refMime, 0.99));
-          if (refBlob) {
-            item.referenceUrl = URL.createObjectURL(refBlob);
-          }
-        }
-      } finally {
-        zeroCanvas(result.referenceCanvas);
+    let outputUrl;
+    let referenceUrl;
+    try {
+      if (!current()) return false;
+      if (needsRef && result.referenceCanvas) {
+        const ref = await new Promise((resolve) => result.referenceCanvas.toBlob(resolve, 'image/png'));
+        if (!ref) throw new Error('无法生成对照图，请缩小尺寸');
+        if (!current()) return false;
+        referenceUrl = URL.createObjectURL(ref);
       }
-    }
-
-    if (!keepCanvas) {
+      outputUrl = URL.createObjectURL(result.blob);
+      let decoded;
+      if (includeReference) {
+        // The histogram and clipboard must match the encoded file, including
+        // any loss introduced by the browser's actual compression codec.
+        decoded = await loadImageElement(outputUrl);
+        if (referenceUrl) await loadImageElement(referenceUrl);
+      }
+      if (!current() || !state.items.includes(item) || sig !== buildSettingsSignature(state.prefs)) return false;
+      if (item.processedUrl) URL.revokeObjectURL(item.processedUrl);
+      if (item.referenceUrl) URL.revokeObjectURL(item.referenceUrl);
+      item.processedBlob = result.blob;
+      item.processedSize = result.blob.size;
+      item.processedUrl = outputUrl;
+      item.referenceUrl = referenceUrl;
+      item.layout = result.layout;
+      item.mimeType = result.mimeType;
+      item.settingsSignature = sig;
+      item.failure = '';
+      outputUrl = referenceUrl = null;
+      return decoded || true;
+    } finally {
+      if (outputUrl) URL.revokeObjectURL(outputUrl);
+      if (referenceUrl) URL.revokeObjectURL(referenceUrl);
+      zeroCanvas(result.referenceCanvas);
       zeroCanvas(result.canvas);
-      return null;
     }
-    return result.canvas;
   }
 
   async function renderActiveItem() {
@@ -1110,39 +1186,36 @@ function initPixelLabStudio() {
     }
 
     const epoch = ++state.renderEpoch;
-    els.processingPill.hidden = false;
-
+    const current = () => epoch === state.renderEpoch && state.activeId === item.id;
+    state.readyId = null;
+    els.processingPill.hidden = state.invalidSettings;
+    updateHeaderTelemetry(item);
+    if (state.invalidSettings) return;
     try {
-      const renderedCanvas = await processItem(item, { includeReference: true, keepCanvas: true });
-      if (epoch !== state.renderEpoch) {
-        zeroCanvas(renderedCanvas);
-        return;
-      }
-
-      if (state.activeCanvas && state.activeCanvas !== renderedCanvas) {
-        zeroCanvas(state.activeCanvas);
-      }
-      state.activeCanvas = renderedCanvas;
+      const decoded = await processItem(item, { includeReference: true, current });
+      if (!current() || !decoded) return;
+      state.readyId = item.id;
+      state.activeOutput = decoded;
       const beforeSrc = item.referenceUrl || item.originalUrl;
-      const afterSrc = item.processedUrl;
-
-      els.imgBefore.src = beforeSrc;
-      els.imgAfter.src = afterSrc;
-      els.imgSideBefore.src = beforeSrc;
-      els.imgSideAfter.src = afterSrc;
-
+      els.imgBefore.src = els.imgSideBefore.src = beforeSrc;
+      els.imgAfter.src = els.imgSideAfter.src = item.processedUrl;
       updateHeaderTelemetry(item);
       renderExifPanel(item);
       updateStageGeometry();
-      drawHistogram(renderedCanvas);
+      drawHistogram(decoded);
       renderQueueStrip();
       scheduleBackgroundBatchProcess();
     } catch (err) {
-      showToast(`处理图片失败：${err.message || '未知错误'}`, 'error');
+      if (!current()) return;
+      item.failure = '处理失败';
+      clearActivePreview();
+      els.exportSummary.textContent = '处理失败，请减小尺寸后重试。';
+      els.telemetrySavings.textContent = '处理失败';
+      renderQueueStrip();
+      showToast(`处理失败，请尝试减小尺寸。
+${err.message || ''}`, 'error');
     } finally {
-      if (epoch === state.renderEpoch) {
-        els.processingPill.hidden = true;
-      }
+      if (current()) els.processingPill.hidden = true;
     }
   }
 
@@ -1160,12 +1233,16 @@ function initPixelLabStudio() {
         return;
       }
       try {
-        await processItem(target, { includeReference: false, keepCanvas: false });
+        await processItem(target, { current: () => batchId === state.batchEpoch && state.items.includes(target) });
         if (batchId === state.batchEpoch) {
           renderQueueStrip();
         }
       } catch {
-        // Ignore individual background failures; active view surfaces errors directly
+        if (batchId === state.batchEpoch) {
+          target.failure = '处理失败';
+          renderQueueStrip();
+          showToast('队列中有图片处理失败，请减小尺寸或移除后再打包。', 'error');
+        }
       }
       setTimeout(() => runNext(index + 1), 30);
     };
@@ -1177,6 +1254,15 @@ function initPixelLabStudio() {
     savePrefs(state.prefs);
     syncControlsFromPrefs();
     if (!getActiveItem()) return;
+    // Invalidate synchronously, before debounce. Never let the old output
+    // remain available for download, copy, handoff or the ZIP queue.
+    state.renderEpoch++;
+    state.batchEpoch++;
+    state.exportEpoch++;
+    state.readyId = null;
+    els.processingPill.hidden = state.invalidSettings;
+    updateHeaderTelemetry(getActiveItem());
+    renderQueueStrip();
     if (state.renderTimer) clearTimeout(state.renderTimer);
     state.renderTimer = setTimeout(() => {
       state.renderTimer = null;
@@ -1185,7 +1271,22 @@ function initPixelLabStudio() {
   }
 
   // ================= Queue Operations =================
-  async function ingestFiles(fileList) {
+  // Snapshot FileList before the picker resets. Serialize decoding so a
+  // second (smaller) selection cannot overtake the first in the ZIP.
+  let pendingImport = Promise.resolve();
+
+  function syncImport() {
+    const busy = state.importCount > 0;
+    appEl.setAttribute('aria-busy', String(busy));
+    els.outputInfo.hidden = busy;
+    els.importProgress.hidden = !busy;
+    els.btnWelcomeSample.disabled = busy;
+    if (!busy) els.importProgress.textContent = '';
+    syncBatchExportButton();
+  }
+
+  function ingestFiles(fileList, sample = false) {
+    const epoch = state.importEpoch;
     const incoming = [...fileList].filter(
       (f) => f && (f.type?.startsWith('image/') || /\.(jpe?g|png|webp|avif|gif|bmp)$/i.test(f.name || '')),
     );
@@ -1194,19 +1295,46 @@ function initPixelLabStudio() {
       return;
     }
 
+    state.importCount++;
+    state.exportEpoch++;
+    syncImport();
+    pendingImport = pendingImport.then(() => {
+      if (epoch !== state.importEpoch || (sample && state.items.length)) return;
+      return appendBatch(incoming, epoch, sample);
+    }).catch(() => {
+      if (epoch === state.importEpoch) showToast('读取失败，请重新选择照片。', 'error');
+    }).finally(() => {
+      state.importCount--;
+      syncImport();
+    });
+    return pendingImport;
+  }
+
+  async function appendBatch(incoming, epoch, sample) {
     const added = [];
-    for (const file of incoming) {
+    for (const [index, file] of incoming.entries()) {
+      const status = `正在读取 ${index + 1} / ${incoming.length}`;
+      if (state.items.length) els.queueSummary.textContent = status;
+      else els.importProgress.textContent = status;
       let originalUrl = '';
       try {
-        const buffer = await file.arrayBuffer();
+        // A normal EXIF APP1 segment is at most 64 KiB. Avoid buffering an
+        // entire multi-megabyte input just to scan its JPEG header.
+        const buffer = await file.slice(0, 512 * 1024).arrayBuffer();
+        if (epoch !== state.importEpoch) break;
         const exif = parseJpegExif(buffer);
         originalUrl = URL.createObjectURL(file);
         const img = await loadImageElement(originalUrl);
+        if (epoch !== state.importEpoch) {
+          URL.revokeObjectURL(originalUrl);
+          break;
+        }
         const thumbUrl = createThumbnailUrl(img);
         const item = {
           id: state.nextId++,
           name: file.name || `photo-${Date.now()}.jpg`,
           originalFile: file,
+          sample: sample === true,
           originalSize: file.size || buffer.byteLength,
           originalUrl,
           img,
@@ -1222,32 +1350,59 @@ function initPixelLabStudio() {
           mimeType: null,
           settingsSignature: null,
         };
-        state.items.push(item);
         added.push(item);
       } catch {
         if (originalUrl) URL.revokeObjectURL(originalUrl);
-        showToast(`无法读取文件：${file.name}`, 'error');
+        // Summarize unreadable images once per batch.
       }
     }
 
-    if (added.length > 0) {
-      disarmClearQueue();
-      discardClearedBackup();
-      selectItem(added[0].id);
-      const gpsCount = added.filter((it) => it.exif?.hasGps).length;
-      if (gpsCount > 0) {
-        showToast(`已导入 ${added.length} 张图片，发现 ${gpsCount} 张含 GPS 坐标（导出时自动清除）`, 'info', 3400);
-      } else {
-        showToast(`已导入 ${added.length} 张图片至本地工作台`, 'success');
-      }
+    if (epoch !== state.importEpoch) {
+      added.forEach(revokeItemUrls);
+      return;
+    }
+    if (!added.length) {
+      renderQueueStrip();
+      showToast('无法读取图片，请检查格式后重试。', 'error');
+      return;
+    }
+    if (!sample && state.items.some(item => item.sample)) {
+      for (const item of state.items) if (item.sample) revokeItemUrls(item);
+      state.items = state.items.filter(item => !item.sample);
+    }
+    state.exportEpoch++;
+    state.items.push(...added);
+    disarmClearQueue();
+    discardClearedBackup();
+    showPreview();
+    selectItem(added[0].id);
+    const gpsCount = added.filter((it) => it.exif?.hasGps).length;
+    const skipped = incoming.length - added.length;
+    if (skipped || added.length > 1) {
+      const gps = gpsCount ? ` · ${gpsCount} 张含定位` : '';
+      showToast(`已导入 ${added.length} 张${gps}${skipped ? ' · ' + skipped + ' 张无法读取' : ''}`, skipped ? 'error' : 'success');
     }
   }
 
   function selectItem(id) {
     const exists = state.items.find((it) => it.id === id);
     if (!exists) return;
+    if (state.renderTimer) clearTimeout(state.renderTimer);
+    state.renderTimer = null;
+    state.batchEpoch++;
+    state.gpsVisibleId = null;
+    if (state.activeId !== id) clearActivePreview();
     state.activeId = id;
     setZoomMode('fit');
+    setSplitPct(50);
+    renderExifPanel(exists);
+    renderQueueStrip();
+    const selection = els.queueStrip.querySelector('[data-active=true]');
+    if (selection) {
+      const rect = selection.getBoundingClientRect();
+      const parent = els.queueStrip.getBoundingClientRect();
+      if (rect.left < parent.left || rect.right > parent.right) els.queueStrip.scrollLeft += rect.left - parent.left;
+    }
     renderActiveItem();
   }
 
@@ -1255,6 +1410,7 @@ function initPixelLabStudio() {
     disarmClearQueue();
     const idx = state.items.findIndex((it) => it.id === id);
     if (idx < 0) return;
+    state.exportEpoch++;
     const [removed] = state.items.splice(idx, 1);
     revokeItemUrls(removed);
 
@@ -1267,6 +1423,7 @@ function initPixelLabStudio() {
       state.batchEpoch += 1;
       els.processingPill.hidden = true;
       state.activeId = null;
+      showPreview();
       clearActivePreview();
       updateHeaderTelemetry(null);
       renderExifPanel(null);
@@ -1287,7 +1444,7 @@ function initPixelLabStudio() {
     if (els.btnQueueClear?.dataset.armed !== 'true') {
       if (state.clearArmTimer) clearTimeout(state.clearArmTimer);
       els.btnQueueClear.dataset.armed = 'true';
-      els.btnQueueClear.textContent = '确认清空？';
+      els.btnQueueClear.textContent = '确认';
       state.clearArmTimer = setTimeout(disarmClearQueue, 4000);
       showToast(`再次点击确认清空全部 ${state.items.length} 张图片（清空后可撤销）`, 'info', 2800);
       return;
@@ -1303,6 +1460,8 @@ function initPixelLabStudio() {
     els.processingPill.hidden = true;
     clearActivePreview();
 
+    state.importEpoch++;
+    state.exportEpoch++;
     discardClearedBackup();
     state.clearedBackup = {
       items: state.items,
@@ -1310,6 +1469,7 @@ function initPixelLabStudio() {
     };
     state.items = [];
     state.activeId = null;
+    showPreview();
     if (els.btnQueueUndo) els.btnQueueUndo.hidden = false;
     updateHeaderTelemetry(null);
     renderExifPanel(null);
@@ -1332,28 +1492,21 @@ function initPixelLabStudio() {
 
   async function loadDemoSample() {
     els.btnWelcomeSample.disabled = true;
-    els.btnHeaderSample.disabled = true;
+    const epoch = state.importEpoch;
     try {
       const sampleFile = await generateDemoSampleFile();
-      await ingestFiles([sampleFile]);
+      if (state.importEpoch === epoch) await ingestFiles([sampleFile], true);
     } catch (err) {
       showToast(`生成测试样片失败：${err.message || '未知错误'}`, 'error');
     } finally {
-      els.btnWelcomeSample.disabled = false;
-      els.btnHeaderSample.disabled = false;
+      els.btnWelcomeSample.disabled = state.importCount > 0;
     }
   }
 
   // ================= Export & Clipboard Actions =================
-  async function ensureActiveProcessed() {
+  function ensureActiveProcessed() {
     const item = getActiveItem();
-    if (!item) return null;
-    const sig = buildSettingsSignature(state.prefs);
-    if (!item.processedBlob || item.settingsSignature !== sig) {
-      await processItem(item, { includeReference: true, keepCanvas: false });
-      updateHeaderTelemetry(item);
-      renderQueueStrip();
-    }
+    if (!currentResult(item) || item.id !== state.readyId) return null;
     const fmtKey =
       Object.keys(OUTPUT_FORMATS).find((k) => OUTPUT_FORMATS[k].mime === item.mimeType) ||
       state.prefs.format;
@@ -1362,17 +1515,17 @@ function initPixelLabStudio() {
   }
 
   async function exportCurrentItem() {
-    const prepared = await ensureActiveProcessed();
+    const prepared = ensureActiveProcessed();
     if (!prepared) return;
     const { item, filename } = prepared;
     triggerBlobDownload(item.processedBlob, filename);
     const sav = computeSavings(item.originalSize, item.processedSize);
-    showToast(`已导出 ${filename}（${formatBytes(item.processedSize)}，${sav.label}，EXIF 已清除）`, 'success', 3200);
+    showToast(`已请求下载 · ${formatBytes(item.processedSize)} · ${sav.label}`, 'success');
   }
 
   async function shareCurrentItem() {
     try {
-      const prepared = await ensureActiveProcessed();
+      const prepared = ensureActiveProcessed();
       if (!prepared) return;
       const { item, filename } = prepared;
       const file = new File([item.processedBlob], filename, {
@@ -1399,10 +1552,12 @@ function initPixelLabStudio() {
 
   async function sendCurrentToPdfForge() {
     try {
-      const prepared = await ensureActiveProcessed();
+      const prepared = ensureActiveProcessed();
       if (!prepared) return;
       const { item, filename } = prepared;
-      const dataUrl = await blobToDataUrl(item.processedBlob);
+      const blob = item.processedBlob;
+      const dataUrl = await blobToDataUrl(blob);
+      if (item !== getActiveItem() || blob !== item.processedBlob || !currentResult(item)) return;
       const ok = handoffSend('pdf-forge', { dataUrl, name: filename });
       if (!ok) {
         showToast('单图体积超出浏览器跨工具中转上限，请先调低质量或下载后拖入快印 PDF', 'error', 3600);
@@ -1415,88 +1570,63 @@ function initPixelLabStudio() {
   }
 
   async function exportAllItems() {
-    if (state.items.length === 0 || state.isBatchExporting) return;
-    const queueSnapshot = [...state.items];
-    const total = queueSnapshot.length;
-    const sig = buildSettingsSignature(state.prefs);
+    if (!state.items.length || state.importCount || state.isBatchExporting) return;
+    if (state.items.length === 1) return exportCurrentItem();
+    const signature = buildSettingsSignature(state.prefs);
+    if (!state.items.every((item) => currentResult(item, signature))) return;
+    const epoch = ++state.exportEpoch;
+    const entries = state.items.map((item) => ({
+      name: buildExportFilename(item.name, Object.keys(OUTPUT_FORMATS).find(
+        (key) => OUTPUT_FORMATS[key].mime === item.mimeType,
+      )),
+      blob: item.processedBlob,
+    }));
     state.isBatchExporting = true;
     syncBatchExportButton();
-    if (els.btnExportAllLabel) {
-      els.btnExportAllLabel.textContent = total === 1 ? '导出中…' : '打包中…';
-    }
-
     try {
-      // Single-file shortcut: download the processed file directly without wrapping in ZIP
-      if (total === 1) {
-        const [item] = queueSnapshot;
-        if (!item.processedBlob || item.settingsSignature !== sig) {
-          await processItem(item, { includeReference: item.id === state.activeId, keepCanvas: false });
-          renderQueueStrip();
-          if (item.id === state.activeId) {
-            updateHeaderTelemetry(item);
-          }
+      const images = [];
+      for (const { name, blob } of entries) {
+        els.btnExportAllLabel.textContent = `打包 ${images.length + 1}/${entries.length}`;
+        const data = new Uint8Array(await blob.arrayBuffer());
+        if (epoch !== state.exportEpoch) {
+          showToast('队列或参数已变更，请重新打包。');
+          return;
         }
-        const fmtKey =
-          Object.keys(OUTPUT_FORMATS).find((k) => OUTPUT_FORMATS[k].mime === item.mimeType) ||
-          state.prefs.format;
-        const filename = buildExportFilename(item.name, fmtKey);
-        triggerBlobDownload(item.processedBlob, filename);
-        const sav = computeSavings(item.originalSize, item.processedSize);
-        showToast(`已导出 ${filename}（${formatBytes(item.processedSize)}，${sav.label}，EXIF 已清除）`, 'success', 3200);
-        return;
+        images.push({ name, data });
       }
-
-      // 2+ files: convert all items cleanly and pack into a single standard PKZIP archive
-      const zipEntries = [];
-      for (let i = 0; i < total; i += 1) {
-        const item = queueSnapshot[i];
-        if (!item.processedBlob || item.settingsSignature !== sig) {
-          showToast(`正在编码队列：${i + 1} / ${total}（${item.name}）`, 'info', 2200);
-          await processItem(item, { includeReference: false, keepCanvas: false });
-          renderQueueStrip();
-        }
-        const fmtKey =
-          Object.keys(OUTPUT_FORMATS).find((k) => OUTPUT_FORMATS[k].mime === item.mimeType) ||
-          state.prefs.format;
-        const filename = buildExportFilename(item.name, fmtKey);
-        const data = new Uint8Array(await item.processedBlob.arrayBuffer());
-        zipEntries.push({ name: filename, data });
-      }
-
-      const zipBytes = createZip(zipEntries);
-      const zipBlob = new Blob([zipBytes], { type: 'application/zip' });
-      const zipFilename = buildBatchZipFilename();
-      triggerBlobDownload(zipBlob, zipFilename);
-      showToast(`已打包 ${zipEntries.length} 张图片为 ZIP（总计 ${formatBytes(zipBlob.size)}）`, 'success', 3600);
-    } catch (err) {
-      showToast(`批量打包失败：${err.message || '未知错误'}`, 'error');
+      const zipBlob = new Blob([createZip(images)], { type: 'application/zip' });
+      triggerBlobDownload(zipBlob, buildBatchZipFilename());
+      showToast(`已打包 ${images.length} 张 · ZIP ${formatBytes(zipBlob.size)}`, 'success');
+    } catch {
+      showToast('打包失败，请分成较小的批次后重试。', 'error');
     } finally {
       state.isBatchExporting = false;
-      if (els.btnExportAllLabel) {
-        els.btnExportAllLabel.textContent = '批量打包 ZIP';
-      }
       syncBatchExportButton();
     }
   }
 
   async function copyProcessedToClipboard() {
     const item = getActiveItem();
-    if (!item || !state.activeCanvas) return;
-    if (!navigator.clipboard || typeof window.ClipboardItem === 'undefined') {
-      showToast('当前浏览器环境不支持写入图片到剪贴板，请使用导出按钮', 'error');
+    const image = state.activeOutput;
+    if (!image || !item || !currentResult(item) || item.id !== state.readyId) return;
+    if (!navigator.clipboard?.write || typeof window.ClipboardItem === 'undefined') {
+      showToast('当前浏览器不能复制图片，请使用保存按钮。', 'error');
       return;
     }
+    const canvas = document.createElement('canvas');
     try {
-      const pngBlob = await new Promise((resolve, reject) => {
-        state.activeCanvas.toBlob((blob) => {
-          if (blob) resolve(blob);
-          else reject(new Error('PNG 编码失败'));
-        }, 'image/png');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      canvas.getContext('2d').drawImage(image, 0, 0);
+      const png = new Promise((resolve, reject) => {
+        canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error('PNG 编码失败')), 'image/png');
       });
-      await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': pngBlob })]);
-      showToast('已复制无 EXIF 导出图片到剪贴板', 'success');
+      await navigator.clipboard.write([new window.ClipboardItem({ 'image/png': png })]);
+      showToast('已复制导出图片', 'success');
     } catch {
-      showToast('剪贴板写入被浏览器拦截，请点击导出当前图保存', 'error');
+      showToast('无法写入剪贴板，请使用保存按钮。', 'error');
+    } finally {
+      zeroCanvas(canvas);
     }
   }
 
@@ -1622,6 +1752,19 @@ function initPixelLabStudio() {
     }
   }
 
+  // Returning to a list item by keyboard should not require traversing all
+  // controls above the preview, even while the queue finishes encoding.
+  els.queueStrip.addEventListener('keydown', (event) => {
+    if (isImeEvent(event) || !event.target.closest('.queue-select')) return;
+    const focusedId = Number(event.target.closest('.queue-card').dataset.id);
+    const index = state.items.findIndex(item => item.id === focusedId);
+    const next = { ArrowLeft: index - 1, ArrowRight: index + 1, Home: 0, End: state.items.length - 1 }[event.key];
+    if (next === undefined || !state.items[next]) return;
+    event.preventDefault();
+    selectItem(state.items[next].id);
+    els.queueStrip.querySelector('[data-active=true] .queue-select')?.focus({ preventScroll: true });
+  });
+
   // ================= Event Wiring =================
   const openFilePicker = () => els.fileInput.click();
   els.btnHeaderImport.addEventListener('click', openFilePicker);
@@ -1636,7 +1779,6 @@ function initPixelLabStudio() {
   });
 
   els.btnWelcomeSample.addEventListener('click', loadDemoSample);
-  els.btnHeaderSample.addEventListener('click', loadDemoSample);
   els.btnQueueClear.addEventListener('click', clearQueue);
   els.btnQueueClear.addEventListener('blur', disarmClearQueue);
   els.btnQueueUndo?.addEventListener('click', undoClearQueue);
@@ -1727,6 +1869,7 @@ function initPixelLabStudio() {
   };
   els.btnModeSplit.addEventListener('click', () => setCompareMode('split'));
   els.btnModeSide.addEventListener('click', () => setCompareMode('side'));
+  els.btnModeOutput.addEventListener('click', () => setCompareMode('output'));
 
   for (const btn of els.zoomBtns) {
     btn.addEventListener('click', () => setZoomMode(btn.dataset.zoom));
@@ -1808,7 +1951,7 @@ function initPixelLabStudio() {
 
     if ((e.key === 'c' || e.key === 'C') && getActiveItem()) {
       e.preventDefault();
-      setCompareMode(state.prefs.compareMode === 'split' ? 'side' : 'split');
+      setCompareMode({ split: 'side', side: 'output', output: 'split' }[state.prefs.compareMode]);
     } else if (e.code === 'Space' && getActiveItem() && tag !== 'BUTTON' && tag !== 'A') {
       e.preventDefault();
       if (!e.repeat) setPeekingOriginal(true);
@@ -1831,15 +1974,20 @@ function initPixelLabStudio() {
     state.batchEpoch += 1;
     disarmClearQueue();
     releasePeek();
+    state.importEpoch++;
+    state.exportEpoch++;
     if (!e.persisted) {
       for (const item of state.items) {
         revokeItemUrls(item);
       }
       discardClearedBackup();
-      zeroCanvas(state.activeCanvas);
-      state.activeCanvas = null;
+      state.activeOutput = null;
       zeroCanvas(els.histogramCanvas);
     }
+  });
+
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted && getActiveItem()) selectItem(state.activeId);
   });
 
   // Detect browser encoding capabilities (WebP / AVIF)
@@ -1855,10 +2003,14 @@ function initPixelLabStudio() {
         state.prefs.format = support.webp ? 'webp' : 'jpeg';
       }
     }
+    const webp = els.fmtBtns.find((btn) => btn.dataset.format === 'webp');
+    webp.disabled = !support.webp;
+    if (!support.webp) webp.querySelector('span').textContent = '暂不支持';
     if (!support.webp && state.prefs.format === 'webp') {
       state.prefs.format = 'jpeg';
     }
-    syncControlsFromPrefs();
+    if (getActiveItem()) scheduleActiveRender(0);
+    else syncControlsFromPrefs();
   });
 
   // Initialize UI
@@ -1882,17 +2034,9 @@ function initPixelLabStudio() {
     },
   });
   consumeLaunchFiles(ingestFiles);
-  const incomingHandoff = handoffReceive('pixel-lab');
-  if (incomingHandoff?.dataUrl) {
-    fetch(incomingHandoff.dataUrl)
-      .then((res) => res.blob())
-      .then((blob) => {
-        const file = new File([blob], incomingHandoff.name || 'handoff.png', { type: blob.type || 'image/png' });
-        ingestFiles([file]);
-        showToast('已接收跨工具图像，可直接压缩、裁切或加框');
-      })
-      .catch(() => {});
-  }
+  readImageHandoff('pixel-lab')
+    .then(file => file && ingestFiles([file]))
+    .catch(() => showToast('接收失败，请重新选择图片'));
   registerServiceWorker();
 }
 

@@ -57,7 +57,14 @@ export function celebrate(presetOrOptions = 'win', overrides = null) {
   loadConfetti().then((fire) => {
     if (typeof fire !== 'function') return;
     try {
+      // The vendored launcher appends a temporary canvas synchronously.
+      // Only that new decorative layer is hidden from assistive technology.
+      const previous = document.body?.lastElementChild;
       fire(config);
+      const layer = document.body?.lastElementChild;
+      if (layer !== previous && layer?.tagName === 'CANVAS' && layer.style.pointerEvents === 'none') {
+        layer.setAttribute('aria-hidden', 'true');
+      }
     } catch {
       // Ignore WebView canvas allocation errors on constrained environments.
     }

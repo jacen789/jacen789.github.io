@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { syncProgress } from '../portal/js/portal-records.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -212,7 +213,9 @@ function supportsOffline(dir) {
 
 test('portal links every published app and advertised daily challenge', () => {
   const portalSrc = fs.readFileSync(path.join(REPO_ROOT, 'portal', 'js', 'portal.js'), 'utf8');
-  assert.ok(portalSrc.includes('../../shared/arena-map.js'));
+  assert.ok(portalSrc.includes("import('./portal-arena-preview.js"), 'Load the map on demand');
+  const previewSrc = fs.readFileSync(path.join(REPO_ROOT, 'portal', 'js', 'portal-arena-preview.js'), 'utf8');
+  assert.ok(previewSrc.includes('../../shared/arena-map.js'));
 
   const indexHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
   assert.ok(!indexHtml.includes('href="./archive.html"'));
@@ -224,6 +227,10 @@ test('portal links every published app and advertised daily challenge', () => {
   for (const dir of dirs) {
     const route = './' + path.relative(REPO_ROOT, dir).split(path.sep).join('/') + '/';
     assert.ok(links.has(route), `Missing portal link: ${route}`);
+    if (route.startsWith('./games/')) {
+      assert.ok(links.has(route + 'classic.html'), `Missing classic entry: ${route}`);
+      assert.ok(fs.existsSync(path.join(dir, 'classic.html')), `Broken classic route: ${route}`);
+    }
     const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.webmanifest'), 'utf8'));
     if (manifest.shortcuts?.some(item => item.url === './?mode=daily')) {
       assert.ok(links.has(route + '?mode=daily'), `Missing daily challenge: ${route}`);
@@ -234,11 +241,16 @@ test('portal links every published app and advertised daily challenge', () => {
 // Follow startup dependencies only. Dynamic imports and optional media may load later.
 function startupAssets(dir) {
   const assets = new Set(['index.html', 'manifest.webmanifest'].map(name => path.join(dir, name)));
-  const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
-  for (const [tag] of html.matchAll(/<(?:script|link)\b[^>]*>/gi)) {
-    if (/^<link/i.test(tag) && !/rel=["']stylesheet["']/i.test(tag)) continue;
-    const src = tag.match(/\b(?:src|href)=["']([^"'?#]+)/i)?.[1];
-    if (src && !src.startsWith('https://')) assets.add(path.resolve(dir, src));
+  const classic = path.join(dir, 'classic.html');
+  if (fs.existsSync(classic)) assets.add(classic);
+  for (const file of assets) {
+    if (!file.endsWith('.html')) continue;
+    const html = fs.readFileSync(file, 'utf8');
+    for (const [tag] of html.matchAll(/<(?:script|link)\b[^>]*>/gi)) {
+      if (/^<link/i.test(tag) && !/rel=["']stylesheet["']/i.test(tag)) continue;
+      const src = tag.match(/\b(?:src|href)=["']([^"'?#]+)/i)?.[1];
+      if (src && !src.startsWith('https://')) assets.add(path.resolve(dir, src));
+    }
   }
   for (const file of assets) {
     if (!/\.m?js$/.test(file)) continue;
@@ -246,11 +258,16 @@ function startupAssets(dir) {
     for (const [, dep] of code.matchAll(/\b(?:import|export)\s+(?:[^'";]*?\s+from\s*)?['"](\.[^'"?#]+)/g)) {
       assets.add(path.resolve(path.dirname(file), dep));
     }
+    // Workers resolve their own imports outside the document's import map.
+    for (const [, src] of code.matchAll(/new Worker\(new URL\(['"](\.[^'"?#]+)/g)) {
+      assets.add(path.resolve(path.dirname(file), src));
+    }
   }
   return assets;
 }
 
 test('service workers scope caches and precache the startup dependencies', () => {
+  const portal = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
   const swPaths = appDirectories().filter(supportsOffline).map(dir => path.join(dir, 'sw.js'));
   for (const swAbs of swPaths) {
     const appDir = path.dirname(swAbs);
@@ -259,6 +276,35 @@ test('service workers scope caches and precache the startup dependencies', () =>
 
     assert.ok(/\bCACHE_PREFIX\b\s*=/.test(swSrc), `${relSw} must declare CACHE_PREFIX`);
     assert.equal(/\bcaches\.match\s*\(/.test(swSrc), false, `${relSw} must not use unscoped caches.match(...)`);
+
+    const slug = path.basename(appDir);
+    const version = swSrc.match(/CACHE_NAME\s*=\s*`\$\{CACHE_PREFIX\}v(\d+)`/)?.[1];
+    assert.ok(version, relSw);
+    const card = portal.match(new RegExp('<article[^>]*id="' + slug + '"[^>]*>'))?.[0];
+    assert.ok(card?.includes('data-release="' + version + '"'), `Outdated portal cache version for ${slug}`);
+    // Check exact agreement, including styles and the second game entry.
+    // Pinning a past release number in each work lets the two pages drift.
+    for (const page of ['index.html', 'classic.html']) {
+      const file = path.join(appDir, page);
+      if (page === 'classic.html' && !fs.existsSync(file)) continue;
+      const html = fs.readFileSync(file, 'utf8');
+      const module = page === 'index.html' ? 'app' : 'classic';
+      assert.ok(html.includes('<script type="module" src="./js/' + module + '.js?v=' + version + '">'),
+        'Outdated startup script for ' + slug + '/' + page);
+      const styles = [...html.matchAll(/href="(?:\.\/)?css\/([^"]+\.css)([^"]*)"/g)];
+      assert.ok(styles.length, 'Missing local stylesheet for ' + slug + '/' + page);
+      for (const [, name, query] of styles) {
+        assert.equal(query, '?v=' + version, 'Outdated stylesheet ' + slug + '/' + name);
+      }
+      for (const [, json] of html.matchAll(/<script type="importmap">([\s\S]*?)<\/script>/g)) {
+        const { imports } = JSON.parse(json);
+        for (const [name, url] of Object.entries(imports)) {
+          assert.ok(fs.existsSync(path.resolve(appDir, name)), 'Missing import ' + name);
+          assert.equal(url.split('?')[0], name, 'Versioned imports must keep their offline path');
+          assert.match(url, /\?v=\d+$/, 'Missing version for ' + name);
+        }
+      }
+    }
 
     const precached = new Set();
     const re = /['"](\.{1,2}\/[^'"]*)['"]/g;
@@ -424,15 +470,25 @@ test('project paths, HTML selectors and JS declarations follow repository naming
   assert.deepEqual([...violations], []);
 });
 
-test('portal stat IDs use the work directory name and match record updates', () => {
-  const statIds = file => [...fs.readFileSync(path.join(REPO_ROOT, file), 'utf8')
-    .matchAll(/["']stat-([a-z0-9-]+)["']/g)].map(match => match[1]);
-  const ids = statIds('index.html');
+test('portal stat IDs use the work directory name and match record updates', (t) => {
+  const html = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
+  const ids = [...html.matchAll(/\bid="((?:classic-)?stat-[a-z0-9-]+)"/g)].map(match => match[1]);
   assert.ok(ids.length);
   assert.equal(ids.length, new Set(ids).size);
-  assert.deepEqual(new Set(ids), new Set(statIds('portal/js/portal-records.js')));
+  // Test the real lookup, including IDs assembled from the work directory.
+  const previous = globalThis.document;
+  t.after(() => {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  });
+  const requested = new Set();
+  globalThis.document = { getElementById(id) { requested.add(id); } };
+  syncProgress();
+  assert.deepEqual(new Set(ids), requested);
   for (const id of ids) {
-    assert.ok(['games', 'tools'].some(dir => fs.existsSync(path.join(REPO_ROOT, dir, id, 'index.html'))), id);
+    const slug = id.replace(/^(?:classic-)?stat-/, '');
+    const page = id.startsWith('classic-') ? 'classic.html' : 'index.html';
+    assert.ok(['games', 'tools'].some(dir => fs.existsSync(path.join(REPO_ROOT, dir, slug, page))), id);
   }
 });
 
@@ -634,7 +690,7 @@ test('Less is More guardrails: single-source shared primitives and zero duplicat
 
 test('offline service workers precache all direct and transitive shared dependencies', () => {
   const missing = [];
-  const importRe = /(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"]([^'"]+\.js)['"]|import\(\s*['"]([^'"]+\.js)['"]\s*\)/g;
+  const importRe = /(?:import|export)\s+(?:[^'"]*?\s+from\s+)?['"]([^'"?#]+\.js)(?:\?[^'"]*)?['"]|import\(\s*['"]([^'"?#]+\.js)(?:\?[^'"]*)?['"]\s*\)/g;
 
   for (const appDir of appDirectories()) {
     const swPath = path.join(appDir, 'sw.js');

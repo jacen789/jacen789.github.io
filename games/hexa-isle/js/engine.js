@@ -1,5 +1,5 @@
 /**
- * 《星屿拓境 · HEXA ISLE》核心规则引擎
+ * 《群岛拼图 · ISLAND MOSAIC》核心规则引擎
  * 100% 纯逻辑、零 DOM 依赖，可直接在浏览器与 Node.js 测试环境运行。
  * 采用 Pointy-Top 轴向坐标系 (q, r) 与顺时针 6 边编码。
  */
@@ -59,8 +59,8 @@ export const BIOME_META = Object.freeze({
   }),
   rail: Object.freeze({
     id: 'rail',
-    name: '黄铜星轨',
-    shortName: '星轨',
+    name: '跨海栈道',
+    shortName: '栈道',
     unit: '段',
     questScore: 240,
     questTiles: 5,
@@ -354,7 +354,7 @@ export class HexaIsleGame {
         ? [primary, primary, primary, secondary, secondary, secondary]
         : [primary, primary, primary, primary, secondary, secondary];
     } else if (roll < 0.12) {
-      // 纯粹圣地 6-of-a-kind（不含全星轨，保证铁路呈现美观线型）
+      // 纯粹圣地 6-of-a-kind（不含全栈道，保证铁路呈现美观线型）
       const a = this._weightedBiome(new Set(['rail']));
       edges = [a, a, a, a, a, a];
     } else if (roll < 0.40) {
@@ -379,7 +379,7 @@ export class HexaIsleGame {
       const c = this._weightedBiome(new Set([a, b, 'rail']));
       edges = [a, a, b, b, c, c];
     } else {
-      // 黄铜星轨穿行（直通 0-3 或 弯道 0-2，与周边自然地貌无缝衔接）
+      // 跨海栈道穿行（直通 0-3 或 弯道 0-2，与周边自然地貌无缝衔接）
       const a = this._weightedBiome(new Set(['rail']));
       const b = this._weightedBiome(new Set([a, 'rail']));
       if (this._rng.next() < 0.62) {
@@ -424,7 +424,7 @@ export class HexaIsleGame {
 
   _buildQuestSpecForEdges(edges) {
     const counts = this._countBiomeEdges(edges);
-    // 优先选择数量最多的地貌（若有星轨，偶尔出星轨任务增加策略趣味）
+    // 优先选择数量最多的地貌（若有栈道，偶尔出栈道任务增加策略趣味）
     let chosenBiome = edges[0];
     let bestCount = -1;
     if (counts.has('rail') && this._rng.next() < 0.55) {

@@ -1,4 +1,4 @@
-/* Honor of Kings Mobile-First Battle HUD, Centered 5v5 Scoreboard, Bottom Hero Bar & Right-Thumb Skill Arc */
+/* Kunlun battle controls, team scoreboard and right-thumb skill arc. */
 @layer components {
   .top-bar {
     position: absolute;
@@ -668,7 +668,7 @@
     font-size: 0.88rem;
     margin-bottom: 12px;
   }
-  /* Floating Corner Controls: Bottom-Left 360° Joystick + Bottom-Right Honor of Kings Skill Wheel */
+  /* Thumb controls: movement on the left, skills on the right */
   .mobile-side {
     position: absolute;
     bottom: 0;
@@ -693,17 +693,6 @@
     width: 296px;
     height: 244px;
     display: block;
-    pointer-events: none;
-  }
-  .skill-arc-guide {
-    position: absolute;
-    right: -18px;
-    bottom: -18px;
-    width: 210px;
-    height: 210px;
-    border-radius: 50%;
-    border: 1.5px dashed rgba(240, 192, 90, 0.22);
-    background: radial-gradient(circle at 75% 75%, rgba(240, 192, 90, 0.06), transparent 62%);
     pointer-events: none;
   }
   .joy-pad {
@@ -1164,12 +1153,6 @@
         right: max(6px, env(safe-area-inset-right));
         bottom: max(4px, env(safe-area-inset-bottom));
       }
-    .skill-arc-guide {
-        right: -14px;
-        bottom: -14px;
-        width: 176px;
-        height: 176px;
-      }
     .mobile-right .skill-slot-aa { right: 8px; bottom: 8px; }
     .mobile-right .skill-slot-f { right: 8px; bottom: 122px; }
     .mobile-right .skill-slot-e { right: 78px; bottom: 76px; }
@@ -1623,7 +1606,6 @@
   }
   @media (max-height: 460px) and (orientation: landscape) {
     .mobile-right .skill-slot-recover { right: 166px; bottom: 8px; }
-    .phase-btn.recover-btn { width: 42px; height: 42px; }
     .hud-hero-bar {
       left: 41%;
       width: clamp(164px, 27cqw, 198px);
@@ -1669,7 +1651,6 @@
       box-shadow: 0 0 14px rgba(56, 189, 248, 0.16);
     }
   html.mobile-landscape .joy-knob { opacity: 0.74; }
-  html.mobile-landscape .skill-arc-guide { opacity: 0.50; }
   html.mobile-landscape .phase-btn { opacity: 0.78; }
   html.mobile-landscape .phase-btn.tactical-btn {
       background: radial-gradient(circle at 40% 28%, rgba(16, 36, 56, 0.58), rgba(7, 14, 26, 0.68) 78%);
@@ -1694,13 +1675,131 @@
         }
     .joy-knob { opacity: 0.74; }
     .phase-btn { opacity: 0.78; }
-    .skill-arc-guide { opacity: 0.50; }
   }
   /* Active-Touch Ghosting: fade non-active controls & status bar while steering/aiming/peeking */
   .app-shell.touch-aiming .phase-btn:not(.aiming):not(.pressed) { opacity: 0.20 !important; }
-  .app-shell.touch-aiming .skill-arc-guide { opacity: 0.08; }
   .app-shell.touch-aiming .hud-hero-bar { opacity: 0.26; }
   .app-shell.touch-aiming .joy-idle-guide { opacity: 0.12; }
   .app-shell.touch-steering .hud-hero-bar, .app-shell.touch-attacking .hud-hero-bar { opacity: 0.50; }
   .app-shell.touch-peeking .mobile-side, .app-shell.touch-peeking .hud-hero-bar { opacity: 0.16; }
+}
+
+@layer responsive {
+  /* Let the score use the space left by the real (icon or exit) screen control. */
+  .app-shell { overflow: clip }
+  .app-shell .top-bar {
+    display: flex;
+    justify-content: flex-end;
+    gap: 6px;
+  }
+  .app-shell .top-actions {
+    padding: 2px;
+    gap: 2px;
+    background: #081720ed;
+    border-color: #abcdb74a;
+  }
+  .app-shell .hud-strip {
+    flex: 0 1 auto;
+    background: #081720ed;
+    border-color: #dbbb7669;
+  }
+  html .app-shell .top-actions .icon-btn {
+    min-height: 44px; min-width: 44px;
+    font-size: 15px;
+  }
+  .app-shell .top-actions .toolbar-popover {
+    max-width: min(355px, calc(100cqw - 20px));
+    max-height: calc(100cqh - 82px);
+    overflow: auto;
+    display: grid;
+    grid-template-columns: repeat(3, minmax(74px,1fr));
+    width: min(316px, calc(100cqw - 22px));
+    padding: 8px;
+  }
+  .toolbar-popover .panel-eyebrow { grid-column: 1/-1 }
+  html .app-shell .top-actions .toolbar-popover .icon-btn { padding-inline: 3px; font-size: 14px }
+  .app-shell .ai-stance-btn, .app-shell button#assist-hint { min-height: 44px }
+  .app-shell .phase-btn.recover-btn { width: 46px; height: 46px }
+  .app-shell .hud-hero-bar { background: #091e27ed; border-color: #e7c78266 }
+  .app-shell #hud-ai-status {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 202px;
+    border-radius: 12px;
+    padding: 4px;
+    gap: 4px;
+    white-space: normal;
+  }
+  #hud-ai-reason { grid-column: 1/-1; text-align: center; line-height: 1.35 }
+  .app-shell .ai-stance-btn { font-size: 13px; border-radius: 9px }
+  .app-shell .hud-base-row { max-width: 100% }
+  .app-shell .hud-base-bar { height: 11px }
+  .app-shell .hud-base-val { font-size: 9px; color: white; text-shadow: 0 1px 2px #020b20,0 0 3px #020b20 }
+  .app-shell #overlay-pause .pause-pill-actions { flex-wrap: wrap; justify-content: center }
+  .app-shell #overlay-pause .pause-pill { max-height: calc(100cqh - 16px); overflow: auto }
+  @container (width > 970px) {
+    .app-shell #hud-ai-status {
+      grid-template-columns: 1fr auto auto;
+      width: auto;
+      min-width: 380px;
+      padding-left: 15px;
+      gap: 12px;
+    }
+    #hud-ai-reason { grid-column: 1 }
+    .app-shell .ai-stance-btn { padding-inline: 15px }
+    .app-shell .hud-strip { margin-right: auto }
+  }
+  @container (width < 780px) {
+    .app-shell .top-actions :is(#hud-ai-badge, #wake-status) {
+      position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); overflow: hidden;
+    }
+    .app-shell .top-actions .btn-label { display: none }
+    .app-shell .top-actions .screen-mode-btn--exit {
+      min-width: 0; padding-inline: 6px; font-size: 12px; line-height: 1.2;
+      max-width: 63px; white-space: normal;
+    }
+    .app-shell .hud-strip { margin-right: 0 }
+    .app-shell .top-actions { gap: 0 }
+    .app-shell .top-bar { left: max(4px, env(safe-area-inset-left)); right: max(4px, env(safe-area-inset-right)); gap: 4px }
+    .app-shell .hud-strip .hok-score-pill { min-width: 0; padding-inline: 2px; flex: 1 1 auto }
+    .hud-strip .sub-val { max-width: 100%; line-height: 1.3 }
+  }
+  @container (width < 455px) {
+    .app-shell .top-bar { justify-content: space-between }
+    .app-shell .hud-strip { flex: 1 1 auto; max-width: 200px; padding: 2px; align-self: stretch }
+    .app-shell .hud-strip .hok-kd-pill {
+      position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); overflow: hidden;
+    }
+    .app-shell .hud-strip .sub-val { font-size: 10px; width: 100%; white-space: nowrap }
+    .app-shell .hud-base-row { width: 100% }
+    .app-shell[data-state] .hud-hero-bar { top: calc(max(6px, env(safe-area-inset-top)) + 55px) }
+    .app-shell #overlay-pause .pause-pill { padding: 14px 8px }
+    .app-shell #overlay-pause button { padding-inline: 9px }
+    .app-shell .ai-stance-btn { font-size: 12px; padding: 4px 2px }
+  }
+  @container (width < 300px) {
+    .app-shell .top-bar { flex-wrap: wrap }
+    .app-shell .hud-strip { max-width: none; flex-basis: 100% }
+    .app-shell .top-actions { margin-left: auto }
+    .app-shell[data-state] .hud-hero-bar { top: 118px }
+    .app-shell #hud-ai-status, .app-shell #assist-hint { top: 165px }
+  }
+}
+
+@layer responsive {
+  /* Leave the upper left corner clear for the draggable minimap. */
+  .app-shell .top-bar { justify-content: flex-end }
+  .app-shell .lb-toggle-btn { width: 44px; height: 44px; font-size: 16px }
+  .app-shell .hud-strip { margin-right: 0 }
+  .app-shell .top-actions #hud-ai-badge.is-live {
+    position: absolute; width: 1px; height: 1px; padding: 0; clip-path: inset(50%); overflow: hidden;
+  }
+  @container (width >= 1260px) {
+    .app-shell .top-bar { display: grid; grid-template-columns: 1fr auto 1fr }
+    .app-shell .top-actions { max-width: 100% }
+  }
+  @container (width < 455px) {
+    .app-shell .top-bar { justify-content: space-between }
+    .app-shell #overlay-pause button { font-size: 14px }
+  }
 }

@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js');
 
 const CACHE_PREFIX = 'orbit-metro-';
-const CACHE_NAME = `${CACHE_PREFIX}v30`;
+const CACHE_NAME = `${CACHE_PREFIX}v31`;
 const APP_SHELL = [
   '../../shared/celebrate.js',
   '../../shared/fx.css',
@@ -15,15 +15,29 @@ const APP_SHELL = [
   '../../shared/canvas-path.js',
   '../../shared/mobile.js',
   './',
+  '../../shared/story.js',
+  '../../shared/story.css',
+  '../../shared/story-records.js',
+  '../../shared/fonts/brush.woff2',
   './index.html',
+  './classic.html',
+  './js/classic.js',
+  './js/bridge.js',
+  './js/sky.js',
+  './js/travellers.js',
+  './js/scene.js',
+  './css/story.css',
   './cover.webp',
   './manifest.webmanifest',
   './icons/icon.svg',
+  './icons/icon-512.png',
+  './icons/icon-192.png',
   './css/orbit-metro.css',
   './js/maps.js',
   './js/routing.js',
   './js/engine.js',
   './js/render.js',
+  './js/galaxy.js',
   './js/audio.js',
   './js/app.js',
   '../../shared/app-kit.js',

@@ -396,11 +396,11 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     } else if (kind === 'coolant') {
       const cdWeight = totalCd >= 10 ? 640 : totalCd >= 5 ? 360 : totalCd >= 2 ? 150 : 35;
       tacticalScore = 580 + cdWeight;
-      orbLabel = '❄️ 抢占散热超频';
+      orbLabel = '❄️ 抢占散热乘风';
     } else if (kind === 'salvage') {
       const chainBonus = ((self.overdriveTimer || 0) > 0 || (self.coolantTimer || 0) > 0) ? 105 : 40;
       tacticalScore = 620 + chainBonus;
-      orbLabel = '⚙ 回收机甲残骸';
+      orbLabel = '⚙ 回收神兽残骸';
     }
     const val = tacticalScore - d * 0.56 - angDiff * 16;
     consider({ x: orb.x, y: orb.y, dist: d, kind: 'orb', orbKind: kind, label: orbLabel }, val);
@@ -465,7 +465,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
           campObj: camp,
           dist: dc,
           kind: 'neutral_boss',
-          label: camp.kind === 'tyrant' ? '🐲 争夺星核暴君' : '👑 争夺暗影主宰',
+          label: camp.kind === 'tyrant' ? '🐲 争夺烛龙' : '👑 争夺穷奇',
         },
         bossScore
       );
@@ -483,7 +483,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
           campObj: camp,
           dist: dc,
           kind: 'neutral_buff',
-          label: camp.kind === 'blue_buff' ? '💙 夺取苍蓝魔像' : '❤️ 夺取绯红石像',
+          label: camp.kind === 'blue_buff' ? '💙 夺取玄水石灵' : '❤️ 夺取赤焰石灵',
         },
         score
       );

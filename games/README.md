@@ -1,31 +1,29 @@
 # 网页游戏目录与接入指南
 
-每款游戏均独占子目录与独立 `index.html` 入口，可按需复用公共模块，可从[作品库首页](https://jacen789.github.io/)一眼直达。全部纯网页打开即玩、无需下载安装客户端，战绩保存在当前浏览器，可在首页统一[备份与恢复](../README.md#战绩备份与恢复)。
-
-进入任一游戏时均不会在点击游玩时静默切屏或强制旋转；手机竖屏进入时弹出可按会话收起的横屏全屏提示，手机横屏与桌面端仅在顶栏提供唯一全屏/退出全屏按键（提示条与顶栏按键互斥，界面不会出现双入口）。浏览器不支持方向锁定时可手动旋转手机。部分游戏可通过底部按钮切换战场、装备或情报。
-
-星核竞技场、星轨地铁与极弯漂移等实时游戏在对局活动期间按需请求常亮。暂停、结算或切到后台会释放。可在作品库首页底部关闭。设备省电策略可能阻止此功能。
+从[作品库](https://jacen789.github.io/)进入，选一部故事就能开始。每部作品共用一个地址、一套离线包。新玩法与经典模式各自加载，战绩分开记录，可以一起[备份与恢复](../README.md#战绩备份与恢复)。
 
 ## 独立游戏
 
-| 游戏 | 类型与特色 | 独立入口 | 规格文档 |
-| --- | --- | --- | --- |
-| **星核竞技场 · STAR CORE ARENA** | 十台机甲实时 5v5 峡谷攻防，支持单人辅助、AI 代打与 2–10 人 WebRTC 联机 | [./star-core-arena/](./star-core-arena/) | [总览与分册](./star-core-arena/README.md) |
-| **星屿拓境 · HEXA ISLE** | 六边形浮空群岛拼图筑城，智能吸附朝向、完美六契、浮标任务与 3 次撤回 | [./hexa-isle/](./hexa-isle/) | [规格](./hexa-isle/README.md) |
-| **星轨地铁 · ORBIT METRO** | 极简轨道调度策略，3 张城市图、跨河隧道、多线换乘、周度升级与智能建议、三站自动通车开局 | [./orbit-metro/](./orbit-metro/) | [规格](./orbit-metro/README.md) |
-| **极弯漂移 · APEX DRIFT** | 2.5D 追尾霓虹大环道道具竞速，两圈 5 车同场竞逐、加速带与 5 种随机道具、反打侧滑蓄能、胎痕海报与零后端幽灵车挑战 | [./apex-drift/](./apex-drift/) | [规格](./apex-drift/README.md) |
+| 主玩法与规格 | 玩家要做的事 | 保留的经典玩法 |
+| --- | --- | --- |
+| [大禹治水](star-core-arena/README.md) | 让应龙开沟、玄龟筑堤、禹凿石。试水，给洪峰找到一条能保住两座村庄的出海路。 | [昆仑对战](star-core-arena/classic.html) |
+| [精卫填海](hexa-isle/README.md) | 衔起木石，松手投下。借海床与落石的支撑筑出一道经得起潮水的堤。 | [群岛拼图](hexa-isle/classic.html) |
+| [鹊桥相会](orbit-metro/README.md) | 牛郎、织女借鹊搭桥。渡过的鸟飞向另一人，要在天亮前抵达同一颗星。 | [星河调度](orbit-metro/classic.html) |
+| [夸父逐日](apex-drift/README.md) | 定步、追日、饮于河渭。将最后一杖掷向湿土，为赶路人和下一趟逐日留下邓林。 | [环道竞速](apex-drift/classic.html) |
 
-详见[作品库总览](../README.md)、[单作品规格模板](../docs/work-spec-template.md)与[星核竞技场技术说明](./star-core-arena/README.md)。
+顶栏的全屏切换与手机竖屏提示互斥，开始游戏不会强制旋屏或全屏。对局中按需请求常亮，暂停、结算或切到后台会释放。设备省电策略可能阻止常亮。可以从作品库底部关闭。
 
 ## 开发导航
 
-各作品从 `js/app.js` 启动。玩法修改先查看对应目录下的引擎与测试。下表列出分离出的专项模块，避免在入口文件中重复实现。
+每个目录以 `index.html` 和 `js/app.js` 启动，[共享外壳](../shared/story.js)管理开篇、暂停、继续、结局与保存画卷。旧邀请、每日挑战和幽灵车链接交给同目录的 `classic.html` 与 `js/classic.js`。门户统一登记[战绩键](../shared/story-records.js)。每个作品的说明都索引了自己的经典模式规格。
 
 | 任务 | 代码入口 |
 | --- | --- |
-| 机甲对战与联机 | [星核竞技场开发指南](star-core-arena/README.md#程序架构与数据契约) |
-| 列车换乘与路径成本 | [星轨地铁路由](orbit-metro/js/routing.js) |
-| 漂移物理与赛道幽灵车 | [极弯漂移引擎](apex-drift/js/engine.js) |
+| 地形笔触与水量守恒 | [河谷模拟](star-core-arena/js/flood.js) |
+| 抛物线、海床与木石碰撞 | [飞行](hexa-isle/js/tide.js)、[海床](hexa-isle/js/reef.js) |
+| 搭桥与分配喜鹊 | [鹊桥规则](orbit-metro/js/bridge.js) |
+| 步幅、耗水与树荫 | [逐日规则](apex-drift/js/stride.js) |
+| 经典模式联机、换乘和竞速 | [昆仑对战](star-core-arena/docs/classic-mode.md#程序架构与数据契约)、[换乘路由](orbit-metro/js/routing.js)、[漂移物理](apex-drift/js/engine.js) |
 
 ## 新增游戏
 

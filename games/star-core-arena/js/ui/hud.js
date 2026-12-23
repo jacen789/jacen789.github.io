@@ -24,7 +24,7 @@ import { getHeroSkillUltCooldown, getMechLength } from '../engine/unit.js';
 import { renderGameOverModal, renderLeaderboard } from './scoreboard-view.js';
 
 export const LEADERBOARD_HEAD_HTML =
-  '<div class="lb-head-row"><span>英雄</span><span>阶</span><span>K/D/A</span><span>伤害</span><span>星能</span></div>';
+  '<div class="lb-head-row"><span>神兽</span><span>阶</span><span>K/D/A</span><span>伤害</span><span>灵力</span></div>';
 
 export class HudView {
   constructor(doc = typeof document !== 'undefined' ? document : null) {
@@ -229,7 +229,7 @@ export class HudView {
 
   syncToolbar({ state, aiEnabled, speedIdx, soundEnabled, bgmEnabled, duelMode, cameraMode } = {}) {
     if (this.shell) {
-      if (state) this.shell.dataset.state = state;
+      if (state && this.shell.dataset.state !== state) this.shell.dataset.state = state;
       this.shell.dataset.duel = duelMode ? 'true' : 'false';
       if (cameraMode) this.shell.dataset.camMode = cameraMode;
     }
@@ -252,7 +252,7 @@ export class HudView {
       const aiLabel = aiOn ? '关闭 AI 代打托管 (T)' : '开启 AI 代打托管 (T)';
       this.elBtnAI.setAttribute?.('aria-label', aiLabel);
       this.elBtnAI.setAttribute?.('title', aiLabel);
-      this._setBtnIconLabel(this.elBtnAI, '🤖', aiOn ? '代打中' : 'AI代打');
+      this._setBtnIconLabel(this.elBtnAI, '🤖', 'AI 代打');
     }
     if (this.elBtnCamMode) {
       const modeId = cameraMode || 'standard';
@@ -261,10 +261,12 @@ export class HudView {
       const label = modeCfg?.shortLabel || '防遮挡';
       this.elBtnCamMode.classList?.toggle?.('cam-clear', modeId !== 'standard');
       this._setBtnIconLabel(this.elBtnCamMode, icon, label);
+      this.elBtnCamMode.setAttribute?.('aria-label', `视野模式 · ${label}`);
     }
     if (this.elBtnSpeed) {
       this.elBtnSpeed.hidden = Boolean(duelMode);
       const mult = SPEED_LEVELS[speedIdx] ?? 1.0;
+      this.elBtnSpeed.setAttribute?.('aria-label', `游戏速度 ${mult}×`);
       this._setBtnIconLabel(this.elBtnSpeed, '⚡', `${mult}×`);
     }
     if (this.elBtnSound) {
@@ -283,7 +285,6 @@ export class HudView {
       const soundLabel = soundOn ? '关闭音效 (M)' : '开启音效 (M)';
       this.elBtnLobbySound.setAttribute?.('aria-label', soundLabel);
       this.elBtnLobbySound.setAttribute?.('title', soundLabel);
-      this.elBtnLobbySound.textContent = soundOn ? '🔊' : '🔇';
     }
     if (this.elBtnBgm) {
       const on = bgmEnabled !== false;
@@ -301,7 +302,6 @@ export class HudView {
       const bgmLabel = on ? '关闭背景音乐 (B)' : '开启背景音乐 (B)';
       this.elBtnLobbyBgm.setAttribute?.('aria-label', bgmLabel);
       this.elBtnLobbyBgm.setAttribute?.('title', bgmLabel);
-      this.elBtnLobbyBgm.textContent = on ? '🎵' : '🔕';
     }
   }
 
@@ -310,6 +310,7 @@ export class HudView {
       const on = Boolean(paused);
       this.elOvPause.classList.toggle('visible', on);
       this.elOvPause.setAttribute?.('aria-hidden', String(!on));
+      if (on && !isMultiplayer) this._el('btn-resume')?.focus?.({ preventScroll: true });
     }
     if (this.elPauseText) {
       this.elPauseText.textContent = isMultiplayer
@@ -412,7 +413,7 @@ export class HudView {
     const tier = getLengthTier(len);
     const kills = local?.kills || 0;
     const deaths = local?.deaths || 0;
-    const goalHint = '攻陷敌方基地获胜';
+    const goalHint = '击破敌方灵玉获胜';
     if (c.goalHint !== goalHint) {
       c.goalHint = goalHint;
       const lbHint = this._qs('.lb-goal-hint') || this._qs('.lb-hint');
@@ -439,7 +440,7 @@ export class HudView {
       ? Math.max(0, Math.min(1, 1 - (local.respawnTimer || 0) / Math.max(0.5, local.respawnMaxTimer || 6)))
       : (maxHp > 0 ? hp / maxHp : 1);
     const hpStr = isDead
-      ? `⏳ 泉水重构 ${(Math.max(0, local.respawnTimer || 0)).toFixed(1)}s`
+      ? `⏳ 泉水复生 ${(Math.max(0, local.respawnTimer || 0)).toFixed(1)}s`
       : `${hp} / ${maxHp}`;
     const hpPct = `${Math.max(0, Math.min(100, ratio * 100)).toFixed(1)}%`;
     const hpState = isDead ? 'dead' : ratio <= 0.3 ? 'low' : ratio <= 0.6 ? 'mid' : 'high';
@@ -607,7 +608,7 @@ export class HudView {
 
     const killerSpan = this.doc.createElement('span');
     killerSpan.className = `kf-name ${kTeamCls}`;
-    killerSpan.textContent = entry.killerName || '英雄';
+    killerSpan.textContent = entry.killerName || '神兽';
 
     const vsSpan = this.doc.createElement('span');
     vsSpan.className = 'kf-vs';
@@ -690,7 +691,6 @@ export class HudView {
       if (c.skillStatuses[s] !== status) {
         c.skillStatuses[s] = status;
         if (ui.status) ui.status.textContent = status;
-        ui.btn.setAttribute('aria-label', `${sk.name}（${keyChar}）：${status}`);
       }
       if (c.skillFlags[s] !== flags) {
         c.skillFlags[s] = flags;
@@ -737,7 +737,6 @@ export class HudView {
       if (c.recoverStatus !== recStatus) {
         c.recoverStatus = recStatus;
         if (ui.status) ui.status.textContent = recStatus;
-        ui.btn.setAttribute('aria-label', `恢复（H）：${recStatus}`);
       }
       if (c.recoverFlags !== recFlags) {
         c.recoverFlags = recFlags;
@@ -773,7 +772,7 @@ export class HudView {
         ui.btn.classList.toggle('assisted', assisted);
         ui.btn.classList.toggle('ready-to-start', Boolean(assisted && world.awaitingPilot));
         if (ui.title) ui.title.textContent = assisted ? '普攻' : cfg.name || '普攻';
-        ui.btn.setAttribute('title', assisted ? '按住普攻或 J 自动前进，松手停下。命中四次触发星爆。'
+        ui.btn.setAttribute('title', assisted ? '按住普攻或 J 自动前进，松手停下。命中四次触发灵爆。'
           : `J / 鼠标左键 · ${cfg.name}：${cfg.desc || ''}`);
         if (ui.pips[3]) ui.pips[3].hidden = !assisted;
         c.attackCombo = -1;
@@ -784,7 +783,7 @@ export class HudView {
         for (let p = 0; p < ui.pips.length; p++) {
           ui.pips[p].classList.toggle('lit', p < count);
         }
-        ui.btn.setAttribute('aria-label', assisted ? '按住普攻或 J 自动前进，星爆已蓄能 ' + count + ' 格'
+        ui.btn.setAttribute('aria-description', assisted ? '按住普攻或 J 自动前进，灵爆已蓄能 ' + count + ' 格'
           : `${cfg.name}（J / 左键）：${aaCombo >= 2 ? '第3击强化就绪' : '就绪'}`);
       }
       if (c.attackFlags !== aaFlags) {

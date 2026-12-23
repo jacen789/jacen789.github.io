@@ -180,14 +180,16 @@ export function computeWatermarkPlacement({
   const safeH = Math.max(1, Number(contentH) || 1);
   const clampedScale = Math.min(2.5, Math.max(0.5, Number(scale) || 1));
   const minEdge = Math.min(safeW, safeH);
-  const fontSize = Math.max(12, Math.round(minEdge * 0.028 * clampedScale));
-  const margin = Math.max(12, Math.round(minEdge * 0.032));
+  const fontSize = Math.max(1, Math.min(Math.floor(minEdge * 0.33), Math.max(12, Math.round(minEdge * 0.028 * clampedScale))));
+  const margin = Math.min(Math.floor(minEdge * 0.12), Math.max(12, Math.round(minEdge * 0.032)));
+  const maxWidth = Math.max(1, safeW - 2 * margin);
 
   if (position === 'bottom-left') {
     return {
       x: drawX + margin,
       y: drawY + safeH - margin,
       fontSize,
+      maxWidth,
       textAlign: 'left',
       textBaseline: 'bottom',
     };
@@ -197,6 +199,7 @@ export function computeWatermarkPlacement({
       x: drawX + Math.round(safeW / 2),
       y: drawY + Math.round(safeH / 2),
       fontSize: Math.round(fontSize * 1.45),
+      maxWidth,
       textAlign: 'center',
       textBaseline: 'middle',
     };
@@ -205,6 +208,7 @@ export function computeWatermarkPlacement({
     x: drawX + safeW - margin,
     y: drawY + safeH - margin,
     fontSize,
+    maxWidth,
     textAlign: 'right',
     textBaseline: 'bottom',
   };
@@ -337,7 +341,7 @@ function canvasToBlob(canvas, mimeType, quality) {
 }
 
 /**
- * Renders the processed image onto a fresh Canvas (stripping 100% of EXIF/GPS metadata),
+ * Renders pixels onto a fresh canvas without copying source EXIF or GPS tags,
  * applies resize/crop/gallery frame/watermark, and encodes to the requested format Blob.
  * Also optionally produces an aligned lossless reference canvas (without watermark or lossy encoding)
  * for pixel-accurate Before/After split-screen comparison.
@@ -379,95 +383,106 @@ export async function renderProcessedCanvas(sourceImage, options = {}) {
   });
 
   const canvas = document.createElement('canvas');
-  canvas.width = layout.outW;
-  canvas.height = layout.outH;
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-
-  // Fill background when framed or flattening alpha for JPEG
-  if (frame.bg) {
-    ctx.fillStyle = frame.bg;
-    ctx.fillRect(0, 0, layout.outW, layout.outH);
-  } else if (fmt.mime === 'image/jpeg') {
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, layout.outW, layout.outH);
-  }
-
-  ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(
-    sourceImage,
-    layout.cropX,
-    layout.cropY,
-    layout.cropW,
-    layout.cropH,
-    layout.drawX,
-    layout.drawY,
-    layout.contentW,
-    layout.contentH,
-  );
-
-  // Crisp subtle keyline inside gallery border
-  if (frame.keyline && layout.borderPx > 0) {
-    ctx.save();
-    ctx.strokeStyle = frame.keyline;
-    ctx.lineWidth = Math.max(1, Math.round(Math.min(layout.outW, layout.outH) * 0.0012));
-    ctx.strokeRect(layout.drawX + 0.5, layout.drawY + 0.5, layout.contentW - 1, layout.contentH - 1);
-    ctx.restore();
-  }
-
-  // Optional aligned reference canvas (pre-watermark, pre-lossy encode)
   let referenceCanvas = null;
-  if (includeReference) {
-    referenceCanvas = document.createElement('canvas');
-    referenceCanvas.width = layout.outW;
-    referenceCanvas.height = layout.outH;
-    const rctx = referenceCanvas.getContext('2d');
-    rctx.drawImage(canvas, 0, 0);
+  try {
+    canvas.width = layout.outW;
+    canvas.height = layout.outH;
+    const ctx = canvas.getContext('2d');
+
+    // Fill background when framed or flattening alpha for JPEG
+    if (frame.bg) {
+      ctx.fillStyle = frame.bg;
+      ctx.fillRect(0, 0, layout.outW, layout.outH);
+    } else if (fmt.mime === 'image/jpeg') {
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(0, 0, layout.outW, layout.outH);
+    }
+
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(
+      sourceImage,
+      layout.cropX,
+      layout.cropY,
+      layout.cropW,
+      layout.cropH,
+      layout.drawX,
+      layout.drawY,
+      layout.contentW,
+      layout.contentH,
+    );
+
+    // Crisp subtle keyline inside gallery border
+    if (frame.keyline && layout.borderPx > 0) {
+      ctx.save();
+      ctx.strokeStyle = frame.keyline;
+      ctx.lineWidth = Math.max(1, Math.round(Math.min(layout.outW, layout.outH) * 0.0012));
+      ctx.strokeRect(layout.drawX + 0.5, layout.drawY + 0.5, layout.contentW - 1, layout.contentH - 1);
+      ctx.restore();
+    }
+
+    // Optional aligned reference canvas (pre-watermark, pre-lossy encode)
+    if (includeReference) {
+      referenceCanvas = document.createElement('canvas');
+      referenceCanvas.width = layout.outW;
+      referenceCanvas.height = layout.outH;
+      const rctx = referenceCanvas.getContext('2d');
+      rctx.drawImage(canvas, 0, 0);
+    }
+
+    // Optional photographer watermark
+    const wmText = String(watermarkText || '').trim();
+    if (watermarkEnabled && wmText) {
+      const wm = computeWatermarkPlacement({
+        outW: layout.outW,
+        outH: layout.outH,
+        drawX: layout.drawX,
+        drawY: layout.drawY,
+        contentW: layout.contentW,
+        contentH: layout.contentH,
+        position: watermarkPosition,
+        scale: watermarkScale,
+      });
+      const alpha = Math.min(1, Math.max(0.08, (Number(watermarkOpacity) || 70) / 100));
+
+      ctx.save();
+      ctx.font = `600 ${wm.fontSize}px system-ui, "PingFang SC", -apple-system, sans-serif`;
+      const textWidth = ctx.measureText(wmText).width;
+      if (textWidth > wm.maxWidth) {
+        const fitted = Math.max(1, Math.floor(wm.fontSize * wm.maxWidth / textWidth));
+        ctx.font = `600 ${fitted}px system-ui, "PingFang SC", -apple-system, sans-serif`;
+      }
+      ctx.textAlign = wm.textAlign;
+      ctx.textBaseline = wm.textBaseline;
+      ctx.shadowColor = `rgba(0, 0, 0, ${(alpha * 0.65).toFixed(2)})`;
+      ctx.shadowBlur = Math.max(4, Math.round(wm.fontSize * 0.35));
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = Math.max(1, Math.round(wm.fontSize * 0.08));
+      ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
+      ctx.fillText(wmText, wm.x, wm.y, wm.maxWidth);
+      ctx.restore();
+    }
+
+    const quality01 = fmt.lossy ? Math.min(1, Math.max(0.1, (Number(quality) || 82) / 100)) : undefined;
+    let blob = await canvasToBlob(canvas, fmt.mime, quality01);
+    let actualMime = blob.type || fmt.mime;
+
+    // Fallback to JPEG if browser silently returned PNG when AVIF/WebP was requested
+    if (fmt.lossy && actualMime === 'image/png' && fmt.mime !== 'image/png') {
+      blob = await canvasToBlob(canvas, 'image/jpeg', quality01);
+      actualMime = blob.type || 'image/jpeg';
+    }
+
+    return {
+      canvas,
+      referenceCanvas,
+      blob,
+      layout,
+      mimeType: actualMime,
+    };
+  } catch (error) {
+    canvas.width = canvas.height = 0;
+    if (referenceCanvas) referenceCanvas.width = referenceCanvas.height = 0;
+    throw error;
   }
-
-  // Optional photographer watermark
-  const wmText = String(watermarkText || '').trim();
-  if (watermarkEnabled && wmText) {
-    const wm = computeWatermarkPlacement({
-      outW: layout.outW,
-      outH: layout.outH,
-      drawX: layout.drawX,
-      drawY: layout.drawY,
-      contentW: layout.contentW,
-      contentH: layout.contentH,
-      position: watermarkPosition,
-      scale: watermarkScale,
-    });
-    const alpha = Math.min(1, Math.max(0.08, (Number(watermarkOpacity) || 70) / 100));
-
-    ctx.save();
-    ctx.font = `600 ${wm.fontSize}px system-ui, "PingFang SC", -apple-system, sans-serif`;
-    ctx.textAlign = wm.textAlign;
-    ctx.textBaseline = wm.textBaseline;
-    ctx.shadowColor = `rgba(0, 0, 0, ${(alpha * 0.65).toFixed(2)})`;
-    ctx.shadowBlur = Math.max(4, Math.round(wm.fontSize * 0.35));
-    ctx.shadowOffsetX = 0;
-    ctx.shadowOffsetY = Math.max(1, Math.round(wm.fontSize * 0.08));
-    ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(2)})`;
-    ctx.fillText(wmText, wm.x, wm.y);
-    ctx.restore();
-  }
-
-  const quality01 = fmt.lossy ? Math.min(1, Math.max(0.1, (Number(quality) || 82) / 100)) : undefined;
-  let blob = await canvasToBlob(canvas, fmt.mime, quality01);
-  let actualMime = blob.type || fmt.mime;
-
-  // Fallback to JPEG if browser silently returned PNG when AVIF/WebP was requested
-  if (fmt.lossy && actualMime === 'image/png' && fmt.mime !== 'image/png') {
-    blob = await canvasToBlob(canvas, 'image/jpeg', quality01);
-    actualMime = blob.type || 'image/jpeg';
-  }
-
-  return {
-    canvas,
-    referenceCanvas,
-    blob,
-    layout,
-    mimeType: actualMime,
-  };
 }

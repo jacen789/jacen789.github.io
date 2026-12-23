@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js');
 
 const CACHE_PREFIX = 'star-core-arena-';
-const CACHE_NAME = `${CACHE_PREFIX}v137`;
+const CACHE_NAME = `${CACHE_PREFIX}v139`;
 const APP_SHELL = [
   '../../shared/fx.css',
   '../../shared/screen-awake.js',
@@ -11,10 +11,27 @@ const APP_SHELL = [
   '../../shared/synth.js',
   '../../shared/mobile.js',
   './',
+  '../../shared/story.js',
+  '../../shared/story.css',
+  '../../shared/story-records.js',
+  '../../shared/game-shell.js',
+  '../../shared/fonts/brush.woff2',
   './index.html',
+  './classic.html',
+  './js/classic.js',
+  './js/flood.js',
+  '../../shared/rng.js',
+  './js/guardians.js',
+  './js/scroll.js',
+  './js/valley.js',
+  './js/scene.js',
+  './css/story.css',
   './orbit.webp',
   './pilots.webp',
+  './spirits.webp',
+  './kunlun.webp',
   './manifest.webmanifest',
+  './icons/icon.svg',
   './icons/icon-192.png',
   './icons/icon-512.png',
   './css/tokens.css',

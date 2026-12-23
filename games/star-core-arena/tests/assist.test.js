@@ -287,3 +287,18 @@ test('tap to follow needs no held key, respects steering and yields to an aimed 
   w.duelMode = true;
   assert.equal(w.toggleFollow(), false);
 });
+
+test('following Lushu can heal an ally outside combat without taking over manual control', () => {
+  const { w, p } = solo({ heroIdx: 9 });
+  const ally = w.mechs.find(m => m.team === p.team && m !== p);
+  Object.assign(ally, { x: p.x + 90, y: p.y - 30, hp: 40 });
+  assert.equal(assistPilot(w, p, .1), null);
+  assert.equal(ally.hp, 40);
+  w.toggleFollow();
+  assistPilot(w, p, .08);
+  assert.ok(ally.hp > 40);
+  assert.ok(p.allyHealing > 0);
+  assert.equal(p.attackCd, 0);
+  p.aimingSkill = true;
+  assert.equal(assistPilot(w, p, .1), null);
+});

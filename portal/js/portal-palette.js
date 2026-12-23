@@ -13,21 +13,21 @@ export function matchWorkQuery(item, rawQuery) {
   return query.split(/\s+/).every(token => haystack.includes(token));
 }
 
-export function bindPortalPalette({ works, onToggleLayout }) {
+export function bindPortalPalette({ works, classics, onToggleLayout }) {
   const dialog = document.getElementById('portal-palette');
   const input = document.getElementById('palette-input');
   const clear = document.getElementById('palette-clear');
   const list = document.getElementById('palette-list');
   const status = document.getElementById('palette-status');
   const dailyHint = document.getElementById('palette-daily-hint');
-  const dailyWorks = works.filter(work => work.daily);
+  const dailyWorks = classics.filter(work => work.daily);
   let active = -1;
   let entries = [];
 
   const commands = [
     {
       title: '随机每日挑战', badge: '每日', tags: 'daily 手气 游戏',
-      desc: '从今天的挑战中随机选一局',
+      desc: '从三款经典模式里随机选一局',
       run: () => dailyWorks[Math.floor(Math.random() * dailyWorks.length)].daily.click(),
     },
     {
@@ -71,7 +71,8 @@ export function bindPortalPalette({ works, onToggleLayout }) {
   function renderResults() {
     const q = input.value;
     clear.hidden = !q;
-    entries = [...works, ...commands].filter(item => matchWorkQuery(item, q));
+    const catalog = q.trim() ? [...works, ...classics] : works;
+    entries = [...catalog, ...commands].filter(item => matchWorkQuery(item, q));
     active = -1;
     list.replaceChildren(...entries.map((item, index) => el('li', {
       role: 'option', id: 'option-' + index, class: 'palette-item', 'aria-selected': 'false',
@@ -83,7 +84,7 @@ export function bindPortalPalette({ works, onToggleLayout }) {
       onClick: e => execute(item, e.shiftKey),
     },
       el('span', {}, el('strong', { text: item.title }), el('small', { text: item.desc })),
-      el('span', { class: 'palette-item-badge', text: item.run ? item.badge : item.type === 'games' ? '游戏' : '工具' }),
+      el('span', { class: 'palette-item-badge', text: item.run || classics.includes(item) ? item.badge : item.type === 'games' ? '游戏' : '工具' }),
     )));
     list.hidden = !entries.length;
     input.setAttribute('aria-expanded', String(!list.hidden));
@@ -91,7 +92,7 @@ export function bindPortalPalette({ works, onToggleLayout }) {
     select(entries.length ? 0 : -1);
     status.textContent = entries.length
       ? `${entries.length} 项结果`
-      : '没有找到匹配项。试试“照片”“地铁”或“备份”。';
+      : '没有找到匹配项。试试“照片”“鹊桥”或“备份”。';
   }
 
   // A phone keyboard can shrink the visual viewport without changing CSS viewport units.

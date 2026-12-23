@@ -279,7 +279,7 @@ export function triggerMeteorDrop(world) {
     r: SKILL_CONFIG.meteorRadius,
   };
   world.pushSound('warn');
-  world.showBanner('🛰️ 轨道空投反应堆将在 10 秒后降临中区！抢占落点赢全队增益', '#fde047', 2.8);
+  world.showBanner('🛰️ 昆仑天赐将在 10 秒后降临中区！抢占落点赢全队增益', '#fde047', 2.8);
   if (world.duelMode) world.pushNetFx('meteorWarn', -1, pt.x, pt.y);
 }
 
@@ -328,17 +328,17 @@ export function resolveMeteorImpact(world, ev) {
     mech.coolantTimer = Math.max(mech.coolantTimer || 0, 3.5);
     mech.voltStunTimer = 0;
     if (mech.id === world.localMechId) {
-      world.addPopup(mech.x, mech.y - 24, `⚡ 夺取轨道反应堆 +${blessGrowth}星能 · +${blessHeal}HP · 超载散热!`, '#fde047', 1.24, 1.4);
+      world.addPopup(mech.x, mech.y - 24, `⚡ 夺取昆仑天赐 +${blessGrowth}灵力 · +${blessHeal}HP · 加速回气!`, '#fde047', 1.24, 1.4);
     }
   }
 
   const bannerMsg = blessedCount > 0
     ? blueBlessed > 0 && redBlessed === 0
-      ? `⚡ 蓝队夺取轨道反应堆！（${blueBlessed}台机甲 +${blessGrowth}星能/+${blessHeal}HP · 超载散热）`
+      ? `⚡ 蓝队夺取昆仑天赐！（${blueBlessed}位神兽 +${blessGrowth}灵力/+${blessHeal}HP · 加速回气）`
       : redBlessed > 0 && blueBlessed === 0
-        ? `⚡ 红队夺取轨道反应堆！（${redBlessed}台机甲 +${blessGrowth}星能/+${blessHeal}HP · 超载散热）`
-        : `⚡ 双方激战瓜分轨道空投！共 ${blessedCount} 台机甲获得超频核心强化`
-    : '🛰️ 轨道空投轰击完成！火雷清除并震荡星域';
+        ? `⚡ 红队夺取昆仑天赐！（${redBlessed}位神兽 +${blessGrowth}灵力/+${blessHeal}HP · 加速回气）`
+        : `⚡ 双方激战瓜分昆仑天赐！共 ${blessedCount} 位神兽获得乘风赐福`
+    : '昆仑钟响，火雷消散，余波震荡四野';
   world.showBanner(
     bannerMsg,
     blueBlessed > 0 && redBlessed === 0 ? '#38bdf8' : redBlessed > 0 && blueBlessed === 0 ? '#fb7185' : '#facc15',

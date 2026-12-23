@@ -325,7 +325,7 @@ export class StarCoreArenaApp {
     bindBtn('btn-ai-takeover', () => {
       if (this.world.aiEnabled) {
         this.toggleAI();
-        this.world.showBanner?.('🎮 已接管操作 · 跟小兵进塔拆水晶', '#38bdf8', 1.6);
+        this.world.showBanner?.('🎮 已接管操作 · 随兵破塔，击破灵玉', '#38bdf8', 1.6);
       }
     });
     bindBtn('btn-speed', () => this.cycleSpeed());
@@ -778,14 +778,12 @@ export class StarCoreArenaApp {
   _syncAssist() {
     const tip = document.getElementById('pause-tip');
     if (tip) tip.textContent = this.soloAssist
-      ? '点「跟队」自动前进，再点停下。也可以按住普攻或 J。先攻塔，再打水晶。'
+      ? '点「跟队」自动前进，再点停下。也可以按住普攻或 J。先攻塔，再打灵玉。'
       : '辅助已关闭。开启后，移动时会自动攻击，长按普攻能带路。';
     for (const id of ['solo-assist', 'pause-assist']) {
       const btn = document.getElementById(id);
       if (!btn) continue;
-      btn.textContent = id === 'solo-assist'
-        ? (this.soloAssist ? '辅助开 · 跟队' : '辅助关')
-        : (this.soloAssist ? '辅助开' : '辅助关');
+      btn.textContent = this.soloAssist ? '辅助开' : '辅助关';
       btn.setAttribute('aria-pressed', String(this.soloAssist));
     }
   }
@@ -878,7 +876,6 @@ export class StarCoreArenaApp {
       this._handleSkillAim(null);
       this.world.setCameraPeek?.(null);
       this.sound.stopBGM(0.15);
-      document.getElementById('btn-resume')?.focus({ preventScroll: true });
     } else if (this.world.state === 'paused') {
       if (typeof document !== 'undefined' && document.hidden) return;
       this.world.resumeFromPause();
@@ -998,6 +995,12 @@ export class StarCoreArenaApp {
 
   toggleLeaderboard(force = null) {
     const expanded = this.hud.toggleLeaderboard(this.world, force);
+    if (typeof document !== 'undefined') {
+      const strip = document.getElementById('hud-strip');
+      strip?.setAttribute('aria-expanded', String(expanded));
+      if (expanded) document.getElementById('btn-lb-toggle')?.focus?.({ preventScroll: true });
+      else if (document.activeElement?.id === 'btn-lb-toggle') strip?.focus?.({ preventScroll: true });
+    }
     if (expanded && typeof document !== 'undefined') {
       const settingsEl = document.getElementById('arena-settings');
       if (settingsEl?.open) settingsEl.open = false;
@@ -1065,13 +1068,14 @@ export class StarCoreArenaApp {
       usedAI: Boolean(this.world.usedAIThisRun || this.world.aiEnabled),
       isMvp,
     });
-    this.world.usedAIThisRun = Boolean(this.world.aiEnabled);
     this.lobby.renderRoster();
     this.lobby.updateHeroSelection(this.soloHeroIdx);
 
     this.hud.showGameOver(this.world, this.bestKills, isNewBest);
-    if (recordRes?.newlyUnlocked?.length) {
-      this.hud.showAchievementToast?.(recordRes.newlyUnlocked);
+    const awards = document.getElementById('go-awards');
+    if (awards) {
+      awards.hidden = !recordRes?.newlyUnlocked?.length;
+      awards.textContent = awards.hidden ? '' : '新成就 · ' + recordRes.newlyUnlocked.map(a => a.name).join('、');
     }
     this.hud.syncHUD(this.world, { multiplayerActive: false, bestKills: this.bestKills });
     this.hud.syncSkillPads(this.world);
@@ -1107,7 +1111,6 @@ export class StarCoreArenaApp {
     if (recordRes?.newlyUnlocked?.length) {
       this.hud.showAchievementToast?.(recordRes.newlyUnlocked);
     }
-    this.world.usedAIThisRun = Boolean(this.world.aiEnabled);
     this.lobby.renderRoster();
     this.lobby.updateHeroSelection(this.soloHeroIdx);
   }

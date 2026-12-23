@@ -133,7 +133,8 @@ export function bindDesktopInput(ctrl) {
   if (typeof window === 'undefined' || typeof document === 'undefined') return;
 
   ctrl._listen(window, 'keydown', (e) => {
-    if (e.defaultPrevented || e.target?.closest?.('input, textarea, [contenteditable], dialog')) return;
+    if (e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey ||
+        e.target?.closest?.('input, textarea, select, [contenteditable], dialog')) return;
     const code = e.code || '';
     const key = (e.key || '').toLowerCase();
     if ((key === 'enter' || key === ' ' || code === 'Space') && e.target?.closest?.('button, summary, a')) return;
@@ -209,7 +210,7 @@ export function bindDesktopInput(ctrl) {
       if (st === 'playing' || st === 'paused') ctrl.onCycleCameraMode();
       return;
     }
-    if (key === 'tab' || code === 'Tab') {
+    if (key === 'i' || code === 'KeyI') {
       if (st === 'playing') {
         e.preventDefault();
         if (!e.repeat) ctrl.onToggleLeaderboard();

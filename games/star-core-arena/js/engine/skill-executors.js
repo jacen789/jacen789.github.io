@@ -270,7 +270,7 @@ export function stepGhostSiphon(world, mech, dt) {
   if (mech.id === world.localMechId) {
     world.pushSound('graze');
     const cdTxt = totalCdGain > 0 ? ` · -${totalCdGain.toFixed(1)}s Q/E` : '';
-    world.addPopup(mech.x, mech.y - 18, `👻 穿身汲能 +1星能${cdTxt}`, '#6ee7b7', 1.0, 0.9);
+    world.addPopup(mech.x, mech.y - 18, `👻 穿身汲能 +1灵力${cdTxt}`, '#6ee7b7', 1.0, 0.9);
   }
   world.spawnBurst(mech.x, mech.y, '#10b981', 10, 1, { shape: 'shard', secondary: '#a7f3d0' });
 }

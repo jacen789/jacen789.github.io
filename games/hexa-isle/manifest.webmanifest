@@ -1,14 +1,26 @@
 {
-  "name": "星屿拓境 · HEXA ISLE",
-  "short_name": "星屿拓境",
-  "description": "治愈又上头的六边形浮空群岛拼图建造游戏。自动吸附最佳朝向，拼接翠松林地、黄金麦田、碧蓝海湾、灯火港镇与黄铜星轨，达成完美六契与浮标任务。",
+  "name": "精卫填海 · Jingwei and the Sea",
+  "short_name": "精卫填海",
+  "description": "从西山衔来木石，迎风飞过东海，抢在潮水前筑起一段石脊。",
   "start_url": "./index.html",
   "scope": "./",
   "display": "fullscreen",
   "orientation": "landscape",
-  "background_color": "#0b0f17",
-  "theme_color": "#0b0f17",
+  "background_color": "#123837",
+  "theme_color": "#123837",
   "icons": [
+    {
+      "src": "./icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "./icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
     {
       "src": "./icons/icon.svg",
       "sizes": "any",
@@ -18,9 +30,14 @@
   ],
   "shortcuts": [
     {
+      "name": "经典 · 群岛拼图",
+      "short_name": "群岛拼图",
+      "url": "./classic.html"
+    },
+    {
       "name": "每日同局挑战",
       "short_name": "每日同局",
-      "description": "使用今日固定牌库种子开启星屿拓境挑战",
+      "description": "使用今日固定地块顺序开启群岛拼图挑战",
       "url": "./index.html?mode=daily",
       "icons": [
         {
