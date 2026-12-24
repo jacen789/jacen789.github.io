@@ -19,8 +19,18 @@ export const STUN_SERVERS = Object.freeze([
   Object.freeze({ urls: 'stun:stun.qq.com:3478' }),
   Object.freeze({ urls: 'stun:stun.cloudflare.com:3478' }),
   Object.freeze({ urls: 'stun:stun.l.google.com:19302' }),
-  Object.freeze({ urls: 'stun:stun1.l.google.com:19302' }),
 ]);
+
+const JOIN_TIMEOUT = 15000;
+
+function rejectClient(conn, message) {
+  const reject = () => {
+    try { conn.send({ type: 'reject', message }); } catch {}
+    setTimeout(() => { try { conn.close(); } catch {} }, 300);
+  };
+  if (conn.open) reject();
+  else conn.on('open', reject);
+}
 
 export function peerIdFor(code) {
   return PEER_PREFIX + String(code || '').toLowerCase();
@@ -79,7 +89,7 @@ export class PeerTransport {
     this.isActive = handlers.isActive || (() => true);
     this.isHost = handlers.isHost || (() => false);
     this.isConnected = handlers.isConnected || (() => false);
-    this.getLocalId = handlers.getLocalId || (() => 0);
+    this.getJoinProfile = handlers.getJoinProfile || (() => null);
     this.canAcceptClient = handlers.canAcceptClient || (() => ({ ok: true, msg: '' }));
 
     this.generation = 0;
@@ -87,6 +97,7 @@ export class PeerTransport {
     this.conn = null;
     this.fastConn = null;
     this.clients = new Map();
+    this.pending = new Map();
     this.deadline = null;
     this.retryTimer = null;
     this.lastHeard = 0;
@@ -158,21 +169,10 @@ export class PeerTransport {
       }
       if (conn.metadata?.channel === 'fast' && conn.metadata?.protocol === this.protocol) {
         if (this.isHost()) {
-          const slotId = conn.metadata?.slotId;
-          let target = Number.isInteger(slotId) ? this.clients.get(slotId) : null;
-          if (!target && conn.peer) {
-            for (const c of this.clients.values()) {
-              if (c.peerId === conn.peer && !c.fastConn) {
-                target = c;
-                break;
-              }
-            }
-          }
-          if (!target && this.clients.size === 1) {
-            const only = [...this.clients.values()][0];
-            if (only && !only.fastConn) target = only;
-          }
-          if (target) {
+          // A delayed channel from a departed device must never steer
+          // the next friend who happened to take its seat.
+          const target = this.clients.get(conn.metadata.slotId);
+          if (target && conn.peer && target.peerId === conn.peer) {
             this.bindFastConnection(conn, target);
             return;
           }
@@ -189,10 +189,7 @@ export class PeerTransport {
         const msg = conn.metadata?.protocol !== this.protocol
           ? '版本不一致或无法加入该房间，请刷新重试。'
           : (check.msg || '无法加入该房间。');
-        conn.on('open', () => {
-          try { conn.send({ type: 'reject', message: msg }); } catch {}
-          setTimeout(() => { try { conn.close(); } catch {} }, 300);
-        });
+        rejectClient(conn, msg);
         return;
       }
 
@@ -237,84 +234,75 @@ export class PeerTransport {
   }
 
   acceptClientConnection(conn) {
-    clearTimeout(this.deadline);
-    let slotId = 1;
-    while (slotId < MAX_ARENA_MECHS && this.clients.has(slotId)) slotId++;
-    if (slotId >= MAX_ARENA_MECHS) {
-      conn.on('open', () => {
-        try { conn.send({ type: 'reject', message: `该房间已满（${MAX_ARENA_MECHS}/${MAX_ARENA_MECHS}）。` }); } catch {}
-        setTimeout(() => { try { conn.close(); } catch {} }, 300);
-      });
+    if (this.pending.size >= MAX_ARENA_MECHS - 1) {
+      rejectClient(conn, '正在连接的好友较多，请稍后重试。');
       return;
     }
-
-    const client = {
-      id: slotId,
-      peerId: conn.peer || '',
-      conn,
-      fastConn: null,
-      connected: false,
-      lastHeard: performance.now(),
-      lastInput: performance.now(),
-      ping: null,
-      pingToken: null,
-      remotePhase: 0,
-      remoteS1: 0,
-      remoteS2: 0,
-      remoteRec: 0,
-      overAcked: false,
-      handshakeTimer: null,
-      _drop: null,
+    // A signalling offer may never open a data channel. It must not occupy
+    // a team slot, block ready players, or close the host's room on timeout.
+    let client = null;
+    const releasePending = () => {
+      const timer = this.pending.get(conn);
+      if (!this.pending.delete(conn)) return false;
+      clearTimeout(timer);
+      return true;
     };
-    this.clients.set(slotId, client);
-    if (this.clients.size === 1) this.conn = conn;
-    this.onIncomingClient(slotId, client);
-
-    // PeerJS maps the invitation code to this exact peer until the room
-    // closes. A change of devices must never redirect its listeners.
-    const isCurrent = () => this.clients.get(slotId) === client && this.isHost() && this.isActive();
-
-    const onDrop = (reasonMsg) => {
-      clearTimeout(client.handshakeTimer);
-      client.handshakeTimer = null;
+    const isCurrent = () => this.isHost() && this.isActive() && client && this.clients.get(client.id) === client;
+    const onDrop = reason => {
+      if (releasePending()) {
+        if (!this.clients.size && !this.pending.size && this.isHost() && this.isActive()) {
+          this.onStatus('好友未能直连。房间号不变，可让好友换网络后重试。', true);
+        }
+        return;
+      }
       if (!isCurrent()) return;
-      this.clients.delete(slotId);
+      this.clients.delete(client.id);
       if (client.fastConn) {
         try { client.fastConn.close(); } catch {}
       }
-      const first = [...this.clients.values()][0] || null;
-      this.conn = first ? first.conn : null;
-      this.fastConn = first ? first.fastConn : null;
-      this.onClientDropped(slotId, reasonMsg);
+      const first = this.clients.values().next().value;
+      this.conn = first?.conn ?? null;
+      this.fastConn = first?.fastConn ?? null;
+      this.onClientDropped(client.id, reason);
     };
-    client._drop = onDrop;
+    this.pending.set(conn, setTimeout(() => {
+      if (!this.pending.has(conn)) return;
+      onDrop();
+      try { conn.close(); } catch {}
+    }, JOIN_TIMEOUT));
 
-    // Guard against half-open incoming connections that never complete hello handshake
-    client.handshakeTimer = setTimeout(() => {
-      if (isCurrent() && !client.connected) {
-        try { conn.close(); } catch {}
-        onDrop('新加入玩家握手超时，已自动清理席位。');
-      }
-    }, 15000);
+    conn.on('data', message => {
+      if (!message || typeof message !== 'object') return;
+      if (!client) {
+        if (message.type !== 'hello' || !releasePending()) return;
+        // A countdown may have started since the invitation was opened.
+        const check = this.canAcceptClient(conn);
+        if (message.protocol !== this.protocol || !this.isHost() || !this.isActive() || !check.ok) {
+          rejectClient(conn, check.msg || '房间已变化，请刷新后重新加入。');
+          return;
+        }
+        let id = 1;
+        while (this.clients.has(id)) id++;
+        if (id >= MAX_ARENA_MECHS) {
+          rejectClient(conn, '房间已满，请换一个房间号。');
+          return;
+        }
+        client = {
+          id, peerId: conn.peer || '', conn, fastConn: null, connected: false,
+          lastHeard: performance.now(), lastInput: performance.now(), ping: null, pingToken: null,
+          remotePhase: 0, remoteS1: 0, remoteS2: 0, remoteRec: 0, overAcked: false, _drop: onDrop,
+        };
+        this.clients.set(id, client);
+        if (this.clients.size === 1) this.conn = conn;
+        this.onIncomingClient(id, message.profile);
+        this.sendOnChannel(client, { type: 'hello', protocol: this.protocol, assignedId: id }, true);
+      } else if (message.type === 'hello') return;
 
-    conn.on('open', () => {
       if (!isCurrent()) return;
-      this.sendOnChannel(client, { type: 'hello', protocol: this.protocol, assignedId: slotId }, true);
-    });
-
-    conn.on('data', (message) => {
-      if (!isCurrent() || !message || typeof message !== 'object') return;
-      if (client.handshakeTimer) {
-        clearTimeout(client.handshakeTimer);
-        client.handshakeTimer = null;
-      }
-      const now = performance.now();
-      this.lastHeard = now;
-      client.lastHeard = now;
-      message._fromId = slotId;
+      this.lastHeard = client.lastHeard = performance.now();
+      message._fromId = client.id;
       this.onMessage(message);
     });
-
     conn.on('close', () => onDrop('好友已离开或连接中断。本局已结束，可重新创建或加入房间。'));
     conn.on('error', () => onDrop('对战连接发生错误，请重新连接。'));
   }
@@ -344,12 +332,12 @@ export class PeerTransport {
     const current = () => this.conn === conn && !this.isHost() && this.isActive();
     this.deadline = setTimeout(() => {
       if (current() && !this.isConnected()) {
-        this.onFail('双方未能建立直连。请换网络后重试，或重新创建房间。');
+        this.onFail('已找到房间，但无法直连。请换网络后用原房号重试。');
       }
-    }, 20000);
+    }, JOIN_TIMEOUT);
 
     conn.on('open', () => {
-      if (current()) this.send({ type: 'hello', protocol: this.protocol }, true);
+      if (current()) this.send({ type: 'hello', protocol: this.protocol, profile: this.getJoinProfile() }, true);
     });
     conn.on('data', (message) => {
       if (!current() || !message || typeof message !== 'object') return;
@@ -500,6 +488,12 @@ export class PeerTransport {
     const peer = this.peer;
     const conn = this.conn;
     const fast = this.fastConn;
+    const pending = [...this.pending];
+    this.pending.clear();
+    for (const [waiting, timer] of pending) {
+      clearTimeout(timer);
+      try { waiting.close(); } catch {}
+    }
     const clients = [...this.clients.values()];
     this.clients.clear();
     this.peer = null;
@@ -507,8 +501,6 @@ export class PeerTransport {
     this.fastConn = null;
 
     for (const c of clients) {
-      clearTimeout(c.handshakeTimer);
-      c.handshakeTimer = null;
       if (c.fastConn && c.fastConn !== fast) {
         try { c.fastConn.close(); } catch {}
       }

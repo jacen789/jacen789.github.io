@@ -236,6 +236,7 @@ export class RoomViewController {
     }
     const invite = this.$('duel-invite');
     if (invite) invite.hidden = !expanded;
+    if (this.$('duel-link')) this.$('duel-link').hidden = true;
     if (expanded) {
       const card = this.qs('#overlay-duel .duel-card');
       if (card) card.scrollTop = 0;
@@ -243,11 +244,10 @@ export class RoomViewController {
   }
 
   showInvite(code, shareUrl) {
-    const linkEl = this.$('duel-link');
+    this.inviteUrl = shareUrl;
     const codeEl = this.$('duel-code');
     const shareEl = this.$('duel-share');
     const qrEl = this.$('duel-qr');
-    if (linkEl) linkEl.value = shareUrl;
     if (codeEl) codeEl.textContent = code;
     if (qrEl) {
       try {
@@ -270,6 +270,7 @@ export class RoomViewController {
   }
 
   resetLobbyUI(supportsPaste = false) {
+    this.inviteUrl = '';
     this.setCardView('lobby');
     if (this.$('duel-title')) this.$('duel-title').textContent = '好友联机';
     if (this.$('duel-code')) this.$('duel-code').textContent = '';
@@ -293,8 +294,6 @@ export class RoomViewController {
     if (this.$('duel-join')) this.$('duel-join').disabled = false;
     if (this.$('duel-retry')) this.$('duel-retry').hidden = true;
     if (this.$('duel-paste')) this.$('duel-paste').hidden = !supportsPaste;
-    if (this.$('duel-copy')) this.$('duel-copy').textContent = '复制链接';
-    if (this.$('duel-copy-code')) this.$('duel-copy-code').textContent = '复制房间号';
     this.setStatus('输入同一房间号，或创建房间邀请好友。2 至 10 人开战，空位由电脑补齐。');
   }
 

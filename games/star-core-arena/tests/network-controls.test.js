@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs';
+import { EventEmitter } from 'node:events';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -120,6 +121,131 @@ function linkedPlayers() {
   host.broadcast = () => {};
   return { host, guest, packets, remote: host.world.getHumanMech(1) };
 }
+
+function waitingRoom(t) {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { host } = linkedPlayers();
+  host.active = true;
+  host.match = null;
+  host.connected = false;
+  host.clients.clear();
+  host.players = [{ id: 0, name: '房主', team: TEAM_RED, color: 6, isHost: true, ready: false }];
+  host.showReady = host.status = () => {};
+  host.fail = reason => assert.fail('The room closed unexpectedly: ' + reason);
+  t.after(() => host.cleanup());
+  function join(peer) {
+    const conn = Object.assign(new EventEmitter(), {
+      peer, open: true, sent: [],
+      close() { this.open = false; this.emit('close'); },
+      send(message) { this.sent.push(message); },
+      hello(profile) { this.emit('data', { type: 'hello', protocol: host.transport.protocol, profile }); },
+    });
+    host.transport.acceptClientConnection(conn);
+    conn.emit('open');
+    return conn;
+  }
+  return { host, join };
+}
+
+test('a failed first join leaves the invitation open and the next friend on the other side', t => {
+  const { host, join } = waitingRoom(t);
+  const waiting = join('waiting');
+  waiting.emit('data', { type: 'ready', ready: true });
+  assert.equal(host.players.length, 1);
+  assert.equal(host.clients.size, 0);
+  t.mock.timers.tick(21000);
+  assert.equal(waiting.open, false);
+  assert.equal(host.connected, false);
+  const retry = join('retry');
+  retry.hello();
+  assert.equal(host.connected, true);
+  assert.equal(retry.sent[0].assignedId, 1);
+  assert.deepEqual(host.players.map(p => p.team), [TEAM_RED, TEAM_BLUE]);
+  waiting.hello();
+  waiting.close();
+  assert.equal(host.clients.get(1).conn, retry);
+  assert.equal(host.players.length, 2);
+});
+
+test('the very first roster contains the requested beast, never a requested side or ready flag', t => {
+  const { host, join } = waitingRoom(t);
+  const friend = join('friend');
+  const profile = { name: ' 云松 ', color: 6, coreMod: 1, team: TEAM_RED, ready: true };
+  friend.hello(profile);
+  const rosters = () => friend.sent.filter(m => m.type === 'lobby');
+  assert.deepEqual(rosters()[0].players[1], {
+    id: 1, name: '云松', color: 6, coreMod: 1, team: TEAM_BLUE, ready: false, isHost: false,
+  });
+  friend.emit('data', { type: 'profile', ...profile });
+  assert.equal(rosters().length, 1, 'an unchanged profile does not redraw the roster');
+  const teamMate = join('teammate');
+  teamMate.hello(profile);
+  const member = rosters().at(-1).players[2];
+  assert.equal(member.team, TEAM_RED);
+  assert.notEqual(getHeroRole(member.color), getHeroRole(6));
+  assert.notEqual(member.color, 6);
+});
+
+test('a slow arrival never changes the roster or joins a game that started in the meantime', t => {
+  const { host, join } = waitingRoom(t);
+  const slow = join('slow');
+  const fast = join('fast');
+  fast.hello();
+  assert.deepEqual(host.players.map(p => p.team), [TEAM_RED, TEAM_BLUE]);
+  assert.equal(slow.sent.length, 0);
+  host.match = { phase: 'countdown' };
+  slow.hello();
+  assert.equal(slow.sent[0].type, 'reject');
+  t.mock.timers.tick(20000);
+  assert.equal(slow.open, false);
+  assert.equal(host.players.length, 2);
+  assert.equal(host.clients.get(1).conn, fast);
+  assert.equal(host.match.phase, 'countdown');
+});
+
+test('closing a waiting room discards old handshakes before a new invitation', t => {
+  const { host, join } = waitingRoom(t);
+  const stale = join('old');
+  host.transport.cleanup();
+  assert.equal(stale.open, false);
+  const next = join('new');
+  stale.hello();
+  next.hello();
+  next.hello();
+  assert.equal(host.clients.size, 1);
+  assert.equal(host.clients.get(1).conn, next);
+  assert.equal(host.players.length, 2);
+  assert.equal(next.sent.filter(m => m.type === 'hello').length, 1);
+});
+
+test('a delayed input channel cannot follow a reused seat onto another device', t => {
+  const { host, join } = waitingRoom(t);
+  const transport = host.transport;
+  transport.PeerCtor = EventEmitter;
+  transport.onRoleSwitch = transport.onHostOpen = () => {};
+  transport.openPeer('host', 'PINE', transport.generation, 'auto');
+  transport.peer.emit('open');
+  const early = join('first');
+  early.hello();
+  join('friend').hello();
+  early.close();
+  join('replacement').hello();
+  const seat = host.clients.get(1);
+  assert.equal(seat.peerId, 'replacement');
+  function openFast(peer) {
+    const conn = Object.assign(new EventEmitter(), {
+      open: true, peer, metadata: { protocol: transport.protocol, channel: 'fast', slotId: 1 },
+      close() { this.open = false; this.emit('close'); },
+    });
+    transport.peer.emit('connection', conn);
+    return conn;
+  }
+  const current = openFast('replacement');
+  const stale = openFast('first');
+  assert.equal(seat.fastConn, current);
+  assert.equal(stale.open, false);
+  assert.equal(current.open, true);
+});
 
 test('the host assigns the seat and ignores team requests in new and legacy guest profiles', () => {
   const { host } = linkedPlayers();

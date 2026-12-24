@@ -154,7 +154,10 @@ export class MultiplayerController {
       isActive: () => this.active,
       isHost: () => this.host,
       isConnected: () => this.connected,
-      getLocalId: () => this.localId,
+      getJoinProfile: () => {
+        const { name, color, coreMod } = this.localProfile;
+        return { name, color, coreMod };
+      },
       getLastBinSlow: () => this.sync._lastBinSlowWorld,
       onSlowSnapshot: (w) => { this.sync._lastBinSlowWorld = w; },
       onPacketBytes: (bytes) => { this._lastPacketBytes = bytes; },
@@ -171,7 +174,7 @@ export class MultiplayerController {
         }
         return { ok: true, msg: '' };
       },
-      onIncomingClient: (slotId) => this._handleIncomingClient(slotId),
+      onIncomingClient: (id, profile) => handleIncomingClientSlot(this, id, profile),
       onClientDropped: (slotId, reasonMsg) => this._handleClientDropped(slotId, reasonMsg),
     });
 
@@ -238,30 +241,33 @@ export class MultiplayerController {
       this.connect('auto');
     });
     on('duel-ready', 'onclick', () => this.ready());
-    const copyVal = async (val, btn, okText) => {
-      if (await copyText(val)) {
-        if (btn) btn.textContent = okText;
-        return;
-      }
+    const selectInvite = val => {
       const link = $('duel-link');
-      if (link && val === link.value) {
-        link.focus();
-        link.select();
-      }
-      this.status('请长按或按 Ctrl+C 复制邀请信息。');
+      if (!link || !val) return;
+      link.value = val;
+      link.hidden = false;
+      link.focus();
+      link.select();
+      this.status('已选中邀请信息，请长按或用键盘复制。');
     };
-    on('duel-copy', 'onclick', () => copyVal($('duel-link')?.value || '', $('duel-copy'), '已复制'));
+    const copyInvite = async (val, label) => {
+      if (!(await copyText(val))) return selectInvite(val);
+      if ($('duel-link')) $('duel-link').hidden = true;
+      this.status(`已复制${label}。`);
+    };
+    on('duel-copy', 'onclick', () => copyInvite(this.lobby.inviteUrl, '邀请链接'));
     on('duel-invite-toggle', 'onclick', () => {
       this.lobby.setInviteExpanded(Boolean($('duel-invite')?.hidden));
     });
-    on('duel-copy-code', 'onclick', () => copyVal($('duel-code')?.textContent || '', $('duel-copy-code'), '已复制'));
+    on('duel-copy-code', 'onclick', () => copyInvite(this.code, '房间号'));
     on('duel-share', 'onclick', async () => {
       const status = await shareContent({
-        title: '昆仑对战：5v5 组队邀请',
-        text: `房间码 ${this.code}`,
-        url: $('duel-link')?.value || '',
+        title: '昆仑对战 · 5v5 组队邀请',
+        text: `房间号 ${this.code}`,
+        url: this.lobby.inviteUrl,
       });
       if (status === 'copied') this.status('已复制邀请链接，发给好友即可入房。');
+      if (status === 'unsupported') selectInvite(this.lobby.inviteUrl);
     });
     on('duel-paste', 'onclick', async () => {
       try {
@@ -494,10 +500,6 @@ export class MultiplayerController {
     const inviteUrl = buildRoomInviteUrl(code, this.getAppVersion());
     this.lobby.showInvite(code, inviteUrl);
     this.status('等待好友加入，请保持此页打开。');
-  }
-
-  _handleIncomingClient(slotId) {
-    handleIncomingClientSlot(this, slotId);
   }
 
   _handleClientDropped(slotId, reasonMsg) {

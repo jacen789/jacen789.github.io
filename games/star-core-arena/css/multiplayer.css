@@ -35,12 +35,12 @@
   .duel-card .primary-btn { background: linear-gradient(130deg, #f7db98, #d79a3a); color: #221608 }
   .duel-card button:disabled { opacity: .64; cursor: default }
   .duel-card label { font-size: 14px; color: var(--pale) }
-  .duel-card input:not([type=checkbox]) {
+  .duel-card :is(input:not([type=checkbox]), textarea) {
     min-width: 0; width: 100%; min-height: 44px; padding: 6px 12px;
     font: inherit; font-size: 16px;
     border: 1px solid #92c6ed42; border-radius: 8px; color: #eff8ff; background: #020c18c7;
   }
-  .duel-card :is(input, button, summary):focus-visible { outline: 2px solid var(--ally); outline-offset: 2px }
+  .duel-card :is(input, textarea, button, summary):focus-visible { outline: 2px solid var(--ally); outline-offset: 2px }
   .duel-heading, .duel-footer {
     position: sticky; z-index: 3;
     display: flex; align-items: center; gap: var(--gap);
@@ -56,7 +56,7 @@
 
   #duel-connect { display: flex; flex-wrap: wrap; align-items: flex-end; margin-bottom: var(--gap); gap: 9px }
   .duel-join { flex: 1 1 360px; min-width: 0 }
-  .duel-join label, .duel-invite-info label { display: block; margin: 0 0 5px }
+  .duel-join label { display: block; margin: 0 0 5px }
   .duel-join > div, .duel-connect-actions, .duel-copy, .duel-emotes {
     display: flex; gap: 8px; align-items: center;
   }
@@ -71,6 +71,8 @@
   #duel-status:empty { display: none }
   #duel-status:empty ~ .duel-stage { margin-top: var(--gap) }
   .duel-invite-grid { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: var(--gap) }
+  .duel-invite-info { min-width: 0; color: var(--pale) }
+  #duel-link { display: block; resize: none; margin-top: var(--gap); overflow-wrap: anywhere }
   .duel-copy { margin-top: 8px }
   .duel-qr { border-radius: 9px; padding: 6px; background: #fff }
   .duel-qr svg { display: block; width: clamp(114px, 16cqw, 148px); height: auto; aspect-ratio: 1 }
@@ -154,6 +156,7 @@
 }
 
 @layer responsive {
+  .duel-card .icon-btn { min-height: 44px }
   @media (max-height: 615px) {
     #overlay-duel.overlay { padding: 0 }
     .app-shell .overlay-card.duel-card {
@@ -221,6 +224,14 @@
     .duel-card .duel-stage .duel-team-col { padding: 5px }
     .duel-card .duel-stage .duel-assistants { gap: 3px }
   }
+  @media (max-height: 390px) {
+    /* Leave the scores above the sticky footer on short landscape screens. */
+    .app-shell .overlay-card.duel-card[data-view=result] { padding-block: 0; --gap: 4px }
+    .duel-card .duel-scoreboard { padding-block: 3px }
+    .duel-card .duel-score-vs { font-size: 20px }
+    .duel-card .duel-result { gap: 4px }
+    .duel-card .duel-stat-row { padding-block: 4px }
+  }
   @media (max-height: 350px) {
     .app-shell .overlay-card.duel-card { --gap: 4px }
     .duel-card .duel-footer { padding-block: 0 env(safe-area-inset-bottom) }
@@ -235,7 +246,12 @@
     .duel-card .duel-hero-chip { padding-inline: 0 }
     .duel-card .duel-rules-bar { flex-wrap: wrap; gap: 0 10px; align-items: center }
     .duel-card .duel-emote-btn { font-size: 12px; padding-inline: 6px }
-    .duel-card .duel-invite-grid { grid-template-columns: 1fr }
-    .duel-card .duel-qr { justify-self: center }
+    .duel-card .duel-copy { display: grid; grid-template-columns: 1fr 1fr }
+    .duel-card #duel-share[hidden] + #duel-cancel-wait { grid-column: 1 / -1 }
+  }
+  @media (max-width: 459px) {
+    .duel-card .duel-heading { flex-wrap: wrap }
+    .duel-card #duel-code:not(:empty) { order: 1; flex-basis: 100% }
+    .duel-card #duel-code:not(:empty)::before { display: inline }
   }
 }

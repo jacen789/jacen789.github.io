@@ -222,6 +222,29 @@ def check_match(page, touch):
     check_fullscreen(page, touch)
 
 
+def check_invite_layout(page, url):
+    # Render a host invitation without opening a public room. The browser
+    # denies both clipboard methods so both manual copy paths are exercised.
+    code = 'KUNLUN1912345678'
+    link = url + '#room=' + code
+    resize(page, 480, 320)
+    page.evaluate("""([code, link]) => {
+        const room = window.__STAR_CORE_ARENA__.multiplayer;
+        room.code = code;
+        room.lobby.showInvite(code, link);
+        room.status('好友未能直连。房间号不变，可让好友换网络后重试。', true);
+        Object.defineProperty(navigator, 'clipboard', { value: undefined });
+        document.execCommand = () => false;
+    }""", [code, link])
+    field = page.locator('#duel-link')
+    assert not field.is_visible()
+    visible_box(page, '#duel-qr svg')
+    for action, value in [('#duel-copy', link), ('#duel-copy-code', code), ('#duel-copy', link)]:
+        page.locator(action).click()
+        assert field.is_visible() and field.input_value() == value
+        assert field.evaluate('e => e.selectionStart === 0 && e.selectionEnd === e.value.length')
+
+
 def check_offline(context, page, url):
     page.wait_for_function('!!navigator.serviceWorker.controller', timeout=35000)
     context.set_offline(True)
@@ -244,6 +267,7 @@ def check_offline(context, page, url):
         page.locator('#duel-room').wait_for()
         assert page.locator('#duel-room').input_value() == 'AB12'
         assert not page.evaluate(APP + '.multiplayer.connected')
+        check_invite_layout(page, url)
     finally:
         context.set_offline(False)
 

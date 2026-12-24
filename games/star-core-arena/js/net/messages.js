@@ -93,9 +93,12 @@ export function handleNetMessage(ctrl, m) {
     if (!seat || !client || seat.isHost || (ctrl.match && ctrl.match.phase !== 'over')) return;
     // Guests can edit their identity and their hero, never their seat.
     const { heroIdx, switched } = findFreeHeroForTeam(seat.team, ctrl.players, fromId, m.color);
-    seat.name = cleanName(m.name, `玩家 ${fromId + 1}`);
+    const name = cleanName(m.name, `玩家 ${fromId + 1}`);
+    const coreMod = cleanCoreMod(m.coreMod);
+    if (!switched && seat.name === name && seat.color === heroIdx && seat.coreMod === coreMod) return;
+    seat.name = name;
     seat.color = heroIdx;
-    seat.coreMod = cleanCoreMod(m.coreMod);
+    seat.coreMod = coreMod;
     if (switched) {
       const hero = HERO_ROSTER[heroIdx] || DEFAULT_HERO_SKIN;
       ctrl.transport.sendOnChannel(client, { type: 'notice', message: `同队已有这个职业，已改为${hero.name}。` }, true);

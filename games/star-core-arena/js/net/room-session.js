@@ -334,15 +334,19 @@ export async function connectToRoom(ctrl, mode = 'auto', forcedCode = null) {
   }
 }
 
-export function handleIncomingClientSlot(ctrl, slotId) {
+export function handleIncomingClientSlot(ctrl, slotId, profile) {
   if (ctrl.players.some(p => p.id === slotId) || ctrl.players.length >= MAX_ARENA_MECHS) return;
   const defTeam = assignedTeam(ctrl.players);
-  const { heroIdx } = findFreeHeroForTeam(defTeam, ctrl.players, slotId, slotId % HERO_ROSTER.length);
+  // A new client includes its pick in hello. Old clients still send a
+  // separate profile after they learn which seat they received.
+  const pick = profile?.color;
+  const preferred = Number.isInteger(pick) && pick >= 0 && pick < HERO_ROSTER.length ? pick : slotId % HERO_ROSTER.length;
+  const { heroIdx } = findFreeHeroForTeam(defTeam, ctrl.players, slotId, preferred);
   ctrl.players.push({
     id: slotId,
-    name: `玩家 ${slotId + 1}`,
+    name: cleanName(typeof profile?.name === 'string' ? profile.name : '', `玩家 ${slotId + 1}`),
     color: heroIdx,
-    coreMod: 0,
+    coreMod: normalizeCoreMod(profile?.coreMod),
     team: defTeam,
     ready: false,
     isHost: false,
