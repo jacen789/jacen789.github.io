@@ -1,5 +1,6 @@
+import { closestLane, laneWaypoint } from '../core/lanes.js';
 import { nearestMinion } from './minions.js';
-import { battleGoal, isAssisted, STAR_HITS } from '../core/battle-guide.js';
+import { battleGoal, hasSiegeWave, inFangRing, isAssisted, STAR_HITS } from '../core/battle-guide.js';
 import { lineBlockedByWalls, normalizeAngle } from '../core/math.js';
 import { HEAD_R, SKILL_CONFIG } from '../core/constants.js';
 import { aimAtUnit, getBasicAttackConfig, performBasicAttack } from './basic-attack.js';
@@ -14,11 +15,11 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 export function deployAtTowers(world) {
   // Split the team around the eaves. Both sides use the same formation,
   // rotated 180 degrees. Preserve the pilot's original 110-unit start.
-  const slots = [[Math.sqrt(110 ** 2 - 30 ** 2), 30], [26, -181], [120, 140], [-133, -133], [-26, 181]];
+  const slots = [[-20, Math.sqrt(110 ** 2 - 20 ** 2)], [34, -230], [104, 246]];
   const count = [0, 0];
   for (const unit of world.mechs) {
-    const [advance, offset] = slots[count[unit.team]++];
-    const anchor = getTeamTurret(world, unit.team);
+    const [advance, offset] = unit.lane === 'mid' ? slots[count[unit.team]++] : [112, 0];
+    const anchor = getTeamTurret(world, unit.team, unit.lane);
     deployInLane(unit, anchor, advance, offset);
   }
 }
@@ -113,8 +114,10 @@ function targets(world, unit, cfg, phasing) {
     closest = gap;
     threat = s;
   }
-  const building = world.structures.find(s =>
-    !s.destroyed && s.team !== unit.team && distance(s, unit) <= cfg.range + s.r - 4 && clear(s));
+  // Do not waste the siege opening shooting the shielded jade behind a tower.
+  const tower = getTeamTurret(world, 1 - unit.team, closestLane(unit));
+  const inReach = s => !s.destroyed && s.team !== unit.team && distance(s, unit) <= cfg.range + s.r - 4 && clear(s);
+  const building = tower && inReach(tower) ? tower : world.structures.find(inReach);
   if (!building && closest >= cfg.range) {
     const soldier = nearestMinion(world, unit, cfg.range);
     if (soldier) return { threat: soldier, closest: distance(unit, soldier), building, prey };
@@ -145,8 +148,13 @@ export function assistPilot(world, unit, dt) {
   if (world.state !== 'playing') return null;
   const input = unit.input;
   const held = Boolean(input.attackHeld && !Number.isFinite(input.attackAimAngle));
+  // A ranged pilot holding the circle must not kite out of it. A
+  // deliberate movement or knockback still leaves the ring as usual.
+  if (held && !unit.huntTarget) {
+    unit.huntTarget = world.neutrals.find(camp => inFangRing(camp, unit)) ?? null;
+  }
   unit.assistHold = held ? (unit.assistHold || 0) + dt : 0;
-  unit.following = Boolean((unit.autoFollow || (held && unit.assistHold >= .32)) && !unit.aimingSkill);
+  unit.following = Boolean((unit.autoFollow || (held && !unit.huntTarget && unit.assistHold >= .32)) && !unit.aimingSkill);
   const walking = unit.moveThrottle > 0;
   if ((!walking && !unit.following) || unit.aimingSkill) return null;
   if (unit.recoverCd <= 0 && unit.hp < unit.maxHp * .46) activateRecover(world, unit);
@@ -164,7 +172,8 @@ export function assistPilot(world, unit, dt) {
     activateRecover(world, unit);
   }
   if ((engaged || building) && unit.attackCd <= 0 && world.state === 'playing') {
-    const focus = building && (!engaged || building.hp < 170);
+    const focus = building && (!engaged || building.hp < 170 ||
+      (building.kind === 'turret' && hasSiegeWave(building, world.minions) && threat.hp > 45));
     const aim = focus ? Math.atan2(building.y - unit.y, building.x - unit.x)
       : aimAtUnit(unit, threat, cfg.melee ? 0 : cfg.speed);
     performBasicAttack(world, unit, aim);
@@ -217,5 +226,6 @@ export function assistPilot(world, unit, dt) {
   const inPosition = goal.team === unit.team
     ? distance(unit, goal) < 160
     : building === goal && distance(unit, goal) < cfg.range + goal.r - 24;
-  return { angle: approachAngle(world, unit, goal), throttle: inPosition ? 0 : 1 };
+  const next = goal.lane && !inPosition ? laneWaypoint(unit, goal) : goal;
+  return { angle: approachAngle(world, unit, next), throttle: inPosition ? 0 : 1 };
 }

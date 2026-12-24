@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { pilotFeat, pilotSummary } from '../js/core/battle-guide.js';
+import { fangControl, hasSiegeWave, pilotFeat, pilotSummary } from '../js/core/battle-guide.js';
 import { HEAD_R, HERO_ROSTER, TEAM_BLUE, TEAM_RED, WORLD_W, WORLD_H, isInRiver } from '../js/core/constants.js';
 import { getMechTier } from '../js/core/roster.js';
 import { getSkillAimSpec, launchEchoes, salvoTarget, steerEcho } from '../js/core/skill-targeting.js';
@@ -280,5 +280,125 @@ test('fox preview and moving echoes follow the same opening path and ignore hidd
       const points = echoes => echoes.map(e => [e.x, e.y, e.angle]);
       assert.deepEqual(points(ghosts), points(w.decoys));
     }
+  }
+});
+
+test('drills use the real arena on both sides and never quietly add bots after three seconds', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    for (const [scene, seats] of [['river', 4], ['siege', 2], ['jungle', 1]]) {
+      const w = createPracticeWorld({ scene, heroIdx: 6, team, coreMod: 0 });
+      assert.equal(w.structures.length, 14);
+      assert.equal(w.neutrals.length, 6);
+      assert.equal(w.portals.length, 2);
+      if (scene === 'siege') {
+        const tower = w.structures.find(s => s.team !== team && s.lane === 'mid' && s.role === 'outer');
+        assert.equal(w.minions.length, 3);
+        assert.equal(hasSiegeWave(tower, w.minions), false);
+        advance(w, 150);
+        assert.ok(hasSiegeWave(tower, w.minions));
+        assert.equal(tower.hp, tower.maxHp, 'shield bearers enter before the first strike');
+        advance(w, 45);
+        assert.ok(tower.hp < tower.maxHp);
+        assert.ok(w.minions.some(m => m.id === tower.lockedTargetId));
+      }
+      advance(w, 60 * 14);
+      assert.equal(w.mechs.length, seats);
+      assert.equal(w.pendingSpawns.length, 0);
+      assert.ok(!w.mechs.some(m => m.kind === 'bot'));
+      if (scene !== 'siege') assert.equal(w.minions.length, 0);
+      // Only siege earns the team reward when the unopposed wave takes the tower.
+      if (scene === 'siege') assert.equal(w.structures.filter(s => s.destroyed).length, 1);
+      assert.equal(w.getLocalMech().powerLen, scene === 'siege' ? 7 : 5);
+    }
+  }
+});
+
+test('every beast earns the bird effect without walking to the camp, in both orientations', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) for (const { idx: heroIdx } of HERO_ROSTER) {
+    const w = createPracticeWorld({ scene: 'jungle', heroIdx, team, coreMod: 0 });
+    const pilot = w.getLocalMech();
+    const bird = w.neutrals.find(c => c.kind === 'blue_buff' && Math.hypot(c.x - pilot.x, c.y - pilot.y) < 200);
+    assert.ok(bird.alive);
+    w.setBasicAttackHold(true, pilot);
+    for (let i = 0; i < 1000 && bird.alive; i++) w.simulate(1 / 60);
+    w.setBasicAttackHold(false, pilot);
+    assert.ok(!pilot.dead && !bird.alive && !bird.dropTime);
+    assert.ok(pilot.blueBuffTimer > 24);
+    const remaining = pilot.blueBuffTimer;
+    assert.ok(Math.hypot(bird.x - pilot.x, bird.y - pilot.y) > 125);
+    assert.equal(getMechTier(pilot).level, 2);
+    pilot.moveThrottle = 1;
+    pilot.targetAngle = Math.atan2(bird.y - pilot.y, bird.x - pilot.x);
+    advance(w, 60);
+    assert.equal(bird.dropTime, 0);
+    assert.ok(Math.abs(pilot.blueBuffTimer - (remaining - 1)) < 1e-8, 'walking over the camp cannot renew the effect');
+  }
+});
+
+test('the fang drill stages a live flank, awards nothing on entry and rewards an escort in either view', () => {
+  for (const team of [0, 1]) {
+    const results = [];
+    for (const collect of [false, true]) {
+      const w = createPracticeWorld({ scene: 'fang', team, heroIdx: 6, coreMod: 0 });
+      const p = w.getLocalMech();
+      const camp = w.neutrals.find(c => c.kind === 'overlord');
+      const tower = w.structures.find(s => s.team !== team && s.lane === 'bottom' && s.role === 'outer');
+      assert.ok(camp.alive && camp.hp > 0 && !camp.dropTime && !p.overlordBuffTimer);
+      assert.ok(w.minions.length === 3 && w.minions.every(s => s.team === team && s.lane === tower.lane));
+      w.setBasicAttackHold(true, p);
+      for (let i = 0; i < 240 && camp.alive; i++) advance(w, 1);
+      w.setBasicAttackHold(false, p);
+      assert.ok(camp.dropTime && !p.overlordBuffTimer);
+      if (collect) {
+        p.targetAngle = Math.atan2(camp.y - p.y, camp.x - p.x);
+        p.moveThrottle = 1;
+        advance(w, 42);
+        p.moveThrottle = 0;
+        assert.equal(p.overlordBuffTimer, 0, 'the fang is still in flight');
+        advance(w, 40);
+        assert.ok(p.overlordBuffTimer > 44);
+        // Leave the lair for the edge of the tower. The hero never attacks it.
+        const target = team ? { x: 1830, y: 2300 } : { x: 2300, y: 1830 };
+        p.moveThrottle = 1;
+        p.targetAngle = Math.atan2(target.y - p.y, target.x - p.x);
+        for (let i = 0; i < 200 && Math.hypot(target.x - p.x, target.y - p.y) > 8; i++) advance(w, 1);
+        p.moveThrottle = 0;
+      }
+      while (w.simTime < 8.8) advance(w, 1);
+      results.push(tower.maxHp - tower.hp);
+      assert.ok(!p.siegeDamage && !p.dead);
+      assert.equal(w.mechs.length, 2);
+      assert.deepEqual(w.mechs.map(m => m.kind), ['local', 'remote']);
+      assert.equal(w.pendingSpawns.length, 0);
+      while (w.simTime < 14) advance(w, 1);
+      assert.equal(tower.destroyed, collect);
+      assert.equal(camp.dropTime, 0);
+    }
+    assert.deepEqual(results, [86, 172]);
+  }
+});
+
+test('the fang drill lets either seat drag in a rival, hold the ring and knock them out', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const w = createPracticeWorld({ scene: 'fang', team, heroIdx: 6, coreMod: 0 });
+    const [pilot, rival] = w.mechs;
+    const camp = w.neutrals.find(c => c.kind === 'overlord');
+    // Kui's third basic hit already knocks a peripheral target clear.
+    // On the centre stone that first push still leaves the rival inside.
+    placePracticeTarget(w, rival, camp.x, camp.y);
+    stopPracticePush(rival);
+    w.setBasicAttackHold(true, pilot);
+    for (let i = 0; i < 240 && camp.alive; i++) advance(w, 1);
+    w.setBasicAttackHold(false, pilot);
+    assert.ok(camp.dropTime > 0 && !rival.overlordBuffTimer);
+    pilot.targetAngle = Math.atan2(camp.y - pilot.y, camp.x - pilot.x);
+    pilot.moveThrottle = 1;
+    advance(w, 33);
+    pilot.moveThrottle = 0;
+    advance(w, 75);
+    assert.ok(fangControl(camp, w.mechs).contested);
+    assert.ok(castPracticeSkill(w, 0));
+    advance(w, 20);
+    assert.ok(pilot.overlordBuffTimer > 44 && !rival.overlordBuffTimer && !camp.dropTime);
   }
 });

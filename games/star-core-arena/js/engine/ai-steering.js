@@ -7,6 +7,7 @@ import {
   HERO_KITS,
   HERO_ROSTER,
   ROLE_BASIC_ATTACK,
+  laneName,
   SEG_R,
   SKILL_TYPES,
   TEAM_BLUE,
@@ -23,6 +24,8 @@ import {
 } from '../core/math.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 import { getTeamBase, getTeamTurret } from './objectives.js';
+import { breachedLane, hasSiegeWave, leaveCampToAlly } from '../core/battle-guide.js';
+import { laneWaypoint } from '../core/lanes.js';
 
 export function evalPointPenalty(px, py, stepIdx, worldW, worldH, ignoreHazards, threats, penOut) {
   let score = 0;
@@ -369,77 +372,71 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     }
   }
 
-  const orbs = snapshot.energyOrbs || [];
   const totalCd = (self.skillCooldowns?.[0] || 0) + (self.skillCooldowns?.[1] || 0) + (self.skillCooldowns?.[2] || 0);
-  for (let i = 0; i < orbs.length; i++) {
-    const orb = orbs[i];
-    if (!orb) continue;
-    const d = Math.hypot(orb.x - hx, orb.y - hy);
-    if (d > 680) continue;
-    const angDiff = Math.abs(normalizeAngle(Math.atan2(orb.y - hy, orb.x - hx) - curAngle));
-    const kind = orb.kind || (orb.isDrop ? 'salvage' : 'repair');
-    let tacticalScore = 540;
-    let orbLabel = '拾取战地补给';
-    if (kind === 'repair') {
-      const woundBonus = (self.woundTimer || 0) > 0 || (self.voltStunTimer || 0) > 0 ? 120 : 0;
-      const criticalBonus = selfHpPct < 0.40 ? 960 : selfHpPct < 0.72 ? 320 : 40;
-      tacticalScore = 510 + woundBonus + criticalBonus;
-      orbLabel = '抢占甘露';
-    } else if (kind === 'overdrive') {
-      const odBonus = (self.overdriveTimer || 0) <= 1.0 && selfHpPct > 0.4 ? 220 : 45;
-      tacticalScore = 580 + odBonus + (stance === 'aggressive' ? 75 : 0);
-      orbLabel = '抢占赤焰';
-    } else if (kind === 'shield') {
-      const shBonus = (self.shieldTimer || 0) <= 0.5 ? 210 : 30;
-      tacticalScore = 580 + shBonus + (stance === 'defensive' ? 65 : 0);
-      orbLabel = '抢占玄甲';
-    } else if (kind === 'coolant') {
-      const cdWeight = totalCd >= 10 ? 640 : totalCd >= 5 ? 360 : totalCd >= 2 ? 150 : 35;
-      tacticalScore = 580 + cdWeight;
-      orbLabel = '抢占清风';
-    } else if (kind === 'salvage') {
-      const chainBonus = ((self.overdriveTimer || 0) > 0 || (self.coolantTimer || 0) > 0) ? 105 : 40;
-      tacticalScore = 620 + chainBonus;
-      orbLabel = '拾取灵力';
-    }
-    const val = tacticalScore - d * 0.56 - angDiff * 16;
-    consider({ x: orb.x, y: orb.y, dist: d, kind: 'orb', orbKind: kind, label: orbLabel }, val);
+  for (const camp of snapshot.neutrals || []) {
+    if (!(camp.dropTime > 0) || camp.kind !== 'overlord' ||
+        leaveCampToAlly(camp, self, snapshot.mechs)) continue;
+    const d = Math.hypot(camp.x - hx, camp.y - hy);
+    if (d > 840 || d > camp.dropTime * 150) continue;
+    consider({ x: camp.x, y: camp.y, dist: d, kind: 'drop', label: '抢夺穷奇牙' }, 1860 - d * .72);
   }
 
-  const rings = snapshot.boostRings || [];
-  for (let i = 0; i < rings.length; i++) {
-    const ring = rings[i];
-    if ((ring.cd || 0) > 0) continue;
-    const d = Math.hypot(ring.x - hx, ring.y - hy);
-    if (d > 640) continue;
-    const cleanseBonus = (self.voltStunTimer || 0) > 0 ? 250 : 0;
-    const val = 610 + cleanseBonus - d * 0.52;
-    consider({ x: ring.x, y: ring.y, dist: d, kind: 'boostRing', label: cleanseBonus > 0 ? '踩垫解控' : '抢加速垫' }, val);
-  }
-
-  const enemyTurret = getTeamTurret(snapshot, enemyTeam);
+  const breached = breachedLane(snapshot.structures, enemyTeam);
   const enemyBase = getTeamBase(snapshot, enemyTeam);
+  // A fang cannot help a lone attacker. Prefer the nearest advancing
+  // wave with a building in front of it, especially a surviving archer.
+  let escort = null, cost = Infinity;
+  if (self.overlordBuffTimer > 0 && selfHpPct > retreatHp) {
+    for (const soldier of snapshot.minions || []) {
+      if (!soldier.alive || soldier.team !== selfTeam) continue;
+      const tower = getTeamTurret(snapshot, enemyTeam, soldier.lane) || enemyBase;
+      if (!tower) continue;
+      const d = Math.hypot(soldier.x - hx, soldier.y - hy);
+      const remaining = Math.hypot(soldier.x - tower.x, soldier.y - tower.y);
+      const score = d + remaining * .61 - (soldier.ranged ? 125 : 0);
+      if (score < cost && d < 1450 && d < self.overlordBuffTimer * 160) {
+        cost = score;
+        escort = soldier;
+      }
+    }
+  }
+  const lane = escort?.lane || self.lane || 'mid';
+  const defend = getTeamTurret(snapshot, selfTeam, lane);
+  if (defend?.underAttackCd > 0 && selfHpPct > .28) {
+    const gap = Math.hypot(hx - defend.x, hy - defend.y);
+    consider({ x: defend.x, y: defend.y, dist: gap, kind: 'defend_tower', label: '回防' + laneName(lane, selfTeam) },
+      1540 - gap * .32);
+  }
+  const enemyTurret = (escort || !breached) && getTeamTurret(snapshot, enemyTeam, lane);
   const siegeObj = (enemyTurret && !enemyTurret.destroyed) ? enemyTurret : enemyBase;
   if (siegeObj && !siegeObj.destroyed) {
     const ds = Math.hypot(siegeObj.x - hx, siegeObj.y - hy);
     const standDist = clamp((aaCfg.range || 240) * 0.78 + (siegeObj.r || 36), 80, (siegeObj.attackRange || 270) + 120);
-    const overlordBoost = (self.overlordBuffTimer || 0) > 0 ? 290 : 0;
+    const overlordBoost = escort ? 290 : 0;
+    if (escort) {
+      const gap = Math.hypot(hx - escort.x, hy - escort.y);
+      if (gap > 235) consider({
+        x: escort.x, y: escort.y, dist: gap, kind: 'escort', label: '护送' + laneName(lane, selfTeam) + '兵线',
+      }, 1750 - gap * .17);
+    }
     const allyCount = threats.allies.filter((a) => Math.hypot(a.x - siegeObj.x, a.y - siegeObj.y) < 520).length;
     const enemyGuard = enemies.filter((e) => !e.intangible && Math.hypot(e.x - siegeObj.x, e.y - siegeObj.y) < 420).length;
     const pushBonus = (selfHpPct > 0.50 ? 1150 : 620) + overlordBoost + allyCount * 110 - enemyGuard * 95 + (stance === 'aggressive' ? 90 : stance === 'defensive' ? -110 : 0);
     const angFromStruct = Math.atan2(hy - siegeObj.y, hx - siegeObj.x);
     const tx = ds < standDist + 35 ? siegeObj.x + Math.cos(angFromStruct) * standDist * 0.92 : siegeObj.x;
     const ty = ds < standDist + 35 ? siegeObj.y + Math.sin(angFromStruct) * standDist * 0.92 : siegeObj.y;
-    const siegeScore = pushBonus - ds * 0.24;
+    const supported = hasSiegeWave(siegeObj, snapshot.minions);
+    const siegeScore = pushBonus - Math.min(ds, 1050) * .22 + (supported ? 260 : 0);
+    const waypoint = siegeObj.lane && ds > 520 ? laneWaypoint(self, siegeObj) : null;
     primarySiegeStruct = siegeObj;
     consider(
       {
-        x: clamp(tx, 80, worldW - 80),
-        y: clamp(ty, 80, worldH - 80),
+        x: waypoint?.x ?? clamp(tx, 80, worldW - 80),
+        y: waypoint?.y ?? clamp(ty, 80, worldH - 80),
         structObj: siegeObj,
         dist: ds,
         kind: siegeObj.kind === 'base' ? 'siege_base' : 'siege_turret',
-        label: siegeObj.kind === 'base' ? '强攻敌方灵玉' : '拆敌方守护塔',
+        label: siegeObj.kind === 'base' ? '强攻敌方灵玉' : (supported ? '随兵拆' : '进攻') + laneName(lane, selfTeam) + siegeObj.name,
       },
       siegeScore
     );
@@ -469,7 +466,9 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
         },
         bossScore
       );
-    } else if (dc < 1100) {
+    } else if (dc < (camp.kind === self.openingCamp ? 1100 : 650)) {
+      if (snapshot.simTime < 18 && camp.kind !== self.openingCamp) continue;
+      if (leaveCampToAlly(camp, self)) continue;
       const needsBlue = camp.kind === 'blue_buff' && (self.blueBuffTimer || 0) < 4 && (role === 'mage' || role === 'support' || totalCd >= 5);
       const needsRed = camp.kind === 'red_buff' && (self.redBuffTimer || 0) < 4 && (role === 'marksman' || role === 'assassin' || role === 'warrior');
       const alreadyHas = (camp.kind === 'blue_buff' && (self.blueBuffTimer || 0) > 6) || (camp.kind === 'red_buff' && (self.redBuffTimer || 0) > 6);
@@ -483,7 +482,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
           campObj: camp,
           dist: dc,
           kind: 'neutral_buff',
-          label: camp.kind === 'blue_buff' ? '夺取玄水石灵' : '夺取赤焰石灵',
+          label: '猎取' + camp.name,
         },
         score
       );
@@ -520,14 +519,6 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     );
   }
 
-  const me = threats.meteor || snapshot.meteorEvent;
-  if (me) {
-    const d = Math.hypot(me.x - hx, me.y - hy);
-    if (d < 1400) {
-      consider({ x: me.x, y: me.y, dist: d, kind: 'meteor', label: '抢占反应堆' }, 960 - d * 0.35);
-    }
-  }
-
   const bushes = snapshot.bushes;
   if (bushes && selfHpPct < retreatHp + 0.08 && !((self.shieldTimer || 0) > 0 || (self.ghostTimer || 0) > 0)) {
     let bestBush = null;
@@ -550,7 +541,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
 
   let roleDesiredAngle = null;
   let roleLabel = '';
-  if (nearestOpp && best?.kind !== 'defend_base' && best?.kind !== 'fountain') {
+  if (nearestOpp && best?.kind !== 'drop' && best?.kind !== 'defend_base' && best?.kind !== 'fountain') {
     const toOppAngle = Math.atan2(nearestOpp.y - hy, nearestOpp.x - hx);
     const oppDist = nearestOpp.dist;
     const strafeDir = ((String(self.id || '').charCodeAt(0) || 1) & 1) === 0 ? 1 : -1;
@@ -587,25 +578,9 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   }
 
   if (!best) {
-    const laneIdx = botState?.laneIdx ?? 1;
-    const laneWaypoints = [
-      { x: 520, y: 520, label: '上路边线支援' },
-      { x: 1400, y: 1400, label: '中路河道推进' },
-      { x: 2280, y: 2280, label: '下路边线推进' },
-    ];
-    const wp = laneWaypoints[laneIdx % 3];
-    const dWp = wp ? Math.hypot(wp.x - hx, wp.y - hy) : 0;
-    const enemyTarget = getTeamBase(snapshot, enemyTeam) || ARENA_BASES?.[enemyTeam];
-    const earlyLanePhase = (snapshot.simTime || 0) < 42 && laneIdx !== 1 && dWp > 260;
-    const lx = earlyLanePhase ? wp.x : (enemyTarget ? enemyTarget.x : worldW * 0.5);
-    const ly = earlyLanePhase ? wp.y : (enemyTarget ? enemyTarget.y : worldH * 0.5);
-    best = {
-      x: lx,
-      y: ly,
-      dist: Math.hypot(lx - hx, ly - hy),
-      kind: 'lane_push',
-      label: earlyLanePhase ? wp.label : '兵线推进',
-    };
+    const target = getTeamBase(snapshot, enemyTeam) || ARENA_BASES[enemyTeam];
+    best = { x: target.x, y: target.y, dist: Math.hypot(target.x - hx, target.y - hy),
+      kind: 'lane_push', label: '兵线推进' };
   }
 
   const ghostActive = (self.ghostTimer || 0) > 0;

@@ -1,6 +1,5 @@
 export {
   computeNetTier,
-  encodeOrbsFlat,
   encodeWorldSnapshot,
   prepareBroadcastContext,
 } from './snapshot-encode.js';

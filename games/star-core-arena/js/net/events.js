@@ -8,7 +8,6 @@ import {
   SKILL_TYPES,
   TEAM_BLUE,
   TEAM_RED,
-  WIN_KILLS,
 } from '../core/constants.js';
 import { rnd } from './codec.js';
 
@@ -105,7 +104,7 @@ export function processNetEvents(ctrl, events) {
       if (ev.fx === 'towerShot') {
         const tower = w.structures[ev.c];
         if (tower && !tower.destroyed) showStructureBeam(tower, ev.x, ev.y);
-      } else if (ev.fx === 'siege' || ev.fx === 'breach') {
+      } else if (ev.fx === 'siege' || ev.fx === 'breach' || ev.fx === 'unseal') {
         showStructureEvent(w, w.structures[ev.c], ev.fx);
       } else if (ev.fx === 'boss') {
         showBossEvent(w, w.neutrals[ev.c.index], ev.c);
@@ -207,15 +206,6 @@ export function processNetEvents(ctrl, events) {
         ctrl.onSound('arrow');
       } else if (ev.fx === 'sniper' && (ev.who === ctrl.localId || Math.hypot(ev.x - lx, ev.y - ly) < 850)) {
         ctrl.onSound('sniper');
-      } else if (ev.fx === 'meteorWarn') {
-        ctrl.onSound('warn');
-        w.showBanner('天赐将至 · 抢占金阵', '#fde047', 2.8);
-      } else if (ev.fx === 'meteor') {
-        w.shockwaves.push({ x: ev.x, y: ev.y, radius: 18, maxRadius: 215, color: '#fde047', alpha: 1 });
-        w.spawnBurst(ev.x, ev.y, RAINBOW, 28);
-        ctrl.onSound('meteor');
-        w.pushShake(11, 0.35);
-        w.showBanner('天赐降临 · 阵内神兽获得赐福', '#facc15', 2.8);
       } else if (ev.fx === 'streak' && ev.who === ctrl.localId) {
         ctrl.onSound('streak', ev.c || 3);
         w.showBanner(streakLabel(ev.c || 3), '#fde047', 2.2);
@@ -227,7 +217,7 @@ export function processNetEvents(ctrl, events) {
         ctrl.onSound('slashCut');
         ctrl.onVibrate([22, 15, 28]);
         w.pushShake(7, 0.2);
-        w.addPopup(ev.x, ev.y, `灵力 -${ev.c || 0}`, '#fda4af', 1.15, 1.3);
+        w.addPopup(ev.x, ev.y, `经验 −${ev.c || 0}`, '#fda4af', 1.15, 1.3);
       } else if (ev.fx === 'phaseReady' && ev.who === ctrl.localId && local) {
         local.skillReadyTimers[2] = 1.1;
       } else if (ev.fx === 'graze' && ev.who === ctrl.localId) {

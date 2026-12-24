@@ -1,6 +1,5 @@
-import { CONTROL_TUNING, MAX_MECH_LENGTH, SKILL_CONFIG } from '../core/constants.js';
+import { CONTROL_TUNING, SKILL_CONFIG } from '../core/constants.js';
 import { clamp, normalizeAngle } from '../core/math.js';
-import { getMechLength } from '../engine/unit.js';
 import { num } from './codec.js';
 import {
   computeNetTier,
@@ -209,8 +208,6 @@ export function syncMultiplayerHUD(ctrl, w, local, fps) {
   const mine = local?.kills ?? 0;
   const myDeaths = local?.deaths ?? w.duelStats?.[ctrl.localId]?.deaths ?? 0;
   const sScore = `${mine} 杀 · ${myDeaths} 死`;
-  const len = local ? getMechLength(local) : 5;
-  const sLen = `${len}/${MAX_MECH_LENGTH}`;
   const jit = Math.round(ctrl.jitterMs || 0);
   const sPing = ctrl.ping === null
     ? `测速中 · ${fps}fps`
@@ -220,15 +217,10 @@ export function syncMultiplayerHUD(ctrl, w, local, fps) {
   const sTitle = `${ctrl.host ? '主机' : '客机'} | 延迟 ${ctrl.ping ?? '-'}ms | 抖动 ${jit}ms | ${fps}fps | 单包 ${ctrl._lastPacketBytes || '-'}B`;
 
   const elScore = $('hud-score');
-  const elLen = $('hud-length');
   const elDecay = $('hud-decay');
   if (elScore && hc.score !== sScore) {
     hc.score = sScore;
     elScore.textContent = sScore;
-  }
-  if (elLen && hc.len !== sLen) {
-    hc.len = sLen;
-    elLen.textContent = sLen;
   }
   if (elDecay && hc.ping !== sPing) {
     hc.ping = sPing;

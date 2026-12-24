@@ -1,0 +1,195 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  getHeroMaxHp, HERO_ROSTER, HP_PER_LEVEL, LENGTH_TIERS, levelProgress, MAX_MECH_LENGTH,
+  SKILL_CONFIG, TEAM_BLUE, TEAM_RED,
+} from '../js/core/constants.js';
+import { getLengthTier, getMechTier } from '../js/core/roster.js';
+import { SimulationWorld } from '../js/engine/world.js';
+import { getBasicAttackConfig } from '../js/engine/basic-attack.js';
+import { damageMech, growMech, markMechDeadForRespawn, respawnHumanMech, stripTail } from '../js/engine/combat.js';
+import { damageMinion, deployWave } from '../js/engine/minions.js';
+import { damageFieldTarget, damageStructure, getTeamTurret } from '../js/engine/objectives.js';
+import { activateHeroSkill, stepMechSkillTimers } from '../js/engine/skills.js';
+import { buildLeaderboardEntries } from '../js/engine/world-scoreboard.js';
+import { decodeStateBin, encodeStateBin } from '../js/net/codec.js';
+import { encodeWorldSnapshot, GuestSyncState } from '../js/net/sync.js';
+
+test('one level scale for health, basic attack, skill milestones, progress and the scoreboard', () => {
+  const world = new SimulationWorld();
+  const hero = world.startSolo({ team: TEAM_BLUE, heroIdx: 6, coreMod: 0 });
+  const base = getBasicAttackConfig(hero).dmg;
+  const health = hero.maxHp;
+  assert.equal(hero.powerLen, 5);
+  assert.equal(getMechTier(hero).level, 1);
+  assert.equal(levelProgress(5).needed, 4);
+  assert.equal(levelProgress(5).ratio, 0);
+  hero.hp -= 32;
+  for (let power = 5; power <= MAX_MECH_LENGTH; power++) {
+    if (power > 5) assert.equal(growMech(world, hero, 1), 1);
+    const { tier, ratio, earned, needed } = levelProgress(power);
+    assert.equal(getMechTier(hero), tier);
+    assert.equal(tier.level, 1 + LENGTH_TIERS.indexOf(tier));
+    assert.equal(hero.maxHp, health + (tier.level - 1) * HP_PER_LEVEL);
+    assert.equal(hero.maxHp - hero.hp, 32, 'level-up carries missing health through');
+    assert.equal(getBasicAttackConfig(hero).dmg, base * (1 + (tier.level - 1) * .015));
+    assert.ok(ratio >= 0 && ratio <= 1);
+    if (power < MAX_MECH_LENGTH) assert.ok(earned >= 0 && earned < needed && ratio === earned / needed);
+    else assert.ok(!needed && ratio === 1 && tier.level === 25);
+    if (tier.minLen === power) {
+      const score = buildLeaderboardEntries(world).find(e => e.isSelf);
+      assert.equal(score.level, tier.level);
+      for (const h of HERO_ROSTER) assert.equal(getHeroMaxHp(h.idx, power), getHeroMaxHp(h.idx, 5) + tier.tier * HP_PER_LEVEL);
+    }
+  }
+  assert.equal(growMech(world, hero, 30), 0);
+  assert.deepEqual(world.popups.map(p => p.text),
+    ['6级 · 招式强化', '11级 · 招式强化', '16级 · 招式强化', '21级 · 招式强化', '25级 · 满级']);
+  for (const [stage, threshold] of [40, 80, 120, 160].entries()) {
+    assert.equal(getLengthTier(threshold - 1).evoStage, stage);
+    assert.equal(getLengthTier(threshold).evoStage, stage + 1);
+    assert.equal(getLengthTier(threshold).level, 6 + stage * 5);
+  }
+});
+
+test('nearby active allies earn lane experience on hero, soldier and tower last hits exactly once', () => {
+  const w = new SimulationWorld();
+  const hero = w.startSolo({ team: TEAM_BLUE });
+  deployWave(w);
+  const victims = w.minions.filter(m => m.team === TEAM_RED).slice(0, 3);
+  const [ally, out, dead] = w.mechs.filter(m => m.team === TEAM_BLUE && m !== hero);
+  const enemy = w.mechs.find(m => m.team === TEAM_RED);
+  for (const m of [hero, ally, out, dead, enemy, ...victims]) Object.assign(m, { x: 1400, y: 1400 });
+  out.x += 441;
+  ally.x += 440;
+  dead.dead = true;
+  damageFieldTarget(w, victims[0], 1000, hero.id);
+  assert.equal(damageMinion(w, victims[0], 1000, 0), 0);
+  assert.deepEqual([hero, ally, out, dead, enemy].map(m => m.powerLen), [7, 6, 5, 5, 5]);
+  damageMinion(w, victims[1], 1000, 0);
+  damageMinion(w, victims[2], 1000, 0);
+  assert.deepEqual([hero, ally, out, dead, enemy].map(m => m.powerLen), [9, 8, 5, 5, 5]);
+  assert.equal(getMechTier(hero).level, 2);
+  damageStructure(w, getTeamTurret(w, TEAM_RED, 'bottom'), 9999, hero.id);
+  assert.deepEqual([hero, ally, out, dead, enemy].map(m => m.powerLen), [12, 10, 7, 5, 5]);
+});
+
+test('Lushu earns one share for effective healing per song, even when treating several allies', () => {
+  for (const slot of [0, 2]) {
+    const w = new SimulationWorld();
+    const singer = w.startSolo({ team: TEAM_RED, heroIdx: 9 });
+    const [a, b, full, absent] = w.mechs.filter(m => m.team === singer.team && m !== singer);
+    const cast = () => {
+      singer.skillCooldowns[slot] = 0;
+      assert.ok(activateHeroSkill(w, singer, slot));
+      if (slot === 2) stepMechSkillTimers(w, singer, .06);
+    };
+    // Isolate the healing component. The same song can kill a nearby
+    // neutral and legitimately award the singer experience for the hunt.
+    w.neutrals = [];
+    const group = [singer, a, b, full, absent];
+    const xp = () => group.map(m => m.powerLen - 5);
+    for (const m of group) Object.assign(m, { x: 800, y: 1200, hp: m.maxHp, combatDelay: 4 });
+    absent.x += 710;
+    absent.hp -= 26;
+    full.skillCooldowns[1] = 5;
+    for (let i = 0; i < 16; i++) cast();
+    assert.deepEqual(xp(), [0, 0, 0, 0, 0]);
+    assert.equal(full.skillCooldowns[1], 0, 'cooldown relief works on uninjured allies');
+    a.hp -= 35;
+    b.hp -= 35;
+    cast();
+    assert.deepEqual(xp(), [1, 1, 1, 0, 0]);
+    singer.hp -= 30;
+    cast();
+    assert.deepEqual(xp(), [2, 2, 2, 0, 0]);
+    if (slot === 2) {
+      growMech(w, singer, 153);
+      assert.equal(getMechTier(singer).level, 21);
+      cast();
+      assert.deepEqual(xp(), [157, 4, 4, 0, 0]);
+    }
+  }
+});
+
+test('assists and defeating a higher-level opponent give experience, while a respawn preserves progress', () => {
+  const w = new SimulationWorld();
+  const pilot = w.startSolo({ team: 0 });
+  const ally = w.mechs.find(m => m.team === 0 && m !== pilot);
+  const foe = w.mechs.find(m => m.team === 1);
+  growMech(w, foe, 39);
+  for (const m of [pilot, ally, foe]) Object.assign(m, { x: 1400, y: 1400, spawnProtectTimer: 0 });
+  foe.hp = 1;
+  assert.ok(damageMech(w, foe, 8, pilot.id).killed);
+  assert.equal(ally.assists, 1);
+  assert.equal(ally.powerLen, 5 + SKILL_CONFIG.assistGrowth);
+  assert.ok(pilot.powerLen > 5 + SKILL_CONFIG.killGrowthBase);
+  for (const m of [foe, pilot]) {
+    const power = m.powerLen;
+    const old = levelProgress(power);
+    if (!m.dead) markMechDeadForRespawn(w, m);
+    w.simTime = 240;
+    respawnHumanMech(w, m);
+    assert.equal(m.hp, m.maxHp);
+    assert.deepEqual(levelProgress(m.powerLen), old);
+    assert.equal(m.powerLen, power);
+    assert.equal(stripTail(w, m, 50, null), old.earned);
+    assert.equal(m.powerLen, old.tier.minLen);
+    assert.equal(getMechTier(m), old.tier);
+    assert.equal(stripTail(w, m, 1, null), 0);
+  }
+  assert.equal(w.startSolo({ team: 0 }).powerLen, 5);
+});
+
+test('focus fire leaves a response window, never makes a hero invulnerable and falls off after disengaging', () => {
+  const w = new SimulationWorld();
+  const hero = w.startSolo({ team: 0, heroIdx: 1 });
+  const foes = w.mechs.filter(m => m.team === 1);
+  hero.spawnProtectTimer = 0;
+  const before = hero.hp;
+  for (const enemy of foes) {
+    const hit = damageMech(w, hero, 100, enemy.id);
+    assert.ok(hit.dmg >= 1 && hit.dmg <= Math.round(hero.maxHp * .3));
+  }
+  assert.ok(hero.hp > before * .4);
+  const after = hero.hp;
+  for (let i = 0; i < 25; i++) stepMechSkillTimers(w, hero, .1);
+  assert.equal(hero.hp, after);
+  assert.equal(hero.focusDamage, 0);
+  assert.equal(hero.recentHits, 0);
+  for (let i = 0; i < 11; i++) stepMechSkillTimers(w, hero, .1);
+  assert.ok(hero.hp >= after + 9);
+  assert.equal(damageMech(w, hero, 20, foes[0].id, 'fresh', { ignoreCoreMod: true }).dmg, 20);
+  assert.equal(damageMech(w, hero, 19, null, 'tower', { ignoreBurstCap: true, dmgSource: 'env' }).dmg, 19);
+});
+
+test('both network seats agree on current and maximum level across full and fast snapshots', () => {
+  const players = [{ id: 0, heroIdx: 0, team: 1 }, { id: 1, heroIdx: 1, team: 0 }];
+  const [host, guest] = players.map(({ id }) => {
+    const w = new SimulationWorld();
+    w.startMultiplayer({ players, localPlayerId: id });
+    return w;
+  });
+  const sync = new GuestSyncState();
+  for (const [tick, gain] of [4, 6, 25, 5, 150, 5].entries()) {
+    const includeSlow = tick % 2 === 0;
+    for (const seat of [0, 1]) growMech(host, host.getHumanMech(seat), gain);
+    const world = encodeWorldSnapshot(host, { includeSlow }, 1);
+    const packet = decodeStateBin(encodeStateBin({ meta: { round: 1, tick: tick + 1 }, world }, { includeSlow }));
+    sync.applyWorldToSimulation(guest, packet.world, { localId: 1 });
+    const pilot = guest.getLocalMech();
+    assert.equal(pilot.growthTier, getMechTier(pilot).tier);
+    const messages = guest.popups.length;
+    sync.applyWorldToSimulation(guest, packet.world, { localId: 1 });
+    assert.equal(guest.popups.length, messages);
+    for (const seat of [0, 1]) {
+      const a = host.getHumanMech(seat), b = guest.getHumanMech(seat);
+      assert.deepEqual(levelProgress(a.powerLen), levelProgress(b.powerLen));
+      assert.equal(a.maxHp, b.maxHp);
+      assert.equal(a.hp, b.hp);
+    }
+  }
+  const finalTier = getMechTier(guest.getLocalMech());
+  assert.equal(finalTier.level, 25);
+  assert.equal(guest.popups.filter(p => p.text === '25级 · 满级').length, 1);
+});

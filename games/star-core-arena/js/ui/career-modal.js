@@ -1,3 +1,4 @@
+import { getLengthTier } from '../core/roster.js';
 import { computeMatchScore } from '../core/match-score.js';
 import { getMechLength } from '../engine/unit.js';
 import { downloadBattlePoster } from '../platform/poster.js';
@@ -128,7 +129,7 @@ export function renderCareerModal(careerStore) {
       ['总 K/D/A', `${s.totalKills}/${s.totalDeaths}/${s.totalAssists}`],
       ['累计 MVP', `${s.totalMvps}`],
       ['最高连杀', `×${s.bestCombo}`],
-      ['峰值灵力', s.matches > 0 ? `${s.bestLength}` : '0'],
+      ['最高等级', s.matches > 0 ? String(getLengthTier(s.bestLength).level) : '0'],
       ['联机对局', `${s.mpMatches}`],
       ['已解锁成就', `${s.unlockedCount}/${s.totalAchievements}`],
     ];

@@ -1,4 +1,5 @@
-import { GROUND_SCALE } from '../core/valley.js';
+import { laneWaypoint } from '../core/lanes.js';
+import { GROUND_SCALE, teamPoint } from '../core/valley.js';
 import { battleGoal } from '../core/battle-guide.js';
 import { CANVAS_H, CANVAS_W, THUMB_OCCLUSION_ZONES } from '../core/constants.js';
 import { clamp } from '../core/math.js';
@@ -44,7 +45,7 @@ function drawRadarMarker(ctx, wx, wy, camX, camY, zoom, strokeColor, fillColor, 
   ctx.fill();
   ctx.stroke();
 
-  if (kind === 'meteor' || kind === 'boss') {
+  if (kind === 'boss') {
     ctx.fillStyle = '#fef08a';
     ctx.beginPath();
     ctx.moveTo(0, -5);
@@ -69,9 +70,12 @@ export function drawObjectiveCue(ctx, world, local, elapsed) {
   if (world._camPeek?.active || world.aiEnabled || world.state !== 'playing') return;
   const goal = battleGoal(world.structures, local);
   if (!goal) return;
-  const dx = goal.target.x - local.x;
-  const dy = goal.target.y - local.y;
-  if (Math.hypot(dx, dy) < goal.target.attackRange + 100) return;
+  const target = goal.target;
+  if (Math.hypot(target.x - local.x, target.y - local.y) < target.attackRange + 100) return;
+  const next = laneWaypoint(local.worldActor ?? local, target.worldActor ?? target);
+  const point = local.worldActor ? teamPoint(next.x, next.y, local.team) : next;
+  const dx = point.x - local.x;
+  const dy = point.y - local.y;
   const defensive = goal.target.team === local.team;
   ctx.save();
   ctx.translate(local.x, local.y);
@@ -92,9 +96,6 @@ export function drawObjectiveCue(ctx, world, local, elapsed) {
 }
 
 export function drawEdgeRadar(ctx, world, myTeam, camX, camY, zoom, canvasW = CANVAS_W, canvasH = CANVAS_H) {
-  if (world.meteorEvent) {
-    drawRadarMarker(ctx, world.meteorEvent.x, world.meteorEvent.y, camX, camY, zoom, 'rgba(253, 224, 71, 0.96)', 'rgba(113, 63, 18, 0.88)', 'meteor', canvasW, canvasH);
-  }
   const structs = world.structures || [];
   for (let i = 0; i < structs.length; i++) {
     const s = structs[i];

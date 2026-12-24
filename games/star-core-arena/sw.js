@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js');
 
 const CACHE_PREFIX = 'star-core-arena-';
-const CACHE_NAME = `${CACHE_PREFIX}v142`;
+const CACHE_NAME = `${CACHE_PREFIX}v143`;
 const APP_SHELL = [
   '../../shared/fx.css',
   '../../shared/screen-awake.js',
@@ -52,6 +52,7 @@ const APP_SHELL = [
   './js/audio/sound-engine.js',
   './js/core/config.js',
   './js/core/battle-guide.js',
+  './js/core/lanes.js',
   './js/core/constants.js',
   './js/core/heroes.js',
   './js/core/match-score.js',

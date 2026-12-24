@@ -30,7 +30,7 @@ document.getElementById('map-open').addEventListener('click', async () => {
   openDialog(map);
   if (preview) return;
   try {
-    preview = import('./portal-arena-preview.js?v=46');
+    preview = import('./portal-arena-preview.js?v=47');
     (await preview).initArenaPreview();
   } catch {
     preview = null;

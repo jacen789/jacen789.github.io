@@ -1,8 +1,8 @@
 import { hashCoords } from '../../../../shared/rng.js';
-import { MECHA_PICKUP_TYPES, RIVER_BANKS, WORLD_W, WORLD_H, riverPoint, riverWidth } from '../core/constants.js';
+import { RIVER_BANKS, WORLD_W, WORLD_H, riverPoint, riverWidth } from '../core/constants.js';
 import { GROUND_SCALE, RISE_SCALE, VALLEY_MARGIN } from '../core/valley.js';
 import { drawProp, terrainSheet } from './sprites.js';
-import { ALLY, ENEMY, SELF, INK, TAU, stand, caption, disk, gem, halo, polygon } from './space.js';
+import { ENEMY, SELF, INK, TAU, stand, caption, disk, gem, halo } from './space.js';
 
 function drawFord(ctx, t) {
   // Two fish remain below cast outlines and footprints.
@@ -160,65 +160,30 @@ export function drawFieldObjects(ctx, w, view) {
     caption(ctx, safe ? '归泉' : '禁地', 0, 0, '#fffbe0', 19);
     ctx.restore();
   }
-  for (const node of [...w.boostRings, ...w.portals]) {
+  for (const node of w.portals) {
     if (!inView(node.x, node.y, 120)) continue;
     const locked = node.cd > 0;
-    const gate = Boolean(node.color);
-    const color = locked ? '#9bacb6' : gate ? SELF : ALLY;
+    const color = locked ? '#9bacb6' : SELF;
     ctx.save();
     halo(ctx, node.x, node.y, 65, 62, INK, .75);
     stand(ctx, node.x, node.y);
     if (locked) ctx.globalAlpha *= .67;
-    if (!drawProp(ctx, gate ? 2 : 3)) disk(ctx, 0, 0, node.r, '#142e39a8', color);
+    if (!drawProp(ctx, 2)) disk(ctx, 0, 0, node.r, '#142e39a8', color);
     ctx.globalAlpha = 1;
-    if (gate) {
-      if (!locked) {
-        const lift = -40 + Math.sin(time * 3) * 3;
-        const tint = node.id ? '#ffb657' : '#46e2f7';
-        halo(ctx, 0, -40, 38, 29, tint, .98);
-        gem(ctx, 0, lift, 8, 15, tint);
-        for (let i = 0; i < 6; i++) {
-          const a = i * TAU / 6 + time * 1.25;
-          disk(ctx, 25 * Math.cos(a), 19 * Math.sin(a) - 40, i % 2 ? 1 : 2, '#fffbcd');
-        }
-      }
-    } else if (!locked) {
-      ctx.translate(0, -8);
-      halo(ctx, 0, 0, 28, 16, '#1295b7', .6);
-      for (const k of [-11, 0, 11]) {
-        ctx.globalAlpha = time ? .8 + .2 * Math.cos(time * 5 - k / 8) : 1;
-        polygon(ctx, [k - 5, -9, k + 6, 0, k - 5, 9, k, 0], color);
+    if (!locked) {
+      const lift = -40 + Math.sin(time * 3) * 3;
+      const tint = node.id ? '#ffb657' : '#46e2f7';
+      halo(ctx, 0, -40, 38, 29, tint, .98);
+      gem(ctx, 0, lift, 8, 15, tint);
+      for (let i = 0; i < 6; i++) {
+        const a = i * TAU / 6 + time * 1.25;
+        disk(ctx, 25 * Math.cos(a), 19 * Math.sin(a) - 40, i % 2 ? 1 : 2, '#fffbcd');
       }
     }
-    if (locked) caption(ctx, String(Math.ceil(node.cd)), 0, gate ? -35 : -10, '#fff', 16);
+    if (locked) caption(ctx, String(Math.ceil(node.cd)), 0, -35, '#fff', 16);
     ctx.restore();
   }
   for (const pe of w.pendingSpawns || []) {
     if (inView(pe.x, pe.y)) disk(ctx, pe.x, pe.y, 26 + 4 * Math.sin(time * 4), null, SELF);
-  }
-  for (const orb of w.energyOrbs || []) {
-    if (!inView(orb.x, orb.y, 50)) continue;
-    const kind = orb.kind || (orb.isDrop ? 'salvage' : 'repair');
-    const spec = MECHA_PICKUP_TYPES[kind] || MECHA_PICKUP_TYPES.repair;
-    const col = orb.color || spec.color;
-    const small = orb.isDrop || kind === 'salvage';
-    ctx.save();
-    if (small) ctx.globalAlpha = Math.min(1, .2 + (orb.life ?? 4) / 4);
-    halo(ctx, orb.x, orb.y, small ? 12 : 20, small ? 10 : 15, INK, .6);
-    stand(ctx, orb.x, orb.y, (small ? 10 : 18) + Math.sin(time * 3 + (orb.phase || 0)) * 2.4);
-    if (small) gem(ctx, 0, 0, 6, 9, col);
-    else {
-      halo(ctx, 0, 0, 32, 32, col, .7);
-      disk(ctx, 0, 0, 15, INK, col, 2.4);
-      if (kind === 'shield') polygon(ctx, [-8, -6, 0, -9, 8, -6, 6, 4, 0, 9, -6, 4], col);
-      else if (kind === 'overdrive') polygon(ctx, [1, -10, -8, 1, 0, 1, -3, 10, 8, -2, 3, -2], col);
-      else if (kind === 'coolant') polygon(ctx, [-7, -9, 7, -9, -5, 9, 5, 9], col);
-      else {
-        ctx.fillStyle = '#9bffd1';
-        ctx.fillRect(-2.5, -9, 5, 18);
-        ctx.fillRect(-9, -2.5, 18, 5);
-      }
-    }
-    ctx.restore();
   }
 }

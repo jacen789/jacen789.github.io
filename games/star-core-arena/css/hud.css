@@ -56,6 +56,13 @@
     font-variant-numeric: tabular-nums;
     isolation: isolate;
   }
+  .app-shell:not([data-practice]) .practice-only,
+  .app-shell[data-practice] :is(#hud-strip, #hud-kill-feed, #btn-ai, #btn-pause, #arena-settings) { display: none }
+  #practice { pointer-events: none; cursor: default }
+  #practice > * { grid-column: 1 / -1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  #practice strong { color: #ffe3a3; font-size: 13px; line-height: 16px }
+  #practice small { margin-left: 8px; color: #9ceadf; font-size: 11px }
+  #practice-help { font-size: 11px; line-height: 13px; color: #e2f1f6 }
   .hud-strip::before, .top-actions::before, .battle-dock button::before {
     content: "";
     position: absolute;
@@ -262,7 +269,7 @@
     touch-action: manipulation;
   }
   .battle-dock button:active::before { border-color: #ffe3a0 }
-  #assist-hint {
+  .battle-dock .dock-action {
     width: 78px;
     display: grid;
     align-content: center;
@@ -280,6 +287,19 @@
   #assist-hint:disabled { cursor: default }
   .hud-hero-bar {
     container: life / inline-size;
+    position: relative;
+    &::after {
+      content: "";
+      position: absolute;
+      bottom: 0;
+      left: 6px;
+      right: 6px;
+      height: 2px;
+      border-radius: 2px;
+      background: #f5c86e;
+      transform-origin: 0;
+      transform: scaleX(var(--xp, 0));
+    }
     display: grid;
     align-content: center;
     gap: 2px;
@@ -316,7 +336,7 @@
   #hud-ai-reason { text-align: center; color: #ffe4a8 }
   .hero-bar-dot { flex: none; width: 7px; height: 7px; border-radius: 50% }
   .hero-tier-badge, .hero-len-pill { font-size: 10px }
-  .hero-tier-badge { color: #ffdd95 }
+  .hero-tier-badge { flex: none; color: #ffdd95; font-weight: 800 }
   .hero-recover-tag { color: #86efac; font-size: 10px }
   .hud-hp-track {
     position: relative;
@@ -1390,18 +1410,18 @@
   }
   @container score (width < 136px) {
     .hud-strip { grid-template-columns: minmax(0, 1fr) }
-    .sub-val { display: none }
+    .sub-val, #practice small { display: none }
   }
   @container score (width < 86px) {
     .shielded .hud-base-val::before { content: none }
   }
   @container dock (width < 245px) {
-    #assist-hint { width: 68px }
+    .battle-dock .dock-action { width: 68px }
     .battle-dock button { padding: 0 }
     .battle-dock { gap: 3px }
   }
   @container dock (width < 178px) {
-    #assist-hint { width: 50px; font-size: 11px }
+    .battle-dock .dock-action { width: 50px; font-size: 11px }
     #assist-detail { display: none }
     .hud-hero-bar { padding-inline: 1px }
   }
@@ -1413,10 +1433,10 @@
     .hero-bar-identity, .hero-bar-meta { gap: 2px }
   }
   @container life (width < 126px) {
-    .hero-tier-badge { display: none }
+    .hero-len-pill > span { display: none }
   }
   @container life (width < 96px) {
-    .hero-bar-meta, #hud-ai-reason { display: none }
+    .hero-bar-right, #hud-ai-reason { display: none }
     .hud-hp-text { font-size: 10px }
   }
   @container (max-height: 520px) {

@@ -4,7 +4,6 @@ import {
   DEFAULT_HERO_IDX,
   HEAD_R,
   HERO_ROSTER,
-  MECHA_PICKUP_TYPES,
   ROLE_BASIC_ATTACK,
   MECH_BASE_SPEED,
   TEAM_BLUE,
@@ -14,7 +13,7 @@ import {
 } from '../core/constants.js';
 import { clamp, lineBlockedByWalls, normalizeAngle, solveBallisticIntercept } from '../core/math.js';
 import { shotOrigin } from '../core/skill-targeting.js';
-import { isMechIntangible, queuePulseKnockback } from './unit.js';
+import { getMechTier, isMechIntangible, queuePulseKnockback } from './unit.js';
 import { damageMech, healMech, refundCasterCd, stripTail } from './combat.js';
 import { damageFieldTarget, damageStructure, fieldTargets } from './objectives.js';
 
@@ -23,7 +22,7 @@ export function getBasicAttackConfig(mech) {
   const role = mech?.role || hero?.role || 'mage';
   const cfg = ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;
   const wallPierce = hero?.basicWallPierce ?? Boolean(cfg.wallPierce);
-  return { ...cfg, wallPierce };
+  return { ...cfg, wallPierce, dmg: cfg.dmg * getMechTier(mech).basicMult };
 }
 
 export function aimAtUnit(caster, target, projSpeed) {
@@ -37,8 +36,9 @@ export function aimAtUnit(caster, target, projSpeed) {
   return Math.atan2(py - caster.y, px - caster.x);
 }
 
-export function findBasicAttackAngle(world, caster, range = 360, projSpeed = 0, wallPierce = true) {
-  if (!world || !caster) return caster?.angle || 0;
+export function selectBasicAim(world, caster, range = 360, projSpeed = 0, wallPierce = true) {
+  if (!world || !caster) return { angle: caster?.angle || 0, camp: null };
+  let selectedCamp = null;
   const sx = caster.x;
   const sy = caster.y;
   const team = caster.team ?? TEAM_BLUE;
@@ -78,7 +78,11 @@ export function findBasicAttackAngle(world, caster, range = 360, projSpeed = 0, 
 
   for (const camp of fieldTargets(world, team)) {
     if (!camp || !camp.alive) continue;
-    const dist = Math.hypot(camp.x - sx, camp.y - sy) - (camp.r || 28);
+    const gap = Math.hypot(camp.x - sx, camp.y - sy);
+    // A marksman standing on the starting road can already reach the
+    // far edge of a camp. Require entry before an undirected press hunts.
+    if (world.soloAssist && gap > camp.leashDist && camp.aggroTargetId !== caster.id) continue;
+    const dist = gap - (camp.r || 28);
     if (dist > range + 16) continue;
     const blocked = !wallPierce && lineBlockedByWalls(sx, sy, camp.x, camp.y, obsList);
     const aggroBonus = camp.aggroTargetId === caster.id ? -35 : 0;
@@ -86,10 +90,15 @@ export function findBasicAttackAngle(world, caster, range = 360, projSpeed = 0, 
     if (score < bestScore) {
       bestScore = score;
       bestAng = Math.atan2(camp.y - sy, camp.x - sx);
+      selectedCamp = !blocked && camp.kind !== 'minion' ? camp : null;
     }
   }
 
-  return bestAng;
+  return { angle: bestAng, camp: selectedCamp };
+}
+
+export function findBasicAttackAngle(...args) {
+  return selectBasicAim(...args).angle;
 }
 
 // Read-only. Show the next swing or empowered bolt in the practice
@@ -97,8 +106,8 @@ export function findBasicAttackAngle(world, caster, range = 360, projSpeed = 0, 
 export function basicAttackPlan(world, caster, aimAngle = null) {
   const hero = HERO_ROSTER[caster.heroIdx ?? DEFAULT_HERO_IDX] || HERO_ROSTER[DEFAULT_HERO_IDX];
   const role = caster.role || hero?.role || 'mage';
-  const cfg = ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;
-  const wallPierce = hero?.basicWallPierce ?? Boolean(cfg.wallPierce);
+  const cfg = getBasicAttackConfig(caster);
+  const wallPierce = cfg.wallPierce;
   const empowered = (caster.attackCombo || 0) >= 2;
   const hasSpellblade = caster.spellbladeTimer > 0;
   const range = empowered && cfg.empoweredRange ? cfg.empoweredRange : cfg.range;
@@ -127,8 +136,7 @@ export function performBasicAttack(world, caster, aimAngle = null) {
 
   caster.attackCombo = empowered ? 0 : (caster.attackCombo || 0) + 1;
 
-  const odCdMult = (caster.overdriveTimer || 0) > 0 ? (MECHA_PICKUP_TYPES.overdrive.attackCdMult || 0.78) : 1;
-  caster.attackCd = Number((cfg.cd * odCdMult).toFixed(3));
+  caster.attackCd = cfg.cd;
   caster.attackAnimTimer = 0.16;
   caster.combatDelay = Math.max(caster.combatDelay || 0, 2.0);
   if (isAmbush) {

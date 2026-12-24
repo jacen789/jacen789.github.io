@@ -1,12 +1,12 @@
 import {
-  ARENA_BASES, ARENA_NEUTRAL_CAMPS, ARENA_TURRETS, RIVER_BANKS, VALLEY_MARGIN, WORLD_W, WORLD_H,
-} from '../../shared/arena-map.js?v=4';
+  ARENA_BASES, ARENA_NEUTRAL_CAMPS, ARENA_TURRETS, LANES, LANE_PATHS, laneName, RIVER_BANKS, VALLEY_MARGIN, WORLD_W, WORLD_H,
+} from '../../shared/arena-map.js?v=5';
 import { svgEl } from '../../shared/app-kit.js';
 
 const captions = {
   river: '站在水里会被推得更远。应龙能在岸上唤雨，双方都能借雨势把对手推向队友。',
-  lane: '小兵从灵玉出发，沿石路进攻。让它们先进塔，破掉守护塔再打灵玉。塔下攻击敌方神兽会引来塔火。',
-  boss: '烛龙让全队跑得更快、打得更狠，穷奇能帮全队破塔攻玉。小地图的倒数结束时，金色星标是烛龙，青色星标是穷奇。',
+  lane: '三路各有外塔（圆）和内塔（方）。让盾兵先进圈破甲，护住弓兵。打穿同一路的两座塔，敌方灵玉才会失去护盾。',
+  boss: '击败灌灌立即回气，击败狌狌立即加速。烛龙强化全队。穷奇牙留在巢穴 12 秒。把对手推出金圈，夺牙领兵，附近小兵攻城伤害翻倍。',
 };
 const points = nodes => nodes.map(({ x, y }) => x + ',' + y).join(' ');
 const teams = ['#77daff', '#ff8d78'];
@@ -28,16 +28,30 @@ function draw(view, overlay) {
       label(ARENA_BASES[0], '我方', teams[0]), label(ARENA_BASES[1], '敌方', teams[1]),
       label({ x: WORLD_W / 2, y: WORLD_H / 2 }, '弱水', '#b7fffa'));
   } else if (view === 'lane') {
-    const route = [ARENA_BASES[0], ...ARENA_TURRETS, ARENA_BASES[1]];
-    parts.push(svgEl('polyline', { points: points(route), stroke: gold, 'stroke-width': 24, 'stroke-dasharray': '36 56' }));
-    for (const node of route) {
-      parts.push(svgEl('circle', { cx: node.x, cy: node.y, r: 88, fill: ink, stroke: teams[node.team], 'stroke-width': 27 }),
-        label(node, node.kind === 'base' ? '灵玉' : '守护塔', teams[node.team], node.team ? -270 : 270));
+    for (const lane of LANES) {
+      parts.push(svgEl('polyline', { points: points(LANE_PATHS[lane]), fill: 'none',
+        stroke: gold, 'stroke-width': 24, 'stroke-dasharray': '40 42' }));
+    }
+    for (const node of ARENA_TURRETS) {
+      const shape = node.role === 'inner' ? svgEl('rect', { x: -66, y: -66, width: 132, height: 132, rx: 10 })
+        : svgEl('circle', { r: 66 });
+      parts.push(svgEl('g', {
+        transform: 'translate(' + node.x + ' ' + node.y + ') scale(1 1.47)',
+        stroke: teams[node.team], 'stroke-width': 25, fill: ink, 'data-tower': node.role,
+      }, svgEl('title', { text: (node.team ? '敌方' : '我方') + laneName(node.lane) + node.name }), shape));
+    }
+    for (const base of ARENA_BASES) parts.push(label(base, '灵玉', teams[base.team]));
+    for (const lane of LANES) {
+      const path = LANE_PATHS[lane];
+      const center = path.length > 2 ? path[Math.floor(path.length / 2)] : { x: WORLD_W / 2, y: WORLD_H / 2 };
+      parts.push(label(center, laneName(lane), gold));
     }
   } else {
-    for (const boss of ARENA_NEUTRAL_CAMPS.filter(c => c.isBoss)) {
-      parts.push(svgEl('circle', { cx: boss.x, cy: boss.y, r: 147, stroke: boss.color, 'stroke-width': 24 }),
-        label(boss, boss.name, boss.accent, boss.y < WORLD_H / 2 ? -335 : 335));
+    for (const camp of ARENA_NEUTRAL_CAMPS) {
+      const dy = camp.y < WORLD_H / 2 ? -315 : 315;
+      parts.push(svgEl('circle', { cx: camp.x, cy: camp.y, r: camp.isBoss ? 110 : 74,
+        fill: ink, stroke: camp.color, 'stroke-width': 24 }),
+        label(camp, camp.name, camp.accent, dy));
     }
   }
   overlay.replaceChildren(...parts);

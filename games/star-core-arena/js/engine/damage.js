@@ -1,7 +1,6 @@
 import {
   CORE_MODULES,
   HEAD_R,
-  MECHA_PICKUP_TYPES,
   MOBA_BUFF_CONFIG,
   SEG_R,
   SKILL_CONFIG,
@@ -151,17 +150,11 @@ export function damageMech(world, target, amount, attackerId = null, reason = 'è
   const modDmgMult = (!opts.ignoreCoreMod && attacker && !isSameTeam(attacker, target))
     ? (CORE_MODULES[attacker.coreMod]?.dmgMult || 1)
     : 1;
-  const overdriveDmgMult = (attacker && !isSameTeam(attacker, target) && (attacker.overdriveTimer || 0) > 0)
-    ? (MECHA_PICKUP_TYPES.overdrive.dmgMult || 1.25)
-    : 1;
-  const redDmgMult = (attacker && !isSameTeam(attacker, target) && (attacker.redBuffTimer || 0) > 0)
-    ? (MOBA_BUFF_CONFIG?.redDmgMult || 1.20)
-    : 1;
   const tyrantDmgMult = (attacker && !isSameTeam(attacker, target) && (attacker.tyrantBuffTimer || 0) > 0)
     ? (MOBA_BUFF_CONFIG?.tyrantDmgMult || 1.22)
     : 1;
 
-  let scaled = amount * modDmgMult * overdriveDmgMult * redDmgMult * tyrantDmgMult;
+  let scaled = amount * modDmgMult * tyrantDmgMult;
   if (!opts.ignoreBurstCap) {
     const hits = (target.recentDamageTimer || 0) > 0 ? (target.recentHits || 0) : 0;
     if (hits === 1) {
@@ -171,6 +164,15 @@ export function damageMech(world, target, amount, attackerId = null, reason = 'è
     }
     const maxSingle = Math.max(1, Math.round((target.maxHp || 170) * (SKILL_CONFIG.maxSingleHitRatio || 0.35)));
     if (scaled > maxSingle) scaled = maxSingle;
+    // Spread focus fire over time. The excess still hurts, and a retreat
+    // or a clean hit after a pause gets its full value. Never cap tower fire.
+    if (attacker && !isSameTeam(attacker, target)) {
+      const threshold = target.maxHp * SKILL_CONFIG.focusThreshold;
+      const available = Math.max(0, threshold - (target.focusDamage || 0));
+      const excess = Math.max(0, scaled - available);
+      scaled -= excess * (1 - SKILL_CONFIG.focusExcessMult);
+      target.focusDamage = Math.min(threshold, (target.focusDamage || 0) + scaled);
+    }
     target.recentHits = hits + 1;
     target.recentDamageTimer = SKILL_CONFIG.burstWindow || 0.50;
   }
@@ -218,12 +220,6 @@ export function damageMech(world, target, amount, attackerId = null, reason = 'è
         attacker.lastHeroDmgY = target.y;
         if (!target._recentDamagers) target._recentDamagers = new Map();
         target._recentDamagers.set(attacker.id, nowSim);
-        if ((attacker.redBuffTimer || 0) > 0 && !opts.noRedProc && target.hp > 0) {
-          if ((target.shieldTimer || 0) <= 0) {
-            target.voltStunTimer = Math.max(target.voltStunTimer || 0, MOBA_BUFF_CONFIG?.redSlowDur || 0.45);
-          }
-          target.woundTimer = Math.max(target.woundTimer || 0, MOBA_BUFF_CONFIG?.redWoundDur || 1.5);
-        }
       }
       if (Number.isInteger(attacker.heroIdx)) {
         const dst = world.getHeroStat?.(attacker.team, attacker.heroIdx) || world.heroStats?.[attacker.heroIdx];

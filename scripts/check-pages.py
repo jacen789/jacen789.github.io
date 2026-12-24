@@ -99,30 +99,33 @@ def check_gate(page, cold=True):
         assert not page.evaluate('!!' + APP)
 
 
-def check_positioning(page, touch):
-    # Pick the visible silhouette, at the current camera scale, and take it to the bank.
-    x, y, dest, original = page.evaluate("""() => {
+def check_positioning(page, touch, contest=False):
+    # Use the actual camera and projected targets to drag from the river
+    # to the bank, or from outside the lair onto the centre stone.
+    x, y, tx, ty, original = page.evaluate("""() => {
         const d = window.__STAR_CORE_ARENA__.practice;
         const target = d.world.mechs[1];
         const r = d.renderer;
         const b = d.canvas.getBoundingClientRect();
         const icon = r.targets.find(t => t.actor === target);
-        const sx = b.width / r.logicalW;
-        const x = b.x + icon.x * sx;
-        return [x, b.y + icon.y * b.height / r.logicalH, x - 274 * sx * r.camera.camZoom, target.x];
+        const pit = d.camp && r.targets.find(t => t.actor === d.camp);
+        const sx = b.width / r.logicalW, sy = b.height / r.logicalH;
+        const x = b.x + icon.x * sx, y = b.y + icon.y * sy;
+        return [x, y, pit ? b.x + pit.x * sx : x - 274 * sx * r.camera.camZoom,
+                pit ? b.y + pit.y * sy : y, target.x];
     }""")
     cdp = page.context.new_cdp_session(page) if touch else None
 
     def drag(cancel):
         if touch:
-            for action, point in [('touchStart', x), ('touchMove', dest)]:
-                cdp.send('Input.dispatchTouchEvent', {'type': action, 'touchPoints': [{'x': point, 'y': y}]})
+            for action, px, py in [('touchStart', x, y), ('touchMove', tx, ty)]:
+                cdp.send('Input.dispatchTouchEvent', {'type': action, 'touchPoints': [{'x': px, 'y': py}]})
         else:
             page.mouse.move(x, y)
             page.mouse.down()
-            page.mouse.move(dest, y, steps=4)
+            page.mouse.move(tx, ty, steps=4)
         page.wait_for_function(APP + '.practice.drag?.moved')
-        assert '岸上' in page.locator('#practice-help').inner_text()
+        assert ('圈内' if contest else '岸上') in page.locator('#practice-help').inner_text()
         assert page.evaluate(APP + '.practice.world.simTime') == 0
         if touch:
             cdp.send('Input.dispatchTouchEvent', {'type': 'touchCancel' if cancel else 'touchEnd', 'touchPoints': []})
@@ -135,25 +138,41 @@ def check_positioning(page, touch):
 
     assert drag(True) == original
     at = drag(False)
-    assert at < original - 260
     if cdp:
         cdp.detach()
-    press(page, '#practice-keys [data-slot="0"]', touch)
+    if contest:
+        assert abs(at - page.evaluate(APP + '.practice.camp.x')) < 4
+        return
+    assert at < original - 260
+    press(page, '#btn-skill-1', touch)
     page.wait_for_function(APP + '.practice.world.simTime > .3')
     assert page.evaluate(APP + '.practice.world.mechs[1].x') < at - 100
     assert not page.evaluate(APP + '.practice.world.getLocalMech().waterPushes')
     press(page, '#practice-reset', touch)
 
 
+def control_positions(page, touch):
+    controls = ['#game-canvas', '#minimap-space', '#hud-hero-bar', '#btn-attack',
+                '#btn-skill-1', '#btn-skill-2', '#btn-recover', '#btn-phase']
+    if touch:
+        controls.append('#joy-idle-guide')
+    return {name: visible_box(page, name) for name in controls}
+
+
 def check_practice(page, touch):
     press(page, 'button.hero-card[data-hero-idx="6"]', touch)
     saved = page.evaluate('JSON.stringify(localStorage)')
     press(page, '#try-skill', touch)
-    page.locator('#practice[open]').wait_for()
+    page.locator('#practice').wait_for()
     page.wait_for_function(APP + '?.practice?.world?.getLocalMech().heroIdx === 6')
     assert count_visible_screen_controls(page) == 1
+    positions = control_positions(page, touch)
+    if touch:
+        size = page.viewport_size
+        check_drag_cancel(page)
+        resize(page, size['width'], size['height'])
     check_positioning(page, touch)
-    press(page, '#practice-keys [data-slot="1"]', touch)
+    press(page, '#btn-skill-2', touch)
     page.wait_for_function(APP + '.practice.world.getLocalMech().skillCooldowns[1] > 0')
     page.wait_for_function(APP + '.practice.world.getLocalMech().waterPushes === 1')
     page.keyboard.down('q')
@@ -165,9 +184,55 @@ def check_practice(page, touch):
     resize(page, 844, 390)
     assert page.locator('#practice').is_visible()
     press(page, '#practice-reset', touch)
+    press(page, '#practice-scene', touch)
+    page.wait_for_function(APP + '.practice.tower?.hp < ' + APP + '.practice.tower?.maxHp')
+    assert '破甲' in page.locator('#practice-help').inner_text()
+    assert page.evaluate(APP + '.world.mechs.length === 2')
+    press(page, '#practice-scene', touch)
+    page.wait_for_function(APP + '.practice.camp?.alive')
+    assert page.locator('#hud-tier-badge').inner_text() == '1级'
+    origin = page.evaluate('[{0}.world.getLocalMech().x, {0}.world.getLocalMech().y]'.format(APP))
+    page.keyboard.down('j')
+    page.wait_for_function(APP + '.world.getLocalMech().blueBuffTimer > 0', timeout=32000)
+    page.keyboard.up('j')
+    assert page.locator('#hud-tier-badge').inner_text() == '2级'
+    assert page.locator('#hud-length').inner_text() == '1/6'
+    assert page.evaluate(APP + '.practice.camp.dropTime === 0')
+    assert origin == page.evaluate('[{0}.world.getLocalMech().x, {0}.world.getLocalMech().y]'.format(APP))
+    assert '回气加快' in page.locator('#practice-help').inner_text()
+    press(page, '#practice-reset', touch)
+    assert page.locator('#hud-tier-badge').inner_text() == '1级'
+    press(page, '#practice-scene', touch)
+    assert page.locator('#practice-title').inner_text() == '夺牙试招'
+    page.keyboard.down('j')
+    page.wait_for_function(APP + '.practice.camp.dropTime > 0')
+    page.keyboard.up('j')
+    page.wait_for_function(APP + '.practice.camp.dropTime < 10.5')
+    assert page.evaluate('!' + APP + '.world.getLocalMech().overlordBuffTimer')
+    page.keyboard.down('w')
+    page.keyboard.down('d')
+    page.wait_for_function(APP + '.world.getLocalMech().overlordBuffTimer > 0')
+    page.keyboard.up('w')
+    page.keyboard.up('d')
+    assert page.evaluate(APP + '.practice.camp.dropTime === 0')
+    assert '持牙' in page.locator('#practice-help').inner_text()
+    press(page, '#practice-reset', touch)
+    assert page.evaluate('!' + APP + '.world.getLocalMech().overlordBuffTimer')
+    # Drag the enemy into the pit. The same last hit from outside should
+    # lose the fang when we choose not to step into the circle.
+    check_positioning(page, touch, contest=True)
+    page.keyboard.down('j')
+    page.wait_for_function(APP + '.practice.camp.dropTime > 0')
+    page.keyboard.up('j')
+    page.wait_for_function(APP + '.world.mechs[1].overlordBuffTimer > 0')
+    assert '对手夺牙' in page.locator('#practice-help').inner_text()
+    assert page.evaluate('!' + APP + '.world.getLocalMech().overlordBuffTimer')
+    press(page, '#practice-scene', touch)
+    assert page.locator('#practice-title').inner_text() == '弱水试招'
     press(page, '#practice-close', touch)
     page.locator('#practice').wait_for(state='hidden')
     assert saved == page.evaluate('JSON.stringify(localStorage)'), 'Practice changed persistent progress'
+    return positions
 
 
 def check_fullscreen(page, touch):
@@ -279,9 +344,14 @@ def check_hud_insets(page):
     session.detach()
 
 
-def check_match(page, touch):
+def check_match(page, touch, training=None):
     press(page, '#btn-start', touch)
     page.wait_for_function(APP + ".world.state === 'playing'")
+    assert page.locator('.practice-only:visible').count() == 0
+    if training:
+        for name, rect in control_positions(page, touch).items():
+            assert all(abs(v - training[name][k]) < 1 for k, v in rect.items()), (name, rect, training[name])
+        assert page.locator('#hud-length').inner_text() == '0/4'
     assert not page.evaluate('!!window.requestedOrientation || !!document.fullscreenElement')
     assert not page.evaluate("document.documentElement.classList.contains('auto-landscape')")
     page.keyboard.down('w')
@@ -407,9 +477,9 @@ def check(browser, base, touch):
                 && card.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
         })"""), size
         assert count_visible_screen_controls(page) == 1
-    check_practice(page, touch)
+    training = check_practice(page, touch)
     resize(page, *((640, 360) if touch else (1366, 768)))
-    check_match(page, touch)
+    check_match(page, touch, training)
     check_offline(context, page, url)
     assert not errors, errors
     context.close()
@@ -527,11 +597,20 @@ def check_portal(browser, base):
         assert page.evaluate('[...document.images].every(i => i.complete && i.naturalWidth > 0)')
         page.locator('#map-open').tap()
         page.locator('#map-overlay polygon').wait_for()
-        for mode, label in [('lane', '守护塔'), ('boss', '穷奇'), ('river', '弱水')]:
+        for mode, label in [('lane', '外塔'), ('boss', '穷奇'), ('river', '弱水')]:
             control = '[data-view=' + mode + ']'
             check_hit(page, control)
             page.locator(control).tap()
-            assert label in page.locator('#map-overlay').text_content()
+            labels = page.locator('#map-overlay').text_content()
+            assert label in labels
+            if mode == 'lane':
+                assert labels.count('灵玉') == 2
+                assert page.locator('#map-overlay polyline').count() == 3
+                assert all(labels.count(name) == 6 for name in ('内塔', '外塔'))
+                assert all(labels.count(name) == 5 for name in ('上路', '中路', '下路'))
+            if mode == 'boss':
+                assert all(labels.count(name) == 2 for name in ('灌灌', '狌狌'))
+                assert '烛龙' in labels and '12 秒' in page.locator('#map-note').inner_text()
             assert page.locator(control).get_attribute('aria-pressed') == 'true'
         page.keyboard.press('Escape')
         page.locator('#arena-info').wait_for(state='hidden')

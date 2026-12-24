@@ -1,3 +1,4 @@
+import { watchReducedMotion } from '../../../../shared/app-kit.js';
 import { drawEmblem } from './emblems.js';
 import { SKILL_TIPS } from './pilot-tips.js';
 import { assistPrompt, battleGoal, formatElapsed, isAssisted } from '../core/battle-guide.js';
@@ -8,7 +9,7 @@ import {
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
   HERO_ROSTER,
-  MAX_MECH_LENGTH,
+  levelProgress,
   ROLE_BASIC_ATTACK,
   SKILL_CONFIG,
   SPEED_LEVELS,
@@ -18,12 +19,12 @@ import {
   getHeroKit,
   getHeroMaxHp,
 } from '../core/constants.js';
-import { getLengthTier, getMechLength, skillCooldown } from '../core/roster.js';
+import { getMechLength, skillCooldown } from '../core/roster.js';
 import { getTeamBase, isBaseShielded } from '../engine/objectives.js';
 import { renderGameOverModal, renderLeaderboard } from './scoreboard-view.js';
 
 export const LEADERBOARD_HEAD_HTML =
-  '<div class="lb-head-row"><span>神兽</span><span>阶</span><span>K/D/A</span><span>伤害</span><span>灵力</span></div>';
+  '<div class="lb-head-row"><span>神兽</span><span>等级</span><span>K/D/A</span><span>伤害</span><span>经验</span></div>';
 
 // The pad answers "when can I cast again?" Active effects already have
 // their own clocks below the map. An ally's shield must never hide a ready F.
@@ -35,6 +36,7 @@ function cooldownText(seconds) {
 export class HudView {
   constructor(doc = typeof document !== 'undefined' ? document : null) {
     this.doc = doc;
+    this.unwatchMotion = watchReducedMotion(reduced => { this.reducedMotion = reduced; });
     this.leaderboardExpanded = false;
     this._killFeedTimers = new Set();
     this._cache = {
@@ -419,7 +421,8 @@ export class HudView {
     const hIdx = local?.heroIdx ?? world.preferredHeroIdx ?? DEFAULT_HERO_IDX;
     const hero = HERO_ROSTER[hIdx] || DEFAULT_HERO_SKIN;
     const len = local ? Math.max(getMechLength(local), local.netLen || 0) : 5;
-    const tier = getLengthTier(len);
+    const progress = levelProgress(len);
+    const { tier } = progress;
     const kills = local?.kills || 0;
     const deaths = local?.deaths || 0;
     const goalHint = '击破敌方灵玉获胜';
@@ -472,7 +475,12 @@ export class HudView {
     const hpPct = `${Math.max(0, Math.min(100, ratio * 100)).toFixed(1)}%`;
     const hpState = isDead ? 'dead' : ratio <= 0.3 ? 'low' : ratio <= 0.6 ? 'mid' : 'high';
     const recovering = !isDead && Boolean(local && (local.recoverTimer || 0) > 0);
-    const tierBadgeStr = tier.label;
+    const tierBadgeStr = tier.level + '级';
+    if (this.elLength && c.length !== len) {
+      c.length = len;
+      this.elLength.textContent = progress.needed ? `${progress.earned}/${progress.needed}` : '满级';
+      this.elHeroBar?.style?.setProperty?.('--xp', String(progress.ratio));
+    }
 
     const team = TEAM_META[TEAM_BLUE];
     if (c.heroDot !== team.color) {
@@ -491,6 +499,9 @@ export class HudView {
       this.elMechName.textContent = mechNameLabel;
     }
     if (this.elTierBadge && c.tierLabel !== tierBadgeStr) {
+      if (c.tierLabel && tier.level > parseInt(c.tierLabel, 10) && !this.reducedMotion) {
+        this.elTierBadge.animate?.([{ color: '#fff', textShadow: '0 0 6px #ffb748' }, { color: '#ffdd95' }], 720);
+      }
       c.tierLabel = tierBadgeStr;
       this.elTierBadge.textContent = tierBadgeStr;
     }
@@ -576,7 +587,6 @@ export class HudView {
     if (multiplayerActive) return;
 
     const scoreStr = `${kills} / ${deaths} / ${local?.assists || 0}`;
-    const lenStr = `${len}/${MAX_MECH_LENGTH}`;
     const decayStr = (world.comboCount || 0) > 0
       ? `${world.comboCount} 连击`
       : '击败 / 倒下 / 助攻';
@@ -586,10 +596,6 @@ export class HudView {
     if (this.elScore && c.score !== scoreStr) {
       c.score = scoreStr;
       this.elScore.textContent = scoreStr;
-    }
-    if (this.elLength && c.length !== lenStr) {
-      c.length = lenStr;
-      this.elLength.textContent = lenStr;
     }
     if (this.elDecay && c.decay !== decayStr) {
       c.decay = decayStr;
@@ -684,10 +690,10 @@ export class HudView {
       const s = ui.slot;
       const sk = kit[s] || kit[2];
       const keyChar = sk.key || (s === 0 ? 'Q' : s === 1 ? 'E' : 'F');
-      const cdVal = local ? (local.skillCooldowns?.[s] || 0) : 0;
+      const cdVal = local && !world.practice ? (local.skillCooldowns?.[s] || 0) : 0;
       const effCd = skillCooldown(sk, local);
       const cooling = cdVal > 0;
-      const ready = Boolean(local && (local.skillReadyTimers?.[s] || 0) > 0);
+      const ready = Boolean(!world.practice && local && (local.skillReadyTimers?.[s] || 0) > 0);
       const denied = Boolean(local && (local.skillDeniedTimers?.[s] || 0) > 0);
       const queued = Boolean(local && (local.skillBuffers?.[s] || 0) > 0);
 
@@ -730,9 +736,9 @@ export class HudView {
 
     if (this.recoverSlot?.btn) {
       const ui = this.recoverSlot;
-      const recCd = local ? (local.recoverCd || 0) : 0;
+      const recCd = local && !world.practice ? (local.recoverCd || 0) : 0;
       const recCooling = recCd > 0;
-      const recReady = Boolean(local && (local.recoverReadyTimer || 0) > 0);
+      const recReady = Boolean(!world.practice && local && (local.recoverReadyTimer || 0) > 0);
       const recDenied = Boolean(local && (local.recoverDeniedTimer || 0) > 0);
       const recUrgent = !disabled && !recCooling && Boolean(local && local.maxHp > 0 && (local.hp / local.maxHp) <= 0.35);
       const recStatus = recCooling ? cooldownText(recCd) : recUrgent ? '回血!' : '就绪';
@@ -827,6 +833,7 @@ export class HudView {
   }
 
   destroy() {
+    this.unwatchMotion();
     this.clearKillFeed();
   }
 }

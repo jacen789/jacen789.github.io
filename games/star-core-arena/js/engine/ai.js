@@ -1,4 +1,5 @@
 import { nearestMinion } from './minions.js';
+import { hasSiegeWave } from '../core/battle-guide.js';
 import {
   ARENA_OBSTACLES,
   DEFAULT_HERO_IDX,
@@ -37,15 +38,13 @@ export class ArenaAI {
     this._mechState.clear();
   }
 
-  _getMechState(mechId, role = 'mage') {
+  _getMechState(mechId) {
     const key = mechId ?? '__default__';
     let st = this._mechState.get(key);
     if (!st) {
-      const roleLane = role === 'warrior' ? 0 : role === 'marksman' ? 2 : 1;
       st = {
         roamAngle: this.random() * Math.PI * 2,
         roamTimer: 0,
-        laneIdx: roleLane,
         cachedPlan: null,
         cachedNav: null,
         cachedNavX: 0,
@@ -130,7 +129,7 @@ export class ArenaAI {
     const hero = HERO_ROSTER[mech.heroIdx ?? DEFAULT_HERO_IDX] || HERO_ROSTER[DEFAULT_HERO_IDX];
     const role = mech.role || hero?.role || 'mage';
     const threats = this._collectLocalThreats(world, mech, mech.x, mech.y, sensorRange);
-    const botState = this._getMechState(mech.id, role);
+    const botState = this._getMechState(mech.id);
     const strat = this._selectStrategicTarget(world, mech, threats, botState, !recomputeSteer);
     const ignoreHazards = isMechIntangible(mech);
 
@@ -204,7 +203,9 @@ export class ArenaAI {
 
     const soldier = !oppVisible && !structInRange && nearestMinion(world, mech, aaCfg.range);
     const wantsAttack = !hidingLowHp && Boolean(oppVisible || structInRange || campInRange || soldier);
-    const primaryTarget = oppVisible
+    const siegeWindow = structInRange && hasSiegeWave(strat.primarySiegeStruct, world.minions) &&
+      (!oppVisible || strat.nearestOpp.hpPct > .28);
+    const primaryTarget = oppVisible && !siegeWindow
       ? strat.nearestOpp
       : (structInRange ? strat.primarySiegeStruct : soldier || (campInRange ? strat.target.campObj : strat.nearestOpp));
 
@@ -268,18 +269,18 @@ export class ArenaAI {
       spawnProtectTimer: rawState.spawnProtectTimer || 0,
       voltStunTimer: rawState.voltStunTimer || 0,
       woundTimer: rawState.woundTimer || 0,
-      overdriveTimer: rawState.overdriveTimer || 0,
-      coolantTimer: rawState.coolantTimer || 0,
+      blueBuffTimer: rawState.blueBuffTimer || 0,
+      redBuffTimer: rawState.redBuffTimer || 0,
+      overlordBuffTimer: rawState.overlordBuffTimer || 0,
     };
     return this.decideForMech({
       worldW,
       worldH,
       mechs: rawState.mechs || rawState.enemies || rawState.ghosts || [],
       structures: rawState.structures,
+      minions: rawState.minions,
       neutrals: rawState.neutrals,
       playerHead: rawState.playerHead,
-      boostRings: rawState.boostRings,
-      energyOrbs: rawState.energyOrbs,
       portals: rawState.portals,
       aiStance: rawState.aiStance,
       isMechStealthedFrom: rawState.isMechStealthedFrom,
@@ -287,7 +288,6 @@ export class ArenaAI {
       decoys: rawState.decoys,
       barrageArrows: rawState.barrageArrows,
       sniperBeams: rawState.sniperBeams,
-      meteorEvent: rawState.meteorEvent,
     }, self, { recomputeSteer: true });
   }
 }

@@ -12,12 +12,12 @@ import {
   ARENA_TURRETS,
   CONTROL_TUNING,
   CORE_MODULES,
-  ENERGY_ORB_CONFIG,
-  HEAD_R,
   HERO_ROSTER,
-  MECHA_AMBIENT_PICKUP_KINDS,
-  MECHA_PICKUP_TYPES,
   MOBA_BUFF_CONFIG,
+  FANG_DROP_SECONDS,
+  FANG_SECONDS,
+  HP_PER_LEVEL,
+  WILD_BLESSING_SECONDS,
   RESPAWN_CONFIG,
   SKILL_CONFIG,
   MECH_BASE_SPEED,
@@ -26,6 +26,7 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../js/core/constants.js';
+import { leaveCampToAlly } from '../js/core/battle-guide.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import {
   computeMechSpeed,
@@ -46,15 +47,14 @@ import {
   resolveMechCollision,
   respawnHumanMech,
 } from '../js/engine/combat.js';
-import { performBasicAttack } from '../js/engine/basic-attack.js';
 import { stepBarrageArrows } from '../js/engine/projectiles.js';
-import { collectWorldPickups } from '../js/engine/hazards.js';
-import { spawnDeathOrbs } from '../js/engine/arena-events.js';
+import { tryPortal } from '../js/engine/hazards.js';
 import {
   activateHeroSkill,
   getSkillAimSpec,
   stepMechSkillTimers,
 } from '../js/engine/skills.js';
+import { validWorld } from '../js/net/codec-snapshot.js';
 import { decodeStateBin, encodeStateBin } from '../js/net/codec.js';
 import {
   GuestSyncState,
@@ -284,7 +284,7 @@ test('crash damage is zeroed and overlapping heroes separate softly', () => {
 test('Fountains heal/cleanse allies, laser enemies, respawn heroes, and Turrets shield Base Crystals', () => {
   assert.equal(ARENA_FOUNTAINS.length, 2);
   assert.equal(ARENA_BASES.length, 2);
-  assert.equal(ARENA_TURRETS.length, 2);
+  assert.equal(ARENA_TURRETS.length, 12);
 
   const world = new SimulationWorld();
   world.startSolo({ heroIdx: 4, team: 0, aiEnabled: false });
@@ -323,58 +323,61 @@ test('Fountains heal/cleanse allies, laser enemies, respawn heroes, and Turrets 
   assert.equal(getRespawnDelay(0), RESPAWN_CONFIG.baseSec);
   assert.ok(getRespawnDelay(95) > RESPAWN_CONFIG.baseSec);
 
-  // Turret shields Base Crystal (0.60x normal vs 0.80x Overlord) and destroying Base ends game
+  // A lone fang carrier cannot bypass the jade shield or gain attack power.
   const blueBase = getTeamBase(world, TEAM_BLUE);
   const blueTurret = getTeamTurret(world, TEAM_BLUE);
   assert.equal(isBaseShielded(world, TEAM_BLUE), true);
   const enemy = world.mechs.find((s) => s.team === 1);
   enemy.coreMod = 0;
-  enemy.overdriveTimer = 0;
   enemy.tyrantBuffTimer = 0;
   enemy.overlordBuffTimer = 0;
 
   const shieldedHit = damageStructure(world, blueBase, 100, enemy.id);
   enemy.overlordBuffTimer = 10;
   const overlordHit = damageStructure(world, blueBase, 100, enemy.id);
-  assert.ok(overlordHit.dmg > shieldedHit.dmg, 'Overlord siege buff punches harder through Base shield');
+  assert.equal(overlordHit.dmg, shieldedHit.dmg);
+  assert.equal(overlordHit.dmg, Math.round(100 * CORE_MODULES[0].dmgMult * MOBA_BUFF_CONFIG.baseShieldDr));
 
   damageStructure(world, blueTurret, 5000, enemy.id);
+  const inner = getTeamTurret(world, TEAM_BLUE);
+  assert.equal(inner.role, 'inner');
+  assert.equal(isBaseShielded(world, TEAM_BLUE), true);
+  damageStructure(world, inner, 5000, enemy.id);
+  assert.equal(getTeamTurret(world, TEAM_BLUE), null);
   assert.equal(isBaseShielded(world, TEAM_BLUE), false);
   damageStructure(world, blueBase, 5000, enemy.id);
   assert.equal(world.state, 'gameover');
   assert.equal(world.winnerTeam, TEAM_RED);
 });
 
-test('energyOrbs spawn clear of obstacles, grant star energy/heal/CD refund, and drop on death', () => {
+test('lane and jungle stay clear of free bonuses from time, walking or player deaths', () => {
   const world = new SimulationWorld();
-  world.startSolo({ heroIdx: 4, team: 0, aiEnabled: false });
-  assert.ok(world.energyOrbs.length >= 1, 'initial ambient energyOrbs should spawn');
-
-  for (const orb of world.energyOrbs) {
-    for (const obs of ARENA_OBSTACLES) {
-      assert.ok(Math.hypot(orb.x - obs.x, orb.y - obs.y) > obs.r, 'ambient orb must not overlap obstacle');
-    }
+  const pilot = world.startSolo({ heroIdx: 4, team: 0 });
+  const rival = world.mechs.find(m => m.team !== pilot.team);
+  const portals = world.portals.map(({ x, y }) => [x, y]);
+  const minors = world.neutrals.filter(c => !c.isBoss);
+  assert.deepEqual(minors.map(c => c.name).sort(), ['狌狌', '狌狌', '灌灌', '灌灌'].sort());
+  for (const c of minors) {
+    assert.ok(c.alive && c.hp === c.maxHp);
+    Object.assign(pilot, { x: c.x, y: c.y });
+    tryPortal(world, pilot);
+    assert.ok(!pilot.blueBuffTimer && !pilot.redBuffTimer && !c.dropTime);
   }
-
-  const local = world.getLocalMech();
-  const targetOrb = world.energyOrbs[0];
-  const initialCount = world.energyOrbs.length;
-  local.x = targetOrb.x;
-  local.y = targetOrb.y;
-  local.hp = Math.max(10, local.maxHp - 30);
-  local.skillCooldowns = [5, 5, 10];
-  const lenBefore = getMechLength(local);
-  const hpBefore = local.hp;
-
-  collectWorldPickups(world, local);
-  assert.equal(world.energyOrbs.length, initialCount - 1);
-  assert.ok(getMechLength(local) > lenBefore, 'orb pickup adds star energy');
-  assert.ok(local.hp > hpBefore, 'orb pickup restores HP');
-  assert.ok(local.skillCooldowns[0] < 5, 'orb pickup refunds skill cooldown');
-
-  const countBeforeDrop = world.energyOrbs.length;
-  spawnDeathOrbs(world, 1200, 1200);
-  assert.equal(world.energyOrbs.length, countBeforeDrop + (ENERGY_ORB_CONFIG.dropCount || 3));
+  assert.equal(pilot.powerLen, 5);
+  Object.assign(rival, { spawnProtectTimer: 0, hp: 1, shieldTimer: 0 });
+  damageMech(world, rival, 999, pilot.id);
+  assert.ok(rival.dead);
+  // Keep all ten seats occupied. Removing the roster makes the game
+  // spawn live bots that can legitimately kill the camps or end the match.
+  for (const m of world.mechs) Object.assign(m, { dead: true, respawnTimer: 180 });
+  for (let n = 0; n < 1250; n++) world.simulate(.1);
+  assert.ok(world.simTime >= 120);
+  assert.equal(world.mechs.length, 10);
+  assert.ok(world.mechs.every(m => m.dead));
+  assert.ok(minors.every(c => c.alive && c.hp === c.maxHp));
+  assert.deepEqual(world.portals.map(({ x, y }) => [x, y]), portals);
+  assert.ok(world.neutrals.every(c => !c.dropTime));
+  for (const key of ['energyOrbs', 'boostRings', 'meteorEvent']) assert.ok(!world[key]);
 });
 
 test('CORE_MODULES apply distinct HP, movement speed, and cooldown multipliers', () => {
@@ -599,162 +602,67 @@ test('renderBattlePoster renders Kunlun battle record with core module and clean
   const joined = texts.join('\n');
   assert.equal(joined.includes('昆仑对战'), true);
   assert.equal(joined.includes('磐石灵印'), true);
-  assert.equal(joined.includes('峰值灵力'), true);
+  assert.equal(joined.includes('本局 12 级'), true);
   assert.equal(joined.includes('角斗场'), false);
   assert.equal(/\d+节/.test(joined), false);
 });
 
-test('mecha field supplies spawn all 4 balanced types and apply distinct tactical combat effects', () => {
+test('wild hunts reward the killer at range exactly once, with no errand or residual item', () => {
   const world = new SimulationWorld();
-  world.startSolo({ heroIdx: 4, team: 0, aiEnabled: false });
-
-  const ambientKinds = new Set(world.energyOrbs.filter((o) => !o.isDrop).map((o) => o.kind));
-  for (const kind of MECHA_AMBIENT_PICKUP_KINDS) {
-    assert.equal(ambientKinds.has(kind), true, `initial arena spawns must include "${kind}" supply pod`);
-  }
-
-  const local = world.getLocalMech();
-  const enemy = world.mechs.find((s) => s.team === 1);
-  assert.ok(enemy);
-
-  const placeAndPickup = (orbOverrides) => {
-    const spec = MECHA_PICKUP_TYPES[orbOverrides.kind];
-    world.energyOrbs = [{
-      x: local.x,
-      y: local.y,
-      r: 34,
-      kind: orbOverrides.kind,
-      value: spec.value,
-      healHp: spec.healHp,
-      cdRefund: spec.cdRefund,
-      color: spec.color,
-      accent: spec.accent,
-      isDrop: Boolean(spec.isDrop),
-      life: spec.isDrop ? 18 : 999,
-      maxLife: spec.isDrop ? 18 : 999,
-      ...orbOverrides,
-    }];
-    collectWorldPickups(world, local);
-  };
-
-  // 1) repair: cleanses stun & heavy wound BEFORE applying full >= 35 HP repair
-  local.voltStunTimer = 1.6;
-  local.woundTimer = 2.4;
-  local.hp = local.maxHp - 60;
-  const hpBeforeRepair = local.hp;
-  placeAndPickup({ kind: 'repair' });
-  assert.equal(local.voltStunTimer, 0, 'repair kit should cleanse slow/stun');
-  assert.equal(local.woundTimer, 0, 'repair kit should cleanse heavy wound before heal');
-  assert.ok(local.hp - hpBeforeRepair >= 35, 'repair kit should apply full unreduced heal');
-
-  // 2) overdrive: boosts damage in damageMech, speeds up basic attack CD, and charges combo
-  enemy.shieldTimer = 0;
-  enemy.shieldCharges = 0;
-  enemy.spawnProtectTimer = 0;
-  enemy.hp = enemy.maxHp;
-  const baseHit = damageMech(world, enemy, 20, local.id, 'base', { ignoreBurstCap: true, ignoreCoreMod: true });
-  local.attackCd = 0;
-  local.attackCombo = 0;
-  assert.equal(performBasicAttack(world, local, 0), true);
-  const baseAttackCd = local.attackCd;
-
-  local.attackCombo = 0;
-  placeAndPickup({ kind: 'overdrive' });
-  assert.ok(local.overdriveTimer >= 5.5, 'overdrive supply activates overdriveTimer');
-  assert.ok(local.attackCombo >= 1, 'overdrive primes combo stack');
-
-  enemy.hp = enemy.maxHp;
-  const odHit = damageMech(world, enemy, 20, local.id, 'od', { ignoreBurstCap: true, ignoreCoreMod: true });
-  assert.ok(odHit.dmg > baseHit.dmg, `overdrive damage (${odHit.dmg}) must exceed baseline (${baseHit.dmg})`);
-
-  local.attackCd = 0;
-  assert.equal(performBasicAttack(world, local, 0), true);
-  assert.ok(local.attackCd < baseAttackCd, `overdrive attackCd (${local.attackCd}) must be shorter than baseline (${baseAttackCd})`);
-
-  // 3) shield: grants deflector barrier that blocks next hit
-  local.overdriveTimer = 0;
-  local.shieldTimer = 0;
-  local.shieldCharges = 0;
-  placeAndPickup({ kind: 'shield' });
-  assert.ok(local.shieldTimer >= 3.5 && local.shieldCharges >= 1, 'shield cell activates barrier and charge');
-  const blocked = damageMech(world, local, 40, enemy.id, 'test');
-  assert.equal(blocked.blocked, true, 'shield cell barrier blocks incoming hit');
-
-  // 4) coolant: refunds CD immediately and speeds up cooldown tick rate in world.step
-  local.shieldTimer = 0;
-  local.skillCooldowns = [6, 8, 12];
-  local.recoverCd = 10;
-  placeAndPickup({ kind: 'coolant' });
-  assert.ok(local.skillCooldowns[0] <= 3.6, 'coolant immediately refunds >= 2.4s skill CD');
-  assert.ok(local.recoverCd <= 7.6, 'coolant immediately refunds >= 2.4s recover CD');
-  assert.ok(local.coolantTimer >= 4.5, 'coolant activates coolantTimer');
-  const cdBeforeStep = local.skillCooldowns[0];
-  world.simulate(0.5);
-  assert.ok(cdBeforeStep - local.skillCooldowns[0] > 0.62, 'coolant accelerates cooldown tick rate beyond 1.25x');
-
-  // 5) salvage: spawns tagged wreckage orbs and extends active overdrive/coolant durations
-  world.energyOrbs = [];
-  spawnDeathOrbs(world, 1200, 1200);
-  assert.equal(world.energyOrbs.length, ENERGY_ORB_CONFIG.dropCount || 3);
-  assert.ok(world.energyOrbs.every((o) => o.kind === 'salvage' && o.isDrop === true));
-
-  local.overdriveTimer = 2.0;
-  local.coolantTimer = 2.0;
-  const lenBeforeSalvage = getMechLength(local);
-  placeAndPickup({ kind: 'salvage', isDrop: true });
-  assert.ok(getMechLength(local) > lenBeforeSalvage, 'salvage grants star energy');
-  assert.ok(local.overdriveTimer >= 3.2 && local.coolantTimer >= 3.2, 'salvage extends active buff timers');
+  const pilot = world.startSolo({ heroIdx: 4, team: TEAM_RED });
+  const ally = world.mechs.find(m => m.team === pilot.team && m.kind === 'bot');
+  const rival = world.mechs.find(m => m.team !== pilot.team);
+  const [camp, other] = world.neutrals.filter(c => c.kind === 'red_buff');
+  Object.assign(pilot, { x: camp.x - 385, y: camp.y });
+  Object.assign(rival, { x: camp.x, y: camp.y });
+  const normal = computeMechSpeed(pilot, 200);
+  damageNeutral(world, camp, 10, pilot.id);
+  assert.ok(camp.alive && !pilot.redBuffTimer);
+  assert.equal(leaveCampToAlly(camp, ally), true);
+  assert.equal(leaveCampToAlly(camp, rival), false);
+  assert.equal(leaveCampToAlly(camp, pilot), false);
+  const power = pilot.powerLen;
+  damageNeutral(world, camp, 1000, pilot.id);
+  damageNeutral(world, camp, 1000, pilot.id);
+  assert.equal(pilot.powerLen, power + 5);
+  assert.equal(pilot.redBuffTimer, WILD_BLESSING_SECONDS);
+  assert.equal(computeMechSpeed(pilot, 200), normal * MOBA_BUFF_CONFIG.strideSpeedMult);
+  assert.equal(camp.dropTime, 0);
+  assert.equal(pilot.x, camp.x - 385);
+  assert.ok(!ally.redBuffTimer && !rival.redBuffTimer);
+  respawnHumanMech(world, pilot);
+  assert.equal(pilot.redBuffTimer, 0);
+  damageNeutral(world, other, 20, pilot.id);
+  damageNeutral(world, other, 1000, rival.id);
+  assert.equal(rival.redBuffTimer, WILD_BLESSING_SECONDS);
+  assert.equal(other.dropTime, 0);
+  for (let n = 0; n < 365; n++) stepStructuresAndNeutrals(world, .1);
+  assert.ok(camp.alive && camp.hp === camp.maxHp && !camp.dropTime && camp.hunterTeam == null);
 });
 
-test('AI prioritizes repair supply at critical HP and coolant supply on heavy cooldowns', () => {
+test('AI seeks a reachable fang, ignores expired and distant drops and escorts soldiers while carrying it', () => {
   const world = new SimulationWorld();
   world.startSolo({ heroIdx: 4, team: 0, aiEnabled: true });
-
-  const orbs = [
-    { x: 1020, y: 1200, kind: 'overdrive', r: 34, isDrop: false },
-    { x: 1200, y: 1020, kind: 'repair', r: 34, isDrop: false },
-    { x: 1380, y: 1200, kind: 'coolant', r: 34, isDrop: false },
-  ];
-
-  const criticalPlan = world.ai.decide({
-    worldW: WORLD_W,
-    worldH: WORLD_H,
-    head: { x: 1200, y: 1200 },
-    angle: 0,
-    team: 0,
-    heroIdx: 4,
-    ownSkill: 'frost',
-    hp: 32,
-    maxHp: 170,
-    woundTimer: 1.5,
-    skillCooldowns: [0, 0, 0],
-    energyOrbs: orbs,
-    boostRings: [],
-    mechs: [],
-  });
-  assert.equal(criticalPlan.target?.orbKind, 'repair', 'critical wounded mecha should target repair kit');
-
-  const cooledPlan = world.ai.decide({
-    worldW: WORLD_W,
-    worldH: WORLD_H,
-    head: { x: 1200, y: 1200 },
-    angle: 0,
-    team: 0,
-    heroIdx: 4,
-    ownSkill: 'frost',
-    hp: 170,
-    maxHp: 170,
-    overdriveTimer: 4.0,
-    shieldTimer: 3.0,
-    skillCooldowns: [7, 10, 18],
-    energyOrbs: orbs,
-    boostRings: [],
-    mechs: [],
-  });
-  assert.equal(cooledPlan.target?.orbKind, 'coolant', 'heavy-cooldown full-HP mecha should target coolant pod');
+  const fang = { x: 1200, y: 1020, kind: 'overlord', isBoss: true, dropTime: 6, alive: false };
+  const choose = (attrs = {}) => world.ai.decide({
+    worldW: WORLD_W, worldH: WORLD_H, head: { x: 1200, y: 1200 },
+    angle: 0, team: 0, heroIdx: 4, ownSkill: 'frost',
+    hp: 170, maxHp: 170, skillCooldowns: [7, 10, 18],
+    mechs: [], neutrals: [fang], structures: world.structures, ...attrs,
+  }).target;
+  assert.equal(choose().kind, 'drop');
+  assert.equal(choose().x, fang.x);
+  assert.notEqual(choose({ head: { x: 2650, y: 2270 } })?.kind, 'drop');
+  fang.dropTime = .2;
+  assert.notEqual(choose()?.kind, 'drop');
+  fang.dropTime = 0;
+  const soldier = { alive: true, x: 510, y: 300, lane: 'top', team: 0, ranged: true };
+  const target = choose({ overlordBuffTimer: 30, minions: [soldier] });
+  assert.equal(target.kind, 'escort');
+  assert.equal(target.x, soldier.x);
 });
 
-test('multiplayer snapshot codec preserves typed energyOrbs and 32-bit overdrive/coolant timers', () => {
+test('network round trip preserves a contested fang and high-bit boss timers, rejecting impossible drops', () => {
   const hostWorld = new SimulationWorld();
   hostWorld.startMultiplayer({
     players: [
@@ -764,15 +672,11 @@ test('multiplayer snapshot codec preserves typed energyOrbs and 32-bit overdrive
     localPlayerId: 0,
   });
   const hostMech = hostWorld.getHumanMech(0);
-  hostMech.overdriveTimer = 4.2;
-  hostMech.coolantTimer = 3.7;
-  hostWorld.energyOrbs = [
-    { x: 640, y: 720, r: 34, kind: 'repair', color: MECHA_PICKUP_TYPES.repair.color, isDrop: false },
-    { x: 1520, y: 1180, r: 34, kind: 'overdrive', color: MECHA_PICKUP_TYPES.overdrive.color, isDrop: false },
-    { x: 2100, y: 1460, r: 34, kind: 'coolant', color: MECHA_PICKUP_TYPES.coolant.color, isDrop: false },
-    { x: 1400, y: 980, r: 34, kind: 'salvage', color: MECHA_PICKUP_TYPES.salvage.color, isDrop: true },
-  ];
-
+  hostMech.tyrantBuffTimer = 4.2;
+  const camp = hostWorld.neutrals.find(c => c.kind === 'overlord');
+  Object.assign(camp, { alive: true, hp: camp.maxHp });
+  damageNeutral(hostWorld, camp, 9999, hostMech.id);
+  camp.dropTime = 9.15;
   const ctx = prepareBroadcastContext(hostWorld, { includeSlow: true });
   const snap = encodeWorldSnapshot(hostWorld, { includeSlow: true, slowSeq: 3, sharedCtx: ctx }, 1);
   const bin = encodeStateBin(
@@ -784,7 +688,19 @@ test('multiplayer snapshot codec preserves typed energyOrbs and 32-bit overdrive
     { includeSlow: true, slowSeq: 3 }
   );
   const decoded = decodeStateBin(bin);
-  assert.ok(decoded?.world?.ob?.length === 12);
+  assert.ok(validWorld(decoded?.world));
+  const nu = [...decoded.world.nu];
+  assert.equal(validWorld({ ...decoded.world, nu: nu.slice(1) }), false);
+  assert.equal(validWorld({ ...decoded.world, nu: nu.concat([0, 0, 0, 1]) }), false);
+  for (let i = 0; i < hostWorld.neutrals.length; i++) {
+    if (hostWorld.neutrals[i] === camp) continue;
+    const invalid = nu.slice();
+    invalid[i * 4 + 3] = 4;
+    assert.equal(validWorld({ ...decoded.world, nu: invalid }), false);
+  }
+  nu[hostWorld.neutrals.indexOf(camp) * 4 + 3] = 2 + FANG_DROP_SECONDS * 10;
+  assert.equal(validWorld({ ...decoded.world, nu }), false);
+  assert.equal(decodeStateBin(encodeStateBin({ ...decoded, world: { ...decoded.world, nu } }, { includeSlow: true })), null);
 
   const guestWorld = new SimulationWorld();
   guestWorld.startMultiplayer({
@@ -798,13 +714,37 @@ test('multiplayer snapshot codec preserves typed energyOrbs and 32-bit overdrive
   sync.applyWorldToSimulation(guestWorld, decoded.world, { localId: 1 });
 
   const guestViewHost = guestWorld.getHumanMech(0);
-  assert.ok(Math.abs((guestViewHost.overdriveTimer || 0) - 4.2) < 0.25, '32-bit timer mask preserves overdriveTimer');
-  assert.ok(Math.abs((guestViewHost.coolantTimer || 0) - 3.7) < 0.25, '32-bit timer mask preserves coolantTimer');
-  assert.deepEqual(
-    guestWorld.energyOrbs.map((o) => o.kind),
-    ['repair', 'overdrive', 'coolant', 'salvage'],
-    'guest world reconstructs exact typed mecha supply drops'
-  );
+  assert.ok(Math.abs(guestViewHost.tyrantBuffTimer - 4.2) < 0.25);
+  assert.ok(!guestViewHost.overlordBuffTimer);
+  const copy = guestWorld.neutrals.find(c => c.id === camp.id);
+  assert.equal(copy.alive, false);
+  assert.equal(copy.dropTime, 9.2);
+
+  const guest = hostWorld.getHumanMech(1);
+  const labels = () => guestWorld.popups.filter(p => /灌灌|狌狌/.test(p.text)).map(p => p.text);
+  const send = () => {
+    const next = encodeWorldSnapshot(hostWorld, { includeSlow: true }, 1);
+    sync.applyWorldToSimulation(guestWorld, next, { localId: 1 });
+    sync.applyWorldToSimulation(guestWorld, next, { localId: 1 });
+    sync.applyWorldToSimulation(guestWorld, { ...next }, { localId: 1 });
+  };
+  Object.assign(guest, { x: camp.x, y: camp.y, spawnProtectTimer: 0 });
+  stepStructuresAndNeutrals(hostWorld, .01);
+  send();
+  assert.equal(copy.dropTime, 0);
+  assert.equal(guestWorld.getLocalMech().overlordBuffTimer, FANG_SECONDS);
+  for (const kind of ['blue_buff', 'red_buff']) {
+    const target = hostWorld.neutrals.find(c => c.kind === kind);
+    damageNeutral(hostWorld, target, 9999, guest.id);
+    send();
+    assert.equal(target.dropTime, 0);
+  }
+  assert.equal(guestWorld.getLocalMech().blueBuffTimer, WILD_BLESSING_SECONDS);
+  assert.equal(guestWorld.getLocalMech().redBuffTimer, WILD_BLESSING_SECONDS);
+  assert.deepEqual(labels(), ['灌灌 · 回气', '狌狌 · 疾行']);
+  sync.reset();
+  sync.applyWorldToSimulation(guestWorld, encodeWorldSnapshot(hostWorld, { includeSlow: true }, 1));
+  assert.equal(labels().length, 2, 'a reconnect restores the blessing silently');
 });
 
 test('drawBanner clears compact mobile topBarClearance cleanly', () => {
@@ -840,35 +780,26 @@ test('MOBA neutral buffs and Tyrant/Overlord bosses grant distinct team/hero com
   const enemy = world.mechs.find((s) => s.team === TEAM_RED);
   assert.equal(ARENA_NEUTRAL_CAMPS.length, 6);
 
-  // 1) Blue Buff grants CD haste capped at 2.4x & regen
-  const blueCamp = world.neutrals.find((n) => n.kind === 'blue_buff');
-  assert.ok(blueCamp);
-  blueCamp.alive = true;
-  blueCamp.hp = blueCamp.maxHp;
+  const blueCamp = world.neutrals.find(c => c.kind === 'blue_buff');
+  Object.assign(local, { x: blueCamp.x - 270, y: blueCamp.y, hp: 70, combatDelay: 3,
+    skillCooldowns: [1, 10, 20], voltStunTimer: 1, woundTimer: 1 });
   damageNeutral(world, blueCamp, 5000, local.id);
-  assert.ok(local.blueBuffTimer >= 25);
-  assert.equal(blueCamp.alive, false);
-  local.coolantTimer = 5.0; // combined 1.45 * 1.35 * 1.4 = 2.74 -> clamped to <= 2.4x
-  local.skillCooldowns = [6, 10, 20];
-  const beforeCd = local.skillCooldowns[0];
-  world.simulate(0.5);
-  assert.ok(beforeCd - local.skillCooldowns[0] <= 1.25, 'Blue buff + coolant stacks cleanly at <= 2.4x cap');
+  assert.equal(blueCamp.dropTime, 0);
+  assert.equal(local.blueBuffTimer, WILD_BLESSING_SECONDS);
+  assert.deepEqual(local.skillCooldowns, [0, 8.5, 18.5]);
+  assert.ok(!local.woundTimer && !local.voltStunTimer);
+  stepMechSkillTimers(world, local, .5);
+  assert.equal(local.hp, 70 + HP_PER_LEVEL + MOBA_BUFF_CONFIG.wingRegen * .5);
+  const cd = local.skillCooldowns[1];
+  world.simulate(.1);
+  assert.ok(Math.abs(cd - local.skillCooldowns[1] - .1 * MOBA_BUFF_CONFIG.wingCdRateMult) < .001);
+  local.frenzyTimer = 2;
+  const stacked = local.skillCooldowns[1];
+  world.simulate(.1);
+  assert.ok(stacked - local.skillCooldowns[1] <= .1 * MOBA_BUFF_CONFIG.maxCdRate + .001);
+  assert.ok(!enemy.blueBuffTimer && !ally.blueBuffTimer);
 
-  // 2) Red Buff boosts damage and procs slow + wound on damageMech
-  const redCamp = world.neutrals.find((n) => n.kind === 'red_buff');
-  redCamp.alive = true;
-  redCamp.hp = redCamp.maxHp;
-  damageNeutral(world, redCamp, 5000, local.id);
-  assert.ok(local.redBuffTimer >= 25);
-  enemy.shieldTimer = 0;
-  enemy.shieldCharges = 0;
-  enemy.spawnProtectTimer = 0;
-  enemy.voltStunTimer = 0;
-  enemy.woundTimer = 0;
-  damageMech(world, enemy, 25, local.id, 'red_proc', { ignoreBurstCap: true });
-  assert.ok(enemy.voltStunTimer > 0 && enemy.woundTimer > 0, 'Red Buff applies slow + wound on hit');
-
-  // 3) Tyrant Boss grants team-wide damage & speed + star energy
+  // Zhulong grants team-wide damage, speed and experience immediately.
   const tyrant = world.neutrals.find((n) => n.kind === 'tyrant');
   tyrant.alive = true;
   tyrant.hp = tyrant.maxHp;
@@ -879,13 +810,17 @@ test('MOBA neutral buffs and Tyrant/Overlord bosses grant distinct team/hero com
   assert.ok(computeMechSpeed(ally, MECH_BASE_SPEED) > spdBeforeTyrant);
   assert.ok(getMechLength(ally) > lenBeforeTyrant);
 
-  // 4) Overlord Boss grants team-wide siege buff + regen + star energy
+  // Qiongqi heals and grants team experience even if the opposition takes the fang.
   const overlord = world.neutrals.find((n) => n.kind === 'overlord');
   overlord.alive = true;
   overlord.hp = overlord.maxHp;
   const lenBeforeOverlord = getMechLength(ally);
+  ally.hp -= 45;
+  const missing = ally.maxHp - ally.hp;
   damageNeutral(world, overlord, 5000, local.id);
-  assert.ok(local.overlordBuffTimer >= 35 && ally.overlordBuffTimer >= 35);
+  assert.equal(ally.maxHp - ally.hp, missing - 35);
+  assert.equal(overlord.dropTime, FANG_DROP_SECONDS);
+  assert.ok(!local.overlordBuffTimer && !ally.overlordBuffTimer);
   assert.ok(getMechLength(ally) > lenBeforeOverlord);
 });
 
@@ -948,7 +883,7 @@ test('multiplayer binary codec round-trips Base/Turret HPs, neutral camps, and d
     { includeSlow: true, slowSeq: 4 }
   );
   const decoded = decodeStateBin(bin);
-  assert.ok(decoded?.world?.stH?.length === 4);
+  assert.equal(decoded.world.stH.length, ARENA_BASES.length + ARENA_TURRETS.length);
   assert.ok(decoded?.world?.nu?.length === 24);
   assert.equal(decoded.world.r.dead, true);
   assert.ok(Math.abs(decoded.world.r.rt - 6.4) < 0.25);

@@ -1,20 +1,24 @@
 import { teamPalette } from '../core/roster.js';
+import { CAMP_LABELS, fangControl, frontTower, hasSiegeWave, protectsJade } from '../core/battle-guide.js';
 import { damageMinion, nearestMinion, stepLane } from './minions.js';
 import {
   ARENA_BASES,
   ARENA_FOUNTAINS,
   ARENA_NEUTRAL_CAMPS,
   ARENA_TURRETS,
+  laneName,
   COMBAT_DEPTH_CONFIG,
   CORE_MODULES,
-  MECHA_PICKUP_TYPES,
+  FANG_DROP_SECONDS,
+  FANG_SECONDS,
+  WILD_BLESSING_SECONDS,
   MOBA_BUFF_CONFIG,
   TEAM_BLUE,
   TEAM_RED,
   TURRET_HEAT_CONFIG,
 } from '../core/constants.js';
 import { isMechIntangible, queuePulseKnockback } from './unit.js';
-import { damageMech, growMech, healMech } from './combat.js';
+import { damageMech, growMech, healMech, refundCasterCd } from './combat.js';
 
 export function initArenaStructures(world) {
   const defs = [...(ARENA_BASES || []), ...(ARENA_TURRETS || [])];
@@ -58,11 +62,42 @@ export function initArenaNeutrals(world) {
       hitFlashTimer: 0,
       combatDelay: 0,
       warnSent: false,
+      dropTime: 0,
+      hunterTeam: null,
       lastHitByTeam: -1,
     };
   });
   if (world) world.neutrals = camps;
   return camps;
+}
+
+export function showWildReward(world, unit, wing) {
+  const color = wing ? '#bae6fd' : '#ffd398';
+  world.spawnBurst(unit.x, unit.y, color, 10);
+  world.pushSound('pickup');
+  world.addPopup(unit.x, unit.y, CAMP_LABELS[wing ? 'blue_buff' : 'red_buff'], color, 1, 1.2);
+}
+
+function grantWildReward(world, unit, camp) {
+  if (!unit || unit.dead) return;
+  growMech(world, unit, 5, 2);
+  const wing = camp.kind === 'blue_buff';
+  if (wing) {
+    unit.voltStunTimer = unit.woundTimer = 0;
+    unit.blueBuffTimer = WILD_BLESSING_SECONDS;
+    refundCasterCd(unit, 1.5);
+  } else {
+    unit.redBuffTimer = WILD_BLESSING_SECONDS;
+  }
+  if (unit.id === world.localMechId) showWildReward(world, unit, wing);
+}
+
+function takeFang(world, camp) {
+  const { carrier } = fangControl(camp, world.mechs);
+  if (!carrier) return;
+  camp.dropTime = 0;
+  carrier.overlordBuffTimer = FANG_SECONDS;
+  announceBoss(world, camp, 'fang', carrier.team);
 }
 
 export function getTeamBase(world, team) {
@@ -71,15 +106,12 @@ export function getTeamBase(world, team) {
   return world.structures.find((s) => s.kind === 'base' && s.team === targetTeam) || null;
 }
 
-export function getTeamTurret(world, team) {
-  if (!world?.structures) return null;
-  const targetTeam = team === TEAM_RED ? TEAM_RED : TEAM_BLUE;
-  return world.structures.find((s) => s.kind === 'turret' && s.team === targetTeam) || null;
+export function getTeamTurret(world, team, lane = 'mid') {
+  return frontTower(world?.structures, team, lane);
 }
 
 export function isBaseShielded(world, team) {
-  const turret = getTeamTurret(world, team);
-  return Boolean(turret && !turret.destroyed && turret.hp > 0);
+  return protectsJade(world?.structures, team);
 }
 
 // Damage alerts and their fade use the same clock on the host and
@@ -96,6 +128,18 @@ export function showStructureBeam(structure, x, y) {
   structure.laserBeamTimer = .24;
 }
 
+// Two ranges can overlap at the gate. Keep both targeting lines and
+// damage sources, but only play one warning for simultaneous locks.
+export function syncLockWarning(world) {
+  let warn = false;
+  for (const s of world.structures) {
+    const onMe = !s.destroyed && s.lockedTargetId != null && s.lockedTargetId === world.localMechId;
+    if (onMe && !s.prevLockedLocal) warn = true;
+    s.prevLockedLocal = onMe;
+  }
+  if (warn) world.pushSound?.('turretLock');
+}
+
 // Reliable cues carry a world index, never the host's colour or wording.
 // Replaying a cue is purely visual. Only the host damages a structure.
 function announceStructure(world, struct, kind) {
@@ -106,9 +150,10 @@ function announceStructure(world, struct, kind) {
 export function showStructureEvent(world, struct, kind) {
   if (!struct) return;
   const viewer = world.getLocalMech?.()?.team;
+  const lane = laneName(struct.lane, viewer);
   if (kind === 'siege') {
     if (viewer === struct.team) {
-      const msg = struct.kind === 'base' ? '灵玉告急 · 回防' : '守护塔正遭攻击';
+      const msg = struct.kind === 'base' ? '灵玉告急 · 回防' : lane + struct.name + '正遭攻击';
       world.showBanner?.(msg, '#fb7185', 2);
     }
     return;
@@ -127,7 +172,10 @@ export function showStructureEvent(world, struct, kind) {
   if (struct.kind === 'turret') {
     const winner = teamPalette(1 - struct.team, viewer);
     const defender = teamPalette(struct.team, viewer);
-    world.showBanner?.(`${winner.name}破塔 · ${defender.name}灵玉失去护盾`, winner.light, 2.4);
+    // Events and snapshots can overtake one another. Present the host's
+    // result without predicting, or changing, the health of another tower.
+    const next = kind === 'unseal' ? defender.name + '灵玉失盾' : lane + struct.name + '已破';
+    world.showBanner?.(winner.name + '破塔 · ' + next, winner.light, 2.4);
   }
 }
 
@@ -144,26 +192,29 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
   }
 
   const modDmgMult = attacker ? (CORE_MODULES[attacker.coreMod]?.dmgMult || 1) : 1;
-  const overdriveMult = (attacker?.overdriveTimer || 0) > 0 ? (MECHA_PICKUP_TYPES.overdrive?.dmgMult || 1.25) : 1;
   const tyrantMult = (attacker?.tyrantBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG?.tyrantDmgMult || 1.22) : 1;
-  const overlordSiegeMult = (attacker?.overlordBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG?.overlordSiegeMult || 1.55) : 1;
 
-  let scaled = amount * modDmgMult * overdriveMult * tyrantMult * overlordSiegeMult;
+  let scaled = amount * modDmgMult * tyrantMult;
   if (!world.duelMode && world.overdrivePhaseActive) scaled *= 1.6;
   let shielded = false;
-  if (struct.kind === 'base' && isBaseShielded(world, struct.team)) {
+  if (struct.kind === 'turret' && !hasSiegeWave(struct, world.minions)) {
     shielded = true;
-    const dmgScale = (attacker?.overlordBuffTimer || 0) > 0
-      ? (MOBA_BUFF_CONFIG?.overlordShieldDr ?? 0.80)
-      : (MOBA_BUFF_CONFIG?.baseShieldDr ?? 0.60);
-    scaled *= Math.max(0.1, dmgScale);
+    scaled *= .35;
+  } else if (struct.kind === 'base' && isBaseShielded(world, struct.team)) {
+    shielded = true;
+    scaled *= MOBA_BUFF_CONFIG.baseShieldDr;
   }
 
-  const dmg = Math.max(1, Math.round(scaled));
+  const floor = struct.kind === 'base' && shielded ? 1 : 0;
+  // Only a soldier striking within the fang's reach can double a hit.
+  const multiplier = opts.empoweredSiege && !attacker ? 2 : 1;
+  const dmg = Math.min(struct.hp - floor, Math.max(1, Math.round(scaled)) * multiplier);
+  if (dmg <= 0) return { destroyed: false, dmg: 0 };
   if (attacker) {
     attacker.siegeDamage = (attacker.siegeDamage || 0) + Math.min(struct.hp, dmg);
     if (!opts.starburst) world.recordPilotHit?.(attacker, struct);
   }
+  const unseal = struct.kind === 'turret' && dmg >= struct.hp && isBaseShielded(world, struct.team);
   struct.hp = Math.max(0, struct.hp - dmg);
   updateStructureCue(struct, true);
   struct.combatDelay = 6.0;
@@ -183,7 +234,7 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
       world.addPopup?.(
         struct.x + (Math.random() - 0.5) * 18,
         struct.y - (struct.r || 36) - 10,
-        shielded ? `-${dmg} 有盾` : `-${dmg}`,
+        shielded ? `-${dmg} ${struct.kind === 'base' ? '有盾' : '有甲'}` : `-${dmg}`,
         shielded ? '#94a3b8' : '#fbbf24',
         1.05,
         0.72
@@ -202,7 +253,8 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
     struct.destroyed = true;
     struct.lockedTargetId = null;
     struct.targetHeatStacks = 0;
-    announceStructure(world, struct, 'breach');
+    const opened = unseal && !frontTower(world.structures, struct.team, struct.lane);
+    announceStructure(world, struct, opened ? 'unseal' : 'breach');
 
     const winTeam = struct.team === TEAM_BLUE ? TEAM_RED : TEAM_BLUE;
     if (struct.kind === 'turret') {
@@ -230,9 +282,8 @@ export function* fieldTargets(world, team) {
 
 export function damageFieldTarget(world, target, amount, attackerId, opts) {
   if (target.kind !== 'minion') return damageNeutral(world, target, amount, attackerId, opts);
-  const dmg = damageMinion(world, target, amount, opts.ownerTeam);
-  const attacker = dmg && !target.alive && world.getMechById?.(attackerId);
-  if (attacker && !attacker.dead) growMech(world, attacker, 1, 2);
+  const attacker = world.getMechById?.(attackerId);
+  const dmg = damageMinion(world, target, amount, opts?.ownerTeam ?? attacker?.team, attacker);
   return { killed: !target.alive, dmg };
 }
 
@@ -252,8 +303,13 @@ export function showBossEvent(world, camp, { phase, team, enraged }) {
     world.showBanner?.(`${enraged ? '狂怒' : ''}${camp.name}已现身`, camp.accent, 2.2);
   } else if (phase === 'claim') {
     const winner = teamPalette(team, world.getLocalMech?.()?.team);
-    const effect = camp.kind === 'tyrant' ? '全队加速增伤' : '攻城伤害 +55%';
+    const effect = camp.kind === 'tyrant' ? '全队加速增伤' : '进金圈夺牙';
     world.showBanner?.(`${winner.name}击败${camp.name} · ${effect}`, winner.light, 2.4);
+  } else if (phase === 'fang') {
+    const side = teamPalette(team, world.getLocalMech?.()?.team);
+    world.spawnBurst?.(camp.x, camp.y, '#ffd268', 18);
+    world.pushSound?.('pickup');
+    world.showBanner?.(side.name + '夺牙 · 近处小兵攻城翻倍', side.light, 2.6);
   }
 }
 
@@ -263,11 +319,9 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
   }
   const attacker = attackerId ? world.getMechById?.(attackerId) : null;
   const modDmgMult = attacker ? (CORE_MODULES[attacker.coreMod]?.dmgMult || 1) : 1;
-  const overdriveMult = (attacker?.overdriveTimer || 0) > 0 ? (MECHA_PICKUP_TYPES.overdrive?.dmgMult || 1.25) : 1;
-  const redMult = (attacker?.redBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG?.redDmgMult || 1.20) : 1;
   const tyrantMult = (attacker?.tyrantBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG?.tyrantDmgMult || 1.22) : 1;
 
-  const dmg = Math.max(1, Math.round(amount * modDmgMult * overdriveMult * redMult * tyrantMult));
+  const dmg = Math.max(1, Math.round(amount * modDmgMult * tyrantMult));
   camp.hp = Math.max(0, camp.hp - dmg);
   camp.hitFlashTimer = 0.2;
   camp.combatDelay = 4.5;
@@ -275,6 +329,7 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
   if (attacker && !attacker.dead) {
     camp.aggroTargetId = attacker.id;
     camp.lastHitByTeam = attacker.team;
+    if (!camp.isBoss) camp.hunterTeam = attacker.kind !== 'bot' ? attacker.team : null;
     attacker.combatDelay = Math.max(attacker.combatDelay || 0, 2.0);
     attacker.damageDealt = (attacker.damageDealt || 0) + dmg;
     if (Number.isInteger(attacker.heroIdx)) {
@@ -318,20 +373,8 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
       world.addMinimapPing?.(camp.x, camp.y, camp.color || '#f59e0b', 32, 1.8);
     }
 
-    if (camp.kind === 'blue_buff' && attacker && !attacker.dead) {
-      attacker.blueBuffTimer = Math.max(attacker.blueBuffTimer || 0, camp.buffDur || 35);
-      growMech(world, attacker, 3, 2);
-      healMech(world, attacker, 24, '#38bdf8', attacker);
-      if (attacker.id === world.localMechId) {
-        world.addPopup?.(attacker.x, attacker.y - 32, '玄水 · 回气', '#38bdf8', 1.15, 1.3);
-      }
-    } else if (camp.kind === 'red_buff' && attacker && !attacker.dead) {
-      attacker.redBuffTimer = Math.max(attacker.redBuffTimer || 0, camp.buffDur || 35);
-      growMech(world, attacker, 3, 2);
-      healMech(world, attacker, 24, '#fb7185', attacker);
-      if (attacker.id === world.localMechId) {
-        world.addPopup?.(attacker.x, attacker.y - 32, '赤焰 · 灼伤', '#fb7185', 1.15, 1.3);
-      }
+    if (!isBoss) {
+      grantWildReward(world, attacker, camp);
     } else if (camp.kind === 'tyrant' && (killerTeam === TEAM_BLUE || killerTeam === TEAM_RED)) {
       const dur = (camp.buffDur || 40) + (camp.overdrive ? 10 : 0);
       const energy = (MOBA_BUFF_CONFIG?.tyrantStarBonus ?? 5) + (camp.overdrive ? 2 : 0);
@@ -344,11 +387,10 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
       }
       announceBoss(world, camp, 'claim', killerTeam);
     } else if (camp.kind === 'overlord' && (killerTeam === TEAM_BLUE || killerTeam === TEAM_RED)) {
-      const dur = (camp.buffDur || 45) + (camp.overdrive ? 10 : 0);
+      camp.dropTime = FANG_DROP_SECONDS;
       const energy = (MOBA_BUFF_CONFIG?.overlordStarBonus ?? 6) + (camp.overdrive ? 2 : 0);
       for (const s of world.mechs || []) {
         if (s && !s.dead && s.team === killerTeam) {
-          s.overlordBuffTimer = Math.max(s.overlordBuffTimer || 0, dur);
           growMech(world, s, energy, 2);
           healMech(world, s, 35, '#38bdf8', attacker || s);
         }
@@ -497,15 +539,15 @@ export function stepStructuresAndNeutrals(world, dt) {
 
       // A wave tanks shots unless a diving hero attacks a defender.
       if (bestScore >= 0) target = nearestMinion(world, s, range) || target;
+      // A new dive gets a visible warning before the first beam. Passing
+      // aggro between heroes without leaving the ring cannot stall fire.
+      if (target && target.kind !== 'minion' &&
+          (!s.lockedTargetId || s.lockedTargetId.startsWith('wave_'))) {
+        s.atkCd = Math.max(s.atkCd, TURRET_HEAT_CONFIG.firstLockSeconds);
+      }
       s.lockedTargetId = target ? target.id : null;
       s.lockX = target ? target.x : 0;
       s.lockY = target ? target.y : 0;
-
-      const isLockingLocal = Boolean(target && target.id === world.localMechId);
-      if (isLockingLocal && !s.prevLockedLocal) {
-        world.pushSound?.('turretLock');
-      }
-      s.prevLockedLocal = isLockingLocal;
 
       if (s.atkCd <= 0) {
         if (target) {
@@ -539,6 +581,7 @@ export function stepStructuresAndNeutrals(world, dt) {
         }
       }
     }
+    syncLockWarning(world);
   }
 
   // 3. Neutral Buff Camps & River Bosses
@@ -553,6 +596,10 @@ export function stepStructuresAndNeutrals(world, dt) {
       if (camp.aoeCd > 0) camp.aoeCd = Math.max(0, camp.aoeCd - dt);
 
       if (!camp.alive) {
+        if (camp.kind === 'overlord' && camp.dropTime > 0) {
+          camp.dropTime = Math.max(0, camp.dropTime - dt);
+          if (camp.dropTime > 0) takeFang(world, camp);
+        }
         camp.respawnTimer = Math.max(0, (camp.respawnTimer || 0) - dt);
         const isBoss = camp.kind === 'tyrant' || camp.kind === 'overlord';
         if (isBoss && !camp.warnSent && camp.respawnTimer > 0 && camp.respawnTimer <= 10) {
@@ -561,6 +608,8 @@ export function stepStructuresAndNeutrals(world, dt) {
         }
         if (camp.respawnTimer === 0) {
           camp.alive = true;
+          camp.dropTime = 0;
+          camp.hunterTeam = null;
           const baseDef = ARENA_NEUTRAL_CAMPS?.find((c) => c.id === camp.id);
           const baseMaxHp = baseDef?.maxHp || camp.maxHp;
           if (isBoss && world.overdrivePhaseActive) {

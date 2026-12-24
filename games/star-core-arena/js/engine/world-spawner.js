@@ -3,6 +3,7 @@ import {
   HEAD_R,
   HERO_ROSTER,
   MAX_MECH_LENGTH,
+  viewLane,
   TEAM_RED,
 } from '../core/constants.js';
 import { getFountainSpawnPoint } from '../core/valley.js';
@@ -141,6 +142,26 @@ export function syncArenaRoster(world) {
     bot.dirY = Math.sin(pt.angle);
     world.mechs.push(bot);
   }
+
+  // Keep the pilot free to change lanes. Send one bot down each flank,
+  // favouring a bruiser up top and a ranged hero at the bottom.
+  for (const team of [0, 1]) {
+    const allies = world.mechs.filter(m => m.team === team);
+    for (const m of allies) {
+      m.lane = 'mid';
+      m.openingCamp = null;
+    }
+    for (const [lane, role] of [['top', 'warrior'], ['bottom', 'marksman']]) {
+      const available = allies.filter(m => m.kind === 'bot' && m.lane === 'mid');
+      const guard = available.find(m => m.role === role) || available[available.length - 1];
+      if (guard) guard.lane = viewLane(lane, team);
+    }
+    // One opening hunter, leaving the other camp for the player. A lane
+    // guard never abandons the first wave for a buff on the other road.
+    const center = allies.filter(m => m.kind === 'bot' && m.lane === 'mid');
+    const hunter = center.find(m => m.role === 'assassin') || center[0];
+    if (hunter) hunter.openingCamp = hunter.role === 'assassin' ? 'red_buff' : 'blue_buff';
+  }
 }
 
 export function queueBotRespawn(world, heroIdx, team, delaySec = 4.5, retainLen = 5) {
@@ -156,6 +177,9 @@ export function queueBotRespawn(world, heroIdx, team, delaySec = 4.5, retainLen 
 }
 
 export function stepPendingSpawns(world, dt) {
+  // A drill owns its roster. Waiting or practicing a long combo must not
+  // fill the empty seats with a second live match.
+  if (world.practice) return;
   if (world.pendingSpawns.length === 0 && Array.isArray(world.activeBotSpecs) && world.activeBotSpecs.length > 0) {
     let botCount = 0;
     for (let i = 0; i < world.mechs.length; i++) {
@@ -195,12 +219,10 @@ export function stepPendingSpawns(world, dt) {
     const pgh = world.pendingSpawns[i];
     pgh.timer -= dt;
     if (pgh.timer <= 0) {
-      // The generic pickup-placement check excludes every fountain.
       // Keep the announced spot unless a living unit has moved onto it.
       const occupied = world.mechs.some(m => !m.dead && Math.hypot(m.x - pgh.x, m.y - pgh.y) < HEAD_R * 3);
       const pt = occupied ? getFountainSpawnPoint(pgh.team, 0, world.mechs) : pgh;
-      const timeFloor = Math.min(40, Math.floor((world.simTime || 0) / 15) * 4);
-      const spawnLen = Math.max(5, Math.min(MAX_MECH_LENGTH, Math.max(pgh.retainLen || 5, timeFloor)));
+      const spawnLen = pgh.retainLen || 5;
       world.mechs.push(createBotUnit(world, pt.x, pt.y, pgh.heroIdx, pgh.team, spawnLen));
       world.pendingSpawns.splice(i, 1);
       world.leaderboardDirty = true;

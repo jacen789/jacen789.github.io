@@ -1,8 +1,7 @@
 import {
   CORE_MODULES,
-  ENERGY_ORB_CONFIG,
   MAX_ARENA_MECHS,
-  MECHA_PICKUP_KIND_ORDER,
+  MINION_STRIKE_SECONDS,
   SKILL_CONFIG,
   TEAM_RED,
   WORLD_H,
@@ -18,19 +17,6 @@ import {
   timersOf,
   flatPoints,
 } from './codec.js';
-
-export function encodeOrbsFlat(world) {
-  const out = [];
-  const list = world?.energyOrbs || [];
-  for (let i = 0; i < list.length && i < 24; i++) {
-    const o = list[i];
-    if (!o) continue;
-    const kind = o.kind || (o.isDrop ? 'salvage' : 'repair');
-    const idx = MECHA_PICKUP_KIND_ORDER.indexOf(kind);
-    out.push(rnd(o.x), rnd(o.y), idx >= 0 ? idx : 0);
-  }
-  return out;
-}
 
 export function computeNetTier(world, { ping = 35, jitterMs = 8, bufferedAmount = 0 } = {}) {
   const humans = (world?.mechs || []).filter((s) => s.kind !== 'bot');
@@ -53,8 +39,19 @@ function parseBotNumericId(mechId, fallbackIdx) {
 function encodeMinions(world) {
   return (world.minions || []).filter(u => u.alive).map(u => ({
     serial: u.serial, team: u.team, ranged: u.ranged, hp: u.hp, x: rnd(u.x), y: rnd(u.y),
-    ...(u.flash > 0 ? { hitX: rnd(u.hitX), hitY: rnd(u.hitY) } : {}),
+    moving: u.lastSpeed > 0,
+    ...(u.flash > 0 ? { hitX: rnd(u.hitX), hitY: rnd(u.hitY),
+      strike: Math.ceil(15 * u.flash / MINION_STRIKE_SECONDS) } : {}),
   }));
+}
+
+// A camp is either down (0), alive (1), or carrying a drop. Pack the
+// latter's remaining tenths in the same byte on fast and full snapshots.
+function encodeCamps(world) {
+  return (world.neutrals || []).flatMap(n => [
+    rnd(n.hp), Math.ceil(n.respawnTimer || 0), r2(n.aoeWindup || 0),
+    n.alive ? 1 : n.dropTime > 0 ? 1 + Math.ceil(n.dropTime * 10) : 0,
+  ]);
 }
 
 function encodeStructMeta(world) {
@@ -102,7 +99,6 @@ export function prepareBroadcastContext(world, opts = {}) {
     }
     return cached;
   };
-  const rings = includeSlow ? (world.boostRings || []).flatMap((rg) => [rnd(rg.x), rnd(rg.y), rg.r, r2(rg.cd)]) : [];
   const pending = includeSlow
     ? (world.pendingSpawns || []).flatMap((pe) => {
         const hIdx = (pe.heroIdx ?? pe.skinIdx ?? 0) & 0x7f;
@@ -113,7 +109,6 @@ export function prepareBroadcastContext(world, opts = {}) {
   const portals = includeSlow && world.portals && world.portals.length === 2
     ? [rnd(world.portals[0].x), rnd(world.portals[0].y), rnd(world.portals[1].x), rnd(world.portals[1].y), r2(world.portals[0].cd)]
     : [];
-  const orbs = includeSlow ? encodeOrbsFlat(world) : [];
   const ar = (world.barrageArrows || []).slice(-64).flatMap((a) => {
     const packedMeta = ((a.ownerIdx ?? 2) & 0x0f) | (((a.ownerTeam ?? 1) & 1) << 4) | ((styleToCode(a.style) & 7) << 5);
     return [rnd(a.x), rnd(a.y), r2(a.angle), packedMeta];
@@ -123,9 +118,6 @@ export function prepareBroadcastContext(world, opts = {}) {
     const packedMeta = (b.fired ? 1 : 0) | (((b.ownerTeam ?? 1) & 1) << 1) | ((widthVal & 0x3f) << 2);
     return [rnd(b.x1), rnd(b.y1), rnd(b.x2), rnd(b.y2), b.ownerIdx ?? 1, r2(b.windup), r2(b.life), packedMeta];
   });
-  const mt = world.meteorEvent
-    ? [rnd(world.meteorEvent.x), rnd(world.meteorEvent.y), r2(world.meteorEvent.timer), world.meteorEvent.maxTimer]
-    : 0;
   const decoys = (world.decoys || []).slice(-20).map((dc) => ({
     owner: dc.owner,
     tm: dc.team === TEAM_RED ? 1 : 0,
@@ -138,13 +130,8 @@ export function prepareBroadcastContext(world, opts = {}) {
   }));
   const stH = (world.structures || []).map((s) => rnd(s.hp));
   const stM = encodeStructMeta(world);
-  const nu = (world.neutrals || []).flatMap((n) => [
-    rnd(n.hp),
-    Math.ceil(n.respawnTimer || 0),
-    r2(n.aoeWindup || 0),
-    n.alive ? 1 : 0,
-  ]);
-  return { stride, includeSlow, getBody, getTimers, rings, pending, portals, orbs, ar, sn, mt, decoys, stH, stM, nu, minions: encodeMinions(world) };
+  const nu = encodeCamps(world);
+  return { stride, includeSlow, getBody, getTimers, pending, portals, ar, sn, decoys, stH, stM, nu, minions: encodeMinions(world) };
 }
 
 export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
@@ -308,12 +295,9 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     }
   }
 
-  let rings = shared ? shared.rings : [];
   let pending = shared ? shared.pending : [];
   let portals = shared ? shared.portals : [];
-  let orbs = shared ? shared.orbs : [];
   if (!shared && includeSlow) {
-    rings = (world.boostRings || []).flatMap((rg) => [rnd(rg.x), rnd(rg.y), rg.r, r2(rg.cd)]);
     pending = (world.pendingSpawns || []).flatMap((pe) => {
       const hIdx = (pe.heroIdx ?? pe.skinIdx ?? 0) & 0x7f;
       const tmBit = (pe.team === TEAM_RED ? 1 : 0) << 7;
@@ -322,7 +306,6 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     portals = (world.portals && world.portals.length === 2)
       ? [rnd(world.portals[0].x), rnd(world.portals[0].y), rnd(world.portals[1].x), rnd(world.portals[1].y), r2(world.portals[0].cd)]
       : [];
-    orbs = encodeOrbsFlat(world);
   }
 
   const out = {
@@ -371,24 +354,14 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
         packedMeta,
       ];
     }),
-    ri: rings,
     pe: pending,
     po: portals,
-    ob: orbs,
-    mt: shared ? shared.mt : (world.meteorEvent
-      ? [rnd(world.meteorEvent.x), rnd(world.meteorEvent.y), r2(world.meteorEvent.timer), world.meteorEvent.maxTimer]
-      : 0),
     st: stTable,
     minions: shared ? shared.minions : encodeMinions(world),
     stH: shared ? shared.stH : (world.structures || []).map((s) => rnd(s.hp)),
     stM: shared ? shared.stM : encodeStructMeta(world),
     od: world.overdrivePhaseActive ? 1 : 0,
-    nu: shared ? shared.nu : (world.neutrals || []).flatMap((n) => [
-      rnd(n.hp),
-      Math.ceil(n.respawnTimer || 0),
-      r2(n.aoeWindup || 0),
-      n.alive ? 1 : 0,
-    ]),
+    nu: shared ? shared.nu : encodeCamps(world),
   };
   if (opts.slowSeq !== undefined) out._slowSeq = opts.slowSeq;
   return out;

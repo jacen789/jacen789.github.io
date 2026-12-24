@@ -162,6 +162,8 @@ export function bindDesktopInput(ctrl) {
     }
 
     const st = ctrl.getState();
+    if (st === 'blocked') return;
+    if (ctrl.isPractice() && (/^[mbtyvci]$/.test(key) || /^Key[MBTYVCI]$/.test(code))) return;
     if (st === 'menu') {
       if (ctrl.isDuelActive()) return;
       if (key === 'enter' || key === ' ' || code === 'Space') {
@@ -227,7 +229,7 @@ export function bindDesktopInput(ctrl) {
       const spec = ctrl.getSkillAimSpec(slot);
       const local = ctrl.getLocalMech();
       const cd = local?.skillCooldowns?.[slot] ?? 0;
-      if (spec && cd <= CONTROL_TUNING.phaseBuffer) {
+      if (spec && (ctrl.isPractice() || cd <= CONTROL_TUNING.phaseBuffer)) {
         if (ctrl._keyAimSlot !== null && ctrl._keyAimSlot !== slot) {
           ctrl.skillButtons[ctrl._keyAimSlot]?.classList?.remove('aiming', 'pressed');
         }

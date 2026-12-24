@@ -17,11 +17,11 @@
   <link rel="preload" as="font" href="./portal/fonts/kunlun.woff2" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./shared/fx.css?v=6">
   <link rel="stylesheet" href="./portal/css/portal.css?v=46">
-  <script type="module" src="./portal/js/portal.js?v=46"></script>
+  <script type="module" src="./portal/js/portal.js?v=47"></script>
 </head>
 <body>
   <main>
-    <article class="card" id="star-core-arena" data-release="142" aria-labelledby="title">
+    <article class="card" id="star-core-arena" data-release="143" aria-labelledby="title">
       <img class="key-art" alt="" src="./shared/kunlun-duel.webp?v=3"
         srcset="./portal/images/star-core-arena-768.webp?v=3 768w, ./shared/kunlun-duel.webp?v=3 1440w"
         sizes="(orientation: portrait) max(100vw, 123vh), max(100vw, 210vh)" fetchpriority="high">
@@ -51,7 +51,7 @@
         </div>
       </div>
       <button type="button" id="map-open" aria-haspopup="dialog" aria-controls="arena-info">
-        <img src="./portal/images/valley.webp" alt="" width="92" height="58">
+        <img src="./portal/images/valley.webp?v=2" alt="" width="92" height="58">
         <span>昆仑双阙<small>战场地图</small></span>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg>
       </button>
@@ -61,13 +61,13 @@
   <dialog id="arena-info" closedby="any" aria-labelledby="map-title">
     <form method="dialog"><h2 id="map-title">昆仑双阙</h2><button aria-label="关闭地图">×</button></form>
     <div class="map">
-      <img src="./portal/images/valley.webp" alt="我方蓝色泉水在左下，敌方红色灵玉在右上。弱水从左上穿过渡口，延伸到右下。">
+      <img src="./portal/images/valley.webp?v=2" alt="我方蓝色泉水在左下，敌方红色灵玉在右上。弱水从左上穿过渡口，延伸到右下。">
       <svg id="map-overlay" aria-hidden="true"></svg>
     </div>
     <div role="group" class="map-views" aria-label="地图标记">
       <button data-view="river" aria-pressed="true">弱水</button>
       <button data-view="lane" aria-pressed="false">兵线</button>
-      <button data-view="boss" aria-pressed="false">首领</button>
+      <button data-view="boss" aria-pressed="false">野区</button>
     </div>
     <p role="status" id="map-note">站在水里会被推得更远。应龙能在岸上唤雨，双方都能借雨势把对手推向队友。</p>
   </dialog>

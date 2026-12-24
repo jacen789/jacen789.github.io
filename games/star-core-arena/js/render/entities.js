@@ -1,11 +1,11 @@
-import { ARENA_OBSTACLES, ENEMY_ABILITY_TIMING, HERO_ROSTER, SKILL_CONFIG, WORLD_W, WORLD_H } from '../core/constants.js';
+import { ARENA_OBSTACLES, ENEMY_ABILITY_TIMING, FANG_REACH, HERO_ROSTER, SKILL_CONFIG, WORLD_W, WORLD_H } from '../core/constants.js';
 import { getSkillAimSpec } from '../core/skill-targeting.js';
 import { getMechTier, teamPalette } from '../core/roster.js';
 import { GROUND_SCALE, RISE_SCALE, VALLEY_MARGIN, getFrostRadius, isOnWater } from '../core/valley.js';
 import { drawNameplate, fitLabelX, labelFits } from './nameplate.js';
 import { drawFigure, terrainSheet } from './sprites.js';
 import { RIDGE_PATHS } from './ridges.js';
-import { ALLY, ENEMY, INK, SELF, TAU, disk, gem, halo, polygon, stand, telegraph } from './space.js';
+import { ALLY, ENEMY, INK, SELF, TAU, disk, drawFang, gem, halo, polygon, stand, telegraph } from './space.js';
 
 const air = new Set(['frost', 'sniper', 'frenzy', 'barrage', 'blaze']);
 const sizes = [1, 1, 1.12, .97, 1.03, 1.05, 1.16, .95, 1, 1.04];
@@ -120,6 +120,12 @@ export function drawFootprint(ctx, actor, view) {
   ctx.save();
   if (actor.cover) ctx.clip(actor.cover.clear, 'evenodd');
   ctx.translate(x, y);
+  if (self && m.overlordBuffTimer > 0) {
+    ctx.save();
+    ctx.setLineDash([18, 17]);
+    disk(ctx, 0, 0, FANG_REACH, null, '#ffdc6c89', 2.3);
+    ctx.restore();
+  }
   halo(ctx, 3, 2, shadow, shadow * .74, '#061624', .9 - height / 380);
   if (wet) {
     const wave = (view.time * 1.9 + m.heroIdx * .25) % 1;
@@ -138,7 +144,7 @@ export function drawFootprint(ctx, actor, view) {
     ctx.stroke();
   }
   ctx.rotate(angle);
-  if (m.lastSpeed > 0 && (wet || m.hasteTimer > 0 || m.ringBoostTimer > 0)) {
+  if (m.lastSpeed > 0 && (wet || m.hasteTimer > 0 || m.redBuffTimer > 0)) {
     for (const sign of [-1, 1]) polygon(ctx, [-6, sign * 9, -59, sign * 31, -25, sign * 12], wet ? '#c3fffaad' : '#fcd66b8c');
   }
   if (self) polygon(ctx, [39, -8, 53, 0, 39, 8, 42, 0], SELF, '#543419');
@@ -149,7 +155,7 @@ export function heroActor(target, view) {
   const self = target === view.local;
   const enemy = target.team !== view.team;
   const tier = getMechTier(target);
-  const size = (sizes[target.heroIdx] || 1) * (self ? 1 : .87) * (1 + (tier.majorTier - 1) * .03);
+  const size = (sizes[target.heroIdx] || 1) * (self ? 1 : .87) * (1 + tier.evoStage * .03);
   const concealed = !enemy && view.world.isMechStealthedFrom(target, 1 - view.team);
   // Each side fields at most one of a given beast. The guest renders
   // flight from a short-lived cue without altering position prediction.
@@ -183,10 +189,10 @@ function enchantment(ctx, m, t) {
   const ice = m.voltStunTimer > 0;
   const blade = m.spellbladeTimer > 0;
   const boost = m.blueBuffTimer > 0 || m.redBuffTimer > 0 || m.overlordBuffTimer > 0 ||
-    m.tyrantBuffTimer > 0 || m.coolantTimer > 0 || m.overdriveTimer > 0;
+    m.tyrantBuffTimer > 0;
   if (!blade && !boost && !ice) return;
   const light = ice ? '#c6f5ff' : blade ? '#ffcf66' :
-    m.redBuffTimer > 0 || m.tyrantBuffTimer > 0 || m.overdriveTimer > 0 ? '#ff8a5a' : '#66fdff';
+    m.redBuffTimer > 0 || m.tyrantBuffTimer > 0 ? '#ff8a5a' : '#66fdff';
   for (let i = 0; i < (ice ? 6 : 3); i++) {
     const a = i * TAU / (ice ? 6 : 3) + t * (ice ? .76 : 3.5);
     gem(ctx, Math.cos(a) * 32, Math.sin(a) * 11 - (ice ? 8 : 18), 2.4, ice ? 9 : 4.4, light, light);
@@ -220,6 +226,7 @@ function paintFigure(ctx, actor, view, opacity) {
   if (m.shieldTimer > 0 || m.spawnProtectTimer > 0) shield(ctx, m, teamPalette(m.team, view.team).light, view.time);
   if (m.hitFlashTimer > 0 && !view.reduced) halo(ctx, 0, -24, 42, 37, '#ffbd8b', Math.min(.7, m.hitFlashTimer * 3));
   enchantment(ctx, m, view.time);
+  if (m.overlordBuffTimer > 0) drawFang(ctx, 46, -22, .56);
   ctx.restore();
 }
 

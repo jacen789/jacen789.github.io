@@ -39,6 +39,7 @@ export class InputController {
     this.onSkillAim = opts.onSkillAim || (() => {});
     this.onCancelSkill = opts.onCancelSkill || (() => {});
     this.getSkillAimSpec = opts.getSkillAimSpec || (() => null);
+    this.isPractice = opts.isPractice || (() => false);
     this.onRecover = opts.onRecover || (() => {});
     this.onAttackHold = opts.onAttackHold || (() => {});
     this.onAttackTap = opts.onAttackTap || (() => {});

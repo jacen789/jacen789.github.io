@@ -1,26 +1,22 @@
 export * from '../../../../shared/arena-map.js';
 export { STORAGE_KEYS } from '../../../../shared/arena-storage.js';
 export const TILE = 40;
+export const MINION_STRIKE_SECONDS = .24;
 export const CANVAS_W = 1600;
 export const CANVAS_H = 900;
 
-export const APP_VERSION = '142';
-export const ROOM_PROTOCOL = 'star-core-97';
+export const APP_VERSION = '143';
+export const ROOM_PROTOCOL = 'star-core-99';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const MOBA_BUFF_CONFIG = Object.freeze({
-  blueCdRateMult: 1.35,
-  blueRegen: 4,
-  redDmgMult: 1.20,
-  redSlowDur: 0.45,
-  redWoundDur: 1.5,
+  wingCdRateMult: 1.25,
+  wingRegen: 3,
+  strideSpeedMult: 1.12,
   tyrantDmgMult: 1.22,
   tyrantSpeedMult: 1.12,
   tyrantStarBonus: 5,
-  overlordSiegeMult: 1.55,
-  overlordRegen: 8,
   overlordStarBonus: 6,
-  baseShieldDr: 0.60,
-  overlordShieldDr: 0.80,
+  baseShieldDr: 0.16,
   maxCdRate: 2.4,
 });
 
@@ -32,6 +28,7 @@ export const RESPAWN_CONFIG = Object.freeze({
 });
 
 export const TURRET_HEAT_CONFIG = Object.freeze({
+  firstLockSeconds: .45,
   maxStacks: 3,
   dmgStep: 0.28,
   resetSec: 2.5,
@@ -48,9 +45,7 @@ export const COMBAT_DEPTH_CONFIG = Object.freeze({
   shutdownMaxBonus: 8,
   shutdownCdRefund: 1.5,
   shutdownHeal: 22,
-  comebackLagThreshold: 16,
   overdrivePhaseSec: 180,
-  meteorIntervalSec: 55,
   spellbladeRoleBonus: Object.freeze({
     warriorHeal: 10,
     warriorStrip: 1,
@@ -136,87 +131,12 @@ export const CORE_MODULES = Object.freeze([
   }),
 ]);
 
-export const ENERGY_ORB_CONFIG = Object.freeze({
-  maxAmbient: 6,
-  respawnInterval: 4.5,
-  ambientValue: 3,
-  dropCount: 3,
-  dropValue: 4,
-  pickupRadius: 34,
-  healHp: 8,
-  cdRefund: 0.4,
-  dropLife: 18,
-});
-
-export const MECHA_PICKUP_KIND_ORDER = Object.freeze(['repair', 'overdrive', 'shield', 'coolant', 'salvage']);
-export const MECHA_AMBIENT_PICKUP_KINDS = Object.freeze(['repair', 'overdrive', 'shield', 'coolant']);
-
-export const MECHA_PICKUP_TYPES = Object.freeze({
-  repair: Object.freeze({
-    id: 'repair',
-    label: '甘露',
-    shortLabel: '回血',
-    color: '#22c55e',
-    accent: '#86efac',
-    value: 2,
-    healHp: 38,
-    cdRefund: 0.4,
-    cleanse: true,
-    isDrop: false,
-  }),
-  overdrive: Object.freeze({
-    id: 'overdrive',
-    label: '赤焰',
-    shortLabel: '增伤',
-    color: '#f97316',
-    accent: '#fdba74',
-    value: 3,
-    healHp: 6,
-    cdRefund: 0.4,
-    duration: 6.0,
-    dmgMult: 1.25,
-    attackCdMult: 0.78,
-    isDrop: false,
-  }),
-  shield: Object.freeze({
-    id: 'shield',
-    label: '玄甲',
-    shortLabel: '护盾',
-    color: '#38bdf8',
-    accent: '#bae6fd',
-    value: 3,
-    healHp: 10,
-    cdRefund: 0.8,
-    duration: 4.0,
-    shieldCharges: 1,
-    isDrop: false,
-  }),
-  coolant: Object.freeze({
-    id: 'coolant',
-    label: '清风',
-    shortLabel: '回气',
-    color: '#eab308',
-    accent: '#fde047',
-    value: 3,
-    healHp: 6,
-    cdRefund: 2.5,
-    duration: 5.0,
-    cdRateMult: 1.4,
-    isDrop: false,
-  }),
-  salvage: Object.freeze({
-    id: 'salvage',
-    label: '残留灵力',
-    shortLabel: '灵力',
-    color: '#f59e0b',
-    accent: '#fde68a',
-    value: 4,
-    healHp: 14,
-    cdRefund: 1.0,
-    extendBuffSec: 1.5,
-    isDrop: true,
-  }),
-});
+export const FANG_DROP_SECONDS = 12;
+export const FANG_LAND_SECONDS = 1.2;
+export const FANG_TAKE_RADIUS = 94;
+export const FANG_REACH = 380;
+export const FANG_SECONDS = 45;
+export const WILD_BLESSING_SECONDS = 25;
 
 export const AI_STANCES = Object.freeze(['balanced', 'aggressive', 'defensive']);
 export const AI_STANCE_LABELS = Object.freeze({
@@ -269,13 +189,6 @@ export const SKILL_CONFIG = Object.freeze({
   assistCdRefund: 0.8,
   stripGrowth: 1,
   grazeGrowth: 1,
-  passiveGrowthInterval: 4.5,
-  meteorBlessRadius: 180,
-  meteorBlessGrowth: 10,
-  meteorBlessHeal: 30,
-  meteorBlessCdRefund: 4.0,
-  meteorBlessDur: 2.5,
-  ringCdRefund: 1.0,
   frostRadius: 255,
   frostAiTurn: 0.76,
   frostHumanSlow: 0.70,
@@ -324,23 +237,20 @@ export const SKILL_CONFIG = Object.freeze({
   portalR: 38,
   portalCd: 5.0,
   portalProtect: 1.0,
-  meteorInterval: 32,
-  meteorTelegraph: 10.0,
-  meteorRadius: 115,
   grazeDist: 16,
   grazeCd: 1.6,
   grazeCdRefund: 0.45,
-  ringMult: 1.45,
-  ringDuration: 1.5,
-  ringCd: 6.0,
   spawnProtect: 2.4,
   crashProtect: 0.35,
-  outOfCombatDelay: 3.5,
-  outOfCombatRegen: 7,
-  burstWindow: 0.35,
-  burstSecondMult: 0.78,
-  burstThirdMult: 0.60,
-  maxSingleHitRatio: 0.42,
+  outOfCombatDelay: 2.6,
+  outOfCombatRegen: 10,
+  burstWindow: 0.58,
+  burstSecondMult: 0.64,
+  burstThirdMult: 0.42,
+  maxSingleHitRatio: 0.30,
+  focusThreshold: 0.35,
+  focusDecay: 0.16,
+  focusExcessMult: 0.20,
   recoverCd: 20.0,
   recoverInstantHp: 26,
   recoverDuration: 3.5,
@@ -352,34 +262,42 @@ export const SKILL_CONFIG = Object.freeze({
   headCrashDmg: 0,
 });
 
-export const MAJOR_TIERS = Object.freeze([
-  Object.freeze({ major: 1, name: '1阶·启明', icon: '', minLen: 0 }),
-  Object.freeze({ major: 2, name: '2阶·破晓', icon: '⭐', minLen: 40 }),
-  Object.freeze({ major: 3, name: '3阶·凌霄', icon: '🌟', minLen: 80 }),
-  Object.freeze({ major: 4, name: '4阶·乘云', icon: '🔥', minLen: 120 }),
-  Object.freeze({ major: 5, name: '5阶·神君', icon: '👑', minLen: 160 }),
-]);
+// Keep the stored power scale (5..200) and the four existing skill milestones.
+// A duo can reach level 2 on the first formation, even when sharing last hits.
+const LENGTH_THRESHOLDS = [
+  5, 9, 15, 22, 30,
+  40, 48, 56, 64, 72,
+  80, 88, 96, 104, 112,
+  120, 128, 136, 144, 152,
+  160, 170, 180, 190, MAX_MECH_LENGTH,
+];
 
-const LENGTH_THRESHOLDS = Array.from({ length: 25 }, (_, i) => i * 8);
+export function getLengthTier(totalLen) {
+  const len = Math.max(0, totalLen || 0);
+  for (let i = LENGTH_TIERS.length - 1; i >= 0; i--) {
+    if (len >= LENGTH_TIERS[i].minLen) return LENGTH_TIERS[i];
+  }
+  return LENGTH_TIERS[0];
+}
+
+export function levelProgress(power) {
+  const tier = getLengthTier(power);
+  const next = LENGTH_TIERS[tier.tier + 1];
+  const needed = next ? next.minLen - tier.minLen : 0;
+  const earned = Math.max(0, Math.min(needed, (power || 0) - tier.minLen));
+  return { tier, needed, earned, ratio: needed ? earned / needed : 1 };
+}
+
 export const LENGTH_TIERS = Object.freeze(LENGTH_THRESHOLDS.map((minLen, i) => {
   const level = i + 1;
   const evoStage = Math.floor(i / 5);
-  const majorTier = evoStage + 1;
-  const minorLevel = (i % 5) + 1;
-  const maj = MAJOR_TIERS[evoStage] || MAJOR_TIERS[0];
   const scale = Number((1 + i * 0.025).toFixed(3));
   return Object.freeze({
     tier: i,
     level,
-    majorTier,
-    minorLevel,
     evoStage,
-    majorName: maj.name,
+    basicMult: 1 + i * .015,
     minLen,
-    label: `${majorTier}阶${minorLevel}级`,
-    lvLabel: `Lv.${level}`,
-    shortTier: `${majorTier}-${minorLevel}`,
-    icon: maj.icon,
     scale,
     barrageCount: evoStage >= 4 ? 7 : evoStage >= 3 ? 6 : evoStage >= 2 ? 5 : evoStage >= 1 ? 4 : 3,
     barrageCd: evoStage >= 3 ? 0.55 : 0.75,

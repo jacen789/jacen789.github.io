@@ -36,17 +36,18 @@ const figures = [
   loadSheet(new URL('../../art/torch-dragon.webp', import.meta.url)),
   loadSheet(new URL('../../art/winged-tiger.webp', import.meta.url)),
 ];
-const scenery = loadSheet(new URL('../../art/valley.webp', import.meta.url));
-const temples = loadSheet(new URL('../../art/sanctuaries.webp', import.meta.url));
+const scenery = loadSheet(new URL('../../art/valley.webp?v=143', import.meta.url));
+const temples = loadSheet(new URL('../../art/sanctuaries.webp?v=143', import.meta.url));
 
 export function terrainSheet() {
   return ready(scenery) ? scenery : null;
 }
 
-export function drawSanctuary(ctx, team, base, ruined) {
+export function drawSanctuary(ctx, team, building, ruined) {
   if (!ready(temples)) return false;
   const s = temples.naturalWidth / 3;
-  ctx.drawImage(temples, (ruined ? 2 : team) * s, base ? 0 : s, s, s, -150, -202, 300, 300);
+  const row = building.kind === 'base' ? 0 : building.role === 'inner' ? 2 : 1;
+  ctx.drawImage(temples, (ruined ? 2 : team) * s, row * s, s, s, -150, -202, 300, 300);
   return true;
 }
 
@@ -124,17 +125,21 @@ export class SpriteAtlas {
 }
 
 // Terrain embellishments and units have the same camera and foot pivot as
-// the arena. The last two tiles hold the allied and enemy guards.
-const props = loadSheet(new URL('../../art/shrines.webp', import.meta.url));
+// the arena. Two rows of large props sit above the four marching figures.
+const props = loadSheet(new URL('../../art/shrines.webp?v=143', import.meta.url));
 
-export function drawProp(ctx, id, size = 1, frame = 0) {
+export function drawProp(ctx, id, size = 1) {
   if (!ready(props)) return false;
-  const small = id >= 6;
-  const tile = props.naturalWidth / 4;
-  const crop = small ? tile / 2 : tile;
-  const side = (small ? 128 : 256) * size;
-  const x = id % 4 * tile + frame % 2 * crop;
-  const y = Math.floor(id / 4) * tile + Math.floor(frame / 2) * crop;
-  ctx.drawImage(props, x, y, crop, crop, -side * .5, -side * .5 - 24 * size, side, side);
+  const tile = props.naturalWidth / 3;
+  const side = 256 * size;
+  ctx.drawImage(props, id % 3 * tile, Math.floor(id / 3) * tile, tile, tile,
+    -side * .5, -side * .5 - 24 * size, side, side);
+  return true;
+}
+
+export function drawSmallFigure(ctx, row, pose) {
+  if (!ready(props)) return false;
+  const tile = props.naturalWidth / 6;
+  ctx.drawImage(props, pose * tile, row * tile, tile, tile, -64, -88, 128, 128);
   return true;
 }

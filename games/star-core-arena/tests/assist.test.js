@@ -5,7 +5,7 @@ import { SimulationWorld } from '../js/engine/world.js';
 import { assistPilot } from '../js/engine/solo-assist.js';
 import { damageMech, healMech } from '../js/engine/combat.js';
 import { getRespawnDelay, markMechDeadForRespawn, respawnHumanMech } from '../js/engine/death-respawn.js';
-import { damageStructure, getTeamBase, getTeamTurret, stepStructuresAndNeutrals } from '../js/engine/objectives.js';
+import { damageNeutral, damageStructure, getTeamBase, getTeamTurret, stepStructuresAndNeutrals } from '../js/engine/objectives.js';
 import { executeTacticalSkill } from '../js/engine/skill-executors.js';
 import { InputController } from '../js/ui/input.js';
 import { HudView } from '../js/ui/hud.js';
@@ -221,6 +221,8 @@ test('the closing phase accelerates solo sieges but not multiplayer', () => {
   stepStructuresAndNeutrals(w, .05);
   assert.ok(w.overdrivePhaseActive);
   assert.equal(home.hp, before);
+  // Keep armour open in both measurements to isolate overdrive.
+  Object.assign(w.minions.find(m => m.team === p.team), { x: other.x - 80, y: other.y });
   assert.equal(damageStructure(w, other, 100).dmg, 160);
   w.duelMode = true;
   stepStructuresAndNeutrals(w, .05);
@@ -369,12 +371,94 @@ test('ranged follow routes around a ridge even inside attack range and stops on 
   for (const [heroIdx, x, y] of [[8, 1832, 711], [0, 2197, 870]]) {
     const { w, p } = solo({ heroIdx });
     w.mechs = [p];
-    getTeamTurret(w, 1).destroyed = true;
+    for (const tower of w.structures) {
+      if (tower.team === 1 && tower.kind === 'turret') tower.destroyed = true;
+    }
     w.toggleFollow();
     Object.assign(p, { x, y });
     assert.equal(assistPilot(w, p, .05).throttle, 1);
     Object.assign(p, { x: 2090, y: 730 });
     assert.equal(assistPilot(w, p, .05).throttle, 0);
     assert.ok(p.attackCd > 0);
+  }
+});
+
+test('an undirected attack held on a neutral hunts it without marching away, including a long ranged windup', () => {
+  for (const heroIdx of [1, 6, 9]) {
+    const { w, p } = solo({ heroIdx });
+    const camp = w.neutrals.find(n => n.name === '灌灌');
+    // Keep the lane live but leave this one camp uncontested.
+    for (const bot of w.mechs) if (bot !== p) Object.assign(bot, { dead: true, respawnTimer: 30 });
+    const x = camp.x - 100, y = camp.y + 85;
+    Object.assign(p, { x, y, angle: -.75, targetAngle: -.75, spawnProtectTimer: 0, attackCd: .42 });
+    w.setBasicAttackHold(true, p);
+    w.triggerBasicAttack(p);
+    for (let i = 0; i < 450 && camp.alive; i++) w.simulate(1 / 30);
+    assert.ok(!camp.alive && !camp.dropTime);
+    assert.equal(p.powerLen, 10);
+    assert.equal(p.huntTarget, camp);
+    assert.ok(!p.following);
+    assert.ok(p.blueBuffTimer > 24);
+    assert.deepEqual([p.x, p.y], [x, y]);
+    w.setBasicAttackHold(false, p);
+    assert.equal(p.huntTarget, null);
+    w.setBasicAttackHold(true, p);
+    assistPilot(w, p, .4);
+    assert.equal(p.following, true);
+  }
+});
+
+test('finishing a camp on the press does not turn the same hold into a march', () => {
+  const { w, p } = solo({ heroIdx: 6 });
+  const camp = w.neutrals.find(n => n.kind === 'red_buff');
+  camp.hp = 1;
+  Object.assign(p, { x: camp.x - 95, y: camp.y, spawnProtectTimer: 0 });
+  w.setBasicAttackHold(true, p);
+  assert.ok(w.triggerBasicAttack(p));
+  assert.ok(!camp.alive && p.redBuffTimer > 0 && !camp.dropTime);
+  assert.equal(assistPilot(w, p, .45), null);
+  assert.ok(!p.following);
+  w.setBasicAttackHold(false, p);
+  assert.ok(w.toggleFollow() && p.following);
+});
+
+test('holding a ranged attack never retreats out of a contested ring, but manual movement can concede it', () => {
+  for (const heroIdx of [1, 4, 9]) {
+    const { w, p, enemy } = solo({ heroIdx });
+    const camp = w.neutrals.find(n => n.kind === 'overlord');
+    for (const bot of w.mechs) {
+      if (bot !== p && bot !== enemy) Object.assign(bot, { dead: true, respawnTimer: 50 });
+    }
+    Object.assign(camp, { alive: true, hp: 1, respawnTimer: 0 });
+    Object.assign(p, { x: camp.x - 56, y: camp.y, spawnProtectTimer: 0, moveThrottle: 0 });
+    Object.assign(enemy, { kind: 'remote', x: camp.x + 51, y: camp.y, spawnProtectTimer: 0 });
+    enemy.input.moveThrottle = 0;
+    damageNeutral(w, camp, 1, p.id);
+    const start = enemy.hp;
+    w.setBasicAttackHold(true, p);
+    w.triggerBasicAttack(p);
+    for (let i = 0; i < 90; i++) w.simulate(1 / 60);
+    assert.ok(enemy.hp < start && camp.dropTime > 0 && !p.following && !enemy.overlordBuffTimer);
+    assert.equal(p.x, camp.x - 56);
+    assert.match(assistPrompt(w, p, true), /守圈/);
+    p.targetAngle = Math.PI;
+    p.moveThrottle = 1;
+    for (let i = 0; i < 24; i++) w.simulate(1 / 60);
+    assert.ok(enemy.overlordBuffTimer > 44 && !camp.dropTime);
+    w.setBasicAttackHold(false, p);
+    assert.equal(p.huntTarget, null);
+  }
+});
+
+test('each bot lineup covers both flanks and sends at most one opening hunter per side', () => {
+  for (let heroIdx = 0; heroIdx < 10; heroIdx++) {
+    const { w } = solo({ heroIdx });
+    for (const team of [0, 1]) {
+      const bots = w.mechs.filter(m => m.team === team && m.kind === 'bot');
+      for (const lane of ['top', 'bottom']) assert.equal(bots.filter(m => m.lane === lane).length, 1);
+      const hunters = bots.filter(m => m.openingCamp);
+      assert.equal(hunters.length, 1);
+      assert.equal(hunters[0].lane, 'mid');
+    }
   }
 });

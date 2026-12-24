@@ -1,4 +1,4 @@
-import { teamPalette, teamRows } from '../core/roster.js';
+import { getLengthTier, teamPalette, teamRows } from '../core/roster.js';
 import { HERO_ROSTER, ARENA_BASES, TEAM_BLUE, TEAM_RED } from '../core/constants.js';
 import { escapeHtml } from '../core/math.js';
 import { pilotSummary, formatElapsed } from '../core/battle-guide.js';
@@ -79,7 +79,7 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
     view.elGoScore.setAttribute('aria-label', `我方 ${tk[myTeam] || 0} 比 ${tk[1 - myTeam] || 0} 敌方`);
   }
   if (view.elGoSlays) view.elGoSlays.textContent = `${local?.kills || 0}/${local?.deaths || 0}/${local?.assists || 0}`;
-  if (view.elGoLength) view.elGoLength.textContent = String(len);
+  if (view.elGoLength) view.elGoLength.textContent = String(getLengthTier(len).level);
   if (view.elGoChain) view.elGoChain.textContent = `×${world.maxCombo || 0}`;
 
   if (view.elGoMvpTable) {
@@ -129,10 +129,10 @@ function _buildLbRow(doc, e) {
       !e.alive && (e.respawnTimer || 0) > 0 ? domNode(doc, 'span', 'lb-respawn-tag', `⏳${Math.ceil(e.respawnTimer)}s`) : null,
       makeMvpTag(doc, e.mvpBadge),
     ),
-    domNode(doc, 'span', 'lb-tier', e.shortTier || '1-1'),
+    domNode(doc, 'span', 'lb-tier', e.level || 1),
     domNode(doc, 'span', 'lb-kda', `${e.kills}/${e.deaths}/${e.assists || 0}`),
     domNode(doc, 'span', 'lb-dmg', Math.round(e.damageDealt || 0)),
-    domNode(doc, 'span', 'lb-l', e.length ?? 5),
+    domNode(doc, 'span', 'lb-l', Math.max(0, (e.length ?? 5) - 5)),
   );
 }
 
@@ -161,7 +161,7 @@ export function renderLeaderboard(view, world, force = false, fallbackColHeadHtm
 
   const allies = entries.filter((e) => e.isAlly);
   const enemies = entries.filter((e) => !e.isAlly);
-  const sig = `${myTeam}|${entries.map((e) => `${e.name}:${e.shortTier}:${e.kills}/${e.deaths}/${e.assists || 0}:${Math.round(e.damageDealt || 0)}:${e.length}:${e.alive ? 1 : Math.ceil(e.respawnTimer || 0)}:${e.mvpBadge || ''}:${e.isAlly ? 1 : 0}`).join(';')}`;
+  const sig = `${myTeam}|${entries.map((e) => `${e.name}:${e.level}:${e.kills}/${e.deaths}/${e.assists || 0}:${Math.round(e.damageDealt || 0)}:${e.length}:${e.alive ? 1 : Math.ceil(e.respawnTimer || 0)}:${e.mvpBadge || ''}:${e.isAlly ? 1 : 0}`).join(';')}`;
   if (!force && sig === c.lbHtml) return;
   c.lbHtml = sig;
 
@@ -173,7 +173,7 @@ export function renderLeaderboard(view, world, force = false, fallbackColHeadHtm
         'div',
         'lb-col',
         domNode(doc, 'div', `lb-team-divider ${cls}`, `${label} (${list.length})`),
-        domNode(doc, 'div', 'lb-head-row', ...['神兽', '阶', 'K/D/A', '伤害', '灵力'].map((t) => domNode(doc, 'span', '', t))),
+        domNode(doc, 'div', 'lb-head-row', ...['神兽', '等级', 'K/D/A', '伤害', '经验'].map((t) => domNode(doc, 'span', '', t))),
         ...list.map((e) => _buildLbRow(doc, e)),
       );
     view.elLbBody.replaceChildren(
@@ -187,7 +187,7 @@ export function renderLeaderboard(view, world, force = false, fallbackColHeadHtm
     const rowCls = `lb-row${e.isSelf ? ' is-self' : ''}${e.isAlly ? ' is-ally' : ' is-enemy'}${e.alive ? '' : ' is-dead'}`;
     const respawnTag = !e.alive && (e.respawnTimer || 0) > 0 ? `<span class="lb-respawn-tag">⏳${Math.ceil(e.respawnTimer)}s</span>` : '';
     const mvp = e.mvpBadge === 'MVP' ? '<span class="mvp-tag">MVP</span>' : e.mvpBadge === 'SVP' ? '<span class="svp-tag">SVP</span>' : '';
-    return `<div class="${rowCls}"><span class="lb-hero"><span class="lb-team-badge">${badge}</span><span class="lb-dot" style="background:${escapeHtml(e.color || '#38bdf8')}"></span><span class="lb-name">${escapeHtml(e.icon || '')}${escapeHtml(e.name)}</span>${respawnTag}${mvp}</span><span class="lb-tier">${escapeHtml(e.shortTier || '1-1')}</span><span class="lb-kda">${e.kills}/${e.deaths}/${e.assists || 0}</span><span class="lb-dmg">${Math.round(e.damageDealt || 0)}</span><span class="lb-l">${e.length}</span></div>`;
+    return `<div class="${rowCls}"><span class="lb-hero"><span class="lb-team-badge">${badge}</span><span class="lb-dot" style="background:${escapeHtml(e.color || '#38bdf8')}"></span><span class="lb-name">${escapeHtml(e.icon || '')}${escapeHtml(e.name)}</span>${respawnTag}${mvp}</span><span class="lb-tier">${escapeHtml(e.level || 1)}</span><span class="lb-kda">${e.kills}/${e.deaths}/${e.assists || 0}</span><span class="lb-dmg">${Math.round(e.damageDealt || 0)}</span><span class="lb-l">${Math.max(0, (e.length ?? 5) - 5)}</span></div>`;
   };
 
   view.elLbBody.innerHTML =

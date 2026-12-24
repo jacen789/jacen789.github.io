@@ -1,19 +1,16 @@
 import { getFountainSpawnPoint } from '../core/valley.js';
-import { resetLane } from './minions.js';
+import { deployWave, resetLane } from './minions.js';
 import {
   AI_STANCES,
   ARENA_BASES,
   ARENA_BUSHES,
   ARENA_FOUNTAINS,
   ARENA_OBSTACLES,
-  COMBAT_DEPTH_CONFIG,
   CONTROL_TUNING,
   DEFAULT_CAMERA_MODE,
   DEFAULT_HERO_IDX,
-  ENERGY_ORB_CONFIG,
   HERO_ROSTER,
   MAX_ARENA_MECHS,
-  MECHA_PICKUP_TYPES,
   MOBA_BUFF_CONFIG,
   SKILL_CONFIG,
   MECH_BASE_SPEED,
@@ -28,14 +25,12 @@ import {
   advancePulseKnockback,
   computeMechSpeed,
   createMech,
-  getMechLength,
   stepBotUltWindup,
   stepMechTurnAndMove,
   stepUnitDash,
 } from './unit.js';
 import {
   checkGraze,
-  growMech,
   healMech,
   resolveMechCollision,
   respawnHumanMech,
@@ -43,11 +38,11 @@ import {
 } from './combat.js';
 import { stepBarrageArrows, stepSniperBeams } from './projectiles.js';
 import { finishLanding } from './skill-executors.js';
-import { performBasicAttack } from './basic-attack.js';
+import { getBasicAttackConfig, performBasicAttack, selectBasicAim } from './basic-attack.js';
 import { assistPilot, deployAtTowers, offerCover, recordAssistHit } from './solo-assist.js';
 import { isAssisted } from '../core/battle-guide.js';
 import {
-  collectWorldPickups,
+  tryPortal,
   destroyDecoy as destroyDecoyImpl,
   detonateBlazeMine as detonateBlazeMineImpl,
   stepBlazeZones,
@@ -65,19 +60,7 @@ import {
   initArenaStructures,
   stepStructuresAndNeutrals,
 } from './objectives.js';
-import {
-  isPointOccupied as isPointOccupiedImpl,
-  pickPointAroundAnchor as pickPointAroundAnchorImpl,
-  pickPointInWorld as pickPointInWorldImpl,
-  pickSafeSpawn as pickSafeSpawnImpl,
-  resolveMeteorImpact as resolveMeteorImpactImpl,
-  spawnAmbientEnergyOrb as spawnAmbientEnergyOrbImpl,
-  spawnBoostRing as spawnBoostRingImpl,
-  spawnDeathOrbs as spawnDeathOrbsImpl,
-  spawnPortals as spawnPortalsImpl,
-  stepWorldVFX,
-  triggerMeteorDrop as triggerMeteorDropImpl,
-} from './arena-events.js';
+import { spawnPortals, stepWorldVFX } from './arena-events.js';
 import { ArenaAI } from './ai.js';
 import {
   addAfterimage as addAfterimageImpl,
@@ -157,7 +140,6 @@ export class SimulationWorld {
 
     this.mechs = [];
     this.pendingSpawns = [];
-    this.boostRings = [];
     this.portals = [];
     this.bushes = ARENA_BUSHES;
     this.obstacles = ARENA_OBSTACLES;
@@ -166,17 +148,11 @@ export class SimulationWorld {
     resetLane(this);
     this.structures = [];
     this.neutrals = [];
-    this.energyOrbs = [];
     this.blazeZones = [];
     this.decoys = [];
     this.barrageArrows = [];
     this.sniperBeams = [];
-    this.meteorEvent = null;
-    this._meteorTimer = COMBAT_DEPTH_CONFIG.meteorIntervalSec || SKILL_CONFIG.meteorInterval || 55;
     this.overdrivePhaseActive = false;
-    this._passiveGrowthAcc = 0;
-    this._worldMaintainCd = 0;
-    this._orbSpawnCd = ENERGY_ORB_CONFIG.respawnInterval || 3.5;
     this._steerTick = 0;
     this._aiPruneAcc = 0;
 
@@ -407,6 +383,12 @@ export class SimulationWorld {
     if (!mech?.input) return;
     // The press event also calls triggerBasicAttack. Starting a hold here
     // must not queue a second shot, or a single tap fires again on release.
+    // Remember the hunt before the tap can kill the target. The same
+    // hold must not start a march when that camp disappears.
+    if (held && !mech.input.attackHeld && !Number.isFinite(aimAngle) && isAssisted(this, mech)) {
+      const { range, speed, wallPierce } = getBasicAttackConfig(mech);
+      mech.huntTarget = selectBasicAim(this, mech, range, speed, wallPierce).camp;
+    }
     mech.input.attackHeld = Boolean(held);
     mech.autoFollow = false;
     if (held || !mech.input.attackQueued) {
@@ -414,6 +396,7 @@ export class SimulationWorld {
     }
     if (!held) {
       mech.assistHold = 0;
+      mech.huntTarget = null;
       mech.following = false;
     }
   }
@@ -449,7 +432,6 @@ export class SimulationWorld {
     this.mechs = [];
     this._localMechCache = null;
     this.pendingSpawns = [];
-    this.boostRings = [];
     this.portals = [];
     this.bushes = ARENA_BUSHES;
     this.obstacles = ARENA_OBSTACLES;
@@ -458,17 +440,11 @@ export class SimulationWorld {
     resetLane(this);
     initArenaStructures(this);
     initArenaNeutrals(this);
-    this.energyOrbs = [];
     this.blazeZones = [];
     this.decoys = [];
     this.barrageArrows = [];
     this.sniperBeams = [];
-    this.meteorEvent = null;
-    this._meteorTimer = COMBAT_DEPTH_CONFIG.meteorIntervalSec || SKILL_CONFIG.meteorInterval || 55;
     this.overdrivePhaseActive = false;
-    this._passiveGrowthAcc = 0;
-    this._worldMaintainCd = 0;
-    this._orbSpawnCd = ENERGY_ORB_CONFIG.respawnInterval || 3.5;
     this._steerTick = 0;
     this._aiPruneAcc = 0;
 
@@ -541,11 +517,10 @@ export class SimulationWorld {
     syncMechMaxHp(local, true);
     this.mechs.push(local);
 
-    for (let i = 0; i < 2; i++) this.spawnBoostRing(true);
-    for (let i = 0; i < (ENERGY_ORB_CONFIG.maxAmbient || 6); i++) this.spawnAmbientEnergyOrb(true);
-    this.spawnPortals();
+    spawnPortals(this);
     this.syncArenaRoster();
     if (assist && !aiEnabled) deployAtTowers(this);
+    if (this.awaitingPilot) deployWave(this);
     this.snapCameraToLocal();
     this.state = 'playing';
     this.uiDirty = true;
@@ -598,9 +573,7 @@ export class SimulationWorld {
     placeSide(blueList, 0);
     placeSide(redList, 1);
 
-    for (let i = 0; i < 2; i++) this.spawnBoostRing(true);
-    for (let i = 0; i < (ENERGY_ORB_CONFIG.maxAmbient || 6); i++) this.spawnAmbientEnergyOrb(true);
-    this.spawnPortals();
+    spawnPortals(this);
     this.syncArenaRoster();
     this.snapCameraToLocal();
     this.state = 'playing';
@@ -772,46 +745,6 @@ export class SimulationWorld {
     return false;
   }
 
-  isPointOccupied(x, y, radius = 20) {
-    return isPointOccupiedImpl(this, x, y, radius);
-  }
-
-  pickPointInWorld(margin = 80, radius = 18, minLocalDist = 0) {
-    return pickPointInWorldImpl(this, margin, radius, minLocalDist);
-  }
-
-  pickPointAroundAnchor(minDist = 650, maxDist = 1400, radius = 18) {
-    return pickPointAroundAnchorImpl(this, minDist, maxDist, radius);
-  }
-
-  pickSafeSpawn(avoid = null) {
-    return pickSafeSpawnImpl(this, avoid);
-  }
-
-  spawnBoostRing(initial = false) {
-    return spawnBoostRingImpl(this, initial);
-  }
-
-  spawnAmbientEnergyOrb(initial = false) {
-    return spawnAmbientEnergyOrbImpl(this, initial);
-  }
-
-  spawnDeathOrbs(x, y, victimHeroIdx = -1) {
-    return spawnDeathOrbsImpl(this, x, y, victimHeroIdx);
-  }
-
-  spawnPortals() {
-    return spawnPortalsImpl(this);
-  }
-
-  triggerMeteorDrop() {
-    return triggerMeteorDropImpl(this);
-  }
-
-  resolveMeteorImpact(ev) {
-    return resolveMeteorImpactImpl(this, ev);
-  }
-
   getCameraModeConfig() {
     return getCameraModeConfigImpl(this);
   }
@@ -859,26 +792,8 @@ export class SimulationWorld {
     if (this.state !== 'playing') return;
     this.simTime += dt;
 
-    for (const ring of this.boostRings) {
-      if (ring.cd > 0) ring.cd = Math.max(0, ring.cd - dt);
-    }
     for (const po of this.portals) {
       if (po.cd > 0) po.cd = Math.max(0, po.cd - dt);
-    }
-
-    if (this.meteorEvent) {
-      this.meteorEvent.timer -= dt;
-      if (this.meteorEvent.timer <= 0) {
-        const ev = this.meteorEvent;
-        this.meteorEvent = null;
-        this.resolveMeteorImpact(ev);
-      }
-    } else if (this.mechs.length >= 2 && this.simTime >= 30) {
-      this._meteorTimer -= dt;
-      if (this._meteorTimer <= 0) {
-        this._meteorTimer = COMBAT_DEPTH_CONFIG.meteorIntervalSec || SKILL_CONFIG.meteorInterval || 55;
-        this.triggerMeteorDrop();
-      }
     }
 
     if (this.comboTimer > 0) {
@@ -928,14 +843,12 @@ export class SimulationWorld {
       }
 
       const frostFx = getFrostEffect(this, mech);
-      const coolantMult = (mech.coolantTimer || 0) > 0 ? (MECHA_PICKUP_TYPES.coolant.cdRateMult || 1.4) : 1;
-      const blueBuffMult = (mech.blueBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG?.blueCdRateMult || 1.35) : 1;
+      const blueBuffMult = (mech.blueBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG.wingCdRateMult) : 1;
       const maxCdRate = MOBA_BUFF_CONFIG?.maxCdRate || 2.4;
       const cdRate = Math.min(
         maxCdRate,
         (frostFx.frosted ? Math.max(0.35, 1 - (frostFx.cdSlow || 0.35)) : 1) *
           ((mech.frenzyTimer || 0) > 0 ? (SKILL_CONFIG.frenzyCdRate || 1.6) : 1) *
-          coolantMult *
           blueBuffMult *
           (mech.kind === 'bot' && (mech.greedTimer || 0) > 0 ? SKILL_CONFIG.greedAiCdRate : 1)
       );
@@ -944,7 +857,7 @@ export class SimulationWorld {
       if (mech.kind === 'bot') {
         mech.skillCooldowns[0] = Math.max(0, (mech.skillCooldowns[0] || 0) - dt * cdRate);
         mech.skillCooldowns[1] = Math.max(0, (mech.skillCooldowns[1] || 0) - dt * cdRate);
-        mech.recoverCd = Math.max(0, (mech.recoverCd || 0) - dt * coolantMult);
+        mech.recoverCd = Math.max(0, (mech.recoverCd || 0) - dt);
         botPlan = this.ai.decideForMech(this, mech, {
           recomputeSteer: ((this._steerTick + sIdx) & 1) === 0,
         });
@@ -972,7 +885,7 @@ export class SimulationWorld {
           mech.skillDeniedTimers[slot] = Math.max(0, (mech.skillDeniedTimers[slot] || 0) - dt);
         }
         const prevRec = mech.recoverCd || 0;
-        mech.recoverCd = Math.max(0, prevRec - dt * coolantMult);
+        mech.recoverCd = Math.max(0, prevRec - dt);
         if (prevRec > 0 && mech.recoverCd === 0) {
           mech.recoverReadyTimer = 1.1;
         }
@@ -1101,7 +1014,7 @@ export class SimulationWorld {
       } else {
         stepMechTurnAndMove(mech, dt, baseSpeed, frostFx, desiredAngle, moveThrottle, this.structures);
       }
-      collectWorldPickups(this, mech);
+      tryPortal(this, mech);
       if (mech.kind !== 'bot') checkGraze(this, mech, dt);
       resolveMechCollision(this, mech);
       if (this.state !== 'playing') return;
@@ -1110,47 +1023,10 @@ export class SimulationWorld {
     stepStructuresAndNeutrals(this, dt);
     if (this.state !== 'playing') return;
 
-    this._passiveGrowthAcc += dt;
-    const pInt = SKILL_CONFIG.passiveGrowthInterval || 4.5;
-    if (this._passiveGrowthAcc >= pInt) {
-      this._passiveGrowthAcc -= pInt;
-      let totalLen = 0;
-      let aliveCount = 0;
-      for (const sn of this.mechs) {
-        if (sn && !sn.dead) {
-          totalLen += getMechLength(sn);
-          aliveCount++;
-        }
-      }
-      const avgLen = aliveCount > 0 ? totalLen / aliveCount : 0;
-      const lagThresh = COMBAT_DEPTH_CONFIG.comebackLagThreshold || 16;
-      for (const sn of this.mechs) {
-        if (sn && !sn.dead) {
-          const gain = getMechLength(sn) < avgLen - lagThresh ? 2 : 1;
-          growMech(this, sn, gain, 2);
-        }
-      }
-    }
-
     this._aiPruneAcc += dt;
     if (this._aiPruneAcc >= 5.0) {
       this._aiPruneAcc = 0;
       this.ai.prune(new Set(this.mechs.map((s) => s.id)));
-    }
-
-    this._worldMaintainCd -= dt;
-    if (this._worldMaintainCd <= 0) {
-      this._worldMaintainCd = 0.4;
-      while (this.boostRings.length < 4) {
-        const prevLen = this.boostRings.length;
-        this.spawnBoostRing(false);
-        if (this.boostRings.length === prevLen) break;
-      }
-      this._orbSpawnCd = (this._orbSpawnCd ?? 0) - 0.4;
-      if (this._orbSpawnCd <= 0) {
-        this._orbSpawnCd = ENERGY_ORB_CONFIG.respawnInterval || 3.5;
-        this.spawnAmbientEnergyOrb(false);
-      }
     }
 
     this.updateCamera(dt);

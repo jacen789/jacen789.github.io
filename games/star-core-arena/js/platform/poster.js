@@ -1,6 +1,6 @@
 import { downloadBlob, shareContent } from '../../../../shared/app-kit.js';
 import { APP_VERSION, CORE_MODULES, DEFAULT_HERO_SKIN, HERO_ROSTER, SKILL_TYPES, TEAM_META } from '../core/constants.js';
-import { teamRows } from '../core/roster.js';
+import { getLengthTier, teamRows } from '../core/roster.js';
 import { drawBeast } from '../render/sprites.js';
 
 export function renderBattlePoster(matchData = {}, opts = {}) {
@@ -113,7 +113,7 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
   ctx.fillStyle = '#cbd5e1';
   ctx.font = '600 18px system-ui, sans-serif';
   const modTxt = modMeta ? '   ·   ' + modMeta.name : '';
-  ctx.fillText(`${skill.name || ''}${modTxt}   ·   峰值灵力 ${maxLen}   ·   最高连杀 ${maxCombo}`, 208, 364, W - 280);
+  ctx.fillText(`${skill.name || ''}${modTxt}   ·   本局 ${getLengthTier(maxLen).level} 级   ·   最高连杀 ${maxCombo}`, 208, 364, W - 280);
 
   ctx.fillStyle = '#fde68a';
   ctx.font = '800 22px system-ui, sans-serif';
@@ -127,7 +127,7 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
     ctx.textAlign = 'right';
     ctx.fillText('K/D/A', 610, 484);
     ctx.fillText('伤害', 735, 484);
-    ctx.fillText('灵力', 828, 484);
+    ctx.fillText('等级', 828, 484);
   }
 
   let y = 514;
@@ -151,7 +151,7 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
     ctx.fillText(`${p.kills || 0}/${p.deaths || 0}/${p.assists || 0}`, 610, y + 23);
     ctx.fillStyle = '#d6e2f0';
     ctx.fillText(String(Math.round(p.damageDealt || 0)), 735, y + 23);
-    ctx.fillText(String(p.length || p.maxLen || 5), 828, y + 23);
+    ctx.fillText(String(getLengthTier(p.length || p.maxLen || 5).level), 828, y + 23);
     y += 52;
   }
 

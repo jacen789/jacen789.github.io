@@ -3,7 +3,7 @@ import {
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
   HERO_ROSTER,
-  LENGTH_TIERS,
+  getLengthTier,
   MAX_ARENA_MECHS,
   ROLE_ORDER,
   TEAM_BLUE,
@@ -175,13 +175,7 @@ export function assignedTeam(players = [], random = Math.random) {
   return blue === red ? players[0].team : blue < red ? 0 : 1;
 }
 
-export function getLengthTier(totalLen) {
-  const len = Math.max(0, totalLen || 0);
-  for (let i = LENGTH_TIERS.length - 1; i >= 0; i--) {
-    if (len >= LENGTH_TIERS[i].minLen) return LENGTH_TIERS[i];
-  }
-  return LENGTH_TIERS[0];
-}
+export { getLengthTier };
 
 export function getMechLength(mech) {
   if (!mech) return 1;

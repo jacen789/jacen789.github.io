@@ -10,7 +10,7 @@ import {
 import { buildBalanced5v5Roster } from '../js/core/roster.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { performBasicAttack } from '../js/engine/basic-attack.js';
-import { destroyDecoy, detonateBlazeMine, dropBlazeMine, spawnDecoyFor } from '../js/engine/hazards.js';
+import { tryPortal, destroyDecoy, detonateBlazeMine, dropBlazeMine, spawnDecoyFor } from '../js/engine/hazards.js';
 import { activateHeroSkill, activateRecover } from '../js/engine/skills.js';
 
 test('buildBalanced5v5Roster composes 5 blue vs 5 red covering all 5 roles per faction', () => {
@@ -59,7 +59,7 @@ test('basic attacks support all 5 roles with 3-hit empowered combo reset', () =>
   }
 });
 
-test('skills, recover, decoys, blaze mines, and meteor drops execute cleanly', () => {
+test('skills, recover, decoys, blaze mines, and fixed jungle crossings execute cleanly', () => {
   const world = new SimulationWorld();
   world.startSolo({ heroIdx: 5, team: 0, aiEnabled: false }); // blaze mage
   const local = world.getLocalMech();
@@ -79,8 +79,10 @@ test('skills, recover, decoys, blaze mines, and meteor drops execute cleanly', (
   const mine = world.blazeZones.pop();
   detonateBlazeMine(world, mine);
 
-  world.triggerMeteorDrop();
-  assert.ok(world.meteorEvent);
-  world.resolveMeteorImpact(world.meteorEvent);
-  assert.equal(world.meteorEvent, null);
+  const [entry, exit] = world.portals;
+  Object.assign(local, { x: entry.x, y: entry.y });
+  tryPortal(world, local);
+  assert.ok(Math.hypot(local.x - exit.x, local.y - exit.y) <= 60);
+  assert.ok(entry.cd > 0 && exit.cd === entry.cd);
+  assert.equal(local.powerLen, 5);
 });

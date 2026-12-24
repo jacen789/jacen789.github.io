@@ -129,7 +129,7 @@ export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVi
     growMech(world, killer, shutdownBounty, 3);
     refundCasterCd(killer, COMBAT_DEPTH_CONFIG?.shutdownCdRefund ?? 1.5, -1);
     healMech(world, killer, COMBAT_DEPTH_CONFIG?.shutdownHeal ?? 22, '#fde047', killer);
-    world.showBanner?.(`${killer.name} 终结 ${victimStreak} 连杀 · 灵力 +${shutdownBounty}`, '#fde047', 2.6);
+    world.showBanner?.(`${killer.name} 终结 ${victimStreak} 连杀 · 经验 +${shutdownBounty}`, '#fde047', 2.6);
     world.pushSound?.('shutdown');
     world.addMinimapPing?.(victim.x, victim.y, '#fde047', 30, 1.6);
   }
@@ -146,8 +146,8 @@ export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVi
   });
 
   const kTier = getMechTier(killer);
-  const victimLen = victim ? getMechLength(victim) : 5;
-  let killGain = Math.min(SKILL_CONFIG.killGrowthMax || 10, Math.max(SKILL_CONFIG.killGrowthBase || 4, Math.floor(victimLen / 3)));
+  const deficit = victim ? Math.max(0, getMechTier(victim).level - kTier.level) : 0;
+  let killGain = Math.min(SKILL_CONFIG.killGrowthMax, SKILL_CONFIG.killGrowthBase + deficit);
   if ((killer.greedTimer || 0) > 0) {
     killGain += (SKILL_CONFIG.greedKillBonusGrowth || 3);
     refundCasterCd(killer, SKILL_CONFIG.greedKillCdRefund || 2.5);
@@ -177,7 +177,6 @@ export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVi
   growMech(world, killer, killGain, 2);
   if (victim && Number.isFinite(victim.x) && Number.isFinite(victim.y)) {
     grantNearbyAssist(world, killer, killerTeam, victim.x, victim.y, victim);
-    world.spawnDeathOrbs?.(victim.x, victim.y, victim.heroIdx);
   }
 
   if (killer.playerId >= 0 && victim) {
@@ -208,8 +207,6 @@ export function getRespawnDelay(simTime = 0) {
 export function respawnHumanMech(world, mech) {
   if (!world || !mech) return;
   const prevLen = getMechLength(mech);
-  const timeFloor = Math.min(40, Math.floor((world?.simTime || 0) / 15) * 4);
-  const retainedLen = Math.max(5, Math.min(MAX_MECH_LENGTH, Math.max(timeFloor, Math.round(prevLen * 0.6))));
 
   const pt = getFountainSpawnPoint(mech.team, 0, [...world.mechs, ...world.pendingSpawns]);
   const angle = pt.angle;
@@ -222,7 +219,7 @@ export function respawnHumanMech(world, mech) {
   mech.targetAngle = angle;
   mech.dirX = Math.cos(angle);
   mech.dirY = Math.sin(angle);
-  mech.powerLen = retainedLen;
+  mech.powerLen = clamp(prevLen, 5, MAX_MECH_LENGTH);
   mech.body = [];
   if (mech.trail && typeof mech.trail.clear === 'function' && typeof mech.trail.pushHead === 'function') {
     mech.trail.clear();
@@ -275,6 +272,7 @@ export function respawnHumanMech(world, mech) {
   }
   mech.recentDamageTimer = 0;
   mech.recentHits = 0;
+  mech.focusDamage = 0;
   mech.dmgRec = { basic: 0, skill: 0, env: 0, lastAt: world?.simTime || 0 };
   mech.deathBreakdown = null;
   mech.moveThrottle = mech.kind === 'bot' ? 1 : 0;

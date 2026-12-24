@@ -1,8 +1,9 @@
 import { drawBlazeZones, drawCastFlares, drawShockwaves } from './effects.js';
+import { protectsJade } from '../core/battle-guide.js';
 import { projectGround } from '../core/valley.js';
 import { drawArenaDeck, drawFieldObjects } from './arena-deck.js';
 import {
-  drawBuildingTag, drawMeteor, drawStructure, drawStructureBeam, drawTowerReach, drawWild, drawWildRange,
+  drawObjectiveTag, drawStructure, drawStructureBeam, drawTowerLock, drawTowerReach, drawWild, drawWildRange,
 } from './arena-structures.js';
 import {
   drawAfterimages, drawDomains, drawFootprint, drawFoxSpirit, drawHero, drawHeroTags, heroActor,
@@ -23,9 +24,8 @@ export function drawBattlefield(ctx, w, view) {
   const heroes = [];
   view.visible = w.mechs.filter(m => m && !m.dead && inView(m.x, m.y, 515) &&
     (m.team === team || !w.isMechStealthedFrom(m, team)));
-  view.towers = [false, false];
+  view.towers = [protectsJade(w.structures, 0), protectsJade(w.structures, 1)];
   for (const s of w.structures) {
-    if (s.kind === 'turret' && !s.destroyed) view.towers[s.team] = true;
     if (!inView(s.x, s.y, 480)) continue;
     drawTowerReach(ctx, s, view);
     bodies.push({ depth: s.y, draw: drawStructure, body: s });
@@ -35,7 +35,9 @@ export function drawBattlefield(ctx, w, view) {
     if (!inView(c.x, c.y, 325)) continue;
     drawWildRange(ctx, c, view);
     if (c.alive) {
-      bodies.push({ depth: c.y, draw: drawWild, body: c });
+      // The lair shares its central stone with standing heroes. A tiny
+      // change in projected depth must not hide a whole sparring target.
+      bodies.push({ depth: c.isBoss ? c.y - c.r : c.y, draw: drawWild, body: c });
       addTarget(view, c, 33, c.r);
     }
   }
@@ -47,7 +49,6 @@ export function drawBattlefield(ctx, w, view) {
   for (const d of w.decoys) {
     if (inView(d.x, d.y)) bodies.push({ depth: d.y, draw: drawFoxSpirit, body: d });
   }
-  if (w.meteorEvent) drawMeteor(ctx, w.meteorEvent, view.time);
   for (const m of view.visible) {
     drawDomains(ctx, m, view);
     if (!inView(m.x, m.y, 264)) continue;
@@ -70,12 +71,14 @@ export function drawBattlefield(ctx, w, view) {
   if (self >= 0 && self < bodies.length - 1) bodies.push(...bodies.splice(self, 1));
   for (const b of bodies) b.draw(ctx, b.body, view);
   for (const s of w.structures) {
-    if (!s.destroyed && s.laserBeamTimer > 0 && inView(s.x, s.y, 480)) drawStructureBeam(ctx, s, team);
+    if (s.destroyed || !inView(s.x, s.y, 480)) continue;
+    if (s.team !== team && s.lockedTargetId != null) drawTowerLock(ctx, s, view);
+    if (s.laserBeamTimer > 0) drawStructureBeam(ctx, s, team);
   }
   view.heroes = heroes;
 }
 
 export function drawTags(ctx, view) {
   drawHeroTags(ctx, view.heroes, view);
-  for (const tag of view.tags) drawBuildingTag(ctx, tag, view);
+  for (const tag of view.tags) drawObjectiveTag(ctx, tag, view);
 }

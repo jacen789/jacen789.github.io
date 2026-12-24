@@ -1,303 +1,293 @@
-import { bindDialogFallback, clamp, closeDialog, el, openDialog } from '../../../../shared/app-kit.js';
-import { CONTROL_TUNING, HERO_ROSTER, getHeroKit } from '../core/constants.js';
-import { pilotFeat } from '../core/battle-guide.js';
-import { GROUND_SCALE, isOnWater, screenAngle, teamAngle, viewSign } from '../core/valley.js';
-import { basicAttackPlan } from '../engine/basic-attack.js';
+import { clamp } from '../core/math.js';
+import { laneName } from '../core/constants.js';
+import { fangControl, hasSiegeWave, inFangRing, ledByFang, pilotFeat } from '../core/battle-guide.js';
+import { GROUND_SCALE, isOnWater, viewSign } from '../core/valley.js';
 import { castPracticeSkill, createPracticeWorld, placePracticeTarget, stopPracticePush } from '../engine/practice.js';
+import { clearQueuedActions } from '../engine/unit.js';
 import { artRevision } from '../render/sprites.js';
-import { GameRenderer } from '../render/renderer.js';
-import { drawEmblem } from './emblems.js';
-import { computeMouseWorldAngle } from './input-desktop.js';
 
-const KEYS = ['j', 'q', 'e', 'f'];
-const ALIASES = { arrowup: 'w', arrowleft: 'a', arrowdown: 's', arrowright: 'd', 1: 'q', 2: 'e', 3: 'f' };
+const scenes = {
+  river: { title: '弱水试招', hint: '拖动对手调整站位', next: 'siege', action: '练推塔' },
+  siege: { title: '推塔试招', hint: '等盾兵先入塔圈', next: 'jungle', action: '练打野' },
+  jungle: { title: '野区试招', hint: '击败灌灌 · 立即回气', next: 'fang', action: '练夺牙' },
+  fang: { title: '夺牙试招', hint: '打穷奇 · 可拖敌入圈', next: 'river', action: '回河道' },
+};
 
+// Keep the battle controller, canvas, camera, controls and HUD. Only the
+// simulation is temporary. In particular the room still owns its old world.
 export class TrainingGround {
-  constructor(dialog) {
-    this.dialog = dialog;
-    this.canvas = dialog.querySelector('#practice-field');
-    this.keys = dialog.querySelector('#practice-keys');
-    this.help = dialog.querySelector('#practice-help');
-    this.hint = this.help.textContent;
+  constructor(app) {
+    this.app = app;
+    this.menu = app.world;
+    this.canvas = app.canvas;
+    this.renderer = app.renderer;
+    this.help = document.getElementById('practice-help');
     this.abort = new AbortController();
-    const signal = this.abort.signal;
-    const on = (node, type, fn) => node.addEventListener(type, fn, { signal });
-    bindDialogFallback(dialog, null, signal);
-    on(dialog.querySelector('#practice-close'), 'click', () => closeDialog(dialog));
-    on(dialog.querySelector('#practice-reset'), 'click', () => this.reset());
-    on(dialog, 'close', () => {
-      if (dialog.open) return;
-      this.clearInput();
-      this.observer.disconnect();
-      this.world = null;
+    const on = (type, handler) => this.canvas.addEventListener(type, handler,
+      { capture: true, signal: this.abort.signal, passive: false });
+    on('pointerdown', e => this.begin(e));
+    on('pointermove', e => this.move(e));
+    on('touchstart', e => {
+      // The touch fallback must not steer the pilot during placement.
+      if (this.drag) this.consume(e);
     });
-    on(window, 'blur', () => this.clearInput());
-    on(document, 'visibilitychange', () => this.clearInput());
-    this.observer = new ResizeObserver(() => {
-      if (!dialog.open) return;
-      const camera = this.renderer.camera;
-      this.renderer.syncDpr();
-      if (this.renderer.camera === camera) return;
-      this.clearInput();
-      this.paint();
-    });
-    this.directions = new Set();
-    on(this.canvas, 'pointerleave', () => { this.cursor = null; });
-    on(dialog, 'keydown', e => this.key(e, true));
-    on(dialog, 'keyup', e => this.key(e, false));
-    for (const element of [this.keys, this.canvas]) {
-      on(element, 'pointerdown', e => this.begin(e));
-      on(element, 'pointermove', e => this.move(e));
-      on(element, 'pointerup', e => this.end(e, true));
-      on(element, 'pointercancel', e => this.end(e, false));
-      on(element, 'lostpointercapture', e => this.end(e, false));
-      on(element, 'contextmenu', e => e.preventDefault());
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      on(type, e => {
+        if (e.pointerId !== this.drag?.id) return;
+        this.consume(e);
+        const { unit, moved } = this.drag;
+        this.endPlacement(type === 'pointerup');
+        if (type === 'pointerup' && !moved && e.pointerType === 'mouse') {
+          const pilot = this.world.getLocalMech();
+          this.cast(-1, Math.atan2(unit.y - pilot.y, unit.x - pilot.x));
+        }
+      });
     }
-    on(this.keys, 'click', e => {
-      const button = e.target.closest('button');
-      if (button && !e.detail) this.cast(Number(button.dataset.slot));
-    });
   }
 
   open(heroIdx, team, coreMod, slot) {
-    this.settings = { heroIdx, team, coreMod };
-    this.dialog.querySelector('h2').textContent = HERO_ROSTER[heroIdx].name + ' · 弱水试招';
-    const skills = [{ name: '普攻', id: 'attack' }, ...getHeroKit(heroIdx)];
-    this.keys.replaceChildren(...skills.map((skill, i) => {
-      const symbol = el('span', 'slot-symbol');
-      drawEmblem(symbol, skill.id);
-      const key = KEYS[i].toUpperCase();
-      return el('button', { dataset: { slot: i - 1 }, 'aria-keyshortcuts': key },
-        symbol, el('kbd', { text: key }), skill.name);
-    }));
-    openDialog(this.dialog);
-    this.renderer ??= new GameRenderer(this.canvas);
-    this.renderer.syncDpr();
-    this.observer.observe(this.canvas);
+    this.settings = { heroIdx, team, coreMod, guidedView: this.app.soloAssist, scene: 'river' };
+    this.app.hud.shell.toggleAttribute('data-practice', true);
+    this.app.hud.hideOverlays();
     this.reset();
-    this.select(slot === 'aa' ? -1 : slot);
-    this.keys.children[this.slot + 1].focus({ preventScroll: true });
+    const btn = slot === 'aa' ? this.app.input.attackButton : this.app.input.skillButtons[slot];
+    btn?.focus({ preventScroll: true });
   }
 
-  clearInput() {
-    this.endPlacement(false);
-    this.drag = this.aim = this.cursor = null;
-    this.directions.clear();
-    if (this.world) this.world.getLocalMech().moveThrottle = 0;
-    this.renderer?.setSkillAim(null);
-    this.dirty = true;
+  switchScene() {
+    this.settings.scene = scenes[this.settings.scene].next;
+    this.reset();
   }
 
   reset() {
     this.clearInput();
-    this.world = createPracticeWorld(this.settings);
-    this.running = this.defeatedFor = 0;
+    const { app, settings } = this;
+    this.world = app.world = createPracticeWorld(settings);
+    this.world.setCameraMode(this.menu.cameraMode);
+    const scene = scenes[settings.scene];
+    const lane = settings.scene === 'siege' ? 'mid' : settings.scene === 'fang' ? 'bottom' : null;
+    this.tower = lane && this.world.structures.find(s =>
+      s.lane === lane && s.role === 'outer' && s.team !== settings.team);
+    const pilot = this.world.getLocalMech();
+    this.camp = settings.scene === 'fang' ? this.world.neutrals.find(c => c.kind === 'overlord')
+      : settings.scene === 'jungle' && this.world.neutrals.find(c =>
+        c.kind === 'blue_buff' && Math.hypot(c.x - pilot.x, c.y - pilot.y) < 200);
+    this.suspended = false;
+    this.running = settings.scene === 'siege' ? 3 : 0;
+    this.defeatedFor = this.cameraTime = 0;
     this.pushes = this.hits = this.healing = 0;
+    this.hint = scene.hint;
     this.help.textContent = this.hint;
+    document.getElementById('practice-title').textContent = scene.title;
+    document.getElementById('practice-scene').textContent = scene.action;
+    app.hud.clearKillFeed();
+    this.renderer.reset(0);
+    app.syncPauseUI();
+    app.fitCanvasFrame();
+    this.world.snapCameraToLocal();
     this.paint();
   }
 
-  select(slot) {
-    this.slot = slot;
-    for (const btn of this.keys.children) btn.classList.toggle('active', Number(btn.dataset.slot) === slot);
+  clearInput() {
+    this.endPlacement(false);
+    this.app.input.resetInputs();
+    this.app._handleSkillAim(null);
+    this.world?.setCameraPeek(null);
+    if (this.world) clearQueuedActions(this.world.getLocalMech());
+    this.canvas.style.cursor = '';
+    this.dirty = true;
   }
 
-  cast(slot, angle = null) {
-    this.endPlacement(true);
-    if (this.world.getLocalMech().dead) this.reset();
-    this.aim = null;
-    this.renderer.setSkillAim(null);
-    this.select(slot);
-    castPracticeSkill(this.world, slot, angle);
-    // Let a long-lived ultimate and the last mine or projectile finish
-    // before idling. A follow-up attack must not cut that time short.
-    const pilot = this.getLocalMech();
-    if (slot === 2 && pilot.ownSkill === 'ghost') this.help.textContent = '往敌人身上走，或用虚影闪袭穿过对手';
-    const timer = pilot[pilot.ownSkill + 'Timer'] || 0;
-    this.running = Math.max(this.running, 3.2, timer + 2);
+  suspend() {
+    this.clearInput();
+    this.suspended = true;
+    this.help.textContent = '走位或出招继续';
+    this.app._syncScreenAwake();
   }
 
-  key(e, down) {
-    if (e.key === 'Escape' && down && (this.aim || this.drag)) {
-      e.preventDefault();
-      this.clearInput();
-      return;
+  resume(duration = 3.2) {
+    if (this.suspended) {
+      this.suspended = false;
+      this.help.textContent = this.hint;
+      this.app._syncScreenAwake();
     }
-    const raw = e.key.toLowerCase();
-    const key = ALIASES[raw] || raw;
-    if (e.ctrlKey || e.metaKey || e.altKey || ![...KEYS, 'w', 'a', 's', 'd'].includes(key)) return;
-    e.preventDefault();
-    if (e.repeat) return;
-    const i = KEYS.indexOf(key);
-    if (i < 0) {
-      if (down) this.directions.add(key);
-      else this.directions.delete(key);
-    } else if (down && !this.aim) {
-      this.select(i - 1);
-      this.keys.children[i].focus({ preventScroll: true });
-      this.aim = { key, angle: null };
-      this.updateMouseAngle();
-    } else if (!down && this.aim?.key === key) this.cast(i - 1, this.aim.angle);
+    this.running = Math.max(this.running, duration);
+  }
+
+  cast(slot, angle) {
+    this.endPlacement(true);
+    const pilot = this.world.getLocalMech();
+    if (pilot.dead) return false;
+    const fired = castPracticeSkill(this.world, slot, angle);
+    if (slot === 2 && pilot.ownSkill === 'ghost') this.help.textContent = '穿过对手触发掠影';
+    this.resume(Math.max(3.2, (pilot[pilot.ownSkill + 'Timer'] || 0) + 2));
+    if (fired && slot !== -1) this.app.vibrate(10);
+    return fired;
+  }
+
+  consume(e) {
+    if (e.cancelable) e.preventDefault();
+    e.stopImmediatePropagation();
   }
 
   grab(e) {
+    if (this.world._camPeek || !this.renderer.camera) return null;
     const rect = this.canvas.getBoundingClientRect();
-    const { w, h } = this.getLogicalSize();
-    const sx = w / rect.width, sy = h / rect.height;
-    const unit = this.pickTarget((e.clientX - rect.left) * sx, (e.clientY - rect.top) * sy);
-    if (!unit || !this.world.mechs.includes(unit)) return null;
+    const sx = this.renderer.logicalW / rect.width, sy = this.renderer.logicalH / rect.height;
+    const px = (e.clientX - rect.left) * sx, py = (e.clientY - rect.top) * sy;
+    const mm = this.renderer.minimapRect;
+    if (mm && px >= mm.x && px <= mm.x + mm.w && py >= mm.y && py <= mm.y + mm.h) return null;
+    const unit = this.renderer.pickTarget(px, py, this.world.mechs);
+    if (!unit || unit.dead || unit.team === this.settings.team) return null;
     const { x, y, combatDelay } = unit;
-    const camera = this.getCamera();
+    const camera = this.renderer.camera;
     const zoom = camera.camZoom * viewSign(camera.team);
     return { unit, origin: { x, y, combatDelay }, sx: sx / zoom, sy: sy / (zoom * GROUND_SCALE) };
   }
 
-  endPlacement(commit) {
-    if (!this.drag?.unit) return;
-    const { unit, origin, moved } = this.drag;
-    if (!commit) Object.assign(unit, origin);
-    else if (moved) stopPracticePush(unit);
-    this.drag = null;
-    this.canvas.style.cursor = '';
-    if (moved) this.help.textContent = this.hint;
-    if (!this.aim) this.renderer.setSkillAim(null);
-    this.dirty = true;
-  }
-
   begin(e) {
-    if (e.button !== 0) return;
-    const start = { id: e.pointerId, x: e.clientX, y: e.clientY, angle: null };
-    const button = e.target.closest('button');
-    if (button && !this.aim) {
-      this.select(Number(button.dataset.slot));
-      this.aim = start;
-    } else if (e.target === this.canvas && !this.drag) {
-      this.drag = Object.assign(start, this.grab(e));
-      if (this.drag.unit) {
-        this.cursor = null;
-        this.canvas.style.cursor = 'grabbing';
-      }
-    } else return;
-    e.currentTarget.setPointerCapture(e.pointerId);
-    e.preventDefault();
+    if (this.drag || e.button !== 0) return;
+    const selection = this.grab(e);
+    if (!selection) return;
+    this.consume(e);
+    this.drag = { ...selection, id: e.pointerId, x: e.clientX, y: e.clientY };
+    this.canvas.style.cursor = 'grabbing';
+    this.canvas.setPointerCapture(e.pointerId);
   }
 
   move(e) {
-    const action = this.drag?.id === e.pointerId ? this.drag : this.aim?.id === e.pointerId ? this.aim : null;
-    if (action) {
-      const dx = e.clientX - action.x;
-      const dy = e.clientY - action.y;
-      if (action.unit) {
-        if (!action.moved && Math.hypot(dx, dy) < 4) return;
-        action.moved = true;
-        const { unit, origin, sx, sy } = action;
-        const rect = this.canvas.getBoundingClientRect();
-        const x = clamp(e.clientX, rect.left + 28, rect.right - 28) - action.x;
-        const y = clamp(e.clientY, rect.top + 30, rect.bottom - 28) - action.y;
-        placePracticeTarget(this.world, unit, origin.x + x * sx, origin.y + y * sy);
-        const surface = isOnWater(this.world, unit) ? '水上 · 击退更远' : '岸上 · 普通击退';
-        this.help.textContent = unit.name + ' · ' + surface + ' · 松手放下';
-        this.dirty = true;
-        return;
-      }
-      const threshold = action === this.aim ? CONTROL_TUNING.skillAimDeadzone : 7;
-      action.angle = Math.hypot(dx, dy) >= threshold ? screenAngle(dx, dy, this.getLocalMech()?.team) : null;
-    } else if (e.target === this.canvas && e.pointerType === 'mouse') {
-      this.canvas.style.cursor = this.grab(e) ? 'grab' : '';
-      this.cursor = { x: e.clientX, y: e.clientY };
-      this.updateMouseAngle();
-    }
-  }
-
-  updateMouseAngle() {
-    if (!this.aim?.key || !this.cursor) return;
-    this.aim.angle = computeMouseWorldAngle(this, this.cursor.x, this.cursor.y);
-  }
-
-  end(e, fire) {
-    if (this.drag?.id === e.pointerId) {
-      this.endPlacement(fire);
-      this.drag = null;
-    }
-    if (this.aim?.id !== e.pointerId) return;
-    if (fire) this.cast(this.slot, this.aim.angle);
-    else {
-      this.aim = null;
-      this.renderer.setSkillAim(null);
-      this.dirty = true;
-    }
-  }
-
-  isRotated() { return false; }
-  getLocalMech() { return this.world.getLocalMech(); }
-  getCamera() { return this.renderer.camera; }
-  getLogicalSize() { return { w: this.renderer.logicalW, h: this.renderer.logicalH }; }
-  pickTarget(x, y) { return this.renderer.pickTarget(x, y); }
-
-  tick(dt) {
-    if (!this.world || document.hidden) return;
-    if (this.drag?.unit) {
-      if (this.dirty || this.aim || this.art !== artRevision) this.paint();
+    const action = this.drag;
+    if (!action) {
+      if (e.pointerType === 'mouse') this.canvas.style.cursor = this.grab(e) ? 'grab' : '';
       return;
     }
-    const pilot = this.getLocalMech();
-    const dx = this.directions.has('d') - this.directions.has('a');
-    const dy = this.directions.has('s') - this.directions.has('w');
-    // Keyboard diagonals follow the road, just like the main battle.
-    const angle = dx || dy ? teamAngle(Math.atan2(dy, dx), pilot.team) : this.drag?.angle;
-    pilot.moveThrottle = Number.isFinite(angle) ? 1 : 0;
-    if (pilot.moveThrottle) {
-      pilot.targetAngle = angle;
-      this.running = Math.max(this.running, .6);
+    if (action.id !== e.pointerId) return;
+    this.consume(e);
+    if (!action.moved && Math.hypot(e.clientX - action.x, e.clientY - action.y) < 4) return;
+    action.moved = true;
+    const { unit, origin, sx, sy } = action;
+    const rect = this.canvas.getBoundingClientRect();
+    const x = clamp(e.clientX, rect.left + 28, rect.right - 28) - action.x;
+    const y = clamp(e.clientY, rect.top + 30, rect.bottom - 28) - action.y;
+    placePracticeTarget(this.world, unit, origin.x + x * sx, origin.y + y * sy);
+    const { camp } = this;
+    if (camp?.kind === 'overlord' && (camp.alive || camp.dropTime > 0)) {
+      this.help.textContent = inFangRing(camp, unit)
+        ? '对手在圈内' : '对手在圈外';
+    } else {
+      this.help.textContent = isOnWater(this.world, unit) ? '水上 · 击退更远' : '岸上 · 普通击退';
     }
-    if (!this.dirty && this.art === artRevision && !this.aim && this.running <= 0) return;
-    if (this.running > 0) {
-      const step = Math.min(.06, dt);
-      const count = Math.ceil(step * 60);
-      for (let i = 0; i < count; i++) this.world.simulate(step / count);
-      this.world.drainEvents();
-      if (pilot.featHits > this.hits && pilotFeat(pilot)) {
-        this.hits = pilot.featHits;
-        this.help.textContent = pilotFeat(pilot) + ' · 拖动对手，换个角度再试';
-      } else if (pilot.waterPushes > this.pushes) {
-        this.pushes = pilot.waterPushes;
-        this.help.textContent = '借水击退 ' + this.pushes + ' 次 · 金线外的青色箭头是水的推力';
-      } else if (pilot.allyHealing > this.healing && pilot.ownSkill === 'greed') {
-        this.healing = pilot.allyHealing;
-        this.help.textContent = '已为同伴恢复 ' + Math.round(this.healing) + ' 点生命 · 让同伴留在青圈里';
+    this.dirty = true;
+  }
+
+  endPlacement(commit) {
+    if (!this.drag) return;
+    const { unit, origin, moved, id } = this.drag;
+    if (!commit) Object.assign(unit, origin);
+    else if (moved) stopPracticePush(unit);
+    this.drag = null;
+    if (this.canvas.hasPointerCapture(id)) this.canvas.releasePointerCapture(id);
+    this.canvas.style.cursor = '';
+    if (moved) {
+      // A retry can start before the next frame. Rebuild the hit targets
+      // now so a cancelled drag never turns into steering the pilot.
+      this.help.textContent = this.camp ? this.drillHint(this.world.getLocalMech()) : this.hint;
+      this.paint();
+    }
+  }
+
+  drillHint(pilot) {
+    const { tower, camp, world } = this;
+    if (camp?.alive) {
+      if (inFangRing(camp, pilot)) return '守住圈 · 击败穷奇';
+      if (world.mechs.some(m => m.team !== pilot.team && !m.dead && inFangRing(camp, m))) return '先进圈再打穷奇';
+      return this.hint;
+    }
+    if (!tower) return pilot.blueBuffTimer > 0 ? '回气加快 · 无需拾取' : '归位再练';
+    if (tower.destroyed) return '已破外塔 · 归位再练';
+    if (tower.lockedTargetId === pilot.id) return '塔已锁定你 · 退圈';
+    if (!world.minions.length) return '兵线已断 · 归位再练';
+    if (camp) {
+      if (camp.dropTime > 0) {
+        if (pilot.ghostTimer > 0) return '现形后占圈';
+        if (!inFangRing(camp, pilot)) return '走进金圈 · 夺牙';
+        return fangControl(camp, world.mechs).contested ? '把对手逼出圈' : '守住圈 · 等牙落地';
       }
+      if (pilot.overlordBuffTimer > 0) {
+        return world.minions.some(u => ledByFang(u, world.mechs)) ? '金圈小兵 · 攻城翻倍'
+          : '持牙靠近' + laneName(tower.lane, pilot.team) + '小兵';
+      }
+      if (world.mechs.some(m => m.team !== pilot.team && m.overlordBuffTimer > 0)) return '对手夺牙 · 归位再练';
+      return '牙已消散 · 归位再练';
+    }
+    return hasSiegeWave(tower, world.minions) ? '塔已破甲 · 跟兵进攻' : '等盾兵先入塔圈';
+  }
+
+  feedback(pilot) {
+    if (this.tower || this.camp) {
+      const hint = this.drillHint(pilot);
+      if (this.help.textContent !== hint) this.help.textContent = hint;
+    } else if (pilot.featHits > this.hits && pilotFeat(pilot)) {
+      this.hits = pilot.featHits;
+      this.help.textContent = pilotFeat(pilot);
+    } else if (pilot.waterPushes > this.pushes) {
+      this.pushes = pilot.waterPushes;
+      this.help.textContent = '借水击退 ' + this.pushes + ' 次';
+    } else if (pilot.allyHealing > this.healing && pilot.ownSkill === 'greed') {
+      this.healing = pilot.allyHealing;
+      this.help.textContent = '为同伴恢复 ' + Math.round(this.healing) + ' 点';
+    }
+  }
+
+  tick(dt) {
+    if (document.hidden) return;
+    const world = this.world;
+    const pilot = world.getLocalMech();
+    const step = Math.min(.06, dt);
+    if (pilot.moveThrottle || pilot.input.attackHeld) this.resume(.8);
+    if (world._camPeek || this.renderer._skillAim) this.cameraTime = 1.4;
+    const active = !this.drag && !this.suspended;
+    if (active && this.running > 0) {
+      const count = Math.ceil(step * 60);
+      for (let i = 0; i < count; i++) world.simulate(step / count);
+      this.app._drainWorldAudioAndHaptics();
+      this.feedback(pilot);
       this.running -= step;
-      if (this.world.mechs.some(m => m.dead)) {
+      if ((this.tower && !this.tower.destroyed && world.minions.length) || this.camp?.dropTime > 0) this.resume(1);
+      if (pilot.dead || (!this.tower && world.mechs.some(m => m.dead))) {
         this.defeatedFor += step;
-        this.running = Math.max(this.running, .1);
+        this.resume(.2);
         if (this.defeatedFor > 1.2) return this.reset();
       }
+    } else if (active && this.cameraTime > 0) {
+      world.updateCamera(step);
+      this.cameraTime -= step;
+    } else if (!this.dirty && this.art === artRevision && this.layout === this.app._hudLayout && this.renderer.camera) {
+      return;
     }
     this.paint();
   }
 
   paint() {
-    const world = this.world;
-    const { w, h } = this.getLogicalSize();
-    const pilot = this.getLocalMech();
-    // Keep the crossing in view at first, but let the pilot roam the valley.
-    world.camX = pilot.x - clamp((pilot.x - world.worldW / 2) * .44, -144, 144);
-    world.camY = pilot.y - clamp((pilot.y - world.worldH / 2) * .44, -75, 75) - 40 * viewSign(pilot.team);
-    world.camZoom = Math.min(w / 710, h / (575 * GROUND_SCALE));
-    if (this.aim || this.drag?.moved) {
-      this.updateMouseAngle();
-      const angle = this.aim?.angle ?? null;
-      const basic = this.slot === -1 ? basicAttackPlan(world, pilot, angle) : null;
-      this.renderer.setSkillAim({ slot: this.slot, angle, manual: Number.isFinite(angle), basic });
-    }
-    this.renderer.render(world, { practice: true });
+    this.app.hud.syncHUD(this.world);
+    this.app.hud.syncSkillPads(this.world);
+    this.app.renderWorld();
     this.art = artRevision;
+    this.layout = this.app._hudLayout;
     this.dirty = false;
   }
 
   destroy() {
     this.abort.abort();
-    this.observer.disconnect();
-    this.renderer?.destroy();
+    this.clearInput();
+    this.app.world = this.menu;
+    this.app.practice = null;
+    this.app.hud.shell.removeAttribute('data-practice');
+  }
+
+  close() {
+    this.destroy();
+    this.app.returnToMenu();
+    document.getElementById('try-skill').focus({ preventScroll: true });
   }
 }

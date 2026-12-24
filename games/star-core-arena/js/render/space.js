@@ -73,6 +73,20 @@ export function halo(ctx, x, y, w, h, color, opacity = 1) {
   ctx.globalAlpha = alpha;
 }
 
+// Same gilded, hooked silhouette in the lair, by the carrier and on the map.
+export function drawFang(ctx, x, y, size) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.scale(size, size);
+  ctx.lineJoin = 'round';
+  polygon(ctx, [-17, -18, -9, -26, 11, -25, 17, -18, 14, 2, 5, 17, -15, 26,
+    -6, 9, -6, -4], '#f6b44c', '#503423', 4);
+  polygon(ctx, [-14, -14, 5, -13, 6, 0, 0, 13, -15, 26, -6, 9, -6, -4], '#fff9d5');
+  polygon(ctx, [-18, -20, -9, -27, 9, -26, 18, -20, 16, -12, -14, -12], '#d58c37', '#ffe588', 2);
+  gem(ctx, 1, -18, 5, 6, '#205661', '#fff6ae');
+  ctx.restore();
+}
+
 export function caption(ctx, text, x, y, fill = '#fff9dc', size = 14) {
   ctx.font = '700 ' + size + 'px system-ui, sans-serif';
   ctx.textAlign = 'center';

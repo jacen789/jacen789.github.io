@@ -253,7 +253,7 @@ export function stepGhostSiphon(world, mech, dt) {
 }
 
 export function applyTacticalBuff(world, target, sk, caster = null) {
-  if (!target) return;
+  if (!target) return 0;
   if (sk.speedDur > 0) target.hasteTimer = Math.max(target.hasteTimer || 0, sk.speedDur);
   if (sk.ghostDur > 0) target.ghostTimer = Math.max(target.ghostTimer || 0, sk.ghostDur);
   if (sk.shieldDur > 0) {
@@ -266,15 +266,29 @@ export function applyTacticalBuff(world, target, sk, caster = null) {
     const excludeSlot = target === caster && Number.isInteger(sk.slot) ? sk.slot : -1;
     refundCasterCd(target, sk.cdRefund, excludeSlot);
   }
-  if (sk.growth > 0) {
-    growMech(world, target, sk.growth, 3);
-  }
   if (sk.healHp > 0) {
     const gained = healMech(world, target, sk.healHp, '#4ade80', caster);
     if (gained > 0 && world?.spawnBurst) {
       world.spawnBurst(target.x, target.y, '#4ade80', 5, 1, { shape: 'cross', secondary: '#bbf7d0' });
     }
+    return gained;
   }
+  return 0;
+}
+
+// Each song pays for healing, never for casting into an empty lane.
+// Pay the singer once even when several patients include the singer.
+export function applyHealingSong(world, caster, radius, song) {
+  let healed = false;
+  forEachAllyInRadius(world, caster.x, caster.y, caster.team, radius, ally => {
+    const gained = applyTacticalBuff(world, ally, song, caster);
+    if (ally !== caster) {
+      world.addVfxArc?.(caster.x, caster.y, ally.x, ally.y, '#facc15', 'blessing', .32);
+      if (gained > 0) growMech(world, ally, song.growth, 3);
+    }
+    if (gained > 0) healed = true;
+  });
+  if (healed) growMech(world, caster, song.growth, 3);
 }
 
 export function blastOpposingRadius(world, cx, cy, ownerId, team, opts = {}, caster = null) {
@@ -686,18 +700,7 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
     }
   } else if (kind === 'gold_vault') {
     const gR = Math.round((sk.radius || 320) * tier.scale);
-    forEachAllyInRadius(world, caster.x, caster.y, team, Math.round((sk.teamRadius || gR) * tier.scale), (ally) => {
-      applyTacticalBuff(world, ally, {
-        cdRefund: sk.cdRefund || 0.9,
-        growth: sk.growth || 2,
-        healHp: sk.healHp || 0,
-        clearStun: Boolean(sk.clearStun),
-        slot: sk.slot,
-      }, caster);
-      if (ally !== caster) {
-        world.addVfxArc?.(caster.x, caster.y, ally.x, ally.y, '#facc15', 'blessing', 0.34);
-      }
-    });
+    applyHealingSong(world, caster, Math.round(sk.teamRadius * tier.scale), sk);
     blastOpposingRadius(world, caster.x, caster.y, ownerId, team, {
       radius: gR,
       push: sk.push || 80,

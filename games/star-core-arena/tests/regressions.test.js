@@ -74,6 +74,9 @@ test('Base Crystal destruction ends match cleanly while hero kills start Fountai
   const redTurret = getTeamTurret(world, 1);
   const redBase = getTeamBase(world, 1);
   damageStructure(world, redTurret, 5000, local.id);
+  damageStructure(world, redBase, 50000, local.id);
+  assert.equal(world.state, 'playing', 'an intact inner tower still protects the jade');
+  damageStructure(world, getTeamTurret(world, 1), 5000, local.id);
   damageStructure(world, redBase, 5000, local.id);
   assert.equal(world.state, 'gameover');
   assert.equal(world.gameoverVictory, true);
@@ -90,6 +93,7 @@ test('Base Crystal destruction ends match cleanly while hero kills start Fountai
   const blueTurret = getTeamTurret(world2, 0);
   const blueBase = getTeamBase(world2, 0);
   damageStructure(world2, blueTurret, 5000, bot2.id);
+  damageStructure(world2, getTeamTurret(world2, 0), 5000, bot2.id);
   damageStructure(world2, blueBase, 5000, bot2.id);
   assert.equal(world2.state, 'gameover');
   assert.equal(world2.gameoverVictory, false);
@@ -111,6 +115,7 @@ test('stepBarrageArrows and stepSniperBeams halt immediately after Base-destroyi
   const redBase1 = getTeamBase(w1, 1);
   redTurret1.destroyed = true;
   redTurret1.hp = 0;
+  Object.assign(getTeamTurret(w1, 1), { destroyed: true, hp: 0 });
   redBase1.hp = 5;
   bots1[0].x = 1200;
   bots1[0].y = 1400;
@@ -169,6 +174,7 @@ test('stepBarrageArrows and stepSniperBeams halt immediately after Base-destroyi
   const redBase2 = getTeamBase(w2, 1);
   redTurret2.destroyed = true;
   redTurret2.hp = 0;
+  Object.assign(getTeamTurret(w2, 1), { destroyed: true, hp: 0 });
   local2.x = redBase2.x - 100;
   local2.y = redBase2.y;
   redBase2.hp = 5;

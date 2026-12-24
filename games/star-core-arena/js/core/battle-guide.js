@@ -1,4 +1,13 @@
+import { ARENA_NEUTRAL_CAMPS, FANG_DROP_SECONDS, FANG_LAND_SECONDS, FANG_REACH, FANG_TAKE_RADIUS, LANES, laneName } from './constants.js';
+import { closestLane } from './lanes.js';
+import { isMechIntangible } from './skill-targeting.js';
+
 export const STAR_HITS = 4;
+
+const rewards = { blue_buff: '回气', red_buff: '疾行', tyrant: '强攻', overlord: '夺牙' };
+export const CAMP_LABELS = Object.freeze(Object.fromEntries(
+  ARENA_NEUTRAL_CAMPS.map(c => [c.kind, c.name + ' · ' + rewards[c.kind]])
+));
 
 export function isAssisted(world, pilot) {
   return Boolean(pilot && world.soloAssist && !world.duelMode && !world.aiEnabled && pilot.id === world.localMechId);
@@ -9,6 +18,70 @@ export function pilotTimeScale(world) {
   return isAssisted(world, pilot) && pilot.slowUntil > world.simTime ? .55 : 1;
 }
 
+// Bots yield an active hunt. After a boss fight a nearby player gets
+// first refusal only if no opponent is close enough to contest the fang.
+export function leaveCampToAlly(camp, unit, heroes = []) {
+  if (unit.kind !== 'bot') return false;
+  if (camp.alive) return !camp.isBoss && camp.hunterTeam === unit.team && camp.combatDelay > 0;
+  if (camp.kind !== 'overlord' || !(camp.dropTime > FANG_DROP_SECONDS - 3)) return false;
+  let companion = false;
+  for (const m of heroes) {
+    if (m.dead || Math.hypot(m.x - camp.x, m.y - camp.y) > 310) continue;
+    if (m.team !== unit.team) return false;
+    if (m.kind !== 'bot' && !m.aiAuto) companion = true;
+  }
+  return companion;
+}
+
+export function inFangRing(camp, hero) {
+  return camp.kind === 'overlord' && (camp.alive || camp.dropTime > 0) &&
+    (camp.x - hero.x) ** 2 + (camp.y - hero.y) ** 2 <= FANG_TAKE_RADIUS ** 2;
+}
+
+// Read after movement, and again on the projected scene for the ring.
+// Pushing the last opponent out can immediately win a contested fang.
+export function fangControl(camp, heroes) {
+  if (camp.kind !== 'overlord' || camp.alive || !(camp.dropTime > 0)) {
+    return { flight: 0, contested: false, carrier: null };
+  }
+  const flight = Math.max(0, 1 - (FANG_DROP_SECONDS - camp.dropTime) / FANG_LAND_SECONDS);
+  let carrier = null, nearest = FANG_TAKE_RADIUS ** 2;
+  for (const hero of heroes) {
+    if (isMechIntangible(hero) || hero.hp <= 0 || !inFangRing(camp, hero)) continue;
+    if (carrier && carrier.team !== hero.team) return { flight, contested: true, carrier: null };
+    const distance = (camp.x - hero.x) ** 2 + (camp.y - hero.y) ** 2;
+    if (distance > nearest || leaveCampToAlly(camp, hero, heroes)) continue;
+    carrier = hero;
+    nearest = distance;
+  }
+  return { flight, contested: false, carrier: flight > 0 ? null : carrier };
+}
+
+export function ledByFang(soldier, heroes = []) {
+  return heroes.some(h => !h.dead && h.team === soldier.team && h.overlordBuffTimer > 0 &&
+    (h.x - soldier.x) ** 2 + (h.y - soldier.y) ** 2 <= FANG_REACH ** 2);
+}
+
+export function frontTower(structures, team, lane = 'mid') {
+  return structures?.find(s => s.kind === 'turret' && s.team === team &&
+    (s.lane || 'mid') === lane && !s.destroyed && s.hp > 0) || null;
+}
+
+export function breachedLane(structures, team) {
+  return LANES.find(lane => !frontTower(structures, team, lane));
+}
+
+export function protectsJade(structures, team) {
+  return !breachedLane(structures, team);
+}
+
+// Hero aggro and armour are independent. Hitting a defender draws fire
+// even while a surviving soldier is keeping the tower vulnerable.
+export function hasSiegeWave(building, soldiers) {
+  return soldiers?.some(u => u.alive && u.team !== building.team &&
+    (u.x - building.x) ** 2 + (u.y - building.y) ** 2 <= building.attackRange ** 2) ?? false;
+}
+
 // Only public objectives and the local pilot's condition can influence this cue.
 export function battleGoal(structures, local) {
   if (!local || local.dead || !structures?.length) return null;
@@ -17,8 +90,13 @@ export function battleGoal(structures, local) {
   if (base && intact(base) && base.underAttackCd > 0) {
     return { target: base, label: '回防灵玉' };
   }
-  const tower = structures.find(s => s.team !== local.team && s.kind === 'turret' && intact(s));
-  if (tower) return { target: tower, label: '攻破守护塔' };
+  const lane = closestLane(local);
+  const open = breachedLane(structures, 1 - local.team);
+  const tower = frontTower(structures, 1 - local.team, lane);
+  if (tower && (!open || (open !== lane && Math.hypot(local.x - tower.x, local.y - tower.y) < 560))) {
+    const label = lane === 'mid' ? '攻破' : laneName(lane, local.team);
+    return { target: tower, label: label + tower.name };
+  }
   const crystal = structures.find(s => s.team !== local.team && s.kind === 'base' && intact(s));
   return crystal ? { target: crystal, label: '摧毁敌玉' } : null;
 }
@@ -48,6 +126,10 @@ export function assistPrompt(world, pilot, touch) {
     return '点此撤回\n生命告急';
   }
   if (pilot.following) return (pilot.moveThrottle ? '你来带路' : '松手停下') + '\n' + meter;
+  if (pilot.input?.attackHeld && pilot.huntTarget?.dropTime > 0) {
+    return inFangRing(pilot.huntTarget, pilot) ? '守圈中\n松手停攻' : '进圈夺牙\n松手停攻';
+  }
+  if (pilot.input?.attackHeld && pilot.huntTarget?.alive) return '打野中\n松手停攻';
   if (pilot.input?.attackHeld) return '普攻中\n' + meter;
   if (pilot.moveThrottle && world.simTime < 7 && !pilot.damageDealt) return '跟队\n自动普攻';
   if (!world.simTime) return touch ? '点此跟队\n或长按普攻' : '点此跟队\n或按住 J';

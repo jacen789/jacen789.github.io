@@ -13,7 +13,14 @@ test('both teams get actionable directions as structures are destroyed or threat
     const tower = battleGoal(buildings, local).target;
     assert.equal(tower.kind, 'turret');
     assert.notEqual(tower.team, team);
+    assert.equal(tower.role, 'outer');
+    assert.equal(battleGoal(buildings, local).label, '攻破外塔');
     tower.destroyed = true;
+    const inner = battleGoal(buildings, local);
+    assert.equal(inner.target.role, 'inner');
+    assert.equal(inner.target.team, 1 - team);
+    assert.equal(inner.label, '攻破内塔');
+    inner.target.hp = 0;
     assert.equal(battleGoal(buildings, local).target.kind, 'base');
     const base = buildings.find(s => s.team === team && s.kind === 'base');
     base.underAttackCd = 3;
@@ -39,13 +46,13 @@ test('the HUD uses the shared match clock for guests and the simulation clock fo
   world.startSolo({ heroIdx: 0, team: 0 });
   hud.syncHUD(world, { multiplayerActive: true, matchTimeMs: 65750 });
   assert.equal(hud.elClock.textContent, '01:05');
-  assert.equal(hud.elGoal.textContent, '攻破守护塔');
+  assert.equal(hud.elGoal.textContent, '攻破外塔');
   world.simTime = 9;
   hud.syncHUD(world, { multiplayerActive: true, matchTimeMs: 0 });
   assert.equal(hud.elClock.textContent, '00:00');
   hud.syncHUD(world);
   assert.equal(hud.elClock.textContent, '00:09');
-  assert.equal(hud.elGoal.textContent, '攻破守护塔');
+  assert.equal(hud.elGoal.textContent, '攻破外塔');
 });
 
 test('pre-match edits stay in the host seat until a friend joins', async () => {

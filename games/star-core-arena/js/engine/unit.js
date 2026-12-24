@@ -44,17 +44,21 @@ export function clearGuidance(unit) {
   unit.following = false;
   unit.autoFollow = false;
   unit.assistHold = 0;
+  unit.huntTarget = null;
 }
 
-// Both teams face along the diagonal. Distances are measured from the front
-// of the formation, with the lane offset perpendicular to that direction.
-export function deployInLane(unit, anchor, advance, lane) {
-  const dir = (unit.team === 0 ? 1 : -1) * Math.SQRT1_2;
-  unit.x = anchor.x + (advance + lane) * dir;
-  unit.y = anchor.y + (lane - advance) * dir;
-  unit.angle = unit.targetAngle = Math.atan2(-dir, dir);
-  unit.dirX = dir;
-  unit.dirY = -dir;
+// Advance along the road and leave an opening for the first wave.
+export function deployInLane(unit, anchor, advance, offset) {
+  const sign = unit.team === 0 ? 1 : -1;
+  const vertical = (anchor.lane === 'top' && unit.team === 0) || (anchor.lane === 'bottom' && unit.team === 1);
+  const side = anchor.lane && anchor.lane !== 'mid';
+  const dx = sign * (side ? Number(!vertical) : Math.SQRT1_2);
+  const dy = -sign * (side ? Number(vertical) : Math.SQRT1_2);
+  unit.x = anchor.x + advance * dx - offset * dy;
+  unit.y = anchor.y + advance * dy + offset * dx;
+  unit.angle = unit.targetAngle = Math.atan2(dy, dx);
+  unit.dirX = dx;
+  unit.dirY = dy;
   unit.trail.clear();
   unit.trail.pushHead(unit.x, unit.y);
 }
@@ -359,10 +363,9 @@ export function createMech({
     hitFlashTimer: 0,
     recentDamageTimer: 0,
     recentHits: 0,
+    focusDamage: 0,
     shieldCharges: 0,
     voltStunTimer: 0,
-    overdriveTimer: 0,
-    coolantTimer: 0,
 
     attackCd: 0,
     attackCombo: 0,
@@ -502,7 +505,7 @@ export function stepUnitDash(world, mech, dt) {
 export function computeMechSpeed(mech, baseSpeed, frostFx = { frosted: false, slowMult: 1 }) {
   const tier = getMechTier(mech);
   const isGhost = (mech.ghostTimer || 0) > 0;
-  const ringMult = (mech.ringBoostTimer || 0) > 0 ? SKILL_CONFIG.ringMult : 1;
+  const stride = mech.redBuffTimer > 0 ? MOBA_BUFF_CONFIG.strideSpeedMult : 1;
   const ghostMult = isGhost ? (tier.ghostSpeedMult || SKILL_CONFIG.ghostSpeedMult) : 1;
   const frenzyMult = (mech.frenzyTimer || 0) > 0 ? tier.frenzyMult : 1;
   const hasteMult = (mech.hasteTimer || 0) > 0 ? (SKILL_CONFIG.hasteSpeedMult || 1.25) : 1;
@@ -512,12 +515,12 @@ export function computeMechSpeed(mech, baseSpeed, frostFx = { frosted: false, sl
     (mech.pulsePushTime || 0) > 0
       ? 0.45
       : !isGhost && (mech.voltStunTimer || 0) > 0
-        ? 0.55
+        ? 0.68
         : 1.0;
   if (frostFx?.frosted) {
     envMult = Math.min(envMult, frostFx.slowMult);
   }
-  return baseSpeed * modMult * ringMult * ghostMult * frenzyMult * hasteMult * tyrantMult * envMult;
+  return baseSpeed * modMult * stride * ghostMult * frenzyMult * hasteMult * tyrantMult * envMult;
 }
 
 export function computeTurnRate(mech, baseSpeed, speed, frostFx = { frosted: false }) {

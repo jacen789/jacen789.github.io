@@ -6,9 +6,9 @@ import {
   TEAM_BLUE,
   TEAM_RED,
 } from '../core/constants.js';
-import { teamPalette } from '../core/roster.js';
+import { getLengthTier, teamPalette } from '../core/roster.js';
 import { computeMatchScore } from '../core/match-score.js';
-import { getMechLength, getMechTier } from './unit.js';
+import { getMechLength } from './unit.js';
 
 export function buildLeaderboardEntries(world) {
   const local = world.getLocalMech();
@@ -23,7 +23,7 @@ export function buildLeaderboardEntries(world) {
     if (seen.has(key)) continue;
     seen.add(key);
     const len = Math.max(getMechLength(sn), sn.netLen || 0);
-    const tier = getMechTier({ body: { length: len - 1 } });
+    const tier = getLengthTier(len);
     const st = world.getHeroStat(sn.team, hIdx) || { kills: 0, deaths: 0, assists: 0, damageDealt: 0, healingDone: 0 };
     const dst = sn.playerId >= 0 ? world.duelStats?.[sn.playerId] : null;
     const item = {
@@ -44,8 +44,6 @@ export function buildLeaderboardEntries(world) {
       healingDone: sn.kind !== 'bot' ? Math.max(dst?.healingDone || 0, sn.healingDone || 0) : Math.max(sn.healingDone || 0, st.healingDone || 0),
       length: len,
       level: tier.level,
-      majorTier: tier.majorTier,
-      shortTier: tier.shortTier,
       alive: world.state !== 'gameover' && !sn.dead,
       respawnTimer: sn.dead ? Number((sn.respawnTimer || 0).toFixed(1)) : 0,
       mvpBadge: '',
@@ -62,7 +60,7 @@ export function buildLeaderboardEntries(world) {
     const hero = HERO_ROSTER[hIdx] || HERO_ROSTER[DEFAULT_HERO_IDX];
     const st = world.getHeroStat(p.team, hIdx) || { kills: 0, deaths: 0, assists: 0, damageDealt: 0, healingDone: 0 };
     const pLen = p.retainLen || 5;
-    const tier = getMechTier({ body: { length: pLen - 1 } });
+    const tier = getLengthTier(pLen);
     const item = {
       heroIdx: hIdx,
       name: hero.name,
@@ -81,8 +79,6 @@ export function buildLeaderboardEntries(world) {
       healingDone: st.healingDone || 0,
       length: pLen,
       level: tier.level,
-      majorTier: tier.majorTier,
-      shortTier: tier.shortTier,
       alive: false,
       mvpBadge: '',
     };
@@ -116,8 +112,6 @@ export function buildLeaderboardEntries(world) {
       healingDone: st.healingDone || 0,
       length: 5,
       level: 1,
-      majorTier: 1,
-      shortTier: '1-1',
       alive: false,
       mvpBadge: '',
     };

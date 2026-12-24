@@ -1,3 +1,4 @@
+import { hasSiegeWave } from '../core/battle-guide.js';
 import {
   ARENA_FOUNTAINS,
   HEAD_R,
@@ -25,7 +26,6 @@ export function createThreatScratch() {
     bossAoes: [],
     fountainHazards: [],
     structureHazards: [],
-    meteor: null,
   };
 }
 
@@ -44,7 +44,6 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
   const bossAoes = out.bossAoes; bossAoes.length = 0;
   const fountainHazards = out.fountainHazards; fountainHazards.length = 0;
   const structureHazards = out.structureHazards; structureHazards.length = 0;
-  out.meteor = null;
 
   const mechList = snapshot.mechs || snapshot.enemies || snapshot.ghosts || [];
 
@@ -163,7 +162,8 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
     const bodyR = (st.r || 36) + HEAD_R + 10;
     let laserDanger = false;
     if (st.team !== selfTeam) {
-      const allyTanking = allies.some((a) => Math.hypot(a.x - st.x, a.y - st.y) <= (st.attackRange || 280));
+      const allyTanking = hasSiegeWave(st, snapshot.minions) ||
+        allies.some((a) => Math.hypot(a.x - st.x, a.y - st.y) <= (st.attackRange || 280));
       const lockedSelf = st.lockedTargetId === self.id;
       const heatDanger = lockedSelf && ((st.targetHeatStacks || 0) >= 1 || hpRatio < 0.58);
       laserDanger = heatDanger || (!allyTanking && hpRatio < 0.48);
@@ -271,16 +271,6 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
         locked: isLockedOrFiring,
       });
     }
-  }
-
-  const me = snapshot.meteorEvent;
-  if (me) {
-    out.meteor = {
-      x: me.x,
-      y: me.y,
-      r: me.r || 115,
-      timer: me.timer || 1,
-    };
   }
 
   return out;

@@ -23,7 +23,7 @@ import { MultiplayerController } from './net/multiplayer.js';
 import { CareerStore } from './platform/career.js';
 import { loadPlayerProfile, savePlayerProfile } from './platform/profile-store.js';
 import { ScreenAwake } from '../../../shared/screen-awake.js';
-import { bindDialogFallback, closeDialog, openDialog } from '../../../shared/app-kit.js';
+import { bindDialogFallback, openDialog } from '../../../shared/app-kit.js';
 import { readStorageItem, writeStorageItem } from './platform/storage.js';
 import { GameRenderer } from './render/renderer.js';
 import {
@@ -100,7 +100,8 @@ export class StarCoreArenaApp {
       attackButton: document.getElementById('btn-attack'),
       isRotated: () => this.isCssLandscapeRotated(),
       isDuelActive: () => this.multiplayer.active,
-      getState: () => this.world.state,
+      isPractice: () => Boolean(this.practice),
+      getState: () => this._screenBlocked ? 'blocked' : this.world.state,
       getLocalMech: () => this.world.getLocalMech(),
       pickTarget: (x, y) => this.renderer.pickTarget(x, y),
       getCamera: () => this.renderer.camera || ({
@@ -129,7 +130,7 @@ export class StarCoreArenaApp {
       onTouchActivity: (act) => this._handleTouchActivity(act),
       onCycleCameraMode: () => this.cycleCameraMode(),
       onPause: () => this.togglePause(),
-      onRestart: () => this._requestRestartFromHotkey(),
+      onRestart: () => this.practice ? this.practice.reset() : this._requestRestartFromHotkey(),
       onToggleSound: () => this.toggleSound(),
       onToggleBGM: () => this.toggleBGM(),
       onToggleAI: () => this.toggleAI(),
@@ -276,9 +277,13 @@ export class StarCoreArenaApp {
     };
 
     bindBtn('try-skill', () => {
-      this.practice ??= new TrainingGround(document.getElementById('practice'));
+      if (this._screenBlocked || this.practice || this.world.state !== 'menu' || this.multiplayer.active) return;
+      this.practice = new TrainingGround(this);
       this.practice.open(this.soloHeroIdx, TEAM_BLUE, this.soloCoreMod, this.lobby.activeSkillSlot);
     });
+    bindBtn('practice-reset', () => this.practice?.reset());
+    bindBtn('practice-scene', () => this.practice?.switchScene());
+    bindBtn('practice-close', () => this.practice?.close());
     bindBtn('btn-start', () => this.startGame(false));
     bindBtn('btn-start-ai', () => this.startGame(true));
     bindBtn('solo-assist', () => this._toggleAssist());
@@ -424,9 +429,10 @@ export class StarCoreArenaApp {
       this._screenBlocked = detail.blocked;
       this.input.resetInputs();
       this._handleSkillAim(null);
-      this.practice?.clearInput();
       this.world.setCameraPeek?.(null);
-      if (this.multiplayer.active) {
+      if (this.practice) {
+        if (detail.blocked) this.practice.suspend();
+      } else if (this.multiplayer.active) {
         this.multiplayer.setViewportBlocked(detail.blocked);
       } else if (detail.blocked && this.world.state === 'playing') {
         this.togglePause();
@@ -447,7 +453,7 @@ export class StarCoreArenaApp {
       if (gameLayout) this._resizeObserver.observe(gameLayout);
       // Takeover, fullscreen and system insets can all change the HUD
       // without resizing the viewport. Include its safe-area padding.
-      for (const element of document.querySelectorAll('.top-bar, #minimap-space, #hud-strip, .top-actions, .dock-space, .battle-dock, #hud-kill-feed')) {
+      for (const element of document.querySelectorAll('.top-bar, #minimap-space, #hud-strip, #practice, .top-actions, .dock-space, .battle-dock, #hud-kill-feed')) {
         this._resizeObserver.observe(element, { box: 'border-box' });
       }
     }
@@ -507,7 +513,7 @@ export class StarCoreArenaApp {
       return { x: (b.left - rect.left) * sx, y: (b.top - rect.top) * sy, w: b.width * sx, h: b.height * sy };
     };
     const map = box(bar.querySelector('#minimap-space'));
-    const score = box(bar.querySelector('#hud-strip'));
+    const score = box(bar.querySelector(this.practice ? '#practice' : '#hud-strip'));
     const notice = score && {
       x: score.x, y: score.y + score.h, h: 22 * sy,
       w: Math.max(score.w, Math.min(234, rect.width * .32) * sx),
@@ -525,6 +531,11 @@ export class StarCoreArenaApp {
   }
 
   _closeOpenPopovers() {
+    if (this.practice) {
+      if (this.practice.drag) this.practice.endPlacement(false);
+      else this.practice.close();
+      return true;
+    }
     let closed = false;
     if (typeof document !== 'undefined') {
       const guideEl = document.getElementById('controls-guide');
@@ -614,6 +625,7 @@ export class StarCoreArenaApp {
 
   _handleAutoPause() {
     if (this._screenBlocked) return;
+    if (this.practice) return this.practice.suspend();
     if (this.multiplayer?.active && this.multiplayer.connected && this.multiplayer.match) {
       if (this.multiplayer.match.phase === 'over') return;
       if ((this.multiplayer.players?.length || 0) >= 3) {
@@ -641,7 +653,7 @@ export class StarCoreArenaApp {
 
   _syncScreenAwake() {
     const activePlay = this.world.state === 'playing' || this.world.state === 'countdown';
-    this.screenAwake.setWanted(activePlay && !this._screenBlocked);
+    this.screenAwake.setWanted(activePlay && !this._screenBlocked && !this.practice?.suspended);
     this._handleWakeStatus(this.screenAwake.status);
   }
 
@@ -742,6 +754,7 @@ export class StarCoreArenaApp {
   requestSkill(slot = 2, aimAngle = null) {
     if (this.world.state !== 'playing') return false;
     const validAim = Number.isFinite(aimAngle) ? aimAngle : null;
+    if (this.practice) return this.practice.cast(slot, validAim);
     if (this.multiplayer.active && this.multiplayer.connected && !this.multiplayer.host) {
       this.multiplayer.triggerSkill(slot, validAim);
       this.vibrate(10);
@@ -764,6 +777,10 @@ export class StarCoreArenaApp {
       return true;
     }
     const local = this.world.getLocalMech();
+    if (this.practice) {
+      local.recoverCd = 0;
+      this.practice.resume();
+    }
     const ok = this.world.requestRecover(local);
     if (ok) this.vibrate(12);
     this.hud.syncSkillPads(this.world);
@@ -784,6 +801,7 @@ export class StarCoreArenaApp {
   requestBasicAttack(aimAngle = null) {
     if (this.world.state !== 'playing') return false;
     const validAim = Number.isFinite(aimAngle) ? aimAngle : null;
+    if (this.practice) return this.practice.cast(-1, validAim);
     if (this.multiplayer.active && this.multiplayer.connected && !this.multiplayer.host) {
       this.multiplayer.triggerBasicAttack?.(validAim);
       return true;
@@ -821,6 +839,7 @@ export class StarCoreArenaApp {
 
   startGame(aiEnabled = false) {
     if (this._screenBlocked) return;
+    this.practice?.close();
     if (this.multiplayer.active) {
       this.multiplayer.leaveRoom();
     }
@@ -858,6 +877,7 @@ export class StarCoreArenaApp {
   }
 
   returnToMenu(fromMultiplayer = false) {
+    if (this.practice) return this.practice.close();
     if (!fromMultiplayer && this.multiplayer.active) {
       this.multiplayer.leaveRoom();
       return;
@@ -882,6 +902,7 @@ export class StarCoreArenaApp {
   }
 
   togglePause() {
+    if (this.practice) return this.practice.suspended ? this.practice.resume() : this.practice.suspend();
     if (this._screenBlocked && this.world.state !== 'playing') return;
     if (this.multiplayer.active && this.multiplayer.connected && this.multiplayer.match) {
       this.multiplayer.togglePause();
@@ -1207,17 +1228,14 @@ export class StarCoreArenaApp {
       }
       return;
     }
-    if (this.practice?.dialog.open) {
-      if (this.world.state === 'menu' && !this.multiplayer.active) {
-        this.practice.tick(dt);
-        return;
-      }
-      closeDialog(this.practice.dialog);
-    }
     this.renderer.recordFrameTime(dt);
     if (this.world.state === 'playing' && !this.world.aiEnabled) {
       this.input.applyHeldKeys(false);
       this.input.updateCursorAim?.();
+    }
+    if (this.practice) {
+      this.practice.tick(dt);
+      return;
     }
 
     if (this.multiplayer.active && this.multiplayer.connected && this.multiplayer.match) {
@@ -1250,7 +1268,7 @@ export class StarCoreArenaApp {
       const maxHp = local?.maxHp || 100;
       const baseThreatened = Boolean((this.world.structures || []).some((s) => s.kind === 'base' && !s.destroyed && s.maxHp > 0 && s.hp / s.maxHp <= 0.55));
       const danger = Boolean((local && !local.dead && local.hp / maxHp <= 0.32) || baseThreatened);
-      const boosting = Boolean(local && ((local.frenzyTimer || 0) > 0 || (local.hasteTimer || 0) > 0 || (local.ringBoostTimer || 0) > 0));
+      const boosting = Boolean(local && ((local.frenzyTimer || 0) > 0 || (local.hasteTimer || 0) > 0 || (local.redBuffTimer || 0) > 0));
       this.sound.setBGMMood({ danger, boosting });
 
       const mpLive = Boolean(this.multiplayer.active && this.multiplayer.connected && this.multiplayer.match);
@@ -1275,14 +1293,18 @@ export class StarCoreArenaApp {
     if (this.world.state !== 'menu' || !this._menuRendered) {
       if (this.world.state === 'menu') this._menuRendered = true;
       else this._menuRendered = false;
-      this.renderer.render(this.world, {
-        topBarClearance: this.getTopBarClearance(),
-        hudLayout: this._hudLayout,
-        touchAiming: this._touchAiming,
-        multiplayer: this.multiplayer.getCanvasOverlayState(),
-        showThumbAlerts: this.world.cameraMode !== 'standard' || Boolean(this._isTouchDevice),
-      });
+      this.renderWorld();
     }
+  }
+
+  renderWorld() {
+    this.renderer.render(this.world, {
+      topBarClearance: this.getTopBarClearance(),
+      hudLayout: this._hudLayout,
+      touchAiming: this._touchAiming,
+      multiplayer: this.multiplayer.getCanvasOverlayState(),
+      showThumbAlerts: this.world.cameraMode !== 'standard' || Boolean(this._isTouchDevice),
+    });
   }
 
   destroy() {
@@ -1292,9 +1314,9 @@ export class StarCoreArenaApp {
       this._rafId = 0;
     }
     this._resizeObserver?.disconnect?.();
+    this.practice?.destroy();
     this.input.destroy();
     this.lobby.destroy?.();
-    this.practice?.destroy();
     this.hud.destroy?.();
     this.renderer.destroy?.();
     this.screenAwake.destroy();

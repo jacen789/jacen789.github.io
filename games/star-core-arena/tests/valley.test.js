@@ -28,7 +28,6 @@ function spar(skill = 'pulse') {
   const enemy = w.mechs.find(m => m.team !== p.team);
   w.mechs = [p, enemy];
   // The river target would otherwise pick up a random orb and change max HP.
-  w.energyOrbs.length = 0;
   w._worldMaintainCd = Infinity;
   for (const [i, m] of w.mechs.entries()) {
     Object.assign(m, {

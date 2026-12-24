@@ -1,7 +1,8 @@
 import {
   CANVAS_H,
   CANVAS_W,
-  MECHA_PICKUP_TYPES,
+  FANG_SECONDS,
+  WILD_BLESSING_SECONDS,
   SKILL_TYPES,
 } from '../core/constants.js';
 import { clamp } from '../core/math.js';
@@ -15,12 +16,10 @@ const EFFECTS = [
   ['woundTimer', '重伤', 2.5, '#ff878b'],
   ['recoverTimer', '恢复', 3.5, '#63e793'],
   ...Object.values(SKILL_TYPES).map(meta => [meta.id + 'Timer', meta.name, meta.duration, meta.color]),
-  ['overdriveTimer', '增伤', MECHA_PICKUP_TYPES.overdrive.duration, '#fb923c'],
-  ['coolantTimer', '回气', MECHA_PICKUP_TYPES.coolant.duration, '#ecc553'],
-  ['blueBuffTimer', '蓝灵', 35, '#59bff8'],
-  ['redBuffTimer', '赤灵', 35, '#ff827d'],
+  ['blueBuffTimer', '回气', WILD_BLESSING_SECONDS, '#59bff8'],
+  ['redBuffTimer', '疾行', WILD_BLESSING_SECONDS, '#ffbc68'],
   ['tyrantBuffTimer', '烛龙', 40, '#ffbd58'],
-  ['overlordBuffTimer', '穷奇', 45, '#53ddea'],
+  ['overlordBuffTimer', '穷奇牙', FANG_SECONDS, '#ffd268'],
 ];
 
 // Use the same logical rectangle to place the status panel and to keep

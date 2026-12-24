@@ -362,15 +362,15 @@ test('holo-decoys pass smoothly through capsule walls without obstacle bounce', 
   assert.ok(signedSide > 0, `holo-decoy should cross wall center cleanly (signedSide=${signedSide})`);
 });
 
-test('180s Overdrive transition, meteor timer trigger, and VFX decay', () => {
+test('180s boss transition, no timed bonuses, and VFX decay', () => {
   const world = new SimulationWorld();
   world.startSolo({ heroIdx: 4, team: TEAM_BLUE, aiEnabled: false });
   assert.equal(world.overdrivePhaseActive, false);
 
   world.simTime = 35;
-  world._meteorTimer = 0.02;
   world.simulate(0.05);
-  assert.ok(world.meteorEvent !== null, 'orbital meteor event triggers when timer expires after 30s');
+  assert.ok(world.neutrals.every(camp => !camp.dropTime));
+  assert.ok(world.mechs.every(m => !m.redBuffTimer && !m.blueBuffTimer));
 
   world.simTime = 179.95;
   world.simulate(0.1);
@@ -439,9 +439,9 @@ test('respawn panel credits the killer even without a damage breakdown', () => {
 
 });
 
-test('sound engine exposes playback status and HUD names spirit power', () => {
+test('sound engine exposes playback status and HUD names level and experience', () => {
   assert.equal(typeof SoundEngine.prototype.isBGMPlaying, 'function');
   const hudCode = fs.readFileSync(path.join(GAME_ROOT, 'js', 'ui', 'hud.js'), 'utf8');
-  assert.equal(hudCode.includes('<span>灵力</span>'), true);
+  assert.ok(hudCode.includes('<span>等级</span>') && hudCode.includes('<span>经验</span>'));
   assert.equal(hudCode.includes('<span>长</span>'), false);
 });

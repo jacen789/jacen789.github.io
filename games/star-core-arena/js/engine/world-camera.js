@@ -59,7 +59,7 @@ export function setCameraPeek(world, peek) {
 function getPilotZoom(world, local, mode, aimActive = false) {
   // Keep the pilot easy to identify on a phone. An explicit wide-angle
   // selection still shows the whole lane, as it does in online play.
-  const guided = isAssisted(world, local) && mode.id !== 'wide';
+  const guided = (isAssisted(world, local) || world.practice?.guidedView) && mode.id !== 'wide';
   const length = getMechLength(local);
   const growth = Math.max(guided ? .96 : .84, 1 - Math.max(0, length - 12) * .0014);
   const aim = aimActive ? (mode.aimZoomDelta || -.05) : 0;

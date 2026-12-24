@@ -92,38 +92,18 @@ export function delayCasterCd(mech, amount) {
 }
 
 export function checkLocalTierPopup(world, mech) {
-  if (!world || mech.id !== world.localMechId) {
-    mech.growthTier = getMechTier(mech).tier;
-    return;
-  }
-  const t = getMechTier(mech);
-  const prevIdx = mech.growthTier || 0;
-  if (t.tier > prevIdx) {
-    mech.growthTier = t.tier;
-    const prevMajor = LENGTH_TIERS[prevIdx]?.majorTier || 1;
-    const isMajorUp = t.majorTier > prevMajor;
-    if (mech.id === world.localMechId && isMajorUp) {
-      world.addPopup(mech.x, mech.y, t.majorName, '#ffe088', 1.15, .9);
-    }
-    if (isMajorUp || t.level >= 25) {
-      if (typeof world.addShockwave === 'function') {
-        world.addShockwave(mech.x, mech.y, 155, t.majorTier >= 4 ? '#fde047' : '#38bdf8', 'ring', { radius: 18, alpha: 0.95 });
-      } else {
-        world.shockwaves.push({
-          x: mech.x,
-          y: mech.y,
-          radius: 18,
-          maxRadius: 155,
-          color: t.majorTier >= 4 ? '#fde047' : '#38bdf8',
-          alpha: 0.95,
-        });
-      }
-      world.pushSound('streak', t.majorTier >= 5 ? 8 : t.majorTier >= 3 ? 5 : 3);
-      if (t.majorTier >= 4) world.spawnBurst(mech.x, mech.y, RAINBOW, 22);
-    }
-  } else {
-    mech.growthTier = t.tier;
-  }
+  const current = getMechTier(mech);
+  const previous = LENGTH_TIERS[mech.growthTier || 0];
+  mech.growthTier = current.tier;
+  if (!world || mech.id !== world.localMechId || current.tier <= previous.tier) return;
+  const maxed = current.level === LENGTH_TIERS.length;
+  if (!maxed && current.evoStage === previous.evoStage) return;
+  const caption = current.level + (maxed ? '级 · 满级' : '级 · 招式强化');
+  world.addPopup(mech.x, mech.y, caption, '#ffe088', 1.15, .9);
+  const color = current.evoStage >= 3 ? '#fde047' : '#38bdf8';
+  world.addShockwave?.(mech.x, mech.y, 155, color, 'ring', { radius: 18, alpha: .95 });
+  world.pushSound('streak', current.evoStage >= 4 ? 8 : current.evoStage >= 2 ? 5 : 3);
+  if (current.evoStage >= 3) world.spawnBurst(mech.x, mech.y, RAINBOW, 22);
 }
 
 export function growMech(world, mech, count = 1, color = 2) {
@@ -193,8 +173,8 @@ export function bounceMechOnCrash(mech, hitWall = false, sourcePt = null) {
 }
 
 export function stripTail(world, target, count, attackerId, ringColor = '#fb7185', popupPrefix = '') {
-  if (!target || !(count > 0)) return 0;
-  const minKeepLen = target.kind === 'local' ? 5 : 4;
+  if (!target || target.dead || !(count > 0)) return 0;
+  const minKeepLen = getMechTier(target).minLen;
   const curLen = getMechLength(target);
   const maxDrain = Math.max(0, curLen - minKeepLen);
   const drained = Math.min(Math.round(count), maxDrain);
@@ -222,7 +202,7 @@ export function stripTail(world, target, count, attackerId, ringColor = '#fb7185
   if (world && target.id === world.localMechId) {
     target.growthTier = getMechTier(target).tier;
   } else if (world && attackerId === world.localMechId && popupPrefix) {
-    world.addPopup(target.x, target.y, `失去${drained}灵力`, ringColor, 1.04, 0.85);
+    world.addPopup(target.x, target.y, `经验 −${drained}`, ringColor, 1.04, 0.85);
   }
   return drained;
 }

@@ -51,7 +51,7 @@ function arrow(p) {
 }
 
 const locations = [
-  'fountains', 'bushes', 'boostRings', 'portals', 'pendingSpawns', 'energyOrbs',
+  'fountains', 'bushes', 'portals', 'pendingSpawns',
   'groundDecals', 'blazeZones', 'minimapPings', 'shockwaves', 'particles', 'popups',
 ];
 
@@ -65,7 +65,6 @@ export function sceneForTeam(world, team) {
     structures: world.structures.map(building),
     neutrals: world.neutrals.map(target),
     minions: world.minions?.map(guard),
-    meteorEvent: world.meteorEvent && turn(world.meteorEvent),
     decoys: world.decoys.map(facing),
     castFlares: world.castFlares?.map(facing),
     afterimages: world.afterimages?.map(facing),

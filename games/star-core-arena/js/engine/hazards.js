@@ -1,8 +1,6 @@
 import {
   ARENA_OBSTACLES,
-  ENERGY_ORB_CONFIG,
   HEAD_R,
-  MECHA_PICKUP_TYPES,
   SEG_SPACING,
   SKILL_CONFIG,
   TEAM_RED,
@@ -23,7 +21,6 @@ import {
   damageMech,
   getMineHit,
   growMech,
-  healMech,
   refundCasterCd,
 } from './combat.js';
 import { damageFieldTarget, damageStructure, fieldTargets } from './objectives.js';
@@ -347,114 +344,8 @@ export function stepDecoys(world, dt) {
   }
 }
 
-export function collectWorldPickups(world, mech) {
+export function tryPortal(world, mech) {
   if (!world || !mech || mech.dead) return;
-
-  if (world.energyOrbs && world.energyOrbs.length > 0) {
-    const basePickR = ENERGY_ORB_CONFIG.pickupRadius || 34;
-    for (let oi = world.energyOrbs.length - 1; oi >= 0; oi--) {
-      const orb = world.energyOrbs[oi];
-      if (!orb) continue;
-      const hitR = (orb.r || basePickR) + HEAD_R * 0.5;
-      const dx = mech.x - orb.x;
-      const dy = mech.y - orb.y;
-      if (Math.abs(dx) <= hitR && Math.abs(dy) <= hitR && dx * dx + dy * dy <= hitR * hitR) {
-        world.energyOrbs.splice(oi, 1);
-        const kind = orb.kind || (orb.isDrop ? 'salvage' : 'repair');
-        const spec = MECHA_PICKUP_TYPES[kind] || MECHA_PICKUP_TYPES.repair;
-        const val = orb.value ?? spec.value ?? ENERGY_ORB_CONFIG.ambientValue ?? 3;
-        const healAmt = orb.healHp ?? spec.healHp ?? ENERGY_ORB_CONFIG.healHp ?? 8;
-        const cdRef = orb.cdRefund ?? spec.cdRefund ?? ENERGY_ORB_CONFIG.cdRefund ?? 0.4;
-        const col = orb.color || spec.color || '#38bdf8';
-        const secCol = orb.accent || spec.accent || '#fde047';
-
-        // Cleanse debuffs BEFORE healing on repair kit so heavy wound doesn't cut repair value
-        if (kind === 'repair' || spec.cleanse) {
-          mech.voltStunTimer = 0;
-          mech.woundTimer = 0;
-        }
-        growMech(world, mech, val, 2);
-        if (healAmt > 0) healMech(world, mech, healAmt, kind === 'repair' ? '#4ade80' : col, mech);
-        if (cdRef > 0) refundCasterCd(mech, cdRef);
-
-        if (kind === 'overdrive') {
-          mech.overdriveTimer = Math.max(mech.overdriveTimer || 0, spec.duration || 6.0);
-          mech.attackCombo = Math.min(2, (mech.attackCombo || 0) + 1);
-        } else if (kind === 'shield') {
-          mech.shieldTimer = Math.max(mech.shieldTimer || 0, spec.duration || 4.0);
-          mech.shieldCharges = Math.max(mech.shieldCharges || 0, spec.shieldCharges || 1);
-        } else if (kind === 'coolant') {
-          mech.recoverCd = Math.max(0, (mech.recoverCd || 0) - cdRef);
-          mech.coolantTimer = Math.max(mech.coolantTimer || 0, spec.duration || 5.0);
-        } else if (kind === 'salvage') {
-          const ext = spec.extendBuffSec || 1.5;
-          if ((mech.overdriveTimer || 0) > 0) mech.overdriveTimer += ext;
-          if ((mech.coolantTimer || 0) > 0) mech.coolantTimer += ext;
-        }
-
-        world.spawnBurst(orb.x, orb.y, col, kind === 'salvage' ? 8 : 11, 1, { shape: 'spark', secondary: secCol });
-        if (kind !== 'salvage' && mech.kind !== 'bot') {
-          const swStyle = kind === 'shield' ? 'warp' : 'ring';
-          if (typeof world.addShockwave === 'function') {
-            world.addShockwave(orb.x, orb.y, 82, col, swStyle, { radius: 14, alpha: 0.88 });
-          } else {
-            world.shockwaves.push({ x: orb.x, y: orb.y, radius: 14, maxRadius: 82, color: col, style: swStyle, alpha: 0.88 });
-          }
-        }
-
-        if (mech.id === world.localMechId) {
-          let soundEv = 'pickup';
-          let popupText = `灵力 +${val}`;
-          if (kind === 'repair') {
-            soundEv = 'heal';
-            popupText = '净化回血';
-          } else if (kind === 'overdrive') {
-            soundEv = 'boost';
-            popupText = '增伤疾射';
-          } else if (kind === 'shield') {
-            soundEv = 'shieldBlock';
-            popupText = '护盾 +1';
-          } else if (kind === 'coolant') {
-            soundEv = 'emp';
-            popupText = '回气';
-          }
-          world.pushSound(soundEv);
-          world.addPopup(orb.x, orb.y, popupText, col, 1.06, 1.05);
-        }
-      }
-    }
-  }
-
-  for (const ring of world.boostRings) {
-    if (ring.cd > 0) continue;
-    const ringHit = HEAD_R + ring.r - 4;
-    const rdx = mech.x - ring.x;
-    const rdy = mech.y - ring.y;
-    if (Math.abs(rdx) <= ringHit && Math.abs(rdy) <= ringHit && rdx * rdx + rdy * rdy <= ringHit * ringHit) {
-      ring.cd = SKILL_CONFIG.ringCd;
-      mech.ringBoostTimer = SKILL_CONFIG.ringDuration;
-      mech.voltStunTimer = 0;
-      const rCd = SKILL_CONFIG.ringCdRefund || 1.0;
-      refundCasterCd(mech, rCd);
-      if (mech.id === world.localMechId) {
-        world.pushSound('boost');
-        world.pushVibrate(14);
-        world.spawnBurst(ring.x, ring.y, '#38bdf8', 12, 1, { shape: 'spark', secondary: '#e0f2fe' });
-        world.addPopup(ring.x, ring.y, '乘风', '#7dd3fc', 1.18, 1.2);
-      }
-      if (mech.playerId >= 0) {
-        world.pushNetFx('ring', mech.playerId, ring.x, ring.y);
-      }
-      if (mech.kind !== 'bot') {
-        if (typeof world.addShockwave === 'function') {
-          world.addShockwave(ring.x, ring.y, 104, '#38bdf8', 'warp', { radius: 16, alpha: 0.92 });
-        } else {
-          world.shockwaves.push({ x: ring.x, y: ring.y, radius: 16, maxRadius: 104, color: '#38bdf8', style: 'warp', alpha: 0.92 });
-        }
-      }
-    }
-  }
-
   if (mech.kind !== 'bot' && world.portals && world.portals.length === 2 && world.portals[0].cd <= 0 && world.portals[1].cd <= 0) {
     const portalHit = HEAD_R + SKILL_CONFIG.portalR - 6;
     const portalHit2 = portalHit * portalHit;

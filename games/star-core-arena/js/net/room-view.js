@@ -9,7 +9,7 @@ import {
   TEAM_BLUE,
   TEAM_RED,
 } from '../core/constants.js';
-import { buildBalanced5v5Roster, lineupChanged, teamPalette, teamRows } from '../core/roster.js';
+import { buildBalanced5v5Roster, getLengthTier, lineupChanged, teamPalette, teamRows } from '../core/roster.js';
 import {
   loadPlayerProfile,
   sanitizeProfileName,
@@ -480,7 +480,7 @@ export class RoomViewController {
         hdr.append(
           this._span('duel-stat-val left', '阵营 · 玩家'),
           this._span('duel-stat-label', 'K/D/A'),
-          this._span('duel-stat-val right', '伤害 · 灵力')
+          this._span('duel-stat-val right', '伤害 · 等级')
         );
         nodes.push(hdr);
         const sorted = summary.players.slice().sort(
@@ -499,7 +499,7 @@ export class RoomViewController {
           const mvpBadge = summary.mvpId === p.id ? ' 👑MVP' : summary.svpId === p.id ? ' ⭐SVP' : '';
           const sL = this._span(`duel-stat-val left${p.id === localId ? ' lead' : ''}`, `${teamOrb} ${p.name || playerName(p.id ?? 0)} (${hero.name})${mvpBadge}`);
           const sM = this._span('duel-stat-label', `${p.kills}/${p.deaths}/${p.assists || 0}`);
-          const sR = this._span('duel-stat-val right', `${Math.round(p.damageDealt || 0)}伤 · ${p.maxLen}灵`);
+          const sR = this._span('duel-stat-val right', `${Math.round(p.damageDealt || 0)}伤 · ${getLengthTier(p.maxLen).level}级`);
           row.append(sL, sM, sR);
           nodes.push(row);
         }
@@ -516,7 +516,7 @@ export class RoomViewController {
           ['对决击杀', pMy.pvpKills, pOpp.pvpKills, 'high'],
           ['击杀敌方', pMy.botKills, pOpp.botKills, 'high'],
           ['阵亡次数', pMy.deaths, pOpp.deaths, 'low'],
-          ['峰值灵力', pMy.maxLen, pOpp.maxLen, 'high'],
+          ['本局等级', getLengthTier(pMy.maxLen).level, getLengthTier(pOpp.maxLen).level, 'high'],
           ['最高连杀', `×${pMy.maxCombo}`, `×${pOpp.maxCombo}`, 'high', pMy.maxCombo, pOpp.maxCombo],
         ];
         for (const [label, vL, vR, rule, rawL = vL, rawR = vR] of rows) {

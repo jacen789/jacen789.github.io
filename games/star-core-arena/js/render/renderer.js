@@ -169,10 +169,11 @@ export class GameRenderer {
     }
   }
 
-  pickTarget(x, y) {
+  pickTarget(x, y, candidates = null) {
     let best = null;
     let distance = Infinity;
     for (const point of this.targets) {
+      if (candidates && !candidates.includes(point.actor)) continue;
       const dx = x - point.x;
       const dy = y - point.y;
       const d = (dx * dx + dy * dy) / (point.radius * point.radius);
@@ -253,10 +254,11 @@ export class GameRenderer {
     const { bounds = [], map, notice, stick, cancel } = viewState.hudLayout || {};
     const scale = lw / (this.canvas.clientWidth || lw);
     const uiScale = Math.max(1, scale);
-    const panel = viewState.practice ? null : layoutStatusPanel(this._statusPanel,
+    const panel = layoutStatusPanel(this._statusPanel,
       world, local, map || this.minimapRect, stick?.y ?? lh - 126 * uiScale, uiScale);
-    const hasNotice = !local?.dead && (world.banner || world._camPeek?.active);
-    const hudBounds = viewState.practice ? [] : [...bounds, map || this.minimapRect];
+    // Drills have a single live prompt in the score slot.
+    const hasNotice = !local?.dead && ((!world.practice && world.banner) || world._camPeek?.active);
+    const hudBounds = [...bounds, map || this.minimapRect];
     if (hasNotice && notice) hudBounds.push(notice);
     if (panel) hudBounds.push(panel);
     if (viewState.touchAiming && cancel) hudBounds.push(cancel);
@@ -267,7 +269,7 @@ export class GameRenderer {
       targets: this.targets, tags: [], width: lw, height: lh, camera,
     };
     drawBattlefield(ctx, field, view);
-    if (!viewState.practice && !this._skillAim) drawObjectiveCue(ctx, field, observer, elapsed);
+    if (!world.practice && !this._skillAim) drawObjectiveCue(ctx, field, observer, elapsed);
     if (field.barrageArrows?.length) drawBarrageArrows(ctx, field.barrageArrows, view);
     if (field.slashArcs?.length) drawSlashArcs(ctx, field.slashArcs, view);
     if (field.vfxArcs?.length) drawVfxArcs(ctx, field.vfxArcs, view);
@@ -289,10 +291,6 @@ export class GameRenderer {
 
     ctx.restore();
 
-    if (viewState.practice) {
-      ctx.restore();
-      return;
-    }
     drawScreenVignette(ctx, world, local, this.sprites, lw, lh);
     drawEdgeRadar(ctx, field, myTeam, camX, camY, zoom, lw, lh);
     drawThumbZoneAlerts(ctx, field, myTeam, camX, camY, zoom, Boolean(viewState.showThumbAlerts), lw, lh);

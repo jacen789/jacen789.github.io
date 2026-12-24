@@ -6,6 +6,8 @@
 
 [首页](../index.html) 和[游戏入口](star-core-arena/index.html) 共享地图几何与存储键。普通访问进入备战，`?demo=1` 观看示范，`#room=房间号` 填入邀请。加入好友房仍需手动确认。旧邀请的文件地址只做同款跳转。
 
+[战场地图](../shared/arena-map.js) 是兵道、建筑和野怪位置的共同来源。[路线计算](star-core-arena/js/core/lanes.js) 负责沿路行进与就近选路。[攻守判定](star-core-arena/js/core/battle-guide.js) 供实战、[试招](star-core-arena/js/engine/practice.js)和画面提示共用。
+
 ## 修改与检查
 
 1. 在 [js/core](star-core-arena/js/core/) 维护神兽、技能和地面坐标。碰撞及命中归 [js/engine](star-core-arena/js/engine/)，画面与预瞄共用相同几何。联机需同步双方能观察到的变化。

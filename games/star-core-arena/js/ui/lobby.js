@@ -303,9 +303,9 @@ export class LobbyView {
     setTxt('hero-spot-wall', this._getHeroWallInfo(hero));
     const ultimate = kit[2];
     setTxt('hero-spot-counter', '对手应对 · ' + ultimate.counter);
-    setTxt('hero-spot-growth', '每 8 灵力升一级。' + ultimate.perLevel);
+    setTxt('hero-spot-growth', '清兵、打野、拆塔、参战获得经验。' + ultimate.perLevel);
     for (const [tier, cue] of Object.entries(ultimate.milestones)) {
-      setTxt('hero-spot-ms-' + tier, (tier - 1) * 40 + ' 灵力 · ' + cue);
+      setTxt('hero-spot-ms-' + tier, ((tier - 1) * 5 + 1) + ' 级 · ' + cue);
     }
 
     this.skills = [aa, ...kit];

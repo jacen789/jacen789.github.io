@@ -1,6 +1,7 @@
 import { teamPalette } from '../core/roster.js';
 import {
   RIVER_BANKS,
+  LANE_PATHS,
   ARENA_BASES,
   ARENA_BUSHES,
   ARENA_FOUNTAINS,
@@ -8,10 +9,10 @@ import {
   ARENA_OBSTACLES,
   ARENA_TURRETS,
   CANVAS_W,
-  MECHA_PICKUP_TYPES,
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
+import { drawFang } from './space.js';
 import { roundRectPath } from './nameplate.js';
 
 function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mmH) {
@@ -33,14 +34,10 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
   ctx.strokeStyle = 'rgba(181, 210, 212, 0.2)';
   ctx.lineWidth = 176 * sx;
   ctx.beginPath();
-  ctx.moveTo(200 * sx, (WORLD_H - 200) * sy);
-  ctx.lineTo((WORLD_W - 200) * sx, 200 * sy);
-  ctx.moveTo(200 * sx, (WORLD_H - 200) * sy);
-  ctx.lineTo(200 * sx, 200 * sy);
-  ctx.lineTo((WORLD_W - 200) * sx, 200 * sy);
-  ctx.moveTo(200 * sx, (WORLD_H - 200) * sy);
-  ctx.lineTo((WORLD_W - 200) * sx, (WORLD_H - 200) * sy);
-  ctx.lineTo((WORLD_W - 200) * sx, 200 * sy);
+  for (const path of Object.values(LANE_PATHS)) {
+    ctx.moveTo(path[0].x * sx, path[0].y * sy);
+    for (const p of path) ctx.lineTo(p.x * sx, p.y * sy);
+  }
   ctx.stroke();
 
   ctx.lineCap = 'round';
@@ -78,8 +75,8 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
     const col = st.destroyed ? 'rgba(100, 116, 139, 0.45)' : teamPalette(st.team, myTeam).color;
     const stX = st.x * sx;
     const stY = st.y * sy;
-    const stR = st.kind === 'base' ? 5.2 : 3.6;
-    const isAlert = !st.destroyed && (st.combatDelay || 0) > 2.5;
+    const stR = st.kind === 'base' ? 5.2 : st.role === 'inner' ? 4.2 : 3.5;
+    const isAlert = !st.destroyed && st.underAttackCd > 0;
     if (isAlert) {
       ctx.strokeStyle = '#fde047';
       ctx.lineWidth = 1.6;
@@ -95,6 +92,10 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
       ctx.lineTo(stX, stY + stR);
       ctx.lineTo(stX - stR, stY);
       ctx.closePath();
+      ctx.fill();
+    } else if (st.role === 'outer') {
+      ctx.beginPath();
+      ctx.arc(stX, stY, stR, 0, Math.PI * 2);
       ctx.fill();
     } else {
       ctx.fillRect(stX - stR * 0.85, stY - stR * 0.85, stR * 1.7, stR * 1.7);
@@ -118,7 +119,15 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
       // when the cyan boss moves to the near end of the opposite view.
       const r = Math.max(7, mmW * .05);
       ctx.beginPath();
-      if (camp.alive) {
+      if (camp.dropTime > 0) {
+        ctx.arc(cx, cy, r + 2, 0, Math.PI * 2);
+        ctx.fillStyle = '#33261b';
+        ctx.fill();
+        ctx.strokeStyle = '#ffe397';
+        ctx.lineWidth = 1.8;
+        ctx.stroke();
+        drawFang(ctx, cx, cy, r / 27);
+      } else if (camp.alive) {
         for (let i = 0; i < 8; i++) {
           const a = i * Math.PI / 4;
           const reach = i % 2 ? r * .46 : r;
@@ -170,30 +179,6 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
   ctx.lineWidth = 1;
   ctx.strokeRect(vx, vy, vw, vh);
 
-  for (const orb of world.energyOrbs || []) {
-    const kind = orb.kind || (orb.isDrop ? 'salvage' : 'repair');
-    const col = orb.color || MECHA_PICKUP_TYPES[kind]?.color || (orb.isDrop ? '#f59e0b' : '#7dd3fc');
-    const ox = orb.x * sx;
-    const oy = orb.y * sy;
-    ctx.fillStyle = col;
-    if (orb.isDrop || kind === 'salvage') {
-      ctx.beginPath();
-      ctx.arc(ox, oy, 1.8, 0, Math.PI * 2);
-      ctx.fill();
-    } else {
-      ctx.fillRect(ox - 1.8, oy - 1.8, 3.6, 3.6);
-    }
-  }
-
-  for (const ring of world.boostRings || []) {
-    if ((ring.cd || 0) > 0) continue;
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.8)';
-    ctx.lineWidth = 1.2;
-    ctx.beginPath();
-    ctx.arc(ring.x * sx, ring.y * sy, 2.5, 0, Math.PI * 2);
-    ctx.stroke();
-  }
-
   if (world.portals && world.portals.length === 2) {
     const [p0, p1] = world.portals;
     ctx.save();
@@ -212,15 +197,6 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
       ctx.fill();
     }
     ctx.restore();
-  }
-
-  if (world.meteorEvent) {
-    const me = world.meteorEvent;
-    const mp = 0.5 + 0.5 * Math.sin((world.elapsed || 0) * 14);
-    ctx.fillStyle = `rgba(253, 224, 71, ${0.65 + mp * 0.35})`;
-    ctx.beginPath();
-    ctx.arc(me.x * sx, me.y * sy, 3.8 + mp * 2.0, 0, Math.PI * 2);
-    ctx.fill();
   }
 
   if (Array.isArray(world.minimapPings)) {
@@ -268,6 +244,13 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
       ctx.lineTo(dx - 2.4, dy + 2.4);
       ctx.stroke();
       continue;
+    }
+    if (sn.overlordBuffTimer > 0 && (sn.team === myTeam || !world.isMechStealthedFrom?.(sn, myTeam))) {
+      ctx.strokeStyle = '#ffe397';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(sn.x * sx, sn.y * sy, 8, 0, Math.PI * 2);
+      ctx.stroke();
     }
     if (sn.id === world.localMechId) {
       local = sn;

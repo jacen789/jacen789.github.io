@@ -24,10 +24,11 @@ import {
   resolveObstacleCollision,
   resolveStructureCollision,
 } from './unit.js';
-import { damageMech, growMech, healMech, refundCasterCd } from './combat.js';
+import { damageMech, healMech } from './combat.js';
 import { fireBarrageSalvo, queueSniperShot } from './projectiles.js';
 import { dropBlazeMine } from './hazards.js';
 import {
+  applyHealingSong,
   applySkillToMech,
   applyTacticalBuff,
   blastOpposingRadius,
@@ -157,6 +158,9 @@ export function stepMechSkillTimers(world, mech, dt) {
   if ((mech.hitFlashTimer || 0) > 0) mech.hitFlashTimer = Math.max(0, mech.hitFlashTimer - dt);
   if ((mech.combatDelay || 0) > 0) mech.combatDelay = Math.max(0, mech.combatDelay - dt);
   if ((mech.castAnimTimer || 0) > 0) mech.castAnimTimer = Math.max(0, mech.castAnimTimer - dt);
+  if (mech.focusDamage > 0) {
+    mech.focusDamage = Math.max(0, mech.focusDamage - mech.maxHp * SKILL_CONFIG.focusDecay * dt);
+  }
   if ((mech.recentDamageTimer || 0) > 0) {
     mech.recentDamageTimer = Math.max(0, mech.recentDamageTimer - dt);
     if (mech.recentDamageTimer === 0) mech.recentHits = 0;
@@ -180,9 +184,7 @@ export function stepMechSkillTimers(world, mech, dt) {
     }
   }
 
-  const buffRegen =
-    ((mech.blueBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG?.blueRegen ?? 4) : 0) +
-    ((mech.overlordBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG?.overlordRegen ?? 8) : 0);
+  const buffRegen = mech.blueBuffTimer > 0 ? MOBA_BUFF_CONFIG.wingRegen : 0;
   if (buffRegen > 0 && (mech.hp ?? 0) > 0 && (mech.maxHp || 0) > 0 && mech.hp < mech.maxHp) {
     mech.hp = Math.min(mech.maxHp, mech.hp + buffRegen * woundHealMult * dt);
   }
@@ -307,18 +309,11 @@ export function stepMechSkillTimers(world, mech, dt) {
     if (mech.greedPulseCd <= 0) {
       mech.greedPulseCd = tier.greedPulseInterval || SKILL_CONFIG.greedPulseInterval || 1.5;
       const auraR = tier.greedAuraRadius || Math.round((SKILL_CONFIG.greedAuraRadius || 340) * tier.scale);
-      const pGrowth = tier.greedPulseGrowth || SKILL_CONFIG.greedPulseGrowth || 1;
-      const pRefund = tier.greedCdRefund || SKILL_CONFIG.greedCdRefund || 0.5;
-      const pHeal = SKILL_CONFIG.greedPulseHeal || 14;
       emitShockwave(world, mech.x, mech.y, auraR, '#facc15', 'gold', { radius: 18, alpha: 0.55, decay: 1.8 });
-      forEachAllyInRadius(world, mech.x, mech.y, casterTeam, auraR, (ally) => {
-        growMech(world, ally, pGrowth, 3);
-        const gained = healMech(world, ally, pHeal, '#4ade80', mech);
-        refundCasterCd(ally, pRefund);
-        if (ally !== mech) {
-          world.addVfxArc?.(mech.x, mech.y, ally.x, ally.y, '#facc15', 'blessing', 0.30);
-        }
-        if (gained > 0) world.spawnBurst(ally.x, ally.y, '#4ade80', 4, 1, { shape: 'cross' });
+      applyHealingSong(world, mech, auraR, {
+        growth: tier.greedPulseGrowth ?? SKILL_CONFIG.greedPulseGrowth,
+        cdRefund: tier.greedCdRefund ?? SKILL_CONFIG.greedPulseCdRefund,
+        healHp: SKILL_CONFIG.greedPulseHeal,
       });
       if (evo >= 3) {
         blastOpposingRadius(world, mech.x, mech.y, mech.id, casterTeam, {

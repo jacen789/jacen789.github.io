@@ -113,8 +113,12 @@ test('every network seat leaves the lower left spring and faces the upper right'
     assert.ok(Math.hypot(me.x - home.x, me.y - home.y) < home.r);
     near(me.angle, -Math.PI / 4);
     for (const s of field.structures) {
-      assert.equal(s.x < WORLD_W / 2, me.team === s.team);
-      assert.equal(s.y > WORLD_H / 2, me.team === s.team);
+      // All friendly buildings are on the pilot's side of the river.
+      assert.equal(s.x < s.y, me.team === s.team);
+      if (s.kind === 'base' || s.lane === 'mid') {
+        assert.equal(s.x < WORLD_W / 2, me.team === s.team);
+        assert.equal(s.y > WORLD_H / 2, me.team === s.team);
+      }
     }
   }
 });

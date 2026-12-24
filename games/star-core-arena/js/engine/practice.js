@@ -1,8 +1,12 @@
 import { createMulberry32 } from '../../../../shared/rng.js';
 import { HEAD_R, HERO_ROSTER, TEAM_BLUE, WORLD_H, WORLD_W } from '../core/constants.js';
+import { laneProjection } from '../core/lanes.js';
 import { clamp } from '../core/math.js';
 import { resolveObstacleCollision, resolveStructureCollision } from '../core/valley.js';
+import { spawnPortals } from './arena-events.js';
 import { performBasicAttack } from './basic-attack.js';
+import { deployFormation } from './minions.js';
+import { getTeamBase, getTeamTurret, initArenaNeutrals, initArenaStructures } from './objectives.js';
 import { syncMechMaxHp } from './progression.js';
 import { activateHeroSkill } from './skills.js';
 import { createMech } from './unit.js';
@@ -10,12 +14,14 @@ import { SimulationWorld } from './world.js';
 
 // Rehearse a real river fight without a second set of skill/target rules.
 // Rotate the whole crossing for red. Avoid mirroring the selected beast on a dummy.
-export function createPracticeWorld({ heroIdx, team, coreMod }) {
+export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', guidedView = false }) {
   const world = new SimulationWorld({ random: createMulberry32(28) });
+  world.practice = { scene, guidedView };
   world.state = 'playing';
   world.nextWave = Infinity;
-  world._worldMaintainCd = Infinity;
-  world._meteorTimer = Infinity;
+  initArenaStructures(world);
+  initArenaNeutrals(world);
+  spawnPortals(world);
   const flip = team !== TEAM_BLUE;
   function addUnit(index, enemy, x, y) {
     const playerId = world.mechs.length;
@@ -36,6 +42,40 @@ export function createPracticeWorld({ heroIdx, team, coreMod }) {
     const skill = HERO_ROSTER[heroIdx].skill === primary ? alternative : primary;
     return HERO_ROSTER.findIndex(hero => hero.skill === skill);
   };
+  if (scene === 'jungle') {
+    // Spawn just inside melee range. The opposite seat uses the
+    // corresponding alcove on the other side of the map.
+    const bird = world.neutrals.find(c => c.kind === 'blue_buff');
+    addUnit(heroIdx, false, bird.x - 112, bird.y + 88);
+    return world;
+  }
+  if (scene === 'fang') {
+    // Start at the last few hits. Both seats use the one real lair.
+    // The arriving wave and the adjacent tower keep their match stats.
+    const beast = world.neutrals.find(c => c.kind === 'overlord');
+    Object.assign(beast, { alive: true, hp: 42, respawnTimer: 0, combatDelay: 10 });
+    const x = flip ? WORLD_W - beast.x : beast.x;
+    const y = flip ? WORLD_H - beast.y : beast.y;
+    addUnit(heroIdx, false, x - 112, y + 88);
+    // Keep the path to the wave clear. Drag this rival into the pit
+    // before the last hit to try denying a claim with displacement.
+    addUnit(other('shield', 'pulse'), true, x + 125, y + 55);
+    const tower = getTeamTurret(world, 1 - team, 'bottom');
+    world.wave = 1;
+    deployFormation(world, team, laneProjection(tower, tower.lane, team).along - tower.attackRange - 1100, tower.lane);
+    return world;
+  }
+  if (scene === 'siege') {
+    // Use the normal lane and aggro rules. The pilot has time to go first
+    // or to wait for the two guards to enter the firing circle.
+    const tower = getTeamTurret(world, 1 - TEAM_BLUE);
+    const base = getTeamBase(world, TEAM_BLUE);
+    addUnit(heroIdx, false, tower.x - 182, tower.y + 302);
+    addUnit(other('shield', 'pulse'), true, tower.x + 140, tower.y + 75);
+    world.wave = 1;
+    deployFormation(world, team, Math.hypot(tower.x - base.x, tower.y - base.y) - tower.attackRange - 250);
+    return world;
+  }
   addUnit(heroIdx, false, 1282, 1442);
   addUnit(other('shield', 'pulse'), true, 1404, 1395);
   // Keep the first river push clear. The archer still returns fire, but
@@ -71,18 +111,20 @@ export function stopPracticePush(target) {
 
 export function castPracticeSkill(world, slot, angle = null) {
   const pilot = world.getLocalMech();
-  if (pilot.dead) return;
+  if (pilot.dead) return false;
+  let fired;
   if (slot === -1) {
     pilot.attackCd = 0;
-    performBasicAttack(world, pilot, angle);
+    fired = performBasicAttack(world, pilot, angle);
   } else {
     pilot.skillCooldowns[slot] = 0;
-    activateHeroSkill(world, pilot, slot, angle);
+    fired = activateHeroSkill(world, pilot, slot, angle);
   }
   // The archer answers. Blocking, dodging and clearing arrows have visible consequences.
   const archer = world.mechs[2];
-  if (!archer.dead) {
+  if (fired && archer && !archer.dead) {
     archer.input.attackAimAngle = Math.atan2(pilot.y - archer.y, pilot.x - archer.x);
     archer.input.attackQueued = true;
   }
+  return fired;
 }

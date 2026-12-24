@@ -1,4 +1,4 @@
-import { CORE_MODULES, DEFAULT_HERO_IDX } from './config.js';
+import { CORE_MODULES, DEFAULT_HERO_IDX, getLengthTier } from './config.js';
 import { HERO_KITS } from './skills-data.js';
 
 export const ROLE_ORDER = Object.freeze(['marksman', 'mage', 'warrior', 'assassin', 'support']);
@@ -20,7 +20,7 @@ export const ROLE_BASIC_ATTACK = Object.freeze({
     empoweredMult: 1.5,
     empoweredSlow: 0.22,
     empoweredStrip: 1,
-    desc: '远程高速灵羽箭 · 第3发穿甲增伤+减速+削减灵力（墙体阻挡）',
+    desc: '远程高速灵羽箭 · 第3发穿甲增伤+减速+削减经验（墙体阻挡）',
   }),
   mage: Object.freeze({
     name: '元素飞弹',
@@ -187,7 +187,7 @@ export function getHeroMaxHp(heroIdx, totalLen = 5, coreMod = null) {
   const idx = Number.isInteger(heroIdx) && heroIdx >= 0 && heroIdx < HERO_ROSTER.length ? heroIdx : DEFAULT_HERO_IDX;
   const role = HERO_ROSTER[idx]?.role || 'mage';
   const base = ROLE_BASE_HP[role] || 100;
-  const lv = Math.max(1, Math.min(25, Math.floor(Math.max(0, totalLen || 0) / 8) + 1));
+  const lv = getLengthTier(totalLen).level;
   const raw = base + (lv - 1) * HP_PER_LEVEL;
   if (!Number.isInteger(coreMod) || coreMod < 0 || coreMod >= CORE_MODULES.length) {
     return raw;

@@ -524,8 +524,8 @@ test('role-differentiated Spellblade grants distinct role bonuses across all 5 r
 
 test('several effect clocks fit between the map and joystick without spilling into the lane', () => {
   const world = { state: 'playing' };
-  const local = { woundTimer: 1, recoverTimer: 2, shieldTimer: 2, overdriveTimer: 2,
-    blueBuffTimer: 16, redBuffTimer: 8, coolantTimer: 3 };
+  const local = { woundTimer: 1, recoverTimer: 2, shieldTimer: 2, tyrantBuffTimer: 2,
+    blueBuffTimer: 16, redBuffTimer: 8, overlordBuffTimer: 3 };
   const map = { x: 8, y: 7, w: 76, h: 76 };
   const scratch = { effects: [] };
   const panel = layoutStatusPanel(scratch, world, local, map, 214, 1);

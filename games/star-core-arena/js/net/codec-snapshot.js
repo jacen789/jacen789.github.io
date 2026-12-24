@@ -9,6 +9,7 @@ import {
   MAX_ARENA_MECHS,
   MAX_MECH_LENGTH,
   SKILL_TIMER_KEYS,
+  FANG_DROP_SECONDS,
 } from '../core/constants.js';
 import { clamp, normalizeAngle } from '../core/math.js';
 import {
@@ -30,6 +31,7 @@ export const OWNER_NAME = Object.freeze(['h', 'r', 'a']);
 export const ARROW_STYLES = Object.freeze(['arrow', 'ice', 'poison', 'fireball', 'javelin', 'aa_bolt', 'aa_heavy', 'aa_orb']);
 
 const EXT_MAGIC = 0xa5;
+const BUILDINGS = ARENA_BASES.length + ARENA_TURRETS.length;
 
 export function styleToCode(style) {
   const idx = ARROW_STYLES.indexOf(style);
@@ -189,7 +191,6 @@ export function encodeStateBin(m, opts = {}) {
   const wins = Array.isArray(m.wins) ? m.wins : [0, 0];
   const hasSlow = opts.includeSlow !== undefined ? Boolean(opts.includeSlow) : true;
   const slowSeq = Number.isSafeInteger(opts.slowSeq) ? (opts.slowSeq & 0xffff) : (w._slowSeq || 0);
-  const hasMeteor = Array.isArray(w.mt) && w.mt.length >= 4;
   const hasPortals = hasSlow && Array.isArray(w.po) && w.po.length >= 5;
   let off = 0;
 
@@ -252,7 +253,7 @@ export function encodeStateBin(m, opts = {}) {
   };
 
   const hasMoba = (Array.isArray(w.stH) && w.stH.length > 0) || (Array.isArray(w.nu) && w.nu.length > 0);
-  const flags = (hasSlow ? 1 : 0) | (meta.paused ? 2 : 0) | (hasMeteor ? 4 : 0) | (hasPortals ? 8 : 0) | (hasMoba ? 16 : 0) | (meta.waitingForScreen ? 32 : 0);
+  const flags = (hasSlow ? 1 : 0) | (meta.paused ? 2 : 0) | (hasPortals ? 8 : 0) | (hasMoba ? 16 : 0) | (meta.waitingForScreen ? 32 : 0);
   u8(MSG_BIN_STATE);
   u8(flags);
   u16(meta.round || 0);
@@ -370,25 +371,7 @@ export function encodeStateBin(m, opts = {}) {
     u8(clamp(Math.round((z.m || 1.1) * 100), 0, 255));
   }
 
-  if (hasMeteor) {
-    i16(w.mt[0]);
-    i16(w.mt[1]);
-    u8(Math.min(255, Math.round((w.mt[2] || 0) * 10)));
-    u8(Math.min(255, Math.round((w.mt[3] || 3) * 10)));
-  }
-
   if (hasSlow) {
-    const rings = w.ri || [];
-    const rCount = Math.min(12, Math.floor(rings.length / 4));
-    u8(rCount);
-    for (let i = 0; i < rCount; i++) {
-      const k = i * 4;
-      i16(rings[k]);
-      i16(rings[k + 1]);
-      u8(Math.min(255, Math.round(rings[k + 2] || 0)));
-      u8(Math.min(255, Math.round((rings[k + 3] || 0) * 10)));
-    }
-
     const pending = w.pe || [];
     const peCount = Math.min(20, Math.floor(pending.length / 3));
     u8(peCount);
@@ -417,31 +400,21 @@ export function encodeStateBin(m, opts = {}) {
       u16(clamp(stArr[k + 2] || 0, 0, 65535));
       u16(clamp(stArr[k + 3] || 0, 0, 65535));
     }
-
-    const obs = Array.isArray(w.ob) ? w.ob : [];
-    const obCount = Math.min(24, Math.floor(obs.length / 3));
-    u8(obCount);
-    for (let i = 0; i < obCount; i++) {
-      const k = i * 3;
-      i16(obs[k]);
-      i16(obs[k + 1]);
-      u8(clamp(obs[k + 2] || 0, 0, 255));
-    }
   }
 
   if (hasMoba) {
-    const stH = Array.isArray(w.stH) ? w.stH.slice(0, 8) : [];
+    const stH = Array.isArray(w.stH) ? w.stH.slice(0, BUILDINGS) : [];
     u8(stH.length);
     for (let i = 0; i < stH.length; i++) u16(clamp(stH[i] || 0, 0, 65535));
     const nu = Array.isArray(w.nu) ? w.nu : [];
-    const nuCount = Math.min(12, Math.floor(nu.length / 4));
+    const nuCount = Math.min(ARENA_NEUTRAL_CAMPS.length, Math.floor(nu.length / 4));
     u8(nuCount);
     for (let i = 0; i < nuCount; i++) {
       const k = i * 4;
       u16(clamp(nu[k] || 0, 0, 65535));
       u8(clamp(nu[k + 1] || 0, 0, 255));
       u8(clamp(Math.round((nu[k + 2] || 0) * 10), 0, 255));
-      u8(nu[k + 3] ? 1 : 0);
+      u8(nu[k + 3] || 0);
     }
   }
 
@@ -449,7 +422,7 @@ export function encodeStateBin(m, opts = {}) {
   const enHasMod = ens.some((e) => (e.cm || 0) > 0);
   const hasCoreMods = (w.h?.cm || 0) > 0 || (w.r?.cm || 0) > 0 || enHasMod;
   const stM = Array.isArray(w.stM) ? w.stM : [];
-  const stMCount = Math.min(8, Math.floor(stM.length / 5));
+  const stMCount = Math.min(BUILDINGS, Math.floor(stM.length / 5));
   const units = w.minions || [];
   if (hasOverdrive || hasCoreMods || stMCount > 0 || units.length) {
     u8(EXT_MAGIC);
@@ -483,7 +456,9 @@ export function encodeStateBin(m, opts = {}) {
       for (let i = 0; i < count; i++) {
         const unit = units[i];
         const firing = unit.hitX !== undefined;
-        u8(unit.team | (unit.ranged ? 2 : 0) | (firing ? 4 : 0));
+        // The pose and remaining flight time share the existing flag byte.
+        u8(unit.team | (unit.ranged ? 2 : 0) | (firing ? 4 : 0) | (unit.moving ? 8 : 0) |
+          ((unit.strike || 0) << 4));
         u16(unit.serial);
         u16(unit.x);
         u16(unit.y);
@@ -596,7 +571,6 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
     const flags = u8();
     const hasSlow = (flags & 1) !== 0;
     const paused = (flags & 2) !== 0;
-    const hasMeteor = (flags & 4) !== 0;
     const hasPortals = (flags & 8) !== 0;
     const hasMoba = (flags & 16) !== 0;
     const round = u16();
@@ -718,24 +692,11 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       z[i] = { x, y, r: rVal, o: OWNER_NAME[oMeta & 0x0f] || 'a', tm: (oMeta >> 4) & 1, f, m };
     }
 
-    const mt = hasMeteor ? [i16(), i16(), u8() / 10, u8() / 10] : 0;
 
-    let ri;
     let pe;
     let po;
     let st;
-    let ob;
     if (hasSlow) {
-      const rCount = u8();
-      if (rCount > 16) return null;
-      ri = new Array(rCount * 4);
-      for (let i = 0; i < rCount; i++) {
-        const k = i * 4;
-        ri[k] = i16();
-        ri[k + 1] = i16();
-        ri[k + 2] = u8();
-        ri[k + 3] = u8() / 10;
-      }
       const peCount = u8();
       if (peCount > 24) return null;
       pe = new Array(peCount * 3);
@@ -760,38 +721,23 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       } else {
         st = [];
       }
-      if (off < len) {
-        const obCount = u8();
-        if (obCount > 24) return null;
-        ob = new Array(obCount * 3);
-        for (let i = 0; i < obCount; i++) {
-          const k = i * 3;
-          ob[k] = i16();
-          ob[k + 1] = i16();
-          ob[k + 2] = u8();
-        }
-      } else {
-        ob = [];
-      }
     } else {
       const prev = prevSlowWorld || {};
-      ri = prev.ri || [];
       pe = prev.pe || [];
       po = prev.po || [];
       st = prev.st || [];
-      ob = prev.ob || [];
     }
 
     let stH = [];
     let nu = [];
     if (hasMoba && off < len) {
       const stHCount = u8();
-      if (stHCount > 8) return null;
+      if (stHCount > BUILDINGS) return null;
       stH = new Array(stHCount);
       for (let i = 0; i < stHCount; i++) stH[i] = u16();
       if (off < len) {
         const nuCount = u8();
-        if (nuCount > 12) return null;
+        if (nuCount > ARENA_NEUTRAL_CAMPS.length) return null;
         nu = new Array(nuCount * 4);
         for (let i = 0; i < nuCount; i++) {
           const k = i * 4;
@@ -799,6 +745,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
           nu[k + 1] = u8();
           nu[k + 2] = u8() / 10;
           nu[k + 3] = u8();
+          if (!validCampStatus(nu[k + 3], i)) return null;
         }
       }
     }
@@ -823,11 +770,12 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       }
       if (extFlags & 4) {
         const stMCount = u8();
-        if (stMCount > 8) return null;
+        if (stMCount > BUILDINGS) return null;
         stM = new Array(stMCount * 5);
         for (let i = 0; i < stMCount; i++) {
           const k = i * 5;
           const idx = u8();
+          if (idx >= BUILDINGS) return null;
           const heat = u8();
           const lockTag = u8();
           stM[k] = idx;
@@ -847,8 +795,9 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
         if (count > MAX_MINIONS) return null;
         for (let i = 0; i < count; i++) {
           const flags = u8();
-          const unit = { team: flags & 1, ranged: !!(flags & 2), serial: u16(), x: u16(), y: u16(), hp: u8() };
-          if (flags & 4) { unit.hitX = u16(); unit.hitY = u16(); }
+          const unit = { team: flags & 1, ranged: !!(flags & 2), moving: !!(flags & 8),
+            serial: u16(), x: u16(), y: u16(), hp: u8() };
+          if (flags & 4) { unit.hitX = u16(); unit.hitY = u16(); unit.strike = flags >> 4; }
           if (!validMinion(unit)) return null;
           minions.push(unit);
         }
@@ -882,14 +831,11 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
         tk0,
         tk1,
         en,
-        ri,
         pe,
         z,
         d,
         po,
-        ob,
         ar,
-        mt,
         sn,
         st,
         stH,
@@ -992,12 +938,14 @@ export function validEvent(e) {
   if (e.k === 'fx') {
     if (typeof e.fx !== 'string' || e.fx.length >= 16 || !validPid(e.who)) return false;
     const data = e.c;
-    if (e.fx === 'towerShot' || e.fx === 'siege' || e.fx === 'breach') {
-      return Number.isInteger(data) && data >= 0 && data < ARENA_BASES.length + ARENA_TURRETS.length;
+    if (e.fx === 'towerShot' || e.fx === 'siege' || e.fx === 'breach' || e.fx === 'unseal') {
+      return Number.isInteger(data) && data >= 0 && data < BUILDINGS;
     }
     if (e.fx === 'boss') {
       if (!Number.isInteger(data?.index) || !ARENA_NEUTRAL_CAMPS[data.index]?.isBoss ||
           typeof data.enraged !== 'boolean') return false;
+      if (data.phase === 'fang') return ARENA_NEUTRAL_CAMPS[data.index].kind === 'overlord' &&
+        (data.team === 0 || data.team === 1);
       return data.phase === 'claim' ? data.team === 0 || data.team === 1 :
         (data.phase === 'soon' || data.phase === 'spawn') && data.team === null;
     }
@@ -1043,8 +991,14 @@ function validMinion(unit) {
   return unit && (unit.team === 0 || unit.team === 1) && typeof unit.ranged === 'boolean' &&
     Number.isInteger(unit.serial) && unit.serial >= 0 && unit.serial <= 65535 &&
     num(unit.x) && num(unit.y) && unit.hp > 0 && unit.hp <= minionHealth(unit.ranged) &&
-    Number.isInteger(unit.hp) && ((unit.hitX === undefined && unit.hitY === undefined) ||
-      (num(unit.hitX) && num(unit.hitY)));
+    typeof unit.moving === 'boolean' && Number.isInteger(unit.hp) &&
+    ((unit.hitX === undefined && unit.hitY === undefined && unit.strike === undefined) ||
+      (num(unit.hitX) && num(unit.hitY) && Number.isInteger(unit.strike) && unit.strike > 0 && unit.strike <= 15));
+}
+
+function validCampStatus(status, index) {
+  if (!Number.isInteger(status) || status < 0 || status > 1 + FANG_DROP_SECONDS * 10) return false;
+  return status <= 1 || ARENA_NEUTRAL_CAMPS[index]?.kind === 'overlord';
 }
 
 export function validWorld(w) {
@@ -1068,7 +1022,6 @@ export function validWorld(w) {
         nums(e.b, 1024) &&
         validTimers(e.t)
     ) &&
-    (w.ri === undefined || nums(w.ri, 48)) &&
     (w.pe === undefined || nums(w.pe, 60)) &&
     Array.isArray(w.z) &&
     w.z.length <= 80 &&
@@ -1078,13 +1031,13 @@ export function validWorld(w) {
     w.d.every((d) => d && num(d.x) && num(d.y) && num(d.a) && nums(d.b, 512)) &&
     (w.po === undefined || nums(w.po, 6)) &&
     (w.ar === undefined || nums(w.ar, 256)) &&
-    (w.mt === undefined || w.mt === 0 || nums(w.mt, 4)) &&
     (w.sn === undefined || nums(w.sn, 64)) &&
     (w.st === undefined || nums(w.st, 80)) &&
-    (w.stH === undefined || nums(w.stH, 8)) &&
-    (w.nu === undefined || nums(w.nu, 48)) &&
+    (w.stH === undefined || nums(w.stH, BUILDINGS)) &&
+    (w.nu === undefined || (nums(w.nu, 4 * ARENA_NEUTRAL_CAMPS.length) && w.nu.length % 4 === 0 &&
+      w.nu.every((v, i) => i % 4 !== 3 || validCampStatus(v, (i - 3) / 4)))) &&
     (w.minions === undefined || (Array.isArray(w.minions) && w.minions.length <= MAX_MINIONS && w.minions.every(validMinion))) &&
-    (w.stM === undefined || nums(w.stM, 40)) &&
+    (w.stM === undefined || (nums(w.stM, 5 * BUILDINGS) && w.stM.length % 5 === 0 && w.stM.every((v, i) => i % 5 || (Number.isInteger(v) && v >= 0 && v < BUILDINGS)))) &&
     (w.od === undefined || typeof w.od === 'boolean' || w.od === 0 || w.od === 1)
   );
 }

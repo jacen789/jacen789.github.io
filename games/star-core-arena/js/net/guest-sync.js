@@ -5,11 +5,9 @@ import {
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
   ENEMY_SKILL_MAP,
-  ENERGY_ORB_CONFIG,
   HEAD_R,
   HERO_ROSTER,
-  MECHA_PICKUP_KIND_ORDER,
-  MECHA_PICKUP_TYPES,
+  MINION_STRIKE_SECONDS,
   SKILL_CONFIG,
   MECH_BASE_SPEED,
   TEAM_BLUE,
@@ -20,7 +18,8 @@ import {
 } from '../core/constants.js';
 import { clamp, normalizeAngle } from '../core/math.js';
 import { skinFromPalette, teamPalette } from '../core/roster.js';
-import { initArenaNeutrals, initArenaStructures, updateStructureCue } from '../engine/objectives.js';
+import { initArenaNeutrals, initArenaStructures, showWildReward, syncLockWarning, updateStructureCue } from '../engine/objectives.js';
+import { checkLocalTierPopup } from '../engine/progression.js';
 import { getFrostEffect } from '../engine/skills.js';
 import {
   computeMechSpeed,
@@ -346,6 +345,7 @@ export class GuestSyncState {
     const localHeroIdx = localProf?.color ?? r.rm ?? world.preferredHeroIdx ?? DEFAULT_HERO_IDX;
     const localCoreMod = resolveMod(localProf?.coreMod, r.cm);
     const myId = `player_${localId}`;
+    const hadLocal = this._mechPool.has(myId);
     const me = this._acquireMech(myId, {
       kind: 'local',
       playerId: localId,
@@ -377,6 +377,8 @@ export class GuestSyncState {
     syncPointArray(me.body, r.b);
     me.netLen = Math.max(me.body.length + 1, (r.len || 0) + 1);
     me.powerLen = me.netLen;
+    const prevWing = me.blueBuffTimer || 0;
+    const prevStride = me.redBuffTimer || 0;
     applyTimers(me, r.t);
 
     me.aiAuto = Boolean(r.ai);
@@ -436,10 +438,11 @@ export class GuestSyncState {
     world.maxCombo = Math.max(world.maxCombo || 0, world.comboCount);
     world.teamKills = [w.tk0 || 0, w.tk1 || 0];
     world.localMechId = myId;
+    if (staticChanged) checkLocalTierPopup(hadLocal ? world : null, me);
     world.overdrivePhaseActive = Boolean(w.od);
     world.minions = (w.minions || []).map(unit => ({
       ...unit, kind: 'minion', alive: true, maxHp: minionHealth(unit.ranged),
-      flash: unit.hitX === undefined ? 0 : .19,
+      r: unit.ranged ? 15 : 19, flash: (unit.strike || 0) * MINION_STRIKE_SECONDS / 15,
     }));
     if (world.duelStats?.[localId]) {
       world.duelStats[localId].deaths = me.deaths;
@@ -705,11 +708,7 @@ export class GuestSyncState {
           }
         }
       }
-      for (const building of world.structures) {
-        const onMe = building.lockedTargetId === myId;
-        if (onMe && !building.prevLockedLocal) world.pushSound?.('turretLock');
-        building.prevLockedLocal = onMe;
-      }
+      syncLockWarning(world);
     }
 
     if (Array.isArray(w.nu) && w.nu.length >= 4) {
@@ -724,24 +723,24 @@ export class GuestSyncState {
         camp.hp = nextHp;
         camp.respawnTimer = w.nu[i * 4 + 1] ?? 0;
         camp.aoeWindup = w.nu[i * 4 + 2] ?? 0;
-        camp.alive = Boolean(w.nu[i * 4 + 3]);
+        const status = w.nu[i * 4 + 3];
+        camp.alive = status === 1;
+        camp.dropTime = status > 1 ? (status - 1) / 10 : 0;
       }
     }
 
     if (!staticChanged) return me;
 
-    world.meteorEvent = Array.isArray(w.mt) && w.mt.length >= 4
-      ? { x: w.mt[0], y: w.mt[1], timer: w.mt[2], maxTimer: w.mt[3] || 3, r: SKILL_CONFIG.meteorRadius }
-      : null;
+    // Reward at the hunter, including a ranged last hit. Ignore joins
+    // and interpolation. The contested fang has its own public event.
+    if (hadLocal && !me.dead && (me.blueBuffTimer > prevWing || me.redBuffTimer > prevStride)) {
+      showWildReward(world, me, me.blueBuffTimer > prevWing);
+    }
 
     const slowChanged = w._slowSeq === undefined || w._slowSeq !== this._lastAppliedSlowSeq;
     if (!slowChanged) return me;
     if (w._slowSeq !== undefined) this._lastAppliedSlowSeq = w._slowSeq;
 
-    world.boostRings = [];
-    for (let i = 0; i + 3 < (w.ri?.length || 0); i += 4) {
-      world.boostRings.push({ x: w.ri[i], y: w.ri[i + 1], r: w.ri[i + 2], cd: w.ri[i + 3] });
-    }
     world.pendingSpawns = [];
     for (let i = 0; i + 2 < (w.pe?.length || 0); i += 3) {
       const rawMeta = w.pe[i + 2] || 0;
@@ -756,32 +755,6 @@ export class GuestSyncState {
       ];
     } else {
       world.portals = [];
-    }
-
-    if (Array.isArray(w.ob)) {
-      world.energyOrbs = [];
-      for (let i = 0; i + 2 < w.ob.length; i += 3) {
-        const ox = w.ob[i];
-        const oy = w.ob[i + 1];
-        const kIdx = w.ob[i + 2] || 0;
-        const kind = MECHA_PICKUP_KIND_ORDER[kIdx] || 'repair';
-        const spec = MECHA_PICKUP_TYPES[kind] || MECHA_PICKUP_TYPES.repair;
-        world.energyOrbs.push({
-          x: ox,
-          y: oy,
-          r: ENERGY_ORB_CONFIG.pickupRadius || 34,
-          kind,
-          color: spec.color,
-          accent: spec.accent,
-          value: spec.value,
-          healHp: spec.healHp,
-          cdRefund: spec.cdRefund,
-          isDrop: Boolean(spec.isDrop),
-          life: spec.isDrop ? 18 : 999,
-          maxLife: spec.isDrop ? 18 : 999,
-          phase: ((ox * 13 + oy * 7) & 255) * 0.05,
-        });
-      }
     }
 
     return me;
