@@ -190,34 +190,36 @@ def check_fullscreen(page, touch):
         assert page.evaluate('window.unlockedOrientation === true')
 
 
-def check_landscape_hud(page):
+def check_landscape_hud(page, *, auto):
     """Keep combat clear during manual play and when the AI controls appear."""
-    for auto in (False, True):
-        if auto:
-            page.locator('#btn-ai').tap()
-            page.wait_for_function(APP + '.world.aiEnabled')
-        for width, height in [(480, 320), (568, 320), (640, 360), (844, 390)]:
-            resize(page, width, height)
-            for selector in ['#hud-strip', '#btn-pause', '#btn-recover', '#btn-skill-1',
-                             *(['#btn-ai-stance', '#btn-ai-takeover'] if auto else ['#assist-hint'])]:
-                check_hit(page, selector)
-                box = visible_box(page, selector)
-                assert min(box['width'], box['height']) >= 44, (selector, box)
-            assert page.evaluate("""() => {
-                const box = s => document.querySelector(s).getBoundingClientRect();
-                const score = box('#hud-strip'), controls = box('.top-actions');
-                const dock = box('.battle-dock'), map = box('#minimap-space');
-                const r = window.__STAR_CORE_ARENA__.renderer, m = r.minimapRect;
-                return score.bottom <= 48 && controls.bottom <= 48 && dock.top >= innerHeight - 48
-                    && score.left >= map.right && score.right <= controls.left
-                    && dock.right <= box('#btn-recover').left && dock.left >= box('#joy-idle-guide').right
-                    && Math.abs(m.x * innerWidth / r.logicalW - map.left) < 1
-                    && Math.abs(m.w * innerWidth / r.logicalW - map.width) < 1
-                    && ['#hud-clock', '#hud-team-score', '#hud-hp-text', '.hud-base-val'].every(s => {
-                        const el = document.querySelector(s);
-                        return el.clientWidth && el.scrollWidth <= el.clientWidth + 1;
-                    });
-            }"""), (page.viewport_size, auto)
+    for width, height in [(480, 320), (568, 320), (640, 360), (844, 390)]:
+        resize(page, width, height)
+        for selector in ['#hud-strip', '#btn-pause', '#btn-recover', '#btn-skill-1',
+                         *(['#btn-ai-stance', '#btn-ai-takeover'] if auto else ['#assist-hint'])]:
+            check_hit(page, selector)
+            box = visible_box(page, selector)
+            assert min(box['width'], box['height']) >= 44, (selector, box)
+        assert page.evaluate("""() => {
+            const box = s => document.querySelector(s).getBoundingClientRect();
+            const score = box('#hud-strip'), controls = box('.top-actions');
+            const dock = box('.battle-dock'), map = box('#minimap-space');
+            const r = window.__STAR_CORE_ARENA__.renderer, m = r.minimapRect;
+            return score.bottom <= 48 && controls.bottom <= 48 && dock.top >= innerHeight - 48
+                && score.left >= map.right && score.right <= controls.left
+                && dock.right <= box('#btn-recover').left && dock.left >= box('#joy-idle-guide').right
+                && Math.abs(m.x * innerWidth / r.logicalW - map.left) < 1
+                && Math.abs(m.w * innerWidth / r.logicalW - map.width) < 1
+                && ['#hud-clock', '#hud-team-score', '#hud-hp-text', '.hud-base-val'].every(s => {
+                    const el = document.querySelector(s);
+                    return el.clientWidth && el.scrollWidth <= el.clientWidth + 1;
+                });
+        }"""), (page.viewport_size, auto)
+
+
+def check_ai_controls(page):
+    page.locator('#btn-ai').tap()
+    page.wait_for_function(APP + '.world.aiEnabled')
+    check_landscape_hud(page, auto=True)
     stance = page.evaluate(APP + '.world.aiStance')
     page.locator('#btn-ai-stance').tap()
     assert stance != page.evaluate(APP + '.world.aiStance')
@@ -302,15 +304,20 @@ def check_match(page, touch):
     # Assisted play waits for fresh input after resuming. A released key cannot restart it.
     page.wait_for_function(APP + ".world.state === 'playing' && " + APP + '.world.awaitingPilot')
     assert t == page.evaluate(APP + '.world.simTime')
+    # Measure while the match awaits input. A live fight can kill the pilot
+    # between viewports and correctly hide the follow button until respawn.
+    check_fullscreen(page, touch)
+    if touch:
+        check_hud_insets(page)
+        check_landscape_hud(page, auto=False)
+        check_drag_cancel(page)
+        assert t == page.evaluate(APP + '.world.simTime')
     page.keyboard.down('w')
     page.wait_for_function(APP + '.world.simTime > ' + str(t + .12))
     page.keyboard.up('w')
     assert page.evaluate(APP + '.world.getLocalMech().skillCooldowns[1] <= 0')
-    check_fullscreen(page, touch)
     if touch:
-        check_hud_insets(page)
-        check_drag_cancel(page)
-        check_landscape_hud(page)
+        check_ai_controls(page)
 
 
 def check_invite_layout(page, url):

@@ -8,6 +8,7 @@ import { getRespawnDelay, markMechDeadForRespawn, respawnHumanMech } from '../js
 import { damageStructure, getTeamBase, getTeamTurret, stepStructuresAndNeutrals } from '../js/engine/objectives.js';
 import { executeTacticalSkill } from '../js/engine/skill-executors.js';
 import { InputController } from '../js/ui/input.js';
+import { HudView } from '../js/ui/hud.js';
 
 function solo(options = {}) {
   const w = new SimulationWorld();
@@ -40,6 +41,23 @@ test('after a pause only a living assisted pilot waits for the next input', () =
     other.resumeFromPause();
     assert.equal(other.awaitingPilot, false);
   }
+});
+
+test('the follow control hides on defeat and returns on the first frame after respawn', () => {
+  const { w, p } = solo();
+  const hud = new HudView(null);
+  hud.elAssistHint = { hidden: true, setAttribute() {} };
+  hud.elAssistAction = {};
+  hud.elAssistDetail = {};
+  hud.syncHUD(w);
+  assert.equal(hud.elAssistHint.hidden, false);
+  markMechDeadForRespawn(w, p);
+  hud.syncHUD(w);
+  assert.equal(hud.elAssistHint.hidden, true);
+  respawnHumanMech(w, p);
+  hud.syncHUD(w);
+  assert.equal(hud.elAssistHint.hidden, false);
+  assert.match(hud.elAssistAction.textContent, /跟队/);
 });
 
 test('assisted pilots begin near their own tower on either team and wait for a gesture', () => {
