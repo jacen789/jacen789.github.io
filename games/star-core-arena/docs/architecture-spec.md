@@ -40,7 +40,7 @@
 
 - **本地存储键**（统一声明于 [shared/arena-storage.js](../../../shared/arena-storage.js)）：`star_core_arena_career_v1`、`star_core_arena_best_kills`、`star_core_arena_prefs`、`star_core_arena_profile`。其中生涯与最佳击杀纳入 [首页统一备份](../../../portal/js/portal-records.js)。
 - **单入口控屏与常亮约束**：禁止任何私有全屏或方向锁调用，禁止竖屏自动旋转；全屏由 [shared/mobile.js](../../../shared/mobile.js) 在大厅、试招、战斗、弹窗与竖屏提示间移动同一个控件；对局中借 [shared/screen-awake.js](../../../shared/screen-awake.js) 申请常亮，暂停、结算、切后台与 `pagehide` 立即释放。
-- **离线缓存**：[sw.js](../sw.js) 预缓存全部运行脚本、视觉图集与本地 PeerJS 依赖，更新任何代码或资源后同步刷新缓存版本。
+- **离线缓存**：[sw.js](../sw.js) 预缓存全部运行脚本、视觉图集与本地 PeerJS 依赖，更新任何代码或资源后同步刷新缓存版本。[首页更新检查](../../../portal/js/portal-updates.js) 只检查游戏入口已有的注册，保留浏览器原生导航。缓存查询、下载和激活都不能阻挡跳转。中断等待只结束本页的提示和监听，安装仍由浏览器处理。旧页面可能正在加载模块或进行对战。新离线包完整下载后，按浏览器默认生命周期等待旧版页面全部退出，再激活并清理旧缓存，避免一次启动读到不同版本的脚本。
 
 ## 图集、战报与兼容性
 

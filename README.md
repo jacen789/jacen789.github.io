@@ -14,7 +14,7 @@
 python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
-浏览器打开 `http://127.0.0.1:8765/`。在浏览器完成首次缓存后，单人离线入口为 `/games/star-core-arena/`。首页不注册全站 Service Worker。
+浏览器打开 `http://127.0.0.1:8765/`。在浏览器完成首次缓存后，单人离线入口为 `/games/star-core-arena/`。首页不注册全站 Service Worker。返回首页时可直接进入游戏，已有离线包会在后台检查更新。
 
 ## 战绩备份与恢复
 

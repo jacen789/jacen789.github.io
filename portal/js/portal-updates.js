@@ -1,19 +1,26 @@
-// Older installations may have the same app.js URL but serve a different UI.
-// Never register a worker at the portal or refresh a match in another tab.
-export async function activateUpdate(registration) {
+// Observe the browser's update. An installed worker can still be waiting
+// for a match in another tab to finish using the previous release.
+export async function activateUpdate(registration, signal, onWaiting) {
+  if (signal?.aborted) return false;
   if (!registration.installing && !registration.waiting && registration.active?.state === 'activated') {
     await registration.update();
   }
   const worker = registration.installing || registration.waiting || registration.active;
-  if (!worker || worker.state === 'redundant') return false;
+  if (signal?.aborted || !worker || worker.state === 'redundant') return false;
   if (worker.state === 'activated') return true;
   return new Promise(resolve => {
     function changed() {
-      if (worker.state !== 'activated' && worker.state !== 'redundant') return;
+      if (!signal?.aborted) {
+        if (worker.state === 'installed') onWaiting?.();
+        if (worker.state !== 'activated' && worker.state !== 'redundant') return;
+      }
       worker.removeEventListener('statechange', changed);
-      resolve(worker.state === 'activated');
+      signal?.removeEventListener('abort', changed);
+      resolve(!signal?.aborted && worker.state === 'activated');
     }
     worker.addEventListener('statechange', changed);
+    signal?.addEventListener('abort', changed);
+    changed();
   });
 }
 
@@ -29,60 +36,52 @@ export async function hasRelease(storage, { slug, version, scope }) {
   return false;
 }
 
+// Both launch links always use native navigation. A cached game can run even
+// while the browser is fetching the next release or storage isn't responding.
 export function bindAppUpdates() {
-  if (!('serviceWorker' in navigator) || !('caches' in window)) return async () => null;
-  const dialog = document.getElementById('game-update');
-  const title = document.getElementById('update-title');
-  const status = dialog.querySelector('p');
-  const releases = new Map([...document.querySelectorAll('.card[data-release]')].map(card => {
-    const scope = card.querySelector('a.card-link').href;
-    return [scope, { slug: card.id, version: Number(card.dataset.release), scope }];
-  }));
-  let attempt = 0;
+  if (!('serviceWorker' in navigator) || !('caches' in window)) return;
+  const card = document.querySelector('.card[data-release]');
+  const scope = card.querySelector('.card-link').href;
+  const release = { scope, slug: card.id, version: Number(card.dataset.release) };
+  const note = card.querySelector('.pitch');
+  const intro = note.textContent;
+  const incomplete = '更新未完成，仍可进入游戏。';
+  let check;
 
-  async function pendingUpdate(scope) {
-    const release = releases.get(scope);
-    if (!release) return null;
+  async function refresh() {
+    check?.abort();
+    const controller = new AbortController();
+    check = controller;
+    const { signal } = controller;
+    // Bound the lifetime of the hint and listeners, not the installation.
+    const timer = setTimeout(() => controller.abort(), 10000);
+    signal.addEventListener('abort', () => {
+      clearTimeout(timer);
+      if (note.textContent !== intro) note.textContent = intro;
+    }, { once: true });
+
     try {
       const reg = await navigator.serviceWorker.getRegistration(scope);
-      if (reg?.scope !== scope || !reg.active) return null;
+      if (signal.aborted || reg?.scope !== scope || !reg.active) return;
       const current = () => !reg.installing && !reg.waiting &&
         reg.active?.state === 'activated' && hasRelease(caches, release);
-      if (await current()) return null;
-      return async () => {
-        try {
-          return navigator.onLine && await activateUpdate(reg) && await current();
-        } catch { return false; }
-      };
-    } catch { return null; } // Browser storage restrictions must not block ordinary links.
+      if (await current() || signal.aborted) return;
+      if (navigator.onLine === false) {
+        note.textContent = '当前离线，可先玩本机版。';
+        return;
+      }
+      note.textContent = '正在后台更新，可先玩本机版。';
+      const ready = await activateUpdate(reg, signal, () => {
+        note.textContent = '新版已下载，关闭旧游戏页后启用。';
+      }) && await current();
+      if (!signal.aborted) note.textContent = ready ? '新版已就绪。' : incomplete;
+    } catch {
+      // A denied storage lookup doesn't tell us that an update was needed.
+      if (!signal.aborted && note.textContent !== intro) note.textContent = incomplete;
+    }
   }
 
-  document.addEventListener('click', async event => {
-    const link = event.target.closest?.('a[href]');
-    if (!link || event.defaultPrevented || event.button ||
-        event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || link.target || link.hasAttribute('download')) return;
-    const url = link.href;
-    const scope = url.split(/[?#]/, 1)[0];
-    if (!releases.has(scope)) return;
-    event.preventDefault();
-    const id = ++attempt;
-    const update = await pendingUpdate(scope);
-    if (id !== attempt) return;
-    if (!update) return location.assign(url);
-
-    title.textContent = '正在准备新版本';
-    status.textContent = '正在更新本机的离线版本，完成后会自动进入。';
-    link.closest('dialog[open]')?.close();
-    dialog.showModal();
-    const ready = await update();
-    if (id !== attempt || !dialog.open) return;
-    if (ready) {
-      dialog.close();
-      location.assign(url);
-    } else {
-      title.textContent = '离线版本尚未更新';
-      status.textContent = '请联网后再试，或先返回首页。';
-    }
-  });
-  return pendingUpdate;
+  window.addEventListener('pageshow', refresh);
+  window.addEventListener('online', refresh);
+  window.addEventListener('pagehide', () => check?.abort());
 }

@@ -4,7 +4,7 @@ import { bindWakePreference, wakeEnabled } from '../../shared/screen-awake.js';
 import { retireMissingShells } from '../../shared/retire-shells.js';
 import { bindBackup } from './portal-backup.js?v=46';
 import { syncProgress } from './portal-records.js?v=46';
-import { bindAppUpdates } from './portal-updates.js?v=46';
+import { bindAppUpdates } from './portal-updates.js?v=48';
 
 const map = document.getElementById('arena-info');
 const wake = document.getElementById('wake-play');

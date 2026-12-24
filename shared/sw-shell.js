@@ -1,6 +1,6 @@
 /**
  * Shared classic Service Worker app-shell lifecycle helper.
- * Loaded via importScripts('../../shared/sw-shell.js') from each work's sw.js.
+ * Imported by the game’s sw.js.
  * Keeps every work's cache isolated by CACHE_PREFIX and avoids unscoped cache lookups.
  */
 
@@ -15,10 +15,11 @@ function registerAppShell(cachePrefix, cacheName, appShell) {
     event.waitUntil((async () => {
       const cache = await caches.open(cacheName);
       await cache.addAll([...shellUrls].map((url) => new Request(url, { cache: 'reload' })));
-      await self.skipWaiting();
     })());
   });
 
+  // Let the browser wait until clients using the old shell have left.
+  // Taking over mid-navigation could mix two versions of the module graph.
   self.addEventListener('activate', (event) => {
     event.waitUntil((async () => {
       const names = await caches.keys();

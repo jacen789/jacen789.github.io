@@ -1,10 +1,11 @@
 """Run from the repository root with Python Playwright and Chromium installed."""
 import os
+import re
 import shutil
 import json
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from threading import Thread
+from threading import Event, Thread
 
 from playwright.sync_api import sync_playwright
 
@@ -583,6 +584,73 @@ def check_restricted_browser(browser, base):
     print('PASS restricted storage, no screen API and legacy Canvas', flush=True)
 
 
+def check_updating_game(browser):
+    # Serve the real offline package under a previous cache name, then hold
+    # one response in the next install. Neither link may await that request.
+    published, blocked, finish = Event(), Event(), Event()
+    worker = Path(GAME + 'sw.js').read_text()
+    previous = re.sub(r'(\$\{CACHE_PREFIX\}v)\d+', r'\g<1>0', worker).encode()
+
+    class Upgrading(QuietHandler):
+        def do_GET(self):
+            if self.path == '/' + GAME + 'sw.js' and not published.is_set():
+                self.send_response(200)
+                self.send_header('Content-Type', 'text/javascript')
+                self.send_header('Cache-Control', 'no-store')
+                self.end_headers()
+                self.wfile.write(previous)
+                return
+            if self.path == '/' + GAME + 'art/valley.webp' and published.is_set():
+                blocked.set()
+                if not finish.wait(60):
+                    return self.send_error(504)
+            super().do_GET()
+
+    with ThreadingHTTPServer(('127.0.0.1', 0), Upgrading) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        base = f'http://127.0.0.1:{server.server_port}/'
+        url = base + GAME
+        ctx = browser.new_context(viewport=dict(width=844, height=390), has_touch=True)
+        page = ctx.new_page()
+        errors = track_failures(page)
+        try:
+            page.goto(url)
+            page.wait_for_function('!!navigator.serviceWorker.controller', timeout=35000)
+            old_cache = GAME.split('/')[1] + '-v0'
+            assert old_cache in page.evaluate('caches.keys()')
+            published.set()
+            page.goto(base)
+            assert blocked.wait(12), 'The portal did not start a background update'
+            page.locator('.card-link').tap()
+            page.wait_for_url(url, wait_until='commit', timeout=5000)
+            page.wait_for_function(APP + '?.lobby')
+            page.evaluate('window.firstController = navigator.serviceWorker.controller')
+            other = ctx.new_page()
+            other_errors = track_failures(other)
+            other.goto(base)
+            other.locator('.demo').click()
+            other.wait_for_url(url + '?demo=1', wait_until='commit', timeout=5000)
+            other.wait_for_function(APP + '?.world.aiEnabled')
+            other.goto(base)
+            other.evaluate('async url => { window.release = await navigator.serviceWorker.getRegistration(url); }', url)
+            finish.set()
+            # Installing a new package must not switch modules under a live page.
+            other.wait_for_function("window.release.waiting?.state === 'installed'")
+            assert page.evaluate('window.firstController === navigator.serviceWorker.controller')
+            page.close()
+            other.wait_for_function("!window.release.waiting && window.release.active?.state === 'activated'")
+            assert old_cache not in other.evaluate('caches.keys()')
+            ctx.set_offline(True)
+            other.locator('.card-link').click()
+            other.wait_for_function(APP + '?.lobby')
+            assert not errors and not other_errors, (errors, other_errors)
+        finally:
+            finish.set()
+            ctx.close()
+            server.shutdown()
+    print('PASS launch and demo during update, deferred activation and offline relaunch', flush=True)
+
+
 def check_portal(browser, base):
     context = browser.new_context(has_touch=True)
     page = context.new_page()
@@ -658,6 +726,7 @@ if __name__ == '__main__':
         if not work:
             check_missing_bookmarks(browser, base)
             check_portal(browser, base)
+            check_updating_game(browser)
             prefs = browser.new_page(viewport=dict(width=844, height=390), is_mobile=True, has_touch=True)
             errors = track_failures(prefs)
             check_preferences(prefs, base)

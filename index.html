@@ -17,11 +17,11 @@
   <link rel="preload" as="font" href="./portal/fonts/kunlun.woff2" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./shared/fx.css?v=6">
   <link rel="stylesheet" href="./portal/css/portal.css?v=46">
-  <script type="module" src="./portal/js/portal.js?v=47"></script>
+  <script type="module" src="./portal/js/portal.js?v=48"></script>
 </head>
 <body>
   <main>
-    <article class="card" id="star-core-arena" data-release="143" aria-labelledby="title">
+    <article class="card" id="star-core-arena" data-release="144" aria-labelledby="title">
       <img class="key-art" alt="" src="./shared/kunlun-duel.webp?v=3"
         srcset="./portal/images/star-core-arena-768.webp?v=3 768w, ./shared/kunlun-duel.webp?v=3 1440w"
         sizes="(orientation: portrait) max(100vw, 123vh), max(100vw, 210vh)" fetchpriority="high">
@@ -39,7 +39,7 @@
         <div class="edition" lang="en">Battle of Kunlun</div>
         <h1 id="title">昆仑对战<span>山海经</span></h1>
         <p class="genre">神兽 5v5<i></i>单人或好友联机<i></i>仅横屏</p>
-        <p class="pitch">借弱水击退对手，随兵破塔，攻下灵玉。</p>
+        <p class="pitch" role="status">借弱水击退对手，随兵破塔，攻下灵玉。</p>
         <div class="launch">
           <a class="card-link" href="./games/star-core-arena/">进入备战
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h19m-7-7 7 7-7 7"/></svg>
@@ -83,11 +83,6 @@
     <input type="file" accept="application/json,.json" hidden>
     <p role="status"></p>
     <label class="wake-option"><input id="wake-play" type="checkbox" checked>对局时保持屏幕常亮<small role="status"></small></label>
-  </dialog>
-
-  <dialog id="game-update" closedby="any" aria-labelledby="update-title">
-    <form method="dialog"><h2 id="update-title">准备游戏</h2><button aria-label="关闭更新">×</button></form>
-    <p role="status"></p>
   </dialog>
 </body>
 </html>
