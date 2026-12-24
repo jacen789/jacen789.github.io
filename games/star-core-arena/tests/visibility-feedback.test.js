@@ -24,7 +24,7 @@ import { performBasicAttack } from '../js/engine/basic-attack.js';
 import { stepBarrageArrows } from '../js/engine/projectiles.js';
 import { damageMech, handleMechDeath } from '../js/engine/combat.js';
 import { drawAimGuides } from '../js/render/effects.js';
-import { drawCameraPeekBadge, drawRespawnOverlay, drawThumbZoneAlerts } from '../js/render/overlay.js';
+import { drawCameraPeekBadge, drawStatusPanel, layoutStatusPanel, drawThumbZoneAlerts } from '../js/render/overlay.js';
 import { InputController } from '../js/ui/input.js';
 
 function getWallCrossPair(obs, offsetFromSurface = 64) {
@@ -522,6 +522,22 @@ test('role-differentiated Spellblade grants distinct role bonuses across all 5 r
   }
 });
 
+test('several effect clocks fit between the map and joystick without spilling into the lane', () => {
+  const world = { state: 'playing' };
+  const local = { woundTimer: 1, recoverTimer: 2, shieldTimer: 2, overdriveTimer: 2,
+    blueBuffTimer: 16, redBuffTimer: 8, coolantTimer: 3 };
+  const map = { x: 8, y: 7, w: 76, h: 76 };
+  const scratch = { effects: [] };
+  const panel = layoutStatusPanel(scratch, world, local, map, 214, 1);
+  assert.equal(panel.effects.length, 7);
+  assert.ok(panel.y >= map.y + map.h && panel.y + panel.h <= 214);
+  assert.ok(panel.x + panel.w <= 110);
+  const { ctx, fillTextCalls } = createFakeCtx();
+  drawStatusPanel(ctx, local, panel);
+  assert.equal(fillTextCalls.length, 14);
+  assert.equal(layoutStatusPanel(scratch, world, {}, map, 214, 1), null);
+});
+
 test('damageMech accumulates dmgRec and handleMechDeath builds 100%-sum deathBreakdown rendered cleanly', () => {
   const world = new SimulationWorld();
   world.startSolo({ heroIdx: 1, team: TEAM_BLUE, aiEnabled: false });
@@ -544,8 +560,13 @@ test('damageMech accumulates dmgRec and handleMechDeath builds 100%-sum deathBre
   assert.ok(skillPct > envPct && envPct > basicPct, `ordering skill(${skillPct}) > env(${envPct}) > basic(${basicPct})`);
 
   const { ctx, fillTextCalls } = createFakeCtx();
-  drawRespawnOverlay(ctx, local, 1.0);
+  const map = { x: 8, y: 7, w: 76, h: 76 };
+  const panel = layoutStatusPanel({ effects: [] }, world, local, map, 214, 1);
+  assert.ok(panel.y >= map.y + map.h);
+  assert.ok(panel.x + panel.w < 568 / 2 && panel.y + panel.h < 214);
+  drawStatusPanel(ctx, local, panel);
   const combinedText = fillTextCalls.map((c) => c.txt).join(' ');
+  assert.match(combinedText, /秒后复生/);
   assert.equal(combinedText.includes('普攻'), true);
   assert.equal(combinedText.includes('技能'), true);
   assert.equal(combinedText.includes('塔野'), true);

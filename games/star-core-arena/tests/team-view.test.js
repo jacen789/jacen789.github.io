@@ -42,7 +42,11 @@ test('the shared terrain matches both camera directions, including the ends of e
 
 test('each player reads blue on the left and red on the right for the same score and unequal crystal health', () => {
   const hud = new HudView(null);
-  hud.elTeamScore = { setAttribute() {} };
+  const scoreClasses = new Set();
+  hud.elTeamScore = {
+    setAttribute() {},
+    classList: { toggle(key, active) { if (active) scoreClasses.add(key); else scoreClasses.delete(key); } },
+  };
   hud.elBlueBaseHp = {};
   hud.elRedBaseHp = {};
   for (const multiplayerActive of [true, false]) {
@@ -54,9 +58,14 @@ test('each player reads blue on the left and red on the right for the same score
       w.teamKills = [6, 8];
       hud.syncHUD(w, { multiplayerActive });
       assert.equal(hud.elTeamScore.textContent, team === TEAM_BLUE ? '6 : 8' : '8 : 6');
-      assert.ok(hud.elBlueBaseHp.textContent.endsWith(String(health[team])));
-      assert.ok(hud.elRedBaseHp.textContent.endsWith(String(health[1 - team])));
+      assert.equal(hud.elBlueBaseHp.textContent, String(health[team]));
+      assert.equal(hud.elRedBaseHp.textContent, String(health[1 - team]));
+      assert.ok(!scoreClasses.has('long-score'));
       assert.deepEqual(w.teamKills, [6, 8]);
+      w.teamKills = [100, 99];
+      hud.syncHUD(w, { multiplayerActive });
+      assert.equal(hud.elTeamScore.textContent, team === TEAM_BLUE ? '100 : 99' : '99 : 100');
+      assert.ok(scoreClasses.has('long-score'));
       const roster = w.getLeaderboardEntries();
       assert.ok(roster.find(p => p.isSelf && p.isAlly));
       for (const row of roster) assert.equal(row.color, teamPalette(row.team, team).color);

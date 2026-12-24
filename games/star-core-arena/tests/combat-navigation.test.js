@@ -26,7 +26,7 @@ import { performBasicAttack } from '../js/engine/basic-attack.js';
 import { stepBarrageArrows } from '../js/engine/projectiles.js';
 import { stepDecoys } from '../js/engine/hazards.js';
 import { stepWorldVFX } from '../js/engine/arena-events.js';
-import { drawRespawnOverlay } from '../js/render/overlay.js';
+import { drawStatusPanel, layoutStatusPanel } from '../js/render/overlay.js';
 import { SoundEngine } from '../js/audio/sound-engine.js';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -397,9 +397,11 @@ test('180s Overdrive transition, meteor timer trigger, and VFX decay', () => {
   assert.equal(world.minimapPings.length, 0, 'expired minimap pings prune cleanly');
 });
 
-test('headless drawRespawnOverlay, SoundEngine.isBGMPlaying, and HUD column header fixes', () => {
+test('respawn panel credits the killer even without a damage breakdown', () => {
   const fillTextCalls = [];
   const fakeCtx = {
+    translate: () => {},
+    scale: () => {},
     save: () => {},
     restore: () => {},
     beginPath: () => {},
@@ -419,11 +421,10 @@ test('headless drawRespawnOverlay, SoundEngine.isBGMPlaying, and HUD column head
     fillText: (txt, x, y) => { fillTextCalls.push({ txt: String(txt), x, y }); },
   };
 
-  drawRespawnOverlay(
-    fakeCtx,
-    { dead: true, respawnTimer: 5.5, respawnMax: 8, deathKillerName: '蛊雕', deathReason: '普攻击破' },
-    1.0
-  );
+  const local = { dead: true, respawnTimer: 5.5, deathKillerName: '蛊雕', deathReason: '普攻击破' };
+  const map = { x: 8, y: 7, w: 88, h: 88 };
+  const panel = layoutStatusPanel({ effects: [] }, { state: 'playing' }, local, map, 280, 1);
+  drawStatusPanel(fakeCtx, local, panel);
 
   assert.ok(fillTextCalls.length >= 2, 'respawn overlay draws heading and killer attribution');
   assert.equal(
@@ -436,6 +437,9 @@ test('headless drawRespawnOverlay, SoundEngine.isBGMPlaying, and HUD column head
     assert.ok(c.y > 0 && c.y < CANVAS_H, `draw y=${c.y} must stay inside CANVAS_H (${CANVAS_H})`);
   }
 
+});
+
+test('sound engine exposes playback status and HUD names spirit power', () => {
   assert.equal(typeof SoundEngine.prototype.isBGMPlaying, 'function');
   const hudCode = fs.readFileSync(path.join(GAME_ROOT, 'js', 'ui', 'hud.js'), 'utf8');
   assert.equal(hudCode.includes('<span>灵力</span>'), true);

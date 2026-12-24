@@ -344,14 +344,14 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
           y: baseAttacker.y,
           dist: dToAttacker,
           kind: 'defend_base',
-          label: '🚨 回防守护我方基地',
+          label: '守护我方灵玉',
         },
         urgency - dToAttacker * 0.25 + (650 - Math.min(650, bestThreatScore)) * 0.65
       );
     } else if (baseAttacked && !baseAttacker) {
       const dBase = Math.hypot(myBase.x - hx, myBase.y - hy);
       consider(
-        { x: myBase.x, y: myBase.y, dist: dBase, kind: 'defend_base', label: '🚨 基地遇袭紧急回防' },
+        { x: myBase.x, y: myBase.y, dist: dBase, kind: 'defend_base', label: '紧急回防守玉' },
         1820 - dBase * 0.22
       );
     }
@@ -363,7 +363,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     const df = Math.hypot(myFountain.x - hx, myFountain.y - hy);
     if (df > (myFountain.r ?? 140) * 0.6) {
       consider(
-        { x: myFountain.x, y: myFountain.y, dist: df, kind: 'fountain', label: '⛲ 撤回泉水回血' },
+        { x: myFountain.x, y: myFountain.y, dist: df, kind: 'fountain', label: '撤回泉水回血' },
         1440 - df * 0.16 + (1 - selfHpPct) * 320
       );
     }
@@ -379,28 +379,28 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     const angDiff = Math.abs(normalizeAngle(Math.atan2(orb.y - hy, orb.x - hx) - curAngle));
     const kind = orb.kind || (orb.isDrop ? 'salvage' : 'repair');
     let tacticalScore = 540;
-    let orbLabel = '✦ 拾取战地补给';
+    let orbLabel = '拾取战地补给';
     if (kind === 'repair') {
       const woundBonus = (self.woundTimer || 0) > 0 || (self.voltStunTimer || 0) > 0 ? 120 : 0;
       const criticalBonus = selfHpPct < 0.40 ? 960 : selfHpPct < 0.72 ? 320 : 40;
       tacticalScore = 510 + woundBonus + criticalBonus;
-      orbLabel = '🔧 抢占甘露';
+      orbLabel = '抢占甘露';
     } else if (kind === 'overdrive') {
       const odBonus = (self.overdriveTimer || 0) <= 1.0 && selfHpPct > 0.4 ? 220 : 45;
       tacticalScore = 580 + odBonus + (stance === 'aggressive' ? 75 : 0);
-      orbLabel = '🔥 抢占赤焰';
+      orbLabel = '抢占赤焰';
     } else if (kind === 'shield') {
       const shBonus = (self.shieldTimer || 0) <= 0.5 ? 210 : 30;
       tacticalScore = 580 + shBonus + (stance === 'defensive' ? 65 : 0);
-      orbLabel = '🛡️ 抢占玄甲';
+      orbLabel = '抢占玄甲';
     } else if (kind === 'coolant') {
       const cdWeight = totalCd >= 10 ? 640 : totalCd >= 5 ? 360 : totalCd >= 2 ? 150 : 35;
       tacticalScore = 580 + cdWeight;
-      orbLabel = '❄️ 抢占清风';
+      orbLabel = '抢占清风';
     } else if (kind === 'salvage') {
       const chainBonus = ((self.overdriveTimer || 0) > 0 || (self.coolantTimer || 0) > 0) ? 105 : 40;
       tacticalScore = 620 + chainBonus;
-      orbLabel = '⚙ 拾取灵力';
+      orbLabel = '拾取灵力';
     }
     const val = tacticalScore - d * 0.56 - angDiff * 16;
     consider({ x: orb.x, y: orb.y, dist: d, kind: 'orb', orbKind: kind, label: orbLabel }, val);
@@ -414,7 +414,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     if (d > 640) continue;
     const cleanseBonus = (self.voltStunTimer || 0) > 0 ? 250 : 0;
     const val = 610 + cleanseBonus - d * 0.52;
-    consider({ x: ring.x, y: ring.y, dist: d, kind: 'boostRing', label: cleanseBonus > 0 ? '⚡ 踩垫解控' : '⭕ 抢矢量推进垫' }, val);
+    consider({ x: ring.x, y: ring.y, dist: d, kind: 'boostRing', label: cleanseBonus > 0 ? '踩垫解控' : '抢加速垫' }, val);
   }
 
   const enemyTurret = getTeamTurret(snapshot, enemyTeam);
@@ -439,7 +439,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
         structObj: siegeObj,
         dist: ds,
         kind: siegeObj.kind === 'base' ? 'siege_base' : 'siege_turret',
-        label: siegeObj.kind === 'base' ? '🏰 强攻敌方基地' : '🗼 摧毁敌方守护塔',
+        label: siegeObj.kind === 'base' ? '强攻敌方灵玉' : '拆敌方守护塔',
       },
       siegeScore
     );
@@ -465,7 +465,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
           campObj: camp,
           dist: dc,
           kind: 'neutral_boss',
-          label: camp.kind === 'tyrant' ? '🐲 争夺烛龙' : '👑 争夺穷奇',
+          label: camp.kind === 'tyrant' ? '争夺烛龙' : '争夺穷奇',
         },
         bossScore
       );
@@ -483,7 +483,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
           campObj: camp,
           dist: dc,
           kind: 'neutral_buff',
-          label: camp.kind === 'blue_buff' ? '💙 夺取玄水石灵' : '❤️ 夺取赤焰石灵',
+          label: camp.kind === 'blue_buff' ? '夺取玄水石灵' : '夺取赤焰石灵',
         },
         score
       );
@@ -514,7 +514,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
         y: iy,
         dist: dInter,
         kind: 'intercept',
-        label: ghostHunt > 0 ? '👻 幽影穿敌' : lowHpBonus > 0 ? '⚔️ 收割残血' : '⚔️ 正面交战',
+        label: ghostHunt > 0 ? '幽影穿敌' : lowHpBonus > 0 ? '收割残血' : '正面交战',
       },
       score
     );
@@ -524,7 +524,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   if (me) {
     const d = Math.hypot(me.x - hx, me.y - hy);
     if (d < 1400) {
-      consider({ x: me.x, y: me.y, dist: d, kind: 'meteor', label: '🛰️ 抢占反应堆' }, 960 - d * 0.35);
+      consider({ x: me.x, y: me.y, dist: d, kind: 'meteor', label: '抢占反应堆' }, 960 - d * 0.35);
     }
   }
 
@@ -544,7 +544,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
       }
     }
     if (bestBush) {
-      consider({ x: bestBush.x, y: bestBush.y, dist: bestBushDist, kind: 'bush', label: '🌿 入草隐身回血' }, 920 - bestBushDist * 0.45);
+      consider({ x: bestBush.x, y: bestBush.y, dist: bestBushDist, kind: 'bush', label: '入草隐身回血' }, 920 - bestBushDist * 0.45);
     }
   }
 
@@ -562,26 +562,26 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     if ((role === 'marksman' || role === 'mage') && oppDist < aaCfg.range * 1.05 && (ultActive || best?.kind === 'intercept')) {
       if (oppDist < aaCfg.range * 0.58) {
         roleDesiredAngle = normalizeAngle(toOppAngle + Math.PI);
-        roleLabel = role === 'marksman' ? '🏹 射手拉扯风筝' : '✨ 法师拉开身位';
+        roleLabel = role === 'marksman' ? '保持射程' : '拉开距离';
       } else if (oppDist <= aaCfg.range * 0.96 && !lineBlockedByWalls(hx, hy, nearestOpp.x, nearestOpp.y, ARENA_OBSTACLES)) {
         roleDesiredAngle = normalizeAngle(toOppAngle + strafeDir * 1.15);
-        roleLabel = role === 'marksman' ? '🏹 射手走A拉扯' : '✨ 法师游走输出';
+        roleLabel = role === 'marksman' ? '边走边射' : '游走施法';
       }
     } else if (role === 'assassin' && (self.ghostTimer || 0) > 0 && oppDist < 540) {
       roleDesiredAngle = toOppAngle;
-      roleLabel = '👻 幽影穿墙强袭';
+      roleLabel = '幽影穿墙强袭';
     } else if ((role === 'support' || role === 'warrior') && threats.allies.length > 0 && (!best || bestScore < 720)) {
       const ally = threats.allies[0];
       const enemyDivingAlly = ally.hpPct < 0.55 && Math.hypot(nearestOpp.x - ally.x, nearestOpp.y - ally.y) < 300;
       if (enemyDivingAlly) {
         roleDesiredAngle = toOppAngle;
-        roleLabel = '🛡️ 协防反打护友';
+        roleLabel = '掩护队友';
       } else if (role === 'support' && oppDist < 165 && !((self.shieldTimer || 0) > 0)) {
         roleDesiredAngle = normalizeAngle(toOppAngle + Math.PI * 0.85);
-        roleLabel = '✨ 辅助拉扯保命';
+        roleLabel = '后撤自保';
       } else if (role === 'support' && ally.dist > 280) {
         roleDesiredAngle = Math.atan2(ally.y - hy, ally.x - hx);
-        roleLabel = '✨ 辅助靠拢队友';
+        roleLabel = '靠拢队友';
       }
     }
   }
@@ -589,9 +589,9 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   if (!best) {
     const laneIdx = botState?.laneIdx ?? 1;
     const laneWaypoints = [
-      { x: 520, y: 520, label: '⚔️ 上路边线支援' },
-      { x: 1400, y: 1400, label: '⚔️ 中路河道推进' },
-      { x: 2280, y: 2280, label: '⚔️ 下路边线推进' },
+      { x: 520, y: 520, label: '上路边线支援' },
+      { x: 1400, y: 1400, label: '中路河道推进' },
+      { x: 2280, y: 2280, label: '下路边线推进' },
     ];
     const wp = laneWaypoints[laneIdx % 3];
     const dWp = wp ? Math.hypot(wp.x - hx, wp.y - hy) : 0;
@@ -604,7 +604,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
       y: ly,
       dist: Math.hypot(lx - hx, ly - hy),
       kind: 'lane_push',
-      label: earlyLanePhase ? wp.label : '⚔️ 兵线推进',
+      label: earlyLanePhase ? wp.label : '兵线推进',
     };
   }
 

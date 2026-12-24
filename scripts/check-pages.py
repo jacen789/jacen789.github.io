@@ -190,6 +190,93 @@ def check_fullscreen(page, touch):
         assert page.evaluate('window.unlockedOrientation === true')
 
 
+def check_landscape_hud(page):
+    """Keep combat clear during manual play and when the AI controls appear."""
+    for auto in (False, True):
+        if auto:
+            page.locator('#btn-ai').tap()
+            page.wait_for_function(APP + '.world.aiEnabled')
+        for width, height in [(480, 320), (568, 320), (640, 360), (844, 390)]:
+            resize(page, width, height)
+            for selector in ['#hud-strip', '#btn-pause', '#btn-recover', '#btn-skill-1',
+                             *(['#btn-ai-stance', '#btn-ai-takeover'] if auto else ['#assist-hint'])]:
+                check_hit(page, selector)
+                box = visible_box(page, selector)
+                assert min(box['width'], box['height']) >= 44, (selector, box)
+            assert page.evaluate("""() => {
+                const box = s => document.querySelector(s).getBoundingClientRect();
+                const score = box('#hud-strip'), controls = box('.top-actions');
+                const dock = box('.battle-dock'), map = box('#minimap-space');
+                const r = window.__STAR_CORE_ARENA__.renderer, m = r.minimapRect;
+                return score.bottom <= 48 && controls.bottom <= 48 && dock.top >= innerHeight - 48
+                    && score.left >= map.right && score.right <= controls.left
+                    && dock.right <= box('#btn-recover').left && dock.left >= box('#joy-idle-guide').right
+                    && Math.abs(m.x * innerWidth / r.logicalW - map.left) < 1
+                    && Math.abs(m.w * innerWidth / r.logicalW - map.width) < 1
+                    && ['#hud-clock', '#hud-team-score', '#hud-hp-text', '.hud-base-val'].every(s => {
+                        const el = document.querySelector(s);
+                        return el.clientWidth && el.scrollWidth <= el.clientWidth + 1;
+                    });
+            }"""), (page.viewport_size, auto)
+    stance = page.evaluate(APP + '.world.aiStance')
+    page.locator('#btn-ai-stance').tap()
+    assert stance != page.evaluate(APP + '.world.aiStance')
+    page.locator('#btn-ai-takeover').tap()
+    page.wait_for_function('!' + APP + '.world.aiEnabled')
+    page.locator('#hud-strip').tap()
+    visible_box(page, '#hud-score')
+    page.locator('#btn-lb-toggle').tap()
+    page.locator('#arena-leaderboard').wait_for(state='hidden')
+
+
+def check_drag_cancel(page):
+    resize(page, 568, 320)
+    session = page.context.new_cdp_session(page)
+
+    def center(selector):
+        box = visible_box(page, selector)
+        return {'x': box['x'] + box['width'] / 2, 'y': box['y'] + box['height'] / 2}
+
+    def drag(event, *points):
+        session.send('Input.dispatchTouchEvent', {'type': event, 'touchPoints': list(points)})
+
+    start = center('#btn-skill-2')
+    hp = visible_box(page, '#hud-hero-bar')
+    drag('touchStart', start)
+    page.wait_for_function(APP + '.renderer._skillAim?.slot === 1')
+    drag('touchMove', {'x': start['x'] - 31, 'y': start['y'] - 31})
+    page.wait_for_function(APP + '.renderer._skillAim?.manual')
+    assert not page.evaluate(APP + '.renderer._skillAim.cancelled')
+    assert visible_box(page, '#hud-hero-bar') == hp
+    drag('touchMove', center('#skill-cancel-zone'))
+    page.wait_for_function(APP + '.renderer._skillAim?.cancelled')
+    drag('touchEnd')
+    session.detach()
+    page.wait_for_function('!' + APP + '.renderer._skillAim')
+    assert page.evaluate(APP + '.world.getLocalMech().skillCooldowns[1] <= 0')
+
+
+def check_hud_insets(page):
+    # Moving browser chrome can change only the insets, with no window resize.
+    session = page.context.new_cdp_session(page)
+    session.send('DOM.enable')
+    session.send('CSS.enable')
+    for top, bottom in [(0, 21), (13, 21), (0, 0)]:
+        session.send('Emulation.setSafeAreaInsetsOverride', {'insets': {'top': top, 'bottom': bottom}})
+        page.wait_for_function("""([top, bottom]) => {
+            const r = window.__STAR_CORE_ARENA__.renderer, layout = window.__STAR_CORE_ARENA__._hudLayout;
+            const y = innerHeight / r.logicalH;
+            const map = document.querySelector('#minimap-space').getBoundingClientRect();
+            const dock = document.querySelector('.battle-dock').getBoundingClientRect();
+            const cancel = document.querySelector('#skill-cancel-zone').getBoundingClientRect();
+            return map.top >= top && dock.bottom <= innerHeight - bottom
+                && Math.abs(r.minimapRect.y * y - map.top) < 1
+                && Math.abs(layout.cancel.y * y - cancel.top) < 1
+                && layout.bounds.some(b => Math.abs(b.y * y - dock.top) < 1 && Math.abs(b.h * y - dock.height) < 1);
+        }""", arg=[top, bottom])
+    session.detach()
+
+
 def check_match(page, touch):
     press(page, '#btn-start', touch)
     page.wait_for_function(APP + ".world.state === 'playing'")
@@ -220,6 +307,10 @@ def check_match(page, touch):
     page.keyboard.up('w')
     assert page.evaluate(APP + '.world.getLocalMech().skillCooldowns[1] <= 0')
     check_fullscreen(page, touch)
+    if touch:
+        check_hud_insets(page)
+        check_drag_cancel(page)
+        check_landscape_hud(page)
 
 
 def check_invite_layout(page, url):
@@ -299,10 +390,15 @@ def check(browser, base, touch):
         assert page.evaluate('screenRequests === 0 && !window.requestedOrientation')
         resize(page, 844, 390)
     page.wait_for_function(APP + '?.lobby')
-    for size in [(844, 390), (640, 360)] if touch else [(1366, 768)]:
+    for size in [(480, 320), (568, 320), (844, 390), (640, 360)] if touch else [(1366, 768)]:
         resize(page, *size)
         for selector in ['#btn-start', '#try-skill', '#btn-multiplayer', TOGGLE]:
             check_hit(page, selector)
+        assert page.locator('.hero-card').evaluate_all("""cards => cards.length === 10 && cards.every(card => {
+            const r = card.getBoundingClientRect();
+            return r.width >= 44 && r.height >= 44 && r.bottom <= document.querySelector('.moba-footer').getBoundingClientRect().top
+                && card.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        })"""), size
         assert count_visible_screen_controls(page) == 1
     check_practice(page, touch)
     resize(page, *((640, 360) if touch else (1366, 768)))

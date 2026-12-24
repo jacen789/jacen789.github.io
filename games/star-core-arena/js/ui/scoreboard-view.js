@@ -74,7 +74,10 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
   if (details) details.open = false;
   const card = view.elOvOver?.querySelector?.('.overlay-card');
   if (card) card.scrollTop = 0;
-  if (view.elGoScore) view.elGoScore.textContent = `🔵 ${tk[myTeam] || 0} : ${tk[1 - myTeam] || 0} 🔴`;
+  if (view.elGoScore) {
+    view.elGoScore.textContent = `${tk[myTeam] || 0} : ${tk[1 - myTeam] || 0}`;
+    view.elGoScore.setAttribute('aria-label', `我方 ${tk[myTeam] || 0} 比 ${tk[1 - myTeam] || 0} 敌方`);
+  }
   if (view.elGoSlays) view.elGoSlays.textContent = `${local?.kills || 0}/${local?.deaths || 0}/${local?.assists || 0}`;
   if (view.elGoLength) view.elGoLength.textContent = String(len);
   if (view.elGoChain) view.elGoChain.textContent = `×${world.maxCombo || 0}`;

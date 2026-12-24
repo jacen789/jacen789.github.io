@@ -66,7 +66,7 @@ export class StarCoreArenaApp {
     this._resizeObserver = null;
     this._cleanups = [];
     this._topBarClearance = 124;
-    this._hudBounds = [];
+    this._hudLayout = {};
     this._lastDuelModeForClearance = false;
     this._cameraModeUserSet = false;
     this._isTouchDevice = false;
@@ -329,10 +329,7 @@ export class StarCoreArenaApp {
     bindBtn('btn-ai', () => this.toggleAI());
     bindBtn('btn-ai-stance', () => this.cycleAiStance());
     bindBtn('btn-ai-takeover', () => {
-      if (this.world.aiEnabled) {
-        this.toggleAI();
-        this.world.showBanner?.('🎮 已接管操作 · 随兵破塔，击破灵玉', '#38bdf8', 1.6);
-      }
+      if (this.world.aiEnabled) this.toggleAI();
     });
     bindBtn('btn-speed', () => this.cycleSpeed());
     bindBtn('btn-cam-mode', () => this.cycleCameraMode());
@@ -448,6 +445,11 @@ export class StarCoreArenaApp {
       this._resizeObserver = new ResizeObserver(() => this.fitCanvasFrame());
       this._resizeObserver.observe(canvasSlot);
       if (gameLayout) this._resizeObserver.observe(gameLayout);
+      // Takeover, fullscreen and system insets can all change the HUD
+      // without resizing the viewport. Include its safe-area padding.
+      for (const element of document.querySelectorAll('.top-bar, #minimap-space, #hud-strip, .top-actions, .dock-space, .battle-dock, #hud-kill-feed')) {
+        this._resizeObserver.observe(element, { box: 'border-box' });
+      }
     }
   }
 
@@ -495,24 +497,26 @@ export class StarCoreArenaApp {
       this._topBarClearance = 124;
       return this._topBarClearance;
     }
-    const strip = bar.querySelector('.hud-strip');
-    const shellH = shell.clientHeight || 0;
     // Sample the live HUD when the layout changes, never per actor or frame.
     const rect = shell.getBoundingClientRect();
     const sx = (this.renderer?.logicalW || 1600) / Math.max(1, rect.width);
     const sy = logicalH / Math.max(1, rect.height);
-    this._hudBounds = [strip, bar.querySelector('.top-actions'), this.hud?.elHeroBar]
-      .filter(Boolean).map(element => {
-        const b = element.getBoundingClientRect();
-        return { x: (b.left - rect.left) * sx, y: (b.top - rect.top) * sy, w: b.width * sx, h: b.height * sy };
-      }).filter(b => b.w && b.h);
-    const stripBottom = strip ? (bar.offsetTop || 0) + (strip.offsetTop || 0) + (strip.offsetHeight || 0) : 0;
-    const barBottom = Math.max((bar.offsetTop || 0) + (bar.offsetHeight || 0), stripBottom);
-    if (shellH > 100 && barBottom > 20 && barBottom < shellH * 0.35) {
-      this._topBarClearance = Math.round(((barBottom + 10) / shellH) * logicalH);
-    } else {
-      this._topBarClearance = 124;
-    }
+    const box = element => {
+      const b = element?.getBoundingClientRect();
+      if (!b?.width || !b.height) return null;
+      return { x: (b.left - rect.left) * sx, y: (b.top - rect.top) * sy, w: b.width * sx, h: b.height * sy };
+    };
+    const map = box(bar.querySelector('#minimap-space'));
+    const score = box(bar.querySelector('#hud-strip'));
+    const notice = score && {
+      x: score.x, y: score.y + score.h, h: 22 * sy,
+      w: Math.max(score.w, Math.min(234, rect.width * .32) * sx),
+    };
+    const bounds = [score, box(bar.querySelector('.top-actions')), box(shell.querySelector('.battle-dock')),
+      box(this.hud?.elKillFeed), ...Array.from(shell.querySelectorAll('.skill-pad'), box)].filter(Boolean);
+    const stick = box(shell.querySelector('#joy-idle-guide'));
+    this._hudLayout = { map, notice, bounds, stick, cancel: box(this.input?.cancelZone) };
+    this._topBarClearance = Math.round(notice?.y || 124);
     return this._topBarClearance;
   }
 
@@ -617,7 +621,7 @@ export class StarCoreArenaApp {
         if (this.world.state === 'playing' && !this.multiplayer.match.paused && !this.world.aiEnabled) {
           this._blurAutoAi = true;
           this.setAI(true);
-          this.world.showBanner?.('🤖 切屏自动托管中（返回操作即接管）', '#38bdf8', 1.8);
+          this.world.showBanner?.('切屏托管 · 操作即可接管', '#38bdf8', 1.8);
         }
         return;
       }
@@ -701,7 +705,7 @@ export class StarCoreArenaApp {
     this._blurAutoAi = false;
     if (this.world.aiEnabled) {
       this.setAI(false);
-      this.world.showBanner?.('🎮 已切换为手动操控', '#38bdf8', 1.4);
+      this.world.showBanner?.('已接管', '#38bdf8', 1.4);
     }
   }
 
@@ -928,22 +932,23 @@ export class StarCoreArenaApp {
 
   toggleAI() {
     if (this.multiplayer?.active && this.multiplayer.roomRules?.allowAI === false) {
-      this.world.showBanner?.('🚫 本房间房主已禁用 AI 托管', '#f87171', 1.4);
+      this.world.showBanner?.('房主已禁用 AI 托管', '#f87171', 1.4);
       return;
     }
     const next = !this.world.aiEnabled;
     this.setAI(next);
-    if (this.world.state === 'playing') {
-      this.world.showBanner?.(next ? '🤖 已开启 AI 托管' : '🎮 已切换为手动操控', next ? '#e2a84b' : '#38bdf8', 1.4);
+    if (!next && this.world.state === 'playing' && !this.world.banner) {
+      this.world.showBanner?.('已接管', '#38bdf8', 1.4);
     }
   }
 
   cycleAiStance() {
     const stance = this.world.cycleAiStance();
     this._savePreferences();
-    if (this.world.state === 'playing') {
+    // During takeover the command itself displays the new stance.
+    if (!this.world.aiEnabled && this.world.state === 'playing' && !this.world.banner) {
       const label = AI_STANCE_LABELS[stance] || stance;
-      this.world.showBanner?.(`🤖 AI 策略切换：${label}`, '#e2a84b', 1.3);
+      this.world.showBanner?.(`AI · ${label}`, '#e2a84b', 1.3);
     }
     return stance;
   }
@@ -962,7 +967,7 @@ export class StarCoreArenaApp {
     this._savePreferences();
     if (this.world.state === 'playing') {
       const cfg = CAMERA_VIEW_MODES.find((m) => m.id === nextId);
-      this.world.showBanner?.(`👁️ 视野模式：${cfg?.label || nextId}`, '#38bdf8', 1.4);
+      this.world.showBanner?.(`视野 · ${cfg?.label || nextId}`, '#38bdf8', 1.4);
     }
     return nextId;
   }
@@ -989,7 +994,8 @@ export class StarCoreArenaApp {
     const shell = this.hud?.shell || document.querySelector('.app-shell');
     if (!shell?.classList) return;
     shell.classList.toggle('touch-steering', Boolean(act.steering));
-    shell.classList.toggle('touch-aiming', act.aimingSlot !== undefined && act.aimingSlot >= 0);
+    this._touchAiming = act.aimingSlot >= 0;
+    shell.classList.toggle('touch-aiming', this._touchAiming);
     shell.classList.toggle('touch-attacking', Boolean(act.attacking));
     shell.classList.toggle('touch-peeking', Boolean(act.peeking));
   }
@@ -1271,7 +1277,8 @@ export class StarCoreArenaApp {
       else this._menuRendered = false;
       this.renderer.render(this.world, {
         topBarClearance: this.getTopBarClearance(),
-        hudBounds: this._hudBounds,
+        hudLayout: this._hudLayout,
+        touchAiming: this._touchAiming,
         multiplayer: this.multiplayer.getCanvasOverlayState(),
         showThumbAlerts: this.world.cameraMode !== 'standard' || Boolean(this._isTouchDevice),
       });

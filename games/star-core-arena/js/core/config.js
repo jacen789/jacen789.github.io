@@ -4,7 +4,7 @@ export const TILE = 40;
 export const CANVAS_W = 1600;
 export const CANVAS_H = 900;
 
-export const APP_VERSION = '141';
+export const APP_VERSION = '142';
 export const ROOM_PROTOCOL = 'star-core-97';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const MOBA_BUFF_CONFIG = Object.freeze({
@@ -220,9 +220,9 @@ export const MECHA_PICKUP_TYPES = Object.freeze({
 
 export const AI_STANCES = Object.freeze(['balanced', 'aggressive', 'defensive']);
 export const AI_STANCE_LABELS = Object.freeze({
-  balanced: '⚖️ 均衡',
-  aggressive: '⚔️ 激进',
-  defensive: '🛡️ 稳健',
+  balanced: '均衡',
+  aggressive: '激进',
+  defensive: '稳健',
 });
 
 export const TEAM_META = Object.freeze([
@@ -426,6 +426,6 @@ export const CONTROL_TUNING = Object.freeze({
   joyMinThrottle: 0.28,
   phaseBuffer: 0.30,
   skillAimDeadzone: 10,
-  skillCancelPad: 24,
+  skillCancelPad: 10,
   magneticAssistRad: 0.14,
 });

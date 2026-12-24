@@ -825,8 +825,11 @@ test('drawBanner clears compact mobile topBarClearance cleanly', () => {
   };
   drawBanner(fakeCtx, { text: '测试公告', life: 1.5, maxLife: 2.6, color: '#38bdf8' }, 132);
   assert.equal(fillCalls.length, 1);
-  // Center text y = bannerTop + 15.5; top >= 145 implies text y >= 160.5
+  // A standalone full-width renderer still clears the floating toolbar.
   assert.ok(fillCalls[0] >= 160, `banner text center y (${fillCalls[0]}) must clear topBarClearance=132 (>= 160)`);
+  // In a measured score slot, the alert stays entirely in its 22px row.
+  drawBanner(fakeCtx, { text: '测试公告', life: 1.5, maxLife: 2.6 }, 46, 166);
+  assert.equal(fillCalls[1], 57);
 });
 
 test('MOBA neutral buffs and Tyrant/Overlord bosses grant distinct team/hero combat bonuses', () => {

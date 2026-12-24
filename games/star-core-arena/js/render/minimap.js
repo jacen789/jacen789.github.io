@@ -353,15 +353,15 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
   ctx.restore();
 }
 
-export function drawMinimap(ctx, rendererState, world, myTeam, camLeft, camTop, viewW, viewH, topBarClearance = 16, canvasW = CANVAS_W, uiScale = 1) {
+export function drawMinimap(ctx, rendererState, world, myTeam, camLeft, camTop, viewW, viewH, topBarClearance = 16, canvasW = CANVAS_W, uiScale = 1, slot = null) {
   const isPortrait = canvasW < 900;
   // Match the hit area to the drawing. A map scaled down to 55 CSS pixels
   // makes it hard to tell the local marker from a wave of soldiers.
   const compact = canvasW / uiScale < 780;
-  const mmSize = Math.round(Math.max((compact ? 84 : 96) * uiScale, isPortrait ? 148 : topBarClearance > 96 ? 124 : 154));
-  const mx = isPortrait ? 14 : 18;
-  const my = isPortrait || canvasW / uiScale < 543
-    ? Math.max(88, Math.round((topBarClearance || 96) + 6)) : Math.round(8 * uiScale);
+  const mmSize = Math.round(slot?.w ?? Math.max((compact ? 84 : 96) * uiScale, isPortrait ? 148 : topBarClearance > 96 ? 124 : 154));
+  const mx = slot?.x ?? (isPortrait ? 14 : 18);
+  const my = slot?.y ?? (isPortrait || canvasW / uiScale < 543
+    ? Math.max(88, Math.round((topBarClearance || 96) + 6)) : Math.round(8 * uiScale));
   rendererState.minimapRect.x = mx;
   rendererState.minimapRect.y = my;
   rendererState.minimapRect.w = mmSize;

@@ -176,9 +176,9 @@ export class ArenaAI {
 
     let reason = strat.reason;
     if (steerInfo.straightDanger > 0 && steerInfo.danger === 0) {
-      reason = '🛡️ 急转避险';
+      reason = '急转避险';
     } else if (skills.wantsUlt) {
-      reason = `${SKILL_TYPES[mech.ownSkill]?.icon || '🌀'} 开启大招`;
+      reason = '开启大招';
     }
 
     const aaCfg = ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;

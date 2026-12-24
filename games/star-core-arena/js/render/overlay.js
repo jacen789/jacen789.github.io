@@ -5,11 +5,11 @@ import {
   SKILL_TYPES,
 } from '../core/constants.js';
 import { clamp } from '../core/math.js';
-import { drawEdgeRadar, drawThumbZoneAlerts, drawCameraPeekBadge } from './edge-indicators.js';
+import { drawEdgeRadar, drawThumbZoneAlerts } from './edge-indicators.js';
 import { drawMinimap } from './minimap.js';
 import { roundRectPath } from './nameplate.js';
 
-export { drawCameraPeekBadge, drawEdgeRadar, drawMinimap, drawThumbZoneAlerts };
+export { drawEdgeRadar, drawMinimap, drawThumbZoneAlerts };
 
 const EFFECTS = [
   ['woundTimer', '重伤', 2.5, '#ff878b'],
@@ -23,39 +23,66 @@ const EFFECTS = [
   ['overlordBuffTimer', '穷奇', 45, '#53ddea'],
 ];
 
-// Use the space below the map, away from both the pilot and the skill pad.
-export function drawActiveSkillsHUD(ctx, world, local, h, scale, map) {
-  if (world.state !== 'playing' || !local || local.dead) return;
-  const bottom = (map.y + map.h) / scale + 4;
-  const rows = Math.max(2, Math.floor((h / scale - 126 - bottom) / 21));
-  const width = Math.max(92, Math.min(116, map.w / scale));
-  let count = 0;
-  for (const [key, name, duration, color] of EFFECTS) {
+// Use the same logical rectangle to place the status panel and to keep
+// nameplates clear of it. Reuse its effect list across frames.
+export function layoutStatusPanel(panel, world, local, map, lowerEdge, scale) {
+  const effects = panel.effects;
+  effects.length = 0;
+  if (!local || world.state !== 'playing') return null;
+  panel.x = map.x;
+  panel.y = map.y + map.h + 4 * scale;
+  panel.scale = scale;
+  if (local.dead) {
+    panel.w = 204 * scale;
+    panel.h = (local.deathBreakdown?.total > 0 ? 76 : 30) * scale;
+    return panel;
+  }
+  for (const effect of EFFECTS) {
+    if (local[effect[0]] > 0) effects.push(effect);
+  }
+  if (!effects.length) return null;
+  // Tighten row spacing before starting another column towards the lane.
+  const room = (lowerEdge - panel.y) / scale - 4;
+  panel.rows = Math.min(effects.length, Math.max(1, Math.floor(room / 16)));
+  panel.step = clamp(room / panel.rows, 16, 21);
+  panel.columnWidth = clamp(map.w / scale, 84, 116);
+  const columns = Math.ceil(effects.length / panel.rows);
+  panel.w = (columns * (panel.columnWidth + 3) - 3) * scale;
+  panel.h = panel.rows * panel.step * scale;
+  return panel;
+}
+
+export function drawStatusPanel(ctx, local, panel) {
+  if (!panel) return;
+  const { scale, effects, columnWidth: width, rows, step } = panel;
+  ctx.save();
+  ctx.translate(panel.x, panel.y);
+  ctx.scale(scale, scale);
+  ctx.textBaseline = 'middle';
+  if (local.dead) {
+    drawRespawnOverlay(ctx, local, panel.w / scale, panel.h / scale);
+    ctx.restore();
+    return;
+  }
+  ctx.font = '650 11px system-ui, sans-serif';
+  for (let i = 0; i < effects.length; i++) {
+    const [key, name, duration, color] = effects[i];
     const rem = local[key];
-    if (!(rem > 0)) continue;
-    if (!count) {
-      ctx.save();
-      ctx.scale(scale, scale);
-      ctx.translate(map.x / scale, bottom);
-      ctx.font = '650 11px system-ui, sans-serif';
-      ctx.textBaseline = 'middle';
-    }
-    const x = Math.floor(count / rows) * (width + 3);
-    const y = count++ % rows * 21;
+    const x = Math.floor(i / rows) * (width + 3);
+    const y = i % rows * step;
     ctx.fillStyle = '#071822dc';
-    roundRectPath(ctx, x, y, width, 19, 5);
+    roundRectPath(ctx, x, y, width, step - 2, 4);
     ctx.fill();
     ctx.fillStyle = color;
-    ctx.fillRect(x + 4, y + 16, (width - 8) * clamp(rem / (duration || 6), 0, 1), 2);
+    ctx.fillRect(x + 4, y + step - 4, (width - 8) * clamp(rem / (duration || 6), 0, 1), 2);
     ctx.fillStyle = '#f0fcff';
     ctx.textAlign = 'left';
-    const label = key === 'ghostTimer' ? '虚化'
-      : key === 'shieldTimer' ? '护盾' : name;
-    ctx.fillText(label, x + 5, y + 8, width - 43);
+    const label = key === 'ghostTimer' ? '虚化' : key === 'shieldTimer' ? '护盾' : name;
+    ctx.fillText(label, x + 5, y + step / 2 - 2, width - 38);
     ctx.textAlign = 'right';
-    ctx.fillText(rem.toFixed(1) + 's', x + width - 5, y + 8);
+    ctx.fillText((rem >= 10 ? Math.ceil(rem) : rem.toFixed(1)) + 's', x + width - 5, y + step / 2 - 2);
   }
-  if (count) ctx.restore();
+  ctx.restore();
 }
 
 const _bannerWidthCache = new Map();
@@ -67,7 +94,7 @@ export function drawBanner(ctx, banner, topBarClearance = 16, canvasW = CANVAS_W
   if (alpha <= 0.01) return;
   ctx.save();
   ctx.globalAlpha = alpha;
-  ctx.font = '700 14px system-ui, -apple-system, sans-serif';
+  ctx.font = '650 11.5px system-ui, -apple-system, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   let txtW = _bannerWidthCache.get(banner.text);
@@ -76,18 +103,22 @@ export function drawBanner(ctx, banner, topBarClearance = 16, canvasW = CANVAS_W
     if (_bannerWidthCache.size >= 64) _bannerWidthCache.clear();
     _bannerWidthCache.set(banner.text, txtW);
   }
-  const w = Math.min(canvasW - 28, Math.max(122, txtW + 36));
-  const x = canvasW * 0.5 - w * 0.5;
-  const y = canvasW < 1000 ? topBarClearance + 2 : Math.max(84, topBarClearance + 18);
-  ctx.fillStyle = 'rgba(7, 16, 28, 0.88)';
-  roundRectPath(ctx, x, y, w, 30, 15);
+  const w = Math.min(canvasW, txtW + 16);
+  const x = (canvasW - w) / 2;
+  // A full-width canvas has no measured score slot to provide a gutter.
+  const y = topBarClearance + (canvasW >= 1000 ? 18 : 0);
+  ctx.fillStyle = '#071b24e8';
+  roundRectPath(ctx, x, y, w, 22, 7);
   ctx.fill();
-  ctx.strokeStyle = banner.color || '#f0c05a';
-  ctx.lineWidth = 1.6;
-  ctx.stroke();
   ctx.fillStyle = banner.color || '#f8fafc';
-  ctx.fillText(banner.text, canvasW * 0.5, y + 15.5, w - 24);
+  ctx.fillText(banner.text, canvasW / 2, y + 11, w - 12);
   ctx.restore();
+}
+
+const peekHint = { text: '侦察中 · 松手回位', color: '#b7ebff', life: 1 };
+
+export function drawCameraPeekBadge(ctx, world, top, width) {
+  if (world?._camPeek?.active) drawBanner(ctx, peekHint, top, width);
 }
 
 export function drawMultiplayerCanvasOverlay(ctx, world, mpView, canvasW = CANVAS_W, canvasH = CANVAS_H) {
@@ -107,103 +138,45 @@ export function drawMultiplayerCanvasOverlay(ctx, world, mpView, canvasW = CANVA
   }
 }
 
-export function drawRespawnOverlay(ctx, localMech, elapsed = 0, canvasW = CANVAS_W, canvasH = CANVAS_H) {
-  if (!localMech || !localMech.dead) return;
-  const W = canvasW;
-  const H = canvasH;
-  const rem = Math.max(0, localMech.respawnTimer || 0);
-  const maxT = Math.max(0.5, localMech.respawnMaxTimer || 6);
-  const pct = Math.max(0, Math.min(1, 1 - rem / maxT));
-  const accent = '#38bdf8';
-  const glow = 'rgba(56, 189, 248, 0.42)';
-
-  ctx.save();
-  ctx.fillStyle = 'rgba(2, 6, 23, 0.44)';
-  ctx.fillRect(0, 0, W, H);
-
-  const db = localMech.deathBreakdown && localMech.deathBreakdown.total > 0 ? localMech.deathBreakdown : null;
-  const cx = W * 0.5;
-  const cy = H * 0.44;
-  const cardW = Math.min(368, W - 20);
-  const cardH = db ? 140 : 118;
-  const x0 = cx - cardW * 0.5;
-  const y0 = cy - cardH * 0.5;
-
-  ctx.fillStyle = 'rgba(9, 16, 30, 0.90)';
-  ctx.strokeStyle = glow;
-  ctx.lineWidth = 1.6;
-  roundRectPath(ctx, x0, y0, cardW, cardH, 16);
+function drawRespawnOverlay(ctx, local, width, height) {
+  const db = local.deathBreakdown;
+  const cause = local.deathKillerName;
+  const reason = local.deathReason || '';
+  const rem = Math.max(0, local.respawnTimer || 0);
+  ctx.fillStyle = '#081a28ee';
+  roundRectPath(ctx, 0, 0, width, height, 8);
   ctx.fill();
-  ctx.stroke();
-
-  const ringX = x0 + 54;
-  const ringY = db ? cy - 8 : cy;
-  const ringR = 29;
-  ctx.beginPath();
-  ctx.arc(ringX, ringY, ringR, 0, Math.PI * 2);
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.24)';
-  ctx.lineWidth = 5;
-  ctx.stroke();
-
-  ctx.beginPath();
-  ctx.arc(ringX, ringY, ringR, -Math.PI * 0.5, -Math.PI * 0.5 + Math.PI * 2 * pct);
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = 5;
-  ctx.lineCap = 'round';
-  ctx.stroke();
-
-  ctx.fillStyle = '#f8fafc';
-  ctx.font = '800 18px system-ui, -apple-system, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(rem.toFixed(1), ringX, ringY + 1);
-
-  const textTop = db ? cy - 28 : cy - 20;
+  ctx.fillStyle = '#8edfff';
+  ctx.font = '750 13px system-ui, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillStyle = accent;
-  ctx.font = '800 14px system-ui, -apple-system, sans-serif';
-  ctx.fillText('即将在泉水复生', x0 + 98, textTop);
+  ctx.fillText(rem.toFixed(1) + ' 秒后复生', 8, 15);
+  ctx.fillStyle = '#f5f9fe';
+  ctx.font = '600 11px system-ui, sans-serif';
+  ctx.textAlign = 'right';
+  ctx.fillText(cause ? '被' + cause + '击败' : reason || '回到己方泉水', width - 8, 15, width - 98);
+  if (!(db?.total > 0)) return;
 
+  const tip = /守护塔|基地防御/.test(reason) ? '等小兵进塔再跟进'
+    : /泉水/.test(reason) ? '留在敌方泉水的金圈外'
+      : /反震/.test(reason) ? '等龟甲消退再贴近'
+        : db.skillPct >= 50 ? '留意脚下的红圈' : '和队友一同出发';
   ctx.fillStyle = '#cbd5e1';
-  ctx.font = '600 12px system-ui, -apple-system, sans-serif';
-  const cause = localMech.deathKillerName;
-  const reason = localMech.deathReason || '';
-  const tip = /守护塔|基地防御/.test(reason) ? '先让小兵进塔，再跟进。'
-    : /泉水/.test(reason) ? '留在敌方泉水的金圈外。'
-      : /反震/.test(reason) ? '等龟甲消退再贴近。'
-        : db?.skillPct >= 50 ? '留意脚下的红圈。' : '和队友一同出发。';
-  ctx.fillText(cause ? '被' + cause + '击败' : reason || '从己方泉水再出发', x0 + 98, textTop + 23, cardW - 105);
-  if (db) {
-    ctx.fillStyle = '#9edbd2';
-    ctx.fillText(tip, x0 + 98, textTop + 45, cardW - 105);
-  }
+  ctx.fillText('承伤 ' + db.total, width - 8, 34);
+  ctx.fillStyle = '#9edbd2';
+  ctx.textAlign = 'left';
+  ctx.fillText(tip, 8, 34, width - 78);
 
-  if (db) {
-    const dbY = y0 + cardH - 30;
-    const segW = cardW - 36;
-    const segX = x0 + 18;
-    const wBasic = Math.round((db.basicPct / 100) * segW);
-    const wSkill = Math.round((db.skillPct / 100) * segW);
-    const wEnv = Math.max(0, segW - wBasic - wSkill);
-    ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
-    ctx.fillRect(segX, dbY, segW, 5);
-    if (wBasic > 0) {
-      ctx.fillStyle = '#f59e0b';
-      ctx.fillRect(segX, dbY, wBasic, 5);
-    }
-    if (wSkill > 0) {
-      ctx.fillStyle = '#38bdf8';
-      ctx.fillRect(segX + wBasic, dbY, wSkill, 5);
-    }
-    if (wEnv > 0) {
-      ctx.fillStyle = '#fb7185';
-      ctx.fillRect(segX + wBasic + wSkill, dbY, wEnv, 5);
-    }
-    ctx.font = '600 12px system-ui, -apple-system, sans-serif';
-    ctx.fillStyle = '#c2d4e5';
-    ctx.fillText(`承伤 ${db.total} · 普攻 ${db.basicPct}% · 技能 ${db.skillPct}% · 塔野 ${db.envPct}%`, segX, dbY + 16, segW);
-  }
-  ctx.restore();
+  const barW = width - 16;
+  const basic = Math.round(db.basicPct * barW / 100);
+  const skill = Math.round(db.skillPct * barW / 100);
+  ctx.fillStyle = '#f59e0b';
+  ctx.fillRect(8, 47, basic, 4);
+  ctx.fillStyle = '#38bdf8';
+  ctx.fillRect(8 + basic, 47, skill, 4);
+  ctx.fillStyle = '#fb7185';
+  ctx.fillRect(8 + basic + skill, 47, Math.max(0, barW - basic - skill), 4);
+  ctx.fillStyle = '#e2e8f0';
+  ctx.fillText(`普攻 ${db.basicPct}% · 技能 ${db.skillPct}% · 塔野 ${db.envPct}%`, 8, 63, barW);
 }
 
 export function drawScreenVignette(ctx, world, localMech, sprites = null, canvasW = CANVAS_W, canvasH = CANVAS_H) {

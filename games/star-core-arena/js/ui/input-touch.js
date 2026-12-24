@@ -56,13 +56,14 @@ export function bindAimSkillPad(ctrl, btnEl, slotIdx) {
     if (!ctrl.cancelZone) return false;
     const r = ctrl.cancelZone.getBoundingClientRect();
     if (r.width <= 0 || r.height <= 0) return false;
-    const pad = CONTROL_TUNING.skillCancelPad || 24;
-    return (
-      clientX >= r.left - pad &&
-      clientX <= r.right + pad &&
-      clientY >= r.top - pad &&
-      clientY <= r.bottom + pad
-    );
+    // Match the round target. Its old square corners caught diagonal casts.
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    const dx = clientX - cx, dy = clientY - cy;
+    // On very short screens do not expand into the first button-width of travel.
+    const room = Math.hypot(startX - cx, startY - cy) - r.width / 2 - 44;
+    const radius = r.width / 2 + clamp(room, 0, CONTROL_TUNING.skillCancelPad);
+    return dx * dx + dy * dy <= radius * radius;
   };
 
   const setCancelUI = (visible, hot = false) => {

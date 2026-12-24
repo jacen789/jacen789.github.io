@@ -98,7 +98,8 @@ export class HudView {
   _refreshRefs() {
     if (!this.doc) return;
     this.shell = this._qs('.app-shell');
-    this.elGoal = this._qs('.hok-score-pill .sub-val');
+    this.elClock = this._el('hud-clock');
+    this.elGoal = this._el('hud-objective');
     this.elTeamScore = this._el('hud-team-score');
     this.elBlueBaseBar = this._el('hud-blue-base-bar');
     this.elBlueBaseFill = this._el('hud-blue-base-fill');
@@ -123,6 +124,8 @@ export class HudView {
     this.elKillFeed = this._el('hud-kill-feed');
     this.elAiStatus = this._el('hud-ai-status');
     this.elAssistHint = this._el('assist-hint');
+    this.elAssistAction = this._el('assist-action');
+    this.elAssistDetail = this._el('assist-detail');
     this.elAiReason = this._el('hud-ai-reason');
     this.elBtnAiStance = this._el('btn-ai-stance');
     this._killFeedItems = [];
@@ -368,12 +371,9 @@ export class HudView {
     const rShield = isBaseShielded(world, 1 - myTeam);
     const bAtk = Boolean(blueBase && !blueBase.destroyed && blueBase.underAttackCd > 0);
     const rAtk = Boolean(redBase && !redBase.destroyed && redBase.underAttackCd > 0);
-    const bTxt = bShield ? `🛡${bHp}` : `${bHp}`;
-    const rTxt = rShield ? `🛡${rHp}` : `${rHp}`;
-
-    if (this.elBlueBaseHp && c.blueBaseHp !== bTxt) {
-      c.blueBaseHp = bTxt;
-      this.elBlueBaseHp.textContent = bTxt;
+    if (this.elBlueBaseHp && c.blueBaseHp !== bHp) {
+      c.blueBaseHp = bHp;
+      this.elBlueBaseHp.textContent = String(bHp);
     }
     if (this.elBlueBaseFill && c.blueBasePct !== bPct) {
       c.blueBasePct = bPct;
@@ -383,6 +383,7 @@ export class HudView {
       if (c.blueBaseShield !== bShield) {
         c.blueBaseShield = bShield;
         this.elBlueBaseBar.classList.toggle('shielded', bShield);
+        this.elBlueBaseBar.title = bShield ? '我方灵玉，有护盾' : '我方灵玉，无护盾';
       }
       if (c.blueBaseAtk !== bAtk) {
         c.blueBaseAtk = bAtk;
@@ -390,9 +391,9 @@ export class HudView {
       }
     }
 
-    if (this.elRedBaseHp && c.redBaseHp !== rTxt) {
-      c.redBaseHp = rTxt;
-      this.elRedBaseHp.textContent = rTxt;
+    if (this.elRedBaseHp && c.redBaseHp !== rHp) {
+      c.redBaseHp = rHp;
+      this.elRedBaseHp.textContent = String(rHp);
     }
     if (this.elRedBaseFill && c.redBasePct !== rPct) {
       c.redBasePct = rPct;
@@ -402,6 +403,7 @@ export class HudView {
       if (c.redBaseShield !== rShield) {
         c.redBaseShield = rShield;
         this.elRedBaseBar.classList.toggle('shielded', rShield);
+        this.elRedBaseBar.title = rShield ? '敌方灵玉，有护盾' : '敌方灵玉，无护盾';
       }
       if (c.redBaseAtk !== rAtk) {
         c.redBaseAtk = rAtk;
@@ -427,15 +429,19 @@ export class HudView {
       if (lbHint) lbHint.textContent = goalHint;
     }
 
-    if (this.elGoal) {
-      const goal = battleGoal(world.structures, local);
-      // Guests interpolate snapshots without advancing the local simulation.
+    // Guests interpolate snapshots without advancing the local simulation.
+    if (this.elClock) {
       const time = Math.floor(matchTimeMs == null ? world.simTime || 0 : matchTimeMs / 1000);
-      const label = goal?.label || '查看战绩';
-      if (c.elapsed !== time || c.objective !== label) {
+      if (c.elapsed !== time) {
         c.elapsed = time;
+        this.elClock.textContent = formatElapsed(time);
+      }
+    }
+    if (this.elGoal) {
+      const label = battleGoal(world.structures, local)?.label || '查看战绩';
+      if (c.objective !== label) {
         c.objective = label;
-        this.elGoal.textContent = formatElapsed(time) + ' · ' + label;
+        this.elGoal.textContent = label;
       }
     }
     const myTeam = local?.team ?? world.preferredTeam ?? TEAM_BLUE;
@@ -445,17 +451,23 @@ export class HudView {
     if (this.elTeamScore && c.teamScore !== score) {
       c.teamScore = score;
       this.elTeamScore.textContent = score;
+      this.elTeamScore.classList.toggle('long-score', score.length > 7);
       this.elTeamScore.setAttribute('aria-label', `我方 ${tk[myTeam] || 0} 比 ${tk[1 - myTeam] || 0} 敌方`);
     }
 
     const isDead = Boolean(local?.dead);
+    // Announcements and minimap peeks take the place of the latest kill.
+    if (this.elKillFeed) {
+      const hide = world.state !== 'playing' || (!isDead && Boolean(world.banner || world._camPeek?.active));
+      if (this.elKillFeed.hidden !== hide) this.elKillFeed.hidden = hide;
+    }
     const maxHp = local?.maxHp || getHeroMaxHp(hIdx, len, local?.coreMod ?? world.preferredCoreMod ?? null);
     const hp = local ? Math.max(0, Math.min(maxHp, Math.ceil(local.hp ?? maxHp))) : maxHp;
     const ratio = isDead
       ? Math.max(0, Math.min(1, 1 - (local.respawnTimer || 0) / Math.max(0.5, local.respawnMaxTimer || 6)))
       : (maxHp > 0 ? hp / maxHp : 1);
     const hpStr = isDead
-      ? '泉水复生中'
+      ? '复生中'
       : `${hp} / ${maxHp}`;
     const hpPct = `${Math.max(0, Math.min(100, ratio * 100)).toFixed(1)}%`;
     const hpState = isDead ? 'dead' : ratio <= 0.3 ? 'low' : ratio <= 0.6 ? 'mid' : 'high';
@@ -525,8 +537,12 @@ export class HudView {
     }
     if (this.elAssistHint) {
       const cue = multiplayerActive ? '' : assistPrompt(world, local, globalThis.navigator?.maxTouchPoints);
-      if (this.elAssistHint.textContent !== cue) {
-        this.elAssistHint.textContent = cue;
+      if (c.assistCue !== cue) {
+        c.assistCue = cue;
+        const [action, detail = ''] = cue.split('\n');
+        this.elAssistAction.textContent = action;
+        this.elAssistDetail.textContent = detail;
+        this.elAssistHint.setAttribute('aria-label', [action, detail].join('，'));
         this.elAssistHint.hidden = !cue;
       }
       const following = Boolean(local?.autoFollow);
@@ -541,17 +557,19 @@ export class HudView {
       c.aiVisible = aiVisible;
       this.elAiStatus.hidden = !aiVisible;
     }
+    const hideReason = !aiVisible || isDead;
+    if (this.elAiReason && this.elAiReason.hidden !== hideReason) this.elAiReason.hidden = hideReason;
     if (aiVisible) {
-      const rawReason = world.aiPlan?.reason || '跟兵线推塔攻防';
-      const reasonStr = `AI ${multiplayerActive ? '托管' : '示范'} · ${rawReason}`;
-      const stanceStr = AI_STANCE_LABELS[world.aiStance || 'balanced'] || '⚖️ 均衡';
+      const reasonStr = world.aiPlan?.reason || '随兵推塔';
+      const stanceStr = AI_STANCE_LABELS[world.aiStance] || AI_STANCE_LABELS.balanced;
       if (this.elAiReason && c.aiReason !== reasonStr) {
         c.aiReason = reasonStr;
-        this.elAiReason.textContent = reasonStr;
+        this.elAiReason.textContent = 'AI · ' + reasonStr;
       }
       if (this.elBtnAiStance && c.aiStance !== stanceStr) {
         c.aiStance = stanceStr;
         this.elBtnAiStance.textContent = stanceStr;
+        this.elBtnAiStance.setAttribute('aria-label', '切换 AI 策略，当前' + stanceStr);
       }
     }
 

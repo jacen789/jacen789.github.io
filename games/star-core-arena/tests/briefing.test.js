@@ -33,16 +33,19 @@ test('clock and portrait atlas map battle state to display values', () => {
 
 test('the HUD uses the shared match clock for guests and the simulation clock for solo rounds', () => {
   const hud = new HudView(null);
+  hud.elClock = { textContent: '' };
   hud.elGoal = { textContent: '' };
   const world = new SimulationWorld();
   world.startSolo({ heroIdx: 0, team: 0 });
   hud.syncHUD(world, { multiplayerActive: true, matchTimeMs: 65750 });
-  assert.match(hud.elGoal.textContent, /^01:05 · /);
+  assert.equal(hud.elClock.textContent, '01:05');
+  assert.equal(hud.elGoal.textContent, '攻破守护塔');
   world.simTime = 9;
   hud.syncHUD(world, { multiplayerActive: true, matchTimeMs: 0 });
-  assert.match(hud.elGoal.textContent, /^00:00 · /);
+  assert.equal(hud.elClock.textContent, '00:00');
   hud.syncHUD(world);
-  assert.match(hud.elGoal.textContent, /^00:09 · /);
+  assert.equal(hud.elClock.textContent, '00:09');
+  assert.equal(hud.elGoal.textContent, '攻破守护塔');
 });
 
 test('pre-match edits stay in the host seat until a friend joins', async () => {

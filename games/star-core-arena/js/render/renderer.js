@@ -17,13 +17,13 @@ import {
   drawVfxArcs,
 } from './effects.js';
 import {
-  drawActiveSkillsHUD,
+  layoutStatusPanel,
+  drawStatusPanel,
   drawBanner,
   drawCameraPeekBadge,
   drawEdgeRadar,
   drawMinimap,
   drawMultiplayerCanvasOverlay,
-  drawRespawnOverlay,
   drawScreenVignette,
   drawThumbZoneAlerts,
 } from './overlay.js';
@@ -144,6 +144,7 @@ export class GameRenderer {
     this.ctx.imageSmoothingEnabled = true;
     this.ctx.imageSmoothingQuality = 'low';
     this.targets = [];
+    this._statusPanel = { effects: [] };
     this.camera = null;
   }
 
@@ -249,10 +250,20 @@ export class GameRenderer {
     };
     this.targets.length = 0;
     const cssScale = (this.canvas.clientWidth || lw) * zoom / lw;
+    const { bounds = [], map, notice, stick, cancel } = viewState.hudLayout || {};
+    const scale = lw / (this.canvas.clientWidth || lw);
+    const uiScale = Math.max(1, scale);
+    const panel = viewState.practice ? null : layoutStatusPanel(this._statusPanel,
+      world, local, map || this.minimapRect, stick?.y ?? lh - 126 * uiScale, uiScale);
+    const hasNotice = !local?.dead && (world.banner || world._camPeek?.active);
+    const hudBounds = viewState.practice ? [] : [...bounds, map || this.minimapRect];
+    if (hasNotice && notice) hudBounds.push(notice);
+    if (panel) hudBounds.push(panel);
+    if (viewState.touchAiming && cancel) hudBounds.push(cancel);
     const view = {
       world: field, local: observer, team: myTeam, time: elapsed, inView, reduced: this._reducedMotion,
       textScale: Math.max(1, Math.min(1.45, .94 / cssScale)),
-      hudBounds: viewState.practice ? [] : [...(viewState.hudBounds || []), this.minimapRect],
+      hudBounds,
       targets: this.targets, tags: [], width: lw, height: lh, camera,
     };
     drawBattlefield(ctx, field, view);
@@ -285,32 +296,16 @@ export class GameRenderer {
     drawScreenVignette(ctx, world, local, this.sprites, lw, lh);
     drawEdgeRadar(ctx, field, myTeam, camX, camY, zoom, lw, lh);
     drawThumbZoneAlerts(ctx, field, myTeam, camX, camY, zoom, Boolean(viewState.showThumbAlerts), lw, lh);
-    const uiScale = Math.min(2.5, Math.max(1, lw / (this.canvas.clientWidth || lw)));
-    drawMinimap(ctx, this._minimapState, field, myTeam, camLeft, camTop, viewW, viewH, viewState.topBarClearance, lw, uiScale);
-    drawActiveSkillsHUD(ctx, world, local, lh, uiScale, this.minimapRect);
-    if (local?.dead && typeof drawRespawnOverlay === 'function') {
+    drawMinimap(ctx, this._minimapState, field, myTeam, camLeft, camTop, viewW, viewH, viewState.topBarClearance, lw, uiScale, map);
+    drawStatusPanel(ctx, local, panel);
+    // Keep alerts under the score at a stable type size. The map and
+    // notice use logical units for occlusion, CSS units for drawing text.
+    if (hasNotice) {
+      const top = (notice?.y ?? viewState.topBarClearance ?? 0) / scale;
+      const width = (notice?.w ?? lw) / scale;
       ctx.save();
-      ctx.scale(uiScale, uiScale);
-      drawRespawnOverlay(ctx, local, elapsed, lw / uiScale, lh / uiScale);
-      ctx.restore();
-    }
-    // A peek replaces the announcement. The death card already explains
-    // what happened. Keep both the type size and top inset in CSS units.
-    if (!local?.dead && (world.banner || world._camPeek?.active)) {
-      let top = (viewState.topBarClearance || 0) / uiScale;
-      let width = lw / uiScale;
-      // On a narrow portrait screen the life bar and follow button sit
-      // underneath the score. Keep the column of active effects clear too.
-      const portrait = lh > lw && width <= 540;
-      const map = this.minimapRect;
-      const inset = portrait ? (map.x + map.w) / uiScale + 9 : 0;
-      if (portrait) {
-        top = Math.max((map.y + map.h) / uiScale + 5, top + 89);
-        width -= inset;
-      }
-      ctx.save();
-      ctx.scale(uiScale, uiScale);
-      if (inset) ctx.translate(inset, 0);
+      ctx.translate(notice?.x || 0, 0);
+      ctx.scale(scale, scale);
       if (world._camPeek?.active) drawCameraPeekBadge(ctx, world, top, width);
       else drawBanner(ctx, world.banner, top, width);
       ctx.restore();

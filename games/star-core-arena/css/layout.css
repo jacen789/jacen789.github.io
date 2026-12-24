@@ -15,7 +15,7 @@
     min-height: 0;
     overflow: hidden;
     container-type: size;
-    &[data-state="menu"] .top-bar, &[data-state="menu"] .arena-leaderboard, &[data-state="menu"] .hud-hero-bar, &[data-state="gameover"] .top-bar, &[data-state="gameover"] .arena-leaderboard, &[data-state="gameover"] .hud-hero-bar {
+    &[data-state="menu"] .top-bar, &[data-state="menu"] .arena-leaderboard, &[data-state="menu"] .dock-space, &[data-state="gameover"] .top-bar, &[data-state="gameover"] .arena-leaderboard, &[data-state="gameover"] .dock-space {
       visibility: hidden;
       pointer-events: none;
     }
@@ -235,4 +235,20 @@
   .turn-map { display: none }
   #landscape-title { margin-top: 12px }
   .turn-panel { padding: 0 }
+}
+
+/* Shared form defaults are unlayered. Restore each game's local control
+   typography without changing the user’s browser zoom. */
+:where(.launch-card, .top-actions, .battle-dock, #overlay-pause, #overlay-gameover, .arena-leaderboard) button:not(:where(.screen-mode-btn)) {
+  font: revert-layer;
+}
+.top-actions .screen-mode-btn {
+  font: revert-layer;
+  padding: revert-layer;
+  border: revert-layer;
+  border-radius: revert-layer;
+  background: revert-layer;
+  color: revert-layer;
+  min-height: 44px;
+  min-width: 44px;
 }

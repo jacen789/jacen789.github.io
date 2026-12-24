@@ -35,27 +35,23 @@ export function formatElapsed(seconds) {
 }
 export function assistPrompt(world, pilot, touch) {
   if (!isAssisted(world, pilot) || pilot.dead || world.state !== 'playing') return '';
-  const start = touch ? '点此跟队 · 或长按普攻' : '点此跟队 · 或按住 J';
-  if (world.awaitingPilot) return world.simTime > 0 ? '点此跟队 · 或移动继续' : start;
-  const meter = '灵爆 ' + (pilot.starCharge || 0) + ' / ' + STAR_HITS;
+  // Keep the action on the first line. Only explain the alternative until
+  // the first input, then use the same space for the current state.
+  if (world.awaitingPilot && world.simTime > 0) return '点此跟队\n或移动继续';
+  const meter = '灵爆 ' + (pilot.starCharge || 0) + '/' + STAR_HITS;
   if (pilot.autoFollow) {
-    if (pilot.coverUntil > world.simTime && !pilot.moveThrottle) return '正在撤回 · 点此停下';
-    return (pilot.moveThrottle ? '你来带路' : meter) + ' · 停止跟队';
+    if (pilot.coverUntil > world.simTime && !pilot.moveThrottle) return '点此停下\n正在撤回';
+    return '停止跟队\n' + (pilot.moveThrottle ? '你来带路' : meter);
   }
   if (pilot.coverUntil > world.simTime) {
-    if (pilot.following && !pilot.moveThrottle) return '正在撤回 · 松手停下';
-    return '生命告急 · 点此撤回';
+    if (pilot.following && !pilot.moveThrottle) return '松手停下\n正在撤回';
+    return '点此撤回\n生命告急';
   }
-  if (pilot.following) return meter + (pilot.moveThrottle ? ' · 你来带路' : ' · 松手停下');
-  if (pilot.aimingSkill) return '';
-  if (!pilot.moveThrottle && !pilot.input?.attackHeld && !pilot.damageDealt) {
-    return start;
-  }
-  if (world.simTime < 7 || pilot.spawnProtectTimer > 0) {
-    if (pilot.moveThrottle > 0) return '移动中自动普攻 · 点此跟队';
-    return start;
-  }
-  return meter + ' · 点此跟队';
+  if (pilot.following) return (pilot.moveThrottle ? '你来带路' : '松手停下') + '\n' + meter;
+  if (pilot.input?.attackHeld) return '普攻中\n' + meter;
+  if (pilot.moveThrottle && world.simTime < 7 && !pilot.damageDealt) return '跟队\n自动普攻';
+  if (!world.simTime) return touch ? '点此跟队\n或长按普攻' : '点此跟队\n或按住 J';
+  return '跟队\n' + meter;
 }
 
 const retryTactics = {

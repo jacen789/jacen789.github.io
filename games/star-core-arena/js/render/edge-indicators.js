@@ -192,24 +192,3 @@ export function drawThumbZoneAlerts(ctx, world, myTeam, camX, camY, zoom, enable
   drawSideAlert(leftHits, zones.left);
   drawSideAlert(rightHits, zones.right);
 }
-
-export function drawCameraPeekBadge(ctx, world, topBarClearance = 84, canvasW = CANVAS_W) {
-  if (!world?._camPeek?.active) return;
-  ctx.save();
-  const w = Math.min(186, canvasW - 18);
-  const h = 24;
-  const x = canvasW * 0.5 - w * 0.5;
-  const y = Math.max(76, Math.round((topBarClearance || 76) + 12));
-  ctx.fillStyle = 'rgba(7, 16, 28, 0.86)';
-  ctx.strokeStyle = 'rgba(56, 189, 248, 0.72)';
-  ctx.lineWidth = 1.4;
-  roundRectPath(ctx, x, y, w, h, 12);
-  ctx.fill();
-  ctx.stroke();
-  ctx.fillStyle = '#bae6fd';
-  ctx.font = '700 11.5px system-ui, -apple-system, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('侦察小地图 · 松手回位', canvasW * 0.5, y + h * 0.5, w - 10);
-  ctx.restore();
-}
