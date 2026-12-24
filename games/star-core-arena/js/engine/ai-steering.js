@@ -334,7 +334,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
         baseAttacker = en;
       }
     }
-    const baseAttacked = (myBase.combatDelay || 0) > 0 || (myBase.underAttackCd || 0) > 2;
+    const baseAttacked = myBase.combatDelay > 0 || myBase.underAttackCd > 0;
     if (baseAttacker && (bestThreatScore < 650 || (baseAttacked && bestThreatScore < 950))) {
       const dToAttacker = Math.hypot(baseAttacker.x - hx, baseAttacker.y - hy);
       const urgency = baseAttacked ? 2250 : 1850;
@@ -384,23 +384,23 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
       const woundBonus = (self.woundTimer || 0) > 0 || (self.voltStunTimer || 0) > 0 ? 120 : 0;
       const criticalBonus = selfHpPct < 0.40 ? 960 : selfHpPct < 0.72 ? 320 : 40;
       tacticalScore = 510 + woundBonus + criticalBonus;
-      orbLabel = '🔧 抢占纳米维修箱';
+      orbLabel = '🔧 抢占甘露';
     } else if (kind === 'overdrive') {
       const odBonus = (self.overdriveTimer || 0) <= 1.0 && selfHpPct > 0.4 ? 220 : 45;
       tacticalScore = 580 + odBonus + (stance === 'aggressive' ? 75 : 0);
-      orbLabel = '🔥 抢占武器超载';
+      orbLabel = '🔥 抢占赤焰';
     } else if (kind === 'shield') {
       const shBonus = (self.shieldTimer || 0) <= 0.5 ? 210 : 30;
       tacticalScore = 580 + shBonus + (stance === 'defensive' ? 65 : 0);
-      orbLabel = '🛡️ 抢占偏导护盾';
+      orbLabel = '🛡️ 抢占玄甲';
     } else if (kind === 'coolant') {
       const cdWeight = totalCd >= 10 ? 640 : totalCd >= 5 ? 360 : totalCd >= 2 ? 150 : 35;
       tacticalScore = 580 + cdWeight;
-      orbLabel = '❄️ 抢占散热乘风';
+      orbLabel = '❄️ 抢占清风';
     } else if (kind === 'salvage') {
       const chainBonus = ((self.overdriveTimer || 0) > 0 || (self.coolantTimer || 0) > 0) ? 105 : 40;
       tacticalScore = 620 + chainBonus;
-      orbLabel = '⚙ 回收神兽残骸';
+      orbLabel = '⚙ 拾取灵力';
     }
     const val = tacticalScore - d * 0.56 - angDiff * 16;
     consider({ x: orb.x, y: orb.y, dist: d, kind: 'orb', orbKind: kind, label: orbLabel }, val);

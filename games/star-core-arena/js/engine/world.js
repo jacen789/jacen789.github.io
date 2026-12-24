@@ -1,3 +1,4 @@
+import { getFountainSpawnPoint } from '../core/valley.js';
 import { resetLane } from './minions.js';
 import {
   AI_STANCES,
@@ -41,6 +42,7 @@ import {
   syncMechMaxHp,
 } from './combat.js';
 import { stepBarrageArrows, stepSniperBeams } from './projectiles.js';
+import { finishLanding } from './skill-executors.js';
 import { performBasicAttack } from './basic-attack.js';
 import { assistPilot, deployAtTowers, offerCover, recordAssistHit } from './solo-assist.js';
 import { isAssisted } from '../core/battle-guide.js';
@@ -94,7 +96,6 @@ import {
   addRemoteHumanUnit,
   convertRemoteHumanToBot as convertRemoteHumanToBotImpl,
   createBotUnit,
-  getFountainSpawnPoint as getFountainSpawnPointImpl,
   queueBotRespawn as queueBotRespawnImpl,
   stepPendingSpawns as stepPendingSpawnsImpl,
   syncArenaRoster as syncArenaRosterImpl,
@@ -290,8 +291,13 @@ export class SimulationWorld {
     this.netEvents.push({ kind: 'fx', fx: kind, pid, x, y, val });
   }
 
-  pushNetKill(pid, victim, x, y, streak = 1) {
-    this.netEvents.push({ kind: 'kill', pid, victim, x, y, streak });
+  pushNetKill(killer, victim, combo, firstBlood, shutdown) {
+    this.netEvents.push({
+      kind: 'kill', killer: killer.playerId, killerTeam: killer.team,
+      victim: victim.kind === 'bot' ? 'bot' : 'opp',
+      victimId: victim.playerId ?? -1, victimHeroIdx: victim.heroIdx,
+      x: victim.x, y: victim.y, combo, firstBlood, shutdown,
+    });
   }
 
   pushNetDeath(pid, reason, x, y) {
@@ -403,7 +409,9 @@ export class SimulationWorld {
     // must not queue a second shot, or a single tap fires again on release.
     mech.input.attackHeld = Boolean(held);
     mech.autoFollow = false;
-    mech.input.attackAimAngle = held && Number.isFinite(aimAngle) ? aimAngle : null;
+    if (held || !mech.input.attackQueued) {
+      mech.input.attackAimAngle = held && Number.isFinite(aimAngle) ? aimAngle : null;
+    }
     if (!held) {
       mech.assistHold = 0;
       mech.following = false;
@@ -427,10 +435,6 @@ export class SimulationWorld {
     unit.assistHold = 0;
     this.awaitingPilot = false;
     return true;
-  }
-
-  getFountainSpawnPoint(team, slotIndex = 0) {
-    return getFountainSpawnPointImpl(team, slotIndex);
   }
 
   _resetMatchState() {
@@ -520,7 +524,7 @@ export class SimulationWorld {
     this._resetMatchState();
     this.localMechId = 'player_0';
 
-    const spawn = this.getFountainSpawnPoint(this.preferredTeam, 0);
+    const spawn = getFountainSpawnPoint(this.preferredTeam, 0);
     const local = createMech({
       id: this.localMechId,
       kind: 'local',
@@ -569,7 +573,7 @@ export class SimulationWorld {
 
     const placeSide = (sideList, team) => {
       sideList.forEach((p, idx) => {
-        const spawn = this.getFountainSpawnPoint(team, idx);
+        const spawn = getFountainSpawnPoint(team, idx);
         const isLocal = p.id === localPlayerId;
         const id = isLocal ? `player_${p.id}` : `remote_${p.id}`;
         if (isLocal) this.localMechId = id;
@@ -704,10 +708,9 @@ export class SimulationWorld {
   triggerBaseVictory(winTeam) {
     if (this.state === 'gameover') return false;
     const resolvedWin = winTeam === TEAM_RED ? TEAM_RED : TEAM_BLUE;
-    const winName = resolvedWin === TEAM_BLUE ? '蓝方' : '红方';
     const localTeam = this.getLocalMech()?.team ?? this.preferredTeam;
     this.winnerTeam = resolvedWin;
-    this.gameoverReason = `${winName}摧毁敌方基地灵玉，夺取胜利！`;
+    this.gameoverReason = resolvedWin === localTeam ? '我方击破敌方灵玉' : '我方灵玉失守';
     this.gameoverVictory = resolvedWin === localTeam;
     this.state = 'gameover';
     this.barrageArrows = [];
@@ -918,7 +921,7 @@ export class SimulationWorld {
       if (mech.dead) {
         mech.respawnTimer = Math.max(0, (mech.respawnTimer || 0) - dt);
         if (mech.respawnTimer === 0) {
-          respawnHumanMech(this, mech, '');
+          respawnHumanMech(this, mech);
           this.leaderboardDirty = true;
         }
         continue;
@@ -981,7 +984,7 @@ export class SimulationWorld {
       if (mech.attackAnimTimer > 0) mech.attackAnimTimer = Math.max(0, mech.attackAnimTimer - dt);
 
       stepMechSkillTimers(this, mech, dt);
-      if (!this.mechs.includes(mech) || this.state !== 'playing') continue;
+      if (mech.dead || !this.mechs.includes(mech) || this.state !== 'playing') continue;
 
       advancePulseKnockback(mech, dt, this.mechs, this.structures);
 
@@ -1029,30 +1032,27 @@ export class SimulationWorld {
         const inp = mech.input || {};
         if (inp.s1Queued && mech.skillCooldowns[0] <= 0) {
           inp.s1Queued = false;
-          const ang = inp.s1AimAngle ?? inp.aimAngle ?? null;
+          const ang = inp.s1AimAngle ?? null;
           activateHeroSkill(this, mech, 0, ang);
           inp.s1AimAngle = null;
-          inp.aimAngle = null;
         } else if (inp.s1Queued && mech.skillCooldowns[0] > CONTROL_TUNING.phaseBuffer) {
           inp.s1Queued = false;
           inp.s1AimAngle = null;
         }
         if (inp.s2Queued && mech.skillCooldowns[1] <= 0) {
           inp.s2Queued = false;
-          const ang = inp.s2AimAngle ?? inp.aimAngle ?? null;
+          const ang = inp.s2AimAngle ?? null;
           activateHeroSkill(this, mech, 1, ang);
           inp.s2AimAngle = null;
-          inp.aimAngle = null;
         } else if (inp.s2Queued && mech.skillCooldowns[1] > CONTROL_TUNING.phaseBuffer) {
           inp.s2Queued = false;
           inp.s2AimAngle = null;
         }
         if (inp.fQueued && mech.skillCooldowns[2] <= 0) {
           inp.fQueued = false;
-          const ang = inp.fAimAngle ?? inp.aimAngle ?? null;
+          const ang = inp.fAimAngle ?? null;
           activateHeroSkill(this, mech, 2, ang);
           inp.fAimAngle = null;
-          inp.aimAngle = null;
         } else if (inp.fQueued && mech.skillCooldowns[2] > CONTROL_TUNING.phaseBuffer) {
           inp.fQueued = false;
           inp.fAimAngle = null;
@@ -1064,6 +1064,7 @@ export class SimulationWorld {
         if ((inp.attackHeld || inp.attackQueued) && (mech.attackCd || 0) <= 0) {
           inp.attackQueued = false;
           performBasicAttack(this, mech, inp.attackAimAngle ?? null);
+          if (!inp.attackHeld) inp.attackAimAngle = null;
         }
       } else {
         moveThrottle = Number.isFinite(mech.moveThrottle) ? mech.moveThrottle : 0;
@@ -1088,13 +1089,18 @@ export class SimulationWorld {
           const aaAim = mech.input?.attackAimAngle ?? null;
           if (mech.input) mech.input.attackQueued = false;
           performBasicAttack(this, mech, aaAim);
+          if (!mech.input.attackHeld) mech.input.attackAimAngle = null;
         }
       }
 
-      if (!this.mechs.includes(mech) || this.state !== 'playing') continue;
+      if (mech.dead || !this.mechs.includes(mech) || this.state !== 'playing') continue;
 
-      stepUnitDash(this, mech, dt);
-      stepMechTurnAndMove(mech, dt, baseSpeed, frostFx, desiredAngle, moveThrottle, this.structures);
+      if (stepUnitDash(this, mech, dt)) {
+        if (mech.dashTimer === 0 && mech.landing) finishLanding(this, mech);
+        if (this.state !== 'playing') return;
+      } else {
+        stepMechTurnAndMove(mech, dt, baseSpeed, frostFx, desiredAngle, moveThrottle, this.structures);
+      }
       collectWorldPickups(this, mech);
       if (mech.kind !== 'bot') checkGraze(this, mech, dt);
       resolveMechCollision(this, mech);

@@ -59,16 +59,16 @@ export function consumeShieldDeflect(world, mech, hitWall = false, label = '🛡
   if (!world) return;
 
   if (mech.id === world.localMechId) {
+    if (mech.ownSkill === 'shield') mech.featHits = (mech.featHits || 0) + 1;
     world.pushSound('shieldBlock');
     world.pushVibrate([18, 18, 28]);
     world.pushShake(8, 0.25);
-    world.addPopup(mech.x, mech.y - 20, label, '#fbbf24', 1.25, 1.35);
+    world.addPopup(mech.x, mech.y, '格挡', '#ffe5a2', 1, .56);
   }
-  if (mech.playerId >= 0) {
-    world.pushNetFx('shield', mech.playerId, mech.x, mech.y);
+  const knockR = Math.round(SKILL_CONFIG.shieldKnockRadius * tier.scale);
+  if (world.duelMode || mech.playerId >= 0) {
+    world.pushNetFx('shield', mech.playerId ?? -1, mech.x, mech.y, knockR);
   }
-
-  const knockR = Math.round((SKILL_CONFIG.shieldKnockRadius || 180) * tier.scale);
   const knockR2 = knockR * knockR;
   if (typeof world.addShockwave === 'function') {
     world.addShockwave(mech.x, mech.y, knockR, '#f59e0b', 'shield', { radius: 16, alpha: 0.96, decay: 1.9 });
@@ -88,7 +88,7 @@ export function consumeShieldDeflect(world, mech, hitWall = false, label = '🛡
   const selfTeam = mech.team ?? TEAM_RED;
   for (const other of [...world.mechs]) {
     if (!world.mechs.includes(other) || other === mech || isSameTeam(mech, other) || isMechIntangible(other)) continue;
-    queuePulseKnockback(other, mech, 88, knockR, mech.id);
+    queuePulseKnockback(other, mech, 88, knockR, mech.id, world);
     const dx = other.x - mech.x;
     const dy = other.y - mech.y;
     if (dx * dx + dy * dy <= knockR2) {
@@ -190,6 +190,17 @@ export function damageMech(world, target, amount, attackerId = null, reason = '�
 
   const isLocalTarget = world && target.id === world.localMechId;
   const isLocalAttacker = world && attackerId === world.localMechId;
+  if (isLocalAttacker && attacker && !isSameTeam(attacker, target)) {
+    // Arrows from one fan or echoes in one blast share a hit count.
+    // This runs after shield interception, so a block cannot start a combo.
+    if (opts.volley) {
+      const hits = (opts.volley.get(target.id) || 0) + 1;
+      opts.volley.set(target.id, hits);
+      attacker.featHits = Math.max(attacker.featHits || 0, hits);
+    } else if (opts.feat && opts.feat === attacker.ownSkill) {
+      attacker.featHits = (attacker.featHits || 0) + 1;
+    }
+  }
   if (isLocalAttacker && !opts.starburst) world.recordPilotHit?.(attacker, target);
   if (world && attackerId) {
     const nowSim = world.simTime || 0;
@@ -235,18 +246,18 @@ export function damageMech(world, target, amount, attackerId = null, reason = '�
   if (world && (isLocalTarget || isLocalAttacker)) {
     const heavy = dmg >= 28 || Boolean(opts.empowered) || Boolean(opts.spellblade);
     world.pushSound(heavy ? 'hitHeavy' : 'hit');
-    const tag = opts.spellblade ? `⚡-${dmg}` : opts.ambush ? `👁-${dmg}` : (opts.empowered ? `-${dmg}!` : `-${dmg}`);
     const popCol = isLocalTarget
       ? '#fda4af'
       : (opts.spellblade ? '#fde047' : opts.ambush ? '#7dd3fc' : opts.empowered ? (opts.color || '#f59e0b') : (opts.color || '#fde047'));
     world.addPopup(
       target.x + (Math.random() - 0.5) * 14,
-      target.y - 24,
-      tag,
+      target.y,
+      String(-dmg),
       popCol,
       heavy || target.hp <= 0 ? 1.24 : 1.0,
       0.82,
-      { vx: (Math.random() - 0.5) * 44, vy: heavy ? -96 : -70, gravity: 150 }
+      { channel: isLocalTarget ? 'taken' : 'dealt', targetId: target.id, amount: -dmg,
+        vx: (Math.random() - .5) * 33, vy: heavy ? -108 : -86, gravity: 93 }
     );
     if (isLocalAttacker && attacker) {
       if (heavy || target.hp <= 0) {
@@ -290,6 +301,10 @@ export function resolveMechCollision(world, mech) {
   for (let i = 0; i < world.mechs.length; i++) {
     const other = world.mechs[i];
     if (!other || other === mech || other.dead || isMechIntangible(other)) continue;
+    // A dash crosses footprints. Ground separation from *either* unit used
+    // to shove a stationary target ahead of a leap, reversing the impact.
+    // Hostile attacks can still hit the caster during the wind-up.
+    if (mech.dashTimer > 0 || other.dashTimer > 0) continue;
     if ((mech.pulsePlayerSafe && mech.pulseSafeOwnerId === other.id) || (other.pulsePlayerSafe && other.pulseSafeOwnerId === mech.id)) {
       continue;
     }
@@ -388,7 +403,7 @@ export function checkGraze(world, mech, dt) {
       world.spawnBurst(mech.x, mech.y, 1, 5);
       if (mech.id === world.localMechId) {
         world.pushSound('graze');
-        world.addPopup(mech.x, mech.y - 20, `⚡ 闪避 +1灵力 · -${cdRefund}s CD`, '#7dd3fc', 0.95, 0.78);
+        world.addPopup(mech.x, mech.y, '闪避', '#7dd3fc', 0.95, 0.78);
       }
       if (mech.playerId >= 0) {
         world.pushNetFx('graze', mech.playerId, mech.x, mech.y);

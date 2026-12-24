@@ -1,4 +1,5 @@
 import { CANVAS_H, CANVAS_W } from '../core/constants.js';
+import { teamAngle } from '../core/valley.js';
 import { bindDesktopInput, computeMouseWorldAngle } from './input-desktop.js';
 import {
   bindAimSkillPad,
@@ -25,6 +26,7 @@ export class InputController {
     this.isDuelActive = opts.isDuelActive || (() => false);
     this.getState = opts.getState || (() => 'menu');
     this.getLocalMech = opts.getLocalMech || (() => null);
+    this.pickTarget = opts.pickTarget;
     this.getCamera = opts.getCamera || (() => ({ camX: 0, camY: 0, camZoom: 1 }));
     this.getMinimapRect = opts.getMinimapRect || (() => null);
     this.getLogicalSize = opts.getLogicalSize || (() => ({ w: CANVAS_W, h: CANVAS_H }));
@@ -163,7 +165,7 @@ export class InputController {
           ? this._moveSources.swipe
           : null;
     if (src) {
-      this.onSteerAngle(src.angle, manual, src.throttle);
+      this.onSteerAngle(teamAngle(src.angle, this.getLocalMech()?.team), manual, src.throttle);
       return true;
     }
     this.onMoveStop();
@@ -185,6 +187,7 @@ export class InputController {
       this.clearJoyGuide();
       return this.syncMoveState(false);
     }
+    // Keyboard diagonals follow the stone road. Analog sticks track screen angles.
     const angle = Math.atan2(ky, kx);
     this._moveSources.key.active = true;
     this._moveSources.key.angle = angle;

@@ -211,7 +211,7 @@ function supportsOffline(dir) {
   return !/<meta name="network-mode" content="online"/.test(html);
 }
 
-test('portal links every published app and advertised daily challenge', () => {
+test('the page, manifest and offline shortcuts lead to the same game', () => {
   const portalSrc = fs.readFileSync(path.join(REPO_ROOT, 'portal', 'js', 'portal.js'), 'utf8');
   assert.ok(portalSrc.includes("import('./portal-arena-preview.js"), 'Load the map on demand');
   const previewSrc = fs.readFileSync(path.join(REPO_ROOT, 'portal', 'js', 'portal-arena-preview.js'), 'utf8');
@@ -227,15 +227,17 @@ test('portal links every published app and advertised daily challenge', () => {
   for (const dir of dirs) {
     const route = './' + path.relative(REPO_ROOT, dir).split(path.sep).join('/') + '/';
     assert.ok(links.has(route), `Missing portal link: ${route}`);
-    if (route.startsWith('./games/')) {
-      assert.ok(links.has(route + 'classic.html'), `Missing classic entry: ${route}`);
-      assert.ok(fs.existsSync(path.join(dir, 'classic.html')), `Broken classic route: ${route}`);
-    }
     const manifest = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.webmanifest'), 'utf8'));
-    if (manifest.shortcuts?.some(item => item.url === './?mode=daily')) {
-      assert.ok(links.has(route + '?mode=daily'), `Missing daily challenge: ${route}`);
+    for (const shortcut of manifest.shortcuts ?? []) {
+      assert.ok(links.has(route + shortcut.url.slice(2)), 'Missing shortcut ' + shortcut.url);
     }
   }
+  const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'manifest.webmanifest'), 'utf8'));
+  for (const { url } of manifest.shortcuts) assert.ok(links.has(url), url);
+  assert.deepEqual(dirs.map(dir => path.relative(REPO_ROOT, dir).split(path.sep).join('/')), ['games/star-core-arena']);
+  const legacy = fs.readFileSync(path.join(dirs[0], 'classic.html'), 'utf8');
+  assert.ok(legacy.includes("location.replace('./' + location.search + location.hash)"));
+  assert.doesNotMatch(legacy, /<script[^>]+src|<canvas|<iframe/);
 });
 
 // Follow startup dependencies only. Dynamic imports and optional media may load later.
@@ -282,27 +284,23 @@ test('service workers scope caches and precache the startup dependencies', () =>
     assert.ok(version, relSw);
     const card = portal.match(new RegExp('<article[^>]*id="' + slug + '"[^>]*>'))?.[0];
     assert.ok(card?.includes('data-release="' + version + '"'), `Outdated portal cache version for ${slug}`);
-    // Check exact agreement, including styles and the second game entry.
+    // Verify the launch document and all its versioned dependencies.
     // Pinning a past release number in each work lets the two pages drift.
-    for (const page of ['index.html', 'classic.html']) {
-      const file = path.join(appDir, page);
-      if (page === 'classic.html' && !fs.existsSync(file)) continue;
-      const html = fs.readFileSync(file, 'utf8');
-      const module = page === 'index.html' ? 'app' : 'classic';
-      assert.ok(html.includes('<script type="module" src="./js/' + module + '.js?v=' + version + '">'),
-        'Outdated startup script for ' + slug + '/' + page);
-      const styles = [...html.matchAll(/href="(?:\.\/)?css\/([^"]+\.css)([^"]*)"/g)];
-      assert.ok(styles.length, 'Missing local stylesheet for ' + slug + '/' + page);
-      for (const [, name, query] of styles) {
-        assert.equal(query, '?v=' + version, 'Outdated stylesheet ' + slug + '/' + name);
-      }
-      for (const [, json] of html.matchAll(/<script type="importmap">([\s\S]*?)<\/script>/g)) {
-        const { imports } = JSON.parse(json);
-        for (const [name, url] of Object.entries(imports)) {
-          assert.ok(fs.existsSync(path.resolve(appDir, name)), 'Missing import ' + name);
-          assert.equal(url.split('?')[0], name, 'Versioned imports must keep their offline path');
-          assert.match(url, /\?v=\d+$/, 'Missing version for ' + name);
-        }
+    const file = path.join(appDir, 'index.html');
+    const html = fs.readFileSync(file, 'utf8');
+    assert.ok(html.includes('<script type="module" src="./js/app.js?v=' + version + '">'),
+      'Outdated startup script for ' + slug);
+    const styles = [...html.matchAll(/href="(?:\.\/)?css\/([^"]+\.css)([^"]*)"/g)];
+    assert.ok(styles.length, 'Missing local stylesheet for ' + slug);
+    for (const [, name, query] of styles) {
+      assert.equal(query, '?v=' + version, 'Outdated stylesheet ' + slug + '/' + name);
+    }
+    for (const [, json] of html.matchAll(/<script type="importmap">([\s\S]*?)<\/script>/g)) {
+      const { imports } = JSON.parse(json);
+      for (const [name, url] of Object.entries(imports)) {
+        assert.ok(fs.existsSync(path.resolve(appDir, name)), 'Missing import ' + name);
+        assert.equal(url.split('?')[0], name, 'Versioned imports must keep their offline path');
+        assert.match(url, /\?v=\d+$/, 'Missing version for ' + name);
       }
     }
 
@@ -411,7 +409,7 @@ test('all production HTML avoids zoom-blocking viewport tags and production JS a
   }
 });
 
-test('games default to fullscreen and tools preserve browser controls with single-entry screen mode', () => {
+test('the game uses one screen controller and declares its landscape gate', () => {
   const privateScreenApi = /\b(?:webkit|moz)?[Rr]equestFull[Ss]creen\b|\b(?:webkit)?[Ee]xitFullscreen\b|\bmozCancelFullScreen\b|\borientation\s*\??\.\s*lock\b/;
   for (const dir of appDirectories()) {
     const worker = path.join(dir, 'sw.js');
@@ -422,7 +420,8 @@ test('games default to fullscreen and tools preserve browser controls with singl
     const script = html.match(/<script[^>]*data-mobile="([^"]+)"[^>]*src="([^"?]+\/mobile\.js)/);
     assert.equal(script?.[1], path.basename(dir), dir);
     const direction = script[0].match(/data-orientation="([^"]+)"/)?.[1] || 'landscape';
-    assert.ok(['landscape', 'portrait'].includes(direction), dir);
+    assert.equal(direction, 'landscape', dir);
+    assert.match(html, /<dialog data-landscape-only closedby="none"/);
     assert.equal(manifest.orientation, direction, dir);
     assert.equal(path.resolve(dir, script[2]), path.join(REPO_ROOT, 'shared/mobile.js'));
     assert.ok(/\bdata-screen-slot\b/.test(html), `${dir}/index.html must declare a data-screen-slot for single-entry screen controls`);
@@ -472,7 +471,7 @@ test('project paths, HTML selectors and JS declarations follow repository naming
 
 test('portal stat IDs use the work directory name and match record updates', (t) => {
   const html = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
-  const ids = [...html.matchAll(/\bid="((?:classic-)?stat-[a-z0-9-]+)"/g)].map(match => match[1]);
+  const ids = [...html.matchAll(/\bid="(stat-[a-z0-9-]+)"/g)].map(match => match[1]);
   assert.ok(ids.length);
   assert.equal(ids.length, new Set(ids).size);
   // Test the real lookup, including IDs assembled from the work directory.
@@ -486,8 +485,8 @@ test('portal stat IDs use the work directory name and match record updates', (t)
   syncProgress();
   assert.deepEqual(new Set(ids), requested);
   for (const id of ids) {
-    const slug = id.replace(/^(?:classic-)?stat-/, '');
-    const page = id.startsWith('classic-') ? 'classic.html' : 'index.html';
+    const slug = id.replace(/^stat-/, '');
+    const page = 'index.html';
     assert.ok(['games', 'tools'].some(dir => fs.existsSync(path.join(REPO_ROOT, dir, slug, page))), id);
   }
 });
@@ -622,12 +621,6 @@ test('Less is More guardrails: single-source shared primitives and zero duplicat
     }
     if (rel !== 'shared/app-kit.js' && /(?:\bfunction\s+(?:clamp|lerp)\s*\(|\bconst\s+(?:clamp|lerp)\s*=\s*\()/.test(code)) {
       violations.push(`${rel}: duplicate clamp/lerp helper (use clamp/lerp from shared/app-kit.js)`);
-    }
-    if (rel !== 'shared/app-kit.js' && /\bfunction\s+formatBytes\s*\(/.test(code)) {
-      violations.push(`${rel}: duplicate formatBytes (use formatBytes from shared/app-kit.js)`);
-    }
-    if (rel !== 'shared/app-kit.js' && /\bfunction\s+formatClock\s*\(/.test(code)) {
-      violations.push(`${rel}: duplicate formatClock (use formatClock from shared/app-kit.js)`);
     }
     if (rel !== 'shared/app-kit.js' && /\bfunction\s+(?:openDialogSafe|closeDialogSafe)\s*\(/.test(code)) {
       violations.push(`${rel}: duplicate dialog open/close wrapper (use openDialog/closeDialog from shared/app-kit.js)`);

@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { HEAD_R, MECH_BASE_SPEED, WORLD_H, WORLD_W } from '../js/core/constants.js';
+import { ARENA_FOUNTAINS, HEAD_R, MECH_BASE_SPEED, WORLD_H, WORLD_W } from '../js/core/constants.js';
 import { SimulationWorld } from '../js/engine/world.js';
-import { respawnHumanMech } from '../js/engine/combat.js';
+import { markMechDeadForRespawn, respawnHumanMech } from '../js/engine/combat.js';
+import { getFountainSpawnPoint } from '../js/core/valley.js';
 import { stepMechTurnAndMove } from '../js/engine/unit.js';
 import { findAutoAimAngle } from '../js/engine/skills.js';
 import { findBasicAttackAngle } from '../js/engine/basic-attack.js';
@@ -139,4 +140,46 @@ test('stationary targets produce zero velocity lead in auto-aim and AI intercept
   enemy.speed = 0;
   const plan = ai.decideForMech(world, local, { recomputeSteer: true });
   assert.ok(plan && Number.isFinite(plan.angle));
+});
+
+test('both fountain formations let a held diagonal pass the crystal and tower without steering assistance', () => {
+  for (const team of [0, 1]) {
+    const w = new SimulationWorld();
+    const pilot = w.startSolo({ team, heroIdx: 2 });
+    const f = ARENA_FOUNTAINS[team];
+    const occupied = [];
+    for (let slot = 0; slot < 5; slot++) {
+      const point = getFountainSpawnPoint(team, slot);
+      assert.ok(Math.hypot(point.x - f.x, point.y - f.y) + HEAD_R <= f.r);
+      assert.ok(occupied.every(o => Math.hypot(point.x - o.x, point.y - o.y) > 2 * HEAD_R));
+      occupied.push(point);
+      Object.assign(pilot, point, { spawnProtectTimer: 0 });
+      for (let frame = 0; frame < 270; frame++) {
+        stepMechTurnAndMove(pilot, 1 / 30, MECH_BASE_SPEED, null, point.angle, 1, w.structures);
+      }
+      assert.ok(Math.hypot(pilot.x - WORLD_W / 2, pilot.y - WORLD_H / 2) < 440, 'clear route to the ford');
+    }
+  }
+});
+
+test('simultaneous returns use different spots at home, including a replacement bot', () => {
+  const w = new SimulationWorld();
+  const pilot = w.startSolo({ team: 0, heroIdx: 2 });
+  const ally = w.mechs.find(m => m.team === pilot.team && m !== pilot);
+  const missing = w.mechs.find(m => m.team === pilot.team && m !== pilot && m !== ally);
+  w.mechs.splice(w.mechs.indexOf(missing), 1);
+  w.queueBotRespawn(missing.heroIdx, missing.team, .01);
+  for (const actor of [pilot, ally]) markMechDeadForRespawn(w, actor);
+  for (const actor of [pilot, ally]) respawnHumanMech(w, actor);
+  w.simulate(.02);
+  const replacement = w.mechs.find(m => m.team === missing.team && m.heroIdx === missing.heroIdx);
+  assert.ok(replacement);
+  const f = ARENA_FOUNTAINS[pilot.team];
+  const squad = [pilot, ally, replacement];
+  for (const actor of squad) {
+    assert.ok(Math.hypot(actor.x - f.x, actor.y - f.y) < f.r);
+    for (const other of squad) {
+      if (actor !== other) assert.ok(Math.hypot(actor.x - other.x, actor.y - other.y) > 2 * HEAD_R);
+    }
+  }
 });

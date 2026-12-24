@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { CANVAS_H, CANVAS_W, TEAM_BLUE, TEAM_RED } from '../js/core/constants.js';
+import { CANVAS_H, CANVAS_W, HERO_ROSTER, TEAM_BLUE, TEAM_RED } from '../js/core/constants.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { GameRenderer } from '../js/render/renderer.js';
 import { drawMinimap } from '../js/render/minimap.js';
@@ -112,25 +112,26 @@ test('getLeaderboardEntries omits MVP and SVP badges when all players have zero 
   assert.equal(after.some((e) => e.mvpBadge === 'SVP'), true);
 });
 
-test('HudView.syncSkillPads rounds tiny positive cooldowns up to 0.1s instead of flashing 0.0s', () => {
-  const makeSlot = () => {
-    const attrs = new Map();
-    const classes = new Set();
-    return {
-      btn: {
-        style: { setProperty() {} },
-        classList: {
-          toggle(c, f) { if (f) classes.add(c); else classes.delete(c); },
-        },
-        setAttribute: (k, v) => attrs.set(k, String(v)),
-        getAttribute: (k) => attrs.get(k),
+function makeSlot() {
+  const attrs = new Map();
+  const classes = new Set();
+  return {
+    btn: {
+      style: { setProperty() {} },
+      classList: {
+        toggle(c, f) { if (f) classes.add(c); else classes.delete(c); },
       },
-      icon: { textContent: '' },
-      title: { textContent: '' },
-      status: { textContent: '' },
-      ring: { style: { strokeDashoffset: '' } },
-    };
+      setAttribute: (k, v) => attrs.set(k, String(v)),
+      getAttribute: (k) => attrs.get(k),
+    },
+    icon: { textContent: '' },
+    title: { textContent: '' },
+    status: { textContent: '' },
+    ring: { style: { strokeDashoffset: '' } },
   };
+}
+
+test('HudView.syncSkillPads rounds tiny positive cooldowns up to 0.1s instead of flashing 0.0s', () => {
   const hud = new HudView(null);
   const q = makeSlot();
   const r = makeSlot();
@@ -143,8 +144,27 @@ test('HudView.syncSkillPads rounds tiny positive cooldowns up to 0.1s instead of
   const local = world.getLocalMech();
   local.skillCooldowns[0] = 0.02;
   local.recoverTimer = 0.02;
+  local.recoverCd = 0.02;
 
   hud.syncSkillPads(world);
   assert.equal(q.status.textContent, '0.1s');
   assert.equal(r.status.textContent, '0.1s');
+});
+
+test('shield granted by an ally never masks a ready ultimate or its real cooldown', () => {
+  const hud = new HudView(null);
+  const f = makeSlot();
+  const w = new SimulationWorld();
+  const local = w.startSolo({ heroIdx: HERO_ROSTER.findIndex(h => h.skill === 'shield'), team: TEAM_RED });
+  hud.skillSlots = [{ slot: 2, ...f }];
+  hud.recoverSlot = makeSlot();
+  local.shieldTimer = 2;
+  hud.syncSkillPads(w);
+  assert.equal(f.status.textContent, '就绪');
+  assert.ok(w.requestSkill(local, 2));
+  assert.ok(w.requestRecover(local));
+  hud.syncSkillPads(w);
+  assert.equal(f.status.textContent, Math.ceil(local.skillCooldowns[2]) + 's');
+  assert.equal(hud.recoverSlot.status.textContent, Math.ceil(local.recoverCd) + 's');
+  assert.equal(f.btn.getAttribute('aria-description'), '冷却 ' + f.status.textContent);
 });

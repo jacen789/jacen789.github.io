@@ -1,3 +1,4 @@
+import { teamPalette } from '../core/roster.js';
 import { damageMinion, nearestMinion, stepLane } from './minions.js';
 import {
   ARENA_BASES,
@@ -81,6 +82,55 @@ export function isBaseShielded(world, team) {
   return Boolean(turret && !turret.destroyed && turret.hp > 0);
 }
 
+// Damage alerts and their fade use the same clock on the host and
+// on peers. Only the authoritative simulation can take hit points away.
+export function updateStructureCue(structure, hit, dt = 0) {
+  structure.hitFlashTimer = hit ? .22 : Math.max(0, (structure.hitFlashTimer || 0) - dt);
+  structure.underAttackCd = hit ? 1.8 : Math.max(0, (structure.underAttackCd || 0) - dt);
+  if (structure.laserBeamTimer > 0) structure.laserBeamTimer = Math.max(0, structure.laserBeamTimer - dt);
+}
+
+export function showStructureBeam(structure, x, y) {
+  structure.laserTargetX = x;
+  structure.laserTargetY = y;
+  structure.laserBeamTimer = .24;
+}
+
+// Reliable cues carry a world index, never the host's colour or wording.
+// Replaying a cue is purely visual. Only the host damages a structure.
+function announceStructure(world, struct, kind) {
+  if (world.duelMode) world.pushNetFx(kind, -1, struct.x, struct.y, world.structures.indexOf(struct));
+  showStructureEvent(world, struct, kind);
+}
+
+export function showStructureEvent(world, struct, kind) {
+  if (!struct) return;
+  const viewer = world.getLocalMech?.()?.team;
+  if (kind === 'siege') {
+    if (viewer === struct.team) {
+      const msg = struct.kind === 'base' ? '灵玉告急 · 回防' : '守护塔正遭攻击';
+      world.showBanner?.(msg, '#fb7185', 2);
+    }
+    return;
+  }
+  const color = teamPalette(struct.team, viewer).color;
+  const blastR = struct.kind === 'base' ? 280 : 195;
+  world.spawnBurst?.(struct.x, struct.y, color, struct.kind === 'base' ? 36 : 24, 1.35);
+  if (typeof world.addShockwave === 'function') {
+    world.addShockwave(struct.x, struct.y, blastR, color, 'ring');
+  } else if (Array.isArray(world.shockwaves)) {
+    world.shockwaves.push({ x: struct.x, y: struct.y, radius: 18, maxRadius: blastR, color, alpha: 0.96 });
+  }
+  world.addGroundDecal?.(struct.x, struct.y, struct.kind === 'base' ? 110 : 72, 'crater', struct.kind === 'base' ? '#ef4444' : '#f59e0b', 999);
+  world.addMinimapPing?.(struct.x, struct.y, color, 34, 1.9);
+  world.pushShake?.(struct.kind === 'base' ? 14 : 9, 0.35);
+  if (struct.kind === 'turret') {
+    const winner = teamPalette(1 - struct.team, viewer);
+    const defender = teamPalette(struct.team, viewer);
+    world.showBanner?.(`${winner.name}破塔 · ${defender.name}灵玉失去护盾`, winner.light, 2.4);
+  }
+}
+
 export function damageStructure(world, struct, amount, attackerId = null, opts = {}) {
   if (!world || !struct || struct.destroyed || !(amount > 0)) {
     return { destroyed: false, dmg: 0 };
@@ -99,7 +149,6 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
   const overlordSiegeMult = (attacker?.overlordBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG?.overlordSiegeMult || 1.55) : 1;
 
   let scaled = amount * modDmgMult * overdriveMult * tyrantMult * overlordSiegeMult;
-  if (struct.armored) scaled *= .25;
   if (!world.duelMode && world.overdrivePhaseActive) scaled *= 1.6;
   let shielded = false;
   if (struct.kind === 'base' && isBaseShielded(world, struct.team)) {
@@ -116,7 +165,7 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
     if (!opts.starburst) world.recordPilotHit?.(attacker, struct);
   }
   struct.hp = Math.max(0, struct.hp - dmg);
-  struct.hitFlashTimer = 0.22;
+  updateStructureCue(struct, true);
   struct.combatDelay = 6.0;
 
   if (attacker) {
@@ -134,7 +183,7 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
       world.addPopup?.(
         struct.x + (Math.random() - 0.5) * 18,
         struct.y - (struct.r || 36) - 10,
-        shielded ? `-${dmg} 🛡️减伤` : `-${dmg}`,
+        shielded ? `-${dmg} 有盾` : `-${dmg}`,
         shielded ? '#94a3b8' : '#fbbf24',
         1.05,
         0.72
@@ -142,15 +191,10 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
     }
   }
 
-  if ((struct.underAttackCd || 0) <= 0) {
-    struct.underAttackCd = 8.0;
-    const localMech = world.getLocalMech?.();
-    if (localMech && localMech.team === struct.team) {
-      const msg = struct.kind === 'base'
-        ? '🚨 警报：我方基地灵玉正遭攻击，火速回防！'
-        : '⚠️ 我方中路守护塔正遭攻击！';
-      world.showBanner?.(msg, '#fb7185', 2.0);
-    }
+  // Rate-limit the announcement, without parking the pilot for eight seconds.
+  if (struct.hp > 0 && (world.simTime || 0) >= (struct.nextAlarmAt || 0)) {
+    struct.nextAlarmAt = (world.simTime || 0) + 8;
+    announceStructure(world, struct, 'siege');
   }
 
   if (struct.hp <= 0) {
@@ -158,17 +202,7 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
     struct.destroyed = true;
     struct.lockedTargetId = null;
     struct.targetHeatStacks = 0;
-    const color = struct.team === TEAM_BLUE ? '#38bdf8' : '#fb7185';
-    const blastR = struct.kind === 'base' ? 280 : 195;
-    world.spawnBurst?.(struct.x, struct.y, color, struct.kind === 'base' ? 36 : 24, 1.35);
-    if (typeof world.addShockwave === 'function') {
-      world.addShockwave(struct.x, struct.y, blastR, color, 'ring');
-    } else if (Array.isArray(world.shockwaves)) {
-      world.shockwaves.push({ x: struct.x, y: struct.y, radius: 18, maxRadius: blastR, color, alpha: 0.96 });
-    }
-    world.addGroundDecal?.(struct.x, struct.y, struct.kind === 'base' ? 110 : 72, 'crater', struct.kind === 'base' ? '#ef4444' : '#f59e0b', 999);
-    world.addMinimapPing?.(struct.x, struct.y, '#ef4444', 34, 1.9);
-    world.pushShake?.(struct.kind === 'base' ? 14 : 9, 0.35);
+    announceStructure(world, struct, 'breach');
 
     const winTeam = struct.team === TEAM_BLUE ? TEAM_RED : TEAM_BLUE;
     if (struct.kind === 'turret') {
@@ -180,9 +214,6 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
           growMech(world, ally, 2, 2);
         }
       }
-      const winName = winTeam === TEAM_BLUE ? '蓝方' : '红方';
-      const loseName = struct.team === TEAM_BLUE ? '蓝方' : '红方';
-      world.showBanner?.(`🗼 ${winName}摧毁${loseName}中路守护塔！${loseName}基地护盾解除`, '#fde047', 2.4);
     } else if (struct.kind === 'base') {
       world.triggerBaseVictory?.(winTeam);
     }
@@ -203,6 +234,27 @@ export function damageFieldTarget(world, target, amount, attackerId, opts) {
   const attacker = dmg && !target.alive && world.getMechById?.(attackerId);
   if (attacker && !attacker.dead) growMech(world, attacker, 1, 2);
   return { killed: !target.alive, dmg };
+}
+
+function announceBoss(world, camp, phase, team = null) {
+  const data = { index: world.neutrals.indexOf(camp), phase, team, enraged: Boolean(camp.overdrive) };
+  if (world.duelMode) world.pushNetFx('boss', -1, camp.x, camp.y, data);
+  showBossEvent(world, camp, data);
+}
+
+export function showBossEvent(world, camp, { phase, team, enraged }) {
+  if (!camp) return;
+  if (phase === 'soon') {
+    world.showBanner?.(`${camp.name}将在 10 秒后现身`, camp.accent, 2);
+  } else if (phase === 'spawn') {
+    world.pushSound?.('bossSpawn');
+    world.addMinimapPing?.(camp.x, camp.y, camp.color, 34, 1.8);
+    world.showBanner?.(`${enraged ? '狂怒' : ''}${camp.name}已现身`, camp.accent, 2.2);
+  } else if (phase === 'claim') {
+    const winner = teamPalette(team, world.getLocalMech?.()?.team);
+    const effect = camp.kind === 'tyrant' ? '全队加速增伤' : '攻城伤害 +55%';
+    world.showBanner?.(`${winner.name}击败${camp.name} · ${effect}`, winner.light, 2.4);
+  }
 }
 
 export function damageNeutral(world, camp, amount, attackerId = null, opts = {}) {
@@ -271,14 +323,14 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
       growMech(world, attacker, 3, 2);
       healMech(world, attacker, 24, '#38bdf8', attacker);
       if (attacker.id === world.localMechId) {
-        world.addPopup?.(attacker.x, attacker.y - 32, '💙 苍蓝之力：+35%冷却 / 持续回血', '#38bdf8', 1.15, 1.3);
+        world.addPopup?.(attacker.x, attacker.y - 32, '玄水 · 回气', '#38bdf8', 1.15, 1.3);
       }
     } else if (camp.kind === 'red_buff' && attacker && !attacker.dead) {
       attacker.redBuffTimer = Math.max(attacker.redBuffTimer || 0, camp.buffDur || 35);
       growMech(world, attacker, 3, 2);
       healMech(world, attacker, 24, '#fb7185', attacker);
       if (attacker.id === world.localMechId) {
-        world.addPopup?.(attacker.x, attacker.y - 32, '❤️ 绯红之力：+20%伤害 / 灼烧重伤', '#fb7185', 1.15, 1.3);
+        world.addPopup?.(attacker.x, attacker.y - 32, '赤焰 · 灼伤', '#fb7185', 1.15, 1.3);
       }
     } else if (camp.kind === 'tyrant' && (killerTeam === TEAM_BLUE || killerTeam === TEAM_RED)) {
       const dur = (camp.buffDur || 40) + (camp.overdrive ? 10 : 0);
@@ -290,8 +342,7 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
           healMech(world, s, 25, '#f59e0b', attacker || s);
         }
       }
-      const teamName = killerTeam === TEAM_BLUE ? '蓝方' : '红方';
-      world.showBanner?.(`🐲 ${teamName}击杀${camp.overdrive ? '超载' : ''}烛龙！全队获烛龙之怒 (+伤害/+移速/+${energy}灵力)`, '#f59e0b', 2.4);
+      announceBoss(world, camp, 'claim', killerTeam);
     } else if (camp.kind === 'overlord' && (killerTeam === TEAM_BLUE || killerTeam === TEAM_RED)) {
       const dur = (camp.buffDur || 45) + (camp.overdrive ? 10 : 0);
       const energy = (MOBA_BUFF_CONFIG?.overlordStarBonus ?? 6) + (camp.overdrive ? 2 : 0);
@@ -302,8 +353,7 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
           healMech(world, s, 35, '#38bdf8', attacker || s);
         }
       }
-      const teamName = killerTeam === TEAM_BLUE ? '蓝方' : '红方';
-      world.showBanner?.(`👑 ${teamName}击杀${camp.overdrive ? '超载' : ''}穷奇！全队获穷奇攻城之力 (+55%拆塔/+${energy}灵力)`, '#38bdf8', 2.4);
+      announceBoss(world, camp, 'claim', killerTeam);
     }
   }
 
@@ -317,8 +367,8 @@ export function stepStructuresAndNeutrals(world, dt) {
   const overdriveSec = world.usedSoloAssist && !world.duelMode ? 120 : COMBAT_DEPTH_CONFIG?.overdrivePhaseSec ?? 180;
   if ((world.simTime || 0) >= overdriveSec && !world.overdrivePhaseActive) {
     world.overdrivePhaseActive = true;
-    world.showBanner?.(world.duelMode ? '灵印超载 · 烛龙与穷奇强化'
-      : '决胜时刻 · 双方灵玉停止恢复，建筑多受六成伤害', '#f59e0b', 3.0);
+    world.showBanner?.(world.duelMode ? '灵力涌动 · 烛龙与穷奇强化'
+      : '决胜 · 灵玉停回血，建筑多受六成伤害', '#f59e0b', 3.0);
     world.pushSound?.('bossSpawn');
     for (const camp of world.neutrals || []) {
       if (camp && (camp.kind === 'tyrant' || camp.kind === 'overlord')) {
@@ -398,9 +448,7 @@ export function stepStructuresAndNeutrals(world, dt) {
     for (let i = 0; i < world.structures.length; i++) {
       const s = world.structures[i];
       if (!s) continue;
-      if (s.hitFlashTimer > 0) s.hitFlashTimer = Math.max(0, s.hitFlashTimer - dt);
-      if (s.underAttackCd > 0) s.underAttackCd = Math.max(0, s.underAttackCd - dt);
-      if (s.laserBeamTimer > 0) s.laserBeamTimer = Math.max(0, s.laserBeamTimer - dt);
+      updateStructureCue(s, false, dt);
       if (s.combatDelay > 0) s.combatDelay = Math.max(0, s.combatDelay - dt);
       if (s.atkCd > 0) s.atkCd = Math.max(0, s.atkCd - dt);
       if ((s.heatResetTimer || 0) > 0) {
@@ -471,9 +519,8 @@ export function stepStructuresAndNeutrals(world, dt) {
 
           const baseDmg = s.attackDmg || (s.kind === 'base' ? 26 : 20);
           const dmg = Math.round(baseDmg * (1 + (s.targetHeatStacks || 0) * heatStep));
-          s.laserTargetX = target.x;
-          s.laserTargetY = target.y;
-          s.laserBeamTimer = 0.24;
+          showStructureBeam(s, target.x, target.y);
+          if (world.duelMode) world.pushNetFx('towerShot', -1, target.x, target.y, i);
           s.atkCd = s.attackInterval || 0.95;
           if (target.kind === 'minion') damageMinion(world, target, dmg, s.team);
           else damageMech(
@@ -510,7 +557,7 @@ export function stepStructuresAndNeutrals(world, dt) {
         const isBoss = camp.kind === 'tyrant' || camp.kind === 'overlord';
         if (isBoss && !camp.warnSent && camp.respawnTimer > 0 && camp.respawnTimer <= 10) {
           camp.warnSent = true;
-          world.showBanner?.(`⏱️ ${camp.name} 将在 10 秒后降临河道！`, '#f59e0b', 2.0);
+          announceBoss(world, camp, 'soon');
         }
         if (camp.respawnTimer === 0) {
           camp.alive = true;
@@ -527,11 +574,7 @@ export function stepStructuresAndNeutrals(world, dt) {
           camp.aggroTargetId = null;
           camp.aoeWindup = 0;
           camp.warnSent = false;
-          if (isBoss) {
-            world.pushSound?.('bossSpawn');
-            world.addMinimapPing?.(camp.x, camp.y, camp.color || '#f59e0b', 34, 1.8);
-            world.showBanner?.(`${camp.kind === 'tyrant' ? '🐲' : '👑'} ${camp.overdrive ? '超载' : ''}${camp.name} 已降临河道！`, camp.color || '#f59e0b', 2.2);
-          }
+          if (isBoss) announceBoss(world, camp, 'spawn');
         }
         continue;
       }
@@ -566,7 +609,7 @@ export function stepStructuresAndNeutrals(world, dt) {
             for (const hero of [...(world.mechs || [])]) {
               if (!hero || hero.dead || isMechIntangible(hero) || !world.mechs.includes(hero)) continue;
               if (Math.hypot(hero.x - camp.x, hero.y - camp.y) <= aoeR) {
-                queuePulseKnockback(hero, camp, 110, aoeR, null);
+                queuePulseKnockback(hero, camp, 110, aoeR, null, world);
                 damageMech(world, hero, aoeDmg, null, `遭 ${camp.name} 震荡波击杀`, {
                   ignoreBurstCap: true,
                   dmgSource: 'env',

@@ -1,3 +1,4 @@
+import { teamPalette } from '../core/roster.js';
 import {
   ARENA_BASES,
   ARENA_FOUNTAINS,
@@ -279,7 +280,7 @@ export function triggerMeteorDrop(world) {
     r: SKILL_CONFIG.meteorRadius,
   };
   world.pushSound('warn');
-  world.showBanner('🛰️ 昆仑天赐将在 10 秒后降临中区！抢占落点赢全队增益', '#fde047', 2.8);
+  world.showBanner('天赐将至 · 10 秒内抢占金阵', '#fde047', 2.8);
   if (world.duelMode) world.pushNetFx('meteorWarn', -1, pt.x, pt.y);
 }
 
@@ -328,22 +329,16 @@ export function resolveMeteorImpact(world, ev) {
     mech.coolantTimer = Math.max(mech.coolantTimer || 0, 3.5);
     mech.voltStunTimer = 0;
     if (mech.id === world.localMechId) {
-      world.addPopup(mech.x, mech.y - 24, `⚡ 夺取昆仑天赐 +${blessGrowth}灵力 · +${blessHeal}HP · 加速回气!`, '#fde047', 1.24, 1.4);
+      world.addPopup(mech.x, mech.y, '夺得天赐', '#fde047', 1.24, 1.4);
     }
   }
 
+  const soleTeam = blueBlessed > 0 && !redBlessed ? TEAM_BLUE : redBlessed > 0 && !blueBlessed ? 1 : null;
+  const winner = soleTeam == null ? null : teamPalette(soleTeam, world.getLocalMech?.()?.team);
   const bannerMsg = blessedCount > 0
-    ? blueBlessed > 0 && redBlessed === 0
-      ? `⚡ 蓝队夺取昆仑天赐！（${blueBlessed}位神兽 +${blessGrowth}灵力/+${blessHeal}HP · 加速回气）`
-      : redBlessed > 0 && blueBlessed === 0
-        ? `⚡ 红队夺取昆仑天赐！（${redBlessed}位神兽 +${blessGrowth}灵力/+${blessHeal}HP · 加速回气）`
-        : `⚡ 双方激战瓜分昆仑天赐！共 ${blessedCount} 位神兽获得乘风赐福`
+    ? `${winner ? winner.name + '夺取' : '双方共享'}天赐 · ${blessedCount} 只神兽获福`
     : '昆仑钟响，火雷消散，余波震荡四野';
-  world.showBanner(
-    bannerMsg,
-    blueBlessed > 0 && redBlessed === 0 ? '#38bdf8' : redBlessed > 0 && blueBlessed === 0 ? '#fb7185' : '#facc15',
-    2.8
-  );
+  world.showBanner(bannerMsg, winner?.color || '#facc15', 2.8);
   if (world.duelMode) world.pushNetFx('meteor', -1, ev.x, ev.y);
 }
 
@@ -368,9 +363,9 @@ export function stepWorldVFX(world, dt) {
     if (pop.vx) pop.x += pop.vx * dt;
     if (pop.vy !== undefined) {
       pop.vy += (pop.gravity || 0) * dt;
-      pop.y += pop.vy * dt;
+      pop.rise -= pop.vy * dt;
     } else {
-      pop.y -= 36 * dt;
+      pop.rise += 36 * dt;
     }
     pop.life -= dt;
     if (pop.life <= 0) world.popups.splice(i, 1);

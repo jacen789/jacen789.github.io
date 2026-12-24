@@ -302,3 +302,61 @@ test('following Lushu can heal an ally outside combat without taking over manual
   p.aimingSkill = true;
   assert.equal(assistPilot(w, p, .1), null);
 });
+
+test('the pilot leaves a quiet base even while the alarm is rate limited and returns for a fresh hit', () => {
+  const { w, p } = solo({ heroIdx: 2 });
+  const home = getTeamBase(w, p.team);
+  w.mechs = [p];
+  w.nextWave = Infinity;
+  w.toggleFollow();
+  p.x = home.x + 97;
+  p.y = home.y - 97;
+  p.moveThrottle = 0;
+  damageStructure(w, home, 20);
+  assert.equal(assistPilot(w, p, .05).throttle, 0);
+  w.banner = null;
+  for (let i = 0; i < 40; i++) {
+    w.simTime += .05;
+    stepStructuresAndNeutrals(w, .05);
+  }
+  assert.equal(assistPilot(w, p, .05).throttle, 1);
+  damageStructure(w, home, 20);
+  assert.equal(assistPilot(w, p, .05).throttle, 0);
+  assert.equal(w.banner, null);
+});
+
+test('followers intercept visible archers shooting the crystal but leave hidden units and manual input alone', () => {
+  const { w, p, enemy } = solo({ heroIdx: 2 });
+  w.mechs = [p, enemy];
+  w.toggleFollow();
+  const base = getTeamBase(w, p.team);
+  p.x = base.x + 115;
+  p.y = base.y;
+  p.moveThrottle = 0;
+  enemy.x = base.x + 420;
+  enemy.y = base.y;
+  enemy.spawnProtectTimer = 0;
+  damageStructure(w, base, 20);
+  w.isMechStealthedFrom = () => true;
+  assert.equal(assistPilot(w, p, .05).throttle, 0);
+  w.isMechStealthedFrom = () => false;
+  const plan = assistPilot(w, p, .05);
+  assert.equal(plan.throttle, 1);
+  assert.ok(Math.cos(plan.angle) > 0);
+  p.moveThrottle = 1;
+  assert.equal(assistPilot(w, p, .05), null);
+});
+
+test('ranged follow routes around a ridge even inside attack range and stops on a clear shot', () => {
+  for (const [heroIdx, x, y] of [[8, 1832, 711], [0, 2197, 870]]) {
+    const { w, p } = solo({ heroIdx });
+    w.mechs = [p];
+    getTeamTurret(w, 1).destroyed = true;
+    w.toggleFollow();
+    Object.assign(p, { x, y });
+    assert.equal(assistPilot(w, p, .05).throttle, 1);
+    Object.assign(p, { x: 2090, y: 730 });
+    assert.equal(assistPilot(w, p, .05).throttle, 0);
+    assert.ok(p.attackCd > 0);
+  }
+});

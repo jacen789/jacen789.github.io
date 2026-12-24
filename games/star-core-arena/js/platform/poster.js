@@ -1,5 +1,6 @@
 import { downloadBlob, shareContent } from '../../../../shared/app-kit.js';
-import { APP_VERSION, CORE_MODULES, DEFAULT_HERO_SKIN, HERO_ROSTER, SKILL_TYPES } from '../core/constants.js';
+import { APP_VERSION, CORE_MODULES, DEFAULT_HERO_SKIN, HERO_ROSTER, SKILL_TYPES, TEAM_META } from '../core/constants.js';
+import { teamRows } from '../core/roster.js';
 import { drawBeast } from '../render/sprites.js';
 
 export function renderBattlePoster(matchData = {}, opts = {}) {
@@ -11,14 +12,19 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
     return c;
   });
 
+  // Exports have already been converted to the viewer's side. The room
+  // lists human players only, while solo records include all ten beasts.
+  const players = Array.isArray(matchData.players) ? teamRows(matchData.players.slice(0, 10)) : [];
   const W = 900;
-  const H = 1120;
+  const H = (players.length ? 600 : 540) + players.length * 52;
   const canvas = createCanvas(W, H);
   if (!canvas) return null;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
 
   const victory = Boolean(matchData.victory);
+  const draw = Boolean(matchData.draw);
+  const [ally, enemy] = TEAM_META;
   const heroIdx = Number.isInteger(matchData.heroIdx) ? matchData.heroIdx : 4;
   const hero = HERO_ROSTER[heroIdx % HERO_ROSTER.length] || DEFAULT_HERO_SKIN;
   const skill = SKILL_TYPES[hero.skill] || {};
@@ -32,10 +38,9 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
   const healing = Math.round(matchData.healingDone ?? 0);
   const maxLen = matchData.maxLen ?? 5;
   const maxCombo = matchData.maxCombo ?? 0;
-  const players = Array.isArray(matchData.players) ? matchData.players.slice(0, 10) : [];
 
   const bg = ctx.createLinearGradient(0, 0, 0, H);
-  bg.addColorStop(0, victory ? '#0b1829' : '#1b1019');
+  bg.addColorStop(0, '#0b2030');
   bg.addColorStop(0.5, '#070c14');
   bg.addColorStop(1, '#04070d');
   ctx.fillStyle = bg;
@@ -43,7 +48,7 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
 
   // Halo behind the battle record
   ctx.save();
-  ctx.strokeStyle = victory ? 'rgba(226, 168, 75, 0.08)' : 'rgba(244, 63, 94, 0.08)';
+  ctx.strokeStyle = 'rgba(226, 168, 75, 0.08)';
   ctx.lineWidth = 2;
   ctx.beginPath();
   ctx.arc(W * 0.5, 220, 340, 0, Math.PI * 2);
@@ -55,20 +60,22 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
   ctx.stroke();
   ctx.restore();
 
-  ctx.strokeStyle = victory ? 'rgba(226, 168, 75, 0.55)' : 'rgba(244, 63, 94, 0.45)';
+  ctx.strokeStyle = 'rgba(226, 168, 75, 0.55)';
   ctx.lineWidth = 3.5;
   ctx.strokeRect(24, 24, W - 48, H - 48);
 
   // Header
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillStyle = victory ? '#fde68a' : '#fda4af';
+  ctx.fillStyle = victory ? '#fde68a' : '#f2f6fd';
   ctx.font = '900 48px "Songti SC", "Noto Serif CJK SC", serif';
-  ctx.fillText(victory ? '昆仑对战 · 昆仑凯旋' : '昆仑对战 · 问战昆仑', W * 0.5, 92);
+  ctx.fillText('昆仑对战 · ' + (draw ? '平局' : victory ? '凯旋' : '惜败'), W * 0.5, 92);
 
   ctx.fillStyle = '#94a3b8';
   ctx.font = '600 18px system-ui, sans-serif';
-  const result = matchData.reason || '昆仑对战 · 5v5 昆仑守阙';
+  const result = matchData.multiplayer
+    ? (draw ? '双方灵玉同时被击破' : victory ? '我方击破敌方灵玉' : '我方灵玉失守')
+    : matchData.reason || '5v5 昆仑守阙';
   ctx.fillText(result + (matchData.usedAI ? '  ·  含 AI 托管' : ''), W * 0.5, 138, W - 112);
 
   // Team score pill
@@ -77,43 +84,51 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
   ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
   ctx.lineWidth = 1.5;
   ctx.strokeRect(180, 174, W - 360, 74);
-  ctx.font = '800 34px system-ui, sans-serif';
-  ctx.fillStyle = '#38bdf8';
-  ctx.fillText(`🔵 ${blueKills}`, 310, 212);
-  ctx.fillStyle = '#e2a84b';
-  ctx.fillText('VS', W * 0.5, 212);
-  ctx.fillStyle = '#f43f5e';
-  ctx.fillText(`${redKills} 🔴`, 590, 212);
+  ctx.font = '700 21px system-ui, sans-serif';
+  ctx.fillStyle = '#cbd5e1';
+  ctx.fillText('击败', W * 0.5, 212);
+  ctx.font = '800 31px system-ui, sans-serif';
+  ctx.fillStyle = ally.color;
+  ctx.fillText(`我方  ${blueKills}`, 310, 212);
+  ctx.fillStyle = enemy.color;
+  ctx.fillText(`${redKills}  敌方`, 590, 212);
 
   // Highlight hero card
   ctx.fillStyle = 'rgba(16, 25, 41, 0.94)';
   ctx.fillRect(54, 276, W - 108, 170);
-  ctx.strokeStyle = hero.main;
+  ctx.strokeStyle = ally.color;
   ctx.lineWidth = 2.5;
   ctx.strokeRect(54, 276, W - 108, 170);
 
   ctx.save();
   ctx.translate(132, 360);
-  drawBeast(ctx, 57, hero, hero.main, true);
+  drawBeast(ctx, 57, hero, ally.color);
   ctx.restore();
 
   ctx.textAlign = 'left';
   ctx.fillStyle = '#f8fafc';
   ctx.font = '800 28px system-ui, sans-serif';
-  ctx.fillText(`${matchData.playerName || '我'} · ${hero.roleIcon}${hero.name}`, 208, 326, W - 268);
+  const title = matchData.playerName && matchData.playerName !== hero.name ? matchData.playerName + ' · ' + hero.name : hero.name;
+  ctx.fillText(title + (matchData.mvpBadge ? '   ' + matchData.mvpBadge : ''), 208, 323, W - 280);
   ctx.fillStyle = '#cbd5e1';
   ctx.font = '600 18px system-ui, sans-serif';
-  const modTxt = modMeta ? `   灵印：${modMeta.name}` : '';
-  ctx.fillText(`终极技：${skill.icon || ''}${skill.name || ''}${modTxt}   ${matchData.mvpBadge ? `🏅 本局 ${matchData.mvpBadge}` : ''}`, 208, 364, W - 268);
+  const modTxt = modMeta ? '   ·   ' + modMeta.name : '';
+  ctx.fillText(`${skill.name || ''}${modTxt}   ·   峰值灵力 ${maxLen}   ·   最高连杀 ${maxCombo}`, 208, 364, W - 280);
 
   ctx.fillStyle = '#fde68a';
   ctx.font = '800 22px system-ui, sans-serif';
-  ctx.fillText(`K/D/A: ${kills}/${deaths}/${assists}   输出: ${damage}   治疗: ${healing}   峰值灵力: ${maxLen}   连杀: ×${maxCombo}`, 208, 406, W - 268);
+  ctx.fillText(`K/D/A  ${kills}/${deaths}/${assists}       伤害 ${damage}       治疗 ${healing}`, 208, 405, W - 280);
 
   // Scoreboard
   ctx.fillStyle = '#94a3b8';
   ctx.font = '700 17px system-ui, sans-serif';
-  ctx.fillText('十灵战绩  /  5v5', 60, 484);
+  if (players.length) {
+    ctx.fillText(matchData.multiplayer ? '玩家战绩 · ' + players.length + ' 人' : '神兽战绩 · 5v5', 68, 484);
+    ctx.textAlign = 'right';
+    ctx.fillText('K/D/A', 610, 484);
+    ctx.fillText('伤害', 735, 484);
+    ctx.fillText('灵力', 828, 484);
+  }
 
   let y = 514;
   for (let i = 0; i < players.length; i++) {
@@ -122,19 +137,21 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
     ctx.fillStyle = p.isSelf ? 'rgba(226, 168, 75, 0.16)' : (i & 1 ? 'rgba(255, 255, 255, 0.03)' : 'rgba(13, 21, 36, 0.72)');
     ctx.fillRect(54, y, W - 108, 46);
     ctx.textAlign = 'left';
-    ctx.fillStyle = p.team === 0 ? '#7dd3fc' : '#fda4af';
-    ctx.font = '700 17px system-ui, sans-serif';
+    const side = p.team === 0 ? ally : enemy;
+    ctx.fillStyle = side.color;
+    ctx.font = '700 19px system-ui, sans-serif';
+    ctx.fillText(p.isSelf ? '我' : side.name, 69, y + 23);
+    ctx.fillStyle = side.light;
     const badge = p.mvpBadge ? ` [${p.mvpBadge}]` : '';
     const label = p.name && p.name !== pHero.name ? p.name + ' · ' + pHero.name : pHero.name;
-    ctx.fillText(`${p.team === 0 ? '🔵' : '🔴'} ${label}${badge}`, 72, y + 23, 410);
+    ctx.fillText(label + badge, 131, y + 23, 355);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#fde68a';
-    ctx.fillText(`${p.kills || 0}/${p.deaths || 0}/${p.assists || 0} KDA`, 610, y + 23);
-    ctx.fillStyle = '#fda4af';
-    ctx.fillText(`${Math.round(p.damageDealt || 0)}伤`, 735, y + 23);
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillText(`${p.length || p.maxLen || 5}灵`, 828, y + 23);
+    ctx.fillText(`${p.kills || 0}/${p.deaths || 0}/${p.assists || 0}`, 610, y + 23);
+    ctx.fillStyle = '#d6e2f0';
+    ctx.fillText(String(Math.round(p.damageDealt || 0)), 735, y + 23);
+    ctx.fillText(String(p.length || p.maxLen || 5), 828, y + 23);
     y += 52;
   }
 

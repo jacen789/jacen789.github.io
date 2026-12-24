@@ -1,3 +1,4 @@
+import { drawEmblem } from './emblems.js';
 import { portraitPosition } from '../core/heroes.js';
 import {
   CORE_MODULES,
@@ -5,15 +6,13 @@ import {
   DEFAULT_HERO_SKIN,
   HERO_ROSTER,
   HP_PER_LEVEL,
-  ROLE_BASE_HP,
+  getHeroMaxHp,
   ROLE_BASIC_ATTACK,
   ROLE_ORDER,
   SKILL_ROLES,
-  SKILL_TYPES,
-  TEAM_BLUE,
-  TEAM_RED,
   getHeroKit,
 } from '../core/constants.js';
+import { skillCooldown } from '../core/roster.js';
 import { BASIC_TIPS, PILOT_STYLES, SKILL_TIPS } from './pilot-tips.js';
 
 // Mythology informs the characters. Skills and the contest at Kunlun are original.
@@ -37,11 +36,9 @@ export class LobbyView {
   constructor(doc = typeof document !== 'undefined' ? document : null, opts = {}) {
     this.doc = doc;
     this.onSelectHero = opts.onSelectHero || (() => {});
-    this.onSelectTeam = opts.onSelectTeam || (() => {});
     this.onSelectCoreMod = opts.onSelectCoreMod || (() => {});
     this.getHeroMastery = opts.getHeroMastery || null;
     this.selectedHeroIdx = DEFAULT_HERO_IDX;
-    this.selectedTeam = TEAM_BLUE;
     this.selectedCoreMod = 0;
     this.activeSkillSlot = 0;
     this._cleanups = [];
@@ -94,23 +91,37 @@ export class LobbyView {
     const basic = this.activeSkillSlot === 'aa';
     const skill = this.skills?.[basic ? 0 : this.activeSkillSlot + 1];
     if (!skill) return;
-    const range = basic ? '射程 ' + skill.range : skill.rangeText;
+    const seal = CORE_MODULES[this.selectedCoreMod];
+    const hp = getHeroMaxHp(this.selectedHeroIdx, 5, this.selectedCoreMod);
+    const bonus = hp - getHeroMaxHp(this.selectedHeroIdx);
+    const health = this._el('hero-spot-hp');
+    if (health) health.textContent = '生命 ' + hp + (bonus ? ' · 磐石 +' + bonus : ' · 每级 +' + HP_PER_LEVEL);
     const stats = this._el('hero-spot-stats');
     const details = this._el('hero-spot-details');
-    if (stats) stats.textContent = skill.name + ' · 间隔 ' + skill.cd + ' 秒 · ' + range;
+    if (stats) {
+      const cd = basic ? skill.cd : skillCooldown(skill, { coreMod: this.selectedCoreMod });
+      const parts = [(basic ? '间隔 ' : '冷却 ') + cd + ' 秒'];
+      if (skill.duration) {
+        const extra = skill.id === 'shield' ? seal?.shieldBonus || 0 : 0;
+        parts.push('持续 ' + Number((skill.duration + extra).toFixed(2)) + ' 秒');
+      } else if (skill.range) parts.push((skill.melee ? '攻击距离 ' : '射程 ') + skill.range);
+      else if (skill.dashDist) parts.push((skill.wallPass ? '越墙 ' : '冲刺 ') + skill.dashDist);
+      else parts.push('半径 ' + (skill.pulseRadius || skill.radius || skill.teamRadius));
+      if (skill.push) parts.push('击退 ' + skill.push);
+      stats.textContent = parts.join(' · ');
+    }
     if (details) details.textContent = basic ? skill.desc : skill.summary;
+    const ultimate = skill.kind === 'ult';
+    const growth = this._el('hero-spot-ult');
+    const heading = this._el('hero-spot-heading');
+    if (heading) heading.textContent = ultimate ? '大招效果、应对与成长' : '基础效果';
+    if (growth) growth.hidden = !ultimate;
   }
 
-  init({ heroIdx = DEFAULT_HERO_IDX, team = TEAM_BLUE, coreMod = 0 } = {}) {
+  init({ heroIdx = DEFAULT_HERO_IDX, coreMod = 0 } = {}) {
     this._clearListeners();
     this.selectedHeroIdx = heroIdx;
-    this.selectedTeam = team === TEAM_RED ? TEAM_RED : TEAM_BLUE;
     this.selectedCoreMod = Number.isInteger(coreMod) ? coreMod : 0;
-
-    const blueBtn = this._el('solo-team-blue');
-    const redBtn = this._el('solo-team-red');
-    if (blueBtn) blueBtn.onclick = () => this.onSelectTeam(TEAM_BLUE, true);
-    if (redBtn) redBtn.onclick = () => this.onSelectTeam(TEAM_RED, true);
 
     const orbWrap = this._el('hero-skill-orbs');
     if (orbWrap?.querySelectorAll) {
@@ -165,7 +176,6 @@ export class LobbyView {
         return entry;
       }));
     }
-    this.updateTeamSelection(this.selectedTeam);
     this.updateCoreModSelection(this.selectedCoreMod);
     this.updateHeroSelection(this.selectedHeroIdx);
     this.setActiveSkillSlot(0);
@@ -184,6 +194,7 @@ export class LobbyView {
     const count = CORE_MODULES?.length || 3;
     const resolved = Number.isInteger(modIdx) && modIdx >= 0 && modIdx < count ? modIdx : 0;
     this.selectedCoreMod = resolved;
+    this.syncSkillDetails();
     const caption = this._el('core-desc');
     if (caption) caption.textContent = CORE_MODULES[resolved].desc;
     const modWrap = this._el('core-mod-bar');
@@ -204,12 +215,12 @@ export class LobbyView {
     const wallPass = Boolean(hero && (kit.some((s) => s.wallPass) || hero.skill === 'ghost'));
     const rangedWallPierce = Boolean(hero && ((!isMelee && hero.basicWallPierce) || kit.some((s) => s.wallPierce) || hero.skill === 'sniper'));
     const meleePierce = Boolean(hero && isMelee && hero.basicWallPierce);
-    if (wallPass && rangedWallPierce) return { label: '⚡ 穿墙弹 · 越墙', short: '穿弹+越墙', cls: 'wall-dual' };
-    if (wallPass && meleePierce) return { label: '⚔️ 隔墙近战 · 越墙', short: '隔墙+越墙', cls: 'wall-dual' };
-    if (wallPass) return { label: '💨 可穿墙位移', short: '越墙位移', cls: 'wall-dash' };
-    if (rangedWallPierce) return { label: '🎯 穿透弹道', short: '穿墙弹道', cls: '' };
-    if (meleePierce) return { label: '⚔️ 隔墙近战', short: '隔墙近战', cls: '' };
-    return { label: '🧱 墙体阻断', short: '常规阻断', cls: 'wall-blocked' };
+    if (wallPass && rangedWallPierce) return '穿墙弹 · 越墙';
+    if (wallPass && meleePierce) return '隔墙近战 · 越墙';
+    if (wallPass) return '可越墙';
+    if (rangedWallPierce) return '穿墙弹道';
+    if (meleePierce) return '隔墙近战';
+    return '遇墙停下';
   }
 
   renderRoster() {
@@ -258,20 +269,6 @@ export class LobbyView {
     grid.replaceChildren(...headers, ...buttons);
   }
 
-  updateTeamSelection(team) {
-    this.selectedTeam = team === TEAM_RED ? TEAM_RED : TEAM_BLUE;
-    const blueBtn = this._el('solo-team-blue');
-    const redBtn = this._el('solo-team-red');
-    if (blueBtn) {
-      blueBtn.classList.toggle('active', this.selectedTeam === TEAM_BLUE);
-      blueBtn.setAttribute('aria-pressed', String(this.selectedTeam === TEAM_BLUE));
-    }
-    if (redBtn) {
-      redBtn.classList.toggle('active', this.selectedTeam === TEAM_RED);
-      redBtn.setAttribute('aria-pressed', String(this.selectedTeam === TEAM_RED));
-    }
-  }
-
   updateHeroSelection(heroIdx) {
     const valid = Number.isInteger(heroIdx) && heroIdx >= 0 && heroIdx < HERO_ROSTER.length;
     const resolvedIdx = valid ? heroIdx : DEFAULT_HERO_IDX;
@@ -288,11 +285,8 @@ export class LobbyView {
       btn.setAttribute('tabindex', sel ? '0' : '-1');
     });
 
-    const sk = SKILL_TYPES[hero.skill] || {};
     const kit = getHeroKit(resolvedIdx);
     const aa = ROLE_BASIC_ATTACK[hero.role] || ROLE_BASIC_ATTACK.mage;
-    const baseHp = ROLE_BASE_HP[hero.role] || 158;
-    const wall = this._getHeroWallInfo(hero);
     const setTxt = (id, v) => {
       const el = this._el(id);
       if (el && v != null) el.textContent = v;
@@ -303,27 +297,25 @@ export class LobbyView {
     setTxt('beast-tale', '《' + chapter + '》' + tale);
     setTxt('hero-spot-name', hero.name);
     setTxt('hero-spot-role', hero.roleLabel);
-    setTxt('hero-spot-range', aa.melee ? '近战' : '远程');
+    const reach = aa.melee ? '近战' : aa.range < 270 ? '短射程' : '远程';
+    setTxt('hero-spot-range', reach);
     setTxt('hero-spot-title', PILOT_STYLES[hero.skill] || hero.title);
-    setTxt('hero-spot-hp', `生命 ${baseHp} · 每级 +${HP_PER_LEVEL}`);
-    const wallEl = this._el('hero-spot-wall');
-    if (wallEl) {
-      wallEl.textContent = wall.label.slice(wall.label.indexOf(' ') + 1);
-      wallEl.className = `hero-wall-badge${wall.cls ? ` ${wall.cls}` : ''}`;
+    setTxt('hero-spot-wall', this._getHeroWallInfo(hero));
+    const ultimate = kit[2];
+    setTxt('hero-spot-counter', '对手应对 · ' + ultimate.counter);
+    setTxt('hero-spot-growth', '每 8 灵力升一级。' + ultimate.perLevel);
+    for (const [tier, cue] of Object.entries(ultimate.milestones)) {
+      setTxt('hero-spot-ms-' + tier, (tier - 1) * 40 + ' 灵力 · ' + cue);
     }
-    setTxt('hero-spot-growth', sk.perLevel ? `${sk.perLevel}` : '');
-    setTxt('hero-spot-ms-2', sk.milestones?.[2] || '');
-    setTxt('hero-spot-ms-3', sk.milestones?.[3] || '');
-    setTxt('hero-spot-ms-4', sk.milestones?.[4] || '');
-    setTxt('hero-spot-ms-5', sk.milestones?.[5] || '');
 
     this.skills = [aa, ...kit];
     const ids = ['aa', 'q', 'e', 'f'];
     this.skills.forEach((skill, index) => {
       const id = 'hero-kit-' + ids[index];
       const attack = index === 0;
+      drawEmblem(this._el('emblem-' + ids[index]), attack ? 'attack' : skill.id);
       setTxt(id + '-name', skill.name);
-      setTxt(id + '-tag', attack ? (aa.melee ? '近战' : '远程') : skill.tag);
+      setTxt(id + '-tag', attack ? reach : skill.tag);
       setTxt(id + '-desc', attack ? BASIC_TIPS[hero.role] : SKILL_TIPS[skill.id]);
     });
     this.syncSkillDetails();

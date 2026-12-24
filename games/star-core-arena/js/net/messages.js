@@ -19,7 +19,6 @@ import {
   validWorld,
 } from './codec.js';
 import { cleanName } from './room-view.js';
-import { computeHostScore } from './transport.js';
 
 function cleanCoreMod(raw) {
   const modCount = CORE_MODULES?.length || 3;
@@ -47,7 +46,7 @@ export function handleNetMessage(ctrl, m) {
       ctrl.profiles[ctrl.localId] = {
         name: cleanName(ctrl.localProfile.name, `玩家 ${ctrl.localId + 1}`),
         color: ctrl.localProfile.color ?? (ctrl.localId % HERO_ROSTER.length),
-        team: ctrl.localProfile.team === TEAM_RED ? TEAM_RED : TEAM_BLUE,
+        team: TEAM_RED,
         coreMod: cleanCoreMod(ctrl.localProfile.coreMod),
       };
     }
@@ -65,27 +64,18 @@ export function handleNetMessage(ctrl, m) {
         cl.lastHeard = ctrl.transport.lastHeard;
       }
     }
-    ctrl.localDevice = computeHostScore();
     ctrl.sync._lastBinSlowWorld = null;
     if (ctrl.lobby.$('duel-connect')) ctrl.lobby.$('duel-connect').hidden = true;
-    if (ctrl.lobby.$('duel-invite')) ctrl.lobby.$('duel-invite').hidden = !ctrl.host;
-    if (ctrl.lobby.$('duel-players')) ctrl.lobby.$('duel-players').hidden = false;
     if (ctrl.lobby.$('duel-teams-board')) ctrl.lobby.$('duel-teams-board').hidden = false;
     if (ctrl.lobby.$('duel-ready')) ctrl.lobby.$('duel-ready').hidden = false;
 
-    ctrl.status(
-      ctrl.host
-        ? `已有 ${ctrl.players.length} 人进入房间（${ctrl.code}），支持 2–10 人随时加入，全员准备即可开战。`
-        : '已连接房间！选择蓝/红阵营与神兽后点击“准备对战”。'
-    );
-
+    ctrl.status('');
     if (!ctrl.host) {
       ctrl.transport.openFastChannel(ctrl.code, ctrl.localId);
       ctrl.sendProfile();
     } else {
       ctrl._hostBroadcastLobby();
     }
-    ctrl.transport.send({ type: 'device', score: ctrl.localDevice.score, label: ctrl.localDevice.label }, true);
     ctrl.showReady();
     if (firstConnect && !ctrl.watchdog) {
       ctrl.watchdog = setInterval(() => ctrl.heartbeat(), 1000);
@@ -96,105 +86,21 @@ export function handleNetMessage(ctrl, m) {
   if (!ctrl.connected) return;
   const fromId = Number.isInteger(m._fromId) ? m._fromId : 1;
 
-  if (m.type === 'device' && num(m.score) && typeof m.label === 'string') {
-    const dev = { score: m.score, label: m.label.slice(0, 20) };
-    ctrl.remoteDevice = dev;
-    if (ctrl.host) {
-      const cl = ctrl.transport.clients.get(fromId);
-      if (cl) cl.device = dev;
-    }
-    if (
-      ctrl.host &&
-      ctrl.players.length === 2 &&
-      !ctrl.match &&
-      ctrl.round === 0 &&
-      !ctrl._autoSwapped &&
-      ctrl.lastAction?.mode === 'auto' &&
-      dev.score - (ctrl.localDevice?.score || 50) >= 30
-    ) {
-      ctrl._autoSwapped = true;
-      ctrl._initiateHostSwap(true);
-      return;
-    }
-    ctrl.showReady();
-    return;
-  }
-
-  if (m.type === 'swap_host_req' && ctrl.host && ctrl.players.length === 2 && (!ctrl.match || ctrl.match.phase === 'over')) {
-    ctrl._initiateHostSwap(false);
-    return;
-  }
-  if (m.type === 'swap_host' && !ctrl.host && (!ctrl.match || ctrl.match.phase === 'over')) {
-    ctrl._applyHostSwap(Boolean(m.auto));
-    return;
-  }
-
-  if (m.type === 'team' && ctrl.host && (m.team === TEAM_BLUE || m.team === TEAM_RED)) {
-    if (ctrl.match && ctrl.match.phase !== 'over') return;
-    const p = ctrl.players.find((x) => x.id === fromId);
-    const cl = ctrl.transport.clients.get(fromId);
-    if (!p || p.team === m.team) return;
-    if (ctrl._teamPlayers(m.team).length >= 5) {
-      if (cl) {
-        ctrl.transport.sendOnChannel(cl, { type: 'notice', message: `${m.team === TEAM_BLUE ? '🔵 蓝队' : '🔴 红队'}已满（5/5），请选择另一阵营。`, error: true }, true);
-      }
-      return;
-    }
-    const { heroIdx, switched } = findFreeHeroForTeam(m.team, ctrl.players, fromId, p.color);
-    p.team = m.team;
-    p.color = heroIdx;
-    p.ready = false;
-    if (switched && cl) {
+  if (m.type === 'profile' && ctrl.host && typeof m.name === 'string' &&
+      Number.isInteger(m.color) && m.color >= 0 && m.color < HERO_ROSTER.length) {
+    const seat = ctrl.players.find(p => p.id === fromId);
+    const client = ctrl.transport.clients.get(fromId);
+    if (!seat || !client || seat.isHost || (ctrl.match && ctrl.match.phase !== 'over')) return;
+    // Guests can edit their identity and their hero, never their seat.
+    const { heroIdx, switched } = findFreeHeroForTeam(seat.team, ctrl.players, fromId, m.color);
+    seat.name = cleanName(m.name, `玩家 ${fromId + 1}`);
+    seat.color = heroIdx;
+    seat.coreMod = cleanCoreMod(m.coreMod);
+    if (switched) {
       const hero = HERO_ROSTER[heroIdx] || DEFAULT_HERO_SKIN;
-      ctrl.transport.sendOnChannel(cl, { type: 'notice', message: `目标阵营已有相同职业，已自动切换为：${hero.roleIcon}${hero.name}` }, true);
+      ctrl.transport.sendOnChannel(client, { type: 'notice', message: `同队已有这个职业，已改为${hero.name}。` }, true);
     }
     ctrl._hostBroadcastLobby();
-    ctrl.showReady();
-    return;
-  }
-
-  if (m.type === 'profile' && typeof m.name === 'string' && Number.isInteger(m.color) && m.color >= 0 && m.color < HERO_ROSTER.length) {
-    const mod = cleanCoreMod(m.coreMod);
-    if (ctrl.host) {
-      const p = ctrl.players.find((x) => x.id === fromId);
-      const cl = ctrl.transport.clients.get(fromId);
-      let targetTeam = (m.team === TEAM_BLUE || m.team === TEAM_RED) ? m.team : (p?.team ?? TEAM_RED);
-      if (ctrl.players.length === 2 && m.explicitCoop === true && typeof m.coop === 'boolean') {
-        ctrl.duelCoop = m.coop;
-        const hostTeam = ctrl.players.find((x) => x.id === 0)?.team ?? TEAM_BLUE;
-        targetTeam = m.coop ? hostTeam : (1 - hostTeam);
-      }
-      if (p && p.team !== targetTeam && ctrl._teamPlayers(targetTeam).length >= 5) {
-        targetTeam = p.team;
-      }
-      const { heroIdx, switched } = findFreeHeroForTeam(targetTeam, ctrl.players, fromId, m.color);
-      const nextName = cleanName(m.name, `玩家 ${fromId + 1}`);
-      if (p) {
-        p.name = nextName;
-        p.team = targetTeam;
-        p.color = heroIdx;
-        p.coreMod = mod;
-      } else {
-        ctrl.players.push({ id: fromId, name: nextName, team: targetTeam, color: heroIdx, coreMod: mod, ready: false, isHost: false });
-      }
-      if (switched && cl) {
-        const hero = HERO_ROSTER[heroIdx] || DEFAULT_HERO_SKIN;
-        ctrl.transport.sendOnChannel(cl, { type: 'notice', message: `同阵营已有相同职业队友，已自动调整为：${hero.roleIcon}${hero.name}` }, true);
-      }
-      ctrl._hostBroadcastLobby();
-    } else {
-      const otherId = fromId === ctrl.localId ? 0 : fromId;
-      ctrl.profiles[otherId] = {
-        name: cleanName(m.name, otherId === 0 ? '玩家 1' : `玩家 ${otherId + 1}`),
-        color: m.color,
-        team: m.team ?? (1 - ctrl.localProfile.team),
-        coreMod: mod,
-      };
-      if (typeof m.coop === 'boolean') {
-        ctrl.duelCoop = m.coop;
-        ctrl.refreshDuelModeUI();
-      }
-    }
     if (ctrl.match?.phase === 'over') ctrl.renderScoreboard();
     ctrl.showReady();
     return;
@@ -261,7 +167,7 @@ export function handleNetMessage(ctrl, m) {
         coreMod: cleanCoreMod(pr.coreMod),
         ready: Boolean(pr.ready || prevReady.get(pr.id)),
       }));
-      ctrl._syncTeamArraysFromPlayers();
+      ctrl._syncRoomProfiles();
     }
     if (validHistory(m.history)) ctrl.history = m.history;
     if (m.summary?.players?.length >= 2) {
@@ -277,8 +183,8 @@ export function handleNetMessage(ctrl, m) {
   if (m.type === 'ready' && ctrl.host && m.round === ctrl.round && typeof m.ready === 'boolean') {
     if (ctrl.match && ctrl.match.phase !== 'over') return;
     const p = ctrl.players.find((x) => x.id === fromId);
-    if (p) p.ready = m.ready;
-    if (fromId === 1 || !p) ctrl.readyFlags[1] = m.ready;
+    if (!p || p.id === 0 || !ctrl.transport.clients.has(fromId)) return;
+    p.ready = m.ready;
     ctrl.readyChanged();
     return;
   }
@@ -298,14 +204,10 @@ export function handleNetMessage(ctrl, m) {
       const me = ctrl.players.find((p) => p.id === ctrl.localId);
       if (me) {
         ctrl.localProfile.color = me.color;
-        ctrl.localProfile.team = me.team;
         ctrl.localProfile.coreMod = me.coreMod;
         ctrl.refreshSwatches();
       }
-      ctrl._syncTeamArraysFromPlayers();
-    }
-    if (typeof m.coop === 'boolean') {
-      ctrl.duelCoop = m.coop;
+      ctrl._syncRoomProfiles();
     }
     if (m.rules && typeof m.rules === 'object') {
       ctrl.roomRules = {
@@ -313,7 +215,6 @@ export function handleNetMessage(ctrl, m) {
         allowAI: m.rules.allowAI !== false,
       };
     }
-    ctrl.refreshDuelModeUI();
     ctrl._syncRoomRulesUI();
     if (ctrl.match?.phase === 'over') ctrl.renderScoreboard();
     ctrl.showReady();
@@ -358,10 +259,13 @@ export function handleNetMessage(ctrl, m) {
     if (rival) {
       rival.input.angle = m.angle;
       rival.input.moveThrottle = num(m.move) ? clamp(m.move, 0, 1) : 0;
-      rival.input.attackHeld = Boolean(m.attack);
-      const atkAim = num(m.attackAim) && Math.abs(m.attackAim) <= Math.PI * 2 ? m.attackAim : null;
-      if (atkAim !== null) {
-        rival.input.attackAimAngle = atkAim;
+      // A press and release can arrive before the next simulation step.
+      // Keep exactly one attack and its direction across that release.
+      const held = Boolean(m.attack);
+      if (held && !rival.input.attackHeld) rival.input.attackQueued = true;
+      rival.input.attackHeld = held;
+      if (held || !rival.input.attackQueued) {
+        rival.input.attackAimAngle = num(m.attackAim) && Math.abs(m.attackAim) <= Math.PI * 2 ? m.attackAim : null;
       }
       if (typeof m.aiAuto === 'boolean') {
         rival.aiAuto = ctrl.roomRules?.allowAI === false ? false : m.aiAuto;
@@ -374,21 +278,18 @@ export function handleNetMessage(ctrl, m) {
       if (m.phase > rPhase) {
         rival.input.fQueued = true;
         rival.input.fAimAngle = aim;
-        rival.input.aimAngle = aim;
         if (cl) cl.remotePhase = m.phase;
         else ctrl.remotePhase = m.phase;
       }
       if (Number.isSafeInteger(m.s1) && m.s1 > rS1) {
         rival.input.s1Queued = true;
         rival.input.s1AimAngle = aim;
-        rival.input.aimAngle = aim;
         if (cl) cl.remoteS1 = m.s1;
         else ctrl.remoteS1 = m.s1;
       }
       if (Number.isSafeInteger(m.s2) && m.s2 > rS2) {
         rival.input.s2Queued = true;
         rival.input.s2AimAngle = aim;
-        rival.input.aimAngle = aim;
         if (cl) cl.remoteS2 = m.s2;
         else ctrl.remoteS2 = m.s2;
       }
@@ -406,6 +307,14 @@ export function handleNetMessage(ctrl, m) {
     return;
   }
 
+  if (m.type === 'viewport' && ctrl.host && m.round === ctrl.round && typeof m.blocked === 'boolean') {
+    const client = ctrl.transport.clients.get(fromId);
+    if (!client || !ctrl.match || ctrl.match.phase === 'over') return;
+    client.viewportBlocked = m.blocked;
+    ctrl.syncViewportPause();
+    return;
+  }
+
   if (m.type === 'pause' && ctrl.host && m.round === ctrl.round && typeof m.paused === 'boolean') {
     ctrl.setPaused(m.paused);
     return;
@@ -419,7 +328,7 @@ export function handleNetMessage(ctrl, m) {
     if (ctrl.match && meta.round === ctrl.round && ctrl.match.phase === 'over' && meta.phase !== 'over') {
       return;
     }
-    if (meta.round > ctrl.round) ctrl.begin(meta);
+    if (meta.round > ctrl.round && !ctrl.begin(meta)) return;
     const pauseChanged = ctrl.match?.paused !== meta.paused || ctrl.match?.inputEpoch !== meta.inputEpoch;
     if (pauseChanged) {
       ctrl.phaseSequence = 0;

@@ -1,0 +1,83 @@
+import { TEAM_RED, WORLD_W, WORLD_H } from '../core/constants.js';
+import { teamAngle } from '../core/valley.js';
+
+// The simulation, network, replays and skill prediction all share one map.
+// Turn the ground before depth sorting so figures, roofs and text stay upright.
+const turn = p => ({ ...p, x: WORLD_W - p.x, y: WORLD_H - p.y });
+const facing = p => ({ ...turn(p), angle: teamAngle(p.angle, TEAM_RED) });
+const segment = p => ({
+  ...p, x1: WORLD_W - p.x1, y1: WORLD_H - p.y1, x2: WORLD_W - p.x2, y2: WORLD_H - p.y2,
+});
+
+// Keep a direct link for picking. Targeting must use the authoritative actor
+// even when the mouse hits the top of its projected silhouette.
+function target(p) {
+  return { ...turn(p), worldActor: p };
+}
+
+function hero(p) {
+  return {
+    ...target(p),
+    angle: teamAngle(p.angle, TEAM_RED),
+    attackAimAngle: teamAngle(p.attackAimAngle, TEAM_RED),
+    landing: p.landing && turn(p.landing),
+  };
+}
+
+function guard(p) {
+  const unit = target(p);
+  if (Number.isFinite(p.hitX)) {
+    unit.hitX = WORLD_W - p.hitX;
+    unit.hitY = WORLD_H - p.hitY;
+  }
+  return unit;
+}
+
+function building(p) {
+  const unit = target(p);
+  if (p.lockedTargetId) {
+    unit.lockX = WORLD_W - p.lockX;
+    unit.lockY = WORLD_H - p.lockY;
+  }
+  if (Number.isFinite(p.laserTargetX)) {
+    unit.laserTargetX = WORLD_W - p.laserTargetX;
+    unit.laserTargetY = WORLD_H - p.laserTargetY;
+  }
+  return unit;
+}
+
+function arrow(p) {
+  return { ...facing(p), dirX: -p.dirX, dirY: -p.dirY };
+}
+
+const locations = [
+  'fountains', 'bushes', 'boostRings', 'portals', 'pendingSpawns', 'energyOrbs',
+  'groundDecals', 'blazeZones', 'minimapPings', 'shockwaves', 'particles', 'popups',
+];
+
+export function sceneForTeam(world, team) {
+  if (team !== TEAM_RED) return world;
+  // The ridge footprints already come in symmetric pairs. Reproject each
+  // moving entity, including asymmetric camps and both endpoints of beams.
+  const field = {
+    ...world,
+    mechs: world.mechs.map(hero),
+    structures: world.structures.map(building),
+    neutrals: world.neutrals.map(target),
+    minions: world.minions?.map(guard),
+    meteorEvent: world.meteorEvent && turn(world.meteorEvent),
+    decoys: world.decoys.map(facing),
+    castFlares: world.castFlares?.map(facing),
+    afterimages: world.afterimages?.map(facing),
+    slashArcs: world.slashArcs?.map(facing),
+    barrageArrows: world.barrageArrows?.map(arrow),
+    vfxArcs: world.vfxArcs?.map(segment),
+    sniperBeams: world.sniperBeams?.map(segment),
+    isMechStealthedFrom: (actor, observer) => world.isMechStealthedFrom(actor.worldActor ?? actor, observer),
+    getOwnerTeam: id => world.getOwnerTeam(id),
+  };
+  for (const key of locations) {
+    if (world[key]?.length) field[key] = world[key].map(turn);
+  }
+  return field;
+}

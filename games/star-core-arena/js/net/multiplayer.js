@@ -11,7 +11,8 @@ import {
   WIN_KILLS,
 } from '../core/constants.js';
 import { clamp, normalizeAngle, parseRoomCode } from '../core/math.js';
-import { skinFromPalette } from '../core/roster.js';
+import { clearQueuedActions } from '../engine/unit.js';
+import { assignedTeam, lineupChanged, skinFromPalette } from '../core/roster.js';
 import { num, rnd } from './codec.js';
 import {
   flushWorldNetEvents,
@@ -33,8 +34,6 @@ import {
   triggerControllerSkill,
 } from './net-input.js';
 import {
-  applyHostSwapState,
-  applyTeamSelection,
   buildRoomInviteUrl,
   connectToRoom,
   failRoomConnection,
@@ -45,7 +44,7 @@ import {
   leaveRoomOverlay,
   openRoomOverlay,
   syncControllerLocalProfile,
-  syncTeamArraysFromPlayers,
+  syncRoomProfiles,
   syncRoomRulesView,
 } from './room-session.js';
 import {
@@ -60,7 +59,6 @@ import {
 } from './sync.js';
 import {
   PeerTransport,
-  computeHostScore,
 } from './transport.js';
 
 const INPUT_INTERVAL = 1 / 30;
@@ -101,11 +99,9 @@ export class MultiplayerController {
     this.localId = 0;
     this.code = '';
     this.wins = [0, 0];
-    this.readyFlags = [false, false];
     this.round = 0;
     this.match = null;
     this.finishedRound = 0;
-    this.duelCoop = false;
     this.roomRules = { winKills: WIN_KILLS, allowAI: true };
     this._emoteTimer = null;
     this._domUnbinders = [];
@@ -129,6 +125,7 @@ export class MultiplayerController {
     this.lastInput = 0;
     this.lastSentInput = { angle: 0, move: 0, boost: false, time: 0 };
     this._attackHeld = false;
+    this._heldAttackAim = null;
     this._attackPulse = false;
     this._pendingAim = null;
     this._pendingAttackAim = null;
@@ -146,9 +143,6 @@ export class MultiplayerController {
     this.overRetryClock = 0;
     this.history = [];
     this.hostKills = 0;
-    this.localDevice = computeHostScore();
-    this.remoteDevice = null;
-    this._autoSwapped = false;
     this.lastAction = null;
     this.watchdog = null;
     this._lbRefreshAcc = 0;
@@ -244,17 +238,6 @@ export class MultiplayerController {
       this.connect('auto');
     });
     on('duel-ready', 'onclick', () => this.ready());
-    on('duel-join-blue', 'onclick', () => this.selectTeam(TEAM_BLUE));
-    on('duel-join-red', 'onclick', () => this.selectTeam(TEAM_RED));
-    on('duel-mode-vs', 'onclick', () => {
-      this.duelCoop = false;
-      this.selectTeam(this.localId === 0 ? TEAM_BLUE : TEAM_RED);
-    });
-    on('duel-mode-coop', 'onclick', () => {
-      this.duelCoop = true;
-      this.selectTeam(TEAM_BLUE);
-    });
-
     const copyVal = async (val, btn, okText) => {
       if (await copyText(val)) {
         if (btn) btn.textContent = okText;
@@ -268,6 +251,9 @@ export class MultiplayerController {
       this.status('请长按或按 Ctrl+C 复制邀请信息。');
     };
     on('duel-copy', 'onclick', () => copyVal($('duel-link')?.value || '', $('duel-copy'), '已复制'));
+    on('duel-invite-toggle', 'onclick', () => {
+      this.lobby.setInviteExpanded(Boolean($('duel-invite')?.hidden));
+    });
     on('duel-copy-code', 'onclick', () => copyVal($('duel-code')?.textContent || '', $('duel-copy-code'), '已复制'));
     on('duel-share', 'onclick', async () => {
       const status = await shareContent({
@@ -311,18 +297,13 @@ export class MultiplayerController {
     on('duel-edit-profile', 'onclick', () => {
       const card = this.lobby.qs('#overlay-duel .duel-card');
       if (card?.dataset) {
-        card.dataset.editProfile = card.dataset.editProfile === 'true' ? 'false' : 'true';
+        const edit = card.dataset.editProfile !== 'true';
+        card.dataset.editProfile = String(edit);
+        $('duel-edit-profile')?.setAttribute('aria-expanded', String(edit));
+        if (edit) this.lobby.qs('.duel-hero-chip.selected')?.focus();
       }
     });
     on('duel-poster-btn', 'onclick', () => this.onExportPoster?.(this.match));
-    on('duel-rule-kills', 'onchange', (ev) => {
-      const inMatch = Boolean(this.match && this.match.phase !== 'over');
-      if (!this.host || inMatch) return;
-      const val = Math.max(5, Math.min(50, Math.round(Number(ev.target?.value) || WIN_KILLS)));
-      this.roomRules = { ...(this.roomRules || {}), winKills: val };
-      this._syncRoomRulesUI();
-      this._hostBroadcastLobby?.();
-    });
     on('duel-rule-ai', 'onchange', (ev) => {
       const inMatch = Boolean(this.match && this.match.phase !== 'over');
       if (!this.host || inMatch) return;
@@ -359,7 +340,7 @@ export class MultiplayerController {
       }
     }
 
-    if (typeof location !== 'undefined') {
+    if (typeof location !== 'undefined' && /^#room=/i.test(location.hash)) {
       const invitation = parseRoomCode(location.hash);
       if (invitation) {
         this.open();
@@ -387,10 +368,8 @@ export class MultiplayerController {
       localName: this.localProfile.name,
       onPickHero: (idx) => {
         if (this.connected && this._isHeroRoleTakenOnMyTeam(idx)) {
-          const me = this.players.find((p) => p.id === this.localId);
           const hero = HERO_ROSTER[idx] || DEFAULT_HERO_SKIN;
-          const tName = (me?.team ?? this.localProfile.team) === TEAM_RED ? '红队' : '蓝队';
-          this.status(`${tName}已有队友选择了${hero.roleLabel}（${hero.roleIcon}），请选择其他职业以保证 5 职业齐全！`, true);
+          this.status(`队友已选${hero.roleLabel}，请换一个职业。`, true);
           return;
         }
         this.localProfile.color = idx;
@@ -419,16 +398,12 @@ export class MultiplayerController {
     return skinFromPalette(this.playerPalette(i));
   }
 
-  _teamPlayers(team) {
-    return (this.players || []).filter((p) => (p.team === TEAM_RED ? TEAM_RED : TEAM_BLUE) === team);
-  }
-
   _isHeroRoleTakenOnMyTeam(heroIdx) {
     return isHeroRoleTakenOnTeam(this, heroIdx);
   }
 
-  _syncTeamArraysFromPlayers() {
-    syncTeamArraysFromPlayers(this);
+  _syncRoomProfiles() {
+    syncRoomProfiles(this);
   }
 
   _hostBroadcastLobby() {
@@ -476,15 +451,6 @@ export class MultiplayerController {
     });
   }
 
-  refreshDuelModeUI() {
-    this.lobby.refreshModeButtons({
-      players: this.players,
-      localId: this.localId,
-      localProfile: this.localProfile,
-      duelCoop: this.duelCoop,
-    });
-  }
-
   syncLocalProfile() {
     syncControllerLocalProfile(this);
   }
@@ -498,16 +464,10 @@ export class MultiplayerController {
           name: p.name,
           color: p.color,
           coreMod: p.coreMod ?? this.localProfile.coreMod ?? 0,
-          team: p.team ?? this.localProfile.team,
-          coop: this.duelCoop,
         },
         true
       );
     }
-  }
-
-  selectTeam(team) {
-    applyTeamSelection(this, team);
   }
 
   _setRole(isHost) {
@@ -516,7 +476,7 @@ export class MultiplayerController {
     const myName = cleanName(this.localProfile.name, this.localId === 0 ? '玩家 1' : '玩家 2');
     const myColor = this.localProfile.color ?? (this.localId === 0 ? DEFAULT_HERO_IDX : 1);
     const myMod = this.localProfile.coreMod ?? 0;
-    const myTeam = this.localProfile.team === TEAM_RED ? TEAM_RED : TEAM_BLUE;
+    const myTeam = this.host ? assignedTeam() : TEAM_RED;
     this.profiles = [
       { name: '玩家 1', color: DEFAULT_HERO_IDX, coreMod: 0, team: TEAM_BLUE },
       { name: '玩家 2', color: 1, coreMod: 0, team: TEAM_RED },
@@ -524,19 +484,16 @@ export class MultiplayerController {
     this.profiles[this.localId] = { name: myName, color: myColor, coreMod: myMod, team: myTeam };
     if (this.host) {
       this.players = [{ id: 0, name: myName, color: myColor, coreMod: myMod, team: myTeam, ready: false, isHost: true }];
+    } else {
+      this.players = [];
     }
     this.refreshSwatches();
-    this.refreshDuelModeUI();
   }
 
   _handleHostOpen(code, mode) {
     const inviteUrl = buildRoomInviteUrl(code, this.getAppVersion());
     this.lobby.showInvite(code, inviteUrl);
-    this.status(
-      mode === 'auto'
-        ? `已进入房间 ${code}，等待好友输入相同房间号（或扫码）加入…`
-        : `房间已创建（${code}）。让好友输入同号、发链接或扫码即可加入。`
-    );
+    this.status('等待好友加入，请保持此页打开。');
   }
 
   _handleIncomingClient(slotId) {
@@ -552,7 +509,6 @@ export class MultiplayerController {
   }
 
   resetLobby() {
-    this.readyFlags = [false, false];
     const supportsPaste = typeof navigator !== 'undefined' && Boolean(navigator.clipboard?.readText);
     this.lobby.resetLobbyUI(supportsPaste);
   }
@@ -565,6 +521,7 @@ export class MultiplayerController {
     const toast = this.lobby.$('duel-emote-toast');
     if (toast) toast.hidden = true;
     this._attackHeld = false;
+    this._heldAttackAim = null;
     this._attackPulse = false;
     this._pendingAim = null;
     this._pendingAttackAim = null;
@@ -573,8 +530,6 @@ export class MultiplayerController {
     this.connected = false;
     this.ping = null;
     this.pingToken = null;
-    this.remoteDevice = null;
-    this._autoSwapped = false;
     this.sync.reset();
   }
 
@@ -597,24 +552,6 @@ export class MultiplayerController {
 
   async connect(mode = 'auto', forcedCode = null) {
     return connectToRoom(this, mode, forcedCode);
-  }
-
-  requestHostSwap() {
-    if (!this.active || !this.connected || (this.match && this.match.phase !== 'over')) return;
-    if (this.players && this.players.length > 2) return;
-    if (this.host) this._initiateHostSwap(false);
-    else this.transport.send({ type: 'swap_host_req' }, true);
-  }
-
-  _initiateHostSwap(auto = false) {
-    if (!this.connected || (this.match && this.match.phase !== 'over')) return;
-    if (this.players && this.players.length > 2) return;
-    this.transport.send({ type: 'swap_host', auto: Boolean(auto) }, true);
-    this._applyHostSwap(auto);
-  }
-
-  _applyHostSwap(auto = false) {
-    applyHostSwapState(this, auto);
   }
 
   receive(m) {
@@ -677,51 +614,28 @@ export class MultiplayerController {
 
   showReady() {
     this.lobby.renderReady({
+      code: this.code,
       host: this.host,
       connected: this.connected,
       localId: this.localId,
       players: this.players,
-      readyFlags: this.readyFlags,
-      duelCoop: this.duelCoop,
       match: this.match,
       overAcked: this.overAcked,
-      playerName: (i) => this.playerName(i),
-      playerPalette: (i) => this.playerPalette(i),
     });
-    this.refreshDuelModeUI();
     this.refreshSwatches();
     this._syncRoomRulesUI();
-    const hint = this.lobby.$('duel-host-hint');
-    if (hint) {
-      const showSwapHint = Boolean(
-        this.host &&
-          this.localDevice &&
-          this.remoteDevice &&
-          this.remoteDevice.score - this.localDevice.score >= 20
-      );
-      hint.hidden = !showSwapHint;
-      if (showSwapHint) {
-        hint.textContent = '💡 检测到对方设备性能更强，建议交换房主以获得更稳定帧率。';
-      }
-    }
   }
 
   ready() {
     if (!this.active || !this.connected || (this.match && this.match.phase !== 'over')) return;
-    if (Array.isArray(this.players) && this.players.length < 2) return;
+    const me = this.players.find(p => p.id === this.localId);
+    if (!me || this.players.length < 2) return;
     this.onSound('unlock');
-    if (Array.isArray(this.players) && this.players.length > 0) {
-      const me = this.players.find((p) => p.id === this.localId);
-      if (me) me.ready = !me.ready;
-      this._syncTeamArraysFromPlayers();
-    } else {
-      this.readyFlags[this.localId] = !this.readyFlags[this.localId];
-    }
-    const myReady = this.players.find((p) => p.id === this.localId)?.ready ?? this.readyFlags[this.localId];
+    me.ready = !me.ready;
     if (this.host) {
       this.readyChanged();
     } else {
-      this.transport.send({ type: 'ready', round: this.round, ready: myReady }, true);
+      this.transport.send({ type: 'ready', round: this.round, ready: me.ready }, true);
       this.showReady();
     }
   }
@@ -729,10 +643,7 @@ export class MultiplayerController {
   readyChanged() {
     this._hostBroadcastLobby();
     this.showReady();
-    const allReady = this.players.length >= 2
-      ? this.players.every((p) => p.ready)
-      : this.readyFlags.every(Boolean);
-    if (allReady) {
+    if (this.players.length >= 2 && this.players.every(p => p.ready)) {
       this.begin(this.newMeta(this.round + 1));
       this.broadcast(true);
     }
@@ -752,19 +663,22 @@ export class MultiplayerController {
       events: [],
       eventSeq: 0,
       summary: null,
-      coop: Boolean(this.duelCoop),
     };
   }
 
   begin(meta) {
-    if (typeof meta.coop === 'boolean') {
-      this.duelCoop = meta.coop;
-      this.refreshDuelModeUI();
+    // A fast state packet can arrive before the reliable room roster.
+    // Never infer an opponent or a team from a connection ID.
+    const myPlayer = this.players.find(p => p.id === this.localId);
+    if (!myPlayer || this.players.length < 2) return false;
+    // Commit a new series only after everyone readies. Until then an
+    // over packet (including a retry) describes the completed series.
+    if (this.host && lineupChanged(this.match?.summary?.players, this.players)) {
+      this.wins = [0, 0];
     }
     this.round = meta.round;
     this.match = meta;
     this.finishedRound = 0;
-    this.readyFlags = [false, false];
     for (const p of this.players || []) p.ready = false;
     this.phaseSequence = 0;
     this.remotePhase = 0;
@@ -795,37 +709,16 @@ export class MultiplayerController {
     this._slowSeq = 1;
     this.lastSentInput = { angle: 0, move: 0, boost: false, time: 0 };
 
-    if (this.lobby.$('duel-invite')) this.lobby.$('duel-invite').hidden = true;
+    this.lobby.setInviteExpanded?.(false);
     this.lobby.setCardView('lobby');
     if (this.lobby.$('duel-emote-toast')) this.lobby.$('duel-emote-toast').hidden = true;
     this._stallPaused = false;
+    this.viewportBlocked = false;
+    this.blockedRound = null;
+    for (const c of this.transport.clients.values()) c.viewportBlocked = false;
     this.onResetInputs();
 
-    if (!Array.isArray(this.players) || this.players.length < 2) {
-      this.players = [
-        {
-          id: 0,
-          name: this.playerName(0),
-          color: this.profiles?.[0]?.color ?? DEFAULT_HERO_IDX,
-          coreMod: this.profiles?.[0]?.coreMod ?? 0,
-          team: TEAM_BLUE,
-          ready: false,
-          isHost: true,
-        },
-        {
-          id: 1,
-          name: this.playerName(1),
-          color: this.profiles?.[1]?.color ?? 1,
-          coreMod: this.profiles?.[1]?.coreMod ?? 0,
-          team: this.duelCoop ? TEAM_BLUE : TEAM_RED,
-          ready: false,
-          isHost: false,
-        },
-      ];
-    }
-
-    const myPlayer = this.players.find((p) => p.id === this.localId) || this.players[0];
-    const myHeroIdx = myPlayer?.color ?? DEFAULT_HERO_IDX;
+    const myHeroIdx = myPlayer.color ?? DEFAULT_HERO_IDX;
     this.onSelectHero(myHeroIdx, false);
 
     if (this.world) {
@@ -855,15 +748,19 @@ export class MultiplayerController {
     if (this.lobby.$('duel-ready')) this.lobby.$('duel-ready').disabled = false;
     this.onStartBGM();
     this.syncState();
+    return true;
   }
 
   _pushEvent(ev) {
     return pushNetEvent(this, ev);
   }
 
-  pushKill(killer, victim, x, y, combo = 1) {
+  pushKill({ killer, killerTeam, victim, victimId, victimHeroIdx, x, y, combo, firstBlood, shutdown }) {
     if (this.match?.phase !== 'playing') return;
-    const ev = this._pushEvent({ k: 'kill', killer, victim, x: rnd(x), y: rnd(y), combo });
+    const ev = this._pushEvent({
+      k: 'kill', killer, killerTeam, victim, victimId, victimHeroIdx,
+      x: rnd(x), y: rnd(y), combo, firstBlood, shutdown,
+    });
     if (ev) this._recordFeed(ev);
   }
 
@@ -889,8 +786,8 @@ export class MultiplayerController {
     return processNetEvents(this, events);
   }
 
-  setAttackHold(held) {
-    setControllerAttackHold(this, held);
+  setAttackHold(held, aimAngle = null) {
+    setControllerAttackHold(this, held, aimAngle);
   }
 
   triggerBasicAttack(aimAngle = null) {
@@ -913,7 +810,34 @@ export class MultiplayerController {
     sendControllerInput(this, urgent);
   }
 
+  // This is distinct from a user pause. Restoring the viewport never
+  // resumes play by itself, and leaving the room removes the client's hold.
+  setViewportBlocked(blocked) {
+    if (!this.connected || !this.match || this.match.phase === 'over') return;
+    if (this.blockedRound === this.round && this.viewportBlocked === blocked) return;
+    this.blockedRound = this.round;
+    this.viewportBlocked = blocked;
+    if (this.host) {
+      this.syncViewportPause();
+    } else {
+      this.transport.send({ type: 'viewport', round: this.round, blocked }, true);
+    }
+  }
+
+  syncViewportPause() {
+    const m = this.match;
+    if (!this.host || !m || m.phase === 'over') return;
+    let wait = this.viewportBlocked === true;
+    for (const client of this.transport.clients.values()) wait ||= client.viewportBlocked === true;
+    if (wait === Boolean(m.waitingForScreen)) return;
+    m.waitingForScreen = wait;
+    if (wait && !m.paused) return this.setPaused(true);
+    this.syncState();
+    this.broadcast(true);
+  }
+
   togglePause() {
+    if (this.match?.waitingForScreen) return;
     if (!this.match || this.match.phase === 'over') return;
     if (!this.host && this._stallPaused && !this.match.paused) {
       if (performance.now() - this.lastHeard <= 3500) {
@@ -933,6 +857,7 @@ export class MultiplayerController {
       return;
     }
     if (this.match.paused === paused) return;
+    if (!paused && this.match.waitingForScreen) return;
     this.match.paused = paused;
     this.match.inputEpoch++;
     this.phaseSequence = 0;
@@ -950,14 +875,7 @@ export class MultiplayerController {
       c.remoteRec = 0;
     }
     for (const sn of this.world?.mechs || []) {
-      if (sn.kind === 'remote' && sn.input) {
-        sn.input.moveThrottle = 0;
-        sn.input.attackHeld = false;
-        sn.input.fQueued = false;
-        sn.input.s1Queued = false;
-        sn.input.s2Queued = false;
-        sn.input.recQueued = false;
-      }
+      if (sn.kind !== 'bot') clearQueuedActions(sn);
     }
     this.onResetInputs();
     if (paused) this.onStopBGM();
@@ -967,7 +885,8 @@ export class MultiplayerController {
   }
 
   renderScoreboard() {
-    const myTeam = this.players.find((p) => p.id === this.localId)?.team ?? (this.host ? TEAM_BLUE : (this.duelCoop ? TEAM_BLUE : TEAM_RED));
+    const myTeam = this.match?.summary?.players?.find(p => p.id === this.localId)?.team ??
+      this.players.find(p => p.id === this.localId)?.team ?? (this.host ? TEAM_BLUE : TEAM_RED);
     this.lobby.renderScoreboard({
       match: this.match,
       wins: this.wins,
@@ -975,7 +894,6 @@ export class MultiplayerController {
       localTeam: myTeam,
       players: this.players,
       playerName: (i) => this.playerName(i),
-      playerPalette: (i) => this.playerPalette(i),
     });
   }
 
@@ -985,10 +903,8 @@ export class MultiplayerController {
       wins: this.wins,
       localId: this.localId,
       host: this.host,
-      duelCoop: this.duelCoop,
       players: this.players,
       playerName: (i) => this.playerName(i),
-      playerPalette: (i) => this.playerPalette(i),
       killsTuple: this.kills(),
       skipSound,
       onSound: this.onSound,
@@ -1009,12 +925,19 @@ export class MultiplayerController {
       this._stallPaused = false;
     }
 
-    if (nextState !== prevState || m.paused !== prevPaused || m.phase === 'over') {
+    const waiting = Boolean(m.paused && m.waitingForScreen);
+    if (nextState !== prevState || m.paused !== prevPaused || m.phase === 'over' || this._waitingForScreen !== waiting) {
+      this._waitingForScreen = waiting;
       this.onSyncPauseUI();
-      this.lobby.$('overlay-pause')?.classList?.toggle?.('visible', m.paused && m.phase !== 'over');
+      const overlay = this.lobby.$('overlay-pause');
+      const visible = m.paused && m.phase !== 'over';
+      overlay?.classList?.toggle?.('visible', visible);
+      overlay?.setAttribute?.('aria-hidden', String(!visible));
+      const resume = this.lobby.$('btn-resume');
+      if (resume) resume.disabled = waiting;
       if (m.paused && m.phase !== 'over') {
         const pillText = this.lobby.qs('.pause-pill-text');
-        if (pillText) pillText.textContent = '对局已暂停 · 双方同步，点击继续';
+        if (pillText) pillText.textContent = waiting ? '已暂停 · 等待所有人回到横屏' : '双方已暂停，可以继续';
       }
     }
 
@@ -1061,7 +984,6 @@ export class MultiplayerController {
         reason: m.reason,
         summary: m.summary,
         wins: this.wins,
-        profiles: this.profiles,
         players: this.players,
         history: this.history,
       },
@@ -1094,6 +1016,7 @@ export class MultiplayerController {
     const local = w.getLocalMech();
 
     if (this.host) {
+      if (m.waitingForScreen) this.syncViewportPause(); // A held peer may have left.
       if (m.phase === 'countdown' && !m.paused) {
         m.countdown = Math.max(0, m.countdown - dt);
         if (m.countdown === 0) {

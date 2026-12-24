@@ -156,3 +156,25 @@ test('buildRoomInviteUrl preserves web URLs and falls back to public HTTPS invit
     'https://jacen789.github.io/games/star-core-arena/?v=92#room=AB12'
   );
 });
+
+test('the guest defends the right crystal on damage and resumes the attack after the last hit', () => {
+  const host = new SimulationWorld();
+  const guest = new SimulationWorld();
+  const players = [
+    { id: 0, name: 'Host', heroIdx: 6, team: 0 },
+    { id: 1, name: 'Guest', heroIdx: 2, team: 1 },
+  ];
+  host.startMultiplayer({ players, localPlayerId: 0 });
+  guest.startMultiplayer({ players, localPlayerId: 1 });
+  const sync = new GuestSyncState();
+  const home = guest.structures.find(s => s.kind === 'base' && s.team === 1);
+  const source = host.structures.find(s => s.kind === 'base' && s.team === 1);
+  source.hp -= 60;
+  const frame = encodeWorldSnapshot(host, { playerId: 1 });
+  const step = () => sync.applyWorldToSimulation(guest, frame, { localId: 1, dt: .2 });
+  step();
+  assert.ok(home.underAttackCd > 0);
+  for (let i = 0; i < 11; i++) step();
+  assert.equal(home.underAttackCd, 0);
+  assert.equal(home.hp, source.hp);
+});

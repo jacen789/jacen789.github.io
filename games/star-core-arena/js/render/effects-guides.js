@@ -1,364 +1,272 @@
-import { ARENA_OBSTACLES, HEAD_R, ROLE_BASIC_ATTACK } from '../core/constants.js';
-import { lineBlockedByWalls, normalizeAngle, raycastWallHit } from '../core/math.js';
-import { findAutoAimAngle, getSkillAimSpec, isMechIntangible } from '../core/skill-targeting.js';
-import { roundRectPath } from './nameplate.js';
+import { HEAD_R, SKILL_CONFIG, getHeroKit } from '../core/constants.js';
+import { raycastWallHit } from '../core/math.js';
+import { getMechTier } from '../core/roster.js';
+import { findAutoAimAngle, getSkillAimSpec, isMechIntangible, launchEchoes, salvoTarget, shotEnd, shotOrigin, steerEcho, tacticalDirection } from '../core/skill-targeting.js';
+import { GROUND_SCALE, hasLandingImpact, predictKnockback, pulseStrength, traceDisplacement, viewSign } from '../core/valley.js';
+import { ALLY, ENEMY, INK, SELF, TAU, beam, disk, gem, polygon } from './space.js';
 
-function _hexToRgba(hex, alpha = 0.2) {
-  if (typeof hex !== 'string' || !hex.startsWith('#')) return `rgba(56, 189, 248, ${alpha})`;
-  const clean = hex.slice(1);
-  if (clean.length === 3) {
-    const r = parseInt(clean[0] + clean[0], 16);
-    const g = parseInt(clean[1] + clean[1], 16);
-    const b = parseInt(clean[2] + clean[2], 16);
-    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+function arrow(ctx, start, end, color, width = 7, dryReach = null) {
+  const dx = end.x - start.x, dy = end.y - start.y;
+  const d = Math.hypot(dx, dy);
+  if (d < 10) return;
+  ctx.save();
+  ctx.translate(start.x, start.y);
+  ctx.rotate(Math.atan2(dy, dx));
+  const extra = dryReach != null;
+  const tip = Math.min(d * .6, 20, extra ? Math.max(8, d - dryReach) : Infinity);
+  const tail = Math.min(26, d * .29);
+  beam(ctx, tail, 0, d - tip * .5, 0, INK, width + 3, .8);
+  beam(ctx, tail, 0, d - tip * .5, 0, color, width, 1);
+  if (extra) {
+    beam(ctx, tail, 0, dryReach, 0, SELF, width, 1);
+    beam(ctx, dryReach, -9, dryReach, 9, INK, 6, 1);
+    beam(ctx, dryReach, -8, dryReach, 8, SELF, 3, 1);
   }
-  if (clean.length === 6) {
-    const r = parseInt(clean.slice(0, 2), 16);
-    const g = parseInt(clean.slice(2, 4), 16);
-    const b = parseInt(clean.slice(4, 6), 16);
-    return `rgba(${r}, ${g}, ${b}, ${alpha})`;
-  }
-  return `rgba(56, 189, 248, ${alpha})`;
+  polygon(ctx, [d - tip, -.56 * tip, d, 0, d - tip, .56 * tip, d - tip * .74, 0], color, INK, 1.8);
+  ctx.restore();
 }
 
-export function drawAimGuides(ctx, world, localMech, skillAim = null) {
-  if (!localMech || world.state !== 'playing') return;
+function volley(ctx, world, pilot, spec, sk, angle) {
+  const tier = getMechTier(pilot);
+  const fish = spec.id === 'barrage_q' || spec.id === 'barrage';
+  const count = fish ? tier.barrageCount || SKILL_CONFIG.barrageCount : sk.count || 1;
+  const spread = sk.spread || SKILL_CONFIG.barrageSpread;
+  const start = shotOrigin(pilot, angle, sk.basic);
+  // Show individual lanes, including the gap between the central ice
+  // shards. A filled cone promises hits where no arrow will actually go.
+  for (let i = 0; i < count; i++) {
+    const a = angle + (i - .5 * (count - 1)) * spread;
+    const end = shotEnd(world, start, a, spec.range, sk.radius || SKILL_CONFIG.barrageRadius, spec.wallPierce, sk.id === 'sniper' ? 16 : 12);
+    beam(ctx, start.x, start.y, end.x, end.y, spec.color, count < 2 ? 14 : 7, .8);
+    if (end.hit) {
+      disk(ctx, end.x, end.y, 10, INK, ENEMY, 3);
+      beam(ctx, end.x - 5, end.y + 5, end.x + 5, end.y - 5, ENEMY, 4, 1);
+    } else gem(ctx, end.x, end.y, 5, 9, SELF);
+  }
+}
 
-  if (skillAim && Number.isInteger(skillAim.slot)) {
-    const spec = getSkillAimSpec(localMech, skillAim.slot);
-    const baseHex = skillAim.cancelled ? '#f43f5e' : (spec.color || '#38bdf8');
-    const col = baseHex;
-    const fillCol = skillAim.cancelled ? 'rgba(244, 63, 94, 0.22)' : _hexToRgba(baseHex, 0.18);
-    const range = spec.range || 240;
-    const ang = skillAim.manual && Number.isFinite(skillAim.angle)
-      ? skillAim.angle
-      : findAutoAimAngle(world, localMech, range, spec.projSpeed || 0);
-    const pulse = 0.72 + 0.28 * Math.sin((world.elapsed || 0) * 10);
-    const obsList = world.obstacles || ARENA_OBSTACLES;
-
-    const drawWallImpactMark = (wx, wy) => {
-      ctx.save();
-      ctx.translate(wx, wy);
-      ctx.strokeStyle = '#fb7185';
-      ctx.fillStyle = 'rgba(9, 16, 30, 0.86)';
-      ctx.lineWidth = 2.2;
-      ctx.beginPath();
-      ctx.arc(0, 0, 10, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.stroke();
-      ctx.beginPath();
-      ctx.moveTo(-4, -4); ctx.lineTo(4, 4);
-      ctx.moveTo(4, -4); ctx.lineTo(-4, 4);
-      ctx.stroke();
-      ctx.restore();
-    };
-
-    ctx.save();
-    ctx.strokeStyle = skillAim.cancelled ? 'rgba(244, 63, 94, 0.48)' : _hexToRgba(baseHex, 0.32);
-    ctx.lineWidth = 2;
-    ctx.setLineDash([8, 6]);
+function echoGuides(ctx, world, pilot, angle) {
+  const { decoyCount, decoySpeedMult } = getMechTier(pilot);
+  const echoes = launchEchoes(pilot.x, pilot.y, angle, decoyCount, decoySpeedMult, pilot.id, pilot.team);
+  // Only the opening arc. Targets may move or disappear after release.
+  for (const echo of echoes) {
     ctx.beginPath();
-    ctx.arc(localMech.x, localMech.y, range, 0, Math.PI * 2);
+    ctx.moveTo(echo.x, echo.y);
+    for (let i = 0; i < 21; i++) {
+      const target = steerEcho(world, echo, 1 / 30);
+      ctx.lineTo(echo.x, echo.y);
+      if (target && Math.hypot(target.x - echo.x, target.y - echo.y) <= HEAD_R * 2 - 3) break;
+    }
+    ctx.strokeStyle = INK + 'c4';
+    ctx.lineWidth = 8;
+    ctx.stroke();
+    ctx.strokeStyle = '#87ffe7';
+    ctx.lineWidth = 4;
+    ctx.setLineDash([13, 5]);
     ctx.stroke();
     ctx.setLineDash([]);
+    gem(ctx, echo.x, echo.y, 7, 11, '#66eecf', INK);
+  }
+}
 
-    if (spec.directional && !skillAim.cancelled && Number.isFinite(ang)) {
-      ctx.save();
-      ctx.strokeStyle = col;
-      ctx.globalAlpha = 0.92;
-      ctx.lineWidth = 3.2;
-      ctx.beginPath();
-      ctx.arc(localMech.x, localMech.y, HEAD_R + 18, ang - 0.52, ang + 0.52);
-      ctx.stroke();
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.arc(localMech.x + Math.cos(ang) * (HEAD_R + 26), localMech.y + Math.sin(ang) * (HEAD_R + 26), 3.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+function outline(ctx, center, radius, color, supporting) {
+  if (supporting) ctx.setLineDash([10, 11]);
+  disk(ctx, center.x, center.y, radius, supporting ? null : '#ffdc5712', '#102c37a6', supporting ? 3.8 : 5.4);
+  disk(ctx, center.x, center.y, radius, null, color, supporting ? 2.2 : 3.4);
+  ctx.setLineDash([]);
+}
+
+// Only stroke arcs that are outside every other echo. Fill the circles
+// together with nonzero winding, so overlaps don't paint over the targets.
+export function exposedArcs(points, index, radius) {
+  const p = points[index];
+  const covered = [];
+  for (let j = 0; j < points.length; j++) {
+    if (j === index) continue;
+    const dx = points[j].x - p.x, dy = points[j].y - p.y;
+    const d = Math.hypot(dx, dy);
+    if (d >= radius * 2) continue;
+    if (d < .01) {
+      if (j < index) return [];
+      continue;
     }
+    const half = Math.acos(d / (radius * 2));
+    const start = (Math.atan2(dy, dx) - half + TAU) % TAU;
+    const end = start + 2 * half;
+    covered.push([start, Math.min(end, TAU)]);
+    if (end > TAU) covered.push([0, end - TAU]);
+  }
+  const arcs = [];
+  let a = 0;
+  for (const [start, end] of covered.sort((u, v) => u[0] - v[0])) {
+    if (start > a) arcs.push([a, start]);
+    a = Math.max(end, a);
+  }
+  if (a < TAU) arcs.push([a, TAU]);
+  return arcs;
+}
 
-    const lockedEnemies = [];
-    const myTeam = localMech.team ?? 0;
-
-    if (spec.shape === 'line') {
-      const wallHit = !spec.wallPierce ? raycastWallHit(localMech.x, localMech.y, ang, range, obsList, 4) : { hit: false, dist: range };
-      const effRange = wallHit.hit ? Math.max(18, wallHit.dist) : range;
-
-      ctx.save();
-      ctx.translate(localMech.x, localMech.y);
-      ctx.rotate(ang);
-      if (wallHit.hit && range - effRange > 14) {
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.28)';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([5, 5]);
-        ctx.beginPath();
-        ctx.moveTo(effRange, 0);
-        ctx.lineTo(range, 0);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-      ctx.fillStyle = fillCol;
-      roundRectPath(ctx, 14, -14, Math.max(20, effRange - 24), 28, 12);
-      ctx.fill();
-
-      ctx.strokeStyle = col;
-      ctx.globalAlpha = 0.85 * pulse;
-      ctx.lineWidth = 2.4;
-      ctx.beginPath();
-      ctx.moveTo(18, 0);
-      ctx.lineTo(Math.max(20, effRange - 10), 0);
-      ctx.stroke();
-
-      ctx.fillStyle = col;
-      ctx.beginPath();
-      ctx.moveTo(effRange, 0);
-      ctx.lineTo(effRange - 20, -12);
-      ctx.lineTo(effRange - 14, 0);
-      ctx.lineTo(effRange - 20, 12);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-
-      if (wallHit.hit) drawWallImpactMark(wallHit.x, wallHit.y);
-
-      const ux = Math.cos(ang);
-      const uy = Math.sin(ang);
-      for (const sn of world.mechs || []) {
-        if (!sn || sn === localMech || sn.team === myTeam || isMechIntangible(sn)) continue;
-        if (world.isMechStealthedFrom?.(sn, myTeam)) continue;
-        const dx = sn.x - localMech.x;
-        const dy = sn.y - localMech.y;
-        const proj = dx * ux + dy * uy;
-        const perp = Math.abs(-dx * uy + dy * ux);
-        if (proj >= 0 && proj <= effRange + 22 && perp <= 34) {
-          lockedEnemies.push(sn);
-        }
-      }
-    } else if (spec.shape === 'dash') {
-      const wallHit = !spec.wallPass ? raycastWallHit(localMech.x, localMech.y, ang, range, obsList, Math.max(6, HEAD_R - 4)) : { hit: false, dist: range };
-      const effRange = wallHit.hit ? Math.max(14, wallHit.dist) : range;
-      const lx = localMech.x + Math.cos(ang) * effRange;
-      const ly = localMech.y + Math.sin(ang) * effRange;
-      const crossWall = Boolean(spec.wallPass && lineBlockedByWalls(localMech.x, localMech.y, lx, ly, obsList, 0));
-
-      ctx.save();
-      if (wallHit.hit && range - effRange > 14) {
-        const fx = localMech.x + Math.cos(ang) * range;
-        const fy = localMech.y + Math.sin(ang) * range;
-        ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
-        ctx.lineWidth = 2;
-        ctx.setLineDash([5, 6]);
-        ctx.beginPath();
-        ctx.moveTo(lx, ly);
-        ctx.lineTo(fx, fy);
-        ctx.stroke();
-      }
-      ctx.strokeStyle = crossWall ? '#38bdf8' : col;
-      ctx.globalAlpha = 0.88 * pulse;
-      ctx.lineWidth = 3;
-      ctx.setLineDash([10, 6]);
-      ctx.lineDashOffset = -(world.elapsed || 0) * 44;
-      ctx.beginPath();
-      ctx.moveTo(localMech.x, localMech.y);
-      ctx.lineTo(lx, ly);
-      ctx.stroke();
-      ctx.setLineDash([]);
-
-      const landR = Math.max(26, spec.blastRadius || 40);
-      ctx.fillStyle = fillCol;
-      ctx.beginPath();
-      ctx.arc(lx, ly, landR, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = crossWall ? '#7dd3fc' : col;
-      ctx.lineWidth = crossWall ? 2.8 : 2.2;
-      ctx.stroke();
-
-      ctx.translate(lx, ly);
-      ctx.rotate(ang);
-      ctx.fillStyle = '#ffffff';
-      ctx.beginPath();
-      ctx.moveTo(14, 0);
-      ctx.lineTo(-4, -9);
-      ctx.lineTo(0, 0);
-      ctx.lineTo(-4, 9);
-      ctx.closePath();
-      ctx.fill();
-      ctx.restore();
-
-      if (wallHit.hit) drawWallImpactMark(wallHit.x, wallHit.y);
-
-      if (spec.blastRadius > 0) {
-        const hitR = spec.blastRadius + 24;
-        for (const sn of world.mechs || []) {
-          if (!sn || sn === localMech || sn.team === myTeam || isMechIntangible(sn)) continue;
-          if (world.isMechStealthedFrom?.(sn, myTeam)) continue;
-          if (Math.hypot(sn.x - localMech.x, sn.y - localMech.y) <= hitR || Math.hypot(sn.x - lx, sn.y - ly) <= hitR) {
-            lockedEnemies.push(sn);
-          }
-        }
-      }
-    } else if (spec.shape === 'cone') {
-      const half = Math.max(0.24, (spec.spread || 0.65) * 0.5);
-      if (!spec.wallPierce) {
-        const steps = 6;
-        const hits = [];
-        for (let i = 0; i <= steps; i++) {
-          const rAng = ang - half + (half * 2 * i) / steps;
-          hits.push(raycastWallHit(localMech.x, localMech.y, rAng, range, obsList, 4));
-        }
-        ctx.fillStyle = fillCol;
-        ctx.beginPath();
-        ctx.moveTo(localMech.x, localMech.y);
-        for (const h of hits) ctx.lineTo(h.x, h.y);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.strokeStyle = col;
-        ctx.globalAlpha = 0.85 * pulse;
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.moveTo(localMech.x, localMech.y);
-        for (const h of hits) ctx.lineTo(h.x, h.y);
-        ctx.closePath();
-        ctx.stroke();
-
-        for (const h of hits) {
-          if (h.hit) {
-            ctx.fillStyle = '#fb7185';
-            ctx.beginPath();
-            ctx.arc(h.x, h.y, 4, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-      } else {
-        ctx.fillStyle = fillCol;
-        ctx.beginPath();
-        ctx.moveTo(localMech.x, localMech.y);
-        ctx.arc(localMech.x, localMech.y, range, ang - half, ang + half);
-        ctx.closePath();
-        ctx.fill();
-
-        ctx.strokeStyle = col;
-        ctx.globalAlpha = 0.85 * pulse;
-        ctx.lineWidth = 2.4;
-        ctx.beginPath();
-        ctx.moveTo(localMech.x, localMech.y);
-        ctx.arc(localMech.x, localMech.y, range, ang - half, ang + half);
-        ctx.closePath();
-        ctx.stroke();
-      }
-
-      for (const sn of world.mechs || []) {
-        if (!sn || sn === localMech || sn.team === myTeam || isMechIntangible(sn)) continue;
-        if (world.isMechStealthedFrom?.(sn, myTeam)) continue;
-        const dx = sn.x - localMech.x;
-        const dy = sn.y - localMech.y;
-        const d = Math.hypot(dx, dy);
-        if (d <= range + 28 && Math.abs(normalizeAngle(Math.atan2(dy, dx) - ang)) <= half + 0.14) {
-          if (spec.wallPierce || !lineBlockedByWalls(localMech.x, localMech.y, sn.x, sn.y, obsList, 2)) {
-            lockedEnemies.push(sn);
-          }
-        }
-      }
-    } else {
-      ctx.fillStyle = fillCol;
-      ctx.beginPath();
-      ctx.arc(localMech.x, localMech.y, range, 0, Math.PI * 2);
-      ctx.fill();
-
-      ctx.strokeStyle = col;
-      ctx.globalAlpha = 0.82 * pulse;
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.arc(localMech.x, localMech.y, range, 0, Math.PI * 2);
-      ctx.stroke();
-
-      if (spec.teamRadius > 0 && spec.teamRadius !== range) {
-        ctx.strokeStyle = 'rgba(74, 222, 128, 0.52)';
-        ctx.lineWidth = 1.8;
-        ctx.setLineDash([6, 6]);
-        ctx.beginPath();
-        ctx.arc(localMech.x, localMech.y, spec.teamRadius, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.setLineDash([]);
-      }
-
-      if (spec.blastRadius > 0) {
-        for (const sn of world.mechs || []) {
-          if (!sn || sn === localMech || sn.team === myTeam || isMechIntangible(sn)) continue;
-          if (world.isMechStealthedFrom?.(sn, myTeam)) continue;
-          if (Math.hypot(sn.x - localMech.x, sn.y - localMech.y) <= spec.blastRadius + 24) {
-            lockedEnemies.push(sn);
-          }
-        }
-      }
+function outlineEchoes(ctx, points, radius) {
+  ctx.beginPath();
+  for (const p of points) {
+    ctx.moveTo(p.x + radius, p.y);
+    ctx.arc(p.x, p.y, radius, 0, TAU);
+  }
+  ctx.fillStyle = '#af77fd1c';
+  ctx.fill();
+  ctx.beginPath();
+  points.forEach((point, i) => {
+    for (const [start, end] of exposedArcs(points, i, radius)) {
+      ctx.moveTo(point.x + radius * Math.cos(start), point.y + radius * Math.sin(start));
+      ctx.arc(point.x, point.y, radius, start, end);
     }
+  });
+  ctx.lineWidth = 6;
+  ctx.strokeStyle = INK + 'bf';
+  ctx.stroke();
+  ctx.lineWidth = 3.5;
+  ctx.strokeStyle = '#eed7ff';
+  ctx.stroke();
+  for (let i = 1; i < points.length; i++) gem(ctx, points[i].x, points[i].y, 7, 13, '#a961f5');
+}
 
-    if (!skillAim.cancelled && lockedEnemies.length > 0) {
-      ctx.strokeStyle = '#fde047';
-      ctx.lineWidth = 2.2;
-      for (const tgt of lockedEnemies) {
-        const br = 24;
-        const cl = 8;
-        ctx.beginPath();
-        ctx.moveTo(tgt.x - br, tgt.y - br + cl); ctx.lineTo(tgt.x - br, tgt.y - br); ctx.lineTo(tgt.x - br + cl, tgt.y - br);
-        ctx.moveTo(tgt.x + br - cl, tgt.y - br); ctx.lineTo(tgt.x + br, tgt.y - br); ctx.lineTo(tgt.x + br, tgt.y - br + cl);
-        ctx.moveTo(tgt.x - br, tgt.y + br - cl); ctx.lineTo(tgt.x - br, tgt.y + br); ctx.lineTo(tgt.x - br + cl, tgt.y + br);
-        ctx.moveTo(tgt.x + br - cl, tgt.y + br); ctx.lineTo(tgt.x + br, tgt.y + br); ctx.lineTo(tgt.x + br, tgt.y + br - cl);
-        ctx.stroke();
-      }
-    }
+function markCompanions(ctx, world, pilot, spec) {
+  const single = spec.id === 'shield';
+  const reach = spec.teamRadius;
+  if (!(reach > 0)) return;
+  let closest = null, best = Infinity;
+  for (const ally of world.mechs) {
+    if (ally === pilot || ally.team !== pilot.team || ally.dead) continue;
+    const distance = Math.hypot(ally.x - pilot.x, ally.y - pilot.y);
+    if (distance > reach) continue;
+    if (!single) disk(ctx, ally.x, ally.y, 32, '#6efaf62a', ALLY, 3);
+    else if (distance < best) { closest = ally; best = distance; }
+  }
+  if (closest) disk(ctx, closest.x, closest.y, 32, '#6efaf62a', ALLY, 3);
+}
 
-    ctx.restore();
-  } else if (!world.aiEnabled) {
-    const roleCfg = ROLE_BASIC_ATTACK?.[localMech.role] || ROLE_BASIC_ATTACK?.mage;
-    if (roleCfg?.range > 0) {
-      ctx.save();
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
-      ctx.lineWidth = 1.4;
-      ctx.setLineDash([6, 10]);
-      ctx.beginPath();
-      ctx.arc(localMech.x, localMech.y, roleCfg.range, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.restore();
+export function impactPreview(world, pilot, sk, spec, end) {
+  const points = [hasLandingImpact(sk) ? end : pilot];
+  if (sk.kind === 'shadow_blast') {
+    // Activation consumes one's own echoes, newest first.
+    for (let i = world.decoys.length - 1; i >= 0; i--) {
+      if (world.decoys[i].owner === pilot.id) points.push(world.decoys[i]);
     }
   }
+  const radius = spec.blastRadius;
+  let strength = sk.push || 0;
+  if (sk.kind === 'shadow_step') strength = 65;
+  if (sk.id === 'pulse') strength = pulseStrength(pilot);
+  if (sk.id === 'blaze') strength = 90;
+  if (sk.id === 'greed' && radius) strength = SKILL_CONFIG.greedBlastPush;
+  const pushes = [];
+  if (strength) {
+    for (const target of world.mechs) {
+      if (target.team === pilot.team || isMechIntangible(target) || world.isMechStealthedFrom?.(target, pilot.team)) continue;
+      for (const point of points) {
+        if (Math.hypot(target.x - point.x, target.y - point.y) > radius) continue;
+        const dest = predictKnockback(world, target, point, strength, radius);
+        if (dest) pushes.push({ target, dest });
+        break;
+      }
+    }
+  }
+  // Mark entry into range, not a guaranteed hit. A minion may still tank.
+  const inReach = s => s.team !== pilot.team && !s.destroyed &&
+    Math.hypot(end.x - s.x, end.y - s.y) <= (s.attackRange ?? s.r);
+  const danger = spec.shape === 'dash' && Boolean(world.structures?.some(inReach) || world.fountains?.some(inReach));
+  return { points, pushes, radius, strength, danger };
+}
 
-  if (world.aiEnabled && world.aiPlan && world.aiPlan.target) {
+function landingMarker(ctx, end, team, danger) {
+  if (!danger) {
+    disk(ctx, end.x, end.y, 24, '#08203268', SELF, 2.5);
+    gem(ctx, end.x, end.y, 8, 14, SELF, INK);
+    return;
+  }
+  ctx.save();
+  ctx.translate(end.x, end.y);
+  const sign = viewSign(team);
+  ctx.scale(sign, sign / GROUND_SCALE);
+  polygon(ctx, [0, -23, 22, 15, -22, 15], '#671e24', '#fff2be', 2.6);
+  polygon(ctx, [0, -18, 18, 13, -18, 13], '#ce3426', ENEMY, 2);
+  ctx.fillStyle = '#fffde8';
+  ctx.fillRect(-2.5, -8, 5, 11);
+  disk(ctx, 0, 8, 2.7, '#fffde8');
+  ctx.restore();
+}
+
+function basicGuide(ctx, world, pilot, plan) {
+  const { cfg, angle, range, radius, maxRange, wallPierce, empowered } = plan;
+  const color = empowered ? '#ffae53' : SELF;
+  if (!cfg.melee) {
+    volley(ctx, world, pilot, { range: maxRange, color, wallPierce }, { radius, basic: true }, angle);
+    return;
+  }
+  const arc = cfg.arcRad || 1.92;
+  const walls = wallPierce ? [] : world.obstacles;
+  ctx.beginPath();
+  ctx.moveTo(pilot.x, pilot.y);
+  for (let i = 0; i <= 32; i++) {
+    const end = raycastWallHit(pilot.x, pilot.y, angle + (i / 32 - .5) * arc, range, walls);
+    ctx.lineTo(end.x, end.y);
+  }
+  ctx.closePath();
+  ctx.fillStyle = color + '29';
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = color;
+  ctx.stroke();
+}
+
+export function drawAimGuides(ctx, world, pilot, aim) {
+  if (!pilot || pilot.dead || !Number.isInteger(aim?.slot)) return;
+  if (aim.basic) {
     ctx.save();
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.5)';
-    ctx.lineWidth = 2.2;
-    ctx.setLineDash([6, 6]);
-    ctx.lineDashOffset = -(world.elapsed || 0) * 32;
-    ctx.beginPath();
-    ctx.moveTo(localMech.x, localMech.y);
-    ctx.lineTo(world.aiPlan.target.x, world.aiPlan.target.y);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.strokeStyle = 'rgba(186, 230, 253, 0.85)';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.arc(world.aiPlan.target.x, world.aiPlan.target.y, 18, 0, Math.PI * 2);
-    ctx.stroke();
+    basicGuide(ctx, world, pilot, aim.basic);
     ctx.restore();
-  } else if (!world.aiEnabled && typeof localMech.targetAngle === 'number') {
-    const diff = Math.abs(normalizeAngle(localMech.targetAngle - localMech.angle));
-    if (diff > 0.22) {
-      const cx = localMech.x + Math.cos(localMech.targetAngle) * 24;
-      const cy = localMech.y + Math.sin(localMech.targetAngle) * 24;
-      ctx.save();
-      ctx.translate(cx, cy);
-      ctx.rotate(localMech.targetAngle);
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.85)';
-      ctx.lineWidth = 2.4;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.beginPath();
-      ctx.moveTo(-4, -5);
-      ctx.lineTo(3, 0);
-      ctx.lineTo(-4, 5);
-      ctx.stroke();
-      ctx.restore();
+    return;
+  }
+  const sk = getHeroKit(pilot.heroIdx)[aim.slot];
+  const spec = getSkillAimSpec(pilot, aim.slot);
+  if (!sk) return;
+  ctx.save();
+  if (aim.cancelled) {
+    disk(ctx, pilot.x, pilot.y, 45, '#d23e4933', ENEMY, 4);
+    ctx.restore();
+    return;
+  }
+  const manual = aim.manual && Number.isFinite(aim.angle) ? aim.angle : null;
+  let angle;
+  if (aim.slot < 2) angle = tacticalDirection(world, pilot, sk, manual);
+  else if (manual != null) angle = manual;
+  else if (sk.id === 'sniper' || sk.id === 'barrage') {
+    const target = salvoTarget(world, pilot, spec.range, sk.id === 'sniper');
+    angle = target ? Math.atan2(target.y - pilot.y, target.x - pilot.x) : pilot.angle || 0;
+  } else angle = findAutoAimAngle(world, pilot, spec.range);
+  markCompanions(ctx, world, pilot, spec);
+  if (sk.id === 'decoy') {
+    echoGuides(ctx, world, pilot, angle);
+  } else if (spec.shape === 'line' || spec.shape === 'cone') {
+    volley(ctx, world, pilot, spec, sk, angle);
+  } else {
+    const dash = spec.shape === 'dash';
+    const end = dash ? traceDisplacement(world, pilot, angle, spec.range, spec.wallPass) : pilot;
+    const { points, pushes, radius, strength, danger } = impactPreview(world, pilot, sk, spec, end);
+    const supportive = sk.kind === 'team_shield' || ['greed', 'frenzy', 'shield'].includes(sk.id);
+    if (supportive) outline(ctx, pilot, spec.teamRadius, ALLY, true);
+    if (points.length > 1) outlineEchoes(ctx, points, radius);
+    else if (radius) outline(ctx, points[0], radius, sk.id === 'frost' ? ALLY : SELF, false);
+    if (dash) {
+      arrow(ctx, pilot, end, SELF, 11);
+      landingMarker(ctx, end, pilot.team, danger);
+    }
+    for (const { target, dest } of pushes) {
+      const extra = dest.wet && Math.hypot(dest.x - target.x, dest.y - target.y) > strength + 2;
+      const color = extra ? '#5efff8' : SELF;
+      disk(ctx, target.x, target.y, 28, null, color, 3);
+      arrow(ctx, target, dest, color, 8, extra ? strength : null);
     }
   }
+  ctx.restore();
 }

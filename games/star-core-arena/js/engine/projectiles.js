@@ -1,5 +1,4 @@
 import {
-  ARENA_OBSTACLES,
   HEAD_R,
   SEG_R,
   SKILL_CONFIG,
@@ -7,7 +6,8 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
-import { clamp, clampRayEnd, normalizeAngle, pointToSegmentDistSq, segmentIntersectsCapsule } from '../core/math.js';
+import { clampRayEnd, lineBlockedByWalls, normalizeAngle, pointToSegmentDistSq } from '../core/math.js';
+import { salvoTarget, shotEnd, shotOrigin } from '../core/skill-targeting.js';
 import { getMechTier, isMechIntangible } from './unit.js';
 import {
   damageMech,
@@ -25,41 +25,27 @@ export function fireBarrageSalvo(world, caster) {
   const tier = getMechTier(caster);
   const maxRange = Math.round((SKILL_CONFIG.barrageRange || 520) * tier.scale);
   let baseAngle = caster.angle || 0;
-  const maxAimDist = maxRange + 80;
 
   if (Number.isFinite(caster._ultAimAngle)) {
     baseAngle = caster._ultAimAngle;
     caster._ultAimAngle = null;
   } else {
-    let bestD = maxAimDist;
-    let bestAng = baseAngle;
-    const maxCone = caster.kind === 'bot' ? 0.65 : Math.PI;
-    for (const target of world.mechs) {
-      if (!target || target === caster || (target.team ?? 1) === ownerTeam || isMechIntangible(target)) continue;
-      if (world.isMechStealthedFrom?.(target, ownerTeam)) continue;
-      const d = Math.hypot(target.x - sx, target.y - sy);
-      if (d > 10 && d < bestD) {
-        const ang = Math.atan2(target.y - sy, target.x - sx);
-        if (Math.abs(normalizeAngle(ang - baseAngle)) <= maxCone) {
-          bestD = d;
-          bestAng = ang;
-        }
-      }
-    }
-    baseAngle = bestAng;
+    const target = salvoTarget(world, caster, maxRange, false);
+    if (target) baseAngle = Math.atan2(target.y - sy, target.x - sx);
   }
 
-  const ox = clamp(sx + Math.cos(baseAngle) * (HEAD_R + 8), 20, WORLD_W - 20);
-  const oy = clamp(sy + Math.sin(baseAngle) * (HEAD_R + 8), 20, WORLD_H - 20);
+  const { x: ox, y: oy } = shotOrigin(caster, baseAngle);
   const spread = SKILL_CONFIG.barrageSpread || 0.24;
   const count = tier.barrageCount || SKILL_CONFIG.barrageCount || 3;
   const half = (count - 1) * 0.5;
   const ownerIdx = caster.playerId >= 0 ? caster.playerId : 15;
   const col = SKILL_TYPES.barrage?.color || '#84cc16';
+  const volley = caster.id === world.localMechId ? new Map() : null;
 
   for (let k = 0; k < count; k++) {
     const ang = normalizeAngle(baseAngle + (k - half) * spread);
     world.barrageArrows.push({
+      volley,
       x: ox,
       y: oy,
       dirX: Math.cos(ang),
@@ -175,40 +161,20 @@ export function stepBarrageArrows(world, dt) {
     const arDmgBase = ar.dmg || defaultDmg;
     const prevX = ar.x;
     const prevY = ar.y;
-    const step = arSpeed * dt;
+    // The terrain is static. Clip once, then sweep the last partial step
+    // before retiring this arrow. A slow frame must not erase a hit.
+    if (ar.stopDist == null) {
+      const angle = ar.angle ?? Math.atan2(ar.dirY, ar.dirX);
+      const end = shotEnd(world, ar, angle, ar.maxRange - ar.dist, rad, ar.pierce || ar.wallPierce);
+      ar.stopDist = ar.dist + end.dist;
+      ar.hitsWall = end.hit;
+    }
+    const remaining = ar.stopDist - ar.dist;
+    const step = Math.min(remaining, arSpeed * dt);
     ar.x += ar.dirX * step;
     ar.y += ar.dirY * step;
     ar.dist += step;
-
-    let hitCover = false;
-    if (!ar.pierce && !ar.wallPierce && ARENA_OBSTACLES && ARENA_OBSTACLES.length > 0) {
-      for (let oi = 0; oi < ARENA_OBSTACLES.length; oi++) {
-        const obs = ARENA_OBSTACLES[oi];
-        if (!obs) continue;
-        const x1 = Number.isFinite(obs.x1) ? obs.x1 : obs.x;
-        const y1 = Number.isFinite(obs.y1) ? obs.y1 : obs.y;
-        const x2 = Number.isFinite(obs.x2) ? obs.x2 : x1;
-        const y2 = Number.isFinite(obs.y2) ? obs.y2 : y1;
-        const hitR = (obs.r || 28) + rad * 0.45;
-        if (segmentIntersectsCapsule(prevX, prevY, ar.x, ar.y, x1, y1, x2, y2, hitR)) {
-          hitCover = true;
-          break;
-        }
-      }
-    }
-
-    if (hitCover || ar.dist >= ar.maxRange || ar.x < 12 || ar.x > WORLD_W - 12 || ar.y < 12 || ar.y > WORLD_H - 12) {
-      ar.x = clamp(ar.x, 20, WORLD_W - 20);
-      ar.y = clamp(ar.y, 20, WORLD_H - 20);
-      if (hitCover) {
-        world.spawnBurst(ar.x, ar.y, ar.color || '#cbd5e1', 5, 1, { shape: 'spark' });
-      }
-      detonateFireball(ar);
-      triggerMageAaSplash(ar);
-      removeArrow();
-      if (world.state !== 'playing') return;
-      continue;
-    }
+    const finished = step >= remaining;
 
     let consumed = false;
     let directHitMechId = null;
@@ -287,6 +253,9 @@ export function stepBarrageArrows(world, dt) {
       const res = damageMech(world, target, dmg, ar.owner, ar.isBasicAttack ? '被普攻击杀' : '被远程弹幕击杀', {
         color: ar.color || col,
         mode: ar.style === 'arrow' ? 'barrage' : 'cut',
+        volley: ar.volley,
+        feat: ar.style === 'javelin' && ar.owner === world.localMechId &&
+          lineBlockedByWalls(ar.x - ar.dirX * ar.dist, ar.y - ar.dirY * ar.dist, target.x, target.y, world.obstacles) ? 'sniper' : null,
         ownerTeam: arTeam,
         empowered: Boolean(ar.empowered),
         spellblade: Boolean(ar.spellblade),
@@ -414,7 +383,10 @@ export function stepBarrageArrows(world, dt) {
       }
     }
 
-    if (consumed) {
+    if (consumed || finished) {
+      if (!consumed && ar.hitsWall) {
+        world.spawnBurst(ar.x, ar.y, ar.color || '#cbd5e1', 5, 1, { shape: 'spark' });
+      }
       detonateFireball(ar, directHitMechId);
       triggerMageAaSplash(ar, directHitMechId);
       removeArrow();
@@ -432,10 +404,8 @@ export function queueSniperShot(world, caster) {
   const tier = getMechTier(caster);
   const range = Math.round((SKILL_CONFIG.sniperRange || 760) * tier.scale);
   const width = Math.round((SKILL_CONFIG.sniperWidth || 16) * tier.scale);
-  const maxSearch = range + 120;
 
   let targetId = null;
-  let bestDist = maxSearch;
   let aimAngle = baseAngle;
   let manualAim = false;
   if (Number.isFinite(caster._ultAimAngle)) {
@@ -443,20 +413,14 @@ export function queueSniperShot(world, caster) {
     caster._ultAimAngle = null;
     manualAim = true;
   } else {
-    for (const target of world.mechs) {
-      if (!target || target === caster || (target.team ?? 1) === ownerTeam || isMechIntangible(target)) continue;
-      if (world.isMechStealthedFrom?.(target, ownerTeam)) continue;
-      const d = Math.hypot(target.x - sx, target.y - sy);
-      if (d > 10 && d < bestDist) {
-        bestDist = d;
-        targetId = target.id;
-        aimAngle = Math.atan2(target.y - sy, target.x - sx);
-      }
+    const target = salvoTarget(world, caster, range, true);
+    if (target) {
+      targetId = target.id;
+      aimAngle = Math.atan2(target.y - sy, target.x - sx);
     }
   }
 
-  const ox = clamp(sx + Math.cos(aimAngle) * (HEAD_R + 8), 20, WORLD_W - 20);
-  const oy = clamp(sy + Math.sin(aimAngle) * (HEAD_R + 8), 20, WORLD_H - 20);
+  const { x: ox, y: oy } = shotOrigin(caster, aimAngle);
   const end = clampRayEnd(ox, oy, aimAngle, range, WORLD_W, WORLD_H);
   const windup = tier.sniperWindup || SKILL_CONFIG.sniperWindup || 0.45;
   const life = SKILL_CONFIG.sniperFlashLife || 0.26;
@@ -529,8 +493,7 @@ export function stepSniperBeams(world, dt) {
           bm.angle = caster.angle;
         }
       }
-      bm.x1 = clamp(caster.x + Math.cos(bm.angle) * (HEAD_R + 8), 20, WORLD_W - 20);
-      bm.y1 = clamp(caster.y + Math.sin(bm.angle) * (HEAD_R + 8), 20, WORLD_H - 20);
+      ({ x: bm.x1, y: bm.y1 } = shotOrigin(caster, bm.angle));
       const end = clampRayEnd(bm.x1, bm.y1, bm.angle, range, WORLD_W, WORLD_H);
       bm.x2 = end.x2;
       bm.y2 = end.y2;
@@ -621,6 +584,8 @@ export function stepSniperBeams(world, dt) {
           const res = damageMech(world, target, dmg, bm.owner, '被长虹贯日击杀', {
             color: col,
             mode: 'sniper',
+            feat: bm.owner === world.localMechId &&
+              lineBlockedByWalls(bm.x1, bm.y1, target.x, target.y, world.obstacles) ? 'sniper' : null,
             ownerTeam: bmTeam,
             shieldLabel: '🛡️ 护盾抵挡长虹贯日!',
           });

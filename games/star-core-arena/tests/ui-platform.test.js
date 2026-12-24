@@ -2,13 +2,13 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 import { CareerStore, CAREER_STORAGE_KEY } from '../js/platform/career.js';
 import { readStorageItem, removeStorageItem, writeStorageItem } from '../js/platform/storage.js';
 import { loadPlayerProfile, savePlayerProfile } from '../js/platform/profile-store.js';
 import { InputController } from '../js/ui/input.js';
-import { HERO_ROSTER, ROLE_BASIC_ATTACK, getHeroKit } from '../js/core/constants.js';
+import { CORE_MODULES, HERO_ROSTER, ROLE_BASIC_ATTACK, getHeroKit, getHeroMaxHp } from '../js/core/constants.js';
 import { LobbyView } from '../js/ui/lobby.js';
 
 test('every pilot and skill has a field tip paired with the selected skill’s actual statistics', () => {
@@ -33,8 +33,22 @@ test('every pilot and skill has a field tip paired with the selected skill’s a
       assert.equal(text(id + '-name'), skill.name);
       assert.ok(text(id + '-desc')?.length > 10);
       assert.doesNotMatch(text(id + '-desc'), /px|CD|HP/);
-      assert.ok(text('hero-spot-stats').startsWith(skill.name));
+      for (const [seal, core] of CORE_MODULES.entries()) {
+        lobby.updateCoreModSelection(seal);
+        const stats = text('hero-spot-stats');
+        const interval = index ? Number((skill.cd * (core.cdrMult || 1)).toFixed(2)) : skill.cd;
+        assert.ok(stats.includes(interval + ' 秒'), skill.name + ' ' + stats);
+        assert.doesNotMatch(stats, /px|undefined|NaN|HP/);
+        assert.ok(text('hero-spot-hp').startsWith('生命 ' + getHeroMaxHp(hero.idx, 5, seal)));
+      }
       assert.equal(text('hero-spot-details'), index ? skill.summary : skill.desc);
+      assert.equal(fields.get('hero-spot-ult').hidden, index !== 3);
+      if (index === 3) {
+        assert.ok(text('hero-spot-counter').includes(skill.counter));
+        for (let tier = 2; tier <= 5; tier++) {
+          assert.ok(text('hero-spot-ms-' + tier).includes(skill.milestones[tier]));
+        }
+      }
     }
   }
 });
@@ -188,7 +202,7 @@ test('InputController handles hold-to-move, release-to-stop, mouse aim-attack, a
 });
 
 test('arena simulation and data modules import cleanly in Node', async () => {
-  const jsRoot = path.resolve('games/star-core-arena/js');
+  const jsRoot = fileURLToPath(new URL('../js/', import.meta.url));
   const files = [];
   function walk(dir) {
     for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {

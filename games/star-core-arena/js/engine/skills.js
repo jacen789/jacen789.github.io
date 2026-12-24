@@ -12,7 +12,7 @@ import {
   getHeroKit,
 } from '../core/constants.js';
 import { clamp } from '../core/math.js';
-import { isSameTeam } from '../core/roster.js';
+import { isSameTeam, skillCooldown } from '../core/roster.js';
 import {
   applyMagneticAimAssist,
   findAutoAimAngle,
@@ -20,7 +20,6 @@ import {
   isMechIntangible,
 } from '../core/skill-targeting.js';
 import {
-  getHeroSkillUltCooldown,
   getMechTier,
   resolveObstacleCollision,
   resolveStructureCollision,
@@ -60,13 +59,12 @@ export {
 };
 
 export function activateHeroSkill(world, mech, slot = 2, aimAngle = null) {
-  if (!world || world.state !== 'playing' || !mech) return false;
+  if (!world || world.state !== 'playing' || !mech || mech.dead) return false;
   const s = slot === 0 || slot === 1 || slot === 2 ? slot : 2;
   const kit = getHeroKit(mech.heroIdx);
   const skillDef = kit?.[s];
   if (!skillDef) return false;
   if (!Array.isArray(mech.skillCooldowns)) mech.skillCooldowns = [0, 0, 0];
-  const cdrMult = CORE_MODULES[mech.coreMod]?.cdrMult || 1;
 
   if (s === 2) {
     const skillId = skillDef.id;
@@ -76,7 +74,7 @@ export function activateHeroSkill(world, mech, slot = 2, aimAngle = null) {
     if (mech.skillBufferAims) mech.skillBufferAims[2] = null;
     if (mech.skillReadyTimers) mech.skillReadyTimers[2] = 0;
     if (mech.skillDeniedTimers) mech.skillDeniedTimers[2] = 0;
-    const cd = Number((getHeroSkillUltCooldown(mech) * cdrMult).toFixed(2));
+    const cd = skillCooldown(skillDef, mech);
     mech.skillCooldowns[2] = cd;
     if (mech.kind === 'bot') mech.abilityCooldown = cd;
     applySkillToMech(world, mech, skillId, aimAngle);
@@ -90,15 +88,27 @@ export function activateHeroSkill(world, mech, slot = 2, aimAngle = null) {
   if (mech.skillBufferAims) mech.skillBufferAims[s] = null;
   if (mech.skillReadyTimers) mech.skillReadyTimers[s] = 0;
   if (mech.skillDeniedTimers) mech.skillDeniedTimers[s] = 0;
-  mech.skillCooldowns[s] = Number(((skillDef.cd || 6.0) * cdrMult).toFixed(2));
+  mech.skillCooldowns[s] = skillCooldown(skillDef, mech);
   executeTacticalSkill(world, mech, skillDef, aimAngle);
   mech.spellbladeTimer = COMBAT_DEPTH_CONFIG.spellbladeDur || 3.0;
   if (mech.id === world.localMechId) world.pushSound?.('spellblade');
   return true;
 }
 
+export function woundedCompanion(world, mech) {
+  if (mech.ownSkill !== 'greed') return null;
+  let pick = null;
+  for (const ally of world.mechs) {
+    if (ally === mech || ally.dead || ally.hp <= 0 || !isSameTeam(mech, ally)) continue;
+    const ratio = ally.hp / ally.maxHp;
+    if (ratio >= (pick?.ratio ?? 1) || Math.hypot(ally.x - mech.x, ally.y - mech.y) > 330) continue;
+    pick = { ally, ratio };
+  }
+  return pick;
+}
+
 export function activateRecover(world, mech) {
-  if (!world || !mech || world.state !== 'playing') return false;
+  if (!world || !mech || mech.dead || world.state !== 'playing') return false;
   if ((mech.recoverCd || 0) > 0) return false;
   const cd = SKILL_CONFIG.recoverCd || 16.0;
   const instantHp = SKILL_CONFIG.recoverInstantHp || 28;
@@ -111,13 +121,17 @@ export function activateRecover(world, mech) {
   mech.voltStunTimer = 0;
 
   healMech(world, mech, instantHp, '#4ade80');
+  const aided = woundedCompanion(world, mech)?.ally;
+  if (aided) {
+    healMech(world, aided, instantHp, '#4ade80', mech);
+    world.addVfxArc?.(mech.x, mech.y, aided.x, aided.y, '#c9f877', 'blessing', .38);
+  }
   emitShockwave(world, mech.x, mech.y, 108, '#4ade80', 'heal', { radius: 14, alpha: 0.92, decay: 1.8 });
   world.spawnBurst(mech.x, mech.y, '#4ade80', 12, 1, { shape: 'cross', secondary: '#bbf7d0' });
 
   if (mech.id === world.localMechId) {
     world.pushSound('heal');
     world.pushVibrate(10);
-    world.addPopup(mech.x, mech.y - 24, `💚 恢复 +${instantHp} HP`, '#4ade80', 1.1, 1.05);
   }
   return true;
 }
@@ -214,7 +228,7 @@ export function stepMechSkillTimers(world, mech, dt) {
     if (mech.frenzyZapCd <= 0) {
       mech.frenzyZapCd = 1.35;
       let bestOpp = null;
-      let bestD2 = 195 * 195;
+      let bestD2 = SKILL_CONFIG.frenzyZapRadius ** 2;
       for (const other of world.mechs) {
         if (!other || other === mech || isSameTeam(mech, other) || isMechIntangible(other)) continue;
         if (world.isMechStealthedFrom?.(other, casterTeam)) continue;
@@ -308,8 +322,8 @@ export function stepMechSkillTimers(world, mech, dt) {
       });
       if (evo >= 3) {
         blastOpposingRadius(world, mech.x, mech.y, mech.id, casterTeam, {
-          radius: 220,
-          push: 85,
+          radius: SKILL_CONFIG.greedBlastRadius,
+          push: SKILL_CONFIG.greedBlastPush,
           slowDur: 0.45,
           dmg: 14,
           stripSegs: 1,

@@ -12,7 +12,7 @@ function worker(state) {
   });
 }
 
-test('links to new modes wait through installation and activation of an existing game', async () => {
+test('links to the game wait through installation and activation of an existing game', async () => {
   const next = worker('installing');
   let updates = 0;
   const registration = {
@@ -47,19 +47,19 @@ test('a failed update keeps the previous game available and never starts a compe
 });
 
 test('offline release checks isolate works, handle older tabs and reject incomplete installs', async () => {
-  const release = { scope: 'https://library.test/tools/pixel-lab/', slug: 'pixel-lab', version: 12 };
-  const names = ['camera-pwa-v24', 'pixel-lab-v8', 'pixel-lab-v12'];
-  const filled = new Set(['camera-pwa-v24', 'pixel-lab-v8']);
+  const release = { scope: 'https://library.test/games/star-core-arena/', slug: 'star-core-arena', version: 12 };
+  const names = ['unrelated-v24', 'star-core-arena-v8', 'star-core-arena-v12'];
+  const filled = new Set(['unrelated-v24', 'star-core-arena-v8']);
   const lookup = {
     keys: async () => names,
     match: async (url, { cacheName }) => {
       assert.equal(url, release.scope);
-      assert.ok(cacheName.startsWith('pixel-lab-'));
+      assert.ok(cacheName.startsWith('star-core-arena-'));
       return filled.has(cacheName);
     },
   };
   assert.equal(await hasRelease(lookup, release), false);
-  filled.add('pixel-lab-v12');
+  filled.add('star-core-arena-v12');
   assert.equal(await hasRelease(lookup, release), true);
   assert.equal(await hasRelease(lookup, { ...release, version: 11 }), true);
   assert.equal(await hasRelease(lookup, { ...release, version: 13 }), false);

@@ -1,393 +1,93 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
 <head>
-  <meta charset="UTF-8">
+  <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#0b0e13">
-  <title>Jacen 的作品集 · 独立游戏与离线工具</title>
-  <meta name="description" content="Jacen 的独立网页游戏与离线工具。和应龙一起治水、化身精卫填海、为牛郎织女架鹊桥，或迈开夸父的脚步追逐太阳，也可以在本机处理照片、PDF 和文本。">
+  <meta name="theme-color" content="#08151f">
+  <title>昆仑对战 · Jacen</title>
+  <meta name="description" content="Jacen 的《山海经》神兽 5v5 游戏。驾驭十只神兽，在弱水两岸借水退敌，随兵破塔，攻下灵玉。可单人游玩或与好友联机。">
   <link rel="canonical" href="https://jacen789.github.io/">
   <meta property="og:type" content="website">
-  <meta property="og:locale" content="zh_CN">
-  <meta property="og:title" content="Jacen 的作品集 · 独立游戏与离线工具">
-  <meta property="og:description" content="疏洪入海、衔石筑堤、搭鹊桥、追落日。四个可以亲手玩的中国故事。还有四款在本机处理照片、PDF 和文本的工具。">
   <meta property="og:url" content="https://jacen789.github.io/">
-  <meta property="og:image" content="https://jacen789.github.io/portal/images/harbor-1440.webp">
-  <meta property="og:image:type" content="image/webp">
-  <meta property="og:image:width" content="1440">
-  <meta property="og:image:height" content="482">
-  <meta property="og:image:alt" content="暮色里，一人一猫坐在屋顶上，眺望海港上空的星环。">
-  <meta name="twitter:card" content="summary_large_image">
-  <link rel="icon" href="./portal/icons/icon.svg?v=23">
-  <link rel="manifest" href="./manifest.webmanifest?v=32">
+  <meta property="og:title" content="昆仑对战 · Jacen">
+  <meta property="og:description" content="应龙唤雨，夔跃落雷。在弱水两岸打一场《山海经》神兽 5v5。">
+  <meta property="og:image" content="https://jacen789.github.io/shared/kunlun-duel.webp?v=3">
+  <link rel="manifest" href="./manifest.webmanifest?v=46">
+  <link rel="icon" href="./portal/icons/icon.svg" type="image/svg+xml">
+  <link rel="preload" as="font" href="./portal/fonts/kunlun.woff2" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="./shared/fx.css?v=6">
-  <link rel="stylesheet" href="./shared/ui.css">
-  <link rel="stylesheet" href="./portal/css/portal.css?v=43">
-  <script type="module" src="./portal/js/portal.js?v=48"></script>
+  <link rel="stylesheet" href="./portal/css/portal.css?v=46">
+  <script type="module" src="./portal/js/portal.js?v=46"></script>
 </head>
 <body>
-  <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
-    <symbol id="game" viewBox="0 0 24 24"><path d="M8 6h8q4-1 5 5l1 6q0 5-5 0l-1-1H8l-1 1q-5 5-5 0l1-6q1-6 5-5ZM6 11h4M8 9v4m7-1h.2M18 10h.2"/></symbol>
-    <symbol id="boxes" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.4"/><rect x="14" y="3" width="7" height="7" rx="1.4"/><rect x="3" y="14" width="7" height="7" rx="1.4"/><rect x="14" y="14" width="7" height="7" rx="1.4"/></symbol>
-    <symbol id="heart" viewBox="0 0 24 24"><path d="M12 21C-9 8 8-2 12 7c4-9 21 1 0 14Z"/></symbol>
-    <symbol id="arrow" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
-    <symbol id="play" viewBox="0 0 24 24"><path fill="currentColor" d="M6 4q0-2 2-1l13 8q1 1 0 2L8 21q-2 1-2-1Z"/></symbol>
-    <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5m0-9v.3"/></symbol>
-    <symbol id="tool" viewBox="0 0 24 24"><path d="M14.7 6.3a4.5 4.5 0 0 0-5.8 5.8L4 17a2.1 2.1 0 0 0 3 3l4.9-4.9a4.5 4.5 0 0 0 5.8-5.8l-2.6 2.6-2.4-2.4 2-3.2Z"/></symbol>
-    <symbol id="list" viewBox="0 0 24 24"><path d="M8 5h13M8 12h13M8 19h13M3 5h.5M3 12h.5M3 19h.5"/></symbol>
-    <symbol id="close" viewBox="0 0 24 24"><path d="m5 5 14 14M5 19 19 5"/></symbol>
-    <symbol id="search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.8-3.8"/></symbol>
-    <symbol id="chevron" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
-    <symbol id="shuffle" viewBox="0 0 24 24"><path d="M3 6h2c6 0 8 12 14 12h2m-3-3 3 3-3 3M3 18h2c2 0 3.6-1.5 5-3.5m4-5C15.4 7.5 17 6 19 6h2m-3-3 3 3-3 3"/></symbol>
-    <symbol id="trophy" viewBox="0 0 24 24"><path d="M6 3h12v5c0 5-2.7 8-6 8s-6-3-6-8V3ZM6 5H2v2q0 5 5 5m11-7h4v2q0 5-5 5m-5 4v5M8 21h8"/></symbol>
-    <symbol id="calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M7 3v4m10-4v4M3 10h18M8 15h1m3 0h1"/></symbol>
-    <symbol id="complete" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m8 12 3 3 5-6"/></symbol>
-    <symbol id="file" viewBox="0 0 24 24"><path d="M2 17V6a2 2 0 0 1 2-2h5l2 3h8a2 2 0 0 1 2 2v2M2 18l3-7h17l-3 8a2 2 0 0 1-2 1H4a2 2 0 0 1-2-2Z"/></symbol>
-    <symbol id="shield" viewBox="0 0 24 24"><path d="M12 2 4 5v6c0 6 4 9 8 11 4-2 8-5 8-11V5zM8.5 11.5l2.2 2.2 4.8-5"/></symbol>
-    <symbol id="github" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .6A11.7 11.7 0 0 0 8.3 23.4c.6.1.8-.3.8-.6v-2.2c-3.4.8-4.1-1.4-4.1-1.4-.5-1.4-1.3-1.7-1.3-1.7-1.1-.7.1-.7.1-.7 1.2.1 1.8 1.2 1.8 1.2 1 1.8 2.8 1.3 3.5 1 .1-.7.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.6.2-3.2 0 0 1-.3 3.3 1.2a12 12 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.7 1.6.3 2.9.2 3.2.7.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.5.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A11.7 11.7 0 0 0 12 .6Z"/></symbol>
-  </svg>
-
-  <a class="skip" href="#works">跳到作品</a>
-  <header class="top-bar">
-    <div class="wrap bar">
-      <a class="brand" href="./" aria-label="jacen789 首页"><img src="./portal/icons/icon.svg?v=23" width="32" height="32" alt="">jacen789</a>
-      <nav aria-label="作品视图">
-        <a href="#all" aria-current="page" aria-label="全部作品"><span>全部<span>作品</span></span></a>
-        <a href="#games">游戏</a>
-        <a href="#tools">工具</a>
-        <a href="#saved"><svg aria-hidden="true"><use href="#heart"/></svg>收藏<span id="saved-count" hidden></span></a>
-      </nav>
-      <div class="controls" inert>
-        <button type="button" id="palette-open" aria-label="搜索作品和快捷指令" title="搜索作品和快捷指令（Ctrl K、⌘ K 或 /）" aria-keyshortcuts="Control+K Meta+K /" aria-haspopup="dialog">
-          <svg aria-hidden="true"><use href="#search"/></svg><span>搜索作品</span><kbd aria-hidden="true">/</kbd>
-        </button>
-        <div class="views" role="group" aria-label="排列方式">
-          <button type="button" aria-pressed="true" aria-label="网格视图" title="网格视图"><svg aria-hidden="true"><use href="#boxes"/></svg></button>
-          <button type="button" aria-pressed="false" aria-label="列表视图" title="列表视图"><svg aria-hidden="true"><use href="#list"/></svg></button>
-        </div>
-      </div>
-    </div>
-  </header>
-
   <main>
-    <noscript><p class="wrap">可以在这里浏览所有作品。运行游戏或工具需要启用 JavaScript。</p></noscript>
-    <div class="intro">
-      <img class="panorama" src="./portal/images/harbor-1440.webp"
-           srcset="./portal/images/harbor-900.webp 900w, ./portal/images/harbor-1440.webp 1440w, ./portal/images/harbor-2167.webp 2167w"
-           sizes="(max-width: 480px) 480px, (max-height: 510px) 670px, (max-width: 1175px) 100vw, (max-width: 1640px) 82vw, 1340px" width="1440" height="482" alt="" fetchpriority="high">
-      <div class="wrap">
-        <h1>你好，我是 <em>Jacen</em><svg class="spark" viewBox="0 0 42 38" fill="currentColor" aria-hidden="true"><path d="M17 2Q19 16 32 17 19 19 17 33 15 19 2 17 15 16 17 2Zm17 0q.6 6 6 6-5.4 1-6 7-1-6-6-7 5-.6 6-6Z"/></svg></h1>
-        <p>我把中国故事做成游戏，<span>也写能离线用的工具。</span></p>
-        <div class="intro-actions">
-          <button class="primary" id="surprise" type="button"><svg aria-hidden="true"><use href="#shuffle"/></svg>随机玩一局</button>
-          <a href="https://github.com/jacen789" class="profile" target="_blank" rel="noopener" aria-label="GitHub 个人主页（新窗口）">
-            <svg aria-hidden="true"><use href="#github"/></svg>GitHub<svg class="external"><use href="#arrow"/></svg>
+    <article class="card" id="star-core-arena" data-release="140" aria-labelledby="title">
+      <img class="key-art" alt="" src="./shared/kunlun-duel.webp?v=3"
+        srcset="./portal/images/star-core-arena-768.webp?v=3 768w, ./shared/kunlun-duel.webp?v=3 1440w"
+        sizes="(orientation: portrait) max(100vw, 123vh), max(100vw, 210vh)" fetchpriority="high">
+      <header>
+        <a class="author" href="https://github.com/jacen789" target="_blank" rel="noopener" aria-label="Jacen 的 GitHub 主页（新窗口）">
+          <img src="./portal/icons/icon.svg" width="29" height="29" alt=""> jacen789
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 19 19 5M7 5h12v12"/></svg>
+        </a>
+        <button type="button" id="backup-open" aria-haspopup="dialog" aria-controls="game-backup">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v5c0 4-1.6 7-5 7S7 12 7 8ZM7 5H3c0 4 1.3 6 4.6 6.5M17 5h4c0 4-1.3 6-4.6 6.5M12 15v5m-5 1h10"/></svg>
+          本机战绩
+        </button>
+      </header>
+      <div class="invitation">
+        <div class="edition" lang="en">Battle of Kunlun</div>
+        <h1 id="title">昆仑对战<span>山海经</span></h1>
+        <p class="genre">神兽 5v5<i></i>单人或好友联机<i></i>仅横屏</p>
+        <p class="pitch">借弱水击退对手，随兵破塔，攻下灵玉。</p>
+        <div class="launch">
+          <a class="card-link" href="./games/star-core-arena/">进入备战
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12h19m-7-7 7 7-7 7"/></svg>
+          </a>
+          <a class="demo" href="./games/star-core-arena/?demo=1">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 5 11 7-11 7Z"/></svg>
+            观看示范
           </a>
         </div>
       </div>
-    </div>
-
-    <div id="works" class="wrap" tabindex="-1">
-      <h1 id="heading" class="sr-only" hidden>全部作品</h1>
-      <p class="sr-only" role="status"><span id="count"></span> 个作品</p>
-
-      <section class="group" id="group-games" data-type="games" aria-labelledby="games-heading">
-        <div class="group-head">
-          <h2 id="games-heading"><svg aria-hidden="true"><use href="#game"/></svg>独立游戏<span class="group-count" aria-hidden="true"></span></h2>
-          <button type="button" id="daily-tour" aria-haspopup="dialog" aria-controls="daily-dialog">
-            <svg aria-hidden="true"><use href="#trophy"/></svg>每日挑战 <span id="daily-tour-count"></span><svg aria-hidden="true"><use href="#chevron"/></svg>
-          </button>
-        </div>
-        <div class="works" id="games-grid">
-          <article class="card" data-type="games" data-id="arena" id="star-core-arena" data-release="139" data-keywords="应龙 玄龟 禹 鲧 洪水 水流 河道 疏导 开河 筑堤 开山 河海 楚辞 天问 多角色 山海经 神兽">
-            <div class="cover">
-              <img class="card-media" decoding="async" src="./portal/images/star-core-arena-384.webp?v=2"
-                   srcset="./portal/images/star-core-arena-384.webp?v=2 384w, ./portal/images/star-core-arena-768.webp?v=2 768w"
-                   sizes="(max-width: 480px) 45vw, (max-height: 510px) 24vw, (max-width: 959px) 46vw, (max-width: 1400px) 23vw, 306px" width="384" height="197" alt="">
-            </div>
-            <h3><a class="card-link" href="./games/star-core-arena/">大禹治水</a></h3>
-            <button type="button" class="save" aria-label="收藏大禹治水" aria-pressed="false" title="收藏"><svg aria-hidden="true"><use href="#heart"/></svg></button>
-            <p class="card-desc"><span class="card-badge">水流模拟</span><span class="summary">划河、筑堤、凿山，<span>让洪水绕过村庄。</span></span></p>
-            <p class="card-stat" id="stat-star-core-arena"></p>
-            <div class="card-foot">
-              <span class="launch" aria-hidden="true"><svg aria-hidden="true"><use href="#play"/></svg><span>开河引水</span></span>
-              <button type="button" class="detail" data-detail="arena" aria-label="大禹治水玩法" title="玩法" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#info"/></svg></button>
-            </div>
-          </article>
-          <article class="card" data-type="games" data-id="hexaisle" id="hexa-isle" data-release="31" data-keywords="精卫 女娃 衔石 衔枝 北山经 山海经 东海 填海 石头 树枝 木石 风力 海浪 物理 投石 堤坝 飞行">
-            <div class="cover">
-              <img class="card-media" decoding="async" src="./portal/images/hexa-isle-384.webp?v=2"
-                   srcset="./portal/images/hexa-isle-384.webp?v=2 384w, ./portal/images/hexa-isle-768.webp?v=2 768w"
-                   sizes="(max-width: 480px) 45vw, (max-height: 510px) 24vw, (max-width: 959px) 46vw, (max-width: 1400px) 23vw, 306px" width="384" height="197" alt="">
-            </div>
-            <h3><a class="card-link" href="./games/hexa-isle/">精卫填海</a></h3>
-            <button type="button" class="save" aria-label="收藏精卫填海" aria-pressed="false" title="收藏"><svg aria-hidden="true"><use href="#heart"/></svg></button>
-            <p class="card-desc"><span class="card-badge">迎风投石</span><span class="summary">衔来西山的木石，<span>为渔舟筑一道堤。</span></span></p>
-            <p class="card-stat" id="stat-hexa-isle"></p>
-            <div class="card-foot">
-              <span class="launch" aria-hidden="true"><svg aria-hidden="true"><use href="#play"/></svg><span>衔石起飞</span></span>
-              <button type="button" class="detail" data-detail="hexaisle" aria-label="精卫填海玩法" title="玩法" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#info"/></svg></button>
-            </div>
-          </article>
-          <article class="card" data-type="games" data-id="orbitmetro" id="orbit-metro" data-release="31" data-keywords="七夕 牛郎织女 银河 天河 喜鹊 鹊桥 架桥 星路 同屏 合作 单人 双人 走棋 策略 益智 解谜">
-            <div class="cover">
-              <img class="card-media" decoding="async" src="./portal/images/orbit-metro-384.webp?v=2"
-                   srcset="./portal/images/orbit-metro-384.webp?v=2 384w, ./portal/images/orbit-metro-768.webp?v=2 768w"
-                   sizes="(max-width: 480px) 45vw, (max-height: 510px) 24vw, (max-width: 959px) 46vw, (max-width: 1400px) 23vw, 306px" width="384" height="197" alt="" loading="lazy">
-            </div>
-            <h3><a class="card-link" href="./games/orbit-metro/">鹊桥相会</a></h3>
-            <button type="button" class="save" aria-label="收藏鹊桥相会" aria-pressed="false" title="收藏"><svg aria-hidden="true"><use href="#heart"/></svg></button>
-            <p class="card-desc"><span class="card-badge">双人解谜</span><span class="summary">牛郎走过的鹊桥，<span>会飞去接织女。</span></span></p>
-            <p class="card-stat" id="stat-orbit-metro"></p>
-            <div class="card-foot">
-              <span class="launch" aria-hidden="true"><svg aria-hidden="true"><use href="#play"/></svg><span>搭起鹊桥</span></span>
-              <button type="button" class="detail" data-detail="orbitmetro" aria-label="鹊桥相会玩法" title="玩法" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#info"/></svg></button>
-            </div>
-          </article>
-          <article class="card" data-type="games" data-id="apexdrift" id="apex-drift" data-release="21" data-keywords="夸父逐日 追日 山海经 落日 旸谷 邓林 河渭 奔跑 太阳 山河 饮水 掷杖 力竭 影子">
-            <div class="cover">
-              <img class="card-media" decoding="async" src="./portal/images/apex-drift-384.webp?v=2"
-                   srcset="./portal/images/apex-drift-384.webp?v=2 384w, ./portal/images/apex-drift-768.webp?v=2 768w"
-                   sizes="(max-width: 480px) 45vw, (max-height: 510px) 24vw, (max-width: 959px) 46vw, (max-width: 1400px) 23vw, 306px" width="384" height="197" alt="" loading="lazy">
-            </div>
-            <h3><a class="card-link" href="./games/apex-drift/">夸父逐日</a></h3>
-            <button type="button" class="save" aria-label="收藏夸父逐日" aria-pressed="false" title="收藏"><svg aria-hidden="true"><use href="#heart"/></svg></button>
-            <p class="card-desc"><span class="card-badge">追日远行</span><span class="summary">跨山饮河逐日，<span>掷杖成林留荫。</span></span></p>
-            <p class="card-stat" id="stat-apex-drift"></p>
-            <div class="card-foot">
-              <span class="launch" aria-hidden="true"><svg aria-hidden="true"><use href="#play"/></svg><span>迈步追日</span></span>
-              <button type="button" class="detail" data-detail="apexdrift" aria-label="夸父逐日玩法" title="玩法" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#info"/></svg></button>
-            </div>
-          </article>
-        </div>
-      </section>
-
-      <section class="group" id="group-tools" data-type="tools" aria-labelledby="tools-heading">
-        <div class="group-head">
-          <h2 id="tools-heading"><svg aria-hidden="true"><use href="#tool"/></svg>离线工具<span class="group-count" aria-hidden="true"></span></h2>
-          <span class="privacy"><svg aria-hidden="true"><use href="#shield"/></svg><span>文件只在本机处理</span></span>
-          <button type="button" id="import-open" title="也可将图片或文本文件直接拖到主页" aria-haspopup="dialog" aria-controls="import-dialog">
-            <svg aria-hidden="true"><use href="#file"/></svg>打开文件
-          </button>
-        </div>
-        <div class="works" id="tools-grid">
-          <article class="card" data-type="tools" data-id="camera" id="camera-pwa" data-release="33" data-keywords="胶片暗房 修图 滤镜 摄影 图片 调色 图片调色 分离色调 胶片红晕 .cube LUT TrueView">
-            <div class="cover">
-              <img class="card-media" decoding="async" src="./portal/images/camera-pwa-384.webp"
-                   srcset="./portal/images/camera-pwa-384.webp 384w, ./portal/images/camera-pwa-768.webp 768w"
-                   sizes="(max-width: 480px) 45vw, (max-height: 510px) 24vw, (max-width: 959px) 46vw, (max-width: 1400px) 23vw, 306px" width="384" height="154" alt="" loading="lazy">
-            </div>
-            <h3><a class="card-link" href="./tools/camera-pwa/">实景相机</a></h3>
-            <button type="button" class="save" aria-label="收藏实景相机" aria-pressed="false" title="收藏"><svg aria-hidden="true"><use href="#heart"/></svg></button>
-            <p class="card-desc"><span class="card-badge">给照片调色</span><span class="summary">拍照或导入照片，<span>调出胶片色彩。</span></span></p>
-            <div class="card-foot">
-              <span class="launch" aria-hidden="true"><svg aria-hidden="true"><use href="#arrow"/></svg><span>打开暗房</span></span>
-              <button type="button" class="detail" data-detail="camera" aria-label="实景相机说明" title="说明" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#info"/></svg></button>
-            </div>
-          </article>
-          <article class="card" data-type="tools" data-id="pdfforge" id="pdf-forge" data-release="26" data-keywords="证件排版 证件照 身份证 照片 扫描 拼图 图片转PDF 图片 转PDF A4 排版 打印">
-            <div class="cover">
-              <img class="card-media" decoding="async" src="./portal/images/pdf-forge-384.webp"
-                   srcset="./portal/images/pdf-forge-384.webp 384w, ./portal/images/pdf-forge-768.webp 768w"
-                   sizes="(max-width: 480px) 45vw, (max-height: 510px) 24vw, (max-width: 959px) 46vw, (max-width: 1400px) 23vw, 306px" width="384" height="216" alt="" loading="lazy">
-            </div>
-            <h3><a class="card-link" href="./tools/pdf-forge/">快印 PDF</a></h3>
-            <button type="button" class="save" aria-label="收藏快印 PDF" aria-pressed="false" title="收藏"><svg aria-hidden="true"><use href="#heart"/></svg></button>
-            <p class="card-desc"><span class="card-badge">合并证件正反面</span><span class="summary">拼好证件正反面，<span>加水印存为 PDF。</span></span></p>
-            <p class="card-stat" id="stat-pdf-forge"></p>
-            <div class="card-foot">
-              <span class="launch" aria-hidden="true"><svg aria-hidden="true"><use href="#arrow"/></svg><span>打开快印</span></span>
-              <button type="button" class="detail" data-detail="pdfforge" aria-label="快印 PDF 说明" title="说明" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#info"/></svg></button>
-            </div>
-          </article>
-          <article class="card" data-type="tools" data-id="pixellab" id="pixel-lab" data-release="27" data-keywords="照片 图片压缩 照片压缩 压缩照片 批处理 压图 裁剪 裁切 对比 水印 隐私 EXIF GPS ZIP WebP JPEG">
-            <div class="cover">
-              <img class="card-media" decoding="async" src="./portal/images/pixel-lab-384.webp"
-                   srcset="./portal/images/pixel-lab-384.webp 384w, ./portal/images/pixel-lab-768.webp 768w"
-                   sizes="(max-width: 480px) 45vw, (max-height: 510px) 24vw, (max-width: 959px) 46vw, (max-width: 1400px) 23vw, 306px" width="384" height="216" alt="" loading="lazy">
-            </div>
-            <h3><a class="card-link" href="./tools/pixel-lab/">光影工坊</a></h3>
-            <button type="button" class="save" aria-label="收藏光影工坊" aria-pressed="false" title="收藏"><svg aria-hidden="true"><use href="#heart"/></svg></button>
-            <p class="card-desc"><span class="card-badge">批量压缩图片</span><span class="summary">批量压缩图片，<span>打包下载 ZIP。</span></span></p>
-            <div class="card-foot">
-              <span class="launch" aria-hidden="true"><svg aria-hidden="true"><use href="#arrow"/></svg><span>打开工坊</span></span>
-              <button type="button" class="detail" data-detail="pixellab" aria-label="光影工坊说明" title="说明" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#info"/></svg></button>
-            </div>
-          </article>
-          <article class="card" data-type="tools" data-id="textforge" id="text-forge" data-release="27" data-keywords="文本处理 文本对比 文本差异 文字对比 字数 去重 排序 排版 格式化 JSON格式化 JSON CSV 差异 对比 Diff Base64 SHA-256 编码 解码 时间戳 URL">
-            <div class="cover">
-              <img class="card-media" decoding="async" src="./portal/images/text-forge-384.webp"
-                   srcset="./portal/images/text-forge-384.webp 384w, ./portal/images/text-forge-768.webp 768w"
-                   sizes="(max-width: 480px) 45vw, (max-height: 510px) 24vw, (max-width: 959px) 46vw, (max-width: 1400px) 23vw, 306px" width="384" height="216" alt="" loading="lazy">
-            </div>
-            <h3><a class="card-link" href="./tools/text-forge/">全能文本台</a></h3>
-            <button type="button" class="save" aria-label="收藏全能文本台" aria-pressed="false" title="收藏"><svg aria-hidden="true"><use href="#heart"/></svg></button>
-            <p class="card-desc"><span class="card-badge">对比和清洗文本</span><span class="summary">对比两版文字，<span>转换 JSON 和 CSV。</span></span></p>
-            <div class="card-foot">
-              <span class="launch" aria-hidden="true"><svg aria-hidden="true"><use href="#arrow"/></svg><span>打开文本台</span></span>
-              <button type="button" class="detail" data-detail="textforge" aria-label="全能文本台说明" title="说明" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#info"/></svg></button>
-            </div>
-          </article>
-        </div>
-      </section>
-
-      <section class="empty" hidden aria-labelledby="empty-heading">
-        <svg aria-hidden="true"><use href="#heart"/></svg>
-        <h2 id="empty-heading">还没有收藏</h2>
-        <p>点一下作品旁的爱心，下次就能在这里找到它。</p>
-        <a href="#all" class="primary">浏览全部作品</a>
-      </section>
-    </div>
+      <button type="button" id="map-open" aria-haspopup="dialog" aria-controls="arena-info">
+        <img src="./portal/images/valley.webp" alt="" width="92" height="58">
+        <span>昆仑双阙<small>战场地图</small></span>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 6 6 6-6 6"/></svg>
+      </button>
+    </article>
   </main>
 
-  <footer class="wrap">
-    <span>© 2026 Jacen</span>
-    <a class="source" href="https://github.com/jacen789/jacen789.github.io" target="_blank" rel="noopener">
-      <svg aria-hidden="true"><use href="#github"/></svg>本站源码<svg class="external"><use href="#arrow"/></svg>
-    </a>
-    <button type="button" id="backup-open" aria-haspopup="dialog">备份与恢复战绩</button>
-    <label class="wake-option"><input id="wake-play" type="checkbox" checked> 对局时保持屏幕常亮 <small role="status"></small></label>
-  </footer>
-
-  <div id="notice" role="status"></div>
-  <dialog id="daily-dialog" closedby="any" aria-labelledby="daily-title">
-    <form method="dialog"><h2 id="daily-title">经典模式 · 每日挑战</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
-    <p>同一天的起点相同，可以反复挑战。<span id="daily-tour-streak" hidden></span></p>
-    <div id="daily-tour-pips"></div>
-    <p class="reset-note">群岛拼图和星河调度在本地零点更新，环道竞速在 UTC 零点更新。</p>
-    <div class="actions">
-      <a class="primary" id="daily-tour-next" href="./games/hexa-isle/?mode=daily">开始今日挑战</a>
-      <button type="button" id="daily-tour-share">分享进度</button>
+  <dialog id="arena-info" closedby="any" aria-labelledby="map-title">
+    <form method="dialog"><h2 id="map-title">昆仑双阙</h2><button aria-label="关闭地图">×</button></form>
+    <div class="map">
+      <img src="./portal/images/valley.webp" alt="我方蓝色泉水在左下，敌方红色灵玉在右上。弱水从左上穿过渡口，延伸到右下。">
+      <svg id="map-overlay" aria-hidden="true"></svg>
     </div>
-    <p id="daily-tour-status" role="status"></p>
-  </dialog>
-
-  <dialog id="import-dialog" closedby="any" aria-labelledby="import-title">
-    <form method="dialog"><h2 id="import-title">用本地工具打开文件</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
-    <p>图片会在光影工坊打开，文本会在全能文本台打开。文件只在本机处理。</p>
-    <button id="choose-file" type="button"><svg aria-hidden="true"><use href="#file"/></svg>选择文件</button>
-    <input type="file" hidden id="import-file" aria-label="选择本地图片或文本文件" accept="image/*,.csv,.tsv,.json,.md,.markdown,.txt">
-    <p class="import-note">也可以粘贴或拖入单个文件。图片限 2.5 MiB，TXT、Markdown、CSV、TSV 和 JSON 限 5 MiB。大文件请直接在对应工具内打开。</p>
-    <p id="import-status" role="status"></p>
-    <div class="actions"><a href="./tools/pixel-lab/">光影工坊</a><a href="./tools/text-forge/">全能文本台</a></div>
+    <div role="group" class="map-views" aria-label="地图标记">
+      <button data-view="river" aria-pressed="true">弱水</button>
+      <button data-view="lane" aria-pressed="false">兵线</button>
+      <button data-view="boss" aria-pressed="false">首领</button>
+    </div>
+    <p role="status" id="map-note">站在水里会被推得更远。应龙能在岸上唤雨，双方都能借雨势把对手推向队友。</p>
   </dialog>
 
   <dialog id="game-backup" closedby="any" aria-labelledby="backup-title">
-    <form method="dialog"><h2 id="backup-title">本地游戏战绩</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
-    <p>一个文件备份本机的故事记录、经典战绩和成就，不含进行中的对局或工具数据。</p>
-    <p>请先关闭游戏页面。恢复时只补充缺失的记录，已有战绩会保留。文件仅在本机处理。</p>
-    <input type="file" hidden accept=".json,application/json">
+    <form method="dialog"><h2 id="backup-title">本机战绩</h2><button aria-label="关闭战绩">×</button></form>
+    <div id="stat-star-core-arena"></div>
+    <p>备份包含生涯和单局最高击败数。恢复时只补充空缺，保留已有记录。</p>
     <div class="actions">
       <button type="button" id="backup-save" class="primary">导出备份</button>
       <button type="button" id="backup-load">从文件恢复</button>
     </div>
-
+    <input type="file" accept="application/json,.json" hidden>
     <p role="status"></p>
-  </dialog>
-
-  <dialog id="hexaisle-info" closedby="any" aria-labelledby="hexaisle-help">
-    <form method="dialog"><h2 id="hexaisle-help">精卫填海 · 玩法速览</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
-    <p>按住衔石，迎风飞到东海上空。金圈提示落点，松手投下。石子会顺坡滚，试试让两块石头夹住一根树枝。</p>
-    <p>涨潮时，浪会推开孤石。潮退后，堤坝还得连成一片才能护住渔舟。换个浅滩，试试能不能少飞一趟。</p>
-    <div class="actions"><a class="primary" href="./games/hexa-isle/">衔石起飞</a></div>
-    <details class="classic-mode" data-keywords="星屿拓境 六边形 六角 拼岛 筑城 浮标 完美六契 建造 拼图 放置 策略 益智 岛屿 模拟 休闲">
-      <summary>经典模式 · 群岛拼图</summary>
-      <p>转动六角地块，拼接相邻的林地、麦田与海岸。拼满六边或完成浮标任务，就能补充地块。</p>
-      <p class="classic-stat" id="classic-stat-hexa-isle"></p>
-      <div class="actions"><a class="classic-link" href="./games/hexa-isle/classic.html">群岛拼图</a><a class="daily-link" href="./games/hexa-isle/?mode=daily" aria-label="群岛拼图每日挑战"><svg aria-hidden="true"><use href="#calendar"/></svg>每日挑战</a></div>
-    </details>
-  </dialog>
-
-  <dialog id="arena-info" closedby="any" aria-labelledby="arena-help">
-    <form method="dialog"><h2 id="arena-help">大禹治水 · 玩法速览</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
-    <p>应龙用尾巴划出河道，玄龟负泥筑堤，大禹凿开石山。切换角色，在地面上拖动，三者合力改变同一片山河。</p>
-    <p>放水试试。要让至少四分之三的洪水入海，还得保住桑村和稻村。哪里漫了水，可以当场补堤，也能退水改道。</p>
-    <div class="actions"><a class="primary" href="./games/star-core-arena/">开河引水</a></div>
-    <details class="classic-mode" data-keywords="星核竞技场 烛龙 穷奇 鸾鸟 蛊雕 旋龟 狰 毕方 夔 文鳐鱼 鹿蜀 神兽 应龙 九尾狐 山海经 昆仑 机甲 5v5 MOBA WebRTC 团战 战斗 推塔 联机 好友 单机 AI 星核 竞技 峡谷">
-      <summary>经典模式 · 昆仑对战</summary>
-      <p>5v5 神兽对战。跟着兵线破塔，击破敌方灵玉。可单人上阵，也可邀请好友联机。</p>
-      <p class="classic-stat" id="classic-stat-star-core-arena"></p>
-      <div class="actions"><a class="classic-link" href="./games/star-core-arena/classic.html">昆仑对战</a></div>
-      <div id="arena-preview" hidden>
-        <canvas id="arena-preview-canvas" width="420" height="420" role="img" aria-label="战术地图"></canvas>
-        <div class="actions"><button type="button" id="arena-mode-tactical">全景战局</button><button type="button" id="arena-mode-objectives">野区目标</button><button type="button" id="arena-mode-lanes">攻防路线</button></div>
-      </div>
-      <p id="arena-stage-caption" role="status"></p>
-    </details>
-  </dialog>
-
-  <dialog id="pdfforge-info" closedby="any" aria-labelledby="pdfforge-help">
-    <form method="dialog"><h2 id="pdfforge-help">快印 PDF · 工具说明</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
-    <p>导入证件正反面的照片，选“证件双面”或“证件正反合一”，在 A4 纸上预览排版。加上用途水印，再导出 PDF。</p>
-    <p>票据或合同也可以单页排版、四图拼页或按原图导出。支持调整顺序、黑白扫描和页码。文件只在浏览器里处理。</p>
-    <div class="actions"><a class="primary" href="./tools/pdf-forge/">打开快印</a></div>
-  </dialog>
-
-  <dialog id="textforge-info" closedby="any" aria-labelledby="textforge-help">
-    <form method="dialog"><h2 id="textforge-help">全能文本台 · 工具说明</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
-    <p>粘贴两版文字，按行或按词查看增删。也可以统计字数、去重、调整中英文间距，或提取链接和邮箱。</p>
-    <p>需要处理表格时，可以校验 JSON、预览表格并转成 CSV。还支持 Base64、URL 编解码、时间戳换算和 SHA-256 校验。</p>
-    <div class="actions"><a class="primary" href="./tools/text-forge/">打开文本台</a></div>
-  </dialog>
-
-  <dialog id="pixellab-info" closedby="any" aria-labelledby="pixellab-help">
-    <form method="dialog"><h2 id="pixellab-help">光影工坊 · 工具说明</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
-    <p>拖入照片或载入样片，拖动分割线比较压缩前后的细节。检查文件大小后，单张导出或打包成 ZIP。</p>
-    <p>支持裁切、加边框和水印。可以检查 JPEG 的 EXIF 和定位信息，重新编码时移除原始元数据。</p>
-    <div class="actions"><a class="primary" href="./tools/pixel-lab/">打开工坊</a></div>
-  </dialog>
-
-  <dialog id="camera-info" closedby="any" aria-labelledby="camera-help">
-    <form method="dialog"><h2 id="camera-help">实景相机 · 拍摄指南</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
-    <p>开启相机，或先用内置样片试一试。选好胶片后，分别调整高光和阴影，添加红晕和相纸框。可以保存成片，也可以导出 .cube 调色文件。</p>
-    <p>按 <kbd>G</kbd> 打开构图线，<kbd>L</kbd> 切换胶片，<kbd>C</kbd> 对比原片。按空格拍摄或导出。</p>
-    <div class="actions"><a class="primary" href="./tools/camera-pwa/">打开暗房</a></div>
-  </dialog>
-
-  <dialog id="orbitmetro-info" closedby="any" aria-labelledby="orbitmetro-help">
-    <form method="dialog"><h2 id="orbitmetro-help">鹊桥相会 · 玩法速览</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
-    <p>选牛郎或织女，点亮星过桥。走一步用一只喜鹊，用过的喜鹊立刻飞到对方身边。先走得远，可能让对方多走一步。</p>
-    <p>天亮前让两人在同一颗星上相会。走错可以撤回。一个人能走两边，也可以两人同屏，各管一岸。</p>
-    <div class="actions"><a class="primary" href="./games/orbit-metro/">搭起鹊桥</a></div>
-    <details class="classic-mode" data-keywords="星轨地铁 轨道 交通 经营 策略 模拟 规划 换乘 跨河 桥梁 隧道 周度升级 运营 调度 线路">
-      <summary>经典模式 · 星河调度</summary>
-      <p>连起车站，让旅客坐车去往相同形状的目的地。每周让甲、乙两站通车，及时加车缓解拥挤。</p>
-      <p class="classic-stat" id="classic-stat-orbit-metro"></p>
-      <div class="actions"><a class="classic-link" href="./games/orbit-metro/classic.html">星河调度</a><a class="daily-link" href="./games/orbit-metro/?mode=daily" aria-label="星河调度每日挑战"><svg aria-hidden="true"><use href="#calendar"/></svg>每日挑战</a></div>
-    </details>
-  </dialog>
-
-  <dialog id="apexdrift-info" closedby="any" aria-labelledby="apexdrift-help">
-    <form method="dialog"><h2 id="apexdrift-help">夸父逐日 · 玩法速览</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
-    <p>点前方的地面，或按住蓄力，松手迈步。大步追得快，也更费水。瞄着树荫落脚，在黄河与渭水停下饮水。</p>
-    <p>力竭时，把手杖掷向湿润的土地。邓林能为多少人遮荫，取决于你最后的选择。下一趟路上，你也能走进这片树荫。</p>
-    <div class="actions"><a class="primary" href="./games/apex-drift/">迈步追日</a></div>
-    <details class="classic-mode" data-keywords="极弯漂移 赛车 飞车 竞速 五车 道具 氮气 幽灵挑战 大环道 弯道">
-      <summary>经典模式 · 环道竞速</summary>
-      <p>五车同场，日落前跑完两圈。入弯按住漂移，出弯松手加速。完赛后可以把幽灵车分享给好友。</p>
-      <p class="classic-stat" id="classic-stat-apex-drift"></p>
-      <div class="actions"><a class="classic-link" href="./games/apex-drift/classic.html">环道竞速</a><a class="daily-link" data-clock="utc" href="./games/apex-drift/?mode=daily" aria-label="环道竞速每日挑战"><svg aria-hidden="true"><use href="#calendar"/></svg>每日挑战</a></div>
-    </details>
-  </dialog>
-
-  <dialog id="portal-palette" closedby="any" aria-labelledby="palette-title">
-    <form method="dialog"><h2 id="palette-title">搜索作品和快捷指令</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
-    <div class="palette-search">
-      <svg aria-hidden="true"><use href="#search"/></svg>
-      <input id="palette-input" type="text" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-autocomplete="list"
-             placeholder="搜作品或功能" autofocus autocomplete="off" spellcheck="false" aria-label="搜索作品或快捷指令">
-      <button type="button" id="palette-clear" hidden>清空</button>
-    </div>
-    <p id="palette-status" role="status"></p>
-    <!-- A combobox popup with descriptions and commands, controlled by the search input. -->
-    <ul id="palette-list" role="listbox" aria-label="匹配结果"></ul>
-    <p class="palette-hint"><kbd>↑</kbd><kbd>↓</kbd> 选择　<kbd>Enter</kbd> 打开<span id="palette-daily-hint" hidden>　<kbd>Shift</kbd> + <kbd>Enter</kbd> 每日挑战</span></p>
+    <label class="wake-option"><input id="wake-play" type="checkbox" checked>对局时保持屏幕常亮<small role="status"></small></label>
   </dialog>
 
   <dialog id="game-update" closedby="any" aria-labelledby="update-title">
-    <form method="dialog"><h2 id="update-title">正在准备新版本</h2><button type="submit" aria-label="关闭"><svg aria-hidden="true"><use href="#close"/></svg></button></form>
+    <form method="dialog"><h2 id="update-title">准备游戏</h2><button aria-label="关闭更新">×</button></form>
     <p role="status"></p>
-    <form method="dialog" class="actions"><button type="submit">返回</button><a hidden>继续本地缓存版本</a></form>
   </dialog>
 </body>
 </html>

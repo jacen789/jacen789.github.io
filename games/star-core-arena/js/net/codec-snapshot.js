@@ -1,7 +1,11 @@
 import { lerp } from '../../../../shared/app-kit.js';
 import { MAX_MINIONS, minionHealth } from '../engine/minions.js';
 import {
+  ARENA_BASES,
+  ARENA_NEUTRAL_CAMPS,
+  ARENA_TURRETS,
   ENEMY_SKILL_MAP,
+  HERO_ROSTER,
   MAX_ARENA_MECHS,
   MAX_MECH_LENGTH,
   SKILL_TIMER_KEYS,
@@ -248,7 +252,7 @@ export function encodeStateBin(m, opts = {}) {
   };
 
   const hasMoba = (Array.isArray(w.stH) && w.stH.length > 0) || (Array.isArray(w.nu) && w.nu.length > 0);
-  const flags = (hasSlow ? 1 : 0) | (meta.paused ? 2 : 0) | (hasMeteor ? 4 : 0) | (hasPortals ? 8 : 0) | (hasMoba ? 16 : 0);
+  const flags = (hasSlow ? 1 : 0) | (meta.paused ? 2 : 0) | (hasMeteor ? 4 : 0) | (hasPortals ? 8 : 0) | (hasMoba ? 16 : 0) | (meta.waitingForScreen ? 32 : 0);
   u8(MSG_BIN_STATE);
   u8(flags);
   u16(meta.round || 0);
@@ -862,6 +866,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
         phase,
         countdown,
         paused,
+        waitingForScreen: Boolean(flags & 32),
         winner: null,
         reason: '',
         events: [],
@@ -904,6 +909,8 @@ export function validSummary(s) {
   return (
     s &&
     num(s.duration) &&
+    (s.teamKills === undefined || (Array.isArray(s.teamKills) && s.teamKills.length === 2 &&
+      s.teamKills.every(n => Number.isSafeInteger(n) && n >= 0))) &&
     Array.isArray(s.players) &&
     s.players.length >= 2 &&
     s.players.length <= MAX_ARENA_MECHS &&
@@ -964,6 +971,12 @@ export function validEvent(e) {
       Number.isSafeInteger(e.killer) &&
       e.killer >= 0 &&
       e.killer < MAX_ARENA_MECHS &&
+      (e.killerTeam === 0 || e.killerTeam === 1) &&
+      validPid(e.victimId) &&
+      Number.isInteger(e.victimHeroIdx) && e.victimHeroIdx >= 0 && e.victimHeroIdx < HERO_ROSTER.length &&
+      Number.isSafeInteger(e.combo) && e.combo >= 1 &&
+      Number.isSafeInteger(e.shutdown) && e.shutdown >= 0 &&
+      typeof e.firstBlood === 'boolean' &&
       ['opp', 'bot'].includes(e.victim)
     );
   }
@@ -976,7 +989,31 @@ export function validEvent(e) {
       e.reason.length < 48
     );
   }
-  if (e.k === 'fx') return typeof e.fx === 'string' && e.fx.length < 16 && validPid(e.who);
+  if (e.k === 'fx') {
+    if (typeof e.fx !== 'string' || e.fx.length >= 16 || !validPid(e.who)) return false;
+    const data = e.c;
+    if (e.fx === 'towerShot' || e.fx === 'siege' || e.fx === 'breach') {
+      return Number.isInteger(data) && data >= 0 && data < ARENA_BASES.length + ARENA_TURRETS.length;
+    }
+    if (e.fx === 'boss') {
+      if (!Number.isInteger(data?.index) || !ARENA_NEUTRAL_CAMPS[data.index]?.isBoss ||
+          typeof data.enraged !== 'boolean') return false;
+      return data.phase === 'claim' ? data.team === 0 || data.team === 1 :
+        (data.phase === 'soon' || data.phase === 'spawn') && data.team === null;
+    }
+    // Zero is the radius-free event sent by previous versions.
+    if (e.fx === 'mine' || e.fx === 'shield') return num(data) && data >= 0 && data <= 1024;
+    if (e.fx === 'wake') return num(data?.angle) && Math.abs(data.angle) <= Math.PI + .001 &&
+      num(data.distance) && data.distance >= 0 && data.distance <= 1024;
+    if (e.fx === 'wave' || e.fx === 'takeoff') {
+      if (!num(data?.radius) || data.radius <= 0 || data.radius > 1024) return false;
+      if (e.fx === 'takeoff') return (data.team === 0 || data.team === 1) &&
+        Number.isInteger(data.heroIdx) && data.heroIdx >= 0 && data.heroIdx < HERO_ROSTER.length;
+      return typeof data.style === 'string' && data.style.length < 16 &&
+        typeof data.color === 'string' && /^#[0-9a-f]{6}$/i.test(data.color);
+    }
+    return true;
+  }
   return false;
 }
 
@@ -990,6 +1027,7 @@ export function validMeta(m) {
     Number.isSafeInteger(m.inputEpoch) &&
     ['countdown', 'playing', 'over'].includes(m.phase) &&
     typeof m.paused === 'boolean' &&
+    (m.waitingForScreen === undefined || typeof m.waitingForScreen === 'boolean') &&
     num(m.countdown) &&
     (m.winner === null || (Number.isSafeInteger(m.winner) && m.winner >= -1 && m.winner < MAX_ARENA_MECHS)) &&
     typeof m.reason === 'string' &&

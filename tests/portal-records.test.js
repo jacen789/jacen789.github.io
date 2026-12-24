@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { syncProgress } from '../portal/js/portal-records.js';
-import { STORY_KEYS } from '../shared/story-records.js';
+import { STORAGE_KEYS } from '../shared/arena-storage.js';
 
-test('portal labels classic scores, prioritizes story results and clears removed records', (t) => {
+test('portal shows real progress and clears invalid counters', (t) => {
   function textElement() {
     return {
       textContent: '',
@@ -13,8 +13,7 @@ test('portal labels classic scores, prioritizes story results and clears removed
     };
   }
   const card = textElement();
-  const classic = textElement();
-  const elements = { 'stat-hexa-isle': card, 'classic-stat-hexa-isle': classic };
+  const elements = { 'stat-star-core-arena': card };
   const records = new Map();
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   t.after(() => {
@@ -28,19 +27,14 @@ test('portal labels classic scores, prioritizes story results and clears removed
     value: { getItem: key => records.get(key) ?? null },
   });
 
-  const key = STORY_KEYS['hexa-isle'];
-  for (const invalid of [null, '{', '{"bestScore":0}']) {
-    records.set('hexa_isle_v1', JSON.stringify({ bestScore: 99, bestPerfects: 4 }));
-    records.set(key, JSON.stringify({ v: 1, runs: 5, best: 3, chapters: 1 }));
-    syncProgress();
-    assert.equal(card.textContent, '护舟 5 艘 最少往返 3 趟');
-    assert.equal(classic.textContent, '最高 99 完美六契 4');
+  const key = STORAGE_KEYS.career;
+  records.set(key, JSON.stringify({ v: 1, matches: 8, wins: 6 }));
+  syncProgress();
+  assert.equal(card.textContent, '已完成 8 场 获胜 6 场');
+  for (const invalid of ['{', '{"v":1,"matches":5,"wins":6}', '{"v":2,"matches":8,"wins":1}', null]) {
     records.set(key, invalid);
     syncProgress();
-    assert.equal(card.textContent, '经典 · 最高 99 完美六契 4');
-    records.set('hexa_isle_v1', invalid);
-    syncProgress();
     assert.equal(card.textContent, '');
-    assert.equal(classic.textContent, '');
   }
+  syncProgress();
 });

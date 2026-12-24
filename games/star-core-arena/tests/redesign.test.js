@@ -112,7 +112,7 @@ function createFakeElement() {
 
 test('redesign legacy wording scan finds zero mech/tail/prism/equipment leftovers', () => {
   const relFiles = [
-    'games/star-core-arena/classic.html',
+    'games/star-core-arena/index.html',
     'games/star-core-arena/manifest.webmanifest',
     'games/star-core-arena/README.md',
     'games/star-core-arena/css/tokens.css',
@@ -582,7 +582,9 @@ test('renderBattlePoster renders Kunlun battle record with core module and clean
       maxLen: 88,
       maxCombo: 4,
       durationSec: 185,
+      multiplayer: true,
       players: [
+        { team: 1, heroIdx: 6, name: '另一方', kills: 3, deaths: 3, assists: 1, damageDealt: 1140, maxLen: 68 },
         { team: 0, heroIdx: 4, name: '测试指挥官', kills: 7, deaths: 1, assists: 5, damageDealt: 1850, maxLen: 88, isSelf: true, mvpBadge: 'MVP' },
       ],
     },
@@ -590,6 +592,10 @@ test('renderBattlePoster renders Kunlun battle record with core module and clean
   );
 
   assert.ok(canvas, 'renderBattlePoster should return a canvas');
+  assert.ok(canvas.height < canvas.width);
+  assert.ok(texts.includes('玩家战绩 · 2 人'));
+  assert.ok(texts.indexOf('我') >= 0 && texts.indexOf('我') < texts.indexOf('敌方'));
+  assert.ok(texts.includes('我方  20') && texts.includes('12  敌方'));
   const joined = texts.join('\n');
   assert.equal(joined.includes('昆仑对战'), true);
   assert.equal(joined.includes('磐石灵印'), true);

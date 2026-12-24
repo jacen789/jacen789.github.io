@@ -19,7 +19,9 @@ export function syncMechMaxHp(mech, resetFull = false) {
   const newMax = getHeroMaxHp(heroIdx, getMechLength(mech), mech.coreMod ?? 0);
   const oldMax = mech.maxHp || newMax;
   mech.maxHp = newMax;
-  if (resetFull || !Number.isFinite(mech.hp)) {
+  if (mech.dead) {
+    mech.hp = 0;
+  } else if (resetFull || !Number.isFinite(mech.hp)) {
     mech.hp = newMax;
     mech.combatDelay = 0;
     mech.hitFlashTimer = 0;
@@ -32,7 +34,9 @@ export function syncMechMaxHp(mech, resetFull = false) {
 }
 
 export function healMech(world, mech, amount = 0, popupColor = '#4ade80', caster = null) {
-  if (!mech || !(amount > 0)) return 0;
+  // A hit can synchronously cause a lethal shield reflection. Ignore
+  // lifesteal after death before it reaches health or the match ledger.
+  if (!mech || mech.dead || !(amount > 0)) return 0;
   syncMechMaxHp(mech, false);
   const effMult = (mech.woundTimer || 0) > 0 ? (SKILL_CONFIG.woundHealMult || 0.55) : 1;
   const effAmount = amount * effMult;
@@ -54,7 +58,8 @@ export function healMech(world, mech, amount = 0, popupColor = '#4ade80', caster
     }
     if (mech.id === world.localMechId) {
       world.pushSound('heal');
-      world.addPopup(mech.x, mech.y - 26, `+${gained} HP`, popupColor, 1.0, 0.9);
+      world.addPopup(mech.x, mech.y, '+' + gained, popupColor, 1, .68,
+        { channel: 'heal', targetId: mech.id, amount: gained });
     } else if (caster && caster.id === world.localMechId) {
       world.pushSound('heal');
     }
@@ -97,19 +102,9 @@ export function checkLocalTierPopup(world, mech) {
     mech.growthTier = t.tier;
     const prevMajor = LENGTH_TIERS[prevIdx]?.majorTier || 1;
     const isMajorUp = t.majorTier > prevMajor;
-    const msg = t.level >= 25
-      ? '👑 5阶5级满级至尊！神君降临！'
-      : isMajorUp
-        ? `${t.icon} 突破 ${t.majorName}（${t.label}）！全技能威能进阶！`
-        : `📈 升至 ${t.label}（${t.lvLabel} · 威能 +${Math.round((t.scale - 1) * 100)}%）`;
-    world.addPopup(
-      mech.x,
-      mech.y - 46,
-      msg,
-      isMajorUp ? '#f472b6' : '#fde047',
-      isMajorUp ? 1.48 : 1.24,
-      isMajorUp ? 1.85 : 1.35
-    );
+    if (mech.id === world.localMechId && isMajorUp) {
+      world.addPopup(mech.x, mech.y, t.majorName, '#ffe088', 1.15, .9);
+    }
     if (isMajorUp || t.level >= 25) {
       if (typeof world.addShockwave === 'function') {
         world.addShockwave(mech.x, mech.y, 155, t.majorTier >= 4 ? '#fde047' : '#38bdf8', 'ring', { radius: 18, alpha: 0.95 });
@@ -227,7 +222,7 @@ export function stripTail(world, target, count, attackerId, ringColor = '#fb7185
   if (world && target.id === world.localMechId) {
     target.growthTier = getMechTier(target).tier;
   } else if (world && attackerId === world.localMechId && popupPrefix) {
-    world.addPopup(target.x, target.y - 16, `${popupPrefix}-${drained}能!`, ringColor, 1.04, 0.85);
+    world.addPopup(target.x, target.y, `失去${drained}灵力`, ringColor, 1.04, 0.85);
   }
   return drained;
 }

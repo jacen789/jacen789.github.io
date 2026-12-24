@@ -1,4 +1,6 @@
+import { teamPalette } from '../core/roster.js';
 import {
+  RIVER_BANKS,
   ARENA_BASES,
   ARENA_BUSHES,
   ARENA_FOUNTAINS,
@@ -7,7 +9,6 @@ import {
   ARENA_TURRETS,
   CANVAS_W,
   MECHA_PICKUP_TYPES,
-  TEAM_BLUE,
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
@@ -29,8 +30,8 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
   roundRectPath(ctx, 0, 0, mmW, mmH, 10);
   ctx.clip();
 
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.16)';
-  ctx.lineWidth = 5;
+  ctx.strokeStyle = 'rgba(181, 210, 212, 0.2)';
+  ctx.lineWidth = 176 * sx;
   ctx.beginPath();
   ctx.moveTo(200 * sx, (WORLD_H - 200) * sy);
   ctx.lineTo((WORLD_W - 200) * sx, 200 * sy);
@@ -42,16 +43,14 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
   ctx.lineTo((WORLD_W - 200) * sx, 200 * sy);
   ctx.stroke();
 
-  ctx.strokeStyle = 'rgba(34, 211, 238, 0.22)';
-  ctx.lineWidth = 7;
+  ctx.lineCap = 'round';
+  ctx.fillStyle = 'rgba(34, 211, 218, 0.34)';
   ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.lineTo(mmW, mmH);
-  ctx.stroke();
+  for (const p of RIVER_BANKS) ctx.lineTo(p.x * sx, p.y * sy);
+  ctx.fill();
 
   for (const f of world.fountains || ARENA_FOUNTAINS) {
-    const isBlue = f.team === TEAM_BLUE;
-    ctx.fillStyle = isBlue ? 'rgba(56, 189, 248, 0.24)' : 'rgba(244, 63, 94, 0.24)';
+    ctx.fillStyle = teamPalette(f.team, myTeam).color + '40';
     ctx.beginPath();
     ctx.arc(f.x * sx, f.y * sy, Math.max(5.5, (f.r || 140) * sx), 0, Math.PI * 2);
     ctx.fill();
@@ -76,8 +75,7 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
   const structs = world.structures?.length ? world.structures : [...(ARENA_BASES || []), ...(ARENA_TURRETS || [])];
   for (const st of structs) {
     if (!st) continue;
-    const isBlue = st.team === TEAM_BLUE;
-    const col = st.destroyed ? 'rgba(100, 116, 139, 0.45)' : (isBlue ? '#38bdf8' : '#fb7185');
+    const col = st.destroyed ? 'rgba(100, 116, 139, 0.45)' : teamPalette(st.team, myTeam).color;
     const stX = st.x * sx;
     const stY = st.y * sy;
     const stR = st.kind === 'base' ? 5.2 : 3.6;
@@ -115,28 +113,48 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
     if (!camp) continue;
     const cx = camp.x * sx;
     const cy = camp.y * sy;
-    const isBoss = camp.kind === 'tyrant' || camp.kind === 'overlord';
-    if (!camp.alive) {
-      ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
-      ctx.lineWidth = 1;
+    if (camp.isBoss) {
+      // A four-point star cannot be mistaken for an allied player, even
+      // when the cyan boss moves to the near end of the opposite view.
+      const r = Math.max(7, mmW * .05);
       ctx.beginPath();
-      ctx.arc(cx, cy, isBoss ? 4.2 : 2.3, 0, Math.PI * 2);
-      ctx.stroke();
-      if (isBoss && (camp.respawnTimer || 0) > 0) {
-        ctx.font = '700 7.5px system-ui, sans-serif';
+      if (camp.alive) {
+        for (let i = 0; i < 8; i++) {
+          const a = i * Math.PI / 4;
+          const reach = i % 2 ? r * .46 : r;
+          ctx.lineTo(cx + Math.cos(a) * reach, cy + Math.sin(a) * reach);
+        }
+        ctx.closePath();
+        ctx.fillStyle = camp.color;
+        ctx.strokeStyle = '#071923';
+        ctx.lineWidth = 2.5;
+        ctx.stroke();
+        ctx.fill();
+        ctx.strokeStyle = camp.accent;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      } else {
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fillStyle = '#071923';
+        ctx.fill();
+        ctx.strokeStyle = camp.color;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+        ctx.font = '700 ' + Math.round(r * 1.2) + 'px system-ui, sans-serif';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        ctx.fillStyle = camp.color || '#f59e0b';
-        ctx.fillText(String(Math.ceil(camp.respawnTimer)), cx, cy + 0.5);
+        ctx.fillStyle = camp.accent;
+        ctx.fillText(String(Math.ceil(camp.respawnTimer ?? camp.firstSpawn)), cx, cy, r * 1.7);
       }
     } else {
-      ctx.fillStyle = camp.color || '#f59e0b';
       ctx.beginPath();
-      ctx.arc(cx, cy, isBoss ? 3.8 : 2.6, 0, Math.PI * 2);
-      ctx.fill();
-      if (isBoss) {
-        ctx.strokeStyle = '#ffffff';
-        ctx.lineWidth = 0.8;
+      ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);
+      if (camp.alive) {
+        ctx.fillStyle = camp.color;
+        ctx.fill();
+      } else {
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.45)';
+        ctx.lineWidth = 1;
         ctx.stroke();
       }
     }
@@ -231,7 +249,7 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
 
   for (const unit of world.minions || []) {
     if (!unit.alive) continue;
-    ctx.fillStyle = unit.team === myTeam ? '#59e5ff' : '#ff795f';
+    ctx.fillStyle = teamPalette(unit.team, myTeam).color;
     ctx.fillRect(unit.x * sx - 1.5, unit.y * sy - 1.5, 3, 3);
   }
   let local = null;
@@ -241,7 +259,7 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
       if (sn.id === world.localMechId) local = sn;
       const dx = sn.x * sx;
       const dy = sn.y * sy;
-      ctx.strokeStyle = sn.team === myTeam ? 'rgba(56, 189, 248, 0.55)' : 'rgba(251, 113, 133, 0.45)';
+      ctx.strokeStyle = teamPalette(sn.team, myTeam).color + '91';
       ctx.lineWidth = 1.2;
       ctx.beginPath();
       ctx.moveTo(dx - 2.4, dy - 2.4);
@@ -260,16 +278,25 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
     const ex = sn.x * sx;
     const ey = sn.y * sy;
     const eAng = sn.angle || 0;
-    ctx.strokeStyle = isAlly ? '#bae6fd' : '#fda4af';
+    ctx.strokeStyle = teamPalette(sn.team, myTeam).light;
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     ctx.moveTo(ex, ey);
     ctx.lineTo(ex + Math.cos(eAng) * 7.5, ey + Math.sin(eAng) * 7.5);
     ctx.stroke();
 
-    ctx.fillStyle = isAlly ? '#38bdf8' : '#f43f5e';
+    // The roof colours and score are fixed across both views. Shapes
+    // indicate allegiance, including when two players compare their maps.
+    const size = sn.kind !== 'bot' ? 4.4 : 3.6;
+    ctx.fillStyle = teamPalette(sn.team, myTeam).color;
     ctx.beginPath();
-    ctx.arc(ex, ey, sn.kind !== 'bot' ? 4.4 : 3.6, 0, Math.PI * 2);
+    if (isAlly) ctx.arc(ex, ey, size, 0, Math.PI * 2);
+    else {
+      ctx.moveTo(ex, ey + size * 1.27);
+      ctx.lineTo(ex + size * 1.17, ey - size);
+      ctx.lineTo(ex - size * 1.17, ey - size);
+      ctx.closePath();
+    }
     ctx.fill();
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1.0;
@@ -280,21 +307,25 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
     const pulse = 0.5 + 0.5 * Math.sin((world.elapsed || 0) * 6);
     const px = local.x * sx;
     const py = local.y * sy;
-    ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+    ctx.fillStyle = 'rgba(255, 216, 107, 0.22)';
     ctx.beginPath();
     ctx.moveTo(px, py);
     ctx.arc(px, py, 16, local.angle - 0.36, local.angle + 0.36);
     ctx.closePath();
     ctx.fill();
 
-    ctx.fillStyle = `rgba(226, 168, 75, ${0.34 + pulse * 0.26})`;
+    ctx.fillStyle = `rgba(56, 189, 248, ${0.48 + pulse * 0.26})`;
     ctx.beginPath();
     ctx.arc(px, py, 7.6, 0, Math.PI * 2);
     ctx.fill();
+    ctx.strokeStyle = teamPalette(myTeam, myTeam).light;
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
 
     ctx.save();
     ctx.translate(px, py);
     ctx.rotate(local.angle || 0);
+    ctx.scale(1.34, 1.34);
     ctx.fillStyle = '#fde047';
     ctx.strokeStyle = '#0f172a';
     ctx.lineWidth = 1.2;
@@ -309,21 +340,6 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
     ctx.restore();
   }
 
-  ctx.fillStyle = 'rgba(7, 12, 22, 0.88)';
-  ctx.fillRect(0, 0, mmW, 15);
-  ctx.font = '700 8.5px system-ui, sans-serif';
-  ctx.textBaseline = 'middle';
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#fde047';
-  ctx.fillText('▲我', 6, 7.5);
-  ctx.fillStyle = '#38bdf8';
-  ctx.fillText('●友', 32, 7.5);
-  ctx.fillStyle = '#fb7185';
-  ctx.fillText('●敌', 57, 7.5);
-  ctx.fillStyle = '#e2a84b';
-  ctx.textAlign = 'right';
-  ctx.fillText('峡谷图', mmW - 6, 7.5);
-
   const tk = 9;
   ctx.strokeStyle = 'rgba(226, 168, 75, 0.88)';
   ctx.lineWidth = 2;
@@ -337,13 +353,15 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
   ctx.restore();
 }
 
-export function drawMinimap(ctx, rendererState, world, myTeam, camLeft, camTop, viewW, viewH, topBarClearance = 16, canvasW = CANVAS_W) {
+export function drawMinimap(ctx, rendererState, world, myTeam, camLeft, camTop, viewW, viewH, topBarClearance = 16, canvasW = CANVAS_W, uiScale = 1) {
   const isPortrait = canvasW < 900;
-  const mmSize = isPortrait ? 148 : (topBarClearance > 96 ? 124 : 154);
+  // Match the hit area to the drawing. A map scaled down to 55 CSS pixels
+  // makes it hard to tell the local marker from a wave of soldiers.
+  const compact = canvasW / uiScale < 780;
+  const mmSize = Math.round(Math.max((compact ? 84 : 96) * uiScale, isPortrait ? 148 : topBarClearance > 96 ? 124 : 154));
   const mx = isPortrait ? 14 : 18;
-  const my = isPortrait
-    ? Math.max(88, Math.round((topBarClearance || 96) + 6))
-    : (topBarClearance > 96 ? Math.max(76, Math.min(108, Math.round(topBarClearance - 16))) : 12);
+  const my = isPortrait || canvasW / uiScale < 543
+    ? Math.max(88, Math.round((topBarClearance || 96) + 6)) : Math.round(8 * uiScale);
   rendererState.minimapRect.x = mx;
   rendererState.minimapRect.y = my;
   rendererState.minimapRect.w = mmSize;
@@ -355,6 +373,7 @@ export function drawMinimap(ctx, rendererState, world, myTeam, camLeft, camTop, 
       mc.width = mmSize * 2;
       mc.height = mmSize * 2;
       rendererState.minimapCanvas = mc;
+      rendererState.minimapLastMs = -1;
       rendererState.minimapCtx = mc.getContext('2d');
     }
     const mctx = rendererState.minimapCtx;

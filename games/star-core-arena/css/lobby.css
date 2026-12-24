@@ -11,10 +11,6 @@
     backdrop-filter: none;
     overflow: hidden;
 
-    &:has(#solo-team-red.active) {
-      --team-light: #ffae9b;
-      --team-haze: #882844;
-    }
   }
   .launch-card {
     --accent: #98e2d9;
@@ -27,7 +23,7 @@
     grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
     color: #f3f9ff;
   }
-  .launch-card button, #back-to-story {
+  .launch-card button, #back-to-library {
     min-width: 44px;
     min-height: 44px;
     color: #d4e7fa;
@@ -41,9 +37,9 @@
     touch-action: manipulation;
     transition: border-color .16s, background-color .16s;
   }
-  .launch-card button:hover, #back-to-story:hover { color: white; border-color: var(--accent) }
+  .launch-card button:hover, #back-to-library:hover { color: white; border-color: var(--accent) }
   .launch-card button.active { border-color: var(--accent); color: #cbecff; background: #17699657 }
-  .moba-header, .moba-footer, .start-actions, #solo-team-row {
+  .moba-header, .moba-footer, .start-actions {
     display: flex;
     align-items: center;
     gap: 10px;
@@ -64,7 +60,7 @@
   }
   .moba-header h1 svg { color: var(--main) }
   .moba-header small { color: #a5bcd4; font: 600 12px/1.5 var(--story-font); letter-spacing: .2em }
-  .moba-header .lobby-audio-btn, #back-to-story {
+  .moba-header .lobby-audio-btn, #back-to-library {
     position: relative;
     display: grid;
     place-items: center;
@@ -145,7 +141,7 @@
   .hero-stage-info { text-shadow: 0 1px 5px #061225, 0 0 16px #040a17; max-width: 56% }
   .pilot-type, .hero-spot-badges { display: flex; align-items: center; gap: 12px }
   .pilot-type { font-size: 14px; font-weight: 700; color: var(--team-light); letter-spacing: .15em }
-  .pilot-type span + span, .hero-wall-badge { border-left: 1px solid #a7c7e578; padding-left: 12px }
+  .pilot-type span + span, #hero-spot-wall { border-left: 1px solid #a7c7e578; padding-left: 12px }
   #hero-spot-name {
     margin: 7px 0 10px;
     font-size: clamp(36px, min(4.2vw, 7.2cqh), 66px);
@@ -220,7 +216,7 @@
   .mission {
     border-radius: 12px;
     padding: clamp(14px, 2cqh, 28px) 16px;
-    background: linear-gradient(90deg, #09363b, #0b222a90 49%, #09131f00), url('../kunlun.webp') right 92% / 110% auto;
+    background: linear-gradient(90deg, #062830fa, #071d26bc 49%, #0929231c), url('../art/valley.webp') center / 230% auto;
   }
   .mission h2 { font-family: var(--story-font); color: #ffedc7; font-size: clamp(19px, 1.66vw, 26px); letter-spacing: .035em; text-shadow: 0 1px 5px #061225 }
   .mission h2 span { margin-right: 6px; color: var(--team-light); font: italic 850 1.15em/1 system-ui }
@@ -246,6 +242,8 @@
   }
   .growth { flex: 1; margin-bottom: clamp(12px, 2.1cqh, 26px); border-bottom: 1px solid var(--line); padding-bottom: 6px }
   .growth summary { line-height: 44px; color: var(--accent); cursor: pointer; font-size: 14px }
+  #hero-spot-counter { color: #ffdb9d }
+  #hero-spot-growth { padding-top: 10px; border-top: 1px solid var(--line); color: var(--accent) }
 
   #core-mod-bar .active { border-color: var(--main); color: var(--main); background: #5b401f99 }
   #core-desc { min-height: 3.3em }
@@ -255,10 +253,6 @@
     padding-block: 8px max(8px, env(safe-area-inset-bottom));
   }
   .moba-footer button { white-space: nowrap }
-  #solo-team-row { gap: 5px }
-  #solo-team-row button::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #45baff; margin-right: 5px }
-  #solo-team-row .red::before { background: #ff7587 }
-  #solo-team-row .red.active { border-color: #f86a80; background: #fd55731c; color: #ffb1c1 }
   .start-actions { margin-left: auto }
   .start-actions button { padding: 12px 20px; font-size: 15px }
   #btn-start {
@@ -275,12 +269,21 @@
   }
   #btn-start:hover { background: #ffda94 }
   #btn-start span { font-size: 19px; line-height: 1 }
-  #controls-guide {
-      width: min(490px,94vw); max-height: min(86dvh, 620px); overflow-y: auto; overscroll-behavior: contain;
-      background: #101e30; color: white; margin: auto;
-      border-radius: 14px; border: 1px solid var(--line); padding: 18px 20px;
-    }
-  #controls-guide::backdrop { background: #030710bf }
+}
+#controls-guide {
+  width: min(490px, 94vw);
+  max-height: min(86dvh, 620px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #101e30;
+  color: white;
+  margin: auto;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  padding: 18px 20px;
+}
+#controls-guide::backdrop { background: #030710bf }
+@layer overlays {
   #controls-guide h3 { margin: 16px 0 4px; color: var(--accent); font-size: 16px }
   #controls-guide p { color: #c7d5e5; line-height: 1.75; margin-top: 8px; font-size: 14px }
   #controls-guide button { margin-top: 20px }
@@ -304,7 +307,7 @@
     .moba-stage { grid-template-columns: 1.1fr 1fr; gap: 14px }
     .loadout { padding-left: 14px }
     .hero-spot-badges { flex-direction: column; align-items: start; gap: 3px; font-size: 12px }
-    .hero-wall-badge { padding-left: 0; border: none }
+    #hero-spot-wall { padding-left: 0; border: none }
     #hero-roster-grid { gap: 7px }
     .hero-card strong { font-size: 11px }
     .hero-card.selected::after { padding: 1px 3px 1px 5px; font-size: 11px }
@@ -351,7 +354,6 @@
       gap: 5px;
       padding: 5px 0 max(6px, env(safe-area-inset-bottom));
     }
-    #solo-team-row button { flex: 1 }
     .start-actions { grid-column: 1 / -1; margin: 0 }
     .start-actions button { flex: 1; padding: 6px 3px }
     #btn-start { flex: 1.4; padding-inline: 6px; font-size: 14px; gap: 5px }
@@ -369,7 +371,7 @@
     .mission { display: flex; flex-wrap: wrap; align-items: center; column-gap: 8px }
     .moba-stage { height: calc(100% - 10px); margin-block: 5px; gap: 10px; grid-template-columns: 1.02fr 1fr }
     .moba-footer button, .start-actions button { padding: 4px 8px; font-size: 13px }
-    .moba-footer, .start-actions, #solo-team-row { gap: 4px }
+    .moba-footer, .start-actions { gap: 4px }
     .hangar { gap: 6px; padding-top: 1px }
     .hero-stage-banner { min-height: 79px; padding: 6px 9px; border-radius: 2px 13px }
     .hero-stage-info { max-width: 78% }
@@ -411,21 +413,6 @@
 }
 
 @layer components {
-  .duel-mode-row {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    margin-top: 8px;
-    & > span {
-      font-size: 11px;
-      color: #94a3b8;
-    }
-  }
-  .duel-mode-btns {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-  }
   kbd {
     background: rgba(255, 255, 255, 0.08);
     border: 1px solid rgba(255, 255, 255, 0.18);
@@ -569,7 +556,7 @@
   #assist-hint {
     bottom: 66px;
     min-height: 36px; min-width: auto; justify-content: center;
-    font-size: 13px; font-weight: 800; padding: 6px 16px; touch-action: manipulation;
+    padding: 6px 16px; touch-action: manipulation;
     color: #1c1306;
     background: linear-gradient(135deg, #f9d582, #dfa03f);
     border: 1px solid #ffeab8;
@@ -590,7 +577,6 @@
   #btn-attack.assisted #attack-title { font-size: 15px; letter-spacing: .05em; font-weight: 800 }
   #btn-attack.assisted .aa-combo-pip { width: 7px; height: 4px; background: #211707 }
   #btn-attack.assisted .aa-combo-pip.lit { background: #ffe28e; box-shadow: 0 0 5px #ffdd76 }
-  #btn-attack.assisted #attack-icon { font-size: 16px; line-height: 1 }
   .app-shell.touch-attacking .hud-hero-bar { opacity: .9 }
   #overlay-gameover .overlay-card.compact { max-width: min(620px, 96%) }
   #overlay-gameover .go-actions { margin: 16px 0 6px; gap: 8px }
@@ -603,7 +589,7 @@
   #go-stats .go-mvp-hero { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
   #go-stats .go-mvp-dmg { font-size: 13px }
   @container (max-height: 500px) {
-    #assist-hint { bottom: 58px; font-size: 12px; min-height: 32px; min-width: auto; padding: 4px 12px }
+    #assist-hint { bottom: 58px; padding: 4px 12px }
     #overlay-gameover .overlay-card.compact { padding: 12px 16px }
     #overlay-gameover .go-actions { margin: 10px 0 0 }
     #overlay-gameover .go-actions button { font-size: 14px; padding-inline: 8px }
@@ -613,7 +599,7 @@
   }
   @container (max-width: 660px) {
     .app-shell .hud-hero-bar { width: 184px; left: 45% }
-    #assist-hint { left: 45%; font-size: 11.5px; min-height: 30px; min-width: auto; padding: 4px 11px }
+    #assist-hint { left: 45%; padding: 4px 11px }
     #overlay-gameover .go-actions { flex-wrap: wrap }
     #overlay-gameover .kbd-hint { display: none }
   }
@@ -657,4 +643,135 @@
   color: #b6dbff;
   text-underline-offset: .3em;
   margin-top: 8px;
+}
+
+@layer overlays {
+  #try-skill {
+    position: absolute;
+    right: 3%;
+    bottom: 6%;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    background: #062531ed;
+    border-color: #b0e5d6bf;
+    color: #c6f8f1;
+    box-shadow: 0 3px 9px #00162052;
+    padding-inline: 15px;
+  }
+  #try-skill:hover { background: #104d55 }
+}
+#practice {
+  /* The first pointer can arrive during the dialog entrance. Keep the
+     projection fixed from the first frame so the ground cannot slide. */
+  scale: none;
+  transition-property: opacity, display, overlay;
+  width: min(844px, 96vw);
+  height: min(630px, 94dvh);
+  max-width: calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right) - 10px);
+  max-height: 96dvh;
+  background: #081f29;
+  border: 1px solid #8acece61;
+  border-radius: 16px;
+  color: #f5fafc;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  box-shadow: 0 16px 80px #01040788;
+  touch-action: manipulation;
+}
+#practice[open] {
+  display: grid;
+  grid-template: auto minmax(0,1fr) auto auto / minmax(0,1fr);
+}
+#practice::backdrop { background: #031017d9 }
+@layer overlays {
+  #practice header, #practice-keys {
+    display: flex;
+    align-items: center;
+    gap: clamp(5px, 1vw, 12px);
+    padding: clamp(4px, 1.4vh, 12px);
+  }
+  #practice h2 {
+    margin-inline: 1% auto;
+    color: #ffedc7;
+    font: 700 clamp(15px, 2.6vw, 21px)/1.25 var(--story-font);
+  }
+  #practice-close { color: var(--accent); border-color: #8ce4d692 }
+  #practice-field, #practice-keys {
+    user-select: none;
+    -webkit-touch-callout: none;
+    touch-action: none;
+  }
+  #practice-field { width: 100%; height: 100%; min-height: 0; cursor: crosshair }
+  #practice-keys button {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: .38em;
+    padding-inline: 0;
+    min-height: clamp(46px, 8vh, 60px);
+  }
+  #practice-keys .active { background: #24534f; color: #fff5d4; border-color: #a2e8d6 }
+  #practice-keys kbd { color: #95b3bd; font: 600 .85em/1 system-ui }
+  #practice-help {
+    margin: 0 0 clamp(5px, 1.5vh, 12px);
+    color: #afc7d3;
+    font-size: clamp(12px, 1.8vw, 14px);
+    text-align: center;
+  }
+}
+@layer responsive {
+  @media (max-width: 600px) {
+    #practice-keys button { flex-direction: column; gap: 3px; padding-block: 8px }
+    #practice header button { padding-inline: 9px }
+  }
+  @media (max-height: 500px) {
+    #try-skill { bottom: 4px; right: 6px; padding-inline: 10px; gap: 2px }
+    #practice { height: 96dvh }
+    #practice header, #practice-keys { padding-block: 3px }
+    #practice-help { line-height: 1.2 }
+    #practice-keys button { flex-direction: row; padding-block: 0 }
+  }
+}
+
+/* Shared control fonts are unlayered. Only the compact controls override them. */
+#btn-resume:disabled { opacity: .52; cursor: wait }
+#practice button { font: 600 clamp(12px, 1.8vw, 15px)/1.25 system-ui }
+#assist-hint { font: 700 clamp(11.5px, 1.85vw, 14px)/1.35 system-ui }
+@media (max-width: 600px) {
+  #practice-keys kbd { display: none }
+}
+@media (orientation: landscape) and (min-width: 540px) and (max-height: 540px) {
+  /* One row keeps the red side's southwest approach visible. */
+  .app-shell:has(#assist-hint:not([hidden])) #hud-hero-bar {
+    left: auto;
+    right: calc(50% + 46px);
+    bottom: max(6px, env(safe-area-inset-bottom));
+    transform: none;
+    width: clamp(134px, 50% - 164px, 220px);
+    min-height: 44px;
+    justify-content: center;
+    padding-inline: 4px;
+  }
+  #assist-hint {
+    left: calc(50% - 40px);
+    bottom: max(6px, env(safe-area-inset-bottom));
+    width: clamp(98px, 50% - 182px, 186px);
+    transform: none;
+    padding: 2px 5px;
+    border-radius: 12px;
+    text-wrap: balance;
+    white-space: normal;
+  }
+  .hero-bar-identity { gap: 3px }
+  .hero-bar-right .hero-recover-tag { display: none }
+}
+@media (max-width: 700px) and (orientation: landscape) {
+  .hero-bar-dot { display: none }
+  .hero-bar-meta { gap: 2px; font-size: 10px }
+  .hero-tier-badge { padding-inline: 3px }
+  .hero-len-pill { font-size: 9px; gap: 2px }
+  #hud-mech-name { font-size: 11px }
 }

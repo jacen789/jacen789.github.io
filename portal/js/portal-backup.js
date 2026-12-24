@@ -1,4 +1,4 @@
-import { exportRecords, restoreRecords, syncProgress } from './portal-records.js?v=42';
+import { exportRecords, restoreRecords, syncProgress } from './portal-records.js?v=46';
 import { downloadBlob } from '../../shared/app-kit.js';
 import { gameStorage } from '../../shared/game-storage.js';
 
@@ -16,7 +16,7 @@ export function bindBackup() {
       : error instanceof DOMException ? '无法读写，请检查文件和浏览器存储权限。' : error.message;
   }
   function showRestored({ added, skipped }) {
-    status.textContent = `已恢复 ${added} 款，保留本机已有战绩 ${skipped} 款。`;
+    status.textContent = `已恢复 ${added} 项，保留本机已有记录 ${skipped} 项。`;
     syncProgress();
   }
   function openBackup() {
@@ -35,7 +35,7 @@ export function bindBackup() {
     try {
       downloadBlob(
         new Blob([exportRecords(getStorage())], { type: 'application/json' }),
-        'game-records-' + new Date().toISOString().slice(0, 10) + '.json',
+        'kunlun-records-' + new Date().toISOString().slice(0, 10) + '.json',
         30000
       );
       status.textContent = '已请求下载，请妥善保存备份。';

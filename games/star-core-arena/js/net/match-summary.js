@@ -1,30 +1,12 @@
-import { DEFAULT_HERO_IDX, TEAM_BLUE, TEAM_RED } from '../core/constants.js';
+import { TEAM_BLUE, TEAM_RED } from '../core/constants.js';
 import { computeMatchScore } from '../core/match-score.js';
 import { getTeamBase } from '../engine/objectives.js';
 import { getMechLength } from '../engine/unit.js';
 
 export function buildMatchSummary(ctrl) {
   const w = ctrl.world;
-  const plist = Array.isArray(ctrl.players) && ctrl.players.length >= 2
-    ? ctrl.players
-    : [
-        {
-          id: 0,
-          name: ctrl.playerName(0),
-          color: ctrl.profiles?.[0]?.color ?? DEFAULT_HERO_IDX,
-          coreMod: ctrl.profiles?.[0]?.coreMod ?? 0,
-          team: TEAM_BLUE,
-        },
-        {
-          id: 1,
-          name: ctrl.playerName(1),
-          color: ctrl.profiles?.[1]?.color ?? 1,
-          coreMod: ctrl.profiles?.[1]?.coreMod ?? 0,
-          team: ctrl.duelCoop ? TEAM_BLUE : TEAM_RED,
-        },
-      ];
   const winTeam = Number.isInteger(ctrl.match?.winnerTeam) ? ctrl.match.winnerTeam : -1;
-  const players = plist.map((p) => {
+  const players = ctrl.players.map((p) => {
     const mech = w?.getHumanMech?.(p.id);
     const st = w?.duelStats?.[p.id] || {};
     const len = mech ? getMechLength(mech) : 5;
@@ -54,6 +36,7 @@ export function buildMatchSummary(ctrl) {
     .sort((a, b) => computeMatchScore(b) - computeMatchScore(a));
   return {
     duration: Math.round(ctrl.match?.simTime || 0),
+    teamKills: [...(w.teamKills ?? [0, 0])],
     mvpId: sortedWin[0]?.id ?? null,
     svpId: sortedLose[0]?.id ?? null,
     players,
@@ -63,7 +46,7 @@ export function buildMatchSummary(ctrl) {
 export function evaluateMatchWin(ctrl) {
   const m = ctrl.match;
   const w = ctrl.world;
-  if (!m || !w) return;
+  if (!m || !w || m.phase !== 'playing') return;
   const tk = Array.isArray(w.teamKills) ? w.teamKills : [0, 0];
   const blueBase = getTeamBase(w, TEAM_BLUE);
   const redBase = getTeamBase(w, TEAM_RED);
@@ -76,10 +59,10 @@ export function evaluateMatchWin(ctrl) {
     m.reason = '双方基地灵玉同归于尽';
   } else if (redDead) {
     winTeam = TEAM_BLUE;
-    m.reason = '🔵 蓝队摧毁红方基地灵玉！';
+    m.reason = '灵玉被击破';
   } else if (blueDead) {
     winTeam = TEAM_RED;
-    m.reason = '🔴 红队摧毁蓝方基地灵玉！';
+    m.reason = '灵玉被击破';
   } else {
     return;
   }
@@ -92,7 +75,6 @@ export function evaluateMatchWin(ctrl) {
   m.phase = 'over';
   m.summary = ctrl.buildSummary();
   ctrl.onStopBGM();
-  ctrl.readyFlags = [false, false];
   for (const p of ctrl.players || []) p.ready = false;
   ctrl.history.push({ round: m.round, winner: m.winner, k0: tk[0], k1: tk[1], reason: m.reason });
   if (ctrl.history.length > 6) ctrl.history.shift();
@@ -104,4 +86,7 @@ export function evaluateMatchWin(ctrl) {
   ctrl.syncState();
   ctrl.sendOver();
   ctrl.broadcast(true);
+  // Freeze this result first. A departure may change the teams for the rematch.
+  ctrl._hostBroadcastLobby();
+  ctrl.showReady();
 }

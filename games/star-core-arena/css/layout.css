@@ -124,3 +124,115 @@
     .overlay, .side-panel { backdrop-filter: none; }
   }
 }
+
+/* The same button moves between the lobby, field, dialogs and turn notice. */
+.screen-mode-btn, .screen-mode-toast {
+  background: #0d2332eb;
+  border: 1px solid #aadcee40;
+  color: #e7f9ff;
+  border-radius: 3em;
+  font: 600 13px/1.2 var(--fx-font-sans);
+  white-space: nowrap;
+}
+.screen-mode-btn {
+  min-width: 40px;
+  min-height: 40px;
+  flex: none;
+  cursor: pointer;
+  padding: 0 10px;
+  font-size: 18px;
+  touch-action: manipulation;
+}
+.screen-mode-btn:hover { border-color: var(--ice) }
+.screen-mode-btn--exit { font-size: 13px; background: #154761 }
+.screen-mode-btn--corner {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 10px);
+  right: calc(env(safe-area-inset-right) + 12px);
+  z-index: 25;
+}
+.screen-mode-toast {
+  position: fixed;
+  bottom: calc(env(safe-area-inset-bottom) + 16px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 110;
+  max-width: 94vw;
+  padding: 10px 15px;
+  pointer-events: none;
+}
+@media (pointer: coarse) {
+  .screen-mode-btn { min-width: 44px; min-height: 44px }
+}
+
+/* Keep the first frame of a narrow cold start free of live controls. */
+@media (orientation: portrait) {
+  [data-screen-stage] { visibility: hidden; pointer-events: none }
+}
+[data-landscape-only] {
+  position: fixed;
+  inset: 0;
+  max-width: none;
+  max-height: none;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: max(16px,env(safe-area-inset-top)) 14px max(12px,env(safe-area-inset-bottom));
+  border: 0;
+  background: radial-gradient(ellipse at 50% 31%,#17444945,#01131caa 74%), #071a24 url(../kunlun.webp) center/cover;
+  color: #fff5dc;
+  text-align: center;
+  overflow: auto;
+}
+[data-landscape-only]::backdrop { background: #071a24 }
+[data-landscape-only][open] { display: flex }
+.turn-panel { max-width: 100%; margin: auto; padding-block: 12px }
+.turn-eyebrow { color: #edca84; letter-spacing: .2em; font-size: 14px }
+.turn-eyebrow::before, .turn-eyebrow::after {
+  content: '';
+  display: inline-block;
+  width: 2em;
+  vertical-align: middle;
+  margin-inline: 12px;
+  border-top: 1px solid #edca8488;
+}
+.turn-map {
+  position: relative;
+  width: clamp(130px,52vw,260px);
+  aspect-ratio: 1.78;
+  margin: clamp(36px,8dvh,80px) auto clamp(20px,4dvh,44px);
+  border: 3px solid #f4d89e;
+  border-radius: 18px;
+  background: #142924 url(../art/valley.webp) center/cover;
+  box-shadow: 0 16px 47px #010e17b3, inset 0 0 0 5px #091b25;
+}
+.turn-map svg {
+  position: absolute;
+  left: -15%;
+  top: -27%;
+  width: 31%;
+  color: #ffdc95;
+  filter: drop-shadow(0 3px 2px #042024);
+}
+#landscape-title { font: 700 clamp(26px,7.5vw,42px)/1.5 var(--story-font); letter-spacing: .1em }
+[data-touch="true"] .turn-wide, [data-touch="false"] .turn-touch { display: none }
+#landscape-help { color: #c4dcdc; font-size: clamp(14px,3.8vw,17px); line-height: 1.8; margin: 10px auto 20px }
+.turn-panel a, [data-landscape-actions] button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 46px;
+  padding: 9px 24px;
+  font-size: 15px;
+  border-radius: 11px;
+  text-decoration: none;
+}
+.turn-panel a { color: #a1d6ef; margin-top: 8px }
+[data-landscape-actions] button { min-width: 160px; background: #ffdd99; color: #262010 }
+[data-landscape-actions]:has([hidden]) + a { border: 1px solid #a1d6ef66 }
+[data-landscape-status] { font-size: 13px; min-height: 1.5em; color: #f2da9b }
+@media (max-height: 470px) {
+  .turn-map { display: none }
+  #landscape-title { margin-top: 12px }
+  .turn-panel { padding: 0 }
+}

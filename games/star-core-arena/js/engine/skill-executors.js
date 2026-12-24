@@ -1,6 +1,5 @@
 import {
   CORE_MODULES,
-  HEAD_R,
   SKILL_CONFIG,
   SKILL_TYPES,
   TEAM_BLUE,
@@ -9,9 +8,11 @@ import {
   WORLD_W,
 } from '../core/constants.js';
 import { clamp, normalizeAngle } from '../core/math.js';
+import { getFrostRadius, hasLandingImpact, pulseStrength } from '../core/valley.js';
 import { isSameTeam } from '../core/roster.js';
 import {
-  applyMagneticAimAssist,
+  shotOrigin,
+  tacticalDirection,
   findAutoAimAngle,
   isMechIntangible,
 } from '../core/skill-targeting.js';
@@ -30,29 +31,9 @@ import {
 } from './combat.js';
 import { destroyDecoy, dropBlazeMine, spawnDecoyFor } from './hazards.js';
 import { damageFieldTarget, damageStructure, fieldTargets } from './objectives.js';
+import { emitShockwave } from './world-vfx.js';
 
-export function emitShockwave(world, x, y, maxRadius, color, style = 'ring', opts = {}) {
-  if (!world) return;
-  if (typeof world.addShockwave === 'function') {
-    world.addShockwave(x, y, maxRadius, color, style, opts);
-  } else if (Array.isArray(world.shockwaves)) {
-    world.shockwaves.push({
-      x,
-      y,
-      radius: opts.radius ?? 14,
-      maxRadius,
-      color,
-      style,
-      alpha: opts.alpha ?? 0.9,
-      ...(opts.decay != null ? { decay: opts.decay } : {}),
-      ...(opts.speed != null ? { speed: opts.speed } : {}),
-    });
-  }
-}
-
-export function getFrostRadius(mech) {
-  return Math.round(SKILL_CONFIG.frostRadius * getMechTier(mech).scale);
-}
+export { emitShockwave, getFrostRadius };
 
 const _frostFxFallback = { frosted: false, slowMult: 1, cdSlow: 0 };
 
@@ -70,7 +51,7 @@ export function getFrostEffect(world, target) {
     if (!caster || caster === target || caster.dead || (caster.frostTimer || 0) <= 0) continue;
     if (isSameTeam(target, caster)) continue;
     const cTier = getMechTier(caster);
-    const fR = Math.round(SKILL_CONFIG.frostRadius * cTier.scale);
+    const fR = getFrostRadius(caster);
     const dx = target.x - caster.x;
     const dy = target.y - caster.y;
     if (dx * dx + dy * dy < fR * fR) {
@@ -117,24 +98,21 @@ export function emitPulseWave(world, caster) {
   const tier = getMechTier(caster);
   const evo = tier.evoStage || 0;
   const radius = Math.round(SKILL_CONFIG.pulseRadius * tier.scale);
-  const strength = Math.round(SKILL_CONFIG.pulseStrength * (1 + (tier.scale - 1) * 0.6));
+  const strength = pulseStrength(caster);
   const slowDur = tier.pulseSlowDur || SKILL_CONFIG.pulseSlowDur || 0.35;
 
-  emitShockwave(world, caster.x, caster.y, radius, '#fb7185', 'pulse', { radius: 18, alpha: 0.94, decay: 2.0 });
+  emitShockwave(world, caster.x, caster.y, radius, '#fb7185', 'thunder', { radius: 18, alpha: 0.94, decay: 2.0, team: casterTeam });
   world.addGroundDecal?.(caster.x, caster.y, radius * 0.62, 'crack', '#e2a84b', 5.0);
   world.spawnBurst(caster.x, caster.y, '#fb7185', 14, 1, { shape: 'spark', secondary: '#fecdd3', speedMin: 110, speedSpan: 190 });
   if (caster.id === world.localMechId) {
     world.pushSound('slay');
     world.pushShake(6, 0.2);
   }
-  if (world.duelMode) {
-    world.pushNetFx('pulse', caster.playerId >= 0 ? caster.playerId : -1, caster.x, caster.y);
-  }
 
   const pulseDmg = 18 + evo * 3;
   for (const other of [...world.mechs]) {
     if (!world.mechs.includes(other) || other === caster || isSameTeam(caster, other) || isMechIntangible(other)) continue;
-    queuePulseKnockback(other, caster, strength, radius, caster.id);
+    queuePulseKnockback(other, caster, strength, radius, caster.id, world);
     if (Math.hypot(other.x - caster.x, other.y - caster.y) <= radius) {
       const res = damageMech(world, other, pulseDmg, caster.id, '被震荡裂波击杀', { color: '#fb7185', mode: 'cut' });
       if (world.state !== 'playing') return;
@@ -208,7 +186,7 @@ export function stepGhostSiphon(world, mech, dt) {
   if (mech.ghostSiphonCd > 0) return;
 
   const casterTeam = mech.team ?? TEAM_RED;
-  const hitR = HEAD_R + 14;
+  const hitR = SKILL_CONFIG.ghostContactRadius;
   const hitR2 = hitR * hitR;
 
   let phasedTarget = null;
@@ -242,9 +220,9 @@ export function stepGhostSiphon(world, mech, dt) {
   mech.ghostSiphonCd = tier.ghostSiphonCd || SKILL_CONFIG.ghostSiphonCd || 0.65;
   const siphonDmg = Math.round(13 + evo * 2);
   world.addVfxArc?.(phasedTarget.x, phasedTarget.y, mech.x, mech.y, '#10b981', 'siphon', 0.30);
-  const res = damageMech(world, phasedTarget, siphonDmg, mech.id, '被幽影穿刺收割', { color: '#10b981', mode: 'cut' });
-  if (world.state !== 'playing') return;
-  if (!res.killed && !res.blocked && world.mechs.includes(phasedTarget)) {
+  const res = damageMech(world, phasedTarget, siphonDmg, mech.id, '被五尾掠影击倒', { color: '#10b981', mode: 'cut', feat: 'ghost' });
+  if (!res.dmg || world.state !== 'playing') return;
+  if (!res.killed && world.mechs.includes(phasedTarget)) {
     phasedTarget.woundTimer = Math.max(phasedTarget.woundTimer || 0, 2.5);
   }
 
@@ -269,8 +247,7 @@ export function stepGhostSiphon(world, mech, dt) {
   }
   if (mech.id === world.localMechId) {
     world.pushSound('graze');
-    const cdTxt = totalCdGain > 0 ? ` · -${totalCdGain.toFixed(1)}s Q/E` : '';
-    world.addPopup(mech.x, mech.y - 18, `👻 穿身汲能 +1灵力${cdTxt}`, '#6ee7b7', 1.0, 0.9);
+    world.addPopup(mech.x, mech.y, '穿身 +1', '#6ee7b7', 1.0, 0.9);
   }
   world.spawnBurst(mech.x, mech.y, '#10b981', 10, 1, { shape: 'shard', secondary: '#a7f3d0' });
 }
@@ -310,7 +287,7 @@ export function blastOpposingRadius(world, cx, cy, ownerId, team, opts = {}, cas
   const dmg = opts.dmg || 0;
   const col = opts.color || '#7dd3fc';
   const style = opts.style || 'ring';
-  emitShockwave(world, cx, cy, r, col, style, { radius: 14, alpha: 0.92 });
+  emitShockwave(world, cx, cy, r, col, style, { radius: 14, alpha: 0.92, team });
   const burstShape = (style === 'frost' || style === 'shadow') ? 'shard' : 'spark';
   world.spawnBurst(cx, cy, col, 14, 1, { shape: burstShape });
 
@@ -326,12 +303,13 @@ export function blastOpposingRadius(world, cx, cy, ownerId, team, opts = {}, cas
       if (hitSet) hitSet.add(other.id);
       const effDmg = isRepeat ? Math.max(1, Math.round(dmg * repeatMult)) : dmg;
       const effStrip = isRepeat ? 0 : stripSegs;
-      if (push > 0 && !isRepeat) queuePulseKnockback(other, { x: cx, y: cy }, push, r, ownerId);
+      if (push > 0 && !isRepeat) queuePulseKnockback(other, { x: cx, y: cy }, push, r, ownerId, world);
       if (effDmg > 0) {
         const res = damageMech(world, other, effDmg, ownerId, `${opts.icon || '💥'} 被技能冲击击杀`, {
           color: col,
           mode: 'cut',
           ownerTeam: team,
+          volley: opts.volley,
           shieldLabel: '🛡️ 护盾抵挡技能冲击!',
         });
         if (world.state !== 'playing') return;
@@ -415,6 +393,31 @@ export function blastOpposingRadius(world, cx, cy, ownerId, team, opts = {}, cas
   }
 }
 
+// Damage follows the feet. A cast can protect companions at takeoff, then
+// displace different targets on arrival. Death cancels the pending landing.
+function startLanding(world, caster, skill, scale) {
+  const radius = Math.round((skill.pulseRadius || skill.radius) * scale);
+  const x = caster.x + caster.dashVx * caster.dashTimer;
+  const y = caster.y + caster.dashVy * caster.dashTimer;
+  caster.landing = { skill, radius, x, y };
+  if (world.duelMode) {
+    world.pushNetFx('takeoff', caster.playerId ?? -1, x, y, {
+      heroIdx: caster.heroIdx, team: caster.team, radius,
+    });
+  }
+}
+
+export function finishLanding(world, caster) {
+  const landing = caster.landing;
+  caster.landing = null;
+  if (!landing || caster.dead || world.state !== 'playing') return;
+  const { skill, radius } = landing;
+  const style = { pulse_e: 'thunder', shield_q: 'shield', frenzy_q: 'emp', barrage_e: 'tide' }[skill.id];
+  blastOpposingRadius(world, caster.x, caster.y, caster.id, caster.team, {
+    ...skill, radius, style, clearArrows: skill.kind === 'dash_nova',
+  }, caster);
+}
+
 export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
   if (!world || !caster || !sk) return;
   const tier = getMechTier(caster);
@@ -425,14 +428,7 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
   const ownerId = caster.id;
   const hasDash = (sk.dashDist || 0) > 0;
   const isDirectional = kind === 'volley' || kind === 'shadow_step' || hasDash;
-  const aimProjSpeed = kind === 'volley' ? (sk.speed || SKILL_CONFIG.barrageSpeed || 740) : 0;
-  const rangeHint = Math.round((sk.range || sk.dashDist || 540) * tier.scale);
-  let baseAngle = isDirectional
-    ? (Number.isFinite(aimAngle) ? aimAngle : findAutoAimAngle(world, caster, rangeHint, aimProjSpeed))
-    : (caster.angle || 0);
-  if (Number.isFinite(aimAngle) && kind === 'volley' && caster.kind !== 'bot') {
-    baseAngle = applyMagneticAimAssist(world, caster, baseAngle, rangeHint, aimProjSpeed);
-  }
+  const baseAngle = tacticalDirection(world, caster, sk, aimAngle);
   caster.castAnimTimer = 0.22;
   if (isDirectional) {
     caster.angle = baseAngle;
@@ -443,6 +439,7 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
   world.addCastFlare?.(caster.x, caster.y, col, isDirectional ? baseAngle : null, hasDash ? 'dash' : kind);
   if (hasDash) {
     triggerUnitDash(world, caster, baseAngle, sk.dashDist, sk.dashDur || 0.18, { wallPass: Boolean(sk.wallPass) });
+    if (hasLandingImpact(sk)) startLanding(world, caster, sk, tier.scale);
   }
 
   if (kind === 'volley') {
@@ -450,13 +447,14 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
     const spread = sk.spread || 0.24;
     const maxRange = Math.round((sk.range || 540) * tier.scale);
     const half = (count - 1) * 0.5;
-    const ox = clamp(caster.x + Math.cos(baseAngle) * (HEAD_R + 8), 20, WORLD_W - 20);
-    const oy = clamp(caster.y + Math.sin(baseAngle) * (HEAD_R + 8), 20, WORLD_H - 20);
+    const { x: ox, y: oy } = shotOrigin(caster, baseAngle);
     const ownerIdx = caster.playerId >= 0 ? caster.playerId : 15;
+    const volley = sk.id === 'barrage_q' && ownerId === world.localMechId ? new Map() : null;
 
     for (let k = 0; k < count; k++) {
       const ang = normalizeAngle(baseAngle + (k - half) * spread);
       world.barrageArrows.push({
+        volley,
         x: ox,
         y: oy,
         dirX: Math.cos(ang),
@@ -506,7 +504,7 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
     }
   } else if (kind === 'team_haste' || kind === 'team_shield') {
     const tR = Math.round((sk.teamRadius || 340) * tier.scale);
-    const waveStyle = kind === 'team_shield' ? 'shield' : 'pulse';
+    const waveStyle = kind === 'team_shield' ? 'shield' : 'haste';
     emitShockwave(world, caster.x, caster.y, tR, col, waveStyle, { radius: 14, alpha: 0.88 });
     forEachAllyInRadius(world, caster.x, caster.y, team, tR, (ally) => {
       applyTacticalBuff(world, ally, sk, caster);
@@ -514,22 +512,9 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
         world.addVfxArc?.(caster.x, caster.y, ally.x, ally.y, col, 'blessing', 0.32);
       }
     });
-    if (sk.pulseRadius > 0) {
-      blastOpposingRadius(world, caster.x, caster.y, ownerId, team, {
-        radius: Math.round(sk.pulseRadius * tier.scale),
-        push: sk.push || 80,
-        slowDur: sk.slowDur || 0.6,
-        dmg: sk.dmg || 0,
-        drainCd: sk.drainCd || 0,
-        woundDur: sk.woundDur || 0,
-        color: col,
-        style: sk.id === 'frenzy_q' ? 'emp' : 'pulse',
-        icon: sk.icon,
-      }, caster);
-    }
   } else if (kind === 'emp_screen' || kind === 'pulse_slam' || kind === 'ice_nova') {
     const bR = Math.round((sk.radius || 230) * tier.scale);
-    const blastStyle = kind === 'ice_nova' ? 'frost' : kind === 'emp_screen' ? 'emp' : 'pulse';
+    const blastStyle = kind === 'ice_nova' ? 'frost' : kind === 'emp_screen' ? 'emp' : 'thunder';
     blastOpposingRadius(world, caster.x, caster.y, ownerId, team, {
       radius: bR,
       push: sk.push || 90,
@@ -582,23 +567,10 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
         }
       });
     }
-    blastOpposingRadius(world, caster.x, caster.y, ownerId, team, {
-      radius: Math.round((sk.radius || 180) * tier.scale),
-      push: sk.push || 120,
-      slowDur: sk.slowDur || 0.6,
-      dmg: sk.dmg || 0,
-      stripSegs: sk.stripSegs || 0,
-      drainCd: sk.drainCd || 0,
-      woundDur: sk.woundDur || 0,
-      clearHazards: Boolean(sk.clearHazards),
-      clearArrows: true,
-      color: col,
-      style: sk.id === 'shield_q' ? 'shield' : 'pulse',
-      icon: sk.icon,
-    }, caster);
   } else if (kind === 'stealth_dash' || kind === 'stealth_mine') {
     applyTacticalBuff(world, caster, { ghostDur: sk.ghostDur || 1.3, speedDur: sk.speedDur || 1.2, healHp: sk.healHp || 0, cdRefund: sk.cdRefund || 0, clearStun: Boolean(sk.clearStun), slot: sk.slot }, caster);
-    emitShockwave(world, caster.x, caster.y, 88, col, 'shadow', { radius: 12, alpha: 0.85, decay: 2.4 });
+    const trace = kind === 'stealth_dash' ? 'claw' : 'pinion';
+    emitShockwave(world, caster.x, caster.y, 88, col, trace, { radius: 12, alpha: 0.85, decay: 2.4 });
     world.spawnBurst(caster.x, caster.y, col, 10, 1, { shape: 'shard' });
     if (sk.teamRadius > 0 && (sk.teamSpeedDur > 0 || sk.clearStun || sk.cdRefund > 0)) {
       forEachAllyInRadius(world, caster.x, caster.y, team, Math.round(sk.teamRadius * tier.scale), (ally) => {
@@ -693,6 +665,7 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
       }
     }
     const hitSet = new Set();
+    const volley = ownerId === world.localMechId ? new Map() : null;
     for (const bp of blastPts) {
       if (world.state !== 'playing') break;
       blastOpposingRadius(world, bp.x, bp.y, ownerId, team, {
@@ -704,6 +677,7 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
         drainCd: sk.drainCd || 0,
         woundDur: sk.woundDur || 0,
         hitSet,
+        volley,
         repeatDmgMult: 0.55,
         color: col,
         style: 'shadow',
@@ -757,7 +731,6 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
                     : 'boost';
       world.pushSound(sfx);
       world.pushVibrate(10);
-      world.addPopup(caster.x, caster.y - 18, `${sk.icon || '✨'} ${sk.name}!`, col, 1.12, 1.05);
     } else if (caster.playerId >= 0) {
       world.pushNetFx('kit', caster.playerId, caster.x, caster.y, sk.slot || 0);
     }
@@ -866,10 +839,10 @@ export function applySkillToMech(world, mech, skillId, aimAngle = null) {
     greed: 'gold',
     shield: 'shield',
     decoy: 'shadow',
-    ghost: 'shadow',
-    frenzy: 'emp',
-    sniper: 'emp',
-    barrage: 'ring',
+    ghost: 'claw',
+    frenzy: 'plume',
+    sniper: 'pinion',
+    barrage: 'scale',
   };
   const ultStyle = ultStyleMap[skillId] || 'ring';
   const ultShape = (skillId === 'frost' || skillId === 'decoy' || skillId === 'ghost') ? 'shard' : 'spark';
@@ -891,7 +864,6 @@ export function applySkillToMech(world, mech, skillId, aimAngle = null) {
                 : 'boost';
       world.pushSound(sfx);
       world.pushVibrate(14);
-      world.addPopup(mech.x, mech.y - 18, `${meta.icon} ${meta.name} ${dur}s!`, meta.color, 1.22, 1.35);
     } else if (mech.playerId >= 0) {
       world.pushNetFx('skill', mech.playerId, mech.x, mech.y, Object.keys(SKILL_TYPES).indexOf(skillId));
     }

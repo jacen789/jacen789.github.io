@@ -1,3 +1,4 @@
+import { teamPalette } from '../core/roster.js';
 import { ARENA_TURRETS, TEAM_BLUE, TEAM_RED } from '../core/constants.js';
 import { lineBlockedByWalls } from '../core/math.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
@@ -38,7 +39,7 @@ export function damageMinion(world, unit, amount, team) {
   const dmg = Math.min(unit.hp, Math.max(1, Math.round(amount)));
   unit.hp -= dmg;
   unit.alive = unit.hp > 0;
-  if (!unit.alive) world.spawnBurst?.(unit.x, unit.y, unit.team === TEAM_BLUE ? '#65deff' : '#ff8465', 7, 1);
+  if (!unit.alive) world.spawnBurst?.(unit.x, unit.y, teamPalette(unit.team, world.getLocalMech?.()?.team).color, 7, 1);
   return dmg;
 }
 

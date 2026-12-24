@@ -19,8 +19,8 @@ import {
   getHeroMaxHp,
 } from '../core/constants.js';
 import { clamp, normalizeAngle } from '../core/math.js';
-import { skinFromPalette } from '../core/roster.js';
-import { initArenaNeutrals, initArenaStructures } from '../engine/objectives.js';
+import { skinFromPalette, teamPalette } from '../core/roster.js';
+import { initArenaNeutrals, initArenaStructures, updateStructureCue } from '../engine/objectives.js';
 import { getFrostEffect } from '../engine/skills.js';
 import {
   computeMechSpeed,
@@ -399,9 +399,13 @@ export class GuestSyncState {
     }
     me.kills = r.k || 0;
     me.deaths = r.d || 0;
+    if (me.dead && !r.dead) {
+      me.deathReason = '';
+      me.respawnMaxTimer = 0;
+    }
     me.dead = Boolean(r.dead);
     me.respawnTimer = me.dead ? (r.rt || 0) : 0;
-    if (me.dead) me.respawnMaxTimer = Math.max(me.respawnMaxTimer || 6, me.respawnTimer || 4.5);
+    if (me.dead) me.respawnMaxTimer = Math.max(me.respawnMaxTimer || 0, me.respawnTimer || .5);
     me.voltStunTimer = r.st || 0;
     me.streak = r.cb || 0;
     me.maxHp = getHeroMaxHp(localHeroIdx, me.netLen, localCoreMod);
@@ -634,7 +638,6 @@ export class GuestSyncState {
         const arTeam = (meta >> 4) & 1;
         const style = codeToStyle((meta >> 5) & 7);
         const caster = oi < 15 ? mechByPid.get(oi) : null;
-        const teamColor = arTeam === TEAM_RED ? '#fb7185' : '#38bdf8';
         world.barrageArrows.push({
           x: w.ar[i],
           y: w.ar[i + 1],
@@ -642,7 +645,7 @@ export class GuestSyncState {
           ownerIdx: oi,
           ownerTeam: arTeam,
           style,
-          color: ARROW_STYLE_COLORS[style] || caster?.skin?.main || teamColor,
+          color: ARROW_STYLE_COLORS[style] || caster?.skin?.main || teamPalette(arTeam, me.team).color,
           owner: oi === localId ? myId : oi === 0 ? 'player_0' : 'ai',
         });
       }
@@ -681,8 +684,7 @@ export class GuestSyncState {
       for (let i = 0; i < w.stH.length && i < world.structures.length; i++) {
         const stObj = world.structures[i];
         const nextHp = w.stH[i] ?? 0;
-        if (nextHp < stObj.hp) stObj.hitFlashTimer = 0.22;
-        else if ((stObj.hitFlashTimer || 0) > 0) stObj.hitFlashTimer = Math.max(0, stObj.hitFlashTimer - decayDt);
+        updateStructureCue(stObj, nextHp < stObj.hp, decayDt);
         stObj.hp = nextHp;
         stObj.destroyed = nextHp <= 0;
         stObj.targetHeatStacks = 0;
@@ -702,6 +704,11 @@ export class GuestSyncState {
             stObj.lockY = w.stM[i + 4] || 0;
           }
         }
+      }
+      for (const building of world.structures) {
+        const onMe = building.lockedTargetId === myId;
+        if (onMe && !building.prevLockedLocal) world.pushSound?.('turretLock');
+        building.prevLockedLocal = onMe;
       }
     }
 

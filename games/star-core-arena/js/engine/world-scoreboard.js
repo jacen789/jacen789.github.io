@@ -6,6 +6,7 @@ import {
   TEAM_BLUE,
   TEAM_RED,
 } from '../core/constants.js';
+import { teamPalette } from '../core/roster.js';
 import { computeMatchScore } from '../core/match-score.js';
 import { getMechLength, getMechTier } from './unit.js';
 
@@ -31,7 +32,7 @@ export function buildLeaderboardEntries(world) {
       heroName: hero.name,
       icon: SKILL_TYPES[hero.skill]?.icon || hero.roleIcon,
       roleLabel: hero.roleLabel,
-      color: hero.main,
+      color: teamPalette(sn.team, myTeam).color,
       team: sn.team,
       isAlly: sn.team === myTeam,
       isSelf: sn.id === world.localMechId,
@@ -68,7 +69,7 @@ export function buildLeaderboardEntries(world) {
       heroName: hero.name,
       icon: SKILL_TYPES[hero.skill]?.icon || hero.roleIcon,
       roleLabel: hero.roleLabel,
-      color: hero.main,
+      color: teamPalette(p.team, myTeam).color,
       team: p.team,
       isAlly: p.team === myTeam,
       isSelf: false,
@@ -103,7 +104,7 @@ export function buildLeaderboardEntries(world) {
       heroName: hero.name,
       icon: SKILL_TYPES[hero.skill]?.icon || hero.roleIcon,
       roleLabel: hero.roleLabel,
-      color: hero.main,
+      color: teamPalette(pTeam, myTeam).color,
       team: pTeam,
       isAlly: pTeam === myTeam,
       isSelf: false,

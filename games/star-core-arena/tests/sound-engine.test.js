@@ -166,7 +166,7 @@ test('SoundEngine throttles high-frequency combat and pickup SFX bursts', () => 
   }
 });
 
-test('HudView syncs aria-pressed & dynamic labels on toolbar toggles and surfaces achievement toasts', () => {
+test('HudView syncs aria-pressed & dynamic labels on toolbar toggles and keeps awards within the correct result panel', () => {
   const elements = new Map();
   const makeBtn = (id) => {
     const attrs = new Map();
@@ -195,10 +195,10 @@ test('HudView syncs aria-pressed & dynamic labels on toolbar toggles and surface
     return el;
   };
 
-  for (const id of ['btn-sound', 'btn-bgm', 'btn-ai', 'btn-pause', 'hud-ach-toast']) {
+  for (const id of ['btn-sound', 'btn-bgm', 'btn-ai', 'btn-pause', 'go-awards', 'duel-awards']) {
     makeBtn(id);
   }
-  elements.get('hud-ach-toast').hidden = true;
+  elements.get('duel-awards').hidden = true;
 
   const doc = {
     getElementById: (id) => elements.get(id) || null,
@@ -225,15 +225,18 @@ test('HudView syncs aria-pressed & dynamic labels on toolbar toggles and surface
   assert.equal(elements.get('btn-bgm').getAttribute('aria-pressed'), 'false');
   assert.match(elements.get('btn-bgm').getAttribute('aria-label'), /开启背景音乐/);
 
-  const shown = hud.showAchievementToast([
+  hud.renderAwards('go-awards', []);
+  hud.renderAwards('duel-awards', [
     { id: 'first_win', icon: '🏆', name: '首胜凯歌' },
     { id: 'mvp', icon: '⭐', name: '全场最佳' },
-  ], 5000);
-  assert.equal(shown, true);
-  assert.equal(elements.get('hud-ach-toast').hidden, false);
-  assert.match(elements.get('hud-ach-toast').textContent, /首胜凯歌/);
-  assert.match(elements.get('hud-ach-toast').textContent, /全场最佳/);
+  ]);
+  assert.equal(elements.get('go-awards').hidden, true);
+  assert.equal(elements.get('duel-awards').hidden, false);
+  assert.match(elements.get('duel-awards').textContent, /首胜凯歌/);
+  assert.match(elements.get('duel-awards').textContent, /全场最佳/);
 
+  hud.renderAwards('duel-awards');
+  assert.equal(elements.get('duel-awards').hidden, true);
+  assert.equal(elements.get('duel-awards').textContent, '');
   hud.destroy();
-  assert.equal(elements.get('hud-ach-toast').hidden, true);
 });

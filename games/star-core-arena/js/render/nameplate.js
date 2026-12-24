@@ -1,8 +1,37 @@
 import { roundedRectPath as roundRectPath } from '../../../../shared/canvas-path.js';
+import { TEAM_META } from '../core/constants.js';
+import { GROUND_SCALE } from '../core/valley.js';
 
 export { roundRectPath };
 
 const _trailHpState = new WeakMap();
+
+// An object whose centre has left the screen must not leave a label
+// pinned to the edge. For a visible centre, keep the entire bar legible.
+export function fitLabelX(view, x, halfWidth) {
+  if (!view.camera) return x;
+  const { camX, camZoom } = view.camera;
+  const half = view.width / (2 * camZoom);
+  if (Math.abs(x - camX) > half) return null;
+  const span = half - halfWidth * view.textScale - 5 / camZoom;
+  if (span < 0) return null;
+  return Math.max(camX - span, Math.min(camX + span, x));
+}
+
+// Labels already use projected depth. Both camera directions arrive here
+// facing forward, with HUD rectangles in logical canvas pixels.
+export function labelFits(view, x, depth, halfWidth, above, below) {
+  if (!view.camera) return true;
+  const { camX, camY, camZoom } = view.camera;
+  const cx = view.width / 2 + (x - camX) * camZoom;
+  const cy = view.height / 2 + (depth - camY * GROUND_SCALE) * camZoom;
+  const scale = camZoom * view.textScale;
+  const top = cy - above * scale, bottom = cy + below * scale;
+  if (top < 3 || bottom > view.height - 3) return false;
+  const reach = halfWidth * scale + 5;
+  return !view.hudBounds?.some(b => cx + reach > b.x && cx - reach < b.x + b.w &&
+    top < b.y + b.h + 5 && bottom > b.y - 5);
+}
 
 export function drawNameplate(ctx, x, y, opts) {
   ctx.save();
@@ -16,6 +45,7 @@ export function drawNameplate(ctx, x, y, opts) {
     attackCombo = 0,
     unit = null,
   } = opts || {};
+  const team = TEAM_META[relation === 'enemy' ? 1 : 0];
   const hasHp = Number.isFinite(hp) && Number.isFinite(maxHp) && maxHp > 0;
   const barW = relation === 'self' ? 58 : 50;
   const barH = relation === 'self' ? 6.5 : 5.5;
@@ -24,15 +54,15 @@ export function drawNameplate(ctx, x, y, opts) {
 
   if (name) {
     const labelTxt = `${aiAuto ? 'AI·' : ''}${name}`;
-    const nameFont = relation === 'self' ? '700 11px system-ui, sans-serif' : '600 10px system-ui, sans-serif';
+    const nameFont = relation === 'self' ? '700 13px system-ui, sans-serif' : '600 12px system-ui, sans-serif';
     ctx.font = nameFont;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(5, 8, 16, 0.85)';
-    ctx.strokeText(labelTxt, x, barY - 3);
-    ctx.fillStyle = relation === 'self' ? '#fef08a' : relation === 'ally' ? '#e0f2fe' : '#ffe4e6';
-    ctx.fillText(labelTxt, x, barY - 3);
+    ctx.strokeText(labelTxt, x, barY - 3, 80);
+    ctx.fillStyle = relation === 'self' ? '#fef08a' : team.light;
+    ctx.fillText(labelTxt, x, barY - 3, 80);
   }
 
   if (hasHp) {
@@ -62,13 +92,8 @@ export function drawNameplate(ctx, x, y, opts) {
 
     if (ratio > 0.01) {
       const fillW = Math.max(2.5, (barW - 2) * ratio);
-      ctx.fillStyle = ratio <= 0.28
-        ? '#fb7185'
-        : relation === 'self'
-          ? '#4ade80'
-          : relation === 'ally'
-            ? '#38bdf8'
-            : '#f43f5e';
+      // Gold frame and marker locate the pilot. Fill always encodes side.
+      ctx.fillStyle = team.color;
       roundRectPath(ctx, barX + 1, barY + 1, fillW, barH - 2, 2);
       ctx.fill();
     }
@@ -79,11 +104,7 @@ export function drawNameplate(ctx, x, y, opts) {
       ctx.fillRect(tx, barY + 1, 1, barH - 2);
     }
 
-    ctx.strokeStyle = relation === 'self'
-      ? 'rgba(253, 224, 71, 0.72)'
-      : relation === 'enemy'
-        ? 'rgba(253, 164, 175, 0.62)'
-        : 'rgba(125, 211, 252, 0.48)';
+    ctx.strokeStyle = relation === 'self' ? '#fde047b8' : team.light + '99';
     ctx.lineWidth = 0.9;
     roundRectPath(ctx, barX, barY, barW, barH, 3);
     ctx.stroke();
@@ -91,14 +112,14 @@ export function drawNameplate(ctx, x, y, opts) {
     const lvR = 7.2;
     const lvX = barX - lvR - 2;
     const lvY = barY + barH * 0.5;
-    ctx.fillStyle = relation === 'self' ? '#ca8a04' : relation === 'ally' ? '#0284c7' : '#be123c';
+    ctx.fillStyle = relation === 'self' ? '#ca8a04' : team.dark;
     ctx.beginPath();
     ctx.arc(lvX, lvY, lvR, 0, Math.PI * 2);
     ctx.fill();
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
     ctx.lineWidth = 1;
     ctx.stroke();
-    ctx.font = '800 8.5px system-ui, sans-serif';
+    ctx.font = '800 10px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';

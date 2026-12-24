@@ -2,9 +2,26 @@ import { DEFAULT_HERO_IDX, FX_PALETTE, RAINBOW, TEAM_BLUE } from '../core/consta
 import { clamp } from '../core/math.js';
 
 export function addPopup(world, x, y, text, color = '#fde047', scale = 1.0, life = 0.82, opts = null) {
+  // A volley and a stream of small heals should each read as one number.
+  // Keep the original expiry so a continuous stream never occupies a slot.
+  const channel = opts?.channel;
+  if (channel) {
+    const prev = world.popups.find(p => p.channel === channel && p.targetId === opts.targetId &&
+      p.maxLife - p.life < .28);
+    if (prev) {
+      prev.amount += opts.amount;
+      prev.text = (prev.amount > 0 ? '+' : '') + prev.amount;
+      prev.scale = Math.max(prev.scale, scale);
+      return;
+    }
+  }
   world.popups.push({
+    channel,
+    targetId: opts?.targetId,
+    amount: opts?.amount,
     x,
     y,
+    rise: 0,
     text,
     color,
     scale,
@@ -14,7 +31,7 @@ export function addPopup(world, x, y, text, color = '#fde047', scale = 1.0, life
     vy: opts?.vy,
     gravity: opts?.gravity || 0,
   });
-  if (world.popups.length > 18) world.popups.shift();
+  if (world.popups.length > 10) world.popups.shift();
 }
 
 export function addGroundDecal(world, x, y, radius, style = 'scorch', color = '#fb923c', life = 8.0) {
@@ -79,12 +96,37 @@ export function addSlashArc(world, x, y, angle, radius = 175, spread = 1.92, col
   return arc;
 }
 
+export function emitShockwave(world, x, y, maxRadius, color, style = 'ring', opts = {}) {
+  if (!world) return;
+  if (world.duelMode) {
+    // A burst may belong to an echo or a bot. Relay its real footprint
+    // instead of guessing the effect from a player ID on the guest.
+    world.pushNetFx('wave', -1, x, y, { radius: Math.round(maxRadius), style, color });
+  }
+  if (typeof world.addShockwave === 'function') {
+    world.addShockwave(x, y, maxRadius, color, style, opts);
+  } else if (Array.isArray(world.shockwaves)) {
+    world.shockwaves.push({
+      x,
+      y,
+      radius: opts.radius ?? 14,
+      maxRadius,
+      color,
+      style,
+      alpha: opts.alpha ?? 0.9,
+      ...(opts.decay != null ? { decay: opts.decay } : {}),
+      ...(opts.speed != null ? { speed: opts.speed } : {}),
+    });
+  }
+}
+
 export function addShockwave(world, x, y, maxRadius, color = '#38bdf8', style = 'ring', opts = null) {
   const sw = {
     x,
     y,
     radius: opts?.radius ?? 14,
     maxRadius: Math.max(24, maxRadius || 96),
+    team: opts?.team,
     color,
     style: style || 'ring',
     alpha: opts?.alpha ?? 0.88,
@@ -165,6 +207,8 @@ export function addAfterimage(world, mech, life = 0.24) {
     x: mech.x,
     y: mech.y,
     angle: mech.angle || 0,
+    owner: mech.id,
+    height: mech.dashTimer > 0 ? 45 * Math.sin(Math.PI * mech.dashTimer / mech.dashMaxTimer) : 0,
     heroIdx: mech.heroIdx ?? DEFAULT_HERO_IDX,
     team: mech.team ?? TEAM_BLUE,
     color: mech.skin?.main || '#38bdf8',

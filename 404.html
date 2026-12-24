@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#0b0e13">
   <meta name="robots" content="noindex">
   <meta name="referrer" content="no-referrer">
-  <title>404 · 找不到这个页面 — Jacen 的作品集</title>
+  <title>404 · 找不到这个页面 — 昆仑对战 · Jacen</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2040%2040'%20fill='%23efbc6a'%3E%3Cpath%20d='M1%2029%2018%204h9L10%2029zM13%2029l11-16h9l-11%2016zm8%207%2014-21%204%207-10%2014z'/%3E%3C/svg%3E" type="image/svg+xml">
   <style>
     :root {
@@ -38,7 +38,7 @@
       padding: var(--pad) var(--pad) clamp(18px, 5vw, 40px);
       background: linear-gradient(0deg, #131820, transparent 35%),
         linear-gradient(90deg, #0e1525 1%, #0e162bcc 50%, #101c388c 100%),
-        var(--harbor, none) 75% 52% / cover;
+        var(--valley, none) 75% 52% / cover;
       border-radius: 20px 20px 0 0;
     }
     p { display: flex; gap: .55em; align-items: center; font-weight: 700; }
@@ -113,23 +113,16 @@
       <h1>找不到这个页面</h1>
       <code id="bad-path" dir="ltr">./</code>
     </header>
-    <nav aria-label="前往首页或作品">
+    <nav aria-label="前往首页或备战">
       <a href="./index.html" id="link-home">返回首页</a>
-      <a href="./games/star-core-arena/" id="link-arena">大禹治水</a>
-      <a href="./games/hexa-isle/" id="link-hexaisle">精卫填海</a>
-      <a href="./games/orbit-metro/" id="link-orbitmetro">鹊桥相会</a>
-      <a href="./games/apex-drift/" id="link-apexdrift">夸父逐日</a>
-      <a href="./tools/camera-pwa/" id="link-camera">实景相机</a>
-      <a href="./tools/pdf-forge/" id="link-pdfforge">快印 PDF</a>
-      <a href="./tools/pixel-lab/" id="link-pixellab">光影工坊</a>
-      <a href="./tools/text-forge/" id="link-textforge">全能文本台</a>
+      <a href="./games/star-core-arena/" id="link-arena">昆仑对战</a>
     </nav>
   </main>
   <script>
     // A Pages error document is served at the missing URL, including nested paths.
     const path = location.protocol === 'file:' ? '/404.html' : location.pathname;
     const root = '../'.repeat(path.split('/').length - 2) || './';
-    document.querySelector('header').style.setProperty('--harbor', 'url("' + root + 'portal/images/harbor-900.webp")');
+    document.querySelector('header').style.setProperty('--valley', 'url("' + root + 'portal/images/star-core-arena-768.webp?v=3")');
     let label = path;
     try { label = decodeURI(path); } catch { /* A broken escape is still a valid reason to return home. */ }
     const chars = Array.from(label.replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, ''));

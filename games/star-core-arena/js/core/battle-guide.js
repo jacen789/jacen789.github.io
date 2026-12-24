@@ -23,6 +23,12 @@ export function battleGoal(structures, local) {
   return crystal ? { target: crystal, label: '摧毁敌玉' } : null;
 }
 
+export function streakLabel(count) {
+  if (count >= 8) return `${count} 连斩 · 所向披靡`;
+  if (count >= 4) return `${count} 连斩 · 势不可挡`;
+  return count === 3 ? '三连斩' : count === 2 ? '双杀' : '';
+}
+
 export function formatElapsed(seconds) {
   const whole = Math.max(0, Math.floor(seconds || 0));
   return [Math.floor(whole / 60), whole % 60].map(n => String(n).padStart(2, '0')).join(':');
@@ -52,19 +58,51 @@ export function assistPrompt(world, pilot, touch) {
   return meter + ' · 点此跟队';
 }
 
-export function pilotSummary(local, victory, assisted = false) {
+const retryTactics = {
+  pulse: '等对手踏进浅水，跳到他身后，把他震向队友。',
+  frost: '把雨留到敌人上岸，再用雨凝霜把人推回河里。',
+  blaze: '退向队友时，在追兵必经的窄口布火雷。',
+  decoy: '越墙留下狐影，等对手夹在中间再引爆。',
+  shield: '先护住身边的队友，等对手靠近再冲阵。',
+  frenzy: '先替队友挡住飞箭，再飞到追兵身后。',
+  ghost: '从墙后切入。穿过敌人后，留一步冲刺撤回。',
+  sniper: '让墙挡住对方的飞箭，隔墙瞄准后排。',
+  barrage: '等对手近身再放箭，留着翻滚越墙脱险。',
+  greed: '跟住前排，等追兵涉水再用战吼推开。',
+};
+
+// Report a result, not a button press. Other roles already have water
+// displacement and healing, both measured after the effect takes place.
+const feats = {
+  ghost: '穿身命中', shield: '格挡', blaze: '火雷命中', sniper: '隔墙命中',
+};
+
+export function pilotFeat(unit) {
+  const { ownSkill, featHits } = unit;
+  if (featHits > 1 && ownSkill === 'decoy') return '幽影共鸣叠加 ' + featHits + ' 重';
+  if (featHits > 1 && ownSkill === 'barrage') return '一轮 ' + featHits + ' 箭齐中';
+  if (feats[ownSkill] && featHits) return feats[ownSkill] + ' ' + featHits + ' 次';
+  return '';
+}
+
+export function pilotSummary(local, victory, assisted = false, foe = null) {
   if (!local) return '';
   const scores = [];
-  if (local.siegeDamage > 0) scores.push('建筑伤害 ' + Math.round(local.siegeDamage));
-  if (local.assists) scores.push('助攻 ' + local.assists + ' 次');
+  const feat = pilotFeat(local);
+  if (feat) scores.push(feat);
+  if (local.waterPushes) scores.push('借水击退 ' + local.waterPushes + ' 次');
   if (local.allyHealing > 0) scores.push('为队友恢复 ' + Math.round(local.allyHealing) + ' 点生命');
-  if (local.bursts) scores.push('触发 ' + local.bursts + ' 次灵爆');
+  if (local.siegeDamage > 0) scores.push('建筑伤害 ' + Math.round(local.siegeDamage));
+  if (!scores.length && local.bursts) scores.push('触发 ' + local.bursts + ' 次灵爆');
   if (!scores.length && local.damageDealt > 0) scores.push('造成 ' + Math.round(local.damageDealt) + ' 点伤害');
   let advice = '';
   if (!victory || !scores.length) {
     if (!local.damageDealt) advice = assisted ? '按住普攻或 J，可以自动走向目标。' : '试试跟队友一起沿金箭头攻塔。';
+    else if (!victory && foe?.hp > 0 && foe.hp <= foe.maxHp * .15) {
+      advice = '敌玉只剩 ' + Math.ceil(foe.hp / foe.maxHp * 100) + '%。下次跟小兵进门，直接打灵玉。';
+    } else if (!local.siegeDamage && local.deaths < 3) advice = '等小兵吸引塔火，再跟上拆塔。';
+    else if (retryTactics[local.ownSkill]) advice = retryTactics[local.ownSkill];
     else if (local.deaths >= 3) advice = '生命变低时，往己方灵玉方向撤。';
-    else if (!local.siegeDamage) advice = '队友在前方时，抓住机会攻击守护塔。';
     else advice = '看到红箭头时，赶回己方灵玉防守。';
   }
   return scores.slice(0, 3).join(' · ') + (scores.length && advice ? '。' : '') + advice;

@@ -1,3 +1,4 @@
+import { GROUND_SCALE } from '../core/valley.js';
 import { battleGoal } from '../core/battle-guide.js';
 import { CANVAS_H, CANVAS_W, THUMB_OCCLUSION_ZONES } from '../core/constants.js';
 import { clamp } from '../core/math.js';
@@ -5,7 +6,7 @@ import { roundRectPath } from './nameplate.js';
 
 function drawRadarMarker(ctx, wx, wy, camX, camY, zoom, strokeColor, fillColor, kind = 'enemy', canvasW = CANVAS_W, canvasH = CANVAS_H) {
   const sx = canvasW * 0.5 + (wx - camX) * zoom;
-  const sy = canvasH * 0.5 + (wy - camY) * zoom;
+  const sy = canvasH * 0.5 + (wy - camY) * zoom * GROUND_SCALE;
   if (sx >= 24 && sx <= canvasW - 24 && sy >= 24 && sy <= canvasH - 24) return;
 
   const margin = 44;
@@ -64,36 +65,6 @@ function drawRadarMarker(ctx, wx, wy, camX, camY, zoom, strokeColor, fillColor, 
   ctx.restore();
 }
 
-// Guide from the player's position, not the viewport center (touch cameras are offset).
-// This marker is drawn above the combat effects so the pilot is still easy
-// to find after a dash or an explosion in a group of ten.
-export function drawPilotMarker(ctx, local) {
-  ctx.save();
-  ctx.translate(local.x, local.y);
-  ctx.lineWidth = 3;
-  ctx.lineJoin = 'round';
-  ctx.strokeStyle = '#241a0a';
-  ctx.fillStyle = '#ffdb79';
-  ctx.beginPath();
-  ctx.moveTo(-14, -83);
-  ctx.lineTo(0, -65);
-  ctx.lineTo(14, -83);
-  ctx.closePath();
-  ctx.stroke();
-  ctx.fill();
-  ctx.lineWidth = 3.5;
-  ctx.strokeStyle = local.coverUntil && local.shieldTimer > 0 ? '#66ffd6' : '#ffdb79';
-  ctx.shadowColor = '#201606';
-  ctx.shadowBlur = 5;
-  for (let i = 0; i < 4; i++) {
-    const start = i * Math.PI / 2 + .34;
-    ctx.beginPath();
-    ctx.arc(0, 0, 34, start, start + .89);
-    ctx.stroke();
-  }
-  ctx.restore();
-}
-
 export function drawObjectiveCue(ctx, world, local, elapsed) {
   if (world._camPeek?.active || world.aiEnabled || world.state !== 'playing') return;
   const goal = battleGoal(world.structures, local);
@@ -105,7 +76,7 @@ export function drawObjectiveCue(ctx, world, local, elapsed) {
   ctx.save();
   ctx.translate(local.x, local.y);
   ctx.rotate(Math.atan2(dy, dx));
-  ctx.translate(69 + 5 * Math.sin(4 * elapsed), 0);
+  ctx.translate(93 + 5 * Math.sin(4 * elapsed), 0);
   ctx.strokeStyle = defensive ? '#fb7185' : '#ffda7c';
   ctx.lineWidth = 4;
   ctx.lineJoin = 'round';
@@ -137,7 +108,7 @@ export function drawEdgeRadar(ctx, world, myTeam, camX, camY, zoom, canvasW = CA
     if (sn.team === myTeam) continue;
     if (world.isMechStealthedFrom?.(sn, myTeam)) continue;
     const sx = canvasW * 0.5 + (sn.x - camX) * zoom;
-    const sy = canvasH * 0.5 + (sn.y - camY) * zoom;
+    const sy = canvasH * 0.5 + (sn.y - camY) * zoom * GROUND_SCALE;
     if (sx >= 24 && sx <= canvasW - 24 && sy >= 24 && sy <= canvasH - 24) continue;
     const d2 = (sn.x - camX) ** 2 + (sn.y - camY) ** 2;
     offEnemies.push({ sn, d2 });
@@ -161,7 +132,7 @@ export function drawThumbZoneAlerts(ctx, world, myTeam, camX, camY, zoom, enable
   const rightHits = [];
   const checkPoint = (wx, wy, weight = 1) => {
     const sx = canvasW * 0.5 + (wx - camX) * zoom;
-    const sy = canvasH * 0.5 + (wy - camY) * zoom;
+    const sy = canvasH * 0.5 + (wy - camY) * zoom * GROUND_SCALE;
     if (sx < 10 || sx > canvasW - 10 || sy < 10 || sy > canvasH - 10) return;
     if (sx <= zones.left.xMax * rx && sy >= zones.left.yMin * ry) {
       leftHits.push({ sx, sy, weight });
@@ -225,7 +196,7 @@ export function drawThumbZoneAlerts(ctx, world, myTeam, camX, camY, zoom, enable
 export function drawCameraPeekBadge(ctx, world, topBarClearance = 84, canvasW = CANVAS_W) {
   if (!world?._camPeek?.active) return;
   ctx.save();
-  const w = 186;
+  const w = Math.min(186, canvasW - 18);
   const h = 24;
   const x = canvasW * 0.5 - w * 0.5;
   const y = Math.max(76, Math.round((topBarClearance || 76) + 12));
@@ -239,6 +210,6 @@ export function drawCameraPeekBadge(ctx, world, topBarClearance = 84, canvasW = 
   ctx.font = '700 11.5px system-ui, -apple-system, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText('👁️ 侦察小地图 · 松手回位', canvasW * 0.5, y + h * 0.5);
+  ctx.fillText('侦察小地图 · 松手回位', canvasW * 0.5, y + h * 0.5, w - 10);
   ctx.restore();
 }

@@ -1,7 +1,7 @@
 {
-  "name": "大禹治水 · Yu Tames the Flood",
-  "short_name": "大禹治水",
-  "description": "应龙画地，玄龟负泥，大禹开山。三者合力，疏洪入海。",
+  "name": "昆仑对战 · Battle of Kunlun",
+  "short_name": "昆仑对战",
+  "description": "在弱水两岸展开 5v5 对战，选一只《山海经》神兽，随兵破塔，攻下灵玉。仅横屏运行。",
   "start_url": "./",
   "scope": "./",
   "display": "fullscreen",
@@ -34,9 +34,8 @@
   ],
   "shortcuts": [
     {
-      "name": "经典 · 昆仑对战",
-      "short_name": "昆仑对战",
-      "url": "./classic.html"
+      "name": "观看对战示范",
+      "url": "./?demo=1"
     }
   ]
 }

@@ -1,3 +1,4 @@
+import { pickGround, screenAngle } from '../core/valley.js';
 import { CANVAS_H, CANVAS_W, CONTROL_TUNING } from '../core/constants.js';
 import { mapTouchPoint } from '../core/math.js';
 
@@ -9,23 +10,23 @@ export function computeMouseWorldAngle(ctrl, clientX, clientY) {
   const local = ctrl.getLocalMech();
   if (local) {
     const cam = ctrl.getCamera();
-    const zoom = cam.camZoom || 1;
     const size = ctrl.getLogicalSize?.() || { w: CANVAS_W, h: CANVAS_H };
     const lw = size.w || CANVAS_W;
     const lh = size.h || CANVAS_H;
     const screenX = (pt.x / pt.width) * lw;
     const screenY = (pt.y / pt.height) * lh;
-    const worldX = cam.camX + (screenX - lw * 0.5) / zoom;
-    const worldY = cam.camY + (screenY - lh * 0.5) / zoom;
-    const dx = worldX - local.x;
-    const dy = worldY - local.y;
+    // Pick the visible body when covered, otherwise aim at the ground.
+    const hit = ctrl.pickTarget?.(screenX, screenY);
+    const point = hit || pickGround(screenX, screenY, cam, lw, lh);
+    const dx = point.x - local.x;
+    const dy = point.y - local.y;
     if (Math.hypot(dx, dy) < 8) return local.angle || 0;
     return Math.atan2(dy, dx);
   }
   const dx = pt.x - pt.width * 0.5;
   const dy = pt.y - pt.height * 0.5;
   if (Math.hypot(dx, dy) < 8) return null;
-  return Math.atan2(dy, dx);
+  return screenAngle(dx, dy);
 }
 
 export function createMouseCanvasHandlers(ctrl, getMouseWorldAngle) {
@@ -226,7 +227,7 @@ export function bindDesktopInput(ctrl) {
       const spec = ctrl.getSkillAimSpec(slot);
       const local = ctrl.getLocalMech();
       const cd = local?.skillCooldowns?.[slot] ?? 0;
-      if (spec?.directional && cd <= CONTROL_TUNING.phaseBuffer) {
+      if (spec && cd <= CONTROL_TUNING.phaseBuffer) {
         if (ctrl._keyAimSlot !== null && ctrl._keyAimSlot !== slot) {
           ctrl.skillButtons[ctrl._keyAimSlot]?.classList?.remove('aiming', 'pressed');
         }

@@ -1,11 +1,32 @@
 import {
+  CORE_MODULES,
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
   HERO_ROSTER,
   LENGTH_TIERS,
   MAX_ARENA_MECHS,
   ROLE_ORDER,
+  TEAM_BLUE,
+  TEAM_META,
+  TEAM_RED,
 } from './constants.js';
+
+// World team IDs never depend on a camera. Only presentation uses these
+// colours, including the lobby, combat HUD and post-match exports.
+export function teamPalette(team, viewer = TEAM_BLUE) {
+  return TEAM_META[team === viewer ? TEAM_BLUE : TEAM_RED];
+}
+
+// Keep the original standings within each group. Rank and original seats
+// still belong to the match, even when viewing it from the other side.
+export function teamRows(rows, viewer = TEAM_BLUE) {
+  return rows.slice().sort((a, b) => Number(b.team === viewer) - Number(a.team === viewer));
+}
+
+export function lineupChanged(previous, players) {
+  return Boolean(previous && players && (previous.length !== players.length ||
+    previous.some(p => !players.some(q => q.id === p.id && q.team === p.team))));
+}
 
 export function skinFromPalette(c) {
   if (!c || !c.main) return DEFAULT_HERO_SKIN;
@@ -145,28 +166,13 @@ export function isSameTeam(a, b) {
   );
 }
 
-export function assignArenaTeams(humanCount = 1, botCount = 9, duelCoop = false) {
-  const hCount = Math.max(1, Math.floor(humanCount || 1));
-  const bCount = Math.max(0, Math.floor(botCount || 0));
-  const total = hCount + bCount;
-  const targetBlue = Math.ceil(total / 2);
-  const humanTeams = [];
-  if (hCount === 1) {
-    humanTeams.push(0);
-  } else if (hCount === 2) {
-    humanTeams.push(0, duelCoop ? 0 : 1);
-  } else {
-    for (let i = 0; i < hCount; i++) {
-      humanTeams.push(duelCoop ? 0 : (i % 2));
-    }
-  }
-  const blueHumans = humanTeams.filter((t) => t === 0).length;
-  const blueBotsNeeded = Math.max(0, Math.min(bCount, targetBlue - blueHumans));
-  const redBotsNeeded = Math.max(0, bCount - blueBotsNeeded);
-  const botTeams = [];
-  for (let i = 0; i < redBotsNeeded; i++) botTeams.push(1);
-  for (let i = 0; i < blueBotsNeeded; i++) botTeams.push(0);
-  return { humanTeams, botTeams };
+// An empty field has no preferred side. In a room the first seat is
+// drawn once by the host, then the smaller human team gets the next seat.
+export function assignedTeam(players = [], random = Math.random) {
+  if (!players.length) return random() < .5 ? 0 : 1;
+  const blue = players.filter(p => p.team === 0).length;
+  const red = players.length - blue;
+  return blue === red ? players[0].team : blue < red ? 0 : 1;
 }
 
 export function getLengthTier(totalLen) {
@@ -175,4 +181,24 @@ export function getLengthTier(totalLen) {
     if (len >= LENGTH_TIERS[i].minLen) return LENGTH_TIERS[i];
   }
   return LENGTH_TIERS[0];
+}
+
+export function getMechLength(mech) {
+  if (!mech) return 1;
+  if (Number.isFinite(mech.powerLen)) {
+    return Math.max(1, Math.max(mech.powerLen, (mech.body?.length || 0) + 1));
+  }
+  return (mech.body?.length || 0) + 1;
+}
+
+export function getMechTier(mech) {
+  return getLengthTier(getMechLength(mech));
+}
+
+// Battle, cooldown ring and loadout all use the same interval. An ordinary
+// attack has its own cadence and is not sped up by the velocity seal.
+export function skillCooldown(skill, unit) {
+  const reduction = skill.id === 'frenzy' ? getMechTier(unit).frenzyCdReduction : 0;
+  const mult = CORE_MODULES[unit?.coreMod]?.cdrMult || 1;
+  return Math.round((skill.cd - reduction) * mult * 100) / 100;
 }

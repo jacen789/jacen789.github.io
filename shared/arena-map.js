@@ -1,7 +1,39 @@
+export const VALLEY_MARGIN = 400;
 export const WORLD_W = 2800;
 export const WORLD_H = 2800;
 export const TEAM_BLUE = 0;
 export const TEAM_RED = 1;
+
+// u follows the river NW -> SE, v is across it. Odd bends and even widths
+// keep the two approaches identical under a half turn.
+export function riverBend(u) {
+  return 65 * Math.sin(u / 205) + 24 * Math.sin(u / 91);
+}
+
+export function riverWidth(u) {
+  return 138 + 28 * Math.cos(u / 146) + 16 * Math.cos(u / 53);
+}
+
+export function riverPoint(u, offset = 0) {
+  const v = riverBend(u) + offset;
+  return {
+    x: WORLD_W / 2 + (u - v) * Math.SQRT1_2,
+    y: WORLD_H / 2 + (u + v) * Math.SQRT1_2,
+  };
+}
+
+export function isInRiver(x, y) {
+  const u = (x + y - (WORLD_W + WORLD_H) / 2) * Math.SQRT1_2;
+  return Math.abs((y - WORLD_H / 2 - (x - WORLD_W / 2)) * Math.SQRT1_2 - riverBend(u)) <= riverWidth(u);
+}
+
+// The portal, minimap and fallback terrain trace the same closed shoreline.
+export const RIVER_BANKS = Object.freeze([1, -1].flatMap(side =>
+  Array.from({ length: 176 }, (_, i) => {
+    const u = (i * 24 - 2100) * side;
+    return Object.freeze(riverPoint(u, side * riverWidth(u)));
+  })
+));
 
 export const ARENA_FOUNTAINS = Object.freeze([
   Object.freeze({ id: 0, team: TEAM_BLUE, x: 200, y: 2600, r: 140, healRate: 95, laserDmg: 65 }),
@@ -13,7 +45,7 @@ export const ARENA_BASES = Object.freeze([
     id: 'blue_base',
     team: TEAM_BLUE,
     kind: 'base',
-    name: '蓝方基地灵玉',
+    name: '基地灵玉',
     x: 520,
     y: 2280,
     r: 74,
@@ -28,7 +60,7 @@ export const ARENA_BASES = Object.freeze([
     id: 'red_base',
     team: TEAM_RED,
     kind: 'base',
-    name: '红方基地灵玉',
+    name: '基地灵玉',
     x: 2280,
     y: 520,
     r: 74,
@@ -46,7 +78,7 @@ export const ARENA_TURRETS = Object.freeze([
     id: 'blue_turret',
     team: TEAM_BLUE,
     kind: 'turret',
-    name: '蓝方中路防御塔',
+    name: '守护塔',
     x: 960,
     y: 1840,
     r: 44,
@@ -59,7 +91,7 @@ export const ARENA_TURRETS = Object.freeze([
     id: 'red_turret',
     team: TEAM_RED,
     kind: 'turret',
-    name: '红方中路防御塔',
+    name: '守护塔',
     x: 1840,
     y: 960,
     r: 44,

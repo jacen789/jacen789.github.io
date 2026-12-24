@@ -1,23 +1,24 @@
 import { nearestMinion } from './minions.js';
 import { battleGoal, isAssisted, STAR_HITS } from '../core/battle-guide.js';
 import { lineBlockedByWalls, normalizeAngle } from '../core/math.js';
-import { HEAD_R } from '../core/constants.js';
+import { HEAD_R, SKILL_CONFIG } from '../core/constants.js';
 import { aimAtUnit, getBasicAttackConfig, performBasicAttack } from './basic-attack.js';
 import { findNavNextWaypoint } from './nav-graph.js';
 import { deployInLane, isMechIntangible } from './unit.js';
-import { activateHeroSkill, activateRecover } from './skills.js';
+import { activateRecover, woundedCompanion } from './skills.js';
 import { damageStructure, getTeamBase, getTeamTurret } from './objectives.js';
 import { damageMech } from './damage.js';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 export function deployAtTowers(world) {
-  const slots = [0, -94, 94, -172, 172];
+  // Split the team around the eaves. Both sides use the same formation,
+  // rotated 180 degrees. Preserve the pilot's original 110-unit start.
+  const slots = [[Math.sqrt(110 ** 2 - 30 ** 2), 30], [26, -181], [120, 140], [-133, -133], [-26, 181]];
   const count = [0, 0];
   for (const unit of world.mechs) {
-    const offset = slots[count[unit.team]++];
+    const [advance, offset] = slots[count[unit.team]++];
     const anchor = getTeamTurret(world, unit.team);
-    const advance = offset === 0 ? 110 : Math.abs(offset) > 100 ? -72 : 40;
     deployInLane(unit, anchor, advance, offset);
   }
 }
@@ -33,7 +34,7 @@ export function offerCover(world, unit) {
   unit.shieldCharges = Math.max(unit.shieldCharges || 0, 2);
   unit.hasteTimer = Math.max(unit.hasteTimer || 0, 2.4);
   world.addShockwave(unit.x, unit.y, 164, '#67edd4');
-  world.addPopup(unit.x, unit.y - 52, '紧急护盾', '#83ffdc', 1.35, 1.1);
+  world.addPopup(unit.x, unit.y, '紧急护盾', '#83ffdc', 1.35, 1.1);
   world.pushSound('heal');
 }
 
@@ -59,7 +60,7 @@ function starburst(world, unit) {
   world.addShockwave(point.x, point.y, 205, '#ffd581');
   world.spawnBurst(point.x, point.y, '#ffe1a4', 26);
   world.addVfxArc(unit.x, unit.y, point.x, point.y, '#ffce72', 'lightning', .38);
-  world.addPopup(point.x, point.y - 46, '灵爆 · 获得护盾', '#ffde8c', 1.3, 1);
+  world.addPopup(point.x, point.y, '灵爆护盾', '#ffde8c', 1.3, 1);
   world.pushSound('phaseShift');
   for (const s of [...world.mechs]) {
     if (!s.dead && s.team !== unit.team && distance(point, s) <= 205) {
@@ -96,13 +97,18 @@ function approachAngle(world, unit, target) {
 
 // Auto-fire only on real, visible threats within reach. Never start a fight
 // with a neutral camp just because the player passed by it.
-function targets(world, unit, cfg) {
+function targets(world, unit, cfg, phasing) {
   const clear = s => cfg.wallPierce || !lineBlockedByWalls(unit.x, unit.y, s.x, s.y, world.obstacles);
+  let prey = null, reach = cfg.range + 95;
   let threat = null;
   let closest = cfg.range + 95;
   for (const s of world.mechs) {
     if (unit.team === s.team || isMechIntangible(s) || world.isMechStealthedFrom(s, unit.team)) continue;
     const gap = distance(unit, s);
+    if (phasing && gap < reach) {
+      prey = s;
+      reach = gap;
+    }
     if (gap >= closest || !clear(s)) continue;
     closest = gap;
     threat = s;
@@ -111,9 +117,9 @@ function targets(world, unit, cfg) {
     !s.destroyed && s.team !== unit.team && distance(s, unit) <= cfg.range + s.r - 4 && clear(s));
   if (!building && closest >= cfg.range) {
     const soldier = nearestMinion(world, unit, cfg.range);
-    if (soldier) return { threat: soldier, closest: distance(unit, soldier), building };
+    if (soldier) return { threat: soldier, closest: distance(unit, soldier), building, prey };
   }
-  return { threat, closest, building };
+  return { threat, closest, building, prey };
 }
 
 // Lushu can aid a wounded companion before an opponent enters attack range.
@@ -147,19 +153,15 @@ export function assistPilot(world, unit, dt) {
   if (!unit.following && (input.attackHeld || unit.attackCd > 0)) return null;
 
   const cfg = getBasicAttackConfig(unit);
-  const { threat, closest, building } = targets(world, unit, cfg);
+  const { threat, closest, building, prey } = targets(world, unit, cfg, unit._ghostUltTimer > 0 && unit.ghostTimer > 0);
   const engaged = threat && closest < cfg.range;
   const withdrawing = unit.following && !walking && unit.coverUntil > world.simTime;
   const companion = unit.following && !withdrawing && unit.ownSkill === 'greed'
     ? findCompanion(world, unit) : null;
-  const needsHealing = companion?.injured && companion.gap <= 330;
-  if (unit.following && !withdrawing && (threat || building || needsHealing)) {
-    // Only holding the non-directional attack delegates skills. Aiming a skill
-    // or using a mouse never hands over the player's aim.
-    const plan = world.ai.decideForMech(world, unit);
-    if (plan.skill1 && unit.skillCooldowns[0] <= 0) activateHeroSkill(world, unit, 0, plan.skillAim1);
-    if (plan.skill2 && unit.skillCooldowns[1] <= 0) activateHeroSkill(world, unit, 1, plan.skillAim2);
-    if (plan.phase && unit.skillCooldowns[2] <= 0) activateHeroSkill(world, unit, 2, plan.ultAim);
+  // Following must never spend a combat skill. Lushu can share the
+  // existing emergency recovery with a wounded ally, at its usual cost.
+  if (companion && unit.recoverCd <= 0 && woundedCompanion(world, unit)?.ratio < .46) {
+    activateRecover(world, unit);
   }
   if ((engaged || building) && unit.attackCd <= 0 && world.state === 'playing') {
     const focus = building && (!engaged || building.hp < 170);
@@ -172,6 +174,14 @@ export function assistPilot(world, unit, dt) {
   if (withdrawing) {
     const base = getTeamBase(world, unit.team);
     return { angle: approachAngle(world, unit, base), throttle: distance(unit, base) > 130 ? 1 : 0 };
+  }
+  // The five tails have to cross a body. Carry the current stride out
+  // through the far side before turning, even if the target stops moving.
+  // Ordinary stealth (including Q) never opts the player into a pursuit.
+  if (prey) {
+    const crossing = unit.ghostSiphonCd > 0 && distance(unit, prey) < SKILL_CONFIG.ghostContactRadius * 2;
+    const angle = crossing ? Math.atan2(unit.dirY, unit.dirX) : Math.atan2(prey.y - unit.y, prey.x - unit.x);
+    return { angle, throttle: 1 };
   }
   // Stay inside the 330-unit healing radius when the frontline splits.
   // Dodging a point-blank attack and answering a base alarm take precedence.
@@ -186,6 +196,26 @@ export function assistPilot(world, unit, dt) {
   }
   const goal = battleGoal(world.structures, unit)?.target;
   if (!goal) return null;
-  const stop = goal.team === unit.team ? 160 : cfg.range + goal.r - 24;
-  return { angle: approachAngle(world, unit, goal), throttle: distance(unit, goal) < stop ? 0 : 1 };
+  if (goal.team === unit.team && distance(unit, goal) < 460) {
+    // A ranged attacker can stand beyond the pilot's reach. Intercept
+    // visible attackers instead of walking into the crystal's footprint.
+    let attacker = nearestMinion(world, goal, goal.attackRange);
+    let nearest = attacker ? distance(unit, attacker) : 700;
+    for (const enemy of world.mechs) {
+      if (enemy.team === unit.team || isMechIntangible(enemy) ||
+          world.isMechStealthedFrom(enemy, unit.team) || distance(enemy, goal) > 520) continue;
+      const gap = distance(unit, enemy);
+      if (gap < nearest) {
+        nearest = gap;
+        attacker = enemy;
+      }
+    }
+    if (attacker) return { angle: approachAngle(world, unit, attacker), throttle: 1 };
+  }
+  // A long-range pilot can enter the attack circle on the far side of a
+  // ridge. Keep routing around it until the attack can actually reach.
+  const inPosition = goal.team === unit.team
+    ? distance(unit, goal) < 160
+    : building === goal && distance(unit, goal) < cfg.range + goal.r - 24;
+  return { angle: approachAngle(world, unit, goal), throttle: inPosition ? 0 : 1 };
 }

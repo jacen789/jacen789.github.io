@@ -1,33 +1,14 @@
 import {
-  ARENA_FOUNTAINS,
   DEFAULT_HERO_IDX,
   HEAD_R,
   HERO_ROSTER,
   MAX_MECH_LENGTH,
   TEAM_RED,
-  WORLD_H,
-  WORLD_W,
 } from '../core/constants.js';
-import { clamp } from '../core/math.js';
+import { getFountainSpawnPoint } from '../core/valley.js';
 import { buildBalanced5v5Roster } from '../core/roster.js';
 import { createMech } from './unit.js';
 import { syncMechMaxHp } from './combat.js';
-
-export function getFountainSpawnPoint(team, slotIndex = 0) {
-  const t = team === 1 ? 1 : 0;
-  const f = ARENA_FOUNTAINS?.[t] || ARENA_FOUNTAINS?.[0] || {
-    x: t === 1 ? WORLD_W - 200 : 200,
-    y: t === 1 ? 200 : WORLD_H - 200,
-    r: 140,
-  };
-  const centerAng = Math.atan2(WORLD_H * 0.5 - f.y, WORLD_W * 0.5 - f.x);
-  const fan = ((slotIndex % 5) - 2) * 0.34;
-  const rad = slotIndex === 0 ? 44 : 48 + (slotIndex % 2) * 30;
-  const minB = HEAD_R + 18;
-  const x = clamp(f.x + Math.cos(centerAng + fan) * rad, minB, WORLD_W - minB);
-  const y = clamp(f.y + Math.sin(centerAng + fan) * rad, minB, WORLD_H - minB);
-  return { x, y, angle: centerAng };
-}
 
 export function createBotUnit(world, x, y, heroIdx, team, length = 5) {
   const local = world.getLocalMech();
@@ -102,7 +83,7 @@ export function convertRemoteHumanToBot(world, playerId) {
   if (Array.isArray(world.activeBotSpecs)) {
     world.activeBotSpecs.push({ team: sn.team, heroIdx: sn.heroIdx, role: sn.role });
   }
-  world.showBanner(`🤖 ${oldName} 已离线，AI 接管 ${hero.name} 继续参战`, '#94a3b8', 2.4);
+  world.showBanner(`${oldName} 离线 · AI 接管${hero.name}`, '#94a3b8', 2.4);
   world.leaderboardDirty = true;
   return true;
 }
@@ -163,7 +144,7 @@ export function syncArenaRoster(world) {
 }
 
 export function queueBotRespawn(world, heroIdx, team, delaySec = 4.5, retainLen = 5) {
-  const pt = getFountainSpawnPoint(team, world.pendingSpawns.length + 1);
+  const pt = getFountainSpawnPoint(team, 0, [...world.mechs, ...world.pendingSpawns]);
   world.pendingSpawns.push({
     x: pt.x,
     y: pt.y,
@@ -214,31 +195,13 @@ export function stepPendingSpawns(world, dt) {
     const pgh = world.pendingSpawns[i];
     pgh.timer -= dt;
     if (pgh.timer <= 0) {
-      let gx = pgh.x;
-      let gy = pgh.y;
-      const tooCloseEnemyHuman = (px, py) =>
-        humans.some((h) => !h.dead && h.team !== pgh.team && Math.hypot(px - h.x, py - h.y) < 280);
-      if (tooCloseEnemyHuman(gx, gy) || world.isPointOccupied(gx, gy, HEAD_R + 10)) {
-        let safePt = null;
-        for (let k = 0; k < 12; k++) {
-          const cand = world.pickPointAroundAnchor(820, 1200, HEAD_R + 10) ||
-            world.pickPointInWorld(140, HEAD_R + 10, 420);
-          if (cand && !tooCloseEnemyHuman(cand.x, cand.y)) {
-            safePt = cand;
-            break;
-          }
-        }
-        if (safePt) {
-          gx = safePt.x;
-          gy = safePt.y;
-        } else {
-          pgh.timer = 0.5;
-          continue;
-        }
-      }
+      // The generic pickup-placement check excludes every fountain.
+      // Keep the announced spot unless a living unit has moved onto it.
+      const occupied = world.mechs.some(m => !m.dead && Math.hypot(m.x - pgh.x, m.y - pgh.y) < HEAD_R * 3);
+      const pt = occupied ? getFountainSpawnPoint(pgh.team, 0, world.mechs) : pgh;
       const timeFloor = Math.min(40, Math.floor((world.simTime || 0) / 15) * 4);
       const spawnLen = Math.max(5, Math.min(MAX_MECH_LENGTH, Math.max(pgh.retainLen || 5, timeFloor)));
-      world.mechs.push(createBotUnit(world, gx, gy, pgh.heroIdx, pgh.team, spawnLen));
+      world.mechs.push(createBotUnit(world, pt.x, pt.y, pgh.heroIdx, pgh.team, spawnLen));
       world.pendingSpawns.splice(i, 1);
       world.leaderboardDirty = true;
     }

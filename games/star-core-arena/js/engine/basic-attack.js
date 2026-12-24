@@ -13,6 +13,7 @@ import {
   WORLD_W,
 } from '../core/constants.js';
 import { clamp, lineBlockedByWalls, normalizeAngle, solveBallisticIntercept } from '../core/math.js';
+import { shotOrigin } from '../core/skill-targeting.js';
 import { isMechIntangible, queuePulseKnockback } from './unit.js';
 import { damageMech, healMech, refundCasterCd, stripTail } from './combat.js';
 import { damageFieldTarget, damageStructure, fieldTargets } from './objectives.js';
@@ -91,23 +92,39 @@ export function findBasicAttackAngle(world, caster, range = 360, projSpeed = 0, 
   return bestAng;
 }
 
-export function performBasicAttack(world, caster, aimAngle = null) {
-  if (!world || !caster || caster.dead || world.state !== 'playing') return false;
-  if ((caster.attackCd || 0) > 0) return false;
-
+// Read-only. Show the next swing or empowered bolt in the practice
+// ground without consuming a combo step, an enchantment or a cooldown.
+export function basicAttackPlan(world, caster, aimAngle = null) {
   const hero = HERO_ROSTER[caster.heroIdx ?? DEFAULT_HERO_IDX] || HERO_ROSTER[DEFAULT_HERO_IDX];
   const role = caster.role || hero?.role || 'mage';
   const cfg = ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;
   const wallPierce = hero?.basicWallPierce ?? Boolean(cfg.wallPierce);
+  const empowered = (caster.attackCombo || 0) >= 2;
+  const hasSpellblade = caster.spellbladeTimer > 0;
+  const range = empowered && cfg.empoweredRange ? cfg.empoweredRange : cfg.range;
+  const angle = Number.isFinite(aimAngle)
+    ? normalizeAngle(aimAngle)
+    : findBasicAttackAngle(world, caster, range, cfg.melee ? 0 : cfg.speed, wallPierce);
+  const bonus = COMBAT_DEPTH_CONFIG.spellbladeRoleBonus;
+  const mult = hasSpellblade && role === 'marksman' ? bonus.marksmanRangeMult : 1;
+  const radius = (cfg.radius || 7) + (empowered || hasSpellblade ? 2 : 0);
+  return { hero, role, cfg, empowered, hasSpellblade, range, angle, wallPierce, radius,
+    maxRange: Math.round(range * mult) };
+}
+
+export function performBasicAttack(world, caster, aimAngle = null) {
+  if (!world || !caster || caster.dead || world.state !== 'playing') return false;
+  if ((caster.attackCd || 0) > 0) return false;
+
+  const { hero, role, cfg, empowered, hasSpellblade, range, angle: ang, wallPierce, radius, maxRange } =
+    basicAttackPlan(world, caster, aimAngle);
   const obsList = world.obstacles || ARENA_OBSTACLES;
   const team = caster.team ?? TEAM_BLUE;
 
   // Check ambush stealth BEFORE combatDelay triggers
   const isAmbush = Boolean(world.isMechStealthedFrom?.(caster, 1 - team));
-  const hasSpellblade = (caster.spellbladeTimer || 0) > 0;
   if (hasSpellblade) caster.spellbladeTimer = 0;
 
-  const empowered = (caster.attackCombo || 0) >= 2;
   caster.attackCombo = empowered ? 0 : (caster.attackCombo || 0) + 1;
 
   const odCdMult = (caster.overdriveTimer || 0) > 0 ? (MECHA_PICKUP_TYPES.overdrive.attackCdMult || 0.78) : 1;
@@ -123,10 +140,6 @@ export function performBasicAttack(world, caster, aimAngle = null) {
     refundCasterCd(caster, sbRole.assassinCdRefund || 0.45, 2);
   }
 
-  const range = empowered && cfg.empoweredRange ? cfg.empoweredRange : cfg.range;
-  const ang = Number.isFinite(aimAngle)
-    ? normalizeAngle(aimAngle)
-    : findBasicAttackAngle(world, caster, range, cfg.melee ? 0 : cfg.speed, wallPierce);
   caster.attackAimAngle = ang;
 
   const color = hasSpellblade ? '#fde047' : empowered ? (hero.light || '#fde047') : (hero.main || '#38bdf8');
@@ -179,7 +192,7 @@ export function performBasicAttack(world, caster, aimAngle = null) {
           stripTail(world, target, sbRole.warriorStrip || 1, caster.id, '#fde047', '⚡ 破甲 ');
         }
         if (empowered && cfg.empoweredPush) {
-          queuePulseKnockback(target, caster, cfg.empoweredPush, range + 40, caster.id);
+          queuePulseKnockback(target, caster, cfg.empoweredPush, range + 40, caster.id, world);
         }
       }
       if (world.state !== 'playing') return true;
@@ -247,11 +260,9 @@ export function performBasicAttack(world, caster, aimAngle = null) {
   }
 
   // Ranged / Fast Bolt Basic Attack (Marksman / Mage / Assassin / Support)
-  const ox = clamp(caster.x + Math.cos(ang) * (HEAD_R + 6), 20, WORLD_W - 20);
-  const oy = clamp(caster.y + Math.sin(ang) * (HEAD_R + 6), 20, WORLD_H - 20);
+  const { x: ox, y: oy } = shotOrigin(caster, ang, true);
   const ownerIdx = caster.playerId >= 0 ? caster.playerId : 15;
   const mult = empowered && cfg.empoweredMult ? cfg.empoweredMult : 1.0;
-  const sbRangeMult = (hasSpellblade && role === 'marksman') ? (sbRole.marksmanRangeMult || 1.14) : 1;
   const sbSpeedMult = (hasSpellblade && role === 'marksman') ? (sbRole.marksmanSpeedMult || 1.14) : 1;
   const sbSlowDur = (hasSpellblade && role === 'marksman') ? (sbRole.marksmanSlowDur || 0.35) : 0;
   const sbCdRefund = (hasSpellblade && role === 'mage') ? (sbRole.mageCdRefund || 0.75) : 0;
@@ -265,9 +276,9 @@ export function performBasicAttack(world, caster, aimAngle = null) {
     dirY: Math.sin(ang),
     angle: ang,
     dist: 0,
-    maxRange: Math.round(range * sbRangeMult),
+    maxRange,
     speed: Math.round(cfg.speed * sbSpeedMult),
-    radius: (empowered || hasSpellblade) ? (cfg.radius || 7) + 2 : (cfg.radius || 7),
+    radius,
     dmg: Math.round(cfg.dmg * mult * spellbladeMult * ambushMult),
     stripSegs: (role === 'marksman' && empowered) ? (cfg.empoweredStrip || 1) : 0,
     slowDur: Math.max((role === 'marksman' && empowered) ? (cfg.empoweredSlow || 0.22) : 0, sbSlowDur),

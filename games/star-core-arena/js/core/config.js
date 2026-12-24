@@ -4,8 +4,8 @@ export const TILE = 40;
 export const CANVAS_W = 1600;
 export const CANVAS_H = 900;
 
-export const APP_VERSION = '139';
-export const ROOM_PROTOCOL = 'star-core-95';
+export const APP_VERSION = '140';
+export const ROOM_PROTOCOL = 'star-core-97';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const MOBA_BUFF_CONFIG = Object.freeze({
   blueCdRateMult: 1.35,
@@ -154,8 +154,8 @@ export const MECHA_AMBIENT_PICKUP_KINDS = Object.freeze(['repair', 'overdrive', 
 export const MECHA_PICKUP_TYPES = Object.freeze({
   repair: Object.freeze({
     id: 'repair',
-    label: '纳米维修箱',
-    shortLabel: '维修',
+    label: '甘露',
+    shortLabel: '回血',
     color: '#22c55e',
     accent: '#86efac',
     value: 2,
@@ -166,8 +166,8 @@ export const MECHA_PICKUP_TYPES = Object.freeze({
   }),
   overdrive: Object.freeze({
     id: 'overdrive',
-    label: '武器超载模块',
-    shortLabel: '超载',
+    label: '赤焰',
+    shortLabel: '增伤',
     color: '#f97316',
     accent: '#fdba74',
     value: 3,
@@ -180,7 +180,7 @@ export const MECHA_PICKUP_TYPES = Object.freeze({
   }),
   shield: Object.freeze({
     id: 'shield',
-    label: '偏导护盾电池',
+    label: '玄甲',
     shortLabel: '护盾',
     color: '#38bdf8',
     accent: '#bae6fd',
@@ -193,8 +193,8 @@ export const MECHA_PICKUP_TYPES = Object.freeze({
   }),
   coolant: Object.freeze({
     id: 'coolant',
-    label: '散热乘风模块',
-    shortLabel: '散热',
+    label: '清风',
+    shortLabel: '回气',
     color: '#eab308',
     accent: '#fde047',
     value: 3,
@@ -206,8 +206,8 @@ export const MECHA_PICKUP_TYPES = Object.freeze({
   }),
   salvage: Object.freeze({
     id: 'salvage',
-    label: '神兽残骸灵印',
-    shortLabel: '残骸',
+    label: '残留灵力',
+    shortLabel: '灵力',
     color: '#f59e0b',
     accent: '#fde68a',
     value: 4,
@@ -226,16 +226,14 @@ export const AI_STANCE_LABELS = Object.freeze({
 });
 
 export const TEAM_META = Object.freeze([
-  Object.freeze({ id: 0, name: '蓝队', badge: '友', color: '#38bdf8', glow: 'rgba(56, 189, 248, 0.55)' }),
-  Object.freeze({ id: 1, name: '红队', badge: '敌', color: '#f43f5e', glow: 'rgba(244, 63, 94, 0.55)' }),
+  Object.freeze({ id: 0, name: '我方', orb: '🔵', tone: 'blue', color: '#38bdf8', light: '#b6efff', dark: '#0876b2' }),
+  Object.freeze({ id: 1, name: '敌方', orb: '🔴', tone: 'red', color: '#ff5369', light: '#ffc2be', dark: '#be123c' }),
 ]);
 
 export const DUEL_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const DUEL_EMOTES = Object.freeze(['👏 精彩', '🔥 再来', '😂 差一点', '🤝 GG']);
 export const MAX_ARENA_MECHS = 10;
 export const MAX_MECH_LENGTH = 200;
-export const SKILL_Q_COOLDOWN = 6.5;
-export const SKILL_E_COOLDOWN = 11.0;
 export const HERO_SKILL_COOLDOWN = 20.0;
 export const DEFAULT_HERO_IDX = 4; // 应龙
 export const MIN_SURVIVE_SEGS = 3;
@@ -259,6 +257,8 @@ export const SKILL_CONFIG = Object.freeze({
   greedPulseGrowth: 1,
   greedPulseCdRefund: 0.4,
   greedPulseHeal: 8,
+  greedBlastRadius: 220,
+  greedBlastPush: 85,
   greedKillBonusGrowth: 2,
   greedKillCdRefund: 2.0,
   greedAiCdRate: 1.5,
@@ -309,10 +309,12 @@ export const SKILL_CONFIG = Object.freeze({
   sniperFlashLife: 0.26,
   sniperBodyStrip: 2,
   frenzyTurnMult: 1.30,
+  frenzyZapRadius: 195,
   frenzyCdRate: 1.6,
   hasteSpeedMult: 1.25,
   shieldKnockRadius: 195,
   ghostSpeedMult: 1.25,
+  ghostContactRadius: HEAD_R + 14,
   ghostSiphonCd: 0.65,
   ghostSiphonCdRefund: 0.8,
   decoySegs: 10,

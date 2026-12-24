@@ -1,28 +1,17 @@
 {
-  "name": "Jacen 的作品集 · 独立游戏与离线工具",
-  "short_name": "jacen789",
-  "description": "Jacen 的独立网页游戏与离线工具，在浏览器里玩游戏、处理照片、PDF 和文字。",
+  "name": "昆仑对战 · Jacen",
+  "short_name": "昆仑对战",
+  "description": "在弱水两岸，打一场《山海经》神兽 5v5。",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0b0e13",
-  "theme_color": "#0b0e13",
+  "background_color": "#08151f",
+  "theme_color": "#08151f",
   "shortcuts": [
-    { "name": "大禹治水 · 水流模拟", "url": "./games/star-core-arena/" },
-    { "name": "精卫填海 · 迎风投石", "url": "./games/hexa-isle/" },
-    { "name": "鹊桥相会 · 双人解谜", "url": "./games/orbit-metro/" },
-    { "name": "夸父逐日 · 追日远行", "url": "./games/apex-drift/" },
-    { "name": "实景相机 · 暗房", "url": "./tools/camera-pwa/" },
-    { "name": "快印 PDF · 证件", "url": "./tools/pdf-forge/" },
-    { "name": "光影工坊 · 图片", "url": "./tools/pixel-lab/" },
-    { "name": "全能文本台", "url": "./tools/text-forge/" }
+    { "name": "进入备战", "url": "./games/star-core-arena/" },
+    { "name": "观看示范", "url": "./games/star-core-arena/?demo=1" }
   ],
   "icons": [
-    {
-      "src": "./portal/icons/icon.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
-    }
+    { "src": "./portal/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
   ]
 }

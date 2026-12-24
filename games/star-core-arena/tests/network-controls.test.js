@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -16,10 +17,17 @@ import {
   decodeStateBin,
   encodeInputBin,
   encodeStateBin,
+  validEvent,
   validWorld,
 } from '../js/net/codec.js';
 import { buildMatchSummary } from '../js/net/match-summary.js';
 import { GuestSyncState, encodeWorldSnapshot } from '../js/net/sync.js';
+import { MultiplayerController } from '../js/net/multiplayer.js';
+import { RoomViewController } from '../js/net/room-view.js';
+import { handleNetMessage } from '../js/net/messages.js';
+import { handleIncomingClientSlot, handleClientDroppedSlot } from '../js/net/room-session.js';
+import { assignedTeam, getHeroRole, teamPalette } from '../js/core/roster.js';
+import { grantKillRewards } from '../js/engine/death-respawn.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { SoundEngine } from '../js/audio/sound-engine.js';
 import { loadPlayerProfile, savePlayerProfile } from '../js/platform/profile-store.js';
@@ -88,6 +96,273 @@ function createDomStub(ids = []) {
     createElement: (tag) => makeNode(tag),
   };
 }
+
+function linkedPlayers() {
+  const players = [{ id: 0, team: TEAM_BLUE, heroIdx: 6 }, { id: 1, team: TEAM_RED, heroIdx: 8 }];
+  const [host, guest] = players.map(({ id }) => {
+    const world = new SimulationWorld();
+    world.startMultiplayer({ players, localPlayerId: id });
+    world.state = 'playing';
+    const ctrl = new MultiplayerController({ world, bindDom: false, lobby: { $: () => null, qs: () => null } });
+    Object.assign(ctrl, {
+      host: !id, localId: id, connected: true, round: 2, players, lastHeard: performance.now(),
+      match: { phase: 'playing', round: 2, tick: 1, simTime: 1000, paused: false, inputEpoch: 0, countdown: 0, events: [] },
+    });
+    return ctrl;
+  });
+  host.clients.set(1, { connected: true, remotePhase: 0, remoteS1: 0, remoteS2: 0 });
+  const packets = [];
+  guest.transport.send = packet => {
+    const wire = packet.type === 'input' ? decodeInputBin(encodeInputBin(packet)) : packet;
+    packets.push(wire);
+    handleNetMessage(host, { ...wire, _fromId: 1 });
+  };
+  host.broadcast = () => {};
+  return { host, guest, packets, remote: host.world.getHumanMech(1) };
+}
+
+test('the host assigns the seat and ignores team requests in new and legacy guest profiles', () => {
+  const { host } = linkedPlayers();
+  host.showReady = host.transport.sendAll = () => {};
+  const seat = host.players[1];
+  const message = { type: 'profile', _fromId: 1, name: '雨师', color: 4, team: TEAM_BLUE, coop: true, explicitCoop: true };
+  handleNetMessage(host, message);
+  assert.equal(seat.name, undefined, 'no changes while playing');
+  host.match = null;
+  handleNetMessage(host, { type: 'team', team: TEAM_BLUE, _fromId: 1 });
+  handleNetMessage(host, message);
+  assert.equal(seat.name, '雨师');
+  assert.equal(seat.color, 4);
+  assert.equal(seat.team, TEAM_RED);
+  assert.equal(host.profiles[1].team, TEAM_RED);
+  handleNetMessage(host, { ...message, _fromId: 0, team: TEAM_RED });
+  assert.equal(host.players[0].name, undefined);
+  assert.equal(host.players[0].team, TEAM_BLUE);
+});
+
+test('a late ready or early state cannot make up a second seat', () => {
+  const { host, guest } = linkedPlayers();
+  host.match = null;
+  host.active = true;
+  host.players = [{ id: 0, team: TEAM_RED, ready: true }];
+  host.showReady = host.transport.sendAll = () => {};
+  handleNetMessage(host, { type: 'ready', round: host.round, ready: true, _fromId: 1 });
+  handleNetMessage(host, { type: 'ready', round: host.round, ready: false, _fromId: 0 });
+  assert.equal(host.match, null);
+  assert.equal(host.players[0].ready, true);
+  guest.players = host.players;
+  assert.equal(guest.begin(guest.newMeta(3)), false);
+  assert.equal(guest.round, 2);
+  assert.equal(guest.players.length, 1);
+});
+
+test('a mid-match departure rebalances the rematch without changing the completed game', () => {
+  const { host } = linkedPlayers();
+  host.showReady = host.status = host.syncState = host.transport.sendAll = host.transport.sendOnChannel = () => {};
+  for (const id of [2, 3]) {
+    host.clients.set(id, { id });
+    handleIncomingClientSlot(host, id);
+  }
+  const ally = host.players.find(p => p.id === 2);
+  assert.equal(ally.team, TEAM_BLUE);
+  for (const id of [1, 3]) {
+    host.clients.delete(id);
+    handleClientDroppedSlot(host, id);
+    assert.equal(host.profiles[id], undefined);
+    assert.equal(ally.team, TEAM_BLUE);
+  }
+  host.world.structures.find(s => s.kind === 'base' && s.team === TEAM_RED).hp = 0;
+  host.checkWin();
+  assert.equal(host.match.phase, 'over');
+  assert.equal(host.match.winnerTeam, TEAM_BLUE);
+  assert.equal(host.match.summary.players.find(p => p.id === 2).team, TEAM_BLUE);
+  assert.equal(ally.team, TEAM_RED);
+  assert.equal(ally.ready, false);
+  assert.equal(host.profiles[2].team, TEAM_RED);
+  assert.deepEqual(host.wins, [1, 0]);
+  host.lobby = new RoomViewController();
+  assert.ok(host.begin(host.newMeta(3)));
+  assert.deepEqual(host.wins, [0, 0]);
+  assert.equal(host.world.getHumanMech(2).team, TEAM_RED);
+});
+
+test('settlement separates round kills from series wins, kept for the same teams on rematch', () => {
+  const { host } = linkedPlayers();
+  const dom = createDomStub(['duel-status', 'duel-scoreboard', 'duel-sync-state']);
+  const lobby = new RoomViewController({ ...dom, getById: dom.getElementById });
+  const players = host.players.map(p => ({ ...p }));
+  const match = { phase: 'over', round: 5, isTeamWin: true, summary: { teamKills: [11, 8], players } };
+  host.wins = [1, 4];
+  for (const p of players) {
+    lobby.renderScoreboard({ match, localTeam: p.team, wins: host.wins, players });
+    const [ours, score, theirs] = dom.byId.get('duel-scoreboard').children;
+    assert.equal(ours.children[1].textContent, '我方击败');
+    assert.equal(theirs.children[0].textContent, '敌方击败');
+    assert.equal(score.textContent, p.team ? '8 : 11' : '11 : 8');
+    assert.ok(dom.byId.get('duel-status').textContent.includes(p.team ? '4 : 1' : '1 : 4'));
+  }
+  host.match = match;
+  host.lobby = lobby;
+  host.syncState = () => {};
+  host.players.reverse();
+  host.players[0].color = 8;
+  assert.ok(host.begin(host.newMeta(6)));
+  assert.deepEqual(host.wins, [1, 4]);
+});
+
+test('four viewers colour the same kill relative to their team and only the two involved get a highlight', () => {
+  const players = ['西风', '青峰', '远山', '明月'].map((name, id) => ({
+    id, name, color: id, team: id % 2 ? TEAM_BLUE : TEAM_RED,
+  }));
+  const { host } = linkedPlayers();
+  host.players = players;
+  host.active = true;
+  host.match.eventSeq = 0;
+  host.transport.sendAll = () => {};
+  host.world.startMultiplayer({ players, localPlayerId: 0 });
+  grantKillRewards(host.world, host.world.getHumanMech(0), host.world.getHumanMech(3));
+  host.flushWorldNetEvents(host.world.drainEvents().netEvents);
+  const kill = host.match.events.find(e => e.k === 'kill');
+  assert.ok(validEvent(kill));
+  assert.equal(validEvent({ ...kill, victimId: 10 }), false);
+  assert.equal(validEvent({ ...kill, killerTeam: 2 }), false);
+  for (const { id, team } of players) {
+    const { guest } = linkedPlayers();
+    guest.localId = id;
+    guest.players = players;
+    guest._syncRoomProfiles();
+    guest.world.startMultiplayer({ players, localPlayerId: id });
+    const entries = [];
+    guest.onKillFeed = e => entries.push(e);
+    guest.processEvents([kill, kill]);
+    assert.equal(entries.length, 1);
+    assert.equal(entries[0].killerName, '西风');
+    assert.equal(entries[0].victimName, '明月');
+    assert.equal(entries[0].isLocalInvolved, id === 0 || id === 3);
+    assert.equal(entries[0].firstBlood, true);
+    assert.equal(guest.killFeed[0].color, teamPalette(TEAM_RED, team).color);
+  }
+});
+
+test('two to ten friends stay balanced on either host side, including departures and reused slots', () => {
+  for (const first of [TEAM_BLUE, TEAM_RED]) {
+    const { host } = linkedPlayers();
+    host.showReady = host.status = host.transport.sendAll = host.transport.sendOnChannel = () => {};
+    host.players = [{ id: 0, isHost: true, color: 0, team: assignedTeam([], () => first ? .94 : .14) }];
+    host.match = null;
+    function balanced() {
+      const teams = [[], []];
+      for (const p of host.players) teams[p.team].push(getHeroRole(p.color));
+      assert.equal(host.players[0].team, first);
+      assert.ok(Math.abs(teams[0].length - teams[1].length) <= 1);
+      for (const team of teams) assert.equal(new Set(team).size, team.length);
+    }
+    for (let i = 1; i < 10; i++) {
+      host.clients.set(i, { id: i });
+      handleIncomingClientSlot(host, i);
+      balanced();
+    }
+    assert.equal(host.players[1].team, 1 - first);
+    handleIncomingClientSlot(host, 2);
+    handleIncomingClientSlot(host, 10);
+    assert.equal(host.players.length, 10);
+    const old = host.players.map(p => ({ ...p }));
+    for (const p of host.players) p.ready = true;
+    host.match = { phase: 'playing' };
+    host.world.convertRemoteHumanToBot = () => {};
+    for (const id of [1, 3, 5]) {
+      host.clients.delete(id);
+      handleClientDroppedSlot(host, id);
+    }
+    for (const p of host.players) assert.equal(p.team, old[p.id].team, 'a drop cannot move an active player');
+    host.match = { phase: 'over', summary: { players: old } };
+    host._hostBroadcastLobby();
+    balanced();
+    assert.equal(host.players.filter(p => !p.ready).length, 1);
+    for (const p of host.players) {
+      assert.equal(p.color, old[p.id].color);
+      assert.equal(p.ready, p.team === old[p.id].team);
+    }
+    host.match = null;
+    for (const id of [2, 4, 7, 8, 9]) {
+      host.clients.delete(id);
+      handleClientDroppedSlot(host, id);
+      balanced();
+    }
+    for (const id of [2, 4, 1, 5, 7, 3, 8, 9]) {
+      handleIncomingClientSlot(host, id);
+      balanced();
+    }
+  }
+});
+
+test('one guest tap between ticks survives release, cursor updates track the hold and J drops the old aim', () => {
+  const { host, guest, packets, remote } = linkedPlayers();
+  const w = host.world;
+  remote.attackCd = remote.spawnProtectTimer = 0;
+  guest.setAttackHold(true, .54);
+  guest.triggerBasicAttack(.54);
+  guest.setAttackHold(false);
+  assert.equal(packets.length, 2);
+  assert.ok(remote.input.attackQueued && !remote.input.attackHeld);
+  w.simulate(1 / 60);
+  assert.equal(remote.input.attackQueued, false);
+  assert.equal(remote.input.attackAimAngle, null);
+  const arrows = w.barrageArrows.filter(a => a.owner === remote.id);
+  assert.equal(arrows.length, 1);
+  assert.ok(Math.abs(arrows[0].angle - .54) < .001);
+  guest.setAttackHold(true, -.47);
+  guest.setAttackHold(true, -.81);
+  guest.sendInput();
+  assert.equal(packets.length, 4);
+  assert.equal(remote.input.attackAimAngle, -.81);
+  guest.setAttackHold(false);
+  guest.setAttackHold(true);
+  assert.equal(remote.input.attackAimAngle, null);
+});
+
+test('portrait pauses survive a second blocked device. Only a manual resume starts a fresh input epoch', () => {
+  const { host, guest, remote, packets } = linkedPlayers();
+  guest.setAttackHold(true, 1.3);
+  guest.triggerSkill(2, .3);
+  assert.equal(remote.input.fQueued, true);
+  host.world.getLocalMech().skillBuffers[1] = .2;
+  guest.setViewportBlocked(true);
+  const requests = packets.length;
+  guest.setViewportBlocked(true);
+  assert.equal(packets.length, requests);
+  const { world, match } = host;
+  assert.ok(match.paused && match.waitingForScreen);
+  assert.equal(world.state, 'paused');
+  assert.equal(remote.input.fQueued, false);
+  assert.equal(remote.input.attackQueued, false);
+  assert.equal(remote.input.attackAimAngle, null);
+  assert.equal(remote.input.fAimAngle, null);
+  assert.deepEqual(world.getLocalMech().skillBuffers, [0, 0, 0]);
+  const snapshot = () => decodeStateBin(encodeStateBin({
+    wins: [0, 0], meta: match, world: encodeWorldSnapshot(world, world.getLocalMech(), remote, 99),
+  })).meta;
+  assert.ok(snapshot().waitingForScreen);
+  host.setViewportBlocked(true);
+  guest.setViewportBlocked(false);
+  host.togglePause();
+  host.setPaused(false);
+  assert.ok(match.paused && match.waitingForScreen);
+  host.setViewportBlocked(false);
+  assert.ok(match.paused && !snapshot().waitingForScreen);
+  host.togglePause();
+  assert.equal(world.state, 'playing');
+  assert.equal(match.inputEpoch, 2);
+  handleNetMessage(host, { ...packets[0], _fromId: 1 });
+  assert.equal(remote.input.attackHeld, false);
+  handleNetMessage(host, { type: 'viewport', round: 1, _fromId: 1, blocked: true });
+  assert.equal(match.paused, false);
+  guest.setViewportBlocked(true);
+  assert.ok(match.paused && match.waitingForScreen);
+  host.clients.delete(1);
+  host.syncViewportPause();
+  assert.ok(match.paused && !match.waitingForScreen);
+});
 
 test('codec supports 17B/19B/21B attackAim inputs, two-range timers, and EXT_MAGIC metadata', () => {
   const pkt17 = encodeInputBin({ round: 1, epoch: 2, angle: 0.5, move: 1, phase: 0 });
@@ -192,6 +467,7 @@ test('GuestSyncState propagates coreMod maxHp, Overdrive phase, turret heat, and
   assert.equal(guestWorld.barrageArrows[0].ownerTeam, rival.team);
   const guestTurret = guestWorld.structures.find((s) => s.id === blueTurret.id);
   assert.equal(guestTurret.targetHeatStacks, 3);
+  assert.equal(guestTurret.lockedTargetId, me.id);
 
   const wall = ARENA_OBSTACLES[0];
   me.moveThrottle = 1;
@@ -255,9 +531,9 @@ test('LobbyView._getHeroWallInfo distinguishes melee wall pierce vs ranged pierc
   const decoy = HERO_ROSTER.find((h) => h.id === 'indigo_decoy');
 
   const coralInfo = lobby._getHeroWallInfo(coral);
-  assert.ok(coralInfo.label.includes('隔墙近战'), `coral_pulse should display melee wall pierce, got ${coralInfo.label}`);
-  assert.equal(lobby._getHeroWallInfo(sniper).label, '🎯 穿透弹道');
-  assert.equal(lobby._getHeroWallInfo(decoy).label, '⚡ 穿墙弹 · 越墙');
+  assert.ok(coralInfo.includes('隔墙近战'), `coral_pulse should display melee wall pierce, got ${coralInfo}`);
+  assert.equal(lobby._getHeroWallInfo(sniper), '穿墙弹道');
+  assert.equal(lobby._getHeroWallInfo(decoy), '穿墙弹 · 越墙');
 });
 
 test('HudView clearKillFeed cancels active fade/remove timers cleanly without innerHTML', () => {
@@ -312,10 +588,11 @@ test('computeMatchScore and profile-store produce consistent shared scoring and 
   const saved = savePlayerProfile({ name: 'Commander\nAlpha', hero: 6, team: TEAM_RED, coreMod: 2 }, storage);
   assert.equal(saved.name, 'Commander Al');
   assert.equal(saved.heroIdx, 6);
-  assert.equal(saved.team, TEAM_RED);
+  assert.equal('team' in saved, false, 'teams are assigned per game, never saved');
   assert.equal(saved.coreMod, 2);
 
   const loaded = loadPlayerProfile(storage);
   assert.deepEqual(loaded, saved);
-  assert.equal(APP_VERSION, '139');
+  const entry = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.equal(APP_VERSION, entry.match(/name="application-version" content="(\d+)"/)[1]);
 });

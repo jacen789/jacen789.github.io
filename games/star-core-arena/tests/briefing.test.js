@@ -46,15 +46,13 @@ test('the HUD uses the shared match clock for guests and the simulation clock fo
 });
 
 test('pre-match edits stay in the host seat until a friend joins', async () => {
-  const { applyTeamSelection, syncControllerLocalProfile } = await import('../js/net/room-session.js');
-  const occupant = { id: 0, color: 3, name: '山', team: 0, ready: false };
+  const { syncControllerLocalProfile } = await import('../js/net/room-session.js');
+  const occupant = { id: 0, color: 3, name: '山', team: 1, ready: false };
   const ctrl = {
     host: true, connected: false, localId: 0, players: [occupant], profiles: [],
     localProfile: { color: 3, name: '山', team: 0, coreMod: 0 },
     refreshSwatches() {},
-    refreshDuelModeUI() { assert.equal(occupant.team, 1); },
   };
-  applyTeamSelection(ctrl, 1);
   ctrl.localProfile.color = 6;
   ctrl.localProfile.name = '云';
   syncControllerLocalProfile(ctrl);

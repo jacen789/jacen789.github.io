@@ -1,7 +1,9 @@
 import {
+  ARENA_OBSTACLES,
   CONTROL_TUNING,
   DEFAULT_HERO_IDX,
   HERO_ROSTER,
+  HEAD_R,
   SKILL_CONFIG,
   MECH_BASE_SPEED,
   TEAM_BLUE,
@@ -9,20 +11,12 @@ import {
   WORLD_W,
   getHeroKit,
 } from './constants.js';
-import { clamp, normalizeAngle, solveBallisticIntercept } from './math.js';
-import { getLengthTier, isSameTeam } from './roster.js';
+import { clamp, clampRayEnd, normalizeAngle, raycastWallHit, solveBallisticIntercept } from './math.js';
+import { getMechTier, isSameTeam } from './roster.js';
 
 export function isMechIntangible(mech) {
   if (!mech || mech.dead) return true;
   return (mech.ghostTimer || 0) > 0 || (mech.spawnProtectTimer || 0) > 0;
-}
-
-function getUnitLength(mech) {
-  if (!mech) return 1;
-  if (Number.isFinite(mech.powerLen)) {
-    return Math.max(1, Math.max(mech.powerLen, (mech.body?.length || 0) + 1));
-  }
-  return (mech.body?.length || 0) + 1;
 }
 
 export function findAutoAimAngle(world, caster, maxRange = 580, projSpeed = 0) {
@@ -89,12 +83,27 @@ export function applyMagneticAimAssist(world, caster, angle, maxRange = 560, pro
   return assisted;
 }
 
+// A fan shares one launch point. Its arrows diverge only after launch.
+export function shotOrigin(caster, angle, basic = false) {
+  const offset = HEAD_R + (basic ? 6 : 8);
+  return {
+    x: clamp(caster.x + Math.cos(angle) * offset, 20, WORLD_W - 20),
+    y: clamp(caster.y + Math.sin(angle) * offset, 20, WORLD_H - 20),
+  };
+}
+
+export function shotEnd(world, start, angle, range, radius, wallPierce, margin = 12) {
+  const ray = clampRayEnd(start.x, start.y, angle, range, WORLD_W, WORLD_H, margin);
+  const solid = wallPierce ? null : world.obstacles || ARENA_OBSTACLES;
+  return raycastWallHit(start.x, start.y, angle, ray.len, solid, radius * .45);
+}
+
 export function getSkillAimSpec(mech, slot = 2) {
   const s = slot === 0 || slot === 1 || slot === 2 ? slot : 2;
   const hIdx = mech?.heroIdx ?? DEFAULT_HERO_IDX;
   const kit = getHeroKit(hIdx);
   const sk = kit?.[s] || kit?.[2];
-  const tier = mech ? getLengthTier(getUnitLength(mech)) : { scale: 1 };
+  const tier = mech ? getMechTier(mech) : { scale: 1 };
   const scale = tier.scale || 1;
   if (!sk) return { shape: 'aura', range: 220, spread: 0, color: '#38bdf8', directional: false, projSpeed: 0, blastRadius: 0, teamRadius: 0 };
   const color = sk.color || HERO_ROSTER[hIdx]?.main || '#38bdf8';
@@ -110,22 +119,30 @@ export function getSkillAimSpec(mech, slot = 2) {
       return { shape: 'cone', range: Math.round((SKILL_CONFIG.barrageRange || 520) * scale), spread, color, directional: true, projSpeed: SKILL_CONFIG.barrageSpeed || 740, blastRadius: 0, teamRadius: 0, wallPierce: false, id };
     }
     if (id === 'decoy') {
-      return { shape: 'cone', range: 320, spread: 0.72, color, directional: true, projSpeed: 0, blastRadius: 115, teamRadius: 0, wallPierce: true, id };
+      return { shape: 'cone', range: 520, spread: SKILL_CONFIG.decoySpread * (tier.decoyCount === 4 ? 2.7 : 2), color, directional: true, projSpeed: 0, blastRadius: tier.evoStage >= 2 ? 125 : 115, teamRadius: 0, wallPierce: true, id };
     }
-    const rMap = {
-      frost: SKILL_CONFIG.frostRadius || 255,
-      pulse: SKILL_CONFIG.pulseRadius || 280,
-      blaze: 220,
-      shield: 240,
-      ghost: 210,
-      frenzy: 260,
-      greed: SKILL_CONFIG.greedAuraRadius || 340,
-    };
-    const r = Math.round((rMap[id] || 240) * scale);
-    return { shape: 'aura', range: r, spread: 0, color, directional: false, projSpeed: 0, blastRadius: r, teamRadius: id === 'greed' ? r : 0, wallPierce: false, id };
+    // The arc and the claw require actual contact within a fixed radius.
+    // A larger blessing is never a promise of a hit in that outer ring.
+    const blastRadius = {
+      frost: Math.round(SKILL_CONFIG.frostRadius * scale),
+      pulse: Math.round(SKILL_CONFIG.pulseRadius * scale),
+      blaze: Math.round(180 * scale),
+      shield: Math.round(SKILL_CONFIG.shieldKnockRadius * scale),
+      ghost: SKILL_CONFIG.ghostContactRadius,
+      frenzy: SKILL_CONFIG.frenzyZapRadius,
+      greed: tier.evoStage >= 3 ? SKILL_CONFIG.greedBlastRadius : 0,
+    }[id] || 0;
+    const teamRadius = {
+      pulse: Math.max(260, blastRadius),
+      shield: Math.round(280 * scale),
+      frenzy: Math.round(270 * scale),
+      greed: tier.greedAuraRadius || Math.round(SKILL_CONFIG.greedAuraRadius * scale),
+    }[id] || 0;
+    return { shape: 'aura', range: Math.max(blastRadius, teamRadius), spread: 0, color, directional: false,
+      projSpeed: 0, blastRadius, teamRadius, wallPierce: false, id };
   }
 
-  const blastRadius = Math.round((sk.radius || sk.pulseRadius || sk.slashRadius || 0) * scale);
+  const blastRadius = Math.round((sk.pulseRadius || sk.radius || sk.slashRadius || 0) * scale);
   const teamRadius = Math.round((sk.teamRadius || 0) * scale);
   if (sk.kind === 'volley') {
     const count = sk.id === 'barrage_q' ? (tier.barrageCount || sk.count || 3) : (sk.count || 1);
@@ -144,6 +161,83 @@ export function getSkillAimSpec(mech, slot = 2) {
   if (sk.kind === 'shadow_step') {
     return { shape: 'dash', range: 220, spread: 0, color, directional: true, projSpeed: 0, blastRadius, teamRadius, kind: sk.kind, id: sk.id, wallPass: Boolean(sk.wallPass) };
   }
-  const auraR = Math.round((sk.radius || sk.teamRadius || sk.pulseRadius || 240) * scale);
+  const auraR = Math.round((sk.pulseRadius || sk.radius || sk.teamRadius || 240) * scale);
   return { shape: 'aura', range: auraR, spread: 0, color, directional: false, projSpeed: 0, blastRadius, teamRadius, wallPierce: false, kind: sk.kind, id: sk.id };
+}
+
+export function tacticalDirection(world, caster, skill, aimAngle = null) {
+  const volley = skill.kind === 'volley';
+  if (!(volley || skill.dashDist || skill.kind === 'shadow_step')) return caster.angle || 0;
+  const speed = volley ? (skill.speed || SKILL_CONFIG.barrageSpeed || 740) : 0;
+  const range = Math.round((skill.range || skill.dashDist || 540) * getMechTier(caster).scale);
+  if (!Number.isFinite(aimAngle)) return findAutoAimAngle(world, caster, range, speed);
+  return volley && caster.kind !== 'bot' ? applyMagneticAimAssist(world, caster, aimAngle, range, speed) : aimAngle;
+}
+
+// Both the first preview and subsequent shots use this search. A moving
+// target can change between shots. A manual aim applies to the first only.
+export function salvoTarget(world, caster, range, sniper) {
+  let best = null;
+  let gap = range + (sniper ? 120 : 80);
+  const team = caster.team ?? 1;
+  for (const unit of world.mechs) {
+    if (!unit || unit === caster || (unit.team ?? 1) === team || isMechIntangible(unit) ||
+        world.isMechStealthedFrom?.(unit, team)) continue;
+    const dx = unit.x - caster.x, dy = unit.y - caster.y;
+    const d = Math.hypot(dx, dy);
+    if (d <= 10 || d >= gap) continue;
+    if (!sniper && caster.kind === 'bot' &&
+        Math.abs(normalizeAngle(Math.atan2(dy, dx) - (caster.angle || 0))) > .65) continue;
+    best = unit;
+    gap = d;
+  }
+  return best;
+}
+
+const ECHO_FANS = [[0], [-1, 1], [-1, 0, 1], [-1.35, -.45, .45, 1.35]];
+const RIM = HEAD_R + 12;
+
+export function launchEchoes(x, y, aim, count, speedMult, owner, team) {
+  const offsets = ECHO_FANS[clamp((count || 2) - 1, 0, 3)];
+  return offsets.map(offset => {
+    const angle = normalizeAngle(aim + offset * SKILL_CONFIG.decoySpread);
+    return {
+      x: clamp(x + Math.cos(angle) * 30, RIM, WORLD_W - RIM),
+      y: clamp(y + Math.sin(angle) * 30, RIM, WORLD_H - RIM),
+      angle, turnRate: Math.sign(offset) * SKILL_CONFIG.decoyTurnRate,
+      speedMult, owner, team,
+    };
+  });
+}
+
+// Advances only the supplied echo. A guide can steer a scratch copy
+// through the same arc without detonating mines or changing the world.
+export function steerEcho(world, echo, dt, team = echo.team) {
+  let chase = null;
+  let best = 420 * 420;
+  for (const unit of world.mechs) {
+    if (!unit || unit.id === echo.owner || (unit.team ?? 1) === team || isMechIntangible(unit)) continue;
+    const dx = unit.x - echo.x, dy = unit.y - echo.y;
+    const d = dx * dx + dy * dy;
+    if (d < best && !world.isMechStealthedFrom?.(unit, team)) {
+      best = d;
+      chase = unit;
+    }
+  }
+  if (chase) {
+    const target = Math.atan2(chase.y - echo.y, chase.x - echo.x);
+    const diff = normalizeAngle(target - echo.angle);
+    const turn = 2.4 * dt;
+    echo.angle = Math.abs(diff) <= turn ? target : normalizeAngle(echo.angle + Math.sign(diff) * turn);
+  } else if (echo.turnRate) {
+    echo.angle = normalizeAngle(echo.angle + echo.turnRate * dt);
+  }
+  const speed = SKILL_CONFIG.decoySpeed * (echo.speedMult || 1);
+  const x = echo.x + Math.cos(echo.angle) * speed * dt;
+  const y = echo.y + Math.sin(echo.angle) * speed * dt;
+  if (x < RIM || x > WORLD_W - RIM) echo.angle = Math.PI - echo.angle;
+  if (y < RIM || y > WORLD_H - RIM) echo.angle = -echo.angle;
+  echo.x = clamp(x, RIM, WORLD_W - RIM);
+  echo.y = clamp(y, RIM, WORLD_H - RIM);
+  return chase;
 }

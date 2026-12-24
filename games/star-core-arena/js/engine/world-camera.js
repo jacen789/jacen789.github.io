@@ -8,6 +8,7 @@ import {
 } from '../core/constants.js';
 import { clamp } from '../core/math.js';
 import { isAssisted } from '../core/battle-guide.js';
+import { GROUND_SCALE, VALLEY_MARGIN, viewSign } from '../core/valley.js';
 import { getMechLength } from './unit.js';
 
 export function getCameraModeConfig(world) {
@@ -62,7 +63,19 @@ function getPilotZoom(world, local, mode, aimActive = false) {
   const length = getMechLength(local);
   const growth = Math.max(guided ? .96 : .84, 1 - Math.max(0, length - 12) * .0014);
   const aim = aimActive ? (mode.aimZoomDelta || -.05) : 0;
-  return clamp(growth * (mode.zoomScale || 1) * (guided ? 1.22 : 1) + aim, .68, guided ? 1.20 : 1);
+  return clamp(growth * (mode.zoomScale || 1) * (guided ? 1.28 : 1.12) + aim, .8, guided ? 1.27 : 1.12);
+}
+
+// Keep the pilot clear of the screen edge at a fountain. There is a rim of
+// actual scenery beyond the edge of the playable area, even at wide zoom.
+function frameAxis(value, extent, size) {
+  const pad = Math.min(VALLEY_MARGIN - 30, extent * .3);
+  const lower = extent / 2 - pad;
+  return lower < size / 2 ? clamp(value, lower, size - lower) : size / 2;
+}
+
+function eyeOffset(mode) {
+  return ((mode.heroOffsetY || 0) - 34) / GROUND_SCALE;
 }
 
 export function snapCameraToLocal(world) {
@@ -80,16 +93,15 @@ export function snapCameraToLocal(world) {
   const cw = world._viewLogicalW || CANVAS_W;
   const ch = world._viewLogicalH || CANVAS_H;
   const viewW = cw / zoom;
-  const viewH = ch / zoom;
-  world.camX = WORLD_W > viewW ? clamp(local.x, viewW * 0.5, WORLD_W - viewW * 0.5) : WORLD_W * 0.5;
-  world.camY = WORLD_H > viewH
-    ? clamp(local.y + (modeCfg.heroOffsetY || 0), viewH * 0.5, WORLD_H - viewH * 0.5)
-    : WORLD_H * 0.5;
+  const viewH = ch / (zoom * GROUND_SCALE);
+  world.camX = frameAxis(local.x, viewW, WORLD_W);
+  world.camY = frameAxis(local.y + viewSign(local.team) * eyeOffset(modeCfg), viewH, WORLD_H);
 }
 
 export function updateWorldCamera(world, dt) {
   const local = world.getLocalMech();
   if (!local) return;
+  const sign = viewSign(local.team);
   const modeCfg = getCameraModeConfig(world);
   const aim = world._camSkillAim;
   const aimActive = Boolean(aim && !aim.cancelled && Number.isFinite(aim.angle) && aim.directional !== false);
@@ -113,10 +125,10 @@ export function updateWorldCamera(world, dt) {
     const panMax = modeCfg.aimPanMax || 145;
     const panBase = clamp((aim.range || 320) * 0.34, 72, panMax);
     const ax = Math.cos(aim.angle);
-    const ay = Math.sin(aim.angle);
+    const ay = sign * Math.sin(aim.angle);
     desiredPanX = ax * panBase;
     const downBoost = ay > 0.15 ? 1 + ay * 0.35 : 1;
-    desiredPanY = clamp(ay * panBase * downBoost, -panMax, panMax * 1.28);
+    desiredPanY = sign * clamp(ay * panBase * downBoost, -panMax, panMax * 1.28);
   }
   const panLerp = 1 - Math.exp(-dt * (aimActive ? 9.5 : 6.5));
   world._camAimPanX = (world._camAimPanX || 0) + (desiredPanX - (world._camAimPanX || 0)) * panLerp;
@@ -125,7 +137,7 @@ export function updateWorldCamera(world, dt) {
   const cw = world._viewLogicalW || CANVAS_W;
   const ch = world._viewLogicalH || CANVAS_H;
   const viewW = cw / world.camZoom;
-  const viewH = ch / world.camZoom;
+  const viewH = ch / (world.camZoom * GROUND_SCALE);
   let targetCamX = world.camX;
   let targetCamY = world.camY;
   let camLerpRate = 5.2;
@@ -133,17 +145,17 @@ export function updateWorldCamera(world, dt) {
   if (world._camPeek?.active && Number.isFinite(world._camPeek.x) && Number.isFinite(world._camPeek.y)) {
     world._camBaseX = local.x;
     world._camBaseY = local.y;
-    targetCamX = WORLD_W > viewW ? clamp(world._camPeek.x, viewW * 0.5, WORLD_W - viewW * 0.5) : WORLD_W * 0.5;
-    targetCamY = WORLD_H > viewH ? clamp(world._camPeek.y, viewH * 0.5, WORLD_H - viewH * 0.5) : WORLD_H * 0.5;
+    targetCamX = frameAxis(world._camPeek.x, viewW, WORLD_W);
+    targetCamY = frameAxis(world._camPeek.y, viewH, WORLD_H);
     camLerpRate = 12.0;
   } else {
     if (!Number.isFinite(world._camBaseX)) world._camBaseX = local.x;
     if (!Number.isFinite(world._camBaseY)) world._camBaseY = local.y;
-    const offsetY = modeCfg.heroOffsetY || 0;
+    const offsetY = sign * eyeOffset(modeCfg);
     const baseFocusX = local.x + world._camLookX;
     const baseFocusY = local.y + world._camLookY;
-    const dzX = (cw * (aimActive ? 0.02 : 0.13)) / world.camZoom;
-    const dzY = (ch * (aimActive ? 0.02 : 0.12)) / world.camZoom;
+    const dzX = viewW * (aimActive ? .015 : .075);
+    const dzY = viewH * (aimActive ? .015 : .072);
     let baseTargetX = world._camBaseX;
     let baseTargetY = world._camBaseY;
     if (baseFocusX > world._camBaseX + dzX) baseTargetX = baseFocusX - dzX;
@@ -154,14 +166,14 @@ export function updateWorldCamera(world, dt) {
     world._camBaseX += (baseTargetX - world._camBaseX) * baseLerp;
     world._camBaseY += (baseTargetY - world._camBaseY) * baseLerp;
 
-    targetCamX = WORLD_W > viewW ? clamp(world._camBaseX + world._camAimPanX, viewW * 0.5, WORLD_W - viewW * 0.5) : WORLD_W * 0.5;
-    targetCamY = WORLD_H > viewH ? clamp(world._camBaseY + world._camAimPanY + offsetY, viewH * 0.5, WORLD_H - viewH * 0.5) : WORLD_H * 0.5;
+    targetCamX = frameAxis(world._camBaseX + world._camAimPanX, viewW, WORLD_W);
+    targetCamY = frameAxis(world._camBaseY + world._camAimPanY + offsetY, viewH, WORLD_H);
     camLerpRate = aimActive ? 9.0 : 8.0;
   }
 
   const camLerp = 1 - Math.exp(-dt * camLerpRate);
   world.camX += (targetCamX - world.camX) * camLerp;
   world.camY += (targetCamY - world.camY) * camLerp;
-  world.camX = WORLD_W > viewW ? clamp(world.camX, viewW * 0.5, WORLD_W - viewW * 0.5) : WORLD_W * 0.5;
-  world.camY = WORLD_H > viewH ? clamp(world.camY, viewH * 0.5, WORLD_H - viewH * 0.5) : WORLD_H * 0.5;
+  world.camX = frameAxis(world.camX, viewW, WORLD_W);
+  world.camY = frameAxis(world.camY, viewH, WORLD_H);
 }

@@ -2,8 +2,6 @@ import {
   CORE_MODULES,
   HERO_ROSTER,
   STORAGE_KEYS,
-  TEAM_BLUE,
-  TEAM_RED,
 } from '../core/constants.js';
 import { defaultStorage, readStorageItem, writeStorageItem } from './storage.js';
 
@@ -25,11 +23,10 @@ export function loadPlayerProfile(storage = defaultStorage()) {
   const raw = readRawProfileObject(storage);
   const rawIdx = Number.isInteger(raw.hero) ? raw.hero : raw.color;
   const heroIdx = Number.isInteger(rawIdx) && rawIdx >= 0 && rawIdx < HERO_ROSTER.length ? rawIdx : null;
-  const team = raw.team === TEAM_RED ? TEAM_RED : TEAM_BLUE;
   const modCount = CORE_MODULES?.length || 3;
   const coreMod = Number.isInteger(raw.coreMod) && raw.coreMod >= 0 && raw.coreMod < modCount ? raw.coreMod : 0;
   const name = sanitizeProfileName(raw.name, '');
-  return { name, heroIdx, color: heroIdx, team, coreMod };
+  return { name, heroIdx, color: heroIdx, coreMod };
 }
 
 export function savePlayerProfile(patch = {}, storage = defaultStorage()) {
@@ -41,9 +38,6 @@ export function savePlayerProfile(patch = {}, storage = defaultStorage()) {
   if (Number.isInteger(curHero) && curHero >= 0 && curHero < HERO_ROSTER.length) {
     next.hero = curHero;
     next.color = curHero;
-  }
-  if (raw.team === TEAM_BLUE || raw.team === TEAM_RED) {
-    next.team = raw.team;
   }
   const modCount = CORE_MODULES?.length || 3;
   if (Number.isInteger(raw.coreMod) && raw.coreMod >= 0 && raw.coreMod < modCount) {
@@ -59,9 +53,6 @@ export function savePlayerProfile(patch = {}, storage = defaultStorage()) {
       next.hero = patchHero;
       next.color = patchHero;
     }
-    if (patch.team === TEAM_BLUE || patch.team === TEAM_RED) {
-      next.team = patch.team;
-    }
     if (Number.isInteger(patch.coreMod) && patch.coreMod >= 0 && patch.coreMod < modCount) {
       next.coreMod = patch.coreMod;
     }
@@ -72,7 +63,6 @@ export function savePlayerProfile(patch = {}, storage = defaultStorage()) {
     name: next.name || '',
     heroIdx: Number.isInteger(next.hero) ? next.hero : null,
     color: Number.isInteger(next.color) ? next.color : null,
-    team: next.team === TEAM_RED ? TEAM_RED : TEAM_BLUE,
     coreMod: Number.isInteger(next.coreMod) ? next.coreMod : 0,
   };
 }

@@ -1,3 +1,4 @@
+import { teamPalette, teamRows } from '../core/roster.js';
 import { HERO_ROSTER, ARENA_BASES, TEAM_BLUE, TEAM_RED } from '../core/constants.js';
 import { escapeHtml } from '../core/math.js';
 import { pilotSummary, formatElapsed } from '../core/battle-guide.js';
@@ -27,7 +28,7 @@ function makeMvpTag(doc, badge) {
     : null;
 }
 
-function _buildGameOverMvpRow(doc, e) {
+function _buildGameOverMvpRow(doc, e, myTeam) {
   return domNode(
     doc,
     'div',
@@ -36,8 +37,7 @@ function _buildGameOverMvpRow(doc, e) {
       doc,
       'span',
       'go-mvp-hero',
-      makeDot(doc, e.color),
-      domNode(doc, 'span', '', `${e.team === TEAM_RED ? '🔴' : '🔵'} ${e.icon || ''}${e.name || '神兽'}`),
+      domNode(doc, 'span', '', `${teamPalette(e.team, myTeam).orb} ${e.icon || ''}${e.name || '神兽'}`),
       makeMvpTag(doc, e.mvpBadge),
     ),
     domNode(doc, 'span', 'go-mvp-kda', `${e.kills || 0}/${e.deaths || 0}/${e.assists || 0}`),
@@ -74,22 +74,22 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
   if (details) details.open = false;
   const card = view.elOvOver?.querySelector?.('.overlay-card');
   if (card) card.scrollTop = 0;
-  if (view.elGoScore) view.elGoScore.textContent = `🔵 ${tk[0] || 0} : ${tk[1] || 0} 🔴`;
+  if (view.elGoScore) view.elGoScore.textContent = `🔵 ${tk[myTeam] || 0} : ${tk[1 - myTeam] || 0} 🔴`;
   if (view.elGoSlays) view.elGoSlays.textContent = `${local?.kills || 0}/${local?.deaths || 0}/${local?.assists || 0}`;
   if (view.elGoLength) view.elGoLength.textContent = String(len);
   if (view.elGoChain) view.elGoChain.textContent = `×${world.maxCombo || 0}`;
 
   if (view.elGoMvpTable) {
-    const entries = world.getLeaderboardEntries?.() || [];
+    const entries = teamRows(world.getLeaderboardEntries?.() || [], myTeam);
     const doc = view.doc;
     if (doc?.createElement && typeof view.elGoMvpTable.replaceChildren === 'function') {
-      view.elGoMvpTable.replaceChildren(...entries.map((e) => _buildGameOverMvpRow(doc, e)));
+      view.elGoMvpTable.replaceChildren(...entries.map((e) => _buildGameOverMvpRow(doc, e, myTeam)));
     } else if (!entries.length) {
       view.elGoMvpTable.textContent = '';
     } else {
       view.elGoMvpTable.innerHTML = entries.map((e) => {
         const badge = e.mvpBadge === 'MVP' ? '<span class="mvp-tag">MVP</span>' : e.mvpBadge === 'SVP' ? '<span class="svp-tag">SVP</span>' : '';
-        return `<div class="go-mvp-row${e.isSelf ? ' is-self' : ''}"><span class="go-mvp-hero"><span class="lb-dot" style="background:${escapeHtml(e.color || '#38bdf8')}"></span><span>${e.team === TEAM_RED ? '🔴' : '🔵'} ${escapeHtml(e.icon || '')}${escapeHtml(e.name)}</span>${badge}</span><span class="go-mvp-kda">${e.kills}/${e.deaths}/${e.assists || 0}</span><span class="go-mvp-dmg">${Math.round(e.damageDealt || 0)}伤</span></div>`;
+        return `<div class="go-mvp-row${e.isSelf ? ' is-self' : ''}"><span class="go-mvp-hero"><span>${teamPalette(e.team, myTeam).orb} ${escapeHtml(e.icon || '')}${escapeHtml(e.name)}</span>${badge}</span><span class="go-mvp-kda">${e.kills}/${e.deaths}/${e.assists || 0}</span><span class="go-mvp-dmg">${Math.round(e.damageDealt || 0)}伤</span></div>`;
       }).join('');
     }
   }
@@ -100,7 +100,7 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
       : '敌方灵玉剩余 ' + (myTeam === TEAM_BLUE ? rHp : bHp) + ' 点生命';
   }
   const summary = view.doc?.getElementById?.('go-pilot-summary');
-  if (summary) summary.textContent = pilotSummary(local, victory, world.usedSoloAssist);
+  if (summary) summary.textContent = pilotSummary(local, victory, world.usedSoloAssist, myTeam === TEAM_BLUE ? redBase : blueBase);
   if (view.elGoNewBest) {
     view.elGoNewBest.classList.remove('ai-note');
     if (isNewBest) view.elGoNewBest.textContent = `🏆 刷新个人最高击杀记录 (${bestKills})！`;
@@ -140,10 +140,10 @@ export function renderLeaderboard(view, world, force = false, fallbackColHeadHtm
   const local = world.getLocalMech?.();
   const myTeam = Number.isInteger(local?.team) ? local.team : (world.preferredTeam ?? TEAM_BLUE);
   const tk = Array.isArray(world.teamKills) ? world.teamKills : [0, 0];
-  const allyKills = myTeam === TEAM_BLUE ? (tk[0] || 0) : (tk[1] || 0);
-  const enemyKills = myTeam === TEAM_BLUE ? (tk[1] || 0) : (tk[0] || 0);
-  const myOrb = myTeam === TEAM_RED ? '🔴' : '🔵';
-  const oppOrb = myTeam === TEAM_RED ? '🔵' : '🔴';
+  const allyKills = tk[myTeam] || 0;
+  const enemyKills = tk[1 - myTeam] || 0;
+  const myOrb = '🔵';
+  const oppOrb = '🔴';
 
   const ts = `${myOrb} 我方 ${allyKills} : ${enemyKills} 敌方 ${oppOrb}`;
   if (view.elLbTeamScore && c.lbScore !== ts) {

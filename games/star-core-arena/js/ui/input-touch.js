@@ -1,3 +1,4 @@
+import { screenAngle, teamPoint } from '../core/valley.js';
 import { CANVAS_H, CANVAS_W, CONTROL_TUNING, WORLD_H, WORLD_W } from '../core/constants.js';
 import { clamp, mapTouchPoint } from '../core/math.js';
 import { computeMouseWorldAngle, createMouseCanvasHandlers } from './input-desktop.js';
@@ -124,10 +125,10 @@ export function bindAimSkillPad(ctrl, btnEl, slotIdx) {
     const deadzone = CONTROL_TUNING.skillAimDeadzone || 10;
     if (dist >= deadzone) {
       manual = true;
-      aimAngle = Math.atan2(dy, dx);
+      aimAngle = screenAngle(dx, dy, ctrl.getLocalMech?.()?.team);
       btnEl.classList.add('aiming');
       const clampedR = Math.min(34, dist * 0.56);
-      setNubOffset(Math.cos(aimAngle) * clampedR, Math.sin(aimAngle) * clampedR);
+      setNubOffset(dx * clampedR / dist, dy * clampedR / dist);
     } else {
       manual = false;
       aimAngle = null;
@@ -424,7 +425,7 @@ export function bindJoystick(ctrl) {
       : (oy > 0 ? 'down' : 'up');
     setJoyDirLit(dirName);
     ctrl._moveSources.joy.active = true;
-    ctrl._moveSources.joy.angle = angle;
+    ctrl._moveSources.joy.angle = screenAngle(ox, oy);
     ctrl._moveSources.joy.throttle = throttle;
     ctrl.syncMoveState(true);
   };
@@ -541,7 +542,7 @@ export function bindCanvasControls(ctrl) {
     }
     const fx = clamp((sx - mm.x) / mm.w, 0, 1);
     const fy = clamp((sy - mm.y) / mm.h, 0, 1);
-    return { x: fx * WORLD_W, y: fy * WORLD_H };
+    return teamPoint(fx * WORLD_W, fy * WORLD_H, ctrl.getLocalMech?.()?.team);
   };
 
   const endPeek = () => {
@@ -593,7 +594,7 @@ export function bindCanvasControls(ctrl) {
     }
     const throttle = Math.min(1, Math.max(minT, (dist - deadzone) / Math.max(1, fullR - deadzone)));
     ctrl._moveSources.swipe.active = true;
-    ctrl._moveSources.swipe.angle = Math.atan2(dy, dx);
+    ctrl._moveSources.swipe.angle = screenAngle(dx, dy);
     ctrl._moveSources.swipe.throttle = throttle;
     ctrl.syncMoveState(true);
   };

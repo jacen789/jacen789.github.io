@@ -1,10 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { SimulationWorld } from '../js/engine/world.js';
-import { damageFieldTarget, stepStructuresAndNeutrals, getTeamTurret } from '../js/engine/objectives.js';
+import { damageFieldTarget, damageStructure, stepStructuresAndNeutrals, getTeamBase, getTeamTurret } from '../js/engine/objectives.js';
 import { performBasicAttack } from '../js/engine/basic-attack.js';
 import { MAX_MINIONS, WAVE_SECONDS } from '../js/engine/minions.js';
-import { encodeStateBin, decodeStateBin, validWorld } from '../js/net/codec-snapshot.js';
+import { encodeStateBin, decodeStateBin, validEvent, validWorld } from '../js/net/codec-snapshot.js';
+import { processNetEvents } from '../js/net/events.js';
+import { sceneForTeam } from '../js/render/team-view.js';
+import { teamPoint } from '../js/core/valley.js';
+import { teamPalette } from '../js/core/roster.js';
 import { encodeWorldSnapshot, prepareBroadcastContext, GuestSyncState } from '../js/net/sync.js';
 
 function lane() {
@@ -83,6 +87,113 @@ test('hero attacks hit enemy soldiers without friendly fire or hero kills', () =
   assert.equal(hero.powerLen, before + 1, 'a defeated unit cannot grant growth twice');
   assert.ok(!enemy.alive);
   assert.equal(hero.kills, kills);
+});
+
+test('only defenders hear a siege alarm, and all seats see tower and boss claims in their own colours', () => {
+  for (const team of [0, 1]) {
+    const players = [team, 1 - team, team].map((side, id) => ({ id, heroIdx: [6, 4, 8][id], team: side }));
+    const [host, enemy, ally] = players.map(({ id }) => {
+      const w = new SimulationWorld();
+      w.startMultiplayer({ players, localPlayerId: id });
+      w.state = 'playing';
+      w.banner = null;
+      return w;
+    });
+    const guests = [enemy, ally].map((world, i) => ({ world, localId: i + 1, seenEventId: 0 }));
+    let id = 0;
+    function relay(fx) {
+      const event = host.drainEvents().netEvents.find(e => e.fx === fx);
+      assert.ok(event, fx);
+      const msg = { k: 'fx', fx, id: ++id, x: event.x, y: event.y, who: event.pid, c: event.val };
+      assert.ok(validEvent(msg));
+      assert.equal(validEvent({ ...msg, c: -10 }), false);
+      for (const guest of guests) processNetEvents(guest, [msg]);
+      return msg;
+    }
+    const tower = getTeamTurret(host, 1 - team);
+    const me = host.getLocalMech();
+    damageStructure(host, tower, 1, me.id);
+    relay('siege');
+    assert.equal(host.banner, null);
+    assert.equal(ally.banner, null);
+    assert.match(enemy.banner.text, /守护塔正遭攻击/);
+    damageStructure(host, tower, 1, me.id);
+    assert.ok(!host.drainEvents().netEvents.some(e => e.fx === 'siege'));
+    damageStructure(host, tower, 50000, me.id);
+    relay('breach');
+    assert.match(host.banner.text, /我方破塔 · 敌方/);
+    assert.equal(ally.banner.text, host.banner.text);
+    assert.match(enemy.banner.text, /敌方破塔 · 我方/);
+    assert.equal(enemy.banner.color, teamPalette(team, 1 - team).light);
+    assert.equal(ally.banner.color, teamPalette(team, team).light);
+    assert.ok(!getTeamTurret(enemy, 1 - team).destroyed, 'cues never write to the authoritative health snapshot');
+    damageStructure(host, getTeamBase(host, team), 4, host.getHumanMech(1).id);
+    relay('siege');
+    assert.match(ally.banner.text, /灵玉告急/);
+    assert.equal(host.banner.text, ally.banner.text);
+    for (const camp of host.neutrals.filter(c => c.isBoss)) {
+      camp.respawnTimer = 10;
+      stepStructuresAndNeutrals(host, .05);
+      relay('boss');
+      assert.ok(enemy.banner.text.startsWith(camp.name));
+      camp.respawnTimer = .02;
+      stepStructuresAndNeutrals(host, .05);
+      relay('boss');
+      assert.equal(ally.banner.text, camp.name + '已现身');
+      damageFieldTarget(host, camp, 50000, me.id, { ownerTeam: team });
+      const claim = relay('boss');
+      assert.equal(validEvent({ ...claim, c: { ...claim.c, team: 2 } }), false);
+      assert.equal(ally.banner.text, host.banner.text);
+      assert.ok(host.banner.text.startsWith('我方击败' + camp.name));
+      assert.ok(enemy.banner.text.startsWith('敌方击败' + camp.name));
+    }
+  }
+});
+
+test('a tower locks a guest in either world corner, fires once and shows the same shot to both teams', () => {
+  for (const team of [0, 1]) {
+    const players = [{ id: 0, heroIdx: 4, team: 1 - team }, { id: 7, heroIdx: 6, team }];
+    const host = new SimulationWorld();
+    host.startMultiplayer({ players, localPlayerId: 0 });
+    const tower = getTeamTurret(host, 1 - team);
+    const target = host.getHumanMech(7);
+    Object.assign(target, { x: tower.x + 125, y: tower.y, spawnProtectTimer: 0 });
+    tower.atkCd = 0;
+    stepStructuresAndNeutrals(host, .05);
+    const index = host.structures.indexOf(tower);
+    assert.equal(tower.lockedTargetId, target.id);
+    const shot = host.drainEvents().netEvents.find(e => e.fx === 'towerShot' && e.val === index);
+    const event = { k: 'fx', fx: shot.fx, who: shot.pid, id: 1, x: shot.x, y: shot.y, c: shot.val };
+    assert.ok(validEvent(event));
+    assert.equal(validEvent({ ...event, c: -1 }), false);
+    const guest = new SimulationWorld();
+    guest.startMultiplayer({ players, localPlayerId: 7 });
+    const sync = new GuestSyncState();
+    const ctrl = { world: guest, localId: 7, seenEventId: 0 };
+    const apply = (includeSlow, dt) => {
+      const sharedCtx = prepareBroadcastContext(host, { includeSlow });
+      const world = encodeWorldSnapshot(host, { sharedCtx, includeSlow }, 7);
+      const bytes = encodeStateBin({ meta: { round: 1, tick: 1 }, world }, { includeSlow });
+      sync.applyWorldToSimulation(guest, decodeStateBin(bytes).world, { localId: 7, dt });
+    };
+    apply(true, .05);
+    const local = guest.getLocalMech();
+    const building = guest.structures[index];
+    assert.equal(building.lockedTargetId, local.id);
+    const hp = local.hp;
+    processNetEvents(ctrl, [event]);
+    assert.equal(local.hp, hp, 'replaying the beam cannot damage the guest again');
+    const onScreen = sceneForTeam(guest, team).structures[index];
+    const end = teamPoint(target.x, target.y, team);
+    assert.deepEqual([onScreen.laserTargetX, onScreen.laserTargetY], [end.x, end.y]);
+    assert.ok(onScreen.laserBeamTimer > 0);
+    apply(false, .12);
+    processNetEvents(ctrl, [event]);
+    apply(true, .13);
+    assert.equal(building.laserBeamTimer, 0);
+    assert.equal(building.lockedTargetId, local.id);
+    assert.equal(guest.drainEvents().soundEvents.filter(e => e.type === 'turretLock').length, 1);
+  }
 });
 
 test('fast and full host packets reproduce lane troops, shots and removals on guest', () => {

@@ -11,19 +11,19 @@ import {
   SPEED_LEVELS,
   STORAGE_KEYS,
   TEAM_BLUE,
-  TEAM_RED,
   TOUCH_DEFAULT_CAMERA_MODE,
 } from './core/constants.js';
+import { assignedTeam } from './core/roster.js';
 import { SoundEngine } from './audio/sound-engine.js';
 import { getSkillAimSpec } from './engine/skills.js';
-import { clearGuidance, getMechLength } from './engine/unit.js';
+import { clearGuidance, clearQueuedActions, getMechLength } from './engine/unit.js';
 import { pilotTimeScale } from './core/battle-guide.js';
 import { SimulationWorld } from './engine/world.js';
 import { MultiplayerController } from './net/multiplayer.js';
 import { CareerStore } from './platform/career.js';
 import { loadPlayerProfile, savePlayerProfile } from './platform/profile-store.js';
 import { ScreenAwake } from '../../../shared/screen-awake.js';
-import { bindDialogFallback, openDialog } from '../../../shared/app-kit.js';
+import { bindDialogFallback, closeDialog, openDialog } from '../../../shared/app-kit.js';
 import { readStorageItem, writeStorageItem } from './platform/storage.js';
 import { GameRenderer } from './render/renderer.js';
 import {
@@ -35,6 +35,7 @@ import {
 } from './ui/career-modal.js';
 import { HudView } from './ui/hud.js';
 import { InputController } from './ui/input.js';
+import { TrainingGround } from './ui/practice.js';
 import { LobbyView } from './ui/lobby.js';
 
 export class StarCoreArenaApp {
@@ -65,6 +66,7 @@ export class StarCoreArenaApp {
     this._resizeObserver = null;
     this._cleanups = [];
     this._topBarClearance = 124;
+    this._hudBounds = [];
     this._lastDuelModeForClearance = false;
     this._cameraModeUserSet = false;
     this._isTouchDevice = false;
@@ -77,7 +79,6 @@ export class StarCoreArenaApp {
 
     this.lobby = new LobbyView(document, {
       onSelectHero: (idx, persist = true) => this.selectHero(idx, persist),
-      onSelectTeam: (team, persist = true) => this.selectSoloTeam(team, persist),
       onSelectCoreMod: (idx, persist = true) => this.selectCoreMod(idx, persist),
       getHeroMastery: (idx) => this.career.getHeroMastery(idx),
     });
@@ -101,10 +102,12 @@ export class StarCoreArenaApp {
       isDuelActive: () => this.multiplayer.active,
       getState: () => this.world.state,
       getLocalMech: () => this.world.getLocalMech(),
-      getCamera: () => ({
+      pickTarget: (x, y) => this.renderer.pickTarget(x, y),
+      getCamera: () => this.renderer.camera || ({
         camX: this.world.camX,
         camY: this.world.camY,
         camZoom: this.world.camZoom,
+        team: this.world.getLocalMech()?.team,
       }),
       getMinimapRect: () => this.renderer.minimapRect,
       getLogicalSize: () => ({
@@ -151,7 +154,7 @@ export class StarCoreArenaApp {
       onVibrate: (p) => this.vibrate(p),
       onStopBGM: () => this.sound.stopBGM(0.15),
       onStartBGM: () => this.sound.startBGM(),
-      onKillFeed: (entry) => this.hud.pushKillFeed?.(entry),
+      onKillFeed: (entry) => this.hud.pushKillFeed?.(entry, this.world.getLocalMech()?.team),
       onResetInputs: () => this.input.resetInputs(),
       onSetAI: (v, silent) => this.setAI(v, silent),
       onSelectHero: (idx, persist) => this.selectHero(idx, persist),
@@ -179,7 +182,7 @@ export class StarCoreArenaApp {
     this.world.preferredHeroIdx = this.soloHeroIdx;
     this.world.preferredTeam = this.soloTeam;
     this.world.preferredCoreMod = this.soloCoreMod;
-    this.lobby.init({ heroIdx: this.soloHeroIdx, team: this.soloTeam, coreMod: this.soloCoreMod });
+    this.lobby.init({ heroIdx: this.soloHeroIdx, coreMod: this.soloCoreMod });
     this._bindToolbarAndOverlayButtons();
     this._bindViewportObservers();
 
@@ -245,7 +248,6 @@ export class StarCoreArenaApp {
     if (prof.heroIdx !== null) {
       this.soloHeroIdx = prof.heroIdx;
     }
-    this.soloTeam = prof.team;
     this.soloCoreMod = prof.coreMod;
   }
 
@@ -273,6 +275,10 @@ export class StarCoreArenaApp {
       });
     };
 
+    bindBtn('try-skill', () => {
+      this.practice ??= new TrainingGround(document.getElementById('practice'));
+      this.practice.open(this.soloHeroIdx, TEAM_BLUE, this.soloCoreMod, this.lobby.activeSkillSlot);
+    });
     bindBtn('btn-start', () => this.startGame(false));
     bindBtn('btn-start-ai', () => this.startGame(true));
     bindBtn('solo-assist', () => this._toggleAssist());
@@ -417,6 +423,20 @@ export class StarCoreArenaApp {
       lastVh = window.innerHeight || 0;
       window.screenMode?.sync?.();
     };
+    this._listen(window, 'screen-block-change', ({ detail }) => {
+      this._screenBlocked = detail.blocked;
+      this.input.resetInputs();
+      this._handleSkillAim(null);
+      this.practice?.clearInput();
+      this.world.setCameraPeek?.(null);
+      if (this.multiplayer.active) {
+        this.multiplayer.setViewportBlocked(detail.blocked);
+      } else if (detail.blocked && this.world.state === 'playing') {
+        this.togglePause();
+      }
+      this._syncScreenAwake();
+      if (!detail.blocked) onResize();
+    });
     this._listen(window, 'resize', onResize);
     this._listen(window, 'orientationchange', () => setTimeout(onResize, 60));
     this._listen(document, 'fullscreenchange', () => setTimeout(onFullscreenResize, 60));
@@ -477,6 +497,15 @@ export class StarCoreArenaApp {
     }
     const strip = bar.querySelector('.hud-strip');
     const shellH = shell.clientHeight || 0;
+    // Sample the live HUD when the layout changes, never per actor or frame.
+    const rect = shell.getBoundingClientRect();
+    const sx = (this.renderer?.logicalW || 1600) / Math.max(1, rect.width);
+    const sy = logicalH / Math.max(1, rect.height);
+    this._hudBounds = [strip, bar.querySelector('.top-actions'), this.hud?.elHeroBar]
+      .filter(Boolean).map(element => {
+        const b = element.getBoundingClientRect();
+        return { x: (b.left - rect.left) * sx, y: (b.top - rect.top) * sy, w: b.width * sx, h: b.height * sy };
+      }).filter(b => b.w && b.h);
     const stripBottom = strip ? (bar.offsetTop || 0) + (strip.offsetTop || 0) + (strip.offsetHeight || 0) : 0;
     const barBottom = Math.max((bar.offsetTop || 0) + (bar.offsetHeight || 0), stripBottom);
     if (shellH > 100 && barBottom > 20 && barBottom < shellH * 0.35) {
@@ -580,6 +609,7 @@ export class StarCoreArenaApp {
   }
 
   _handleAutoPause() {
+    if (this._screenBlocked) return;
     if (this.multiplayer?.active && this.multiplayer.connected && this.multiplayer.match) {
       if (this.multiplayer.match.phase === 'over') return;
       if ((this.multiplayer.players?.length || 0) >= 3) {
@@ -607,7 +637,7 @@ export class StarCoreArenaApp {
 
   _syncScreenAwake() {
     const activePlay = this.world.state === 'playing' || this.world.state === 'countdown';
-    this.screenAwake.setWanted(activePlay);
+    this.screenAwake.setWanted(activePlay && !this._screenBlocked);
     this._handleWakeStatus(this.screenAwake.status);
   }
 
@@ -649,21 +679,6 @@ export class StarCoreArenaApp {
 
     this.lobby.updateHeroSelection(resolvedIdx);
     this.hud.syncSkillPads(this.world);
-  }
-
-  selectSoloTeam(team = TEAM_BLUE, persist = true) {
-    const resolved = team === TEAM_RED ? TEAM_RED : TEAM_BLUE;
-    this.soloTeam = resolved;
-    this.world.preferredTeam = resolved;
-
-    if (persist) {
-      savePlayerProfile({ team: resolved });
-    }
-
-    this.lobby.updateTeamSelection(resolved);
-    if (this.world.state === 'menu' && !this.multiplayer?.active) {
-      this.hud.syncLeaderboard(this.world, true);
-    }
   }
 
   selectCoreMod(idx = 0, persist = true) {
@@ -778,7 +793,7 @@ export class StarCoreArenaApp {
   _syncAssist() {
     const tip = document.getElementById('pause-tip');
     if (tip) tip.textContent = this.soloAssist
-      ? '点「跟队」自动前进，再点停下。也可以按住普攻或 J。先攻塔，再打灵玉。'
+      ? '点「跟队」或按住普攻自动前进。三个招式由你出手。'
       : '辅助已关闭。开启后，移动时会自动攻击，长按普攻能带路。';
     for (const id of ['solo-assist', 'pause-assist']) {
       const btn = document.getElementById(id);
@@ -801,6 +816,7 @@ export class StarCoreArenaApp {
   }
 
   startGame(aiEnabled = false) {
+    if (this._screenBlocked) return;
     if (this.multiplayer.active) {
       this.multiplayer.leaveRoom();
     }
@@ -812,10 +828,10 @@ export class StarCoreArenaApp {
 
     this.hud.hideOverlays();
     this.hud.clearKillFeed?.();
-    this.hud.clearAchievementToast?.();
     this.sound.unlock();
     this.sound.startBGM();
 
+    this.soloTeam = assignedTeam();
     this.world.startSolo({
       heroIdx: this.soloHeroIdx,
       team: this.soloTeam,
@@ -862,6 +878,7 @@ export class StarCoreArenaApp {
   }
 
   togglePause() {
+    if (this._screenBlocked && this.world.state !== 'playing') return;
     if (this.multiplayer.active && this.multiplayer.connected && this.multiplayer.match) {
       this.multiplayer.togglePause();
       return;
@@ -872,6 +889,7 @@ export class StarCoreArenaApp {
     this.toggleLeaderboard(false);
     if (this.world.state === 'playing') {
       this.world.state = 'paused';
+      clearQueuedActions(this.world.getLocalMech());
       this.input.resetInputs();
       this._handleSkillAim(null);
       this.world.setCameraPeek?.(null);
@@ -916,7 +934,7 @@ export class StarCoreArenaApp {
     const next = !this.world.aiEnabled;
     this.setAI(next);
     if (this.world.state === 'playing') {
-      this.world.showBanner?.(next ? '🤖 已开启 AI 代打' : '🎮 已切换为手动操控', next ? '#e2a84b' : '#38bdf8', 1.4);
+      this.world.showBanner?.(next ? '🤖 已开启 AI 托管' : '🎮 已切换为手动操控', next ? '#e2a84b' : '#38bdf8', 1.4);
     }
   }
 
@@ -1072,11 +1090,7 @@ export class StarCoreArenaApp {
     this.lobby.updateHeroSelection(this.soloHeroIdx);
 
     this.hud.showGameOver(this.world, this.bestKills, isNewBest);
-    const awards = document.getElementById('go-awards');
-    if (awards) {
-      awards.hidden = !recordRes?.newlyUnlocked?.length;
-      awards.textContent = awards.hidden ? '' : '新成就 · ' + recordRes.newlyUnlocked.map(a => a.name).join('、');
-    }
+    this.hud.renderAwards('go-awards', recordRes?.newlyUnlocked);
     this.hud.syncHUD(this.world, { multiplayerActive: false, bestKills: this.bestKills });
     this.hud.syncSkillPads(this.world);
     this.hud.syncLeaderboard(this.world, true);
@@ -1108,9 +1122,7 @@ export class StarCoreArenaApp {
       usedAI: Boolean(this.world.usedAIThisRun || this.world.aiEnabled),
       isMvp,
     });
-    if (recordRes?.newlyUnlocked?.length) {
-      this.hud.showAchievementToast?.(recordRes.newlyUnlocked);
-    }
+    this.hud.renderAwards('duel-awards', recordRes?.newlyUnlocked);
     this.lobby.renderRoster();
     this.lobby.updateHeroSelection(this.soloHeroIdx);
   }
@@ -1145,7 +1157,7 @@ export class StarCoreArenaApp {
     }
     if (ev.killFeedEvents?.length) {
       for (const kf of ev.killFeedEvents) {
-        this.hud.pushKillFeed?.(kf);
+        this.hud.pushKillFeed?.(kf, this.world.getLocalMech()?.team);
       }
     }
     return ev;
@@ -1178,6 +1190,24 @@ export class StarCoreArenaApp {
   }
 
   _tick(dt) {
+    if (this._screenBlocked) {
+      // A ready player can rotate while the room is entering countdown.
+      // Keep transport clocks alive, with gameplay and inputs suspended.
+      const net = this.multiplayer;
+      if (net.active && net.connected && net.match) {
+        net.setViewportBlocked(true);
+        net.update(dt, this.fps);
+        this.world.drainEvents();
+      }
+      return;
+    }
+    if (this.practice?.dialog.open) {
+      if (this.world.state === 'menu' && !this.multiplayer.active) {
+        this.practice.tick(dt);
+        return;
+      }
+      closeDialog(this.practice.dialog);
+    }
     this.renderer.recordFrameTime(dt);
     if (this.world.state === 'playing' && !this.world.aiEnabled) {
       this.input.applyHeldKeys(false);
@@ -1241,6 +1271,7 @@ export class StarCoreArenaApp {
       else this._menuRendered = false;
       this.renderer.render(this.world, {
         topBarClearance: this.getTopBarClearance(),
+        hudBounds: this._hudBounds,
         multiplayer: this.multiplayer.getCanvasOverlayState(),
         showThumbAlerts: this.world.cameraMode !== 'standard' || Boolean(this._isTouchDevice),
       });
@@ -1256,6 +1287,7 @@ export class StarCoreArenaApp {
     this._resizeObserver?.disconnect?.();
     this.input.destroy();
     this.lobby.destroy?.();
+    this.practice?.destroy();
     this.hud.destroy?.();
     this.renderer.destroy?.();
     this.screenAwake.destroy();

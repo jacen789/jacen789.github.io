@@ -1,37 +1,14 @@
-import { ARENA_OBSTACLES, CANVAS_H, CANVAS_W, DEFAULT_HERO_SKIN, WORLD_H, WORLD_W } from '../core/constants.js';
-
-const ALLY_PALETTE_OVERRIDE = Object.freeze({
-  glow: 'rgba(56, 189, 248, 0.55)',
-  spine: 'rgba(56, 189, 248, 0.28)',
-  spineCore: 'rgba(186, 230, 253, 0.42)',
-});
-
-const ENEMY_PALETTE_OVERRIDE = Object.freeze({
-  glow: 'rgba(244, 63, 94, 0.72)',
-  spine: 'rgba(225, 29, 72, 0.44)',
-  spineCore: 'rgba(253, 164, 175, 0.34)',
-});
-
-export const GLOW_STOPS = Object.freeze({
-  'blaze-n-a': Object.freeze([[0.12, '#fef08a'], [0.5, '#38bdf8'], [1, 'rgba(239, 68, 68, 0)']]),
-  'blaze-u-a': Object.freeze([[0.12, '#ffffff'], [0.5, '#38bdf8'], [1, 'rgba(239, 68, 68, 0)']]),
-  'blaze-n-e': Object.freeze([[0.12, '#fef08a'], [0.5, '#f43f5e'], [1, 'rgba(239, 68, 68, 0)']]),
-  'blaze-u-e': Object.freeze([[0.12, '#ffffff'], [0.5, '#f43f5e'], [1, 'rgba(239, 68, 68, 0)']]),
-  'sniper-flare': Object.freeze([[0, '#ffffff'], [0.35, '#bae6fd'], [0.68, '#38bdf8'], [1, 'rgba(0,0,0,0)']]),
-  'ring-ready': Object.freeze([[0, 'rgba(56, 189, 248, 0.24)'], [0.6, 'rgba(245, 158, 11, 0.12)'], [1, 'rgba(56, 189, 248, 0)']]),
-  'portal-cyan': Object.freeze([[0, 'rgba(34, 211, 238, 0.42)'], [0.65, 'rgba(56, 189, 248, 0.14)'], [1, 'rgba(0, 0, 0, 0)']]),
-  'portal-magenta': Object.freeze([[0, 'rgba(245, 158, 11, 0.42)'], [0.65, 'rgba(251, 191, 36, 0.14)'], [1, 'rgba(0, 0, 0, 0)']]),
-  'portal-amber': Object.freeze([[0, 'rgba(245, 158, 11, 0.42)'], [0.65, 'rgba(251, 191, 36, 0.14)'], [1, 'rgba(0, 0, 0, 0)']]),
-});
-
 // Five columns in stable save-game order. Do not block the first frame on art.
+export let artRevision = 0;
+
 function loadSheet(url) {
   if (typeof Image === 'undefined') return null;
   const image = new Image();
+  image.onload = () => artRevision++;
   image.src = url.href;
   return image;
 }
-const landscape = loadSheet(new URL('../../kunlun.webp', import.meta.url));
+
 const spirits = loadSheet(new URL('../../spirits.webp', import.meta.url));
 const portraits = loadSheet(new URL('../../pilots.webp', import.meta.url));
 const ready = sheet => Boolean(sheet?.complete && sheet.naturalWidth);
@@ -42,7 +19,63 @@ function drawCell(ctx, sheet, index, radius) {
     side, side, -radius, -radius, radius * 2, radius * 2);
 }
 
-export function drawBeast(ctx, r, base, rim, portrait = false) {
+// Real orthographic renders of articulated figures. Rows run from north
+// through east to south. The other half of the compass mirrors on the x axis.
+// Columns hold a rest pose, six gait poses and an attack pose.
+const figures = [
+  loadSheet(new URL('../../art/scarlet-bird.webp', import.meta.url)),
+  loadSheet(new URL('../../art/horned-eagle.webp', import.meta.url)),
+  loadSheet(new URL('../../art/shield-turtle.webp', import.meta.url)),
+  loadSheet(new URL('../../art/five-tails.webp', import.meta.url)),
+  loadSheet(new URL('../../art/rain-dragon.webp', import.meta.url)),
+  loadSheet(new URL('../../art/fire-crane.webp', import.meta.url)),
+  loadSheet(new URL('../../art/thunder-bull.webp', import.meta.url)),
+  loadSheet(new URL('../../art/nine-tails.webp', import.meta.url)),
+  loadSheet(new URL('../../art/flying-fish.webp', import.meta.url)),
+  loadSheet(new URL('../../art/striped-horse.webp', import.meta.url)),
+  loadSheet(new URL('../../art/torch-dragon.webp', import.meta.url)),
+  loadSheet(new URL('../../art/winged-tiger.webp', import.meta.url)),
+];
+const scenery = loadSheet(new URL('../../art/valley.webp', import.meta.url));
+const temples = loadSheet(new URL('../../art/sanctuaries.webp', import.meta.url));
+
+export function terrainSheet() {
+  return ready(scenery) ? scenery : null;
+}
+
+export function drawSanctuary(ctx, team, base, ruined) {
+  if (!ready(temples)) return false;
+  const s = temples.naturalWidth / 3;
+  ctx.drawImage(temples, (ruined ? 2 : team) * s, base ? 0 : s, s, s, -150, -202, 300, 300);
+  return true;
+}
+
+export function drawFigure(ctx, id, angle, pose, scale = 1) {
+  const sheet = figures[id];
+  const row = Math.round(3 + Math.asin(Math.sin(angle)) * 6 / Math.PI);
+  const size = 152 * scale;
+  ctx.save();
+  if (Math.cos(angle) < 0) ctx.scale(-1, 1);
+  if (ready(sheet)) {
+    const cell = sheet.naturalWidth / 8;
+    ctx.drawImage(sheet, pose * cell, row * cell, cell, cell,
+      -size * .5, -94 * scale, size, size);
+  } else if (ready(spirits)) {
+    ctx.translate(0, -20);
+    drawCell(ctx, spirits, id < 10 ? id : id === 10 ? 4 : 3, 41 * scale);
+  } else {
+    ctx.beginPath();
+    ctx.moveTo(22, -16);
+    ctx.lineTo(-15, -28);
+    ctx.lineTo(-10, -5);
+    ctx.closePath();
+    ctx.fillStyle = '#fce1a0';
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
+export function drawBeast(ctx, r, base, rim) {
   ctx.save();
   ctx.beginPath();
   ctx.arc(0, 0, r, 0, Math.PI * 2);
@@ -51,104 +84,22 @@ export function drawBeast(ctx, r, base, rim, portrait = false) {
   ctx.strokeStyle = rim;
   ctx.lineWidth = r * 0.075;
   ctx.stroke();
-  if (portrait && ready(portraits)) {
+  if (ready(portraits)) {
     ctx.clip();
     drawCell(ctx, portraits, base.idx, r);
-  } else if (ready(spirits)) {
-    drawCell(ctx, spirits, base.idx, r * 1.17);
   } else {
-    // A named stone seal is readable even when the sheet fails to decode.
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = base.light || rim;
     ctx.font = 'bold ' + Math.round(r * 1.22) + 'px serif';
     ctx.fillText(base.name?.[0] || '灵', 0, 0);
   }
-  if (!portrait) {
-    ctx.fillStyle = rim;
-    ctx.beginPath();
-    ctx.moveTo(r * 1.42, 0);
-    ctx.lineTo(r * 1.13, -r * 0.18);
-    ctx.lineTo(r * 1.13, r * 0.18);
-    ctx.closePath();
-    ctx.fill();
-  }
   ctx.restore();
 }
 
 export class SpriteAtlas {
   constructor() {
-    this.gridCache = null;
-    this.arenaDeckCache = null;
-    this.arenaDeckHasStaticWalls = false;
-    this.starTileFar = null;
-    this.starTileNear = null;
-    this._headCache = new Map();
     this._glowCache = new Map();
-    this._paletteCache = new WeakMap();
-  }
-
-  getRelationPalette(skin, relation = 'self') {
-    const base = skin || DEFAULT_HERO_SKIN;
-    if (relation !== 'ally' && relation !== 'enemy') return base;
-    let entry = this._paletteCache.get(base);
-    if (!entry) {
-      entry = {
-        ally: Object.freeze({ ...base, ...ALLY_PALETTE_OVERRIDE }),
-        enemy: Object.freeze({ ...base, ...ENEMY_PALETTE_OVERRIDE }),
-      };
-      this._paletteCache.set(base, entry);
-    }
-    return relation === 'ally' ? entry.ally : entry.enemy;
-  }
-
-  getHeadSprite(skin, relation = 'self') {
-    if (typeof document === 'undefined' || !document.createElement) return null;
-    const base = skin || DEFAULT_HERO_SKIN;
-    const key = `beast:${ready(spirits)}:${base.id || base.main}|${base.role || ''}|${base.skill || ''}|${relation}`;
-    let sprite = this._headCache.get(key);
-    if (sprite) return sprite;
-
-    const size = 128;
-    const half = size * 0.5;
-    const r = 24;
-    sprite = document.createElement('canvas');
-    sprite.width = size;
-    sprite.height = size;
-    const sctx = sprite.getContext('2d');
-    sctx.translate(half, half);
-
-    const teamRim = relation === 'self' ? '#fde047' : relation === 'ally' ? '#38bdf8' : '#f43f5e';
-    drawBeast(sctx, r, base, teamRim);
-
-    this._headCache.set(key, sprite);
-    return sprite;
-  }
-
-  getGlowSprite(key, stops = GLOW_STOPS[key]) {
-    if (typeof document === 'undefined' || !document.createElement || !stops) return null;
-    let sprite = this._glowCache.get(key);
-    if (sprite) return sprite;
-    if (this._glowCache.size >= 64) {
-      const firstKey = this._glowCache.keys().next().value;
-      this._glowCache.delete(firstKey);
-    }
-    const size = 64;
-    const half = size * 0.5;
-    const c = document.createElement('canvas');
-    c.width = size;
-    c.height = size;
-    const sctx = c.getContext('2d');
-    const g = sctx.createRadialGradient(half, half, 0, half, half, half);
-    for (let i = 0; i < stops.length; i++) {
-      g.addColorStop(stops[i][0], stops[i][1]);
-    }
-    sctx.fillStyle = g;
-    sctx.beginPath();
-    sctx.arc(half, half, half, 0, Math.PI * 2);
-    sctx.fill();
-    this._glowCache.set(key, c);
-    return c;
   }
 
   getVignetteSprite(kind = 'lowhp') {
@@ -170,313 +121,20 @@ export class SpriteAtlas {
     this._glowCache.set(key, c);
     return c;
   }
+}
 
-  getVignetteCanvas(kind = 'lowhp') {
-    return this.getVignetteSprite(kind);
-  }
+// Terrain embellishments and units have the same camera and foot pivot as
+// the arena. The last two tiles hold the allied and enemy guards.
+const props = loadSheet(new URL('../../art/shrines.webp', import.meta.url));
 
-  initBackground(physW, physH, scaleX, scaleY, logicalW = CANVAS_W, logicalH = CANVAS_H) {
-    if (typeof document === 'undefined' || !document.createElement) return;
-    const lw = logicalW || CANVAS_W;
-    const lh = logicalH || CANVAS_H;
-    const c = document.createElement('canvas');
-    c.width = physW || lw;
-    c.height = physH || lh;
-    const gctx = c.getContext('2d');
-    gctx.setTransform(scaleX, 0, 0, scaleY, 0, 0);
-    gctx.imageSmoothingEnabled = true;
-    gctx.imageSmoothingQuality = 'high';
-
-    const bg = gctx.createRadialGradient(
-      lw * 0.5,
-      lh * 0.48,
-      30,
-      lw * 0.5,
-      lh * 0.5,
-      Math.max(lw, lh) * 0.74
-    );
-    bg.addColorStop(0, '#0d1522');
-    bg.addColorStop(0.55, '#080e18');
-    bg.addColorStop(1, '#04070d');
-    gctx.fillStyle = bg;
-    gctx.fillRect(0, 0, lw, lh);
-
-    const neb1 = gctx.createRadialGradient(lw * 0.82, lh * 0.2, 20, lw * 0.82, lh * 0.2, 520);
-    neb1.addColorStop(0, 'rgba(56, 189, 248, 0.042)');
-    neb1.addColorStop(0.5, 'rgba(14, 116, 144, 0.015)');
-    neb1.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    gctx.fillStyle = neb1;
-    gctx.fillRect(0, 0, lw, lh);
-
-    const neb2 = gctx.createRadialGradient(lw * 0.16, lh * 0.82, 20, lw * 0.16, lh * 0.82, 480);
-    neb2.addColorStop(0, 'rgba(226, 168, 75, 0.036)');
-    neb2.addColorStop(0.5, 'rgba(180, 120, 40, 0.014)');
-    neb2.addColorStop(1, 'rgba(0, 0, 0, 0)');
-    gctx.fillStyle = neb2;
-    gctx.fillRect(0, 0, lw, lh);
-
-    this.gridCache = c;
-
-    if (!this.starTileFar || !this.starTileNear) {
-      let seed = 1337;
-      const rand = () => {
-        seed = (seed * 16807) % 2147483647;
-        return (seed - 1) / 2147483646;
-      };
-      const buildStarTile = (size, count, tintChoices, minR, maxR, minA, maxA) => {
-        const tile = document.createElement('canvas');
-        tile.width = size;
-        tile.height = size;
-        const sctx = tile.getContext('2d');
-        for (let i = 0; i < count; i++) {
-          const x = rand() * size;
-          const y = rand() * size;
-          const r = minR + rand() * (maxR - minR);
-          const a = (minA + rand() * (maxA - minA)).toFixed(3);
-          const rgb = tintChoices[i % tintChoices.length];
-          sctx.fillStyle = `rgba(${rgb}, ${a})`;
-          sctx.beginPath();
-          sctx.arc(x, y, r, 0, Math.PI * 2);
-          sctx.fill();
-        }
-        return tile;
-      };
-      this.starTileFar = buildStarTile(600, 22, ['148, 163, 184', '186, 230, 253'], 0.6, 1.2, 0.05, 0.12);
-      this.starTileNear = buildStarTile(680, 14, ['186, 230, 253', '224, 242, 254'], 0.8, 1.5, 0.07, 0.16);
-    }
-  }
-
-  getArenaDeckCache() {
-    // A match may start before the optional backdrop finishes decoding.
-    const textured = ready(landscape);
-    if (this.arenaDeckCache && this._deckTextured === textured) return this.arenaDeckCache;
-    if (typeof document === 'undefined' || !document.createElement) return null;
-    const S = 0.5;
-    const W = Math.round(WORLD_W * S);
-    const H = Math.round(WORLD_H * S);
-    const c = document.createElement('canvas');
-    c.width = W;
-    c.height = H;
-    const g = c.getContext('2d');
-    if (!g) return null;
-    g.scale(S, S);
-
-    g.fillStyle = '#0d2831';
-    g.fillRect(0, 0, WORLD_W, WORLD_H);
-    if (textured) g.drawImage(landscape, 0, 0, WORLD_W, WORLD_H);
-    const wash = g.createLinearGradient(0, WORLD_H, WORLD_W, 0);
-    wash.addColorStop(0, 'rgba(9, 41, 78, .60)');
-    wash.addColorStop(0.45, 'rgba(4, 18, 38, .05)');
-    wash.addColorStop(1, 'rgba(80, 16, 35, .44)');
-    g.fillStyle = wash;
-    g.fillRect(0, 0, WORLD_W, WORLD_H);
-    this._deckTextured = textured;
-
-    // Jade causeways, inlaid with brass. Paint once at half resolution.
-    const strokeLanes = (width, color) => {
-      g.lineCap = 'round';
-      g.lineJoin = 'round';
-      g.strokeStyle = color;
-      g.lineWidth = width;
-      g.beginPath();
-      g.moveTo(200, WORLD_H - 200);
-      g.lineTo(200, 200);
-      g.lineTo(WORLD_W - 200, 200);
-      g.moveTo(200, WORLD_H - 200);
-      g.lineTo(WORLD_W - 200, WORLD_H - 200);
-      g.lineTo(WORLD_W - 200, 200);
-      g.moveTo(200, WORLD_H - 200);
-      g.lineTo(WORLD_W - 200, 200);
-      g.stroke();
-    };
-    strokeLanes(134, '#07151cb3');
-    strokeLanes(126, '#c5a8627d');
-    strokeLanes(121, '#10272c');
-    strokeLanes(108, '#8a996e66');
-    strokeLanes(104, '#16373c');
-    g.setLineDash([70, 3]);
-    strokeLanes(100, '#49857a3d');
-    g.setLineDash([]);
-
-    // Ruyi-shaped insets spaced along both sides of the central path.
-    g.save();
-    g.translate(WORLD_W / 2, WORLD_H / 2);
-    g.rotate(-Math.PI / 4);
-    g.strokeStyle = '#ffeab544';
-    g.lineWidth = 2;
-    for (let i = -8; i <= 8; i++) {
-      for (const sign of [-1, 1]) {
-        g.save();
-        g.translate(i * 195, sign * 50);
-        g.scale(1, -sign);
-        g.beginPath();
-        g.moveTo(-60, 0);
-        g.lineTo(-34, 7);
-        g.bezierCurveTo(-28, 18, -13, 12, -13, 11);
-        g.bezierCurveTo(-11, 28, 11, 28, 13, 11);
-        g.bezierCurveTo(13, 12, 28, 18, 34, 7);
-        g.lineTo(60, 0);
-        g.stroke();
-        g.restore();
-      }
-    }
-    g.restore();
-
-    // A pair of gold banks frames the river at the crossing
-    g.lineCap = 'round';
-    g.strokeStyle = '#827c59a1';
-    g.lineWidth = 164;
-    g.beginPath();
-    g.moveTo(120, 120);
-    g.lineTo(WORLD_W - 120, WORLD_H - 120);
-    g.stroke();
-
-    g.strokeStyle = '#104352';
-    g.lineWidth = 155;
-    g.beginPath();
-    g.moveTo(120, 120);
-    g.lineTo(WORLD_W - 120, WORLD_H - 120);
-    g.stroke();
-
-    // Kunlun crossing
-    const midX = WORLD_W * 0.5;
-    const midY = WORLD_H * 0.5;
-    g.fillStyle = 'rgba(12, 20, 36, 0.72)';
-    g.beginPath();
-    for (let i = 0; i < 8; i++) {
-      const a = Math.PI / 8 + (Math.PI * 2 * i) / 8;
-      const px = midX + Math.cos(a) * 175;
-      const py = midY + Math.sin(a) * 175;
-      if (i === 0) g.moveTo(px, py);
-      else g.lineTo(px, py);
-    }
-    g.closePath();
-    g.fill();
-    g.strokeStyle = 'rgba(226, 168, 75, 0.30)';
-    g.lineWidth = 3;
-    g.stroke();
-
-    // Eight trigrams circle the taiji at the actual lane intersection.
-    g.save();
-    g.translate(midX, midY);
-    g.strokeStyle = '#ddc78777';
-    g.lineWidth = 5;
-    g.lineCap = 'butt';
-    for (const trigram of [7, 6, 2, 4, 0, 1, 5, 3]) {
-      for (let i = 0; i < 3; i++) {
-        const y = -148 + i * 10;
-        g.beginPath();
-        g.moveTo(-26, y);
-        if ((trigram & (1 << i)) === 0) {
-          g.lineTo(-4, y);
-          g.moveTo(4, y);
-        }
-        g.lineTo(26, y);
-        g.stroke();
-      }
-      g.rotate(Math.PI / 4);
-    }
-    for (const [yin, yang] of [['#28757994', '#ada17491'], ['#ada17491', '#174955']]) {
-      g.fillStyle = yin;
-      g.beginPath();
-      g.arc(0, 0, 102, -Math.PI / 2, Math.PI / 2);
-      g.arc(0, 51, 51, Math.PI / 2, -Math.PI / 2);
-      g.arc(0, -51, 51, Math.PI / 2, -Math.PI / 2, true);
-      g.fill();
-      g.fillStyle = yang;
-      g.beginPath();
-      g.arc(0, -51, 14, 0, Math.PI * 2);
-      g.fill();
-      g.rotate(Math.PI);
-    }
-    g.restore();
-
-    // Pit geometric anchor rings for River Bosses & Buffs
-    const pits = [
-      [720, 720, 118, 'rgba(245, 158, 11, 0.16)'],
-      [2080, 2080, 124, 'rgba(34, 211, 238, 0.16)'],
-      [720, 1320, 74, 'rgba(56, 189, 248, 0.12)'],
-      [2080, 1480, 74, 'rgba(56, 189, 248, 0.12)'],
-      [1480, 2080, 74, 'rgba(239, 68, 68, 0.12)'],
-      [1320, 720, 74, 'rgba(239, 68, 68, 0.12)'],
-    ];
-    for (const [px, py, pr, col] of pits) {
-      g.strokeStyle = col;
-      g.lineWidth = 2.4;
-      g.beginPath();
-      g.arc(px, py, pr, 0, Math.PI * 2);
-      g.stroke();
-    }
-
-    // Bake the 14 static capsule walls into arenaDeckCache so runtime drawObstacles needs zero strokes
-    if (Array.isArray(ARENA_OBSTACLES) && ARENA_OBSTACLES.length > 0) {
-      g.save();
-      g.lineCap = 'round';
-      g.lineJoin = 'round';
-      for (let i = 0; i < ARENA_OBSTACLES.length; i++) {
-        const obs = ARENA_OBSTACLES[i];
-        if (!obs) continue;
-        const x1 = Number.isFinite(obs.x1) ? obs.x1 : obs.x;
-        const y1 = Number.isFinite(obs.y1) ? obs.y1 : obs.y;
-        const x2 = Number.isFinite(obs.x2) ? obs.x2 : x1;
-        const y2 = Number.isFinite(obs.y2) ? obs.y2 : y1;
-        const r = obs.r || 32;
-
-        g.strokeStyle = 'rgba(2, 5, 12, 0.62)';
-        g.lineWidth = r * 2.08;
-        g.beginPath();
-        g.moveTo(x1 + 5, y1 + 8);
-        g.lineTo(x2 + 5, y2 + 8);
-        g.stroke();
-
-        g.strokeStyle = 'rgba(148, 197, 255, 0.26)';
-        g.lineWidth = r * 2.02;
-        g.beginPath();
-        g.moveTo(x1, y1);
-        g.lineTo(x2, y2);
-        g.stroke();
-
-        g.strokeStyle = '#ad9562';
-        g.lineWidth = r * 1.94;
-        g.beginPath();
-        g.moveTo(x1, y1);
-        g.lineTo(x2, y2);
-        g.stroke();
-
-        g.strokeStyle = '#355354';
-        g.lineWidth = r * 1.68;
-        g.beginPath();
-        g.moveTo(x1, y1);
-        g.lineTo(x2, y2);
-        g.stroke();
-
-        g.strokeStyle = '#102b31';
-        g.lineWidth = r * 1.06;
-        g.beginPath();
-        g.moveTo(x1, y1);
-        g.lineTo(x2, y2);
-        g.stroke();
-
-        g.strokeStyle = 'rgba(226, 168, 75, 0.54)';
-        g.lineWidth = 2.6;
-        g.setLineDash([2, 6, 26, 6]);
-        g.beginPath();
-        g.moveTo(x1, y1);
-        g.lineTo(x2, y2);
-        g.stroke();
-        g.setLineDash([]);
-
-        g.fillStyle = 'rgba(226, 168, 75, 0.82)';
-        g.beginPath();
-        g.arc(x1, y1, 3.4, 0, Math.PI * 2);
-        g.arc(x2, y2, 3.4, 0, Math.PI * 2);
-        g.fill();
-      }
-      g.restore();
-      this.arenaDeckHasStaticWalls = true;
-    }
-
-    this.arenaDeckCache = c;
-    return c;
-  }
+export function drawProp(ctx, id, size = 1, frame = 0) {
+  if (!ready(props)) return false;
+  const small = id >= 6;
+  const tile = props.naturalWidth / 4;
+  const crop = small ? tile / 2 : tile;
+  const side = (small ? 128 : 256) * size;
+  const x = id % 4 * tile + frame % 2 * crop;
+  const y = Math.floor(id / 4) * tile + Math.floor(frame / 2) * crop;
+  ctx.drawImage(props, x, y, crop, crop, -side * .5, -side * .5 - 24 * size, side, side);
+  return true;
 }

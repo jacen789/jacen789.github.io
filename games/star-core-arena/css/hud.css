@@ -328,11 +328,13 @@
     width: 100%;
     height: 100%;
     border-radius: 999px;
-    background: linear-gradient(90deg, #16a34a, #4ade80);
+    background: linear-gradient(90deg, #075eab, #158cce 62%, #4cd3fb);
     transition: width 130ms ease, background 180ms ease;
-    &.hp-mid { background: linear-gradient(90deg, #d97706, #fbbf24); }
-    &.hp-low { background: linear-gradient(90deg, #be123c, #fb7185); }
-    &.hp-dead { background: linear-gradient(90deg, #0284c7, #38bdf8); }
+    &.hp-mid { background: linear-gradient(90deg, #075eab, #38bdf8); }
+    &.hp-low {
+      background: repeating-linear-gradient(-60deg, #facc64 0 4px, #b45611 4px 8px);
+    }
+    &.hp-dead { background: #64748b; }
   }
   .hud-hp-segments {
     position: absolute;
@@ -811,7 +813,7 @@
     justify-content: center;
     padding: 0;
   }
-  /* Honor of Kings Focal Basic Attack + Clockwise 1 -> 2 -> 3 Skill Fan Arc + Bottom-Row Recover (Desktop default) */
+  /* Thumb arc, mirrored only by handed input. */
   .mobile-right .skill-slot-aa { position: absolute; right: 10px; bottom: 10px; }
   .mobile-right .skill-slot-f { position: absolute; right: 10px; bottom: 144px; }
   .mobile-right .skill-slot-e { position: absolute; right: 98px; bottom: 92px; }
@@ -830,7 +832,6 @@
     box-shadow: 0 0 24px rgba(250, 204, 21, 0.68), inset 0 0 14px rgba(254, 240, 138, 0.35);
   }
   .phase-btn.attack-btn.holding { transform: scale(0.92); }
-  .phase-btn.attack-btn .boost-icon { font-size: 1.35rem; }
   .phase-btn.attack-btn .boost-title {
     font-size: 10px;
     max-width: 58px;
@@ -962,59 +963,54 @@
     gap: 1px;
     pointer-events: none;
   }
-  .boost-icon {
-    font-size: 1.35rem;
-    line-height: 1;
-    color: var(--hero-accent, #38bdf8);
-  }
-  .hero-skill-emoji {
-    font-size: 21px;
-    line-height: 1;
-    margin-bottom: 1px;
+  .boost-icon svg, .slot-symbol svg {
     display: block;
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.4;
+    stroke-linejoin: round;
+    stroke-linecap: round;
   }
-  .phase-btn.tactical-btn .boost-icon { font-size: 1.06rem; }
-  .phase-btn.recover-btn .boost-icon {
-    font-size: 0.95rem;
-    margin-bottom: 0;
+  .boost-icon {
+    display: block;
+    width: 26px;
+    height: 26px;
+    color: var(--ink-light, #fff2bf);
   }
+  .slot-symbol {
+    color: #a7e8d8;
+    display: inline-block;
+    vertical-align: middle;
+    width: 21px;
+    height: 21px;
+    margin: 0 4px 1px 0;
+  }
+  .hero-skill-orb.active .slot-symbol { color: #ffe3a3; }
+  @media (max-width: 900px) and (min-width: 600px) {
+    #hero-skill-orbs .slot-symbol { width: 17px; height: 17px; }
+  }
+  @media (max-width: 360px), (min-width: 539px) and (max-width: 730px) {
+    #hero-skill-orbs .slot-symbol { display: none; }
+  }
+  .recover-btn .boost-icon { width: 19px; height: 19px; }
   .boost-title {
-    color: #f8fafc;
+    color: #f7f8f1;
     font-size: 11px;
-    font-weight: 750;
-    max-width: 66px;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    font-weight: 700;
+    line-height: 1.3;
     white-space: nowrap;
     text-align: center;
   }
-  .phase-btn.tactical-btn .boost-title {
-    font-size: 0.64rem;
-    max-width: 54px;
-  }
-  .phase-btn.recover-btn .boost-title {
-    font-size: 0.56rem;
-    max-width: 44px;
-  }
   .boost-pct {
-    color: var(--hero-accent, #38bdf8);
-    font-size: 9.5px;
-    font-weight: 800;
+    display: none;
+    font-weight: 750;
+    color: #fff2cc;
     font-variant-numeric: tabular-nums;
-    margin-top: 1px;
+    line-height: 1.25;
+    font-size: 14px;
   }
-  .skill-slot-f .boost-pct { color: var(--gold-hok); }
-  .phase-btn.tactical-btn .boost-pct { font-size: 0.56rem; }
-  .phase-btn.recover-btn .boost-pct {
-    font-size: 0.54rem;
-    color: #86efac;
-  }
-  .phase-btn.active {
-    transform: scale(0.92);
-    background: radial-gradient(circle at 40% 30%, var(--hero-accent, #0e7490), #091d2f 82%);
-    box-shadow: 0 0 26px var(--hero-accent, #38bdf8);
-  }
-  .boost-btn.active .boost-ring-fill { stroke: #e2fdff; }
   .phase-btn.cooling { opacity: 0.58; }
   .phase-btn.cooling .boost-ring-fill { stroke: #94a3b8; }
   .phase-btn.pressed { transform: scale(0.93); }
@@ -1159,15 +1155,12 @@
     .mobile-right .skill-slot-q { right: 112px; bottom: 8px; }
     .mobile-right .skill-slot-recover { right: 182px; bottom: 10px; }
     .phase-btn.attack-btn { width: 62px; height: 62px; }
-    .phase-btn.attack-btn .boost-icon { font-size: 1.05rem; }
     .phase-btn.attack-btn .boost-title { font-size: 8.5px; max-width: 46px; }
     .aa-combo-pip { width: 7px; height: 3px; }
     .skill-slot-f .phase-btn { width: 68px; height: 68px; }
     .phase-btn.tactical-btn { width: 58px; height: 58px; }
     .phase-btn.recover-btn { width: 46px; height: 46px; }
-    .phase-btn.tactical-btn .boost-icon { font-size: 0.94rem; }
-    .phase-btn.recover-btn .boost-icon { font-size: 0.85rem; }
-    .hero-skill-emoji { font-size: 17px; }
+
     .boost-title { font-size: 9px; max-width: 54px; }
     .phase-btn.tactical-btn .boost-title { font-size: 0.54rem; max-width: 46px; }
     .phase-btn.recover-btn .boost-title { font-size: 0.5rem; }
@@ -1308,27 +1301,6 @@
       font-size: 10.5px;
       font-weight: 800;
     }
-  .hud-ach-toast {
-    position: absolute;
-    top: max(14px, env(safe-area-inset-top));
-    inset-inline: 0;
-    margin-inline: auto;
-    width: fit-content;
-    z-index: calc(var(--z-duel, 80) + 20);
-    max-width: min(460px, 90vw);
-    padding: 8px 16px;
-    border-radius: 999px;
-    background: linear-gradient(120deg, rgba(16, 25, 41, 0.96), rgba(38, 28, 12, 0.94));
-    border: 1px solid rgba(226, 168, 75, 0.78);
-    box-shadow: 0 12px 30px rgba(0, 0, 0, 0.55), 0 0 18px rgba(226, 168, 75, 0.25);
-    color: #fef3c7;
-    font-size: 12.5px;
-    font-weight: 800;
-    line-height: 1.35;
-    text-align: center;
-    pointer-events: none;
-    animation: kf-in 0.24s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
-  }
 }
 
 @keyframes kf-in {
@@ -1337,9 +1309,6 @@
 }
 
 @layer responsive {
-  @media (prefers-reduced-motion: reduce) {
-    .hud-ach-toast { animation: none; }
-  }
   @container (max-height: 500px) {
     .hud-kill-feed {
       top: 42px;
@@ -1598,14 +1567,16 @@
       width: 220px;
       height: 184px;
     }
-    .mobile-right .skill-slot-recover { right: 162px; bottom: 8px; }
+    .mobile-right .skill-slot-recover { right: 171px; bottom: 8px; }
     .mobile-right .skill-slot-q { right: 102px; bottom: 6px; }
     .mobile-right .skill-slot-e { right: 72px; bottom: 70px; }
     .mobile-right .skill-slot-f { right: 6px; bottom: 112px; }
     .mobile-right .skill-slot-aa { right: 6px; bottom: 6px; }
   }
   @media (max-height: 460px) and (orientation: landscape) {
-    .mobile-right .skill-slot-recover { right: 166px; bottom: 8px; }
+    .mobile-right .skill-slot-recover { right: 160px; bottom: 8px; }
+    .mobile-right .skill-slot-q { right: 94px; bottom: 8px; }
+    .mobile-right .skill-slot-e { right: 70px; bottom: 76px; }
     .hud-hero-bar {
       left: 41%;
       width: clamp(164px, 27cqw, 198px);
@@ -1613,8 +1584,7 @@
       padding: 4px 8px;
       gap: 3px;
     }
-    .app-shell #hud-ai-status,
-    .app-shell #assist-hint {
+    .app-shell #hud-ai-status {
       left: 41%;
       bottom: calc(max(5px, env(safe-area-inset-bottom)) + 44px);
       max-width: 220px;
@@ -1801,5 +1771,63 @@
   @container (width < 455px) {
     .app-shell .top-bar { justify-content: space-between }
     .app-shell #overlay-pause button { font-size: 14px }
+  }
+}
+
+
+@layer responsive {
+  #hud-team-score { white-space: nowrap; font-variant-numeric: tabular-nums }
+  #hud-team-score::before, #hud-team-score::after {
+    content: "我方";
+    font-size: max(11px, .78em);
+    color: #82e1ff;
+    margin: 0 .54em;
+  }
+  #hud-team-score::after { content: "敌方"; color: #ff998d }
+  #pill-slays { text-align: center; }
+  #pill-slays .pill-row { justify-content: center; }
+  #hud-score { font-variant-numeric: tabular-nums; letter-spacing: .04em; }
+  #btn-pause, #btn-ai { color: #fbefca; font-size: 16px; font-weight: 700; }
+  #btn-ai .btn-label, #btn-pause .btn-label { font-weight: 550; }
+  #hud-strip, .top-actions, #hud-hero-bar, #assist-hint:not(.ready-to-start) {
+    border-color: #d9c5866b;
+  }
+  .mobile-right .phase-btn {
+    --ink-light: color-mix(in srgb, var(--hero-accent, #ffe4aa), white 42%);
+    opacity: .98;
+    background: radial-gradient(circle at 50% 22%, color-mix(in srgb, var(--hero-accent, #fece74), #0e2732 65%), #0a202aef 74%);
+    box-shadow: 0 3px 9px #00151e63, inset 0 0 0 1px #011d24, inset 0 0 0 2px #d0e7d988;
+  }
+  .mobile-right .boost-core { gap: 2px; }
+  .mobile-right .boost-title { color: #fff9ec; font-size: 11px; max-width: none; }
+  .mobile-right .phase-btn.ult-btn { --ink-light: #ffe199; }
+  .mobile-right .phase-btn.attack-btn {
+    --ink-light: #fff2c8;
+    background: radial-gradient(circle at 50% 20%, #967335df, #34230fef);
+    border: 1.5px solid #fae0a1;
+  }
+  .mobile-right #btn-attack .boost-title { font-size: 12px; }
+  .mobile-right .boost-ring-fill { stroke: var(--ink-light); filter: none; stroke-width: 3.5; }
+  .mobile-right .phase-btn:is(.active, .cooling):not(.attack-btn) {
+    opacity: .94;
+    background: #0c222af2;
+  }
+  .mobile-right .phase-btn.cooling:not(.attack-btn) .boost-ring-fill { stroke: #c4d9d7; }
+  .mobile-right .phase-btn.cooling:not(.attack-btn) .boost-title { color: #bbd1d1; }
+  .mobile-right .phase-btn.active { box-shadow: inset 0 0 0 2px var(--ink-light), 0 0 9px var(--ink-light); }
+  .mobile-right .phase-btn:is(.active, .cooling):not(.attack-btn) .boost-icon { display: none; }
+  .mobile-right .phase-btn:is(.active, .cooling) .boost-pct { display: block; order: -1; font-size: 14px; }
+  .mobile-right .phase-btn.aiming { opacity: 1; box-shadow: inset 0 0 0 3px #ffecac, 0 0 12px #ffe49b96; }
+  .mobile-right .phase-btn.active .boost-pct { color: var(--ink-light); }
+  .mobile-right .phase-btn.urgent:not(.cooling) .boost-title { color: #8effc5; }
+  @media (max-height: 620px), (max-width: 960px), (pointer: coarse) {
+    .mobile-right .boost-core { gap: 0; }
+    .mobile-right .tactical-btn .boost-icon { width: 21px; height: 21px; }
+    .mobile-right .phase-btn.tactical-btn .boost-title { font-size: 10px; max-width: unset; }
+    .mobile-right .phase-btn.recover-btn .boost-title { font-size: 10px; }
+    .mobile-right .phase-btn.recover-btn .boost-pct { font-size: 11px; }
+    .mobile-right .phase-btn.recover-btn .boost-icon { width: 17px; height: 17px; }
+    .mobile-right .phase-btn.attack-btn .boost-icon { width: 22px; height: 22px; }
+    .mobile-right #btn-attack .boost-title { font-size: 11px; }
   }
 }

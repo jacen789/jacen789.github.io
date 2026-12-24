@@ -1,37 +1,17 @@
 import { watchReducedMotion } from '../../../../shared/app-kit.js';
-import { drawMinions } from './minions.js';
-import { drawObjectiveCue, drawPilotMarker } from './edge-indicators.js';
+import { GROUND_SCALE, frameValley, teamPoint, viewSign } from '../core/valley.js';
+import { sceneForTeam } from './team-view.js';
+import { drawObjectiveCue } from './edge-indicators.js';
 import { isAssisted } from '../core/battle-guide.js';
-import { CANVAS_H, CANVAS_W, TEAM_BLUE, WORLD_H, WORLD_W } from '../core/constants.js';
+import { CANVAS_H, CANVAS_W, TEAM_BLUE, TEAM_RED, WORLD_H, WORLD_W } from '../core/constants.js';
 import { normalizeAngle } from '../core/math.js';
 import { SpriteAtlas } from './sprites.js';
-import {
-  drawAfterimages,
-  drawCastFlares,
-  drawDecoyMech,
-  drawMech,
-} from './entities.js';
-import {
-  drawArenaBounds,
-  drawArenaDeck,
-  drawBoostRings,
-  drawBushes,
-  drawEnergyOrbs,
-  drawFountains,
-  drawMeteorEvent,
-  drawNeutrals,
-  drawObstacles,
-  drawPendingSpawns,
-  drawPortals,
-  drawStructures,
-} from './arena.js';
+import { drawBattlefield, drawTags } from './arena.js';
 import {
   drawAimGuides,
   drawBarrageArrows,
-  drawBlazeZones,
   drawParticles,
   drawPopups,
-  drawShockwaves,
   drawSlashArcs,
   drawSniperBeams,
   drawVfxArcs,
@@ -144,7 +124,7 @@ export class GameRenderer {
     this.physW = physW;
     this.physH = physH;
     this.dpr = nativeDpr;
-    const ar = physW / Math.max(1, physH);
+    const ar = cw / ch;
     let logicalW = CANVAS_W;
     let logicalH = CANVAS_H;
     if (ar >= 1) {
@@ -162,8 +142,9 @@ export class GameRenderer {
     this.canvas.height = physH;
     this.ctx.setTransform(this.scaleX, 0, 0, this.scaleY, 0, 0);
     this.ctx.imageSmoothingEnabled = true;
-    this.ctx.imageSmoothingQuality = 'high';
-    this.sprites.initBackground(physW, physH, this.scaleX, this.scaleY, logicalW, logicalH);
+    this.ctx.imageSmoothingQuality = 'low';
+    this.targets = [];
+    this.camera = null;
   }
 
   reset(angleOrDir) {
@@ -187,17 +168,19 @@ export class GameRenderer {
     }
   }
 
-  _drawTileLayer(ctx, tile, tileSize, factor, camX, camY) {
-    if (!tile) return;
-    const lw = this.logicalW || CANVAS_W;
-    const lh = this.logicalH || CANVAS_H;
-    const ox = -((((camX * factor) % tileSize) + tileSize) % tileSize);
-    const oy = -((((camY * factor) % tileSize) + tileSize) % tileSize);
-    for (let tx = ox; tx < lw; tx += tileSize) {
-      for (let ty = oy; ty < lh; ty += tileSize) {
-        ctx.drawImage(tile, tx, ty, tileSize, tileSize);
+  pickTarget(x, y) {
+    let best = null;
+    let distance = Infinity;
+    for (const point of this.targets) {
+      const dx = x - point.x;
+      const dy = y - point.y;
+      const d = (dx * dx + dy * dy) / (point.radius * point.radius);
+      if (d < 1 && d < distance) {
+        best = point.actor;
+        distance = d;
       }
     }
+    return best;
   }
 
   render(world, viewState = {}) {
@@ -217,11 +200,18 @@ export class GameRenderer {
 
     const guided = isAssisted(world, local);
     const shake = this._reducedMotion ? 0 : guided ? 0.3 : 1;
-    const camX = (world.camX ?? local?.x ?? lw * 0.5) + (world._camPunchX || 0) * shake;
-    const camY = (world.camY ?? local?.y ?? lh * 0.5) + (world._camPunchY || 0) * shake;
-    const zoom = (world.camZoom || 1) + (world._camZoomPunch || 0) * shake;
+    const myTeam = local?.team ?? world.preferredTeam ?? TEAM_BLUE;
+    const field = sceneForTeam(world, myTeam);
+    const observer = field === world ? local : field.mechs.find(m => m.worldActor === local);
+    const framed = frameValley(
+      (world.camX ?? local?.x ?? lw * .5) + (world._camPunchX || 0) * shake,
+      (world.camY ?? local?.y ?? lh * .5) + (world._camPunchY || 0) * shake,
+      (world.camZoom || 1) + (world._camZoomPunch || 0) * shake, lw, lh,
+    );
+    const { zoom } = framed;
+    const { x: camX, y: camY } = teamPoint(framed.camX, framed.camY, myTeam);
     const viewW = lw / zoom;
-    const viewH = lh / zoom;
+    const viewH = lh / (zoom * GROUND_SCALE);
     const camLeft = camX - viewW * 0.5;
     const camTop = camY - viewH * 0.5;
     this._camLeft = camLeft;
@@ -229,16 +219,8 @@ export class GameRenderer {
     this._viewW = viewW;
     this._viewH = viewH;
 
-    if (this.sprites.gridCache) {
-      ctx.drawImage(this.sprites.gridCache, 0, 0, lw, lh);
-    } else {
-      ctx.fillStyle = '#090e1a';
-      ctx.fillRect(0, 0, lw, lh);
-    }
-
-    this._drawTileLayer(ctx, this.sprites.starTileFar, 560, 0.25, camX, camY);
-    this._drawTileLayer(ctx, this.sprites.starTileNear, 640, 0.55, camX, camY);
-
+    ctx.fillStyle = '#365b65';
+    ctx.fillRect(0, 0, lw, lh);
     ctx.save();
     let shakeX = 0;
     let shakeY = 0;
@@ -248,72 +230,91 @@ export class GameRenderer {
       shakeY = (Math.random() - 0.5) * pw;
     }
     ctx.translate(lw * 0.5 + shakeX, lh * 0.5 + shakeY);
-    ctx.scale(zoom, zoom);
+    ctx.scale(zoom, zoom * GROUND_SCALE);
     ctx.translate(-camX, -camY);
 
-    const headPx = local?.x ?? WORLD_W * 0.5;
-    const headPy = local?.y ?? WORLD_H * 0.5;
-    const myTeam = Number.isInteger(local?.team) ? local.team : (world.preferredTeam ?? TEAM_BLUE);
-    const elapsed = world.elapsed || 0;
     const inView = this._viewCtx.inView;
-
-    drawArenaDeck(ctx, world, camLeft, camTop, viewW, viewH, elapsed, this.sprites);
-    drawArenaBounds(ctx, zoom, headPx, headPy, elapsed);
-    drawFountains(ctx, world.fountains, myTeam, elapsed, inView);
-    if (world.boostRings) drawBoostRings(ctx, world.boostRings, elapsed, inView, this.sprites);
-    if (world.portals?.length) drawPortals(ctx, world.portals, elapsed, inView, this.sprites);
-    drawBushes(ctx, world.bushes, elapsed, inView, local, world);
-    drawStructures(ctx, world.structures, myTeam, elapsed, inView, world, local);
-    drawMinions(ctx, world.minions, myTeam, inView);
-    drawNeutrals(ctx, world.neutrals, elapsed, inView);
-    if (world.obstacles?.length) drawObstacles(ctx, world.obstacles, elapsed, inView, this.sprites);
-    if (world.energyOrbs?.length) drawEnergyOrbs(ctx, world.energyOrbs, elapsed, inView);
-    if (world.barrageArrows?.length) drawBarrageArrows(ctx, world.barrageArrows, inView, elapsed);
-    if (world.meteorEvent) drawMeteorEvent(ctx, world.meteorEvent, elapsed, world, myTeam);
-    if (world.pendingSpawns?.length) drawPendingSpawns(ctx, world.pendingSpawns, elapsed, inView);
-    if (!this._skillAim) drawObjectiveCue(ctx, world, local, elapsed);
-    drawAimGuides(ctx, world, local, this._skillAim);
-    if (world.blazeZones?.length) drawBlazeZones(ctx, world.blazeZones, world, myTeam, inView, this.sprites, elapsed);
-    if (world.afterimages?.length) drawAfterimages(ctx, world.afterimages, this.sprites, inView, myTeam);
-
-    // Draw all other alive heroes first, then local alive hero on top
-    for (const sn of world.mechs || []) {
-      if (!sn || sn === local || sn.dead) continue;
-      const isEnemy = sn.team !== myTeam;
-      if (isEnemy && world.isMechStealthedFrom?.(sn, myTeam)) continue;
-      const relation = isEnemy ? 'enemy' : 'ally';
-      drawMech(ctx, sn, relation, world, this.sprites, this._viewCtx);
-    }
-    if (world.decoys?.length) {
-      for (const dc of world.decoys) {
-        drawDecoyMech(ctx, dc, myTeam, inView, elapsed);
+    const elapsed = this._reducedMotion ? 0 : world.elapsed || 0;
+    if (this.camera?.team !== myTeam) this._minimapState.minimapLastMs = -1;
+    // Picking maps the pointer back to the actual shared ground, including shake.
+    this.camera = {
+      camX: framed.camX - viewSign(myTeam) * shakeX / zoom,
+      camY: framed.camY - viewSign(myTeam) * shakeY / (zoom * GROUND_SCALE),
+      camZoom: zoom, team: myTeam,
+    };
+    const camera = {
+      camX: camX - shakeX / zoom,
+      camY: camY - shakeY / (zoom * GROUND_SCALE),
+      camZoom: zoom,
+    };
+    this.targets.length = 0;
+    const cssScale = (this.canvas.clientWidth || lw) * zoom / lw;
+    const view = {
+      world: field, local: observer, team: myTeam, time: elapsed, inView, reduced: this._reducedMotion,
+      textScale: Math.max(1, Math.min(1.45, .94 / cssScale)),
+      hudBounds: viewState.practice ? [] : [...(viewState.hudBounds || []), this.minimapRect],
+      targets: this.targets, tags: [], width: lw, height: lh, camera,
+    };
+    drawBattlefield(ctx, field, view);
+    if (!viewState.practice && !this._skillAim) drawObjectiveCue(ctx, field, observer, elapsed);
+    if (field.barrageArrows?.length) drawBarrageArrows(ctx, field.barrageArrows, view);
+    if (field.slashArcs?.length) drawSlashArcs(ctx, field.slashArcs, view);
+    if (field.vfxArcs?.length) drawVfxArcs(ctx, field.vfxArcs, view);
+    if (field.sniperBeams?.length) drawSniperBeams(ctx, field.sniperBeams, view);
+    if (field.particles?.length) drawParticles(ctx, field.particles, view);
+    if (this._skillAim) {
+      // Prediction reads the real collision geometry. Only its ground
+      // strokes need this transform, never the terrain or the actors.
+      ctx.save();
+      if (myTeam === TEAM_RED) {
+        ctx.translate(WORLD_W, WORLD_H);
+        ctx.scale(-1, -1);
       }
+      drawAimGuides(ctx, world, local, this._skillAim);
+      ctx.restore();
     }
-    if (local && !local.dead) {
-      drawMech(ctx, local, 'self', world, this.sprites, this._viewCtx);
-    }
-
-    if (world.castFlares?.length) drawCastFlares(ctx, world.castFlares, inView);
-    if (world.slashArcs?.length) drawSlashArcs(ctx, world.slashArcs, inView);
-    if (world.vfxArcs?.length) drawVfxArcs(ctx, world.vfxArcs, inView);
-    if (world.sniperBeams?.length) drawSniperBeams(ctx, world.sniperBeams, elapsed, myTeam, this.sprites);
-    if (world.shockwaves?.length) drawShockwaves(ctx, world.shockwaves, inView, elapsed);
-    if (world.particles?.length) drawParticles(ctx, world.particles, inView);
-    if (guided && !local.dead && !world._camPeek?.active) drawPilotMarker(ctx, local);
-    if (world.popups?.length) drawPopups(ctx, world.popups, inView);
+    drawTags(ctx, view);
+    if (field.popups?.length) drawPopups(ctx, field.popups, view);
 
     ctx.restore();
 
-    drawScreenVignette(ctx, world, local, this.sprites, lw, lh);
-    drawEdgeRadar(ctx, world, myTeam, camX, camY, zoom, lw, lh);
-    drawThumbZoneAlerts(ctx, world, myTeam, camX, camY, zoom, Boolean(viewState.showThumbAlerts), lw, lh);
-    drawMinimap(ctx, this._minimapState, world, myTeam, camLeft, camTop, viewW, viewH, viewState.topBarClearance, lw);
-    drawActiveSkillsHUD(ctx, world, local, lw, lh);
-    if (local?.dead && typeof drawRespawnOverlay === 'function') {
-      drawRespawnOverlay(ctx, local, elapsed, lw, lh);
+    if (viewState.practice) {
+      ctx.restore();
+      return;
     }
-    if (world.banner) drawBanner(ctx, world.banner, viewState.topBarClearance, lw);
-    if (world._camPeek?.active) drawCameraPeekBadge(ctx, world, viewState.topBarClearance, lw);
+    drawScreenVignette(ctx, world, local, this.sprites, lw, lh);
+    drawEdgeRadar(ctx, field, myTeam, camX, camY, zoom, lw, lh);
+    drawThumbZoneAlerts(ctx, field, myTeam, camX, camY, zoom, Boolean(viewState.showThumbAlerts), lw, lh);
+    const uiScale = Math.min(2.5, Math.max(1, lw / (this.canvas.clientWidth || lw)));
+    drawMinimap(ctx, this._minimapState, field, myTeam, camLeft, camTop, viewW, viewH, viewState.topBarClearance, lw, uiScale);
+    drawActiveSkillsHUD(ctx, world, local, lh, uiScale, this.minimapRect);
+    if (local?.dead && typeof drawRespawnOverlay === 'function') {
+      ctx.save();
+      ctx.scale(uiScale, uiScale);
+      drawRespawnOverlay(ctx, local, elapsed, lw / uiScale, lh / uiScale);
+      ctx.restore();
+    }
+    // A peek replaces the announcement. The death card already explains
+    // what happened. Keep both the type size and top inset in CSS units.
+    if (!local?.dead && (world.banner || world._camPeek?.active)) {
+      let top = (viewState.topBarClearance || 0) / uiScale;
+      let width = lw / uiScale;
+      // On a narrow portrait screen the life bar and follow button sit
+      // underneath the score. Keep the column of active effects clear too.
+      const portrait = lh > lw && width <= 540;
+      const map = this.minimapRect;
+      const inset = portrait ? (map.x + map.w) / uiScale + 9 : 0;
+      if (portrait) {
+        top = Math.max((map.y + map.h) / uiScale + 5, top + 89);
+        width -= inset;
+      }
+      ctx.save();
+      ctx.scale(uiScale, uiScale);
+      if (inset) ctx.translate(inset, 0);
+      if (world._camPeek?.active) drawCameraPeekBadge(ctx, world, top, width);
+      else drawBanner(ctx, world.banner, top, width);
+      ctx.restore();
+    }
     if (viewState.multiplayer) drawMultiplayerCanvasOverlay(ctx, world, viewState.multiplayer, lw, lh);
 
     ctx.restore();

@@ -300,7 +300,7 @@ test('GuestSyncState snaps camera on >350px respawn/portal jump even with finite
   assert.ok(guestWorld.camX > 1500);
 });
 
-test('MultiplayerController swap/stall/allowAI/guest-AI-attack behaviors behave properly', () => {
+test('room authority, results and AI rules survive a device change and a stalled connection', () => {
   const world = new SimulationWorld();
   world.startMultiplayer({
     players: [
@@ -332,7 +332,7 @@ test('MultiplayerController swap/stall/allowAI/guest-AI-attack behaviors behave 
     isTeamWin: true,
     winnerTeam: 1,
     winner: 1,
-    reason: '红队获胜',
+    reason: '灵玉被击破',
     summary: {
       duration: 5000,
       mvpId: 1,
@@ -358,13 +358,25 @@ test('MultiplayerController swap/stall/allowAI/guest-AI-attack behaviors behave 
   });
   assert.equal(world.getHumanMech(1).aiAuto, false);
 
-  // _applyHostSwap keeps winnerTeam (winner === 1) when isTeamWin, and swaps mvpId/svpId
+  // A desktop joining a touch host must not take its seat or leave the
+  // invitation code attached to a peer that no longer accepts new players.
+  const result = ctrl.match;
+  ctrl.round = 0;
+  ctrl.match = null;
+  ctrl.lastAction = { mode: 'auto', code: 'A32' };
+  handleNetMessage(ctrl, { type: 'device', score: 110, label: 'desktop', _fromId: 1 });
+  assert.equal(ctrl.host, true);
+  assert.equal(ctrl.localId, 0);
+  assert.equal(ctrl.players[0].team, 0);
+  ctrl.match = result;
   ctrl.match.phase = 'over';
-  ctrl._applyHostSwap(false);
+  handleNetMessage(ctrl, { type: 'swap_host_req', _fromId: 1 });
+  assert.equal(ctrl.host, true);
+  assert.deepEqual(ctrl.players.map(p => p.id), [0, 1]);
   assert.equal(ctrl.match.winner, 1);
   assert.equal(ctrl.match.winnerTeam, 1);
-  assert.equal(ctrl.match.summary.mvpId, 0);
-  assert.equal(ctrl.match.summary.svpId, 1);
+  assert.equal(ctrl.match.summary.mvpId, 1);
+  assert.equal(ctrl.match.summary.svpId, 0);
 
   // syncState clears _stallPaused on resume
   ctrl._stallPaused = true;
@@ -394,7 +406,7 @@ test('MultiplayerController swap/stall/allowAI/guest-AI-attack behaviors behave 
   assert.equal(attacked, 1);
 });
 
-test('HudView renders team-accurate orbs for Red Team, updates .lb-goal-hint and Base HP bars', () => {
+test('HudView shows the second side in blue and updates the objective and crystal health', () => {
   const byId = new Map();
   const bySel = new Map();
   const makeTrackedEl = () => createFakeEl();
@@ -425,6 +437,7 @@ test('HudView renders team-accurate orbs for Red Team, updates .lb-goal-hint and
   world.gameoverVictory = true;
   hud.showGameOver(world, 0, false);
   const mvpHtml = byId.get('go-mvp-table').innerHTML;
+  assert.match(mvpHtml, /is-self[^🔵🔴]*🔵/u, 'the local player is always blue');
   assert.ok(mvpHtml.includes('🔴 '), 'expected Red team entries to render 🔴');
   assert.ok(mvpHtml.includes('🔵 '), 'expected Blue team entries to render 🔵');
 });

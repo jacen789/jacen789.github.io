@@ -3,7 +3,6 @@ import {
   CANVAS_W,
   MECHA_PICKUP_TYPES,
   SKILL_TYPES,
-  TEAM_BLUE,
 } from '../core/constants.js';
 import { clamp } from '../core/math.js';
 import { drawEdgeRadar, drawThumbZoneAlerts, drawCameraPeekBadge } from './edge-indicators.js';
@@ -12,109 +11,51 @@ import { roundRectPath } from './nameplate.js';
 
 export { drawCameraPeekBadge, drawEdgeRadar, drawMinimap, drawThumbZoneAlerts };
 
-const ACTIVE_SKILL_SPECS = Object.freeze([
-  ['frenzy', 'frenzyTimer'],
-  ['sniper', 'sniperTimer'],
-  ['shield', 'shieldTimer'],
-  ['ghost', 'ghostTimer'],
-  ['frost', 'frostTimer'],
-  ['blaze', 'blazeTimer'],
-  ['pulse', 'pulseTimer'],
-  ['decoy', 'decoyTimer'],
-  ['barrage', 'barrageTimer'],
-  ['greed', 'greedTimer'],
-]);
+const EFFECTS = [
+  ['woundTimer', '重伤', 2.5, '#ff878b'],
+  ['recoverTimer', '恢复', 3.5, '#63e793'],
+  ...Object.values(SKILL_TYPES).map(meta => [meta.id + 'Timer', meta.name, meta.duration, meta.color]),
+  ['overdriveTimer', '增伤', MECHA_PICKUP_TYPES.overdrive.duration, '#fb923c'],
+  ['coolantTimer', '回气', MECHA_PICKUP_TYPES.coolant.duration, '#ecc553'],
+  ['blueBuffTimer', '蓝灵', 35, '#59bff8'],
+  ['redBuffTimer', '赤灵', 35, '#ff827d'],
+  ['tyrantBuffTimer', '烛龙', 40, '#ffbd58'],
+  ['overlordBuffTimer', '穷奇', 45, '#53ddea'],
+];
 
-export function drawActiveSkillsHUD(ctx, world, localMech, canvasW = CANVAS_W, canvasH = CANVAS_H) {
-  if (world.state !== 'playing' || !localMech || localMech.dead) return;
-  let activeCount = 0;
-  for (let i = 0; i < ACTIVE_SKILL_SPECS.length; i++) {
-    const [, key] = ACTIVE_SKILL_SPECS[i];
-    if ((localMech[key] || 0) > 0) activeCount++;
-  }
-  const recoverRem = localMech.recoverTimer || 0;
-  if (recoverRem > 0) activeCount++;
-  const woundRem = localMech.woundTimer || 0;
-  if (woundRem > 0) activeCount++;
-  const odRem = localMech.overdriveTimer || 0;
-  if (odRem > 0) activeCount++;
-  const coolRem = localMech.coolantTimer || 0;
-  if (coolRem > 0) activeCount++;
-  const blueRem = localMech.blueBuffTimer || 0;
-  if (blueRem > 0) activeCount++;
-  const redRem = localMech.redBuffTimer || 0;
-  if (redRem > 0) activeCount++;
-  const tyrantRem = localMech.tyrantBuffTimer || 0;
-  if (tyrantRem > 0) activeCount++;
-  const overlordRem = localMech.overlordBuffTimer || 0;
-  if (overlordRem > 0) activeCount++;
-  if (activeCount === 0) return;
-
-  const pillW = canvasW < 900 ? 104 : 120;
-  const pillH = 26;
-  const gap = 8;
-  const totalW = activeCount * pillW + (activeCount - 1) * gap;
-  let x = Math.round(canvasW * 0.5 - totalW * 0.5);
-  const y = canvasW < 900 ? Math.max(240, canvasH - 360) : canvasH - 178;
-
-  ctx.save();
-  const drawPill = (icon, name, rem, duration, color, glow) => {
-    const ratio = clamp(rem / Math.max(0.5, duration || 6), 0, 1);
-    ctx.fillStyle = 'rgba(7, 12, 22, 0.82)';
-    roundRectPath(ctx, x, y, pillW, pillH, 8);
+// Use the space below the map, away from both the pilot and the skill pad.
+export function drawActiveSkillsHUD(ctx, world, local, h, scale, map) {
+  if (world.state !== 'playing' || !local || local.dead) return;
+  const bottom = (map.y + map.h) / scale + 4;
+  const rows = Math.max(2, Math.floor((h / scale - 126 - bottom) / 21));
+  const width = Math.max(92, Math.min(116, map.w / scale));
+  let count = 0;
+  for (const [key, name, duration, color] of EFFECTS) {
+    const rem = local[key];
+    if (!(rem > 0)) continue;
+    if (!count) {
+      ctx.save();
+      ctx.scale(scale, scale);
+      ctx.translate(map.x / scale, bottom);
+      ctx.font = '650 11px system-ui, sans-serif';
+      ctx.textBaseline = 'middle';
+    }
+    const x = Math.floor(count / rows) * (width + 3);
+    const y = count++ % rows * 21;
+    ctx.fillStyle = '#071822dc';
+    roundRectPath(ctx, x, y, width, 19, 5);
     ctx.fill();
-    ctx.strokeStyle = color;
-    ctx.lineWidth = 1.25;
-    ctx.stroke();
-
-    ctx.fillStyle = glow || color;
-    roundRectPath(ctx, x + 6, y + pillH - 4.5, (pillW - 12) * ratio, 2.8, 1.4);
-    ctx.fill();
-
-    ctx.font = '700 11.5px -apple-system, BlinkMacSystemFont, sans-serif';
-    ctx.fillStyle = '#f8fafc';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(`${icon} ${name}`, x + 7, y + 11.5);
-
-    ctx.textAlign = 'right';
     ctx.fillStyle = color;
-    ctx.fillText(`${rem.toFixed(1)}s`, x + pillW - 7, y + 11.5);
-    x += pillW + gap;
-  };
-
-  if (blueRem > 0) {
-    drawPill('💙', '蓝BUFF', blueRem, 35, '#38bdf8', 'rgba(56, 189, 248, 0.88)');
+    ctx.fillRect(x + 4, y + 16, (width - 8) * clamp(rem / (duration || 6), 0, 1), 2);
+    ctx.fillStyle = '#f0fcff';
+    ctx.textAlign = 'left';
+    const label = key === 'ghostTimer' ? '虚化'
+      : key === 'shieldTimer' ? '护盾' : name;
+    ctx.fillText(label, x + 5, y + 8, width - 43);
+    ctx.textAlign = 'right';
+    ctx.fillText(rem.toFixed(1) + 's', x + width - 5, y + 8);
   }
-  if (redRem > 0) {
-    drawPill('❤️', '红BUFF', redRem, 35, '#ef4444', 'rgba(239, 68, 68, 0.88)');
-  }
-  if (tyrantRem > 0) {
-    drawPill('🐲', '烛龙', tyrantRem, 40, '#f59e0b', 'rgba(245, 158, 11, 0.88)');
-  }
-  if (overlordRem > 0) {
-    drawPill('👑', '穷奇', overlordRem, 45, '#22d3ee', 'rgba(34, 211, 238, 0.88)');
-  }
-  if (recoverRem > 0) {
-    drawPill('💚', '恢复', recoverRem, 3.5, '#4ade80', 'rgba(74, 222, 128, 0.85)');
-  }
-  if (woundRem > 0) {
-    drawPill('🩸', '重伤', woundRem, 2.5, '#fb7185', 'rgba(251, 113, 133, 0.85)');
-  }
-  if (odRem > 0) {
-    drawPill('🔥', '超载', odRem, MECHA_PICKUP_TYPES.overdrive.duration || 6.0, '#fb923c', 'rgba(249, 115, 22, 0.88)');
-  }
-  if (coolRem > 0) {
-    drawPill('❄️', '散热', coolRem, MECHA_PICKUP_TYPES.coolant.duration || 5.0, '#eab308', 'rgba(234, 179, 8, 0.88)');
-  }
-  for (let i = 0; i < ACTIVE_SKILL_SPECS.length; i++) {
-    const [id, key] = ACTIVE_SKILL_SPECS[i];
-    const rem = localMech[key] || 0;
-    const meta = SKILL_TYPES[id];
-    if (!(rem > 0) || !meta) continue;
-    drawPill(meta.icon, meta.name, rem, meta.duration || 6, meta.color, meta.glow);
-  }
-  ctx.restore();
+  if (count) ctx.restore();
 }
 
 const _bannerWidthCache = new Map();
@@ -135,9 +76,9 @@ export function drawBanner(ctx, banner, topBarClearance = 16, canvasW = CANVAS_W
     if (_bannerWidthCache.size >= 64) _bannerWidthCache.clear();
     _bannerWidthCache.set(banner.text, txtW);
   }
-  const w = Math.min(canvasW - 28, Math.max(220, txtW + 36));
+  const w = Math.min(canvasW - 28, Math.max(122, txtW + 36));
   const x = canvasW * 0.5 - w * 0.5;
-  const y = Math.max(84, Math.min(240, Math.round((topBarClearance || 76) + 18)));
+  const y = canvasW < 1000 ? topBarClearance + 2 : Math.max(84, topBarClearance + 18);
   ctx.fillStyle = 'rgba(7, 16, 28, 0.88)';
   roundRectPath(ctx, x, y, w, 30, 15);
   ctx.fill();
@@ -173,9 +114,8 @@ export function drawRespawnOverlay(ctx, localMech, elapsed = 0, canvasW = CANVAS
   const rem = Math.max(0, localMech.respawnTimer || 0);
   const maxT = Math.max(0.5, localMech.respawnMaxTimer || 6);
   const pct = Math.max(0, Math.min(1, 1 - rem / maxT));
-  const isBlue = localMech.team === TEAM_BLUE;
-  const accent = isBlue ? '#38bdf8' : '#f43f5e';
-  const glow = isBlue ? 'rgba(56, 189, 248, 0.42)' : 'rgba(244, 63, 94, 0.42)';
+  const accent = '#38bdf8';
+  const glow = 'rgba(56, 189, 248, 0.42)';
 
   ctx.save();
   ctx.fillStyle = 'rgba(2, 6, 23, 0.44)';
@@ -184,7 +124,7 @@ export function drawRespawnOverlay(ctx, localMech, elapsed = 0, canvasW = CANVAS
   const db = localMech.deathBreakdown && localMech.deathBreakdown.total > 0 ? localMech.deathBreakdown : null;
   const cx = W * 0.5;
   const cy = H * 0.44;
-  const cardW = Math.min(368, W - 40);
+  const cardW = Math.min(368, W - 20);
   const cardH = db ? 140 : 118;
   const x0 = cx - cardW * 0.5;
   const y0 = cy - cardH * 0.5;
@@ -222,25 +162,21 @@ export function drawRespawnOverlay(ctx, localMech, elapsed = 0, canvasW = CANVAS
   ctx.textAlign = 'left';
   ctx.fillStyle = accent;
   ctx.font = '800 14px system-ui, -apple-system, sans-serif';
-  ctx.fillText('核心毁损 · 泉水复生中', x0 + 98, textTop);
+  ctx.fillText('即将在泉水复生', x0 + 98, textTop);
 
   ctx.fillStyle = '#cbd5e1';
   ctx.font = '600 12px system-ui, -apple-system, sans-serif';
-  const pulse = '.'.repeat(1 + Math.floor(elapsed * 2.5) % 3);
-  const killerAttr = localMech.deathKillerName
-    ? `遭 ${localMech.deathKillerName} 击败 · 泉水复生${pulse}`
-    : `将在${isBlue ? '蓝方' : '红方'}泉水满血返场${pulse}`;
-  ctx.fillText(killerAttr, x0 + 98, textTop + 25);
-
-  const barX = x0 + 98;
-  const barY = textTop + 45;
-  const barW = cardW - 118;
-  ctx.fillStyle = 'rgba(148, 163, 184, 0.22)';
-  roundRectPath(ctx, barX, barY, barW, 5, 3);
-  ctx.fill();
-  ctx.fillStyle = accent;
-  roundRectPath(ctx, barX, barY, Math.max(4, barW * pct), 5, 3);
-  ctx.fill();
+  const cause = localMech.deathKillerName;
+  const reason = localMech.deathReason || '';
+  const tip = /守护塔|基地防御/.test(reason) ? '先让小兵进塔，再跟进。'
+    : /泉水/.test(reason) ? '留在敌方泉水的金圈外。'
+      : /反震/.test(reason) ? '等龟甲消退再贴近。'
+        : db?.skillPct >= 50 ? '留意脚下的红圈。' : '和队友一同出发。';
+  ctx.fillText(cause ? '被' + cause + '击败' : reason || '从己方泉水再出发', x0 + 98, textTop + 23, cardW - 105);
+  if (db) {
+    ctx.fillStyle = '#9edbd2';
+    ctx.fillText(tip, x0 + 98, textTop + 45, cardW - 105);
+  }
 
   if (db) {
     const dbY = y0 + cardH - 30;
@@ -263,9 +199,9 @@ export function drawRespawnOverlay(ctx, localMech, elapsed = 0, canvasW = CANVAS
       ctx.fillStyle = '#fb7185';
       ctx.fillRect(segX + wBasic + wSkill, dbY, wEnv, 5);
     }
-    ctx.font = '600 10px system-ui, -apple-system, sans-serif';
-    ctx.fillStyle = '#94a3b8';
-    ctx.fillText(`承伤 ${db.total}:  普攻 ${db.basicPct}% · 技能 ${db.skillPct}% · 塔野 ${db.envPct}%`, segX, dbY + 15);
+    ctx.font = '600 12px system-ui, -apple-system, sans-serif';
+    ctx.fillStyle = '#c2d4e5';
+    ctx.fillText(`承伤 ${db.total} · 普攻 ${db.basicPct}% · 技能 ${db.skillPct}% · 塔野 ${db.envPct}%`, segX, dbY + 16, segW);
   }
   ctx.restore();
 }

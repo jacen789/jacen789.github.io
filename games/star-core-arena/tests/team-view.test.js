@@ -1,0 +1,201 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  TEAM_BLUE, TEAM_RED, WORLD_W, WORLD_H, CAMERA_VIEW_MODES, ARENA_OBSTACLES,
+  ARENA_BASES, ARENA_TURRETS, ARENA_FOUNTAINS, ARENA_BUSHES,
+} from '../js/core/constants.js';
+import {
+  GROUND_SCALE, teamAngle, teamPoint, screenAngle, projectGround, pickGround,
+} from '../js/core/valley.js';
+import { SimulationWorld } from '../js/engine/world.js';
+import { teamPalette } from '../js/core/roster.js';
+import { HudView } from '../js/ui/hud.js';
+import { sceneForTeam } from '../js/render/team-view.js';
+import { fitLabelX, labelFits } from '../js/render/nameplate.js';
+import { computeMouseWorldAngle } from '../js/ui/input-desktop.js';
+import { InputController } from '../js/ui/input.js';
+
+const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, [a, b].join(' ≠ '));
+const players = Array.from({ length: 10 }, (_, id) => ({ id, team: 1 - id % 2, heroIdx: id }));
+
+function match(localPlayerId) {
+  const w = new SimulationWorld();
+  w.startMultiplayer({ players, localPlayerId });
+  return w;
+}
+
+test('the shared terrain matches both camera directions, including the ends of every ridge', () => {
+  for (const group of [ARENA_BASES, ARENA_TURRETS, ARENA_FOUNTAINS, ARENA_BUSHES]) {
+    for (const p of group) {
+      const q = teamPoint(p.x, p.y, TEAM_RED);
+      assert.ok(group.some(s => s.x === q.x && s.y === q.y && s.r === p.r));
+    }
+  }
+  for (const wall of ARENA_OBSTACLES) {
+    const a = teamPoint(wall.x1, wall.y1, TEAM_RED);
+    const b = teamPoint(wall.x2, wall.y2, TEAM_RED);
+    assert.ok(ARENA_OBSTACLES.some(s => s.r === wall.r &&
+      ((s.x1 === a.x && s.y1 === a.y && s.x2 === b.x && s.y2 === b.y) ||
+       (s.x1 === b.x && s.y1 === b.y && s.x2 === a.x && s.y2 === a.y))));
+  }
+});
+
+test('each player reads blue on the left and red on the right for the same score and unequal crystal health', () => {
+  const hud = new HudView(null);
+  hud.elTeamScore = { setAttribute() {} };
+  hud.elBlueBaseHp = {};
+  hud.elRedBaseHp = {};
+  for (const multiplayerActive of [true, false]) {
+    for (const id of [0, 1]) {
+      const w = match(id);
+      const team = w.getLocalMech().team;
+      const health = [1323, 2378];
+      for (const s of w.structures) if (s.kind === 'base') s.hp = health[s.team];
+      w.teamKills = [6, 8];
+      hud.syncHUD(w, { multiplayerActive });
+      assert.equal(hud.elTeamScore.textContent, team === TEAM_BLUE ? '6 : 8' : '8 : 6');
+      assert.ok(hud.elBlueBaseHp.textContent.endsWith(String(health[team])));
+      assert.ok(hud.elRedBaseHp.textContent.endsWith(String(health[1 - team])));
+      assert.deepEqual(w.teamKills, [6, 8]);
+      const roster = w.getLeaderboardEntries();
+      assert.ok(roster.find(p => p.isSelf && p.isAlly));
+      for (const row of roster) assert.equal(row.color, teamPalette(row.team, team).color);
+      for (const p of [...w.mechs, ...w.structures, ...w.fountains]) {
+        assert.equal(teamPalette(p.team, team).tone, p.team === team ? 'blue' : 'red');
+      }
+    }
+  }
+});
+
+test('projected labels stay clear of the HUD, minimap and side edges for both seats', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const { x: camX, y: camY } = teamPoint(970, 1710, team);
+    for (const camZoom of [.67, 1.25]) {
+      const view = {
+        width: 960, height: 540, textScale: 1.25, camera: { camX, camY, camZoom },
+        hudBounds: [
+          { x: 0, y: 0, w: 120, h: 120 }, { x: 380, y: 5, w: 200, h: 48 },
+          { x: 390, y: 470, w: 180, h: 60 },
+        ],
+      };
+      const worldX = pixel => camX + (pixel - 480) / camZoom;
+      const canDraw = (x, y) => labelFits(view, worldX(x), camY * GROUND_SCALE + (y - 270) / camZoom, 46, 23, 9);
+      for (const [x, y] of [[85, 97], [520, 52], [480, 515], [175, 4], [270, 538]]) {
+        assert.equal(canDraw(x, y), false);
+      }
+      assert.ok(canDraw(480, 240));
+      for (const sign of [-1, 1]) {
+        const x = fitLabelX(view, worldX(480 + sign * 474), 46);
+        near((x - camX) * camZoom, sign * (475 - 46 * view.textScale * camZoom));
+        assert.equal(fitLabelX(view, worldX(480 + sign * 481), 46), null);
+      }
+    }
+  }
+});
+
+test('every network seat leaves the lower left spring and faces the upper right', () => {
+  for (const player of players) {
+    const w = match(player.id);
+    const field = sceneForTeam(w, player.team);
+    const me = field.mechs.find(p => p.id === w.localMechId);
+    assert.equal(me.team, player.team);
+    const home = field.fountains.find(s => s.team === me.team);
+    assert.ok(home.x < WORLD_W * .1 && home.y > WORLD_H * .9);
+    assert.ok(Math.hypot(me.x - home.x, me.y - home.y) < home.r);
+    near(me.angle, -Math.PI / 4);
+    for (const s of field.structures) {
+      assert.equal(s.x < WORLD_W / 2, me.team === s.team);
+      assert.equal(s.y > WORLD_H / 2, me.team === s.team);
+    }
+  }
+});
+
+test('a red camera preserves uphill movement, pointer hits and positive elevation in every zoom', () => {
+  for (const team of [TEAM_RED, TEAM_BLUE]) {
+    const me = { ...teamPoint(815, 1902, team), team };
+    const target = teamPoint(935, 1782, team);
+    const direction = Math.atan2(target.y - me.y, target.x - me.x);
+    const ground = teamPoint(900, 1800, team);
+    near(screenAngle(120, -120 * GROUND_SCALE, team), direction);
+    for (const source of ['key', 'joy', 'swipe']) {
+      InputController.prototype.syncMoveState.call({
+        _moveSources: { key: {}, joy: {}, swipe: {}, [source]: { active: true, angle: -Math.PI / 4 } },
+        getState: () => 'playing', getLocalMech: () => me,
+        onSteerAngle: angle => near(angle, direction),
+      });
+    }
+    for (const zoom of [.8, .96, 1.27]) {
+      const cam = { team, camX: ground.x, camY: ground.y, camZoom: zoom };
+      const unproject = p => pickGround(p.x, p.y, cam, 1600, 900);
+      const foot = projectGround(target.x, target.y, 0, cam, 1600, 900);
+      const head = projectGround(target.x, target.y, 60, cam, 1600, 900);
+      assert.ok(head.y < foot.y && foot.x > 800 && foot.y < 450);
+      near(unproject(foot).x, target.x);
+      near(unproject(foot).y, target.y);
+      const ctrl = {
+        getLocalMech: () => me, getCamera: () => cam, isRotated: () => false,
+        getLogicalSize: () => ({ w: 1600, h: 900 }),
+        canvas: { getBoundingClientRect: () => ({ left: 0, top: 0, width: 800, height: 450 }) },
+      };
+      near(computeMouseWorldAngle(ctrl, foot.x / 2, foot.y / 2), direction);
+      ctrl.pickTarget = () => target;
+      near(computeMouseWorldAngle(ctrl, head.x / 2, head.y / 2), direction);
+    }
+  }
+});
+
+test('equivalent camera pans, peeks and recentring give identical screen positions for either team', () => {
+  const worlds = [match(1), match(0)];
+  for (const mode of CAMERA_VIEW_MODES) {
+    for (const [team, w] of worlds.entries()) {
+      w.setCameraMode(mode.id);
+      Object.assign(w.getLocalMech(), teamPoint(1300, 1450, team));
+      w.snapCameraToLocal();
+    }
+    for (const aim of [.7, -1.4, null]) {
+      for (const [team, w] of worlds.entries()) {
+        w.setCameraSkillAim(aim == null ? null : { slot: 1, angle: teamAngle(aim, team), manual: true });
+        w.setCameraPeek(aim === -1.4 ? { active: true, ...teamPoint(2770, 75, team) } : null);
+      }
+      for (let tick = 0; tick < 55; tick++) {
+        for (const w of worlds) w.updateCamera(1 / 60);
+        near(worlds[0].camX, WORLD_W - worlds[1].camX);
+        near(worlds[0].camY, WORLD_H - worlds[1].camY);
+        near(worlds[0].camZoom, worlds[1].camZoom);
+      }
+    }
+  }
+});
+
+test('reversing the scene turns impacts and asymmetric camps without moving the authoritative actors', () => {
+  const w = match(0);
+  const p = w.getLocalMech();
+  const at = { x: 606, y: 839 };
+  p.landing = { ...at, radius: 93 };
+  w.castFlares = [{ ...at, angle: null }];
+  w.barrageArrows = [{ ...at, dirX: 1, dirY: 0 }];
+  w.sniperBeams = [{ x1: p.x, y1: p.y, x2: at.x, y2: at.y }];
+  w.structures[0].laserTargetX = at.x;
+  w.structures[0].laserTargetY = at.y;
+  w.minions = [{ ...at, hitX: p.x, hitY: p.y }];
+  assert.equal(sceneForTeam(w, TEAM_BLUE), w);
+  const red = sceneForTeam(w, TEAM_RED);
+  const me = red.mechs.find(m => m.worldActor === p);
+  assert.equal(me.landing.x, WORLD_W - at.x);
+  assert.equal(me.landing.y, WORLD_H - at.y);
+  assert.equal(me.landing.radius, 93);
+  assert.equal(red.barrageArrows[0].dirX, -1);
+  assert.equal(red.castFlares[0].angle, null);
+  assert.equal(red.minions[0].hitY, me.y);
+  assert.equal(red.sniperBeams[0].x1, me.x);
+  assert.equal(red.sniperBeams[0].x2, red.structures[0].laserTargetX);
+  assert.equal(red.sniperBeams[0].y2, red.structures[0].laserTargetY);
+  for (const camp of red.neutrals) {
+    const real = w.neutrals.find(n => n.id === camp.id);
+    assert.equal(camp.worldActor, real);
+    near(camp.x, WORLD_W - real.x);
+    near(camp.y, WORLD_H - real.y);
+  }
+  assert.deepEqual(p.landing, { ...at, radius: 93 });
+  assert.equal(w.minions[0].hitY, p.y);
+});

@@ -1,3 +1,5 @@
+import { drawEmblem } from './emblems.js';
+import { SKILL_TIPS } from './pilot-tips.js';
 import { assistPrompt, battleGoal, formatElapsed, isAssisted } from '../core/battle-guide.js';
 import {
   AI_STANCE_LABELS,
@@ -9,29 +11,32 @@ import {
   MAX_MECH_LENGTH,
   ROLE_BASIC_ATTACK,
   SKILL_CONFIG,
-  SKILL_Q_COOLDOWN,
-  SKILL_TYPES,
   SPEED_LEVELS,
   TEAM_BLUE,
-  TEAM_RED,
+  TEAM_META,
   WIN_KILLS,
   getHeroKit,
   getHeroMaxHp,
 } from '../core/constants.js';
-import { getLengthTier } from '../core/roster.js';
+import { getLengthTier, getMechLength, skillCooldown } from '../core/roster.js';
 import { getTeamBase, isBaseShielded } from '../engine/objectives.js';
-import { getHeroSkillUltCooldown, getMechLength } from '../engine/unit.js';
 import { renderGameOverModal, renderLeaderboard } from './scoreboard-view.js';
 
 export const LEADERBOARD_HEAD_HTML =
   '<div class="lb-head-row"><span>神兽</span><span>阶</span><span>K/D/A</span><span>伤害</span><span>灵力</span></div>';
+
+// The pad answers "when can I cast again?" Active effects already have
+// their own clocks below the map. An ally's shield must never hide a ready F.
+function cooldownText(seconds) {
+  if (seconds > 3) return Math.ceil(seconds) + 's';
+  return (Math.ceil(seconds * 10) / 10).toFixed(1) + 's';
+}
 
 export class HudView {
   constructor(doc = typeof document !== 'undefined' ? document : null) {
     this.doc = doc;
     this.leaderboardExpanded = false;
     this._killFeedTimers = new Set();
-    this._achToastTimer = null;
     this._cache = {
       teamScore: null,
       blueBaseHp: null,
@@ -116,7 +121,6 @@ export class HudView {
     this.elWakeStatus = this._el('wake-status');
     this.elAiBadge = this._el('hud-ai-badge');
     this.elKillFeed = this._el('hud-kill-feed');
-    this.elAchToast = this._el('hud-ach-toast');
     this.elAiStatus = this._el('hud-ai-status');
     this.elAssistHint = this._el('assist-hint');
     this.elAiReason = this._el('hud-ai-reason');
@@ -153,6 +157,7 @@ export class HudView {
     this.elLbToggle = this._el('btn-lb-toggle');
     this.elLbBody = this._el('lb-body');
 
+    drawEmblem(this._el('recover-icon'), 'recover');
     this.recoverSlot = {
       btn: this._el('btn-recover'),
       status: this._el('recover-status'),
@@ -215,16 +220,16 @@ export class HudView {
     if (this._cache.wakeKey === key) return;
     this._cache.wakeKey = key;
     const labels = {
-      active: 'AI代打 · 常亮',
-      pending: 'AI代打 · 申请常亮',
-      unsupported: 'AI代打中',
-      unavailable: 'AI代打中',
+      active: 'AI 托管 · 常亮',
+      pending: 'AI 托管 · 申请常亮',
+      unsupported: 'AI 托管中',
+      unavailable: 'AI 托管中',
     };
     this.elWakeStatus.hidden = !visible;
-    this.elWakeStatus.textContent = labels[status] || 'AI代打';
+    this.elWakeStatus.textContent = labels[status] || 'AI 托管';
     this.elWakeStatus.title = status === 'active'
-      ? 'AI 代打期间保持亮屏，手动操作或暂停后自动恢复'
-      : 'AI 代打托管中，触碰摇杆即可随时手动接管';
+      ? 'AI 托管期间保持亮屏，手动操作或暂停后自动恢复'
+      : 'AI 托管中，触碰摇杆即可随时手动接管';
   }
 
   syncToolbar({ state, aiEnabled, speedIdx, soundEnabled, bgmEnabled, duelMode, cameraMode } = {}) {
@@ -243,16 +248,16 @@ export class HudView {
       const pauseLabel = paused ? '继续对局 (P)' : '暂停对局 (P)';
       this.elBtnPause.setAttribute?.('aria-label', pauseLabel);
       this.elBtnPause.setAttribute?.('title', pauseLabel);
-      this._setBtnIconLabel(this.elBtnPause, paused ? '▶' : '⏸', paused ? '继续' : '暂停');
+      this._setBtnIconLabel(this.elBtnPause, paused ? '▶︎' : 'Ⅱ', paused ? '继续' : '暂停');
     }
     if (this.elBtnAI) {
       const aiOn = Boolean(aiEnabled);
       this.elBtnAI.classList?.toggle?.('active', aiOn);
       this.elBtnAI.setAttribute?.('aria-pressed', String(aiOn));
-      const aiLabel = aiOn ? '关闭 AI 代打托管 (T)' : '开启 AI 代打托管 (T)';
+      const aiLabel = aiOn ? '关闭 AI 托管 (T)' : '开启 AI 托管 (T)';
       this.elBtnAI.setAttribute?.('aria-label', aiLabel);
       this.elBtnAI.setAttribute?.('title', aiLabel);
-      this._setBtnIconLabel(this.elBtnAI, '🤖', 'AI 代打');
+      this._setBtnIconLabel(this.elBtnAI, 'AI', '托管');
     }
     if (this.elBtnCamMode) {
       const modeId = cameraMode || 'standard';
@@ -308,6 +313,8 @@ export class HudView {
   syncPauseOverlay(paused, isMultiplayer = false, winKills = WIN_KILLS) {
     if (this.elOvPause) {
       const on = Boolean(paused);
+      const resume = this._el('btn-resume');
+      if (resume && !isMultiplayer) resume.disabled = false;
       this.elOvPause.classList.toggle('visible', on);
       this.elOvPause.setAttribute?.('aria-hidden', String(!on));
       if (on && !isMultiplayer) this._el('btn-resume')?.focus?.({ preventScroll: true });
@@ -346,21 +353,21 @@ export class HudView {
     this._el('btn-play-again')?.focus?.({ preventScroll: true });
   }
 
-  _syncBaseCrystalBars(world) {
+  _syncBaseCrystalBars(world, myTeam) {
     const c = this._cache;
     const defaultMax = ARENA_BASES?.[0]?.maxHp || 2400;
-    const blueBase = getTeamBase(world, TEAM_BLUE);
-    const redBase = getTeamBase(world, TEAM_RED);
+    const blueBase = getTeamBase(world, myTeam);
+    const redBase = getTeamBase(world, 1 - myTeam);
     const bMax = blueBase?.maxHp || defaultMax;
     const rMax = redBase?.maxHp || defaultMax;
     const bHp = blueBase ? Math.max(0, Math.ceil(blueBase.hp || 0)) : bMax;
     const rHp = redBase ? Math.max(0, Math.ceil(redBase.hp || 0)) : rMax;
     const bPct = `${Math.max(0, Math.min(100, (bHp / Math.max(1, bMax)) * 100)).toFixed(1)}%`;
     const rPct = `${Math.max(0, Math.min(100, (rHp / Math.max(1, rMax)) * 100)).toFixed(1)}%`;
-    const bShield = isBaseShielded(world, TEAM_BLUE);
-    const rShield = isBaseShielded(world, TEAM_RED);
-    const bAtk = Boolean(blueBase && !blueBase.destroyed && ((blueBase.hitFlashTimer || 0) > 0 || (blueBase.underAttackCd || 0) > 5.5));
-    const rAtk = Boolean(redBase && !redBase.destroyed && ((redBase.hitFlashTimer || 0) > 0 || (redBase.underAttackCd || 0) > 5.5));
+    const bShield = isBaseShielded(world, myTeam);
+    const rShield = isBaseShielded(world, 1 - myTeam);
+    const bAtk = Boolean(blueBase && !blueBase.destroyed && blueBase.underAttackCd > 0);
+    const rAtk = Boolean(redBase && !redBase.destroyed && redBase.underAttackCd > 0);
     const bTxt = bShield ? `🛡${bHp}` : `${bHp}`;
     const rTxt = rShield ? `🛡${rHp}` : `${rHp}`;
 
@@ -431,7 +438,15 @@ export class HudView {
         this.elGoal.textContent = formatElapsed(time) + ' · ' + label;
       }
     }
-    this._syncBaseCrystalBars(world);
+    const myTeam = local?.team ?? world.preferredTeam ?? TEAM_BLUE;
+    this._syncBaseCrystalBars(world, myTeam);
+    const tk = world.teamKills || [0, 0];
+    const score = `${tk[myTeam] || 0} : ${tk[1 - myTeam] || 0}`;
+    if (this.elTeamScore && c.teamScore !== score) {
+      c.teamScore = score;
+      this.elTeamScore.textContent = score;
+      this.elTeamScore.setAttribute('aria-label', `我方 ${tk[myTeam] || 0} 比 ${tk[1 - myTeam] || 0} 敌方`);
+    }
 
     const isDead = Boolean(local?.dead);
     const maxHp = local?.maxHp || getHeroMaxHp(hIdx, len, local?.coreMod ?? world.preferredCoreMod ?? null);
@@ -440,17 +455,21 @@ export class HudView {
       ? Math.max(0, Math.min(1, 1 - (local.respawnTimer || 0) / Math.max(0.5, local.respawnMaxTimer || 6)))
       : (maxHp > 0 ? hp / maxHp : 1);
     const hpStr = isDead
-      ? `⏳ 泉水复生 ${(Math.max(0, local.respawnTimer || 0)).toFixed(1)}s`
+      ? '泉水复生中'
       : `${hp} / ${maxHp}`;
     const hpPct = `${Math.max(0, Math.min(100, ratio * 100)).toFixed(1)}%`;
     const hpState = isDead ? 'dead' : ratio <= 0.3 ? 'low' : ratio <= 0.6 ? 'mid' : 'high';
     const recovering = !isDead && Boolean(local && (local.recoverTimer || 0) > 0);
-    const tierBadgeStr = tier.icon ? `${tier.icon}${tier.label}` : tier.label;
+    const tierBadgeStr = tier.label;
 
-    if (this.elHeroDot && c.heroDot !== hero.main) {
-      c.heroDot = hero.main;
-      this.elHeroDot.style.background = hero.main || '#38bdf8';
-      this.elHeroDot.style.boxShadow = `0 0 8px ${hero.glow || hero.main || '#38bdf8'}`;
+    const team = TEAM_META[TEAM_BLUE];
+    if (c.heroDot !== team.color) {
+      c.heroDot = team.color;
+      if (this.elHeroDot) {
+        this.elHeroDot.style.background = team.color;
+        this.elHeroDot.style.boxShadow = `0 0 8px ${team.color}88`;
+        this.elHeroDot.title = team.name;
+      }
     }
     const mechNameLabel = multiplayerActive && local?.name && local.name !== hero.name
       ? `${local.name} · ${hero.name}`
@@ -500,7 +519,7 @@ export class HudView {
         this.elAiBadge.hidden = !showAiBadge;
         this.elAiBadge.classList?.toggle?.('is-live', badgeMode === 'live');
         this.elAiBadge.classList?.toggle?.('is-takeover', badgeMode === 'takeover');
-        if (badgeMode === 'live') this.elAiBadge.textContent = '🤖 AI 代打';
+        if (badgeMode === 'live') this.elAiBadge.textContent = '🤖 AI 托管';
         else if (badgeMode === 'takeover') this.elAiBadge.textContent = '🎮 已接管 · 含AI';
       }
     }
@@ -524,7 +543,7 @@ export class HudView {
     }
     if (aiVisible) {
       const rawReason = world.aiPlan?.reason || '跟兵线推塔攻防';
-      const reasonStr = `🤖 AI 示范：${rawReason}`;
+      const reasonStr = `AI ${multiplayerActive ? '托管' : '示范'} · ${rawReason}`;
       const stanceStr = AI_STANCE_LABELS[world.aiStance || 'balanced'] || '⚖️ 均衡';
       if (this.elAiReason && c.aiReason !== reasonStr) {
         c.aiReason = reasonStr;
@@ -538,20 +557,14 @@ export class HudView {
 
     if (multiplayerActive) return;
 
-    const tk = Array.isArray(world.teamKills) ? world.teamKills : [0, 0];
-    const teamScoreStr = `🔵 ${tk[0] || 0} : ${tk[1] || 0} 🔴`;
-    const scoreStr = `${kills} 杀 · ${deaths} 死`;
-    const lenStr = `${len} / ${MAX_MECH_LENGTH}`;
+    const scoreStr = `${kills} / ${deaths} / ${local?.assists || 0}`;
+    const lenStr = `${len}/${MAX_MECH_LENGTH}`;
     const decayStr = (world.comboCount || 0) > 0
-      ? `🔥 ${world.comboCount}连击`
-      : `${tier.icon ? `${tier.icon} ` : ''}${tier.label}`;
+      ? `${world.comboCount} 连击`
+      : '击败 / 倒下 / 助攻';
     const warn = (world.comboCount || 0) >= 2;
     const bestStr = `最佳 ${bestKills} 杀`;
 
-    if (this.elTeamScore && c.teamScore !== teamScoreStr) {
-      c.teamScore = teamScoreStr;
-      this.elTeamScore.textContent = teamScoreStr;
-    }
     if (this.elScore && c.score !== scoreStr) {
       c.score = scoreStr;
       this.elScore.textContent = scoreStr;
@@ -586,11 +599,11 @@ export class HudView {
     }
   }
 
-  pushKillFeed(entry) {
+  pushKillFeed(entry, myTeam = TEAM_BLUE) {
     if (!this.elKillFeed || !this.doc?.createElement || !entry) return;
     const item = this.doc.createElement('div');
-    const kTeamCls = entry.killerTeam === TEAM_RED ? 'red' : 'blue';
-    const vTeamCls = entry.victimTeam === TEAM_RED ? 'red' : 'blue';
+    const kTeamCls = entry.killerTeam === myTeam ? 'blue' : 'red';
+    const vTeamCls = entry.victimTeam === myTeam ? 'blue' : 'red';
     const badge = entry.shutdown >= 3
       ? '💰 终结'
       : entry.streak >= 5
@@ -647,54 +660,44 @@ export class HudView {
     const hero = HERO_ROSTER[hIdx] || DEFAULT_HERO_SKIN;
     const kit = getHeroKit(hIdx);
     const disabled = world.state !== 'playing' || Boolean(local?.dead);
-    const ultCdBase = local ? getHeroSkillUltCooldown(local) : (kit[2]?.cd || 21);
 
     for (const ui of this.skillSlots) {
       if (!ui?.btn) continue;
       const s = ui.slot;
       const sk = kit[s] || kit[2];
       const keyChar = sk.key || (s === 0 ? 'Q' : s === 1 ? 'E' : 'F');
-      const ultMeta = s === 2 ? (SKILL_TYPES[sk.id] || sk) : sk;
-      const rem = s === 2 && local ? (local[`${sk.id}Timer`] || 0) : 0;
       const cdVal = local ? (local.skillCooldowns?.[s] || 0) : 0;
-      const effCd = s === 2 ? ultCdBase : (sk.cd || SKILL_Q_COOLDOWN);
-      const active = rem > 0;
-      const cooling = !active && cdVal > 0;
+      const effCd = skillCooldown(sk, local);
+      const cooling = cdVal > 0;
       const ready = Boolean(local && (local.skillReadyTimers?.[s] || 0) > 0);
       const denied = Boolean(local && (local.skillDeniedTimers?.[s] || 0) > 0);
       const queued = Boolean(local && (local.skillBuffers?.[s] || 0) > 0);
 
-      const status = active
-        ? `${Math.max(0.1, Math.ceil(rem * 10) / 10).toFixed(1)}s`
-        : cdVal > 0
-          ? `${Math.max(0.1, Math.ceil(cdVal * 10) / 10).toFixed(1)}s`
-          : '就绪';
+      const status = cooling ? cooldownText(cdVal) : '就绪';
       const flags =
-        (active ? 1 : 0) |
         (cooling ? 2 : 0) |
         (ready ? 4 : 0) |
         (denied ? 8 : 0) |
         (queued ? 16 : 0) |
         (disabled ? 32 : 0);
-      const dash = String(Math.round(active
-        ? 326.73 * Math.max(0, 1 - rem / Math.max(1, ultMeta.duration || 6))
-        : 326.73 * Math.min(1, cdVal / Math.max(1, effCd))));
+      const dash = String(Math.round(326.73 * Math.min(1, cdVal / Math.max(1, effCd))));
       const keySig = `${hero.idx}:${sk.id}`;
 
       if (c.skillKeys[s] !== keySig) {
         c.skillKeys[s] = keySig;
-        if (ui.icon) ui.icon.textContent = sk.icon || '✨';
+        drawEmblem(ui.icon, sk.id);
         if (ui.title) ui.title.textContent = sk.name || '技能';
-        ui.btn.style?.setProperty?.('--hero-accent', hero.main || sk.color || '#38bdf8');
-        ui.btn.setAttribute('title', `${keyChar} ${sk.name}：${sk.summary || ''}`);
+        ui.btn.style?.setProperty?.('--hero-accent', sk.color || hero.main || '#38bdf8');
+        ui.btn.setAttribute('title', `${keyChar} ${sk.name} · ${SKILL_TIPS[sk.id]}`);
+        ui.btn.setAttribute('aria-label', `${keyChar} ${sk.name}`);
       }
       if (c.skillStatuses[s] !== status) {
         c.skillStatuses[s] = status;
         if (ui.status) ui.status.textContent = status;
+        ui.btn.setAttribute('aria-description', cooling ? '冷却 ' + status : status);
       }
       if (c.skillFlags[s] !== flags) {
         c.skillFlags[s] = flags;
-        ui.btn.classList.toggle('active', active);
         ui.btn.classList.toggle('cooling', cooling);
         ui.btn.classList.toggle('ready-flash', ready);
         ui.btn.classList.toggle('denied', denied);
@@ -709,38 +712,26 @@ export class HudView {
 
     if (this.recoverSlot?.btn) {
       const ui = this.recoverSlot;
-      const recRem = local ? (local.recoverTimer || 0) : 0;
       const recCd = local ? (local.recoverCd || 0) : 0;
-      const recActive = recRem > 0;
-      const recCooling = !recActive && recCd > 0;
+      const recCooling = recCd > 0;
       const recReady = Boolean(local && (local.recoverReadyTimer || 0) > 0);
       const recDenied = Boolean(local && (local.recoverDeniedTimer || 0) > 0);
-      const recUrgent = !disabled && !recActive && !recCooling && Boolean(local && local.maxHp > 0 && (local.hp / local.maxHp) <= 0.35);
-      const recStatus = recActive
-        ? `${Math.max(0.1, Math.ceil(recRem * 10) / 10).toFixed(1)}s`
-        : recCd > 0
-          ? `${Math.max(0.1, Math.ceil(recCd * 10) / 10).toFixed(1)}s`
-          : recUrgent
-            ? '回血!'
-            : '就绪';
+      const recUrgent = !disabled && !recCooling && Boolean(local && local.maxHp > 0 && (local.hp / local.maxHp) <= 0.35);
+      const recStatus = recCooling ? cooldownText(recCd) : recUrgent ? '回血!' : '就绪';
       const recFlags =
-        (recActive ? 1 : 0) |
         (recCooling ? 2 : 0) |
         (recReady ? 4 : 0) |
         (recDenied ? 8 : 0) |
         (disabled ? 32 : 0) |
         (recUrgent ? 64 : 0);
-      const recDash = String(Math.round(recActive
-        ? 326.73 * Math.max(0, 1 - recRem / Math.max(0.5, SKILL_CONFIG.recoverDuration || 3.5))
-        : 326.73 * Math.min(1, recCd / Math.max(1, SKILL_CONFIG.recoverCd || 16))));
-
+      const recDash = String(Math.round(326.73 * Math.min(1, recCd / Math.max(1, SKILL_CONFIG.recoverCd))));
       if (c.recoverStatus !== recStatus) {
         c.recoverStatus = recStatus;
         if (ui.status) ui.status.textContent = recStatus;
+        ui.btn.setAttribute('aria-description', recCooling ? '冷却 ' + recStatus : recStatus);
       }
       if (c.recoverFlags !== recFlags) {
         c.recoverFlags = recFlags;
-        ui.btn.classList.toggle('active', recActive);
         ui.btn.classList.toggle('cooling', recCooling);
         ui.btn.classList.toggle('ready-flash', recReady);
         ui.btn.classList.toggle('denied', recDenied);
@@ -768,7 +759,7 @@ export class HudView {
 
       if (c.attackKey !== aaKey) {
         c.attackKey = aaKey;
-        if (ui.icon) ui.icon.textContent = cfg.icon || '⚔️';
+        drawEmblem(ui.icon, 'attack');
         ui.btn.classList.toggle('assisted', assisted);
         ui.btn.classList.toggle('ready-to-start', Boolean(assisted && world.awaitingPilot));
         if (ui.title) ui.title.textContent = assisted ? '普攻' : cfg.name || '普攻';
@@ -810,33 +801,14 @@ export class HudView {
     renderLeaderboard(this, world, force, LEADERBOARD_HEAD_HTML);
   }
 
-  showAchievementToast(newlyUnlocked, durationMs = 4200) {
-    if (!this.elAchToast || !Array.isArray(newlyUnlocked) || newlyUnlocked.length === 0) return false;
-    const names = newlyUnlocked.map((a) => `${a.icon ? `${a.icon} ` : ''}${a.name || a.id}`).join(' · ');
-    const prefix = newlyUnlocked.length > 1 ? `🏆 解锁 ${newlyUnlocked.length} 项成就：` : '🏆 解锁成就：';
-    this.elAchToast.textContent = `${prefix}${names}`;
-    this.elAchToast.hidden = false;
-    this.elAchToast.classList?.add?.('visible');
-    clearTimeout(this._achToastTimer);
-    this._achToastTimer = setTimeout(() => {
-      this._achToastTimer = null;
-      if (!this.elAchToast) return;
-      this.elAchToast.classList?.remove?.('visible');
-      this.elAchToast.hidden = true;
-    }, durationMs);
-    return true;
-  }
-
-  clearAchievementToast() {
-    clearTimeout(this._achToastTimer);
-    this._achToastTimer = null;
-    if (!this.elAchToast) return;
-    this.elAchToast.classList?.remove?.('visible');
-    this.elAchToast.hidden = true;
+  renderAwards(id, unlocked) {
+    const row = this._el(id);
+    if (!row) return;
+    row.hidden = !unlocked?.length;
+    row.textContent = row.hidden ? '' : '新成就 · ' + unlocked.map(a => a.name).join('、');
   }
 
   destroy() {
     this.clearKillFeed();
-    this.clearAchievementToast();
   }
 }

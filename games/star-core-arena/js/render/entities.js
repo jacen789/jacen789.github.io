@@ -1,808 +1,310 @@
-import {
-  DEFAULT_HERO_SKIN,
-  ENEMY_ABILITY_TIMING,
-  HERO_ROSTER,
-  SKILL_CONFIG,
-  SKILL_TYPES,
-  MECH_BASE_SPEED,
-} from '../core/constants.js';
-import { getLengthTier } from '../core/roster.js';
-import { drawNameplate, roundRectPath } from './nameplate.js';
-import { drawBeast } from './sprites.js';
+import { ARENA_OBSTACLES, ENEMY_ABILITY_TIMING, HERO_ROSTER, SKILL_CONFIG, WORLD_W, WORLD_H } from '../core/constants.js';
+import { getSkillAimSpec } from '../core/skill-targeting.js';
+import { getMechTier, teamPalette } from '../core/roster.js';
+import { GROUND_SCALE, RISE_SCALE, VALLEY_MARGIN, getFrostRadius, isOnWater } from '../core/valley.js';
+import { drawNameplate, fitLabelX, labelFits } from './nameplate.js';
+import { drawFigure, terrainSheet } from './sprites.js';
+import { RIDGE_PATHS } from './ridges.js';
+import { ALLY, ENEMY, INK, SELF, TAU, disk, gem, halo, polygon, stand, telegraph } from './space.js';
 
-export { drawNameplate, roundRectPath };
+const air = new Set(['frost', 'sniper', 'frenzy', 'barrage', 'blaze']);
+const sizes = [1, 1, 1.12, .97, 1.03, 1.05, 1.16, .95, 1, 1.04];
 
-const _textWidthCache = new Map();
-
-function _measureTextWidth(ctx, font, text) {
-  const key = `${font}\0${text}`;
-  let w = _textWidthCache.get(key);
-  if (w !== undefined) return w;
-  ctx.font = font;
-  w = ctx.measureText(text).width;
-  if (_textWidthCache.size >= 256) _textWidthCache.clear();
-  _textWidthCache.set(key, w);
-  return w;
+function activity(m, time, flight) {
+  const soaring = air.has(m.ownSkill);
+  const stride = m.lastSpeed > 8;
+  const remaining = flight ? flight.life / flight.maxLife : m.dashTimer > 0 ? m.dashTimer / m.dashMaxTimer : 0;
+  const leap = Math.sin(Math.PI * remaining);
+  const casting = m.castAnimTimer > .06 || m.attackAnimTimer > .05 || remaining > 0;
+  const pace = time * (soaring ? 9 : 13) + m.heroIdx * .63;
+  const idle = !stride && !soaring;
+  const pose = casting ? 7 : !time || idle ? 0 : 1 + Math.floor(pace) % 6;
+  const height = (soaring ? 13 + 3 * Math.sin(pace) : 0) +
+    leap * (m.ownSkill === 'pulse' ? 115 : m.dashWallPass || flight?.wallPass ? 76 : 23);
+  const angle = m.attackAnimTimer > .04 && Number.isFinite(m.attackAimAngle) && !m.dashTimer ? m.attackAimAngle : m.angle;
+  return { height, pose, angle: angle || 0 };
 }
 
-function drawTierWings(ctx, scale, majorTier, heroSkin, elapsed) {
-  if (majorTier <= 1) return;
-  const r = 24 * scale;
-  const col = majorTier >= 5 ? '#fde047' : (heroSkin.light || '#7dd3fc');
-  const main = majorTier >= 5 ? '#f59e0b' : (heroSkin.main || '#38bdf8');
-
+function drawRain(ctx, unit, hostile, time) {
+  const { x, y } = unit;
+  const radius = getFrostRadius(unit);
+  const color = hostile ? '#ff7865' : '#a0f5ff';
   ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-
-  // Tier 2+: Sleek rear floating energy shoulder fins
-  const finAlpha = majorTier >= 4 ? 0.82 : 0.62;
-  ctx.fillStyle = main;
-  ctx.strokeStyle = col;
-  ctx.lineWidth = 1.4;
-  ctx.globalAlpha = finAlpha;
-  for (const dir of [-1, 1]) {
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.58, dir * r * 0.56);
-    ctx.lineTo(-r * (1.28 + (majorTier - 2) * 0.08), dir * r * (1.06 + (majorTier - 2) * 0.06));
-    ctx.lineTo(-r * 1.04, dir * r * 0.46);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
+  const edge = ctx.createRadialGradient(x, y, radius * .36, x, y, radius);
+  edge.addColorStop(0, '#23779539');
+  edge.addColorStop(.86, '#40bbeb53');
+  edge.addColorStop(1, '#c2fffabd');
+  disk(ctx, x, y, radius, edge, color, 3);
+  ctx.translate(x, y);
+  for (let i = 0; i < 18; i++) {
+    ctx.rotate(TAU / 18);
+    polygon(ctx, [radius - 28, -4, radius, -6, radius + 7, 0, radius - 21, 6], color);
   }
-
-  // Tier 3+: Rear stabilizer halo arc
-  if (majorTier >= 3) {
-    ctx.globalAlpha = 0.55;
-    ctx.strokeStyle = col;
-    ctx.lineWidth = 2.0;
-    ctx.beginPath();
-    ctx.arc(-r * 0.12, 0, r * 1.24, Math.PI * 0.68, Math.PI * 1.32);
-    ctx.stroke();
-  }
-
-  // Tier 4+: Floating orbiting prism funnels
-  if (majorTier >= 4) {
-    const funnelCount = majorTier >= 5 ? 4 : 2;
-    const fDist = r * 1.46;
-    const bob = Math.sin(elapsed * 4.2) * 2.2;
-    ctx.globalAlpha = 0.9;
-    ctx.fillStyle = col;
-    for (let i = 0; i < funnelCount; i++) {
-      const a = Math.PI + (i - (funnelCount - 1) * 0.5) * 0.46;
-      const fx = Math.cos(a) * fDist;
-      const fy = Math.sin(a) * fDist + (i % 2 === 0 ? bob : -bob);
-      ctx.beginPath();
-      ctx.moveTo(fx + 5.5, fy);
-      ctx.lineTo(fx, fy - 3.2);
-      ctx.lineTo(fx - 5.5, fy);
-      ctx.lineTo(fx, fy + 3.2);
-      ctx.closePath();
-      ctx.fill();
-    }
-  }
-
-  // Tier 5: Subtle sovereign golden outer crown ring
-  if (majorTier >= 5) {
-    ctx.globalAlpha = 0.42;
-    ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 1.6;
-    ctx.setLineDash([7, 7]);
-    ctx.lineDashOffset = -elapsed * 22;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 1.42, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-  }
-
-  ctx.restore();
-}
-
-export function drawHead(ctx, cx, cy, scale, angle, skin, heroAccent = null, sprites = null, relation = 'self') {
-  ctx.save();
-  ctx.translate(cx, cy);
-  ctx.rotate(angle);
-  const headSkin = heroAccent || skin || DEFAULT_HERO_SKIN;
-  const cached = sprites?.getHeadSprite?.(headSkin, relation);
-  if (cached) {
-    const half = 64 * scale;
-    ctx.drawImage(cached, -half, -half, half * 2, half * 2);
-    ctx.restore();
-    return;
-  }
-  const teamRim = relation === 'self' ? '#fde047' : relation === 'ally' ? '#38bdf8' : '#f43f5e';
-  drawBeast(ctx, 24 * scale, headSkin, teamRim);
-  ctx.restore();
-}
-
-export function drawBotAbilityBadge(ctx, mech, elapsed, isAlly) {
-  const skill = SKILL_TYPES[mech.ownSkill];
-  if (!skill) return;
-  const repeatPulseWarning = mech.ownSkill === 'pulse' && mech.pulseTimer >= mech.pulseCd && mech.pulseCd > 0 && mech.pulseCd <= ENEMY_ABILITY_TIMING.windup;
-  const warningTime = mech.abilityWindup > 0 ? mech.abilityWindup : repeatPulseWarning ? mech.pulseCd : 0;
-  // Only show during active danger windup to keep the battlefield clutter-free
-  if (warningTime <= 0) return;
-
-  const totalLen = Math.max(mech.powerLen || 0, (mech.body ? mech.body.length : 0) + 1);
-  const tier = getLengthTier(totalLen);
-  const progress = 1 - warningTime / ENEMY_ABILITY_TIMING.windup;
-
-  ctx.save();
-  ctx.translate(mech.x, mech.y);
-  const baseRadius = mech.ownSkill === 'pulse' ? SKILL_CONFIG.pulseRadius : mech.ownSkill === 'frost' ? SKILL_CONFIG.frostRadius : 0;
-  const radius = baseRadius ? Math.round(baseRadius * tier.scale) : 0;
-  if (radius) {
-    ctx.save();
-    ctx.strokeStyle = isAlly ? 'rgba(56, 189, 248, 0.35)' : 'rgba(244, 63, 94, 0.72)';
-    ctx.globalAlpha = 0.25 + 0.1 * Math.sin(elapsed * 12);
-    ctx.lineWidth = isAlly ? 1.5 : 2.0;
-    ctx.setLineDash([10, 7]);
-    ctx.beginPath();
-    ctx.arc(0, 0, radius, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
-  ctx.strokeStyle = isAlly ? '#7dd3fc' : '#fb7185';
-  ctx.lineWidth = 3.2;
+  ctx.strokeStyle = '#e1ffffb0';
+  ctx.lineWidth = 1.9;
   ctx.beginPath();
-  ctx.arc(0, 0, 32, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * progress);
-  ctx.stroke();
-
-  const text = `${isAlly ? '' : '⚠ '}${skill.icon}${warningTime.toFixed(1)}s`;
-  const badgeFont = '700 10.5px system-ui, sans-serif';
-  const width = _measureTextWidth(ctx, badgeFont, text) + 12;
-  ctx.font = badgeFont;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = isAlly ? 'rgba(8, 30, 52, 0.85)' : 'rgba(76, 5, 25, 0.92)';
-  roundRectPath(ctx, -width * 0.5, -62, width, 16, 8);
-  ctx.fill();
-  ctx.fillStyle = isAlly ? '#bae6fd' : '#ffe4e6';
-  ctx.fillText(text, 0, -54);
-  ctx.restore();
-}
-
-export function drawMech(ctx, mech, relation, world, sprites, viewState) {
-  if (!mech || mech.dead) return;
-  const headPx = mech.x;
-  const headPy = mech.y;
-  if (!viewState.inView(headPx, headPy, 130)) return;
-
-  const heroSkin = mech.skin || HERO_ROSTER[mech.heroIdx ?? 4] || DEFAULT_HERO_SKIN;
-  const teamSkin = sprites.getRelationPalette(heroSkin, relation);
-  const isSelf = relation === 'self';
-  const isAlly = relation === 'ally';
-  const elapsed = world.elapsed || 0;
-  const playing = world.state === 'playing';
-
-  const isGhost = (mech.ghostTimer || 0) > 0;
-  const isSpawn = (mech.spawnProtectTimer || 0) > 0;
-  const intangRem = Math.max(mech.ghostTimer || 0, mech.spawnProtectTimer || 0);
-  const phaseEnding = intangRem > 0 && intangRem <= 0.5;
-  const isHasted = Boolean((mech.ringBoostTimer || 0) > 0 || (mech.frenzyTimer || 0) > 0 || (mech.hasteTimer || 0) > 0);
-  const totalLen = Math.max(mech.powerLen || 0, (mech.body?.length || 0) + 1, mech.netLen || 0);
-  const tier = getLengthTier(totalLen);
-  const majorTier = tier.majorTier || 1;
-  const heroScale = 1 + (majorTier - 1) * 0.045;
-
-  const oppTeam = 1 - (Number.isInteger(mech.team) ? mech.team : 0);
-  const inBush = Boolean(
-    world.isMechStealthedFrom
-      ? world.isMechStealthedFrom(mech, oppTeam)
-      : (world.isMechInBush?.(mech) && !((mech.combatDelay || 0) >= 1.5))
-  );
-
-  ctx.save();
-  if (isGhost || isSpawn || mech.pulsePlayerSafe) {
-    ctx.globalAlpha = phaseEnding
-      ? 0.35 + 0.55 * (0.5 + 0.5 * Math.sin(elapsed * 34))
-      : (isSpawn ? 0.68 : 0.52);
-  } else if (inBush) {
-    ctx.globalAlpha = 0.52;
-  } else if (isAlly) {
-    ctx.globalAlpha = 0.92;
-  }
-
-  // 1. Clean Ground Layer: soft drop shadow + crisp Team Tactical Ring
-  const ringR = 23 * heroScale;
-  ctx.fillStyle = 'rgba(2, 6, 16, 0.42)';
-  ctx.beginPath();
-  ctx.arc(headPx, headPy + 4, ringR * 0.95, 0, Math.PI * 2);
-  ctx.fill();
-
-  const teamStroke = isSelf ? '#fde047' : isAlly ? '#38bdf8' : '#f43f5e';
-  ctx.fillStyle = isSelf
-    ? 'rgba(250, 204, 21, 0.08)'
-    : isAlly
-      ? 'rgba(56, 189, 248, 0.06)'
-      : 'rgba(244, 63, 94, 0.09)';
-  ctx.beginPath();
-  ctx.arc(headPx, headPy, ringR, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = teamStroke;
-  ctx.lineWidth = isSelf ? 2.4 : isAlly ? 1.8 : 2.3;
-  ctx.beginPath();
-  ctx.arc(headPx, headPy, ringR, 0, Math.PI * 2);
-  ctx.stroke();
-
-  // Empowered 3rd basic-attack ready golden pulse on ground ring
-  if (isSelf && (mech.attackCombo || 0) >= 2 && playing) {
-    const ep = 0.5 + 0.5 * Math.sin(elapsed * 14);
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = `rgba(253, 224, 71, ${0.45 + ep * 0.4})`;
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.arc(headPx, headPy, ringR + 4.5, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // 2. Large-Area Active Skill Domains (kept low-fill so arena stays clean)
-  if ((mech.greedTimer || 0) > 0 && playing) {
-    const pulse = 0.5 + 0.5 * Math.sin(elapsed * 8);
-    const auraR = tier.greedAuraRadius || Math.round((SKILL_CONFIG.greedAuraRadius || 300) * tier.scale);
-    ctx.save();
-    ctx.fillStyle = `rgba(250, 204, 21, ${0.035 + pulse * 0.02})`;
-    ctx.beginPath();
-    ctx.arc(headPx, headPy, auraR, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = `rgba(250, 204, 21, ${0.28 + pulse * 0.18})`;
-    ctx.lineWidth = 2.0;
-    ctx.setLineDash([14, 10]);
-    ctx.lineDashOffset = -elapsed * 42;
-    ctx.beginPath();
-    ctx.arc(headPx, headPy, auraR, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-  }
-
-  if ((mech.frostTimer || 0) > 0 && playing) {
-    const pulse = 0.5 + 0.5 * Math.sin(elapsed * 5);
-    const fRadius = Math.round((SKILL_CONFIG.frostRadius || 255) * tier.scale);
-    const friendlyFrost = isSelf || isAlly;
-    ctx.save();
-    ctx.fillStyle = friendlyFrost
-      ? `rgba(56, 189, 248, ${0.04 + pulse * 0.02})`
-      : `rgba(244, 63, 94, ${0.055 + pulse * 0.025})`;
-    ctx.beginPath();
-    ctx.arc(headPx, headPy, fRadius, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = friendlyFrost ? 'rgba(125, 211, 252, 0.42)' : 'rgba(244, 63, 94, 0.56)';
-    ctx.lineWidth = 2.0;
-    ctx.setLineDash([12, 9]);
-    ctx.lineDashOffset = elapsed * 32;
-    ctx.beginPath();
-    ctx.arc(headPx, headPy, fRadius, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-  }
-
-  // 3. Compact Hero Mecha Body + Short Thruster Wake + Tier Rank Wings
-  const visualAngle = (mech.attackAnimTimer || 0) > 0 && Number.isFinite(mech.attackAimAngle)
-    ? mech.attackAimAngle
-    : (mech.angle || 0);
-
-  // Clean short twin ion thruster jet (scales with movement speed, dims when stationary)
-  if (playing) {
-    ctx.save();
-    ctx.translate(headPx, headPy);
-    ctx.rotate(mech.angle || 0);
-    const moveRatio = Math.min(1, Math.max(0, (mech.lastSpeed || 0) / MECH_BASE_SPEED));
-    const jetLen = (moveRatio > 0.05
-      ? (isHasted ? 24 : 13) * (0.35 + 0.65 * moveRatio)
-      : 3.5) * heroScale;
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = isHasted ? '#fde047' : (heroSkin.light || '#7dd3fc');
-    ctx.globalAlpha = moveRatio > 0.05
-      ? (isHasted ? 0.72 : 0.36) * (0.45 + 0.55 * moveRatio)
-      : 0.22;
-    ctx.lineWidth = moveRatio > 0.05 ? (isHasted ? 3.2 : 2.0) : 1.5;
-    ctx.lineCap = 'round';
-    for (const dir of [-1, 1]) {
-      ctx.beginPath();
-      ctx.moveTo(-16 * heroScale, dir * 6.5 * heroScale);
-      ctx.lineTo(-16 * heroScale - jetLen, dir * 6.5 * heroScale);
-      ctx.stroke();
-    }
-    // Crisp forward direction pip on self tactical ring
-    if (isSelf) {
-      ctx.globalCompositeOperation = 'source-over';
-      ctx.globalAlpha = 0.92;
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath();
-      ctx.moveTo(ringR + 7, 0);
-      ctx.lineTo(ringR + 1, -4.5);
-      ctx.lineTo(ringR + 1, 4.5);
-      ctx.closePath();
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  // Tier progression floating wings/funnels (tiers 2..5)
-  if (majorTier > 1) {
-    ctx.save();
-    ctx.translate(headPx, headPy);
-    ctx.rotate(visualAngle);
-    drawTierWings(ctx, heroScale, majorTier, heroSkin, elapsed);
-    ctx.restore();
-  }
-
-  // Draw the crisp pre-baked Role Mecha Sprite (with slight kickback during AA)
-  const recoil = (mech.attackAnimTimer || 0) > 0 ? -Math.sin((mech.attackAnimTimer / 0.16) * Math.PI) * 3.5 : 0;
-  const drawX = headPx + Math.cos(visualAngle) * recoil;
-  const drawY = headPy + Math.sin(visualAngle) * recoil;
-  drawHead(ctx, drawX, drawY, heroScale, visualAngle, teamSkin, heroSkin, sprites, relation);
-
-  // Spellblade weapon-charge golden arc
-  if ((mech.spellbladeTimer || 0) > 0 && playing) {
-    const sbPulse = 0.5 + 0.5 * Math.sin(elapsed * 16);
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.translate(drawX, drawY);
-    ctx.rotate(visualAngle);
-    ctx.strokeStyle = `rgba(253, 224, 71, ${(0.58 + sbPulse * 0.36).toFixed(2)})`;
-    ctx.lineWidth = 3.2;
-    ctx.beginPath();
-    ctx.arc(0, 0, 23 * heroScale, -0.82, 0.82);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // High-streak Bounty Crown halo (>=3 kills without dying)
-  if ((mech.streak || 0) >= 3 && playing) {
-    const crR = 26 * heroScale;
-    ctx.save();
-    ctx.translate(headPx, headPy - crR - 8);
-    ctx.fillStyle = '#fde047';
-    ctx.strokeStyle = '#09101f';
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.moveTo(-6, 3);
-    ctx.lineTo(-7, -3);
-    ctx.lineTo(-2.5, 0);
-    ctx.lineTo(0, -5);
-    ctx.lineTo(2.5, 0);
-    ctx.lineTo(7, -3);
-    ctx.lineTo(6, 3);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  // 4. Clean Active Buff Visuals (minimal, crisp, never stacked mud)
-  if ((mech.shieldTimer || 0) > 0 && playing) {
-    const sR = 28 * heroScale;
-    const charges = Math.max(1, Math.min(3, mech.shieldCharges || 1));
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = 'rgba(251, 191, 36, 0.82)';
-    ctx.lineWidth = 2.4;
-    ctx.save();
-    ctx.translate(headPx, headPy);
-    ctx.rotate(elapsed * 1.4);
-    ctx.beginPath();
-    for (let k = 0; k < 6; k++) {
-      const a = (Math.PI * 2 * k) / 6;
-      const px = Math.cos(a) * sR;
-      const py = Math.sin(a) * sR;
-      if (k === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.stroke();
-    ctx.restore();
-    ctx.strokeStyle = '#fef08a';
-    ctx.lineWidth = 3.6;
-    ctx.lineCap = 'round';
-    for (let c = 0; c < charges; c++) {
-      const a = -elapsed * 2.8 + (Math.PI * 2 * c) / charges;
-      ctx.beginPath();
-      ctx.arc(headPx, headPy, sR + 5, a - 0.3, a + 0.3);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  if ((mech.recoverTimer || 0) > 0 && playing) {
-    const recR = 27 * heroScale;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = 'rgba(74, 222, 128, 0.78)';
-    ctx.lineWidth = 2.2;
-    ctx.setLineDash([6, 5]);
-    ctx.lineDashOffset = -elapsed * 30;
-    ctx.beginPath();
-    ctx.arc(headPx, headPy, recR, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-  }
-
-  if ((mech.frenzyTimer || 0) > 0 && playing) {
-    const frR = 29 * heroScale;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = '#fb7185';
-    ctx.lineWidth = 2.4;
-    const rot = elapsed * 7.5;
-    ctx.beginPath();
-    ctx.arc(headPx, headPy, frR, rot, rot + 1.15);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(headPx, headPy, frR, rot + Math.PI, rot + Math.PI + 1.15);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  if ((mech.blazeTimer || 0) > 0 && playing) {
-    const bR = 29 * heroScale;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    for (let k = 0; k < 3; k++) {
-      const a = elapsed * 5.0 + (Math.PI * 2 * k) / 3;
-      const ex = headPx + Math.cos(a) * bR;
-      const ey = headPy + Math.sin(a) * bR;
-      ctx.fillStyle = '#f97316';
-      ctx.beginPath();
-      ctx.arc(ex, ey, 4.2, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillStyle = '#fef08a';
-      ctx.beginPath();
-      ctx.arc(ex, ey, 2.0, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  if ((mech.sniperTimer || 0) > 0 && playing) {
-    const snR = 30 * heroScale;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.translate(headPx, headPy);
-    ctx.rotate(elapsed * 2.2);
-    ctx.strokeStyle = 'rgba(96, 165, 250, 0.85)';
-    ctx.lineWidth = 2.0;
-    for (let k = 0; k < 4; k++) {
-      const a = (Math.PI * 0.5) * k;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * (snR - 5), Math.sin(a) * (snR - 5));
-      ctx.lineTo(Math.cos(a) * (snR + 5), Math.sin(a) * (snR + 5));
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  if ((mech.barrageTimer || 0) > 0 && playing) {
-    const brR = 29 * heroScale;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.translate(headPx, headPy);
-    ctx.rotate(-elapsed * 6.0);
-    ctx.strokeStyle = 'rgba(163, 230, 53, 0.85)';
-    ctx.lineWidth = 2.4;
-    ctx.beginPath();
-    ctx.arc(0, 0, brR, -0.45, 0.45);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(0, 0, brR, Math.PI - 0.45, Math.PI + 0.45);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  if ((mech.pulseTimer || 0) > 0 && playing) {
-    const waveProg = (elapsed * 1.9) % 1;
-    const pR = 22 + waveProg * 24;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = `rgba(251, 113, 133, ${(1 - waveProg) * 0.78})`;
-    ctx.lineWidth = 2.6 * (1 - waveProg * 0.4);
-    ctx.beginPath();
-    ctx.arc(headPx, headPy, pR, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  if ((isGhost || isSpawn) && playing) {
-    ctx.save();
-    ctx.strokeStyle = isGhost ? 'rgba(110, 231, 183, 0.78)' : 'rgba(224, 242, 254, 0.72)';
-    ctx.lineWidth = 2.2;
-    ctx.setLineDash([6, 5]);
-    ctx.lineDashOffset = -elapsed * 32;
-    ctx.beginPath();
-    ctx.arc(headPx, headPy, 27 * heroScale, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-  }
-
-  if (phaseEnding && playing) {
-    const warnPct = Math.max(0, Math.min(1, intangRem / 0.5));
-    ctx.save();
-    ctx.strokeStyle = '#fb7185';
-    ctx.lineWidth = 2.8;
-    ctx.beginPath();
-    ctx.arc(headPx, headPy, 31 * heroScale, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * warnPct);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  if ((mech.voltStunTimer || 0) > 0 && playing) {
-    ctx.save();
-    ctx.strokeStyle = 'rgba(103, 232, 249, 0.85)';
-    ctx.lineWidth = 2.2;
-    ctx.setLineDash([4, 4]);
-    ctx.beginPath();
-    ctx.arc(headPx, headPy, 25 * heroScale, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  if ((mech.woundTimer || 0) > 0) {
-    ctx.save();
-    ctx.strokeStyle = 'rgba(251, 146, 60, 0.78)';
-    ctx.lineWidth = 2.0;
-    ctx.setLineDash([3, 4]);
-    ctx.beginPath();
-    ctx.arc(headPx, headPy, 29 * heroScale, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-  }
-
-  if ((mech.overdriveTimer || 0) > 0 && playing) {
-    const odR = 31 * heroScale;
-    const pulse = 0.5 + 0.5 * Math.sin(elapsed * 10);
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.translate(headPx, headPy);
-    ctx.rotate(elapsed * 4.4);
-    ctx.strokeStyle = `rgba(249, 115, 22, ${0.72 + pulse * 0.25})`;
-    ctx.lineWidth = 2.4;
-    for (let k = 0; k < 2; k++) {
-      const a0 = k * Math.PI - 0.52;
-      ctx.beginPath();
-      ctx.arc(0, 0, odR, a0, a0 + 1.04);
-      ctx.stroke();
-      const ma = k * Math.PI;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(ma - 0.14) * (odR - 3), Math.sin(ma - 0.14) * (odR - 3));
-      ctx.lineTo(Math.cos(ma) * (odR + 5), Math.sin(ma) * (odR + 5));
-      ctx.lineTo(Math.cos(ma + 0.14) * (odR - 3), Math.sin(ma + 0.14) * (odR - 3));
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  if ((mech.coolantTimer || 0) > 0 && playing) {
-    const cR = 33 * heroScale;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.translate(headPx, headPy);
-    ctx.rotate(-elapsed * 3.6);
-    for (let k = 0; k < 4; k++) {
-      const a = (Math.PI * 0.5) * k;
-      ctx.strokeStyle = k % 2 === 0 ? 'rgba(234, 179, 8, 0.85)' : 'rgba(125, 211, 252, 0.85)';
-      ctx.lineWidth = 2.0;
-      ctx.beginPath();
-      ctx.moveTo(Math.cos(a) * (cR - 4), Math.sin(a) * (cR - 4));
-      ctx.lineTo(Math.cos(a) * (cR + 4), Math.sin(a) * (cR + 4));
-      ctx.stroke();
-      ctx.fillStyle = '#fde047';
-      ctx.beginPath();
-      ctx.arc(Math.cos(a) * (cR + 4), Math.sin(a) * (cR + 4), 1.8, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    ctx.restore();
-  }
-
-  if ((mech.blueBuffTimer || 0) > 0 && playing) {
-    const bR = 35 * heroScale;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = 'rgba(56, 189, 248, 0.78)';
-    ctx.lineWidth = 2.0;
-    ctx.setLineDash([7, 9]);
-    ctx.lineDashOffset = elapsed * 24;
-    ctx.beginPath();
-    ctx.arc(headPx, headPy, bR, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-  }
-
-  if ((mech.redBuffTimer || 0) > 0 && playing) {
-    const rR = 37 * heroScale;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = 'rgba(239, 68, 68, 0.78)';
-    ctx.lineWidth = 2.0;
-    ctx.setLineDash([7, 9]);
-    ctx.lineDashOffset = -elapsed * 26;
-    ctx.beginPath();
-    ctx.arc(headPx, headPy, rR, 0, Math.PI * 2);
-    ctx.stroke();
-    ctx.setLineDash([]);
-    ctx.restore();
-  }
-
-  if (((mech.tyrantBuffTimer || 0) > 0 || (mech.overlordBuffTimer || 0) > 0) && playing) {
-    const tR = 40 * heroScale;
-    const hasOverlord = (mech.overlordBuffTimer || 0) > 0;
-    const hasTyrant = (mech.tyrantBuffTimer || 0) > 0;
-    ctx.save();
-    ctx.globalCompositeOperation = 'lighter';
-    ctx.strokeStyle = hasOverlord ? 'rgba(34, 211, 238, 0.85)' : 'rgba(245, 158, 11, 0.85)';
-    ctx.lineWidth = 2.4;
-    const rot = elapsed * 2.2;
-    for (let k = 0; k < 3; k++) {
-      const a = rot + (Math.PI * 2 * k) / 3;
-      ctx.beginPath();
-      ctx.arc(headPx, headPy, tR, a, a + 0.75);
-      ctx.stroke();
-    }
-    if (hasTyrant && hasOverlord) {
-      ctx.strokeStyle = 'rgba(245, 158, 11, 0.75)';
-      ctx.beginPath();
-      ctx.arc(headPx, headPy, tR + 3, -rot, -rot + 1.1);
-      ctx.stroke();
-    }
-    ctx.restore();
-  }
-
-  if ((mech.hitFlashTimer || 0) > 0) {
-    const hAlpha = Math.min(1, mech.hitFlashTimer / 0.24);
-    ctx.save();
-    ctx.strokeStyle = `rgba(255, 228, 230, ${0.85 * hAlpha})`;
-    ctx.fillStyle = `rgba(244, 63, 94, ${0.26 * hAlpha})`;
-    ctx.lineWidth = 2.6;
-    ctx.beginPath();
-    ctx.arc(headPx, headPy, (24 + (1 - hAlpha) * 8) * heroScale, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.stroke();
-    ctx.restore();
-  }
-
-  ctx.restore();
-
-  // 5. Crisp Overhead Bar (always un-faded above hero)
-  if (mech.kind === 'bot') {
-    drawBotAbilityBadge(ctx, mech, elapsed, isAlly);
-  }
-  const displayName = mech.name || heroSkin.name || '';
-  drawNameplate(ctx, headPx, headPy, {
-    relation,
-    aiAuto: Boolean(isSelf ? world.aiEnabled : mech.aiAuto),
-    name: displayName,
-    level: tier.level,
-    hp: mech.hp,
-    maxHp: mech.maxHp,
-    attackCombo: isSelf ? (mech.attackCombo || 0) : 0,
-    unit: mech,
-  });
-}
-
-export function drawDecoyMech(ctx, dc, myTeam = 0, inView = null, elapsed = 0) {
-  if (inView && !inView(dc.x, dc.y, 80)) return;
-  const isAlly = Number.isInteger(dc.team) ? dc.team === myTeam : false;
-  const lifeRatio = Math.max(0.32, Math.min(1, dc.life / (dc.maxLife || 5)));
-  const flicker = 0.82 + 0.18 * Math.sin(elapsed * 24 + dc.x * 0.05);
-  const col = isAlly ? '#38bdf8' : '#f43f5e';
-  const light = isAlly ? '#bae6fd' : '#fda4af';
-
-  ctx.save();
-  ctx.globalAlpha = Math.min(0.84, lifeRatio * 0.84) * flicker;
-  ctx.translate(dc.x, dc.y);
-
-  // Holographic ground ring
-  ctx.strokeStyle = col;
-  ctx.lineWidth = 2.0;
-  ctx.setLineDash([5, 4]);
-  ctx.beginPath();
-  ctx.arc(0, 0, 21, 0, Math.PI * 2);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // Rotating holographic mecha diamond silhouette
-  ctx.save();
-  ctx.rotate(dc.angle || 0);
-  ctx.fillStyle = isAlly ? 'rgba(56, 189, 248, 0.32)' : 'rgba(244, 63, 94, 0.36)';
-  ctx.strokeStyle = light;
-  ctx.lineWidth = 2.0;
-  ctx.beginPath();
-  ctx.moveTo(20, 0);
-  ctx.lineTo(4, -14);
-  ctx.lineTo(-16, -10);
-  ctx.lineTo(-10, 0);
-  ctx.lineTo(-16, 10);
-  ctx.lineTo(4, 14);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
-
-  // Visor slash
-  ctx.strokeStyle = '#ffffff';
-  ctx.lineWidth = 2.0;
-  ctx.beginPath();
-  ctx.moveTo(4, -6);
-  ctx.lineTo(11, 0);
-  ctx.lineTo(4, 6);
-  ctx.stroke();
-  ctx.restore();
-
-  // Crisp tag without clutter
-  ctx.font = '700 9.5px system-ui, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillStyle = light;
-  ctx.fillText(isAlly ? '镜像' : '幻术镜像', 0, -26);
-  ctx.restore();
-}
-
-export function drawAfterimages(ctx, afterimages, sprites, inView = () => true, myTeam = 0) {
-  if (!afterimages || afterimages.length === 0) return;
-  ctx.save();
-  for (let i = 0; i < afterimages.length; i++) {
-    const af = afterimages[i];
-    if (!af || !inView(af.x, af.y, 48)) continue;
-    const ratio = Math.max(0, Math.min(1, af.life / (af.maxLife || 0.24)));
-    const skin = HERO_ROSTER[(af.heroIdx || 0) % HERO_ROSTER.length] || DEFAULT_HERO_SKIN;
-    const relation = Number.isInteger(af.team) && Number.isInteger(myTeam)
-      ? (af.team === myTeam ? 'ally' : 'enemy')
-      : 'self';
-    const teamSkin = sprites?.getRelationPalette?.(skin, relation) || skin;
-    const sprite = sprites?.getHeadSprite?.(teamSkin, relation);
-    const sc = 0.86 + 0.14 * ratio;
-    const rimColor = relation === 'enemy' ? '#f43f5e' : (af.color || teamSkin.light || '#38bdf8');
-    ctx.save();
-    ctx.globalAlpha = ratio * 0.42;
-    ctx.translate(af.x, af.y);
-    ctx.rotate(af.angle || 0);
-    if (sprite) {
-      const sz = 104 * sc;
-      ctx.drawImage(sprite, -sz * 0.5, -sz * 0.5, sz, sz);
+  for (let i = 1; i <= 42; i++) {
+    const d = radius * Math.sqrt(i / 43);
+    const a = i * 2.39;
+    const u = Math.cos(a) * d, v = Math.sin(a) * d;
+    const t = (time * 2.6 + i * .407) % 1;
+    if (t < .75) {
+      const z = (1 - t / .75) * 94;
+      ctx.moveTo(u + z * .22 + 4, v - z - 19);
+      ctx.lineTo(u + z * .22, v - z);
     } else {
-      drawBeast(ctx, 20 * sc, teamSkin, rimColor);
+      const r = (t - .75) * 53;
+      ctx.moveTo(u + r, v);
+      ctx.arc(u, v, r, 0, TAU);
     }
-    ctx.restore();
+  }
+  ctx.stroke();
+  ctx.restore();
+}
+
+export function drawDomains(ctx, m, view) {
+  const enemy = m.team !== view.team;
+  const col = enemy ? ENEMY : ALLY;
+  if (m.frostTimer > 0) drawRain(ctx, m, enemy, view.time);
+  if (m.greedTimer > 0) {
+    const r = getMechTier(m).greedAuraRadius || SKILL_CONFIG.greedAuraRadius;
+    disk(ctx, m.x, m.y, r, '#fff79f14', '#ffda71a6', 2);
+    for (let i = 0; i < 9; i++) {
+      const a = i * TAU / 9 + view.time * .35;
+      gem(ctx, m.x + r * Math.cos(a), m.y + r * Math.sin(a), 4, 9, col);
+    }
+  }
+  if (m.landing && m.dashTimer > 0) {
+    const { x, y, radius } = m.landing;
+    telegraph(ctx, x, y, radius, enemy, 1 - m.dashTimer / m.dashMaxTimer, m === view.local);
+  }
+  if (!enemy) return;
+  const repeat = m.pulseCd > 0 && m.pulseTimer >= m.pulseCd && m.pulseCd <= ENEMY_ABILITY_TIMING.windup;
+  const warning = m.abilityWindup > 0 ? m.abilityWindup : repeat ? m.pulseCd : 0;
+  if (warning > 0 && ['pulse', 'frost', 'blaze'].includes(m.ownSkill)) {
+    const radius = getSkillAimSpec(m, 2).blastRadius;
+    telegraph(ctx, m.x, m.y, radius, true, 1 - warning / ENEMY_ABILITY_TIMING.windup);
+  }
+}
+
+// Billboards at the far edge of a pass should stand behind the eaves.
+// The masks are projected once from the model, so a leap uncovers itself
+// naturally as its feet rise. These masks never drive collision or vision.
+const silhouettes = [];
+function ridgeCover(x, y) {
+  if (!terrainSheet() || typeof Path2D === 'undefined') return null;
+  for (const wall of ARENA_OBSTACLES) {
+    if (x < Math.min(wall.x1, wall.x2) - 106 || x > Math.max(wall.x1, wall.x2) + 106 ||
+        y < Math.min(wall.y1, wall.y2) - 200 || y > Math.max(wall.y1, wall.y2)) continue;
+    const dx = wall.x2 - wall.x1;
+    const t = dx ? Math.min(1, Math.max(0, (x - wall.x1) / dx)) : wall.y2 > wall.y1 ? 1 : 0;
+    const front = wall.y1 + t * (wall.y2 - wall.y1);
+    if (y > front || (dx && front - y > 200)) continue;
+    if (!silhouettes[wall.id]) {
+      const behind = new Path2D(RIDGE_PATHS[wall.id]);
+      const clear = new Path2D(behind);
+      clear.rect(-VALLEY_MARGIN, -VALLEY_MARGIN, WORLD_W + VALLEY_MARGIN * 2, WORLD_H + VALLEY_MARGIN * 2);
+      silhouettes[wall.id] = { behind, clear };
+    }
+    return silhouettes[wall.id];
+  }
+  return null;
+}
+
+export function drawFootprint(ctx, actor, view) {
+  const { target: m, height, self, angle, size } = actor;
+  const { x, y } = m;
+  const col = self ? SELF : teamPalette(m.team, view.team).color;
+  const shadow = 54 * size * (1 - Math.min(.4, height / 220));
+  const wet = isOnWater(view.world, m);
+  ctx.save();
+  if (actor.cover) ctx.clip(actor.cover.clear, 'evenodd');
+  ctx.translate(x, y);
+  halo(ctx, 3, 2, shadow, shadow * .74, '#061624', .9 - height / 380);
+  if (wet) {
+    const wave = (view.time * 1.9 + m.heroIdx * .25) % 1;
+    ctx.globalAlpha = .85 * (1 - wave);
+    disk(ctx, 0, 0, 25 + 31 * wave, null, '#e2fcff', 2.6);
+    ctx.globalAlpha = 1;
+  }
+  if (self || m.attackCombo >= 2) {
+    ctx.beginPath();
+    ctx.arc(0, 0, 36 * size, .18, Math.PI - .18);
+    ctx.lineWidth = self ? 5 : 2;
+    ctx.strokeStyle = '#0e1f29ac';
+    ctx.stroke();
+    ctx.lineWidth = self ? 3 : 1.5;
+    ctx.strokeStyle = m.attackCombo >= 2 ? '#fff69a' : col;
+    ctx.stroke();
+  }
+  ctx.rotate(angle);
+  if (m.lastSpeed > 0 && (wet || m.hasteTimer > 0 || m.ringBoostTimer > 0)) {
+    for (const sign of [-1, 1]) polygon(ctx, [-6, sign * 9, -59, sign * 31, -25, sign * 12], wet ? '#c3fffaad' : '#fcd66b8c');
+  }
+  if (self) polygon(ctx, [39, -8, 53, 0, 39, 8, 42, 0], SELF, '#543419');
+  ctx.restore();
+}
+
+export function heroActor(target, view) {
+  const self = target === view.local;
+  const enemy = target.team !== view.team;
+  const tier = getMechTier(target);
+  const size = (sizes[target.heroIdx] || 1) * (self ? 1 : .87) * (1 + (tier.majorTier - 1) * .03);
+  const concealed = !enemy && view.world.isMechStealthedFrom(target, 1 - view.team);
+  // Each side fields at most one of a given beast. The guest renders
+  // flight from a short-lived cue without altering position prediction.
+  const flight = view.world.duelMode && view.world.castFlares.find(f =>
+    f.kind === 'landing' && f.team === target.team && f.heroIdx === target.heroIdx);
+  const motion = activity(target, view.time, flight);
+  return { target, self, enemy, size, tier, concealed, cover: ridgeCover(target.x, target.y), ...motion };
+}
+
+function shield(ctx, m, col, time) {
+  const guarded = m.shieldTimer > 0;
+  const radius = guarded ? 48 : 42;
+  ctx.save();
+  ctx.translate(0, -23);
+  const dome = ctx.createRadialGradient(0, 0, 22, 0, 0, radius);
+  dome.addColorStop(0, '#efffff00');
+  dome.addColorStop(.73, col + '31');
+  dome.addColorStop(1, col + '96');
+  disk(ctx, 0, 0, radius, dome, col, 1.9);
+  if (guarded) {
+    ctx.rotate(time * .74);
+    for (let i = 0; i < Math.max(1, m.shieldCharges || 0); i++) {
+      gem(ctx, -radius, 0, 5, 10, col);
+      ctx.rotate(TAU / (m.shieldCharges || 1));
+    }
   }
   ctx.restore();
 }
 
-export function drawCastFlares(ctx, flares, inView = () => true) {
-  if (!flares || flares.length === 0) return;
-  ctx.save();
-  ctx.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < flares.length; i++) {
-    const cf = flares[i];
-    if (!cf || !inView(cf.x, cf.y, 80)) continue;
-    const t = Math.max(0, Math.min(1, cf.life / (cf.maxLife || 0.28)));
-    const prog = 1 - t;
-    const col = cf.color || '#38bdf8';
+function enchantment(ctx, m, t) {
+  const ice = m.voltStunTimer > 0;
+  const blade = m.spellbladeTimer > 0;
+  const boost = m.blueBuffTimer > 0 || m.redBuffTimer > 0 || m.overlordBuffTimer > 0 ||
+    m.tyrantBuffTimer > 0 || m.coolantTimer > 0 || m.overdriveTimer > 0;
+  if (!blade && !boost && !ice) return;
+  const light = ice ? '#c6f5ff' : blade ? '#ffcf66' :
+    m.redBuffTimer > 0 || m.tyrantBuffTimer > 0 || m.overdriveTimer > 0 ? '#ff8a5a' : '#66fdff';
+  for (let i = 0; i < (ice ? 6 : 3); i++) {
+    const a = i * TAU / (ice ? 6 : 3) + t * (ice ? .76 : 3.5);
+    gem(ctx, Math.cos(a) * 32, Math.sin(a) * 11 - (ice ? 8 : 18), 2.4, ice ? 9 : 4.4, light, light);
+  }
+}
+
+export function drawHero(ctx, actor, view) {
+  if (actor.cover) {
     ctx.save();
-    ctx.translate(cf.x, cf.y);
-    ctx.globalAlpha = t * 0.85;
-    ctx.strokeStyle = col;
-    ctx.lineWidth = 2.6 * t;
-    ctx.beginPath();
-    ctx.arc(0, 0, 18 + prog * 34, 0, Math.PI * 2);
-    ctx.stroke();
-    if (Number.isFinite(cf.angle)) {
-      ctx.rotate(cf.angle);
-      ctx.fillStyle = '#ffffff';
-      ctx.globalAlpha = t * 0.9;
-      ctx.beginPath();
-      ctx.moveTo(26 + prog * 28, 0);
-      ctx.lineTo(6 + prog * 10, -8 * t);
-      ctx.lineTo(12 + prog * 10, 0);
-      ctx.lineTo(6 + prog * 10, 8 * t);
-      ctx.closePath();
-      ctx.fill();
-    }
+    ctx.clip(actor.cover.behind);
+    paintFigure(ctx, actor, view, actor.self ? .57 : .35);
+    ctx.restore();
+    ctx.save();
+    ctx.clip(actor.cover.clear, 'evenodd');
+  }
+  paintFigure(ctx, actor, view, 1);
+  if (actor.cover) ctx.restore();
+}
+
+function paintFigure(ctx, actor, view, opacity) {
+  const { target: m, height, angle, pose, self, concealed, size } = actor;
+  ctx.save();
+  ctx.globalAlpha = opacity;
+  stand(ctx, m.x, m.y, height);
+  ctx.scale(size, size);
+  if (self) halo(ctx, 0, -14, 62, 52, '#fff187', .56);
+  const ghost = m.ghostTimer > 0;
+  if (ghost || concealed) ctx.globalAlpha *= ghost ? .48 : .73;
+  drawFigure(ctx, m.heroIdx, angle, pose);
+  ctx.globalAlpha = opacity;
+  if (m.shieldTimer > 0 || m.spawnProtectTimer > 0) shield(ctx, m, teamPalette(m.team, view.team).light, view.time);
+  if (m.hitFlashTimer > 0 && !view.reduced) halo(ctx, 0, -24, 42, 37, '#ffbd8b', Math.min(.7, m.hitFlashTimer * 3));
+  enchantment(ctx, m, view.time);
+  ctx.restore();
+}
+
+export function drawFoxSpirit(ctx, dc, view) {
+  ctx.save();
+  halo(ctx, dc.x, dc.y, 37, 28, dc.team === view.team ? '#42ffcf' : '#f3757c', .75);
+  stand(ctx, dc.x, dc.y, 7);
+  ctx.globalAlpha = .64 * Math.min(1, dc.life * 4);
+  drawFigure(ctx, 7, dc.angle || 0, 1 + Math.floor(view.time * 13) % 6, .78);
+  gem(ctx, 0, -56, 5, 10, teamPalette(dc.team, view.team).color);
+  ctx.restore();
+}
+
+export function drawAfterimages(ctx, w, view) {
+  if (view.reduced) return;
+  for (const echo of w.afterimages) {
+    if (!view.inView(echo.x, echo.y)) continue;
+    if (echo.team !== view.team && !view.visible.some(m => m.id === echo.owner)) continue;
+    ctx.save();
+    stand(ctx, echo.x, echo.y, echo.height);
+    ctx.globalAlpha = .16 * echo.life / echo.maxLife;
+    drawFigure(ctx, echo.heroIdx, echo.angle, 7, .92);
     ctx.restore();
   }
-  ctx.restore();
+}
+
+export function drawHeroTags(ctx, actors, view) {
+  const placed = [];
+  view.bars = placed;
+  const scale = view.textScale;
+  // Reserve the pilot's silhouette first. A foreground companion's name
+  // can tuck below its feet instead of floating far above the wrong beast.
+  if (actors[0]?.self) {
+    const { height, target } = actors[0];
+    placed.push({ x: target.x, y: target.y * GROUND_SCALE - height * RISE_SCALE - 27, body: true });
+  }
+  for (const actor of actors) {
+    const { target: m, self, enemy, tier, height, size, concealed } = actor;
+    const x = fitLabelX(view, m.x, self ? 46 : 42);
+    if (x === null) continue;
+    const foot = m.y * GROUND_SCALE - height * RISE_SCALE;
+    const y = foot - Math.max(56, size * 69);
+    const clash = (v, compact = false) =>
+      !labelFits(view, x, v, 42, self ? 42 : compact ? 5 : 20, 10) ||
+      placed.some(p => !(self && p.body) &&
+        Math.abs(x - p.x) < (p.body ? 34 + 38 * scale : 79 * scale) &&
+        Math.abs(v - p.y) < (p.body ? 28 + 13 * scale : (compact ? 14 : 27) * scale));
+    const gap = scale * 28;
+    const below = foot + (self ? 57 : 32) * scale;
+    let labelY = y;
+    let compact = false;
+    if (clash(y)) {
+      const position = [y - gap, below, y - gap * 2, below + gap].find(v => !clash(v));
+      compact = position == null;
+      labelY = position ?? [y, below, y - gap, below + gap].find(v => !clash(v, true));
+      if (labelY == null) continue;
+    }
+    placed.push({ x, y: labelY });
+    const name = self && m.name === '我' ? HERO_ROSTER[m.heroIdx]?.name : m.name || HERO_ROSTER[m.heroIdx]?.name;
+    const hidden = concealed ? ' · 隐' : '';
+    ctx.save();
+    stand(ctx, x, labelY / GROUND_SCALE);
+    if (labelY < y && Math.abs(x - view.local?.x) > 47) {
+      ctx.strokeStyle = '#e9f0e993';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(0, 7);
+      ctx.lineTo(0, 7 + y - labelY);
+      ctx.stroke();
+    }
+    ctx.scale(scale, scale);
+    drawNameplate(ctx, 0, 38, {
+      relation: self ? 'self' : enemy ? 'enemy' : 'ally',
+      aiAuto: self ? view.world.aiEnabled : m.aiAuto,
+      name: compact ? '' : (name || '') + hidden,
+      level: tier.level, hp: m.hp, maxHp: m.maxHp,
+      attackCombo: self ? m.attackCombo : 0, unit: m.worldActor ?? m,
+    });
+    if (self) {
+      const pointer = labelY > foot ? [0, -41, -10, -29, 0, -32, 10, -29] : [-10, -41, 0, -29, 10, -41, 0, -38];
+      polygon(ctx, pointer, SELF, '#432e18', 2);
+    } else if (enemy) {
+      polygon(ctx, [27, -2, 38, -2, 32.5, 8], teamPalette(m.team, view.team).color, INK, 1.4);
+    }
+    if (m.woundTimer > 0) polygon(ctx, [-10, -2, -6, -2, -11, 9, -15, 9], '#b6272d', '#ffa38b', 1);
+    ctx.restore();
+  }
 }

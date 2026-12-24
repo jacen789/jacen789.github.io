@@ -34,7 +34,6 @@ export function bindAppUpdates() {
   const dialog = document.getElementById('game-update');
   const title = document.getElementById('update-title');
   const status = dialog.querySelector('p');
-  const fallback = dialog.querySelector('a');
   const releases = new Map([...document.querySelectorAll('.card[data-release]')].map(card => {
     const scope = card.querySelector('a.card-link').href;
     return [scope, { slug: card.id, version: Number(card.dataset.release), scope }];
@@ -58,14 +57,12 @@ export function bindAppUpdates() {
     } catch { return null; } // Browser storage restrictions must not block ordinary links.
   }
 
-  // Resolve at activation: the next daily destination can change at midnight.
   document.addEventListener('click', async event => {
     const link = event.target.closest?.('a[href]');
-    if (!link || link === fallback || event.defaultPrevented || event.button ||
+    if (!link || event.defaultPrevented || event.button ||
         event.ctrlKey || event.metaKey || event.altKey || event.shiftKey || link.target || link.hasAttribute('download')) return;
     const url = link.href;
-    const target = url.split(/[?#]/, 1)[0];
-    const scope = target.endsWith('/classic.html') ? new URL('./', target).href : target;
+    const scope = url.split(/[?#]/, 1)[0];
     if (!releases.has(scope)) return;
     event.preventDefault();
     const id = ++attempt;
@@ -75,7 +72,6 @@ export function bindAppUpdates() {
 
     title.textContent = '正在准备新版本';
     status.textContent = '正在更新本机的离线版本，完成后会自动进入。';
-    fallback.hidden = true;
     link.closest('dialog[open]')?.close();
     dialog.showModal();
     const ready = await update();
@@ -85,13 +81,7 @@ export function bindAppUpdates() {
       location.assign(url);
     } else {
       title.textContent = '离线版本尚未更新';
-      status.textContent = '联网后可以再试，也可以继续使用本机缓存的版本。';
-      // Before classic.html existed, the original root was the classic menu.
-      let cached = true;
-      try { cached = Boolean(await caches.match(target)); } catch { /* allow navigation */ }
-      if (id !== attempt || !dialog.open) return;
-      fallback.href = cached ? url : scope + url.slice(target.length);
-      fallback.hidden = false;
+      status.textContent = '请联网后再试，或先返回首页。';
     }
   });
   return pendingUpdate;

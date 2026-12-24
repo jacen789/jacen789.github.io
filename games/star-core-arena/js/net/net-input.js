@@ -8,8 +8,10 @@ import {
   prepareBroadcastContext,
 } from './sync.js';
 
-export function setControllerAttackHold(ctrl, held) {
+export function setControllerAttackHold(ctrl, held, aimAngle = null) {
   const on = Boolean(held);
+  // Mouse movement updates the next regular packet, not the send rate.
+  ctrl._heldAttackAim = on && Number.isFinite(aimAngle) ? aimAngle : null;
   if (ctrl._attackHeld === on) return;
   ctrl._attackHeld = on;
   if (!ctrl.host && ctrl.match && ctrl.match.phase === 'playing' && !ctrl.match.paused) {
@@ -19,7 +21,9 @@ export function setControllerAttackHold(ctrl, held) {
 
 export function triggerControllerBasicAttack(ctrl, aimAngle = null) {
   if (!ctrl.match || ctrl.match.phase !== 'playing' || ctrl.match.paused || ctrl.host) return;
-  if (Number.isFinite(aimAngle)) ctrl._pendingAttackAim = aimAngle;
+  // A physical press already sent the rising edge in setControllerAttackHold.
+  if (ctrl._attackHeld) return;
+  ctrl._pendingAttackAim = Number.isFinite(aimAngle) ? aimAngle : null;
   ctrl._attackPulse = true;
   ctrl.sendInput(true);
 }
@@ -99,10 +103,9 @@ export function sendControllerInput(ctrl, urgent = false) {
     payload.aim = Math.round(normalizeAngle(ctrl._pendingAim) * 1000) / 1000;
     ctrl._pendingAim = null;
   }
-  if (Number.isFinite(ctrl._pendingAttackAim)) {
-    payload.attackAim = Math.round(normalizeAngle(ctrl._pendingAttackAim) * 1000) / 1000;
-    ctrl._pendingAttackAim = null;
-  }
+  const attackAim = ctrl._attackHeld ? ctrl._heldAttackAim : ctrl._pendingAttackAim;
+  if (Number.isFinite(attackAim)) payload.attackAim = Math.round(normalizeAngle(attackAim) * 1000) / 1000;
+  ctrl._pendingAttackAim = null;
   ctrl.transport.send(payload, urgent);
 }
 
@@ -203,19 +206,11 @@ export function broadcastControllerSnapshot(ctrl, urgent = false, precomputedTie
 export function syncMultiplayerHUD(ctrl, w, local, fps) {
   const $ = (id) => ctrl.lobby.$(id);
   const hc = ctrl._hudCache;
-  const tk = Array.isArray(w.teamKills) ? w.teamKills : [0, 0];
-  const sTeam = `🔵 ${tk[0] || 0} : ${tk[1] || 0} 🔴`;
-  const elTeam = $('hud-team-score');
-  if (elTeam && hc.teamScore !== sTeam) {
-    hc.teamScore = sTeam;
-    elTeam.textContent = sTeam;
-  }
-
   const mine = local?.kills ?? 0;
   const myDeaths = local?.deaths ?? w.duelStats?.[ctrl.localId]?.deaths ?? 0;
   const sScore = `${mine} 杀 · ${myDeaths} 死`;
   const len = local ? getMechLength(local) : 5;
-  const sLen = `${len} / ${MAX_MECH_LENGTH}`;
+  const sLen = `${len}/${MAX_MECH_LENGTH}`;
   const jit = Math.round(ctrl.jitterMs || 0);
   const sPing = ctrl.ping === null
     ? `测速中 · ${fps}fps`

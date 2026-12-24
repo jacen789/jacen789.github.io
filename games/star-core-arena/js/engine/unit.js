@@ -16,11 +16,25 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
-import { clamp, closestPointOnSegment, normalizeAngle } from '../core/math.js';
-import { getLengthTier } from '../core/roster.js';
+import { clamp, normalizeAngle } from '../core/math.js';
+import { getMechLength, getMechTier, skillCooldown } from '../core/roster.js';
+import { predictKnockback, resolveObstacleCollision, resolveStructureCollision, traceDisplacement } from '../core/valley.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 
-export { isMechIntangible };
+export { isMechIntangible, getMechLength, getMechTier, resolveObstacleCollision, resolveStructureCollision };
+
+// A fresh life or an input epoch after a pause may inherit ongoing
+// effects, but never a pending cast or the direction of a previous tap.
+export function clearQueuedActions(unit) {
+  if (!unit?.input) return;
+  const input = unit.input;
+  input.moveThrottle = 0;
+  input.attackHeld = input.attackQueued = input.recQueued = false;
+  input.s1Queued = input.s2Queued = input.fQueued = false;
+  input.attackAimAngle = input.s1AimAngle = input.s2AimAngle = input.fAimAngle = null;
+  unit.skillBuffers?.fill(0);
+  unit.skillBufferAims?.fill(null);
+}
 
 export function clearGuidance(unit) {
   if (!unit) return;
@@ -286,26 +300,6 @@ export function clearMechSkillTimers(mech) {
   mech.spellbladeTimer = 0;
 }
 
-export function getMechLength(mech) {
-  if (!mech) return 1;
-  if (Number.isFinite(mech.powerLen)) {
-    return Math.max(1, Math.max(mech.powerLen, (mech.body?.length || 0) + 1));
-  }
-  return (mech.body?.length || 0) + 1;
-}
-
-export function getMechTier(mech) {
-  return getLengthTier(getMechLength(mech));
-}
-
-export function getHeroSkillUltCooldown(mech) {
-  const skillId = mech?.ownSkill || 'frost';
-  const baseCd = SKILL_TYPES[skillId]?.cd || ENEMY_ABILITY_TIMING.cooldown;
-  const tier = getMechTier(mech);
-  const reduction = skillId === 'frenzy' ? (tier.frenzyCdReduction || 0) : 0;
-  return Math.max(4, baseCd - reduction);
-}
-
 export function createMech({
   id,
   kind = 'bot',
@@ -402,6 +396,7 @@ export function createMech({
     dashVx: 0,
     dashVy: 0,
     dashTimer: 0,
+    landing: null,
     dashMaxTimer: 0,
     dashWallPass: false,
 
@@ -417,6 +412,8 @@ export function createMech({
     pulsePushX: 0,
     pulsePushY: 0,
     pulsePushTime: 0,
+    waterThreshold: null,
+    waterPushes: 0,
     pulseContactGrace: 0,
     pulsePlayerSafe: undefined,
     pulseSafeOwnerId: null,
@@ -455,84 +452,6 @@ export function createMech({
   return mech;
 }
 
-export function resolveObstacleCollision(mech, obstacles = ARENA_OBSTACLES, { force = false } = {}) {
-  if (!mech || !Array.isArray(obstacles) || obstacles.length === 0) return false;
-  if (!force && ((mech.ghostTimer || 0) > 0 || (mech.dashTimer > 0 && mech.dashWallPass))) {
-    return false;
-  }
-  let adjusted = false;
-  const minB = HEAD_R + 6;
-  const maxX = WORLD_W - minB;
-  const maxY = WORLD_H - minB;
-  for (let pass = 0; pass < 2; pass++) {
-    let passAdjusted = false;
-    for (let i = 0; i < obstacles.length; i++) {
-      const obs = obstacles[i];
-      if (!obs) continue;
-      const x1 = Number.isFinite(obs.x1) ? obs.x1 : obs.x;
-      const y1 = Number.isFinite(obs.y1) ? obs.y1 : obs.y;
-      const x2 = Number.isFinite(obs.x2) ? obs.x2 : x1;
-      const y2 = Number.isFinite(obs.y2) ? obs.y2 : y1;
-      const minD = (obs.r || 28) + HEAD_R;
-      const pt = closestPointOnSegment(mech.x, mech.y, x1, y1, x2, y2);
-      const dx = mech.x - pt.x;
-      const dy = mech.y - pt.y;
-      const d2 = dx * dx + dy * dy;
-      if (d2 < minD * minD) {
-        const dist = Math.sqrt(d2);
-        let nx = 1;
-        let ny = 0;
-        if (dist > 1e-4) {
-          nx = dx / dist;
-          ny = dy / dist;
-        } else {
-          const sx = x2 - x1;
-          const sy = y2 - y1;
-          const sl = Math.hypot(sx, sy);
-          if (sl > 1e-4) {
-            nx = -sy / sl;
-            ny = sx / sl;
-          }
-        }
-        mech.x = clamp(pt.x + nx * minD, minB, maxX);
-        mech.y = clamp(pt.y + ny * minD, minB, maxY);
-        adjusted = true;
-        passAdjusted = true;
-      }
-    }
-    if (!passAdjusted) break;
-  }
-  return adjusted;
-}
-
-export function resolveStructureCollision(mech, structures = null, { force = false } = {}) {
-  if (!mech || !Array.isArray(structures) || structures.length === 0) return false;
-  if (!force && ((mech.ghostTimer || 0) > 0 || (mech.dashTimer > 0 && mech.dashWallPass))) {
-    return false;
-  }
-  let adjusted = false;
-  const minB = HEAD_R + 6;
-  const maxX = WORLD_W - minB;
-  const maxY = WORLD_H - minB;
-  for (let i = 0; i < structures.length; i++) {
-    const s = structures[i];
-    if (!s || s.destroyed) continue;
-    const minD = (s.r || 36) + HEAD_R;
-    const dx = mech.x - s.x;
-    const dy = mech.y - s.y;
-    const d2 = dx * dx + dy * dy;
-    if (d2 < minD * minD) {
-      const dist = Math.sqrt(d2);
-      const nx = dist > 1e-4 ? dx / dist : 1;
-      const ny = dist > 1e-4 ? dy / dist : 0;
-      mech.x = clamp(s.x + nx * minD, minB, maxX);
-      mech.y = clamp(s.y + ny * minD, minB, maxY);
-      adjusted = true;
-    }
-  }
-  return adjusted;
-}
-
 export function triggerUnitDash(world, mech, angle, dist, duration = 0.18, opts = {}) {
   if (!mech || !Number.isFinite(dist) || dist <= 0) return false;
   const dur = Math.max(0.08, duration || 0.18);
@@ -541,8 +460,9 @@ export function triggerUnitDash(world, mech, angle, dist, duration = 0.18, opts 
   mech.targetAngle = a;
   mech.dirX = Math.cos(a);
   mech.dirY = Math.sin(a);
-  mech.dashVx = (Math.cos(a) * dist) / dur;
-  mech.dashVy = (Math.sin(a) * dist) / dur;
+  const landing = traceDisplacement(world, mech, a, dist, opts.wallPass);
+  mech.dashVx = (landing.x - mech.x) / dur;
+  mech.dashVy = (landing.y - mech.y) / dur;
   mech.dashTimer = dur;
   mech.dashMaxTimer = dur;
   mech.dashWallPass = Boolean(opts?.wallPass);
@@ -672,30 +592,24 @@ export function stepMechTurnAndMove(mech, dt, baseSpeed, frostFx, desiredAngle, 
   return speed;
 }
 
-export function queuePulseKnockback(mech, source, strength, radius, sourceId = null) {
-  let nearest = mech;
-  const hdx = mech.x - source.x;
-  const hdy = mech.y - source.y;
-  let dist2 = hdx * hdx + hdy * hdy;
-  const body = mech.body;
-  if (body) {
-    for (let i = 0; i < body.length; i++) {
-      const point = body[i];
-      const dx = point.x - source.x;
-      const dy = point.y - source.y;
-      const d2 = dx * dx + dy * dy;
-      if (d2 < dist2) {
-        nearest = point;
-        dist2 = d2;
-      }
-    }
+export function queuePulseKnockback(mech, source, strength, radius, sourceId = null, world = null) {
+  const end = predictKnockback(world, mech, source, strength, radius);
+  if (!end) return false;
+  const { wet, angle } = end;
+  mech.pulsePushX = end.x - mech.x;
+  mech.pulsePushY = end.y - mech.y;
+  // Credit only extra travel beyond a dry push. A wall, death or a
+  // second impact can stop the victim before the water makes a difference.
+  mech.waterThreshold = wet && sourceId != null && sourceId === world?.localMechId
+    ? strength + .01 : null;
+  if (wet) {
+    const splash = world?.addCastFlare?.(mech.x, mech.y, '#90ffef', angle, 'wake', .36);
+    const distance = Math.hypot(mech.pulsePushX, mech.pulsePushY);
+    if (splash) splash.distance = distance;
+    if (world?.duelMode) world.pushNetFx('wake', -1, mech.x, mech.y, {
+      angle: Math.round(angle * 1000) / 1000, distance: Math.round(distance),
+    });
   }
-  if (dist2 > radius * radius) return false;
-  const angle = dist2 > 0.01
-    ? Math.atan2(nearest.y - source.y, nearest.x - source.x)
-    : Math.atan2(hdy, hdx);
-  mech.pulsePushX = Math.cos(angle) * strength;
-  mech.pulsePushY = Math.sin(angle) * strength;
   mech.pulsePushTime = 0.24;
   mech.pulseContactGrace = 0.55;
   mech.pulsePlayerSafe = true;
@@ -743,6 +657,7 @@ export function advancePulseKnockback(mech, dt, targetOrMechs = null, structures
     const margin = HEAD_R + 8;
     const dx = Math.max(Math.min(0, margin - minX), Math.min(Math.max(0, WORLD_W - margin - maxX), mech.pulsePushX * fraction));
     const dy = Math.max(Math.min(0, margin - minY), Math.min(Math.max(0, WORLD_H - margin - maxY), mech.pulsePushY * fraction));
+    const startX = mech.x, startY = mech.y;
     mech.x += dx;
     mech.y += dy;
     for (let i = 0; i < body.length; i++) {
@@ -763,6 +678,19 @@ export function advancePulseKnockback(mech, dt, targetOrMechs = null, structures
     if (dx !== 0 || dy !== 0) {
       resolveObstacleCollision(mech);
       if (structures) resolveStructureCollision(mech, structures);
+      if (mech.waterThreshold != null) {
+        mech.waterThreshold -= Math.hypot(mech.x - startX, mech.y - startY);
+        if (mech.waterThreshold <= 0) {
+          const caster = Array.isArray(targetOrMechs)
+            ? targetOrMechs.find(m => m.id === mech.pulseSafeOwnerId) : targetOrMechs;
+          if (caster && caster.id === mech.pulseSafeOwnerId) caster.waterPushes = (caster.waterPushes || 0) + 1;
+          mech.waterThreshold = null;
+        }
+      }
+      if (mech.landing && mech.dashTimer > 0) {
+        mech.landing.x += mech.x - startX;
+        mech.landing.y += mech.y - startY;
+      }
     }
   }
   mech.pulseContactGrace = Math.max(0, (mech.pulseContactGrace || 0) - dt);
@@ -819,7 +747,7 @@ export function stepBotUltWindup(mech, dt, cdRate = 1, allowStart = true) {
   if ((mech.abilityWindup || 0) > 0) {
     mech.abilityWindup = Math.max(0, mech.abilityWindup - dt);
     if (mech.abilityWindup === 0) {
-      const cd = getHeroSkillUltCooldown(mech);
+      const cd = skillCooldown(SKILL_TYPES[mech.ownSkill], mech);
       mech.skillCooldowns[2] = cd;
       mech.abilityCooldown = cd;
       return true;

@@ -1,22 +1,20 @@
 import {
-  ARENA_FOUNTAINS,
   COMBAT_DEPTH_CONFIG,
   CORE_MODULES,
-  HEAD_R,
   MAX_MECH_LENGTH,
   RAINBOW,
   RESPAWN_CONFIG,
   SKILL_CONFIG,
   TEAM_BLUE,
   TEAM_RED,
-  WORLD_H,
-  WORLD_W,
 } from '../core/constants.js';
 import { clamp } from '../core/math.js';
-import { isAssisted } from '../core/battle-guide.js';
-import { isSameTeam } from '../core/roster.js';
+import { getFountainSpawnPoint } from '../core/valley.js';
+import { isAssisted, streakLabel } from '../core/battle-guide.js';
+import { isSameTeam, teamPalette } from '../core/roster.js';
 import {
   clearGuidance,
+  clearQueuedActions,
   clearMechSkillTimers,
   getMechLength,
   getMechTier,
@@ -50,20 +48,10 @@ export function grantNearbyAssist(world, killer, killerTeam, victimX, victimY, v
       growMech(world, ally, aGrowth, 2);
       refundCasterCd(ally, aRefund);
       if (ally.id === world.localMechId) {
-        world.addPopup(ally.x, ally.y - 20, `🤝 助攻 +${aGrowth}灵力 · -${aRefund}s CD`, '#7dd3fc', 1.0, 1.0);
+        world.addPopup(ally.x, ally.y, '助攻', '#7dd3fc', 1.0, 1.0);
       }
     }
   }
-}
-
-function streakLabel(c) {
-  if (c >= 8) return `🌟 ${c} 连杀 · 超神主宰!`;
-  if (c >= 6) return `💥 ${c} 连杀 · 大杀特杀!`;
-  if (c === 5) return '👑 五连绝世 · 势不可挡!';
-  if (c === 4) return '⚡ 四连超凡!';
-  if (c === 3) return '🔥 三连决胜!';
-  if (c === 2) return '🔥 双杀!';
-  return '';
 }
 
 export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVictimStreak = null) {
@@ -84,7 +72,7 @@ export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVi
     isFirstBlood = true;
     const vx = victim?.x ?? killer.x;
     const vy = victim?.y ?? killer.y;
-    world.showBanner(`🩸 第一滴血 · ${killer.name} 率先破局！`, '#fde047', 2.4);
+    world.showBanner(`首杀 · ${killer.name}`, '#fde047', 2.4);
     world.pushNetFx('firstBlood', killer.playerId >= 0 ? killer.playerId : -1, vx, vy, killer.heroIdx ?? 0);
   }
 
@@ -141,7 +129,7 @@ export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVi
     growMech(world, killer, shutdownBounty, 3);
     refundCasterCd(killer, COMBAT_DEPTH_CONFIG?.shutdownCdRefund ?? 1.5, -1);
     healMech(world, killer, COMBAT_DEPTH_CONFIG?.shutdownHeal ?? 22, '#fde047', killer);
-    world.showBanner?.(`💰 终结赏金！${killer.name} 终结了 ${victim.name}（${victimStreak}连杀）+${shutdownBounty}灵力`, '#fde047', 2.6);
+    world.showBanner?.(`${killer.name} 终结 ${victimStreak} 连杀 · 灵力 +${shutdownBounty}`, '#fde047', 2.6);
     world.pushSound?.('shutdown');
     world.addMinimapPing?.(victim.x, victim.y, '#fde047', 30, 1.6);
   }
@@ -193,24 +181,15 @@ export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVi
   }
 
   if (killer.playerId >= 0 && victim) {
-    world.pushNetKill(killer.playerId, isPvp ? 'opp' : 'bot', victim.x, victim.y, combo || 1);
+    world.pushNetKill(killer, victim, activeCombo, isFirstBlood, victimStreak >= shutdownMin ? victimStreak : 0);
   } else if (victim && world.duelMode) {
     const packed = ((killer.heroIdx ?? 0) & 0x0f) | ((killerTeam & 1) << 4) | (((victim.heroIdx ?? 0) & 0x0f) << 5) | ((victimTeam & 1) << 9);
-    world.pushNetFx('botKill', -1, victim.x, victim.y, packed);
+    world.pushNetFx('botKill', victim.playerId ?? -1, victim.x, victim.y, packed);
   }
 
   if (isLocal && victim && victim.id) {
-    const verb = mode === 'blaze' ? '🔥 烈焰地雷炸杀' : mode === 'sniper' ? '🎯 金翎击杀' : mode === 'barrage' ? '🏹 箭雨击杀' : '💥 击杀敌方';
-    const greedTag = (killer.greedTimer || 0) > 0 ? ' · 👑+2灵力减CD' : '';
-    const bountyTag = shutdownBounty > 0 ? ` · 💰终结+${shutdownBounty}★` : '';
-    world.addPopup(
-      victim.x,
-      victim.y - 12,
-      `${verb} ×${world.comboCount}${greedTag}${bountyTag}`,
-      '#fde047',
-      shutdownBounty > 0 ? 1.42 : 1.28,
-      1.5
-    );
+    const verb = shutdownBounty > 0 ? '终结' : world.comboCount > 1 ? world.comboCount + ' 连击' : '击败对手';
+    world.addPopup(victim.x, victim.y, verb, '#fde047', 1.18, .88);
     world.pushSound('slay');
     world.pushVibrate([25, 25, 40]);
     world.pushShake(10, 0.32);
@@ -226,47 +205,19 @@ export function getRespawnDelay(simTime = 0) {
   return Number(clamp(base + steps * step, base, maxSec).toFixed(2));
 }
 
-export function respawnHumanMech(world, mech, reason = '阵亡') {
+export function respawnHumanMech(world, mech) {
   if (!world || !mech) return;
   const prevLen = getMechLength(mech);
   const timeFloor = Math.min(40, Math.floor((world?.simTime || 0) / 15) * 4);
   const retainedLen = Math.max(5, Math.min(MAX_MECH_LENGTH, Math.max(timeFloor, Math.round(prevLen * 0.6))));
 
-  const fountain = ARENA_FOUNTAINS?.[mech.team === 1 ? 1 : 0] || ARENA_FOUNTAINS?.[0];
-  let pt = null;
-  if (fountain && Number.isFinite(fountain.x) && Number.isFinite(fountain.y)) {
-    const minB = HEAD_R + 18;
-    const random = world.random ?? Math.random;
-    for (let attempt = 0; attempt < 6; attempt++) {
-      const ang = (attempt / 6) * Math.PI * 2 + random() * 0.8;
-      const rad = 22 + random() * Math.max(20, (fountain.r || 165) * 0.42);
-      const cand = {
-        x: clamp(fountain.x + Math.cos(ang) * rad, minB, WORLD_W - minB),
-        y: clamp(fountain.y + Math.sin(ang) * rad, minB, WORLD_H - minB),
-      };
-      if (!world.isPointOccupied?.(cand.x, cand.y, 40)) {
-        pt = cand;
-        break;
-      }
-    }
-    if (!pt) {
-      pt = {
-        x: clamp(fountain.x, minB, WORLD_W - minB),
-        y: clamp(fountain.y, minB, WORLD_H - minB),
-      };
-    }
-  }
-  if (!pt) pt = world.pickSafeSpawn?.(null) || { x: WORLD_W * 0.5, y: WORLD_H * 0.5 };
-
-  const angle = Math.atan2(WORLD_H * 0.5 - pt.y, WORLD_W * 0.5 - pt.x);
-  const minB = HEAD_R + 12;
-  const maxX = WORLD_W - HEAD_R - 12;
-  const maxY = WORLD_H - HEAD_R - 12;
+  const pt = getFountainSpawnPoint(mech.team, 0, [...world.mechs, ...world.pendingSpawns]);
+  const angle = pt.angle;
   mech.dead = false;
   mech.respawnTimer = 0;
   mech.respawnMaxTimer = 0;
-  mech.x = clamp(pt.x, minB, maxX);
-  mech.y = clamp(pt.y, minB, maxY);
+  mech.x = pt.x;
+  mech.y = pt.y;
   mech.angle = angle;
   mech.targetAngle = angle;
   mech.dirX = Math.cos(angle);
@@ -299,12 +250,14 @@ export function respawnHumanMech(world, mech, reason = '阵亡') {
   mech.dashVx = 0;
   mech.dashVy = 0;
   mech.dashTimer = 0;
+  mech.landing = null;
   mech.dashMaxTimer = 0;
   mech.dashWallPass = false;
   mech.castAnimTimer = 0;
   mech.pulsePushX = 0;
   mech.pulsePushY = 0;
   mech.pulsePushTime = 0;
+  mech.waterThreshold = null;
   mech.pulseContactGrace = 0;
   mech.pulsePlayerSafe = false;
   mech.pulseSafeOwnerId = null;
@@ -332,28 +285,15 @@ export function respawnHumanMech(world, mech, reason = '阵亡') {
   mech.skillCooldowns = [0, 0, 0];
   mech.skillBuffers = [0, 0, 0];
   mech.skillBufferAims = [null, null, null];
-  if (mech.input) {
-    mech.input.angle = angle;
-    mech.input.moveThrottle = 0;
-    mech.input.s1Queued = false;
-    mech.input.s2Queued = false;
-    mech.input.fQueued = false;
-    mech.input.recQueued = false;
-    mech.input.attackHeld = false;
-    mech.input.attackQueued = false;
-    mech.input.attackAimAngle = null;
-  }
+  clearQueuedActions(mech);
+  if (mech.input) mech.input.angle = angle;
   world.sniperBeams = world.sniperBeams.filter((b) => !(b.owner === mech.id && !b.fired));
   if (mech.id === world.localMechId) {
     world.comboCount = 0;
     world.comboTimer = 0;
     world.snapCameraToLocal?.();
-    const cleanReason = reason ? String(reason).replace(/^被/, '') : '';
-    const msg = cleanReason
-      ? `⛲ 泉水复生完成（遭${cleanReason} · 保留 ${retainedLen} 灵力）`
-      : `⛲ 泉水复生完毕，满血重返峡谷！`;
+    const msg = mech.autoFollow ? '已复生 · 继续跟队' : '已复生 · 从泉水出发';
     world.showBanner?.(msg, '#38bdf8', 1.8);
-    world.addPopup?.(mech.x, mech.y - 22, `⛲ 泉水满血返场 (${retainedLen}★)`, '#38bdf8', 1.12, 1.3);
   }
 }
 
@@ -362,32 +302,29 @@ export function markMechDeadForRespawn(world, mech, reason = '阵亡') {
   const assisted = isAssisted(world, mech);
   const delay = assisted ? Math.min(3.5, 2.3 + Math.floor(world.simTime / 60) * .4)
     : getRespawnDelay(world.simTime || 0);
+  const resumeFollow = assisted && Boolean(mech.autoFollow);
   clearGuidance(mech);
+  mech.autoFollow = resumeFollow;
   const deathX = mech.x;
   const deathY = mech.y;
   mech.dead = true;
   mech.hp = 0;
+  mech.deathReason = reason;
   mech.respawnTimer = delay;
   mech.respawnMaxTimer = delay;
   mech.streak = 0;
   mech.dashVx = 0;
   mech.dashVy = 0;
   mech.dashTimer = 0;
+  mech.landing = null;
   mech.dashMaxTimer = 0;
   mech.dashWallPass = false;
   mech.abilityWindup = 0;
   mech.pulsePushTime = 0;
+  mech.waterThreshold = null;
   clearMechSkillTimers(mech);
   world.sniperBeams = world.sniperBeams.filter((b) => !(b.owner === mech.id && !b.fired));
-  if (mech.input) {
-    mech.input.moveThrottle = 0;
-    mech.input.s1Queued = false;
-    mech.input.s2Queued = false;
-    mech.input.fQueued = false;
-    mech.input.recQueued = false;
-    mech.input.attackHeld = false;
-    mech.input.attackQueued = false;
-  }
+  clearQueuedActions(mech);
   if (mech.id === world.localMechId) {
     world.comboCount = 0;
     world.comboTimer = 0;
@@ -396,9 +333,6 @@ export function markMechDeadForRespawn(world, mech, reason = '阵亡') {
     } else {
       world.shockwaves.push({ x: deathX, y: deathY, radius: 14, maxRadius: 150, color: '#fb7185', alpha: 0.95 });
     }
-    const cleanReason = String(reason || '阵亡').replace(/^被/, '');
-    world.showBanner?.(`💥 遭${cleanReason} · ${delay.toFixed(1)}s 后于泉水复活`, '#fda4af', 2.2);
-    world.addPopup(deathX, deathY - 18, `⏳ ${delay.toFixed(1)}s 后泉水复活`, '#fda4af', 1.15, 1.35);
     world.pushSound('gameover');
     world.pushVibrate([30, 20, 40]);
     world.pushShake(8, 0.28);
@@ -436,7 +370,7 @@ export function handleMechDeath(world, victim, killerId, reason = '被击杀', m
     world.duelStats[victim.playerId].comboTimer = 0;
   }
 
-  world.addGroundDecal?.(deathX, deathY, 34, 'scorch', victim.team === TEAM_BLUE ? '#38bdf8' : '#f97316', 9.0);
+  world.addGroundDecal?.(deathX, deathY, 34, 'scorch', teamPalette(victim.team, world.getLocalMech?.()?.team).color, 9.0);
   world.spawnBurst(deathX, deathY, RAINBOW, victim.kind === 'bot' ? 16 : 18);
   const ringMax = killer?.id === world.localMechId ? 128 : 110;
   const ringCol = killer?.id === world.localMechId ? '#fde047' : '#94a3b8';

@@ -1,6 +1,7 @@
 import {
   CORE_MODULES,
   ENERGY_ORB_CONFIG,
+  MAX_ARENA_MECHS,
   MECHA_PICKUP_KIND_ORDER,
   SKILL_CONFIG,
   TEAM_RED,
@@ -56,7 +57,8 @@ function encodeMinions(world) {
   }));
 }
 
-function encodeStructMeta(structs) {
+function encodeStructMeta(world) {
+  const structs = world.structures;
   const out = [];
   for (let i = 0; i < (structs?.length || 0); i++) {
     const s = structs[i];
@@ -65,13 +67,12 @@ function encodeStructMeta(structs) {
     const locked = s.lockedTargetId;
     if (heat <= 0 && !locked) continue;
     let lockTag = 255;
-    if (typeof locked === 'string') {
-      if (locked.startsWith('player_')) {
-        const pid = parseInt(locked.slice(7), 10);
-        lockTag = Number.isInteger(pid) && pid >= 0 && pid < 15 ? pid : 254;
-      } else {
-        lockTag = locked.startsWith('wave_') ? 253 : 254;
-      }
+    if (locked) {
+      // The host calls a guest remote_N. Every guest calls itself player_N.
+      // An AI substitute can retain the old ID, so read the actual occupant.
+      const pid = world.getMechById?.(locked)?.playerId;
+      lockTag = Number.isInteger(pid) && pid >= 0 && pid < MAX_ARENA_MECHS
+        ? pid : String(locked).startsWith('wave_') ? 253 : 254;
     }
     out.push(i, clamp(heat, 0, 15), lockTag, rnd(s.lockX), rnd(s.lockY));
   }
@@ -136,7 +137,7 @@ export function prepareBroadcastContext(world, opts = {}) {
     ml: dc.maxLife || 5,
   }));
   const stH = (world.structures || []).map((s) => rnd(s.hp));
-  const stM = encodeStructMeta(world.structures);
+  const stM = encodeStructMeta(world);
   const nu = (world.neutrals || []).flatMap((n) => [
     rnd(n.hp),
     Math.ceil(n.respawnTimer || 0),
@@ -380,7 +381,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     st: stTable,
     minions: shared ? shared.minions : encodeMinions(world),
     stH: shared ? shared.stH : (world.structures || []).map((s) => rnd(s.hp)),
-    stM: shared ? shared.stM : encodeStructMeta(world.structures),
+    stM: shared ? shared.stM : encodeStructMeta(world),
     od: world.overdrivePhaseActive ? 1 : 0,
     nu: shared ? shared.nu : (world.neutrals || []).flatMap((n) => [
       rnd(n.hp),

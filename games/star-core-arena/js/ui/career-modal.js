@@ -6,13 +6,14 @@ let _careerPreviousFocus = null;
 
 export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
   const local = world.getLocalMech?.();
+  const myTeam = local?.team ?? soloTeam;
   const win = Boolean(world.gameoverVictory);
   let players;
   const entries = world.getLeaderboardEntries?.();
   if (Array.isArray(entries) && entries.length > 0) {
     players = entries.map((e) => ({
       heroIdx: e.heroIdx,
-      team: e.team,
+      team: e.team === myTeam ? 0 : 1,
       name: e.name,
       kills: e.kills || 0,
       deaths: e.deaths || 0,
@@ -24,7 +25,6 @@ export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
     }));
   } else {
     const mechs = Array.isArray(world.mechs) ? world.mechs : [];
-    const myTeam = local?.team ?? soloTeam;
     const winTeam = win ? myTeam : 1 - myTeam;
     const byScoreDesc = (a, b) => computeMatchScore(b) - computeMatchScore(a);
     const mvp = mechs.filter((s) => s.team === winTeam).sort(byScoreDesc)[0];
@@ -33,7 +33,7 @@ export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
       .sort(byScoreDesc)
       .map((s) => ({
         heroIdx: s.heroIdx,
-        team: s.team,
+        team: s.team === myTeam ? 0 : 1,
         name: s.name,
         kills: s.kills || 0,
         deaths: s.deaths || 0,
@@ -51,8 +51,8 @@ export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
     heroIdx: local?.heroIdx ?? soloHeroIdx,
     coreMod: local?.coreMod ?? world.preferredCoreMod ?? 0,
     playerName: local?.name || '我',
-    blueKills: world.teamKills?.[0] || 0,
-    redKills: world.teamKills?.[1] || 0,
+    blueKills: world.teamKills?.[myTeam] || 0,
+    redKills: world.teamKills?.[1 - myTeam] || 0,
     kills: local?.kills || 0,
     deaths: local?.deaths || 0,
     assists: local?.assists || 0,
@@ -74,13 +74,14 @@ export function exportMultiplayerBattlePoster(world, multiplayer, soloHeroIdx, s
   const summaryPlayers = Array.isArray(m.summary?.players) ? m.summary.players : [];
   const me = summaryPlayers.find((p) => p.id === multiplayer.localId);
   const myTeam = me?.team ?? local?.team ?? soloTeam;
+  const teamKills = m.summary?.teamKills ?? world.teamKills;
   const win =
     m.winnerTeam === 0 || m.winnerTeam === 1
       ? myTeam === m.winnerTeam
       : Boolean(m.winner === multiplayer.localId);
   const players = summaryPlayers.map((p) => ({
     heroIdx: p.heroIdx ?? p.color ?? 0,
-    team: p.team ?? 0,
+    team: p.team === myTeam ? 0 : 1,
     name: p.name || '玩家',
     kills: p.kills || 0,
     deaths: p.deaths || 0,
@@ -94,12 +95,14 @@ export function exportMultiplayerBattlePoster(world, multiplayer, soloHeroIdx, s
   const rawDurationMs = m.summary?.duration || m.simTime || 0;
   downloadBattlePoster({
     victory: win,
+    multiplayer: true,
+    draw: m.winner === -1,
     usedAI: Boolean(world.usedAIThisRun || world.aiEnabled),
     heroIdx: me?.heroIdx ?? me?.color ?? local?.heroIdx ?? soloHeroIdx,
     coreMod: me?.coreMod ?? local?.coreMod ?? world.preferredCoreMod ?? 0,
     playerName: me?.name || multiplayer.playerName?.(multiplayer.localId) || '我',
-    blueKills: world.teamKills?.[0] || 0,
-    redKills: world.teamKills?.[1] || 0,
+    blueKills: teamKills?.[myTeam] || 0,
+    redKills: teamKills?.[1 - myTeam] || 0,
     kills: me?.kills ?? local?.kills ?? 0,
     deaths: me?.deaths ?? local?.deaths ?? 0,
     assists: me?.assists ?? local?.assists ?? 0,

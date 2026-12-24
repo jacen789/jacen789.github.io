@@ -9,7 +9,8 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
-import { clamp, normalizeAngle } from '../core/math.js';
+import { clamp } from '../core/math.js';
+import { launchEchoes, steerEcho } from '../core/skill-targeting.js';
 import {
   isMechIntangible,
   queuePulseKnockback,
@@ -26,6 +27,7 @@ import {
   refundCasterCd,
 } from './combat.js';
 import { damageFieldTarget, damageStructure, fieldTargets } from './objectives.js';
+import { emitShockwave } from './world-vfx.js';
 
 export function spawnDecoyFor(
   world,
@@ -40,32 +42,12 @@ export function spawnDecoyFor(
   evoStage = 0,
   forcedTeam = null
 ) {
-  const nCount = Math.max(1, count || 2);
-  const spread = SKILL_CONFIG.decoySpread || 0.32;
-  const turnRateMag = SKILL_CONFIG.decoyTurnRate || 0.48;
-  const minB = HEAD_R + 12;
-  const maxX = WORLD_W - HEAD_R - 12;
-  const maxY = WORLD_H - HEAD_R - 12;
-  const clampX = (v) => clamp(v, minB, maxX);
-  const clampY = (v) => clamp(v, minB, maxY);
-  const mults = nCount >= 4 ? [-1.35, -0.45, 0.45, 1.35] : nCount === 3 ? [-1, 0, 1] : nCount === 1 ? [0] : [-1, 1];
-  const dcTeam = Number.isInteger(forcedTeam) ? forcedTeam : world.getOwnerTeam(ownerId);
-
-  for (let mIdx = 0; mIdx < mults.length; mIdx++) {
-    const turnSign = mults[mIdx];
-    const dAngle = normalizeAngle(angle + turnSign * spread);
-    const dx = clampX(x + Math.cos(dAngle) * 30);
-    const dy = clampY(y + Math.sin(dAngle) * 30);
+  const team = Number.isInteger(forcedTeam) ? forcedTeam : world.getOwnerTeam(ownerId);
+  for (const echo of launchEchoes(x, y, angle, count, speedMult, ownerId, team)) {
     world.decoys.push({
-      x: dx,
-      y: dy,
-      angle: dAngle,
-      turnRate: turnSign === 0 ? 0 : Math.sign(turnSign) * turnRateMag,
-      speedMult,
+      ...echo,
       evoStage,
       solid: true,
-      owner: ownerId,
-      team: dcTeam,
       life: duration,
       maxLife: duration,
       trail: null,
@@ -82,11 +64,7 @@ export function destroyDecoy(world, idx, color = '#38bdf8', excludeMechId = null
   const evo = dc.evoStage || 0;
   const blastR = evo >= 2 ? 125 : 115;
   world.spawnBurst(dc.x, dc.y, color || '#38bdf8', 14, 1, { shape: 'shard', secondary: '#e0f2fe' });
-  if (typeof world.addShockwave === 'function') {
-    world.addShockwave(dc.x, dc.y, blastR, color || '#38bdf8', 'shadow', { radius: 12, alpha: 0.9, decay: 2.1 });
-  } else {
-    world.shockwaves.push({ x: dc.x, y: dc.y, radius: 12, maxRadius: blastR, color, style: 'shadow', alpha: 0.9 });
-  }
+  emitShockwave(world, dc.x, dc.y, blastR, color || '#38bdf8', 'shadow', { radius: 12, alpha: .9, decay: 2.1 });
   const dcTeam = dc.team ?? world.getOwnerTeam(dc.owner);
   const shardDmg = 20 + evo * 3;
   const blastR2 = blastR * blastR;
@@ -100,7 +78,7 @@ export function destroyDecoy(world, idx, color = '#38bdf8', excludeMechId = null
     if (dx * dx + dy * dy <= blastR2) {
       hitAny = true;
       if (evo >= 2) {
-        queuePulseKnockback(target, dc, 82, blastR, dc.owner);
+        queuePulseKnockback(target, dc, 82, blastR, dc.owner, world);
       }
       const res = damageMech(world, target, shardDmg, dc.owner, '被幻影碎刃击杀', {
         color: color || '#38bdf8',
@@ -178,7 +156,7 @@ export function detonateBlazeMine(world, z) {
     : Math.max(0, 1 - d / 920);
   if (intensity >= 0.08) world.pushSound('explosion', intensity);
   if (intensity > 0.25) world.pushShake(Math.min(3.5, 3.5 * intensity), 0.14);
-  world.pushNetFx('mine', -1, z.x, z.y);
+  world.pushNetFx('mine', -1, z.x, z.y, z.r || SKILL_CONFIG.blazeRadius);
 
   const mineEvo = z.evoStage || 0;
   let mineHitEnemy = false;
@@ -195,6 +173,7 @@ export function detonateBlazeMine(world, z) {
     mineHitEnemy = true;
     const dmg = hit.head ? Math.round(baseDmg * 1.15) : baseDmg;
     const res = damageMech(world, target, dmg, z.owner, '被毕方燎原炸毁', {
+      feat: 'blaze',
       color: '#f97316',
       mode: 'blaze',
       ownerTeam: zTeam,
@@ -313,11 +292,8 @@ export function stepBlazeZones(world, dt) {
 }
 
 export function stepDecoys(world, dt) {
-  const dcSpeed = SKILL_CONFIG.decoySpeed || 255;
   const armTime = SKILL_CONFIG.blazeArmTime || 0.25;
   const proxR = (SKILL_CONFIG.blazeProxRadius || 42) + 10;
-  const homingR2 = 420 * 420;
-  const homingTurnRate = 2.4;
 
   for (let i = world.decoys.length - 1; i >= 0; i--) {
     if (i >= world.decoys.length) {
@@ -333,35 +309,7 @@ export function stepDecoys(world, dt) {
       continue;
     }
     const dcTeam = dc.team ?? world.getOwnerTeam(dc.owner);
-    let chaseTarget = null;
-    let bestD2 = homingR2;
-    for (let s = 0; s < world.mechs.length; s++) {
-      const other = world.mechs[s];
-      if (!other || other.id === dc.owner || (other.team ?? TEAM_RED) === dcTeam || isMechIntangible(other)) continue;
-      if (world.isMechStealthedFrom?.(other, dcTeam)) continue;
-      const dx = other.x - dc.x;
-      const dy = other.y - dc.y;
-      const d2 = dx * dx + dy * dy;
-      if (d2 < bestD2) {
-        bestD2 = d2;
-        chaseTarget = other;
-      }
-    }
-    if (chaseTarget) {
-      const wantAng = Math.atan2(chaseTarget.y - dc.y, chaseTarget.x - dc.x);
-      const diff = normalizeAngle(wantAng - dc.angle);
-      const maxTurn = homingTurnRate * dt;
-      dc.angle = Math.abs(diff) <= maxTurn ? wantAng : normalizeAngle(dc.angle + Math.sign(diff) * maxTurn);
-    } else if (dc.turnRate) {
-      dc.angle = normalizeAngle(dc.angle + dc.turnRate * dt);
-    }
-    const curDcSpd = dcSpeed * (dc.speedMult || 1);
-    const nx = dc.x + Math.cos(dc.angle) * curDcSpd * dt;
-    const ny = dc.y + Math.sin(dc.angle) * curDcSpd * dt;
-    if (nx < HEAD_R + 12 || nx > WORLD_W - HEAD_R - 12) dc.angle = Math.PI - dc.angle;
-    if (ny < HEAD_R + 12 || ny > WORLD_H - HEAD_R - 12) dc.angle = -dc.angle;
-    dc.x = clamp(nx, HEAD_R + 12, WORLD_W - HEAD_R - 12);
-    dc.y = clamp(ny, HEAD_R + 12, WORLD_H - HEAD_R - 12);
+    steerEcho(world, dc, dt, dcTeam);
     if (dc.body && dc.body.length > 0) {
       const hasTrail = dc.trail && dc.trail.length > 0;
       const isRing = Boolean(dc.trail && typeof dc.trail.getX === 'function');
@@ -456,22 +404,22 @@ export function collectWorldPickups(world, mech) {
 
         if (mech.id === world.localMechId) {
           let soundEv = 'pickup';
-          let popupText = `⚙ 回收残骸 +${val}灵力 +${healAmt}HP`;
+          let popupText = `灵力 +${val}`;
           if (kind === 'repair') {
             soundEv = 'heal';
-            popupText = `🔧 纳米维修 +${healAmt}HP 净化`;
+            popupText = '净化回血';
           } else if (kind === 'overdrive') {
             soundEv = 'boost';
-            popupText = '🔥 武器超载 +25%伤害 · 射速↑';
+            popupText = '增伤疾射';
           } else if (kind === 'shield') {
             soundEv = 'shieldBlock';
-            popupText = '🛡️ 偏导护盾 +1层格挡';
+            popupText = '护盾 +1';
           } else if (kind === 'coolant') {
             soundEv = 'emp';
-            popupText = `❄️ 散热乘风 -${cdRef.toFixed(1)}s CD · 冷却+40%`;
+            popupText = '回气';
           }
           world.pushSound(soundEv);
-          world.addPopup(orb.x, orb.y - 16, popupText, col, 1.06, 1.05);
+          world.addPopup(orb.x, orb.y, popupText, col, 1.06, 1.05);
         }
       }
     }
@@ -492,7 +440,7 @@ export function collectWorldPickups(world, mech) {
         world.pushSound('boost');
         world.pushVibrate(14);
         world.spawnBurst(ring.x, ring.y, '#38bdf8', 12, 1, { shape: 'spark', secondary: '#e0f2fe' });
-        world.addPopup(ring.x, ring.y - 16, `⚡ 矢量推进乘风! 解控 -${rCd.toFixed(1)}s CD`, '#7dd3fc', 1.18, 1.2);
+        world.addPopup(ring.x, ring.y, '乘风', '#7dd3fc', 1.18, 1.2);
       }
       if (mech.playerId >= 0) {
         world.pushNetFx('ring', mech.playerId, ring.x, ring.y);
@@ -554,7 +502,7 @@ export function collectWorldPickups(world, mech) {
           world.pushShake(5, 0.16);
           world.pushSound('warp');
           world.pushVibrate(18);
-          world.addPopup(mech.x, mech.y - 18, '🌌 云中遁形!', '#38bdf8', 1.2, 1.25);
+          world.addPopup(mech.x, mech.y, '云遁', '#38bdf8', 1.2, 1.25);
         }
         if (mech.playerId >= 0) {
           world.pushNetFx('warp', mech.playerId, mech.x, mech.y);
