@@ -1,23 +1,7 @@
 // Delayed attacks mark a footprint on the ground. Fired shots carry their
 // own shadow, so their flight reads independently of the terrain texture.
-import { GROUND_SCALE } from '../core/valley.js';
-import { INK, beam, disk, halo, polygon, stand, telegraph } from './space.js';
-
-export function drawBlazeZones(ctx, zones, view) {
-  for (const z of zones) {
-    if (!view.inView(z.x, z.y, z.r + 48)) continue;
-    const team = z.ownerTeam ?? view.world.getOwnerTeam(z.owner);
-    const enemy = team !== view.team;
-    const t = 1 - (z.fuse ?? z.life ?? 0) / (z.maxFuse || z.maxLife || 1.2);
-    const r = z.r || 96;
-    telegraph(ctx, z.x, z.y, r, enemy, t);
-    ctx.save();
-    stand(ctx, z.x, z.y);
-    halo(ctx, 0, -13, 23, 33, enemy ? '#fb4a26' : '#5daffa', .91);
-    flame(ctx, 0, 0, 25 + 20 * t, view.time + z.x, enemy ? '#f85426' : '#269cd2');
-    ctx.restore();
-  }
-}
+import { GROUND_SCALE, projectileHeight } from '../core/valley.js';
+import { INK, beam, disk, halo, polygon, stand } from './space.js';
 
 export function flame(ctx, x, y, height, phase, color) {
   ctx.save();
@@ -36,6 +20,36 @@ export function flame(ctx, x, y, height, phase, color) {
   ctx.restore();
 }
 
+// Shadows belong to the ground pass. A volley must never paint a row of
+// dark spots across the pilot, even when it is coming down from behind.
+export function drawArrowShadows(ctx, arrows, view) {
+  for (const a of arrows) {
+    if (!view.inView(a.x, a.y, 120)) continue;
+    const z = projectileHeight(a), fire = a.style === 'fireball';
+    if (!view.crowded || fire) halo(ctx, a.x, a.y, 14, 11, INK, .39);
+    halo(ctx, a.x + .46 * z, a.y + .43 * z, fire ? 22 : 15, fire ? 15 : 8, INK, .51);
+  }
+}
+
+// Give a scale a bright leading edge and a single team-coloured notch.
+// Its tip stays centred on the projectile even in a dense fan.
+function flyingScale(ctx, hostile, outline, compact) {
+  const r = compact ? .8 : 1;
+  ctx.scale(r, r);
+  polygon(ctx, [-25, -7, 2, -2, 2, 2, -25, 7, -15, 0], outline, hostile ? '#982f24' : '#186477', 1.2);
+  ctx.beginPath();
+  ctx.moveTo(-13, 0);
+  ctx.quadraticCurveTo(-5, -12, 11, -5);
+  ctx.quadraticCurveTo(17, 0, 11, 5);
+  ctx.quadraticCurveTo(-5, 12, -13, 0);
+  ctx.fillStyle = '#73b627';
+  ctx.fill();
+  ctx.strokeStyle = '#ffffcd';
+  ctx.lineWidth = 1.7;
+  ctx.stroke();
+  polygon(ctx, [-8, 0, 4, -5, 12, -2, 2, 0], '#e7ff90');
+}
+
 export function drawBarrageArrows(ctx, arrows, view) {
   for (const a of arrows) {
     if (!view.inView(a.x, a.y, 120)) continue;
@@ -45,45 +59,56 @@ export function drawBarrageArrows(ctx, arrows, view) {
     const main = a.color || outline;
     const heavy = a.empowered || style === 'aa_heavy';
     const fire = style === 'fireball';
-    const ice = style === 'ice';
+    const scute = style === 'scute', claw = style === 'claw';
     const tilt = a.angle ?? Math.atan2(a.dirY, a.dirX);
-    const u = Math.min(1, (a.dist || 0) / Math.max(1, a.maxRange || 500));
-    const height = 21 + (a.wallPierce ? 38 : 12) * Math.sin(u * Math.PI);
+    const height = projectileHeight(a);
     ctx.save();
-    halo(ctx, a.x, a.y, 17, 13, INK, .53);
     stand(ctx, a.x, a.y, height);
     ctx.rotate(Math.atan2(Math.sin(tilt) * GROUND_SCALE, Math.cos(tilt)));
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
-    const trail = fire ? 68 : ice ? 48 : heavy ? 41 : 29;
+    if (style === 'arrow') {
+      flyingScale(ctx, hostile, outline, view.crowded || view.reduced);
+      ctx.restore();
+      continue;
+    }
+    if (view.crowded && !heavy && !fire && !scute) ctx.scale(.88, .88);
+    const trail = fire ? 68 : claw ? 60 : scute ? 48 : heavy ? 41 : 29;
     polygon(ctx, [-trail, 0, -4, -5, 6, 0, -4, 5], outline);
     if (hostile) polygon(ctx, [-12, -5, -23, -10, -16, 0, -23, 10, -12, 5], '#ff8b61', '#83242a', 1);
-    if (fire || ice || heavy) halo(ctx, -3, 0, 32, 19, outline, .9);
+    if (fire || scute || heavy) halo(ctx, -3, 0, 32, 19, outline, .9);
     if (fire) {
       ctx.rotate(-Math.PI / 2);
       for (let i = -1; i <= 1; i++) {
         flame(ctx, i * 6, -3, 51 - 18 * Math.abs(i), view.time + i, i ? '#ff6829' : '#ffab21');
       }
       disk(ctx, 0, 0, 10, '#fff292', '#ff9037', 2);
-    } else if (ice) {
-      polygon(ctx, [-24, 0, -5, -8, 17, 0, -5, 8], '#71dffb', '#dcffff', 1.8);
-      polygon(ctx, [-19, 0, -5, -6, 16, 0], '#fff');
-      polygon(ctx, [-22, 0, -6, 0, -5, 6], '#2382e4');
+    } else if (scute) {
+      polygon(ctx, [-35, -2, -12, -7, -5, -14, 12, -8, 17, 0, 9, 10, -6, 13, -12, 6], '#d88727', '#fff8bb', 2);
+      polygon(ctx, [-9, 0, -3, -9, 10, -5, 12, 1, 4, 7, -5, 6], '#ffcf60', '#fff7cd');
+      polygon(ctx, [-6, -2, 4, -7, 8, -3], '#fff');
+    } else if (claw) {
+      // One broad cutting edge, with a taper back towards the tail.
+      ctx.beginPath();
+      ctx.moveTo(-40, -7);
+      ctx.quadraticCurveTo(-2, -15, 20, 2);
+      ctx.quadraticCurveTo(4, 2, -18, 8);
+      ctx.quadraticCurveTo(-9, 0, -40, -7);
+      ctx.fillStyle = '#eb5036';
+      ctx.fill();
+      ctx.strokeStyle = '#ffedc2';
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+      polygon(ctx, [-25, -6, -8, -7, 10, -1, -3, -3], '#fffdf5');
     } else if (style === 'aa_orb' || style === 'aa_bolt') {
       disk(ctx, 2, 0, heavy ? 8 : 5.7, main, '#fff8d5', 1.8);
       disk(ctx, 4, -1, 2.5, '#fff');
-    } else if (style === 'arrow') {
-      // Flying fish scatter scales. Retain the team-coloured tail so
-      // hostile volleys read even against pale river water.
-      polygon(ctx, [-29, -11, -9, -7, 1, 0, -9, 7, -29, 11, -16, 0], outline, '#faffee', 1);
-      polygon(ctx, [-17, 0, 0, -10, 9, -7, 14, 0, 9, 7, 0, 10], main, '#ffffcd', 1.7);
-      polygon(ctx, [-12, 0, 1, -8, 9, 0], '#fffc9d');
     } else if (style === 'javelin') {
       polygon(ctx, [-32, 0, -11, -9, -8, -5, -7, -10, 19, 0, -12, 9], '#ffc852', '#fff5c8', 1.6);
       polygon(ctx, [-46, 0, -13, -2, 14, 0, -13, 2], '#fff');
     } else {
       polygon(ctx, [-22, -2, -4, -2, -8, -7, 10, 0, -8, 7, -4, 2, -22, 2],
-        style === 'poison' ? '#86f686' : main, '#fff8dd', 1.6);
+        main, '#fff8dd', 1.6);
     }
     ctx.restore();
   }

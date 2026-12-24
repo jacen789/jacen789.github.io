@@ -104,10 +104,13 @@ export class LobbyView {
       if (skill.duration) {
         const extra = skill.id === 'shield' ? seal?.shieldBonus || 0 : 0;
         parts.push('持续 ' + Number((skill.duration + extra).toFixed(2)) + ' 秒');
-      } else if (skill.range) parts.push((skill.melee ? '攻击距离 ' : '射程 ') + skill.range);
+      }
+      if (skill.waterDashDist) parts.push('陆地 ' + skill.dashDist + ' · 水上 ' + skill.waterDashDist);
+      else if (skill.focus) parts.push('交点距离 ' + skill.focus);
+      else if (skill.range) parts.push((skill.melee ? '攻击距离 ' : '射程 ') + skill.range);
       else if (skill.dashDist) parts.push((skill.wallPass ? '越墙 ' : '冲刺 ') + skill.dashDist);
-      else parts.push('半径 ' + (skill.pulseRadius || skill.radius || skill.teamRadius));
-      if (skill.push) parts.push('击退 ' + skill.push);
+      else if (!skill.duration) parts.push('半径 ' + (skill.pulseRadius || skill.radius || skill.teamRadius));
+      if (skill.push && !skill.waterDashDist) parts.push((skill.kind === 'shadow_blast' ? '推拉 ' : '击退 ') + skill.push);
       stats.textContent = parts.join(' · ');
     }
     if (details) details.textContent = basic ? skill.desc : skill.summary;

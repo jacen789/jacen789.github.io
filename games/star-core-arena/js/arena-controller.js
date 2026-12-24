@@ -115,7 +115,7 @@ export class StarCoreArenaApp {
         w: this.renderer.logicalW || 1600,
         h: this.renderer.logicalH || 900,
       }),
-      getSkillAimSpec: (slot) => getSkillAimSpec(this.world.getLocalMech(), slot),
+      getSkillAimSpec: (slot) => getSkillAimSpec(this.world.getLocalMech(), slot, this.world),
       onManualTakeover: () => this._handleManualTakeover(),
       onSteerAngle: (angle, manual, throttle) => this._handleSteerAngle(angle, manual, throttle),
       onMoveStop: () => this._handleMoveStop(),
@@ -999,7 +999,7 @@ export class StarCoreArenaApp {
     this.renderer.setSkillAim?.(aim);
     if (!this.world?.setCameraSkillAim) return;
     if (aim && Number.isInteger(aim.slot)) {
-      const spec = getSkillAimSpec(this.world.getLocalMech(), aim.slot);
+      const spec = getSkillAimSpec(this.world.getLocalMech(), aim.slot, this.world);
       this.world.setCameraSkillAim({
         ...aim,
         range: spec?.range || 320,

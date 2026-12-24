@@ -1,8 +1,8 @@
 import { FANG_TAKE_RADIUS } from '../core/constants.js';
 import { GROUND_SCALE } from '../core/valley.js';
 import { CAMP_LABELS, fangControl, hasSiegeWave } from '../core/battle-guide.js';
-import { drawFigure, drawSmallFigure, drawSanctuary } from './sprites.js';
-import { fitLabelX, labelFits, roundRectPath } from './nameplate.js';
+import { drawFigure, drawSmallFigure, drawSmallShadow, drawSanctuary } from './sprites.js';
+import { fitLabelX, roomForLabel, roundRectPath } from './nameplate.js';
 import { ALLY, ENEMY, INK, SELF, TAU, beam, caption, disk, drawFang, gem, halo, polygon, stand, telegraph } from './space.js';
 
 const beaconHeight = s => s.kind === 'base' ? 5 : s.role === 'inner' ? 169 : 111;
@@ -77,7 +77,7 @@ export function drawStructure(ctx, s, view) {
   const underRoof = !ruined && visible.some(m => Math.abs(m.x - s.x) < radius + 24 &&
     m.y < s.y && s.y - m.y < (s.role === 'inner' ? 276 : 222));
   ctx.save();
-  halo(ctx, s.x + 16, s.y + 5, radius * 1.27, radius * 1.14, '#041324', ruined ? .36 : .84);
+  halo(ctx, s.x, s.y, radius * 1.22, radius * 1.14, '#041324', ruined ? .32 : .65);
   const exposed = !base && !ruined && hasSiegeWave(s, view.world.minions);
   if (!base && !ruined) {
     ctx.save();
@@ -159,6 +159,9 @@ export function drawWild(ctx, camp, view) {
   const h = Math.sin(time * 2 + x) * 3;
   ctx.save();
   halo(ctx, x, y, r * 1.76, r * 1.35, '#061e25', .7);
+  const bird = kind === 'blue_buff';
+  const pose = camp.hitFlashTimer > 0 ? 5 : Math.floor(time * (bird ? 5 : 2.8) + x) % 5;
+  if (!big) drawSmallShadow(ctx, x, y, bird ? 2 : 3, pose, local?.x < x);
   stand(ctx, x, y, 4 + h);
   if (big) {
     if (view.visible.some(m => Math.abs(m.x - x) < 50 && m.y > y - 95 && m.y < y + 40)) {
@@ -168,8 +171,6 @@ export function drawWild(ctx, camp, view) {
     drawFigure(ctx, kind === 'tyrant' ? 10 : 11, angle, camp.aoeWindup > 0 ? 7 : 0, 1.48);
   } else {
     halo(ctx, 0, -25, 44, 40, col, .46);
-    const bird = kind === 'blue_buff';
-    const pose = camp.hitFlashTimer > 0 ? 5 : Math.floor(time * (bird ? 5 : 2.8) + x) % 5;
     if (local?.x < x) ctx.scale(-1, 1);
     if (!drawSmallFigure(ctx, bird ? 2 : 3, pose)) gem(ctx, 0, -25, 19, 26, col);
   }
@@ -198,15 +199,13 @@ export function drawObjectiveTag(ctx, tag, view) {
   const rim = FANG_TAKE_RADIUS * GROUND_SCALE + 21 * scale;
   const positions = fang ? [rim, -rim, rim + gap, -rim - gap, -rim - gap * 2]
     : [tag.y, tag.y - gap, below, below + gap, tag.y - gap * 2];
-  const y = positions.find(offset =>
-    labelFits(view, x, foot + offset, width / 2, fang ? 13 : 23, fang ? 13 : 9) &&
-    !bars.some(bar => Math.abs(x - bar.x) < (width / 2 + (bar.halfWidth || 42) + 3) * scale &&
-      Math.abs(foot + offset - bar.y) < (bar.body ? 46 : 30) * scale));
+  const above = fang ? 13 : 23, lower = fang ? 13 : 9;
+  const y = positions.find(offset => roomForLabel(view, x, foot + offset, width / 2, above, lower));
   if (y === undefined) {
     ctx.restore();
     return;
   }
-  bars.push({ x, y: foot + y, halfWidth: width / 2 });
+  bars.push({ x, y: foot + y, halfWidth: width / 2, above, below: lower });
   ctx.translate(0, y);
   ctx.scale(scale, scale);
   if (fang) {

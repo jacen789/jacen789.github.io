@@ -1,5 +1,6 @@
+import { sendArc } from './world-vfx.js';
+import { fitToArena } from '../core/footing.js';
 import {
-  ARENA_OBSTACLES,
   COMBAT_DEPTH_CONFIG,
   CORE_MODULES,
   MOBA_BUFF_CONFIG,
@@ -21,8 +22,6 @@ import {
 } from '../core/skill-targeting.js';
 import {
   getMechTier,
-  resolveObstacleCollision,
-  resolveStructureCollision,
 } from './unit.js';
 import { damageMech, healMech } from './combat.js';
 import { fireBarrageSalvo, queueSniperShot } from './projectiles.js';
@@ -149,8 +148,7 @@ export function stepMechSkillTimers(world, mech, dt) {
     if (mech[key] > 0) mech[key] = Math.max(0, mech[key] - dt);
   }
   if (wasGhost && (mech.ghostTimer || 0) <= 0) {
-    resolveObstacleCollision(mech, ARENA_OBSTACLES, { force: true });
-    if (world?.structures) resolveStructureCollision(mech, world.structures, { force: true });
+    fitToArena(world, mech);
   }
   if ((mech._ghostUltTimer || 0) > 0) mech._ghostUltTimer = Math.max(0, mech._ghostUltTimer - dt);
   if ((mech.spellbladeTimer || 0) > 0) mech.spellbladeTimer = Math.max(0, mech.spellbladeTimer - dt);
@@ -243,10 +241,10 @@ export function stepMechSkillTimers(world, mech, dt) {
         }
       }
       if (bestOpp) {
-        world.addVfxArc?.(mech.x, mech.y, bestOpp.x, bestOpp.y, '#f43f5e', 'lightning', 0.28);
+        sendArc(world, mech, bestOpp, '#f43f5e', 'feather', .32);
         world.spawnBurst(bestOpp.x, bestOpp.y, '#f43f5e', 6, 1, { shape: 'spark', secondary: '#fef08a' });
         emitShockwave(world, bestOpp.x, bestOpp.y, 70, '#f43f5e', 'emp', { radius: 10, alpha: 0.7, decay: 2.8 });
-        damageMech(world, bestOpp, 12 + evo * 2, mech.id, '被极速电弧击杀', { color: '#f43f5e', mode: 'cut', ownerTeam: casterTeam });
+        damageMech(world, bestOpp, 12 + evo * 2, mech.id, '被鸾羽击倒', { color: '#f43f5e', mode: 'cut', ownerTeam: casterTeam });
         if (world.state !== 'playing' || !world.mechs.includes(mech)) return;
         healMech(world, mech, 3, '#fb7185', mech);
       }
@@ -280,7 +278,7 @@ export function stepMechSkillTimers(world, mech, dt) {
   if (mech.pulseTimer > 0) {
     mech.pulseTimer = Math.max(0, mech.pulseTimer - dt);
     mech.pulseCd = (mech.pulseCd || 0) - dt;
-    if (mech.pulseCd <= 0) {
+    if (mech.pulseCd <= 0 && !mech.landing) {
       mech.pulseCd = tier.pulseCd || SKILL_CONFIG.pulseCd;
       emitPulseWave(world, mech);
       if (!world.mechs.includes(mech) || world.state !== 'playing') return;
@@ -325,7 +323,7 @@ export function stepMechSkillTimers(world, mech, dt) {
           color: '#facc15',
           style: 'gold',
           icon: '👑',
-        }, mech);
+        });
       }
     }
   } else {

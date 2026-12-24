@@ -5,8 +5,8 @@ export const MINION_STRIKE_SECONDS = .24;
 export const CANVAS_W = 1600;
 export const CANVAS_H = 900;
 
-export const APP_VERSION = '144';
-export const ROOM_PROTOCOL = 'star-core-99';
+export const APP_VERSION = '145';
+export const ROOM_PROTOCOL = 'star-core-100';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const MOBA_BUFF_CONFIG = Object.freeze({
   wingCdRateMult: 1.25,
@@ -161,6 +161,8 @@ export const MIN_SURVIVE_SEGS = 3;
 export const RAINBOW = -1;
 export const SPEED_LEVELS = Object.freeze([0.75, 0.9, 1.0, 1.25]);
 
+// Footprints set personal space. Wing tips and tails are not hitboxes.
+export const BEAST_SPACING = 84;
 export const HEAD_R = 16;
 export const SEG_R = 14;
 export const SEG_SPACING = 20;

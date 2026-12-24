@@ -138,25 +138,29 @@ export function assistPrompt(world, pilot, touch) {
 
 const retryTactics = {
   pulse: '等对手踏进浅水，跳到他身后，把他震向队友。',
-  frost: '把雨留到敌人上岸，再用雨凝霜把人推回河里。',
+  frost: '朝岸上的对手引水，等水头碰到他再用回澜。',
   blaze: '退向队友时，在追兵必经的窄口布火雷。',
-  decoy: '越墙留下狐影，等对手夹在中间再引爆。',
+  decoy: '向前留影，等真身和狐影各自够到一名对手，再一推一拉。',
   shield: '先护住身边的队友，等对手靠近再冲阵。',
   frenzy: '先替队友挡住飞箭，再飞到追兵身后。',
-  ghost: '从墙后切入。穿过敌人后，留一步冲刺撤回。',
+  ghost: '穿身后回头瞄准。让追兵撞上五尾合刃的交点。',
   sniper: '让墙挡住对方的飞箭，隔墙瞄准后排。',
-  barrage: '等对手近身再放箭，留着翻滚越墙脱险。',
-  greed: '跟住前排，等追兵涉水再用战吼推开。',
+  barrage: '等对手近身再散射，从雨里展翼能飞得更远。',
+  greed: '把一名队友留在歌声范围内，借他救助更远的伤员。',
 };
 
 // Report a result, not a button press. Other roles already have water
 // displacement and healing, both measured after the effect takes place.
 const feats = {
   ghost: '穿身命中', shield: '格挡', blaze: '火雷命中', sniper: '隔墙命中',
+  frenzy: '截住飞箭', greed: '接力救援',
 };
 
 export function pilotFeat(unit) {
   const { ownSkill, featHits } = unit;
+  if (ownSkill === 'ghost' && unit.clawHits > 1) return '五尾合刃 · ' + unit.clawHits + ' 刃齐中';
+  if (ownSkill === 'sniper' && unit.talonHits && !featHits) return '啼猎命中 ' + unit.talonHits + ' 次';
+  if (ownSkill === 'pulse' && featHits > 0) return '重鼓命中 ' + featHits + ' 人次';
   if (featHits > 1 && ownSkill === 'decoy') return '幽影共鸣叠加 ' + featHits + ' 重';
   if (featHits > 1 && ownSkill === 'barrage') return '一轮 ' + featHits + ' 箭齐中';
   if (feats[ownSkill] && featHits) return feats[ownSkill] + ' ' + featHits + ' 次';

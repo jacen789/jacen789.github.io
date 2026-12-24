@@ -7,6 +7,7 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
+import { settleFooting } from '../core/footing.js';
 import { clamp } from '../core/math.js';
 import { launchEchoes, steerEcho } from '../core/skill-targeting.js';
 import {
@@ -369,10 +370,16 @@ export function tryPortal(world, mech) {
         }
         world.spawnBurst(entry.x, entry.y, entry.color, 14, 1, { shape: 'shard' });
         world.spawnBurst(nx, ny, exit.color, 16, 1, { shape: 'shard' });
+        const entryX = mech.x, entryY = mech.y;
         mech.x = nx;
         mech.y = ny;
         resolveObstacleCollision(mech, ARENA_OBSTACLES, { force: true });
         if (world.structures) resolveStructureCollision(mech, world.structures, { force: true });
+        settleFooting(world, mech);
+        if (mech.landing) {
+          mech.landing.x += mech.x - entryX;
+          mech.landing.y += mech.y - entryY;
+        }
         mech.spawnProtectTimer = Math.max(mech.spawnProtectTimer || 0, SKILL_CONFIG.portalProtect);
         const safeMin = HEAD_R + 8;
         const safeMaxX = WORLD_W - HEAD_R - 8;

@@ -9,6 +9,7 @@ import {
   TEAM_RED,
 } from '../core/constants.js';
 import { clamp } from '../core/math.js';
+import { settleFooting } from '../core/footing.js';
 import { getFountainSpawnPoint } from '../core/valley.js';
 import { isAssisted, streakLabel } from '../core/battle-guide.js';
 import { isSameTeam, teamPalette } from '../core/roster.js';
@@ -246,6 +247,7 @@ export function respawnHumanMech(world, mech) {
   mech.frenzyZapCd = 0;
   mech.dashVx = 0;
   mech.dashVy = 0;
+  mech.overfly = false;
   mech.dashTimer = 0;
   mech.landing = null;
   mech.dashMaxTimer = 0;
@@ -255,9 +257,7 @@ export function respawnHumanMech(world, mech) {
   mech.pulsePushY = 0;
   mech.pulsePushTime = 0;
   mech.waterThreshold = null;
-  mech.pulseContactGrace = 0;
-  mech.pulsePlayerSafe = false;
-  mech.pulseSafeOwnerId = null;
+  mech.pushSourceId = null;
   mech._fountainLaserAcc = 0;
   mech.lastAttackerId = null;
   mech.lastAttackerTeam = -1;
@@ -266,6 +266,7 @@ export function respawnHumanMech(world, mech) {
   if (mech._recentDamagers?.clear) mech._recentDamagers.clear();
   if (mech.grazeCooldowns?.clear) mech.grazeCooldowns.clear();
   mech.spawnProtectTimer = SKILL_CONFIG.spawnProtect;
+  settleFooting(world, mech);
   mech.coverUsed = false;
   if (isAssisted(world, mech)) {
     mech.hasteTimer = Math.max(mech.hasteTimer || 0, 3.2);
@@ -313,6 +314,7 @@ export function markMechDeadForRespawn(world, mech, reason = '阵亡') {
   mech.streak = 0;
   mech.dashVx = 0;
   mech.dashVy = 0;
+  mech.overfly = false;
   mech.dashTimer = 0;
   mech.landing = null;
   mech.dashMaxTimer = 0;

@@ -118,7 +118,10 @@ export function processNetEvents(ctrl, events) {
         if (intensity > 0.25) w.pushShake(Math.min(3.5, 3.5 * intensity), 0.14);
       } else if (ev.fx === 'wave') {
         const { radius, color, style } = ev.c;
-        w.addShockwave(ev.x, ev.y, radius, color, style);
+        w.addShockwave(ev.x, ev.y, radius, color, style, { charged: !!ev.c.charged });
+      } else if (ev.fx === 'link') {
+        const { x, y, color, style, life } = ev.c;
+        w.addVfxArc(ev.x, ev.y, x, y, color, style, life);
       } else if (ev.fx === 'wake') {
         const cue = w.addCastFlare(ev.x, ev.y, '#90ffef', ev.c.angle, 'wake', .36);
         if (cue) cue.distance = ev.c.distance;
@@ -150,6 +153,11 @@ export function processNetEvents(ctrl, events) {
             w.addPopup(ev.x, ev.y, meta.name, meta.color, 1, .72);
           }
         }
+      } else if (ev.fx === 'drum') {
+        const { team, radius, life } = ev.c;
+        const flight = w.castFlares.find(f => f.kind === 'landing' && f.team === team &&
+          HERO_ROSTER[f.heroIdx]?.skill === 'pulse');
+        if (flight) Object.assign(flight, { x: ev.x, y: ev.y, radius, charged: true, life: Math.min(flight.life, life) });
       } else if (ev.fx === 'takeoff') {
         const { team, radius, heroIdx } = ev.c;
         const skill = HERO_ROSTER[heroIdx]?.skills?.find(s => s.dashDist);
@@ -222,7 +230,7 @@ export function processNetEvents(ctrl, events) {
         local.skillReadyTimers[2] = 1.1;
       } else if (ev.fx === 'graze' && ev.who === ctrl.localId) {
         ctrl.onSound('graze');
-        w.addPopup(ev.x, ev.y, '闪避', '#7dd3fc', 0.95, 0.78);
+        w.addPopup(ev.x, ev.y, '擦身', '#7dd3fc', 0.95, 0.78);
       } else if (ev.fx === 'aaSlash') {
         const packed = Number(ev.c || 0);
         const emp = (packed & 1) !== 0;

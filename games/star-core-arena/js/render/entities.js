@@ -1,50 +1,57 @@
-import { ARENA_OBSTACLES, ENEMY_ABILITY_TIMING, FANG_REACH, HERO_ROSTER, SKILL_CONFIG, WORLD_W, WORLD_H } from '../core/constants.js';
+import { ARENA_OBSTACLES, RIVER_BANKS, isInRiver, ENEMY_ABILITY_TIMING, FANG_REACH, HERO_ROSTER, SKILL_CONFIG, WORLD_W, WORLD_H } from '../core/constants.js';
+import { beastMotion } from '../core/beast-motion.js';
 import { getSkillAimSpec } from '../core/skill-targeting.js';
 import { getMechTier, teamPalette } from '../core/roster.js';
 import { GROUND_SCALE, RISE_SCALE, VALLEY_MARGIN, getFrostRadius, isOnWater } from '../core/valley.js';
-import { drawNameplate, fitLabelX, labelFits } from './nameplate.js';
-import { drawFigure, terrainSheet } from './sprites.js';
+import { drawNameplate, fitLabelX, roomForLabel } from './nameplate.js';
+import { drawFigure, drawSunShadow, terrainSheet } from './sprites.js';
 import { RIDGE_PATHS } from './ridges.js';
 import { ALLY, ENEMY, INK, SELF, TAU, disk, drawFang, gem, halo, polygon, stand, telegraph } from './space.js';
 
-const air = new Set(['frost', 'sniper', 'frenzy', 'barrage', 'blaze']);
 const sizes = [1, 1, 1.12, .97, 1.03, 1.05, 1.16, .95, 1, 1.04];
 
-function activity(m, time, flight) {
-  const soaring = air.has(m.ownSkill);
-  const stride = m.lastSpeed > 8;
-  const remaining = flight ? flight.life / flight.maxLife : m.dashTimer > 0 ? m.dashTimer / m.dashMaxTimer : 0;
-  const leap = Math.sin(Math.PI * remaining);
-  const casting = m.castAnimTimer > .06 || m.attackAnimTimer > .05 || remaining > 0;
-  const pace = time * (soaring ? 9 : 13) + m.heroIdx * .63;
-  const idle = !stride && !soaring;
-  const pose = casting ? 7 : !time || idle ? 0 : 1 + Math.floor(pace) % 6;
-  const height = (soaring ? 13 + 3 * Math.sin(pace) : 0) +
-    leap * (m.ownSkill === 'pulse' ? 115 : m.dashWallPass || flight?.wallPass ? 76 : 23);
-  const angle = m.attackAnimTimer > .04 && Number.isFinite(m.attackAimAngle) && !m.dashTimer ? m.attackAimAngle : m.angle;
-  return { height, pose, angle: angle || 0 };
+let river;
+// Looking down at a reflection reverses the depth component of the
+// original camera. A simple flipped copy would show the wrong flank.
+function reflect(ctx, actor, view) {
+  if (typeof Path2D === 'undefined' || actor.height > 94 || view.crowded) return;
+  const { target: m, height, angle, pose, size } = actor;
+  if (!isInRiver(m.x, m.y)) return;
+  if (!river) {
+    river = new Path2D();
+    for (const p of RIVER_BANKS) river.lineTo(p.x, p.y);
+    river.closePath();
+  }
+  ctx.save();
+  ctx.clip(river);
+  stand(ctx, m.x, m.y, -height);
+  ctx.scale(1, -1);
+  ctx.globalAlpha = (m.ghostTimer > 0 ? .09 : .23) * (1 - height / 106);
+  drawFigure(ctx, m.heroIdx, -angle, pose, size);
+  ctx.restore();
 }
 
-function drawRain(ctx, unit, hostile, time) {
+function drawRain(ctx, unit, hostile, { time, reduced, crowded }) {
   const { x, y } = unit;
   const radius = getFrostRadius(unit);
   const color = hostile ? '#ff7865' : '#a0f5ff';
   ctx.save();
   const edge = ctx.createRadialGradient(x, y, radius * .36, x, y, radius);
-  edge.addColorStop(0, '#23779539');
-  edge.addColorStop(.86, '#40bbeb53');
-  edge.addColorStop(1, '#c2fffabd');
+  edge.addColorStop(0, crowded ? '#23779511' : '#23779520');
+  edge.addColorStop(.91, crowded ? '#40bbeb21' : '#40bbeb37');
+  edge.addColorStop(1, crowded ? '#c2fffa6a' : '#c2fffa9c');
   disk(ctx, x, y, radius, edge, color, 3);
   ctx.translate(x, y);
-  for (let i = 0; i < 18; i++) {
-    ctx.rotate(TAU / 18);
-    polygon(ctx, [radius - 28, -4, radius, -6, radius + 7, 0, radius - 21, 6], color);
+  for (let i = 0; i < 12 && hostile; i++) {
+    ctx.rotate(TAU / 12);
+    polygon(ctx, [radius - 22, 0, radius, -7, radius + 3, 0, radius, 7], color);
   }
+  const drops = reduced ? 9 : crowded ? 18 : 33;
   ctx.strokeStyle = '#e1ffffb0';
-  ctx.lineWidth = 1.9;
+  ctx.lineWidth = 2.1;
   ctx.beginPath();
-  for (let i = 1; i <= 42; i++) {
-    const d = radius * Math.sqrt(i / 43);
+  for (let i = 1; i <= drops; i++) {
+    const d = radius * Math.sqrt(i / (drops + 1));
     const a = i * 2.39;
     const u = Math.cos(a) * d, v = Math.sin(a) * d;
     const t = (time * 2.6 + i * .407) % 1;
@@ -65,18 +72,34 @@ function drawRain(ctx, unit, hostile, time) {
 export function drawDomains(ctx, m, view) {
   const enemy = m.team !== view.team;
   const col = enemy ? ENEMY : ALLY;
-  if (m.frostTimer > 0) drawRain(ctx, m, enemy, view.time);
+  const companion = view.crowded && !enemy && m !== view.local;
+  if (m.frostTimer > 0) drawRain(ctx, m, enemy, view);
   if (m.greedTimer > 0) {
     const r = getMechTier(m).greedAuraRadius || SKILL_CONFIG.greedAuraRadius;
-    disk(ctx, m.x, m.y, r, '#fff79f14', '#ffda71a6', 2);
-    for (let i = 0; i < 9; i++) {
+    disk(ctx, m.x, m.y, r, companion ? null : '#fff79f14', enemy ? ENEMY : companion ? '#ffda7183' : '#ffda71c0', 2);
+    for (let i = 0; i < 9 && !companion; i++) {
       const a = i * TAU / 9 + view.time * .35;
       gem(ctx, m.x + r * Math.cos(a), m.y + r * Math.sin(a), 4, 9, col);
     }
   }
+  if (m.frenzyTimer > 0) {
+    const r = SKILL_CONFIG.frenzyZapRadius;
+    ctx.save();
+    ctx.translate(m.x, m.y);
+    disk(ctx, 0, 0, r, companion ? null : '#ffcc380c', enemy ? '#ff8064ce' : companion ? '#ffdb799a' : '#ffdb79cb', 2.5);
+    for (let i = 0; i < 5 && !companion; i++) {
+      ctx.rotate(TAU / 5);
+      polygon(ctx, [r - 16, 0, r, -7, r + 4, 0, r, 7], enemy ? ENEMY : '#ffd97a');
+    }
+    ctx.restore();
+  }
+}
+
+export function drawWarnings(ctx, m, view) {
+  const enemy = m.team !== view.team;
   if (m.landing && m.dashTimer > 0) {
     const { x, y, radius } = m.landing;
-    telegraph(ctx, x, y, radius, enemy, 1 - m.dashTimer / m.dashMaxTimer, m === view.local);
+    telegraph(ctx, x, y, radius, enemy, 1 - m.dashTimer / m.dashMaxTimer, m === view.local, m.landing.charged);
   }
   if (!enemy) return;
   const repeat = m.pulseCd > 0 && m.pulseTimer >= m.pulseCd && m.pulseCd <= ENEMY_ABILITY_TIMING.windup;
@@ -119,15 +142,17 @@ export function drawFootprint(ctx, actor, view) {
   const wet = isOnWater(view.world, m);
   ctx.save();
   if (actor.cover) ctx.clip(actor.cover.clear, 'evenodd');
+  if (wet) reflect(ctx, actor, view);
   ctx.translate(x, y);
+  drawSunShadow(ctx, m.heroIdx, angle, actor.pose, size, height);
   if (self && m.overlordBuffTimer > 0) {
     ctx.save();
     ctx.setLineDash([18, 17]);
     disk(ctx, 0, 0, FANG_REACH, null, '#ffdc6c89', 2.3);
     ctx.restore();
   }
-  halo(ctx, 3, 2, shadow, shadow * .74, '#061624', .9 - height / 380);
-  if (wet) {
+  halo(ctx, 0, 1, shadow * .84, shadow * .63, '#062126', .8 / (1 + height / 24));
+  if (wet && height < 30) {
     const wave = (view.time * 1.9 + m.heroIdx * .25) % 1;
     ctx.globalAlpha = .85 * (1 - wave);
     disk(ctx, 0, 0, 25 + 31 * wave, null, '#e2fcff', 2.6);
@@ -144,7 +169,7 @@ export function drawFootprint(ctx, actor, view) {
     ctx.stroke();
   }
   ctx.rotate(angle);
-  if (m.lastSpeed > 0 && (wet || m.hasteTimer > 0 || m.redBuffTimer > 0)) {
+  if (m.lastSpeed > 0 && height < 30 && (wet || m.hasteTimer > 0 || m.redBuffTimer > 0)) {
     for (const sign of [-1, 1]) polygon(ctx, [-6, sign * 9, -59, sign * 31, -25, sign * 12], wet ? '#c3fffaad' : '#fcd66b8c');
   }
   if (self) polygon(ctx, [39, -8, 53, 0, 39, 8, 42, 0], SELF, '#543419');
@@ -155,47 +180,64 @@ export function heroActor(target, view) {
   const self = target === view.local;
   const enemy = target.team !== view.team;
   const tier = getMechTier(target);
-  const size = (sizes[target.heroIdx] || 1) * (self ? 1 : .87) * (1 + tier.evoStage * .03);
+  const size = (sizes[target.heroIdx] || 1) * (self ? 1.18 : 1) * (1 + tier.evoStage * .03);
   const concealed = !enemy && view.world.isMechStealthedFrom(target, 1 - view.team);
   // Each side fields at most one of a given beast. The guest renders
   // flight from a short-lived cue without altering position prediction.
-  const flight = view.world.duelMode && view.world.castFlares.find(f =>
+  const flight = !target.motionSynced && view.world.duelMode && view.world.castFlares.find(f =>
     f.kind === 'landing' && f.team === target.team && f.heroIdx === target.heroIdx);
-  const motion = activity(target, view.time, flight);
+  const motion = beastMotion(target, view.time, flight);
   return { target, self, enemy, size, tier, concealed, cover: ridgeCover(target.x, target.y), ...motion };
 }
 
-function shield(ctx, m, col, time) {
+function shield(ctx, m, col) {
   const guarded = m.shieldTimer > 0;
+  const shell = guarded && m.ownSkill === 'shield';
   const radius = guarded ? 48 : 42;
+  const rim = shell ? '#ffdb70' : col;
   ctx.save();
   ctx.translate(0, -23);
   const dome = ctx.createRadialGradient(0, 0, 22, 0, 0, radius);
   dome.addColorStop(0, '#efffff00');
-  dome.addColorStop(.73, col + '31');
-  dome.addColorStop(1, col + '96');
-  disk(ctx, 0, 0, radius, dome, col, 1.9);
+  dome.addColorStop(.73, rim + '19');
+  dome.addColorStop(1, rim + '94');
+  disk(ctx, 0, 0, radius, dome, rim, 2.1);
   if (guarded) {
-    ctx.rotate(time * .74);
-    for (let i = 0; i < Math.max(1, m.shieldCharges || 0); i++) {
-      gem(ctx, -radius, 0, 5, 10, col);
-      ctx.rotate(TAU / (m.shieldCharges || 1));
+    // One inset per remaining block. A gilded shell turns bolts back,
+    // a blue or red shield on a companion simply absorbs them.
+    const n = Math.max(1, Math.min(3, m.shieldCharges || 1));
+    ctx.rotate((n - 1) * .235);
+    for (let i = 0; i < n; i++) {
+      polygon(ctx, [-10, 41, 0, 34, 10, 41, 9, 51, 0, 56, -9, 51],
+        shell ? '#875111' : '#163949', rim, 2.3);
+      gem(ctx, 0, 45, 4.5, 7, rim, '#fffad2');
+      ctx.rotate(-.47);
     }
   }
   ctx.restore();
 }
 
-function enchantment(ctx, m, t) {
+function enchantment(ctx, m, t, quiet) {
   const ice = m.voltStunTimer > 0;
   const blade = m.spellbladeTimer > 0;
   const boost = m.blueBuffTimer > 0 || m.redBuffTimer > 0 || m.overlordBuffTimer > 0 ||
     m.tyrantBuffTimer > 0;
   if (!blade && !boost && !ice) return;
-  const light = ice ? '#c6f5ff' : blade ? '#ffcf66' :
+  // Slow is a movement cue. Keep the shards down around the feet and
+  // away from the face, the shield counter and the next incoming bolt.
+  if (ice) {
+    for (const sign of [-1, 1]) {
+      gem(ctx, sign * 32, 4, 3.4, 8, '#a7e8ff', '#eaffff');
+      if (!quiet) gem(ctx, sign * 24, 9, 2.5, 5, '#74c9fc', '#c4f6ff');
+    }
+    return;
+  }
+  if (quiet && !blade) return;
+  const light = blade ? '#ffcf66' :
     m.redBuffTimer > 0 || m.tyrantBuffTimer > 0 ? '#ff8a5a' : '#66fdff';
-  for (let i = 0; i < (ice ? 6 : 3); i++) {
-    const a = i * TAU / (ice ? 6 : 3) + t * (ice ? .76 : 3.5);
-    gem(ctx, Math.cos(a) * 32, Math.sin(a) * 11 - (ice ? 8 : 18), 2.4, ice ? 9 : 4.4, light, light);
+  for (let i = 0; i < 3; i++) {
+    const a = i * TAU / 3 + t * 3.5;
+    gem(ctx, Math.cos(a) * 32, Math.sin(a) * 11 - 18, 2.4, 4.4, light, light);
   }
 }
 
@@ -208,7 +250,7 @@ export function drawHero(ctx, actor, view) {
     ctx.save();
     ctx.clip(actor.cover.clear, 'evenodd');
   }
-  paintFigure(ctx, actor, view, 1);
+  paintFigure(ctx, actor, view, actor.opacity ?? 1);
   if (actor.cover) ctx.restore();
 }
 
@@ -218,14 +260,23 @@ function paintFigure(ctx, actor, view, opacity) {
   ctx.globalAlpha = opacity;
   stand(ctx, m.x, m.y, height);
   ctx.scale(size, size);
-  if (self) halo(ctx, 0, -14, 62, 52, '#fff187', .56);
+  if (self) halo(ctx, 0, -14, 62, 52, '#fff187', .43);
+  if (m.landing?.charged) {
+    halo(ctx, 0, -16, 64, 69, '#a284ff', .94);
+    polygon(ctx, [-36, -51, -27, -19, -40, -25, -22, 0, -30, -16, -17, -14],
+      '#fff5c9', '#ab89ff', 2);
+    polygon(ctx, [22, -11, 37, -36, 32, -19, 46, -23, 30, 0, 35, -15], '#fff5c9', '#ab89ff', 2);
+  }
   const ghost = m.ghostTimer > 0;
-  if (ghost || concealed) ctx.globalAlpha *= ghost ? .48 : .73;
+  if (ghost) {
+    halo(ctx, 0, -21, 58, 46, '#59ddff', .63);
+    ctx.globalAlpha *= self ? .75 : .56;
+  } else if (concealed) ctx.globalAlpha *= self ? .87 : .73;
   drawFigure(ctx, m.heroIdx, angle, pose);
   ctx.globalAlpha = opacity;
-  if (m.shieldTimer > 0 || m.spawnProtectTimer > 0) shield(ctx, m, teamPalette(m.team, view.team).light, view.time);
+  if (m.shieldTimer > 0 || m.spawnProtectTimer > 0) shield(ctx, m, teamPalette(m.team, view.team).light);
   if (m.hitFlashTimer > 0 && !view.reduced) halo(ctx, 0, -24, 42, 37, '#ffbd8b', Math.min(.7, m.hitFlashTimer * 3));
-  enchantment(ctx, m, view.time);
+  enchantment(ctx, m, view.time, view.reduced || (view.crowded && !self));
   if (m.overlordBuffTimer > 0) drawFang(ctx, 46, -22, .56);
   ctx.restore();
 }
@@ -241,55 +292,90 @@ export function drawFoxSpirit(ctx, dc, view) {
 }
 
 export function drawAfterimages(ctx, w, view) {
-  if (view.reduced) return;
+  if (view.reduced || view.crowded) return;
   for (const echo of w.afterimages) {
-    if (!view.inView(echo.x, echo.y)) continue;
+    if (echo.life > echo.maxLife * .76 || !view.inView(echo.x, echo.y)) continue;
     if (echo.team !== view.team && !view.visible.some(m => m.id === echo.owner)) continue;
     ctx.save();
     stand(ctx, echo.x, echo.y, echo.height);
-    ctx.globalAlpha = .16 * echo.life / echo.maxLife;
-    drawFigure(ctx, echo.heroIdx, echo.angle, 7, .92);
+    ctx.globalAlpha = .13 * echo.life / echo.maxLife;
+    drawFigure(ctx, echo.heroIdx, echo.angle, echo.pose ?? 7, .99);
     ctx.restore();
   }
+}
+
+// Only needed when several bodies line up at the same projected height.
+// Keep the health bar near the shoulders, on the side away from the pilot.
+function sidePlate(view, m, x, y, foot, size) {
+  const scale = view.textScale;
+  const away = x < view.local?.x ? -1 : 1;
+  const shoulder = foot - 25 * size;
+  for (const top of [y, y - 18 * scale, foot + 24 * scale, shoulder, y - 36 * scale, foot + 46 * scale]) {
+    for (const sign of [away, -away]) {
+      const side = x + sign * (31 * size + 45 * scale);
+      if (roomForLabel(view, side, top, 42, 5, 10, m)) return { x: side, y: top };
+    }
+  }
+  return null;
 }
 
 export function drawHeroTags(ctx, actors, view) {
   const placed = [];
   view.bars = placed;
   const scale = view.textScale;
-  // Reserve the pilot's silhouette first. A foreground companion's name
-  // can tuck below its feet instead of floating far above the wrong beast.
-  if (actors[0]?.self) {
-    const { height, target } = actors[0];
-    placed.push({ x: target.x, y: target.y * GROUND_SCALE - height * RISE_SCALE - 27, body: true });
+  // Protect every body from tower tags. Give the pilot first pick,
+  // and never sacrifice their own health bar to protect another name.
+  for (const { target, height, size } of actors) {
+    const extent = size / scale;
+    placed.push({
+      x: target.x, y: target.y * GROUND_SCALE - height * RISE_SCALE - 25 * size, body: target,
+      halfWidth: 32 * extent, above: 25 * extent, below: 24 * extent,
+    });
   }
   for (const actor of actors) {
     const { target: m, self, enemy, tier, height, size, concealed } = actor;
-    const x = fitLabelX(view, m.x, self ? 46 : 42);
+    let x = fitLabelX(view, m.x, self ? 46 : 42);
     if (x === null) continue;
     const foot = m.y * GROUND_SCALE - height * RISE_SCALE;
     const y = foot - Math.max(56, size * 69);
-    const clash = (v, compact = false) =>
-      !labelFits(view, x, v, 42, self ? 42 : compact ? 5 : 20, 10) ||
-      placed.some(p => !(self && p.body) &&
-        Math.abs(x - p.x) < (p.body ? 34 + 38 * scale : 79 * scale) &&
-        Math.abs(v - p.y) < (p.body ? 28 + 13 * scale : (compact ? 14 : 27) * scale));
-    const gap = scale * 28;
+    const halfWidth = self ? 46 : 42;
+    const above = self ? 42 : 19;
+    const gap = scale * 31;
     const below = foot + (self ? 57 : 32) * scale;
     let labelY = y;
-    let compact = false;
-    if (clash(y)) {
-      const position = [y - gap, below, y - gap * 2, below + gap].find(v => !clash(v));
-      compact = position == null;
-      labelY = position ?? [y, below, y - gap, below + gap].find(v => !clash(v, true));
-      if (labelY == null) continue;
+    let compact = false, shifted = false;
+    if (!roomForLabel(view, x, y, halfWidth, above, 10, m)) {
+      const options = [y - gap, below, y - gap * 2, below + gap];
+      labelY = options.find(v => roomForLabel(view, x, v, halfWidth, above, 10, m));
+      if (labelY == null) {
+        // A contact at the edge of the HUD can squeeze a name out.
+        // Keep the pilot first, preserve health and team cues for others.
+        compact = !self;
+        options.unshift(y);
+        labelY = options.find(v => roomForLabel(view, x, v, halfWidth, compact ? 5 : above, 10, m, self));
+        if (labelY == null) {
+          const side = !self && sidePlate(view, m, x, y, foot, size);
+          if (!side) continue;
+          x = side.x;
+          labelY = side.y;
+          shifted = true;
+        }
+      }
     }
-    placed.push({ x, y: labelY });
+    placed.push({ x, y: labelY, halfWidth, above: compact ? 5 : above, below: 10 });
     const name = self && m.name === '我' ? HERO_ROSTER[m.heroIdx]?.name : m.name || HERO_ROSTER[m.heroIdx]?.name;
     const hidden = concealed ? ' · 隐' : '';
     ctx.save();
     stand(ctx, x, labelY / GROUND_SCALE);
-    if (labelY < y && Math.abs(x - view.local?.x) > 47) {
+    if (shifted) {
+      const sign = Math.sign(m.x - x);
+      ctx.strokeStyle = enemy ? '#ff9f8cdb' : '#86dfecdf';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(sign * 32 * scale, 3 * scale);
+      ctx.lineTo(m.x - x - sign * 19 * size, foot - 26 * size - labelY);
+      ctx.stroke();
+    } else if (labelY < y && Math.abs(x - view.local?.x) > 47) {
       ctx.strokeStyle = '#e9f0e993';
       ctx.lineWidth = 1.2;
       ctx.beginPath();

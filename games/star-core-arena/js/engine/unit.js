@@ -1,5 +1,4 @@
 import {
-  ARENA_OBSTACLES,
   CONTROL_TUNING,
   CORE_MODULES,
   DEFAULT_HERO_IDX,
@@ -18,7 +17,8 @@ import {
 } from '../core/constants.js';
 import { clamp, normalizeAngle } from '../core/math.js';
 import { getMechLength, getMechTier, skillCooldown } from '../core/roster.js';
-import { predictKnockback, resolveObstacleCollision, resolveStructureCollision, traceDisplacement } from '../core/valley.js';
+import { settleFooting, slideStride } from '../core/footing.js';
+import { dashEnd, holdsGround, predictKnockback, resolveObstacleCollision, resolveStructureCollision, stopAtBody } from '../core/valley.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 
 export { isMechIntangible, getMechLength, getMechTier, resolveObstacleCollision, resolveStructureCollision };
@@ -401,6 +401,7 @@ export function createMech({
     dashTimer: 0,
     landing: null,
     dashMaxTimer: 0,
+    overfly: false,
     dashWallPass: false,
 
     barrageCd: 0,
@@ -417,9 +418,7 @@ export function createMech({
     pulsePushTime: 0,
     waterThreshold: null,
     waterPushes: 0,
-    pulseContactGrace: 0,
-    pulsePlayerSafe: undefined,
-    pulseSafeOwnerId: null,
+    pushSourceId: null,
 
     portalCd: 0,
     grazeCooldowns: new Map(),
@@ -463,7 +462,9 @@ export function triggerUnitDash(world, mech, angle, dist, duration = 0.18, opts 
   mech.targetAngle = a;
   mech.dirX = Math.cos(a);
   mech.dirY = Math.sin(a);
-  const landing = traceDisplacement(world, mech, a, dist, opts.wallPass);
+  const landing = dashEnd(world, mech, a, dist, opts);
+  mech.overfly = Boolean(opts.overfly);
+  mech.shortGlide = !!opts.waterDashDist && dist < opts.waterDashDist;
   mech.dashVx = (landing.x - mech.x) / dur;
   mech.dashVy = (landing.y - mech.y) / dur;
   mech.dashTimer = dur;
@@ -478,23 +479,26 @@ export function triggerUnitDash(world, mech, angle, dist, duration = 0.18, opts 
 export function stepUnitDash(world, mech, dt) {
   if (!mech || (mech.dashTimer || 0) <= 0 || !(dt > 0)) return false;
   const prevStep = Math.floor(mech.dashTimer * 35);
+  const x = mech.x, y = mech.y;
   const step = Math.min(dt, mech.dashTimer);
   const minB = HEAD_R + 6;
   mech.x = clamp(mech.x + (mech.dashVx || 0) * step, minB, WORLD_W - minB);
   mech.y = clamp(mech.y + (mech.dashVy || 0) * step, minB, WORLD_H - minB);
   if (!mech.dashWallPass) {
-    resolveObstacleCollision(mech);
+    resolveObstacleCollision(mech, world?.obstacles);
     if (world?.structures) resolveStructureCollision(mech, world.structures);
   }
-  mech.dashTimer = Math.max(0, mech.dashTimer - dt);
+  const blocked = holdsGround(mech) && stopAtBody(world, mech, x, y, mech);
+  mech.dashTimer = blocked ? 0 : Math.max(0, mech.dashTimer - dt);
   if (world?.addAfterimage && Math.floor(mech.dashTimer * 35) !== prevStep) {
     world.addAfterimage(mech, 0.22);
   }
   if (mech.dashTimer === 0) {
+    mech.overfly = false;
     mech.dashVx = 0;
     mech.dashVy = 0;
     if (mech.dashWallPass) {
-      resolveObstacleCollision(mech, ARENA_OBSTACLES, { force: true });
+      resolveObstacleCollision(mech, world?.obstacles, { force: true });
       if (world?.structures) resolveStructureCollision(mech, world.structures, { force: true });
       mech.dashWallPass = false;
     }
@@ -536,7 +540,7 @@ export function computeTurnRate(mech, baseSpeed, speed, frostFx = { frosted: fal
   return TURN_RATE * CONTROL_TUNING.playerTurnGain * speedGain * frenzyTurn * frostTurn;
 }
 
-export function stepMechTurnAndMove(mech, dt, baseSpeed, frostFx, desiredAngle, moveThrottle = 1, structures = null) {
+export function stepMechTurnAndMove(mech, dt, baseSpeed, frostFx, desiredAngle, moveThrottle = 1, structures = null, world = null) {
   const throttle = Number.isFinite(moveThrottle) ? clamp(moveThrottle, 0, 1) : 1;
   const maxSpeed = computeMechSpeed(mech, baseSpeed, frostFx);
   const isCompactHuman = mech.kind !== 'bot' && (!mech.body || mech.body.length === 0);
@@ -555,6 +559,7 @@ export function stepMechTurnAndMove(mech, dt, baseSpeed, frostFx, desiredAngle, 
     return 0;
   }
 
+  const x = mech.x, y = mech.y;
   const speed = maxSpeed * throttle;
   const minB = HEAD_R + 6;
   if (isCompactHuman) {
@@ -570,8 +575,9 @@ export function stepMechTurnAndMove(mech, dt, baseSpeed, frostFx, desiredAngle, 
     mech.x = clamp(mech.x + mech.dirX * speed * dt, minB, WORLD_W - minB);
     mech.y = clamp(mech.y + mech.dirY * speed * dt, minB, WORLD_H - minB);
   }
-  resolveObstacleCollision(mech);
+  resolveObstacleCollision(mech, world?.obstacles);
   if (structures) resolveStructureCollision(mech, structures);
+  if (world) slideStride(world, mech, x, y);
 
   if (mech.body && mech.body.length > 0) {
     if (!mech.trail || mech.trail.length === 0) {
@@ -591,8 +597,8 @@ export function stepMechTurnAndMove(mech, dt, baseSpeed, frostFx, desiredAngle, 
     }
     syncBodyToTrail(mech.trail, mech.body);
   }
-  mech.lastSpeed = speed;
-  return speed;
+  mech.lastSpeed = world && dt > 0 ? Math.min(speed, Math.hypot(mech.x - x, mech.y - y) / dt) : speed;
+  return mech.lastSpeed;
 }
 
 export function queuePulseKnockback(mech, source, strength, radius, sourceId = null, world = null) {
@@ -603,8 +609,8 @@ export function queuePulseKnockback(mech, source, strength, radius, sourceId = n
   mech.pulsePushY = end.y - mech.y;
   // Credit only extra travel beyond a dry push. A wall, death or a
   // second impact can stop the victim before the water makes a difference.
-  mech.waterThreshold = wet && sourceId != null && sourceId === world?.localMechId
-    ? strength + .01 : null;
+  mech.waterThreshold = wet && strength > 0 && sourceId != null && sourceId === world?.localMechId
+    ? Math.abs(strength) + .01 : null;
   if (wet) {
     const splash = world?.addCastFlare?.(mech.x, mech.y, '#90ffef', angle, 'wake', .36);
     const distance = Math.hypot(mech.pulsePushX, mech.pulsePushY);
@@ -614,19 +620,17 @@ export function queuePulseKnockback(mech, source, strength, radius, sourceId = n
     });
   }
   mech.pulsePushTime = 0.24;
-  mech.pulseContactGrace = 0.55;
-  mech.pulsePlayerSafe = true;
-  if (sourceId !== null) {
-    mech.pulseSafeOwnerId = sourceId;
-  }
+  mech.pushSourceId = sourceId;
   return true;
 }
 
-export function advancePulseKnockback(mech, dt, targetOrMechs = null, structures = null) {
+export function advancePulseKnockback(mech, dt, targetOrMechs = null, structures = null, world = null) {
   if ((mech.pulsePushTime || 0) > 0) {
     const fraction = Math.min(1, dt / mech.pulsePushTime);
     const body = mech.body || [];
-    const trail = mech.trail;
+    // Only a segmented body uses a trail as geometry. A single figure's
+    // trail may still contain its old spawn point on the far map edge.
+    const trail = body.length ? mech.trail : null;
     const isRing = Boolean(trail && typeof trail.getX === 'function');
     let minX = mech.x;
     let maxX = mech.x;
@@ -657,12 +661,17 @@ export function advancePulseKnockback(mech, dt, targetOrMechs = null, structures
         if (p.y > maxY) maxY = p.y;
       }
     }
-    const margin = HEAD_R + 8;
-    const dx = Math.max(Math.min(0, margin - minX), Math.min(Math.max(0, WORLD_W - margin - maxX), mech.pulsePushX * fraction));
-    const dy = Math.max(Math.min(0, margin - minY), Math.min(Math.max(0, WORLD_H - margin - maxY), mech.pulsePushY * fraction));
+    const margin = HEAD_R + 6;
+    let dx = Math.max(Math.min(0, margin - minX), Math.min(Math.max(0, WORLD_W - margin - maxX), mech.pulsePushX * fraction));
+    let dy = Math.max(Math.min(0, margin - minY), Math.min(Math.max(0, WORLD_H - margin - maxY), mech.pulsePushY * fraction));
     const startX = mech.x, startY = mech.y;
     mech.x += dx;
     mech.y += dy;
+    if (world && holdsGround(mech) && stopAtBody(world, mech, startX, startY, mech)) {
+      mech.pulsePushTime = 0;
+      dx = mech.x - startX;
+      dy = mech.y - startY;
+    }
     for (let i = 0; i < body.length; i++) {
       body[i].x += dx;
       body[i].y += dy;
@@ -679,14 +688,15 @@ export function advancePulseKnockback(mech, dt, targetOrMechs = null, structures
     mech.pulsePushY *= 1 - fraction;
     mech.pulsePushTime = Math.max(0, mech.pulsePushTime - dt);
     if (dx !== 0 || dy !== 0) {
-      resolveObstacleCollision(mech);
+      resolveObstacleCollision(mech, world?.obstacles);
       if (structures) resolveStructureCollision(mech, structures);
+      if (world) settleFooting(world, mech);
       if (mech.waterThreshold != null) {
         mech.waterThreshold -= Math.hypot(mech.x - startX, mech.y - startY);
         if (mech.waterThreshold <= 0) {
           const caster = Array.isArray(targetOrMechs)
-            ? targetOrMechs.find(m => m.id === mech.pulseSafeOwnerId) : targetOrMechs;
-          if (caster && caster.id === mech.pulseSafeOwnerId) caster.waterPushes = (caster.waterPushes || 0) + 1;
+            ? targetOrMechs.find(m => m.id === mech.pushSourceId) : targetOrMechs;
+          if (caster && caster.id === mech.pushSourceId) caster.waterPushes = (caster.waterPushes || 0) + 1;
           mech.waterThreshold = null;
         }
       }
@@ -696,49 +706,9 @@ export function advancePulseKnockback(mech, dt, targetOrMechs = null, structures
       }
     }
   }
-  mech.pulseContactGrace = Math.max(0, (mech.pulseContactGrace || 0) - dt);
-
-  if (mech.pulsePlayerSafe && mech.pulseContactGrace === 0 && targetOrMechs) {
-    let clearPt = null;
-    if (Array.isArray(targetOrMechs)) {
-      if (mech.pulseSafeOwnerId != null) {
-        for (let i = 0; i < targetOrMechs.length; i++) {
-          if (targetOrMechs[i].id === mech.pulseSafeOwnerId) {
-            clearPt = targetOrMechs[i];
-            break;
-          }
-        }
-      }
-    } else if (Number.isFinite(targetOrMechs.x) && Number.isFinite(targetOrMechs.y)) {
-      clearPt = targetOrMechs;
-    }
-    let allClear = true;
-    if (clearPt) {
-      const safeDist = HEAD_R * 2 + 16;
-      const safeDist2 = safeDist * safeDist;
-      const hdx = mech.x - clearPt.x;
-      const hdy = mech.y - clearPt.y;
-      if (hdx * hdx + hdy * hdy <= safeDist2) {
-        allClear = false;
-      } else {
-        const body = mech.body;
-        if (body) {
-          for (let i = 0; i < body.length; i++) {
-            const p = body[i];
-            const dx = p.x - clearPt.x;
-            const dy = p.y - clearPt.y;
-            if (dx * dx + dy * dy <= safeDist2) {
-              allClear = false;
-              break;
-            }
-          }
-        }
-      }
-    }
-    if (allClear) {
-      mech.pulsePlayerSafe = false;
-      mech.pulseSafeOwnerId = null;
-    }
+  if (!mech.pulsePushTime) {
+    mech.pushSourceId = null;
+    mech.waterThreshold = null;
   }
 }
 

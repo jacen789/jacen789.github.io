@@ -1,4 +1,5 @@
 import {
+  BEAST_SPACING,
   CORE_MODULES,
   HEAD_R,
   MOBA_BUFF_CONFIG,
@@ -10,13 +11,13 @@ import {
   WORLD_W,
 } from '../core/constants.js';
 import { clamp, normalizeAngle } from '../core/math.js';
+import { holdsGround } from '../core/valley.js';
+import { settleFooting } from '../core/footing.js';
 import { isSameTeam } from '../core/roster.js';
 import {
   getMechTier,
   isMechIntangible,
   queuePulseKnockback,
-  resolveObstacleCollision,
-  resolveStructureCollision,
 } from './unit.js';
 import {
   bounceMechOnCrash,
@@ -198,7 +199,10 @@ export function damageMech(world, target, amount, attackerId = null, reason = '�
     if (opts.volley) {
       const hits = (opts.volley.get(target.id) || 0) + 1;
       opts.volley.set(target.id, hits);
-      attacker.featHits = Math.max(attacker.featHits || 0, hits);
+      if (attacker.ownSkill === 'ghost') attacker.clawHits = Math.max(attacker.clawHits || 0, hits);
+      else attacker.featHits = Math.max(attacker.featHits || 0, hits);
+    } else if (opts.feat === 'talon') {
+      attacker.talonHits = (attacker.talonHits || 0) + 1;
     } else if (opts.feat && opts.feat === attacker.ownSkill) {
       attacker.featHits = (attacker.featHits || 0) + 1;
     }
@@ -271,7 +275,7 @@ export function damageMech(world, target, amount, attackerId = null, reason = '�
 
   if (target.hp > 0) {
     if (opts.bounceOnSurvive) {
-      bounceMechOnCrash(target, Boolean(opts.hitWall), opts.sourcePt || null);
+      bounceMechOnCrash(target, Boolean(opts.hitWall), opts.sourcePt || null, world);
     }
     return { killed: false, dmg };
   }
@@ -290,40 +294,8 @@ export function resolveMechCollision(world, mech) {
     mech.y = clamp(mech.y, margin, maxY);
   }
 
+  settleFooting(world, mech);
   if (isMechIntangible(mech)) return;
-
-  const minSep = HEAD_R * 2 - 2;
-  const minSep2 = minSep * minSep;
-  for (let i = 0; i < world.mechs.length; i++) {
-    const other = world.mechs[i];
-    if (!other || other === mech || other.dead || isMechIntangible(other)) continue;
-    // A dash crosses footprints. Ground separation from *either* unit used
-    // to shove a stationary target ahead of a leap, reversing the impact.
-    // Hostile attacks can still hit the caster during the wind-up.
-    if (mech.dashTimer > 0 || other.dashTimer > 0) continue;
-    if ((mech.pulsePlayerSafe && mech.pulseSafeOwnerId === other.id) || (other.pulsePlayerSafe && other.pulseSafeOwnerId === mech.id)) {
-      continue;
-    }
-    const dx = mech.x - other.x;
-    const dy = mech.y - other.y;
-    if (Math.abs(dx) >= minSep || Math.abs(dy) >= minSep) continue;
-    const d2 = dx * dx + dy * dy;
-    if (d2 >= minSep2) continue;
-    const dist = Math.sqrt(d2);
-    const nx = dist > 1e-4 ? dx / dist : (mech.id < other.id ? -1 : 1);
-    const ny = dist > 1e-4 ? dy / dist : 0;
-    const push = (minSep - dist) * 0.45;
-    mech.x = clamp(mech.x + nx * push, margin, maxX);
-    mech.y = clamp(mech.y + ny * push, margin, maxY);
-    other.x = clamp(other.x - nx * push, margin, maxX);
-    other.y = clamp(other.y - ny * push, margin, maxY);
-    resolveObstacleCollision(mech);
-    resolveObstacleCollision(other);
-    if (world.structures) {
-      resolveStructureCollision(mech, world.structures);
-      resolveStructureCollision(other, world.structures);
-    }
-  }
 
   const headHit = HEAD_R * 2 - 3;
   const headHit2 = headHit * headHit;
@@ -358,53 +330,41 @@ export function resolveMechCollision(world, mech) {
   }
 }
 
-export function checkGraze(world, mech, dt) {
+// A graze is a lateral stride beside an opponent. Holding a line, running
+// straight into it or staying in contact must not farm XP or cooldowns.
+export function checkGraze(world, mech, dt, fromX, fromY) {
   if (!mech || mech.dead || !mech.grazeCooldowns) return;
-  for (const [otherId, cd] of mech.grazeCooldowns.entries()) {
-    const next = cd - dt;
-    if (next <= 0) mech.grazeCooldowns.delete(otherId);
-    else mech.grazeCooldowns.set(otherId, next);
+  const range = BEAST_SPACING + SKILL_CONFIG.grazeDist;
+  const release = range + SKILL_CONFIG.grazeDist;
+  for (const [id, cd] of mech.grazeCooldowns) {
+    if (cd > dt) {
+      mech.grazeCooldowns.set(id, cd - dt);
+      continue;
+    }
+    const other = world.mechs.find(m => m.id === id);
+    if (!other || other.dead || Math.hypot(mech.x - other.x, mech.y - other.y) > release) {
+      mech.grazeCooldowns.delete(id);
+    }
   }
-  if (isMechIntangible(mech)) return;
-
-  const cdRefund = SKILL_CONFIG.grazeCdRefund || 0.45;
-  const gR = HEAD_R + SEG_R + SKILL_CONFIG.grazeDist;
-  const gR2 = gR * gR;
-  const coreGrazeR = HEAD_R * 2 + SKILL_CONFIG.grazeDist + 10;
-  const coreGrazeR2 = coreGrazeR * coreGrazeR;
+  if (fromX == null || isMechIntangible(mech) || !holdsGround(mech)) return;
+  const dx = mech.x - fromX, dy = mech.y - fromY;
+  const stride2 = dx * dx + dy * dy;
+  if (stride2 < .0001) return;
   for (const other of world.mechs) {
-    if (!other || other === mech || other.dead || isSameTeam(mech, other) || isMechIntangible(other)) continue;
-    if ((mech.grazeCooldowns.get(other.id) || 0) > 0) continue;
-    let close = false;
-    const hdx = mech.x - other.x;
-    const hdy = mech.y - other.y;
-    if (Math.abs(hdx) <= coreGrazeR && Math.abs(hdy) <= coreGrazeR && hdx * hdx + hdy * hdy <= coreGrazeR2) {
-      close = true;
+    if (other === mech || isSameTeam(mech, other) || isMechIntangible(other) ||
+        !holdsGround(other) || mech.grazeCooldowns.has(other.id)) continue;
+    const x = other.x - mech.x, y = other.y - mech.y;
+    const d2 = x * x + y * y;
+    if (d2 > range * range || (x * dx + y * dy) ** 2 > stride2 * d2 * .5) continue;
+    mech.grazeCooldowns.set(other.id, SKILL_CONFIG.grazeCd);
+    refundCasterCd(mech, SKILL_CONFIG.grazeCdRefund);
+    growMech(world, mech, SKILL_CONFIG.grazeGrowth, 1);
+    world.spawnBurst(mech.x, mech.y, 1, 5);
+    if (mech.id === world.localMechId) {
+      world.pushSound('graze');
+      world.addPopup(mech.x, mech.y, '擦身', '#7dd3fc', 0.95, 0.78);
     }
-    if (!close && other.body) {
-      for (let b = 0; b < other.body.length; b++) {
-        const s = other.body[b];
-        const dx = mech.x - s.x;
-        const dy = mech.y - s.y;
-        if (Math.abs(dx) <= gR && Math.abs(dy) <= gR && dx * dx + dy * dy <= gR2) {
-          close = true;
-          break;
-        }
-      }
-    }
-    if (close) {
-      mech.grazeCooldowns.set(other.id, SKILL_CONFIG.grazeCd);
-      refundCasterCd(mech, cdRefund);
-      growMech(world, mech, SKILL_CONFIG.grazeGrowth || 1, 1);
-      world.spawnBurst(mech.x, mech.y, 1, 5);
-      if (mech.id === world.localMechId) {
-        world.pushSound('graze');
-        world.addPopup(mech.x, mech.y, '闪避', '#7dd3fc', 0.95, 0.78);
-      }
-      if (mech.playerId >= 0) {
-        world.pushNetFx('graze', mech.playerId, mech.x, mech.y);
-      }
-      break;
-    }
+    if (mech.playerId >= 0) world.pushNetFx('graze', mech.playerId, mech.x, mech.y);
+    break;
   }
 }

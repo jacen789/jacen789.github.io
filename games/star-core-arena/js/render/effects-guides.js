@@ -1,9 +1,12 @@
 import { HEAD_R, SKILL_CONFIG, getHeroKit } from '../core/constants.js';
 import { raycastWallHit } from '../core/math.js';
 import { getMechTier } from '../core/roster.js';
-import { findAutoAimAngle, getSkillAimSpec, isMechIntangible, launchEchoes, salvoTarget, shotEnd, shotOrigin, steerEcho, tacticalDirection } from '../core/skill-targeting.js';
-import { GROUND_SCALE, hasLandingImpact, predictKnockback, pulseStrength, traceDisplacement, viewSign } from '../core/valley.js';
-import { ALLY, ENEMY, INK, SELF, TAU, beam, disk, gem, polygon } from './space.js';
+import {
+  currentEnd, findAutoAimAngle, fireSteps, getSkillAimSpec, huntingPoint, isMechIntangible,
+  launchEchoes, salvoTarget, shotEnd, songRelay, steerEcho, tacticalDirection, volleyPath,
+} from '../core/skill-targeting.js';
+import { GROUND_SCALE, dashEnd, hasLandingImpact, predictKnockback, pulseStrength, viewSign } from '../core/valley.js';
+import { ALLY, ENEMY, INK, SELF, TAU, beam, disk, exposedArcs, gem, polygon } from './space.js';
 
 function arrow(ctx, start, end, color, width = 7, dryReach = null) {
   const dx = end.x - start.x, dy = end.y - start.y;
@@ -30,19 +33,44 @@ function volley(ctx, world, pilot, spec, sk, angle) {
   const tier = getMechTier(pilot);
   const fish = spec.id === 'barrage_q' || spec.id === 'barrage';
   const count = fish ? tier.barrageCount || SKILL_CONFIG.barrageCount : sk.count || 1;
-  const spread = sk.spread || SKILL_CONFIG.barrageSpread;
-  const start = shotOrigin(pilot, angle, sk.basic);
-  // Show individual lanes, including the gap between the central ice
-  // shards. A filled cone promises hits where no arrow will actually go.
+  let focusVisible = false;
   for (let i = 0; i < count; i++) {
-    const a = angle + (i - .5 * (count - 1)) * spread;
-    const end = shotEnd(world, start, a, spec.range, sk.radius || SKILL_CONFIG.barrageRadius, spec.wallPierce, sk.id === 'sniper' ? 16 : 12);
-    beam(ctx, start.x, start.y, end.x, end.y, spec.color, count < 2 ? 14 : 7, .8);
+    const start = volleyPath(world, pilot, sk, angle, i, count);
+    const end = shotEnd(world, start, start.angle, spec.range, sk.radius || SKILL_CONFIG.barrageRadius,
+      spec.wallPierce, sk.id === 'sniper' ? 16 : 12);
+    if (sk.focus && i === Math.floor(count / 2)) focusVisible = end.dist >= sk.focus;
+    beam(ctx, start.x, start.y, end.x, end.y, spec.color, count === 1 ? 14 : sk.focus ? 5 : 7, .8);
     if (end.hit) {
       disk(ctx, end.x, end.y, 10, INK, ENEMY, 3);
       beam(ctx, end.x - 5, end.y + 5, end.x + 5, end.y - 5, ENEMY, 4, 1);
-    } else gem(ctx, end.x, end.y, 5, 9, SELF);
+    } else if (!sk.focus) gem(ctx, end.x, end.y, 5, 9, SELF);
   }
+  if (focusVisible) {
+    const x = pilot.x + Math.cos(angle) * sk.focus;
+    const y = pilot.y + Math.sin(angle) * sk.focus;
+    disk(ctx, x, y, sk.radius + HEAD_R, '#ffcf5e32', INK, 6);
+    disk(ctx, x, y, sk.radius + HEAD_R, null, SELF, 3);
+    gem(ctx, x, y, 7, 12, '#ffe792', INK);
+  }
+}
+
+function waterGuide(ctx, world, pilot, angle, range, radius) {
+  const end = currentEnd(world, pilot, angle, range);
+  ctx.save();
+  ctx.translate(pilot.x, pilot.y);
+  ctx.rotate(angle);
+  ctx.beginPath();
+  ctx.arc(0, 0, radius, Math.PI / 2, Math.PI * 1.5);
+  ctx.arc(end.dist, 0, radius, -Math.PI / 2, Math.PI / 2);
+  ctx.closePath();
+  ctx.fillStyle = '#39d6ef33';
+  ctx.fill();
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = ALLY;
+  ctx.stroke();
+  ctx.restore();
+  arrow(ctx, pilot, end, SELF, 7);
+  if (end.hit) disk(ctx, end.x, end.y, 11, INK, ENEMY, 3);
 }
 
 function echoGuides(ctx, world, pilot, angle) {
@@ -76,43 +104,15 @@ function outline(ctx, center, radius, color, supporting) {
   ctx.setLineDash([]);
 }
 
-// Only stroke arcs that are outside every other echo. Fill the circles
-// together with nonzero winding, so overlaps don't paint over the targets.
-export function exposedArcs(points, index, radius) {
-  const p = points[index];
-  const covered = [];
-  for (let j = 0; j < points.length; j++) {
-    if (j === index) continue;
-    const dx = points[j].x - p.x, dy = points[j].y - p.y;
-    const d = Math.hypot(dx, dy);
-    if (d >= radius * 2) continue;
-    if (d < .01) {
-      if (j < index) return [];
-      continue;
-    }
-    const half = Math.acos(d / (radius * 2));
-    const start = (Math.atan2(dy, dx) - half + TAU) % TAU;
-    const end = start + 2 * half;
-    covered.push([start, Math.min(end, TAU)]);
-    if (end > TAU) covered.push([0, end - TAU]);
-  }
-  const arcs = [];
-  let a = 0;
-  for (const [start, end] of covered.sort((u, v) => u[0] - v[0])) {
-    if (start > a) arcs.push([a, start]);
-    a = Math.max(end, a);
-  }
-  if (a < TAU) arcs.push([a, TAU]);
-  return arcs;
-}
+export { exposedArcs };
 
-function outlineEchoes(ctx, points, radius) {
+function outlineEchoes(ctx, points, radius, color = '#eed7ff') {
   ctx.beginPath();
   for (const p of points) {
     ctx.moveTo(p.x + radius, p.y);
     ctx.arc(p.x, p.y, radius, 0, TAU);
   }
-  ctx.fillStyle = '#af77fd1c';
+  ctx.fillStyle = color + '20';
   ctx.fill();
   ctx.beginPath();
   points.forEach((point, i) => {
@@ -125,9 +125,9 @@ function outlineEchoes(ctx, points, radius) {
   ctx.strokeStyle = INK + 'bf';
   ctx.stroke();
   ctx.lineWidth = 3.5;
-  ctx.strokeStyle = '#eed7ff';
+  ctx.strokeStyle = color;
   ctx.stroke();
-  for (let i = 1; i < points.length; i++) gem(ctx, points[i].x, points[i].y, 7, 13, '#a961f5');
+  for (const point of points) gem(ctx, point.x, point.y, 7, 11, color, INK);
 }
 
 function markCompanions(ctx, world, pilot, spec) {
@@ -146,7 +146,8 @@ function markCompanions(ctx, world, pilot, spec) {
 }
 
 export function impactPreview(world, pilot, sk, spec, end) {
-  const points = [hasLandingImpact(sk) ? end : pilot];
+  const drum = sk.kind === 'pulse_slam' && pilot.landing?.skill.id === 'pulse_e';
+  const points = [drum ? pilot.landing : hasLandingImpact(sk) ? end : pilot];
   if (sk.kind === 'shadow_blast') {
     // Activation consumes one's own echoes, newest first.
     for (let i = world.decoys.length - 1; i >= 0; i--) {
@@ -154,18 +155,22 @@ export function impactPreview(world, pilot, sk, spec, end) {
     }
   }
   const radius = spec.blastRadius;
-  let strength = sk.push || 0;
+  let strength = drum ? sk.landingPush : sk.push || 0;
   if (sk.kind === 'shadow_step') strength = 65;
   if (sk.id === 'pulse') strength = pulseStrength(pilot);
   if (sk.id === 'blaze') strength = 90;
   if (sk.id === 'greed' && radius) strength = SKILL_CONFIG.greedBlastPush;
+  // A leap can land behind its target. The vacated takeoff point must
+  // not stop a predicted push back towards where the caster used to be.
+  const departing = hasLandingImpact(sk) ? pilot : null;
   const pushes = [];
   if (strength) {
     for (const target of world.mechs) {
       if (target.team === pilot.team || isMechIntangible(target) || world.isMechStealthedFrom?.(target, pilot.team)) continue;
       for (const point of points) {
         if (Math.hypot(target.x - point.x, target.y - point.y) > radius) continue;
-        const dest = predictKnockback(world, target, point, strength, radius);
+        const pull = sk.kind === 'shadow_blast' && point !== pilot;
+        const dest = predictKnockback(world, target, point, pull ? -strength : strength, radius, pilot.team, departing);
         if (dest) pushes.push({ target, dest });
         break;
       }
@@ -228,7 +233,7 @@ export function drawAimGuides(ctx, world, pilot, aim) {
     return;
   }
   const sk = getHeroKit(pilot.heroIdx)[aim.slot];
-  const spec = getSkillAimSpec(pilot, aim.slot);
+  const spec = getSkillAimSpec(pilot, aim.slot, world);
   if (!sk) return;
   ctx.save();
   if (aim.cancelled) {
@@ -245,20 +250,46 @@ export function drawAimGuides(ctx, world, pilot, aim) {
     angle = target ? Math.atan2(target.y - pilot.y, target.x - pilot.x) : pilot.angle || 0;
   } else angle = findAutoAimAngle(world, pilot, spec.range);
   markCompanions(ctx, world, pilot, spec);
-  if (sk.id === 'decoy') {
+  if (sk.kind === 'current') {
+    waterGuide(ctx, world, pilot, angle, spec.range, sk.radius);
+  } else if (sk.kind === 'hunting_cry') {
+    const prey = huntingPoint(world, pilot, spec.range, sk);
+    outline(ctx, pilot, spec.range, ALLY, true);
+    if (prey) {
+      outline(ctx, prey, sk.radius, SELF, false);
+      gem(ctx, prey.x, prey.y, 8, 12, SELF, INK);
+    }
+  } else if (sk.id === 'decoy') {
     echoGuides(ctx, world, pilot, angle);
   } else if (spec.shape === 'line' || spec.shape === 'cone') {
     volley(ctx, world, pilot, spec, sk, angle);
   } else {
     const dash = spec.shape === 'dash';
-    const end = dash ? traceDisplacement(world, pilot, angle, spec.range, spec.wallPass) : pilot;
+    const end = dash ? dashEnd(world, pilot, angle, spec.range, sk, true) : pilot;
     const { points, pushes, radius, strength, danger } = impactPreview(world, pilot, sk, spec, end);
-    const supportive = sk.kind === 'team_shield' || ['greed', 'frenzy', 'shield'].includes(sk.id);
+    const supportive = ['team_shield', 'chorus', 'emp_screen'].includes(sk.kind) || ['greed', 'frenzy', 'shield'].includes(sk.id);
     if (supportive) outline(ctx, pilot, spec.teamRadius, ALLY, true);
+    if (sk.kind === 'chorus') {
+      const relay = songRelay(world, pilot, spec.teamRadius);
+      if (relay) {
+        const { via, ally } = relay;
+        arrow(ctx, pilot, via, ALLY);
+        arrow(ctx, via, ally, SELF);
+        disk(ctx, ally.x, ally.y, 35, '#fff5a824', SELF, 3);
+      }
+    }
+    if (sk.kind === 'mine_cluster') {
+      const steps = fireSteps(world, pilot, sk, angle);
+      const r = Math.round(sk.radius * getMechTier(pilot).scale);
+      outlineEchoes(ctx, steps, r, '#ffb450');
+    }
     if (points.length > 1) outlineEchoes(ctx, points, radius);
-    else if (radius) outline(ctx, points[0], radius, sk.id === 'frost' ? ALLY : SELF, false);
+    else if (radius && sk.kind !== 'mine_cluster') {
+      outline(ctx, points[0], radius, sk.id === 'frost' ? ALLY : SELF, false);
+    }
     if (dash) {
-      arrow(ctx, pilot, end, SELF, 11);
+      const extended = sk.waterDashDist && Math.hypot(end.x - pilot.x, end.y - pilot.y) > sk.dashDist + 2;
+      arrow(ctx, pilot, end, extended ? ALLY : SELF, 11, extended ? sk.dashDist : null);
       landingMarker(ctx, end, pilot.team, danger);
     }
     for (const { target, dest } of pushes) {

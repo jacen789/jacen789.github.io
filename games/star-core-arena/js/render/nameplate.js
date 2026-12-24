@@ -33,6 +33,20 @@ export function labelFits(view, x, depth, halfWidth, above, below) {
     top < b.y + b.h + 5 && bottom > b.y - 5);
 }
 
+// One set of projected bounds for bodies, HP bars, objectives and
+// floating damage. A landing changes height without changing its x/y.
+export function roomForLabel(view, x, y, halfWidth, above, below, owner = null, allowCover = false) {
+  if (!labelFits(view, x, y, halfWidth, above, below)) return false;
+  const scale = view.textScale;
+  for (const mark of view.bars || []) {
+    if (mark.body && (mark.body === owner || allowCover)) continue;
+    if (Math.abs(x - mark.x) < (halfWidth + mark.halfWidth + 2) * scale &&
+        y - mark.y < (above + mark.below + 1) * scale &&
+        mark.y - y < (below + mark.above + 1) * scale) return false;
+  }
+  return true;
+}
+
 export function drawNameplate(ctx, x, y, opts) {
   ctx.save();
   const {

@@ -444,8 +444,10 @@ test('dash skills produce dash motion, afterimages, castFlares, and skillBufferA
   for (let i = 0; i < 8; i++) bufWorld.simulate(1 / 60);
   assert.ok(caster.skillCooldowns[0] > 2, 'buffered skill should automatically cast when CD finishes');
   assert.equal(caster.skillBufferAims[0], null, 'skillBufferAims should clear after consumption');
-  const aimArrow = bufWorld.barrageArrows.find((a) => a.owner === caster.id);
-  assert.ok(aimArrow, 'frost Q volley should spawn after buffered trigger');
+  const stream = bufWorld.streams.find(s => s.owner === caster.id);
+  assert.ok(stream, 'the buffered dragon current should open as soon as it is ready');
+  assert.ok(Math.abs(Math.atan2(stream.dy, stream.dx) - 1.23) < 1e-6);
+  assert.ok(stream.y2 > stream.y1, 'the wave front travels in the buffered direction');
 });
 
 test('InputController Q/E/F hold-to-aim, Esc cancel, and cursor-aimed left click work cleanly', () => {

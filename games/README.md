@@ -10,6 +10,6 @@
 
 ## 修改与检查
 
-1. 在 [js/core](star-core-arena/js/core/) 维护神兽、技能和地面坐标。碰撞及命中归 [js/engine](star-core-arena/js/engine/)，画面与预瞄共用相同几何。联机需同步双方能观察到的变化。
+1. [神兽站位](star-core-arena/js/core/footing.js)、[出招预瞄](star-core-arena/js/core/skill-targeting.js)和[动作高度](star-core-arena/js/core/beast-motion.js)独立计算。[战斗模拟](star-core-arena/js/engine/)与画面共用地形、轨迹和落点。联机需同步双方能观察到的变化。
 2. 更新[游戏规格](star-core-arena/README.md)、[离线清单](star-core-arena/sw.js)、[安装清单](star-core-arena/manifest.webmanifest) 和入口资源版本。地图发生变化时核对首页、战场和小地图。
 3. 在根目录运行 `npm test`、`npm run test:pages`。按[质量检查表](../docs/quality-checklist.md) 验证横屏、离线、备份与真实对局，再按[发布规范](../AGENTS.md) 交付。

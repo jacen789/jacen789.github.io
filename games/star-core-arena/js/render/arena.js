@@ -1,13 +1,16 @@
-import { drawBlazeZones, drawCastFlares, drawShockwaves } from './effects.js';
+import { drawBlazeZones, drawDives, drawStreams } from './ground-effects.js';
+import { drawCastFlares, drawShockwaves, drawVfxArcs } from './effects.js';
 import { protectsJade } from '../core/battle-guide.js';
-import { projectGround } from '../core/valley.js';
+import { GROUND_SCALE, RISE_SCALE, projectGround } from '../core/valley.js';
 import { drawArenaDeck, drawFieldObjects } from './arena-deck.js';
 import {
   drawObjectiveTag, drawStructure, drawStructureBeam, drawTowerLock, drawTowerReach, drawWild, drawWildRange,
 } from './arena-structures.js';
 import {
-  drawAfterimages, drawDomains, drawFootprint, drawFoxSpirit, drawHero, drawHeroTags, heroActor,
+  drawAfterimages, drawDomains, drawFootprint, drawFoxSpirit, drawHero, drawHeroTags, drawWarnings, heroActor,
 } from './entities.js';
+import { drawArrowShadows } from './effects-projectiles.js';
+import { drawBuildingShadow } from './sprites.js';
 import { drawMinion } from './minions.js';
 
 function addTarget(view, actor, height, radius) {
@@ -19,14 +22,19 @@ function addTarget(view, actor, height, radius) {
 export function drawBattlefield(ctx, w, view) {
   const { inView, local, team } = view;
   drawArenaDeck(ctx, w, view);
-  drawFieldObjects(ctx, w, view);
   const bodies = [];
   const heroes = [];
   view.visible = w.mechs.filter(m => m && !m.dead && inView(m.x, m.y, 515) &&
     (m.team === team || !w.isMechStealthedFrom(m, team)));
+  const active = view.visible.filter(m => inView(m.x, m.y, 68)).length;
+  const bursts = w.shockwaves?.filter(s => inView(s.x, s.y, 180)).length || 0;
+  view.crowded = active >= 7 || bursts >= 5;
+  if (w.streams?.length) drawStreams(ctx, w.streams, view);
+  drawFieldObjects(ctx, w, view);
   view.towers = [protectsJade(w.structures, 0), protectsJade(w.structures, 1)];
   for (const s of w.structures) {
     if (!inView(s.x, s.y, 480)) continue;
+    drawBuildingShadow(ctx, s.team === team ? 0 : 1, s);
     drawTowerReach(ctx, s, view);
     bodies.push({ depth: s.y, draw: drawStructure, body: s });
     if (!s.destroyed && s.team !== team) addTarget(view, s, 74, s.r);
@@ -56,19 +64,34 @@ export function drawBattlefield(ctx, w, view) {
     drawFootprint(ctx, hero, view);
     if (m === local) heroes.unshift(hero);
     else heroes.push(hero);
-    if (hero.enemy && !(m.ghostTimer > 0)) addTarget(view, m, hero.height + 32, 31 * hero.size);
-    bodies.push({ depth: m.y + hero.height, draw: drawHero, body: hero });
+    const patient = !hero.self && w.practice?.scene === 'river' && local?.ownSkill === 'greed';
+    if ((hero.enemy || patient) && !(m.ghostTimer > 0)) addTarget(view, m, hero.height + 32, 31 * hero.size);
+    bodies.push({ depth: m.y + hero.height * GROUND_SCALE / RISE_SCALE, draw: drawHero, body: hero });
   }
-  if (w.castFlares?.length) drawCastFlares(ctx, w.castFlares, view);
+  if (w.barrageArrows?.length) drawArrowShadows(ctx, w.barrageArrows, view);
+  // Spent attacks first. Keep impending damage and its real ground
+  // boundary legible even when two large abilities cover the same area.
   if (w.shockwaves?.length) drawShockwaves(ctx, w.shockwaves, view);
-  if (w.blazeZones?.length) drawBlazeZones(ctx, w.blazeZones, view);
+  if (w.vfxArcs?.length) drawVfxArcs(ctx, w.vfxArcs, view);
   drawAfterimages(ctx, w, view);
+  if (w.blazeZones?.length) drawBlazeZones(ctx, w.blazeZones, view);
+  if (w.castFlares?.length) drawCastFlares(ctx, w.castFlares, view);
+  for (const m of view.visible) drawWarnings(ctx, m, view);
+  if (w.dives?.length) drawDives(ctx, w.dives, view);
   bodies.sort((a, b) => a.depth - b.depth);
-  // With a fixed oblique camera a small guard, a spirit and a flying mount
-  // can project onto the same small area. Keep the pilot's silhouette whole
-  // even in a pile-up. All contact patches still use their real positions.
-  const self = bodies.findIndex(b => b.body.self);
-  if (self >= 0 && self < bodies.length - 1) bodies.push(...bodies.splice(self, 1));
+  // A near jumper can pass in front of the pilot. Fade the part of its
+  // flight where their projected centres coincide, keeping depth order.
+  const self = heroes[0]?.self && heroes[0];
+  if (self) {
+    const index = bodies.findIndex(b => b.body === self);
+    for (let i = index + 1; i < bodies.length; i++) {
+      const { draw, body } = bodies[i];
+      if (draw !== drawHero) continue;
+      const dy = (body.target.y - local.y) * GROUND_SCALE - (body.height - self.height) * RISE_SCALE;
+      const gap = Math.hypot(body.target.x - local.x, dy * 1.2);
+      if (gap < 50) body.opacity = .43 + .57 * gap / 50;
+    }
+  }
   for (const b of bodies) b.draw(ctx, b.body, view);
   for (const s of w.structures) {
     if (s.destroyed || !inView(s.x, s.y, 480)) continue;

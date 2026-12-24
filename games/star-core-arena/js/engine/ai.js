@@ -113,10 +113,6 @@ export class ArenaAI {
     return computePredictiveAim(self, target, projSpeed, wallPierce);
   }
 
-  _evaluateSkills(self, steerInfo, threats, strat, curAngle, stance = 'balanced') {
-    return evaluateSkills(self, steerInfo, threats, strat, curAngle, stance);
-  }
-
   decideForMech(world, mech, { recomputeSteer = true } = {}) {
     if (!mech || mech.dead) {
       return { angle: mech?.angle || 0, boost: false, attack: false, skill1: false, skill2: false, phase: false, attackAim: null, skillAim1: null, skillAim2: null, ultAim: null, target: null, reason: '' };
@@ -164,14 +160,7 @@ export class ArenaAI {
       steerInfo = botState.cachedPlan;
     }
 
-    const skills = this._evaluateSkills(
-      mech,
-      steerInfo,
-      threats,
-      strat,
-      mech.angle || 0,
-      stance
-    );
+    const skills = evaluateSkills(world, mech, steerInfo, threats, strat, mech.angle || 0, stance);
 
     let reason = strat.reason;
     if (steerInfo.straightDanger > 0 && steerInfo.danger === 0) {
@@ -212,12 +201,15 @@ export class ArenaAI {
     const attackAim = wantsAttack
       ? this._computePredictiveAim(mech, primaryTarget, aaCfg.melee ? 0 : (aaCfg.speed || 1040), aaPierceWalls)
       : null;
-    const skillAim1 = skills.wantsS1 && skills.sk0?.kind === 'volley'
+    const skillAim1 = skills.wantsS1 && (skills.sk0?.kind === 'volley' || skills.sk0?.kind === 'current')
       ? this._computePredictiveAim(mech, strat.nearestOpp || primaryTarget, skills.sk0.speed || 760, Boolean(skills.sk0.wallPierce))
       : null;
-    const skillAim2 = skills.wantsS2 && skills.sk1?.kind === 'volley'
+    let skillAim2 = skills.wantsS2 && skills.sk1?.kind === 'volley'
       ? this._computePredictiveAim(mech, strat.nearestOpp || primaryTarget, skills.sk1.speed || 760, Boolean(skills.sk1.wallPierce))
       : null;
+    if (skills.wantsS2 && skills.sk1?.id === 'pulse_e' && strat.nearestOpp && strat.nearestOppDist <= 360) {
+      skillAim2 = this._computePredictiveAim(mech, strat.nearestOpp, skills.sk1.dashDist / skills.sk1.dashDur, true);
+    }
     const ultAim = skills.wantsUlt && (mech.ownSkill === 'barrage' || mech.ownSkill === 'sniper' || mech.ownSkill === 'decoy')
       ? this._computePredictiveAim(mech, strat.nearestOpp || primaryTarget, mech.ownSkill === 'barrage' ? (SKILL_CONFIG.barrageSpeed || 740) : 0, mech.ownSkill === 'sniper')
       : null;

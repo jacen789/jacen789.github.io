@@ -1,15 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { fangControl, hasSiegeWave, pilotFeat, pilotSummary } from '../js/core/battle-guide.js';
-import { HEAD_R, HERO_ROSTER, TEAM_BLUE, TEAM_RED, WORLD_W, WORLD_H, isInRiver } from '../js/core/constants.js';
+import { BEAST_SPACING, HEAD_R, HERO_ROSTER, TEAM_BLUE, TEAM_RED, WORLD_W, WORLD_H, isInRiver } from '../js/core/constants.js';
 import { getMechTier } from '../js/core/roster.js';
 import { getSkillAimSpec, launchEchoes, salvoTarget, steerEcho } from '../js/core/skill-targeting.js';
 import { basicAttackPlan } from '../js/engine/basic-attack.js';
 import { stepDecoys } from '../js/engine/hazards.js';
 import { fireBarrageSalvo, queueSniperShot } from '../js/engine/projectiles.js';
-import { predictKnockback } from '../js/core/valley.js';
-import { createPracticeWorld, castPracticeSkill, placePracticeTarget, stopPracticePush } from '../js/engine/practice.js';
+import { isOnWater, predictKnockback } from '../js/core/valley.js';
+import { createPracticeWorld, castPracticeSkill, placePracticeTarget, stoppedByRival, stopPracticePush } from '../js/engine/practice.js';
 import { advancePulseKnockback, queuePulseKnockback } from '../js/engine/unit.js';
+import { TrainingGround } from '../js/ui/practice.js';
 import { exposedArcs } from '../js/render/effects-guides.js';
 
 function createTrial(skill, team = TEAM_BLUE) {
@@ -19,6 +20,28 @@ function createTrial(skill, team = TEAM_BLUE) {
 function advance(world, frames) {
   for (let i = 0; i < frames; i++) world.simulate(1 / 60);
 }
+
+test('practice only explains a real head-on block, not a sidestep, a pause or a leap', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const w = createTrial('pulse', team);
+    const [pilot, rival] = w.mechs;
+    pilot.targetAngle = Math.atan2(rival.y - pilot.y, rival.x - pilot.x);
+    pilot.moveThrottle = 1;
+    advance(w, 30);
+    assert.equal(stoppedByRival(w, pilot), true);
+    pilot.moveThrottle = 0;
+    advance(w, 1);
+    assert.equal(stoppedByRival(w, pilot), false);
+    pilot.moveThrottle = 1;
+    pilot.targetAngle += Math.PI / 2;
+    advance(w, 2);
+    assert.equal(stoppedByRival(w, pilot), false);
+    castPracticeSkill(w, 1);
+    advance(w, 6);
+    assert.ok(pilot.overfly);
+    assert.equal(stoppedByRival(w, pilot), false);
+  }
+});
 
 test('a practice target can be moved between banks, never into a wall or onto the pilot', () => {
   for (const team of [TEAM_BLUE, TEAM_RED]) {
@@ -57,7 +80,10 @@ test('one target and one cast are required for a multi-hit. Blocks never award a
       ['decoy', [2, 1], 3], ['decoy', [0, 1], 2], ['ghost', [2, 0], 1]]) {
       const w = createTrial(skill);
       const [p, e] = w.mechs;
-      placePracticeTarget(w, e, p.x + (skill === 'ghost' ? 105 : 70), p.y);
+      // Isolate the chosen shield. An unguarded archer in a second
+      // echo is a legitimate multi-hit, even when this defender blocks.
+      placePracticeTarget(w, w.mechs[2], p.x + 600, p.y);
+      placePracticeTarget(w, e, p.x + (skill === 'ghost' ? 105 : BEAST_SPACING), p.y);
       if (shield) Object.assign(e, { shieldTimer: 3, shieldCharges: 9 });
       for (const slot of order) castPracticeSkill(w, slot, 0);
       advance(w, 36);
@@ -96,7 +122,7 @@ test('the feat distinguishes a direct hit from a shot through the mountain', () 
 test('real deflections, mine detonations, ally healing and water travel reach the debrief', () => {
   for (const [skill, slot, expected] of [
     ['shield', 2, /格挡 1 次/], ['blaze', 1, /火雷命中/],
-    ['pulse', 2, /借水击退/], ['frost', 1, /借水击退/],
+    ['pulse', 2, /借水击退/],
     ['frenzy', 2, /为队友恢复/], ['greed', 2, /为队友恢复/],
   ]) {
     const w = createTrial(skill);
@@ -229,7 +255,10 @@ test('previewing the empowered third hit costs nothing and matches the resulting
     assert.equal(p.attackCombo, 2);
     assert.equal(p.spellbladeTimer, 1);
     castPracticeSkill(w, -1);
-    const attack = plan.cfg.melee ? w.slashArcs[0] : w.barrageArrows[0];
+    // An incoming volley may already be in the air in the bird drill.
+    const shots = plan.cfg.melee ? w.slashArcs : w.barrageArrows.filter(a => a.owner === p.id);
+    assert.equal(shots.length, 1);
+    const [attack] = shots;
     assert.equal(attack.angle, plan.angle);
     assert.equal(attack.radius, plan.cfg.melee ? plan.range : plan.radius);
     if (!plan.cfg.melee) assert.equal(attack.maxRange, plan.maxRange);
@@ -401,4 +430,112 @@ test('the fang drill lets either seat drag in a rival, hold the ring and knock t
     advance(w, 20);
     assert.ok(pilot.overlordBuffTimer > 44 && !rival.overlordBuffTimer && !camp.dropTime);
   }
+});
+
+test('the drill credits actual drum and claw hits, not an empty leap or the number of tails launched', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const w = createTrial('pulse', team);
+    castPracticeSkill(w, 1);
+    castPracticeSkill(w, 0);
+    advance(w, 15);
+    assert.equal(pilotFeat(w.getLocalMech()), '');
+    advance(w, 17);
+    assert.match(pilotFeat(w.getLocalMech()), /重鼓命中/);
+
+    const claw = createTrial('ghost', team);
+    const [p, rival] = claw.mechs;
+    castPracticeSkill(claw, 1, Math.atan2(rival.y - p.y, rival.x - p.x));
+    assert.equal(pilotFeat(p), '');
+    advance(claw, 20);
+    assert.equal(pilotFeat(p), '五尾合刃 · 5 刃齐中');
+    assert.equal(p.featHits || 0, 0);
+  }
+});
+
+test('the same shore defender moves much farther after water reaches its feet, from either seat', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const distances = [];
+    for (const layWater of [false, true]) {
+      const w = createTrial('frost', team);
+      const [pilot, turtle] = w.mechs;
+      assert.equal(isOnWater(w, turtle), false);
+      const { x, y } = turtle;
+      if (layWater) {
+        castPracticeSkill(w, 0);
+        assert.equal(isOnWater(w, turtle), false);
+        advance(w, 20);
+        assert.equal(isOnWater(w, turtle), true);
+      }
+      castPracticeSkill(w, 1);
+      advance(w, 30);
+      distances.push(Math.hypot(x - turtle.x, y - turtle.y));
+      assert.equal(/借水击退/.test(pilotSummary(pilot, true)), layWater);
+    }
+    assert.ok(distances[0] > 80);
+    assert.ok(Math.abs(distances[1] / distances[0] - 1.6) < .001);
+  }
+});
+
+test('leaving the echo behind lets a single resonance move the two sparring partners in opposite ways', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const w = createTrial('decoy', team);
+    const [fox, turtle, archer] = w.mechs;
+    castPracticeSkill(w, 0);
+    advance(w, 18);
+    const [echo] = w.decoys;
+    const near = () => Math.hypot(fox.x - turtle.x, fox.y - turtle.y);
+    const far = () => Math.hypot(echo.x - archer.x, echo.y - archer.y);
+    const [before, outside] = [near(), far()];
+    castPracticeSkill(w, 1);
+    advance(w, 20);
+    assert.ok(near() > before + 60);
+    assert.ok(far() < outside - 60);
+    assert.match(pilotFeat(fox), /共鸣叠加 2 重/);
+  }
+});
+
+test('a dive scores only when it lands, and a close fan can hit three times without overlap', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const w = createTrial('sniper', team);
+    const [eagle] = w.mechs;
+    castPracticeSkill(w, 1);
+    advance(w, 20);
+    assert.equal(pilotFeat(eagle), '');
+    advance(w, 30);
+    assert.match(pilotFeat(eagle), /啼猎命中 1 次/);
+    const f = createTrial('barrage', team);
+    const [fish, foe] = f.mechs;
+    assert.ok(Math.hypot(fish.x - foe.x, fish.y - foe.y) >= BEAST_SPACING);
+    castPracticeSkill(f, 0);
+    advance(f, 20);
+    assert.match(pilotFeat(fish), /3 箭齐中/);
+  }
+});
+
+test('the practice readout waits for a splash or converging volley and reports the current move', () => {
+  function drill(skill, sequence) {
+    const world = createTrial(skill);
+    const help = { textContent: '' };
+    const trial = Object.assign(Object.create(TrainingGround.prototype), {
+      app: { vibrate() {} }, world, help, running: 0, feat: '', pushes: 0, healing: 0,
+    });
+    const changes = [];
+    for (const [slot, frames] of sequence) {
+      assert.ok(trial.cast(slot, null));
+      for (let i = 0; i < frames; i++) {
+        world.simulate(1 / 60);
+        trial.feedback(world.getLocalMech());
+        if (changes[changes.length - 1] !== help.textContent) changes.push(help.textContent);
+      }
+    }
+    return changes.filter(Boolean);
+  }
+  assert.deepEqual(drill('frost', [[1, 45]]), ['试试引水再推']);
+  assert.deepEqual(drill('frost', [[0, 24], [1, 45]]), ['水到脚下再用回澜', '借水击退 1 次']);
+  assert.deepEqual(drill('ghost', [[1, 45]]), ['五尾合刃 · 5 刃齐中']);
+  assert.deepEqual(drill('shield', [[1, 45]]), ['格挡成功 · 飞箭弹回']);
+  assert.deepEqual(drill('blaze', [[1, 10], [0, 45]]), ['火雷命中 1 次']);
+  // The practice archer fires one ordinary arrow in answer to the initial screen.
+  assert.deepEqual(drill('frenzy', [[1, 1], [1, 1], [1, 1]]), ['截住 3 支飞箭', '截住 1 支飞箭', '等箭进圈再展羽']);
+  assert.deepEqual(drill('barrage', [[0, 12], [1, 45]]), ['一轮 3 箭齐中', '3 箭齐中 · 借水长跃']);
 });

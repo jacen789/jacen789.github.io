@@ -1,4 +1,5 @@
 import { DEFAULT_HERO_IDX, FX_PALETTE, RAINBOW, TEAM_BLUE } from '../core/constants.js';
+import { beastMotion } from '../core/beast-motion.js';
 import { clamp } from '../core/math.js';
 
 export function addPopup(world, x, y, text, color = '#fde047', scale = 1.0, life = 0.82, opts = null) {
@@ -101,7 +102,9 @@ export function emitShockwave(world, x, y, maxRadius, color, style = 'ring', opt
   if (world.duelMode) {
     // A burst may belong to an echo or a bot. Relay its real footprint
     // instead of guessing the effect from a player ID on the guest.
-    world.pushNetFx('wave', -1, x, y, { radius: Math.round(maxRadius), style, color });
+    const event = { radius: Math.round(maxRadius), style, color };
+    if (opts.charged) event.charged = true;
+    world.pushNetFx('wave', -1, x, y, event);
   }
   if (typeof world.addShockwave === 'function') {
     world.addShockwave(x, y, maxRadius, color, style, opts);
@@ -127,6 +130,7 @@ export function addShockwave(world, x, y, maxRadius, color = '#38bdf8', style = 
     radius: opts?.radius ?? 14,
     maxRadius: Math.max(24, maxRadius || 96),
     team: opts?.team,
+    charged: !!opts?.charged,
     color,
     style: style || 'ring',
     alpha: opts?.alpha ?? 0.88,
@@ -139,6 +143,15 @@ export function addShockwave(world, x, y, maxRadius, color = '#38bdf8', style = 
   world.shockwaves.push(sw);
   if (world.shockwaves.length > 32) world.shockwaves.shift();
   return sw;
+}
+
+// Relay only the visible endpoints of a feather or song. The receiving
+// client draws it once and never repeats the heal or target selection.
+export function sendArc(world, from, to, color, style, life) {
+  world.addVfxArc?.(from.x, from.y, to.x, to.y, color, style, life);
+  if (world.duelMode) world.pushNetFx('link', -1, from.x, from.y, {
+    x: Math.round(to.x), y: Math.round(to.y), color, style, life,
+  });
 }
 
 export function addVfxArc(world, x1, y1, x2, y2, color = '#f43f5e', style = 'lightning', life = 0.22) {
@@ -203,12 +216,12 @@ export function spawnBurst(world, cx, cy, color, count, qualityScale = 1, opts =
 export function addAfterimage(world, mech, life = 0.24) {
   if (!mech || !Number.isFinite(mech.x) || !Number.isFinite(mech.y)) return null;
   if (!world.afterimages) world.afterimages = [];
+  const { angle, pose, height } = beastMotion(mech, world.elapsed);
   const af = {
     x: mech.x,
     y: mech.y,
-    angle: mech.angle || 0,
+    angle, pose, height,
     owner: mech.id,
-    height: mech.dashTimer > 0 ? 45 * Math.sin(Math.PI * mech.dashTimer / mech.dashMaxTimer) : 0,
     heroIdx: mech.heroIdx ?? DEFAULT_HERO_IDX,
     team: mech.team ?? TEAM_BLUE,
     color: mech.skin?.main || '#38bdf8',

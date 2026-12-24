@@ -1,12 +1,13 @@
 import { createMulberry32 } from '../../../../shared/rng.js';
-import { HEAD_R, HERO_ROSTER, TEAM_BLUE, WORLD_H, WORLD_W } from '../core/constants.js';
+import { BEAST_SPACING, HEAD_R, HERO_ROSTER, TEAM_BLUE, WORLD_H, WORLD_W } from '../core/constants.js';
 import { laneProjection } from '../core/lanes.js';
 import { clamp } from '../core/math.js';
-import { resolveObstacleCollision, resolveStructureCollision } from '../core/valley.js';
+import { holdsGround, resolveObstacleCollision, resolveStructureCollision } from '../core/valley.js';
 import { spawnPortals } from './arena-events.js';
 import { performBasicAttack } from './basic-attack.js';
 import { deployFormation } from './minions.js';
 import { getTeamBase, getTeamTurret, initArenaNeutrals, initArenaStructures } from './objectives.js';
+import { fireBarrageSalvo } from './projectiles.js';
 import { syncMechMaxHp } from './progression.js';
 import { activateHeroSkill } from './skills.js';
 import { createMech } from './unit.js';
@@ -76,14 +77,48 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', g
     deployFormation(world, team, Math.hypot(tower.x - base.x, tower.y - base.y) - tower.attackRange - 250);
     return world;
   }
-  addUnit(heroIdx, false, 1282, 1442);
-  addUnit(other('shield', 'pulse'), true, 1404, 1395);
-  // Keep the first river push clear. The archer still returns fire, but
-  // won't absorb part of the push unless the player moves it into the path.
-  addUnit(other('sniper', 'barrage'), true, 1540, 1247);
-  const ally = addUnit(other('blaze', 'frost'), false, 1260, 1570);
+  const role = HERO_ROSTER[heroIdx].skill;
+  // The dragon can push from this bank with or without laying water.
+  if (role === 'frost') addUnit(heroIdx, false, 1394, 1420);
+  else addUnit(heroIdx, false, 1282, 1442);
+  // Keep four bodies and the same controls. Each lesson changes only
+  // starting positions, injuries, or a volley already crossing the river.
+  if (role === 'greed') {
+    const patient = addUnit(other('shield', 'pulse'), false, 870, 1605);
+    patient.hp = Math.ceil(patient.maxHp * .32);
+  } else if (role === 'frost') {
+    addUnit(other('shield', 'pulse'), true, 1574, 1350);
+  } else if (role === 'pulse' || role === 'barrage') {
+    addUnit(other('shield', 'pulse'), true, 1372, 1408);
+  } else if (role === 'ghost') {
+    addUnit(other('shield', 'pulse'), true, 1458, 1376);
+  } else {
+    addUnit(other('shield', 'pulse'), true, 1404, 1395);
+  }
+  // The fox can leave the archer with the echo and take the defender
+  // herself. The other lessons keep the first river push clear.
+  const archer = role === 'frenzy' ? addUnit(other('barrage', 'sniper'), true, 1406, 1212)
+    : role === 'decoy' ? addUnit(other('sniper', 'barrage'), true, 1267, 1252)
+    : addUnit(other('sniper', 'barrage'), true, 1540, 1247);
+  if (role === 'sniper') archer.hp = Math.ceil(archer.maxHp * .54);
+  const ally = addUnit(other('blaze', 'frost'), false, role === 'greed' ? 1095 : 1260, 1570);
   ally.hp = Math.ceil(ally.maxHp * .42);
+  if (role === 'frenzy') fireBarrageSalvo(world, archer);
   return world;
+}
+
+// This is a teaching cue only. Slides, a released stick and a wall next
+// to an opponent are not attempts to walk through that opponent.
+export function stoppedByRival(world, pilot) {
+  if (!(pilot.moveThrottle > .25) || pilot.lastSpeed > 6 || !holdsGround(pilot) ||
+      pilot.pulsePushTime > 0 || pilot.dashTimer > 0) return false;
+  return world.mechs.some(rival => {
+    if (rival.team === pilot.team || !holdsGround(rival)) return false;
+    const dx = rival.x - pilot.x, dy = rival.y - pilot.y;
+    return dx * pilot.dirX + dy * pilot.dirY > BEAST_SPACING * .96 &&
+      dx * dx + dy * dy <= (BEAST_SPACING + .1) ** 2 &&
+      !world.isMechStealthedFrom(rival, pilot.team);
+  });
 }
 
 // Position a sparring partner using a ground point, never a screen-space
@@ -93,7 +128,7 @@ export function placePracticeTarget(world, target, x, y) {
   const at = { x: clamp(x, margin, WORLD_W - margin), y: clamp(y, margin, WORLD_H - margin) };
   resolveObstacleCollision(at, world.obstacles);
   resolveStructureCollision(at, world.structures);
-  if (world.mechs.some(m => m !== target && !m.dead && Math.hypot(m.x - at.x, m.y - at.y) < 3 * HEAD_R)) return;
+  if (world.mechs.some(m => m !== target && !m.dead && Math.hypot(m.x - at.x, m.y - at.y) < BEAST_SPACING)) return;
   target.x = at.x;
   target.y = at.y;
   target.combatDelay = 2.5;
@@ -102,9 +137,8 @@ export function placePracticeTarget(world, target, x, y) {
 // Repositioning during the last part of an impact must never get credit
 // for water travel. An aborted drag leaves the original motion untouched.
 export function stopPracticePush(target) {
-  target.pulsePushTime = target.pulseContactGrace = 0;
-  target.pulsePlayerSafe = false;
-  target.pulseSafeOwnerId = target.waterThreshold = null;
+  target.pulsePushTime = 0;
+  target.pushSourceId = target.waterThreshold = null;
   target.trail?.clear();
   target.trail?.pushHead(target.x, target.y);
 }

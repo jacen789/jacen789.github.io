@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js?v=2');
 
 const CACHE_PREFIX = 'star-core-arena-';
-const CACHE_NAME = `${CACHE_PREFIX}v144`;
+const CACHE_NAME = `${CACHE_PREFIX}v145`;
 const APP_SHELL = [
   '../../shared/fx.css',
   '../../shared/screen-awake.js',
@@ -26,6 +26,7 @@ const APP_SHELL = [
   './art/shield-turtle.webp',
   './art/shrines.webp',
   './art/striped-horse.webp',
+  './art/sun-cast.webp',
   './art/thunder-bull.webp',
   './art/torch-dragon.webp',
   './art/valley.webp',
@@ -59,6 +60,8 @@ const APP_SHELL = [
   './js/core/math.js',
   './js/core/roster.js',
   './js/core/skill-targeting.js',
+  './js/core/beast-motion.js',
+  './js/core/footing.js',
   './js/core/valley.js',
   './js/core/skills-data.js',
   './js/engine/ai-perception.js',
@@ -69,6 +72,7 @@ const APP_SHELL = [
   './js/engine/combat.js',
   './js/engine/damage.js',
   './js/engine/death-respawn.js',
+  './js/engine/ground-skills.js',
   './js/engine/hazards.js',
   './js/engine/nav-graph.js',
   './js/engine/objectives.js',
@@ -107,6 +111,8 @@ const APP_SHELL = [
   './js/render/edge-indicators.js',
   './js/render/effects-guides.js',
   './js/render/effects-projectiles.js',
+  './js/render/ground-effects.js',
+  './js/render/impacts.js',
   './js/render/effects.js',
   './js/render/entities.js',
   './js/render/minimap.js',

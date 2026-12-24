@@ -1,6 +1,5 @@
 import {
   DEFAULT_HERO_IDX,
-  HEAD_R,
   HERO_ROSTER,
   LENGTH_TIERS,
   MAX_MECH_LENGTH,
@@ -10,7 +9,8 @@ import {
   WORLD_W,
   getHeroMaxHp,
 } from '../core/constants.js';
-import { clamp, normalizeAngle } from '../core/math.js';
+import { normalizeAngle } from '../core/math.js';
+import { holdsGround, stopAtBody, traceDisplacement } from '../core/valley.js';
 import { getMechLength, getMechTier, syncBodyToTrail } from './unit.js';
 
 export function syncMechMaxHp(mech, resetFull = false) {
@@ -143,7 +143,7 @@ export function growMech(world, mech, count = 1, color = 2) {
   return added;
 }
 
-export function bounceMechOnCrash(mech, hitWall = false, sourcePt = null) {
+export function bounceMechOnCrash(mech, hitWall = false, sourcePt = null, world = null) {
   if (!mech) return;
   const curAngle = mech.angle || 0;
   let nextAngle;
@@ -154,9 +154,15 @@ export function bounceMechOnCrash(mech, hitWall = false, sourcePt = null) {
   } else {
     nextAngle = normalizeAngle(curAngle + Math.PI * 0.78);
   }
-  const pad = HEAD_R + 12;
-  const nx = clamp(mech.x + Math.cos(nextAngle) * 20, pad, WORLD_W - pad);
-  const ny = clamp(mech.y + Math.sin(nextAngle) * 20, pad, WORLD_H - pad);
+  // A struck echo can still recoil after the walk phase of this tick.
+  // Spend that impulse against the same walls and bodies as a regular push.
+  const end = traceDisplacement(world, mech, nextAngle, 20);
+  if (holdsGround(mech)) stopAtBody(world, mech, mech.x, mech.y, end);
+  const { x: nx, y: ny } = end;
+  if (mech.landing) {
+    mech.landing.x += nx - mech.x;
+    mech.landing.y += ny - mech.y;
+  }
   mech.spawnProtectTimer = Math.max(mech.spawnProtectTimer || 0, SKILL_CONFIG.crashProtect || 0.70);
   mech.x = nx;
   mech.y = ny;

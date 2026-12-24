@@ -1,7 +1,7 @@
 // Orthographic camera. The terrain and the rigged actors use
 // the same angle. Only the x/y footprint participates in collisions.
-import { ARENA_BASES, ARENA_FOUNTAINS, ARENA_OBSTACLES, HEAD_R, SKILL_CONFIG, TEAM_RED, WORLD_W, WORLD_H, VALLEY_MARGIN, isInRiver } from './constants.js';
-import { clamp, closestPointOnSegment, normalizeAngle, raycastWallHit } from './math.js';
+import { ARENA_BASES, ARENA_FOUNTAINS, ARENA_OBSTACLES, BEAST_SPACING, HEAD_R, SKILL_CONFIG, TEAM_RED, WORLD_W, WORLD_H, VALLEY_MARGIN, isInRiver } from './constants.js';
+import { clamp, closestPointOnSegment, normalizeAngle, pointToSegmentDistSq, raycastWallHit } from './math.js';
 import { getMechTier } from './roster.js';
 
 export const GROUND_SCALE = 0.68;
@@ -64,18 +64,24 @@ export function getFountainSpawnPoint(team, slotIndex = 0, occupants = []) {
   const side = team === 1 ? 1 : 0;
   const fountain = ARENA_FOUNTAINS[side];
   const dir = side ? -Math.SQRT1_2 : Math.SQRT1_2;
-  const offset = ARENA_BASES[side].r + HEAD_R + 2;
-  let point;
+  const offset = ARENA_BASES[side].r + HEAD_R + .5;
+  const gap = BEAST_SPACING + .5;
+  const point = { x: fountain.x, y: fountain.y, angle: Math.atan2(-dir, dir) };
+  function vacant(advance, lane) {
+    point.x = fountain.x + dir * (advance + lane);
+    point.y = fountain.y + dir * (lane - advance);
+    return !occupants.some(u => !u.dead && Math.hypot(u.x - point.x, u.y - point.y) < BEAST_SPACING);
+  }
   for (let i = 0; i < 6; i++) {
     const slot = (i + slotIndex) % 6;
-    const advance = (Math.floor(slot / 2) - 1) * 66;
-    const lane = slot % 2 ? offset : -offset;
-    point = {
-      x: fountain.x + dir * (advance + lane),
-      y: fountain.y + dir * (lane - advance),
-      angle: Math.atan2(-dir, dir),
-    };
-    if (!occupants.some(u => !u.dead && Math.hypot(u.x - point.x, u.y - point.y) < HEAD_R * 3)) break;
+    if (vacant((Math.floor(slot / 2) - 1) * gap, slot % 2 ? offset : -offset)) return point;
+  }
+  // Returning players can stand between two seats. Use the empty aisle
+  // or an open part of the fountain without moving the defenders.
+  if (vacant(0, 0) || vacant(gap, 0) || vacant(-gap, 0)) return point;
+  for (let i = 0; i < 36; i++) {
+    const angle = i * Math.PI / 18;
+    if (vacant((fountain.r - HEAD_R) * Math.cos(angle), (fountain.r - HEAD_R) * Math.sin(angle))) break;
   }
   return point;
 }
@@ -87,6 +93,10 @@ export function getFrostRadius(mech) {
 // Rain belongs to the terrain. It also helps an opponent counter the dragon.
 export function isOnWater(world, target) {
   if (isInRiver(target.x, target.y)) return true;
+  for (const stream of world?.streams || []) {
+    if (stream.life > 0 && pointToSegmentDistSq(target.x, target.y,
+      stream.x1, stream.y1, stream.x2, stream.y2) <= stream.radius ** 2) return true;
+  }
   for (const caster of world?.mechs || []) {
     if (caster.dead || !(caster.frostTimer > 0)) continue;
     const radius = getFrostRadius(caster);
@@ -196,13 +206,70 @@ export function traceDisplacement(world, start, angle, range, wallPass = false) 
   return end;
 }
 
+// Invulnerability, tall wings and airborne *attacks* do not vacate a
+// footprint. Only a phased body or an explicitly airborne dash can pass.
+export function holdsGround(m) {
+  return !m.dead && !(m.ghostTimer > 0) && !(m.dashTimer > 0 && m.overfly);
+}
+
+// First contact along the entire motion, including a long step across a
+// narrow gap. A unit touching a blocker can still turn away or skim past.
+// The host always checks hidden bodies. A preview must not disclose them.
+export function stopAtBody(world, unit, x, y, end, viewer = null, departing = null) {
+  const dx = end.x - x, dy = end.y - y;
+  const len2 = dx * dx + dy * dy;
+  if (len2 < 1e-10 || !world?.mechs) return null;
+  let fraction = 1, blocker = null;
+  for (const other of world.mechs) {
+    if (unit === other || departing === other || !holdsGround(other)) continue;
+    const u = other.x - x, v = other.y - y;
+    if (Math.abs(u) >= BEAST_SPACING + Math.abs(dx) || Math.abs(v) >= BEAST_SPACING + Math.abs(dy)) continue;
+    const along = u * dx + v * dy;
+    if (along <= 0) continue;
+    const cross = u * dy - v * dx;
+    const disc = BEAST_SPACING * BEAST_SPACING * len2 - cross * cross;
+    if (disc <= 0) continue;
+    const f = (along - Math.sqrt(disc)) / len2;
+    if (f >= fraction || (viewer != null && other.team !== viewer && world.isMechStealthedFrom?.(other, viewer))) continue;
+    fraction = Math.max(0, f);
+    blocker = other;
+  }
+  if (blocker) {
+    end.x = x + dx * fraction;
+    end.y = y + dy * fraction;
+  }
+  return blocker;
+}
+
+export function dashEnd(world, unit, angle, range, skill, preview = false) {
+  const end = traceDisplacement(world, unit, angle, range, skill.wallPass);
+  if (!skill.overfly && !skill.ghostDur && holdsGround(unit)) {
+    stopAtBody(world, unit, unit.x, unit.y, end, preview ? unit.team : null);
+  }
+  return end;
+}
+
+// Projectiles remain on their real ground ray. The sprite and its
+// cast shadow use this altitude, including on a remote player's screen.
+export function projectileHeight(shot) {
+  if (Number.isFinite(shot.height)) return shot.height;
+  const t = clamp((shot.dist || 0) / Math.max(1, shot.maxRange || 500), 0, 1);
+  const rise = shot.style === 'fireball' ? 98 : shot.wallPierce ? 46 : shot.style === 'claw' ? 5 : 16;
+  return 24 + rise * 4 * t * (1 - t);
+}
+
+export function dashRange(world, caster, skill) {
+  return skill.waterDashDist && isOnWater(world, caster) ? skill.waterDashDist : skill.dashDist;
+}
+
 export function hasLandingImpact(skill) {
   return skill?.kind === 'dash_nova' || (skill?.kind === 'team_haste' && skill.pulseRadius > 0);
 }
 
 // Preview and combat must agree even when a push starts in rain, grazes a
 // wall or ends against an intact tower. No side effects during aiming.
-export function predictKnockback(world, mech, source, strength, radius) {
+export function predictKnockback(world, mech, source, strength, radius, viewer = null, departing = null) {
+  if (mech.ownSkill === 'shield' && mech.shieldTimer > 0) return null;
   let nearest = mech;
   const hdx = mech.x - source.x;
   const hdy = mech.y - source.y;
@@ -221,11 +288,18 @@ export function predictKnockback(world, mech, source, strength, radius) {
     }
   }
   if (dist2 > radius * radius) return null;
-  const angle = dist2 > 0.01
+  let angle = dist2 > 0.01
     ? Math.atan2(nearest.y - source.y, nearest.x - source.x)
     : Math.atan2(hdy, hdx);
   const wet = isOnWater(world, mech);
-  const end = traceDisplacement(world, mech, angle, strength * (wet ? 1.6 : 1));
+  let reach = Math.abs(strength) * (wet ? 1.6 : 1);
+  // An echo can draw a body to its centre, never through it or a wall.
+  if (strength < 0) {
+    angle = Math.atan2(-hdy, -hdx);
+    reach = Math.min(reach, Math.hypot(hdx, hdy));
+  }
+  const end = traceDisplacement(world, mech, angle, reach);
+  if (holdsGround(mech)) stopAtBody(world, mech, mech.x, mech.y, end, viewer, departing);
   return { ...end, angle, wet };
 }
 

@@ -5,7 +5,7 @@ import { drawObjectiveCue } from './edge-indicators.js';
 import { isAssisted } from '../core/battle-guide.js';
 import { CANVAS_H, CANVAS_W, TEAM_BLUE, TEAM_RED, WORLD_H, WORLD_W } from '../core/constants.js';
 import { normalizeAngle } from '../core/math.js';
-import { SpriteAtlas } from './sprites.js';
+import { releaseTiles, SpriteAtlas } from './sprites.js';
 import { drawBattlefield, drawTags } from './arena.js';
 import {
   drawAimGuides,
@@ -14,7 +14,6 @@ import {
   drawPopups,
   drawSlashArcs,
   drawSniperBeams,
-  drawVfxArcs,
 } from './effects.js';
 import {
   layoutStatusPanel,
@@ -76,6 +75,7 @@ export class GameRenderer {
   }
 
   destroy() {
+    releaseTiles();
     this._unwatchReducedMotion?.();
     this._unwatchReducedMotion = null;
   }
@@ -272,7 +272,6 @@ export class GameRenderer {
     if (!world.practice && !this._skillAim) drawObjectiveCue(ctx, field, observer, elapsed);
     if (field.barrageArrows?.length) drawBarrageArrows(ctx, field.barrageArrows, view);
     if (field.slashArcs?.length) drawSlashArcs(ctx, field.slashArcs, view);
-    if (field.vfxArcs?.length) drawVfxArcs(ctx, field.vfxArcs, view);
     if (field.sniperBeams?.length) drawSniperBeams(ctx, field.sniperBeams, view);
     if (field.particles?.length) drawParticles(ctx, field.particles, view);
     if (this._skillAim) {

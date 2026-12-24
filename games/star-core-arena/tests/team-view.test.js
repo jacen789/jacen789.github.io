@@ -11,7 +11,7 @@ import { SimulationWorld } from '../js/engine/world.js';
 import { teamPalette } from '../js/core/roster.js';
 import { HudView } from '../js/ui/hud.js';
 import { sceneForTeam } from '../js/render/team-view.js';
-import { fitLabelX, labelFits } from '../js/render/nameplate.js';
+import { fitLabelX, labelFits, roomForLabel } from '../js/render/nameplate.js';
 import { computeMouseWorldAngle } from '../js/ui/input-desktop.js';
 import { InputController } from '../js/ui/input.js';
 
@@ -99,6 +99,23 @@ test('projected labels stay clear of the HUD, minimap and side edges for both se
         assert.equal(fitLabelX(view, worldX(480 + sign * 481), 46), null);
       }
     }
+  }
+});
+
+test('the projected body and both edges of a nameplate keep damage and other labels out', () => {
+  const bird = {};
+  for (const scale of [1, 1.45]) {
+    const view = { textScale: scale, bars: [
+      { x: 400, y: 300, body: bird, halfWidth: 35, above: 26, below: 25 },
+      { x: 400, y: 80, halfWidth: 45, above: 42, below: 10 },
+    ] };
+    const free = (x, y, own) => roomForLabel(view, x, y, 23, 10, 10, own);
+    assert.equal(free(400, 300), false);
+    assert.equal(free(400, 300, bird), true);
+    assert.equal(free(400, 80 - 40 * scale), false);
+    assert.equal(free(400, 80 + 16 * scale), false);
+    assert.equal(free(400, 80 + 23 * scale), true);
+    assert.equal(free(400 + 72 * scale, 80), true);
   }
 });
 

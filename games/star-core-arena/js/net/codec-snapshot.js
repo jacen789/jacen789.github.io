@@ -10,6 +10,8 @@ import {
   MAX_MECH_LENGTH,
   SKILL_TIMER_KEYS,
   FANG_DROP_SECONDS,
+  WORLD_W,
+  WORLD_H,
 } from '../core/constants.js';
 import { clamp, normalizeAngle } from '../core/math.js';
 import {
@@ -28,7 +30,7 @@ export const PHASE_CODE = Object.freeze({ countdown: 0, playing: 1, over: 2 });
 export const PHASE_NAME = Object.freeze(['countdown', 'playing', 'over']);
 export const OWNER_CODE = Object.freeze({ h: 0, r: 1, a: 2 });
 export const OWNER_NAME = Object.freeze(['h', 'r', 'a']);
-export const ARROW_STYLES = Object.freeze(['arrow', 'ice', 'poison', 'fireball', 'javelin', 'aa_bolt', 'aa_heavy', 'aa_orb']);
+export const ARROW_STYLES = Object.freeze(['arrow', 'scute', 'claw', 'fireball', 'javelin', 'aa_bolt', 'aa_heavy', 'aa_orb']);
 
 const EXT_MAGIC = 0xa5;
 const BUILDINGS = ARENA_BASES.length + ARENA_TURRETS.length;
@@ -127,15 +129,19 @@ export function syncPointArray(target, flatArr) {
   return target;
 }
 
+// Use the sparse status mask for all teams and kinds. Remaining blocks
+// are discrete charges, so keep them out of the simulation timer loop.
+const STATUS_FIELDS = [...SKILL_TIMER_KEYS, 'shieldCharges', 'pulseCd'];
+
 export function timersOf(mech) {
-  const arr = SKILL_TIMER_KEYS.map((k) => r2(mech?.[k]));
+  const arr = STATUS_FIELDS.map((k) => r2(mech?.[k]));
   return arr.every((v) => v === 0) ? 0 : arr;
 }
 
 export function applyTimers(mech, arr) {
   const hasArr = Array.isArray(arr);
-  for (let i = 0; i < SKILL_TIMER_KEYS.length; i++) {
-    const k = SKILL_TIMER_KEYS[i];
+  for (let i = 0; i < STATUS_FIELDS.length; i++) {
+    const k = STATUS_FIELDS[i];
     mech[k] = hasArr && num(arr[i]) ? arr[i] : 0;
   }
 }
@@ -172,7 +178,7 @@ function timerMaskAndVals(tArr) {
   if (!Array.isArray(tArr)) return [0, []];
   let mask = 0;
   const vals = [];
-  for (let i = 0; i < SKILL_TIMER_KEYS.length; i++) {
+  for (let i = 0; i < STATUS_FIELDS.length; i++) {
     const v = tArr[i] || 0;
     if (v > 0.01) {
       mask = (mask | (1 << i)) >>> 0;
@@ -282,14 +288,11 @@ export function encodeStateBin(m, opts = {}) {
     const deltaI8 = canDeltaI8(b);
     const hasW = (e.w || 0) > 0;
     const hasAc = (e.ac || 0) > 0;
-    const hasPc = (e.pc || 0) > 0;
     const hasSt = (e.st || 0) > 0;
     const eFlags =
       (e.bo ? 1 : 0) |
-      (e.ps ? 2 : 0) |
       (hasW ? 4 : 0) |
       (hasAc ? 8 : 0) |
-      (hasPc ? 16 : 0) |
       (hasSt ? 32 : 0) |
       (deltaI8 ? 64 : 0) |
       ((e.tm ? 1 : 0) << 7);
@@ -306,7 +309,6 @@ export function encodeStateBin(m, opts = {}) {
     for (const v of vals) u8(v);
     if (hasW) u8(Math.min(255, Math.round(e.w * 10)));
     if (hasAc) u8(Math.min(255, Math.round(e.ac * 10)));
-    if (hasPc) u8(Math.min(255, Math.round(e.pc * 10)));
     if (hasSt) u8(Math.min(255, Math.round(e.st * 10)));
     u16(origLen);
     u8(Math.min(255, e.k || 0));
@@ -424,9 +426,13 @@ export function encodeStateBin(m, opts = {}) {
   const stM = Array.isArray(w.stM) ? w.stM : [];
   const stMCount = Math.min(BUILDINGS, Math.floor(stM.length / 5));
   const units = w.minions || [];
-  if (hasOverdrive || hasCoreMods || stMCount > 0 || units.length) {
+  const { streams = [], dives = [], heights = [] } = w;
+  const actors = [w.h, w.r, ...ens];
+  const moving = actors.reduce((count, m) => count + Number(!!m.motion), 0);
+  const extFlags = (hasOverdrive ? 1 : 0) | (hasCoreMods ? 2 : 0) | (stMCount ? 4 : 0) |
+    (units.length ? 8 : 0) | (streams.length ? 16 : 0) | (dives.length ? 32 : 0) | (heights.length ? 64 : 0) | (moving ? 128 : 0);
+  if (extFlags) {
     u8(EXT_MAGIC);
-    const extFlags = (hasOverdrive ? 1 : 0) | (hasCoreMods ? 2 : 0) | (stMCount > 0 ? 4 : 0) | (units.length ? 8 : 0);
     u8(extFlags);
     if (hasCoreMods) {
       u8(((w.h?.cm || 0) & 0x0f) | (((w.r?.cm || 0) & 0x0f) << 4));
@@ -465,6 +471,40 @@ export function encodeStateBin(m, opts = {}) {
         u8(unit.hp);
         if (firing) { u16(unit.hitX); u16(unit.hitY); }
       }
+    }
+    if (streams.length) {
+      u8(streams.length);
+      for (const stream of streams) {
+        u8(stream.team | (stream.moving ? 2 : 0));
+        u16(stream.x1); u16(stream.y1); u16(stream.x2); u16(stream.y2);
+        u8(stream.radius);
+        u16(Math.round(stream.life * 100));
+      }
+    }
+    if (dives.length) {
+      u8(dives.length);
+      for (const dive of dives) {
+        u8(dive.team);
+        u16(dive.x); u16(dive.y);
+        u8(dive.radius);
+        u8(Math.round(dive.life * 100));
+      }
+    }
+    if (heights.length) for (let i = 0; i < arCount; i++) u8(heights[i]);
+    if (moving) {
+      u8(moving);
+      actors.forEach((actor, index) => {
+        const m = actor.motion;
+        if (!m) return;
+        const action = m.action === 'attack' ? 1 : m.action === 'dash' ? 2 : 0;
+        u8((index << 4) | action | (m.landing ? 4 : 0) | (m.short ? 8 : 0));
+        u8(Math.round(m.time * 100));
+        if (action === 1) i16(normalizeAngle(m.aim) * 10000);
+        if (m.landing) {
+          u16(m.landing.x); u16(m.landing.y);
+          u16(m.landing.radius | (m.landing.charged ? 0x8000 : 0));
+        }
+      });
     }
   }
 
@@ -509,8 +549,8 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
 
     const readTimers = (mask) => {
       if (mask === 0) return 0;
-      const arr = new Array(SKILL_TIMER_KEYS.length).fill(0);
-      for (let i = 0; i < SKILL_TIMER_KEYS.length; i++) {
+      const arr = new Array(STATUS_FIELDS.length).fill(0);
+      for (let i = 0; i < STATUS_FIELDS.length; i++) {
         if (((mask >>> i) & 1) !== 0) {
           const raw = u8();
           arr[i] = raw <= 200 ? raw / 10 : 20 + (raw - 200);
@@ -611,7 +651,6 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       const t = readTimers(mask);
       const w = (eFlags & 4) ? u8() / 10 : 0;
       const ac = (eFlags & 8) ? u8() / 10 : 0;
-      const pc = (eFlags & 16) ? u8() / 10 : 0;
       const st = (eFlags & 32) ? u8() / 10 : 0;
       const origLen = u16();
       const k = u8();
@@ -627,10 +666,8 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
         obj.rt = rt;
       }
       if (eFlags & 1) obj.bo = 1;
-      if (eFlags & 2) obj.ps = 1;
       if (w > 0) obj.w = w;
       if (ac > 0) obj.ac = ac;
-      if (pc > 0) obj.pc = pc;
       if (st > 0) obj.st = st;
       en[i] = obj;
     }
@@ -752,7 +789,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
 
     let od = 0;
     let stM = [];
-    const minions = [];
+    const minions = [], streams = [], dives = [], heights = [];
     if (off < len && view.getUint8(off) === EXT_MAGIC) {
       off++;
       const extFlags = u8();
@@ -802,6 +839,44 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
           minions.push(unit);
         }
       }
+      if (extFlags & 16) {
+        const count = u8();
+        if (count > MAX_ARENA_MECHS) return null;
+        for (let i = 0; i < count; i++) {
+          const flags = u8();
+          const stream = { team: flags & 1, moving: !!(flags & 2), x1: u16(), y1: u16(), x2: u16(), y2: u16(),
+            radius: u8(), life: u16() / 100 };
+          if (flags > 3 || !validStream(stream)) return null;
+          streams.push(stream);
+        }
+      }
+      if (extFlags & 32) {
+        const count = u8();
+        if (count > MAX_ARENA_MECHS) return null;
+        for (let i = 0; i < count; i++) {
+          const dive = { team: u8(), x: u16(), y: u16(), radius: u8(), life: u8() / 100 };
+          if (!validDive(dive)) return null;
+          dives.push(dive);
+        }
+      }
+      if (extFlags & 64) for (let i = 0; i < arCount; i++) heights.push(u8());
+      if (extFlags & 128) {
+        const actors = [h, r, ...en], count = u8();
+        if (count > MAX_ARENA_MECHS || count > actors.length) return null;
+        for (let i = 0; i < count; i++) {
+          const flags = u8(), actor = actors[flags >> 4];
+          if (!actor || actor.motion) return null;
+          const motion = { action: ['cast', 'attack', 'dash'][flags & 3], time: u8() / 100 };
+          if (motion.action === 'attack') motion.aim = i16() / 10000;
+          if (flags & 4) {
+            const x = u16(), y = u16(), bits = u16();
+            motion.landing = { x, y, radius: bits & 0x7fff, charged: !!(bits & 0x8000) };
+          }
+          if (flags & 8) motion.short = true;
+          if (!validMotion(motion)) return null;
+          actor.motion = motion;
+        }
+      }
     }
 
     return {
@@ -842,7 +917,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
         nu,
         od,
         stM,
-        minions,
+        minions, streams, dives, heights,
       },
     };
   } catch {
@@ -953,11 +1028,17 @@ export function validEvent(e) {
     if (e.fx === 'mine' || e.fx === 'shield') return num(data) && data >= 0 && data <= 1024;
     if (e.fx === 'wake') return num(data?.angle) && Math.abs(data.angle) <= Math.PI + .001 &&
       num(data.distance) && data.distance >= 0 && data.distance <= 1024;
+    if (e.fx === 'link') return (data?.style === 'feather' || data?.style === 'song') &&
+      inArena(e.x, e.y) && inArena(data.x, data.y) && num(data.life) && data.life > 0 && data.life <= 1 &&
+      typeof data.color === 'string' && /^#[0-9a-f]{6}$/i.test(data.color);
+    if (e.fx === 'drum') return num(data?.radius) && data.radius > 0 && data.radius <= 400 &&
+      (data.team === 0 || data.team === 1) && num(data.life) && data.life > 0 && data.life <= 1 && inArena(e.x, e.y);
     if (e.fx === 'wave' || e.fx === 'takeoff') {
       if (!num(data?.radius) || data.radius <= 0 || data.radius > 1024) return false;
       if (e.fx === 'takeoff') return (data.team === 0 || data.team === 1) &&
         Number.isInteger(data.heroIdx) && data.heroIdx >= 0 && data.heroIdx < HERO_ROSTER.length;
-      return typeof data.style === 'string' && data.style.length < 16 &&
+      return (data.charged === undefined || typeof data.charged === 'boolean') &&
+        typeof data.style === 'string' && data.style.length < 16 &&
         typeof data.color === 'string' && /^#[0-9a-f]{6}$/i.test(data.color);
     }
     return true;
@@ -1001,10 +1082,35 @@ function validCampStatus(status, index) {
   return status <= 1 || ARENA_NEUTRAL_CAMPS[index]?.kind === 'overlord';
 }
 
+const inArena = (x, y) => num(x) && num(y) && x >= 0 && y >= 0 && x <= WORLD_W && y <= WORLD_H;
+const validZone = z => z && (z.team === 0 || z.team === 1) && num(z.radius) && z.radius > 0 && z.radius <= 255 &&
+  num(z.life) && z.life > 0;
+const validDive = d => validZone(d) && d.life <= 2 && inArena(d.x, d.y);
+const validStream = s => validZone(s) && s.life <= 4 && typeof s.moving === 'boolean' &&
+  inArena(s.x1, s.y1) && inArena(s.x2, s.y2);
+
+function validMotion(m) {
+  if (m === undefined) return true;
+  if (!m || !num(m.time) || m.time <= 0 || m.time > 1) return false;
+  if (m.action !== 'dash') {
+    if (m.short !== undefined || m.landing !== undefined) return false;
+    return m.action === 'cast' || (m.action === 'attack' && num(m.aim) && Math.abs(m.aim) <= Math.PI + .001);
+  }
+  const land = m.landing;
+  return (m.short === undefined || m.short === true) && (land === undefined || (land &&
+    inArena(land.x, land.y) && Number.isInteger(land.radius) && land.radius > 0 &&
+    land.radius <= 1024 && typeof land.charged === 'boolean'));
+}
+
 export function validWorld(w) {
   const nums = (a, max) => Array.isArray(a) && a.length <= max && a.every(num);
-  const validTimers = (t) => t === 0 || nums(t, SKILL_TIMER_KEYS.length);
-  const mech = (o) => o && num(o.x) && num(o.y) && num(o.a) && nums(o.b, 1024) && validTimers(o.t) && num(o.k);
+  const validTimers = (t) => {
+    if (t === 0) return true;
+    if (!nums(t, STATUS_FIELDS.length)) return false;
+    const blocks = t[SKILL_TIMER_KEYS.length] ?? 0;
+    return Number.isInteger(blocks) && blocks >= 0 && blocks <= 3;
+  };
+  const mech = (o) => o && num(o.x) && num(o.y) && num(o.a) && nums(o.b, 1024) && validTimers(o.t) && num(o.k) && validMotion(o.motion);
   return (
     w &&
     mech(w.h) &&
@@ -1020,7 +1126,7 @@ export function validWorld(w) {
         num(e.y) &&
         num(e.a) &&
         nums(e.b, 1024) &&
-        validTimers(e.t)
+        validTimers(e.t) && validMotion(e.motion)
     ) &&
     (w.pe === undefined || nums(w.pe, 60)) &&
     Array.isArray(w.z) &&
@@ -1031,6 +1137,10 @@ export function validWorld(w) {
     w.d.every((d) => d && num(d.x) && num(d.y) && num(d.a) && nums(d.b, 512)) &&
     (w.po === undefined || nums(w.po, 6)) &&
     (w.ar === undefined || nums(w.ar, 256)) &&
+    (w.streams === undefined || (Array.isArray(w.streams) && w.streams.length <= MAX_ARENA_MECHS && w.streams.every(validStream))) &&
+    (w.dives === undefined || (Array.isArray(w.dives) && w.dives.length <= MAX_ARENA_MECHS && w.dives.every(validDive))) &&
+    (w.heights === undefined || (Array.isArray(w.heights) && (!w.heights.length ||
+      (w.heights.length === w.ar?.length / 4 && w.heights.every(h => Number.isInteger(h) && h >= 0 && h <= 255))))) &&
     (w.sn === undefined || nums(w.sn, 64)) &&
     (w.st === undefined || nums(w.st, 80)) &&
     (w.stH === undefined || nums(w.stH, BUILDINGS)) &&

@@ -51,7 +51,7 @@ function arrow(p) {
 }
 
 const locations = [
-  'fountains', 'bushes', 'portals', 'pendingSpawns',
+  'dives', 'fountains', 'bushes', 'portals', 'pendingSpawns',
   'groundDecals', 'blazeZones', 'minimapPings', 'shockwaves', 'particles', 'popups',
 ];
 
@@ -71,6 +71,7 @@ export function sceneForTeam(world, team) {
     slashArcs: world.slashArcs?.map(facing),
     barrageArrows: world.barrageArrows?.map(arrow),
     vfxArcs: world.vfxArcs?.map(segment),
+    streams: world.streams?.map(segment),
     sniperBeams: world.sniperBeams?.map(segment),
     isMechStealthedFrom: (actor, observer) => world.isMechStealthedFrom(actor.worldActor ?? actor, observer),
     getOwnerTeam: id => world.getOwnerTeam(id),

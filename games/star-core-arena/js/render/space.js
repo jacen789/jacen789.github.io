@@ -101,12 +101,12 @@ export function caption(ctx, text, x, y, fill = '#fff9dc', size = 14) {
 
 // Teethed red edges are hazards. Plain blue edges are allied casts.
 // The moving inner stroke reaches the outer one at the moment of impact.
-export function telegraph(ctx, x, y, r, hostile, progress, primary = false) {
+export function telegraph(ctx, x, y, r, hostile, progress, primary = false, charged = false) {
   const color = hostile ? ENEMY : primary ? SELF : ALLY;
   ctx.save();
   ctx.translate(x, y);
   disk(ctx, 0, 0, r, hostile ? '#d02d2035' : '#3ee7fe13', '#13242d83', 5);
-  disk(ctx, 0, 0, r, null, color, hostile ? 3.5 : 2);
+  disk(ctx, 0, 0, r, null, color, hostile ? 4 : primary ? 3.6 : 2.2);
   if (hostile) {
     for (let i = 0; i < 12; i++) {
       ctx.rotate(TAU / 12);
@@ -115,7 +115,24 @@ export function telegraph(ctx, x, y, r, hostile, progress, primary = false) {
   }
   const t = Math.max(0, Math.min(1, progress));
   disk(ctx, 0, 0, r * t, null, hostile ? '#fff1cecb' : '#d6fffda1', 2.2);
-  gem(ctx, 0, 0, 6, 9, color);
+  if (charged) {
+    // The same boundary is still the hit test. A violet inner rim and
+    // inward-facing lightning marks distinguish a loaded drum in motion.
+    ctx.lineJoin = 'round';
+    for (let i = 0; i < 3; i++) {
+      ctx.rotate(TAU / 3);
+      ctx.beginPath();
+      ctx.arc(0, 0, r - 9, .16, 1.91);
+      ctx.strokeStyle = '#a366ff';
+      ctx.lineWidth = 6;
+      ctx.stroke();
+      polygon(ctx, [r - 1, -11, r - 32, -15, r - 25, -4, r - 60, -3, r - 15, 10, r - 20, 0, r - 1, 7],
+        '#ffed83', '#613f93', 2.3);
+    }
+    halo(ctx, 0, 0, 58, 55, '#8f64f0', 1);
+    polygon(ctx, [-1, -31, -16, 4, 0, 1, -6, 31, 20, -9, 4, -7, 14, -31],
+      '#fff299', '#63368d', 3.4);
+  } else gem(ctx, 0, 0, 6, 9, color);
   ctx.restore();
 }
 
@@ -133,4 +150,37 @@ export function beam(ctx, x1, y1, x2, y2, color, thickness, opacity) {
   ctx.lineWidth = thickness * .37;
   ctx.stroke();
   ctx.restore();
+}
+
+// Only stroke arcs that are outside every other disk. Fill the circles
+// together with nonzero winding, so overlaps don't paint over the targets.
+export function exposedArcs(points, index, radius) {
+  const p = points[index];
+  const r = radius ?? p.r;
+  const covered = [];
+  for (let j = 0; j < points.length; j++) {
+    if (j === index) continue;
+    const dx = points[j].x - p.x, dy = points[j].y - p.y;
+    const d = Math.hypot(dx, dy);
+    const other = radius ?? points[j].r;
+    if (d >= r + other || d + other <= r && other < r) continue;
+    if (d + r <= other && r < other) return [];
+    if (d < .01) {
+      if (j < index) return [];
+      continue;
+    }
+    const half = Math.acos((r * r + d * d - other * other) / (2 * r * d));
+    const start = (Math.atan2(dy, dx) - half + TAU) % TAU;
+    const end = start + 2 * half;
+    covered.push([start, Math.min(end, TAU)]);
+    if (end > TAU) covered.push([0, end - TAU]);
+  }
+  const arcs = [];
+  let a = 0;
+  for (const [start, end] of covered.sort((u, v) => u[0] - v[0])) {
+    if (start > a) arcs.push([a, start]);
+    a = Math.max(end, a);
+  }
+  if (a < TAU) arcs.push([a, TAU]);
+  return arcs;
 }

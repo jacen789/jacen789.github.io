@@ -2,7 +2,7 @@ import { ledByFang } from '../core/battle-guide.js';
 import { MINION_STRIKE_SECONDS } from '../core/constants.js';
 import { GROUND_SCALE } from '../core/valley.js';
 import { teamPalette } from '../core/roster.js';
-import { drawSmallFigure } from './sprites.js';
+import { drawSmallFigure, drawSmallShadow } from './sprites.js';
 import { INK, beam, disk, halo, polygon, stand } from './space.js';
 
 function drawShot(ctx, unit, color, elapsed) {
@@ -35,14 +35,17 @@ export function drawMinion(ctx, unit, view) {
   const step = moving ? (view.time * 11 + unit.serial * .35) % 4 : 0;
   const pose = striking && elapsed < .72 ? 5 : moving ? Math.floor(step) : 4;
   ctx.save();
-  halo(ctx, x, y, 34, 26, '#0b2022', .88);
+  const turned = striking && (unit.hitX - x) * (id ? -1 : 1) < -12;
+  const row = 4 + id * 2 + Number(ranged);
+  drawSmallShadow(ctx, x, y, row, pose, turned);
+  halo(ctx, x, y, 31, 24, '#0b2022', .73);
   if (led) {
     disk(ctx, x, y, 28, '#ffbf2e40', '#ffdc63', 3.5);
     polygon(ctx, [x - 9, y + 28, x, y + 21, x + 9, y + 28, x, y + 38], '#fff5ae', '#92591a');
   }
   stand(ctx, x, y, Math.abs(Math.sin(step * Math.PI / 2)) * 2);
-  if (striking && (unit.hitX - x) * (id ? -1 : 1) < -12) ctx.scale(-1, 1);
-  if (!drawSmallFigure(ctx, 4 + id * 2 + Number(ranged), pose)) {
+  if (turned) ctx.scale(-1, 1);
+  if (!drawSmallFigure(ctx, row, pose)) {
     polygon(ctx, [-15, -5, 0, -40, 15, -5], dark, color);
   }
   if (unit.hp < unit.maxHp) {

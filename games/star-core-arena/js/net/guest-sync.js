@@ -1,3 +1,4 @@
+import { settleFooting, slideStride } from '../core/footing.js';
 import { minionHealth } from '../engine/minions.js';
 import {
   CONTROL_TUNING,
@@ -40,11 +41,26 @@ import {
 
 const ARROW_STYLE_COLORS = Object.freeze({
   arrow: '#84cc16',
-  ice: '#38bdf8',
-  poison: '#34d399',
+  scute: '#ffc969',
+  claw: '#ff8054',
   fireball: '#f97316',
   javelin: '#3b82f6',
 });
+
+function applyMotion(mech, motion) {
+  // Clear stale cues even when an idle or death packet has no extension.
+  mech.motionSynced = true;
+  mech.attackAnimTimer = motion?.action === 'attack' ? motion.time : 0;
+  mech.attackAimAngle = motion?.aim ?? mech.angle;
+  mech.castAnimTimer = motion?.action === 'cast' ? motion.time : 0;
+  const dash = motion?.action === 'dash' && HERO_ROSTER[mech.heroIdx]?.skills.find(s => s.dashDist);
+  mech.dashMaxTimer = dash ? dash.dashDur : 0;
+  mech.dashTimer = dash ? Math.min(motion.time, mech.dashMaxTimer) : 0;
+  mech.dashWallPass = !!dash?.wallPass;
+  mech.overfly = !!dash?.overfly;
+  mech.shortGlide = !!motion?.short;
+  mech.landing = dash && motion.landing ? { ...motion.landing, skill: dash } : null;
+}
 
 export class GuestSyncState {
   constructor() {
@@ -61,6 +77,8 @@ export class GuestSyncState {
     this._lerpScratch = { h: [], r: [], en: new Map(), d: [] };
     this._prevEnScratch = new Map();
     this._arOutScratch = [];
+    this._heightScratch = [];
+    this._arrowMatched = new Uint8Array(64);
     this._snOutScratch = [];
     this._statMapScratch = new Map();
     this._pidMechScratch = new Map();
@@ -170,6 +188,8 @@ export class GuestSyncState {
       }
       return {
         ...q,
+        motion: q.motion && p.motion?.action === q.motion.action && p.motion.time >= q.motion.time
+          ? { ...q.motion, time: lerp(p.motion.time, q.motion.time, t) } : q.motion,
         x: ex,
         y: ey,
         a: lerpAngle(p.a, q.a, t),
@@ -207,22 +227,30 @@ export class GuestSyncState {
     const arB = Array.isArray(b.world.ar) ? b.world.ar : [];
     const arOut = this._arOutScratch;
     arOut.length = 0;
+    const heights = this._heightScratch;
+    heights.length = 0;
+    const used = this._arrowMatched;
+    used.fill(0);
     for (let i = 0; i + 3 < arB.length; i += 4) {
       const bx = arB[i];
       const by = arB[i + 1];
       const bang = arB[i + 2];
       const meta = arB[i + 3];
-      let matched = -1;
+      // Pair once with the closest prior bolt. A shot disappearing from
+      // the middle of a volley must not donate its height to its neighbour.
+      let matched = -1, closest = 95 * 95 + 1;
       for (let j = 0; j + 3 < arA.length; j += 4) {
-        if (arA[j + 3] === meta && Math.abs(normalizeAngle(arA[j + 2] - bang)) <= 0.08) {
-          const adx = bx - arA[j];
-          const ady = by - arA[j + 1];
-          if (adx * adx + ady * ady <= 9025) {
-            matched = j;
-            break;
-          }
+        if (used[j / 4] || arA[j + 3] !== meta || Math.abs(normalizeAngle(arA[j + 2] - bang)) > .08) continue;
+        const dx = bx - arA[j], dy = by - arA[j + 1];
+        const distance = dx * dx + dy * dy;
+        if (distance < closest) {
+          matched = j;
+          closest = distance;
         }
       }
+      if (matched >= 0) used[matched / 4] = 1;
+      const oldHeight = a.world.heights?.[matched / 4], height = b.world.heights?.[i / 4];
+      if (height !== undefined) heights.push(oldHeight === undefined ? height : lerp(oldHeight, height, t));
       arOut.push(
         matched >= 0 ? lerp(arA[matched], bx, t) : bx,
         matched >= 0 ? lerp(arA[matched + 1], by, t) : by,
@@ -264,6 +292,11 @@ export class GuestSyncState {
     return {
       ...b.world,
       _raw: b.world,
+      streams: (b.world.streams || []).map(stream => {
+        const prior = a.world.streams?.find(s => s.team === stream.team && s.x1 === stream.x1 &&
+          s.y1 === stream.y1 && s.life >= stream.life);
+        return prior ? { ...stream, x2: lerp(prior.x2, stream.x2, t), y2: lerp(prior.y2, stream.y2, t) } : stream;
+      }),
       minions: (b.world.minions || []).map(unit => {
         const prev = a.world.minions?.find(old => old.serial === unit.serial);
         return prev ? { ...unit, x: lerp(prev.x, unit.x, t), y: lerp(prev.y, unit.y, t) } : unit;
@@ -280,6 +313,7 @@ export class GuestSyncState {
       }),
       d: decoys,
       ar: arOut,
+      heights,
       sn: snOut,
       z: zonesOut,
     };
@@ -380,6 +414,7 @@ export class GuestSyncState {
     const prevWing = me.blueBuffTimer || 0;
     const prevStride = me.redBuffTimer || 0;
     applyTimers(me, r.t);
+    applyMotion(me, r.motion);
 
     me.aiAuto = Boolean(r.ai);
     me.skillCooldowns[0] = r.cd1 || 0;
@@ -506,6 +541,7 @@ export class GuestSyncState {
     }
     if ((hostMech.hitFlashTimer || 0) > 0) hostMech.hitFlashTimer = Math.max(0, hostMech.hitFlashTimer - decayDt);
     applyTimers(hostMech, h.t);
+    applyMotion(hostMech, h.motion);
     const hostHst = world.getHeroStat?.(hostMech.team, hostHeroIdx) || world.heroStats?.[hostHeroIdx];
     if (hostHst) {
       hostHst.kills = hostMech.kills;
@@ -569,10 +605,9 @@ export class GuestSyncState {
       if ((en.hitFlashTimer || 0) > 0) en.hitFlashTimer = Math.max(0, en.hitFlashTimer - decayDt);
       en.abilityWindup = e.w || 0;
       en.abilityCooldown = e.ac || 0;
-      en.pulseCd = e.pc || 0;
-      en.pulsePlayerSafe = Boolean(e.ps);
       en.voltStunTimer = e.st || 0;
       applyTimers(en, e.t);
+      applyMotion(en, e.motion);
       const enHst = world.getHeroStat?.(en.team, hIdx) || world.heroStats?.[hIdx];
       if (enHst) {
         enHst.kills = Math.max(enHst.kills || 0, en.kills);
@@ -588,6 +623,9 @@ export class GuestSyncState {
       }
     }
     world.mechs = nextMechs;
+    // The line between two legal positions can cut the inside of a turn.
+    // Correct only the displayed actors. Keep the wire samples untouched.
+    for (const actor of nextMechs) settleFooting(world, actor);
 
     const mechByPid = this._pidMechScratch;
     mechByPid.clear();
@@ -633,6 +671,8 @@ export class GuestSyncState {
         }))
       : [];
 
+    world.streams = w.streams || [];
+    world.dives = w.dives || [];
     world.barrageArrows = [];
     if (Array.isArray(w.ar)) {
       for (let i = 0; i + 3 < w.ar.length; i += 4) {
@@ -645,6 +685,7 @@ export class GuestSyncState {
           x: w.ar[i],
           y: w.ar[i + 1],
           angle: w.ar[i + 2],
+          height: w.heights?.[i / 4],
           ownerIdx: oi,
           ownerTeam: arTeam,
           style,
@@ -764,6 +805,13 @@ export class GuestSyncState {
     const me = world.getLocalMech();
     if (!me || me.dead) return;
     const pred = this.pred;
+    if (me.dashTimer > 0) {
+      pred.active = false;
+      return;
+    }
+    // Start from the positions restored above, including sub-pixel
+    // adjustments at contact, never from the prior predicted lead.
+    const fromX = me.x, fromY = me.y;
     if (!pred.active || Math.hypot(authX - pred.x, authY - pred.y) > 220) {
       pred.active = true;
       pred.x = authX;
@@ -811,14 +859,19 @@ export class GuestSyncState {
 
     if (throttle > 0.001) {
       pred.ghostTimer = me.ghostTimer || 0;
-      resolveObstacleCollision(pred);
+      resolveObstacleCollision(pred, world.obstacles);
       if (world.structures) resolveStructureCollision(pred, world.structures);
     }
 
+    slideStride(world, me, fromX, fromY, pred);
     me.x = pred.x;
     me.y = pred.y;
+    settleFooting(world, me);
+    pred.x = me.x;
+    pred.y = me.y;
     me.angle = pred.angle;
-    me.lastSpeed = moveSpeed;
+    // A held input into a defender is not a running animation.
+    me.lastSpeed = dt > 0 ? Math.min(moveSpeed, Math.hypot(me.x - fromX, me.y - fromY) / dt) : 0;
     me.dirX = throttle > 0.001 ? Math.cos(target) : Math.cos(pred.angle);
     me.dirY = throttle > 0.001 ? Math.sin(target) : Math.sin(pred.angle);
 

@@ -89,6 +89,7 @@ export function stepBarrageArrows(world, dt) {
   const defaultSpeed = SKILL_CONFIG.barrageSpeed || 740;
   const defaultRad = SKILL_CONFIG.barrageRadius || 11;
   const defaultSlow = SKILL_CONFIG.barrageSlowDur || 0.40;
+  let returns;
   const defaultStrip = SKILL_CONFIG.barrageStripSegs || 1;
   const defaultDmg = SKILL_CONFIG.barrageDmg || 14;
   const col = SKILL_TYPES.barrage?.color || '#84cc16';
@@ -155,8 +156,8 @@ export function stepBarrageArrows(world, dt) {
     };
     const arSpeed = ar.speed || defaultSpeed;
     const rad = ar.radius || defaultRad;
-    const slowDur = ar.isBasicAttack ? (ar.slowDur || 0) : (ar.slowDur || defaultSlow);
-    const stripCount = ar.isBasicAttack ? (ar.stripSegs || 0) : (ar.stripSegs || defaultStrip);
+    const slowDur = ar.slowDur ?? (ar.isBasicAttack ? 0 : defaultSlow);
+    const stripCount = ar.stripSegs ?? (ar.isBasicAttack ? 0 : defaultStrip);
     const arTeam = ar.ownerTeam ?? world.getOwnerTeam(ar.owner);
     const arDmgBase = ar.dmg || defaultDmg;
     const prevX = ar.x;
@@ -175,6 +176,16 @@ export function stepBarrageArrows(world, dt) {
     ar.y += ar.dirY * step;
     ar.dist += step;
     const finished = step >= remaining;
+    if (ar.style === 'fireball') {
+      // Sweep even on a slow frame. Give an ignited footprint a short
+      // bright fuse, don't mutate the mine array in the projectile pass.
+      for (const mine of world.blazeZones) {
+        if (mine.owner !== ar.owner || mine.fuse <= .12) continue;
+        if (pointToSegmentDistSq(mine.x, mine.y, prevX, prevY, ar.x, ar.y) <= (rad + 20) ** 2) {
+          mine.life = mine.fuse = .12;
+        }
+      }
+    }
 
     let consumed = false;
     let directHitMechId = null;
@@ -268,6 +279,18 @@ export function stepBarrageArrows(world, dt) {
       }
 
       if (res.blocked) {
+        // A returning scute is a new, dodgeable shot along the incoming
+        // ray. It carries no stolen effects, homing, splash or second bounce.
+        if (target.ownSkill === 'shield' && !ar.pierce && !ar.explosive && ar.style !== 'scute') {
+          returns ??= [];
+          returns.push({
+            x: ar.x, y: ar.y, dirX: -ar.dirX, dirY: -ar.dirY, angle: Math.atan2(-ar.dirY, -ar.dirX),
+            owner: target.id, ownerIdx: target.playerId >= 0 ? target.playerId : 15, ownerTeam: target.team,
+            style: 'scute', color: '#ffc969', dist: 0, speed: 680, radius: 10, maxRange: 520,
+            stripSegs: 0, slowDur: 0, dmg: Math.min(16, arDmgBase),
+          });
+          ar.reflected = true;
+        }
         world.spawnBurst(ar.x, ar.y, '#fbbf24', 6, 1, { shape: 'spark', secondary: '#fef08a' });
         if (typeof world.addShockwave === 'function') {
           world.addShockwave(ar.x, ar.y, 44, '#f59e0b', 'shield', { radius: 8, alpha: 0.8, decay: 3.0 });
@@ -322,7 +345,7 @@ export function stepBarrageArrows(world, dt) {
           if (stripCount > 0) {
             stripTail(world, target, stripCount, ar.owner, ar.color || col, ar.isBasicAttack ? '🎯 穿甲 ' : '🏹 破能 ');
           }
-          const hitShape = (ar.style === 'ice' || ar.style === 'poison') ? 'shard' : 'spark';
+          const hitShape = (ar.style === 'scute' || ar.style === 'claw') ? 'shard' : 'spark';
           world.spawnBurst(ar.x, ar.y, ar.color || col, ar.isBasicAttack ? (ar.empowered ? 6 : 3) : 8, 1, { shape: hitShape });
           if (ar.style === 'javelin') {
             world.addShockwave?.(ar.x, ar.y, 58, ar.color || '#3b82f6', 'emp', { radius: 8, alpha: 0.82, decay: 2.8 });
@@ -388,11 +411,14 @@ export function stepBarrageArrows(world, dt) {
         world.spawnBurst(ar.x, ar.y, ar.color || '#cbd5e1', 5, 1, { shape: 'spark' });
       }
       detonateFireball(ar, directHitMechId);
-      triggerMageAaSplash(ar, directHitMechId);
+      if (!ar.reflected) triggerMageAaSplash(ar, directHitMechId);
       removeArrow();
       if (world.state !== 'playing') return;
     }
   }
+  // A high-tier block can clear other projectiles. Insert these only
+  // after iteration, once, without stepping the return in the same tick.
+  if (returns) world.barrageArrows.push(...returns);
 }
 
 export function queueSniperShot(world, caster) {

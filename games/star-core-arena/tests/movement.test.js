@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { ARENA_FOUNTAINS, HEAD_R, MECH_BASE_SPEED, WORLD_H, WORLD_W } from '../js/core/constants.js';
+import { ARENA_FOUNTAINS, BEAST_SPACING, HEAD_R, MECH_BASE_SPEED, WORLD_H, WORLD_W } from '../js/core/constants.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { markMechDeadForRespawn, respawnHumanMech } from '../js/engine/combat.js';
 import { getFountainSpawnPoint } from '../js/core/valley.js';
@@ -151,7 +151,7 @@ test('both fountain formations let a held diagonal pass the crystal and tower wi
     for (let slot = 0; slot < 5; slot++) {
       const point = getFountainSpawnPoint(team, slot);
       assert.ok(Math.hypot(point.x - f.x, point.y - f.y) + HEAD_R <= f.r);
-      assert.ok(occupied.every(o => Math.hypot(point.x - o.x, point.y - o.y) > 2 * HEAD_R));
+      assert.ok(occupied.every(o => Math.hypot(point.x - o.x, point.y - o.y) >= BEAST_SPACING));
       occupied.push(point);
       Object.assign(pilot, point, { spawnProtectTimer: 0 });
       for (let frame = 0; frame < 270; frame++) {
@@ -159,6 +159,26 @@ test('both fountain formations let a held diagonal pass the crystal and tower wi
       }
       assert.ok(Math.hypot(pilot.x - WORLD_W / 2, pilot.y - WORLD_H / 2) < 440, 'clear route to the ford');
     }
+  }
+});
+
+test('the line-up is separated before the first tick, including six full spawn slots and an occupied aisle', () => {
+  for (const team of [0, 1]) {
+    const w = new SimulationWorld();
+    w.startSolo({ team, heroIdx: 2 });
+    for (const a of w.mechs) for (const b of w.mechs) {
+      if (a !== b) assert.ok(Math.hypot(b.x - a.x, b.y - a.y) >= BEAST_SPACING);
+    }
+    const seats = Array.from({ length: 6 }, (_, i) => getFountainSpawnPoint(team, i));
+    const f = ARENA_FOUNTAINS[team];
+    const claimed = [0, 1, 4, 5].map((i, j) => ({
+      x: (seats[i].x + seats[2 + j % 2].x) / 2,
+      y: (seats[i].y + seats[2 + j % 2].y) / 2,
+    }));
+    claimed.push(f);
+    const next = getFountainSpawnPoint(team, 0, claimed);
+    assert.ok(Math.hypot(next.x - f.x, next.y - f.y) <= f.r);
+    assert.ok(claimed.every(p => Math.hypot(next.x - p.x, next.y - p.y) >= BEAST_SPACING));
   }
 });
 
@@ -179,7 +199,7 @@ test('simultaneous returns use different spots at home, including a replacement 
   for (const actor of squad) {
     assert.ok(Math.hypot(actor.x - f.x, actor.y - f.y) < f.r);
     for (const other of squad) {
-      if (actor !== other) assert.ok(Math.hypot(actor.x - other.x, actor.y - other.y) > 2 * HEAD_R);
+      if (actor !== other) assert.ok(Math.hypot(actor.x - other.x, actor.y - other.y) >= BEAST_SPACING - 1e-6);
     }
   }
 });

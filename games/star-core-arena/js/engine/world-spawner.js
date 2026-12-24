@@ -1,11 +1,12 @@
 import {
   DEFAULT_HERO_IDX,
-  HEAD_R,
+  BEAST_SPACING,
   HERO_ROSTER,
   MAX_MECH_LENGTH,
   viewLane,
   TEAM_RED,
 } from '../core/constants.js';
+import { settleFooting } from '../core/footing.js';
 import { getFountainSpawnPoint } from '../core/valley.js';
 import { buildBalanced5v5Roster } from '../core/roster.js';
 import { createMech } from './unit.js';
@@ -134,12 +135,13 @@ export function syncArenaRoster(world) {
     activeByKey.set(k, have + 1);
     const tIdx = b.team === 1 ? 1 : 0;
     const slotIdx = teamSlotCount[tIdx]++;
-    const pt = getFountainSpawnPoint(b.team, slotIdx);
+    const pt = getFountainSpawnPoint(b.team, slotIdx, world.mechs);
     const bot = createBotUnit(world, pt.x, pt.y, b.heroIdx, b.team);
     bot.angle = pt.angle;
     bot.targetAngle = pt.angle;
     bot.dirX = Math.cos(pt.angle);
     bot.dirY = Math.sin(pt.angle);
+    settleFooting(world, bot);
     world.mechs.push(bot);
   }
 
@@ -220,10 +222,12 @@ export function stepPendingSpawns(world, dt) {
     pgh.timer -= dt;
     if (pgh.timer <= 0) {
       // Keep the announced spot unless a living unit has moved onto it.
-      const occupied = world.mechs.some(m => !m.dead && Math.hypot(m.x - pgh.x, m.y - pgh.y) < HEAD_R * 3);
+      const occupied = world.mechs.some(m => !m.dead && Math.hypot(m.x - pgh.x, m.y - pgh.y) < BEAST_SPACING);
       const pt = occupied ? getFountainSpawnPoint(pgh.team, 0, world.mechs) : pgh;
       const spawnLen = pgh.retainLen || 5;
-      world.mechs.push(createBotUnit(world, pt.x, pt.y, pgh.heroIdx, pgh.team, spawnLen));
+      const bot = createBotUnit(world, pt.x, pt.y, pgh.heroIdx, pgh.team, spawnLen);
+      settleFooting(world, bot);
+      world.mechs.push(bot);
       world.pendingSpawns.splice(i, 1);
       world.leaderboardDirty = true;
     }

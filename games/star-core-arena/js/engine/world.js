@@ -36,6 +36,7 @@ import {
   respawnHumanMech,
   syncMechMaxHp,
 } from './combat.js';
+import { stepGroundSkills } from './ground-skills.js';
 import { stepBarrageArrows, stepSniperBeams } from './projectiles.js';
 import { finishLanding } from './skill-executors.js';
 import { getBasicAttackConfig, performBasicAttack, selectBasicAim } from './basic-attack.js';
@@ -94,6 +95,27 @@ import {
   updateWorldCamera,
 } from './world-camera.js';
 
+// Multiple remote presses can arrive between two host steps. Treat
+// simultaneous takeoff and drum as one airborne combo, preserving
+// previously committed casts and the ordinary cooldown buffer.
+const skillInputs = [
+  ['s1Queued', 's1AimAngle'], ['s2Queued', 's2AimAngle'], ['fQueued', 'fAimAngle'],
+];
+const drumOrder = [1, 0, 2], regularOrder = [0, 1, 2];
+
+function playQueuedSkills(world, mech, input) {
+  for (const slot of mech.ownSkill === 'pulse' ? drumOrder : regularOrder) {
+    const [key, aim] = skillInputs[slot];
+    if (!input[key]) continue;
+    const cd = mech.skillCooldowns[slot];
+    if (cd > 0 && cd <= CONTROL_TUNING.phaseBuffer) continue;
+    input[key] = false;
+    if (cd <= 0) activateHeroSkill(world, mech, slot, input[aim] ?? null);
+    input[aim] = null;
+    if (world.state !== 'playing' || mech.dead) break;
+  }
+}
+
 export function newDuelPlayerStats() {
   return {
     pvpKills: 0,
@@ -148,6 +170,8 @@ export class SimulationWorld {
     resetLane(this);
     this.structures = [];
     this.neutrals = [];
+    this.streams = [];
+    this.dives = [];
     this.blazeZones = [];
     this.decoys = [];
     this.barrageArrows = [];
@@ -440,6 +464,8 @@ export class SimulationWorld {
     resetLane(this);
     initArenaStructures(this);
     initArenaNeutrals(this);
+    this.streams = [];
+    this.dives = [];
     this.blazeZones = [];
     this.decoys = [];
     this.barrageArrows = [];
@@ -812,6 +838,8 @@ export class SimulationWorld {
       }
     }
 
+    stepGroundSkills(this, dt);
+    if (this.state !== 'playing') return;
     stepBlazeZones(this, dt);
     if (this.state !== 'playing') return;
 
@@ -899,7 +927,7 @@ export class SimulationWorld {
       stepMechSkillTimers(this, mech, dt);
       if (mech.dead || !this.mechs.includes(mech) || this.state !== 'playing') continue;
 
-      advancePulseKnockback(mech, dt, this.mechs, this.structures);
+      advancePulseKnockback(mech, dt, this.mechs, this.structures, this);
 
       let desiredAngle = mech.kind === 'remote' ? (mech.input?.angle ?? mech.angle) : mech.targetAngle;
       let moveThrottle = 0;
@@ -943,33 +971,7 @@ export class SimulationWorld {
       } else if (mech.kind === 'remote') {
         moveThrottle = Number.isFinite(mech.input?.moveThrottle) ? mech.input.moveThrottle : 0;
         const inp = mech.input || {};
-        if (inp.s1Queued && mech.skillCooldowns[0] <= 0) {
-          inp.s1Queued = false;
-          const ang = inp.s1AimAngle ?? null;
-          activateHeroSkill(this, mech, 0, ang);
-          inp.s1AimAngle = null;
-        } else if (inp.s1Queued && mech.skillCooldowns[0] > CONTROL_TUNING.phaseBuffer) {
-          inp.s1Queued = false;
-          inp.s1AimAngle = null;
-        }
-        if (inp.s2Queued && mech.skillCooldowns[1] <= 0) {
-          inp.s2Queued = false;
-          const ang = inp.s2AimAngle ?? null;
-          activateHeroSkill(this, mech, 1, ang);
-          inp.s2AimAngle = null;
-        } else if (inp.s2Queued && mech.skillCooldowns[1] > CONTROL_TUNING.phaseBuffer) {
-          inp.s2Queued = false;
-          inp.s2AimAngle = null;
-        }
-        if (inp.fQueued && mech.skillCooldowns[2] <= 0) {
-          inp.fQueued = false;
-          const ang = inp.fAimAngle ?? null;
-          activateHeroSkill(this, mech, 2, ang);
-          inp.fAimAngle = null;
-        } else if (inp.fQueued && mech.skillCooldowns[2] > CONTROL_TUNING.phaseBuffer) {
-          inp.fQueued = false;
-          inp.fAimAngle = null;
-        }
+        playQueuedSkills(this, mech, inp);
         if (inp.recQueued) {
           inp.recQueued = false;
           if ((mech.recoverCd || 0) <= 0) activateRecover(this, mech);
@@ -1008,14 +1010,16 @@ export class SimulationWorld {
 
       if (mech.dead || !this.mechs.includes(mech) || this.state !== 'playing') continue;
 
-      if (stepUnitDash(this, mech, dt)) {
+      const fromX = mech.x, fromY = mech.y;
+      const dashed = stepUnitDash(this, mech, dt);
+      if (dashed) {
         if (mech.dashTimer === 0 && mech.landing) finishLanding(this, mech);
         if (this.state !== 'playing') return;
       } else {
-        stepMechTurnAndMove(mech, dt, baseSpeed, frostFx, desiredAngle, moveThrottle, this.structures);
+        stepMechTurnAndMove(mech, dt, baseSpeed, frostFx, desiredAngle, moveThrottle, this.structures, this);
       }
+      if (mech.kind !== 'bot') checkGraze(this, mech, dt, dashed ? null : fromX, fromY);
       tryPortal(this, mech);
-      if (mech.kind !== 'bot') checkGraze(this, mech, dt);
       resolveMechCollision(this, mech);
       if (this.state !== 'playing') return;
     }

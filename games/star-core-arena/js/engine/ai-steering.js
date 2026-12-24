@@ -1,5 +1,6 @@
 import {
   ARENA_BASES,
+  BEAST_SPACING,
   ARENA_FOUNTAINS,
   ARENA_OBSTACLES,
   DEFAULT_HERO_IDX,
@@ -22,6 +23,8 @@ import {
   pointToSegmentDistSq,
   solveBallisticIntercept,
 } from '../core/math.js';
+import { isOnWater } from '../core/valley.js';
+import { getMechTier } from '../core/roster.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 import { getTeamBase, getTeamTurret } from './objectives.js';
 import { breachedLane, hasSiegeWave, leaveCampToAlly } from '../core/battle-guide.js';
@@ -90,6 +93,16 @@ export function evalPointPenalty(px, py, stepIdx, worldW, worldH, ignoreHazards,
         score -= 18000 * falloff;
         dangerHits++;
       }
+    }
+  }
+
+  // Even invulnerable arrivals need an exit from the fountain. Prefer a
+  // free first stride without treating an ally as a damaging hazard.
+  if (stepIdx < 2 && threats.blockers) {
+    for (const other of threats.blockers) {
+      const dx = px - other.x, dy = py - other.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 < BEAST_SPACING * BEAST_SPACING) score -= stepIdx ? 105 : 1250;
     }
   }
 
@@ -635,7 +648,7 @@ export function computePredictiveAim(self, target, projSpeed = 0, wallPierce = f
   return Math.atan2(target.y - self.y, target.x - self.x);
 }
 
-export function evaluateSkills(self, steerInfo, threats, strat, curAngle, stance = 'balanced') {
+export function evaluateSkills(world, self, steerInfo, threats, strat, curAngle, stance = 'balanced') {
   const cds = self.skillCooldowns || [0, 0, 0];
   const cd0 = cds[0] ?? 99;
   const cd1 = cds[1] ?? 99;
@@ -681,6 +694,7 @@ export function evaluateSkills(self, steerInfo, threats, strat, curAngle, stance
       return true;
     }
     switch (sk.kind) {
+      case 'current':
       case 'volley': {
         if (sk.teamRadius && allyNear && (nearestOppDist < 520 + stanceRange || threatProjNear >= 1)) return true;
         const canHitObj = targetIsObj && objDist <= (sk.range || 520) * 0.9 && (!objBlocked || sk.wallPierce);
@@ -701,8 +715,15 @@ export function evaluateSkills(self, steerInfo, threats, strat, curAngle, stance
           threatProjNear >= 2
         );
       case 'emp_screen':
+        return threatProjNear > 0 || injuredAllyNear || (isUrgentDanger && selfHpPct < .7);
+      case 'chorus':
+        return injuredAllyNear || selfHpPct < .72;
+      case 'hunting_cry':
+        return isUrgentDanger || (nearestOpp && !nearestOpp.intangible && nearestOppDist < sk.range);
+
       case 'ice_nova':
       case 'pulse_slam':
+        if (sk.kind === 'pulse_slam' && self.landing) return !self.landing.charged;
         return (
           (nearestOpp && nearestOppDist <= (sk.radius || 230) + 30) ||
           (targetIsObj && objDist <= (sk.radius || 230) + 20) ||
@@ -711,6 +732,10 @@ export function evaluateSkills(self, steerInfo, threats, strat, curAngle, stance
           (sk.clearStun && isFrostedOrStunned)
         );
       case 'team_haste':
+        if (sk.id === 'pulse_e') {
+          return nearestOppDist < 350 || (targetIsObj && objDist < 260) ||
+            isFrostedOrStunned || (isUrgentDanger && selfHpPct < .55);
+        }
         return (
           isUrgentDanger ||
           selfHpPct < (stance === 'defensive' ? 0.80 : 0.72) ||
@@ -723,7 +748,6 @@ export function evaluateSkills(self, steerInfo, threats, strat, curAngle, stance
       case 'team_shield':
         return isUrgentDanger || selfHpPct < (stance === 'defensive' ? 0.75 : 0.65) || injuredAllyNear || (allyNear && nearestOppDist < 460) || nearestOppDist < 260;
       case 'stealth_dash':
-      case 'stealth_mine':
         return (
           isUrgentDanger ||
           (sk.teamRadius && allyNear && nearestOppDist < 460) ||
@@ -733,12 +757,16 @@ export function evaluateSkills(self, steerInfo, threats, strat, curAngle, stance
         return isUrgentDanger || (sk.teamRadius && allyNear && nearestOppDist < 500) || (nearestOpp && nearestOppDist < 420 + stanceRange) || (targetIsObj && objDist < 200);
       case 'shadow_step':
         return isUrgentDanger || (nearestOpp && nearestOppDist < 440 + stanceRange);
-      case 'shadow_blast':
-        return (
-          (nearestOpp && nearestOppDist <= (sk.radius || 210) + 25) ||
-          (sk.teamRadius && allyNear && nearestOppDist < 380) ||
-          isUrgentDanger
-        );
+      case 'shadow_blast': {
+        // The echo is its own centre. Let it separate from the fox, then
+        // detonate when a visible opponent strays into either circle.
+        if (self.dashTimer > 0) return false;
+        const r = Math.round(sk.radius * getMechTier(self).scale);
+        const reaches = origin => threats.enemies.some(e => !e.intangible &&
+          Math.hypot(e.x - origin.x, e.y - origin.y) <= r);
+        return reaches(self) || world.decoys?.some(d => d.owner === self.id && reaches(d)) ||
+          (injuredAllyNear && isUrgentDanger) || selfHpPct < .36;
+      }
       case 'gold_vault':
         return isUrgentDanger || selfHpPct < 0.78 || injuredAllyNear || (allyNear && nearestOppDist < 540) || nearestOppDist < 420;
       default:
@@ -746,8 +774,15 @@ export function evaluateSkills(self, steerInfo, threats, strat, curAngle, stance
     }
   };
 
-  const wantsS1 = cd0 <= 0 ? evalSlot(sk0) : false;
-  const wantsS2 = cd1 <= 0 ? evalSlot(sk1) : false;
+  let wantsS2 = cd1 <= 0 && Boolean(evalSlot(sk1));
+  // A combination has an order. Place fire before sending a spark,
+  // take off before beating the drum and let a current reach dry ground.
+  const setup = wantsS2 && (sk0.kind === 'pulse_slam' || sk1.kind === 'mine_cluster');
+  const wantsS1 = cd0 <= 0 && !setup && Boolean(evalSlot(sk0));
+  if (wantsS1 && sk0.kind === 'shadow_step') wantsS2 = false;
+  if (wantsS2 && sk0.kind === 'current' && nearestOpp && !isOnWater(world, nearestOpp) &&
+      !isFrostedOrStunned && selfHpPct > .5 && (wantsS1 ||
+        world.streams?.some(s => s.owner === self.id && s.remaining > 0))) wantsS2 = false;
   let wantsUlt = false;
 
   if (cd2 <= 0) {

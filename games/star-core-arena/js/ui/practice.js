@@ -1,11 +1,26 @@
 import { clamp } from '../core/math.js';
 import { laneName } from '../core/constants.js';
 import { fangControl, hasSiegeWave, inFangRing, ledByFang, pilotFeat } from '../core/battle-guide.js';
+import { getSkillAimSpec, songRelay } from '../core/skill-targeting.js';
 import { GROUND_SCALE, isOnWater, viewSign } from '../core/valley.js';
-import { castPracticeSkill, createPracticeWorld, placePracticeTarget, stopPracticePush } from '../engine/practice.js';
+import { castPracticeSkill, createPracticeWorld, placePracticeTarget, stoppedByRival, stopPracticePush } from '../engine/practice.js';
 import { clearQueuedActions } from '../engine/unit.js';
 import { artRevision } from '../render/sprites.js';
 
+const openingHint = {
+  frost: '向岸上引水 · 再推',
+  blaze: '先布火 · 再发双翎',
+  pulse: '跳起接夔鼓震地',
+  shield: '开盾反弹来箭',
+  ghost: '按住合刃 · 对齐交点',
+  decoy: '留影再共鸣 · 一推一拉',
+  sniper: '啼猎锁住伤者',
+  barrage: '贴身散射 · 借水跃走',
+  frenzy: '五彩安羽截住三箭',
+  greed: '可拖队友 · 试试传歌',
+};
+
+const blockedHint = '被挡住了 · 斜走绕开';
 const scenes = {
   river: { title: '弱水试招', hint: '拖动对手调整站位', next: 'siege', action: '练推塔' },
   siege: { title: '推塔试招', hint: '等盾兵先入塔圈', next: 'jungle', action: '练打野' },
@@ -37,7 +52,7 @@ export class TrainingGround {
         this.consume(e);
         const { unit, moved } = this.drag;
         this.endPlacement(type === 'pointerup');
-        if (type === 'pointerup' && !moved && e.pointerType === 'mouse') {
+        if (type === 'pointerup' && !moved && unit.team !== this.settings.team && e.pointerType === 'mouse') {
           const pilot = this.world.getLocalMech();
           this.cast(-1, Math.atan2(unit.y - pilot.y, unit.x - pilot.x));
         }
@@ -75,8 +90,13 @@ export class TrainingGround {
     this.suspended = false;
     this.running = settings.scene === 'siege' ? 3 : 0;
     this.defeatedFor = this.cameraTime = 0;
-    this.pushes = this.hits = this.healing = 0;
-    this.hint = scene.hint;
+    this.pushes = this.healing = 0;
+    this.feat = '';
+    this.blockedAt = null;
+    this.leap = null;
+    this.resultAt = 0;
+    this.waitForTide = this.fan = null;
+    this.hint = settings.scene === 'river' ? openingHint[pilot.ownSkill] : scene.hint;
     this.help.textContent = this.hint;
     document.getElementById('practice-title').textContent = scene.title;
     document.getElementById('practice-scene').textContent = scene.action;
@@ -118,11 +138,42 @@ export class TrainingGround {
     this.endPlacement(true);
     const pilot = this.world.getLocalMech();
     if (pilot.dead) return false;
+    const before = pilot.featHits || 0;
     const fired = castPracticeSkill(this.world, slot, angle);
-    if (slot === 2 && pilot.ownSkill === 'ghost') this.help.textContent = '穿过对手触发掠影';
+    if (!fired) return false;
+    // Keep the instruction while arrows converge or the body is still
+    // travelling. A secondary splash must not replace a combo mid-cast.
+    if (slot >= 0) {
+      this.resultAt = this.world.simTime + .48;
+      this.waitForTide = pilot.ownSkill === 'frost' && slot === 1 ? pilot.waterPushes : null;
+    }
+    this.clearBlockHint();
     this.resume(Math.max(3.2, (pilot[pilot.ownSkill + 'Timer'] || 0) + 2));
-    if (fired && slot !== -1) this.app.vibrate(10);
-    return fired;
+    if (pilot.landing?.skill.id === 'pulse_e') {
+      if (this.leap !== pilot.landing) this.beforeLeap = before;
+      this.leap = pilot.landing;
+      this.help.textContent = this.leap.charged ? '重鼓已蓄 · 落地震退' : '现在接夔鼓震地';
+    } else if (pilot.ownSkill === 'frost' && slot === 0) {
+      this.help.textContent = '水到脚下再用回澜';
+    } else if (pilot.ownSkill === 'frenzy' && slot === 1) {
+      const arrows = (pilot.featHits || 0) - before;
+      this.help.textContent = arrows ? '截住 ' + arrows + ' 支飞箭' : '等箭进圈再展羽';
+      this.feat = pilotFeat(pilot);
+    } else if (pilot.ownSkill === 'decoy' && slot === 0) {
+      this.help.textContent = '按住共鸣看推拉方向';
+    } else if (pilot.ownSkill === 'barrage' && slot === 0) {
+      // Only the newly fired fan counts, even if a previous fan had more hits.
+      const arrows = this.world.barrageArrows;
+      this.fan = arrows[arrows.length - 1]?.volley;
+      this.fanAt = this.world.simTime;
+    } else if (pilot.ownSkill === 'barrage' && slot === 1) {
+      const hits = this.fan && this.world.simTime - this.fanAt < .8 ? Math.max(0, ...this.fan.values()) : 0;
+      this.help.textContent = pilot.shortGlide ? '岸上短跃 · 入水再试' :
+        hits > 1 ? hits + ' 箭齐中 · 借水长跃' : '借水长跃';
+      this.fan = null;
+    } else if (slot === 2 && pilot.ownSkill === 'ghost') this.help.textContent = '穿过对手触发掠影';
+    if (slot !== -1) this.app.vibrate(10);
+    return true;
   }
 
   consume(e) {
@@ -138,7 +189,7 @@ export class TrainingGround {
     const mm = this.renderer.minimapRect;
     if (mm && px >= mm.x && px <= mm.x + mm.w && py >= mm.y && py <= mm.y + mm.h) return null;
     const unit = this.renderer.pickTarget(px, py, this.world.mechs);
-    if (!unit || unit.dead || unit.team === this.settings.team) return null;
+    if (!unit || unit.dead || unit === this.world.getLocalMech()) return null;
     const { x, y, combatDelay } = unit;
     const camera = this.renderer.camera;
     const zoom = camera.camZoom * viewSign(camera.team);
@@ -171,7 +222,12 @@ export class TrainingGround {
     const y = clamp(e.clientY, rect.top + 30, rect.bottom - 28) - action.y;
     placePracticeTarget(this.world, unit, origin.x + x * sx, origin.y + y * sy);
     const { camp } = this;
-    if (camp?.kind === 'overlord' && (camp.alive || camp.dropTime > 0)) {
+    const pilot = this.world.getLocalMech();
+    if (unit.team === pilot.team) {
+      const r = getSkillAimSpec(pilot, 1, this.world).teamRadius;
+      this.help.textContent = songRelay(this.world, pilot, r) ? '能接力 · 试试同声相和'
+        : Math.hypot(pilot.x - unit.x, pilot.y - unit.y) <= r ? '队友在歌声内' : '相隔太远 · 靠近队友';
+    } else if (camp?.kind === 'overlord' && (camp.alive || camp.dropTime > 0)) {
       this.help.textContent = inFangRing(camp, unit)
         ? '对手在圈内' : '对手在圈外';
     } else {
@@ -191,7 +247,9 @@ export class TrainingGround {
     if (moved) {
       // A retry can start before the next frame. Rebuild the hit targets
       // now so a cancelled drag never turns into steering the pilot.
-      this.help.textContent = this.camp ? this.drillHint(this.world.getLocalMech()) : this.hint;
+      if (!commit || unit.team !== this.settings.team) {
+        this.help.textContent = this.camp ? this.drillHint(this.world.getLocalMech()) : this.hint;
+      }
       this.paint();
     }
   }
@@ -223,17 +281,50 @@ export class TrainingGround {
     return hasSiegeWave(tower, world.minions) ? '塔已破甲 · 跟兵进攻' : '等盾兵先入塔圈';
   }
 
+  clearBlockHint() {
+    if (this.blockedAt == null) return;
+    if (this.help.textContent === blockedHint) this.help.textContent = this.feat || this.hint;
+    this.blockedAt = null;
+  }
+
   feedback(pilot) {
     if (this.tower || this.camp) {
       const hint = this.drillHint(pilot);
       if (this.help.textContent !== hint) this.help.textContent = hint;
-    } else if (pilot.featHits > this.hits && pilotFeat(pilot)) {
-      this.hits = pilot.featHits;
-      this.help.textContent = pilotFeat(pilot);
-    } else if (pilot.waterPushes > this.pushes) {
+      return;
+    }
+    if (stoppedByRival(this.world, pilot)) {
+      this.blockedAt ??= this.world.simTime;
+      if (this.world.simTime - this.blockedAt > .22 && this.help.textContent !== blockedHint) {
+        this.help.textContent = blockedHint;
+      }
+    } else this.clearBlockHint();
+    if (this.leap && !pilot.landing) {
+      const hits = (pilot.featHits || 0) - this.beforeLeap;
+      this.help.textContent = hits > 0 ? '一鼓击中 ' + hits + ' 名对手' :
+        this.leap.charged ? '未伤到对手 · 换个落点' : '试试在空中接鼓震';
+      this.feat = pilotFeat(pilot);
+      this.leap = null;
+      return;
+    }
+    const ready = this.world.simTime >= this.resultAt;
+    if (!ready && pilot.ownSkill === 'ghost') return;
+    const result = pilotFeat(pilot);
+    if (result !== this.feat) {
+      this.feat = result;
+      const reflected = pilot.ownSkill === 'shield' &&
+        this.world.barrageArrows.some(a => a.owner === pilot.id && a.style === 'scute');
+      this.help.textContent = reflected ? '格挡成功 · 飞箭弹回' : result || this.hint;
+    } else if (!ready) {
+      return;
+    } else if (this.waitForTide != null && pilot.waterPushes === this.waitForTide) {
+      this.waitForTide = null;
+      this.help.textContent = '试试引水再推';
+    } else if (!this.feat && pilot.waterPushes > this.pushes) {
+      this.waitForTide = null;
       this.pushes = pilot.waterPushes;
       this.help.textContent = '借水击退 ' + this.pushes + ' 次';
-    } else if (pilot.allyHealing > this.healing && pilot.ownSkill === 'greed') {
+    } else if (!this.feat && pilot.allyHealing > this.healing && pilot.ownSkill === 'greed') {
       this.healing = pilot.allyHealing;
       this.help.textContent = '为同伴恢复 ' + Math.round(this.healing) + ' 点';
     }

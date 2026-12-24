@@ -8,6 +8,7 @@ import {
   WORLD_W,
 } from '../core/constants.js';
 import { clamp } from '../core/math.js';
+import { projectileHeight } from '../core/valley.js';
 import { getMechLength } from '../engine/unit.js';
 import {
   r2,
@@ -17,6 +18,8 @@ import {
   timersOf,
   flatPoints,
 } from './codec.js';
+
+const r4 = v => Math.round((v || 0) * 10000) / 10000;
 
 export function computeNetTier(world, { ping = 35, jitterMs = 8, bufferedAmount = 0 } = {}) {
   const humans = (world?.mechs || []).filter((s) => s.kind !== 'bot');
@@ -134,6 +137,23 @@ export function prepareBroadcastContext(world, opts = {}) {
   return { stride, includeSlow, getBody, getTimers, pending, portals, ar, sn, decoys, stH, stM, nu, minions: encodeMinions(world) };
 }
 
+// Only send a motion while one is active. A dash carries its real landing
+// so a spectator joining mid-flight need not have received the takeoff.
+function motionOf(m) {
+  if (m.dead) return;
+  if (m.dashTimer > 0) {
+    const motion = { action: 'dash', time: Math.max(.01, r2(m.dashTimer)) };
+    if (m.landing) {
+      const { x, y, radius, charged } = m.landing;
+      motion.landing = { x: rnd(clamp(x, 0, WORLD_W)), y: rnd(clamp(y, 0, WORLD_H)), radius, charged: !!charged };
+    }
+    if (m.shortGlide) motion.short = true;
+    return motion;
+  }
+  if (m.castAnimTimer > 0) return { action: 'cast', time: Math.max(.01, r2(m.castAnimTimer)) };
+  if (m.attackAnimTimer > 0) return { action: 'attack', time: Math.max(.01, r2(m.attackAnimTimer)), aim: r4(m.attackAimAngle) };
+}
+
 export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
   const shared = opts.sharedCtx && opts.sharedCtx.stride === (opts.allowStride ? Math.max(1, opts.stride || 1) : 1)
     && opts.sharedCtx.includeSlow === (opts.includeSlow !== undefined ? Boolean(opts.includeSlow) : true)
@@ -178,7 +198,6 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
 
   const hpPct = (s) => Math.max(0, Math.min(100, Math.round(((s?.hp ?? s?.maxHp ?? 100) / Math.max(1, s?.maxHp || 100)) * 100)));
 
-  const r4 = (v) => Math.round((v || 0) * 10000) / 10000;
   const statsOf = (s) => {
     if (!s) return [0, 0, 0];
     const dst = s.playerId >= 0 ? world.duelStats?.[s.playerId] : null;
@@ -228,6 +247,8 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
 
   const hObj = encodeHuman(hostMech, hb, hOrig, hStride, hVisible);
   const rObj = encodeHuman(rival, rb, rOrig, rStride, true);
+  if (hostMech) hObj.motion = motionOf(hostMech);
+  if (rival) rObj.motion = motionOf(rival);
 
   const others = world.mechs.filter((s) => s !== hostMech && s !== rival);
   const stTable = [];
@@ -249,6 +270,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     }
     const item = {
       i: numId,
+      motion: motionOf(s),
       s: hIdx,
       p: isHuman ? Math.max(1, s.playerId || 1) : 0,
       tm: s.team === TEAM_RED ? 1 : 0,
@@ -274,8 +296,6 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     }
     if (s.abilityWindup > 0) item.w = r2(s.abilityWindup);
     if (s.abilityCooldown > 0) item.ac = r2(s.abilityCooldown);
-    if (s.pulseCd > 0) item.pc = r2(s.pulseCd);
-    if (s.pulsePlayerSafe) item.ps = 1;
     if (s.voltStunTimer > 0) item.st = r2(s.voltStunTimer);
     return item;
   });
@@ -315,6 +335,16 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     tk1: world.teamKills?.[1] || 0,
     en,
     z: zones,
+    // Only footprints and time remaining cross the wire. The moving
+    // crest's hit ledger and the identity of the prey stay on the host.
+    streams: (world.streams || []).map(s => ({
+      x1: rnd(s.x1), y1: rnd(s.y1), x2: rnd(s.x2), y2: rnd(s.y2),
+      life: Math.max(.01, r2(s.life)), radius: s.radius, team: s.team, moving: s.remaining > 0,
+    })),
+    dives: (world.dives || []).map(d => ({
+      x: rnd(d.x), y: rnd(d.y), life: Math.max(.01, r2(d.life)), radius: d.radius, team: d.team,
+    })),
+    heights: (world.barrageArrows || []).slice(-64).map(a => Math.round(projectileHeight(a))),
     d: shared
       ? shared.decoys.map((dc) => ({
           o: ownerCode(dc.owner),

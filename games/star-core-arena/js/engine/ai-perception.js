@@ -1,3 +1,4 @@
+import { holdsGround } from '../core/valley.js';
 import { hasSiegeWave } from '../core/battle-guide.js';
 import {
   ARENA_FOUNTAINS,
@@ -16,6 +17,7 @@ export function createThreatScratch() {
   return {
     enemies: [],
     allies: [],
+    blockers: [],
     headPreds: [],
     bodySegs: [],
     decoySegs: [],
@@ -34,6 +36,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
   const selfId = self.id;
   const enemies = out.enemies; enemies.length = 0;
   const allies = out.allies; allies.length = 0;
+  const blockers = out.blockers; blockers.length = 0;
   const headPreds = out.headPreds; headPreds.length = 0;
   const bodySegs = out.bodySegs; bodySegs.length = 0;
   const decoySegs = out.decoySegs; decoySegs.length = 0;
@@ -59,7 +62,11 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
     const maxHp = sn.maxHp || 100;
     const hpPct = Number.isFinite(sn.hp) ? clamp(sn.hp / Math.max(1, maxHp), 0, 1) : 1;
 
-    if (isAllyTeam(selfTeam, snTeam)) {
+    const teammate = isAllyTeam(selfTeam, snTeam);
+    if (!teammate && snapshot.isMechStealthedFrom?.(sn, selfTeam)) return;
+    if (dHead < 205 && holdsGround(self) && holdsGround(sn)) blockers.push(isPlayerHead ? sn.head : sn);
+
+    if (teammate) {
       allies.push({
         id: sn.id,
         x: snX,
@@ -74,8 +81,9 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
       return;
     }
 
-    if (snapshot.isMechStealthedFrom?.(sn, selfTeam) && dHead > 180) {
-      return;
+    if (sn.landing && sn.dashTimer > 0) {
+      const { x, y, radius } = sn.landing;
+      if (Math.hypot(x - hx, y - hy) < radius + 185) bossAoes.push({ x, y, r: radius });
     }
 
     const intangible = isMechIntangible(sn);
@@ -176,6 +184,19 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
     });
   }
 
+  // Read the same warning footprints as a player. A dried-out water
+  // channel or the wake behind the front is not an incoming attack.
+  for (const dive of snapshot.dives || []) {
+    if (dive.team !== selfTeam && Math.hypot(dive.x - hx, dive.y - hy) < dive.radius + 185) {
+      bossAoes.push({ x: dive.x, y: dive.y, r: dive.radius });
+    }
+  }
+  for (const stream of snapshot.streams || []) {
+    if (stream.team === selfTeam || !(stream.remaining > 0)) continue;
+    const d = Math.min(stream.remaining, stream.skill.speed * .17);
+    arrows.push({ x: stream.x2, y: stream.y2, nx1: stream.x2 + stream.dx * d, ny1: stream.y2 + stream.dy * d,
+      nx2: stream.x2 + stream.dx * stream.remaining, ny2: stream.y2 + stream.dy * stream.remaining, r: stream.radius });
+  }
   const neutrals = snapshot.neutrals || [];
   for (let i = 0; i < neutrals.length; i++) {
     const camp = neutrals[i];

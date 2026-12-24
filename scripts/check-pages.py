@@ -160,6 +160,34 @@ def control_positions(page, touch):
     return {name: visible_box(page, name) for name in controls}
 
 
+def check_body_block(page, touch):
+    # Line up the defender exactly east, then move and cast through real controls.
+    x, y, gap = page.evaluate("""async () => {
+        const w = window.__STAR_CORE_ARENA__.practice.world;
+        const [pilot, defender] = w.mechs;
+        const { placePracticeTarget } = await import('./js/engine/practice.js');
+        const { BEAST_SPACING } = await import('./js/core/constants.js');
+        placePracticeTarget(w, defender, pilot.x + 160, pilot.y);
+        return [defender.x, defender.y, BEAST_SPACING];
+    }""")
+    page.keyboard.down('d')
+    try:
+        page.wait_for_function(APP + '.practice.world.simTime > .95')
+        points = page.evaluate(APP + '.practice.world.mechs.slice(0, 2).map(m => [m.x, m.y])')
+        assert points[1] == [x, y] and abs(points[0][1] - y) < .01
+        assert abs(x - points[0][0] - gap) < .01, points
+        assert '斜走' in page.locator('#practice-help').inner_text()
+    finally:
+        page.keyboard.up('d')
+    page.wait_for_function("!document.querySelector('#practice-help').innerText.includes('斜走')")
+    press(page, '#btn-skill-2', touch)
+    press(page, '#btn-skill-1', touch)
+    page.wait_for_function(APP + '.practice.world.getLocalMech().featHits > 0')
+    assert page.evaluate(APP + '.practice.world.getLocalMech().x') > x
+    assert '一鼓击中' in page.locator('#practice-help').inner_text()
+    press(page, '#practice-reset', touch)
+
+
 def check_practice(page, touch):
     press(page, 'button.hero-card[data-hero-idx="6"]', touch)
     saved = page.evaluate('JSON.stringify(localStorage)')
@@ -173,6 +201,7 @@ def check_practice(page, touch):
         check_drag_cancel(page)
         resize(page, size['width'], size['height'])
     check_positioning(page, touch)
+    check_body_block(page, touch)
     press(page, '#btn-skill-2', touch)
     page.wait_for_function(APP + '.practice.world.getLocalMech().skillCooldowns[1] > 0')
     page.wait_for_function(APP + '.practice.world.getLocalMech().waterPushes === 1')

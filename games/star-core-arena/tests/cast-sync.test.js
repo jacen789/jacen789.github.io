@@ -1,11 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HERO_ROSTER, TEAM_BLUE, TEAM_RED } from '../js/core/constants.js';
+import { BEAST_SPACING, HERO_ROSTER, TEAM_BLUE, TEAM_RED, WORLD_W, WORLD_H } from '../js/core/constants.js';
 import { createPracticeWorld, castPracticeSkill } from '../js/engine/practice.js';
 import { consumeShieldDeflect } from '../js/engine/damage.js';
 import { detonateBlazeMine } from '../js/engine/hazards.js';
-import { validEvent } from '../js/net/codec.js';
+import { GuestSyncState, encodeWorldSnapshot, prepareBroadcastContext } from '../js/net/sync.js';
+import { projectileHeight, holdsGround } from '../js/core/valley.js';
+import { sceneForTeam } from '../js/render/team-view.js';
+import { activateHeroSkill } from '../js/engine/skills.js';
+import { decodeStateBin, encodeStateBin, validEvent, validWorld } from '../js/net/codec.js';
 import { flushWorldNetEvents, processNetEvents } from '../js/net/events.js';
+import { getSkillAimSpec } from '../js/core/skill-targeting.js';
+import { impactPreview } from '../js/render/effects-guides.js';
 import { heroActor } from '../js/render/entities.js';
 
 test('the guest sees each host impact once, with its actual footprint and no second damage calculation', () => {
@@ -109,4 +115,193 @@ test('mine, deflection and fox echo impacts keep their footprint on the guest', 
   const bursts = w => w.shockwaves.map(({ x, y, maxRadius, style }) => ({ x, y, maxRadius, style }));
   assert.deepEqual(world.shockwaves.map(s => s.style), ['shadow', 'shield', 'blaze']);
   assert.deepEqual(bursts(world), bursts(host));
+});
+
+function relayFrame(host) {
+  const sharedCtx = prepareBroadcastContext(host, { round: 1, includeSlow: true, slowSeq: 1 });
+  const world = encodeWorldSnapshot(host, { sharedCtx, includeSlow: true }, 1);
+  assert.ok(validWorld(world));
+  const bin = encodeStateBin({ meta: { round: 1, tick: 12, simTime: 400 }, world }, { includeSlow: true });
+  const decoded = decodeStateBin(bin)?.world;
+  assert.ok(validWorld(decoded));
+  return { raw: world, decoded, bin };
+}
+
+test('the opposing guest sees a river, falling talons and raised projectiles on the same ground, including a half turn', () => {
+  const settings = { heroIdx: 4, team: TEAM_BLUE, coreMod: 0 };
+  const host = createPracticeWorld(settings), guest = createPracticeWorld(settings);
+  host.duelMode = guest.duelMode = true;
+  const [pilot, , eagle] = host.mechs;
+  assert.ok(activateHeroSkill(host, pilot, 0, -.25));
+  assert.ok(activateHeroSkill(host, eagle, 1));
+  for (let i = 0; i < 5; i++) host.simulate(1 / 60);
+  assert.ok(activateHeroSkill(host, eagle, 0, 2.1));
+  host.simulate(1 / 60);
+  const { decoded, raw } = relayFrame(host);
+  assert.equal(decoded.streams.length, 1);
+  assert.equal(decoded.dives.length, 1);
+  assert.ok(decoded.heights.length > 0);
+  assert.deepEqual(decoded.streams, raw.streams);
+  assert.deepEqual(decoded.dives, raw.dives);
+  const sync = new GuestSyncState();
+  sync.applyWorldToSimulation(guest, decoded);
+  const field = sceneForTeam(guest, TEAM_RED);
+  const [{ x1, y1, x2, y2 }] = raw.streams;
+  const [seen] = field.streams;
+  assert.deepEqual([seen.x1, seen.y1, seen.x2, seen.y2], [WORLD_W - x1, WORLD_H - y1, WORLD_W - x2, WORLD_H - y2]);
+  assert.equal(field.dives[0].x, WORLD_W - raw.dives[0].x);
+  assert.equal(field.dives[0].y, WORLD_H - raw.dives[0].y);
+  assert.equal(field.barrageArrows[0].height, Math.round(projectileHeight(host.barrageArrows[0])));
+  for (const patch of [
+    { dives: [{ ...raw.dives[0], x: Infinity }] }, { heights: [999] },
+    { streams: [{ ...raw.streams[0], radius: 0 }] }, { streams: [{ ...raw.streams[0], moving: 2 }] },
+  ]) assert.equal(!!validWorld({ ...decoded, ...patch }), false);
+});
+
+test('joining mid-jump restores charged flight, then clears the pose at landing, without a takeoff event', () => {
+  const settings = { heroIdx: 6, team: TEAM_RED, coreMod: 0 };
+  const host = createPracticeWorld(settings), guest = createPracticeWorld(settings);
+  host.duelMode = guest.duelMode = true;
+  const pilot = host.mechs[0];
+  castPracticeSkill(host, 1);
+  for (let i = 0; i < 12; i++) host.simulate(1 / 60);
+  castPracticeSkill(host, 0);
+  const { decoded, raw, bin } = relayFrame(host);
+  assert.equal(raw.h.motion.landing.charged, true);
+  assert.deepEqual(decoded.h.motion, raw.h.motion);
+  assert.equal(decodeStateBin(bin.slice(0, -1)), null);
+  const invalid = motion => ({ ...decoded, h: { ...decoded.h, motion } });
+  assert.ok(!validWorld(invalid({ action: 'dash', time: Infinity })));
+  assert.ok(!validWorld(invalid({ ...decoded.h.motion, landing: { ...decoded.h.motion.landing, radius: -1 } })));
+  const sync = new GuestSyncState();
+  sync.applyWorldToSimulation(guest, decoded);
+  const bull = guest.getHumanMech(0);
+  assert.equal(holdsGround(bull), false);
+  assert.ok(bull.landing.charged);
+  const guide = impactPreview(guest, bull, bull.skin.skills[0], getSkillAimSpec(bull, 0, guest), bull);
+  assert.equal(guide.points[0], bull.landing);
+  assert.equal(guide.strength, bull.skin.skills[0].landingPush);
+  assert.equal(bull.landing.radius, pilot.landing.radius);
+  assert.ok(heroActor(bull, { world: guest, team: TEAM_BLUE, time: .2 }).height > 100);
+  for (let i = 0; i < 19; i++) host.simulate(1 / 60);
+  sync.applyWorldToSimulation(guest, relayFrame(host).decoded);
+  assert.ok(holdsGround(bull));
+  assert.equal(bull.landing, null);
+  assert.ok(bull.castAnimTimer > 0);
+});
+
+test('a high-latency guest cannot locally predict the pilot through a stationary defender', () => {
+  const host = createPracticeWorld({ heroIdx: 4, team: 0, coreMod: 0 });
+  const guest = createPracticeWorld({ heroIdx: 4, team: 0, coreMod: 0 });
+  host.mechs = host.mechs.slice(0, 2);
+  const [front, runner] = host.mechs;
+  Object.assign(front, { x: 1454.9, y: 1398 });
+  Object.assign(runner, { x: front.x - BEAST_SPACING, y: front.y, angle: 0 });
+  const sync = new GuestSyncState();
+  const { decoded } = relayFrame(host);
+  for (let i = 0; i < 24; i++) {
+    const player = sync.applyWorldToSimulation(guest, decoded, { localAimAngle: 0, localMoveThrottle: 1 });
+    sync.stepGuestPrediction(guest, .05, decoded.r.x, decoded.r.y, 0, 250);
+    assert.ok(guest.getHumanMech(0).x - player.x >= BEAST_SPACING - .001);
+    assert.equal(guest.getHumanMech(0).x, decoded.h.x);
+    assert.equal(player.lastSpeed, 0);
+  }
+});
+
+test('guest song and feather links relay once with the original endpoints, without healing twice', () => {
+  for (const heroIdx of [0, 9]) {
+    const settings = { heroIdx, team: 0, coreMod: 0 };
+    const w = createPracticeWorld(settings), guest = createPracticeWorld(settings);
+    w.duelMode = true;
+    const hp = guest.mechs.map(m => m.hp);
+    castPracticeSkill(w, 1);
+    const links = [];
+    flushWorldNetEvents({ host: true, pushFx(fx, who, x, y, c) {
+      if (fx === 'link') links.push({ k: 'fx', id: links.length + 1, fx, who, x, y, c });
+    } }, w.drainEvents().netEvents);
+    assert.ok(links.length >= 2 && links.every(validEvent));
+    assert.ok(!validEvent({ ...links[0], c: { ...links[0].c, x: NaN } }));
+    const ctrl = { world: guest, localId: 1, seenEventId: 0, onSound() {}, onVibrate() {} };
+    processNetEvents(ctrl, links);
+    processNetEvents(ctrl, links);
+    assert.equal(guest.vfxArcs.length, links.length);
+    for (const [i, arc] of guest.vfxArcs.entries()) {
+      assert.deepEqual([arc.x1, arc.y1, arc.x2, arc.y2, arc.style],
+        [links[i].x, links[i].y, links[i].c.x, links[i].c.y, heroIdx === 0 ? 'feather' : 'song']);
+    }
+    assert.deepEqual(guest.mechs.map(m => m.hp), hp);
+  }
+});
+
+test('both players can read remaining blocks and the time to a repeated pulse', () => {
+  const settings = { heroIdx: 2, team: TEAM_BLUE, coreMod: 0 };
+  const host = createPracticeWorld(settings), guest = createPracticeWorld(settings);
+  const [turtle, bull] = host.mechs;
+  const sync = new GuestSyncState();
+  Object.assign(bull, { pulseCd: .3, pulseTimer: 1.8 });
+  for (const n of [3, 2, 1, 0]) {
+    Object.assign(turtle, { shieldCharges: n, shieldTimer: n ? 2.5 : 0 });
+    const { decoded } = relayFrame(host);
+    sync.applyWorldToSimulation(guest, decoded);
+    assert.equal(guest.getHumanMech(0).shieldCharges, n);
+    assert.equal(guest.getHumanMech(1).pulseCd, .3);
+  }
+  turtle.shieldCharges = 4;
+  assert.ok(!validWorld(encodeWorldSnapshot(host, {}, 1)));
+});
+
+test('coalesced remote presses charge a single landing while a committed strike stays committed', () => {
+  for (const together of [true, false]) {
+    const w = createPracticeWorld({ heroIdx: 2, team: TEAM_BLUE, coreMod: 0 });
+    const [defender, bull] = w.mechs;
+    w.mechs = [defender, bull];
+    w.structures = w.neutrals = [];
+    Object.assign(bull.input, { s1Queued: true, s2Queued: together, s2AimAngle: Math.PI });
+    const hp = defender.hp;
+    w.simulate(1 / 60);
+    if (!together) {
+      assert.ok(defender.hp < hp);
+      bull.input.s2Queued = true;
+      w.simulate(1 / 60);
+    } else assert.equal(defender.hp, hp);
+    assert.equal(!!bull.landing.charged, together);
+    assert.equal(bull.input.s2Queued, false);
+    for (let i = 0; i < 32; i++) w.simulate(1 / 60);
+    assert.equal(bull.landing, null);
+    assert.ok(defender.hp < hp);
+    assert.equal(w.shockwaves.filter(e => e.charged).length, Number(together));
+  }
+});
+
+test('live attack poses encode their own headings for both humans and an extra seat', () => {
+  const settings = { heroIdx: 6, team: TEAM_BLUE, coreMod: 0 };
+  const w = createPracticeWorld(settings);
+  const guest = createPracticeWorld(settings);
+  w.duelMode = true;
+  for (const [i, m] of w.mechs.entries()) {
+    Object.assign(m, { attackAnimTimer: .13, attackAimAngle: -1.74 + i * .73 });
+  }
+  const sync = new GuestSyncState();
+  const { raw, decoded } = relayFrame(w);
+  sync.applyWorldToSimulation(guest, decoded);
+  for (const p of [raw, decoded]) for (const [i, seat] of [p.h, p.r, ...p.en].entries()) {
+    assert.equal(seat.motion.action, 'attack');
+    assert.ok(Math.abs(seat.motion.aim - w.mechs[i].attackAimAngle) < .0001);
+    const seen = guest.getHumanMech(i);
+    assert.ok(Math.abs(seen.attackAimAngle - seat.motion.aim) < .0001);
+    assert.equal(seen.attackAnimTimer, .13);
+  }
+});
+
+test('when an arrow disappears, remaining shots retain their own interpolated heights and shadows', () => {
+  const sync = new GuestSyncState();
+  const w = createPracticeWorld({ heroIdx: 4, team: TEAM_BLUE, coreMod: 0 });
+  const { decoded } = relayFrame(w);
+  const a = { ...decoded, ar: [100, 400, 0, 1, 120, 400, 0, 1, 180, 400, 0, 1], heights: [40, 60, 80] };
+  const b = { ...decoded, ar: [142, 400, 0, 1, 200, 400, 0, 1, 510, 540, 0, 1], heights: [100, 108, 24] };
+  sync.frames.push({ world: a, hostMs: 100 }, { world: b, hostMs: 180 });
+  sync.renderClock = 140;
+  const sample = sync.interpolatedWorld(0, { phase: 'playing' });
+  assert.deepEqual(sample.heights, [80, 94, 24]);
+  assert.deepEqual([sample.ar[0], sample.ar[4], sample.ar[8]], [131, 190, 510]);
 });
