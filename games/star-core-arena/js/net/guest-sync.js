@@ -1,10 +1,12 @@
 import { settleFooting, slideStride } from '../core/footing.js';
 import { minionHealth } from '../engine/minions.js';
 import {
+  attackColor,
   CONTROL_TUNING,
   CORE_MODULES,
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
+  ARENA_PORTALS,
   ENEMY_SKILL_MAP,
   HEAD_R,
   HERO_ROSTER,
@@ -19,7 +21,7 @@ import {
 } from '../core/constants.js';
 import { clamp, normalizeAngle } from '../core/math.js';
 import { skinFromPalette, teamPalette } from '../core/roster.js';
-import { initArenaNeutrals, initArenaStructures, showWildReward, syncLockWarning, updateStructureCue } from '../engine/objectives.js';
+import { announceClosingPhase, initArenaNeutrals, initArenaStructures, showWildReward, syncLockWarning, updateStructureCue } from '../engine/objectives.js';
 import { checkLocalTierPopup } from '../engine/progression.js';
 import { getFrostEffect } from '../engine/skills.js';
 import {
@@ -31,6 +33,9 @@ import {
 } from '../engine/unit.js';
 import {
   applyTimers,
+  TOWER_TANKING,
+  TOWER_WAVE,
+  TOWER_SHOT_DUE,
   codeToStyle,
   lerp,
   lerpAngle,
@@ -51,9 +56,11 @@ function applyMotion(mech, motion) {
   // Clear stale cues even when an idle or death packet has no extension.
   mech.motionSynced = true;
   mech.attackAnimTimer = motion?.action === 'attack' ? motion.time : 0;
-  mech.attackAimAngle = motion?.aim ?? mech.angle;
+  mech.attackAimAngle = motion?.action === 'attack' ? motion.aim : mech.angle;
+  mech.castAimAngle = motion?.action === 'cast' ? motion.aim ?? null : null;
   mech.castAnimTimer = motion?.action === 'cast' ? motion.time : 0;
-  const dash = motion?.action === 'dash' && HERO_ROSTER[mech.heroIdx]?.skills.find(s => s.dashDist);
+  const kit = HERO_ROSTER[mech.heroIdx]?.skills;
+  const dash = motion?.action === 'dash' && (kit?.[motion.landing?.slot] || kit?.find(s => s.dashDist));
   mech.dashMaxTimer = dash ? dash.dashDur : 0;
   mech.dashTimer = dash ? Math.min(motion.time, mech.dashMaxTimer) : 0;
   mech.dashWallPass = !!dash?.wallPass;
@@ -292,6 +299,11 @@ export class GuestSyncState {
     return {
       ...b.world,
       _raw: b.world,
+      areas: (b.world.areas || []).map(area => {
+        if (area.kind !== 'intercept' && area.kind !== 'dance') return area;
+        const prior = a.world.areas?.find(z => z.kind === area.kind && z.team === area.team && z.life >= area.life);
+        return prior ? { ...area, x: lerp(prior.x, area.x, t), y: lerp(prior.y, area.y, t) } : area;
+      }),
       streams: (b.world.streams || []).map(stream => {
         const prior = a.world.streams?.find(s => s.team === stream.team && s.x1 === stream.x1 &&
           s.y1 === stream.y1 && s.life >= stream.life);
@@ -474,6 +486,7 @@ export class GuestSyncState {
     world.teamKills = [w.tk0 || 0, w.tk1 || 0];
     world.localMechId = myId;
     if (staticChanged) checkLocalTierPopup(hadLocal ? world : null, me);
+    if (w.od && !world.overdrivePhaseActive && hadLocal) announceClosingPhase(world);
     world.overdrivePhaseActive = Boolean(w.od);
     world.minions = (w.minions || []).map(unit => ({
       ...unit, kind: 'minion', alive: true, maxHp: minionHealth(unit.ranged),
@@ -673,6 +686,7 @@ export class GuestSyncState {
 
     world.streams = w.streams || [];
     world.dives = w.dives || [];
+    world.zones = w.areas || [];
     world.barrageArrows = [];
     if (Array.isArray(w.ar)) {
       for (let i = 0; i + 3 < w.ar.length; i += 4) {
@@ -681,6 +695,9 @@ export class GuestSyncState {
         const arTeam = (meta >> 4) & 1;
         const style = codeToStyle((meta >> 5) & 7);
         const caster = oi < 15 ? mechByPid.get(oi) : null;
+        const beast = HERO_ROSTER[((meta >> 8) & 31) - 1];
+        const empowered = Boolean(meta & 8192), spellblade = Boolean(meta & 16384);
+        const color = beast && attackColor(beast, empowered, spellblade);
         world.barrageArrows.push({
           x: w.ar[i],
           y: w.ar[i + 1],
@@ -689,7 +706,8 @@ export class GuestSyncState {
           ownerIdx: oi,
           ownerTeam: arTeam,
           style,
-          color: ARROW_STYLE_COLORS[style] || caster?.skin?.main || teamPalette(arTeam, me.team).color,
+          isBasicAttack: Boolean(beast), aaHero: beast?.skill, aaHeroIdx: beast?.idx, empowered, spellblade,
+          color: color || ARROW_STYLE_COLORS[style] || caster?.skin?.main || teamPalette(arTeam, me.team).color,
           owner: oi === localId ? myId : oi === 0 ? 'player_0' : 'ai',
         });
       }
@@ -697,7 +715,7 @@ export class GuestSyncState {
 
     world.sniperBeams = [];
     if (Array.isArray(w.sn)) {
-      const maxW = SKILL_CONFIG.sniperWindup || 0.45;
+      const maxW = SKILL_CONFIG.sniperWindup;
       const maxL = SKILL_CONFIG.sniperFlashLife || 0.26;
       for (let i = 0; i + 7 < w.sn.length; i += 8) {
         const packedMeta = w.sn[i + 7] || 0;
@@ -732,6 +750,9 @@ export class GuestSyncState {
         stObj.hp = nextHp;
         stObj.destroyed = nextHp <= 0;
         stObj.targetHeatStacks = 0;
+        stObj.tankActive = false;
+        stObj.shotDue = false;
+        if (stObj.kind === 'turret') stObj.waveActive = false;
         stObj.lockedTargetId = null;
       }
       if (Array.isArray(w.stM) && w.stM.length >= 5) {
@@ -739,7 +760,11 @@ export class GuestSyncState {
           const sIdx = w.stM[i];
           const stObj = world.structures[sIdx];
           if (!stObj || stObj.destroyed) continue;
-          stObj.targetHeatStacks = w.stM[i + 1] || 0;
+          const heat = w.stM[i + 1] || 0;
+          stObj.targetHeatStacks = heat & 15;
+          stObj.tankActive = (heat & TOWER_TANKING) !== 0;
+          stObj.shotDue = (heat & TOWER_SHOT_DUE) !== 0;
+          if (stObj.kind === 'turret') stObj.waveActive = (heat & TOWER_WAVE) !== 0;
           const lockTag = w.stM[i + 2];
           if (lockTag < 255) {
             stObj.lockedTargetId = lockTag === 253 ? 'wave_tanking'
@@ -790,10 +815,9 @@ export class GuestSyncState {
       world.pendingSpawns.push({ x: w.pe[i], y: w.pe[i + 1], heroIdx, skinIdx: heroIdx, team, timer: 1 });
     }
     if (Array.isArray(w.po) && w.po.length >= 5) {
-      world.portals = [
-        { id: 0, x: w.po[0], y: w.po[1], r: SKILL_CONFIG.portalR, cd: w.po[4] || 0, color: '#22d3ee' },
-        { id: 1, x: w.po[2], y: w.po[3], r: SKILL_CONFIG.portalR, cd: w.po[4] || 0, color: '#f59e0b' },
-      ];
+      world.portals = ARENA_PORTALS.map((site, i) => ({
+        ...site, x: w.po[2 * i], y: w.po[2 * i + 1], cd: w.po[4] || 0,
+      }));
     } else {
       world.portals = [];
     }
@@ -823,7 +847,7 @@ export class GuestSyncState {
 
     const base = world.getBaseSpeedPx();
     const frostFx = getFrostEffect(world, me);
-    const maxSpeed = computeMechSpeed(me, base, frostFx);
+    const maxSpeed = computeMechSpeed(me, base, frostFx, world);
     const throttle = num(me.moveThrottle) ? clamp(me.moveThrottle, 0, 1) : 0;
     const moveSpeed = maxSpeed * throttle;
     const turnRate =

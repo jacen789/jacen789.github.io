@@ -1,7 +1,7 @@
 import { watchReducedMotion } from '../../../../shared/app-kit.js';
 import { drawEmblem } from './emblems.js';
 import { SKILL_TIPS } from './pilot-tips.js';
-import { assistPrompt, battleGoal, formatElapsed, isAssisted } from '../core/battle-guide.js';
+import { canTravel, portalAt, assistPrompt, battleGoal, formatElapsed, isAssisted } from '../core/battle-guide.js';
 import {
   AI_STANCE_LABELS,
   ARENA_BASES,
@@ -10,7 +10,6 @@ import {
   DEFAULT_HERO_SKIN,
   HERO_ROSTER,
   levelProgress,
-  ROLE_BASIC_ATTACK,
   SKILL_CONFIG,
   SPEED_LEVELS,
   TEAM_BLUE,
@@ -125,6 +124,9 @@ export class HudView {
     this.elAiBadge = this._el('hud-ai-badge');
     this.elKillFeed = this._el('hud-kill-feed');
     this.elAiStatus = this._el('hud-ai-status');
+    this.portal = this._el('btn-portal');
+    this.portalAction = this._el('portal-action');
+    this.portalExit = this._el('portal-exit');
     this.elAssistHint = this._el('assist-hint');
     this.elAssistAction = this._el('assist-action');
     this.elAssistDetail = this._el('assist-detail');
@@ -441,7 +443,7 @@ export class HudView {
       }
     }
     if (this.elGoal) {
-      const label = battleGoal(world.structures, local)?.label || '查看战绩';
+      const label = battleGoal(world.structures, local, world)?.label || '查看战绩';
       if (c.objective !== label) {
         c.objective = label;
         this.elGoal.textContent = label;
@@ -676,6 +678,26 @@ export class HudView {
     this._killFeedTimers.add(fadeId);
   }
 
+  syncPortal(world, local) {
+    if (!this.portal) return;
+    const entry = world.state === 'playing' && !world._camPeek?.active && portalAt(world, local);
+    const exit = entry && world.portals[1 - entry.id];
+    const action = !exit ? '' : entry.cd > 0 ? Math.ceil(entry.cd) + ' 秒'
+      : canTravel(local, entry) ? '传送' : '未站稳';
+    const direction = exit && ((exit.y > entry.y) === (local.team === TEAM_BLUE) ? '↘' : '↖');
+    const key = exit ? action + direction + exit.lair : '';
+    if (this._cache.portal === key) return;
+    this._cache.portal = key;
+    this.portal.hidden = !exit;
+    this.portal.disabled = action !== '传送';
+    if (!exit) return;
+    this.portalAction.textContent = action;
+    this.portalExit.textContent = direction + ' ' + exit.lair;
+    this.portal.style.setProperty('--exit', exit.color);
+    this.portal.title = 'G 传送到' + exit.lair + '巢穴附近';
+    this.portal.setAttribute('aria-label', this.portal.title + (this.portal.disabled ? ' · ' + action : ''));
+  }
+
   syncSkillPads(world) {
     if (!world) return;
     const c = this._cache;
@@ -683,6 +705,7 @@ export class HudView {
     const hIdx = local?.heroIdx ?? world.preferredHeroIdx ?? DEFAULT_HERO_IDX;
     const hero = HERO_ROSTER[hIdx] || DEFAULT_HERO_SKIN;
     const kit = getHeroKit(hIdx);
+    this.syncPortal(world, local);
     const disabled = world.state !== 'playing' || Boolean(local?.dead);
 
     for (const ui of this.skillSlots) {
@@ -697,8 +720,10 @@ export class HudView {
       const denied = Boolean(local && (local.skillDeniedTimers?.[s] || 0) > 0);
       const queued = Boolean(local && (local.skillBuffers?.[s] || 0) > 0);
 
-      const status = cooling ? cooldownText(cdVal) : '就绪';
+      const coiled = sk.id === 'coil_q' && !disabled && !cooling && local?.tailReadyTimer > 0;
+      const status = cooling ? cooldownText(cdVal) : coiled ? '已盘尾，长钩就绪' : '就绪';
       const flags =
+        (coiled ? 1 : 0) |
         (cooling ? 2 : 0) |
         (ready ? 4 : 0) |
         (denied ? 8 : 0) |
@@ -722,6 +747,7 @@ export class HudView {
       }
       if (c.skillFlags[s] !== flags) {
         c.skillFlags[s] = flags;
+        ui.btn.classList.toggle('coiled', coiled);
         ui.btn.classList.toggle('cooling', cooling);
         ui.btn.classList.toggle('ready-flash', ready);
         ui.btn.classList.toggle('denied', denied);
@@ -771,7 +797,7 @@ export class HudView {
     if (this.attackSlot?.btn) {
       const ui = this.attackSlot;
       const role = hero.role || 'mage';
-      const cfg = ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;
+      const cfg = hero.attack;
       const aaCd = local ? (local.attackCd || 0) : 0;
       const aaCombo = local ? (local.attackCombo || 0) : 0;
       const empowered = !disabled && aaCombo >= 2;

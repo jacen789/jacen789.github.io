@@ -1,10 +1,10 @@
+import { FIELD_ARTS } from '../core/beast-arts.js';
 import { lerp } from '../../../../shared/app-kit.js';
 import { MAX_MINIONS, minionHealth } from '../engine/minions.js';
 import {
   ARENA_BASES,
   ARENA_NEUTRAL_CAMPS,
   ARENA_TURRETS,
-  ENEMY_SKILL_MAP,
   HERO_ROSTER,
   MAX_ARENA_MECHS,
   MAX_MECH_LENGTH,
@@ -33,11 +33,26 @@ export const OWNER_NAME = Object.freeze(['h', 'r', 'a']);
 export const ARROW_STYLES = Object.freeze(['arrow', 'scute', 'claw', 'fireball', 'javelin', 'aa_bolt', 'aa_heavy', 'aa_orb']);
 
 const EXT_MAGIC = 0xa5;
+// The lower four bits track heat. Actual tanking and a wave inside
+// the rim are independent of each other and of the current lock.
+export const TOWER_TANKING = 1 << 4;
+export const TOWER_WAVE = 1 << 5;
+export const TOWER_SHOT_DUE = 1 << 6;
 const BUILDINGS = ARENA_BASES.length + ARENA_TURRETS.length;
 
 export function styleToCode(style) {
   const idx = ARROW_STYLES.indexOf(style);
   return idx >= 0 ? idx : 0;
+}
+
+// Seat 15 also covers every bot. Keep the attack identity separate so
+// a bot's pebble and a human's feather keep the same shape at both ends.
+export function arrowMeta(a) {
+  const seat = (a.ownerIdx ?? 2) & 15;
+  const team = (a.ownerTeam ?? 1) & 1;
+  const beast = a.isBasicAttack && HERO_ROSTER[a.aaHeroIdx] ? a.aaHeroIdx + 1 : 0;
+  return seat | (team << 4) | (styleToCode(a.style) << 5) | (beast << 8) |
+    (a.empowered ? 8192 : 0) | (a.spellblade ? 16384 : 0);
 }
 
 export function codeToStyle(code) {
@@ -131,6 +146,9 @@ export function syncPointArray(target, flatArr) {
 
 // Use the sparse status mask for all teams and kinds. Remaining blocks
 // are discrete charges, so keep them out of the simulation timer loop.
+const AREA_TYPES = Object.keys(FIELD_ARTS);
+// Nine jaws plus one poison pool is the largest possible simultaneous kit.
+const MAX_AREAS = MAX_ARENA_MECHS * 10;
 const STATUS_FIELDS = [...SKILL_TIMER_KEYS, 'shieldCharges', 'pulseCd'];
 
 export function timersOf(mech) {
@@ -259,7 +277,8 @@ export function encodeStateBin(m, opts = {}) {
   };
 
   const hasMoba = (Array.isArray(w.stH) && w.stH.length > 0) || (Array.isArray(w.nu) && w.nu.length > 0);
-  const flags = (hasSlow ? 1 : 0) | (meta.paused ? 2 : 0) | (hasPortals ? 8 : 0) | (hasMoba ? 16 : 0) | (meta.waitingForScreen ? 32 : 0);
+  const areas = w.areas || [];
+  const flags = (areas.length ? 64 : 0) | (hasSlow ? 1 : 0) | (meta.paused ? 2 : 0) | (hasPortals ? 8 : 0) | (hasMoba ? 16 : 0) | (meta.waitingForScreen ? 32 : 0);
   u8(MSG_BIN_STATE);
   u8(flags);
   u16(meta.round || 0);
@@ -274,7 +293,9 @@ export function encodeStateBin(m, opts = {}) {
 
   writeHuman(w.h);
   writeHuman(w.r);
-  u8(((w.h?.rm || 0) & 0x0f) | (((w.r?.rm || 0) & 0x0f) << 4));
+  // The hero catalog is larger than the ten player seats.
+  u8(w.h?.rm || 0);
+  u8(w.r?.rm || 0);
   u16(w.tk0 || 0);
   u16(w.tk1 || 0);
 
@@ -344,7 +365,7 @@ export function encodeStateBin(m, opts = {}) {
     i16(ars[k]);
     i16(ars[k + 1]);
     i16(normalizeAngle(ars[k + 2] || 0) * 10000);
-    u8(ars[k + 3] ?? 2);
+    u16(ars[k + 3] ?? 2);
   }
 
   const sns = w.sn || [];
@@ -447,7 +468,7 @@ export function encodeStateBin(m, opts = {}) {
         const k = i * 5;
         const lockTag = stM[k + 2] ?? 255;
         u8(stM[k] || 0);
-        u8(clamp(stM[k + 1] || 0, 0, 15));
+        u8(clamp(stM[k + 1] || 0, 0, TOWER_TANKING | TOWER_WAVE | TOWER_SHOT_DUE | 15));
         u8(clamp(lockTag, 0, 255));
         if (lockTag < 255) {
           i16(stM[k + 3] || 0);
@@ -496,18 +517,30 @@ export function encodeStateBin(m, opts = {}) {
       actors.forEach((actor, index) => {
         const m = actor.motion;
         if (!m) return;
-        const action = m.action === 'attack' ? 1 : m.action === 'dash' ? 2 : 0;
+        // Save the fourth action code for a cast with its own bearing.
+        // Neutral auras still need only the timer.
+        const action = m.action === 'attack' ? 1 : m.action === 'dash' ? 2 : m.aim != null ? 3 : 0;
         u8((index << 4) | action | (m.landing ? 4 : 0) | (m.short ? 8 : 0));
         u8(Math.round(m.time * 100));
-        if (action === 1) i16(normalizeAngle(m.aim) * 10000);
+        if (action & 1) i16(normalizeAngle(m.aim) * 10000);
         if (m.landing) {
           u16(m.landing.x); u16(m.landing.y);
-          u16(m.landing.radius | (m.landing.charged ? 0x8000 : 0));
+          const slot = (m.landing.slot ?? -1) + 1;
+          u16(m.landing.radius | (slot << 12) | (m.landing.charged ? 0x8000 : 0));
         }
       });
     }
   }
 
+  if (areas.length) {
+    u8(areas.length);
+    for (const z of areas) {
+      u8(AREA_TYPES.indexOf(z.artId) | (z.team << 4));
+      u16(z.x); u16(z.y); u16(z.radius);
+      u8(Math.round(z.delay * 100));
+      u16(Math.round(z.life * 100)); u16(Math.round(z.maxLife * 100));
+    }
+  }
   return txSlice(off);
 }
 
@@ -625,19 +658,20 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
 
     const h = readHuman();
     const r = readHuman();
-    const rmByte = u8();
-    h.rm = rmByte & 0x0f;
-    r.rm = (rmByte >> 4) & 0x0f;
+    h.rm = u8();
+    r.rm = u8();
+    if (!validHero(h.rm) || !validHero(r.rm)) return null;
     const tk0 = u16();
     const tk1 = u16();
 
     const enCount = u8();
-    if (enCount > 16) return null;
+    if (enCount > MAX_ARENA_MECHS - 2) return null;
     const en = new Array(enCount);
     for (let i = 0; i < enCount; i++) {
       const id = u16();
       const sRaw = u8();
       const s = sRaw & 0x7f;
+      if (!validHero(s)) return null;
       const ai = (sRaw & 0x80) !== 0;
       const p = u8();
       const x = i16();
@@ -698,7 +732,8 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       ar[k] = i16();
       ar[k + 1] = i16();
       ar[k + 2] = i16() / 10000;
-      ar[k + 3] = u8();
+      ar[k + 3] = u16();
+      if (!validArrowMeta(ar[k + 3])) return null;
     }
 
     const snCount = u8();
@@ -866,16 +901,34 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
         for (let i = 0; i < count; i++) {
           const flags = u8(), actor = actors[flags >> 4];
           if (!actor || actor.motion) return null;
-          const motion = { action: ['cast', 'attack', 'dash'][flags & 3], time: u8() / 100 };
-          if (motion.action === 'attack') motion.aim = i16() / 10000;
+          const motion = { action: ['cast', 'attack', 'dash', 'cast'][flags & 3], time: u8() / 100 };
+          if (flags & 1) motion.aim = i16() / 10000;
           if (flags & 4) {
             const x = u16(), y = u16(), bits = u16();
-            motion.landing = { x, y, radius: bits & 0x7fff, charged: !!(bits & 0x8000) };
+            motion.landing = { x, y, radius: bits & 0xfff, charged: !!(bits & 0x8000) };
+            const slot = ((bits >> 12) & 7) - 1;
+            if (slot >= 0) motion.landing.slot = slot;
           }
           if (flags & 8) motion.short = true;
           if (!validMotion(motion)) return null;
           actor.motion = motion;
         }
+      }
+    }
+
+    const areas = [];
+    if (flags & 64) {
+      const count = u8();
+      if (!count || count > MAX_AREAS) return null;
+      for (let i = 0; i < count; i++) {
+        const tag = u8();
+        const artId = AREA_TYPES[tag & 15];
+        const area = {
+          artId, kind: FIELD_ARTS[artId]?.field, team: tag >> 4, x: u16(), y: u16(), radius: u16(),
+          delay: u8() / 100, life: u16() / 100, maxLife: u16() / 100,
+        };
+        if (!validArea(area)) return null;
+        areas.push(area);
       }
     }
 
@@ -917,13 +970,15 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
         nu,
         od,
         stM,
-        minions, streams, dives, heights,
+        minions, streams, dives, heights, areas,
       },
     };
   } catch {
     return null;
   }
 }
+
+const validHero = id => Number.isInteger(id) && id >= 0 && id < HERO_ROSTER.length;
 
 export function validSummary(s) {
   if (s === null) return true;
@@ -935,6 +990,9 @@ export function validSummary(s) {
     Array.isArray(s.players) &&
     s.players.length >= 2 &&
     s.players.length <= MAX_ARENA_MECHS &&
+    (s.bots === undefined || (Array.isArray(s.bots) && s.bots.length + s.players.length <= MAX_ARENA_MECHS &&
+      s.bots.every(p => p && validHero(p.color) && (p.team === 0 || p.team === 1) &&
+        [p.kills, p.deaths, p.assists, p.damageDealt, p.healingDone, p.length].every(n => Number.isSafeInteger(n) && n >= 0)))) &&
     s.players.every(
       (p) =>
         p &&
@@ -1013,6 +1071,8 @@ export function validEvent(e) {
   if (e.k === 'fx') {
     if (typeof e.fx !== 'string' || e.fx.length >= 16 || !validPid(e.who)) return false;
     const data = e.c;
+    if (e.fx === 'botKill') return validHero(data?.killerHeroIdx) && validHero(data.victimHeroIdx) &&
+      (data.killerTeam === 0 || data.killerTeam === 1) && data.victimTeam === 1 - data.killerTeam;
     if (e.fx === 'towerShot' || e.fx === 'siege' || e.fx === 'breach' || e.fx === 'unseal') {
       return Number.isInteger(data) && data >= 0 && data < BUILDINGS;
     }
@@ -1025,10 +1085,16 @@ export function validEvent(e) {
         (data.phase === 'soon' || data.phase === 'spawn') && data.team === null;
     }
     // Zero is the radius-free event sent by previous versions.
+    if (e.fx === 'block') return data === 0 && inArena(e.x, e.y);
     if (e.fx === 'mine' || e.fx === 'shield') return num(data) && data >= 0 && data <= 1024;
     if (e.fx === 'wake') return num(data?.angle) && Math.abs(data.angle) <= Math.PI + .001 &&
       num(data.distance) && data.distance >= 0 && data.distance <= 1024;
-    if (e.fx === 'link') return (data?.style === 'feather' || data?.style === 'song') &&
+    if (e.fx === 'contact') return inArena(e.x, e.y) && validHero(data?.heroIdx) &&
+      !HERO_ROSTER[data.heroIdx].attack.melee && (data.team === 0 || data.team === 1) &&
+      num(data.angle) && Math.abs(data.angle) <= Math.PI + .001 &&
+      Number.isInteger(data.distance) && data.distance >= 0 && data.distance <= 180 &&
+      typeof data.empowered === 'boolean' && typeof data.spellblade === 'boolean';
+    if (e.fx === 'link') return ['feather', 'song', 'blessing', 'spine', 'hook', 'clawhook', 'fork', 'pebble'].includes(data?.style) &&
       inArena(e.x, e.y) && inArena(data.x, data.y) && num(data.life) && data.life > 0 && data.life <= 1 &&
       typeof data.color === 'string' && /^#[0-9a-f]{6}$/i.test(data.color);
     if (e.fx === 'drum') return num(data?.radius) && data.radius > 0 && data.radius <= 400 &&
@@ -1036,6 +1102,7 @@ export function validEvent(e) {
     if (e.fx === 'wave' || e.fx === 'takeoff') {
       if (!num(data?.radius) || data.radius <= 0 || data.radius > 1024) return false;
       if (e.fx === 'takeoff') return (data.team === 0 || data.team === 1) &&
+        (data.slot === undefined || [0, 1, 2].includes(data.slot)) &&
         Number.isInteger(data.heroIdx) && data.heroIdx >= 0 && data.heroIdx < HERO_ROSTER.length;
       return (data.charged === undefined || typeof data.charged === 'boolean') &&
         typeof data.style === 'string' && data.style.length < 16 &&
@@ -1085,6 +1152,11 @@ function validCampStatus(status, index) {
 const inArena = (x, y) => num(x) && num(y) && x >= 0 && y >= 0 && x <= WORLD_W && y <= WORLD_H;
 const validZone = z => z && (z.team === 0 || z.team === 1) && num(z.radius) && z.radius > 0 && z.radius <= 255 &&
   num(z.life) && z.life > 0;
+const validArrowMeta = n => Number.isInteger(n) && n >= 0 && n < 32768 && ((n >> 8) & 31) <= HERO_ROSTER.length;
+const validArea = a => a && AREA_TYPES.includes(a.artId) && FIELD_ARTS[a.artId].field === a.kind && (a.team === 0 || a.team === 1) &&
+  inArena(a.x, a.y) && num(a.radius) && a.radius > 0 && a.radius <= 400 &&
+  num(a.delay) && a.delay >= 0 && a.delay <= 2 && num(a.life) && a.life > 0 &&
+  num(a.maxLife) && a.maxLife >= a.life && a.maxLife <= 10;
 const validDive = d => validZone(d) && d.life <= 2 && inArena(d.x, d.y);
 const validStream = s => validZone(s) && s.life <= 4 && typeof s.moving === 'boolean' &&
   inArena(s.x1, s.y1) && inArena(s.x2, s.y2);
@@ -1094,12 +1166,13 @@ function validMotion(m) {
   if (!m || !num(m.time) || m.time <= 0 || m.time > 1) return false;
   if (m.action !== 'dash') {
     if (m.short !== undefined || m.landing !== undefined) return false;
-    return m.action === 'cast' || (m.action === 'attack' && num(m.aim) && Math.abs(m.aim) <= Math.PI + .001);
+    if (m.action === 'cast' && m.aim === undefined) return true;
+    return (m.action === 'attack' || m.action === 'cast') && num(m.aim) && Math.abs(m.aim) <= Math.PI + .001;
   }
   const land = m.landing;
   return (m.short === undefined || m.short === true) && (land === undefined || (land &&
     inArena(land.x, land.y) && Number.isInteger(land.radius) && land.radius > 0 &&
-    land.radius <= 1024 && typeof land.charged === 'boolean'));
+    (land.slot === undefined || [0, 1, 2].includes(land.slot)) && land.radius <= 1024 && typeof land.charged === 'boolean'));
 }
 
 export function validWorld(w) {
@@ -1110,18 +1183,18 @@ export function validWorld(w) {
     const blocks = t[SKILL_TIMER_KEYS.length] ?? 0;
     return Number.isInteger(blocks) && blocks >= 0 && blocks <= 3;
   };
-  const mech = (o) => o && num(o.x) && num(o.y) && num(o.a) && nums(o.b, 1024) && validTimers(o.t) && num(o.k) && validMotion(o.motion);
+  const mech = (o) => o && (o.rm === undefined || validHero(o.rm)) && num(o.x) && num(o.y) && num(o.a) && nums(o.b, 1024) && validTimers(o.t) && num(o.k) && validMotion(o.motion);
   return (
     w &&
     mech(w.h) &&
     mech(w.r) &&
     Array.isArray(w.en) &&
-    w.en.length <= ENEMY_SKILL_MAP.length + 2 &&
+    w.en.length <= MAX_ARENA_MECHS - 2 &&
     w.en.every(
       (e) =>
         e &&
         num(e.i) &&
-        num(e.s) &&
+        validHero(e.s) &&
         num(e.x) &&
         num(e.y) &&
         num(e.a) &&
@@ -1136,7 +1209,8 @@ export function validWorld(w) {
     w.d.length <= 24 &&
     w.d.every((d) => d && num(d.x) && num(d.y) && num(d.a) && nums(d.b, 512)) &&
     (w.po === undefined || nums(w.po, 6)) &&
-    (w.ar === undefined || nums(w.ar, 256)) &&
+    (w.ar === undefined || (nums(w.ar, 256) && w.ar.length % 4 === 0 && w.ar.every((n, i) => i % 4 !== 3 || validArrowMeta(n)))) &&
+    (w.areas === undefined || (Array.isArray(w.areas) && w.areas.length <= MAX_AREAS && w.areas.every(validArea))) &&
     (w.streams === undefined || (Array.isArray(w.streams) && w.streams.length <= MAX_ARENA_MECHS && w.streams.every(validStream))) &&
     (w.dives === undefined || (Array.isArray(w.dives) && w.dives.length <= MAX_ARENA_MECHS && w.dives.every(validDive))) &&
     (w.heights === undefined || (Array.isArray(w.heights) && (!w.heights.length ||

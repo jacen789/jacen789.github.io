@@ -1,10 +1,12 @@
+import { canTargetStructure, clearStructureShot, hasSiegeWave, towerApproach, waitForCover } from '../core/siege.js';
 import { closestLane, laneWaypoint } from '../core/lanes.js';
 import { nearestMinion } from './minions.js';
-import { battleGoal, hasSiegeWave, inFangRing, isAssisted, STAR_HITS } from '../core/battle-guide.js';
-import { lineBlockedByWalls, normalizeAngle } from '../core/math.js';
-import { HEAD_R, SKILL_CONFIG } from '../core/constants.js';
+import { battleGoal, inFangRing, isAssisted, STAR_HITS } from '../core/battle-guide.js';
+import { lineBlockedByWalls } from '../core/math.js';
+import { getHeroRole } from '../core/roster.js';
+import { phaseThroughAngle } from '../core/skill-targeting.js';
 import { aimAtUnit, getBasicAttackConfig, performBasicAttack } from './basic-attack.js';
-import { findNavNextWaypoint } from './nav-graph.js';
+import { bearingPastStructures, findNavNextWaypoint, siegeObstacles } from './nav-graph.js';
 import { deployInLane, isMechIntangible } from './unit.js';
 import { activateRecover, woundedCompanion } from './skills.js';
 import { damageStructure, getTeamBase, getTeamTurret } from './objectives.js';
@@ -75,25 +77,10 @@ function starburst(world, unit) {
   }
 }
 
-// The central lane goes straight through allied buildings. Take a tangent
-// around the first blocking structure as well as navigating the arena walls.
-function approachAngle(world, unit, target) {
-  const waypoint = findNavNextWaypoint(unit.x, unit.y, target.x, target.y, world.obstacles);
-  const angle = waypoint.angle;
-  let nearest = distance(unit, waypoint);
-  let turn = angle;
-  for (const s of world.structures) {
-    if (s.destroyed || s === target) continue;
-    const d = distance(s, unit);
-    if (d >= nearest || d > 240) continue;
-    const center = Math.atan2(s.y - unit.y, s.x - unit.x);
-    const delta = normalizeAngle(angle - center);
-    const offset = Math.asin(Math.min(1, (s.r + HEAD_R + 8) / Math.max(1, d)));
-    if (Math.abs(delta) >= offset) continue;
-    turn = center + (delta < 0 ? -offset : offset);
-    nearest = d;
-  }
-  return turn;
+function approachAngle(world, unit, target, rejoining = false) {
+  const waypoint = findNavNextWaypoint(unit.x, unit.y, target.x, target.y,
+    rejoining ? siegeObstacles(world, unit.team) : world.obstacles);
+  return bearingPastStructures(unit, waypoint, world.structures, target);
 }
 
 // Auto-fire only on real, visible threats within reach. Never start a fight
@@ -116,7 +103,8 @@ function targets(world, unit, cfg, phasing) {
   }
   // Do not waste the siege opening shooting the shielded jade behind a tower.
   const tower = getTeamTurret(world, 1 - unit.team, closestLane(unit));
-  const inReach = s => !s.destroyed && s.team !== unit.team && distance(s, unit) <= cfg.range + s.r - 4 && clear(s);
+  const inReach = s => !s.destroyed && s.team !== unit.team && distance(s, unit) <= cfg.range + s.r - 4 &&
+    canTargetStructure(world, s, unit) && clearStructureShot(world, unit, s, cfg);
   const building = tower && inReach(tower) ? tower : world.structures.find(inReach);
   if (!building && closest >= cfg.range) {
     const soldier = nearestMinion(world, unit, cfg.range);
@@ -125,8 +113,8 @@ function targets(world, unit, cfg, phasing) {
   return { threat, closest, building, prey };
 }
 
-// Lushu can aid a wounded companion before an opponent enters attack range.
-// Prefer a nearby injured ally, but don't chase anyone across the entire map.
+// Stay close enough to support allies who are fighting or need help.
+// A healthy ally on a quiet detour should not pull a player out of lane.
 function findCompanion(world, unit) {
   let chosen = null;
   let best = Infinity;
@@ -135,10 +123,11 @@ function findCompanion(world, unit) {
     const gap = distance(unit, ally);
     if (gap > 640) continue;
     const injured = ally.hp < ally.maxHp * .85;
-    const score = gap - (injured ? 160 : 0);
+    if (!injured && !(ally.combatDelay > 0)) continue;
+    const score = gap - (injured ? 160 : 0) - (ally.combatDelay > 0 ? 100 : 0);
     if (score >= best) continue;
     best = score;
-    chosen = { ally, gap, injured };
+    chosen = { ally, gap };
   }
   return chosen;
 }
@@ -156,15 +145,18 @@ export function assistPilot(world, unit, dt) {
   unit.assistHold = held ? (unit.assistHold || 0) + dt : 0;
   unit.following = Boolean((unit.autoFollow || (held && !unit.huntTarget && unit.assistHold >= .32)) && !unit.aimingSkill);
   const walking = unit.moveThrottle > 0;
-  if ((!walking && !unit.following) || unit.aimingSkill) return null;
+  if ((!walking && !unit.following) || unit.aimingSkill || (unit.aimingAttack && !input.attackHeld)) return null;
   if (unit.recoverCd <= 0 && unit.hp < unit.maxHp * .46) activateRecover(world, unit);
-  if (!unit.following && (input.attackHeld || unit.attackCd > 0)) return null;
+  // A manual approach through reeds is an ambush, not permission to
+  // reveal the pilot to a passing wave. The attack button still fires.
+  if (!unit.following && (input.attackHeld || unit.attackCd > 0 ||
+      world.isMechStealthedFrom(unit, 1 - unit.team))) return null;
 
   const cfg = getBasicAttackConfig(unit);
   const { threat, closest, building, prey } = targets(world, unit, cfg, unit._ghostUltTimer > 0 && unit.ghostTimer > 0);
   const engaged = threat && closest < cfg.range;
   const withdrawing = unit.following && !walking && unit.coverUntil > world.simTime;
-  const companion = unit.following && !withdrawing && unit.ownSkill === 'greed'
+  const companion = unit.following && !walking && !withdrawing && getHeroRole(unit.heroIdx) === 'support'
     ? findCompanion(world, unit) : null;
   // Following must never spend a combat skill. Lushu can share the
   // existing emergency recovery with a wounded ally, at its usual cost.
@@ -184,26 +176,24 @@ export function assistPilot(world, unit, dt) {
     const base = getTeamBase(world, unit.team);
     return { angle: approachAngle(world, unit, base), throttle: distance(unit, base) > 130 ? 1 : 0 };
   }
-  // The five tails have to cross a body. Carry the current stride out
-  // through the far side before turning, even if the target stops moving.
-  // Ordinary stealth (including Q) never opts the player into a pursuit.
-  if (prey) {
-    const crossing = unit.ghostSiphonCd > 0 && distance(unit, prey) < SKILL_CONFIG.ghostContactRadius * 2;
-    const angle = crossing ? Math.atan2(unit.dirY, unit.dirX) : Math.atan2(prey.y - unit.y, prey.x - unit.x);
-    return { angle, throttle: 1 };
-  }
-  // Stay inside the 330-unit healing radius when the frontline splits.
-  // Dodging a point-blank attack and answering a base alarm take precedence.
-  if (companion && companion.gap > 255 && !building && closest > cfg.range * .45 &&
-      !(getTeamBase(world, unit.team)?.underAttackCd > 0)) {
-    return { angle: approachAngle(world, unit, companion.ally), throttle: 1 };
+  // Only the active ultimate steers through an opponent. A plain dash
+  // or cloak never opts a player into automatic pursuit.
+  if (prey) return { angle: phaseThroughAngle(unit, prey), throttle: 1 };
+  const goal = battleGoal(world.structures, unit)?.target;
+  const approach = !threat && !companion && towerApproach(world, goal, unit);
+  const wait = waitForCover(world, goal, unit, { rejoining: Boolean(approach) });
+  if (wait) return wait;
+  // Dijiang dances closer than the three longer-range supports. Leave
+  // room to rescue a teammate, and never spend the skill for the pilot.
+  if (companion && !building && closest > cfg.range * .45 && !(getTeamBase(world, unit.team)?.underAttackCd > 0)) {
+    const reach = unit.ownSkill === 'dance' ? 175 : 255;
+    if (companion.gap > reach) return { angle: approachAngle(world, unit, companion.ally), throttle: 1 };
   }
   if (threat) {
     const angle = Math.atan2(threat.y - unit.y, threat.x - unit.x);
     if (!cfg.melee && closest < cfg.range * .45) return { angle: angle + Math.PI, throttle: .75 };
     return { angle, throttle: closest < cfg.range * .8 ? 0 : 1 };
   }
-  const goal = battleGoal(world.structures, unit)?.target;
   if (!goal) return null;
   if (goal.team === unit.team && distance(unit, goal) < 460) {
     // A ranged attacker can stand beyond the pilot's reach. Intercept
@@ -226,6 +216,6 @@ export function assistPilot(world, unit, dt) {
   const inPosition = goal.team === unit.team
     ? distance(unit, goal) < 160
     : building === goal && distance(unit, goal) < cfg.range + goal.r - 24;
-  const next = goal.lane && !inPosition ? laneWaypoint(unit, goal) : goal;
-  return { angle: approachAngle(world, unit, next), throttle: inPosition ? 0 : 1 };
+  const next = approach || (goal.lane && !inPosition ? laneWaypoint(unit, goal) : goal);
+  return { angle: approachAngle(world, unit, next, Boolean(approach)), throttle: inPosition ? 0 : 1 };
 }

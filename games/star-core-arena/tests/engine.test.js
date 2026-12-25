@@ -27,8 +27,8 @@ test('buildBalanced5v5Roster composes 5 blue vs 5 red covering all 5 roles per f
   }
 });
 
-test('all 10 heroes expose valid 3-slot kits and scaling max HP', () => {
-  assert.equal(HERO_ROSTER.length, 10);
+test('all 20 heroes expose valid 3-slot kits and scaling max HP', () => {
+  assert.equal(HERO_ROSTER.length, 20);
   for (let idx = 0; idx < HERO_ROSTER.length; idx++) {
     const kit = getHeroKit(idx);
     assert.equal(kit.length, 3);
@@ -85,4 +85,35 @@ test('skills, recover, decoys, blaze mines, and fixed jungle crossings execute c
   assert.ok(Math.hypot(local.x - exit.x, local.y - exit.y) <= 60);
   assert.ok(entry.cd > 0 && exit.cd === entry.cd);
   assert.equal(local.powerLen, 5);
+});
+
+test('a winning blow on the first step of a long frame leaves no extra combat or replay time', () => {
+  for (const team of [0, 1]) {
+    const w = new SimulationWorld();
+    const me = w.startSolo({ team, heroIdx: 2, assist: false });
+    w.practice = { scene: 'siege' };
+    w.mechs = [me];
+    w.nextWave = Infinity;
+    w.minions = [];
+    w.neutrals = [];
+    for (const tower of w.structures) {
+      if (tower.kind === 'turret' && tower.team !== team && tower.lane === 'mid') {
+        tower.hp = 0;
+        tower.destroyed = true;
+      }
+    }
+    const base = w.structures.find(s => s.team !== team && s.kind === 'base');
+    base.hp = 1;
+    const sign = team ? 1 : -1;
+    Object.assign(me, { x: base.x + sign * 88, y: base.y - sign * 88, spawnProtectTimer: 0 });
+    w.setBasicAttackHold(true, me, Math.atan2(base.y - me.y, base.x - me.x));
+    for (const bad of [0, -1, NaN, Infinity]) w.advanceFrame(bad);
+    assert.equal(w.simTime, 0);
+    w.advanceFrame(.05);
+    assert.equal(w.state, 'gameover');
+    assert.ok(base.destroyed);
+    assert.equal(w.simTime, 1 / 60);
+    w.advanceFrame(.05);
+    assert.equal(w.simTime, 1 / 60);
+  }
 });

@@ -5,8 +5,8 @@ export const MINION_STRIKE_SECONDS = .24;
 export const CANVAS_W = 1600;
 export const CANVAS_H = 900;
 
-export const APP_VERSION = '145';
-export const ROOM_PROTOCOL = 'star-core-100';
+export const APP_VERSION = '146';
+export const ROOM_PROTOCOL = 'star-core-101';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const MOBA_BUFF_CONFIG = Object.freeze({
   wingCdRateMult: 1.25,
@@ -65,8 +65,8 @@ export const CAMERA_VIEW_MODES = Object.freeze([
     id: 'clear',
     label: '防遮挡视野',
     shortLabel: '防遮挡',
-    zoomScale: 0.90,
-    heroOffsetY: 66,
+    zoomScale: 0.85,
+    heroOffsetY: 22,
     aimPanMax: 165,
     aimZoomDelta: -0.07,
   }),
@@ -106,7 +106,7 @@ export const CORE_MODULES = Object.freeze([
     color: '#f59e0b',
     dmgMult: 1.10,
     killCdRefund: 1.5,
-    desc: '普攻与技能伤害 +10%，击杀额外返还小技能 1.5s 冷却',
+    desc: '伤害 +10%，击杀减小技能冷却 1.5 秒',
   }),
   Object.freeze({
     id: 'aegis',
@@ -117,7 +117,7 @@ export const CORE_MODULES = Object.freeze([
     hpMult: 1.14,
     regenMult: 1.40,
     shieldBonus: 0.6,
-    desc: '最大生命值 +14%，脱战回血 +40%，护盾持续 +0.6s',
+    desc: '生命 +14%，脱战回血 +40%，盾 +0.6 秒',
   }),
   Object.freeze({
     id: 'velocity',
@@ -127,7 +127,7 @@ export const CORE_MODULES = Object.freeze([
     color: '#22c55e',
     speedMult: 1.08,
     cdrMult: 0.88,
-    desc: '移动速度 +8%，全技能冷却时间缩短 12%',
+    desc: '移速 +8%，技能冷却缩短 12%',
   }),
 ]);
 
@@ -152,6 +152,14 @@ export const TEAM_META = Object.freeze([
 
 export const DUEL_CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 export const DUEL_EMOTES = Object.freeze(['👏 精彩', '🔥 再来', '😂 差一点', '🤝 GG']);
+export const SKILL_ROLES = Object.freeze({
+  marksman: Object.freeze({ id: 'marksman', name: '射手', icon: '🏹', color: '#84cc16' }),
+  mage: Object.freeze({ id: 'mage', name: '法师', icon: '🔮', color: '#38bdf8' }),
+  warrior: Object.freeze({ id: 'warrior', name: '战士', icon: '⚔️', color: '#f59e0b' }),
+  assassin: Object.freeze({ id: 'assassin', name: '刺客', icon: '🗡️', color: '#10b981' }),
+  support: Object.freeze({ id: 'support', name: '辅助', icon: '✨', color: '#facc15' }),
+});
+
 export const MAX_ARENA_MECHS = 10;
 export const MAX_MECH_LENGTH = 200;
 export const HERO_SKILL_COOLDOWN = 20.0;
@@ -174,8 +182,8 @@ export const COMPACT_HERO_MODE = true;
 export const ENEMY_ABILITY_TIMING = Object.freeze({ windup: 1.2, cooldown: HERO_SKILL_COOLDOWN });
 
 export const SKILL_CONFIG = Object.freeze({
-  greedAuraRadius: 340,
-  greedPulseInterval: 1.85,
+  greedAuraRadius: 300,
+  greedPulseInterval: 2.2,
   greedPulseGrowth: 1,
   greedPulseCdRefund: 0.4,
   greedPulseHeal: 8,
@@ -183,7 +191,6 @@ export const SKILL_CONFIG = Object.freeze({
   greedBlastPush: 85,
   greedKillBonusGrowth: 2,
   greedKillCdRefund: 2.0,
-  greedAiCdRate: 1.5,
   killGrowthBase: 4,
   killGrowthMax: 10,
   assistRadius: 520,
@@ -198,7 +205,7 @@ export const SKILL_CONFIG = Object.freeze({
   frostCooldownSlow: 0.24,
   pulseRadius: 260,
   pulseStrength: 105,
-  pulseCd: 1.4,
+  pulseCd: 1.8,
   pulseSlowDur: 0.35,
   pulseAllyHeal: 8,
   blazeRadius: 96,
@@ -210,15 +217,17 @@ export const SKILL_CONFIG = Object.freeze({
   barrageCd: 0.75,
   barrageCount: 3,
   barrageSpread: 0.24,
-  barrageSpeed: 740,
+  barrageSpeed: 865,
   barrageRange: 520,
-  barrageRadius: 11,
-  barrageDmg: 14,
+  barrageRadius: 14,
+  barrageDmg: 16,
   barrageSlowDur: 0.40,
   barrageStripSegs: 1,
   sniperCd: 1.85,
-  sniperWindup: 0.45,
-  sniperLockTail: 0.18,
+  // A wider late-game beam must still leave a normal sidestep
+  // after the warning. Only the opening .18 s may track a target.
+  sniperWindup: .5,
+  sniperLockTail: .32,
   sniperRange: 760,
   sniperWidth: 16,
   sniperFlashLife: 0.26,
@@ -236,7 +245,6 @@ export const SKILL_CONFIG = Object.freeze({
   decoySpeed: 255,
   decoySpread: 0.32,
   decoyTurnRate: 0.48,
-  portalR: 38,
   portalCd: 5.0,
   portalProtect: 1.0,
   grazeDist: 16,
@@ -301,18 +309,18 @@ export const LENGTH_TIERS = Object.freeze(LENGTH_THRESHOLDS.map((minLen, i) => {
     basicMult: 1 + i * .015,
     minLen,
     scale,
-    barrageCount: evoStage >= 4 ? 7 : evoStage >= 3 ? 6 : evoStage >= 2 ? 5 : evoStage >= 1 ? 4 : 3,
-    barrageCd: evoStage >= 3 ? 0.55 : 0.75,
+    // Add a matched wing pair. Even salvos leave the crosshair empty.
+    barrageCount: evoStage >= 3 ? 7 : evoStage >= 1 ? 5 : 3,
+    barrageCd: evoStage >= 4 ? 0.55 : SKILL_CONFIG.barrageCd,
     barrageStrip: evoStage >= 2 ? 2 : 1,
-    sniperWindup: Number(Math.max(0.25, 0.45 - i * 0.008).toFixed(3)),
-    sniperCd: evoStage >= 3 ? 1.35 : 1.85,
+    sniperCd: evoStage >= 3 ? 1.35 : SKILL_CONFIG.sniperCd,
     sniperStrip: evoStage >= 4 ? 5 : evoStage >= 3 ? 4 : evoStage >= 1 ? 3 : 2,
     frostCooldownSlow: Number((0.24 + i * 0.0085).toFixed(3)),
     frostSlow: evoStage >= 2 ? 0.58 : evoStage >= 1 ? 0.64 : 0.70,
-    blazeDropCd: evoStage >= 1 ? 0.41 : 0.53,
+    blazeDropCd: evoStage >= 1 ? 0.41 : SKILL_CONFIG.blazeDropCd,
     blazePair: evoStage >= 2,
     shieldCharges: evoStage >= 4 ? 3 : evoStage >= 2 ? 2 : 1,
-    pulseCd: evoStage >= 2 ? 0.95 : 1.40,
+    pulseCd: evoStage >= 2 ? 1.45 : SKILL_CONFIG.pulseCd,
     pulseSlowDur: evoStage >= 1 ? 0.60 : 0.35,
     ghostCdRefund: Number((0.8 + i * 0.025).toFixed(3)),
     ghostSiphonCd: evoStage >= 2 ? 0.48 : 0.65,
@@ -324,10 +332,10 @@ export const LENGTH_TIERS = Object.freeze(LENGTH_THRESHOLDS.map((minLen, i) => {
     frenzyTurnMult: evoStage >= 1 ? 1.42 : 1.30,
     frenzyCdReduction: evoStage >= 4 ? 4.0 : evoStage >= 3 ? 3.5 : evoStage >= 2 ? 2.5 : evoStage >= 1 ? 1.5 : 0,
     frenzyKillExtend: evoStage >= 3 ? 1.5 : 1.0,
-    greedAuraRadius: Math.round(340 * scale),
-    greedPulseInterval: evoStage >= 2 ? 1.40 : 1.85,
+    greedAuraRadius: Math.round(SKILL_CONFIG.greedAuraRadius * scale),
+    greedPulseInterval: evoStage >= 2 ? 1.70 : SKILL_CONFIG.greedPulseInterval,
     greedPulseGrowth: evoStage >= 4 ? 2 : 1,
-    greedCdRefund: evoStage >= 3 ? 0.7 : 0.4,
+    greedCdRefund: evoStage >= 3 ? 0.55 : SKILL_CONFIG.greedPulseCdRefund,
   });
 }));
 

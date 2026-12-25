@@ -183,8 +183,9 @@ export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVi
   if (killer.playerId >= 0 && victim) {
     world.pushNetKill(killer, victim, activeCombo, isFirstBlood, victimStreak >= shutdownMin ? victimStreak : 0);
   } else if (victim && world.duelMode) {
-    const packed = ((killer.heroIdx ?? 0) & 0x0f) | ((killerTeam & 1) << 4) | (((victim.heroIdx ?? 0) & 0x0f) << 5) | ((victimTeam & 1) << 9);
-    world.pushNetFx('botKill', victim.playerId ?? -1, victim.x, victim.y, packed);
+    world.pushNetFx('botKill', victim.playerId ?? -1, victim.x, victim.y, {
+      killerHeroIdx: killer.heroIdx, killerTeam, victimHeroIdx: victim.heroIdx, victimTeam,
+    });
   }
 
   if (isLocal && victim && victim.id) {
@@ -253,6 +254,8 @@ export function respawnHumanMech(world, mech) {
   mech.dashMaxTimer = 0;
   mech.dashWallPass = false;
   mech.castAnimTimer = 0;
+  mech.castAimAngle = null;
+  mech.salvo = null;
   mech.pulsePushX = 0;
   mech.pulsePushY = 0;
   mech.pulsePushTime = 0;

@@ -1,3 +1,4 @@
+import { BEAST_ARTS } from './beast-arts.js';
 import { HERO_SKILL_COOLDOWN } from './config.js';
 
 export const ENEMY_SKILL_MAP = Object.freeze([
@@ -11,6 +12,7 @@ export const ENEMY_SKILL_MAP = Object.freeze([
   'decoy',
   'barrage',
   'greed',
+  ...BEAST_ARTS.map(beast => beast.skill),
 ]);
 
 export const SKILL_TIMER_KEYS = Object.freeze([
@@ -32,6 +34,9 @@ export const SKILL_TIMER_KEYS = Object.freeze([
   'redBuffTimer',
   'tyrantBuffTimer',
   'overlordBuffTimer',
+  'graceTimer',
+  'tailReadyTimer',
+  'shellGuardTimer',
 ]);
 
 export const SKILL_TYPES = Object.freeze({
@@ -47,12 +52,12 @@ export const SKILL_TYPES = Object.freeze({
     glow: 'rgba(244, 63, 94, 0.76)',
     cd: 18.0,
     duration: 5.2,
-    summary: '起舞时获得 1.4 秒护盾，身边队友恢复 10 点生命并加速。舞中自己的招式恢复更快，每 1.35 秒以彩羽攻击内圈最近的敌人。击败对手能延长飞舞。',
+    summary: '起舞时获得 1.4 秒护盾，身边队友恢复 10 点生命并加速。舞中自己的两个小技能恢复更快，每 1.35 秒以彩羽攻击内圈最近的敌人。击败对手能延长飞舞。',
     perLevel: '移速和持续时间随等级提高，最高提速 34%。',
-    counter: '退到彩羽的红圈外，等鸾鸟和队友拉开距离再回身。',
+    counter: '退到彩羽的红圈外，等它展翼扫过飞箭再还击。',
     milestones: Object.freeze({
       2: '冷却缩短 1.5 秒，转向更敏捷。',
-      3: '飞舞时震散身边的飞箭，冷却再减 1 秒。',
+      3: '每隔 1.35 秒震散身边飞箭，冷却再减 1 秒。',
       4: '击败对手后延长 1.5 秒，并震散附近飞箭。',
       5: '基础冷却从 18 秒缩短到 14 秒。',
     }),
@@ -69,9 +74,9 @@ export const SKILL_TYPES = Object.freeze({
     glow: 'rgba(59, 130, 246, 0.78)',
     cd: 20.0,
     duration: 5.2,
-    summary: '金翎穿墙，命中神兽造成 38 点基础伤害。首发可以手动瞄准，之后每 1.85 秒锁定附近对手。蓄力时能看见弹道。',
-    perLevel: '射程和光束宽度逐级增加，蓄力时间从 0.45 秒逐渐缩短。',
-    counter: '看到瞄准线就横移。前期还能让狐影挡在身前。',
+    summary: '己方扛塔时，长虹能从圈外或隔山攻塔。命中神兽造成 38 点基础伤害。大招瞄准首发，之后每 1.85 秒追射。拖动普攻可调整下一束。',
+    perLevel: '射程和光束宽度逐级增加，每束蓄力半秒。',
+    counter: '见红线就横移，虚线变实线后不再转向。前期还能让狐影挡在身前。',
     milestones: Object.freeze({
       2: '命中可削去 3 点经验。',
       3: '能穿过并击碎狐影。',
@@ -89,15 +94,15 @@ export const SKILL_TYPES = Object.freeze({
     icon: '🛡️',
     color: '#f59e0b',
     glow: 'rgba(245, 158, 11, 0.76)',
-    cd: 21.0,
+    cd: 22.0,
     duration: 5.5,
-    summary: '自己获得一层护盾，披甲时稳住脚步并反弹直射飞弹。外圈最近的一名队友也获得 3 秒护盾。每次格挡会反震内圈的敌人，造成 24 点基础伤害，并把对手推远。',
+    summary: '自己获得一层护盾，披甲时稳住脚步并反弹直射飞弹。外圈最近的一名队友获得 3 秒普通护盾。旋龟格挡时推远内圈敌人，造成 18 点基础伤害，缩短小技能冷却 1 秒。',
     perLevel: '反震半径从 195 逐级扩大到 312，能护佑更远的同伴。',
     counter: '在反震圈外打破护盾，侧移躲开反弹，再推走旋龟。',
     milestones: Object.freeze({
       2: '反震能扫除飞箭并使敌人减速。',
       3: '玄甲增加到两层。',
-      4: '反震能清除火雷与狐影，并缩短 2 秒冷却。',
+      4: '反震能清除火雷与狐影，小技能冷却改为缩短 2 秒。',
       5: '玄甲增加到三层。',
     }),
   }),
@@ -113,7 +118,7 @@ export const SKILL_TYPES = Object.freeze({
     glow: 'rgba(16, 185, 129, 0.76)',
     cd: 20.0,
     duration: 4.0,
-    summary: '掠影中能穿越山壁并躲开攻击。穿过对手时造成 13 点基础伤害，夺走 1 点经验并削弱其治疗。每隔 0.65 秒可再触发，前两次还能缩短小招的冷却。',
+    summary: '掠影中能穿越山壁并躲开攻击。穿身造成 13 点基础伤害，夺取 1 点经验并削弱治疗。拉开一个身位再折返，或换人穿过。两次至少间隔 0.65 秒，前两次缩短小招冷却。',
     perLevel: '穿身返还的冷却与持续时间逐级提高，单次至多返还 1 秒。',
     counter: '横移避开狰的来路。等他显形，再用击退拦住退路。',
     milestones: Object.freeze({
@@ -179,13 +184,13 @@ export const SKILL_TYPES = Object.freeze({
     glow: 'rgba(251, 113, 133, 0.76)',
     cd: 20.0,
     duration: 5.2,
-    summary: '每 1.4 秒发出雷震，震退敌人并清除飞箭、火雷和狐影。范围内的队友恢复 8 点生命、解除减速并缩短冷却。跟着对手走，可以连续将他推离战场。',
+    summary: '每 1.8 秒震退周围敌人。震到敌方神兽或震散飞箭、火雷、狐影时，附近队友恢复 8 点生命、解除减速并缩短小技能冷却。雷震对建筑伤害减半。',
     perLevel: '雷震的半径和推力都会随等级增加。',
     counter: '看脚下的预警圈，在下一震前撤到干地。贴着山壁能缩短被推走的距离。',
     milestones: Object.freeze({
-      2: '减速延长到 0.6 秒，震散飞箭等物体会缩短冷却。',
-      3: '间隔缩至 0.95 秒，每次为队友缩短 1.3 秒冷却。',
-      4: '命中对手还能削去 1 点经验。',
+      2: '减速延长到 0.6 秒，震散飞箭等物体会缩短小技能冷却。',
+      3: '间隔缩至 1.45 秒，奏效时队友的两个小技能各缩短 1 秒冷却。',
+      4: '雷震的基础伤害提高到 27 点。',
       5: '半径达到 390，每次造成 30 点基础伤害。',
     }),
   }),
@@ -223,14 +228,14 @@ export const SKILL_TYPES = Object.freeze({
     glow: 'rgba(132, 204, 22, 0.78)',
     cd: 19.0,
     duration: 5.2,
-    summary: '每隔 0.75 秒散射三支飞箭，单支造成 14 点基础伤害。第一轮可手动瞄准，之后追射近敌。靠近时，同一对手会被多箭命中。',
+    summary: '每隔 0.75 秒散射三支飞箭，单支造成 16 点基础伤害。大招瞄准首轮，随后追射近敌。拖动普攻可调整下一轮。贴近时能同时命中多箭。',
     perLevel: '射程和覆盖角度随成长增加，箭会被山壁挡住。',
     counter: '贴着山壁侧移，利用每轮飞箭之间的空隙接近。',
     milestones: Object.freeze({
-      2: '每轮射出四支飞箭。',
-      3: '每轮五支，命中可削去 2 点经验。',
-      4: '每轮六支，能穿过狐影，间隔缩至 0.55 秒。',
-      5: '每轮射出七支飞箭。',
+      2: '两翼各添一支，每轮五支，正中一箭沿瞄准方向飞行。',
+      3: '命中可削去 2 点经验。',
+      4: '两翼再次展开，每轮七支，能穿过狐影。',
+      5: '每轮间隔缩至 0.55 秒。',
     }),
   }),
   greed: Object.freeze({
@@ -243,18 +248,19 @@ export const SKILL_TYPES = Object.freeze({
     icon: '👑',
     color: '#facc15',
     glow: 'rgba(250, 204, 21, 0.76)',
-    cd: 22.0,
+    cd: 24.0,
     duration: 5.0,
-    summary: '金圈随鹿蜀移动，每 1.85 秒为圈内友军恢复 8 点生命、缩短 0.4 秒冷却。每次鹿鸣，伤员和鹿蜀各得 1 点经验。急救还能治疗身边伤势最重的队友。',
-    perLevel: '金圈的半径从 340 逐级扩大到 544，鹿鸣持续得更久。',
+    summary: '金圈随鹿蜀移动，每 2.2 秒为圈内友军恢复 8 点生命、缩短 0.4 秒冷却。每次鹿鸣，伤员和鹿蜀各得 1 点经验。急救还能治疗身边伤势最重的队友。',
+    perLevel: '金圈的半径从 300 逐级扩大到 480，鹿鸣持续得更久。',
     counter: '把鹿蜀或前排推出金圈，打断他们的配合。',
     milestones: Object.freeze({
       2: '起手解除圈内同伴的减速。',
-      3: '间隔缩短至 1.4 秒。',
-      4: '每次鹿鸣还会震开近敌，为同伴缩短 0.7 秒冷却。',
+      3: '间隔缩短至 1.7 秒。',
+      4: '每次鹿鸣还会震开近敌，为同伴缩短 0.55 秒冷却。',
       5: '有效治疗的经验提高到 2 点。',
     }),
   }),
+  ...Object.fromEntries(BEAST_ARTS.map(b => [b.skill, b.skills[2]])),
 });
 
 const ULT_TAG = Object.freeze({
@@ -286,7 +292,7 @@ export const HERO_KITS = Object.freeze({
   frenzy: Object.freeze([
     Object.freeze({
       slot: 0, key: 'Q', id: 'frenzy_q', name: '乘风引路', icon: '💨', cd: 6.0, color: '#fb7185',
-      kind: 'team_haste', dashDist: 170, overfly: true, dashDur: 0.3, wallPass: false, teamRadius: 380, speedDur: 2.5, healHp: 12, clearStun: true, cdRefund: 1,
+      kind: 'team_haste', dashDist: 170, overfly: true, dashDur: 0.3, wallPass: false, teamRadius: 380, speedDur: 2.5, healHp: 12, clearStun: true,
       pulseRadius: 200, dmg: 22, push: 75, slowDur: 0.5,
       tag: '引伴疾行',
       summary: '起飞时为身边队友加速 2.5 秒、恢复 12 点生命并解除减速。可以飞过神兽，遇山壁停下。落地推开近敌，造成 22 点伤害。',
@@ -295,7 +301,7 @@ export const HERO_KITS = Object.freeze({
       slot: 1, key: 'E', id: 'frenzy_e', name: '五彩安羽', icon: '🪶', cd: 9.5, color: '#fc758a',
       kind: 'emp_screen', clearArrows: true, clearHazards: true, radius: 265, teamRadius: 340, healHp: 10, healPerArrow: 6, arrowCap: 3, clearStun: true,
       tag: '截箭疗伤',
-      summary: '展翼扫去内圈敌箭、火雷和狐影，为圈内同伴和自己解除减速、恢复 10 点生命。每截一箭多恢复 6 点，最多计三箭。',
+      summary: '展翼扫去内圈敌箭、火雷和狐影，为圈内同伴和自己解除减速、恢复 10 点生命。每截一箭多恢复 6 点，最多计三箭。成功截箭获得 1 点经验，每次展翼限一次。',
     }),
     _ultSlot('frenzy'),
   ]),
@@ -304,28 +310,28 @@ export const HERO_KITS = Object.freeze({
       slot: 0, key: 'Q', id: 'sniper_q', name: '穿云金翎', icon: '☄️', cd: 6.0, color: '#3b82f6',
       kind: 'volley', count: 1, spread: 0, speed: 980, range: 860, radius: 13, dmg: 30, stripSegs: 2, slowDur: 0.6, pierce: true, wallPierce: true, hitCdRefund: 1.5, style: 'javelin',
       tag: '穿墙标枪',
-      summary: '射出一支能贯穿山壁和敌人的金翎，造成 30 点伤害，削去 2 点经验并减速。命中还会缩短冷却。',
+      summary: '金翎穿墙贯敌。点塔仍需在圈内的石路上出手。命中造成 30 点伤害，削去 2 点经验并减速。每箭首次伤到神兽时，穿云金翎的冷却缩短 1.5 秒。',
     }),
     Object.freeze({
       slot: 1, key: 'E', id: 'sniper_e', name: '啼猎', icon: '🪶', cd: 11, color: '#80b4ff',
       kind: 'hunting_cry', range: 650, radius: 94, windup: .78, lead: .32, dmg: 32, slowDur: .75, ghostDur: .95, speedDur: 1.3,
       tag: '锁定伤敌',
-      summary: '啼声响起，自己短暂虚化加速。预判可见敌人中生命比例最低者的下一步，0.78 秒后落爪，造成 32 点伤害并减速。爪印一现，转向可躲。',
+      summary: '啼声响起，自己短暂虚化加速。点按追猎血量比例最低者，拖动优先选该方向的敌人。预判一步，0.78 秒后落爪，造成 32 点伤害并减速。爪印一现，转向可躲。',
     }),
     _ultSlot('sniper'),
   ]),
   shield: Object.freeze([
     Object.freeze({
-      slot: 0, key: 'Q', id: 'shield_q', name: '旋甲破阵', icon: '🔰', cd: 6.2, color: '#f59e0b',
+      slot: 0, key: 'Q', id: 'shield_q', name: '旋甲破阵', icon: '🔰', cd: 7.9, color: '#f59e0b',
       kind: 'dash_nova', dashDist: 215, dashDur: 0.3, wallPass: false, speedDur: 1.25, healHp: 10, radius: 205, push: 130, slowDur: 0.65, dmg: 32, stripSegs: 0, clearHazards: true, cdRefund: 0.9,
       tag: '冲锋清雷',
       summary: '冲刺时恢复 10 点生命。碰到神兽、山壁或抵达终点就停下，扫除飞箭和火雷，击退周围敌人，造成 32 点伤害并减速。',
     }),
     Object.freeze({
-      slot: 1, key: 'E', id: 'shield_e', name: '负山', icon: '🛡️', cd: 11.5, color: '#fbbf24',
-      kind: 'team_shield', teamRadius: 385, shieldDur: 3, healHp: 14, clearStun: true, cdRefund: 1.3,
+      slot: 1, key: 'E', id: 'shield_e', name: '负山', icon: '🛡️', cd: 13.0, color: '#fbbf24',
+      kind: 'team_shield', teamRadius: 254, shieldDur: 2.6, healHp: 8, clearStun: true,
       tag: '稳阵护友',
-      summary: '自己和附近队友恢复 14 点生命，解除减速并获得 3 秒护盾。旋龟自己有盾时不受推拉，能把直射飞弹沿来路弹回。',
+      summary: '自己和附近队友恢复 8 点生命，解除减速，得到 2.6 秒护盾。队友的盾挡一次伤害。旋龟自己有盾时不受推拉，格挡会反震，直射飞弹沿来路弹回。',
     }),
     _ultSlot('shield'),
   ]),
@@ -377,9 +383,9 @@ export const HERO_KITS = Object.freeze({
   pulse: Object.freeze([
     Object.freeze({
       slot: 0, key: 'Q', id: 'pulse_q', name: '夔鼓震地', icon: '💢', cd: 6.8, color: '#fb7185',
-      kind: 'pulse_slam', radius: 250, push: 130, landingPush: 178, landingDmg: 40, slowDur: 0.55, dmg: 27, stripSegs: 1, clearHazards: true,
+      kind: 'pulse_slam', radius: 250, push: 130, landingPush: 178, landingDmg: 40, landingStrip: 1, slowDur: 0.55, dmg: 27, clearHazards: true,
       tag: '空中合鼓',
-      summary: '踏地震退近敌，造成 27 点伤害并削去 1 点经验。震波清除飞箭、火雷和狐影。跳起再按，合鼓只在落点震一次。',
+      summary: '踏地震退近敌，造成 27 点伤害并清除飞箭、火雷和狐影。跳起再按，合鼓只在落点震一次，还能夺走对手 1 点经验。',
     }),
     Object.freeze({
       slot: 1, key: 'E', id: 'pulse_e', name: '独足落雷', icon: '📢', cd: 11, color: '#b396ff',
@@ -391,47 +397,48 @@ export const HERO_KITS = Object.freeze({
   ]),
   decoy: Object.freeze([
     Object.freeze({
-      slot: 0, key: 'Q', id: 'decoy_q', name: '青丘留影', icon: '👥', cd: 5.8, color: '#14b8a6',
-      kind: 'shadow_step', dashDist: 210, dashDur: 0.20, wallPass: true, decoyCount: 1, decoySegs: 10, dur: 3.5, ghostDur: 1.15, speedDur: 1.3, healHp: 14, slashRadius: 175, slashDmg: 24, slashSlow: 0.45, woundDur: 1.8,
+      slot: 0, key: 'Q', id: 'decoy_q', name: '青丘留影', icon: '👥', cd: 6.8, color: '#14b8a6',
+      kind: 'shadow_step', dashDist: 210, dashDur: 0.20, wallPass: true, decoyCount: 1, decoySegs: 10, dur: 3.5, ghostDur: .9, speedDur: 1.3, healHp: 9, slashRadius: 175, slashDmg: 19, slashSlow: 0.45, woundDur: 1.8,
       tag: '穿墙影袭',
-      summary: '起步时留下追敌的狐影，对周围敌人造成 24 点伤害并削弱治疗。自己越墙脱身，恢复 14 点生命。',
+      summary: '起步时留下追敌的狐影，对周围敌人造成 19 点伤害并削弱治疗。自己越墙脱身，恢复 9 点生命。',
     }),
     Object.freeze({
-      slot: 1, key: 'E', id: 'decoy_e', name: '幽影共鸣', icon: '🔮', cd: 10.5, color: '#2dd4bf',
-      kind: 'shadow_blast', radius: 225, push: 95, slowDur: 0.8, dmg: 34, stripSegs: 2, woundDur: 2.2, speedDur: 1.4, healHp: 12, teamRadius: 310, teamGhostDur: 1.2, clearStun: true,
+      slot: 1, key: 'E', id: 'decoy_e', name: '幽影共鸣', icon: '🔮', cd: 11.5, color: '#2dd4bf',
+      kind: 'shadow_blast', radius: 205, push: 95, slowDur: 0.8, dmg: 30, stripSegs: 1, woundDur: 1.65, speedDur: 1.4, healHp: 8, teamRadius: 250, teamGhostDur: .45, clearStun: true,
       tag: '真推影引',
-      summary: '真身推开近敌，远处的狐影把真身够不到的对手拉向它。首次命中造成 34 点伤害，后续伤害降至 55%。每人只被推或拉一次，出招后狐影消散。',
+      summary: '真身推开近敌，远处的狐影把真身够不到的对手拉向它。首次命中造成 30 点伤害，后续伤害降至 55%。每人只被推或拉一次。近处同伴短暂虚化，狐影消散。',
     }),
     _ultSlot('decoy'),
   ]),
   barrage: Object.freeze([
     Object.freeze({
       slot: 0, key: 'Q', id: 'barrage_q', name: '展翼飞鳞', icon: '🏹', cd: 5.5, color: '#84cc16',
-      kind: 'volley', count: 3, spread: 0.24, speed: 780, range: 540, radius: 11, dmg: 15, stripSegs: 1, slowDur: 0.45, wallPierce: false, style: 'arrow',
+      kind: 'volley', count: 3, spread: 0.24, speed: 915, range: 540, radius: 14, dmg: 18, stripSegs: 1, slowDur: 0.45, wallPierce: false, style: 'arrow',
       tag: '贴身散射',
-      summary: '扇形射出三支飞箭，每支造成 15 点伤害并减速。随成长最多可同时射出七支，山壁会挡住飞箭。',
+      summary: '扇形射出三支飞箭，每支造成 18 点伤害并减速。随成长最多可同时射出七支，山壁会挡住飞箭。',
     }),
     Object.freeze({
-      slot: 1, key: 'E', id: 'barrage_e', name: '出水凌空', icon: '🌊', cd: 10, color: '#8ff3d0',
+      slot: 1, key: 'E', id: 'barrage_e', name: '出水凌空', icon: '🌊', cd: 8.5, color: '#8ff3d0',
       kind: 'dash_nova', dashDist: 195, overfly: true, waterDashDist: 320, dashDur: .34, wallPass: true, speedDur: 1.4, radius: 165, push: 105, slowDur: .5, dmg: 20, stripSegs: 1, clearArrows: true, clearStun: true,
       tag: '借水远跃',
-      summary: '从弱水、雨区或水道起飞，飞越人群与山壁的距离从 195 增至 320。落地扫去飞箭，推开身边的对手并造成 20 点伤害。',
+      summary: '从弱水、雨区、水道、洪水或毒泽起飞，飞越人群与山壁的距离从 195 增至 320。落地扫去飞箭，推开身边的对手并造成 20 点伤害。',
     }),
     _ultSlot('barrage'),
   ]),
   greed: Object.freeze([
     Object.freeze({
-      slot: 0, key: 'Q', id: 'greed_q', name: '鹿鸣长歌', icon: '🪙', cd: 7.5, color: '#eab308',
-      kind: 'gold_vault', radius: 330, teamRadius: 330, cdRefund: 0.85, growth: 1, healHp: 12, dmg: 15, slowDur: 0.6, push: 80, clearStun: true,
+      slot: 0, key: 'Q', id: 'greed_q', name: '鹿鸣长歌', icon: '🪙', cd: 8.5, color: '#eab308',
+      kind: 'gold_vault', radius: 270, teamRadius: 278, cdRefund: 0.55, growth: 1, healHp: 12, dmg: 15, slowDur: 0.6, push: 80, clearStun: true,
       tag: '援护击退',
       summary: '为自己和附近队友恢复 12 点生命并解除减速。伤员和鹿蜀各得 1 点经验。对近敌造成 15 点伤害，震退并减速。',
     }),
     Object.freeze({
-      slot: 1, key: 'E', id: 'greed_e', name: '同声相和', icon: '🔔', cd: 12.5, color: '#ffc66b',
+      slot: 1, key: 'E', id: 'greed_e', name: '同声相和', icon: '🔔', cd: 13.5, color: '#ffc66b',
       kind: 'chorus', teamRadius: 345, healHp: 22, clearStun: true, clearWound: true,
       tag: '接力传歌',
-      summary: '歌声为自己和圈内队友解除重伤与减速，恢复 22 点生命。借一名同伴再传一程，救助圈外伤势最重的一人。同一人只听一次。',
+      summary: '歌声为自己和圈内队友解除重伤与减速，恢复 22 点生命。借同伴救助圈外伤势最重的一人，拖动可优先传向指定方向。同一人只听一次。',
     }),
     _ultSlot('greed'),
   ]),
+  ...Object.fromEntries(BEAST_ARTS.map(b => [b.skill, b.skills])),
 });

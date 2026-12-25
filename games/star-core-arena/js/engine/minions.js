@@ -3,7 +3,7 @@ import { growMech } from './progression.js';
 import { teamPalette } from '../core/roster.js';
 import { ARENA_TURRETS, LANES, MINION_STRIKE_SECONDS, TEAM_BLUE, TEAM_RED } from '../core/constants.js';
 import { lanePoint, laneProjection } from '../core/lanes.js';
-import { lineBlockedByWalls } from '../core/math.js';
+import { attackCountdown, lineBlockedByWalls } from '../core/math.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 
 const WAVE_SIZE = LANES.length * 6;
@@ -125,14 +125,15 @@ export function stepLane(world, dt, damageMech, damageStructure) {
   const marching = [];
   for (const unit of world.minions) {
     if (!unit.alive) continue;
-    unit.cooldown -= dt;
+    const nextAttack = attackCountdown(unit.cooldown, dt);
+    unit.cooldown = Math.max(0, nextAttack);
     unit.flash = Math.max(0, unit.flash - dt);
     const target = acquire(world, unit);
     unit.lastSpeed = target ? 0 : MARCH_SPEED;
     if (!target) {
       marching.push(unit);
     } else if (unit.cooldown <= 0) {
-      unit.cooldown = unit.ranged ? 1.25 : .95;
+      unit.cooldown = Math.max(0, (unit.ranged ? 1.25 : .95) + nextAttack);
       unit.flash = MINION_STRIKE_SECONDS;
       unit.hitX = target.x;
       unit.hitY = target.y;

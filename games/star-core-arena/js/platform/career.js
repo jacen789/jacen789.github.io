@@ -9,7 +9,7 @@ export const ACHIEVEMENTS = Object.freeze([
   Object.freeze({ id: 'penta_kill', icon: '👑', name: '五连绝世', desc: '单局最高达成 5 连杀', check: (s) => s.bestCombo >= 5 }),
   Object.freeze({ id: 'slayer_100', icon: '⚔️', name: '百杀战神', desc: '生涯累计击杀达到 100', check: (s) => s.totalKills >= 100 }),
   Object.freeze({ id: 'veteran_10', icon: '🛡️', name: '百折不挠', desc: '完成至少 10 场完整对局', check: (s) => s.matches >= 10 }),
-  Object.freeze({ id: 'angel_healer', icon: '💚', name: '团队守护', desc: '生涯累计治疗队友/自身 500 HP', check: (s) => s.totalHealing >= 500 }),
+  Object.freeze({ id: 'angel_healer', icon: '💚', name: '团队守护', desc: '累计为自己和同伴恢复 500 点生命', check: (s) => s.totalHealing >= 500 }),
   Object.freeze({ id: 'mvp_3', icon: '⭐', name: '全场焦点', desc: '累计获得 3 次 MVP', check: (s) => s.totalMvps >= 3 }),
   Object.freeze({ id: 'versatile', icon: '🎨', name: '驾驭群灵', desc: '使用至少 5 位不同神兽出战', check: (s) => Object.keys(s.heroMatches || {}).length >= 5 }),
   Object.freeze({ id: 'squad_up', icon: '🤝', name: '开黑先锋', desc: '完成至少 1 场好友联机对局', check: (s) => s.mpMatches >= 1 }),

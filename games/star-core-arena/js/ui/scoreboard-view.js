@@ -65,7 +65,7 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
     view.elOverReason.classList.toggle('danger', !victory);
   }
   if (view.elOverEyebrow) {
-    const base = world.usedSoloAssist ? '5v5 · 单人辅助' : '5v5 · 昆仑守阙';
+    const base = world.usedSoloAssist ? '5v5 · 单人辅助' : '5v5 · 昆仑双阙';
     view.elOverEyebrow.textContent = world.usedAIThisRun ? `${base} · 含 AI 托管` : base;
   }
   const beast = HERO_ROSTER[local?.heroIdx]?.name || '神兽';

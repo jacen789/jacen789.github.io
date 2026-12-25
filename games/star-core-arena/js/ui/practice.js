@@ -1,31 +1,22 @@
+import { siegeHint } from '../core/siege.js';
 import { clamp } from '../core/math.js';
-import { laneName } from '../core/constants.js';
-import { fangControl, hasSiegeWave, inFangRing, ledByFang, pilotFeat } from '../core/battle-guide.js';
+import { laneName, SKILL_CONFIG } from '../core/constants.js';
+import { portalAt, fangControl, inFangRing, ledByFang, pilotFeat } from '../core/battle-guide.js';
 import { getSkillAimSpec, songRelay } from '../core/skill-targeting.js';
 import { GROUND_SCALE, isOnWater, viewSign } from '../core/valley.js';
 import { castPracticeSkill, createPracticeWorld, placePracticeTarget, stoppedByRival, stopPracticePush } from '../engine/practice.js';
 import { clearQueuedActions } from '../engine/unit.js';
+import { OPENING_HINTS } from './pilot-tips.js';
 import { artRevision } from '../render/sprites.js';
-
-const openingHint = {
-  frost: '向岸上引水 · 再推',
-  blaze: '先布火 · 再发双翎',
-  pulse: '跳起接夔鼓震地',
-  shield: '开盾反弹来箭',
-  ghost: '按住合刃 · 对齐交点',
-  decoy: '留影再共鸣 · 一推一拉',
-  sniper: '啼猎锁住伤者',
-  barrage: '贴身散射 · 借水跃走',
-  frenzy: '五彩安羽截住三箭',
-  greed: '可拖队友 · 试试传歌',
-};
 
 const blockedHint = '被挡住了 · 斜走绕开';
 const scenes = {
   river: { title: '弱水试招', hint: '拖动对手调整站位', next: 'siege', action: '练推塔' },
-  siege: { title: '推塔试招', hint: '等盾兵先入塔圈', next: 'jungle', action: '练打野' },
+  siege: { title: '推塔试招', hint: '等盾兵先入塔圈', next: 'defense', action: '练守塔' },
+  defense: { title: '守塔试招', hint: '移动开练 · 横移躲线', next: 'jungle', action: '练打野' },
   jungle: { title: '野区试招', hint: '击败灌灌 · 立即回气', next: 'fang', action: '练夺牙' },
-  fang: { title: '夺牙试招', hint: '打穷奇 · 可拖敌入圈', next: 'river', action: '回河道' },
+  fang: { title: '夺牙试招', hint: '打穷奇 · 可拖敌入圈', next: 'portal', action: '练传送' },
+  portal: { title: '云门试招', hint: '点传送 · 路过不触发', next: 'river', action: '回河道' },
 };
 
 // Keep the battle controller, canvas, camera, controls and HUD. Only the
@@ -60,12 +51,13 @@ export class TrainingGround {
     }
   }
 
-  open(heroIdx, team, coreMod, slot) {
-    this.settings = { heroIdx, team, coreMod, guidedView: this.app.soloAssist, scene: 'river' };
+  open(heroIdx, team, coreMod, slot, scene = 'river') {
+    this.settings = { heroIdx, team, coreMod, guidedView: this.app.soloAssist, scene };
     this.app.hud.shell.toggleAttribute('data-practice', true);
     this.app.hud.hideOverlays();
     this.reset();
-    const btn = slot === 'aa' ? this.app.input.attackButton : this.app.input.skillButtons[slot];
+    const btn = scene === 'portal' ? document.getElementById('btn-portal') :
+      slot === 'aa' ? this.app.input.attackButton : this.app.input.skillButtons[slot];
     btn?.focus({ preventScroll: true });
   }
 
@@ -80,25 +72,30 @@ export class TrainingGround {
     this.world = app.world = createPracticeWorld(settings);
     this.world.setCameraMode(this.menu.cameraMode);
     const scene = scenes[settings.scene];
-    const lane = settings.scene === 'siege' ? 'mid' : settings.scene === 'fang' ? 'bottom' : null;
+    const defending = settings.scene === 'defense';
+    const lane = defending || settings.scene === 'siege' ? 'mid' : settings.scene === 'fang' ? 'bottom' : null;
+    const towerTeam = defending ? settings.team : 1 - settings.team;
     this.tower = lane && this.world.structures.find(s =>
-      s.lane === lane && s.role === 'outer' && s.team !== settings.team);
+      s.lane === lane && s.role === 'outer' && s.team === towerTeam);
     const pilot = this.world.getLocalMech();
     this.camp = settings.scene === 'fang' ? this.world.neutrals.find(c => c.kind === 'overlord')
       : settings.scene === 'jungle' && this.world.neutrals.find(c =>
         c.kind === 'blue_buff' && Math.hypot(c.x - pilot.x, c.y - pilot.y) < 200);
     this.suspended = false;
-    this.running = settings.scene === 'siege' ? 3 : 0;
+    this.running = settings.scene === 'siege' ? 3 :
+      settings.scene === 'river' && pilot.ownSkill === 'coil' ? .6 : 0;
     this.defeatedFor = this.cameraTime = 0;
     this.pushes = this.healing = 0;
     this.feat = '';
     this.blockedAt = null;
-    this.leap = null;
+    this.leap = this.pounce = null;
     this.resultAt = 0;
     this.waitForTide = this.fan = null;
-    this.hint = settings.scene === 'river' ? openingHint[pilot.ownSkill] : scene.hint;
+    this.hint = settings.scene === 'river' ? OPENING_HINTS[pilot.ownSkill] : scene.hint;
     this.help.textContent = this.hint;
     document.getElementById('practice-title').textContent = scene.title;
+    document.getElementById('practice-rule').textContent = settings.scene === 'portal'
+      ? SKILL_CONFIG.portalCd + ' 秒冷却' : '技能免冷却';
     document.getElementById('practice-scene').textContent = scene.action;
     app.hud.clearKillFeed();
     this.renderer.reset(0);
@@ -148,7 +145,8 @@ export class TrainingGround {
       this.waitForTide = pilot.ownSkill === 'frost' && slot === 1 ? pilot.waterPushes : null;
     }
     this.clearBlockHint();
-    this.resume(Math.max(3.2, (pilot[pilot.ownSkill + 'Timer'] || 0) + 2));
+    const fields = this.world.zones.reduce((max, z) => Math.max(max, z.delay + z.life), 0);
+    this.resume(Math.max(3.2, fields, (pilot[pilot.ownSkill + 'Timer'] || 0) + 2));
     if (pilot.landing?.skill.id === 'pulse_e') {
       if (this.leap !== pilot.landing) this.beforeLeap = before;
       this.leap = pilot.landing;
@@ -171,7 +169,16 @@ export class TrainingGround {
       this.help.textContent = pilot.shortGlide ? '岸上短跃 · 入水再试' :
         hits > 1 ? hits + ' 箭齐中 · 借水长跃' : '借水长跃';
       this.fan = null;
-    } else if (slot === 2 && pilot.ownSkill === 'ghost') this.help.textContent = '穿过对手触发掠影';
+    } else if (pilot.ownSkill === 'stone' && slot === 0) {
+      this.help.textContent = '等石滩出现再点归山';
+    } else if (pilot.ownSkill === 'quill' && slot === 2) {
+      this.help.textContent = '侧移 · 让回刺穿过对手';
+    } else if (pilot.ownSkill === 'hunt' && pilot.landing && (slot === 2 || slot === 0)) {
+      this.pounce = pilot.landing;
+      this.help.textContent = slot === 2 ? '逐豹追击中' : '虎搏扑击中';
+    } else if (pilot.ownSkill === 'dance' && slot === 2) {
+      this.help.textContent = '金圈合拢再接踏歌';
+    } else if (slot === 2 && pilot.ownSkill === 'ghost') this.help.textContent = '穿身后拉开一身位再折返';
     if (slot !== -1) this.app.vibrate(10);
     return true;
   }
@@ -225,8 +232,11 @@ export class TrainingGround {
     const pilot = this.world.getLocalMech();
     if (unit.team === pilot.team) {
       const r = getSkillAimSpec(pilot, 1, this.world).teamRadius;
-      this.help.textContent = songRelay(this.world, pilot, r) ? '能接力 · 试试同声相和'
-        : Math.hypot(pilot.x - unit.x, pilot.y - unit.y) <= r ? '队友在歌声内' : '相隔太远 · 靠近队友';
+      const inReach = Math.hypot(pilot.x - unit.x, pilot.y - unit.y) <= r;
+      if (pilot.ownSkill !== 'greed') this.help.textContent = !inReach ? '队友离开范围' :
+        pilot.ownSkill === 'dance' ? '在翼下 · 试试振羽' : '在护命范围内';
+      else this.help.textContent = songRelay(this.world, pilot, r) ? '能接力 · 试试同声相和'
+        : inReach ? '队友在歌声内' : '相隔太远 · 靠近队友';
     } else if (camp?.kind === 'overlord' && (camp.alive || camp.dropTime > 0)) {
       this.help.textContent = inFangRing(camp, unit)
         ? '对手在圈内' : '对手在圈外';
@@ -262,9 +272,17 @@ export class TrainingGround {
       return this.hint;
     }
     if (!tower) return pilot.blueBuffTimer > 0 ? '回气加快 · 无需拾取' : '归位再练';
+    if (world.practice.scene === 'defense') {
+      if (tower.destroyed) return '外塔失守 · 归位再练';
+      if (world.sniperBeams.some(b => b.ownerTeam !== pilot.team && !b.fired)) return '横移躲长虹';
+      if (!world.minions.length) {
+        if (tower.lockedTargetId != null) return '断兵了 · 击退敌人';
+        return '守住了 · 塔余 ' + Math.ceil(tower.hp);
+      }
+      return world.minions.some(u => u.ranged && u.alive) ? '先打弓兵 · 再清盾兵' : '清掉盾兵 · 断兵线';
+    }
     if (tower.destroyed) return '已破外塔 · 归位再练';
-    if (tower.lockedTargetId === pilot.id) return '塔已锁定你 · 退圈';
-    if (!world.minions.length) return '兵线已断 · 归位再练';
+    if (!world.minions.length && (camp || tower.lockedTargetId !== pilot.id)) return '兵线已断 · 归位再练';
     if (camp) {
       if (camp.dropTime > 0) {
         if (pilot.ghostTimer > 0) return '现形后占圈';
@@ -278,7 +296,7 @@ export class TrainingGround {
       if (world.mechs.some(m => m.team !== pilot.team && m.overlordBuffTimer > 0)) return '对手夺牙 · 归位再练';
       return '牙已消散 · 归位再练';
     }
-    return hasSiegeWave(tower, world.minions) ? '塔已破甲 · 跟兵进攻' : '等盾兵先入塔圈';
+    return siegeHint(world, tower, pilot);
   }
 
   clearBlockHint() {
@@ -288,6 +306,13 @@ export class TrainingGround {
   }
 
   feedback(pilot) {
+    if (this.world.practice.scene === 'portal') {
+      const door = portalAt(this.world, pilot);
+      const note = !door ? '走进门边的光圈' :
+        door.cd > 0 ? door.lair + '岸 · 两端冷却' : this.hint;
+      if (this.help.textContent !== note) this.help.textContent = note;
+      return;
+    }
     if (this.tower || this.camp) {
       const hint = this.drillHint(pilot);
       if (this.help.textContent !== hint) this.help.textContent = hint;
@@ -299,6 +324,15 @@ export class TrainingGround {
         this.help.textContent = blockedHint;
       }
     } else this.clearBlockHint();
+    if (this.pounce && !pilot.landing) {
+      const leap = this.pounce.skill.id === 'hunt';
+      this.help.textContent = this.pounce.hits > 0
+        ? (leap ? '逐豹命中 · 试试虎搏' : '虎搏命中')
+        : (leap ? '逐豹落空 · 换个落点' : '虎搏落空 · 靠近再扑');
+      this.pounce = null;
+      this.feat = pilotFeat(pilot);
+      return;
+    }
     if (this.leap && !pilot.landing) {
       const hits = (pilot.featHits || 0) - this.beforeLeap;
       this.help.textContent = hits > 0 ? '一鼓击中 ' + hits + ' 名对手' :
@@ -339,11 +373,12 @@ export class TrainingGround {
     if (world._camPeek || this.renderer._skillAim) this.cameraTime = 1.4;
     const active = !this.drag && !this.suspended;
     if (active && this.running > 0) {
-      const count = Math.ceil(step * 60);
-      for (let i = 0; i < count; i++) world.simulate(step / count);
+      world.advanceFrame(step);
       this.app._drainWorldAudioAndHaptics();
       this.feedback(pilot);
       this.running -= step;
+      if (world.portals[0]?.cd > 0) this.resume(.2);
+      if (world.practice.scene === 'defense' && (world.mechs[1].sniperTimer > 0 || world.sniperBeams.length)) this.resume(.3);
       if ((this.tower && !this.tower.destroyed && world.minions.length) || this.camp?.dropTime > 0) this.resume(1);
       if (pilot.dead || (!this.tower && world.mechs.some(m => m.dead))) {
         this.defeatedFor += step;

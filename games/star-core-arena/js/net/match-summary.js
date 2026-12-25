@@ -24,10 +24,17 @@ export function buildMatchSummary(ctrl) {
       assists: st.assists || mech?.assists || 0,
       damageDealt: Math.round(st.damageDealt || mech?.damageDealt || 0),
       healingDone: Math.round(st.healingDone || mech?.healingDone || 0),
+      length: len,
       maxLen: Math.max(st.maxLen || 5, len),
       maxCombo: Math.max(st.maxCombo || 0, mech?.maxStreak || 0),
     };
   });
+  // Keep the ten battlefield slots visible without turning reinforcements
+  // into room members, rematch voters or candidates for player awards.
+  const bots = (w?.getLeaderboardEntries?.() || []).filter(p => !p.isHuman).map(p => ({
+    team: p.team, color: p.heroIdx, kills: p.kills, deaths: p.deaths, assists: p.assists,
+    damageDealt: Math.round(p.damageDealt), healingDone: Math.round(p.healingDone), length: p.length,
+  }));
   const sortedWin = players
     .filter((p) => p.team === winTeam)
     .sort((a, b) => computeMatchScore(b) - computeMatchScore(a));
@@ -40,6 +47,7 @@ export function buildMatchSummary(ctrl) {
     mvpId: sortedWin[0]?.id ?? null,
     svpId: sortedLose[0]?.id ?? null,
     players,
+    bots,
   };
 }
 

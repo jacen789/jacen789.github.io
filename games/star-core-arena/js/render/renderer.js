@@ -1,15 +1,17 @@
 import { watchReducedMotion } from '../../../../shared/app-kit.js';
-import { GROUND_SCALE, frameValley, teamPoint, viewSign } from '../core/valley.js';
+import { GROUND_SCALE, frameValley, teamAngle, teamPoint, viewSign } from '../core/valley.js';
 import { sceneForTeam } from './team-view.js';
 import { drawObjectiveCue } from './edge-indicators.js';
 import { isAssisted } from '../core/battle-guide.js';
 import { CANVAS_H, CANVAS_W, TEAM_BLUE, TEAM_RED, WORLD_H, WORLD_W } from '../core/constants.js';
 import { normalizeAngle } from '../core/math.js';
-import { releaseTiles, SpriteAtlas } from './sprites.js';
+import { prepareFigures, releaseFigures, SpriteAtlas } from './sprites.js';
 import { drawBattlefield, drawTags } from './arena.js';
 import {
   drawAimGuides,
+  planAim,
   drawBarrageArrows,
+  drawShotContacts,
   drawParticles,
   drawPopups,
   drawSlashArcs,
@@ -71,11 +73,13 @@ export class GameRenderer {
     };
 
     this._skillAim = null;
+    this._facing = new WeakMap();
+    this._towerTags = new WeakMap();
     this.syncDpr(true);
   }
 
   destroy() {
-    releaseTiles();
+    releaseFigures();
     this._unwatchReducedMotion?.();
     this._unwatchReducedMotion = null;
   }
@@ -198,6 +202,10 @@ export class GameRenderer {
     ctx.save();
 
     const local = typeof world.getLocalMech === 'function' ? world.getLocalMech() : null;
+    if (local && this._lastPilot !== local) {
+      this._lastPilot = local;
+      prepareFigures(world.mechs, local);
+    }
     if (local) this.headAngle = local.angle;
 
     const guided = isAssisted(world, local);
@@ -262,19 +270,26 @@ export class GameRenderer {
     if (hasNotice && notice) hudBounds.push(notice);
     if (panel) hudBounds.push(panel);
     if (viewState.touchAiming && cancel) hudBounds.push(cancel);
+    const basic = viewState.basicAim && !(local?.castAnimTimer > 0);
+    const aim = this._skillAim || (basic ? { slot: -1, basic: viewState.basicAim } : null);
+    const plan = planAim(world, local, aim);
     const view = {
+      // Practice can freeze its simulation while the player aims.
+      towerTags: this._towerTags,
+      facing: this._facing, preview: teamAngle(plan?.angle, myTeam), cssScale, now: performance.now() / 1000,
       world: field, local: observer, team: myTeam, time: elapsed, inView, reduced: this._reducedMotion,
       textScale: Math.max(1, Math.min(1.45, .94 / cssScale)),
       hudBounds,
       targets: this.targets, tags: [], width: lw, height: lh, camera,
     };
     drawBattlefield(ctx, field, view);
-    if (!world.practice && !this._skillAim) drawObjectiveCue(ctx, field, observer, elapsed);
+    if (!world.practice && !aim) drawObjectiveCue(ctx, field, observer, elapsed);
     if (field.barrageArrows?.length) drawBarrageArrows(ctx, field.barrageArrows, view);
+    if (field.castFlares?.length) drawShotContacts(ctx, field.castFlares, view);
     if (field.slashArcs?.length) drawSlashArcs(ctx, field.slashArcs, view);
     if (field.sniperBeams?.length) drawSniperBeams(ctx, field.sniperBeams, view);
     if (field.particles?.length) drawParticles(ctx, field.particles, view);
-    if (this._skillAim) {
+    if (aim) {
       // Prediction reads the real collision geometry. Only its ground
       // strokes need this transform, never the terrain or the actors.
       ctx.save();
@@ -282,7 +297,7 @@ export class GameRenderer {
         ctx.translate(WORLD_W, WORLD_H);
         ctx.scale(-1, -1);
       }
-      drawAimGuides(ctx, world, local, this._skillAim);
+      drawAimGuides(ctx, world, local, aim, plan);
       ctx.restore();
     }
     drawTags(ctx, view);
@@ -310,5 +325,11 @@ export class GameRenderer {
     if (viewState.multiplayer) drawMultiplayerCanvasOverlay(ctx, world, viewState.multiplayer, lw, lh);
 
     ctx.restore();
+    // The menu keeps a single rendered background. Do not retain the
+    // full ten animated figures while choosing the next lineup.
+    if (world.state === 'menu' && this._lastPilot) {
+      this._lastPilot = null;
+      releaseFigures();
+    }
   }
 }

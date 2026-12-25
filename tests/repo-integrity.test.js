@@ -215,7 +215,9 @@ test('the page, manifest and offline shortcuts lead to the same game', () => {
   const portalSrc = fs.readFileSync(path.join(REPO_ROOT, 'portal', 'js', 'portal.js'), 'utf8');
   assert.ok(portalSrc.includes("import('./portal-arena-preview.js"), 'Load the map on demand');
   const previewSrc = fs.readFileSync(path.join(REPO_ROOT, 'portal', 'js', 'portal-arena-preview.js'), 'utf8');
-  assert.ok(previewSrc.includes('../../shared/arena-map.js'));
+  const diagramSrc = fs.readFileSync(path.join(REPO_ROOT, 'shared', 'arena-diagram.js'), 'utf8');
+  assert.ok(previewSrc.includes('../../shared/arena-diagram.js'));
+  assert.ok(diagramSrc.includes('./arena-map.js'));
 
   const indexHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
   assert.ok(!indexHtml.includes('href="./archive.html"'));

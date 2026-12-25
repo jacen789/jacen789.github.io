@@ -2,6 +2,7 @@
 // are open, unlike the solid ground warnings. Work in ground coordinates
 // until a piece of a crest, claw, feather or bolt rises above the surface.
 import { GROUND_SCALE, RISE_SCALE } from '../core/valley.js';
+import { spellBursts } from './spell-bursts.js';
 import { TAU, disk, halo, polygon, stand } from './space.js';
 import { flame } from './effects-projectiles.js';
 
@@ -302,6 +303,9 @@ function spark(ctx, { radius, color }) {
 }
 
 const marks = new Map([
+  ...spellBursts,
+  ['flood', surge], ['flood_q', surge], ['flood_e', surge],
+  ['warden', carapace], ['warden_e', carapace],
   ['haste', tailwind], ['thunder', thunder], ['pulse', thunder], ['frost', surge], ['tide', surge],
   ['shadow', wisps], ['whorl', wisps], ['blaze', fire], ['shield', carapace],
   ['claw', rake], ['talon', rake], ['plume', wings], ['pinion', wings],

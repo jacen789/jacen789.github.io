@@ -1,6 +1,7 @@
 import { DUEL_CODE_ALPHABET, DUEL_PROTOCOL, MAX_ARENA_MECHS } from '../core/constants.js';
 import {
   MSG_BIN_INPUT,
+  MSG_BIN_STEER,
   MSG_BIN_PING,
   MSG_BIN_PONG,
   MSG_BIN_STATE,
@@ -120,7 +121,7 @@ export class PeerTransport {
         : new Uint8Array(raw);
       const tag = view.length > 0 ? view[0] : 0;
       let message = null;
-      if (tag === MSG_BIN_INPUT) message = decodeInputBin(raw);
+      if (tag === MSG_BIN_INPUT || tag === MSG_BIN_STEER) message = decodeInputBin(raw);
       else if (tag === MSG_BIN_STATE) message = decodeStateBin(raw, this.getLastBinSlow());
       else if (tag === MSG_BIN_PING || tag === MSG_BIN_PONG) message = decodePingBin(raw);
       if (message?.type === 'state' && message.world?._hasSlow) {

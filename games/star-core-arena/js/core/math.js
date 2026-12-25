@@ -2,6 +2,14 @@ import { clamp } from '../../../../shared/app-kit.js';
 
 export { clamp };
 
+// Negative only on the step that crosses zero. A same-step shot can
+// carry this fraction forward. Waiting for a target never banks attacks.
+export function attackCountdown(remaining, dt) {
+  if (!(remaining > 0)) return 0;
+  const next = remaining - dt;
+  return Math.abs(next) < 1e-8 ? 0 : next;
+}
+
 export function normalizeAngle(a) {
   while (a > Math.PI) a -= Math.PI * 2;
   while (a < -Math.PI) a += Math.PI * 2;
@@ -66,6 +74,11 @@ function _segmentsIntersect2D(ax, ay, bx, by, cx, cy, dx, dy) {
 }
 
 export function segmentIntersectsCapsule(ax, ay, bx, by, wx1, wy1, wx2, wy2, radius = 32) {
+  // Most mountains are well outside the ray. Keep tangent contacts
+  // (including nearly horizontal and zero-length rays) on the exact path.
+  const pad = Math.abs(radius) + 1e-8;
+  if (Math.max(ax, bx) < Math.min(wx1, wx2) - pad || Math.min(ax, bx) > Math.max(wx1, wx2) + pad ||
+      Math.max(ay, by) < Math.min(wy1, wy2) - pad || Math.min(ay, by) > Math.max(wy1, wy2) + pad) return false;
   const r2 = radius * radius;
   if (pointToSegmentDistSq(ax, ay, wx1, wy1, wx2, wy2) <= r2) return true;
   if (pointToSegmentDistSq(bx, by, wx1, wy1, wx2, wy2) <= r2) return true;

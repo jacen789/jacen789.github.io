@@ -110,11 +110,13 @@ export function updateWorldCamera(world, dt) {
   world.camZoom += (targetZoom - world.camZoom) * (1 - Math.exp(-dt * (aimActive ? 5.2 : 2.8)));
 
   const speedRatio = clamp((local.lastSpeed || 0) / Math.max(1, world.getBaseSpeedPx()), 0, 1);
-  const lookDist = 68 * speedRatio;
+  // The upright model reaches above its ground point. On a short
+  // landscape screen, leave space above a target ahead of the pilot.
+  const clear = modeCfg.id === 'clear';
   const lookDirX = speedRatio > 0.05 && Number.isFinite(local.dirX) ? local.dirX : Math.cos(local.angle);
   const lookDirY = speedRatio > 0.05 && Number.isFinite(local.dirY) ? local.dirY : Math.sin(local.angle);
-  const desiredLookX = lookDirX * lookDist;
-  const desiredLookY = lookDirY * lookDist;
+  const desiredLookX = lookDirX * 68 * speedRatio;
+  const desiredLookY = lookDirY * (clear ? 88 : 68) * speedRatio;
   const lookLerp = 1 - Math.exp(-dt * 3.8);
   world._camLookX += (desiredLookX - world._camLookX) * lookLerp;
   world._camLookY += (desiredLookY - world._camLookY) * lookLerp;
@@ -155,7 +157,7 @@ export function updateWorldCamera(world, dt) {
     const baseFocusX = local.x + world._camLookX;
     const baseFocusY = local.y + world._camLookY;
     const dzX = viewW * (aimActive ? .015 : .075);
-    const dzY = viewH * (aimActive ? .015 : .072);
+    const dzY = viewH * (aimActive ? .015 : clear ? .04 : .072);
     let baseTargetX = world._camBaseX;
     let baseTargetY = world._camBaseY;
     if (baseFocusX > world._camBaseX + dzX) baseTargetX = baseFocusX - dzX;

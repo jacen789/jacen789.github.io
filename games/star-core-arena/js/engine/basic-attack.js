@@ -1,4 +1,6 @@
+import { canTargetStructure, clearStructureShot } from '../core/siege.js';
 import {
+  attackColor,
   ARENA_OBSTACLES,
   COMBAT_DEPTH_CONFIG,
   DEFAULT_HERO_IDX,
@@ -12,7 +14,7 @@ import {
   WORLD_W,
 } from '../core/constants.js';
 import { clamp, lineBlockedByWalls, normalizeAngle, solveBallisticIntercept } from '../core/math.js';
-import { shotOrigin } from '../core/skill-targeting.js';
+import { basicShotRadius, shotOrigin } from '../core/skill-targeting.js';
 import { getMechTier, isMechIntangible, queuePulseKnockback } from './unit.js';
 import { damageMech, healMech, refundCasterCd, stripTail } from './combat.js';
 import { damageFieldTarget, damageStructure, fieldTargets } from './objectives.js';
@@ -20,7 +22,7 @@ import { damageFieldTarget, damageStructure, fieldTargets } from './objectives.j
 export function getBasicAttackConfig(mech) {
   const hero = HERO_ROSTER[mech?.heroIdx ?? DEFAULT_HERO_IDX] || HERO_ROSTER[DEFAULT_HERO_IDX];
   const role = mech?.role || hero?.role || 'mage';
-  const cfg = ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;
+  const cfg = hero.role === role ? hero.attack : ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;
   const wallPierce = hero?.basicWallPierce ?? Boolean(cfg.wallPierce);
   return { ...cfg, wallPierce, dmg: cfg.dmg * getMechTier(mech).basicMult };
 }
@@ -67,9 +69,9 @@ export function selectBasicAim(world, caster, range = 360, projSpeed = 0, wallPi
   for (const s of world.structures || []) {
     if (!s || s.destroyed || s.team === team) continue;
     const dist = Math.hypot(s.x - sx, s.y - sy) - (s.r || 36);
-    if (dist > range + 18) continue;
-    const blocked = !wallPierce && lineBlockedByWalls(sx, sy, s.x, s.y, obsList);
-    const score = Math.max(0, dist) + (s.kind === 'base' ? 90 : 105) + (blocked ? 280 : 0);
+    if (dist > range + 18 || !canTargetStructure(world, s, caster)) continue;
+    if (!clearStructureShot(world, caster, s, getBasicAttackConfig(caster), wallPierce)) continue;
+    const score = Math.max(0, dist) + (s.kind === 'base' ? 90 : 105);
     if (score < bestScore) {
       bestScore = score;
       bestAng = Math.atan2(s.y - sy, s.x - sx);
@@ -116,7 +118,7 @@ export function basicAttackPlan(world, caster, aimAngle = null) {
     : findBasicAttackAngle(world, caster, range, cfg.melee ? 0 : cfg.speed, wallPierce);
   const bonus = COMBAT_DEPTH_CONFIG.spellbladeRoleBonus;
   const mult = hasSpellblade && role === 'marksman' ? bonus.marksmanRangeMult : 1;
-  const radius = (cfg.radius || 7) + (empowered || hasSpellblade ? 2 : 0);
+  const radius = basicShotRadius(caster, cfg);
   return { hero, role, cfg, empowered, hasSpellblade, range, angle, wallPierce, radius,
     maxRange: Math.round(range * mult) };
 }
@@ -150,7 +152,7 @@ export function performBasicAttack(world, caster, aimAngle = null) {
 
   caster.attackAimAngle = ang;
 
-  const color = hasSpellblade ? '#fde047' : empowered ? (hero.light || '#fde047') : (hero.main || '#38bdf8');
+  const color = attackColor(hero, empowered, hasSpellblade);
   const local = world.getLocalMech?.();
   const nearLocal = caster.id === world.localMechId || (local && Math.hypot(caster.x - local.x, caster.y - local.y) < 620);
 
@@ -214,8 +216,9 @@ export function performBasicAttack(world, caster, aimAngle = null) {
       if (dx * dx + dy * dy > reach * reach) continue;
       if (Math.abs(normalizeAngle(Math.atan2(dy, dx) - ang)) > halfArc + 0.26) continue;
       if (!wallPierce && lineBlockedByWalls(caster.x, caster.y, s.x, s.y, obsList)) continue;
+      const hit = damageStructure(world, s, dmg, caster.id, { ownerTeam: team });
+      if (!hit.dmg) continue;
       hitAny = true;
-      damageStructure(world, s, dmg, caster.id, { ownerTeam: team });
       world.spawnBurst(s.x, s.y, color, empowered ? 6 : 3, 1, { shape: 'spark' });
       if (world.state !== 'playing') return true;
     }
@@ -278,6 +281,7 @@ export function performBasicAttack(world, caster, aimAngle = null) {
   const sbAllyHealR = (hasSpellblade && role === 'support') ? (sbRole.supportAllyRadius || 260) : 0;
 
   world.barrageArrows.push({
+    origin: { x: caster.x, y: caster.y },
     x: ox,
     y: oy,
     dirX: Math.cos(ang),
@@ -304,6 +308,7 @@ export function performBasicAttack(world, caster, aimAngle = null) {
     isBasicAttack: true,
     aaRole: role,
     aaHero: caster.ownSkill,
+    aaHeroIdx: hero.idx,
     empowered,
     spellblade: hasSpellblade,
     ambush: isAmbush,

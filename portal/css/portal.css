@@ -192,9 +192,11 @@ h2 { font-size: 22px; letter-spacing: .06em }
 .map { position: relative; aspect-ratio: 1 / .68; background: #0b1623; border-radius: 10px; overflow: hidden }
 .map img, .map svg { position: absolute; inset: 0; width: 100%; height: 100% }
 .map-views { margin-top: 12px; gap: 6px }
-.map-views button { flex: 1; min-height: 44px; border-radius: 8px; color: #cee2ea; border: 1px solid var(--line) }
+.map-views button { flex: 1; min-width: 44px; min-height: 44px; border-radius: 8px; color: #cee2ea; border: 1px solid var(--line) }
 .map-views button[aria-pressed="true"] { background: #ffdf971a; color: var(--gold); border-color: var(--gold) }
-#map-note { min-height: 3.4em }
+#map-note { display: grid; min-height: 3.4em }
+#map-note > span { grid-area: 1 / 1 }
+#map-note [aria-hidden="true"] { visibility: hidden }
 @media (max-width: 860px) {
   .invitation { margin-left: 0 }
   .genre, .pitch, .edition, .launch { margin-left: 1px }
@@ -242,9 +244,29 @@ h2 { font-size: 22px; letter-spacing: .06em }
   #map-open { position: absolute; bottom: max(env(safe-area-inset-bottom),18px); right: max(var(--gutter),env(safe-area-inset-right)); font-size: 14px; gap: 8px }
   #map-open img { width: 64px; height: 42px }
   #map-open small { margin-top: 0; font-size: 12px }
-  #arena-info[open] { display: grid; grid-template-columns: 56% 1fr; column-gap: 14px; align-items: center; padding: 14px }
+}
+@media (orientation: landscape) and (max-height: 760px) {
+  #arena-info[open] {
+    display: grid;
+    /* Leave room for the header, four 44px targets, and their gaps. */
+    grid-template-columns: minmax(0, min(56%, (92dvh - 76px) / .68)) minmax(194px, 1fr);
+    column-gap: 14px;
+    align-items: center;
+    padding: 14px;
+  }
   #arena-info form { grid-column: 1/-1; margin-bottom: 6px }
   .map { grid-row: span 2 }
   .map-views { align-self: end; margin-top: 0; font-size: 14px }
   #map-note { align-self: start; font-size: 14px }
+}
+@media (orientation: landscape) and (min-width: 380px) and (max-width: 540px) {
+  #arena-info[open] {
+    grid-template-columns: minmax(0, min(60%, (92dvh - 84px) / .68)) minmax(140px, 1fr);
+    gap: 10px;
+  }
+  #arena-info form, .map-views { grid-area: 1 / 1 / 2 / -1; margin: 0 }
+  #arena-info form h2 { font-size: clamp(16px, 4vw, 21px) }
+  .map-views { margin-inline: 21vw 40px }
+  .map { grid-row: 2 }
+  #map-note { margin: 0; align-self: center; line-height: 1.55 }
 }

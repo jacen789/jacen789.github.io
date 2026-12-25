@@ -158,7 +158,7 @@ test('redesign legacy wording scan finds zero mech/tail/prism/equipment leftover
 test('Square 2800x2800 capsule walls are 180-deg symmetrical and filter normal vs wallPierce/wallPass actions', () => {
   assert.equal(WORLD_W, 2800);
   assert.equal(WORLD_H, 2800);
-  assert.equal(ARENA_OBSTACLES.length, 14);
+  assert.equal(ARENA_OBSTACLES.length, 24);
   for (const obs of ARENA_OBSTACLES) {
     const x1 = obs.x1 ?? obs.x;
     const y1 = obs.y1 ?? obs.y;
@@ -338,11 +338,16 @@ test('Fountains heal/cleanse allies, laser enemies, respawn heroes, and Turrets 
   assert.equal(overlordHit.dmg, shieldedHit.dmg);
   assert.equal(overlordHit.dmg, Math.round(100 * CORE_MODULES[0].dmgMult * MOBA_BUFF_CONFIG.baseShieldDr));
 
-  damageStructure(world, blueTurret, 5000, enemy.id);
+  Object.assign(enemy, { x: blueTurret.x + 150, y: blueTurret.y - 150 });
+  const blueTurretWave = { alive: true, x: enemy.x, y: enemy.y, team: enemy.team };
+  world.minions.push(blueTurretWave);
+  assert.ok(damageStructure(world, blueTurret, 5000, enemy.id).destroyed);
   const inner = getTeamTurret(world, TEAM_BLUE);
   assert.equal(inner.role, 'inner');
   assert.equal(isBaseShielded(world, TEAM_BLUE), true);
-  damageStructure(world, inner, 5000, enemy.id);
+  Object.assign(enemy, { x: inner.x + 135, y: inner.y - 135 });
+  Object.assign(blueTurretWave, { x: enemy.x, y: enemy.y });
+  assert.ok(damageStructure(world, inner, 5000, enemy.id).destroyed);
   assert.equal(getTeamTurret(world, TEAM_BLUE), null);
   assert.equal(isBaseShielded(world, TEAM_BLUE), false);
   damageStructure(world, blueBase, 5000, enemy.id);
@@ -590,7 +595,7 @@ test('renderBattlePoster renders Kunlun battle record with core module and clean
       multiplayer: true,
       players: [
         { team: 1, heroIdx: 6, name: '另一方', kills: 3, deaths: 3, assists: 1, damageDealt: 1140, maxLen: 68 },
-        { team: 0, heroIdx: 4, name: '测试指挥官', kills: 7, deaths: 1, assists: 5, damageDealt: 1850, maxLen: 88, isSelf: true, mvpBadge: 'MVP' },
+        { team: 0, heroIdx: 4, name: '测试指挥官', kills: 7, deaths: 1, assists: 5, damageDealt: 1850, healingDone: 1234, maxLen: 97, length: 88, isSelf: true, mvpBadge: 'MVP' },
       ],
     },
     { createCanvas }
@@ -599,6 +604,7 @@ test('renderBattlePoster renders Kunlun battle record with core module and clean
   assert.ok(canvas, 'renderBattlePoster should return a canvas');
   assert.ok(canvas.height < canvas.width);
   assert.ok(texts.includes('玩家战绩 · 2 人'));
+  assert.ok(texts.includes('治疗') && texts.includes('1234'));
   assert.ok(texts.indexOf('我') >= 0 && texts.indexOf('我') < texts.indexOf('敌方'));
   assert.ok(texts.includes('我方  20') && texts.includes('12  敌方'));
   const joined = texts.join('\n');

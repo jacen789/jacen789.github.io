@@ -238,6 +238,20 @@ export function handleNetMessage(ctrl, m) {
     return;
   }
 
+  if (m.type === 'portal' && ctrl.host) {
+    const match = ctrl.match;
+    if (match?.phase !== 'playing' || match.paused || m.round !== ctrl.round ||
+        m.epoch !== match.inputEpoch || !ctrl.transport.clients.has(fromId) ||
+        (m.entryId !== 0 && m.entryId !== 1) || !Number.isSafeInteger(m.at) ||
+        m.at < 0 || m.at > match.simTime || match.simTime - m.at > 600) return;
+    const pilot = ctrl.world.getHumanMech(fromId);
+    if (!pilot || pilot.kind !== 'remote' || pilot.lastPortalTime >= m.at) return;
+    // Consume this request even when blocked, not when the ring reopens.
+    pilot.lastPortalTime = m.at;
+    ctrl.world.requestPortal(pilot, m.entryId);
+    return;
+  }
+
   if (
     m.type === 'input' &&
     ctrl.host &&
@@ -251,27 +265,46 @@ export function handleNetMessage(ctrl, m) {
       Math.abs(m.angle) > Math.PI * 2 ||
       (m.move !== undefined && (!num(m.move) || m.move < 0 || m.move > 1)) ||
       typeof m.boost !== 'boolean' ||
-      !Number.isSafeInteger(m.phase) ||
-      m.phase < 0 ||
-      m.phase > 1e9
+      (m.steerOnly !== true && (!Number.isSafeInteger(m.phase) || m.phase < 0 || m.phase > 1e9)) ||
+      ((m.steerOnly === true || m.inputSeq !== undefined) &&
+        (!Number.isSafeInteger(m.inputSeq) || m.inputSeq <= 0 || m.inputSeq > 0xffffffff))
     ) {
       return;
     }
     const cl = ctrl.transport.clients.get(fromId);
     const rival = ctrl.world?.getHumanMech?.(fromId);
-    if (rival) {
-      rival.input.angle = m.angle;
-      rival.input.moveThrottle = num(m.move) ? clamp(m.move, 0, 1) : 0;
-      // A press and release can arrive before the next simulation step.
-      // Keep exactly one attack and its direction across that release.
-      const held = Boolean(m.attack);
-      if (held && !rival.input.attackHeld) rival.input.attackQueued = true;
-      rival.input.attackHeld = held;
-      if (held || !rival.input.attackQueued) {
-        rival.input.attackAimAngle = num(m.attackAim) && Math.abs(m.attackAim) <= Math.PI * 2 ? m.attackAim : null;
-      }
+    if (!rival) return;
+    const peer = cl || ctrl;
+    const freshMove = m.inputSeq == null || m.inputSeq > (peer.lastMoveSeq || 0);
+    // A movement update can overtake a cast sent on the ordered channel.
+    // Accept that cast exactly once without rewinding the newer steering.
+    if (m.steerOnly === true ? !freshMove : m.inputSeq <= (peer.lastActionSeq || 0)) return;
+    const input = rival.input;
+    const attackAim = num(m.attackAim) && Math.abs(m.attackAim) <= Math.PI * 2 ? m.attackAim : null;
+    if (freshMove) {
+      if (m.inputSeq != null) peer.lastMoveSeq = m.inputSeq;
+      input.angle = m.angle;
+      input.moveThrottle = num(m.move) ? clamp(m.move, 0, 1) : 0;
       if (typeof m.aiAuto === 'boolean') {
         rival.aiAuto = ctrl.roomRules?.allowAI === false ? false : m.aiAuto;
+      }
+    }
+    if (m.steerOnly === true) {
+      if (peer.holdingAttack && m.attack) {
+        input.attackHeld = true;
+        input.attackAimAngle = attackAim;
+      }
+    } else {
+      if (m.inputSeq != null) peer.lastActionSeq = m.inputSeq;
+      // Preserve a flick between simulation steps. A tap never relies on
+      // an unreliable future frame to lift the button.
+      const tap = m.attack && m.tap === true;
+      const held = Boolean(m.attack && !tap);
+      const pressed = tap || (held && !input.attackHeld);
+      if (pressed) input.attackQueued = true;
+      peer.holdingAttack = input.attackHeld = held;
+      if (pressed || (held && freshMove) || (!held && !input.attackQueued)) {
+        input.attackAimAngle = pressed || held ? attackAim : null;
       }
       const rPhase = cl ? cl.remotePhase : ctrl.remotePhase;
       const rS1 = cl ? cl.remoteS1 : ctrl.remoteS1;
@@ -340,6 +373,9 @@ export function handleNetMessage(ctrl, m) {
       ctrl.recSeq = 0;
     }
     ctrl.match = meta;
+    // The guest never simulates combat, but its AI needs the same
+    // opening and objective clock as the host.
+    if (ctrl.world) ctrl.world.simTime = meta.simTime / 1000;
     if (Array.isArray(m.wins) && m.wins.length === 2 && m.wins.every((n) => Number.isSafeInteger(n) && n >= 0)) {
       ctrl.wins = m.wins;
     }

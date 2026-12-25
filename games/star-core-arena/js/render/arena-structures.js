@@ -1,6 +1,8 @@
+import { towerRoadArcs } from '../core/lanes.js';
+import { hasSiegeWave, isTankingTower } from '../core/siege.js';
 import { FANG_TAKE_RADIUS } from '../core/constants.js';
 import { GROUND_SCALE } from '../core/valley.js';
-import { CAMP_LABELS, fangControl, hasSiegeWave } from '../core/battle-guide.js';
+import { CAMP_LABELS, fangControl } from '../core/battle-guide.js';
 import { drawFigure, drawSmallFigure, drawSmallShadow, drawSanctuary } from './sprites.js';
 import { fitLabelX, roomForLabel, roundRectPath } from './nameplate.js';
 import { ALLY, ENEMY, INK, SELF, TAU, beam, caption, disk, drawFang, gem, halo, polygon, stand, telegraph } from './space.js';
@@ -14,14 +16,36 @@ export function drawTowerReach(ctx, s, view) {
   const danger = s.team !== team;
   const targeted = danger && s.lockedTargetId != null && s.lockedTargetId === local?.id;
   const nearby = local && Math.hypot(local.x - s.x, local.y - s.y) < r + 175;
-  const open = s.kind === 'turret' && hasSiegeWave(s, view.world.minions);
-  if (danger ? nearby || s.lockedTargetId != null : open && nearby) {
-    ctx.save();
-    if (!targeted) ctx.setLineDash(open ? [28, 6] : [12, 9]);
-    disk(ctx, s.x, s.y, r, targeted ? '#ef342627' : open ? '#ffd4510b' : '#6228140b',
-      targeted ? '#ff624a' : open ? '#ffdc75e0' : '#ff9a79d6', targeted ? 3.6 : open ? 3 : 2.1);
-    ctx.restore();
+  const tower = s.kind === 'turret';
+  const open = tower && hasSiegeWave(s, view.world.minions);
+  if (danger ? !nearby && s.lockedTargetId == null : !open || !nearby) return;
+  const guide = danger && tower && nearby && !targeted && !local.dead &&
+    (open || isTankingTower(view.world, s));
+  const width = Math.min(7, Math.max(3, 1.95 / (view.cssScale || 1)));
+  ctx.save();
+  if (!targeted) ctx.setLineDash([12, 9]);
+  disk(ctx, s.x, s.y, r, targeted ? '#ef342627' : open ? '#ffd4510b' : '#6228140b',
+    targeted ? '#ff624a' : danger ? '#ff9a79d6' : '#ffdc75e0', width * (targeted ? 1.05 : .68));
+  if (guide) {
+    // The full ring can hit you. Only a road crossing is a way in
+    // for a normal shot. A broken line leaves the armour in place.
+    ctx.translate(s.x, s.y);
+    if (s.worldActor) ctx.rotate(Math.PI);
+    ctx.setLineDash(open ? [] : [19, 10]);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    for (const [start, end] of towerRoadArcs(s)) {
+      ctx.moveTo(r * Math.cos(start), r * Math.sin(start));
+      ctx.arc(0, 0, r, start, end);
+    }
+    ctx.lineWidth = width * 2.2;
+    ctx.strokeStyle = '#281c0eaa';
+    ctx.stroke();
+    ctx.lineWidth = width;
+    ctx.strokeStyle = '#ffe183';
+    ctx.stroke();
   }
+  ctx.restore();
 }
 
 // Draw above the eaves. From below, an entire short lock line would
@@ -101,12 +125,13 @@ export function drawStructure(ctx, s, view) {
     gem(ctx, x, y, base ? 10 : s.role === 'inner' ? 7 : 11, base ? 16 : s.role === 'inner' ? 10 : 16, light, '#ffffdd');
     const shielded = base && view.towers[s.team];
     const locked = red && s.lockedTargetId != null && s.lockedTargetId === view.local?.id;
+    const armour = exposed ? '破甲' : !base && isTankingTower(view.world, s) ? '有甲' : '';
     const title = locked ? '锁定你' : base ? shielded ? '灵玉 · 有盾' : '灵玉'
-      : exposed ? s.name + ' · 破甲' : s.name;
+      : armour ? s.name + ' · ' + armour : s.name;
     if (locked || exposed || s.laserBeamTimer > 0 || showHealth(view, s)) {
       tags.push({
         target: s, title, color, y: base ? -151 : y - 34, large: base || exposed, exposed,
-        value: Math.ceil(s.hp),
+        compactTitle: !locked && armour ? armour : title, value: Math.ceil(s.hp),
       });
     }
   }
@@ -168,7 +193,7 @@ export function drawWild(ctx, camp, view) {
       ctx.globalAlpha *= .5;
     }
     const angle = Math.atan2((local?.y ?? 1400) - y, (local?.x ?? 1400) - x);
-    drawFigure(ctx, kind === 'tyrant' ? 10 : 11, angle, camp.aoeWindup > 0 ? 7 : 0, 1.48);
+    drawFigure(ctx, kind, angle, camp.aoeWindup > 0 ? 7 : 0, 1.48);
   } else {
     halo(ctx, 0, -25, 44, 40, col, .46);
     if (local?.x < x) ctx.scale(-1, 1);
@@ -185,27 +210,85 @@ export function drawWild(ctx, camp, view) {
   ctx.restore();
 }
 
+const SHORT_TOWER_BAR = 52;
+
+// Keep a readable position until the crowd actually displaces it.
+// Remember a height relative to the tower, never screen coordinates.
+function towerSlot(view, tower, x, foot, positions, gap, halfWidth, above) {
+  const scale = view.textScale;
+  const roof = positions[0];
+  const key = tower.worldActor ?? tower;
+  const last = view.towerTags?.get(key);
+  const recent = last && last.team === view.team && last.width === view.width &&
+    last.height === view.height && view.now - last.now < .65;
+  const height = beaconHeight(tower);
+  const below = positions[2];
+  positions.push(below - gap * .7, tower.r * .8, -height * .44, -tower.r * .26, -height * .72);
+  if (recent) positions.sort((a, b) => Math.abs(a - last.y) - Math.abs(b - last.y));
+
+  const place = (cx, y, short) => {
+    view.towerTags?.set(key, { team: view.team, width: view.width, height: view.height, now: view.now, y });
+    return { x: cx, y, short };
+  };
+  const room = (cx, y, w, top) => roomForLabel(view, cx, foot + y, w, top, 9);
+  for (const shift of [0, -tower.r * .6, tower.r * .6]) {
+    const y = positions.find(h => (!shift || (h <= tower.r && h >= roof)) && room(x + shift, h, halfWidth, above));
+    if (y != null) return place(x + shift, y, false);
+  }
+
+  // The hero bars and controls have priority. Look for an unoccupied
+  // strip down the roof or at the foot before omitting tower HP.
+  const half = SHORT_TOWER_BAR / 2 + 2;
+  for (const cx of [x, x - tower.r, x + tower.r]) {
+    if (recent && room(cx, last.y, half, 4)) return place(cx, last.y, true);
+    for (let h = tower.r * 1.65; h >= roof - gap * 1.8; h -= 6 * scale) {
+      if (room(cx, h, half, 4)) return place(cx, h, true);
+    }
+    const y = positions.find(h => room(cx, h, half, 4));
+    if (y != null) return place(cx, y, true);
+  }
+  return null;
+}
+
 export function drawObjectiveTag(ctx, tag, view) {
   const { textScale: scale, bars } = view;
   const { target: s, color, title, value, large, fang } = tag;
-  const width = large || fang ? 112 : 88;
-  const x = fitLabelX(view, s.x, width / 2 + 2);
+  const tower = s.kind === 'turret';
+  if (tower && bars.some(mark => mark.objective === s)) return;
+  // Keep the bar steady as the tower acquires its target. On a short
+  // screen fit the lock / armour state and HP into the same row.
+  const font = tower ? Math.min(19, Math.max(13, 9.3 / ((view.cssScale || 1) * scale))) : 13;
+  const compact = font > 13;
+  const label = compact ? tag.compactTitle ?? title : title;
+  let width = compact ? 96 : large || fang ? 112 : 88;
+  let halfWidth = Math.max(width / 2, compact ? (label.length + 2.3) * font / 2 : 0);
+  let x = fitLabelX(view, s.x, halfWidth + 2);
   if (x === null) return;
-  ctx.save();
-  stand(ctx, x, s.y);
   const foot = s.y * GROUND_SCALE;
   const below = (s.r ?? 0) + 34 * scale;
   const gap = 32 * scale;
   const rim = FANG_TAKE_RADIUS * GROUND_SCALE + 21 * scale;
   const positions = fang ? [rim, -rim, rim + gap, -rim - gap, -rim - gap * 2]
     : [tag.y, tag.y - gap, below, below + gap, tag.y - gap * 2];
-  const above = fang ? 13 : 23, lower = fang ? 13 : 9;
-  const y = positions.find(offset => roomForLabel(view, x, foot + offset, width / 2, above, lower));
-  if (y === undefined) {
-    ctx.restore();
-    return;
+  let above = fang ? 13 : font + 10;
+  const lower = fang ? 13 : 9;
+  let y, short = false;
+  if (tower) {
+    const slot = towerSlot(view, s, x, foot, positions, gap, halfWidth, above);
+    if (!slot) return;
+    ({ x, y, short } = slot);
+    if (short) {
+      width = SHORT_TOWER_BAR;
+      halfWidth = width / 2 + 2;
+      above = 4;
+    }
+  } else {
+    y = positions.find(h => roomForLabel(view, x, foot + h, halfWidth, above, lower));
+    if (y == null) return;
   }
-  bars.push({ x, y: foot + y, halfWidth: width / 2, above, below: lower });
+  bars.push({ objective: s, x, y: foot + y, halfWidth, above, below: lower });
+  ctx.save();
+  stand(ctx, x, s.y);
   ctx.translate(0, y);
   ctx.scale(scale, scale);
   if (fang) {
@@ -224,7 +307,16 @@ export function drawObjectiveTag(ctx, tag, view) {
   ctx.fillStyle = INK;
   ctx.fillRect(-width / 2 - 2, -1, width + 4, 9);
   ctx.fillStyle = color;
-  ctx.fillRect(-width / 2, 1, width * ratio, 5);
-  caption(ctx, value == null ? title : title + ' ' + value, 0, -12, tag.exposed ? '#ffe183' : '#fff9e5', 13);
+  const trim = short ? 5 : 0;
+  ctx.fillRect(-width / 2 + trim, 1, (width - 2 * trim) * ratio, 5);
+  const accent = tag.exposed ? '#ffe183' : '#fff9e5';
+  if (short) {
+    // Miniature roof and pillar at each end distinguish the tower from a hero.
+    for (const x of [-width / 2 + 3, width / 2 - 3]) {
+      polygon(ctx, [x - 4, 2, x, -3, x + 4, 2, x + 2, 2, x + 2, 7, x - 2, 7, x - 2, 2], accent, INK, 1.5);
+    }
+  } else {
+    caption(ctx, value == null ? label : label + ' ' + value, 0, -12 - (font - 13) / 2, accent, font);
+  }
   ctx.restore();
 }

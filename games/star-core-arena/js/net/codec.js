@@ -1,5 +1,6 @@
 export {
   MSG_BIN_INPUT,
+  MSG_BIN_STEER,
   MSG_BIN_PING,
   MSG_BIN_PONG,
   MSG_BIN_STATE,
@@ -15,6 +16,10 @@ export {
 
 export {
   ARROW_STYLES,
+  TOWER_TANKING,
+  TOWER_WAVE,
+  TOWER_SHOT_DUE,
+  arrowMeta,
   OWNER_CODE,
   OWNER_NAME,
   PHASE_CODE,

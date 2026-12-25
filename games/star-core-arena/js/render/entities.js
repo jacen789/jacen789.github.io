@@ -8,7 +8,10 @@ import { drawFigure, drawSunShadow, terrainSheet } from './sprites.js';
 import { RIDGE_PATHS } from './ridges.js';
 import { ALLY, ENEMY, INK, SELF, TAU, disk, drawFang, gem, halo, polygon, stand, telegraph } from './space.js';
 
-const sizes = [1, 1, 1.12, .97, 1.03, 1.05, 1.16, .95, 1, 1.04];
+const sizes = [
+  1, 1, 1.12, .97, 1.03, 1.05, 1.16, .95, 1, 1.04,
+  1.03, 1.07, 1.12, 1, 1.12, 1.07, 1.09, 1.06, 1, 1.01,
+];
 
 let river;
 // Looking down at a reflection reverses the depth component of the
@@ -27,7 +30,7 @@ function reflect(ctx, actor, view) {
   stand(ctx, m.x, m.y, -height);
   ctx.scale(1, -1);
   ctx.globalAlpha = (m.ghostTimer > 0 ? .09 : .23) * (1 - height / 106);
-  drawFigure(ctx, m.heroIdx, -angle, pose, size);
+  drawFigure(ctx, m.heroIdx, -angle, pose, size, -actor.turn);
   ctx.restore();
 }
 
@@ -144,7 +147,7 @@ export function drawFootprint(ctx, actor, view) {
   if (actor.cover) ctx.clip(actor.cover.clear, 'evenodd');
   if (wet) reflect(ctx, actor, view);
   ctx.translate(x, y);
-  drawSunShadow(ctx, m.heroIdx, angle, actor.pose, size, height);
+  drawSunShadow(ctx, m.heroIdx, angle, actor.pose, size, height, actor.turn);
   if (self && m.overlordBuffTimer > 0) {
     ctx.save();
     ctx.setLineDash([18, 17]);
@@ -168,7 +171,22 @@ export function drawFootprint(ctx, actor, view) {
     ctx.strokeStyle = m.attackCombo >= 2 ? '#fff69a' : col;
     ctx.stroke();
   }
-  ctx.rotate(angle);
+  if (m.tailReadyTimer > 0) {
+    // The closed tail is also the tell for an enemy's long hook.
+    const a = angle + .6;
+    ctx.beginPath();
+    ctx.arc(0, 0, 54, a, a + 5.2);
+    ctx.strokeStyle = '#401f4a';
+    ctx.lineWidth = 9;
+    ctx.stroke();
+    ctx.strokeStyle = '#efadff';
+    ctx.lineWidth = 5;
+    ctx.stroke();
+    gem(ctx, 54 * Math.cos(a), 54 * Math.sin(a), 7, 11, '#fff3aa', '#693355');
+  }
+  // The foot marker and wake belong to the stride. The head and the
+  // aiming guide can point in a completely different direction.
+  ctx.rotate(m.lastSpeed > 0 ? m.angle : angle + actor.turn * Math.PI / 4);
   if (m.lastSpeed > 0 && height < 30 && (wet || m.hasteTimer > 0 || m.redBuffTimer > 0)) {
     for (const sign of [-1, 1]) polygon(ctx, [-6, sign * 9, -59, sign * 31, -25, sign * 12], wet ? '#c3fffaad' : '#fcd66b8c');
   }
@@ -186,7 +204,16 @@ export function heroActor(target, view) {
   // flight from a short-lived cue without altering position prediction.
   const flight = !target.motionSynced && view.world.duelMode && view.world.castFlares.find(f =>
     f.kind === 'landing' && f.team === target.team && f.heroIdx === target.heroIdx);
-  const motion = beastMotion(target, view.time, flight);
+  let facing;
+  if (view.facing && !view.reduced) {
+    const actor = target.worldActor ?? target;
+    facing = view.facing.get(actor);
+    if (!facing) {
+      facing = {};
+      view.facing.set(actor, facing);
+    }
+  }
+  const motion = beastMotion(target, view.time, flight, facing, self ? view.preview : null, view.now);
   return { target, self, enemy, size, tier, concealed, cover: ridgeCover(target.x, target.y), ...motion };
 }
 
@@ -272,11 +299,23 @@ function paintFigure(ctx, actor, view, opacity) {
     halo(ctx, 0, -21, 58, 46, '#59ddff', .63);
     ctx.globalAlpha *= self ? .75 : .56;
   } else if (concealed) ctx.globalAlpha *= self ? .87 : .73;
-  drawFigure(ctx, m.heroIdx, angle, pose);
+  drawFigure(ctx, m.heroIdx, angle, pose, 1, actor.turn);
   ctx.globalAlpha = opacity;
-  if (m.shieldTimer > 0 || m.spawnProtectTimer > 0) shield(ctx, m, teamPalette(m.team, view.team).light);
+  if (m.shieldTimer > 0 || m.spawnProtectTimer > 0 || m.shellGuardTimer > 0) shield(ctx, m, teamPalette(m.team, view.team).light);
   if (m.hitFlashTimer > 0 && !view.reduced) halo(ctx, 0, -24, 42, 37, '#ffbd8b', Math.min(.7, m.hitFlashTimer * 3));
   enchantment(ctx, m, view.time, view.reduced || (view.crowded && !self));
+  if (m.graceTimer > 0) {
+    // Forked back horns are distinct from a breakable shield.
+    for (const sign of [-1, 1]) {
+      ctx.save();
+      ctx.scale(sign, 1);
+      halo(ctx, 41, -32, 29, 48, '#ffb338', .68);
+      polygon(ctx, [23, 3, 35, -14, 33, -42, 41, -33, 47, -58, 52, -38, 45, -16, 56, -23, 44, -7],
+        '#fff0a0', '#8e530f', 2);
+      ctx.restore();
+    }
+    gem(ctx, 0, -52, 5, 8, '#fffbc0', '#b86b16');
+  }
   if (m.overlordBuffTimer > 0) drawFang(ctx, 46, -22, .56);
   ctx.restore();
 }
@@ -306,14 +345,14 @@ export function drawAfterimages(ctx, w, view) {
 
 // Only needed when several bodies line up at the same projected height.
 // Keep the health bar near the shoulders, on the side away from the pilot.
-function sidePlate(view, m, x, y, foot, size) {
+function sidePlate(view, m, x, y, foot, size, halfWidth, above, below) {
   const scale = view.textScale;
   const away = x < view.local?.x ? -1 : 1;
   const shoulder = foot - 25 * size;
   for (const top of [y, y - 18 * scale, foot + 24 * scale, shoulder, y - 36 * scale, foot + 46 * scale]) {
     for (const sign of [away, -away]) {
-      const side = x + sign * (31 * size + 45 * scale);
-      if (roomForLabel(view, side, top, 42, 5, 10, m)) return { x: side, y: top };
+      const side = x + sign * (31 * size + (halfWidth + 3) * scale);
+      if (roomForLabel(view, side, top, halfWidth, above, below, m)) return { x: side, y: top };
     }
   }
   return null;
@@ -323,6 +362,12 @@ export function drawHeroTags(ctx, actors, view) {
   const placed = [];
   view.bars = placed;
   const scale = view.textScale;
+  // Only lift the type and level badge on small landscape viewports.
+  // Expanding the entire HP bar would hide enemies in a five-on-five.
+  const boost = Math.max(1, Math.min(1.7, .86 / ((view.cssScale || 1) * scale)));
+  const extra = Math.ceil(7.2 * (boost - 1));
+  const compactTop = Math.ceil(7.2 * boost) - 2;
+  const bottom = 11 + extra;
   // Protect every body from tower tags. Give the pilot first pick,
   // and never sacrifice their own health bar to protect another name.
   for (const { target, height, size } of actors) {
@@ -334,27 +379,34 @@ export function drawHeroTags(ctx, actors, view) {
   }
   for (const actor of actors) {
     const { target: m, self, enemy, tier, height, size, concealed } = actor;
-    let x = fitLabelX(view, m.x, self ? 46 : 42);
+    const halfWidth = (self ? 46 : 42) + extra;
+    let x = fitLabelX(view, m.x, halfWidth);
     if (x === null) continue;
     const foot = m.y * GROUND_SCALE - height * RISE_SCALE;
+    if (view.camera && !self) {
+      const center = foot - 25 * size;
+      if (Math.abs(center - view.camera.camY * GROUND_SCALE) * view.camera.camZoom > view.height / 2) continue;
+    }
     const y = foot - Math.max(56, size * 69);
-    const halfWidth = self ? 46 : 42;
-    const above = self ? 42 : 19;
+    const above = self ? 42 : 4 + Math.ceil(15 * boost);
     const gap = scale * 31;
     const below = foot + (self ? 57 : 32) * scale;
     let labelY = y;
     let compact = false, shifted = false;
-    if (!roomForLabel(view, x, y, halfWidth, above, 10, m)) {
+    if (!roomForLabel(view, x, y, halfWidth, above, bottom, m)) {
       const options = [y - gap, below, y - gap * 2, below + gap];
-      labelY = options.find(v => roomForLabel(view, x, v, halfWidth, above, 10, m));
+      labelY = options.find(v => roomForLabel(view, x, v, halfWidth, above, bottom, m));
       if (labelY == null) {
         // A contact at the edge of the HUD can squeeze a name out.
         // Keep the pilot first, preserve health and team cues for others.
         compact = !self;
         options.unshift(y);
-        labelY = options.find(v => roomForLabel(view, x, v, halfWidth, compact ? 5 : above, 10, m, self));
+        // A short viewport can put the whole first row behind the HUD.
+        // Leave the controls and the rest of the party where they are.
+        if (compact) options.push(below + gap * 2, y - gap * 3);
+        labelY = options.find(v => roomForLabel(view, x, v, halfWidth, compact ? compactTop : above, bottom, m, self));
         if (labelY == null) {
-          const side = !self && sidePlate(view, m, x, y, foot, size);
+          const side = !self && sidePlate(view, m, x, y, foot, size, halfWidth, compactTop, bottom);
           if (!side) continue;
           x = side.x;
           labelY = side.y;
@@ -362,7 +414,7 @@ export function drawHeroTags(ctx, actors, view) {
         }
       }
     }
-    placed.push({ x, y: labelY, halfWidth, above: compact ? 5 : above, below: 10 });
+    placed.push({ x, y: labelY, halfWidth, above: compact ? compactTop : above, below: bottom });
     const name = self && m.name === '我' ? HERO_ROSTER[m.heroIdx]?.name : m.name || HERO_ROSTER[m.heroIdx]?.name;
     const hidden = concealed ? ' · 隐' : '';
     ctx.save();
@@ -375,6 +427,13 @@ export function drawHeroTags(ctx, actors, view) {
       ctx.moveTo(sign * 32 * scale, 3 * scale);
       ctx.lineTo(m.x - x - sign * 19 * size, foot - 26 * size - labelY);
       ctx.stroke();
+    } else if (labelY > below + gap) {
+      ctx.strokeStyle = enemy ? '#ff9f8cdb' : '#86dfecdf';
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.moveTo(0, -4);
+      ctx.lineTo(0, foot + 5 * size - labelY);
+      ctx.stroke();
     } else if (labelY < y && Math.abs(x - view.local?.x) > 47) {
       ctx.strokeStyle = '#e9f0e993';
       ctx.lineWidth = 1.2;
@@ -385,6 +444,7 @@ export function drawHeroTags(ctx, actors, view) {
     }
     ctx.scale(scale, scale);
     drawNameplate(ctx, 0, 38, {
+      boost,
       relation: self ? 'self' : enemy ? 'enemy' : 'ally',
       aiAuto: self ? view.world.aiEnabled : m.aiAuto,
       name: compact ? '' : (name || '') + hidden,

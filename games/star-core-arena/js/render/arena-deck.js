@@ -161,18 +161,38 @@ export function drawFieldObjects(ctx, w, view) {
     ctx.restore();
   }
   for (const node of w.portals) {
-    if (!inView(node.x, node.y, 120)) continue;
+    if (!inView(node.x, node.y, node.r + 38)) continue;
     const locked = node.cd > 0;
-    const color = locked ? '#9bacb6' : SELF;
+    const color = locked ? '#9bacb6' : node.color;
+    const dist = local && !local.dead ? Math.hypot(local.x - node.x, local.y - node.y) : Infinity;
+    const near = dist <= node.r;
     ctx.save();
+    if (dist < 350) {
+      disk(ctx, node.x, node.y, node.r, near && !locked ? color + '21' : null,
+        near ? color : color + 'ad', near ? 3.2 : 1.8);
+      if (!locked) {
+        const exit = w.portals[1 - node.id];
+        ctx.save();
+        ctx.translate(node.x, node.y);
+        ctx.rotate(Math.atan2(exit.y - node.y, exit.x - node.x));
+        ctx.lineWidth = 5;
+        ctx.strokeStyle = exit.color;
+        ctx.beginPath();
+        ctx.moveTo(node.r - 10, -11);
+        ctx.lineTo(node.r + 5, 0);
+        ctx.lineTo(node.r - 10, 11);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
     halo(ctx, node.x, node.y, 65, 62, INK, .75);
     stand(ctx, node.x, node.y);
-    if (locked) ctx.globalAlpha *= .67;
-    if (!drawProp(ctx, 2)) disk(ctx, 0, 0, node.r, '#142e39a8', color);
+    if (locked || dist < 64) ctx.globalAlpha *= .55;
+    if (!drawProp(ctx, 2)) disk(ctx, 0, 0, 38, '#142e39a8', color);
     ctx.globalAlpha = 1;
-    if (!locked) {
+    if (!locked && dist >= 64) {
       const lift = -40 + Math.sin(time * 3) * 3;
-      const tint = node.id ? '#ffb657' : '#46e2f7';
+      const tint = color;
       halo(ctx, 0, -40, 38, 29, tint, .98);
       gem(ctx, 0, lift, 8, 15, tint);
       for (let i = 0; i < 6; i++) {
@@ -180,7 +200,7 @@ export function drawFieldObjects(ctx, w, view) {
         disk(ctx, 25 * Math.cos(a), 19 * Math.sin(a) - 40, i % 2 ? 1 : 2, '#fffbcd');
       }
     }
-    if (locked) caption(ctx, String(Math.ceil(node.cd)), 0, -35, '#fff', 16);
+    if (locked && !near) caption(ctx, String(Math.ceil(node.cd)), 0, -35, '#fff', 16);
     ctx.restore();
   }
   for (const pe of w.pendingSpawns || []) {

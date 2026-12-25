@@ -91,6 +91,7 @@
   .sub-val {
     grid-area: 1 / 2 / 3;
     display: grid;
+    grid-template-columns: minmax(0, 1fr);
     border-left: 1px solid #e8d89740;
     padding-left: 4px;
     color: #ffda8b;
@@ -98,7 +99,7 @@
     white-space: nowrap;
   }
   #hud-clock { color: #ecf5f7; font-size: 12px; font-variant-numeric: tabular-nums }
-  #hud-objective { color: inherit }
+  #hud-objective { color: inherit; overflow: hidden; text-overflow: ellipsis }
   .hud-strip:has(.blue.under-attack) #hud-objective { color: #ffaaa1 }
   .hud-base-row { display: flex; gap: 4px; min-width: 0 }
   .hud-base-bar {
@@ -689,7 +690,9 @@
     display: flex;
     flex-direction: column;
   }
-  .app-shell:is([data-state="menu"], [data-state="gameover"]) .mobile-side { display: none; }
+  /* Pre-layout the pads while the roster is open. Showing them on the
+     first frame must not rebuild the control trees before camera layout. */
+  .app-shell:is([data-state="menu"], [data-state="gameover"]) .mobile-side { visibility: hidden; }
   .mobile-left {
     left: 0;
     width: 31%;
@@ -825,6 +828,31 @@
     padding: 0;
   }
   /* Thumb arc, mirrored only by handed input. */
+  /* The river crossing belongs just above recovery. It consumes no
+     space outside a gate, and never replaces an attack or an aim pad. */
+  #btn-portal {
+    position: absolute;
+    right: var(--recover-inset);
+    bottom: 86px;
+    pointer-events: auto;
+    touch-action: manipulation;
+    width: 61px;
+    height: 54px;
+    border-radius: 17px;
+    padding: 2px;
+    line-height: 1.15;
+    font-size: 13px;
+    cursor: pointer;
+    background: linear-gradient(160deg, #123f46f5, #071629f5);
+    color: #fffce9;
+    box-shadow: inset 0 0 0 2px #071425, 0 3px 8px #00172182;
+    border: 1.5px solid var(--exit);
+    & strong { display: block; font: bold 13px/1.1 system-ui }
+    & span { display: block; font-size: 12px; line-height: 1.1; font-weight: 700; color: var(--exit); margin-top: 3px }
+    & small { position: absolute; top: -5px; right: -5px; border-radius: 5px; padding: 1px 3px; background: var(--exit); color: #07222f; font: bold 11px system-ui }
+    &:disabled { cursor: auto; opacity: .73; filter: saturate(.24) }
+    &:active:enabled { background: #24556e }
+  }
   .mobile-right .skill-slot-aa { position: absolute; right: 10px; bottom: 10px; }
   .mobile-right .skill-slot-f { position: absolute; right: 10px; bottom: 144px; }
   .mobile-right .skill-slot-e { position: absolute; right: 98px; bottom: 92px; }
@@ -995,12 +1023,6 @@
     margin: 0 4px 1px 0;
   }
   .hero-skill-orb.active .slot-symbol { color: #ffe3a3; }
-  @media (max-width: 900px) and (min-width: 600px) {
-    #hero-skill-orbs .slot-symbol { width: 17px; height: 17px; }
-  }
-  @media (max-width: 360px), (min-width: 539px) and (max-width: 730px) {
-    #hero-skill-orbs .slot-symbol { display: none; }
-  }
   .recover-btn .boost-icon { width: 19px; height: 19px; }
   .boost-title {
     color: #f7f8f1;
@@ -1388,6 +1410,8 @@
   .app-shell.touch-aiming .joy-idle-guide { opacity: .12 }
   .app-shell.touch-peeking .mobile-side { opacity: .16 }
   .app-shell:is(.touch-peeking, .touch-aiming) .battle-dock button { opacity: .42 }
+  @media (pointer: coarse) { #btn-portal small { display: none } }
+  .app-shell.touch-aiming #btn-portal { visibility: hidden }
   .app-shell:is(.touch-peeking, .touch-aiming) .hud-hero-bar:not(.low-hp) { opacity: .8 }
   .app-shell:is(.touch-peeking, .touch-aiming) .top-actions:not(:has(details[open])) { opacity: .5 }
   .app-shell.touch-aiming .hud-kill-feed { opacity: .35 }
@@ -1456,6 +1480,7 @@
   }
   @media (max-height: 620px), (max-width: 960px) {
     .app-shell { --stick-size: 90px; --recover-inset: 160px }
+    #btn-portal { width: 54px; height: 47px; bottom: 63px; font-size: 12px }
     .mobile-right .skill-slot-aa { right: 4px; bottom: 4px }
     .mobile-right .skill-slot-f { right: 8px; bottom: 119px }
     .mobile-right .skill-slot-e { right: 79px; bottom: 72px }
@@ -1478,6 +1503,7 @@
   }
   @media (max-width: 559px) {
     .app-shell { --stick-size: 74px; --recover-inset: 135px; --edge-left: max(4px, env(safe-area-inset-left)); --edge-right: max(4px, env(safe-area-inset-right)) }
+    #btn-portal { right: 130px; width: 48px }
     .mobile-right .skill-slot-q { right: 76px }
     .mobile-right .skill-slot-e { right: 72px; bottom: 64px }
     .phase-btn.attack-btn { width: 64px; height: 64px }
@@ -1488,6 +1514,7 @@
   @media (max-width: 449px) {
     .app-shell { --stick-size: 68px; --recover-inset: 75px }
     .skill-cancel-zone { right: 0 }
+    #btn-portal { right: 0; bottom: 158px }
     .mobile-right .skill-slot-recover { bottom: 66px }
     .mobile-right .skill-slot-e { right: 75px; bottom: 118px }
     .mobile-right .skill-slot-f { bottom: 92px }
@@ -1498,6 +1525,7 @@
     .app-shell { --stick-size: 50px; --recover-inset: 58px }
     .dock-space { left: calc(var(--edge-left) + var(--stick-size) + 3px) }
     .mobile-right .skill-slot-q, .mobile-right .skill-slot-e { right: 58px }
+    #btn-portal { bottom: 125px }
     .mobile-right .skill-slot-f { right: 0; bottom: 66px }
     .mobile-right .skill-slot-aa { right: 0 }
     .phase-btn.attack-btn, .skill-slot-f .phase-btn { width: 54px; height: 54px }
@@ -1518,6 +1546,10 @@
   .mobile-right .boost-core { gap: 2px; }
   .mobile-right .boost-title { color: #fff9ec }
   .mobile-right .phase-btn.ult-btn { --ink-light: #ffe199; }
+  .mobile-right .phase-btn.coiled {
+    --ink-light: #ffe396;
+    box-shadow: inset 0 0 0 2px var(--ink-light), 0 0 9px #ffbd495e;
+  }
   .mobile-right .phase-btn.attack-btn {
     --ink-light: #fff2c8;
     background: radial-gradient(circle at 50% 20%, #967335df, #34230fef);

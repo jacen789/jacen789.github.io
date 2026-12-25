@@ -35,6 +35,12 @@ export const RIVER_BANKS = Object.freeze([1, -1].flatMap(side =>
   })
 ));
 
+// The two gates face the river bosses. IDs follow the map, never the camera.
+export const ARENA_PORTALS = Object.freeze([
+  Object.freeze({ id: 0, x: 965, y: 820, r: 106, color: '#ffc063', lair: '烛龙' }),
+  Object.freeze({ id: 1, x: WORLD_W - 965, y: WORLD_H - 820, r: 106, color: '#50ebff', lair: '穷奇' }),
+]);
+
 export const ARENA_FOUNTAINS = Object.freeze([
   Object.freeze({ id: 0, team: TEAM_BLUE, x: 200, y: 2600, r: 140, healRate: 95, laserDmg: 65 }),
   Object.freeze({ id: 1, team: TEAM_RED, x: 2600, y: 200, r: 140, healRate: 95, laserDmg: 65 }),
@@ -117,46 +123,53 @@ function towers(lane, role, px, py) {
 }
 
 export const ARENA_TURRETS = Object.freeze([
-  ...towers('mid', 'outer', 1050, 1750),
-  ...towers('mid', 'inner', 838, 1962),
-  ...towers('top', 'outer', 210, 990),
-  ...towers('top', 'inner', 210, 1710),
-  ...towers('bottom', 'outer', 1810, 2590),
-  ...towers('bottom', 'inner', 1090, 2590),
+  ...towers('mid', 'outer', 1110, 1690),
+  ...towers('mid', 'inner', 818, 1982),
+  ...towers('top', 'outer', 210, 1045),
+  ...towers('top', 'inner', 210, 1675),
+  ...towers('bottom', 'outer', 1755, 2590),
+  ...towers('bottom', 'inner', 1125, 2590),
 ]);
 
-const makeWall = (id, x1, y1, x2, y2, r = 34) =>
-  Object.freeze({
-    id,
-    x1,
-    y1,
-    x2,
-    y2,
-    x: Math.round((x1 + x2) * 0.5),
-    y: Math.round((y1 + y2) * 0.5),
-    r,
-    kind: 'wall',
-  });
+// The stone verge is part of the road. Only the central road widens
+// around its two tower platforms. The terrain bake samples this profile.
+const plazas = ARENA_TURRETS.filter(t => t.team === TEAM_BLUE && t.lane === 'mid')
+  .map(t => Math.abs(t.x - t.y) * Math.SQRT1_2);
+export function laneHalfWidth(lane, point) {
+  if (lane !== 'mid') return 96;
+  const along = Math.abs(point.x - point.y) * Math.SQRT1_2;
+  const gap = Math.min(Math.abs(along - plazas[0]), Math.abs(along - plazas[1]));
+  return 130 + Math.max(0, 30 - gap * .2);
+}
 
-export const ARENA_OBSTACLES = Object.freeze([
-  // Base high-ground walls (symmetrical)
-  makeWall(0, 340, 1980, 620, 1980, 34),
-  makeWall(1, 2460, 820, 2180, 820, 34),
-  makeWall(2, 820, 2180, 820, 2460, 34),
-  makeWall(3, 1980, 620, 1980, 340, 34),
-  // Mid river flanking walls (symmetrical)
-  makeWall(4, 940, 1280, 1120, 1100, 32),
-  makeWall(5, 1860, 1520, 1680, 1700, 32),
-  // Jungle Blue & Red buff alcove walls (symmetrical)
-  makeWall(6, 520, 1460, 520, 1140, 34),
-  makeWall(7, 2280, 1340, 2280, 1660, 34),
-  makeWall(8, 1340, 2280, 1660, 2280, 34),
-  makeWall(9, 1460, 520, 1140, 520, 34),
-  // Boss pit curved back-walls open toward River (symmetrical)
-  makeWall(10, 500, 520, 760, 480, 32),
-  makeWall(11, 2300, 2280, 2040, 2320, 32),
-  makeWall(12, 480, 760, 520, 500, 32),
-  makeWall(13, 2320, 2040, 2280, 2300, 32),
+function walls(segments) {
+  const result = [];
+  function wall(x1, y1, x2, y2, r) {
+    result.push(Object.freeze({
+      id: result.length, kind: 'wall', r, x1, y1, x2, y2,
+      x: (x1 + x2) / 2, y: (y1 + y2) / 2,
+    }));
+  }
+  function pair(x1, y1, x2, y2, r) {
+    wall(x1, y1, x2, y2, r);
+    wall(WORLD_W - x1, WORLD_H - y1, WORLD_W - x2, WORLD_H - y2, r);
+  }
+  for (const [x1, y1, x2, y2, r] of segments) {
+    pair(x1, y1, x2, y2, r);
+    pair(WORLD_W - y1, WORLD_H - x1, WORLD_W - y2, WORLD_H - x2, r);
+  }
+  return Object.freeze(result);
+}
+
+// Each row defines one feature on the upper blue approach. Repeat it
+// across mid, and rotate both halves for the opposing team.
+export const ARENA_OBSTACLES = walls([
+  [410, 1950, 580, 1950, 34],  // high ground
+  [478, 1000, 478, 1206, 34],  // river side of the opening
+  [478, 1514, 478, 1714, 34],  // home side
+  [758, 1244, 758, 1448, 32],  // recessed screen, room to turn either way
+  [798, 1712, 1002, 1508, 32], // shoulder of the central road
+  [500, 520, 760, 480, 32],    // back of the river lair
 ]);
 
 export const ARENA_BUSHES = Object.freeze([
@@ -171,22 +184,22 @@ export const ARENA_BUSHES = Object.freeze([
 export const ARENA_NEUTRAL_CAMPS = Object.freeze([
   Object.freeze({
     id: 'blue_buff_0', kind: 'blue_buff', isBoss: false, name: '灌灌',
-    x: 720, y: 1320, r: 26, maxHp: 245, firstSpawn: 0, respawnCd: 36,
+    x: 634, y: 1590, r: 26, maxHp: 245, firstSpawn: 0, respawnCd: 36,
     atkDmg: 8, atkRange: 210, atkInterval: 1.3, leashDist: 260, color: '#38bdf8', accent: '#bae6fd',
   }),
   Object.freeze({
     id: 'blue_buff_1', kind: 'blue_buff', isBoss: false, name: '灌灌',
-    x: 2080, y: 1480, r: 26, maxHp: 245, firstSpawn: 0, respawnCd: 36,
+    x: 2166, y: 1210, r: 26, maxHp: 245, firstSpawn: 0, respawnCd: 36,
     atkDmg: 8, atkRange: 210, atkInterval: 1.3, leashDist: 260, color: '#38bdf8', accent: '#bae6fd',
   }),
   Object.freeze({
     id: 'red_buff_0', kind: 'red_buff', isBoss: false, name: '狌狌',
-    x: 1480, y: 2080, r: 26, maxHp: 245, firstSpawn: 0, respawnCd: 36,
+    x: 1210, y: 2166, r: 26, maxHp: 245, firstSpawn: 0, respawnCd: 36,
     atkDmg: 9, atkRange: 190, atkInterval: 1.25, leashDist: 260, color: '#f89d43', accent: '#ffd398',
   }),
   Object.freeze({
     id: 'red_buff_1', kind: 'red_buff', isBoss: false, name: '狌狌',
-    x: 1320, y: 720, r: 26, maxHp: 245, firstSpawn: 0, respawnCd: 36,
+    x: 1590, y: 634, r: 26, maxHp: 245, firstSpawn: 0, respawnCd: 36,
     atkDmg: 9, atkRange: 190, atkInterval: 1.25, leashDist: 260, color: '#f89d43', accent: '#ffd398',
   }),
   Object.freeze({

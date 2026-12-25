@@ -1,10 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { fangControl, hasSiegeWave, pilotFeat, pilotSummary } from '../js/core/battle-guide.js';
+import { hasSiegeWave } from '../js/core/siege.js';
+import { fangControl, pilotFeat, pilotSummary } from '../js/core/battle-guide.js';
 import { BEAST_SPACING, HEAD_R, HERO_ROSTER, TEAM_BLUE, TEAM_RED, WORLD_W, WORLD_H, isInRiver } from '../js/core/constants.js';
 import { getMechTier } from '../js/core/roster.js';
 import { getSkillAimSpec, launchEchoes, salvoTarget, steerEcho } from '../js/core/skill-targeting.js';
 import { basicAttackPlan } from '../js/engine/basic-attack.js';
+import { getTeamTurret } from '../js/engine/objectives.js';
 import { stepDecoys } from '../js/engine/hazards.js';
 import { fireBarrageSalvo, queueSniperShot } from '../js/engine/projectiles.js';
 import { isOnWater, predictKnockback } from '../js/core/valley.js';
@@ -538,4 +540,94 @@ test('the practice readout waits for a splash or converging volley and reports t
   // The practice archer fires one ordinary arrow in answer to the initial screen.
   assert.deepEqual(drill('frenzy', [[1, 1], [1, 1], [1, 1]]), ['截住 3 支飞箭', '截住 1 支飞箭', '等箭进圈再展羽']);
   assert.deepEqual(drill('barrage', [[0, 12], [1, 45]]), ['一轮 3 箭齐中', '3 箭齐中 · 借水长跃']);
+});
+
+test('all ten new opening lessons can be completed by tapping their real skills from either bank', () => {
+  const routines = [
+    ['stone', '借石得盾', [[0, 21], [1, 25]]],
+    ['quill', '收毫命中', [[0, 20], [2, 47]]],
+    ['venom', '借水噬敌', [[0, 23], [2, 55]]],
+    ['drought', '双身交击', [[0, 16]]],
+    ['warden', '九门逐敌', [[0, 25], [2, 23]]],
+    ['flood', '涉水角抵', [[1, 21], [0, 30]]],
+    ['coil', '盘尾钩中', [[null, 36], [0, 26]]],
+    ['hunt', '御兵拦箭', [[1, 19], [2, 27], [0, 27]]],
+    ['dance', '舞步救援 3 次', [[2, 225]]],
+    ['longevity', '挡下致命一击', [[1, 49]]],
+  ];
+  for (const team of [TEAM_BLUE, TEAM_RED]) for (const [skill, feat, steps] of routines) {
+    const world = createTrial(skill, team);
+    const [pilot, , , ally] = world.mechs;
+    const trial = Object.assign(Object.create(TrainingGround.prototype), {
+      world, app: { vibrate() {} }, help: { textContent: '' }, running: 0, feat: '', pushes: 0, healing: 0,
+    });
+    const hints = new Set();
+    assert.equal(pilotFeat(pilot), '');
+    for (const [slot, frames] of steps) {
+      if (slot != null) assert.ok(trial.cast(slot, null), skill);
+      for (let i = 0; i < frames; i++) {
+        world.simulate(1 / 60);
+        trial.feedback(pilot);
+        hints.add(trial.help.textContent);
+      }
+    }
+    const result = pilotFeat(pilot);
+    assert.ok(result.includes(feat), skill);
+    assert.ok(hints.has(result), skill);
+    if (skill === 'hunt') {
+      assert.ok(hints.has('逐豹命中 · 试试虎搏'));
+      assert.equal(trial.help.textContent, '虎搏命中');
+    }
+    if (skill === 'warden') assert.ok(world.mechs[1].hp < world.mechs[1].maxHp - 42);
+    if (skill === 'longevity') assert.deepEqual([ally.hp, ally.dead, ally.graceTimer], [24, false, 0]);
+  }
+});
+
+test('every beast defends its own tower against the same three enemies and an out-of-ring archer', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) for (const hero of HERO_ROSTER) {
+    const w = createPracticeWorld({ heroIdx: hero.idx, team, coreMod: 1, scene: 'defense' });
+    const [pilot, archer] = w.mechs;
+    const home = getTeamTurret(w, team);
+    assert.equal(pilot.heroIdx, hero.idx);
+    assert.equal(pilot.coreMod, 1);
+    assert.equal(pilot.team, home.team);
+    assert.equal(archer.team, 1 - team);
+    assert.equal(archer.ownSkill, 'sniper');
+    assert.ok(archer.sniperTimer > 0);
+    assert.ok(Math.hypot(home.x - archer.x, home.y - archer.y) > home.attackRange);
+    assert.equal(w.minions.length, 3);
+    assert.ok(w.minions.every(m => m.team === archer.team));
+    assert.equal(w.minions.filter(m => m.ranged).length, 1);
+    assert.ok(!hasSiegeWave(home, w.minions));
+    assert.equal(w.simTime, 0);
+  }
+});
+
+test('sidestepping saves the defender, clearing the wave also saves the tower', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) for (const hz of [24, 60]) for (const style of ['idle', 'dodge', 'clear']) {
+    const w = createPracticeWorld({ heroIdx: 2, team, coreMod: 1, scene: 'defense' });
+    const [pilot, archer] = w.mechs;
+    const home = getTeamTurret(w, team);
+    const hp = pilot.hp;
+    for (let i = 0; i < 16 * hz && !home.destroyed; i++) {
+      const t = i / hz;
+      pilot.input.attackHeld = style === 'clear';
+      pilot.targetAngle = (team === TEAM_BLUE ? 0 : Math.PI) + Math.PI / 4;
+      pilot.moveThrottle = style === 'dodge' && t >= .15 && t < .71 ? 1 : 0;
+      w.simulate(1 / hz);
+      if (i === Math.ceil(.6 * hz)) {
+        assert.equal(home.hp, home.maxHp);
+        assert.equal(pilot.hp === hp, style === 'dodge');
+      }
+      if (i === 3 * hz) {
+        assert.ok(hasSiegeWave(home, w.minions));
+        assert.equal(archer.siegeDamage > 0, style !== 'dodge');
+      }
+    }
+    assert.equal(home.destroyed, style !== 'clear');
+    if (style === 'clear') {
+      assert.equal(w.minions.length, 0);
+      assert.ok(home.hp > 0 && home.hp < home.maxHp);
+    }
+  }
 });

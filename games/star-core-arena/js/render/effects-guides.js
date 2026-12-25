@@ -1,32 +1,34 @@
-import { HEAD_R, SKILL_CONFIG, getHeroKit } from '../core/constants.js';
-import { raycastWallHit } from '../core/math.js';
+import { planArt } from '../core/art-targets.js';
+import { drawArtGuide } from './art-guides.js';
+import { arrow, landingDanger, landingMarker, markPushes, outline, outlineEchoes } from './aim-marks.js';
+import { HEAD_R, SKILL_CONFIG, TEAM_RED, getHeroKit } from '../core/constants.js';
+import { canTargetStructure } from '../core/siege.js';
+import { pointToSegmentDistSq, raycastWallHit } from '../core/math.js';
 import { getMechTier } from '../core/roster.js';
 import {
-  currentEnd, findAutoAimAngle, fireSteps, getSkillAimSpec, huntingPoint, isMechIntangible,
-  launchEchoes, salvoTarget, shotEnd, songRelay, steerEcho, tacticalDirection, volleyPath,
+  currentEnd, fireSteps, getSkillAimSpec, isMechIntangible,
+  launchEchoes, planCast, shotEnd, steerEcho, volleyPath,
 } from '../core/skill-targeting.js';
-import { GROUND_SCALE, dashEnd, hasLandingImpact, predictKnockback, pulseStrength, viewSign } from '../core/valley.js';
-import { ALLY, ENEMY, INK, SELF, TAU, beam, disk, exposedArcs, gem, polygon } from './space.js';
+import { dashEnd, hasLandingImpact, predictKnockback, pulseStrength } from '../core/valley.js';
+import { ALLY, ENEMY, INK, SELF, beam, disk, exposedArcs, gem, polygon, stand } from './space.js';
 
-function arrow(ctx, start, end, color, width = 7, dryReach = null) {
-  const dx = end.x - start.x, dy = end.y - start.y;
-  const d = Math.hypot(dx, dy);
-  if (d < 10) return;
-  ctx.save();
-  ctx.translate(start.x, start.y);
-  ctx.rotate(Math.atan2(dy, dx));
-  const extra = dryReach != null;
-  const tip = Math.min(d * .6, 20, extra ? Math.max(8, d - dryReach) : Infinity);
-  const tail = Math.min(26, d * .29);
-  beam(ctx, tail, 0, d - tip * .5, 0, INK, width + 3, .8);
-  beam(ctx, tail, 0, d - tip * .5, 0, color, width, 1);
-  if (extra) {
-    beam(ctx, tail, 0, dryReach, 0, SELF, width, 1);
-    beam(ctx, dryReach, -9, dryReach, 9, INK, 6, 1);
-    beam(ctx, dryReach, -8, dryReach, 8, SELF, 3, 1);
+// A protected tower can lie between the archer and a valid target.
+// Mark the building, leaving the real trajectory intact.
+function markTowerGuard(ctx, world, pilot, start, end, skill, radius) {
+  for (const tower of world.structures || []) {
+    if (tower.kind !== 'turret' || tower.team === pilot.team || tower.destroyed) continue;
+    const r = tower.r + radius;
+    const aimed = end.obstacle === tower || (!skill.basic &&
+      pointToSegmentDistSq(tower.x, tower.y, start.x, start.y, end.x, end.y) <= r * r);
+    if (!aimed || canTargetStructure(world, tower, pilot, skill.id)) continue;
+    ctx.save();
+    stand(ctx, tower.x, tower.y);
+    if (pilot.team === TEAM_RED) ctx.scale(-1, -1);
+    ctx.lineJoin = 'round';
+    polygon(ctx, [-19, -15, 0, -21, 19, -15, 15, 10, 0, 22, -15, 10], INK, '#ffc59c', 3);
+    beam(ctx, -10, -1, 10, -1, '#ffc59c', 5, 1);
+    ctx.restore();
   }
-  polygon(ctx, [d - tip, -.56 * tip, d, 0, d - tip, .56 * tip, d - tip * .74, 0], color, INK, 1.8);
-  ctx.restore();
 }
 
 function volley(ctx, world, pilot, spec, sk, angle) {
@@ -36,11 +38,18 @@ function volley(ctx, world, pilot, spec, sk, angle) {
   let focusVisible = false;
   for (let i = 0; i < count; i++) {
     const start = volleyPath(world, pilot, sk, angle, i, count);
-    const end = shotEnd(world, start, start.angle, spec.range, sk.radius || SKILL_CONFIG.barrageRadius,
-      spec.wallPierce, sk.id === 'sniper' ? 16 : 12);
+    const radius = spec.radius || sk.radius || SKILL_CONFIG.barrageRadius;
+    const end = shotEnd(world, start, start.angle, spec.range, radius,
+      spec.wallPierce, sk.id === 'sniper' ? 16 : 12, sk.basic || fish ? pilot.team : null);
     if (sk.focus && i === Math.floor(count / 2)) focusVisible = end.dist >= sk.focus;
-    beam(ctx, start.x, start.y, end.x, end.y, spec.color, count === 1 ? 14 : sk.focus ? 5 : 7, .8);
-    if (end.hit) {
+    const width = sk.basic ? 6 : count === 1 ? 14 : sk.focus ? 5 : 7;
+    beam(ctx, start.x, start.y, end.x, end.y, spec.color, width, sk.basic ? .6 : .8);
+    // Show one guard mark even when several feathers strike the same tower.
+    const centre = i === Math.floor(count / 2);
+    if (count === 1 || (fish && centre)) markTowerGuard(ctx, world, pilot, start, end, sk, radius);
+    if ((sk.basic || fish) && end.obstacle?.team != null) {
+      if (centre && canTargetStructure(world, end.obstacle, pilot)) gem(ctx, end.x, end.y, 7, 11, SELF, INK);
+    } else if (end.hit) {
       disk(ctx, end.x, end.y, 10, INK, ENEMY, 3);
       beam(ctx, end.x - 5, end.y + 5, end.x + 5, end.y - 5, ENEMY, 4, 1);
     } else if (!sk.focus) gem(ctx, end.x, end.y, 5, 9, SELF);
@@ -97,38 +106,7 @@ function echoGuides(ctx, world, pilot, angle) {
   }
 }
 
-function outline(ctx, center, radius, color, supporting) {
-  if (supporting) ctx.setLineDash([10, 11]);
-  disk(ctx, center.x, center.y, radius, supporting ? null : '#ffdc5712', '#102c37a6', supporting ? 3.8 : 5.4);
-  disk(ctx, center.x, center.y, radius, null, color, supporting ? 2.2 : 3.4);
-  ctx.setLineDash([]);
-}
-
 export { exposedArcs };
-
-function outlineEchoes(ctx, points, radius, color = '#eed7ff') {
-  ctx.beginPath();
-  for (const p of points) {
-    ctx.moveTo(p.x + radius, p.y);
-    ctx.arc(p.x, p.y, radius, 0, TAU);
-  }
-  ctx.fillStyle = color + '20';
-  ctx.fill();
-  ctx.beginPath();
-  points.forEach((point, i) => {
-    for (const [start, end] of exposedArcs(points, i, radius)) {
-      ctx.moveTo(point.x + radius * Math.cos(start), point.y + radius * Math.sin(start));
-      ctx.arc(point.x, point.y, radius, start, end);
-    }
-  });
-  ctx.lineWidth = 6;
-  ctx.strokeStyle = INK + 'bf';
-  ctx.stroke();
-  ctx.lineWidth = 3.5;
-  ctx.strokeStyle = color;
-  ctx.stroke();
-  for (const point of points) gem(ctx, point.x, point.y, 7, 11, color, INK);
-}
 
 function markCompanions(ctx, world, pilot, spec) {
   const single = spec.id === 'shield';
@@ -176,29 +154,8 @@ export function impactPreview(world, pilot, sk, spec, end) {
       }
     }
   }
-  // Mark entry into range, not a guaranteed hit. A minion may still tank.
-  const inReach = s => s.team !== pilot.team && !s.destroyed &&
-    Math.hypot(end.x - s.x, end.y - s.y) <= (s.attackRange ?? s.r);
-  const danger = spec.shape === 'dash' && Boolean(world.structures?.some(inReach) || world.fountains?.some(inReach));
+  const danger = spec.shape === 'dash' && landingDanger(world, pilot, end);
   return { points, pushes, radius, strength, danger };
-}
-
-function landingMarker(ctx, end, team, danger) {
-  if (!danger) {
-    disk(ctx, end.x, end.y, 24, '#08203268', SELF, 2.5);
-    gem(ctx, end.x, end.y, 8, 14, SELF, INK);
-    return;
-  }
-  ctx.save();
-  ctx.translate(end.x, end.y);
-  const sign = viewSign(team);
-  ctx.scale(sign, sign / GROUND_SCALE);
-  polygon(ctx, [0, -23, 22, 15, -22, 15], '#671e24', '#fff2be', 2.6);
-  polygon(ctx, [0, -18, 18, 13, -18, 13], '#ce3426', ENEMY, 2);
-  ctx.fillStyle = '#fffde8';
-  ctx.fillRect(-2.5, -8, 5, 11);
-  disk(ctx, 0, 8, 2.7, '#fffde8');
-  ctx.restore();
 }
 
 function basicGuide(ctx, world, pilot, plan) {
@@ -224,7 +181,18 @@ function basicGuide(ctx, world, pilot, plan) {
   ctx.stroke();
 }
 
-export function drawAimGuides(ctx, world, pilot, aim) {
+// The reticle and the pilot's gaze share one plan, including magnetic
+// aim, a selected ally and a projected dive. Never aim twice per frame.
+export function planAim(world, pilot, aim) {
+  if (!pilot || pilot.dead || !aim || aim.cancelled) return null;
+  if (aim.basic) return aim.basic;
+  const sk = getHeroKit(pilot.heroIdx)[aim.slot];
+  if (!sk) return null;
+  const manual = aim.manual && Number.isFinite(aim.angle) ? aim.angle : null;
+  return sk.aim ? planArt(world, pilot, aim.slot, manual, true) : planCast(world, pilot, sk, manual);
+}
+
+export function drawAimGuides(ctx, world, pilot, aim, plan = planAim(world, pilot, aim)) {
   if (!pilot || pilot.dead || !Number.isInteger(aim?.slot)) return;
   if (aim.basic) {
     ctx.save();
@@ -233,7 +201,6 @@ export function drawAimGuides(ctx, world, pilot, aim) {
     return;
   }
   const sk = getHeroKit(pilot.heroIdx)[aim.slot];
-  const spec = getSkillAimSpec(pilot, aim.slot, world);
   if (!sk) return;
   ctx.save();
   if (aim.cancelled) {
@@ -241,19 +208,17 @@ export function drawAimGuides(ctx, world, pilot, aim) {
     ctx.restore();
     return;
   }
-  const manual = aim.manual && Number.isFinite(aim.angle) ? aim.angle : null;
-  let angle;
-  if (aim.slot < 2) angle = tacticalDirection(world, pilot, sk, manual);
-  else if (manual != null) angle = manual;
-  else if (sk.id === 'sniper' || sk.id === 'barrage') {
-    const target = salvoTarget(world, pilot, spec.range, sk.id === 'sniper');
-    angle = target ? Math.atan2(target.y - pilot.y, target.x - pilot.x) : pilot.angle || 0;
-  } else angle = findAutoAimAngle(world, pilot, spec.range);
+  if (sk.aim) {
+    drawArtGuide(ctx, world, pilot, plan);
+    ctx.restore();
+    return;
+  }
+  const spec = getSkillAimSpec(pilot, aim.slot, world);
+  const { angle, prey, relay } = plan;
   markCompanions(ctx, world, pilot, spec);
   if (sk.kind === 'current') {
     waterGuide(ctx, world, pilot, angle, spec.range, sk.radius);
   } else if (sk.kind === 'hunting_cry') {
-    const prey = huntingPoint(world, pilot, spec.range, sk);
     outline(ctx, pilot, spec.range, ALLY, true);
     if (prey) {
       outline(ctx, prey, sk.radius, SELF, false);
@@ -270,7 +235,6 @@ export function drawAimGuides(ctx, world, pilot, aim) {
     const supportive = ['team_shield', 'chorus', 'emp_screen'].includes(sk.kind) || ['greed', 'frenzy', 'shield'].includes(sk.id);
     if (supportive) outline(ctx, pilot, spec.teamRadius, ALLY, true);
     if (sk.kind === 'chorus') {
-      const relay = songRelay(world, pilot, spec.teamRadius);
       if (relay) {
         const { via, ally } = relay;
         arrow(ctx, pilot, via, ALLY);
@@ -292,12 +256,7 @@ export function drawAimGuides(ctx, world, pilot, aim) {
       arrow(ctx, pilot, end, extended ? ALLY : SELF, 11, extended ? sk.dashDist : null);
       landingMarker(ctx, end, pilot.team, danger);
     }
-    for (const { target, dest } of pushes) {
-      const extra = dest.wet && Math.hypot(dest.x - target.x, dest.y - target.y) > strength + 2;
-      const color = extra ? '#5efff8' : SELF;
-      disk(ctx, target.x, target.y, 28, null, color, 3);
-      arrow(ctx, target, dest, color, 8, extra ? strength : null);
-    }
+    markPushes(ctx, pushes, strength);
   }
   ctx.restore();
 }

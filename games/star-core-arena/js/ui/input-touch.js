@@ -40,7 +40,7 @@ export function bindInstantActionPad(ctrl, btnEl, onTrigger) {
   });
 }
 
-export function bindAimSkillPad(ctrl, btnEl, slotIdx) {
+export function bindAimPad(ctrl, btnEl, slotIdx) {
   if (!btnEl) return;
   const padTarget = btnEl.closest?.('.skill-pad') || btnEl;
   const nubEl = btnEl.querySelector?.('.skill-aim-nub') || null;
@@ -51,6 +51,21 @@ export function bindAimSkillPad(ctrl, btnEl, slotIdx) {
   let manual = false;
   let aimAngle = null;
   let cancelled = false;
+  const basic = slotIdx === -1;
+  let holdTimer = 0;
+
+  // Allow the thumb to leave the button before the first shot. A quick
+  // tap fires on release. Crossing the dead zone starts directed fire.
+  const startAttack = () => {
+    clearTimeout(holdTimer);
+    holdTimer = 0;
+    if (ctrl.getState() !== 'playing' || (activeTouchId === null && activePtrId === null)) return;
+    const first = !ctrl._attackSources.pad;
+    ctrl._attackSources.pad = true;
+    ctrl._padAttackAngle = aimAngle;
+    ctrl._syncAttackHold(aimAngle);
+    if (first) ctrl.onAttackTap(aimAngle);
+  };
 
   const isInCancelZone = (clientX, clientY) => {
     if (!ctrl.cancelZone) return false;
@@ -87,8 +102,19 @@ export function bindAimSkillPad(ctrl, btnEl, slotIdx) {
     manual = false;
     aimAngle = null;
     cancelled = false;
-    btnEl.classList.remove('pressed', 'aiming', 'cancel-hot');
+    btnEl.classList.remove('pressed', 'aiming', 'cancel-hot', 'holding');
     setNubOffset(0, 0);
+    if (basic) {
+      clearTimeout(holdTimer);
+      holdTimer = 0;
+      ctrl._padAttackAngle = null;
+      ctrl._emitTouchActivity({ attacking: false });
+      if (ctrl._attackSources.pad) {
+        ctrl._attackSources.pad = false;
+        ctrl._syncAttackHold();
+      }
+      return;
+    }
     setCancelUI(false, false);
     ctrl._emitTouchActivity({ aimingSlot: -1 });
     ctrl.onSkillAim(null);
@@ -104,6 +130,13 @@ export function bindAimSkillPad(ctrl, btnEl, slotIdx) {
     btnEl.classList.add('pressed');
     setNubOffset(0, 0);
     ctrl.onUnlockAudio();
+    if (basic) {
+      ctrl.onManualTakeover();
+      btnEl.classList.add('holding');
+      ctrl._emitTouchActivity({ attacking: true });
+      holdTimer = setTimeout(startAttack, 130);
+      return;
+    }
     ctrl._emitTouchActivity({ aimingSlot: slotIdx });
     ctrl.onSkillAim({ slot: slotIdx, angle: null, manual: false, cancelled: false });
     setCancelUI(true, false);
@@ -136,13 +169,24 @@ export function bindAimSkillPad(ctrl, btnEl, slotIdx) {
       btnEl.classList.remove('aiming');
       setNubOffset(0, 0);
     }
+    if (basic) {
+      if (manual || ctrl._attackSources.pad) startAttack();
+      return;
+    }
     cancelled = dist >= 18 && isInCancelZone(clientX, clientY);
     btnEl.classList.toggle('cancel-hot', cancelled);
     setCancelUI(true, cancelled);
     ctrl.onSkillAim({ slot: slotIdx, angle: aimAngle, manual, cancelled });
   };
 
-  const commitAim = () => {
+  const commitAim = (x, y) => {
+    // A very fast flick can end before the browser delivers a move.
+    if (Number.isFinite(x) && Number.isFinite(y)) moveAim(x, y);
+    if (basic) {
+      if (holdTimer && ctrl.getState() === 'playing') ctrl.onAttackTap();
+      clearState();
+      return;
+    }
     const wasCancelled = cancelled;
     const shouldCast = !wasCancelled && ctrl.getState() === 'playing';
     const castAngle = manual ? aimAngle : null;
@@ -184,7 +228,7 @@ export function bindAimSkillPad(ctrl, btnEl, slotIdx) {
     for (let i = 0; i < touches.length; i++) {
       if (touches[i].identifier === activeTouchId) {
         e.preventDefault();
-        commitAim();
+        commitAim(touches[i].clientX, touches[i].clientY);
         break;
       }
     }
@@ -225,7 +269,7 @@ export function bindAimSkillPad(ctrl, btnEl, slotIdx) {
   ctrl._listen(padTarget, 'pointerup', (e) => {
     if (activePtrId === null || activeTouchId !== null) return;
     if (e && e.pointerId !== undefined && e.pointerId !== activePtrId) return;
-    commitAim();
+    commitAim(e.clientX, e.clientY);
   });
 
   ctrl._listen(padTarget, 'pointercancel', (e) => {
@@ -243,91 +287,10 @@ export function bindAimSkillPad(ctrl, btnEl, slotIdx) {
   ctrl._listen(btnEl, 'click', (e) => {
     if (e.detail === 0 && ctrl.getState() === 'playing') {
       ctrl.onUnlockAudio();
-      ctrl.onSkill(slotIdx, null);
-    }
-  });
-}
-
-export function bindHoldActionPad(ctrl, btnEl) {
-  if (!btnEl) return;
-  const padTarget = btnEl.closest?.('.skill-pad') || btnEl;
-  let activeTouchId = null;
-  let activePtrId = null;
-
-  const beginHold = () => {
-    if (ctrl.getState() !== 'playing') return;
-    ctrl.onUnlockAudio();
-    ctrl.onManualTakeover();
-    btnEl.classList.add('pressed', 'holding');
-    ctrl._emitTouchActivity({ attacking: true });
-    ctrl._attackSources.pad = true;
-    ctrl._syncAttackHold();
-    ctrl.onAttackTap();
-  };
-
-  const endHold = () => {
-    activeTouchId = null;
-    activePtrId = null;
-    btnEl.classList.remove('pressed', 'holding');
-    ctrl._emitTouchActivity({ attacking: false });
-    if (ctrl._attackSources.pad) {
-      ctrl._attackSources.pad = false;
-      ctrl._syncAttackHold();
-    }
-  };
-  ctrl._resetters.push(endHold);
-
-  ctrl._listen(padTarget, 'touchstart', (e) => {
-    if (ctrl.getState() !== 'playing' || activeTouchId !== null || activePtrId !== null) return;
-    const t = e.changedTouches?.[0];
-    if (!t) return;
-    e.preventDefault();
-    e.stopPropagation();
-    activeTouchId = t.identifier;
-    beginHold();
-  }, { passive: false });
-
-  const onTouchEnd = (e) => {
-    if (activeTouchId === null) return;
-    const touches = e.changedTouches || [];
-    for (let i = 0; i < touches.length; i++) {
-      if (touches[i].identifier === activeTouchId) {
-        endHold();
-        break;
-      }
-    }
-  };
-  ctrl._listen(padTarget, 'touchend', onTouchEnd);
-  ctrl._listen(padTarget, 'touchcancel', onTouchEnd);
-
-  ctrl._listen(padTarget, 'pointerdown', (e) => {
-    if (ctrl.getState() !== 'playing') return;
-    if (e.pointerType === 'touch' && activeTouchId !== null) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
-    if (activePtrId !== null || activeTouchId !== null) return;
-    e.preventDefault();
-    e.stopPropagation();
-    activePtrId = e.pointerId ?? 0;
-    if (typeof padTarget.setPointerCapture === 'function' && e.pointerId !== undefined) {
-      try { padTarget.setPointerCapture(e.pointerId); } catch (_) {}
-    }
-    beginHold();
-  });
-
-  const onPtrEnd = (e) => {
-    if (activePtrId === null || activeTouchId !== null) return;
-    if (e && e.pointerId !== undefined && e.pointerId !== activePtrId) return;
-    endHold();
-  };
-  ctrl._listen(padTarget, 'pointerup', onPtrEnd);
-  ctrl._listen(padTarget, 'pointercancel', onPtrEnd);
-  ctrl._listen(padTarget, 'lostpointercapture', onPtrEnd);
-
-  ctrl._listen(btnEl, 'click', (e) => {
-    if (e.detail === 0 && ctrl.getState() === 'playing') {
-      ctrl.onUnlockAudio();
-      ctrl.onManualTakeover();
-      ctrl.onAttackTap();
+      if (basic) {
+        ctrl.onManualTakeover();
+        ctrl.onAttackTap();
+      } else ctrl.onSkill(slotIdx, null);
     }
   });
 }

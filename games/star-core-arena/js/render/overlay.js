@@ -15,7 +15,8 @@ export { drawEdgeRadar, drawMinimap, drawThumbZoneAlerts };
 const EFFECTS = [
   ['woundTimer', '重伤', 2.5, '#ff878b'],
   ['recoverTimer', '恢复', 3.5, '#63e793'],
-  ...Object.values(SKILL_TYPES).map(meta => [meta.id + 'Timer', meta.name, meta.duration, meta.color]),
+  ['graceTimer', '延年', 2.4, '#ffdc74'],
+  ...Object.values(SKILL_TYPES).filter(meta => !meta.aim).map(meta => [meta.id + 'Timer', meta.name, meta.duration, meta.color]),
   ['blueBuffTimer', '回气', WILD_BLESSING_SECONDS, '#59bff8'],
   ['redBuffTimer', '疾行', WILD_BLESSING_SECONDS, '#ffbc68'],
   ['tyrantBuffTimer', '烛龙', 40, '#ffbd58'],

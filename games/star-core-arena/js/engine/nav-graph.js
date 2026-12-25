@@ -1,5 +1,6 @@
 import {
   ARENA_OBSTACLES,
+  ARENA_FOUNTAINS,
   HEAD_R,
   WORLD_H,
   WORLD_W,
@@ -10,6 +11,48 @@ import {
   normalizeAngle,
   pointToSegmentDistSq,
 } from '../core/math.js';
+
+// The static graph ends each leg at the next visible corner. Skirt the
+// nearest intact tower on *this* leg, keeping the path valid after a fall.
+export function bearingPastStructures(unit, waypoint, structures, target) {
+  const angle = waypoint.angle;
+  let turn = angle;
+  let nearestSq = (waypoint.x - unit.x) ** 2 + (waypoint.y - unit.y) ** 2;
+  for (const s of structures || []) {
+    if (s.destroyed || s === target) continue;
+    const dx = s.x - unit.x, dy = s.y - unit.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 >= nearestSq || d2 > 240 * 240) continue;
+    const center = Math.atan2(dy, dx);
+    const delta = normalizeAngle(angle - center);
+    const offset = Math.asin(Math.min(1, ((s.r || 36) + HEAD_R + 11) / Math.max(1, Math.sqrt(d2))));
+    if (Math.abs(delta) >= offset) continue;
+    turn = center + (delta < 0 ? -offset : offset);
+    nearestSq = d2;
+  }
+  return turn;
+}
+
+// Only cross-lane travel treats enemy fire as an obstruction. Cache
+// each side's graph until another building falls. Geometry never depends
+// on a moving soldier or on the identity of the next locked target.
+const siegeRoutes = new WeakMap();
+export function siegeObstacles(world, team) {
+  const structures = world.structures;
+  let cache = siegeRoutes.get(structures);
+  if (!cache) siegeRoutes.set(structures, cache = []);
+  let count = 0;
+  for (const t of structures) if (t.team !== team && !t.destroyed) count++;
+  if (cache[team]?.count === count) return cache[team].walls;
+  const walls = [...(world.obstacles || ARENA_OBSTACLES)];
+  for (const t of structures) {
+    // The graph adds the body radius again when sweeping each edge.
+    if (t.team !== team && !t.destroyed) walls.push({ x: t.x, y: t.y, r: t.attackRange - HEAD_R + 3 });
+  }
+  walls.push(ARENA_FOUNTAINS[1 - team]);
+  cache[team] = { walls, count };
+  return walls;
+}
 
 const _singleObsScratch = [null];
 
@@ -61,6 +104,13 @@ function buildNavGraph(obstacles) {
     const r = obs.r || 32;
     const endClear = r + HEAD_R + 38;
 
+    if (!Number.isFinite(obs.x1)) {
+      for (let j = 0; j < 12; j++) {
+        const angle = j * Math.PI / 6;
+        candidates.push([x1 + Math.cos(angle) * endClear, y1 + Math.sin(angle) * endClear]);
+      }
+      continue;
+    }
     candidates.push([x1 - ux * endClear, y1 - uy * endClear]);
     candidates.push([x2 + ux * endClear, y2 + uy * endClear]);
     if (len > 140) {
@@ -140,7 +190,7 @@ function buildNavGraph(obstacles) {
     }
   }
 
-  return { nodes, n, dist, nextHop };
+  return { nodes, n, dist, nextHop, regions: [] };
 }
 
 export function getNavGraph(obstacles = ARENA_OBSTACLES) {
@@ -153,23 +203,52 @@ export function getNavGraph(obstacles = ARENA_OBSTACLES) {
   return cached;
 }
 
-function collectVisibleCandidates(px, py, nodes, obstacles, pad, limit = 8) {
-  const vis = [];
-  const all = [];
-  for (let i = 0; i < nodes.length; i++) {
-    const node = nodes[i];
-    const d = Math.hypot(node.x - px, node.y - py);
-    all.push({ idx: i, dist: d });
-    if (!lineBlockedByWalls(px, py, node.x, node.y, obstacles, pad)) {
-      vis.push({ idx: i, dist: d });
+// Order nodes once per region, but test visibility from the actual
+// position. A rounded origin can put a runner on the wrong side of a gap.
+const REGION_SIZE = 192;
+const COLS = Math.ceil(WORLD_W / REGION_SIZE);
+const ROWS = Math.ceil(WORLD_H / REGION_SIZE);
+
+function collectVisibleCandidates(px, py, graph, obstacles, pad, limit = 8) {
+  const { nodes, regions } = graph;
+  const col = clamp(Math.floor(px / REGION_SIZE), 0, COLS - 1);
+  const row = clamp(Math.floor(py / REGION_SIZE), 0, ROWS - 1);
+  const cx = (col + .5) * REGION_SIZE, cy = (row + .5) * REGION_SIZE;
+  const key = row * COLS + col;
+  let order = regions[key];
+  if (!order) {
+    order = nodes.map((node, idx) => ({ idx, radius: Math.hypot(node.x - cx, node.y - cy) }));
+    order.sort((a, b) => a.radius - b.radius);
+    regions[key] = order;
+  }
+
+  const offset = Math.hypot(px - cx, py - cy) + 1e-6;
+  const visible = [];
+  let farthest = Infinity;
+  for (const { idx, radius } of order) {
+    // Triangle inequality. No remaining candidate could enter the top
+    // eight, even if it were directly between the origin and the centre.
+    if (radius > farthest + offset) break;
+    const node = nodes[idx];
+    const dist = Math.hypot(node.x - px, node.y - py);
+    if (dist > farthest || lineBlockedByWalls(px, py, node.x, node.y, obstacles, pad)) continue;
+    // Break ties by graph order, including at a region boundary.
+    let at = visible.length;
+    while (at > 0) {
+      const prev = visible[at - 1];
+      if (prev.dist < dist || (prev.dist === dist && prev.idx < idx)) break;
+      if (at < limit) visible[at] = prev;
+      at--;
     }
+    if (at < limit) visible[at] = { idx, dist };
+    if (visible.length === limit) farthest = visible[limit - 1].dist;
   }
-  if (vis.length > 0) {
-    vis.sort((a, b) => a.dist - b.dist);
-    return vis.slice(0, limit);
-  }
-  all.sort((a, b) => a.dist - b.dist);
-  return all.slice(0, Math.min(4, limit));
+  if (visible.length) return visible;
+  // A body pushed against a wall can start inside the extra six units
+  // of clearance. Retry the first or last leg at the physical radius.
+  if (pad >= HEAD_R) return collectVisibleCandidates(px, py, graph, obstacles, HEAD_R - .01, limit);
+  return nodes.map((node, idx) => ({ idx, dist: Math.hypot(node.x - px, node.y - py) }))
+    .sort((a, b) => a.dist - b.dist).slice(0, 4);
 }
 
 function computeBlockingWallDist(hx, hy, tx, ty, obstacles) {
@@ -221,8 +300,8 @@ export function findNavNextWaypoint(
   const { nodes, n, dist, nextHop } = graph;
 
   if (n > 0) {
-    const starts = collectVisibleCandidates(hx, hy, nodes, obsList, pad, 8);
-    const goals = collectVisibleCandidates(tx, ty, nodes, obsList, pad, 8);
+    const starts = collectVisibleCandidates(hx, hy, graph, obsList, pad);
+    const goals = collectVisibleCandidates(tx, ty, graph, obsList, pad);
 
     let bestCost = 1e8;
     let bestS = -1;
@@ -264,12 +343,13 @@ export function findNavNextWaypoint(
         }
       }
 
-      const steerAngle = Math.atan2(chosen.y - hy, chosen.x - hx);
-      if (Math.abs(normalizeAngle(steerAngle - directAngle)) > 0.08) {
+      // A distant wall may block the direct ray while the first leg
+      // follows that same bearing. Turn at the corner, not before it.
+      if (Math.hypot(chosen.x - hx, chosen.y - hy) > .5) {
         return {
           x: chosen.x,
           y: chosen.y,
-          angle: steerAngle,
+          angle: Math.atan2(chosen.y - hy, chosen.x - hx),
           blockedByWall: true,
           wallDist,
           viaGraph: true,

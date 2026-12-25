@@ -12,8 +12,7 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
     return c;
   });
 
-  // Exports have already been converted to the viewer's side. The room
-  // lists human players only, while solo records include all ten beasts.
+  // Exports have already been converted to the viewer's side.
   const players = Array.isArray(matchData.players) ? teamRows(matchData.players.slice(0, 10)) : [];
   const W = 900;
   const H = (players.length ? 600 : 540) + players.length * 52;
@@ -36,7 +35,8 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
   const assists = matchData.assists ?? 0;
   const damage = Math.round(matchData.damageDealt ?? 0);
   const healing = Math.round(matchData.healingDone ?? 0);
-  const maxLen = matchData.maxLen ?? 5;
+  const localRow = players.find(p => p.isSelf);
+  const endLevel = getLengthTier(localRow?.length ?? localRow?.maxLen ?? matchData.maxLen ?? 5).level;
   const maxCombo = matchData.maxCombo ?? 0;
 
   const bg = ctx.createLinearGradient(0, 0, 0, H);
@@ -75,7 +75,7 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
   ctx.font = '600 18px system-ui, sans-serif';
   const result = matchData.multiplayer
     ? (draw ? '双方灵玉同时被击破' : victory ? '我方击破敌方灵玉' : '我方灵玉失守')
-    : matchData.reason || '5v5 昆仑守阙';
+    : matchData.reason || '5v5 昆仑双阙';
   ctx.fillText(result + (matchData.usedAI ? '  ·  含 AI 托管' : ''), W * 0.5, 138, W - 112);
 
   // Team score pill
@@ -113,7 +113,7 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
   ctx.fillStyle = '#cbd5e1';
   ctx.font = '600 18px system-ui, sans-serif';
   const modTxt = modMeta ? '   ·   ' + modMeta.name : '';
-  ctx.fillText(`${skill.name || ''}${modTxt}   ·   本局 ${getLengthTier(maxLen).level} 级   ·   最高连杀 ${maxCombo}`, 208, 364, W - 280);
+  ctx.fillText(`${skill.name || ''}${modTxt}   ·   本局 ${endLevel} 级   ·   最高连杀 ${maxCombo}`, 208, 364, W - 280);
 
   ctx.fillStyle = '#fde68a';
   ctx.font = '800 22px system-ui, sans-serif';
@@ -123,10 +123,12 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
   ctx.fillStyle = '#94a3b8';
   ctx.font = '700 17px system-ui, sans-serif';
   if (players.length) {
-    ctx.fillText(matchData.multiplayer ? '玩家战绩 · ' + players.length + ' 人' : '神兽战绩 · 5v5', 68, 484);
+    const title = players.length === 10 ? '神兽战绩 · 5v5' : '玩家战绩 · ' + players.length + ' 人';
+    ctx.fillText(title, 68, 484);
     ctx.textAlign = 'right';
-    ctx.fillText('K/D/A', 610, 484);
-    ctx.fillText('伤害', 735, 484);
+    ctx.fillText('K/D/A', 550, 484);
+    ctx.fillText('伤害', 658, 484);
+    ctx.fillText('治疗', 756, 484);
     ctx.fillText('等级', 828, 484);
   }
 
@@ -144,13 +146,16 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
     ctx.fillStyle = side.light;
     const badge = p.mvpBadge ? ` [${p.mvpBadge}]` : '';
     const label = p.name && p.name !== pHero.name ? p.name + ' · ' + pHero.name : pHero.name;
-    ctx.fillText(label + badge, 131, y + 23, 355);
+    ctx.fillText(label + badge, 131, y + 23, 299);
 
     ctx.textAlign = 'right';
     ctx.fillStyle = '#fde68a';
-    ctx.fillText(`${p.kills || 0}/${p.deaths || 0}/${p.assists || 0}`, 610, y + 23);
+    ctx.fillText(`${p.kills || 0}/${p.deaths || 0}/${p.assists || 0}`, 550, y + 23, 110);
     ctx.fillStyle = '#d6e2f0';
-    ctx.fillText(String(Math.round(p.damageDealt || 0)), 735, y + 23);
+    ctx.fillText(String(Math.round(p.damageDealt || 0)), 658, y + 23, 94);
+    ctx.fillStyle = '#91dbba';
+    ctx.fillText(String(Math.round(p.healingDone || 0)), 756, y + 23, 88);
+    ctx.fillStyle = '#d6e2f0';
     ctx.fillText(String(getLengthTier(p.length || p.maxLen || 5).level), 828, y + 23);
     y += 52;
   }

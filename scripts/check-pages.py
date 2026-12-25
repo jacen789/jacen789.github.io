@@ -180,12 +180,275 @@ def check_body_block(page, touch):
     finally:
         page.keyboard.up('d')
     page.wait_for_function("!document.querySelector('#practice-help').innerText.includes('斜走')")
-    press(page, '#btn-skill-2', touch)
-    press(page, '#btn-skill-1', touch)
+    # Locate both hit targets before takeoff. Resolving a second locator
+    # mid-leap can cost the entire 480 ms combo window on a busy runner.
+    pads = [visible_box(page, selector) for selector in ('#btn-skill-2', '#btn-skill-1')]
+    strike = page.touchscreen.tap if touch else page.mouse.click
+    for box in pads:
+        strike(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
     page.wait_for_function(APP + '.practice.world.getLocalMech().featHits > 0')
     assert page.evaluate(APP + '.practice.world.getLocalMech().x') > x
     assert '一鼓击中' in page.locator('#practice-help').inner_text()
     press(page, '#practice-reset', touch)
+
+
+def check_guide(page, touch):
+    seal = page.locator('.core-mod-btn[aria-checked=true]').inner_text()
+    press(page, '#guide-btn', touch)
+    page.locator('#controls-guide[open]').wait_for()
+    assert page.locator('#manual-hero').inner_text() == '乘黄'
+    assert 'E 延年' in page.locator('#manual-kit').inner_text()
+    for tab, marker, count in [('lane', '[data-tower]', 12), ('terrain', '[data-gate]', 2),
+                               ('wild', 'circle', 6), ('annals', '#beast-index li', 20)]:
+        press(page, '#manual-' + tab, touch)
+        assert page.locator('#reading-' + tab).is_visible()
+        prefix = '#manual-map svg ' if tab != 'annals' else ''
+        assert page.locator(prefix + marker).count() == count
+        check_hit(page, '#manual-close')
+        if tab == 'lane':
+            page.wait_for_function("document.querySelector('#manual-map img')?.naturalWidth > 0")
+        if tab == 'terrain':
+            assert page.locator('#manual-map [data-bush]').count() == 6
+            assert '不会传送' in page.locator('#reading-terrain').inner_text()
+    assert page.locator('#beast-index li:first-child button').get_attribute('data-choose') == '19'
+    press(page, '#beast-index [data-choose="12"]', touch)
+    page.locator('#controls-guide').wait_for(state='hidden')
+    assert page.locator('.hero-card.selected strong').inner_text() == '相柳'
+    assert page.locator('.core-mod-btn[aria-checked=true]').inner_text() == seal
+    press(page, '#guide-btn', touch)
+    check_hit(page, '#manual-try')
+    assert '九首并噬' in page.locator('#manual-kit').inner_text()
+    press(page, '#manual-try', touch)
+    page.wait_for_function(APP + '.practice?.world?.getLocalMech().heroIdx === 12')
+    press(page, '#practice-close', touch)
+    page.locator('#practice').wait_for(state='hidden')
+    for tab, scene in [('lane', 'siege'), ('lane', 'defense'), ('wild', 'jungle'), ('wild', 'fang'), ('terrain', 'portal')]:
+        press(page, '#guide-btn', touch)
+        press(page, '#manual-' + tab, touch)
+        trial = f'[data-trial="{scene}"]'
+        if scene in ('fang', 'defense'):
+            page.locator(trial).scroll_into_view_if_needed()
+        check_hit(page, trial)
+        press(page, trial, touch)
+        page.wait_for_function(APP + f'.practice?.world?.practice.scene === "{scene}"')
+        assert page.evaluate(APP + '.world.getLocalMech().heroIdx') == 12
+        if scene == 'portal':
+            check_hit(page, '#btn-portal')
+            assert page.evaluate(APP + '.world.portals.every(p => p.cd === 0)')
+            press(page, '#btn-portal', touch)
+            assert page.evaluate(APP + '.world.portals.every(p => p.cd > 0)')
+        press(page, '#practice-close', touch)
+        page.locator('#practice').wait_for(state='hidden')
+        assert page.locator('.core-mod-btn[aria-checked=true]').inner_text() == seal
+    press(page, 'button.hero-card[data-hero-idx="19"]', touch)
+
+
+def check_rematch_layout(page, touch):
+    # Exercise the actual result and roster views without opening a network room.
+    page.evaluate("""app => {
+        const lobby = app.multiplayer.lobby;
+        const players = [19, 13].map((color, id) => ({
+            color, id, team: 1 - id, name: id ? '北海' : '归山', kills: 12, deaths: 5, assists: 11,
+            damageDealt: 10245, healingDone: 1245, maxLen: 128,
+        }));
+        const bots = [16, 8, 5, 6, 14, 11, 18, 17].map((color, i) => ({
+            color, team: Number(i < 4), kills: 2, deaths: 1, assists: 3, length: 60,
+        }));
+        const match = { phase: 'over', isTeamWin: true, winnerTeam: 1, winner: 0, round: 7,
+            summary: { players, bots, teamKills: [20, 22], duration: 303000, mvpId: 0, svpId: 1 } };
+        const options = { players, match, code: 'TEST', round: 7, host: true, overAcked: true,
+            localId: 0, connected: true, wins: [3, 4], skipSound: true };
+        for (const id of ['duel-rules-bar', 'duel-ready', 'duel-teams-board', 'duel-emotes'])
+            document.getElementById(id).hidden = false;
+        document.getElementById('duel-connect').hidden = true;
+        lobby.renderSettlement(options);
+        lobby.renderReady(options);
+    }""", page.evaluate_handle(APP))
+    table = page.locator('#duel-stats-body')
+    assert table.locator('.duel-stat-row.blue').count() == table.locator('.duel-stat-row.red').count() == 5
+    assert '乘黄' in table.locator('.duel-stat-player.lead').inner_text()
+    assert table.locator('.duel-stat-row.blue .duel-stat-heal').first.inner_text() == '1245'
+    assert page.locator('.duel-score-vs').inner_text() == '22 : 20'
+    assert page.locator('.duel-card').evaluate('el => el.scrollHeight <= el.clientHeight + 1')
+    table.evaluate('el => {el.scrollTop = el.scrollHeight;}')
+    for selector in ('#duel-edit-profile', '#duel-ready', '#duel-emotes button:last-child'):
+        assert page.locator(selector).evaluate("""e => {
+            const r = e.getBoundingClientRect();
+            return r.width >= 44 && r.height >= 44 && e.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+        }""")
+    press(page, '#duel-edit-profile', touch)
+    assert page.locator('#duel-edit-profile').inner_text() == '看战报'
+    assert page.locator('#duel-result').is_hidden()
+    assert page.locator('.duel-swatch').evaluate_all("""cards => cards.length === 20 && cards.every(card => {
+        const r = card.getBoundingClientRect();
+        return r.width >= 44 && r.height >= 44 && card.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    })""")
+    press(page, '#duel-edit-profile', touch)
+    assert table.is_visible() and table.locator('.duel-stat-player').count() == 10
+    if touch:
+        check_room_insets(page)
+
+
+def check_room_insets(page):
+    # The system bars can move after fullscreen and orientation changes.
+    session = page.context.new_cdp_session(page)
+    session.send('DOM.enable')
+    session.send('CSS.enable')
+    for width, height, top, bottom, side in [(844, 390, 13, 21, 47), (812, 320, 0, 21, 44)]:
+        session.send('Emulation.setSafeAreaInsetsOverride', {'insets': {
+            'top': top, 'bottom': bottom, 'left': side, 'right': side,
+        }})
+        resize(page, width, height)
+        for editing in (False, True):
+            buttons = page.locator('.duel-card button:visible, [data-screen-toggle]:visible')
+            problems = buttons.evaluate_all('''(els, [top, bottom, edge]) => els.filter(el => {
+                const b = el.getBoundingClientRect();
+                return b.width < 43.99 || b.height < 43.99 || b.top < top || b.bottom > innerHeight - bottom ||
+                    b.left < edge || b.right > innerWidth - edge ||
+                    !el.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2));
+            }).map(el => el.id || el.innerText)''', [top, bottom, side])
+            assert not problems, (width, height, editing, problems)
+            assert page.locator('.duel-swatch:visible').count() == (20 if editing else 0)
+            assert page.locator('.duel-card').evaluate('el => el.scrollHeight <= el.clientHeight + 1')
+            press(page, '#duel-edit-profile', True)
+    session.send('Emulation.setSafeAreaInsetsOverride', {'insets': {}})
+    session.detach()
+
+
+def check_choices(page, touch):
+    def order(selector):
+        return page.locator(selector).evaluate_all("""cards => cards.map(c => [
+            c.dataset.heroIdx, c.querySelector('strong').innerText
+        ])""")
+
+    roster = order('.hero-card')
+    assert len({name for _, name in roster}) == 20
+    assert roster[-1] == ['19', '乘黄']
+    assert page.locator('.hero-card').evaluate_all("""cards => {
+        const paths = new Set(), labels = new Set(), cues = new Set();
+        for (const card of cards) {
+            card.click();
+            if (document.querySelector('#hero-spot-name').innerText !== card.querySelector('strong').innerText ||
+                !document.querySelector('#beast-tale').textContent.startsWith('《')) return false;
+            const cue = document.querySelector('#try-cue').textContent;
+            if (!cue || !document.querySelector('#try-skill').getAttribute('aria-label').includes(cue)) return false;
+            cues.add(cue);
+            for (const key of ['q', 'e', 'f']) {
+                const path = document.querySelector('#emblem-' + key + ' path');
+                if (!path || path.getTotalLength() < 5) return false;
+                paths.add(path.getAttribute('d'));
+                labels.add(document.querySelector('#orb-label-' + key).textContent);
+            }
+        }
+        return paths.size === 60 && labels.size === 60 && cues.size === 20;
+    }""")
+    # Reading the last growth tier must not scroll the controls off the screen.
+    press(page, '#hero-orb-f', touch)
+    press(page, '.growth summary', touch)
+    assert page.locator('.growth[open] .fold').is_visible()
+    assert page.locator('#skill-copy').evaluate('''el => {
+        el.scrollTop = el.scrollHeight;
+        const tier = document.querySelector('#hero-spot-ms-5').getBoundingClientRect();
+        const r = el.getBoundingClientRect();
+        return r.height >= 44 && tier.top >= r.top && tier.bottom <= r.bottom + 1;
+    }''')
+    for selector in ('.growth summary', '#hero-orb-e', '#try-skill'):
+        check_hit(page, selector)
+    press(page, '#hero-orb-e', touch)
+    assert page.locator('#skill-copy').evaluate('el => el.scrollTop === 0')
+    assert page.locator('#hero-kit-e-name').text_content() == '延年'
+    press(page, '.growth summary', touch)
+    check_hit(page, '.core-mod-btn[aria-checked="true"]')
+    press(page, '#try-skill', touch)
+    page.wait_for_function(APP + '.practice?.world?.getLocalMech().heroIdx === 19')
+    assert page.locator('#try-cue').text_content() in page.locator('#practice-help').inner_text()
+    press(page, '#btn-skill-2', touch)
+    page.wait_for_function(APP + '.world.getLocalMech().featHits === 1')
+    assert '挡下致命一击' in page.locator('#practice-help').inner_text()
+    press(page, '#practice-close', touch)
+    page.locator('#practice').wait_for(state='hidden')
+    assert page.locator('.hero-card.selected').get_attribute('data-hero-idx') == '19'
+    check_guide(page, touch)
+    press(page, '#btn-multiplayer', touch)
+    page.locator('#duel-room').wait_for()
+    assert order('.duel-swatch') == roster
+    if touch:
+        resize(page, 480, 320)
+    assert page.locator('.duel-swatch').evaluate_all("""cards => cards.every(card => {
+        const r = card.getBoundingClientRect();
+        return r.width >= 44 && r.height >= 44 && r.bottom <= innerHeight &&
+            card.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+    })""")
+    press(page, '.duel-swatch[data-hero-idx="19"]', touch)
+    if not touch:
+        for key, name in [('ArrowUp', '帝江'), ('ArrowLeft', '诸犍'), ('End', '乘黄')]:
+            page.keyboard.press(key)
+            assert page.locator('.duel-swatch.selected strong').inner_text() == name
+    check_rematch_layout(page, touch)
+    press(page, '#duel-back', touch)
+    page.locator('#overlay-duel').wait_for(state='hidden')
+    if touch:
+        resize(page, 640, 360)
+
+
+def check_split_aim(page, touch):
+    press(page, 'button.hero-card[data-hero-idx="1"]', touch)
+    press(page, '#try-skill', touch)
+    page.wait_for_function(APP + '.practice?.world?.getLocalMech().heroIdx === 1')
+    mech = APP + '.practice.world.getLocalMech()'
+    origin = page.evaluate(mech + '.x')
+    if touch:
+        session = page.context.new_cdp_session(page)
+
+        def point(selector, finger):
+            box = visible_box(page, selector)
+            return dict(id=finger, x=round(box['x'] + box['width']/2), y=round(box['y'] + box['height']/2))
+
+        def drag(event, *points):
+            session.send('Input.dispatchTouchEvent', dict(type=event, touchPoints=list(points)))
+
+        stick = point('#joy-pad', 1)
+        attack = point('#btn-attack', 2)
+        skill = point('#btn-skill-1', 3)
+        left = dict(stick, x=stick['x'] - 16)
+        right = dict(attack, x=attack['x'] + 28)
+        up = dict(skill, y=skill['y'] - 38)
+        drag('touchStart', stick)
+        drag('touchMove', left)
+        drag('touchStart', left, attack)
+        drag('touchMove', left, right)
+        page.wait_for_function(APP + '._basicAim === 0 && ' + mech + '.attackCombo > 0')
+        assert abs(page.evaluate(mech + '.attackAimAngle')) < .03
+        drag('touchEnd', right)
+        drag('touchStart', left, skill)
+        drag('touchMove', left, up)
+        page.wait_for_function(APP + '.renderer._skillAim?.manual')
+        assert not page.evaluate(mech + '.input.attackHeld')
+        drag('touchEnd', up)
+        page.wait_for_function(mech + '.skillCooldowns[0] > 0')
+        assert abs(page.evaluate(mech + '.castAimAngle') + 1.571) < .04
+        assert page.evaluate(mech + '.moveThrottle') > .3
+        drag('touchEnd', left)
+        session.detach()
+    else:
+        page.keyboard.down('a')
+        page.mouse.move(1020, 382)
+        page.mouse.down()
+        page.wait_for_function(mech + '.attackCombo > 0')
+        assert abs(page.evaluate(mech + '.attackAimAngle')) < .6
+        page.mouse.up()
+        page.mouse.move(665, 112)
+        page.keyboard.press('q')
+        page.wait_for_function(mech + '.skillCooldowns[0] > 0')
+        assert page.evaluate(mech + '.castAimAngle') < -.7
+        assert page.evaluate(mech + '.moveThrottle') == 1
+        page.keyboard.up('a')
+    assert abs(page.evaluate(mech + '.targetAngle')) > 3.1
+    assert page.evaluate(mech + '.x') < origin
+    assert not page.evaluate(mech + '.moveThrottle || ' + mech + '.input.attackHeld')
+    assert not page.evaluate(APP + '.renderer._skillAim')
+    assert page.evaluate(APP + '._basicAim') is None
+    press(page, '#practice-close', touch)
 
 
 def check_practice(page, touch):
@@ -218,6 +481,21 @@ def check_practice(page, touch):
     page.wait_for_function(APP + '.practice.tower?.hp < ' + APP + '.practice.tower?.maxHp')
     assert '破甲' in page.locator('#practice-help').inner_text()
     assert page.evaluate(APP + '.world.mechs.length === 2')
+    press(page, '#practice-scene', touch)
+    page.wait_for_function(APP + ".practice.world.practice.scene === 'defense'")
+    assert page.locator('#practice-title').inner_text() == '守塔试招'
+    assert page.locator('#practice-scene').inner_text() == '练打野'
+    assert page.evaluate(APP + '.practice.tower.team === ' + APP + '.world.getLocalMech().team')
+    assert page.evaluate(APP + '.world.simTime === 0')
+    if touch:
+        press(page, '#btn-attack', True)
+    else:
+        page.keyboard.press('j')
+    page.wait_for_function(APP + '.world.simTime > .6')
+    assert page.evaluate(APP + '.practice.tower.hp === ' + APP + '.practice.tower.maxHp')
+    assert page.evaluate(APP + '.world.getLocalMech().hp < ' + APP + '.world.getLocalMech().maxHp')
+    press(page, '#practice-reset', touch)
+    page.wait_for_function(APP + '.world.simTime === 0')
     press(page, '#practice-scene', touch)
     page.wait_for_function(APP + '.practice.camp?.alive')
     assert page.locator('#hud-tier-badge').inner_text() == '1级'
@@ -258,7 +536,22 @@ def check_practice(page, touch):
     assert '对手夺牙' in page.locator('#practice-help').inner_text()
     assert page.evaluate('!' + APP + '.world.getLocalMech().overlordBuffTimer')
     press(page, '#practice-scene', touch)
+    assert page.locator('#practice-title').inner_text() == '云门试招'
+    assert page.locator('#practice-rule').text_content() == '5 秒冷却'
+    assert '穷奇' in page.locator('#portal-exit').inner_text()
+    assert page.locator('#btn-portal').is_enabled()
+    assert page.evaluate(APP + '.world.getLocalMech().x < 1050')
+    if touch:
+        press(page, '#btn-portal', True)
+    else:
+        page.keyboard.press('g')
+    page.wait_for_function(APP + '.world.getLocalMech().x > 1700')
+    assert page.locator('#btn-portal').is_disabled()
+    assert '烛龙' in page.locator('#portal-exit').inner_text()
+    press(page, '#practice-scene', touch)
     assert page.locator('#practice-title').inner_text() == '弱水试招'
+    assert page.locator('#practice-rule').text_content() == '技能免冷却'
+    assert not page.locator('#btn-portal').is_visible()
     press(page, '#practice-close', touch)
     page.locator('#practice').wait_for(state='hidden')
     assert saved == page.evaluate('JSON.stringify(localStorage)'), 'Practice changed persistent progress'
@@ -304,7 +597,7 @@ def check_landscape_hud(page, *, auto):
                 && dock.right <= box('#btn-recover').left && dock.left >= box('#joy-idle-guide').right
                 && Math.abs(m.x * innerWidth / r.logicalW - map.left) < 1
                 && Math.abs(m.w * innerWidth / r.logicalW - map.width) < 1
-                && ['#hud-clock', '#hud-team-score', '#hud-hp-text', '.hud-base-val'].every(s => {
+                && ['#hud-clock', '#hud-objective', '#hud-team-score', '#hud-hp-text', '.hud-base-val'].every(s => {
                     const el = document.querySelector(s);
                     return el.clientWidth && el.scrollWidth <= el.clientWidth + 1;
                 });
@@ -501,12 +794,23 @@ def check(browser, base, touch):
         resize(page, *size)
         for selector in ['#btn-start', '#try-skill', '#btn-multiplayer', TOGGLE]:
             check_hit(page, selector)
-        assert page.locator('.hero-card').evaluate_all("""cards => cards.length === 10 && cards.every(card => {
+        assert page.locator('.hero-card').evaluate_all("""cards => cards.length === 20 && cards.every(card => {
             const r = card.getBoundingClientRect();
             return r.width >= 44 && r.height >= 44 && r.bottom <= document.querySelector('.moba-footer').getBoundingClientRect().top
                 && card.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
         })"""), size
+        # The pads may already have layout boxes under the roster.
+        # Neither a pointer nor Tab should reach those controls.
+        assert page.locator('.mobile-side button, #joy-pad').evaluate_all("""buttons =>
+            buttons.length >= 5 && buttons.every(button => {
+                button.focus({preventScroll: true});
+                const b = button.getBoundingClientRect();
+                const top = document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2);
+                return document.activeElement !== button && !button.contains(top);
+            })"""), size
         assert count_visible_screen_controls(page) == 1
+    check_choices(page, touch)
+    check_split_aim(page, touch)
     training = check_practice(page, touch)
     resize(page, *((640, 360) if touch else (1366, 768)))
     check_match(page, touch, training)
@@ -538,7 +842,8 @@ def check_preferences(page, base):
       localStorage.setItem('unrelated_data', 'private');
       localStorage.setItem('star_core_arena_best_kills', '7');
       localStorage.setItem('star_core_arena_career_v1', JSON.stringify({
-        v: 1, matches: 3, wins: 2, heroExp: {'4': 50}, unlocked: ['first_win']
+        v: 1, matches: 3, wins: 2, heroExp: {'4': 50, '19': 105},
+        heroMatches: {'4': 1, '19': 2}, heroWins: {'4': 1, '19': 1}, unlocked: ['first_win']
       }));
     """)
     page.locator('#btn-career').tap()
@@ -559,6 +864,19 @@ def check_preferences(page, base):
     assert '3 场' in page.locator('#stat-star-core-arena').text_content()
     page.locator('#wake-play').uncheck()
     page.goto(base + GAME)
+    page.locator('.core-mod-btn[data-mod="1"]').tap()
+    page.locator('#btn-career').tap()
+    page.locator('.career-pilot').first.wait_for()
+    assert page.locator('.career-pilot strong').all_text_contents() == ['乘黄', '应龙']
+    assert '2 场 1 胜' in page.locator('.career-pilot').first.inner_text()
+    assert '熟练度 105' in page.locator('.career-pilot').first.inner_text()
+    assert count_visible_screen_controls(page) == 1
+    check_hit(page, '#btn-career-close')
+    page.locator('.career-pilot').first.tap()
+    assert page.locator('#overlay-career').is_hidden()
+    assert page.locator('.hero-card.selected strong').inner_text() == '乘黄'
+    assert page.locator('.core-mod-btn[aria-checked="true"]').get_attribute('data-mod') == '1'
+    assert page.evaluate(APP + '.world.state !== "playing"')
     page.locator('#btn-start').tap()
     page.wait_for_timeout(200)
     assert page.evaluate('locks') == 0
@@ -687,17 +1005,25 @@ def check_portal(browser, base):
     page.goto(base)
     assert page.locator('h1').count() == 1
     assert page.locator('a.demo').evaluate('a => a.href') == base + GAME + '?demo=1'
-    for width, height in [(320, 568), (360, 640), (390, 844), (768, 1024), (1366, 768), (640, 360)]:
+    for width, height in [(320, 568), (360, 640), (390, 844), (768, 1024), (1366, 768), (640, 360), (480, 320), (800, 320)]:
         resize(page, width, height)
         for selector in ['a.card-link', '.demo', '#map-open', '#backup-open']:
             check_hit(page, selector)
         assert page.evaluate('[...document.images].every(i => i.complete && i.naturalWidth > 0)')
         page.locator('#map-open').tap()
         page.locator('#map-overlay polygon').wait_for()
-        for mode, label in [('lane', '外塔'), ('boss', '穷奇'), ('river', '弱水')]:
+        page.locator('#arena-info').evaluate("d => Promise.all(d.getAnimations().map(a => a.finished))")
+        fixed = page.locator('[data-view=river]').bounding_box()
+        for mode, label in [('lane', '外塔'), ('boss', '穷奇'), ('brush', '草丛'), ('river', '弱水')]:
             control = '[data-view=' + mode + ']'
             check_hit(page, control)
             page.locator(control).tap()
+            assert page.locator('.map-views').evaluate('''el => Array.from(el.children).every(b =>
+                b.offsetWidth >= 44 && b.offsetHeight >= 44)''')
+            assert page.locator('#arena-info').evaluate('d => d.scrollHeight === d.clientHeight')
+            after = page.locator('[data-view=river]').bounding_box()
+            assert all(abs(fixed[attr] - after[attr]) < 1 for attr in ('x', 'y', 'width', 'height'))
+            assert page.locator('#map-note [data-layer=' + mode + ']').is_visible()
             labels = page.locator('#map-overlay').text_content()
             assert label in labels
             if mode == 'lane':
@@ -705,6 +1031,13 @@ def check_portal(browser, base):
                 assert page.locator('#map-overlay polyline').count() == 3
                 assert all(labels.count(name) == 6 for name in ('内塔', '外塔'))
                 assert all(labels.count(name) == 5 for name in ('上路', '中路', '下路'))
+            if mode == 'brush':
+                assert page.locator('#map-overlay [data-bush]').count() == 6
+                assert '普攻伏击' in page.locator('#map-note').inner_text()
+            if mode == 'river':
+                assert page.locator('#map-overlay [data-gate]').count() == 2
+                assert '烛龙岸' in labels and '穷奇岸' in labels
+                assert '直接走过不会传送' in page.locator('#map-note').inner_text()
             if mode == 'boss':
                 assert all(labels.count(name) == 2 for name in ('灌灌', '狌狌'))
                 assert '烛龙' in labels and '12 秒' in page.locator('#map-note').inner_text()

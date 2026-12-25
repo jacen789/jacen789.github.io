@@ -1,5 +1,8 @@
+import { attackCountdown } from '../core/math.js';
+import { towerCover, isTankingTower } from '../core/siege.js';
+import { canSiegeFrom } from '../core/lanes.js';
 import { teamPalette } from '../core/roster.js';
-import { CAMP_LABELS, fangControl, frontTower, hasSiegeWave, protectsJade } from '../core/battle-guide.js';
+import { CAMP_LABELS, fangControl, frontTower, protectsJade } from '../core/battle-guide.js';
 import { damageMinion, nearestMinion, stepLane } from './minions.js';
 import {
   ARENA_BASES,
@@ -34,6 +37,7 @@ export function initArenaStructures(world) {
     laserTargetX: def.x,
     laserTargetY: def.y,
     lastTargetId: null,
+    tankId: null,
     targetHeatStacks: 0,
     heatResetTimer: 0,
     lockedTargetId: null,
@@ -184,6 +188,11 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
     return { destroyed: false, dmg: 0 };
   }
   const attacker = attackerId ? world.getMechById?.(attackerId) : null;
+  // Projectiles and fixed fields use the feet at release, never the
+  // impact point or the owner's position after returning to cover.
+  if (attackerId != null && !canSiegeFrom(struct, opts.origin ?? attacker, opts.skillId)) {
+    return { destroyed: false, dmg: 0 };
+  }
   if (attacker && attacker.team === struct.team) {
     return { destroyed: false, dmg: 0 };
   }
@@ -191,13 +200,16 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
     return { destroyed: false, dmg: 0 };
   }
 
+  // The eagle's ultimate bypasses distance, never tower protection.
+  const cover = struct.kind === 'turret' ? towerCover(world, struct) : null;
+  if (struct.kind === 'turret' && !cover) return { destroyed: false, dmg: 0 };
   const modDmgMult = attacker ? (CORE_MODULES[attacker.coreMod]?.dmgMult || 1) : 1;
   const tyrantMult = (attacker?.tyrantBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG?.tyrantDmgMult || 1.22) : 1;
 
   let scaled = amount * modDmgMult * tyrantMult;
   if (!world.duelMode && world.overdrivePhaseActive) scaled *= 1.6;
   let shielded = false;
-  if (struct.kind === 'turret' && !hasSiegeWave(struct, world.minions)) {
+  if (cover === 'hero') {
     shielded = true;
     scaled *= .35;
   } else if (struct.kind === 'base' && isBaseShielded(world, struct.team)) {
@@ -252,6 +264,7 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
     struct.hp = 0;
     struct.destroyed = true;
     struct.lockedTargetId = null;
+    struct.tankId = null;
     struct.targetHeatStacks = 0;
     const opened = unseal && !frontTower(world.structures, struct.team, struct.lane);
     announceStructure(world, struct, opened ? 'unseal' : 'breach');
@@ -402,21 +415,26 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
   return { killed: !camp.alive, dmg };
 }
 
+// Both sides need the same cue. Guests observe the host's phase flag,
+// never a local countdown or a second hit point calculation.
+export function announceClosingPhase(world) {
+  world.showBanner?.(world.duelMode ? '决胜 · 首领强化，灵玉不再回血'
+    : '决胜 · 灵玉停止回血，建筑多受六成伤害', '#f59e0b', 3);
+  world.pushSound?.('bossSpawn');
+  for (const camp of world.neutrals || []) {
+    if (camp && (camp.kind === 'tyrant' || camp.kind === 'overlord')) {
+      world.addMinimapPing?.(camp.x, camp.y, camp.color || '#f59e0b', 34, 1.8);
+    }
+  }
+}
+
 export function stepStructuresAndNeutrals(world, dt) {
   if (!world || world.state !== 'playing' || !(dt > 0)) return;
 
-  // 0. 180s Arena Overdrive Phase transition
   const overdriveSec = world.usedSoloAssist && !world.duelMode ? 120 : COMBAT_DEPTH_CONFIG?.overdrivePhaseSec ?? 180;
   if ((world.simTime || 0) >= overdriveSec && !world.overdrivePhaseActive) {
     world.overdrivePhaseActive = true;
-    world.showBanner?.(world.duelMode ? '灵力涌动 · 烛龙与穷奇强化'
-      : '决胜 · 灵玉停回血，建筑多受六成伤害', '#f59e0b', 3.0);
-    world.pushSound?.('bossSpawn');
-    for (const camp of world.neutrals || []) {
-      if (camp && (camp.kind === 'tyrant' || camp.kind === 'overlord')) {
-        world.addMinimapPing?.(camp.x, camp.y, camp.color || '#f59e0b', 34, 1.8);
-      }
-    }
+    announceClosingPhase(world);
   }
 
   // 1. Fountain zones: ally high-speed regen + debuff cleanse; enemy fountain high-DPS defense laser
@@ -492,7 +510,8 @@ export function stepStructuresAndNeutrals(world, dt) {
       if (!s) continue;
       updateStructureCue(s, false, dt);
       if (s.combatDelay > 0) s.combatDelay = Math.max(0, s.combatDelay - dt);
-      if (s.atkCd > 0) s.atkCd = Math.max(0, s.atkCd - dt);
+      const nextAttack = attackCountdown(s.atkCd, dt);
+      s.atkCd = Math.max(0, nextAttack);
       if ((s.heatResetTimer || 0) > 0) {
         s.heatResetTimer = Math.max(0, s.heatResetTimer - dt);
         if (s.heatResetTimer === 0) {
@@ -505,11 +524,14 @@ export function stepStructuresAndNeutrals(world, dt) {
         continue;
       }
 
-      if (s.kind === 'base' && s.combatDelay <= 0 && s.hp < s.maxHp && (world.duelMode || !world.overdrivePhaseActive)) {
+      if (s.kind === 'base' && s.combatDelay <= 0 && s.hp < s.maxHp && !world.overdrivePhaseActive) {
         const regen = s.regenRate ?? 6;
         s.hp = Math.min(s.maxHp, s.hp + regen * dt);
       }
 
+      // Dropping the last tank closes the opening immediately, even
+      // between shots. Heat and the initial warning keep their own clocks.
+      if (s.tankId != null && !isTankingTower(world, s)) s.tankId = null;
       const range = s.attackRange || (s.kind === 'base' ? 310 : 270);
       const r2 = range * range;
       const protectR2 = (range + protectPad) * (range + protectPad);
@@ -517,7 +539,7 @@ export function stepStructuresAndNeutrals(world, dt) {
       let bestScore = Infinity;
 
       for (const e of world.mechs || []) {
-        if (!e || e.dead || e.team === s.team || isMechIntangible(e)) continue;
+        if (!e || e.team === s.team || isMechIntangible(e, s.tankId === e.id)) continue;
         const dx = e.x - s.x;
         const dy = e.y - s.y;
         const d2 = dx * dx + dy * dy;
@@ -557,13 +579,14 @@ export function stepStructuresAndNeutrals(world, dt) {
             s.targetHeatStacks = 0;
           }
           s.lastTargetId = target.id;
+          if (s.kind === 'turret') s.tankId = target.kind === 'minion' ? null : target.id;
           s.heatResetTimer = heatReset;
 
           const baseDmg = s.attackDmg || (s.kind === 'base' ? 26 : 20);
           const dmg = Math.round(baseDmg * (1 + (s.targetHeatStacks || 0) * heatStep));
           showStructureBeam(s, target.x, target.y);
           if (world.duelMode) world.pushNetFx('towerShot', -1, target.x, target.y, i);
-          s.atkCd = s.attackInterval || 0.95;
+          s.atkCd = Math.max(0, (s.attackInterval || 0.95) + nextAttack);
           if (target.kind === 'minion') damageMinion(world, target, dmg, s.team);
           else damageMech(
             world,

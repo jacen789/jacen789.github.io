@@ -1,3 +1,4 @@
+import { evolvedArt } from './beast-arts.js';
 import {
   ARENA_OBSTACLES,
   CONTROL_TUNING,
@@ -15,9 +16,12 @@ import { clamp, clampRayEnd, normalizeAngle, raycastWallHit, solveBallisticInter
 import { dashRange, traceDisplacement } from './valley.js';
 import { getMechTier, isSameTeam } from './roster.js';
 
-export function isMechIntangible(mech) {
+// The shell's brief recovery blocks damage without shedding a tower
+// already tanked. Respawning, teleporting and phasing always break it.
+export function isMechIntangible(mech, holdingTower = false) {
   if (!mech || mech.dead) return true;
-  return (mech.ghostTimer || 0) > 0 || (mech.spawnProtectTimer || 0) > 0;
+  return mech.ghostTimer > 0 || mech.spawnProtectTimer > 0 ||
+    (!holdingTower && mech.shellGuardTimer > 0);
 }
 
 export function findAutoAimAngle(world, caster, maxRange = 580, projSpeed = 0) {
@@ -84,6 +88,11 @@ export function applyMagneticAimAssist(world, caster, angle, maxRange = 560, pro
   return assisted;
 }
 
+export function basicShotRadius(unit, attack) {
+  const enhanced = unit.attackCombo >= 2 || unit.spellbladeTimer > 0;
+  return (attack.radius || 7) + (enhanced ? 2 : 0);
+}
+
 // A fan shares one launch point. Its arrows diverge only after launch.
 export function shotOrigin(caster, angle, basic = false) {
   const offset = HEAD_R + (basic ? 6 : 8);
@@ -93,10 +102,15 @@ export function shotOrigin(caster, angle, basic = false) {
   };
 }
 
-export function shotEnd(world, start, angle, range, radius, wallPierce, margin = 12) {
+export function shotEnd(world, start, angle, range, radius, wallPierce, margin = 12, casterTeam = null) {
   const ray = clampRayEnd(start.x, start.y, angle, range, WORLD_W, WORLD_H, margin);
   const solid = wallPierce ? null : world.obstacles || ARENA_OBSTACLES;
-  return raycastWallHit(start.x, start.y, angle, ray.len, solid, radius * .45);
+  const path = raycastWallHit(start.x, start.y, angle, ray.len, solid, radius * .45);
+  // Basic shots and the fish’s fan stop on opposing buildings.
+  if (casterTeam == null || !world.structures?.length) return path;
+  const buildings = world.structures.filter(s => !s.destroyed && s.team !== casterTeam);
+  const contact = raycastWallHit(start.x, start.y, angle, path.dist, buildings, radius);
+  return contact.hit ? contact : path;
 }
 
 // The five blades begin on either side of the beast. Clip the fan at
@@ -132,14 +146,23 @@ export function fireSteps(world, caster, skill, angle) {
   return points;
 }
 
-export function huntingTarget(world, caster, range) {
+// Dragging favours a 60-degree sector. If it is empty retain the same
+// safe fallback as a tap. Health and distance break ties inside it.
+export function directionPenalty(caster, target, angle) {
+  if (!Number.isFinite(angle)) return 0;
+  if (target === caster) return 2;
+  const bearing = Math.atan2(target.y - caster.y, target.x - caster.x);
+  return Math.abs(normalizeAngle(bearing - angle)) <= Math.PI / 6 ? 0 : 2;
+}
+
+export function huntingTarget(world, caster, range, angle = null) {
   let prey = null;
   let best = Infinity;
   let distance = Infinity;
   for (const unit of world.mechs) {
     if (isSameTeam(unit, caster) || isMechIntangible(unit) || world.isMechStealthedFrom?.(unit, caster.team)) continue;
     const d = Math.hypot(unit.x - caster.x, unit.y - caster.y);
-    const ratio = unit.hp / unit.maxHp;
+    const ratio = unit.hp / unit.maxHp + directionPenalty(caster, unit, angle);
     if (d > range || ratio > best || (ratio === best && d >= distance)) continue;
     prey = unit;
     best = ratio;
@@ -150,30 +173,31 @@ export function huntingTarget(world, caster, range) {
 
 // Read one short stride at cast time. No tracking after the warning
 // appears. The prey can double back, even when the eagle is behind rock.
-export function huntingPoint(world, caster, range, skill) {
-  const prey = huntingTarget(world, caster, range);
+export function huntingPoint(world, caster, range, skill, angle = null) {
+  const prey = huntingTarget(world, caster, range, angle);
   if (!prey) return null;
   const step = Math.min(prey.lastSpeed || 0, MECH_BASE_SPEED) * skill.lead;
   if (step <= 0) return { x: prey.x, y: prey.y };
-  const angle = Math.atan2(prey.dirY, prey.dirX);
-  return traceDisplacement(world, prey, Number.isFinite(angle) ? angle : prey.angle || 0, step);
+  const stride = Math.atan2(prey.dirY, prey.dirX);
+  return traceDisplacement(world, prey, Number.isFinite(stride) ? stride : prey.angle || 0, step);
 }
 
 // One voice carries beyond the circle. A single recipient and the shortest
 // valid hop keep the guide unambiguous even in a team fight.
-export function songRelay(world, caster, radius) {
+export function songRelay(world, caster, radius, angle = null) {
   let pick = null;
   for (const ally of world.mechs) {
     if (ally.dead || !isSameTeam(ally, caster) || ally.hp >= ally.maxHp ||
         Math.hypot(ally.x - caster.x, ally.y - caster.y) <= radius) continue;
     const ratio = ally.hp / ally.maxHp;
-    if (pick && ratio > pick.ratio) continue;
+    const cost = ratio + directionPenalty(caster, ally, angle);
+    if (pick && cost > pick.cost) continue;
     for (const via of world.mechs) {
       if (via === caster || via.dead || !isSameTeam(via, caster) ||
           Math.hypot(via.x - caster.x, via.y - caster.y) > radius) continue;
       const gap = Math.hypot(via.x - ally.x, via.y - ally.y);
-      if (gap > radius || (pick && ratio === pick.ratio && gap >= pick.gap)) continue;
-      pick = { via, ally, ratio, gap };
+      if (gap > radius || (pick && cost === pick.cost && gap >= pick.gap)) continue;
+      pick = { via, ally, ratio, gap, cost };
     }
   }
   return pick;
@@ -189,10 +213,24 @@ export function getSkillAimSpec(mech, slot = 2, world = null) {
   if (!sk) return { shape: 'aura', range: 220, spread: 0, color: '#38bdf8', directional: false, projSpeed: 0, blastRadius: 0, teamRadius: 0 };
   const color = sk.color || HERO_ROSTER[hIdx]?.main || '#38bdf8';
 
+  if (sk.aim) {
+    const base = evolvedArt(sk, tier);
+    const art = base.coiledRange && mech?.tailReadyTimer > 0
+      ? { ...base, range: base.coiledRange, push: base.coiledPush, coiled: true }
+      : base;
+    const directional = art.aim !== 'aura';
+    const range = art.range || art.dashDist || Math.max(art.radius || 0, art.teamRadius || 0);
+    return {
+      shape: art.dashDist ? 'dash' : directional ? 'line' : 'aura', art, range,
+      spread: art.spread || 0, color, directional, projSpeed: 0, blastRadius: art.radius || 0,
+      teamRadius: art.teamRadius || 0, wallPass: !!art.wallPass, kind: art.kind, id: art.id,
+    };
+  }
   if (s === 2) {
     const id = sk.id;
     if (id === 'sniper') {
-      return { shape: 'line', range: Math.round((SKILL_CONFIG.sniperRange || 760) * scale), spread: 0, color, directional: true, projSpeed: 0, blastRadius: 0, teamRadius: 0, wallPierce: true, id };
+      return { shape: 'line', range: Math.round((SKILL_CONFIG.sniperRange || 760) * scale),
+        radius: Math.round((SKILL_CONFIG.sniperWidth || 16) * scale), spread: 0, color, directional: true, projSpeed: 0, blastRadius: 0, teamRadius: 0, wallPierce: true, id };
     }
     if (id === 'barrage') {
       const count = tier.barrageCount || SKILL_CONFIG.barrageCount || 3;
@@ -226,11 +264,10 @@ export function getSkillAimSpec(mech, slot = 2, world = null) {
   const blastRadius = Math.round((sk.pulseRadius || sk.radius || sk.slashRadius || 0) * scale);
   const teamRadius = Math.round((sk.teamRadius || 0) * scale);
   if (sk.kind === 'current' || sk.kind === 'hunting_cry' || sk.kind === 'mine_cluster') {
-    const directional = sk.kind !== 'hunting_cry';
     const range = sk.range ? Math.round(sk.range * scale) : sk.stride;
-    return { shape: sk.kind === 'current' ? 'line' : 'aura', range, spread: 0, color, directional,
+    return { shape: sk.kind === 'current' ? 'line' : 'aura', range, spread: 0, color, directional: true,
       projSpeed: sk.speed || 0, blastRadius: sk.kind === 'hunting_cry' ? sk.radius : blastRadius,
-      teamRadius: 0, wallPierce: !directional, id: sk.id };
+      teamRadius: 0, wallPierce: sk.kind === 'hunting_cry', id: sk.id };
   }
   if (sk.kind === 'volley') {
     const count = sk.id === 'barrage_q' ? (tier.barrageCount || sk.count || 3) : (sk.count || 1);
@@ -247,12 +284,35 @@ export function getSkillAimSpec(mech, slot = 2, world = null) {
     return { shape: 'dash', range: dashRange(world, mech, sk), spread: 0, color, directional: true, projSpeed: 0, blastRadius, teamRadius, kind: sk.kind, id: sk.id, wallPass: Boolean(sk.wallPass) };
   }
   const auraR = Math.round((sk.pulseRadius || sk.radius || sk.teamRadius || 240) * scale);
-  return { shape: 'aura', range: auraR, spread: 0, color, directional: false, projSpeed: 0, blastRadius, teamRadius, wallPierce: false, kind: sk.kind, id: sk.id };
+  return { shape: 'aura', range: auraR, spread: 0, color, directional: sk.kind === 'chorus', projSpeed: 0, blastRadius, teamRadius, wallPierce: false, kind: sk.kind, id: sk.id };
 }
 
-export function tacticalDirection(world, caster, skill, aimAngle = null) {
+// Both the preview and the cast use this bearing. Targeted skills
+// face the selected footprint, not the uncorrected stick angle.
+export function planCast(world, caster, skill, input = null) {
+  const manual = Number.isFinite(input) ? normalizeAngle(input) : null;
+  const bearing = p => p ? Math.atan2(p.y - caster.y, p.x - caster.x) : manual;
+  if (skill.kind === 'hunting_cry') {
+    const range = Math.round(skill.range * getMechTier(caster).scale);
+    const prey = huntingPoint(world, caster, range, skill, manual);
+    return { angle: bearing(prey), prey };
+  }
+  if (skill.kind === 'chorus') {
+    const radius = Math.round(skill.teamRadius * getMechTier(caster).scale);
+    const relay = songRelay(world, caster, radius, manual);
+    return { angle: bearing(relay?.ally), relay };
+  }
+  if (skill.id === 'barrage' || skill.id === 'sniper') {
+    const { range } = getSkillAimSpec(caster, 2, world);
+    return planSalvo(world, caster, range, skill.id === 'sniper', manual);
+  }
+  if (skill.id === 'decoy') return { angle: manual ?? findAutoAimAngle(world, caster, 520) };
+  return { angle: tacticalDirection(world, caster, skill, manual) };
+}
+
+function tacticalDirection(world, caster, skill, aimAngle) {
   const volley = skill.kind === 'volley' || skill.kind === 'current';
-  if (!(volley || skill.dashDist || skill.kind === 'mine_cluster')) return caster.angle || 0;
+  if (!(volley || skill.dashDist || skill.kind === 'mine_cluster')) return aimAngle;
   const speed = volley ? (skill.speed || SKILL_CONFIG.barrageSpeed || 740) : 0;
   const range = skill.dashDist ? dashRange(world, caster, skill)
     : Math.round((skill.range || skill.stride || 540) * getMechTier(caster).scale);
@@ -260,8 +320,24 @@ export function tacticalDirection(world, caster, skill, aimAngle = null) {
   return volley && caster.kind !== 'bot' ? applyMagneticAimAssist(world, caster, aimAngle, range, speed) : aimAngle;
 }
 
-// Both the first preview and subsequent shots use this search. A moving
-// target can change between shots. A manual aim applies to the first only.
+// Finish crossing the current footprint before turning for another
+// pass. Only automatic movement uses this. Manual direction stays free.
+export function phaseThroughAngle(mech, target) {
+  if (mech.ghostContactId != null && target.id === mech.ghostContactId) {
+    return Math.atan2(mech.dirY, mech.dirX);
+  }
+  return Math.atan2(target.y - mech.y, target.x - mech.x);
+}
+
+// The first round and its preview use the skill stick. Subsequent
+// rounds may be steered with the attack stick, independently of gait.
+export function planSalvo(world, caster, range, sniper, manual, previousAngle) {
+  if (Number.isFinite(manual)) return { angle: manual, targetId: null };
+  const target = salvoTarget(world, caster, range, sniper);
+  if (!target) return { angle: previousAngle ?? caster.angle ?? 0, targetId: null };
+  return { angle: Math.atan2(target.y - caster.y, target.x - caster.x), targetId: target.id };
+}
+
 export function salvoTarget(world, caster, range, sniper) {
   let best = null;
   let gap = range + (sniper ? 120 : 80);
@@ -272,8 +348,15 @@ export function salvoTarget(world, caster, range, sniper) {
     const dx = unit.x - caster.x, dy = unit.y - caster.y;
     const d = Math.hypot(dx, dy);
     if (d <= 10 || d >= gap) continue;
-    if (!sniper && caster.kind === 'bot' &&
-        Math.abs(normalizeAngle(Math.atan2(dy, dx) - (caster.angle || 0))) > .65) continue;
+    if (!sniper) {
+      // The centre feather must have a clear path to the near edge
+      // of the target. An enemy behind a ridge cannot steal the volley.
+      const angle = Math.atan2(dy, dx);
+      const start = shotOrigin(caster, angle);
+      const radius = SKILL_CONFIG.barrageRadius;
+      const end = shotEnd(world, start, angle, range, radius, false, 12, team);
+      if (end.dist + HEAD_R + radius < Math.hypot(unit.x - start.x, unit.y - start.y)) continue;
+    }
     best = unit;
     gap = d;
   }

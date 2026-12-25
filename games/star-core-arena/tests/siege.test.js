@@ -1,0 +1,718 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {
+  ARENA_NEUTRAL_CAMPS, ARENA_OBSTACLES, ARENA_TURRETS, BEAST_SPACING, HEAD_R,
+  HERO_ROSTER, WORLD_W, WORLD_H, laneHalfWidth,
+} from '../js/core/constants.js';
+import { canSiegeFrom, lanePoint, laneProjection } from '../js/core/lanes.js';
+import { shotEnd, shotOrigin } from '../js/core/skill-targeting.js';
+import { lineBlockedByWalls } from '../js/core/math.js';
+import { SimulationWorld } from '../js/engine/world.js';
+import { damageMinion, deployFormation } from '../js/engine/minions.js';
+import { battleGoal } from '../js/core/battle-guide.js';
+import { isTankingTower, towerCover, siegeHint } from '../js/core/siege.js';
+import { damageStructure, getTeamTurret, stepStructuresAndNeutrals } from '../js/engine/objectives.js';
+import { performBasicAttack, getBasicAttackConfig, selectBasicAim } from '../js/engine/basic-attack.js';
+import { stepBarrageArrows, stepSniperBeams, queueSniperShot } from '../js/engine/projectiles.js';
+import { dropBlazeMine, detonateBlazeMine } from '../js/engine/hazards.js';
+import { stepBeastSkills } from '../js/engine/beast-skills.js';
+import { stepGroundSkills } from '../js/engine/ground-skills.js';
+import { activateHeroSkill } from '../js/engine/skills.js';
+import { assistPilot } from '../js/engine/solo-assist.js';
+import { sceneForTeam } from '../js/render/team-view.js';
+
+const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+test('the stone verge belongs only to its own lane, including both widened central approaches', () => {
+  for (const tower of ARENA_TURRETS) {
+    const { lane, team } = tower;
+    const { along } = laneProjection(tower, lane, team);
+    for (const ahead of [-160, 0, 170]) {
+      const centre = lanePoint(lane, team, along + ahead);
+      const verge = laneHalfWidth(lane, centre) + HEAD_R;
+      for (const side of [-1, 1]) {
+        const lastStep = lanePoint(lane, team, along + ahead, side * verge);
+        const wild = lanePoint(lane, team, along + ahead, side * (verge + 1));
+        assert.ok(canSiegeFrom(tower, lastStep), tower.id);
+        assert.equal(canSiegeFrom(tower, wild), false, tower.id);
+        assert.equal(canSiegeFrom(tower, wild, 'sniper_e'), false);
+      }
+    }
+    for (const camp of ARENA_NEUTRAL_CAMPS) assert.equal(canSiegeFrom(tower, camp), false);
+  }
+});
+
+test('each flank has a clear opening outside both tower circles, two turns and a recessed screen', () => {
+  const routes = [
+    p => p,
+    ([x, y]) => [WORLD_W - x, WORLD_H - y],
+    ([x, y]) => [WORLD_W - y, WORLD_H - x],
+    ([x, y]) => [y, x],
+  ];
+  for (const transform of routes) {
+    const blocked = (from, to, clearance = BEAST_SPACING / 2) =>
+      lineBlockedByWalls(...transform(from), ...transform(to), ARENA_OBSTACLES, clearance);
+    const mouth = [478, 1360];
+    const turn = [622, 1360];
+    const [x, y] = transform([210, 1360]);
+    assert.ok(ARENA_TURRETS.every(s => distance(s, { x, y }) > s.attackRange + BEAST_SPACING / 2));
+    assert.ok(ARENA_NEUTRAL_CAMPS.every(camp => {
+      const [x, y] = transform(turn);
+      return distance(camp, { x, y }) > camp.r + BEAST_SPACING;
+    }));
+    for (const shift of [-BEAST_SPACING / 2, BEAST_SPACING / 2]) {
+      assert.equal(blocked([210, 1360 + shift], [635, 1360 + shift]), false);
+    }
+    assert.equal(blocked(mouth, turn), false);
+    assert.ok(blocked(mouth, [840, 1360]));
+    for (const flank of [1080, 1630]) assert.ok(blocked([210, flank], [622, flank], 0));
+    // Trace a full body past the screen to the river and, via the camp,
+    // around the end of the diagonal wall onto the central causeway.
+    const river = [turn, [622, 1080], [895, 1080], [965, 820]];
+    const camp = [turn, [634, 1590], [662, 1810], [823, 1850], [885, 1915]];
+    for (const path of [river, camp]) for (let i = 1; i < path.length; i++) {
+      assert.equal(blocked(path[i - 1], path[i]), false);
+    }
+  }
+});
+
+function setup(heroIdx, team = 1, wave = true) {
+  const w = new SimulationWorld();
+  const me = w.startSolo({ heroIdx, team, assist: true, aiEnabled: false });
+  const tower = getTeamTurret(w, 1 - team, team ? 'top' : 'bottom');
+  const ally = w.mechs.find(m => m !== me && m.team === team);
+  w.mechs = [me];
+  w.structures = [tower];
+  w.minions = [];
+  w.nextWave = Infinity;
+  if (wave) deployFormation(w, team, laneProjection(tower, tower.lane, team).along - 120, tower.lane);
+  w.neutrals = [];
+  const sign = team ? 1 : -1;
+  const wild = { x: tower.x + 185 * sign, y: tower.y };
+  const stone = { x: tower.x, y: tower.y + 185 * sign };
+  Object.assign(me, wild, { spawnProtectTimer: 0, targetAngle: .71 });
+  return { w, me, tower, sign, wild, stone, ally };
+}
+
+function advance(w, seconds = 1) {
+  for (let i = 0; i < seconds * 60; i++) {
+    stepBarrageArrows(w, 1 / 60);
+    stepSniperBeams(w, 1 / 60);
+    stepGroundSkills(w, 1 / 60);
+    stepBeastSkills(w, 1 / 60);
+  }
+}
+
+test('every beast needs the lane for basic attacks, including manual melee, assisted fire and wall-piercing arrows', () => {
+  for (const hero of HERO_ROSTER) for (const side of [0, 1]) {
+    const { w, me, tower, sign, stone } = setup(hero.idx, side);
+    const { range, speed, wallPierce } = getBasicAttackConfig(me);
+    const pick = () => selectBasicAim(w, me, range, speed, wallPierce).angle;
+    assert.equal(pick(), .71);
+    assistPilot(w, me, .02);
+    assert.equal(me.attackCd, 0, hero.name);
+    me.attackCombo = 2;
+    assert.ok(performBasicAttack(w, me, sign > 0 ? Math.PI : 0));
+    // Crossing the verge after release must not smuggle an arrow onto the lane.
+    Object.assign(me, stone);
+    advance(w);
+    assert.equal(tower.hp, tower.maxHp, hero.name);
+    assert.equal(me.siegeDamage || 0, 0);
+    assert.equal(me.starCharge || 0, 0);
+    assert.equal(tower.underAttackCd || 0, 0);
+    assert.equal(pick(), -sign * Math.PI / 2);
+    me.attackCd = 0;
+    assert.ok(performBasicAttack(w, me));
+    advance(w);
+    assert.ok(tower.hp < tower.maxHp, hero.name);
+  }
+});
+
+test('tower checks follow the original shot, rock, stream, blast, quills and trap through a sidestep', () => {
+  for (const [heroIdx, slot] of [[8, -1], [10, 0], [4, 0], [5, 0], [11, 2], [5, -2]]) {
+    for (const fromRoad of [true, false]) {
+      const { w, me, tower, wild, stone } = setup(heroIdx);
+      const start = fromRoad ? stone : wild;
+      const end = fromRoad ? wild : stone;
+      if (heroIdx === 10 && !fromRoad) {
+        // The manually aimed rock lands at full range through a wall.
+        start.x = tower.x + 450;
+      }
+      Object.assign(me, start);
+      const aim = Math.atan2(tower.y - me.y, tower.x - me.x);
+      if (slot === -2) dropBlazeMine(w, tower, me.id);
+      else if (slot === -1) assert.ok(performBasicAttack(w, me, aim));
+      else assert.ok(activateHeroSkill(w, me, slot, aim));
+      Object.assign(me, end);
+      if (slot === -2) detonateBlazeMine(w, w.blazeZones.pop());
+      advance(w);
+      assert.equal(tower.hp < tower.maxHp, fromRoad, [heroIdx, slot, fromRoad].join('/'));
+    }
+  }
+});
+
+test('only the eagle’s ultimate can siege beyond a ridge with a wave present', () => {
+  for (const team of [0, 1]) for (const slot of [0, 2]) {
+    const { w, me, tower, sign } = setup(1, team);
+    me.x = tower.x + sign * 452;
+    assert.ok(lineBlockedByWalls(me.x, me.y, tower.x, tower.y, w.obstacles));
+    assert.equal(damageStructure(w, tower, 90, me.id, { wallPierce: true }).dmg, 0);
+    const angle = sign > 0 ? Math.PI : 0;
+    assert.ok(performBasicAttack(w, me, angle));
+    advance(w);
+    assert.equal(tower.hp, tower.maxHp);
+    assert.ok(activateHeroSkill(w, me, slot, angle));
+    if (slot === 2) queueSniperShot(w, me);
+    advance(w);
+    assert.equal(tower.hp < tower.maxHp, slot === 2, 'skill ' + slot);
+  }
+});
+
+test('all twenty basic attacks respect the lock circle even with an escort, on both sides', () => {
+  for (const { idx, name } of HERO_ROSTER) for (const side of [0, 1]) {
+    const { w, me, tower, sign } = setup(idx, side);
+    const y = tower.y + sign * (tower.attackRange + 1);
+    Object.assign(me, { x: tower.x, y, attackCombo: 2, spellbladeTimer: 2 });
+    assert.equal(towerCover(w, tower), 'wave');
+    assert.equal(canSiegeFrom(tower, me), false);
+    assert.equal(selectBasicAim(w, me, 1000).angle, .71);
+    assistPilot(w, me, .01);
+    assert.equal(me.attackCd, 0, name);
+    assert.ok(performBasicAttack(w, me, -sign * Math.PI / 2));
+    me.y -= 2 * sign;
+    advance(w);
+    assert.equal(tower.hp, tower.maxHp, name);
+    assert.equal(tower.underAttackCd, 0);
+    assert.equal(me.starCharge || 0, 0);
+    me.y += sign;
+    assert.equal(canSiegeFrom(tower, me), true);
+    assert.equal(selectBasicAim(w, me, 1000).angle, -sign * Math.PI / 2);
+  }
+});
+
+test('across all sixty skills only Long Rainbow can hurt a tower without ever entering its circle', () => {
+  for (const { idx, name } of HERO_ROSTER) for (const slot of [0, 1, 2]) {
+    const { w, me, tower, sign } = setup(idx, slot % 2);
+    w.practice = { scene: 'siege' };
+    w.soloAssist = false;
+    const aim = -sign * Math.PI / 2;
+    Object.assign(me, { x: tower.x, y: tower.y + sign * (tower.attackRange + 42),
+      angle: aim, targetAngle: aim, moveThrottle: 0 });
+    for (const guard of w.minions) guard.cooldown = Infinity;
+    assert.equal(towerCover(w, tower), 'wave');
+    assert.ok(activateHeroSkill(w, me, slot, aim), name);
+    // Charges and leaps must be allowed to move the caster into real danger.
+    let entered = false;
+    for (let frame = 0; frame < 24 * 7 && !tower.destroyed; frame++) {
+      w.simulate(1 / 24);
+      entered ||= distance(me, tower) <= tower.attackRange;
+      if (!entered && me.siegeDamage) break;
+    }
+    const exception = idx === 1 && slot === 2;
+    assert.equal(!entered && me.siegeDamage > 0, exception, name + ' slot ' + slot);
+  }
+});
+
+test('clearing a wave interrupts active beams, mines, salvos and heat until the tower actually hits back', () => {
+  for (const idx of [1, 5, 8, 13]) for (const team of [0, 1]) {
+    const { w, me, tower, sign } = setup(idx, team);
+    w.practice = { scene: 'siege' };
+    w.soloAssist = false;
+    const aim = -sign * Math.PI / 2;
+    Object.assign(me, { x: tower.x, y: tower.y + sign * (idx === 1 ? 350 : 145),
+      angle: aim, targetAngle: aim, moveThrottle: 0 });
+    assert.ok(activateHeroSkill(w, me, 2, aim));
+    for (let frame = 0; frame < 90; frame++) w.simulate(1 / 60);
+    const dealt = me.siegeDamage;
+    assert.ok(dealt > 0);
+    for (const soldier of w.minions) damageMinion(w, soldier, 1000, tower.team);
+    assert.equal(towerCover(w, tower), null);
+    let tookHit = false;
+    for (let frame = 0; frame < 270 && !me.dead; frame++) {
+      w.simulate(1 / 60);
+      tookHit ||= tower.tankId === me.id;
+      if (!tookHit) assert.equal(me.siegeDamage, dealt);
+    }
+    assert.equal(tookHit, idx !== 1);
+    assert.equal(me.siegeDamage > dealt, idx !== 1);
+  }
+});
+
+test('the first warning can be dodged, but the last beast taking fire must stay targetable', () => {
+  for (const team of [0, 1]) {
+    const { w, me, ally, tower, sign, stone } = setup(8, team, false);
+    Object.assign(me, stone);
+    assert.equal(towerCover(w, tower), null);
+    assert.match(siegeHint(w, tower, me), /等兵/);
+    const hit = () => damageStructure(w, tower, 100, me.id).dmg;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      Object.assign(me, stone);
+      stepStructuresAndNeutrals(w, .03);
+      assert.equal(tower.lockedTargetId, me.id);
+      assert.equal(hit(), 0);
+      assert.equal(selectBasicAim(w, me, 450).angle, .71);
+      me.y = tower.y + sign * (tower.attackRange + 1);
+      stepStructuresAndNeutrals(w, .08);
+    }
+    assert.equal(me.hp, me.maxHp);
+    assert.equal(tower.hp, tower.maxHp);
+    assert.equal(tower.underAttackCd, 0);
+    Object.assign(ally, { x: tower.x + sign * 85, y: tower.y + sign * 75, shieldTimer: 2,
+      spawnProtectTimer: 0, shieldCharges: 1 });
+    w.mechs.push(ally);
+    stepStructuresAndNeutrals(w, .02);
+    assert.equal(tower.lockedTargetId, ally.id);
+    assert.equal(towerCover(w, tower), null);
+    stepStructuresAndNeutrals(w, tower.atkCd);
+    assert.equal(ally.shieldCharges, 0);
+    assert.equal(ally.hp, ally.maxHp);
+    assert.ok(isTankingTower(w, tower));
+    assert.equal(towerCover(w, tower), 'hero');
+    assert.equal(hit(), 0, 'a tank is not a range extension');
+    Object.assign(me, stone);
+    assert.ok(hit() > 0);
+    const hp = tower.hp;
+    assert.ok(performBasicAttack(w, me, -sign * Math.PI / 2));
+    const hold = ally.y;
+    ally.y = tower.y + sign * (tower.attackRange + 10);
+    advance(w);
+    assert.equal(tower.hp, hp, 'the tank left while the shot was travelling');
+    assert.equal(hit(), 0);
+    stepStructuresAndNeutrals(w, .05);
+    ally.y = hold;
+    assert.equal(hit(), 0, 'the same tank cannot return on the last hit');
+    stepStructuresAndNeutrals(w, tower.atkCd);
+    assert.equal(tower.tankId, ally.id);
+    for (const changes of [{ ghostTimer: 1 }, { spawnProtectTimer: 1 }, { dead: true }, { hp: 0 }]) {
+      const start = { ...ally };
+      Object.assign(ally, changes);
+      assert.equal(hit(), 0);
+      Object.assign(ally, start);
+    }
+  }
+});
+
+test('the eagle cannot chip an empty tower, and even a cross-map beam needs cover at impact', () => {
+  for (const team of [0, 1]) for (const slot of [0, 2]) {
+    for (const state of ['empty', 'lost', 'held']) {
+      const { w, me, tower, sign } = setup(1, team, state !== 'empty');
+      me.x = tower.x + sign * 451;
+      assert.ok(activateHeroSkill(w, me, slot, sign > 0 ? Math.PI : 0));
+      if (slot === 2) queueSniperShot(w, me);
+      if (state === 'lost') for (const soldier of w.minions) soldier.alive = false;
+      advance(w);
+      assert.equal(tower.hp < tower.maxHp, slot === 2 && state === 'held', [team, slot, state].join('/'));
+      if (tower.hp === tower.maxHp) {
+        assert.equal(tower.underAttackCd, 0);
+        assert.equal(me.siegeDamage || 0, 0);
+      }
+    }
+  }
+});
+
+test('a stream, mine, heat, quills and returning bolts cannot be planted outside to bypass the ring', () => {
+  for (const team of [0, 1]) {
+    for (const [idx, slot] of [[4, 0], [5, 0], [5, -2], [10, 0], [11, 0], [11, 2], [12, 0], [13, 0], [13, 2], [15, 2]]) {
+      const { w, me, tower, sign, stone } = setup(idx, team);
+      Object.assign(me, { x: tower.x, y: tower.y + sign * (tower.attackRange + 5) });
+      if (slot === -2) dropBlazeMine(w, tower, me.id);
+      else assert.ok(activateHeroSkill(w, me, slot, -sign * Math.PI / 2));
+      Object.assign(me, stone);
+      if (slot === -2) detonateBlazeMine(w, w.blazeZones.pop());
+      advance(w, 4);
+      assert.equal(tower.hp, tower.maxHp, [team, idx, slot].join('/'));
+    }
+  }
+});
+
+
+test('follow and bots wait for a real wave on all three roads, advance, then withdraw when it disappears', () => {
+  for (const aiEnabled of [false, true]) for (const team of [0, 1]) {
+    for (const [lane, heroIdx] of [['mid', 1], ['top', 2], ['bottom', 19]]) {
+      const w = new SimulationWorld();
+      const me = w.startSolo({ heroIdx, team, assist: true, aiEnabled });
+      if (!aiEnabled) w.toggleFollow();
+      const tower = getTeamTurret(w, 1 - team, lane);
+      const rim = laneProjection(tower, lane, team).along - tower.attackRange;
+      // Use a single drill seat so another unit cannot volunteer to tank.
+      w.practice = { scene: 'siege' };
+      w.mechs = [me];
+      w.neutrals = [];
+      w.minions = [];
+      w.nextWave = Infinity;
+      Object.assign(me, lanePoint(lane, team, rim - 190), { lane, spawnProtectTimer: 0 });
+      me.angle = me.targetAngle = Math.atan2(tower.y - me.y, tower.x - me.x);
+      const outside = () => distance(me, tower) > tower.attackRange;
+      const label = [lane, team, aiEnabled].join('/');
+      let wave = false;
+      for (let frame = 0; frame < 180; frame++) {
+        if (frame === 60) deployFormation(w, team, rim - 145, lane);
+        w.simulate(1 / 30);
+        wave ||= towerCover(w, tower) === 'wave';
+        if (!wave) {
+          assert.ok(outside(), label);
+          assert.equal(tower.hp, tower.maxHp);
+        }
+      }
+      assert.equal(outside(), false, label);
+      assert.ok(me.siegeDamage > 0, label);
+      assert.equal(me.hp, me.maxHp, label);
+      const before = tower.hp;
+      w.minions.length = 0;
+      for (let frame = 0; frame < 60; frame++) w.simulate(1 / 30);
+      assert.ok(outside(), label);
+      assert.equal(tower.hp, before, label);
+      assert.equal(tower.lockedTargetId, null, label);
+      if (!aiEnabled) {
+        me.moveThrottle = 1;
+        assert.equal(assistPilot(w, me, 1 / 30), null, 'the stick takes priority over waiting');
+      }
+    }
+  }
+});
+
+test('the approach cue teaches even the eagle to enter with the wave and reserves its exception for the wild', () => {
+  const { w, me, tower, sign, wild } = setup(1, 0);
+  Object.assign(me, { x: tower.x, y: tower.y + sign * (tower.attackRange + 48) });
+  assert.match(siegeHint(w, tower, me), /跟兵进圈/);
+  Object.assign(me, wild);
+  assert.match(siegeHint(w, tower, me), /长虹/);
+  me.skillCooldowns[2] = 4;
+  assert.match(siegeHint(w, tower, me), /石路/);
+});
+
+test('the eagle’s basic preview stops at the tower, but its piercing feather can hit a defender behind it', () => {
+  for (const team of [0, 1]) {
+    const { w, me, ally: defender, tower, sign } = setup(1, team, false);
+    const angle = -sign * Math.PI / 2;
+    Object.assign(me, { x: tower.x, y: tower.y + sign * (tower.attackRange + 3) });
+    Object.assign(defender, { x: tower.x, y: tower.y - sign * 125, team: tower.team,
+      lastSpeed: 0, spawnProtectTimer: 0, shieldTimer: 0, shieldCharges: 0 });
+    w.mechs.push(defender);
+    const hp = defender.hp;
+    const cfg = getBasicAttackConfig(me);
+    const start = shotOrigin(me, angle, true);
+    const end = shotEnd(w, start, angle, cfg.range, cfg.radius, true, 12, team);
+    assert.equal(end.obstacle, tower);
+    assert.ok(Math.abs(distance(tower, end) - tower.r - cfg.radius) < .001);
+    assert.ok(performBasicAttack(w, me, angle));
+    advance(w);
+    assert.equal(defender.hp, hp);
+    assert.ok(activateHeroSkill(w, me, 0, angle));
+    advance(w);
+    assert.ok(defender.hp < hp);
+    assert.equal(tower.hp, tower.maxHp);
+    tower.destroyed = true;
+    assert.equal(shotEnd(w, start, angle, cfg.range, cfg.radius, true, 12, team).hit, false);
+  }
+});
+
+test('the live score gives a four-character cue and stops pointing into an empty tower', () => {
+  for (const team of [0, 1]) {
+    const { w, me, tower, sign } = setup(1, team);
+    Object.assign(me, { x: tower.x, y: tower.y + sign * (tower.attackRange + 120) });
+    const check = () => battleGoal(w.structures, me, w);
+    const wave = w.minions;
+    w.minions = [];
+    assert.equal(check().label, '等兵进圈');
+    assert.equal(check().wait, true);
+    w.minions = wave;
+    assert.equal(check().wait, false);
+    assert.equal(check().label, '跟兵进圈');
+    for (const soldiers of [wave, []]) for (const offset of [0, 170]) {
+      w.minions = soldiers;
+      me.x = tower.x + sign * offset;
+      for (const locked of [null, me.id]) for (const heat of [0, 2]) {
+        Object.assign(tower, { lockedTargetId: locked, targetHeatStacks: heat });
+        assert.ok(siegeHint(w, tower, me).length <= 4);
+      }
+    }
+  }
+});
+
+test('uncontested siege holds a steady shot until a warning, defender, lock or wave loss calls for movement', () => {
+  for (const team of [0, 1]) for (const kind of ['local', 'bot']) {
+    const w = new SimulationWorld();
+    const me = w.startSolo({ heroIdx: 1, team, aiEnabled: true });
+    const defender = w.mechs.find(m => m.team !== team);
+    const tower = getTeamTurret(w, 1 - team, team ? 'top' : 'bottom');
+    const sign = team ? 1 : -1;
+    w.mechs = [me];
+    w.neutrals = [];
+    w.minions = [];
+    deployFormation(w, team, laneProjection(tower, tower.lane, team).along - 120, tower.lane);
+    Object.assign(me, { kind, lane: tower.lane, x: tower.x, y: tower.y + sign * 232, spawnProtectTimer: 0 });
+    const aim = Math.atan2(tower.y - me.y, tower.x - me.x);
+    const plan = () => w.ai.decideForMech(w, me);
+    for (const facing of [aim, aim + Math.PI, aim - 1]) {
+      me.angle = facing;
+      const hold = plan();
+      assert.equal(hold.attack, true);
+      assert.equal(hold.throttle, 0);
+      assert.ok(Math.cos(hold.angle - aim) > .9999);
+    }
+    w.dives = [{ x: me.x, y: me.y, team: tower.team, radius: 90 }];
+    assert.equal(plan().throttle, 1);
+    w.dives.length = 0;
+    Object.assign(defender, { x: me.x, y: me.y - sign * 130, spawnProtectTimer: 0 });
+    w.mechs.push(defender);
+    assert.equal(plan().throttle, 1);
+    w.mechs.pop();
+    tower.lockedTargetId = me.id;
+    assert.equal(plan().throttle, 1);
+    tower.lockedTargetId = null;
+    assert.equal(plan().throttle, 0);
+    w.minions.length = 0;
+    assert.equal(plan().attack, false);
+    assert.equal(plan().throttle, 1);
+  }
+});
+
+test('automatic retreats escape the outer tower, the overlapping inner tower and the jade behind the parapet', () => {
+  // Start beside the diagonal wall, behind the outer tower, just
+  // outside the next ring and behind the wall in the jade's range.
+  for (const [x, y, inner] of [[1839, 1139, false], [1737, 1063, false], [1735, 951, false], [2003, 575, true]]) {
+    for (const team of [0, 1]) for (const mode of ['follow', 'ai', 'bot']) {
+      const w = new SimulationWorld();
+      const me = w.startSolo({ heroIdx: 2, team, assist: true, aiEnabled: mode === 'ai' });
+      w.practice = { scene: 'siege' };
+      w.mechs = [me];
+      w.minions = [];
+      w.neutrals = [];
+      w.nextWave = Infinity;
+      if (mode === 'follow') w.toggleFollow();
+      if (mode === 'bot') me.kind = 'bot';
+      if (inner) Object.assign(getTeamTurret(w, 1 - team), { hp: 0, destroyed: true });
+      const tower = getTeamTurret(w, 1 - team);
+      Object.assign(me, { x: team ? WORLD_W - x : x, y: team ? WORLD_H - y : y, lane: 'mid',
+        spawnProtectTimer: 0, skillCooldowns: [99, 99, 99] });
+      me.angle = me.targetAngle = Math.atan2(tower.y - me.y, tower.x - me.x);
+      const enemy = w.structures.filter(s => !s.destroyed && s.team !== team);
+      const threats = () => enemy.filter(s => distance(s, me) <= s.attackRange);
+      const initial = threats();
+      const label = [x, y, team, mode].join('/');
+      assert.equal(initial.length, inner ? 2 : 1, label);
+      let clear = false;
+      for (let n = 0; n < 24 * 4; n++) {
+        const { x: px, y: py } = me;
+        w.simulate(1 / 24);
+        assert.equal(lineBlockedByWalls(px, py, me.x, me.y, w.obstacles, HEAD_R - .5), false, label);
+        const live = threats();
+        assert.ok(live.every(s => initial.includes(s)), label);
+        if (!live.length) clear = true;
+        if (clear) assert.equal(live.length, 0, label);
+        assert.equal(me.dead, false, label);
+      }
+      assert.equal(clear, true, label);
+    }
+  }
+});
+
+test('each fireball hits its direct target once and still splashes its neighbours', () => {
+  for (const team of [0, 1]) for (const kind of ['tower', 'minion', 'camp', 'protected']) {
+    const { w, me, tower, sign } = setup(5, team, kind !== 'protected');
+    Object.assign(me, { x: tower.x, y: tower.y + sign * 168, coreMod: 1, spawnProtectTimer: 0 });
+    deployFormation(w, 1 - team, 620, tower.lane);
+    const [soldier, near, far] = w.minions.slice(-3);
+    const camp = { ...ARENA_NEUTRAL_CAMPS[0], alive: true };
+    const target = kind === 'minion' ? soldier : kind === 'camp' ? camp : tower;
+    Object.assign(near, { x: tower.x + sign * 76, y: tower.y + sign * 32 });
+    if (target !== tower) w.structures = [];
+    if (target === camp) w.neutrals = [camp];
+    Object.assign(target, { x: tower.x, y: tower.y, hp: 300, maxHp: 300 });
+    const adjacent = near.hp, distant = far.hp;
+    assert.ok(activateHeroSkill(w, me, 0, -sign * Math.PI / 2));
+    assert.deepEqual(w.barrageArrows.map(a => a.dmg), [27, 27]);
+    for (let n = 0; n < 24 && w.barrageArrows.length; n++) stepBarrageArrows(w, 1 / 24);
+    assert.equal(300 - target.hp, kind === 'protected' ? 0 : 54, kind);
+    assert.equal(adjacent - near.hp, 54, kind);
+    assert.equal(far.hp, distant);
+  }
+});
+
+test('the tower actually firing takes precedence over the route and two locks give one exit cue', () => {
+  for (const team of [0, 1]) {
+    const w = new SimulationWorld();
+    const me = w.startSolo({ heroIdx: 1, team });
+    const [outer, inner] = w.structures.filter(s => s.team !== team && s.lane === 'mid');
+    const check = () => {
+      const field = sceneForTeam(w, team);
+      return battleGoal(field.structures, field.mechs.find(m => m.id === me.id), field);
+    };
+    Object.assign(me, { x: (inner.x + outer.x) / 2, y: (inner.y + outer.y) / 2 });
+    assert.equal(check().target.id, outer.id);
+    inner.lockedTargetId = me.id;
+    assert.equal(check().target.id, inner.id);
+    assert.equal(check().label, '红线锁定');
+    assert.equal(check().wait, true);
+    outer.lockedTargetId = me.id;
+    assert.equal(check().label, '撤出双塔');
+    outer.destroyed = true;
+    inner.targetHeatStacks = 1;
+    assert.equal(check().label, '出圈避塔');
+    inner.lockedTargetId = null;
+    assert.equal(check().label, '等兵进圈');
+  }
+});
+
+test('a flank behind intact towers does not cross the outer ring or turn back into the inner ring', () => {
+  for (const team of [0, 1]) for (const mode of ['follow', 'ai', 'bot']) {
+    const w = new SimulationWorld();
+    const me = w.startSolo({ heroIdx: 2, team, assist: true, aiEnabled: mode === 'ai' });
+    w.practice = { scene: 'siege' };
+    w.mechs = [me];
+    w.minions = [];
+    w.neutrals = [];
+    w.nextWave = Infinity;
+    if (mode === 'follow') w.toggleFollow();
+    if (mode === 'bot') me.kind = 'bot';
+    const [outer, inner] = w.structures.filter(s => s.team !== team && s.lane === 'mid');
+    const sign = team ? 1 : -1;
+    Object.assign(me, { lane: 'mid', x: inner.x + 82 * sign, y: inner.y,
+      spawnProtectTimer: 0, skillCooldowns: [99, 99, 99] });
+    me.angle = me.targetAngle = team ? Math.PI : 0;
+    let last = null, safe = false;
+    for (let n = 0; n < 24 * 5; n++) {
+      const { x, y } = me;
+      w.simulate(1 / 24);
+      assert.ok(distance(me, outer) > outer.attackRange);
+      if (safe) assert.ok(distance(me, inner) > inner.attackRange);
+      safe ||= distance(me, inner) > inner.attackRange;
+      if (Math.hypot(me.x - x, me.y - y) <= 1) continue;
+      const angle = Math.atan2(me.y - y, me.x - x);
+      if (last != null) assert.ok(Math.cos(angle - last) >= -.88, 'reversed on the rim');
+      last = angle;
+    }
+    assert.ok(safe && !me.dead);
+    assert.equal(outer.hp, outer.maxHp);
+    // When the lane finally opens the wait must not persist.
+    Object.assign(outer, { hp: 0, destroyed: true });
+    deployFormation(w, team, laneProjection(inner, 'mid', team).along - 140, 'mid');
+    for (let n = 0; n < 24 * 3 && !me.siegeDamage; n++) w.simulate(1 / 24);
+    assert.ok(me.siegeDamage > 0, [mode, team].join('/'));
+  }
+});
+
+function startLaneApproach(team, mode, heroIdx, lane, x, y) {
+  const w = new SimulationWorld();
+  const me = w.startSolo({ heroIdx, team, assist: true, aiEnabled: mode === 'ai' });
+  if (mode === 'follow') w.toggleFollow();
+  if (mode === 'bot') me.kind = 'bot';
+  // Isolate normal movement, without a portal, rush, enemy or extra wave.
+  w.practice = { scene: 'siege' };
+  w.mechs = [me];
+  w.minions = [];
+  w.neutrals = [];
+  w.portals = [];
+  w.nextWave = Infinity;
+  Object.assign(me, { lane, x: team ? x : WORLD_W - x, y: team ? y : WORLD_H - y,
+    skillCooldowns: [99, 99, 99], spawnProtectTimer: 0 });
+  me.targetAngle = me.angle = team ? 2.5 : 2.5 - Math.PI;
+  const tower = getTeamTurret(w, 1 - team, lane);
+  const guns = w.structures.filter(s => s.team !== team && !s.destroyed);
+  return { w, me, tower, guns };
+}
+
+test('returning from the other jungle reaches the chosen wave without waiting beneath an unrelated tower', () => {
+  for (const team of [0, 1]) for (const mode of ['bot', 'ai']) {
+    const lane = team ? 'top' : 'bottom';
+    const { w, me, tower, guns } = startLaneApproach(team, mode, 18, lane, 1339, 2365);
+    for (let i = 0; i < 24 * 21; i++) {
+      const { x, y } = me;
+      w.simulate(1 / 24);
+      assert.ok(guns.every(s => distance(me, s) > s.attackRange));
+      assert.ok(!lineBlockedByWalls(x, y, me.x, me.y, w.obstacles, HEAD_R - .5));
+    }
+    assert.ok(distance(me, tower) < tower.attackRange + 70);
+    assert.ok(!me.siegeDamage);
+    deployFormation(w, team, laneProjection(tower, lane, team).along - 140, lane);
+    for (let i = 0; i < 24 * 4 && !me.siegeDamage; i++) w.simulate(1 / 24);
+    assert.ok(me.siegeDamage > 0);
+  }
+});
+
+test('the approach around a ridge and the retreat to firing distance both respect the next gun', () => {
+  for (const team of [0, 1]) for (const mode of ['follow', 'ai', 'bot']) {
+    for (const [hero, x, y] of [[2, 1110, 2050], [10, 1055, 1785]]) {
+      const { w, me, tower, guns } = startLaneApproach(team, mode, hero, 'mid', x, y);
+      me.angle = me.targetAngle = Math.atan2(tower.y - me.y, tower.x - me.x);
+      deployFormation(w, team, laneProjection(tower, tower.lane, team).along - 140, tower.lane);
+      for (let i = 0; i < 24 * 5; i++) {
+        w.simulate(1 / 24);
+        assert.ok(guns.every(s => s === tower || distance(me, s) > s.attackRange));
+      }
+      assert.ok(me.siegeDamage > 0 && tower.hp < tower.maxHp);
+    }
+  }
+});
+
+test('holding fire and countering the first tower hit produces the same close finish across frame rates', () => {
+  for (const team of [0, 1]) {
+    const damage = [];
+    for (const rate of [20, 24, 30, 60, 120]) {
+      const { w, me, tower, sign } = setup(8, team, false);
+      w.practice = { scene: 'siege' };
+      w.soloAssist = false;
+      const aim = -sign * Math.PI / 2;
+      Object.assign(me, { x: tower.x, y: tower.y + sign * 225, angle: aim, targetAngle: aim, moveThrottle: 0 });
+      w.setBasicAttackHold(true, me, aim);
+      let fired = false;
+      for (let frame = 0; frame < 7 * rate && !me.dead; frame++) {
+        if (!fired && towerCover(w, tower)) {
+          assert.equal(towerCover(w, tower), 'hero');
+          assert.ok(me.hp < me.maxHp);
+          fired = activateHeroSkill(w, me, 2, aim);
+        }
+        if (!fired) assert.equal(tower.hp, tower.maxHp);
+        w.advanceFrame(1 / rate);
+      }
+      assert.ok(fired && me.dead && !tower.destroyed);
+      const dealt = tower.maxHp - tower.hp;
+      assert.ok(dealt > 0 && dealt < tower.maxHp / 3);
+      assert.equal(towerCover(w, tower), null);
+      damage.push(dealt);
+    }
+    assert.equal(new Set(damage).size, 1, damage.join(', '));
+  }
+});
+
+test('the turtle charges the tower head on and holds one shield in reserve as the wave breaks', () => {
+  for (const team of [0, 1]) for (const bot of [false, true]) {
+    const w = new SimulationWorld();
+    const me = w.startSolo({ heroIdx: 2, team, assist: true, aiEnabled: !bot });
+    const tower = getTeamTurret(w, 1 - team, 'top');
+    const rim = laneProjection(tower, 'top', team).along - tower.attackRange;
+    w.practice = { scene: 'siege' };
+    w.mechs = [me];
+    w.nextWave = Infinity;
+    w.neutrals = [];
+    w.minions = [];
+    if (bot) me.kind = 'bot';
+    Object.assign(me, lanePoint('top', team, rim - 190), { lane: 'top', spawnProtectTimer: 0 });
+    me.angle = me.targetAngle = Math.atan2(tower.y - me.y, tower.x - me.x);
+    let charged = false;
+    for (let frame = 0; frame < 330; frame++) {
+      if (frame === 120) deployFormation(w, team, rim - 145, 'top');
+      w.simulate(1 / 60);
+      if (me.dashTimer > 0) {
+        const toTower = Math.atan2(tower.y - me.y, tower.x - me.x);
+        assert.ok(Math.cos(me.castAimAngle - toTower) > .99);
+        charged = true;
+      }
+    }
+    assert.ok(charged && me.siegeDamage > 0);
+    assert.ok(distance(me, tower) > tower.attackRange / 2);
+    w.minions.length = 0;
+    let blocked = false;
+    for (let frame = 0; frame < 90; frame++) {
+      w.simulate(1 / 60);
+      blocked ||= tower.tankId === me.id && me.shellGuardTimer > 0;
+    }
+    assert.ok(blocked);
+    assert.equal(me.hp, me.maxHp);
+    assert.ok(distance(me, tower) > tower.attackRange);
+    assert.ok(me.skillCooldowns[1] > 0);
+    assert.equal(me.skillCooldowns[2], 0);
+    assert.ok(!(me.abilityWindup > 0));
+  }
+});

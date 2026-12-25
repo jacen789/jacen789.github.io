@@ -1,5 +1,6 @@
 // Delayed attacks mark a footprint on the ground. Fired shots carry their
 // own shadow, so their flight reads independently of the terrain texture.
+import { SKILL_CONFIG } from '../core/constants.js';
 import { GROUND_SCALE, projectileHeight } from '../core/valley.js';
 import { INK, beam, disk, halo, polygon, stand } from './space.js';
 
@@ -48,6 +49,60 @@ function flyingScale(ctx, hostile, outline, compact) {
   ctx.lineWidth = 1.7;
   ctx.stroke();
   polygon(ctx, [-8, 0, 4, -5, 12, -2, 2, 0], '#e7ff90');
+}
+
+// Small silhouettes sit inside the common team trail. No extra particles
+// or ground rings for a basic attack. A third shot has the larger tip.
+function drawBasic(ctx, skill, color, heavy) {
+  const rim = '#fff9df';
+  if (!heavy) ctx.scale(.77, .77);
+  if (skill === 'stone') {
+    polygon(ctx, [-9, -4, -3, -9, 6, -7, 11, 0, 4, 8, -6, 6], '#765849', rim, 1.8);
+    polygon(ctx, [-6, -3, 0, -7, 7, -4, 1, 0, -5, 1], color);
+  } else if (skill === 'quill' || skill === 'sniper') {
+    polygon(ctx, [-22, 0, -5, -5, 17, 0, -5, 5], color, rim, 1.6);
+    polygon(ctx, [-6, 0, -17, -8, -22, -5, -16, 0, -22, 5, -17, 8], skill === 'quill' ? '#50323a' : color, rim);
+  } else if (skill === 'barrage') {
+    polygon(ctx, [-17, -9, 0, -8, 11, 0, 0, 8, -17, 9, -10, 0], color, rim, 1.8);
+    polygon(ctx, [-16, -1, 7, 0, -16, 1], rim);
+  } else if (skill === 'venom' || skill === 'drought') {
+    // Paired fangs close in front. Twin bodies join at the head instead.
+    for (const side of [-1, 1]) {
+      const wing = skill === 'venom' ? side : -side;
+      polygon(ctx, [-20, 10 * wing, -2, side, 12, 0, -3, 8 * side],
+        color, rim, 1.6);
+    }
+    if (skill === 'drought') disk(ctx, 5, 0, 6, '#ffb234', rim, 1.5);
+  } else if (skill === 'coil' || skill === 'ghost' || skill === 'hunt') {
+    polygon(ctx, [-24, -2, 1, -8, 14, -3, 2, 4, -17, 7, -6, 1], color, rim, 1.7);
+    if (skill === 'hunt') polygon(ctx, [-12, 10, 9, 3, 13, 6, -3, 11], rim);
+  } else {
+    if (skill === 'longevity' || skill === 'dance' || skill === 'frenzy') {
+      const span = skill === 'dance' ? 13 : 10;
+      polygon(ctx, [-21, -span, 1, -7, 8, 0, 1, 7, -21, span, -6, 0], color, rim, 1.5);
+    }
+    disk(ctx, 2, 0, 8, color, rim, 1.8);
+    disk(ctx, 4, -2, 2.7, '#fff');
+  }
+}
+
+export function drawShotContacts(ctx, flares, view) {
+  for (const f of flares) {
+    if (f.kind !== 'contact' || !view.inView(f.x, f.y, 160)) continue;
+    // The corresponding snapshot can still be in the interpolation buffer.
+    if (view.world.barrageArrows.some(a => a.aaHeroIdx === f.aaHeroIdx && a.ownerTeam === f.ownerTeam)) continue;
+    const t = f.life / f.maxLife;
+    const dx = Math.cos(f.angle), dy = Math.sin(f.angle) * GROUND_SCALE;
+    const span = Math.max(20, Math.hypot(dx, dy) * f.distance);
+    ctx.save();
+    stand(ctx, f.x, f.y, 29);
+    ctx.rotate(Math.atan2(dy, dx));
+    ctx.globalAlpha = Math.min(1, t * 1.4);
+    polygon(ctx, [-span * t, 0, -2, -4, 6, 0, -2, 4], f.ownerTeam === view.team ? '#76edff' : '#ff4c38');
+    ctx.scale(.55 + .45 * t, .55 + .45 * t);
+    drawBasic(ctx, f.aaHero, f.color, f.empowered);
+    ctx.restore();
+  }
 }
 
 export function drawBarrageArrows(ctx, arrows, view) {
@@ -100,6 +155,8 @@ export function drawBarrageArrows(ctx, arrows, view) {
       ctx.lineWidth = 1.8;
       ctx.stroke();
       polygon(ctx, [-25, -6, -8, -7, 10, -1, -3, -3], '#fffdf5');
+    } else if (a.aaHero) {
+      drawBasic(ctx, a.aaHero, main, heavy);
     } else if (style === 'aa_orb' || style === 'aa_bolt') {
       disk(ctx, 2, 0, heavy ? 8 : 5.7, main, '#fff8d5', 1.8);
       disk(ctx, 4, -1, 2.5, '#fff');
@@ -120,13 +177,29 @@ export function drawSniperBeams(ctx, beams, view) {
     const enemy = shot.ownerTeam !== view.team;
     const color = enemy ? '#ff4a38' : '#63e5ff';
     const waiting = !shot.fired && shot.windup > 0;
-    const progress = waiting ? 1 - shot.windup / (shot.maxWindup || .45) : 1;
+    const progress = waiting ? 1 - shot.windup / (shot.maxWindup || SKILL_CONFIG.sniperWindup) : 1;
     const lift = 22 / GROUND_SCALE;
     ctx.save();
     if (waiting) {
-      ctx.setLineDash([12, 9]);
-      ctx.lineDashOffset = -view.time * 60;
-      beam(ctx, x1, y1, x2, y2, color, 4.2, .89);
+      const locked = shot.windup <= SKILL_CONFIG.sniperLockTail;
+      if (locked) {
+        // The narrow centre shows the angle. At lock, tint the actual
+        // width on the ground, leaving the feet visible underneath.
+        ctx.save();
+        ctx.lineCap = 'round';
+        ctx.lineWidth = 2 * (shot.width || SKILL_CONFIG.sniperWidth);
+        ctx.strokeStyle = color;
+        ctx.globalAlpha *= enemy ? .23 : .14;
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.restore();
+      } else {
+        ctx.setLineDash([12, 9]);
+        ctx.lineDashOffset = -view.time * 60;
+      }
+      beam(ctx, x1, y1, x2, y2, color, locked ? 5 : 4.2, .89);
       ctx.setLineDash([]);
       const px = x1 + (x2 - x1) * progress;
       const py = y1 + (y2 - y1) * progress;

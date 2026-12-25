@@ -1,3 +1,4 @@
+import { drawChangedGround, drawFieldWarnings } from './spell-fields.js';
 import { drawBlazeZones, drawDives, drawStreams } from './ground-effects.js';
 import { drawCastFlares, drawShockwaves, drawVfxArcs } from './effects.js';
 import { protectsJade } from '../core/battle-guide.js';
@@ -30,6 +31,7 @@ export function drawBattlefield(ctx, w, view) {
   const bursts = w.shockwaves?.filter(s => inView(s.x, s.y, 180)).length || 0;
   view.crowded = active >= 7 || bursts >= 5;
   if (w.streams?.length) drawStreams(ctx, w.streams, view);
+  if (w.zones?.length) drawChangedGround(ctx, w.zones, view);
   drawFieldObjects(ctx, w, view);
   view.towers = [protectsJade(w.structures, 0), protectsJade(w.structures, 1)];
   for (const s of w.structures) {
@@ -64,7 +66,7 @@ export function drawBattlefield(ctx, w, view) {
     drawFootprint(ctx, hero, view);
     if (m === local) heroes.unshift(hero);
     else heroes.push(hero);
-    const patient = !hero.self && w.practice?.scene === 'river' && local?.ownSkill === 'greed';
+    const patient = !hero.self && w.practice?.scene === 'river' && ['greed', 'dance', 'longevity'].includes(local?.ownSkill);
     if ((hero.enemy || patient) && !(m.ghostTimer > 0)) addTarget(view, m, hero.height + 32, 31 * hero.size);
     bodies.push({ depth: m.y + hero.height * GROUND_SCALE / RISE_SCALE, draw: drawHero, body: hero });
   }
@@ -77,6 +79,7 @@ export function drawBattlefield(ctx, w, view) {
   if (w.blazeZones?.length) drawBlazeZones(ctx, w.blazeZones, view);
   if (w.castFlares?.length) drawCastFlares(ctx, w.castFlares, view);
   for (const m of view.visible) drawWarnings(ctx, m, view);
+  if (w.zones?.length) drawFieldWarnings(ctx, w.zones, view);
   if (w.dives?.length) drawDives(ctx, w.dives, view);
   bodies.sort((a, b) => a.depth - b.depth);
   // A near jumper can pass in front of the pilot. Fade the part of its

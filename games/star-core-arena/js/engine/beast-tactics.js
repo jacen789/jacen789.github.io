@@ -1,0 +1,164 @@
+import { evolvedArt } from '../core/beast-arts.js';
+import { planArt } from '../core/art-targets.js';
+import { inTowerRing } from '../core/lanes.js';
+import { needsTowerShield, towerCover } from '../core/siege.js';
+import { getMechTier, skillCooldown } from '../core/roster.js';
+import { pointToSegmentDistSq } from '../core/math.js';
+import { isOnWater } from '../core/valley.js';
+
+// Steering judges a moving path. Coiling exposes a stationary beast instead.
+function safeToCoil(me, threats) {
+  const covers = zone => Math.hypot(me.x - zone.x, me.y - zone.y) <= zone.r + 42;
+  if (threats.bossAoes?.some(covers) || threats.mineZones.some(covers)) return false;
+  if (threats.structureHazards?.some(h => h.laserR > 0 && Math.hypot(me.x - h.x, me.y - h.y) <= h.laserR)) return false;
+  return !threats.arrows.some(a =>
+    pointToSegmentDistSq(me.x, me.y, a.x, a.y, a.nx2, a.ny2) <= (a.r + 16) ** 2);
+}
+
+// Test the landing rather than the victim: a body may stop a rush
+// outside the circle, while a leap can clear the front line entirely.
+function exposedDive(world, me, point) {
+  return world.structures?.some(s => s.kind === 'turret' && !s.destroyed && s.team !== me.team &&
+    inTowerRing(s, point) && (s.lockedTargetId === me.id || !towerCover(world, s)));
+}
+
+// Bots use the same visible targets and three buttons as a person.
+// Reserve the second half of a combo until its field is active.
+export function chooseBeastArt(world, me, kit, plan, threats, steering, wall, objective, danger) {
+  const tier = getMechTier(me);
+  const q = evolvedArt(kit[0], tier), e = evolvedArt(kit[1], tier), f = evolvedArt(kit[2], tier);
+  const [first, second, last] = me.skillCooldowns;
+  const foe = plan.nearestOpp;
+  const d = foe && !foe.intangible ? plan.nearestOppDist : Infinity;
+  const target = objective && (wall || d > 480) ? objective : d < 550 ? foe : objective;
+  if (target === objective && target) wall = false;
+  const range = target ? Math.hypot(me.x - target.x, me.y - target.y) : Infinity;
+  const angle = target ? Math.atan2(target.y - me.y, target.x - me.x) : null;
+  const hp = me.hp / Math.max(1, me.maxHp);
+  const close = d < 220;
+  const threatened = danger || (hp < .42 && close);
+  const ready = !(me.dashTimer > 0 || me.castAnimTimer > 0);
+  const canQ = ready && first <= 0;
+  const canE = ready && second <= 0;
+  const canF = ready && last <= 0;
+  let ally;
+  const careReach = Math.max(330, e.teamRadius || 0, f.teamRadius || 0);
+  for (const a of threats.allies) {
+    if (a.hpPct < (ally?.hpPct ?? .84) && a.dist < careReach) ally = a;
+  }
+  const disengage = d < 380 && (hp < .35 || (hp < .55 && foe.hpPct > .75 && !ally && danger));
+  const areas = world.zones || [];
+  const sees = type => areas.some(z => z.kind === type && z.team === me.team && z.delay <= 0);
+  let slot = -1;
+  let settle = false;
+  let aim = angle;
+
+  if (me.abilityWindup > 0) slot = 2;
+  else if (ready) switch (me.ownSkill) {
+    case 'stone':
+      if (canE && d < 177) { slot = 1; aim = angle + Math.PI; }
+      else if (canQ && range <= q.range) slot = 0;
+      else if (canF && d <= f.range && !wall) slot = 2;
+      else if (canE && threatened && sees('bank')) { slot = 1; aim = null; }
+      break;
+    case 'quill':
+      if (canQ && range <= q.range && !wall) slot = 0;
+      else if (canF && d < f.range && !wall && (sees('pin') || d < 280)) slot = 2;
+      else if (canE && (d < e.radius || (d < 420 && sees('recall')))) {
+        slot = 1;
+        aim = close ? angle + Math.PI : steering.angle;
+      }
+      break;
+    case 'venom':
+      if (canQ && range <= q.range && !wall) slot = 0;
+      else if (canE && d < e.radius && (isOnWater(world, foe) || d < 162)) slot = 1;
+      else if (canF && d <= f.range && !wall && !areas.some(z => z.kind === 'marsh' && z.team === me.team && z.delay > 0)) slot = 2;
+      break;
+    case 'drought':
+      if (canE && d < e.range && isOnWater(world, foe)) slot = 1;
+      else if (canQ && range <= q.range && !wall) {
+        slot = 0;
+        if (target === foe) aim = null;
+      } else if (canF && d <= f.range && !wall) slot = 2;
+      else if (canE && range < e.range && !wall) slot = 1;
+      break;
+    case 'warden': {
+      const inReach = canF && d <= f.radius;
+      const pressed = inReach && (hp < .43 || (ally?.hpPct < .4 && ally.dist < e.radius) ||
+        threats.enemies?.some(u => !u.intangible && u.id !== foe.id && u.dist <= f.radius));
+      const finish = inReach && !foe.shield && foe.hpPct <= .16;
+      // Give a lone catch time to take a follow-up. Don't send a fleeing
+      // opponent to safety or drag fresh attackers onto an injured ally.
+      const justHooked = first > skillCooldown(q, me) - 1.65;
+      if (finish || pressed) slot = 2;
+      else if (canE && (needsTowerShield(world, me, e.teamRadius) ||
+        (threatened && d < 340) || (d < 350 && ally && ally.dist < e.radius))) slot = 1;
+      else if (canQ && range < q.range && !wall && !sees('gate')) slot = 0;
+      else if (canE && d < e.radius + 40) slot = 1;
+      else if (inReach && !justHooked) slot = 2;
+      break;
+    }
+    case 'flood': {
+      const wet = foe && isOnWater(world, foe);
+      const spring = areas.some(z => z.artId === 'flood_e' && z.team === me.team && z.delay > 0);
+      if (canE && range <= e.range && !wall && (!wet || !canQ)) slot = 1;
+      else if (canQ && !wall && range < q.dashDist + q.radius * .63 && !spring) slot = 0;
+      // Do not wash a target out of a spring before the horns connect.
+      else if (canF && !spring && range <= f.range && !wall &&
+        (!close || threatened || foe.hpPct < .38 || target === objective)) slot = 2;
+      break;
+    }
+    case 'coil':
+      if (canE && disengage) { slot = 1; aim = angle + Math.PI; }
+      else if (canQ && me.tailReadyTimer > 0 && range <= q.coiledRange && !wall) slot = 0;
+      else if (canF && d < f.radius) slot = 2;
+      else if (canQ && !wall && range <= q.range) slot = 0;
+      else if (canQ && !wall && !threatened && hp > .5 && target === foe &&
+        d > q.range && d <= q.coiledRange && safeToCoil(me, threats)) settle = true;
+      else if (canE && !wall && !disengage && d < 440 && (d < 279 || canQ) &&
+        !exposedDive(world, me, planArt(world, me, 1, angle, true).end)) slot = 1;
+      break;
+    case 'hunt': {
+      const incoming = canE && threats.arrows.some(a =>
+        Math.hypot(a.nx1 - me.x, a.ny1 - me.y) < e.radius + 45 || Math.hypot(a.x - me.x, a.y - me.y) <= e.radius);
+      // The leap selects the lowest health fraction, even behind a healthy
+      // frontliner. Use that exact footprint for both the chase and its risk.
+      const leap = canF && plan.nearestOppDist <= f.dashDist && planArt(world, me, 2, null, true);
+      const chase = leap?.target && leap.target.hp <= leap.target.maxHp * .5 &&
+        (hp >= .35 || leap.target.hp <= f.dmg) && !exposedDive(world, me, leap.end);
+      const bite = canQ && !wall && range < q.dashDist + q.radius * .6 &&
+        !exposedDive(world, me, planArt(world, me, 0, angle, true).end);
+      if (canE && (incoming || (threatened && close))) slot = 1;
+      else if (bite && target === foe && foe.hpPct <= .5) slot = 0;
+      else if (chase) slot = 2;
+      else if (canQ && disengage && foe.hpPct > .38) { slot = 0; aim = angle + Math.PI; }
+      else if (bite) slot = 0;
+      else if (canE && d < 310 && first > 1) slot = 1;
+      break;
+    }
+    case 'dance':
+      if (canE && (d <= e.radius || needsTowerShield(world, me, e.teamRadius) ||
+        (ally && ally.dist < e.teamRadius && (threatened || d < 450)))) slot = 1;
+      else if (canF && ((ally && ally.dist < f.teamRadius + 20) || d < f.radius)) slot = 2;
+      else if (canQ && (ally || (range < q.dashDist + 99 && !wall))) {
+        slot = 0;
+        if (ally) aim = Math.atan2(ally.y - me.y, ally.x - me.x);
+      }
+      break;
+    case 'longevity':
+      if (canQ && second > 0 && ally && ally.hpPct < .28 && ally.dist <= q.dashDist) {
+        slot = 0;
+        aim = null;
+      } else if (canE && Math.min(hp, ally?.hpPct ?? 1) < .51 && (danger || d < 490)) slot = 1;
+      else if (canF && ((ally && ally.dist < f.teamRadius && ally.hpPct < .66) || hp < .54)) slot = 2;
+      else if (canQ && (ally || d < 210 || (range < q.dashDist + 40 && !wall &&
+        (hp < .76 || target === objective || threats.allies.some(a => a.dist < 260))))) {
+        slot = 0;
+        if (ally) aim = ally.dist > q.dashDist ? Math.atan2(ally.y - me.y, ally.x - me.x) : null;
+        else if (hp < .52 || d < 166) aim = angle + Math.PI;
+      }
+      break;
+  }
+  if (slot === 2 && f.aim === 'prey') aim = null;
+  return { sk0: q, sk1: e, wantsS1: slot === 0, wantsS2: slot === 1, wantsUlt: slot === 2, aim, throttle: settle ? 0 : 1 };
+}

@@ -7,6 +7,7 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
+import { canTravel, portalAt } from '../core/battle-guide.js';
 import { settleFooting } from '../core/footing.js';
 import { clamp } from '../core/math.js';
 import { launchEchoes, steerEcho } from '../core/skill-targeting.js';
@@ -64,7 +65,7 @@ export function destroyDecoy(world, idx, color = '#38bdf8', excludeMechId = null
   world.spawnBurst(dc.x, dc.y, color || '#38bdf8', 14, 1, { shape: 'shard', secondary: '#e0f2fe' });
   emitShockwave(world, dc.x, dc.y, blastR, color || '#38bdf8', 'shadow', { radius: 12, alpha: .9, decay: 2.1 });
   const dcTeam = dc.team ?? world.getOwnerTeam(dc.owner);
-  const shardDmg = 20 + evo * 3;
+  const shardDmg = 12 + evo;
   const blastR2 = blastR * blastR;
   let hitAny = false;
   for (const target of [...world.mechs]) {
@@ -89,7 +90,7 @@ export function destroyDecoy(world, idx, color = '#38bdf8', excludeMechId = null
       }
     }
   }
-  if (evo >= 2) {
+  if (hitAny && evo >= 2) {
     const owner = world.getMechById(dc.owner);
     if (owner) growMech(world, owner, 1, 2);
   } else if (hitAny) {
@@ -112,7 +113,9 @@ export function dropBlazeMine(
 ) {
   const ownerTeam = Number.isInteger(forcedTeam) ? forcedTeam : world.getOwnerTeam(ownerId);
   const fuseVal = fuse || SKILL_CONFIG.blazeFuse;
+  const caster = world.getMechById(ownerId);
   world.blazeZones.push({
+    origin: caster && { x: caster.x, y: caster.y },
     x: tail.x,
     y: tail.y,
     r: radius,
@@ -164,7 +167,9 @@ export function detonateBlazeMine(world, z) {
 
   for (const target of [...world.mechs]) {
     if (!world.mechs.includes(target)) continue;
-    if (z.excludeMechId && target.id === z.excludeMechId) continue;
+    // A fireball has already resolved its direct hit, including a block.
+    // Its blast can still reach every other unit and structure.
+    if (target === z.directTarget) continue;
     if (target.id === z.owner || (target.team ?? TEAM_RED) === zTeam || isMechIntangible(target)) continue;
     const hit = getMineHit(target, z);
     if (!hit.head && hit.cutIdx < 0) continue;
@@ -194,15 +199,15 @@ export function detonateBlazeMine(world, z) {
   const blastR = (z.r || SKILL_CONFIG.blazeRadius) + HEAD_R;
   const blastR2 = blastR * blastR;
   for (const s of [...(world.structures || [])]) {
-    if (!s || s.destroyed || s.team === zTeam) continue;
+    if (!s || s === z.directTarget || s.destroyed || s.team === zTeam) continue;
     const sr = blastR + (s.r || 36);
     if ((s.x - z.x) ** 2 + (s.y - z.y) ** 2 <= sr * sr) {
-      damageStructure(world, s, baseDmg, z.owner, { ownerTeam: zTeam });
+      damageStructure(world, s, baseDmg, z.owner, { ownerTeam: zTeam, origin: z.origin });
       if (world.state !== 'playing') return;
     }
   }
   for (const camp of fieldTargets(world, zTeam)) {
-    if (!camp || !camp.alive) continue;
+    if (!camp || camp === z.directTarget || !camp.alive) continue;
     const cr = blastR + (camp.r || 28);
     if ((camp.x - z.x) ** 2 + (camp.y - z.y) ** 2 <= cr * cr) {
       damageFieldTarget(world, camp, baseDmg, z.owner, { ownerTeam: zTeam });
@@ -345,68 +350,51 @@ export function stepDecoys(world, dt) {
   }
 }
 
-export function tryPortal(world, mech) {
-  if (!world || !mech || mech.dead) return;
-  if (mech.kind !== 'bot' && world.portals && world.portals.length === 2 && world.portals[0].cd <= 0 && world.portals[1].cd <= 0) {
-    const portalHit = HEAD_R + SKILL_CONFIG.portalR - 6;
-    const portalHit2 = portalHit * portalHit;
-    for (let pIdx = 0; pIdx < 2; pIdx++) {
-      const entry = world.portals[pIdx];
-      const exit = world.portals[1 - pIdx];
-      const dx = mech.x - entry.x;
-      const dy = mech.y - entry.y;
-      if (Math.abs(dx) <= portalHit && Math.abs(dy) <= portalHit && dx * dx + dy * dy <= portalHit2) {
-        entry.cd = SKILL_CONFIG.portalCd;
-        exit.cd = SKILL_CONFIG.portalCd;
-        const ang = mech.angle;
-        const nx = clamp(exit.x + Math.cos(ang) * 58, 120, WORLD_W - 120);
-        const ny = clamp(exit.y + Math.sin(ang) * 58, 120, WORLD_H - 120);
-        if (typeof world.addShockwave === 'function') {
-          world.addShockwave(entry.x, entry.y, 118, entry.color, 'warp', { radius: 18, alpha: 0.94 });
-          world.addShockwave(nx, ny, 130, exit.color, 'warp', { radius: 18, alpha: 0.96 });
-        } else {
-          world.shockwaves.push({ x: entry.x, y: entry.y, radius: 18, maxRadius: 118, color: entry.color, style: 'warp', alpha: 0.94 });
-          world.shockwaves.push({ x: nx, y: ny, radius: 18, maxRadius: 130, color: exit.color, style: 'warp', alpha: 0.96 });
-        }
-        world.spawnBurst(entry.x, entry.y, entry.color, 14, 1, { shape: 'shard' });
-        world.spawnBurst(nx, ny, exit.color, 16, 1, { shape: 'shard' });
-        const entryX = mech.x, entryY = mech.y;
-        mech.x = nx;
-        mech.y = ny;
-        resolveObstacleCollision(mech, ARENA_OBSTACLES, { force: true });
-        if (world.structures) resolveStructureCollision(mech, world.structures, { force: true });
-        settleFooting(world, mech);
-        if (mech.landing) {
-          mech.landing.x += mech.x - entryX;
-          mech.landing.y += mech.y - entryY;
-        }
-        mech.spawnProtectTimer = Math.max(mech.spawnProtectTimer || 0, SKILL_CONFIG.portalProtect);
-        const safeMin = HEAD_R + 8;
-        const safeMaxX = WORLD_W - HEAD_R - 8;
-        const safeMaxY = WORLD_H - HEAD_R - 8;
-        if (mech.body.length === 0 && mech.trail && typeof mech.trail.clear === 'function' && typeof mech.trail.pushHead === 'function') {
-          mech.trail.clear();
-          mech.trail.pushHead(mech.x, mech.y);
-        } else {
-          mech.trail = resetMechTrail(mech.x, mech.y, ang, mech.body.length);
-          mech.trail.clampAll(safeMin, safeMaxX, safeMin, safeMaxY);
-        }
-        for (let k = 0; k < mech.body.length; k++) {
-          mech.body[k].x = clamp(mech.x - Math.cos(ang) * (k + 1) * SEG_SPACING, safeMin, safeMaxX);
-          mech.body[k].y = clamp(mech.y - Math.sin(ang) * (k + 1) * SEG_SPACING, safeMin, safeMaxY);
-        }
-        if (mech.id === world.localMechId) {
-          world.snapCameraToLocal();
-          world.pushShake(5, 0.16);
-          world.pushSound('warp');
-          world.pushVibrate(18);
-          world.addPopup(mech.x, mech.y, '云遁', '#38bdf8', 1.2, 1.25);
-        }
-        if (mech.playerId >= 0) {
-          world.pushNetFx('warp', mech.playerId, mech.x, mech.y);
-        }
-        break;
-      }
-    }
+// A missed window never queues a transfer. Even a protected arrival
+// must make room for a guard on the other side.
+export function tryPortal(world, mech, expectedId) {
+  if (world?.state !== 'playing') return false;
+  const entry = portalAt(world, mech);
+  if (!canTravel(mech, entry) || (expectedId !== undefined && entry.id !== expectedId)) return false;
+  const exit = world.portals[world.portals[0] === entry ? 1 : 0];
+  if (exit.cd > 0) return false;
+  entry.cd = exit.cd = SKILL_CONFIG.portalCd;
+  const ang = mech.angle;
+  mech.x = clamp(exit.x + Math.cos(ang) * 58, 120, WORLD_W - 120);
+  mech.y = clamp(exit.y + Math.sin(ang) * 58, 120, WORLD_H - 120);
+  resolveObstacleCollision(mech, ARENA_OBSTACLES, { force: true });
+  if (world.structures) resolveStructureCollision(mech, world.structures, { force: true });
+  settleFooting(world, mech);
+  world.addShockwave(entry.x, entry.y, 108, entry.color, 'warp', { radius: 18, alpha: .9 });
+  world.addShockwave(mech.x, mech.y, 108, exit.color, 'warp', { radius: 18, alpha: .9 });
+  world.spawnBurst(entry.x, entry.y, entry.color, 7, 1, { shape: 'shard' });
+  world.spawnBurst(mech.x, mech.y, exit.color, 8, 1, { shape: 'shard' });
+  mech.spawnProtectTimer = Math.max(mech.spawnProtectTimer || 0, SKILL_CONFIG.portalProtect);
+  const safeMin = HEAD_R + 8;
+  const safeMaxX = WORLD_W - HEAD_R - 8;
+  const safeMaxY = WORLD_H - HEAD_R - 8;
+  if (mech.body.length === 0 && mech.trail && typeof mech.trail.clear === 'function' && typeof mech.trail.pushHead === 'function') {
+    mech.trail.clear();
+    mech.trail.pushHead(mech.x, mech.y);
+  } else {
+    mech.trail = resetMechTrail(mech.x, mech.y, ang, mech.body.length);
+    mech.trail.clampAll(safeMin, safeMaxX, safeMin, safeMaxY);
   }
+  for (let k = 0; k < mech.body.length; k++) {
+    mech.body[k].x = clamp(mech.x - Math.cos(ang) * (k + 1) * SEG_SPACING, safeMin, safeMaxX);
+    mech.body[k].y = clamp(mech.y - Math.sin(ang) * (k + 1) * SEG_SPACING, safeMin, safeMaxY);
+  }
+  if (mech.id === world.localMechId) {
+    mech.following = mech.autoFollow = false;
+    world.snapCameraToLocal();
+    world.pushShake(5, 0.16);
+    world.pushSound('warp');
+    world.pushVibrate(18);
+    if (exit.lair) world.addPopup(mech.x, mech.y, exit.lair + '岸', exit.color, .8, 1);
+  }
+  if (mech.playerId >= 0) {
+    world.pushNetFx('warp', mech.playerId, mech.x, mech.y);
+  }
+  world.uiDirty = true;
+  return true;
 }

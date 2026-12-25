@@ -33,9 +33,11 @@ test('clock and portrait atlas map battle state to display values', () => {
   assert.equal(formatElapsed(182.8), '03:02');
   assert.equal(formatElapsed(0), '00:00');
   const atlas = HERO_ROSTER.map(h => portraitPosition(h.idx));
-  assert.equal(new Set(atlas).size, 10);
+  assert.equal(new Set(atlas).size, HERO_ROSTER.length);
   assert.equal(atlas[4], '100% 0%');
-  assert.equal(atlas[9], '100% 100%');
+  assert.equal(atlas[9], '100% ' + (100 / 3) + '%');
+  assert.equal(atlas[10], '0% ' + (200 / 3) + '%');
+  assert.equal(atlas[19], '100% 100%');
 });
 
 test('the HUD uses the shared match clock for guests and the simulation clock for solo rounds', () => {
@@ -72,9 +74,10 @@ test('pre-match edits stay in the host seat until a friend joins', async () => {
   assert.equal(ctrl.profiles[0].color, 6);
 });
 
-test('each of the ten save slots has a distinct beast and a documented source', async () => {
+test('each of the twenty save slots has a distinct beast and a documented source', async () => {
   const { BEAST_TALES } = await import('../js/ui/lobby.js');
-  assert.deepEqual(HERO_ROSTER.map(h => h.name), ['鸾鸟','蛊雕','旋龟','狰','应龙','毕方','夔','九尾狐','文鳐鱼','鹿蜀']);
+  assert.deepEqual(HERO_ROSTER.map(h => h.name), ['鸾鸟','蛊雕','旋龟','狰','应龙','毕方','夔','九尾狐','文鳐鱼','鹿蜀',
+    '精卫','毫彘','相柳','肥遗','陆吾','夫诸','诸犍','驳','帝江','乘黄']);
   HERO_ROSTER.forEach((hero, i) => {
     assert.equal(hero.idx, i);
     const [chapter, story] = BEAST_TALES[hero.skill];

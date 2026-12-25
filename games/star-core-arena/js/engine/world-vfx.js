@@ -1,4 +1,4 @@
-import { DEFAULT_HERO_IDX, FX_PALETTE, RAINBOW, TEAM_BLUE } from '../core/constants.js';
+import { attackColor, HERO_ROSTER, DEFAULT_HERO_IDX, FX_PALETTE, RAINBOW, TEAM_BLUE } from '../core/constants.js';
 import { beastMotion } from '../core/beast-motion.js';
 import { clamp } from '../core/math.js';
 
@@ -145,7 +145,7 @@ export function addShockwave(world, x, y, maxRadius, color = '#38bdf8', style = 
   return sw;
 }
 
-// Relay only the visible endpoints of a feather or song. The receiving
+// Relay only the visible endpoints of a strike or heal. The receiving
 // client draws it once and never repeats the heal or target selection.
 export function sendArc(world, from, to, color, style, life) {
   world.addVfxArc?.(from.x, from.y, to.x, to.y, color, style, life);
@@ -231,6 +231,14 @@ export function addAfterimage(world, mech, life = 0.24) {
   world.afterimages.push(af);
   if (world.afterimages.length > 36) world.afterimages.shift();
   return af;
+}
+
+// At point blank a bolt can land before the next snapshot. Leave the
+// impact in the effects layer only. It can never travel on or hit twice.
+export function showShotContact(world, x, y, { heroIdx, team, angle, distance, empowered, spellblade }) {
+  const beast = HERO_ROSTER[heroIdx];
+  const cue = world.addCastFlare(x, y, attackColor(beast, empowered, spellblade), angle, 'contact', .14);
+  Object.assign(cue, { aaHero: beast.skill, aaHeroIdx: heroIdx, ownerTeam: team, distance, empowered, spellblade });
 }
 
 export function addCastFlare(world, x, y, color = '#38bdf8', angle = null, kind = 'burst', life = 0.28) {

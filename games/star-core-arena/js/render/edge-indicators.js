@@ -68,8 +68,8 @@ function drawRadarMarker(ctx, wx, wy, camX, camY, zoom, strokeColor, fillColor, 
 
 export function drawObjectiveCue(ctx, world, local, elapsed) {
   if (world._camPeek?.active || world.aiEnabled || world.state !== 'playing') return;
-  const goal = battleGoal(world.structures, local);
-  if (!goal) return;
+  const goal = battleGoal(world.structures, local, world);
+  if (!goal || goal.wait) return;
   const target = goal.target;
   if (Math.hypot(target.x - local.x, target.y - local.y) < target.attackRange + 100) return;
   const next = laneWaypoint(local.worldActor ?? local, target.worldActor ?? target);

@@ -156,13 +156,13 @@ export function beam(ctx, x1, y1, x2, y2, color, thickness, opacity) {
 // together with nonzero winding, so overlaps don't paint over the targets.
 export function exposedArcs(points, index, radius) {
   const p = points[index];
-  const r = radius ?? p.r;
+  const r = radius ?? p.r ?? p.radius;
   const covered = [];
   for (let j = 0; j < points.length; j++) {
     if (j === index) continue;
     const dx = points[j].x - p.x, dy = points[j].y - p.y;
     const d = Math.hypot(dx, dy);
-    const other = radius ?? points[j].r;
+    const other = radius ?? points[j].r ?? points[j].radius;
     if (d >= r + other || d + other <= r && other < r) continue;
     if (d + r <= other && r < other) return [];
     if (d < .01) {

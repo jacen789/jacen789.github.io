@@ -1,5 +1,6 @@
 import {
   HEAD_R,
+  HERO_ROSTER,
   SEG_R,
   SKILL_CONFIG,
   SKILL_TYPES,
@@ -7,7 +8,9 @@ import {
   WORLD_W,
 } from '../core/constants.js';
 import { clampRayEnd, lineBlockedByWalls, normalizeAngle, pointToSegmentDistSq } from '../core/math.js';
-import { salvoTarget, shotEnd, shotOrigin } from '../core/skill-targeting.js';
+import { showShotContact } from './world-vfx.js';
+import { isOnWater } from '../core/valley.js';
+import { planSalvo, shotEnd, shotOrigin } from '../core/skill-targeting.js';
 import { getMechTier, isMechIntangible } from './unit.js';
 import {
   damageMech,
@@ -17,6 +20,18 @@ import {
 } from './combat.js';
 import { damageFieldTarget, damageStructure, fieldTargets } from './objectives.js';
 
+function nextSalvo(world, caster, range, sniper) {
+  const { salvo, input } = caster;
+  const manual = input?.attackHeld ? input.attackAimAngle : null;
+  const plan = salvo?.first ?? planSalvo(world, caster, range, sniper, manual, salvo?.angle);
+  if (salvo) {
+    salvo.first = null;
+    salvo.angle = plan.angle;
+  }
+  caster.castAimAngle = plan.angle;
+  return plan;
+}
+
 export function fireBarrageSalvo(world, caster) {
   if (!world || !caster) return;
   const sx = caster.x;
@@ -24,16 +39,8 @@ export function fireBarrageSalvo(world, caster) {
   const ownerTeam = caster.team ?? 1;
   const tier = getMechTier(caster);
   const maxRange = Math.round((SKILL_CONFIG.barrageRange || 520) * tier.scale);
-  let baseAngle = caster.angle || 0;
-
-  if (Number.isFinite(caster._ultAimAngle)) {
-    baseAngle = caster._ultAimAngle;
-    caster._ultAimAngle = null;
-  } else {
-    const target = salvoTarget(world, caster, maxRange, false);
-    if (target) baseAngle = Math.atan2(target.y - sy, target.x - sx);
-  }
-
+  const { angle: baseAngle } = nextSalvo(world, caster, maxRange, false);
+  caster.castAnimTimer = Math.max(.19, caster.castAnimTimer || 0);
   const { x: ox, y: oy } = shotOrigin(caster, baseAngle);
   const spread = SKILL_CONFIG.barrageSpread || 0.24;
   const count = tier.barrageCount || SKILL_CONFIG.barrageCount || 3;
@@ -42,10 +49,11 @@ export function fireBarrageSalvo(world, caster) {
   const col = SKILL_TYPES.barrage?.color || '#84cc16';
   const volley = caster.id === world.localMechId ? new Map() : null;
 
+  const origin = { x: sx, y: sy };
   for (let k = 0; k < count; k++) {
     const ang = normalizeAngle(baseAngle + (k - half) * spread);
     world.barrageArrows.push({
-      volley,
+      volley, origin,
       x: ox,
       y: oy,
       dirX: Math.cos(ang),
@@ -94,7 +102,7 @@ export function stepBarrageArrows(world, dt) {
   const defaultDmg = SKILL_CONFIG.barrageDmg || 14;
   const col = SKILL_TYPES.barrage?.color || '#84cc16';
 
-  const detonateFireball = (ar, excludeMechId = null) => {
+  const detonateFireball = (ar, directTarget = null) => {
     if (!ar.explosive) return;
     world.detonateBlazeMine({
       x: ar.x,
@@ -104,41 +112,43 @@ export function stepBarrageArrows(world, dt) {
       evoStage: 0,
       dmg: ar.dmg || 24,
       owner: ar.owner,
+      origin: ar.origin,
       ownerTeam: ar.ownerTeam ?? world.getOwnerTeam(ar.owner),
-      excludeMechId,
+      directTarget,
       fuse: 0,
       maxFuse: 0.8,
     });
   };
 
-  const triggerMageAaSplash = (ar, excludeMechId = null) => {
+  const triggerMageAaSplash = (ar, directTarget = null) => {
     if (!ar.isBasicAttack || !ar.empowered || ar.aaRole !== 'mage') return;
     const arTeam = ar.ownerTeam ?? world.getOwnerTeam(ar.owner);
     const splashR = ar.splashR || 78;
     const splashR2 = splashR * splashR;
-    const isBlaze = ar.aaHero === 'blaze';
-    const fxCol = isBlaze ? '#f97316' : '#38bdf8';
-    world.addShockwave?.(ar.x, ar.y, splashR, fxCol, isBlaze ? 'blaze' : 'frost', { radius: 10, alpha: 0.72, decay: 3.1 });
-    world.spawnBurst(ar.x, ar.y, fxCol, 6, 1, { shape: isBlaze ? 'spark' : 'shard' });
+    const element = ar.aaHero || 'frost';
+    const hot = element === 'blaze' || element === 'drought';
+    const fxCol = element === 'blaze' ? '#f97316' : element === 'venom' ? '#4adbb0'
+      : element === 'drought' ? '#ffb943' : '#38bdf8';
+    world.addShockwave?.(ar.x, ar.y, splashR, fxCol, element, { radius: 10, alpha: 0.72, decay: 3.1 });
+    world.spawnBurst(ar.x, ar.y, fxCol, 5, 1, { shape: hot ? 'spark' : 'shard' });
     for (const other of [...world.mechs]) {
       if (!world.mechs.includes(other)) continue;
       if (other.id === ar.owner || (other.team ?? 1) === arTeam || isMechIntangible(other)) continue;
       const dx = other.x - ar.x;
       const dy = other.y - ar.y;
       if (dx * dx + dy * dy > splashR2) continue;
-      if (isBlaze) {
-        other.woundTimer = Math.max(other.woundTimer || 0, 1.2);
-        if (other.id !== excludeMechId) {
-          damageMech(world, other, 6, ar.owner, '被元素溅射击杀', {
-            color: '#fb923c',
-            mode: 'cut',
-            ownerTeam: arTeam,
-            dmgSource: 'basic',
-          });
-          if (world.state !== 'playing') return;
-        }
-      } else {
-        other.voltStunTimer = Math.max(other.voltStunTimer || 0, 0.32);
+      if (element === 'blaze' || element === 'venom') {
+        other.woundTimer = Math.max(other.woundTimer || 0, element === 'venom' ? 1.6 : 1.2);
+      }
+      if (element === 'frost' || (element === 'venom' && isOnWater(world, other))) {
+        other.voltStunTimer = Math.max(other.voltStunTimer || 0, .32);
+      }
+      // The dry patch or incoming wave matters at impact, not at launch.
+      if ((element === 'blaze' && other !== directTarget) || (element === 'drought' && !isOnWater(world, other))) {
+        damageMech(world, other, 6, ar.owner, '被热浪灼伤', {
+          color: fxCol, mode: 'cut', ownerTeam: arTeam, dmgSource: 'basic',
+        });
+        if (world.state !== 'playing') return;
       }
     }
   };
@@ -152,7 +162,18 @@ export function stepBarrageArrows(world, dt) {
     if (!ar) continue;
     const removeArrow = () => {
       const idx = world.barrageArrows.indexOf(ar);
-      if (idx >= 0) world.barrageArrows.splice(idx, 1);
+      if (idx < 0) return;
+      world.barrageArrows.splice(idx, 1);
+      // A low-rate peer sees a snapshot every 67–100 ms. Cover only those
+      // flights that fit between samples, including one integration step.
+      if (ar.isBasicAttack && HERO_ROSTER[ar.aaHeroIdx] && ar.dist <= ar.speed * .135) {
+        const contact = {
+          heroIdx: ar.aaHeroIdx, team: arTeam, angle: normalizeAngle(ar.angle),
+          distance: Math.round(ar.dist), empowered: !!ar.empowered, spellblade: !!ar.spellblade,
+        };
+        showShotContact(world, ar.x, ar.y, contact);
+        if (world.duelMode) world.pushNetFx('contact', -1, ar.x, ar.y, contact);
+      }
     };
     const arSpeed = ar.speed || defaultSpeed;
     const rad = ar.radius || defaultRad;
@@ -188,7 +209,7 @@ export function stepBarrageArrows(world, dt) {
     }
 
     let consumed = false;
-    let directHitMechId = null;
+    let directTarget = null;
     const headHitR2 = (rad + HEAD_R + (ar.isBasicAttack ? 3 : 0)) ** 2;
     const bodyHitDist = rad + SEG_R;
     const bodyHitR2 = bodyHitDist * bodyHitDist;
@@ -284,6 +305,7 @@ export function stepBarrageArrows(world, dt) {
         if (target.ownSkill === 'shield' && !ar.pierce && !ar.explosive && ar.style !== 'scute') {
           returns ??= [];
           returns.push({
+            origin: { x: target.x, y: target.y },
             x: ar.x, y: ar.y, dirX: -ar.dirX, dirY: -ar.dirY, angle: Math.atan2(-ar.dirY, -ar.dirX),
             owner: target.id, ownerIdx: target.playerId >= 0 ? target.playerId : 15, ownerTeam: target.team,
             style: 'scute', color: '#ffc969', dist: 0, speed: 680, radius: 10, maxRange: 520,
@@ -299,8 +321,16 @@ export function stepBarrageArrows(world, dt) {
         }
       } else {
         const caster = world.getMechById(ar.owner);
-        if (ar.hitCdRefund > 0 && caster) {
-          refundCasterCd(caster, ar.hitCdRefund, ar.hitCdExcludeSlot ?? -1);
+        if (ar.hitCdRefund > 0 && caster && res.dmg > 0) {
+          if (Number.isInteger(ar.refundSlot)) {
+            // A piercing skill can hit a whole line, but only its first
+            // damaging hit shortens that skill's next cast.
+            const cds = caster.skillCooldowns;
+            cds[ar.refundSlot] = Math.max(0, cds[ar.refundSlot] - ar.hitCdRefund);
+            ar.hitCdRefund = 0;
+          } else {
+            refundCasterCd(caster, ar.hitCdRefund, ar.hitCdExcludeSlot ?? -1);
+          }
         }
         // Support 3rd-hit empowered / Spellblade refraction: heal & haste lowest-HP ally within range
         if (ar.isBasicAttack && (ar.empowered || ar.spellblade) && ar.aaRole === 'support' && caster) {
@@ -358,7 +388,7 @@ export function stepBarrageArrows(world, dt) {
         ar._piercedIds.add(target.id);
         continue;
       }
-      directHitMechId = target.id;
+      directTarget = target;
       consumed = true;
       break;
     }
@@ -370,8 +400,11 @@ export function stepBarrageArrows(world, dt) {
         if (ar._piercedIds && ar._piercedIds.has(s.id)) continue;
         const hitR = rad + (s.r || 36);
         if (pointToSegmentDistSq(s.x, s.y, prevX, prevY, ar.x, ar.y) <= hitR * hitR) {
-          damageStructure(world, s, arDmgBase, ar.owner, { ownerTeam: arTeam });
-          world.spawnBurst(ar.x, ar.y, ar.color || col, 4, 1, { shape: 'spark' });
+          directTarget = s;
+          const hit = damageStructure(world, s, arDmgBase, ar.owner, {
+            ownerTeam: arTeam, origin: ar.origin, skillId: ar.skillId,
+          });
+          if (hit.dmg) world.spawnBurst(ar.x, ar.y, ar.color || col, 4, 1, { shape: 'spark' });
           if (world.state !== 'playing') {
             if (!ar.pierce) removeArrow();
             return;
@@ -393,6 +426,7 @@ export function stepBarrageArrows(world, dt) {
         if (ar._piercedIds && ar._piercedIds.has(camp.id)) continue;
         const hitR = rad + (camp.r || 28);
         if (pointToSegmentDistSq(camp.x, camp.y, prevX, prevY, ar.x, ar.y) <= hitR * hitR) {
+          directTarget = camp;
           damageFieldTarget(world, camp, arDmgBase, ar.owner, { ownerTeam: arTeam });
           world.spawnBurst(ar.x, ar.y, ar.color || col, 4, 1, { shape: 'spark' });
           if (ar.pierce) {
@@ -410,8 +444,8 @@ export function stepBarrageArrows(world, dt) {
       if (!consumed && ar.hitsWall) {
         world.spawnBurst(ar.x, ar.y, ar.color || '#cbd5e1', 5, 1, { shape: 'spark' });
       }
-      detonateFireball(ar, directHitMechId);
-      if (!ar.reflected) triggerMageAaSplash(ar, directHitMechId);
+      detonateFireball(ar, directTarget);
+      if (!ar.reflected) triggerMageAaSplash(ar, directTarget);
       removeArrow();
       if (world.state !== 'playing') return;
     }
@@ -423,32 +457,15 @@ export function stepBarrageArrows(world, dt) {
 
 export function queueSniperShot(world, caster) {
   if (!world || !caster) return;
-  const sx = caster.x;
-  const sy = caster.y;
   const ownerTeam = caster.team ?? 1;
-  const baseAngle = caster.angle || 0;
   const tier = getMechTier(caster);
   const range = Math.round((SKILL_CONFIG.sniperRange || 760) * tier.scale);
   const width = Math.round((SKILL_CONFIG.sniperWidth || 16) * tier.scale);
 
-  let targetId = null;
-  let aimAngle = baseAngle;
-  let manualAim = false;
-  if (Number.isFinite(caster._ultAimAngle)) {
-    aimAngle = caster._ultAimAngle;
-    caster._ultAimAngle = null;
-    manualAim = true;
-  } else {
-    const target = salvoTarget(world, caster, range, true);
-    if (target) {
-      targetId = target.id;
-      aimAngle = Math.atan2(target.y - sy, target.x - sx);
-    }
-  }
-
+  const { angle: aimAngle, targetId } = nextSalvo(world, caster, range, true);
   const { x: ox, y: oy } = shotOrigin(caster, aimAngle);
   const end = clampRayEnd(ox, oy, aimAngle, range, WORLD_W, WORLD_H);
-  const windup = tier.sniperWindup || SKILL_CONFIG.sniperWindup || 0.45;
+  const windup = SKILL_CONFIG.sniperWindup;
   const life = SKILL_CONFIG.sniperFlashLife || 0.26;
 
   world.sniperBeams.push({
@@ -456,7 +473,6 @@ export function queueSniperShot(world, caster) {
     ownerIdx: caster.playerId >= 0 ? caster.playerId : 15,
     ownerTeam,
     targetId,
-    manualAim,
     x1: ox,
     y1: oy,
     x2: end.x2,
@@ -479,7 +495,7 @@ export function queueSniperShot(world, caster) {
 
 export function stepSniperBeams(world, dt) {
   if (!world.sniperBeams || world.sniperBeams.length === 0) return;
-  const lockTail = SKILL_CONFIG.sniperLockTail || 0.18;
+  const lockTail = SKILL_CONFIG.sniperLockTail;
   const defaultStrip = SKILL_CONFIG.sniperBodyStrip || 2;
   const col = SKILL_TYPES.sniper?.color || '#3b82f6';
 
@@ -499,7 +515,9 @@ export function stepSniperBeams(world, dt) {
     const width = bm.width || SKILL_CONFIG.sniperWidth || 16;
 
     if (!bm.fired && bm.windup > 0) {
-      bm.windup = Math.max(0, bm.windup - dt);
+      // Do not add a frame at rates where half a second falls exactly
+      // on a tick but repeated subtraction leaves a positive epsilon.
+      bm.windup = bm.windup <= dt + 1e-8 ? 0 : bm.windup - dt;
       const caster = world.getMechById(bm.owner);
       if (!caster || world.state !== 'playing') {
         removeBeam();
@@ -510,15 +528,20 @@ export function stepSniperBeams(world, dt) {
         continue;
       }
 
-      if (!bm.manualAim && bm.windup > lockTail) {
-        const tgt = bm.targetId != null ? world.getMechById(bm.targetId) : null;
+      if (bm.targetId != null && bm.windup > lockTail) {
+        const tgt = world.getMechById(bm.targetId);
         const bmTeamTrack = bm.ownerTeam ?? world.getOwnerTeam(bm.owner);
         if (tgt && !isMechIntangible(tgt) && !world.isMechStealthedFrom?.(tgt, bmTeamTrack) && Math.hypot(tgt.x - caster.x, tgt.y - caster.y) <= range + 120) {
           bm.angle = Math.atan2(tgt.y - caster.y, tgt.x - caster.x);
         } else {
-          bm.angle = caster.angle;
+          // Keep the advertised ray at the last visible bearing. Do
+          // not reveal a hidden enemy or swing back to walking direction.
+          bm.targetId = null;
         }
       }
+      if (caster.salvo) caster.salvo.angle = bm.angle;
+      caster.castAimAngle = bm.angle;
+      caster.castAnimTimer = bm.windup > 0 ? .21 : .17;
       ({ x: bm.x1, y: bm.y1 } = shotOrigin(caster, bm.angle));
       const end = clampRayEnd(bm.x1, bm.y1, bm.angle, range, WORLD_W, WORLD_H);
       bm.x2 = end.x2;
@@ -632,8 +655,8 @@ export function stepSniperBeams(world, dt) {
           if (!s || s.destroyed || s.team === bmTeam) continue;
           const sr = width + (s.r || 36);
           if (pointToSegmentDistSq(s.x, s.y, bm.x1, bm.y1, bm.x2, bm.y2) <= sr * sr) {
-            damageStructure(world, s, beamDmg, bm.owner, { ownerTeam: bmTeam });
-            world.spawnBurst(s.x, s.y, col, 10, 1, { shape: 'spark', secondary: '#bae6fd' });
+            const hit = damageStructure(world, s, beamDmg, bm.owner, { ownerTeam: bmTeam, skillId: 'sniper' });
+            if (hit.dmg) world.spawnBurst(s.x, s.y, col, 10, 1, { shape: 'spark', secondary: '#bae6fd' });
             if (world.state !== 'playing') return;
           }
         }

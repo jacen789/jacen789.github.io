@@ -101,7 +101,9 @@ test('mine, deflection and fox echo impacts keep their footprint on the guest', 
   host.drainEvents();
   host.shockwaves = [];
   host.destroyDecoy(0);
-  consumeShieldDeflect(host, pilot);
+  const turtle = createPracticeWorld({ ...settings, heroIdx: 2 }).getLocalMech();
+  host.mechs = [turtle];
+  consumeShieldDeflect(host, turtle);
   detonateBlazeMine(host, { x: 100, y: 200, r: 161, ownerTeam: TEAM_BLUE, owner: pilot.id });
   const ctrl = { world, localId: 1, seenEventId: 0, onSound() {}, onVibrate() {} };
   const sent = [];
@@ -304,4 +306,35 @@ test('when an arrow disappears, remaining shots retain their own interpolated he
   const sample = sync.interpolatedWorld(0, { phase: 'playing' });
   assert.deepEqual(sample.heights, [80, 94, 24]);
   assert.deepEqual([sample.ar[0], sample.ar[4], sample.ar[8]], [131, 190, 510]);
+});
+
+test('directed casts carry a separate bearing for host, guest and extra seats, including a zero angle and a half turn', () => {
+  const options = { heroIdx: 1, team: TEAM_BLUE, coreMod: 0 };
+  const host = createPracticeWorld(options), guest = createPracticeWorld(options);
+  host.duelMode = guest.duelMode = true;
+  const sync = new GuestSyncState();
+  for (const [i, unit] of host.mechs.entries()) {
+    Object.assign(unit, { angle: 1.33, castAnimTimer: .19, castAimAngle: [0, -.77, 2.45, null][i] });
+  }
+  const { raw, decoded, bin } = relayFrame(host);
+  sync.applyWorldToSimulation(guest, decoded);
+  const turned = sceneForTeam(guest, TEAM_RED);
+  for (const [i, unit] of host.mechs.entries()) {
+    const seat = [decoded.h, decoded.r, ...decoded.en][i];
+    const seen = guest.getHumanMech(i);
+    const reverse = turned.mechs.find(m => m.worldActor === seen);
+    assert.ok(Math.abs(seat.a - unit.angle) < .001);
+    assert.equal(seat.motion.action, 'cast');
+    if (unit.castAimAngle == null) {
+      assert.equal(seat.motion.aim, undefined);
+      assert.equal(seen.castAimAngle, null);
+      continue;
+    }
+    assert.ok(Math.abs(seat.motion.aim - unit.castAimAngle) < .0002);
+    assert.equal(seen.castAimAngle, seat.motion.aim);
+    assert.ok(Math.cos(reverse.castAimAngle - seat.motion.aim) < -.99999);
+  }
+  raw.h.motion.aim = Infinity;
+  assert.equal(validWorld(raw), false);
+  assert.equal(decodeStateBin(bin.slice(0, -1)), null);
 });

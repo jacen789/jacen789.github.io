@@ -20,6 +20,7 @@ function hero(p) {
     ...target(p),
     angle: teamAngle(p.angle, TEAM_RED),
     attackAimAngle: teamAngle(p.attackAimAngle, TEAM_RED),
+    castAimAngle: teamAngle(p.castAimAngle, TEAM_RED),
     landing: p.landing && turn(p.landing),
   };
 }
@@ -51,7 +52,7 @@ function arrow(p) {
 }
 
 const locations = [
-  'dives', 'fountains', 'bushes', 'portals', 'pendingSpawns',
+  'zones', 'dives', 'fountains', 'bushes', 'portals', 'pendingSpawns',
   'groundDecals', 'blazeZones', 'minimapPings', 'shockwaves', 'particles', 'popups',
 ];
 

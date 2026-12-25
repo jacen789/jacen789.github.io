@@ -1,3 +1,4 @@
+import { createMulberry32 } from '../../../../shared/rng.js';
 import {
   CORE_MODULES,
   DEFAULT_HERO_IDX,
@@ -21,6 +22,22 @@ export function teamPalette(team, viewer = TEAM_BLUE) {
 // still belong to the match, even when viewing it from the other side.
 export function teamRows(rows, viewer = TEAM_BLUE) {
   return rows.slice().sort((a, b) => Number(b.team === viewer) - Number(a.team === viewer));
+}
+
+// The room and its saved poster use the same order, including empty
+// seats played by the computer. These entries never join the room roster.
+export function matchRows(summary, viewer) {
+  const members = (summary?.players || []).map(p => ({
+    ...p, heroIdx: p.heroIdx ?? p.color,
+    mvpBadge: p.id === summary.mvpId ? 'MVP' : p.id === summary.svpId ? 'SVP' : '',
+  }));
+  members.sort((a, b) => (b.kills - a.kills) ||
+    ((b.assists || 0) - (a.assists || 0)) || (a.deaths - b.deaths) ||
+    (b.maxLen - a.maxLen) || ((b.damageDealt || 0) - (a.damageDealt || 0)));
+  for (const p of summary?.bots || []) {
+    members.push({ ...p, heroIdx: p.color, id: null, name: '电脑', mvpBadge: '' });
+  }
+  return teamRows(members, viewer);
 }
 
 export function lineupChanged(previous, players) {
@@ -50,13 +67,13 @@ export function skinFromPalette(c) {
 }
 
 export function getHeroRole(heroIdx) {
-  const len = HERO_ROSTER.length || 10;
+  const len = HERO_ROSTER.length;
   const norm = Number.isInteger(heroIdx) ? ((heroIdx % len) + len) % len : DEFAULT_HERO_IDX;
   return HERO_ROSTER[norm]?.role || 'mage';
 }
 
 export function findFreeHeroForTeam(team, players = [], excludePlayerId = null, preferredHeroIdx = null) {
-  const len = HERO_ROSTER.length || 10;
+  const len = HERO_ROSTER.length;
   const t = team === 1 ? 1 : 0;
   const takenRoles = new Set();
   const takenGlobalHeroes = new Set();
@@ -87,8 +104,11 @@ export function findFreeHeroForTeam(team, players = [], excludePlayerId = null, 
   return { heroIdx: pref !== null ? pref : DEFAULT_HERO_IDX, switched: false };
 }
 
-export function buildBalanced5v5Roster(humans = []) {
-  const len = HERO_ROSTER.length || 10;
+// The room and its two views share a draw, independent of animation and AI.
+// A match keeps the resulting list across deaths and substitutions.
+export function buildBalanced5v5Roster(humans = [], seed = 0) {
+  const draw = createMulberry32(seed);
+  const len = HERO_ROSTER.length;
   const normHumans = (Array.isArray(humans) && humans.length > 0 ? humans : [{ heroIdx: DEFAULT_HERO_IDX, team: 0 }]).map((h) => {
     const hIdx = Number.isInteger(h?.heroIdx) ? ((h.heroIdx % len) + len) % len : DEFAULT_HERO_IDX;
     const team = h?.team === 1 ? 1 : 0;
@@ -119,7 +139,8 @@ export function buildBalanced5v5Roster(humans = []) {
     }
     for (let i = 0; i < needed; i++) {
       const targetRole = roleQueue[i];
-      let picked = HERO_ROSTER.find((h) => h.role === targetRole && !usedHeroes.has(h.idx));
+      const available = HERO_ROSTER.filter(h => h.role === targetRole && !usedHeroes.has(h.idx));
+      let picked = available[Math.floor(draw() * available.length)];
       if (!picked) picked = HERO_ROSTER.find((h) => h.role === targetRole && !teamHeroSets[t].has(h.idx));
       if (!picked) picked = HERO_ROSTER.find((h) => !usedHeroes.has(h.idx));
       if (!picked) picked = HERO_ROSTER.find((h) => !teamHeroSets[t].has(h.idx)) || HERO_ROSTER[0];
@@ -139,7 +160,7 @@ export function buildBalanced5v5Roster(humans = []) {
 }
 
 export function getBotHeroIndices(humanHeroIndices = [], totalSlots = MAX_ARENA_MECHS) {
-  const rosterLen = HERO_ROSTER.length || 10;
+  const rosterLen = HERO_ROSTER.length;
   const humans = Array.isArray(humanHeroIndices) ? humanHeroIndices : [];
   const targetBots = Math.max(0, totalSlots - humans.length);
   const taken = new Set(

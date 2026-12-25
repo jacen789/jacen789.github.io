@@ -1,3 +1,4 @@
+import { paintStrike } from './strikes.js';
 // Airborne effects use upright silhouettes. Only the position of a strike,
 // its sweep and the path of a knockback are measured on the ground plane.
 import { GROUND_SCALE } from '../core/valley.js';
@@ -6,8 +7,8 @@ import { feather, leaves } from './impacts.js';
 import { roomForLabel } from './nameplate.js';
 export { drawShockwaves } from './impacts.js';
 
-export { drawBarrageArrows, drawSniperBeams } from './effects-projectiles.js';
-export { drawAimGuides } from './effects-guides.js';
+export { drawBarrageArrows, drawShotContacts, drawSniperBeams } from './effects-projectiles.js';
+export { drawAimGuides, planAim } from './effects-guides.js';
 
 function doubleStroke(ctx, color, width, line = '#fff7d2') {
   ctx.lineJoin = 'round';
@@ -84,7 +85,12 @@ export function drawVfxArcs(ctx, arcs, view) {
     const { x1, y1, x2, y2 } = arc;
     const alpha = arc.life / arc.maxLife;
     const t = 1 - alpha;
-    const support = arc.style === 'song' || arc.style === 'feather';
+    if (arc.style === 'pebble' || arc.style === 'hook' || arc.style === 'clawhook' ||
+        arc.style === 'fork' || arc.style === 'spine') {
+      paintStrike(ctx, arc, t, view);
+      continue;
+    }
+    const support = arc.style === 'song' || arc.style === 'feather' || arc.style === 'blessing';
     if (!support && view.crowded) continue;
     const lightning = arc.style === 'lightning';
     const rise = view.reduced ? 28 : Math.min(103, Math.hypot(x2 - x1, y2 - y1) * .49);
@@ -106,6 +112,7 @@ export function drawVfxArcs(ctx, arcs, view) {
       ctx.rotate(Math.atan2((y2 - y1 + (4 * t - 2) * rise) * GROUND_SCALE, x2 - x1));
       halo(ctx, 0, 0, 30, 24, arc.color, .75);
       if (arc.style === 'song') leaves(ctx, '#ffd75e');
+      else if (arc.style === 'blessing') gem(ctx, 0, 0, 10, 5, '#fffad0', '#e7ac4e');
       else if (support) {
         ctx.scale(.62, .62);
         feather(ctx, arc.color);

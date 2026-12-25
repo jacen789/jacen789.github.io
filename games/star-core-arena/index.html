@@ -3,117 +3,135 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="application-version" content="145" />
+  <meta name="application-version" content="146" />
   <meta name="theme-color" content="#092532" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>昆仑对战 · BATTLE OF KUNLUN</title>
   <meta property="og:title" content="昆仑对战 · BATTLE OF KUNLUN">
-  <meta property="og:description" content="选一只《山海经》神兽，在 2.5D 昆仑峡谷里随兵破塔。让应龙唤雨，借夔的雷震把河中敌人推向队友。支持试招、单人 5v5 和 2–10 人好友联机。">
+  <meta property="og:description" content="在昆仑双阙打一场 2.5D 5v5。二十只《山海经》神兽任你选。应龙引水、精卫填海，夫诸逐浪追敌。支持试招、单人对战和 2–10 人好友联机。">
   <meta property="og:image" content="https://jacen789.github.io/shared/kunlun-duel.webp?v=3">
-  <meta name="description" content="选一只《山海经》神兽，在 2.5D 昆仑峡谷里随兵破塔。让应龙唤雨，借夔的雷震把河中敌人推向队友。支持试招、单人 5v5 和 2–10 人好友联机。" />
-  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=145" />
+  <meta name="description" content="在昆仑双阙打一场 2.5D 5v5。二十只《山海经》神兽任你选。应龙引水、精卫填海，夫诸逐浪追敌。支持试招、单人对战和 2–10 人好友联机。" />
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg?v=146" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
-  <link rel="manifest" href="manifest.webmanifest?v=145" />
+  <link rel="manifest" href="manifest.webmanifest?v=146" />
   <link rel="stylesheet" href="../../shared/fx.css?v=6">
-  <link rel="stylesheet" href="css/tokens.css?v=145" />
-  <link rel="stylesheet" href="css/layout.css?v=145" />
-  <link rel="stylesheet" href="css/hud.css?v=145" />
-  <link rel="stylesheet" href="css/lobby.css?v=145" />
-  <link rel="stylesheet" href="css/multiplayer.css?v=145" />
+  <link rel="stylesheet" href="css/tokens.css?v=146" />
+  <link rel="stylesheet" href="css/layout.css?v=146" />
+  <link rel="stylesheet" href="css/hud.css?v=146" />
+  <link rel="stylesheet" href="css/lobby.css?v=146" />
+  <link rel="stylesheet" href="css/selection.css?v=146" />
+  <link rel="stylesheet" href="css/guide.css?v=146" />
+  <link rel="stylesheet" href="css/multiplayer.css?v=146" />
   <script type="importmap">
     {"imports": {
       "../../shared/app-kit.js": "../../shared/app-kit.js?v=3",
-      "../../shared/arena-map.js": "../../shared/arena-map.js?v=5",
-      "./js/arena-controller.js": "./js/arena-controller.js?v=145",
-      "./js/audio/sound-engine.js": "./js/audio/sound-engine.js?v=145",
-      "./js/core/battle-guide.js": "./js/core/battle-guide.js?v=145",
-      "./js/core/lanes.js": "./js/core/lanes.js?v=145",
-      "./js/core/config.js": "./js/core/config.js?v=145",
-      "./js/core/constants.js": "./js/core/constants.js?v=145",
-      "./js/core/heroes.js": "./js/core/heroes.js?v=145",
-      "./js/core/match-score.js": "./js/core/match-score.js?v=145",
-      "./js/core/math.js": "./js/core/math.js?v=145",
-      "./js/core/roster.js": "./js/core/roster.js?v=145",
-      "./js/core/skill-targeting.js": "./js/core/skill-targeting.js?v=145",
-      "./js/core/skills-data.js": "./js/core/skills-data.js?v=145",
-      "./js/core/beast-motion.js": "./js/core/beast-motion.js?v=145",
-      "./js/core/footing.js": "./js/core/footing.js?v=145",
-      "./js/core/valley.js": "./js/core/valley.js?v=145",
-      "./js/engine/ai-perception.js": "./js/engine/ai-perception.js?v=145",
-      "./js/engine/ai-steering.js": "./js/engine/ai-steering.js?v=145",
-      "./js/engine/ai.js": "./js/engine/ai.js?v=145",
-      "./js/engine/arena-events.js": "./js/engine/arena-events.js?v=145",
-      "./js/engine/basic-attack.js": "./js/engine/basic-attack.js?v=145",
-      "./js/engine/combat.js": "./js/engine/combat.js?v=145",
-      "./js/engine/damage.js": "./js/engine/damage.js?v=145",
-      "./js/engine/death-respawn.js": "./js/engine/death-respawn.js?v=145",
-      "./js/engine/ground-skills.js": "./js/engine/ground-skills.js?v=145",
-      "./js/engine/hazards.js": "./js/engine/hazards.js?v=145",
-      "./js/engine/minions.js": "./js/engine/minions.js?v=145",
-      "./js/engine/nav-graph.js": "./js/engine/nav-graph.js?v=145",
-      "./js/engine/objectives.js": "./js/engine/objectives.js?v=145",
-      "./js/engine/practice.js": "./js/engine/practice.js?v=145",
-      "./js/engine/progression.js": "./js/engine/progression.js?v=145",
-      "./js/engine/projectiles.js": "./js/engine/projectiles.js?v=145",
-      "./js/engine/skill-executors.js": "./js/engine/skill-executors.js?v=145",
-      "./js/engine/skills.js": "./js/engine/skills.js?v=145",
-      "./js/engine/solo-assist.js": "./js/engine/solo-assist.js?v=145",
-      "./js/engine/unit.js": "./js/engine/unit.js?v=145",
-      "./js/engine/world-camera.js": "./js/engine/world-camera.js?v=145",
-      "./js/engine/world-scoreboard.js": "./js/engine/world-scoreboard.js?v=145",
-      "./js/engine/world-spawner.js": "./js/engine/world-spawner.js?v=145",
-      "./js/engine/world-vfx.js": "./js/engine/world-vfx.js?v=145",
-      "./js/engine/world.js": "./js/engine/world.js?v=145",
-      "./js/net/codec-input.js": "./js/net/codec-input.js?v=145",
-      "./js/net/codec-snapshot.js": "./js/net/codec-snapshot.js?v=145",
-      "./js/net/codec.js": "./js/net/codec.js?v=145",
-      "./js/net/events.js": "./js/net/events.js?v=145",
-      "./js/net/guest-sync.js": "./js/net/guest-sync.js?v=145",
-      "./js/net/match-summary.js": "./js/net/match-summary.js?v=145",
-      "./js/net/messages.js": "./js/net/messages.js?v=145",
-      "./js/net/multiplayer.js": "./js/net/multiplayer.js?v=145",
-      "./js/net/net-input.js": "./js/net/net-input.js?v=145",
-      "./js/net/room-session.js": "./js/net/room-session.js?v=145",
-      "./js/net/room-view.js": "./js/net/room-view.js?v=145",
-      "./js/net/snapshot-encode.js": "./js/net/snapshot-encode.js?v=145",
-      "./js/net/sync.js": "./js/net/sync.js?v=145",
-      "./js/net/transport.js": "./js/net/transport.js?v=145",
-      "./js/platform/career.js": "./js/platform/career.js?v=145",
-      "./js/platform/poster.js": "./js/platform/poster.js?v=145",
-      "./js/platform/profile-store.js": "./js/platform/profile-store.js?v=145",
-      "./js/platform/qrcode.js": "./js/platform/qrcode.js?v=145",
-      "./js/platform/storage.js": "./js/platform/storage.js?v=145",
-      "./js/render/arena-deck.js": "./js/render/arena-deck.js?v=145",
-      "./js/render/arena-structures.js": "./js/render/arena-structures.js?v=145",
-      "./js/render/arena.js": "./js/render/arena.js?v=145",
-      "./js/render/edge-indicators.js": "./js/render/edge-indicators.js?v=145",
-      "./js/render/effects-guides.js": "./js/render/effects-guides.js?v=145",
-      "./js/render/effects-projectiles.js": "./js/render/effects-projectiles.js?v=145",
-      "./js/render/ground-effects.js": "./js/render/ground-effects.js?v=145",
-      "./js/render/impacts.js": "./js/render/impacts.js?v=145",
-      "./js/render/effects.js": "./js/render/effects.js?v=145",
-      "./js/render/entities.js": "./js/render/entities.js?v=145",
-      "./js/render/minimap.js": "./js/render/minimap.js?v=145",
-      "./js/render/minions.js": "./js/render/minions.js?v=145",
-      "./js/render/nameplate.js": "./js/render/nameplate.js?v=145",
-      "./js/render/overlay.js": "./js/render/overlay.js?v=145",
-      "./js/render/renderer.js": "./js/render/renderer.js?v=145",
-      "./js/render/team-view.js": "./js/render/team-view.js?v=145",
-      "./js/render/space.js": "./js/render/space.js?v=145",
-      "./js/render/ridges.js": "./js/render/ridges.js?v=145",
-      "./js/render/sprites.js": "./js/render/sprites.js?v=145",
-      "./js/ui/career-modal.js": "./js/ui/career-modal.js?v=145",
-      "./js/ui/emblems.js": "./js/ui/emblems.js?v=145",
-      "./js/ui/hud.js": "./js/ui/hud.js?v=145",
-      "./js/ui/input-desktop.js": "./js/ui/input-desktop.js?v=145",
-      "./js/ui/input-touch.js": "./js/ui/input-touch.js?v=145",
-      "./js/ui/input.js": "./js/ui/input.js?v=145",
-      "./js/ui/lobby.js": "./js/ui/lobby.js?v=145",
-      "./js/ui/pilot-tips.js": "./js/ui/pilot-tips.js?v=145",
-      "./js/ui/practice.js": "./js/ui/practice.js?v=145",
-      "./js/ui/scoreboard-view.js": "./js/ui/scoreboard-view.js?v=145"
+      "../../shared/arena-diagram.js": "../../shared/arena-diagram.js?v=1",
+      "../../shared/arena-map.js": "../../shared/arena-map.js?v=6",
+      "./js/arena-controller.js": "./js/arena-controller.js?v=146",
+      "./js/audio/sound-engine.js": "./js/audio/sound-engine.js?v=146",
+      "./js/core/battle-guide.js": "./js/core/battle-guide.js?v=146",
+      "./js/core/lanes.js": "./js/core/lanes.js?v=146",
+      "./js/core/config.js": "./js/core/config.js?v=146",
+      "./js/core/constants.js": "./js/core/constants.js?v=146",
+      "./js/core/heroes.js": "./js/core/heroes.js?v=146",
+      "./js/core/match-score.js": "./js/core/match-score.js?v=146",
+      "./js/core/math.js": "./js/core/math.js?v=146",
+      "./js/core/roster.js": "./js/core/roster.js?v=146",
+      "./js/core/skill-targeting.js": "./js/core/skill-targeting.js?v=146",
+      "./js/core/beast-arts.js": "./js/core/beast-arts.js?v=146",
+      "./js/core/art-targets.js": "./js/core/art-targets.js?v=146",
+      "./js/engine/tactical-buffs.js": "./js/engine/tactical-buffs.js?v=146",
+      "./js/engine/art-impact.js": "./js/engine/art-impact.js?v=146",
+      "./js/engine/beast-skills.js": "./js/engine/beast-skills.js?v=146",
+      "./js/engine/beast-tactics.js": "./js/engine/beast-tactics.js?v=146",
+      "./js/render/aim-marks.js": "./js/render/aim-marks.js?v=146",
+      "./js/render/art-guides.js": "./js/render/art-guides.js?v=146",
+      "./js/render/spell-fields.js": "./js/render/spell-fields.js?v=146",
+      "./js/render/strikes.js": "./js/render/strikes.js?v=146",
+      "./js/render/spell-bursts.js": "./js/render/spell-bursts.js?v=146",
+      "./js/ui/hero-grid.js": "./js/ui/hero-grid.js?v=146",
+      "./js/ui/guide.js": "./js/ui/guide.js?v=146",
+      "./js/core/siege.js": "./js/core/siege.js?v=146",
+      "./js/core/skills-data.js": "./js/core/skills-data.js?v=146",
+      "./js/core/beast-motion.js": "./js/core/beast-motion.js?v=146",
+      "./js/core/footing.js": "./js/core/footing.js?v=146",
+      "./js/core/valley.js": "./js/core/valley.js?v=146",
+      "./js/engine/ai-perception.js": "./js/engine/ai-perception.js?v=146",
+      "./js/engine/ai-steering.js": "./js/engine/ai-steering.js?v=146",
+      "./js/engine/ai.js": "./js/engine/ai.js?v=146",
+      "./js/engine/arena-events.js": "./js/engine/arena-events.js?v=146",
+      "./js/engine/basic-attack.js": "./js/engine/basic-attack.js?v=146",
+      "./js/engine/combat.js": "./js/engine/combat.js?v=146",
+      "./js/engine/damage.js": "./js/engine/damage.js?v=146",
+      "./js/engine/death-respawn.js": "./js/engine/death-respawn.js?v=146",
+      "./js/engine/ground-skills.js": "./js/engine/ground-skills.js?v=146",
+      "./js/engine/hazards.js": "./js/engine/hazards.js?v=146",
+      "./js/engine/minions.js": "./js/engine/minions.js?v=146",
+      "./js/engine/nav-graph.js": "./js/engine/nav-graph.js?v=146",
+      "./js/engine/objectives.js": "./js/engine/objectives.js?v=146",
+      "./js/engine/practice.js": "./js/engine/practice.js?v=146",
+      "./js/engine/progression.js": "./js/engine/progression.js?v=146",
+      "./js/engine/projectiles.js": "./js/engine/projectiles.js?v=146",
+      "./js/engine/skill-executors.js": "./js/engine/skill-executors.js?v=146",
+      "./js/engine/skills.js": "./js/engine/skills.js?v=146",
+      "./js/engine/solo-assist.js": "./js/engine/solo-assist.js?v=146",
+      "./js/engine/unit.js": "./js/engine/unit.js?v=146",
+      "./js/engine/world-camera.js": "./js/engine/world-camera.js?v=146",
+      "./js/engine/world-scoreboard.js": "./js/engine/world-scoreboard.js?v=146",
+      "./js/engine/world-spawner.js": "./js/engine/world-spawner.js?v=146",
+      "./js/engine/world-vfx.js": "./js/engine/world-vfx.js?v=146",
+      "./js/engine/world.js": "./js/engine/world.js?v=146",
+      "./js/net/codec-input.js": "./js/net/codec-input.js?v=146",
+      "./js/net/codec-snapshot.js": "./js/net/codec-snapshot.js?v=146",
+      "./js/net/codec.js": "./js/net/codec.js?v=146",
+      "./js/net/events.js": "./js/net/events.js?v=146",
+      "./js/net/guest-sync.js": "./js/net/guest-sync.js?v=146",
+      "./js/net/match-summary.js": "./js/net/match-summary.js?v=146",
+      "./js/net/messages.js": "./js/net/messages.js?v=146",
+      "./js/net/multiplayer.js": "./js/net/multiplayer.js?v=146",
+      "./js/net/net-input.js": "./js/net/net-input.js?v=146",
+      "./js/net/room-session.js": "./js/net/room-session.js?v=146",
+      "./js/net/room-view.js": "./js/net/room-view.js?v=146",
+      "./js/net/snapshot-encode.js": "./js/net/snapshot-encode.js?v=146",
+      "./js/net/sync.js": "./js/net/sync.js?v=146",
+      "./js/net/transport.js": "./js/net/transport.js?v=146",
+      "./js/platform/career.js": "./js/platform/career.js?v=146",
+      "./js/platform/poster.js": "./js/platform/poster.js?v=146",
+      "./js/platform/profile-store.js": "./js/platform/profile-store.js?v=146",
+      "./js/platform/qrcode.js": "./js/platform/qrcode.js?v=146",
+      "./js/platform/storage.js": "./js/platform/storage.js?v=146",
+      "./js/render/arena-deck.js": "./js/render/arena-deck.js?v=146",
+      "./js/render/arena-structures.js": "./js/render/arena-structures.js?v=146",
+      "./js/render/arena.js": "./js/render/arena.js?v=146",
+      "./js/render/edge-indicators.js": "./js/render/edge-indicators.js?v=146",
+      "./js/render/effects-guides.js": "./js/render/effects-guides.js?v=146",
+      "./js/render/effects-projectiles.js": "./js/render/effects-projectiles.js?v=146",
+      "./js/render/ground-effects.js": "./js/render/ground-effects.js?v=146",
+      "./js/render/impacts.js": "./js/render/impacts.js?v=146",
+      "./js/render/effects.js": "./js/render/effects.js?v=146",
+      "./js/render/entities.js": "./js/render/entities.js?v=146",
+      "./js/render/minimap.js": "./js/render/minimap.js?v=146",
+      "./js/render/minions.js": "./js/render/minions.js?v=146",
+      "./js/render/nameplate.js": "./js/render/nameplate.js?v=146",
+      "./js/render/overlay.js": "./js/render/overlay.js?v=146",
+      "./js/render/renderer.js": "./js/render/renderer.js?v=146",
+      "./js/render/team-view.js": "./js/render/team-view.js?v=146",
+      "./js/render/space.js": "./js/render/space.js?v=146",
+      "./js/render/ridges.js": "./js/render/ridges.js?v=146",
+      "./js/render/sprite-sheet.js": "./js/render/sprite-sheet.js?v=146",
+      "./js/render/sprites.js": "./js/render/sprites.js?v=146",
+      "./js/ui/career-modal.js": "./js/ui/career-modal.js?v=146",
+      "./js/ui/emblems.js": "./js/ui/emblems.js?v=146",
+      "./js/ui/hud.js": "./js/ui/hud.js?v=146",
+      "./js/ui/input-desktop.js": "./js/ui/input-desktop.js?v=146",
+      "./js/ui/input-touch.js": "./js/ui/input-touch.js?v=146",
+      "./js/ui/input.js": "./js/ui/input.js?v=146",
+      "./js/ui/lobby.js": "./js/ui/lobby.js?v=146",
+      "./js/ui/pilot-tips.js": "./js/ui/pilot-tips.js?v=146",
+      "./js/ui/practice.js": "./js/ui/practice.js?v=146",
+      "./js/ui/scoreboard-view.js": "./js/ui/scoreboard-view.js?v=146"
     }}
   </script>
   <script defer data-mobile="star-core-arena" src="../../shared/mobile.js?v=11"></script>
@@ -156,7 +174,7 @@
           </small>
         </div>
         <section id="practice" class="hud-strip practice-only" aria-labelledby="practice-title">
-          <strong><span id="practice-title">弱水试招</span><small>免冷却</small></strong>
+          <strong><span id="practice-title">弱水试招</span><small id="practice-rule">技能免冷却</small></strong>
           <span id="practice-help" role="status">拖动对手调整站位</span>
         </section>
         <div id="hud-kill-feed" class="hud-kill-feed" aria-live="polite" aria-atomic="false"></div>
@@ -191,7 +209,7 @@
 
     <!-- Main Full-Viewport Arena -->
     <main class="game-layout" id="game-layout">
-      <h1 class="sr-only battle-heading">昆仑对战 · 5v5 昆仑守阙</h1>
+      <h1 class="sr-only battle-heading">昆仑对战 · 5v5 昆仑双阙</h1>
       <!-- Center Fullscreen Canvas Stage -->
       <section class="stage-wrapper" id="stage-wrapper">
         <div class="canvas-slot" id="canvas-slot">
@@ -201,7 +219,11 @@
               <section class="launch-card" aria-label="对战准备">
                 <header class="moba-header" data-screen-slot="overlay">
                   <a href="../../index.html" id="back-to-library" title="返回首页" aria-label="返回首页"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12H4m7-7-7 7 7 7"/></svg></a>
-                  <h1><svg aria-hidden="true" viewBox="0 0 24 24" width="29" height="29" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8c5 0 8-3 10-6 2 3 5 6 10 6M4 9v11M20 9v11M2 21h20M2 13h20M8 21v-5h8v5M9 9h6"/></svg>昆仑对战 <small>山海经十兽</small></h1>
+                  <h1><svg aria-hidden="true" viewBox="0 0 24 24" width="29" height="29" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8c5 0 8-3 10-6 2 3 5 6 10 6M4 9v11M20 9v11M2 21h20M2 13h20M8 21v-5h8v5M9 9h6"/></svg>昆仑对战</h1>
+                  <div class="mission">
+                    <strong>5v5</strong><span>昆仑双阙</span>
+                    <p>随兵破双塔，攻下灵玉</p>
+                  </div>
                   <button class="lobby-audio-btn" id="btn-lobby-sound" type="button" aria-pressed="true" aria-label="关闭音效" title="切换音效 (M)"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4 6 9H3v6h3l5 5z M15 8a6 6 0 0 1 0 8 M18 5a10 10 0 0 1 0 14"/></svg></button>
                   <button class="lobby-audio-btn" id="btn-lobby-bgm" type="button" aria-pressed="true" aria-label="关闭背景音乐" title="切换音乐 (B)"><svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 17V6l11-2v11M9 10l11-2M9 17a3 2.6 0 1 1-6 0 3 2.6 0 0 1 6 0M20 15a3 2.6 0 1 1-6 0 3 2.6 0 0 1 6 0"/></svg></button>
                   <button id="btn-career">生涯<span>档案</span></button>
@@ -209,6 +231,10 @@
 
                 <div class="moba-stage" id="hero-spotlight">
                   <section class="hangar" aria-label="选择出战神兽">
+                    <h2 class="roster-title">选择神兽 <span>山海经 · 二十兽</span></h2>
+                    <div id="hero-roster-grid" role="radiogroup" aria-label="选择出战神兽"></div>
+                  </section>
+                  <div class="hero-brief">
                     <div class="hero-stage-banner">
                       <div class="hero-stage-info" aria-live="polite" aria-atomic="true">
                         <div class="pilot-type"><span id="hero-spot-role"></span><span id="hero-spot-range"></span></div>
@@ -221,56 +247,55 @@
                         </div>
                       </div>
                       <div class="portrait" aria-hidden="true"></div>
-                      <button id="try-skill" type="button" aria-controls="practice">试招
+                      <button id="try-skill" type="button" aria-controls="practice">试招<span id="try-cue"></span>
                         <svg width="15" height="15" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 16 16 4M5 4h11v11"/></svg>
                       </button>
                     </div>
-                    <div id="hero-roster-grid" role="radiogroup" aria-label="选择出战神兽"></div>
-                  </section>
-                  <section class="loadout" aria-label="出战配置">
-                    <div class="mission">
-                      <h2><span>5v5</span> 昆仑双阙</h2>
-                      <p>三路任选一路，随兵破双塔，攻破灵玉。</p>
-                    </div>
+                    <section class="loadout" aria-label="出战配置">
                     <div class="setup">
                       <h3>神兽技能</h3>
                       <div id="hero-skill-orbs" role="tablist" aria-label="技能说明">
-                        <button id="hero-orb-aa" class="hero-skill-orb" data-skill-slot="aa" role="tab" aria-controls="hero-kit-panel-aa"><span class="slot-symbol" id="emblem-aa" aria-hidden="true"></span><kbd>J</kbd> 普攻</button>
-                        <button id="hero-orb-q" class="hero-skill-orb" data-skill-slot="0" role="tab" aria-controls="hero-kit-panel-q"><span class="slot-symbol" id="emblem-q" aria-hidden="true"></span><kbd>Q</kbd> 技能一</button>
-                        <button id="hero-orb-e" class="hero-skill-orb" data-skill-slot="1" role="tab" aria-controls="hero-kit-panel-e"><span class="slot-symbol" id="emblem-e" aria-hidden="true"></span><kbd>E</kbd> 技能二</button>
-                        <button id="hero-orb-f" class="hero-skill-orb" data-skill-slot="2" role="tab" aria-controls="hero-kit-panel-f"><span class="slot-symbol" id="emblem-f" aria-hidden="true"></span><kbd>F</kbd> 大招</button>
+                        <button id="hero-orb-aa" class="hero-skill-orb" data-skill-slot="aa" role="tab" aria-controls="hero-kit-panel-aa"><span class="slot-symbol" id="emblem-aa" aria-hidden="true"></span><small aria-hidden="true">J</small><span id="orb-label-aa">普攻</span></button>
+                        <button id="hero-orb-q" class="hero-skill-orb" data-skill-slot="0" role="tab" aria-controls="hero-kit-panel-q"><span class="slot-symbol" id="emblem-q" aria-hidden="true"></span><small aria-hidden="true">Q</small><span id="orb-label-q">技能一</span></button>
+                        <button id="hero-orb-e" class="hero-skill-orb" data-skill-slot="1" role="tab" aria-controls="hero-kit-panel-e"><span class="slot-symbol" id="emblem-e" aria-hidden="true"></span><small aria-hidden="true">E</small><span id="orb-label-e">技能二</span></button>
+                        <button id="hero-orb-f" class="hero-skill-orb" data-skill-slot="2" role="tab" aria-controls="hero-kit-panel-f"><span class="slot-symbol" id="emblem-f" aria-hidden="true"></span><small aria-hidden="true">F</small><span id="orb-label-f">大招</span></button>
                       </div>
-                      <div class="hero-kit-list">
-                        <div id="hero-kit-panel-aa" class="hero-kit-row" data-skill-slot="aa" role="tabpanel" aria-labelledby="hero-orb-aa">
-                          <div><strong id="hero-kit-aa-name"></strong><span id="hero-kit-aa-tag"></span></div>
-                          <p id="hero-kit-aa-desc"></p>
+                      <div class="skill-notes">
+                        <div class="hero-kit-list">
+                          <div id="hero-kit-panel-aa" class="hero-kit-row" data-skill-slot="aa" role="tabpanel" aria-labelledby="hero-orb-aa">
+                            <div><strong id="hero-kit-aa-name"></strong><span id="hero-kit-aa-tag"></span></div>
+                            <p id="hero-kit-aa-desc"></p>
+                          </div>
+                          <div id="hero-kit-panel-q" class="hero-kit-row" data-skill-slot="0" role="tabpanel" aria-labelledby="hero-orb-q">
+                            <div><strong id="hero-kit-q-name"></strong><span id="hero-kit-q-tag"></span></div>
+                            <p id="hero-kit-q-desc"></p>
+                          </div>
+                          <div id="hero-kit-panel-e" class="hero-kit-row" data-skill-slot="1" role="tabpanel" aria-labelledby="hero-orb-e">
+                            <div><strong id="hero-kit-e-name"></strong><span id="hero-kit-e-tag"></span></div>
+                            <p id="hero-kit-e-desc"></p>
+                          </div>
+                          <div id="hero-kit-panel-f" class="hero-kit-row" data-skill-slot="2" role="tabpanel" aria-labelledby="hero-orb-f">
+                            <div><strong id="hero-kit-f-name"></strong><span id="hero-kit-f-tag"></span></div>
+                            <p id="hero-kit-f-desc"></p>
+                          </div>
                         </div>
-                        <div id="hero-kit-panel-q" class="hero-kit-row" data-skill-slot="0" role="tabpanel" aria-labelledby="hero-orb-q">
-                          <div><strong id="hero-kit-q-name"></strong><span id="hero-kit-q-tag"></span></div>
-                          <p id="hero-kit-q-desc"></p>
-                        </div>
-                        <div id="hero-kit-panel-e" class="hero-kit-row" data-skill-slot="1" role="tabpanel" aria-labelledby="hero-orb-e">
-                          <div><strong id="hero-kit-e-name"></strong><span id="hero-kit-e-tag"></span></div>
-                          <p id="hero-kit-e-desc"></p>
-                        </div>
-                        <div id="hero-kit-panel-f" class="hero-kit-row" data-skill-slot="2" role="tabpanel" aria-labelledby="hero-orb-f">
-                          <div><strong id="hero-kit-f-name"></strong><span id="hero-kit-f-tag"></span></div>
-                          <p id="hero-kit-f-desc"></p>
-                        </div>
+                        <p id="hero-spot-stats"></p>
+                        <details class="growth">
+                          <summary><span id="hero-spot-heading">基础效果</span><span class="reveal">详情</span><span class="fold">收起</span></summary>
+                          <div class="skill-copy" id="skill-copy" tabindex="0" role="region" aria-label="招式效果">
+                            <p id="hero-spot-details"></p>
+                            <div id="hero-spot-ult" hidden>
+                              <p id="hero-spot-counter"></p>
+                              <p id="hero-spot-growth"></p>
+                              <p id="hero-spot-ms-2"></p>
+                              <p id="hero-spot-ms-3"></p>
+                              <p id="hero-spot-ms-4"></p>
+                              <p id="hero-spot-ms-5"></p>
+                            </div>
+                            <p id="hero-spot-lore"></p>
+                          </div>
+                        </details>
                       </div>
-                      <p id="hero-spot-stats"></p>
-                      <details class="growth">
-                        <summary id="hero-spot-heading">基础效果</summary>
-                        <p id="hero-spot-details"></p>
-                        <div id="hero-spot-ult" hidden>
-                          <p id="hero-spot-counter"></p>
-                          <p id="hero-spot-growth"></p>
-                          <p id="hero-spot-ms-2"></p>
-                          <p id="hero-spot-ms-3"></p>
-                          <p id="hero-spot-ms-4"></p>
-                          <p id="hero-spot-ms-5"></p>
-                        </div>
-                      </details>
                       <h3>出战灵印</h3>
                       <div id="core-mod-bar" role="radiogroup" aria-label="出战灵印">
                         <button type="button" aria-checked="true" class="core-mod-btn" role="radio" data-mod="0">狂袭</button>
@@ -279,10 +304,11 @@
                       </div>
                       <p id="core-desc" aria-live="polite"></p>
                     </div>
-                  </section>
+                    </section>
+                  </div>
                 </div>
                 <footer class="moba-footer">
-                  <button id="guide-btn">操作<span>说明</span></button>
+                  <button id="guide-btn" aria-controls="controls-guide" aria-haspopup="dialog">操作<span>说明</span></button>
                   <button id="solo-assist" aria-pressed="true" title="单人辅助会自动普攻和急救。三招都由你出手。">辅助开</button>
                   <div class="start-actions">
                     <button id="btn-start-ai">看 AI 示范</button>
@@ -291,38 +317,97 @@
                   </div>
                 </footer>
                 <dialog id="controls-guide" closedby="any" aria-labelledby="guide-heading">
-                  <form method="dialog" data-screen-slot="overlay-corner">
-                    <h2 id="guide-heading">操作说明</h2>
-                    <h3>昆仑双阙</h3>
-                    <p>两座山门各藏一枚灵玉。十位神兽在此分阵比试，先击破对方灵玉的一队获胜。神兽取材自《山海经》，试炼与技能为本作新编。</p>
-                    <h3>实时 5v5</h3>
-                    <p>上、中、下三路各有一座外塔、一座内塔。打穿任意一路，灵玉就会失去护盾。两路各拆一座不能破盾。</p>
-                    <p>让盾兵先入圈破甲，护住后排弓兵。守塔先清兵。塔下攻击守方神兽会引来塔火，看到红线就退圈，可躲开第一击。</p>
-                    <h3>升级与拉扯</h3>
-                    <p>清兵时附近队友各得 1 点经验，补刀另得 1 点。拆塔、打野、击败和助攻也能升级。金线显示升级进度。每级提升生命和普攻，6、11、16、21 级强化招式，25 级封顶。经验只能削到本级起点，复活保留等级和进度。</p>
-                    <p>受集火时后续伤害会减轻。拉开距离，停手并避开攻击，约 3 秒后开始回血。也可以回泉水快速恢复。</p>
-                    <h3>山海野区</h3>
-                    <p>靠近野怪长按普攻，松手停下。击败灌灌解除减速和重伤，加快回血与回气。击败狌狌提高移速。两种效果都立即生效，持续 25 秒。</p>
-                    <p>击败烛龙，全队加速增伤。击败穷奇，全队获得经验和治疗。</p>
-                    <p>穷奇牙落在金圈，12 秒内双方都能抢。把对手推出圈，独占金圈即可夺牙。虚化或出生保护期间无法占圈。带牙的 45 秒里，身边小兵拆塔、攻玉伤害翻倍。清兵或击败持牙者能阻止推进。</p>
-                    <h3>走位与跟队</h3>
-                    <p>开启辅助后，全队会在塔边等你出发。点「跟队」自动走位、普攻和急救。三个招式都由你出手。复活后继续跟队，再点停下。也可以按住普攻或 J，松手停下。随时可以接管方向，在暂停时关闭辅助。</p>
-                    <p>系统自动分队。我方蓝色，从左下泉水出发，攻向右上的红色灵玉。位移落点出现红色叹号，表示会进入敌方塔、灵玉或泉水的攻击范围。</p>
-                    <p>神兽可以挡路。迎面遇敌，斜着走能擦身绕过。贴身侧移可得 1 点经验，缩短招式冷却。拉开后再靠近才能再次触发。</p>
-                    <p>夔起跳、鸾鸟飞越、文鳐鱼滑翔或虚化时可以穿过人群。落地和显形时会站到空处。</p>
-                    <p>脚下有弱水、应龙的雨或水道时，击退最远多六成。青色箭头标出多走的距离。山壁、建筑和其他神兽都能挡住你。</p>
-                    <p>自己带路时也会自动普攻。命中四次会引发灵爆，获得护盾。每次出战第一次生命告急时会有应急护盾，跟队时会暂时撤回。</p>
-                    <h3>键盘与鼠标</h3>
-                    <p>WASD 移动，鼠标瞄准。左键或 J 普攻，按住 Q、E、F 预瞄，松开施放。H 回复，I 查看战绩，P / Esc 暂停或关闭弹窗，M 切换音效，B 切换音乐，R 重开。</p>
-                    <h3>触屏操作</h3>
-                    <p>左手拖动摇杆移动，右手点击普攻，拖动技能键瞄准后松开。拖动小地图查看远处。开启 AI 托管后，移动即可接管。</p>
-                    <details class="bestiary">
-                      <summary>山海图鉴 · 十灵来历</summary>
-                      <dl id="beast-index"></dl>
-                      <p>《南山经》记载，招摇山的狌狌白耳，食之善走。青丘山的灌灌形似鸠，佩之不惑。疾行、回气和夺牙领兵是游戏中的演绎。</p>
-                    </details>
-                    <a class="library-link" href="../../index.html">返回首页</a>
-                    <button>返回备战</button>
+                  <form method="dialog">
+                    <header class="manual-bar" data-screen-slot="overlay">
+                      <h2 id="guide-heading">操作说明</h2>
+                      <div role="tablist" aria-label="战场指南">
+                        <button type="button" role="tab" id="manual-play" aria-controls="reading-play" aria-selected="true">出招</button>
+                        <button type="button" role="tab" id="manual-lane" aria-controls="reading-lane" aria-selected="false" tabindex="-1">推塔</button>
+                        <button type="button" role="tab" id="manual-terrain" aria-controls="reading-terrain" aria-selected="false" tabindex="-1">地形</button>
+                        <button type="button" role="tab" id="manual-wild" aria-controls="reading-wild" aria-selected="false" tabindex="-1">野区</button>
+                        <button type="button" role="tab" id="manual-annals" aria-controls="reading-annals" aria-selected="false" tabindex="-1">图鉴</button>
+                      </div>
+                      <button id="manual-close" aria-label="返回备战" title="返回备战">×</button>
+                    </header>
+                    <div class="manual-body">
+                      <figure id="manual-map" hidden aria-hidden="true">
+                        <img loading="lazy" src="./art/valley.webp?v=146" alt="">
+                        <svg></svg>
+                        <figcaption></figcaption>
+                      </figure>
+                      <section id="reading-play" role="tabpanel" aria-labelledby="manual-play" tabindex="0">
+                        <div class="manual-trial">
+                          <span class="manual-portrait" aria-hidden="true"></span>
+                          <div>
+                            <h3><span id="manual-hero"></span><small id="manual-tip"></small></h3>
+                            <p id="manual-kit"></p>
+                          </div>
+                          <button id="manual-try" data-trial="river" type="button" aria-controls="practice">试招 ↗</button>
+                        </div>
+                        <div>
+                          <h3>走位与出招</h3>
+                          <p><b>触屏</b>　左手拖摇杆走位。右手点普攻自动选敌，拖住可边退边射。点招式自动瞄准，拖动预瞄，松手出招。拖小地图看远处。</p>
+                          <p><b>键鼠</b>　WASD 移动，鼠标瞄准。左键或 J 普攻，按住 Q、E、F 预瞄，松开施放。H 回复，G 传送。</p>
+                          <p>I 看战绩，P 或 Esc 暂停或返回。M 切音效，B 切音乐，R 重开。移动即可接管 AI。</p>
+                        </div>
+                        <div>
+                          <h3>单人辅助</h3>
+                          <p>点「跟队」自动走位、普攻和急救，复活后继续。再点停下。也可以长按普攻或 J，松手停下。</p>
+                          <p><b>三招都由你出手。</b>手动走位仍会自动普攻，进草潜伏时停火。暂停可以关辅助。</p>
+                          <p>命中四次引发灵爆，获得护盾。每次出战首次告急会有应急护盾，跟队时暂时撤回。</p>
+                        </div>
+                      </section>
+                      <section id="reading-lane" role="tabpanel" aria-labelledby="manual-lane" tabindex="0" hidden>
+                        <div class="manual-exercise">
+                          <h3>随兵拆塔</h3>
+                          <button type="button" data-trial="siege" aria-controls="practice">练推塔 ↗</button>
+                        </div>
+                        <p>双方各五人。我方蓝色，从左下攻向右上。拆掉<b>同一路的外塔和内塔</b>才能破开敌方灵玉护盾。击破灵玉获胜。</p>
+                        <p><b>等兵进圈破甲，沿石路跨过金弧再打。</b>护住弓兵，让它在后排拆塔。没有小兵时，让神兽扛一击，护盾挡住也算。它留在圈内，金弧呈虚线，塔只受 35% 伤害。</p>
+                        <p>只有蛊雕的「长虹贯日」能隔山、在圈外攻塔，也要有人或兵扛塔。<b>命中时没人扛，塔不掉血。</b></p>
+                        <p>落点的红色叹号表示进入敌方火力范围。塔下攻击守方神兽会引来塔火，红线出现时退圈可躲开第一击。</p>
+                        <div class="manual-exercise">
+                          <h3>清兵守塔</h3>
+                          <button type="button" data-trial="defense" aria-controls="practice">练守塔 ↗</button>
+                        </div>
+                        <p><b>把长虹引向塔外。</b>见红色虚线就横移，变成实线后方向固定。先杀弓兵，再清盾兵。点「归位」换一种打法，比一比塔还剩多少血。</p>
+                        <h3>升级与拉扯</h3>
+                        <p>清兵时附近队友各得 1 点经验，补刀另得 1 点。拆塔、打野、击败和助攻也能升级。</p>
+                        <p>金线显示升级进度。每级提升生命和普攻，6、11、16、21 级强化招式，25 级封顶。削减经验不会降级，复活保留进度。</p>
+                        <p>受集火时后续伤害会减轻。停手并避开攻击约 3 秒后开始回血。回泉水恢复更快。</p>
+                        <p>决胜时双方灵玉停止回血。好友对战满 3 分钟进入决胜。</p>
+                      </section>
+                      <section id="reading-terrain" role="tabpanel" aria-labelledby="manual-terrain" tabindex="0" hidden>
+                        <div class="manual-exercise">
+                          <h3>云门换岸</h3>
+                          <button type="button" data-trial="portal" aria-controls="practice">练传送 ↗</button>
+                        </div>
+                        <p>进圈看小地图上的出口。点<b>「传送」</b>或按 <b>G</b> 才会过去。走过或被推入都不会传送。两端共用 5 秒冷却。</p>
+                        <h3>借水推敌</h3>
+                        <p>弱水、雨区、水道、洪水和毒泽里，推拉最远多六成。青色箭头标出多走的距离。精卫和肥遗能让脚下变干，陆吾让圈内同伴站稳。</p>
+                        <h3>进草与卡位</h3>
+                        <p>头顶出现「隐」就能伏击。主动普攻破隐、增伤并短暂加速。敌人靠近也能发现你。</p>
+                        <p>山壁、建筑和神兽都能挡路。贴身斜走擦过敌人可得 1 点经验，缩短招式冷却，拉开后才能再次触发。飞跃或虚化可以穿过人群，落地和显形时会站到空处。</p>
+                      </section>
+                      <section id="reading-wild" role="tabpanel" aria-labelledby="manual-wild" tabindex="0" hidden>
+                        <div class="manual-exercise">
+                          <h3>打野回气</h3>
+                          <button type="button" data-trial="jungle" aria-controls="practice">练打野 ↗</button>
+                        </div>
+                        <p>靠近野怪，长按普攻。<br><b>灌灌</b>　解除减速和重伤，加快回血与回气。<br><b>狌狌</b>　提高移速。两种效果击败后立即生效，持续 25 秒。</p>
+                        <div class="manual-exercise">
+                          <h3>两岸首领</h3>
+                          <button type="button" data-trial="fang" aria-controls="practice">练夺牙 ↗</button>
+                        </div>
+                        <p><b>烛龙</b>　全队加速增伤。<br><b>穷奇</b>　全队获得经验和治疗，金圈里留下一枚穷奇牙。</p>
+                        <p><b>12 秒内谁都能抢牙。</b>把对手推出圈，独占金圈夺牙。虚化或出生保护时不能占圈。之后 45 秒，身边小兵拆塔、攻玉伤害翻倍。</p>
+                        <p class="manual-note">《南山经》记载，招摇山的狌狌白耳，食之善走。青丘山的灌灌形似鸠，佩之不惑。疾行、回气和夺牙领兵是游戏中的演绎。</p>
+                      </section>
+                      <section id="reading-annals" role="tabpanel" aria-labelledby="manual-annals" tabindex="0" hidden>
+                        <p class="manual-note">二十只神兽取材自《山海经》，招式为本作新编。选用后回到备战，可直接试招。</p>
+                        <ul id="beast-index"></ul>
+                      </section>
+                    </div>
                   </form>
                 </dialog>
               </section>
@@ -333,6 +418,8 @@
                 <div class="duel-heading">
                   <h2 id="duel-title">好友联机</h2>
                   <strong id="duel-code"></strong>
+                  <span id="duel-choice"></span>
+                  <button id="duel-edit-profile" aria-expanded="false" aria-controls="duel-profile" type="button" hidden class="icon-btn duel-edit-btn">换神兽</button>
                   <button id="duel-invite-toggle" type="button" class="icon-btn" aria-controls="duel-invite" aria-expanded="false" hidden>邀请好友</button>
                   <button id="duel-back" type="button" class="icon-btn">返回备战</button>
                 </div>
@@ -344,13 +431,13 @@
                       <span id="duel-sync-state" class="duel-sync-state">⏳ 正在同步战绩…</span>
                       <span id="duel-result-time" class="duel-result-time"></span>
                       <button id="duel-poster-btn" type="button" class="icon-btn">保存战报</button>
-                      <button id="duel-edit-profile" aria-expanded="false" aria-controls="duel-profile" type="button" class="icon-btn duel-edit-btn">换神兽</button>
                     </div>
                   </div>
                   <div id="duel-scoreboard" class="duel-scoreboard"></div>
-                  <div id="duel-stats-body" class="duel-stats-table"></div>
+                  <div id="duel-stats-body" class="duel-stats-table" tabindex="0" role="region" aria-label="本局玩家数据"></div>
                   <p id="duel-awards" role="status" hidden></p>
                 </section>
+                <div id="duel-skills"></div>
                 <div id="duel-connect">
                   <form id="duel-join-form" class="duel-join">
                     <label for="duel-room">房间号或邀请链接</label>
@@ -381,7 +468,7 @@
                     <div class="duel-name-row">
                       <label for="duel-name">昵称</label>
                       <input id="duel-name" autocomplete="off" spellcheck="false" maxlength="12" placeholder="输入昵称">
-                      <span id="duel-assignment" aria-live="polite">自动分队，每队各职业限一位</span>
+                      <span id="duel-assignment" aria-live="polite">自动分队 · 同职限一位</span>
                     </div>
                     <div id="duel-colors" class="duel-swatches" role="radiogroup" aria-label="选择出战神兽"></div>
                   </div>
@@ -397,7 +484,7 @@
                   </div>
                 </div>
                 <div id="duel-emotes" class="duel-emotes" hidden role="group" aria-label="赛后表情"></div>
-                <div id="duel-emote-toast" class="duel-emote-toast" hidden></div>
+                <div id="duel-emote-toast" class="duel-emote-toast" role="status" hidden></div>
                 <div class="duel-footer">
                   <div id="duel-rules-bar" class="duel-rules-bar" hidden>
                     <label class="duel-rule-check">
@@ -453,19 +540,23 @@
             </div>
           </div>
 
-          <div id="overlay-career" class="overlay hidden" data-screen-slot="overlay-corner" role="dialog" aria-modal="true" aria-labelledby="career-title" aria-hidden="true">
+          <div id="overlay-career" class="overlay hidden" role="dialog" aria-modal="true" aria-labelledby="career-title" aria-hidden="true">
             <div class="career-card">
-              <div class="career-card-hdr">
-                <div>
-                  <h2 id="career-title">🏆 生涯档案与成就</h2>
-                  <p class="career-subtitle">战绩和成就保存在这台设备上</p>
-                </div>
+              <header class="career-card-hdr" data-screen-slot="overlay">
+                <h2 id="career-title">生涯档案</h2>
+                <span>仅保存在本机</span>
+                <a class="career-backup" href="../../index.html#game-backup">备份与恢复<span>战绩</span></a>
                 <button id="btn-career-close" class="secondary-btn" type="button">关闭</button>
-              </div>
-              <div id="career-stats" class="career-stats-grid"></div>
-              <div class="career-section-title">成就墙</div>
-              <div id="career-achievements" class="career-ach-grid"></div>
-              <a class="career-backup" href="../../index.html#game-backup">备份与恢复战绩</a>
+              </header>
+              <section class="career-overview" aria-label="本机战绩和成就" tabindex="0">
+                <div id="career-stats" class="career-stats-grid"></div>
+                <h3>成就</h3>
+                <div id="career-achievements" class="career-ach-grid"></div>
+              </section>
+              <section class="career-beasts" id="career-beasts" aria-labelledby="career-roster-title" hidden>
+                <h3 id="career-roster-title">常用神兽 <span>点选返回备战</span></h3>
+                <div id="career-roster"></div>
+              </section>
             </div>
           </div>
         </div>
@@ -546,6 +637,11 @@
 
       <!-- Ergonomic Right-Thumb Skill Arc (Recover + Q / E / F clockwise fan) -->
       <div class="mobile-side mobile-right" id="mobile-right">
+        <button id="btn-portal" type="button" aria-keyshortcuts="G" hidden>
+          <strong id="portal-action">传送</strong>
+          <span id="portal-exit"></span>
+          <small aria-hidden="true">G</small>
+        </button>
         <div class="skill-pad phase-pad recover-pad skill-slot-recover">
           <button type="button" class="boost-btn phase-btn recover-btn" id="btn-recover" aria-keyshortcuts="H" title="H 恢复生命并解除减速。鹿蜀同时救治身边生命比例最低的队友。">
             <span class="skill-keycap keycap-recover" aria-hidden="true">H</span>
@@ -606,7 +702,8 @@
           </button>
         </div>
         <div class="skill-pad phase-pad attack-pad skill-slot-aa">
-          <button type="button" class="boost-btn phase-btn attack-btn" id="btn-attack" aria-keyshortcuts="J" title="J 或 鼠标左键朝指针普攻（支持长按连发，第3击强化）">
+          <button type="button" class="boost-btn phase-btn attack-btn" id="btn-attack" aria-keyshortcuts="J" title="轻点自动选敌，拖动定向连发。J 自动普攻，鼠标左键朝指针攻击。第三击强化。">
+            <span class="skill-aim-nub" aria-hidden="true"></span>
             <span class="skill-keycap keycap-aa" aria-hidden="true">J</span>
             <svg class="boost-ring-svg" viewBox="0 0 120 120" aria-hidden="true">
               <circle class="boost-ring-bg" cx="60" cy="60" r="52"></circle>
@@ -632,6 +729,6 @@
     </main>
   </div>
 
-  <script type="module" src="./js/app.js?v=145"></script>
+  <script type="module" src="./js/app.js?v=146"></script>
 </body>
 </html>

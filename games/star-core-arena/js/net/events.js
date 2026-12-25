@@ -9,6 +9,7 @@ import {
   TEAM_BLUE,
   TEAM_RED,
 } from '../core/constants.js';
+import { showShotContact } from '../engine/world-vfx.js';
 import { rnd } from './codec.js';
 
 const PICK_KEYS = Object.keys(SKILL_TYPES);
@@ -119,19 +120,23 @@ export function processNetEvents(ctrl, events) {
       } else if (ev.fx === 'wave') {
         const { radius, color, style } = ev.c;
         w.addShockwave(ev.x, ev.y, radius, color, style, { charged: !!ev.c.charged });
+      } else if (ev.fx === 'contact') {
+        showShotContact(w, ev.x, ev.y, ev.c);
       } else if (ev.fx === 'link') {
         const { x, y, color, style, life } = ev.c;
         w.addVfxArc(ev.x, ev.y, x, y, color, style, life);
       } else if (ev.fx === 'wake') {
         const cue = w.addCastFlare(ev.x, ev.y, '#90ffef', ev.c.angle, 'wake', .36);
         if (cue) cue.distance = ev.c.distance;
-      } else if (ev.fx === 'shield') {
-        w.addShockwave(ev.x, ev.y, ev.c || SKILL_CONFIG.shieldKnockRadius, '#f59e0b', 'shield',
+      } else if (ev.fx === 'shield' || ev.fx === 'block') {
+        const shell = ev.fx === 'shield';
+        if (!shell) w.spawnBurst(ev.x, ev.y, '#c2faff', 5, 1, { shape: 'spark' });
+        else w.addShockwave(ev.x, ev.y, ev.c || SKILL_CONFIG.shieldKnockRadius, '#f59e0b', 'shield',
           { radius: 16, alpha: .96, decay: 1.9 });
         if (ev.who === ctrl.localId) {
           ctrl.onSound('shieldBlock');
-          ctrl.onVibrate([18, 18, 28]);
-          w.pushShake(8, 0.25);
+          ctrl.onVibrate(shell ? [18, 18, 28] : 12);
+          if (shell) w.pushShake(8, 0.25);
           w.addPopup(ev.x, ev.y, '格挡', '#ffe5a2', 1, .56);
         }
       } else if (ev.fx === 'ring') {
@@ -160,7 +165,8 @@ export function processNetEvents(ctrl, events) {
         if (flight) Object.assign(flight, { x: ev.x, y: ev.y, radius, charged: true, life: Math.min(flight.life, life) });
       } else if (ev.fx === 'takeoff') {
         const { team, radius, heroIdx } = ev.c;
-        const skill = HERO_ROSTER[heroIdx]?.skills?.find(s => s.dashDist);
+        const kit = HERO_ROSTER[heroIdx]?.skills;
+        const skill = kit?.[ev.c.slot] || kit?.find(s => s.dashDist);
         if (!skill) continue;
         const cue = w.addCastFlare(ev.x, ev.y, skill.color, null, 'landing', skill.dashDur);
         if (cue) Object.assign(cue, { radius, team, heroIdx, wallPass: skill.wallPass });
@@ -175,10 +181,7 @@ export function processNetEvents(ctrl, events) {
         const fbName = ev.who >= 0 ? ctrl.playerName(ev.who) : (HERO_ROSTER[ev.c]?.name || '神兽');
         w.showBanner(`首杀 · ${fbName}`, '#fde047', 2.4);
       } else if (ev.fx === 'botKill') {
-        const kIdx = (ev.c || 0) & 0x0f;
-        const kTeam = ((ev.c || 0) >> 4) & 1;
-        const vIdx = ((ev.c || 0) >> 5) & 0x0f;
-        const vTeam = ((ev.c || 0) >> 9) & 1;
+        const { killerHeroIdx: kIdx, victimHeroIdx: vIdx, killerTeam: kTeam, victimTeam: vTeam } = ev.c;
         const kHero = HERO_ROSTER[kIdx];
         const vHero = HERO_ROSTER[vIdx];
         const kName = kHero?.name || '神兽';
@@ -208,7 +211,8 @@ export function processNetEvents(ctrl, events) {
         if (ev.who === ctrl.localId) {
           ctrl.onSound('warp');
           ctrl.onVibrate(18);
-          w.addPopup(ev.x, ev.y, '云遁', '#f59e0b', 1.2, 1.25);
+          const exit = w.portals?.find(p => Math.hypot(p.x - ev.x, p.y - ev.y) < 180);
+          if (exit) w.addPopup(ev.x, ev.y, exit.lair + '岸', exit.color, .8, 1);
         }
       } else if (ev.fx === 'barrage' && ev.who === ctrl.localId) {
         ctrl.onSound('arrow');

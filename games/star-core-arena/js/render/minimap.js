@@ -1,3 +1,4 @@
+import { portalAt, canTravel } from '../core/battle-guide.js';
 import { teamPalette } from '../core/roster.js';
 import {
   RIVER_BANKS,
@@ -181,9 +182,12 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
 
   if (world.portals && world.portals.length === 2) {
     const [p0, p1] = world.portals;
+    const pilot = world.mechs?.find(m => m.id === world.localMechId);
+    const entry = portalAt(world, pilot);
+    const exit = canTravel(pilot, entry) && world.portals[1 - entry.id];
     ctx.save();
-    ctx.strokeStyle = 'rgba(226, 168, 75, 0.35)';
-    ctx.lineWidth = 1;
+    ctx.strokeStyle = exit ? exit.color : '#ffe3a854';
+    ctx.lineWidth = exit ? 2 : 1;
     ctx.setLineDash([3, 3]);
     ctx.beginPath();
     ctx.moveTo(p0.x * sx, p0.y * sy);
@@ -191,10 +195,16 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
     ctx.stroke();
     ctx.setLineDash([]);
     for (const p of world.portals) {
-      ctx.fillStyle = p.cd > 0 ? 'rgba(148, 163, 184, 0.45)' : (p.color === '#22d3ee' ? '#22d3ee' : '#f59e0b');
+      const x = p.x * sx, y = p.y * sy, r = p === exit ? 6 : 4;
+      ctx.fillStyle = p.cd > 0 ? '#94a3b8a8' : p.color;
+      ctx.strokeStyle = p === exit ? '#ffffdc' : '#083040';
+      ctx.lineWidth = p === exit ? 2 : 1;
       ctx.beginPath();
-      ctx.arc(p.x * sx, p.y * sy, 2.8, 0, Math.PI * 2);
+      ctx.moveTo(x, y - r); ctx.lineTo(x + r, y);
+      ctx.lineTo(x, y + r); ctx.lineTo(x - r, y);
+      ctx.closePath();
       ctx.fill();
+      ctx.stroke();
     }
     ctx.restore();
   }

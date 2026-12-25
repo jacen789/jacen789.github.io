@@ -19,6 +19,7 @@ import {
   encodeInputBin,
   encodeStateBin,
   validEvent,
+  validSummary,
   validWorld,
 } from '../js/net/codec.js';
 import { buildMatchSummary } from '../js/net/match-summary.js';
@@ -27,7 +28,7 @@ import { MultiplayerController } from '../js/net/multiplayer.js';
 import { RoomViewController } from '../js/net/room-view.js';
 import { handleNetMessage } from '../js/net/messages.js';
 import { handleIncomingClientSlot, handleClientDroppedSlot } from '../js/net/room-session.js';
-import { assignedTeam, getHeroRole, teamPalette } from '../js/core/roster.js';
+import { assignedTeam, getHeroRole, matchRows, teamPalette } from '../js/core/roster.js';
 import { grantKillRewards } from '../js/engine/death-respawn.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { SoundEngine } from '../js/audio/sound-engine.js';
@@ -67,6 +68,7 @@ function createDomStub(ids = []) {
       },
       setAttribute: (k, v) => attrs.set(k, String(v)),
       getAttribute: (k) => attrs.get(k) || null,
+      removeAttribute: k => attrs.delete(k),
       append: (...kids) => {
         for (const k of kids) {
           if (k) {
@@ -113,14 +115,50 @@ function linkedPlayers() {
   });
   host.clients.set(1, { connected: true, remotePhase: 0, remoteS1: 0, remoteS2: 0 });
   const packets = [];
-  guest.transport.send = packet => {
-    const wire = packet.type === 'input' ? decodeInputBin(encodeInputBin(packet)) : packet;
+  guest.transport.send = (packet, urgent) => {
+    const wire = packet.type === 'input' && !urgent ? decodeInputBin(encodeInputBin(packet)) : packet;
     packets.push(wire);
     handleNetMessage(host, { ...wire, _fromId: 1 });
   };
   host.broadcast = () => {};
   return { host, guest, packets, remote: host.world.getHumanMech(1) };
 }
+
+test('a teammate occupies one column, leaving four choices for the last player until a role is released', () => {
+  const dom = createDomStub(['duel-colors']);
+  const view = new RoomViewController({ ...dom, getById: dom.getElementById });
+  let choice = 19;
+  view.initSwatches({ onPickHero: idx => { choice = idx; } });
+  const grid = dom.getElementById('duel-colors');
+  const headers = grid.children.filter(n => n.dataset.role);
+  const buttons = grid.children.filter(n => n.dataset.heroIdx);
+  assert.equal(headers.length, 5);
+  assert.equal(buttons.length, 20);
+  grid.querySelectorAll = selector => selector === '[data-role]' ? headers : buttons;
+  const taken = new Set(['marksman', 'mage', 'warrior', 'assassin']);
+  const refresh = () => view.refreshSwatches({
+    localProfile: { color: choice }, localId: 0, connected: true,
+    isRoleTaken: idx => taken.has(HERO_ROSTER[idx].role),
+  });
+  const locks = () => headers.filter(n => n.classList.contains('taken-role')).length;
+  const enabled = () => buttons.filter(n => n.getAttribute('aria-disabled') === 'false').length;
+  const fox = buttons.find(n => n.dataset.heroIdx === '7');
+  refresh();
+  assert.equal(locks(), 4);
+  assert.equal(enabled(), 4);
+  assert.equal(fox.getAttribute('aria-description'), '队友已选刺客');
+  fox.onclick();
+  assert.equal(choice, 19);
+  taken.delete('assassin');
+  refresh();
+  assert.equal(locks(), 3);
+  assert.equal(enabled(), 8);
+  assert.equal(fox.getAttribute('aria-description'), null);
+  fox.onclick();
+  assert.equal(choice, 7);
+  refresh();
+  assert.equal(fox.tabIndex, 0);
+});
 
 function waitingRoom(t) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -336,6 +374,40 @@ test('settlement separates round kills from series wins, kept for the same teams
   assert.deepEqual(host.wins, [1, 4]);
 });
 
+test('the rematch table counts all ten beasts but only room members keep the series and awards', () => {
+  const { host } = linkedPlayers();
+  host.players = host.players.map(p => ({ ...p, color: p.heroIdx }));
+  host.match.winnerTeam = TEAM_BLUE;
+  const world = host.world;
+  const bot = world.mechs.find(m => m.kind === 'bot');
+  bot.healingDone = 1234;
+  bot.damageDealt = 1021;
+  bot.kills = 7;
+  const summary = buildMatchSummary(host);
+  assert.equal(summary.players.length, 2);
+  assert.equal(summary.bots.length, 8);
+  assert.equal(summary.mvpId, 0);
+  assert.equal(summary.svpId, 1);
+  assert.ok(validSummary(summary));
+  const stats = summary.bots.find(b => b.color === bot.heroIdx && b.team === bot.team);
+  assert.equal(stats.healingDone, 1234);
+  assert.equal(stats.damageDealt, 1021);
+  assert.equal(stats.kills, 7);
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const rows = matchRows(summary, team);
+    assert.equal(rows[0].id, team);
+    assert.equal(rows[5].id, 1 - team);
+    assert.equal(rows.filter(p => p.name === '电脑' && !p.mvpBadge).length, 8);
+    const slots = rows.filter(p => p.team === team);
+    assert.equal(slots.length, 5);
+    assert.equal(new Set(slots.map(p => getHeroRole(p.color))).size, 5);
+  }
+  assert.equal(validSummary({ ...summary, bots: [...summary.bots, stats] }), false);
+  for (const bad of [{ color: 20 }, { team: 2 }, { healingDone: -8 }, { damageDealt: Infinity }]) {
+    assert.equal(validSummary({ ...summary, bots: [{ ...stats, ...bad }] }), false);
+  }
+});
+
 test('four viewers colour the same kill relative to their team and only the two involved get a highlight', () => {
   const players = ['西风', '青峰', '远山', '明月'].map((name, id) => ({
     id, name, color: id, team: id % 2 ? TEAM_BLUE : TEAM_RED,
@@ -466,7 +538,7 @@ test('portrait pauses survive a second blocked device. Only a manual resume star
   assert.equal(remote.input.fAimAngle, null);
   assert.deepEqual(world.getLocalMech().skillBuffers, [0, 0, 0]);
   const snapshot = () => decodeStateBin(encodeStateBin({
-    wins: [0, 0], meta: match, world: encodeWorldSnapshot(world, world.getLocalMech(), remote, 99),
+    wins: [0, 0], meta: match, world: encodeWorldSnapshot(world, { slowSeq: 99 }, remote.playerId),
   })).meta;
   assert.ok(snapshot().waitingForScreen);
   host.setViewportBlocked(true);
@@ -544,6 +616,30 @@ test('codec supports 17B/19B/21B attackAim inputs, two-range timers, and EXT_MAG
   assert.deepEqual(dec.world.stM, [2, 3, 1, 950, 1840]);
 });
 
+test('the closing notice and boss pings reach a guest once, including after a missed transition frame', () => {
+  const host = new SimulationWorld(), guest = new SimulationWorld();
+  const players = [{ id: 0, team: 0, heroIdx: 16 }, { id: 1, team: 1, heroIdx: 19 }];
+  host.startMultiplayer({ players });
+  guest.startMultiplayer({ players, localPlayerId: 1 });
+  const sync = new GuestSyncState();
+  const apply = () => sync.applyWorldToSimulation(guest, encodeWorldSnapshot(host, {}, 1), { localId: 1, dt: .04 });
+  apply();
+  assert.equal(guest.overdrivePhaseActive, false);
+  host.simTime = 180.5;
+  host.simulate(.04);
+  guest.minimapPings.length = 0;
+  apply();
+  assert.equal(guest.overdrivePhaseActive, true);
+  assert.match(guest.banner.text, /灵玉不再回血/);
+  assert.equal(guest.banner.text, host.banner.text);
+  const count = guest.minimapPings.length;
+  assert.ok(count >= 2);
+  guest.banner = null;
+  apply();
+  assert.equal(guest.banner, null);
+  assert.equal(guest.minimapPings.length, count);
+});
+
 test('GuestSyncState propagates coreMod maxHp, Overdrive phase, turret heat, and obstacle-clamped prediction', () => {
   const hostWorld = new SimulationWorld();
   hostWorld.startSolo({ heroIdx: 1, team: TEAM_BLUE, coreMod: 1 });
@@ -568,7 +664,9 @@ test('GuestSyncState propagates coreMod maxHp, Overdrive phase, turret heat, and
   blueTurret.lockX = rival.x;
   blueTurret.lockY = rival.y;
 
-  const snap = encodeWorldSnapshot(hostWorld, hostMech, rival, 100);
+  const snap = encodeWorldSnapshot(hostWorld, { slowSeq: 100 }, rival.playerId);
+  assert.equal(snap.r.rm, rival.heroIdx);
+  assert.equal(snap.en.length, 8);
   const bin = encodeStateBin({
     wins: [0, 0],
     meta: { round: 1, tick: 30, simTime: 185000, inputEpoch: 1, phase: 'playing', paused: false, countdown: 0, events: [] },
@@ -721,4 +819,100 @@ test('computeMatchScore and profile-store produce consistent shared scoring and 
   assert.deepEqual(loaded, saved);
   const entry = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
   assert.equal(APP_VERSION, entry.match(/name="application-version" content="(\d+)"/)[1]);
+});
+
+test('steering frames cannot consume a release, rewind steering or restart a released attack', () => {
+  const { host, guest, remote } = linkedPlayers();
+  const me = guest.world.getLocalMech();
+  const deliveries = [];
+  guest.transport.send = (packet, urgent) => {
+    const received = urgent ? packet : decodeInputBin(encodeInputBin(packet));
+    deliveries.push(() => handleNetMessage(host, { ...received, _fromId: 1 }));
+  };
+  Object.assign(me, { targetAngle: -.44, moveThrottle: 1 });
+  guest.setAttackHold(true, .64);
+  deliveries[0]();
+  guest.triggerSkill(0, 1.63);
+  guest.setAttackHold(true, -.91);
+  me.targetAngle = 2.73;
+  guest.sendInput();
+  deliveries[2]();
+  assert.ok(!remote.input.s1Queued);
+  assert.equal(remote.input.angle, 2.73);
+  assert.equal(remote.input.attackAimAngle, -.91);
+  deliveries[1]();
+  assert.ok(remote.input.s1Queued);
+  assert.equal(remote.input.s1AimAngle, 1.63);
+  assert.equal(remote.input.angle, 2.73);
+  assert.equal(remote.input.attackAimAngle, -.91);
+  remote.input.s1Queued = false;
+  deliveries[1]();
+  assert.equal(remote.input.s1Queued, false);
+
+  guest.sendInput();
+  guest.setAttackHold(false);
+  deliveries[4]();
+  deliveries[3]();
+  assert.equal(remote.input.attackHeld, false);
+  // A later held fast frame may arrive before the next button down.
+  guest.setAttackHold(true, -.3);
+  guest.sendInput();
+  deliveries[6]();
+  assert.equal(remote.input.attackHeld, false);
+  deliveries[5]();
+  assert.equal(remote.input.attackHeld, true);
+  assert.equal(remote.input.attackAimAngle, -.3);
+});
+
+test('one reliable guest tap needs no subsequent movement packet to stop firing', () => {
+  const { host, guest, remote } = linkedPlayers();
+  guest.triggerBasicAttack(.84);
+  assert.ok(remote.input.attackQueued && !remote.input.attackHeld);
+  assert.equal(remote.input.attackAimAngle, .84);
+  remote.attackCd = 0;
+  host.world.simulate(.016);
+  assert.ok(!remote.input.attackHeld && !remote.input.attackQueued);
+  assert.equal(remote.attackAimAngle, .84);
+});
+
+test('steering is 12 or 14 bytes and never carries skill counters or a truncated aim', () => {
+  const input = {
+    type: 'input', round: 7, epoch: 5, inputSeq: 120007, phase: 3, s1: 4, s2: 2, aim: .75,
+    steerOnly: true, attack: true, aiAuto: false, angle: -1.65, move: .8,
+  };
+  for (const attackAim of [undefined, 0, -.62, 3.14]) {
+    const packet = encodeInputBin({ ...input, attackAim });
+    assert.equal(packet.byteLength, attackAim == null ? 12 : 14);
+    const decoded = decodeInputBin(packet);
+    assert.deepEqual([decoded.steerOnly, decoded.inputSeq, decoded.round, decoded.epoch, decoded.move, decoded.angle,
+      decoded.attack, decoded.attackAim], [true, input.inputSeq, 7, 5, .8, -1.65, true, attackAim]);
+    assert.ok(!('s1' in decoded) && !('phase' in decoded) && !('aim' in decoded));
+    assert.equal(decodeInputBin(packet.slice(0, packet.byteLength - 1)), null);
+  }
+});
+
+test('host time, report and guest AI use elapsed combat time, with no rounding drift or pause time', () => {
+  for (const hz of [24, 60, 120]) {
+    const { host, guest } = linkedPlayers();
+    host._syncMultiplayerHUD = () => {};
+    host.world.simTime = host.match.simTime / 1000;
+    for (let frame = 0; frame < hz; frame++) host.update(1 / hz, hz);
+    assert.equal(host.match.simTime, 2000);
+    host.match.paused = true;
+    host.update(.05);
+    assert.equal(host.match.simTime, 2000);
+    host.match.paused = false;
+    assert.equal(buildMatchSummary(host).duration, 2000);
+
+    const packet = () => decodeStateBin(encodeStateBin({
+      wins: host.wins, meta: host.match, world: encodeWorldSnapshot(host.world, { slowSeq: 1 }, 1),
+    }));
+    const previous = packet();
+    host.world.simTime = 18.992;
+    host.update(.025);
+    handleNetMessage(guest, { ...packet(), type: 'state' });
+    assert.equal(guest.world.simTime, 19.017);
+    handleNetMessage(guest, { ...previous, type: 'state' });
+    assert.equal(guest.world.simTime, 19.017);
+  }
 });

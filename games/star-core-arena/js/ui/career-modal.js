@@ -1,4 +1,5 @@
-import { getLengthTier } from '../core/roster.js';
+import { HERO_ROSTER, portraitPosition } from '../core/heroes.js';
+import { getLengthTier, matchRows } from '../core/roster.js';
 import { computeMatchScore } from '../core/match-score.js';
 import { getMechLength } from '../engine/unit.js';
 import { downloadBattlePoster } from '../platform/poster.js';
@@ -20,6 +21,7 @@ export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
       deaths: e.deaths || 0,
       assists: e.assists || 0,
       damageDealt: e.damageDealt || 0,
+      healingDone: e.healingDone || 0,
       length: Math.max(5, e.length || 5),
       isSelf: Boolean(e.isSelf),
       mvpBadge: e.mvpBadge || '',
@@ -40,6 +42,7 @@ export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
         deaths: s.deaths || 0,
         assists: s.assists || 0,
         damageDealt: s.damageDealt || 0,
+        healingDone: s.healingDone || 0,
         length: Math.max(5, s.maxLen || getMechLength(s)),
         isSelf: Boolean(s === local),
         mvpBadge: s === mvp ? 'MVP' : s === svp ? 'SVP' : '',
@@ -80,17 +83,11 @@ export function exportMultiplayerBattlePoster(world, multiplayer, soloHeroIdx, s
     m.winnerTeam === 0 || m.winnerTeam === 1
       ? myTeam === m.winnerTeam
       : Boolean(m.winner === multiplayer.localId);
-  const players = summaryPlayers.map((p) => ({
-    heroIdx: p.heroIdx ?? p.color ?? 0,
+  const players = matchRows(m.summary, myTeam).map(p => ({
+    ...p,
     team: p.team === myTeam ? 0 : 1,
     name: p.name || '玩家',
-    kills: p.kills || 0,
-    deaths: p.deaths || 0,
-    assists: p.assists || 0,
-    damageDealt: p.damageDealt || 0,
-    length: Math.max(5, p.maxLen || p.length || 5),
     isSelf: p.id === multiplayer.localId,
-    mvpBadge: p.id === m.summary?.mvpId ? 'MVP' : p.id === m.summary?.svpId ? 'SVP' : '',
   }));
   const myRow = players.find((p) => p.isSelf);
   const rawDurationMs = m.summary?.duration || m.simTime || 0;
@@ -118,20 +115,48 @@ export function exportMultiplayerBattlePoster(world, multiplayer, soloHeroIdx, s
   });
 }
 
-export function renderCareerModal(careerStore) {
+function renderMastery(store, selectHero) {
+  const section = document.getElementById('career-beasts');
+  const list = document.getElementById('career-roster');
+  if (!section || !list) return;
+  const played = HERO_ROSTER.map(h => store.getHeroMastery(h.idx))
+    .filter(m => m.matches > 0 || m.exp > 0)
+    .sort((a, b) => b.matches - a.matches || b.exp - a.exp || a.heroIdx - b.heroIdx);
+  section.hidden = !played.length;
+  list.replaceChildren(...played.map(m => {
+    const hero = HERO_ROSTER[m.heroIdx];
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'career-pilot';
+    btn.dataset.heroIdx = String(m.heroIdx);
+    btn.style.setProperty('--portrait', portraitPosition(m.heroIdx));
+    const name = document.createElement('strong');
+    name.textContent = hero.name;
+    const record = document.createElement('span');
+    record.textContent = m.matches ? m.matches + ' 场 ' + m.wins + ' 胜' : hero.roleLabel;
+    const level = document.createElement('span');
+    level.textContent = m.title + ' · 熟练度 ' + m.exp;
+    btn.append(name, record, level);
+    btn.onclick = () => selectHero(m.heroIdx);
+    return btn;
+  }));
+}
+
+function renderCareerModal(careerStore, selectHero) {
   if (typeof document === 'undefined' || !careerStore) return;
   const s = careerStore.getSummary();
+  renderMastery(careerStore, selectHero);
   const statsEl = document.getElementById('career-stats');
   if (statsEl) {
     const cards = [
       ['总场次', `${s.matches}`],
-      ['胜率', `${s.winRate}% (${s.wins}胜)`],
-      ['总 K/D/A', `${s.totalKills}/${s.totalDeaths}/${s.totalAssists}`],
+      ['胜场 / 胜率', s.wins + ' / ' + s.winRate + '%'],
+      ['击败 / 阵亡 / 助攻', `${s.totalKills}/${s.totalDeaths}/${s.totalAssists}`],
       ['累计 MVP', `${s.totalMvps}`],
       ['最高连杀', `×${s.bestCombo}`],
       ['最高等级', s.matches > 0 ? String(getLengthTier(s.bestLength).level) : '0'],
       ['联机对局', `${s.mpMatches}`],
-      ['已解锁成就', `${s.unlockedCount}/${s.totalAchievements}`],
+      ['解锁成就', `${s.unlockedCount}/${s.totalAchievements}`],
     ];
     const statNodes = cards.map(([label, val]) => {
       const box = document.createElement('div');
@@ -150,31 +175,30 @@ export function renderCareerModal(careerStore) {
     const achNodes = s.achievements.map((a) => {
       const card = document.createElement('div');
       card.className = a.done ? 'career-ach unlocked' : 'career-ach';
-      const titleWrap = document.createElement('div');
       const strong = document.createElement('strong');
-      strong.textContent = `${a.icon} ${a.name}`;
-      titleWrap.append(strong);
-      const desc = document.createElement('div');
-      desc.className = 'career-ach-desc';
-      desc.style.color = '#94a3b8';
-      desc.style.marginTop = '2px';
+      strong.textContent = a.name;
+      const desc = document.createElement('span');
       desc.textContent = a.desc;
-      card.append(titleWrap, desc);
+      card.setAttribute('role', 'group');
+      card.setAttribute('aria-label', a.done ? '已解锁' : '未解锁');
+      card.append(strong, desc);
       return card;
     });
     achEl.replaceChildren(...achNodes);
   }
 }
 
-export function openCareerModal(careerStore) {
+export function openCareerModal(careerStore, selectHero) {
   if (typeof document === 'undefined') return;
   _careerPreviousFocus = document.activeElement;
-  renderCareerModal(careerStore);
+  renderCareerModal(careerStore, selectHero);
   const el = document.getElementById('overlay-career');
   if (el) {
+    document.getElementById('overlay-start')?.setAttribute('inert', '');
     el.classList.remove('hidden');
     el.classList.add('visible');
     el.setAttribute('aria-hidden', 'false');
+    for (const pane of el.querySelectorAll('.career-overview, #career-roster, .career-card')) pane.scrollTop = 0;
     const focusTarget = document.getElementById('btn-career-close') || el.querySelector('button, [href], input');
     focusTarget?.focus?.();
   }
@@ -184,6 +208,7 @@ export function closeCareerModal() {
   if (typeof document === 'undefined') return;
   const el = document.getElementById('overlay-career');
   if (el) {
+    document.getElementById('overlay-start')?.removeAttribute('inert');
     el.classList.add('hidden');
     el.classList.remove('visible');
     el.setAttribute('aria-hidden', 'true');

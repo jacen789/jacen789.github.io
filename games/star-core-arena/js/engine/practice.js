@@ -43,6 +43,12 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', g
     const skill = HERO_ROSTER[heroIdx].skill === primary ? alternative : primary;
     return HERO_ROSTER.findIndex(hero => hero.skill === skill);
   };
+  if (scene === 'portal') {
+    // Both origins can be approached, passed through and used repeatedly.
+    const gate = world.portals[0];
+    addUnit(heroIdx, false, gate.x - 68, gate.y + 38);
+    return world;
+  }
   if (scene === 'jungle') {
     // Spawn just inside melee range. The opposite seat uses the
     // corresponding alcove on the other side of the map.
@@ -64,6 +70,23 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', g
     const tower = getTeamTurret(world, 1 - team, 'bottom');
     world.wave = 1;
     deployFormation(world, team, laneProjection(tower, tower.lane, team).along - tower.attackRange - 1100, tower.lane);
+    return world;
+  }
+  if (scene === 'defense') {
+    // The first ray crosses an empty ring. By the second, a guard can
+    // be tanking it. Sidestep, draw the aim away, or cut off the wave.
+    const tower = getTeamTurret(world, TEAM_BLUE);
+    const enemy = 1 - team;
+    // Stand behind the eaves so an idle pilot does not soak up the
+    // archer's shots. Moving forward to meet the wave is a real choice.
+    addUnit(heroIdx, false, tower.x - 76, tower.y + 76);
+    const eagle = HERO_ROSTER.findIndex(hero => hero.skill === 'sniper');
+    const archer = addUnit(eagle, true, tower.x + 250, tower.y - 250);
+    const home = getTeamTurret(world, team);
+    const along = laneProjection(home, home.lane, enemy).along;
+    world.wave = 1;
+    deployFormation(world, enemy, along - home.attackRange - 250, home.lane);
+    activateHeroSkill(world, archer, 2);
     return world;
   }
   if (scene === 'siege') {
@@ -88,6 +111,9 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', g
     patient.hp = Math.ceil(patient.maxHp * .32);
   } else if (role === 'frost') {
     addUnit(other('shield', 'pulse'), true, 1574, 1350);
+  } else if (role === 'drought' || role === 'coil') {
+    // Inside the two-body crossing, just beyond the uncoiled hook.
+    addUnit(other('shield', 'pulse'), true, 1539, 1345);
   } else if (role === 'pulse' || role === 'barrage') {
     addUnit(other('shield', 'pulse'), true, 1372, 1408);
   } else if (role === 'ghost') {
@@ -97,13 +123,19 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', g
   }
   // The fox can leave the archer with the echo and take the defender
   // herself. The other lessons keep the first river push clear.
-  const archer = role === 'frenzy' ? addUnit(other('barrage', 'sniper'), true, 1406, 1212)
+  const archer = role === 'frenzy' || role === 'hunt' ? addUnit(other('barrage', 'sniper'), true, 1406, 1212)
+    : role === 'longevity' ? addUnit(other('sniper', 'barrage'), true, 1502, 1550)
     : role === 'decoy' ? addUnit(other('sniper', 'barrage'), true, 1267, 1252)
     : addUnit(other('sniper', 'barrage'), true, 1540, 1247);
+  if (role === 'hunt') archer.hp = Math.ceil(archer.maxHp * .44);
   if (role === 'sniper') archer.hp = Math.ceil(archer.maxHp * .54);
   const ally = addUnit(other('blaze', 'frost'), false, role === 'greed' ? 1095 : 1260, 1570);
   ally.hp = Math.ceil(ally.maxHp * .42);
-  if (role === 'frenzy') fireBarrageSalvo(world, archer);
+  if (role === 'longevity') {
+    ally.hp = 5;
+    ally.combatDelay = 4;
+  }
+  if (role === 'frenzy' || role === 'hunt') fireBarrageSalvo(world, archer);
   return world;
 }
 
@@ -157,7 +189,9 @@ export function castPracticeSkill(world, slot, angle = null) {
   // The archer answers. Blocking, dodging and clearing arrows have visible consequences.
   const archer = world.mechs[2];
   if (fired && archer && !archer.dead) {
-    archer.input.attackAimAngle = Math.atan2(pilot.y - archer.y, pilot.x - archer.x);
+    const patient = world.mechs[3];
+    const victim = pilot.ownSkill === 'longevity' && patient?.graceTimer > 0 ? patient : pilot;
+    archer.input.attackAimAngle = Math.atan2(victim.y - archer.y, victim.x - archer.x);
     archer.input.attackQueued = true;
   }
   return fired;

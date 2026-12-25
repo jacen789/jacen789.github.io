@@ -6,6 +6,7 @@ import { assistPilot } from '../js/engine/solo-assist.js';
 import { damageMech, healMech } from '../js/engine/combat.js';
 import { getRespawnDelay, markMechDeadForRespawn, respawnHumanMech } from '../js/engine/death-respawn.js';
 import { damageNeutral, damageStructure, getTeamBase, getTeamTurret, stepStructuresAndNeutrals } from '../js/engine/objectives.js';
+import { deployWave } from '../js/engine/minions.js';
 import { executeTacticalSkill } from '../js/engine/skill-executors.js';
 import { InputController } from '../js/ui/input.js';
 import { HudView } from '../js/ui/hud.js';
@@ -122,6 +123,8 @@ test('walking only attacks visible opponents, leaving neutral camps alone', () =
 test('four separate hits earn one burst, and its damage cannot charge itself', () => {
   const { w, p } = solo();
   const s = getTeamTurret(w, 1);
+  Object.assign(p, { x: s.x - 132, y: s.y + 132, attackCd: 2 });
+  w.minions.push({ alive: true, x: s.x - 100, y: s.y + 100, team: p.team });
   for (let i = 0; i < STAR_HITS; i++) {
     w.simTime += .4;
     damageStructure(w, s, 1, p.id);
@@ -212,7 +215,7 @@ test('the physical attack button survives respawn and is released by a pause', (
   assert.equal(p.input.attackHeld, false);
 });
 
-test('the closing phase accelerates solo sieges but not multiplayer', () => {
+test('the closing phase accelerates solo sieges at two minutes with assistance', () => {
   const { w, p } = solo();
   const home = getTeamBase(w, 0), other = getTeamTurret(w, 1);
   w.simTime = 120;
@@ -224,11 +227,35 @@ test('the closing phase accelerates solo sieges but not multiplayer', () => {
   // Keep armour open in both measurements to isolate overdrive.
   Object.assign(w.minions.find(m => m.team === p.team), { x: other.x - 80, y: other.y });
   assert.equal(damageStructure(w, other, 100).dmg, 160);
-  w.duelMode = true;
-  stepStructuresAndNeutrals(w, .05);
-  assert.ok(home.hp > before);
-  assert.equal(damageStructure(w, other, 100).dmg, 100);
   assert.equal(p.siegeDamage || 0, 0);
+});
+
+test('both jades can recover until three minutes online, then cumulative siege damage sticks without a damage bonus', () => {
+  const w = new SimulationWorld();
+  w.startMultiplayer({ players: [{ id: 0, team: 0, heroIdx: 13 }, { id: 1, team: 1, heroIdx: 15 }] });
+  deployWave(w);
+  const bases = [getTeamBase(w, 0), getTeamBase(w, 1)];
+  const other = getTeamTurret(w, 1);
+  Object.assign(w.minions.find(m => m.team === 0), { x: other.x - 80, y: other.y });
+  for (const base of bases) base.hp -= 100;
+  w.simTime = 120;
+  stepStructuresAndNeutrals(w, .05);
+  assert.ok(bases.every(b => b.hp > b.maxHp - 100));
+  const before = bases.map(b => b.hp);
+  w.simTime = 179.9;
+  stepStructuresAndNeutrals(w, .05);
+  assert.ok(bases.every((b, i) => b.hp > before[i]));
+  assert.equal(w.overdrivePhaseActive, false);
+  assert.equal(damageStructure(w, other, 100).dmg, 100);
+  const closed = bases.map(b => b.hp);
+  w.simTime = 180;
+  stepStructuresAndNeutrals(w, .05);
+  assert.ok(w.overdrivePhaseActive);
+  assert.match(w.banner.text, /灵玉不再回血/);
+  w.simTime = 705;
+  stepStructuresAndNeutrals(w, .05);
+  assert.deepEqual(bases.map(b => b.hp), closed);
+  assert.equal(damageStructure(w, other, 100).dmg, 100);
 });
 
 test('the result counts effective ally healing and non-kill contributions', () => {
@@ -244,7 +271,7 @@ test('the result counts effective ally healing and non-kill contributions', () =
 });
 
 test('shield retaliation may remove more than one decoy during a single blast', () => {
-  const { w, p, enemy } = solo({ assist: false });
+  const { w, p, enemy } = solo({ assist: false, heroIdx: 2 });
   Object.assign(p, { powerLen: 200, shieldTimer: 2, spawnProtectTimer: 0 });
   w.decoys = [20, 35, 62].map(dx => ({
     x: p.x + dx, y: p.y, body: [], team: enemy.team, owner: enemy.id,
@@ -308,6 +335,38 @@ test('tap to follow needs no held key, respects steering and yields to an aimed 
   assert.equal(w.toggleFollow(), false);
 });
 
+test('all four supports can keep a fighting teammate within reach while the player decides when to cast', () => {
+  for (const heroIdx of [0, 9, 18, 19]) {
+    const { w, p } = solo({ heroIdx });
+    const ally = w.mechs.find(m => m.team === p.team && m !== p);
+    w.mechs = [p, ally];
+    w.structures = w.structures.filter(s => s.kind === 'base');
+    w.obstacles = [];
+    Object.assign(p, { x: 1400, y: 1400 });
+    Object.assign(ally, { x: 1000, y: 1400, combatDelay: 1 });
+    const towardAlly = () => {
+      const plan = assistPilot(w, p, .05);
+      return Boolean(plan?.throttle && Math.cos(plan.angle) < -.95);
+    };
+    assert.ok(!towardAlly());
+    w.toggleFollow();
+    assert.ok(towardAlly(), p.ownSkill);
+    ally.x = 1180;
+    assert.equal(towardAlly(), p.ownSkill === 'dance');
+    ally.x = 1000;
+    ally.combatDelay = 0;
+    assert.ok(!towardAlly(), 'do not follow a healthy ally on a quiet detour');
+    ally.hp -= ally.maxHp * .25;
+    assert.ok(towardAlly());
+    p.moveThrottle = .7;
+    assert.equal(assistPilot(w, p, .05), null);
+    p.moveThrottle = 0;
+    getTeamBase(w, p.team).underAttackCd = 1;
+    assert.ok(!towardAlly(), 'prioritise the home alarm');
+    assert.deepEqual(p.skillCooldowns, [0, 0, 0]);
+  }
+});
+
 test('following Lushu can heal an ally outside combat without taking over manual control', () => {
   const { w, p } = solo({ heroIdx: 9 });
   const ally = w.mechs.find(m => m.team === p.team && m !== p);
@@ -368,7 +427,7 @@ test('followers intercept visible archers shooting the crystal but leave hidden 
 });
 
 test('ranged follow routes around a ridge even inside attack range and stops on a clear shot', () => {
-  for (const [heroIdx, x, y] of [[8, 1832, 711], [0, 2197, 870]]) {
+  for (const [heroIdx, x, y] of [[8, 1885, 485], [0, 2310, 915]]) {
     const { w, p } = solo({ heroIdx });
     w.mechs = [p];
     for (const tower of w.structures) {

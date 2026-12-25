@@ -1,6 +1,6 @@
 import { pointToSegmentDistSq } from '../core/math.js';
 import { getMechTier } from '../core/roster.js';
-import { currentEnd, huntingPoint, isMechIntangible } from '../core/skill-targeting.js';
+import { currentEnd, isMechIntangible } from '../core/skill-targeting.js';
 import { damageMech, delayCasterCd } from './combat.js';
 import { damageFieldTarget, damageStructure, fieldTargets } from './objectives.js';
 import { emitShockwave } from './world-vfx.js';
@@ -27,7 +27,7 @@ function strike(world, cast, x, y, endX, endY) {
   }
   for (const tower of world.structures) {
     if (tower.destroyed || tower.team === team || !touches(tower, tower.r)) continue;
-    damageStructure(world, tower, skill.dmg, owner, { ownerTeam: team });
+    damageStructure(world, tower, skill.dmg, owner, { ownerTeam: team, origin: cast.origin });
     if (world.state !== 'playing') return;
   }
   for (const unit of fieldTargets(world, team)) {
@@ -42,19 +42,19 @@ export function openStream(world, caster, skill, angle) {
   // Only practice can refresh the skill before the old course dries up.
   world.streams = world.streams.filter(s => s.owner !== caster.id);
   world.streams.push({
+    origin: { x, y },
     x1: x, y1: y, x2: x, y2: y, dx: Math.cos(angle), dy: Math.sin(angle),
     skill, owner: caster.id, team, radius: skill.radius, life: skill.duration,
     remaining: end.dist, hits: new Set(),
   });
 }
 
-export function markPrey(world, caster, skill) {
-  const range = Math.round(skill.range * getMechTier(caster).scale);
-  const target = huntingPoint(world, caster, range, skill);
+export function markPrey(world, caster, skill, target) {
   if (!target) return;
   // Copy a point, never a target reference. Even the original prey can dodge.
   world.dives = world.dives.filter(d => d.owner !== caster.id);
   world.dives.push({
+    origin: { x: caster.x, y: caster.y },
     x: target.x, y: target.y, radius: skill.radius, team: caster.team,
     owner: caster.id, life: skill.windup, skill,
   });

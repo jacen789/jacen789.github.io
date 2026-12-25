@@ -27,8 +27,8 @@ export function labelFits(view, x, depth, halfWidth, above, below) {
   const cy = view.height / 2 + (depth - camY * GROUND_SCALE) * camZoom;
   const scale = camZoom * view.textScale;
   const top = cy - above * scale, bottom = cy + below * scale;
-  if (top < 3 || bottom > view.height - 3) return false;
   const reach = halfWidth * scale + 5;
+  if (top < 3 || bottom > view.height - 3 || cx < reach - .01 || cx + reach > view.width + .01) return false;
   return !view.hudBounds?.some(b => cx + reach > b.x && cx - reach < b.x + b.w &&
     top < b.y + b.h + 5 && bottom > b.y - 5);
 }
@@ -52,6 +52,7 @@ export function drawNameplate(ctx, x, y, opts) {
   const {
     relation = 'ally',
     aiAuto = false,
+    boost = 1,
     name = '',
     level = 1,
     hp = null,
@@ -61,22 +62,28 @@ export function drawNameplate(ctx, x, y, opts) {
   } = opts || {};
   const team = TEAM_META[relation === 'enemy' ? 1 : 0];
   const hasHp = Number.isFinite(hp) && Number.isFinite(maxHp) && maxHp > 0;
-  const barW = relation === 'self' ? 58 : 50;
+  const half = relation === 'self' ? 29 : 25;
+  const lvR = 7.2 * boost;
+  const barW = half * 2 - (lvR - 7.2);
   const barH = relation === 'self' ? 6.5 : 5.5;
-  const barX = x - barW * 0.5;
+  const barX = x + half - barW;
   const barY = y - 38;
 
   if (name) {
     const labelTxt = `${aiAuto ? 'AI·' : ''}${name}`;
     const nameFont = relation === 'self' ? '700 13px system-ui, sans-serif' : '600 12px system-ui, sans-serif';
+    ctx.save();
+    ctx.translate(x, barY - 3);
+    ctx.scale(boost, boost);
     ctx.font = nameFont;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(5, 8, 16, 0.85)';
-    ctx.strokeText(labelTxt, x, barY - 3, 80);
+    ctx.strokeText(labelTxt, 0, 0, 80 / boost);
     ctx.fillStyle = relation === 'self' ? '#fef08a' : team.light;
-    ctx.fillText(labelTxt, x, barY - 3, 80);
+    ctx.fillText(labelTxt, 0, 0, 80 / boost);
+    ctx.restore();
   }
 
   if (hasHp) {
@@ -123,7 +130,6 @@ export function drawNameplate(ctx, x, y, opts) {
     roundRectPath(ctx, barX, barY, barW, barH, 3);
     ctx.stroke();
 
-    const lvR = 7.2;
     const lvX = barX - lvR - 2;
     const lvY = barY + barH * 0.5;
     ctx.fillStyle = relation === 'self' ? '#ca8a04' : team.dark;
@@ -133,11 +139,15 @@ export function drawNameplate(ctx, x, y, opts) {
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
     ctx.lineWidth = 1;
     ctx.stroke();
+    ctx.save();
+    ctx.translate(lvX, lvY);
+    ctx.scale(boost, boost);
     ctx.font = '800 10px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';
-    ctx.fillText(String(level), lvX, lvY + 0.5);
+    ctx.fillText(String(level), 0, 0.5, 12.5);
+    ctx.restore();
 
     if (relation === 'self' && attackCombo > 0) {
       const pipGap = 3;

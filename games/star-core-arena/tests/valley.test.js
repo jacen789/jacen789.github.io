@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { createMulberry32 } from '../../../shared/rng.js';
 import assert from 'node:assert/strict';
-import { HEAD_R, HERO_ROSTER, WORLD_W, WORLD_H, getHeroKit, isInRiver, riverPoint, riverWidth } from '../js/core/constants.js';
+import { ARENA_OBSTACLES, HEAD_R, HERO_ROSTER, WORLD_W, WORLD_H, getHeroKit, isInRiver, riverPoint, riverWidth } from '../js/core/constants.js';
 import {
   GROUND_SCALE, VALLEY_MARGIN, frameValley, isOnWater, pickGround, projectGround,
   screenAngle, traceDisplacement,
@@ -27,7 +27,6 @@ function spar(skill = 'pulse') {
   const p = w.startSolo({ heroIdx: HERO_ROSTER.findIndex(h => h.skill === skill), team: 0, assist: true });
   const enemy = w.mechs.find(m => m.team !== p.team);
   w.mechs = [p, enemy];
-  // The river target would otherwise pick up a random orb and change max HP.
   w._worldMaintainCd = Infinity;
   for (const [i, m] of w.mechs.entries()) {
     Object.assign(m, {
@@ -92,11 +91,12 @@ test('only the footprint at impact counts, rain helps either team and offers no 
 
 test('a water-boosted knockback cannot cross a ridge even at a low simulation rate', () => {
   const { w, p } = spar('frost');
-  const target = { x: 525, y: 1880, body: [] };
-  Object.assign(p, { x: 525, y: 1830, frostTimer: 2 });
+  const ridge = ARENA_OBSTACLES[0];
+  const target = { x: ridge.x, y: ridge.y - 100, body: [] };
+  Object.assign(p, { x: ridge.x, y: target.y - 50, frostTimer: 2 });
   queuePulseKnockback(target, p, 200, 150, p.id, w);
   advancePulseKnockback(target, .24, w.mechs, w.structures);
-  near(target.y, 1980 - 34 - HEAD_R);
+  near(target.y, ridge.y - ridge.r - HEAD_R);
 });
 
 test('a leap hits on landing exactly once, after a visible window to escape', () => {
@@ -140,7 +140,7 @@ test('following leaves every combat skill to the human even with an eager AI pla
 test('a lethal deflection of the third strike awards no healing and does not resurrect the attacker', () => {
   const { w, p, enemy } = spar();
   Object.assign(p, { hp: 1, attackCombo: 2, attackCd: 0, x: 1400, y: 1400 });
-  Object.assign(enemy, { shieldTimer: 3, shieldCharges: 1, x: 1460, y: 1400 });
+  Object.assign(enemy, { ownSkill: 'shield', shieldTimer: 3, shieldCharges: 1, x: 1460, y: 1400 });
   performBasicAttack(w, p, 0);
   assert.equal(p.dead, true);
   assert.equal(p.hp, 0);

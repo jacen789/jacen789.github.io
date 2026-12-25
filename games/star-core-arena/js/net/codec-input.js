@@ -4,6 +4,7 @@ export const MSG_BIN_INPUT = 0x01;
 export const MSG_BIN_STATE = 0x02;
 export const MSG_BIN_PING = 0x03;
 export const MSG_BIN_PONG = 0x04;
+export const MSG_BIN_STEER = 0x05;
 
 const NO_AIM_SENTINEL = 32767;
 const MAX_AIM_QUANT = 32000;
@@ -57,17 +58,25 @@ export function encodeInputBin(m) {
   const hasAim = Number.isFinite(m.aim);
   const hasAttackAim = Number.isFinite(m.attackAim);
   const moveQ = clamp(Math.round((Number.isFinite(m.move) ? m.move : 0) * 15), 0, 15);
-  const needBytes = hasAttackAim ? 21 : hasAim ? 19 : 17;
+  const steer = m.steerOnly === true;
+  const needBytes = steer ? (hasAttackAim ? 14 : 12) : hasAttackAim ? 21 : hasAim ? 19 : 17;
   const v = txEnsure(needBytes);
   let off = 0;
-  v.setUint8(off++, MSG_BIN_INPUT);
+  v.setUint8(off++, steer ? MSG_BIN_STEER : MSG_BIN_INPUT);
   v.setUint8(
     off++,
-    (m.boost ? 1 : 0) | (m.aiAuto ? 2 : 0) | (hasAim ? 4 : 0) | (m.attack ? 8 : 0) | ((moveQ & 0x0f) << 4)
+    (m.boost ? 1 : 0) | (m.aiAuto ? 2 : 0) | ((steer ? hasAttackAim : hasAim) ? 4 : 0) | (m.attack ? 8 : 0) | ((moveQ & 0x0f) << 4)
   );
   v.setUint16(off, clamp(m.round || 0, 0, 65535), true); off += 2;
   v.setUint16(off, clamp(m.epoch || 0, 0, 65535), true); off += 2;
   v.setInt16(off, clampI16(normalizeAngle(m.angle || 0) * 10000), true); off += 2;
+  // High-frequency steering never repeats an action counter without
+  // its release angle. Button edges travel on the ordered channel.
+  if (steer) {
+    v.setUint32(off, m.inputSeq, true);
+    if (hasAttackAim) v.setInt16(off + 4, clampAimI16(m.attackAim), true);
+    return txSlice(needBytes);
+  }
   v.setUint32(off, Math.max(0, (m.phase || 0) >>> 0), true); off += 4;
   v.setUint16(off, clamp(m.s1 || 0, 0, 65535), true); off += 2;
   v.setUint16(off, clamp(m.s2 || 0, 0, 65535), true); off += 2;
@@ -83,11 +92,10 @@ export function encodeInputBin(m) {
 
 export function decodeInputBin(buf) {
   const view = toDataView(buf);
-  if (view.byteLength < 12 || view.getUint8(0) !== MSG_BIN_INPUT) return null;
+  if (view.byteLength < 12) return null;
+  const steer = view.getUint8(0) === MSG_BIN_STEER;
+  if (!steer && view.getUint8(0) !== MSG_BIN_INPUT) return null;
   const flags = view.getUint8(1);
-  const s1 = view.byteLength >= 14 ? view.getUint16(12, true) : 0;
-  const s2 = view.byteLength >= 16 ? view.getUint16(14, true) : 0;
-  const rec = view.byteLength >= 17 ? view.getUint8(16) : 0;
   const out = {
     type: 'input',
     boost: (flags & 1) !== 0,
@@ -97,11 +105,19 @@ export function decodeInputBin(buf) {
     round: view.getUint16(2, true),
     epoch: view.getUint16(4, true),
     angle: view.getInt16(6, true) / 10000,
-    phase: view.getUint32(8, true),
-    s1,
-    s2,
-    rec,
   };
+  if (steer) {
+    const aimed = (flags & 4) !== 0;
+    if (view.byteLength !== (aimed ? 14 : 12)) return null;
+    out.steerOnly = true;
+    out.inputSeq = view.getUint32(8, true);
+    if (aimed) out.attackAim = view.getInt16(12, true) / 10000;
+    return out;
+  }
+  out.phase = view.getUint32(8, true);
+  out.s1 = view.byteLength >= 14 ? view.getUint16(12, true) : 0;
+  out.s2 = view.byteLength >= 16 ? view.getUint16(14, true) : 0;
+  out.rec = view.byteLength >= 17 ? view.getUint8(16) : 0;
   if (view.byteLength >= 21) {
     const rawAim = view.getInt16(17, true);
     if ((flags & 4) !== 0 && rawAim !== NO_AIM_SENTINEL) {

@@ -18,7 +18,7 @@ import {
 import { clamp, normalizeAngle } from '../core/math.js';
 import { getMechLength, getMechTier, skillCooldown } from '../core/roster.js';
 import { settleFooting, slideStride } from '../core/footing.js';
-import { dashEnd, holdsGround, predictKnockback, resolveObstacleCollision, resolveStructureCollision, stopAtBody } from '../core/valley.js';
+import { dashEnd, holdsGround, isOnWater, predictKnockback, resolveObstacleCollision, resolveStructureCollision, stopAtBody } from '../core/valley.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 
 export { isMechIntangible, getMechLength, getMechTier, resolveObstacleCollision, resolveStructureCollision };
@@ -301,6 +301,12 @@ export function clearMechSkillTimers(mech) {
   }
   mech.voltStunTimer = 0;
   mech._ghostUltTimer = 0;
+  mech.ghostContactId = null;
+  mech.coilRest = 0;
+  mech.graceExtended = false;
+  mech.graceSource = null;
+  mech.graceHp = 0;
+  mech.graceHaste = 0;
   mech.spellbladeTimer = 0;
 }
 
@@ -320,7 +326,7 @@ export function createMech({
   deaths = 0,
   botCooldownSeed = 0,
 } = {}) {
-  const len = HERO_ROSTER.length || 10;
+  const len = HERO_ROSTER.length;
   const normHeroIdx = Number.isInteger(heroIdx) ? ((heroIdx % len) + len) % len : DEFAULT_HERO_IDX;
   const hero = HERO_ROSTER[normHeroIdx] || HERO_ROSTER[DEFAULT_HERO_IDX];
   const modLen = CORE_MODULES.length || 3;
@@ -383,6 +389,8 @@ export function createMech({
     skillDeniedTimers: [0, 0, 0],
     abilityWindup: 0,
     castAnimTimer: 0,
+    castAimAngle: null,
+    salvo: null,
     spellbladeTimer: 0,
     lastHeroDmgTime: -999,
     lastHeroDmgVictimTeam: -1,
@@ -420,7 +428,6 @@ export function createMech({
     waterPushes: 0,
     pushSourceId: null,
 
-    portalCd: 0,
     grazeCooldowns: new Map(),
 
     moveThrottle: isBot ? 1 : 0,
@@ -458,8 +465,8 @@ export function triggerUnitDash(world, mech, angle, dist, duration = 0.18, opts 
   if (!mech || !Number.isFinite(dist) || dist <= 0) return false;
   const dur = Math.max(0.08, duration || 0.18);
   const a = Number.isFinite(angle) ? angle : (mech.angle || 0);
+  // A dash takes over velocity, never the independent movement stick.
   mech.angle = a;
-  mech.targetAngle = a;
   mech.dirX = Math.cos(a);
   mech.dirY = Math.sin(a);
   const landing = dashEnd(world, mech, a, dist, opts);
@@ -506,13 +513,16 @@ export function stepUnitDash(world, mech, dt) {
   return true;
 }
 
-export function computeMechSpeed(mech, baseSpeed, frostFx = { frosted: false, slowMult: 1 }) {
+export function computeMechSpeed(mech, baseSpeed, frostFx = { frosted: false, slowMult: 1 }, world = null) {
   const tier = getMechTier(mech);
   const isGhost = (mech.ghostTimer || 0) > 0;
   const stride = mech.redBuffTimer > 0 ? MOBA_BUFF_CONFIG.strideSpeedMult : 1;
   const ghostMult = isGhost ? (tier.ghostSpeedMult || SKILL_CONFIG.ghostSpeedMult) : 1;
   const frenzyMult = (mech.frenzyTimer || 0) > 0 ? tier.frenzyMult : 1;
-  const hasteMult = (mech.hasteTimer || 0) > 0 ? (SKILL_CONFIG.hasteSpeedMult || 1.25) : 1;
+  // Shared with guest prediction. Running water and haste give the same
+  // stride, so stepping out of a pool never multiplies two speed bonuses.
+  const hasted = mech.hasteTimer > 0 || (mech.ownSkill === 'flood' && isOnWater(world, mech));
+  const hasteMult = hasted ? (SKILL_CONFIG.hasteSpeedMult || 1.25) : 1;
   const tyrantMult = (mech.tyrantBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG?.tyrantSpeedMult || 1.12) : 1;
   const modMult = CORE_MODULES[mech.coreMod]?.speedMult || 1;
   let envMult =
@@ -542,7 +552,7 @@ export function computeTurnRate(mech, baseSpeed, speed, frostFx = { frosted: fal
 
 export function stepMechTurnAndMove(mech, dt, baseSpeed, frostFx, desiredAngle, moveThrottle = 1, structures = null, world = null) {
   const throttle = Number.isFinite(moveThrottle) ? clamp(moveThrottle, 0, 1) : 1;
-  const maxSpeed = computeMechSpeed(mech, baseSpeed, frostFx);
+  const maxSpeed = computeMechSpeed(mech, baseSpeed, frostFx, world);
   const isCompactHuman = mech.kind !== 'bot' && (!mech.body || mech.body.length === 0);
   const turnRate =
     computeTurnRate(mech, baseSpeed, maxSpeed, frostFx) *

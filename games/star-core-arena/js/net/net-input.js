@@ -81,26 +81,31 @@ export function sendControllerInput(ctrl, urgent = false) {
   const angle = local?.targetAngle ?? 0;
   const move = clamp(Number.isFinite(local?.moveThrottle) ? local.moveThrottle : 0, 0, 1);
   const now = performance.now();
-  const attack = Boolean(ctrl._attackHeld || ctrl._attackPulse);
+  const tap = Boolean(ctrl._attackPulse);
+  const attack = Boolean(ctrl._attackHeld || tap);
   ctrl._attackPulse = false;
   ctrl.lastSentInput = { angle, move, boost: false, attack, time: now };
+  ctrl.inputSeq = (ctrl.inputSeq || 0) + 1;
   const payload = {
     type: 'input',
     round: ctrl.round,
     epoch: ctrl.match.inputEpoch,
+    inputSeq: ctrl.inputSeq,
     angle,
     move,
     boost: false,
     attack,
     aiAuto: Boolean(ctrl.isAIEnabled()),
-    phase: ctrl.phaseSequence,
-    s1: ctrl.s1Seq,
-    s2: ctrl.s2Seq,
-    rec: ctrl.recSeq,
   };
-  if (Number.isFinite(ctrl._pendingAim)) {
-    payload.aim = Math.round(normalizeAngle(ctrl._pendingAim) * 1000) / 1000;
-    ctrl._pendingAim = null;
+  if (urgent) {
+    Object.assign(payload, { phase: ctrl.phaseSequence, s1: ctrl.s1Seq, s2: ctrl.s2Seq, rec: ctrl.recSeq });
+    if (tap) payload.tap = true;
+    if (Number.isFinite(ctrl._pendingAim)) {
+      payload.aim = Math.round(normalizeAngle(ctrl._pendingAim) * 1000) / 1000;
+      ctrl._pendingAim = null;
+    }
+  } else {
+    payload.steerOnly = true;
   }
   const attackAim = ctrl._attackHeld ? ctrl._heldAttackAim : ctrl._pendingAttackAim;
   if (Number.isFinite(attackAim)) payload.attackAim = Math.round(normalizeAngle(attackAim) * 1000) / 1000;

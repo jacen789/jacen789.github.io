@@ -1,5 +1,6 @@
+import { canTargetStructure, hasSiegeWave, waitForCover } from '../core/siege.js';
 import { nearestMinion } from './minions.js';
-import { hasSiegeWave } from '../core/battle-guide.js';
+import { canTravel, portalAt } from '../core/battle-guide.js';
 import {
   ARENA_OBSTACLES,
   DEFAULT_HERO_IDX,
@@ -23,6 +24,28 @@ import {
   pickBestAngle,
   selectStrategicTarget,
 } from './ai-steering.js';
+
+// Only an independent teammate may choose a gate. Following and AI
+// takeover retain the player's right to decide. Save the shared crossing
+// for an approaching player and don't abandon a fight at the near lair.
+export function planCrossing(world, mech, target, nearestOppDist = Infinity) {
+  if (mech.kind !== 'bot' || mech.combatDelay > 0 || !target || nearestOppDist < 320 ||
+      (target.kind !== 'defend_tower' && target.kind !== 'neutral_boss' && target.kind !== 'escort')) return;
+  if (world.portals?.length !== 2) return;
+  const here = portalAt(world, mech);
+  const entry = here || world.portals.find(g => Math.hypot(mech.x - g.x, mech.y - g.y) < g.r + 320);
+  if (!canTravel(mech, entry)) return;
+  const exit = world.portals[1 - entry.id];
+  const walk = here ? 0 : Math.hypot(mech.x - entry.x, mech.y - entry.y) - entry.r;
+  const saving = Math.hypot(mech.x - target.x, mech.y - target.y) -
+    Math.hypot(exit.x - target.x, exit.y - target.y) - walk;
+  if (exit.cd > 0 || saving < 700 || world.mechs.some(u => !u.dead && u.kind !== 'bot' && u.team === mech.team &&
+      (Math.hypot(u.x - entry.x, u.y - entry.y) < 280 || Math.hypot(u.x - exit.x, u.y - exit.y) < 280))) return;
+  if (here) return { portal: entry.id };
+  if (lineBlockedByWalls(mech.x, mech.y, entry.x, entry.y, world.obstacles || ARENA_OBSTACLES, HEAD_R)) return;
+  // Do not reserve a gate. Recheck the crossing before stepping through.
+  return { angle: Math.atan2(entry.y - mech.y, entry.x - mech.x) };
+}
 
 export class ArenaAI {
   constructor(random = Math.random) {
@@ -71,12 +94,7 @@ export class ArenaAI {
     if (ghostActive || !Array.isArray(ARENA_OBSTACLES) || ARENA_OBSTACLES.length === 0) {
       return { angle: Math.atan2(ty - hy, tx - hx), blockedByWall: false, wallDist: Infinity };
     }
-    const nav = findNavNextWaypoint(hx, hy, tx, ty, ARENA_OBSTACLES, HEAD_R + 6);
-    return {
-      angle: nav.angle,
-      blockedByWall: nav.blockedByWall,
-      wallDist: nav.wallDist,
-    };
+    return findNavNextWaypoint(hx, hy, tx, ty, ARENA_OBSTACLES, HEAD_R + 6);
   }
 
   _collectLocalThreats(snapshot, self, hx, hy, maxRange) {
@@ -127,6 +145,7 @@ export class ArenaAI {
     const threats = this._collectLocalThreats(world, mech, mech.x, mech.y, sensorRange);
     const botState = this._getMechState(mech.id);
     const strat = this._selectStrategicTarget(world, mech, threats, botState, !recomputeSteer);
+    const crossing = planCrossing(world, mech, strat.target, strat.nearestOppDist);
     const ignoreHazards = isMechIntangible(mech);
 
     const urgent =
@@ -147,7 +166,7 @@ export class ArenaAI {
         mech.x,
         mech.y,
         mech.angle || 0,
-        strat.desiredAngle,
+        crossing?.angle ?? strat.desiredAngle,
         worldW,
         worldH,
         ignoreHazards,
@@ -181,7 +200,8 @@ export class ArenaAI {
     const structInRange = Boolean(
       strat.primarySiegeStruct &&
       !strat.primarySiegeStruct.destroyed &&
-      Math.hypot(strat.primarySiegeStruct.x - mech.x, strat.primarySiegeStruct.y - mech.y) <= aaCfg.range + (strat.primarySiegeStruct.r || 36) + 12
+      strat.canShootStructure &&
+      canTargetStructure(world, strat.primarySiegeStruct, mech)
     );
 
     const campInRange = Boolean(
@@ -201,30 +221,62 @@ export class ArenaAI {
     const attackAim = wantsAttack
       ? this._computePredictiveAim(mech, primaryTarget, aaCfg.melee ? 0 : (aaCfg.speed || 1040), aaPierceWalls)
       : null;
-    const skillAim1 = skills.wantsS1 && (skills.sk0?.kind === 'volley' || skills.sk0?.kind === 'current')
-      ? this._computePredictiveAim(mech, strat.nearestOpp || primaryTarget, skills.sk0.speed || 760, Boolean(skills.sk0.wallPierce))
+    const rangedTarget = skills.siegeAim || strat.nearestOpp || primaryTarget;
+    const skillAim1 = skills.wantsS1 && (skills.siegeAim || skills.sk0?.kind === 'volley' || skills.sk0?.kind === 'current')
+      ? this._computePredictiveAim(mech, rangedTarget, skills.sk0.speed || 760, Boolean(skills.sk0.wallPierce))
       : null;
     let skillAim2 = skills.wantsS2 && skills.sk1?.kind === 'volley'
-      ? this._computePredictiveAim(mech, strat.nearestOpp || primaryTarget, skills.sk1.speed || 760, Boolean(skills.sk1.wallPierce))
+      ? this._computePredictiveAim(mech, rangedTarget, skills.sk1.speed || 760, Boolean(skills.sk1.wallPierce))
       : null;
     if (skills.wantsS2 && skills.sk1?.id === 'pulse_e' && strat.nearestOpp && strat.nearestOppDist <= 360) {
       skillAim2 = this._computePredictiveAim(mech, strat.nearestOpp, skills.sk1.dashDist / skills.sk1.dashDur, true);
     }
+    if (skills.wantsS2 && skills.sk1?.id === 'barrage_e' && strat.nearestOpp) {
+      const away = Math.atan2(mech.y - strat.nearestOpp.y, mech.x - strat.nearestOpp.x);
+      skillAim2 = away + .48;
+    }
     const ultAim = skills.wantsUlt && (mech.ownSkill === 'barrage' || mech.ownSkill === 'sniper' || mech.ownSkill === 'decoy')
-      ? this._computePredictiveAim(mech, strat.nearestOpp || primaryTarget, mech.ownSkill === 'barrage' ? (SKILL_CONFIG.barrageSpeed || 740) : 0, mech.ownSkill === 'sniper')
+      ? this._computePredictiveAim(mech, skills.ultSiegeAim || strat.nearestOpp || primaryTarget, mech.ownSkill === 'barrage' ? (SKILL_CONFIG.barrageSpeed || 740) : 0, mech.ownSkill === 'sniper')
       : null;
 
+    const uncontested = strat.nearestOppDist > 500 && !threats.arrows.length &&
+      !threats.sniperRays.length && !threats.bossAoes.length &&
+      !threats.mineZones.length && !threats.frostZones.length;
+    let wait = null;
+    if (strat.target?.kind === 'siege_turret' && !crossing && (!steerInfo.danger || uncontested)) {
+      const tower = strat.primarySiegeStruct;
+      const lead = role === 'warrior' && threats.allies.some(a => a.dist < 280);
+      wait = waitForCover(world, tower, mech, { lead, rejoining: strat.target.rejoining });
+      if (wait) reason = wait.throttle ? '退出塔圈' : '等兵进圈';
+    }
+    // Once the feet are in place, don't step back and forth across a
+    // computed firing point. A defender, warning or loss of cover breaks
+    // the stance immediately. Re-evaluate the lock even between shots.
+    if (!wait && structInRange && strat.target?.inPosition && primaryTarget === strat.target.structObj &&
+        Number.isFinite(attackAim) && uncontested && !steerInfo.danger &&
+        !world.structures.some(s => !s.destroyed && s.lockedTargetId === mech.id)) {
+      wait = { angle: attackAim, throttle: 0 };
+      reason = strat.reason;
+    }
+    // Bots move along the actual turn, so brake on a sharp bend before
+    // taking the next safe segment. Player controls never wait to turn.
+    if (!wait && !isHuman && uncontested && strat.target?.rejoining && !crossing &&
+        Math.cos(steerInfo.angle - mech.angle) < .95) {
+      wait = { angle: steerInfo.angle, throttle: 0 };
+    }
     return {
-      angle: steerInfo.angle,
+      angle: wait?.angle ?? steerInfo.angle,
+      throttle: wait?.throttle ?? skills.throttle ?? 1,
       boost: false,
       attack: wantsAttack,
       skill1: skills.wantsS1,
       skill2: skills.wantsS2,
       phase: skills.wantsUlt,
       attackAim,
-      skillAim1,
-      skillAim2,
-      ultAim,
+      skillAim1: skills.sk0.aim ? skills.aim : skillAim1,
+      skillAim2: skills.sk1.aim ? skills.aim : skillAim2,
+      ultAim: skills.sk0.aim ? skills.aim : ultAim,
+      portal: crossing?.portal,
       target: strat.target,
       reason,
     };
@@ -259,6 +311,7 @@ export class ArenaAI {
       barrageTimer: rawState.barrageTimer || 0,
       sniperTimer: rawState.sniperTimer || 0,
       spawnProtectTimer: rawState.spawnProtectTimer || 0,
+      shellGuardTimer: rawState.shellGuardTimer || 0,
       voltStunTimer: rawState.voltStunTimer || 0,
       woundTimer: rawState.woundTimer || 0,
       blueBuffTimer: rawState.blueBuffTimer || 0,

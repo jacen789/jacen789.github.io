@@ -17,12 +17,16 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../js/core/constants.js';
+import { GROUND_SCALE, viewSign } from '../js/core/valley.js';
 import { raycastWallHit } from '../js/core/math.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { getSkillAimSpec } from '../js/engine/skills.js';
 import { performBasicAttack } from '../js/engine/basic-attack.js';
 import { stepBarrageArrows } from '../js/engine/projectiles.js';
 import { damageMech, handleMechDeath } from '../js/engine/combat.js';
+import { onTowerRoad } from '../js/core/lanes.js';
+import { drawObjectiveTag, drawTowerReach } from '../js/render/arena-structures.js';
+import { sceneForTeam } from '../js/render/team-view.js';
 import { drawAimGuides } from '../js/render/effects.js';
 import { drawCameraPeekBadge, drawStatusPanel, layoutStatusPanel, drawThumbZoneAlerts } from '../js/render/overlay.js';
 import { InputController } from '../js/ui/input.js';
@@ -84,6 +88,7 @@ function createFakeCtx() {
     setLineDash: () => {},
     fillRect: (x, y, w, h) => { fillRectCalls.push({ x, y, w, h, fill: ctx.fillStyle }); },
     strokeRect: () => {},
+    strokeText: () => {},
     fill: () => {},
     stroke: () => { strokeCalls.push({ strokeStyle: ctx.strokeStyle, lineWidth: ctx.lineWidth }); },
     measureText: (txt) => ({ width: String(txt || '').length * 8 }),
@@ -93,6 +98,76 @@ function createFakeCtx() {
   };
   return { ctx, fillTextCalls, fillRectCalls, strokeCalls, arcCalls, lineToCalls };
 }
+
+test('tower armour and HP remain legible between the score and skill pad on a short screen', () => {
+  const { ctx, fillTextCalls } = createFakeCtx();
+  const zoom = .338;
+  const view = {
+    width: 440, height: 280, cssScale: zoom, textScale: 1.45, bars: [],
+    camera: { camZoom: zoom, camX: 0, camY: 58 / (zoom * GROUND_SCALE) },
+    hudBounds: [{ x: 0, y: 0, w: 440, h: 40 }, { x: 0, y: 108, w: 440, h: 172 }],
+  };
+  const tag = {
+    target: { x: 0, y: 0, kind: 'turret', r: 45, hp: 770, maxHp: 770 },
+    title: '外塔 · 破甲', compactTitle: '破甲', y: -145, value: 770, large: true, exposed: true,
+  };
+  drawObjectiveTag(ctx, tag, view);
+  assert.deepEqual(fillTextCalls.map(v => v.txt), ['破甲 770']);
+  const font = Number(ctx.font.match(/([\d.]+)px/)[1]);
+  assert.ok(font * zoom * view.textScale >= 9);
+  const mark = view.bars[0];
+  const cy = 82 + mark.y * zoom;
+  assert.ok(cy - mark.above * zoom * view.textScale >= 45);
+  assert.ok(cy + mark.below * zoom * view.textScale <= 103);
+  // A second label or an already occupied slot must yield to the first.
+  drawObjectiveTag(ctx, tag, view);
+  assert.equal(view.bars.length, 1);
+});
+
+test('a mirrored tower keeps its legible height between frames, but not across views', () => {
+  const { ctx } = createFakeCtx();
+  const tower = { x: 0, y: 0, kind: 'turret', r: 45, hp: 627, maxHp: 770 };
+  const view = { textScale: 1, width: 640, height: 360, team: TEAM_RED, now: 5, towerTags: new WeakMap() };
+  const height = (occupied = false) => {
+    view.bars = occupied ? [{ x: 0, y: -145, above: 10, below: 10, halfWidth: 130 }] : [];
+    const target = { ...tower, worldActor: tower };
+    drawObjectiveTag(ctx, { target, title: '外塔', y: -145, value: tower.hp }, view);
+    return view.bars.find(bar => bar.objective === target).y;
+  };
+  for (const change of [{ now: 9 }, { width: 560 }, { height: 320 }, { team: TEAM_BLUE }]) {
+    const clear = height();
+    const displaced = height(true);
+    assert.notEqual(displaced, clear);
+    view.now += .1;
+    assert.equal(height(), displaced);
+    Object.assign(view, change);
+    assert.equal(height(), clear);
+  }
+});
+
+test('a besieged tower can yield its caption without covering a hero or the controls', () => {
+  const { ctx, fillRectCalls, fillTextCalls, lineToCalls } = createFakeCtx();
+  const target = { x: 0, y: 0, kind: 'turret', r: 45, hp: 385, maxHp: 770 };
+  const tag = { target, y: -145, title: '外塔 · 破甲', large: true, exposed: true, value: 385 };
+  const view = {
+    textScale: 1, width: 640, height: 560, camera: { camX: 0, camY: 0, camZoom: 1 },
+    bars: [{ x: 0, y: -53, above: 200, below: 50, halfWidth: 130, body: {} }],
+    hudBounds: [{ x: 0, y: 298, w: 640, h: 262 }],
+  };
+  drawObjectiveTag(ctx, tag, view);
+  const mark = view.bars.find(bar => bar.objective === target);
+  assert.ok(mark && mark.y - mark.above >= -2 && mark.y + mark.below <= 13);
+  assert.equal(fillTextCalls.length, 0);
+  assert.equal(fillRectCalls[0].w, mark.halfWidth * 2);
+  assert.equal(fillRectCalls[1].x + fillRectCalls[1].w, 0);
+  assert.ok(lineToCalls.some(p => p.x < 0) && lineToCalls.some(p => p.x > 0));
+  view.bars.pop();
+  view.hudBounds[0].y -= 12;
+  drawObjectiveTag(ctx, tag, view);
+  assert.equal(view.bars.length, 1);
+  assert.equal(fillRectCalls.length, 2);
+});
+
 
 function createMockElement(rect = { left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100 }) {
   const listeners = new Map();
@@ -166,6 +241,33 @@ test('CAMERA_VIEW_MODES frame hero higher with wider zoomScale in clear/wide vs 
   const distinct = new Set(['clear', cycled1, cycled2, cycled3]);
   assert.equal(distinct.size, 3, 'cycleCameraMode should rotate across all 3 modes cleanly');
   assert.equal(cycled3, 'clear');
+});
+
+test('touch tracking leaves room for a target ahead and keeps the pilot above the controls on retreat', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const world = new SimulationWorld();
+    const local = world.startSolo({ heroIdx: 12, team, assist: true });
+    const sign = viewSign(team);
+    world.setCameraMode(TOUCH_DEFAULT_CAMERA_MODE);
+    for (const direction of [-Math.PI / 2, -Math.PI / 4, Math.PI / 2, Math.PI / 4]) {
+      local.x = WORLD_W / 2;
+      local.y = WORLD_H / 2;
+      local.dirX = Math.cos(direction) * sign;
+      local.dirY = Math.sin(direction) * sign;
+      world.snapCameraToLocal();
+      for (let frame = 0; frame < 150; frame++) {
+        local.lastSpeed = frame < 105 ? world.getBaseSpeedPx() : 0;
+        local.x += local.dirX * local.lastSpeed / 60;
+        local.y += local.dirY * local.lastSpeed / 60;
+        world.updateCamera(1 / 60);
+        const zoomY = GROUND_SCALE * world.camZoom;
+        const feet = CANVAS_H / 2 + sign * (local.y - world.camY) * zoomY;
+        const contact = feet - 400 * zoomY;
+        assert.ok(contact > CANVAS_H * .13, 'a visible enemy ahead has room for a name and a health bar');
+        assert.ok(feet + 400 * zoomY < CANVAS_H * .9, 'a pursuer stays above the bottom dock');
+      }
+    }
+  }
 });
 
 test('skill drag-aim applies camera lead, zoom-out, downward anti-thumb compensation, and smooth restore', () => {
@@ -303,7 +405,9 @@ test('raycastWallHit clips capsule walls accurately and drawAimGuides renders cl
   assert.equal(hitRes.obstacle, obs);
   assert.ok(hitRes.dist > 50 && hitRes.dist < 130, `hit distance ${hitRes.dist} should match wall entry`);
 
-  const missRes = raycastWallHit(pair.ax, pair.ay, angleToWall + Math.PI, 400, ARENA_OBSTACLES, 4);
+  // Continue out to the high ground. The opposite side now faces the
+  // second ridge flanking the side lane.
+  const missRes = raycastWallHit(pair.bx, pair.by, angleToWall, 400, ARENA_OBSTACLES, 4);
   assert.equal(missRes.hit, false);
   assert.equal(missRes.dist, 400);
 
@@ -572,5 +676,49 @@ test('damageMech accumulates dmgRec and handleMechDeath builds 100%-sum deathBre
   assert.equal(combinedText.includes('塔野'), true);
   for (const c of fillTextCalls) {
     assert.ok(c.x > 0 && c.x < CANVAS_W && c.y > 0 && c.y < CANVAS_H);
+  }
+});
+
+test('only the two road entrances light up for an attacker, with armour, lock and both camera directions respected', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const w = new SimulationWorld();
+    w.startSolo({ team, heroIdx: 1 });
+    const field = sceneForTeam(w, team);
+    for (const s of field.structures.filter(s => s.kind === 'turret' && s.team !== team)) {
+      const local = { id: 'attacker', x: s.x, y: s.y + 170 };
+      const view = { local, team, cssScale: .38, world: field };
+      function render(wave, hero, locked = false) {
+        const { ctx } = createFakeCtx();
+        let rotation = 0, dash = [];
+        const arcs = [];
+        ctx.rotate = a => { rotation += a; };
+        ctx.setLineDash = pattern => { dash = pattern; };
+        ctx.arc = (x, y, r, a, b) => {
+          assert.equal(r, s.attackRange);
+          if (b - a < Math.PI * 2) arcs.push({ a: a + rotation, b: b + rotation, dash });
+        };
+        s.waveActive = wave;
+        s.tankActive = hero;
+        s.lockedTargetId = locked ? local.id : null;
+        drawTowerReach(ctx, s, view);
+        return arcs;
+      }
+      assert.equal(render(false, false).length, 0);
+      assert.equal(render(true, false, true).length, 0);
+      const armoured = render(false, true);
+      assert.equal(armoured.length, 2);
+      assert.ok(armoured.every(arc => arc.dash.length > 0));
+      const clear = render(true, false);
+      assert.equal(clear.length, 2);
+      assert.ok(clear.every(arc => arc.dash.length === 0));
+      const tower = s.worldActor ?? s;
+      for (let degree = 0; degree < 360; degree++) {
+        const angle = degree * Math.PI / 180;
+        const lit = clear.some(({ a, b }) => Math.cos(angle - (a + b) / 2) >= Math.cos((b - a) / 2));
+        const radius = s.attackRange * viewSign(team);
+        const point = { x: tower.x + radius * Math.cos(angle), y: tower.y + radius * Math.sin(angle) };
+        assert.equal(lit, onTowerRoad(tower, point), [tower.id, degree].join('/'));
+      }
+    }
   }
 });

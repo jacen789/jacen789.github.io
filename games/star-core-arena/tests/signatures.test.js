@@ -1,14 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HERO_ROSTER, WORLD_H, WORLD_W } from '../js/core/constants.js';
+import { BEAST_SPACING, HERO_ROSTER, LENGTH_TIERS, WORLD_H, WORLD_W } from '../js/core/constants.js';
 import { getSkillAimSpec, huntingPoint, huntingTarget, songRelay } from '../js/core/skill-targeting.js';
 import { isOnWater, predictKnockback } from '../js/core/valley.js';
 import { markMechDeadForRespawn } from '../js/engine/death-respawn.js';
 import { stepGroundSkills } from '../js/engine/ground-skills.js';
 import { stepBlazeZones } from '../js/engine/hazards.js';
 import { createPracticeWorld } from '../js/engine/practice.js';
-import { stepBarrageArrows } from '../js/engine/projectiles.js';
-import { activateHeroSkill } from '../js/engine/skills.js';
+import { damageStructure } from '../js/engine/objectives.js';
+import { emitPulseWave } from '../js/engine/skill-executors.js';
+import { fireBarrageSalvo, stepBarrageArrows } from '../js/engine/projectiles.js';
+import { activateHeroSkill, stepMechSkillTimers } from '../js/engine/skills.js';
 import { queuePulseKnockback } from '../js/engine/unit.js';
 import { impactPreview } from '../js/render/effects-guides.js';
 
@@ -33,6 +35,26 @@ function trial(skill, side = 0) {
   const cast = (slot, aim = angle) => assert.ok(activateHeroSkill(w, p, slot, aim));
   return { w, p, rival, archer, ally, place, dx, cast };
 }
+
+test('a piercing feather refunds its own cooldown once, on the first unshielded beast', () => {
+  for (const side of [0, 1]) for (const blocked of [0, 1, 2]) {
+    const { w, p, rival, archer, cast } = trial('sniper', side);
+    const targets = [rival, archer];
+    targets.slice(0, blocked).forEach(m => { m.shieldTimer = 2; });
+    const hp = targets.map(m => m.hp);
+    p.skillCooldowns = [0, 11, 20];
+    cast(0);
+    const cooldown = p.skillCooldowns[0];
+    for (let frame = 0; frame < 60; frame++) {
+      stepBarrageArrows(w, 1 / 60);
+      if (frame === 13) {
+        assert.deepEqual(p.skillCooldowns, [cooldown - (blocked ? 0 : 1.5), 11, 20]);
+      }
+    }
+    assert.deepEqual(p.skillCooldowns, [cooldown - (blocked === 2 ? 0 : 1.5), 11, 20]);
+    assert.deepEqual(targets.map((m, i) => m.hp < hp[i]), [blocked === 0, blocked < 2]);
+  }
+});
 
 test('the advancing current hits once, leaves usable water for either team and stops at stone', () => {
   for (const rate of [20, 60, 120]) for (const side of [0, 1]) {
@@ -94,6 +116,24 @@ test('a single footfall carries the second beat. A sidestep or death can deny th
   }
 });
 
+test('only a charged footfall takes experience, even at the last thunder milestone', () => {
+  for (const move of ['leap', 'wave', 'ground', 'charged']) {
+    const { w, p, rival, cast } = trial('pulse');
+    p.powerLen = 160;
+    rival.powerLen = 31;
+    if (move === 'wave') {
+      cast(2);
+      stepMechSkillTimers(w, p, .05);
+    } else {
+      if (move !== 'ground') cast(1);
+      if (move !== 'leap') cast(0);
+      for (let i = 0; i < 44; i++) w.simulate(1 / 60);
+    }
+    assert.ok(rival.hp < rival.maxHp, move);
+    assert.equal(rival.powerLen, move === 'charged' ? 30 : 31, move);
+  }
+});
+
 test('scutes prevent displacement while guarded and turn one bolt. The return can miss or be blocked without a loop', () => {
   for (const outcome of ['hit', 'sidestep', 'guard']) {
     const { w, p, rival, place, cast } = trial('shield');
@@ -118,6 +158,44 @@ test('scutes prevent displacement while guarded and turn one bolt. The return ca
     for (let i = 0; i < 50; i++) stepBarrageArrows(w, 1 / 60);
     assert.equal(w.barrageArrows.length, 0);
     assert.equal(rival.hp < rival.maxHp, outcome === 'hit');
+  }
+});
+
+test('five tails must clear the same footprint or pass through another opponent before striking again', () => {
+  for (const team of [0, 1]) for (const hz of [24, 60]) {
+    const { w, p, rival, archer, place, cast } = trial('ghost', team);
+    const step = (x, seconds) => {
+      place(p, x);
+      for (let n = 0; n < seconds * hz; n++) stepMechSkillTimers(w, p, 1 / hz);
+    };
+    p.powerLen = 125;
+    rival.powerLen = 127;
+    place(rival, 170);
+    place(archer, 170 + BEAST_SPACING);
+    cast(2);
+    step(170, 1);
+    const hp = rival.hp;
+    assert.equal(p.featHits, 1);
+    assert.equal(rival.powerLen, 125);
+    step(170 - BEAST_SPACING + 1, .05);
+    step(170, .5);
+    assert.equal(rival.hp, hp);
+    assert.equal(rival.powerLen, 125);
+    assert.equal(p.featHits, 1, 'a long overlap or a short shuffle is still the first contact');
+    step(170 - BEAST_SPACING, .05);
+    step(170, .05);
+    assert.equal(p.featHits, 2);
+    step(170 + BEAST_SPACING - 10, .6);
+    assert.equal(p.featHits, 3, 'a new opponent can be struck after the common cooldown');
+    step(170 + BEAST_SPACING * 2, .06);
+    step(170 + BEAST_SPACING, .06);
+    assert.equal(p.featHits, 3, 'a fast exit cannot bypass the cooldown');
+    step(170 + BEAST_SPACING, .5);
+    assert.equal(p.featHits, 4);
+    assert.equal(p._ghostSiphonRefunds, 2);
+    step(170 + BEAST_SPACING, 2);
+    assert.equal(p.featHits, 4);
+    assert.equal(p.ghostContactId, null);
   }
 });
 
@@ -214,7 +292,9 @@ test('plumage turns intercepted arrows into bounded healing, ignoring allies and
     const enemy = { x: p.x + 110, y: p.y, ownerTeam: rival.team };
     w.barrageArrows.push({ ...enemy, ownerTeam: p.team }, { ...enemy, x: p.x + 400 });
     for (let i = 0; i < count; i++) w.barrageArrows.push({ ...enemy });
+    const start = p.powerLen;
     cast(1);
+    assert.equal(p.powerLen, start + (count ? 1 : 0));
     assert.equal(ally.hp - hp, 10 + 6 * Math.min(3, count));
     assert.equal(w.barrageArrows.length, 2);
   }
@@ -237,4 +317,169 @@ test('a chorus reaches only one wounded ally outside the ring and needs a living
   assert.equal(archer.hp, 74);
   assert.equal(rival.hp, 96);
   assert.equal(rival.woundTimer, 0);
+});
+
+test('every fish volley keeps a center arrow on the crosshair at all 25 levels', () => {
+  for (const side of [0, 1]) for (const tier of LENGTH_TIERS) for (const slot of [0, 2]) {
+    const { w, p, rival, archer, place, dx, cast } = trial('barrage', side);
+    place(rival, 80, 540);
+    p.powerLen = tier.minLen;
+    const before = archer.hp;
+    cast(slot);
+    if (slot === 2) fireBarrageSalvo(w, p);
+    const arrows = w.barrageArrows;
+    assert.equal(arrows.length, tier.level >= 16 ? 7 : tier.level >= 6 ? 5 : 3);
+    const center = arrows[(arrows.length - 1) / 2];
+    assert.ok(Math.abs(center.dirY) < 1e-6 && center.dirX * dx > .9999);
+    const rate = side ? 20 : 60;
+    for (let frame = 0; frame < rate; frame++) stepBarrageArrows(w, 1 / rate);
+    assert.ok(archer.hp < before, 'level ' + tier.level + ', slot ' + slot);
+  }
+});
+
+test('dance does not speed up its own ultimate and repeated drum waves leave each ultimate alone', () => {
+  for (const kind of ['local', 'bot']) {
+    const { w, p } = trial('frenzy');
+    p.kind = kind;
+    p.frenzyTimer = 4;
+    p.skillCooldowns.fill(9);
+    w.mechs = [p];
+    w.simulate(.04);
+    assert.equal(p.skillCooldowns[2], 9 - .04);
+    assert.ok(p.skillCooldowns[0] < p.skillCooldowns[2] && p.skillCooldowns[1] < p.skillCooldowns[2]);
+  }
+  for (const tier of [LENGTH_TIERS[0], LENGTH_TIERS[20]]) {
+    const { w, p, rival, ally } = trial('pulse');
+    p.powerLen = tier.minLen;
+    for (const m of w.mechs) m.x += 660; // Move this encounter onto the central causeway.
+    const tower = { x: rival.x, y: rival.y, kind: 'turret', lane: 'mid', attackRange: 265,
+      r: 42, hp: 300, maxHp: 300, team: rival.team };
+    w.structures = [tower];
+    w.minions = [{ x: p.x, y: p.y, team: p.team, alive: true }];
+    const full = 18 + tier.evoStage * 3;
+    const expected = damageStructure(w, { ...tower }, full / 2, p.id, { ownerTeam: p.team }).dmg;
+    p.skillCooldowns.fill(9);
+    ally.skillCooldowns.fill(9);
+    w.barrageArrows.push({ x: p.x, y: p.y, owner: rival.id, ownerTeam: rival.team });
+    emitPulseWave(w, p);
+    assert.ok(expected > 0, 'a retracted attack cannot pass by comparing two zero values');
+    assert.equal(300 - tower.hp, expected);
+    assert.ok(ally.skillCooldowns[0] < 9 && ally.skillCooldowns[1] < 9);
+    if (tier.evoStage) assert.ok(p.skillCooldowns[0] < 9 && p.skillCooldowns[1] < 9);
+    assert.equal(ally.skillCooldowns[2], 9);
+    assert.equal(p.skillCooldowns[2], 9);
+  }
+});
+
+test('the bird cannot shorten any ultimate on takeoff and arrows can pass between beats of the dance', () => {
+  for (const side of [0, 1]) {
+    const { p, w, ally, rival, cast } = trial('frenzy', side);
+    p.skillCooldowns[2] = ally.skillCooldowns[2] = 8;
+    cast(0);
+    assert.ok(ally.hasteTimer > 0);
+    assert.equal(p.skillCooldowns[2], 8);
+    assert.equal(ally.skillCooldowns[2], 8);
+    p.powerLen = LENGTH_TIERS[10].minLen;
+    p.frenzyTimer = 4;
+    p.frenzyZapCd = .15;
+    const missile = { x: p.x, y: p.y, owner: rival.id, ownerTeam: rival.team };
+    w.barrageArrows.push(missile, { ...missile, owner: ally.id, ownerTeam: ally.team });
+    stepMechSkillTimers(w, p, .1);
+    assert.equal(w.barrageArrows.length, 2);
+    stepMechSkillTimers(w, p, .06);
+    assert.equal(w.barrageArrows.length, 1);
+    assert.equal(w.barrageArrows[0].owner, ally.id);
+    w.barrageArrows.push(missile);
+    stepMechSkillTimers(w, p, .04);
+    assert.equal(w.barrageArrows.length, 2);
+  }
+});
+
+test('the bull must repel a beast or clear a threat to help allies, with time to step out between strikes', () => {
+  const { w, p, ally, rival, place } = trial('pulse');
+  place(rival, 670);
+  ally.hp = 39;
+  ally.voltStunTimer = 1;
+  ally.skillCooldowns.fill(9);
+  emitPulseWave(w, p);
+  assert.equal(ally.hp, 39);
+  assert.equal(ally.voltStunTimer, 1);
+  assert.deepEqual(ally.skillCooldowns, [9, 9, 9]);
+  w.barrageArrows.push({ x: p.x, y: p.y, owner: rival.id, ownerTeam: rival.team });
+  emitPulseWave(w, p);
+  assert.equal(ally.hp, 47);
+  assert.equal(ally.voltStunTimer, 0);
+  assert.ok(ally.skillCooldowns[0] < 9 && ally.skillCooldowns[1] < 9);
+  assert.equal(ally.skillCooldowns[2], 9);
+  place(rival, 126);
+  emitPulseWave(w, p);
+  assert.equal(ally.hp, 55);
+
+  for (const tier of [LENGTH_TIERS[0], LENGTH_TIERS[10], LENGTH_TIERS[24]]) {
+    for (const hz of [20, 60]) {
+      const match = trial('pulse');
+      match.p.powerLen = tier.minLen;
+      const beats = [];
+      let frame = 0;
+      match.w.addGroundDecal = () => beats.push(frame);
+      match.cast(2);
+      for (; frame < 6 * hz; frame++) stepMechSkillTimers(match.w, match.p, 1 / hz);
+      assert.equal(beats.length, tier.level < 11 ? 3 : 4);
+      for (let i = 1; i < beats.length; i++) {
+        const interval = (beats[i] - beats[i - 1]) / hz;
+        assert.ok(Math.abs(interval - tier.pulseCd) <= 1 / hz + 1e-6);
+      }
+    }
+  }
+});
+
+test('sustained shots keep the full number of volleys and never drift by more than one step', () => {
+  for (const tier of [LENGTH_TIERS[0], LENGTH_TIERS.at(-1)]) {
+    for (const [skill, projectiles, interval, size] of [
+      ['barrage', 'barrageArrows', tier.barrageCd, tier.barrageCount],
+      ['sniper', 'sniperBeams', tier.sniperCd, 1],
+      ['blaze', 'blazeZones', tier.blazeDropCd, tier.blazePair ? 2 : 1],
+    ]) for (const rates of [[24], [60], [20, 72, 30, 59, 120]]) {
+      const { w, p, cast } = trial(skill);
+      w.mechs = [p];
+      p.powerLen = tier.minLen;
+      cast(2);
+      const duration = p[skill + 'Timer'];
+      let elapsed = 0, count = 0;
+      for (let frame = 0; elapsed < duration + .1; frame++) {
+        const dt = 1 / rates[frame % rates.length];
+        stepMechSkillTimers(w, p, dt);
+        elapsed += dt;
+        if (!w[projectiles].length) continue;
+        assert.equal(w[projectiles].length, size);
+        const delay = elapsed - interval * count++;
+        assert.ok(delay >= -1e-8 && delay <= dt + 1e-8, skill + ' ' + delay);
+        w[projectiles].length = 0;
+      }
+      assert.equal(count, Math.ceil(duration / interval), skill);
+    }
+  }
+});
+
+test('the last step pays a due volley, not one due exactly at expiry or during a leap', () => {
+  const { w, p, cast } = trial('barrage');
+  for (const [due, count] of [[.013, 3], [.02, 0], [.03, 0]]) {
+    p.skillCooldowns[2] = 0;
+    cast(2);
+    Object.assign(p, { barrageTimer: .02, barrageCd: due });
+    stepMechSkillTimers(w, p, .04);
+    assert.equal(w.barrageArrows.length, count);
+    assert.equal(p.barrageTimer, 0);
+    w.barrageArrows.length = 0;
+  }
+  const { w: arena, p: bull, cast: drum } = trial('pulse');
+  arena.mechs = [bull];
+  drum(1);
+  drum(2);
+  assert.ok(bull.landing);
+  for (let i = 0; i < 10; i++) arena.simulate(.04);
+  assert.equal(bull.pulseCd, 0);
+  for (let i = 0; bull.landing && i < 5; i++) arena.simulate(.04);
+  assert.equal(bull.landing, null);
+  assert.equal(bull.pulseCd, LENGTH_TIERS[0].pulseCd);
 });

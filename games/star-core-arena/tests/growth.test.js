@@ -70,7 +70,10 @@ test('nearby active allies earn lane experience on hero, soldier and tower last 
   damageMinion(w, victims[2], 1000, 0);
   assert.deepEqual([hero, ally, out, dead, enemy].map(m => m.powerLen), [9, 8, 5, 5, 5]);
   assert.equal(getMechTier(hero).level, 2);
-  damageStructure(w, getTeamTurret(w, TEAM_RED, 'bottom'), 9999, hero.id);
+  const tower = getTeamTurret(w, TEAM_RED, 'bottom');
+  Object.assign(hero, { x: tower.x, y: tower.y + 200 });
+  w.minions.push({ alive: true, x: tower.x, y: tower.y + 110, team: hero.team });
+  assert.ok(damageStructure(w, tower, 9999, hero.id).destroyed);
   assert.deepEqual([hero, ally, out, dead, enemy].map(m => m.powerLen), [12, 10, 7, 5, 5]);
 });
 

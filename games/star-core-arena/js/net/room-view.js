@@ -1,15 +1,14 @@
+import { drawEmblem } from '../ui/emblems.js';
+import { createHeroGrid } from '../ui/hero-grid.js';
 import { portraitPosition } from '../core/heroes.js';
 import {
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
   HERO_ROSTER,
-  ROLE_ORDER,
-  SKILL_ROLES,
-  SKILL_TYPES,
   TEAM_BLUE,
   TEAM_RED,
 } from '../core/constants.js';
-import { buildBalanced5v5Roster, getLengthTier, lineupChanged, teamPalette, teamRows } from '../core/roster.js';
+import { buildBalanced5v5Roster, getLengthTier, lineupChanged, matchRows, teamPalette } from '../core/roster.js';
 import {
   loadPlayerProfile,
   sanitizeProfileName,
@@ -125,16 +124,27 @@ export class RoomViewController {
     if (el.dataset) el.dataset.error = String(error);
   }
 
-  setCardView(view) {
+  setCardView(view, editing = false) {
     const card = this.qs('#overlay-duel .duel-card');
     if (card?.dataset) {
       card.dataset.view = view;
-      card.dataset.editProfile = 'false';
+      card.dataset.editProfile = String(editing);
       card.scrollTop = 0;
-      this.$('duel-edit-profile')?.setAttribute?.('aria-expanded', 'false');
     }
+    const toggle = this.$('duel-edit-profile');
+    if (toggle) {
+      toggle.hidden = view !== 'result';
+      toggle.textContent = editing ? '看战报' : '换神兽';
+      toggle.setAttribute?.('aria-expanded', String(editing));
+    }
+    const title = this.$('duel-title');
+    if (title && view === 'result') title.textContent = editing ? '再选神兽' : this._resultTitle;
     const res = this.$('duel-result');
-    if (res) res.hidden = view !== 'result';
+    if (res) res.hidden = view !== 'result' || editing;
+    if (editing) {
+      this.setInviteExpanded(false);
+      this.qs('.duel-hero-chip.selected')?.focus?.({ preventScroll: true });
+    }
   }
 
   clearSwatchHandlers() {
@@ -154,63 +164,32 @@ export class RoomViewController {
     if (!probe) return;
     this.clearSwatchHandlers();
 
-    const cols = [];
-    for (const roleId of ROLE_ORDER) {
-      const roleMeta = SKILL_ROLES[roleId] || { icon: '', name: roleId, color: '#38bdf8' };
-      const col = this.createElement('div');
-      col.className = 'duel-role-col';
-      col.style?.setProperty?.('--role-col', roleMeta.color);
-      const hdr = this.createElement('div');
-      hdr.className = 'duel-role-hdr';
-      hdr.textContent = roleMeta.name;
-      col.appendChild(hdr);
-
-      HERO_ROSTER.forEach((hero, idx) => {
-        if (hero.role !== roleId) return;
-        const sk = SKILL_TYPES[hero.skill] || {};
-        const btn = this.createElement('button');
-        btn.type = 'button';
-        btn.className = 'duel-swatch duel-hero-chip';
-        btn.dataset.heroIdx = String(idx);
-        btn.style?.setProperty?.('--hero-col', hero.main);
-        btn.title = `${hero.name}（${roleMeta.name}）· ${sk.name || ''}`;
-        btn.setAttribute('role', 'radio');
-        btn.setAttribute('aria-checked', 'false');
-        btn.setAttribute('aria-label', `${hero.name}（${roleMeta.name} · ${sk.name || ''}）`);
-
-        const ico = this._span('duel-hero-ico');
-        ico?.style?.setProperty?.('background-position', portraitPosition(idx));
-        const nm = this._span('duel-hero-nm', hero.name);
-        const lock = this._span('duel-hero-lock', '同职');
-        if (lock) lock.hidden = true;
-        btn.append(ico, nm, lock);
-
-        btn.onclick = () => onPickHero(idx);
-        btn.onkeydown = (event) => {
-          const options = this._swatchButtons.filter(item => item.getAttribute('aria-disabled') !== 'true');
-          const i = options.indexOf(btn);
-          const deltas = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 };
-          let dest;
-          if (event.key === 'Home') dest = options[0];
-          else if (event.key === 'End') dest = options[options.length - 1];
-          else if (Object.hasOwn(deltas, event.key)) dest = options[(i + deltas[event.key] + options.length) % options.length];
-          if (!dest) return;
-          event.preventDefault();
-          dest.focus();
-          dest.click();
-        };
-        this._swatchButtons.push(btn);
-        col.appendChild(btn);
-      });
-      cols.push(col);
-    }
-    setElementChildren(wrap, cols);
+    const { headers, buttons } = createHeroGrid(this.createElement, onPickHero, { room: true });
+    this._swatchButtons = buttons;
+    setElementChildren(wrap, [...headers, ...buttons]);
   }
 
   refreshSwatches({ localProfile, localId, connected, isRoleTaken }) {
     const wrap = this.$('duel-colors');
     if (!wrap) return;
     const activeColor = localProfile.color ?? (localId === 0 ? DEFAULT_HERO_IDX : (localId % HERO_ROSTER.length));
+    const hero = HERO_ROSTER[activeColor] || DEFAULT_HERO_SKIN;
+    const choice = this.$('duel-choice');
+    const skills = this.$('duel-skills');
+    if (choice && skills && choice.dataset.heroIdx !== String(hero.idx)) {
+      choice.dataset.heroIdx = String(hero.idx);
+      choice.textContent = hero.name + ' · ' + hero.title;
+      setElementChildren(skills, hero.skills.map(skill => {
+        const item = this.createElement('div');
+        const icon = this._span('duel-mark');
+        drawEmblem(icon, skill.id);
+        const title = this.createElement('strong');
+        title.textContent = skill.name;
+        item.append(icon, title, this._span('', skill.tag));
+        return item;
+      }));
+    }
+    const takenRoles = new Set();
     const queried = wrap.querySelectorAll ? wrap.querySelectorAll('.duel-swatch') : [];
     const buttons = queried.length > 0 ? queried : this._swatchButtons;
     Array.from(buttons).forEach((btn) => {
@@ -220,11 +199,21 @@ export class RoomViewController {
       const taken = connected ? Boolean(isRoleTaken(idx)) : false;
       btn.classList?.toggle?.('selected', sel);
       btn.classList?.toggle?.('role-taken', taken && !sel);
-      const lock = btn.querySelector?.('.duel-hero-lock');
-      if (lock) lock.hidden = !(taken && !sel);
+      if (taken && !sel) {
+        takenRoles.add(HERO_ROSTER[idx].role);
+        btn.setAttribute('aria-description', '队友已选' + HERO_ROSTER[idx].roleLabel);
+      } else {
+        btn.removeAttribute?.('aria-description');
+      }
       btn.setAttribute?.('aria-checked', String(sel));
       btn.setAttribute?.('aria-disabled', String(taken && !sel));
       btn.tabIndex = sel ? 0 : -1;
+    });
+    wrap.querySelectorAll?.('[data-role]').forEach(label => {
+      const role = label.dataset.role;
+      label.classList.toggle('chosen-role', role === hero.role);
+      label.classList.toggle('taken-role', takenRoles.has(role));
+      label.title = takenRoles.has(role) ? '队友已选' + label.textContent : '';
     });
   }
 
@@ -284,7 +273,7 @@ export class RoomViewController {
     const assignment = this.$('duel-assignment');
     if (assignment) {
       delete assignment.dataset.assigned;
-      assignment.textContent = '自动分队，每队各职业限一位';
+      assignment.textContent = '自动分队 · 同职限一位';
     }
     if (this.$('duel-teams-board')) this.$('duel-teams-board').hidden = true;
     if (this.$('duel-create')) {
@@ -294,18 +283,21 @@ export class RoomViewController {
     if (this.$('duel-join')) this.$('duel-join').disabled = false;
     if (this.$('duel-retry')) this.$('duel-retry').hidden = true;
     if (this.$('duel-paste')) this.$('duel-paste').hidden = !supportsPaste;
-    this.setStatus('输入同一房间号，或创建房间邀请好友。2 至 10 人开战，空位由电脑补齐。');
+    this.setStatus('2 至 10 人同号开战，空位由电脑补齐。');
   }
 
-  renderTeamsBoard(players, myTeam, localId) {
+  _portrait(idx) {
+    const el = this._span('duel-hero-ico');
+    el.style.backgroundPosition = portraitPosition(idx);
+    el.title = HERO_ROSTER[idx]?.name || '';
+    return el;
+  }
+
+  renderTeamsBoard(players, myTeam, localId, rosterSeed) {
     if (!this.$('duel-teams-board')) return;
-    const { bots } = buildBalanced5v5Roster(players.map(p => ({ heroIdx: p.color, team: p.team })));
-    const icon = idx => {
-      const el = this._span('duel-hero-ico');
-      el.style.backgroundPosition = portraitPosition(idx);
-      el.title = HERO_ROSTER[idx]?.name || '';
-      return el;
-    };
+    const { bots } = buildBalanced5v5Roster(
+      players.slice().sort((a, b) => a.id - b.id).map(p => ({ heroIdx: p.color, team: p.team })), rosterSeed,
+    );
     for (const side of [myTeam, 1 - myTeam]) {
       const { tone } = teamPalette(side, myTeam);
       const humans = players.filter(p => p.team === side);
@@ -321,7 +313,7 @@ export class RoomViewController {
         row.className = 'duel-slot-row';
         const name = this._span('duel-slot-name', p.name);
         name.title = p.name;
-        row.append(icon(hero.idx), name);
+        row.append(this._portrait(hero.idx), name);
         if (mine || p.isHost) row.append(this._span('duel-tag', mine ? '你' : '房主'));
         row.append(
           this._span('duel-slot-hero', hero.name),
@@ -334,7 +326,7 @@ export class RoomViewController {
         row.className = 'duel-assistants';
         row.append(this._span('', '电脑补位'));
         for (const bot of guards) {
-          const portrait = icon(bot.heroIdx);
+          const portrait = this._portrait(bot.heroIdx);
           portrait.setAttribute('role', 'img');
           portrait.setAttribute('aria-label', portrait.title);
           row.append(portrait);
@@ -345,7 +337,7 @@ export class RoomViewController {
     }
   }
 
-  renderReady({ code, host, connected, localId, players, match, overAcked }) {
+  renderReady({ code, round = 0, host, connected, localId, players, match, overAcked }) {
     const me = players?.find(p => p.id === localId);
     // A guest may have received hello with an ID before the first roster.
     // Don't advertise a provisional side or allow a premature ready.
@@ -353,10 +345,10 @@ export class RoomViewController {
     const assignment = this.$('duel-assignment');
     if (assignment && canStart) {
       assignment.dataset.assigned = '';
-      assignment.textContent = '我方蓝色 · 从左下向右上进攻';
+      assignment.textContent = '我方蓝色 · 左下出发';
     }
     if (code && this.$('duel-code')) this.$('duel-code').textContent = code;
-    if (canStart) this.renderTeamsBoard(players, me.team, localId);
+    if (canStart) this.renderTeamsBoard(players, me.team, localId, code + '/' + (round + 1));
     const count = this.$('duel-ready-count');
     if (count && players) count.textContent = `已准备 ${players.filter(p => p.ready).length} / ${players.length}`;
     const readyBtn = this.$('duel-ready');
@@ -425,7 +417,7 @@ export class RoomViewController {
     }
 
     if (match?.phase === 'over') {
-      this.setStatus(`第 ${match.round} 局 · 累计胜场　${leftLabel} ${leftWins} : ${rightWins} ${rightLabel}`);
+      this.setStatus(`第${match.round}局 · 胜场　${leftLabel} ${leftWins} : ${rightWins} ${rightLabel}`);
     }
   }
 
@@ -441,21 +433,16 @@ export class RoomViewController {
     onSound = () => {},
     onVibrate = () => {},
   }) {
-    this.setCardView('result');
     const isDraw = match.winner === -1;
     const myTeam = match.summary?.players?.find(p => p.id === localId)?.team ??
       players.find(p => p.id === localId)?.team ?? (host ? TEAM_BLUE : TEAM_RED);
     const isTeamWin = Boolean(match.isTeamWin || (players && players.length > 2));
     const isWinner = isTeamWin ? (!isDraw && match.winnerTeam === myTeam) : (match.winner === localId);
 
-    const titleEl = this.$('duel-title');
-    if (titleEl) {
-      titleEl.textContent = isDraw
-        ? '双方灵玉同时失守'
-        : isTeamWin
-          ? (isWinner ? '敌方灵玉已破' : '我方灵玉失守')
-          : (isWinner ? '漂亮，你赢了！' : '惜败，再来一局。');
-    }
+    this._resultTitle = isDraw ? '双方灵玉同时失守'
+      : isTeamWin ? (isWinner ? '敌方灵玉已破' : '我方灵玉失守')
+        : (isWinner ? '漂亮，你赢了！' : '惜败，再来一局。');
+    this.setCardView('result');
 
     const badge = this.$('duel-result-badge');
     if (badge) {
@@ -473,34 +460,38 @@ export class RoomViewController {
 
     const table = this.$('duel-stats-body');
     if (table && this.createElement('div')) {
+      table.scrollTop = 0;
       const nodes = [];
       if (isTeamWin && Array.isArray(summary?.players) && summary.players.length >= 2) {
         const hdr = this.createElement('div');
         hdr.className = 'duel-stat-row duel-room-table-hdr';
+        const contributions = this._span('duel-stat-val right', '伤害');
+        contributions.append(this._span('duel-stat-heal', '治疗'));
         hdr.append(
           this._span('duel-stat-val left', '阵营 · 玩家'),
           this._span('duel-stat-label', 'K/D/A'),
-          this._span('duel-stat-val right', '伤害 · 等级')
+          contributions,
+          this._span('duel-stat-val right', '等级')
         );
         nodes.push(hdr);
-        const sorted = summary.players.slice().sort(
-          (a, b) =>
-            (b.kills - a.kills) ||
-            ((b.assists || 0) - (a.assists || 0)) ||
-            (a.deaths - b.deaths) ||
-            (b.maxLen - a.maxLen) ||
-            ((b.damageDealt || 0) - (a.damageDealt || 0))
-        );
-        for (const p of teamRows(sorted, myTeam)) {
+        for (const p of matchRows(summary, myTeam)) {
           const row = this.createElement('div');
           row.className = 'duel-stat-row';
-          const teamOrb = teamPalette(p.team, myTeam).orb;
-          const hero = HERO_ROSTER[(p.color ?? 0) % HERO_ROSTER.length] || DEFAULT_HERO_SKIN;
-          const mvpBadge = summary.mvpId === p.id ? ' 👑MVP' : summary.svpId === p.id ? ' ⭐SVP' : '';
-          const sL = this._span(`duel-stat-val left${p.id === localId ? ' lead' : ''}`, `${teamOrb} ${p.name || playerName(p.id ?? 0)} (${hero.name})${mvpBadge}`);
+          const sameSide = p.team === myTeam;
+          const hero = HERO_ROSTER[p.heroIdx] || DEFAULT_HERO_SKIN;
+          const award = p.mvpBadge;
+          const name = p.name || playerName(p.id ?? 0);
+          const sL = this._span('duel-stat-val duel-stat-player' + (p.id === localId ? ' lead' : ''));
+          sL.title = (sameSide ? '我方' : '敌方') + ' · ' + name + ' · ' + hero.name;
+          sL.setAttribute?.('aria-label', sL.title + ' ' + award);
+          row.className += sameSide ? ' blue' : ' red';
+          sL.append(this._portrait(hero.idx), this._span('duel-slot-name', name), this._span('duel-stat-beast', hero.name));
+          if (award) sL.append(this._span('duel-stat-award', award));
           const sM = this._span('duel-stat-label', `${p.kills}/${p.deaths}/${p.assists || 0}`);
-          const sR = this._span('duel-stat-val right', `${Math.round(p.damageDealt || 0)}伤 · ${getLengthTier(p.maxLen).level}级`);
-          row.append(sL, sM, sR);
+          const impact = this._span('duel-stat-val right duel-stat-impact', String(Math.round(p.damageDealt || 0)));
+          impact.append(this._span('duel-stat-heal', String(Math.round(p.healingDone || 0))));
+          const level = this._span('duel-stat-val right', String(getLengthTier(p.length ?? p.maxLen).level));
+          row.append(sL, sM, impact, level);
           nodes.push(row);
         }
       } else {

@@ -1,3 +1,5 @@
+import { attackCountdown } from '../core/math.js';
+import { stepBeastSkills } from './beast-skills.js';
 import { getFountainSpawnPoint } from '../core/valley.js';
 import { deployWave, resetLane } from './minions.js';
 import {
@@ -151,6 +153,7 @@ export class SimulationWorld {
     this.localPlayerName = '我';
 
     this.simTime = 0;
+    this.stepSeconds = 0;
     this.elapsed = 0;
     this.teamKills = [0, 0];
     this.winnerTeam = null;
@@ -172,6 +175,7 @@ export class SimulationWorld {
     this.neutrals = [];
     this.streams = [];
     this.dives = [];
+    this.zones = [];
     this.blazeZones = [];
     this.decoys = [];
     this.barrageArrows = [];
@@ -264,7 +268,7 @@ export class SimulationWorld {
   getMechSpeedPx(mech = this.getLocalMech()) {
     if (!mech) return this.getBaseSpeedPx();
     const frostFx = getFrostEffect(this, mech);
-    return computeMechSpeed(mech, this.getBaseSpeedPx(), frostFx);
+    return computeMechSpeed(mech, this.getBaseSpeedPx(), frostFx, this);
   }
 
   pushSound(type, arg = null) {
@@ -447,6 +451,7 @@ export class SimulationWorld {
   _resetMatchState() {
     this.ai.reset();
     this.simTime = 0;
+    this.stepSeconds = 0;
     this.elapsed = 0;
     this.teamKills = [0, 0];
     this.winnerTeam = null;
@@ -466,6 +471,7 @@ export class SimulationWorld {
     initArenaNeutrals(this);
     this.streams = [];
     this.dives = [];
+    this.zones = [];
     this.blazeZones = [];
     this.decoys = [];
     this.barrageArrows = [];
@@ -510,7 +516,7 @@ export class SimulationWorld {
     this.drainEvents();
   }
 
-  startSolo({ heroIdx = this.preferredHeroIdx, team = this.preferredTeam, coreMod = this.preferredCoreMod, aiEnabled = false, assist = false, waitForInput = false, name = this.localPlayerName, winKills = WIN_KILLS } = {}) {
+  startSolo({ rosterSeed = this.random() * 4294967296, heroIdx = this.preferredHeroIdx, team = this.preferredTeam, coreMod = this.preferredCoreMod, aiEnabled = false, assist = false, waitForInput = false, name = this.localPlayerName, winKills = WIN_KILLS } = {}) {
     this.duelMode = false;
     this.soloAssist = assist;
     this.usedSoloAssist = assist && !aiEnabled;
@@ -524,6 +530,7 @@ export class SimulationWorld {
     this.usedAIThisRun = Boolean(aiEnabled);
 
     this._resetMatchState();
+    this.rosterSeed = rosterSeed;
     this.localMechId = 'player_0';
 
     const spawn = getFountainSpawnPoint(this.preferredTeam, 0);
@@ -554,7 +561,7 @@ export class SimulationWorld {
     return local;
   }
 
-  startMultiplayer({ players = [], localPlayerId = 0, speedIndex = 2, winKills = WIN_KILLS } = {}) {
+  startMultiplayer({ rosterSeed = 0, players = [], localPlayerId = 0, speedIndex = 2, winKills = WIN_KILLS } = {}) {
     this.awaitingPilot = false;
     this.duelMode = true;
     this.soloAssist = false;
@@ -565,6 +572,7 @@ export class SimulationWorld {
     this.usedAIThisRun = false;
 
     this._resetMatchState();
+    this.rosterSeed = rosterSeed;
     const list = Array.isArray(players) && players.length > 0
       ? players
       : [{ id: 0, name: this.localPlayerName, heroIdx: this.preferredHeroIdx, team: TEAM_BLUE, coreMod: this.preferredCoreMod }];
@@ -759,6 +767,12 @@ export class SimulationWorld {
     return activateHeroSkill(this, mech, slot, aimAngle);
   }
 
+  requestPortal(mech, entryId) {
+    if (!mech || !this.mechs.includes(mech) || !tryPortal(this, mech, entryId)) return false;
+    if (mech.id === this.localMechId) this.awaitingPilot = false;
+    return true;
+  }
+
   requestRecover(mech) {
     if (!mech || mech.dead || this.state !== 'playing') return false;
     if (activateRecover(this, mech)) {
@@ -807,6 +821,14 @@ export class SimulationWorld {
     stepPendingSpawnsImpl(this, dt);
   }
 
+  // Split slow display frames near 60 Hz. Keep the actual elapsed time
+  // (including hit stop), with no extra input, render or network ticks.
+  advanceFrame(dt) {
+    if (!Number.isFinite(dt) || dt <= 0) return;
+    const steps = Math.max(1, Math.round(dt * 60));
+    for (let i = 0; i < steps && this.state === 'playing'; i++) this.simulate(dt / steps);
+  }
+
   simulate(dt, orders = null) {
     if (this.awaitingPilot) {
       const pilot = this.getLocalMech();
@@ -816,6 +838,7 @@ export class SimulationWorld {
     this.elapsed += dt;
     this.stepVFX(dt);
     if (this.state !== 'playing') return;
+    this.stepSeconds = dt;
     this.simTime += dt;
 
     for (const po of this.portals) {
@@ -838,6 +861,8 @@ export class SimulationWorld {
       }
     }
 
+    stepBeastSkills(this, dt);
+    if (this.state !== 'playing') return;
     stepGroundSkills(this, dt);
     if (this.state !== 'playing') return;
     stepBlazeZones(this, dt);
@@ -873,13 +898,11 @@ export class SimulationWorld {
       const frostFx = getFrostEffect(this, mech);
       const blueBuffMult = (mech.blueBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG.wingCdRateMult) : 1;
       const maxCdRate = MOBA_BUFF_CONFIG?.maxCdRate || 2.4;
-      const cdRate = Math.min(
-        maxCdRate,
-        (frostFx.frosted ? Math.max(0.35, 1 - (frostFx.cdSlow || 0.35)) : 1) *
-          ((mech.frenzyTimer || 0) > 0 ? (SKILL_CONFIG.frenzyCdRate || 1.6) : 1) *
-          blueBuffMult *
-          (mech.kind === 'bot' && (mech.greedTimer || 0) > 0 ? SKILL_CONFIG.greedAiCdRate : 1)
-      );
+      // Dancing speeds up the bird's two small skills. Its ultimate
+      // cannot accelerate itself, even during a kill extension.
+      const pace = (frostFx.frosted ? Math.max(.35, 1 - (frostFx.cdSlow || .35)) : 1) * blueBuffMult;
+      const ultRate = Math.min(maxCdRate, pace);
+      const cdRate = mech.frenzyTimer > 0 ? Math.min(maxCdRate, pace * SKILL_CONFIG.frenzyCdRate) : ultRate;
 
       let botPlan = null;
       if (mech.kind === 'bot') {
@@ -890,7 +913,7 @@ export class SimulationWorld {
           recomputeSteer: ((this._steerTick + sIdx) & 1) === 0,
         });
         if (orders) orders.direct(mech, botPlan);
-        if (stepBotUltWindup(mech, dt, cdRate, Boolean(botPlan.phase))) {
+        if (stepBotUltWindup(mech, dt, ultRate, Boolean(botPlan.phase))) {
           mech.skillCooldowns[2] = 0;
           mech.abilityCooldown = 0;
           activateHeroSkill(this, mech, 2, botPlan?.ultAim ?? null);
@@ -899,7 +922,7 @@ export class SimulationWorld {
       } else {
         for (let slot = 0; slot < 3; slot++) {
           const prev = mech.skillCooldowns[slot] || 0;
-          mech.skillCooldowns[slot] = Math.max(0, prev - dt * cdRate);
+          mech.skillCooldowns[slot] = Math.max(0, prev - dt * (slot === 2 ? ultRate : cdRate));
           if (prev > 0 && mech.skillCooldowns[slot] === 0) {
             mech.skillReadyTimers[slot] = 1.1;
             if (mech.id === this.localMechId) {
@@ -921,7 +944,8 @@ export class SimulationWorld {
         mech.recoverDeniedTimer = Math.max(0, (mech.recoverDeniedTimer || 0) - dt);
       }
 
-      if (mech.attackCd > 0) mech.attackCd = Math.max(0, mech.attackCd - dt);
+      const nextAttack = attackCountdown(mech.attackCd, dt);
+      mech.attackCd = Math.max(0, nextAttack);
       if (mech.attackAnimTimer > 0) mech.attackAnimTimer = Math.max(0, mech.attackAnimTimer - dt);
 
       stepMechSkillTimers(this, mech, dt);
@@ -955,6 +979,7 @@ export class SimulationWorld {
       } else if (mech.kind === 'bot') {
         moveThrottle = botPlan?.throttle ?? 1;
         if (botPlan) {
+          if (botPlan.portal != null && this.requestPortal(mech, botPlan.portal)) continue;
           if (Number.isFinite(botPlan.angle)) {
             mech.targetAngle = botPlan.angle;
             desiredAngle = botPlan.angle;
@@ -1010,6 +1035,7 @@ export class SimulationWorld {
 
       if (mech.dead || !this.mechs.includes(mech) || this.state !== 'playing') continue;
 
+      if (nextAttack < 0 && mech.attackCd > 0) mech.attackCd = Math.max(0, mech.attackCd + nextAttack);
       const fromX = mech.x, fromY = mech.y;
       const dashed = stepUnitDash(this, mech, dt);
       if (dashed) {
@@ -1019,7 +1045,6 @@ export class SimulationWorld {
         stepMechTurnAndMove(mech, dt, baseSpeed, frostFx, desiredAngle, moveThrottle, this.structures, this);
       }
       if (mech.kind !== 'bot') checkGraze(this, mech, dt, dashed ? null : fromX, fromY);
-      tryPortal(this, mech);
       resolveMechCollision(this, mech);
       if (this.state !== 'playing') return;
     }

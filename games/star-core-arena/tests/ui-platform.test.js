@@ -12,6 +12,8 @@ import { CORE_MODULES, HERO_ROSTER, ROLE_BASIC_ATTACK, getHeroKit, getHeroMaxHp 
 import { LobbyView } from '../js/ui/lobby.js';
 
 test('every pilot and skill has a field tip paired with the selected skill’s actual statistics', () => {
+  const names = HERO_ROSTER.flatMap(hero => [hero.attack, ...hero.skills].map(skill => skill.name));
+  assert.equal(new Set(names).size, HERO_ROSTER.length * 4);
   const fields = new Map();
   const doc = {
     getElementById(id) {
@@ -26,7 +28,9 @@ test('every pilot and skill has a field tip paired with the selected skill’s a
     fields.clear();
     lobby.updateHeroSelection(hero.idx);
     assert.ok(text('hero-spot-title'));
-    const kit = [ROLE_BASIC_ATTACK[hero.role], ...getHeroKit(hero.idx)];
+    assert.equal(hero.attack.cd, ROLE_BASIC_ATTACK[hero.role].cd);
+    assert.equal(hero.attack.range, ROLE_BASIC_ATTACK[hero.role].range);
+    const kit = [hero.attack, ...getHeroKit(hero.idx)];
     for (const [index, skill] of kit.entries()) {
       lobby.setActiveSkillSlot(index ? index - 1 : 'aa');
       const id = 'hero-kit-' + ['aa', 'q', 'e', 'f'][index];
@@ -39,6 +43,8 @@ test('every pilot and skill has a field tip paired with the selected skill’s a
         const interval = index ? Number((skill.cd * (core.cdrMult || 1)).toFixed(2)) : skill.cd;
         assert.ok(stats.includes(interval + ' 秒'), skill.name + ' ' + stats);
         assert.doesNotMatch(stats, /px|undefined|NaN|HP/);
+        if (skill.stoneReach) assert.ok(stats.includes('借石 ' + skill.stoneReach));
+        if (skill.coiledRange) assert.ok(stats.includes('盘尾 ' + skill.coiledRange));
         assert.ok(text('hero-spot-hp').startsWith('生命 ' + getHeroMaxHp(hero.idx, 5, seal)));
       }
       assert.equal(text('hero-spot-details'), index ? skill.summary : skill.desc);

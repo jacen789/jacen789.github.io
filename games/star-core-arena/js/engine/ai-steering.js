@@ -1,3 +1,6 @@
+import { bearingPastStructures, findNavNextWaypoint, siegeObstacles } from './nav-graph.js';
+import { canTargetStructure, clearStructureShot, hasSiegeWave, needsTowerShield, towerApproach, TOWER_APPROACH_RANGE } from '../core/siege.js';
+import { chooseBeastArt } from './beast-tactics.js';
 import {
   ARENA_BASES,
   BEAST_SPACING,
@@ -25,12 +28,18 @@ import {
 } from '../core/math.js';
 import { isOnWater } from '../core/valley.js';
 import { getMechTier } from '../core/roster.js';
-import { isMechIntangible } from '../core/skill-targeting.js';
+import { isMechIntangible, phaseThroughAngle } from '../core/skill-targeting.js';
 import { getTeamBase, getTeamTurret } from './objectives.js';
-import { breachedLane, hasSiegeWave, leaveCampToAlly } from '../core/battle-guide.js';
-import { laneWaypoint } from '../core/lanes.js';
+import { breachedLane, leaveCampToAlly } from '../core/battle-guide.js';
+import { onTowerRoad, lanePoint, laneProjection, laneWaypoint } from '../core/lanes.js';
 
-export function evalPointPenalty(px, py, stepIdx, worldW, worldH, ignoreHazards, threats, penOut) {
+const NO_WALLS = Object.freeze([]);
+const FIRST_STEP = 52;
+const LOOKAHEAD = 195;
+const WALL_BUFFER = HEAD_R + 10;
+const SOFT_EDGE = 28;
+
+export function evalPointPenalty(px, py, stepIdx, worldW, worldH, ignoreHazards, threats, penOut, walls = ARENA_OBSTACLES) {
   let score = 0;
   let dangerHits = 0;
   const wallMargin = 44 + stepIdx * 8;
@@ -46,9 +55,9 @@ export function evalPointPenalty(px, py, stepIdx, worldW, worldH, ignoreHazards,
   }
 
   const falloff = stepIdx === 0 ? 1.0 : stepIdx === 1 ? 0.58 : 0.34;
-  if (!ignoreHazards && Array.isArray(ARENA_OBSTACLES)) {
-    for (let i = 0; i < ARENA_OBSTACLES.length; i++) {
-      const obs = ARENA_OBSTACLES[i];
+  if (!ignoreHazards) {
+    for (let i = 0; i < walls.length; i++) {
+      const obs = walls[i];
       if (!obs) continue;
       const d2 = pointToSegmentDistSq(
         px,
@@ -58,11 +67,11 @@ export function evalPointPenalty(px, py, stepIdx, worldW, worldH, ignoreHazards,
         obs.x2 ?? obs.x,
         obs.y2 ?? obs.y
       );
-      const obsHard = (obs.r || 28) + HEAD_R + 10;
+      const obsHard = (obs.r || 28) + WALL_BUFFER;
       if (d2 < obsHard * obsHard) {
         score -= 7600 * falloff;
         dangerHits++;
-      } else if (d2 < (obsHard + 28) * (obsHard + 28)) {
+      } else if (d2 < (obsHard + SOFT_EDGE) ** 2) {
         score -= 220 * falloff;
       }
     }
@@ -249,12 +258,22 @@ export function pickBestAngle(
   let bestDanger = 0;
   let straightDanger = 0;
 
-  anglesScratch.length = candidateCount + 2;
+  // The furthest sample is LOOKAHEAD away. Cull once for the whole
+  // fan, then keep the original wall order for every candidate.
+  const walls = penScratch.walls ??= [];
+  walls.length = 0;
+  if (!ignoreHazards) for (const w of ARENA_OBSTACLES) {
+    const reach = LOOKAHEAD + (w.r || 28) + WALL_BUFFER + SOFT_EDGE;
+    if (pointToSegmentDistSq(hx, hy, w.x1, w.y1, w.x2, w.y2) <= reach * reach) walls.push(w);
+  }
+
+  anglesScratch.length = candidateCount + 1;
   anglesScratch[0] = desiredAngle;
   anglesScratch[1] = curAngle;
   const stepRad = (Math.PI * 2) / candidateCount;
-  for (let k = 0; k < candidateCount; k++) {
-    anglesScratch[k + 2] = normalizeAngle(desiredAngle + stepRad * k);
+  // Direction zero is already at index 0.
+  for (let k = 1; k < candidateCount; k++) {
+    anglesScratch[k + 1] = normalizeAngle(desiredAngle + stepRad * k);
   }
 
   for (let i = 0; i < anglesScratch.length; i++) {
@@ -266,18 +285,25 @@ export function pickBestAngle(
 
     let score = (Math.PI - alignDiff) * 58 - turnDiff * 24;
     let angleDanger = 0;
+    // The planned path bends at its waypoint. Reject a blocked first
+    // step but don't extrapolate it through the mountain beyond a bend.
+    // Other hazards and alternative dodge angles retain full lookahead.
+    const firstX = hx + ca * FIRST_STEP, firstY = hy + sa * FIRST_STEP;
+    const candidateWalls = i === 0 && walls.length && !lineBlockedByWalls(
+      hx, hy, firstX, firstY, walls, HEAD_R - .01
+    ) ? NO_WALLS : walls;
 
-    evalPointPenalty(hx + ca * 52, hy + sa * 52, 0, worldW, worldH, ignoreHazards, threats, penScratch);
+    evalPointPenalty(firstX, firstY, 0, worldW, worldH, ignoreHazards, threats, penScratch, candidateWalls);
     score += penScratch.score * dangerWeight;
     angleDanger += penScratch.danger;
 
-    evalPointPenalty(hx + ca * 118, hy + sa * 118, 1, worldW, worldH, ignoreHazards, threats, penScratch);
+    evalPointPenalty(hx + ca * 118, hy + sa * 118, 1, worldW, worldH, ignoreHazards, threats, penScratch, candidateWalls);
     score += penScratch.score * dangerWeight;
     angleDanger += penScratch.danger;
 
-    const endX = hx + ca * 195;
-    const endY = hy + sa * 195;
-    evalPointPenalty(endX, endY, 2, worldW, worldH, ignoreHazards, threats, penScratch);
+    const endX = hx + ca * LOOKAHEAD;
+    const endY = hy + sa * LOOKAHEAD;
+    evalPointPenalty(endX, endY, 2, worldW, worldH, ignoreHazards, threats, penScratch, candidateWalls);
     score += penScratch.score * dangerWeight;
     angleDanger += penScratch.danger;
 
@@ -318,6 +344,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   let best = null;
   let bestScore = -Infinity;
   let primarySiegeStruct = null;
+  let canShootStructure = false;
   let primaryNeutral = null;
 
   const consider = (item, rawScore) => {
@@ -424,7 +451,8 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   const siegeObj = (enemyTurret && !enemyTurret.destroyed) ? enemyTurret : enemyBase;
   if (siegeObj && !siegeObj.destroyed) {
     const ds = Math.hypot(siegeObj.x - hx, siegeObj.y - hy);
-    const standDist = clamp((aaCfg.range || 240) * 0.78 + (siegeObj.r || 36), 80, (siegeObj.attackRange || 270) + 120);
+    const standDist = clamp((aaCfg.range || 240) * .78 + (siegeObj.r || 36), 80,
+      siegeObj.kind === 'turret' ? siegeObj.attackRange - 20 : (siegeObj.attackRange || 270) + 120);
     const overlordBoost = escort ? 290 : 0;
     if (escort) {
       const gap = Math.hypot(hx - escort.x, hy - escort.y);
@@ -435,18 +463,53 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     const allyCount = threats.allies.filter((a) => Math.hypot(a.x - siegeObj.x, a.y - siegeObj.y) < 520).length;
     const enemyGuard = enemies.filter((e) => !e.intangible && Math.hypot(e.x - siegeObj.x, e.y - siegeObj.y) < 420).length;
     const pushBonus = (selfHpPct > 0.50 ? 1150 : 620) + overlordBoost + allyCount * 110 - enemyGuard * 95 + (stance === 'aggressive' ? 90 : stance === 'defensive' ? -110 : 0);
+    // Keep routing around the parapet until an actual basic attack can
+    // land. A point at the ideal range can be on the wrong side of it.
+    canShootStructure = ds <= aaCfg.range + (siegeObj.r || 36) + 12 &&
+      clearStructureShot(snapshot, self, siegeObj, aaCfg, HERO_ROSTER[self.heroIdx]?.basicWallPierce);
+    const holdRange = canShootStructure && ds < standDist + 35;
     const angFromStruct = Math.atan2(hy - siegeObj.y, hx - siegeObj.x);
-    const tx = ds < standDist + 35 ? siegeObj.x + Math.cos(angFromStruct) * standDist * 0.92 : siegeObj.x;
-    const ty = ds < standDist + 35 ? siegeObj.y + Math.sin(angFromStruct) * standDist * 0.92 : siegeObj.y;
+    const firingDist = standDist * .92;
+    let tx = holdRange ? siegeObj.x + Math.cos(angFromStruct) * firingDist : siegeObj.x;
+    let ty = holdRange ? siegeObj.y + Math.sin(angFromStruct) * firingDist : siegeObj.y;
+    let unsafeStep = false;
+    if (holdRange && siegeObj.kind === 'turret' && ds < firingDist - HEAD_R) {
+      // A charge can end against the side of a tower. If straight back
+      // is jungle, slide diagonally toward our soldiers while firing.
+      if (!onTowerRoad(siegeObj, { x: tx, y: ty })) {
+        const along = laneProjection(siegeObj, lane, selfTeam).along;
+        const home = lanePoint(lane, selfTeam, along - firingDist);
+        const turn = normalizeAngle(Math.atan2(home.y - siegeObj.y, home.x - siegeObj.x) - angFromStruct);
+        tx = siegeObj.x + Math.cos(angFromStruct + turn / 2) * firingDist;
+        ty = siegeObj.y + Math.sin(angFromStruct + turn / 2) * firingDist;
+        unsafeStep = Math.abs(turn) > Math.PI / 2 || !onTowerRoad(siegeObj, { x: tx, y: ty }) ||
+          pointToSegmentDistSq(siegeObj.x, siegeObj.y, hx, hy, tx, ty) < (siegeObj.r + HEAD_R - .01) ** 2 ||
+          lineBlockedByWalls(hx, hy, tx, ty, snapshot.obstacles || ARENA_OBSTACLES, HEAD_R - .01);
+      }
+      // Never give up a safe shot to step into another tower or the jade.
+      unsafeStep ||= snapshot.structures.some(s =>
+        !s.destroyed && s !== siegeObj && s.team !== selfTeam &&
+        pointToSegmentDistSq(s.x, s.y, hx, hy, tx, ty) < (s.attackRange + HEAD_R) ** 2);
+    }
     const supported = hasSiegeWave(siegeObj, snapshot.minions);
     const siegeScore = pushBonus - Math.min(ds, 1050) * .22 + (supported ? 260 : 0);
-    const waypoint = siegeObj.lane && ds > 520 ? laneWaypoint(self, siegeObj) : null;
+    const approach = towerApproach(snapshot, siegeObj, self);
+    let waypoint = approach ?? (siegeObj.lane && ds > TOWER_APPROACH_RANGE ? laneWaypoint(self, siegeObj) : null);
+    // A firing circle also covers the jungle. Step onto the nearer end
+    // of the road before settling into ranged attack distance.
+    if (!waypoint && siegeObj.kind === 'turret' && !onTowerRoad(siegeObj, self)) {
+      const along = laneProjection(siegeObj, lane, selfTeam).along;
+      const approach = laneProjection(self, lane, selfTeam).along > along ? 1 : -1;
+      waypoint = lanePoint(lane, selfTeam, along + approach * firingDist);
+    }
     primarySiegeStruct = siegeObj;
     consider(
       {
         x: waypoint?.x ?? clamp(tx, 80, worldW - 80),
         y: waypoint?.y ?? clamp(ty, 80, worldH - 80),
         structObj: siegeObj,
+        rejoining: Boolean(approach),
+        inPosition: (unsafeStep || ds >= firingDist - HEAD_R) && ds <= standDist,
         dist: ds,
         kind: siegeObj.kind === 'base' ? 'siege_base' : 'siege_turret',
         label: siegeObj.kind === 'base' ? '强攻敌方灵玉' : (supported ? '随兵拆' : '进攻') + laneName(lane, selfTeam) + siegeObj.name,
@@ -572,7 +635,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
         roleLabel = role === 'marksman' ? '边走边射' : '游走施法';
       }
     } else if (role === 'assassin' && (self.ghostTimer || 0) > 0 && oppDist < 540) {
-      roleDesiredAngle = toOppAngle;
+      roleDesiredAngle = phaseThroughAngle(self, nearestOpp);
       roleLabel = '幽影穿墙强袭';
     } else if ((role === 'support' || role === 'warrior') && threats.allies.length > 0 && (!best || bestScore < 720)) {
       const ally = threats.allies[0];
@@ -603,13 +666,16 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
       allowNavCache &&
       botState?.cachedNav &&
       botState.cachedNavGhost === ghostActive &&
+      botState.cachedRejoining === best.rejoining &&
       Math.hypot(hx - botState.cachedNavX, hy - botState.cachedNavY) < 44 &&
       Math.hypot(best.x - botState.cachedNavTx, best.y - botState.cachedNavTy) < 56
     );
     if (canReuseNav) {
       routed = botState.cachedNav;
     } else {
-      routed = findWallDetour(hx, hy, best.x, best.y, worldW, worldH, ghostActive);
+      routed = best.rejoining && !ghostActive
+        ? findNavNextWaypoint(hx, hy, best.x, best.y, siegeObstacles(snapshot, selfTeam))
+        : findWallDetour(hx, hy, best.x, best.y, worldW, worldH, ghostActive);
       if (botState) {
         botState.cachedNav = routed;
         botState.cachedNavX = hx;
@@ -617,18 +683,22 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
         botState.cachedNavTx = best.x;
         botState.cachedNavTy = best.y;
         botState.cachedNavGhost = ghostActive;
+        botState.cachedRejoining = best.rejoining;
       }
     }
   }
 
   return {
     target: best,
-    desiredAngle: routed.angle,
+    desiredAngle: roleDesiredAngle === null && !ghostActive
+      ? bearingPastStructures(self, routed, snapshot.structures, best.structObj)
+      : routed.angle,
     blockedByWall: routed.blockedByWall,
     wallDist: routed.wallDist,
     nearestOpp,
     nearestOppDist,
     primarySiegeStruct,
+    canShootStructure,
     primaryNeutral,
     reason: roleLabel || best.label,
   };
@@ -665,18 +735,25 @@ export function evaluateSkills(world, self, steerInfo, threats, strat, curAngle,
   const threatProjNear = threats.arrows.length + threats.mineZones.length;
   const oppAngle = nearestOpp ? Math.atan2(nearestOpp.y - self.y, nearestOpp.x - self.x) : curAngle;
   const oppAimDiff = Math.abs(normalizeAngle(oppAngle - curAngle));
-  const oppBlocked = nearestOpp ? lineBlockedByWalls(self.x, self.y, nearestOpp.x, nearestOpp.y, ARENA_OBSTACLES) : false;
+  const oppBlocked = nearestOpp ? lineBlockedByWalls(self.x, self.y, nearestOpp.x, nearestOpp.y, world.obstacles || ARENA_OBSTACLES) : false;
   const allyNear = threats.allies.some((a) => a.dist <= 340);
   const injuredAllyNear = threats.allies.some((a) => a.dist <= 360 && a.hpPct < 0.85);
   const selfHpPct = Number.isFinite(self.hp) ? clamp(self.hp / Math.max(1, self.maxHp || 100), 0, 1) : 1;
   const selfTeam = self.team === 1 ? TEAM_RED : TEAM_BLUE;
   const stanceRange = stance === 'aggressive' ? 70 : stance === 'defensive' ? -60 : 0;
 
-  const targetIsObj = strat.target?.kind === 'siege_turret' || strat.target?.kind === 'siege_base' || strat.target?.kind === 'neutral_boss' || strat.target?.kind === 'neutral_buff';
+  const objectiveSelected = strat.target?.kind === 'siege_turret' || strat.target?.kind === 'siege_base' || strat.target?.kind === 'neutral_boss' || strat.target?.kind === 'neutral_buff';
+  // A siege waypoint is where we intend to stand, often behind us.
+  // Sight lines and aim must still point at the actual tower or camp.
+  const goal = objectiveSelected ? strat.target.structObj || strat.target.campObj || strat.target : null;
+  const targetIsObj = goal && canTargetStructure(world, goal, self);
   const objDist = targetIsObj ? (strat.target.dist ?? Infinity) : Infinity;
-  const objBlocked = targetIsObj && strat.target
-    ? lineBlockedByWalls(self.x, self.y, strat.target.x, strat.target.y, ARENA_OBSTACLES)
-    : false;
+  const objBlocked = goal && lineBlockedByWalls(self.x, self.y, goal.x, goal.y, world.obstacles || ARENA_OBSTACLES);
+
+  if (sk0.aim) {
+    const objective = targetIsObj && !objBlocked ? goal : null;
+    return chooseBeastArt(world, self, kit, strat, threats, steerInfo, oppBlocked, objective, isUrgentDanger);
+  }
 
   const safeDashLanding = (dist) => {
     const landX = clamp(self.x + Math.cos(steerInfo.angle) * dist, 50, WORLD_W - 50);
@@ -688,6 +765,7 @@ export function evaluateSkills(world, self, steerInfo, threats, strat, curAngle,
     return true;
   };
 
+  let siegeAim = null;
   const evalSlot = (sk) => {
     if (!sk || !sk.kind) return false;
     if (sk.wallPass && strat.blockedByWall && strat.wallDist < (sk.dashDist || 200) && safeDashLanding(sk.dashDist || 200) && (strat.target?.kind === 'defend_base' || selfHpPct < 0.35 || (nearestOpp && nearestOpp.hpPct < 0.45))) {
@@ -697,8 +775,12 @@ export function evaluateSkills(world, self, steerInfo, threats, strat, curAngle,
       case 'current':
       case 'volley': {
         if (sk.teamRadius && allyNear && (nearestOppDist < 520 + stanceRange || threatProjNear >= 1)) return true;
-        const canHitObj = targetIsObj && objDist <= (sk.range || 520) * 0.9 && (!objBlocked || sk.wallPierce);
-        if (canHitObj && (!nearestOpp || nearestOppDist > 520)) return true;
+        const canHitObj = goal && strat.target.dist <= (sk.range || 520) * .9 &&
+          (!objBlocked || sk.wallPierce) && canTargetStructure(world, goal, self, sk.id);
+        if (canHitObj && (!nearestOpp || nearestOpp.intangible || nearestOppDist > 520 || (oppBlocked && !sk.wallPierce))) {
+          siegeAim = goal;
+          return true;
+        }
         if (!nearestOpp || nearestOpp.intangible) return false;
         if (!sk.wallPierce && oppBlocked) return false;
         const maxR = (sk.range || 520) * (stance === 'aggressive' ? 0.96 : 0.92);
@@ -706,6 +788,12 @@ export function evaluateSkills(world, self, steerInfo, threats, strat, curAngle,
         return nearestOppDist <= maxR && oppAimDiff <= coneTol;
       }
       case 'dash_nova':
+        if (sk.id === 'shield_q' && goal?.kind === 'turret' && nearestOppDist > 500 && !threatProjNear) {
+          if (!targetIsObj || objBlocked || goal.lockedTargetId === self.id ||
+              objDist > sk.radius + 20 || !hasSiegeWave(goal, world.minions)) return false;
+          siegeAim = goal;
+          return true;
+        }
         return (
           isUrgentDanger ||
           (sk.clearStun && isFrostedOrStunned) ||
@@ -784,6 +872,7 @@ export function evaluateSkills(world, self, steerInfo, threats, strat, curAngle,
       !isFrostedOrStunned && selfHpPct > .5 && (wantsS1 ||
         world.streams?.some(s => s.owner === self.id && s.remaining > 0))) wantsS2 = false;
   let wantsUlt = false;
+  let ultSiegeAim = null;
 
   if (cd2 <= 0) {
     const ownSkill = self.ownSkill || 'frost';
@@ -794,7 +883,8 @@ export function evaluateSkills(world, self, steerInfo, threats, strat, curAngle,
       wantsUlt = nearestOppDist < 380 + rangeMod || isUrgentDanger || (targetIsObj && objDist < 220 && strat.target?.kind === 'siege_base');
     } else if (ownSkill === 'sniper' || ownSkill === 'barrage') {
       const oppOk = nearestOppDist < 580 + rangeMod && oppAimDiff < (stance === 'aggressive' ? 1.1 : 0.98) && (ownSkill === 'sniper' || !oppBlocked);
-      wantsUlt = oppOk || (strat.target?.kind === 'siege_base' && objDist < 420);
+      if (!oppOk && strat.target?.kind === 'siege_base' && objDist < 420 && (!objBlocked || ownSkill === 'sniper')) ultSiegeAim = goal;
+      wantsUlt = oppOk || Boolean(ultSiegeAim);
     } else if (ownSkill === 'frenzy') {
       wantsUlt = isUrgentDanger || injuredAllyNear || nearestOppDist < 460 + rangeMod || (allyNear && nearestOppDist < 560) || selfHpPct < 0.68;
     } else {
@@ -802,5 +892,17 @@ export function evaluateSkills(world, self, steerInfo, threats, strat, curAngle,
     }
   }
 
-  return { wantsS1, wantsS2, wantsUlt, sk0, sk1 };
+  if (self.ownSkill === 'shield') {
+    // The second shell refreshes the first. Keep it for the next blow
+    // unless a neighbour still needs a rescue.
+    const covered = self.shieldTimer > 0 || self.shellGuardTimer > 0;
+    if (covered && !threats.allies.some(a => a.dist <= sk1.teamRadius &&
+        (a.frosted || (!a.shield && a.hpPct < .85)))) wantsS2 = false;
+    const incoming = needsTowerShield(world, self, Math.round(sk1.teamRadius * getMechTier(self).scale));
+    if (incoming && cd1 <= 0) wantsS2 = true;
+    if (covered || wantsS2) wantsUlt = false;
+    // A bot's long wind-up cannot catch an imminent shot.
+    else if (incoming === self && cd2 <= 0 && self.kind !== 'bot') wantsUlt = true;
+  }
+  return { wantsS1, wantsS2, wantsUlt, sk0, sk1, siegeAim, ultSiegeAim };
 }

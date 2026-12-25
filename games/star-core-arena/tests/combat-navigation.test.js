@@ -15,12 +15,16 @@ import {
   TEAM_BLUE,
   TEAM_RED,
   TURRET_HEAT_CONFIG,
+  WORLD_H,
+  WORLD_W,
 } from '../js/core/constants.js';
-import { lineBlockedByWalls, solveBallisticIntercept } from '../js/core/math.js';
+import { lineBlockedByWalls, segmentIntersectsCapsule, solveBallisticIntercept } from '../js/core/math.js';
+import { evalPointPenalty, pickBestAngle } from '../js/engine/ai-steering.js';
+import { createThreatScratch } from '../js/engine/ai-perception.js';
 import { findNavNextWaypoint, getNavGraph } from '../js/engine/nav-graph.js';
 import { getMechLength } from '../js/engine/unit.js';
 import { SimulationWorld } from '../js/engine/world.js';
-import { getTeamTurret, stepStructuresAndNeutrals } from '../js/engine/objectives.js';
+import { getTeamBase, getTeamTurret, stepStructuresAndNeutrals } from '../js/engine/objectives.js';
 import { grantKillRewards } from '../js/engine/combat.js';
 import { performBasicAttack } from '../js/engine/basic-attack.js';
 import { stepBarrageArrows } from '../js/engine/projectiles.js';
@@ -108,14 +112,71 @@ test('nav-graph routes cleanly around capsule walls and multi-wall corridors', (
   );
 
   // Across top/mid obstacle walls where direct sight is blocked
-  const farRoute = findNavNextWaypoint(500, 900, 2200, 1800, ARENA_OBSTACLES, HEAD_R + 6);
+  const farRoute = findNavNextWaypoint(347, 1100, 2450, 1600, ARENA_OBSTACLES, HEAD_R + 6);
   assert.equal(Number.isFinite(farRoute.angle), true);
   assert.equal(farRoute.viaGraph, true);
   assert.equal(
-    lineBlockedByWalls(500, 900, farRoute.x, farRoute.y, ARENA_OBSTACLES, HEAD_R),
+    lineBlockedByWalls(347, 1100, farRoute.x, farRoute.y, ARENA_OBSTACLES, HEAD_R),
     false,
     'long cross-map detour must produce valid clear first leg'
   );
+});
+
+test('follow and AI both turn the corner on the way from a recessed wall to the opposing jade', () => {
+  // At (1258,2098) the first clear leg almost coincides with the blocked
+  // direct ray. At (707,1346) the feet are inside the planning margin.
+  for (const [x, y] of [[1258, 2098], [707, 1346], [1600, 2130]]) {
+    for (const team of [TEAM_BLUE, TEAM_RED]) for (const aiEnabled of [false, true]) {
+      const w = new SimulationWorld();
+      const me = w.startSolo({ heroIdx: 17, team, aiEnabled, assist: true });
+      w.practice = { scene: 'siege' };
+      w.mechs = [me];
+      w.neutrals = [];
+      w.minions = [];
+      w.nextWave = Infinity;
+      for (const s of w.structures) if (s.kind === 'turret') Object.assign(s, { destroyed: true, hp: 0 });
+      const jade = getTeamBase(w, 1 - team);
+      Object.assign(me, { x: team ? WORLD_W - x : x, y: team ? WORLD_H - y : y, spawnProtectTimer: 0 });
+      me.angle = me.targetAngle = Math.atan2(jade.y - me.y, jade.x - me.x);
+      if (!aiEnabled) w.toggleFollow();
+      const gap = () => Math.hypot(me.x - jade.x, me.y - jade.y);
+      for (let frame = 0; frame < 24 * 13 && gap() > 355; frame++) {
+        const { x: beforeX, y: beforeY } = me;
+        w.simulate(1 / 24);
+        assert.equal(lineBlockedByWalls(beforeX, beforeY, me.x, me.y, w.obstacles, HEAD_R - .5), false);
+      }
+      assert.equal(w.mechs.length, 1);
+      assert.ok(gap() <= 355, [x, y, team, aiEnabled, gap()].join(' / '));
+    }
+  }
+});
+
+test('the mountain prefilter keeps grazing, crossing and stationary rays in both directions', () => {
+  for (const [a, b] of [[0, 100], [100, 0]]) {
+    assert.equal(segmentIntersectsCapsule(30, 20, 200, 20, a, 0, b, 0, 20), true);
+    assert.equal(segmentIntersectsCapsule(30, 20.001, 200, 20.001, a, 0, b, 0, 20), false);
+    assert.equal(segmentIntersectsCapsule(120, 0, 120, 0, a, 0, b, 0, 20), true);
+    assert.equal(segmentIntersectsCapsule(121, 0, 121, 0, a, 0, b, 0, 20), false);
+    assert.equal(segmentIntersectsCapsule(0, 100, 100, 0, a, a, b, b, 1), true);
+  }
+});
+
+test('nearby wall sampling matches the full map for every steering direction and distance', () => {
+  const hazards = createThreatScratch();
+  const scratch = {}, angles = [];
+  for (const { x1, y1, x2, y2 } of ARENA_OBSTACLES) {
+    for (const [hx, hy] of [[x1, y1 - 280], [x2 + 171, y2 + 19], [x1 - 59, y1 + 31]]) {
+      pickBestAngle(hx, hy, 0, 1.2, 2800, 2800, false, hazards, angles, scratch);
+      assert.ok(scratch.walls.length < ARENA_OBSTACLES.length);
+      for (const a of angles) for (const [step, distance] of [52, 118, 195].entries()) {
+        const x = hx + Math.cos(a) * distance, y = hy + Math.sin(a) * distance;
+        const full = {}, local = {};
+        evalPointPenalty(x, y, step, 2800, 2800, false, hazards, full);
+        evalPointPenalty(x, y, step, 2800, 2800, false, hazards, local, scratch.walls);
+        assert.deepEqual(local, full);
+      }
+    }
+  }
 });
 
 test('basic attacks honor lineBlockedByWalls for non-wallPierce vs wallPierce heroes', () => {
@@ -444,4 +505,64 @@ test('sound engine exposes playback status and HUD names level and experience', 
   const hudCode = fs.readFileSync(path.join(GAME_ROOT, 'js', 'ui', 'hud.js'), 'utf8');
   assert.ok(hudCode.includes('<span>等级</span>') && hudCode.includes('<span>经验</span>'));
   assert.equal(hudCode.includes('<span>长</span>'), false);
+});
+
+test('AI skirts the friendly mid tower toward a boss instead of oscillating between the two ridges', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) for (const [x, y] of [[1777, 1046], [1774, 1053]]) {
+    const w = new SimulationWorld();
+    const me = w.startSolo({ heroIdx: 6, team, aiEnabled: true });
+    const mirror = n => team ? n : WORLD_W - n;
+    w.practice = { scene: 'siege' };
+    w.mechs = [me];
+    w.nextWave = Infinity;
+    w.minions = [];
+    w.aiStance = 'defensive';
+    const camp = w.neutrals.find(n => n.x === mirror(720) && n.y === mirror(720));
+    camp.alive = true;
+    w.neutrals = [camp];
+    for (const s of w.structures) {
+      if (s.kind === 'turret' && s.team !== team) Object.assign(s, { destroyed: true, hp: 0 });
+    }
+    const tower = getTeamTurret(w, team, 'mid');
+    Object.assign(me, { x: mirror(x), y: mirror(y), spawnProtectTimer: 0 });
+    me.angle = me.targetAngle = Math.atan2(camp.y - me.y, camp.x - me.x);
+    const gap = () => Math.hypot(me.x - camp.x, me.y - camp.y);
+    for (let frame = 0; frame < 24 * 6 && gap() > 270; frame++) {
+      const { x: px, y: py } = me;
+      w.simulate(1 / 24);
+      assert.equal(w.aiPlan.target.kind, 'neutral_boss');
+      assert.ok(Math.hypot(me.x - tower.x, me.y - tower.y) >= tower.r + HEAD_R - .01);
+      assert.equal(lineBlockedByWalls(px, py, me.x, me.y, w.obstacles, HEAD_R - .5), false);
+    }
+    assert.ok(gap() <= 270);
+  }
+});
+
+test('a ranged pilot rounds the parapet before spending a shot, including when only the arrow edge clips it', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) for (const aiEnabled of [true, false]) {
+    for (const [x, y, heroIdx] of [[910, 2302, 11], [902, 2246, 11], [928, 2312, 1]]) {
+      const w = new SimulationWorld();
+      const me = w.startSolo({ heroIdx, team, aiEnabled, assist: true });
+      w.practice = { scene: 'siege' };
+      w.mechs = [me];
+      w.nextWave = Infinity;
+      w.neutrals = [];
+      w.minions = [];
+      for (const s of w.structures) if (s.kind === 'turret') Object.assign(s, { destroyed: true, hp: 0 });
+      const jade = getTeamBase(w, 1 - team);
+      Object.assign(me, { x: team ? x : WORLD_W - x, y: team ? y : WORLD_H - y,
+        skillCooldowns: [99, 99, 99], spawnProtectTimer: 0 });
+      me.angle = me.targetAngle = Math.atan2(jade.y - me.y, jade.x - me.x);
+      if (!aiEnabled) w.toggleFollow();
+      let shots = 0;
+      for (let n = 0; n < 24 * 4 && !me.siegeDamage; n++) {
+        const cd = me.attackCd;
+        w.simulate(1 / 24);
+        if (me.attackCd > cd) shots++;
+      }
+      assert.equal(shots, 1, [team, aiEnabled, x, y, me.siegeDamage].join('/'));
+      assert.ok(me.siegeDamage > 0);
+      if (heroIdx === 1) assert.ok(lineBlockedByWalls(me.x, me.y, jade.x, jade.y, w.obstacles));
+    }
+  }
 });

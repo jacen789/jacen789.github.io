@@ -93,9 +93,11 @@ test('projected labels stay clear of the HUD, minimap and side edges for both se
         assert.equal(canDraw(x, y), false);
       }
       assert.ok(canDraw(480, 240));
+      assert.ok(!canDraw(13, 240) && !canDraw(949, 240));
       for (const sign of [-1, 1]) {
         const x = fitLabelX(view, worldX(480 + sign * 474), 46);
         near((x - camX) * camZoom, sign * (475 - 46 * view.textScale * camZoom));
+        assert.ok(labelFits(view, x, camY * GROUND_SCALE, 46, 23, 9));
         assert.equal(fitLabelX(view, worldX(480 + sign * 481), 46), null);
       }
     }

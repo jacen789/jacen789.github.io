@@ -1,5 +1,9 @@
+import { castBeastSkill, landBeastSkill } from './beast-skills.js';
+import { applyTacticalBuff, forEachAllyInRadius } from './tactical-buffs.js';
+export { applyTacticalBuff, forEachAllyInRadius };
 import { settleFooting } from '../core/footing.js';
 import {
+  BEAST_SPACING,
   CORE_MODULES,
   SKILL_CONFIG,
   SKILL_TYPES,
@@ -10,10 +14,8 @@ import { dashRange, getFrostRadius, hasLandingImpact, pulseStrength } from '../c
 import { isSameTeam } from '../core/roster.js';
 import {
   fireSteps,
-  songRelay,
   volleyPath,
-  tacticalDirection,
-  findAutoAimAngle,
+  planCast,
   isMechIntangible,
 } from '../core/skill-targeting.js';
 import {
@@ -66,18 +68,6 @@ export function getFrostEffect(world, target) {
   return out;
 }
 
-export function forEachAllyInRadius(world, cx, cy, team, radius, fn) {
-  const r2 = radius * radius;
-  for (const mech of world.mechs) {
-    if (!mech || mech.dead || (mech.team ?? TEAM_RED) !== team) continue;
-    const dx = mech.x - cx;
-    const dy = mech.y - cy;
-    if (dx * dx + dy * dy <= r2) {
-      fn(mech);
-    }
-  }
-}
-
 export function emitFrostNova(world, caster) {
   if (!world || !caster) return;
   const fR = getFrostRadius(caster);
@@ -111,25 +101,24 @@ export function emitPulseWave(world, caster) {
   }
 
   const pulseDmg = 18 + evo * 3;
+  let hitBeast = false;
   for (const other of [...world.mechs]) {
-    if (!world.mechs.includes(other) || other === caster || isSameTeam(caster, other) || isMechIntangible(other)) continue;
+    if (other.dead || !world.mechs.includes(other) || other === caster || isSameTeam(caster, other) || isMechIntangible(other)) continue;
     queuePulseKnockback(other, caster, strength, radius, caster.id, world);
     if (Math.hypot(other.x - caster.x, other.y - caster.y) <= radius) {
+      hitBeast = true;
       const res = damageMech(world, other, pulseDmg, caster.id, '被震荡裂波击杀', { color: '#fb7185', mode: 'cut' });
       if (world.state !== 'playing') return;
       if (!res.killed && !res.blocked && world.mechs.includes(other)) {
         other.voltStunTimer = Math.max(other.voltStunTimer || 0, slowDur);
         other.woundTimer = Math.max(other.woundTimer || 0, 1.5);
-        if (evo >= 3) {
-          stripTail(world, other, 1, caster.id, '#fb7185', '💥 裂波 ');
-        }
       }
     }
   }
   for (const s of [...(world.structures || [])]) {
     if (!s || s.destroyed || s.team === casterTeam) continue;
     if (Math.hypot(s.x - caster.x, s.y - caster.y) <= radius + (s.r || 36)) {
-      damageStructure(world, s, pulseDmg, caster.id, { ownerTeam: casterTeam });
+      damageStructure(world, s, pulseDmg * .5, caster.id, { ownerTeam: casterTeam });
       if (world.state !== 'playing') return;
     }
   }
@@ -168,15 +157,16 @@ export function emitPulseWave(world, caster) {
     }
   }
   if (evo >= 1 && clearedCount > 0) {
-    refundCasterCd(caster, Math.min(3.0, clearedCount * 0.35));
+    refundCasterCd(caster, Math.min(3, clearedCount * .35), 2);
   }
 
+  if (!hitBeast && !clearedCount) return;
   const allyHeal = SKILL_CONFIG.pulseAllyHeal || 8;
   forEachAllyInRadius(world, caster.x, caster.y, casterTeam, Math.max(260, radius), (ally) => {
     if (ally !== caster) {
       ally.voltStunTimer = 0;
       healMech(world, ally, allyHeal, '#4ade80', caster);
-      refundCasterCd(ally, evo >= 2 ? 1.3 : 0.8);
+      refundCasterCd(ally, evo >= 2 ? 1 : .8, 2);
       world.addVfxArc?.(caster.x, caster.y, ally.x, ally.y, '#fda4af', 'blessing', 0.28);
     }
   });
@@ -184,37 +174,29 @@ export function emitPulseWave(world, caster) {
 
 export function stepGhostSiphon(world, mech, dt) {
   mech.ghostSiphonCd = Math.max(0, (mech.ghostSiphonCd || 0) - dt);
+  // One continuous overlap is one pass, even after the timer expires.
+  // Re-arm on separation, including a fast exit during the cooldown.
+  if (mech.ghostContactId != null) {
+    const last = world.getMechById(mech.ghostContactId);
+    if (!last || last.dead || Math.hypot(mech.x - last.x, mech.y - last.y) >= BEAST_SPACING) {
+      mech.ghostContactId = null;
+    }
+  }
   if (mech.ghostSiphonCd > 0) return;
 
   const casterTeam = mech.team ?? TEAM_RED;
-  const hitR = SKILL_CONFIG.ghostContactRadius;
-  const hitR2 = hitR * hitR;
-
+  const hitR2 = SKILL_CONFIG.ghostContactRadius ** 2;
   let phasedTarget = null;
-  for (let i = 0; i < world.mechs.length; i++) {
-    const other = world.mechs[i];
-    if (!other || other === mech || (other.team ?? TEAM_RED) === casterTeam || isMechIntangible(other)) continue;
-    let touches = false;
-    const dx = mech.x - other.x;
-    const dy = mech.y - other.y;
-    if (Math.abs(dx) <= hitR && Math.abs(dy) <= hitR && dx * dx + dy * dy <= hitR2) {
-      touches = true;
-    } else if (other.body) {
-      for (let k = 0; k < other.body.length; k++) {
-        const bx = mech.x - other.body[k].x;
-        const by = mech.y - other.body[k].y;
-        if (Math.abs(bx) <= hitR && Math.abs(by) <= hitR && bx * bx + by * by <= hitR2) {
-          touches = true;
-          break;
-        }
-      }
-    }
-    if (touches) {
+  for (const other of world.mechs) {
+    if (!other || other.id === mech.ghostContactId || (other.team ?? TEAM_RED) === casterTeam ||
+        isMechIntangible(other)) continue;
+    if ((mech.x - other.x) ** 2 + (mech.y - other.y) ** 2 <= hitR2) {
       phasedTarget = other;
       break;
     }
   }
   if (!phasedTarget) return;
+  mech.ghostContactId = phasedTarget.id;
 
   const tier = getMechTier(mech);
   const evo = tier.evoStage || 0;
@@ -253,30 +235,7 @@ export function stepGhostSiphon(world, mech, dt) {
   world.spawnBurst(mech.x, mech.y, '#10b981', 10, 1, { shape: 'shard', secondary: '#a7f3d0' });
 }
 
-export function applyTacticalBuff(world, target, sk, caster = null) {
-  if (!target) return 0;
-  if (sk.speedDur > 0) target.hasteTimer = Math.max(target.hasteTimer || 0, sk.speedDur);
-  if (sk.ghostDur > 0) target.ghostTimer = Math.max(target.ghostTimer || 0, sk.ghostDur);
-  if (sk.shieldDur > 0) {
-    const shieldBonus = CORE_MODULES[target.coreMod]?.shieldBonus || 0;
-    target.shieldTimer = Math.max(target.shieldTimer || 0, sk.shieldDur + shieldBonus);
-    target.shieldCharges = Math.max(target.shieldCharges || 0, 1);
-  }
-  if (sk.clearStun) target.voltStunTimer = 0;
-  if (sk.clearWound) target.woundTimer = 0;
-  if (sk.cdRefund > 0) {
-    const excludeSlot = target === caster && Number.isInteger(sk.slot) ? sk.slot : -1;
-    refundCasterCd(target, sk.cdRefund, excludeSlot);
-  }
-  if (sk.healHp > 0) {
-    const gained = healMech(world, target, sk.healHp, '#4ade80', caster);
-    if (gained > 0 && world?.spawnBurst) {
-      world.spawnBurst(target.x, target.y, '#4ade80', 5, 1, { shape: 'cross', secondary: '#bbf7d0' });
-    }
-    return gained;
-  }
-  return 0;
-}
+
 
 // Each song pays for healing, never for casting into an empty lane.
 // Pay the singer once even when several patients include the singer.
@@ -419,7 +378,7 @@ function chargeLanding(world, caster, skill, scale) {
   landing.radius = Math.round(skill.radius * scale);
   landing.skill = {
     ...landing.skill, push: skill.landingPush, dmg: skill.landingDmg,
-    stripSegs: skill.stripSegs, clearArrows: true, clearHazards: true,
+    stripSegs: skill.landingStrip, clearArrows: true, clearHazards: true,
   };
   if (world.duelMode) world.pushNetFx('drum', caster.playerId ?? -1, landing.x, landing.y,
     { team: caster.team, radius: landing.radius, life: caster.dashTimer });
@@ -446,6 +405,11 @@ export function finishLanding(world, caster) {
   if (!landing || caster.dead || world.state !== 'playing') return;
   const { skill, radius } = landing;
   caster.castAnimTimer = .14;
+  if (skill.aim) {
+    landing.hits = landBeastSkill(world, caster, skill);
+    settleFooting(world, caster);
+    return;
+  }
   if (skill.id === 'pulse_e' && caster.pulseTimer > 0 && caster.pulseCd <= 0) {
     caster.pulseCd = getMechTier(caster).pulseCd || SKILL_CONFIG.pulseCd;
   }
@@ -460,6 +424,7 @@ export function finishLanding(world, caster) {
 
 export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
   if (!world || !caster || !sk) return;
+  if (sk.aim) return castBeastSkill(world, caster, sk, aimAngle);
   const tier = getMechTier(caster);
   const evo = tier.evoStage || 0;
   const col = sk.color || '#38bdf8';
@@ -468,14 +433,10 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
   const ownerId = caster.id;
   const hasDash = (sk.dashDist || 0) > 0;
   const isDirectional = kind === 'volley' || kind === 'current' || kind === 'mine_cluster' || hasDash;
-  const baseAngle = tacticalDirection(world, caster, sk, aimAngle);
-  caster.castAnimTimer = 0.22;
-  if (isDirectional) {
-    caster.angle = baseAngle;
-    caster.targetAngle = baseAngle;
-    caster.dirX = Math.cos(baseAngle);
-    caster.dirY = Math.sin(baseAngle);
-  }
+  const { angle, prey, relay } = planCast(world, caster, sk, aimAngle);
+  const baseAngle = angle ?? caster.angle;
+  caster.castAnimTimer = .22;
+  caster.castAimAngle = angle;
   world.addCastFlare?.(caster.x, caster.y, col, isDirectional ? baseAngle : null, hasDash ? 'dash' : kind);
   if (hasDash) {
     triggerUnitDash(world, caster, baseAngle, dashRange(world, caster, sk), sk.dashDur || 0.18, sk);
@@ -490,10 +451,11 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
     const ownerIdx = caster.playerId >= 0 ? caster.playerId : 15;
     const volley = (sk.id === 'barrage_q' || sk.focus) && ownerId === world.localMechId ? new Map() : null;
 
+    const origin = { x: caster.x, y: caster.y };
     for (let k = 0; k < count; k++) {
       const { x: ox, y: oy, angle: ang } = volleyPath(world, caster, sk, baseAngle, k, count);
       world.barrageArrows.push({
-        volley,
+        volley, origin, skillId: sk.id,
         x: ox,
         y: oy,
         dirX: Math.cos(ang),
@@ -513,6 +475,7 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
         explosive: Boolean(sk.explosive),
         blastRadius: Math.round((sk.blastRadius || 96) * tier.scale),
         hitCdRefund: sk.hitCdRefund || 0,
+        refundSlot: sk.slot,
         style: sk.style || 'arrow',
         pierceDecoy: evo >= 3,
         owner: ownerId,
@@ -533,14 +496,16 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
     if (world.state !== 'playing' || caster.dead) return;
     emitShockwave(world, caster.x, caster.y, radius, col, 'plume', { team });
     const healHp = (sk.healHp || 0) + Math.min(sk.arrowCap || 0, intercepted) * (sk.healPerArrow || 0);
-    if (intercepted && caster.id === world.localMechId) caster.featHits = (caster.featHits || 0) + intercepted;
+    if (intercepted) {
+      growMech(world, caster, 1, 3);
+      if (caster.id === world.localMechId) caster.featHits = (caster.featHits || 0) + intercepted;
+    }
     forEachAllyInRadius(world, caster.x, caster.y, team, Math.round(sk.teamRadius * tier.scale), ally => {
       applyTacticalBuff(world, ally, { healHp, clearStun: sk.clearStun }, caster);
       if (ally !== caster) sendArc(world, caster, ally, col, 'feather', .4);
     });
   } else if (kind === 'chorus') {
     const radius = Math.round(sk.teamRadius * tier.scale);
-    const relay = songRelay(world, caster, radius);
     emitShockwave(world, caster.x, caster.y, radius, col, 'gold', { team });
     forEachAllyInRadius(world, caster.x, caster.y, team, radius, ally => {
       applyTacticalBuff(world, ally, sk, caster);
@@ -610,7 +575,7 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
     applyTacticalBuff(world, caster, sk, caster);
     const trace = kind === 'stealth_dash' ? 'claw' : 'pinion';
     emitShockwave(world, caster.x, caster.y, 88, col, trace, { radius: 12, alpha: .85, decay: 2.4 });
-    if (kind === 'hunting_cry') markPrey(world, caster, sk);
+    if (kind === 'hunting_cry') markPrey(world, caster, sk, prey);
   } else if (kind === 'mine_cluster') {
     applyTacticalBuff(world, caster, {
       speedDur: sk.speedDur || 1.4,
@@ -738,11 +703,13 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
 export function applySkillToMech(world, mech, skillId, aimAngle = null) {
   const meta = SKILL_TYPES[skillId];
   if (!meta || !mech) return;
+  if (meta.aim) return castBeastSkill(world, mech, meta, aimAngle);
   const tier = getMechTier(mech);
   let dur = meta.duration || 6.0;
   if (skillId === 'ghost') {
     dur = Number((dur * (1 + (tier.scale - 1) * 0.45)).toFixed(2));
     mech._ghostSiphonRefunds = 0;
+    mech.ghostContactId = null;
     mech._ghostUltTimer = Math.max(mech._ghostUltTimer || 0, dur);
   } else if (skillId === 'decoy') {
     dur = Number((dur * (1 + (tier.scale - 1) * 0.9)).toFixed(2));
@@ -757,13 +724,9 @@ export function applySkillToMech(world, mech, skillId, aimAngle = null) {
   mech[timerKey] = isHuman ? Math.max(mech[timerKey] || 0, dur) : dur;
   mech.castAnimTimer = Math.max(mech.castAnimTimer || 0, 0.28);
   const isDirectionalUlt = skillId === 'barrage' || skillId === 'sniper' || skillId === 'decoy';
-  if (isDirectionalUlt && Number.isFinite(aimAngle)) {
-    mech.angle = aimAngle;
-    mech.targetAngle = aimAngle;
-    mech.dirX = Math.cos(aimAngle);
-    mech.dirY = Math.sin(aimAngle);
-  }
-  world.addCastFlare?.(mech.x, mech.y, meta.color, (isDirectionalUlt && Number.isFinite(aimAngle)) ? aimAngle : null, skillId);
+  const cast = planCast(world, mech, meta, aimAngle);
+  mech.castAimAngle = cast.angle;
+  world.addCastFlare?.(mech.x, mech.y, meta.color, isDirectionalUlt ? mech.castAimAngle : null, skillId);
 
   if (skillId === 'shield') {
     mech.shieldCharges = Math.max(mech.shieldCharges || 0, tier.shieldCharges || 1);
@@ -817,14 +780,11 @@ export function applySkillToMech(world, mech, skillId, aimAngle = null) {
       style: 'blaze',
       icon: '🔥',
     });
-  } else if (skillId === 'barrage') {
-    mech.barrageCd = 0;
-    if (Number.isFinite(aimAngle)) mech._ultAimAngle = aimAngle;
-  } else if (skillId === 'sniper') {
-    mech.sniperCd = 0;
-    if (Number.isFinite(aimAngle)) mech._ultAimAngle = aimAngle;
+  } else if (skillId === 'barrage' || skillId === 'sniper') {
+    mech[skillId + 'Cd'] = 0;
+    mech.salvo = { first: cast, angle: cast.angle };
   } else if (skillId === 'decoy') {
-    const decoyAng = Number.isFinite(aimAngle) ? aimAngle : findAutoAimAngle(world, mech, 520);
+    const decoyAng = mech.castAimAngle;
     spawnDecoyFor(world, mech.x, mech.y, decoyAng, mech.id, dur, tier.decoySegs, tier.decoyCount || 2, tier.decoySpeedMult || 1, evo, mech.team);
     mech.ghostTimer = Math.max(mech.ghostTimer || 0, evo >= 3 ? 2.0 : 1.5);
     mech.hasteTimer = Math.max(mech.hasteTimer || 0, 1.8);

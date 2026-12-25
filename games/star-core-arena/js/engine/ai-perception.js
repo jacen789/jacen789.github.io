@@ -1,5 +1,5 @@
+import { hasSiegeWave, lockHeat } from '../core/siege.js';
 import { holdsGround } from '../core/valley.js';
-import { hasSiegeWave } from '../core/battle-guide.js';
 import {
   ARENA_FOUNTAINS,
   HEAD_R,
@@ -173,7 +173,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
       const allyTanking = hasSiegeWave(st, snapshot.minions) ||
         allies.some((a) => Math.hypot(a.x - st.x, a.y - st.y) <= (st.attackRange || 280));
       const lockedSelf = st.lockedTargetId === self.id;
-      const heatDanger = lockedSelf && ((st.targetHeatStacks || 0) >= 1 || hpRatio < 0.58);
+      const heatDanger = lockedSelf && (lockHeat(st) >= 1 || hpRatio < 0.58);
       laserDanger = heatDanger || (!allyTanking && hpRatio < 0.48);
     }
     structureHazards.push({
@@ -189,6 +189,14 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
   for (const dive of snapshot.dives || []) {
     if (dive.team !== selfTeam && Math.hypot(dive.x - hx, dive.y - hy) < dive.radius + 185) {
       bossAoes.push({ x: dive.x, y: dive.y, r: dive.radius });
+    }
+  }
+  for (const zone of snapshot.zones || []) {
+    if (zone.team === selfTeam) continue;
+    const warning = zone.delay > 0 && zone.delay <= .55;
+    const heat = zone.kind === 'dry' && zone.sk?.id === 'drought' && zone.beats < 2;
+    if ((warning || heat) && Math.hypot(zone.x - hx, zone.y - hy) < zone.radius + 185) {
+      bossAoes.push({ x: zone.x, y: zone.y, r: zone.radius });
     }
   }
   for (const stream of snapshot.streams || []) {
@@ -267,7 +275,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
   }
 
   const rawBeams = snapshot.sniperBeams || [];
-  const lockTail = SKILL_CONFIG.sniperLockTail || 0.18;
+  const lockTail = SKILL_CONFIG.sniperLockTail;
   for (let i = 0; i < rawBeams.length; i++) {
     const bm = rawBeams[i];
     if (selfId !== undefined && bm.owner === selfId) continue;

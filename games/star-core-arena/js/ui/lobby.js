@@ -1,3 +1,5 @@
+import { createHeroGrid } from './hero-grid.js';
+import { BEAST_TALES, setupGuide } from './guide.js';
 import { drawEmblem } from './emblems.js';
 import { portraitPosition } from '../core/heroes.js';
 import {
@@ -7,37 +9,19 @@ import {
   HERO_ROSTER,
   HP_PER_LEVEL,
   getHeroMaxHp,
-  ROLE_BASIC_ATTACK,
-  ROLE_ORDER,
-  SKILL_ROLES,
   getHeroKit,
 } from '../core/constants.js';
 import { skillCooldown } from '../core/roster.js';
-import { BASIC_TIPS, PILOT_STYLES, SKILL_TIPS } from './pilot-tips.js';
-
-// Mythology informs the characters. Skills and the contest at Kunlun are original.
-export const BEAST_TALES = Object.freeze({
-  frenzy: ['西山经', '女床山有五彩神鸟，见则天下安宁。'],
-  sniper: ['南山经', '鹿吴山有角雕，鸣声如婴儿啼哭。'],
-  shield: ['南山经', '杻阳山的旋龟，龟身、鸟首、蛇尾。'],
-  ghost: ['西山经', '章莪山有兽如赤豹，五尾一角。'],
-  frost: ['大荒北经', '应龙曾为黄帝蓄水，迎战蚩尤。'],
-  blaze: ['西山经', '青羽白喙，独脚如鹤，出现时有火。'],
-  pulse: ['大荒东经', '流波山有独足兽，声如雷霆。'],
-  decoy: ['南山经', '青丘有狐，生有九尾，声如婴儿。'],
-  barrage: ['西山经', '鱼身鸟翼，在夜里振翅飞行。'],
-  greed: ['南山经', '白首赤尾，身如马，鸣声像歌谣。'],
-});
+import { OPENING_HINTS, SKILL_TIPS } from './pilot-tips.js';
 
 // One row per five beasts. Positions are percentages of the free background space.
-export { portraitPosition };
+export { portraitPosition, BEAST_TALES };
 
 export class LobbyView {
   constructor(doc = typeof document !== 'undefined' ? document : null, opts = {}) {
     this.doc = doc;
     this.onSelectHero = opts.onSelectHero || (() => {});
     this.onSelectCoreMod = opts.onSelectCoreMod || (() => {});
-    this.getHeroMastery = opts.getHeroMastery || null;
     this.selectedHeroIdx = DEFAULT_HERO_IDX;
     this.selectedCoreMod = 0;
     this.activeSkillSlot = 0;
@@ -106,13 +90,18 @@ export class LobbyView {
         parts.push('持续 ' + Number((skill.duration + extra).toFixed(2)) + ' 秒');
       }
       if (skill.waterDashDist) parts.push('陆地 ' + skill.dashDist + ' · 水上 ' + skill.waterDashDist);
+      else if (skill.stoneReach) parts.push('越墙 ' + skill.dashDist + ' · 借石 ' + skill.stoneReach);
+      else if (skill.coiledRange) parts.push('移动 ' + skill.range + ' · 盘尾 ' + skill.coiledRange);
       else if (skill.focus) parts.push('交点距离 ' + skill.focus);
       else if (skill.range) parts.push((skill.melee ? '攻击距离 ' : '射程 ') + skill.range);
       else if (skill.dashDist) parts.push((skill.wallPass ? '越墙 ' : '冲刺 ') + skill.dashDist);
       else if (!skill.duration) parts.push('半径 ' + (skill.pulseRadius || skill.radius || skill.teamRadius));
-      if (skill.push && !skill.waterDashDist) parts.push((skill.kind === 'shadow_blast' ? '推拉 ' : '击退 ') + skill.push);
+      if (skill.push && !skill.waterDashDist && !skill.coiledRange && !skill.stoneReach) parts.push((skill.kind === 'shadow_blast' ? '推拉 ' : skill.push < 0 ? '拉近 ' : '击退 ') + Math.abs(skill.push));
       stats.textContent = parts.join(' · ');
     }
+    const copy = this._el('skill-copy');
+    if (copy) copy.scrollTop = 0;
+    stats?.setAttribute?.('data-basic', basic ? skill.name : '');
     if (details) details.textContent = basic ? skill.desc : skill.summary;
     const ultimate = skill.kind === 'ult';
     const growth = this._el('hero-spot-ult');
@@ -166,18 +155,9 @@ export class LobbyView {
     }
 
     this.renderRoster();
-    const index = this._el('beast-index');
-    if (index) {
-      index.replaceChildren(...HERO_ROSTER.map(hero => {
-        const [chapter, tale] = BEAST_TALES[hero.skill];
-        const entry = this.doc.createElement('div');
-        const name = this.doc.createElement('dt');
-        const detail = this.doc.createElement('dd');
-        name.textContent = hero.name;
-        detail.textContent = '《' + chapter + '》' + tale;
-        entry.append(name, detail);
-        return entry;
-      }));
+    const guide = this._el('controls-guide');
+    if (guide) {
+      this._cleanups.push(setupGuide(guide, () => this.selectedHeroIdx, idx => this.onSelectHero(idx, true)));
     }
     this.updateCoreModSelection(this.selectedCoreMod);
     this.updateHeroSelection(this.selectedHeroIdx);
@@ -213,7 +193,7 @@ export class LobbyView {
 
   _getHeroWallInfo(hero) {
     const kit = hero ? getHeroKit(hero.idx) : [];
-    const aa = hero ? ROLE_BASIC_ATTACK[hero.role] : null;
+    const aa = hero?.attack;
     const isMelee = Boolean(aa?.melee);
     const wallPass = Boolean(hero && (kit.some((s) => s.wallPass) || hero.skill === 'ghost'));
     const rangedWallPierce = Boolean(hero && ((!isMelee && hero.basicWallPierce) || kit.some((s) => s.wallPierce) || hero.skill === 'sniper'));
@@ -230,45 +210,7 @@ export class LobbyView {
     const grid = this._el('hero-roster-grid');
     if (!grid) return;
 
-    const columns = ROLE_ORDER.map(role => HERO_ROSTER.filter(hero => hero.role === role));
-    const cards = columns[0].flatMap((_, row) => columns.map(column => column[row]));
-    const headers = ROLE_ORDER.map(role => {
-      const label = this.doc.createElement('span');
-      label.textContent = SKILL_ROLES[role].name;
-      label.setAttribute('aria-hidden', 'true');
-      return label;
-    });
-    const buttons = cards.map((hero, index) => {
-      const btn = this.doc.createElement('button');
-      btn.className = 'hero-card';
-      btn.dataset.heroIdx = String(hero.idx);
-      btn.style.setProperty('--portrait', portraitPosition(hero.idx));
-      btn.setAttribute('role', 'radio');
-      btn.setAttribute('aria-label', hero.name + ' · ' + hero.roleLabel);
-      const name = this.doc.createElement('strong');
-      name.textContent = hero.name;
-      btn.append(name);
-      const mastery = this.getHeroMastery?.(hero.idx);
-      if (mastery?.exp > 0) {
-        const tag = this.doc.createElement('span');
-        tag.textContent = 'Lv.' + mastery.level;
-        tag.title = mastery.title + ' · ' + mastery.exp + ' EXP';
-        btn.append(tag);
-      }
-      btn.onclick = () => this.onSelectHero(hero.idx, true);
-      btn.onkeydown = e => {
-        const offset = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columns.length, ArrowUp: -columns.length };
-        let next;
-        if (e.key === 'Home') next = 0;
-        else if (e.key === 'End') next = cards.length - 1;
-        else if (Object.hasOwn(offset, e.key)) next = (index + offset[e.key] + cards.length) % cards.length;
-        else return;
-        e.preventDefault();
-        this.onSelectHero(cards[next].idx, true);
-        buttons[next].focus();
-      };
-      return btn;
-    });
+    const { headers, buttons } = createHeroGrid(tag => this.doc.createElement(tag), idx => this.onSelectHero(idx, true));
     grid.replaceChildren(...headers, ...buttons);
   }
 
@@ -288,24 +230,36 @@ export class LobbyView {
       btn.setAttribute('tabindex', sel ? '0' : '-1');
     });
 
+    wrap?.querySelectorAll?.('[data-role]').forEach(label => {
+      label.classList.toggle('chosen-role', label.dataset.role === hero.role);
+    });
     const kit = getHeroKit(resolvedIdx);
-    const aa = ROLE_BASIC_ATTACK[hero.role] || ROLE_BASIC_ATTACK.mage;
+    const aa = hero.attack;
     const setTxt = (id, v) => {
       const el = this._el(id);
       if (el && v != null) el.textContent = v;
     };
 
-    this._el('hero-spotlight')?.style.setProperty('--portrait', portraitPosition(resolvedIdx));
+    const stage = this._el('hero-spotlight');
+    stage?.style.setProperty('--portrait', portraitPosition(resolvedIdx));
+    stage?.style.setProperty('--aura', hero.main);
+    stage?.style.setProperty('--gleam', hero.light);
+    const loadout = stage?.querySelector?.('.loadout');
+    if (loadout) loadout.scrollTop = 0;
     const [chapter, tale] = BEAST_TALES[hero.skill];
-    setTxt('beast-tale', '《' + chapter + '》' + tale);
+    const story = '《' + chapter + '》' + tale;
+    setTxt('beast-tale', story);
+    setTxt('try-cue', OPENING_HINTS[hero.skill]);
+    this._el('try-skill')?.setAttribute?.('aria-label', '试招 · ' + hero.name + ' · ' + OPENING_HINTS[hero.skill]);
+    setTxt('hero-spot-lore', story);
     setTxt('hero-spot-name', hero.name);
     setTxt('hero-spot-role', hero.roleLabel);
     const reach = aa.melee ? '近战' : aa.range < 270 ? '短射程' : '远程';
     setTxt('hero-spot-range', reach);
-    setTxt('hero-spot-title', PILOT_STYLES[hero.skill] || hero.title);
+    setTxt('hero-spot-title', hero.title);
     setTxt('hero-spot-wall', this._getHeroWallInfo(hero));
     const ultimate = kit[2];
-    setTxt('hero-spot-counter', '对手应对 · ' + ultimate.counter);
+    setTxt('hero-spot-counter', '如何化解 · ' + ultimate.counter);
     setTxt('hero-spot-growth', '清兵、打野、拆塔、参战获得经验。' + ultimate.perLevel);
     for (const [tier, cue] of Object.entries(ultimate.milestones)) {
       setTxt('hero-spot-ms-' + tier, ((tier - 1) * 5 + 1) + ' 级 · ' + cue);
@@ -317,9 +271,12 @@ export class LobbyView {
       const id = 'hero-kit-' + ids[index];
       const attack = index === 0;
       drawEmblem(this._el('emblem-' + ids[index]), attack ? 'attack' : skill.id);
+      setTxt('orb-label-' + ids[index], attack ? '普攻' : skill.name);
+      const orb = this._el('hero-orb-' + ids[index]);
+      orb?.setAttribute('aria-label', ['普攻', '技能一', '技能二', '大招'][index] + ' · ' + skill.name);
       setTxt(id + '-name', skill.name);
       setTxt(id + '-tag', attack ? reach : skill.tag);
-      setTxt(id + '-desc', attack ? BASIC_TIPS[hero.role] : SKILL_TIPS[skill.id]);
+      setTxt(id + '-desc', attack ? aa.tip : SKILL_TIPS[skill.id]);
     });
     this.syncSkillDetails();
   }

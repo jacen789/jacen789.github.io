@@ -1,3 +1,4 @@
+import { emitShockwave } from './world-vfx.js';
 import {
   BEAST_SPACING,
   CORE_MODULES,
@@ -39,7 +40,10 @@ export function consumeShieldDeflect(world, mech, hitWall = false, label = '🛡
     mech.shieldCharges = 0;
     mech.shieldTimer = 0;
   }
-  mech.spawnProtectTimer = Math.max(mech.spawnProtectTimer || 0, 0.45);
+  // The golden shell is the turtle's passive. A teammate's ordinary
+  // shield absorbs one blow without becoming another area attack.
+  const shell = mech.ownSkill === 'shield';
+  if (shell) mech.shellGuardTimer = Math.max(mech.shellGuardTimer || 0, .28);
 
   const margin = HEAD_R + (mech.kind === 'bot' ? 6 : 10);
   mech.x = clamp(mech.x, margin, WORLD_W - margin);
@@ -59,11 +63,16 @@ export function consumeShieldDeflect(world, mech, hitWall = false, label = '🛡
   if (!world) return;
 
   if (mech.id === world.localMechId) {
-    if (mech.ownSkill === 'shield') mech.featHits = (mech.featHits || 0) + 1;
+    if (shell) mech.featHits = (mech.featHits || 0) + 1;
     world.pushSound('shieldBlock');
-    world.pushVibrate([18, 18, 28]);
-    world.pushShake(8, 0.25);
+    world.pushVibrate(shell ? [18, 18, 28] : 12);
+    if (shell) world.pushShake(8, 0.25);
     world.addPopup(mech.x, mech.y, '格挡', '#ffe5a2', 1, .56);
+  }
+  if (!shell) {
+    world.spawnBurst?.(mech.x, mech.y, '#c2faff', 5, 1, { shape: 'spark' });
+    if (world.duelMode) world.pushNetFx('block', mech.playerId ?? -1, mech.x, mech.y);
+    return;
   }
   const knockR = Math.round(SKILL_CONFIG.shieldKnockRadius * tier.scale);
   if (world.duelMode || mech.playerId >= 0) {
@@ -92,7 +101,7 @@ export function consumeShieldDeflect(world, mech, hitWall = false, label = '🛡
     const dx = other.x - mech.x;
     const dy = other.y - mech.y;
     if (dx * dx + dy * dy <= knockR2) {
-      const res = damageMech(world, other, 24, mech.id, '被圣盾反震击杀', { color: '#f59e0b', mode: 'cut', ownerTeam: selfTeam });
+      const res = damageMech(world, other, 18, mech.id, '被玄甲反震击倒', { color: '#f59e0b', mode: 'cut', ownerTeam: selfTeam });
       if (world.state !== 'playing') return;
       if (!res.killed && !res.blocked && evo >= 1 && world.mechs.includes(other) && (other.shieldTimer || 0) <= 0) {
         other.voltStunTimer = Math.max(other.voltStunTimer || 0, 0.6);
@@ -129,7 +138,7 @@ export function consumeShieldDeflect(world, mech, hitWall = false, label = '🛡
       }
     }
   }
-  refundCasterCd(mech, evo >= 3 ? 2.0 : 1.0);
+  refundCasterCd(mech, evo >= 3 ? 2 : 1, 2);
 }
 
 export function damageMech(world, target, amount, attackerId = null, reason = '被击杀', opts = {}) {
@@ -180,6 +189,24 @@ export function damageMech(world, target, amount, attackerId = null, reason = '�
 
   const dmg = Math.max(1, Math.round(scaled));
   target.hp = Math.max(0, (target.hp ?? target.maxHp) - dmg);
+  // One lethal hit consumes the bond. No resurrection, kill reward,
+  // invulnerability or reset of an existing displacement.
+  if (target.hp === 0 && target.graceTimer > 0) {
+    target.graceTimer = 0;
+    target.hp = Math.min(target.maxHp, target.graceHp || 1);
+    target.hasteTimer = Math.max(target.hasteTimer || 0, target.graceHaste || 0);
+    const guardian = world?.getMechById?.(target.graceSource);
+    if (guardian && !guardian.dead) {
+      guardian.featHits = (guardian.featHits || 0) + 1;
+      if (guardian !== target) {
+        guardian.skillCooldowns[0] = 0;
+        growMech(world, guardian, 2, 3);
+      }
+    }
+    target.graceSource = null;
+    world?.addPopup?.(target.x, target.y, '续命', '#fff4bd', 1, .7);
+    emitShockwave(world, target.x, target.y, 101, '#ffdc74', 'longevity');
+  }
   target.combatDelay = SKILL_CONFIG.outOfCombatDelay || 2.5;
   target.hitFlashTimer = 0.24;
 
@@ -313,7 +340,7 @@ export function resolveMechCollision(world, mech) {
         return Math.abs(sdx) <= segHit && Math.abs(sdy) <= segHit && sdx * sdx + sdy * sdy <= segHit2;
       });
     if (hitDecoy) {
-      damageMech(world, mech, 34, dc.owner, '触发敌方幻术诡雷', {
+      damageMech(world, mech, 21, dc.owner, '撞上了追击的狐影', {
         bounceOnSurvive: true,
         sourcePt: dc,
         mode: 'cut',

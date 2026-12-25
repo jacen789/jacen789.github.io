@@ -15,15 +15,16 @@ import {
 } from './core/constants.js';
 import { assignedTeam } from './core/roster.js';
 import { SoundEngine } from './audio/sound-engine.js';
+import { basicAttackPlan } from './engine/basic-attack.js';
 import { getSkillAimSpec } from './engine/skills.js';
 import { clearGuidance, clearQueuedActions, getMechLength } from './engine/unit.js';
-import { pilotTimeScale } from './core/battle-guide.js';
+import { canTravel, pilotTimeScale, portalAt } from './core/battle-guide.js';
 import { SimulationWorld } from './engine/world.js';
 import { MultiplayerController } from './net/multiplayer.js';
 import { CareerStore } from './platform/career.js';
 import { loadPlayerProfile, savePlayerProfile } from './platform/profile-store.js';
+import { closeDialog } from '../../../shared/app-kit.js';
 import { ScreenAwake } from '../../../shared/screen-awake.js';
-import { bindDialogFallback, openDialog } from '../../../shared/app-kit.js';
 import { readStorageItem, writeStorageItem } from './platform/storage.js';
 import { GameRenderer } from './render/renderer.js';
 import {
@@ -31,7 +32,6 @@ import {
   exportMultiplayerBattlePoster,
   exportSoloBattlePoster,
   openCareerModal,
-  renderCareerModal,
 } from './ui/career-modal.js';
 import { HudView } from './ui/hud.js';
 import { InputController } from './ui/input.js';
@@ -80,7 +80,6 @@ export class StarCoreArenaApp {
     this.lobby = new LobbyView(document, {
       onSelectHero: (idx, persist = true) => this.selectHero(idx, persist),
       onSelectCoreMod: (idx, persist = true) => this.selectCoreMod(idx, persist),
-      getHeroMastery: (idx) => this.career.getHeroMastery(idx),
     });
 
     this.input = new InputController({
@@ -123,6 +122,7 @@ export class StarCoreArenaApp {
       onSkill: (slot, aimAngle) => this.requestSkill(slot, aimAngle),
       onSkillAim: (aim) => this._handleSkillAim(aim),
       onCancelSkill: () => this.sound.playCancel?.(),
+      onPortal: () => this.requestPortal(),
       onRecover: () => this.requestRecover(),
       onAttackHold: (held, aimAngle) => this.setAttackHold(held, aimAngle),
       onAttackTap: (aimAngle) => this.requestBasicAttack(aimAngle),
@@ -276,11 +276,20 @@ export class StarCoreArenaApp {
       });
     };
 
-    bindBtn('try-skill', () => {
+    const startPractice = scene => {
       if (this._screenBlocked || this.practice || this.world.state !== 'menu' || this.multiplayer.active) return;
       this.practice = new TrainingGround(this);
-      this.practice.open(this.soloHeroIdx, TEAM_BLUE, this.soloCoreMod, this.lobby.activeSkillSlot);
+      this.practice.open(this.soloHeroIdx, TEAM_BLUE, this.soloCoreMod, this.lobby.activeSkillSlot, scene);
+    };
+    bindBtn('try-skill', startPractice);
+    const guide = document.getElementById('controls-guide');
+    this._listen(guide, 'click', e => {
+      const button = e.target.closest('[data-trial]');
+      if (!button) return;
+      closeDialog(guide);
+      startPractice(button.dataset.trial);
     });
+    bindBtn('btn-portal', () => this.requestPortal());
     bindBtn('practice-reset', () => this.practice?.reset());
     bindBtn('practice-scene', () => this.practice?.switchScene());
     bindBtn('practice-close', () => this.practice?.close());
@@ -292,19 +301,6 @@ export class StarCoreArenaApp {
       if (this.world.toggleFollow()) this.hud.syncHUD(this.world, { multiplayerActive: false, bestKills: this.bestKills });
     });
     this._syncAssist();
-    const guide = document.getElementById('controls-guide');
-    if (guide) {
-      const guideAbort = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      bindDialogFallback(guide, null, guideAbort?.signal);
-      if (guideAbort) this._cleanups.push(() => guideAbort.abort());
-      bindBtn('guide-btn', () => {
-        openDialog(guide);
-        guide.scrollTop = 0;
-        if (typeof requestAnimationFrame === 'function') {
-          requestAnimationFrame(() => { guide.scrollTop = 0; });
-        }
-      });
-    }
     bindBtn('pause-menu', () => {
       if (this.multiplayer.active) return;
       const btn = document.getElementById('pause-menu');
@@ -768,6 +764,25 @@ export class StarCoreArenaApp {
     return ok;
   }
 
+  requestPortal() {
+    const world = this.world;
+    if (world.state !== 'playing' || this._screenBlocked || world._camPeek?.active ||
+        this.practice?.drag || this.renderer._skillAim) return false;
+    const local = world.getLocalMech();
+    const entry = portalAt(world, local);
+    if (!canTravel(local, entry)) return false;
+    this._handleManualTakeover();
+    if (this.multiplayer.active && !this.multiplayer.host) {
+      return this.multiplayer.triggerPortal(entry.id);
+    }
+    const ok = world.requestPortal(local, entry.id);
+    if (ok) {
+      this.practice?.resume(entry.cd + .25);
+      this.hud.syncSkillPads(world);
+    }
+    return ok;
+  }
+
   requestRecover() {
     if (this.world.state !== 'playing') return false;
     if (this.multiplayer.active && this.multiplayer.connected && !this.multiplayer.host) {
@@ -790,6 +805,7 @@ export class StarCoreArenaApp {
   setAttackHold(held, aimAngle = null) {
     const on = Boolean(held);
     const validAim = Number.isFinite(aimAngle) ? aimAngle : null;
+    this._basicAim = on ? validAim : null;
     if (this.multiplayer.active && this.multiplayer.connected && !this.multiplayer.host) {
       this.multiplayer.setAttackHold?.(on, validAim);
       return;
@@ -1015,6 +1031,8 @@ export class StarCoreArenaApp {
     const shell = this.hud?.shell || document.querySelector('.app-shell');
     if (!shell?.classList) return;
     shell.classList.toggle('touch-steering', Boolean(act.steering));
+    const pilot = this.world?.getLocalMech?.();
+    if (pilot) pilot.aimingAttack = Boolean(act.attacking);
     this._touchAiming = act.aimingSlot >= 0;
     shell.classList.toggle('touch-aiming', this._touchAiming);
     shell.classList.toggle('touch-attacking', Boolean(act.attacking));
@@ -1113,8 +1131,6 @@ export class StarCoreArenaApp {
       usedAI: Boolean(this.world.usedAIThisRun || this.world.aiEnabled),
       isMvp,
     });
-    this.lobby.renderRoster();
-    this.lobby.updateHeroSelection(this.soloHeroIdx);
 
     this.hud.showGameOver(this.world, this.bestKills, isNewBest);
     this.hud.renderAwards('go-awards', recordRes?.newlyUnlocked);
@@ -1150,8 +1166,6 @@ export class StarCoreArenaApp {
       isMvp,
     });
     this.hud.renderAwards('duel-awards', recordRes?.newlyUnlocked);
-    this.lobby.renderRoster();
-    this.lobby.updateHeroSelection(this.soloHeroIdx);
   }
 
   _exportSoloPoster() {
@@ -1163,15 +1177,16 @@ export class StarCoreArenaApp {
   }
 
   openCareerModal() {
-    openCareerModal(this.career);
+    openCareerModal(this.career, idx => {
+      this.closeCareerModal();
+      this.selectHero(idx);
+      this.lobby.setActiveSkillSlot(0);
+      document.querySelector('.hero-card.selected')?.focus({ preventScroll: true });
+    });
   }
 
   closeCareerModal() {
     closeCareerModal();
-  }
-
-  _renderCareerModal() {
-    renderCareerModal(this.career);
   }
 
   _drainWorldAudioAndHaptics() {
@@ -1250,7 +1265,7 @@ export class StarCoreArenaApp {
       const hitStopActive = this.world.state === 'playing' && preHitStop > 0;
       const simDt = hitStopActive ? dt * 0.25 : dt * pilotTimeScale(this.world);
       if (this.world.state === 'playing') {
-        this.world.simulate(simDt);
+        this.world.advanceFrame(simDt);
         if (preHitStop > 0 && this.world._hitStopTimer > 0 && this.world._hitStopTimer <= preHitStop) {
           this.world._hitStopTimer = Math.max(0, this.world._hitStopTimer - (dt - simDt));
         }
@@ -1298,7 +1313,9 @@ export class StarCoreArenaApp {
   }
 
   renderWorld() {
+    const pilot = Number.isFinite(this._basicAim) && this.world.state === 'playing' && this.world.getLocalMech();
     this.renderer.render(this.world, {
+      basicAim: pilot && !pilot.dead ? basicAttackPlan(this.world, pilot, this._basicAim) : null,
       topBarClearance: this.getTopBarClearance(),
       hudLayout: this._hudLayout,
       touchAiming: this._touchAiming,

@@ -1,8 +1,24 @@
-import { ARENA_NEUTRAL_CAMPS, FANG_DROP_SECONDS, FANG_LAND_SECONDS, FANG_REACH, FANG_TAKE_RADIUS, LANES, laneName } from './constants.js';
+import { ARENA_PORTALS, ARENA_NEUTRAL_CAMPS, FANG_DROP_SECONDS, FANG_LAND_SECONDS, FANG_REACH, FANG_TAKE_RADIUS, LANES, laneName } from './constants.js';
 import { closestLane } from './lanes.js';
+import { siegeHint, towerCover } from './siege.js';
 import { isMechIntangible } from './skill-targeting.js';
 
 export const STAR_HITS = 4;
+
+// Range is measured at the feet. Traversing the circle never spends it.
+export function portalAt(world, unit) {
+  if (!unit || unit.dead || world?.portals?.length !== 2) return null;
+  for (const site of world.portals) {
+    const dx = unit.x - site.x, dy = unit.y - site.y;
+    if (dx * dx + dy * dy <= (site.r ?? ARENA_PORTALS[0].r) ** 2) return site;
+  }
+  return null;
+}
+
+export function canTravel(unit, entry) {
+  return Boolean(entry && entry.cd <= 0 && !unit.dead && unit.hp > 0 &&
+    !(unit.dashTimer > 0 || unit.ghostTimer > 0 || unit.pulsePushTime > 0 || unit.landing));
+}
 
 const rewards = { blue_buff: '回气', red_buff: '疾行', tyrant: '强攻', overlord: '夺牙' };
 export const CAMP_LABELS = Object.freeze(Object.fromEntries(
@@ -75,17 +91,21 @@ export function protectsJade(structures, team) {
   return !breachedLane(structures, team);
 }
 
-// Hero aggro and armour are independent. Hitting a defender draws fire
-// even while a surviving soldier is keeping the tower vulnerable.
-export function hasSiegeWave(building, soldiers) {
-  return soldiers?.some(u => u.alive && u.team !== building.team &&
-    (u.x - building.x) ** 2 + (u.y - building.y) ** 2 <= building.attackRange ** 2) ?? false;
-}
-
 // Only public objectives and the local pilot's condition can influence this cue.
-export function battleGoal(structures, local) {
+export function battleGoal(structures, local, world = null) {
   if (!local || local.dead || !structures?.length) return null;
   const intact = building => !building.destroyed && building.hp > 0;
+  // The strategic objective can be a different tower, even a different
+  // lane. A lock on this pilot is more urgent than the route arrow.
+  if (world && local.id != null) {
+    let locked;
+    for (const s of structures) {
+      if (s.lockedTargetId !== local.id || s.kind !== 'turret' || s.team === local.team || !intact(s)) continue;
+      if (locked) return { target: locked, label: '撤出双塔', wait: true };
+      locked = s;
+    }
+    if (locked) return { target: locked, label: siegeHint(world, locked, local), wait: true };
+  }
   const base = structures.find(s => s.team === local.team && s.kind === 'base');
   if (base && intact(base) && base.underAttackCd > 0) {
     return { target: base, label: '回防灵玉' };
@@ -94,6 +114,10 @@ export function battleGoal(structures, local) {
   const open = breachedLane(structures, 1 - local.team);
   const tower = frontTower(structures, 1 - local.team, lane);
   if (tower && (!open || (open !== lane && Math.hypot(local.x - tower.x, local.y - tower.y) < 560))) {
+    if (world && Math.hypot(local.x - tower.x, local.y - tower.y) < 490) {
+      const cover = towerCover(world, tower);
+      return { target: tower, label: siegeHint(world, tower, local, cover), wait: !cover };
+    }
     const label = lane === 'mid' ? '攻破' : laneName(lane, local.team);
     return { target: tower, label: label + tower.name };
   }
@@ -147,6 +171,16 @@ const retryTactics = {
   sniper: '让墙挡住对方的飞箭，隔墙瞄准后排。',
   barrage: '等对手近身再散射，从雨里展翼能飞得更远。',
   greed: '把一名队友留在歌声范围内，借他救助更远的伤员。',
+  stone: '先把石滩铺到队友身旁，留一手归山撤走。',
+  quill: '扇射后向侧面挪，让敌人横在你和毫尖之间。',
+  venom: '先铺毒泽，再把人拉回九首合咬的地方。',
+  drought: '盯住河口。等敌人借水时蒸干它，再用双身夹击。',
+  warden: '先让对手交出突进，再立九门截住后排。',
+  flood: '先用涌泉聚敌，从侧面把对手冲进己方塔圈。',
+  coil: '藏进草里停半秒，盘尾钩人，留衔尾脱身。',
+  hunt: '等射手交出散射再御兵突入，逐豹留给半血的猎物。',
+  dance: '跟住一个伤员。金圈合拢时用踏歌多跳一步。',
+  longevity: '等敌人出招再护命。开大延长保护，留赴援撤离。',
 };
 
 // Report a result, not a button press. Other roles already have water
@@ -154,6 +188,9 @@ const retryTactics = {
 const feats = {
   ghost: '穿身命中', shield: '格挡', blaze: '火雷命中', sniper: '隔墙命中',
   frenzy: '截住飞箭', greed: '接力救援',
+  stone: '借石得盾', quill: '收毫命中', venom: '借水噬敌', drought: '双身交击',
+  warden: '九门逐敌', flood: '涉水角抵', coil: '盘尾钩中', hunt: '御兵拦箭',
+  dance: '舞步救援', longevity: '挡下致命一击',
 };
 
 export function pilotFeat(unit) {

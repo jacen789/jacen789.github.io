@@ -2,9 +2,8 @@ import { CANVAS_H, CANVAS_W } from '../core/constants.js';
 import { teamAngle } from '../core/valley.js';
 import { bindDesktopInput, computeMouseWorldAngle } from './input-desktop.js';
 import {
-  bindAimSkillPad,
+  bindAimPad,
   bindCanvasControls,
-  bindHoldActionPad,
   bindInstantActionPad,
   bindJoystick,
 } from './input-touch.js';
@@ -40,6 +39,7 @@ export class InputController {
     this.onCancelSkill = opts.onCancelSkill || (() => {});
     this.getSkillAimSpec = opts.getSkillAimSpec || (() => null);
     this.isPractice = opts.isPractice || (() => false);
+    this.onPortal = opts.onPortal || (() => {});
     this.onRecover = opts.onRecover || (() => {});
     this.onAttackHold = opts.onAttackHold || (() => {});
     this.onAttackTap = opts.onAttackTap || (() => {});
@@ -61,6 +61,7 @@ export class InputController {
 
     this._keysHeld = { up: false, down: false, left: false, right: false, attack: false };
     this._attackSources = { key: false, pad: false, mouse: false };
+    this._padAttackAngle = null;
     this._cursorClient = { active: false, x: 0, y: 0 };
     this._lastMouseAttackAngle = null;
     this._keyAimSlot = null;
@@ -98,7 +99,7 @@ export class InputController {
   _syncAttackHold(aimAngle = null) {
     const held = Boolean(this._attackSources.key || this._attackSources.pad || this._attackSources.mouse);
     const resolvedAim = held
-      ? (Number.isFinite(aimAngle) ? aimAngle : (this._attackSources.mouse ? this._lastMouseAttackAngle : null))
+      ? (Number.isFinite(aimAngle) ? aimAngle : (this._attackSources.pad ? this._padAttackAngle : this._attackSources.mouse ? this._lastMouseAttackAngle : null))
       : null;
     this.onAttackHold(held, resolvedAim);
   }
@@ -259,23 +260,15 @@ export class InputController {
     bindInstantActionPad(this, btnEl, onTrigger);
   }
 
-  _bindAimSkillPad(btnEl, slotIdx) {
-    bindAimSkillPad(this, btnEl, slotIdx);
-  }
-
-  _bindHoldActionPad(btnEl) {
-    bindHoldActionPad(this, btnEl);
-  }
-
   _bindSkillButtons() {
     this.skillButtons.forEach((btnEl, slotIdx) => {
-      this._bindAimSkillPad(btnEl, slotIdx);
+      bindAimPad(this, btnEl, slotIdx);
     });
     if (this.recoverButton) {
       this._bindInstantActionPad(this.recoverButton, () => this.onRecover());
     }
     if (this.attackButton) {
-      this._bindHoldActionPad(this.attackButton);
+      bindAimPad(this, this.attackButton, -1);
     }
   }
 

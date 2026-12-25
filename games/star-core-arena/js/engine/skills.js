@@ -63,7 +63,7 @@ export function activateHeroSkill(world, mech, slot = 2, aimAngle = null) {
   const s = slot === 0 || slot === 1 || slot === 2 ? slot : 2;
   const kit = getHeroKit(mech.heroIdx);
   const skillDef = kit?.[s];
-  if (!skillDef) return false;
+  if (!skillDef || (skillDef.aim && skillDef.dashDist && mech.dashTimer > 0)) return false;
   if (!Array.isArray(mech.skillCooldowns)) mech.skillCooldowns = [0, 0, 0];
 
   if (s === 2) {
@@ -136,6 +136,31 @@ export function activateRecover(world, mech) {
   return true;
 }
 
+const BEAT_CLOCKS = {
+  frenzyTimer: 'frenzyZapCd',
+  barrageTimer: 'barrageCd',
+  sniperTimer: 'sniperCd',
+  pulseTimer: 'pulseCd',
+  blazeTimer: 'blazeDropCd',
+  greedTimer: 'greedPulseCd',
+};
+const STATUS_TIMERS = SKILL_TIMER_KEYS.filter(key => !BEAT_CLOCKS[key]);
+
+// The first beat belongs to the cast, not the end of its first frame.
+// Every beat costs one interval of simulation time. While airborne the
+// next drumbeat waits at zero for finishLanding, with no accumulated debt.
+function stepCastBeat(mech, timer, interval, dt, held = false) {
+  const life = mech[timer];
+  if (!(life > 0)) return false;
+  const clock = BEAT_CLOCKS[timer];
+  const due = mech[clock] || 0;
+  const ready = due <= dt + 1e-8;
+  const fire = ready && !held && due < life - 1e-8;
+  mech[timer] = life > dt + 1e-8 ? life - dt : 0;
+  mech[clock] = fire ? Math.max(0, interval + due - dt) : ready ? 0 : due - dt;
+  return fire;
+}
+
 export function stepMechSkillTimers(world, mech, dt) {
   const wasFrost = (mech.frostTimer || 0) > 0;
   const wasGhost = (mech.ghostTimer || 0) > 0;
@@ -143,9 +168,13 @@ export function stepMechSkillTimers(world, mech, dt) {
   const evo = tier.evoStage || 0;
   const casterTeam = mech.team ?? TEAM_RED;
 
-  for (const key of SKILL_TIMER_KEYS) {
-    if (key === 'barrageTimer' || key === 'sniperTimer' || key === 'pulseTimer' || key === 'blazeTimer') continue;
+  for (const key of STATUS_TIMERS) {
     if (mech[key] > 0) mech[key] = Math.max(0, mech[key] - dt);
+  }
+  if (mech.ownSkill === 'coil') {
+    const still = !(mech.dashTimer > 0 || mech.pulsePushTime > 0 || mech.lastSpeed > 4);
+    mech.coilRest = still ? Math.min(.5, (mech.coilRest || 0) + dt) : 0;
+    if (mech.coilRest >= .5) mech.tailReadyTimer = Math.max(.08, mech.tailReadyTimer || 0);
   }
   if (wasGhost && (mech.ghostTimer || 0) <= 0) {
     fitToArena(world, mech);
@@ -211,7 +240,9 @@ export function stepMechSkillTimers(world, mech, dt) {
       }
     }
   }
-  if (mech.frenzyTimer > 0) {
+  if (stepCastBeat(mech, 'frenzyTimer', 1.35, dt)) {
+    // The clear and the feather share one beat. Between beats arrows
+    // still hit, so the player can save the wing screen for a volley.
     if (evo >= 2 && world.barrageArrows && world.barrageArrows.length > 0) {
       for (let ai = world.barrageArrows.length - 1; ai >= 0; ai--) {
         const ar = world.barrageArrows[ai];
@@ -224,109 +255,80 @@ export function stepMechSkillTimers(world, mech, dt) {
         }
       }
     }
-    mech.frenzyZapCd = Math.max(0, (mech.frenzyZapCd || 0) - dt);
-    if (mech.frenzyZapCd <= 0) {
-      mech.frenzyZapCd = 1.35;
-      let bestOpp = null;
-      let bestD2 = SKILL_CONFIG.frenzyZapRadius ** 2;
-      for (const other of world.mechs) {
-        if (!other || other === mech || isSameTeam(mech, other) || isMechIntangible(other)) continue;
-        if (world.isMechStealthedFrom?.(other, casterTeam)) continue;
-        const dx = other.x - mech.x;
-        const dy = other.y - mech.y;
-        const d2 = dx * dx + dy * dy;
-        if (d2 <= bestD2) {
-          bestD2 = d2;
-          bestOpp = other;
-        }
-      }
-      if (bestOpp) {
-        sendArc(world, mech, bestOpp, '#f43f5e', 'feather', .32);
-        world.spawnBurst(bestOpp.x, bestOpp.y, '#f43f5e', 6, 1, { shape: 'spark', secondary: '#fef08a' });
-        emitShockwave(world, bestOpp.x, bestOpp.y, 70, '#f43f5e', 'emp', { radius: 10, alpha: 0.7, decay: 2.8 });
-        damageMech(world, bestOpp, 12 + evo * 2, mech.id, '被鸾羽击倒', { color: '#f43f5e', mode: 'cut', ownerTeam: casterTeam });
-        if (world.state !== 'playing' || !world.mechs.includes(mech)) return;
-        healMech(world, mech, 3, '#fb7185', mech);
+    let bestOpp = null;
+    let bestD2 = SKILL_CONFIG.frenzyZapRadius ** 2;
+    for (const other of world.mechs) {
+      if (!other || other === mech || isSameTeam(mech, other) || isMechIntangible(other)) continue;
+      if (world.isMechStealthedFrom?.(other, casterTeam)) continue;
+      const dx = other.x - mech.x;
+      const dy = other.y - mech.y;
+      const d2 = dx * dx + dy * dy;
+      if (d2 <= bestD2) {
+        bestD2 = d2;
+        bestOpp = other;
       }
     }
+    if (bestOpp) {
+      sendArc(world, mech, bestOpp, '#f43f5e', 'feather', .32);
+      world.spawnBurst(bestOpp.x, bestOpp.y, '#f43f5e', 6, 1, { shape: 'spark', secondary: '#fef08a' });
+      emitShockwave(world, bestOpp.x, bestOpp.y, 70, '#f43f5e', 'emp', { radius: 10, alpha: 0.7, decay: 2.8 });
+      damageMech(world, bestOpp, 12 + evo * 2, mech.id, '被鸾羽击倒', { color: '#f43f5e', mode: 'cut', ownerTeam: casterTeam });
+      if (world.state !== 'playing' || !world.mechs.includes(mech)) return;
+      healMech(world, mech, 3, '#fb7185', mech);
+    }
   }
-
   if (mech.ghostTimer > 0 && (mech._ghostUltTimer || 0) > 0 && mech.ownSkill === 'ghost') {
     stepGhostSiphon(world, mech, dt);
     if (!world.mechs.includes(mech) || world.state !== 'playing') return;
   } else if (mech.ghostTimer <= 0 || (mech._ghostUltTimer || 0) <= 0) {
     mech.ghostSiphonCd = 0;
+    mech.ghostContactId = null;
     if (mech.ghostTimer <= 0) mech._ghostSiphonRefunds = 0;
   }
 
-  if (mech.barrageTimer > 0) {
-    mech.barrageTimer = Math.max(0, mech.barrageTimer - dt);
-    mech.barrageCd = (mech.barrageCd || 0) - dt;
-    if (mech.barrageCd <= 0) {
-      mech.barrageCd = tier.barrageCd || SKILL_CONFIG.barrageCd;
-      fireBarrageSalvo(world, mech);
+  if (stepCastBeat(mech, 'barrageTimer', tier.barrageCd, dt)) {
+    fireBarrageSalvo(world, mech);
+  }
+  if (stepCastBeat(mech, 'sniperTimer', tier.sniperCd, dt)) {
+    queueSniperShot(world, mech);
+  }
+  if (mech.salvo && !(mech.barrageTimer > 0 || mech.sniperTimer > 0)) mech.salvo = null;
+  if (stepCastBeat(mech, 'pulseTimer', tier.pulseCd, dt, mech.landing)) {
+    emitPulseWave(world, mech);
+    if (!world.mechs.includes(mech) || world.state !== 'playing') return;
+  }
+  if (stepCastBeat(mech, 'blazeTimer', tier.blazeDropCd, dt)) {
+    const tail = (mech.body && mech.body[mech.body.length - 1]) || mech;
+    const mineR = Math.round(SKILL_CONFIG.blazeRadius * tier.scale);
+    const mineProx = Math.round((SKILL_CONFIG.blazeProxRadius || 42) * (1 + (tier.scale - 1) * 0.5));
+    if (tier.blazePair) {
+      const px = -Math.sin(mech.angle) * 24;
+      const py = Math.cos(mech.angle) * 24;
+      dropBlazeMine(world, { x: clamp(tail.x + px, 50, WORLD_W - 50), y: clamp(tail.y + py, 50, WORLD_H - 50) }, mech.id, mineR, mineProx, evo, SKILL_CONFIG.blazeFuse, casterTeam);
+      dropBlazeMine(world, { x: clamp(tail.x - px, 50, WORLD_W - 50), y: clamp(tail.y - py, 50, WORLD_H - 50) }, mech.id, mineR, mineProx, evo, SKILL_CONFIG.blazeFuse, casterTeam);
+    } else {
+      dropBlazeMine(world, tail, mech.id, mineR, mineProx, evo, SKILL_CONFIG.blazeFuse, casterTeam);
     }
   }
-  if (mech.sniperTimer > 0) {
-    mech.sniperTimer = Math.max(0, mech.sniperTimer - dt);
-    mech.sniperCd = (mech.sniperCd || 0) - dt;
-    if (mech.sniperCd <= 0) {
-      mech.sniperCd = tier.sniperCd || SKILL_CONFIG.sniperCd;
-      queueSniperShot(world, mech);
-    }
-  }
-  if (mech.pulseTimer > 0) {
-    mech.pulseTimer = Math.max(0, mech.pulseTimer - dt);
-    mech.pulseCd = (mech.pulseCd || 0) - dt;
-    if (mech.pulseCd <= 0 && !mech.landing) {
-      mech.pulseCd = tier.pulseCd || SKILL_CONFIG.pulseCd;
-      emitPulseWave(world, mech);
-      if (!world.mechs.includes(mech) || world.state !== 'playing') return;
-    }
-  }
-  if (mech.blazeTimer > 0) {
-    mech.blazeTimer = Math.max(0, mech.blazeTimer - dt);
-    mech.blazeDropCd = (mech.blazeDropCd || 0) - dt;
-    if (mech.blazeDropCd <= 0) {
-      mech.blazeDropCd = tier.blazeDropCd || SKILL_CONFIG.blazeDropCd;
-      const tail = (mech.body && mech.body[mech.body.length - 1]) || mech;
-      const mineR = Math.round(SKILL_CONFIG.blazeRadius * tier.scale);
-      const mineProx = Math.round((SKILL_CONFIG.blazeProxRadius || 42) * (1 + (tier.scale - 1) * 0.5));
-      if (tier.blazePair) {
-        const px = -Math.sin(mech.angle) * 24;
-        const py = Math.cos(mech.angle) * 24;
-        dropBlazeMine(world, { x: clamp(tail.x + px, 50, WORLD_W - 50), y: clamp(tail.y + py, 50, WORLD_H - 50) }, mech.id, mineR, mineProx, evo, SKILL_CONFIG.blazeFuse, casterTeam);
-        dropBlazeMine(world, { x: clamp(tail.x - px, 50, WORLD_W - 50), y: clamp(tail.y - py, 50, WORLD_H - 50) }, mech.id, mineR, mineProx, evo, SKILL_CONFIG.blazeFuse, casterTeam);
-      } else {
-        dropBlazeMine(world, tail, mech.id, mineR, mineProx, evo, SKILL_CONFIG.blazeFuse, casterTeam);
-      }
-    }
-  }
-  if (mech.greedTimer > 0) {
-    mech.greedPulseCd = (mech.greedPulseCd || 0) - dt;
-    if (mech.greedPulseCd <= 0) {
-      mech.greedPulseCd = tier.greedPulseInterval || SKILL_CONFIG.greedPulseInterval || 1.5;
-      const auraR = tier.greedAuraRadius || Math.round((SKILL_CONFIG.greedAuraRadius || 340) * tier.scale);
-      emitShockwave(world, mech.x, mech.y, auraR, '#facc15', 'gold', { radius: 18, alpha: 0.55, decay: 1.8 });
-      applyHealingSong(world, mech, auraR, {
-        growth: tier.greedPulseGrowth ?? SKILL_CONFIG.greedPulseGrowth,
-        cdRefund: tier.greedCdRefund ?? SKILL_CONFIG.greedPulseCdRefund,
-        healHp: SKILL_CONFIG.greedPulseHeal,
+  if (stepCastBeat(mech, 'greedTimer', tier.greedPulseInterval, dt)) {
+    const auraR = tier.greedAuraRadius || Math.round((SKILL_CONFIG.greedAuraRadius || 340) * tier.scale);
+    emitShockwave(world, mech.x, mech.y, auraR, '#facc15', 'gold', { radius: 18, alpha: 0.55, decay: 1.8 });
+    applyHealingSong(world, mech, auraR, {
+      growth: tier.greedPulseGrowth ?? SKILL_CONFIG.greedPulseGrowth,
+      cdRefund: tier.greedCdRefund ?? SKILL_CONFIG.greedPulseCdRefund,
+      healHp: SKILL_CONFIG.greedPulseHeal,
+    });
+    if (evo >= 3) {
+      blastOpposingRadius(world, mech.x, mech.y, mech.id, casterTeam, {
+        radius: SKILL_CONFIG.greedBlastRadius,
+        push: SKILL_CONFIG.greedBlastPush,
+        slowDur: 0.45,
+        dmg: 14,
+        stripSegs: 1,
+        color: '#facc15',
+        style: 'gold',
+        icon: '👑',
       });
-      if (evo >= 3) {
-        blastOpposingRadius(world, mech.x, mech.y, mech.id, casterTeam, {
-          radius: SKILL_CONFIG.greedBlastRadius,
-          push: SKILL_CONFIG.greedBlastPush,
-          slowDur: 0.45,
-          dmg: 14,
-          stripSegs: 1,
-          color: '#facc15',
-          style: 'gold',
-          icon: '👑',
-        });
-      }
     }
-  } else {
-    mech.greedPulseCd = 0;
   }
 }

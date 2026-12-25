@@ -302,11 +302,8 @@ export class MultiplayerController {
     });
     on('duel-edit-profile', 'onclick', () => {
       const card = this.lobby.qs('#overlay-duel .duel-card');
-      if (card?.dataset) {
-        const edit = card.dataset.editProfile !== 'true';
-        card.dataset.editProfile = String(edit);
-        $('duel-edit-profile')?.setAttribute('aria-expanded', String(edit));
-        if (edit) this.lobby.qs('.duel-hero-chip.selected')?.focus();
+      if (card?.dataset.view === 'result') {
+        this.lobby.setCardView('result', card.dataset.editProfile !== 'true');
       }
     });
     on('duel-poster-btn', 'onclick', () => this.onExportPoster?.(this.match));
@@ -325,7 +322,13 @@ export class MultiplayerController {
         btn.type = 'button';
         btn.className = 'duel-emote-btn';
         btn.dataset.emote = String(i);
-        btn.textContent = lbl;
+        btn.title = lbl;
+        btn.setAttribute?.('aria-label', lbl);
+        const [symbol, label] = lbl.split(' ');
+        const caption = this.lobby.createElement('span');
+        caption.textContent = ' ' + label;
+        btn.textContent = symbol;
+        btn.appendChild?.(caption);
         return btn;
       });
       if (typeof emoteBar.replaceChildren === 'function') emoteBar.replaceChildren(...btns);
@@ -616,7 +619,7 @@ export class MultiplayerController {
 
   showReady() {
     this.lobby.renderReady({
-      code: this.code,
+      code: this.code, round: this.round,
       host: this.host,
       connected: this.connected,
       localId: this.localId,
@@ -679,6 +682,7 @@ export class MultiplayerController {
       this.wins = [0, 0];
     }
     this.round = meta.round;
+    this.inputSeq = 0;
     this.match = meta;
     this.finishedRound = 0;
     for (const p of this.players || []) p.ready = false;
@@ -691,6 +695,8 @@ export class MultiplayerController {
     this.remoteS2 = 0;
     this.remoteRec = 0;
     for (const c of this.transport.clients.values()) {
+      c.lastMoveSeq = c.lastActionSeq = 0;
+      c.holdingAttack = false;
       c.remotePhase = 0;
       c.remoteS1 = 0;
       c.remoteS2 = 0;
@@ -726,6 +732,7 @@ export class MultiplayerController {
     if (this.world) {
       const winKills = Math.max(5, Math.min(50, Math.round(Number(this.roomRules?.winKills) || WIN_KILLS)));
       this.world.startMultiplayer({
+        rosterSeed: this.code + '/' + meta.round,
         players: this.players.map((p) => ({
           id: p.id,
           name: p.name,
@@ -804,6 +811,16 @@ export class MultiplayerController {
     triggerControllerPhase(this, aimAngle);
   }
 
+  triggerPortal(entryId) {
+    const match = this.match;
+    if (!this.connected || this.host || match?.phase !== 'playing' || match.paused) return false;
+    // A one-shot, reliable action. Never replay a held bit at a later gate.
+    this.transport.send({
+      type: 'portal', entryId, round: this.round, epoch: match.inputEpoch, at: match.simTime,
+    }, true);
+    return true;
+  }
+
   triggerRecover() {
     triggerControllerRecover(this);
   }
@@ -871,6 +888,8 @@ export class MultiplayerController {
     this.remoteS2 = 0;
     this.remoteRec = 0;
     for (const c of this.transport.clients.values()) {
+      c.lastMoveSeq = c.lastActionSeq = 0;
+      c.holdingAttack = false;
       c.remotePhase = 0;
       c.remoteS1 = 0;
       c.remoteS2 = 0;
@@ -1030,8 +1049,9 @@ export class MultiplayerController {
       }
       if (m.phase === 'playing' && !m.paused) {
         m.tick++;
-        m.simTime += Math.round(dt * 1000);
-        w.simulate(dt);
+        w.advanceFrame(dt);
+        // Rounding each 60 Hz frame adds 1.2 seconds to every minute.
+        m.simTime = Math.round(w.simTime * 1000);
         this.checkWin();
       } else {
         w.stepVFX(dt);

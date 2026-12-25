@@ -1,13 +1,16 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { ARENA_OBSTACLES, LANES, TURRET_HEAT_CONFIG, viewLane, WORLD_W, WORLD_H } from '../js/core/constants.js';
-import { laneLength, laneProjection, laneWaypoint } from '../js/core/lanes.js';
+import { laneLength, lanePoint, laneProjection, laneWaypoint } from '../js/core/lanes.js';
 import { lineBlockedByWalls } from '../js/core/math.js';
-import { battleGoal, hasSiegeWave, protectsJade } from '../js/core/battle-guide.js';
+import { isMechIntangible } from '../js/core/skill-targeting.js';
+import { stepMechSkillTimers } from '../js/engine/skills.js';
+import { hasSiegeWave, isTankingTower, lockHeat, needsTowerShield, siegeHint, towerShotDue } from '../js/core/siege.js';
+import { battleGoal, protectsJade } from '../js/core/battle-guide.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { damageFieldTarget, damageStructure, stepStructuresAndNeutrals, getTeamBase, getTeamTurret } from '../js/engine/objectives.js';
 import { performBasicAttack } from '../js/engine/basic-attack.js';
-import { deployFormation, deployWave, MAX_MINIONS, WAVE_SECONDS } from '../js/engine/minions.js';
+import { deployFormation, deployWave, stepLane, MAX_MINIONS, WAVE_SECONDS } from '../js/engine/minions.js';
 import { encodeStateBin, decodeStateBin, validEvent, validWorld } from '../js/net/codec-snapshot.js';
 import { processNetEvents } from '../js/net/events.js';
 import { sceneForTeam } from '../js/render/team-view.js';
@@ -116,6 +119,9 @@ test('only defenders hear a siege alarm, and all seats see tower and boss claims
     }
     const tower = getTeamTurret(host, 1 - team);
     const me = host.getLocalMech();
+    Object.assign(me, { x: tower.x - 160, y: tower.y + 160 });
+    const lead = laneProjection(tower, tower.lane, team).along - 140;
+    deployFormation(host, team, lead, tower.lane);
     damageStructure(host, tower, 1, me.id);
     relay('siege');
     assert.equal(host.banner, null);
@@ -203,6 +209,9 @@ test('each outer and inner tower warns a guest, fires once and shows the same sh
     apply(true, .05);
     const local = guest.getLocalMech();
     const building = guest.structures[index];
+    assert.ok(isTankingTower(host, tower));
+    assert.ok(isTankingTower(guest, building));
+    assert.equal(building.targetHeatStacks, 0);
     assert.equal(building.lockedTargetId, local.id);
     const hp = local.hp;
     processNetEvents(ctrl, [event]);
@@ -217,6 +226,16 @@ test('each outer and inner tower warns a guest, fires once and shows the same sh
     assert.equal(building.laserBeamTimer, 0);
     assert.equal(building.lockedTargetId, local.id);
     assert.equal(guest.drainEvents().soundEvents.filter(e => e.type === 'turretLock').length, 1);
+    stepStructuresAndNeutrals(host, tower.atkCd);
+    apply(false, .05);
+    assert.ok(isTankingTower(guest, building));
+    assert.equal(building.targetHeatStacks, 1);
+    target.x = tower.x + tower.attackRange + 1;
+    stepStructuresAndNeutrals(host, .05);
+    apply(false, .05);
+    assert.equal(isTankingTower(host, tower), false);
+    assert.equal(isTankingTower(guest, building), false);
+    assert.equal(building.targetHeatStacks, 1, 'heat must not hold armour open');
   }
 });
 
@@ -300,9 +319,17 @@ test('one full lane opens the jade, two or even three scattered outer towers do 
     const jade = getTeamBase(world, enemy);
     const first = getTeamTurret(world, enemy, lane);
     assert.equal(first.role, 'outer');
-    damageStructure(world, first, 9999, pilot.id);
+    const take = tower => {
+      const along = laneProjection(tower, tower.lane, team).along;
+      Object.assign(pilot, lanePoint(tower.lane, team, along - 190));
+      world.minions.length = 0;
+      deployFormation(world, team, along - 130, tower.lane);
+      damageStructure(world, tower, 9999, pilot.id);
+      assert.ok(tower.destroyed);
+    };
+    take(first);
     if (lane === 'mid') {
-      for (const flank of ['top', 'bottom']) damageStructure(world, getTeamTurret(world, enemy, flank), 9999, pilot.id);
+      for (const flank of ['top', 'bottom']) take(getTeamTurret(world, enemy, flank));
     }
     assert.ok(protectsJade(world.structures, enemy));
     damageStructure(world, jade, 50000, pilot.id);
@@ -310,7 +337,7 @@ test('one full lane opens the jade, two or even three scattered outer towers do 
     assert.equal(world.state, 'playing');
     const inner = getTeamTurret(world, enemy, lane);
     assert.equal(inner.role, 'inner');
-    damageStructure(world, inner, 9999, pilot.id);
+    take(inner);
     assert.equal(protectsJade(world.structures, enemy), false);
     assert.equal(protectsJade(world.structures, team), true);
     damageStructure(world, jade, 5, pilot.id);
@@ -321,23 +348,31 @@ test('one full lane opens the jade, two or even three scattered outer towers do 
 
 test('only a living attacker inside the tower ring breaks armour, and the first lock can be dodged', () => {
   const world = new SimulationWorld();
-  const hero = world.startSolo({ team: 0 });
+  const hero = world.startSolo({ team: 0, coreMod: 1 });
   const tower = getTeamTurret(world, 1, 'top');
   world.mechs = [hero];
   world.nextWave = Infinity;
-  Object.assign(hero, { x: tower.x, y: tower.y + tower.attackRange - 1, spawnProtectTimer: 0 });
+  const along = laneProjection(tower, tower.lane, hero.team).along;
+  const place = dist => lanePoint(tower.lane, hero.team, along - dist);
+  Object.assign(hero, place(tower.attackRange - 1), { spawnProtectTimer: 0 });
   stepStructuresAndNeutrals(world, .05);
   assert.equal(tower.lockedTargetId, hero.id);
   stepStructuresAndNeutrals(world, TURRET_HEAT_CONFIG.firstLockSeconds - .01);
-  hero.y += 3;
+  Object.assign(hero, place(tower.attackRange + 2));
   stepStructuresAndNeutrals(world, .1);
   assert.equal(tower.lockedTargetId, null);
   assert.equal(hero.hp, hero.maxHp);
-  const u = { alive: true, team: 0, x: hero.x, y: hero.y };
+  const hit = () => damageStructure(world, tower, 100, hero.id).dmg;
+  assert.equal(hit(), 0, 'dodging the lock grants no free shot');
+  Object.assign(hero, place(tower.attackRange - 1));
+  stepStructuresAndNeutrals(world, .01);
+  assert.equal(hit(), 0, 'the lock is only a warning');
+  stepStructuresAndNeutrals(world, tower.atkCd);
+  assert.ok(hero.hp < hero.maxHp);
+  const u = { alive: true, team: 0, ...place(tower.attackRange + 2) };
   world.minions.push(u);
-  const hit = () => damageStructure(world, tower, 100, null, { ownerTeam: 0 }).dmg;
   assert.equal(hit(), 35);
-  u.y -= 3;
+  Object.assign(u, place(tower.attackRange - 1));
   assert.ok(hasSiegeWave(tower, world.minions));
   assert.equal(hit(), 100);
   u.team = tower.team;
@@ -375,5 +410,201 @@ test('maximum-size wave and all fourteen simultaneous locks survive both kinds o
       assert.equal(s.targetHeatStacks, i % 4);
       assert.equal(s.lockedTargetId, 'wave_tanking');
     }
+  }
+});
+
+test('a guest turtle can take the first shot on its shell without losing the lock or the opening', () => {
+  for (const team of [0, 1]) {
+    const players = [{ id: 0, heroIdx: 1, team: 1 - team }, { id: 7, heroIdx: 2, team }];
+    const host = new SimulationWorld(), guest = new SimulationWorld();
+    host.startMultiplayer({ players, localPlayerId: 0 });
+    guest.startMultiplayer({ players, localPlayerId: 7 });
+    const tower = getTeamTurret(host, 1 - team);
+    const target = host.getHumanMech(7);
+    const sign = team ? 1 : -1;
+    Object.assign(target, {
+      x: tower.x + sign * 118, y: tower.y - sign * 118, coreMod: 1,
+      spawnProtectTimer: 0, shieldTimer: 2, shieldCharges: 1,
+    });
+    tower.atkCd = 0;
+    host.nextWave = Infinity;
+    const hit = () => damageStructure(host, tower, 100, target.id).dmg;
+    stepStructuresAndNeutrals(host, .05);
+    assert.equal(hit(), 0, 'the warning cannot open the tower');
+    stepStructuresAndNeutrals(host, tower.atkCd);
+    assert.equal(target.hp, target.maxHp);
+    assert.equal(target.shieldCharges, 0);
+    assert.ok(isMechIntangible(target));
+    stepStructuresAndNeutrals(host, .05);
+    assert.equal(tower.lockedTargetId, target.id);
+    assert.equal(hit(), 35);
+    const world = encodeWorldSnapshot(host, { includeSlow: true }, 7);
+    const packet = decodeStateBin(encodeStateBin({ meta: { round: 1, tick: 1 }, world })).world;
+    assert.ok(validWorld(packet));
+    new GuestSyncState().applyWorldToSimulation(guest, packet, { localId: 7, dt: .05 });
+    const local = guest.getLocalMech(), mirrored = getTeamTurret(guest, 1 - team);
+    assert.ok(local.shellGuardTimer > 0);
+    assert.equal(local.spawnProtectTimer, 0);
+    assert.equal(mirrored.lockedTargetId, local.id);
+    assert.ok(isTankingTower(guest, mirrored));
+    stepMechSkillTimers(host, target, .30);
+    assert.equal(isMechIntangible(target), false);
+    assert.equal(hit(), 35, 'the opening outlasts the brief shell recovery');
+    target.spawnProtectTimer = 1;
+    assert.equal(hit(), 0);
+  }
+});
+
+test('a guest sees the exact armour change when a guard takes half a step across the rim', () => {
+  const players = [{ id: 0, heroIdx: 4, team: 0 }, { id: 1, heroIdx: 8, team: 1 }];
+  const [host, guest] = players.map(({ id }) => {
+    const world = new SimulationWorld();
+    world.startMultiplayer({ players, localPlayerId: id });
+    return world;
+  });
+  const sync = new GuestSyncState();
+  const tower = getTeamTurret(host, 0), other = getTeamTurret(guest, 0);
+  deployFormation(host, 1, 200);
+  const guard = host.minions[0];
+  host.minions = [guard];
+  for (const [tick, gap] of [.25, -.25, -.1, .1].entries()) {
+    // All four positions arrive at the exact same integer coordinate.
+    // The minion arrives while a defender's attacker draws the fire.
+    Object.assign(guard, { x: tower.x + tower.attackRange + gap, y: tower.y });
+    const locked = tick >= 2 ? host.mechs.find(m => m.team === 1).id : null;
+    Object.assign(tower, { lockedTargetId: locked, targetHeatStacks: locked ? 2 : 0 });
+    const opts = { includeSlow: tick % 2 === 0 };
+    const world = encodeWorldSnapshot(host, opts, 1);
+    const copy = decodeStateBin(encodeStateBin({ meta: { round: 1, tick }, world }, opts)).world;
+    assert.ok(validWorld(copy));
+    sync.applyWorldToSimulation(guest, copy, { localId: 1 });
+    assert.equal(guest.minions[0].x, tower.x + tower.attackRange);
+    assert.equal(other.targetHeatStacks, tower.targetHeatStacks);
+    assert.equal(hasSiegeWave(tower, host.minions), gap < 0);
+    assert.equal(hasSiegeWave(other, guest.minions), gap < 0);
+    assert.equal(isTankingTower(guest, other), false);
+  }
+});
+
+test('a sustained siege keeps both soldier rhythms through uneven frames without banking shots on the march', () => {
+  const w = lane();
+  const tower = getTeamTurret(w, 1, 'mid');
+  w.minions = [];
+  w.structures = [tower];
+  w.nextWave = Infinity;
+  deployFormation(w, 0, laneProjection(tower, 'mid', 0).along - 90, 'mid');
+  const times = [[], []];
+  let elapsed = 0;
+  const count = (world, structure, damage) => {
+    assert.equal(structure, tower);
+    times[Number(damage > 20)].push(elapsed);
+  };
+  const rates = [24, 50, 20, 75, 120];
+  stepLane(w, 1 / 60, null, count);
+  for (let frame = 0; elapsed < 10; frame++) {
+    const dt = 1 / rates[frame % rates.length];
+    elapsed += dt;
+    stepLane(w, dt, null, count);
+  }
+  for (const [ranged, period, number] of [[0, .95, 2], [1, 1.25, 1]]) {
+    const shots = times[ranged];
+    assert.equal(shots.length, (Math.floor(elapsed / period) + 1) * number);
+    shots.forEach((time, i) => {
+      const lag = time - Math.floor(i / number) * period;
+      assert.ok(lag >= -1e-8 && lag <= .05 + 1e-8);
+    });
+  }
+  w.structures = [];
+  for (let i = 0; i < 80; i++) stepLane(w, 1 / 30, null, count);
+  assert.ok(w.minions.every(soldier => soldier.cooldown === 0));
+});
+
+test('tower armour, heat and the next shield cue follow the actual target through a handoff', () => {
+  for (const team of [0, 1]) for (const heroIdx of [2, 14, 18]) {
+    const players = [{ id: 0, heroIdx: 1, team }, { id: 1, heroIdx, team }, { id: 2, heroIdx: 6, team: 1 - team }];
+    const [host, guest] = players.slice(0, 2).map(({ id }) => {
+      const w = new SimulationWorld();
+      w.startMultiplayer({ players, localPlayerId: id });
+      return w;
+    });
+    host.nextWave = Infinity;
+    const tower = getTeamTurret(host, 1 - team), gun = getTeamTurret(guest, 1 - team);
+    const tank = host.getHumanMech(0), caster = host.getHumanMech(1);
+    const sync = new GuestSyncState();
+    const towardHome = team === 0 ? Math.PI * .75 : -Math.PI * .25;
+    const place = (unit, d) => Object.assign(unit, {
+      x: tower.x + Math.cos(towardHome) * d, y: tower.y + Math.sin(towardHome) * d,
+      angle: towardHome, lastSpeed: 0, spawnProtectTimer: 0,
+    });
+    place(tank, 185);
+    place(caster, 305);
+    const stillHot = 'wave_6';
+    Object.assign(tower, {
+      lockedTargetId: stillHot, lastTargetId: stillHot,
+      atkCd: .22, heatResetTimer: 1.2, targetHeatStacks: 2,
+    });
+    let tick = 0;
+    const send = (heat, due) => {
+      const opts = { includeSlow: tick % 2 === 0 };
+      const world = encodeWorldSnapshot(host, opts, 1);
+      const copy = decodeStateBin(encodeStateBin({ meta: { round: 1, tick: ++tick }, world }, opts)).world;
+      assert.ok(validWorld(copy));
+      sync.applyWorldToSimulation(guest, copy, { localId: 1, dt: .05 });
+      const ally = guest.getMechById(gun.lockedTargetId);
+      assert.equal(lockHeat(tower), heat);
+      assert.equal(gun.targetHeatStacks, heat);
+      assert.equal(gun.shotDue, due);
+      if (tower.lockedTargetId !== tank.id) return;
+      assert.equal(towerShotDue(tower, tank), due);
+      assert.equal(towerShotDue(gun, ally), due);
+      assert.equal(Boolean(needsTowerShield(host, caster, 200)), due);
+      assert.equal(Boolean(needsTowerShield(guest, guest.getLocalMech(), 200)), due);
+    };
+    send(2, false);
+    stepStructuresAndNeutrals(host, .01);
+    assert.equal(tower.lockedTargetId, tank.id);
+    assert.equal(siegeHint(host, tower, tank), '红线锁定');
+    send(0, false);
+    assert.equal(host.ai.decideForMech(host, caster).skill2, false);
+    stepStructuresAndNeutrals(host, .23);
+    send(0, true);
+    assert.equal(host.ai.decideForMech(host, caster).skill2, true);
+    assert.equal(guest.ai.decideForMech(guest, guest.getLocalMech()).skill2, true);
+    tank.shieldTimer = 1;
+    assert.equal(host.ai.decideForMech(host, caster).skill2, false);
+    tank.shieldTimer = 0;
+    place(caster, tower.attackRange + 300);
+    assert.equal(host.ai.decideForMech(host, caster).skill2, false);
+    place(caster, 362);
+    // The shot falls between steps. A beast still inside at the nominal
+    // instant of firing can get out on the final movement step.
+    const edge = tower.attackRange - 175 * (tower.atkCd + .005);
+    place(tank, edge);
+    tank.lastSpeed = 175;
+    host.stepSeconds = 1 / 24;
+    assert.ok(towerShotDue(tower, tank));
+    assert.equal(towerShotDue(tower, tank, host.stepSeconds), false);
+    assert.equal(needsTowerShield(host, caster, 200), null);
+    host.stepSeconds = 0;
+    place(tank, tower.attackRange - 6);
+    tank.lastSpeed = 175;
+    send(0, false);
+    tank.lastSpeed = 0;
+    send(0, true);
+    stepStructuresAndNeutrals(host, tower.atkCd);
+    assert.equal(tank.hp, tank.maxHp - tower.attackDmg, 'no stacks transferred from the soldier');
+    send(0, false);
+    stepStructuresAndNeutrals(host, tower.atkCd);
+    send(1, false);
+    place(caster, 139);
+    place(tank, 305);
+    stepStructuresAndNeutrals(host, .05);
+    assert.equal(tower.lockedTargetId, caster.id);
+    send(0, false);
+    place(caster, 305);
+    place(tank, 185);
+    stepStructuresAndNeutrals(host, .05);
+    assert.equal(tower.lockedTargetId, tank.id);
+    send(1, false);
   }
 });

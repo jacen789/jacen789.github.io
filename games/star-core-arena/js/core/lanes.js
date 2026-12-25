@@ -1,4 +1,4 @@
-import { ARENA_FOUNTAINS, LANES, LANE_PATHS, TEAM_RED } from './constants.js';
+import { ARENA_FOUNTAINS, HEAD_R, LANES, LANE_PATHS, TEAM_RED, laneHalfWidth } from './constants.js';
 import { clamp } from './math.js';
 
 // The normal of a corner bisects the turn. Interpolating these offsets
@@ -49,6 +49,62 @@ export function laneProjection(point, lane, team) {
     }
   }
   return { along: team === TEAM_RED ? laneLength(lane) - distance : distance, offsetSq };
+}
+
+// A foot touching the curb is on the road. Fields that change water
+// and shots that pass through walls do not change the road underneath.
+export function onTowerRoad(target, origin) {
+  const lane = (target.worldActor ?? target).lane;
+  if (!origin || !paths[lane]) return false;
+  const point = origin.worldActor ?? origin;
+  const reach = laneHalfWidth(lane, point) + HEAD_R;
+  return laneProjection(point, lane).offsetSq <= reach * reach + 1e-8;
+}
+
+// Each tower sits on a straight stretch of its road. Find the two
+// crossings on the firing circle using the same curb as a real shot.
+// Hosts and rotated views share the unrotated, immutable geometry.
+const entrances = new WeakMap();
+export function towerRoadArcs(tower) {
+  const s = tower.worldActor ?? tower;
+  if (!paths[s.lane]) return [];
+  let arcs = entrances.get(s);
+  if (!arcs) {
+    const center = laneProjection(s, s.lane, s.team).along;
+    const r = s.attackRange;
+    function curb(axis, sign) {
+      let lo = 0, hi = Math.PI / 2;
+      // At the outer side towers, the 65° approach clears the curb
+      // by less than .01 world units. Resolve even that narrow edge.
+      for (let i = 0; i < 22; i++) {
+        const mid = (lo + hi) / 2;
+        const a = axis + mid * sign;
+        if (onTowerRoad(s, { x: s.x + r * Math.cos(a), y: s.y + r * Math.sin(a) })) lo = mid;
+        else hi = mid;
+      }
+      return axis + lo * sign;
+    }
+    arcs = [-1, 1].map(side => {
+      const p = lanePoint(s.lane, s.team, center + r * side);
+      const axis = Math.atan2(p.y - s.y, p.x - s.x);
+      return [curb(axis, -1), curb(axis, 1)];
+    });
+    entrances.set(s, arcs);
+  }
+  return arcs;
+}
+
+// The centre of the feet, not the edge of a projectile or the size of
+// the tower roof, must be somewhere that the tower itself can reach.
+export function inTowerRing(tower, point) {
+  if (!point) return false;
+  const dx = point.x - tower.x, dy = point.y - tower.y;
+  return dx * dx + dy * dy <= tower.attackRange ** 2;
+}
+
+export function canSiegeFrom(target, origin, skillId) {
+  return target.kind !== 'turret' || skillId === 'sniper' ||
+    (inTowerRing(target, origin) && onTowerRoad(target, origin));
 }
 
 export function closestLane(unit) {

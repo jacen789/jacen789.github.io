@@ -1,9 +1,14 @@
-import { CORE_MODULES, DEFAULT_HERO_IDX, getLengthTier } from './config.js';
+import { BEAST_ARTS } from './beast-arts.js';
+import { CORE_MODULES, SKILL_ROLES, DEFAULT_HERO_IDX, getLengthTier } from './config.js';
 import { HERO_KITS } from './skills-data.js';
 
 export const ROLE_ORDER = Object.freeze(['marksman', 'mage', 'warrior', 'assassin', 'support']);
 export const ROLE_BASE_HP = Object.freeze({ warrior: 205, support: 162, mage: 158, assassin: 162, marksman: 145 });
 export const HP_PER_LEVEL = 6;
+
+export function attackColor(hero, empowered, spellblade) {
+  return spellblade ? '#fde047' : empowered ? hero.light : hero.main;
+}
 
 export const ROLE_BASIC_ATTACK = Object.freeze({
   marksman: Object.freeze({
@@ -20,7 +25,7 @@ export const ROLE_BASIC_ATTACK = Object.freeze({
     empoweredMult: 1.5,
     empoweredSlow: 0.22,
     empoweredStrip: 1,
-    desc: '远程高速灵羽箭 · 第3发穿甲增伤+减速+削减经验（墙体阻挡）',
+    desc: '第三发伤害提高一半，使敌人短暂减速，并削去本级 1 点经验。',
   }),
   mage: Object.freeze({
     name: '元素飞弹',
@@ -35,7 +40,7 @@ export const ROLE_BASIC_ATTACK = Object.freeze({
     empoweredStyle: 'aa_orb',
     empoweredMult: 1.15,
     empoweredSplashR: 78,
-    desc: '中远程元素弹 · 第3发冰霜溅射减速 / 烈焰灼烧重伤',
+    desc: '第三发在命中处溅射，效果随神兽而变。',
   }),
   warrior: Object.freeze({
     name: '光刃横扫',
@@ -50,7 +55,7 @@ export const ROLE_BASIC_ATTACK = Object.freeze({
     empoweredHeal: 5,
     empoweredMult: 1.4,
     empoweredPush: 45,
-    desc: '110°扇形横扫回血 · 第3击扩围击退并劈碎敌弹',
+    desc: '向前横扫，命中后回复生命。第三击扫得更远，还能击退对手、打落飞弹。',
   }),
   assassin: Object.freeze({
     name: '影刃连斩',
@@ -67,7 +72,7 @@ export const ROLE_BASIC_ATTACK = Object.freeze({
     empoweredExecMult: 1.45,
     empoweredWound: 1.2,
     empoweredCdRefund: 0.4,
-    desc: '近距高速影刃 · 第3击残血斩杀+重伤+减Q/E冷却',
+    desc: '第三击施加重伤并缩短小招冷却，对生命不足 45% 的神兽伤害更高。',
   }),
   support: Object.freeze({
     name: '灵光',
@@ -84,88 +89,119 @@ export const ROLE_BASIC_ATTACK = Object.freeze({
     empoweredHealR: 300,
     empoweredAllyHeal: 8,
     empoweredAllyHaste: 0.6,
-    desc: '中程灵力光弹 · 第3击命中折射治疗并加速残血队友',
+    desc: '第三发命中神兽时，治疗目标附近的一名友方并使其加速，优先照顾受伤同伴。',
   }),
 });
 
-export const SKILL_ROLES = Object.freeze({
-  marksman: Object.freeze({ id: 'marksman', name: '射手', icon: '🏹', color: '#84cc16' }),
-  mage: Object.freeze({ id: 'mage', name: '法师', icon: '🔮', color: '#38bdf8' }),
-  warrior: Object.freeze({ id: 'warrior', name: '战士', icon: '⚔️', color: '#f59e0b' }),
-  assassin: Object.freeze({ id: 'assassin', name: '刺客', icon: '🗡️', color: '#10b981' }),
-  support: Object.freeze({ id: 'support', name: '辅助', icon: '✨', color: '#facc15' }),
-});
+// The rhythm belongs to the role. The field tip explains where this
+// particular beast wants to spend the third attack.
+const attackNotes = {
+  sniper: ['金翎', '普攻能穿墙，第三发减速。跟兵进塔圈再点塔。'],
+  barrage: ['飞鳞', '先用第三发减速，再贴近散射。山壁会挡住飞鳞。'],
+  stone: ['投砾', '第三发减速后再衔石，更容易把石滩铺到对手脚下。'],
+  quill: ['投刺', '用第三发减速，让对手躲不开回程的长毫。'],
+  frost: ['雨珠', '用第三发拖慢前排，给水头追上对手的时间。', '第三发炸开一阵冷雨，使落点附近的敌人减速。'],
+  blaze: ['火羽', '敌人挤作一团时，隔墙送去第三发火羽。', '第三发让附近的敌人重伤，除直接命中的目标外，其余各受 6 点灼伤。'],
+  venom: ['毒牙', '对手踏入毒泽时补上第三发，再用九首并噬。', '第三发让附近敌人重伤。站在水里的敌人还会减速，站上石滩能避开减速。'],
+  drought: ['赤焰', '先让脚下的水干涸，再朝人群打出第三发。', '第三发在命中处散出热浪。附近站在干地上的敌人各受 6 点灼伤，涉水者免受这次灼伤。'],
+  shield: ['甲击', '举盾靠近。第三击能扫落飞弹，别和反弹同时用。'],
+  pulse: ['踏雷', '侧身切到河岸，用第三击把对手扫进河中，再接雷震。'],
+  warden: ['虎扑', '先用虎爪把人勾到身前，再横扫回血。'],
+  flood: ['横角', '用涌泉聚敌再横扫。第三击借水能把对手推得更远。'],
+  ghost: ['五尾斩', '穿身后回头打出第三击，削弱敌人的恢复。'],
+  decoy: ['狐火', '先用狐影把对手拉进射程，再用第三发追击。'],
+  coil: ['甩尾', '长尾拉回猎物后连打三下，等衔尾转好再决定追撤。'],
+  hunt: ['虎齿', '第三击适合收尾。若对手还没倒下，再用逐豹追击。'],
+  frenzy: ['彩羽', '在前排身后出手。第三发能照应贴近对手的队友。'],
+  greed: ['鸣歌', '跟紧前排，第三发命中能让伤员加速脱身。'],
+  dance: ['振翅', '落脚后夹一次普攻。第三发还能帮身边的队友回血。'],
+  longevity: ['角光', '先护命，再瞄准伤员身边的对手。第三发能救急。'],
+};
+
+function basicAttack(hero) {
+  const role = ROLE_BASIC_ATTACK[hero.role];
+  const [name, tip, desc = role.desc] = attackNotes[hero.skill];
+  return Object.freeze({ ...role, name, tip, desc });
+}
 
 const HERO_ROSTER_BASE = [
   Object.freeze({
     idx: 0, id: 'crimson_frenzy', name: '鸾鸟', skill: 'frenzy', basicWallPierce: false,
-    role: 'support', roleLabel: '辅助', roleIcon: '✨', crest: 'chevrons', title: '五彩安羽 · 截箭疗伤',
+    role: 'support', roleLabel: '辅助', roleIcon: '✨', crest: 'chevrons', title: '五彩安羽，截箭疗伤',
     light: '#fda4af', main: '#e11d48', dark: '#881337', headDark: '#9f1239',
     glow: 'rgba(244, 63, 94, 0.72)', spine: 'rgba(244, 63, 94, 0.36)', spineCore: 'rgba(253, 164, 175, 0.45)',
     eye: '#fef08a', radarStroke: 'rgba(244, 63, 94, 0.95)', radarFill: 'rgba(136, 19, 55, 0.85)',
   }),
   Object.freeze({
     idx: 1, id: 'violet_sniper', name: '蛊雕', skill: 'sniper', basicWallPierce: true,
-    role: 'marksman', roleLabel: '射手', roleIcon: '🏹', crest: 'visor', title: '啼声锁猎 · 隔墙穿翎',
+    role: 'marksman', roleLabel: '射手', roleIcon: '🏹', crest: 'visor', title: '啼声锁猎，隔墙穿翎',
     light: '#93c5fd', main: '#2563eb', dark: '#1e3a8a', headDark: '#1d4ed8',
     glow: 'rgba(59, 130, 246, 0.72)', spine: 'rgba(59, 130, 246, 0.36)', spineCore: 'rgba(147, 197, 253, 0.45)',
     eye: '#fef08a', radarStroke: 'rgba(96, 165, 250, 0.95)', radarFill: 'rgba(30, 58, 138, 0.85)',
   }),
   Object.freeze({
     idx: 2, id: 'amber_shield', name: '旋龟', skill: 'shield', basicWallPierce: false,
-    role: 'warrior', roleLabel: '战士', roleIcon: '⚔️', crest: 'crown', title: '负山护阵 · 披甲反射',
+    role: 'warrior', roleLabel: '战士', roleIcon: '⚔️', crest: 'crown', title: '负山护阵，披甲反射',
     light: '#fef08a', main: '#f59e0b', dark: '#92400e', headDark: '#b45309',
     glow: 'rgba(245, 158, 11, 0.72)', spine: 'rgba(245, 158, 11, 0.36)', spineCore: 'rgba(254, 240, 138, 0.45)',
     eye: '#fffbeb', radarStroke: 'rgba(250, 204, 21, 0.95)', radarFill: 'rgba(120, 53, 15, 0.85)',
   }),
   Object.freeze({
     idx: 3, id: 'emerald_ghost', name: '狰', skill: 'ghost', basicWallPierce: false,
-    role: 'assassin', roleLabel: '刺客', roleIcon: '🗡️', crest: 'fangs', title: '五尾合刃 · 穿身回击',
+    role: 'assassin', roleLabel: '刺客', roleIcon: '🗡️', crest: 'fangs', title: '五尾合刃，穿身回击',
     light: '#6ee7b7', main: '#10b981', dark: '#064e3b', headDark: '#047857',
     glow: 'rgba(16, 185, 129, 0.72)', spine: 'rgba(16, 185, 129, 0.36)', spineCore: 'rgba(110, 231, 183, 0.45)',
     eye: '#fef08a', radarStroke: 'rgba(52, 211, 153, 0.95)', radarFill: 'rgba(6, 78, 59, 0.85)',
   }),
   Object.freeze({
     idx: 4, id: 'glacier_frost', name: '应龙', skill: 'frost', basicWallPierce: false,
-    role: 'mage', roleLabel: '法师', roleIcon: '🔮', crest: 'crystal', title: '引水成川 · 行雨退敌',
+    role: 'mage', roleLabel: '法师', roleIcon: '🔮', crest: 'crystal', title: '引水成川，行雨退敌',
     light: '#bae6fd', main: '#38bdf8', dark: '#0369a1', headDark: '#0284c7',
     glow: 'rgba(56, 189, 248, 0.72)', spine: 'rgba(56, 189, 248, 0.36)', spineCore: 'rgba(186, 230, 253, 0.45)',
     eye: '#fef08a', radarStroke: 'rgba(56, 189, 248, 0.95)', radarFill: 'rgba(3, 105, 161, 0.85)',
   }),
   Object.freeze({
     idx: 5, id: 'ember_blaze', name: '毕方', skill: 'blaze', basicWallPierce: true,
-    role: 'mage', roleLabel: '法师', roleIcon: '🔮', crest: 'horns', title: '独足布火 · 飞翎引燃',
+    role: 'mage', roleLabel: '法师', roleIcon: '🔮', crest: 'horns', title: '独足布火，飞翎引燃',
     light: '#fed7aa', main: '#f97316', dark: '#9a3412', headDark: '#c2410c',
     glow: 'rgba(249, 115, 22, 0.72)', spine: 'rgba(249, 115, 22, 0.36)', spineCore: 'rgba(254, 215, 170, 0.45)',
     eye: '#fef08a', radarStroke: 'rgba(251, 146, 60, 0.95)', radarFill: 'rgba(124, 45, 18, 0.85)',
   }),
   Object.freeze({
     idx: 6, id: 'coral_pulse', name: '夔', skill: 'pulse', basicWallPierce: true,
-    role: 'warrior', roleLabel: '战士', roleIcon: '⚔️', crest: 'spikes', title: '独足跃起 · 合鼓震地',
+    role: 'warrior', roleLabel: '战士', roleIcon: '⚔️', crest: 'spikes', title: '独足跃起，合鼓震地',
     light: '#fecdd3', main: '#fb7185', dark: '#9f1239', headDark: '#be123c',
     glow: 'rgba(251, 113, 133, 0.72)', spine: 'rgba(251, 113, 133, 0.36)', spineCore: 'rgba(254, 205, 211, 0.45)',
     eye: '#fef08a', radarStroke: 'rgba(253, 164, 175, 0.95)', radarFill: 'rgba(136, 19, 55, 0.85)',
   }),
   Object.freeze({
     idx: 7, id: 'indigo_decoy', name: '九尾狐', skill: 'decoy', basicWallPierce: true,
-    role: 'assassin', roleLabel: '刺客', roleIcon: '🗡️', crest: 'twin', title: '真身驱退 · 狐影牵引',
+    role: 'assassin', roleLabel: '刺客', roleIcon: '🗡️', crest: 'twin', title: '真身驱退，狐影牵引',
     light: '#99f6e4', main: '#14b8a6', dark: '#134e4a', headDark: '#0f766e',
     glow: 'rgba(20, 184, 166, 0.72)', spine: 'rgba(20, 184, 166, 0.36)', spineCore: 'rgba(153, 246, 228, 0.45)',
     eye: '#fde047', radarStroke: 'rgba(45, 212, 191, 0.95)', radarFill: 'rgba(19, 78, 74, 0.85)',
   }),
   Object.freeze({
     idx: 8, id: 'lime_barrage', name: '文鳐鱼', skill: 'barrage', basicWallPierce: false,
-    role: 'marksman', roleLabel: '射手', roleIcon: '🏹', crest: 'plume', title: '出水远跃 · 贴身散射',
+    role: 'marksman', roleLabel: '射手', roleIcon: '🏹', crest: 'plume', title: '出水远跃，贴身散射',
     light: '#d9f99d', main: '#84cc16', dark: '#3f6212', headDark: '#4d7c0f',
     glow: 'rgba(132, 204, 22, 0.72)', spine: 'rgba(132, 204, 22, 0.36)', spineCore: 'rgba(217, 249, 157, 0.45)',
     eye: '#fef08a', radarStroke: 'rgba(163, 230, 53, 0.95)', radarFill: 'rgba(63, 98, 18, 0.85)',
   }),
   Object.freeze({
     idx: 9, id: 'gold_greed', name: '鹿蜀', skill: 'greed', basicWallPierce: true,
-    role: 'support', roleLabel: '辅助', roleIcon: '✨', crest: 'halo', title: '长歌疗伤 · 同伴传唱',
+    role: 'support', roleLabel: '辅助', roleIcon: '✨', crest: 'halo', title: '长歌疗伤，同伴传唱',
     light: '#fef9c3', main: '#eab308', dark: '#713f12', headDark: '#a16207',
     glow: 'rgba(234, 179, 8, 0.72)', spine: 'rgba(234, 179, 8, 0.36)', spineCore: 'rgba(254, 249, 195, 0.45)',
     eye: '#ffffff', radarStroke: 'rgba(250, 204, 21, 0.95)', radarFill: 'rgba(113, 63, 18, 0.85)',
+  }),
+  ...BEAST_ARTS.map(({ name, skill, role, crest, title, main, light, dark }, index) => {
+    const { name: roleLabel, icon: roleIcon } = SKILL_ROLES[role];
+    return {
+      idx: 10 + index, id: skill, name, skill, role, roleLabel, roleIcon, basicWallPierce: false,
+      crest, title, main, light, dark, headDark: dark, glow: main + 'bb', spine: main + '5c',
+      spineCore: light + '72', eye: light, radarStroke: main, radarFill: dark,
+    };
   }),
 ];
 
@@ -173,6 +209,7 @@ export const HERO_ROSTER = Object.freeze(
   HERO_ROSTER_BASE.map((hero) => Object.freeze({
     ...hero,
     skills: HERO_KITS[hero.skill],
+    attack: basicAttack(hero),
   }))
 );
 
@@ -197,5 +234,5 @@ export function getHeroMaxHp(heroIdx, totalLen = 5, coreMod = null) {
 }
 
 export function portraitPosition(index) {
-  return (index % 5) * 25 + '% ' + Math.floor(index / 5) * 100 + '%';
+  return (index % 5) * 25 + '% ' + Math.floor(index / 5) * 100 / 3 + '%';
 }

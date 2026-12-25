@@ -1,19 +1,10 @@
 // Five columns in stable save-game order. Do not block the first frame on art.
-export let artRevision = 0;
-const atlasNumber = new Map();
+import { SpriteSheet, sheetReady as ready } from './sprite-sheet.js';
 
-function loadSheet(url) {
-  if (typeof Image === 'undefined') return null;
-  const image = new Image();
-  image.onload = () => artRevision++;
-  atlasNumber.set(image, atlasNumber.size);
-  image.src = url.href;
-  return image;
-}
+export { artRevision } from './sprite-sheet.js';
 
-const spirits = loadSheet(new URL('../../spirits.webp', import.meta.url));
-const portraits = loadSheet(new URL('../../pilots.webp', import.meta.url));
-const ready = sheet => Boolean(sheet?.complete && sheet.naturalWidth);
+const spirits = new SpriteSheet(new URL('../../spirits.webp?v=146', import.meta.url));
+const portraits = new SpriteSheet(new URL('../../pilots.webp?v=146', import.meta.url), { shared: true });
 
 // A camera can show a dozen large atlases. Keep only recently drawn
 // cells, at source resolution. The pixel budget includes colour and alpha,
@@ -31,7 +22,7 @@ export function releaseTiles() {
 }
 
 function tileFor(sheet, x, y, size) {
-  const key = atlasNumber.get(sheet) + '/' + x + '/' + y + '/' + size;
+  const key = sheet.id + '/' + x + '/' + y + '/' + size;
   let image = cells.get(key);
   if (image) {
     cells.delete(key);
@@ -51,7 +42,7 @@ function tileFor(sheet, x, y, size) {
         buffers.set(size, buffer);
       }
       if (buffer.isContextLost?.()) throw new Error('Canvas 2D context lost');
-      buffer.drawImage(sheet, x, y, size, size, 0, 0, size, size);
+      buffer.drawImage(sheet.source, x, y, size, size, 0, 0, size, size);
       // Transfer leaves the buffer transparent for its next frame.
       image = buffer.canvas.transferToImageBitmap();
       pixels += size * size;
@@ -69,39 +60,91 @@ function tileFor(sheet, x, y, size) {
 function stamp(ctx, sheet, x, y, size, left, top, w, h) {
   const image = canCrop && tileFor(sheet, x, y, size);
   if (image) ctx.drawImage(image, left, top, w, h);
-  else ctx.drawImage(sheet, x, y, size, size, left, top, w, h);
+  else ctx.drawImage(sheet.source, x, y, size, size, left, top, w, h);
 }
 
 function drawCell(ctx, sheet, index, radius) {
-  const side = sheet.naturalWidth / 5;
-  ctx.drawImage(sheet, (index % 5) * side, Math.floor(index / 5) * side,
+  const side = sheet.width / 5;
+  ctx.drawImage(sheet.source, (index % 5) * side, Math.floor(index / 5) * side,
     side, side, -radius, -radius, radius * 2, radius * 2);
 }
 
 // Real orthographic renders of articulated figures. Rows run from north
 // through east to south. The other half of the compass mirrors on the x axis.
-// The ten playable rigs also have anticipation, extension, compression,
-// recovery and six narrow strips of shadows. Wilds keep the original layout.
-const figures = [
-  loadSheet(new URL('../../art/scarlet-bird.webp?v=145', import.meta.url)),
-  loadSheet(new URL('../../art/horned-eagle.webp?v=145', import.meta.url)),
-  loadSheet(new URL('../../art/shield-turtle.webp?v=145', import.meta.url)),
-  loadSheet(new URL('../../art/five-tails.webp?v=145', import.meta.url)),
-  loadSheet(new URL('../../art/rain-dragon.webp?v=145', import.meta.url)),
-  loadSheet(new URL('../../art/fire-crane.webp?v=145', import.meta.url)),
-  loadSheet(new URL('../../art/thunder-bull.webp?v=145', import.meta.url)),
-  loadSheet(new URL('../../art/nine-tails.webp?v=145', import.meta.url)),
-  loadSheet(new URL('../../art/flying-fish.webp?v=145', import.meta.url)),
-  loadSheet(new URL('../../art/striped-horse.webp?v=145', import.meta.url)),
-  loadSheet(new URL('../../art/torch-dragon.webp', import.meta.url)),
-  loadSheet(new URL('../../art/winged-tiger.webp', import.meta.url)),
+// The current match uses ten of the twenty large atlases. Do not fetch
+// or retain all of them when browsing the roster or trying a different kit.
+const figureUrls = [
+  new URL('../../art/scarlet-bird.webp?v=146', import.meta.url),
+  new URL('../../art/horned-eagle.webp?v=146', import.meta.url),
+  new URL('../../art/shield-turtle.webp?v=146', import.meta.url),
+  new URL('../../art/five-tails.webp?v=146', import.meta.url),
+  new URL('../../art/rain-dragon.webp?v=146', import.meta.url),
+  new URL('../../art/fire-crane.webp?v=146', import.meta.url),
+  new URL('../../art/thunder-bull.webp?v=146', import.meta.url),
+  new URL('../../art/nine-tails.webp?v=146', import.meta.url),
+  new URL('../../art/flying-fish.webp?v=146', import.meta.url),
+  new URL('../../art/striped-horse.webp?v=146', import.meta.url),
+  new URL('../../art/stone-crow.webp?v=146', import.meta.url),
+  new URL('../../art/quill-boar.webp?v=146', import.meta.url),
+  new URL('../../art/nine-heads.webp?v=146', import.meta.url),
+  new URL('../../art/twin-serpent.webp?v=146', import.meta.url),
+  new URL('../../art/gate-tiger.webp?v=146', import.meta.url),
+  new URL('../../art/flood-stag.webp?v=146', import.meta.url),
+  new URL('../../art/coil-leopard.webp?v=146', import.meta.url),
+  new URL('../../art/tiger-horse.webp?v=146', import.meta.url),
+  new URL('../../art/dancing-sun.webp?v=146', import.meta.url),
+  new URL('../../art/horned-fox.webp?v=146', import.meta.url),
 ];
-const scenery = loadSheet(new URL('../../art/valley.webp?v=143', import.meta.url));
-const shadows = loadSheet(new URL('../../art/sun-cast.webp?v=145', import.meta.url));
-const temples = loadSheet(new URL('../../art/sanctuaries.webp?v=143', import.meta.url));
+const figures = new Map();
+const wilds = {
+  tyrant: new SpriteSheet(new URL('../../art/torch-dragon.webp', import.meta.url)),
+  overlord: new SpriteSheet(new URL('../../art/winged-tiger.webp', import.meta.url)),
+};
+
+function dropFigure(id) {
+  const sheets = figures.get(id);
+  sheets.base.release();
+  sheets.turns.release();
+  figures.delete(id);
+}
+
+export function releaseFigures() {
+  for (const id of figures.keys()) dropFigure(id);
+  releaseTiles();
+}
+
+function loadFigure(id) {
+  if (!Number.isInteger(id)) return wilds[id];
+  if (!figureUrls[id]) return null;
+  let sheet = figures.get(id);
+  if (!sheet) {
+    if (figures.size >= 10) dropFigure(figures.keys().next().value);
+    const url = figureUrls[id];
+    sheet = {
+      base: new SpriteSheet(url, { deferred: true }),
+      turns: new SpriteSheet(new URL(url.href.replace('/art/', '/art/turns/')), { deferred: true }),
+    };
+  } else {
+    figures.delete(id);
+  }
+  figures.set(id, sheet);
+  return sheet;
+}
+
+export function prepareFigures(mechs, local) {
+  const roster = new Set(mechs.map(actor => actor.heroIdx));
+  for (const id of figures.keys()) if (!roster.has(id)) dropFigure(id);
+  const own = loadFigure(local.heroIdx);
+  own?.base.prepare();
+  own?.turns.prepare();
+}
+
+const scenery = new SpriteSheet(new URL('../../art/valley.webp?v=146', import.meta.url));
+const shadows = new SpriteSheet(new URL('../../art/sun-cast.webp?v=146', import.meta.url));
+const temples = new SpriteSheet(new URL('../../art/sanctuaries.webp?v=143', import.meta.url));
 
 export function terrainSheet() {
-  return ready(scenery) ? scenery : null;
+  return ready(scenery) ? scenery.source : null;
 }
 
 const floor = building => building.kind === 'base' ? 0 : building.role === 'inner' ? 2 : 1;
@@ -110,7 +153,7 @@ const floor = building => building.kind === 'base' ? 0 : building.role === 'inne
 // These stamps lie flat on the ground, before the camera stands a body up.
 export function drawBuildingShadow(ctx, team, building) {
   if (!ready(shadows) || !ready(temples)) return;
-  const s = shadows.naturalWidth / 3;
+  const s = shadows.width / 3;
   const ruined = building.destroyed || building.hp <= 0;
   const a = ctx.globalAlpha;
   ctx.globalAlpha *= ruined ? .25 : .39;
@@ -121,17 +164,17 @@ export function drawBuildingShadow(ctx, team, building) {
 
 export function drawSmallShadow(ctx, x, y, row, pose, turned) {
   if (!ready(shadows) || !ready(props)) return;
-  const s = shadows.naturalWidth / 12;
+  const s = shadows.width / 12;
   const a = ctx.globalAlpha;
   ctx.globalAlpha *= .41;
-  stamp(ctx, shadows, (pose + (turned ? 6 : 0)) * s, shadows.naturalWidth + (row - 2) * s,
+  stamp(ctx, shadows, (pose + (turned ? 6 : 0)) * s, shadows.width + (row - 2) * s,
     s, x - 68, y - 68, 160, 160);
   ctx.globalAlpha = a;
 }
 
 export function drawSanctuary(ctx, team, building, ruined) {
   if (!ready(temples)) return false;
-  const s = temples.naturalWidth / 3;
+  const s = temples.width / 3;
   const row = floor(building);
   stamp(ctx, temples, (ruined ? 2 : team) * s, row * s, s, -150, -202, 300, 300);
   return true;
@@ -141,33 +184,53 @@ function facingRow(angle, half) {
   return Math.round(half + Math.asin(Math.sin(angle)) * 2 * half / Math.PI);
 }
 
-// Sun direction is fixed in the scene. Each pose has its own two projections
-// on the ground so turning the figure never mirrors its cast shadow.
-export function drawSunShadow(ctx, id, angle, pose, size, height) {
-  const sheet = figures[id];
-  if (id >= 10 || !ready(sheet)) return;
-  const tile = sheet.naturalWidth / 36;
-  const i = facingRow(angle, 4) * 24 + (Math.cos(angle) < 0 ? 12 : 0) + pose;
+// The second sheet contains nine poses looking each way. Mirroring
+// swaps the two neck joints, but the sun still shines from the same side.
+function figureFrame(id, angle, pose, turn) {
+  const sheets = loadFigure(id);
+  const beast = Number.isInteger(id);
+  const looking = beast && turn && ready(sheets?.turns);
+  if (turn && !looking) angle += turn * Math.PI / 4;
+  const flip = Math.cos(angle) < 0;
+  if (looking) {
+    if (pose > 8) pose = pose === 10 ? 7 : 0;
+    if (flip ? turn < 0 : turn > 0) pose += 9;
+  }
+  return {
+    sheet: !beast ? sheets : looking ? sheets.turns : sheets?.base,
+    cols: !beast ? 8 : looking ? 18 : 12,
+    row: facingRow(angle, beast ? 4 : 3), pose, flip,
+  };
+}
+
+export function drawSunShadow(ctx, id, angle, pose, size, height, turn = 0) {
+  if (!Number.isInteger(id)) return;
+  const frame = figureFrame(id, angle, pose, turn);
+  const { sheet, cols, row, flip } = frame;
+  if (!ready(sheet)) return;
+  const across = cols * 3;
+  const tile = sheet.width / across;
+  const i = (row * 2 + Number(flip)) * cols + frame.pose;
   const alpha = ctx.globalAlpha;
   ctx.globalAlpha *= .45 / (1 + height / 120);
-  stamp(ctx, sheet, (i % 36) * tile, (27 + Math.floor(i / 36)) * tile, tile,
+  stamp(ctx, sheet, (i % across) * tile, (27 + Math.floor(i / across)) * tile, tile,
     -82 * size + height * .46, -82 * size + height * .43, 184 * size, 184 * size);
   ctx.globalAlpha = alpha;
 }
 
-export function drawFigure(ctx, id, angle, pose, scale = 1) {
-  const sheet = figures[id];
-  const row = facingRow(angle, id < 10 ? 4 : 3);
+export function drawFigure(ctx, id, angle, pose, scale = 1, turn = 0) {
+  const frame = figureFrame(id, angle, pose, turn);
+  const { sheet, cols, row, flip } = frame;
   const size = 152 * scale;
   ctx.save();
-  if (Math.cos(angle) < 0) ctx.scale(-1, 1);
+  if (flip) ctx.scale(-1, 1);
   if (ready(sheet)) {
-    const cell = sheet.naturalWidth / (id < 10 ? 12 : 8);
-    stamp(ctx, sheet, pose * cell, row * cell, cell,
+    const cell = sheet.width / cols;
+    stamp(ctx, sheet, frame.pose * cell, row * cell, cell,
       -size * .5, -94 * scale, size, size);
   } else if (ready(spirits)) {
     ctx.translate(0, -20);
-    drawCell(ctx, spirits, id < 10 ? id : id === 10 ? 4 : 3, 41 * scale);
+    drawCell(ctx, spirits, Number.isInteger(id) ? id : id === 'tyrant' ? 4 : 3, 76 * scale);
   } else {
     ctx.beginPath();
     ctx.moveTo(22, -16);
@@ -230,11 +293,11 @@ export class SpriteAtlas {
 
 // Terrain embellishments and units have the same camera and foot pivot as
 // the arena. Two rows of large props sit above the four marching figures.
-const props = loadSheet(new URL('../../art/shrines.webp?v=143', import.meta.url));
+const props = new SpriteSheet(new URL('../../art/shrines.webp?v=143', import.meta.url));
 
 export function drawProp(ctx, id, size = 1) {
   if (!ready(props)) return false;
-  const tile = props.naturalWidth / 3;
+  const tile = props.width / 3;
   const side = 256 * size;
   stamp(ctx, props, id % 3 * tile, Math.floor(id / 3) * tile, tile,
     -side * .5, -side * .5 - 24 * size, side, side);
@@ -243,7 +306,7 @@ export function drawProp(ctx, id, size = 1) {
 
 export function drawSmallFigure(ctx, row, pose) {
   if (!ready(props)) return false;
-  const tile = props.naturalWidth / 6;
+  const tile = props.width / 6;
   stamp(ctx, props, pose * tile, row * tile, tile, -64, -88, 128, 128);
   return true;
 }

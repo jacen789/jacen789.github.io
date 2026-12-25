@@ -91,7 +91,21 @@ export function getFrostRadius(mech) {
 }
 
 // Rain belongs to the terrain. It also helps an opponent counter the dragon.
+export function zoneContains(zone, point) {
+  return zone.delay <= 0 && zone.life > 0 &&
+    (zone.x - point.x) ** 2 + (zone.y - point.y) ** 2 <= zone.radius * zone.radius;
+}
+
+// A temporary shore always wins over water, including rain cast later.
+// Neither team's boots, shots or pathfinding treat a shoal as a wall.
 export function isOnWater(world, target) {
+  let flooded = false;
+  for (const zone of world?.zones || []) {
+    if (!zoneContains(zone, target)) continue;
+    if (zone.kind === 'bank' || zone.kind === 'dry') return false;
+    if (zone.kind === 'flood' || zone.kind === 'marsh') flooded = true;
+  }
+  if (flooded) return true;
   if (isInRiver(target.x, target.y)) return true;
   for (const stream of world?.streams || []) {
     if (stream.life > 0 && pointToSegmentDistSq(target.x, target.y,
@@ -263,13 +277,14 @@ export function dashRange(world, caster, skill) {
 }
 
 export function hasLandingImpact(skill) {
-  return skill?.kind === 'dash_nova' || (skill?.kind === 'team_haste' && skill.pulseRadius > 0);
+  return skill?.impact || skill?.kind === 'dash_nova' || (skill?.kind === 'team_haste' && skill.pulseRadius > 0);
 }
 
 // Preview and combat must agree even when a push starts in rain, grazes a
 // wall or ends against an intact tower. No side effects during aiming.
 export function predictKnockback(world, mech, source, strength, radius, viewer = null, departing = null) {
   if (mech.ownSkill === 'shield' && mech.shieldTimer > 0) return null;
+  if (world?.zones?.some(z => z.kind === 'ward' && z.team === mech.team && zoneContains(z, mech))) return null;
   let nearest = mech;
   const hdx = mech.x - source.x;
   const hdy = mech.y - source.y;

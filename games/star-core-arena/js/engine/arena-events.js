@@ -1,11 +1,7 @@
-import { SKILL_CONFIG, WORLD_W, WORLD_H } from '../core/constants.js';
+import { ARENA_PORTALS } from '../core/constants.js';
 
-// Fixed crossings between the two jungles, clear of camps and roads.
 export function spawnPortals(world) {
-  world.portals = [
-    { id: 0, x: 965, y: 820, r: SKILL_CONFIG.portalR, cd: 0, color: '#22d3ee' },
-    { id: 1, x: WORLD_W - 965, y: WORLD_H - 820, r: SKILL_CONFIG.portalR, cd: 0, color: '#f59e0b' },
-  ];
+  world.portals = ARENA_PORTALS.map(site => ({ ...site, cd: 0 }));
 }
 
 export function stepWorldVFX(world, dt) {

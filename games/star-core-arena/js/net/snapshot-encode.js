@@ -7,14 +7,18 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
+import { hasSiegeWave, isTankingTower, lockHeat, towerShotDue } from '../core/siege.js';
 import { clamp } from '../core/math.js';
 import { projectileHeight } from '../core/valley.js';
 import { getMechLength } from '../engine/unit.js';
 import {
+  TOWER_TANKING,
+  TOWER_WAVE,
+  TOWER_SHOT_DUE,
   r2,
   rnd,
   sampleBodyFlat,
-  styleToCode,
+  arrowMeta,
   timersOf,
   flatPoints,
 } from './codec.js';
@@ -63,18 +67,22 @@ function encodeStructMeta(world) {
   for (let i = 0; i < (structs?.length || 0); i++) {
     const s = structs[i];
     if (!s || s.destroyed) continue;
-    const heat = s.targetHeatStacks || 0;
+    const heat = lockHeat(s);
     const locked = s.lockedTargetId;
-    if (heat <= 0 && !locked) continue;
-    let lockTag = 255;
+    const tank = isTankingTower(world, s) ? TOWER_TANKING : 0;
+    const wave = s.kind === 'turret' && hasSiegeWave(s, world.minions) ? TOWER_WAVE : 0;
+    if (heat <= 0 && !locked && !tank && !wave) continue;
+    let lockTag = 255, shot = 0;
     if (locked) {
       // The host calls a guest remote_N. Every guest calls itself player_N.
       // An AI substitute can retain the old ID, so read the actual occupant.
-      const pid = world.getMechById?.(locked)?.playerId;
+      const target = world.getMechById?.(locked);
+      const pid = target?.playerId;
+      if (towerShotDue(s, target, world.stepSeconds)) shot = TOWER_SHOT_DUE;
       lockTag = Number.isInteger(pid) && pid >= 0 && pid < MAX_ARENA_MECHS
         ? pid : String(locked).startsWith('wave_') ? 253 : 254;
     }
-    out.push(i, clamp(heat, 0, 15), lockTag, rnd(s.lockX), rnd(s.lockY));
+    out.push(i, clamp(heat, 0, 15) | tank | wave | shot, lockTag, rnd(s.lockX), rnd(s.lockY));
   }
   return out;
 }
@@ -113,7 +121,7 @@ export function prepareBroadcastContext(world, opts = {}) {
     ? [rnd(world.portals[0].x), rnd(world.portals[0].y), rnd(world.portals[1].x), rnd(world.portals[1].y), r2(world.portals[0].cd)]
     : [];
   const ar = (world.barrageArrows || []).slice(-64).flatMap((a) => {
-    const packedMeta = ((a.ownerIdx ?? 2) & 0x0f) | (((a.ownerTeam ?? 1) & 1) << 4) | ((styleToCode(a.style) & 7) << 5);
+    const packedMeta = arrowMeta(a);
     return [rnd(a.x), rnd(a.y), r2(a.angle), packedMeta];
   });
   const sn = (world.sniperBeams || []).slice(-6).flatMap((b) => {
@@ -144,13 +152,18 @@ function motionOf(m) {
   if (m.dashTimer > 0) {
     const motion = { action: 'dash', time: Math.max(.01, r2(m.dashTimer)) };
     if (m.landing) {
-      const { x, y, radius, charged } = m.landing;
+      const { x, y, radius, charged, skill } = m.landing;
       motion.landing = { x: rnd(clamp(x, 0, WORLD_W)), y: rnd(clamp(y, 0, WORLD_H)), radius, charged: !!charged };
+      if (skill?.aim) motion.landing.slot = skill.slot;
     }
     if (m.shortGlide) motion.short = true;
     return motion;
   }
-  if (m.castAnimTimer > 0) return { action: 'cast', time: Math.max(.01, r2(m.castAnimTimer)) };
+  if (m.castAnimTimer > 0) {
+    const motion = { action: 'cast', time: Math.max(.01, r2(m.castAnimTimer)) };
+    if (Number.isFinite(m.castAimAngle)) motion.aim = r4(m.castAimAngle);
+    return motion;
+  }
   if (m.attackAnimTimer > 0) return { action: 'attack', time: Math.max(.01, r2(m.attackAnimTimer)), aim: r4(m.attackAimAngle) };
 }
 
@@ -240,7 +253,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
       k: s.kills || 0,
       st: r2(s.voltStunTimer || 0),
       cb: s.id === world.localMechId ? (world.comboCount || 0) : (st?.comboCount || s.streak || 0),
-      rm: (s.heroIdx ?? 0) & 0x0f,
+      rm: s.heroIdx ?? 0,
       cm: cleanMod(s.coreMod),
     };
   };
@@ -337,6 +350,11 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     z: zones,
     // Only footprints and time remaining cross the wire. The moving
     // crest's hit ledger and the identity of the prey stay on the host.
+    areas: (world.zones || []).map(z => ({
+      artId: z.artId, kind: z.kind, x: rnd(z.x), y: rnd(z.y), team: z.team, radius: z.radius,
+      delay: z.delay > 0 ? Math.max(.01, r2(z.delay)) : 0,
+      life: Math.max(.01, r2(z.life)), maxLife: r2(z.maxLife),
+    })),
     streams: (world.streams || []).map(s => ({
       x1: rnd(s.x1), y1: rnd(s.y1), x2: rnd(s.x2), y2: rnd(s.y2),
       life: Math.max(.01, r2(s.life)), radius: s.radius, team: s.team, moving: s.remaining > 0,
@@ -367,7 +385,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
           ml: dc.maxLife || 5,
         })),
     ar: shared ? shared.ar : (world.barrageArrows || []).slice(-64).flatMap((a) => {
-      const packedMeta = ((a.ownerIdx ?? 2) & 0x0f) | (((a.ownerTeam ?? 1) & 1) << 4) | ((styleToCode(a.style) & 7) << 5);
+      const packedMeta = arrowMeta(a);
       return [rnd(a.x), rnd(a.y), r4(a.angle), packedMeta];
     }),
     sn: shared ? shared.sn : (world.sniperBeams || []).slice(-6).flatMap((b) => {

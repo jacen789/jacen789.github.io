@@ -73,10 +73,16 @@ test('Base Crystal destruction ends match cleanly while hero kills start Fountai
 
   const redTurret = getTeamTurret(world, 1);
   const redBase = getTeamBase(world, 1);
-  damageStructure(world, redTurret, 5000, local.id);
+  Object.assign(local, { x: redTurret.x - 150, y: redTurret.y + 150 });
+  const redTurretWave = { alive: true, x: local.x, y: local.y, team: local.team };
+  world.minions.push(redTurretWave);
+  assert.ok(damageStructure(world, redTurret, 5000, local.id).destroyed);
   damageStructure(world, redBase, 50000, local.id);
   assert.equal(world.state, 'playing', 'an intact inner tower still protects the jade');
-  damageStructure(world, getTeamTurret(world, 1), 5000, local.id);
+  const redTurretInner = getTeamTurret(world, 1);
+  Object.assign(local, { x: redTurretInner.x - 135, y: redTurretInner.y + 135 });
+  Object.assign(redTurretWave, { x: local.x, y: local.y });
+  assert.ok(damageStructure(world, redTurretInner, 5000, local.id).destroyed);
   damageStructure(world, redBase, 5000, local.id);
   assert.equal(world.state, 'gameover');
   assert.equal(world.gameoverVictory, true);
@@ -92,8 +98,14 @@ test('Base Crystal destruction ends match cleanly while hero kills start Fountai
 
   const blueTurret = getTeamTurret(world2, 0);
   const blueBase = getTeamBase(world2, 0);
-  damageStructure(world2, blueTurret, 5000, bot2.id);
-  damageStructure(world2, getTeamTurret(world2, 0), 5000, bot2.id);
+  Object.assign(bot2, { x: blueTurret.x + 150, y: blueTurret.y - 150 });
+  const blueTurretWave = { alive: true, x: bot2.x, y: bot2.y, team: bot2.team };
+  world2.minions.push(blueTurretWave);
+  assert.ok(damageStructure(world2, blueTurret, 5000, bot2.id).destroyed);
+  const blueTurretInner = getTeamTurret(world2, 0);
+  Object.assign(bot2, { x: blueTurretInner.x + 135, y: blueTurretInner.y - 135 });
+  Object.assign(blueTurretWave, { x: bot2.x, y: bot2.y });
+  assert.ok(damageStructure(world2, blueTurretInner, 5000, bot2.id).destroyed);
   damageStructure(world2, blueBase, 5000, bot2.id);
   assert.equal(world2.state, 'gameover');
   assert.equal(world2.gameoverVictory, false);
@@ -259,7 +271,7 @@ test('processNetEvents formats team-kill popup and normalized killFeed shape for
 
   processNetEvents(ctrl, [
     { id: 1, k: 'kill', killer: 1, victim: 'opp', x: 500, y: 500, combo: 2 },
-    { id: 2, k: 'fx', fx: 'botKill', who: -1, x: 400, y: 400, c: (1 << 4) | 2 },
+    { id: 2, k: 'fx', fx: 'botKill', who: -1, x: 400, y: 400, c: { killerHeroIdx: 19, killerTeam: 1, victimHeroIdx: 18, victimTeam: 0 } },
   ]);
 
   const killPopup = world.popups.find((p) => p.text.includes('击杀对手'));
