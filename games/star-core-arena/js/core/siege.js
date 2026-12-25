@@ -95,12 +95,17 @@ export function towerApproach(world, tower, pilot) {
   if (!behind && onRoad) return null;
   if (d2 <= (tower.attackRange + WAIT_MARGIN) ** 2 || (d2 <= TOWER_APPROACH_RANGE ** 2 && towerCover(world, tower))) {
     // At close range use the nearby road edge unless a ridge separates
-    // us from it and sends us under the gun behind the one we want.
-    if (!behind || onRoad) return null;
-    const overlapped = world.structures.some(s => s !== tower && !s.destroyed && s.team === tower.team &&
-      (s.x - tower.x) ** 2 + (s.y - tower.y) ** 2 <= (s.attackRange + tower.attackRange) ** 2);
-    if (!overlapped || !lineBlockedByWalls(pilot.x, pilot.y, tower.x, tower.y,
-      world.obstacles || ARENA_OBSTACLES, HEAD_R - .01)) return null;
+    // us from it or we still need to reach the road before waiting.
+    if (onRoad) return null;
+    const blocked = lineBlockedByWalls(pilot.x, pilot.y, tower.x, tower.y,
+      world.obstacles || ARENA_OBSTACLES, HEAD_R - .01);
+    if (!behind) {
+      if (!blocked && towerCover(world, tower)) return null;
+    } else {
+      const overlapped = world.structures.some(s => s !== tower && !s.destroyed && s.team === tower.team &&
+        (s.x - tower.x) ** 2 + (s.y - tower.y) ** 2 <= (s.attackRange + tower.attackRange) ** 2);
+      if (!overlapped || !blocked) return null;
+    }
   }
   return lanePoint(tower.lane, pilot.team, along - tower.attackRange - 60);
 }
@@ -181,9 +186,12 @@ export function waitForCover(world, tower, pilot, { lead = false, rejoining = fa
   if (lead && pilot.hp > pilot.maxHp * .62 && !lockHeat(tower) &&
       !wave && !world.minions?.some(u => u.team === pilot.team && u.alive && u.lane === tower.lane &&
         Math.hypot(tower.x - u.x, tower.y - u.y) <= tower.attackRange + 330)) return null;
-  if (edge >= 36 && !world.structures.some(s =>
-    s !== tower && !s.destroyed && s.team !== pilot.team && inTowerRing(s, pilot)
-  )) return { angle: Math.atan2(dy, dx), throttle: 0 };
+  const inOtherRing = world.structures.some(s =>
+    s !== tower && !s.destroyed && s.team !== pilot.team && inTowerRing(s, pilot));
+  if (edge >= 36 && !inOtherRing) {
+    return onTowerRoad(tower, pilot) ? { angle: Math.atan2(dy, dx), throttle: 0 } : null;
+  }
+  if (rejoining && edge > HEAD_R && !locked && !inOtherRing) return null;
   return { angle: retreatBearing(world, tower, pilot, Math.atan2(-dy, -dx)), throttle: 1 };
 }
 

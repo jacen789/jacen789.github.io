@@ -5,7 +5,32 @@ import { CANVAS_H, CANVAS_W, THUMB_OCCLUSION_ZONES } from '../core/constants.js'
 import { clamp } from '../core/math.js';
 import { roundRectPath } from './nameplate.js';
 
-function drawRadarMarker(ctx, wx, wy, camX, camY, zoom, strokeColor, fillColor, kind = 'enemy', canvasW = CANVAS_W, canvasH = CANVAS_H) {
+function pullClearOfHud(cx, cy, dx, dy, scale, hudBounds, pad = 22) {
+  if (!Array.isArray(hudBounds) || hudBounds.length === 0) return scale;
+  let s = scale;
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < hudBounds.length; i++) {
+      const b = hudBounds[i];
+      if (!b || !(b.w > 0) || !(b.h > 0)) continue;
+      const rx = cx + dx * s;
+      const ry = cy + dy * s;
+      const x0 = b.x - pad;
+      const x1 = b.x + b.w + pad;
+      const y0 = b.y - pad;
+      const y1 = b.y + b.h + pad;
+      if (rx <= x0 || rx >= x1 || ry <= y0 || ry >= y1) continue;
+      let cand = 0;
+      if (dx > 1 && cx < x0) cand = Math.max(cand, (x0 - cx) / dx);
+      else if (dx < -1 && cx > x1) cand = Math.max(cand, (x1 - cx) / dx);
+      if (dy > 1 && cy < y0) cand = Math.max(cand, (y0 - cy) / dy);
+      else if (dy < -1 && cy > y1) cand = Math.max(cand, (y1 - cy) / dy);
+      if (cand > 0 && cand < s) s = cand;
+    }
+  }
+  return Math.max(64 / Math.max(1, Math.hypot(dx, dy)), s);
+}
+
+function drawRadarMarker(ctx, wx, wy, camX, camY, zoom, strokeColor, fillColor, kind = 'enemy', canvasW = CANVAS_W, canvasH = CANVAS_H, hudBounds = null) {
   const sx = canvasW * 0.5 + (wx - camX) * zoom;
   const sy = canvasH * 0.5 + (wy - camY) * zoom * GROUND_SCALE;
   if (sx >= 24 && sx <= canvasW - 24 && sy >= 24 && sy <= canvasH - 24) return;
@@ -17,7 +42,8 @@ function drawRadarMarker(ctx, wx, wy, camX, camY, zoom, strokeColor, fillColor, 
   const dy = sy - cyScreen;
   const halfW = cxScreen - margin;
   const halfH = cyScreen - margin;
-  const scale = Math.min(halfW / Math.max(1, Math.abs(dx)), halfH / Math.max(1, Math.abs(dy)));
+  const edgeScale = Math.min(halfW / Math.max(1, Math.abs(dx)), halfH / Math.max(1, Math.abs(dy)));
+  const scale = pullClearOfHud(cxScreen, cyScreen, dx, dy, edgeScale, hudBounds);
   const rx = cxScreen + dx * scale;
   const ry = cyScreen + dy * scale;
   const ang = Math.atan2(dy, dx);
@@ -95,12 +121,12 @@ export function drawObjectiveCue(ctx, world, local, elapsed) {
   ctx.restore();
 }
 
-export function drawEdgeRadar(ctx, world, myTeam, camX, camY, zoom, canvasW = CANVAS_W, canvasH = CANVAS_H) {
+export function drawEdgeRadar(ctx, world, myTeam, camX, camY, zoom, canvasW = CANVAS_W, canvasH = CANVAS_H, hudBounds = null) {
   const structs = world.structures || [];
   for (let i = 0; i < structs.length; i++) {
     const s = structs[i];
     if (s && s.kind === 'base' && s.team === myTeam && !s.destroyed && (s.combatDelay || 0) > 2.5) {
-      drawRadarMarker(ctx, s.x, s.y, camX, camY, zoom, 'rgba(251, 113, 133, 0.98)', 'rgba(127, 29, 29, 0.92)', 'baseAlert', canvasW, canvasH);
+      drawRadarMarker(ctx, s.x, s.y, camX, camY, zoom, 'rgba(251, 113, 133, 0.98)', 'rgba(127, 29, 29, 0.92)', 'baseAlert', canvasW, canvasH, hudBounds);
     }
   }
   const offEnemies = [];
@@ -118,7 +144,7 @@ export function drawEdgeRadar(ctx, world, myTeam, camX, camY, zoom, canvasW = CA
   const limit = Math.min(2, offEnemies.length);
   for (let i = 0; i < limit; i++) {
     const sn = offEnemies[i].sn;
-    drawRadarMarker(ctx, sn.x, sn.y, camX, camY, zoom, 'rgba(244, 63, 94, 0.88)', 'rgba(76, 5, 25, 0.86)', 'enemy', canvasW, canvasH);
+    drawRadarMarker(ctx, sn.x, sn.y, camX, camY, zoom, 'rgba(244, 63, 94, 0.88)', 'rgba(76, 5, 25, 0.86)', 'enemy', canvasW, canvasH, hudBounds);
   }
 }
 

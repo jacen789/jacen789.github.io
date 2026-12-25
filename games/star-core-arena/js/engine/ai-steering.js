@@ -462,7 +462,11 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     }
     const allyCount = threats.allies.filter((a) => Math.hypot(a.x - siegeObj.x, a.y - siegeObj.y) < 520).length;
     const enemyGuard = enemies.filter((e) => !e.intangible && Math.hypot(e.x - siegeObj.x, e.y - siegeObj.y) < 420).length;
-    const pushBonus = (selfHpPct > 0.50 ? 1150 : 620) + overlordBoost + allyCount * 110 - enemyGuard * 95 + (stance === 'aggressive' ? 90 : stance === 'defensive' ? -110 : 0);
+    const jadeMissing = 1 - clamp((siegeObj.hp ?? 2400) / Math.max(1, siegeObj.maxHp || 2400), 0, 1);
+    const breachBonus = siegeObj.kind === 'base' && breached && selfHpPct > 0.50 && stance !== 'defensive'
+      ? 185 + Math.round(jadeMissing * 260) + (snapshot.overdrivePhaseActive ? 120 : 0)
+      : 0;
+    const pushBonus = (selfHpPct > 0.50 ? 1150 : 620) + breachBonus + overlordBoost + allyCount * 110 - enemyGuard * 95 + (stance === 'aggressive' ? 90 : stance === 'defensive' ? -110 : 0);
     // Keep routing around the parapet until an actual basic attack can
     // land. A point at the ideal range can be on the wrong side of it.
     canShootStructure = ds <= aaCfg.range + (siegeObj.r || 36) + 12 &&

@@ -1,6 +1,6 @@
 import { downloadBlob, shareContent } from '../../../../shared/app-kit.js';
 import { APP_VERSION, CORE_MODULES, DEFAULT_HERO_SKIN, HERO_ROSTER, SKILL_TYPES, TEAM_META } from '../core/constants.js';
-import { getLengthTier, teamRows } from '../core/roster.js';
+import { formatCombatantLabel, getLengthTier, teamRows } from '../core/roster.js';
 import { drawBeast } from '../render/sprites.js';
 
 export function renderBattlePoster(matchData = {}, opts = {}) {
@@ -108,7 +108,7 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
   ctx.textAlign = 'left';
   ctx.fillStyle = '#f8fafc';
   ctx.font = '800 28px system-ui, sans-serif';
-  const title = matchData.playerName && matchData.playerName !== hero.name ? matchData.playerName + ' · ' + hero.name : hero.name;
+  const title = formatCombatantLabel(matchData.playerName, hero.name);
   ctx.fillText(title + (matchData.mvpBadge ? '   ' + matchData.mvpBadge : ''), 208, 323, W - 280);
   ctx.fillStyle = '#cbd5e1';
   ctx.font = '600 18px system-ui, sans-serif';
@@ -145,7 +145,7 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
     ctx.fillText(p.isSelf ? '我' : side.name, 69, y + 23);
     ctx.fillStyle = side.light;
     const badge = p.mvpBadge ? ` [${p.mvpBadge}]` : '';
-    const label = p.name && p.name !== pHero.name ? p.name + ' · ' + pHero.name : pHero.name;
+    const label = formatCombatantLabel(p.name, pHero.name);
     ctx.fillText(label + badge, 131, y + 23, 299);
 
     ctx.textAlign = 'right';

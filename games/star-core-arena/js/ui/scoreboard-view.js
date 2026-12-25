@@ -1,4 +1,4 @@
-import { getLengthTier, teamPalette, teamRows } from '../core/roster.js';
+import { formatCombatantLabel, getLengthTier, teamPalette, teamRows } from '../core/roster.js';
 import { HERO_ROSTER, ARENA_BASES, TEAM_BLUE, TEAM_RED } from '../core/constants.js';
 import { escapeHtml } from '../core/math.js';
 import { pilotSummary, formatElapsed } from '../core/battle-guide.js';
@@ -29,6 +29,7 @@ function makeMvpTag(doc, badge) {
 }
 
 function _buildGameOverMvpRow(doc, e, myTeam) {
+  const label = formatCombatantLabel(e.name, e.heroName, { selfSuffix: true, isSelf: Boolean(e.isSelf) });
   return domNode(
     doc,
     'div',
@@ -37,7 +38,7 @@ function _buildGameOverMvpRow(doc, e, myTeam) {
       doc,
       'span',
       'go-mvp-hero',
-      domNode(doc, 'span', '', `${teamPalette(e.team, myTeam).orb} ${e.icon || ''}${e.name || '神兽'}`),
+      domNode(doc, 'span', '', `${teamPalette(e.team, myTeam).orb} ${e.icon || ''}${label}`),
       makeMvpTag(doc, e.mvpBadge),
     ),
     domNode(doc, 'span', 'go-mvp-kda', `${e.kills || 0}/${e.deaths || 0}/${e.assists || 0}`),
@@ -91,8 +92,9 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
       view.elGoMvpTable.textContent = '';
     } else {
       view.elGoMvpTable.innerHTML = entries.map((e) => {
+        const label = formatCombatantLabel(e.name, e.heroName, { selfSuffix: true, isSelf: Boolean(e.isSelf) });
         const badge = e.mvpBadge === 'MVP' ? '<span class="mvp-tag">MVP</span>' : e.mvpBadge === 'SVP' ? '<span class="svp-tag">SVP</span>' : '';
-        return `<div class="go-mvp-row${e.isSelf ? ' is-self' : ''}"><span class="go-mvp-hero"><span>${teamPalette(e.team, myTeam).orb} ${escapeHtml(e.icon || '')}${escapeHtml(e.name)}</span>${badge}</span><span class="go-mvp-kda">${e.kills}/${e.deaths}/${e.assists || 0}</span><span class="go-mvp-dmg">${Math.round(e.damageDealt || 0)}伤</span></div>`;
+        return `<div class="go-mvp-row${e.isSelf ? ' is-self' : ''}"><span class="go-mvp-hero"><span>${teamPalette(e.team, myTeam).orb} ${escapeHtml(e.icon || '')}${escapeHtml(label)}</span>${badge}</span><span class="go-mvp-kda">${e.kills}/${e.deaths}/${e.assists || 0}</span><span class="go-mvp-dmg">${Math.round(e.damageDealt || 0)}伤</span></div>`;
       }).join('');
     }
   }
@@ -115,6 +117,7 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
 
 function _buildLbRow(doc, e) {
   const badge = e.isSelf ? '我' : e.isHuman ? '👤' : e.isAlly ? '友' : '敌';
+  const label = formatCombatantLabel(e.name, e.heroName);
   return domNode(
     doc,
     'div',
@@ -125,7 +128,7 @@ function _buildLbRow(doc, e) {
       'lb-hero',
       domNode(doc, 'span', 'lb-team-badge', badge),
       makeDot(doc, e.color),
-      domNode(doc, 'span', 'lb-name', `${e.icon || ''}${e.name || '神兽'}`),
+      domNode(doc, 'span', 'lb-name', `${e.icon || ''}${label}`),
       !e.alive && (e.respawnTimer || 0) > 0 ? domNode(doc, 'span', 'lb-respawn-tag', `⏳${Math.ceil(e.respawnTimer)}s`) : null,
       makeMvpTag(doc, e.mvpBadge),
     ),
@@ -161,7 +164,7 @@ export function renderLeaderboard(view, world, force = false, fallbackColHeadHtm
 
   const allies = entries.filter((e) => e.isAlly);
   const enemies = entries.filter((e) => !e.isAlly);
-  const sig = `${myTeam}|${entries.map((e) => `${e.name}:${e.level}:${e.kills}/${e.deaths}/${e.assists || 0}:${Math.round(e.damageDealt || 0)}:${e.length}:${e.alive ? 1 : Math.ceil(e.respawnTimer || 0)}:${e.mvpBadge || ''}:${e.isAlly ? 1 : 0}`).join(';')}`;
+  const sig = `${myTeam}|${entries.map((e) => `${formatCombatantLabel(e.name, e.heroName)}:${e.level}:${e.kills}/${e.deaths}/${e.assists || 0}:${Math.round(e.damageDealt || 0)}:${e.length}:${e.alive ? 1 : Math.ceil(e.respawnTimer || 0)}:${e.mvpBadge || ''}:${e.isAlly ? 1 : 0}`).join(';')}`;
   if (!force && sig === c.lbHtml) return;
   c.lbHtml = sig;
 
@@ -184,10 +187,11 @@ export function renderLeaderboard(view, world, force = false, fallbackColHeadHtm
 
   const renderRow = (e) => {
     const badge = e.isSelf ? '我' : e.isHuman ? '👤' : e.isAlly ? '友' : '敌';
+    const label = formatCombatantLabel(e.name, e.heroName);
     const rowCls = `lb-row${e.isSelf ? ' is-self' : ''}${e.isAlly ? ' is-ally' : ' is-enemy'}${e.alive ? '' : ' is-dead'}`;
     const respawnTag = !e.alive && (e.respawnTimer || 0) > 0 ? `<span class="lb-respawn-tag">⏳${Math.ceil(e.respawnTimer)}s</span>` : '';
     const mvp = e.mvpBadge === 'MVP' ? '<span class="mvp-tag">MVP</span>' : e.mvpBadge === 'SVP' ? '<span class="svp-tag">SVP</span>' : '';
-    return `<div class="${rowCls}"><span class="lb-hero"><span class="lb-team-badge">${badge}</span><span class="lb-dot" style="background:${escapeHtml(e.color || '#38bdf8')}"></span><span class="lb-name">${escapeHtml(e.icon || '')}${escapeHtml(e.name)}</span>${respawnTag}${mvp}</span><span class="lb-tier">${escapeHtml(e.level || 1)}</span><span class="lb-kda">${e.kills}/${e.deaths}/${e.assists || 0}</span><span class="lb-dmg">${Math.round(e.damageDealt || 0)}</span><span class="lb-l">${Math.max(0, (e.length ?? 5) - 5)}</span></div>`;
+    return `<div class="${rowCls}"><span class="lb-hero"><span class="lb-team-badge">${badge}</span><span class="lb-dot" style="background:${escapeHtml(e.color || '#38bdf8')}"></span><span class="lb-name">${escapeHtml(e.icon || '')}${escapeHtml(label)}</span>${respawnTag}${mvp}</span><span class="lb-tier">${escapeHtml(e.level || 1)}</span><span class="lb-kda">${e.kills}/${e.deaths}/${e.assists || 0}</span><span class="lb-dmg">${Math.round(e.damageDealt || 0)}</span><span class="lb-l">${Math.max(0, (e.length ?? 5) - 5)}</span></div>`;
   };
 
   view.elLbBody.innerHTML =

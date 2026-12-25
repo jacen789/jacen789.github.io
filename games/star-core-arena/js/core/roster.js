@@ -45,6 +45,17 @@ export function lineupChanged(previous, players) {
     previous.some(p => !players.some(q => q.id === p.id && q.team === p.team))));
 }
 
+export function formatCombatantLabel(name, heroName, { selfSuffix = false, isSelf = false } = {}) {
+  const cleanName = typeof name === 'string' ? name.trim() : '';
+  const cleanHero = typeof heroName === 'string' ? heroName.trim() : '';
+  if (!cleanHero) return cleanName || '神兽';
+  if (!cleanName || cleanName === cleanHero || cleanName === '我') {
+    return selfSuffix && isSelf ? `${cleanHero} · 我` : cleanHero;
+  }
+  if (cleanName === '电脑') return `${cleanHero} · 电脑`;
+  return `${cleanName} · ${cleanHero}`;
+}
+
 export function skinFromPalette(c) {
   if (!c || !c.main) return DEFAULT_HERO_SKIN;
   if (c.dark && c.headDark && c.glow && c.spine) return c;

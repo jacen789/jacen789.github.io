@@ -4,7 +4,7 @@ import {
   ARENA_NEUTRAL_CAMPS, ARENA_OBSTACLES, ARENA_TURRETS, BEAST_SPACING, HEAD_R,
   HERO_ROSTER, WORLD_W, WORLD_H, laneHalfWidth,
 } from '../js/core/constants.js';
-import { canSiegeFrom, lanePoint, laneProjection } from '../js/core/lanes.js';
+import { canSiegeFrom, lanePoint, laneProjection, onTowerRoad } from '../js/core/lanes.js';
 import { shotEnd, shotOrigin } from '../js/core/skill-targeting.js';
 import { lineBlockedByWalls } from '../js/core/math.js';
 import { SimulationWorld } from '../js/engine/world.js';
@@ -781,3 +781,27 @@ test('swapping teams preserves tower damage, knockback and the volleys that surv
     for (const [k, step] of one.entries()) assert.deepEqual(step, two[k], [hz, seed, k].join('/'));
   }
 });
+
+test('a flanker off the verge or behind the flank screen rejoins the stone road before waiting for a wave', () => {
+  for (const [fx, fy] of [[512, 911], [560, 1180]]) {
+    for (const team of [0, 1]) for (const mode of ['follow', 'ai', 'bot']) {
+      const lane = team ? 'top' : 'bottom';
+      const { w, me, tower, guns } = startLaneApproach(team, mode, 10, lane, fx, fy);
+      const label = [fx, fy, team, mode].join('/');
+      assert.equal(onTowerRoad(tower, me), false, label);
+      for (let i = 0; i < 24 * 9; i++) {
+        const { x, y } = me;
+        w.simulate(1 / 24);
+        assert.ok(guns.every(s => distance(me, s) > s.attackRange), label);
+        assert.ok(!lineBlockedByWalls(x, y, me.x, me.y, w.obstacles, HEAD_R - .5), label);
+      }
+      assert.equal(onTowerRoad(tower, me), true, label);
+      assert.ok(distance(me, tower) <= tower.attackRange + 75, label);
+      assert.equal(me.siegeDamage || 0, 0, label);
+      deployFormation(w, team, laneProjection(tower, lane, team).along - 140, lane);
+      for (let i = 0; i < 24 * 4 && !me.siegeDamage; i++) w.simulate(1 / 24);
+      assert.ok(me.siegeDamage > 0, label);
+    }
+  }
+});
+

@@ -5,7 +5,7 @@ export const MINION_STRIKE_SECONDS = .24;
 export const CANVAS_W = 1600;
 export const CANVAS_H = 900;
 
-export const APP_VERSION = '147';
+export const APP_VERSION = '148';
 export const ROOM_PROTOCOL = 'star-core-101';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const MOBA_BUFF_CONFIG = Object.freeze({

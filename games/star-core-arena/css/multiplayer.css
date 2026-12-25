@@ -57,7 +57,8 @@
     display: flex; align-items: center; gap: var(--gap);
     background: #0c242a; padding-block: 8px;
   }
-  .duel-heading { top: 0; border-bottom: 1px solid var(--inlay); padding-inline-end: 48px }
+  .duel-heading { top: 0; border-bottom: 1px solid var(--inlay) }
+  .duel-heading .screen-mode-btn { min-width: 44px }
   #duel-title { margin: 0; font: 700 clamp(20px, 2.3cqw, 26px)/1.25 var(--story-font); color: #fff1cc }
   #duel-code { color: #ffda8d; font: bold 16px ui-monospace,monospace; letter-spacing: .09em; user-select: all; overflow-wrap: anywhere }
   #duel-code:not(:empty)::before { content: "房间 "; font: 13px sans-serif; color: var(--pale); user-select: none }
@@ -103,7 +104,7 @@
   .duel-hero-chip.role-taken { filter: grayscale(.9); opacity: .67; cursor: default }
   .duel-hero-ico {
     display: inline-block; flex: none; width: 34px; height: 34px;
-    background: url('../pilots.webp?v=147') center / 500% 400%; border-radius: 50%;
+    background: url('../pilots.webp?v=148') center / 500% 400%; border-radius: 50%;
   }
   #duel-colors > .taken-role {
     display: flex;
@@ -194,7 +195,7 @@
       --gap: 7px;
       --edge: max(env(safe-area-inset-left), env(safe-area-inset-right), 14px);
     }
-    .duel-card .duel-heading { padding-block: 2px; padding-inline-end: 57px }
+    .duel-card .duel-heading { padding-block: 2px }
     .duel-card .duel-footer { padding-block: 3px; margin-top: 4px }
     .duel-card :is(.duel-result,.duel-result-top,.duel-result-meta) { gap: 6px }
     .duel-card .duel-stat-row { padding-block: 5px; font-size: 13px }

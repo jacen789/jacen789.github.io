@@ -375,6 +375,17 @@ export class StarCoreArenaApp {
         if (e.target === careerModal) this.closeCareerModal();
       });
     }
+    const goStats = document.getElementById('go-stats');
+    if (goStats) {
+      this._listen(goStats, 'toggle', () => {
+        if (goStats.open) {
+          goStats.scrollIntoView?.({
+            behavior: this.hud?.reducedMotion ? 'auto' : 'smooth',
+            block: 'nearest',
+          });
+        }
+      });
+    }
     this._listen(document, 'visibilitychange', () => {
       if (document.hidden) {
         this.sound.pauseForHidden?.();
@@ -449,7 +460,7 @@ export class StarCoreArenaApp {
       if (gameLayout) this._resizeObserver.observe(gameLayout);
       // Takeover, fullscreen and system insets can all change the HUD
       // without resizing the viewport. Include its safe-area padding.
-      for (const element of document.querySelectorAll('.top-bar, #minimap-space, #hud-strip, #practice, .top-actions, .dock-space, .battle-dock, #hud-kill-feed')) {
+      for (const element of document.querySelectorAll('.top-bar, #minimap-space, #hud-strip, #practice, .top-actions, .dock-space, .battle-dock, #hud-kill-feed, #btn-portal')) {
         this._resizeObserver.observe(element, { box: 'border-box' });
       }
     }
@@ -515,7 +526,8 @@ export class StarCoreArenaApp {
       w: Math.max(score.w, Math.min(234, rect.width * .32) * sx),
     };
     const bounds = [score, box(bar.querySelector('.top-actions')), box(shell.querySelector('.battle-dock')),
-      box(this.hud?.elKillFeed), ...Array.from(shell.querySelectorAll('.skill-pad'), box)].filter(Boolean);
+      box(shell.querySelector('#btn-portal')), box(this.hud?.elKillFeed),
+      ...Array.from(shell.querySelectorAll('.skill-pad'), box)].filter(Boolean);
     const stick = box(shell.querySelector('#joy-idle-guide'));
     this._hudLayout = { map, notice, bounds, stick, cancel: box(this.input?.cancelZone) };
     this._topBarClearance = Math.round(notice?.y || 124);

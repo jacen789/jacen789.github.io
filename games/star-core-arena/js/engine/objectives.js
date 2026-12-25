@@ -453,19 +453,7 @@ export function stepStructuresAndNeutrals(world, dt) {
       if (dx * dx + dy * dy <= r * r) {
         if (mech.team === f.team) {
           if (mech.hp < mech.maxHp) {
-            const before = mech.hp;
-            mech.hp = Math.min(mech.maxHp, before + healRate * dt);
-            const healed = Math.max(0, mech.hp - before);
-            if (healed > 0) {
-              mech.healingDone = (mech.healingDone || 0) + healed;
-              if (Number.isInteger(mech.heroIdx)) {
-                const hst = world.getHeroStat?.(mech.team, mech.heroIdx) || world.heroStats?.[mech.heroIdx];
-                if (hst) hst.healingDone = (hst.healingDone || 0) + healed;
-              }
-              if (mech.playerId >= 0 && world.duelStats?.[mech.playerId]) {
-                world.duelStats[mech.playerId].healingDone = (world.duelStats[mech.playerId].healingDone || 0) + healed;
-              }
-            }
+            mech.hp = Math.min(mech.maxHp, mech.hp + healRate * dt);
           }
           mech.voltStunTimer = 0;
           mech.woundTimer = 0;

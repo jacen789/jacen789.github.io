@@ -269,6 +269,7 @@ export class GameRenderer {
     const hudBounds = [...bounds, map || this.minimapRect];
     if (hasNotice && notice) hudBounds.push(notice);
     if (panel) hudBounds.push(panel);
+    if (viewState.showThumbAlerts && stick) hudBounds.push(stick);
     if (viewState.touchAiming && cancel) hudBounds.push(cancel);
     const basic = viewState.basicAim && !(local?.castAnimTimer > 0);
     const aim = this._skillAim || (basic ? { slot: -1, basic: viewState.basicAim } : null);
@@ -306,7 +307,7 @@ export class GameRenderer {
     ctx.restore();
 
     drawScreenVignette(ctx, world, local, this.sprites, lw, lh);
-    drawEdgeRadar(ctx, field, myTeam, camX, camY, zoom, lw, lh);
+    drawEdgeRadar(ctx, field, myTeam, camX, camY, zoom, lw, lh, hudBounds);
     drawThumbZoneAlerts(ctx, field, myTeam, camX, camY, zoom, Boolean(viewState.showThumbAlerts), lw, lh);
     drawMinimap(ctx, this._minimapState, field, myTeam, camLeft, camTop, viewW, viewH, viewState.topBarClearance, lw, uiScale, map);
     drawStatusPanel(ctx, local, panel);

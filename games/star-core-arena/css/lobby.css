@@ -299,6 +299,9 @@
   #btn-attack.assisted .aa-combo-pip { width: 7px; height: 4px; background: #211707 }
   #btn-attack.assisted .aa-combo-pip.lit { background: #ffe28e; box-shadow: 0 0 5px #ffdd76 }
   #overlay-gameover .overlay-card.compact { max-width: min(620px, 96%) }
+  #overlay-gameover:has(> .screen-mode-btn:not([hidden])) .overlay-card.compact {
+    max-width: min(620px, calc(100% - 128px - 2 * env(safe-area-inset-right)));
+  }
   #overlay-gameover .go-actions { margin: 16px 0 6px; gap: 8px }
   #overlay-gameover .go-actions button { font-size: 15px; min-height: 44px; padding: 8px 14px; white-space: nowrap }
   #go-pilot-summary { color: #ffd68a; font-size: 15px; max-width: 45em; margin-top: 6px; line-height: 1.6; text-wrap: balance }
@@ -344,7 +347,7 @@
   #gameover-reason { background: #082427; color: #a5edd2; border-color: #73dbc8a3 }
   #gameover-reason.danger { background: #321922; color: #ffc4bd; border-color: #df8c7e }
   @container (height < 520px) {
-    #overlay-gameover .overlay-card.compact { padding: 10px 12px; max-width: 96% }
+    #overlay-gameover .overlay-card.compact { padding: 10px 12px }
     #overlay-gameover .overlay-card .summary-grid {
       grid-template-columns: repeat(4, 1fr); margin: 8px 0;
     }
@@ -360,6 +363,9 @@
   }
   @container (width < 550px) {
     #overlay-gameover .overlay-card.compact { padding: 8px; scrollbar-gutter: auto }
+    #overlay-gameover:has(> .screen-mode-btn:not([hidden])) .overlay-card.compact {
+      max-width: calc(100% - 116px - 2 * env(safe-area-inset-right));
+    }
     #overlay-gameover .overlay-card .summary-grid { grid-template-columns: 1.1fr .8fr 1.26fr .84fr }
     #overlay-gameover .summary-grid span { font-size: 11px }
     #overlay-gameover .summary-grid strong { font-size: 13px }

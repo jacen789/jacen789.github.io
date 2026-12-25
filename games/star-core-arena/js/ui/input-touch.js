@@ -198,6 +198,16 @@ export function bindAimPad(ctrl, btnEl, slotIdx) {
     }
   };
 
+  const canAimSkill = () => {
+    if (basic) return true;
+    const local = ctrl.getLocalMech?.();
+    if (local?.dead) return false;
+    const spec = typeof ctrl.getSkillAimSpec === 'function' ? ctrl.getSkillAimSpec(slotIdx) : true;
+    if (!spec && local) return false;
+    const cd = local?.skillCooldowns?.[slotIdx] ?? 0;
+    return Boolean(ctrl.isPractice?.() || cd <= CONTROL_TUNING.phaseBuffer);
+  };
+
   // Native & synthetic TouchEvent support (100% multi-touch safe while steering joystick)
   ctrl._listen(padTarget, 'touchstart', (e) => {
     if (ctrl.getState() !== 'playing' || activeTouchId !== null || activePtrId !== null) return;
@@ -205,6 +215,11 @@ export function bindAimPad(ctrl, btnEl, slotIdx) {
     if (!t) return;
     e.preventDefault();
     e.stopPropagation();
+    if (!canAimSkill()) {
+      ctrl.onUnlockAudio();
+      if (!ctrl.getLocalMech?.()?.dead) ctrl.onSkill(slotIdx, null);
+      return;
+    }
     activeTouchId = t.identifier;
     beginAim(t.clientX, t.clientY);
   }, { passive: false });
@@ -253,6 +268,11 @@ export function bindAimPad(ctrl, btnEl, slotIdx) {
     if (activePtrId !== null || activeTouchId !== null) return;
     e.preventDefault();
     e.stopPropagation();
+    if (!canAimSkill()) {
+      ctrl.onUnlockAudio();
+      if (!ctrl.getLocalMech?.()?.dead) ctrl.onSkill(slotIdx, null);
+      return;
+    }
     activePtrId = e.pointerId ?? 0;
     if (typeof padTarget.setPointerCapture === 'function' && e.pointerId !== undefined) {
       try { padTarget.setPointerCapture(e.pointerId); } catch (_) {}
@@ -290,7 +310,9 @@ export function bindAimPad(ctrl, btnEl, slotIdx) {
       if (basic) {
         ctrl.onManualTakeover();
         ctrl.onAttackTap();
-      } else ctrl.onSkill(slotIdx, null);
+      } else if (!ctrl.getLocalMech?.()?.dead) {
+        ctrl.onSkill(slotIdx, null);
+      }
     }
   });
 }

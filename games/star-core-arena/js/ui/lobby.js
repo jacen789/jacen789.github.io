@@ -271,7 +271,7 @@ export class LobbyView {
       const id = 'hero-kit-' + ids[index];
       const attack = index === 0;
       drawEmblem(this._el('emblem-' + ids[index]), attack ? 'attack' : skill.id);
-      setTxt('orb-label-' + ids[index], attack ? '普攻' : skill.name);
+      setTxt('orb-label-' + ids[index], skill.name);
       const orb = this._el('hero-orb-' + ids[index]);
       orb?.setAttribute('aria-label', ['普攻', '技能一', '技能二', '大招'][index] + ' · ' + skill.name);
       setTxt(id + '-name', skill.name);

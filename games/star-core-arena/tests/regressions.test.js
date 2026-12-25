@@ -501,3 +501,301 @@ test('InputController _bindAimSkillPad handles touch PointerEvent when activeTou
     else delete globalThis.document;
   }
 });
+
+test('AI prioritizes an exposed enemy jade over minor jungle camps', async () => {
+  const { getTeamBase } = await import('../js/engine/objectives.js');
+
+  for (const team of [0, 1]) {
+    const world = new SimulationWorld();
+    world.startSolo({ heroIdx: 8, team, aiEnabled: true });
+    const enemyTeam = 1 - team;
+    for (const s of world.structures) {
+      if (s.team === enemyTeam && s.kind === 'turret' && s.lane === 'mid') {
+        s.destroyed = true;
+        s.hp = 0;
+      }
+    }
+    const enemyBase = getTeamBase(world, enemyTeam);
+    enemyBase.hp = 420;
+    for (const m of world.mechs) {
+      if (m.team === enemyTeam) m.dead = true;
+    }
+    const attacker = world.mechs.find((m) => m.team === team);
+    const buffCamp = world.neutrals.find((c) => c.alive && (c.kind === 'blue_buff' || c.kind === 'red_buff'));
+    assert.ok(buffCamp, 'expected minor buff camp');
+    attacker.x = 1400;
+    attacker.y = 1400;
+    attacker.hp = attacker.maxHp;
+    attacker.skillCooldowns = [5, 5, 10];
+    attacker.lane = 'mid';
+
+    const plan = world.ai.decideForMech(world, attacker);
+    assert.equal(plan.target?.kind, 'siege_base', `team ${team} target ${plan.target?.kind} (${plan.reason})`);
+    assert.equal(plan.reason, '强攻敌方灵玉', `team ${team} got ${plan.reason}`);
+  }
+});
+
+test('InputController blocks skill pre-aim while on cooldown or dead across touch, pointer and keyboard', async () => {
+  const { HERO_ROSTER } = await import('../js/core/constants.js');
+  const { getSkillAimSpec } = await import('../js/core/skill-targeting.js');
+
+  const hadWindow = Object.prototype.hasOwnProperty.call(globalThis, 'window');
+  const hadDocument = Object.prototype.hasOwnProperty.call(globalThis, 'document');
+  const prevWin = hadWindow ? Object.getOwnPropertyDescriptor(globalThis, 'window') : null;
+  const prevDoc = hadDocument ? Object.getOwnPropertyDescriptor(globalThis, 'document') : null;
+
+  const winEl = createFakeEl();
+  winEl.ontouchstart = null;
+  globalThis.window = winEl;
+  globalThis.document = createFakeEl();
+
+  const qBtn = createFakeEl();
+  const cancelZone = createFakeEl();
+  const localHero = {
+    id: 'local',
+    team: 0,
+    heroIdx: 4,
+    x: 1400,
+    y: 1400,
+    angle: 0,
+    dead: false,
+    skillCooldowns: [4.2, 0, 0],
+    heroSkills: HERO_ROSTER[4].skills,
+  };
+  const aimEvents = [];
+  const skillCalls = [];
+  let ctrl = null;
+  try {
+    ctrl = new InputController({
+      skillButtons: [qBtn],
+      cancelZone,
+      getState: () => 'playing',
+      getLocalMech: () => localHero,
+      getSkillAimSpec: (slot) => getSkillAimSpec(localHero, slot),
+      onSkillAim: (ev) => aimEvents.push(ev),
+      onSkill: (slot, ang) => skillCalls.push({ slot, ang }),
+    });
+
+    // Touch drag while Q is on cooldown: must NOT open cancel UI or aim preview; triggers immediate cooldown feedback once
+    qBtn.dispatch('touchstart', {
+      changedTouches: [{ identifier: 1, clientX: 200, clientY: 200 }],
+      preventDefault: () => {},
+      stopPropagation: () => {},
+    });
+    qBtn.dispatch('touchmove', {
+      changedTouches: [{ identifier: 1, clientX: 240, clientY: 160 }],
+      preventDefault: () => {},
+      stopPropagation: () => {},
+    });
+    assert.equal(aimEvents.length, 0);
+    assert.equal(cancelZone.classList.contains('visible'), false);
+    assert.equal(qBtn.classList.contains('aiming'), false);
+    assert.equal(skillCalls.length, 1);
+    qBtn.dispatch('touchend', {
+      changedTouches: [{ identifier: 1, clientX: 240, clientY: 160 }],
+      preventDefault: () => {},
+    });
+    assert.equal(skillCalls.length, 1, 'release after cooldown press must not double-fire');
+
+    // Ready cooldown -> dead hero: neither touch/pointer nor keyboard enters pre-aim or fires skill
+    localHero.skillCooldowns[0] = 0;
+    localHero.dead = true;
+    winEl.dispatch('keydown', { key: 'q', code: 'KeyQ', repeat: false, preventDefault: () => {} });
+    qBtn.dispatch('pointerdown', {
+      pointerType: 'mouse',
+      button: 0,
+      pointerId: 2,
+      clientX: 200,
+      clientY: 200,
+      preventDefault: () => {},
+      stopPropagation: () => {},
+    });
+    qBtn.dispatch('pointermove', { pointerType: 'mouse', pointerId: 2, clientX: 250, clientY: 180, preventDefault: () => {} });
+    assert.equal(aimEvents.length, 0);
+    assert.equal(cancelZone.classList.contains('visible'), false);
+    assert.equal(qBtn.classList.contains('aiming'), false);
+    assert.equal(skillCalls.length, 1);
+  } finally {
+    ctrl?.destroy();
+    if (hadWindow && prevWin) Object.defineProperty(globalThis, 'window', prevWin);
+    else delete globalThis.window;
+    if (hadDocument && prevDoc) Object.defineProperty(globalThis, 'document', prevDoc);
+    else delete globalThis.document;
+  }
+});
+
+test('fountain passive regeneration heals HP and cleanses debuffs without inflating healingDone', async () => {
+  const { ARENA_FOUNTAINS } = await import('../js/core/constants.js');
+  const { stepStructuresAndNeutrals } = await import('../js/engine/objectives.js');
+  const { activateRecover } = await import('../js/engine/skills.js');
+
+  const world = new SimulationWorld();
+  const me = world.startSolo({ heroIdx: 13, team: 0, aiEnabled: false });
+  world.duelStats = [{ healingDone: 0 }];
+  me.playerId = 0;
+  const fountain = ARENA_FOUNTAINS.find((f) => f.team === 0);
+  Object.assign(me, {
+    x: fountain.x,
+    y: fountain.y,
+    hp: 60,
+    maxHp: 200,
+    woundTimer: 2,
+    voltStunTimer: 1,
+    healingDone: 0,
+  });
+  stepStructuresAndNeutrals(world, 0.5);
+  assert.ok(me.hp > 60);
+  assert.equal(me.woundTimer, 0);
+  assert.equal(me.voltStunTimer, 0);
+  assert.equal(me.healingDone, 0);
+  assert.equal(world.getHeroStat(0, 13)?.healingDone || 0, 0);
+  assert.equal(world.duelStats[0].healingDone, 0);
+
+  // Active combat recovery still counts toward healingDone
+  me.x = 1200;
+  me.y = 1200;
+  me.hp = 80;
+  me.recoverCd = 0;
+  assert.equal(activateRecover(world, me), true);
+  world.simulate(0.5);
+  assert.ok(me.healingDone > 0);
+});
+
+test('scoreboard, gameover MVP rows, battle poster and lobby basic orb show clean beast identities', async () => {
+  const { HERO_ROSTER } = await import('../js/core/constants.js');
+  const { renderBattlePoster } = await import('../js/platform/poster.js');
+  const { LobbyView } = await import('../js/ui/lobby.js');
+
+  const byId = new Map();
+  for (const id of [
+    'overlay-gameover', 'gameover-reason', 'go-score', 'go-slays', 'go-length',
+    'go-chain', 'go-mvp-table', 'go-team-summary', 'go-new-best', 'arena-leaderboard', 'lb-body',
+    'orb-label-aa', 'orb-label-q', 'orb-label-e', 'orb-label-f',
+    'hero-kit-aa-name', 'hero-spot-name',
+  ]) {
+    byId.set(id, createFakeEl());
+  }
+  const fakeDoc = {
+    getElementById: (id) => byId.get(id) || null,
+    querySelector: () => null,
+  };
+
+  // 1. Solo leaderboard & gameover MVP table show actual beast name instead of bare "我"
+  const soloWorld = new SimulationWorld();
+  soloWorld.startSolo({ heroIdx: 4, team: 0, aiEnabled: false });
+  soloWorld.getLocalMech().damageDealt = 320;
+  const entries = soloWorld.getLeaderboardEntries();
+  const validRoleIcons = new Set(HERO_ROSTER.map((h) => h.roleIcon));
+  for (const entry of entries) {
+    assert.ok(validRoleIcons.has(entry.icon), `unexpected mixed icon ${entry.icon} for ${entry.heroName}`);
+  }
+  const hud = new HudView(fakeDoc);
+  hud.leaderboardExpanded = true;
+  hud.syncLeaderboard(soloWorld, true);
+  assert.match(byId.get('lb-body').innerHTML, /<span class="lb-team-badge">我<\/span>[\s\S]*?<span class="lb-name">🔮应龙<\/span>/u);
+  soloWorld.state = 'gameover';
+  hud.showGameOver(soloWorld, 0, false);
+  assert.match(byId.get('go-mvp-table').innerHTML, /应龙 · 我/u);
+
+  // 2. Multiplayer leaderboard shows "昵称 · 神兽名"
+  const mpWorld = new SimulationWorld();
+  mpWorld.startMultiplayer({
+    players: [
+      { id: 0, name: '阿泽', heroIdx: 4, team: 0 },
+      { id: 1, name: '清风', heroIdx: 1, team: 1 },
+    ],
+    localPlayerId: 0,
+  });
+  hud.syncLeaderboard(mpWorld, true);
+  assert.match(byId.get('lb-body').innerHTML, /阿泽 · 应龙/u);
+  assert.match(byId.get('lb-body').innerHTML, /清风 · 蛊雕/u);
+
+  // 3. Battle poster omits redundant "我 · " and formats bots as "神兽 · 电脑"
+  const posterTexts = [];
+  renderBattlePoster({
+    victory: true,
+    heroIdx: 4,
+    playerName: '我',
+    players: [
+      { name: '我', heroIdx: 4, team: 0, isSelf: true, kills: 5, deaths: 1, assists: 3 },
+      { name: '电脑', heroIdx: 2, team: 0, isSelf: false, kills: 2, deaths: 2, assists: 4 },
+    ],
+  }, {
+    createCanvas: (w, h) => ({
+      width: w,
+      height: h,
+      getContext: () => ({
+        save: () => {},
+        restore: () => {},
+        translate: () => {},
+        rotate: () => {},
+        scale: () => {},
+        beginPath: () => {},
+        closePath: () => {},
+        arc: () => {},
+        moveTo: () => {},
+        lineTo: () => {},
+        quadraticCurveTo: () => {},
+        bezierCurveTo: () => {},
+        rect: () => {},
+        fill: () => {},
+        stroke: () => {},
+        fillRect: () => {},
+        strokeRect: () => {},
+        setLineDash: () => {},
+        createLinearGradient: () => ({ addColorStop: () => {} }),
+        createRadialGradient: () => ({ addColorStop: () => {} }),
+        fillText: (t) => posterTexts.push(String(t)),
+      }),
+    }),
+  });
+  assert.equal(posterTexts.some((t) => t.includes('我 · 应龙')), false, `redundant self prefix in ${posterTexts.join(' | ')}`);
+  assert.equal(posterTexts.some((t) => t.startsWith('应龙')), true);
+  assert.equal(posterTexts.some((t) => t.includes('旋龟 · 电脑')), true);
+
+  // 4. Lobby basic attack orb shows the beast's unique basic attack name
+  const lobby = new LobbyView(fakeDoc);
+  lobby.updateHeroSelection(4);
+  assert.equal(byId.get('orb-label-aa').textContent, HERO_ROSTER[4].attack.name);
+});
+
+test('drawEdgeRadar pulls off-screen warning markers clear of HUD bounds', async () => {
+  const { drawEdgeRadar } = await import('../js/render/edge-indicators.js');
+
+  const translates = [];
+  let depth = 0;
+  const ctx = {
+    save: () => { depth++; },
+    restore: () => { depth--; },
+    translate: (x, y) => {
+      if (depth === 1) translates.push({ x, y });
+    },
+    rotate: () => {},
+    beginPath: () => {},
+    closePath: () => {},
+    moveTo: () => {},
+    lineTo: () => {},
+    arc: () => {},
+    fill: () => {},
+    stroke: () => {},
+    fillRect: () => {},
+  };
+  const skillCluster = { x: 1180, y: 560, w: 420, h: 340 };
+  const world = {
+    localMechId: 'me',
+    structures: [],
+    mechs: [
+      { id: 'enemy1', team: 1, dead: false, x: 2400, y: 2050 },
+    ],
+  };
+  drawEdgeRadar(ctx, world, 0, 1400, 1400, 1, 1600, 900, [skillCluster]);
+  assert.equal(translates.length, 1);
+  const { x, y } = translates[0];
+  const insideSkillCluster =
+    x + 18 > skillCluster.x &&
+    x - 18 < skillCluster.x + skillCluster.w &&
+    y + 18 > skillCluster.y &&
+    y - 18 < skillCluster.y + skillCluster.h;
+  assert.equal(insideSkillCluster, false, `marker (${x.toFixed(1)}, ${y.toFixed(1)}) overlapped HUD box`);
+});
+
