@@ -8,8 +8,8 @@
   "background_color": "#08151f",
   "theme_color": "#08151f",
   "shortcuts": [
-    { "name": "进入备战", "url": "./games/star-core-arena/" },
-    { "name": "观看示范", "url": "./games/star-core-arena/?demo=1" }
+    { "name": "进入备战", "url": "./games/battle-of-kunlun/" },
+    { "name": "观看示范", "url": "./games/battle-of-kunlun/?demo=1" }
   ],
   "icons": [
     { "src": "./portal/icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { setImmediate as settle } from 'node:timers/promises';
-import { STORAGE_KEYS } from '../shared/arena-storage.js';
+import { STORAGE_KEYS } from '../shared/battle-of-kunlun-storage.js';
 import { ScreenAwake } from '../shared/screen-awake.js';
-import { CareerStore, CAREER_STORAGE_KEY } from '../games/star-core-arena/js/platform/career.js';
+import { CareerStore, CAREER_STORAGE_KEY } from '../games/battle-of-kunlun/js/platform/career.js';
 import { exportRecords, restoreRecords } from '../portal/js/portal-records.js';
 
 function fakePage() {

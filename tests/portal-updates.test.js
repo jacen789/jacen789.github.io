@@ -89,19 +89,19 @@ test('a late registration update cannot reattach after the page has left', async
 });
 
 test('offline release checks isolate works, handle older tabs and reject incomplete installs', async () => {
-  const release = { scope: 'https://library.test/games/star-core-arena/', slug: 'star-core-arena', version: 12 };
-  const names = ['unrelated-v24', 'star-core-arena-v8', 'star-core-arena-v12'];
-  const filled = new Set(['unrelated-v24', 'star-core-arena-v8']);
+  const release = { scope: 'https://library.test/games/battle-of-kunlun/', slug: 'battle-of-kunlun', version: 12 };
+  const names = ['unrelated-v24', 'battle-of-kunlun-v8', 'battle-of-kunlun-v12'];
+  const filled = new Set(['unrelated-v24', 'battle-of-kunlun-v8']);
   const lookup = {
     keys: async () => names,
     match: async (url, { cacheName }) => {
       assert.equal(url, release.scope);
-      assert.ok(cacheName.startsWith('star-core-arena-'));
+      assert.ok(cacheName.startsWith('battle-of-kunlun-'));
       return filled.has(cacheName);
     },
   };
   assert.equal(await hasRelease(lookup, release), false);
-  filled.add('star-core-arena-v12');
+  filled.add('battle-of-kunlun-v12');
   assert.equal(await hasRelease(lookup, release), true);
   assert.equal(await hasRelease(lookup, { ...release, version: 11 }), true);
   assert.equal(await hasRelease(lookup, { ...release, version: 13 }), false);

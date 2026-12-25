@@ -1,10 +1,10 @@
 # 昆仑对战 · Jacen
 
-[首页](https://jacen789.github.io/)　[进入备战](https://jacen789.github.io/games/star-core-arena/)　[观看示范](https://jacen789.github.io/games/star-core-arena/?demo=1)
+[首页](https://jacen789.github.io/)　[进入备战](https://jacen789.github.io/games/battle-of-kunlun/)　[观看示范](https://jacen789.github.io/games/battle-of-kunlun/?demo=1)
 
 在昆仑双阙之间打一场 5v5。从二十只《山海经》神兽中选一只，带兵过河，攻破同一路的外塔和内塔，再摧毁灵玉。旋龟能堵住山口，夔可以从它头顶跳过去。应龙引水、夫诸借水顶人，精卫却能衔石填出一条不受水势影响的退路。
 
-游戏在横屏窗口运行。单人对局可离线游玩，好友房需要网络。第一次玩可选夔，点「试招」，先用第一招试试击退。归位后，用第二招跳到对手身后，趁还在空中按第一招，看看这次对手会飞向哪边。切到「练夺牙」，把陪练拖到穷奇脚下。进圈击败穷奇，再把对手震出圈，跟着金色光圈的小兵一起拆塔。想换岸支援，先看小地图上的出口，在云门内按 G 或点「传送」。路过或被推进门都不会传送。详细规则和操作见[游戏说明](games/star-core-arena/README.md)。
+游戏在横屏窗口运行。单人对局可离线游玩，好友房需要网络。第一次玩可选夔，点「试招」，先用第一招试试击退。归位后，用第二招跳到对手身后，趁还在空中按第一招，看看这次对手会飞向哪边。切到「练夺牙」，把陪练拖到穷奇脚下。进圈击败穷奇，再把对手震出圈，跟着金色光圈的小兵一起拆塔。想换岸支援，先看小地图上的出口，在云门内按 G 或点「传送」。路过或被推进门都不会传送。详细规则和操作见[游戏说明](games/battle-of-kunlun/README.md)。
 
 ## 本地运行
 
@@ -14,20 +14,20 @@
 python3 -m http.server 8765 --bind 127.0.0.1
 ```
 
-浏览器打开 `http://127.0.0.1:8765/`。在浏览器完成首次缓存后，单人离线入口为 `/games/star-core-arena/`。首页不注册全站 Service Worker。返回首页时可直接进入游戏，已有离线包会在后台检查更新。
+浏览器打开 `http://127.0.0.1:8765/`。在浏览器完成首次缓存后，单人离线入口为 `/games/battle-of-kunlun/`。首页不注册全站 Service Worker。返回首页时可直接进入游戏，已有离线包会在后台检查更新。
 
 ## 战绩备份与恢复
 
 首页右上角的「本机战绩」提供 JSON 导出与恢复，游戏生涯页也能[直接打开备份](index.html#game-backup)。仅保存本机生涯和单局最高击败数。昵称、联机身份和偏好不进入文件。文件保存在设备上，请在清除浏览器数据前自行保管备份。
 
-- [战绩模块](portal/js/portal-records.js) 使用 [存储键清单](shared/arena-storage.js)。导入前检查格式、版本、键和数值，整份文件通过校验才开始写入。
+- [战绩模块](portal/js/portal-records.js) 使用 [存储键清单](shared/battle-of-kunlun-storage.js)。导入前检查格式、版本、键和数值，整份文件通过校验才开始写入。
 - 恢复只补缺失的键，保留本机已有记录。遇到不支持的文件时保留原件，存储不可用或空间不足时查看提示。
 - 下架内容的离线包只有在确认缓存来自本站且地址在线返回 404 时才会移除。此过程不清除用户数据。
 
 ## 目录与发布
 
 - [首页](index.html) 提供备战、示范、战场地图和本机战绩。地图可以切换弱水和云门、兵线、野区与草丛，门、塔和埋伏处取自对战坐标。[游戏目录](games/README.md) 说明入口、资源与缓存的关系。
-- [共享地图](shared/arena-map.js) 是地形与建筑的坐标来源。[共享横屏控制](shared/mobile.js) 在视口宽于高度时开放游戏。
+- [共享地图](shared/kunlun-map.js) 是地形与建筑的坐标来源。[共享横屏控制](shared/mobile.js) 在视口宽于高度时开放游戏。
 - GitHub Pages 从 main 根目录发布，保留 .nojekyll。涉及缓存的改动要同步更新首页的 data-release、游戏入口的版本参数和离线清单。旧的同款邀请地址保留查询和房间号。
 
 ## 验证
@@ -38,6 +38,6 @@ Node.js 24 运行 `npm test`，覆盖战斗、网络协议、存储与静态资�
 
 ## 素材与许可
 
-代码沿用 MIT License。随游戏分发的 [PeerJS](games/star-core-arena/vendor/peerjs-LICENSE) 使用 MIT 许可。标题使用 [Noto Serif CJK SC Bold](https://github.com/notofonts/noto-cjk) 的七字子集，附 [SIL Open Font License 1.1](portal/fonts/ofl.txt)。
+代码沿用 MIT License。随游戏分发的 [PeerJS](games/battle-of-kunlun/vendor/peerjs-LICENSE) 使用 MIT 许可。标题使用 [Noto Serif CJK SC Bold](https://github.com/notofonts/noto-cjk) 的七字子集，附 [SIL Open Font License 1.1](portal/fonts/ofl.txt)。
 
-[山谷与多朝向角色](games/star-core-arena/art/) 由原创 Blender 场景及动画预渲染，首页地图为缩略图。神兽立绘与昆仑山景使用 OpenAI 生成的素材，见[使用条款](https://openai.com/policies/terms-of-use/)。游戏运行时读取本地素材。
+[山谷与多朝向角色](games/battle-of-kunlun/art/) 由原创 Blender 场景及动画预渲染，首页地图为缩略图。神兽立绘与昆仑山景使用 OpenAI 生成的素材，见[使用条款](https://openai.com/policies/terms-of-use/)。游戏运行时读取本地素材。

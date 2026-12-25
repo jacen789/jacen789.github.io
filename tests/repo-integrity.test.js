@@ -213,11 +213,11 @@ function supportsOffline(dir) {
 
 test('the page, manifest and offline shortcuts lead to the same game', () => {
   const portalSrc = fs.readFileSync(path.join(REPO_ROOT, 'portal', 'js', 'portal.js'), 'utf8');
-  assert.ok(portalSrc.includes("import('./portal-arena-preview.js"), 'Load the map on demand');
-  const previewSrc = fs.readFileSync(path.join(REPO_ROOT, 'portal', 'js', 'portal-arena-preview.js'), 'utf8');
-  const diagramSrc = fs.readFileSync(path.join(REPO_ROOT, 'shared', 'arena-diagram.js'), 'utf8');
-  assert.ok(previewSrc.includes('../../shared/arena-diagram.js'));
-  assert.ok(diagramSrc.includes('./arena-map.js'));
+  assert.ok(portalSrc.includes("import('./portal-map-preview.js"), 'Load the map on demand');
+  const previewSrc = fs.readFileSync(path.join(REPO_ROOT, 'portal', 'js', 'portal-map-preview.js'), 'utf8');
+  const diagramSrc = fs.readFileSync(path.join(REPO_ROOT, 'shared', 'kunlun-diagram.js'), 'utf8');
+  assert.ok(previewSrc.includes('../../shared/kunlun-diagram.js'));
+  assert.ok(diagramSrc.includes('./kunlun-map.js'));
 
   const indexHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
   assert.ok(!indexHtml.includes('href="./archive.html"'));
@@ -236,7 +236,7 @@ test('the page, manifest and offline shortcuts lead to the same game', () => {
   }
   const manifest = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, 'manifest.webmanifest'), 'utf8'));
   for (const { url } of manifest.shortcuts) assert.ok(links.has(url), url);
-  assert.deepEqual(dirs.map(dir => path.relative(REPO_ROOT, dir).split(path.sep).join('/')), ['games/star-core-arena']);
+  assert.deepEqual(dirs.map(dir => path.relative(REPO_ROOT, dir).split(path.sep).join('/')), ['games/battle-of-kunlun']);
   const legacy = fs.readFileSync(path.join(dirs[0], 'classic.html'), 'utf8');
   assert.ok(legacy.includes("location.replace('./' + location.search + location.hash)"));
   assert.doesNotMatch(legacy, /<script[^>]+src|<canvas|<iframe/);
@@ -372,9 +372,9 @@ test('ES module import graph has zero cycles, explicit shared dependencies, and 
   }
   assert.equal(cycles.length, 0, `Detected circular ES module imports: ${JSON.stringify(cycles)}`);
 
-  const arenaRoot = path.resolve(REPO_ROOT, 'games', 'star-core-arena') + path.sep;
-  const arenaRenderRoot = path.resolve(REPO_ROOT, 'games', 'star-core-arena', 'js', 'render') + path.sep;
-  const arenaEngineRoot = path.resolve(REPO_ROOT, 'games', 'star-core-arena', 'js', 'engine') + path.sep;
+  const arenaRoot = path.resolve(REPO_ROOT, 'games', 'battle-of-kunlun') + path.sep;
+  const arenaRenderRoot = path.resolve(REPO_ROOT, 'games', 'battle-of-kunlun', 'js', 'render') + path.sep;
+  const arenaEngineRoot = path.resolve(REPO_ROOT, 'games', 'battle-of-kunlun', 'js', 'engine') + path.sep;
   for (const [abs, deps] of edges.entries()) {
     if (abs.startsWith(arenaRoot)) {
       for (const dep of deps) {

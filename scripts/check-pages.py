@@ -15,8 +15,8 @@ class QuietHandler(SimpleHTTPRequestHandler):
         pass
 
 
-GAME = 'games/star-core-arena/'
-APP = 'window.__STAR_CORE_ARENA__'
+GAME = 'games/battle-of-kunlun/'
+APP = 'window.__BATTLE_OF_KUNLUN__'
 GATE = '[data-landscape-only]'
 TOGGLE = '[data-screen-toggle]'
 
@@ -104,7 +104,7 @@ def check_positioning(page, touch, contest=False):
     # Use the actual camera and projected targets to drag from the river
     # to the bank, or from outside the lair onto the centre stone.
     x, y, tx, ty, original = page.evaluate("""() => {
-        const d = window.__STAR_CORE_ARENA__.practice;
+        const d = window.__BATTLE_OF_KUNLUN__.practice;
         const target = d.world.mechs[1];
         const r = d.renderer;
         const b = d.canvas.getBoundingClientRect();
@@ -163,7 +163,7 @@ def control_positions(page, touch):
 def check_body_block(page, touch):
     # Line up the defender exactly east, then move and cast through real controls.
     x, y, gap = page.evaluate("""async () => {
-        const w = window.__STAR_CORE_ARENA__.practice.world;
+        const w = window.__BATTLE_OF_KUNLUN__.practice.world;
         const [pilot, defender] = w.mechs;
         const { placePracticeTarget } = await import('./js/engine/practice.js');
         const { BEAST_SPACING } = await import('./js/core/constants.js');
@@ -591,7 +591,7 @@ def check_landscape_hud(page, *, auto):
             const box = s => document.querySelector(s).getBoundingClientRect();
             const score = box('#hud-strip'), controls = box('.top-actions');
             const dock = box('.battle-dock'), map = box('#minimap-space');
-            const r = window.__STAR_CORE_ARENA__.renderer, m = r.minimapRect;
+            const r = window.__BATTLE_OF_KUNLUN__.renderer, m = r.minimapRect;
             return score.bottom <= 48 && controls.bottom <= 48 && dock.top >= innerHeight - 48
                 && score.left >= map.right && score.right <= controls.left
                 && dock.right <= box('#btn-recover').left && dock.left >= box('#joy-idle-guide').right
@@ -654,7 +654,7 @@ def check_hud_insets(page):
     for top, bottom in [(0, 21), (13, 21), (0, 0)]:
         session.send('Emulation.setSafeAreaInsetsOverride', {'insets': {'top': top, 'bottom': bottom}})
         page.wait_for_function("""([top, bottom]) => {
-            const r = window.__STAR_CORE_ARENA__.renderer, layout = window.__STAR_CORE_ARENA__._hudLayout;
+            const r = window.__BATTLE_OF_KUNLUN__.renderer, layout = window.__BATTLE_OF_KUNLUN__._hudLayout;
             const y = innerHeight / r.logicalH;
             const map = document.querySelector('#minimap-space').getBoundingClientRect();
             const dock = document.querySelector('.battle-dock').getBoundingClientRect();
@@ -720,7 +720,7 @@ def check_invite_layout(page, url):
     link = url + '#room=' + code
     resize(page, 480, 320)
     page.evaluate("""([code, link]) => {
-        const room = window.__STAR_CORE_ARENA__.multiplayer;
+        const room = window.__BATTLE_OF_KUNLUN__.multiplayer;
         room.code = code;
         room.lobby.showInvite(code, link);
         room.status('好友未能直连。房间号不变，可让好友换网络后重试。', true);
@@ -840,8 +840,8 @@ def check_preferences(page, base):
     page.goto(base + GAME)
     page.evaluate("""
       localStorage.setItem('unrelated_data', 'private');
-      localStorage.setItem('star_core_arena_best_kills', '7');
-      localStorage.setItem('star_core_arena_career_v1', JSON.stringify({
+      localStorage.setItem('battle_of_kunlun_best_kills', '7');
+      localStorage.setItem('battle_of_kunlun_career_v1', JSON.stringify({
         v: 1, matches: 3, wins: 2, heroExp: {'4': 50, '19': 105},
         heroMatches: {'4': 1, '19': 2}, heroWins: {'4': 1, '19': 1}, unlocked: ['first_win']
       }));
@@ -852,16 +852,16 @@ def check_preferences(page, base):
     with page.expect_download() as download:
         page.locator('#backup-save').click()
     backup = download.value.path().read_bytes()
-    assert set(json.loads(backup)['records']) == {'star_core_arena_career_v1', 'star_core_arena_best_kills'}
+    assert set(json.loads(backup)['records']) == {'battle_of_kunlun_career_v1', 'battle_of_kunlun_best_kills'}
     assert b'private' not in backup
-    page.evaluate("""localStorage.removeItem('star_core_arena_career_v1');
-                    localStorage.setItem('star_core_arena_best_kills', '11')""")
+    page.evaluate("""localStorage.removeItem('battle_of_kunlun_career_v1');
+                    localStorage.setItem('battle_of_kunlun_best_kills', '11')""")
     page.locator('#game-backup input[type=file]').set_input_files({
         'name': 'records.json', 'mimeType': 'application/json', 'buffer': backup})
-    page.wait_for_function("JSON.parse(localStorage.getItem('star_core_arena_career_v1'))?.heroExp['4'] === 50")
-    assert page.evaluate("localStorage.getItem('star_core_arena_best_kills')") == '11'
+    page.wait_for_function("JSON.parse(localStorage.getItem('battle_of_kunlun_career_v1'))?.heroExp['4'] === 50")
+    assert page.evaluate("localStorage.getItem('battle_of_kunlun_best_kills')") == '11'
     assert page.evaluate("localStorage.getItem('unrelated_data')") == 'private'
-    assert '3 场' in page.locator('#stat-star-core-arena').text_content()
+    assert '3 场' in page.locator('#stat-battle-of-kunlun').text_content()
     page.locator('#wake-play').uncheck()
     page.goto(base + GAME)
     page.locator('.core-mod-btn[data-mod="1"]').tap()
@@ -1061,6 +1061,7 @@ def check_missing_bookmarks(browser, base):
     page.route('**/lost/**', lambda route: route.fulfill(
         status=404, body=missing, content_type='text/html; charset=utf-8'))
     for path, destination in (('lost/old/file', 'index.html'),
+                              ('games/battle-of-kunlun/lost/old/', GAME),
                               ('games/star-core-arena/lost/old/', GAME)):
         response = page.goto(base + path + '?draft=private#secret')
         assert response.status == 404

@@ -22,7 +22,7 @@
 ### 全仓库命名
 
 - 自有代码、资源、配置、测试和文档都使用清晰、一致的名称。同一概念使用同一术语。用户可见名称在门户、标题、安装清单和文档中保持一致，短标题可精简。技术标识用英文，避免拼音、无意义编号、临时后缀和自创缩写。局部循环索引、数学符号、通用缩写和标准单位可简写。
-- 作品目录名是统一标识。以 `star-core-arena` 为例，统计区用 `stat-star-core-arena`，记录变量用 `starCoreArenaRecord`，存储键常量用 `STAR_CORE_ARENA_KEY`。多词名称转换时保留词界。
+- 作品目录名是统一标识。以 `battle-of-kunlun` 为例，统计区用 `stat-battle-of-kunlun`，记录变量用 `battleOfKunlunRecord`，存储键常量用 `BATTLE_OF_KUNLUN_KEY`。多词名称转换时保留词界。
 - 目录、文件、资源、URL 路径和自定义事件用小写连字符，文件扩展名小写。测试文件用 `模块名.test.js`，用例写明行为和预期。脚本命令按任务分组，如 `test:pages`。开发分支用 `类型/英文短名`，提交说明写清动作和对象。
 - JS/TS 变量、参数、函数、方法、属性、JSON 字段和查询参数用 camelCase，类、类型和组件用 PascalCase，固定配置常量和枚举成员用 UPPER_SNAKE_CASE。函数用动宾短语，布尔值优先 is/has/can/should，集合用复数，易混淆的数值带单位，如 elapsedMs。Python 标识符遵循 PEP 8，其他语言遵循各自惯例。
 - HTML id、CSS 类、动画、data-* 属性名和 CSS 自定义属性用小写连字符。类名可用双连字符表示变体，如 dialog--wide。标识描述语义或用途，避免绑定颜色、位置。data-* 值引用代码字段时沿用字段名。

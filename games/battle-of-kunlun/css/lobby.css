@@ -1,0 +1,387 @@
+@layer overlays {
+  .overlay:not(.visible) { visibility: hidden }
+  #overlay-start:not(.visible) { display: none }
+  #overlay-start {
+    --team-light: #87e6d6;
+    --team-haze: #125567;
+    padding: 0;
+    background:
+      radial-gradient(ellipse at 26% 36%, color-mix(in srgb, var(--team-haze) 66%, transparent), transparent 54%),
+      linear-gradient(110deg, #07151d, #081720 44%, #080f19);
+    backdrop-filter: none;
+    overflow: hidden;
+
+  }
+  .launch-card {
+    --accent: #98e2d9;
+    --main: #ffda92;
+    --gutter: clamp(16px, 3vw, 48px);
+    padding-inline: max(var(--gutter), env(safe-area-inset-left)) max(var(--gutter), env(safe-area-inset-right));
+    width: min(100%, 1440px);
+    height: 100%;
+    display: grid;
+    grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr);
+    color: #f3f9ff;
+  }
+  .launch-card button, #back-to-library {
+    min-width: 44px;
+    min-height: 44px;
+    color: #d4e7fa;
+    border: 1px solid #a5cdf63d;
+    border-radius: 8px;
+    background: #abd5ff09;
+    padding: 8px 14px;
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: border-color .16s, background-color .16s;
+  }
+  .launch-card button:hover, #back-to-library:hover { color: white; border-color: var(--accent) }
+  .launch-card button.active { border-color: var(--accent); color: #cbecff; background: #17699657 }
+  .moba-header, .moba-footer, .start-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .moba-header {
+    min-height: clamp(58px, 9cqh, 82px);
+    border-bottom: 1px solid var(--line);
+    padding-block: max(6px, env(safe-area-inset-top)) 6px;
+  }
+  .moba-header h1 {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    font: 800 23px/1.5 var(--story-font);
+    letter-spacing: .06em;
+    white-space: nowrap;
+  }
+  .moba-header h1 svg { color: var(--main) }
+  .moba-header .lobby-audio-btn, #back-to-library {
+    position: relative;
+    display: grid;
+    place-items: center;
+    padding: 0;
+    text-decoration: none;
+  }
+  .moba-header .lobby-audio-btn { border-color: transparent; background: transparent }
+  .lobby-audio-btn[aria-pressed="false"] {
+    color: #98abc6;
+    &::after {
+      content: "";
+      position: absolute;
+      width: 26px;
+      height: 2px;
+      transform: rotate(45deg);
+      background: currentColor;
+      box-shadow: 0 -2px #0a1726;
+    }
+  }
+  .moba-footer {
+    min-height: clamp(64px, 10cqh, 90px);
+    border-top: 1px solid var(--line);
+    padding-block: 8px max(8px, env(safe-area-inset-bottom));
+  }
+  .moba-footer button { white-space: nowrap }
+  .start-actions { margin-left: auto }
+  .start-actions button { padding: 12px 20px; font-size: 15px }
+  #btn-start {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    background: linear-gradient(110deg, #ffda88, #f6b24b);
+    color: #241604;
+    font-weight: 800;
+    border: none;
+    padding-inline: clamp(24px, 3.3vw, 54px);
+    box-shadow: inset 0 1px #fff8, 0 4px 20px #ffb64b20;
+  }
+  #btn-start:hover { background: #ffda94 }
+  #btn-start span { font-size: 19px; line-height: 1 }
+}
+@layer overlays {
+  .app-shell[data-duel=true] #pause-menu { display: none }
+  #pause-menu { background: #1e3042; color: white; border: 1px solid var(--line) }
+  .pause-pill-actions { display: flex; gap: 6px }
+  .pause-pill-actions button { white-space: nowrap }
+  .app-shell .pause-pill { flex-wrap: wrap; justify-content: center }
+}
+
+@layer responsive {
+  .app-shell[data-state="menu"] .battle-heading { display: none }
+}
+
+@layer overlays {
+  #overlay-career {
+    z-index: calc(var(--z-duel) + 5);
+    background: #020b14e0;
+    padding: max(8px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    backdrop-filter: blur(8px);
+  }
+  .career-card {
+    --pad: clamp(11px, 2.2vw, 23px);
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1.36fr) minmax(0, 1fr);
+    gap: 16px var(--pad);
+    width: min(940px, 100%);
+    max-height: min(100%, 696px);
+    padding: 8px var(--pad) var(--pad);
+    background: linear-gradient(120deg, #102933, #08141f 48%);
+    text-align: left;
+    border-radius: 6px 21px;
+    color: #e4eff2;
+    border: 1px solid #97cbd454;
+    font-variant-numeric: tabular-nums;
+    &:has(.career-beasts[hidden]) { max-width: 640px; grid-template-columns: minmax(0, 1fr) }
+    & h3 { font: 700 16px/1.5 var(--story-font); color: #ffe3a3; margin: 0 0 8px }
+    & h3 span { color: #a7bfcb; font: 400 12px/1.5 system-ui; margin-left: .5em }
+    & button { min-width: 44px; min-height: 44px }
+  }
+  .career-card-hdr {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    border-bottom: 1px solid var(--line);
+    padding-bottom: 8px;
+    & h2 { margin: 0; font: 700 21px/1.35 var(--story-font); letter-spacing: .06em; color: #fff1d2 }
+    & > span { font-size: 13px; color: #b7cfd9 }
+  }
+  .career-backup {
+    margin-left: auto;
+    line-height: 44px;
+    text-decoration: underline;
+    text-underline-offset: .25em;
+    color: #9de3d5;
+    font-size: 13px;
+  }
+  #btn-career-close { width: auto; font-size: 14px; padding: 4px 12px }
+  .career-overview, #career-roster {
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-width: thin;
+    padding: 1px 5px 3px 1px;
+    outline-offset: -2px;
+  }
+  .career-stats-grid {
+    display: grid;
+    gap: 10px;
+    grid-template-columns: minmax(0,.8fr) minmax(0,1.05fr) minmax(0,1.26fr) minmax(0,.89fr);
+    margin: 1px 0 18px;
+  }
+  .career-stat-box {
+    display: grid;
+    align-content: start;
+    color: #bcd1dd;
+    font-size: 12px;
+    gap: 2px;
+    overflow-wrap: anywhere;
+    & strong { font-size: 16px; color: #edf6fa }
+  }
+  .career-ach-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(185px, 100%), 1fr)); gap: 7px }
+  .career-ach {
+    border-left: 2px solid #97abbe59;
+    background: #a2c2d10b;
+    padding: 9px 10px;
+    line-height: 1.5;
+    color: #cad7e4;
+    font-size: 14px;
+    &.unlocked { color: #ffdd96; background: #e2a84b11; border-color: #efc579 }
+    &.unlocked strong::after { content: ' ✓' }
+    & span { display: block; font-size: 12px; color: #aec2cf; margin-top: 2px }
+  }
+  .career-beasts:not([hidden]) {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    padding-left: var(--pad);
+    border-left: 1px solid var(--line);
+    min-height: 0;
+  }
+  .career-card .career-pilot {
+    display: grid;
+    grid-template-columns: 44px auto minmax(0, 1fr) 15px;
+    width: 100%;
+    align-items: center;
+    text-align: left;
+    cursor: pointer;
+    touch-action: manipulation;
+    gap: 2px 10px;
+    padding: 8px 4px;
+    border: none;
+    border-bottom: 1px solid var(--line);
+    color: #cee3ed;
+    font-size: 13px;
+    font-weight: 400;
+    border-radius: 0;
+    background: transparent;
+    outline-offset: -2px;
+    &::before { content: ""; grid-row: 1 / 3; width: 100%; border: 1px solid #acd9df40; border-radius: 3px 9px }
+    & strong { font: 700 17px/1.25 var(--story-font); color: #fff1d2 }
+    & span { overflow-wrap: anywhere }
+    & span + span { grid-row: 2; grid-column: 2 / 4; color: #a2c0cc; font-size: 12px }
+    &::after { content: "↗"; grid-column: 4; grid-row: 1 / 3; color: #8adace; font-size: 15px }
+    &:is(:hover,:focus-visible) { background-color: #7bdac815 }
+  }
+  @container arena (width < 840px) {
+    .career-card { grid-template-columns: minmax(0, 1fr) minmax(205px, .87fr) }
+    .career-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)) }
+    .career-card .career-pilot { gap: 0 6px; grid-template-columns: 39px auto minmax(0, 1fr) 13px; font-size: 12px }
+    .career-card .career-pilot strong { font-size: 15px }
+  }
+  @container arena (height < 570px) {
+    .career-card { gap: 8px var(--pad); padding-block: 4px 9px }
+    .career-card-hdr { padding-bottom: 4px }
+    .career-card .career-pilot { padding-block: 5px }
+    .career-card h3 { margin-bottom: 3px; font-size: 14px }
+    .career-stat-box strong { font-size: 14px }
+    .career-stats-grid { gap: 5px 10px; margin-bottom: 9px }
+  }
+  @container arena (width < 630px) {
+    .career-card-hdr { gap: 5px }
+    .career-card-hdr h2 { font-size: 17px }
+    .career-card-hdr > span, .career-backup span { display: none }
+    .career-card .career-pilot { grid-template-columns: 35px auto minmax(0, 1fr); padding-inline: 1px }
+    .career-card .career-pilot::after { display: none }
+    #career-roster { padding-right: 1px }
+  }
+  @container arena (width < 446px) {
+    .career-card { overflow-y: auto; display: block }
+    .career-beasts:not([hidden]) { border-left: 0; padding: 0; margin-top: 15px }
+  }
+}
+
+@layer responsive {
+  @media (pointer: coarse) {
+    #overlay-start, #overlay-career { backdrop-filter: none; }
+  }
+}
+
+@layer responsive {
+  .app-shell[data-duel=true] :is(#pause-assist, #pause-tip) { display: none }
+  #overlay-pause.visible {
+    padding: 10px;
+    align-items: center;
+    background: #03091474;
+  }
+  #overlay-pause .pause-pill {
+    width: min(408px, 98%);
+    flex-direction: column;
+    gap: 14px;
+    padding: 22px 16px;
+    background: #0c1b2dfc;
+    text-align: center;
+    border-radius: 18px;
+  }
+  #pause-heading { font-size: 20px; color: white; white-space: normal }
+  #pause-tip { color: #c2d6ea; font-size: 15px; line-height: 1.6; text-wrap: balance }
+  #overlay-pause button { font-size: 15px; min-height: 44px; padding-inline: 13px }
+  @container (max-height: 520px) {
+    #overlay-pause .pause-pill { padding-block: 14px; gap: 10px }
+    #pause-heading { font-size: 18px }
+    #pause-tip { font-size: 13px; line-height: 1.5 }
+    #overlay-pause button { font-size: 14px }
+  }
+  .app-shell[data-state=paused] .mobile-side { visibility: hidden }
+  .app-shell[data-state=paused]:not([data-duel=true]) :is(.hud-hero-bar, .arena-leaderboard) { visibility: hidden }
+  #solo-assist[aria-pressed=true], #pause-assist[aria-pressed=true] {
+    color: #94e6d1; background: #16423d; border: 1px solid #81cbb680;
+  }
+  #pause-assist[aria-pressed=false] { color: white; background: #203145 }
+  #btn-attack.ready-to-start { outline: 3px solid #ffcd69; outline-offset: 5px }
+  #btn-attack.assisted {
+    background: radial-gradient(circle at 45% 30%,#70572c,#33260f 86%);
+    border-color: #ffe28e;
+    color: #fff9e5;
+  }
+  #btn-attack.assisted #attack-title { font-size: 13px; letter-spacing: .05em; font-weight: 800 }
+  #btn-attack.assisted .aa-combo-pip { width: 7px; height: 4px; background: #211707 }
+  #btn-attack.assisted .aa-combo-pip.lit { background: #ffe28e; box-shadow: 0 0 5px #ffdd76 }
+  #overlay-gameover .overlay-card.compact { max-width: min(620px, 96%) }
+  #overlay-gameover:has(> .screen-mode-btn:not([hidden])) .overlay-card.compact {
+    max-width: min(620px, calc(100% - 128px - 2 * env(safe-area-inset-right)));
+  }
+  #overlay-gameover .go-actions { margin: 16px 0 6px; gap: 8px }
+  #overlay-gameover .go-actions button { font-size: 15px; min-height: 44px; padding: 8px 14px; white-space: nowrap }
+  #go-pilot-summary { color: #ffd68a; font-size: 15px; max-width: 45em; margin-top: 6px; line-height: 1.6; text-wrap: balance }
+  #go-stats summary { padding: 10px; color: #a4d8fc; font-size: 15px; cursor: pointer }
+  #go-stats .go-mvp-table { max-height: none; overflow: visible; font-size: 14px; margin: 0 }
+  #overlay-gameover .summary-grid > div { min-width: 0 }
+  #overlay-gameover .summary-grid strong { font-size: clamp(14px, 3cqw, 20px) }
+  #go-score { display: flex; align-items: center; justify-content: center; gap: .22em; white-space: nowrap }
+  #go-score::before, #go-score::after {
+    content: "";
+    width: .56em;
+    height: .56em;
+    background: #5fc9ff;
+    border-radius: 50%;
+  }
+  #go-score::after { background: #ff7774 }
+  #go-stats .go-mvp-hero { white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+  #go-stats .go-mvp-dmg { font-size: 13px }
+  @container (max-height: 500px) {
+    #overlay-gameover .overlay-card.compact { padding: 12px 16px }
+    #overlay-gameover .go-actions { margin: 10px 0 0 }
+    #overlay-gameover .go-actions button { font-size: 14px; padding-inline: 8px }
+    #go-pilot-summary { line-height: 1.4 }
+    #overlay-gameover .new-best { margin: 3px 0 0 }
+  }
+  @container (max-width: 660px) {
+    #overlay-gameover .kbd-hint { display: none }
+  }
+}
+
+@layer responsive {
+  #overlay-gameover .overlay-card.compact {
+    color: #f8efdc;
+    background: linear-gradient(#0a1e26aa, #081725eb 55%), url('../art/kunlun.webp') center / cover;
+    border-color: #ad955a9c;
+    scrollbar-gutter: stable both-edges;
+  }
+  #gameover-heading { font-family: var(--story-font); margin: 6px 0 }
+  #overlay-gameover .summary-grid > div { background: #102b33 }
+  #overlay-gameover .panel-eyebrow { color: #b6d5d4; font-size: 12px }
+  #go-awards { font-size: 13px; color: #fade88; margin-top: 10px }
+  #go-stats summary { min-height: 44px; line-height: 24px }
+  #gameover-reason { background: #082427; color: #a5edd2; border-color: #73dbc8a3 }
+  #gameover-reason.danger { background: #321922; color: #ffc4bd; border-color: #df8c7e }
+  @container (height < 520px) {
+    #overlay-gameover .overlay-card.compact { padding: 10px 12px }
+    #overlay-gameover .overlay-card .summary-grid {
+      grid-template-columns: repeat(4, 1fr); margin: 8px 0;
+    }
+    #overlay-gameover .summary-grid > div { gap: 2px; padding: 6px 2px }
+    #overlay-gameover .summary-grid span { line-height: 1.2; font-size: 12px }
+    #overlay-gameover .summary-grid strong { font-size: 16px }
+    #overlay-gameover #gameover-reason, #overlay-gameover .panel-eyebrow {
+      display: inline-block; margin: 0 5px;
+    }
+    #go-pilot-summary { font-size: 13px; margin-top: 4px }
+    #gameover-heading { font-size: 18px; margin-block: 4px }
+    #overlay-gameover .go-team-summary { margin-top: 3px }
+  }
+  @container (width < 550px) {
+    #overlay-gameover .overlay-card.compact { padding: 8px; scrollbar-gutter: auto }
+    #overlay-gameover:has(> .screen-mode-btn:not([hidden])) .overlay-card.compact {
+      max-width: calc(100% - 116px - 2 * env(safe-area-inset-right));
+    }
+    #overlay-gameover .overlay-card .summary-grid { grid-template-columns: 1.1fr .8fr 1.26fr .84fr }
+    #overlay-gameover .summary-grid span { font-size: 11px }
+    #overlay-gameover .summary-grid strong { font-size: 13px }
+    #overlay-gameover .go-actions { flex-wrap: nowrap; gap: 4px }
+    #overlay-gameover .go-actions button { min-width: 0; padding-inline: 3px; font-size: 12px }
+    #overlay-gameover .panel-eyebrow { font-size: 11px; letter-spacing: 0 }
+  }
+  @container (max-height: 300px) {
+    #overlay-gameover .overlay-card.compact { display: flex; flex-direction: column; gap: 5px }
+    #overlay-gameover .overlay-card.compact > * { flex: none; margin-block: 0 }
+    #overlay-gameover .panel-eyebrow { display: none }
+    #gameover-reason { align-self: center }
+    #go-pilot-summary, #go-new-best, #go-awards, #go-stats { order: 1 }
+    #overlay-gameover .summary-grid span { font-size: 10px }
+    #gameover-heading { font-size: 16px }
+  }
+}
+
+#btn-resume:disabled { opacity: .52; cursor: wait }

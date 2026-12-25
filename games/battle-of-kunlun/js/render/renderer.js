@@ -1,0 +1,336 @@
+import { watchReducedMotion } from '../../../../shared/app-kit.js';
+import { GROUND_SCALE, frameValley, teamAngle, teamPoint, viewSign } from '../core/valley.js';
+import { sceneForTeam } from './team-view.js';
+import { drawObjectiveCue } from './edge-indicators.js';
+import { isAssisted } from '../core/battle-guide.js';
+import { CANVAS_H, CANVAS_W, TEAM_BLUE, TEAM_RED, WORLD_H, WORLD_W } from '../core/constants.js';
+import { normalizeAngle } from '../core/math.js';
+import { prepareFigures, releaseFigures, SpriteAtlas } from './sprites.js';
+import { drawBattlefield, drawTags } from './scene.js';
+import {
+  drawAimGuides,
+  planAim,
+  drawBarrageArrows,
+  drawShotContacts,
+  drawParticles,
+  drawPopups,
+  drawSlashArcs,
+  drawSniperBeams,
+} from './effects.js';
+import {
+  layoutStatusPanel,
+  drawStatusPanel,
+  drawBanner,
+  drawCameraPeekBadge,
+  drawEdgeRadar,
+  drawMinimap,
+  drawMultiplayerCanvasOverlay,
+  drawScreenVignette,
+  drawThumbZoneAlerts,
+} from './overlay.js';
+
+export class GameRenderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.physW = 0;
+    this.physH = 0;
+    this.logicalW = CANVAS_W;
+    this.logicalH = CANVAS_H;
+    this.scaleX = 1;
+    this.scaleY = 1;
+    this.dpr = 1;
+
+    this.headAngle = 0;
+    this.qualityScale = 1.0;
+    this._emaFrameMs = 16.6;
+    this._lowFpsSec = 0;
+    this._highFpsSec = 0;
+    this._reducedMotion = false;
+    this._unwatchReducedMotion = watchReducedMotion((reduced) => {
+      this._reducedMotion = Boolean(reduced);
+    });
+
+    this.sprites = new SpriteAtlas();
+    this._minimapState = {
+      minimapCanvas: null,
+      minimapCtx: null,
+      minimapLastMs: -1,
+      minimapRect: { x: 18, y: 16, w: 154, h: 154 },
+    };
+    this.minimapRect = this._minimapState.minimapRect;
+
+    this._camLeft = 0;
+    this._camTop = 0;
+    this._viewW = CANVAS_W;
+    this._viewH = CANVAS_H;
+    this._viewCtx = {
+      inView: (wx, wy, pad = 90) =>
+        wx >= this._camLeft - pad &&
+        wx <= this._camLeft + this._viewW + pad &&
+        wy >= this._camTop - pad &&
+        wy <= this._camTop + this._viewH + pad,
+    };
+
+    this._skillAim = null;
+    this._facing = new WeakMap();
+    this._towerTags = new WeakMap();
+    this.syncDpr(true);
+  }
+
+  destroy() {
+    releaseFigures();
+    this._unwatchReducedMotion?.();
+    this._unwatchReducedMotion = null;
+  }
+
+  setSkillAim(aim) {
+    this._skillAim = aim && Number.isInteger(aim.slot) ? aim : null;
+  }
+
+  recordFrameTime(dt) {
+    if (!Number.isFinite(dt) || dt <= 0 || dt > 0.15) return;
+    this._emaFrameMs = this._emaFrameMs * 0.92 + (dt * 1000) * 0.08;
+    if (this._emaFrameMs > 23) {
+      this._lowFpsSec += dt;
+      this._highFpsSec = 0;
+      if (this._lowFpsSec >= 1.5 && this.qualityScale > 0.65) {
+        this.qualityScale = this.qualityScale > 0.85 ? 0.8 : 0.65;
+        this._lowFpsSec = 0;
+        this.syncDpr();
+      }
+    } else if (this._emaFrameMs < 17.5) {
+      this._highFpsSec += dt;
+      this._lowFpsSec = 0;
+      if (this._highFpsSec >= 4.0 && this.qualityScale < 1.0) {
+        this.qualityScale = this.qualityScale < 0.75 ? 0.8 : 1.0;
+        this._highFpsSec = 0;
+        this.syncDpr();
+      }
+    } else {
+      this._lowFpsSec = Math.max(0, this._lowFpsSec - dt * 0.5);
+    }
+  }
+
+  syncDpr(force = false) {
+    const isTouch = typeof navigator !== 'undefined' && navigator.maxTouchPoints > 0;
+    const dprCap = isTouch ? 1.75 : 2.25;
+    const rawDpr = (typeof window !== 'undefined' && window.devicePixelRatio) || 1;
+    const clampedDpr = Math.min(rawDpr, dprCap);
+    const scale = this.qualityScale || 1;
+    const nativeDpr = clampedDpr <= 0.85 ? clampedDpr : Math.max(0.85, clampedDpr * scale);
+    const cw = this.canvas && this.canvas.clientWidth > 0 ? this.canvas.clientWidth : CANVAS_W;
+    const ch = this.canvas && this.canvas.clientHeight > 0 ? this.canvas.clientHeight : CANVAS_H;
+    const physW = Math.min(4096, Math.max(1, Math.round(cw * nativeDpr)));
+    const physH = Math.min(4096, Math.max(1, Math.round(ch * nativeDpr)));
+    if (!force && physW === this.physW && physH === this.physH) return;
+
+    this.physW = physW;
+    this.physH = physH;
+    this.dpr = nativeDpr;
+    const ar = cw / ch;
+    let logicalW = CANVAS_W;
+    let logicalH = CANVAS_H;
+    if (ar >= 1) {
+      logicalH = CANVAS_H;
+      logicalW = Math.max(640, Math.round(CANVAS_H * ar));
+    } else {
+      logicalW = 720;
+      logicalH = Math.max(CANVAS_H, Math.round(logicalW / ar));
+    }
+    this.logicalW = logicalW;
+    this.logicalH = logicalH;
+    this.scaleX = physW / logicalW;
+    this.scaleY = physH / logicalH;
+    this.canvas.width = physW;
+    this.canvas.height = physH;
+    this.ctx.setTransform(this.scaleX, 0, 0, this.scaleY, 0, 0);
+    this.ctx.imageSmoothingEnabled = true;
+    this.ctx.imageSmoothingQuality = 'low';
+    this.targets = [];
+    this._statusPanel = { effects: [] };
+    this.camera = null;
+  }
+
+  reset(angleOrDir) {
+    this._minimapState.minimapLastMs = -1;
+    if (typeof angleOrDir === 'number') {
+      this.headAngle = angleOrDir;
+    } else {
+      this.headAngle = angleOrDir ? Math.atan2(angleOrDir.y, angleOrDir.x) : 0;
+    }
+  }
+
+  update(_dt, angleOrDir) {
+    let targetAngle = null;
+    if (typeof angleOrDir === 'number') {
+      targetAngle = angleOrDir;
+    } else if (angleOrDir) {
+      targetAngle = Math.atan2(angleOrDir.y, angleOrDir.x);
+    }
+    if (targetAngle !== null) {
+      this.headAngle = normalizeAngle(targetAngle);
+    }
+  }
+
+  pickTarget(x, y, candidates = null) {
+    let best = null;
+    let distance = Infinity;
+    for (const point of this.targets) {
+      if (candidates && !candidates.includes(point.actor)) continue;
+      const dx = x - point.x;
+      const dy = y - point.y;
+      const d = (dx * dx + dy * dy) / (point.radius * point.radius);
+      if (d < 1 && d < distance) {
+        best = point.actor;
+        distance = d;
+      }
+    }
+    return best;
+  }
+
+  render(world, viewState = {}) {
+    if (this.physW === 0 || this.physH === 0) {
+      this.syncDpr(true);
+    }
+    const lw = this.logicalW || CANVAS_W;
+    const lh = this.logicalH || CANVAS_H;
+    world._viewLogicalW = lw;
+    world._viewLogicalH = lh;
+    const ctx = this.ctx;
+    ctx.setTransform(this.scaleX, 0, 0, this.scaleY, 0, 0);
+    ctx.save();
+
+    const local = typeof world.getLocalMech === 'function' ? world.getLocalMech() : null;
+    if (local && this._lastPilot !== local) {
+      this._lastPilot = local;
+      prepareFigures(world.mechs, local);
+    }
+    if (local) this.headAngle = local.angle;
+
+    const guided = isAssisted(world, local);
+    const shake = this._reducedMotion ? 0 : guided ? 0.3 : 1;
+    const myTeam = local?.team ?? world.preferredTeam ?? TEAM_BLUE;
+    const field = sceneForTeam(world, myTeam);
+    const observer = field === world ? local : field.mechs.find(m => m.worldActor === local);
+    const framed = frameValley(
+      (world.camX ?? local?.x ?? lw * .5) + (world._camPunchX || 0) * shake,
+      (world.camY ?? local?.y ?? lh * .5) + (world._camPunchY || 0) * shake,
+      (world.camZoom || 1) + (world._camZoomPunch || 0) * shake, lw, lh,
+    );
+    const { zoom } = framed;
+    const { x: camX, y: camY } = teamPoint(framed.camX, framed.camY, myTeam);
+    const viewW = lw / zoom;
+    const viewH = lh / (zoom * GROUND_SCALE);
+    const camLeft = camX - viewW * 0.5;
+    const camTop = camY - viewH * 0.5;
+    this._camLeft = camLeft;
+    this._camTop = camTop;
+    this._viewW = viewW;
+    this._viewH = viewH;
+
+    ctx.fillStyle = '#365b65';
+    ctx.fillRect(0, 0, lw, lh);
+    ctx.save();
+    let shakeX = 0;
+    let shakeY = 0;
+    if ((world.shakeTime || 0) > 0) {
+      const pw = (world.shakeMag || 0) * (world.shakeTime / 0.35) * shake;
+      shakeX = (Math.random() - 0.5) * pw;
+      shakeY = (Math.random() - 0.5) * pw;
+    }
+    ctx.translate(lw * 0.5 + shakeX, lh * 0.5 + shakeY);
+    ctx.scale(zoom, zoom * GROUND_SCALE);
+    ctx.translate(-camX, -camY);
+
+    const inView = this._viewCtx.inView;
+    const elapsed = this._reducedMotion ? 0 : world.elapsed || 0;
+    if (this.camera?.team !== myTeam) this._minimapState.minimapLastMs = -1;
+    // Picking maps the pointer back to the actual shared ground, including shake.
+    this.camera = {
+      camX: framed.camX - viewSign(myTeam) * shakeX / zoom,
+      camY: framed.camY - viewSign(myTeam) * shakeY / (zoom * GROUND_SCALE),
+      camZoom: zoom, team: myTeam,
+    };
+    const camera = {
+      camX: camX - shakeX / zoom,
+      camY: camY - shakeY / (zoom * GROUND_SCALE),
+      camZoom: zoom,
+    };
+    this.targets.length = 0;
+    const cssScale = (this.canvas.clientWidth || lw) * zoom / lw;
+    const { bounds = [], map, notice, stick, cancel } = viewState.hudLayout || {};
+    const scale = lw / (this.canvas.clientWidth || lw);
+    const uiScale = Math.max(1, scale);
+    const panel = layoutStatusPanel(this._statusPanel,
+      world, local, map || this.minimapRect, stick?.y ?? lh - 126 * uiScale, uiScale);
+    // Drills have a single live prompt in the score slot.
+    const hasNotice = !local?.dead && ((!world.practice && world.banner) || world._camPeek?.active);
+    const hudBounds = [...bounds, map || this.minimapRect];
+    if (hasNotice && notice) hudBounds.push(notice);
+    if (panel) hudBounds.push(panel);
+    if (viewState.showThumbAlerts && stick) hudBounds.push(stick);
+    if (viewState.touchAiming && cancel) hudBounds.push(cancel);
+    const basic = viewState.basicAim && !(local?.castAnimTimer > 0);
+    const aim = this._skillAim || (basic ? { slot: -1, basic: viewState.basicAim } : null);
+    const plan = planAim(world, local, aim);
+    const view = {
+      // Practice can freeze its simulation while the player aims.
+      towerTags: this._towerTags,
+      facing: this._facing, preview: teamAngle(plan?.angle, myTeam), cssScale, now: performance.now() / 1000,
+      world: field, local: observer, team: myTeam, time: elapsed, inView, reduced: this._reducedMotion,
+      textScale: Math.max(1, Math.min(1.45, .94 / cssScale)),
+      hudBounds,
+      targets: this.targets, tags: [], width: lw, height: lh, camera,
+    };
+    drawBattlefield(ctx, field, view);
+    if (!world.practice && !aim) drawObjectiveCue(ctx, field, observer, elapsed);
+    if (field.barrageArrows?.length) drawBarrageArrows(ctx, field.barrageArrows, view);
+    if (field.castFlares?.length) drawShotContacts(ctx, field.castFlares, view);
+    if (field.slashArcs?.length) drawSlashArcs(ctx, field.slashArcs, view);
+    if (field.sniperBeams?.length) drawSniperBeams(ctx, field.sniperBeams, view);
+    if (field.particles?.length) drawParticles(ctx, field.particles, view);
+    if (aim) {
+      // Prediction reads the real collision geometry. Only its ground
+      // strokes need this transform, never the terrain or the actors.
+      ctx.save();
+      if (myTeam === TEAM_RED) {
+        ctx.translate(WORLD_W, WORLD_H);
+        ctx.scale(-1, -1);
+      }
+      drawAimGuides(ctx, world, local, aim, plan);
+      ctx.restore();
+    }
+    drawTags(ctx, view);
+    if (field.popups?.length) drawPopups(ctx, field.popups, view);
+
+    ctx.restore();
+
+    drawScreenVignette(ctx, world, local, this.sprites, lw, lh);
+    drawEdgeRadar(ctx, field, myTeam, camX, camY, zoom, lw, lh, hudBounds);
+    drawThumbZoneAlerts(ctx, field, myTeam, camX, camY, zoom, Boolean(viewState.showThumbAlerts), lw, lh);
+    drawMinimap(ctx, this._minimapState, field, myTeam, camLeft, camTop, viewW, viewH, viewState.topBarClearance, lw, uiScale, map);
+    drawStatusPanel(ctx, local, panel);
+    // Keep alerts under the score at a stable type size. The map and
+    // notice use logical units for occlusion, CSS units for drawing text.
+    if (hasNotice) {
+      const top = (notice?.y ?? viewState.topBarClearance ?? 0) / scale;
+      const width = (notice?.w ?? lw) / scale;
+      ctx.save();
+      ctx.translate(notice?.x || 0, 0);
+      ctx.scale(scale, scale);
+      if (world._camPeek?.active) drawCameraPeekBadge(ctx, world, top, width);
+      else drawBanner(ctx, world.banner, top, width);
+      ctx.restore();
+    }
+    if (viewState.multiplayer) drawMultiplayerCanvasOverlay(ctx, world, viewState.multiplayer, lw, lh);
+
+    ctx.restore();
+    // The menu keeps a single rendered background. Do not retain the
+    // full ten animated figures while choosing the next lineup.
+    if (world.state === 'menu' && this._lastPilot) {
+      this._lastPilot = null;
+      releaseFigures();
+    }
+  }
+}

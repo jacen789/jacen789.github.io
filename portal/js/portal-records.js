@@ -1,5 +1,5 @@
 import { el } from '../../shared/app-kit.js';
-import { STORAGE_KEYS } from '../../shared/arena-storage.js';
+import { STORAGE_KEYS } from '../../shared/battle-of-kunlun-storage.js';
 import { readJson } from '../../shared/game-storage.js';
 
 const { career, bestKills } = STORAGE_KEYS;
@@ -16,10 +16,10 @@ function renderStats(slug, figures) {
 
 export function syncProgress() {
   if (typeof document === 'undefined') return;
-  const arena = read(career);
-  renderStats('star-core-arena', arena?.v === 1 && validCount(arena.matches) && arena.matches &&
-    validCount(arena.wins) && arena.wins <= arena.matches &&
-    [`已完成 ${arena.matches} 场`, `获胜 ${arena.wins} 场`]);
+  const battleOfKunlunRecord = read(career);
+  renderStats('battle-of-kunlun', battleOfKunlunRecord?.v === 1 && validCount(battleOfKunlunRecord.matches) && battleOfKunlunRecord.matches &&
+    validCount(battleOfKunlunRecord.wins) && battleOfKunlunRecord.wins <= battleOfKunlunRecord.matches &&
+    [`已完成 ${battleOfKunlunRecord.matches} 场`, `获胜 ${battleOfKunlunRecord.wins} 场`]);
 }
 
 function checkRecord(key, record) {

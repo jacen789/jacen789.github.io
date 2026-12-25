@@ -179,9 +179,9 @@ dialog p { color: var(--dim); font-size: 15px; line-height: 1.7; margin-top: 14p
 form { margin-bottom: 14px; min-height: 38px }
 form button { font-size: 27px; color: var(--dim); width: 44px; height: 44px; margin: -3px -8px -3px 0 }
 h2 { font-size: 22px; letter-spacing: .06em }
-#stat-star-core-arena { font-size: 17px; color: var(--gold) }
-#stat-star-core-arena span { display: inline-block; margin-right: 16px }
-#stat-star-core-arena:empty::after { content: "还没有读取到战绩" }
+#stat-battle-of-kunlun { font-size: 17px; color: var(--gold) }
+#stat-battle-of-kunlun span { display: inline-block; margin-right: 16px }
+#stat-battle-of-kunlun:empty::after { content: "还没有读取到战绩" }
 .actions { gap: 10px; margin-block: 20px }
 .actions button, .actions .primary { font-size: 15px; padding: 10px; min-height: 46px; flex: 1 }
 #game-backup [role="status"] { color: var(--gold); margin-bottom: 16px }

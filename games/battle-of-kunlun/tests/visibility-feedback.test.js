@@ -1,0 +1,724 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import {
+  ARENA_BUSHES,
+  ARENA_OBSTACLES,
+  CAMERA_VIEW_MODES,
+  CANVAS_H,
+  CANVAS_W,
+  COMBAT_DEPTH_CONFIG,
+  DEFAULT_CAMERA_MODE,
+  HERO_ROSTER,
+  TEAM_BLUE,
+  TEAM_RED,
+  THUMB_OCCLUSION_ZONES,
+  TOUCH_DEFAULT_CAMERA_MODE,
+  WORLD_H,
+  WORLD_W,
+} from '../js/core/constants.js';
+import { GROUND_SCALE, viewSign } from '../js/core/valley.js';
+import { raycastWallHit } from '../js/core/math.js';
+import { SimulationWorld } from '../js/engine/world.js';
+import { getSkillAimSpec } from '../js/engine/skills.js';
+import { performBasicAttack } from '../js/engine/basic-attack.js';
+import { stepBarrageArrows } from '../js/engine/projectiles.js';
+import { damageMech, handleMechDeath } from '../js/engine/combat.js';
+import { onTowerRoad } from '../js/core/lanes.js';
+import { drawObjectiveTag, drawTowerReach } from '../js/render/structures.js';
+import { sceneForTeam } from '../js/render/team-view.js';
+import { drawAimGuides } from '../js/render/effects.js';
+import { drawCameraPeekBadge, drawStatusPanel, layoutStatusPanel, drawThumbZoneAlerts } from '../js/render/overlay.js';
+import { InputController } from '../js/ui/input.js';
+
+function getWallCrossPair(obs, offsetFromSurface = 64) {
+  const x1 = obs.x1 ?? obs.x;
+  const y1 = obs.y1 ?? obs.y;
+  const x2 = obs.x2 ?? x1;
+  const y2 = obs.y2 ?? y1;
+  const mx = (x1 + x2) * 0.5;
+  const my = (y1 + y2) * 0.5;
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len = Math.hypot(dx, dy);
+  const nx = len > 1e-3 ? -dy / len : 0;
+  const ny = len > 1e-3 ? dx / len : 1;
+  const dist = (obs.r || 28) + offsetFromSurface;
+  return {
+    mx,
+    my,
+    nx,
+    ny,
+    ax: mx - nx * dist,
+    ay: my - ny * dist,
+    bx: mx + nx * dist,
+    by: my + ny * dist,
+  };
+}
+
+function createFakeCtx() {
+  const fillTextCalls = [];
+  const fillRectCalls = [];
+  const strokeCalls = [];
+  const arcCalls = [];
+  const lineToCalls = [];
+  const ctx = {
+    globalAlpha: 1,
+    fillStyle: '#000',
+    strokeStyle: '#000',
+    lineWidth: 1,
+    lineCap: 'butt',
+    font: '12px sans-serif',
+    textAlign: 'left',
+    textBaseline: 'alphabetic',
+    shadowColor: 'transparent',
+    shadowBlur: 0,
+    save: () => {},
+    restore: () => {},
+    translate: () => {},
+    rotate: () => {},
+    scale: () => {},
+    beginPath: () => {},
+    closePath: () => {},
+    moveTo: () => {},
+    lineTo: (x, y) => { lineToCalls.push({ x, y }); },
+    arc: (x, y, r) => { arcCalls.push({ x, y, r }); },
+    arcTo: () => {},
+    quadraticCurveTo: () => {},
+    setLineDash: () => {},
+    fillRect: (x, y, w, h) => { fillRectCalls.push({ x, y, w, h, fill: ctx.fillStyle }); },
+    strokeRect: () => {},
+    strokeText: () => {},
+    fill: () => {},
+    stroke: () => { strokeCalls.push({ strokeStyle: ctx.strokeStyle, lineWidth: ctx.lineWidth }); },
+    measureText: (txt) => ({ width: String(txt || '').length * 8 }),
+    createLinearGradient: () => ({ addColorStop: () => {} }),
+    createRadialGradient: () => ({ addColorStop: () => {} }),
+    fillText: (txt, x, y) => { fillTextCalls.push({ txt: String(txt), x, y, fill: ctx.fillStyle }); },
+  };
+  return { ctx, fillTextCalls, fillRectCalls, strokeCalls, arcCalls, lineToCalls };
+}
+
+test('tower armour and HP remain legible between the score and skill pad on a short screen', () => {
+  const { ctx, fillTextCalls } = createFakeCtx();
+  const zoom = .338;
+  const view = {
+    width: 440, height: 280, cssScale: zoom, textScale: 1.45, bars: [],
+    camera: { camZoom: zoom, camX: 0, camY: 58 / (zoom * GROUND_SCALE) },
+    hudBounds: [{ x: 0, y: 0, w: 440, h: 40 }, { x: 0, y: 108, w: 440, h: 172 }],
+  };
+  const tag = {
+    target: { x: 0, y: 0, kind: 'turret', r: 45, hp: 770, maxHp: 770 },
+    title: '外塔 · 破甲', compactTitle: '破甲', y: -145, value: 770, large: true, exposed: true,
+  };
+  drawObjectiveTag(ctx, tag, view);
+  assert.deepEqual(fillTextCalls.map(v => v.txt), ['破甲 770']);
+  const font = Number(ctx.font.match(/([\d.]+)px/)[1]);
+  assert.ok(font * zoom * view.textScale >= 9);
+  const mark = view.bars[0];
+  const cy = 82 + mark.y * zoom;
+  assert.ok(cy - mark.above * zoom * view.textScale >= 45);
+  assert.ok(cy + mark.below * zoom * view.textScale <= 103);
+  // A second label or an already occupied slot must yield to the first.
+  drawObjectiveTag(ctx, tag, view);
+  assert.equal(view.bars.length, 1);
+});
+
+test('a mirrored tower keeps its legible height between frames, but not across views', () => {
+  const { ctx } = createFakeCtx();
+  const tower = { x: 0, y: 0, kind: 'turret', r: 45, hp: 627, maxHp: 770 };
+  const view = { textScale: 1, width: 640, height: 360, team: TEAM_RED, now: 5, towerTags: new WeakMap() };
+  const height = (occupied = false) => {
+    view.bars = occupied ? [{ x: 0, y: -145, above: 10, below: 10, halfWidth: 130 }] : [];
+    const target = { ...tower, worldActor: tower };
+    drawObjectiveTag(ctx, { target, title: '外塔', y: -145, value: tower.hp }, view);
+    return view.bars.find(bar => bar.objective === target).y;
+  };
+  for (const change of [{ now: 9 }, { width: 560 }, { height: 320 }, { team: TEAM_BLUE }]) {
+    const clear = height();
+    const displaced = height(true);
+    assert.notEqual(displaced, clear);
+    view.now += .1;
+    assert.equal(height(), displaced);
+    Object.assign(view, change);
+    assert.equal(height(), clear);
+  }
+});
+
+test('a besieged tower can yield its caption without covering a hero or the controls', () => {
+  const { ctx, fillRectCalls, fillTextCalls, lineToCalls } = createFakeCtx();
+  const target = { x: 0, y: 0, kind: 'turret', r: 45, hp: 385, maxHp: 770 };
+  const tag = { target, y: -145, title: '外塔 · 破甲', large: true, exposed: true, value: 385 };
+  const view = {
+    textScale: 1, width: 640, height: 560, camera: { camX: 0, camY: 0, camZoom: 1 },
+    bars: [{ x: 0, y: -53, above: 200, below: 50, halfWidth: 130, body: {} }],
+    hudBounds: [{ x: 0, y: 298, w: 640, h: 262 }],
+  };
+  drawObjectiveTag(ctx, tag, view);
+  const mark = view.bars.find(bar => bar.objective === target);
+  assert.ok(mark && mark.y - mark.above >= -2 && mark.y + mark.below <= 13);
+  assert.equal(fillTextCalls.length, 0);
+  assert.equal(fillRectCalls[0].w, mark.halfWidth * 2);
+  assert.equal(fillRectCalls[1].x + fillRectCalls[1].w, 0);
+  assert.ok(lineToCalls.some(p => p.x < 0) && lineToCalls.some(p => p.x > 0));
+  view.bars.pop();
+  view.hudBounds[0].y -= 12;
+  drawObjectiveTag(ctx, tag, view);
+  assert.equal(view.bars.length, 1);
+  assert.equal(fillRectCalls.length, 2);
+});
+
+
+function createMockElement(rect = { left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100 }) {
+  const listeners = new Map();
+  const classes = new Set();
+  const attrs = new Map();
+  const el = {
+    style: { setProperty: () => {}, transform: '', opacity: '' },
+    dataset: {},
+    classList: {
+      add: (...c) => c.forEach((x) => classes.add(x)),
+      remove: (...c) => c.forEach((x) => classes.delete(x)),
+      toggle: (c, force) => (force === undefined ? (classes.has(c) ? classes.delete(c) : classes.add(c)) : (force ? classes.add(c) : classes.delete(c))),
+      contains: (c) => classes.has(c),
+    },
+    setAttribute: (k, v) => attrs.set(k, String(v)),
+    getAttribute: (k) => attrs.get(k) ?? null,
+    getBoundingClientRect: () => ({ ...rect }),
+    addEventListener: (type, fn) => {
+      if (!listeners.has(type)) listeners.set(type, []);
+      listeners.get(type).push(fn);
+    },
+    removeEventListener: (type, fn) => {
+      const list = listeners.get(type);
+      if (list) listeners.set(type, list.filter((f) => f !== fn));
+    },
+    dispatch: (type, ev = {}) => {
+      const e = {
+        target: el,
+        preventDefault: () => {},
+        stopPropagation: () => {},
+        ...ev,
+      };
+      for (const fn of (listeners.get(type) || [])) fn(e);
+      return e;
+    },
+    closest: () => null,
+    querySelector: () => null,
+    querySelectorAll: () => [],
+  };
+  return el;
+}
+
+test('CAMERA_VIEW_MODES frame hero higher with wider zoomScale in clear/wide vs standard', () => {
+  assert.equal(DEFAULT_CAMERA_MODE, 'standard');
+  assert.equal(TOUCH_DEFAULT_CAMERA_MODE, 'clear');
+  const modes = Object.fromEntries(CAMERA_VIEW_MODES.map((m) => [m.id, m]));
+  assert.ok(modes.clear && modes.wide && modes.standard);
+  assert.ok(modes.clear.zoomScale < modes.standard.zoomScale);
+  assert.ok(modes.clear.heroOffsetY > modes.standard.heroOffsetY);
+  assert.ok(modes.wide.zoomScale < modes.clear.zoomScale);
+
+  const world = new SimulationWorld();
+  world.startSolo({ heroIdx: 1, team: TEAM_BLUE, aiEnabled: false });
+  const local = world.getLocalMech();
+  local.x = 1400;
+  local.y = 1400;
+
+  assert.equal(world.cameraMode, 'standard');
+  world.snapCameraToLocal();
+  const stdY = world.camY;
+  const stdZoom = world.camZoom;
+
+  assert.equal(world.setCameraMode('clear'), 'clear');
+  world.snapCameraToLocal();
+  assert.ok(world.camY > stdY, `clear mode camY (${world.camY}) should shift below standard (${stdY}) to move hero above thumb zone`);
+  assert.ok(world.camZoom < stdZoom, `clear mode camZoom (${world.camZoom}) should zoom out vs standard (${stdZoom})`);
+
+  const cycled1 = world.cycleCameraMode();
+  const cycled2 = world.cycleCameraMode();
+  const cycled3 = world.cycleCameraMode();
+  const distinct = new Set(['clear', cycled1, cycled2, cycled3]);
+  assert.equal(distinct.size, 3, 'cycleCameraMode should rotate across all 3 modes cleanly');
+  assert.equal(cycled3, 'clear');
+});
+
+test('touch tracking leaves room for a target ahead and keeps the pilot above the controls on retreat', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const world = new SimulationWorld();
+    const local = world.startSolo({ heroIdx: 12, team, assist: true });
+    const sign = viewSign(team);
+    world.setCameraMode(TOUCH_DEFAULT_CAMERA_MODE);
+    for (const direction of [-Math.PI / 2, -Math.PI / 4, Math.PI / 2, Math.PI / 4]) {
+      local.x = WORLD_W / 2;
+      local.y = WORLD_H / 2;
+      local.dirX = Math.cos(direction) * sign;
+      local.dirY = Math.sin(direction) * sign;
+      world.snapCameraToLocal();
+      for (let frame = 0; frame < 150; frame++) {
+        local.lastSpeed = frame < 105 ? world.getBaseSpeedPx() : 0;
+        local.x += local.dirX * local.lastSpeed / 60;
+        local.y += local.dirY * local.lastSpeed / 60;
+        world.updateCamera(1 / 60);
+        const zoomY = GROUND_SCALE * world.camZoom;
+        const feet = CANVAS_H / 2 + sign * (local.y - world.camY) * zoomY;
+        const contact = feet - 400 * zoomY;
+        assert.ok(contact > CANVAS_H * .13, 'a visible enemy ahead has room for a name and a health bar');
+        assert.ok(feet + 400 * zoomY < CANVAS_H * .9, 'a pursuer stays above the bottom dock');
+      }
+    }
+  }
+});
+
+test('skill drag-aim applies camera lead, zoom-out, downward anti-thumb compensation, and smooth restore', () => {
+  const world = new SimulationWorld();
+  world.startSolo({ heroIdx: 1, team: TEAM_BLUE, aiEnabled: false });
+  world.setCameraMode('standard');
+  const local = world.getLocalMech();
+  local.x = 1400;
+  local.y = 1400;
+  local.vx = 0;
+  local.vy = 0;
+  local.lastSpeed = 0;
+  world.snapCameraToLocal();
+  const baseY = world.camY;
+  const baseZoom = world.camZoom;
+
+  // Aim straight UP (-PI/2)
+  world.setCameraSkillAim({ slot: 0, angle: -Math.PI * 0.5, manual: true, cancelled: false, range: 520, directional: true });
+  for (let i = 0; i < 30; i++) world.updateCamera(0.05);
+  const upDelta = baseY - world.camY;
+  assert.ok(upDelta > 20, `upward aim shifts camera up (delta=${upDelta})`);
+  assert.ok(world.camZoom < baseZoom - 0.01, 'skill aim zooms camera out slightly');
+
+  // Aim straight DOWN (+PI/2) -> triggers extra downward thumb avoidance shift
+  world.snapCameraToLocal();
+  world.setCameraSkillAim({ slot: 0, angle: Math.PI * 0.5, manual: true, cancelled: false, range: 520, directional: true });
+  for (let i = 0; i < 30; i++) world.updateCamera(0.05);
+  const downDelta = world.camY - baseY;
+  assert.ok(downDelta > upDelta + 15, `downward aim shift (${downDelta}) includes extra thumb-avoidance boost over upward (${upDelta})`);
+
+  // Clear aim restores smoothly toward base framing without deadzone drift
+  world.setCameraSkillAim(null);
+  for (let i = 0; i < 60; i++) world.updateCamera(0.05);
+  assert.ok(Math.abs(world.camY - baseY) < 2, `camera Y (${world.camY}) restores near base (${baseY})`);
+  assert.ok(Math.abs(world.camZoom - baseZoom) < 0.01, 'camera zoom restores after clearing aim');
+});
+
+test('minimap drag-peek pans camera remotely without canvas steering and resets on touchend', () => {
+  const origWindow = globalThis.window;
+  const origDocument = globalThis.document;
+  let qsaCalls = 0;
+
+  const canvas = createMockElement({ left: 0, top: 0, width: 1600, height: 900, right: 1600, bottom: 900 });
+  const joyZone = createMockElement({ left: 30, top: 680, width: 150, height: 150, right: 180, bottom: 830 });
+  const joyThumb = createMockElement({ left: 85, top: 735, width: 40, height: 40, right: 125, bottom: 775 });
+  const winStub = createMockElement();
+  winStub.innerWidth = 1600;
+  winStub.innerHeight = 900;
+  const docStub = createMockElement();
+  docStub.querySelectorAll = () => { qsaCalls += 1; return []; };
+
+  try {
+    globalThis.window = winStub;
+    globalThis.document = docStub;
+
+    const peekEvents = [];
+    const activityEvents = [];
+    const steerEvents = [];
+    let cycleCalls = 0;
+
+    const input = new InputController({
+      canvas,
+      joyPad: joyZone,
+      joyKnob: joyThumb,
+      getState: () => 'playing',
+      getMinimapRect: () => ({ x: 18, y: 16, w: 154, h: 154 }),
+      onSteerAngle: (ang) => steerEvents.push(ang),
+      onCameraPeek: (p) => peekEvents.push(p ? { ...p } : null),
+      onTouchActivity: (s) => activityEvents.push({ ...s }),
+      onCycleCameraMode: () => { cycleCalls += 1; },
+    });
+
+    const rect = canvas.getBoundingClientRect();
+    const clientX = (18 + 154 * 0.85) * (rect.width / CANVAS_W);
+    const clientY = (16 + 154 * 0.15) * (rect.height / CANVAS_H);
+    const moveX = (18 + 154 * 0.20) * (rect.width / CANVAS_W);
+    const moveY = (16 + 154 * 0.80) * (rect.height / CANVAS_H);
+
+    canvas.dispatch('touchstart', {
+      changedTouches: [{ identifier: 7, clientX, clientY }],
+    });
+    assert.ok(peekEvents.length >= 1 && peekEvents[0]?.active === true, 'touch inside minimap activates peek');
+    assert.ok(peekEvents[0].x > WORLD_W * 0.65 && peekEvents[0].y < WORLD_H * 0.35, 'peek maps minimap coordinates into world coordinates');
+    assert.equal(activityEvents.at(-1)?.peeking, true, 'touch activity reports peeking=true');
+
+    canvas.dispatch('touchmove', {
+      changedTouches: [{ identifier: 7, clientX: moveX, clientY: moveY }],
+    });
+    assert.ok(peekEvents.at(-1)?.x < WORLD_W * 0.35 && peekEvents.at(-1)?.y > WORLD_H * 0.65, 'dragging on minimap updates peek target');
+    assert.equal(steerEvents.length, 0, 'minimap peek drag must not trigger canvas swipe steering');
+
+    // Verify camera follows peek in world
+    const world = new SimulationWorld();
+    world.startSolo({ heroIdx: 1, team: TEAM_BLUE, aiEnabled: false });
+    const local = world.getLocalMech();
+    local.x = 2400;
+    local.y = 2400;
+    world.snapCameraToLocal();
+    const startCamX = world.camX;
+    world.setCameraPeek(peekEvents.at(-1));
+    for (let i = 0; i < 20; i++) world.updateCamera(0.05);
+    assert.ok(world.camX < startCamX - 300, 'active peek smoothly pans camera toward remote minimap coords');
+
+    canvas.dispatch('touchend', {
+      changedTouches: [{ identifier: 7, clientX: moveX, clientY: moveY }],
+    });
+    assert.equal(peekEvents.at(-1), null, 'touchend cancels camera peek');
+    assert.equal(activityEvents.at(-1)?.peeking, false, 'touch activity resets peeking=false');
+
+    // C hotkey cycles camera mode
+    winStub.dispatch('keydown', { key: 'c', code: 'KeyC' });
+    assert.equal(cycleCalls, 1, 'C hotkey triggers onCycleCameraMode');
+
+    // Touch ghosting resets cleanly
+    joyZone.dispatch('touchstart', { changedTouches: [{ identifier: 9, clientX: 90, clientY: 740 }] });
+    assert.equal(activityEvents.at(-1)?.steering, true);
+    input.resetInputs();
+    assert.equal(activityEvents.at(-1)?.steering, false);
+    assert.equal(activityEvents.at(-1)?.peeking, false);
+    assert.equal(qsaCalls, 0, 'InputController must not query DOM on idle/input paths');
+    input.destroy();
+  } finally {
+    globalThis.window = origWindow;
+    globalThis.document = origDocument;
+  }
+});
+
+test('raycastWallHit clips capsule walls accurately and drawAimGuides renders clipped/pierce specs', () => {
+  const obs = ARENA_OBSTACLES.find((o) => o.kind !== 'core') || ARENA_OBSTACLES[0];
+  const pair = getWallCrossPair(obs, 110);
+  const angleToWall = Math.atan2(pair.by - pair.ay, pair.bx - pair.ax);
+
+  const hitRes = raycastWallHit(pair.ax, pair.ay, angleToWall, 500, ARENA_OBSTACLES, 4);
+  assert.equal(hitRes.hit, true);
+  assert.equal(hitRes.obstacle, obs);
+  assert.ok(hitRes.dist > 50 && hitRes.dist < 130, `hit distance ${hitRes.dist} should match wall entry`);
+
+  // Continue out to the high ground. The opposite side now faces the
+  // second ridge flanking the side lane.
+  const missRes = raycastWallHit(pair.bx, pair.by, angleToWall, 400, ARENA_OBSTACLES, 4);
+  assert.equal(missRes.hit, false);
+  assert.equal(missRes.dist, 400);
+
+  const world = new SimulationWorld();
+  world.startSolo({ heroIdx: 1, team: TEAM_BLUE, aiEnabled: false });
+  const sniper = world.getLocalMech();
+  sniper.x = pair.ax;
+  sniper.y = pair.ay;
+  const sniperSpec = getSkillAimSpec(sniper, 0);
+  assert.equal(sniperSpec.wallPierce, true, 'sniper aim spec preserves wallPierce=true');
+
+  world.startSolo({ heroIdx: 4, team: TEAM_BLUE, aiEnabled: false });
+  const mage = world.getLocalMech();
+  mage.x = pair.ax;
+  mage.y = pair.ay;
+  const barrageSpec = getSkillAimSpec(mage, 0);
+  assert.equal(barrageSpec.wallPierce, false, 'non-piercing barrage aim spec has wallPierce=false');
+
+  const { ctx, arcCalls, lineToCalls } = createFakeCtx();
+  drawAimGuides(ctx, world, sniper, { slot: 0, angle: angleToWall, manual: true });
+  const arcsAfterSniper = arcCalls.length;
+  drawAimGuides(ctx, world, mage, { slot: 0, angle: angleToWall, manual: true });
+  assert.ok(lineToCalls.length > 0, 'drawAimGuides emits guide geometry');
+  assert.ok(arcCalls.length > arcsAfterSniper, 'clipped barrage draws wall impact marker');
+  for (const pt of lineToCalls) {
+    assert.ok(Number.isFinite(pt.x) && Number.isFinite(pt.y), 'guide line vertices must be finite');
+  }
+});
+
+test('drawThumbZoneAlerts warns above bottom zones for visible enemies/traps and drawCameraPeekBadge shows peek anchor', () => {
+  const world = new SimulationWorld();
+  world.startSolo({ heroIdx: 1, team: TEAM_BLUE, aiEnabled: false });
+  const bush = ARENA_BUSHES[0];
+  const camX = bush.x - (1350 - CANVAS_W * 0.5);
+  const camY = bush.y - (740 - CANVAS_H * 0.5);
+  const zoom = 1;
+
+  for (const s of world.mechs) {
+    s.x = camX;
+    s.y = camY;
+    s.dead = false;
+    s.combatDelay = 2.0;
+  }
+
+  const local = world.getLocalMech();
+  const enemies = world.mechs.filter((s) => s.team === TEAM_RED);
+  const ally = world.mechs.find((s) => s.team === TEAM_BLUE && s !== local);
+
+  // 1) Center enemies & blue ally inside left thumb zone -> NO alerts
+  ally.x = camX - 600;
+  ally.y = camY + 300;
+  const quiet = createFakeCtx();
+  drawThumbZoneAlerts(quiet.ctx, world, TEAM_BLUE, camX, camY, zoom, true);
+  assert.equal(quiet.fillTextCalls.length, 0, 'enemies at center screen & allies in thumb zone must not trigger alerts');
+
+  // 2) Visible enemy in left thumb zone + stealthed enemy in right thumb-zone bush -> ONLY left alert
+  enemies[0].x = camX - 600;
+  enemies[0].y = camY + 300;
+  enemies[0].combatDelay = 2.0;
+  enemies[1].x = bush.x;
+  enemies[1].y = bush.y;
+  enemies[1].combatDelay = 0;
+  assert.equal(world.isMechStealthedFrom(enemies[1], TEAM_BLUE), true, 'enemy inside bush far from allies is stealthed');
+
+  const active = createFakeCtx();
+  drawThumbZoneAlerts(active.ctx, world, TEAM_BLUE, camX, camY, zoom, true);
+  assert.equal(active.fillTextCalls.length, 1, 'only visible enemy in thumb zone draws 1 alert');
+  assert.ok(
+    active.fillTextCalls[0].y < THUMB_OCCLUSION_ZONES.left.yMin,
+    `alert banner y=${active.fillTextCalls[0].y} must sit strictly above left yMin=${THUMB_OCCLUSION_ZONES.left.yMin}`
+  );
+
+  // 3) Enemy trap/blazeZone in right thumb zone draws right mine warning above right yMin
+  world.blazeZones.push({ x: camX + 560, y: camY + 300, r: 42, ownerTeam: TEAM_RED });
+  const trapView = createFakeCtx();
+  drawThumbZoneAlerts(trapView.ctx, world, TEAM_BLUE, camX, camY, zoom, true);
+  assert.equal(trapView.fillTextCalls.length, 2, 'visible left enemy + right mine produce both alerts');
+  const mineCall = trapView.fillTextCalls.find((c) => c.txt.includes('盲区雷'));
+  assert.ok(mineCall, 'trap warning shows 盲区雷 label');
+  assert.ok(
+    mineCall.y < THUMB_OCCLUSION_ZONES.right.yMin,
+    `right mine alert y=${mineCall.y} must sit strictly above right yMin=${THUMB_OCCLUSION_ZONES.right.yMin}`
+  );
+
+  // 4) Disabled toggle emits zero alerts
+  const disabled = createFakeCtx();
+  drawThumbZoneAlerts(disabled.ctx, world, TEAM_BLUE, camX, camY, zoom, false);
+  assert.equal(disabled.fillTextCalls.length, 0);
+
+  // 5) Camera peek badge draws only when _camPeek.active is true
+  world.setCameraPeek({ active: false });
+  const peekOff = createFakeCtx();
+  drawCameraPeekBadge(peekOff.ctx, world, 84);
+  assert.equal(peekOff.fillTextCalls.length, 0);
+
+  world.setCameraPeek({ active: true, x: 420, y: 420 });
+  const peekOn = createFakeCtx();
+  drawCameraPeekBadge(peekOn.ctx, world, 84);
+  assert.ok(peekOn.fillTextCalls.length >= 1 && peekOn.fillTextCalls[0].y >= 84, 'camera peek badge draws below topBarClearance');
+});
+
+test('role-differentiated Spellblade grants distinct role bonuses across all 5 roles', () => {
+  const sb = COMBAT_DEPTH_CONFIG.spellbladeRoleBonus;
+  for (const key of [
+    'warriorHeal',
+    'warriorStrip',
+    'assassinHasteDur',
+    'assassinCdRefund',
+    'marksmanRangeMult',
+    'marksmanSpeedMult',
+    'marksmanSlowDur',
+    'mageCdRefund',
+    'supportAllyHeal',
+    'supportAllyRadius',
+  ]) {
+    assert.ok(typeof sb?.[key] === 'number' && sb[key] > 0, `spellbladeRoleBonus.${key} is defined and > 0`);
+  }
+
+  // Verify assassin haste + CD refund
+  {
+    const world = new SimulationWorld();
+    const heroIdx = HERO_ROSTER.findIndex((h) => h.role === 'assassin');
+    world.startSolo({ heroIdx, team: TEAM_BLUE, aiEnabled: false });
+    const local = world.getLocalMech();
+    const enemy = world.mechs.find((s) => s.team === TEAM_RED);
+    local.x = 1400; local.y = 1400;
+    enemy.x = 1520; enemy.y = 1400;
+    enemy.recentDamageTimer = 0; enemy.recentHits = 0;
+    local.spellbladeTimer = 3.0;
+    local.hasteTimer = 0;
+    local.attackCd = 0;
+    local.skillCooldowns = [4.0, 4.0, 4.0];
+    assert.equal(performBasicAttack(world, local, 0), true);
+    stepBarrageArrows(world, 0.3);
+    assert.ok(local.hasteTimer >= sb.assassinHasteDur - 0.01, 'assassin Spellblade grants haste');
+    assert.ok(local.skillCooldowns[0] < 4.0, 'assassin Spellblade refunds skill cooldown');
+  }
+
+  // Verify warrior sustain heal
+  {
+    const world = new SimulationWorld();
+    const heroIdx = HERO_ROSTER.findIndex((h) => h.role === 'warrior');
+    world.startSolo({ heroIdx, team: TEAM_BLUE, aiEnabled: false });
+    const local = world.getLocalMech();
+    const enemy = world.mechs.find((s) => s.team === TEAM_RED);
+    local.x = 1400; local.y = 1400;
+    enemy.x = 1485; enemy.y = 1400;
+    enemy.recentDamageTimer = 0; enemy.recentHits = 0;
+    local.hp = local.maxHp - 35;
+    const hpBefore = local.hp;
+    local.spellbladeTimer = 3.0;
+    local.attackCd = 0;
+    assert.equal(performBasicAttack(world, local, 0), true);
+    stepBarrageArrows(world, 0.3);
+    assert.ok(local.hp > hpBefore, 'warrior Spellblade heals caster on basic hit');
+  }
+
+  // Verify marksman long-range Spellblade bolt + slow
+  {
+    const world = new SimulationWorld();
+    const heroIdx = HERO_ROSTER.findIndex((h) => h.role === 'marksman');
+    world.startSolo({ heroIdx, team: TEAM_BLUE, aiEnabled: false });
+    const local = world.getLocalMech();
+    const enemy = world.mechs.find((s) => s.team === TEAM_RED);
+    local.x = 1400; local.y = 1400;
+    enemy.x = 1620; enemy.y = 1400;
+    enemy.recentDamageTimer = 0; enemy.recentHits = 0;
+    enemy.voltStunTimer = 0;
+    local.spellbladeTimer = 3.0;
+    local.attackCd = 0;
+    assert.equal(performBasicAttack(world, local, 0), true);
+    const arrow = world.barrageArrows[0];
+    assert.equal(arrow?.spellblade, true, 'marksman spawns Spellblade basic arrow');
+    assert.ok((arrow?.maxRange || 0) > 380, 'marksman Spellblade extends bolt maxRange');
+    stepBarrageArrows(world, 0.45);
+    assert.ok(enemy.voltStunTimer >= sb.marksmanSlowDur - 0.01, 'marksman Spellblade slows struck enemy');
+  }
+
+  // Verify mage Spellblade cooldown refund on hit
+  {
+    const world = new SimulationWorld();
+    const heroIdx = HERO_ROSTER.findIndex((h) => h.role === 'mage');
+    world.startSolo({ heroIdx, team: TEAM_BLUE, aiEnabled: false });
+    const local = world.getLocalMech();
+    const enemy = world.mechs.find((s) => s.team === TEAM_RED);
+    local.x = 1400; local.y = 1400;
+    enemy.x = 1520; enemy.y = 1400;
+    enemy.recentDamageTimer = 0; enemy.recentHits = 0;
+    local.spellbladeTimer = 3.0;
+    local.attackCd = 0;
+    local.skillCooldowns = [5.0, 5.0, 5.0];
+    assert.equal(performBasicAttack(world, local, 0), true);
+    stepBarrageArrows(world, 0.4);
+    assert.ok(local.skillCooldowns[0] < 5.0, 'mage Spellblade refunds skill cooldowns on hit');
+  }
+
+  // Verify support Spellblade heals lowest injured nearby ally
+  {
+    const world = new SimulationWorld();
+    const heroIdx = HERO_ROSTER.findIndex((h) => h.role === 'support');
+    world.startSolo({ heroIdx, team: TEAM_BLUE, aiEnabled: false });
+    const local = world.getLocalMech();
+    const ally = world.mechs.find((s) => s.team === TEAM_BLUE && s !== local);
+    const enemy = world.mechs.find((s) => s.team === TEAM_RED);
+    local.x = 1400; local.y = 1400;
+    ally.x = 1440; ally.y = 1440;
+    enemy.x = 1530; enemy.y = 1400;
+    enemy.recentDamageTimer = 0; enemy.recentHits = 0;
+    ally.hp = Math.max(10, ally.maxHp - 50);
+    const allyHpBefore = ally.hp;
+    local.spellbladeTimer = 3.0;
+    local.attackCd = 0;
+    assert.equal(performBasicAttack(world, local, 0), true);
+    stepBarrageArrows(world, 0.4);
+    assert.ok(ally.hp > allyHpBefore, 'support Spellblade heals injured nearby ally');
+  }
+});
+
+test('several effect clocks fit between the map and joystick without spilling into the lane', () => {
+  const world = { state: 'playing' };
+  const local = { woundTimer: 1, recoverTimer: 2, shieldTimer: 2, tyrantBuffTimer: 2,
+    blueBuffTimer: 16, redBuffTimer: 8, overlordBuffTimer: 3 };
+  const map = { x: 8, y: 7, w: 76, h: 76 };
+  const scratch = { effects: [] };
+  const panel = layoutStatusPanel(scratch, world, local, map, 214, 1);
+  assert.equal(panel.effects.length, 7);
+  assert.ok(panel.y >= map.y + map.h && panel.y + panel.h <= 214);
+  assert.ok(panel.x + panel.w <= 110);
+  const { ctx, fillTextCalls } = createFakeCtx();
+  drawStatusPanel(ctx, local, panel);
+  assert.equal(fillTextCalls.length, 14);
+  assert.equal(layoutStatusPanel(scratch, world, {}, map, 214, 1), null);
+});
+
+test('damageMech accumulates dmgRec and handleMechDeath builds 100%-sum deathBreakdown rendered cleanly', () => {
+  const world = new SimulationWorld();
+  world.startSolo({ heroIdx: 1, team: TEAM_BLUE, aiEnabled: false });
+  const local = world.getLocalMech();
+  const enemy = world.mechs.find((s) => s.team === TEAM_RED);
+
+  local.recentDamageTimer = 0; local.recentHits = 0;
+  damageMech(world, local, 20, enemy.id, 'attack', { dmgSource: 'basic' });
+  local.recentDamageTimer = 0; local.recentHits = 0;
+  damageMech(world, local, 50, enemy.id, 'skill', { dmgSource: 'skill' });
+  local.recentDamageTimer = 0; local.recentHits = 0;
+  damageMech(world, local, 30, 'turret_red', 'turret', { dmgSource: 'env' });
+
+  assert.ok(local.dmgRec.basic > 0 && local.dmgRec.skill > local.dmgRec.env && local.dmgRec.env > local.dmgRec.basic);
+
+  handleMechDeath(world, local, enemy.id, 'skill');
+  assert.ok(local.deathBreakdown, 'death triggers deathBreakdown snapshot');
+  const { basicPct, skillPct, envPct } = local.deathBreakdown;
+  assert.equal(basicPct + skillPct + envPct, 100, 'breakdown integer percentages sum exactly to 100');
+  assert.ok(skillPct > envPct && envPct > basicPct, `ordering skill(${skillPct}) > env(${envPct}) > basic(${basicPct})`);
+
+  const { ctx, fillTextCalls } = createFakeCtx();
+  const map = { x: 8, y: 7, w: 76, h: 76 };
+  const panel = layoutStatusPanel({ effects: [] }, world, local, map, 214, 1);
+  assert.ok(panel.y >= map.y + map.h);
+  assert.ok(panel.x + panel.w < 568 / 2 && panel.y + panel.h < 214);
+  drawStatusPanel(ctx, local, panel);
+  const combinedText = fillTextCalls.map((c) => c.txt).join(' ');
+  assert.match(combinedText, /秒后复生/);
+  assert.equal(combinedText.includes('普攻'), true);
+  assert.equal(combinedText.includes('技能'), true);
+  assert.equal(combinedText.includes('塔野'), true);
+  for (const c of fillTextCalls) {
+    assert.ok(c.x > 0 && c.x < CANVAS_W && c.y > 0 && c.y < CANVAS_H);
+  }
+});
+
+test('only the two road entrances light up for an attacker, with armour, lock and both camera directions respected', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const w = new SimulationWorld();
+    w.startSolo({ team, heroIdx: 1 });
+    const field = sceneForTeam(w, team);
+    for (const s of field.structures.filter(s => s.kind === 'turret' && s.team !== team)) {
+      const local = { id: 'attacker', x: s.x, y: s.y + 170 };
+      const view = { local, team, cssScale: .38, world: field };
+      function render(wave, hero, locked = false) {
+        const { ctx } = createFakeCtx();
+        let rotation = 0, dash = [];
+        const arcs = [];
+        ctx.rotate = a => { rotation += a; };
+        ctx.setLineDash = pattern => { dash = pattern; };
+        ctx.arc = (x, y, r, a, b) => {
+          assert.equal(r, s.attackRange);
+          if (b - a < Math.PI * 2) arcs.push({ a: a + rotation, b: b + rotation, dash });
+        };
+        s.waveActive = wave;
+        s.tankActive = hero;
+        s.lockedTargetId = locked ? local.id : null;
+        drawTowerReach(ctx, s, view);
+        return arcs;
+      }
+      assert.equal(render(false, false).length, 0);
+      assert.equal(render(true, false, true).length, 0);
+      const armoured = render(false, true);
+      assert.equal(armoured.length, 2);
+      assert.ok(armoured.every(arc => arc.dash.length > 0));
+      const clear = render(true, false);
+      assert.equal(clear.length, 2);
+      assert.ok(clear.every(arc => arc.dash.length === 0));
+      const tower = s.worldActor ?? s;
+      for (let degree = 0; degree < 360; degree++) {
+        const angle = degree * Math.PI / 180;
+        const lit = clear.some(({ a, b }) => Math.cos(angle - (a + b) / 2) >= Math.cos((b - a) / 2));
+        const radius = s.attackRange * viewSign(team);
+        const point = { x: tower.x + radius * Math.cos(angle), y: tower.y + radius * Math.sin(angle) };
+        assert.equal(lit, onTowerRoad(tower, point), [tower.id, degree].join('/'));
+      }
+    }
+  }
+});

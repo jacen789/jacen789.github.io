@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { syncProgress } from '../portal/js/portal-records.js';
-import { STORAGE_KEYS } from '../shared/arena-storage.js';
+import { STORAGE_KEYS } from '../shared/battle-of-kunlun-storage.js';
 
 test('portal shows real progress and clears invalid counters', (t) => {
   function textElement() {
@@ -13,7 +13,7 @@ test('portal shows real progress and clears invalid counters', (t) => {
     };
   }
   const card = textElement();
-  const elements = { 'stat-star-core-arena': card };
+  const elements = { 'stat-battle-of-kunlun': card };
   const records = new Map();
   const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   t.after(() => {

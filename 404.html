@@ -115,14 +115,14 @@
     </header>
     <nav aria-label="前往首页或备战">
       <a href="./index.html" id="link-home">返回首页</a>
-      <a href="./games/star-core-arena/" id="link-arena">昆仑对战</a>
+      <a href="./games/battle-of-kunlun/" id="link-battle-of-kunlun">昆仑对战</a>
     </nav>
   </main>
   <script>
     // A Pages error document is served at the missing URL, including nested paths.
     const path = location.protocol === 'file:' ? '/404.html' : location.pathname;
     const root = '../'.repeat(path.split('/').length - 2) || './';
-    document.querySelector('header').style.setProperty('--valley', 'url("' + root + 'portal/images/star-core-arena-768.webp?v=3")');
+    document.querySelector('header').style.setProperty('--valley', 'url("' + root + 'portal/images/battle-of-kunlun-768.webp?v=3")');
     let label = path;
     try { label = decodeURI(path); } catch { /* A broken escape is still a valid reason to return home. */ }
     const chars = Array.from(label.replace(/[\u0000-\u001f\u202a-\u202e\u2066-\u2069]/g, ''));
@@ -134,7 +134,7 @@
     for (const link of nav.querySelectorAll('a')) {
       const target = link.getAttribute('href').slice(2);
       link.href = root + target;
-      if (link !== home && path.startsWith('/' + target)) {
+      if (link !== home && (path.startsWith('/' + target) || path.startsWith('/games/star-core-arena/'))) {
         link.textContent = '打开' + link.textContent;
         nav.prepend(link);
       }
