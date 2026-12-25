@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { BEAST_SPACING, HEAD_R, HERO_ROSTER, WORLD_W, WORLD_H } from '../js/core/constants.js';
 import { fitToArena, settleFooting, slideStride } from '../js/core/footing.js';
-import { dashEnd, holdsGround, predictKnockback } from '../js/core/valley.js';
+import { dashEnd, holdsGround, predictKnockback, stopAtBody } from '../js/core/valley.js';
 import { createPracticeWorld, placePracticeTarget } from '../js/engine/practice.js';
 import { advancePulseKnockback, createMech, queuePulseKnockback } from '../js/engine/unit.js';
 import { checkGraze, resolveMechCollision } from '../js/engine/damage.js';
@@ -272,4 +272,17 @@ test('the winning leap still settles onto a free spot in the final frame', () =>
   clearGround(w);
   near(distance(a, b), BEAST_SPACING);
   assert.deepEqual([b.x, b.y], [x, y]);
+});
+
+test('two tangent defenders give the same first contact on either half of the map', () => {
+  for (const team of [0, 1]) for (const drift of [-1e-12, 0, 1e-12]) {
+    const { w, a, b, sign } = duel('coil', team);
+    const reach = Math.sqrt(BEAST_SPACING ** 2 - 48 ** 2);
+    Object.assign(b, { x: a.x + reach * sign, y: a.y + 48 * sign });
+    w.mechs.push({ x: b.x + drift, y: a.y - 48 * sign, team: b.team });
+    const end = { x: a.x + sign * 5, y: a.y };
+    assert.equal(stopAtBody(w, a, a.x, a.y, end), b);
+    near(end.x, a.x);
+    near(end.y, a.y);
+  }
 });

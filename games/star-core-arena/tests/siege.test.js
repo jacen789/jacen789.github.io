@@ -716,3 +716,68 @@ test('the turtle charges the tower head on and holds one shield in reserve as th
     assert.ok(!(me.abilityWindup > 0));
   }
 });
+
+// The same three players on both spawn sides. A difference of a single
+// step here lets a fish volley out before the bull can clear it.
+function defendFromBridge(team, rate, rosterSeed) {
+  const w = new SimulationWorld();
+  const players = [2, 8, 6].map((heroIdx, id) => ({ id, heroIdx, team: id === 2 ? 1 - team : team }));
+  w.startMultiplayer({ rosterSeed, players: team ? players : players.reverse() });
+  const tower = w.structures.find(s => s.team !== team && s.lane === 'mid' && s.role === 'outer');
+  const base = laneProjection(tower, 'mid', team).along;
+  w.mechs = w.mechs.filter(m => m.kind !== 'bot');
+  w.structures = [tower];
+  w.neutrals = [];
+  w.minions = [];
+  w.nextWave = Infinity;
+  deployFormation(w, team, base - 130, 'mid');
+  const bow = w.minions.find(u => u.ranged);
+  const squad = [0, 1, 2].map(id => w.getHumanMech(id));
+  const [front, back, guard] = squad;
+  const aim = (m, p) => Math.atan2(p.y - m.y, p.x - m.x);
+  for (const [i, offset] of [125, 225, -95].entries()) {
+    const m = squad[i];
+    const p = lanePoint('mid', team, base - offset);
+    const angle = aim(p, tower);
+    Object.assign(m, { x: p.x, y: p.y, angle, targetAngle: angle, moveThrottle: 0, spawnProtectTimer: 0, attackCd: 0 });
+    Object.assign(m.input, { angle, moveThrottle: 0 });
+  }
+  function attack(m, p, reach) {
+    const angle = aim(m, p);
+    m.input.attackHeld = true;
+    m.input.attackAimAngle = m.input.angle = m.targetAngle = angle;
+    m.input.moveThrottle = m.moveThrottle = Number(distance(m, p) > reach);
+  }
+  assert.ok(activateHeroSkill(w, front, 1, aim(front, tower)));
+  assert.ok(activateHeroSkill(w, back, 2, aim(back, tower)));
+  const trace = [];
+  let slot = 0;
+  for (let k = 0; k < rate * 2; k++) {
+    attack(front, tower, 155);
+    attack(back, tower, 232);
+    const target = bow.alive ? bow : w.minions.find(u => u.alive) || back;
+    if (k / rate >= .6) {
+      attack(guard, target, 116);
+      if (k / rate >= [.6, 1.04, 1.44][slot]) {
+        assert.ok(activateHeroSkill(w, guard, slot++, aim(guard, target)));
+      }
+    }
+    w.advanceFrame(1 / rate);
+    assert.deepEqual(w.mechs.map(m => m.playerId), [0, 1, 2]);
+    trace.push([tower.hp, w.barrageArrows.length, ...squad.flatMap(m => [
+      m.hp, Math.round(distance(tower, m) * 100), Math.round(m.pulsePushTime * 100),
+    ])]);
+  }
+  assert.ok(trace.some(row => row[0] < tower.maxHp && row[1] > 0));
+  assert.equal(slot, 3);
+  assert.ok(trace.some(row => row[4] > 0 || row[7] > 0));
+  return trace;
+}
+
+test('swapping teams preserves tower damage, knockback and the volleys that survive a landing', () => {
+  for (const hz of [24, 60]) for (const seed of [0, 333]) {
+    const one = defendFromBridge(0, hz, seed);
+    const two = defendFromBridge(1, hz, seed);
+    for (const [k, step] of one.entries()) assert.deepEqual(step, two[k], [hz, seed, k].join('/'));
+  }
+});

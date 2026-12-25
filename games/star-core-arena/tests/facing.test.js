@@ -1,9 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { HERO_ROSTER, LENGTH_TIERS, getHeroKit } from '../js/core/constants.js';
+import { HEAD_R, HERO_ROSTER, LENGTH_TIERS, getHeroKit } from '../js/core/constants.js';
 import { teamAngle } from '../js/core/valley.js';
 import { normalizeAngle } from '../js/core/math.js';
 import { beastMotion } from '../js/core/beast-motion.js';
+import { sceneForTeam } from '../js/render/team-view.js';
 import { planAim } from '../js/render/effects-guides.js';
 import { createPracticeWorld, castPracticeSkill } from '../js/engine/practice.js';
 import { stepMechTurnAndMove, stepUnitDash } from '../js/engine/unit.js';
@@ -85,6 +86,29 @@ test('aiming picks a wounded enemy or friendly in that direction, tapping still 
   }
 });
 
+test('the turtle turns to the ally it will protect while keeping its own plate on either team', () => {
+  for (const team of [0, 1]) for (const choice of ['tap', 'reach', 'drag', 'empty', 'tie', 'dead', 'alone']) {
+    const { w, pilot, foe, extra, ally } = trial(2, team);
+    const x = pilot.x, y = pilot.y;
+    Object.assign(foe, { x: x + 84, y });
+    Object.assign(ally, { x, y: y + 100, dead: choice === 'alone', shieldTimer: choice === 'tie' ? .4 : 0 });
+    Object.assign(extra, { x: x + (choice === 'tie' ? 100 + 1e-10 : choice === 'reach' ? 299 : 205),
+      y: y - 1e-10, team, dead: choice === 'dead' || choice === 'alone', voltStunTimer: 2 });
+    const angle = choice === 'tap' || choice === 'tie' ? null : choice === 'empty' ? Math.PI : 0;
+    const dest = choice === 'alone' ? null : choice === 'drag' || choice === 'tie' ? extra : ally;
+    const preview = planAim(w, pilot, { slot: 2, angle, manual: angle != null });
+    assert.equal(preview.guard, dest, choice);
+    assert.ok(castPracticeSkill(w, 2, angle));
+    assert.ok(pilot.shieldTimer > 0 && pilot.shieldCharges > 0);
+    sameAngle(pilot.castAimAngle, preview.angle);
+    if (dest) sameAngle(pilot.castAimAngle, Math.atan2(dest.y - y, dest.x - x));
+    assert.equal(foe.shieldTimer, 0);
+    assert.equal(extra.shieldTimer, dest === extra ? 3 : 0);
+    assert.equal(extra.voltStunTimer, dest === extra ? 0 : 2);
+    assert.equal(ally.shieldTimer, dest === ally ? 3 : choice === 'tie' ? .4 : 0);
+  }
+});
+
 test('the head leads a lateral cast, the running gait continues, and the neck unwinds on both cameras', () => {
   for (const team of [0, 1]) {
     const move = teamAngle(0, team), aim = teamAngle(Math.PI / 2, team);
@@ -113,22 +137,116 @@ test('the head leads a lateral cast, the running gait continues, and the neck un
   }
 });
 
-test('moving backwards never reverses the shot or folds the neck past the shoulder', () => {
-  const m = { angle: Math.PI, lastSpeed: 155, heroIdx: 2, ownSkill: 'shield', attackAimAngle: 0, attackAnimTimer: .16 };
+test('the stride stays forward between rear shots and the release still faces the shot', () => {
+  for (const team of [0, 1]) for (const hz of [20, 30, 60, 120]) for (const hero of HERO_ROSTER) {
+    const move = teamAngle(Math.PI, team), aim = teamAngle(0, team);
+    const m = { angle: move, lastSpeed: 155, heroIdx: hero.idx, ownSkill: hero.skill, attackAimAngle: aim };
+    const state = {};
+    let shoulder = 0, shots = 0, running = 0;
+    for (let k = 0; k < 2 * hz; k++) {
+      const t = k / hz;
+      const before = state.stride;
+      m.attackAnimTimer = Math.max(0, .16 - t % .5);
+      const frame = beastMotion(m, 5 + t, null, state, aim + Math.sin(k) * .03);
+      if (before != null) assert.ok(state.stride >= before);
+      if (frame.pose >= 1 && frame.pose <= 6) {
+        running++;
+        assert.ok(Math.cos(frame.angle - move) > .70);
+        shoulder ||= frame.turn;
+        assert.equal(frame.turn, shoulder);
+      }
+      if (k % (hz / 2) === 0) {
+        shots++;
+        sameAngle(frame.angle + frame.turn * Math.PI / 4, aim);
+        assert.equal(Math.abs(frame.turn), 1);
+        assert.ok(frame.pose > 6);
+      }
+    }
+    assert.equal(shots, 4);
+    assert.ok(running > hz && shoulder !== 0);
+    m.attackAnimTimer = 0;
+    for (let i = 0; i < hz / 2; i++) beastMotion(m, 7 + i / hz, null, state);
+    sameAngle(state.body, move);
+    m.dashTimer = .15;
+    m.dashMaxTimer = .21;
+    const leap = beastMotion(m, 7.5, null, state);
+    assert.equal(leap.turn, 0);
+    sameAngle(leap.angle, move);
+  }
+});
+
+test('the first running frame after reversing or sliding uses the travelled direction on either camera', () => {
+  const { w, pilot } = trial(14);
+  w.mechs = [pilot];
+  const states = [{}, {}];
+  for (const target of [Math.PI, 0, Math.PI, 0, Math.PI / 4]) {
+    const { x, y } = pilot;
+    if (target === Math.PI / 4) {
+      const x1 = x + HEAD_R + 32;
+      w.obstacles = [{ x1, y1: y - 150, x2: x1, y2: y + 150, r: 32 }];
+    }
+    stepMechTurnAndMove(pilot, 1 / 60, 200, null, target, 1, [], w);
+    const dir = Math.atan2(pilot.y - y, pilot.x - x);
+    assert.ok(pilot.lastSpeed > 8);
+    if (target === Math.PI / 4) sameAngle(dir, Math.PI / 2);
+    for (const team of [0, 1]) {
+      const actor = sceneForTeam(w, team).mechs[0];
+      const time = (states[team].time ?? 1) + 1 / 60;
+      for (const state of [states[team], null]) {
+        const pose = beastMotion(actor, time, null, state);
+        sameAngle(pose.movement, teamAngle(dir, team));
+        assert.ok(Math.cos(pose.angle - pose.movement) > .70);
+      }
+    }
+  }
+});
+
+test('multiple simulation steps and an expiring aura cannot flip a running frame', () => {
+  const pilot = { heroIdx: 9, ownSkill: 'greed', x: 1100, y: 1450, angle: .5, lastSpeed: 175 };
   const state = {};
-  const frame = beastMotion(m, 5, null, state);
-  sameAngle(frame.angle + frame.turn * Math.PI / 4, 0);
-  assert.equal(Math.abs(frame.turn), 1);
-  m.attackAnimTimer = 0;
-  const before = state.stride;
-  for (let i = 1; i < 15; i++) beastMotion(m, 5 + i / 60, null, state);
-  assert.ok(state.stride < before);
-  sameAngle(state.body, 0);
-  m.dashTimer = .15;
-  m.dashMaxTimer = .21;
-  const leap = beastMotion(m, 5.3, null, state);
-  assert.equal(leap.turn, 0);
-  assert.equal(leap.angle, Math.PI);
+  beastMotion(pilot, 1, null, state);
+  // Brushing another body can reverse the last substep in a long frame.
+  Object.assign(pilot, { x: 1098, strideAngle: 0 });
+  const drift = beastMotion(pilot, 1.033, null, state);
+  sameAngle(drift.movement, Math.PI);
+  assert.ok(Math.cos(drift.angle - Math.PI) > .7);
+  Object.assign(pilot, { x: 1093, castAnimTimer: .03, castAimAngle: null, attackAimAngle: 0, attackAnimTimer: .13 });
+  const release = beastMotion(pilot, 1.066, null, state);
+  sameAngle(release.angle + release.turn * Math.PI / 4, 0);
+  assert.equal(release.pose, 7);
+  Object.assign(pilot, { x: 1097, castAnimTimer: 0, attackAnimTimer: 0, pulsePushTime: .15 });
+  const shoved = beastMotion(pilot, 1.1, null, state);
+  assert.ok(shoved.pose > 6);
+  Object.assign(pilot, { dashTimer: .2, dashMaxTimer: .21, pulsePushTime: 0 });
+  for (let k = 1; k < 7; k++) {
+    pilot.x -= 25;
+    beastMotion(pilot, 1.1 + k / 30, null, state);
+    pilot.dashTimer -= 1 / 30;
+  }
+  // The boar skids left, then steps right within the same rendered frame.
+  Object.assign(pilot, { dashTimer: 0, strideAngle: 0, x: pilot.x - 3 });
+  const land = beastMotion(pilot, 1.333, null, state);
+  sameAngle(land.movement, Math.PI);
+  assert.ok(Math.cos(land.angle - Math.PI) > .7);
+});
+
+test('the eagle can run forward during the half-second charge and still fire at its pursuer', () => {
+  const { w, pilot } = trial(1);
+  assert.ok(castPracticeSkill(w, 2, 0));
+  queueSniperShot(w, pilot);
+  const state = {};
+  pilot.lastSpeed = 155;
+  for (let k = 1; k <= 30; k++) {
+    stepSniperBeams(w, 1 / 60);
+    const beam = w.sniperBeams[0];
+    const pose = beastMotion(pilot, 1 + k / 60, null, state, null, 1 + k / 60, !beam.fired);
+    if (k < 30) {
+      assert.ok(pose.pose >= 1 && pose.pose <= 6 && Math.cos(pose.angle - pilot.angle) > .7);
+    } else {
+      assert.ok(beam.fired && pose.pose > 6);
+      sameAngle(pose.angle + pose.turn * Math.PI / 4, beam.angle);
+    }
+  }
 });
 
 test('the attack thumb can drag before its first shot, turn, tap and cancel without commandeering another finger', () => {
@@ -257,7 +375,9 @@ test('the first frame follows the released shot even when the attack thumb is st
     for (let i = 2; i < .20 * hz; i++) {
       const windup = beastMotion(m, 1 + i / hz, null, state, move);
       sameAngle(windup.angle + windup.turn * Math.PI / 4, aim);
-      if (i / hz > .10) assert.equal(windup.turn, 0);
+      // Keep the rear shot over the same shoulder throughout its beat.
+      assert.equal(windup.turn, first.turn);
+      assert.ok(windup.pose > 6);
     }
   }
 });

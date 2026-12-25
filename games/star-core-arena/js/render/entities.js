@@ -186,8 +186,8 @@ export function drawFootprint(ctx, actor, view) {
   }
   // The foot marker and wake belong to the stride. The head and the
   // aiming guide can point in a completely different direction.
-  ctx.rotate(m.lastSpeed > 0 ? m.angle : angle + actor.turn * Math.PI / 4);
-  if (m.lastSpeed > 0 && height < 30 && (wet || m.hasteTimer > 0 || m.redBuffTimer > 0)) {
+  ctx.rotate(m.lastSpeed > 8 ? actor.movement : angle + actor.turn * Math.PI / 4);
+  if (m.lastSpeed > 8 && height < 30 && (wet || m.hasteTimer > 0 || m.redBuffTimer > 0)) {
     for (const sign of [-1, 1]) polygon(ctx, [-6, sign * 9, -59, sign * 31, -25, sign * 12], wet ? '#c3fffaad' : '#fcd66b8c');
   }
   if (self) polygon(ctx, [39, -8, 53, 0, 39, 8, 42, 0], SELF, '#543419');
@@ -213,7 +213,9 @@ export function heroActor(target, view) {
       view.facing.set(actor, facing);
     }
   }
-  const motion = beastMotion(target, view.time, flight, facing, self ? view.preview : null, view.now);
+  const charging = target.ownSkill === 'sniper' && view.world.sniperBeams?.some(beam =>
+    beam.ownerTeam === target.team && !beam.fired && beam.windup > 0);
+  const motion = beastMotion(target, view.time, flight, facing, self ? view.preview : null, view.now, charging);
   return { target, self, enemy, size, tier, concealed, cover: ridgeCover(target.x, target.y), ...motion };
 }
 

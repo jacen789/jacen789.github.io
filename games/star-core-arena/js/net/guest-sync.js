@@ -202,6 +202,7 @@ export class GuestSyncState {
         a: lerpAngle(p.a, q.a, t),
         b: flat,
         _spd: spd,
+        _stride: spd > 8 ? Math.atan2(dy, dx) : null,
       };
     };
 
@@ -538,6 +539,7 @@ export class GuestSyncState {
     hostMech.dead = Boolean(h.dead);
     hostMech.respawnTimer = hostMech.dead ? (h.rt || 0) : 0;
     hostMech.aiAuto = Boolean(h.ai);
+    hostMech.strideAngle = h._stride ?? null;
     hostMech.lastSpeed = num(h._spd) ? h._spd : 0;
     hostMech.voltStunTimer = h.st || 0;
     hostMech.streak = h.cb || 0;
@@ -603,6 +605,7 @@ export class GuestSyncState {
       en.dead = Boolean(e.dead);
       en.respawnTimer = en.dead ? (e.rt || 0) : 0;
       en.aiAuto = isRemoteHuman ? Boolean(e.ai) : false;
+      en.strideAngle = e._stride ?? null;
       en.lastSpeed = num(e._spd) ? e._spd : (isRemoteHuman ? 0 : MECH_BASE_SPEED);
       en.netLen = Math.max(en.body.length + 1, (e.len ?? en.body.length) + 1);
       en.powerLen = en.netLen;
@@ -842,6 +845,7 @@ export class GuestSyncState {
       pred.y = authY;
       pred.angle = authAngle;
       me.lastSpeed = 0;
+      me.strideAngle = null;
       return;
     }
 
@@ -896,6 +900,7 @@ export class GuestSyncState {
     me.angle = pred.angle;
     // A held input into a defender is not a running animation.
     me.lastSpeed = dt > 0 ? Math.min(moveSpeed, Math.hypot(me.x - fromX, me.y - fromY) / dt) : 0;
+    me.strideAngle = me.lastSpeed > 8 ? Math.atan2(me.y - fromY, me.x - fromX) : null;
     me.dirX = throttle > 0.001 ? Math.cos(target) : Math.cos(pred.angle);
     me.dirY = throttle > 0.001 ? Math.sin(target) : Math.sin(pred.angle);
 

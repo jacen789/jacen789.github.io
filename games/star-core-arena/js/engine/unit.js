@@ -432,6 +432,7 @@ export function createMech({
 
     moveThrottle: isBot ? 1 : 0,
     lastSpeed: isBot ? MECH_BASE_SPEED : 0,
+    strideAngle: null,
     aiAuto: false,
 
     kills,
@@ -467,6 +468,7 @@ export function triggerUnitDash(world, mech, angle, dist, duration = 0.18, opts 
   const a = Number.isFinite(angle) ? angle : (mech.angle || 0);
   // A dash takes over velocity, never the independent movement stick.
   mech.angle = a;
+  mech.strideAngle = a;
   mech.dirX = Math.cos(a);
   mech.dirY = Math.sin(a);
   const landing = dashEnd(world, mech, a, dist, opts);
@@ -566,6 +568,7 @@ export function stepMechTurnAndMove(mech, dt, baseSpeed, frostFx, desiredAngle, 
     mech.dirX = Math.cos(mech.angle);
     mech.dirY = Math.sin(mech.angle);
     mech.lastSpeed = 0;
+    mech.strideAngle = null;
     return 0;
   }
 
@@ -608,6 +611,9 @@ export function stepMechTurnAndMove(mech, dt, baseSpeed, frostFx, desiredAngle, 
     syncBodyToTrail(mech.trail, mech.body);
   }
   mech.lastSpeed = world && dt > 0 ? Math.min(speed, Math.hypot(mech.x - x, mech.y - y) / dt) : speed;
+  // A human changes course immediately. The steering angle eases over
+  // several ticks and can point backwards, especially leaving a dash.
+  mech.strideAngle = mech.lastSpeed > 8 ? Math.atan2(mech.y - y, mech.x - x) : null;
   return mech.lastSpeed;
 }
 

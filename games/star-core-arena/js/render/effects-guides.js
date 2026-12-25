@@ -108,19 +108,19 @@ function echoGuides(ctx, world, pilot, angle) {
 
 export { exposedArcs };
 
-function markCompanions(ctx, world, pilot, spec) {
-  const single = spec.id === 'shield';
+function markCompanions(ctx, world, pilot, spec, guard) {
   const reach = spec.teamRadius;
   if (!(reach > 0)) return;
-  let closest = null, best = Infinity;
+  if (spec.id === 'shield') {
+    if (guard) disk(ctx, guard.x, guard.y, 37, '#ffdc742c', SELF, 4);
+    return;
+  }
   for (const ally of world.mechs) {
     if (ally === pilot || ally.team !== pilot.team || ally.dead) continue;
-    const distance = Math.hypot(ally.x - pilot.x, ally.y - pilot.y);
-    if (distance > reach) continue;
-    if (!single) disk(ctx, ally.x, ally.y, 32, '#6efaf62a', ALLY, 3);
-    else if (distance < best) { closest = ally; best = distance; }
+    if (Math.hypot(ally.x - pilot.x, ally.y - pilot.y) <= reach) {
+      disk(ctx, ally.x, ally.y, 32, '#6efaf62a', ALLY, 3);
+    }
   }
-  if (closest) disk(ctx, closest.x, closest.y, 32, '#6efaf62a', ALLY, 3);
 }
 
 export function impactPreview(world, pilot, sk, spec, end) {
@@ -140,7 +140,7 @@ export function impactPreview(world, pilot, sk, spec, end) {
   if (sk.id === 'greed' && radius) strength = SKILL_CONFIG.greedBlastPush;
   // A leap can land behind its target. The vacated takeoff point must
   // not stop a predicted push back towards where the caster used to be.
-  const departing = hasLandingImpact(sk) ? pilot : null;
+  const departing = drum || hasLandingImpact(sk) ? pilot : null;
   const pushes = [];
   if (strength) {
     for (const target of world.mechs) {
@@ -215,7 +215,7 @@ export function drawAimGuides(ctx, world, pilot, aim, plan = planAim(world, pilo
   }
   const spec = getSkillAimSpec(pilot, aim.slot, world);
   const { angle, prey, relay } = plan;
-  markCompanions(ctx, world, pilot, spec);
+  markCompanions(ctx, world, pilot, spec, plan.guard);
   if (sk.kind === 'current') {
     waterGuide(ctx, world, pilot, angle, spec.range, sk.radius);
   } else if (sk.kind === 'hunting_cry') {

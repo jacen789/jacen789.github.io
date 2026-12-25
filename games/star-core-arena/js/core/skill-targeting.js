@@ -152,7 +152,7 @@ export function directionPenalty(caster, target, angle) {
   if (!Number.isFinite(angle)) return 0;
   if (target === caster) return 2;
   const bearing = Math.atan2(target.y - caster.y, target.x - caster.x);
-  return Math.abs(normalizeAngle(bearing - angle)) <= Math.PI / 6 ? 0 : 2;
+  return Math.abs(normalizeAngle(bearing - angle)) <= Math.PI / 6 + 1e-8 ? 0 : 2;
 }
 
 export function huntingTarget(world, caster, range, angle = null) {
@@ -257,7 +257,7 @@ export function getSkillAimSpec(mech, slot = 2, world = null) {
       frenzy: Math.round(270 * scale),
       greed: tier.greedAuraRadius || Math.round(SKILL_CONFIG.greedAuraRadius * scale),
     }[id] || 0;
-    return { shape: 'aura', range: Math.max(blastRadius, teamRadius), spread: 0, color, directional: false,
+    return { shape: 'aura', range: Math.max(blastRadius, teamRadius), spread: 0, color, directional: id === 'shield',
       projSpeed: 0, blastRadius, teamRadius, wallPierce: false, id };
   }
 
@@ -292,6 +292,23 @@ export function getSkillAimSpec(mech, slot = 2, world = null) {
 export function planCast(world, caster, skill, input = null) {
   const manual = Number.isFinite(input) ? normalizeAngle(input) : null;
   const bearing = p => p ? Math.atan2(p.y - caster.y, p.x - caster.x) : manual;
+  if (skill.id === 'shield') {
+    const { teamRadius } = getSkillAimSpec(caster, 2, world);
+    let guard = null, best = Infinity;
+    for (const ally of world.mechs) {
+      if (ally === caster || ally.dead || !isSameTeam(ally, caster)) continue;
+      const gap = Math.hypot(ally.x - caster.x, ally.y - caster.y);
+      if (gap > teamRadius + 1e-8) continue;
+      const cost = gap + teamRadius * directionPenalty(caster, ally, manual);
+      // Side-by-side allies can both be exactly one body width away.
+      if (cost < best - 1e-8 ||
+          (Math.abs(cost - best) <= 1e-8 && guard.shieldTimer > 0 && !(ally.shieldTimer > 0))) {
+        guard = ally;
+        best = cost;
+      }
+    }
+    return { angle: bearing(guard), guard };
+  }
   if (skill.kind === 'hunting_cry') {
     const range = Math.round(skill.range * getMechTier(caster).scale);
     const prey = huntingPoint(world, caster, range, skill, manual);

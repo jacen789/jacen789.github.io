@@ -99,7 +99,7 @@ export function towerRoadArcs(tower) {
 export function inTowerRing(tower, point) {
   if (!point) return false;
   const dx = point.x - tower.x, dy = point.y - tower.y;
-  return dx * dx + dy * dy <= tower.attackRange ** 2;
+  return dx * dx + dy * dy <= tower.attackRange ** 2 + 1e-8;
 }
 
 export function canSiegeFrom(target, origin, skillId) {

@@ -263,10 +263,13 @@ export function raycastWallHit(x1, y1, angle, maxRange, obstacles, pad = 0) {
   for (let i = 0; i < obstacles.length; i++) {
     const obs = obstacles[i];
     if (!obs) continue;
-    const rad = Math.max(1, (obs.r || 32) + pad);
+    const wall = obs.r || 32;
+    const rad = Math.max(1, wall + pad);
     const hasSeg = Number.isFinite(obs.x1) && Number.isFinite(obs.y1) && Number.isFinite(obs.x2) && Number.isFinite(obs.y2);
 
     if (!hasSeg) {
+      const ox = x1 - obs.x, oy = y1 - obs.y;
+      if (pad > 0 && ox * dx + oy * dy >= -1e-8 && ox * ox + oy * oy >= wall * wall - 1e-6) continue;
       const t = _rayCircleEntry(x1, y1, dx, dy, obs.x, obs.y, rad, bestT);
       if (t < bestT) {
         bestT = t;
@@ -281,7 +284,14 @@ export function raycastWallHit(x1, y1, angle, maxRange, obstacles, pad = 0) {
     const bx = obs.x2;
     const by = obs.y2;
 
-    if (pointToSegmentDistSq(x1, y1, ax, ay, bx, by) <= rad * rad) {
+    const gap = pointToSegmentDistSq(x1, y1, ax, ay, bx, by);
+    if (gap <= rad * rad + 1e-6) {
+      // A pinned quill starts exactly at the expanded wall. Moving
+      // along or away from its near face cannot enter a convex wall.
+      if (pad > 0 && gap >= wall * wall - 1e-6) {
+        const p = closestPointOnSegment(x1, y1, ax, ay, bx, by);
+        if ((x1 - p.x) * dx + (y1 - p.y) * dy >= -1e-8) continue;
+      }
       bestT = 0;
       bestObs = obs;
       break;

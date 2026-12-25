@@ -142,6 +142,7 @@ export class SimulationWorld {
 
     this.state = 'menu';
     this.duelMode = false;
+    this._reverseDuelStep = false;
     this.speedIdx = 2; // 1.0x default
     this.aiEnabled = false;
     this.aiStance = 'balanced';
@@ -577,35 +578,32 @@ export class SimulationWorld {
       ? players
       : [{ id: 0, name: this.localPlayerName, heroIdx: this.preferredHeroIdx, team: TEAM_BLUE, coreMod: this.preferredCoreMod }];
 
-    const blueList = list.filter((p) => (p.team === 1 ? 1 : 0) === 0);
-    const redList = list.filter((p) => (p.team === 1 ? 1 : 0) === 1);
-
-    const placeSide = (sideList, team) => {
-      sideList.forEach((p, idx) => {
-        const spawn = getFountainSpawnPoint(team, idx);
-        const isLocal = p.id === localPlayerId;
-        const id = isLocal ? `player_${p.id}` : `remote_${p.id}`;
-        if (isLocal) this.localMechId = id;
-        const sn = createMech({
-          id,
-          kind: isLocal ? 'local' : 'remote',
-          playerId: p.id,
-          name: p.name || `玩家 ${p.id + 1}`,
-          team,
-          heroIdx: Number.isInteger(p.heroIdx) ? p.heroIdx : (p.color ?? DEFAULT_HERO_IDX),
-          coreMod: Number.isInteger(p.coreMod) ? p.coreMod : (isLocal ? (this.preferredCoreMod || 0) : 0),
-          x: spawn.x,
-          y: spawn.y,
-          angle: spawn.angle,
-          length: 5,
-        });
-        syncMechMaxHp(sn, true);
-        this.mechs.push(sn);
+    // Spawns are team-relative. Combat order must be independent of
+    // which team was drawn and of the lobby's arrival order.
+    this._reverseDuelStep = Boolean(rosterSeed & 1);
+    const slots = [0, 0];
+    for (const p of [...list].sort((a, b) => a.id - b.id)) {
+      const team = p.team === 1 ? 1 : 0;
+      const spawn = getFountainSpawnPoint(team, slots[team]++);
+      const isLocal = p.id === localPlayerId;
+      const id = isLocal ? `player_${p.id}` : `remote_${p.id}`;
+      if (isLocal) this.localMechId = id;
+      const sn = createMech({
+        id,
+        kind: isLocal ? 'local' : 'remote',
+        playerId: p.id,
+        name: p.name || `玩家 ${p.id + 1}`,
+        team,
+        heroIdx: Number.isInteger(p.heroIdx) ? p.heroIdx : (p.color ?? DEFAULT_HERO_IDX),
+        coreMod: Number.isInteger(p.coreMod) ? p.coreMod : (isLocal ? (this.preferredCoreMod || 0) : 0),
+        x: spawn.x,
+        y: spawn.y,
+        angle: spawn.angle,
+        length: 5,
       });
-    };
-
-    placeSide(blueList, 0);
-    placeSide(redList, 1);
+      syncMechMaxHp(sn, true);
+      this.mechs.push(sn);
+    }
 
     spawnPortals(this);
     this.syncArenaRoster();
@@ -881,6 +879,12 @@ export class SimulationWorld {
     this._steerTick += 1;
     const baseSpeed = this.getBaseSpeedPx();
     const snapshot = [...this.mechs];
+    // Reverse the *step*, never the roster or a network index. No seat
+    // should always act first when a shot and a push coincide.
+    if (this.duelMode) {
+      if (this._reverseDuelStep) snapshot.reverse();
+      this._reverseDuelStep = !this._reverseDuelStep;
+    }
 
     for (let sIdx = 0; sIdx < snapshot.length; sIdx++) {
       const mech = snapshot[sIdx];

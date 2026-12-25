@@ -278,7 +278,7 @@ export function blastOpposingRadius(world, cx, cy, ownerId, team, opts = {}) {
       if (hitSet) hitSet.add(other.id);
       const effDmg = isRepeat ? Math.max(1, Math.round(dmg * repeatMult)) : dmg;
       const effStrip = isRepeat ? 0 : stripSegs;
-      if (push && !isRepeat) queuePulseKnockback(other, { x: cx, y: cy }, push, r, ownerId, world);
+      if (push && !isRepeat) queuePulseKnockback(other, opts.landingBody ?? { x: cx, y: cy }, push, r, ownerId, world);
       if (effDmg > 0) {
         const res = damageMech(world, other, effDmg, ownerId, `${opts.icon || '💥'} 被技能冲击击杀`, {
           color: col,
@@ -415,7 +415,7 @@ export function finishLanding(world, caster) {
   }
   const style = { pulse_e: 'thunder', shield_q: 'shield', frenzy_q: 'emp', barrage_e: 'tide' }[skill.id];
   blastOpposingRadius(world, caster.x, caster.y, caster.id, caster.team, {
-    ...skill, radius, style, charged: landing.charged, clearArrows: skill.clearArrows || skill.kind === 'dash_nova',
+    ...skill, radius, style, landingBody: caster, charged: landing.charged, clearArrows: skill.clearArrows || skill.kind === 'dash_nova',
   });
   // The impact can destroy the last jade, ending the tick before the
   // ordinary walk/decoy pass. A landing must finish even in that frame.
@@ -730,17 +730,10 @@ export function applySkillToMech(world, mech, skillId, aimAngle = null) {
 
   if (skillId === 'shield') {
     mech.shieldCharges = Math.max(mech.shieldCharges || 0, tier.shieldCharges || 1);
-    const sR = Math.round(280 * tier.scale);
-    let nearestAlly = null;
-    let bestD = Infinity;
-    forEachAllyInRadius(world, mech.x, mech.y, mech.team, sR, (ally) => {
-      if (ally === mech) return;
-      const d = Math.hypot(ally.x - mech.x, ally.y - mech.y);
-      if (d < bestD) { bestD = d; nearestAlly = ally; }
-    });
-    if (nearestAlly) {
-      applyTacticalBuff(world, nearestAlly, { shieldDur: 3.0, clearStun: true }, mech);
-      world.addVfxArc?.(mech.x, mech.y, nearestAlly.x, nearestAlly.y, '#f59e0b', 'blessing', 0.36);
+    const { guard } = cast;
+    if (guard) {
+      applyTacticalBuff(world, guard, { shieldDur: 3, clearStun: true }, mech);
+      world.addVfxArc?.(mech.x, mech.y, guard.x, guard.y, '#f59e0b', 'blessing', .36);
     }
   } else if (skillId === 'frost') {
     if (evo >= 1) {

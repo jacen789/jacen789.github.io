@@ -6,7 +6,7 @@ import { getSkillAimSpec } from '../js/core/skill-targeting.js';
 import { isOnWater, predictKnockback, holdsGround } from '../js/core/valley.js';
 import { FIELD_ARTS } from '../js/core/beast-arts.js';
 import { evaluateSkills } from '../js/engine/ai-steering.js';
-import { artContacts, artPushes, planArt } from '../js/core/art-targets.js';
+import { artContacts, artLine, artPushes, planArt } from '../js/core/art-targets.js';
 import { createPracticeWorld } from '../js/engine/practice.js';
 import { activateHeroSkill, stepMechSkillTimers } from '../js/engine/skills.js';
 import { stepBeastSkills } from '../js/engine/beast-skills.js';
@@ -133,6 +133,49 @@ test('three banks, one impact. Changing direction never moves a previously cast 
     assert.equal(foe.recentHits, 1);
     assert.equal(w.zones[1].x, x);
     assert.equal(w.zones[1].delay, 0);
+  }
+});
+
+test('a direct landing keeps the crow’s approach even at a subpixel offset on either side', () => {
+  for (const team of [0, 1]) for (const offset of [-1e-10, 0, 1e-10]) {
+    const { w, pilot, foe, sign, forward, place, cast, land } = field(10, team);
+    place(foe, 220 + offset, offset);
+    const plan = planArt(w, pilot, 1, forward, true);
+    const [push] = artPushes(w, pilot, plan);
+    assert.ok((push.dest.x - foe.x) * sign > 80);
+    cast(1);
+    land();
+    assert.ok(foe.pulsePushX * sign > 80);
+    assert.ok(Math.abs(foe.pulsePushY) < .001);
+    assert.ok(Math.abs(foe.pulsePushX - (push.dest.x - foe.x)) < .001);
+  }
+});
+
+test('pinned quills leave the near face and cannot cross it or another wall', () => {
+  for (const team of [0, 1]) for (const shape of ['wall', 'cap', 'rock']) {
+    const { w, pilot, foe, sign, place, cast, advance } = field(11, team);
+    const x = pilot.x + sign * 372, y = pilot.y;
+    const wall = shape === 'rock' ? { x, y, r: 34 }
+      : { x1: x, y1: y - 240, x2: x, y2: y + (shape === 'cap' ? 0 : 240), r: 34 };
+    w.obstacles = [wall];
+    place(foe, 114, 180);
+    cast(0);
+    const pinned = w.zones[1];
+    const dest = artLine(w, pinned, pilot, 39);
+    assert.ok(Math.abs(pilot.x - dest.x2) < .01);
+    const into = artLine(w, pinned, { x: x + sign * 170, y }, 39);
+    assert.ok(Math.abs(pinned.x - into.x2) < .01);
+    const other = { x: x - sign * 180, y, r: 32 };
+    w.obstacles.push(other);
+    const blocked = artLine(w, pinned, pilot, 39);
+    assert.ok((blocked.x2 - other.x) * sign >= 32);
+    assert.ok((pinned.x - blocked.x2) * sign > 64);
+    w.obstacles.pop();
+    cast(2);
+    place(foe, 179);
+    advance(.75);
+    assert.equal(foe.recentHits, 2, shape);
+    assert.equal(w.zones.length, 0);
   }
 });
 

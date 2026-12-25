@@ -93,7 +93,7 @@ export function getFrostRadius(mech) {
 // Rain belongs to the terrain. It also helps an opponent counter the dragon.
 export function zoneContains(zone, point) {
   return zone.delay <= 0 && zone.life > 0 &&
-    (zone.x - point.x) ** 2 + (zone.y - point.y) ** 2 <= zone.radius * zone.radius;
+    (zone.x - point.x) ** 2 + (zone.y - point.y) ** 2 <= zone.radius * zone.radius + 1e-8;
 }
 
 // A temporary shore always wins over water, including rain cast later.
@@ -243,9 +243,11 @@ export function stopAtBody(world, unit, x, y, end, viewer = null, departing = nu
     const cross = u * dy - v * dx;
     const disc = BEAST_SPACING * BEAST_SPACING * len2 - cross * cross;
     if (disc <= 0) continue;
-    const f = (along - Math.sqrt(disc)) / len2;
-    if (f >= fraction || (viewer != null && other.team !== viewer && world.isMechStealthedFrom?.(other, viewer))) continue;
-    fraction = Math.max(0, f);
+    // Already touching two bodies is a tie. A tiny negative fraction
+    // must not replace the first contact on just one side of the map.
+    const f = Math.max(0, (along - Math.sqrt(disc)) / len2);
+    if (f >= fraction - 1e-8 || (viewer != null && other.team !== viewer && world.isMechStealthedFrom?.(other, viewer))) continue;
+    fraction = f;
     blocker = other;
   }
   if (blocker) {
@@ -302,10 +304,17 @@ export function predictKnockback(world, mech, source, strength, radius, viewer =
       }
     }
   }
-  if (dist2 > radius * radius) return null;
-  let angle = dist2 > 0.01
-    ? Math.atan2(nearest.y - source.y, nearest.x - source.x)
-    : Math.atan2(hdy, hdx);
+  if (dist2 > radius * radius + 1e-8) return null;
+  // A leap can end exactly on the victim. Keep its momentum instead
+  // of choosing a side from subpixel noise. A centred pull has no travel.
+  let angle = Math.atan2(nearest.y - source.y, nearest.x - source.x);
+  if (dist2 < 1e-8) {
+    if (strength < 0) return null;
+    if (departing) angle = Math.atan2(source.y - departing.y, source.x - departing.x);
+    else if (Number.isFinite(source.angle)) angle = source.angle;
+    else return null;
+    departing ??= source;
+  }
   const wet = isOnWater(world, mech);
   let reach = Math.abs(strength) * (wet ? 1.6 : 1);
   // An echo can draw a body to its centre, never through it or a wall.

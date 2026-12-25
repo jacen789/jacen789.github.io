@@ -90,7 +90,7 @@ export function nearestMinion(world, caster, range) {
   for (const unit of world.minions || []) {
     if (!unit.alive || unit.team === caster.team) continue;
     const gap = (unit.x - caster.x) ** 2 + (unit.y - caster.y) ** 2;
-    if (gap > best || lineBlockedByWalls(caster.x, caster.y, unit.x, unit.y, world.obstacles || [])) continue;
+    if (gap > best + 1e-8 || lineBlockedByWalls(caster.x, caster.y, unit.x, unit.y, world.obstacles || [])) continue;
     nearest = unit;
     best = gap;
   }

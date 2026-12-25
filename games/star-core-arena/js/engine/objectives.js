@@ -543,7 +543,7 @@ export function stepStructuresAndNeutrals(world, dt) {
         const dx = e.x - s.x;
         const dy = e.y - s.y;
         const d2 = dx * dx + dy * dy;
-        if (d2 > r2) continue;
+        if (d2 > r2 + 1e-8) continue;
 
         // MOBA Champion-Aggro: enemy hero who recently hit an ally protected under turret gets top priority
         const recentHeroHit = (nowSim - (e.lastHeroDmgTime ?? -999)) <= aggroWin && e.lastHeroDmgVictimTeam === s.team;
@@ -553,7 +553,7 @@ export function stepStructuresAndNeutrals(world, dt) {
 
         const aggroMult = isDivingAlly ? 0.12 : (e.id === s.lastTargetId ? 0.62 : 1.0);
         const score = d2 * aggroMult - (isDivingAlly ? r2 : 0);
-        if (score < bestScore) {
+        if (score < bestScore - 1e-8) {
           bestScore = score;
           target = e;
         }

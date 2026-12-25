@@ -165,10 +165,10 @@ export function planArt(world, me, slot, input = null, preview = false) {
 }
 
 export function artContacts(target, reach, point, lines) {
-  if (!lines?.length) return distance(point, target) <= reach ? 1 : 0;
+  if (!lines?.length) return distance(point, target) <= reach + 1e-8 ? 1 : 0;
   let count = 0;
   for (const l of lines) {
-    if (pointToSegmentDistSq(target.x, target.y, l.x, l.y, l.x2, l.y2) <= reach * reach) count++;
+    if (pointToSegmentDistSq(target.x, target.y, l.x, l.y, l.x2, l.y2) <= reach * reach + 1e-8) count++;
   }
   return count;
 }
