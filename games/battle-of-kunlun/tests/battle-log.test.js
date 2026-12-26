@@ -1,12 +1,18 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { FANG_LAND_SECONDS, TEAM_BLUE, TEAM_RED } from '../js/core/constants.js';
-import { localBattleLog, recordHunt } from '../js/core/battle-log.js';
+import { formatElapsed } from '../js/core/battle-guide.js';
+import { damageMech } from '../js/engine/damage.js';
+import { deployFormation, stepLane } from '../js/engine/minions.js';
+import { damageStructure } from '../js/engine/objectives.js';
+import { stepBarrageArrows } from '../js/engine/projectiles.js';
+import { isFieldNote, selectFieldNotes } from '../js/ui/field-notes.js';
+import { localBattleLog, recordHunt, validBattleEntry } from '../js/core/battle-log.js';
 import { handleMechDeath } from '../js/engine/death-respawn.js';
 import { damageNeutral, stepNeutrals } from '../js/engine/neutrals.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { handleNetMessage } from '../js/net/messages.js';
-import { sendBattleUpdates } from '../js/net/events.js';
+import { receiveBattleUpdates, sendBattleUpdates } from '../js/net/events.js';
 import { describeEntry, matchFilter } from '../js/ui/battle-log.js';
 
 function game(localPlayerId = 0) {
@@ -148,4 +154,91 @@ test('reliable side-specific batches have no gaps after unseen hunts or duplicat
   }
   handleNetMessage(guest, next);
   assert.equal(localBattleLog(guest.world).length, 37);
+});
+
+test('real charges, direct stones and skipped stones tell both teams who struck the last blow', () => {
+  for (const seat of [0, 1]) for (const [code, name, action] of [
+    ['ram', '蛫', '顶撞'], ['throw', '举父', '掷石'], ['skip', '举父', '水漂'],
+  ]) {
+    const w = game(seat);
+    const hero = w.getLocalMech();
+    const foe = 1 - hero.team;
+    Object.assign(hero, { x: 1800, y: 1800, hp: 1, spawnProtectTimer: 0, lastSpeed: 0 });
+    Object.assign(w, { nextWave: Infinity, minions: [], state: 'playing' });
+    deployFormation(w, foe, 1700);
+    const attacker = w.minions.find(u => u.ranged === (code !== 'ram'));
+    w.minions = [attacker];
+    Object.assign(attacker, { x: code === 'ram' ? 1740 : 1590, y: 1800 });
+    stepLane(w, 1 / 60, damageMech, damageStructure);
+    if (code === 'skip') hero.x += 89;
+    stepBarrageArrows(w, .55);
+    assert.ok(hero.dead);
+    assert.equal(w.fieldScore[foe].minionKills, 1);
+    const [row] = localBattleLog(w);
+    assert.equal(row.minionStrike, code);
+    assert.equal(row.actor, 'minion');
+    assert.ok(validBattleEntry(row, 0));
+    assert.equal(describeEntry(row, hero).actor.text, '敌方 ' + name);
+    assert.equal(describeEntry(row, w.getHumanMech(foe)).actor.text, '我方 ' + name);
+    assert.equal(describeEntry(row, hero).badge, action);
+    assert.deepEqual(w.battleLogs[0], w.battleLogs[1]);
+
+    const guest = { host: false, round: 2, match: {}, world: game(seat) };
+    const msg = { round: 2, start: 0, rows: [row] };
+    assert.ok(receiveBattleUpdates(guest, JSON.parse(JSON.stringify(msg))));
+    assert.deepEqual(localBattleLog(guest.world), [row]);
+    const [entry] = selectFieldNotes(localBattleLog(guest.world), guest.world.getLocalMech());
+    assert.equal(entry.name, name);
+    assert.ok(entry.event.includes(action));
+    assert.equal(entry.chapter, code === 'ram' ? '中山经' : '西山经');
+    assert.deepEqual(selectFieldNotes([row], w.getHumanMech(foe)), []);
+  }
+});
+
+test('a named blow is optional and only belongs to a minion defeat, even across a mixed batch', () => {
+  const ctrl = { host: false, round: 3, match: {}, world: game(1) };
+  const old = { kind: 'hero', at: 20, actor: 'minion', badge: '', target: 9, team: 1 };
+  const hit = { ...old, minionStrike: 'throw' };
+  assert.equal(describeEntry(old, ctrl.world.getLocalMech()).actor.text, '敌方 小兵');
+  for (const edit of [{ actor: 0 }, { actor: 'defense' }, { minionStrike: 'bogus' }, { minionStrike: null },
+    { minionStrike: ['skip'] }, { kind: 'note', actor: 0, target: 'ultimate' }, { badge: 'first' }]) {
+    const rows = [old, { ...hit, ...edit }];
+    assert.equal(receiveBattleUpdates(ctrl, { round: 3, start: 0, rows }), false);
+    assert.deepEqual(localBattleLog(ctrl.world), []);
+  }
+  const rows = [old, hit, { ...hit, at: 27, minionStrike: 'skip' }, { ...hit, at: 43 }];
+  assert.ok(receiveBattleUpdates(ctrl, { round: 3, start: 0, rows }));
+  const notes = selectFieldNotes(localBattleLog(ctrl.world), ctrl.world.getLocalMech());
+  assert.equal(notes.length, 1);
+  assert.match(notes[0].event, /水漂/);
+  assert.equal(notes[0].time, formatElapsed(27));
+});
+
+test('animal readings use personal encounters, one per species, without extra log or network events', () => {
+  const w = game();
+  const hero = w.getLocalMech();
+  const ally = w.getHumanMech(2);
+  const rival = w.getHumanMech(1);
+  w.hasSight = () => false;
+  const raw = localBattleLog(w);
+  for (const camp of w.neutrals) {
+    w.simTime += 11;
+    Object.assign(camp, { alive: true, hp: 3, respawnTimer: 0 });
+    damageNeutral(w, camp, 30, hero.id);
+  }
+  assert.equal(raw.length, w.neutrals.length);
+  assert.ok(raw.every(r => r.kind === 'wild' || r.kind === 'boss'));
+  const notes = selectFieldNotes(raw, hero);
+  assert.deepEqual(notes.map(x => x.name).sort(), ['长右', '狸力', '灌灌', '狌狌', '烛龙', '穷奇'].sort());
+  assert.ok(notes.every(x => x.chapter && x.quote && x.idea && x.event === '你击败了它'));
+  assert.deepEqual(selectFieldNotes(raw, ally), []);
+  assert.deepEqual(selectFieldNotes(w.battleLogs[rival.team], rival), []);
+  const alias = { ...hero, team: rival.team };
+  assert.deepEqual(selectFieldNotes(raw, alias), []);
+  const death = { at: 120, kind: 'hero', actor: 'earth_boar', team: ally.team, target: ally.heroIdx, badge: '' };
+  assert.ok(isFieldNote(death, ally));
+  assert.ok(!isFieldNote(death, hero));
+  assert.match(selectFieldNotes([...raw, death], ally)[0].event, /击倒了你/);
+  const ult = { at: 121, kind: 'note', actor: hero.heroIdx, team: hero.team, target: 'ultimate' };
+  assert.equal(selectFieldNotes([...raw, ult], hero)[0].actor, hero.heroIdx);
 });

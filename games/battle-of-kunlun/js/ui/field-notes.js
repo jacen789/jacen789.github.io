@@ -1,5 +1,6 @@
 import { HERO_ROSTER, getHeroKit } from '../core/constants.js';
 import { portraitPosition } from '../core/heroes.js';
+import { combatantName, laneStrike } from '../core/battle-log.js';
 import { formatElapsed } from '../core/battle-guide.js';
 import { BEAST_TALES } from './guide.js';
 
@@ -41,10 +42,66 @@ const moments = {
   twig: ['石滩上露出木枝与赤足印', '精卫两次回到同一片水面。枝是她衔来的西山木，爪印的颜色藏在书里的「白喙、赤足」。'],
 };
 
+// These are readings of encounters already present in this side's log.
+// An ally's hunt never becomes the local player's story.
+const encounters = new Map([
+  ['blue_buff', ['南山经', '名曰灌灌，佩之不惑。',
+    '羽线亮起时，朝侧面走。拿到灌灌的回气能解掉重伤和减速，再接一场团战。']],
+  ['red_buff', ['南山经', '伏行人走，其名曰狌狌，食之善走。',
+    '贴身要躲拍地，拉远还要躲落石。击败它得到疾行，赶去边路能早到一步。']],
+  ['flood_ape', ['南山经', '其状如禺而四耳，其名长右。',
+    '把长右的手掌引到岸上。文鳐鱼能借留下的水洼远跃，夔的余雷也能从这里通过。']],
+  ['earth_boar', ['南山经', '其名曰狸力，见则其县多土功。',
+    '让它在河里拱起土坡。水漂在坡上停，精卫还能借这块地归山。']],
+  ['tyrant', ['大荒北经', '其暝乃晦，其视乃明。',
+    '巢穴石眼睁开，烛龙就已现身。横切火线，等震地过去再贴近。']],
+  ['overlord', ['海内北经', '穷奇状如虎，有翼。',
+    '击败穷奇后，双方都能夺牙。把人推出金圈，再带兵去拆塔。']],
+  ['gui', ['中山经', '其状如龟，而白身赤首，名曰蛫，是可以御火。',
+    '蛫（guǐ）只能近身顶撞。推塔时让它先扛，第三发起白甲能卸掉叠加的热力。']],
+  ['jufu', ['西山经', '其状如禺而文臂，豹虎而善投，名曰举父。',
+    '留意斑纹长臂，石头离手再横移。遇水再弹，遇土就停。去「推塔」里练水漂。']],
+]);
+
+function myEncounter(row, local) {
+  if (!local || row.team !== local.team) return null;
+  if (row.kind === 'hero' && row.target === local.heroIdx) {
+    if (row.actor === 'minion') return laneStrike(row.minionStrike)?.species;
+    if (encounters.has(row.actor)) return row.actor;
+  }
+  if ((row.kind === 'boss' || row.kind === 'wild') && row.actor === local.heroIdx &&
+      encounters.has(row.target)) return row.target;
+  return null;
+}
+
+export function isFieldNote(row, local) {
+  return row.kind === 'note' || Boolean(myEncounter(row, local));
+}
+
+function creatureNote(row, species) {
+  const [chapter, quote, idea] = encounters.get(species);
+  const strike = laneStrike(row.minionStrike);
+  const boss = species === 'tyrant' || species === 'overlord';
+  const event = strike ? strike.action + '击倒了你' : row.kind === 'hero' ? '击倒了你' : '你击败了它';
+  return {
+    species, name: strike?.name ?? combatantName(species), chapter, quote, idea, event,
+    side: strike ? '兵线' : boss ? '首领' : '野区', time: formatElapsed(row.at),
+    rank: row.minionStrike === 'skip' ? 3.5 : 2.5,
+  };
+}
+
 export function selectFieldNotes(log, local) {
   const chosen = new Map();
   for (const row of log) {
-    if (row.kind !== 'note') continue;
+    if (row.kind !== 'note') {
+      const species = myEncounter(row, local);
+      if (species) {
+        const entry = creatureNote(row, species);
+        const previous = chosen.get(species);
+        if (!previous || previous.rank < entry.rank) chosen.set(species, entry);
+      }
+      continue;
+    }
     const { team, actor, target } = row;
     const hero = HERO_ROSTER[actor];
     const mine = team === local.team && actor === local.heroIdx;
@@ -77,10 +134,15 @@ export function renderFieldNotes(list, count, log, local) {
     fold.name = 'field-notes';
     const head = make('summary');
     const portrait = make('span');
-    portrait.className = 'lb-portrait';
-    portrait.style.setProperty('--portrait', portraitPosition(entry.actor));
+    if (entry.species) {
+      portrait.className = 'field-figure';
+      portrait.dataset.camp = entry.species;
+    } else {
+      portrait.className = 'lb-portrait';
+      portrait.style.setProperty('--portrait', portraitPosition(entry.actor));
+    }
     const actor = make('b', entry.name);
-    actor.className = entry.team === local.team ? 'ally' : 'enemy';
+    actor.className = entry.species ? 'neutral' : entry.team === local.team ? 'ally' : 'enemy';
     head.append(portrait, actor, make('time', entry.time + ' · ' + entry.side), make('span', entry.event));
     const source = make('p');
     source.append(make('cite', '《' + entry.chapter + '》'), make('q', entry.quote));

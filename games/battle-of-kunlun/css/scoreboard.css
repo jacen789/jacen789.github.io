@@ -784,7 +784,24 @@
     & summary::after { content: '+'; color: var(--gold); font-size: 18px }
     & summary:focus-visible { outline: 2px solid var(--ally); outline-offset: -2px }
     & details[open] summary::after { content: '−' }
-    & .lb-portrait { width: 32px; max-width: none }
+    & :is(.lb-portrait, .field-figure) { width: 32px; max-width: none }
+    & .field-figure {
+      display: grid;
+      grid-template: 100% / 100%;
+      place-items: center;
+      overflow: hidden;
+      aspect-ratio: 1;
+      /* The transparent margins include room for swings in the world. */
+      &::before { width: 150% }
+      &[data-camp=blue_buff]::before { translate: 9% 6% }
+      &[data-camp=red_buff]::before { translate: 2% -2% }
+      &[data-camp=flood_ape]::before { translate: 2% 4% }
+      &[data-camp=earth_boar]::before { width: 166%; translate: -3% -3% }
+      &[data-camp=tyrant]::before { width: 133%; translate: 4% -1% }
+      &[data-camp=overlord]::before { width: 166%; translate: 5% 3% }
+      &[data-camp=gui]::before { width: 225%; translate: 0 -6% }
+      &[data-camp=jufu]::before { width: 218% }
+    }
     & time { color: var(--muted); font-weight: 500 }
     & p {
       margin: 0 8px 0 42px;
@@ -809,7 +826,7 @@
         padding-block: 4px;
       }
       & summary::after { grid-area: 1 / 4 / 3 }
-      & .lb-portrait { grid-row: span 2; width: 27px }
+      & :is(.lb-portrait, .field-figure) { grid-row: span 2; width: 27px }
       & summary span:last-child { grid-column: 2 / 4 }
       & p { margin: 0 3px; font-size: 13px }
     }

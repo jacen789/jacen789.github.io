@@ -1,8 +1,8 @@
-import { renderFieldNotes } from './field-notes.js';
+import { isFieldNote, renderFieldNotes } from './field-notes.js';
 import { visibleStatuses } from '../core/combat-status.js';
 import { lairInscription, lairShape } from '../../../../shared/kunlun-diagram.js';
 import { bindDialogFallback, closeDialog, openDialog, svgEl } from '../../../../shared/app-kit.js';
-import { combatantName, localBattleLog } from '../core/battle-log.js';
+import { combatantName, laneStrike, localBattleLog } from '../core/battle-log.js';
 import { formatElapsed } from '../core/battle-guide.js';
 
 const badges = {
@@ -17,13 +17,14 @@ export function matchFilter(row, filter) {
 
 export function describeEntry(row, local) {
   const duel = row.kind === 'hero';
+  const strike = duel && row.actor === 'minion' ? laneStrike(row.minionStrike) : null;
   const wild = duel && typeof row.actor === 'string' && !['minion', 'defense'].includes(row.actor);
   const actorTeam = wild ? null : duel ? 1 - row.team : row.team;
   const targetTeam = duel ? row.team : null;
   const label = (id, side) => {
     const allied = side === local.team;
     const tag = side === null ? '' : allied ? '我方' : '敌方';
-    const name = combatantName(id);
+    const name = id === 'minion' && strike ? strike.name : combatantName(id);
     return {
       text: allied && id === local.heroIdx ? name + '（我）' : id === 'team' ? tag : (tag ? tag + ' ' : '') + name,
       side: side === null ? 'neutral' : allied ? 'ally' : 'enemy',
@@ -35,7 +36,7 @@ export function describeEntry(row, local) {
     actor: label(row.actor, actorTeam),
     action: fang ? '夺得' : wild ? '击倒' : '击败',
     target: fang ? { text: '穷奇牙', side: 'neutral' } : label(row.target, targetTeam),
-    badge: badges[row.badge] || '',
+    badge: strike?.action || badges[row.badge] || '',
   };
 }
 
@@ -136,9 +137,10 @@ export function bindBattleLog(app) {
       current = log;
       select('all');
     }
-    if (panel.parentElement === dialog) notes.hidden = !log.some(row => row.kind === 'note');
+    const local = world.getLocalMech();
+    if (panel.parentElement === dialog) notes.hidden = !log.some(row => isFieldNote(row, local));
     if (selected === 'note') {
-      if (rendered !== log.length) renderFieldNotes(list, count, log, world.getLocalMech());
+      if (rendered !== log.length) renderFieldNotes(list, count, log, local);
       rendered = log.length;
       return;
     }
@@ -147,7 +149,6 @@ export function bindBattleLog(app) {
       return;
     }
     if (rendered === log.length && list.childElementCount) return;
-    const local = world.getLocalMech();
     const offset = rendered && list.scrollTop;
     const oldHeight = offset && list.scrollHeight;
     if (!rendered || list.querySelector('.log-empty')) list.replaceChildren();

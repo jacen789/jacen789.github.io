@@ -96,7 +96,7 @@
   height: 112px;
   top: calc(50% - 56px);
   left: -30px;
-  background: url(../art/shrines.webp?v=192) 90.909% 43.478% / 1200% 2400% no-repeat;
+  background: url(../art/shrines.webp?v=193) 90.909% 43.478% / 1200% 2400% no-repeat;
 }
 .lane-beasts > div + div::before { background-position: 36.364% 56.522% }
 #reading-play:not([hidden]) {
@@ -155,19 +155,22 @@
 .wild-trials small { font-size: 13px; color: var(--guide-title) }
 .wild-trials [data-camp]::after { content: '↗'; color: #9adad4 }
 /* Reuse the southeast frames of the field figures and guardians. */
-.wild-trials [data-camp]::before {
+.wild-trials [data-camp]::before { width: clamp(41px, 13dvh, 62px) }
+:is(.wild-trials, .field-note) [data-camp]::before {
   content: '';
-  width: clamp(41px, 13dvh, 62px);
   aspect-ratio: 1;
-  background: url(../art/spirits.webp?v=167) 33.333% 100% / 1000% 1100% no-repeat;
+  background: url(../art/spirits.webp?v=193) 33.333% 100% / 1000% 1100% no-repeat;
 }
-.wild-trials [data-camp="overlord"]::before { background-position-x: 88.889% }
-.wild-trials :is([data-camp="blue_buff"], [data-camp="red_buff"], [data-camp="flood_ape"], [data-camp="earth_boar"])::before {
-  background: url(../art/shrines.webp?v=192) 100% 21.739% / 1200% 2400% no-repeat;
+:is(.wild-trials, .field-note) [data-camp="overlord"]::before { background-position-x: 88.889% }
+:is(.wild-trials, .field-note) :is([data-camp="blue_buff"], [data-camp="red_buff"], [data-camp="flood_ape"], [data-camp="earth_boar"], [data-camp="gui"], [data-camp="jufu"])::before {
+  background: url(../art/shrines.webp?v=193) 100% 21.739% / 1200% 2400% no-repeat;
 }
-.wild-trials [data-camp="red_buff"]::before { background-position: 36.364% 34.783% }
-.wild-trials [data-camp="flood_ape"]::before { background-position: 90.909% 86.957% }
-.wild-trials [data-camp="earth_boar"]::before { background-position: 36.364% 100% }
+:is(.wild-trials, .field-note) [data-camp="red_buff"]::before { background-position: 36.364% 34.783% }
+:is(.wild-trials, .field-note) [data-camp="flood_ape"]::before { background-position: 90.909% 86.957% }
+:is(.wild-trials, .field-note) [data-camp="earth_boar"]::before { background-position: 36.364% 100% }
+/* A red guard or thrower is always the opposing file in the journal. */
+.field-figure[data-camp="gui"]::before { background-position: 90.909% 65.217% }
+.field-figure[data-camp="jufu"]::before { background-position: 36.364% 78.261% }
 #manual-map {
   margin: 0;
   flex: 0 0 min(42%, 104dvh - 112px);

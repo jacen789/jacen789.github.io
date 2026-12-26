@@ -10,6 +10,18 @@ const fieldNames = new Map([
   ['defense', '防御设施'], ['minion', '小兵'], ['wild', '野怪'], ['field', '战场'], ['team', '队伍'],
 ]);
 
+// Optional detail on the existing minion tally. Older records and
+// partners retain the same attribution, even without a named strike.
+const laneStrikes = new Map([
+  ['ram', { species: 'gui', name: '蛫', action: '顶撞' }],
+  ['throw', { species: 'jufu', name: '举父', action: '掷石' }],
+  ['skip', { species: 'jufu', name: '举父', action: '水漂' }],
+]);
+
+export function laneStrike(code) {
+  return laneStrikes.get(code);
+}
+
 export function combatantName(id) {
   return HERO_ROSTER[id]?.name ?? camps.get(id)?.name ?? fieldNames.get(id);
 }
@@ -31,6 +43,7 @@ export function recordDefeat(world, victim, attacker, opts = {}, badge = '') {
   // The team in a hero entry is the defeated side. The opposing side
   // gets credit for its structures and soldiers, never for a wild beast.
   const event = { kind: 'hero', team: victim.team, actor, target: victim.heroIdx, badge };
+  if (actor === 'minion' && laneStrike(opts.minionStrike)) event.minionStrike = opts.minionStrike;
   for (const log of world.battleLogs) append(world, log, event);
 }
 
@@ -72,7 +85,9 @@ export function recordNote(world, caster, event, point = caster) {
 // Never accept display text, world positions or arbitrary record fields.
 export function validBattleEntry(row, since) {
   if (!row || !isTeam(row.team) || !Number.isSafeInteger(row.at) || row.at < since) return false;
-  const { kind, actor, target, badge } = row;
+  const { kind, actor, target, badge, minionStrike } = row;
+  if (minionStrike !== undefined &&
+      (kind !== 'hero' || actor !== 'minion' || badge !== '' || !laneStrike(minionStrike))) return false;
   if (kind === 'note') return validNote(actor, target);
   if (kind === 'hero') {
     return isHero(target) && (isHero(actor) || (fieldNames.has(actor) && actor !== 'team') || camps.has(actor)) &&

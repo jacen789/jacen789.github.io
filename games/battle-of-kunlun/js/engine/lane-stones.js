@@ -50,8 +50,10 @@ function flyLaneStone(world, stone, step) {
       damageStructure(world, victim, 56, null, { ownerTeam, empoweredSiege: stone.empowered });
     }
   } else if (world.mechs.includes(victim)) {
-    const result = damageMech(world, victim, stone.dmg, null, '被举父掷石击倒', {
+    const cause = stone.skipped ? '被举父的水漂击倒' : '被举父掷石击倒';
+    const result = damageMech(world, victim, stone.dmg, null, cause, {
       ownerTeam, dmgSource: 'env', fieldSource: 'minion', color,
+      minionStrike: stone.skipped ? 'skip' : 'throw',
     });
     if (world.practice?.firstStone === stone) {
       world.practice.stoneHit = { victim, blocked: result.blocked };

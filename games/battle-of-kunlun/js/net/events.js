@@ -52,9 +52,10 @@ export function receiveBattleUpdates(ctrl, msg) {
     if (!validBattleEntry(row, since)) return false;
     since = row.at;
   }
-  for (const { at, kind, team, actor, target, badge } of rows) {
+  for (const { at, kind, team, actor, target, badge, minionStrike } of rows) {
     const entry = { at, kind, team, actor, target };
     if (kind === 'hero') entry.badge = badge;
+    if (minionStrike) entry.minionStrike = minionStrike;
     log.push(entry);
   }
   world.leaderboardDirty = true;
