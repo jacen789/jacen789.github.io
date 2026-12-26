@@ -1,3 +1,4 @@
+import { SKILL_CONFIG } from '../core/constants.js';
 import { HERO_KITS } from '../core/skill-data.js';
 import { GROUND_SCALE, RISE_SCALE } from '../core/valley.js';
 import { ALLY, ENEMY, INK, TAU, disk, exposedArcs, halo, polygon, stand, telegraph } from './space.js';
@@ -119,9 +120,80 @@ export function drawStreams(ctx, streams, view) {
   }
 }
 
-export function drawDives(ctx, dives, view) {
-  for (const { x, y, radius, team, life } of dives) {
+const LIGHTNING_BENDS = [[0, 0], [.11, -6], [.19, 8], [.29, 1], [.36, 9],
+  [.47, -11], [.53, 3], [.67, 2], [.7, -10], [.8, 6], [.94, -4], [1, 0]];
+
+// Lightning branches out along the water. The last fork advances to
+// a fixed footprint, even if the original target has already moved.
+function drawWaterEcho(ctx, mark, view) {
+  const { x, y, source, team, radius } = mark;
+  const t = Math.max(0, Math.min(1, 1 - mark.life / SKILL_CONFIG.waterEcho.windup));
+  const hostile = team !== view.team;
+  const edge = hostile ? '#fe573b' : '#49cdff';
+  const length = Math.hypot(x - source.x, y - source.y);
+  ctx.save();
+  ctx.translate(source.x, source.y);
+  ctx.rotate(Math.atan2(y - source.y, x - source.x));
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  ctx.beginPath();
+  const front = length * t;
+  // The bends stay in place as the head advances. No twitching behind it.
+  ctx.moveTo(0, 0);
+  for (let i = 1; i < LIGHTNING_BENDS.length; i++) {
+    const [u, v] = LIGHTNING_BENDS[i];
+    if (u > t) break;
+    const x = u * length;
+    ctx.lineTo(x, v);
+    if (view.reduced || i !== 4 && i !== 8 || x > front - 14) continue;
+    ctx.lineTo(x + 4, v * 2.3);
+    ctx.lineTo(x + 14, v * 2.1);
+    ctx.moveTo(x, v);
+  }
+  ctx.lineTo(front, 0);
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 8;
+  ctx.stroke();
+  ctx.strokeStyle = edge;
+  ctx.lineWidth = 5.5;
+  ctx.stroke();
+  ctx.strokeStyle = '#fffbd0';
+  ctx.lineWidth = 2.2;
+  ctx.stroke();
+  disk(ctx, front, 0, 4.8, '#fffbd0', edge, 2);
+  ctx.translate(length, 0);
+  // Four outward-facing cracks stay visible around the feet. No halo
+  // or targeting reticle obscures a stone patch laid over the path.
+  ctx.beginPath();
+  for (let i = 0; i < 4; i++) {
+    ctx.rotate(Math.PI / 2);
+    ctx.moveTo(radius - 5, -17);
+    ctx.lineTo(radius - 11, -2);
+    ctx.lineTo(radius, -6);
+    ctx.lineTo(radius - 7, 15);
+  }
+  ctx.strokeStyle = INK;
+  ctx.lineWidth = 7;
+  ctx.stroke();
+  ctx.strokeStyle = edge;
+  ctx.lineWidth = 4;
+  ctx.stroke();
+  if (t > .55) {
+    ctx.strokeStyle = '#fffbd0';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+export function drawGroundMarks(ctx, groundMarks, view) {
+  for (const mark of groundMarks) {
+    const { x, y, radius, team, life } = mark;
     if (!view.inView(x, y, radius + 220)) continue;
+    if (mark.source) {
+      drawWaterEcho(ctx, mark, view);
+      continue;
+    }
     const progress = 1 - life / HERO_KITS.sniper[1].windup;
     const hostile = team !== view.team;
     telegraph(ctx, x, y, radius, hostile, progress);

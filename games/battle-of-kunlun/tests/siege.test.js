@@ -506,9 +506,9 @@ test('uncontested siege holds a steady shot until a warning, defender, lock or w
       assert.equal(hold.throttle, 0);
       assert.ok(Math.cos(hold.angle - aim) > .9999);
     }
-    w.dives = [{ x: me.x, y: me.y, team: tower.team, radius: 90 }];
+    w.groundMarks = [{ x: me.x, y: me.y, team: tower.team, radius: 90 }];
     assert.equal(plan().throttle, 1);
-    w.dives.length = 0;
+    w.groundMarks.length = 0;
     Object.assign(defender, { x: me.x, y: me.y - sign * 130, spawnProtectTimer: 0 });
     w.mechs.push(defender);
     assert.equal(plan().throttle, 1);

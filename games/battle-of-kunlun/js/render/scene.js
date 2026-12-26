@@ -1,5 +1,5 @@
 import { drawChangedGround, drawFieldWarnings } from './spell-fields.js';
-import { drawBlazeZones, drawDives, drawStreams } from './ground-effects.js';
+import { drawBlazeZones, drawGroundMarks, drawStreams } from './ground-effects.js';
 import { drawCastFlares, drawShockwaves, drawVfxArcs } from './effects.js';
 import { protectsJade } from '../core/battle-guide.js';
 import { GROUND_SCALE, RISE_SCALE, projectGround } from '../core/valley.js';
@@ -84,7 +84,7 @@ export function drawBattlefield(ctx, w, view) {
   if (w.castFlares?.length) drawCastFlares(ctx, w.castFlares, view);
   for (const m of view.visible) drawWarnings(ctx, m, view);
   if (w.zones?.length) drawFieldWarnings(ctx, w.zones, view);
-  if (w.dives?.length) drawDives(ctx, w.dives, view);
+  if (w.groundMarks?.length) drawGroundMarks(ctx, w.groundMarks, view);
   for (const camp of strikes) drawWildWarning(ctx, camp, view);
   bodies.sort((a, b) => a.depth - b.depth);
   // A near jumper can pass in front of the pilot. Fade the part of its

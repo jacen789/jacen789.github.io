@@ -7,8 +7,8 @@ export const ARCHER_SOURCE = 14;
 export const CANVAS_W = 1600;
 export const CANVAS_H = 900;
 
-export const APP_VERSION = '184';
-export const ROOM_PROTOCOL = 'kunlun-112';
+export const APP_VERSION = '185';
+export const ROOM_PROTOCOL = 'kunlun-113';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const MOBA_BUFF_CONFIG = Object.freeze({
   wingCdRateMult: 1.25,
@@ -204,6 +204,7 @@ export const SKILL_CONFIG = Object.freeze({
   sniperCd: 1.85,
   // A wider late-game beam must still leave a normal sidestep
   // after the warning. Only the opening .18 s may track a target.
+  waterEcho: Object.freeze({ reach: 250, windup: .55, radius: 51, dmg: 14, slow: .55 }),
   sniperWindup: .5,
   sniperLockTail: .32,
   sniperRange: 680,

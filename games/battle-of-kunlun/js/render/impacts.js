@@ -298,8 +298,32 @@ function spark(ctx, { radius, color }) {
   }
 }
 
+// A secondary pulse stays low over the surface. A cut path raises just
+// a few drops at the shore, never another full bolt from the sky.
+function waterSpark(ctx, { radius, style }, t, quiet) {
+  const broken = style === 'fizzle';
+  const scale = broken ? .56 : 1;
+  const r = Math.min(broken ? 33 : 51, radius);
+  for (let i = 0; i < (quiet ? 3 : 5); i++) {
+    const a = i * TAU / 5 + .3;
+    const x = Math.cos(a) * r, y = Math.sin(a) * r;
+    ctx.save();
+    stand(ctx, x, y, scale * (16 + i * 4) * Math.sin(Math.PI * t));
+    ctx.rotate(a);
+    polygon(ctx, [-8, -3, 2, -4, 11, 0, -5, 4], '#76cbd6', '#effffa', 1.5);
+    ctx.restore();
+    if (broken || t > .62 || i % 2) continue;
+    ctx.save();
+    ctx.rotate(a);
+    polygon(ctx, [3, -3, r * .55, 4, r * .37, -7, r, 3, r * .55, -1, r * .71, 11, 4, 3],
+      '#7096d1', '#fff4a1', 1.9);
+    ctx.restore();
+  }
+}
+
 const marks = new Map([
   ...spellBursts,
+  ['fizzle', waterSpark], ['spark', waterSpark],
   ['flood', surge], ['flood_q', surge], ['flood_e', surge],
   ['warden', carapace], ['warden_e', carapace],
   ['haste', tailwind], ['thunder', thunder], ['pulse', thunder], ['frost', surge], ['tide', surge],

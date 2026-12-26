@@ -165,6 +165,7 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
       teamRadius: sk.teamRadius || bR,
       color: col,
       style: blastStyle,
+      conducts: kind === 'pulse_slam',
       icon: sk.icon,
     });
     if ((sk.cdRefund > 0 || sk.clearStun || sk.teamShieldDur > 0 || sk.teamSpeedDur > 0 || sk.healHp > 0) && sk.teamRadius) {

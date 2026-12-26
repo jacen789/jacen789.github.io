@@ -80,7 +80,7 @@ test('aiming picks a wounded enemy or friendly in that direction, tapping still 
     const before = extra.hp;
     assert.ok(castPracticeSkill(w, 1, Math.PI / 2));
     sameAngle(pilot.castAimAngle, manual.angle);
-    if (heroIdx === 1) assert.equal(w.dives[0].y, extra.y);
+    if (heroIdx === 1) assert.equal(w.groundMarks[0].y, extra.y);
     else if (song) assert.ok(extra.hp > before && foe.hp === 1);
     else assert.ok(extra.graceTimer > 0 && !foe.graceTimer);
   }

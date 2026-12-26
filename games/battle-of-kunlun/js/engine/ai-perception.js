@@ -195,9 +195,9 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
 
   // Read the same warning footprints as a player. A dried-out water
   // channel or the wake behind the front is not an incoming attack.
-  for (const dive of snapshot.dives || []) {
-    if (dive.team !== selfTeam && Math.hypot(dive.x - hx, dive.y - hy) < dive.radius + 185) {
-      bossAoes.push({ x: dive.x, y: dive.y, r: dive.radius });
+  for (const mark of snapshot.groundMarks || []) {
+    if (mark.team !== selfTeam && Math.hypot(mark.x - hx, mark.y - hy) < mark.radius + 185) {
+      bossAoes.push({ x: mark.x, y: mark.y, r: mark.radius });
     }
   }
   for (const zone of snapshot.zones || []) {

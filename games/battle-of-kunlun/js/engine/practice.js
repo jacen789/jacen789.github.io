@@ -143,6 +143,9 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', c
   // The fox can leave the archer with the echo and take the defender
   // herself. The other lessons keep the first river push clear.
   const archer = role === 'frenzy' || role === 'hunt' ? atFord(other('barrage', 'sniper'), true, 6, -188)
+    // Out of both direct beats, but the water under the front unit
+    // reaches the archer. Drag it onto the bank to break the link.
+    : role === 'pulse' ? atFord(other('sniper', 'barrage'), true, 90, 216)
     : role === 'longevity' ? atFord(other('sniper', 'barrage'), true, 102, 150)
     : role === 'decoy' ? atFord(other('sniper', 'barrage'), true, -133, -148)
     : atFord(other('sniper', 'barrage'), true, 140, -153);

@@ -179,9 +179,10 @@ test('jumping over a stationary opponent lands behind it without shoving it forw
       const w = createTrial('pulse', team);
       const [bull, turtle, archer] = w.mechs;
       assert.ok(isInRiver(turtle.x, turtle.y));
-      assert.ok(!isInRiver(archer.x, archer.y));
+      assert.ok(isInRiver(archer.x, archer.y));
       castPracticeSkill(w, 1);
       const end = bull.landing;
+      assert.ok(Math.hypot(archer.x - end.x, archer.y - end.y) > end.radius);
       const dest = predictKnockback(w, turtle, end, end.skill.push, end.radius);
       const startX = turtle.x;
       const direction = Math.sign(bull.x - startX);

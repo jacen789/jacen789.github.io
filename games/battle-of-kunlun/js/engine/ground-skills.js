@@ -1,3 +1,4 @@
+import { advanceThunder, landThunder } from './thunder.js';
 import { pointToSegmentDistSq } from '../core/math.js';
 import { getMechTier } from '../core/roster.js';
 import { currentEnd, isMechIntangible } from '../core/skill-targeting.js';
@@ -56,8 +57,8 @@ export function openStream(world, caster, skill, angle) {
 export function markPrey(world, caster, skill, target) {
   if (!target) return;
   // Copy a point, never a target reference. Even the original prey can dodge.
-  world.dives = world.dives.filter(d => d.owner !== caster.id);
-  world.dives.push({
+  world.groundMarks = world.groundMarks.filter(d => d.owner !== caster.id);
+  world.groundMarks.push({
     origin: { x: caster.x, y: caster.y },
     x: target.x, y: target.y, radius: skill.radius, team: caster.team,
     owner: caster.id, life: skill.windup, skill,
@@ -81,14 +82,23 @@ export function stepGroundSkills(world, dt) {
       if (stream.remaining === 0) emitShockwave(world, stream.x2, stream.y2, stream.radius, skill.color, 'tide');
     }
   }
-  for (let i = world.dives.length - 1; i >= 0; i--) {
-    const dive = world.dives[i];
-    dive.life -= dt;
-    if (dive.life > 0) continue;
-    world.dives.splice(i, 1);
-    const { x, y, radius, skill } = dive;
-    emitShockwave(world, x, y, radius, skill.color, 'talon', { team: dive.team });
-    strike(world, dive, x, y, x, y);
+  for (let i = world.groundMarks.length - 1; i >= 0; i--) {
+    const mark = world.groundMarks[i];
+    if (mark.source && !advanceThunder(world, mark, dt)) {
+      world.groundMarks.splice(i, 1);
+      continue;
+    }
+    mark.life -= dt;
+    if (mark.life > 1e-8) continue;
+    world.groundMarks.splice(i, 1);
+    if (mark.source) {
+      landThunder(world, mark);
+      if (world.state !== 'playing') return;
+      continue;
+    }
+    const { x, y, radius, skill } = mark;
+    emitShockwave(world, x, y, radius, skill.color, 'talon', { team: mark.team });
+    strike(world, mark, x, y, x, y);
     if (world.state !== 'playing') return;
   }
 }

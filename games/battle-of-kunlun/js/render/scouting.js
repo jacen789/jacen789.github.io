@@ -50,7 +50,7 @@ export function observedField(world, team) {
                      'shockwaves', 'slashArcs']) {
     if (world[key]?.length) out[key] = world[key].filter(known);
   }
-  for (const key of ['barrageArrows', 'castFlares', 'blazeZones', 'zones', 'dives']) {
+  for (const key of ['barrageArrows', 'castFlares', 'blazeZones', 'zones', 'groundMarks']) {
     if (world[key]?.length) out[key] = world[key].filter(warning);
   }
   for (const key of ['streams', 'swoops', 'vfxArcs']) {

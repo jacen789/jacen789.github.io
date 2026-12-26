@@ -424,7 +424,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
     : [];
 
   world.streams = w.streams || [];
-  world.dives = w.dives || [];
+  world.groundMarks = w.groundMarks || [];
   world.zones = w.areas || [];
   world.barrageArrows = [];
   if (Array.isArray(w.ar)) {

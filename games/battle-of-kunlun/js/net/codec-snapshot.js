@@ -442,11 +442,11 @@ export function encodeStateBin(m, opts = {}) {
   const stM = Array.isArray(w.stM) ? w.stM : [];
   const stMCount = Math.min(BUILDINGS, Math.floor(stM.length / 5));
   const units = w.minions || [];
-  const { streams = [], dives = [], heights = [] } = w;
+  const { streams = [], groundMarks = [], heights = [] } = w;
   const actors = [w.h, w.r, ...ens];
   const moving = actors.reduce((count, mActor) => count + Number(!!mActor.motion), 0);
   const extFlags = (hasOverdrive ? 1 : 0) | (hasCoreMods ? 2 : 0) | (stMCount ? 4 : 0) |
-    (units.length ? 8 : 0) | (streams.length ? 16 : 0) | (dives.length ? 32 : 0) | (heights.length ? 64 : 0) | (moving ? 128 : 0);
+    (units.length ? 8 : 0) | (streams.length ? 16 : 0) | (groundMarks.length ? 32 : 0) | (heights.length ? 64 : 0) | (moving ? 128 : 0);
   if (extFlags) {
     u8(EXT_MAGIC);
     u8(extFlags);
@@ -495,13 +495,14 @@ export function encodeStateBin(m, opts = {}) {
         u16(Math.round(stream.life * 100));
       }
     }
-    if (dives.length) {
-      u8(dives.length);
-      for (const dive of dives) {
-        u8(dive.team);
-        u16(dive.x); u16(dive.y);
-        u8(dive.radius);
-        u8(Math.round(dive.life * 100));
+    if (groundMarks.length) {
+      u8(groundMarks.length);
+      for (const mark of groundMarks) {
+        u8(mark.team | (mark.source ? 2 : 0));
+        u16(mark.x); u16(mark.y);
+        u8(mark.radius);
+        u8(Math.round(mark.life * 100));
+        if (mark.source) { u16(mark.source.x); u16(mark.source.y); }
       }
     }
     if (heights.length) for (let i = 0; i < arCount; i++) u8(heights[i]);

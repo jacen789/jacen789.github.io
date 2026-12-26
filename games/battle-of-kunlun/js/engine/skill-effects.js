@@ -1,3 +1,4 @@
+import { startThunder, recordThunderHit, carryThunder } from './thunder.js';
 import { landBeastSkill } from './beast-skills.js';
 import { applyTacticalBuff, forEachAllyInRadius } from './tactical-buffs.js';
 import { settleFooting } from '../core/footing.js';
@@ -91,6 +92,7 @@ export function emitPulseWave(world, caster) {
     world.pushShake(6, 0.2);
   }
 
+  const beat = startThunder(world, caster.id, casterTeam, caster.x, caster.y, radius);
   const pulseDmg = 18 + evo * 3;
   let hitBeast = false;
   for (const other of [...world.mechs]) {
@@ -99,6 +101,7 @@ export function emitPulseWave(world, caster) {
     if (Math.hypot(other.x - caster.x, other.y - caster.y) <= radius) {
       hitBeast = true;
       const res = damageMech(world, other, pulseDmg, caster.id, '被震荡裂波击杀', { color: '#fb7185', mode: 'cut' });
+      recordThunderHit(world, beat, other, res);
       if (world.state !== 'playing') return;
       if (!res.killed && !res.blocked && world.mechs.includes(other)) {
         other.voltStunTimer = Math.max(other.voltStunTimer || 0, slowDur);
@@ -118,11 +121,13 @@ export function emitPulseWave(world, caster) {
     const cr = radius + (camp.r || 28);
     if (Math.hypot(camp.x - caster.x, camp.y - caster.y) <= cr) {
       pushFieldTarget(world, camp, caster, strength, cr);
-      damageFieldTarget(world, camp, pulseDmg, caster.id, { ownerTeam: casterTeam });
+      const spent = damageFieldTarget(world, camp, pulseDmg, caster.id, { ownerTeam: casterTeam });
+      recordThunderHit(world, beat, camp, spent);
       if (camp.alive) slowMinion(camp, slowDur);
     }
   }
 
+  carryThunder(world, beat);
   let clearedCount = 0;
   for (let zi = world.blazeZones.length - 1; zi >= 0; zi--) {
     const bz = world.blazeZones[zi];
@@ -254,6 +259,7 @@ export function blastOpposingRadius(world, cx, cy, ownerId, team, opts = {}) {
   const dmg = opts.dmg || 0;
   const col = opts.color || '#7dd3fc';
   const style = opts.style || 'ring';
+  const beat = opts.conducts ? startThunder(world, ownerId, team, cx, cy, r) : null;
   emitShockwave(world, cx, cy, r, col, style, { radius: 14, alpha: 0.92, team, charged: opts.charged });
   const burstShape = (style === 'frost' || style === 'shadow') ? 'shard' : 'spark';
   world.spawnBurst(cx, cy, col, 14, 1, { shape: burstShape });
@@ -280,6 +286,7 @@ export function blastOpposingRadius(world, cx, cy, ownerId, team, opts = {}) {
           feat: opts.charged ? 'pulse' : null,
           shieldLabel: '🛡️ 护盾抵挡技能冲击!',
         });
+        if (beat) recordThunderHit(world, beat, other, res);
         if (world.state !== 'playing') return;
         if (!res.killed && !res.blocked && world.mechs.includes(other)) {
           if (slowDur > 0) other.voltStunTimer = Math.max(other.voltStunTimer || 0, slowDur);
@@ -318,11 +325,15 @@ export function blastOpposingRadius(world, cx, cy, ownerId, team, opts = {}) {
     if (dx * dx + dy * dy <= cr * cr) {
       if (hitSet) hitSet.add(camp.id);
       if (push) pushFieldTarget(world, camp, opts.landingBody ?? { x: cx, y: cy }, push, cr);
-      if (dmg > 0) damageFieldTarget(world, camp, dmg, ownerId, { ownerTeam: team });
+      if (dmg > 0) {
+        const hit = damageFieldTarget(world, camp, dmg, ownerId, { ownerTeam: team });
+        if (beat) recordThunderHit(world, beat, camp, hit);
+      }
       if (slowDur > 0 && camp.alive) slowMinion(camp, slowDur);
     }
   }
 
+  if (beat) carryThunder(world, beat);
   clearThreats(world, cx, cy, team, r, col, opts);
 }
 
@@ -409,7 +420,7 @@ export function finishLanding(world, caster) {
   }
   const style = { pulse_e: 'thunder', shield_q: 'shield', frenzy_q: 'emp', barrage_e: 'tide' }[skill.id];
   blastOpposingRadius(world, caster.x, caster.y, caster.id, caster.team, {
-    ...skill, radius, style, landingBody: caster, charged: landing.charged, clearArrows: skill.clearArrows || skill.kind === 'dash_nova',
+    ...skill, radius, style, conducts: skill.id === 'pulse_e', landingBody: caster, charged: landing.charged, clearArrows: skill.clearArrows || skill.kind === 'dash_nova',
   });
   // The impact can destroy the last jade, ending the tick before the
   // ordinary walk/decoy pass. A landing must finish even in that frame.

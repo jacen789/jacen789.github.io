@@ -1,0 +1,93 @@
+import { SKILL_CONFIG } from '../core/constants.js';
+import { hiddenFrom } from '../core/team-sight.js';
+import { isMechIntangible } from '../core/skill-targeting.js';
+import { hasWaterPath, isOnWater } from '../core/valley.js';
+import { damageMech } from './combat.js';
+import { emitShockwave } from './world-vfx.js';
+
+const echo = SKILL_CONFIG.waterEcho;
+
+// One pending footprint per caster. A second drumbeat still deals its
+// normal damage but cannot flood the same crossing with warnings.
+export function startThunder(world, owner, team, x, y, radius) {
+  if (world.groundMarks?.some(mark => mark.owner === owner)) return null;
+  return { owner, team, x, y, radius, sources: [], struck: new Set() };
+}
+
+export function recordThunderHit(world, beat, target, result) {
+  if (!beat) return;
+  beat.struck.add(target.id);
+  if (!(result?.dmg > 0) || !isOnWater(world, target)) return;
+  // A blow to an unseen unit must never disclose its position to the caster.
+  if (world.hasSight?.(beat.team, target) === false) return;
+  beat.sources.push({ x: target.x, y: target.y });
+}
+
+export function carryThunder(world, beat) {
+  if (!beat?.sources.length || world.state !== 'playing') return;
+  const { owner, team, struck } = beat;
+  let closest = Infinity, point, source;
+  for (const enemy of world.mechs) {
+    if (enemy.team === team || struck.has(enemy.id) || isMechIntangible(enemy) ||
+        Math.hypot(enemy.x - beat.x, enemy.y - beat.y) <= beat.radius ||
+        hiddenFrom(world, enemy, team) || !isOnWater(world, enemy)) continue;
+    for (const start of beat.sources) {
+      const gap = (enemy.x - start.x) ** 2 + (enemy.y - start.y) ** 2;
+      if (gap > echo.reach ** 2 || gap >= closest || !hasWaterPath(world, start, enemy)) continue;
+      closest = gap;
+      point = enemy;
+      source = start;
+    }
+  }
+  if (!point) return;
+  // Never follow a moving victim. A sidestep can leave the mark empty,
+  // and a different defender can choose to intercept on the same spot.
+  world.groundMarks.push({
+    x: point.x, y: point.y, source, owner, team, struck,
+    life: echo.windup, radius: echo.radius,
+  });
+}
+
+// Only new ground matters. Drying land *behind* the crest has no effect.
+// On a large step find the shore where it stopped, not the far endpoint.
+export function advanceThunder(world, mark, dt) {
+  const sample = t => ({
+    x: mark.source.x + (mark.x - mark.source.x) * t,
+    y: mark.source.y + (mark.y - mark.source.y) * t,
+  });
+  let from = 1 - mark.life / echo.windup;
+  let to = Math.min(1, from + dt / echo.windup);
+  const start = sample(from);
+  if (hasWaterPath(world, start, sample(to))) return true;
+  for (let i = 0; i < 7; i++) {
+    const mid = (from + to) / 2;
+    if (hasWaterPath(world, start, sample(mid))) from = mid;
+    else to = mid;
+  }
+  const edge = sample(from);
+  emitShockwave(world, edge.x, edge.y, 33, '#9ce5ed', 'fizzle', { team: mark.team });
+  return false;
+}
+
+export function landThunder(world, mark) {
+  const { owner, team, x, y, radius, struck } = mark;
+  let nearest = Infinity, target;
+  for (const unit of world.mechs) {
+    if (unit.team === team || struck.has(unit.id) || isMechIntangible(unit)) continue;
+    const gap = (unit.x - x) ** 2 + (unit.y - y) ** 2;
+    if (gap > radius ** 2 || gap >= nearest || !hasWaterPath(world, mark, unit)) continue;
+    nearest = gap;
+    target = unit;
+  }
+  const color = '#a1e8ff';
+  emitShockwave(world, x, y, radius, color, 'spark', { team });
+  if (!target) return;
+  const hit = damageMech(world, target, echo.dmg, owner, '被水中余雷击倒', {
+    color, ownerTeam: team, mode: 'cut', shieldLabel: '护盾挡住余雷',
+  });
+  if (hit.dmg && world.practice && owner === world.localMechId) {
+    world.practice.echoHits = (world.practice.echoHits || 0) + 1;
+  }
+  if (!hit.dmg || hit.killed || world.state !== 'playing') return;
+  target.voltStunTimer = Math.max(target.voltStunTimer || 0, echo.slow);
+}

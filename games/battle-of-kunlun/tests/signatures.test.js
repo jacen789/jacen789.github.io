@@ -237,12 +237,12 @@ test('the cry picks the weakest visible rival and commits to a place, never trac
     w.isMechStealthedFrom = () => false;
     cast(1);
     assert.equal(w.blazeZones.length, 0);
-    assert.equal(w.dives[0].x, archer.x);
+    assert.equal(w.groundMarks[0].x, archer.x);
     stepGroundSkills(w, .6);
     assert.equal(archer.hp, 60);
     if (dodge) archer.y += 120;
     stepGroundSkills(w, .2);
-    assert.equal(w.dives.length, 0);
+    assert.equal(w.groundMarks.length, 0);
     assert.equal(archer.hp < 60, !dodge);
   }
 });
@@ -255,7 +255,7 @@ test('the eagle leads a running rival. A change of course after the warning esca
     const lock = huntingPoint(w, p, getSkillAimSpec(p, 1, w).range, attack);
     assert.ok(dx * (lock.x - archer.x) > 45);
     cast(1);
-    const [dive] = w.dives;
+    const [dive] = w.groundMarks;
     assert.equal(dive.x, lock.x);
     assert.equal(dive.y, lock.y);
     // Run on for another quarter of a second before changing course.

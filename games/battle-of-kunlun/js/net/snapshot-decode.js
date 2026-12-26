@@ -10,6 +10,7 @@ import {
   HERO_ROSTER,
   MAX_ARENA_MECHS,
   MAX_MECH_LENGTH,
+  SKILL_CONFIG,
   SKILL_TIMER_KEYS,
   decodeSwing,
   WORLD_H,
@@ -120,7 +121,14 @@ const validArea = (a) => a && AREA_TYPES.includes(a.artId) && FIELD_ARTS[a.artId
   inArena(a.x, a.y) && num(a.radius) && a.radius > 0 && a.radius <= 400 &&
   num(a.delay) && a.delay >= 0 && a.delay <= 2 && num(a.life) && a.life > 0 &&
   num(a.maxLife) && a.maxLife >= a.life && a.maxLife <= 10;
-const validDive = (d) => validZone(d) && d.life <= 2 && inArena(d.x, d.y);
+function validGroundMark(mark) {
+  if (!validZone(mark) || mark.life > 2 || !inArena(mark.x, mark.y)) return false;
+  if (mark.source === undefined) return true;
+  const echo = SKILL_CONFIG.waterEcho;
+  return inArena(mark.source?.x, mark.source?.y) &&
+    mark.life <= echo.windup && mark.radius === echo.radius &&
+    Math.hypot(mark.source.x - mark.x, mark.source.y - mark.y) <= echo.reach + 2;
+}
 const validStream = (s) => validZone(s) && s.life <= 4 && typeof s.moving === 'boolean' &&
   inArena(s.x1, s.y1) && inArena(s.x2, s.y2);
 
@@ -412,7 +420,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
     let stM = [];
     const minions = [];
     const streams = [];
-    const dives = [];
+    const groundMarks = [];
     const heights = [];
     if (off < len && view.getUint8(off) === EXT_MAGIC) {
       off++;
@@ -482,9 +490,12 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
         const count = u8();
         if (count > MAX_ARENA_MECHS) return null;
         for (let i = 0; i < count; i++) {
-          const dive = { team: u8(), x: u16(), y: u16(), radius: u8(), life: u8() / 100 };
-          if (!validDive(dive)) return null;
-          dives.push(dive);
+          const flags = u8();
+          if (flags > 3) return null;
+          const mark = { team: flags & 1, x: u16(), y: u16(), radius: u8(), life: u8() / 100 };
+          if (flags & 2) mark.source = { x: u16(), y: u16() };
+          if (!validGroundMark(mark)) return null;
+          groundMarks.push(mark);
         }
       }
       if (extFlags & 64) for (let i = 0; i < arCount; i++) heights.push(u8());
@@ -560,7 +571,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
           : (prevSlowWorld && prevSlowWorld._slowSeq !== undefined ? prevSlowWorld._slowSeq : slowSeq),
         _hasSlow: hasSlow,
         h, r, tk0, tk1, en, pe, z, d, po, ar, sn, st, stH, nu, hunts, od, stM,
-        minions, streams, dives, heights, areas,
+        minions, streams, groundMarks, heights, areas,
         ...(nuP ? { nuP } : {}),
       },
     };
@@ -776,7 +787,7 @@ export function validWorld(w) {
     (w.ar === undefined || (nums(w.ar, 256) && w.ar.length % 4 === 0 && w.ar.every((n, i) => i % 4 !== 3 || validArrowMeta(n)))) &&
     (w.areas === undefined || (Array.isArray(w.areas) && w.areas.length <= MAX_AREAS && w.areas.every(validArea))) &&
     (w.streams === undefined || (Array.isArray(w.streams) && w.streams.length <= MAX_ARENA_MECHS && w.streams.every(validStream))) &&
-    (w.dives === undefined || (Array.isArray(w.dives) && w.dives.length <= MAX_ARENA_MECHS && w.dives.every(validDive))) &&
+    (w.groundMarks === undefined || (Array.isArray(w.groundMarks) && w.groundMarks.length <= MAX_ARENA_MECHS && w.groundMarks.every(validGroundMark))) &&
     (w.heights === undefined || (Array.isArray(w.heights) && (!w.heights.length ||
       (w.heights.length === w.ar?.length / 4 && w.heights.every((h) => Number.isInteger(h) && h >= 0 && h <= 255))))) &&
     (w.sn === undefined || nums(w.sn, 64)) &&

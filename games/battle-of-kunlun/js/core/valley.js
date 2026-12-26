@@ -2,7 +2,7 @@ import { hiddenFrom } from './team-sight.js';
 // Orthographic camera. The terrain and the rigged actors use
 // the same angle. Only the x/y footprint participates in collisions.
 import { ARENA_BASES, ARENA_FOUNTAINS, ARENA_OBSTACLES, BEAST_SPACING, HEAD_R, SKILL_CONFIG, TEAM_RED, WORLD_W, WORLD_H, VALLEY_MARGIN, isInRiver } from './constants.js';
-import { clamp, closestPointOnSegment, normalizeAngle, pointToSegmentDistSq, raycastWallHit } from './math.js';
+import { clamp, closestPointOnSegment, lineBlockedByWalls, normalizeAngle, pointToSegmentDistSq, raycastWallHit } from './math.js';
 import { getMechTier } from './roster.js';
 
 export const GROUND_SCALE = 0.86;
@@ -120,6 +120,27 @@ export function isOnWater(world, target) {
     if (dx * dx + dy * dy <= radius * radius) return true;
   }
   return false;
+}
+
+// Test any active water source, not just the spell that started a wave.
+// Check even a grazing contact with a dry patch analytically. Natural and
+// overlapping wet surfaces are sampled closer than the width of a paw.
+export function hasWaterPath(world, start, end) {
+  const { x, y } = start;
+  if (!isOnWater(world, start) || !isOnWater(world, end) ||
+      lineBlockedByWalls(x, y, end.x, end.y, world.obstacles || ARENA_OBSTACLES)) return false;
+  for (const zone of world.zones || []) {
+    if (zone.kind !== 'bank' && zone.kind !== 'dry' || zone.delay > 0 || !(zone.life > 0)) continue;
+    if (pointToSegmentDistSq(zone.x, zone.y, x, y, end.x, end.y) <= zone.radius ** 2) return false;
+  }
+  const dx = end.x - x, dy = end.y - y, steps = Math.ceil(Math.hypot(dx, dy) / 6);
+  const sample = {};
+  for (let i = 1; i < steps; i++) {
+    sample.x = x + dx * i / steps;
+    sample.y = y + dy * i / steps;
+    if (!isOnWater(world, sample)) return false;
+  }
+  return true;
 }
 
 export function resolveObstacleCollision(mech, obstacles = ARENA_OBSTACLES, { force = false } = {}) {

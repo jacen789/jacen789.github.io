@@ -362,6 +362,9 @@ export class ArenaAI {
       decoys: rawState.decoys,
       barrageArrows: rawState.barrageArrows,
       swoops: rawState.swoops,
+      groundMarks: rawState.groundMarks,
+      streams: rawState.streams,
+      zones: rawState.zones,
     }, self, { recomputeSteer: true });
   }
 }

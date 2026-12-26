@@ -141,21 +141,21 @@ test('the opposing guest sees a river, falling talons and raised projectiles on 
   host.simulate(1 / 60);
   const { decoded, raw } = relayFrame(host);
   assert.equal(decoded.streams.length, 1);
-  assert.equal(decoded.dives.length, 1);
+  assert.equal(decoded.groundMarks.length, 1);
   assert.ok(decoded.heights.length > 0);
   assert.deepEqual(decoded.streams, raw.streams);
-  assert.deepEqual(decoded.dives, raw.dives);
+  assert.deepEqual(decoded.groundMarks, raw.groundMarks);
   const sync = new GuestSyncState();
   sync.applyWorldToSimulation(guest, decoded);
   const field = sceneForTeam(guest, TEAM_RED);
   const [{ x1, y1, x2, y2 }] = raw.streams;
   const [seen] = field.streams;
   assert.deepEqual([seen.x1, seen.y1, seen.x2, seen.y2], [WORLD_W - x1, WORLD_H - y1, WORLD_W - x2, WORLD_H - y2]);
-  assert.equal(field.dives[0].x, WORLD_W - raw.dives[0].x);
-  assert.equal(field.dives[0].y, WORLD_H - raw.dives[0].y);
+  assert.equal(field.groundMarks[0].x, WORLD_W - raw.groundMarks[0].x);
+  assert.equal(field.groundMarks[0].y, WORLD_H - raw.groundMarks[0].y);
   assert.equal(field.barrageArrows[0].height, Math.round(projectileHeight(host.barrageArrows[0])));
   for (const patch of [
-    { dives: [{ ...raw.dives[0], x: Infinity }] }, { heights: [999] },
+    { groundMarks: [{ ...raw.groundMarks[0], x: Infinity }] }, { heights: [999] },
     { streams: [{ ...raw.streams[0], radius: 0 }] }, { streams: [{ ...raw.streams[0], moving: 2 }] },
   ]) assert.equal(!!validWorld({ ...decoded, ...patch }), false);
 });

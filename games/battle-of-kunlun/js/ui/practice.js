@@ -91,6 +91,7 @@ export class TrainingGround {
       settings.scene === 'river' && pilot.ownSkill === 'coil' ? .6 : 0;
     this.defeatedFor = this.cameraTime = 0;
     this.pushes = this.healing = 0;
+    this.echoHits = 0;
     this.feat = '';
     this.blockedAt = null;
     this.leap = this.pounce = null;
@@ -364,6 +365,11 @@ export class TrainingGround {
         this.leap.charged ? '未伤到对手 · 换个落点' : '试试在空中接鼓震';
       this.feat = pilotFeat(pilot);
       this.leap = null;
+      return;
+    }
+    if (this.world.practice?.echoHits > this.echoHits) {
+      this.echoHits = this.world.practice.echoHits;
+      this.help.textContent = '余雷命中 · 试把对手拖上岸';
       return;
     }
     const ready = this.world.simTime >= this.resultAt;

@@ -394,9 +394,11 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
       x1: rnd(s.x1), y1: rnd(s.y1), x2: rnd(s.x2), y2: rnd(s.y2),
       life: Math.max(.01, r2(s.life)), radius: s.radius, team: s.team, moving: s.remaining > 0,
     })),
-    dives: (world.dives || []).map(d => ({
-      x: rnd(d.x), y: rnd(d.y), life: Math.max(.01, r2(d.life)), radius: d.radius, team: d.team,
-    })),
+    groundMarks: (world.groundMarks || []).map(d => {
+      const mark = { x: rnd(d.x), y: rnd(d.y), life: Math.max(.01, r2(d.life)), radius: d.radius, team: d.team };
+      if (d.source) mark.source = { x: rnd(d.source.x), y: rnd(d.source.y) };
+      return mark;
+    }),
     heights: (world.barrageArrows || []).slice(-64).map(a => Math.round(projectileHeight(a))),
     d: shared
       ? shared.decoys.map((dc) => ({

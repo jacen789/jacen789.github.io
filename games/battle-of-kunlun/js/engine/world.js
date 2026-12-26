@@ -382,7 +382,7 @@ export class SimulationWorld {
       this.neutrals = [];
     }
     this.streams = [];
-    this.dives = [];
+    this.groundMarks = [];
     this.zones = [];
     this.blazeZones = [];
     this.decoys = [];
