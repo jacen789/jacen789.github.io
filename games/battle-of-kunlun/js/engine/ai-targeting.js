@@ -6,7 +6,7 @@ import {
   ARENA_OBSTACLES,
   HEAD_R,
   HERO_ROSTER,
-  ROLE_BASIC_ATTACK,
+  currentBasicAttack,
   SKILL_TYPES,
   TEAM_BLUE,
   TEAM_RED,
@@ -126,7 +126,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   const meta = SKILL_TYPES[ownSkill] || {};
   const role = self.role || meta.role || 'warrior';
   const heroDef = HERO_ROSTER[self.heroIdx];
-  const aaCfg = (heroDef?.role === role ? heroDef.attack : null) || ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;
+  const aaCfg = currentBasicAttack(self);
   const aaWallPierce = heroDef?.basicWallPierce ?? Boolean(aaCfg.wallPierce);
   const obstacles = snapshot.obstacles || ARENA_OBSTACLES;
   const ghostPhasing = role === 'assassin' && (self.ghostTimer || 0) > 0;

@@ -12,7 +12,7 @@ import { activateHeroSkill, stepMechSkillTimers } from '../js/engine/skills.js';
 import { stepBeastSkills } from '../js/engine/beast-skills.js';
 import { finishLanding } from '../js/engine/skill-executors.js';
 import { stepUnitDash } from '../js/engine/unit.js';
-import { performBasicAttack } from '../js/engine/basic-attack.js';
+import { basicAttackPlan, performBasicAttack } from '../js/engine/basic-attack.js';
 import { stepBarrageArrows } from '../js/engine/projectiles.js';
 import { damageMech } from '../js/engine/damage.js';
 import { SimulationWorld } from '../js/engine/world.js';
@@ -601,6 +601,104 @@ test('mage attacks read the surface when the third shot lands, including a bank 
   const land = element(13, 'dry');
   assert.ok(land.lost > wet.lost);
   assert.deepEqual(element(13, 'bank'), land);
+});
+
+test('five tails can wound two opponents in a sweep but earn only one refund and no warrior rewards', () => {
+  for (const team of [0, 1]) {
+    const { w, pilot, foe, far, place, forward } = field(3, team);
+    place(foe, 134, -53);
+    place(far, 96, 70);
+    pilot.hp -= 47;
+    const hp = pilot.hp;
+    pilot.attackCombo = 2;
+    pilot.skillCooldowns = [4, 2, 17];
+    w.barrageArrows.push({ x: foe.x, y: foe.y, ownerTeam: foe.team });
+    assert.ok(performBasicAttack(w, pilot, forward));
+    assert.ok(foe.hp < foe.maxHp && far.hp < far.maxHp);
+    assert.equal(foe.woundTimer, 1.2);
+    assert.equal(far.woundTimer, 1.2);
+    assert.deepEqual(pilot.skillCooldowns, [3.6, 1.6, 17]);
+    assert.equal(pilot.hp, hp);
+    assert.equal(w.barrageArrows.length, 1);
+    assert.equal(w.slashArcs.length, 1);
+    assert.equal(w.slashArcs[0].style, 'ghost');
+  }
+});
+
+test('a bite can be body-blocked, cannot reach through rock, and finishes a wounded victim up close', () => {
+  const { w, pilot, foe, far, place } = field(17);
+  place(foe, 72);
+  place(far, 130);
+  far.hp = far.maxHp;
+  pilot.attackCombo = 2;
+  assert.ok(performBasicAttack(w, pilot, 0));
+  const base = foe.maxHp - foe.hp;
+  assert.ok(base > 0);
+  assert.equal(far.hp, far.maxHp);
+  assert.equal(w.barrageArrows.length, 0);
+  place(foe, 184);
+  far.hp = 42;
+  const bite = () => {
+    pilot.attackCd = 0;
+    pilot.attackCombo = 2;
+    return performBasicAttack(w, pilot, 0);
+  };
+  w.obstacles.push({ x: pilot.x + 59, y: pilot.y, r: 17 });
+  assert.ok(bite());
+  assert.equal(far.hp, 42);
+  w.obstacles.length = 0;
+  assert.ok(bite());
+  assert.ok(42 - far.hp > base && far.woundTimer > 0);
+  assert.equal(foe.maxHp - foe.hp, base);
+});
+
+test('the tail regains its reach at rest and after a dash, while fox fire remains a projectile', () => {
+  const { w, pilot, foe, place, cast, land } = field(16);
+  place(foe, 254);
+  Object.assign(pilot, { tailReadyTimer: 0, coilRest: 0, lastSpeed: 99 });
+  const range = () => basicAttackPlan(w, pilot, 0).range;
+  assert.equal(range(), 207);
+  assert.ok(performBasicAttack(w, pilot, 0));
+  assert.equal(foe.hp, foe.maxHp);
+  pilot.lastSpeed = 0;
+  pilot.moveThrottle = 0;
+  for (let i = 0; i < 35; i++) stepMechSkillTimers(w, pilot, 1 / 60);
+  assert.equal(range(), 259);
+  pilot.attackCd = 0;
+  assert.ok(performBasicAttack(w, pilot, 0));
+  assert.ok(foe.hp < foe.maxHp);
+  pilot.tailReadyTimer = 0;
+  cast(1);
+  land();
+  assert.equal(range(), 259);
+  const fox = field(7);
+  assert.ok(performBasicAttack(fox.w, fox.pilot, 0));
+  assert.equal(fox.w.barrageArrows[0].aaHero, 'decoy');
+  assert.equal(fox.w.slashArcs.length, 0);
+});
+
+test('each close attack replays its beast, arc, reach and direction once, including shared bot seats', () => {
+  for (const hero of HERO_ROSTER.filter(h => h.attack.melee)) {
+    for (const combo of [0, 2]) {
+      const { w, pilot } = field(hero.idx);
+      w.duelMode = true;
+      const bot = { ...pilot, playerId: -1, kind: 'bot', attackCombo: combo,
+        tailReadyTimer: combo, spellbladeTimer: combo ? 0 : 1 };
+      assert.ok(performBasicAttack(w, bot, -2.93));
+      const { fx, x, y, pid: who, val: c } = w.netEvents.find(ev => ev.fx === 'aaSlash');
+      const ev = { id: 8, k: 'fx', who, x, y, fx, c };
+      assert.ok(validEvent(ev));
+      for (const bad of [-1, null, 0, c + .5, 1e20]) assert.equal(validEvent({ ...ev, c: bad }), false);
+      const guest = new SimulationWorld();
+      processNetEvents({ seenEventId: 7, world: guest }, [ev, ev]);
+      assert.equal(guest.slashArcs.length, 1);
+      const [actual] = guest.slashArcs;
+      const [expected] = w.slashArcs;
+      assert.ok(Math.abs(actual.angle - expected.angle) < .004);
+      assert.deepEqual({ ...actual, angle: expected.angle }, expected);
+      assert.equal(actual.style, hero.skill);
+    }
+  }
 });
 
 test('each ranged attack preserves its beast, third shot and enchantment across the shared bot seat', () => {

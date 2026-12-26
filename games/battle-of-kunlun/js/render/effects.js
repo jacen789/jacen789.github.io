@@ -58,6 +58,92 @@ export function drawCastFlares(ctx, flares, view) {
   }
 }
 
+function sweepTails(ctx, cut, r, a, u) {
+  // Five tips in one fan, rooted together behind the shoulder. Stagger
+  // their lengths so the negative space reads at thumb scale too.
+  for (let i = -2; i <= 2; i++) {
+    const d = r * (1 - .075 * Math.abs(i));
+    ctx.save();
+    ctx.rotate(i * a * .45 + (.5 - u) * .37);
+    ctx.beginPath();
+    ctx.moveTo(12, 2);
+    ctx.bezierCurveTo(d * .53, -5, d * .59, -41, d, 0);
+    ctx.bezierCurveTo(d * .61, -21, d * .58, 2, 12, 2);
+    ctx.fillStyle = cut.empowered ? '#fc9949' : '#d44f36';
+    ctx.fill();
+    ctx.lineWidth = cut.empowered ? 2.7 : 1.7;
+    ctx.strokeStyle = '#673627';
+    ctx.stroke();
+    polygon(ctx, [d - 32, -15, d + 2, 1, d - 20, -6, d - 17, -9], '#ffefc2');
+    polygon(ctx, [d * .51, -9, d * .55, -12, d * .55, -3], '#753d30');
+    ctx.restore();
+  }
+}
+
+function lash(ctx, cut, r, a, u) {
+  const curve = r * a * (u - .45);
+  // Light on the raised side, dark spots echo the actual animal's tail.
+  ctx.beginPath();
+  ctx.moveTo(-14, 22);
+  ctx.bezierCurveTo(r * .28, 46, r * .58, -curve - 43, r, -curve);
+  ctx.bezierCurveTo(r * .6, -curve - 31, r * .27, 65, -14, 28);
+  ctx.fillStyle = cut.empowered ? '#d394df' : '#9865b3';
+  ctx.fill();
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#492b54';
+  ctx.stroke();
+  for (let i = 1; i <= 5; i++) {
+    const t = i / 6, v = 1 - t;
+    const x = -14 * v ** 3 + r * (3 * v * v * t * .28 + 3 * v * t * t * .58 + t ** 3);
+    const y = 22 * v ** 3 + 3 * v * v * t * 46 - 3 * v * t * t * (curve + 43) - t ** 3 * curve;
+    polygon(ctx, [x - 7, y, x + 2, y - 1, x + 7, y + 6, x + 1, y + 6], '#543350');
+  }
+  ctx.translate(r, -curve);
+  ctx.rotate(.31);
+  polygon(ctx, [-31, -4, -12, -10, 5, -3, -2, 3, 2, 8, -19, 7], '#ffdd87', '#612652', 2);
+}
+
+function bite(ctx, cut, r, u) {
+  const gap = 3 + 28 * Math.max(0, u * 1.75 - .75);
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(1, side);
+    ctx.translate(r * .72, -gap);
+    ctx.scale(.8, .8);
+    ctx.beginPath();
+    ctx.moveTo(-39, 8);
+    ctx.quadraticCurveTo(0, -44, 44, 7);
+    ctx.quadraticCurveTo(0, -8, -39, 8);
+    ctx.fillStyle = cut.color;
+    ctx.fill();
+    ctx.lineWidth = 2.6;
+    ctx.strokeStyle = '#642f28';
+    ctx.stroke();
+    for (const x of [-19, 17]) {
+      polygon(ctx, [x - 8, -9, x + 7, -9, x * .65, 13], '#fffbdc', '#633a2d', 1.8);
+    }
+    ctx.restore();
+  }
+}
+
+function horns(ctx, cut, r) {
+  for (let i = 0; i < 4; i++) {
+    const angle = (i - 1.5) * .46;
+    ctx.save();
+    ctx.rotate(angle);
+    ctx.beginPath();
+    ctx.moveTo(31, 10);
+    ctx.quadraticCurveTo(r * .62, -21, r, 4);
+    ctx.quadraticCurveTo(r * .6, -4, 31, 10);
+    ctx.fillStyle = '#e6ffff';
+    ctx.fill();
+    ctx.lineWidth = cut.empowered ? 4 : 2;
+    ctx.strokeStyle = cut.color;
+    ctx.stroke();
+    ctx.restore();
+  }
+}
+
 export function drawSlashArcs(ctx, cuts, view) {
   for (const cut of cuts) {
     if (!view.inView(cut.x, cut.y, cut.radius)) continue;
@@ -68,6 +154,59 @@ export function drawSlashArcs(ctx, cuts, view) {
     ctx.translate(cut.x, cut.y - 21 / GROUND_SCALE);
     ctx.rotate(cut.angle);
     ctx.globalAlpha = Math.min(1, u * 1.45);
+    if (cut.style === 'ghost' || cut.style === 'coil' || cut.style === 'hunt' || cut.style === 'flood') {
+      if (cut.style === 'ghost') sweepTails(ctx, cut, r, a, u);
+      if (cut.style === 'coil') lash(ctx, cut, r, a, u);
+      if (cut.style === 'hunt') bite(ctx, cut, r, u);
+      if (cut.style === 'flood') horns(ctx, cut, r);
+      ctx.restore();
+      continue;
+    }
+    if (cut.style === 'pulse') {
+      ctx.translate(r * .47, 0);
+      for (const side of [-1, 1]) {
+        ctx.save();
+        ctx.scale(1, side);
+        const d = r * .56;
+        polygon(ctx, [-24, 0, 3, 3, d * .49, 24, d * .42, 7, d, d * .28, d * .56, 18, d * .65, 36],
+          '#ffefb3', '#6948a9', 2);
+        polygon(ctx, [-14, 0, d * .24, d * .47, 0, d * .51, d * .15, d * .93, -11, d * .46, 4, d * .42],
+          '#fff5d9', '#8a70c5', 2);
+        ctx.restore();
+      }
+      ctx.restore();
+      continue;
+    }
+    if (cut.style === 'shield') {
+      const h = r * .36;
+      ctx.translate(r * .52, 0);
+      ctx.lineJoin = 'round';
+      polygon(ctx, [-h * .2, -h, h * .55, -h * .78, h, 0, h * .55, h * .78, -h * .2, h,
+        h * .29, h * .55, h * .65, 0, h * .29, -h * .55], '#603721a8', '#f2bb64', 3);
+      for (let i = -1; i <= 1; i++) {
+        const y = h * i * .46;
+        const x = h * (1 - Math.abs(i) * .28);
+        polygon(ctx, [x - 18, y - 9, x + 12, y, x - 16, y + 7, x - 8, y], '#fff6c6', '#865f31', 1.7);
+      }
+      ctx.restore();
+      continue;
+    }
+    if (cut.style === 'warden') {
+      for (let i = -1; i <= 1; i++) {
+        const y = i * 31;
+        ctx.beginPath();
+        ctx.moveTo(21, y + 29);
+        ctx.quadraticCurveTo(r * .51, y - 12, r, y - 22);
+        ctx.quadraticCurveTo(r * .6, y + 8, 21, y + 29);
+        ctx.fillStyle = '#ffe7a4';
+        ctx.fill();
+        ctx.strokeStyle = cut.color;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+      }
+      ctx.restore();
+      continue;
+    }
     ctx.beginPath();
     ctx.arc(0, 0, r, -a, a);
     ctx.quadraticCurveTo(r * (1.18 + .24 * (1 - u)), 0, r * Math.cos(a), -r * Math.sin(a));

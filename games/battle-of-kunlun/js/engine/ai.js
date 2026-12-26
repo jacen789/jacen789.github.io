@@ -7,7 +7,7 @@ import {
   DEFAULT_HERO_IDX,
   HEAD_R,
   HERO_ROSTER,
-  ROLE_BASIC_ATTACK,
+  currentBasicAttack,
   SKILL_CONFIG,
   SKILL_TYPES,
   TEAM_BLUE,
@@ -194,7 +194,7 @@ export class ArenaAI {
       reason = '开启大招';
     }
 
-    const aaCfg = (hero?.role === role ? hero.attack : null) || ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;
+    const aaCfg = currentBasicAttack(mech);
     const aaPierceWalls = hero?.basicWallPierce ?? Boolean(aaCfg.wallPierce);
     const hpRatio = mech.maxHp > 0 ? clamp((mech.hp ?? mech.maxHp) / mech.maxHp, 0, 1) : 1;
     const hidingLowHp = hpRatio < 0.30 && Boolean(world?.isMechStealthedFrom?.(mech, 1 - (mech.team ?? TEAM_BLUE)));
@@ -328,6 +328,7 @@ export class ArenaAI {
       maxHp: rawState.maxHp,
       skillCooldowns: rawState.skillCooldowns || [0, 0, rawState.phaseCooldown ?? 0],
       ghostTimer: rawState.ghostTimer || 0,
+      tailReadyTimer: rawState.tailReadyTimer || 0,
       shieldTimer: rawState.shieldTimer || 0,
       frenzyTimer: rawState.frenzyTimer || 0,
       greedTimer: rawState.greedTimer || 0,

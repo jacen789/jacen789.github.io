@@ -224,7 +224,10 @@ export function assistPilot(world, unit, dt) {
   if (threat) {
     const angle = Math.atan2(threat.y - unit.y, threat.x - unit.x);
     if (!cfg.melee && closest < kiteFloor) return { angle: angle + Math.PI, throttle: .8 };
-    const holdDist = isCampThreat ? Math.min((threat.leashDist || 260) - 18, cfg.range * .84) : cfg.range * .84;
+    // A short swing should not walk into a target already inside its fan.
+    // Reserve enough space for the victim to take a step before release.
+    const preferred = cfg.range * (cfg.melee ? .88 : .84);
+    const holdDist = isCampThreat ? Math.min((threat.leashDist || 260) - 18, preferred) : preferred;
     return { angle, throttle: closest < holdDist ? 0 : 1 };
   }
   if (!goal) return null;

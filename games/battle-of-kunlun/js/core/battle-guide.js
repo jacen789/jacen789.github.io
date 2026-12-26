@@ -1,4 +1,4 @@
-import { ARENA_FOUNTAINS, HERO_ROSTER, ARENA_PORTALS, ARENA_NEUTRAL_CAMPS, FANG_DROP_SECONDS, FANG_LAND_SECONDS, FANG_REACH, FANG_TAKE_RADIUS, LANES, laneName } from './constants.js';
+import { ARENA_FOUNTAINS, currentBasicAttack, ARENA_PORTALS, ARENA_NEUTRAL_CAMPS, FANG_DROP_SECONDS, FANG_LAND_SECONDS, FANG_REACH, FANG_TAKE_RADIUS, LANES, laneName } from './constants.js';
 import { closestLane, lanePoint, laneProjection } from './lanes.js';
 import { hiddenFrom, structureSight } from './team-sight.js';
 import { canTradeOutside, siegeHint, towerCover } from './siege.js';
@@ -213,7 +213,7 @@ function startingGoal(world, local, structures) {
 }
 
 function exposedOpponent(world, local) {
-  const attack = HERO_ROSTER[local.heroIdx]?.attack;
+  const attack = currentBasicAttack(local);
   if (!attack || local.hp < local.maxHp * .35) return null;
   let nearest = null, distance = Math.min(540, attack.range + 240);
   for (const foe of world.mechs || []) {

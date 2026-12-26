@@ -248,7 +248,7 @@ export function drawFootprint(ctx, actor, view) {
         m.attackCombo >= 2 ? '#fff69a' : col, '#0e1f29b0', 2);
     }
   }
-  if (m.tailReadyTimer > 0) {
+  if (m.tailReadyTimer > 0 && !(m.attackAnimTimer > 0)) {
     ctx.save();
     ctx.rotate(angle);
     const hook = (view.reduced ? 0 : Math.sin(view.time * 4.6)) * 7;

@@ -229,7 +229,7 @@ test('the landing warning uses the end of the jump and the enemy range on either
   }
 });
 
-test('only an active five-tail ultimate follows through a victim at normal throwing distance', () => {
+test('only an active five-tail ultimate follows through a victim already inside the tail sweep', () => {
   const { w, p, enemy } = spar('ghost');
   enemy.x = p.x + 138;
   p.attackCd = 12;

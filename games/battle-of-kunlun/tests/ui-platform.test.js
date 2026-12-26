@@ -53,8 +53,14 @@ test('every pilot and skill has a field tip paired with the selected skill’s a
     fields.clear();
     lobby.updateHeroSelection(hero.idx);
     assert.ok(text('hero-spot-title'));
-    assert.equal(hero.attack.cd, ROLE_BASIC_ATTACK[hero.role].cd);
-    assert.equal(hero.attack.range, ROLE_BASIC_ATTACK[hero.role].range);
+    const profile = { ghost: [164, .45], coil: [207, .47], hunt: [124, .43] }[hero.skill];
+    if (profile) {
+      assert.ok(hero.attack.melee);
+      assert.deepEqual([hero.attack.range, hero.attack.cd], profile);
+    } else {
+      assert.equal(hero.attack.cd, ROLE_BASIC_ATTACK[hero.role].cd);
+      assert.equal(hero.attack.range, ROLE_BASIC_ATTACK[hero.role].range);
+    }
     const kit = [hero.attack, ...getHeroKit(hero.idx)];
     for (const [index, skill] of kit.entries()) {
       lobby.setActiveSkillSlot(index ? index - 1 : 'aa');
@@ -69,6 +75,7 @@ test('every pilot and skill has a field tip paired with the selected skill’s a
         assert.ok(stats.includes(interval + ' 秒'), skill.name + ' ' + stats);
         assert.doesNotMatch(stats, /px|undefined|NaN|HP/);
         if (skill.stoneReach) assert.ok(stats.includes('借石 ' + skill.stoneReach));
+        if (!index && !skill.coiledRange) assert.ok(stats.includes((skill.melee ? '攻击距离 ' : '射程 ') + skill.range));
         if (skill.coiledRange) assert.ok(stats.includes('盘尾 ' + skill.coiledRange));
         assert.ok(text('hero-spot-hp').startsWith('生命 ' + getHeroMaxHp(hero.idx, 5, seal)));
       }

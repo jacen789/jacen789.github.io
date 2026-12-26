@@ -5,9 +5,8 @@ import {
   ARENA_OBSTACLES,
   COMBAT_DEPTH_CONFIG,
   DEFAULT_HERO_IDX,
-  HEAD_R,
   HERO_ROSTER,
-  ROLE_BASIC_ATTACK,
+  currentBasicAttack,
   MECH_BASE_SPEED,
   TEAM_BLUE,
   TEAM_RED,
@@ -16,15 +15,14 @@ import {
 } from '../core/constants.js';
 import { clamp, lineBlockedByWalls, normalizeAngle, solveBallisticIntercept } from '../core/math.js';
 import { basicShotRadius, shotOrigin } from '../core/skill-targeting.js';
-import { getMechTier, isMechIntangible, queuePulseKnockback } from './unit.js';
-import { damageMech, healMech, refundCasterCd, stripTail } from './combat.js';
-import { damageFieldTarget, damageStructure, fieldTargets } from './objectives.js';
-import { pushFieldTarget } from './minions.js';
+import { getMechTier, isMechIntangible } from './unit.js';
+import { refundCasterCd } from './combat.js';
+import { fieldTargets } from './objectives.js';
+import { strikeInReach } from './melee.js';
 
 export function getBasicAttackConfig(mech) {
   const hero = HERO_ROSTER[mech?.heroIdx ?? DEFAULT_HERO_IDX] || HERO_ROSTER[DEFAULT_HERO_IDX];
-  const role = mech?.role || hero?.role || 'mage';
-  const cfg = hero.role === role ? hero.attack : ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;
+  const cfg = currentBasicAttack(mech);
   const wallPierce = hero?.basicWallPierce ?? Boolean(cfg.wallPierce);
   return { ...cfg, wallPierce, dmg: cfg.dmg * getMechTier(mech).basicMult };
 }
@@ -129,9 +127,8 @@ export function performBasicAttack(world, caster, aimAngle = null) {
   if (!world || !caster || caster.dead || world.state !== 'playing') return false;
   if ((caster.attackCd || 0) > 0) return false;
 
-  const { hero, role, cfg, empowered, hasSpellblade, range, angle: ang, wallPierce, radius, maxRange } =
-    basicAttackPlan(world, caster, aimAngle);
-  const obsList = world.obstacles || ARENA_OBSTACLES;
+  const plan = basicAttackPlan(world, caster, aimAngle);
+  const { hero, role, cfg, empowered, hasSpellblade, angle: ang, wallPierce, radius, maxRange } = plan;
   const team = caster.team ?? TEAM_BLUE;
 
   // Check ambush stealth BEFORE combatDelay triggers
@@ -154,7 +151,6 @@ export function performBasicAttack(world, caster, aimAngle = null) {
 
   caster.attackAimAngle = ang;
 
-  const color = attackColor(hero, empowered, hasSpellblade);
   const local = world.getLocalMech?.();
   const nearLocal = caster.id === world.localMechId || (local && Math.hypot(caster.x - local.x, caster.y - local.y) < 620);
 
@@ -166,116 +162,12 @@ export function performBasicAttack(world, caster, aimAngle = null) {
   }
 
   if (cfg.melee) {
-    const halfArc = (cfg.arcRad || 1.92) * 0.5;
-    const dmg = Math.round(cfg.dmg * (empowered ? (cfg.empoweredMult || 1.4) : 1.0) * spellbladeMult * ambushMult);
-    const hitRange = range + HEAD_R + 4;
-    const hitRange2 = hitRange * hitRange;
-
-    world.addSlashArc?.(caster.x, caster.y, ang, range, cfg.arcRad || 1.92, color, empowered || hasSpellblade, empowered ? 0.25 : 0.18);
-    if (world.duelMode) {
-      const packed = Math.round(ang * 100) * 2 + (empowered ? 1 : 0);
-      world.pushNetFx('aaSlash', caster.playerId >= 0 ? caster.playerId : -1, caster.x, caster.y, packed);
-    }
-
-    let hitAny = false;
-    let sbStripped = false;
-    for (const target of [...world.mechs]) {
-      if (!world.mechs.includes(target) || target === caster || target.dead || (target.team ?? TEAM_RED) === team || isMechIntangible(target)) continue;
-      const dx = target.x - caster.x;
-      const dy = target.y - caster.y;
-      if (dx * dx + dy * dy > hitRange2) continue;
-      const tAng = Math.atan2(dy, dx);
-      if (Math.abs(normalizeAngle(tAng - ang)) > halfArc + 0.14) continue;
-      if (!wallPierce && lineBlockedByWalls(caster.x, caster.y, target.x, target.y, obsList)) continue;
-      hitAny = true;
-      const res = damageMech(world, target, dmg, caster.id, '被重爪横扫击杀', {
-        color,
-        mode: 'cut',
-        ownerTeam: team,
-        empowered,
-        spellblade: hasSpellblade,
-        ambush: isAmbush,
-        dmgSource: 'basic',
-      });
-      if (!res.killed && !res.blocked && world.mechs.includes(target)) {
-        world.spawnBurst(target.x, target.y, color, empowered || hasSpellblade ? 7 : 3, 1, { shape: 'spark' });
-        if (hasSpellblade && !sbStripped) {
-          sbStripped = true;
-          stripTail(world, target, sbRole.warriorStrip || 1, caster.id, '#fde047', '⚡ 破甲 ');
-        }
-        if (empowered && cfg.empoweredPush) {
-          queuePulseKnockback(target, caster, cfg.empoweredPush, range + 40, caster.id, world);
-        }
-      }
-      if (world.state !== 'playing') return true;
-    }
-
-    for (const s of [...(world.structures || [])]) {
-      if (!s || s.destroyed || s.team === team) continue;
-      const dx = s.x - caster.x;
-      const dy = s.y - caster.y;
-      const reach = hitRange + (s.r || 36);
-      if (dx * dx + dy * dy > reach * reach) continue;
-      if (Math.abs(normalizeAngle(Math.atan2(dy, dx) - ang)) > halfArc + 0.26) continue;
-      if (!wallPierce && lineBlockedByWalls(caster.x, caster.y, s.x, s.y, obsList)) continue;
-      const hit = damageStructure(world, s, dmg, caster.id, { ownerTeam: team });
-      if (!hit.dmg) continue;
-      hitAny = true;
-      world.spawnBurst(s.x, s.y, color, empowered ? 6 : 3, 1, { shape: 'spark' });
-      if (world.state !== 'playing') return true;
-    }
-
-    for (const camp of fieldTargets(world, team)) {
-      if (!camp || !camp.alive) continue;
-      const dx = camp.x - caster.x;
-      const dy = camp.y - caster.y;
-      const reach = hitRange + (camp.r || 28);
-      if (dx * dx + dy * dy > reach * reach) continue;
-      if (Math.abs(normalizeAngle(Math.atan2(dy, dx) - ang)) > halfArc + 0.24) continue;
-      if (!wallPierce && lineBlockedByWalls(caster.x, caster.y, camp.x, camp.y, obsList)) continue;
-      hitAny = true;
-      if (empowered && cfg.empoweredPush) {
-        pushFieldTarget(world, camp, caster, cfg.empoweredPush, reach + 32);
-      }
-      damageFieldTarget(world, camp, dmg, caster.id, { ownerTeam: team });
-      world.spawnBurst(camp.x, camp.y, color, empowered ? 6 : 3, 1, { shape: 'spark' });
-    }
-
-    // Destroy enemy decoys inside cleave arc
-    for (let di = world.decoys.length - 1; di >= 0; di--) {
-      const dc = world.decoys[di];
-      if (!dc || dc.owner === caster.id || (dc.team ?? world.getOwnerTeam(dc.owner)) === team) continue;
-      const dx = dc.x - caster.x;
-      const dy = dc.y - caster.y;
-      if (dx * dx + dy * dy <= hitRange2 && Math.abs(normalizeAngle(Math.atan2(dy, dx) - ang)) <= halfArc + 0.15) {
-        if (!wallPierce && lineBlockedByWalls(caster.x, caster.y, dc.x, dc.y, obsList)) continue;
-        world.destroyDecoy(di, color);
-      }
-    }
-
-    // Empowered 3rd warrior cleave slices enemy projectiles in arc!
-    if (empowered && world.barrageArrows) {
-      for (let ai = world.barrageArrows.length - 1; ai >= 0; ai--) {
-        const ar = world.barrageArrows[ai];
-        if (!ar || ar.owner === caster.id || (ar.ownerTeam ?? world.getOwnerTeam(ar.owner)) === team) continue;
-        const dx = ar.x - caster.x;
-        const dy = ar.y - caster.y;
-        if (dx * dx + dy * dy <= hitRange2 && Math.abs(normalizeAngle(Math.atan2(dy, dx) - ang)) <= halfArc + 0.2) {
-          world.spawnBurst(ar.x, ar.y, '#fef08a', 3, 1, { shape: 'spark' });
-          world.barrageArrows.splice(ai, 1);
-        }
-      }
-    }
-
-    if (hitAny) {
-      const healAmt = (empowered ? (cfg.empoweredHeal || 5) : (cfg.heal || 3)) + (hasSpellblade ? (sbRole.warriorHeal || 10) : 0);
-      healMech(world, caster, healAmt, '#4ade80', caster);
-    }
+    strikeInReach(world, caster, plan, team, isAmbush, spellbladeMult * ambushMult);
     if (nearLocal) world.pushSound(empowered || hasSpellblade ? 'cut' : 'graze');
     return true;
   }
 
-  // Ranged / Fast Bolt Basic Attack (Marksman / Mage / Assassin / Support)
+  const color = attackColor(hero, empowered, hasSpellblade);
   const { x: ox, y: oy } = shotOrigin(caster, ang, true);
   const ownerIdx = caster.playerId >= 0 ? caster.playerId : 15;
   const mult = empowered && cfg.empoweredMult ? cfg.empoweredMult : 1.0;

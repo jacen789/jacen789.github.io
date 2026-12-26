@@ -108,20 +108,34 @@ const attackNotes = {
   pulse: ['踏雷', '侧身切到河岸，用第三击把对手扫进河中，再接雷震。'],
   warden: ['虎扑', '先用虎爪把人勾到身前，再横扫回血。'],
   flood: ['横角', '用涌泉聚敌再横扫。第三击借水能把对手推得更远。'],
-  ghost: ['五尾斩', '穿身后回头打出第三击，削弱敌人的恢复。'],
+  ghost: ['五尾斩', '穿身回头，用五尾横扫身前的敌人。第三击能同时重伤多人。'],
   decoy: ['狐火', '先用狐影把对手拉进射程，再用第三发追击。'],
-  coil: ['甩尾', '长尾拉回猎物后连打三下，等衔尾转好再决定追撤。'],
-  hunt: ['虎齿', '第三击适合收尾。若对手还没倒下，再用逐豹追击。'],
+  coil: ['甩尾', '侧身鞭击。停步盘尾或用衔尾接近，能甩得更远。'],
+  hunt: ['虎齿', '贴身只咬最前面的猎物。绕过小兵，用第三击收尾。'],
   frenzy: ['彩羽', '在前排身后出手。第三发能照应贴近对手的队友。'],
   greed: ['鸣歌', '跟紧前排，第三发命中能让伤员加速脱身。'],
   dance: ['振翅', '落脚后夹一次普攻。第三发还能帮身边的队友回血。'],
   longevity: ['角光', '先护命，再瞄准伤员身边的对手。第三发能救急。'],
 };
 
+// A shared third hit does not imply a shared delivery method. Tail and
+// tooth attacks resolve on contact, with no projectile or warrior perks.
+const contactAttacks = {
+  ghost: { range: 164, arcRad: 2.28, cd: .45, dmg: 11, move: '五尾横扫身前的敌人。' },
+  coil: { range: 207, coiledRange: 259, arcRad: .87, cd: .47, dmg: 12,
+    move: '甩尾鞭击前方。停步半秒或衔尾冲刺后，攻击距离增至 259。' },
+  hunt: { range: 124, arcRad: 1.26, cd: .43, dmg: 14, single: true, move: '虎齿只咬住身前最近的一个目标。' },
+};
+
 function basicAttack(hero) {
   const role = ROLE_BASIC_ATTACK[hero.role];
   const [name, tip, desc = role.desc] = attackNotes[hero.skill];
-  return Object.freeze({ ...role, name, tip, desc });
+  const contact = contactAttacks[hero.skill];
+  if (!contact) return Object.freeze({ ...role, name, tip, desc });
+  const { move, ...swing } = contact;
+  const { empoweredExecThreshold, empoweredExecMult, empoweredWound, empoweredCdRefund } = role;
+  return Object.freeze({ melee: true, name, tip, desc: move + desc, icon: role.icon,
+    empoweredExecThreshold, empoweredExecMult, empoweredWound, empoweredCdRefund, ...swing });
 }
 
 const HERO_ROSTER_BASE = [
@@ -212,6 +226,41 @@ export const HERO_ROSTER = Object.freeze(
     attack: basicAttack(hero),
   }))
 );
+
+// Selection, assisted movement and damage read the same reach. Never
+// mutate the shared kit when only one of the two hunters has coiled.
+export function currentBasicAttack(mech) {
+  const hero = HERO_ROSTER[mech?.heroIdx ?? DEFAULT_HERO_IDX] || HERO_ROSTER[DEFAULT_HERO_IDX];
+  const role = mech?.role || hero.role;
+  const attack = hero.role === role ? hero.attack : ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;
+  return attack.coiledRange && mech?.tailReadyTimer > 0
+    ? { ...attack, range: attack.coiledRange } : attack;
+}
+
+// Bot swings share one network seat. Ten direction bits give sub-unit
+// precision at the end of a long tail. Three flags describe its state.
+const SWING_DIRECTIONS = 1024;
+const TURN = 2 * Math.PI;
+export function encodeSwing(plan) {
+  const { hero, angle, empowered, hasSpellblade, range, cfg } = plan;
+  const facing = Math.round(angle * SWING_DIRECTIONS / TURN) & (SWING_DIRECTIONS - 1);
+  const flags = (empowered ? 1 : 0) | (hasSpellblade ? 2 : 0) | (range === cfg.coiledRange ? 4 : 0);
+  return (hero.idx * 8 + flags) * SWING_DIRECTIONS + facing;
+}
+
+export function decodeSwing(packed) {
+  if (!Number.isSafeInteger(packed) || packed < 0) return null;
+  const hero = HERO_ROSTER[Math.floor(packed / (8 * SWING_DIRECTIONS))];
+  const cfg = hero?.attack;
+  const flags = Math.floor(packed / SWING_DIRECTIONS) & 7;
+  const empowered = !!(flags & 1);
+  const coiled = !!(flags & 4);
+  if (!cfg?.melee || coiled && !cfg.coiledRange) return null;
+  const range = coiled ? cfg.coiledRange : (empowered && cfg.empoweredRange) || cfg.range;
+  const bearing = (packed % SWING_DIRECTIONS) * TURN / SWING_DIRECTIONS;
+  const angle = bearing > Math.PI ? bearing - TURN : bearing;
+  return { hero, cfg, range, angle, empowered, hasSpellblade: !!(flags & 2) };
+}
 
 export const DEFAULT_HERO_SKIN = HERO_ROSTER[DEFAULT_HERO_IDX];
 

@@ -10,6 +10,7 @@ import {
   TEAM_BLUE,
   TEAM_RED,
 } from '../core/constants.js';
+import { replaySwing } from '../engine/melee.js';
 import { showShotContact } from '../engine/world-vfx.js';
 import { rnd } from './codec.js';
 
@@ -282,10 +283,7 @@ export function processNetEvents(ctrl, events) {
         ctrl.onSound('graze');
         w.addPopup(ev.x, ev.y, '擦身', '#7dd3fc', 0.95, 0.78);
       } else if (ev.fx === 'aaSlash') {
-        const packed = Number(ev.c || 0);
-        const emp = (packed & 1) !== 0;
-        const ang = Math.floor(packed / 2) / 100;
-        w.addSlashArc?.(ev.x, ev.y, ang, emp ? 210 : 175, 1.92, emp ? '#fde047' : '#fb923c', emp, emp ? 0.25 : 0.18);
+        replaySwing(w, ev.x, ev.y, ev.c);
       }
     }
   }

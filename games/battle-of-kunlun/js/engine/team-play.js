@@ -1,4 +1,4 @@
-import { HERO_ROSTER } from '../core/constants.js';
+import { currentBasicAttack } from '../core/constants.js';
 import { lanePoint, laneProjection, onTowerRoad } from '../core/lanes.js';
 import { lineBlockedByWalls } from '../core/math.js';
 import { canTradeOutside, towerCover } from '../core/siege.js';
@@ -25,7 +25,7 @@ export function activeLane(world, self) {
 export function leaveLastHit(world, self, soldier) {
   return self.role === 'support' && soldier.hp <= 26 && world.mechs?.some(m =>
     m.team === self.team && !m.dead && m.role === 'marksman' && m.hp > m.maxHp * .32 &&
-    gap(m, soldier) < HERO_ROSTER[m.heroIdx].attack.range &&
+    gap(m, soldier) < currentBasicAttack(m).range &&
     !lineBlockedByWalls(m.x, m.y, soldier.x, soldier.y, world.obstacles || []));
 }
 

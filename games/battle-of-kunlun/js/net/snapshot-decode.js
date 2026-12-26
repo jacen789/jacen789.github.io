@@ -11,6 +11,7 @@ import {
   MAX_ARENA_MECHS,
   MAX_MECH_LENGTH,
   SKILL_TIMER_KEYS,
+  decodeSwing,
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
@@ -686,6 +687,7 @@ export function validEvent(e) {
     if (e.fx === 'mine' || e.fx === 'shield') return num(data) && data >= 0 && data <= 1024;
     if (e.fx === 'wake') return num(data?.angle) && Math.abs(data.angle) <= Math.PI + 0.001 &&
       num(data.distance) && data.distance >= 0 && data.distance <= 1024;
+    if (e.fx === 'aaSlash') return inArena(e.x, e.y) && decodeSwing(data) != null;
     if (e.fx === 'contact') return inArena(e.x, e.y) && validHero(data?.heroIdx) &&
       !HERO_ROSTER[data.heroIdx].attack.melee && (data.team === 0 || data.team === 1) &&
       num(data.angle) && Math.abs(data.angle) <= Math.PI + 0.001 &&
