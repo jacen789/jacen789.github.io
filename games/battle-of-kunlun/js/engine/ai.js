@@ -90,11 +90,11 @@ export class ArenaAI {
     }
   }
 
-  _findWallDetour(hx, hy, tx, ty, worldW, worldH, ghostActive = false) {
-    if (ghostActive || !Array.isArray(ARENA_OBSTACLES) || ARENA_OBSTACLES.length === 0) {
+  _findWallDetour(hx, hy, tx, ty, worldW, worldH, ghostActive = false, obstacles = ARENA_OBSTACLES) {
+    if (ghostActive || !Array.isArray(obstacles) || obstacles.length === 0) {
       return { angle: Math.atan2(ty - hy, tx - hx), blockedByWall: false, wallDist: Infinity };
     }
-    return findNavNextWaypoint(hx, hy, tx, ty, ARENA_OBSTACLES, HEAD_R + 6);
+    return findNavNextWaypoint(hx, hy, tx, ty, obstacles, HEAD_R + 6);
   }
 
   _collectLocalThreats(snapshot, self, hx, hy, maxRange) {
@@ -127,8 +127,8 @@ export class ArenaAI {
     return selectStrategicTarget(snapshot, self, threats, botState, this._findWallDetourBound, allowNavCache);
   }
 
-  _computePredictiveAim(self, target, projSpeed = 0, wallPierce = false) {
-    return computePredictiveAim(self, target, projSpeed, wallPierce);
+  _computePredictiveAim(self, target, projSpeed = 0, wallPierce = false, obstacles = ARENA_OBSTACLES) {
+    return computePredictiveAim(self, target, projSpeed, wallPierce, obstacles);
   }
 
   decideForMech(world, mech, { recomputeSteer = true } = {}) {
@@ -137,6 +137,7 @@ export class ArenaAI {
     }
     const worldW = world.worldW || WORLD_W;
     const worldH = world.worldH || WORLD_H;
+    const obstacles = world.obstacles || ARENA_OBSTACLES;
     const isHuman = mech.kind !== 'bot';
     const stance = isHuman ? (world.aiStance || 'balanced') : 'balanced';
     const sensorRange = isHuman ? 340 : 320;
@@ -157,7 +158,9 @@ export class ArenaAI {
       threats.sniperRays.length > 0 ||
       threats.arrows.length > 0 ||
       threats.bossAoes.length > 0 ||
-      strat.nearestOppDist < 175;
+      strat.nearestOppDist < 175 ||
+      Boolean(strat.kiting) ||
+      Boolean(strat.target?.inPosition);
 
     let steerInfo;
     if (!botState.cachedPlan || urgent || recomputeSteer) {
@@ -188,14 +191,14 @@ export class ArenaAI {
       reason = '开启大招';
     }
 
-    const aaCfg = ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;
+    const aaCfg = (hero?.role === role ? hero.attack : null) || ROLE_BASIC_ATTACK[role] || ROLE_BASIC_ATTACK.mage;
     const aaPierceWalls = hero?.basicWallPierce ?? Boolean(aaCfg.wallPierce);
     const hpRatio = mech.maxHp > 0 ? clamp((mech.hp ?? mech.maxHp) / mech.maxHp, 0, 1) : 1;
     const hidingLowHp = hpRatio < 0.30 && Boolean(world?.isMechStealthedFrom?.(mech, 1 - (mech.team ?? TEAM_BLUE)));
 
     const oppVisible = Boolean(strat.nearestOpp && !strat.nearestOpp.intangible) &&
       strat.nearestOppDist <= aaCfg.range * 0.98 &&
-      (aaPierceWalls || !lineBlockedByWalls(mech.x, mech.y, strat.nearestOpp.x, strat.nearestOpp.y, ARENA_OBSTACLES));
+      (aaPierceWalls || !lineBlockedByWalls(mech.x, mech.y, strat.nearestOpp.x, strat.nearestOpp.y, obstacles));
 
     const structInRange = Boolean(
       strat.primarySiegeStruct &&
@@ -207,7 +210,8 @@ export class ArenaAI {
     const campInRange = Boolean(
       strat.target?.campObj &&
       strat.target.campObj.alive &&
-      Math.hypot(strat.target.campObj.x - mech.x, strat.target.campObj.y - mech.y) <= aaCfg.range + (strat.target.campObj.r || 28) + 12
+      Math.hypot(strat.target.campObj.x - mech.x, strat.target.campObj.y - mech.y) <= aaCfg.range + (strat.target.campObj.r || 28) + 12 &&
+      (aaPierceWalls || !lineBlockedByWalls(mech.x, mech.y, strat.target.campObj.x, strat.target.campObj.y, obstacles))
     );
 
     const soldier = !oppVisible && !structInRange && nearestMinion(world, mech, aaCfg.range);
@@ -219,24 +223,24 @@ export class ArenaAI {
       : (structInRange ? strat.primarySiegeStruct : soldier || (campInRange ? strat.target.campObj : strat.nearestOpp));
 
     const attackAim = wantsAttack
-      ? this._computePredictiveAim(mech, primaryTarget, aaCfg.melee ? 0 : (aaCfg.speed || 1040), aaPierceWalls)
+      ? this._computePredictiveAim(mech, primaryTarget, aaCfg.melee ? 0 : (aaCfg.speed || 1040), aaPierceWalls, obstacles)
       : null;
     const rangedTarget = skills.siegeAim || strat.nearestOpp || primaryTarget;
     const skillAim1 = skills.wantsS1 && (skills.siegeAim || skills.sk0?.kind === 'volley' || skills.sk0?.kind === 'current')
-      ? this._computePredictiveAim(mech, rangedTarget, skills.sk0.speed || 760, Boolean(skills.sk0.wallPierce))
+      ? this._computePredictiveAim(mech, rangedTarget, skills.sk0.speed || 760, Boolean(skills.sk0.wallPierce), obstacles)
       : null;
     let skillAim2 = skills.wantsS2 && skills.sk1?.kind === 'volley'
-      ? this._computePredictiveAim(mech, rangedTarget, skills.sk1.speed || 760, Boolean(skills.sk1.wallPierce))
+      ? this._computePredictiveAim(mech, rangedTarget, skills.sk1.speed || 760, Boolean(skills.sk1.wallPierce), obstacles)
       : null;
     if (skills.wantsS2 && skills.sk1?.id === 'pulse_e' && strat.nearestOpp && strat.nearestOppDist <= 360) {
-      skillAim2 = this._computePredictiveAim(mech, strat.nearestOpp, skills.sk1.dashDist / skills.sk1.dashDur, true);
+      skillAim2 = this._computePredictiveAim(mech, strat.nearestOpp, skills.sk1.dashDist / skills.sk1.dashDur, true, obstacles);
     }
     if (skills.wantsS2 && skills.sk1?.id === 'barrage_e' && strat.nearestOpp) {
       const away = Math.atan2(mech.y - strat.nearestOpp.y, mech.x - strat.nearestOpp.x);
       skillAim2 = away + .48;
     }
     const ultAim = skills.wantsUlt && (mech.ownSkill === 'barrage' || mech.ownSkill === 'sniper' || mech.ownSkill === 'decoy')
-      ? this._computePredictiveAim(mech, skills.ultSiegeAim || strat.nearestOpp || primaryTarget, mech.ownSkill === 'barrage' ? (SKILL_CONFIG.barrageSpeed || 740) : 0, mech.ownSkill === 'sniper')
+      ? this._computePredictiveAim(mech, skills.ultSiegeAim || strat.nearestOpp || primaryTarget, mech.ownSkill === 'barrage' ? (SKILL_CONFIG.barrageSpeed || 740) : 0, mech.ownSkill === 'sniper', obstacles)
       : null;
 
     const uncontested = strat.nearestOppDist > 500 && !threats.arrows.length &&
@@ -247,6 +251,7 @@ export class ArenaAI {
       const tower = strat.primarySiegeStruct;
       const lead = role === 'warrior' && threats.allies.some(a => a.dist < 280);
       wait = waitForCover(world, tower, mech, { lead, rejoining: strat.target.rejoining });
+      if (wait && strat.kiting && !wait.throttle) wait = null;
       if (wait) reason = wait.throttle ? '退出塔圈' : '等兵进圈';
     }
     // Once the feet are in place, don't step back and forth across a
@@ -255,6 +260,11 @@ export class ArenaAI {
     if (!wait && structInRange && strat.target?.inPosition && primaryTarget === strat.target.structObj &&
         Number.isFinite(attackAim) && uncontested && !steerInfo.danger &&
         !world.structures.some(s => !s.destroyed && s.lockedTargetId === mech.id)) {
+      wait = { angle: attackAim, throttle: 0 };
+      reason = strat.reason;
+    }
+    if (!wait && campInRange && strat.target?.inPosition && primaryTarget === strat.target.campObj &&
+        Number.isFinite(attackAim) && !strat.kiting && strat.nearestOppDist > Math.max(220, aaCfg.range * 0.65) && !steerInfo.danger) {
       wait = { angle: attackAim, throttle: 0 };
       reason = strat.reason;
     }

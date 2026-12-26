@@ -27,7 +27,7 @@ import {
   syncMechMaxHp,
 } from './progression.js';
 import { handleMechDeath } from './death-respawn.js';
-import { damageMinion, pushMinion, slowMinion } from './minions.js';
+import { damageMinion, pushMinion, pushNeutral, slowMinion } from './minions.js';
 
 export function consumeShieldDeflect(world, mech, hitWall = false, label = '🛡️ 护盾抵挡强袭冲击!', rotateOnHit = true) {
   if (!mech) return;
@@ -118,6 +118,15 @@ export function consumeShieldDeflect(world, mech, hitWall = false, label = '🛡
       pushMinion(world, m, mech, 88, mr);
       damageMinion(world, m, 18, selfTeam, mech);
       if (evo >= 1 && m.alive) slowMinion(m, 0.6);
+    }
+  }
+  for (const camp of world.neutrals || []) {
+    if (!camp || !camp.alive) continue;
+    const cr = knockR + (camp.r || 26);
+    const dx = camp.x - mech.x;
+    const dy = camp.y - mech.y;
+    if (dx * dx + dy * dy <= cr * cr) {
+      pushNeutral(world, camp, mech, 88, cr);
     }
   }
 

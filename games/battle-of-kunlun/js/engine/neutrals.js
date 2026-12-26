@@ -1,0 +1,389 @@
+import { settleFooting } from '../core/footing.js';
+import { teamPalette } from '../core/roster.js';
+import { CAMP_LABELS, fangControl } from '../core/battle-guide.js';
+import { damageMinion, pushFieldTarget, pushMinion, pushNeutral, slowMinion } from './minions.js';
+import {
+  ARENA_NEUTRAL_CAMPS,
+  CORE_MODULES,
+  FANG_DROP_SECONDS,
+  FANG_SECONDS,
+  MOBA_BUFF_CONFIG,
+  TEAM_BLUE,
+  TEAM_RED,
+  WILD_BLESSING_SECONDS,
+} from '../core/constants.js';
+import { isMechIntangible, queuePulseKnockback } from './unit.js';
+import { damageMech, growMech, healMech, refundCasterCd } from './combat.js';
+
+export { pushFieldTarget, pushNeutral };
+
+function settleHeroesAroundNeutrals(world) {
+  for (const hero of world.mechs || []) {
+    if (!hero || hero.dead) continue;
+    const prevX = hero.x, prevY = hero.y;
+    settleFooting(world, hero);
+    const sdx = hero.x - prevX, sdy = hero.y - prevY;
+    if (sdx || sdy) {
+      for (const seg of hero.body || []) {
+        seg.x += sdx;
+        seg.y += sdy;
+      }
+      hero.trail?.shiftAll?.(sdx, sdy);
+    }
+  }
+}
+
+export function initArenaNeutrals(world) {
+  const camps = (ARENA_NEUTRAL_CAMPS || []).map((camp) => {
+    const firstSpawn = camp.firstSpawn || 0;
+    return {
+      ...camp,
+      homeX: camp.x,
+      homeY: camp.y,
+      hp: firstSpawn > 0 ? 0 : camp.maxHp,
+      alive: firstSpawn <= 0,
+      respawnTimer: firstSpawn,
+      aggroTargetId: null,
+      atkCd: 0,
+      aoeCdBase: camp.aoeCd || 7.5,
+      aoeCd: camp.aoeCd || 7.5,
+      aoeWindup: 0,
+      aoeFlashTimer: 0,
+      hitFlashTimer: 0,
+      combatDelay: 0,
+      warnSent: false,
+      dropTime: 0,
+      hunterTeam: null,
+      lastHitByTeam: -1,
+      pushX: 0,
+      pushY: 0,
+      pushTime: 0,
+    };
+  });
+  if (world) world.neutrals = camps;
+  return camps;
+}
+
+export function showWildReward(world, unit, wing) {
+  const color = wing ? '#bae6fd' : '#ffd398';
+  world.spawnBurst(unit.x, unit.y, color, 10);
+  world.pushSound('pickup');
+  world.addPopup(unit.x, unit.y, CAMP_LABELS[wing ? 'blue_buff' : 'red_buff'], color, 1, 1.2);
+}
+
+function grantWildReward(world, unit, camp) {
+  if (!unit || unit.dead) return;
+  growMech(world, unit, 5, 2);
+  const wing = camp.kind === 'blue_buff';
+  if (wing) {
+    unit.voltStunTimer = unit.woundTimer = 0;
+    unit.blueBuffTimer = WILD_BLESSING_SECONDS;
+    refundCasterCd(unit, 1.5);
+  } else {
+    unit.redBuffTimer = WILD_BLESSING_SECONDS;
+  }
+  if (unit.id === world.localMechId) showWildReward(world, unit, wing);
+}
+
+function takeFang(world, camp) {
+  const { carrier } = fangControl(camp, world.mechs);
+  if (!carrier) return;
+  camp.dropTime = 0;
+  carrier.overlordBuffTimer = FANG_SECONDS;
+  announceBoss(world, camp, 'fang', carrier.team);
+}
+
+// Minions share hit detection with camps, never their buffs or respawn rules.
+export function* fieldTargets(world, team) {
+  for (const unit of world.minions || []) if (unit.alive && unit.team !== team) yield unit;
+  yield* world.neutrals || [];
+}
+
+export function damageFieldTarget(world, target, amount, attackerId, opts) {
+  if (target.kind !== 'minion') return damageNeutral(world, target, amount, attackerId, opts);
+  const attacker = world.getMechById?.(attackerId);
+  const dmg = damageMinion(world, target, amount, opts?.ownerTeam ?? attacker?.team, attacker);
+  return { killed: !target.alive, dmg };
+}
+
+function announceBoss(world, camp, phase, team = null) {
+  const data = { index: world.neutrals.indexOf(camp), phase, team, enraged: Boolean(camp.overdrive) };
+  if (world.duelMode) world.pushNetFx('boss', -1, camp.x, camp.y, data);
+  showBossEvent(world, camp, data);
+}
+
+export function showBossEvent(world, camp, { phase, team, enraged }) {
+  if (!camp) return;
+  if (phase === 'soon') {
+    world.showBanner?.(`${camp.name}将在 10 秒后现身`, camp.accent, 2);
+  } else if (phase === 'spawn') {
+    world.pushSound?.('bossSpawn');
+    world.addMinimapPing?.(camp.x, camp.y, camp.color, 34, 1.8);
+    world.showBanner?.(`${enraged ? '狂怒' : ''}${camp.name}已现身`, camp.accent, 2.2);
+  } else if (phase === 'claim') {
+    const winner = teamPalette(team, world.getLocalMech?.()?.team);
+    const effect = camp.kind === 'tyrant' ? '全队加速增伤' : '进金圈夺牙';
+    world.showBanner?.(`${winner.name}击败${camp.name} · ${effect}`, winner.light, 2.4);
+  } else if (phase === 'fang') {
+    const side = teamPalette(team, world.getLocalMech?.()?.team);
+    world.spawnBurst?.(camp.x, camp.y, '#ffd268', 18);
+    world.pushSound?.('pickup');
+    world.showBanner?.(side.name + '夺牙 · 近处小兵攻城翻倍', side.light, 2.6);
+  }
+}
+
+export function damageNeutral(world, camp, amount, attackerId = null, opts = {}) {
+  if (!world || !camp || !camp.alive || !(amount > 0)) {
+    return { killed: false, dmg: 0 };
+  }
+  const attacker = attackerId ? world.getMechById?.(attackerId) : null;
+  const modDmgMult = attacker ? (CORE_MODULES[attacker.coreMod]?.dmgMult || 1) : 1;
+  const tyrantMult = (attacker?.tyrantBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG?.tyrantDmgMult || 1.22) : 1;
+
+  const dmg = Math.max(1, Math.round(amount * modDmgMult * tyrantMult));
+  camp.hp = Math.max(0, camp.hp - dmg);
+  camp.hitFlashTimer = 0.2;
+  camp.combatDelay = 4.5;
+
+  if (attacker && !attacker.dead) {
+    camp.aggroTargetId = attacker.id;
+    camp.lastHitByTeam = attacker.team;
+    if (!camp.isBoss) camp.hunterTeam = attacker.kind !== 'bot' ? attacker.team : null;
+    attacker.combatDelay = Math.max(attacker.combatDelay || 0, 2.0);
+    attacker.damageDealt = (attacker.damageDealt || 0) + dmg;
+    if (Number.isInteger(attacker.heroIdx)) {
+      const dst = world.getHeroStat?.(attacker.team, attacker.heroIdx) || world.heroStats?.[attacker.heroIdx];
+      if (dst) dst.damageDealt = (dst.damageDealt || 0) + dmg;
+    }
+    if (attacker.playerId >= 0 && world.duelStats?.[attacker.playerId]) {
+      world.duelStats[attacker.playerId].damageDealt = (world.duelStats[attacker.playerId].damageDealt || 0) + dmg;
+    }
+    if (attacker.id === world.localMechId) {
+      world.pushSound?.('hit');
+      world.addPopup?.(
+        camp.x + (Math.random() - 0.5) * 14,
+        camp.y - (camp.r || 28) - 10,
+        `-${dmg}`,
+        '#fde047',
+        0.96,
+        0.65
+      );
+    }
+  } else if (Number.isInteger(opts.ownerTeam)) {
+    camp.lastHitByTeam = opts.ownerTeam;
+  }
+
+  if (camp.hp <= 0) {
+    camp.hp = 0;
+    camp.alive = false;
+    camp.respawnTimer = camp.respawnCd || (camp.kind === 'tyrant' || camp.kind === 'overlord' ? 65 : 45);
+    camp.aggroTargetId = null;
+    camp.aoeWindup = 0;
+    camp.warnSent = false;
+    camp.pushX = 0;
+    camp.pushY = 0;
+    camp.pushTime = 0;
+
+    const killerTeam = attacker ? attacker.team : (Number.isInteger(opts.ownerTeam) ? opts.ownerTeam : camp.lastHitByTeam);
+    const isBoss = camp.kind === 'tyrant' || camp.kind === 'overlord';
+    world.spawnBurst?.(camp.x, camp.y, camp.color || '#38bdf8', isBoss ? 28 : 16);
+    if (typeof world.addShockwave === 'function') {
+      world.addShockwave(camp.x, camp.y, isBoss ? 190 : 120, camp.color || '#38bdf8', 'ring');
+    }
+    if (camp.kind === 'overlord' && Number.isFinite(camp.homeX) && Number.isFinite(camp.homeY)) {
+      camp.x = camp.homeX;
+      camp.y = camp.homeY;
+    }
+    if (isBoss) {
+      world.addGroundDecal?.(camp.x, camp.y, 64, 'scorch', camp.color || '#f59e0b', 10.0);
+      world.addMinimapPing?.(camp.x, camp.y, camp.color || '#f59e0b', 32, 1.8);
+    }
+
+    if (!isBoss) {
+      grantWildReward(world, attacker, camp);
+    } else if (camp.kind === 'tyrant' && (killerTeam === TEAM_BLUE || killerTeam === TEAM_RED)) {
+      const dur = (camp.buffDur || 40) + (camp.overdrive ? 10 : 0);
+      const energy = (MOBA_BUFF_CONFIG?.tyrantStarBonus ?? 5) + (camp.overdrive ? 2 : 0);
+      for (const s of world.mechs || []) {
+        if (s && !s.dead && s.team === killerTeam) {
+          s.tyrantBuffTimer = Math.max(s.tyrantBuffTimer || 0, dur);
+          growMech(world, s, energy, 2);
+          healMech(world, s, 25, '#f59e0b', attacker || s);
+        }
+      }
+      announceBoss(world, camp, 'claim', killerTeam);
+    } else if (camp.kind === 'overlord' && (killerTeam === TEAM_BLUE || killerTeam === TEAM_RED)) {
+      camp.dropTime = FANG_DROP_SECONDS;
+      const energy = (MOBA_BUFF_CONFIG?.overlordStarBonus ?? 6) + (camp.overdrive ? 2 : 0);
+      for (const s of world.mechs || []) {
+        if (s && !s.dead && s.team === killerTeam) {
+          growMech(world, s, energy, 2);
+          healMech(world, s, 35, '#38bdf8', attacker || s);
+        }
+      }
+      announceBoss(world, camp, 'claim', killerTeam);
+    }
+  }
+
+  return { killed: !camp.alive, dmg };
+}
+
+export function stepNeutrals(world, dt) {
+  if (!Array.isArray(world?.neutrals)) return;
+  for (let i = 0; i < world.neutrals.length; i++) {
+    const camp = world.neutrals[i];
+    if (!camp) continue;
+    if (camp.hitFlashTimer > 0) camp.hitFlashTimer = Math.max(0, camp.hitFlashTimer - dt);
+    if (camp.aoeFlashTimer > 0) camp.aoeFlashTimer = Math.max(0, camp.aoeFlashTimer - dt);
+    if (camp.combatDelay > 0) camp.combatDelay = Math.max(0, camp.combatDelay - dt);
+    if (camp.atkCd > 0) camp.atkCd = Math.max(0, camp.atkCd - dt);
+    if (camp.aoeCd > 0) camp.aoeCd = Math.max(0, camp.aoeCd - dt);
+
+    if (!camp.alive) {
+      if (camp.kind === 'overlord' && camp.dropTime > 0) {
+        camp.dropTime = Math.max(0, camp.dropTime - dt);
+        if (camp.dropTime > 0) takeFang(world, camp);
+      }
+      camp.respawnTimer = Math.max(0, (camp.respawnTimer || 0) - dt);
+      const isBoss = camp.kind === 'tyrant' || camp.kind === 'overlord';
+      if (isBoss && !camp.warnSent && camp.respawnTimer > 0 && camp.respawnTimer <= 10) {
+        camp.warnSent = true;
+        announceBoss(world, camp, 'soon');
+      }
+      if (camp.respawnTimer === 0) {
+        if (Number.isFinite(camp.homeX) && Number.isFinite(camp.homeY)) {
+          camp.x = camp.homeX;
+          camp.y = camp.homeY;
+        }
+        camp.pushX = 0;
+        camp.pushY = 0;
+        camp.pushTime = 0;
+        camp.alive = true;
+        camp.dropTime = 0;
+        camp.hunterTeam = null;
+        const baseDef = ARENA_NEUTRAL_CAMPS?.find((c) => c.id === camp.id);
+        const baseMaxHp = baseDef?.maxHp || camp.maxHp;
+        if (isBoss && world.overdrivePhaseActive) {
+          camp.overdrive = true;
+          camp.maxHp = Math.round(baseMaxHp * 1.25);
+        } else {
+          camp.overdrive = false;
+          camp.maxHp = baseMaxHp;
+        }
+        camp.hp = camp.maxHp;
+        camp.aggroTargetId = null;
+        camp.aoeWindup = 0;
+        camp.warnSent = false;
+        settleHeroesAroundNeutrals(world);
+        if (isBoss) announceBoss(world, camp, 'spawn');
+      }
+      continue;
+    }
+
+    if ((camp.pushTime || 0) > 0) {
+      const ratio = Math.min(1, dt / camp.pushTime);
+      const mx = (camp.pushX || 0) * ratio;
+      const my = (camp.pushY || 0) * ratio;
+      camp.x += mx;
+      camp.y += my;
+      camp.pushX = (camp.pushX || 0) - mx;
+      camp.pushY = (camp.pushY || 0) - my;
+      camp.pushTime = Math.max(0, camp.pushTime - dt);
+      if (camp.pushTime === 0) {
+        camp.pushX = 0;
+        camp.pushY = 0;
+      }
+      settleHeroesAroundNeutrals(world);
+    }
+
+    const hx = Number.isFinite(camp.homeX) ? camp.homeX : camp.x;
+    const hy = Number.isFinite(camp.homeY) ? camp.homeY : camp.y;
+    const distFromHome = Math.hypot(camp.x - hx, camp.y - hy);
+    let aggroTarget = camp.aggroTargetId ? world.getMechById?.(camp.aggroTargetId) : null;
+    const leash = camp.leashDist || (camp.kind === 'tyrant' || camp.kind === 'overlord' ? 290 : 250);
+    if (
+      !aggroTarget ||
+      aggroTarget.dead ||
+      distFromHome > leash ||
+      Math.hypot(aggroTarget.x - camp.x, aggroTarget.y - camp.y) > leash ||
+      Math.hypot(aggroTarget.x - hx, aggroTarget.y - hy) > leash + 90
+    ) {
+      camp.aggroTargetId = null;
+      aggroTarget = null;
+    }
+
+    if (!aggroTarget) {
+      if (camp.aoeWindup > 0) camp.aoeWindup = 0;
+      if (distFromHome > 0.25 && (camp.pushTime || 0) <= 0) {
+        const returnStep = Math.min(distFromHome, (camp.isBoss ? 140 : 185) * dt);
+        camp.x += ((hx - camp.x) / distFromHome) * returnStep;
+        camp.y += ((hy - camp.y) / distFromHome) * returnStep;
+        if (Math.hypot(camp.x - hx, camp.y - hy) <= 0.3) {
+          camp.x = hx;
+          camp.y = hy;
+        }
+        settleHeroesAroundNeutrals(world);
+      }
+      if (camp.combatDelay <= 0 && camp.hp < camp.maxHp) {
+        camp.hp = Math.min(camp.maxHp, camp.hp + camp.maxHp * 0.18 * dt);
+      }
+      continue;
+    }
+
+    const isBoss = camp.kind === 'tyrant' || camp.kind === 'overlord';
+    if (isBoss) {
+      if (camp.aoeWindup > 0) {
+        camp.aoeWindup = Math.max(0, camp.aoeWindup - dt);
+        if (camp.aoeWindup === 0) {
+          const aoeR = camp.aoeRadius || 165;
+          const aoeDmg = camp.aoeDmg || 28;
+          camp.aoeFlashTimer = 0.28;
+          camp.aoeCd = camp.aoeCdBase || 7.5;
+          if (typeof world.addShockwave === 'function') {
+            world.addShockwave(camp.x, camp.y, aoeR, camp.color || '#f59e0b', 'ring');
+          }
+          for (const hero of [...(world.mechs || [])]) {
+            if (!hero || hero.dead || isMechIntangible(hero) || !world.mechs.includes(hero)) continue;
+            if (Math.hypot(hero.x - camp.x, hero.y - camp.y) <= aoeR) {
+              queuePulseKnockback(hero, camp, 110, aoeR, null, world);
+              damageMech(world, hero, aoeDmg, null, `遭 ${camp.name} 震荡波击杀`, {
+                ignoreBurstCap: true,
+                dmgSource: 'env',
+                color: camp.color || '#f59e0b',
+              });
+            }
+          }
+          for (const minion of world.minions || []) {
+            if (!minion || !minion.alive) continue;
+            if (Math.hypot(minion.x - camp.x, minion.y - camp.y) <= aoeR + (minion.r || 16)) {
+              pushMinion(world, minion, camp, 110, aoeR + (minion.r || 16));
+              slowMinion(minion, 0.7);
+              damageMinion(world, minion, aoeDmg, -1);
+            }
+          }
+          for (let di = (world.decoys?.length || 0) - 1; di >= 0; di--) {
+            const dc = world.decoys[di];
+            if (dc && Math.hypot(dc.x - camp.x, dc.y - camp.y) <= aoeR) {
+              world.destroyDecoy ? world.destroyDecoy(di, camp.color || '#f59e0b') : world.decoys.splice(di, 1);
+            }
+          }
+        }
+        continue;
+      }
+      if (camp.aoeCd <= 0) {
+        camp.aoeWindup = camp.aoeWindupDur || 0.85;
+        continue;
+      }
+    }
+
+    const atkRange = camp.atkRange || ((camp.r || 28) + 125);
+    if (camp.atkCd <= 0 && !isMechIntangible(aggroTarget) && Math.hypot(aggroTarget.x - camp.x, aggroTarget.y - camp.y) <= atkRange) {
+      camp.atkCd = camp.atkInterval || 1.25;
+      damageMech(world, aggroTarget, camp.atkDmg || 16, null, `遭 ${camp.name} 击倒`, {
+        ignoreBurstCap: true,
+        dmgSource: 'env',
+        color: camp.color || '#f59e0b',
+      });
+    }
+  }
+}

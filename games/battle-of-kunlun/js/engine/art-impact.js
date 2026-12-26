@@ -2,8 +2,8 @@ import { artContacts } from '../core/art-targets.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 import { isOnWater } from '../core/valley.js';
 import { damageMech, growMech } from './combat.js';
-import { damageFieldTarget, damageStructure, fieldTargets } from './objectives.js';
-import { pushMinion, slowMinion } from './minions.js';
+import { damageFieldTarget, damageStructure, fieldTargets, pushFieldTarget } from './objectives.js';
+import { slowMinion } from './minions.js';
 import { queuePulseKnockback } from './unit.js';
 import { applyTacticalBuff, forEachAllyInRadius } from './tactical-buffs.js';
 import { sendArc } from './world-vfx.js';
@@ -96,10 +96,10 @@ export function strikeArea(world, caster, sk, point, options = {}) {
     if (!count) continue;
     seen?.add(unit.id);
     const bonus = unit.kind === 'minion' ? extraDamage(world, sk, unit, point, count) : 0;
-    if (sk.push && unit.kind === 'minion') {
+    if (sk.push) {
       const from = (sk.id === 'coil_q' || sk.id === 'warden_q') ? caster : forceFrom;
-      const reach = Math.hypot(unit.x - from.x, unit.y - from.y) + (unit.r || 16) + 1;
-      pushMinion(world, unit, from, sk.push, reach);
+      const reach = Math.hypot(unit.x - from.x, unit.y - from.y) + (unit.r || 26) + 1;
+      pushFieldTarget(world, unit, from, sk.push, reach);
     }
     damageFieldTarget(world, unit, dmg + bonus, owner, { ownerTeam: team });
     if (unit.alive && sk.slowDur) slowMinion(unit, sk.slowDur);

@@ -266,3 +266,175 @@ test('marching lane minions physically skirt around a standing hero instead of c
   }
   assert.ok(marcher.y < guardian.y - 10, 'marching minion skirts past the standing hero and continues down the lane');
 });
+
+test('displacement skills knock back and pull neutral monsters with water boost, boss tenacity, and lair return', async () => {
+  const { encodeWorldSnapshot } = await import('../js/net/snapshot-encode.js');
+  const { decodeStateBin, validWorld } = await import('../js/net/snapshot-decode.js');
+  const { encodeStateBin } = await import('../js/net/codec-snapshot.js');
+  const { GuestSyncState } = await import('../js/net/guest-sync.js');
+  const { applySnapshotWorldToSimulation } = await import('../js/net/guest-entities.js');
+
+  const world = createPracticeWorld({ heroIdx: heroIdxBySkill('frost'), team: TEAM_BLUE, scene: 'jungle' });
+  const dragon = world.getLocalMech();
+  const dryCamp = world.neutrals.find((c) => c.alive && c.kind === 'blue_buff');
+  const wetCamp = world.neutrals.find((c) => c.alive && c.kind === 'red_buff');
+  assert.ok(dryCamp && wetCamp);
+
+  // 1. Dry vs wet knockback on neutral buff monsters
+  Object.assign(dryCamp, { x: 820, y: 380, homeX: 820, homeY: 380, pushX: 0, pushY: 0, pushTime: 0 });
+  Object.assign(wetCamp, { x: 1400, y: 1400, homeX: 1400, homeY: 1400, pushX: 0, pushY: 0, pushTime: 0 });
+  world.obstacles = [];
+  world.structures = [];
+  Object.assign(dragon, { x: 520, y: 380 });
+
+  blastOpposingRadius(world, 760, 380, dragon.id, TEAM_BLUE, { radius: 180, push: 120, dmg: 15 });
+  blastOpposingRadius(world, 1340, 1400, dragon.id, TEAM_BLUE, { radius: 180, push: 120, dmg: 15 });
+  for (let i = 0; i < 15; i++) stepStructuresAndNeutrals(world, 0.02);
+
+  const dryShift = dryCamp.x - 820;
+  const wetShift = wetCamp.x - 1400;
+  assert.ok(dryShift > 40, `expected dry neutral monster knockback > 40, got ${dryShift}`);
+  assert.ok(wetShift > dryShift * 1.35, `expected river water to amplify neutral knockback (${wetShift} vs ${dryShift})`);
+
+  // 2. Pull skill (诸犍 coil_q / negative push) pulls neutral monster toward caster without overlapping hero body
+  const pullWorld = createPracticeWorld({ heroIdx: heroIdxBySkill('coil'), team: TEAM_BLUE, scene: 'jungle' });
+  const panther = pullWorld.getLocalMech();
+  const preyCamp = pullWorld.neutrals.find((c) => c.alive && c.kind === 'blue_buff');
+  pullWorld.obstacles = [];
+  Object.assign(panther, { x: preyCamp.x - 165, y: preyCamp.y, angle: 0, targetAngle: 0 });
+  panther.skillCooldowns[0] = 0;
+  const startPreyX = preyCamp.x;
+  assert.equal(activateHeroSkill(pullWorld, panther, 0, 0), true);
+  for (let i = 0; i < 30; i++) pullWorld.simulate(1 / 60);
+  assert.ok(preyCamp.x < startPreyX - 25, `expected coil_q hook to pull neutral monster left of ${startPreyX}, got ${preyCamp.x}`);
+  assert.ok(dist(panther, preyCamp) >= HEAD_R + preyCamp.r - 0.1, 'pulled neutral monster halts outside caster body');
+
+  // 3. Epic river boss has 0.35x tenacity, clamps within 72px of homeX/homeY, and drops fang at home center
+  const bossWorld = createPracticeWorld({ heroIdx: heroIdxBySkill('pulse'), team: TEAM_BLUE, scene: 'fang' });
+  const bull = bossWorld.getLocalMech();
+  const boss = bossWorld.neutrals.find((c) => c.kind === 'overlord' && c.alive);
+  assert.ok(boss);
+  Object.assign(bull, { x: boss.x - 70, y: boss.y });
+  blastOpposingRadius(bossWorld, boss.x - 60, boss.y, bull.id, TEAM_BLUE, { radius: 240, push: 320, dmg: 18 });
+  for (let i = 0; i < 15; i++) stepStructuresAndNeutrals(bossWorld, 0.02);
+  const bossDrift = Math.hypot(boss.x - boss.homeX, boss.y - boss.homeY);
+  assert.ok(bossDrift > 15 && bossDrift <= 72.5, `expected boss tenacity displacement in (15, 72.5], got ${bossDrift}`);
+  damageNeutral(bossWorld, boss, 99999, bull.id);
+  assert.equal(boss.x, boss.homeX);
+  assert.equal(boss.y, boss.homeY);
+
+  // 4. Multiplayer binary snapshot syncs displaced neutral camp position
+  const snap = encodeWorldSnapshot(world, { includeSlow: true });
+  const bin = encodeStateBin({ type: 'state', meta: { round: 1, tick: 10, simTime: 1000, inputEpoch: 1, phase: 'playing', countdown: 0, paused: false }, wins: [0, 0], world: snap }, 1);
+  const decoded = decodeStateBin(bin);
+  assert.ok(decoded && Array.isArray(decoded.world.nuP) && validWorld(decoded.world), 'displaced camp coordinates encoded and validated in binary snapshot');
+  const guestWorld = new SimulationWorld();
+  guestWorld.startSolo({ heroIdx: 0, team: TEAM_RED, aiEnabled: false });
+  const syncState = new GuestSyncState();
+  applySnapshotWorldToSimulation(syncState, guestWorld, decoded.world, { localId: 1 });
+  const guestDry = guestWorld.neutrals.find((c) => c.id === dryCamp.id);
+  assert.ok(Math.abs(guestDry.x - Math.round(dryCamp.x)) <= 1, 'guest receives displaced neutral camp x');
+
+  // 5. Return-to-lair (归巢): pushed outside territory leash, monster drops aggro and glides home without overlapping standing hero
+  Object.assign(dragon, { x: 842, y: 380, moveThrottle: 0, spawnProtectTimer: 0 });
+  Object.assign(dryCamp, { x: dryCamp.homeX + 310, y: dryCamp.homeY, aggroTargetId: dragon.id, pushTime: 0 });
+  for (let i = 0; i < 120; i++) {
+    stepStructuresAndNeutrals(world, 1 / 30);
+    assert.ok(dist(dragon, dryCamp) >= HEAD_R + dryCamp.r - 0.1, 'returning monster never overlaps standing hero');
+  }
+  assert.equal(dryCamp.aggroTargetId, null, 'monster pushed past territory ring drops aggro');
+  assert.ok(Math.hypot(dryCamp.x - dryCamp.homeX, dryCamp.y - dryCamp.homeY) < 1, 'displaced monster returns smoothly to homeX/homeY');
+});
+
+test('ranged heroes hold stand-off firing distance and kite backward against both enemy heroes and neutral monsters', async () => {
+  const { assistPilot } = await import('../js/engine/solo-assist.js');
+  const rangedSkills = ['sniper', 'frost', 'greed', 'decoy']; // marksman, mage, support, ranged assassin
+
+  // 1. AI/Takeover ranged heroes hunting a neutral camp stop at stand-off range and back up if placed point-blank
+  for (const sk of rangedSkills) {
+    const heroIdx = heroIdxBySkill(sk);
+    const heroDef = HERO_ROSTER[heroIdx];
+    const world = createPracticeWorld({ heroIdx, team: TEAM_BLUE, scene: 'jungle' });
+    world.obstacles = [];
+    world.structures = [];
+    const me = world.getLocalMech();
+    world.mechs = [me];
+    world.aiEnabled = true;
+    world.simTime = 25;
+    const camp = world.neutrals.find((c) => c.alive && c.kind === 'blue_buff');
+    for (const c of world.neutrals) if (c !== camp) c.alive = false;
+    Object.assign(camp, { x: 1100, y: 1100, homeX: 1100, homeY: 1100, hp: 900, maxHp: 900, aggroTargetId: null });
+    Object.assign(me, {
+      x: 1100 - 340, y: 1100, angle: 0, targetAngle: 0,
+      hp: me.maxHp, skillCooldowns: [99, 99, 99], blueBuffTimer: 0, redBuffTimer: 0,
+    });
+
+    let minCampDist = Infinity;
+    for (let i = 0; i < 90; i++) {
+      world.simulate(1 / 30);
+      minCampDist = Math.min(minCampDist, dist(me, camp));
+    }
+    const expectedFloor = Math.max(HEAD_R + camp.r + 60, heroDef.attack.range * 0.45);
+    assert.ok(
+      minCampDist >= expectedFloor,
+      `${heroDef.name} (${heroDef.role}) walked too close to neutral camp: minDist=${minCampDist} < ${expectedFloor}`
+    );
+    assert.ok(camp.hp < 900, `${heroDef.name} damages neutral camp from stand-off range`);
+
+    // Placed point-blank next to live neutral camp -> backs away while attacking
+    Object.assign(me, { x: camp.x - (HEAD_R + camp.r + 8), y: camp.y, angle: 0, targetAngle: 0, skillCooldowns: [99, 99, 99] });
+    const closePlan = world.ai.decideForMech(world, me, { recomputeSteer: true });
+    assert.equal(closePlan.attack, true, `${heroDef.name} keeps firing while backing away from camp`);
+    assert.ok(closePlan.throttle > 0 && Math.cos(closePlan.angle) < -0.7, `${heroDef.name} kites left away from point-blank camp (angle=${closePlan.angle}, throttle=${closePlan.throttle})`);
+  }
+
+  // 2. AI/Takeover ranged heroes kite backward from an approaching melee enemy hero even during an active lane turret siege
+  for (const sk of rangedSkills) {
+    const heroIdx = heroIdxBySkill(sk);
+    const heroDef = HERO_ROSTER[heroIdx];
+    const world = new SimulationWorld();
+    const me = world.startSolo({ heroIdx, team: TEAM_BLUE, aiEnabled: true, assist: false });
+    const enemy = world.mechs.find((m) => m.team === TEAM_RED);
+    world.mechs = [me, enemy];
+    world.neutrals = [];
+    world.obstacles = [];
+    Object.assign(me, {
+      x: 1300, y: 1500, lane: 'mid', hp: me.maxHp,
+      ghostTimer: 0, spawnProtectTimer: 0, skillCooldowns: [99, 99, 99],
+    });
+    Object.assign(enemy, {
+      x: 1395, y: 1440, dead: false, hp: enemy.maxHp,
+      ghostTimer: 0, spawnProtectTimer: 0,
+    });
+    const awayAngle = Math.atan2(me.y - enemy.y, me.x - enemy.x);
+    const plan = world.ai.decideForMech(world, me, { recomputeSteer: true });
+    assert.equal(plan.attack, true, `${heroDef.name} fires back while kiting enemy hero`);
+    assert.ok(
+      plan.throttle > 0 && Math.cos(plan.angle - awayAngle) > 0.7,
+      `${heroDef.name} (${heroDef.role}) should kite away from melee enemy in lane (got throttle=${plan.throttle}, cos=${Math.cos(plan.angle - awayAngle)})`
+    );
+  }
+
+  // 3. Solo Assist (autoFollow) kites backward against both close enemy heroes and aggroed neutral monsters
+  const assistWorld = new SimulationWorld();
+  const mage = assistWorld.startSolo({ heroIdx: heroIdxBySkill('frost'), team: TEAM_BLUE, assist: true });
+  const foe = assistWorld.mechs.find((m) => m.team === TEAM_RED);
+  assistWorld.mechs = [mage, foe];
+  assistWorld.obstacles = [];
+  assistWorld.toggleFollow();
+  Object.assign(mage, { x: 1200, y: 1400, moveThrottle: 0, spawnProtectTimer: 0 });
+  Object.assign(foe, { x: 1395, y: 1400, dead: false, spawnProtectTimer: 0 }); // 195px (< 0.56 * 380 = 212.8)
+  const foePlan = assistPilot(assistWorld, mage, 0.05);
+  assert.ok(foePlan && foePlan.throttle > 0 && Math.cos(foePlan.angle) < -0.9, 'assisted mage kites away from enemy at 195px');
+
+  foe.dead = true;
+  const buff = assistWorld.neutrals.find((c) => c.alive && c.kind === 'blue_buff');
+  Object.assign(buff, { x: 1295, y: 1400, homeX: 1295, homeY: 1400, aggroTargetId: mage.id });
+  const campKite = assistPilot(assistWorld, mage, 0.05);
+  assert.ok(campKite && campKite.throttle > 0 && Math.cos(campKite.angle) < -0.9, 'assisted mage kites away from aggroed neutral camp at 95px');
+  Object.assign(mage, { x: 1055, y: 1400 }); // 240px stand-off
+  const campHold = assistPilot(assistWorld, mage, 0.05);
+  assert.ok(campHold && campHold.throttle === 0, 'assisted mage holds stand-off distance against aggroed neutral camp');
+});
+
+

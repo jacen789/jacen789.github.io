@@ -1,6 +1,6 @@
 import { canTargetStructure, clearStructureShot, hasSiegeWave, towerApproach, waitForCover } from '../core/siege.js';
 import { closestLane, laneWaypoint } from '../core/lanes.js';
-import { damageMinion, nearestMinion, pushMinion } from './minions.js';
+import { damageMinion, nearestMinion, pushMinion, pushNeutral } from './minions.js';
 import { battleGoal, inFangRing, isAssisted, STAR_HITS } from '../core/battle-guide.js';
 import { lineBlockedByWalls } from '../core/math.js';
 import { getHeroRole } from '../core/roster.js';
@@ -9,7 +9,7 @@ import { aimAtUnit, getBasicAttackConfig, performBasicAttack } from './basic-att
 import { bearingPastStructures, findNavNextWaypoint, siegeObstacles } from './nav-graph.js';
 import { deployInLane, isMechIntangible } from './unit.js';
 import { activateRecover, woundedCompanion } from './skills.js';
-import { damageStructure, getTeamBase, getTeamTurret } from './objectives.js';
+import { damageNeutral, damageStructure, getTeamBase, getTeamTurret } from './objectives.js';
 import { damageMech } from './damage.js';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
@@ -81,6 +81,12 @@ function starburst(world, unit) {
       damageMinion(world, m, 43, unit.team, unit);
     }
   }
+  for (const camp of world.neutrals || []) {
+    if (camp.alive && (camp.aggroTargetId != null || camp.combatDelay > 0) && distance(point, camp) <= 205 + (camp.r || 26)) {
+      pushNeutral(world, camp, point, 92, 205 + (camp.r || 26));
+      damageNeutral(world, camp, 43, unit.id, { ownerTeam: unit.team });
+    }
+  }
 }
 
 function approachAngle(world, unit, target, rejoining = false) {
@@ -115,6 +121,15 @@ function targets(world, unit, cfg, phasing) {
   if (!building && closest >= cfg.range) {
     const soldier = nearestMinion(world, unit, cfg.range);
     if (soldier) return { threat: soldier, closest: distance(unit, soldier), building, prey };
+    if (unit.following) {
+      for (const camp of world.neutrals || []) {
+        if (!camp || !camp.alive || camp.aggroTargetId !== unit.id) continue;
+        const gap = distance(unit, camp);
+        if (gap <= cfg.range + (camp.r || 26) && clear(camp)) {
+          return { threat: camp, closest: gap, building, prey };
+        }
+      }
+    }
   }
   return { threat, closest, building, prey };
 }
@@ -160,7 +175,8 @@ export function assistPilot(world, unit, dt) {
 
   const cfg = getBasicAttackConfig(unit);
   const { threat, closest, building, prey } = targets(world, unit, cfg, unit._ghostUltTimer > 0 && unit.ghostTimer > 0);
-  const engaged = threat && closest < cfg.range;
+  const threatReach = cfg.range + (threat && !threat.body && threat.kind !== 'minion' ? (threat.r || 26) : 0);
+  const engaged = threat && closest < threatReach;
   const withdrawing = unit.following && !walking && unit.coverUntil > world.simTime;
   const companion = unit.following && !walking && !withdrawing && getHeroRole(unit.heroIdx) === 'support'
     ? findCompanion(world, unit) : null;
@@ -188,17 +204,24 @@ export function assistPilot(world, unit, dt) {
   const goal = battleGoal(world.structures, unit)?.target;
   const approach = !threat && !companion && towerApproach(world, goal, unit);
   const wait = waitForCover(world, goal, unit, { rejoining: Boolean(approach) });
-  if (wait) return wait;
+  const isCampThreat = Boolean(threat && !threat.body && threat.kind !== 'minion');
+  const kiteFloor = threat?.kind === 'minion'
+    ? cfg.range * .45
+    : isCampThreat
+      ? Math.min((threat.leashDist || 260) - 55, cfg.range * .56)
+      : cfg.range * .56;
+  if (wait && !(!cfg.melee && threat && closest < kiteFloor && !wait.throttle)) return wait;
   // Dijiang dances closer than the three longer-range supports. Leave
   // room to rescue a teammate, and never spend the skill for the pilot.
-  if (companion && !building && closest > cfg.range * .45 && !(getTeamBase(world, unit.team)?.underAttackCd > 0)) {
+  if (companion && !building && closest > kiteFloor && !(getTeamBase(world, unit.team)?.underAttackCd > 0)) {
     const reach = unit.ownSkill === 'dance' ? 175 : 255;
     if (companion.gap > reach) return { angle: approachAngle(world, unit, companion.ally), throttle: 1 };
   }
   if (threat) {
     const angle = Math.atan2(threat.y - unit.y, threat.x - unit.x);
-    if (!cfg.melee && closest < cfg.range * .45) return { angle: angle + Math.PI, throttle: .75 };
-    return { angle, throttle: closest < cfg.range * .8 ? 0 : 1 };
+    if (!cfg.melee && closest < kiteFloor) return { angle: angle + Math.PI, throttle: .8 };
+    const holdDist = isCampThreat ? Math.min((threat.leashDist || 260) - 18, cfg.range * .84) : cfg.range * .84;
+    return { angle, throttle: closest < holdDist ? 0 : 1 };
   }
   if (!goal) return null;
   if (goal.team === unit.team && distance(unit, goal) < 460) {

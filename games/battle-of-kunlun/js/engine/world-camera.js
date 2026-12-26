@@ -63,7 +63,7 @@ function getPilotZoom(world, local, mode, aimActive = false) {
   const length = getMechLength(local);
   const growth = Math.max(guided ? .96 : .84, 1 - Math.max(0, length - 12) * .0014);
   const aim = aimActive ? (mode.aimZoomDelta || -.05) : 0;
-  return clamp(growth * (mode.zoomScale || 1) * (guided ? 1.28 : 1.12) + aim, .8, guided ? 1.27 : 1.12);
+  return clamp(growth * (mode.zoomScale || 1) * (guided ? 1.02 : .94) + aim, .68, guided ? 1.02 : .94);
 }
 
 // Keep the pilot clear of the screen edge at a fountain. There is a rim of

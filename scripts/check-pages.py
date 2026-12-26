@@ -208,7 +208,7 @@ def check_guide(page, touch):
         if tab == 'lane':
             page.wait_for_function("document.querySelector('#manual-map img')?.naturalWidth > 0")
         if tab == 'terrain':
-            assert page.locator('#manual-map [data-bush]').count() == 6
+            assert page.locator('#manual-map [data-bush]').count() == 12
             assert '不会传送' in page.locator('#reading-terrain').inner_text()
     assert page.locator('#beast-index li:first-child button').get_attribute('data-choose') == '19'
     press(page, '#beast-index [data-choose="12"]', touch)
@@ -1032,7 +1032,7 @@ def check_portal(browser, base):
                 assert all(labels.count(name) == 6 for name in ('内塔', '外塔'))
                 assert all(labels.count(name) == 5 for name in ('上路', '中路', '下路'))
             if mode == 'brush':
-                assert page.locator('#map-overlay [data-bush]').count() == 6
+                assert page.locator('#map-overlay [data-bush]').count() == 12
                 assert '普攻伏击' in page.locator('#map-note').inner_text()
             if mode == 'river':
                 assert page.locator('#map-overlay [data-gate]').count() == 2

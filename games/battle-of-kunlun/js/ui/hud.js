@@ -1,7 +1,6 @@
 import { watchReducedMotion } from '../../../../shared/app-kit.js';
 import { drawEmblem } from './emblems.js';
-import { SKILL_TIPS } from './battle-tips.js';
-import { canTravel, portalAt, assistPrompt, battleGoal, formatElapsed, isAssisted } from '../core/battle-guide.js';
+import { assistPrompt, battleGoal, formatElapsed } from '../core/battle-guide.js';
 import {
   AI_STANCE_LABELS,
   ARENA_BASES,
@@ -9,28 +8,25 @@ import {
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
   HERO_ROSTER,
-  levelProgress,
-  SKILL_CONFIG,
   SPEED_LEVELS,
   TEAM_BLUE,
   TEAM_META,
   WIN_KILLS,
-  getHeroKit,
   getHeroMaxHp,
+  levelProgress,
 } from '../core/constants.js';
-import { getMechLength, skillCooldown } from '../core/roster.js';
+import { getMechLength } from '../core/roster.js';
 import { getTeamBase, isBaseShielded } from '../engine/objectives.js';
 import { renderGameOverModal, renderLeaderboard } from './scoreboard-view.js';
+import {
+  clearHudKillFeed,
+  pushHudKillFeed,
+  syncHudPortal,
+  syncHudSkillPads,
+} from './hud-skills.js';
 
 export const LEADERBOARD_HEAD_HTML =
   '<div class="lb-head-row"><span>神兽</span><span>等级</span><span>K/D/A</span><span>伤害</span><span>经验</span></div>';
-
-// The pad answers "when can I cast again?" Active effects already have
-// their own clocks below the map. An ally's shield must never hide a ready F.
-function cooldownText(seconds) {
-  if (seconds > 3) return Math.ceil(seconds) + 's';
-  return (Math.ceil(seconds * 10) / 10).toFixed(1) + 's';
-}
 
 export class HudView {
   constructor(doc = typeof document !== 'undefined' ? document : null) {
@@ -614,230 +610,19 @@ export class HudView {
   }
 
   clearKillFeed() {
-    for (const tid of this._killFeedTimers) clearTimeout(tid);
-    this._killFeedTimers.clear();
-    this._killFeedItems = [];
-    if (!this.elKillFeed) return;
-    if (typeof this.elKillFeed.replaceChildren === 'function') {
-      this.elKillFeed.replaceChildren();
-    } else {
-      this.elKillFeed.textContent = '';
-    }
+    clearHudKillFeed(this);
   }
 
   pushKillFeed(entry, myTeam = TEAM_BLUE) {
-    if (!this.elKillFeed || !this.doc?.createElement || !entry) return;
-    const item = this.doc.createElement('div');
-    const kTeamCls = entry.killerTeam === myTeam ? 'blue' : 'red';
-    const vTeamCls = entry.victimTeam === myTeam ? 'blue' : 'red';
-    const badge = entry.shutdown >= 3
-      ? '💰 终结'
-      : entry.streak >= 5
-        ? '👑 五杀'
-        : entry.streak === 4
-          ? '⚡ 四杀'
-          : entry.streak === 3
-            ? '🔥 三杀'
-            : entry.streak === 2
-              ? '🔥 双杀'
-              : entry.firstBlood
-                ? '🩸 首杀'
-                : '';
-    item.className = `kf-item${entry.isLocalInvolved ? ' kf-local' : ''}`;
-
-    const killerSpan = this.doc.createElement('span');
-    killerSpan.className = `kf-name ${kTeamCls}`;
-    killerSpan.textContent = entry.killerName || '神兽';
-
-    const vsSpan = this.doc.createElement('span');
-    vsSpan.className = 'kf-vs';
-    vsSpan.textContent = badge || '⚔️';
-
-    const victimSpan = this.doc.createElement('span');
-    victimSpan.className = `kf-name ${vTeamCls}`;
-    victimSpan.textContent = entry.victimName || '敌方';
-
-    if (typeof item.replaceChildren === 'function') {
-      item.replaceChildren(killerSpan, vsSpan, victimSpan);
-    } else {
-      item.append(killerSpan, vsSpan, victimSpan);
-    }
-    this.elKillFeed.appendChild(item);
-    while (this.elKillFeed.children.length > 3) {
-      this.elKillFeed.firstChild?.remove?.();
-    }
-    const fadeId = setTimeout(() => {
-      this._killFeedTimers.delete(fadeId);
-      item.classList?.add?.('kf-out');
-      const removeId = setTimeout(() => {
-        this._killFeedTimers.delete(removeId);
-        item.remove?.();
-      }, 260);
-      this._killFeedTimers.add(removeId);
-    }, 3600);
-    this._killFeedTimers.add(fadeId);
+    pushHudKillFeed(this, entry, myTeam);
   }
 
   syncPortal(world, local) {
-    if (!this.portal) return;
-    const entry = world.state === 'playing' && !world._camPeek?.active && portalAt(world, local);
-    const exit = entry && world.portals[1 - entry.id];
-    const action = !exit ? '' : entry.cd > 0 ? Math.ceil(entry.cd) + ' 秒'
-      : canTravel(local, entry) ? '传送' : '未站稳';
-    const direction = exit && ((exit.y > entry.y) === (local.team === TEAM_BLUE) ? '↘' : '↖');
-    const key = exit ? action + direction + exit.lair : '';
-    if (this._cache.portal === key) return;
-    this._cache.portal = key;
-    this.portal.hidden = !exit;
-    this.portal.disabled = action !== '传送';
-    if (!exit) return;
-    this.portalAction.textContent = action;
-    this.portalExit.textContent = direction + ' ' + exit.lair;
-    this.portal.style.setProperty('--exit', exit.color);
-    this.portal.title = 'G 传送到' + exit.lair + '巢穴附近';
-    this.portal.setAttribute('aria-label', this.portal.title + (this.portal.disabled ? ' · ' + action : ''));
+    syncHudPortal(this, world, local);
   }
 
   syncSkillPads(world) {
-    if (!world) return;
-    const c = this._cache;
-    const local = world.getLocalMech?.();
-    const hIdx = local?.heroIdx ?? world.preferredHeroIdx ?? DEFAULT_HERO_IDX;
-    const hero = HERO_ROSTER[hIdx] || DEFAULT_HERO_SKIN;
-    const kit = getHeroKit(hIdx);
-    this.syncPortal(world, local);
-    const disabled = world.state !== 'playing' || Boolean(local?.dead);
-
-    for (const ui of this.skillSlots) {
-      if (!ui?.btn) continue;
-      const s = ui.slot;
-      const sk = kit[s] || kit[2];
-      const keyChar = sk.key || (s === 0 ? 'Q' : s === 1 ? 'E' : 'F');
-      const cdVal = local && !world.practice ? (local.skillCooldowns?.[s] || 0) : 0;
-      const effCd = skillCooldown(sk, local);
-      const cooling = cdVal > 0;
-      const ready = Boolean(!world.practice && local && (local.skillReadyTimers?.[s] || 0) > 0);
-      const denied = Boolean(local && (local.skillDeniedTimers?.[s] || 0) > 0);
-      const queued = Boolean(local && (local.skillBuffers?.[s] || 0) > 0);
-
-      const coiled = sk.id === 'coil_q' && !disabled && !cooling && local?.tailReadyTimer > 0;
-      const status = cooling ? cooldownText(cdVal) : coiled ? '已盘尾，长钩就绪' : '就绪';
-      const flags =
-        (coiled ? 1 : 0) |
-        (cooling ? 2 : 0) |
-        (ready ? 4 : 0) |
-        (denied ? 8 : 0) |
-        (queued ? 16 : 0) |
-        (disabled ? 32 : 0);
-      const dash = String(Math.round(326.73 * Math.min(1, cdVal / Math.max(1, effCd))));
-      const keySig = `${hero.idx}:${sk.id}`;
-
-      if (c.skillKeys[s] !== keySig) {
-        c.skillKeys[s] = keySig;
-        drawEmblem(ui.icon, sk.id);
-        if (ui.title) ui.title.textContent = sk.name || '技能';
-        ui.btn.style?.setProperty?.('--hero-accent', sk.color || hero.main || '#38bdf8');
-        ui.btn.setAttribute('title', `${keyChar} ${sk.name} · ${SKILL_TIPS[sk.id]}`);
-        ui.btn.setAttribute('aria-label', `${keyChar} ${sk.name}`);
-      }
-      if (c.skillStatuses[s] !== status) {
-        c.skillStatuses[s] = status;
-        if (ui.status) ui.status.textContent = status;
-        ui.btn.setAttribute('aria-description', cooling ? '冷却 ' + status : status);
-      }
-      if (c.skillFlags[s] !== flags) {
-        c.skillFlags[s] = flags;
-        ui.btn.classList.toggle('coiled', coiled);
-        ui.btn.classList.toggle('cooling', cooling);
-        ui.btn.classList.toggle('ready-flash', ready);
-        ui.btn.classList.toggle('denied', denied);
-        ui.btn.classList.toggle('queued', queued);
-        ui.btn.setAttribute('aria-disabled', String(disabled));
-      }
-      if (c.skillDashes[s] !== dash) {
-        c.skillDashes[s] = dash;
-        if (ui.ring) ui.ring.style.strokeDashoffset = dash;
-      }
-    }
-
-    if (this.recoverSlot?.btn) {
-      const ui = this.recoverSlot;
-      const recCd = local && !world.practice ? (local.recoverCd || 0) : 0;
-      const recCooling = recCd > 0;
-      const recReady = Boolean(!world.practice && local && (local.recoverReadyTimer || 0) > 0);
-      const recDenied = Boolean(local && (local.recoverDeniedTimer || 0) > 0);
-      const recUrgent = !disabled && !recCooling && Boolean(local && local.maxHp > 0 && (local.hp / local.maxHp) <= 0.35);
-      const recStatus = recCooling ? cooldownText(recCd) : recUrgent ? '回血!' : '就绪';
-      const recFlags =
-        (recCooling ? 2 : 0) |
-        (recReady ? 4 : 0) |
-        (recDenied ? 8 : 0) |
-        (disabled ? 32 : 0) |
-        (recUrgent ? 64 : 0);
-      const recDash = String(Math.round(326.73 * Math.min(1, recCd / Math.max(1, SKILL_CONFIG.recoverCd))));
-      if (c.recoverStatus !== recStatus) {
-        c.recoverStatus = recStatus;
-        if (ui.status) ui.status.textContent = recStatus;
-        ui.btn.setAttribute('aria-description', recCooling ? '冷却 ' + recStatus : recStatus);
-      }
-      if (c.recoverFlags !== recFlags) {
-        c.recoverFlags = recFlags;
-        ui.btn.classList.toggle('cooling', recCooling);
-        ui.btn.classList.toggle('ready-flash', recReady);
-        ui.btn.classList.toggle('denied', recDenied);
-        ui.btn.classList.toggle('urgent', recUrgent);
-        ui.btn.setAttribute('aria-disabled', String(disabled));
-      }
-      if (c.recoverDash !== recDash) {
-        c.recoverDash = recDash;
-        if (ui.ring) ui.ring.style.strokeDashoffset = recDash;
-      }
-    }
-
-    if (this.attackSlot?.btn) {
-      const ui = this.attackSlot;
-      const role = hero.role || 'mage';
-      const cfg = hero.attack;
-      const aaCd = local ? (local.attackCd || 0) : 0;
-      const aaCombo = local ? (local.attackCombo || 0) : 0;
-      const empowered = !disabled && aaCombo >= 2;
-      const cooling = !disabled && aaCd > 0.04;
-      const aaFlags = (empowered ? 1 : 0) | (cooling ? 2 : 0) | (disabled ? 4 : 0);
-      const assisted = isAssisted(world, local);
-      const aaKey = `${hero.idx}:${role}:${assisted}:${world.awaitingPilot}`;
-      const aaDash = String(Math.round(326.73 * Math.min(1, aaCd / Math.max(0.2, cfg.cd || 0.6))));
-
-      if (c.attackKey !== aaKey) {
-        c.attackKey = aaKey;
-        drawEmblem(ui.icon, 'attack');
-        ui.btn.classList.toggle('assisted', assisted);
-        ui.btn.classList.toggle('ready-to-start', Boolean(assisted && world.awaitingPilot));
-        if (ui.title) ui.title.textContent = assisted ? '普攻' : cfg.name || '普攻';
-        ui.btn.setAttribute('title', assisted ? '按住普攻或 J 自动前进，松手停下。命中四次触发灵爆。'
-          : `J / 鼠标左键 · ${cfg.name}：${cfg.desc || ''}`);
-        if (ui.pips[3]) ui.pips[3].hidden = !assisted;
-        c.attackCombo = -1;
-      }
-      const count = assisted ? local.starCharge || 0 : aaCombo;
-      if (c.attackCombo !== count) {
-        c.attackCombo = count;
-        for (let p = 0; p < ui.pips.length; p++) {
-          ui.pips[p].classList.toggle('lit', p < count);
-        }
-        ui.btn.setAttribute('aria-description', assisted ? '按住普攻或 J 自动前进，灵爆已蓄能 ' + count + ' 格'
-          : `${cfg.name}（J / 左键）：${aaCombo >= 2 ? '第3击强化就绪' : '就绪'}`);
-      }
-      if (c.attackFlags !== aaFlags) {
-        c.attackFlags = aaFlags;
-        ui.btn.classList.toggle('empowered', empowered);
-        ui.btn.classList.toggle('cooling', cooling);
-        ui.btn.setAttribute('aria-disabled', String(disabled));
-      }
-      if (c.attackDash !== aaDash) {
-        c.attackDash = aaDash;
-        if (ui.ring) ui.ring.style.strokeDashoffset = aaDash;
-      }
-    }
+    syncHudSkillPads(this, world);
   }
 
   toggleLeaderboard(world, force = null) {

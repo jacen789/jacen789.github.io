@@ -48,10 +48,20 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
   ctx.fill();
 
   for (const f of world.fountains || ARENA_FOUNTAINS) {
-    ctx.fillStyle = teamPalette(f.team, myTeam).color + '40';
+    const col = teamPalette(f.team, myTeam).color;
+    ctx.fillStyle = col + '40';
     ctx.beginPath();
     ctx.arc(f.x * sx, f.y * sy, Math.max(5.5, (f.r || 140) * sx), 0, Math.PI * 2);
     ctx.fill();
+    const cornerX = f.team === 0 ? 0 : mmW;
+    const cornerY = f.team === 0 ? mmH : 0;
+    const startA = f.team === 0 ? -Math.PI * 0.48 : Math.PI * 0.52;
+    const endA = f.team === 0 ? -Math.PI * 0.02 : Math.PI * 0.98;
+    ctx.strokeStyle = col + '4a';
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(cornerX, cornerY, 960 * sx, startA, endA);
+    ctx.stroke();
   }
 
   ctx.save();
@@ -113,21 +123,28 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
 
   for (const camp of world.neutrals || ARENA_NEUTRAL_CAMPS) {
     if (!camp) continue;
+    const hx = (camp.homeX ?? camp.x) * sx;
+    const hy = (camp.homeY ?? camp.y) * sy;
     const cx = camp.x * sx;
     const cy = camp.y * sy;
+    ctx.strokeStyle = (camp.color || '#f5d996') + '30';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(hx, hy, Math.max(3.6, (camp.isBoss ? 156 : 104) * sx), 0, Math.PI * 2);
+    ctx.stroke();
     if (camp.isBoss) {
       // A four-point star cannot be mistaken for an allied player, even
       // when the cyan boss moves to the near end of the opposite view.
       const r = Math.max(7, mmW * .05);
       ctx.beginPath();
       if (camp.dropTime > 0) {
-        ctx.arc(cx, cy, r + 2, 0, Math.PI * 2);
+        ctx.arc(hx, hy, r + 2, 0, Math.PI * 2);
         ctx.fillStyle = '#33261b';
         ctx.fill();
         ctx.strokeStyle = '#ffe397';
         ctx.lineWidth = 1.8;
         ctx.stroke();
-        drawFang(ctx, cx, cy, r / 27);
+        drawFang(ctx, hx, hy, r / 27);
       } else if (camp.alive) {
         for (let i = 0; i < 8; i++) {
           const a = i * Math.PI / 4;

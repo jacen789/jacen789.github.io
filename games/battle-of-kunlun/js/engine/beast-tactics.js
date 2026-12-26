@@ -140,9 +140,10 @@ export function chooseBeastArt(world, me, kit, plan, threats, steering, wall, ob
       if (canE && (d <= e.radius || needsTowerShield(world, me, e.teamRadius) ||
         (ally && ally.dist < e.teamRadius && (threatened || d < 450)))) slot = 1;
       else if (canF && ((ally && ally.dist < f.teamRadius + 20) || d < f.radius)) slot = 2;
-      else if (canQ && (ally || (range < q.dashDist + 99 && !wall))) {
+      else if (canQ && (ally || (d < 195 && !wall) || (target !== foe && range > 235 && range < q.dashDist + 99 && !wall))) {
         slot = 0;
         if (ally) aim = Math.atan2(ally.y - me.y, ally.x - me.x);
+        else if (d < 195) aim = angle + Math.PI;
       }
       break;
     case 'longevity':
@@ -151,11 +152,11 @@ export function chooseBeastArt(world, me, kit, plan, threats, steering, wall, ob
         aim = null;
       } else if (canE && Math.min(hp, ally?.hpPct ?? 1) < .51 && (danger || d < 490)) slot = 1;
       else if (canF && ((ally && ally.dist < f.teamRadius && ally.hpPct < .66) || hp < .54)) slot = 2;
-      else if (canQ && (ally || d < 210 || (range < q.dashDist + 40 && !wall &&
+      else if (canQ && (ally || d < 210 || (range > 235 && range < q.dashDist + 40 && !wall &&
         (hp < .76 || target === objective || threats.allies.some(a => a.dist < 260))))) {
         slot = 0;
         if (ally) aim = ally.dist > q.dashDist ? Math.atan2(ally.y - me.y, ally.x - me.x) : null;
-        else if (hp < .52 || d < 166) aim = angle + Math.PI;
+        else if (hp < .52 || d < 196) aim = angle + Math.PI;
       }
       break;
   }

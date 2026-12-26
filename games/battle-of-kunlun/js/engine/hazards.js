@@ -26,7 +26,7 @@ import {
   refundCasterCd,
 } from './combat.js';
 import { damageFieldTarget, damageStructure, fieldTargets } from './objectives.js';
-import { pushMinion, slowMinion } from './minions.js';
+import { pushFieldTarget, slowMinion } from './minions.js';
 import { emitShockwave } from './world-vfx.js';
 
 export function spawnDecoyFor(
@@ -98,7 +98,7 @@ export function destroyDecoy(world, idx, color = '#38bdf8', excludeMechId = null
     const dy = unit.y - dc.y;
     if (dx * dx + dy * dy <= ur * ur) {
       if (unit.kind === 'minion') hitAny = true;
-      if (evo >= 2) pushMinion(world, unit, dc, 82, ur);
+      if (evo >= 2) pushFieldTarget(world, unit, dc, 82, ur);
       damageFieldTarget(world, unit, shardDmg, dc.owner, { ownerTeam: dcTeam });
       if (unit.alive) slowMinion(unit, evo >= 2 ? 0.65 : 0.45);
     }

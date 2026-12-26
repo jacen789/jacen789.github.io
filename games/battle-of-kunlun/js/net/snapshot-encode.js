@@ -61,6 +61,16 @@ function encodeCamps(world) {
   ]);
 }
 
+function encodeCampPositions(world) {
+  const camps = world.neutrals || [];
+  const moved = camps.some(n => {
+    const hx = Number.isFinite(n.homeX) ? n.homeX : n.x;
+    const hy = Number.isFinite(n.homeY) ? n.homeY : n.y;
+    return Math.hypot((n.x ?? 0) - hx, (n.y ?? 0) - hy) >= 1;
+  });
+  return moved ? camps.flatMap(n => [rnd(clamp(n.x, 0, WORLD_W)), rnd(clamp(n.y, 0, WORLD_H))]) : undefined;
+}
+
 function encodeStructMeta(world) {
   const structs = world.structures;
   const out = [];
@@ -142,7 +152,8 @@ export function prepareBroadcastContext(world, opts = {}) {
   const stH = (world.structures || []).map((s) => rnd(s.hp));
   const stM = encodeStructMeta(world);
   const nu = encodeCamps(world);
-  return { stride, includeSlow, getBody, getTimers, pending, portals, ar, sn, decoys, stH, stM, nu, minions: encodeMinions(world) };
+  const nuP = encodeCampPositions(world);
+  return { stride, includeSlow, getBody, getTimers, pending, portals, ar, sn, decoys, stH, stM, nu, nuP, minions: encodeMinions(world) };
 }
 
 // Only send a motion while one is active. A dash carries its real landing
@@ -411,6 +422,8 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     od: world.overdrivePhaseActive ? 1 : 0,
     nu: shared ? shared.nu : encodeCamps(world),
   };
+  const nuP = shared ? shared.nuP : encodeCampPositions(world);
+  if (nuP) out.nuP = nuP;
   if (opts.slowSeq !== undefined) out._slowSeq = opts.slowSeq;
   return out;
 }

@@ -118,6 +118,8 @@ test('redesign legacy wording scan finds zero mech/tail/prism/equipment leftover
     'games/battle-of-kunlun/css/tokens.css',
     'games/battle-of-kunlun/css/layout.css',
     'games/battle-of-kunlun/css/hud.css',
+    'games/battle-of-kunlun/css/scoreboard.css',
+    'games/battle-of-kunlun/css/controls.css',
     'games/battle-of-kunlun/css/lobby.css',
     'games/battle-of-kunlun/css/multiplayer.css',
     'games/battle-of-kunlun/js/core/config.js',

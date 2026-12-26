@@ -2,8 +2,9 @@ import { planArt, artLine } from '../core/art-targets.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 import { isOnWater, zoneContains } from '../core/valley.js';
 import { strikeLines, strikeArea, blessCircle } from './art-impact.js';
+import { fieldTargets } from './objectives.js';
 import { queuePulseKnockback, triggerUnitDash } from './unit.js';
-import { pushMinion, slowMinion } from './minions.js';
+import { pushFieldTarget, slowMinion } from './minions.js';
 import { growMech } from './progression.js';
 import { applyTacticalBuff } from './tactical-buffs.js';
 import { emitShockwave, sendArc } from './world-vfx.js';
@@ -72,11 +73,11 @@ function guardGate(world, gate, opening = false) {
         if (queuePulseKnockback(unit, gate, sk.push, sk.radius, caster.id, world)) pushed = true;
       }
     }
-    for (const m of world.minions || []) {
-      if (!m || !m.alive || m.team === gate.team || !seen.has(m.id)) continue;
+    for (const m of fieldTargets(world, gate.team)) {
+      if (!m || !m.alive || !seen.has(m.id)) continue;
       if (!zoneContains(gate, m)) gate.departed.add(m.id);
       else if (gate.departed.delete(m.id)) {
-        if (pushMinion(world, m, gate, sk.push, sk.radius + (m.r || 16))) pushed = true;
+        if (pushFieldTarget(world, m, gate, sk.push, sk.radius + (m.r || 26))) pushed = true;
       }
     }
   }

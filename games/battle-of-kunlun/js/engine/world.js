@@ -1,5 +1,3 @@
-import { attackCountdown } from '../core/math.js';
-import { stepBeastSkills } from './beast-skills.js';
 import { getFountainSpawnPoint } from '../core/valley.js';
 import { deployWave, resetLane } from './minions.js';
 import {
@@ -13,8 +11,6 @@ import {
   DEFAULT_HERO_IDX,
   HERO_ROSTER,
   MAX_ARENA_MECHS,
-  MOBA_BUFF_CONFIG,
-  SKILL_CONFIG,
   MECH_BASE_SPEED,
   SPEED_LEVELS,
   TEAM_BLUE,
@@ -23,46 +19,22 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
-import {
-  advancePulseKnockback,
-  computeMechSpeed,
-  createMech,
-  stepBotUltWindup,
-  stepMechTurnAndMove,
-  stepUnitDash,
-} from './unit.js';
-import {
-  checkGraze,
-  healMech,
-  resolveMechCollision,
-  respawnHumanMech,
-  syncMechMaxHp,
-} from './combat.js';
-import { stepGroundSkills } from './ground-skills.js';
-import { stepBarrageArrows, stepSniperBeams } from './projectiles.js';
-import { finishLanding } from './skill-executors.js';
+import { computeMechSpeed, createMech } from './unit.js';
+import { healMech, syncMechMaxHp } from './combat.js';
 import { getBasicAttackConfig, performBasicAttack, selectBasicAim } from './basic-attack.js';
-import { assistPilot, deployAtTowers, offerCover, recordAssistHit } from './solo-assist.js';
+import { deployAtTowers, offerCover, recordAssistHit } from './solo-assist.js';
 import { isAssisted } from '../core/battle-guide.js';
 import {
-  tryPortal,
   destroyDecoy as destroyDecoyImpl,
   detonateBlazeMine as detonateBlazeMineImpl,
-  stepBlazeZones,
-  stepDecoys,
+  tryPortal,
 } from './hazards.js';
 import {
   activateHeroSkill,
   activateRecover,
   getFrostEffect,
-  stepMechSkillTimers,
 } from './skills.js';
-import {
-  getTeamBase,
-  initArenaNeutrals,
-  initArenaStructures,
-  stepStructuresAndNeutrals,
-} from './objectives.js';
+import { initArenaNeutrals, initArenaStructures } from './objectives.js';
 import { spawnPortals, stepWorldVFX } from './world-events.js';
 import { ArenaAI } from './ai.js';
 import {
@@ -96,27 +68,15 @@ import {
   snapCameraToLocal as snapCameraToLocalImpl,
   updateWorldCamera,
 } from './world-camera.js';
-
-// Multiple remote presses can arrive between two host steps. Treat
-// simultaneous takeoff and drum as one airborne combo, preserving
-// previously committed casts and the ordinary cooldown buffer.
-const skillInputs = [
-  ['s1Queued', 's1AimAngle'], ['s2Queued', 's2AimAngle'], ['fQueued', 'fAimAngle'],
-];
-const drumOrder = [1, 0, 2], regularOrder = [0, 1, 2];
-
-function playQueuedSkills(world, mech, input) {
-  for (const slot of mech.ownSkill === 'pulse' ? drumOrder : regularOrder) {
-    const [key, aim] = skillInputs[slot];
-    if (!input[key]) continue;
-    const cd = mech.skillCooldowns[slot];
-    if (cd > 0 && cd <= CONTROL_TUNING.phaseBuffer) continue;
-    input[key] = false;
-    if (cd <= 0) activateHeroSkill(world, mech, slot, input[aim] ?? null);
-    input[aim] = null;
-    if (world.state !== 'playing' || mech.dead) break;
-  }
-}
+import {
+  checkWorldTeamVictory,
+  isWorldMechInBush,
+  isWorldMechStealthedFrom,
+  recordWorldHeroDeath,
+  recordWorldHeroKill,
+  simulateWorldStep,
+  triggerWorldBaseVictory,
+} from './world-step.js';
 
 export function newDuelPlayerStats() {
   return {
@@ -161,80 +121,22 @@ export class SimulationWorld {
     this.gameoverReason = '';
     this.gameoverVictory = false;
 
-    this.nextBotId = 1;
     this.localMechId = 'player_0';
-
-    this.mechs = [];
-    this.pendingSpawns = [];
-    this.portals = [];
-    this.bushes = ARENA_BUSHES;
-    this.obstacles = ARENA_OBSTACLES;
-    this.bases = ARENA_BASES;
-    this.fountains = ARENA_FOUNTAINS;
-    resetLane(this);
-    this.structures = [];
-    this.neutrals = [];
-    this.streams = [];
-    this.dives = [];
-    this.zones = [];
-    this.blazeZones = [];
-    this.decoys = [];
-    this.barrageArrows = [];
-    this.sniperBeams = [];
-    this.overdrivePhaseActive = false;
-    this._steerTick = 0;
-    this._aiPruneAcc = 0;
-
     this.activeBotSpecs = [];
-    const makeHeroStat = () => ({ kills: 0, deaths: 0, assists: 0, damageDealt: 0, healingDone: 0 });
-    this.heroStats = HERO_ROSTER.map(makeHeroStat);
-    this.teamHeroStats = [HERO_ROSTER.map(makeHeroStat), HERO_ROSTER.map(makeHeroStat)];
-    this.duelStats = Array.from({ length: MAX_ARENA_MECHS }, () => newDuelPlayerStats());
-
-    this.comboCount = 0;
-    this.comboTimer = 0;
-    this.maxCombo = 0;
-    this.firstBloodDone = false;
-    this.aiPlan = null;
-
     this.cameraMode = DEFAULT_CAMERA_MODE;
     this.camX = WORLD_W * 0.5;
     this.camY = WORLD_H * 0.5;
     this.camZoom = 1.0;
     this._camLookX = 0;
     this._camLookY = 0;
-    this._camBaseX = WORLD_W * 0.5;
-    this._camBaseY = WORLD_H * 0.5;
-    this._camAimPanX = 0;
-    this._camAimPanY = 0;
-    this._camSkillAim = null;
-    this._camPeek = null;
-    this._camPunchX = 0;
-    this._camPunchY = 0;
-    this._camZoomPunch = 0;
-    this._hitStopTimer = 0;
-
-    this.particles = [];
-    this.shockwaves = [];
-    this.vfxArcs = [];
-    this.slashArcs = [];
-    this.afterimages = [];
-    this.castFlares = [];
-    this.groundDecals = [];
-    this.minimapPings = [];
-    this.popups = [];
-    this.banner = null;
-    this.shakeMag = 0;
-    this.shakeTime = 0;
-
     this.soundEvents = [];
     this.shakeEvents = [];
     this.vibrateEvents = [];
     this.netEvents = [];
     this.killFeedEvents = [];
+    this._resetMatchState(false);
     this.uiDirty = false;
     this.leaderboardDirty = false;
-    this._localMechCache = null;
   }
 
   getLocalMech() {
@@ -449,7 +351,7 @@ export class SimulationWorld {
     return true;
   }
 
-  _resetMatchState() {
+  _resetMatchState(withArena = true) {
     this.ai.reset();
     this.simTime = 0;
     this.stepSeconds = 0;
@@ -468,8 +370,13 @@ export class SimulationWorld {
     this.bases = ARENA_BASES;
     this.fountains = ARENA_FOUNTAINS;
     resetLane(this);
-    initArenaStructures(this);
-    initArenaNeutrals(this);
+    if (withArena) {
+      initArenaStructures(this);
+      initArenaNeutrals(this);
+    } else {
+      this.structures = [];
+      this.neutrals = [];
+    }
     this.streams = [];
     this.dives = [];
     this.zones = [];
@@ -643,31 +550,11 @@ export class SimulationWorld {
   }
 
   isMechInBush(mech) {
-    if (!mech) return false;
-    for (const b of this.bushes || ARENA_BUSHES) {
-      const dx = mech.x - b.x;
-      const dy = mech.y - b.y;
-      if (dx * dx + dy * dy <= b.r * b.r) return b;
-    }
-    return false;
+    return isWorldMechInBush(this, mech);
   }
 
   isMechStealthedFrom(mech, viewerTeam) {
-    if (!mech || mech.dead || (mech.team ?? TEAM_RED) === viewerTeam) return false;
-    const bush = this.isMechInBush(mech);
-    if (!bush) return false;
-    if ((mech.combatDelay || 0) >= 1.5) return false;
-    const revealR2 = (bush.r + 75) * (bush.r + 75);
-    for (const s of this.mechs) {
-      if (!s || s.dead || (s.team ?? TEAM_RED) !== viewerTeam) continue;
-      const bdx = s.x - bush.x;
-      const bdy = s.y - bush.y;
-      if (bdx * bdx + bdy * bdy <= revealR2) return false;
-      const sdx = s.x - mech.x;
-      const sdy = s.y - mech.y;
-      if (sdx * sdx + sdy * sdy <= 32400) return false;
-    }
-    return true;
+    return isWorldMechStealthedFrom(this, mech, viewerTeam);
   }
 
   cycleAiStance() {
@@ -677,28 +564,11 @@ export class SimulationWorld {
   }
 
   recordHeroKill(mechId) {
-    const sn = this.getMechById(mechId);
-    const hIdx = sn?.heroIdx;
-    if (!Number.isInteger(hIdx)) return;
-    const st = this.getHeroStat(sn?.team, hIdx);
-    if (!st) return;
-    st.kills += 1;
-    if (this.heroStats?.[hIdx] && this.heroStats[hIdx] !== st) {
-      this.heroStats[hIdx].kills += 1;
-    }
-    if (sn && sn.kind === 'bot') {
-      sn.kills = st.kills;
-    }
+    recordWorldHeroKill(this, mechId);
   }
 
   recordHeroDeath(heroIdx, team = null) {
-    if (!Number.isInteger(heroIdx)) return;
-    const st = this.getHeroStat(team, heroIdx);
-    if (!st) return;
-    st.deaths += 1;
-    if (this.heroStats?.[heroIdx] && this.heroStats[heroIdx] !== st) {
-      this.heroStats[heroIdx].deaths += 1;
-    }
+    recordWorldHeroDeath(this, heroIdx, team);
   }
 
   recordTeamKill(killerId, fallbackTeam = null, deferVictoryCheck = false) {
@@ -711,33 +581,11 @@ export class SimulationWorld {
   }
 
   triggerBaseVictory(winTeam) {
-    if (this.state === 'gameover') return false;
-    const resolvedWin = winTeam === TEAM_RED ? TEAM_RED : TEAM_BLUE;
-    const localTeam = this.getLocalMech()?.team ?? this.preferredTeam;
-    this.winnerTeam = resolvedWin;
-    this.gameoverReason = resolvedWin === localTeam ? '我方击破敌方灵玉' : '我方灵玉失守';
-    this.gameoverVictory = resolvedWin === localTeam;
-    this.state = 'gameover';
-    this.barrageArrows = [];
-    this.sniperBeams = [];
-    this.pushSound(this.gameoverVictory ? 'victory' : 'gameover');
-    this.pushVibrate(this.gameoverVictory ? [25, 25, 50] : [45, 30, 60]);
-    this.pushShake(12, 0.4);
-    this.uiDirty = true;
-    return true;
+    return triggerWorldBaseVictory(this, winTeam);
   }
 
   checkTeamVictory() {
-    if (this.state !== 'playing') return false;
-    const blueBase = getTeamBase(this, TEAM_BLUE);
-    const redBase = getTeamBase(this, TEAM_RED);
-    if (redBase && (redBase.destroyed || redBase.hp <= 0)) {
-      return this.triggerBaseVictory(TEAM_BLUE);
-    }
-    if (blueBase && (blueBase.destroyed || blueBase.hp <= 0)) {
-      return this.triggerBaseVictory(TEAM_RED);
-    }
-    return false;
+    return checkWorldTeamVictory(this);
   }
 
   requestSkill(mech, slot = 2, aimAngle = null) {
@@ -828,242 +676,7 @@ export class SimulationWorld {
   }
 
   simulate(dt, orders = null) {
-    if (this.awaitingPilot) {
-      const pilot = this.getLocalMech();
-      if (isAssisted(this, pilot) && !pilot.moveThrottle && !pilot.input.attackHeld) return;
-      this.awaitingPilot = false;
-    }
-    this.elapsed += dt;
-    this.stepVFX(dt);
-    if (this.state !== 'playing') return;
-    this.stepSeconds = dt;
-    this.simTime += dt;
-
-    for (const po of this.portals) {
-      if (po.cd > 0) po.cd = Math.max(0, po.cd - dt);
-    }
-
-    if (this.comboTimer > 0) {
-      this.comboTimer = Math.max(0, this.comboTimer - dt);
-      if (this.comboTimer === 0 && this.comboCount > 0) {
-        this.comboCount = 0;
-        const local = this.getLocalMech();
-        if (local) local.streak = 0;
-        this.uiDirty = true;
-      }
-    }
-    for (const ds of this.duelStats) {
-      if (ds.comboTimer > 0) {
-        ds.comboTimer = Math.max(0, ds.comboTimer - dt);
-        if (ds.comboTimer === 0) ds.comboCount = 0;
-      }
-    }
-
-    stepBeastSkills(this, dt);
-    if (this.state !== 'playing') return;
-    stepGroundSkills(this, dt);
-    if (this.state !== 'playing') return;
-    stepBlazeZones(this, dt);
-    if (this.state !== 'playing') return;
-
-    stepBarrageArrows(this, dt);
-    if (this.state !== 'playing') return;
-    stepSniperBeams(this, dt);
-    if (this.state !== 'playing') return;
-
-    stepDecoys(this, dt);
-    if (this.state !== 'playing') return;
-
-    this._stepPendingSpawns(dt);
-
-    this._steerTick += 1;
-    const baseSpeed = this.getBaseSpeedPx();
-    const snapshot = [...this.mechs];
-    // Reverse the *step*, never the roster or a network index. No seat
-    // should always act first when a shot and a push coincide.
-    if (this.duelMode) {
-      if (this._reverseDuelStep) snapshot.reverse();
-      this._reverseDuelStep = !this._reverseDuelStep;
-    }
-
-    for (let sIdx = 0; sIdx < snapshot.length; sIdx++) {
-      const mech = snapshot[sIdx];
-      if (!this.mechs.includes(mech) || this.state !== 'playing') continue;
-
-      if (mech.dead) {
-        mech.respawnTimer = Math.max(0, (mech.respawnTimer || 0) - dt);
-        if (mech.respawnTimer === 0) {
-          respawnHumanMech(this, mech);
-          this.leaderboardDirty = true;
-        }
-        continue;
-      }
-
-      const frostFx = getFrostEffect(this, mech);
-      const blueBuffMult = (mech.blueBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG.wingCdRateMult) : 1;
-      const maxCdRate = MOBA_BUFF_CONFIG?.maxCdRate || 2.4;
-      // Dancing speeds up the bird's two small skills. Its ultimate
-      // cannot accelerate itself, even during a kill extension.
-      const pace = (frostFx.frosted ? Math.max(.35, 1 - (frostFx.cdSlow || .35)) : 1) * blueBuffMult;
-      const ultRate = Math.min(maxCdRate, pace);
-      const cdRate = mech.frenzyTimer > 0 ? Math.min(maxCdRate, pace * SKILL_CONFIG.frenzyCdRate) : ultRate;
-
-      let botPlan = null;
-      if (mech.kind === 'bot') {
-        mech.skillCooldowns[0] = Math.max(0, (mech.skillCooldowns[0] || 0) - dt * cdRate);
-        mech.skillCooldowns[1] = Math.max(0, (mech.skillCooldowns[1] || 0) - dt * cdRate);
-        mech.recoverCd = Math.max(0, (mech.recoverCd || 0) - dt);
-        botPlan = this.ai.decideForMech(this, mech, {
-          recomputeSteer: ((this._steerTick + sIdx) & 1) === 0,
-        });
-        if (orders) orders.direct(mech, botPlan);
-        if (stepBotUltWindup(mech, dt, ultRate, Boolean(botPlan.phase))) {
-          mech.skillCooldowns[2] = 0;
-          mech.abilityCooldown = 0;
-          activateHeroSkill(this, mech, 2, botPlan?.ultAim ?? null);
-          if (this.state !== 'playing') return;
-        }
-      } else {
-        for (let slot = 0; slot < 3; slot++) {
-          const prev = mech.skillCooldowns[slot] || 0;
-          mech.skillCooldowns[slot] = Math.max(0, prev - dt * (slot === 2 ? ultRate : cdRate));
-          if (prev > 0 && mech.skillCooldowns[slot] === 0) {
-            mech.skillReadyTimers[slot] = 1.1;
-            if (mech.id === this.localMechId) {
-              this.pushSound('skillReady');
-            }
-            if (slot === 2 && mech.kind === 'remote') {
-              this.pushNetFx('phaseReady', mech.playerId, mech.x, mech.y);
-            }
-          }
-          mech.skillReadyTimers[slot] = Math.max(0, (mech.skillReadyTimers[slot] || 0) - dt);
-          mech.skillDeniedTimers[slot] = Math.max(0, (mech.skillDeniedTimers[slot] || 0) - dt);
-        }
-        const prevRec = mech.recoverCd || 0;
-        mech.recoverCd = Math.max(0, prevRec - dt);
-        if (prevRec > 0 && mech.recoverCd === 0) {
-          mech.recoverReadyTimer = 1.1;
-        }
-        mech.recoverReadyTimer = Math.max(0, (mech.recoverReadyTimer || 0) - dt);
-        mech.recoverDeniedTimer = Math.max(0, (mech.recoverDeniedTimer || 0) - dt);
-      }
-
-      const nextAttack = attackCountdown(mech.attackCd, dt);
-      mech.attackCd = Math.max(0, nextAttack);
-      if (mech.attackAnimTimer > 0) mech.attackAnimTimer = Math.max(0, mech.attackAnimTimer - dt);
-
-      stepMechSkillTimers(this, mech, dt);
-      if (mech.dead || !this.mechs.includes(mech) || this.state !== 'playing') continue;
-
-      advancePulseKnockback(mech, dt, this.mechs, this.structures, this);
-
-      let desiredAngle = mech.kind === 'remote' ? (mech.input?.angle ?? mech.angle) : mech.targetAngle;
-      let moveThrottle = 0;
-
-      if (mech.kind === 'local' && this.aiEnabled) {
-        const plan = this.ai.decideForMech(this, mech, { recomputeSteer: true });
-        if (orders) orders.direct(mech, plan);
-        moveThrottle = mech.moveThrottle = plan.throttle ?? 1;
-        this.aiPlan = plan;
-        if (Number.isFinite(plan.angle)) {
-          mech.targetAngle = plan.angle;
-          desiredAngle = plan.angle;
-        }
-        if (plan.skill1 && mech.skillCooldowns[0] <= 0) activateHeroSkill(this, mech, 0, plan.skillAim1 ?? null);
-        if (plan.skill2 && mech.skillCooldowns[1] <= 0) activateHeroSkill(this, mech, 1, plan.skillAim2 ?? null);
-        if (plan.phase && mech.skillCooldowns[2] <= 0) activateHeroSkill(this, mech, 2, plan.ultAim ?? null);
-        if (plan.attack && (mech.attackCd || 0) <= 0) performBasicAttack(this, mech, plan.attackAim ?? null);
-        const hpRatio = mech.maxHp > 0 ? mech.hp / mech.maxHp : 1;
-        const recThreshold = this.aiStance === 'defensive' ? 0.62 : this.aiStance === 'aggressive' ? 0.48 : 0.55;
-        const inCombat = (mech.combatDelay || 0) > 0;
-        const shouldRecover = (inCombat && hpRatio <= recThreshold) || hpRatio <= 0.35 || ((mech.voltStunTimer || 0) > 0.25 && hpRatio <= 0.72);
-        if ((mech.recoverCd || 0) <= 0 && shouldRecover) {
-          activateRecover(this, mech);
-        }
-      } else if (mech.kind === 'bot') {
-        moveThrottle = botPlan?.throttle ?? 1;
-        if (botPlan) {
-          if (botPlan.portal != null && this.requestPortal(mech, botPlan.portal)) continue;
-          if (Number.isFinite(botPlan.angle)) {
-            mech.targetAngle = botPlan.angle;
-            desiredAngle = botPlan.angle;
-          }
-          if (botPlan.skill1 && mech.skillCooldowns[0] <= 0) activateHeroSkill(this, mech, 0, botPlan.skillAim1 ?? null);
-          if (botPlan.skill2 && mech.skillCooldowns[1] <= 0) activateHeroSkill(this, mech, 1, botPlan.skillAim2 ?? null);
-          if (botPlan.attack && (mech.attackCd || 0) <= 0) performBasicAttack(this, mech, botPlan.attackAim ?? null);
-          const hpRatio = mech.maxHp > 0 ? mech.hp / mech.maxHp : 1;
-          const inCombat = (mech.combatDelay || 0) > 0;
-          if ((mech.recoverCd || 0) <= 0 && ((inCombat && hpRatio <= 0.50) || hpRatio <= 0.32 || ((mech.voltStunTimer || 0) > 0.25 && hpRatio <= 0.68))) {
-            activateRecover(this, mech);
-          }
-        }
-      } else if (mech.kind === 'remote') {
-        moveThrottle = Number.isFinite(mech.input?.moveThrottle) ? mech.input.moveThrottle : 0;
-        const inp = mech.input || {};
-        playQueuedSkills(this, mech, inp);
-        if (inp.recQueued) {
-          inp.recQueued = false;
-          if ((mech.recoverCd || 0) <= 0) activateRecover(this, mech);
-        }
-        if ((inp.attackHeld || inp.attackQueued) && (mech.attackCd || 0) <= 0) {
-          inp.attackQueued = false;
-          performBasicAttack(this, mech, inp.attackAimAngle ?? null);
-          if (!inp.attackHeld) inp.attackAimAngle = null;
-        }
-      } else {
-        moveThrottle = Number.isFinite(mech.moveThrottle) ? mech.moveThrottle : 0;
-        for (let slot = 0; slot < 3; slot++) {
-          if (mech.skillBuffers[slot] > 0 && mech.skillCooldowns[slot] <= 0) {
-            const bufAim = mech.skillBufferAims?.[slot] ?? null;
-            activateHeroSkill(this, mech, slot, bufAim);
-          }
-          mech.skillBuffers[slot] = Math.max(0, (mech.skillBuffers[slot] || 0) - dt);
-          if (mech.skillBuffers[slot] === 0 && mech.skillBufferAims) {
-            mech.skillBufferAims[slot] = null;
-          }
-        }
-        if (this.soloAssist && !this.duelMode) {
-          const guidance = assistPilot(this, mech, dt);
-          if (guidance) {
-            desiredAngle = guidance.angle;
-            moveThrottle = guidance.throttle;
-          }
-        }
-        if (((mech.input?.attackHeld && !mech.following) || mech.input?.attackQueued) && (mech.attackCd || 0) <= 0) {
-          const aaAim = mech.input?.attackAimAngle ?? null;
-          if (mech.input) mech.input.attackQueued = false;
-          performBasicAttack(this, mech, aaAim);
-          if (!mech.input.attackHeld) mech.input.attackAimAngle = null;
-        }
-      }
-
-      if (mech.dead || !this.mechs.includes(mech) || this.state !== 'playing') continue;
-
-      if (nextAttack < 0 && mech.attackCd > 0) mech.attackCd = Math.max(0, mech.attackCd + nextAttack);
-      const fromX = mech.x, fromY = mech.y;
-      const dashed = stepUnitDash(this, mech, dt);
-      if (dashed) {
-        if (mech.dashTimer === 0 && mech.landing) finishLanding(this, mech);
-        if (this.state !== 'playing') return;
-      } else {
-        stepMechTurnAndMove(mech, dt, baseSpeed, frostFx, desiredAngle, moveThrottle, this.structures, this);
-      }
-      if (mech.kind !== 'bot') checkGraze(this, mech, dt, dashed ? null : fromX, fromY);
-      resolveMechCollision(this, mech);
-      if (this.state !== 'playing') return;
-    }
-
-    stepStructuresAndNeutrals(this, dt);
-    if (this.state !== 'playing') return;
-
-    this._aiPruneAcc += dt;
-    if (this._aiPruneAcc >= 5.0) {
-      this._aiPruneAcc = 0;
-      this.ai.prune(new Set(this.mechs.map((s) => s.id)));
-    }
-
-    this.updateCamera(dt);
-    this.uiDirty = true;
+    simulateWorldStep(this, dt, orders);
   }
 
   getLeaderboardEntries() {

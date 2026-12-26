@@ -1,0 +1,636 @@
+/* Thumb controls: virtual joystick on the left, skill arc & portal trigger on the right. */
+@layer components {
+  .mobile-side {
+    position: absolute;
+    bottom: 0;
+    z-index: var(--z-pads);
+    display: flex;
+    flex-direction: column;
+  }
+  /* Pre-layout the pads while the roster is open. Showing them on the
+     first frame must not rebuild the control trees before camera layout. */
+  .app-shell:is([data-state="menu"], [data-state="gameover"]) .mobile-side { visibility: hidden; }
+  .mobile-left {
+    left: 0;
+    width: 31%;
+    max-width: 264px;
+    height: 54%;
+    align-items: flex-start;
+    justify-content: flex-end;
+    pointer-events: auto;
+  }
+  .mobile-right {
+    position: absolute;
+    right: var(--edge-right);
+    bottom: var(--edge-bottom);
+    width: 296px;
+    height: 244px;
+    display: block;
+    pointer-events: none;
+  }
+  .joy-pad {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+    overflow: visible;
+    display: flex;
+    align-items: flex-end;
+    justify-content: flex-start;
+    padding: 0;
+    cursor: grab;
+    &.touching { cursor: grabbing; }
+  }
+  .joy-idle-guide {
+    position: relative;
+    width: var(--stick-size);
+    height: var(--stick-size);
+    margin: 0 0 calc(var(--edge-bottom) + 6px) var(--edge-left);
+    border-radius: 999px;
+    border: 1.5px solid rgba(240, 192, 90, 0.24);
+    background: radial-gradient(circle, rgba(16, 36, 56, 0.56), rgba(7, 13, 24, 0.32));
+    box-shadow: inset 0 0 20px rgba(56, 189, 248, 0.08);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+    opacity: 0.84;
+    transition: opacity 0.14s ease;
+  }
+  .joy-pad.touching .joy-idle-guide { opacity: 0.1; }
+  .joy-guide-center {
+    font-size: 0.74rem;
+    font-weight: 600;
+    color: #a9c5d6;
+    text-align: center;
+    padding: 0 14px;
+  }
+  .joy-guide-arrow {
+    position: absolute;
+    font-size: 0.78rem;
+    color: rgba(148, 196, 222, 0.65);
+    transition: color 0.1s, transform 0.1s, text-shadow 0.1s;
+    &.up { top: 4px; left: 50%; transform: translateX(-50%); }
+    &.down { bottom: 4px; left: 50%; transform: translateX(-50%); }
+    &.left { left: 5px; top: 50%; transform: translateY(-50%); }
+    &.right { right: 5px; top: 50%; transform: translateY(-50%); }
+    &.lit { color: var(--gold-hok); text-shadow: 0 0 12px rgba(240, 192, 90, 0.9); }
+    &.up.lit, &.down.lit { transform: translateX(-50%) scale(1.24); }
+    &.left.lit, &.right.lit { transform: translateY(-50%) scale(1.24); }
+  }
+  .joy-base {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 124px;
+    height: 124px;
+    margin-left: -62px;
+    margin-top: -62px;
+    border-radius: 999px;
+    background: rgba(10, 18, 32, 0.56);
+    border: 2px solid rgba(240, 192, 90, 0.55);
+    box-shadow: 0 0 24px rgba(56, 189, 248, 0.22), inset 0 0 16px rgba(240, 192, 90, 0.1);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.12s ease;
+  }
+  .joy-pad.touching .joy-base { opacity: 1; }
+  .joy-beam {
+    position: absolute;
+    inset: 6px;
+    border-radius: 999px;
+    background: conic-gradient(from 60deg at 50% 50%, transparent 0deg, rgba(240, 192, 90, 0.42) 30deg, transparent 60deg, transparent 360deg);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.08s ease;
+    &.active { opacity: 1; }
+  }
+  .joy-dir {
+    position: absolute;
+    font-size: 0.84rem;
+    color: rgba(148, 163, 184, 0.55);
+    pointer-events: none;
+    transition: color 0.1s, transform 0.1s, text-shadow 0.1s;
+    &.up { top: 6px; left: 50%; transform: translateX(-50%); }
+    &.down { bottom: 6px; left: 50%; transform: translateX(-50%); }
+    &.left { left: 8px; top: 50%; transform: translateY(-50%); }
+    &.right { right: 8px; top: 50%; transform: translateY(-50%); }
+    &.lit { color: var(--gold-hok); text-shadow: 0 0 12px rgba(240, 192, 90, 0.92); }
+    &.up.lit, &.down.lit { transform: translateX(-50%) scale(1.26); }
+    &.left.lit, &.right.lit { transform: translateY(-50%) scale(1.26); }
+  }
+  .joy-knob {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 46px;
+    height: 46px;
+    margin-left: -23px;
+    margin-top: -23px;
+    border-radius: 999px;
+    background: radial-gradient(circle at 35% 35%, #fef9c3, #f0c05a 58%, #b7791f);
+    border: 2px solid rgba(255, 255, 255, 0.86);
+    box-shadow: 0 0 18px rgba(240, 192, 90, 0.65);
+    pointer-events: none;
+    transform: translate(0px, 0px);
+  }
+  .skill-pad {
+    touch-action: none;
+    pointer-events: auto;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+  }
+  /* The river crossing belongs just above recovery. It consumes no
+     space outside a gate, and never replaces an attack or an aim pad. */
+  #btn-portal {
+    position: absolute;
+    right: var(--recover-inset);
+    bottom: 86px;
+    pointer-events: auto;
+    touch-action: manipulation;
+    width: 61px;
+    height: 54px;
+    border-radius: 17px;
+    padding: 2px;
+    line-height: 1.15;
+    font-size: 13px;
+    cursor: pointer;
+    background: linear-gradient(160deg, #123f46f5, #071629f5);
+    color: #fffce9;
+    box-shadow: inset 0 0 0 2px #071425, 0 3px 8px #00172182;
+    border: 1.5px solid var(--exit);
+    & strong { display: block; font: bold 13px/1.1 system-ui }
+    & span { display: block; font-size: 12px; line-height: 1.1; font-weight: 700; color: var(--exit); margin-top: 3px }
+    & small { position: absolute; top: -5px; right: -5px; border-radius: 5px; padding: 1px 3px; background: var(--exit); color: #07222f; font: bold 11px system-ui }
+    &:disabled { cursor: auto; opacity: .73; filter: saturate(.24) }
+    &:active:enabled { background: #24556e }
+  }
+  .mobile-right .skill-slot-aa { position: absolute; right: 10px; bottom: 10px; }
+  .mobile-right .skill-slot-f { position: absolute; right: 10px; bottom: 144px; }
+  .mobile-right .skill-slot-e { position: absolute; right: 98px; bottom: 92px; }
+  .mobile-right .skill-slot-q { position: absolute; right: 134px; bottom: 10px; }
+  .mobile-right .skill-slot-recover { position: absolute; right: var(--recover-inset); bottom: 14px; }
+  .phase-btn.attack-btn {
+    width: 78px;
+    height: 78px;
+    background: radial-gradient(circle at 40% 30%, rgba(250, 204, 21, 0.28), rgba(12, 20, 36, 0.94) 76%);
+    border: 2px solid rgba(250, 204, 21, 0.65);
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55), inset 0 0 12px rgba(250, 204, 21, 0.16);
+  }
+  .phase-btn.attack-btn.empowered {
+    border-color: #fef08a;
+    background: radial-gradient(circle at 40% 30%, rgba(250, 204, 21, 0.52), rgba(40, 24, 8, 0.94) 78%);
+    box-shadow: 0 0 24px rgba(250, 204, 21, 0.68), inset 0 0 14px rgba(254, 240, 138, 0.35);
+  }
+  .phase-btn.attack-btn.holding { transform: scale(0.92); }
+  .aa-combo-pips {
+    display: inline-flex;
+    gap: 3px;
+    margin-top: 2px;
+  }
+  .aa-combo-pip {
+    width: 9px;
+    height: 3.5px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.35);
+    transition: background 0.12s ease, box-shadow 0.12s ease;
+    &.lit {
+      background: #38bdf8;
+      box-shadow: 0 0 6px rgba(56, 189, 248, 0.75);
+    }
+  }
+  .phase-btn.attack-btn.empowered .aa-combo-pip.lit {
+    background: #fde047;
+    box-shadow: 0 0 8px rgba(253, 224, 71, 0.9);
+  }
+  .skill-keycap.keycap-aa {
+    background: rgba(34, 24, 6, 0.95);
+    border-color: rgba(250, 204, 21, 0.82);
+    color: #fef08a;
+  }
+  .skill-keycap {
+    position: absolute;
+    top: -3px;
+    left: -3px;
+    z-index: 4;
+    min-width: 19px;
+    height: 19px;
+    padding: 0 5px;
+    border-radius: 999px;
+    background: rgba(7, 14, 26, 0.94);
+    border: 1.5px solid rgba(148, 226, 255, 0.6);
+    color: #e0f2fe;
+    font-size: 0.64rem;
+    font-weight: 800;
+    line-height: 16px;
+    text-align: center;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55);
+    pointer-events: none;
+    &.keycap-ult {
+      background: linear-gradient(135deg, #f3cb6c, #df9e2e);
+      border-color: #fef08a;
+      color: #13110c;
+    }
+    &.keycap-recover {
+      background: rgba(6, 46, 26, 0.95);
+      border-color: rgba(74, 222, 128, 0.78);
+      color: #bbf7d0;
+    }
+  }
+  .boost-btn {
+    position: relative;
+    pointer-events: none;
+    border: none;
+    border-radius: 999px;
+    color: #f8fafc;
+    opacity: 0.95;
+    cursor: pointer;
+    touch-action: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.09s ease, box-shadow 0.14s ease, opacity 0.15s ease;
+  }
+  .phase-btn {
+    pointer-events: auto;
+    background: radial-gradient(circle at 40% 28%, rgba(16, 36, 56, 0.92), rgba(7, 14, 26, 0.96) 78%);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.48), inset 0 0 0 1.6px var(--hero-accent, #38bdf8);
+    &.tactical-btn {
+      width: 68px;
+      height: 68px;
+    }
+  }
+  .skill-slot-f .phase-btn {
+    width: 82px;
+    height: 82px;
+    background: radial-gradient(circle at 40% 28%, rgba(36, 32, 22, 0.94), rgba(10, 16, 28, 0.96) 78%);
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55), inset 0 0 0 2px rgba(240, 192, 90, 0.82);
+  }
+  .phase-btn.recover-btn {
+    width: 46px;
+    height: 46px;
+    --hero-accent: #22c55e;
+    background: radial-gradient(circle at 40% 28%, rgba(12, 52, 34, 0.92), rgba(7, 22, 16, 0.96) 78%);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45), inset 0 0 0 1.6px rgba(74, 222, 128, 0.72);
+  }
+  .boost-ring-svg {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    transform: rotate(-90deg);
+    pointer-events: none;
+  }
+  .boost-ring-bg {
+    fill: none;
+    stroke: rgba(148, 163, 184, 0.16);
+    stroke-width: 4.5;
+  }
+  .boost-ring-fill {
+    fill: none;
+    stroke: var(--hero-accent, #38bdf8);
+    stroke-width: 4.5;
+    stroke-linecap: round;
+    stroke-dasharray: 326.73;
+    stroke-dashoffset: 0;
+    filter: drop-shadow(0 0 4px var(--hero-accent, #38bdf8));
+    transition: stroke 0.15s ease;
+  }
+  .skill-slot-f .boost-ring-fill {
+    stroke: var(--gold-hok);
+    filter: drop-shadow(0 0 5px rgba(240, 192, 90, 0.75));
+  }
+  .boost-core {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    pointer-events: none;
+  }
+  .boost-icon svg, .slot-symbol svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.4;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  .boost-icon {
+    display: block;
+    width: 26px;
+    height: 26px;
+    color: var(--ink-light, #fff2bf);
+  }
+  .slot-symbol {
+    color: #a7e8d8;
+    display: inline-block;
+    vertical-align: middle;
+    width: 21px;
+    height: 21px;
+    margin: 0 4px 1px 0;
+  }
+  .hero-skill-orb.active .slot-symbol { color: #ffe3a3; }
+  .recover-btn .boost-icon { width: 19px; height: 19px; }
+  .boost-title {
+    color: #f7f8f1;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.3;
+    white-space: nowrap;
+    text-align: center;
+  }
+  .boost-pct {
+    display: none;
+    font-weight: 750;
+    color: #fff2cc;
+    font-variant-numeric: tabular-nums;
+    line-height: 1.25;
+    font-size: 14px;
+  }
+  .phase-btn.cooling { opacity: 0.58; }
+  .phase-btn.cooling .boost-ring-fill { stroke: #94a3b8; }
+  .phase-btn.pressed { transform: scale(0.93); }
+  .phase-btn.queued { box-shadow: 0 0 24px rgba(167, 243, 208, 0.8); }
+  .phase-btn.denied .boost-pct { color: #fda4af; }
+  .phase-btn.ready-flash { animation: phase-ready 0.55s ease-out 2; }
+  /* Drag-to-Aim Cancel Zone & Thumb Reticle */
+  .skill-cancel-zone {
+    position: absolute;
+    right: 76px;
+    bottom: 262px;
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: rgba(11, 18, 32, 0.74);
+    border: 2px dashed rgba(248, 113, 113, 0.65);
+    color: #fecaca;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.14s ease, background 0.14s ease, border-color 0.14s ease;
+    z-index: 30;
+    &.visible {
+      opacity: 1;
+    }
+    &.hot {
+      background: radial-gradient(circle, rgba(225, 29, 72, 0.92), rgba(136, 19, 55, 0.96));
+      border: 2px solid #fda4af;
+      color: #fff1f2;
+      box-shadow: 0 0 0 3px #f43f5e70, 0 0 22px rgba(244, 63, 94, 0.72);
+    }
+    & .cancel-x {
+      font-size: 17px;
+      font-weight: 900;
+      line-height: 1;
+    }
+    & .cancel-label {
+      font-size: 11px;
+      font-weight: 700;
+    }
+  }
+  .skill-aim-nub {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 22px;
+    height: 22px;
+    margin-left: -11px;
+    margin-top: -11px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(255, 255, 255, 0.96), rgba(56, 189, 248, 0.85) 56%, rgba(56, 189, 248, 0.2));
+    border: 2px solid #f8fafc;
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.85);
+    pointer-events: none;
+    opacity: 0;
+    transform: translate(0px, 0px);
+    transition: opacity 0.08s ease;
+    z-index: 5;
+  }
+  .phase-btn.aiming {
+    transform: scale(1.06);
+    box-shadow: 0 0 22px rgba(56, 189, 248, 0.65);
+  }
+  .phase-btn.aiming .skill-aim-nub { opacity: 1; }
+  .phase-btn.cancel-hot {
+    box-shadow: 0 0 22px rgba(244, 63, 94, 0.8);
+    border-color: #fda4af;
+  }
+  .phase-btn.cancel-hot .skill-aim-nub {
+    background: radial-gradient(circle, #fff1f2, rgba(244, 63, 94, 0.92) 60%, rgba(244, 63, 94, 0.25));
+    border-color: #fecdd3;
+    box-shadow: 0 0 14px rgba(244, 63, 94, 0.9);
+  }
+  /* Low-HP Urgent Recover Pulse */
+  .phase-btn.recover-btn.urgent {
+    border-color: #4ade80;
+    background: radial-gradient(circle at 40% 30%, rgba(22, 163, 74, 0.72), rgba(6, 44, 28, 0.94) 80%);
+    animation: recover-urgent-pulse 0.85s ease-in-out infinite;
+  }
+  .phase-btn.recover-btn.urgent .boost-pct {
+    color: #fef08a;
+    font-weight: 900;
+  }
+}
+
+@keyframes phase-ready {
+  0%, 100% { box-shadow: 0 0 20px rgba(240, 192, 90, 0.35); }
+  45% { box-shadow: 0 0 34px rgba(167, 243, 208, 0.92); }
+}
+
+@keyframes recover-urgent-pulse {
+  0%, 100% {
+    transform: scale(1);
+    box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.72), 0 0 18px rgba(74, 222, 128, 0.55);
+  }
+  50% {
+    transform: scale(1.09);
+    box-shadow: 0 0 0 8px rgba(74, 222, 128, 0), 0 0 28px rgba(250, 204, 21, 0.65);
+  }
+}
+
+@layer responsive {
+  @media (prefers-reduced-motion: reduce) {
+    .phase-btn.ready-flash {
+      animation: none;
+      outline: 2px solid #a7f3d0;
+    }
+  }
+  @media (max-width: 960px), (max-height: 620px) {
+    .joy-guide-center {
+      font-size: 0.66rem;
+      padding: 0 8px;
+    }
+    .joy-base {
+      width: 102px;
+      height: 102px;
+      margin-left: -51px;
+      margin-top: -51px;
+    }
+    .joy-knob {
+      width: 38px;
+      height: 38px;
+      margin-left: -19px;
+      margin-top: -19px;
+    }
+    .mobile-right {
+      width: 246px;
+      height: 204px;
+    }
+    .phase-btn.attack-btn { width: 62px; height: 62px; }
+    .aa-combo-pip { width: 7px; height: 3px; }
+    .skill-slot-f .phase-btn { width: 68px; height: 68px; }
+    .phase-btn.tactical-btn { width: 58px; height: 58px; }
+    .skill-cancel-zone {
+      /* Clear the menu above and leave the first part of every drag free. */
+      right: 72px;
+      bottom: min(224px, 100cqh - var(--edge-bottom) - env(safe-area-inset-top) - 100px);
+      width: 48px;
+      height: 48px;
+      & .cancel-x { font-size: 15px; }
+    }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .mobile-left {
+      pointer-events: none;
+      & .joy-idle-guide { opacity: 0; }
+    }
+  }
+  html.mobile-landscape .joy-idle-guide {
+    opacity: 0.44;
+    border: 1.5px dashed rgba(240, 192, 90, 0.28);
+    background: radial-gradient(circle, rgba(16, 36, 56, 0.24), rgba(7, 13, 24, 0.14));
+  }
+  html.mobile-landscape .joy-base {
+    background: rgba(8, 16, 28, 0.20);
+    border-width: 1.5px;
+    border-color: rgba(240, 192, 90, 0.48);
+    box-shadow: 0 0 14px rgba(56, 189, 248, 0.16);
+  }
+  html.mobile-landscape .joy-knob { opacity: 0.74; }
+  html.mobile-landscape .phase-btn { opacity: 0.78; }
+  html.mobile-landscape .phase-btn.tactical-btn {
+    background: radial-gradient(circle at 40% 28%, rgba(16, 36, 56, 0.58), rgba(7, 14, 26, 0.68) 78%);
+  }
+  html.mobile-landscape .phase-btn.attack-btn {
+    background: radial-gradient(circle at 40% 30%, rgba(250, 204, 21, 0.20), rgba(12, 20, 36, 0.68) 76%);
+  }
+  html.mobile-landscape .skill-slot-f .phase-btn {
+    background: radial-gradient(circle at 40% 28%, rgba(36, 32, 22, 0.64), rgba(10, 16, 28, 0.72) 78%);
+  }
+  html.mobile-landscape .phase-btn.recover-btn {
+    background: radial-gradient(circle at 40% 28%, rgba(12, 52, 34, 0.62), rgba(7, 22, 16, 0.70) 78%);
+  }
+  @media (pointer: coarse), (max-width: 960px), (max-height: 620px) {
+    .joy-idle-guide {
+      opacity: 0.44;
+      background: radial-gradient(circle, rgba(16, 36, 56, 0.24), rgba(7, 13, 24, 0.14));
+    }
+    .joy-base {
+      background: rgba(8, 16, 28, 0.20);
+      border-width: 1.5px;
+    }
+    .joy-knob { opacity: 0.74; }
+    .phase-btn { opacity: 0.78; }
+  }
+  .app-shell.touch-aiming .phase-btn:not(.aiming):not(.pressed) { opacity: .2 }
+  .app-shell.touch-aiming .joy-idle-guide { opacity: .12 }
+  .app-shell.touch-peeking .mobile-side { opacity: .16 }
+  .app-shell:is(.touch-peeking, .touch-aiming) .battle-dock button { opacity: .42 }
+  @media (pointer: coarse) { #btn-portal small { display: none } }
+  .app-shell.touch-aiming #btn-portal { visibility: hidden }
+  .app-shell:is(.touch-peeking, .touch-aiming) .hud-hero-bar:not(.low-hp) { opacity: .8 }
+  .app-shell:is(.touch-peeking, .touch-aiming) .top-actions:not(:has(details[open])) { opacity: .5 }
+  .app-shell.touch-aiming .hud-kill-feed { opacity: .35 }
+  @media (max-width: 1080px), (max-height: 620px), (pointer: coarse) {
+    .skill-keycap { display: none }
+  }
+  @media (max-height: 620px), (max-width: 960px) {
+    #btn-portal { width: 54px; height: 47px; bottom: 63px; font-size: 12px }
+    .mobile-right .skill-slot-aa { right: 4px; bottom: 4px }
+    .mobile-right .skill-slot-f { right: 8px; bottom: 119px }
+    .mobile-right .skill-slot-e { right: 79px; bottom: 72px }
+    .mobile-right .skill-slot-q { right: 94px; bottom: 5px }
+    .mobile-right .skill-slot-recover { bottom: 6px }
+  }
+  @media (max-width: 559px) {
+    #btn-portal { right: 130px; width: 48px }
+    .mobile-right .skill-slot-q { right: 76px }
+    .mobile-right .skill-slot-e { right: 72px; bottom: 64px }
+    .phase-btn.attack-btn { width: 64px; height: 64px }
+    .mobile-right .skill-slot-f { bottom: 97px }
+    .skill-slot-f .phase-btn { width: 58px; height: 58px }
+    .phase-btn.tactical-btn { width: 52px; height: 52px }
+  }
+  @media (max-width: 449px) {
+    .skill-cancel-zone { right: 0 }
+    #btn-portal { right: 0; bottom: 158px }
+    .mobile-right .skill-slot-recover { bottom: 66px }
+    .mobile-right .skill-slot-e { right: 75px; bottom: 118px }
+    .mobile-right .skill-slot-f { bottom: 92px }
+  }
+  @media (max-width: 379px) {
+    .mobile-right .skill-slot-q, .mobile-right .skill-slot-e { right: 58px }
+    #btn-portal { bottom: 125px }
+    .mobile-right .skill-slot-f { right: 0; bottom: 66px }
+    .mobile-right .skill-slot-aa { right: 0 }
+    .phase-btn.attack-btn, .skill-slot-f .phase-btn { width: 54px; height: 54px }
+    .mobile-right .skill-slot-recover { bottom: 60px }
+    .mobile-right .skill-slot-e { bottom: 109px }
+    .joy-guide-center { display: none }
+  }
+  .mobile-right .phase-btn {
+    --ink-light: color-mix(in srgb, var(--hero-accent, #ffe4aa), white 42%);
+    opacity: .98;
+    background: radial-gradient(circle at 50% 22%, color-mix(in srgb, var(--hero-accent, #fece74), #0e2732 65%), #0a202aef 74%);
+    box-shadow: 0 3px 9px #00151e63, inset 0 0 0 1px #011d24, inset 0 0 0 2px #d0e7d988;
+  }
+  .mobile-right .boost-core { gap: 2px; }
+  .mobile-right .boost-title { color: #fff9ec }
+  .mobile-right .phase-btn.ult-btn { --ink-light: #ffe199; }
+  .mobile-right .phase-btn.coiled {
+    --ink-light: #ffe396;
+    box-shadow: inset 0 0 0 2px var(--ink-light), 0 0 9px #ffbd495e;
+  }
+  .mobile-right .phase-btn.attack-btn {
+    --ink-light: #fff2c8;
+    background: radial-gradient(circle at 50% 20%, #967335df, #34230fef);
+    border: 1.5px solid #fae0a1;
+  }
+  .mobile-right #btn-attack .boost-title { font-size: 12px; }
+  .mobile-right .boost-ring-fill { stroke: var(--ink-light); filter: none; stroke-width: 3.5; }
+  .mobile-right .phase-btn:is(.active, .cooling):not(.attack-btn) {
+    opacity: .94;
+    background: #0c222af2;
+  }
+  .mobile-right .phase-btn.cooling:not(.attack-btn) .boost-ring-fill { stroke: #c4d9d7; }
+  .mobile-right .phase-btn.cooling:not(.attack-btn) .boost-title { color: #bbd1d1; }
+  .mobile-right .phase-btn.active { box-shadow: inset 0 0 0 2px var(--ink-light), 0 0 9px var(--ink-light); }
+  .mobile-right .phase-btn:is(.active, .cooling):not(.attack-btn) .boost-icon { display: none; }
+  .mobile-right .phase-btn:is(.active, .cooling) .boost-pct { display: block; order: -1 }
+  .mobile-right .phase-btn.aiming { opacity: 1; box-shadow: inset 0 0 0 3px #ffecac, 0 0 12px #ffe49b96; }
+  .mobile-right .phase-btn.active .boost-pct { color: var(--ink-light); }
+  .mobile-right .phase-btn.urgent:not(.cooling) .boost-title { color: #8effc5; }
+  @media (max-height: 620px), (max-width: 960px), (pointer: coarse) {
+    .mobile-right .boost-core { gap: 0; }
+    .mobile-right .tactical-btn .boost-icon { width: 21px; height: 21px; }
+    .mobile-right .phase-btn.tactical-btn .boost-title { font-size: 10px }
+    .mobile-right .phase-btn.recover-btn .boost-title { font-size: 10px; }
+    .mobile-right .phase-btn.recover-btn .boost-pct { font-size: 11px; }
+    .mobile-right .phase-btn.recover-btn .boost-icon { width: 17px; height: 17px; }
+    .mobile-right .phase-btn.attack-btn .boost-icon { width: 22px; height: 22px; }
+    .mobile-right #btn-attack .boost-title { font-size: 11px; }
+  }
+}

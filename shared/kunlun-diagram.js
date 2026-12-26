@@ -1,6 +1,6 @@
 import {
   ARENA_BASES, ARENA_BUSHES, ARENA_NEUTRAL_CAMPS, ARENA_PORTALS, ARENA_TURRETS, LANES, LANE_PATHS, laneName, RIVER_BANKS, VALLEY_MARGIN, WORLD_W, WORLD_H,
-} from './kunlun-map.js?v=6';
+} from './kunlun-map.js?v=7';
 import { svgEl } from './app-kit.js';
 
 const points = nodes => nodes.map(({ x, y }) => x + ',' + y).join(' ');
@@ -10,7 +10,7 @@ const gold = '#ffda86';
 
 function label({ x, y }, text, color, dy = 0) {
   const width = text.length * 152 + 108;
-  return svgEl('g', { transform: 'translate(' + x + ' ' + (y + dy) + ') scale(1 1.47)' },
+  return svgEl('g', { transform: 'translate(' + x + ' ' + (y + dy) + ') scale(1 1.163)' },
     svgEl('rect', { x: -width / 2, y: -103, width, height: 206, rx: 48, fill: ink, stroke: color, 'stroke-width': 10 }),
     svgEl('text', { 'text-anchor': 'middle', y: 53, 'font-size': 147, 'font-weight': 700, fill: color, stroke: 'none', text }));
 }
@@ -39,7 +39,7 @@ export function drawKunlunDiagram(view, overlay) {
     else parts.push(label({ x: WORLD_W / 2, y: WORLD_H / 2 }, '弱水', '#b7fffa'));
     for (const gate of ARENA_PORTALS) {
       const offset = gate.x < WORLD_W / 2 ? -465 : 465;
-      parts.push(svgEl('g', { transform: 'translate(' + gate.x + ' ' + gate.y + ') scale(1 1.47)', 'data-gate': gate.id },
+      parts.push(svgEl('g', { transform: 'translate(' + gate.x + ' ' + gate.y + ') scale(1 1.163)', 'data-gate': gate.id },
         svgEl('path', { d: 'M0 -110L110 0 0 110 -110 0Z', fill: ink, stroke: gate.color, 'stroke-width': 26 }),
         svgEl('circle', { r: 39, fill: gate.color })),
         label({ x: gate.x + offset, y: gate.y }, gate.lair + '岸', gate.color));
@@ -53,7 +53,7 @@ export function drawKunlunDiagram(view, overlay) {
       const shape = node.role === 'inner' ? svgEl('rect', { x: -66, y: -66, width: 132, height: 132, rx: 10 })
         : svgEl('circle', { r: 66 });
       parts.push(svgEl('g', {
-        transform: 'translate(' + node.x + ' ' + node.y + ') scale(1 1.47)',
+        transform: 'translate(' + node.x + ' ' + node.y + ') scale(1 1.163)',
         stroke: teams[node.team], 'stroke-width': 25, fill: ink, 'data-tower': node.role,
       }, svgEl('title', { text: (node.team ? '敌方' : '我方') + laneName(node.lane) + node.name }), shape));
     }

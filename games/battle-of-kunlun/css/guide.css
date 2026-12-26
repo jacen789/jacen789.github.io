@@ -105,12 +105,12 @@
 .manual-body [data-trial]:hover { border-color: currentColor }
 #manual-map {
   margin: 0;
-  flex: 0 0 45%;
+  flex: 0 0 42%;
   position: relative;
   align-self: center;
   margin-left: var(--guide-edge);
 }
-#manual-map img, #manual-map svg { width: 100%; aspect-ratio: 1 / .68; display: block; border-radius: 10px }
+#manual-map img, #manual-map svg { width: 100%; aspect-ratio: 1 / .86; object-fit: fill; display: block; border-radius: 10px }
 #manual-map svg { position: absolute; inset: 0 0 auto }
 #manual-map figcaption {
   font-size: 13px;
@@ -164,9 +164,9 @@
   #reading-play > div + div { margin-top: 12px }
   .manual-trial small { margin-left: 8px; font-size: 13px }
   #manual-kit { font-size: 13px }
-  #manual-map { flex-basis: 44% }
+  #manual-map { flex-basis: 40% }
   #beast-index button { min-width: 48px; padding-inline: 5px }
 }
 @media (max-height: 340px) and (min-width: 690px) {
-  #manual-map { flex-basis: 40% }
+  #manual-map { flex-basis: 34% }
 }

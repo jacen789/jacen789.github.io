@@ -1,4 +1,4 @@
-import { drawKunlunDiagram } from '../../shared/kunlun-diagram.js?v=2';
+import { drawKunlunDiagram } from '../../shared/kunlun-diagram.js?v=3';
 
 export function initMapPreview() {
   const overlay = document.getElementById('map-overlay');

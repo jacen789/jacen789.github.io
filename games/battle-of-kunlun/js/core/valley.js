@@ -4,7 +4,7 @@ import { ARENA_BASES, ARENA_FOUNTAINS, ARENA_OBSTACLES, BEAST_SPACING, HEAD_R, S
 import { clamp, closestPointOnSegment, normalizeAngle, pointToSegmentDistSq, raycastWallHit } from './math.js';
 import { getMechTier } from './roster.js';
 
-export const GROUND_SCALE = 0.68;
+export const GROUND_SCALE = 0.86;
 export const RISE_SCALE = Math.sqrt(1 - GROUND_SCALE * GROUND_SCALE);
 export { VALLEY_MARGIN };
 

@@ -87,8 +87,79 @@ function drawSurvey(ctx, world) {
   }
 }
 
+function drawHighGroundTerraces(ctx, inView, team) {
+  const corners = [
+    { x: 0, y: WORLD_H, start: -Math.PI * 0.485, end: -Math.PI * 0.015, ally: team === 0 },
+    { x: WORLD_W, y: 0, start: Math.PI * 0.515, end: Math.PI * 0.985, ally: team === 1 },
+  ];
+  ctx.save();
+  for (const c of corners) {
+    if (!inView(c.x ? WORLD_W - 680 : 680, c.y ? WORLD_H - 680 : 680, 560)) continue;
+    const tone = c.ally ? '#7ee7ff' : '#ff9885';
+    ctx.strokeStyle = '#081b2496';
+    ctx.lineWidth = 13;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 960, c.start, c.end);
+    ctx.stroke();
+
+    ctx.strokeStyle = tone + '5c';
+    ctx.lineWidth = 3.2;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 960, c.start, c.end);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#f5d9964f';
+    ctx.lineWidth = 1.6;
+    ctx.setLineDash([16, 14]);
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, 944, c.start, c.end);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
+}
+
+function drawCampTerritoryRings(ctx, w, inView) {
+  const camps = w.neutrals;
+  if (!Array.isArray(camps) || camps.length === 0) return;
+  ctx.save();
+  for (const camp of camps) {
+    if (!camp) continue;
+    const hx = camp.homeX ?? camp.x;
+    const hy = camp.homeY ?? camp.y;
+    const leash = camp.leashDist || (camp.isBoss ? 290 : 260);
+    if (!inView(hx, hy, leash + 24)) continue;
+    const altarR = camp.isBoss ? 156 : 104;
+    const engaged = camp.alive && (Boolean(camp.aggroTargetId) || Math.hypot(camp.x - hx, camp.y - hy) > 8);
+
+    ctx.strokeStyle = '#071a2288';
+    ctx.lineWidth = camp.isBoss ? 8 : 5.5;
+    ctx.beginPath();
+    ctx.arc(hx, hy, altarR, 0, TAU);
+    ctx.stroke();
+
+    ctx.strokeStyle = (camp.color || '#f5d996') + (camp.alive ? '66' : '2c');
+    ctx.lineWidth = camp.isBoss ? 2.6 : 1.8;
+    ctx.beginPath();
+    ctx.arc(hx, hy, altarR, 0, TAU);
+    ctx.stroke();
+
+    if (engaged) {
+      const distRatio = Math.min(1, Math.hypot(camp.x - hx, camp.y - hy) / Math.max(1, leash));
+      ctx.strokeStyle = distRatio > 0.78 ? '#fb7185bf' : (camp.accent || camp.color || '#fde68a') + '88';
+      ctx.lineWidth = distRatio > 0.78 ? 2.8 : 2;
+      ctx.setLineDash([14, 10]);
+      ctx.beginPath();
+      ctx.arc(hx, hy, leash, 0, TAU);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+  }
+  ctx.restore();
+}
+
 export function drawArenaDeck(ctx, w, view) {
-  const { inView, time } = view;
+  const { inView, team, time } = view;
   const margin = VALLEY_MARGIN;
   const sheet = terrainSheet();
   ctx.save();
@@ -99,6 +170,8 @@ export function drawArenaDeck(ctx, w, view) {
   } else {
     drawSurvey(ctx, w);
   }
+  drawHighGroundTerraces(ctx, inView, team);
+  drawCampTerritoryRings(ctx, w, inView);
   if (inView(1400, 1400, 158)) drawFord(ctx, time);
   if (time) {
     ctx.lineWidth = 1.5;

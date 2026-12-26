@@ -18,7 +18,7 @@ import { basicShotRadius, shotOrigin } from '../core/skill-targeting.js';
 import { getMechTier, isMechIntangible, queuePulseKnockback } from './unit.js';
 import { damageMech, healMech, refundCasterCd, stripTail } from './combat.js';
 import { damageFieldTarget, damageStructure, fieldTargets } from './objectives.js';
-import { pushMinion } from './minions.js';
+import { pushFieldTarget } from './minions.js';
 
 export function getBasicAttackConfig(mech) {
   const hero = HERO_ROSTER[mech?.heroIdx ?? DEFAULT_HERO_IDX] || HERO_ROSTER[DEFAULT_HERO_IDX];
@@ -234,7 +234,7 @@ export function performBasicAttack(world, caster, aimAngle = null) {
       if (!wallPierce && lineBlockedByWalls(caster.x, caster.y, camp.x, camp.y, obsList)) continue;
       hitAny = true;
       if (empowered && cfg.empoweredPush) {
-        pushMinion(world, camp, caster, cfg.empoweredPush, reach + 32);
+        pushFieldTarget(world, camp, caster, cfg.empoweredPush, reach + 32);
       }
       damageFieldTarget(world, camp, dmg, caster.id, { ownerTeam: team });
       world.spawnBurst(camp.x, camp.y, color, empowered ? 6 : 3, 1, { shape: 'spark' });

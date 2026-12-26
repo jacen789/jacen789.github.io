@@ -179,6 +179,12 @@ export const ARENA_BUSHES = Object.freeze([
   Object.freeze({ id: 3, x: 2540, y: 1400, r: 92 }),
   Object.freeze({ id: 4, x: 1400, y: 260, r: 92 }),
   Object.freeze({ id: 5, x: 1400, y: 2540, r: 92 }),
+  Object.freeze({ id: 6, x: 634, y: 1790, r: 78 }),
+  Object.freeze({ id: 7, x: 2166, y: 1010, r: 78 }),
+  Object.freeze({ id: 8, x: 1010, y: 2166, r: 78 }),
+  Object.freeze({ id: 9, x: 1790, y: 634, r: 78 }),
+  Object.freeze({ id: 10, x: 315, y: 315, r: 82 }),
+  Object.freeze({ id: 11, x: 2485, y: 2485, r: 82 }),
 ]);
 
 export const ARENA_NEUTRAL_CAMPS = Object.freeze([

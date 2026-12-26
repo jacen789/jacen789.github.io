@@ -1,0 +1,379 @@
+import { attackCountdown } from '../core/math.js';
+import { stepBeastSkills } from './beast-skills.js';
+import {
+  ARENA_BUSHES,
+  CONTROL_TUNING,
+  HERO_ROSTER,
+  MOBA_BUFF_CONFIG,
+  SKILL_CONFIG,
+  TEAM_BLUE,
+  TEAM_RED,
+} from '../core/constants.js';
+import {
+  advancePulseKnockback,
+  stepBotUltWindup,
+  stepMechTurnAndMove,
+  stepUnitDash,
+} from './unit.js';
+import {
+  checkGraze,
+  resolveMechCollision,
+  respawnHumanMech,
+} from './combat.js';
+import { stepGroundSkills } from './ground-skills.js';
+import { stepBarrageArrows, stepSniperBeams } from './projectiles.js';
+import { finishLanding } from './skill-executors.js';
+import { performBasicAttack } from './basic-attack.js';
+import { assistPilot } from './solo-assist.js';
+import { isAssisted } from '../core/battle-guide.js';
+import { stepBlazeZones, stepDecoys } from './hazards.js';
+import {
+  activateHeroSkill,
+  activateRecover,
+  getFrostEffect,
+  stepMechSkillTimers,
+} from './skills.js';
+import { getTeamBase, stepStructuresAndNeutrals } from './objectives.js';
+
+// Multiple remote presses can arrive between two host steps. Treat
+// simultaneous takeoff and drum as one airborne combo, preserving
+// previously committed casts and the ordinary cooldown buffer.
+const skillInputs = [
+  ['s1Queued', 's1AimAngle'], ['s2Queued', 's2AimAngle'], ['fQueued', 'fAimAngle'],
+];
+const drumOrder = [1, 0, 2], regularOrder = [0, 1, 2];
+
+function playQueuedSkills(world, mech, input) {
+  for (const slot of mech.ownSkill === 'pulse' ? drumOrder : regularOrder) {
+    const [key, aim] = skillInputs[slot];
+    if (!input[key]) continue;
+    const cd = mech.skillCooldowns[slot];
+    if (cd > 0 && cd <= CONTROL_TUNING.phaseBuffer) continue;
+    input[key] = false;
+    if (cd <= 0) activateHeroSkill(world, mech, slot, input[aim] ?? null);
+    input[aim] = null;
+    if (world.state !== 'playing' || mech.dead) break;
+  }
+}
+
+export function isWorldMechInBush(world, mech) {
+  if (!mech) return false;
+  for (const b of world.bushes || ARENA_BUSHES) {
+    const dx = mech.x - b.x;
+    const dy = mech.y - b.y;
+    if (dx * dx + dy * dy <= b.r * b.r) return b;
+  }
+  return false;
+}
+
+export function isWorldMechStealthedFrom(world, mech, viewerTeam) {
+  if (!mech || mech.dead || (mech.team ?? TEAM_RED) === viewerTeam) return false;
+  const bush = world.isMechInBush(mech);
+  if (!bush) return false;
+  if ((mech.combatDelay || 0) >= 1.5) return false;
+  const revealR2 = (bush.r + 75) * (bush.r + 75);
+  for (const s of world.mechs) {
+    if (!s || s.dead || (s.team ?? TEAM_RED) !== viewerTeam) continue;
+    const bdx = s.x - bush.x;
+    const bdy = s.y - bush.y;
+    if (bdx * bdx + bdy * bdy <= revealR2) return false;
+    const sdx = s.x - mech.x;
+    const sdy = s.y - mech.y;
+    if (sdx * sdx + sdy * sdy <= 32400) return false;
+  }
+  return true;
+}
+
+export function recordWorldHeroKill(world, mechId) {
+  const sn = world.getMechById(mechId);
+  const hIdx = sn?.heroIdx;
+  if (!Number.isInteger(hIdx) || hIdx < 0 || hIdx >= HERO_ROSTER.length) return;
+  const st = world.getHeroStat(sn?.team, hIdx);
+  if (!st) return;
+  st.kills += 1;
+  if (world.heroStats?.[hIdx] && world.heroStats[hIdx] !== st) {
+    world.heroStats[hIdx].kills += 1;
+  }
+  if (sn && sn.kind === 'bot') {
+    sn.kills = st.kills;
+  }
+}
+
+export function recordWorldHeroDeath(world, heroIdx, team = null) {
+  if (!Number.isInteger(heroIdx) || heroIdx < 0 || heroIdx >= HERO_ROSTER.length) return;
+  const st = world.getHeroStat(team, heroIdx);
+  if (!st) return;
+  st.deaths += 1;
+  if (world.heroStats?.[heroIdx] && world.heroStats[heroIdx] !== st) {
+    world.heroStats[heroIdx].deaths += 1;
+  }
+}
+
+export function triggerWorldBaseVictory(world, winTeam) {
+  if (world.state === 'gameover') return false;
+  const resolvedWin = winTeam === TEAM_RED ? TEAM_RED : TEAM_BLUE;
+  const localTeam = world.getLocalMech()?.team ?? world.preferredTeam;
+  world.winnerTeam = resolvedWin;
+  world.gameoverReason = resolvedWin === localTeam ? '我方击破敌方灵玉' : '我方灵玉失守';
+  world.gameoverVictory = resolvedWin === localTeam;
+  world.state = 'gameover';
+  world.barrageArrows = [];
+  world.sniperBeams = [];
+  world.pushSound(world.gameoverVictory ? 'victory' : 'gameover');
+  world.pushVibrate(world.gameoverVictory ? [25, 25, 50] : [45, 30, 60]);
+  world.pushShake(12, 0.4);
+  world.uiDirty = true;
+  return true;
+}
+
+export function checkWorldTeamVictory(world) {
+  if (world.state !== 'playing') return false;
+  const blueBase = getTeamBase(world, TEAM_BLUE);
+  const redBase = getTeamBase(world, TEAM_RED);
+  if (redBase && (redBase.destroyed || redBase.hp <= 0)) {
+    return world.triggerBaseVictory(TEAM_BLUE);
+  }
+  if (blueBase && (blueBase.destroyed || blueBase.hp <= 0)) {
+    return world.triggerBaseVictory(TEAM_RED);
+  }
+  return false;
+}
+
+export function simulateWorldStep(world, dt, orders = null) {
+  if (world.awaitingPilot) {
+    const pilot = world.getLocalMech();
+    if (isAssisted(world, pilot) && !pilot.moveThrottle && !pilot.input.attackHeld) return;
+    world.awaitingPilot = false;
+  }
+  world.elapsed += dt;
+  world.stepVFX(dt);
+  if (world.state !== 'playing') return;
+  world.stepSeconds = dt;
+  world.simTime += dt;
+
+  for (const po of world.portals) {
+    if (po.cd > 0) po.cd = Math.max(0, po.cd - dt);
+  }
+
+  if (world.comboTimer > 0) {
+    world.comboTimer = Math.max(0, world.comboTimer - dt);
+    if (world.comboTimer === 0 && world.comboCount > 0) {
+      world.comboCount = 0;
+      const local = world.getLocalMech();
+      if (local) local.streak = 0;
+      world.uiDirty = true;
+    }
+  }
+  for (const ds of world.duelStats) {
+    if (ds.comboTimer > 0) {
+      ds.comboTimer = Math.max(0, ds.comboTimer - dt);
+      if (ds.comboTimer === 0) ds.comboCount = 0;
+    }
+  }
+
+  stepBeastSkills(world, dt);
+  if (world.state !== 'playing') return;
+  stepGroundSkills(world, dt);
+  if (world.state !== 'playing') return;
+  stepBlazeZones(world, dt);
+  if (world.state !== 'playing') return;
+
+  stepBarrageArrows(world, dt);
+  if (world.state !== 'playing') return;
+  stepSniperBeams(world, dt);
+  if (world.state !== 'playing') return;
+
+  stepDecoys(world, dt);
+  if (world.state !== 'playing') return;
+
+  world._stepPendingSpawns(dt);
+
+  world._steerTick += 1;
+  const baseSpeed = world.getBaseSpeedPx();
+  const snapshot = [...world.mechs];
+  // Reverse the *step*, never the roster or a network index. No seat
+  // should always act first when a shot and a push coincide.
+  if (world.duelMode) {
+    if (world._reverseDuelStep) snapshot.reverse();
+    world._reverseDuelStep = !world._reverseDuelStep;
+  }
+
+  for (let sIdx = 0; sIdx < snapshot.length; sIdx++) {
+    const mech = snapshot[sIdx];
+    if (!world.mechs.includes(mech) || world.state !== 'playing') continue;
+
+    if (mech.dead) {
+      mech.respawnTimer = Math.max(0, (mech.respawnTimer || 0) - dt);
+      if (mech.respawnTimer === 0) {
+        respawnHumanMech(world, mech);
+        world.leaderboardDirty = true;
+      }
+      continue;
+    }
+
+    const frostFx = getFrostEffect(world, mech);
+    const blueBuffMult = (mech.blueBuffTimer || 0) > 0 ? (MOBA_BUFF_CONFIG.wingCdRateMult) : 1;
+    const maxCdRate = MOBA_BUFF_CONFIG?.maxCdRate || 2.4;
+    // Dancing speeds up the bird's two small skills. Its ultimate
+    // cannot accelerate itself, even during a kill extension.
+    const pace = (frostFx.frosted ? Math.max(.35, 1 - (frostFx.cdSlow || .35)) : 1) * blueBuffMult;
+    const ultRate = Math.min(maxCdRate, pace);
+    const cdRate = mech.frenzyTimer > 0 ? Math.min(maxCdRate, pace * SKILL_CONFIG.frenzyCdRate) : ultRate;
+
+    let botPlan = null;
+    if (mech.kind === 'bot') {
+      mech.skillCooldowns[0] = Math.max(0, (mech.skillCooldowns[0] || 0) - dt * cdRate);
+      mech.skillCooldowns[1] = Math.max(0, (mech.skillCooldowns[1] || 0) - dt * cdRate);
+      mech.recoverCd = Math.max(0, (mech.recoverCd || 0) - dt);
+      botPlan = world.ai.decideForMech(world, mech, {
+        recomputeSteer: ((world._steerTick + sIdx) & 1) === 0,
+      });
+      if (orders) orders.direct(mech, botPlan);
+      if (stepBotUltWindup(mech, dt, ultRate, Boolean(botPlan.phase))) {
+        mech.skillCooldowns[2] = 0;
+        mech.abilityCooldown = 0;
+        activateHeroSkill(world, mech, 2, botPlan?.ultAim ?? null);
+        if (world.state !== 'playing') return;
+      }
+    } else {
+      for (let slot = 0; slot < 3; slot++) {
+        const prev = mech.skillCooldowns[slot] || 0;
+        mech.skillCooldowns[slot] = Math.max(0, prev - dt * (slot === 2 ? ultRate : cdRate));
+        if (prev > 0 && mech.skillCooldowns[slot] === 0) {
+          mech.skillReadyTimers[slot] = 1.1;
+          if (mech.id === world.localMechId) {
+            world.pushSound('skillReady');
+          }
+          if (slot === 2 && mech.kind === 'remote') {
+            world.pushNetFx('phaseReady', mech.playerId, mech.x, mech.y);
+          }
+        }
+        mech.skillReadyTimers[slot] = Math.max(0, (mech.skillReadyTimers[slot] || 0) - dt);
+        mech.skillDeniedTimers[slot] = Math.max(0, (mech.skillDeniedTimers[slot] || 0) - dt);
+      }
+      const prevRec = mech.recoverCd || 0;
+      mech.recoverCd = Math.max(0, prevRec - dt);
+      if (prevRec > 0 && mech.recoverCd === 0) {
+        mech.recoverReadyTimer = 1.1;
+      }
+      mech.recoverReadyTimer = Math.max(0, (mech.recoverReadyTimer || 0) - dt);
+      mech.recoverDeniedTimer = Math.max(0, (mech.recoverDeniedTimer || 0) - dt);
+    }
+
+    const nextAttack = attackCountdown(mech.attackCd, dt);
+    mech.attackCd = Math.max(0, nextAttack);
+    if (mech.attackAnimTimer > 0) mech.attackAnimTimer = Math.max(0, mech.attackAnimTimer - dt);
+
+    stepMechSkillTimers(world, mech, dt);
+    if (mech.dead || !world.mechs.includes(mech) || world.state !== 'playing') continue;
+
+    advancePulseKnockback(mech, dt, world.mechs, world.structures, world);
+
+    let desiredAngle = mech.kind === 'remote' ? (mech.input?.angle ?? mech.angle) : mech.targetAngle;
+    let moveThrottle = 0;
+
+    if (mech.kind === 'local' && world.aiEnabled) {
+      const plan = world.ai.decideForMech(world, mech, { recomputeSteer: true });
+      if (orders) orders.direct(mech, plan);
+      moveThrottle = mech.moveThrottle = plan.throttle ?? 1;
+      world.aiPlan = plan;
+      if (Number.isFinite(plan.angle)) {
+        mech.targetAngle = plan.angle;
+        desiredAngle = plan.angle;
+      }
+      if (plan.skill1 && mech.skillCooldowns[0] <= 0) activateHeroSkill(world, mech, 0, plan.skillAim1 ?? null);
+      if (plan.skill2 && mech.skillCooldowns[1] <= 0) activateHeroSkill(world, mech, 1, plan.skillAim2 ?? null);
+      if (plan.phase && mech.skillCooldowns[2] <= 0) activateHeroSkill(world, mech, 2, plan.ultAim ?? null);
+      if (plan.attack && (mech.attackCd || 0) <= 0) performBasicAttack(world, mech, plan.attackAim ?? null);
+      const hpRatio = mech.maxHp > 0 ? mech.hp / mech.maxHp : 1;
+      const recThreshold = world.aiStance === 'defensive' ? 0.62 : world.aiStance === 'aggressive' ? 0.48 : 0.55;
+      const inCombat = (mech.combatDelay || 0) > 0;
+      const shouldRecover = (inCombat && hpRatio <= recThreshold) || hpRatio <= 0.35 || ((mech.voltStunTimer || 0) > 0.25 && hpRatio <= 0.72);
+      if ((mech.recoverCd || 0) <= 0 && shouldRecover) {
+        activateRecover(world, mech);
+      }
+    } else if (mech.kind === 'bot') {
+      moveThrottle = botPlan?.throttle ?? 1;
+      if (botPlan) {
+        if (botPlan.portal != null && world.requestPortal(mech, botPlan.portal)) continue;
+        if (Number.isFinite(botPlan.angle)) {
+          mech.targetAngle = botPlan.angle;
+          desiredAngle = botPlan.angle;
+        }
+        if (botPlan.skill1 && mech.skillCooldowns[0] <= 0) activateHeroSkill(world, mech, 0, botPlan.skillAim1 ?? null);
+        if (botPlan.skill2 && mech.skillCooldowns[1] <= 0) activateHeroSkill(world, mech, 1, botPlan.skillAim2 ?? null);
+        if (botPlan.attack && (mech.attackCd || 0) <= 0) performBasicAttack(world, mech, botPlan.attackAim ?? null);
+        const hpRatio = mech.maxHp > 0 ? mech.hp / mech.maxHp : 1;
+        const inCombat = (mech.combatDelay || 0) > 0;
+        if ((mech.recoverCd || 0) <= 0 && ((inCombat && hpRatio <= 0.50) || hpRatio <= 0.32 || ((mech.voltStunTimer || 0) > 0.25 && hpRatio <= 0.68))) {
+          activateRecover(world, mech);
+        }
+      }
+    } else if (mech.kind === 'remote') {
+      moveThrottle = Number.isFinite(mech.input?.moveThrottle) ? mech.input.moveThrottle : 0;
+      const inp = mech.input || {};
+      playQueuedSkills(world, mech, inp);
+      if (inp.recQueued) {
+        inp.recQueued = false;
+        if ((mech.recoverCd || 0) <= 0) activateRecover(world, mech);
+      }
+      if ((inp.attackHeld || inp.attackQueued) && (mech.attackCd || 0) <= 0) {
+        inp.attackQueued = false;
+        performBasicAttack(world, mech, inp.attackAimAngle ?? null);
+        if (!inp.attackHeld) inp.attackAimAngle = null;
+      }
+    } else {
+      moveThrottle = Number.isFinite(mech.moveThrottle) ? mech.moveThrottle : 0;
+      for (let slot = 0; slot < 3; slot++) {
+        if (mech.skillBuffers[slot] > 0 && mech.skillCooldowns[slot] <= 0) {
+          const bufAim = mech.skillBufferAims?.[slot] ?? null;
+          activateHeroSkill(world, mech, slot, bufAim);
+        }
+        mech.skillBuffers[slot] = Math.max(0, (mech.skillBuffers[slot] || 0) - dt);
+        if (mech.skillBuffers[slot] === 0 && mech.skillBufferAims) {
+          mech.skillBufferAims[slot] = null;
+        }
+      }
+      if (world.soloAssist && !world.duelMode) {
+        const guidance = assistPilot(world, mech, dt);
+        if (guidance) {
+          desiredAngle = guidance.angle;
+          moveThrottle = guidance.throttle;
+        }
+      }
+      if (((mech.input?.attackHeld && !mech.following) || mech.input?.attackQueued) && (mech.attackCd || 0) <= 0) {
+        const aaAim = mech.input?.attackAimAngle ?? null;
+        if (mech.input) mech.input.attackQueued = false;
+        performBasicAttack(world, mech, aaAim);
+        if (!mech.input.attackHeld) mech.input.attackAimAngle = null;
+      }
+    }
+
+    if (mech.dead || !world.mechs.includes(mech) || world.state !== 'playing') continue;
+
+    if (nextAttack < 0 && mech.attackCd > 0) mech.attackCd = Math.max(0, mech.attackCd + nextAttack);
+    const fromX = mech.x, fromY = mech.y;
+    const dashed = stepUnitDash(world, mech, dt);
+    if (dashed) {
+      if (mech.dashTimer === 0 && mech.landing) finishLanding(world, mech);
+      if (world.state !== 'playing') return;
+    } else {
+      stepMechTurnAndMove(mech, dt, baseSpeed, frostFx, desiredAngle, moveThrottle, world.structures, world);
+    }
+    if (mech.kind !== 'bot') checkGraze(world, mech, dt, dashed ? null : fromX, fromY);
+    resolveMechCollision(world, mech);
+    if (world.state !== 'playing') return;
+  }
+
+  stepStructuresAndNeutrals(world, dt);
+  if (world.state !== 'playing') return;
+
+  world._aiPruneAcc += dt;
+  if (world._aiPruneAcc >= 5.0) {
+    world._aiPruneAcc = 0;
+    world.ai.prune(new Set(world.mechs.map((s) => s.id)));
+  }
+
+  world.updateCamera(dt);
+  world.uiDirty = true;
+}
