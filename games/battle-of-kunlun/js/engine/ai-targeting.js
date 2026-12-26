@@ -64,7 +64,8 @@ function defendJade(world, base, self, enemies, consider) {
   const closing = nearest && gap <= radius;
   const target = closing ? nearest : wave || nearest || base;
   const dist = Math.hypot(target.x - self.x, target.y - self.y);
-  const label = target === base ? '紧急回防守玉' : target === wave ? '清兵守玉' : '守护我方灵玉';
+  const label = target === base ? (dist > radius ? '赶回高地' : '驻守高地')
+    : target === wave ? '清理兵线' : '拦截来敌';
   let score = nearest
     ? (hit ? 2250 : 1850) - dist * .25 + (650 - Math.min(650, gap)) * .65
     : 1820 - dist * .22;

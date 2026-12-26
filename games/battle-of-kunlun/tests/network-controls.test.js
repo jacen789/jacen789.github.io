@@ -31,6 +31,9 @@ import { handleNetMessage } from '../js/net/messages.js';
 import { handleIncomingClientSlot, handleClientDroppedSlot } from '../js/net/room-session.js';
 import { assignedTeam, getHeroRole, matchRows, teamPalette } from '../js/core/roster.js';
 import { grantKillRewards } from '../js/engine/death-respawn.js';
+import { laneProjection } from '../js/core/lanes.js';
+import { deployFormation } from '../js/engine/minions.js';
+import { getTeamTurret } from '../js/engine/objectives.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { SoundEngine } from '../js/audio/sound-engine.js';
 import { loadPlayerProfile, savePlayerProfile } from '../js/platform/profile-store.js';
@@ -101,8 +104,8 @@ function createDomStub(ids = []) {
   };
 }
 
-function linkedPlayers() {
-  const players = [{ id: 0, team: TEAM_BLUE, heroIdx: 6 }, { id: 1, team: TEAM_RED, heroIdx: 8 }];
+function linkedPlayers(guestTeam = TEAM_RED, guestHero = 8) {
+  const players = [{ id: 0, team: 1 - guestTeam, heroIdx: 6 }, { id: 1, team: guestTeam, heroIdx: guestHero }];
   const [host, guest] = players.map(({ id }) => {
     const world = new SimulationWorld();
     world.startMultiplayer({ players, localPlayerId: id });
@@ -553,6 +556,58 @@ test('two to ten friends stay balanced on either host side, including departures
       handleIncomingClientSlot(host, id);
       balanced();
     }
+  }
+});
+
+test('a guest on auto waits for soldiers, fires without drifting, then retreats when cover falls', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const { host, guest, remote, packets } = linkedPlayers(team, 1);
+    const w = guest.world, me = w.getLocalMech();
+    const tower = getTeamTurret(w, 1 - team, team ? 'top' : 'bottom');
+    const sign = team ? 1 : -1;
+    guest.isAIEnabled = () => w.aiEnabled;
+    w.aiEnabled = true;
+    guest.lastSentInput.move = 1;
+    const place = gap => {
+      for (const m of [me, remote]) {
+        Object.assign(m, { lane: tower.lane, x: tower.x, y: tower.y + sign * gap,
+          spawnProtectTimer: 0, attackCd: 0, angle: -sign * Math.PI / 2 });
+      }
+    };
+    for (const field of [w, host.world]) {
+      field.mechs = [field === w ? me : remote];
+      field.neutrals = [];
+      field.minions = [];
+    }
+    const step = speed => {
+      guest.update(1 / 60);
+      assert.equal(w.aiPlan.throttle, speed, w.aiPlan.reason);
+      assert.equal(me.moveThrottle, speed, w.aiPlan.reason);
+      assert.equal(remote.input.moveThrottle, speed, w.aiPlan.reason);
+    };
+    place(tower.attackRange + 48);
+    step(0);
+    assert.equal(w.aiPlan.reason, '等兵进圈');
+    assert.ok(!remote.input.attackHeld && !remote.input.attackQueued);
+    for (const field of [w, host.world]) {
+      deployFormation(field, team, laneProjection(tower, tower.lane, team).along - 120, tower.lane);
+    }
+    step(1);
+    place(232);
+    step(0);
+    assert.ok(remote.input.attackQueued);
+    const { x, y } = remote;
+    host.world.simulate(1 / 60);
+    assert.ok(remote.attackCd > 0);
+    assert.ok(Math.hypot(remote.x - x, remote.y - y) < .01);
+    w.minions.length = 0;
+    step(1);
+    assert.equal(w.aiPlan.reason, '退出塔圈');
+    assert.ok(Math.sin(packets.at(-1).angle) * sign > .9);
+    w.aiEnabled = false;
+    me.moveThrottle = 0;
+    guest.update(1 / 60);
+    assert.equal(remote.input.moveThrottle, 0);
   }
 });
 

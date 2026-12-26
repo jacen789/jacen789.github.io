@@ -10,10 +10,28 @@ import {
 import { SimulationWorld } from '../js/engine/world.js';
 import { teamPalette } from '../js/core/roster.js';
 import { HudView } from '../js/ui/hud.js';
+import { drawArenaDeck } from '../js/render/valley-floor.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 import { fitLabelX, labelFits, roomForLabel } from '../js/render/nameplate.js';
 import { computeMouseWorldAngle } from '../js/ui/input-desktop.js';
 import { InputController } from '../js/ui/input.js';
+
+test('high ground stays blue in the lower left and red in the upper right after turning the field', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const lines = [];
+    const ctx = {
+      save() {}, restore() {}, fillRect() {}, lineTo() {}, moveTo() {}, fill() {}, setLineDash() {},
+      beginPath() { this.corner = null; },
+      arc(x, y) { this.corner = [x, y]; },
+      stroke() {
+        if (this.corner) lines.push([...this.corner, this.strokeStyle]);
+      },
+    };
+    drawArenaDeck(ctx, { obstacles: [] }, { team, inView: (x, y) => x !== WORLD_W / 2 });
+    assert.ok(lines.some(([x, y, color]) => x === 0 && y === WORLD_H && color.startsWith('#7ee7ff')));
+    assert.ok(lines.some(([x, y, color]) => x === WORLD_W && y === 0 && color.startsWith('#ff9885')));
+  }
+});
 
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-6, [a, b].join(' ≠ '));
 const players = Array.from({ length: 10 }, (_, id) => ({ id, team: 1 - id % 2, heroIdx: id }));

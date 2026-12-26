@@ -459,6 +459,7 @@ export class HudView {
     const { tier } = progress;
     const kills = local?.kills || 0;
     const deaths = local?.deaths || 0;
+    const aiVisible = Boolean(world.state === 'playing' && world.aiEnabled);
     const goalHint = '击破敌方灵玉获胜';
     if (c.goalHint !== goalHint) {
       c.goalHint = goalHint;
@@ -476,7 +477,9 @@ export class HudView {
     }
     if (this.elGoal) {
       const goal = battleGoal(world.structures, local, world);
-      const label = goal?.label || '查看战绩';
+      // A pilot can cross a lane while heading for a boss. During auto
+      // play the dock already names that plan, not the road underfoot.
+      const label = aiVisible && local && !local.dead && !goal?.alert ? '' : goal?.label || '查看战绩';
       // Keep an acknowledged warning folded through its fade-out. If
       // another danger takes the slot, the original notice can still show.
       const alarm = world.banner;
@@ -577,7 +580,6 @@ export class HudView {
       }
     }
 
-    const aiVisible = Boolean(world.state === 'playing' && world.aiEnabled);
     if (this.elAiBadge) {
       const showAiBadge = (world.state === 'playing' || world.state === 'paused') && (world.aiEnabled || world.usedAIThisRun);
       const badgeMode = !showAiBadge ? 'hidden' : world.aiEnabled ? 'live' : 'takeover';
@@ -615,11 +617,17 @@ export class HudView {
     const hideReason = !aiVisible || isDead;
     if (this.elAiReason && this.elAiReason.hidden !== hideReason) this.elAiReason.hidden = hideReason;
     if (aiVisible) {
-      const reasonStr = world.aiPlan?.reason || '随兵推塔';
+      const reasonStr = world.aiPlan?.reason || '选择目标';
       const stanceStr = AI_STANCE_LABELS[world.aiStance] || AI_STANCE_LABELS.balanced;
       if (this.elAiReason && c.aiReason !== reasonStr) {
         c.aiReason = reasonStr;
-        this.elAiReason.textContent = 'AI · ' + reasonStr;
+        // Keep the lane and tower together on the narrowest docks.
+        if (reasonStr.length > 4 && this.doc) {
+          const split = Math.max(2, reasonStr.length - 4);
+          this.elAiReason.replaceChildren(reasonStr.slice(0, split), this.doc.createElement('wbr'), reasonStr.slice(split));
+        } else {
+          this.elAiReason.textContent = reasonStr;
+        }
       }
       if (this.elBtnAiStance && c.aiStance !== stanceStr) {
         c.aiStance = stanceStr;

@@ -539,9 +539,11 @@ test('the first visible wave draws a guard off a contested boss before hitting e
     assert.equal(base.underAttackCd, 0);
     assert.deepEqual(guards(), [first]);
     const target = plan(first);
+    assert.equal(target.label, '清理兵线');
     assert.ok(w.minions.some(m => m.x === target.x && m.y === target.y));
     assert.ok(defenders.slice(1).every(m => plan(m).kind === 'neutral_boss'));
     Object.assign(foes[0], position(666, 2134));
+    assert.equal(plan(first).label, '拦截来敌');
     assert.deepEqual(guards(), [first, second]);
     Object.assign(foes[1], position(591, 2190));
     assert.deepEqual(guards(), [first, second, third]);
@@ -571,6 +573,7 @@ test('relief respects wall cover and counts manual allies only when actually at 
     assert.deepEqual(guards(), [player]);
     assert.equal(plan(player).x, base.x);
     assert.equal(plan(player).y, base.y);
+    assert.equal(plan(player).label, '赶回高地');
     base.underAttackCd = 0;
     w.obstacles = [];
     w.aiEnabled = false;

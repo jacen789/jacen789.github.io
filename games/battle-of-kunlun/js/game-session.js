@@ -319,7 +319,7 @@ export function measureTopBarClearance(app) {
   };
   const map = box(bar.querySelector('#minimap-space'));
   const score = box(bar.querySelector(app.practice ? '#practice' : '#hud-strip'));
-  if (app.hud) app.hud.objectiveVisible = Boolean(box(app.hud.elGoal));
+  if (app.hud) app.hud.objectiveVisible = Boolean(box(app.hud.elGoal?.parentElement));
   const notice = score && {
     x: score.x, y: score.y + score.h, h: 22 * sy,
     w: Math.max(score.w, Math.min(234, rect.width * 0.32) * sx),

@@ -119,7 +119,7 @@ export function stepGuestAutoAI(ctrl, world, match) {
     const plan = world.ai.decideForMech(world, me, { recomputeSteer: true });
     world.aiPlan = plan;
     if (num(plan.angle)) me.targetAngle = plan.angle;
-    me.moveThrottle = 1;
+    me.moveThrottle = plan.throttle ?? 1;
     if (plan.skill1 && (me.skillCooldowns[0] || 0) <= 0) ctrl.triggerSkill(0, plan.skillAim1 ?? null);
     if (plan.skill2 && (me.skillCooldowns[1] || 0) <= 0) ctrl.triggerSkill(1, plan.skillAim2 ?? null);
     if (plan.phase && (me.skillCooldowns[2] || 0) <= 0) ctrl.triggerSkill(2, plan.ultAim ?? null);

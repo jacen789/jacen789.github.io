@@ -208,6 +208,51 @@ test('an exposed jade calls visible defenders before the first hit, without reve
   }
 });
 
+test('auto play explains its own plan once, keeping tower locks and home warnings above', () => {
+  for (const team of [0, 1]) {
+    const world = new SimulationWorld();
+    const pilot = world.startSolo({ heroIdx: 18, team });
+    const hud = new HudView(null);
+    hud.elGoal = {};
+    hud.elAiReason = {};
+    hud.elClock = {};
+    hud.objectiveVisible = true;
+    function read() {
+      hud.syncHUD(world);
+      return hud.elGoal.textContent;
+    }
+    const route = read();
+    assert.ok(route.includes('外塔'));
+    const home = world.structures.find(s => s.kind === 'base' && s.team === team);
+    const threat = world.structures.find(s => s.kind === 'turret' && s.team !== team);
+    world.aiEnabled = true;
+    assert.equal(read(), '');
+    assert.equal(hud.elAiReason.textContent, '选择目标');
+    world.aiPlan = { reason: '争夺烛龙' };
+    world.simTime = 50;
+    assert.equal(read(), '');
+    assert.equal(hud.elClock.textContent, '00:50');
+    assert.equal(hud.elAiReason.textContent, '争夺烛龙');
+    assert.equal(hud.elAiReason.hidden, false);
+    home.underAttackCd = 1;
+    showStructureEvent(world, home, 'siege');
+    assert.equal(read(), '守住灵玉');
+    assert.equal(hud.inlineSiege, world.banner);
+    threat.lockedTargetId = pilot.id;
+    assert.equal(read(), '红线锁定');
+    assert.equal(hud.inlineSiege, null);
+    threat.lockedTargetId = null;
+    home.underAttackCd = 0;
+    assert.equal(read(), '');
+    pilot.dead = true;
+    assert.equal(read(), '查看战绩');
+    pilot.dead = false;
+    world.aiEnabled = false;
+    assert.equal(read(), route);
+    assert.equal(hud.elAiReason.hidden, true);
+  }
+});
+
 test('the score folds only its own siege notice and the canvas keeps distinct threats', () => {
   for (const team of [0, 1]) {
     const world = new SimulationWorld();

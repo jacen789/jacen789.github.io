@@ -99,6 +99,7 @@
     white-space: nowrap;
   }
   #hud-clock { color: #ecf5f7; font-size: 12px; font-variant-numeric: tabular-nums }
+  #hud-clock:has(+ #hud-objective:empty) { font-size: 14px; line-height: 28px }
   #hud-objective { color: inherit; overflow: hidden; text-overflow: ellipsis }
   #hud-objective.urgent { color: #ffaba3; font-weight: 800 }
   .hud-base-row { display: flex; gap: 4px; min-width: 0 }
@@ -370,6 +371,7 @@
     color: #fff9ee;
   }
   #hud-ai-reason { text-align: center; color: #ffe4a8 }
+  #hud-ai-reason::before { content: 'AI · ' }
   .hero-bar-dot { flex: none; width: 7px; height: 7px; border-radius: 50% }
   .hero-tier-badge, .hero-len-pill { font-size: 10px }
   .hero-tier-badge { flex: none; color: #ffdd95; font-weight: 800 }
@@ -436,6 +438,7 @@
   @container dock (width < 178px) {
     .battle-dock .dock-action { width: 50px; font-size: 11px }
     #assist-detail { display: none }
+    .hud-hero-bar:has(#hud-ai-reason:not([hidden])) { padding-block: 2px }
     .hud-hero-bar { padding-inline: 1px }
   }
   @container life (width < 203px) {
@@ -448,9 +451,15 @@
   @container life (width < 126px) {
     .hero-len-pill > span { display: none }
   }
+  @container life (width < 112px) {
+    #hud-ai-reason::before { content: none }
+  }
   @container life (width < 96px) {
-    .hero-bar-right, #hud-ai-reason { display: none }
+    .hero-bar-right { display: none }
     .hud-hp-text { font-size: 10px }
+  }
+  @container life (width < 78px) {
+    #hud-ai-reason { white-space: normal; word-break: keep-all; font-size: 10px; line-height: 11px }
   }
   @media (max-width: 1080px), (max-height: 620px), (pointer: coarse) {
     .top-actions > .icon-btn .btn-label { display: none }

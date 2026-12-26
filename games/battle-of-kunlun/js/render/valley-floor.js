@@ -88,22 +88,23 @@ function drawSurvey(ctx, world) {
   }
 }
 
-function drawHighGroundTerraces(ctx, inView, team) {
-  const corners = [
-    { x: 0, y: WORLD_H, start: -Math.PI * 0.485, end: -Math.PI * 0.015, ally: team === 0 },
-    { x: WORLD_W, y: 0, start: Math.PI * 0.515, end: Math.PI * 0.985, ally: team === 1 },
-  ];
+// The deck is already facing the local player on both clients.
+const TERRACES = [
+  { x: 0, y: WORLD_H, start: -Math.PI * 0.485, end: -Math.PI * 0.015, line: '#7ee7ff5c' },
+  { x: WORLD_W, y: 0, start: Math.PI * 0.515, end: Math.PI * 0.985, line: '#ff98855c' },
+];
+
+function drawHighGroundTerraces(ctx, inView) {
   ctx.save();
-  for (const c of corners) {
+  for (const c of TERRACES) {
     if (!inView(c.x ? WORLD_W - 680 : 680, c.y ? WORLD_H - 680 : 680, 560)) continue;
-    const tone = c.ally ? '#7ee7ff' : '#ff9885';
     ctx.strokeStyle = '#081b2496';
     ctx.lineWidth = 13;
     ctx.beginPath();
     ctx.arc(c.x, c.y, 960, c.start, c.end);
     ctx.stroke();
 
-    ctx.strokeStyle = tone + '5c';
+    ctx.strokeStyle = c.line;
     ctx.lineWidth = 3.2;
     ctx.beginPath();
     ctx.arc(c.x, c.y, 960, c.start, c.end);
@@ -160,7 +161,7 @@ function drawCampTerritoryRings(ctx, w, inView) {
 }
 
 export function drawArenaDeck(ctx, w, view) {
-  const { inView, team, time } = view;
+  const { inView, time } = view;
   const margin = VALLEY_MARGIN;
   const sheet = terrainSheet();
   ctx.save();
@@ -171,7 +172,7 @@ export function drawArenaDeck(ctx, w, view) {
   } else {
     drawSurvey(ctx, w);
   }
-  drawHighGroundTerraces(ctx, inView, team);
+  drawHighGroundTerraces(ctx, inView);
   drawCampTerritoryRings(ctx, w, inView);
   if (inView(1400, 1400, 158)) drawFord(ctx, time);
   if (time) {

@@ -853,7 +853,10 @@ test('MOBA AI defends threatened Base first and routes around capsule walls', ()
   local.y = 1600;
   local.hp = local.maxHp;
   const defPlan = world.ai.decideForMech(world, local, { recomputeSteer: true });
-  assert.ok(defPlan.reason.includes('守') || defPlan.reason.includes('基地'), `expected Base defense plan, got "${defPlan.reason}"`);
+  assert.equal(defPlan.target.kind, 'defend_base');
+  assert.equal(defPlan.target.x, invader.x);
+  assert.equal(defPlan.target.y, invader.y);
+  assert.equal(defPlan.reason, '拦截来敌');
 
   // Capsule wall directly between hero and target induces non-blocked detour steer
   const wall = ARENA_OBSTACLES[0];
