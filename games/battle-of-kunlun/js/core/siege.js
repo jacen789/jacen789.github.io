@@ -86,6 +86,22 @@ export function clearStructureShot(world, unit, target, attack, pierce = attack.
   return shotEnd(world, start, angle, Math.hypot(dx, dy), radius, pierce, 12, unit.team).obstacle === target;
 }
 
+// A visible defender is fair game while the wave catches up. Test the
+// run to our firing position, not the defender's feet. A ranged fighter
+// may harass across the rim without following the target under the tower.
+export function canTradeOutside(world, unit, target, reach) {
+  const dx = target.x - unit.x, dy = target.y - unit.y;
+  const step = Math.max(0, 1 - reach / Math.max(1, Math.hypot(dx, dy)));
+  const x = unit.x + dx * step, y = unit.y + dy * step;
+  for (const s of world.structures || []) {
+    if (s.kind !== 'turret' || s.destroyed || s.team === unit.team) continue;
+    const limit = s.attackRange + HEAD_R;
+    if (pointToSegmentDistSq(s.x, s.y, unit.x, unit.y, x, y) > limit * limit) continue;
+    if (s.lockedTargetId === unit.id || !towerCover(world, s)) return false;
+  }
+  return true;
+}
+
 const WAIT_MARGIN = 66;
 export const TOWER_APPROACH_RANGE = 520;
 

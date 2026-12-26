@@ -1,8 +1,10 @@
 import { hiddenFrom } from '../core/team-sight.js';
-import { canTargetStructure, clearStructureShot, hasSiegeWave, towerApproach, waitForCover } from '../core/siege.js';
+import { canTradeOutside, canTargetStructure, clearStructureShot, hasSiegeWave, towerApproach, waitForCover } from '../core/siege.js';
 import { closestLane, laneWaypoint } from '../core/lanes.js';
+import { leaveLastHit } from './team-play.js';
 import { damageMinion, nearestMinion, pushMinion, pushNeutral } from './minions.js';
-import { battleGoal, inFangRing, isAssisted, STAR_HITS } from '../core/battle-guide.js';
+import { settleFooting } from '../core/footing.js';
+import { battleGoal, openingHunt, inFangRing, isAssisted, STAR_HITS } from '../core/battle-guide.js';
 import { lineBlockedByWalls } from '../core/math.js';
 import { getHeroRole } from '../core/roster.js';
 import { phaseThroughAngle } from '../core/skill-targeting.js';
@@ -16,14 +18,15 @@ import { damageMech } from './damage.js';
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 export function deployAtTowers(world) {
-  // Split the team around the eaves. Both sides use the same formation,
-  // rotated 180 degrees. Preserve the pilot's original 110-unit start.
-  const slots = [[-20, Math.sqrt(110 ** 2 - 20 ** 2)], [112, -148], [112, 148]];
-  const count = [0, 0];
+  // Leave the wave a path, with the escort one step behind the archer.
   for (const unit of world.mechs) {
-    const [advance, offset] = unit.lane === 'mid' ? slots[count[unit.team]++] : [112, 0];
-    const anchor = getTeamTurret(world, unit.team, unit.lane);
-    deployInLane(unit, anchor, advance, offset);
+    const hunt = openingHunt(unit);
+    const anchor = hunt || getTeamTurret(world, unit.team, unit.lane);
+    if (hunt) deployInLane(unit, anchor, -203, 0);
+    else if (unit.role === 'support') deployInLane(unit, anchor, -66, -88);
+    else if (unit.lane === 'mid') deployInLane(unit, anchor, -20, Math.sqrt(110 ** 2 - 20 ** 2));
+    else deployInLane(unit, anchor, 66, 88);
+    settleFooting(world, unit);
   }
 }
 
@@ -96,7 +99,7 @@ function targets(world, unit, cfg, phasing) {
   const clear = s => cfg.wallPierce || !lineBlockedByWalls(unit.x, unit.y, s.x, s.y, world.obstacles);
   let prey = null, reach = cfg.range + 95;
   let threat = null;
-  let closest = cfg.range + 95;
+  let closest = cfg.range + (unit.following ? 215 : 95);
   for (const s of world.mechs) {
     if (unit.team === s.team || isMechIntangible(s) || hiddenFrom(world, s, unit.team)) continue;
     const gap = distance(unit, s);
@@ -115,12 +118,14 @@ function targets(world, unit, cfg, phasing) {
   const building = tower && inReach(tower) ? tower : world.structures.find(inReach);
   if (!building && closest >= cfg.range) {
     const soldier = nearestMinion(world, unit, cfg.range);
-    if (soldier) return { threat: soldier, closest: distance(unit, soldier), building, prey };
+    if (soldier && !leaveLastHit(world, unit, soldier)) return { threat: soldier, closest: distance(unit, soldier), building, prey };
     if (unit.following) {
+      const hunt = !unit.moveThrottle && world.simTime < 18 && !unit.deaths && openingHunt(unit);
       for (const camp of world.neutrals || []) {
-        if (!camp || !camp.alive || camp.aggroTargetId !== unit.id || world.hasSight?.(unit.team, camp) === false) continue;
+        if (!camp?.alive || (camp.aggroTargetId !== unit.id && camp.id !== hunt?.id) ||
+            world.hasSight?.(unit.team, camp) === false) continue;
         const gap = distance(unit, camp);
-        if (gap <= cfg.range + (camp.r || 26) && clear(camp)) {
+        if (gap <= (camp.id === hunt?.id ? 320 : cfg.range + (camp.r || 26)) && clear(camp)) {
           return { threat: camp, closest: gap, building, prey };
         }
       }
@@ -205,7 +210,11 @@ export function assistPilot(world, unit, dt) {
     : isCampThreat
       ? Math.min((threat.leashDist || 260) - 55, cfg.range * .56)
       : cfg.range * .56;
-  if (wait && !(!cfg.melee && threat && closest < kiteFloor && !wait.throttle)) return wait;
+  if (wait) {
+    const canKite = !cfg.melee && threat && closest < kiteFloor;
+    const canTrade = threat?.body && canTradeOutside(world, unit, threat, cfg.range * .84);
+    if (wait.throttle || !(canKite || canTrade)) return wait;
+  }
   // Dijiang dances closer than the three longer-range supports. Leave
   // room to rescue a teammate, and never spend the skill for the pilot.
   if (companion && !building && closest > kiteFloor && !(getTeamBase(world, unit.team)?.underAttackCd > 0)) {

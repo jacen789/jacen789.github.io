@@ -1,0 +1,104 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { battleGoal, openingHunt } from '../js/core/battle-guide.js';
+import { canTradeOutside } from '../js/core/siege.js';
+import { SimulationWorld } from '../js/engine/world.js';
+import { getTeamTurret } from '../js/engine/objectives.js';
+import { assistPilot } from '../js/engine/solo-assist.js';
+import { leaveLastHit } from '../js/engine/team-play.js';
+
+test('all ten human seats see their own lane on the mirrored map, with no forced movement', () => {
+  const players = [2, 1, 0, 4, 3, 6, 8, 9, 5, 7].map((heroIdx, id) => ({ heroIdx, id, team: Number(id >= 5) }));
+  const world = new SimulationWorld();
+  world.startMultiplayer({ players });
+  assert.equal(world.mechs.length, 10);
+  const labels = ['上路对抗', '下路发育', '下路护射', '中路清线', '打野狌狌',
+    '下路对抗', '上路发育', '上路护射', '中路清线', '打野狌狌'];
+  for (const m of world.mechs) {
+    const input = { ...m.input };
+    const goal = battleGoal(world.structures, m, world);
+    assert.equal(goal.label, labels[m.playerId]);
+    assert.equal(goal.target, openingHunt(m) || getTeamTurret(world, m.team, m.lane));
+    assert.deepEqual(m.input, input);
+    assert.equal(m.moveThrottle, 0);
+  }
+  world.simTime = 20;
+  for (const m of world.mechs) assert.ok(!labels.includes(battleGoal(world.structures, m, world).label));
+});
+
+test('opening hunters scout their own camp and never track an unseen animal leaving the lair', () => {
+  for (const team of [0, 1]) {
+    const w = new SimulationWorld();
+    const pilot = w.startSolo({ team, heroIdx: 7, aiEnabled: true });
+    const home = openingHunt(pilot);
+    const camp = w.neutrals.find(c => c.id === home.id);
+    Object.assign(camp, { x: camp.x + 80, y: camp.y - 30, aggroTargetId: 'other' });
+    const { target } = w.ai.decideForMech(w, pilot);
+    assert.equal(target.kind, 'neutral_buff');
+    assert.deepEqual([target.x, target.y], [home.x, home.y]);
+    for (const ally of w.mechs.filter(m => m.team === team && m !== pilot)) {
+      assert.ok(!w.ai.decideForMech(w, ally).target.kind.startsWith('neutral'));
+    }
+  }
+});
+
+test('a support yields last hits only when the shooter can take them', () => {
+  const w = new SimulationWorld();
+  const pilot = w.startSolo({ heroIdx: 9, aiEnabled: true });
+  const shooter = w.mechs.find(m => m.role === 'marksman' && m.team === pilot.team);
+  Object.assign(pilot, { x: 1750, y: 1815 });
+  Object.assign(shooter, { x: 1700, y: 1870 });
+  const soldier = { x: 1810, y: 1760, hp: 13, alive: true, team: 1 - pilot.team, lane: 'mid' };
+  w.minions = [soldier];
+  assert.ok(leaveLastHit(w, pilot, soldier));
+  assert.equal(w.ai.decideForMech(w, pilot).attack, false);
+  assert.equal(w.ai.decideForMech(w, shooter).attack, true);
+  shooter.hp = 2;
+  assert.equal(w.ai.decideForMech(w, pilot).attack, true);
+  shooter.hp = shooter.maxHp;
+  shooter.x -= 550;
+  assert.equal(leaveLastHit(w, pilot, soldier), false);
+  shooter.x += 550;
+  soldier.hp = 65;
+  assert.equal(leaveLastHit(w, pilot, soldier), false);
+});
+
+test('after mid falls both pilots engage a visible defender before a new wave, without diving', () => {
+  for (const team of [0, 1]) {
+    const w = new SimulationWorld();
+    const me = w.startSolo({ heroIdx: 4, team, assist: true });
+    const enemy = w.mechs.find(m => m.team !== team && m.role === 'mage');
+    w.mechs = [me, enemy];
+    w.minions = [];
+    w.neutrals = [];
+    w.obstacles = [];
+    w.simTime = 60;
+    const lost = getTeamTurret(w, 1 - team);
+    Object.assign(lost, { destroyed: true, hp: 0, combatDelay: 2 });
+    const inner = getTeamTurret(w, 1 - team);
+    const sign = 1 - 2 * team;
+    const place = (unit, along, side) => Object.assign(unit, {
+      x: inner.x + sign * (side - along) * Math.SQRT1_2,
+      y: inner.y + sign * (side + along) * Math.SQRT1_2,
+      spawnProtectTimer: 0, moveThrottle: 0, combatDelay: 0,
+    });
+    place(me, inner.attackRange + 54, 0);
+    place(enemy, inner.attackRange + 135, 386);
+    assert.ok(w.hasSight(team, enemy));
+    assert.equal(battleGoal(w.structures, me, w).label, '塔外交锋');
+    const plan = w.ai.decideForMech(w, me);
+    assert.equal(plan.target.kind, 'intercept');
+    assert.ok(plan.throttle > 0);
+    assert.ok(canTradeOutside(w, me, enemy, 260));
+    me.autoFollow = true;
+    assert.ok(assistPilot(w, me, .1).throttle > 0);
+    place(enemy, inner.attackRange + 70, 230);
+    assert.ok(w.ai.decideForMech(w, me).attack);
+    assert.ok(w.ai.decideForMech(w, enemy).attack);
+    place(enemy, 0, 80);
+    assert.equal(canTradeOutside(w, me, enemy, 100), false);
+    w.hasSight = () => false;
+    assert.notEqual(battleGoal(w.structures, me, w).label, '塔外交锋');
+    assert.notEqual(w.ai.decideForMech(w, me).target.kind, 'intercept');
+  }
+});

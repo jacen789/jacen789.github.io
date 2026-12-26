@@ -23,7 +23,8 @@ import {
 } from '../core/math.js';
 import { phaseThroughAngle } from '../core/skill-targeting.js';
 import { getTeamBase, getTeamTurret } from './objectives.js';
-import { breachedLane, escortSoldier, guardDistanceSq, leaveCampToAlly, visibleApproachingWave } from '../core/battle-guide.js';
+import { activeLane, contestLane, lanePressure, meetWave, supportShooter } from './team-play.js';
+import { openingHunt, breachedLane, escortSoldier, guardDistanceSq, leaveCampToAlly, visibleApproachingWave } from '../core/battle-guide.js';
 import { structureSight } from '../core/team-sight.js';
 import { lanePoint, laneProjection, laneWaypoint, onTowerRoad } from '../core/lanes.js';
 
@@ -88,7 +89,7 @@ function defendJade(world, base, self, enemies, assigned, consider) {
   }, world.practice ? score : 1910);
 }
 
-function defendNextTower(world, self, assigned, consider) {
+function defendNextTower(world, self, enemies, assigned, consider) {
   const structures = world.structures || [];
   for (const tower of structures) {
     if (tower.team !== self.team || tower.kind !== 'turret' || tower.role === 'outer' ||
@@ -103,11 +104,13 @@ function defendNextTower(world, self, assigned, consider) {
     if (!assignGuards(world, self, tower, assigned)) continue;
     // A breached gate tells us where to regroup, never where an unseen
     // enemy went. The jade and the tower beat even a contested boss.
-    const target = wave || tower;
+    const raider = enemies.find(m => !m.intangible &&
+      Math.hypot(m.x - tower.x, m.y - tower.y) < tower.attackRange + 120);
+    const target = raider || wave || tower;
     consider({
       x: target.x, y: target.y, dist: Math.hypot(self.x - target.x, self.y - target.y),
       kind: 'defend_tower', label: '回防' + laneName(tower.lane, self.team),
-    }, 1900);
+    }, raider || wave || tower.underAttackCd > 0 ? 1900 : 1190);
     return;
   }
 }
@@ -158,7 +161,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
 
   const assigned = [];
   if (myBase && !myBase.destroyed) defendJade(snapshot, myBase, self, enemies, assigned, consider);
-  if (!snapshot.practice && selfHpPct > .28 && !assigned.includes(self)) defendNextTower(snapshot, self, assigned, consider);
+  if (!snapshot.practice && selfHpPct > .28 && !assigned.includes(self)) defendNextTower(snapshot, self, enemies, assigned, consider);
 
   const myFountain = ARENA_FOUNTAINS?.[selfTeam];
   const retreatHp = stance === 'aggressive' ? 0.24 : stance === 'defensive' ? 0.46 : 0.32;
@@ -184,7 +187,15 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   const breached = breachedLane(snapshot.structures, enemyTeam);
   const enemyBase = getTeamBase(snapshot, enemyTeam);
   const escort = selfHpPct > retreatHp ? escortSoldier(snapshot, self) : null;
-  const lane = escort?.lane || self.lane || 'mid';
+  const lane = escort?.lane || activeLane(snapshot, self);
+  const pressure = lanePressure(snapshot, self, lane);
+  const healthy = selfHpPct >= retreatHp;
+  const hunter = role === 'assassin';
+  const homeCamp = openingHunt(self);
+  const opening = homeCamp && snapshot.simTime < 18 && !self.deaths && !(self.redBuffTimer > 0);
+  if (!snapshot.practice && healthy && role === 'support' && !pressure) {
+    supportShooter(snapshot, self, threats.allies, consider);
+  }
   const defend = getTeamTurret(snapshot, selfTeam, lane);
   if (defend?.underAttackCd > 0 && (snapshot.practice || defend.role === 'outer') && selfHpPct > .28) {
     const gap = Math.hypot(hx - defend.x, hy - defend.y);
@@ -240,8 +251,15 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
         pointToSegmentDistSq(s.x, s.y, hx, hy, tx, ty) < (s.attackRange + HEAD_R) ** 2);
     }
     const supported = hasSiegeWave(snapshot, siegeObj);
-    const siegeScore = pushBonus - Math.min(ds, 1050) * .22 + (supported ? 260 : 0);
-    const approach = towerApproach(snapshot, siegeObj, self);
+    const idleTower = siegeObj.kind === 'turret' && !supported && !escort;
+    const siegeScore = (idleTower ? Math.min(pushBonus, 1160) : pushBonus) -
+      Math.min(ds, 1050) * .22 + (supported ? 260 : 0);
+    if (idleTower && healthy && !pressure && !snapshot.practice) meetWave(snapshot, self, siegeObj, ds, consider);
+    // A side-lane spawn can be a few steps outside the road. Guide the
+    // first bend via the friendly line before routing across the jungle.
+    const leavingHome = lane !== 'mid' && siegeObj.lane && !snapshot.practice && myFountain &&
+      Math.hypot(myFountain.x - self.x, myFountain.y - self.y) < 740;
+    const approach = leavingHome ? null : towerApproach(snapshot, siegeObj, self);
     let waypoint = approach ?? (siegeObj.lane && ds > TOWER_APPROACH_RANGE ? laneWaypoint(self, siegeObj) : null);
     // A firing circle also covers the jungle. Step onto the nearer end
     // of the road before settling into ranged attack distance.
@@ -297,18 +315,18 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     const camp = neutrals[i];
     if (!camp) continue;
     const isBoss = camp.kind === 'tyrant' || camp.kind === 'overlord';
+    const firstHunt = opening && homeCamp.id === camp.id;
     if (snapshot.hasSight?.(selfTeam, camp) === false) {
       // Route to a known landmark. No tracking a displaced monster or
       // reacting to its health, attack or aggro across the mountains.
       const x = camp.homeX ?? camp.x, y = camp.homeY ?? camp.y;
       const dist = Math.hypot(x - hx, y - hy);
-      if (isBoss && camp.alive && selfHpPct >= .45) {
+      if (isBoss && camp.alive && selfHpPct >= .45 && (hunter || snapshot.practice)) {
         const support = threats.allies.filter(a => Math.hypot(a.x - x, a.y - y) < 520).length;
         consider({ x, y, dist, kind: 'neutral_boss', label: '探查' + camp.name },
           1040 + support * 130 + (selfHpPct > .65 ? 85 : -90) - dist * .26);
-      } else if (camp.kind === self.openingCamp && snapshot.simTime < 18 && dist < 1100 &&
-                 snapshot.hasSight(selfTeam, { x, y }) === false) {
-        consider({ x, y, dist, kind: 'neutral_buff', label: '探查' + camp.name }, 1140 - dist * .34);
+      } else if (firstHunt && snapshot.hasSight(selfTeam, { x, y }) === false) {
+        consider({ x, y, dist, kind: 'neutral_buff', label: '探查' + camp.name }, 1360 - dist * .1);
       }
       continue;
     }
@@ -319,6 +337,8 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
       if (camp.aoeWindup > 0 && dc < (camp.aoeRadius || 185) + 32) continue;
       const alliesNear = threats.allies.filter((a) => Math.hypot(a.x - camp.x, a.y - camp.y) < 520).length;
       const engaged = camp.aggroTargetId != null ? 240 : 0;
+      if (!snapshot.practice && !hunter && camp.aggroTargetId !== self.id &&
+          (pressure || dc > 830 || !(engaged || alliesNear && dc < 520))) continue;
       const bossScore = 1040 + alliesNear * 130 + engaged + (selfHpPct > 0.65 ? 85 : -90) - dc * 0.26;
       if (!primaryNeutral || bossScore > 900) primaryNeutral = camp;
       const stand = campStandPoint(camp, dc, true);
@@ -334,14 +354,15 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
         },
         bossScore
       );
-    } else if (dc < (camp.kind === self.openingCamp ? 1100 : 650)) {
-      if (snapshot.simTime < 18 && camp.kind !== self.openingCamp && camp.aggroTargetId !== self.id) continue;
+    } else if (firstHunt || dc < (hunter ? 950 : 650)) {
+      if (!snapshot.practice && !firstHunt && camp.aggroTargetId !== self.id &&
+          (snapshot.simTime < 18 || (!hunter && (pressure || dc > 360)))) continue;
       if (leaveCampToAlly(camp, self)) continue;
       const needsBlue = camp.kind === 'blue_buff' && (self.blueBuffTimer || 0) < 4 && (role === 'mage' || role === 'support' || totalCd >= 5);
       const needsRed = camp.kind === 'red_buff' && (self.redBuffTimer || 0) < 4 && (role === 'marksman' || role === 'assassin' || role === 'warrior');
       const alreadyHas = (camp.kind === 'blue_buff' && (self.blueBuffTimer || 0) > 6) || (camp.kind === 'red_buff' && (self.redBuffTimer || 0) > 6);
       const campBonus = (needsBlue || needsRed) ? 260 : alreadyHas ? -280 : 120;
-      const score = 880 + campBonus + (camp.aggroTargetId === self.id ? 260 : 0) - dc * 0.34;
+      const score = firstHunt ? 1360 - dc * .1 : (hunter ? 1040 : 830) + campBonus + (camp.aggroTargetId === self.id ? 260 : 0) - dc * 0.34;
       if (!primaryNeutral && dc < 420) primaryNeutral = camp;
       const stand = campStandPoint(camp, dc, false);
       consider(
@@ -360,44 +381,8 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   }
 
   const chaseBias = stance === 'aggressive' ? 160 : stance === 'defensive' ? -160 : 0;
-  for (let i = 0; i < enemies.length; i++) {
-    const en = enemies[i];
-    if (en.dist > 820 || en.intangible) continue;
-    const leadDist = (en.speed ?? 175) < 10 ? 0 : 105;
-    let ix = clamp(en.x + Math.cos(en.angle) * leadDist, 80, worldW - 80);
-    let iy = clamp(en.y + Math.sin(en.angle) * leadDist, 80, worldH - 80);
-    const idealHeroDist = aaCfg.range * 0.78;
-    const minHeroDist = aaCfg.range * 0.54;
-    if (isRanged && (aaWallPierce || !lineBlockedByWalls(hx, hy, en.x, en.y, obstacles))) {
-      const angFromOpp = en.dist > 1e-3 ? Math.atan2(hy - en.y, hx - en.x) : normalizeAngle((self.angle || 0) + Math.PI);
-      ix = clamp(en.x + Math.cos(angFromOpp) * idealHeroDist, 80, worldW - 80);
-      iy = clamp(en.y + Math.sin(angFromOpp) * idealHeroDist, 80, worldH - 80);
-    }
-    const dInter = Math.hypot(ix - hx, iy - hy);
-    const lowHpBonus = en.hpPct < 0.45 ? 420 * (1 - en.hpPct) : (en.len <= 5 ? 210 : 0);
-    const frozenBonus = en.frosted ? 190 : 0;
-    const ghostHunt = (self.ghostTimer || 0) > 0 ? 480 : 0;
-    const warBonus = role !== 'support' && ((self.frenzyTimer || 0) > 0 || (self.pulseTimer || 0) > 0 || (self.shieldTimer || 0) > 0) ? 220 : 0;
-    let score = 580 + lowHpBonus + frozenBonus + ghostHunt + warBonus + chaseBias - dInter * 0.44;
-    if (role === 'marksman') {
-      score = en.dist < minHeroDist ? -999 : 600 + lowHpBonus + frozenBonus + chaseBias * 0.6 - Math.abs(en.dist - idealHeroDist) * 0.45;
-    } else if (role === 'mage') {
-      score = en.dist < minHeroDist ? -750 : 590 + lowHpBonus + frozenBonus + chaseBias * 0.65 - Math.abs(en.dist - idealHeroDist) * 0.42;
-    } else if (role === 'support') {
-      score = en.dist < minHeroDist ? -600 : 460 + lowHpBonus * 0.7 + frozenBonus * 0.7 + chaseBias * 0.5 - Math.abs(en.dist - idealHeroDist) * 0.55;
-    } else if (isRanged) {
-      score = en.dist < minHeroDist && en.hpPct > 0.30 ? -420 : score - Math.abs(en.dist - idealHeroDist) * 0.32;
-    }
-    consider(
-      {
-        x: ix,
-        y: iy,
-        dist: dInter,
-        kind: 'intercept',
-        label: ghostHunt > 0 ? '幽影穿敌' : lowHpBonus > 0 ? '收割残血' : '正面交战',
-      },
-      score
-    );
+  if (healthy || ghostPhasing) {
+    contestLane(snapshot, self, threats, aaCfg, aaWallPierce, selfHpPct, pressure, chaseBias, consider);
   }
 
   const bushes = snapshot.bushes;

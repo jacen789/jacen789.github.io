@@ -141,6 +141,9 @@ export function createMech({
     coreMod: normCoreMod,
     ownSkill: hero.skill,
     role: hero.role,
+    // Opponents share a physical lane. Only its name changes on rotation.
+    lane: hero.role === 'warrior' ? 'top' : ['marksman', 'support'].includes(hero.role) ? 'bottom' : 'mid',
+    openingCamp: hero.role === 'assassin' ? 'red_buff' : null,
     skin: hero,
 
     x,

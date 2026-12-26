@@ -3,7 +3,6 @@ import {
   BEAST_SPACING,
   HERO_ROSTER,
   MAX_MECH_LENGTH,
-  viewLane,
   TEAM_RED,
 } from '../core/constants.js';
 import { settleFooting } from '../core/footing.js';
@@ -143,26 +142,6 @@ export function syncArenaRoster(world) {
     bot.dirY = Math.sin(pt.angle);
     settleFooting(world, bot);
     world.mechs.push(bot);
-  }
-
-  // Keep the pilot free to change lanes. Send one bot down each flank,
-  // favouring a bruiser up top and a ranged hero at the bottom.
-  for (const team of [0, 1]) {
-    const allies = world.mechs.filter(m => m.team === team);
-    for (const m of allies) {
-      m.lane = 'mid';
-      m.openingCamp = null;
-    }
-    for (const [lane, role] of [['top', 'warrior'], ['bottom', 'marksman']]) {
-      const available = allies.filter(m => m.kind === 'bot' && m.lane === 'mid');
-      const guard = available.find(m => m.role === role) || available[available.length - 1];
-      if (guard) guard.lane = viewLane(lane, team);
-    }
-    // One opening hunter, leaving the other camp for the player. A lane
-    // guard never abandons the first wave for a buff on the other road.
-    const center = allies.filter(m => m.kind === 'bot' && m.lane === 'mid');
-    const hunter = center.find(m => m.role === 'assassin') || center[0];
-    if (hunter) hunter.openingCamp = hunter.role === 'assassin' ? 'red_buff' : 'blue_buff';
   }
 }
 

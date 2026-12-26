@@ -64,7 +64,7 @@ test('the follow control hides on defeat and returns on the first frame after re
 test('assisted pilots begin near their own tower on either team and wait for a gesture', () => {
   for (const team of [0, 1]) {
     const { w, p } = solo({ team });
-    const tower = getTeamTurret(w, team);
+    const tower = getTeamTurret(w, team, p.lane);
     assert.ok(Math.abs(Math.hypot(tower.x - p.x, tower.y - p.y) - 110) < .01);
     assert.equal(assistPilot(w, p, .5), null);
     assert.equal(p.attackCd, 0);
@@ -157,7 +157,13 @@ test('low health gives one protected retreat per life, interrupted by manual mov
   w.setBasicAttackHold(true, p);
   const plan = assistPilot(w, p, .4);
   assert.ok(plan.throttle > 0 && p.recoverCd > 0);
-  assert.ok(Math.cos(plan.angle) < 0 && Math.sin(plan.angle) > 0);
+  // The safe path home may skirt a side tower. It must make
+  // progress towards our jade whichever lane this hero starts on.
+  const home = getTeamBase(w, p.team);
+  const gap = () => Math.hypot(home.x - p.x, home.y - p.y);
+  const before = gap();
+  for (let i = 0; i < 24; i++) w.simulate(1 / 30);
+  assert.ok(gap() + 65 < before);
   assert.match(assistPrompt(w, p, false), /正在撤回/);
   p.moveThrottle = 1;
   assert.equal(assistPilot(w, p, .1), null);
@@ -509,15 +515,24 @@ test('holding a ranged attack never retreats out of a contested ring, but manual
   }
 });
 
-test('each bot lineup covers both flanks and sends at most one opening hunter per side', () => {
-  for (let heroIdx = 0; heroIdx < 10; heroIdx++) {
-    const { w } = solo({ heroIdx });
-    for (const team of [0, 1]) {
-      const bots = w.mechs.filter(m => m.team === team && m.kind === 'bot');
-      for (const lane of ['top', 'bottom']) assert.equal(bots.filter(m => m.lane === lane).length, 1);
-      const hunters = bots.filter(m => m.openingCamp);
-      assert.equal(hunters.length, 1);
-      assert.equal(hunters[0].lane, 'mid');
+test('each lineup matches the opposing roles on the same roads, including a human in any seat', () => {
+  for (let heroIdx = 0; heroIdx < 20; heroIdx++) for (const team of [0, 1]) {
+    const { w, p } = solo({ heroIdx, team, waitForInput: true });
+    assert.equal(p.heroIdx, heroIdx);
+    for (const side of [0, 1]) {
+      const lineup = w.mechs.filter(m => m.team === side);
+      assert.equal(lineup.length, 5);
+      for (const m of lineup) {
+        const expected = { warrior: 'top', mage: 'mid', assassin: 'mid', marksman: 'bottom', support: 'bottom' };
+        assert.equal(m.lane, expected[m.role]);
+        assert.equal(m.openingCamp, m.role === 'assassin' ? 'red_buff' : null);
+        const anchor = m.openingCamp ? w.neutrals.find(c => c.id === 'red_buff_' + side)
+          : getTeamTurret(w, side, m.lane);
+        const gap = other => Math.hypot(m.x - other.x, m.y - other.y);
+        assert.ok(Math.abs(gap(anchor) - (m.openingCamp ? 203 : 110)) < .01);
+        assert.ok(!w.minions.some(u => gap(u) < u.r + 22));
+        assert.ok(!w.mechs.some(u => u !== m && gap(u) < 46));
+      }
     }
   }
 });

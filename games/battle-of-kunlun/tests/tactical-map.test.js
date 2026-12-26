@@ -182,6 +182,8 @@ test('weak flank warnings rotate, yield to the jade and tower lock and never red
     const outer = own.find(s => s.lane === 'top' && s.role === 'outer');
     const inner = own.find(s => s.lane === 'bottom' && s.role === 'inner');
     const base = own.find(s => s.kind === 'base');
+    assert.equal(goal().label, '中路清线');
+    w.simTime = 23;
     const attack = goal().target;
     outer.underAttackCd = 1;
     assert.equal(goal().target, attack);
@@ -265,6 +267,8 @@ test('auto play explains its own plan once, keeping tower locks and home warning
       hud.syncHUD(world);
       return hud.elGoal.textContent;
     }
+    assert.equal(read(), team ? '上路护射' : '下路护射');
+    world.simTime = 23;
     const route = read();
     assert.ok(route.includes('外塔'));
     const home = world.structures.find(s => s.kind === 'base' && s.team === team);

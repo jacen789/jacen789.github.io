@@ -1,4 +1,5 @@
 import { canTargetStructure, hasSiegeWave, waitForCover } from '../core/siege.js';
+import { leaveLastHit } from './team-play.js';
 import { nearestMinion } from './minions.js';
 import { canTravel, portalAt } from '../core/battle-guide.js';
 import {
@@ -182,7 +183,9 @@ export class ArenaAI {
       steerInfo = botState.cachedPlan;
     }
 
-    const skills = evaluateSkills(world, mech, steerInfo, threats, strat, mech.angle || 0, stance);
+    const focus = strat.target?.foe || strat.nearestOpp;
+    const combat = focus === strat.nearestOpp ? strat : { ...strat, nearestOpp: focus, nearestOppDist: focus.dist };
+    const skills = evaluateSkills(world, mech, steerInfo, threats, combat, mech.angle || 0, stance);
 
     let reason = strat.reason;
     if (steerInfo.straightDanger > 0 && steerInfo.danger === 0) {
@@ -196,9 +199,10 @@ export class ArenaAI {
     const hpRatio = mech.maxHp > 0 ? clamp((mech.hp ?? mech.maxHp) / mech.maxHp, 0, 1) : 1;
     const hidingLowHp = hpRatio < 0.30 && Boolean(world?.isMechStealthedFrom?.(mech, 1 - (mech.team ?? TEAM_BLUE)));
 
-    const oppVisible = Boolean(strat.nearestOpp && !strat.nearestOpp.intangible) &&
-      strat.nearestOppDist <= aaCfg.range * 0.98 &&
-      (aaPierceWalls || !lineBlockedByWalls(mech.x, mech.y, strat.nearestOpp.x, strat.nearestOpp.y, obstacles));
+    const canReach = en => en && !en.intangible && en.dist <= aaCfg.range * .98 &&
+      (aaPierceWalls || !lineBlockedByWalls(mech.x, mech.y, en.x, en.y, obstacles));
+    const opponent = canReach(focus) ? focus : threats.enemies.find(canReach);
+    const oppVisible = Boolean(opponent);
 
     const structInRange = Boolean(
       strat.primarySiegeStruct &&
@@ -214,33 +218,34 @@ export class ArenaAI {
       (aaPierceWalls || !lineBlockedByWalls(mech.x, mech.y, strat.target.campObj.x, strat.target.campObj.y, obstacles))
     );
 
-    const soldier = !oppVisible && !structInRange && nearestMinion(world, mech, aaCfg.range);
+    const minion = !oppVisible && !structInRange && nearestMinion(world, mech, aaCfg.range);
+    const soldier = minion && !leaveLastHit(world, mech, minion) && minion;
     const wantsAttack = !hidingLowHp && Boolean(oppVisible || structInRange || campInRange || soldier);
     const siegeWindow = structInRange && hasSiegeWave(world, strat.primarySiegeStruct) &&
-      (!oppVisible || strat.nearestOpp.hpPct > .28);
+      (!oppVisible || opponent.hpPct > .28);
     const primaryTarget = oppVisible && !siegeWindow
-      ? strat.nearestOpp
+      ? opponent
       : (structInRange ? strat.primarySiegeStruct : soldier || (campInRange ? strat.target.campObj : strat.nearestOpp));
 
     const attackAim = wantsAttack
       ? this._computePredictiveAim(mech, primaryTarget, aaCfg.melee ? 0 : (aaCfg.speed || 1040), aaPierceWalls, obstacles)
       : null;
-    const rangedTarget = skills.siegeAim || strat.nearestOpp || primaryTarget;
+    const rangedTarget = skills.siegeAim || focus || primaryTarget;
     const skillAim1 = skills.wantsS1 && (skills.siegeAim || skills.sk0?.kind === 'volley' || skills.sk0?.kind === 'current')
       ? this._computePredictiveAim(mech, rangedTarget, skills.sk0.speed || 760, Boolean(skills.sk0.wallPierce), obstacles)
       : null;
     let skillAim2 = skills.wantsS2 && skills.sk1?.kind === 'volley'
       ? this._computePredictiveAim(mech, rangedTarget, skills.sk1.speed || 760, Boolean(skills.sk1.wallPierce), obstacles)
       : null;
-    if (skills.wantsS2 && skills.sk1?.id === 'pulse_e' && strat.nearestOpp && strat.nearestOppDist <= 360) {
-      skillAim2 = this._computePredictiveAim(mech, strat.nearestOpp, skills.sk1.dashDist / skills.sk1.dashDur, true, obstacles);
+    if (skills.wantsS2 && skills.sk1?.id === 'pulse_e' && focus && focus.dist <= 360) {
+      skillAim2 = this._computePredictiveAim(mech, focus, skills.sk1.dashDist / skills.sk1.dashDur, true, obstacles);
     }
-    if (skills.wantsS2 && skills.sk1?.id === 'barrage_e' && strat.nearestOpp) {
-      const away = Math.atan2(mech.y - strat.nearestOpp.y, mech.x - strat.nearestOpp.x);
+    if (skills.wantsS2 && skills.sk1?.id === 'barrage_e' && focus) {
+      const away = Math.atan2(mech.y - focus.y, mech.x - focus.x);
       skillAim2 = away + .48;
     }
     const ultAim = skills.wantsUlt && (mech.ownSkill === 'barrage' || mech.ownSkill === 'sniper' || mech.ownSkill === 'decoy')
-      ? this._computePredictiveAim(mech, skills.ultSiegeAim || strat.nearestOpp || primaryTarget, mech.ownSkill === 'barrage' ? (SKILL_CONFIG.barrageSpeed || 740) : 0, mech.ownSkill === 'sniper', obstacles)
+      ? this._computePredictiveAim(mech, skills.ultSiegeAim || focus || primaryTarget, mech.ownSkill === 'barrage' ? (SKILL_CONFIG.barrageSpeed || 740) : 0, mech.ownSkill === 'sniper', obstacles)
       : null;
 
     const uncontested = strat.nearestOppDist > 500 && !threats.arrows.length &&
@@ -256,6 +261,14 @@ export class ArenaAI {
       wait = waitForCover(world, tower, mech, { lead, rejoining: strat.target.rejoining });
       if (wait && strat.kiting && !wait.throttle) wait = null;
       if (wait) reason = wait.throttle ? '退出塔圈' : '等兵进圈';
+    }
+    if (!wait && strat.target?.kind !== 'siege_turret' && !crossing) {
+      const gun = world.structures?.find(s => !s.destroyed && s.kind === 'turret' &&
+        s.team !== mech.team && s.lockedTargetId === mech.id);
+      if (gun) {
+        wait = waitForCover(world, gun, mech);
+        if (wait) reason = '退出塔圈';
+      }
     }
     // Once the feet are in place, don't step back and forth across a
     // computed firing point. A defender, warning or loss of cover breaks

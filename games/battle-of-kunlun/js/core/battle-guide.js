@@ -1,7 +1,8 @@
-import { ARENA_PORTALS, ARENA_NEUTRAL_CAMPS, FANG_DROP_SECONDS, FANG_LAND_SECONDS, FANG_REACH, FANG_TAKE_RADIUS, LANES, laneName } from './constants.js';
+import { ARENA_FOUNTAINS, HERO_ROSTER, ARENA_PORTALS, ARENA_NEUTRAL_CAMPS, FANG_DROP_SECONDS, FANG_LAND_SECONDS, FANG_REACH, FANG_TAKE_RADIUS, LANES, laneName } from './constants.js';
 import { closestLane, lanePoint, laneProjection } from './lanes.js';
 import { hiddenFrom, structureSight } from './team-sight.js';
-import { siegeHint, towerCover } from './siege.js';
+import { canTradeOutside, siegeHint, towerCover } from './siege.js';
+import { lineBlockedByWalls } from './math.js';
 import { isMechIntangible } from './skill-targeting.js';
 
 export const STAR_HITS = 4;
@@ -193,6 +194,40 @@ function jadeWarning(structures, base, local, world) {
   return { target: base, label, alert: true };
 }
 
+export function openingHunt(unit) {
+  if (!unit.openingCamp) return null;
+  return ARENA_NEUTRAL_CAMPS.find(c => c.id === unit.openingCamp + '_' + unit.team);
+}
+
+const duties = { warrior: '对抗', mage: '清线', marksman: '发育', support: '护射' };
+
+function startingGoal(world, local, structures) {
+  if (!local.lane || world.simTime >= 14 || local.deaths || local.damageDealt) return null;
+  const home = ARENA_FOUNTAINS[local.team];
+  if (!world.awaitingPilot && Math.hypot(local.x - home.x, local.y - home.y) > 630) return null;
+  const hunt = openingHunt(local);
+  if (hunt) return { target: hunt, label: '打野' + hunt.name };
+  const target = frontTower(structures, local.team, local.lane);
+  if (target && duties[local.role]) return { target, label: laneName(local.lane, local.team) + duties[local.role] };
+  return null;
+}
+
+function exposedOpponent(world, local) {
+  const attack = HERO_ROSTER[local.heroIdx]?.attack;
+  if (!attack || local.hp < local.maxHp * .35) return null;
+  let nearest = null, distance = Math.min(540, attack.range + 240);
+  for (const foe of world.mechs || []) {
+    if (foe.team === local.team || isMechIntangible(foe)) continue;
+    const gap = Math.hypot(local.x - foe.x, local.y - foe.y);
+    if (gap >= distance || hiddenFrom(world, foe, local.team)) continue;
+    if (!attack.wallPierce && lineBlockedByWalls(local.x, local.y, foe.x, foe.y, world.obstacles)) continue;
+    if (!canTradeOutside(world, local, foe, attack.range * .82)) continue;
+    nearest = foe;
+    distance = gap;
+  }
+  return nearest;
+}
+
 export function battleGoal(structures, local, world = null) {
   if (!local || local.dead || !structures?.length) return null;
   const intact = building => !building.destroyed && building.hp > 0;
@@ -223,9 +258,17 @@ export function battleGoal(structures, local, world = null) {
     const escort = escortGoal(world, local);
     if (escort) return escort;
   }
+  if (world && !world.practice) {
+    const start = startingGoal(world, local, structures);
+    if (start) return start;
+  }
   if (tower && (!open || (open !== lane && Math.hypot(local.x - tower.x, local.y - tower.y) < 560))) {
     if (world && Math.hypot(local.x - tower.x, local.y - tower.y) < 490) {
       const cover = towerCover(world, tower);
+      if (!world.practice && !cover) {
+        const foe = exposedOpponent(world, local);
+        if (foe) return { target: foe, label: '塔外交锋' };
+      }
       return { target: tower, label: siegeHint(world, tower, local, cover), wait: !cover };
     }
     const label = lane === 'mid' ? '攻破' : laneName(lane, local.team);

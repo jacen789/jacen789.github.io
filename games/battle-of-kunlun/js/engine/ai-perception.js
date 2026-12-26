@@ -76,6 +76,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
     if (teammate) {
       allies.push({
         id: sn.id,
+        role: sn.role,
         x: snX,
         y: snY,
         angle: snA,
@@ -101,6 +102,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
     const estSpeed = knownSpd !== null && knownSpd < 10 ? 0 : (recFrosted ? 160 : recFrenzy ? 300 : 250);
     const rec = {
       id: sn.id,
+      role: sn.role,
       x: snX,
       y: snY,
       angle: snA,
