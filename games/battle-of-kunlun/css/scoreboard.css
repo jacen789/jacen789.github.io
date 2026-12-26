@@ -758,3 +758,24 @@
     #btn-go-log { order: 1 }
   }
 }
+
+@layer responsive {
+  #log-list .status-line {
+    gap: 6px;
+    grid-template-columns: minmax(84px, 1fr) 4em 3.8em 2fr;
+    & span:nth-child(3) { font-weight: 500; color: #ffd890; text-align: right }
+    & span:last-child { color: #d4e1e3; font-weight: 500; margin-left: 8px }
+  }
+  .log-filters [data-kind=status] { margin-left: 4px; color: #9befe4 }
+  @container journal (width < 425px) {
+    #log-list .status-line {
+      grid-template-columns: 6.4em 3.1em 2.9em 1fr;
+      padding-inline: 4px;
+      gap: 2px;
+      & span:last-child { margin-left: 4px; font-size: 11px }
+    }
+  }
+  @container journal (width < 320px) {
+    #log-count { display: none }
+  }
+}

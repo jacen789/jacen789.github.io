@@ -1,3 +1,4 @@
+import { visibleStatuses } from '../core/combat-status.js';
 import { bindDialogFallback, closeDialog, openDialog } from '../../../../shared/app-kit.js';
 import { combatantName, localBattleLog } from '../core/battle-log.js';
 import { formatElapsed } from '../core/battle-guide.js';
@@ -54,6 +55,46 @@ function entryNode(doc, row, local) {
   return li;
 }
 
+function updateEffects(list, count, world) {
+  const rows = visibleStatuses(world);
+  const doc = list.ownerDocument;
+  const total = rows.length + ' 项';
+  if (count.textContent !== total) count.textContent = total;
+  if (!rows.length) {
+    if (!list.querySelector('.log-empty')) {
+      const empty = doc.createElement('li');
+      empty.className = 'log-empty';
+      empty.textContent = '暂无已知状态';
+      list.replaceChildren(empty);
+    }
+    return;
+  }
+  if (list.firstChild?.className !== 'status-line') list.replaceChildren();
+  // Updating a clock must not reset the scroll position of the list.
+  while (list.childElementCount > rows.length) list.lastChild.remove();
+  for (const [i, row] of rows.entries()) {
+    let line = list.children[i];
+    if (!line) {
+      line = doc.createElement('li');
+      line.className = 'status-line';
+      for (let n = 0; n < 4; n++) line.append(doc.createElement('span'));
+      list.append(line);
+    }
+    const [actor, title, timer, detail] = line.children;
+    const who = row.isLocal ? row.hero + '（我）' : (row.side === 'ally' ? '我方 ' : '敌方 ') + row.hero;
+    if (actor.textContent !== who) {
+      actor.className = row.side;
+      actor.textContent = who;
+    }
+    if (title.textContent !== row.effect.name) {
+      title.textContent = row.effect.name;
+      title.style.color = row.effect.color;
+    }
+    if (timer.textContent !== row.time + 's') timer.textContent = row.time + 's';
+    if (detail.textContent !== row.detail) detail.textContent = row.detail;
+  }
+}
+
 // Use one scroll position and filter across the scoreboard and the result.
 // No DOM work is needed while the panel is closed.
 export function bindBattleLog(app) {
@@ -65,7 +106,17 @@ export function bindBattleLog(app) {
   const list = document.getElementById('log-list');
   const count = document.getElementById('log-count');
   const filters = panel.querySelectorAll('button[data-kind]');
+  const status = panel.querySelector('[data-kind=status]');
   let current = null, rendered = 0, selected = 'all';
+
+  function select(kind) {
+    selected = kind;
+    for (const filter of filters) filter.setAttribute('aria-pressed', String(filter.dataset.kind === kind));
+    list.replaceChildren();
+    list.setAttribute('aria-label', kind === 'status' ? '当前可见状态' : '战况，最近的在前');
+    list.scrollTop = 0;
+    rendered = 0;
+  }
 
   function refresh(world) {
     if (panel.hidden) return;
@@ -73,14 +124,17 @@ export function bindBattleLog(app) {
     if (!log) return;
     if (log !== current) {
       current = log;
-      rendered = 0;
-      selected = 'all';
-    } else if (rendered === log.length && list.childElementCount) return;
+      select('all');
+    }
+    if (selected === 'status') {
+      updateEffects(list, count, world);
+      return;
+    }
+    if (rendered === log.length && list.childElementCount) return;
     const local = world.getLocalMech();
     const offset = rendered && list.scrollTop;
     const oldHeight = offset && list.scrollHeight;
     if (!rendered || list.querySelector('.log-empty')) list.replaceChildren();
-    for (const button of filters) button.setAttribute('aria-pressed', String(button.dataset.kind === selected));
     const fragment = document.createDocumentFragment();
     for (let i = log.length - 1; i >= rendered; i--) {
       const row = log[i];
@@ -101,6 +155,7 @@ export function bindBattleLog(app) {
   function closeLive() {
     if (panel.parentElement !== home) return;
     panel.hidden = true;
+    status.hidden = false;
     app.hud.elLeaderboard.classList.remove('show-log');
     toggle.textContent = '战况';
     toggle.setAttribute('aria-expanded', 'false');
@@ -116,13 +171,14 @@ export function bindBattleLog(app) {
     refresh(app.world);
   });
   for (const button of filters) app._listen(button, 'click', () => {
-    selected = button.dataset.kind;
-    rendered = 0;
+    select(button.dataset.kind);
     refresh(app.world);
   });
   bindDialogFallback(dialog);
   const openReport = () => {
     closeLive();
+    status.hidden = true;
+    if (selected === 'status') select('all');
     dialog.append(panel);
     panel.hidden = false;
     openDialog(dialog);

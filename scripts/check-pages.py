@@ -760,10 +760,12 @@ def check_tactical_map(page):
         assert page.locator('#lb-body').is_hidden()
         assert toggle.get_attribute('aria-expanded') == 'true'
         assert visible_box(page, '#log-list')['height'] >= 52
-        for kind in ['boss', 'wild', 'hero', 'all']:
+        for kind in ['status', 'boss', 'wild', 'hero', 'all']:
             tab = page.locator(f'.log-filters [data-kind={kind}]')
             tab.tap()
             assert tab.get_attribute('aria-pressed') == 'true'
+            if kind == 'status':
+                assert page.locator('#log-list').get_attribute('aria-label') == '当前可见状态'
         toggle.tap()
         assert page.locator('#lb-body').is_visible()
         assert page.locator('#battle-log').is_hidden()

@@ -1,3 +1,4 @@
+import { publicMark } from '../core/combat-status.js';
 import { ARENA_OBSTACLES, RIVER_BANKS, isInRiver, ENEMY_ABILITY_TIMING, FANG_REACH, HERO_ROSTER, SKILL_CONFIG, WORLD_W, WORLD_H } from '../core/constants.js';
 import { beastMotion, foxMotion } from '../core/beast-motion.js';
 import { getSkillAimSpec } from '../core/skill-targeting.js';
@@ -385,6 +386,21 @@ export function combatLabel(actor, view) {
   return !actor.self && actor.concealed ? beast + '·隐' : beast;
 }
 
+// A single pointed tab takes the place of the enemy arrow.
+function drawEffectTab(ctx, m, effect, boost, enemy) {
+  ctx.save();
+  ctx.translate(27, 3);
+  ctx.scale(boost, boost);
+  polygon(ctx, [0, -7, 14, -7, 14, 7, 7, enemy ? 10 : 7, 0, 7], '#081b23f2', effect.color, 1);
+  ctx.font = '800 11px system-ui, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = effect.color;
+  ctx.fillText(effect.mark, 7, .3);
+  ctx.fillRect(0, -8, 14 * Math.min(1, m[effect.key] / effect.duration), 1.5);
+  ctx.restore();
+}
+
 export function drawHeroTags(ctx, actors, view) {
   const placed = [];
   view.bars = placed;
@@ -412,7 +428,8 @@ export function drawHeroTags(ctx, actors, view) {
     const { target: m, self, enemy, tier, height, size, concealed } = actor;
     if (enemy && view.thumbAlerts?.some(slot => slot.single === m)) continue;
     const name = combatLabel(actor, view);
-    const halfWidth = (self ? 46 : 42) + extra;
+    const mark = !self && publicMark(m);
+    const halfWidth = Math.max((self ? 46 : 42) + extra, mark ? 29 + 14 * boost : 0);
     let x = fitLabelX(view, m.x, halfWidth);
     if (x === null) continue;
     const foot = m.y * GROUND_SCALE - height * RISE_SCALE;
@@ -488,10 +505,12 @@ export function drawHeroTags(ctx, actors, view) {
       ctx.translate(0, 42 - pilotTop);
       polygon(ctx, pointer, SELF, '#432e18', 2);
       ctx.restore();
+    } else if (mark && !compact) {
+      drawEffectTab(ctx, m, mark, boost, enemy);
     } else if (enemy) {
       polygon(ctx, [27, -2, 38, -2, 32.5, 8], teamPalette(m.team, view.team).color, INK, 1.4);
     }
-    if (m.woundTimer > 0) polygon(ctx, [-10, -2, -6, -2, -11, 9, -15, 9], '#b6272d', '#ffa38b', 1);
+    if (m.woundTimer > 0 && (compact || mark?.key !== 'woundTimer')) polygon(ctx, [-10, -2, -6, -2, -11, 9, -15, 9], '#b6272d', '#ffa38b', 1);
     ctx.restore();
   }
 }

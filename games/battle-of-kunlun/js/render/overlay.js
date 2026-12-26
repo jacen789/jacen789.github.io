@@ -1,9 +1,7 @@
+import { activeEffect, OWN_EFFECTS, timeLeft } from '../core/combat-status.js';
 import {
   CANVAS_H,
   CANVAS_W,
-  FANG_SECONDS,
-  WILD_BLESSING_SECONDS,
-  SKILL_TYPES,
 } from '../core/constants.js';
 import { clamp } from '../core/math.js';
 import { drawEdgeRadar, drawThumbZoneAlerts } from './edge-indicators.js';
@@ -12,17 +10,6 @@ import { roundRectPath } from './nameplate.js';
 
 export { drawEdgeRadar, drawMinimap, drawThumbZoneAlerts };
 
-const EFFECTS = [
-  ['woundTimer', '重伤', 2.5, '#ff878b'],
-  ['recoverTimer', '恢复', 3.5, '#63e793'],
-  ['graceTimer', '延年', 2.4, '#ffdc74'],
-  ...Object.values(SKILL_TYPES).filter(meta => !meta.aim).map(meta => [meta.id + 'Timer', meta.name, meta.duration, meta.color]),
-  ['blueBuffTimer', '回气', WILD_BLESSING_SECONDS, '#59bff8'],
-  ['redBuffTimer', '疾行', WILD_BLESSING_SECONDS, '#ffbc68'],
-  ['tyrantBuffTimer', '烛龙', 40, '#ffbd58'],
-  ['overlordBuffTimer', '穷奇牙', FANG_SECONDS, '#ffd268'],
-];
-
 // Use the same logical rectangle to place the status panel and to keep
 // nameplates clear of it. Reuse its effect list across frames.
 export function layoutStatusPanel(panel, world, local, map, lowerEdge, scale) {
@@ -30,7 +17,7 @@ export function layoutStatusPanel(panel, world, local, map, lowerEdge, scale) {
   effects.length = 0;
   if (!local || world.state !== 'playing') return null;
   panel.x = map.x;
-  panel.y = map.y + map.h + 4 * scale;
+  panel.y = map.y + map.h + 3 * scale;
   panel.scale = scale;
   panel.more = 0;
   if (local.dead) {
@@ -42,13 +29,13 @@ export function layoutStatusPanel(panel, world, local, map, lowerEdge, scale) {
     }
     return panel;
   }
-  for (const effect of EFFECTS) {
-    if (local[effect[0]] > 0) effects.push(effect);
+  for (const effect of OWN_EFFECTS) {
+    if (activeEffect(local, effect)) effects.push(effect);
   }
   if (!effects.length) return null;
   // Stepping into the river can start several clocks at once. Never
   // grow a row across the combat area. Show urgent effects first.
-  const room = (lowerEdge - panel.y) / scale - 2;
+  const room = (lowerEdge - panel.y) / scale;
   if (map.top != null && room < 16) {
     panel.x = map.x + map.w + 4 * scale;
     panel.y = map.top + 25 * scale;
@@ -76,7 +63,7 @@ export function drawStatusPanel(ctx, local, panel) {
   }
   ctx.font = '650 11px system-ui, sans-serif';
   for (let i = 0; i < rows; i++) {
-    const [key, name, duration, color] = effects[i];
+    const { key, name, duration, color } = effects[i];
     const rem = local[key];
     const x = 0;
     const y = i * step;
@@ -88,10 +75,9 @@ export function drawStatusPanel(ctx, local, panel) {
     ctx.fillRect(x + 4, y + step - 4, (width - 8) * clamp(rem / (duration || 6), 0, 1), 2);
     ctx.fillStyle = '#f0fcff';
     ctx.textAlign = 'left';
-    const label = key === 'ghostTimer' ? '虚化' : key === 'shieldTimer' ? '护盾' : name;
-    ctx.fillText(label, x + 5, y + step / 2 - 2, width - (more ? 57 : 38));
+    ctx.fillText(name, x + 5, y + step / 2 - 2, width - (more ? 57 : 38));
     ctx.textAlign = 'right';
-    ctx.fillText((rem >= 10 ? Math.ceil(rem) : rem.toFixed(1)) + 's', width - (more ? 25 : 5), y + step / 2 - 2);
+    ctx.fillText(timeLeft(rem) + 's', width - (more ? 25 : 5), y + step / 2 - 2);
     if (more) {
       ctx.fillStyle = '#f9d99b';
       ctx.fillText('+' + more, width - 4, y + step / 2 - 2);
