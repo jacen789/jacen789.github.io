@@ -366,6 +366,7 @@ export function handleMechDeath(world, victim, killerId, reason = '被击杀', m
   }
 
   victim.deaths = (victim.deaths || 0) + 1;
+  if (opts.fieldSource === 'wild') world.fieldScore[victim.team].wildDeaths++;
   world.recordHeroDeath(victim.heroIdx, victim.team);
   if (victim.playerId >= 0 && world.duelStats?.[victim.playerId]) {
     world.duelStats[victim.playerId].deaths += 1;
@@ -388,6 +389,8 @@ export function handleMechDeath(world, victim, killerId, reason = '被击杀', m
   } else if (!killer && Number.isInteger(opts.ownerTeam) && opts.ownerTeam !== (victim.team ?? TEAM_RED)) {
     const fallbackTeam = opts.ownerTeam === TEAM_RED ? TEAM_RED : TEAM_BLUE;
     world.teamKills[fallbackTeam] = (world.teamKills[fallbackTeam] || 0) + 1;
+    if (opts.fieldSource === 'minion') world.fieldScore[fallbackTeam].minionKills++;
+    if (opts.fieldSource === 'defense') world.fieldScore[fallbackTeam].defenseKills++;
     if (Number.isInteger(opts.killerHeroIdx) && opts.killerHeroIdx >= 0) {
       const kst = world.getHeroStat?.(fallbackTeam, opts.killerHeroIdx) || world.heroStats?.[opts.killerHeroIdx];
       if (kst) kst.kills += 1;

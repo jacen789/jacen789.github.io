@@ -44,6 +44,7 @@ export function buildMatchSummary(ctrl) {
   return {
     duration: Math.round(ctrl.match?.simTime || 0),
     teamKills: [...(w.teamKills ?? [0, 0])],
+    fieldScore: w.fieldScore?.map(side => ({ ...side })),
     mvpId: sortedWin[0]?.id ?? null,
     svpId: sortedLose[0]?.id ?? null,
     players,

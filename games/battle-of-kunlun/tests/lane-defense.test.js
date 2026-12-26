@@ -43,6 +43,61 @@ test('each lane engages a stationary intruder before being hit, with the shield 
   }
 });
 
+test('a life bond stops a blade once and only the next lethal hit scores', () => {
+  const { w, front, enemy, place, step } = setup(1);
+  w.minions = [front];
+  place(48);
+  Object.assign(enemy, { hp: 1, graceTimer: 2.4, graceHp: 24 });
+  step(30);
+  assert.equal(enemy.hp, 24);
+  assert.equal(enemy.graceTimer, 0);
+  assert.ok(!enemy.dead && !enemy.deaths);
+  assert.deepEqual(w.teamKills, [0, 0]);
+  assert.equal(w.fieldScore[1].minionKills, 0);
+  enemy.hp = 1;
+  step(90);
+  assert.ok(enemy.dead);
+  assert.match(enemy.deathReason, /刀盾兵/);
+  assert.deepEqual(w.teamKills, [0, 1]);
+  assert.equal(w.fieldScore[1].minionKills, 1);
+  assert.equal(w.fieldScore[1].defenseKills, 0);
+});
+
+test('a wave passes a hidden pilot at either bend but returns fire on its opening shot', () => {
+  for (const lane of ['top', 'bottom']) for (const team of [0, 1]) for (const attack of [false, true]) {
+    const w = new SimulationWorld();
+    const pilot = w.startSolo({ rosterSeed: 28, team: 1 - team, heroIdx: 1 });
+    // Keep the map, its corner bushes and normal visibility rules.
+    w.mechs = [pilot];
+    w.nextWave = Infinity;
+    const bend = laneLength(lane) / 2;
+    const { x, y } = lanePoint(lane, team, bend + 58);
+    Object.assign(pilot, { x, y, spawnProtectTimer: 0 });
+    deployFormation(w, team, bend - 58, lane);
+    const [front] = w.minions;
+    const startingPoint = front.along;
+    assert.ok(w.isMechStealthedFrom(pilot, team));
+    if (attack) {
+      pilot.input.attackAimAngle = Math.atan2(front.y - y, front.x - x);
+      pilot.input.attackQueued = true;
+    }
+    const fired = new Set();
+    for (let i = 0; i < 120; i++) {
+      w.simulate(1 / 60);
+      for (const soldier of w.minions) if (soldier.flash > 0) fired.add(soldier);
+    }
+    if (attack) {
+      assert.ok(front.hp < front.maxHp);
+      assert.equal(fired.size, 3);
+      assert.ok(pilot.hp < pilot.maxHp);
+    } else {
+      assert.ok(front.along > startingPoint + 116);
+      assert.equal(fired.size, 0);
+      assert.equal(pilot.hp, pilot.maxHp);
+    }
+  }
+});
+
 test('nearby soldiers interrupt a skirmish to protect an attacked companion without targeting their own team', () => {
   for (const victim of ['soldier', 'hero']) {
     const { w, enemy, front, other, bow, place, step } = setup(0);

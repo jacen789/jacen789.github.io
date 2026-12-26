@@ -8,6 +8,8 @@ import { wildMotion } from '../js/core/field-motion.js';
 import { damageNeutral, pushNeutral, stepNeutrals } from '../js/engine/neutrals.js';
 import { collectLocalThreats, createThreatScratch } from '../js/engine/ai-perception.js';
 import { SimulationWorld } from '../js/engine/world.js';
+import { createMech } from '../js/engine/unit.js';
+import { syncMechMaxHp } from '../js/engine/progression.js';
 import { createPracticeWorld } from '../js/engine/practice.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 import { decodeStateBin, encodeStateBin, validWorld } from '../js/net/codec-snapshot.js';
@@ -49,6 +51,21 @@ test('all four species initiate at full health, commit a visible warning and hit
     assert.equal(pilot.hp, hp, 'the warning cannot inflict damage');
     step(14);
     assert.equal(pilot.hp, hp - camp.atkDmg);
+  }
+});
+
+test('a wild strike or boss shock counts a death without awarding a team kill', () => {
+  for (const kind of kinds) for (const team of [0, 1]) for (const shock of [false, true]) {
+    const { w, camp, pilot, wait } = ring(kind, 130, team);
+    if (shock && !camp.isBoss) continue;
+    camp.aoeCd = shock ? 0 : 10;
+    pilot.hp = 1;
+    wait(() => pilot.dead);
+    assert.equal(pilot.deathReason.includes('震荡波'), shock);
+    assert.equal(pilot.deaths, 1);
+    assert.deepEqual(w.teamKills, [0, 0]);
+    assert.equal(w.fieldScore[team].wildDeaths, 1);
+    assert.equal(w.fieldScore[1 - team].wildDeaths, 0);
   }
 });
 
@@ -225,6 +242,41 @@ test('each full-health drill starts in real reach with a clear exit to either si
     assert.ok(warningTime && c.strike?.remaining <= 0, name);
     assert.equal(pilot.hp, hp - (side ? 0 : c.atkDmg), name);
     assert.equal(c.hp, c.maxHp, name);
+  }
+});
+
+test('a boss aiming at a fleeing pilot hits the pursuer only if it runs into the marked ground', () => {
+  for (const campKind of ['tyrant', 'overlord']) for (const team of [0, 1]) for (const detour of [false, true]) {
+    const w = createPracticeWorld({ scene: 'jungle', team, campKind, heroIdx: 1, coreMod: 0 });
+    const camp = w.practice.camp, pilot = w.getLocalMech();
+    const { x, y, angle } = pilot;
+    const pursuer = createMech({
+      id: 'player_1', kind: 'remote', playerId: 1, team: 1 - team, heroIdx: 2, angle,
+      x: x - 118 * Math.cos(angle), y: y - 118 * Math.sin(angle),
+    });
+    syncMechMaxHp(pursuer, true);
+    w.mechs.push(pursuer);
+    for (let i = 0; i < 60 && !camp.strike; i++) w.simulate(1 / 60);
+    assert.equal(camp.aggroTargetId, pilot.id);
+    assert.ok(camp.strike?.remaining > 0 && !inWildStrike(camp, pursuer));
+
+    // Both runs start the same. After 200 ms the pilot cuts across the
+    // warning. The pursuer either follows the turn or keeps going straight.
+    pursuer.input.angle = angle;
+    pursuer.input.moveThrottle = 1;
+    for (let i = 0; i < 60 && camp.strike.remaining > 0; i++) {
+      if (i === 12) {
+        pilot.moveThrottle = 1;
+        pilot.targetAngle = angle + Math.PI / 2;
+        if (detour) pursuer.input.angle = pilot.targetAngle;
+      }
+      w.simulate(1 / 60);
+      assert.ok(distance(pilot, pursuer) >= 2 * HEAD_R);
+    }
+    assert.ok(camp.strike.remaining <= 0);
+    assert.deepEqual([camp.strike.x, camp.strike.y], [x, y]);
+    assert.equal(pilot.hp, pilot.maxHp);
+    assert.equal(pursuer.hp, pursuer.maxHp - (detour ? 0 : camp.atkDmg));
   }
 });
 

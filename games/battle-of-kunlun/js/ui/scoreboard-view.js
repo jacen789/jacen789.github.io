@@ -1,3 +1,4 @@
+import { fieldScoreRows } from '../core/match-score.js';
 import { formatCombatantLabel, getLengthTier, teamPalette, teamRows } from '../core/roster.js';
 import { HERO_ROSTER, ARENA_BASES, TEAM_BLUE, TEAM_RED } from '../core/constants.js';
 import { escapeHtml } from '../core/math.js';
@@ -14,6 +15,14 @@ function domNode(doc, tag, className, ...children) {
     }
   }
   return node;
+}
+
+export function fieldScoreNodes(doc, score, team) {
+  return fieldScoreRows(score, team).map(({ label, ours, theirs }) =>
+    domNode(doc, 'div', 'field-score-row',
+      domNode(doc, 'span', '', label),
+      domNode(doc, 'span', 'allies', '我方 ' + ours),
+      domNode(doc, 'span', 'enemies', '敌方 ' + theirs)));
 }
 
 function makeDot(doc, color) {
@@ -87,7 +96,10 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
     const entries = teamRows(world.getLeaderboardEntries?.() || [], myTeam);
     const doc = view.doc;
     if (doc?.createElement && typeof view.elGoMvpTable.replaceChildren === 'function') {
-      view.elGoMvpTable.replaceChildren(...entries.map((e) => _buildGameOverMvpRow(doc, e, myTeam)));
+      view.elGoMvpTable.replaceChildren(
+        ...entries.map((e) => _buildGameOverMvpRow(doc, e, myTeam)),
+        ...fieldScoreNodes(doc, world.fieldScore, myTeam),
+      );
     } else if (!entries.length) {
       view.elGoMvpTable.textContent = '';
     } else {

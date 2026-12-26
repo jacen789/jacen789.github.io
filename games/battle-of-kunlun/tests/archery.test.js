@@ -59,6 +59,38 @@ test('a shot is independent of its archer and damages a stationary pilot only wh
   }
 });
 
+test('a lethal arrow credits the firing team only at contact, even if the archer has fallen', () => {
+  for (const team of [0, 1]) {
+    const { w, bow, pilot, shoot, fly } = firingLine({ team });
+    pilot.hp = 1;
+    shoot();
+    bow.alive = false;
+    assert.equal(w.fieldScore[1 - team].minionKills, 0);
+    fly(.32);
+    assert.ok(pilot.dead);
+    assert.match(pilot.deathReason, /弓兵/);
+    assert.equal(w.teamKills[1 - team], 1);
+    assert.equal(w.fieldScore[1 - team].minionKills, 1);
+    assert.equal(w.fieldScore[team].wildDeaths, 0);
+    fly(.32);
+    assert.equal(w.fieldScore[1 - team].minionKills, 1);
+  }
+});
+
+test('a life bond cast after the arrow leaves the bow prevents both death and team credit', () => {
+  const { w, pilot, shoot, fly } = firingLine();
+  pilot.hp = 1;
+  shoot();
+  fly(.2);
+  Object.assign(pilot, { graceTimer: 2.4, graceHp: 24 });
+  fly(.12);
+  assert.equal(pilot.graceTimer, 0);
+  assert.equal(pilot.hp, 24);
+  assert.ok(!pilot.dead && !pilot.deaths);
+  assert.deepEqual(w.teamKills, [0, 0]);
+  assert.equal(w.fieldScore[1 - pilot.team].minionKills, 0);
+});
+
 test('a sidestep, phasing and terrain can defeat the flight, and arrows do not retarget', () => {
   for (const escape of ['sidestep', 'ghost', 'wall']) {
     const { w, pilot, shoot, fly } = firingLine();

@@ -12,7 +12,7 @@ import {
   TEAM_RED,
   getHeroMaxHp,
 } from '../js/core/constants.js';
-import { computeMatchScore } from '../js/core/match-score.js';
+import { computeMatchScore, fieldScoreRows } from '../js/core/match-score.js';
 import {
   decodeInputBin,
   decodeStateBin,
@@ -405,6 +405,32 @@ test('the rematch table counts all ten beasts but only room members keep the ser
   assert.equal(validSummary({ ...summary, bots: [...summary.bots, stats] }), false);
   for (const bad of [{ color: 20 }, { team: 2 }, { healingDone: -8 }, { damageDealt: Infinity }]) {
     assert.equal(validSummary({ ...summary, bots: [{ ...stats, ...bad }] }), false);
+  }
+});
+
+test('field results travel only in the final summary and remain relative to the finished teams', () => {
+  const { host } = linkedPlayers();
+  const w = host.world;
+  assert.deepEqual(fieldScoreRows(w.fieldScore, 0), []);
+  w.teamKills = [2, 3];
+  w.fieldScore[0].defenseKills = 1;
+  w.fieldScore[1].minionKills = 2;
+  w.fieldScore[1].wildDeaths = 3;
+  const summary = buildMatchSummary(host);
+  assert.ok(validSummary(summary));
+  w.fieldScore[1].wildDeaths = 0;
+  w.startMultiplayer({ players: host.players, localPlayerId: 1 });
+  assert.deepEqual(fieldScoreRows(w.fieldScore, 1), []);
+  const local = fieldScoreRows(summary.fieldScore, 1);
+  assert.deepEqual(local.map(r => [r.ours, r.theirs]), [[2, 0], [0, 1], [3, 0]]);
+  assert.deepEqual(fieldScoreRows(summary.fieldScore, 0), local.map(r => ({
+    label: r.label, ours: r.theirs, theirs: r.ours,
+  })));
+  assert.deepEqual(fieldScoreRows(undefined, 0), []);
+  const [a, b] = summary.fieldScore;
+  for (const fieldScore of [null, [], [a], [a, b, a], [null, b], [a, {}], [a, { ...b, wildDeaths: -1 }],
+    [{ ...a, minionKills: .5 }, b], [a, { ...b, defenseKills: 2 }], [a, { ...b, wildDeaths: '3' }]]) {
+    assert.equal(validSummary({ ...summary, fieldScore }), false);
   }
 });
 

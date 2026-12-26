@@ -716,6 +716,7 @@ test('scoreboard, gameover MVP rows, battle poster and lobby basic orb show clea
     victory: true,
     heroIdx: 4,
     playerName: '我',
+    fieldRows: [{ label: '小兵击败神兽', ours: 3, theirs: 1 }],
     players: [
       { name: '我', heroIdx: 4, team: 0, isSelf: true, kills: 5, deaths: 1, assists: 3 },
       { name: '电脑', heroIdx: 2, team: 0, isSelf: false, kills: 2, deaths: 2, assists: 4 },
@@ -752,6 +753,9 @@ test('scoreboard, gameover MVP rows, battle poster and lobby basic orb show clea
   assert.equal(posterTexts.some((t) => t.includes('我 · 应龙')), false, `redundant self prefix in ${posterTexts.join(' | ')}`);
   assert.equal(posterTexts.some((t) => t.startsWith('应龙')), true);
   assert.equal(posterTexts.some((t) => t.includes('旋龟 · 电脑')), true);
+
+  assert.ok(posterTexts.includes('小兵击败神兽'));
+  assert.ok(posterTexts.includes('我方  3') && posterTexts.includes('敌方  1'));
 
   // 4. Lobby basic attack orb shows the beast's unique basic attack name
   const lobby = new LobbyView(fakeDoc);

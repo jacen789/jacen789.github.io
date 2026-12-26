@@ -77,7 +77,7 @@ function release(world, camp) {
   }
   for (const hero of heroes) {
     damageMech(world, hero, camp.atkDmg, null, `遭 ${camp.name} 击倒`, {
-      ignoreBurstCap: true, dmgSource: 'env', color: camp.color,
+      ignoreBurstCap: true, dmgSource: 'env', fieldSource: 'wild', color: camp.color,
     });
   }
 }

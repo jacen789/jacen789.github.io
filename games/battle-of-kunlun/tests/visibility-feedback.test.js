@@ -642,6 +642,43 @@ test('several effect clocks fit between the map and joystick without spilling in
   assert.equal(layoutStatusPanel(scratch, world, {}, map, 214, 1), null);
 });
 
+test('visitors see the threat and one way out in the existing single-line respawn panel', () => {
+  const map = { x: 8, y: 7, w: 76, h: 76 };
+  for (const [reason, expected] of [
+    ['被弓兵射倒', '弓兵 · 离弦再横移'],
+    ['被刀盾兵击倒', '刀盾兵 · 拉开距离'],
+    ['遭 灌灌 击倒', '灌灌 · 横移躲羽线'],
+    ['遭 狌狌 击倒', '狌狌 · 走出红圈'],
+    ['遭 烛龙 击倒', '烛龙 · 横移躲火线'],
+    ['遭 穷奇 击倒', '穷奇 · 走出爪印'],
+    ['遭 烛龙 震荡波击杀', '烛龙 · 走出震地圈'],
+    ['遭 穷奇 震荡波击杀', '穷奇 · 走出震地圈'],
+  ]) {
+    const { ctx, fillTextCalls } = createFakeCtx();
+    const local = { dead: true, respawnTimer: 4, deathReason: reason };
+    const panel = layoutStatusPanel({ effects: [] }, { state: 'playing' }, local, map, 214, 1);
+    drawStatusPanel(ctx, local, panel);
+    assert.equal(panel.h, 30);
+    assert.deepEqual(fillTextCalls.map(c => c.txt), ['4.0 秒后复生', expected]);
+  }
+});
+
+test('respawn summaries hide zero shares and keep the actual percentages for a mixed hit', () => {
+  const map = { x: 8, y: 7, w: 76, h: 76 };
+  for (const [basicPct, skillPct, envPct, text] of [
+    [0, 0, 100, '小兵/塔/野怪100%'],
+    [33, 0, 67, '普攻33% · 小兵/塔/野怪67%'],
+    [0, 100, 0, '技能100%'],
+    [17, 25, 58, '普攻17% · 技能25% · 兵/塔/野58%'],
+  ]) {
+    const { ctx, fillTextCalls } = createFakeCtx();
+    const local = { dead: true, deathBreakdown: { total: 100, basicPct, skillPct, envPct } };
+    const panel = layoutStatusPanel({ effects: [] }, { state: 'playing' }, local, map, 214, 1);
+    drawStatusPanel(ctx, local, panel);
+    assert.equal(fillTextCalls.at(-1).txt, text);
+  }
+});
+
 test('damageMech accumulates dmgRec and handleMechDeath builds 100%-sum deathBreakdown rendered cleanly', () => {
   const world = new SimulationWorld();
   world.startSolo({ heroIdx: 1, team: TEAM_BLUE, aiEnabled: false });
@@ -673,7 +710,7 @@ test('damageMech accumulates dmgRec and handleMechDeath builds 100%-sum deathBre
   assert.match(combinedText, /秒后复生/);
   assert.equal(combinedText.includes('普攻'), true);
   assert.equal(combinedText.includes('技能'), true);
-  assert.equal(combinedText.includes('塔野'), true);
+  assert.ok(combinedText.includes('兵/塔/野' + envPct + '%'));
   for (const c of fillTextCalls) {
     assert.ok(c.x > 0 && c.x < CANVAS_W && c.y > 0 && c.y < CANVAS_H);
   }

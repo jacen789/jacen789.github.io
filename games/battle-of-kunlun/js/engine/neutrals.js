@@ -382,7 +382,7 @@ function stepShock(world, camp, dt) {
       queuePulseKnockback(hero, camp, 110, aoeR, null, world);
       damageMech(world, hero, aoeDmg, null, `遭 ${camp.name} 震荡波击杀`, {
         ignoreBurstCap: true,
-        dmgSource: 'env',
+        dmgSource: 'env', fieldSource: 'wild',
         color: camp.color || '#f59e0b',
       });
     }

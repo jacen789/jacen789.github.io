@@ -303,7 +303,7 @@ export function stepStructuresAndNeutrals(world, dt) {
               ownerTeam: f.team,
               ignoreBurstCap: true,
               bypassShield: true,
-              dmgSource: 'env',
+              dmgSource: 'env', fieldSource: 'defense',
               color: '#ef4444',
             });
             if (world.state !== 'playing') return;
@@ -417,7 +417,10 @@ export function stepStructuresAndNeutrals(world, dt) {
             dmg,
             null,
             s.kind === 'base' ? '被敌方基地防御金光击毁' : '被敌方守护塔金光击毁',
-            { ownerTeam: s.team, ignoreBurstCap: true, dmgSource: 'env', color: s.targetHeatStacks >= 2 ? '#ef4444' : '#fb7185' }
+            {
+              ownerTeam: s.team, ignoreBurstCap: true, dmgSource: 'env', fieldSource: 'defense',
+              color: s.targetHeatStacks >= 2 ? '#ef4444' : '#fb7185',
+            }
           );
           if (world.state !== 'playing') return;
         } else {

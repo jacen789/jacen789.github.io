@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ARENA_OBSTACLES, LANES, TURRET_HEAT_CONFIG, viewLane, WORLD_W, WORLD_H } from '../js/core/constants.js';
+import { ARENA_FOUNTAINS, ARENA_OBSTACLES, LANES, TURRET_HEAT_CONFIG, viewLane, WORLD_W, WORLD_H } from '../js/core/constants.js';
 import { laneLength, lanePoint, laneProjection, laneWaypoint } from '../js/core/lanes.js';
 import { lineBlockedByWalls } from '../js/core/math.js';
 import { isMechIntangible } from '../js/core/skill-targeting.js';
@@ -26,6 +26,25 @@ function lane() {
   stepStructuresAndNeutrals(world, .05);
   return world;
 }
+
+test('tower, jade and fountain finishes count as defense, with a clean slate next match', () => {
+  for (const team of [0, 1]) for (const kind of ['turret', 'base', 'fountain']) {
+    const w = new SimulationWorld();
+    const enemy = w.startSolo({ team: 1 - team, heroIdx: 1 });
+    const source = kind === 'fountain' ? ARENA_FOUNTAINS[team] :
+      kind === 'base' ? getTeamBase(w, team) : getTeamTurret(w, team);
+    Object.assign(w, { mechs: [enemy], nextWave: Infinity, obstacles: [], bushes: [] });
+    const offset = kind === 'fountain' ? 0 : team ? -160 : 160;
+    Object.assign(enemy, { x: source.x + offset, y: source.y, hp: 1, spawnProtectTimer: 0 });
+    for (let i = 0; i < 100 && !enemy.dead; i++) stepStructuresAndNeutrals(w, .02);
+    assert.ok(enemy.dead, kind);
+    assert.match(enemy.deathReason, { turret: /守护塔/, base: /基地/, fountain: /泉水/ }[kind]);
+    assert.equal(w.teamKills[team], 1);
+    assert.deepEqual(w.fieldScore[team], { minionKills: 0, defenseKills: 1, wildDeaths: 0 });
+    w.startSolo({});
+    assert.equal(w.fieldScore[team].defenseKills, 0);
+  }
+});
 
 test('three mirrored lanes trade damage, respect pause and restart with the match', () => {
   const world = lane();

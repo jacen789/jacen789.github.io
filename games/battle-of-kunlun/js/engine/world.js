@@ -1,3 +1,4 @@
+import { createFieldScore } from '../core/match-score.js';
 import { getFountainSpawnPoint } from '../core/valley.js';
 import { deployWave, resetLane } from './minions.js';
 import {
@@ -357,6 +358,7 @@ export class SimulationWorld {
     this.stepSeconds = 0;
     this.elapsed = 0;
     this.teamKills = [0, 0];
+    this.fieldScore = createFieldScore();
     this.winnerTeam = null;
     this.gameoverReason = '';
     this.gameoverVictory = false;

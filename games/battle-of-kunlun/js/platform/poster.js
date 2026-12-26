@@ -14,8 +14,9 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
 
   // Exports have already been converted to the viewer's side.
   const players = Array.isArray(matchData.players) ? teamRows(matchData.players.slice(0, 10)) : [];
+  const fieldRows = matchData.fieldRows || [];
   const W = 900;
-  const H = (players.length ? 600 : 540) + players.length * 52;
+  const H = (players.length ? 600 : 540) + players.length * 52 + fieldRows.length * 40;
   const canvas = createCanvas(W, H);
   if (!canvas) return null;
   const ctx = canvas.getContext('2d');
@@ -158,6 +159,21 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
     ctx.fillStyle = '#d6e2f0';
     ctx.fillText(String(getLengthTier(p.length || p.maxLen || 5).level), 828, y + 23);
     y += 52;
+  }
+
+  for (const { label, ours, theirs } of fieldRows) {
+    ctx.fillStyle = '#101e2c';
+    ctx.fillRect(54, y, W - 108, 37);
+    ctx.font = '600 18px system-ui, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#c7dbed';
+    ctx.fillText(label, 69, y + 19, 400);
+    ctx.textAlign = 'right';
+    ctx.fillStyle = ally.light;
+    ctx.fillText('我方  ' + ours, 656, y + 19, 164);
+    ctx.fillStyle = enemy.light;
+    ctx.fillText('敌方  ' + theirs, 828, y + 19, 164);
+    y += 40;
   }
 
   // Footer watermark

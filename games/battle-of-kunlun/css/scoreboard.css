@@ -363,6 +363,22 @@
     font-size: 10.5px;
     font-weight: 800;
   }
+  .field-score-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(4em, 21%) minmax(4em, 21%);
+    gap: 4px;
+    text-align: left;
+    align-items: center;
+    padding: 7px 10px;
+    border-top: 1px solid #8dc7cf26;
+    background: #102431;
+    font: 600 13px/1.4 system-ui, sans-serif;
+    font-variant-numeric: tabular-nums;
+    color: #c4d9e5;
+  }
+  .field-score-row .allies { color: #9cddff; text-align: right }
+  .field-score-row .enemies { color: #ffb4be; text-align: right }
+
   .go-mvp-table {
     max-height: 154px;
     overflow-y: auto;

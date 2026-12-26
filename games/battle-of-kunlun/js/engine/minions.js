@@ -508,7 +508,7 @@ export function stepLane(world, dt, damageMech, damageStructure) {
         ownerTeam: unit.team, empoweredSiege: ledByFang(unit, world.mechs),
       });
     } else if (!target.dead) {
-      damageMech(world, target, 3, null, '被小兵击倒', { ownerTeam: unit.team, dmgSource: 'env' });
+      damageMech(world, target, 3, null, '被刀盾兵击倒', { ownerTeam: unit.team, dmgSource: 'env', fieldSource: 'minion' });
     }
     if (world.state !== 'playing') return;
   }

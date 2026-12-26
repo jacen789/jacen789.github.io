@@ -1,3 +1,4 @@
+import { fieldScoreNodes } from '../ui/scoreboard-view.js';
 import { drawEmblem } from '../ui/emblems.js';
 import { createHeroGrid } from '../ui/hero-grid.js';
 import { portraitPosition } from '../core/heroes.js';
@@ -494,6 +495,7 @@ export class RoomViewController {
           row.append(sL, sM, impact, level);
           nodes.push(row);
         }
+        nodes.push(...fieldScoreNodes(this, summary.fieldScore, myTeam));
       } else {
         const [k0, k1] = killsTuple;
         const fallback = [

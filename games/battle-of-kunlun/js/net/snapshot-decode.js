@@ -567,6 +567,12 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
   }
 }
 
+function validFieldScore(score, teamKills) {
+  return Array.isArray(score) && score.length === 2 && score.every((side, team) =>
+    side && [side.minionKills, side.defenseKills, side.wildDeaths].every(n => Number.isSafeInteger(n) && n >= 0) &&
+    side.minionKills + side.defenseKills <= teamKills?.[team]);
+}
+
 export function validSummary(s) {
   if (s === null) return true;
   return (
@@ -574,6 +580,7 @@ export function validSummary(s) {
     num(s.duration) &&
     (s.teamKills === undefined || (Array.isArray(s.teamKills) && s.teamKills.length === 2 &&
       s.teamKills.every((n) => Number.isSafeInteger(n) && n >= 0))) &&
+    (s.fieldScore === undefined || validFieldScore(s.fieldScore, s.teamKills)) &&
     Array.isArray(s.players) &&
     s.players.length >= 2 &&
     s.players.length <= MAX_ARENA_MECHS &&

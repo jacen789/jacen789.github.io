@@ -1,6 +1,6 @@
 import { HERO_ROSTER, portraitPosition } from '../core/heroes.js';
 import { getLengthTier, matchRows } from '../core/roster.js';
-import { computeMatchScore } from '../core/match-score.js';
+import { computeMatchScore, fieldScoreRows } from '../core/match-score.js';
 import { getMechLength } from '../engine/unit.js';
 import { downloadBattlePoster } from '../platform/poster.js';
 
@@ -55,6 +55,7 @@ export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
     heroIdx: local?.heroIdx ?? soloHeroIdx,
     coreMod: local?.coreMod ?? world.preferredCoreMod ?? 0,
     playerName: local?.name || '我',
+    fieldRows: fieldScoreRows(world.fieldScore, myTeam),
     blueKills: world.teamKills?.[myTeam] || 0,
     redKills: world.teamKills?.[1 - myTeam] || 0,
     kills: local?.kills || 0,
@@ -99,6 +100,7 @@ export function exportMultiplayerBattlePoster(world, multiplayer, soloHeroIdx, s
     heroIdx: me?.heroIdx ?? me?.color ?? local?.heroIdx ?? soloHeroIdx,
     coreMod: me?.coreMod ?? local?.coreMod ?? world.preferredCoreMod ?? 0,
     playerName: me?.name || multiplayer.playerName?.(multiplayer.localId) || '我',
+    fieldRows: fieldScoreRows(m.summary?.fieldScore, myTeam),
     blueKills: teamKills?.[myTeam] || 0,
     redKills: teamKills?.[1 - myTeam] || 0,
     kills: me?.kills ?? local?.kills ?? 0,

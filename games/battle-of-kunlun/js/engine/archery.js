@@ -48,7 +48,9 @@ export function flyArcherArrow(world, arrow, step) {
       damageStructure(world, victim, 56, null, { ownerTeam, empoweredSiege: arrow.empowered });
     }
   } else if (world.mechs.includes(victim)) {
-    const result = damageMech(world, victim, arrow.dmg, null, '被小兵击倒', { ownerTeam, dmgSource: 'env', color });
+    const result = damageMech(world, victim, arrow.dmg, null, '被弓兵射倒', {
+      ownerTeam, dmgSource: 'env', fieldSource: 'minion', color,
+    });
     if (result.blocked) return { blockedBy: victim };
   } else {
     world.destroyDecoy(world.decoys.indexOf(victim), color);

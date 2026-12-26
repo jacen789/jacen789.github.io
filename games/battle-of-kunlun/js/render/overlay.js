@@ -138,6 +138,24 @@ export function drawMultiplayerCanvasOverlay(ctx, world, mpView, canvasW = CANVA
   }
 }
 
+// A visitor receives the cause, without the host's damage breakdown.
+// Keep the advice on that same line when there is no second row.
+const FIELD_TIPS = [
+  ['弓兵', '离弦再横移'],
+  ['刀盾兵', '拉开距离'],
+  ['灌灌', '横移躲羽线'],
+  ['烛龙', '横移躲火线'],
+  ['狌狌', '走出红圈'],
+  ['穷奇', '走出爪印'],
+];
+
+function respawnTip(reason, db) {
+  if (/守护塔|基地防御/.test(reason)) return '等小兵进塔再跟进';
+  if (reason.includes('泉水')) return '留在敌方泉水的金圈外';
+  if (reason.includes('反震')) return '等龟甲消退再贴近';
+  return db.skillPct >= 50 ? '留意脚下的红圈' : '和队友一同出发';
+}
+
 function drawRespawnOverlay(ctx, local, width, height) {
   const db = local.deathBreakdown;
   const cause = local.deathKillerName;
@@ -153,13 +171,14 @@ function drawRespawnOverlay(ctx, local, width, height) {
   ctx.fillStyle = '#f5f9fe';
   ctx.font = '600 11px system-ui, sans-serif';
   ctx.textAlign = 'right';
-  ctx.fillText(cause ? '被' + cause + '击败' : reason || '回到己方泉水', width - 8, 15, width - 98);
+  const field = cause ? null : FIELD_TIPS.find(([name]) => reason.includes(name));
+  const advice = field && (reason.includes('震荡波') ? '走出震地圈' : field[1]);
+  const label = cause ? '被' + cause + '击败' : reason || '回到己方泉水';
+  const compact = field && !(db?.total > 0);
+  ctx.fillText(compact ? field[0] + ' · ' + advice : label, width - 8, 15, width - 98);
   if (!(db?.total > 0)) return;
 
-  const tip = /守护塔|基地防御/.test(reason) ? '等小兵进塔再跟进'
-    : /泉水/.test(reason) ? '留在敌方泉水的金圈外'
-      : /反震/.test(reason) ? '等龟甲消退再贴近'
-        : db.skillPct >= 50 ? '留意脚下的红圈' : '和队友一同出发';
+  const tip = advice || respawnTip(reason, db);
   ctx.fillStyle = '#cbd5e1';
   ctx.fillText('承伤 ' + db.total, width - 8, 34);
   ctx.fillStyle = '#9edbd2';
@@ -176,7 +195,11 @@ function drawRespawnOverlay(ctx, local, width, height) {
   ctx.fillStyle = '#fb7185';
   ctx.fillRect(8 + basic + skill, 47, Math.max(0, barW - basic - skill), 4);
   ctx.fillStyle = '#e2e8f0';
-  ctx.fillText(`普攻 ${db.basicPct}% · 技能 ${db.skillPct}% · 塔野 ${db.envPct}%`, 8, 63, barW);
+  const parts = [];
+  if (db.basicPct) parts.push('普攻' + db.basicPct + '%');
+  if (db.skillPct) parts.push('技能' + db.skillPct + '%');
+  if (db.envPct) parts.push((parts.length === 2 ? '兵/塔/野' : '小兵/塔/野怪') + db.envPct + '%');
+  ctx.fillText(parts.join(' · '), 8, 63, barW);
 }
 
 export function drawScreenVignette(ctx, world, localMech, sprites = null, canvasW = CANVAS_W, canvasH = CANVAS_H) {

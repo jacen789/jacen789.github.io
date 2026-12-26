@@ -273,10 +273,12 @@ def check_rematch_layout(page, touch):
             damageDealt: 10245, healingDone: 1245, maxLen: 128,
         }));
         const bots = [16, 8, 5, 6, 14, 11, 18, 17].map((color, i) => ({
-            color, team: Number(i < 4), kills: 2, deaths: 1, assists: 3, length: 60,
+            color, team: Number(i < 4), kills: i === 4 ? 1 : 2, deaths: i === 4 ? 5 : 4, assists: 3, length: 60,
         }));
         const match = { phase: 'over', isTeamWin: true, winnerTeam: 1, winner: 0, round: 7,
-            summary: { players, bots, teamKills: [20, 22], duration: 303000, mvpId: 0, svpId: 1 } };
+            summary: { players, bots, teamKills: [20, 22], duration: 303000, mvpId: 0, svpId: 1,
+                fieldScore: [{ minionKills: 0, defenseKills: 1, wildDeaths: 0 },
+                             { minionKills: 2, defenseKills: 0, wildDeaths: 1 }] } };
         const options = { players, match, code: 'TEST', round: 7, host: true, overAcked: true,
             localId: 0, connected: true, wins: [3, 4], skipSound: true };
         for (const id of ['duel-rules-bar', 'duel-ready', 'duel-teams-board', 'duel-emotes'])
@@ -290,6 +292,11 @@ def check_rematch_layout(page, touch):
     assert '乘黄' in table.locator('.duel-stat-player.lead').inner_text()
     assert table.locator('.duel-stat-row.blue .duel-stat-heal').first.inner_text() == '1245'
     assert page.locator('.duel-score-vs').inner_text() == '22 : 20'
+    sources = table.locator('.field-score-row')
+    assert sources.count() == 3
+    assert sources.locator('.allies').all_text_contents() == ['我方 2', '我方 0', '我方 1']
+    assert sources.locator('.enemies').all_text_contents() == ['敌方 0', '敌方 1', '敌方 0']
+    assert sources.evaluate_all('rows => rows.every(r => r.scrollWidth <= r.clientWidth + 1)')
     assert page.locator('.duel-card').evaluate('el => el.scrollHeight <= el.clientHeight + 1')
     table.evaluate('el => {el.scrollTop = el.scrollHeight;}')
     for selector in ('#duel-edit-profile', '#duel-ready', '#duel-emotes button:last-child'):

@@ -87,7 +87,7 @@
   }
   :is(#hero-roster-grid,#duel-colors) .chosen-role { color: #ffe3a3 }
   :is(.hero-card,.duel-hero-chip)::before, .portrait, .manual-portrait, .career-pilot::before {
-    background: url('../art/portraits.webp?v=157') var(--portrait) / 500% 400% no-repeat;
+    background: url('../art/portraits.webp?v=158') var(--portrait) / 500% 400% no-repeat;
     aspect-ratio: 1;
   }
   :is(.launch-card,.duel-card) :is(.hero-card,.duel-hero-chip) {
