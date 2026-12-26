@@ -230,7 +230,7 @@ test('basic attacks honor lineBlockedByWalls for non-wallPierce vs wallPierce he
   performBasicAttack(meleeWorld, meleeCaster, aimAngle);
   assert.equal(meleeEnemy.hp, meleeHpBefore, 'melee arc must be blocked by intervening wall');
 
-  // 2) Ranged marksman without basicWallPierce (heroIdx 8) stops on wall; wallPierce sniper (heroIdx 1) hits across wall
+  // A scale or a hooked feather hits stone. Fire can fly across wall
   assert.equal(HERO_ROSTER[8].basicWallPierce, false);
   const blockedWorld = new SimulationWorld();
   blockedWorld.startSolo({ heroIdx: 8, team: TEAM_BLUE, aiEnabled: false });
@@ -252,26 +252,27 @@ test('basic attacks honor lineBlockedByWalls for non-wallPierce vs wallPierce he
   stepBarrageArrows(blockedWorld, 0.25);
   assert.equal(bowEnemy.hp, bowHpBefore, 'non-wallPierce ranged attack stops at wall');
 
-  assert.equal(HERO_ROSTER[1].basicWallPierce, true);
+  assert.equal(HERO_ROSTER[1].basicWallPierce, false);
+  assert.equal(HERO_ROSTER[5].basicWallPierce, true);
   const pierceWorld = new SimulationWorld();
-  pierceWorld.startSolo({ heroIdx: 1, team: TEAM_BLUE, aiEnabled: false });
-  const sniperCaster = pierceWorld.getLocalMech();
-  const sniperEnemy = pierceWorld.mechs.find((s) => s.team === TEAM_RED);
-  pierceWorld.mechs = [sniperCaster, sniperEnemy];
+  pierceWorld.startSolo({ heroIdx: 5, team: TEAM_BLUE, aiEnabled: false });
+  const fireCaster = pierceWorld.getLocalMech();
+  const fireEnemy = pierceWorld.mechs.find((s) => s.team === TEAM_RED);
+  pierceWorld.mechs = [fireCaster, fireEnemy];
   pierceWorld.structures = [];
   pierceWorld.neutrals = [];
-  sniperCaster.x = pair.ax;
-  sniperCaster.y = pair.ay;
-  sniperCaster.attackCd = 0;
-  sniperEnemy.x = pair.bx;
-  sniperEnemy.y = pair.by;
-  sniperEnemy.shieldTimer = 0;
-  sniperEnemy.shieldCharges = 0;
-  sniperEnemy.spawnProtectTimer = 0;
-  const sniperHpBefore = sniperEnemy.hp;
-  performBasicAttack(pierceWorld, sniperCaster, aimAngle);
+  fireCaster.x = pair.ax;
+  fireCaster.y = pair.ay;
+  fireCaster.attackCd = 0;
+  fireEnemy.x = pair.bx;
+  fireEnemy.y = pair.by;
+  fireEnemy.shieldTimer = 0;
+  fireEnemy.shieldCharges = 0;
+  fireEnemy.spawnProtectTimer = 0;
+  const fireHpBefore = fireEnemy.hp;
+  performBasicAttack(pierceWorld, fireCaster, aimAngle);
   stepBarrageArrows(pierceWorld, 0.25);
-  assert.ok(sniperEnemy.hp < sniperHpBefore, 'wallPierce ranged basic attack pierces capsule wall');
+  assert.ok(fireEnemy.hp < fireHpBefore, 'wallPierce ranged basic attack pierces capsule wall');
 });
 
 test('turret champion-aggro priority, 3-stack laser heat ramp-up, and decay reset', () => {
@@ -802,7 +803,7 @@ test('AI skirts the friendly mid tower toward a boss instead of oscillating betw
 
 test('a ranged pilot rounds the parapet before spending a shot, including when only the arrow edge clips it', () => {
   for (const team of [TEAM_BLUE, TEAM_RED]) for (const aiEnabled of [true, false]) {
-    for (const [x, y, heroIdx] of [[820, 3160, 11], [820, 3032, 11], [820, 3120, 1]]) {
+    for (const [x, y, heroIdx] of [[820, 3160, 11], [820, 3032, 11], [820, 3120, 1], [820, 3120, 5]]) {
       const w = new SimulationWorld();
       const me = w.startSolo({ heroIdx, team, aiEnabled, assist: true });
       w.practice = { scene: 'siege' };
@@ -817,16 +818,22 @@ test('a ranged pilot rounds the parapet before spending a shot, including when o
       me.angle = me.targetAngle = Math.atan2(jade.y - me.y, jade.x - me.x);
       if (!aiEnabled) w.toggleFollow();
       assert.equal(lineBlockedByWalls(me.x, me.y, jade.x, jade.y, w.obstacles), y !== 3032);
-      assert.equal(clearStructureShot(w, me, jade, getBasicAttackConfig(me)), heroIdx === 1);
+      assert.equal(clearStructureShot(w, me, jade, getBasicAttackConfig(me)), heroIdx === 5);
       let shots = 0;
       for (let n = 0; n < 24 * 4 && !me.siegeDamage; n++) {
         const cd = me.attackCd;
         w.simulate(1 / 24);
-        if (me.attackCd > cd) shots++;
+        if (me.attackCd <= cd) continue;
+        shots++;
+        // Check at release. Follow mode can take a longer path to get
+        // into range, and the target can be exposed by the time we hit.
+        assert.ok(clearStructureShot(w, me, jade, getBasicAttackConfig(me)));
+        const covered = lineBlockedByWalls(me.x, me.y, jade.x, jade.y, w.obstacles);
+        if (heroIdx !== 5) assert.equal(covered, false);
+        else if (aiEnabled) assert.equal(covered, true, 'the fire feather can cross stone');
       }
       assert.equal(shots, 1, [team, aiEnabled, x, y, me.siegeDamage].join('/'));
       assert.ok(me.siegeDamage > 0);
-      if (heroIdx === 1) assert.ok(lineBlockedByWalls(me.x, me.y, jade.x, jade.y, w.obstacles));
     }
   }
 });

@@ -9,7 +9,7 @@ import {
   SKILL_CONFIG,
 } from '../core/constants.js';
 import { clamp, pointToSegmentDistSq } from '../core/math.js';
-import { isMechIntangible } from '../core/skill-targeting.js';
+import { isMechIntangible, swoopProgress } from '../core/skill-targeting.js';
 import { getMechLength, getMechTier } from './unit.js';
 
 // Read the same marker as a player. Do not take the first dodge
@@ -299,32 +299,19 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
     });
   }
 
-  const rawBeams = snapshot.sniperBeams || [];
-  const lockTail = SKILL_CONFIG.sniperLockTail;
-  for (let i = 0; i < rawBeams.length; i++) {
-    const bm = rawBeams[i];
-    if (selfId !== undefined && bm.owner === selfId) continue;
-    if (isAllyTeam(selfTeam, bm.ownerTeam)) continue;
-    const x1 = bm.x1 ?? bm.x ?? 0;
-    const y1 = bm.y1 ?? bm.y ?? 0;
-    const range = bm.range || 760;
-    const ang = bm.angle ?? 0;
-    const x2 = bm.x2 ?? (x1 + Math.cos(ang) * range);
-    const y2 = bm.y2 ?? (y1 + Math.sin(ang) * range);
-    const pad = range + maxRange;
-    if (Math.abs(x1 - hx) <= pad && Math.abs(y1 - hy) <= pad) {
-      const isLockedOrFiring = Boolean(bm.fired) || (bm.windup > 0 && bm.windup <= lockTail) || Boolean(bm.locked) || (bm.flash || 0) > 0;
-      const isAiming = !bm.fired && (bm.windup || 0) > 0;
-      sniperRays.push({
-        x1,
-        y1,
-        x2,
-        y2,
-        w: (bm.width || 16) + HEAD_R + 24,
-        active: isLockedOrFiring || isAiming,
-        locked: isLockedOrFiring,
-      });
-    }
+  for (const attack of snapshot.swoops || []) {
+    if (selfId !== undefined && attack.owner === selfId || isAllyTeam(selfTeam, attack.ownerTeam)) continue;
+    const { x1, y1, x2, y2 } = attack;
+    const progress = swoopProgress(attack);
+    const end = attack.fired && attack.maxLife > 0 ? Math.min(1, progress + .25 / attack.maxLife) : 1;
+    const startX = x1 + (x2 - x1) * progress, startY = y1 + (y2 - y1) * progress;
+    const endX = x1 + (x2 - x1) * end, endY = y1 + (y2 - y1) * end;
+    const width = (attack.width || SKILL_CONFIG.sniperWidth) + HEAD_R + 24;
+    if (pointToSegmentDistSq(hx, hy, startX, startY, endX, endY) > (width + maxRange) ** 2) continue;
+    sniperRays.push({
+      x1: startX, y1: startY, x2: endX, y2: endY,
+      w: width, active: true, locked: attack.fired || attack.windup <= SKILL_CONFIG.sniperLockTail,
+    });
   }
 
   return out;

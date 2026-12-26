@@ -626,8 +626,11 @@ test('raycastWallHit clips capsule walls accurately and drawAimGuides renders cl
   const sniper = world.getLocalMech();
   sniper.x = pair.ax;
   sniper.y = pair.ay;
-  const sniperSpec = getSkillAimSpec(sniper, 0);
-  assert.equal(sniperSpec.wallPierce, true, 'sniper aim spec preserves wallPierce=true');
+  const shore = { x: sniper.x, y: sniper.y, radius: 80, life: 2, delay: 0, kind: 'bank' };
+  world.zones = [shore];
+  assert.equal(getSkillAimSpec(sniper, 0, world).wallPierce, false);
+  shore.kind = 'flood';
+  assert.equal(getSkillAimSpec(sniper, 0, world).wallPierce, true);
 
   world.startSolo({ heroIdx: 4, team: TEAM_BLUE, aiEnabled: false });
   const mage = world.getLocalMech();
@@ -636,6 +639,7 @@ test('raycastWallHit clips capsule walls accurately and drawAimGuides renders cl
   const barrageSpec = getSkillAimSpec(mage, 0);
   assert.equal(barrageSpec.wallPierce, false, 'non-piercing barrage aim spec has wallPierce=false');
 
+  world.zones = [shore];
   const { ctx, arcCalls, lineToCalls } = createFakeCtx();
   drawAimGuides(ctx, world, sniper, { slot: 0, angle: angleToWall, manual: true });
   const arcsAfterSniper = arcCalls.length;

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ARCHER_SOURCE, TEAM_BLUE, TEAM_RED } from '../js/core/constants.js';
-import { drawSniperBeams, drawBarrageArrows } from '../js/render/projectiles.js';
+import { drawSwoops, drawBarrageArrows } from '../js/render/projectiles.js';
 import { drawStructureBeam } from '../js/render/structures.js';
 import { drawBlade, drawMinion } from '../js/render/minions.js';
 import { paintStrike } from '../js/render/strikes.js';
@@ -64,7 +64,7 @@ test('combat skill, structure, and minion renderers eliminate neon laser beam im
   }
 });
 
-test('Gudiao sniper shot, pagoda talisman lance, minion strikes, boar quills, and spirit arcs render curved/fletched Kunlun geometry', () => {
+test('Gudiao hunting shadow, pagoda talisman lance, minion strikes, boar quills, and spirit arcs render curved/fletched Kunlun geometry', () => {
   if (!globalThis.document) {
     globalThis.document = {
       createElement() {
@@ -83,16 +83,22 @@ test('Gudiao sniper shot, pagoda talisman lance, minion strikes, boar quills, an
     world: { barrageArrows: [], zones: [], mechs: [] },
   };
 
-  // 1. Gudiao sniper windup & fired plumed arrow + wind slipstream
+  // 1. Gudiao talon marks and diving wings stay separate from a long line attack.
   const sniperCtx = createMockCanvasCtx();
-  drawSniperBeams(sniperCtx, [
+  drawSwoops(sniperCtx, [
     { x1: 600, y1: 900, x2: 1220, y2: 760, width: 16, windup: 0.25, maxWindup: 0.5, life: 0.26, maxLife: 0.26, fired: false, ownerTeam: TEAM_BLUE },
     { x1: 600, y1: 900, x2: 1220, y2: 760, width: 16, windup: 0, maxWindup: 0.5, life: 0.18, maxLife: 0.26, fired: true, ownerTeam: TEAM_RED },
   ], view);
-  assert.ok(sniperCtx.ops.some(([op]) => op === 'quadraticCurveTo'), 'fired sniper arrow renders curved wind-silk slipstream');
-  assert.ok(sniperCtx.ops.filter(([op]) => op === 'closePath').length >= 4, 'fired sniper arrow renders fletched arrowhead & feather vanes');
+  assert.ok(sniperCtx.ops.some(([op]) => op === 'quadraticCurveTo'), 'curved talon prints and short wing wakes');
+  assert.ok(sniperCtx.ops.filter(([op]) => op === 'closePath').length >= 4, 'folded wings and outstretched talons');
+  assert.ok(!sniperCtx.ops.some(([op]) => op === 'fillRect'), 'no continuous targeting strip');
+  assert.ok(!sniperCtx.ops.some(([op, x, y]) => op === 'lineTo' && Math.hypot(x, y) > 120),
+    'the falling silhouette never lights up the whole path');
+  assert.ok(sniperCtx.ops.some(([op, x, y]) => op === 'translate' &&
+    Math.abs(x - (600 + 620 * 8 / 26)) < .01 && Math.abs(y - (900 - 140 * 8 / 26)) < .01),
+  'the shadow follows the same contact point as the simulation');
 
-  // Javelin projectile
+  // Hooked feather
   const javCtx = createMockCanvasCtx();
   drawBarrageArrows(javCtx, [
     { x: 750, y: 820, dirX: 1, dirY: 0, angle: 0, dist: 140, maxRange: 560, style: 'javelin', ownerTeam: TEAM_BLUE, color: '#3b82f6' },

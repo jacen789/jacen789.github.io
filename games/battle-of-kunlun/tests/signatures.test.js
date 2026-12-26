@@ -438,7 +438,7 @@ test('sustained shots keep the full number of volleys and never drift by more th
   for (const tier of [LENGTH_TIERS[0], LENGTH_TIERS.at(-1)]) {
     for (const [skill, projectiles, interval, size] of [
       ['barrage', 'barrageArrows', tier.barrageCd, tier.barrageCount],
-      ['sniper', 'sniperBeams', tier.sniperCd, 1],
+      ['sniper', 'swoops', tier.sniperCd, 1],
       ['blaze', 'blazeZones', tier.blazeDropCd, tier.blazePair ? 2 : 1],
     ]) for (const rates of [[24], [60], [20, 72, 30, 59, 120]]) {
       const { w, p, cast } = trial(skill);

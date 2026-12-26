@@ -27,7 +27,6 @@ const SFX_RECIPES = Object.freeze({
   slashCut: [[1180, 0.07, 'sawtooth', 0.12, 340], [540, 0.11, 'triangle', 0.10, 180, 0.02]],
   warn: [[880, 0.07, 'sine', 0.08, 660]],
   warp: [[260, 0.18, 'sine', 0.11, 980], [390, 0.22, 'triangle', 0.08, 1280, 0.04]],
-  sniper: [[1174.66, 0.15, 'triangle', 0.085, 293.66], [587.33, 0.12, 'sine', 0.055, 293.66, 0.015]],
   graze: [[1180, 0.06, 'sine', 0.05, 1560]],
   turretLock: [[880, 0.06, 'sawtooth', 0.085, 620], [1046.5, 0.08, 'sine', 0.075, 740, 0.045]],
   shutdown: [[587.33, 0.12, 'triangle', 0.13, 880], [880, 0.18, 'sine', 0.14, 1174.66, 0.08], [1174.66, 0.28, 'sine', 0.15, 1567.98, 0.16]],
@@ -387,6 +386,18 @@ export class SoundEngine extends Synth {
     this._lastExplosionAt = now;
     this.playTone(146.83, 0.18, 'sine', 0.068 * volScale, 58.27);
     this.playTone(293.66, 0.13, 'triangle', 0.036 * volScale, 146.83, 0.01);
+    this._playGust(now, 750, 260, .042 * volScale);
+  }
+
+  playSniper() {
+    if (!this._canPlaySfx() || !this.throttle('sniper', 100)) return;
+    const now = this.ctx.currentTime;
+    this._playGust(now, 680, 1780, .075);
+    this._playGust(now + .068, 2300, 315, .11);
+    this.playTone(204, .14, 'sine', .042, 66, .066);
+  }
+
+  _playGust(now, startHz, endHz, volume) {
     try {
       if (!this._emberNoiseBuffer) this._ensureGraph();
       if (!this._emberNoiseBuffer) return;
@@ -395,11 +406,11 @@ export class SoundEngine extends Synth {
       const filter = this.ctx.createBiquadFilter();
       filter.type = 'bandpass';
       filter.Q.value = 1.1;
-      filter.frequency.setValueAtTime(750, now);
-      filter.frequency.exponentialRampToValueAtTime(260, now + 0.14);
+      filter.frequency.setValueAtTime(startHz, now);
+      filter.frequency.exponentialRampToValueAtTime(endHz, now + 0.14);
       const gain = this.ctx.createGain();
       gain.gain.setValueAtTime(0.0001, now);
-      gain.gain.linearRampToValueAtTime(Math.max(0.0002, 0.042 * volScale), now + 0.015);
+      gain.gain.linearRampToValueAtTime(Math.max(0.0002, volume), now + 0.015);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.14);
       src.connect(filter);
       filter.connect(gain);
@@ -459,7 +470,6 @@ const METHOD_TO_RECIPE = {
   playSlashCut: 'slashCut',
   playPhaseWarning: 'warn',
   playWarp: 'warp',
-  playSniper: 'sniper',
   playGraze: 'graze',
   playTurretLock: 'turretLock',
   playShutdown: 'shutdown',

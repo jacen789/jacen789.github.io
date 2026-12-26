@@ -453,16 +453,16 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
     }
   }
 
-  world.sniperBeams = [];
+  world.swoops = [];
   if (Array.isArray(w.sn)) {
     const maxW = SKILL_CONFIG.sniperWindup;
-    const maxL = SKILL_CONFIG.sniperFlashLife || 0.26;
     for (let i = 0; i + 7 < w.sn.length; i += 8) {
       const packedMeta = w.sn[i + 7] || 0;
       const fired = Boolean(packedMeta & 1);
       const ownerTeam = (packedMeta >> 1) & 1;
       const width = (packedMeta >> 2) || SKILL_CONFIG.sniperWidth || 16;
-      world.sniperBeams.push({
+      const maxL = Math.hypot(w.sn[i + 2] - w.sn[i], w.sn[i + 3] - w.sn[i + 1]) / SKILL_CONFIG.swoopSpeed;
+      world.swoops.push({
         x1: w.sn[i],
         y1: w.sn[i + 1],
         x2: w.sn[i + 2],

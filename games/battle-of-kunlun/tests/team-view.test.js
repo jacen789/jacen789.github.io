@@ -320,7 +320,7 @@ test('reversing the scene turns impacts and asymmetric camps without moving the 
   p.landing = { ...at, radius: 93 };
   w.castFlares = [{ ...at, angle: null }];
   w.barrageArrows = [{ ...at, dirX: 1, dirY: 0 }];
-  w.sniperBeams = [{ x1: p.x, y1: p.y, x2: at.x, y2: at.y }];
+  w.swoops = [{ x1: p.x, y1: p.y, x2: at.x, y2: at.y }];
   w.structures[0].laserTargetX = at.x;
   w.structures[0].laserTargetY = at.y;
   w.minions = [{ ...at, hitX: p.x, hitY: p.y }];
@@ -333,9 +333,9 @@ test('reversing the scene turns impacts and asymmetric camps without moving the 
   assert.equal(red.barrageArrows[0].dirX, -1);
   assert.equal(red.castFlares[0].angle, null);
   assert.equal(red.minions[0].hitY, me.y);
-  assert.equal(red.sniperBeams[0].x1, me.x);
-  assert.equal(red.sniperBeams[0].x2, red.structures[0].laserTargetX);
-  assert.equal(red.sniperBeams[0].y2, red.structures[0].laserTargetY);
+  assert.equal(red.swoops[0].x1, me.x);
+  assert.equal(red.swoops[0].x2, red.structures[0].laserTargetX);
+  assert.equal(red.swoops[0].y2, red.structures[0].laserTargetY);
   for (const camp of red.neutrals) {
     const real = w.neutrals.find(n => n.id === camp.id);
     assert.equal(camp.worldActor, real);

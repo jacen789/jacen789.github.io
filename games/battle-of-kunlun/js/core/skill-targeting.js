@@ -14,7 +14,7 @@ import {
   getHeroKit,
 } from './constants.js';
 import { clamp, clampRayEnd, normalizeAngle, raycastWallHit, solveBallisticIntercept } from './math.js';
-import { dashRange, traceDisplacement } from './valley.js';
+import { dashRange, isOnWater, traceDisplacement } from './valley.js';
 import { getMechTier, isSameTeam } from './roster.js';
 
 // The shell's brief recovery blocks damage without shedding a tower
@@ -204,6 +204,20 @@ export function songRelay(world, caster, radius, angle = null) {
   return pick;
 }
 
+export function canFlyOverWall(world, caster, skill) {
+  return Boolean(skill.wallPierce || (skill.waterPierce && caster && isOnWater(world, caster)));
+}
+
+// Also used by the guest, where quantized endpoints can shorten the flight.
+export function swoopProgress(attack) {
+  return attack.fired && attack.maxLife > 0
+    ? Math.max(0, Math.min(1, 1 - attack.life / attack.maxLife)) : 0;
+}
+
+export function swoopRange(tier) {
+  return Math.round(SKILL_CONFIG.sniperRange * (1 + (tier.scale - 1) * .36));
+}
+
 export function getSkillAimSpec(mech, slot = 2, world = null) {
   const s = slot === 0 || slot === 1 || slot === 2 ? slot : 2;
   const hIdx = mech?.heroIdx ?? DEFAULT_HERO_IDX;
@@ -230,8 +244,8 @@ export function getSkillAimSpec(mech, slot = 2, world = null) {
   if (s === 2) {
     const id = sk.id;
     if (id === 'sniper') {
-      return { shape: 'line', range: Math.round((SKILL_CONFIG.sniperRange || 760) * scale),
-        radius: Math.round((SKILL_CONFIG.sniperWidth || 16) * scale), spread: 0, color, directional: true, projSpeed: 0, blastRadius: 0, teamRadius: 0, wallPierce: true, id };
+      return { shape: 'line', range: swoopRange(tier),
+        radius: Math.round((SKILL_CONFIG.sniperWidth || 16) * scale), spread: 0, color, directional: true, projSpeed: SKILL_CONFIG.swoopSpeed, blastRadius: 0, teamRadius: 0, wallPierce: true, id };
     }
     if (id === 'barrage') {
       const count = tier.barrageCount || SKILL_CONFIG.barrageCount || 3;
@@ -274,7 +288,7 @@ export function getSkillAimSpec(mech, slot = 2, world = null) {
     const count = sk.id === 'barrage_q' ? (tier.barrageCount || sk.count || 3) : (sk.count || 1);
     const range = Math.round((sk.range || 540) * scale);
     const projSpeed = sk.speed || SKILL_CONFIG.barrageSpeed || 740;
-    const wallPierce = Boolean(sk.wallPierce);
+    const wallPierce = canFlyOverWall(world, mech, sk);
     if (count > 1) {
       const spread = (sk.spread || 0.24) * (count - 1) + 0.14;
       return { shape: 'cone', range, spread, color, directional: true, projSpeed, blastRadius, teamRadius, wallPierce, kind: sk.kind, id: sk.id };
@@ -358,7 +372,7 @@ export function planSalvo(world, caster, range, sniper, manual, previousAngle) {
 
 export function salvoTarget(world, caster, range, sniper) {
   let best = null;
-  let gap = range + (sniper ? 120 : 80);
+  let gap = range + (sniper ? HEAD_R * 2 : 80);
   const team = caster.team ?? 1;
   for (const unit of world.mechs) {
     if (!unit || unit === caster || (unit.team ?? 1) === team || isMechIntangible(unit) ||

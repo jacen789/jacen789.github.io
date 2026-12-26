@@ -233,8 +233,8 @@ export function siegeHint(world, tower, pilot, cover = towerCover(world, tower))
     return drill ? '等小兵进塔圈' : '等兵进圈';
   }
   if (wild && pilot.ownSkill === 'sniper' && pilot.skillCooldowns?.[2] <= 0) {
-    if (!drill) return '长虹攻塔';
-    return cover === 'wave' ? '已破甲 · 长虹攻塔' : '队友扛塔 · 可放长虹';
+    if (!drill) return '猎影攻塔';
+    return cover === 'wave' ? '已破甲 · 猎影攻塔' : '队友扛塔 · 可放猎影';
   }
   if (wild) return drill ? '踏上石路点塔' : '回到石路';
   if (cover === 'wave') {

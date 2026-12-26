@@ -568,7 +568,14 @@ def check_practice(page, touch):
         press(page, '#btn-attack', True)
     else:
         page.keyboard.press('j')
-    page.wait_for_function(APP + '.world.simTime > .6')
+    # Allow the first hunting shadow to fly from the attacker to the defender.
+    # End before the second strike, when the wave can already break armour.
+    page.wait_for_function('''() => {
+        const w = window.__BATTLE_OF_KUNLUN__.world;
+        const defender = w.getLocalMech();
+        return defender.hp < defender.maxHp || w.simTime >= 1.5;
+    }''')
+    assert page.evaluate('.65 < ' + APP + '.world.simTime && ' + APP + '.world.simTime < 1.5')
     assert page.evaluate(APP + '.practice.tower.hp === ' + APP + '.practice.tower.maxHp')
     assert page.evaluate(APP + '.world.getLocalMech().hp < ' + APP + '.world.getLocalMech().maxHp')
     press(page, '#practice-reset', touch)

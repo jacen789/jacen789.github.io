@@ -96,7 +96,7 @@ export const ROLE_BASIC_ATTACK = Object.freeze({
 // The rhythm belongs to the role. The field tip explains where this
 // particular beast wants to spend the third attack.
 const attackNotes = {
-  sniper: ['金翎', '普攻能穿墙，第三发减速。跟兵进塔圈再点塔。'],
+  sniper: ['钩羽', '钩羽遇墙会停。第三发减速，紧接逐水扑食可抓回猎物。'],
   barrage: ['飞鳞', '先用第三发减速，再贴近散射。山壁会挡住飞鳞。'],
   stone: ['投砾', '第三发减速后再衔石，更容易把石滩铺到对手脚下。'],
   quill: ['投刺', '用第三发减速，让对手躲不开回程的长毫。'],
@@ -147,8 +147,8 @@ const HERO_ROSTER_BASE = [
     eye: '#fef08a', radarStroke: 'rgba(244, 63, 94, 0.95)', radarFill: 'rgba(136, 19, 55, 0.85)',
   }),
   Object.freeze({
-    idx: 1, id: 'violet_sniper', name: '蛊雕', skill: 'sniper', basicWallPierce: true,
-    role: 'marksman', roleLabel: '射手', roleIcon: '🏹', crest: 'visor', title: '啼声锁猎，隔墙穿翎',
+    idx: 1, id: 'violet_sniper', name: '蛊雕', skill: 'sniper', basicWallPierce: false,
+    role: 'marksman', roleLabel: '射手', roleIcon: '🏹', crest: 'visor', title: '借水掠翎，啼声逐食',
     light: '#93c5fd', main: '#2563eb', dark: '#1e3a8a', headDark: '#1d4ed8',
     glow: 'rgba(59, 130, 246, 0.72)', spine: 'rgba(59, 130, 246, 0.36)', spineCore: 'rgba(147, 197, 253, 0.45)',
     eye: '#fef08a', radarStroke: 'rgba(96, 165, 250, 0.95)', radarFill: 'rgba(30, 58, 138, 0.85)',

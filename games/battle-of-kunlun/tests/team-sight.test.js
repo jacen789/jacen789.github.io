@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { SimulationWorld } from '../js/engine/world.js';
 import { collectLocalThreats, createThreatScratch } from '../js/engine/ai-perception.js';
 import { selectBasicAim } from '../js/engine/basic-attack.js';
-import { queueSniperShot, stepSniperBeams } from '../js/engine/sniper-beams.js';
+import { queueSwoop, stepSwoops } from '../js/engine/swoop.js';
 import { applyMagneticAimAssist, findAutoAimAngle, salvoTarget } from '../js/core/skill-targeting.js';
 import { hiddenFrom } from '../js/core/team-sight.js';
 import { sceneForTeam } from '../js/render/team-view.js';
@@ -83,12 +83,12 @@ test('brush, wall, a long-range manual shot and the fall of a scout are independ
   assert.ok(hiddenFrom(w, foe, 0));
   pilot.input.attackHeld = true;
   pilot.input.attackAimAngle = 0;
-  queueSniperShot(w, pilot);
-  const shot = w.sniperBeams[0];
+  queueSwoop(w, pilot);
+  const shot = w.swoops[0];
   assert.equal(shot.targetId, null);
   assert.equal(shot.angle, 0);
   const hp = foe.hp;
-  for (let i = 0; i < 80 && !shot.fired; i++) stepSniperBeams(w, 1 / 60);
+  for (let i = 0; i < 80 && w.swoops.length; i++) stepSwoops(w, 1 / 60);
   assert.ok(shot.fired && foe.hp < hp);
 });
 
@@ -104,7 +104,7 @@ test('the team sees still landmarks but no stolen camp health, moving enemies, t
   for (const key of ['afterimages', 'popups', 'particles', 'castFlares', 'minimapPings', 'decoys', 'zones']) {
     w[key] = [{ ...point, team: 1 }];
   }
-  w.sniperBeams = [
+  w.swoops = [
     { ownerTeam: 1, x1: 451, y1: 1210, x2: 1750, y2: 1210 },
     { ownerTeam: 1, x1: 2600, y1: 2620, x2: 1970, y2: 2200 },
   ];
@@ -113,7 +113,7 @@ test('the team sees still landmarks but no stolen camp health, moving enemies, t
     assert.equal(field[key].length, 0);
   }
   assert.equal(field.mechs.length, 1);
-  assert.deepEqual(field.sniperBeams, [w.sniperBeams[0]], 'a beam crossing an ally must stay readable');
+  assert.deepEqual(field.swoops, [w.swoops[0]], 'a swoop crossing an ally must stay readable');
   for (const c of field.neutrals) {
     assert.ok(c.obscured && !c.hp && !c.aggroTargetId && !c.strike);
     assert.deepEqual([c.x, c.y], [2200, 2280]);

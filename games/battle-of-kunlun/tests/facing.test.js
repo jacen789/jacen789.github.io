@@ -9,7 +9,7 @@ import { planAim } from '../js/render/aim-guides.js';
 import { createPracticeWorld, castPracticeSkill } from '../js/engine/practice.js';
 import { stepMechTurnAndMove, stepUnitDash } from '../js/engine/unit.js';
 import { performBasicAttack } from '../js/engine/basic-attack.js';
-import { fireBarrageSalvo, queueSniperShot, stepSniperBeams } from '../js/engine/projectiles.js';
+import { fireBarrageSalvo, queueSwoop, stepSwoops } from '../js/engine/projectiles.js';
 import { syncMechMaxHp } from '../js/engine/progression.js';
 import { activateHeroSkill } from '../js/engine/skills.js';
 import { finishLanding } from '../js/engine/skill-executors.js';
@@ -236,12 +236,12 @@ test('multiple simulation steps and an expiring aura cannot flip a running frame
 test('the eagle can run forward during the half-second charge and still fire at its pursuer', () => {
   const { w, pilot } = trial(1);
   assert.ok(castPracticeSkill(w, 2, 0));
-  queueSniperShot(w, pilot);
+  queueSwoop(w, pilot);
   const state = {};
   pilot.lastSpeed = 155;
   for (let k = 1; k <= 30; k++) {
-    stepSniperBeams(w, 1 / 60);
-    const beam = w.sniperBeams[0];
+    stepSwoops(w, 1 / 60);
+    const beam = w.swoops[0];
     const pose = beastMotion(pilot, 1 + k / 60, null, state, null, 1 + k / 60, !beam.fired);
     if (k < 30) {
       assert.ok(pose.pose >= 1 && pose.pose <= 6 && Math.cos(pose.angle - pilot.angle) > .7);
@@ -299,8 +299,8 @@ test('the skill sets the first round, then the attack stick can steer each volle
     const { w, pilot, foe } = trial(id, team);
     const fire = () => {
       if (id === 1) {
-        queueSniperShot(w, pilot);
-        return w.sniperBeams.at(-1).angle;
+        queueSwoop(w, pilot);
+        return w.swoops.at(-1).angle;
       }
       fireBarrageSalvo(w, pilot);
       return w.barrageArrows.at(-2).angle;
@@ -324,26 +324,26 @@ test('the skill sets the first round, then the attack stick can steer each volle
   }
 });
 
-test('a beam holds the last visible bearing when prey hides, even if the archer reverses', () => {
+test('a swoop holds the last visible bearing when prey hides, even if the archer reverses', () => {
   const { w, pilot, foe } = trial(1);
   let hidden = false;
   w.isMechStealthedFrom = unit => unit !== foe || hidden;
   assert.ok(castPracticeSkill(w, 2));
-  queueSniperShot(w, pilot);
-  const beam = w.sniperBeams[0];
+  queueSwoop(w, pilot);
+  const beam = w.swoops[0];
   foe.y += 70;
-  stepSniperBeams(w, .04);
+  stepSwoops(w, .04);
   const visible = Math.atan2(foe.y - pilot.y, foe.x - pilot.x);
   sameAngle(beam.angle, visible);
   hidden = true;
   foe.y -= 200;
   pilot.angle = -1;
   w.setBasicAttackHold(true, pilot, 1.1);
-  stepSniperBeams(w, .04);
+  stepSwoops(w, .04);
   sameAngle(beam.angle, visible);
   sameAngle(pilot.castAimAngle, visible);
-  queueSniperShot(w, pilot);
-  sameAngle(w.sniperBeams[1].angle, 1.1);
+  queueSwoop(w, pilot);
+  sameAngle(w.swoops[1].angle, 1.1);
 });
 
 test('the fish turns to a reachable pursuer when a ridge or tower screens a nearer target', () => {
@@ -358,7 +358,7 @@ test('the fish turns to a reachable pursuer when a ridge or tower screens a near
       const next = id === 8 && barrier !== 'none' ? extra : foe;
       const bearing = Math.atan2(next.y - pilot.y, next.x - pilot.x);
       sameAngle(planAim(w, pilot, { slot: 2 }).angle, bearing);
-      if (id === 1) queueSniperShot(w, pilot);
+      if (id === 1) queueSwoop(w, pilot);
       else fireBarrageSalvo(w, pilot);
       sameAngle(pilot.castAimAngle, bearing);
     }
@@ -472,7 +472,7 @@ test('lifting a thumb after a side shot passes through a neutral neck pose', () 
   }
 });
 
-test('even a fully grown long rainbow leaves time to sidestep after the line locks', () => {
+test('even the widest hunting shadow can be sidestepped after its bearing locks', () => {
   for (const team of [0, 1]) for (const hz of [24, 60]) for (const level of [1, 25]) {
     for (const manual of [true, false]) for (const sidestep of [true, false]) {
       const { w, pilot, foe } = trial(1, team);
@@ -487,7 +487,7 @@ test('even a fully grown long rainbow leaves time to sidestep after the line loc
       const hp = foe.hp;
       assert.ok(activateHeroSkill(w, pilot, 2, manual ? face : null));
       w.simulate(1 / hz);
-      const beam = w.sniperBeams[0];
+      const beam = w.swoops[0];
       if (!manual) assert.equal(beam.targetId, foe.id);
       for (let frame = 0; frame < hz / 2; frame++) {
         assert.ok(!beam.fired);
@@ -497,6 +497,8 @@ test('even a fully grown long rainbow leaves time to sidestep after the line loc
         sameAngle(beam.angle, face);
       }
       assert.ok(beam.fired);
+      assert.equal(foe.hp, hp, 'a distant victim cannot be hit at takeoff');
+      for (let i = 0; i < hz && w.swoops.length; i++) w.simulate(1 / hz);
       assert.equal(foe.hp === hp, sidestep);
     }
   }

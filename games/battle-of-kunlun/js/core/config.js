@@ -7,8 +7,8 @@ export const ARCHER_SOURCE = 14;
 export const CANVAS_W = 1600;
 export const CANVAS_H = 900;
 
-export const APP_VERSION = '183';
-export const ROOM_PROTOCOL = 'kunlun-111';
+export const APP_VERSION = '184';
+export const ROOM_PROTOCOL = 'kunlun-112';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const MOBA_BUFF_CONFIG = Object.freeze({
   wingCdRateMult: 1.25,
@@ -206,9 +206,10 @@ export const SKILL_CONFIG = Object.freeze({
   // after the warning. Only the opening .18 s may track a target.
   sniperWindup: .5,
   sniperLockTail: .32,
-  sniperRange: 760,
+  sniperRange: 680,
   sniperWidth: 16,
-  sniperFlashLife: 0.26,
+  swoopSpeed: 1720,
+  swoopPull: 72,
   sniperBodyStrip: 2,
   frenzyTurnMult: 1.30,
   frenzyZapRadius: 195,

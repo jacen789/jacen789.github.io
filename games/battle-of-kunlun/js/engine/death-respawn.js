@@ -293,7 +293,7 @@ export function respawnHumanMech(world, mech) {
   mech.skillBufferAims = [null, null, null];
   clearQueuedActions(mech);
   if (mech.input) mech.input.angle = angle;
-  world.sniperBeams = world.sniperBeams.filter((b) => !(b.owner === mech.id && !b.fired));
+  world.swoops = world.swoops.filter((b) => !(b.owner === mech.id && !b.fired));
   if (mech.id === world.localMechId) {
     world.comboCount = 0;
     world.comboTimer = 0;
@@ -330,7 +330,7 @@ export function markMechDeadForRespawn(world, mech, reason = '阵亡') {
   mech.pulsePushTime = 0;
   mech.waterThreshold = null;
   clearMechSkillTimers(mech);
-  world.sniperBeams = world.sniperBeams.filter((b) => !(b.owner === mech.id && !b.fired));
+  world.swoops = world.swoops.filter((b) => !(b.owner === mech.id && !b.fired));
   clearQueuedActions(mech);
   if (mech.id === world.localMechId) {
     world.comboCount = 0;

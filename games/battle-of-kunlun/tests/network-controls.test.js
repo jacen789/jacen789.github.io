@@ -938,7 +938,7 @@ test('LobbyView._getHeroWallInfo distinguishes melee wall pierce vs ranged pierc
 
   const coralInfo = lobby._getHeroWallInfo(coral);
   assert.ok(coralInfo.includes('隔墙近战'), `coral_pulse should display melee wall pierce, got ${coralInfo}`);
-  assert.equal(lobby._getHeroWallInfo(sniper), '穿墙弹道');
+  assert.equal(lobby._getHeroWallInfo(sniper), '借水越墙');
   assert.equal(lobby._getHeroWallInfo(decoy), '穿墙弹 · 越墙');
 });
 

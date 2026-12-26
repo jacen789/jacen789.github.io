@@ -1,3 +1,4 @@
+import { canFlyOverWall } from '../core/skill-targeting.js';
 import { canTargetStructure, hasSiegeWave, waitForCover } from '../core/siege.js';
 import { leaveLastHit } from './team-play.js';
 import { nearestMinion } from './minions.js';
@@ -232,7 +233,7 @@ export class ArenaAI {
       : null;
     const rangedTarget = skills.siegeAim || focus || primaryTarget;
     const skillAim1 = skills.wantsS1 && (skills.siegeAim || skills.sk0?.kind === 'volley' || skills.sk0?.kind === 'current')
-      ? this._computePredictiveAim(mech, rangedTarget, skills.sk0.speed || 760, Boolean(skills.sk0.wallPierce), obstacles)
+      ? this._computePredictiveAim(mech, rangedTarget, skills.sk0.speed || 760, canFlyOverWall(world, mech, skills.sk0), obstacles)
       : null;
     let skillAim2 = skills.wantsS2 && skills.sk1?.kind === 'volley'
       ? this._computePredictiveAim(mech, rangedTarget, skills.sk1.speed || 760, Boolean(skills.sk1.wallPierce), obstacles)
@@ -360,7 +361,7 @@ export class ArenaAI {
       blazeZones: rawState.blazeZones,
       decoys: rawState.decoys,
       barrageArrows: rawState.barrageArrows,
-      sniperBeams: rawState.sniperBeams,
+      swoops: rawState.swoops,
     }, self, { recomputeSteer: true });
   }
 }

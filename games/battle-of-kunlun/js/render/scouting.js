@@ -53,7 +53,7 @@ export function observedField(world, team) {
   for (const key of ['barrageArrows', 'castFlares', 'blazeZones', 'zones', 'dives']) {
     if (world[key]?.length) out[key] = world[key].filter(warning);
   }
-  for (const key of ['streams', 'sniperBeams', 'vfxArcs']) {
+  for (const key of ['streams', 'swoops', 'vfxArcs']) {
     if (world[key]?.length) out[key] = world[key].filter(line);
   }
   return out;

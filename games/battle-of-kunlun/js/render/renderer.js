@@ -16,7 +16,7 @@ import {
   drawParticles,
   drawPopups,
   drawSlashArcs,
-  drawSniperBeams,
+  drawSwoops,
 } from './effects.js';
 import {
   layoutStatusPanel,
@@ -305,7 +305,7 @@ export class GameRenderer {
     if (field.barrageArrows?.length) drawBarrageArrows(ctx, field.barrageArrows, view);
     if (field.castFlares?.length) drawShotContacts(ctx, field.castFlares, view);
     if (field.slashArcs?.length) drawSlashArcs(ctx, field.slashArcs, view);
-    if (field.sniperBeams?.length) drawSniperBeams(ctx, field.sniperBeams, view);
+    if (field.swoops?.length) drawSwoops(ctx, field.swoops, view);
     if (field.particles?.length) drawParticles(ctx, field.particles, view);
     if (aim) {
       // Prediction reads the real collision geometry. Only its ground

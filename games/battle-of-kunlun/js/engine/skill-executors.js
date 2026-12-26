@@ -1,3 +1,4 @@
+import { canFlyOverWall } from '../core/skill-targeting.js';
 import { castBeastSkill } from './beast-skills.js';
 import { applyTacticalBuff, forEachAllyInRadius } from './tactical-buffs.js';
 import {
@@ -90,7 +91,7 @@ export function executeTacticalSkill(world, caster, sk, aimAngle = null) {
         drainCd: sk.drainCd || 0,
         woundDur: sk.woundDur || 0,
         pierce: Boolean(sk.pierce),
-        wallPierce: Boolean(sk.wallPierce),
+        wallPierce: canFlyOverWall(world, caster, sk),
         explosive: Boolean(sk.explosive),
         blastRadius: Math.round((sk.blastRadius || 96) * tier.scale),
         hitCdRefund: sk.hitCdRefund || 0,

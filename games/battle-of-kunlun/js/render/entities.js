@@ -298,7 +298,7 @@ export function heroActor(target, view) {
   const flight = !target.motionSynced && view.world.duelMode && view.world.castFlares.find(f =>
     f.kind === 'landing' && f.team === target.team && f.heroIdx === target.heroIdx);
   const facing = facingFor(target, view, size);
-  const charging = target.ownSkill === 'sniper' && view.world.sniperBeams?.some(beam =>
+  const charging = target.ownSkill === 'sniper' && view.world.swoops?.some(beam =>
     beam.ownerTeam === target.team && !beam.fired && beam.windup > 0);
   const motion = beastMotion(target, view.time, flight, facing, self ? view.preview : null, view.now, charging);
   return { target, self, enemy, size, tier, concealed, cover: ridgeCover(target.x, target.y), ...motion };

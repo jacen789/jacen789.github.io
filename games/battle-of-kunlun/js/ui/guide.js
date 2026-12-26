@@ -9,7 +9,7 @@ import { OPENING_HINTS } from './battle-tips.js';
 export const BEAST_TALES = Object.freeze({
   ...Object.fromEntries(BEAST_ARTS.map(b => [b.skill, b.tale])),
   frenzy: ['西山经', '女床山有五彩神鸟，见则天下安宁。'],
-  sniper: ['南山经', '鹿吴山有角雕，鸣声如婴儿啼哭。'],
+  sniper: ['南山经', '鹿吴山水中有兽，形似雕，头上有角，啼声如婴儿。'],
   shield: ['南山经', '杻阳山的旋龟，龟身、鸟首、蛇尾。'],
   ghost: ['西山经', '章莪山有兽如赤豹，五尾一角。'],
   frost: ['大荒北经', '应龙曾为黄帝蓄水，迎战蚩尤。'],

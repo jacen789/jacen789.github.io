@@ -157,7 +157,7 @@ export function prepareBroadcastContext(world, opts = {}) {
     const packedMeta = arrowMeta(a);
     return [rnd(a.x), rnd(a.y), r2(a.angle), packedMeta];
   });
-  const sn = (world.sniperBeams || []).slice(-6).flatMap((b) => {
+  const sn = (world.swoops || []).slice(-6).flatMap((b) => {
     const widthVal = clamp(Math.round(b.width || SKILL_CONFIG.sniperWidth || 16), 1, 63);
     const packedMeta = (b.fired ? 1 : 0) | (((b.ownerTeam ?? 1) & 1) << 1) | ((widthVal & 0x3f) << 2);
     return [rnd(b.x1), rnd(b.y1), rnd(b.x2), rnd(b.y2), b.ownerIdx ?? 1, r2(b.windup), r2(b.life), packedMeta];
@@ -423,7 +423,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
       const packedMeta = arrowMeta(a);
       return [rnd(a.x), rnd(a.y), r4(a.angle), packedMeta];
     }),
-    sn: shared ? shared.sn : (world.sniperBeams || []).slice(-6).flatMap((b) => {
+    sn: shared ? shared.sn : (world.swoops || []).slice(-6).flatMap((b) => {
       const widthVal = clamp(Math.round(b.width || SKILL_CONFIG.sniperWidth || 16), 1, 63);
       const packedMeta = (b.fired ? 1 : 0) | (((b.ownerTeam ?? 1) & 1) << 1) | ((widthVal & 0x3f) << 2);
       return [

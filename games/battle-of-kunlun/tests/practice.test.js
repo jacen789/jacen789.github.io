@@ -8,7 +8,7 @@ import { getSkillAimSpec, launchEchoes, salvoTarget, steerEcho } from '../js/cor
 import { basicAttackPlan } from '../js/engine/basic-attack.js';
 import { getTeamTurret } from '../js/engine/objectives.js';
 import { stepDecoys } from '../js/engine/hazards.js';
-import { fireBarrageSalvo, queueSniperShot } from '../js/engine/projectiles.js';
+import { fireBarrageSalvo, queueSwoop } from '../js/engine/projectiles.js';
 import { isOnWater, predictKnockback, teamAngle } from '../js/core/valley.js';
 import { createPracticeWorld, castPracticeSkill, placePracticeTarget, stoppedByRival, stopPracticePush } from '../js/engine/practice.js';
 import { advancePulseKnockback, queuePulseKnockback } from '../js/engine/unit.js';
@@ -104,12 +104,16 @@ test('one target and one cast are required for a multi-hit. Blocks never award a
   assert.equal(pilotFeat(w.getLocalMech()), '');
 });
 
-test('the feat distinguishes a direct hit from a shot through the mountain', () => {
-  for (const behind of [true, false]) for (const slot of [0, 2]) {
+test('real river walls distinguish blocked feathers, water launches and hunting shadows', () => {
+  for (const route of ['clear', 'wet', 'dry']) for (const slot of [0, 2]) {
     const w = createTrial('sniper');
     const [p, e] = w.mechs;
-    const wall = w.obstacles[0];
+    // A tower at the dry wall would also wound this enemy and mask a miss.
+    w.structures = [];
+    w.neutrals = [];
+    const behind = route !== 'clear';
     if (behind) {
+      const wall = w.obstacles.find(o => isInRiver(o.x, o.y - 130) === (route === 'wet'));
       p.x = e.x = wall.x;
       p.y = wall.y - 130;
       e.y = wall.y + 130;
@@ -117,8 +121,9 @@ test('the feat distinguishes a direct hit from a shot through the mountain', () 
     const hp = e.hp;
     castPracticeSkill(w, slot, Math.atan2(e.y - p.y, e.x - p.x));
     advance(w, 54);
-    assert.ok(e.hp < hp);
-    assert.equal(pilotFeat(p), behind ? '隔墙命中 1 次' : '');
+    const blocked = route === 'dry' && slot === 0;
+    assert.equal(e.hp < hp, !blocked);
+    assert.equal(pilotFeat(p), behind && !blocked ? '隔墙命中 1 次' : '');
   }
 });
 
@@ -284,9 +289,9 @@ test('the two ranged ultimates anticipate a visible target and respect a manual 
       const expected = aim ?? Math.atan2(target.y - p.y, target.x - p.x);
       castPracticeSkill(w, 2, aim);
       if (sniper) {
-        queueSniperShot(w, p);
-        assert.equal(w.sniperBeams[0].angle, expected);
-        assert.equal(w.sniperBeams[0].range, range);
+        queueSwoop(w, p);
+        assert.equal(w.swoops[0].angle, expected);
+        assert.equal(w.swoops[0].range, range);
       } else {
         fireBarrageSalvo(w, p);
         const arrows = w.barrageArrows;
@@ -667,7 +672,8 @@ test('sidestepping saves the defender, clearing the wave also saves the tower', 
       pilot.targetAngle = (team === TEAM_BLUE ? 0 : Math.PI) + Math.PI / 4;
       pilot.moveThrottle = style === 'dodge' && t >= .15 && t < .71 ? 1 : 0;
       w.simulate(1 / hz);
-      if (i === Math.ceil(.6 * hz)) {
+      if (i === Math.ceil(.55 * hz)) assert.equal(pilot.hp, hp, 'the eagle has launched but not arrived');
+      if (i === Math.ceil(.92 * hz)) {
         assert.equal(home.hp, home.maxHp);
         assert.equal(pilot.hp === hp, style === 'dodge');
       }

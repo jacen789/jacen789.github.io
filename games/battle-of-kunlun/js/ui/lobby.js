@@ -195,8 +195,9 @@ export class LobbyView {
     const kit = hero ? getHeroKit(hero.idx) : [];
     const aa = hero?.attack;
     const isMelee = Boolean(aa?.melee);
+    if (hero?.skill === 'sniper') return '借水越墙';
     const wallPass = Boolean(hero && (kit.some((s) => s.wallPass) || hero.skill === 'ghost'));
-    const rangedWallPierce = Boolean(hero && ((!isMelee && hero.basicWallPierce) || kit.some((s) => s.wallPierce) || hero.skill === 'sniper'));
+    const rangedWallPierce = Boolean(hero && ((!isMelee && hero.basicWallPierce) || kit.some((s) => s.wallPierce)));
     const meleePierce = Boolean(hero && isMelee && hero.basicWallPierce);
     if (wallPass && rangedWallPierce) return '穿墙弹 · 越墙';
     if (wallPass && meleePierce) return '隔墙近战 · 越墙';

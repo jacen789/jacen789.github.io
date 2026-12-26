@@ -21,7 +21,7 @@ import {
   respawnHumanMech,
 } from './combat.js';
 import { stepGroundSkills } from './ground-skills.js';
-import { stepBarrageArrows, stepSniperBeams } from './projectiles.js';
+import { stepBarrageArrows, stepSwoops } from './projectiles.js';
 import { finishLanding } from './skill-executors.js';
 import { performBasicAttack } from './basic-attack.js';
 import { assistPilot } from './solo-assist.js';
@@ -123,7 +123,7 @@ export function triggerWorldBaseVictory(world, winTeam) {
   world.gameoverVictory = resolvedWin === localTeam;
   world.state = 'gameover';
   world.barrageArrows = [];
-  world.sniperBeams = [];
+  world.swoops = [];
   world.pushSound(world.gameoverVictory ? 'victory' : 'gameover');
   world.pushVibrate(world.gameoverVictory ? [25, 25, 50] : [45, 30, 60]);
   world.pushShake(12, 0.4);
@@ -185,7 +185,7 @@ export function simulateWorldStep(world, dt, orders = null) {
 
   stepBarrageArrows(world, dt);
   if (world.state !== 'playing') return;
-  stepSniperBeams(world, dt);
+  stepSwoops(world, dt);
   if (world.state !== 'playing') return;
 
   stepDecoys(world, dt);

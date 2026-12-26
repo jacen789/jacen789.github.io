@@ -387,7 +387,7 @@ export class SimulationWorld {
     this.blazeZones = [];
     this.decoys = [];
     this.barrageArrows = [];
-    this.sniperBeams = [];
+    this.swoops = [];
     this.overdrivePhaseActive = false;
     this._steerTick = 0;
     this._aiPruneAcc = 0;

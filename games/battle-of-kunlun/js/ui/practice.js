@@ -304,7 +304,7 @@ export class TrainingGround {
     }
     if (world.practice.scene === 'defense') {
       if (tower.destroyed) return '外塔失守 · 归位再练';
-      if (world.sniperBeams.some(b => b.ownerTeam !== pilot.team && !b.fired)) return '横移躲长虹';
+      if (world.swoops.some(b => b.ownerTeam !== pilot.team && !b.fired)) return '横移躲猎影';
       if (!world.minions.length) {
         if (tower.lockedTargetId != null) return '断兵了 · 击退敌人';
         return '守住了 · 塔余 ' + Math.ceil(tower.hp);
@@ -406,7 +406,7 @@ export class TrainingGround {
       if (camp?.alive && (camp.aggroTargetId || camp.strike || camp.aoeWindup > 0 ||
           camp.pushTime > 0 || Math.hypot(camp.x - camp.homeX, camp.y - camp.homeY) > .25)) this.resume(.3);
       if (world.portals[0]?.cd > 0) this.resume(.2);
-      if (world.practice.scene === 'defense' && (world.mechs[1].sniperTimer > 0 || world.sniperBeams.length)) this.resume(.3);
+      if (world.practice.scene === 'defense' && (world.mechs[1].sniperTimer > 0 || world.swoops.length)) this.resume(.3);
       if ((this.tower && !this.tower.destroyed && world.minions.length) || this.camp?.dropTime > 0) this.resume(1);
       if (pilot.dead || (!this.tower && world.mechs.some(m => m.dead))) {
         this.defeatedFor += step;

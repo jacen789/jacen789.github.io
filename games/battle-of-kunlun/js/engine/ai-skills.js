@@ -1,3 +1,4 @@
+import { canFlyOverWall } from '../core/skill-targeting.js';
 import { canTargetStructure, hasSiegeWave, needsTowerShield } from '../core/siege.js';
 import { chooseBeastArt } from './beast-tactics.js';
 import {
@@ -73,14 +74,15 @@ export function evaluateSkills(world, self, steerInfo, threats, strat, curAngle,
       case 'current':
       case 'volley': {
         if (sk.teamRadius && allyNear && (nearestOppDist < 520 + stanceRange || threatProjNear >= 1)) return true;
+        const pierces = canFlyOverWall(world, self, sk);
         const canHitObj = goal && strat.target.dist <= (sk.range || 520) * .9 &&
-          (!objBlocked || sk.wallPierce) && canTargetStructure(world, goal, self, sk.id);
-        if (canHitObj && (!nearestOpp || nearestOpp.intangible || nearestOppDist > 520 || (oppBlocked && !sk.wallPierce))) {
+          (!objBlocked || pierces) && canTargetStructure(world, goal, self, sk.id);
+        if (canHitObj && (!nearestOpp || nearestOpp.intangible || nearestOppDist > 520 || (oppBlocked && !pierces))) {
           siegeAim = goal;
           return true;
         }
         if (!nearestOpp || nearestOpp.intangible) return false;
-        if (!sk.wallPierce && oppBlocked) return false;
+        if (!pierces && oppBlocked) return false;
         const maxR = (sk.range || 520) * (stance === 'aggressive' ? 0.96 : 0.92);
         const coneTol = Math.max(0.24, (sk.spread || 0.2) * 0.95 + 0.22);
         return nearestOppDist <= maxR && oppAimDiff <= coneTol;

@@ -1,5 +1,6 @@
 import { hiddenFrom } from '../core/team-sight.js';
 import { planArt } from '../core/art-targets.js';
+import { swoopTracks } from './projectiles.js';
 import { drawArtGuide } from './art-guides.js';
 import { arrow, landingDanger, landingMarker, markPushes, outline, outlineEchoes } from './aim-marks.js';
 import { HEAD_R, SKILL_CONFIG, TEAM_RED, getHeroKit } from '../core/constants.js';
@@ -34,22 +35,30 @@ function markTowerGuard(ctx, world, pilot, start, end, skill, radius) {
 
 function volley(ctx, world, pilot, spec, sk, angle) {
   const tier = getMechTier(pilot);
+  const hunting = sk.id === 'sniper';
   const fish = spec.id === 'barrage_q' || spec.id === 'barrage';
   const count = fish ? tier.barrageCount || SKILL_CONFIG.barrageCount : sk.count || 1;
   let focusVisible = false;
   for (let i = 0; i < count; i++) {
     const start = volleyPath(world, pilot, sk, angle, i, count);
     const radius = spec.radius || sk.radius || SKILL_CONFIG.barrageRadius;
-    const end = shotEnd(world, start, start.angle, spec.range, radius,
-      spec.wallPierce, sk.id === 'sniper' ? 16 : 12, sk.basic || fish ? pilot.team : null);
+    // Protected towers cannot stop a hunting shadow. Never shorten the
+    // preview based on a concealed enemy or an unseen decoy.
+    const path = hunting ? {
+      structures: world.structures?.filter(b => b.team !== pilot.team && !b.destroyed &&
+        canTargetStructure(world, b, pilot, 'sniper')),
+    } : world;
+    const end = shotEnd(path, start, start.angle, spec.range, radius,
+      spec.wallPierce, hunting ? 16 : 12, sk.basic || fish || hunting ? pilot.team : null);
     if (sk.focus && i === Math.floor(count / 2)) focusVisible = end.dist >= sk.focus;
     const width = sk.basic ? 6 : count === 1 ? 14 : sk.focus ? 5 : 7;
-    beam(ctx, start.x, start.y, end.x, end.y, spec.color, width, sk.basic ? .6 : .8);
+    if (hunting) swoopTracks(ctx, start, end, radius, SELF);
+    else beam(ctx, start.x, start.y, end.x, end.y, spec.color, width, sk.basic ? .6 : .8);
     // Show one guard mark even when several feathers strike the same tower.
     const centre = i === Math.floor(count / 2);
     if (count === 1 || (fish && centre)) markTowerGuard(ctx, world, pilot, start, end, sk, radius);
-    if ((sk.basic || fish) && end.obstacle?.team != null) {
-      if (centre && canTargetStructure(world, end.obstacle, pilot)) gem(ctx, end.x, end.y, 7, 11, SELF, INK);
+    if ((sk.basic || fish || hunting) && end.obstacle?.team != null) {
+      if (centre && canTargetStructure(world, end.obstacle, pilot, sk.id)) gem(ctx, end.x, end.y, 7, 11, SELF, INK);
     } else if (end.hit) {
       disk(ctx, end.x, end.y, 10, INK, ENEMY, 3);
       beam(ctx, end.x - 5, end.y + 5, end.x + 5, end.y - 5, ENEMY, 4, 1);

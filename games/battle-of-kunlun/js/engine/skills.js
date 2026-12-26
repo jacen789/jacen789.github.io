@@ -25,7 +25,7 @@ import {
   getMechTier,
 } from './unit.js';
 import { damageMech, healMech } from './combat.js';
-import { fireBarrageSalvo, queueSniperShot } from './projectiles.js';
+import { fireBarrageSalvo, queueSwoop } from './projectiles.js';
 import { dropBlazeMine } from './hazards.js';
 import { damageFieldTarget } from './objectives.js';
 import {
@@ -317,7 +317,7 @@ export function stepMechSkillTimers(world, mech, dt) {
     fireBarrageSalvo(world, mech);
   }
   if (stepCastBeat(mech, 'sniperTimer', tier.sniperCd, dt)) {
-    queueSniperShot(world, mech);
+    queueSwoop(world, mech);
   }
   if (mech.salvo && !(mech.barrageTimer > 0 || mech.sniperTimer > 0)) mech.salvo = null;
   if (stepCastBeat(mech, 'pulseTimer', tier.pulseCd, dt, mech.landing)) {

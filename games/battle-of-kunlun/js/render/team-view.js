@@ -89,7 +89,7 @@ export function sceneForTeam(world, team) {
     barrageArrows: world.barrageArrows?.map(arrow),
     vfxArcs: world.vfxArcs?.map(segment),
     streams: world.streams?.map(segment),
-    sniperBeams: world.sniperBeams?.map(segment),
+    swoops: world.swoops?.map(segment),
     isMechStealthedFrom: (actor, observer) => world.isMechStealthedFrom(actor.worldActor ?? actor, observer),
     getOwnerTeam: id => world.getOwnerTeam(id),
   };

@@ -20,9 +20,9 @@ import {
 } from './combat.js';
 import { damageFieldTarget, damageStructure, fieldTargets } from './objectives.js';
 import { damageMinion, slowMinion } from './minions.js';
-import { nextSalvo, queueSniperShot, stepSniperBeams } from './sniper-beams.js';
+import { nextSalvo, queueSwoop, stepSwoops } from './swoop.js';
 
-export { queueSniperShot, stepSniperBeams };
+export { queueSwoop, stepSwoops };
 
 export function fireBarrageSalvo(world, caster) {
   if (!world || !caster) return;
@@ -215,7 +215,8 @@ export function stepBarrageArrows(world, dt) {
     // before retiring this arrow. A slow frame must not erase a hit.
     if (ar.stopDist == null) {
       const angle = ar.angle ?? Math.atan2(ar.dirY, ar.dirX);
-      const end = shotEnd(world, ar, angle, ar.maxRange - ar.dist, rad, ar.pierce || ar.wallPierce);
+      // Passing through bodies and clearing a ridge are separate abilities.
+      const end = shotEnd(world, ar, angle, ar.maxRange - ar.dist, rad, ar.wallPierce);
       ar.stopDist = ar.dist + end.dist;
       ar.hitsWall = end.hit;
     }
@@ -395,7 +396,7 @@ export function stepBarrageArrows(world, dt) {
           const hitShape = (ar.style === 'scute' || ar.style === 'claw') ? 'shard' : 'spark';
           world.spawnBurst(ar.x, ar.y, ar.color || col, ar.isBasicAttack ? (ar.empowered ? 6 : 3) : 8, 1, { shape: hitShape });
           if (ar.style === 'javelin') {
-            world.addShockwave?.(ar.x, ar.y, 58, ar.color || '#3b82f6', 'emp', { radius: 8, alpha: 0.82, decay: 2.8 });
+            world.addShockwave?.(ar.x, ar.y, 50, ar.color || '#3b82f6', 'talon', { team: arTeam });
           }
         }
       }

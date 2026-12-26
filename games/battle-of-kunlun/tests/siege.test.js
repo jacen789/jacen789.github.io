@@ -13,7 +13,7 @@ import { battleGoal } from '../js/core/battle-guide.js';
 import { isTankingTower, towerCover, siegeHint } from '../js/core/siege.js';
 import { damageStructure, getTeamTurret, stepStructuresAndNeutrals } from '../js/engine/objectives.js';
 import { performBasicAttack, getBasicAttackConfig, selectBasicAim } from '../js/engine/basic-attack.js';
-import { stepBarrageArrows, stepSniperBeams, queueSniperShot } from '../js/engine/projectiles.js';
+import { stepBarrageArrows, stepSwoops, queueSwoop } from '../js/engine/projectiles.js';
 import { dropBlazeMine, detonateBlazeMine } from '../js/engine/hazards.js';
 import { stepBeastSkills } from '../js/engine/beast-skills.js';
 import { stepGroundSkills } from '../js/engine/ground-skills.js';
@@ -148,7 +148,7 @@ test('a scout can see behind rock without lending a tower a shot or its attacker
 function advance(w, seconds = 1) {
   for (let i = 0; i < seconds * 60; i++) {
     stepBarrageArrows(w, 1 / 60);
-    stepSniperBeams(w, 1 / 60);
+    stepSwoops(w, 1 / 60);
     stepGroundSkills(w, 1 / 60);
     stepBeastSkills(w, 1 / 60);
   }
@@ -213,7 +213,7 @@ test('only the eagle’s ultimate can siege beyond a ridge with a wave present',
     advance(w);
     assert.equal(tower.hp, tower.maxHp);
     assert.ok(activateHeroSkill(w, me, slot, angle));
-    if (slot === 2) queueSniperShot(w, me);
+    if (slot === 2) queueSwoop(w, me);
     advance(w);
     assert.equal(tower.hp < tower.maxHp, slot === 2, 'skill ' + slot);
   }
@@ -349,7 +349,7 @@ test('the eagle cannot chip an empty tower, and even a cross-map beam needs cove
       const { w, me, tower, sign } = setup(1, team, state !== 'empty');
       me.x = tower.x + sign * 451;
       assert.ok(activateHeroSkill(w, me, slot, sign > 0 ? Math.PI : 0));
-      if (slot === 2) queueSniperShot(w, me);
+      if (slot === 2) queueSwoop(w, me);
       if (state === 'lost') for (const soldier of w.minions) soldier.alive = false;
       advance(w);
       assert.equal(tower.hp < tower.maxHp, slot === 2 && state === 'held', [team, slot, state].join('/'));
@@ -427,7 +427,7 @@ test('the approach cue teaches even the eagle to enter with the wave and reserve
   Object.assign(me, { x: tower.x, y: tower.y + sign * (tower.attackRange + 48) });
   assert.match(siegeHint(w, tower, me), /跟兵进圈/);
   Object.assign(me, wild);
-  assert.match(siegeHint(w, tower, me), /长虹/);
+  assert.match(siegeHint(w, tower, me), /猎影/);
   me.skillCooldowns[2] = 4;
   assert.match(siegeHint(w, tower, me), /石路/);
 });

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { WORLD_W, WORLD_H } from '../js/core/constants.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { handleMechDeath } from '../js/engine/combat.js';
-import { stepBarrageArrows, stepSniperBeams } from '../js/engine/projectiles.js';
+import { stepBarrageArrows, stepSwoops } from '../js/engine/projectiles.js';
 import { MultiplayerController } from '../js/net/multiplayer.js';
 import { processNetEvents } from '../js/net/events.js';
 import { handleNetMessage } from '../js/net/messages.js';
@@ -121,7 +121,7 @@ test('Base Crystal destruction ends match cleanly while hero kills start Fountai
   assert.equal(evB.soundEvents.filter((s) => s.type === 'gameover').length, 1);
 });
 
-test('stepBarrageArrows and stepSniperBeams halt immediately after Base-destroying hit', async () => {
+test('stepBarrageArrows and stepSwoops halt immediately after Base-destroying hit', async () => {
   const { getTeamBase } = await import('../js/engine/objectives.js');
 
   const w1 = new SimulationWorld();
@@ -197,7 +197,7 @@ test('stepBarrageArrows and stepSniperBeams halt immediately after Base-destroyi
   bots2[0].shieldTimer = 0;
   bots2[0].spawnProtectTimer = 0;
 
-  w2.sniperBeams = [
+  w2.swoops = [
     {
       x1: 1200,
       y1: 1400,
@@ -231,7 +231,7 @@ test('stepBarrageArrows and stepSniperBeams halt immediately after Base-destroyi
       ownerTeam: 0,
     },
   ];
-  stepSniperBeams(w2, 0.05);
+  stepSwoops(w2, 0.05);
   assert.equal(w2.state, 'gameover');
   assert.equal(redBase2.destroyed, true);
   assert.equal(bots2[0].hp, 50);
