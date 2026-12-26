@@ -1,6 +1,7 @@
 import { alertRadius } from '../core/wild-strike.js';
 import { hashCoords } from '../../../../shared/rng.js';
-import { RIVER_BANKS, WORLD_W, WORLD_H, riverPoint, riverWidth } from '../core/constants.js';
+import { lanePoint, laneProjection } from '../core/lanes.js';
+import { ARENA_TURRETS, RIVER_BANKS, TEAM_BLUE, WORLD_W, WORLD_H, laneHalfWidth, riverPoint, riverWidth } from '../core/constants.js';
 import { GROUND_SCALE, RISE_SCALE, VALLEY_MARGIN } from '../core/valley.js';
 import { drawProp, terrainSheet } from './sprites.js';
 import { drawGroundLabel } from './nameplate.js';
@@ -89,35 +90,65 @@ function drawSurvey(ctx, world) {
   }
 }
 
-// The deck is already facing the local player on both clients.
-const TERRACES = [
-  { x: 0, y: WORLD_H, start: -Math.PI * 0.485, end: -Math.PI * 0.015, line: '#7ee7ff5c' },
-  { x: WORLD_W, y: 0, start: Math.PI * 0.515, end: Math.PI * 0.985, line: '#ff98855c' },
-];
+// Both cameras see the same stone roads. The tower's projected position,
+// not its original lane name, selects the inlay on this side of the deck.
+const TERRACES = ARENA_TURRETS.filter(t => t.role === 'high').map(tower => {
+  const { lane, team } = tower;
+  const along = laneProjection(tower, lane, team).along;
+  const p = lanePoint(lane, team, along - 178);
+  const x = team === TEAM_BLUE ? 0 : WORLD_W;
+  const y = team === TEAM_BLUE ? WORLD_H : 0;
+  const radius = Math.hypot(p.x - x, p.y - y);
+  const center = Math.atan2(p.y - y, p.x - x);
+  const span = (laneHalfWidth(lane, p) - 10) / radius;
+  const tile = 2 * radius * span / 5;
+  return {
+    tower, p, x, y, radius, start: center - span, end: center + span,
+    line: team === TEAM_BLUE ? '#7ee7ffcf' : '#ff9885e0',
+    paving: [tile - 4, 4], remains: [tile - 4, tile * 3 + 4],
+    rim: [tile - 12, 12], jade: [tile - 16, 16],
+  };
+});
 
-function drawHighGroundTerraces(ctx, inView) {
+const SOLID = [];
+
+function stoneArc(ctx, step, from, to, radius, width, color) {
+  ctx.lineWidth = width;
+  ctx.strokeStyle = color;
+  ctx.beginPath();
+  ctx.arc(step.x, step.y, radius, from, to);
+  ctx.stroke();
+}
+
+function drawHighGroundTerraces(ctx, structures, inView) {
   ctx.save();
-  for (const c of TERRACES) {
-    if (!inView(c.x ? WORLD_W - 680 : 680, c.y ? WORLD_H - 680 : 680, 560)) continue;
-    ctx.strokeStyle = '#081b2496';
-    ctx.lineWidth = 13;
-    ctx.beginPath();
-    ctx.arc(c.x, c.y, 960, c.start, c.end);
-    ctx.stroke();
-
-    ctx.strokeStyle = c.line;
-    ctx.lineWidth = 3.2;
-    ctx.beginPath();
-    ctx.arc(c.x, c.y, 960, c.start, c.end);
-    ctx.stroke();
-
-    ctx.strokeStyle = '#f5d9964f';
-    ctx.lineWidth = 1.6;
-    ctx.setLineDash([16, 14]);
-    ctx.beginPath();
-    ctx.arc(c.x, c.y, 944, c.start, c.end);
-    ctx.stroke();
-    ctx.setLineDash([]);
+  ctx.lineCap = 'butt';
+  for (const step of TERRACES) {
+    if (!inView(step.p.x, step.p.y, 150)) continue;
+    let broken = false;
+    for (const s of structures) {
+      if (s.x === step.tower.x && s.y === step.tower.y) {
+        broken = s.destroyed;
+        break;
+      }
+    }
+    const { radius, start, end } = step;
+    // Separate stone tiles let the paving show through. Lose the center
+    // stones when a tower falls so the gap also reads without color.
+    const gap = 4 / radius;
+    const inset = 8 / radius;
+    ctx.setLineDash(broken ? step.remains : step.paving);
+    stoneArc(ctx, step, start + gap / 2, end, radius + 2, 32, '#344848ab');
+    stoneArc(ctx, step, start + gap / 2, end, radius, 26, '#bcbfa7c7');
+    if (!broken) {
+      ctx.setLineDash(step.rim);
+      stoneArc(ctx, step, start + gap * 1.5, end, radius, 16, '#425759dc');
+      ctx.setLineDash(step.jade);
+      stoneArc(ctx, step, start + inset, end, radius, 9, step.line);
+    }
+    ctx.setLineDash(SOLID);
+    stoneArc(ctx, step, start, start + inset, radius, 32, '#d7b16f');
+    stoneArc(ctx, step, end - inset, end, radius, 32, '#d7b16f');
   }
   ctx.restore();
 }
@@ -173,7 +204,7 @@ export function drawArenaDeck(ctx, w, view) {
   } else {
     drawSurvey(ctx, w);
   }
-  drawHighGroundTerraces(ctx, inView);
+  drawHighGroundTerraces(ctx, w.structures || ARENA_TURRETS, inView);
   drawCampTerritoryRings(ctx, w, inView);
   if (inView(WORLD_W / 2, WORLD_H / 2, 158)) drawFord(ctx, time);
   if (time) {

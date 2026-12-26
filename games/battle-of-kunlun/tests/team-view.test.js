@@ -2,11 +2,12 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   TEAM_BLUE, TEAM_RED, WORLD_W, WORLD_H, CAMERA_VIEW_MODES, ARENA_OBSTACLES,
-  ARENA_BASES, ARENA_TURRETS, ARENA_FOUNTAINS, ARENA_BUSHES,
+  ARENA_BASES, ARENA_TURRETS, ARENA_FOUNTAINS, ARENA_BUSHES, LANES, laneHalfWidth,
 } from '../js/core/constants.js';
 import {
   GROUND_SCALE, teamAngle, teamPoint, screenAngle, projectGround, pickGround,
 } from '../js/core/valley.js';
+import { laneProjection } from '../js/core/lanes.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { teamPalette } from '../js/core/roster.js';
 import { HudView } from '../js/ui/hud.js';
@@ -16,20 +17,54 @@ import { fitLabelX, labelFits, roomForLabel } from '../js/render/nameplate.js';
 import { computeMouseWorldAngle } from '../js/ui/input-desktop.js';
 import { InputController } from '../js/ui/input.js';
 
+function terraceLines(world, team) {
+  const lines = [];
+  const ctx = {
+    save() {}, restore() {}, fillRect() {}, lineTo() {}, moveTo() {}, fill() {}, setLineDash() {},
+    beginPath() { this.corner = null; },
+    arc(x, y, r, start, end) { this.corner = { x, y, r, start, end }; },
+    stroke() {
+      if (this.corner) lines.push({ ...this.corner, color: this.strokeStyle });
+    },
+  };
+  drawArenaDeck(ctx, world, { team, inView: (x, y) => x !== WORLD_W / 2 });
+  return lines;
+}
+
 test('high ground stays blue in the lower left and red in the upper right after turning the field', () => {
   for (const team of [TEAM_BLUE, TEAM_RED]) {
-    const lines = [];
-    const ctx = {
-      save() {}, restore() {}, fillRect() {}, lineTo() {}, moveTo() {}, fill() {}, setLineDash() {},
-      beginPath() { this.corner = null; },
-      arc(x, y) { this.corner = [x, y]; },
-      stroke() {
-        if (this.corner) lines.push([...this.corner, this.strokeStyle]);
-      },
-    };
-    drawArenaDeck(ctx, { obstacles: [] }, { team, inView: (x, y) => x !== WORLD_W / 2 });
-    assert.ok(lines.some(([x, y, color]) => x === 0 && y === WORLD_H && color.startsWith('#7ee7ff')));
-    assert.ok(lines.some(([x, y, color]) => x === WORLD_W && y === 0 && color.startsWith('#ff9885')));
+    const lines = terraceLines({ obstacles: [] }, team);
+    assert.equal(lines.filter(l => !l.x && l.y === WORLD_H && l.color.startsWith('#7ee7ff')).length, 3);
+    assert.equal(lines.filter(l => l.x === WORLD_W && !l.y && l.color.startsWith('#ff9885')).length, 3);
+    // A stroke across a tree, a ridge or a tower plinth looks like a tether.
+    for (const line of lines) {
+      for (const a of [line.start, (line.start + line.end) / 2, line.end]) {
+        const p = { x: line.x + Math.cos(a) * line.r, y: line.y + Math.sin(a) * line.r };
+        assert.ok(LANES.some(lane => laneProjection(p, lane).offsetSq <= laneHalfWidth(lane, p) ** 2));
+        assert.ok(ARENA_TURRETS.every(s => Math.hypot(p.x - s.x, p.y - s.y) > 103));
+      }
+    }
+  }
+});
+
+test('breaking one high tower opens only the inlay behind it in both perspectives', () => {
+  const w = match(0);
+  w.neutrals = [];
+  for (const tower of w.structures.filter(s => s.role === 'high')) {
+    tower.destroyed = true;
+    for (const team of [TEAM_BLUE, TEAM_RED]) {
+      const target = teamPoint(tower.x, tower.y, team);
+      const lines = terraceLines(sceneForTeam(w, team), team);
+      const lit = lines.filter(l => l.color.startsWith('#7ee7ff') || l.color.startsWith('#ff9885'));
+      assert.equal(lit.length, 5);
+      for (const l of lit) {
+        const angle = (l.start + l.end) / 2;
+        const dx = l.x + Math.cos(angle) * l.r - target.x;
+        const dy = l.y + Math.sin(angle) * l.r - target.y;
+        assert.ok(Math.hypot(dx, dy) > 300);
+      }
+    }
+    tower.destroyed = false;
   }
 });
 
