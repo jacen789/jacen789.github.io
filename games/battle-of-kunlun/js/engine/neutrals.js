@@ -1,4 +1,6 @@
+import { advanceStrike, engage, watchTerritory } from './wild-hunt.js';
 import { settleFooting } from '../core/footing.js';
+import { lineBlockedByWalls } from '../core/math.js';
 import { teamPalette } from '../core/roster.js';
 import { CAMP_LABELS, fangControl } from '../core/battle-guide.js';
 import { damageMinion, pushFieldTarget, pushMinion, pushNeutral, slowMinion } from './minions.js';
@@ -44,6 +46,11 @@ export function initArenaNeutrals(world) {
       alive: firstSpawn <= 0,
       respawnTimer: firstSpawn,
       aggroTargetId: null,
+      chasing: false,
+      returning: false,
+      settleTimer: 0,
+      replyRadius: 0,
+      strike: null,
       atkCd: 0,
       aoeCdBase: camp.aoeCd || 7.5,
       aoeCd: camp.aoeCd || 7.5,
@@ -144,9 +151,14 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
   camp.hp = Math.max(0, camp.hp - dmg);
   camp.hitFlashTimer = 0.2;
   camp.combatDelay = 4.5;
+  camp.settleTimer = 0;
 
   if (attacker && !attacker.dead) {
     camp.aggroTargetId = attacker.id;
+    const range = Math.hypot(attacker.x - camp.homeX, attacker.y - camp.homeY);
+    // Someone firing from the road can draw a reply. Stepping back
+    // releases the pursuit, without bending an already announced hit.
+    camp.replyRadius = range > camp.leashDist ? Math.min(range + 32, camp.leashDist * 2) : 0;
     camp.lastHitByTeam = attacker.team;
     if (!camp.isBoss) camp.hunterTeam = attacker.kind !== 'bot' ? attacker.team : null;
     attacker.combatDelay = Math.max(attacker.combatDelay || 0, 2.0);
@@ -177,8 +189,7 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
     camp.hp = 0;
     camp.alive = false;
     camp.respawnTimer = camp.respawnCd || (camp.kind === 'tyrant' || camp.kind === 'overlord' ? 65 : 45);
-    camp.aggroTargetId = null;
-    camp.aoeWindup = 0;
+    resetHunt(camp);
     camp.warnSent = false;
     camp.pushX = 0;
     camp.pushY = 0;
@@ -235,6 +246,7 @@ export function stepNeutrals(world, dt) {
     if (!camp) continue;
     if (camp.hitFlashTimer > 0) camp.hitFlashTimer = Math.max(0, camp.hitFlashTimer - dt);
     if (camp.aoeFlashTimer > 0) camp.aoeFlashTimer = Math.max(0, camp.aoeFlashTimer - dt);
+    if (camp.settleTimer > 0) camp.settleTimer = Math.max(0, camp.settleTimer - dt);
     if (camp.combatDelay > 0) camp.combatDelay = Math.max(0, camp.combatDelay - dt);
     if (camp.atkCd > 0) camp.atkCd = Math.max(0, camp.atkCd - dt);
     if (camp.aoeCd > 0) camp.aoeCd = Math.max(0, camp.aoeCd - dt);
@@ -271,8 +283,8 @@ export function stepNeutrals(world, dt) {
           camp.maxHp = baseMaxHp;
         }
         camp.hp = camp.maxHp;
-        camp.aggroTargetId = null;
-        camp.aoeWindup = 0;
+        resetHunt(camp);
+        camp.aoeCd = camp.aoeCdBase;
         camp.warnSent = false;
         settleHeroesAroundNeutrals(world);
         if (isBoss) announceBoss(world, camp, 'spawn');
@@ -280,7 +292,10 @@ export function stepNeutrals(world, dt) {
       continue;
     }
 
+    camp.chasing = false;
     if ((camp.pushTime || 0) > 0) {
+      camp.strike = null;
+      camp.aoeWindup = 0;
       const ratio = Math.min(1, dt / camp.pushTime);
       const mx = (camp.pushX || 0) * ratio;
       const my = (camp.pushY || 0) * ratio;
@@ -299,22 +314,20 @@ export function stepNeutrals(world, dt) {
     const hx = Number.isFinite(camp.homeX) ? camp.homeX : camp.x;
     const hy = Number.isFinite(camp.homeY) ? camp.homeY : camp.y;
     const distFromHome = Math.hypot(camp.x - hx, camp.y - hy);
-    let aggroTarget = camp.aggroTargetId ? world.getMechById?.(camp.aggroTargetId) : null;
-    const leash = camp.leashDist || (camp.kind === 'tyrant' || camp.kind === 'overlord' ? 290 : 250);
-    if (
-      !aggroTarget ||
-      aggroTarget.dead ||
-      distFromHome > leash ||
-      Math.hypot(aggroTarget.x - camp.x, aggroTarget.y - camp.y) > leash ||
-      Math.hypot(aggroTarget.x - hx, aggroTarget.y - hy) > leash + 90
-    ) {
-      camp.aggroTargetId = null;
-      aggroTarget = null;
+    const aggroTarget = watchTerritory(world, camp, distFromHome);
+    if (camp.aggroTargetId !== aggroTarget?.id) camp.replyRadius = 0;
+    camp.aggroTargetId = aggroTarget?.id ?? null;
+    if (camp.pushTime > 0) continue;
+    if (camp.strike) {
+      advanceStrike(world, camp, dt);
+      continue;
     }
-
+    if (camp.aoeWindup > 0) {
+      stepShock(world, camp, dt);
+      continue;
+    }
     if (!aggroTarget) {
-      if (camp.aoeWindup > 0) camp.aoeWindup = 0;
-      if (distFromHome > 0.25 && (camp.pushTime || 0) <= 0) {
+      if (distFromHome > 0.25) {
         const returnStep = Math.min(distFromHome, (camp.isBoss ? 140 : 185) * dt);
         camp.x += ((hx - camp.x) / distFromHome) * returnStep;
         camp.y += ((hy - camp.y) / distFromHome) * returnStep;
@@ -330,60 +343,64 @@ export function stepNeutrals(world, dt) {
       continue;
     }
 
-    const isBoss = camp.kind === 'tyrant' || camp.kind === 'overlord';
-    if (isBoss) {
-      if (camp.aoeWindup > 0) {
-        camp.aoeWindup = Math.max(0, camp.aoeWindup - dt);
-        if (camp.aoeWindup === 0) {
-          const aoeR = camp.aoeRadius || 165;
-          const aoeDmg = camp.aoeDmg || 28;
-          camp.aoeFlashTimer = 0.28;
-          camp.aoeCd = camp.aoeCdBase || 7.5;
-          if (typeof world.addShockwave === 'function') {
-            world.addShockwave(camp.x, camp.y, aoeR, camp.color || '#f59e0b', 'ring');
-          }
-          for (const hero of [...(world.mechs || [])]) {
-            if (!hero || hero.dead || isMechIntangible(hero) || !world.mechs.includes(hero)) continue;
-            if (Math.hypot(hero.x - camp.x, hero.y - camp.y) <= aoeR) {
-              queuePulseKnockback(hero, camp, 110, aoeR, null, world);
-              damageMech(world, hero, aoeDmg, null, `遭 ${camp.name} 震荡波击杀`, {
-                ignoreBurstCap: true,
-                dmgSource: 'env',
-                color: camp.color || '#f59e0b',
-              });
-            }
-          }
-          for (const minion of world.minions || []) {
-            if (!minion || !minion.alive) continue;
-            if (Math.hypot(minion.x - camp.x, minion.y - camp.y) <= aoeR + (minion.r || 16)) {
-              pushMinion(world, minion, camp, 110, aoeR + (minion.r || 16));
-              slowMinion(minion, 0.7);
-              damageMinion(world, minion, aoeDmg, -1);
-            }
-          }
-          for (let di = (world.decoys?.length || 0) - 1; di >= 0; di--) {
-            const dc = world.decoys[di];
-            if (dc && Math.hypot(dc.x - camp.x, dc.y - camp.y) <= aoeR) {
-              world.destroyDecoy ? world.destroyDecoy(di, camp.color || '#f59e0b') : world.decoys.splice(di, 1);
-            }
-          }
-        }
-        continue;
-      }
-      if (camp.aoeCd <= 0) {
-        camp.aoeWindup = camp.aoeWindupDur || 0.85;
-        continue;
-      }
+    if (camp.isBoss && camp.aoeCd <= 0 &&
+        Math.hypot(aggroTarget.x - camp.x, aggroTarget.y - camp.y) <= camp.aoeRadius) {
+      camp.aoeWindup = camp.aoeWindupDur || .85;
+      continue;
     }
+    engage(world, camp, aggroTarget, dt);
+  }
+}
 
-    const atkRange = camp.atkRange || ((camp.r || 28) + 125);
-    if (camp.atkCd <= 0 && !isMechIntangible(aggroTarget) && Math.hypot(aggroTarget.x - camp.x, aggroTarget.y - camp.y) <= atkRange) {
-      camp.atkCd = camp.atkInterval || 1.25;
-      damageMech(world, aggroTarget, camp.atkDmg || 16, null, `遭 ${camp.name} 击倒`, {
+function resetHunt(camp) {
+  camp.aggroTargetId = null;
+  camp.strike = null;
+  camp.chasing = false;
+  camp.returning = false;
+  camp.settleTimer = 0;
+  camp.replyRadius = 0;
+  camp.aoeWindup = 0;
+  camp.aoeFlashTimer = 0;
+  camp.atkCd = 0;
+  camp.combatDelay = 0;
+}
+
+function stepShock(world, camp, dt) {
+  camp.aoeWindup = Math.max(0, camp.aoeWindup - dt);
+  if (camp.aoeWindup > 0) return;
+  const aoeR = camp.aoeRadius || 165;
+  const aoeDmg = camp.aoeDmg || 28;
+  camp.aoeFlashTimer = 0.28;
+  camp.atkCd = Math.max(camp.atkCd, .45);
+  camp.aoeCd = camp.aoeCdBase || 7.5;
+  if (typeof world.addShockwave === 'function') {
+    world.addShockwave(camp.x, camp.y, aoeR, camp.color || '#f59e0b', 'ring');
+  }
+  for (const hero of [...(world.mechs || [])]) {
+    if (!hero || hero.dead || isMechIntangible(hero) || !world.mechs.includes(hero)) continue;
+    if (Math.hypot(hero.x - camp.x, hero.y - camp.y) <= aoeR && !lineBlockedByWalls(camp.x, camp.y, hero.x, hero.y, world.obstacles)) {
+      queuePulseKnockback(hero, camp, 110, aoeR, null, world);
+      damageMech(world, hero, aoeDmg, null, `遭 ${camp.name} 震荡波击杀`, {
         ignoreBurstCap: true,
         dmgSource: 'env',
         color: camp.color || '#f59e0b',
       });
+    }
+  }
+  for (const minion of world.minions || []) {
+    if (!minion || !minion.alive) continue;
+    if (Math.hypot(minion.x - camp.x, minion.y - camp.y) <= aoeR + (minion.r || 16) &&
+        !lineBlockedByWalls(camp.x, camp.y, minion.x, minion.y, world.obstacles)) {
+      pushMinion(world, minion, camp, 110, aoeR + (minion.r || 16));
+      slowMinion(minion, 0.7);
+      damageMinion(world, minion, aoeDmg, -1);
+    }
+  }
+  for (let di = (world.decoys?.length || 0) - 1; di >= 0; di--) {
+    const dc = world.decoys[di];
+    if (dc && Math.hypot(dc.x - camp.x, dc.y - camp.y) <= aoeR &&
+        !lineBlockedByWalls(camp.x, camp.y, dc.x, dc.y, world.obstacles)) {
+      world.destroyDecoy ? world.destroyDecoy(di, camp.color || '#f59e0b') : world.decoys.splice(di, 1);
     }
   }
 }

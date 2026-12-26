@@ -264,7 +264,8 @@ export class ArenaAI {
       reason = strat.reason;
     }
     if (!wait && campInRange && strat.target?.inPosition && primaryTarget === strat.target.campObj &&
-        Number.isFinite(attackAim) && !strat.kiting && strat.nearestOppDist > Math.max(220, aaCfg.range * 0.65) && !steerInfo.danger) {
+        Number.isFinite(attackAim) && !strat.kiting && strat.nearestOppDist > Math.max(220, aaCfg.range * 0.65) &&
+        !steerInfo.danger && !threats.sniperRays.length && !threats.bossAoes.length) {
       wait = { angle: attackAim, throttle: 0 };
       reason = strat.reason;
     }

@@ -82,17 +82,21 @@ export function wildMotion(camp, view) {
   if (s.dt > 0) {
     const offset = Math.hypot(x - camp.x, y - camp.y);
     const previous = Math.hypot(x - camp.x + s.dx, y - camp.y + s.dy);
-    const free = !target && !(camp.pushTime > 0);
-    if (free && offset < previous && s.distance > .01 && s.distance < 64) {
+    const returning = !target && !camp.alert && !camp.strike && !(camp.aoeWindup > 0);
+    const walking = !(camp.pushTime > 0) && (camp.chasing || (returning && offset < previous));
+    if (walking && s.distance > .01 && s.distance < 64) {
       s.angle = Math.atan2(s.dy, s.dx);
       advance(s, big ? (tiger ? 8.5 : 13) * GUARDIAN_SCALE : 6, big ? 6 : 4);
     } else {
-      s.walking = free && offset > .25 && waitingForPosition(s);
+      s.walking = (camp.chasing || (returning && offset > .25)) && !(camp.pushTime > 0) &&
+        waitingForPosition(s);
     }
   }
-  if (target) s.angle = Math.atan2(target.y - camp.y, target.x - camp.x);
+  const aim = camp.strike ?? target;
+  if (aim && !s.walking) s.angle = Math.atan2(aim.y - camp.y, aim.x - camp.x);
   s.angle ??= Math.atan2(WORLD_H / 2 - y, WORLD_W / 2 - x);
-  const striking = camp.aoeWindup > 0 || camp.atkCd > (camp.atkInterval || 1.25) - .18;
+  const striking = camp.aoeWindup > 0 || (camp.strike
+    ? camp.strike.remaining < .14 : camp.atkCd > (camp.atkInterval || 1.25) - .18);
   const walking = s.walking && !view.reduced;
   let pose = big ? 0 : 4;
   if (walking && !bird) pose = (big ? 1 : 0) + Math.floor(s.step);

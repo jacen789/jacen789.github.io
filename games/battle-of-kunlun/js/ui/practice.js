@@ -82,7 +82,7 @@ export class TrainingGround {
       : settings.scene === 'jungle' && this.world.neutrals.find(c =>
         c.kind === 'blue_buff' && Math.hypot(c.x - pilot.x, c.y - pilot.y) < 200);
     this.suspended = false;
-    this.running = settings.scene === 'siege' ? 3 :
+    this.running = ['siege', 'jungle', 'fang'].includes(settings.scene) ? 3 :
       settings.scene === 'river' && pilot.ownSkill === 'coil' ? .6 : 0;
     this.defeatedFor = this.cameraTime = 0;
     this.pushes = this.healing = 0;
@@ -267,6 +267,10 @@ export class TrainingGround {
   drillHint(pilot) {
     const { tower, camp, world } = this;
     if (camp?.alive) {
+      if (camp.aoeWindup > 0) return '退出震地圈';
+      if (camp.strike?.remaining > 0) {
+        return camp.kind === 'blue_buff' ? '横移躲羽' : '走出爪印';
+      }
       if (inFangRing(camp, pilot)) return '守住圈 · 击败穷奇';
       if (world.mechs.some(m => m.team !== pilot.team && !m.dead && inFangRing(camp, m))) return '先进圈再打穷奇';
       return this.hint;
@@ -377,6 +381,9 @@ export class TrainingGround {
       this.app._drainWorldAudioAndHaptics();
       this.feedback(pilot);
       this.running -= step;
+      const camp = this.camp;
+      if (camp?.alive && (camp.aggroTargetId || camp.strike || camp.aoeWindup > 0 ||
+          camp.pushTime > 0 || Math.hypot(camp.x - camp.homeX, camp.y - camp.homeY) > .25)) this.resume(.3);
       if (world.portals[0]?.cd > 0) this.resume(.2);
       if (world.practice.scene === 'defense' && (world.mechs[1].sniperTimer > 0 || world.sniperBeams.length)) this.resume(.3);
       if ((this.tower && !this.tower.destroyed && world.minions.length) || this.camp?.dropTime > 0) this.resume(1);

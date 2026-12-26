@@ -24,9 +24,9 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', g
   initArenaNeutrals(world);
   spawnPortals(world);
   const flip = team !== TEAM_BLUE;
-  function addUnit(index, enemy, x, y) {
+  function addUnit(index, enemy, x, y, bearing = -.36) {
     const playerId = world.mechs.length;
-    const angle = (enemy !== flip ? Math.PI : 0) - .36;
+    const angle = (enemy !== flip ? Math.PI : 0) + bearing;
     const unit = createMech({
       id: 'player_' + playerId, kind: playerId ? 'remote' : 'local', playerId,
       name: HERO_ROSTER[index].name, heroIdx: index, coreMod: playerId ? 0 : coreMod,
@@ -50,10 +50,10 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', g
     return world;
   }
   if (scene === 'jungle') {
-    // Spawn just inside melee range. The opposite seat uses the
-    // corresponding alcove on the other side of the map.
+    // Face the bird from the open flank. Both sides need room for
+    // a full sidestep without sliding against the wall or into a bush.
     const bird = world.neutrals.find(c => c.kind === 'blue_buff');
-    addUnit(heroIdx, false, bird.x - 112, bird.y + 88);
+    addUnit(heroIdx, false, bird.x + 116, bird.y + 67, Math.atan2(-67, -116));
     return world;
   }
   if (scene === 'fang') {

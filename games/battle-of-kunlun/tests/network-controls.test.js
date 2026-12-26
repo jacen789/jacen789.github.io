@@ -588,8 +588,8 @@ test('codec supports 17B/19B/21B attackAim inputs, two-range timers, and EXT_MAG
   timers[overlordIdx] = 68;
 
   const world = {
-    h: { x: 400, y: 2200, a: 0, b: [380, 2200], t: timers, en: 100, tm: 0, rm: 4, cm: 2, k: 3, d: 1, len: 12 },
-    r: { x: 2400, y: 600, a: 3, b: [2420, 600], t: 0, en: 100, tm: 1, rm: 1, cm: 1, k: 2, d: 0, len: 10 },
+    h: { x: 400, y: 2200, a: 0, b: [380, 2200], t: timers, hp: 100, tm: 0, rm: 4, cm: 2, k: 3, d: 1, len: 12 },
+    r: { x: 2400, y: 600, a: 3, b: [2420, 600], t: 0, hp: 100, tm: 1, rm: 1, cm: 1, k: 2, d: 0, len: 10 },
     en: [{ i: 2, s: 2, p: 0, x: 900, y: 1800, a: 1, b: [900, 1820], t: 0, tm: 0, hp: 90, k: 0, d: 0, len: 8, cm: 1 }],
     d: [],
     z: [],
@@ -638,6 +638,36 @@ test('the closing notice and boss pings reach a guest once, including after a mi
   apply();
   assert.equal(guest.banner, null);
   assert.equal(guest.minimapPings.length, count);
+});
+
+test('all ten health bars match the host after a bird hit, at high level and on the last fraction of life', () => {
+  const players = [{ id: 0, team: 0, heroIdx: 2, coreMod: 1 }, { id: 1, team: 1, heroIdx: 1, coreMod: 0 }];
+  const [host, guest] = players.map(({ id }) => {
+    const w = new SimulationWorld();
+    w.startMultiplayer({ players, localPlayerId: id });
+    return w;
+  });
+  const sync = new GuestSyncState();
+  for (const includeSlow of [true, false]) for (const length of [5, 200]) {
+    for (const [i, unit] of host.mechs.entries()) {
+      unit.powerLen = length;
+      unit.maxHp = getHeroMaxHp(unit.heroIdx, length, unit.coreMod);
+      unit.hp = i === 2 ? .04 : unit.maxHp - 8 - i / 20;
+    }
+    const world = encodeWorldSnapshot(host, { includeSlow }, 1);
+    const packet = decodeStateBin(encodeStateBin({ meta: { round: 1, tick: 1 }, world }, { includeSlow }));
+    assert.ok(validWorld(packet.world));
+    assert.equal(validWorld({ ...world, h: { ...world.h, hp: -1 } }), false);
+    assert.equal(validWorld({ ...world, r: { ...world.r, hp: 1.1 } }), false);
+    sync.applyWorldToSimulation(guest, packet.world, { localId: 1, dt: .05 });
+    for (const unit of host.mechs) {
+      const shown = guest.mechs.find(m => m.heroIdx === unit.heroIdx);
+      assert.equal(shown.maxHp, unit.maxHp);
+      assert.equal(shown.hp, Math.ceil(unit.hp));
+    }
+    if (length === 5) assert.equal(guest.getLocalMech().hp, 137);
+    else assert.ok(guest.getLocalMech().hp > 255);
+  }
 });
 
 test('GuestSyncState propagates coreMod maxHp, Overdrive phase, turret heat, and obstacle-clamped prediction', () => {

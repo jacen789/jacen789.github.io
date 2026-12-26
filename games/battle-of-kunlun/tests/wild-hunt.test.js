@@ -1,0 +1,249 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { HEAD_R, WORLD_H, WORLD_W } from '../js/core/constants.js';
+import { alertRadius, BOSS_ROAM_RADIUS, inWildStrike, WILD_STRIKES } from '../js/core/wild-strike.js';
+import { lineBlockedByWalls } from '../js/core/math.js';
+import { wildMotion } from '../js/core/field-motion.js';
+import { damageNeutral, pushNeutral, stepNeutrals } from '../js/engine/neutrals.js';
+import { collectLocalThreats, createThreatScratch } from '../js/engine/ai-perception.js';
+import { SimulationWorld } from '../js/engine/world.js';
+import { createPracticeWorld } from '../js/engine/practice.js';
+import { sceneForTeam } from '../js/render/team-view.js';
+import { decodeStateBin, encodeStateBin, validWorld } from '../js/net/codec-snapshot.js';
+import { GuestSyncState, encodeWorldSnapshot, prepareBroadcastContext } from '../js/net/sync.js';
+
+const kinds = Object.keys(WILD_STRIKES);
+const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
+function ring(kind, gap = 130, team = 0) {
+  const w = new SimulationWorld();
+  const pilot = w.startSolo({ team, heroIdx: 1, coreMod: 1 });
+  const camp = w.neutrals.find(n => n.kind === kind);
+  Object.assign(camp, { x: 1400, y: 1400, homeX: 1400, homeY: 1400, hp: camp.maxHp, alive: true, respawnTimer: 0 });
+  Object.assign(pilot, { x: camp.x + gap, y: camp.y, ghostTimer: 0, spawnProtectTimer: 0 });
+  Object.assign(w, { state: 'playing', mechs: [pilot], neutrals: [camp], structures: [], obstacles: [], bushes: [], nextWave: Infinity });
+  const step = (frames = 1) => {
+    for (let i = 0; i < frames; i++) stepNeutrals(w, 1 / 60);
+  };
+  const wait = until => {
+    for (let i = 0; i < 180 && !until(); i++) step();
+    assert.ok(until(), kind);
+  };
+  return { w, camp, pilot, step, wait };
+}
+
+test('all four species initiate at full health, commit a visible warning and hit once at its end', () => {
+  for (const kind of kinds) for (const team of [0, 1]) {
+    const { camp, pilot, step, wait } = ring(kind, 165, team);
+    const hp = pilot.hp;
+    step();
+    assert.equal(camp.aggroTargetId, pilot.id);
+    assert.equal(camp.hp, camp.maxHp);
+    wait(() => camp.strike?.remaining > 0);
+    assert.ok(inWildStrike(camp, pilot));
+    assert.ok(camp.strike.remaining >= .4);
+    assert.ok(camp.x > camp.homeX || kind === 'tyrant');
+    assert.ok(distance(camp, pilot) >= HEAD_R + camp.r);
+    wait(() => camp.strike.remaining <= .02);
+    assert.equal(pilot.hp, hp, 'the warning cannot inflict damage');
+    step(14);
+    assert.equal(pilot.hp, hp - camp.atkDmg);
+  }
+});
+
+test('attacking from outside the ring earns a reply, lateral movement dodges and the public aim never follows', () => {
+  for (const kind of kinds) for (const gap of [245, 440]) {
+    const { w, camp, pilot, step, wait } = ring(kind, gap);
+    const hp = pilot.hp;
+    step(60);
+    assert.equal(camp.aggroTargetId, null);
+    assert.equal(camp.x, camp.homeX);
+    damageNeutral(w, camp, 1, pilot.id);
+    wait(() => camp.strike);
+    const { x, y } = camp.strike;
+    assert.ok(camp.x > camp.homeX);
+    assert.ok(camp.x - camp.homeX <= (camp.isBoss ? BOSS_ROAM_RADIUS : camp.leashDist));
+    const r = WILD_STRIKES[kind].radius;
+    assert.equal(inWildStrike(camp, { x, y: y + r }), true);
+    pilot.y += r + 1;
+    assert.equal(inWildStrike(camp, pilot), false);
+    step(8);
+    assert.deepEqual([camp.strike.x, camp.strike.y], [x, y]);
+    wait(() => camp.strike.remaining <= 0);
+    assert.equal(pilot.hp, hp);
+    pilot.y = y;
+    wait(() => pilot.hp < hp);
+    assert.equal(pilot.hp, hp - camp.atkDmg);
+    pilot.x = camp.homeX + 680;
+    wait(() => !camp.strike && !camp.aggroTargetId && distance(camp, { x: camp.homeX, y: camp.homeY }) < .3);
+    step(160);
+    assert.equal(camp.hp, camp.maxHp);
+  }
+});
+
+test('bushes, walls and spawn protection prevent new locks. A spent warning cannot cross a wall or hit a ghost', () => {
+  for (const kind of kinds) {
+    const { w, camp, pilot, step, wait } = ring(kind, 145);
+    const wall = { x: 1480, y: 1400, r: 18 };
+    const hp = pilot.hp;
+    w.obstacles.push(wall);
+    step(90);
+    assert.equal(camp.aggroTargetId, null);
+    w.obstacles = [];
+    w.bushes = [{ x: pilot.x, y: pilot.y, r: 66 }];
+    step(60);
+    assert.equal(camp.aggroTargetId, null);
+    w.bushes = [];
+    pilot.spawnProtectTimer = 1;
+    step(60);
+    assert.equal(camp.aggroTargetId, null);
+    pilot.spawnProtectTimer = 0;
+    wait(() => camp.strike?.remaining > 0);
+    w.obstacles.push(wall);
+    step(65);
+    w.obstacles = [];
+    wait(() => camp.strike?.remaining > 0);
+    pilot.ghostTimer = .6;
+    step(55);
+    assert.equal(pilot.hp, hp);
+    pilot.ghostTimer = 0;
+    pilot.shieldTimer = 2;
+    pilot.shieldCharges = 1;
+    wait(() => pilot.shieldCharges === 0);
+    assert.equal(pilot.hp, hp);
+  }
+});
+
+test('knockback interrupts a committed strike. Defeat and respawn leave no invisible hit or stale chase', () => {
+  for (const kind of kinds) {
+    const { w, camp, pilot, step, wait } = ring(kind);
+    wait(() => camp.strike?.remaining > 0);
+    assert.ok(pushNeutral(w, camp, pilot, 65));
+    assert.equal(camp.strike, null);
+    step(48);
+    assert.equal(pilot.hp, pilot.maxHp);
+    wait(() => camp.strike?.remaining > 0);
+    damageNeutral(w, camp, 5000, pilot.id);
+    assert.equal(camp.alive, false);
+    assert.equal(camp.strike, null);
+    assert.equal(camp.aggroTargetId, null);
+    pilot.x = 650;
+    camp.respawnTimer = .01;
+    step(60);
+    assert.equal(camp.strike, null);
+    assert.equal(camp.alive, true);
+    assert.equal(camp.x, camp.homeX);
+    assert.equal(pilot.hp, pilot.maxHp);
+  }
+});
+
+test('bots react to a visible nearby warning after a beat and ignore strikes in another camp', () => {
+  const danger = createThreatScratch();
+  for (const kind of kinds) {
+    const { w, camp, pilot, wait, step } = ring(kind);
+    const count = () => {
+      collectLocalThreats(danger, w, pilot, pilot.x, pilot.y, 320);
+      return danger.sniperRays.length + danger.bossAoes.length;
+    };
+    wait(() => camp.strike?.remaining > 0);
+    assert.equal(count(), 0);
+    step(12);
+    assert.equal(count(), 1);
+    pilot.y += 570;
+    assert.equal(count(), 0);
+  }
+});
+
+test('an unprovoked boss only spends its shock on an intruder. Crossing exits do not wake a lair', () => {
+  const w = new SimulationWorld();
+  const pilot = w.startSolo({});
+  w.mechs = [pilot];
+  for (const c of w.neutrals.filter(c => c.isBoss)) {
+    Object.assign(c, { alive: true, hp: c.maxHp, respawnTimer: 0, aoeCd: 0 });
+    const gate = w.portals.find(g => g.lair === c.name);
+    assert.ok(distance(c, gate) > alertRadius(c));
+    Object.assign(pilot, { x: gate.x, y: gate.y, spawnProtectTimer: 0 });
+    stepNeutrals(w, .05);
+    assert.equal(c.aggroTargetId, null);
+    pilot.x = c.x + 110;
+    pilot.y = c.y;
+    stepNeutrals(w, .05);
+    assert.ok(c.aoeWindup > .5);
+    assert.ok(!c.strike);
+    const before = pilot.hp;
+    stepNeutrals(w, c.aoeWindup);
+    assert.equal(pilot.hp, before - c.aoeDmg);
+    assert.ok(c.aoeCd > 0);
+  }
+});
+
+test('the jungle drill starts facing an alert bird with room to evade on either side', () => {
+  for (const team of [0, 1]) {
+    const w = createPracticeWorld({ scene: 'jungle', team, heroIdx: 1 });
+    const pilot = w.getLocalMech(), c = w.neutrals.find(n => n.alive && distance(n, pilot) < 180);
+    assert.equal(w.isMechInBush(pilot), false);
+    assert.ok(distance(pilot, c) < alertRadius(c));
+    const dx = Math.cos(pilot.angle), dy = Math.sin(pilot.angle);
+    assert.ok((c.x - pilot.x) * dx + (c.y - pilot.y) * dy > distance(c, pilot) - .1);
+    for (const side of [-1, 1]) {
+      const x = pilot.x - side * 70 * dy, y = pilot.y + side * 70 * dx;
+      assert.ok(!lineBlockedByWalls(pilot.x, pilot.y, x, y, w.obstacles, HEAD_R));
+    }
+    w.simulate(.01);
+    assert.ok(c.strike?.remaining > 0);
+  }
+});
+
+test('both packet sizes reproduce a chase, lock, hit and cancellation on both sides without visitor damage', () => {
+  for (const team of [0, 1]) for (const includeSlow of [true, false]) {
+    const players = [{ id: 0, team: 1 - team, heroIdx: 2 }, { id: 1, team, heroIdx: 1 }];
+    const [host, guest] = players.map(({ id }) => {
+      const w = new SimulationWorld();
+      w.startMultiplayer({ players, localPlayerId: id });
+      w.state = 'playing';
+      return w;
+    });
+    const sync = new GuestSyncState();
+    const pilot = host.getHumanMech(1);
+    const send = () => {
+      const sharedCtx = prepareBroadcastContext(host, { includeSlow });
+      const world = encodeWorldSnapshot(host, { includeSlow, sharedCtx }, 1);
+      const bytes = encodeStateBin({ meta: { round: 1, tick: 1 }, world }, { includeSlow });
+      const packet = decodeStateBin(bytes);
+      assert.ok(packet && validWorld(packet.world));
+      assert.deepEqual(packet.world.hunts, world.hunts);
+      assert.equal(decodeStateBin(bytes.slice(0, -1)), null);
+      for (let i = 0; i < 2; ++i) sync.applyWorldToSimulation(guest, packet.world, { localId: 1, dt: .04 });
+      assert.equal(guest.getLocalMech().hp, pilot.hp);
+      return world;
+    };
+    for (const [i, camp] of host.neutrals.entries()) {
+      const other = guest.neutrals[i];
+      Object.assign(camp, { hp: camp.maxHp, alive: true, respawnTimer: 0, chasing: true });
+      send();
+      assert.equal(other.chasing, true);
+      const aim = { x: camp.x - 125, y: camp.y + 76, remaining: .35 };
+      Object.assign(camp, { strike: aim, chasing: false });
+      const snapshot = send();
+      for (const bad of [{ phase: 'trace' }, { ...aim, phase: 'strike', x: WORLD_W + 1 },
+        { ...aim, phase: 'strike', remaining: 6 }, { phase: 'push', x: 7 }]) {
+        const hunts = snapshot.hunts.slice();
+        hunts[i] = bad;
+        assert.equal(validWorld({ ...snapshot, hunts }), false);
+      }
+      const onScreen = sceneForTeam(guest, team).neutrals[i];
+      assert.equal(onScreen.strike.x, team ? WORLD_W - aim.x : aim.x);
+      assert.equal(onScreen.strike.y, team ? WORLD_H - aim.y : aim.y);
+      const view = { time: 0, now: 0, march: new Map(), team, visible: [] };
+      const pose = wildMotion(onScreen, view);
+      assert.ok(Math.cos(pose.angle) * (team ? 1 : -1) > .7);
+      camp.strike.remaining = -.08;
+      send();
+      assert.equal(other.strike.remaining, -.08);
+      camp.strike = null;
+      send();
+      assert.equal(other.strike, null);
+      assert.equal(other.chasing, false);
+    }
+  }
+});

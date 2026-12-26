@@ -1,3 +1,4 @@
+import { alertRadius } from '../core/wild-strike.js';
 import { hashCoords } from '../../../../shared/rng.js';
 import { RIVER_BANKS, WORLD_W, WORLD_H, riverPoint, riverWidth } from '../core/constants.js';
 import { GROUND_SCALE, RISE_SCALE, VALLEY_MARGIN } from '../core/valley.js';
@@ -129,8 +130,8 @@ function drawCampTerritoryRings(ctx, w, inView) {
     const hy = camp.homeY ?? camp.y;
     const leash = camp.leashDist || (camp.isBoss ? 290 : 260);
     if (!inView(hx, hy, leash + 24)) continue;
-    const altarR = camp.isBoss ? 156 : 104;
-    const engaged = camp.alive && (Boolean(camp.aggroTargetId) || Math.hypot(camp.x - hx, camp.y - hy) > 8);
+    const altarR = alertRadius(camp);
+    const engaged = camp.alive && (camp.aggroTargetId || camp.chasing || camp.alert || camp.strike || Math.hypot(camp.x - hx, camp.y - hy) > 8);
 
     ctx.strokeStyle = '#071a2288';
     ctx.lineWidth = camp.isBoss ? 8 : 5.5;

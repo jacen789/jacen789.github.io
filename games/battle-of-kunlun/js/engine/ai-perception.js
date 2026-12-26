@@ -1,3 +1,4 @@
+import { WILD_STRIKES } from '../core/wild-strike.js';
 import { hasSiegeWave, lockHeat } from '../core/siege.js';
 import { holdsGround } from '../core/valley.js';
 import {
@@ -5,9 +6,13 @@ import {
   HEAD_R,
   SKILL_CONFIG,
 } from '../core/constants.js';
-import { clamp } from '../core/math.js';
+import { clamp, pointToSegmentDistSq } from '../core/math.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 import { getMechLength, getMechTier } from './unit.js';
+
+// Read the same marker as a player. Do not take the first dodge
+// step on the simulation tick that secretly selected the target.
+const WILD_REACTION_SECONDS = .16;
 
 export function isAllyTeam(aTeam, bTeam) {
   return aTeam !== undefined && bTeam !== undefined && aTeam === bTeam;
@@ -208,7 +213,19 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
   const neutrals = snapshot.neutrals || [];
   for (let i = 0; i < neutrals.length; i++) {
     const camp = neutrals[i];
-    if (!camp || !camp.alive || !(camp.aoeWindup > 0)) continue;
+    if (!camp?.alive) continue;
+    if (camp.strike?.remaining > 0 &&
+        camp.strike.remaining <= WILD_STRIKES[camp.kind].windup - WILD_REACTION_SECONDS) {
+      const { x, y } = camp.strike;
+      const { line, radius } = WILD_STRIKES[camp.kind];
+      if (line && pointToSegmentDistSq(hx, hy, camp.x, camp.y, x, y) < (radius + 185) ** 2) {
+        sniperRays.push({ x1: camp.x, y1: camp.y, x2: x, y2: y, w: radius + 8, locked: true });
+      } else if (!line && Math.hypot(x - hx, y - hy) < radius + 185) {
+        bossAoes.push({ x, y, r: radius + 8 });
+      }
+    }
+    if (!(camp.aoeWindup > 0) || camp.aoeWindup > (camp.aoeWindupDur || .85) - WILD_REACTION_SECONDS ||
+        Math.hypot(camp.x - hx, camp.y - hy) > (camp.aoeRadius || 185) + 185) continue;
     bossAoes.push({
       x: camp.x,
       y: camp.y,

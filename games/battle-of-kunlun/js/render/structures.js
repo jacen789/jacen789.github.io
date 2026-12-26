@@ -207,7 +207,7 @@ export function drawWildRange(ctx, camp, view) {
     ctx.restore();
   }
   if (camp.alive && camp.aoeWindup > 0) {
-    telegraph(ctx, camp.x, camp.y, camp.aoeRadius, true, 1 - camp.aoeWindup / (camp.aoeWindupDur || 1));
+    telegraph(ctx, camp.x, camp.y, camp.aoeRadius, true, 1 - camp.aoeWindup / (camp.aoeWindupDur || .85));
   }
   if (camp.aoeFlashTimer > 0) disk(ctx, camp.x, camp.y, camp.aoeRadius, '#ffde8b44', SELF, 3);
   if (camp.dropTime > 0) {

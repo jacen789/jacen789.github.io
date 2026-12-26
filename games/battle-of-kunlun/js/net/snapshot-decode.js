@@ -1,3 +1,4 @@
+import { WILD_IMPACT_SECONDS, WILD_STRIKES } from '../core/wild-strike.js';
 import { FIELD_ARTS } from '../core/beast-arts.js';
 import { MAX_MINIONS, minionHealth } from '../engine/minions.js';
 import {
@@ -24,6 +25,7 @@ export const OWNER_CODE = Object.freeze({ h: 0, r: 1, a: 2 });
 export const OWNER_NAME = Object.freeze(['h', 'r', 'a']);
 export const ARROW_STYLES = Object.freeze(['arrow', 'scute', 'claw', 'fireball', 'javelin', 'aa_bolt', 'aa_heavy', 'aa_orb']);
 
+export const HUNT_PHASES = Object.freeze([null, 'alert', 'chase', 'push', 'shock', 'strike']);
 export const EXT_MAGIC = 0xa5;
 // The lower four bits track heat. Actual tanking and a wave inside
 // the rim are independent of each other and of the current lock.
@@ -91,6 +93,18 @@ function validCampStatus(status, index) {
 }
 
 const inArena = (x, y) => num(x) && num(y) && x >= 0 && y >= 0 && x <= WORLD_W && y <= WORLD_H;
+function validHunt(hunt, i, nu) {
+  if (hunt === null) return true;
+  const origin = ARENA_NEUTRAL_CAMPS[i];
+  if (!hunt || !origin || nu?.[i * 4 + 3] !== 1 || HUNT_PHASES.indexOf(hunt.phase) < 1) return false;
+  if (hunt.phase === 'strike') {
+    return nu[i * 4 + 2] === 0 && inArena(hunt.x, hunt.y) && num(hunt.remaining) &&
+      hunt.remaining >= -WILD_IMPACT_SECONDS && hunt.remaining <= WILD_STRIKES[origin.kind].windup;
+  }
+  return (hunt.phase !== 'shock' || origin.isBoss) && hunt.x === undefined &&
+    hunt.y === undefined && hunt.remaining === undefined;
+}
+
 const validZone = (z) => z && (z.team === 0 || z.team === 1) && num(z.radius) && z.radius > 0 && z.radius <= 255 &&
   num(z.life) && z.life > 0;
 const validArrowMeta = (n) => Number.isInteger(n) && n >= 0 && n < 32768 && ((n >> 8) & 31) <= HERO_ROSTER.length;
@@ -168,7 +182,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       const x = i16();
       const y = i16();
       const a = i16() / 10000;
-      const en = u8();
+      const hp = u16();
       const sFlags = u8();
       const d = u8();
       const cd = u8() / 10;
@@ -188,7 +202,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       const ai = (sFlags & 64) !== 0;
       const b = readBodyPts(origLen, stride, (sFlags & 4) !== 0);
       return {
-        x, y, a, b, t, en,
+        x, y, a, b, t, hp,
         ex: (sFlags & 1) !== 0,
         bo: (sFlags & 2) !== 0,
         tm, ai, dead, rt, d,
@@ -247,7 +261,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       const k = u8();
       const d = u8();
       const lenVal = u16();
-      const hp = u8();
+      const hp = u16();
       const rt = isDead ? u8() / 10 : 0;
       const b = readBodyPts(origLen, stride, (eFlags & 64) !== 0);
       const obj = { i: id, s, p, x, y, a, b, t, tm: (eFlags & 128) ? 1 : 0, k, d, len: lenVal, hp, cm: 0 };
@@ -358,6 +372,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
 
     let stH = [];
     let nu = [];
+    const hunts = [];
     if (hasMoba && off < len) {
       const stHCount = u8();
       if (stHCount > BUILDINGS) return null;
@@ -374,6 +389,12 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
           nu[k + 2] = u8() / 10;
           nu[k + 3] = u8();
           if (!validCampStatus(nu[k + 3], i)) return null;
+          const phase = nu[k + 3] === 1 ? HUNT_PHASES[u8()] : null;
+          if (phase === undefined) return null;
+          const hunt = phase === 'strike' ? { phase, x: u16(), y: u16(), remaining: (u8() - 32) / 100 }
+            : phase ? { phase } : null;
+          if (!validHunt(hunt, i, nu)) return null;
+          hunts.push(hunt);
         }
       }
     }
@@ -529,7 +550,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
           ? slowSeq
           : (prevSlowWorld && prevSlowWorld._slowSeq !== undefined ? prevSlowWorld._slowSeq : slowSeq),
         _hasSlow: hasSlow,
-        h, r, tk0, tk1, en, pe, z, d, po, ar, sn, st, stH, nu, od, stM,
+        h, r, tk0, tk1, en, pe, z, d, po, ar, sn, st, stH, nu, hunts, od, stM,
         minions, streams, dives, heights, areas,
         ...(nuP ? { nuP } : {}),
       },
@@ -702,7 +723,8 @@ export function validWorld(w) {
     const blocks = t[SKILL_TIMER_KEYS.length] ?? 0;
     return Number.isInteger(blocks) && blocks >= 0 && blocks <= 3;
   };
-  const mech = (o) => o && (o.rm === undefined || validHero(o.rm)) && num(o.x) && num(o.y) && num(o.a) && nums(o.b, 1024) && validTimers(o.t) && num(o.k) && validMotion(o.motion);
+  const validHp = hp => Number.isInteger(hp) && hp >= 0 && hp <= 65535;
+  const mech = (o) => o && validHp(o.hp) && (o.rm === undefined || validHero(o.rm)) && num(o.x) && num(o.y) && num(o.a) && nums(o.b, 1024) && validTimers(o.t) && num(o.k) && validMotion(o.motion);
   return (
     w &&
     mech(w.h) &&
@@ -713,7 +735,7 @@ export function validWorld(w) {
       (e) =>
         e &&
         num(e.i) &&
-        validHero(e.s) &&
+        validHero(e.s) && validHp(e.hp) &&
         num(e.x) &&
         num(e.y) &&
         num(e.a) &&
@@ -739,6 +761,8 @@ export function validWorld(w) {
     (w.stH === undefined || nums(w.stH, BUILDINGS)) &&
     (w.nu === undefined || (nums(w.nu, 4 * ARENA_NEUTRAL_CAMPS.length) && w.nu.length % 4 === 0 &&
       w.nu.every((v, i) => i % 4 !== 3 || validCampStatus(v, (i - 3) / 4)))) &&
+    (w.hunts === undefined || (Array.isArray(w.hunts) && w.hunts.length * 4 === w.nu?.length &&
+      w.hunts.every((hunt, i) => validHunt(hunt, i, w.nu)))) &&
     (w.nuP === undefined || (nums(w.nuP, 2 * ARENA_NEUTRAL_CAMPS.length) && w.nuP.length % 2 === 0 &&
       w.nuP.every((v, i) => i % 2 === 0 || inArena(w.nuP[i - 1], v)))) &&
     (w.minions === undefined || (Array.isArray(w.minions) && w.minions.length <= MAX_MINIONS && w.minions.every(validMinion))) &&

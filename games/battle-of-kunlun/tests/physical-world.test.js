@@ -381,11 +381,19 @@ test('ranged heroes hold stand-off firing distance and kite backward against bot
     );
     assert.ok(camp.hp < 900, `${heroDef.name} damages neutral camp from stand-off range`);
 
+    // Reset the previous exchange's ground target along with the
+    // teleported hero. Test unobstructed retreat, then a covered retreat.
+    camp.strike = null;
     // Placed point-blank next to live neutral camp -> backs away while attacking
     Object.assign(me, { x: camp.x - (HEAD_R + camp.r + 8), y: camp.y, angle: 0, targetAngle: 0, skillCooldowns: [99, 99, 99] });
     const closePlan = world.ai.decideForMech(world, me, { recomputeSteer: true });
     assert.equal(closePlan.attack, true, `${heroDef.name} keeps firing while backing away from camp`);
     assert.ok(closePlan.throttle > 0 && Math.cos(closePlan.angle) < -0.7, `${heroDef.name} kites left away from point-blank camp (angle=${closePlan.angle}, throttle=${closePlan.throttle})`);
+    camp.strike = { x: me.x - 180, y: me.y, remaining: .24 };
+    const dodge = world.ai.decideForMech(world, me, { recomputeSteer: true });
+    assert.equal(dodge.attack, true, heroDef.name + ' keeps firing across the danger line');
+    assert.ok(dodge.throttle > 0 && Math.abs(Math.sin(dodge.angle)) > .8 && Math.cos(dodge.angle) <= 0,
+      heroDef.name + ' sidesteps a feather covering the retreat instead of running along its length');
   }
 
   // 2. AI/Takeover ranged heroes kite backward from an approaching melee enemy hero even during an active lane turret siege

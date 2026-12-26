@@ -190,7 +190,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
   me.streak = r.cb || 0;
   me.maxHp = getHeroMaxHp(localHeroIdx, me.netLen, localCoreMod);
   const prevMeHp = me.hp;
-  me.hp = me.dead ? 0 : Math.round((me.maxHp * clamp(r.en ?? 100, 0, 100)) / 100);
+  me.hp = me.dead ? 0 : clamp(r.hp, 0, me.maxHp);
   if (Number.isFinite(prevMeHp) && me.hp < prevMeHp && me.hp > 0) {
     me.hitFlashTimer = 0.24;
     me.combatDelay = Math.max(me.combatDelay || 0, 2.5);
@@ -275,7 +275,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
   hostMech.streak = h.cb || 0;
   hostMech.maxHp = getHeroMaxHp(hostHeroIdx, hostMech.netLen, hostCoreMod);
   const prevHostHp = hostMech.hp;
-  hostMech.hp = hostMech.dead ? 0 : Math.round((hostMech.maxHp * clamp(h.en ?? 100, 0, 100)) / 100);
+  hostMech.hp = hostMech.dead ? 0 : clamp(h.hp, 0, hostMech.maxHp);
   if (Number.isFinite(prevHostHp) && hostMech.hp < prevHostHp && hostMech.hp > 0) {
     hostMech.hitFlashTimer = 0.24;
     hostMech.combatDelay = Math.max(hostMech.combatDelay || 0, 2.5);
@@ -341,7 +341,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
     en.powerLen = en.netLen;
     en.maxHp = getHeroMaxHp(hIdx, en.netLen, eCoreMod);
     const prevEnHp = en.hp;
-    en.hp = en.dead ? 0 : Math.round((en.maxHp * clamp(e.hp ?? 100, 0, 100)) / 100);
+    en.hp = en.dead ? 0 : clamp(e.hp, 0, en.maxHp);
     if (Number.isFinite(prevEnHp) && en.hp < prevEnHp && en.hp > 0) {
       en.hitFlashTimer = 0.24;
       en.combatDelay = Math.max(en.combatDelay || 0, 2.5);
@@ -526,6 +526,12 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
       camp.aoeWindup = w.nu[i * 4 + 2] ?? 0;
       const status = w.nu[i * 4 + 3];
       camp.alive = status === 1;
+      const hunt = camp.alive && w.hunts?.[i];
+      camp.chasing = hunt?.phase === 'chase';
+      camp.alert = hunt?.phase === 'alert';
+      camp.pushTime = hunt?.phase === 'push' ? .2 : 0;
+      camp.aoeFlashTimer = hunt?.phase === 'shock' ? .28 : 0;
+      camp.strike = hunt?.phase === 'strike' ? hunt : null;
       camp.dropTime = status > 1 ? (status - 1) / 10 : 0;
       const nextX = Array.isArray(w.nuP) && i * 2 + 1 < w.nuP.length ? w.nuP[i * 2] : (camp.homeX ?? camp.x);
       const nextY = Array.isArray(w.nuP) && i * 2 + 1 < w.nuP.length ? w.nuP[i * 2 + 1] : (camp.homeY ?? camp.y);

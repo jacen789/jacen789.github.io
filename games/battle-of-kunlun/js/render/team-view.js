@@ -28,6 +28,7 @@ function hero(p) {
 
 function camp(p) {
   const unit = target(p);
+  if (p.strike) unit.strike = turn(p.strike);
   if (Number.isFinite(p.homeX) && Number.isFinite(p.homeY)) {
     unit.homeX = WORLD_W - p.homeX;
     unit.homeY = WORLD_H - p.homeY;

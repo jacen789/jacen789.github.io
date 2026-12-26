@@ -119,15 +119,24 @@ def check_positioning(page, touch, contest=False):
 
     def drag(cancel):
         if touch:
-            for action, px, py in [('touchStart', x, y), ('touchMove', tx, ty)]:
-                cdp.send('Input.dispatchTouchEvent', {'type': action, 'touchPoints': [{'x': px, 'y': py}]})
+            cdp.send('Input.dispatchTouchEvent', {'type': 'touchStart', 'touchPoints': [{'x': x, 'y': y}]})
         else:
             page.mouse.move(x, y)
             page.mouse.down()
+        # A live boss may have started its strike before the grab. Both
+        # the clock and that strike must freeze until the target is released.
+        timer = '[{0}.practice.world.simTime, {0}.practice.camp?.strike?.remaining]'.format(APP)
+        paused = page.evaluate(timer)
+        if not contest:
+            assert paused[0] == 0
+        if touch:
+            cdp.send('Input.dispatchTouchEvent', {'type': 'touchMove', 'touchPoints': [{'x': tx, 'y': ty}]})
+        else:
             page.mouse.move(tx, ty, steps=4)
         page.wait_for_function(APP + '.practice.drag?.moved')
         assert ('圈内' if contest else '岸上') in page.locator('#practice-help').inner_text()
-        assert page.evaluate(APP + '.practice.world.simTime') == 0
+        page.wait_for_function('() => new Promise(resolve => requestAnimationFrame(() => resolve(true)))')
+        assert page.evaluate(timer) == paused
         if touch:
             cdp.send('Input.dispatchTouchEvent', {'type': 'touchCancel' if cancel else 'touchEnd', 'touchPoints': []})
         else:
@@ -498,6 +507,8 @@ def check_practice(page, touch):
     page.wait_for_function(APP + '.world.simTime === 0')
     press(page, '#practice-scene', touch)
     page.wait_for_function(APP + '.practice.camp?.alive')
+    page.wait_for_function(APP + '.world.getLocalMech().hp < ' + APP + '.world.getLocalMech().maxHp')
+    assert page.evaluate(APP + '.practice.camp.hp === ' + APP + '.practice.camp.maxHp')
     assert page.locator('#hud-tier-badge').inner_text() == '1级'
     origin = page.evaluate('[{0}.world.getLocalMech().x, {0}.world.getLocalMech().y]'.format(APP))
     page.keyboard.down('j')
@@ -526,6 +537,8 @@ def check_practice(page, touch):
     assert '持牙' in page.locator('#practice-help').inner_text()
     press(page, '#practice-reset', touch)
     assert page.evaluate('!' + APP + '.world.getLocalMech().overlordBuffTimer')
+    page.wait_for_function(APP + '.practice.camp?.strike?.remaining > 0')
+    assert page.evaluate(APP + '.practice.camp.aggroTargetId === ' + APP + '.world.mechs[1].id')
     # Drag the enemy into the pit. The same last hit from outside should
     # lose the fang when we choose not to step into the circle.
     check_positioning(page, touch, contest=True)

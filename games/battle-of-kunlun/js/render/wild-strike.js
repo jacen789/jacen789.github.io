@@ -1,0 +1,133 @@
+import { WILD_IMPACT_SECONDS, WILD_STRIKES } from '../core/wild-strike.js';
+import { GROUND_SCALE, RISE_SCALE } from '../core/valley.js';
+import { disk, ENEMY, halo, INK, polygon, stand, TAU } from './space.js';
+
+// A capsule for a swept path, a circle for a single impact. The rim is
+// stationary. Only the inner line closes, leaving the escape edge clear.
+export function drawWildWarning(ctx, camp, view) {
+  const { x, y, remaining } = camp.strike;
+  if (remaining <= 0) return;
+  const { radius, line, windup } = WILD_STRIKES[camp.kind];
+  const progress = 1 - remaining / windup;
+  const dx = x - camp.x, dy = y - camp.y;
+  const length = line ? Math.hypot(dx, dy) : 0;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(Math.atan2(dy, dx));
+  const path = r => {
+    ctx.beginPath();
+    if (line) {
+      ctx.arc(0, 0, r, -Math.PI / 2, Math.PI / 2);
+      ctx.arc(-length, 0, r, Math.PI / 2, 1.5 * Math.PI);
+      ctx.closePath();
+    } else ctx.arc(0, 0, r, 0, TAU);
+  };
+  path(radius);
+  ctx.fillStyle = '#f44c302f';
+  ctx.fill();
+  ctx.strokeStyle = '#35191acc';
+  const rim = Math.max(3.5, 1.6 / view.camera.camZoom);
+  ctx.lineWidth = rim + 2.5;
+  ctx.stroke();
+  ctx.strokeStyle = remaining < .15 ? '#ffe5ae' : ENEMY;
+  ctx.lineWidth = rim;
+  ctx.stroke();
+  path(radius * (.25 + .72 * progress));
+  ctx.strokeStyle = '#ffe1adb6';
+  ctx.lineWidth = 1.9;
+  ctx.stroke();
+  ctx.restore();
+}
+
+function drawStone(ctx, camp, x, y, t) {
+  const u = Math.min(1, Math.max(0, (t - .16) / .84));
+  const sx = camp.x + u * (x - camp.x), sy = camp.y + u * (y - camp.y);
+  disk(ctx, sx, sy, 10, '#1420278c');
+  stand(ctx, sx, sy, 47 * (1 - u) + 86 * 4 * u * (1 - u));
+  ctx.rotate(4 * u);
+  polygon(ctx, [-10, -4, -5, -12, 7, -9, 12, 1, 5, 10, -7, 9], '#6f4234', '#ffe3a2', 2);
+  polygon(ctx, [-10, -4, -5, -12, 7, -9, 2, -1], '#efb36a');
+}
+
+function drawRay(ctx, camp, x, y, opacity) {
+  const flame = camp.kind === 'tyrant';
+  const color = flame ? '#ffa23d' : '#9cfbff';
+  const width = flame ? 14 : 7;
+  const dx = x - camp.x;
+  const dy = y - camp.y;
+  const lift = (flame ? 80 : 38) * RISE_SCALE / GROUND_SCALE;
+  // Keep the strike anchored on the paw even when the pilot has left.
+  ctx.translate(camp.x, camp.y - lift);
+  ctx.rotate(Math.atan2(dy + lift, dx));
+  const reach = Math.hypot(dx, dy + lift);
+  ctx.globalAlpha *= opacity;
+  ctx.lineCap = 'round';
+  for (const side of [-1, 1]) {
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.quadraticCurveTo(reach * .5, side * width * 1.7, reach, 0);
+    ctx.lineWidth = width;
+    ctx.strokeStyle = color + '99';
+    ctx.stroke();
+  }
+  polygon(ctx, [0, 0, reach * .67, -width * .65, reach, 0, reach * .67, width * .65], '#ffffce', color);
+  if (!flame) {
+    for (const side of [-1, 1]) {
+      polygon(ctx, [reach - 12, 0, reach - 45, 14 * side, reach - 33, 0], '#efffff', '#80dbf4');
+    }
+  }
+}
+
+function drawClaws(ctx, x, y, angle, opacity) {
+  ctx.translate(x, y);
+  ctx.rotate(angle - .35);
+  ctx.globalAlpha *= opacity;
+  for (let i = -1; i <= 1; i++) {
+    ctx.beginPath();
+    ctx.moveTo(-46, i * 22 - 8);
+    ctx.quadraticCurveTo(0, i * 22 + 12, 57, i * 22 - 3);
+    ctx.quadraticCurveTo(3, i * 22 + 32, -46, i * 22 - 8);
+    ctx.fillStyle = '#f8fff1';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#46daf5';
+    ctx.stroke();
+  }
+}
+
+export function drawWildRelease(ctx, camp, view) {
+  const { x, y, remaining } = camp.strike;
+  const { radius, line, windup, reach } = WILD_STRIKES[camp.kind];
+  const slam = camp.kind === 'red_buff' && Math.hypot(x - camp.x, y - camp.y) <= reach + 25;
+  ctx.save();
+  if (remaining > 0) {
+    const t = 1 - remaining / windup;
+    if (!view.reduced && camp.kind === 'red_buff' && !slam && t > .16) {
+      drawStone(ctx, camp, x, y, t);
+    } else {
+      const h = camp.isBoss ? 40 : 22;
+      halo(ctx, camp.x, camp.y - h, 12 + t * 20, 12 + t * 20, camp.accent, .74);
+    }
+  } else {
+    const opacity = Math.max(0, 1 + remaining / WILD_IMPACT_SECONDS);
+    ctx.globalAlpha *= view.crowded ? .74 : 1;
+    halo(ctx, x, y, radius * 1.22, radius, camp.accent, opacity);
+    if (line) drawRay(ctx, camp, x, y, opacity);
+    else if (camp.kind === 'overlord') drawClaws(ctx, x, y, Math.atan2(y - camp.y, x - camp.x), opacity);
+    else {
+      ctx.globalAlpha *= opacity;
+      disk(ctx, x, y, radius, '#e297372b', '#ffde92', 4);
+      for (let i = 0; i < 5; i++) {
+        ctx.translate(x, y);
+        ctx.rotate(TAU / 5);
+        ctx.translate(-x, -y);
+        if (slam) {
+          polygon(ctx, [x, y, x + 22, y - 8, x + 17, y, x + 45, y - 4, x + 12, y + 5, x + 16, y - 2], '#ffe5b8', '#6f4234');
+        }
+        const r = view.reduced ? 33 : 44 - opacity * 27;
+        polygon(ctx, [x + r, y - 5, x + r + 7, y + 2, x + r - 3, y + 6], '#dc944e', INK);
+      }
+    }
+  }
+  ctx.restore();
+}

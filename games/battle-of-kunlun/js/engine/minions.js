@@ -1,7 +1,8 @@
+import { BOSS_ROAM_RADIUS } from '../core/wild-strike.js';
 import { ledByFang } from '../core/battle-guide.js';
 import { growMech } from './progression.js';
 import { isSameTeam, teamPalette } from '../core/roster.js';
-import { ARENA_OBSTACLES, ARENA_TURRETS, HEAD_R, LANES, MINION_STRIKE_SECONDS, TEAM_BLUE, TEAM_RED, WORLD_H, WORLD_W } from '../core/constants.js';
+import { ARENA_OBSTACLES, ARENA_TURRETS, HEAD_R, laneHalfWidth, LANES, MINION_STRIKE_SECONDS, TEAM_BLUE, TEAM_RED, WORLD_H, WORLD_W } from '../core/constants.js';
 import { lanePoint, laneProjection } from '../core/lanes.js';
 import { attackCountdown, clamp, closestPointOnSegment, lineBlockedByWalls, raycastWallHit } from '../core/math.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
@@ -177,10 +178,9 @@ export function pushMinion(world, unit, source, strength, radius = Infinity) {
   unit.pushX = endX - unit.x;
   unit.pushY = endY - unit.y;
   unit.pushTime = 0.2;
+  unit.intercept = null;
   return true;
 }
-
-const BOSS_DISPLACE_MAX = 72;
 
 export function pushNeutral(world, camp, source, strength, radius = Infinity) {
   if (!world || !camp || camp.kind === 'minion' || !camp.alive || !source || !strength) return false;
@@ -238,9 +238,9 @@ export function pushNeutral(world, camp, source, strength, radius = Infinity) {
     const hdx = endX - camp.homeX;
     const hdy = endY - camp.homeY;
     const hd = Math.hypot(hdx, hdy);
-    if (hd > BOSS_DISPLACE_MAX) {
-      endX = camp.homeX + (hdx / hd) * BOSS_DISPLACE_MAX;
-      endY = camp.homeY + (hdy / hd) * BOSS_DISPLACE_MAX;
+    if (hd > BOSS_ROAM_RADIUS) {
+      endX = camp.homeX + (hdx / hd) * BOSS_ROAM_RADIUS;
+      endY = camp.homeY + (hdy / hd) * BOSS_ROAM_RADIUS;
     }
   }
   if (Math.hypot(endX - camp.x, endY - camp.y) <= 0.4) return false;
@@ -248,6 +248,9 @@ export function pushNeutral(world, camp, source, strength, radius = Infinity) {
   camp.pushX = endX - camp.x;
   camp.pushY = endY - camp.y;
   camp.pushTime = 0.2;
+  camp.strike = null;
+  camp.aoeWindup = 0;
+  camp.chasing = false;
   camp.combatDelay = Math.max(camp.combatDelay || 0, 2.2);
   return true;
 }
@@ -299,6 +302,14 @@ export function damageMinion(world, unit, amount, team, attacker = null) {
   if (!unit.alive || unit.team === team || !(amount > 0)) return 0;
   const dmg = Math.min(unit.hp, Math.max(1, Math.round(amount)));
   unit.hp -= dmg;
+  if (attacker && attacker.team !== unit.team && !attacker.dead) {
+    for (const ally of world.minions) {
+      if (ally.team !== unit.team || !ally.alive || ally.lane !== unit.lane) continue;
+      if ((ally.x - unit.x) ** 2 + (ally.y - unit.y) ** 2 > 230 ** 2) continue;
+      ally.threatId = attacker.id;
+      ally.threatUntil = world.simTime + 1.8;
+    }
+  }
   unit.alive = unit.hp > 0;
   if (!unit.alive) {
     world.spawnBurst?.(unit.x, unit.y, teamPalette(unit.team, world.getLocalMech?.()?.team).color, 7, 1);
@@ -326,22 +337,76 @@ export function nearestMinion(world, caster, range) {
   return nearest;
 }
 
+const INTERCEPT_LIMIT = 125;
+const heroReach = unit => unit.ranged ? 234 : 84;
+
+// A recent attack on this file or a nearby ally takes priority over a
+// routine clash. Limit an intercept from its origin, not a moving leash.
+function findIntruder(world, unit, occupied) {
+  const reach = heroReach(unit);
+  const from = unit.intercept ?? unit;
+  let best = Infinity, target = null;
+  for (const hero of world.mechs) {
+    if (hero.team === unit.team || isMechIntangible(hero)) continue;
+    const dx = hero.x - unit.x, dy = hero.y - unit.y;
+    const d2 = dx * dx + dy * dy;
+    if (d2 > (reach + INTERCEPT_LIMIT - 3) ** 2) continue;
+    const hostile = (unit.threatId === hero.id && unit.threatUntil > world.simTime) ||
+      (hero.lastHeroDmgVictimTeam === unit.team && world.simTime - hero.lastHeroDmgTime < 1.8 &&
+        (hero.lastHeroDmgX - unit.x) ** 2 + (hero.lastHeroDmgY - unit.y) ** 2 < 230 ** 2);
+    if (occupied && !hostile) continue;
+    const score = d2 - (hostile ? 400 ** 2 : 0);
+    if (score >= best || world.isMechStealthedFrom?.(hero, unit.team) ||
+        lineBlockedByWalls(unit.x, unit.y, hero.x, hero.y, world.obstacles)) continue;
+    if (d2 > reach * reach) {
+      if (unit.regroupUntil > world.simTime || unit.pushTime > 0) continue;
+      const limit = reach + (hostile ? INTERCEPT_LIMIT - 3 : 72);
+      if ((hero.x - from.x) ** 2 + (hero.y - from.y) ** 2 > limit ** 2) continue;
+      const fraction = 1 - (reach - 3) / Math.sqrt(d2);
+      const end = { x: unit.x + dx * fraction, y: unit.y + dy * fraction };
+      if ((end.x - from.x) ** 2 + (end.y - from.y) ** 2 > INTERCEPT_LIMIT ** 2 + 1e-6 ||
+          laneProjection(end, unit.lane).offsetSq > laneHalfWidth(unit.lane, end) ** 2 ||
+          lineBlockedByWalls(unit.x, unit.y, end.x, end.y, world.obstacles, unit.r)) continue;
+    }
+    best = score;
+    target = hero;
+  }
+  return target;
+}
+
 function acquire(world, unit) {
   const range = unit.ranged ? 184 : 69;
   // Archers keep shooting the building while the shield bearers engage its
   // defenders. Their firing distance keeps them inside the actual tower ring.
   const structure = world.structures.find(s => s.team !== unit.team && !s.destroyed &&
-    (unit.x - s.x) ** 2 + (unit.y - s.y) ** 2 <= (range + s.r) ** 2);
+    (unit.x - s.x) ** 2 + (unit.y - s.y) ** 2 <= (range + s.r) ** 2 &&
+    !lineBlockedByWalls(unit.x, unit.y, s.x, s.y, world.obstacles));
   if (structure && unit.ranged) return structure;
   const enemy = nearestMinion(world, unit, range);
-  if (enemy) return enemy;
-  if (structure) return structure;
-  for (const mech of world.mechs) {
-    if (mech.team === unit.team || isMechIntangible(mech) || world.isMechStealthedFrom?.(mech, unit.team)) continue;
-    if ((unit.x - mech.x) ** 2 + (unit.y - mech.y) ** 2 <= range * range &&
-        !lineBlockedByWalls(unit.x, unit.y, mech.x, mech.y, world.obstacles)) return mech;
-  }
-  return null;
+  return findIntruder(world, unit, enemy || structure) || enemy || structure;
+}
+
+function intercept(world, unit, target, dt, speed) {
+  const dx = target.x - unit.x, dy = target.y - unit.y;
+  const gap = Math.hypot(dx, dy), reach = heroReach(unit);
+  if (gap <= reach) return false;
+  unit.intercept ??= { x: unit.x, y: unit.y, until: world.simTime + 1.25 };
+  unit.dirX = dx / gap;
+  unit.dirY = dy / gap;
+  const step = Math.min(gap - reach + 3, speed * dt);
+  const x = unit.x, y = unit.y;
+  unit.x += unit.dirX * step;
+  unit.y += unit.dirY * step;
+  clampMinionFootprint(world, unit);
+  skirtSolidBodies(world, unit, unit.dirX, unit.dirY);
+  unit.lastSpeed = Math.hypot(unit.x - x, unit.y - y) / dt;
+  // Keep the original place in the formation; otherwise a retreating
+  // hero can pull the whole wave backwards and reset the chase distance.
+  unit.driftX += unit.x - x;
+  unit.driftY += unit.y - y;
+  unit.anchorX = unit.x;
+  unit.anchorY = unit.y;
+  return true;
 }
 
 // Resolve attacks from the same frame together. A symmetric wave cannot win
@@ -375,12 +440,23 @@ export function stepLane(world, dt, damageMech, damageStructure) {
     const nextAttack = attackCountdown(unit.cooldown, dt);
     unit.cooldown = Math.max(0, nextAttack);
     unit.flash = Math.max(0, unit.flash - dt);
+    if (unit.intercept && (world.simTime >= unit.intercept.until ||
+        (unit.x - unit.intercept.x) ** 2 + (unit.y - unit.intercept.y) ** 2 > INTERCEPT_LIMIT ** 2 + 1e-6)) {
+      unit.intercept = null;
+      unit.regroupUntil = world.simTime + 1;
+    }
     const target = acquire(world, unit);
     const speedMult = (chilled ? 0.58 : 1) * ((unit.pushTime || 0) > 0 ? 0.35 : 1);
     unit.lastSpeed = target ? 0 : MARCH_SPEED * speedMult;
+    const guarding = target && target.kind !== 'turret' && target.kind !== 'base' && target.kind !== 'minion';
+    if (guarding && intercept(world, unit, target, dt, MARCH_SPEED * speedMult)) continue;
+    if (!guarding && unit.intercept) {
+      unit.intercept = null;
+      unit.regroupUntil = world.simTime + 1;
+    }
     if (!target) {
       marching.push(unit);
-    } else if (unit.cooldown <= 0) {
+    } else if (unit.cooldown <= 0 && !(unit.pushTime > 0)) {
       unit.cooldown = Math.max(0, (unit.ranged ? 1.25 : .95) + nextAttack);
       unit.flash = MINION_STRIKE_SECONDS;
       unit.hitX = target.x;

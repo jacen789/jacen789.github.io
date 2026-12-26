@@ -61,6 +61,22 @@ function encodeCamps(world) {
   ]);
 }
 
+// The locked point belongs to a public attack, not a live player. Never
+// send a hunter id or the position of a hero that has entered cover.
+function encodeHunts(world) {
+  return (world.neutrals || []).map(camp => {
+    if (!camp.alive) return null;
+    if (camp.pushTime > 0) return { phase: 'push' };
+    if (camp.strike) {
+      const { x, y, remaining } = camp.strike;
+      return { phase: 'strike', x: rnd(x), y: rnd(y), remaining: Math.ceil(remaining * 100) / 100 };
+    }
+    if (camp.aoeFlashTimer > 0) return { phase: 'shock' };
+    if (camp.chasing) return { phase: 'chase' };
+    return camp.aggroTargetId != null ? { phase: 'alert' } : null;
+  });
+}
+
 function encodeCampPositions(world) {
   const camps = world.neutrals || [];
   const moved = camps.some(n => {
@@ -153,7 +169,7 @@ export function prepareBroadcastContext(world, opts = {}) {
   const stM = encodeStructMeta(world);
   const nu = encodeCamps(world);
   const nuP = encodeCampPositions(world);
-  return { stride, includeSlow, getBody, getTimers, pending, portals, ar, sn, decoys, stH, stM, nu, nuP, minions: encodeMinions(world) };
+  return { stride, includeSlow, getBody, getTimers, pending, portals, ar, sn, decoys, stH, stM, nu, nuP, hunts: encodeHunts(world), minions: encodeMinions(world) };
 }
 
 // Only send a motion while one is active. A dash carries its real landing
@@ -220,7 +236,9 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
   const [hb, hOrig, hStride] = hostMech && hVisible ? getBodySample(hostMech) : [[], 0, 1];
   const [rb, rOrig, rStride] = rival ? getBodySample(rival) : [[], 0, 1];
 
-  const hpPct = (s) => Math.max(0, Math.min(100, Math.round(((s?.hp ?? s?.maxHp ?? 100) / Math.max(1, s?.maxHp || 100)) * 100)));
+  // Carry the number shown on the host HUD, including the last
+  // fraction of health. Whole percentages lose several HP at high levels.
+  const displayedHp = s => s.dead ? 0 : Math.max(0, Math.ceil(s.hp ?? s.maxHp));
 
   const statsOf = (s) => {
     if (!s) return [0, 0, 0];
@@ -236,7 +254,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
 
   const encodeHuman = (s, flatBody, origLen, bStride, visible) => {
     if (!s) {
-      return { x: 0, y: 0, a: 0, b: [], t: 0, en: 100, d: 0, cd: 0, cd1: 0, cd2: 0, rc: 0, tm: 1, ai: false, dead: false, rt: 0, k: 0, st: 0, cb: 0, rm: 0, cm: 0 };
+      return { x: 0, y: 0, a: 0, b: [], t: 0, hp: 100, d: 0, cd: 0, cd1: 0, cd2: 0, rc: 0, tm: 1, ai: false, dead: false, rt: 0, k: 0, st: 0, cb: 0, rm: 0, cm: 0 };
     }
     const st = s.playerId >= 0 ? world.duelStats?.[s.playerId] : null;
     const isAi = Boolean(s.id === world.localMechId ? world.aiEnabled : s.aiAuto);
@@ -249,7 +267,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
       _origLen: visible && flatBody.length > 0 ? Math.max(origLen, effLen) : effLen,
       _stride: bStride,
       t: shared ? shared.getTimers(s) : timersOf(s),
-      en: hpPct(s),
+      hp: displayedHp(s),
       ex: (s.combatDelay || 0) >= 1.5,
       bo: false,
       d: s.deaths || 0,
@@ -306,7 +324,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
       k: isHuman ? (s.kills || 0) : Math.max(s.kills || 0, heroSt?.kills || 0),
       d: isHuman ? (s.deaths || 0) : Math.max(s.deaths || 0, heroSt?.deaths || 0),
       len: Math.max(0, getMechLength(s) - 1),
-      hp: hpPct(s),
+      hp: displayedHp(s),
       cm: cleanMod(s.coreMod),
     };
     if (s.dead) {
@@ -421,6 +439,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     stM: shared ? shared.stM : encodeStructMeta(world),
     od: world.overdrivePhaseActive ? 1 : 0,
     nu: shared ? shared.nu : encodeCamps(world),
+    hunts: shared ? shared.hunts : encodeHunts(world),
   };
   const nuP = shared ? shared.nuP : encodeCampPositions(world);
   if (nuP) out.nuP = nuP;

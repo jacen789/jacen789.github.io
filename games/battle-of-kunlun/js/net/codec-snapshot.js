@@ -23,6 +23,7 @@ import {
   ARROW_STYLES,
   BUILDINGS,
   EXT_MAGIC,
+  HUNT_PHASES,
   OWNER_CODE,
   OWNER_NAME,
   PHASE_CODE,
@@ -236,7 +237,7 @@ export function encodeStateBin(m, opts = {}) {
     i16(snk?.x);
     i16(snk?.y);
     i16(normalizeAngle(snk?.a || 0) * 10000);
-    u8(clamp(Math.round(snk?.en ?? 100), 0, 255));
+    u16(clamp(snk?.hp ?? 0, 0, 65535));
     u8(sFlags);
     u8(clamp(snk?.d || 0, 0, 255));
     u8(clamp(Math.round((snk?.cd || 0) * 10), 0, 255));
@@ -313,7 +314,7 @@ export function encodeStateBin(m, opts = {}) {
     u8(Math.min(255, e.k || 0));
     u8(Math.min(255, e.d || 0));
     u16(Math.min(MAX_MECH_LENGTH, e.len ?? origLen));
-    u8(clamp(Math.round(e.hp ?? 100), 0, 100));
+    u16(clamp(e.hp ?? 0, 0, 65535));
     if (isDead) u8(clamp(Math.round((e.rt || 0) * 10), 0, 255));
     writeBodyPts(b, deltaI8);
   }
@@ -416,6 +417,15 @@ export function encodeStateBin(m, opts = {}) {
       u8(clamp(nu[k + 1] || 0, 0, 255));
       u8(clamp(Math.round((nu[k + 2] || 0) * 10), 0, 255));
       u8(nu[k + 3] || 0);
+      if (nu[k + 3] === 1) {
+        const hunt = w.hunts?.[i];
+        u8(HUNT_PHASES.indexOf(hunt?.phase ?? null));
+        if (hunt?.phase === 'strike') {
+          u16(hunt.x);
+          u16(hunt.y);
+          u8(32 + Math.round(hunt.remaining * 100));
+        }
+      }
     }
   }
 
