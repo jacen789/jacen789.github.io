@@ -1,10 +1,11 @@
-// Five columns in stable save-game order. Do not block the first frame on art.
+// Portraits and figures share the same roster order. Do not block the first frame on art.
+import { GROUND_SCALE } from '../core/valley.js';
 import { SpriteSheet, sheetReady as ready } from './sprite-sheet.js';
 
 export { artRevision } from './sprite-sheet.js';
 
-const spirits = new SpriteSheet(new URL('../../art/spirits.webp?v=151', import.meta.url));
-const portraits = new SpriteSheet(new URL('../../art/portraits.webp?v=151', import.meta.url), { shared: true });
+const spirits = new SpriteSheet(new URL('../../art/spirits.webp?v=152', import.meta.url));
+const portraits = new SpriteSheet(new URL('../../art/portraits.webp?v=152', import.meta.url), { shared: true });
 
 // A camera can show a dozen large atlases. Keep only recently drawn
 // cells, at source resolution. The pixel budget includes colour and alpha,
@@ -74,31 +75,31 @@ function drawCell(ctx, sheet, index, radius) {
 // The current match uses ten of the twenty large atlases. Do not fetch
 // or retain all of them when browsing the roster or trying a different kit.
 const figureUrls = [
-  new URL('../../art/scarlet-bird.webp?v=151', import.meta.url),
-  new URL('../../art/horned-eagle.webp?v=151', import.meta.url),
-  new URL('../../art/shield-turtle.webp?v=151', import.meta.url),
-  new URL('../../art/five-tails.webp?v=151', import.meta.url),
-  new URL('../../art/rain-dragon.webp?v=151', import.meta.url),
-  new URL('../../art/fire-crane.webp?v=151', import.meta.url),
-  new URL('../../art/thunder-bull.webp?v=151', import.meta.url),
-  new URL('../../art/nine-tails.webp?v=151', import.meta.url),
-  new URL('../../art/flying-fish.webp?v=151', import.meta.url),
-  new URL('../../art/striped-horse.webp?v=151', import.meta.url),
-  new URL('../../art/stone-crow.webp?v=151', import.meta.url),
-  new URL('../../art/quill-boar.webp?v=151', import.meta.url),
-  new URL('../../art/nine-heads.webp?v=151', import.meta.url),
-  new URL('../../art/twin-serpent.webp?v=151', import.meta.url),
-  new URL('../../art/gate-tiger.webp?v=151', import.meta.url),
-  new URL('../../art/flood-stag.webp?v=151', import.meta.url),
-  new URL('../../art/coil-leopard.webp?v=151', import.meta.url),
-  new URL('../../art/tiger-horse.webp?v=151', import.meta.url),
-  new URL('../../art/dancing-sun.webp?v=151', import.meta.url),
-  new URL('../../art/horned-fox.webp?v=151', import.meta.url),
+  new URL('../../art/scarlet-bird.webp?v=152', import.meta.url),
+  new URL('../../art/horned-eagle.webp?v=152', import.meta.url),
+  new URL('../../art/shield-turtle.webp?v=152', import.meta.url),
+  new URL('../../art/five-tails.webp?v=152', import.meta.url),
+  new URL('../../art/rain-dragon.webp?v=152', import.meta.url),
+  new URL('../../art/fire-crane.webp?v=152', import.meta.url),
+  new URL('../../art/thunder-bull.webp?v=152', import.meta.url),
+  new URL('../../art/nine-tails.webp?v=152', import.meta.url),
+  new URL('../../art/flying-fish.webp?v=152', import.meta.url),
+  new URL('../../art/striped-horse.webp?v=152', import.meta.url),
+  new URL('../../art/stone-crow.webp?v=152', import.meta.url),
+  new URL('../../art/quill-boar.webp?v=152', import.meta.url),
+  new URL('../../art/nine-heads.webp?v=152', import.meta.url),
+  new URL('../../art/twin-serpent.webp?v=152', import.meta.url),
+  new URL('../../art/gate-tiger.webp?v=152', import.meta.url),
+  new URL('../../art/flood-stag.webp?v=152', import.meta.url),
+  new URL('../../art/coil-leopard.webp?v=152', import.meta.url),
+  new URL('../../art/tiger-horse.webp?v=152', import.meta.url),
+  new URL('../../art/dancing-sun.webp?v=152', import.meta.url),
+  new URL('../../art/horned-fox.webp?v=152', import.meta.url),
 ];
 const figures = new Map();
 const wilds = {
-  tyrant: new SpriteSheet(new URL('../../art/torch-dragon.webp', import.meta.url)),
-  overlord: new SpriteSheet(new URL('../../art/winged-tiger.webp', import.meta.url)),
+  tyrant: new SpriteSheet(new URL('../../art/torch-dragon.webp?v=152', import.meta.url)),
+  overlord: new SpriteSheet(new URL('../../art/winged-tiger.webp?v=152', import.meta.url)),
 };
 
 function dropFigure(id) {
@@ -139,9 +140,9 @@ export function prepareFigures(mechs, local) {
   own?.turns.prepare();
 }
 
-const scenery = new SpriteSheet(new URL('../../art/valley.webp?v=151', import.meta.url));
-const shadows = new SpriteSheet(new URL('../../art/sun-cast.webp?v=151', import.meta.url));
-const temples = new SpriteSheet(new URL('../../art/sanctuaries.webp?v=143', import.meta.url));
+const scenery = new SpriteSheet(new URL('../../art/valley.webp?v=152', import.meta.url));
+const shadows = new SpriteSheet(new URL('../../art/sun-cast.webp?v=152', import.meta.url));
+const temples = new SpriteSheet(new URL('../../art/sanctuaries.webp?v=152', import.meta.url));
 
 export function terrainSheet() {
   return ready(scenery) ? scenery.source : null;
@@ -162,13 +163,22 @@ export function drawBuildingShadow(ctx, team, building) {
   ctx.globalAlpha = a;
 }
 
-export function drawSmallShadow(ctx, x, y, row, pose, turned) {
+// Each row index selects the same creature and bearing in both atlases.
+// A vertical heading already has its own image. Keep the shield on the
+// same side when the road wobbles by a pixel about straight north.
+export function smallFrame(type, angle, pose) {
+  const direction = facingRow(angle, 2);
+  const flip = direction !== 0 && direction !== 4 && Math.cos(angle) < 0;
+  return { row: type * 5 + direction, pose, flip };
+}
+
+export function drawSmallShadow(ctx, x, y, frame, height = 0) {
   if (!ready(shadows) || !ready(props)) return;
   const s = shadows.width / 12;
   const a = ctx.globalAlpha;
   ctx.globalAlpha *= .41;
-  stamp(ctx, shadows, (pose + (turned ? 6 : 0)) * s, shadows.width + (row - 2) * s,
-    s, x - 68, y - 68, 160, 160);
+  stamp(ctx, shadows, (frame.pose + (frame.flip ? 6 : 0)) * s, shadows.width + frame.row * s,
+    s, x - 68 + height * .46, y - 68 + height * .43, 160, 160);
   ctx.globalAlpha = a;
 }
 
@@ -201,12 +211,11 @@ function figureFrame(id, angle, pose, turn) {
   return {
     sheet: !beast ? sheets : looking ? sheets.turns : sheets?.base,
     cols: !beast ? 8 : looking ? 18 : 12,
-    row: facingRow(angle, beast ? 4 : 3), pose, flip,
+    row: facingRow(angle, 4), pose, flip, angle,
   };
 }
 
 export function drawSunShadow(ctx, id, angle, pose, size, height, turn = 0) {
-  if (!Number.isInteger(id)) return;
   const frame = figureFrame(id, angle, pose, turn);
   const { sheet, cols, row, flip } = frame;
   if (!ready(sheet)) return;
@@ -231,13 +240,20 @@ export function drawFigure(ctx, id, angle, pose, scale = 1, turn = 0) {
     stamp(ctx, sheet, frame.pose * cell, row * cell, cell,
       -size * .5, -94 * scale, size, size);
   } else if (ready(spirits)) {
-    ctx.translate(0, -20);
-    drawCell(ctx, spirits, Number.isInteger(id) ? id : id === 'tyrant' ? 4 : 3, 76 * scale);
+    // Same contact pivot and size as the full pose. Never substitute
+    // another species for a river guardian while its atlas is loading.
+    const index = Number.isInteger(id) ? id : id === 'tyrant' ? 20 : 21;
+    const tile = index * 5 + facingRow(frame.angle, 2);
+    const cell = spirits.width / 10;
+    stamp(ctx, spirits, tile % 10 * cell, Math.floor(tile / 10) * cell, cell,
+      -size * .5, -94 * scale, size, size);
   } else {
+    ctx.translate(0, -16 * scale);
+    ctx.rotate(Math.atan2(Math.sin(frame.angle) * GROUND_SCALE, Math.abs(Math.cos(frame.angle))));
     ctx.beginPath();
-    ctx.moveTo(22, -16);
-    ctx.lineTo(-15, -28);
-    ctx.lineTo(-10, -5);
+    ctx.moveTo(22, 0);
+    ctx.lineTo(-15, -12);
+    ctx.lineTo(-10, 11);
     ctx.closePath();
     ctx.fillStyle = '#fce1a0';
     ctx.fill();
@@ -294,8 +310,8 @@ export class SpriteAtlas {
 }
 
 // Terrain embellishments and units have the same camera and foot pivot as
-// the arena. Two rows of large props sit above the four marching figures.
-const props = new SpriteSheet(new URL('../../art/shrines.webp?v=143', import.meta.url));
+// the arena. One row of large props sits above the six small figures.
+const props = new SpriteSheet(new URL('../../art/shrines.webp?v=152', import.meta.url));
 
 export function drawProp(ctx, id, size = 1) {
   if (!ready(props)) return false;
@@ -306,9 +322,13 @@ export function drawProp(ctx, id, size = 1) {
   return true;
 }
 
-export function drawSmallFigure(ctx, row, pose) {
+export function drawSmallFigure(ctx, { row, pose, flip }) {
   if (!ready(props)) return false;
-  const tile = props.width / 6;
-  stamp(ctx, props, pose * tile, row * tile, tile, -64, -88, 128, 128);
+  const tile = props.width / 12;
+  const index = row * 6 + pose;
+  if (flip) ctx.scale(-1, 1);
+  stamp(ctx, props, index % 12 * tile, (4 + Math.floor(index / 12)) * tile,
+    tile, -72, -88, 144, 144);
+  if (flip) ctx.scale(-1, 1);
   return true;
 }

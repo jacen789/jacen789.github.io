@@ -1,9 +1,10 @@
 import { towerRoadArcs } from '../core/lanes.js';
 import { hasSiegeWave, isTankingTower } from '../core/siege.js';
+import { GUARDIAN_SCALE, wildMotion } from '../core/field-motion.js';
 import { FANG_TAKE_RADIUS } from '../core/constants.js';
 import { GROUND_SCALE } from '../core/valley.js';
 import { CAMP_LABELS, fangControl } from '../core/battle-guide.js';
-import { drawFigure, drawSmallFigure, drawSmallShadow, drawSanctuary } from './sprites.js';
+import { drawFigure, drawSmallFigure, drawSmallShadow, drawSanctuary, drawSunShadow, smallFrame } from './sprites.js';
 import { fitLabelX, roomForLabel, roundRectPath } from './nameplate.js';
 import { ALLY, ENEMY, INK, SELF, TAU, caption, disk, drawFang, gem, halo, polygon, stand, telegraph } from './space.js';
 
@@ -237,32 +238,34 @@ export function drawWildRange(ctx, camp, view) {
 }
 
 export function drawWild(ctx, camp, view) {
-  const { time, tags, local } = view;
   const { x, y, r, name, kind } = camp;
-  const big = kind === 'tyrant' || kind === 'overlord';
+  const { angle, pose, lift, big, bird } = wildMotion(camp, view);
   const col = camp.color || SELF;
-  const h = Math.sin(time * 2 + x) * 3;
+  const frame = big ? null : smallFrame(bird ? 0 : 1, angle, pose);
   ctx.save();
+  if (big) {
+    ctx.save();
+    ctx.translate(x, y);
+    drawSunShadow(ctx, kind, angle, pose, GUARDIAN_SCALE, lift);
+    ctx.restore();
+  } else {
+    drawSmallShadow(ctx, x, y, frame, lift);
+  }
   halo(ctx, x, y, r * 1.76, r * 1.35, '#061e25', .7);
-  const bird = kind === 'blue_buff';
-  const pose = camp.hitFlashTimer > 0 ? 5 : Math.floor(time * (bird ? 5 : 2.8) + x) % 5;
-  if (!big) drawSmallShadow(ctx, x, y, bird ? 2 : 3, pose, local?.x < x);
-  stand(ctx, x, y, 4 + h);
+  stand(ctx, x, y, lift);
   if (big) {
     if (view.visible.some(m => Math.abs(m.x - x) < 50 && m.y > y - 95 && m.y < y + 40)) {
       ctx.globalAlpha *= .5;
     }
-    const angle = Math.atan2((local?.y ?? 1400) - y, (local?.x ?? 1400) - x);
-    drawFigure(ctx, kind, angle, camp.aoeWindup > 0 ? 7 : 0, 1.48);
+    drawFigure(ctx, kind, angle, pose, GUARDIAN_SCALE);
   } else {
     halo(ctx, 0, -25, 44, 40, col, .46);
-    if (local?.x < x) ctx.scale(-1, 1);
-    if (!drawSmallFigure(ctx, bird ? 2 : 3, pose)) gem(ctx, 0, -25, 19, 26, col);
+    if (!drawSmallFigure(ctx, frame)) gem(ctx, 0, -25, 19, 26, col);
   }
   if (camp.hitFlashTimer > 0) halo(ctx, 0, -30, 38, 29, '#ffffbc', .9);
   if (big || showHealth(view, camp)) {
     const idle = camp.hp >= camp.maxHp;
-    tags.push({
+    view.tags.push({
       target: camp, title: idle ? CAMP_LABELS[kind] : name, color: SELF,
       y: big ? -95 : -70, large: big, value: idle ? null : Math.ceil(camp.hp),
     });

@@ -1,5 +1,6 @@
 import { settleFooting, slideStride } from '../core/footing.js';
 import {
+  ARENA_NEUTRAL_CAMPS,
   CONTROL_TUNING,
   HEAD_R,
   WORLD_H,
@@ -21,6 +22,24 @@ import {
 } from './codec.js';
 import { applySnapshotWorldToSimulation } from './guest-entities.js';
 
+// The wire omits the entire position array while every camp is at
+// home. Interpolate both edges of a knockback, never a kill or respawn.
+function campPositions(a, b, t, out) {
+  if ((!a.nuP && !b.nuP) || t === 1) return b.nuP;
+  out.length = Math.max(a.nuP?.length || 0, b.nuP?.length || 0);
+  for (let i = 0; i < out.length; i += 2) {
+    const home = ARENA_NEUTRAL_CAMPS[i / 2];
+    const x = a.nuP?.[i] ?? home.x, y = a.nuP?.[i + 1] ?? home.y;
+    const nextX = b.nuP?.[i] ?? home.x, nextY = b.nuP?.[i + 1] ?? home.y;
+    const status = i * 2 + 3;
+    const moving = a.nu?.[status] === 1 && b.nu?.[status] === 1 &&
+      Math.hypot(nextX - x, nextY - y) < 180;
+    out[i] = moving ? lerp(x, nextX, t) : nextX;
+    out[i + 1] = moving ? lerp(y, nextY, t) : nextY;
+  }
+  return out;
+}
+
 export class GuestSyncState {
   constructor() {
     this.frames = [];
@@ -33,7 +52,7 @@ export class GuestSyncState {
     this._lastAppliedSlowSeq = -1;
     this._lastBinSlowWorld = null;
     this._mechPool = new Map();
-    this._lerpScratch = { h: [], r: [], en: new Map(), d: [] };
+    this._lerpScratch = { h: [], r: [], en: new Map(), d: [], nuP: [] };
     this._prevEnScratch = new Map();
     this._arOutScratch = [];
     this._heightScratch = [];
@@ -263,9 +282,12 @@ export class GuestSyncState {
           s.y1 === stream.y1 && s.life >= stream.life);
         return prior ? { ...stream, x2: lerp(prior.x2, stream.x2, t), y2: lerp(prior.y2, stream.y2, t) } : stream;
       }),
+      nuP: span > 250 ? b.world.nuP : campPositions(a.world, b.world, t, scratch.nuP),
       minions: (b.world.minions || []).map((unit) => {
         const prev = a.world.minions?.find((old) => old.serial === unit.serial);
-        return prev ? { ...unit, x: lerp(prev.x, unit.x, t), y: lerp(prev.y, unit.y, t) } : unit;
+        if (!prev || span > 250 || prev.team !== unit.team || prev.ranged !== unit.ranged ||
+            Math.hypot(unit.x - prev.x, unit.y - prev.y) >= 180) return unit;
+        return { ...unit, x: lerp(prev.x, unit.x, t), y: lerp(prev.y, unit.y, t) };
       }),
       h: interpMech(a.world.h, b.world.h, scratch.h),
       r: interpMech(a.world.r, b.world.r, scratch.r),

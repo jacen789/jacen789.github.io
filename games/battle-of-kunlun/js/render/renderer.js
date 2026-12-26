@@ -74,6 +74,7 @@ export class GameRenderer {
 
     this._skillAim = null;
     this._facing = new WeakMap();
+    this._march = new Map();
     this._towerTags = new WeakMap();
     this.syncDpr(true);
   }
@@ -277,7 +278,7 @@ export class GameRenderer {
     const view = {
       // Practice can freeze its simulation while the player aims.
       towerTags: this._towerTags,
-      facing: this._facing, preview: teamAngle(plan?.angle, myTeam), cssScale, now: performance.now() / 1000,
+      march: this._march, facing: this._facing, preview: teamAngle(plan?.angle, myTeam), cssScale, now: performance.now() / 1000,
       world: field, local: observer, team: myTeam, time: elapsed, inView, reduced: this._reducedMotion,
       textScale: Math.max(1, Math.min(1.45, .94 / cssScale)),
       hudBounds,
@@ -331,6 +332,7 @@ export class GameRenderer {
     if (world.state === 'menu' && this._lastPilot) {
       this._lastPilot = null;
       releaseFigures();
+      this._march.clear();
     }
   }
 }

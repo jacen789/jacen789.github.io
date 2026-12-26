@@ -1,0 +1,103 @@
+import { MINION_STRIKE_SECONDS, WORLD_W, WORLD_H } from './constants.js';
+import { closestLane, lanePoint, laneProjection } from './lanes.js';
+import { teamAngle } from './valley.js';
+
+// A guest gets new minion objects on each snapshot. Keep the stride on
+// the renderer, keyed by the wave serial or the original camp, never by x.
+function sample(unit, view, key) {
+  const time = view.world?.elapsed ?? view.time;
+  let state = view.march?.get(key);
+  if (!state || time < state.time || time - state.time > .25) {
+    state = { time, x: unit.x, y: unit.y, step: (unit.serial || 0) % 4, walking: false };
+    view.march?.set(key, state);
+  }
+  state.stamp = view.now;
+  state.dx = unit.x - state.x;
+  state.dy = unit.y - state.y;
+  state.distance = Math.hypot(state.dx, state.dy);
+  state.dt = time - state.time;
+  state.time = time;
+  state.x = unit.x;
+  state.y = unit.y;
+  return state;
+}
+
+// Between packets hold the last contact for at most a short network gap.
+// Advancing on time alone would move the feet while the body is still.
+function waitingForPosition(state) {
+  return state.walking && state.distance <= .01 && state.time - state.lastStep < .09;
+}
+
+function advance(state, length, poses) {
+  state.walking = true;
+  state.lastStep = state.time;
+  // Never skip half a cycle when a frame is late.
+  state.step = (state.step + Math.min(poses / 2 - 1, state.distance / length)) % poses;
+}
+
+function laneHeading(unit, team) {
+  const actor = unit.worldActor ?? unit;
+  if (actor.dirX || actor.dirY) return teamAngle(Math.atan2(actor.dirY, actor.dirX), team);
+  // On first appearance a snapshot has no velocity. Use the local road.
+  const lane = actor.lane ?? closestLane(actor);
+  const along = laneProjection(actor, lane, actor.team).along;
+  const a = lanePoint(lane, actor.team, along - 8);
+  const b = lanePoint(lane, actor.team, along + 8);
+  return teamAngle(Math.atan2(b.y - a.y, b.x - a.x), team);
+}
+
+export function minionMotion(unit, view) {
+  const s = sample(unit, view, unit.serial);
+  const striking = unit.flash > 0 && Number.isFinite(unit.hitX) && Number.isFinite(unit.hitY);
+  const elapsed = striking ? 1 - unit.flash / MINION_STRIKE_SECONDS : 0;
+  const marching = (unit.moving ?? unit.lastSpeed > 0) && !(unit.pushTime > 0);
+  if (!marching) {
+    s.walking = false;
+    if (striking) s.angle = Math.atan2(unit.hitY - unit.y, unit.hitX - unit.x);
+  } else if (s.dt > 0 && s.distance > .01 && s.distance < 64) {
+    s.angle = Math.atan2(s.dy, s.dx);
+    advance(s, 6, 4);
+  } else if (s.dt > 0) {
+    s.walking = unit.moving === true && waitingForPosition(s);
+  }
+  s.angle ??= laneHeading(unit, view.team);
+  const pose = s.walking && !view.reduced ? Math.floor(s.step) : !marching && striking && elapsed < .72 ? 5 : 4;
+  return { angle: s.angle, pose, striking, elapsed };
+}
+
+export const GUARDIAN_SCALE = 1.48;
+
+export function wildMotion(camp, view) {
+  const actor = camp.worldActor ?? camp;
+  const s = sample(camp, view, actor);
+  const bird = camp.kind === 'blue_buff';
+  const tiger = camp.kind === 'overlord';
+  const big = tiger || camp.kind === 'tyrant';
+  const x = camp.homeX ?? camp.x, y = camp.homeY ?? camp.y;
+  const phase = (actor.homeX ?? x) * .013 + (actor.homeY ?? y) * .017;
+  const target = camp.aggroTargetId != null && view.visible.find(m => m.id === camp.aggroTargetId);
+  // Compare radial progress, including the very last step onto the altar.
+  // A guest can receive several steps together, so instantaneous speed is
+  // not a reliable way to distinguish a knockback from a return.
+  if (s.dt > 0) {
+    const offset = Math.hypot(x - camp.x, y - camp.y);
+    const previous = Math.hypot(x - camp.x + s.dx, y - camp.y + s.dy);
+    const free = !target && !(camp.pushTime > 0);
+    if (free && offset < previous && s.distance > .01 && s.distance < 64) {
+      s.angle = Math.atan2(s.dy, s.dx);
+      advance(s, big ? (tiger ? 8.5 : 13) * GUARDIAN_SCALE : 6, big ? 6 : 4);
+    } else {
+      s.walking = free && offset > .25 && waitingForPosition(s);
+    }
+  }
+  if (target) s.angle = Math.atan2(target.y - camp.y, target.x - camp.x);
+  s.angle ??= Math.atan2(WORLD_H / 2 - y, WORLD_W / 2 - x);
+  const striking = camp.aoeWindup > 0 || camp.atkCd > (camp.atkInterval || 1.25) - .18;
+  const walking = s.walking && !view.reduced;
+  let pose = big ? 0 : 4;
+  if (walking && !bird) pose = (big ? 1 : 0) + Math.floor(s.step);
+  else if (striking || (!big && camp.hitFlashTimer > 0)) pose = big ? 7 : 5;
+  else if (bird && !view.reduced) pose = Math.floor(view.time * 5 + phase) % 5;
+  const lift = bird && !view.reduced ? 4 + Math.sin(view.time * 2 + phase) * 2 : 0;
+  return { angle: s.angle, pose, lift, big, bird };
+}

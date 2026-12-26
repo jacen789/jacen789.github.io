@@ -101,6 +101,10 @@ export function drawBattlefield(ctx, w, view) {
     if (s.team !== team && s.lockedTargetId != null) drawTowerLock(ctx, s, view);
     if (s.laserBeamTimer > 0) drawStructureBeam(ctx, s, team);
   }
+  // A serial can return in a later match. Discard off-camera samples too.
+  for (const [key, actor] of view.march) {
+    if (actor.stamp !== view.now) view.march.delete(key);
+  }
   view.heroes = heroes;
 }
 
