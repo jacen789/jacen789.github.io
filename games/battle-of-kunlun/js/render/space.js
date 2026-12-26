@@ -87,12 +87,28 @@ export function drawFang(ctx, x, y, size) {
   ctx.restore();
 }
 
+// Projected type stays readable as the camera zooms out. Use the
+// display scale here, never the adaptive backing-store resolution.
+export function fieldTextSize(view, size, minPixels = 10) {
+  return Math.max(size, Math.min(44, minPixels / (view.cssScale || 1)));
+}
+
+const captionFont = size => '700 ' + size + 'px system-ui, sans-serif';
+
+export function captionWidth(ctx, text, size) {
+  ctx.save();
+  ctx.font = captionFont(size);
+  const width = ctx.measureText(text).width;
+  ctx.restore();
+  return width;
+}
+
 export function caption(ctx, text, x, y, fill = '#fff9dc', size = 14) {
-  ctx.font = '700 ' + size + 'px system-ui, sans-serif';
+  ctx.font = captionFont(size);
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.lineJoin = 'round';
-  ctx.lineWidth = 4;
+  ctx.lineWidth = Math.max(4, size * .24);
   ctx.strokeStyle = '#07202adc';
   ctx.strokeText(text, x, y);
   ctx.fillStyle = fill;

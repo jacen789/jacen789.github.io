@@ -9,7 +9,7 @@ import { observedField } from '../js/render/scouting.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 import { drawEdgeRadar, planThumbAlerts, stickBounds } from '../js/render/edge-indicators.js';
 import { combatLabel } from '../js/render/entities.js';
-import { HERO_ROSTER } from '../js/core/constants.js';
+import { BOSS_WARNING_SECONDS, HERO_ROSTER } from '../js/core/constants.js';
 import { HudView } from '../js/ui/hud.js';
 
 test('camera footprint excludes the unplayable scenery on each side', () => {
@@ -39,6 +39,49 @@ test('the radar and enlarged map show the same scouted players in both orientati
       assert.equal(marks.length, dead ? 1 : 3);
       if (!dead) assert.deepEqual(marks[1], team ? [2174, 1690] : [626, 1110]);
     }
+  }
+});
+
+test('boss countdowns show the last approach on the radar and keep precise seconds on the board', () => {
+  const w = new SimulationWorld();
+  w.startSolo({ heroIdx: 3, team: 0 });
+  const camp = w.neutrals.find(c => c.kind === 'overlord');
+  // The last attack was off centre. The next appearance is in the nest.
+  Object.assign(camp, { alive: false, x: camp.homeX + 40, dropTime: 0 });
+  Object.assign(w, { mechs: [], minions: [], neutrals: [camp], structures: [] });
+  const draw = left => {
+    camp.respawnTimer = left;
+    const labels = [], arcs = [];
+    const stub = obj => new Proxy(obj, { get: (target, key) => target[key] ?? (() => {}) });
+    const board = stub({ fillText: (text, x, y) => labels.push([text, x, y]) });
+    const radar = stub({
+      fillText: () => assert.fail('digits on the reduced map are too small'),
+      arc: (x, y, r, start, end) => {
+        if (Math.abs(x - camp.homeX * 176 / 2800) < .001 && Math.abs(y - camp.homeY * 176 / 2800) < .001 &&
+            end - start < 2 * Math.PI - .01) arcs.push(end - start);
+      },
+    });
+    const canvas = { clientWidth: 214, width: 768, getContext: () => board };
+    drawMinimap(radar, { minimapRect: {} }, w, 0, 0, 0, 1280, 720, 16, 1280, 1, null, canvas);
+    assert.equal(labels[0][0], String(Math.ceil(left)));
+    assert.ok(Math.abs(labels[0][1] - camp.homeX * 384 / 2800) < .001);
+    return arcs;
+  };
+  assert.deepEqual(draw(BOSS_WARNING_SECONDS + .1), []);
+  const half = draw(BOSS_WARNING_SECONDS / 2);
+  assert.deepEqual(half, [Math.PI]);
+  assert.ok(draw(1.2)[0] > half[0]);
+});
+
+test('the same breach identifies the fallen side, the local lane and the exposed jade', () => {
+  for (const team of [0, 1]) {
+    const w = new SimulationWorld();
+    w.startSolo({ heroIdx: 8, team });
+    const tower = w.structures.find(t => t.team === 0 && t.lane === 'top' && t.role === 'inner');
+    showStructureEvent(w, tower, 'breach');
+    assert.equal(w.banner.text, team ? '击破敌方下路内塔' : '我方上路内塔失守');
+    showStructureEvent(w, tower, 'unseal');
+    assert.equal(w.banner.text, team ? '打通下路 · 敌方灵玉失盾' : '上路失守 · 我方灵玉失盾');
   }
 });
 

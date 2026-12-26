@@ -2,7 +2,7 @@ import { paintStrike } from './strikes.js';
 // Airborne effects use upright silhouettes. Only the position of a strike,
 // its sweep and the path of a knockback are measured on the ground plane.
 import { GROUND_SCALE } from '../core/valley.js';
-import { caption, disk, gem, halo, polygon, stand, telegraph } from './space.js';
+import { caption, captionWidth, disk, fieldTextSize, gem, halo, polygon, stand, telegraph } from './space.js';
 import { feather, leaves } from './impacts.js';
 import { roomForLabel } from './nameplate.js';
 export { drawShockwaves } from './impacts.js';
@@ -184,18 +184,20 @@ export function drawPopups(ctx, pops, view) {
     const x = p.channel ? p.x + side * 57 * scale : p.x;
     // A number rises above its ground anchor in either viewing direction.
     const y = (p.y - (p.rise || 0)) * GROUND_SCALE + (p.channel === 'heal' ? -5 : p.channel ? -21 : 40);
-    const w = (p.channel ? 23 : 8 * p.text.length) * scale;
-    const top = [0, 23, -23, 46, -46].map(d => y + d * scale).find(v =>
-      roomForLabel(view, x, v, w / scale, 10, 10) &&
-      !occupied.some(a => Math.abs(x - a.x) < w + a.w && Math.abs(v - a.y) < 21 * scale));
+    const base = (p.channel ? 16 : 14) * Math.min(1.24, p.scale || 1);
+    const font = fieldTextSize(view, base * scale, p.channel ? 9.5 : 10.5);
+    const w = captionWidth(ctx, p.text, font) / 2 + font * .16;
+    const h = font * .67;
+    const top = [0, 1, -1, 2, -2].map(d => y + d * (h * 2 + scale)).find(v =>
+      roomForLabel(view, x, v, w / scale, h / scale, h / scale) &&
+      !occupied.some(a => Math.abs(x - a.x) < w + a.w && Math.abs(v - a.y) < h + a.h + scale));
     if (top == null) continue;
     seen.add(key);
-    occupied.push({ x, y: top, w });
+    occupied.push({ x, y: top, w, h });
     ctx.save();
     ctx.globalAlpha = Math.min(1, 4 * u);
     stand(ctx, x, top / GROUND_SCALE);
-    caption(ctx, p.text, 0, 0, p.channel === 'dealt' ? '#fff0a8' : p.channel === 'taken' ? '#ffaca3' : p.color,
-      (p.channel ? 16 : 14) * Math.min(1.24, p.scale) * scale);
+    caption(ctx, p.text, 0, 0, p.channel === 'dealt' ? '#fff0a8' : p.channel === 'taken' ? '#ffaca3' : p.color, font);
     ctx.restore();
   }
 }

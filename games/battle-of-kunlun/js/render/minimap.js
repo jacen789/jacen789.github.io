@@ -1,6 +1,7 @@
 import { portalAt, canTravel } from '../core/battle-guide.js';
 import { teamPalette } from '../core/roster.js';
 import {
+  BOSS_WARNING_SECONDS,
   RIVER_BANKS,
   LANE_PATHS,
   ARENA_BASES,
@@ -194,17 +195,31 @@ function paintMinimap(ctx, world, myTeam, mmW, detail = false) {
         ctx.lineWidth = 1;
         ctx.stroke();
       } else {
-        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        // A dim nest fills in the final seconds. Keep digits for the
+        // larger board, where the two figures can actually be read.
+        const left = camp.respawnTimer ?? camp.firstSpawn;
+        ctx.arc(hx, hy, r, 0, Math.PI * 2);
         ctx.fillStyle = '#071923';
         ctx.fill();
-        ctx.strokeStyle = camp.color;
-        ctx.lineWidth = 1;
+        ctx.strokeStyle = camp.color + '99';
+        ctx.lineWidth = detail ? 2 : 1.5;
         ctx.stroke();
-        ctx.font = '700 ' + Math.round(r * 1.2) + 'px system-ui, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.fillStyle = camp.accent;
-        ctx.fillText(String(Math.ceil(camp.respawnTimer ?? camp.firstSpawn)), cx, cy, r * 1.7);
+        if (left <= BOSS_WARNING_SECONDS) {
+          const start = -Math.PI / 2;
+          const progress = Math.max(.04, 1 - left / BOSS_WARNING_SECONDS);
+          ctx.beginPath();
+          ctx.arc(hx, hy, r, start, start + 2 * Math.PI * progress);
+          ctx.strokeStyle = camp.accent;
+          ctx.lineWidth = 3.5;
+          ctx.stroke();
+        }
+        if (detail) {
+          ctx.font = '700 19px system-ui, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillStyle = camp.accent;
+          ctx.fillText(String(Math.ceil(left)), hx, hy, r * 1.7);
+        }
       }
     } else if (camp.obscured) {
       ctx.fillStyle = '#bcd8d9a0';

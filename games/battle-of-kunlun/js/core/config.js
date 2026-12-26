@@ -7,7 +7,7 @@ export const ARCHER_SOURCE = 14;
 export const CANVAS_W = 1600;
 export const CANVAS_H = 900;
 
-export const APP_VERSION = '171';
+export const APP_VERSION = '172';
 export const ROOM_PROTOCOL = 'kunlun-107';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const MOBA_BUFF_CONFIG = Object.freeze({
@@ -133,6 +133,7 @@ export const CORE_MODULES = Object.freeze([
   }),
 ]);
 
+export const BOSS_WARNING_SECONDS = 10;
 export const FANG_DROP_SECONDS = 12;
 export const FANG_LAND_SECONDS = 1.2;
 export const FANG_TAKE_RADIUS = 94;

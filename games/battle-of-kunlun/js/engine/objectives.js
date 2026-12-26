@@ -147,11 +147,12 @@ export function showStructureEvent(world, struct, kind) {
   world.pushShake?.(struct.kind === 'base' ? 14 : 9, 0.35);
   if (struct.kind === 'turret') {
     const winner = teamPalette(1 - struct.team, viewer);
-    const defender = teamPalette(struct.team, viewer);
+    const lost = struct.team === viewer;
     // Events and snapshots can overtake one another. Present the host's
     // result without predicting, or changing, the health of another tower.
-    const next = kind === 'unseal' ? defender.name + '灵玉失盾' : lane + struct.name + '已破';
-    world.showBanner?.(winner.name + '破塔 · ' + next, winner.light, 2.4);
+    const fallen = lost ? '我方' + lane + struct.name + '失守' : '击破敌方' + lane + struct.name;
+    const opened = lost ? lane + '失守 · 我方灵玉失盾' : '打通' + lane + ' · 敌方灵玉失盾';
+    world.showBanner?.(kind === 'unseal' ? opened : fallen, winner.light, 2.4);
   }
 }
 

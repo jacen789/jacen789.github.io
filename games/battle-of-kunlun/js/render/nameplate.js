@@ -1,4 +1,5 @@
 import { roundedRectPath as roundRectPath } from '../../../../shared/canvas-path.js';
+import { caption, captionWidth, fieldTextSize, stand } from './space.js';
 import { TEAM_META } from '../core/constants.js';
 import { GROUND_SCALE } from '../core/valley.js';
 
@@ -33,6 +34,19 @@ export function labelFits(view, x, depth, halfWidth, above, below) {
     top < b.y + b.h + 5 && bottom > b.y - 5);
 }
 
+// A fixed ground label belongs on its marker. It can go quiet when
+// clipped rather than drifting away from the spring, gate or nest.
+export function drawGroundLabel(ctx, view, marker, offset, text, color, nominal) {
+  const size = fieldTextSize(view, nominal);
+  const half = (captionWidth(ctx, text, size) / 2 + size * .15) / view.textScale;
+  const height = size * .7 / view.textScale;
+  if (!labelFits(view, marker.x, marker.y * GROUND_SCALE + offset, half, height, height)) return;
+  ctx.save();
+  stand(ctx, marker.x, marker.y);
+  caption(ctx, text, 0, offset, color, size);
+  ctx.restore();
+}
+
 // One set of projected bounds for bodies, HP bars, objectives and
 // floating damage. A landing changes height without changing its x/y.
 export function roomForLabel(view, x, y, halfWidth, above, below, owner = null, allowCover = false) {
@@ -53,6 +67,7 @@ export function drawNameplate(ctx, x, y, opts) {
     relation = 'ally',
     brush = null,
     boost = 1,
+    nameBoost = boost,
     name = '',
     level = 1,
     hp = null,
@@ -73,7 +88,7 @@ export function drawNameplate(ctx, x, y, opts) {
     const nameFont = relation === 'self' ? '700 13px system-ui, sans-serif' : '600 12px system-ui, sans-serif';
     ctx.save();
     ctx.translate(x, barY - 3);
-    ctx.scale(boost, boost);
+    ctx.scale(nameBoost, nameBoost);
     ctx.font = nameFont;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
@@ -105,10 +120,10 @@ export function drawNameplate(ctx, x, y, opts) {
     }
     ctx.lineWidth = 3;
     ctx.strokeStyle = 'rgba(5, 8, 16, 0.90)';
-    ctx.strokeText(name, 0, 0, 80 / boost);
+    ctx.strokeText(name, 0, 0, 80 / nameBoost);
     ctx.fillStyle = brush ? (brush === 'hidden' ? '#b5fee8' : '#ffdab9')
       : relation === 'self' ? '#fef08a' : team.light;
-    ctx.fillText(name, 0, 0, 80 / boost);
+    ctx.fillText(name, 0, 0, 80 / nameBoost);
     ctx.restore();
   }
 

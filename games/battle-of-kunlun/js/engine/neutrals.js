@@ -6,6 +6,7 @@ import { CAMP_LABELS, fangControl } from '../core/battle-guide.js';
 import { damageMinion, pushFieldTarget, pushMinion, pushNeutral, slowMinion } from './minions.js';
 import {
   ARENA_NEUTRAL_CAMPS,
+  BOSS_WARNING_SECONDS,
   CORE_MODULES,
   FANG_DROP_SECONDS,
   FANG_SECONDS,
@@ -122,7 +123,7 @@ function announceBoss(world, camp, phase, team = null) {
 export function showBossEvent(world, camp, { phase, team, enraged }) {
   if (!camp) return;
   if (phase === 'soon') {
-    world.showBanner?.(`${camp.name}将在 10 秒后现身`, camp.accent, 2);
+    world.showBanner?.(`${camp.name}将在 ${BOSS_WARNING_SECONDS} 秒后现身`, camp.accent, 2);
   } else if (phase === 'spawn') {
     world.pushSound?.('bossSpawn');
     world.addMinimapPing?.(camp.x, camp.y, camp.color, 34, 1.8);
@@ -258,7 +259,7 @@ export function stepNeutrals(world, dt) {
       }
       camp.respawnTimer = Math.max(0, (camp.respawnTimer || 0) - dt);
       const isBoss = camp.kind === 'tyrant' || camp.kind === 'overlord';
-      if (isBoss && !camp.warnSent && camp.respawnTimer > 0 && camp.respawnTimer <= 10) {
+      if (isBoss && !camp.warnSent && camp.respawnTimer > 0 && camp.respawnTimer <= BOSS_WARNING_SECONDS) {
         camp.warnSent = true;
         announceBoss(world, camp, 'soon');
       }

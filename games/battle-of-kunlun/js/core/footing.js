@@ -43,10 +43,9 @@ export function slideStride(world, unit, x, y, end = unit) {
   const tangent = -ny * dx + nx * dy;
   const ally = body.team === unit.team;
   const arc = ally ? Math.max(Math.abs(tangent), Math.hypot(dx, dy) * .82) : Math.abs(tangent);
-  if (arc < .001) return;
   let angle = Math.min(.65, arc / spacing) * (tangent > .001 ? 1 : -1);
   const candidate = {};
-  for (let j = 0; j < (ally ? 2 : 1); j++, angle = -angle) {
+  for (let j = 0; arc >= .001 && j < (ally ? 2 : 1); j++, angle = -angle) {
     const c = Math.cos(angle), s = Math.sin(angle);
     candidate.x = body.x + (nx * c - ny * s) * spacing;
     candidate.y = body.y + (ny * c + nx * s) * spacing;
@@ -56,15 +55,28 @@ export function slideStride(world, unit, x, y, end = unit) {
       return;
     }
   }
+  // The last step can be a chord across a rounded wall or a tower.
+  // Stopping partway on it must clear the corner AND the blocker.
+  if (end.x === x && end.y === y) return;
+  const touched = resolveObstacleCollision(end, world.obstacles);
+  if (resolveStructureCollision(end, world.structures) || touched) {
+    settleFooting(world, unit, end);
+    // Never use a walking correction to squeeze past the blocker.
+    if (occupant(world, unit, end.x, end.y) ||
+        (end.x - x) ** 2 + (end.y - y) ** 2 > (tx - x) ** 2 + (ty - y) ** 2 + .0001) {
+      end.x = x;
+      end.y = y;
+    }
+  }
 }
 
 // Discontinuities (landing, materialising, portals and remote snapshots)
 // need a free point. Start on the closest rim, then try both directions.
 // At double contact a fraction of a unit of rounding must not move a
 // stationary figure a full search step. Refine the first clear arc.
-export function settleFooting(world, unit) {
+export function settleFooting(world, unit, point = unit) {
   if (!holdsGround(unit)) return;
-  const { x, y } = unit;
+  const { x, y } = point;
   const body = occupant(world, unit, x, y);
   if (!body) return;
   const baseSpacing = bodySpacing(body);
@@ -79,8 +91,8 @@ export function settleFooting(world, unit) {
   for (let row = 1; row <= 6; row++) {
     const radius = baseSpacing + (row - 1) * BEAST_SPACING, step = Math.PI / (12 * row);
     if (free(0, radius)) {
-      unit.x = candidate.x;
-      unit.y = candidate.y;
+      point.x = candidate.x;
+      point.y = candidate.y;
       return;
     }
     for (let i = 1; i <= 12 * row; i++) {
@@ -99,8 +111,8 @@ export function settleFooting(world, unit) {
         }
         if (hi < best) {
           best = hi;
-          unit.x = bx;
-          unit.y = by;
+          point.x = bx;
+          point.y = by;
         }
       }
       if (best < Infinity) return;

@@ -151,9 +151,9 @@ test('only defenders hear a siege alarm, and all seats see tower and boss claims
     assert.ok(!host.drainEvents().netEvents.some(e => e.fx === 'siege'));
     damageStructure(host, tower, 50000, me.id);
     relay('breach');
-    assert.match(host.banner.text, /我方破塔 · 中路外塔已破/);
+    assert.equal(host.banner.text, '击破敌方中路外塔');
     assert.equal(ally.banner.text, host.banner.text);
-    assert.match(enemy.banner.text, /敌方破塔 · 中路外塔已破/);
+    assert.equal(enemy.banner.text, '我方中路外塔失守');
     assert.equal(enemy.banner.color, teamPalette(team, 1 - team).light);
     assert.equal(ally.banner.color, teamPalette(team, team).light);
     assert.ok(!getTeamTurret(enemy, 1 - team).destroyed, 'cues never write to the authoritative health snapshot');

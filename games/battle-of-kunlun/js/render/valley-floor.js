@@ -3,7 +3,8 @@ import { hashCoords } from '../../../../shared/rng.js';
 import { RIVER_BANKS, WORLD_W, WORLD_H, riverPoint, riverWidth } from '../core/constants.js';
 import { GROUND_SCALE, RISE_SCALE, VALLEY_MARGIN } from '../core/valley.js';
 import { drawProp, terrainSheet } from './sprites.js';
-import { ENEMY, SELF, INK, TAU, stand, caption, disk, gem, halo } from './space.js';
+import { drawGroundLabel } from './nameplate.js';
+import { ENEMY, SELF, INK, TAU, stand, disk, gem, halo } from './space.js';
 
 function drawFord(ctx, t) {
   // Two fish remain below cast outlines and footprints.
@@ -230,10 +231,8 @@ export function drawFieldObjects(ctx, w, view) {
       ctx.globalAlpha = (1 - p) * .85;
       disk(ctx, f.x, f.y, f.r * (.3 + p * .7), null, color, 2);
     }
-    ctx.globalAlpha = 1;
-    stand(ctx, f.x, f.y, 15);
-    caption(ctx, safe ? '归泉' : '禁地', 0, 0, '#fffbe0', 19);
     ctx.restore();
+    drawGroundLabel(ctx, view, f, -15 * RISE_SCALE, safe ? '归泉' : '禁地', '#fffbe0', 19);
   }
   for (const node of w.portals) {
     if (!inView(node.x, node.y, node.r + 38)) continue;
@@ -275,8 +274,8 @@ export function drawFieldObjects(ctx, w, view) {
         disk(ctx, 25 * Math.cos(a), 19 * Math.sin(a) - 40, i % 2 ? 1 : 2, '#fffbcd');
       }
     }
-    if (locked && !near) caption(ctx, String(Math.ceil(node.cd)), 0, -35, '#fff', 16);
     ctx.restore();
+    if (locked && !near) drawGroundLabel(ctx, view, node, -35, String(Math.ceil(node.cd)), '#fff', 16);
   }
   for (const pe of w.pendingSpawns || []) {
     if (inView(pe.x, pe.y)) disk(ctx, pe.x, pe.y, 26 + 4 * Math.sin(time * 4), null, SELF);

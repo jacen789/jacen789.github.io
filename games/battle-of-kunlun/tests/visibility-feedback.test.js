@@ -25,9 +25,11 @@ import { performBasicAttack } from '../js/engine/basic-attack.js';
 import { stepBarrageArrows } from '../js/engine/projectiles.js';
 import { damageMech, handleMechDeath } from '../js/engine/combat.js';
 import { onTowerRoad } from '../js/core/lanes.js';
-import { drawObjectiveTag, drawStructure, drawTowerLock, drawTowerReach } from '../js/render/structures.js';
+import { drawObjectiveTag, drawStructure, drawTowerLock, drawTowerReach, drawWild } from '../js/render/structures.js';
+import { drawHeroTags } from '../js/render/entities.js';
+import { drawGroundLabel, roomForLabel } from '../js/render/nameplate.js';
 import { sceneForTeam } from '../js/render/team-view.js';
-import { drawAimGuides } from '../js/render/effects.js';
+import { drawAimGuides, drawPopups } from '../js/render/effects.js';
 import { drawCameraPeekBadge, drawStatusPanel, layoutStatusPanel, drawThumbZoneAlerts } from '../js/render/overlay.js';
 import { InputController } from '../js/ui/input.js';
 
@@ -122,6 +124,47 @@ test('tower armour and HP remain legible between the score and skill pad on a sh
   // A second label or an already occupied slot must yield to the first.
   drawObjectiveTag(ctx, tag, view);
   assert.equal(view.bars.length, 1);
+});
+
+test('small-screen camp, jade and fang labels reserve their displayed size, even near the HUD', () => {
+  for (const zoom of [.236, .284, .338, .53, .79, 1]) {
+    const scale = Math.min(1.45, Math.max(1, .94 / zoom));
+    const view = { cssScale: zoom, textScale: scale, width: 480, height: 280, bars: [],
+      camera: { camZoom: zoom, camX: 0, camY: 0 }, hudBounds: [{ x: 16, y: 0, w: 448, h: 40 }] };
+    const { ctx, fillTextCalls } = createFakeCtx();
+    const size = () => parseFloat(ctx.font.split(' ')[1]);
+    ctx.measureText = text => ({ width: size() * text.length });
+    for (const [kind, title, value] of [
+      ['base', '灵玉', 2254], ['overlord', '穷奇 · 夺牙', null],
+      ['blue_buff', '灌灌', 193], ['turret', '外塔', 770], ['fang', '即将落牙', '12s'],
+    ]) {
+      const fang = kind === 'fang';
+      const target = { x: 0, y: 0, kind, r: 40, hp: 145, maxHp: 2400 };
+      const tag = { target, title, value, y: -136, fang };
+      view.bars = [];
+      drawObjectiveTag(ctx, tag, view);
+      const mark = view.bars[0];
+      assert.ok(mark);
+      const line = fillTextCalls.at(-1).txt;
+      assert.equal(line, value ? title + ' ' + value : title);
+      assert.ok((fang ? mark.above * 14 / 13 : size()) * zoom * scale >= 10);
+      assert.ok(mark.halfWidth * 2 >= (fang ? mark.above * 14 / 13 : size()) * line.length);
+      assert.ok(view.height / 2 + (mark.y - mark.above * scale) * zoom >= 45);
+      assert.ok(view.height / 2 + (mark.y + mark.below * scale) * zoom < view.height);
+    }
+  }
+});
+
+test('damage numbers give up their spot to health bars and still fit when the camera pulls back', () => {
+  const { ctx, fillTextCalls } = createFakeCtx();
+  const view = { inView: () => true, textScale: 1.45, cssScale: .28, bars: [] };
+  const hit = { x: 10, y: 20, channel: 'taken', text: '-19', life: 1, maxLife: 1, scale: 1 };
+  drawPopups(ctx, [hit, hit], view);
+  assert.deepEqual(fillTextCalls.map(v => v.txt), ['-19']);
+  assert.ok(parseFloat(ctx.font.split(' ')[1]) * view.cssScale >= 9);
+  view.bars.push({ x: 0, y: 0, above: 200, below: 200, halfWidth: 200 });
+  drawPopups(ctx, [hit], view);
+  assert.equal(fillTextCalls.length, 1);
 });
 
 test('a mirrored tower keeps its legible height between frames, but not across views', () => {
@@ -744,13 +787,129 @@ test('damageMech accumulates dmgRec and handleMechDeath builds 100%-sum deathBre
   }
 });
 
+function createFieldCtx(t) {
+  const saved = globalThis.document;
+  globalThis.document = { createElement: () => ({ getContext: () => createFakeCtx().ctx }) };
+  t.after(() => {
+    if (saved === undefined) delete globalThis.document;
+    else globalThis.document = saved;
+  });
+  const field = createFakeCtx();
+  field.ctx.drawImage = () => {};
+  return field;
+}
+
+test('ten health bars remain separate in a tight fight below the score on a short screen', () => {
+  const { ctx, fillTextCalls } = createFakeCtx();
+  // A wave converging on the middle tower, including three flying beasts.
+  const units = [
+    [4, 1473, 1327, 1.25, 12], [8, 1539, 1246, 1.03, 17], [13, 1637, 1344, 1.03],
+    [15, 1389, 1179, 1.1], [3, 1507, 1110, 1], [19, 1389, 1344, 1.04],
+    [10, 1482, 1412, 1.06, 13], [6, 1432, 1252, 1.2], [17, 1415, 1544, 1.09], [9, 1293, 1277, 1.07],
+  ].map(([heroIdx, x, y, size, height = 0], index) => {
+    const enemy = index > 0 && index <= 5;
+    return {
+      target: { heroIdx, x, y, hp: 94, maxHp: 136, team: enemy ? TEAM_RED : TEAM_BLUE },
+      size, height, self: index === 0, enemy, tier: { level: 6 },
+    };
+  });
+  const view = {
+    team: TEAM_BLUE, world: {}, local: units[0].target, crowded: true, width: 1600, height: 900,
+    camera: { camX: 1473, camY: 1313, camZoom: .768 }, cssScale: .2304, textScale: 1.45,
+    hudBounds: [{ x: 290, y: 7, w: 553, h: 147 }, { x: 1000, y: 7, w: 587, h: 147 }],
+  };
+  drawHeroTags(ctx, units, view);
+  const bars = view.bars.filter(mark => !mark.body);
+  assert.equal(bars.length, units.length);
+  assert.equal(fillTextCalls.filter(call => call.txt === '6').length, units.length);
+  for (const bar of bars) {
+    const others = bars.filter(other => other !== bar);
+    assert.ok(roomForLabel({ ...view, bars: others }, bar.x, bar.y, bar.halfWidth, bar.above, bar.below));
+  }
+});
+
+test('a spring caption stays on its marker or disappears as a whole at the edge and under controls', () => {
+  const { ctx, fillTextCalls } = createFakeCtx();
+  const zoom = .28;
+  const view = { cssScale: zoom, textScale: 1.45, width: 568, height: 320,
+    camera: { camZoom: zoom, camX: 0, camY: 0 }, hudBounds: [{ x: 40, y: 168, w: 85, h: 82 }] };
+  ctx.measureText = text => ({ width: parseFloat(ctx.font.split(' ')[1]) * text.length });
+  const drawAt = (left, top) => {
+    const marker = { x: (left - view.width / 2) / zoom, y: (top - view.height / 2) / zoom / GROUND_SCALE };
+    drawGroundLabel(ctx, view, marker, 0, '归泉', '#fff', 19);
+  };
+  for (const [x, y] of [[8, 100], [560, 240], [270, 5], [315, 315], [134, 185], [70, 252]]) drawAt(x, y);
+  assert.equal(fillTextCalls.length, 0);
+  drawAt(165, 210);
+  assert.deepEqual(fillTextCalls.map(call => call.txt), ['归泉']);
+});
+
+test('a distant small camp shows its reward only on inspection, approach or combat', t => {
+  const w = new SimulationWorld();
+  const local = w.startSolo({ team: TEAM_BLUE });
+  const camp = w.neutrals.find(c => c.kind === 'blue_buff');
+  const far = camp.x + camp.leashDist + 25;
+  Object.assign(local, { x: far, y: camp.y });
+  const view = { local, time: 1, visible: [local], team: local.team, world: w, tags: [] };
+  const { ctx } = createFieldCtx(t);
+  const label = () => {
+    view.tags.length = 0;
+    drawWild(ctx, camp, view);
+    return view.tags[0];
+  };
+  assert.equal(label(), undefined);
+  local.x = camp.x + camp.leashDist;
+  assert.equal(label().title, '灌灌 · 回气');
+  local.x = far;
+  w._camPeek = { active: true };
+  assert.equal(label().target, camp);
+  w._camPeek.active = false;
+  camp.aggroTargetId = local.id;
+  assert.equal(label().target, camp);
+  camp.aggroTargetId = null;
+  assert.equal(label(), undefined);
+  camp.hp--;
+  assert.equal(label().value, camp.hp);
+});
+
+test('a quiet full-health friendly tower yields to the jungle until it matters or the pilot looks', t => {
+  const w = new SimulationWorld();
+  const local = w.startSolo({ team: TEAM_BLUE });
+  const tower = w.structures.find(t => t.kind === 'turret' && t.team === local.team);
+  const far = tower.x - tower.attackRange - 100;
+  Object.assign(local, { x: far, y: tower.y });
+  const view = { local, time: 1, visible: [local], team: local.team, world: w, tags: [] };
+  const { ctx } = createFieldCtx(t);
+  const label = () => {
+    view.tags.length = 0;
+    drawStructure(ctx, tower, view);
+    return view.tags[0];
+  };
+  assert.equal(label(), undefined);
+  w._camPeek = { active: true };
+  assert.equal(label().value, tower.hp);
+  w._camPeek.active = false;
+  local.x = tower.x - tower.attackRange;
+  assert.equal(label().value, tower.hp);
+  local.x = tower.x + 650;
+  tower.lockedTargetId = 'wave_1';
+  assert.equal(label().value, tower.hp);
+  tower.obscured = true;
+  assert.equal(label(), undefined);
+  tower.obscured = false;
+  tower.lockedTargetId = null;
+  assert.equal(label(), undefined);
+  tower.hp--;
+  assert.equal(label().value, tower.hp);
+});
+
 test('tower locks survive a narrow camera and leave room for armour when the HUD already warns', t => {
   const w = new SimulationWorld();
   const local = w.startSolo({ team: TEAM_BLUE });
   const tower = w.structures.find(t => t.kind === 'turret' && t.team !== local.team);
   Object.assign(local, { x: tower.x - 120, y: tower.y + 120 });
   const view = { local, time: 1, visible: [local], team: local.team, world: w, tags: [] };
-  const { ctx, strokeCalls } = createFakeCtx();
+  const { ctx, strokeCalls } = createFieldCtx(t);
   drawTowerLock(ctx, tower, view);
   assert.equal(strokeCalls.length, 0);
   tower.lockedTargetId = local.id;
@@ -761,10 +920,6 @@ test('tower locks survive a narrow camera and leave room for armour when the HUD
     assert.notEqual(edge.strokeStyle, core.strokeStyle);
     assert.ok(edge.lineWidth > core.lineWidth && core.lineWidth * cssScale >= 1.8);
   }
-  const saved = globalThis.document;
-  globalThis.document = { createElement: () => ({ getContext: () => createFakeCtx().ctx }) };
-  t.after(() => { globalThis.document = saved; });
-  ctx.drawImage = () => {};
   for (const objectiveVisible of [true, false]) {
     view.tags.length = 0;
     tower.waveActive = true;

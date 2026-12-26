@@ -357,10 +357,19 @@ function sidePlate(view, m, x, y, foot, size, halfWidth, above, below) {
   const scale = view.textScale;
   const away = x < view.local?.x ? -1 : 1;
   const shoulder = foot - 25 * size;
-  for (const top of [y, y - 18 * scale, foot + 24 * scale, shoulder, y - 36 * scale, foot + 46 * scale]) {
+  const reach = 31 * size + (halfWidth + 3) * scale;
+  // Try the nearest column first. Work up and down from the shoulder
+  // before extending the leader, at most three more badge widths.
+  const step = 18 * scale;
+  for (let col = 0; col <= 3; col++) {
     for (const sign of [away, -away]) {
-      const side = x + sign * (31 * size + (halfWidth + 3) * scale);
-      if (roomForLabel(view, side, top, halfWidth, above, below, m)) return { x: side, y: top };
+      const side = x + sign * (reach + col * step);
+      for (let row = 0; row <= 6; row++) {
+        const high = shoulder - row * step;
+        if (roomForLabel(view, side, high, halfWidth, above, below, m)) return { x: side, y: high };
+        const low = shoulder + row * step;
+        if (row && roomForLabel(view, side, low, halfWidth, above, below, m)) return { x: side, y: low };
+      }
     }
   }
   return null;
@@ -382,7 +391,9 @@ export function drawHeroTags(ctx, actors, view) {
   const scale = view.textScale;
   // Only lift the type and level badge on small landscape viewports.
   // Expanding the entire HP bar would hide enemies in a five-on-five.
-  const boost = Math.max(1, Math.min(1.95, .9 / ((view.cssScale || 1) * scale)));
+  const nameBoost = Math.max(1, Math.min(2.4, .9 / ((view.cssScale || 1) * scale)));
+  const boost = Math.min(nameBoost, 1.95);
+  const pilotTop = Math.max(42, Math.ceil((view.localInBrush ? 16 : 13) * nameBoost) + 16);
   const extra = Math.ceil(7.2 * (boost - 1));
   const compactTop = Math.ceil(7.2 * boost) - 2;
   const bottom = 12 + extra;
@@ -410,7 +421,7 @@ export function drawHeroTags(ctx, actors, view) {
       if (Math.abs(center - view.camera.camY * GROUND_SCALE) * view.camera.camZoom > view.height / 2) continue;
     }
     const y = foot - Math.max(56, size * 69);
-    const above = self ? 42 : !name ? compactTop : 4 + Math.ceil(15 * boost);
+    const above = self ? pilotTop : !name ? compactTop : 4 + Math.ceil(15 * nameBoost);
     const gap = scale * 31;
     const below = foot + (self ? 57 : 32) * scale;
     let labelY = y;
@@ -464,7 +475,7 @@ export function drawHeroTags(ctx, actors, view) {
     }
     ctx.scale(scale, scale);
     drawNameplate(ctx, 0, 38, {
-      boost,
+      boost, nameBoost,
       relation: self ? 'self' : enemy ? 'enemy' : 'ally',
       name: compact ? '' : name,
       brush: self && view.localInBrush ? (concealed ? 'hidden' : 'revealed') : null,
@@ -473,7 +484,10 @@ export function drawHeroTags(ctx, actors, view) {
     });
     if (self) {
       const pointer = labelY > foot ? [0, -41, -10, -29, 0, -32, 10, -29] : [-10, -41, 0, -29, 10, -41, 0, -38];
+      ctx.save();
+      ctx.translate(0, 42 - pilotTop);
       polygon(ctx, pointer, SELF, '#432e18', 2);
+      ctx.restore();
     } else if (enemy) {
       polygon(ctx, [27, -2, 38, -2, 32.5, 8], teamPalette(m.team, view.team).color, INK, 1.4);
     }

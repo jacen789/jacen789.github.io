@@ -15,6 +15,13 @@ import { activateHeroSkill } from '../js/engine/skills.js';
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 const near = (a, b) => assert.ok(Math.abs(a - b) < .001, a + ' should equal ' + b);
 
+function checkWalls(p, walls) {
+  for (const wall of walls) {
+    const gap = Math.sqrt(pointToSegmentDistSq(p.x, p.y, wall.x1, wall.y1, wall.x2, wall.y2));
+    assert.ok(gap >= wall.r + HEAD_R - .001);
+  }
+}
+
 function clearGround(w) {
   for (const a of w.mechs) for (const b of w.mechs) {
     if (a === b || !holdsGround(a) || !holdsGround(b)) continue;
@@ -41,8 +48,6 @@ function duel(role, side = 0, separation = 130) {
 }
 
 test('a landing at either shoulder of the middle road clears both walls in a single step', () => {
-  const clear = (p, wall) => Math.sqrt(pointToSegmentDistSq(p.x, p.y,
-    wall.x1, wall.y1, wall.x2, wall.y2)) - HEAD_R - wall.r;
   for (const swap of [false, true]) for (const flip of [false, true]) {
     // The fish can cross the two connected ridges in flight. Standing
     // at their joint used to leave one foot inside the other wall.
@@ -57,10 +62,33 @@ test('a landing at either shoulder of the middle road clears both walls in a sin
       p.dashTimer = 0;
       assert.ok(resolveObstacleCollision(p));
       assert.ok(distance(start, p) < 32);
-      assert.ok(ARENA_OBSTACLES.every(wall => clear(p, wall) >= -.001));
+      checkWalls(p, ARENA_OBSTACLES);
       const foot = { ...p };
       resolveObstacleCollision(p);
       near(distance(foot, p), 0);
+    }
+  }
+});
+
+test('a sidestep clipped by another beast at a rounded wall end clears both contacts without a jump', () => {
+  for (const side of [0, 1]) {
+    const { a, b, w } = duel('sniper', side);
+    b.team = 1 - a.team;
+    const at = (x, y) => side ? { x: WORLD_W - x, y: WORLD_H - y } : { x, y };
+    w.obstacles = ARENA_OBSTACLES;
+    const start = at(2408.58654, 685.98288);
+    const stop = at(2322.30621, 681.03958);
+    Object.assign(b, stop);
+    const move = () => at(2404.99712, 686.09025);
+    for (const live of [false, true]) {
+      Object.assign(a, start);
+      const end = live ? Object.assign(a, move()) : move();
+      slideStride(w, a, start.x, start.y, end);
+      assert.ok(distance(start, end) > 2 && distance(start, end) <= distance(start, move()) + .001);
+      assert.ok(distance(end, b) >= BEAST_SPACING - .001);
+      checkWalls(end, w.obstacles);
+      assert.equal(distance(b, stop), 0);
+      if (!live) assert.equal(distance(a, start), 0);
     }
   }
 });
