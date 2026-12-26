@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { artRevision, sheetReady, SpriteSheet } from '../js/render/sprite-sheet.js';
-import { drawFigure, prepareFigures, releaseFigures, terrainSheet } from '../js/render/sprites.js';
+import { drawBeast, drawFigure, prepareFigures, releaseFigures, terrainSheet } from '../js/render/sprites.js';
 
-const url = new URL('../art/five-tails.webp?v=174', import.meta.url);
+const url = new URL('../art/five-tails.webp?v=175', import.meta.url);
 
 function install(t, name, value) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
@@ -20,6 +20,10 @@ function browser(t) {
     width = 1584;
     naturalWidth = 1584;
     set src(value) {
+      if (new URL(value).pathname.endsWith('/art/portraits.webp')) {
+        this.width = this.naturalWidth = 1800;
+        this.height = 1440;
+      }
       native.push(value);
       queueMicrotask(() => this.onload());
     }
@@ -162,4 +166,62 @@ test('small cameras share one resized ground, zoom uses the original and late bi
   assert.equal(jobs.length, 4);
   assert.equal(requests.length, 1);
   releaseFigures();
+});
+
+test('edge warnings and the tactical map share one reduced atlas with the same twenty cells', async t => {
+  const { native, requests } = browser(t);
+  t.after(releaseFigures);
+  const jobs = [], closed = [], stamps = [];
+  install(t, 'createImageBitmap', (source, options) =>
+    new Promise((resolve, reject) => jobs.push({ source, options, resolve, reject })));
+  const ctx = {
+    save() {}, restore() {}, beginPath() {}, arc() {}, stroke() {}, fill() {}, clip() {}, fillText() {},
+    drawImage(...stamp) { stamps.push(stamp); },
+  };
+  const draw = (idx, size) => drawBeast(ctx, size, { idx, name: '鸾鸟' }, '#fff');
+  const image = id => ({ width: 320, height: 256, close() { closed.push(id); } });
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+
+  draw(0, 7.7);
+  await settle();
+  assert.equal(requests.length, 0);
+  assert.equal(native.length, 1);
+  assert.equal(new URL(native[0]).pathname.endsWith('/art/portraits.webp'), true);
+  draw(19, 12.5);
+  draw(0, 7.7);
+  assert.equal(jobs.length, 1);
+  assert.deepEqual(jobs[0].options, { resizeWidth: 320, resizeHeight: 256, resizeQuality: 'high' });
+  const original = jobs[0].source;
+  assert.deepEqual(stamps[0], [original, 1440, 1080, 360, 360, -12.5, -12.5, 25, 25]);
+  assert.equal(stamps[1][0], original);
+
+  const small = image('atlas');
+  jobs[0].resolve(small);
+  await settle();
+  for (let i = 0; i < 20; i++) {
+    for (const r of [7.7, 12.5]) {
+      draw(i, r);
+      assert.deepEqual(stamps.at(-1), [small, (i % 5) * 64, Math.floor(i / 5) * 64,
+        64, 64, -r, -r, 2 * r, 2 * r]);
+    }
+  }
+  assert.equal(jobs.length, 1);
+  releaseFigures();
+  assert.deepEqual(closed, ['atlas']);
+
+  draw(12, 7.7);
+  releaseFigures();
+  draw(3, 7.7);
+  jobs[1].resolve(image('stale'));
+  jobs[2].resolve({ ...image('ignored'), width: 1800, height: 1440 });
+  await settle();
+  draw(17, 12.5);
+  assert.equal(stamps.at(-1)[0], original);
+  assert.deepEqual(closed, ['atlas', 'stale', 'ignored']);
+  assert.equal(jobs.length, 3);
+  releaseFigures();
+  install(t, 'createImageBitmap', undefined);
+  draw(1, 12.5);
+  assert.equal(stamps.at(-1)[0], original);
+  assert.equal(native.length, 1);
 });
