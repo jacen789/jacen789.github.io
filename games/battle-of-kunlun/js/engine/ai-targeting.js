@@ -23,8 +23,64 @@ import {
 } from '../core/math.js';
 import { phaseThroughAngle } from '../core/skill-targeting.js';
 import { getTeamBase, getTeamTurret } from './objectives.js';
-import { breachedLane, leaveCampToAlly } from '../core/battle-guide.js';
+import { breachedLane, leaveCampToAlly, visibleJadeWave } from '../core/battle-guide.js';
+import { structureSight } from '../core/team-sight.js';
 import { lanePoint, laneProjection, laneWaypoint, onTowerRoad } from '../core/lanes.js';
+
+// Count manual players only once they are actually defending. A distant
+// human is free to keep pushing and will not receive a movement order.
+function needsDefender(world, base, self, needed) {
+  const distance = p => (p.x - base.x) ** 2 + (p.y - base.y) ** 2;
+  const here = distance(self), radius = structureSight(base) ** 2;
+  for (const ally of world.mechs || []) {
+    if (ally.id === self.id || ally.team !== self.team || ally.dead) continue;
+    const other = distance(ally);
+    const automatic = ally.kind === 'bot' || (ally.kind === 'local' ? world.aiEnabled : ally.aiAuto);
+    const ahead = automatic ? other < here || (other === here && ally.id < self.id) : other <= radius;
+    if (ahead && --needed === 0) return false;
+  }
+  return true;
+}
+
+function defendJade(world, base, self, enemies, consider) {
+  const hit = base.combatDelay > 0 || base.underAttackCd > 0;
+  const radius = structureSight(base);
+  const approach = hit ? 760 : 650;
+  let nearest = null, gap = approach, attackers = 0;
+  // Perception has already removed enemies hidden by distance, walls
+  // and brush. Never consult the unfiltered enemy roster here.
+  for (const enemy of enemies) {
+    const d = Math.hypot(enemy.x - base.x, enemy.y - base.y);
+    if (d >= approach) continue;
+    attackers++;
+    if (d < gap) {
+      nearest = enemy;
+      gap = d;
+    }
+  }
+  const exposed = !world.practice && breachedLane(world.structures, self.team);
+  const wave = exposed && visibleJadeWave(world, base);
+  if (!nearest && !wave && !hit) return;
+  const closing = nearest && gap <= radius;
+  const target = closing ? nearest : wave || nearest || base;
+  const dist = Math.hypot(target.x - self.x, target.y - self.y);
+  const label = target === base ? '紧急回防守玉' : target === wave ? '清兵守玉' : '守护我方灵玉';
+  let score = nearest
+    ? (hit ? 2250 : 1850) - dist * .25 + (650 - Math.min(650, gap)) * .65
+    : 1820 - dist * .22;
+  if (exposed && (closing || wave || hit)) {
+    // A wave by itself needs only one guard. A hero with a wave or
+    // already hitting the jade merits an extra defender. Keep the
+    // priority just above a five-player boss fight (at most 1885).
+    const needed = nearest ? attackers + (wave || hit ? 1 : 0) : 1;
+    if (needsDefender(world, base, self, needed)) score = Math.max(score, 1910);
+    else if (!nearest) return;
+    // Beyond the approach, let additional allies finish a siege or a
+    // contested boss instead of dropping everything for a lone scout.
+    else if (attackers === 1 && dist > approach) score = Math.min(score, 1500);
+  }
+  consider({ x: target.x, y: target.y, dist, kind: 'defend_base', label }, score);
+}
 
 export function selectStrategicTarget(snapshot, self, threats, botState, findWallDetour, allowNavCache = false) {
   const hx = self.x;
@@ -70,39 +126,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     }
   }
 
-  if (myBase && !myBase.destroyed) {
-    let baseAttacker = null;
-    let bestThreatScore = 760;
-    for (let i = 0; i < enemies.length; i++) {
-      const en = enemies[i];
-      const dToBase = Math.hypot(en.x - myBase.x, en.y - myBase.y);
-      if (dToBase < bestThreatScore) {
-        bestThreatScore = dToBase;
-        baseAttacker = en;
-      }
-    }
-    const baseAttacked = myBase.combatDelay > 0 || myBase.underAttackCd > 0;
-    if (baseAttacker && (bestThreatScore < 650 || (baseAttacked && bestThreatScore < 950))) {
-      const dToAttacker = Math.hypot(baseAttacker.x - hx, baseAttacker.y - hy);
-      const urgency = baseAttacked ? 2250 : 1850;
-      consider(
-        {
-          x: baseAttacker.x,
-          y: baseAttacker.y,
-          dist: dToAttacker,
-          kind: 'defend_base',
-          label: '守护我方灵玉',
-        },
-        urgency - dToAttacker * 0.25 + (650 - Math.min(650, bestThreatScore)) * 0.65
-      );
-    } else if (baseAttacked && !baseAttacker) {
-      const dBase = Math.hypot(myBase.x - hx, myBase.y - hy);
-      consider(
-        { x: myBase.x, y: myBase.y, dist: dBase, kind: 'defend_base', label: '紧急回防守玉' },
-        1820 - dBase * 0.22
-      );
-    }
-  }
+  if (myBase && !myBase.destroyed) defendJade(snapshot, myBase, self, enemies, consider);
 
   const myFountain = ARENA_FOUNTAINS?.[selfTeam];
   const retreatHp = stance === 'aggressive' ? 0.24 : stance === 'defensive' ? 0.46 : 0.32;

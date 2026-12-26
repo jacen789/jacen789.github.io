@@ -107,6 +107,21 @@ function endangeredTower(structures, team) {
   return target;
 }
 
+// A wave only calls defenders if a living scout can see it. A scene
+// handed to the HUD has already discarded units behind cover.
+export function visibleJadeWave(world, base) {
+  let nearest = null;
+  let rangeSq = structureSight(base) ** 2;
+  for (const unit of world.minions || []) {
+    if (!unit.alive || unit.team === base.team) continue;
+    const d = (unit.x - base.x) ** 2 + (unit.y - base.y) ** 2;
+    if (d > rangeSq || world.hasSight?.(base.team, unit) === false) continue;
+    rangeSq = d;
+    nearest = unit;
+  }
+  return nearest;
+}
+
 // Both the HUD (simulation) and the direction cue (already scouted
 // scene) use the same rule. The approaching wave is not a damage event.
 function jadeWarning(structures, base, local, world) {
@@ -118,8 +133,7 @@ function jadeWarning(structures, base, local, world) {
     if (!world || world.practice || protectsJade(structures, local.team)) return null;
     const invader = world.mechs?.some(m => m.team !== local.team && !m.dead && near(m) &&
       !hiddenFrom(world, m, local.team));
-    if (!invader && !world.minions?.some(m => m.team !== local.team && m.alive && near(m) &&
-        world.hasSight?.(local.team, m) !== false)) return null;
+    if (!invader && !visibleJadeWave(world, base)) return null;
   }
   const label = world && near(local) ? '守住灵玉' : hit ? '回防灵玉' : '敌近灵玉';
   return { target: base, label, alert: true };

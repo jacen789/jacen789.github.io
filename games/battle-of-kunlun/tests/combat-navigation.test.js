@@ -27,6 +27,9 @@ import { SimulationWorld } from '../js/engine/world.js';
 import { getTeamBase, getTeamTurret, stepStructuresAndNeutrals } from '../js/engine/objectives.js';
 import { grantKillRewards } from '../js/engine/combat.js';
 import { getBasicAttackConfig, performBasicAttack } from '../js/engine/basic-attack.js';
+import { deployFormation } from '../js/engine/minions.js';
+import { laneLength } from '../js/core/lanes.js';
+import { structureSight } from '../js/core/team-sight.js';
 import { clearStructureShot } from '../js/core/siege.js';
 import { stepBarrageArrows } from '../js/engine/projectiles.js';
 import { stepDecoys } from '../js/engine/hazards.js';
@@ -506,6 +509,106 @@ test('sound engine exposes playback status and HUD names level and experience', 
   const hudCode = fs.readFileSync(path.join(GAME_ROOT, 'js', 'ui', 'hud.js'), 'utf8');
   assert.ok(hudCode.includes('<span>等级</span>') && hudCode.includes('<span>经验</span>'));
   assert.equal(hudCode.includes('<span>长</span>'), false);
+});
+
+function threatenedJade(team) {
+  const w = new SimulationWorld();
+  w.startSolo({ heroIdx: 8, team, rosterSeed: 155, aiEnabled: true });
+  const position = (x, y) => team ? { x: WORLD_W - x, y: WORLD_H - y } : { x, y };
+  const base = getTeamBase(w, team);
+  const defenders = w.mechs.filter(m => m.team === team);
+  const foes = w.mechs.filter(m => m.team !== team);
+  const boss = w.neutrals.find(c => c.kind === (team ? 'overlord' : 'tyrant'));
+  Object.assign(boss, { alive: true, hp: boss.maxHp, respawnTimer: 0, aggroTargetId: defenders.at(-1).id });
+  defenders.forEach((m, i) => Object.assign(m, position(620 + i * 56, 986 - i * 72)));
+  for (const s of w.structures) {
+    if (s.team === team && s.lane === 'mid') Object.assign(s, { hp: 0, destroyed: true });
+  }
+  const plan = m => w.ai.decideForMech(w, m).target;
+  const guards = () => defenders.filter(m => !m.dead && (m.kind === 'bot' || w.aiEnabled) &&
+    plan(m)?.kind === 'defend_base');
+  return { w, base, defenders, foes, boss, position, plan, guards };
+}
+
+test('the first visible wave draws a guard off a contested boss before hitting either jade', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const { w, base, defenders, foes, position, plan, guards } = threatenedJade(team);
+    const [first, second, third] = defenders;
+    assert.ok(defenders.every(m => plan(m).kind === 'neutral_boss'));
+    deployFormation(w, 1 - team, laneLength('mid') - 390);
+    assert.equal(base.underAttackCd, 0);
+    assert.deepEqual(guards(), [first]);
+    const target = plan(first);
+    assert.ok(w.minions.some(m => m.x === target.x && m.y === target.y));
+    assert.ok(defenders.slice(1).every(m => plan(m).kind === 'neutral_boss'));
+    Object.assign(foes[0], position(666, 2134));
+    assert.deepEqual(guards(), [first, second]);
+    Object.assign(foes[1], position(591, 2190));
+    assert.deepEqual(guards(), [first, second, third]);
+    w.minions.forEach(m => { m.alive = false; });
+    assert.deepEqual(guards(), [first, second]);
+    first.dead = true;
+    assert.deepEqual(guards(), [second, third]);
+    foes[1].dead = true;
+    w.bushes = [{ ...position(666, 2134), r: 60 }];
+    assert.deepEqual(guards(), []);
+    foes[0].brushExposed = true;
+    assert.deepEqual(guards(), [second]);
+    base.underAttackCd = 1;
+    assert.deepEqual(guards(), [second, third]);
+  }
+});
+
+test('relief respects wall cover and counts manual allies only when actually at home', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const { w, base, defenders, position, plan, guards } = threatenedJade(team);
+    const [player, next, reserve] = defenders;
+    deployFormation(w, 1 - team, laneLength('mid') - 390);
+    const a = position(502, 2080), b = position(502, 2500);
+    w.obstacles = [{ x1: a.x, y1: a.y, x2: b.x, y2: b.y, r: 22 }];
+    assert.deepEqual(guards(), []);
+    base.underAttackCd = 1;
+    assert.deepEqual(guards(), [player]);
+    assert.equal(plan(player).x, base.x);
+    assert.equal(plan(player).y, base.y);
+    base.underAttackCd = 0;
+    w.obstacles = [];
+    w.aiEnabled = false;
+    assert.deepEqual(guards(), [next]);
+    player.kind = 'remote';
+    player.aiAuto = true;
+    assert.equal(plan(reserve).kind, 'neutral_boss');
+    assert.equal(plan(next).kind, 'neutral_boss');
+    player.aiAuto = false;
+    assert.deepEqual(guards(), [next]);
+    Object.assign(player, position(480, 2338));
+    assert.deepEqual(guards(), []);
+    player.dead = true;
+    assert.deepEqual(guards(), [next]);
+  }
+});
+
+test('the returning guard actually reaches a lone mid wave while the team keeps contesting the boss', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const { w, base, defenders, foes, boss, position } = threatenedJade(team);
+    const [guard] = defenders;
+    for (const foe of foes) Object.assign(foe, { dead: true, respawnTimer: 20 });
+    w.nextWave = Infinity;
+    w.simTime = 320;
+    Object.assign(guard, position(1169, 1631));
+    guard.angle = guard.targetAngle = team ? -Math.PI / 4 : Math.PI * .75;
+    deployFormation(w, 1 - team, laneLength('mid') - 390);
+    const gap = () => Math.hypot(guard.x - base.x, guard.y - base.y);
+    let attacked = false;
+    for (let tick = 0; tick < 150; tick++) {
+      w.simulate(1 / 30);
+      if (tick === 0) assert.equal(w.aiPlan.target.kind, 'defend_base');
+      if (w.aiPlan.attack) attacked = true;
+    }
+    assert.ok(attacked);
+    assert.ok(gap() < structureSight(base), `guard is still ${Math.round(gap())} away`);
+    assert.ok(boss.hp < boss.maxHp, 'teammates kept damaging the boss');
+  }
 });
 
 test('AI skirts the friendly mid tower toward a boss instead of oscillating between the two ridges', () => {

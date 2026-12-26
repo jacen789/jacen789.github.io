@@ -81,6 +81,53 @@ test('a tactical portrait vanishes immediately even when another foe takes its p
   assert.deepEqual(events, ['clear', 'frame', 1110]);
 });
 
+test('both cached maps switch enemy soldiers, wild sightings and tower visibility on the contact frame', () => {
+  for (const team of [0, 1]) {
+    const w = new SimulationWorld();
+    const me = w.startSolo({ heroIdx: 8, team });
+    const at = x => ({ x: team ? 2800 - x : x, y: 1400 });
+    const soldier = (serial, x) => ({ alive: true, team: 1 - team, serial, ...at(x) });
+    const camp = w.neutrals.find(c => !c.isBoss);
+    const tower = w.structures.find(s => s.kind === 'turret' && s.team !== team);
+    Object.assign(camp, at(2600), { homeX: at(2600).x, homeY: 1400 });
+    Object.assign(tower, at(2740), { hp: 10 });
+    Object.assign(w, {
+      elapsed: 5, mechs: [me], structures: [tower], neutrals: [camp], minions: [soldier(0, 500), soldier(1, 2040)],
+      portals: [], bushes: [], fountains: [], obstacles: [],
+    });
+    const stub = obj => new Proxy(obj, { get: (target, key) => target[key] ?? (() => {}) });
+    const recorder = size => stub({
+      paints: 0, dots: [],
+      clearRect() { this.paints++; this.dots.length = 0; },
+      fillRect(x, y, width) {
+        if (width === 3.1 || width === 4) this.dots.push(Math.round((x + width / 2) * 2800 / size));
+      },
+    });
+    const radar = recorder(176), board = recorder(384);
+    const state = { minimapRect: {}, minimapCtx: radar, minimapCanvas: {}, minimapLastMs: -1 };
+    const canvas = { clientWidth: 214, width: 768, getContext: () => board };
+    function check(x, expected, paints) {
+      Object.assign(me, at(x));
+      const field = sceneForTeam(observedField(w, team), team);
+      drawMinimap(stub({}), state, field, team, 0, 0, 1280, 720, 16, 1280, 1, null, canvas);
+      for (const map of [radar, board]) {
+        assert.equal(map.paints, paints, 'team ' + team + ' at ' + x);
+        assert.deepEqual(map.dots, expected);
+      }
+      state.boardMs = state.minimapLastMs = Infinity;
+    }
+    check(400, [500], 1);
+    check(410, [500], 1);
+    check(1950, [2040], 2);
+    check(2100, [2040], 3); // The camp enters sight.
+    check(2240, [2040], 4); // The damaged tower is now visible.
+    check(2100, [2040], 5);
+    check(1950, [2040], 6);
+    check(1400, [], 7);
+    check(1402, [], 7);
+  }
+});
+
 test('weak flank warnings rotate, yield to the jade and tower lock and never redirect follow', () => {
   for (const team of [0, 1]) {
     const w = new SimulationWorld();

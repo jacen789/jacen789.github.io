@@ -315,6 +315,25 @@ function drawContacts(ctx, world, myTeam, size, frame, peek, detail) {
   ctx.restore();
 }
 
+// The cached terrain includes unit marks. Invalidate on contact changes,
+// even when two enemy soldiers trade cover and the count stays the same.
+// The guest receives serials, not the host's local minion ids.
+function mapVisibility(world, team) {
+  let key = String(team);
+  for (const u of world.minions || []) {
+    if (u.alive && u.team !== team) key += '/' + (u.serial ?? u.id);
+  }
+  key += ':';
+  for (const c of world.neutrals || []) {
+    if (c) key += c.obscured ? '?' : c.alive ? '+' : '-';
+  }
+  key += ':';
+  for (const s of world.structures || []) {
+    if (s) key += s.destroyed ? '-' : s.obscured ? '?' : s.underAttackCd > 0 ? '!' : '+';
+  }
+  return key;
+}
+
 export function drawMinimap(ctx, rendererState, world, myTeam, camLeft, camTop, viewW, viewH, topBarClearance = 16, canvasW = CANVAS_W, uiScale = 1, slot = null, tactical = null) {
   const isPortrait = canvasW < 900;
   // Match the hit area to the drawing. A map scaled down to 55 CSS pixels
@@ -334,14 +353,14 @@ export function drawMinimap(ctx, rendererState, world, myTeam, camLeft, camTop, 
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
   // Bypass the board throttle when a scout loses or gains contact.
   // Compare actor ids, not counts. Two opponents can trade cover at once.
-  const contacts = tactical && (world.mechs || []).filter(m => !m.dead).map(m => m.id).join(',');
-  if (tactical && (tactical !== rendererState.board || myTeam !== rendererState.boardTeam ||
+  const visibility = mapVisibility(world, myTeam);
+  const contacts = tactical && visibility + ':' + (world.mechs || []).filter(m => !m.dead).map(m => m.id).join(',');
+  if (tactical && (tactical !== rendererState.board ||
       contacts !== rendererState.contacts || now - rendererState.boardMs >= 100)) {
     // A narrow screen can keep the scores open while the map is
     // hidden. Only a draw may mark these contacts as up to date.
     if (tactical.clientWidth) {
       rendererState.contacts = contacts;
-      rendererState.boardTeam = myTeam;
       rendererState.board = tactical;
       rendererState.boardMs = now;
       const board = tactical.getContext('2d');
@@ -368,7 +387,8 @@ export function drawMinimap(ctx, rendererState, world, myTeam, camLeft, camTop, 
   const mctx = rendererState.minimapCtx;
   if (mctx) {
     if (rendererState.minimapLastMs < 0 || now - rendererState.minimapLastMs >= 80 ||
-        rendererState.lastPeek !== peek || (world.elapsed || 0) < .1) {
+        rendererState.visibility !== visibility || rendererState.lastPeek !== peek || (world.elapsed || 0) < .1) {
+      rendererState.visibility = visibility;
       rendererState.minimapLastMs = now;
       rendererState.lastPeek = peek;
       mctx.setTransform(2, 0, 0, 2, 0, 0);
