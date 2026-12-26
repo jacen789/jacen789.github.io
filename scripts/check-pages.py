@@ -1066,6 +1066,9 @@ def check_portal(browser, base):
             if mode == 'lane':
                 assert labels.count('灵玉') == 2
                 assert page.locator('#map-overlay polyline').count() == 3
+                radii = page.locator('#map-overlay [data-range]').evaluate_all(
+                    "nodes => nodes.map(n => Number(n.getAttribute('r')))")
+                assert sorted(radii) == [245] * 6 + [265] * 6 + [310] * 2
                 assert all(labels.count(name) == 6 for name in ('内塔', '外塔'))
                 assert all(labels.count(name) == 5 for name in ('上路', '中路', '下路'))
             if mode == 'brush':

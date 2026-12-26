@@ -26,7 +26,8 @@ import { getMechLength } from '../js/engine/unit.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { getTeamBase, getTeamTurret, stepStructuresAndNeutrals } from '../js/engine/objectives.js';
 import { grantKillRewards } from '../js/engine/combat.js';
-import { performBasicAttack } from '../js/engine/basic-attack.js';
+import { getBasicAttackConfig, performBasicAttack } from '../js/engine/basic-attack.js';
+import { clearStructureShot } from '../js/core/siege.js';
 import { stepBarrageArrows } from '../js/engine/projectiles.js';
 import { stepDecoys } from '../js/engine/hazards.js';
 import { stepWorldVFX } from '../js/engine/world-events.js';
@@ -540,7 +541,7 @@ test('AI skirts the friendly mid tower toward a boss instead of oscillating betw
 
 test('a ranged pilot rounds the parapet before spending a shot, including when only the arrow edge clips it', () => {
   for (const team of [TEAM_BLUE, TEAM_RED]) for (const aiEnabled of [true, false]) {
-    for (const [x, y, heroIdx] of [[910, 2302, 11], [902, 2246, 11], [928, 2312, 1]]) {
+    for (const [x, y, heroIdx] of [[820, 2360, 11], [820, 2232, 11], [820, 2320, 1]]) {
       const w = new SimulationWorld();
       const me = w.startSolo({ heroIdx, team, aiEnabled, assist: true });
       w.practice = { scene: 'siege' };
@@ -554,6 +555,8 @@ test('a ranged pilot rounds the parapet before spending a shot, including when o
         skillCooldowns: [99, 99, 99], spawnProtectTimer: 0 });
       me.angle = me.targetAngle = Math.atan2(jade.y - me.y, jade.x - me.x);
       if (!aiEnabled) w.toggleFollow();
+      assert.equal(lineBlockedByWalls(me.x, me.y, jade.x, jade.y, w.obstacles), y !== 2232);
+      assert.equal(clearStructureShot(w, me, jade, getBasicAttackConfig(me)), heroIdx === 1);
       let shots = 0;
       for (let n = 0; n < 24 * 4 && !me.siegeDamage; n++) {
         const cd = me.attackCd;

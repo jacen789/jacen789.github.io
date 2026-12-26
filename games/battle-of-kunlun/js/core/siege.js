@@ -93,26 +93,18 @@ export function towerApproach(world, tower, pilot) {
   const behind = laneProjection(pilot, tower.lane, pilot.team).along > along;
   const onRoad = onTowerRoad(tower, pilot);
   if (!behind && onRoad) return null;
-  if (d2 <= (tower.attackRange + WAIT_MARGIN) ** 2 || (d2 <= TOWER_APPROACH_RANGE ** 2 && towerCover(world, tower))) {
-    // At close range use the nearby road edge unless a ridge separates
-    // us from it or we still need to reach the road before waiting.
-    if (onRoad) return null;
-    const blocked = lineBlockedByWalls(pilot.x, pilot.y, tower.x, tower.y,
-      world.obstacles || ARENA_OBSTACLES, HEAD_R - .01);
-    if (!behind) {
-      if (!blocked && towerCover(world, tower)) return null;
-    } else {
-      const overlapped = world.structures.some(s => s !== tower && !s.destroyed && s.team === tower.team &&
-        (s.x - tower.x) ** 2 + (s.y - tower.y) ** 2 <= (s.attackRange + tower.attackRange) ** 2);
-      if (!overlapped || !blocked) return null;
-    }
-  }
+  // Do not switch to a direct approach at an arbitrary distance
+  // behind a ridge. Crossing that threshold each step makes the pilot
+  // reverse between a route around the gun and one straight towards it.
+  if (onRoad && d2 <= (tower.attackRange + WAIT_MARGIN) ** 2) return null;
+  if (d2 <= TOWER_APPROACH_RANGE ** 2 && towerCover(world, tower) &&
+      !lineBlockedByWalls(pilot.x, pilot.y, tower.x, tower.y,
+        world.obstacles || ARENA_OBSTACLES, HEAD_R - .01)) return null;
   return lanePoint(tower.lane, pilot.team, along - tower.attackRange - 60);
 }
 
-// On mid, the next gun covers the far side of the current tower. On
-// the flanks, the map edge cuts the ring. Try the short radial retreat
-// first, fanning out only when a wall or another gun blocks that path.
+// The next gun or the edge of the map can cut off a retreat. Try a
+// short radial exit first and fan out if it would enter another ring.
 function retreatBearing(world, tower, hero, radial) {
   const edge = HEAD_R + 9;
   const radius = tower.attackRange + 48;

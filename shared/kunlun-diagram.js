@@ -1,6 +1,6 @@
 import {
   ARENA_BASES, ARENA_BUSHES, ARENA_NEUTRAL_CAMPS, ARENA_PORTALS, ARENA_TURRETS, LANES, LANE_PATHS, laneName, RIVER_BANKS, VALLEY_MARGIN, WORLD_W, WORLD_H,
-} from './kunlun-map.js?v=7';
+} from './kunlun-map.js?v=8';
 import { svgEl } from './app-kit.js';
 
 const points = nodes => nodes.map(({ x, y }) => x + ',' + y).join(' ');
@@ -45,6 +45,15 @@ export function drawKunlunDiagram(view, overlay) {
         label({ x: gate.x + offset, y: gate.y }, gate.lair + '岸', gate.color));
     }
   } else if (view === 'lane') {
+    // These are footprints. Apply the ground projection once, through
+    // the SVG viewport, unlike the upright labels and tower symbols.
+    const extent = 'kunlun-firing-field';
+    parts.push(svgEl('clipPath', { id: extent }, svgEl('rect', { width: WORLD_W, height: WORLD_H })),
+      svgEl('g', { 'clip-path': 'url(#' + extent + ')' },
+        ...[...ARENA_BASES, ...ARENA_TURRETS].map(s => svgEl('circle', {
+          cx: s.x, cy: s.y, r: s.attackRange, 'data-range': s.id,
+          fill: teams[s.team], 'fill-opacity': .16, stroke: teams[s.team], 'stroke-width': 10, 'stroke-opacity': .94,
+        }))));
     for (const lane of LANES) {
       parts.push(svgEl('polyline', { points: points(LANE_PATHS[lane]), fill: 'none',
         stroke: gold, 'stroke-width': 24, 'stroke-dasharray': '40 42' }));

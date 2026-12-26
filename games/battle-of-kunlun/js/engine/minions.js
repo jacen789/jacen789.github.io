@@ -364,8 +364,11 @@ function findIntruder(world, unit, occupied) {
       if ((hero.x - from.x) ** 2 + (hero.y - from.y) ** 2 > limit ** 2) continue;
       const fraction = 1 - (reach - 3) / Math.sqrt(d2);
       const end = { x: unit.x + dx * fraction, y: unit.y + dy * fraction };
+      // The wider paving at a tower is for rounding the pad. A
+      // challenge from the jungle must leave both feet on the road.
+      const curb = laneHalfWidth(unit.lane, end) - unit.r;
       if ((end.x - from.x) ** 2 + (end.y - from.y) ** 2 > INTERCEPT_LIMIT ** 2 + 1e-6 ||
-          laneProjection(end, unit.lane).offsetSq > laneHalfWidth(unit.lane, end) ** 2 ||
+          laneProjection(end, unit.lane).offsetSq > curb * curb ||
           lineBlockedByWalls(unit.x, unit.y, end.x, end.y, world.obstacles, unit.r)) continue;
     }
     best = score;

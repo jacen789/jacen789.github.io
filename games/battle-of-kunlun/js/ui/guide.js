@@ -21,7 +21,7 @@ export const BEAST_TALES = Object.freeze({
 });
 
 const maps = {
-  lane: ['lane', '圆为外塔，方为内塔。沿同一路打到灵玉。'],
+  lane: ['lane', '圆为外塔，方为内塔。浅色区域是射程。'],
   terrain: ['terrain', '菱形是云门，绿叶是草丛。两岸位置随视角对调。'],
   wild: ['boss', '大圈是首领，方位看小地图。'],
 };

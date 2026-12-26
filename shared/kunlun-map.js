@@ -42,8 +42,8 @@ export const ARENA_PORTALS = Object.freeze([
 ]);
 
 export const ARENA_FOUNTAINS = Object.freeze([
-  Object.freeze({ id: 0, team: TEAM_BLUE, x: 200, y: 2600, r: 140, healRate: 95, laserDmg: 65 }),
-  Object.freeze({ id: 1, team: TEAM_RED, x: 2600, y: 200, r: 140, healRate: 95, laserDmg: 65 }),
+  Object.freeze({ id: 0, team: TEAM_BLUE, x: 161, y: 2639, r: 140, healRate: 95, laserDmg: 65 }),
+  Object.freeze({ id: 1, team: TEAM_RED, x: 2639, y: 161, r: 140, healRate: 95, laserDmg: 65 }),
 ]);
 
 export const ARENA_BASES = Object.freeze([
@@ -52,8 +52,8 @@ export const ARENA_BASES = Object.freeze([
     team: TEAM_BLUE,
     kind: 'base',
     name: '基地灵玉',
-    x: 520,
-    y: 2280,
+    x: 377,
+    y: 2423,
     r: 74,
     maxHp: 2400,
     attackRange: 310,
@@ -67,8 +67,8 @@ export const ARENA_BASES = Object.freeze([
     team: TEAM_RED,
     kind: 'base',
     name: '基地灵玉',
-    x: 2280,
-    y: 520,
+    x: 2423,
+    y: 377,
     r: 74,
     maxHp: 2400,
     attackRange: 310,
@@ -91,7 +91,8 @@ export function laneName(lane, team) {
   return ({ top: '上路', mid: '中路', bottom: '下路' })[viewLane(lane, team)] || '';
 }
 
-const upper = [[286, 2280], [210, 2204], [210, 412], [270, 270], [412, 210], [2204, 210], [2280, 286]];
+const home = ARENA_BASES[0].y;
+const upper = [[286, home], [210, home - 76], [210, 412], [270, 270], [412, 210], [home - 76, 210], [home, 286]];
 const lower = upper.map(([x, y]) => [WORLD_W - x, WORLD_H - y]).reverse();
 
 function road(steps) {
@@ -122,13 +123,15 @@ function towers(lane, role, px, py) {
   });
 }
 
+// Leave a break in each successive firing line and two passing places
+// at the central ford. A flank opens into the jungle between its towers.
 export const ARENA_TURRETS = Object.freeze([
-  ...towers('mid', 'outer', 1110, 1690),
-  ...towers('mid', 'inner', 818, 1982),
-  ...towers('top', 'outer', 210, 1045),
-  ...towers('top', 'inner', 210, 1675),
-  ...towers('bottom', 'outer', 1755, 2590),
-  ...towers('bottom', 'inner', 1125, 2590),
+  ...towers('mid', 'outer', 1151, 1649),
+  ...towers('mid', 'inner', 778, 2022),
+  ...towers('top', 'outer', 210, 900),
+  ...towers('top', 'inner', 210, 1770),
+  ...towers('bottom', 'outer', 1900, 2590),
+  ...towers('bottom', 'inner', 1030, 2590),
 ]);
 
 // The stone verge is part of the road. Only the central road widens
@@ -164,25 +167,26 @@ function walls(segments) {
 // Each row defines one feature on the upper blue approach. Repeat it
 // across mid, and rotate both halves for the opposing team.
 export const ARENA_OBSTACLES = walls([
-  [410, 1950, 580, 1950, 34],  // high ground
-  [478, 1000, 478, 1206, 34],  // river side of the opening
-  [478, 1514, 478, 1714, 34],  // home side
-  [758, 1244, 758, 1448, 32],  // recessed screen, room to turn either way
-  [798, 1712, 1002, 1508, 32], // shoulder of the central road
-  [500, 520, 760, 480, 32],    // back of the river lair
+  [392, 2064, 510, 2028, 34],  // high ground
+  [457, 900, 492, 1190, 34],   // outer tower along the river approach
+  [484, 1518, 466, 1770, 34],  // inner tower along the home approach
+  [789, 1212, 755, 1428, 32],  // recessed screen, room to turn either way
+  [852, 1653, 1008, 1497, 32],  // shoulder of the central road
+  [530, 530, 700, 554, 32],    // back of the river lair
+  [755, 1428, 897, 1354, 30],  // fold towards mid with a second exit
 ]);
 
 export const ARENA_BUSHES = Object.freeze([
-  Object.freeze({ id: 0, x: 1190, y: 1330, r: 85 }),
-  Object.freeze({ id: 1, x: 1610, y: 1470, r: 85 }),
+  Object.freeze({ id: 0, x: 1162, y: 1274, r: 85 }),
+  Object.freeze({ id: 1, x: 1638, y: 1526, r: 85 }),
   Object.freeze({ id: 2, x: 260, y: 1400, r: 92 }),
   Object.freeze({ id: 3, x: 2540, y: 1400, r: 92 }),
   Object.freeze({ id: 4, x: 1400, y: 260, r: 92 }),
   Object.freeze({ id: 5, x: 1400, y: 2540, r: 92 }),
-  Object.freeze({ id: 6, x: 634, y: 1790, r: 78 }),
-  Object.freeze({ id: 7, x: 2166, y: 1010, r: 78 }),
-  Object.freeze({ id: 8, x: 1010, y: 2166, r: 78 }),
-  Object.freeze({ id: 9, x: 1790, y: 634, r: 78 }),
+  Object.freeze({ id: 6, x: 606, y: 1725, r: 78 }),
+  Object.freeze({ id: 7, x: 2194, y: 1075, r: 78 }),
+  Object.freeze({ id: 8, x: 1075, y: 2194, r: 78 }),
+  Object.freeze({ id: 9, x: 1725, y: 606, r: 78 }),
   Object.freeze({ id: 10, x: 315, y: 315, r: 82 }),
   Object.freeze({ id: 11, x: 2485, y: 2485, r: 82 }),
 ]);

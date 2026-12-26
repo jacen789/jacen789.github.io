@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hasSiegeWave } from '../js/core/siege.js';
 import { fangControl, pilotFeat, pilotSummary } from '../js/core/battle-guide.js';
-import { BEAST_SPACING, HEAD_R, HERO_ROSTER, TEAM_BLUE, TEAM_RED, WORLD_W, WORLD_H, isInRiver } from '../js/core/constants.js';
+import { ARENA_OBSTACLES, BEAST_SPACING, HEAD_R, HERO_ROSTER, TEAM_BLUE, TEAM_RED, WORLD_W, WORLD_H, isInRiver } from '../js/core/constants.js';
 import { getMechTier } from '../js/core/roster.js';
 import { getSkillAimSpec, launchEchoes, salvoTarget, steerEcho } from '../js/core/skill-targeting.js';
 import { basicAttackPlan } from '../js/engine/basic-attack.js';
@@ -84,7 +84,7 @@ test('one target and one cast are required for a multi-hit. Blocks never award a
       const [p, e] = w.mechs;
       // Isolate the chosen shield. An unguarded archer in a second
       // echo is a legitimate multi-hit, even when this defender blocks.
-      placePracticeTarget(w, w.mechs[2], p.x + 600, p.y);
+      placePracticeTarget(w, w.mechs[2], p.x + 640, p.y + 415);
       placePracticeTarget(w, e, p.x + (skill === 'ghost' ? 105 : BEAST_SPACING), p.y);
       if (shield) Object.assign(e, { shieldTimer: 3, shieldCharges: 9 });
       for (const slot of order) castPracticeSkill(w, slot, 0);
@@ -195,8 +195,9 @@ test('only the additional distance actually travelled counts as a river push', (
   const w = createTrial('frost');
   const [p, target] = w.mechs;
   p.frostTimer = 2;
-  Object.assign(p, { x: 525, y: 1830 });
-  Object.assign(target, { x: 525, y: 1880 });
+  const ridge = ARENA_OBSTACLES[0];
+  Object.assign(p, { x: ridge.x, y: ridge.y - 130 });
+  Object.assign(target, { x: ridge.x, y: ridge.y - 80 });
   queuePulseKnockback(target, p, 100, 170, p.id, w);
   advancePulseKnockback(target, .24, w.mechs, w.structures);
   assert.equal(p.waterPushes, 0, 'a ridge stopped the push early');
@@ -389,11 +390,13 @@ test('the fang drill stages a live flank, awards nothing on entry and rewards an
         advance(w, 40);
         assert.ok(p.overlordBuffTimer > 44);
         // Leave the lair for the edge of the tower. The hero never attacks it.
-        const target = team ? { x: 1830, y: 2300 } : { x: 2300, y: 1830 };
+        const target = team ? { x: tower.x + 75, y: tower.y - 290 } : { x: tower.x - 290, y: tower.y + 75 };
         p.moveThrottle = 1;
         p.targetAngle = Math.atan2(target.y - p.y, target.x - p.x);
         for (let i = 0; i < 200 && Math.hypot(target.x - p.x, target.y - p.y) > 8; i++) advance(w, 1);
         p.moveThrottle = 0;
+        assert.ok(Math.hypot(target.x - p.x, target.y - p.y) <= 8);
+        assert.ok(Math.hypot(tower.x - p.x, tower.y - p.y) > tower.attackRange);
       }
       while (w.simTime < 8.8) advance(w, 1);
       results.push(tower.maxHp - tower.hp);

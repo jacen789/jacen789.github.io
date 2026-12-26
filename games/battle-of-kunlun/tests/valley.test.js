@@ -79,14 +79,14 @@ test('only the footprint at impact counts, rain helps either team and offers no 
     advancePulseKnockback(target, .24, w.mechs, w.structures);
     return target.x - 1400;
   };
-  const dry = push(1050);
+  const dry = push(1100);
   const wet = push(1400);
   assert.ok(wet > dry && dry === 100);
-  Object.assign(p, { x: 1330, y: 1050, frostTimer: 1 });
-  near(push(1050), wet);
+  Object.assign(p, { x: 1330, y: 1100, frostTimer: 1 });
+  near(push(1100), wet);
   assert.ok(isOnWater(w, p));
   p.frostTimer = 0;
-  near(push(1050), dry);
+  near(push(1100), dry);
 });
 
 test('a water-boosted knockback cannot cross a ridge even at a low simulation rate', () => {
@@ -96,7 +96,9 @@ test('a water-boosted knockback cannot cross a ridge even at a low simulation ra
   Object.assign(p, { x: ridge.x, y: target.y - 50, frostTimer: 2 });
   queuePulseKnockback(target, p, 200, 150, p.id, w);
   advancePulseKnockback(target, .24, w.mechs, w.structures);
-  near(target.y, ridge.y - ridge.r - HEAD_R);
+  const dx = ridge.x2 - ridge.x1, dy = ridge.y2 - ridge.y1;
+  const normal = ((ridge.y - target.y) * dx + (target.x - ridge.x) * dy) / Math.hypot(dx, dy);
+  near(normal, ridge.r + HEAD_R);
 });
 
 test('a leap hits on landing exactly once, after a visible window to escape', () => {

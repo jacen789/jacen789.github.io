@@ -7,8 +7,8 @@ export const ARCHER_SOURCE = 14;
 export const CANVAS_W = 1600;
 export const CANVAS_H = 900;
 
-export const APP_VERSION = '159';
-export const ROOM_PROTOCOL = 'kunlun-106';
+export const APP_VERSION = '160';
+export const ROOM_PROTOCOL = 'kunlun-107';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const MOBA_BUFF_CONFIG = Object.freeze({
   wingCdRateMult: 1.25,

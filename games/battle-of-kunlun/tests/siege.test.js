@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   ARENA_NEUTRAL_CAMPS, ARENA_OBSTACLES, ARENA_TURRETS, BEAST_SPACING, HEAD_R,
-  HERO_ROSTER, WORLD_W, WORLD_H, laneHalfWidth,
+  HERO_ROSTER, MECH_BASE_SPEED, WORLD_W, WORLD_H, laneHalfWidth,
 } from '../js/core/constants.js';
 import { canSiegeFrom, lanePoint, laneProjection, onTowerRoad } from '../js/core/lanes.js';
 import { shotEnd, shotOrigin } from '../js/core/skill-targeting.js';
@@ -471,7 +471,7 @@ test('uncontested siege holds a steady shot until a warning, defender, lock or w
 test('automatic retreats escape the outer tower, the overlapping inner tower and the jade behind the parapet', () => {
   // Start beside the diagonal wall, behind the outer tower, just
   // outside the next ring and behind the wall in the jade's range.
-  for (const [x, y, inner] of [[1839, 1139, false], [1737, 1063, false], [1735, 951, false], [2003, 575, true]]) {
+  for (const [x, y, inner, overlap] of [[1839, 1139], [1737, 1063], [1735, 951], [2003, 575, true], [2003, 575, true, true]]) {
     for (const team of [0, 1]) for (const mode of ['follow', 'ai', 'bot']) {
       const w = new SimulationWorld();
       const me = w.startSolo({ heroIdx: 2, team, assist: true, aiEnabled: mode === 'ai' });
@@ -483,6 +483,12 @@ test('automatic retreats escape the outer tower, the overlapping inner tower and
       if (mode === 'follow') w.toggleFollow();
       if (mode === 'bot') me.kind = 'bot';
       if (inner) Object.assign(getTeamTurret(w, 1 - team), { hp: 0, destroyed: true });
+      if (overlap) {
+        // The new defence lines are separate. Also reproduce the old
+        // double lock explicitly to keep testing the harder escape.
+        const jade = w.structures.find(s => s.team !== team && s.kind === 'base');
+        Object.assign(jade, team ? { x: 520, y: 2280 } : { x: 2280, y: 520 });
+      }
       const tower = getTeamTurret(w, 1 - team);
       Object.assign(me, { x: team ? WORLD_W - x : x, y: team ? WORLD_H - y : y, lane: 'mid',
         spawnProtectTimer: 0, skillCooldowns: [99, 99, 99] });
@@ -490,8 +496,8 @@ test('automatic retreats escape the outer tower, the overlapping inner tower and
       const enemy = w.structures.filter(s => !s.destroyed && s.team !== team);
       const threats = () => enemy.filter(s => distance(s, me) <= s.attackRange);
       const initial = threats();
-      const label = [x, y, team, mode].join('/');
-      assert.equal(initial.length, inner ? 2 : 1, label);
+      const label = [x, y, team, mode, overlap ? 'overlap' : 'normal'].join('/');
+      assert.equal(initial.length, overlap ? 2 : 1, label);
       let clear = false;
       for (let n = 0; n < 24 * 4; n++) {
         const { x: px, y: py } = me;
@@ -588,7 +594,14 @@ test('a flank behind intact towers does not cross the outer ring or turn back in
     // When the lane finally opens the wait must not persist.
     Object.assign(outer, { hp: 0, destroyed: true });
     deployFormation(w, team, laneProjection(inner, 'mid', team).along - 140, 'mid');
-    for (let n = 0; n < 24 * 3 && !me.siegeDamage; n++) w.simulate(1 / 24);
+    // Waiting on the wave's side now leaves a longer walk between
+    // defences. Check the departure as well as time to the first hit.
+    const start = distance(me, inner);
+    const travel = Math.max(0, start - inner.attackRange) / MECH_BASE_SPEED;
+    for (let n = 0; n < 24 * (travel + .85) && !me.siegeDamage; n++) {
+      w.simulate(1 / 24);
+      if (n === 11 && !me.siegeDamage) assert.ok(distance(me, inner) < start - 36);
+    }
     assert.ok(me.siegeDamage > 0, [mode, team].join('/'));
   }
 });

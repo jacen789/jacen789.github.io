@@ -160,7 +160,7 @@ test('redesign legacy wording scan finds zero mech/tail/prism/equipment leftover
 test('Square 2800x2800 capsule walls are 180-deg symmetrical and filter normal vs wallPierce/wallPass actions', () => {
   assert.equal(WORLD_W, 2800);
   assert.equal(WORLD_H, 2800);
-  assert.equal(ARENA_OBSTACLES.length, 24);
+  assert.equal(ARENA_OBSTACLES.length, 28);
   for (const obs of ARENA_OBSTACLES) {
     const x1 = obs.x1 ?? obs.x;
     const y1 = obs.y1 ?? obs.y;

@@ -133,13 +133,14 @@ test('every player and fill-in can break concealment by attacking, and hide agai
       w.startMultiplayer({ players, localPlayerId: id, rosterSeed: 33 });
       w.state = 'playing';
       w.obstacles = [];
-      w.bushes = Array.from({ length: 5 }, (_, i) => ({ x: 1200 + 100 * i, y: 1400, r: 45 }));
+      // Keep the five test bushes outside both towers' reveal circles.
+      w.bushes = Array.from({ length: 5 }, (_, i) => ({ x: 1200 + 100 * i, y: 1350 + 25 * i, r: 45 }));
       return w;
     };
     const host = make(0), guest = make(1), sync = new GuestSyncState();
     const file = [0, 0];
     for (const m of host.mechs) Object.assign(m, {
-      x: 1200 + 100 * file[m.team]++, y: m.team === team ? 1730 : 1400, spawnProtectTimer: 0, ghostTimer: 0,
+      x: 1200 + 100 * file[m.team], y: (m.team === team ? 1680 : 1350) + 25 * file[m.team]++, spawnProtectTimer: 0, ghostTimer: 0,
     });
     let size = 0;
     for (const fired of [false, true, false]) {

@@ -18,7 +18,7 @@ const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 export function deployAtTowers(world) {
   // Split the team around the eaves. Both sides use the same formation,
   // rotated 180 degrees. Preserve the pilot's original 110-unit start.
-  const slots = [[-20, Math.sqrt(110 ** 2 - 20 ** 2)], [34, -230], [104, 246]];
+  const slots = [[-20, Math.sqrt(110 ** 2 - 20 ** 2)], [112, -148], [112, 148]];
   const count = [0, 0];
   for (const unit of world.mechs) {
     const [advance, offset] = unit.lane === 'mid' ? slots[count[unit.team]++] : [112, 0];
