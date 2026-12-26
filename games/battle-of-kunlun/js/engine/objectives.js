@@ -92,6 +92,7 @@ export function isBaseShielded(world, team) {
 // Damage alerts and their fade use the same clock on the host and
 // on peers. Only the authoritative simulation can take hit points away.
 export function updateStructureCue(structure, hit, dt = 0) {
+  structure.combatDelay = hit ? 6 : Math.max(0, (structure.combatDelay || 0) - dt);
   structure.hitFlashTimer = hit ? .22 : Math.max(0, (structure.hitFlashTimer || 0) - dt);
   structure.underAttackCd = hit ? 1.8 : Math.max(0, (structure.underAttackCd || 0) - dt);
   if (structure.laserBeamTimer > 0) structure.laserBeamTimer = Math.max(0, structure.laserBeamTimer - dt);
@@ -200,7 +201,6 @@ export function damageStructure(world, struct, amount, attackerId = null, opts =
   const unseal = struct.kind === 'turret' && dmg >= struct.hp && isBaseShielded(world, struct.team);
   struct.hp = Math.max(0, struct.hp - dmg);
   updateStructureCue(struct, true);
-  struct.combatDelay = 6.0;
 
   if (attacker) {
     attacker.combatDelay = Math.max(attacker.combatDelay || 0, 2.0);
@@ -340,7 +340,6 @@ export function stepStructuresAndNeutrals(world, dt) {
       const s = world.structures[i];
       if (!s) continue;
       updateStructureCue(s, false, dt);
-      if (s.combatDelay > 0) s.combatDelay = Math.max(0, s.combatDelay - dt);
       const nextAttack = attackCountdown(s.atkCd, dt);
       s.atkCd = Math.max(0, nextAttack);
       if ((s.heatResetTimer || 0) > 0) {

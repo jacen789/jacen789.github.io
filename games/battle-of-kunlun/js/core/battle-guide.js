@@ -107,17 +107,27 @@ function endangeredTower(structures, team) {
   return target;
 }
 
+// Rank on the grid shared by both peers. Never round actual sight,
+// attacks or steering. Equal distances are common in a two-file wave.
+export function guardDistanceSq(unit, building) {
+  return (Math.round(unit.x) - building.x) ** 2 + (Math.round(unit.y) - building.y) ** 2;
+}
+
 // A wave only calls defenders if a living scout can see it. A scene
 // handed to the HUD has already discarded units behind cover.
-export function visibleJadeWave(world, base) {
+export function visibleApproachingWave(world, building) {
   let nearest = null;
-  let rangeSq = structureSight(base) ** 2;
+  const rangeSq = structureSight(building) ** 2;
+  let best = Infinity;
   for (const unit of world.minions || []) {
-    if (!unit.alive || unit.team === base.team) continue;
-    const d = (unit.x - base.x) ** 2 + (unit.y - base.y) ** 2;
-    if (d > rangeSq || world.hasSight?.(base.team, unit) === false) continue;
-    rangeSq = d;
-    nearest = unit;
+    if (!unit.alive || unit.team === building.team) continue;
+    const d = (unit.x - building.x) ** 2 + (unit.y - building.y) ** 2;
+    if (d > rangeSq || world.hasSight?.(building.team, unit) === false) continue;
+    const rank = guardDistanceSq(unit, building);
+    if (rank < best || (rank === best && unit.serial < nearest.serial)) {
+      best = rank;
+      nearest = unit;
+    }
   }
   return nearest;
 }
@@ -133,7 +143,7 @@ function jadeWarning(structures, base, local, world) {
     if (!world || world.practice || protectsJade(structures, local.team)) return null;
     const invader = world.mechs?.some(m => m.team !== local.team && !m.dead && near(m) &&
       !hiddenFrom(world, m, local.team));
-    if (!invader && !visibleJadeWave(world, base)) return null;
+    if (!invader && !visibleApproachingWave(world, base)) return null;
   }
   const label = world && near(local) ? '守住灵玉' : hit ? '回防灵玉' : '敌近灵玉';
   return { target: base, label, alert: true };

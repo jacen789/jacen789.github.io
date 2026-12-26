@@ -292,6 +292,7 @@ export class GameRenderer {
     const view = {
       // Practice can freeze its simulation while the player aims.
       towerTags: this._towerTags,
+      objectiveVisible: viewState.objectiveVisible,
       terrainPixelScale: zoom * Math.max(this.scaleX, this.scaleY),
       march: this._march, facing: this._facing, preview: teamAngle(plan?.angle, myTeam), cssScale, now: performance.now() / 1000,
       world: field, local: observer, localInBrush: Boolean(local && world.isMechInBush?.(local)),

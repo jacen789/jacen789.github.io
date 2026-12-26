@@ -247,6 +247,9 @@ export class ArenaAI {
       !threats.sniperRays.length && !threats.bossAoes.length &&
       !threats.mineZones.length && !threats.frostZones.length;
     let wait = null;
+    if (Number.isFinite(strat.target?.guardAngle) && uncontested && !steerInfo.danger) {
+      wait = { angle: strat.target.guardAngle, throttle: 0 };
+    }
     if (strat.target?.kind === 'siege_turret' && !crossing && (!steerInfo.danger || uncontested)) {
       const tower = strat.primarySiegeStruct;
       const lead = role === 'warrior' && threats.allies.some(a => a.dist < 280);

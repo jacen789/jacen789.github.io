@@ -23,64 +23,89 @@ import {
 } from '../core/math.js';
 import { phaseThroughAngle } from '../core/skill-targeting.js';
 import { getTeamBase, getTeamTurret } from './objectives.js';
-import { breachedLane, leaveCampToAlly, visibleJadeWave } from '../core/battle-guide.js';
+import { breachedLane, guardDistanceSq, leaveCampToAlly, visibleApproachingWave } from '../core/battle-guide.js';
 import { structureSight } from '../core/team-sight.js';
 import { lanePoint, laneProjection, laneWaypoint, onTowerRoad } from '../core/lanes.js';
 
-// Count manual players only once they are actually defending. A distant
-// human is free to keep pushing and will not receive a movement order.
-function needsDefender(world, base, self, needed) {
-  const distance = p => (p.x - base.x) ** 2 + (p.y - base.y) ** 2;
-  const here = distance(self), radius = structureSight(base) ** 2;
-  for (const ally of world.mechs || []) {
-    if (ally.id === self.id || ally.team !== self.team || ally.dead) continue;
-    const other = distance(ally);
-    const automatic = ally.kind === 'bot' || (ally.kind === 'local' ? world.aiEnabled : ally.aiAuto);
-    const ahead = automatic ? other < here || (other === here && ally.id < self.id) : other <= radius;
-    if (ahead && --needed === 0) return false;
+// Everyone makes the same choice from the visible field. Account for a
+// player already on site before sending a bot. A single defender cannot
+// cover a second pass while the first one still needs them.
+function assignGuards(world, self, building, assigned, count = 1) {
+  const radiusSq = structureSight(building) ** 2;
+  while (count-- > 0) {
+    let chosen = null, least = Infinity;
+    for (const ally of world.mechs || []) {
+      if (ally.team !== self.team || ally.dead || assigned.includes(ally)) continue;
+      if (building.kind === 'turret' && ally.hp <= ally.maxHp * .28) continue;
+      const automatic = ally.kind === 'bot' || (ally.kind === 'local' ? world.aiEnabled : ally.aiAuto);
+      if (!automatic && (ally.x - building.x) ** 2 + (ally.y - building.y) ** 2 > radiusSq) continue;
+      const cost = automatic ? guardDistanceSq(ally, building) : -1;
+      if (!chosen || cost < least || (cost === least && ally.id < chosen.id)) {
+        chosen = ally;
+        least = cost;
+      }
+    }
+    if (!chosen) break;
+    assigned.push(chosen);
+    if (chosen.id === self.id) return true;
   }
-  return true;
+  return false;
 }
 
-function defendJade(world, base, self, enemies, consider) {
+function defendJade(world, base, self, enemies, assigned, consider) {
   const hit = base.combatDelay > 0 || base.underAttackCd > 0;
+  const exposed = !world.practice && breachedLane(world.structures, self.team);
+  if (!world.practice && !exposed && !hit) return;
   const radius = structureSight(base);
-  const approach = hit ? 760 : 650;
+  const wounded = exposed && base.hp <= base.maxHp * .25;
+  const approach = world.practice ? (hit ? 760 : 650) : wounded ? 650 : radius;
   let nearest = null, gap = approach, attackers = 0;
-  // Perception has already removed enemies hidden by distance, walls
-  // and brush. Never consult the unfiltered enemy roster here.
+  // Perception already removed enemies hidden by distance, walls or brush.
   for (const enemy of enemies) {
     const d = Math.hypot(enemy.x - base.x, enemy.y - base.y);
-    if (d >= approach) continue;
+    if (d > approach) continue;
     attackers++;
-    if (d < gap) {
+    if (!nearest || d < gap) {
       nearest = enemy;
       gap = d;
     }
   }
-  const exposed = !world.practice && breachedLane(world.structures, self.team);
-  const wave = exposed && visibleJadeWave(world, base);
-  if (!nearest && !wave && !hit) return;
-  const closing = nearest && gap <= radius;
-  const target = closing ? nearest : wave || nearest || base;
+  const wave = exposed && visibleApproachingWave(world, base);
+  if (!nearest && !wave && !hit && !wounded) return;
+  const needed = nearest ? attackers + (wave || hit ? 1 : 0) : 1;
+  if (!world.practice && !assignGuards(world, self, base, assigned, needed)) return;
+  const watch = !nearest && !wave && !hit;
+  const target = watch ? lanePoint(exposed, self.team, base.attackRange * .65) : nearest || wave || base;
   const dist = Math.hypot(target.x - self.x, target.y - self.y);
-  const label = target === base ? (dist > radius ? '赶回高地' : '驻守高地')
+  const label = (watch || target === base) ? (dist > radius ? '赶回高地' : '驻守高地')
     : target === wave ? '清理兵线' : '拦截来敌';
-  let score = nearest
+  const score = nearest
     ? (hit ? 2250 : 1850) - dist * .25 + (650 - Math.min(650, gap)) * .65
     : 1820 - dist * .22;
-  if (exposed && (closing || wave || hit)) {
-    // A wave by itself needs only one guard. A hero with a wave or
-    // already hitting the jade merits an extra defender. Keep the
-    // priority just above a five-player boss fight (at most 1885).
-    const needed = nearest ? attackers + (wave || hit ? 1 : 0) : 1;
-    if (needsDefender(world, base, self, needed)) score = Math.max(score, 1910);
-    else if (!nearest) return;
-    // Beyond the approach, let additional allies finish a siege or a
-    // contested boss instead of dropping everything for a lone scout.
-    else if (attackers === 1 && dist > approach) score = Math.min(score, 1500);
+  consider({
+    x: target.x, y: target.y, dist, kind: 'defend_base', label,
+    guardAngle: watch && dist <= HEAD_R * 2 ? Math.atan2(target.y - base.y, target.x - base.x) : null,
+  }, world.practice ? score : 1910);
+}
+
+function defendInner(world, self, assigned, consider) {
+  const structures = world.structures || [];
+  for (const tower of structures) {
+    if (tower.team !== self.team || tower.role !== 'inner' || tower.destroyed || !(tower.hp > 0)) continue;
+    const outer = structures.find(s => s.role === 'outer' && s.team === tower.team && s.lane === tower.lane);
+    if (outer && !outer.destroyed) continue;
+    const wave = visibleApproachingWave(world, tower);
+    if (!wave && !(tower.underAttackCd > 0 || outer?.combatDelay > 0)) continue;
+    if (!assignGuards(world, self, tower, assigned)) continue;
+    // A breached gate tells us where to regroup, never where an unseen
+    // enemy went. The jade and the tower beat even a contested boss.
+    const target = wave || tower;
+    consider({
+      x: target.x, y: target.y, dist: Math.hypot(self.x - target.x, self.y - target.y),
+      kind: 'defend_tower', label: '回防' + laneName(tower.lane, self.team),
+    }, 1900);
+    return;
   }
-  consider({ x: target.x, y: target.y, dist, kind: 'defend_base', label }, score);
 }
 
 export function selectStrategicTarget(snapshot, self, threats, botState, findWallDetour, allowNavCache = false) {
@@ -127,7 +152,9 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
     }
   }
 
-  if (myBase && !myBase.destroyed) defendJade(snapshot, myBase, self, enemies, consider);
+  const assigned = [];
+  if (myBase && !myBase.destroyed) defendJade(snapshot, myBase, self, enemies, assigned, consider);
+  if (!snapshot.practice && selfHpPct > .28 && !assigned.includes(self)) defendInner(snapshot, self, assigned, consider);
 
   const myFountain = ARENA_FOUNTAINS?.[selfTeam];
   const retreatHp = stance === 'aggressive' ? 0.24 : stance === 'defensive' ? 0.46 : 0.32;
@@ -171,7 +198,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   }
   const lane = escort?.lane || self.lane || 'mid';
   const defend = getTeamTurret(snapshot, selfTeam, lane);
-  if (defend?.underAttackCd > 0 && selfHpPct > .28) {
+  if (defend?.underAttackCd > 0 && (snapshot.practice || defend.role !== 'inner') && selfHpPct > .28) {
     const gap = Math.hypot(hx - defend.x, hy - defend.y);
     consider({ x: defend.x, y: defend.y, dist: gap, kind: 'defend_tower', label: '回防' + laneName(lane, selfTeam) },
       1540 - gap * .32);

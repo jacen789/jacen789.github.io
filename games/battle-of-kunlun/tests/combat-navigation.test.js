@@ -511,6 +511,127 @@ test('sound engine exposes playback status and HUD names level and experience', 
   assert.equal(hudCode.includes('<span>长</span>'), false);
 });
 
+function flankAlarm(team) {
+  const w = new SimulationWorld();
+  w.startSolo({ heroIdx: 8, team, rosterSeed: 155, aiEnabled: true });
+  const position = (x, y) => team ? { x: WORLD_W - x, y: WORLD_H - y } : { x, y };
+  const defenders = w.mechs.filter(m => m.team === team);
+  const scout = w.mechs.find(m => m.team !== team);
+  w.mechs = [...defenders, scout];
+  w.neutrals = [];
+  w.minions = [];
+  for (const m of w.mechs) Object.assign(m, { spawnProtectTimer: 0, ghostTimer: 0, shieldTimer: 0 });
+  for (const [i, m] of defenders.entries()) Object.assign(m, position(1400 + i * 90, 1400 - i * 90));
+  const outer = getTeamTurret(w, team);
+  Object.assign(outer, { hp: 0, destroyed: true });
+  const inner = getTeamTurret(w, team);
+  const plan = m => w.ai.decideForMech(w, m).target;
+  const guards = kind => defenders.filter(m => !m.dead && (m.kind === 'bot' || w.aiEnabled) &&
+    plan(m)?.kind === kind);
+  return { w, outer, inner, defenders, scout, position, plan, guards };
+}
+
+test('a scout on the far edge of an inner tower does not recall five heroes to a shielded jade', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const { w, inner, defenders, scout, position, plan, guards } = flankAlarm(team);
+    Object.assign(scout, position(830, 1970));
+    assert.ok(w.hasSight(team, scout));
+    assert.deepEqual(guards('defend_base'), []);
+    inner.underAttackCd = 1;
+    assert.deepEqual(guards('defend_base'), []);
+    assert.deepEqual(guards('defend_tower'), [defenders[0]]);
+    assert.equal(plan(defenders[0]).label, '回防中路');
+    Object.assign(inner, { hp: 0, destroyed: true });
+    assert.deepEqual(guards('defend_base'), []);
+    Object.assign(scout, position(540, 2260));
+    assert.deepEqual(guards('defend_base'), defenders.slice(0, 1));
+    getTeamBase(w, team).underAttackCd = 1;
+    assert.deepEqual(guards('defend_base'), defenders.slice(0, 2));
+  }
+});
+
+test('the next tower draws one fit guard at the breach, then only for seen soldiers or an actual hit', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const { w, inner, outer, defenders, position, plan, guards } = flankAlarm(team);
+    const [player, next, reserve] = defenders;
+    const sent = () => guards('defend_tower');
+    outer.combatDelay = 5;
+    assert.deepEqual(sent(), [player]);
+    w.aiEnabled = false;
+    assert.deepEqual(sent(), [next]);
+    next.hp = next.maxHp * .15;
+    assert.deepEqual(sent(), [reserve]);
+    Object.assign(player, position(700, 2100));
+    assert.deepEqual(sent(), []);
+    player.dead = true;
+    outer.combatDelay = 0;
+    assert.deepEqual(sent(), []);
+    const soldier = { ...position(946, 1854), alive: true, team: 1 - team, lane: 'mid', kind: 'minion', r: 15 };
+    w.minions = [soldier];
+    assert.deepEqual(sent(), [reserve]);
+    assert.equal(plan(reserve).x, soldier.x);
+    const a = position(866, 1810), b = position(866, 2050);
+    w.obstacles = [{ x1: a.x, y1: a.y, x2: b.x, y2: b.y, r: 23 }];
+    assert.equal(w.hasSight(team, soldier), false);
+    assert.deepEqual(sent(), []);
+    inner.underAttackCd = 1;
+    assert.deepEqual(sent(), [reserve]);
+    assert.equal(plan(reserve).x, inner.x);
+    assert.equal(plan(reserve).y, inner.y);
+  }
+});
+
+test('simultaneous attacks on both flanks do not claim the same guard, even during a jade alarm', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const { w, inner, defenders, scout, position, plan, guards } = flankAlarm(team);
+    // One defender is closest to both towers.
+    defenders.forEach((m, i) => Object.assign(m, position(537 + 220 * i, 2280 - 220 * i)));
+    for (const tower of w.structures) {
+      if (tower.team !== team || tower.kind !== 'turret' || tower.lane === 'mid') continue;
+      if (tower.role === 'outer') Object.assign(tower, { hp: 0, destroyed: true });
+      else tower.underAttackCd = 1;
+    }
+    const postings = () => guards('defend_tower').map(m => plan(m).label).sort();
+    assert.deepEqual(postings(), ['回防上路', '回防下路']);
+    Object.assign(inner, { hp: 0, destroyed: true });
+    Object.assign(scout, position(620, 2170));
+    getTeamBase(w, team).underAttackCd = 1;
+    assert.deepEqual(guards('defend_base'), defenders.slice(0, 2));
+    assert.deepEqual(postings(), ['回防上路', '回防下路']);
+    assert.equal(defenders.filter(m => !plan(m).kind.startsWith('defend')).length, 1);
+  }
+});
+
+test('a wounded exposed jade keeps one lookout on the broken road without chasing hidden enemies', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const { w, inner, defenders, scout, position, plan, guards } = flankAlarm(team);
+    const [pilot, other] = defenders;
+    const home = getTeamBase(w, team);
+    home.hp = home.maxHp / 4;
+    assert.deepEqual(guards('defend_base'), []);
+    Object.assign(inner, { destroyed: true, hp: 0 });
+    assert.deepEqual(guards('defend_base'), [pilot]);
+    const watch = plan(pilot);
+    assert.equal(watch.label, '赶回高地');
+    Object.assign(pilot, { x: watch.x, y: watch.y });
+    const intent = () => w.ai.decideForMech(w, pilot);
+    assert.equal(intent().reason, '驻守高地');
+    assert.equal(intent().throttle, 0);
+    Object.assign(scout, position(818, 1982));
+    w.bushes = [{ ...position(818, 1982), r: 55 }];
+    assert.equal(plan(pilot).label, '驻守高地');
+    scout.brushExposed = true;
+    assert.equal(plan(pilot).label, '拦截来敌');
+    scout.dead = true;
+    w.aiEnabled = false;
+    assert.deepEqual(guards('defend_base'), []);
+    pilot.dead = true;
+    assert.deepEqual(guards('defend_base'), [other]);
+    home.hp++;
+    assert.deepEqual(guards('defend_base'), []);
+  }
+});
+
 function threatenedJade(team) {
   const w = new SimulationWorld();
   w.startSolo({ heroIdx: 8, team, rosterSeed: 155, aiEnabled: true });

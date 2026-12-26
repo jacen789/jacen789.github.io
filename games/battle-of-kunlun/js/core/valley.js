@@ -131,6 +131,7 @@ export function resolveObstacleCollision(mech, obstacles = ARENA_OBSTACLES, { fo
   const minB = HEAD_R + 6;
   const maxX = WORLD_W - minB;
   const maxY = WORLD_H - minB;
+  let lastX = 0, lastY = 0;
   for (let pass = 0; pass < 2; pass++) {
     let passAdjusted = false;
     for (let i = 0; i < obstacles.length; i++) {
@@ -145,7 +146,7 @@ export function resolveObstacleCollision(mech, obstacles = ARENA_OBSTACLES, { fo
       const dx = mech.x - pt.x;
       const dy = mech.y - pt.y;
       const d2 = dx * dx + dy * dy;
-      if (d2 < minD * minD) {
+      if (d2 + 1e-8 < minD * minD) {
         const dist = Math.sqrt(d2);
         let nx = 1;
         let ny = 0;
@@ -161,8 +162,20 @@ export function resolveObstacleCollision(mech, obstacles = ARENA_OBSTACLES, { fo
             ny = sx / sl;
           }
         }
-        mech.x = clamp(pt.x + nx * minD, minB, maxX);
-        mech.y = clamp(pt.y + ny * minD, minB, maxY);
+        // If the next push would undo a contact, slide along its tangent.
+        // Two opposing faces near a joint would otherwise push back and
+        // forth. Avoid amplifying a near-parallel, degenerate contact.
+        const dot = nx * lastX + ny * lastY;
+        if (dot < 0 && dot > -.95) {
+          const stride = (minD - dist) / (1 - dot * dot);
+          mech.x = clamp(mech.x + (nx - dot * lastX) * stride, minB, maxX);
+          mech.y = clamp(mech.y + (ny - dot * lastY) * stride, minB, maxY);
+        } else {
+          mech.x = clamp(pt.x + nx * minD, minB, maxX);
+          mech.y = clamp(pt.y + ny * minD, minB, maxY);
+        }
+        lastX = nx;
+        lastY = ny;
         adjusted = true;
         passAdjusted = true;
       }

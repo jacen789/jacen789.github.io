@@ -25,7 +25,7 @@ import { performBasicAttack } from '../js/engine/basic-attack.js';
 import { stepBarrageArrows } from '../js/engine/projectiles.js';
 import { damageMech, handleMechDeath } from '../js/engine/combat.js';
 import { onTowerRoad } from '../js/core/lanes.js';
-import { drawObjectiveTag, drawTowerReach } from '../js/render/structures.js';
+import { drawObjectiveTag, drawStructure, drawTowerLock, drawTowerReach } from '../js/render/structures.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 import { drawAimGuides } from '../js/render/effects.js';
 import { drawCameraPeekBadge, drawStatusPanel, layoutStatusPanel, drawThumbZoneAlerts } from '../js/render/overlay.js';
@@ -741,6 +741,36 @@ test('damageMech accumulates dmgRec and handleMechDeath builds 100%-sum deathBre
   assert.ok(combinedText.includes('兵/塔/野' + envPct + '%'));
   for (const c of fillTextCalls) {
     assert.ok(c.x > 0 && c.x < CANVAS_W && c.y > 0 && c.y < CANVAS_H);
+  }
+});
+
+test('tower locks survive a narrow camera and leave room for armour when the HUD already warns', t => {
+  const w = new SimulationWorld();
+  const local = w.startSolo({ team: TEAM_BLUE });
+  const tower = w.structures.find(t => t.kind === 'turret' && t.team !== local.team);
+  Object.assign(local, { x: tower.x - 120, y: tower.y + 120 });
+  const view = { local, time: 1, visible: [local], team: local.team, world: w, tags: [] };
+  const { ctx, strokeCalls } = createFakeCtx();
+  drawTowerLock(ctx, tower, view);
+  assert.equal(strokeCalls.length, 0);
+  tower.lockedTargetId = local.id;
+  for (const cssScale of [.25, .36, .55, 1]) {
+    strokeCalls.length = 0;
+    drawTowerLock(ctx, tower, { ...view, cssScale });
+    const [edge, core] = strokeCalls;
+    assert.notEqual(edge.strokeStyle, core.strokeStyle);
+    assert.ok(edge.lineWidth > core.lineWidth && core.lineWidth * cssScale >= 1.8);
+  }
+  const saved = globalThis.document;
+  globalThis.document = { createElement: () => ({ getContext: () => createFakeCtx().ctx }) };
+  t.after(() => { globalThis.document = saved; });
+  ctx.drawImage = () => {};
+  for (const objectiveVisible of [true, false]) {
+    view.tags.length = 0;
+    tower.waveActive = true;
+    drawStructure(ctx, tower, { ...view, objectiveVisible });
+    assert.equal(view.tags[0].compactTitle, objectiveVisible ? '破甲' : '锁定你');
+    assert.equal(view.tags[0].value, tower.maxHp);
   }
 });
 

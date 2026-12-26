@@ -814,6 +814,7 @@ export class BattleOfKunlunApp {
       topBarClearance: this.getTopBarClearance(),
       hudLayout: this._hudLayout,
       inlineSiege: this.hud.inlineSiege,
+      objectiveVisible: this.hud.objectiveVisible,
       joyOrigin: this.input?.joyOrigin,
       tacticalMap: this.hud.leaderboardExpanded ? this.hud.elTacticalMap : null,
       touchAiming: this._touchAiming,

@@ -844,7 +844,7 @@ test('MOBA AI defends threatened Base first and routes around capsule walls', ()
   const invader = world.mechs.find((s) => s.team === TEAM_RED);
   assert.ok(blueBase && invader);
 
-  // Threaten Blue Base -> AI prioritizes Base defense over drifting off
+  // Two nearby defenders can answer this one attacker without pulling a third from midfield.
   invader.x = blueBase.x + 120;
   invader.y = blueBase.y - 110;
   invader.dead = false;
@@ -852,6 +852,11 @@ test('MOBA AI defends threatened Base first and routes around capsule walls', ()
   local.x = 1200;
   local.y = 1600;
   local.hp = local.maxHp;
+  const nearby = world.mechs.filter(m => m.team === TEAM_BLUE && m !== local);
+  const defending = m => world.ai.decideForMech(world, m).target.kind === 'defend_base';
+  assert.equal(nearby.filter(defending).length, 2);
+  assert.equal(defending(local), false);
+  for (const ally of nearby) ally.dead = true;
   const defPlan = world.ai.decideForMech(world, local, { recomputeSteer: true });
   assert.equal(defPlan.target.kind, 'defend_base');
   assert.equal(defPlan.target.x, invader.x);

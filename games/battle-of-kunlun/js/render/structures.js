@@ -51,16 +51,22 @@ export function drawTowerReach(ctx, s, view) {
 
 // Draw above the eaves. From below, an entire short lock line would
 // otherwise disappear under the roof just when the player needs to retreat.
-export function drawTowerLock(ctx, s, { local, time }) {
+export function drawTowerLock(ctx, s, { local, time, cssScale = 1 }) {
   if (!local || local.dead || s.lockedTargetId !== local.id) return;
   ctx.save();
-  ctx.lineWidth = 3;
-  ctx.strokeStyle = '#ff634d';
-  ctx.setLineDash([11, 9]);
-  ctx.lineDashOffset = -time * 62;
+  // Keep the dashes legible across the roof, the road and both banks.
+  const width = Math.min(8, Math.max(2.6, 1.95 / cssScale));
+  ctx.lineCap = 'round';
+  ctx.setLineDash([width * 2.7, width * 2.5]);
+  ctx.lineDashOffset = -time * width * 12;
   ctx.beginPath();
   ctx.moveTo(s.x, s.y - beaconHeight(s) / GROUND_SCALE);
   ctx.lineTo(local.x, local.y - 14 / GROUND_SCALE);
+  ctx.strokeStyle = '#381223eb';
+  ctx.lineWidth = width * 1.86;
+  ctx.stroke();
+  ctx.strokeStyle = '#ff7456';
+  ctx.lineWidth = width;
   ctx.stroke();
   ctx.setLineDash([]);
   ctx.translate(local.x, local.y);
@@ -187,14 +193,16 @@ export function drawStructure(ctx, s, view) {
     const shielded = base && view.towers[s.team];
     const locked = red && s.lockedTargetId != null && s.lockedTargetId === view.local?.id;
     const armour = exposed ? '破甲' : !base && isTankingTower(view.world, s) ? '有甲' : '';
-    const title = locked ? '锁定你' : base ? shielded ? '灵玉 · 有盾' : '灵玉'
+    // The jade has no separate tower-lock instruction in the HUD.
+    const showLock = locked && (base || !view.objectiveVisible);
+    const title = showLock ? '锁定你' : base ? shielded ? '灵玉 · 有盾' : '灵玉'
       : armour ? s.name + ' · ' + armour : s.name;
     const quietAlly = !red && view.crowded && !view.local?.dead && !view.world._camPeek?.active &&
       s.hp >= s.maxHp && !(s.underAttackCd > 0);
     if (!s.obscured && (locked || exposed || s.laserBeamTimer > 0 || (!quietAlly && showHealth(view, s)))) {
       tags.push({
         target: s, title, color, y: base ? -151 : y - 34, large: base || exposed, exposed,
-        compactTitle: !locked && armour ? armour : title, value: Math.ceil(s.hp),
+        compactTitle: !showLock && armour ? armour : title, value: Math.ceil(s.hp),
       });
     }
   }

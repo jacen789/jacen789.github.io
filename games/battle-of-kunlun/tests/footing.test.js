@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { BEAST_SPACING, HEAD_R, HERO_ROSTER, WORLD_W, WORLD_H } from '../js/core/constants.js';
+import { ARENA_OBSTACLES, BEAST_SPACING, HEAD_R, HERO_ROSTER, WORLD_W, WORLD_H } from '../js/core/constants.js';
 import { fitToArena, settleFooting, slideStride } from '../js/core/footing.js';
-import { dashEnd, holdsGround, predictKnockback, stopAtBody } from '../js/core/valley.js';
+import { pointToSegmentDistSq } from '../js/core/math.js';
+import { dashEnd, holdsGround, predictKnockback, resolveObstacleCollision, stopAtBody } from '../js/core/valley.js';
 import { createPracticeWorld, placePracticeTarget } from '../js/engine/practice.js';
 import { advancePulseKnockback, createMech, queuePulseKnockback } from '../js/engine/unit.js';
 import { checkGraze, resolveMechCollision } from '../js/engine/damage.js';
@@ -38,6 +39,31 @@ function duel(role, side = 0, separation = 130) {
   const cast = slot => assert.equal(activateHeroSkill(w, a, slot, angle), true);
   return { a, b, w, sign, angle, cast };
 }
+
+test('a landing at either shoulder of the middle road clears both walls in a single step', () => {
+  const clear = (p, wall) => Math.sqrt(pointToSegmentDistSq(p.x, p.y,
+    wall.x1, wall.y1, wall.x2, wall.y2)) - HEAD_R - wall.r;
+  for (const swap of [false, true]) for (const flip of [false, true]) {
+    // The fish can cross the two connected ridges in flight. Standing
+    // at their joint used to leave one foot inside the other wall.
+    const mirror = (x, y) => {
+      if (swap) [x, y] = [y, x];
+      return flip ? { x: WORLD_W - x, y: WORLD_H - y } : { x, y };
+    };
+    for (const p of [mirror(1977.86, 1504.2), mirror(1980, 1500), mirror(1982, 1488)]) {
+      const start = { ...p };
+      Object.assign(p, { dashTimer: .05, dashWallPass: true });
+      assert.equal(resolveObstacleCollision(p), false);
+      p.dashTimer = 0;
+      assert.ok(resolveObstacleCollision(p));
+      assert.ok(distance(start, p) < 32);
+      assert.ok(ARENA_OBSTACLES.every(wall => clear(p, wall) >= -.001));
+      const foot = { ...p };
+      resolveObstacleCollision(p);
+      near(distance(foot, p), 0);
+    }
+  }
+});
 
 test('a graze needs a real side step, then separation and a new approach', () => {
   const { a, b, w } = duel('shield', 0, BEAST_SPACING);

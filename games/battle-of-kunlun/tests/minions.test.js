@@ -6,7 +6,7 @@ import { lineBlockedByWalls } from '../js/core/math.js';
 import { isMechIntangible } from '../js/core/skill-targeting.js';
 import { stepMechSkillTimers } from '../js/engine/skills.js';
 import { hasSiegeWave, isTankingTower, lockHeat, needsTowerShield, siegeHint, towerShotDue } from '../js/core/siege.js';
-import { battleGoal, protectsJade } from '../js/core/battle-guide.js';
+import { battleGoal, protectsJade, visibleApproachingWave } from '../js/core/battle-guide.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { damageFieldTarget, damageStructure, stepStructuresAndNeutrals, getTeamBase, getTeamTurret } from '../js/engine/objectives.js';
 import { stepBarrageArrows } from '../js/engine/projectiles.js';
@@ -472,6 +472,75 @@ test('a guest turtle can take the first shot on its shell without losing the loc
     assert.equal(hit(), 35, 'the opening outlasts the brief shell recovery');
     target.spawnProtectTimer = 1;
     assert.equal(hit(), 0);
+  }
+});
+
+test('a guest and host both send a guard to the second tower, and stand down after a quiet pass', () => {
+  const players = [{ id: 0, heroIdx: 4, team: 0 }, { id: 1, heroIdx: 8, team: 1 }];
+  const [host, guest] = players.map(({ id }) => {
+    const w = new SimulationWorld();
+    w.startMultiplayer({ players, localPlayerId: id });
+    return w;
+  });
+  const sync = new GuestSyncState();
+  const outer = getTeamTurret(host, 1);
+  const guard = host.getHumanMech(1);
+  guard.aiAuto = true;
+  guest.aiEnabled = true;
+  deployFormation(host, 0, laneProjection(outer, 'mid', 0).along - 80);
+  assert.ok(damageStructure(host, outer, 5000, null, { ownerTeam: 0 }).destroyed);
+  host.minions = [];
+  const inner = getTeamTurret(host, 1);
+  assert.equal(inner.role, 'inner');
+  Object.assign(guard, { x: inner.x + 80, y: inner.y - 80 });
+  for (let tick = 0; tick <= 28; tick++) {
+    if (tick) {
+      host.simTime += .25;
+      stepStructuresAndNeutrals(host, .25);
+    }
+    const opts = { includeSlow: tick % 3 === 0 };
+    const world = encodeWorldSnapshot(host, opts, 1);
+    const copy = decodeStateBin(encodeStateBin({ meta: { round: 1, tick }, world }, opts)).world;
+    assert.ok(validWorld(copy));
+    sync.applyWorldToSimulation(guest, copy, { localId: 1, dt: .25 });
+    if (tick !== 0 && tick !== 12 && tick !== 28) continue;
+    for (const w of [host, guest]) {
+      const goal = w.ai.decideForMech(w, w.getHumanMech(1)).target;
+      assert.equal(goal.kind === 'defend_tower', tick !== 28);
+      if (tick !== 28) assert.deepEqual([goal.x, goal.y], [inner.x, inner.y]);
+    }
+  }
+});
+
+test('a guard follows the same front soldier after rounding a mirrored formation for the guest', () => {
+  for (const team of [0, 1]) {
+    const players = [{ id: 0, heroIdx: 13, team: 1 - team }, { id: 1, heroIdx: 1, team }];
+    const [host, guest] = players.map(({ id }) => {
+      const w = new SimulationWorld();
+      w.startMultiplayer({ players, localPlayerId: id });
+      return w;
+    });
+    const outer = getTeamTurret(host, team);
+    Object.assign(outer, { destroyed: true, hp: 0 });
+    const tower = getTeamTurret(host, team);
+    const advance = laneProjection(tower, 'mid', 1 - team).along;
+    const sync = new GuestSyncState();
+    for (const [tick, gap] of [205, 184, 175, 115].entries()) {
+      host.minions = [];
+      deployFormation(host, 1 - team, advance - gap);
+      const opts = { includeSlow: tick % 2 === 0 };
+      const world = encodeWorldSnapshot(host, opts, 1);
+      const copy = decodeStateBin(encodeStateBin({ meta: { round: 1, tick }, world }, opts)).world;
+      sync.applyWorldToSimulation(guest, copy, { localId: 1, dt: .05 });
+      const lead = w => visibleApproachingWave(w, getTeamTurret(w, team));
+      const defender = lead(host);
+      assert.equal(defender.ranged, false);
+      assert.equal(lead(guest).serial, defender.serial);
+      guest.minions.reverse();
+      assert.equal(lead(guest).serial, defender.serial);
+      defender.alive = false;
+      assert.notEqual(lead(host).serial, defender.serial);
+    }
   }
 });
 
