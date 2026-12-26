@@ -343,6 +343,32 @@ function skip(ctx, sw, t, quiet) {
   }
 }
 
+// A thrown stone settles into the bank. Only the loose soil rises.
+// Leave the stone visible in reduced motion without a second flight.
+function grit(ctx, sw, t, quiet) {
+  const sink = quiet ? 1 : Math.min(1, t * 5);
+  ctx.save();
+  ctx.translate(0, -7 * (1 - sink) * rise);
+  polygon(ctx, [-13,-1, -6,-9, 6,-8, 12,0, 4,6, -9,4], '#374247', '#442f26', 3);
+  polygon(ctx, [-10,-3, -6,-9, 6,-8, 9,-4, -4,-1], '#b6c4b2');
+  ctx.restore();
+  polygon(ctx, [-18,4, -8,0, 0,4, 13,-1, 19,5, 2,10], '#b67c47', '#69432c', 1.8);
+  polygon(ctx, [-16,4, -8,0, 0,4, 13,-1, 6,5, -6,6], sw.color);
+  if (quiet) return;
+  for (const side of [-1, 1]) {
+    const s = Math.min(1, t * (side < 0 ? 1.22 : 1.08));
+    const lift = 4 * s * (1 - s) * rise;
+    const x = 7 + s * (sw.maxRadius - 7);
+    const y = -(side < 0 ? 21 : 30) * lift;
+    ctx.save();
+    ctx.scale(side, 1);
+    polygon(ctx, [x-6,y, x-1,y-7, x+6,y-2, x+4,y+5, x-4,y+4], '#dda65f', '#593924', 2);
+    polygon(ctx, [x-6,y, x-1,y-7, x+6,y-2, x-1,y-2], sw.color);
+    disk(ctx, x * .61, y * 1.32 - 4, 2, sw.color);
+    ctx.restore();
+  }
+}
+
 // On the third and later tower shots the carapace parts the flame.
 function shellHeat(ctx, sw, t, quiet) {
   const f = Math.sin(t * Math.PI);
@@ -365,7 +391,7 @@ function shellHeat(ctx, sw, t, quiet) {
 
 const marks = new Map([
   ...spellBursts,
-  ['skip', skip], ['shellHeat', shellHeat],
+  ['skip', skip], ['grit', grit], ['shellHeat', shellHeat],
   ['fizzle', waterSpark], ['spark', waterSpark],
   ['flood', surge], ['flood_q', surge], ['flood_e', surge],
   ['warden', carapace], ['warden_e', carapace],
@@ -375,10 +401,12 @@ const marks = new Map([
   ['gold', song], ['heal', song], ['scale', scales],
 ]);
 
+const raisedMarks = new Set(['shellHeat', 'skip', 'grit']);
+
 export function drawShockwaves(ctx, waves, view, raised) {
   const drawn = [];
   for (const sw of waves) {
-    if (raised !== undefined && (sw.style === 'shellHeat' || sw.style === 'skip') !== raised) continue;
+    if (raised !== undefined && raisedMarks.has(sw.style) !== raised) continue;
     if (!view.inView(sw.x, sw.y, Math.max(275, sw.maxRadius))) continue;
     const mark = marks.get(sw.style);
     if (!mark && view.crowded) continue;

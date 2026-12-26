@@ -1,7 +1,7 @@
-import { HEAD_R } from '../core/constants.js';
+import { HEAD_R, STONE_SKIP_SPEED } from '../core/constants.js';
 import { canSiegeFrom } from '../core/lanes.js';
 import { rayCircleEntry } from '../core/math.js';
-import { isOnWater } from '../core/valley.js';
+import { isOnWater, zoneContains } from '../core/valley.js';
 import { isMechIntangible, shotEnd } from '../core/skill-targeting.js';
 import { emitShockwave } from './world-vfx.js';
 import { damageMech } from './damage.js';
@@ -80,16 +80,23 @@ export function advanceLaneStone(world, stone, dt) {
     const contact = flyLaneStone(world, stone, step);
     if (contact) return contact;
     if (step < left) return null;
-    if (stone.skipped || stone.hitsWall || stone.dist + .01 < stone.maxRange ||
-        !isOnWater(world, stone)) return { blockedBy: null };
-    // Take the surface at the instant of landing. A rainstorm that
-    // has ended and a newly dry bank must not cause a skip.
+    if (stone.skipped || stone.hitsWall || stone.dist + .01 < stone.maxRange) {
+      return { blockedBy: null };
+    }
+    // Read the surface on arrival. A raised bank catches the stone even
+    // in rain. A miss on ordinary dry ground needs no extra effect.
+    if (!isOnWater(world, stone)) {
+      if (world.zones.some(z => z.kind === 'bank' && zoneContains(z, stone))) {
+        emitShockwave(world, stone.x, stone.y, 31, '#ffe2a0', 'grit', { rot: 0 });
+      }
+      return { blockedBy: null };
+    }
     emitShockwave(world, stone.x, stone.y, 37, '#b7fff6', 'skip');
     dt = Math.max(0, dt - step / stone.speed);
     stone.skipped = true;
     stone.dist = 0;
     stone.maxRange = 102;
-    stone.speed = 510;
+    stone.speed = STONE_SKIP_SPEED;
     stone.stopDist = null;
     if (dt <= 1e-8) return null;
   }

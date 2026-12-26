@@ -1,7 +1,7 @@
 import { hiddenFrom } from './team-sight.js';
 // Orthographic camera. The terrain and the rigged actors use
 // the same angle. Only the x/y footprint participates in collisions.
-import { ARENA_BASES, ARENA_FOUNTAINS, ARENA_OBSTACLES, BEAST_SPACING, HEAD_R, SKILL_CONFIG, STONE_SOURCE, TEAM_RED, WORLD_W, WORLD_H, VALLEY_MARGIN, isInRiver } from './constants.js';
+import { ARENA_BASES, ARENA_FOUNTAINS, ARENA_OBSTACLES, BEAST_SPACING, HEAD_R, SKILL_CONFIG, STONE_SOURCE, STONE_SPEED, STONE_SKIP_SPEED, TEAM_RED, WORLD_W, WORLD_H, VALLEY_MARGIN, isInRiver } from './constants.js';
 import { clamp, closestPointOnSegment, lineBlockedByWalls, normalizeAngle, pointToSegmentDistSq, raycastWallHit } from './math.js';
 import { getMechTier } from './roster.js';
 
@@ -321,8 +321,8 @@ export function projectileHeight(shot) {
     // Throw from the raised hand. A short skip starts and ends on
     // the surface and has a lower apex under the same gravity.
     const release = shot.skipped ? 7 : 39;
-    const seconds = (shot.maxRange || 0) / (shot.speed || 740);
-    return release * (1 - t) + 7 * t + 2160 * seconds * seconds * t * (1 - t);
+    const seconds = (shot.maxRange || 0) / (shot.speed || (shot.skipped ? STONE_SKIP_SPEED : STONE_SPEED));
+    return release * (1 - t) + 7 * t + 960 * seconds * seconds * t * (1 - t);
   }
   const rise = shot.style === 'fireball' ? 98 : shot.wallPierce ? 46 : shot.style === 'claw' ? 5 : 16;
   return 24 + rise * 4 * t * (1 - t);

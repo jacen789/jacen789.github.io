@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { LANES } from '../js/core/constants.js';
+import { HEAD_R, LANES } from '../js/core/constants.js';
 import { laneLength, lanePoint, laneProjection } from '../js/core/lanes.js';
 import { damageMinion, deployFormation, stepLane } from '../js/engine/minions.js';
 import { stepBarrageArrows } from '../js/engine/projectiles.js';
@@ -26,20 +26,30 @@ function setup(team, lane = 'mid') {
   return { w, enemy, front, other, bow, place, step };
 }
 
+// These targets stand still. Check the frame before contact as well
+// as the first frame that reaches the target's footprint.
+function framesToContact(shot, radius) {
+  return Math.ceil(60 * (shot.maxRange - shot.radius - radius) / shot.speed);
+}
+
 test('each lane engages a stationary intruder before being hit, with the turtle advancing and the thrower covering', () => {
   for (const lane of LANES) for (const team of [0, 1]) {
-    const { enemy, front, bow, place, step } = setup(team, lane);
+    const { w, enemy, front, bow, place, step } = setup(team, lane);
     place(110);
     const hp = enemy.hp, start = { x: front.x, y: front.y };
     step();
     assert.ok(bow.flash > 0 && bow.hitX === enemy.x && bow.hitY === enemy.y);
     assert.ok(front.lastSpeed > 0 && front.intercept);
     assert.equal(enemy.hp, hp, 'the stone is still in flight');
-    step(19);
+    step(framesToContact(w.barrageArrows[0], HEAD_R) - 1);
+    const afterCharge = enemy.hp;
+    assert.ok(afterCharge < hp && w.barrageArrows.length === 1);
     assert.equal(front.hitX, enemy.x);
     assert.equal(front.hitY, enemy.y);
     assert.ok(Math.hypot(start.x - front.x, start.y - front.y) > 20);
-    assert.ok(enemy.hp < hp - 5, 'both the stone and the shell connected');
+    step();
+    assert.equal(w.barrageArrows.length, 0);
+    assert.ok(enemy.hp < afterCharge && enemy.hp < hp - 5, 'both the stone and the shell connected');
   }
 });
 
@@ -158,7 +168,9 @@ test('throwers stay on siege duty under fire, and neither kind shoots through a 
     assert.equal(bow.hitX, tower.x);
     assert.equal(bow.hitY, tower.y);
     assert.equal(tower.hp, 770);
-    step(15);
+    step(framesToContact(w.barrageArrows[0], tower.r) - 1);
+    assert.equal(tower.hp, 770);
+    step();
     assert.equal(tower.hp, 714);
     w.structures = [];
     for (const u of [front, bow]) {

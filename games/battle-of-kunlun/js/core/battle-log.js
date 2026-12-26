@@ -18,12 +18,18 @@ const laneStrikes = new Map([
   ['skip', { species: 'jufu', name: '举父', action: '水漂' }],
 ]);
 
+const soldiers = new Map([...laneStrikes.values()].map(s => [s.species, s.name]));
+
+export function isLaneNote(row) {
+  return row.kind === 'note' && soldiers.has(row.target);
+}
+
 export function laneStrike(code) {
   return laneStrikes.get(code);
 }
 
 export function combatantName(id) {
-  return HERO_ROSTER[id]?.name ?? camps.get(id)?.name ?? fieldNames.get(id);
+  return HERO_ROSTER[id]?.name ?? camps.get(id)?.name ?? soldiers.get(id) ?? fieldNames.get(id);
 }
 
 export function localBattleLog(world) {
@@ -65,14 +71,18 @@ const witnessed = new Map([
 ]);
 
 function validNote(actor, event) {
-  return isHero(actor) && (event === 'ultimate' || witnessed.get(event) === HERO_ROSTER[actor].skill);
+  return isHero(actor) && (soldiers.has(event) || event === 'ultimate' || witnessed.get(event) === HERO_ROSTER[actor].skill);
 }
 
 export function recordNote(world, caster, event, point = caster) {
   const actor = caster?.heroIdx, team = caster?.team;
   if (world.practice || !world.battleLogs || !isTeam(team) || !validNote(actor, event)) return;
+  // Only the last hitter reads a soldier's page. Never disclose a
+  // farming route to the other side, even if they can see the wave.
+  const lastHit = soldiers.has(event);
+  if (lastHit && caster.kind !== 'local' && caster.kind !== 'remote') return;
   for (const viewer of [TEAM_BLUE, TEAM_RED]) {
-    if (viewer !== team && !rivalWitnessed(world, caster, point)) continue;
+    if (viewer !== team && (lastHit || !rivalWitnessed(world, caster, point))) continue;
     if (event === 'twig' && !seesOffering(point, viewer)) continue;
     const log = world.battleLogs[viewer];
     if (log.some(row => row.kind === 'note' && row.actor === actor &&

@@ -1,6 +1,6 @@
 import {
   ARENA_BASES, ARENA_BUSHES, ARENA_NEUTRAL_CAMPS, ARENA_OBSTACLES, ARENA_PORTALS, ARENA_TURRETS, LANES, LANE_PATHS, laneName, RIVER_BANKS, VALLEY_MARGIN, WORLD_W, WORLD_H,
-} from './kunlun-map.js?v=11';
+} from './kunlun-map.js?v=12';
 import { svgEl } from './app-kit.js';
 
 const points = nodes => nodes.map(({ x, y }) => x + ',' + y).join(' ');
@@ -121,9 +121,8 @@ export function drawKunlunDiagram(view, overlay) {
       // Keep names on the outer bank. The short leaders must never
       // point at the neighbouring animal, even on the narrow chart.
       const sign = camp.y < WORLD_H / 2 ? 1 : -1;
-      const dx = camp.kind === 'earth_boar' ? 513 : camp.kind === 'flood_ape' ? 145 : 0;
-      const dy = camp.kind === 'earth_boar' ? -26 :
-        camp.kind === 'blue_buff' || camp.kind === 'flood_ape' ? 357 : -350;
+      const dx = camp.kind === 'earth_boar' ? 350 : camp.kind === 'flood_ape' ? -166 : 0;
+      const dy = camp.kind === 'blue_buff' ? 357 : -350;
       const x = camp.x + sign * dx, y = camp.y + sign * dy;
       const mark = camp.isBoss
         ? svgEl('g', { transform: 'translate(' + camp.x + ' ' + camp.y + ') scale(9 10)' }, lairInscription(camp.kind))

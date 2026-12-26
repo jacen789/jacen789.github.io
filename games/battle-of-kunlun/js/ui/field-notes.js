@@ -1,6 +1,6 @@
 import { HERO_ROSTER, getHeroKit } from '../core/constants.js';
 import { portraitPosition } from '../core/heroes.js';
-import { combatantName, laneStrike } from '../core/battle-log.js';
+import { combatantName, isLaneNote, laneStrike } from '../core/battle-log.js';
 import { formatElapsed } from '../core/battle-guide.js';
 import { BEAST_TALES } from './guide.js';
 
@@ -65,6 +65,7 @@ const encounters = new Map([
 
 function myEncounter(row, local) {
   if (!local || row.team !== local.team) return null;
+  if (isLaneNote(row)) return row.actor === local.heroIdx ? row.target : null;
   if (row.kind === 'hero' && row.target === local.heroIdx) {
     if (row.actor === 'minion') return laneStrike(row.minionStrike)?.species;
     if (encounters.has(row.actor)) return row.actor;
@@ -75,25 +76,27 @@ function myEncounter(row, local) {
 }
 
 export function isFieldNote(row, local) {
-  return row.kind === 'note' || Boolean(myEncounter(row, local));
+  return (row.kind === 'note' && !isLaneNote(row)) || Boolean(myEncounter(row, local));
 }
 
 function creatureNote(row, species) {
   const [chapter, quote, idea] = encounters.get(species);
   const strike = laneStrike(row.minionStrike);
   const boss = species === 'tyrant' || species === 'overlord';
-  const event = strike ? strike.action + '击倒了你' : row.kind === 'hero' ? '击倒了你' : '你击败了它';
+  const lastHit = isLaneNote(row);
+  const event = lastHit ? '你完成了补刀' :
+    strike ? strike.action + '击倒了你' : row.kind === 'hero' ? '击倒了你' : '你击败了它';
   return {
-    species, name: strike?.name ?? combatantName(species), chapter, quote, idea, event,
-    side: strike ? '兵线' : boss ? '首领' : '野区', time: formatElapsed(row.at),
-    rank: row.minionStrike === 'skip' ? 3.5 : 2.5,
+    species, name: combatantName(species), chapter, quote, idea, event,
+    side: lastHit || strike ? '兵线' : boss ? '首领' : '野区', time: formatElapsed(row.at),
+    rank: lastHit ? .5 : row.minionStrike === 'skip' ? 3.5 : 2.5,
   };
 }
 
 export function selectFieldNotes(log, local) {
   const chosen = new Map();
   for (const row of log) {
-    if (row.kind !== 'note') {
+    if (row.kind !== 'note' || isLaneNote(row)) {
       const species = myEncounter(row, local);
       if (species) {
         const entry = creatureNote(row, species);

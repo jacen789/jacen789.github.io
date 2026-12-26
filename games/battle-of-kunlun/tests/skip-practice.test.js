@@ -51,6 +51,20 @@ test('every beast can let the first stone go by, but the same step only saves th
   }
 });
 
+test('a visible release leaves time to react at the ford, but not for a late step', () => {
+  for (const team of [0, 1]) for (const hz of [20, 30, 60, 120]) {
+    for (const wait of [.2, .3]) {
+      const { world, pilot, ally, dodge, shot } = practice(10, team);
+      for (let i = 0; i < Math.round(wait * hz); i++) world.advanceFrame(1 / hz);
+      assert.ok(shot.dist > 0 && world.barrageArrows.includes(shot));
+      dodge();
+      for (let i = 0; i < hz && world.barrageArrows.includes(shot); i++) world.advanceFrame(1 / hz);
+      assert.equal(pilot.maxHp - pilot.hp, wait === .2 ? 0 : 5);
+      assert.equal(ally.maxHp - ally.hp, wait === .2 ? 5 : 0);
+    }
+  }
+});
+
 test('the first contact can be taken, blocked or intercepted with real inputs', () => {
   for (const team of [0, 1]) {
     for (const [skill, slot, outcome, cost] of [

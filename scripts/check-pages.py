@@ -247,8 +247,18 @@ def check_guide(page, touch):
         press(page, '#manual-' + tab, touch)
         scene = 'jungle' if key in camps else key
         trial = f'[data-camp="{key}"]' if key in camps else f'[data-trial="{key}"]'
-        if scene in ('fang', 'defense', 'skip', 'jungle'):
+        if scene == 'fang':
             page.locator(trial).scroll_into_view_if_needed()
+        elif tab in ('lane', 'wild'):
+            # The three lane drills and six camp encounters should be
+            # reachable before the browser scrolls a focused button.
+            assert page.locator(trial).evaluate('''el => {
+                const panel = el.closest('[role=tabpanel]');
+                const area = panel.getBoundingClientRect();
+                const r = el.getBoundingClientRect();
+                return panel.scrollTop === 0 && r.height >= 44 && r.bottom <= area.bottom + 1 &&
+                    el.scrollWidth <= el.clientWidth + 1;
+            }'''), (trial, page.viewport_size)
         check_hit(page, trial)
         press(page, trial, touch)
         page.wait_for_function(APP + f'.practice?.world?.practice.scene === "{scene}"')

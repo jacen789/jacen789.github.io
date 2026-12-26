@@ -57,7 +57,8 @@ test('the same plunge teaches the selected skill, only while the actual launch i
 test('long jump feedback survives the first frame, until another visible attack threatens the landing', () => {
   for (const team of [0, 1]) {
     const { pilot, trial, walk } = drill(team, 'barrage');
-    walk(55);
+    // From the new dry bank, glide west towards the blue bird's nest.
+    walk(55, 22, 52, 3);
     assert.ok(trial.cast(1, null));
     assert.equal(walk(68), '借水长跃');
     assert.equal(walk(94), '借水长跃');

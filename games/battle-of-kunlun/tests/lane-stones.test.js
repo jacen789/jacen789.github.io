@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { STONE_SOURCE, WORLD_W, WORLD_H } from '../js/core/constants.js';
+import { HEAD_R, STONE_SOURCE, STONE_SPEED, STONE_SKIP_SPEED, WORLD_W, WORLD_H } from '../js/core/constants.js';
 import { isOnWater, projectileHeight } from '../js/core/valley.js';
 import { damageMech } from '../js/engine/damage.js';
 import { damageMinion, deployFormation, stepLane } from '../js/engine/minions.js';
@@ -9,6 +9,8 @@ import { damageStructure, getTeamTurret, stepStructuresAndNeutrals } from '../js
 import { stepBarrageArrows } from '../js/engine/projectiles.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { encodeStateBin, decodeStateBin, validWorld } from '../js/net/codec-snapshot.js';
+import { validEvent } from '../js/net/codec.js';
+import { processNetEvents, flushWorldNetEvents } from '../js/net/events.js';
 import { encodeWorldSnapshot, GuestSyncState } from '../js/net/sync.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 
@@ -51,16 +53,29 @@ test('a shot is independent of its thrower and damages a stationary pilot only w
     const health = pilot.hp;
     const shot = shoot();
     assert.equal(pilot.hp, health);
-    fly(.2);
+    const hitAt = (pilot.x - thrower.x - HEAD_R - shot.radius) / shot.speed;
+    fly(hitAt - .01);
     assert.equal(pilot.hp, health);
-    assert.ok(shot.x > thrower.x + 125 && shot.x < pilot.x - 30);
+    assert.ok(shot.x > pilot.x - 30 && shot.x < pilot.x - HEAD_R - shot.radius);
     damageMinion(w, thrower, 999, team);
     w.minions = [];
-    fly(.1);
+    fly(.02);
     assert.equal(pilot.hp, health - 5);
     assert.equal(w.barrageArrows.length, 0);
     fly(.4);
     assert.equal(pilot.hp, health - 5);
+  }
+});
+
+test('closing on the thrower takes away the time to react', () => {
+  for (const team of [0, 1]) {
+    const { w, pilot, thrower, fly } = firingLine({ team });
+    pilot.x = thrower.x + 96;
+    stepLane(w, 1 / 60, damageMech, damageStructure);
+    assert.equal(pilot.hp, pilot.maxHp);
+    fly(.2);
+    assert.equal(pilot.hp, pilot.maxHp - 5);
+    assert.equal(w.barrageArrows.length, 0);
   }
 });
 
@@ -71,7 +86,7 @@ test('a lethal stone credits the firing team only at contact, even if the throwe
     shoot();
     thrower.alive = false;
     assert.equal(w.fieldScore[1 - team].minionKills, 0);
-    fly(.32);
+    fly(.46);
     assert.ok(pilot.dead);
     assert.match(pilot.deathReason, /举父/);
     assert.equal(w.teamKills[1 - team], 1);
@@ -88,7 +103,7 @@ test('a life bond cast after the stone leaves the hand prevents both death and t
   shoot();
   fly(.2);
   Object.assign(pilot, { graceTimer: 2.4, graceHp: 24 });
-  fly(.12);
+  fly(.26);
   assert.equal(pilot.graceTimer, 0);
   assert.equal(pilot.hp, 24);
   assert.ok(!pilot.dead && !pilot.deaths);
@@ -104,7 +119,7 @@ test('a sidestep, phasing and terrain can defeat the flight, and stones do not r
     fly(.08);
     if (escape === 'ghost') pilot.ghostTimer = 1;
     if (escape === 'sidestep') pilot.y += 35;
-    fly(.35);
+    fly(.4);
     assert.equal(w.barrageArrows.length, 0);
     assert.equal(pilot.hp, pilot.maxHp);
     assert.equal(shot.y, roadY);
@@ -121,7 +136,7 @@ test('a thrower leads a runner but cannot correct after release or reach outside
     const rock = w.barrageArrows[0];
     assert.ok(thrower.hitY > pilot.y + 30);
     const bearing = rock.angle;
-    for (let i = 0; i < 25; i++) {
+    for (let i = 0; i < 30; i++) {
       pilot.y += (turn && i >= 5 ? -175 : 175) / 60;
       fly(1 / 60);
       assert.equal(rock.angle, bearing);
@@ -141,7 +156,7 @@ test('a shield at contact absorbs a stone, only the turtle sends a single scute 
     shoot();
     fly(.18);
     Object.assign(pilot, { shieldTimer: 1, shieldCharges: 1 });
-    fly(.14);
+    fly(.28);
     assert.equal(pilot.hp, pilot.maxHp);
     assert.equal(pilot.shieldCharges, 0);
     assert.equal(w.barrageArrows.length, heroIdx === 2 ? 1 : 0);
@@ -261,7 +276,8 @@ test('both seats see the same airborne stone on fast and full snapshots after th
     assert.equal(missile.style, 'stone');
     assert.ok(Math.abs(missile.height - projectileHeight(host.barrageArrows[0])) < 1);
     assert.equal(missile.ownerTeam, 1 - team);
-    assert.ok(Math.abs(missile.x - (team ? WORLD_W - 1388.8 : 1388.8)) < 1);
+    const travelX = 1300 + STONE_SPEED * .12;
+    assert.ok(Math.abs(missile.x - (team ? WORLD_W - travelX : travelX)) < 1);
     assert.equal(missile.y, team ? WORLD_H - 1400 : 1400);
     assert.ok(Math.cos(missile.angle) * (team ? -1 : 1) > .99);
     if (team) {
@@ -270,7 +286,7 @@ test('both seats see the same airborne stone on fast and full snapshots after th
       assert.deepEqual({ x: origin.x, y: origin.y }, { x: WORLD_W - 1300, y: WORLD_H - 1400 });
     }
     assert.equal(guest.getLocalMech().hp, pilot.hp);
-    stepBarrageArrows(host, .3);
+    stepBarrageArrows(host, .4);
     send();
     assert.equal(guest.getLocalMech().hp, pilot.hp);
     assert.equal(guest.barrageArrows.length, 0);
@@ -299,12 +315,13 @@ test('a flat stone touches live water once, shedding height and speed before a s
     const victim = { ...pilot, x: 1606, y: roadY, id: 'trailer', body: [] };
     w.mechs.push(victim);
     thrower.alive = false;
-    if (singleStep) fly(.65);
+    if (singleStep) fly(.8);
     else {
       fly(time + .06);
       assert.equal(stone.skipped, true);
-      assert.equal(stone.speed, 510);
-      assert.ok(Math.abs(stone.x - 1550.6) < 1e-6);
+      assert.equal(stone.speed, STONE_SKIP_SPEED);
+      assert.ok(STONE_SKIP_SPEED < STONE_SPEED);
+      assert.ok(Math.abs(stone.x - (pilot.x + STONE_SKIP_SPEED * .06)) < 1e-6);
       assert.ok(projectileHeight(stone) > 16 && projectileHeight(stone) < 30);
       fly(.22);
     }
@@ -329,15 +346,61 @@ test('marsh, bank, wall, an early catch and a dry landing give different outcome
     w.zones.push({ ...landing, kind: 'marsh', team: 0 });
     if (mode === 'dry') w.zones[0].life = 0;
     if (mode === 'bank') w.zones.push({ ...landing, kind: 'bank', team: -1, artId: 'earth_boar', radius: 96 });
-    fly(.56);
+    fly(.7);
     const skipped = mode === 'marsh' || mode === 'farWall';
     assert.equal(Boolean(stone.skipped), skipped, mode);
     assert.equal(w.shockwaves.filter(z => z.style === 'skip').length, Number(skipped), mode);
+    assert.equal(w.shockwaves.filter(z => z.style === 'grit').length, Number(mode === 'bank'), mode);
     if (mode === 'marsh') assert.equal(stone.x, landing.x + 102);
     if (mode === 'farWall') assert.ok(stone.x > landing.x && stone.x < 1580);
     if (mode === 'bank' || mode === 'dry') assert.equal(stone.x, landing.x);
     assert.equal(w.barrageArrows.length, 0);
     assert.equal(pilot.hp, pilot.maxHp - (mode === 'contact' ? 5 : 0));
+  }
+});
+
+test('the first stone settles visibly on a live bank at both ends of a room, once and without damage', () => {
+  for (const mode of ['wild', 'hero', 'expired', 'forming', 'dry', 'wall', 'caught', 'second']) {
+    const { w, pilot, shoot, fly } = firingLine();
+    const { w: other } = firingLine({ team: 0 });
+    const guest = { world: other, seenEventId: 0 };
+    const bank = {
+      x: pilot.x, y: pilot.y, radius: 96, delay: 0, life: 3, kind: 'bank',
+      team: mode === 'hero' ? 0 : -1, artId: mode === 'hero' ? 'stone_q' : 'earth_boar',
+    };
+    w.duelMode = true;
+    const stone = shoot();
+    if (mode !== 'caught') pilot.y -= 80;
+    if (mode === 'wall') w.obstacles.push({ x: bank.x - 38, y: bank.y, r: 8 });
+    fly(.12);
+    w.zones.push({ ...bank, kind: 'flood', radius: 180 });
+    if (mode === 'expired') bank.life = 0;
+    if (mode === 'forming') bank.delay = .2;
+    if (mode === 'dry') bank.kind = 'dry';
+    if (mode === 'second') bank.x += 102;
+    w.zones.push(bank);
+    fly(.88);
+    assert.equal(Boolean(stone.skipped), ['expired', 'forming', 'second'].includes(mode), mode);
+    assert.equal(w.barrageArrows.length, 0);
+    const packets = [];
+    flushWorldNetEvents({
+      host: true,
+      pushFx(fx, who, x, y, c) {
+        if (fx !== 'wave') return;
+        const event = { id: packets.length + 1, k: 'fx', fx, who, x, y, c };
+        assert.ok(validEvent(event));
+        packets.push(event);
+      },
+    }, w.drainEvents().netEvents);
+    processNetEvents(guest, packets);
+    processNetEvents(guest, packets);
+    const expect = mode === 'wild' || mode === 'hero' ? [[bank.x, bank.y]] : [];
+    for (const world of [w, other]) {
+      const grit = world.shockwaves.filter(z => z.style === 'grit');
+      assert.deepEqual(grit.map(z => [z.x, z.y]), expect, mode);
+    }
+    assert.equal(pilot.hp, pilot.maxHp - (mode === 'caught' ? stone.dmg : 0));
+    assert.equal(other.getLocalMech().hp, other.getLocalMech().maxHp);
   }
 });
 

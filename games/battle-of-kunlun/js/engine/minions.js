@@ -1,8 +1,9 @@
+import { recordNote } from '../core/battle-log.js';
 import { BOSS_ROAM_RADIUS } from '../core/wild-strike.js';
 import { ledByFang } from '../core/battle-guide.js';
 import { shareExperience } from './progression.js';
 import { isSameTeam, teamPalette } from '../core/roster.js';
-import { STONE_SOURCE, ARENA_OBSTACLES, ARENA_TURRETS, HEAD_R, laneHalfWidth, LANES, MINION_STRIKE_SECONDS, TEAM_BLUE, TEAM_RED, WORLD_H, WORLD_W } from '../core/constants.js';
+import { STONE_SOURCE, STONE_SPEED, ARENA_OBSTACLES, ARENA_TURRETS, HEAD_R, laneHalfWidth, LANES, MINION_STRIKE_SECONDS, TEAM_BLUE, TEAM_RED, WORLD_H, WORLD_W } from '../core/constants.js';
 import { canSiegeFrom, lanePoint, laneProjection } from '../core/lanes.js';
 import { attackCountdown, clamp, closestPointOnSegment, lineBlockedByWalls, raycastWallHit, solveBallisticIntercept } from '../core/math.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
@@ -318,7 +319,9 @@ export function damageMinion(world, unit, amount, team, attacker = null) {
     const allies = (world.mechs || []).filter(ally => ally.team === team && !ally.dead &&
       (ally === attacker || ((ally.x - unit.x) ** 2 + (ally.y - unit.y) ** 2 <= 440 ** 2 &&
         !lineBlockedByWalls(ally.x, ally.y, unit.x, unit.y, world.obstacles))));
-    shareExperience(world, allies, attacker, allies.includes(attacker) ? 2 : 1);
+    const lastHit = allies.includes(attacker);
+    if (lastHit) recordNote(world, attacker, unit.ranged ? 'jufu' : 'gui');
+    shareExperience(world, allies, attacker, lastHit ? 2 : 1);
   }
   return dmg;
 }
@@ -414,13 +417,13 @@ function intercept(world, unit, target, dt, speed) {
 // Do not hold a target reference. A stone keeps flying after its thrower falls,
 // and a defender may step across the line between the thrower and a tower.
 function throwLaneStone(world, unit, target) {
-  const speed = 740;
+  const speed = STONE_SPEED;
   if (target.kind !== 'minion' && target.lastSpeed > 0 && Number.isFinite(target.dirX) && Number.isFinite(target.dirY)) {
     // Lead a runner from the last completed step. A turn, brake or dash
     // after release cannot steer a stone.
     const pace = Math.min(250, target.lastSpeed);
     const aim = solveBallisticIntercept(unit.x, unit.y, target.x, target.y,
-      target.dirX * pace, target.dirY * pace, speed, .22);
+      target.dirX * pace, target.dirY * pace, speed, .38);
     if (!lineBlockedByWalls(unit.x, unit.y, aim.x, aim.y, world.obstacles)) {
       unit.hitX = clamp(aim.x, 0, WORLD_W);
       unit.hitY = clamp(aim.y, 0, WORLD_H);

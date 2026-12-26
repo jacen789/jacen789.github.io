@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { FANG_LAND_SECONDS, TEAM_BLUE, TEAM_RED } from '../js/core/constants.js';
 import { formatElapsed } from '../js/core/battle-guide.js';
 import { damageMech } from '../js/engine/damage.js';
-import { deployFormation, stepLane } from '../js/engine/minions.js';
+import { damageMinion, deployFormation, stepLane } from '../js/engine/minions.js';
 import { damageStructure } from '../js/engine/objectives.js';
 import { stepBarrageArrows } from '../js/engine/projectiles.js';
 import { isFieldNote, selectFieldNotes } from '../js/ui/field-notes.js';
@@ -171,7 +171,7 @@ test('real charges, direct stones and skipped stones tell both teams who struck 
     Object.assign(attacker, { x: code === 'ram' ? 1740 : 1590, y: 1800 });
     stepLane(w, 1 / 60, damageMech, damageStructure);
     if (code === 'skip') hero.x += 89;
-    stepBarrageArrows(w, .55);
+    stepBarrageArrows(w, .8);
     assert.ok(hero.dead);
     assert.equal(w.fieldScore[foe].minionKills, 1);
     const [row] = localBattleLog(w);
@@ -241,4 +241,62 @@ test('animal readings use personal encounters, one per species, without extra lo
   assert.match(selectFieldNotes([...raw, death], ally)[0].event, /击倒了你/);
   const ult = { at: 121, kind: 'note', actor: hero.heroIdx, team: hero.team, target: 'ultimate' };
   assert.equal(selectFieldNotes([...raw, ult], hero)[0].actor, hero.heroIdx);
+});
+
+test('the first personal last hit on each species opens a page without broadcasting farm', () => {
+  const w = game();
+  const owner = w.getHumanMech(0), guest = w.getHumanMech(1), friend = w.getHumanMech(2);
+  const bot = w.mechs.find(m => m.team === guest.team && m.kind === 'bot');
+  w.hasSight = () => true;
+  w.minions.length = 0;
+  for (const killer of [owner, guest]) {
+    const enemy = 1 - killer.team;
+    const teamLog = w.battleLogs[killer.team];
+    for (let i = 0; i < 3; i++) {
+      w.simTime = 12 + i * 10;
+      deployFormation(w, enemy, 1200);
+      for (const soldier of w.minions.slice(-3)) {
+        const target = { x: soldier.x, y: soldier.y, spawnProtectTimer: 0 };
+        Object.assign(killer, target);
+        if (killer === owner) Object.assign(friend, target);
+        damageMinion(w, soldier, 5, killer.team, killer);
+        assert.ok(soldier.alive);
+        damageMinion(w, soldier, 1000, killer.team, i === 0 ? null : killer);
+        assert.ok(!soldier.alive);
+      }
+      assert.equal(teamLog.length, i ? 2 : 0);
+    }
+    assert.ok(teamLog.every(row => row.at === 22 && row.kind === 'note' && validBattleEntry(row, 0)));
+    assert.ok(!teamLog.some(row => matchFilter(row, 'all')));
+    assert.ok(teamLog.every(row => isFieldNote(row, killer) && !isFieldNote(row, friend)));
+    assert.equal(selectFieldNotes(teamLog, friend).length, 0);
+    assert.equal(selectFieldNotes(teamLog, { ...killer, team: enemy }).length, 0);
+    const entries = selectFieldNotes(teamLog, killer);
+    assert.deepEqual(entries.map(e => e.name), ['蛫', '举父']);
+    assert.ok(entries.every(e => e.event === '你完成了补刀' && e.side === '兵线'));
+  }
+  const allyRows = w.battleLogs[owner.team];
+  const received = { host: false, round: 7, match: {}, world: game(1) };
+  const message = { round: 7, start: 0, rows: w.battleLogs[guest.team] };
+  assert.ok(receiveBattleUpdates(received, JSON.parse(JSON.stringify(message))));
+  assert.deepEqual(localBattleLog(received.world), message.rows);
+  assert.ok(!validBattleEntry({ ...allyRows[0], target: 'neutral' }, 0));
+
+  w.simTime = 52;
+  handleMechDeath(w, owner, null, '被举父的水漂击倒', 'cut',
+    { fieldSource: 'minion', minionStrike: 'skip', ownerTeam: guest.team });
+  const notes = selectFieldNotes(allyRows, owner);
+  assert.equal(notes.length, 2);
+  assert.match(notes[0].event, /水漂/);
+  assert.equal(notes[0].time, formatElapsed(52));
+  assert.equal(allyRows.filter(row => matchFilter(row, 'all')).length, 1);
+
+  assert.ok(bot);
+  for (const who of [bot, friend]) {
+    deployFormation(w, 1 - who.team, 1200);
+    w.practice = who === friend ? {} : null;
+    const n = w.battleLogs[who.team].length;
+    damageMinion(w, w.minions.at(-1), 999, who.team, who);
+    assert.equal(w.battleLogs[who.team].length, n);
+  }
 });

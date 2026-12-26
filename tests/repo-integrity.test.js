@@ -216,8 +216,20 @@ test('the page, manifest and offline shortcuts lead to the same game', () => {
   assert.ok(portalSrc.includes("import('./portal-map-preview.js"), 'Load the map on demand');
   const previewSrc = fs.readFileSync(path.join(REPO_ROOT, 'portal', 'js', 'portal-map-preview.js'), 'utf8');
   const diagramSrc = fs.readFileSync(path.join(REPO_ROOT, 'shared', 'kunlun-diagram.js'), 'utf8');
-  assert.ok(previewSrc.includes('../../shared/kunlun-diagram.js'));
-  assert.ok(diagramSrc.includes('./kunlun-map.js'));
+  // With service workers disabled, HTTP caches still retain versioned
+  // modules. A fresh portal and an older battlefield must not coexist.
+  const arena = fs.readFileSync(path.join(REPO_ROOT, 'games', 'battle-of-kunlun', 'index.html'), 'utf8');
+  const { imports } = JSON.parse(arena.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1]);
+  for (const [src, name, prefix] of [
+    [previewSrc, 'kunlun-diagram.js', '../../shared/'],
+    [diagramSrc, 'kunlun-map.js', './'],
+  ]) {
+    const pin = imports['../../shared/' + name];
+    assert.ok(pin, 'Missing import for ' + name);
+    const url = prefix + path.posix.basename(pin);
+    assert.ok(src.includes("'" + url + "'") || src.includes('"' + url + '"'),
+      'Map and game must use the same shared module ' + url);
+  }
 
   const indexHtml = fs.readFileSync(path.join(REPO_ROOT, 'index.html'), 'utf8');
   assert.ok(!indexHtml.includes('href="./archive.html"'));
@@ -303,6 +315,9 @@ test('service workers scope caches and precache the startup dependencies', () =>
         assert.ok(fs.existsSync(path.resolve(appDir, name)), 'Missing import ' + name);
         assert.equal(url.split('?')[0], name, 'Versioned imports must keep their offline path');
         assert.match(url, /\?v=\d+$/, 'Missing version for ' + name);
+        if (name.startsWith('./js/')) {
+          assert.equal(url, name + '?v=' + version, 'Outdated game module ' + name);
+        }
       }
     }
 
