@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js?v=2');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v160`;
+const CACHE_NAME = `${CACHE_PREFIX}v161`;
 const APP_SHELL = [
   '../../shared/fx.css',
   '../../shared/screen-awake.js',
@@ -179,6 +179,7 @@ const APP_SHELL = [
   './js/render/effects.js',
   './js/render/entities.js',
   './js/render/minimap.js',
+  './js/render/map-markers.js',
   './js/render/minions.js',
   './js/render/nameplate.js',
   './js/render/overlay.js',

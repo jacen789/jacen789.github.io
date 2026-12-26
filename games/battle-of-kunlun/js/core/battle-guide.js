@@ -91,6 +91,21 @@ export function protectsJade(structures, team) {
   return !breachedLane(structures, team);
 }
 
+function endangeredTower(structures, team) {
+  let worst = 0, target = null;
+  for (const s of structures) {
+    if (s.kind !== 'turret' || s.team !== team || s.destroyed || !(s.underAttackCd > 0)) continue;
+    const damage = 1 - s.hp / s.maxHp;
+    if (s.role === 'outer' && damage <= .5) continue;
+    const priority = (s.role === 'inner' ? 1 : 0) + damage;
+    if (priority > worst) {
+      target = s;
+      worst = priority;
+    }
+  }
+  return target;
+}
+
 // Only public objectives and the local pilot's condition can influence this cue.
 export function battleGoal(structures, local, world = null) {
   if (!local || local.dead || !structures?.length) return null;
@@ -101,18 +116,24 @@ export function battleGoal(structures, local, world = null) {
     let locked;
     for (const s of structures) {
       if (s.lockedTargetId !== local.id || s.kind !== 'turret' || s.team === local.team || !intact(s)) continue;
-      if (locked) return { target: locked, label: '撤出双塔', wait: true };
+      if (locked) return { target: locked, label: '撤出双塔', wait: true, alert: true };
       locked = s;
     }
-    if (locked) return { target: locked, label: siegeHint(world, locked, local), wait: true };
+    if (locked) return { target: locked, label: siegeHint(world, locked, local), wait: true, alert: true };
   }
   const base = structures.find(s => s.team === local.team && s.kind === 'base');
   if (base && intact(base) && base.underAttackCd > 0) {
-    return { target: base, label: '回防灵玉' };
+    return { target: base, label: '回防灵玉', alert: true };
   }
   const lane = closestLane(local);
   const open = breachedLane(structures, 1 - local.team);
   const tower = frontTower(structures, 1 - local.team, lane);
+  // Navigation asks without a world. Only the HUD and the guidance
+  // arrow should interrupt their route to warn about another lane.
+  if (world && !world.practice) {
+    const danger = endangeredTower(structures, local.team);
+    if (danger) return { target: danger, label: laneName(danger.lane, local.team) + '告急', alert: true };
+  }
   if (tower && (!open || (open !== lane && Math.hypot(local.x - tower.x, local.y - tower.y) < 560))) {
     if (world && Math.hypot(local.x - tower.x, local.y - tower.y) < 490) {
       const cover = towerCover(world, tower);

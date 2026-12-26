@@ -315,7 +315,7 @@ export class GameRenderer {
     drawScreenVignette(ctx, world, local, this.sprites, lw, lh);
     drawEdgeRadar(ctx, field, myTeam, camX, camY, zoom, lw, lh, hudBounds);
     drawThumbZoneAlerts(ctx, field, myTeam, camX, camY, zoom, Boolean(viewState.showThumbAlerts), lw, lh);
-    drawMinimap(ctx, this._minimapState, field, myTeam, camLeft, camTop, viewW, viewH, viewState.topBarClearance, lw, uiScale, map);
+    drawMinimap(ctx, this._minimapState, field, myTeam, camLeft, camTop, viewW, viewH, viewState.topBarClearance, lw, uiScale, map, viewState.tacticalMap);
     drawStatusPanel(ctx, local, panel);
     // Keep alerts under the score at a stable type size. The map and
     // notice use logical units for occlusion, CSS units for drawing text.

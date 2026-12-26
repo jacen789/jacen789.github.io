@@ -98,6 +98,15 @@ export class HudView {
     this.elClock = this._el('hud-clock');
     this.elGoal = this._el('hud-objective');
     this.elTeamScore = this._el('hud-team-score');
+    this.elDefence = this._el('hud-defence');
+    this.elBlueTowers = this._el('hud-blue-towers');
+    this.elLbBlueTowers = this._el('lb-ally-towers');
+    this.elLbBlueJade = this._el('lb-ally-jade');
+    this.elRedTowers = this._el('hud-red-towers');
+    this.elLbRedTowers = this._el('lb-enemy-towers');
+    this.elLbRedJade = this._el('lb-enemy-jade');
+    this.elTacticalMap = this._el('tactical-map');
+    this.elMapToggle = this._el('btn-lb-map');
     this.elBlueBaseBar = this._el('hud-blue-base-bar');
     this.elBlueBaseFill = this._el('hud-blue-base-fill');
     this.elBlueBaseHp = this._el('hud-blue-base-hp');
@@ -371,6 +380,31 @@ export class HudView {
     const rShield = isBaseShielded(world, 1 - myTeam);
     const bAtk = Boolean(blueBase && !blueBase.destroyed && blueBase.underAttackCd > 0);
     const rAtk = Boolean(redBase && !redBase.destroyed && redBase.underAttackCd > 0);
+    // The first breach changes the race. Until then the two identical
+    // full life bars say less than the number of defences still standing.
+    if (this.elDefence) {
+      const tracking = bShield && rShield && !bAtk && !rAtk && bHp === bMax && rHp === rMax;
+      let blue = 0, red = 0;
+      for (const s of world.structures || []) {
+        if (s.kind !== 'turret' || s.destroyed || s.hp <= 0) continue;
+        if (s.team === myTeam) blue++;
+        else red++;
+      }
+      if (c.tracking !== tracking || c.blueTowers !== blue || c.redTowers !== red ||
+          c.blueBaseHp !== bHp || c.redBaseHp !== rHp) {
+        c.tracking = tracking;
+        c.blueTowers = blue;
+        c.redTowers = red;
+        this.elDefence.classList.toggle('tracking-towers', tracking);
+        this.elDefence.setAttribute('aria-label', tracking
+          ? `剩余防御塔，我方 ${blue}，敌方 ${red}`
+          : `灵玉生命，我方 ${bHp}，敌方 ${rHp}`);
+        this.elBlueTowers.textContent = this.elLbBlueTowers.textContent = String(blue);
+        this.elRedTowers.textContent = this.elLbRedTowers.textContent = String(red);
+        this.elLbBlueJade.textContent = String(bHp);
+        this.elLbRedJade.textContent = String(rHp);
+      }
+    }
     if (this.elBlueBaseHp && c.blueBaseHp !== bHp) {
       c.blueBaseHp = bHp;
       this.elBlueBaseHp.textContent = String(bHp);
@@ -383,7 +417,7 @@ export class HudView {
       if (c.blueBaseShield !== bShield) {
         c.blueBaseShield = bShield;
         this.elBlueBaseBar.classList.toggle('shielded', bShield);
-        this.elBlueBaseBar.title = bShield ? '我方灵玉，有护盾' : '我方灵玉，无护盾';
+        this.elBlueBaseBar.title = bShield ? '我方防线，灵玉有护盾' : '我方灵玉，无护盾';
       }
       if (c.blueBaseAtk !== bAtk) {
         c.blueBaseAtk = bAtk;
@@ -403,7 +437,7 @@ export class HudView {
       if (c.redBaseShield !== rShield) {
         c.redBaseShield = rShield;
         this.elRedBaseBar.classList.toggle('shielded', rShield);
-        this.elRedBaseBar.title = rShield ? '敌方灵玉，有护盾' : '敌方灵玉，无护盾';
+        this.elRedBaseBar.title = rShield ? '敌方防线，灵玉有护盾' : '敌方灵玉，无护盾';
       }
       if (c.redBaseAtk !== rAtk) {
         c.redBaseAtk = rAtk;
@@ -439,7 +473,12 @@ export class HudView {
       }
     }
     if (this.elGoal) {
-      const label = battleGoal(world.structures, local, world)?.label || '查看战绩';
+      const goal = battleGoal(world.structures, local, world);
+      const label = goal?.label || '查看战绩';
+      if (c.alert !== Boolean(goal?.alert)) {
+        c.alert = Boolean(goal?.alert);
+        this.elGoal.classList?.toggle('urgent', c.alert);
+      }
       if (c.objective !== label) {
         c.objective = label;
         this.elGoal.textContent = label;
@@ -582,22 +621,28 @@ export class HudView {
       }
     }
 
-    if (multiplayerActive) return;
+    const assists = Math.max(local?.assists || 0, world.duelStats?.[local?.playerId]?.assists || 0);
+    const scoreStr = `${kills} / ${deaths} / ${assists}`;
+    if (this.elScore && c.score !== scoreStr) {
+      c.score = scoreStr;
+      this.elScore.textContent = scoreStr;
+    }
+    if (multiplayerActive) {
+      // The connection monitor owns the caption until we leave the room.
+      c.decay = null;
+      return;
+    }
 
-    const scoreStr = `${kills} / ${deaths} / ${local?.assists || 0}`;
     const decayStr = (world.comboCount || 0) > 0
       ? `${world.comboCount} 连击`
       : '击败 / 倒下 / 助攻';
     const warn = (world.comboCount || 0) >= 2;
     const bestStr = `最佳 ${bestKills} 杀`;
 
-    if (this.elScore && c.score !== scoreStr) {
-      c.score = scoreStr;
-      this.elScore.textContent = scoreStr;
-    }
     if (this.elDecay && c.decay !== decayStr) {
       c.decay = decayStr;
       this.elDecay.textContent = decayStr;
+      this.elDecay.removeAttribute?.('title');
     }
     if (this.elBest && c.best !== bestStr) {
       c.best = bestStr;
@@ -625,8 +670,16 @@ export class HudView {
     syncHudSkillPads(this, world);
   }
 
+  showTacticalMap(show) {
+    if (!this.elMapToggle) return;
+    this.elLeaderboard.classList.toggle('show-map', show);
+    this.elMapToggle.textContent = show ? '看战绩' : '战术图';
+    this.elMapToggle.setAttribute('aria-expanded', String(show));
+  }
+
   toggleLeaderboard(world, force = null) {
     this.leaderboardExpanded = force === null ? !this.leaderboardExpanded : Boolean(force);
+    if (!this.leaderboardExpanded) this.showTacticalMap(false);
     this.elLeaderboard?.classList?.toggle?.('expanded', this.leaderboardExpanded);
     this.syncLeaderboard(world, true);
     return this.leaderboardExpanded;

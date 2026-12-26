@@ -613,7 +613,7 @@ export class MultiplayerController {
   _maxFastBufferedAmount() { return maxFastBufferedAmount(this); }
   broadcast(urgent = false, precomputedTier = null) { broadcastControllerSnapshot(this, urgent, precomputedTier); }
   update(dt, fps = 60) { updateMultiplayerFrame(this, dt, fps); }
-  _syncMultiplayerHUD(w, local, fps) { syncMultiplayerHUD(this, w, local, fps); }
+  _syncMultiplayerHUD(fps) { syncMultiplayerHUD(this, fps); }
 
   getCanvasOverlayState() {
     if (!this.match) return null;

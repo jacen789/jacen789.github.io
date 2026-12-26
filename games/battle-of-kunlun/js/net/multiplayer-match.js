@@ -455,5 +455,5 @@ export function updateMultiplayerFrame(ctrl, dt, fps = 60) {
     ctrl.onSyncLeaderboardUI();
   }
 
-  ctrl._syncMultiplayerHUD(w, local, fps);
+  ctrl._syncMultiplayerHUD(fps);
 }

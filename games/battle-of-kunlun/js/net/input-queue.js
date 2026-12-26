@@ -207,12 +207,9 @@ export function broadcastControllerSnapshot(ctrl, urgent = false, precomputedTie
   }
 }
 
-export function syncMultiplayerHUD(ctrl, w, local, fps) {
+export function syncMultiplayerHUD(ctrl, fps) {
   const $ = (id) => ctrl.lobby.$(id);
   const hc = ctrl._hudCache;
-  const mine = local?.kills ?? 0;
-  const myDeaths = local?.deaths ?? w.duelStats?.[ctrl.localId]?.deaths ?? 0;
-  const sScore = `${mine} 杀 · ${myDeaths} 死`;
   const jit = Math.round(ctrl.jitterMs || 0);
   const sPing = ctrl.ping === null
     ? `测速中 · ${fps}fps`
@@ -221,12 +218,7 @@ export function syncMultiplayerHUD(ctrl, w, local, fps) {
       : `${ctrl.ping}ms · ${fps}fps`;
   const sTitle = `${ctrl.host ? '主机' : '客机'} | 延迟 ${ctrl.ping ?? '-'}ms | 抖动 ${jit}ms | ${fps}fps | 单包 ${ctrl._lastPacketBytes || '-'}B`;
 
-  const elScore = $('hud-score');
   const elDecay = $('hud-decay');
-  if (elScore && hc.score !== sScore) {
-    hc.score = sScore;
-    elScore.textContent = sScore;
-  }
   if (elDecay && hc.ping !== sPing) {
     hc.ping = sPing;
     elDecay.textContent = sPing;

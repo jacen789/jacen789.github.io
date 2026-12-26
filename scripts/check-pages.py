@@ -652,8 +652,49 @@ def check_ai_controls(page):
     page.wait_for_function('!' + APP + '.world.aiEnabled')
     page.locator('#hud-strip').tap()
     visible_box(page, '#hud-score')
+    check_tactical_map(page)
+
+
+def check_tactical_map(page):
+    # At 844x390 the panel fits both views, including all ten portraits.
+    def loaded():
+        page.wait_for_function('''() => {
+            const c = document.getElementById('tactical-map');
+            return c.clientWidth && c.getContext('2d').getImageData(48, 48, 1, 1).data[3];
+        }''')
+        box = visible_box(page, '#tactical-map')
+        assert box['width'] >= 200 and abs(box['width'] - box['height']) < 1, box
+        for side in ['ally', 'enemy']:
+            for stat in ['towers', 'jade']:
+                assert page.locator(f'#lb-{side}-{stat}').inner_text().isdigit()
+
+    loaded()
+    assert page.locator('#lb-body .lb-portrait').count() == 10
+    assert page.locator('#btn-lb-map').is_hidden()
+    for width in (568, 480):
+        resize(page, width, 320)
+        check_hit(page, '#btn-lb-map')
+        toggle = page.locator('#btn-lb-map')
+        before = visible_box(page, '#btn-lb-map')
+        assert min(before['width'], before['height']) >= 44
+        assert page.locator('#tactical-map').is_hidden()
+        assert page.locator('#lb-body').is_visible()
+        toggle.tap()
+        assert toggle.get_attribute('aria-expanded') == 'true'
+        assert page.locator('#lb-body').is_hidden()
+        loaded()
+        assert before == visible_box(page, '#btn-lb-map')
+        if width == 568:
+            toggle.tap()
+            assert toggle.get_attribute('aria-expanded') == 'false'
     page.locator('#btn-lb-toggle').tap()
     page.locator('#arena-leaderboard').wait_for(state='hidden')
+    # Closing from the map should reopen at the roster.
+    page.locator('#hud-strip').tap()
+    assert page.locator('#lb-body').is_visible() and page.locator('#tactical-map').is_hidden()
+    page.locator('#btn-lb-toggle').tap()
+    page.locator('#arena-leaderboard').wait_for(state='hidden')
+    resize(page, 844, 390)
 
 
 def check_drag_cancel(page):

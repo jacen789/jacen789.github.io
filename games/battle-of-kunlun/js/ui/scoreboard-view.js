@@ -1,3 +1,4 @@
+import { portraitPosition } from '../core/heroes.js';
 import { fieldScoreRows } from '../core/match-score.js';
 import { formatCombatantLabel, getLengthTier, teamPalette, teamRows } from '../core/roster.js';
 import { HERO_ROSTER, ARENA_BASES, TEAM_BLUE, TEAM_RED } from '../core/constants.js';
@@ -128,7 +129,10 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
 }
 
 function _buildLbRow(doc, e) {
-  const badge = e.isSelf ? '我' : e.isHuman ? '👤' : e.isAlly ? '友' : '敌';
+  const badge = e.isSelf ? '我' : e.isHuman ? '玩家' : '';
+  const portrait = domNode(doc, 'span', 'lb-portrait');
+  portrait.style?.setProperty?.('--portrait', portraitPosition(e.heroIdx));
+  portrait.setAttribute?.('aria-hidden', 'true');
   const label = formatCombatantLabel(e.name, e.heroName);
   return domNode(
     doc,
@@ -138,10 +142,10 @@ function _buildLbRow(doc, e) {
       doc,
       'span',
       'lb-hero',
-      domNode(doc, 'span', 'lb-team-badge', badge),
-      makeDot(doc, e.color),
-      domNode(doc, 'span', 'lb-name', `${e.icon || ''}${label}`),
-      !e.alive && (e.respawnTimer || 0) > 0 ? domNode(doc, 'span', 'lb-respawn-tag', `⏳${Math.ceil(e.respawnTimer)}s`) : null,
+      portrait,
+      badge ? domNode(doc, 'span', 'lb-team-badge', badge) : null,
+      domNode(doc, 'span', 'lb-name', label),
+      !e.alive && (e.respawnTimer || 0) > 0 ? domNode(doc, 'span', 'lb-respawn-tag', `${Math.ceil(e.respawnTimer)}s`) : null,
       makeMvpTag(doc, e.mvpBadge),
     ),
     domNode(doc, 'span', 'lb-tier', e.level || 1),
@@ -163,7 +167,7 @@ export function renderLeaderboard(view, world, force = false, fallbackColHeadHtm
   const myOrb = '🔵';
   const oppOrb = '🔴';
 
-  const ts = `${myOrb} 我方 ${allyKills} : ${enemyKills} 敌方 ${oppOrb}`;
+  const ts = `我方 ${allyKills} : ${enemyKills} 敌方`;
   if (view.elLbTeamScore && c.lbScore !== ts) {
     c.lbScore = ts;
     view.elLbTeamScore.textContent = ts;
@@ -192,7 +196,7 @@ export function renderLeaderboard(view, world, force = false, fallbackColHeadHtm
         ...list.map((e) => _buildLbRow(doc, e)),
       );
     view.elLbBody.replaceChildren(
-      domNode(doc, 'div', 'lb-columns', makeCol('ally', `${myOrb} 我方阵营`, allies), makeCol('enemy', `${oppOrb} 敌方阵营`, enemies)),
+      domNode(doc, 'div', 'lb-columns', makeCol('ally', '我方', allies), makeCol('enemy', '敌方', enemies)),
     );
     return;
   }

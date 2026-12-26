@@ -1,0 +1,119 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { battleGoal } from '../js/core/battle-guide.js';
+import { SimulationWorld } from '../js/engine/world.js';
+import { drawMapHeroes, mapViewport } from '../js/render/map-markers.js';
+import { observedField } from '../js/render/scouting.js';
+import { sceneForTeam } from '../js/render/team-view.js';
+import { HudView } from '../js/ui/hud.js';
+
+test('camera footprint excludes the unplayable scenery on each side', () => {
+  assert.deepEqual(mapViewport(-400, -200, 1400, 1200, 280), { x: 0, y: 0, w: 100, h: 100 });
+  assert.deepEqual(mapViewport(1800, 1800, 1400, 1200, 280), { x: 180, y: 180, w: 100, h: 100 });
+  assert.deepEqual(mapViewport(-320, -320, 3440, 3440, 280), { x: 0, y: 0, w: 280, h: 280 });
+});
+
+test('the radar and enlarged map show the same scouted players in both orientations', () => {
+  for (const team of [0, 1]) {
+    const w = new SimulationWorld();
+    const p = w.startSolo({ heroIdx: 3, team });
+    const foe = w.mechs.find(m => m.team !== team);
+    const scout = w.mechs.find(m => m.team === team && m !== p);
+    Object.assign(w, { mechs: [p, foe, scout], minions: [], structures: [], bushes: [] });
+    Object.assign(p, { x: 336, y: 1110 });
+    Object.assign(foe, { x: 626, y: 1110 });
+    Object.assign(scout, { x: 660, y: 1320 });
+    for (const dead of [true, false, true]) for (const detail of [false, true]) {
+      scout.dead = dead;
+      const scene = sceneForTeam(observedField(w, team), team);
+      const marks = [];
+      const ctx = new Proxy({ translate(x, y) { if (y) marks.push([Math.round(x), Math.round(y)]); } },
+        { get: (obj, prop) => obj[prop] ?? (() => {}) });
+      drawMapHeroes(ctx, scene, team, 2800, detail);
+      assert.deepEqual(marks.at(-1), team ? [2464, 1690] : [336, 1110]);
+      assert.equal(marks.length, dead ? 1 : 3);
+      if (!dead) assert.deepEqual(marks[1], team ? [2174, 1690] : [626, 1110]);
+    }
+  }
+});
+
+test('weak flank warnings rotate, yield to the jade and tower lock and never redirect follow', () => {
+  for (const team of [0, 1]) {
+    const w = new SimulationWorld();
+    const pilot = w.startSolo({ heroIdx: 4, team });
+    const goal = () => battleGoal(w.structures, pilot, w);
+    const own = w.structures.filter(s => s.team === team);
+    const outer = own.find(s => s.lane === 'top' && s.role === 'outer');
+    const inner = own.find(s => s.lane === 'bottom' && s.role === 'inner');
+    const base = own.find(s => s.kind === 'base');
+    const attack = goal().target;
+    outer.underAttackCd = 1;
+    assert.equal(goal().target, attack);
+    outer.hp = outer.maxHp * .4;
+    assert.equal(goal().label, team ? '下路告急' : '上路告急');
+    assert.equal(battleGoal(w.structures, pilot).target, attack);
+    inner.underAttackCd = 1.1;
+    assert.equal(goal().label, team ? '上路告急' : '下路告急');
+    base.underAttackCd = 1;
+    assert.equal(goal().target, base);
+    attack.lockedTargetId = pilot.id;
+    assert.equal(goal().target, attack);
+    assert.ok(goal().alert && goal().wait);
+  }
+});
+
+test('live strip counts standing towers until a breach while the full map retains both totals', () => {
+  for (const team of [0, 1]) {
+    const world = new SimulationWorld();
+    world.startSolo({ heroIdx: 4, team });
+    const view = new HudView(null);
+    const classes = {};
+    view.elDefence = { classList: { toggle(key, on) { classes[key] = on; } }, setAttribute() {} };
+    for (const side of ['Blue', 'Red']) for (const key of ['Towers', 'Jade']) {
+      view['elLb' + side + key] = {};
+      view['el' + side + (key === 'Jade' ? 'BaseHp' : key)] = {};
+    }
+    const check = (blue, red, tracking) => {
+      view.syncHUD(world);
+      assert.equal(classes['tracking-towers'], tracking);
+      for (const prefix of ['el', 'elLb']) {
+        assert.equal(view[prefix + 'BlueTowers'].textContent, String(blue));
+        assert.equal(view[prefix + 'RedTowers'].textContent, String(red));
+      }
+    };
+    const [front, back] = world.structures.filter(s => s.team !== team && s.lane === 'top');
+    const base = world.structures.find(s => s.team === team && s.kind === 'base');
+    check(6, 6, true);
+    front.destroyed = true;
+    check(6, 5, true);
+    base.hp -= 83;
+    check(6, 5, false);
+    assert.equal(view.elLbBlueJade.textContent, String(base.hp));
+    assert.equal(view.elBlueBaseHp.textContent, String(base.hp));
+    base.hp = base.maxHp;
+    check(6, 5, true);
+    back.destroyed = true;
+    check(6, 4, false);
+  }
+});
+
+test('a guest sees the same K/D/A order without covering network status or carrying it into solo', () => {
+  const world = new SimulationWorld();
+  const pilot = world.startSolo({ heroIdx: 2, team: 1 });
+  const hud = new HudView(null);
+  hud.elScore = {};
+  hud.elDecay = {};
+  hud.syncHUD(world);
+  const caption = hud.elDecay.textContent;
+  Object.assign(pilot, { playerId: 3, kills: 7, deaths: 2, assists: 1 });
+  world.duelStats = { 3: { assists: 4 } };
+  hud.elDecay.textContent = '60ms';
+  hud.syncHUD(world, { multiplayerActive: true });
+  assert.equal(hud.elScore.textContent, '7 / 2 / 4');
+  assert.equal(hud.elDecay.textContent, '60ms');
+  pilot.assists = 5;
+  hud.syncHUD(world, { multiplayerActive: true });
+  assert.equal(hud.elScore.textContent, '7 / 2 / 5');
+  hud.syncHUD(world);
+  assert.equal(hud.elDecay.textContent, caption);
+});

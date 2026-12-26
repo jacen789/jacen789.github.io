@@ -653,7 +653,7 @@ export class BattleOfKunlunApp {
       const strip = document.getElementById('hud-strip');
       strip?.setAttribute('aria-expanded', String(expanded));
       if (expanded) document.getElementById('btn-lb-toggle')?.focus?.({ preventScroll: true });
-      else if (document.activeElement?.id === 'btn-lb-toggle') strip?.focus?.({ preventScroll: true });
+      else if (['btn-lb-toggle', 'btn-lb-map'].includes(document.activeElement?.id)) strip?.focus?.({ preventScroll: true });
     }
     if (expanded && typeof document !== 'undefined') {
       const settingsEl = document.getElementById('arena-settings');
@@ -813,6 +813,7 @@ export class BattleOfKunlunApp {
       basicAim: pilot && !pilot.dead ? basicAttackPlan(this.world, pilot, this._basicAim) : null,
       topBarClearance: this.getTopBarClearance(),
       hudLayout: this._hudLayout,
+      tacticalMap: this.hud.leaderboardExpanded ? this.hud.elTacticalMap : null,
       touchAiming: this._touchAiming,
       multiplayer: this.multiplayer.getCanvasOverlayState(),
       showThumbAlerts: this.world.cameraMode !== 'standard' || Boolean(this._isTouchDevice),

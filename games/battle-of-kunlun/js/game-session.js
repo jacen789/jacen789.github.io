@@ -161,6 +161,8 @@ export function bindToolbarAndOverlayButtons(app) {
     });
   }
 
+  bindBtn('btn-lb-map', () => app.hud.showTacticalMap(!app.hud.elLeaderboard.classList.contains('show-map')));
+
   const lbToggle = document.getElementById('btn-lb-toggle');
   if (lbToggle) {
     app._listen(lbToggle, 'click', (e) => {
