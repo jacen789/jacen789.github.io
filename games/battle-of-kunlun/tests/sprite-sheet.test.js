@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { artRevision, sheetReady, SpriteSheet } from '../js/render/sprite-sheet.js';
 import { drawFigure, prepareFigures, releaseFigures } from '../js/render/sprites.js';
 
-const url = new URL('../art/five-tails.webp?v=164', import.meta.url);
+const url = new URL('../art/five-tails.webp?v=165', import.meta.url);
 
 function install(t, name, value) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);

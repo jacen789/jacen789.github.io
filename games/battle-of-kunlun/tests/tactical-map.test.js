@@ -106,6 +106,60 @@ test('weak flank warnings rotate, yield to the jade and tower lock and never red
   }
 });
 
+test('an exposed jade calls visible defenders before the first hit, without revealing an ambush', () => {
+  for (const team of [0, 1]) {
+    const w = new SimulationWorld();
+    const pilot = w.startSolo({ heroIdx: 0, team });
+    const foe = w.mechs.find(m => m.team !== team);
+    const base = w.structures.find(s => s.team === team && s.kind === 'base');
+    const point = (ahead, side = 0) => ({
+      x: base.x + (team ? -ahead : ahead), y: base.y + (team ? side : -side),
+    });
+    Object.assign(w, { mechs: [pilot, foe], minions: [], obstacles: [], bushes: [], fountains: [] });
+    Object.assign(pilot, point(1030, 1030));
+    Object.assign(foe, point(375), { combatDelay: 0, brushExposed: false });
+    const goal = () => battleGoal(w.structures, pilot, w);
+    function check(label) {
+      const field = sceneForTeam(observedField(w, team), team);
+      const clue = battleGoal(field.structures, field.mechs.find(m => m.id === pilot.id), field);
+      assert.equal(goal().label, label);
+      assert.equal(clue.label, label);
+      assert.equal(base.underAttackCd, 0);
+    }
+    const advance = goal().label;
+    const route = battleGoal(w.structures, pilot);
+    assert.equal(goal().target.team, 1 - team);
+    for (const s of w.structures) if (s.kind === 'turret' && s.team === team) s.destroyed = true;
+    check('敌近灵玉');
+    assert.deepEqual(battleGoal(w.structures, pilot), route);
+    w.bushes = [{ ...point(375), r: 60 }];
+    check(advance);
+    foe.brushExposed = true;
+    check('敌近灵玉');
+    w.bushes = [];
+    const wall = point(210);
+    w.obstacles = [{ ...wall, r: 32, x1: wall.x, y1: wall.y - 160, x2: wall.x, y2: wall.y + 160 }];
+    check(advance);
+    foe.dead = true;
+    const scout = { ...point(375), alive: true, team: 1 - team };
+    w.minions = [scout];
+    check(advance);
+    w.obstacles = [];
+    check('敌近灵玉');
+    Object.assign(pilot, point(50, 132));
+    check('守住灵玉');
+    scout.alive = false;
+    assert.equal(goal().target.team, 1 - team);
+    base.underAttackCd = .4;
+    assert.equal(goal().label, '守住灵玉');
+    Object.assign(pilot, point(1030, 1030));
+    assert.equal(goal().label, '回防灵玉');
+    const enemyTower = w.structures.find(s => s.kind === 'turret' && s.team !== team);
+    enemyTower.lockedTargetId = pilot.id;
+    assert.equal(goal().target, enemyTower);
+  }
+});
+
 test('live strip counts standing towers until a breach while the full map retains both totals', () => {
   for (const team of [0, 1]) {
     const world = new SimulationWorld();

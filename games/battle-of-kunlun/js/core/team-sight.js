@@ -6,12 +6,16 @@ const PILOT_SIGHT = 560;
 const WAVE_SIGHT = 306;
 const SPRING_SIGHT = 425;
 
+export function structureSight(structure) {
+  return (structure.attackRange ?? 265) + 112;
+}
+
 export function visitObservers(world, team, visit) {
   for (const m of world.mechs || []) {
     if (!m.dead && m.team === team && visit(m, PILOT_SIGHT)) return true;
   }
   for (const s of world.structures || []) {
-    if (!s.destroyed && s.team === team && visit(s, (s.attackRange ?? 265) + 112)) return true;
+    if (!s.destroyed && s.team === team && visit(s, structureSight(s))) return true;
   }
   for (const f of world.fountains || []) {
     if (f.team === team && visit(f, SPRING_SIGHT)) return true;

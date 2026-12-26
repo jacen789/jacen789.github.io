@@ -271,7 +271,7 @@ def check_rematch_layout(page, touch):
         const lobby = app.multiplayer.lobby;
         const players = [19, 13].map((color, id) => ({
             color, id, team: 1 - id, name: id ? '北海' : '归山', kills: 12, deaths: 5, assists: 11,
-            damageDealt: 10245, healingDone: 1245, maxLen: 128,
+            damageDealt: 10245, healingDone: 11245, maxLen: 128,
         }));
         const bots = [16, 8, 5, 6, 14, 11, 18, 17].map((color, i) => ({
             color, team: Number(i < 4), kills: i === 4 ? 1 : 2, deaths: i === 4 ? 5 : 4, assists: 3, length: 60,
@@ -291,8 +291,24 @@ def check_rematch_layout(page, touch):
     table = page.locator('#duel-stats-body')
     assert table.locator('.duel-stat-row.blue').count() == table.locator('.duel-stat-row.red').count() == 5
     assert '乘黄' in table.locator('.duel-stat-player.lead').inner_text()
-    assert table.locator('.duel-stat-row.blue .duel-stat-heal').first.inner_text() == '1245'
+    assert table.locator('.duel-stat-row.blue .duel-stat-heal').first.inner_text() == '11245'
     assert page.locator('.duel-score-vs').inner_text() == '22 : 20'
+    if touch:
+        for width, height in [(844, 390), (855, 641), (699, 512), (568, 320), (480, 320)]:
+            resize(page, width, height)
+            assert table.evaluate('''el => {
+                const bottom = el.getBoundingClientRect().bottom;
+                const top = el.querySelector('.duel-room-table-hdr').getBoundingClientRect().bottom;
+                const slots = [...el.querySelectorAll('.duel-stat-player')];
+                return el.clientWidth > innerWidth / 2 && slots.length === 10 && slots.every(slot => {
+                    const row = slot.parentElement.getBoundingClientRect();
+                    return row.top >= top - 1 && row.bottom <= bottom + 1 &&
+                        [...slot.parentElement.querySelectorAll(
+                            '.duel-slot-name,.duel-stat-beast,.duel-stat-award,.duel-stat-label,.duel-stat-impact'
+                        )].every(e => e.clientWidth && e.scrollWidth <= e.clientWidth + 1 &&
+                            e.clientHeight <= parseFloat(getComputedStyle(e).lineHeight) + 1);
+                });
+            }'''), page.viewport_size
     sources = table.locator('.field-score-row')
     assert sources.count() == 3
     assert sources.locator('.allies').all_text_contents() == ['我方 2', '我方 0', '我方 1']

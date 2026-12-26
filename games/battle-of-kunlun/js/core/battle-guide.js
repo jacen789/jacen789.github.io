@@ -1,5 +1,6 @@
 import { ARENA_PORTALS, ARENA_NEUTRAL_CAMPS, FANG_DROP_SECONDS, FANG_LAND_SECONDS, FANG_REACH, FANG_TAKE_RADIUS, LANES, laneName } from './constants.js';
 import { closestLane } from './lanes.js';
+import { hiddenFrom, structureSight } from './team-sight.js';
 import { siegeHint, towerCover } from './siege.js';
 import { isMechIntangible } from './skill-targeting.js';
 
@@ -106,7 +107,24 @@ function endangeredTower(structures, team) {
   return target;
 }
 
-// Only public objectives and the local pilot's condition can influence this cue.
+// Both the HUD (simulation) and the direction cue (already scouted
+// scene) use the same rule. The approaching wave is not a damage event.
+function jadeWarning(structures, base, local, world) {
+  if (!base || base.destroyed || !(base.hp > 0)) return null;
+  const limit = structureSight(base) ** 2;
+  const near = p => (p.x - base.x) ** 2 + (p.y - base.y) ** 2 <= limit;
+  const hit = base.underAttackCd > 0;
+  if (!hit) {
+    if (!world || world.practice || protectsJade(structures, local.team)) return null;
+    const invader = world.mechs?.some(m => m.team !== local.team && !m.dead && near(m) &&
+      !hiddenFrom(world, m, local.team));
+    if (!invader && !world.minions?.some(m => m.team !== local.team && m.alive && near(m) &&
+        world.hasSight?.(local.team, m) !== false)) return null;
+  }
+  const label = world && near(local) ? '守住灵玉' : hit ? '回防灵玉' : '敌近灵玉';
+  return { target: base, label, alert: true };
+}
+
 export function battleGoal(structures, local, world = null) {
   if (!local || local.dead || !structures?.length) return null;
   const intact = building => !building.destroyed && building.hp > 0;
@@ -122,9 +140,8 @@ export function battleGoal(structures, local, world = null) {
     if (locked) return { target: locked, label: siegeHint(world, locked, local), wait: true, alert: true };
   }
   const base = structures.find(s => s.team === local.team && s.kind === 'base');
-  if (base && intact(base) && base.underAttackCd > 0) {
-    return { target: base, label: '回防灵玉', alert: true };
-  }
+  const defend = jadeWarning(structures, base, local, world);
+  if (defend) return defend;
   const lane = closestLane(local);
   const open = breachedLane(structures, 1 - local.team);
   const tower = frontTower(structures, 1 - local.team, lane);

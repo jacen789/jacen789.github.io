@@ -104,7 +104,7 @@
   .duel-hero-chip.role-taken { filter: grayscale(.9); opacity: .67; cursor: default }
   .duel-hero-ico {
     display: inline-block; flex: none; width: 34px; height: 34px;
-    background: url('../art/portraits.webp?v=164') center / 500% 400%; border-radius: 50%;
+    background: url('../art/portraits.webp?v=165') center / 500% 400%; border-radius: 50%;
   }
   #duel-colors > .taken-role {
     display: flex;
@@ -395,7 +395,7 @@
   .duel-stat-beast { color: var(--tint); flex: none; font-weight: normal }
   .duel-stat-heal { color: #8fe0bc }
   .duel-stat-heal::before { content: " / "; color: var(--pale) }
-  .duel-stat-award { color: #ffda84; font-size: 11px; font-weight: bold }
+  .duel-stat-award { flex: none; white-space: nowrap; color: #ffda84; font-size: 11px; font-weight: bold }
 
   .app-shell .duel-card[data-view=result][data-edit-profile=false]:has(#duel-invite[hidden]) {
     --edge: max(env(safe-area-inset-left), env(safe-area-inset-right), clamp(7px, 1.6cqw, 22px));
@@ -439,7 +439,8 @@
       grid-area: stats;
       container: battle-stats / inline-size;
       min-height: 0;
-      max-height: min(67cqh, 470px);
+      --stat-height: min(67cqh, 470px);
+      max-height: var(--stat-height);
       overflow-y: auto;
       overscroll-behavior: contain;
       scrollbar-width: thin;
@@ -449,9 +450,18 @@
     & .duel-stat-row { align-items: center; padding: clamp(3px, .7cqh, 7px) 10px }
     & .duel-room-table-hdr { position: sticky; z-index: 1; top: 0; background: #142734 }
     & .duel-stat-row:has(.duel-stat-player), & .duel-room-table-hdr {
-      grid-template-columns: minmax(0, 1fr) minmax(54px, 17%) minmax(92px, 22%) max(30px, 8%);
-      @container battle-stats (max-width: 325px) {
-        grid-template-columns: minmax(0, 1fr) 53px 53px 26px;
+      grid-template-columns: minmax(0, 1fr) minmax(54px, 17%) minmax(max(92px, 7.5em), 22%) max(30px, 8%);
+      @container battle-stats (width >= 260px) and (width < 340px) {
+        grid-template-columns: minmax(0, 1fr) 54px 80px 24px;
+        padding-inline: 4px;
+        gap: 3px;
+      }
+      @container battle-stats (width < 260px) {
+        grid-template-columns: minmax(0, 1fr) 49px 43px 23px;
+        padding-inline: 2px;
+        gap: 2px;
+        font-size: 11px;
+        line-height: 1.2;
         & .duel-stat-heal { display: block }
         & .duel-stat-heal::before { content: none }
       }
@@ -460,8 +470,8 @@
       & .duel-emote-btn { font-size: 18px }
       & .duel-emote-btn span { display: none }
     }
-    @media (max-height: 480px) {
-      & .duel-stats-table { max-height: calc(100cqh - 118px) }
+    @media (max-height: 615px) {
+      & .duel-stats-table { --stat-height: min(100cqh - 118px, 470px) }
       & .duel-heading, & .duel-footer { padding-block-start: 0 }
       & .duel-stat-row { padding-block: 2px; line-height: 1.28 }
     }
@@ -474,16 +484,43 @@
       & .duel-stat-row { gap: 3px; padding-inline: 4px }
       & .duel-stat-player { gap: 4px }
     }
-    @container battle-stats (max-width: 379px) {
+    /* Reserve one header and ten seats inside the table. Field scores
+       follow the roster and scroll underneath the sticky header. */
+    @container battle-stats (width >= 260px) {
+      & .duel-stat-row {
+        --stat-line: clamp(17px, (var(--stat-height) - 6px) / 11, 40px);
+        min-height: var(--stat-line);
+        font-size: clamp(11px, min(3.5cqh, 3.35cqw), 14px);
+        padding-block: 0;
+        line-height: 1.15;
+      }
+      & .duel-stat-player .duel-hero-ico {
+        width: min(30px, var(--stat-line) - 4px);
+        height: min(30px, var(--stat-line) - 4px);
+      }
+    }
+    @container battle-stats (width >= 260px) and (width < 340px) {
+      & .duel-stat-row { font-size: 11px }
+      & .duel-stat-player { gap: 3px }
+      & .duel-stat-player .duel-hero-ico { max-width: 18px; max-height: 18px }
+      & .duel-stat-award { font-size: 10px }
+    }
+    @container battle-stats (width < 260px) {
       & .duel-stat-player {
         display: grid;
         grid-template-columns: auto minmax(0,1fr) auto;
-        gap: 0 5px;
+        gap: 0 3px;
       }
       & .duel-stat-player .duel-hero-ico { grid-row: 1 / 3 }
-      & .duel-stat-beast { grid-area: 2 / 2 }
-      & .duel-stat-award { grid-area: 2 / 3 }
+      & .duel-stat-beast { grid-area: 2 / 2; white-space: nowrap }
+      & .duel-stat-award { grid-area: 2 / 3; font-size: 10px }
       & .duel-slot-name { grid-column: 2 / 4 }
+      & .field-score-row { padding: 4px; gap: 2px; font-size: 11px }
+    }
+    @container battle-stats (width < 218px) {
+      & .duel-room-table-hdr .left { word-break: keep-all }
+      & .duel-stat-player { grid-template-columns: 0 minmax(0, 1fr) auto; gap: 0 }
+      & .duel-stat-player .duel-hero-ico { display: none }
     }
   }
 }
