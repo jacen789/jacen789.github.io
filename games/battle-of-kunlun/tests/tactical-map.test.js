@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import { battleGoal } from '../js/core/battle-guide.js';
 import { showStructureEvent } from '../js/engine/objectives.js';
 import { SimulationWorld } from '../js/engine/world.js';
+import { lairShape } from '../../../shared/kunlun-diagram.js';
+import { drawLairReliefs } from '../js/render/lair-marks.js';
 import { drawMinimap } from '../js/render/minimap.js';
 import { drawMapHeroes, mapViewport } from '../js/render/map-markers.js';
 import { observedField } from '../js/render/scouting.js';
@@ -41,6 +43,41 @@ test('the radar and enlarged map show the same scouted players in both orientati
       if (!dead) assert.deepEqual(marks[1], team ? [WORLD_W - 626, WORLD_H - 1110] : [626, 1110]);
     }
   }
+});
+
+test('both shores keep their carving through a camera turn, a shove and loss of sight', () => {
+  const w = new SimulationWorld();
+  w.startSolo({ heroIdx: 4, team: 0 });
+  const marks = new Set();
+  for (const camp of w.neutrals.filter(c => c.isBoss)) {
+    const shape = lairShape(camp.kind);
+    marks.add(shape.open);
+    marks.add(shape.shut);
+    Object.assign(camp, { alive: true, respawnTimer: 0 });
+  }
+  assert.equal(marks.size, 4);
+  assert.ok(!marks.has(lairShape('fang').open));
+  assert.equal(lairShape('blue_buff'), null);
+  const pins = (team, seen) => {
+    w.hasSight = () => seen;
+    const list = [];
+    const { neutrals } = sceneForTeam(observedField(w, team), team);
+    const inView = (x, y) => { list.push({ x, y }); return false; };
+    drawLairReliefs(null, neutrals, { inView });
+    return list;
+  };
+  const near = pins(0, true), far = pins(1, true);
+  assert.equal(near.length, 2);
+  assert.deepEqual(near, far.reverse());
+  for (const camp of w.neutrals) {
+    camp.x -= 42;
+    camp.y += 13;
+    camp.hp = 1;
+    camp.aggroTargetId = 'rival';
+  }
+  assert.deepEqual(pins(0, true), near);
+  assert.deepEqual(pins(0, false), near);
+  assert.deepEqual(pins(1, false).reverse(), near);
 });
 
 test('boss countdowns show the last approach on the radar and keep precise seconds on the board', () => {

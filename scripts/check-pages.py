@@ -208,7 +208,7 @@ def check_guide(page, touch):
     assert page.locator('#manual-hero').inner_text() == '乘黄'
     assert 'E 延年' in page.locator('#manual-kit').inner_text()
     for tab, marker, count in [('lane', '[data-tower]', 18), ('terrain', '[data-gate]', 2),
-                               ('wild', 'circle', 6), ('annals', '#beast-index li', 20)]:
+                               ('wild', '[data-nest]', 6), ('annals', '#beast-index li', 20)]:
         press(page, '#manual-' + tab, touch)
         assert page.locator('#reading-' + tab).is_visible()
         prefix = '#manual-map svg ' if tab != 'annals' else ''
@@ -216,6 +216,10 @@ def check_guide(page, touch):
         check_hit(page, '#manual-close')
         if tab == 'lane':
             page.wait_for_function("document.querySelector('#manual-map img')?.naturalWidth > 0")
+        if tab == 'wild':
+            marks = [page.locator('#manual-map [data-nest=' + kind + '] path').get_attribute('d')
+                     for kind in ('tyrant', 'overlord')]
+            assert all(marks) and marks[0] != marks[1]
         if tab == 'terrain':
             assert page.locator('#manual-map [data-bush]').count() == 16
             assert page.locator('#manual-map [data-wall]').count() == 48

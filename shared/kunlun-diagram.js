@@ -8,6 +8,37 @@ const teams = ['#77daff', '#ff8d78'];
 const ink = '#061825';
 const gold = '#ffda86';
 
+// The same two cuts in the stone identify each lair on the chart,
+// the radar and the hunt record. Coordinates fit a 40 × 32 viewBox.
+const eye = {
+  open: 'M-18 0Q0-21 18 0Q0 21-18 0ZM0-7Q-8 0 0 7Q8 0 0-7Z',
+  shut: 'M-18-4Q0 4 18-4Q0 14-18-4Z',
+  light: '#ffda82',
+};
+const wings = {
+  open: 'M-18-11L-5-6-4 6-14 1-10 0-16-4-12-4ZM18-11L5-6 4 6 14 1 10 0 16-4 12-4ZM-3-5L3-5 2 6-2 13-1 4Z',
+  shut: 'M-16-5L-3-2-2 7-11 2-7 2ZM16-5L3-2 2 7 11 2 7 2Z',
+  light: '#94f7ff',
+};
+
+const fang = {
+  open: 'M-10-9L-6-13 6-13 10-9 7 2 2 9-9 14-3 3-4-3ZM-7-8L-6-6H7L8-8Z',
+  light: '#ffcf65',
+};
+
+export function lairShape(kind) {
+  if (kind === 'fang') return fang;
+  return kind === 'tyrant' ? eye : kind === 'overlord' ? wings : null;
+}
+
+export function lairInscription(kind) {
+  const shape = lairShape(kind);
+  return svgEl('path', {
+    d: shape.open, fill: shape.light, 'fill-rule': 'evenodd', stroke: ink,
+    'stroke-linejoin': 'round', 'stroke-width': 3, 'paint-order': 'stroke fill',
+  });
+}
+
 function label({ x, y }, text, color, dy = 0) {
   // Labels stay upright when the ground plane is foreshortened.
   const width = text.length * 152 + 108;
@@ -88,9 +119,11 @@ export function drawKunlunDiagram(view, overlay) {
   } else {
     for (const camp of ARENA_NEUTRAL_CAMPS) {
       const dy = camp.y < WORLD_H / 2 ? -315 : 315;
-      parts.push(svgEl('circle', { cx: camp.x, cy: camp.y, r: camp.isBoss ? 110 : 74,
-        fill: ink, stroke: camp.color, 'stroke-width': 24 }),
-        label(camp, camp.name, camp.accent, dy));
+      const mark = camp.isBoss
+        ? svgEl('g', { transform: 'translate(' + camp.x + ' ' + camp.y + ') scale(9 10)' }, lairInscription(camp.kind))
+        : svgEl('circle', { cx: camp.x, cy: camp.y, r: 74, fill: ink, stroke: camp.color, 'stroke-width': 24 });
+      mark.setAttribute('data-nest', camp.kind);
+      parts.push(mark, label(camp, camp.name, camp.accent, dy));
     }
   }
   overlay.replaceChildren(...parts);

@@ -5,6 +5,7 @@ import { lanePoint, laneProjection } from '../core/lanes.js';
 import { ARENA_TURRETS, RIVER_BANKS, TEAM_BLUE, WORLD_W, WORLD_H, laneHalfWidth, riverPoint, riverWidth } from '../core/constants.js';
 import { GROUND_SCALE, RISE_SCALE, VALLEY_MARGIN } from '../core/valley.js';
 import { drawProp, terrainSheet } from './sprites.js';
+import { drawLairReliefs } from './lair-marks.js';
 import { drawGroundLabel } from './nameplate.js';
 import { ENEMY, SELF, INK, TAU, stand, disk, gem, halo, polygon } from './space.js';
 
@@ -208,6 +209,7 @@ export function drawArenaDeck(ctx, w, view) {
     drawSurvey(ctx, w);
   }
   drawHighGroundTerraces(ctx, w.structures || ARENA_TURRETS, inView);
+  drawLairReliefs(ctx, w.neutrals, view);
   drawCampSigns(ctx, w, view);
   if (inView(WORLD_W / 2, WORLD_H / 2, 158)) drawFord(ctx, time);
   if (time) {
@@ -252,6 +254,57 @@ function drawReeds(ctx, b, local, time) {
   ctx.restore();
 }
 
+// The narrow end points to the opposite bank. The three washes stop
+// the instant the passage closes. None of them is a separate pickup.
+function drawGateFlow(ctx, gate, exit, distance, time) {
+  const near = distance <= gate.r;
+  const ready = gate.cd <= 0;
+  const r = gate.r;
+  ctx.save();
+  ctx.translate(gate.x, gate.y);
+  ctx.rotate(Math.atan2(exit.y - gate.y, exit.x - gate.x));
+  ctx.lineCap = 'round';
+  if (distance < r + 159) {
+    ctx.lineWidth = near ? 3.4 : 2;
+    ctx.strokeStyle = ready ? gate.color : '#9bacb6';
+    ctx.globalAlpha *= near ? .9 : .46 * (r + 159 - distance) / 159;
+    for (const a of [0, Math.PI / 2, Math.PI, Math.PI * 1.5]) {
+      if (!a && ready) continue;
+      ctx.beginPath();
+      ctx.arc(0, 0, r, a - .32, a + .32);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+  }
+  if (ready) {
+    ctx.strokeStyle = exit.color;
+    for (const side of [-1, 1]) {
+      ctx.save();
+      ctx.scale(1, side);
+      for (let i = 0; i < 3; i++) {
+        const t = (i / 3 + time * .65) % 1;
+        ctx.globalAlpha = (near ? .89 : .56) * Math.sin(t * Math.PI);
+        ctx.lineWidth = 3.6 - 1.8 * t;
+        ctx.beginPath();
+        const x = -21 + 83 * t;
+        ctx.moveTo(x, 49 - 8 * t * t);
+        ctx.quadraticCurveTo(x + 22, 47 - 15 * t, x + 37, 39 - 26 * t);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (distance < r + 159) {
+      ctx.lineWidth = near ? 5 : 4;
+      ctx.beginPath();
+      ctx.moveTo(r - 16, -12);
+      ctx.lineTo(r + 1, 0);
+      ctx.lineTo(r - 16, 12);
+      ctx.stroke();
+    }
+  }
+  ctx.restore();
+}
+
 export function drawFieldObjects(ctx, w, view) {
   const { inView, local, team, time } = view;
   for (const b of w.bushes) if (inView(b.x, b.y, 180)) drawReeds(ctx, b, local, time);
@@ -276,36 +329,19 @@ export function drawFieldObjects(ctx, w, view) {
     const dist = local && !local.dead ? Math.hypot(local.x - node.x, local.y - node.y) : Infinity;
     const near = dist <= node.r;
     ctx.save();
-    if (dist < 350) {
-      disk(ctx, node.x, node.y, node.r, near && !locked ? color + '21' : null,
-        near ? color : color + 'ad', near ? 3.2 : 1.8);
-      if (!locked) {
-        const exit = w.portals[1 - node.id];
-        ctx.save();
-        ctx.translate(node.x, node.y);
-        ctx.rotate(Math.atan2(exit.y - node.y, exit.x - node.x));
-        ctx.lineWidth = 5;
-        ctx.strokeStyle = exit.color;
-        ctx.beginPath();
-        ctx.moveTo(node.r - 10, -11);
-        ctx.lineTo(node.r + 5, 0);
-        ctx.lineTo(node.r - 10, 11);
-        ctx.stroke();
-        ctx.restore();
-      }
-    }
+    drawGateFlow(ctx, node, w.portals[1 - node.id], dist, view.reduced ? 0 : time);
     halo(ctx, node.x, node.y, 65, 62, INK, .75);
     stand(ctx, node.x, node.y);
     if (locked || dist < 64) ctx.globalAlpha *= .55;
     if (!drawProp(ctx, 2)) disk(ctx, 0, 0, 38, '#142e39a8', color);
     ctx.globalAlpha = 1;
     if (!locked && dist >= 64) {
-      const lift = -40 + Math.sin(time * 3) * 3;
+      const lift = view.reduced ? -40 : -40 + Math.sin(time * 3) * 3;
       const tint = color;
       halo(ctx, 0, -40, 38, 29, tint, .98);
       gem(ctx, 0, lift, 8, 15, tint);
       for (let i = 0; i < 6; i++) {
-        const a = i * TAU / 6 + time * 1.25;
+        const a = i * TAU / 6 + (view.reduced ? 0 : time * 1.25);
         disk(ctx, 25 * Math.cos(a), 19 * Math.sin(a) - 40, i % 2 ? 1 : 2, '#fffbcd');
       }
     }

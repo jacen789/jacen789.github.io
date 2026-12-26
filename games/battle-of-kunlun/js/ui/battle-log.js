@@ -1,6 +1,7 @@
 import { renderFieldNotes } from './field-notes.js';
 import { visibleStatuses } from '../core/combat-status.js';
-import { bindDialogFallback, closeDialog, openDialog } from '../../../../shared/app-kit.js';
+import { lairInscription, lairShape } from '../../../../shared/kunlun-diagram.js';
+import { bindDialogFallback, closeDialog, openDialog, svgEl } from '../../../../shared/app-kit.js';
 import { combatantName, localBattleLog } from '../core/battle-log.js';
 import { formatElapsed } from '../core/battle-guide.js';
 
@@ -47,12 +48,18 @@ function entryNode(doc, row, local) {
     span.className = name;
     span.textContent = text;
     li.append(span);
+    return span;
   };
   add('log-time', result.time);
   add('log-kind', result.kind);
-  add('log-actor ' + result.actor.side, result.actor.text);
+  const actor = add('log-actor ' + result.actor.side, result.actor.text);
   add('log-verb', result.action);
-  add(result.target.side, result.target.text);
+  const target = add(result.target.side, result.target.text);
+  const source = row.kind === 'hero' ? row.actor : row.kind === 'fang' ? 'fang' : row.target;
+  if (lairShape(source)) {
+    const label = row.kind === 'hero' ? actor : target;
+    label.prepend(svgEl('svg', { viewBox: '-20 -16 40 32', 'aria-hidden': 'true' }, lairInscription(source)));
+  }
   if (result.badge) add('log-badge', result.badge);
   return li;
 }

@@ -14,6 +14,7 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
+import { drawLairMark } from './lair-marks.js';
 import { drawFang } from './space.js';
 import { roundRectPath } from './nameplate.js';
 import { drawMapHeroes, drawViewport } from './map-markers.js';
@@ -157,14 +158,9 @@ function paintMinimap(ctx, world, myTeam, mmW, detail = false) {
     const hy = (camp.homeY ?? camp.y) * sy;
     const cx = camp.x * sx;
     const cy = camp.y * sy;
-    ctx.strokeStyle = (camp.color || '#f5d996') + '30';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.arc(hx, hy, Math.max(3.6, (camp.isBoss ? 156 : 104) * sx), 0, Math.PI * 2);
-    ctx.stroke();
     if (camp.isBoss) {
-      // A four-point star cannot be mistaken for an allied player, even
-      // when the cyan boss moves to the near end of the opposite view.
+      // Settled on the nest unless the beast itself is visible. Keep
+      // the portal diamond distinct from the last tip of either wing.
       const r = detail ? 15 : 8.5;
       ctx.beginPath();
       if (camp.dropTime > 0) {
@@ -176,30 +172,10 @@ function paintMinimap(ctx, world, myTeam, mmW, detail = false) {
         ctx.stroke();
         drawFang(ctx, hx, hy, r / 27);
       } else if (camp.alive) {
-        for (let i = 0; i < 8; i++) {
-          const a = i * Math.PI / 4;
-          const reach = i % 2 ? r * .46 : r;
-          ctx.lineTo(cx + Math.cos(a) * reach, cy + Math.sin(a) * reach);
-        }
-        ctx.closePath();
-        ctx.fillStyle = camp.color;
-        ctx.strokeStyle = '#071923';
-        ctx.lineWidth = 2.5;
-        ctx.stroke();
-        ctx.fill();
-        ctx.strokeStyle = camp.accent;
-        ctx.lineWidth = 1;
-        ctx.stroke();
+        drawLairMark(ctx, camp, cx, cy, r);
       } else {
-        // A dim nest fills in the final seconds. Keep digits for the
-        // larger board, where the two figures can actually be read.
         const left = camp.respawnTimer ?? camp.firstSpawn;
-        ctx.arc(hx, hy, r, 0, Math.PI * 2);
-        ctx.fillStyle = '#071923';
-        ctx.fill();
-        ctx.strokeStyle = camp.color + '99';
-        ctx.lineWidth = detail ? 2 : 1.5;
-        ctx.stroke();
+        drawLairMark(ctx, camp, hx, hy, r, left <= BOSS_WARNING_SECONDS ? camp.accent : '#8aadae');
         if (left <= BOSS_WARNING_SECONDS) {
           const start = -Math.PI / 2;
           const progress = Math.max(.04, 1 - left / BOSS_WARNING_SECONDS);
@@ -213,8 +189,13 @@ function paintMinimap(ctx, world, myTeam, mmW, detail = false) {
           ctx.font = '700 19px system-ui, sans-serif';
           ctx.textAlign = 'center';
           ctx.textBaseline = 'middle';
+          const text = String(Math.ceil(left));
+          const y = hy + (hy < mmH / 2 ? -1 : 1) * 26;
+          ctx.strokeStyle = '#071923';
+          ctx.lineWidth = 5;
+          ctx.strokeText(text, hx, y, r * 1.7);
           ctx.fillStyle = camp.accent;
-          ctx.fillText(String(Math.ceil(left)), hx, hy, r * 1.7);
+          ctx.fillText(text, hx, y, r * 1.7);
         }
       }
     } else if (camp.obscured) {
@@ -336,7 +317,9 @@ function mapVisibility(world, team) {
   }
   key += ':';
   for (const c of world.neutrals || []) {
-    if (c) key += c.obscured ? '?' : c.alive ? '+' : '-';
+    if (!c) continue;
+    if (c.isBoss) key += c.dropTime > 0 ? 't' : c.alive ? (c.obscured ? 'h' : '+') : '-';
+    else key += c.obscured ? '?' : c.alive ? '+' : '-';
   }
   key += ':';
   for (const s of world.structures || []) {

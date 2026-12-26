@@ -701,6 +701,7 @@
     & .ally { color: var(--ally) }
     & .enemy { color: var(--enemy) }
     & .neutral { color: #e0ddc9 }
+    & .neutral svg { width: 1.35em; height: 1.08em; margin-right: .25em; vertical-align: -.17em }
     & .log-time, & .log-verb, & .log-kind { color: var(--muted); font-weight: 500 }
     & .log-kind, & .log-badge { font-size: 12px }
     & .log-badge, & li:is([data-kind=boss], [data-kind=fang]) :is(.log-kind, .neutral) { color: var(--gold) }
