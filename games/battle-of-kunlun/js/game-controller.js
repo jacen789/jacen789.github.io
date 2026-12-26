@@ -661,7 +661,7 @@ export class BattleOfKunlunApp {
       const strip = document.getElementById('hud-strip');
       strip?.setAttribute('aria-expanded', String(expanded));
       if (expanded) document.getElementById('btn-lb-toggle')?.focus?.({ preventScroll: true });
-      else if (['btn-lb-toggle', 'btn-lb-map'].includes(document.activeElement?.id)) strip?.focus?.({ preventScroll: true });
+      else if (this.hud.elLeaderboard?.contains?.(document.activeElement)) strip?.focus?.({ preventScroll: true });
     }
     if (expanded && typeof document !== 'undefined') {
       const settingsEl = document.getElementById('arena-settings');

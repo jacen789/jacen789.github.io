@@ -1,3 +1,4 @@
+import { recordHunt } from '../core/battle-log.js';
 import { advanceStrike, engage, watchTerritory } from './wild-hunt.js';
 import { settleFooting } from '../core/footing.js';
 import { lineBlockedByWalls } from '../core/math.js';
@@ -104,6 +105,7 @@ function takeFang(world, camp) {
   if (!carrier) return;
   camp.dropTime = 0;
   carrier.overlordBuffTimer = FANG_SECONDS;
+  recordHunt(world, camp, carrier.team, carrier, true);
   announceBoss(world, camp, 'fang', carrier.team);
 }
 
@@ -206,6 +208,7 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
     camp.pushTime = 0;
 
     const killerTeam = attacker ? attacker.team : (Number.isInteger(opts.ownerTeam) ? opts.ownerTeam : camp.lastHitByTeam);
+    recordHunt(world, camp, killerTeam, attacker);
     const isBoss = camp.kind === 'tyrant' || camp.kind === 'overlord';
     world.spawnBurst?.(camp.x, camp.y, camp.color || '#38bdf8', isBoss ? 28 : 16);
     if (typeof world.addShockwave === 'function') {
@@ -394,7 +397,7 @@ function stepShock(world, camp, dt) {
       queuePulseKnockback(hero, camp, 110, aoeR, null, world);
       damageMech(world, hero, aoeDmg, null, `遭 ${camp.name} 震荡波击杀`, {
         ignoreBurstCap: true,
-        dmgSource: 'env', fieldSource: 'wild',
+        dmgSource: 'env', fieldSource: 'wild', campKind: camp.kind,
         color: camp.color || '#f59e0b',
       });
     }

@@ -693,6 +693,7 @@ export class HudView {
   }
 
   showTacticalMap(show) {
+    this.battleLog?.closeLive();
     if (!this.elMapToggle) return;
     this.elLeaderboard.classList.toggle('show-map', show);
     this.elMapToggle.textContent = show ? '看战绩' : '战术图';
@@ -708,6 +709,7 @@ export class HudView {
   }
 
   syncLeaderboard(world, force = false) {
+    if (this.leaderboardExpanded) this.battleLog?.refresh(world);
     renderLeaderboard(this, world, force, LEADERBOARD_HEAD_HTML);
   }
 

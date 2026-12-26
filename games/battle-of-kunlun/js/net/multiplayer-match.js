@@ -1,3 +1,4 @@
+import { sendBattleUpdates } from './events.js';
 import {
   DEFAULT_HERO_IDX,
   TEAM_BLUE,
@@ -97,8 +98,10 @@ export function beginMultiplayerMatch(ctrl, meta) {
     c.remoteS2 = 0;
     c.remoteRec = 0;
     c.overAcked = false;
+    c.logCursor = 0;
   }
   ctrl.seenEventId = 0;
+  ctrl.sentLogCount = 0;
   ctrl.killFeed = [];
   ctrl.sync.reset();
   ctrl.sendClock = 0;
@@ -363,6 +366,7 @@ export function updateMultiplayerFrame(ctrl, dt, fps = 60) {
       m.tick++;
       w.advanceFrame(dt);
       m.simTime = Math.round(w.simTime * 1000);
+      sendBattleUpdates(ctrl);
       ctrl.checkWin();
     } else {
       w.stepVFX(dt);

@@ -1,3 +1,4 @@
+import { recordDefeat } from '../core/battle-log.js';
 import {
   COMBAT_DEPTH_CONFIG,
   CORE_MODULES,
@@ -135,6 +136,9 @@ export function grantKillRewards(world, killer, victim, mode = 'cut', explicitVi
     world.addMinimapPing?.(victim.x, victim.y, '#fde047', 30, 1.6);
   }
 
+  const badge = shutdownBounty > 0 ? 'shutdown' : isFirstBlood ? 'first'
+    : ['', '', 'double', 'triple', 'quad', 'penta'][Math.min(5, activeCombo)] || '';
+  recordDefeat(world, victim, killer, {}, badge);
   world.pushKillFeed?.({
     killerName: killer.name || '神兽',
     killerTeam,
@@ -384,7 +388,9 @@ export function handleMechDeath(world, victim, killerId, reason = '被击杀', m
     world.shockwaves.push({ x: deathX, y: deathY, radius: 10, maxRadius: ringMax, color: ringCol, alpha: 0.9 });
   }
 
-  if (killer && killer !== victim && !isSameTeam(killer, victim)) {
+  const credited = killer && killer !== victim && !isSameTeam(killer, victim);
+  if (!credited) recordDefeat(world, victim, null, opts);
+  if (credited) {
     grantKillRewards(world, killer, victim, mode, victimStreak);
   } else if (!killer && Number.isInteger(opts.ownerTeam) && opts.ownerTeam !== (victim.team ?? TEAM_RED)) {
     const fallbackTeam = opts.ownerTeam === TEAM_RED ? TEAM_RED : TEAM_BLUE;

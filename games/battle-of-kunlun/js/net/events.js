@@ -1,3 +1,4 @@
+import { localBattleLog, validBattleEntry } from '../core/battle-log.js';
 import { teamPalette } from '../core/roster.js';
 import { streakLabel } from '../core/battle-guide.js';
 import { showBossEvent, showStructureBeam, showStructureEvent } from '../engine/objectives.js';
@@ -13,6 +14,51 @@ import { showShotContact } from '../engine/world-vfx.js';
 import { rnd } from './codec.js';
 
 const PICK_KEYS = Object.keys(SKILL_TYPES);
+const LOG_BATCH = 24;
+
+// Use the ordered channel, outside the replaceable 16-effect window.
+// Each side has its own numbering, so a missing number cannot give away
+// a hunt that happened beyond the fog of war.
+export function sendBattleUpdates(ctrl) {
+  const logs = ctrl.world?.battleLogs;
+  if (!ctrl.host || !logs || !ctrl.transport.clients.size) return;
+  const count = logs[0].length + logs[1].length;
+  if (count === ctrl.sentLogCount) return;
+  for (const client of ctrl.transport.clients.values()) {
+    const player = ctrl.world.getHumanMech(client.id);
+    const log = logs[player?.team];
+    if (!log) continue;
+    let start = client.logCursor || 0;
+    while (start < log.length) {
+      const rows = log.slice(start, start + LOG_BATCH);
+      ctrl.transport.sendOnChannel(client, { type: 'battle-log', round: ctrl.round, start, rows }, true);
+      start += rows.length;
+    }
+    client.logCursor = start;
+  }
+  ctrl.sentLogCount = count;
+}
+
+export function receiveBattleUpdates(ctrl, msg) {
+  if (ctrl.host || !ctrl.match || msg.round !== ctrl.round) return false;
+  const world = ctrl.world;
+  const log = localBattleLog(world);
+  const { start, rows } = msg;
+  if (!log || start !== log.length || !Array.isArray(rows) || !rows.length ||
+      rows.length > LOG_BATCH || start + rows.length > 8192) return false;
+  let since = log.at(-1)?.at ?? 0;
+  for (const row of rows) {
+    if (!validBattleEntry(row, since)) return false;
+    since = row.at;
+  }
+  for (const { at, kind, team, actor, target, badge } of rows) {
+    const entry = { at, kind, team, actor, target };
+    if (kind === 'hero') entry.badge = badge;
+    log.push(entry);
+  }
+  world.leaderboardDirty = true;
+  return true;
+}
 
 export function pushNetEvent(ctrl, ev) {
   const m = ctrl.match;

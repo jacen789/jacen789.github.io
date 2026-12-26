@@ -1,3 +1,4 @@
+import { receiveBattleUpdates } from './events.js';
 import {
   CORE_MODULES,
   DEFAULT_HERO_SKIN,
@@ -106,6 +107,11 @@ export function handleNetMessage(ctrl, m) {
     ctrl._hostBroadcastLobby();
     if (ctrl.match?.phase === 'over') ctrl.renderScoreboard();
     ctrl.showReady();
+    return;
+  }
+
+  if (m.type === 'battle-log') {
+    receiveBattleUpdates(ctrl, m);
     return;
   }
 

@@ -753,12 +753,30 @@ def check_tactical_map(page):
             }
         }'''), page.viewport_size
 
+    def check_log():
+        check_hit(page, '#btn-lb-log')
+        toggle = page.locator('#btn-lb-log')
+        toggle.tap()
+        assert page.locator('#lb-body').is_hidden()
+        assert toggle.get_attribute('aria-expanded') == 'true'
+        assert visible_box(page, '#log-list')['height'] >= 52
+        for kind in ['boss', 'wild', 'hero', 'all']:
+            tab = page.locator(f'.log-filters [data-kind={kind}]')
+            tab.tap()
+            assert tab.get_attribute('aria-pressed') == 'true'
+        toggle.tap()
+        assert page.locator('#lb-body').is_visible()
+        assert page.locator('#battle-log').is_hidden()
+
     loaded()
     check_names()
+    check_log()
     assert page.locator('#lb-body .lb-portrait').count() == 10
     assert page.locator('#btn-lb-map').is_hidden()
     for width in (568, 480):
         resize(page, width, 320)
+        if width == 480:
+            check_log()
         check_hit(page, '#btn-lb-map')
         toggle = page.locator('#btn-lb-map')
         before = visible_box(page, '#btn-lb-map')

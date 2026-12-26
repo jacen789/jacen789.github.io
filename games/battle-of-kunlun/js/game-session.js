@@ -1,3 +1,4 @@
+import { bindBattleLog } from './ui/battle-log.js';
 import {
   AI_STANCES,
   CAMERA_VIEW_MODES,
@@ -159,6 +160,7 @@ export function bindToolbarAndOverlayButtons(app) {
     });
   }
 
+  app.hud.battleLog = bindBattleLog(app);
   bindBtn('btn-lb-map', () => app.hud.showTacticalMap(!app.hud.elLeaderboard.classList.contains('show-map')));
 
   const lbToggle = document.getElementById('btn-lb-toggle');

@@ -360,6 +360,7 @@ export class SimulationWorld {
     this.elapsed = 0;
     this.teamKills = [0, 0];
     this.fieldScore = createFieldScore();
+    this.battleLogs = [[], []];
     this.winnerTeam = null;
     this.gameoverReason = '';
     this.gameoverVictory = false;
