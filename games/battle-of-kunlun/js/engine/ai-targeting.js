@@ -1,4 +1,4 @@
-import { bearingPastStructures, findNavNextWaypoint, siegeObstacles } from './nav-graph.js';
+import { bearingPastStructures, findNavNextWaypoint, siegeObstacles } from '../core/nav-graph.js';
 import { clearStructureShot, hasSiegeWave, towerApproach, TOWER_APPROACH_RANGE } from '../core/siege.js';
 import {
   ARENA_BASES,
@@ -23,7 +23,7 @@ import {
 } from '../core/math.js';
 import { phaseThroughAngle } from '../core/skill-targeting.js';
 import { getTeamBase, getTeamTurret } from './objectives.js';
-import { breachedLane, guardDistanceSq, leaveCampToAlly, visibleApproachingWave } from '../core/battle-guide.js';
+import { breachedLane, escortSoldier, guardDistanceSq, leaveCampToAlly, visibleApproachingWave } from '../core/battle-guide.js';
 import { structureSight } from '../core/team-sight.js';
 import { lanePoint, laneProjection, laneWaypoint, onTowerRoad } from '../core/lanes.js';
 
@@ -88,14 +88,18 @@ function defendJade(world, base, self, enemies, assigned, consider) {
   }, world.practice ? score : 1910);
 }
 
-function defendInner(world, self, assigned, consider) {
+function defendNextTower(world, self, assigned, consider) {
   const structures = world.structures || [];
   for (const tower of structures) {
-    if (tower.team !== self.team || tower.role !== 'inner' || tower.destroyed || !(tower.hp > 0)) continue;
-    const outer = structures.find(s => s.role === 'outer' && s.team === tower.team && s.lane === tower.lane);
-    if (outer && !outer.destroyed) continue;
+    if (tower.team !== self.team || tower.kind !== 'turret' || tower.role === 'outer' ||
+        tower.destroyed || !(tower.hp > 0)) continue;
+    if (getTeamTurret(world, self.team, tower.lane) !== tower) continue;
     const wave = visibleApproachingWave(world, tower);
-    if (!wave && !(tower.underAttackCd > 0 || outer?.combatDelay > 0)) continue;
+    if (!wave && !(tower.underAttackCd > 0)) {
+      const lost = tower.role === 'high' ? 'inner' : 'outer';
+      if (!structures.some(s => s.role === lost && s.team === tower.team && s.lane === tower.lane &&
+          s.destroyed && s.combatDelay > 0)) continue;
+    }
     if (!assignGuards(world, self, tower, assigned)) continue;
     // A breached gate tells us where to regroup, never where an unseen
     // enemy went. The jade and the tower beat even a contested boss.
@@ -154,7 +158,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
 
   const assigned = [];
   if (myBase && !myBase.destroyed) defendJade(snapshot, myBase, self, enemies, assigned, consider);
-  if (!snapshot.practice && selfHpPct > .28 && !assigned.includes(self)) defendInner(snapshot, self, assigned, consider);
+  if (!snapshot.practice && selfHpPct > .28 && !assigned.includes(self)) defendNextTower(snapshot, self, assigned, consider);
 
   const myFountain = ARENA_FOUNTAINS?.[selfTeam];
   const retreatHp = stance === 'aggressive' ? 0.24 : stance === 'defensive' ? 0.46 : 0.32;
@@ -179,26 +183,10 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
 
   const breached = breachedLane(snapshot.structures, enemyTeam);
   const enemyBase = getTeamBase(snapshot, enemyTeam);
-  // A fang cannot help a lone attacker. Prefer the nearest advancing
-  // wave with a building in front of it, especially a surviving archer.
-  let escort = null, cost = Infinity;
-  if (self.overlordBuffTimer > 0 && selfHpPct > retreatHp) {
-    for (const soldier of snapshot.minions || []) {
-      if (!soldier.alive || soldier.team !== selfTeam) continue;
-      const tower = getTeamTurret(snapshot, enemyTeam, soldier.lane) || enemyBase;
-      if (!tower) continue;
-      const d = Math.hypot(soldier.x - hx, soldier.y - hy);
-      const remaining = Math.hypot(soldier.x - tower.x, soldier.y - tower.y);
-      const score = d + remaining * .61 - (soldier.ranged ? 125 : 0);
-      if (score < cost && d < 1450 && d < self.overlordBuffTimer * 160) {
-        cost = score;
-        escort = soldier;
-      }
-    }
-  }
+  const escort = selfHpPct > retreatHp ? escortSoldier(snapshot, self) : null;
   const lane = escort?.lane || self.lane || 'mid';
   const defend = getTeamTurret(snapshot, selfTeam, lane);
-  if (defend?.underAttackCd > 0 && (snapshot.practice || defend.role !== 'inner') && selfHpPct > .28) {
+  if (defend?.underAttackCd > 0 && (snapshot.practice || defend.role === 'outer') && selfHpPct > .28) {
     const gap = Math.hypot(hx - defend.x, hy - defend.y);
     consider({ x: defend.x, y: defend.y, dist: gap, kind: 'defend_tower', label: '回防' + laneName(lane, selfTeam) },
       1540 - gap * .32);
@@ -492,7 +480,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
       routed = botState.cachedNav;
     } else {
       routed = best.rejoining && !ghostActive
-        ? findNavNextWaypoint(hx, hy, best.x, best.y, siegeObstacles(snapshot, selfTeam))
+        ? findNavNextWaypoint(hx, hy, best.x, best.y, siegeObstacles(snapshot, self, best))
         : findWallDetour(hx, hy, best.x, best.y, worldW, worldH, ghostActive, obstacles);
       if (botState) {
         botState.cachedNav = routed;

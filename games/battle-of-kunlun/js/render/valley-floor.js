@@ -40,8 +40,8 @@ function drawCascade(ctx, time, outlet) {
   ctx.lineCap = 'round';
   for (let i = 0; i < 42; i++) {
     const t = (hashCoords(i, 12) + time * (.75 + .74 * hashCoords(i, 24))) % 1;
-    const x = outlet ? 2621 + (i * 53) % 158 : -117 + (i * 37) % 204;
-    const y = outlet ? 2787 + Math.sin(x / 27) * 5 + Math.sin(x / 9) * 1.7 : 23;
+    const x = outlet ? WORLD_W - 179 + (i * 53) % 158 : -117 + (i * 37) % 204;
+    const y = outlet ? WORLD_H - 13 + Math.sin(x / 27) * 5 + Math.sin(x / 9) * 1.7 : 23;
     if (i % 3) {
       const k = t * (.38 + .62 * t);
       const top = -91 - rise * (225 + Math.sin(x / 50) * 27);
@@ -169,19 +169,20 @@ export function drawArenaDeck(ctx, w, view) {
   if (sheet) {
     ctx.drawImage(sheet, -margin, -margin, WORLD_W + margin * 2, WORLD_H + margin * 2);
     if (time && inView(0, -145, 228)) drawCascade(ctx, time, false);
-    if (time && inView(2715, 2950, 228)) drawCascade(ctx, time, true);
+    if (time && inView(WORLD_W - 85, WORLD_H + 150, 228)) drawCascade(ctx, time, true);
   } else {
     drawSurvey(ctx, w);
   }
   drawHighGroundTerraces(ctx, inView);
   drawCampTerritoryRings(ctx, w, inView);
-  if (inView(1400, 1400, 158)) drawFord(ctx, time);
+  if (inView(WORLD_W / 2, WORLD_H / 2, 158)) drawFord(ctx, time);
   if (time) {
     ctx.lineWidth = 1.5;
     ctx.strokeStyle = '#c8fff5a0';
     ctx.beginPath();
-    for (let i = 0; i < 170; i++) {
-      const u = (i * 193 + time * 39) % 3700 - 1850;
+    const run = Math.hypot(WORLD_W, WORLD_H) - 260;
+    for (let i = 0; i < run / 22; i++) {
+      const u = (i * 193 + time * 39) % run - run / 2;
       const v = (hashCoords(i, 45) - .5) * riverWidth(u) * 1.75;
       const start = riverPoint(u, v);
       if (!inView(start.x, start.y, 26)) continue;

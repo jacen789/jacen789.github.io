@@ -207,7 +207,7 @@ def check_guide(page, touch):
     page.locator('#controls-guide[open]').wait_for()
     assert page.locator('#manual-hero').inner_text() == '乘黄'
     assert 'E 延年' in page.locator('#manual-kit').inner_text()
-    for tab, marker, count in [('lane', '[data-tower]', 12), ('terrain', '[data-gate]', 2),
+    for tab, marker, count in [('lane', '[data-tower]', 18), ('terrain', '[data-gate]', 2),
                                ('wild', 'circle', 6), ('annals', '#beast-index li', 20)]:
         press(page, '#manual-' + tab, touch)
         assert page.locator('#reading-' + tab).is_visible()
@@ -217,8 +217,8 @@ def check_guide(page, touch):
         if tab == 'lane':
             page.wait_for_function("document.querySelector('#manual-map img')?.naturalWidth > 0")
         if tab == 'terrain':
-            assert page.locator('#manual-map [data-bush]').count() == 12
-            assert page.locator('#manual-map [data-wall]').count() == 28
+            assert page.locator('#manual-map [data-bush]').count() == 16
+            assert page.locator('#manual-map [data-wall]').count() == 48
             assert '不会传送' in page.locator('#reading-terrain').inner_text()
     assert page.locator('#beast-index li:first-child button').get_attribute('data-choose') == '19'
     press(page, '#beast-index [data-choose="12"]', touch)
@@ -595,12 +595,19 @@ def check_practice(page, touch):
     assert page.locator('#practice-rule').text_content() == '5 秒冷却'
     assert '穷奇' in page.locator('#portal-exit').inner_text()
     assert page.locator('#btn-portal').is_enabled()
-    assert page.evaluate(APP + '.world.getLocalMech().x < 1050')
+    at_gate = '''id => {
+        const w = window.__BATTLE_OF_KUNLUN__.world;
+        const p = w.getLocalMech(), gate = w.portals[id];
+        return Math.hypot(p.x - gate.x, p.y - gate.y) <= gate.r;
+    }'''
+    assert page.evaluate(at_gate, 0)
     if touch:
         press(page, '#btn-portal', True)
     else:
         page.keyboard.press('g')
-    page.wait_for_function(APP + '.world.getLocalMech().x > 1700')
+    page.wait_for_function(at_gate, arg=1)
+    assert not page.evaluate(at_gate, 0)
+    assert page.evaluate(APP + '.world.portals.every(gate => gate.cd > 0)')
     assert page.locator('#btn-portal').is_disabled()
     assert '烛龙' in page.locator('#portal-exit').inner_text()
     press(page, '#practice-scene', touch)
@@ -789,7 +796,9 @@ def check_map_drag(page):
             press_map('touchMove', .16, .84)
             page.wait_for_function('''() => {
                 const w = window.__BATTLE_OF_KUNLUN__.world, peek = w._camPeek;
-                return peek && (w.getLocalMech().team ? peek.x > 2100 : peek.x < 700);
+                return peek && (w.getLocalMech().team
+                    ? peek.x > w.worldW * .75 && peek.y < w.worldH * .25
+                    : peek.x < w.worldW * .25 && peek.y > w.worldH * .75);
             }''')
             assert page.evaluate('''() => {
                 const {world, input} = window.__BATTLE_OF_KUNLUN__;
@@ -1222,17 +1231,17 @@ def check_portal(browser, base):
             assert page.locator('#map-note [data-layer=' + mode + ']').is_visible()
             labels = page.locator('#map-overlay').text_content()
             assert label in labels
-            assert page.locator('#map-overlay [data-wall]').count() == (28 if mode == 'brush' else 0)
+            assert page.locator('#map-overlay [data-wall]').count() == (48 if mode == 'brush' else 0)
             if mode == 'lane':
                 assert labels.count('灵玉') == 2
                 assert page.locator('#map-overlay polyline').count() == 3
                 radii = page.locator('#map-overlay [data-range]').evaluate_all(
                     "nodes => nodes.map(n => Number(n.getAttribute('r')))")
-                assert sorted(radii) == [245] * 6 + [265] * 6 + [310] * 2
-                assert all(labels.count(name) == 6 for name in ('内塔', '外塔'))
-                assert all(labels.count(name) == 5 for name in ('上路', '中路', '下路'))
+                assert sorted(radii) == [245] * 12 + [265] * 6 + [310] * 2
+                assert all(labels.count(name) == 6 for name in ('高地塔', '内塔', '外塔'))
+                assert all(labels.count(name) == 7 for name in ('上路', '中路', '下路'))
             if mode == 'brush':
-                assert page.locator('#map-overlay [data-bush]').count() == 12
+                assert page.locator('#map-overlay [data-bush]').count() == 16
                 assert '普攻伏击' in page.locator('#map-note').inner_text()
             if mode == 'river':
                 assert page.locator('#map-overlay [data-gate]').count() == 2

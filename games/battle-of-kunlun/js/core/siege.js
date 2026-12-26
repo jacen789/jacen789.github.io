@@ -1,5 +1,6 @@
 import { canSiegeFrom, inTowerRing, lanePoint, laneProjection, onTowerRoad } from './lanes.js';
-import { ARENA_OBSTACLES, HEAD_R, WORLD_H, WORLD_W } from './constants.js';
+import { ARENA_OBSTACLES, BEAST_SPACING, HEAD_R, WORLD_H, WORLD_W } from './constants.js';
+import { holdsGround } from './valley.js';
 import { lineBlockedByWalls, pointToSegmentDistSq } from './math.js';
 import { basicShotRadius, isMechIntangible, shotEnd, shotOrigin } from './skill-targeting.js';
 
@@ -147,6 +148,14 @@ function retreatBearing(world, tower, hero, radial) {
   return Math.atan2(road.y - hero.y, road.x - hero.x);
 }
 
+// Hold the second row while a teammate waits directly ahead. A wave
+// or a tank releases both ranks, without forcing the front one to move.
+function behindAlly(world, tower, pilot) {
+  return world.mechs?.some(a => a !== pilot && a.team === pilot.team && a.lastSpeed === 0 &&
+    holdsGround(a) && Math.hypot(a.x - pilot.x, a.y - pilot.y) < BEAST_SPACING + HEAD_R &&
+    Math.hypot(a.x - tower.x, a.y - tower.y) <= tower.attackRange + WAIT_MARGIN && onTowerRoad(tower, a));
+}
+
 // The aim stays free while the feet wait or retreat. Stop outside
 // lock range with space to turn. A wave must actually cross the rim.
 export function waitForCover(world, tower, pilot, { lead = false, rejoining = false } = {}) {
@@ -173,7 +182,8 @@ export function waitForCover(world, tower, pilot, { lead = false, rejoining = fa
   if (tower?.kind !== 'turret' || tower.destroyed || tower.team === pilot.team) return null;
   const dx = tower.x - pilot.x, dy = tower.y - pilot.y;
   const edge = Math.hypot(dx, dy) - tower.attackRange;
-  if (edge > WAIT_MARGIN) return null;
+  if (edge > WAIT_MARGIN + BEAST_SPACING) return null;
+  if (edge > WAIT_MARGIN && (rejoining || !behindAlly(world, tower, pilot))) return null;
   const locked = tower.lockedTargetId === pilot.id;
   const wave = hasSiegeWave(world, tower);
   if (!locked && (wave || isTankingTower(world, tower))) return null;

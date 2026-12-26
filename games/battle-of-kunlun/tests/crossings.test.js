@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { canTravel, portalAt } from '../js/core/battle-guide.js';
+import { WORLD_W, WORLD_H } from '../js/core/constants.js';
 import { planCrossing } from '../js/engine/ai.js';
 import { createPracticeWorld } from '../js/engine/practice.js';
 import { assistPilot } from '../js/engine/solo-assist.js';
@@ -21,7 +22,7 @@ test('only an explicit action travels. The exit and destination stay paired in b
     const m = w.getLocalMech(), g = portalAt(w, m), exit = w.portals[1 - g.id];
     const scene = sceneForTeam(w, team);
     const turn = scene.portals.find(p => p.id === g.id);
-    assert.ok(turn.x < 1400 && turn.y < 1400);
+    assert.ok(turn.x < WORLD_W / 2 && turn.y < WORLD_H / 2);
     const boss = w.neutrals.find(c => c.name === exit.lair);
     assert.ok(Math.hypot(exit.x - boss.x, exit.y - boss.y) < boss.leashDist);
     const start = [m.x, m.y];
@@ -45,7 +46,7 @@ test('walking, a midair crossing, a real knockback and an invalid press cannot b
   stand(m, g, -120);
   m.moveThrottle = 1;
   steps(w, 100);
-  assert.ok(m.x > g.x + g.r && m.x < 1200 && !g.cd);
+  assert.ok(m.x > g.x + g.r && m.x < WORLD_W / 2 && !g.cd);
   stand(m, g, -135);
   assert.ok(w.requestSkill(m, 1, 0));
   steps(w, 13);

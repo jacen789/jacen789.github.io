@@ -116,36 +116,37 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', g
     deployFormation(world, team, Math.hypot(tower.x - base.x, tower.y - base.y) - tower.attackRange - 250);
     return world;
   }
+  const atFord = (index, enemy, dx, dy) => addUnit(index, enemy, WORLD_W / 2 + dx, WORLD_H / 2 + dy);
   const role = HERO_ROSTER[heroIdx].skill;
   // The dragon can push from this bank with or without laying water.
-  if (role === 'frost') addUnit(heroIdx, false, 1394, 1420);
-  else addUnit(heroIdx, false, 1282, 1442);
+  if (role === 'frost') atFord(heroIdx, false, -6, 20);
+  else atFord(heroIdx, false, -118, 42);
   // Keep four bodies and the same controls. Each lesson changes only
   // starting positions, injuries, or a volley already crossing the river.
   if (role === 'greed') {
-    const patient = addUnit(other('shield', 'pulse'), false, 870, 1605);
+    const patient = atFord(other('shield', 'pulse'), false, -530, 205);
     patient.hp = Math.ceil(patient.maxHp * .32);
   } else if (role === 'frost') {
-    addUnit(other('shield', 'pulse'), true, 1574, 1350);
+    atFord(other('shield', 'pulse'), true, 174, -50);
   } else if (role === 'drought' || role === 'coil') {
     // Inside the two-body crossing, just beyond the uncoiled hook.
-    addUnit(other('shield', 'pulse'), true, 1539, 1345);
+    atFord(other('shield', 'pulse'), true, 139, -55);
   } else if (role === 'pulse' || role === 'barrage') {
-    addUnit(other('shield', 'pulse'), true, 1372, 1408);
+    atFord(other('shield', 'pulse'), true, -28, 8);
   } else if (role === 'ghost') {
-    addUnit(other('shield', 'pulse'), true, 1458, 1376);
+    atFord(other('shield', 'pulse'), true, 58, -24);
   } else {
-    addUnit(other('shield', 'pulse'), true, 1404, 1395);
+    atFord(other('shield', 'pulse'), true, 4, -5);
   }
   // The fox can leave the archer with the echo and take the defender
   // herself. The other lessons keep the first river push clear.
-  const archer = role === 'frenzy' || role === 'hunt' ? addUnit(other('barrage', 'sniper'), true, 1406, 1212)
-    : role === 'longevity' ? addUnit(other('sniper', 'barrage'), true, 1502, 1550)
-    : role === 'decoy' ? addUnit(other('sniper', 'barrage'), true, 1267, 1252)
-    : addUnit(other('sniper', 'barrage'), true, 1540, 1247);
+  const archer = role === 'frenzy' || role === 'hunt' ? atFord(other('barrage', 'sniper'), true, 6, -188)
+    : role === 'longevity' ? atFord(other('sniper', 'barrage'), true, 102, 150)
+    : role === 'decoy' ? atFord(other('sniper', 'barrage'), true, -133, -148)
+    : atFord(other('sniper', 'barrage'), true, 140, -153);
   if (role === 'hunt') archer.hp = Math.ceil(archer.maxHp * .44);
   if (role === 'sniper') archer.hp = Math.ceil(archer.maxHp * .54);
-  const ally = addUnit(other('blaze', 'frost'), false, role === 'greed' ? 1095 : 1260, 1570);
+  const ally = atFord(other('blaze', 'frost'), false, role === 'greed' ? -305 : -140, 170);
   ally.hp = Math.ceil(ally.maxHp * .42);
   if (role === 'longevity') {
     ally.hp = 5;

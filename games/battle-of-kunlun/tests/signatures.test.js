@@ -351,7 +351,8 @@ test('dance does not speed up its own ultimate and repeated drum waves leave eac
   for (const tier of [LENGTH_TIERS[0], LENGTH_TIERS[20]]) {
     const { w, p, rival, ally } = trial('pulse');
     p.powerLen = tier.minLen;
-    for (const m of w.mechs) m.x += 660; // Move this encounter onto the central causeway.
+    const dx = WORLD_W - p.x - p.y;
+    for (const m of w.mechs) m.x += dx; // Move this encounter onto the central causeway.
     const tower = { x: rival.x, y: rival.y, kind: 'turret', lane: 'mid', attackRange: 265,
       r: 42, hp: 300, maxHp: 300, team: rival.team };
     w.structures = [tower];

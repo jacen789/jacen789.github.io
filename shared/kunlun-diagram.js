@@ -1,6 +1,6 @@
 import {
   ARENA_BASES, ARENA_BUSHES, ARENA_NEUTRAL_CAMPS, ARENA_OBSTACLES, ARENA_PORTALS, ARENA_TURRETS, LANES, LANE_PATHS, laneName, RIVER_BANKS, VALLEY_MARGIN, WORLD_W, WORLD_H,
-} from './kunlun-map.js?v=9';
+} from './kunlun-map.js?v=10';
 import { svgEl } from './app-kit.js';
 
 const points = nodes => nodes.map(({ x, y }) => x + ',' + y).join(' ');
@@ -9,8 +9,9 @@ const ink = '#061825';
 const gold = '#ffda86';
 
 function label({ x, y }, text, color, dy = 0) {
+  // Labels stay upright when the ground plane is foreshortened.
   const width = text.length * 152 + 108;
-  return svgEl('g', { transform: 'translate(' + x + ' ' + (y + dy) + ') scale(1 1.163)' },
+  return svgEl('g', { transform: 'translate(' + x + ' ' + (y + dy) + ') scale(1.12 1.30)' },
     svgEl('rect', { x: -width / 2, y: -103, width, height: 206, rx: 48, fill: ink, stroke: color, 'stroke-width': 10 }),
     svgEl('text', { 'text-anchor': 'middle', y: 53, 'font-size': 147, 'font-weight': 700, fill: color, stroke: 'none', text }));
 }
@@ -46,7 +47,7 @@ export function drawKunlunDiagram(view, overlay) {
     if (view === 'terrain') markCover(parts);
     else parts.push(label({ x: WORLD_W / 2, y: WORLD_H / 2 }, '弱水', '#b7fffa'));
     for (const gate of ARENA_PORTALS) {
-      const offset = gate.x < WORLD_W / 2 ? -465 : 465;
+      const offset = gate.x < WORLD_W / 2 ? -510 : 510;
       parts.push(svgEl('g', { transform: 'translate(' + gate.x + ' ' + gate.y + ') scale(1 1.163)', 'data-gate': gate.id },
         svgEl('path', { d: 'M0 -110L110 0 0 110 -110 0Z', fill: ink, stroke: gate.color, 'stroke-width': 26 }),
         svgEl('circle', { r: 39, fill: gate.color })));
@@ -67,8 +68,9 @@ export function drawKunlunDiagram(view, overlay) {
         stroke: gold, 'stroke-width': 24, 'stroke-dasharray': '40 42' }));
     }
     for (const node of ARENA_TURRETS) {
-      const shape = node.role === 'inner' ? svgEl('rect', { x: -66, y: -66, width: 132, height: 132, rx: 10 })
-        : svgEl('circle', { r: 66 });
+      const shape = node.role === 'high' ? svgEl('path', { d: 'M0 -96L92 68H-92Z', 'stroke-linejoin': 'round' })
+        : node.role === 'inner' ? svgEl('rect', { x: -72, y: -72, width: 144, height: 144, rx: 10 })
+        : svgEl('circle', { r: 72 });
       parts.push(svgEl('g', {
         transform: 'translate(' + node.x + ' ' + node.y + ') scale(1 1.163)',
         stroke: teams[node.team], 'stroke-width': 25, fill: ink, 'data-tower': node.role,

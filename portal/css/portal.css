@@ -195,7 +195,8 @@ h2 { font-size: 22px; letter-spacing: .06em }
 .map-views button { flex: 1; min-width: 44px; min-height: 44px; border-radius: 8px; color: #cee2ea; border: 1px solid var(--line) }
 .map-views button[aria-pressed="true"] { background: #ffdf971a; color: var(--gold); border-color: var(--gold) }
 #map-note { display: grid; min-height: 3.4em }
-#map-note > span { grid-area: 1 / 1 }
+#map-note > span { grid-area: 1 / 1; text-wrap: balance }
+#map-note strong { display: block; font-weight: 600; color: var(--ivory); margin-bottom: 4px; font-size: .95em }
 #map-note [aria-hidden="true"] { visibility: hidden }
 @media (max-width: 860px) {
   .invitation { margin-left: 0 }

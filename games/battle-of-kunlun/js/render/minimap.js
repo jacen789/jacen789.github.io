@@ -119,7 +119,7 @@ function paintMinimap(ctx, world, myTeam, mmW, detail = false) {
     const col = st.destroyed ? 'rgba(100, 116, 139, 0.45)' : teamPalette(st.team, myTeam).color;
     const stX = st.x * sx;
     const stY = st.y * sy;
-    const stR = (st.kind === 'base' ? 7 : st.role === 'inner' ? 4.7 : 4.2) * (detail ? 1.8 : 1);
+    const stR = (st.kind === 'base' ? 7 : st.role === 'high' ? 6 : st.role === 'inner' ? 4.7 : 4.2) * (detail ? 1.8 : 1);
     ctx.fillStyle = col;
     ctx.beginPath();
     if (st.kind === 'base') {
@@ -129,8 +129,11 @@ function paintMinimap(ctx, world, myTeam, mmW, detail = false) {
       ctx.lineTo(stX - stR, stY);
     } else if (st.role === 'outer') {
       ctx.arc(stX, stY, stR, 0, Math.PI * 2);
+    } else if (st.role === 'high') {
+      ctx.moveTo(stX, stY - stR);
+      ctx.lineTo(stX + stR, stY + stR * .75);
+      ctx.lineTo(stX - stR, stY + stR * .75);
     } else {
-      // A simple round post and a square keep match and briefing in sync.
       ctx.moveTo(stX - stR, stY - stR);
       ctx.lineTo(stX + stR, stY - stR);
       ctx.lineTo(stX + stR, stY + stR);

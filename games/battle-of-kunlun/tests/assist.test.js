@@ -427,7 +427,7 @@ test('followers intercept visible archers shooting the crystal but leave hidden 
 });
 
 test('ranged follow routes around a ridge even inside attack range and stops on a clear shot', () => {
-  for (const [heroIdx, x, y] of [[8, 1980, 440], [0, 2423, 788]]) {
+  for (const [heroIdx, x, y] of [[8, 2780, 440], [0, 3223, 788]]) {
     const { w, p } = solo({ heroIdx });
     w.mechs = [p];
     for (const tower of w.structures) {
@@ -436,7 +436,7 @@ test('ranged follow routes around a ridge even inside attack range and stops on 
     w.toggleFollow();
     Object.assign(p, { x, y });
     assert.equal(assistPilot(w, p, .05).throttle, 1);
-    Object.assign(p, { x: 2201, y: 599 });
+    Object.assign(p, { x: 3001, y: 599 });
     assert.equal(assistPilot(w, p, .05).throttle, 0);
     assert.ok(p.attackCd > 0);
   }

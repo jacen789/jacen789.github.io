@@ -154,7 +154,8 @@ test('both fountain formations let a held diagonal pass the crystal and tower wi
       assert.ok(occupied.every(o => Math.hypot(point.x - o.x, point.y - o.y) >= BEAST_SPACING));
       occupied.push(point);
       Object.assign(pilot, point, { spawnProtectTimer: 0 });
-      for (let frame = 0; frame < 270; frame++) {
+      const travel = Math.hypot(WORLD_W / 2 - point.x, WORLD_H / 2 - point.y);
+      for (let frame = 0; frame < Math.ceil(travel * 30 / MECH_BASE_SPEED); frame++) {
         stepMechTurnAndMove(pilot, 1 / 30, MECH_BASE_SPEED, null, point.angle, 1, w.structures);
       }
       assert.ok(Math.hypot(pilot.x - WORLD_W / 2, pilot.y - WORLD_H / 2) < 440, 'clear route to the ford');

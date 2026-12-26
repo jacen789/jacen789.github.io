@@ -15,7 +15,7 @@ import {
 } from '../core/constants.js';
 import { clamp, lineBlockedByWalls } from '../core/math.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
-import { findNavNextWaypoint } from './nav-graph.js';
+import { findNavNextWaypoint } from '../core/nav-graph.js';
 import { collectLocalThreats, createThreatScratch } from './ai-perception.js';
 import {
   computePredictiveAim,

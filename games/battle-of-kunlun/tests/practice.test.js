@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { hasSiegeWave } from '../js/core/siege.js';
-import { fangControl, pilotFeat, pilotSummary } from '../js/core/battle-guide.js';
+import { battleGoal, fangControl, pilotFeat, pilotSummary } from '../js/core/battle-guide.js';
 import { ARENA_OBSTACLES, BEAST_SPACING, HEAD_R, HERO_ROSTER, TEAM_BLUE, TEAM_RED, WORLD_W, WORLD_H, isInRiver } from '../js/core/constants.js';
 import { getMechTier } from '../js/core/roster.js';
 import { getSkillAimSpec, launchEchoes, salvoTarget, steerEcho } from '../js/core/skill-targeting.js';
@@ -9,10 +9,11 @@ import { basicAttackPlan } from '../js/engine/basic-attack.js';
 import { getTeamTurret } from '../js/engine/objectives.js';
 import { stepDecoys } from '../js/engine/hazards.js';
 import { fireBarrageSalvo, queueSniperShot } from '../js/engine/projectiles.js';
-import { isOnWater, predictKnockback } from '../js/core/valley.js';
+import { isOnWater, predictKnockback, teamAngle } from '../js/core/valley.js';
 import { createPracticeWorld, castPracticeSkill, placePracticeTarget, stoppedByRival, stopPracticePush } from '../js/engine/practice.js';
 import { advancePulseKnockback, queuePulseKnockback } from '../js/engine/unit.js';
 import { TrainingGround } from '../js/ui/practice.js';
+import { drawObjectiveCue } from '../js/render/edge-indicators.js';
 import { exposedArcs } from '../js/render/aim-guides.js';
 
 function createTrial(skill, team = TEAM_BLUE) {
@@ -62,7 +63,7 @@ test('a practice target can be moved between banks, never into a wall or onto th
     castPracticeSkill(w, 0);
     advance(w, 2);
     assert.ok(e.pulsePushTime > 0);
-    placePracticeTarget(w, e, team ? WORLD_W - 1147 : 1147, team ? WORLD_H - 1487 : 1487);
+    placePracticeTarget(w, e, WORLD_W / 2 + (team ? 253 : -253), WORLD_H / 2 + (team ? -87 : 87));
     stopPracticePush(e);
     assert.equal(isInRiver(e.x, e.y), false);
     assert.equal(w.mechs[1].waterThreshold, null);
@@ -201,9 +202,9 @@ test('only the additional distance actually travelled counts as a river push', (
   queuePulseKnockback(target, p, 100, 170, p.id, w);
   advancePulseKnockback(target, .24, w.mechs, w.structures);
   assert.equal(p.waterPushes, 0, 'a ridge stopped the push early');
-  target.x = 1400;
-  target.y = 1400;
-  queuePulseKnockback(target, { x: 1300, y: 1400 }, 100, 170, p.id, w);
+  target.x = WORLD_W / 2;
+  target.y = WORLD_H / 2;
+  queuePulseKnockback(target, { x: target.x - 100, y: target.y }, 100, 170, p.id, w);
   advancePulseKnockback(target, .12, w.mechs, w.structures);
   assert.equal(p.waterPushes, 0, 'too early to credit a push');
   advancePulseKnockback(target, .1, w.mechs, w.structures);
@@ -319,7 +320,7 @@ test('drills use the real arena on both sides and never quietly add bots after t
   for (const team of [TEAM_BLUE, TEAM_RED]) {
     for (const [scene, seats] of [['river', 4], ['siege', 2], ['jungle', 1]]) {
       const w = createPracticeWorld({ scene, heroIdx: 6, team, coreMod: 0 });
-      assert.equal(w.structures.length, 14);
+      assert.equal(w.structures.length, 20);
       assert.equal(w.neutrals.length, 6);
       assert.equal(w.portals.length, 2);
       if (scene === 'siege') {
@@ -389,14 +390,21 @@ test('the fang drill stages a live flank, awards nothing on entry and rewards an
         assert.equal(p.overlordBuffTimer, 0, 'the fang is still in flight');
         advance(w, 40);
         assert.ok(p.overlordBuffTimer > 44);
-        // Leave the lair for the edge of the tower. The hero never attacks it.
-        const target = team ? { x: tower.x + 75, y: tower.y - 290 } : { x: tower.x - 290, y: tower.y + 75 };
+        // Leave by the end of the lair wall, then turn behind the
+        // outer rampart. The escort reaches the archers without aggro.
         p.moveThrottle = 1;
-        p.targetAngle = Math.atan2(target.y - p.y, target.x - p.x);
-        for (let i = 0; i < 200 && Math.hypot(target.x - p.x, target.y - p.y) > 8; i++) advance(w, 1);
+        for (const [dx, dy] of [[-335, -92], [-345, 181], [-162, 272]]) {
+          const x = tower.x + (team ? dy : dx), y = tower.y + (team ? dx : dy);
+          const gap = () => Math.hypot(x - p.x, y - p.y);
+          for (let i = 0; i < 180 && gap() > 8; i++) {
+            p.targetAngle = Math.atan2(y - p.y, x - p.x);
+            advance(w, 1);
+            assert.ok(Math.hypot(tower.x - p.x, tower.y - p.y) > tower.attackRange);
+          }
+          assert.ok(gap() <= 8);
+        }
         p.moveThrottle = 0;
-        assert.ok(Math.hypot(target.x - p.x, target.y - p.y) <= 8);
-        assert.ok(Math.hypot(tower.x - p.x, tower.y - p.y) > tower.attackRange);
+        assert.ok(w.simTime < 8.8);
       }
       while (w.simTime < 8.8) advance(w, 1);
       results.push(tower.maxHp - tower.hp);
@@ -409,6 +417,47 @@ test('the fang drill stages a live flank, awards nothing on entry and rewards an
       assert.equal(camp.dropTime, 0);
     }
     assert.deepEqual(results, [86, 172]);
+  }
+});
+
+test('either carrier can follow the displayed turns out of the lair to a complete siege without taking fire', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const w = createPracticeWorld({ scene: 'fang', team, heroIdx: 6, coreMod: 0 });
+    const p = w.getLocalMech();
+    const tower = getTeamTurret(w, 1 - team, 'bottom');
+    const camp = w.practice.camp;
+    let angle;
+    const ctx = new Proxy({ rotate(a) { angle = a; } }, { get: (t, k) => t[k] ?? (() => {}) });
+    const cue = () => {
+      angle = null;
+      drawObjectiveCue(ctx, w, p, w.elapsed);
+      return angle;
+    };
+    assert.equal(cue(), null);
+    w.setBasicAttackHold(true, p);
+    for (let i = 0; i < 240 && camp.alive; i++) advance(w, 1);
+    w.setBasicAttackHold(false, p);
+    p.targetAngle = Math.atan2(camp.y - p.y, camp.x - p.x);
+    p.moveThrottle = 1;
+    advance(w, 42);
+    p.moveThrottle = 0;
+    advance(w, 40);
+    assert.ok(p.overlordBuffTimer > 0);
+    assert.equal(battleGoal(w.structures, p, w).label, team ? '护送上路' : '护送下路');
+    assert.ok(Number.isFinite(cue()));
+    w._camPeek = { active: true };
+    assert.equal(cue(), null);
+    w._camPeek = null;
+    while (w.simTime < 14 && !tower.destroyed) {
+      const turn = cue();
+      p.moveThrottle = turn == null ? 0 : 1;
+      if (turn != null) p.targetAngle = teamAngle(turn, p.team);
+      advance(w, 12);
+      assert.ok(Math.hypot(p.x - tower.x, p.y - tower.y) > tower.attackRange);
+    }
+    assert.ok(tower.destroyed);
+    assert.ok(!p.siegeDamage && !p.dead);
+    assert.equal(cue(), null, 'the next tower is outside this drill');
   }
 });
 

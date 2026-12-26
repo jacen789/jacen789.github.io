@@ -1,7 +1,7 @@
 importScripts('../../shared/sw-shell.js?v=2');
 
 const CACHE_PREFIX = 'battle-of-kunlun-';
-const CACHE_NAME = `${CACHE_PREFIX}v172`;
+const CACHE_NAME = `${CACHE_PREFIX}v173`;
 const APP_SHELL = [
   '../../shared/fx.css',
   '../../shared/screen-awake.js',
@@ -90,6 +90,7 @@ const APP_SHELL = [
   './js/core/heroes.js',
   './js/core/match-score.js',
   './js/core/math.js',
+  './js/core/nav-graph.js',
   './js/core/roster.js',
   './js/core/skill-targeting.js',
   './js/core/beast-motion.js',
@@ -119,7 +120,6 @@ const APP_SHELL = [
   './js/engine/ground-skills.js',
   './js/engine/hazards.js',
   './js/engine/minions.js',
-  './js/engine/nav-graph.js',
   './js/engine/neutrals.js',
   './js/engine/archery.js',
   './js/engine/wild-hunt.js',

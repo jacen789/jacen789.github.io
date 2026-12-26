@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { WORLD_W, WORLD_H } from '../js/core/constants.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { handleMechDeath } from '../js/engine/combat.js';
 import { stepBarrageArrows, stepSniperBeams } from '../js/engine/projectiles.js';
@@ -79,10 +80,13 @@ test('Base Crystal destruction ends match cleanly while hero kills start Fountai
   assert.ok(damageStructure(world, redTurret, 5000, local.id).destroyed);
   damageStructure(world, redBase, 50000, local.id);
   assert.equal(world.state, 'playing', 'an intact inner tower still protects the jade');
-  const redTurretInner = getTeamTurret(world, 1);
-  Object.assign(local, { x: redTurretInner.x - 135, y: redTurretInner.y + 135 });
-  Object.assign(redTurretWave, { x: local.x, y: local.y });
-  assert.ok(damageStructure(world, redTurretInner, 5000, local.id).destroyed);
+  for (const role of ['inner', 'high']) {
+    const target = getTeamTurret(world, 1);
+    assert.equal(target.role, role);
+    Object.assign(local, { x: target.x - 135, y: target.y + 135 });
+    Object.assign(redTurretWave, { x: local.x, y: local.y });
+    assert.ok(damageStructure(world, target, 5000, local.id).destroyed);
+  }
   damageStructure(world, redBase, 5000, local.id);
   assert.equal(world.state, 'gameover');
   assert.equal(world.gameoverVictory, true);
@@ -102,10 +106,13 @@ test('Base Crystal destruction ends match cleanly while hero kills start Fountai
   const blueTurretWave = { alive: true, x: bot2.x, y: bot2.y, team: bot2.team };
   world2.minions.push(blueTurretWave);
   assert.ok(damageStructure(world2, blueTurret, 5000, bot2.id).destroyed);
-  const blueTurretInner = getTeamTurret(world2, 0);
-  Object.assign(bot2, { x: blueTurretInner.x + 135, y: blueTurretInner.y - 135 });
-  Object.assign(blueTurretWave, { x: bot2.x, y: bot2.y });
-  assert.ok(damageStructure(world2, blueTurretInner, 5000, bot2.id).destroyed);
+  for (const role of ['inner', 'high']) {
+    const target = getTeamTurret(world2, 0);
+    assert.equal(target.role, role);
+    Object.assign(bot2, { x: target.x + 135, y: target.y - 135 });
+    Object.assign(blueTurretWave, { x: bot2.x, y: bot2.y });
+    assert.ok(damageStructure(world2, target, 5000, bot2.id).destroyed);
+  }
   damageStructure(world2, blueBase, 5000, bot2.id);
   assert.equal(world2.state, 'gameover');
   assert.equal(world2.gameoverVictory, false);
@@ -115,7 +122,7 @@ test('Base Crystal destruction ends match cleanly while hero kills start Fountai
 });
 
 test('stepBarrageArrows and stepSniperBeams halt immediately after Base-destroying hit', async () => {
-  const { getTeamBase, getTeamTurret } = await import('../js/engine/objectives.js');
+  const { getTeamBase } = await import('../js/engine/objectives.js');
 
   const w1 = new SimulationWorld();
   w1.startSolo({ heroIdx: 1, team: 0, aiEnabled: false });
@@ -123,11 +130,8 @@ test('stepBarrageArrows and stepSniperBeams halt immediately after Base-destroyi
   const bots1 = w1.mechs.filter((s) => s.team === 1 && s.kind === 'bot').slice(0, 1);
   w1.mechs = [local1, ...bots1];
   w1.pendingSpawns = [];
-  const redTurret1 = getTeamTurret(w1, 1);
   const redBase1 = getTeamBase(w1, 1);
-  redTurret1.destroyed = true;
-  redTurret1.hp = 0;
-  Object.assign(getTeamTurret(w1, 1), { destroyed: true, hp: 0 });
+  for (const s of w1.structures) if (s.team === 1 && s.lane === 'mid') Object.assign(s, { destroyed: true, hp: 0 });
   redBase1.hp = 5;
   bots1[0].x = 1200;
   bots1[0].y = 1400;
@@ -182,11 +186,8 @@ test('stepBarrageArrows and stepSniperBeams halt immediately after Base-destroyi
   const bots2 = w2.mechs.filter((s) => s.team === 1 && s.kind === 'bot').slice(0, 1);
   w2.mechs = [local2, ...bots2];
   w2.pendingSpawns = [];
-  const redTurret2 = getTeamTurret(w2, 1);
   const redBase2 = getTeamBase(w2, 1);
-  redTurret2.destroyed = true;
-  redTurret2.hp = 0;
-  Object.assign(getTeamTurret(w2, 1), { destroyed: true, hp: 0 });
+  for (const s of w2.structures) if (s.team === 1 && s.lane === 'mid') Object.assign(s, { destroyed: true, hp: 0 });
   local2.x = redBase2.x - 100;
   local2.y = redBase2.y;
   redBase2.hp = 5;
@@ -523,8 +524,8 @@ test('AI prioritizes an exposed enemy jade over minor jungle camps', async () =>
     const attacker = world.mechs.find((m) => m.team === team);
     const buffCamp = world.neutrals.find((c) => c.alive && (c.kind === 'blue_buff' || c.kind === 'red_buff'));
     assert.ok(buffCamp, 'expected minor buff camp');
-    attacker.x = 1400;
-    attacker.y = 1400;
+    attacker.x = WORLD_W / 2;
+    attacker.y = WORLD_H / 2;
     attacker.hp = attacker.maxHp;
     attacker.skillCooldowns = [5, 5, 10];
     attacker.lane = 'mid';

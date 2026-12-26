@@ -157,10 +157,10 @@ test('redesign legacy wording scan finds zero mech/tail/prism/equipment leftover
   }
 });
 
-test('Square 2800x2800 capsule walls are 180-deg symmetrical and filter normal vs wallPierce/wallPass actions', () => {
-  assert.equal(WORLD_W, 2800);
-  assert.equal(WORLD_H, 2800);
-  assert.equal(ARENA_OBSTACLES.length, 28);
+test('Square battlefield capsule walls are 180-deg symmetrical and filter normal vs wallPierce/wallPass actions', () => {
+  assert.equal(WORLD_W, 3600);
+  assert.equal(WORLD_H, 3600);
+  assert.equal(ARENA_OBSTACLES.length, 48);
   for (const obs of ARENA_OBSTACLES) {
     const x1 = obs.x1 ?? obs.x;
     const y1 = obs.y1 ?? obs.y;
@@ -286,7 +286,7 @@ test('crash damage is zeroed and overlapping heroes separate softly', () => {
 test('Fountains heal/cleanse allies, laser enemies, respawn heroes, and Turrets shield Base Crystals', () => {
   assert.equal(ARENA_FOUNTAINS.length, 2);
   assert.equal(ARENA_BASES.length, 2);
-  assert.equal(ARENA_TURRETS.length, 12);
+  assert.equal(ARENA_TURRETS.length, 18);
 
   const world = new SimulationWorld();
   world.startSolo({ heroIdx: 4, team: 0, aiEnabled: false });
@@ -344,12 +344,14 @@ test('Fountains heal/cleanse allies, laser enemies, respawn heroes, and Turrets 
   const blueTurretWave = { alive: true, x: enemy.x, y: enemy.y, team: enemy.team };
   world.minions.push(blueTurretWave);
   assert.ok(damageStructure(world, blueTurret, 5000, enemy.id).destroyed);
-  const inner = getTeamTurret(world, TEAM_BLUE);
-  assert.equal(inner.role, 'inner');
-  assert.equal(isBaseShielded(world, TEAM_BLUE), true);
-  Object.assign(enemy, { x: inner.x + 135, y: inner.y - 135 });
-  Object.assign(blueTurretWave, { x: enemy.x, y: enemy.y });
-  assert.ok(damageStructure(world, inner, 5000, enemy.id).destroyed);
+  for (const role of ['inner', 'high']) {
+    const tower = getTeamTurret(world, TEAM_BLUE);
+    assert.equal(tower.role, role);
+    assert.equal(isBaseShielded(world, TEAM_BLUE), true);
+    Object.assign(enemy, { x: tower.x + 135, y: tower.y - 135 });
+    Object.assign(blueTurretWave, { x: enemy.x, y: enemy.y });
+    assert.ok(damageStructure(world, tower, 5000, enemy.id).destroyed);
+  }
   assert.equal(getTeamTurret(world, TEAM_BLUE), null);
   assert.equal(isBaseShielded(world, TEAM_BLUE), false);
   damageStructure(world, blueBase, 5000, enemy.id);
@@ -849,8 +851,8 @@ test('MOBA AI defends threatened Base first and routes around capsule walls', ()
   invader.y = blueBase.y - 110;
   invader.dead = false;
   blueBase.underAttackCd = 7.0;
-  local.x = 1200;
-  local.y = 1600;
+  local.x = WORLD_W / 2 - 200;
+  local.y = WORLD_H / 2 + 200;
   local.hp = local.maxHp;
   const nearby = world.mechs.filter(m => m.team === TEAM_BLUE && m !== local);
   const defending = m => world.ai.decideForMech(world, m).target.kind === 'defend_base';

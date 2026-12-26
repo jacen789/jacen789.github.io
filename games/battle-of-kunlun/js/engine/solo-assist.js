@@ -7,7 +7,7 @@ import { lineBlockedByWalls } from '../core/math.js';
 import { getHeroRole } from '../core/roster.js';
 import { phaseThroughAngle } from '../core/skill-targeting.js';
 import { aimAtUnit, getBasicAttackConfig, performBasicAttack } from './basic-attack.js';
-import { bearingPastStructures, findNavNextWaypoint, siegeObstacles } from './nav-graph.js';
+import { approachAngle } from '../core/nav-graph.js';
 import { deployInLane, isMechIntangible } from './unit.js';
 import { activateRecover, woundedCompanion } from './skills.js';
 import { damageNeutral, damageStructure, getTeamBase, getTeamTurret } from './objectives.js';
@@ -88,12 +88,6 @@ function starburst(world, unit) {
       damageNeutral(world, camp, 43, unit.id, { ownerTeam: unit.team });
     }
   }
-}
-
-function approachAngle(world, unit, target, rejoining = false) {
-  const waypoint = findNavNextWaypoint(unit.x, unit.y, target.x, target.y,
-    rejoining ? siegeObstacles(world, unit.team) : world.obstacles);
-  return bearingPastStructures(unit, waypoint, world.structures, target);
 }
 
 // Auto-fire only on real, visible threats within reach. Never start a fight

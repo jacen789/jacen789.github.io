@@ -146,6 +146,7 @@
 #manual-map img, #manual-map svg { width: 100%; aspect-ratio: 1 / .86; object-fit: fill; display: block; border-radius: 10px }
 #manual-map svg { position: absolute; inset: 0 0 auto }
 #manual-map figcaption {
+  white-space: pre-line; text-wrap: balance;
   font-size: 13px;
   line-height: 1.55;
   color: #b1c6d5;

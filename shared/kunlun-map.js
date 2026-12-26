@@ -1,6 +1,6 @@
 export const VALLEY_MARGIN = 400;
-export const WORLD_W = 2800;
-export const WORLD_H = 2800;
+export const WORLD_W = 3600;
+export const WORLD_H = 3600;
 export const TEAM_BLUE = 0;
 export const TEAM_RED = 1;
 
@@ -28,22 +28,23 @@ export function isInRiver(x, y) {
 }
 
 // The portal, minimap and fallback terrain trace the same closed shoreline.
+const bankSteps = Math.ceil((Math.hypot(WORLD_W, WORLD_H) / 2 + 120) / 24);
 export const RIVER_BANKS = Object.freeze([1, -1].flatMap(side =>
-  Array.from({ length: 176 }, (_, i) => {
-    const u = (i * 24 - 2100) * side;
+  Array.from({ length: 2 * bankSteps + 1 }, (_, i) => {
+    const u = (i - bankSteps) * 24 * side;
     return Object.freeze(riverPoint(u, side * riverWidth(u)));
   })
 ));
 
 // The two gates face the river bosses. IDs follow the map, never the camera.
 export const ARENA_PORTALS = Object.freeze([
-  Object.freeze({ id: 0, x: 965, y: 820, r: 106, color: '#ffc063', lair: '烛龙' }),
-  Object.freeze({ id: 1, x: WORLD_W - 965, y: WORLD_H - 820, r: 106, color: '#50ebff', lair: '穷奇' }),
+  Object.freeze({ id: 0, x: 1160, y: 995, r: 106, color: '#ffc063', lair: '烛龙' }),
+  Object.freeze({ id: 1, x: WORLD_W - 1160, y: WORLD_H - 995, r: 106, color: '#50ebff', lair: '穷奇' }),
 ]);
 
 export const ARENA_FOUNTAINS = Object.freeze([
-  Object.freeze({ id: 0, team: TEAM_BLUE, x: 161, y: 2639, r: 140, healRate: 95, laserDmg: 65 }),
-  Object.freeze({ id: 1, team: TEAM_RED, x: 2639, y: 161, r: 140, healRate: 95, laserDmg: 65 }),
+  Object.freeze({ id: 0, team: TEAM_BLUE, x: 161, y: 3439, r: 140, healRate: 95, laserDmg: 65 }),
+  Object.freeze({ id: 1, team: TEAM_RED, x: 3439, y: 161, r: 140, healRate: 95, laserDmg: 65 }),
 ]);
 
 export const ARENA_BASES = Object.freeze([
@@ -53,7 +54,7 @@ export const ARENA_BASES = Object.freeze([
     kind: 'base',
     name: '基地灵玉',
     x: 377,
-    y: 2423,
+    y: 3223,
     r: 74,
     maxHp: 2400,
     attackRange: 310,
@@ -67,7 +68,7 @@ export const ARENA_BASES = Object.freeze([
     team: TEAM_RED,
     kind: 'base',
     name: '基地灵玉',
-    x: 2423,
+    x: 3223,
     y: 377,
     r: 74,
     maxHp: 2400,
@@ -91,8 +92,9 @@ export function laneName(lane, team) {
   return ({ top: '上路', mid: '中路', bottom: '下路' })[viewLane(lane, team)] || '';
 }
 
+const sideRoad = 210;
 const home = ARENA_BASES[0].y;
-const upper = [[286, home], [210, home - 76], [210, 412], [270, 270], [412, 210], [home - 76, 210], [home, 286]];
+const upper = [[286, home], [sideRoad, home - 76], [sideRoad, 412], [270, 270], [412, sideRoad], [home - 76, sideRoad], [home, 286]];
 const lower = upper.map(([x, y]) => [WORLD_W - x, WORLD_H - y]).reverse();
 
 function road(steps) {
@@ -108,40 +110,49 @@ export const LANE_PATHS = Object.freeze({ mid: road([]), top: road(upper), botto
 
 // Front to back, in pairs related by a half-turn. Snapshots, the portal
 // and objective selection use this same order.
+const defenses = {
+  outer: { name: '外塔', r: 45, maxHp: 770, attackRange: 265, attackDmg: 19 },
+  inner: { name: '内塔', r: 48, maxHp: 840, attackRange: 245, attackDmg: 21 },
+  high: { name: '高地塔', r: 52, maxHp: 960, attackRange: 245, attackDmg: 23 },
+};
+
 function towers(lane, role, px, py) {
-  const outer = role === 'outer';
   return [TEAM_BLUE, TEAM_RED].map(team => {
     const path = viewLane(lane, team);
     return Object.freeze({
       id: (team === TEAM_BLUE ? 'blue_' : 'red_') + path + '_' + role + '_turret',
-      team, kind: 'turret', lane: path, role, name: outer ? '外塔' : '内塔',
+      team, kind: 'turret', lane: path, role, ...defenses[role],
       x: team === TEAM_BLUE ? px : WORLD_W - px,
       y: team === TEAM_BLUE ? py : WORLD_H - py,
-      r: outer ? 45 : 50, maxHp: outer ? 770 : 960,
-      attackRange: outer ? 265 : 245, attackDmg: outer ? 19 : 23, attackInterval: .95,
+      attackInterval: .95,
     });
   });
 }
 
-// Leave a break in each successive firing line and two passing places
-// at the central ford. A flank opens into the jungle between its towers.
-export const ARENA_TURRETS = Object.freeze([
-  ...towers('mid', 'outer', 1151, 1649),
-  ...towers('mid', 'inner', 778, 2022),
-  ...towers('top', 'outer', 210, 900),
-  ...towers('top', 'inner', 210, 1770),
-  ...towers('bottom', 'outer', 1900, 2590),
-  ...towers('bottom', 'inner', 1030, 2590),
-]);
+// Leave a break in each successive firing line. Spacing along the
+// outer roads lets either team flank between the steps of the siege.
+const fronts = [
+  ['outer', 1551, 932],
+  ['inner', 1178, 1743],
+  ['high', 805, 2572],
+];
+export const ARENA_TURRETS = Object.freeze(LANES.flatMap(lane =>
+  fronts.flatMap(([role, mid, side]) => {
+    if (lane === 'mid') return towers(lane, role, mid, WORLD_H - mid);
+    if (lane === 'top') return towers(lane, role, sideRoad, side);
+    return towers(lane, role, WORLD_W - side, WORLD_H - sideRoad);
+  })
+));
 
 // The stone verge is part of the road. Only the central road widens
-// around its two tower platforms. The terrain bake samples this profile.
+// around its tower platforms. The terrain bake samples this profile.
 const plazas = ARENA_TURRETS.filter(t => t.team === TEAM_BLUE && t.lane === 'mid')
   .map(t => Math.abs(t.x - t.y) * Math.SQRT1_2);
 export function laneHalfWidth(lane, point) {
   if (lane !== 'mid') return 96;
   const along = Math.abs(point.x - point.y) * Math.SQRT1_2;
-  const gap = Math.min(Math.abs(along - plazas[0]), Math.abs(along - plazas[1]));
+  let gap = Infinity;
+  for (const position of plazas) gap = Math.min(gap, Math.abs(along - position));
   return 130 + Math.max(0, 30 - gap * .2);
 }
 
@@ -167,60 +178,69 @@ function walls(segments) {
 // Each row defines one feature on the upper blue approach. Repeat it
 // across mid, and rotate both halves for the opposing team.
 export const ARENA_OBSTACLES = walls([
-  [392, 2064, 510, 2028, 34],  // high ground
-  [457, 900, 492, 1190, 34],   // outer tower along the river approach
-  [484, 1518, 466, 1770, 34],  // inner tower along the home approach
-  [789, 1212, 755, 1428, 32],  // recessed screen, room to turn either way
-  [826, 1627, 982, 1471, 32],   // far side of the ridge clears the outer tower
-  [530, 530, 700, 554, 32],    // back of the river lair
-  [755, 1428, 863, 1320, 30],   // second exit between the two ridges
+  [410, 2848, 518, 2810, 34],  // between the upper approach and the jade
+  [484, 852, 496, 1200, 34],  // outer road, leave room to leave the tower ring
+  [486, 1582, 468, 1930, 34],  // inner road
+  [790, 1260, 752, 1468, 32],  // recessed ambush at the first bend
+  [1226, 2027, 1382, 1871, 32],  // behind the central outer tower
+  [689, 689, 890, 713, 32],  // shelter behind the river guardian
+  [752, 1468, 860, 1360, 30],  // turn toward the river gate
+  [480, 2330, 484, 2572, 34],  // high ground, with an exit on each end
+  [742, 1995, 704, 2175, 32],  // second recessed passage into camp
+  [825, 2428, 1010, 2243, 32],  // inner approach to the middle road
+  [921, 1849, 1024, 1746, 32],  // between the jungle and the central ramp
+  [1226, 1632, 1336, 1522, 30],  // the river gate opens to either bank
 ]);
 
 export const ARENA_BUSHES = Object.freeze([
-  Object.freeze({ id: 0, x: 1162, y: 1274, r: 85 }),
-  Object.freeze({ id: 1, x: 1638, y: 1526, r: 85 }),
-  Object.freeze({ id: 2, x: 260, y: 1400, r: 92 }),
-  Object.freeze({ id: 3, x: 2540, y: 1400, r: 92 }),
-  Object.freeze({ id: 4, x: 1400, y: 260, r: 92 }),
-  Object.freeze({ id: 5, x: 1400, y: 2540, r: 92 }),
-  Object.freeze({ id: 6, x: 606, y: 1725, r: 78 }),
-  Object.freeze({ id: 7, x: 2194, y: 1075, r: 78 }),
-  Object.freeze({ id: 8, x: 1075, y: 2194, r: 78 }),
-  Object.freeze({ id: 9, x: 1725, y: 606, r: 78 }),
+  Object.freeze({ id: 0, x: 1562, y: 1674, r: 85 }),
+  Object.freeze({ id: 1, x: 2038, y: 1926, r: 85 }),
+  Object.freeze({ id: 2, x: 260, y: 1390, r: 92 }),
+  Object.freeze({ id: 3, x: 3340, y: 2210, r: 92 }),
+  Object.freeze({ id: 4, x: 1390, y: 260, r: 92 }),
+  Object.freeze({ id: 5, x: 2210, y: 3340, r: 92 }),
+  Object.freeze({ id: 6, x: 679, y: 1838, r: 78 }),
+  Object.freeze({ id: 7, x: 2921, y: 1762, r: 78 }),
+  Object.freeze({ id: 8, x: 1762, y: 2921, r: 78 }),
+  Object.freeze({ id: 9, x: 1838, y: 679, r: 78 }),
   Object.freeze({ id: 10, x: 315, y: 315, r: 82 }),
-  Object.freeze({ id: 11, x: 2485, y: 2485, r: 82 }),
+  Object.freeze({ id: 11, x: 3285, y: 3285, r: 82 }),
+  Object.freeze({ id: 12, x: 260, y: 2150, r: 90 }),
+  Object.freeze({ id: 13, x: 3340, y: 1450, r: 90 }),
+  Object.freeze({ id: 14, x: 2150, y: 260, r: 90 }),
+  Object.freeze({ id: 15, x: 1450, y: 3340, r: 90 }),
 ]);
 
 export const ARENA_NEUTRAL_CAMPS = Object.freeze([
   Object.freeze({
     id: 'blue_buff_0', kind: 'blue_buff', isBoss: false, name: '灌灌',
-    x: 634, y: 1590, r: 26, maxHp: 245, firstSpawn: 0, respawnCd: 36,
+    x: 704, y: 1660, r: 26, maxHp: 245, firstSpawn: 0, respawnCd: 36,
     atkDmg: 8, atkRange: 210, atkInterval: 1.3, leashDist: 260, color: '#38bdf8', accent: '#bae6fd',
   }),
   Object.freeze({
     id: 'blue_buff_1', kind: 'blue_buff', isBoss: false, name: '灌灌',
-    x: 2166, y: 1210, r: 26, maxHp: 245, firstSpawn: 0, respawnCd: 36,
+    x: 2896, y: 1940, r: 26, maxHp: 245, firstSpawn: 0, respawnCd: 36,
     atkDmg: 8, atkRange: 210, atkInterval: 1.3, leashDist: 260, color: '#38bdf8', accent: '#bae6fd',
   }),
   Object.freeze({
     id: 'red_buff_0', kind: 'red_buff', isBoss: false, name: '狌狌',
-    x: 1210, y: 2166, r: 26, maxHp: 245, firstSpawn: 0, respawnCd: 36,
+    x: 1940, y: 2896, r: 26, maxHp: 245, firstSpawn: 0, respawnCd: 36,
     atkDmg: 9, atkRange: 190, atkInterval: 1.25, leashDist: 260, color: '#f89d43', accent: '#ffd398',
   }),
   Object.freeze({
     id: 'red_buff_1', kind: 'red_buff', isBoss: false, name: '狌狌',
-    x: 1590, y: 634, r: 26, maxHp: 245, firstSpawn: 0, respawnCd: 36,
+    x: 1660, y: 704, r: 26, maxHp: 245, firstSpawn: 0, respawnCd: 36,
     atkDmg: 9, atkRange: 190, atkInterval: 1.25, leashDist: 260, color: '#f89d43', accent: '#ffd398',
   }),
   Object.freeze({
     id: 'boss_tyrant', kind: 'tyrant', isBoss: true, name: '烛龙',
-    x: 720, y: 720, r: 44, maxHp: 1550, firstSpawn: 25, respawnCd: 65,
+    x: 925, y: 925, r: 44, maxHp: 1550, firstSpawn: 25, respawnCd: 65,
     atkDmg: 26, atkRange: 220, atkInterval: 1.45, aoeCd: 6.0, aoeRadius: 185, aoeDmg: 30,
     leashDist: 290, color: '#f59e0b', accent: '#fde68a', buffDur: 40,
   }),
   Object.freeze({
     id: 'boss_overlord', kind: 'overlord', isBoss: true, name: '穷奇',
-    x: 2080, y: 2080, r: 48, maxHp: 1850, firstSpawn: 45, respawnCd: 75,
+    x: 2675, y: 2675, r: 48, maxHp: 1850, firstSpawn: 45, respawnCd: 75,
     atkDmg: 28, atkRange: 240, atkInterval: 1.40, aoeCd: 5.8, aoeRadius: 205, aoeDmg: 34,
     leashDist: 290, color: '#22d3ee', accent: '#a5f3fc',
   }),

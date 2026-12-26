@@ -1,6 +1,8 @@
 import { getMechTier } from '../core/roster.js';
 import { laneWaypoint } from '../core/lanes.js';
-import { GROUND_SCALE, teamPoint } from '../core/valley.js';
+import { GROUND_SCALE, teamAngle, teamPoint } from '../core/valley.js';
+import { towerApproach } from '../core/siege.js';
+import { approachAngle } from '../core/nav-graph.js';
 import { battleGoal } from '../core/battle-guide.js';
 import { CANVAS_H, CANVAS_W, HERO_ROSTER, THUMB_OCCLUSION_ZONES } from '../core/constants.js';
 import { clamp } from '../core/math.js';
@@ -98,17 +100,19 @@ function drawPin(ctx, p, unit) {
 export function drawObjectiveCue(ctx, world, local, elapsed) {
   if (world._camPeek?.active || world.aiEnabled || world.state !== 'playing') return;
   const goal = battleGoal(world.structures, local, world);
-  if (!goal || goal.wait) return;
+  if (!goal || goal.wait || (world.practice && !goal.escort)) return;
   const target = goal.target;
-  if (Math.hypot(target.x - local.x, target.y - local.y) < target.attackRange + 100) return;
-  const next = laneWaypoint(local.worldActor ?? local, target.worldActor ?? target);
-  const point = local.worldActor ? teamPoint(next.x, next.y, local.team) : next;
-  const dx = point.x - local.x;
-  const dy = point.y - local.y;
-  const defensive = goal.target.team === local.team;
+  if (!goal.escort && Math.hypot(target.x - local.x, target.y - local.y) < target.attackRange + 100) return;
+  // Route in the simulation's coordinates. Turning before choosing
+  // an exit would switch the two side roads on the opposite screen.
+  const approach = towerApproach(world, target, local);
+  const next = goal.escort ? target : approach || laneWaypoint(local, target);
+  const angle = approachAngle(world, local, next, goal.escort || Boolean(approach));
+  const defensive = !goal.escort && target.team === local.team;
+  const foot = teamPoint(local.x, local.y, local.team);
   ctx.save();
-  ctx.translate(local.x, local.y);
-  ctx.rotate(Math.atan2(dy, dx));
+  ctx.translate(foot.x, foot.y);
+  ctx.rotate(teamAngle(angle, local.team));
   ctx.translate(93 + 5 * Math.sin(4 * elapsed), 0);
   ctx.strokeStyle = defensive ? '#fb7185' : '#ffda7c';
   ctx.lineWidth = 4;

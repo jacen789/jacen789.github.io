@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { artRevision, sheetReady, SpriteSheet } from '../js/render/sprite-sheet.js';
 import { drawFigure, prepareFigures, releaseFigures, terrainSheet } from '../js/render/sprites.js';
 
-const url = new URL('../art/five-tails.webp?v=172', import.meta.url);
+const url = new URL('../art/five-tails.webp?v=173', import.meta.url);
 
 function install(t, name, value) {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, name);
@@ -122,13 +122,13 @@ test('only the pilot warms both poses immediately, and rematches keep just the c
 
 test('small cameras share one resized ground, zoom uses the original and late bitmaps are released', async t => {
   const { requests } = browser(t);
-  const source = { width: 3600, height: 3096 };
+  const source = { width: 4096, height: 3523 };
   const jobs = [], closed = [];
   install(t, 'createImageBitmap', (input, options) => {
     if (typeof input === 'string') return Promise.resolve(source);
     return new Promise((resolve, reject) => jobs.push({ input, options, resolve, reject }));
   });
-  const image = id => ({ width: 1800, height: 1548, close: () => closed.push(id) });
+  const image = id => ({ width: 2048, height: 1762, close: () => closed.push(id) });
   const settle = () => new Promise(resolve => setImmediate(resolve));
   assert.equal(terrainSheet(.38), null);
   await settle();
@@ -137,7 +137,7 @@ test('small cameras share one resized ground, zoom uses the original and late bi
   for (const scale of [.5, .45, .3]) assert.equal(terrainSheet(scale), source);
   assert.equal(jobs.length, 1);
   assert.equal(jobs[0].input, source);
-  assert.deepEqual(jobs[0].options, { resizeWidth: 1800, resizeHeight: 1548, resizeQuality: 'high' });
+  assert.deepEqual(jobs[0].options, { resizeWidth: 2048, resizeHeight: 1762, resizeQuality: 'high' });
   const small = image('ready');
   jobs[0].resolve(small);
   await settle();
@@ -150,7 +150,7 @@ test('small cameras share one resized ground, zoom uses the original and late bi
   releaseFigures();
   assert.equal(terrainSheet(.4), source);
   jobs[1].resolve(image('late'));
-  jobs[2].resolve({ ...image('ignored'), width: 3600, height: 3096 });
+  jobs[2].resolve({ ...image('ignored'), width: 4096, height: 3523 });
   await settle();
   assert.deepEqual(closed, ['ready', 'late', 'ignored']);
   assert.equal(terrainSheet(.4), source);

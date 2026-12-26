@@ -2,13 +2,24 @@ import { inTowerRing, towerRoadArcs } from '../core/lanes.js';
 import { hasSiegeWave, isTankingTower } from '../core/siege.js';
 import { GUARDIAN_SCALE, wildMotion } from '../core/field-motion.js';
 import { FANG_TAKE_RADIUS } from '../core/constants.js';
-import { GROUND_SCALE } from '../core/valley.js';
+import { GROUND_SCALE, RISE_SCALE } from '../core/valley.js';
 import { CAMP_LABELS, fangControl } from '../core/battle-guide.js';
 import { drawFigure, drawSmallFigure, drawSmallShadow, drawSanctuary, drawSunShadow, smallFrame } from './sprites.js';
 import { drawGroundLabel, fitLabelX, roomForLabel, roundRectPath } from './nameplate.js';
 import { ALLY, ENEMY, INK, SELF, TAU, caption, captionWidth, disk, drawFang, fieldTextSize, gem, halo, polygon, stand } from './space.js';
 
-const beaconHeight = s => s.kind === 'base' ? 5 : s.role === 'inner' ? 169 : 111;
+// The moving light and the lock start on the floating stone, in the
+// same orthographic projection as the roof. Leave the HP bar above it.
+function beaconHeight(s) {
+  if (s.kind === 'base') return 5;
+  const z = s.role === 'high' ? 260 : s.role === 'inner' ? 231 : 151;
+  return z * RISE_SCALE;
+}
+
+function roofTagY(s) {
+  if (s.kind === 'base') return -151;
+  return s.role === 'outer' ? -145 : -203;
+}
 
 export function drawTowerReach(ctx, s, view) {
   if (s.destroyed) return;
@@ -166,7 +177,7 @@ export function drawStructure(ctx, s, view) {
   const color = red ? '#ff6960' : '#48dfff';
   const ruined = s.destroyed || s.hp <= 0;
   const underRoof = !ruined && visible.some(m => Math.abs(m.x - s.x) < radius + 24 &&
-    m.y < s.y && s.y - m.y < (s.role === 'inner' ? 276 : 222));
+    m.y < s.y && s.y - m.y < (base || s.role === 'outer' ? 222 : 276));
   ctx.save();
   halo(ctx, s.x, s.y, radius * 1.22, radius * 1.14, '#041324', ruined ? .32 : .65);
   const exposed = !base && !ruined && hasSiegeWave(view.world, s);
@@ -189,7 +200,8 @@ export function drawStructure(ctx, s, view) {
     const hit = (s.hitFlashTimer || 0) > 0;
     const light = hit ? '#ffe0b6' : exposed ? SELF : color;
     halo(ctx, x, y, base ? 42 : 36, base ? 46 : 36, light, hit ? 1 : .65 + .16 * Math.sin(time * 3));
-    gem(ctx, x, y, base ? 10 : s.role === 'inner' ? 7 : 11, base ? 16 : s.role === 'inner' ? 10 : 16, light, '#ffffdd');
+    const size = base ? 10 : s.role === 'high' ? 14 : s.role === 'inner' ? 7 : 11;
+    gem(ctx, x, y, size, size * 1.5, light, '#ffffdd');
     const shielded = base && view.towers[s.team];
     const locked = red && s.lockedTargetId != null && s.lockedTargetId === view.local?.id;
     const armour = exposed ? '破甲' : !base && isTankingTower(view.world, s) ? '有甲' : '';
@@ -203,7 +215,7 @@ export function drawStructure(ctx, s, view) {
       s.hp >= s.maxHp && (view.crowded || (!base && !inTowerRing(s, view.local)));
     if (!s.obscured && (engaged || (!quietAlly && showHealth(view, s)))) {
       tags.push({
-        target: s, title, color, y: base ? -151 : y - 34, large: base || exposed, exposed,
+        target: s, title, color, y: roofTagY(s), large: base || exposed, exposed,
         compactTitle: !showLock && armour ? armour : title,
         value: shielded && !locked && s.hp >= s.maxHp ? null : Math.ceil(s.hp),
       });

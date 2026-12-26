@@ -302,7 +302,9 @@ export class GameRenderer {
       targets: this.targets, tags: [], width: lw, height: lh, camera,
     };
     drawBattlefield(ctx, field, view);
-    if (!world.practice && !aim) drawObjectiveCue(ctx, field, observer, elapsed);
+    if (!aim && (!world.practice || world.practice.scene === 'fang')) {
+      drawObjectiveCue(ctx, world, local, elapsed);
+    }
     if (field.barrageArrows?.length) drawBarrageArrows(ctx, field.barrageArrows, view);
     if (field.castFlares?.length) drawShotContacts(ctx, field.castFlares, view);
     if (field.slashArcs?.length) drawSlashArcs(ctx, field.slashArcs, view);

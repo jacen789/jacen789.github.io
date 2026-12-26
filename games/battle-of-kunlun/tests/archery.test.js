@@ -10,6 +10,8 @@ import { encodeStateBin, decodeStateBin, validWorld } from '../js/net/codec-snap
 import { encodeWorldSnapshot, GuestSyncState } from '../js/net/sync.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 
+const roadY = WORLD_H - 1400;
+
 function firingLine({ heroIdx = 1, team = 1, siege = false } = {}) {
   const w = new SimulationWorld();
   const pilot = w.startSolo({ team, heroIdx, coreMod: 1 });
@@ -20,10 +22,10 @@ function firingLine({ heroIdx = 1, team = 1, siege = false } = {}) {
   deployFormation(w, 1 - team, 1280);
   const [shield, , bow] = w.minions;
   w.minions = [bow];
-  Object.assign(bow, { x: 1300, y: 1400 });
-  Object.assign(pilot, { x: 1520, y: siege ? 1590 : 1400, spawnProtectTimer: 0, ghostTimer: 0 });
+  Object.assign(bow, { x: 1300, y: roadY });
+  Object.assign(pilot, { x: 1520, y: siege ? roadY + 190 : roadY, spawnProtectTimer: 0, ghostTimer: 0 });
   if (siege) {
-    Object.assign(tower, { x: 1520, y: 1400 });
+    Object.assign(tower, { x: 1520, y: roadY });
     w.structures = [tower];
   }
   const shoot = () => {
@@ -33,7 +35,7 @@ function firingLine({ heroIdx = 1, team = 1, siege = false } = {}) {
     assert.equal(shot.ownerIdx, ARCHER_SOURCE);
     assert.equal(shot.ownerTeam, 1 - team);
     assert.equal(bow.hitX, 1520);
-    assert.equal(bow.hitY, 1400);
+    assert.equal(bow.hitY, roadY);
     return shot;
   };
   const fly = dt => stepBarrageArrows(w, dt);
@@ -95,14 +97,14 @@ test('a sidestep, phasing and terrain can defeat the flight, and arrows do not r
   for (const escape of ['sidestep', 'ghost', 'wall']) {
     const { w, pilot, shoot, fly } = firingLine();
     const shot = shoot();
-    if (escape === 'wall') w.obstacles.push({ x: 1415, y: 1400, r: 22 });
+    if (escape === 'wall') w.obstacles.push({ x: 1415, y: roadY, r: 22 });
     fly(.08);
     if (escape === 'ghost') pilot.ghostTimer = 1;
     if (escape === 'sidestep') pilot.y += 35;
     fly(.35);
     assert.equal(w.barrageArrows.length, 0);
     assert.equal(pilot.hp, pilot.maxHp);
-    assert.equal(shot.y, 1400);
+    assert.equal(shot.y, roadY);
     if (escape === 'wall') assert.ok(shot.x < 1415);
     else assert.equal(shot.x, 1520);
   }
@@ -156,14 +158,14 @@ test('a shield at contact absorbs an arrow, only the turtle sends a single scute
 test('a defender or soldier crossing a siege arrow takes the correct damage even in one long frame', () => {
   for (const team of [0, 1]) for (const block of ['defender', 'soldier', 'ally', 'none']) {
     const { w, pilot, tower, shield, mate, shoot, fly } = firingLine({ team, siege: true });
-    Object.assign(mate, { x: 1310, y: 1470, spawnProtectTimer: 0, overlordBuffTimer: 5 });
+    Object.assign(mate, { x: 1310, y: roadY + 70, spawnProtectTimer: 0, overlordBuffTimer: 5 });
     w.mechs.push(mate);
     const shot = shoot();
     mate.overlordBuffTimer = 0;
     const hp = tower.hp;
-    if (block === 'defender' || block === 'soldier') Object.assign(pilot, { x: 1440, y: 1400 });
+    if (block === 'defender' || block === 'soldier') Object.assign(pilot, { x: 1440, y: roadY });
     if (block === 'soldier' || block === 'ally') {
-      Object.assign(shield, { x: 1360, y: 1400, team: block === 'ally' ? 1 - team : team });
+      Object.assign(shield, { x: 1360, y: roadY, team: block === 'ally' ? 1 - team : team });
       w.minions.push(shield);
     }
     fly(.5);
@@ -183,7 +185,7 @@ test('a redirected siege shot still needs an origin in both the tower ring and i
     const gap = side === 'ring' ? tower.attackRange + 1 : 199;
     const ux = Math.SQRT1_2, uy = (side === 'road' ? 1 : -1) * ux;
     const place = (unit, d) => Object.assign(unit, { x: tower.x + ux * d, y: tower.y + uy * d });
-    Object.assign(tower, { x: 1400, y: 1400 });
+    Object.assign(tower, { x: WORLD_W / 2, y: WORLD_H / 2 });
     place(bow, gap);
     place(shield, -80);
     shield.cooldown = 3;

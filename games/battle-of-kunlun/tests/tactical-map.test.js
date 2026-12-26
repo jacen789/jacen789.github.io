@@ -9,13 +9,14 @@ import { observedField } from '../js/render/scouting.js';
 import { sceneForTeam } from '../js/render/team-view.js';
 import { drawEdgeRadar, planThumbAlerts, stickBounds } from '../js/render/edge-indicators.js';
 import { combatLabel } from '../js/render/entities.js';
-import { BOSS_WARNING_SECONDS, HERO_ROSTER } from '../js/core/constants.js';
+import { BOSS_WARNING_SECONDS, HERO_ROSTER, WORLD_W, WORLD_H } from '../js/core/constants.js';
 import { HudView } from '../js/ui/hud.js';
 
 test('camera footprint excludes the unplayable scenery on each side', () => {
-  assert.deepEqual(mapViewport(-400, -200, 1400, 1200, 280), { x: 0, y: 0, w: 100, h: 100 });
-  assert.deepEqual(mapViewport(1800, 1800, 1400, 1200, 280), { x: 180, y: 180, w: 100, h: 100 });
-  assert.deepEqual(mapViewport(-320, -320, 3440, 3440, 280), { x: 0, y: 0, w: 280, h: 280 });
+  assert.deepEqual(mapViewport(-400, -200, 1400, 1200, WORLD_W / 10), { x: 0, y: 0, w: 100, h: 100 });
+  assert.deepEqual(mapViewport(WORLD_W - 1000, WORLD_H - 1000, 1400, 1200, WORLD_W / 10), {
+    x: WORLD_W / 10 - 100, y: WORLD_H / 10 - 100, w: 100, h: 100 });
+  assert.deepEqual(mapViewport(-320, -320, WORLD_W + 640, WORLD_H + 640, 280), { x: 0, y: 0, w: 280, h: 280 });
 });
 
 test('the radar and enlarged map show the same scouted players in both orientations', () => {
@@ -34,10 +35,10 @@ test('the radar and enlarged map show the same scouted players in both orientati
       const marks = [];
       const ctx = new Proxy({ translate(x, y) { if (y) marks.push([Math.round(x), Math.round(y)]); } },
         { get: (obj, prop) => obj[prop] ?? (() => {}) });
-      drawMapHeroes(ctx, scene, team, 2800, detail);
-      assert.deepEqual(marks.at(-1), team ? [2464, 1690] : [336, 1110]);
+      drawMapHeroes(ctx, scene, team, WORLD_W, detail);
+      assert.deepEqual(marks.at(-1), team ? [WORLD_W - 336, WORLD_H - 1110] : [336, 1110]);
       assert.equal(marks.length, dead ? 1 : 3);
-      if (!dead) assert.deepEqual(marks[1], team ? [2174, 1690] : [626, 1110]);
+      if (!dead) assert.deepEqual(marks[1], team ? [WORLD_W - 626, WORLD_H - 1110] : [626, 1110]);
     }
   }
 });
@@ -57,14 +58,14 @@ test('boss countdowns show the last approach on the radar and keep precise secon
     const radar = stub({
       fillText: () => assert.fail('digits on the reduced map are too small'),
       arc: (x, y, r, start, end) => {
-        if (Math.abs(x - camp.homeX * 176 / 2800) < .001 && Math.abs(y - camp.homeY * 176 / 2800) < .001 &&
+        if (Math.abs(x - camp.homeX * 176 / WORLD_W) < .001 && Math.abs(y - camp.homeY * 176 / WORLD_H) < .001 &&
             end - start < 2 * Math.PI - .01) arcs.push(end - start);
       },
     });
     const canvas = { clientWidth: 214, width: 768, getContext: () => board };
     drawMinimap(radar, { minimapRect: {} }, w, 0, 0, 0, 1280, 720, 16, 1280, 1, null, canvas);
     assert.equal(labels[0][0], String(Math.ceil(left)));
-    assert.ok(Math.abs(labels[0][1] - camp.homeX * 384 / 2800) < .001);
+    assert.ok(Math.abs(labels[0][1] - camp.homeX * 384 / WORLD_W) < .001);
     return arcs;
   };
   assert.deepEqual(draw(BOSS_WARNING_SECONDS + .1), []);
@@ -98,7 +99,7 @@ test('a tactical portrait vanishes immediately even when another foe takes its p
   const board = stub({
     clearRect() { events.push('clear'); },
     strokeRect() { events.push('frame'); },
-    translate(x, y) { if (y) events.push(Math.round(y * 2800 / 384)); },
+    translate(x, y) { if (y) events.push(Math.round(y * WORLD_H / 384)); },
   });
   const canvas = { clientWidth: 214, width: 768, getContext: () => board };
   const state = { minimapRect: {} };
@@ -129,7 +130,7 @@ test('both cached maps switch enemy soldiers, wild sightings and tower visibilit
   for (const team of [0, 1]) {
     const w = new SimulationWorld();
     const me = w.startSolo({ heroIdx: 8, team });
-    const at = x => ({ x: team ? 2800 - x : x, y: 1400 });
+    const at = x => ({ x: team ? WORLD_W - x : x, y: 1400 });
     const soldier = (serial, x) => ({ alive: true, team: 1 - team, serial, ...at(x) });
     const camp = w.neutrals.find(c => !c.isBoss);
     const tower = w.structures.find(s => s.kind === 'turret' && s.team !== team);
@@ -144,7 +145,7 @@ test('both cached maps switch enemy soldiers, wild sightings and tower visibilit
       paints: 0, dots: [],
       clearRect() { this.paints++; this.dots.length = 0; },
       fillRect(x, y, width) {
-        if (width === 3.1 || width === 4) this.dots.push(Math.round((x + width / 2) * 2800 / size));
+        if (width === 3.1 || width === 4) this.dots.push(Math.round((x + width / 2) * WORLD_W / size));
       },
     });
     const radar = recorder(176), board = recorder(384);
@@ -369,19 +370,21 @@ test('live strip counts standing towers until a breach while the full map retain
         assert.equal(view[prefix + 'RedTowers'].textContent, String(red));
       }
     };
-    const [front, back] = world.structures.filter(s => s.team !== team && s.lane === 'top');
+    const [front, middle, high] = world.structures.filter(s => s.team !== team && s.lane === 'top');
     const base = world.structures.find(s => s.team === team && s.kind === 'base');
-    check(6, 6, true);
+    check(9, 9, true);
     front.destroyed = true;
-    check(6, 5, true);
+    check(9, 8, true);
     base.hp -= 83;
-    check(6, 5, false);
+    check(9, 8, false);
     assert.equal(view.elLbBlueJade.textContent, String(base.hp));
     assert.equal(view.elBlueBaseHp.textContent, String(base.hp));
     base.hp = base.maxHp;
-    check(6, 5, true);
-    back.destroyed = true;
-    check(6, 4, false);
+    check(9, 8, true);
+    middle.destroyed = true;
+    check(9, 7, true);
+    high.destroyed = true;
+    check(9, 6, false);
   }
 });
 

@@ -1,5 +1,5 @@
 import { ARENA_PORTALS, ARENA_NEUTRAL_CAMPS, FANG_DROP_SECONDS, FANG_LAND_SECONDS, FANG_REACH, FANG_TAKE_RADIUS, LANES, laneName } from './constants.js';
-import { closestLane } from './lanes.js';
+import { closestLane, lanePoint, laneProjection } from './lanes.js';
 import { hiddenFrom, structureSight } from './team-sight.js';
 import { siegeHint, towerCover } from './siege.js';
 import { isMechIntangible } from './skill-targeting.js';
@@ -84,6 +84,50 @@ export function frontTower(structures, team, lane = 'mid') {
     (s.lane || 'mid') === lane && !s.destroyed && s.hp > 0) || null;
 }
 
+// Escort the wave that can still reach a live objective. Prefer an
+// archer when the formation is together. A carrier and the AI read
+// the same allied soldiers, regardless of the camera or viewing team.
+export function escortSoldier(world, carrier) {
+  if (!(carrier.overlordBuffTimer > 0)) return null;
+  const enemy = 1 - carrier.team;
+  const base = world.structures?.find(s => s.team === enemy && s.kind === 'base');
+  const reach = Math.min(1450, carrier.overlordBuffTimer * 160);
+  let choice = null, best = Infinity;
+  for (const soldier of world.minions || []) {
+    if (!soldier.alive || soldier.team !== carrier.team) continue;
+    const gap = Math.hypot(soldier.x - carrier.x, soldier.y - carrier.y);
+    if (gap >= reach) continue;
+    const target = frontTower(world.structures, enemy, soldier.lane) || base;
+    if (!target || target.destroyed) continue;
+    const remaining = Math.hypot(soldier.x - target.x, soldier.y - target.y);
+    const score = gap + remaining * .61 - (soldier.ranged ? 125 : 0);
+    if (score < best) {
+      best = score;
+      choice = soldier;
+    }
+  }
+  return choice;
+}
+
+// Meet the archer on the road, not at the outer edge of the aura.
+// A formation still needs room to advance after the carrier stops.
+// Never guide a solo carrier to a position inside the next tower ring.
+function escortGoal(world, local) {
+  const soldier = escortSoldier(world, local);
+  if (!soldier?.lane) return null;
+  const { lane, team } = soldier;
+  const gun = frontTower(world.structures, 1 - team, lane) ||
+    world.structures.find(s => s.kind === 'base' && s.team !== team);
+  if (world.practice && gun.role !== 'outer') return null;
+  const wave = laneProjection(soldier, lane, team).along;
+  const stop = laneProjection(gun, lane, team).along - gun.attackRange - 70;
+  // Keep helping a formation that is already fighting at the ring.
+  if (wave >= stop && Math.hypot(local.x - gun.x, local.y - gun.y) <= gun.attackRange + 64) return null;
+  const target = lanePoint(lane, team, Math.min(wave + 120, stop));
+  if (Math.hypot(local.x - target.x, local.y - target.y) < FANG_REACH / 2) return null;
+  return { target, escort: true, label: '护送' + laneName(lane, team) };
+}
+
 export function breachedLane(structures, team) {
   return LANES.find(lane => !frontTower(structures, team, lane));
 }
@@ -98,7 +142,7 @@ function endangeredTower(structures, team) {
     if (s.kind !== 'turret' || s.team !== team || s.destroyed || !(s.underAttackCd > 0)) continue;
     const damage = 1 - s.hp / s.maxHp;
     if (s.role === 'outer' && damage <= .5) continue;
-    const priority = (s.role === 'inner' ? 1 : 0) + damage;
+    const priority = (s.role === 'high' ? 2 : s.role === 'inner' ? 1 : 0) + damage;
     if (priority > worst) {
       target = s;
       worst = priority;
@@ -175,13 +219,18 @@ export function battleGoal(structures, local, world = null) {
     const danger = endangeredTower(structures, local.team);
     if (danger) return { target: danger, label: laneName(danger.lane, local.team) + '告急', alert: true };
   }
+  if (world && local.overlordBuffTimer > 0) {
+    const escort = escortGoal(world, local);
+    if (escort) return escort;
+  }
   if (tower && (!open || (open !== lane && Math.hypot(local.x - tower.x, local.y - tower.y) < 560))) {
     if (world && Math.hypot(local.x - tower.x, local.y - tower.y) < 490) {
       const cover = towerCover(world, tower);
       return { target: tower, label: siegeHint(world, tower, local, cover), wait: !cover };
     }
     const label = lane === 'mid' ? '攻破' : laneName(lane, local.team);
-    return { target: tower, label: label + tower.name };
+    const high = lane === 'mid' ? '攻上高地' : label + '高地';
+    return { target: tower, label: tower.role === 'high' ? high : label + tower.name };
   }
   const crystal = structures.find(s => s.team !== local.team && s.kind === 'base' && intact(s));
   return crystal ? { target: crystal, label: '摧毁敌玉' } : null;

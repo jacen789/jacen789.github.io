@@ -407,11 +407,11 @@ test('ranged heroes hold stand-off firing distance and kite backward against bot
     world.neutrals = [];
     world.obstacles = [];
     Object.assign(me, {
-      x: 1300, y: 1500, lane: 'mid', hp: me.maxHp,
+      x: 1700, y: 1900, lane: 'mid', hp: me.maxHp,
       ghostTimer: 0, spawnProtectTimer: 0, skillCooldowns: [99, 99, 99],
     });
     Object.assign(enemy, {
-      x: 1395, y: 1440, dead: false, hp: enemy.maxHp,
+      x: 1795, y: 1840, dead: false, hp: enemy.maxHp,
       ghostTimer: 0, spawnProtectTimer: 0,
     });
     const awayAngle = Math.atan2(me.y - enemy.y, me.x - enemy.x);

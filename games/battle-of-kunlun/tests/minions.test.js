@@ -358,6 +358,14 @@ test('one full lane opens the jade, two or even three scattered outer towers do 
     const inner = getTeamTurret(world, enemy, lane);
     assert.equal(inner.role, 'inner');
     take(inner);
+    const high = getTeamTurret(world, enemy, lane);
+    assert.equal(high.role, 'high');
+    assert.equal(protectsJade(world.structures, enemy), true);
+    damageStructure(world, jade, 500, pilot.id);
+    assert.equal(jade.hp, 1);
+    assert.equal(world.state, 'playing');
+    take(high);
+    assert.equal(getTeamTurret(world, enemy, lane), null);
     assert.equal(protectsJade(world.structures, enemy), false);
     assert.equal(protectsJade(world.structures, team), true);
     damageStructure(world, jade, 5, pilot.id);
@@ -402,13 +410,14 @@ test('only a living attacker inside the tower ring breaks armour, and the first 
   assert.equal(hit(), 35);
 });
 
-test('maximum-size wave and all fourteen simultaneous locks survive both kinds of network packet', () => {
+test('maximum-size wave and all twenty simultaneous locks survive both kinds of network packet', () => {
   const players = [{ id: 0, heroIdx: 4, team: 0 }, { id: 1, heroIdx: 8, team: 1 }];
   const [host, guest] = players.map(({ id }) => {
     const w = new SimulationWorld();
     w.startMultiplayer({ players, localPlayerId: id });
     return w;
   });
+  assert.equal(host.structures.length, 20);
   while (host.minions.length < MAX_MINIONS) deployWave(host);
   assert.equal(new Set(host.minions.map(m => m.serial)).size, MAX_MINIONS);
   const sync = new GuestSyncState();
@@ -421,7 +430,7 @@ test('maximum-size wave and all fourteen simultaneous locks survive both kinds o
     const bytes = encodeStateBin({ meta: { round: 1, tick: 2 }, world }, { includeSlow });
     const copy = decodeStateBin(bytes).world;
     assert.ok(validWorld(copy));
-    assert.equal(copy.stM.length, 14 * 5);
+    assert.equal(copy.stM.length, host.structures.length * 5);
     assert.equal(copy.minions.length, MAX_MINIONS);
     sync.applyWorldToSimulation(guest, copy, { localId: 1 });
     assert.equal(guest.minions.length, MAX_MINIONS);

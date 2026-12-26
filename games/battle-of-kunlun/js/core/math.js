@@ -1,4 +1,5 @@
 import { clamp } from '../../../../shared/app-kit.js';
+import { ARENA_OBSTACLES, WORLD_W, WORLD_H } from '../../../../shared/kunlun-map.js';
 
 export { clamp };
 
@@ -87,7 +88,32 @@ export function segmentIntersectsCapsule(ax, ay, bx, by, wx1, wy1, wx2, wy2, rad
   return _segmentsIntersect2D(ax, ay, bx, by, wx1, wy1, wx2, wy2);
 }
 
+// Most sight and combat rays are short. Index the immutable mountains
+// once by the cell containing the midpoint. Restrict to that list only
+// if both endpoints including clearance fit in the enlarged cell.
+const CELL = 320;
+const MARGIN = 360;
+const COLUMNS = Math.ceil(WORLD_W / CELL);
+const ROWS = Math.ceil(WORLD_H / CELL);
+const localRidges = Array.from({ length: COLUMNS * ROWS }, (_, index) => {
+  const x = (index % COLUMNS) * CELL, y = Math.floor(index / COLUMNS) * CELL;
+  return ARENA_OBSTACLES.filter(o =>
+    Math.min(o.x1, o.x2) <= x + CELL + MARGIN + o.r && Math.max(o.x1, o.x2) >= x - MARGIN - o.r &&
+    Math.min(o.y1, o.y2) <= y + CELL + MARGIN + o.r && Math.max(o.y1, o.y2) >= y - MARGIN - o.r);
+});
+
 export function lineBlockedByWalls(ax, ay, bx, by, obstacles, pad = 0) {
+  if (obstacles === ARENA_OBSTACLES) {
+    if (Math.max(Math.abs(ax - bx), Math.abs(ay - by)) * .5 + Math.abs(pad) <= MARGIN) {
+      const col = Math.floor((ax + bx) / (2 * CELL));
+      const row = Math.floor((ay + by) / (2 * CELL));
+      if (col >= 0 && col < COLUMNS && row >= 0 && row < ROWS) obstacles = localRidges[row * COLUMNS + col];
+    }
+    for (const o of obstacles) {
+      if (segmentIntersectsCapsule(ax, ay, bx, by, o.x1, o.y1, o.x2, o.y2, o.r + pad)) return true;
+    }
+    return false;
+  }
   if (!Array.isArray(obstacles) || obstacles.length === 0) return false;
   for (let i = 0; i < obstacles.length; i++) {
     const obs = obstacles[i];

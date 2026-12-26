@@ -21,6 +21,11 @@ test('both teams get actionable directions as structures are destroyed or threat
     assert.equal(inner.target.team, 1 - team);
     assert.equal(inner.label, '攻破内塔');
     inner.target.hp = 0;
+    const high = battleGoal(buildings, local);
+    assert.equal(high.target.role, 'high');
+    assert.equal(high.target.team, 1 - team);
+    assert.equal(high.label, '攻上高地');
+    high.target.destroyed = true;
     assert.equal(battleGoal(buildings, local).target.kind, 'base');
     const base = buildings.find(s => s.team === team && s.kind === 'base');
     base.underAttackCd = 3;

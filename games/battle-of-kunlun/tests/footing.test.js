@@ -47,7 +47,7 @@ function duel(role, side = 0, separation = 130) {
   return { a, b, w, sign, angle, cast };
 }
 
-test('a landing at either shoulder of the middle road clears both walls in a single step', () => {
+test('a landing at a bend of the river screen clears both walls in a single step', () => {
   for (const swap of [false, true]) for (const flip of [false, true]) {
     // The fish can cross the two connected ridges in flight. Standing
     // at their joint used to leave one foot inside the other wall.
@@ -55,7 +55,7 @@ test('a landing at either shoulder of the middle road clears both walls in a sin
       if (swap) [x, y] = [y, x];
       return flip ? { x: WORLD_W - x, y: WORLD_H - y } : { x, y };
     };
-    for (const p of [mirror(1977.86, 1504.2), mirror(1980, 1500), mirror(1982, 1488)]) {
+    for (const p of [mirror(812, 1350), mirror(814, 1352), mirror(818, 1346)]) {
       const start = { ...p };
       Object.assign(p, { dashTimer: .05, dashWallPass: true });
       assert.equal(resolveObstacleCollision(p), false);
@@ -76,10 +76,10 @@ test('a sidestep clipped by another beast at a rounded wall end clears both cont
     b.team = 1 - a.team;
     const at = (x, y) => side ? { x: WORLD_W - x, y: WORLD_H - y } : { x, y };
     w.obstacles = ARENA_OBSTACLES;
-    const start = at(2408.58654, 685.98288);
-    const stop = at(2322.30621, 681.03958);
+    const start = at(3190.58654, 701.98288);
+    const stop = at(3104.30621, 697.03958);
     Object.assign(b, stop);
-    const move = () => at(2404.99712, 686.09025);
+    const move = () => at(3186.99712, 702.09025);
     for (const live of [false, true]) {
       Object.assign(a, start);
       const end = live ? Object.assign(a, move()) : move();

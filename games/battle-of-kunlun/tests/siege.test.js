@@ -42,7 +42,7 @@ test('the stone verge belongs only to its own lane, including both widened centr
   }
 });
 
-test('each flank has a clear opening outside both tower circles, two turns and a recessed screen', () => {
+test('both openings on each flank fit two beasts side by side, with a recessed screen and a choice of exits', () => {
   const routes = [
     p => p,
     ([x, y]) => [WORLD_W - x, WORLD_H - y],
@@ -52,26 +52,31 @@ test('each flank has a clear opening outside both tower circles, two turns and a
   for (const transform of routes) {
     const blocked = (from, to, clearance = BEAST_SPACING / 2) =>
       lineBlockedByWalls(...transform(from), ...transform(to), ARENA_OBSTACLES, clearance);
-    const mouth = [478, 1360];
-    const turn = [622, 1360];
-    const [x, y] = transform([210, 1360]);
-    assert.ok(ARENA_TURRETS.every(s => distance(s, { x, y }) > s.attackRange + BEAST_SPACING / 2));
-    assert.ok(ARENA_NEUTRAL_CAMPS.every(camp => {
-      const [x, y] = transform(turn);
-      return distance(camp, { x, y }) > camp.r + BEAST_SPACING;
-    }));
-    for (const shift of [-BEAST_SPACING / 2, BEAST_SPACING / 2]) {
-      assert.equal(blocked([210, 1360 + shift], [635, 1360 + shift]), false);
+    const exits = [
+      { y: 1360, turn: 622, back: 840, flanks: [1080, 1630] },
+      { y: 2130, turn: 590, back: 780, flanks: [1850, 2450] },
+    ];
+    for (const { y, turn, back, flanks } of exits) {
+      const [x0, y0] = transform([210, y]);
+      assert.ok(ARENA_TURRETS.every(s => distance(s, { x: x0, y: y0 }) > s.attackRange + BEAST_SPACING / 2));
+      const [x, z] = transform([turn, y]);
+      assert.ok(ARENA_NEUTRAL_CAMPS.every(camp => distance(camp, { x, y: z }) > camp.r + BEAST_SPACING));
+      for (const shift of [-BEAST_SPACING / 2, BEAST_SPACING / 2]) {
+        assert.equal(blocked([210, y + shift], [turn + 13, y + shift]), false);
+      }
+      assert.equal(blocked([478, y], [turn, y]), false);
+      assert.ok(blocked([478, y], [back, y]));
+      for (const flank of flanks) assert.ok(blocked([210, flank], [turn, flank], 0));
     }
-    assert.equal(blocked(mouth, turn), false);
-    assert.ok(blocked(mouth, [840, 1360]));
-    for (const flank of [1080, 1630]) assert.ok(blocked([210, flank], [622, flank], 0));
-    // Trace a full body past the screen to the river and, via the camp,
-    // around the end of the diagonal wall onto the central causeway.
-    const river = [turn, [622, 1080], [895, 1080], [965, 820]];
-    const camp = [turn, [634, 1590], [662, 1810], [823, 1850], [885, 1915]];
-    for (const path of [river, camp]) for (let i = 1; i < path.length; i++) {
-      assert.equal(blocked(path[i - 1], path[i]), false);
+    // A full body can turn either way. The front and rear cuts share
+    // one camp approach, with a second way home behind the upper wall.
+    const river = [[622, 1360], [622, 1080], [895, 1080], [965, 820]];
+    const middle = [[816, 1882], [913, 2090], [1125, 2137], [1314, 2286]];
+    const camp = [[622, 1360], [585, 1610], [633, 1822], ...middle];
+    const back = [[590, 2130], [600, 1885], ...middle];
+    const high = [[590, 2130], [586, 2270], [684, 2460], [675, 2630], [744, 2690], [912, 2650]];
+    for (const path of [river, camp, back, high]) for (let i = 1; i < path.length; i++) {
+      assert.equal(blocked(path[i - 1], path[i]), false, path[i].join('/'));
     }
   }
 });
@@ -518,10 +523,13 @@ test('uncontested siege holds a steady shot until a warning, defender, lock or w
   }
 });
 
-test('automatic retreats escape the outer tower, the overlapping inner tower and the jade behind the parapet', () => {
-  // Start beside the diagonal wall, behind the outer tower, just
-  // outside the next ring and behind the wall in the jade's range.
-  for (const [x, y, inner, overlap] of [[1839, 1139], [1737, 1063], [1735, 951], [2003, 575, true], [2003, 575, true, true]]) {
+test('automatic retreats escape all three tower rings and even a simultaneous jade lock', () => {
+  // Start at either side of the outer tower or behind a later line.
+  const origins = [
+    [2239, 1539, 0], [2137, 1463, 0], [2135, 1351, 0],
+    [2403, 975, 1], [2776, 602, 2], [2776, 602, 2, true],
+  ];
+  for (const [x, y, fallen, overlap] of origins) {
     for (const team of [0, 1]) for (const mode of ['follow', 'ai', 'bot']) {
       const w = new SimulationWorld();
       const me = w.startSolo({ heroIdx: 2, team, assist: true, aiEnabled: mode === 'ai' });
@@ -532,12 +540,12 @@ test('automatic retreats escape the outer tower, the overlapping inner tower and
       w.nextWave = Infinity;
       if (mode === 'follow') w.toggleFollow();
       if (mode === 'bot') me.kind = 'bot';
-      if (inner) Object.assign(getTeamTurret(w, 1 - team), { hp: 0, destroyed: true });
+      for (let i = 0; i < fallen; i++) Object.assign(getTeamTurret(w, 1 - team), { hp: 0, destroyed: true });
       if (overlap) {
         // The new defence lines are separate. Also reproduce the old
         // double lock explicitly to keep testing the harder escape.
         const jade = w.structures.find(s => s.team !== team && s.kind === 'base');
-        Object.assign(jade, team ? { x: 520, y: 2280 } : { x: 2280, y: 520 });
+        Object.assign(jade, team ? { x: 530, y: 3080 } : { x: 3070, y: 520 });
       }
       const tower = getTeamTurret(w, 1 - team);
       Object.assign(me, { x: team ? WORLD_W - x : x, y: team ? WORLD_H - y : y, lane: 'mid',
@@ -661,6 +669,7 @@ function startLaneApproach(team, mode, heroIdx, lane, x, y) {
   const me = w.startSolo({ heroIdx, team, assist: true, aiEnabled: mode === 'ai' });
   if (mode === 'follow') w.toggleFollow();
   if (mode === 'bot') me.kind = 'bot';
+  const teammate = w.mechs.find(m => m !== me && m.team === team);
   // Isolate normal movement, without a portal, rush, enemy or extra wave.
   w.practice = { scene: 'siege' };
   w.mechs = [me];
@@ -673,13 +682,13 @@ function startLaneApproach(team, mode, heroIdx, lane, x, y) {
   me.targetAngle = me.angle = team ? 2.5 : 2.5 - Math.PI;
   const tower = getTeamTurret(w, 1 - team, lane);
   const guns = w.structures.filter(s => s.team !== team && !s.destroyed);
-  return { w, me, tower, guns };
+  return { w, me, tower, guns, teammate };
 }
 
 test('returning from the other jungle reaches the chosen wave without waiting beneath an unrelated tower', () => {
   for (const team of [0, 1]) for (const mode of ['bot', 'ai']) {
     const lane = team ? 'top' : 'bottom';
-    const { w, me, tower, guns } = startLaneApproach(team, mode, 18, lane, 1339, 2365);
+    const { w, me, tower, guns } = startLaneApproach(team, mode, 18, lane, 1739, 2765);
     for (let i = 0; i < 24 * 21; i++) {
       const { x, y } = me;
       w.simulate(1 / 24);
@@ -846,7 +855,7 @@ test('swapping teams preserves tower damage, knockback and the volleys that surv
 });
 
 test('a flanker off the verge or behind the flank screen rejoins the stone road before waiting for a wave', () => {
-  for (const [fx, fy] of [[512, 911], [560, 1180]]) {
+  for (const [fx, fy] of [[558, 911], [560, 1180]]) {
     for (const team of [0, 1]) for (const mode of ['follow', 'ai', 'bot']) {
       const lane = team ? 'top' : 'bottom';
       const { w, me, tower, guns } = startLaneApproach(team, mode, 10, lane, fx, fy);
@@ -868,3 +877,32 @@ test('a flanker off the verge or behind the flank screen rejoins the stone road 
   }
 });
 
+test('a teammate holding the high ground pass leaves a second rank a safe way back to the wave', () => {
+  // At this angle the ally's footprint closes the short route between
+  // the middle tower and a ridge. Neither pilot may shove or dive.
+  for (const team of [0, 1]) for (const mode of ['follow', 'ai', 'bot']) {
+    const { w, me, teammate } = startLaneApproach(team, mode, 7, 'mid', 786, 2523);
+    const place = p => team ? p : WORLD_W - p;
+    Object.assign(teammate, { kind: 'remote', lane: 'mid', x: place(875), y: place(2522),
+      lastSpeed: 0, moveThrottle: 0, spawnProtectTimer: 0 });
+    teammate.input.moveThrottle = 0;
+    w.mechs.push(teammate);
+    me.angle = me.targetAngle = team ? -Math.PI / 2 : Math.PI / 2;
+    for (const s of w.structures) {
+      if (s.team !== team && s.lane === 'mid' && s.role !== 'high') Object.assign(s, { hp: 0, destroyed: true });
+    }
+    const tower = getTeamTurret(w, 1 - team, 'mid');
+    let still = 0;
+    for (let step = 0; step < 60 * 8; step++) {
+      w.simulate(1 / 60);
+      assert.ok(distance(me, tower) > tower.attackRange);
+      assert.ok(distance(me, teammate) >= BEAST_SPACING - .01);
+      still = me.lastSpeed === 0 && onTowerRoad(tower, me) ? still + 1 : 0;
+    }
+    assert.ok(still >= 60, [team, mode].join('/'));
+    assert.deepEqual([teammate.x, teammate.y], [place(875), place(2522)]);
+    deployFormation(w, team, laneProjection(tower, 'mid', team).along - 140);
+    for (let i = 0; i < 60 * 4 && !me.siegeDamage; i++) w.simulate(1 / 60);
+    assert.ok(me.siegeDamage > 0);
+  }
+});
