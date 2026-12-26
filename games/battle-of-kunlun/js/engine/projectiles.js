@@ -1,4 +1,6 @@
+import { flyArcherArrow } from './archery.js';
 import {
+  ARCHER_SOURCE,
   HEAD_R,
   HERO_ROSTER,
   SEG_R,
@@ -91,6 +93,28 @@ export function stepBarrageArrows(world, dt) {
   const defaultStrip = SKILL_CONFIG.barrageStripSegs || 1;
   const defaultDmg = SKILL_CONFIG.barrageDmg || 14;
   const col = SKILL_TYPES.barrage?.color || '#84cc16';
+
+  const deflect = (ar, target, arDmgBase) => {
+    // A returning scute is a new, dodgeable shot along the incoming
+    // ray. It carries no stolen effects, homing, splash or second bounce.
+    if (target.ownSkill === 'shield' && !ar.pierce && !ar.explosive && ar.style !== 'scute') {
+      returns ??= [];
+      returns.push({
+        origin: { x: target.x, y: target.y },
+        x: ar.x, y: ar.y, dirX: -ar.dirX, dirY: -ar.dirY, angle: Math.atan2(-ar.dirY, -ar.dirX),
+        owner: target.id, ownerIdx: target.playerId >= 0 ? target.playerId : 15, ownerTeam: target.team,
+        style: 'scute', color: '#ffc969', dist: 0, speed: 680, radius: 10, maxRange: 520,
+        stripSegs: 0, slowDur: 0, dmg: Math.min(16, arDmgBase),
+      });
+      ar.reflected = true;
+    }
+    world.spawnBurst(ar.x, ar.y, '#fbbf24', 6, 1, { shape: 'spark', secondary: '#fef08a' });
+    if (typeof world.addShockwave === 'function') {
+      world.addShockwave(ar.x, ar.y, 44, '#f59e0b', 'shield', { radius: 8, alpha: 0.8, decay: 3.0 });
+    } else {
+      world.shockwaves.push({ x: ar.x, y: ar.y, radius: 8, maxRadius: 44, color: '#f59e0b', style: 'shield', alpha: 0.8 });
+    }
+  };
 
   const detonateFireball = (ar, directTarget = null) => {
     if (!ar.explosive) return;
@@ -197,6 +221,13 @@ export function stepBarrageArrows(world, dt) {
     }
     const remaining = ar.stopDist - ar.dist;
     const step = Math.min(remaining, arSpeed * dt);
+    if (ar.ownerIdx === ARCHER_SOURCE) {
+      const contact = flyArcherArrow(world, ar, step);
+      if (contact?.blockedBy) deflect(ar, contact.blockedBy, ar.dmg);
+      if (contact || step >= remaining) removeArrow();
+      if (world.state !== 'playing') return;
+      continue;
+    }
     ar.x += ar.dirX * step;
     ar.y += ar.dirY * step;
     ar.dist += step;
@@ -304,25 +335,7 @@ export function stepBarrageArrows(world, dt) {
       }
 
       if (res.blocked) {
-        // A returning scute is a new, dodgeable shot along the incoming
-        // ray. It carries no stolen effects, homing, splash or second bounce.
-        if (target.ownSkill === 'shield' && !ar.pierce && !ar.explosive && ar.style !== 'scute') {
-          returns ??= [];
-          returns.push({
-            origin: { x: target.x, y: target.y },
-            x: ar.x, y: ar.y, dirX: -ar.dirX, dirY: -ar.dirY, angle: Math.atan2(-ar.dirY, -ar.dirX),
-            owner: target.id, ownerIdx: target.playerId >= 0 ? target.playerId : 15, ownerTeam: target.team,
-            style: 'scute', color: '#ffc969', dist: 0, speed: 680, radius: 10, maxRange: 520,
-            stripSegs: 0, slowDur: 0, dmg: Math.min(16, arDmgBase),
-          });
-          ar.reflected = true;
-        }
-        world.spawnBurst(ar.x, ar.y, '#fbbf24', 6, 1, { shape: 'spark', secondary: '#fef08a' });
-        if (typeof world.addShockwave === 'function') {
-          world.addShockwave(ar.x, ar.y, 44, '#f59e0b', 'shield', { radius: 8, alpha: 0.8, decay: 3.0 });
-        } else {
-          world.shockwaves.push({ x: ar.x, y: ar.y, radius: 8, maxRadius: 44, color: '#f59e0b', style: 'shield', alpha: 0.8 });
-        }
+        deflect(ar, target, arDmgBase);
       } else {
         const caster = world.getMechById(ar.owner);
         if (ar.hitCdRefund > 0 && caster && res.dmg > 0) {

@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { TEAM_BLUE, TEAM_RED } from '../js/core/constants.js';
+import { ARCHER_SOURCE, TEAM_BLUE, TEAM_RED } from '../js/core/constants.js';
 import { drawSniperBeams, drawBarrageArrows } from '../js/render/projectiles.js';
 import { drawStructureBeam } from '../js/render/structures.js';
-import { drawMinion } from '../js/render/minions.js';
+import { drawBlade, drawMinion } from '../js/render/minions.js';
 import { paintStrike } from '../js/render/strikes.js';
 import { drawVfxArcs } from '../js/render/effects.js';
 
@@ -110,7 +110,7 @@ test('Gudiao sniper shot, pagoda talisman lance, minion strikes, boar quills, an
 
   // 3. Melee crescent slash & ranged fletched arrow for lane minions
   const meleeMinionCtx = createMockCanvasCtx();
-  drawMinion(meleeMinionCtx, {
+  drawBlade(meleeMinionCtx, {
     x: 800, y: 800, hitX: 836, hitY: 812, flash: 0.16, ranged: false,
     team: TEAM_BLUE, hp: 140, maxHp: 146, serial: 1, lastSpeed: 0,
   }, view);
@@ -121,7 +121,12 @@ test('Gudiao sniper shot, pagoda talisman lance, minion strikes, boar quills, an
     x: 800, y: 800, hitX: 980, hitY: 840, flash: 0.16, ranged: true,
     team: TEAM_RED, hp: 80, maxHp: 80, serial: 2, lastSpeed: 0,
   }, view);
-  assert.ok(archerMinionCtx.ops.filter(([op]) => op === 'closePath').length >= 2, 'ranged minion renders arrowhead and fletching');
+  const beforeFlight = archerMinionCtx.ops.length;
+  drawBarrageArrows(archerMinionCtx, [
+    { x: 873, y: 816, angle: .22, dist: 74, maxRange: 184, style: 'arrow', ownerIdx: ARCHER_SOURCE, ownerTeam: TEAM_RED },
+  ], view);
+  const flight = archerMinionCtx.ops.slice(beforeFlight);
+  assert.ok(flight.filter(([op]) => op === 'closePath').length >= 4, 'arrowhead, shaft and two feathers follow the live projectile');
 
   // 4. Haozhi boar quill strike
   const quillCtx = createMockCanvasCtx();

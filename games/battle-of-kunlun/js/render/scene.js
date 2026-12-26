@@ -13,7 +13,7 @@ import {
 import { drawArrowShadows } from './projectiles.js';
 import { drawBuildingShadow } from './sprites.js';
 import { drawWildWarning, drawWildRelease } from './wild-strike.js';
-import { drawMinion } from './minions.js';
+import { drawBlade, drawMinion } from './minions.js';
 
 function addTarget(view, actor, height, radius) {
   const { x, y } = actor;
@@ -100,6 +100,9 @@ export function drawBattlefield(ctx, w, view) {
     }
   }
   for (const b of bodies) b.draw(ctx, b.body, view);
+  for (const unit of w.minions || []) {
+    if (unit.alive && !unit.ranged && unit.flash > 0 && inView(unit.x, unit.y, 155)) drawBlade(ctx, unit, view);
+  }
   for (const camp of strikes) drawWildRelease(ctx, camp, view);
   for (const s of w.structures) {
     if (s.destroyed || !inView(s.x, s.y, 480)) continue;

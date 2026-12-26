@@ -59,7 +59,12 @@ function building(p) {
 }
 
 function arrow(p) {
-  return { ...facing(p), dirX: -p.dirX, dirY: -p.dirY };
+  // Guests receive an angle without the host's velocity components.
+  const shot = facing(p);
+  shot.dirX = Number.isFinite(p.dirX) ? -p.dirX : Math.cos(shot.angle);
+  shot.dirY = Number.isFinite(p.dirY) ? -p.dirY : Math.sin(shot.angle);
+  if (p.origin) shot.origin = turn(p.origin);
+  return shot;
 }
 
 const locations = [

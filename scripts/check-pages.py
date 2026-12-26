@@ -424,9 +424,14 @@ def check_split_aim(page, touch):
         up = dict(skill, y=skill['y'] - 38)
         drag('touchStart', stick)
         drag('touchMove', left)
+        # A slow CDP round trip may outlast the hold threshold. Explicitly
+        # fire once on auto, then check the next shot after steering right.
         drag('touchStart', left, attack)
+        page.wait_for_function(mech + '.attackCombo === 1 && ' + mech + '.input.attackHeld')
+        assert page.evaluate(APP + '._basicAim') is None
+        assert abs(page.evaluate(mech + '.attackAimAngle')) > .1
         drag('touchMove', left, right)
-        page.wait_for_function(APP + '._basicAim === 0 && ' + mech + '.attackCombo > 0')
+        page.wait_for_function(APP + '._basicAim === 0 && ' + mech + '.attackCombo === 2')
         assert abs(page.evaluate(mech + '.attackAimAngle')) < .03
         drag('touchEnd', right)
         drag('touchStart', left, skill)

@@ -233,7 +233,7 @@ export function solveBallisticIntercept(
   };
 }
 
-function _rayCircleEntry(ox, oy, dx, dy, cx, cy, rad, maxT) {
+export function rayCircleEntry(ox, oy, dx, dy, cx, cy, rad, maxT) {
   const fx = ox - cx;
   const fy = oy - cy;
   const c = fx * fx + fy * fy - rad * rad;
@@ -270,7 +270,7 @@ export function raycastWallHit(x1, y1, angle, maxRange, obstacles, pad = 0) {
     if (!hasSeg) {
       const ox = x1 - obs.x, oy = y1 - obs.y;
       if (pad > 0 && ox * dx + oy * dy >= -1e-8 && ox * ox + oy * oy >= wall * wall - 1e-6) continue;
-      const t = _rayCircleEntry(x1, y1, dx, dy, obs.x, obs.y, rad, bestT);
+      const t = rayCircleEntry(x1, y1, dx, dy, obs.x, obs.y, rad, bestT);
       if (t < bestT) {
         bestT = t;
         bestObs = obs;
@@ -297,12 +297,12 @@ export function raycastWallHit(x1, y1, angle, maxRange, obstacles, pad = 0) {
       break;
     }
 
-    const tA = _rayCircleEntry(x1, y1, dx, dy, ax, ay, rad, bestT);
+    const tA = rayCircleEntry(x1, y1, dx, dy, ax, ay, rad, bestT);
     if (tA < bestT) {
       bestT = tA;
       bestObs = obs;
     }
-    const tB = _rayCircleEntry(x1, y1, dx, dy, bx, by, rad, bestT);
+    const tB = rayCircleEntry(x1, y1, dx, dy, bx, by, rad, bestT);
     if (tB < bestT) {
       bestT = tB;
       bestObs = obs;

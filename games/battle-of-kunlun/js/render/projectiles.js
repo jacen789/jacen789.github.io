@@ -1,6 +1,6 @@
 // Delayed attacks mark a footprint on the ground. Fired shots carry their
 // own shadow, so their flight reads independently of the terrain texture.
-import { SKILL_CONFIG } from '../core/constants.js';
+import { ARCHER_SOURCE, SKILL_CONFIG } from '../core/constants.js';
 import { GROUND_SCALE, projectileHeight } from '../core/valley.js';
 import { INK, TAU, disk, gem, halo, polygon, stand } from './space.js';
 
@@ -30,6 +30,20 @@ export function drawArrowShadows(ctx, arrows, view) {
     if (!view.crowded || fire) halo(ctx, a.x, a.y, 14, 11, INK, .39);
     halo(ctx, a.x + .46 * z, a.y + .43 * z, fire ? 22 : 15, fire ? 15 : 8, INK, .51);
   }
+}
+
+// The projectile's origin is the iron tip. Its shaft and wake trail
+// the collision point, even when the defender moves into its path.
+function drawShaft(ctx, outline, compact) {
+  if (!compact) {
+    polygon(ctx, [-63, 0, -12, -4, -12, 4], outline + '8c');
+    halo(ctx, -5, 0, 14, 10, outline, .78);
+  }
+  polygon(ctx, [-34, -1.8, -5, -1.8, -5, 1.8, -34, 1.8], '#693621', '#ffe4ab', 1);
+  for (const side of [-1, 1]) {
+    polygon(ctx, [-27, 0, -40, 6 * side, -34, 0], outline, '#fff3be', 1);
+  }
+  polygon(ctx, [-12, -5, 0, 0, -12, 5, -10, 0], '#fff8df', INK, 1.6);
 }
 
 // Give a scale a bright leading edge and a single team-coloured notch.
@@ -123,7 +137,8 @@ export function drawBarrageArrows(ctx, arrows, view) {
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
     if (style === 'arrow') {
-      flyingScale(ctx, hostile, outline, view.crowded || view.reduced);
+      if (a.ownerIdx === ARCHER_SOURCE) drawShaft(ctx, a.empowered ? '#ffe484' : outline, view.crowded || view.reduced);
+      else flyingScale(ctx, hostile, outline, view.crowded || view.reduced);
       ctx.restore();
       continue;
     }

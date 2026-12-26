@@ -2,6 +2,7 @@ import { WILD_STRIKES } from '../core/wild-strike.js';
 import { hasSiegeWave, lockHeat } from '../core/siege.js';
 import { holdsGround } from '../core/valley.js';
 import {
+  ARCHER_SOURCE,
   ARENA_FOUNTAINS,
   HEAD_R,
   SKILL_CONFIG,
@@ -12,7 +13,7 @@ import { getMechLength, getMechTier } from './unit.js';
 
 // Read the same marker as a player. Do not take the first dodge
 // step on the simulation tick that secretly selected the target.
-const WILD_REACTION_SECONDS = .16;
+const REACTION_SECONDS = .16;
 
 export function isAllyTeam(aTeam, bTeam) {
   return aTeam !== undefined && bTeam !== undefined && aTeam === bTeam;
@@ -215,7 +216,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
     const camp = neutrals[i];
     if (!camp?.alive) continue;
     if (camp.strike?.remaining > 0 &&
-        camp.strike.remaining <= WILD_STRIKES[camp.kind].windup - WILD_REACTION_SECONDS) {
+        camp.strike.remaining <= WILD_STRIKES[camp.kind].windup - REACTION_SECONDS) {
       const { x, y } = camp.strike;
       const { line, radius } = WILD_STRIKES[camp.kind];
       if (line && pointToSegmentDistSq(hx, hy, camp.x, camp.y, x, y) < (radius + 185) ** 2) {
@@ -224,7 +225,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
         bossAoes.push({ x, y, r: radius + 8 });
       }
     }
-    if (!(camp.aoeWindup > 0) || camp.aoeWindup > (camp.aoeWindupDur || .85) - WILD_REACTION_SECONDS ||
+    if (!(camp.aoeWindup > 0) || camp.aoeWindup > (camp.aoeWindupDur || .85) - REACTION_SECONDS ||
         Math.hypot(camp.x - hx, camp.y - hy) > (camp.aoeRadius || 185) + 185) continue;
     bossAoes.push({
       x: camp.x,
@@ -277,16 +278,20 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
     if (isAllyTeam(selfTeam, ar.ownerTeam)) continue;
     if (Math.abs(ar.x - hx) > maxRange + 260 || Math.abs(ar.y - hy) > maxRange + 260) continue;
     const speed = ar.speed || SKILL_CONFIG.barrageSpeed || 740;
+    const shaft = ar.ownerIdx === ARCHER_SOURCE;
+    if (shaft && ar.dist < speed * REACTION_SECONDS) continue;
+    const seconds = shaft ? Math.max(0, ((ar.stopDist ?? ar.maxRange) - ar.dist) / speed) : .34;
+    const short = Math.min(.16, seconds), long = Math.min(.34, seconds);
     const vx = Number.isFinite(ar.vx) ? ar.vx : (ar.dirX ?? Math.cos(ar.angle || 0)) * speed;
     const vy = Number.isFinite(ar.vy) ? ar.vy : (ar.dirY ?? Math.sin(ar.angle || 0)) * speed;
     const arRadius = ar.radius || ar.r || SKILL_CONFIG.barrageRadius || 11;
     arrows.push({
       x: ar.x,
       y: ar.y,
-      nx1: ar.x + vx * 0.16,
-      ny1: ar.y + vy * 0.16,
-      nx2: ar.x + vx * 0.34,
-      ny2: ar.y + vy * 0.34,
+      nx1: ar.x + vx * short,
+      ny1: ar.y + vy * short,
+      nx2: ar.x + vx * long,
+      ny2: ar.y + vy * long,
       r: arRadius + HEAD_R + 18,
     });
   }

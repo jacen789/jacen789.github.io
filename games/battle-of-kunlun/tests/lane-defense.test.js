@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { LANES } from '../js/core/constants.js';
 import { laneLength, lanePoint, laneProjection } from '../js/core/lanes.js';
 import { damageMinion, deployFormation, stepLane } from '../js/engine/minions.js';
+import { stepBarrageArrows } from '../js/engine/projectiles.js';
 import { damageMech } from '../js/engine/damage.js';
 import { SimulationWorld } from '../js/engine/world.js';
 
@@ -18,6 +19,7 @@ function setup(team, lane = 'mid') {
   const step = (frames = 1, siege = () => {}) => {
     for (let i = 0; i < frames; i++) {
       w.simTime += 1 / 60;
+      stepBarrageArrows(w, 1 / 60);
       stepLane(w, 1 / 60, damageMech, siege);
     }
   };
@@ -32,7 +34,8 @@ test('each lane engages a stationary intruder before being hit, with the shield 
     step();
     assert.ok(bow.flash > 0 && bow.hitX === enemy.x && bow.hitY === enemy.y);
     assert.ok(front.lastSpeed > 0 && front.intercept);
-    step(15);
+    assert.equal(enemy.hp, hp, 'the bow has fired but its arrow is still in flight');
+    step(19);
     assert.equal(front.hitX, enemy.x);
     assert.equal(front.hitY, enemy.y);
     assert.ok(Math.hypot(start.x - front.x, start.y - front.y) > 20);
@@ -93,15 +96,15 @@ test('archers stay on siege duty under fire, and neither kind shoots through a w
     const { w, enemy, front, bow, place, step } = setup(team);
     w.minions = [bow];
     place(12);
-    const tower = place(82, 0, { kind: 'turret', team: enemy.team, r: 40 });
+    const tower = place(82, 0, { kind: 'turret', lane: 'mid', team: enemy.team, r: 40, hp: 770, maxHp: 770, attackRange: 265 });
     w.structures.push(tower);
     damageMinion(w, bow, 1, enemy.team, enemy);
-    let hits = 0;
-    step(1, (_, building) => {
-      assert.equal(building, tower);
-      hits++;
-    });
-    assert.equal(hits, 1);
+    step();
+    assert.equal(bow.hitX, tower.x);
+    assert.equal(bow.hitY, tower.y);
+    assert.equal(tower.hp, 770);
+    step(15);
+    assert.equal(tower.hp, 714);
     w.structures = [];
     for (const u of [front, bow]) {
       w.minions = [u];

@@ -9,6 +9,7 @@ import { hasSiegeWave, isTankingTower, lockHeat, needsTowerShield, siegeHint, to
 import { battleGoal, protectsJade } from '../js/core/battle-guide.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { damageFieldTarget, damageStructure, stepStructuresAndNeutrals, getTeamBase, getTeamTurret } from '../js/engine/objectives.js';
+import { stepBarrageArrows } from '../js/engine/projectiles.js';
 import { performBasicAttack } from '../js/engine/basic-attack.js';
 import { deployFormation, deployWave, stepLane, MAX_MINIONS, WAVE_SECONDS } from '../js/engine/minions.js';
 import { encodeStateBin, decodeStateBin, validEvent, validWorld } from '../js/net/codec-snapshot.js';
@@ -497,14 +498,24 @@ test('a sustained siege keeps both soldier rhythms through uneven frames without
   let elapsed = 0;
   const count = (world, structure, damage) => {
     assert.equal(structure, tower);
-    times[Number(damage > 20)].push(elapsed);
+    assert.equal(damage, 15, 'only the shield strikes instantly');
+    times[0].push(elapsed);
   };
   const rates = [24, 50, 20, 75, 120];
-  stepLane(w, 1 / 60, null, count);
+  const advance = dt => {
+    stepBarrageArrows(w, dt);
+    const flights = w.barrageArrows.length;
+    stepLane(w, dt, null, count);
+    if (w.barrageArrows.length > flights) {
+      assert.equal(w.barrageArrows.length, flights + 1);
+      times[1].push(elapsed);
+    }
+  };
+  advance(1 / 60);
   for (let frame = 0; elapsed < 10; frame++) {
     const dt = 1 / rates[frame % rates.length];
     elapsed += dt;
-    stepLane(w, dt, null, count);
+    advance(dt);
   }
   for (const [ranged, period, number] of [[0, .95, 2], [1, 1.25, 1]]) {
     const shots = times[ranged];
@@ -514,8 +525,10 @@ test('a sustained siege keeps both soldier rhythms through uneven frames without
       assert.ok(lag >= -1e-8 && lag <= .05 + 1e-8);
     });
   }
+  assert.equal(tower.hp, tower.maxHp - 56 * (times[1].length - w.barrageArrows.length));
   w.structures = [];
-  for (let i = 0; i < 80; i++) stepLane(w, 1 / 30, null, count);
+  for (let i = 0; i < 80; i++) advance(1 / 30);
+  assert.equal(w.barrageArrows.length, 0);
   assert.ok(w.minions.every(soldier => soldier.cooldown === 0));
 });
 

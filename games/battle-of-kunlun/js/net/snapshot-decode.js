@@ -2,6 +2,7 @@ import { WILD_IMPACT_SECONDS, WILD_STRIKES } from '../core/wild-strike.js';
 import { FIELD_ARTS } from '../core/beast-arts.js';
 import { MAX_MINIONS, minionHealth } from '../engine/minions.js';
 import {
+  ARCHER_SOURCE,
   ARENA_BASES,
   ARENA_NEUTRAL_CAMPS,
   ARENA_TURRETS,
@@ -107,7 +108,13 @@ function validHunt(hunt, i, nu) {
 
 const validZone = (z) => z && (z.team === 0 || z.team === 1) && num(z.radius) && z.radius > 0 && z.radius <= 255 &&
   num(z.life) && z.life > 0;
-const validArrowMeta = (n) => Number.isInteger(n) && n >= 0 && n < 32768 && ((n >> 8) & 31) <= HERO_ROSTER.length;
+function validArrowMeta(n) {
+  if (!Number.isInteger(n) || n < 0 || n >= 32768) return false;
+  // A lane bow carries a team and the fang bonus, never a hero's
+  // identity, spellblade or skill style.
+  if ((n & 15) === ARCHER_SOURCE) return (n & ~(16 | 8192)) === ARCHER_SOURCE;
+  return ((n >> 8) & 31) <= HERO_ROSTER.length;
+}
 const validArea = (a) => a && AREA_TYPES.includes(a.artId) && FIELD_ARTS[a.artId].field === a.kind && (a.team === 0 || a.team === 1) &&
   inArena(a.x, a.y) && num(a.radius) && a.radius > 0 && a.radius <= 400 &&
   num(a.delay) && a.delay >= 0 && a.delay <= 2 && num(a.life) && a.life > 0 &&

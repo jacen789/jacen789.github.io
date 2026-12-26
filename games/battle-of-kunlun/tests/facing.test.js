@@ -399,6 +399,35 @@ test('cancelling a preview at rest looks back, releasing a cast holds its headin
   sameAngle(state.body, 2);
 });
 
+test('a quick drag or release flick aims the first shot once while running the other way', () => {
+  for (const team of [0, 1]) for (const move of [true, false]) {
+    const { w, pilot } = trial(1, team);
+    const events = {}, shots = [];
+    pilot.targetAngle = teamAngle(Math.PI, team);
+    const ctrl = {
+      _listen: (_, name, fn) => { events[name] = fn; }, _resetters: [], _attackSources: {},
+      _emitTouchActivity() {}, onUnlockAudio() {}, onManualTakeover() {},
+      getState: () => w.state, getLocalMech: () => pilot, isRotated: () => false,
+      _syncAttackHold(angle) { w.setBasicAttackHold(this._attackSources.pad, pilot, angle); },
+      onAttackTap(angle) { shots.push(angle); w.triggerBasicAttack(pilot, angle); },
+    };
+    bindAimPad(ctrl, { classList: { add() {}, remove() {} } }, -1);
+    const touch = clientX => ({
+      changedTouches: [{ identifier: 8, clientX, clientY: 120 }], preventDefault() {}, stopPropagation() {},
+    });
+    events.touchstart(touch(100));
+    assert.equal(shots.length, 0);
+    if (move) events.touchmove(touch(128));
+    events.touchend(touch(128));
+    assert.equal(shots.length, 1);
+    sameAngle(shots[0], teamAngle(0, team));
+    sameAngle(pilot.attackAimAngle, teamAngle(0, team));
+    sameAngle(pilot.targetAngle, teamAngle(Math.PI, team));
+    assert.equal(pilot.input.attackHeld, false);
+    assert.equal(pilot.input.attackQueued, false);
+  }
+});
+
 test('a spell flick can arrive as just down and up, including a flick into the cancel circle', () => {
   for (const team of [0, 1]) {
     const events = {}, casts = [];

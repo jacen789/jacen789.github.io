@@ -2,11 +2,13 @@ export * from '../../../../shared/kunlun-map.js';
 export { STORAGE_KEYS } from '../../../../shared/battle-of-kunlun-storage.js';
 export const TILE = 40;
 export const MINION_STRIKE_SECONDS = .24;
+// The four-bit source field reserves 0–9 for players and 15 for AI heroes.
+export const ARCHER_SOURCE = 14;
 export const CANVAS_W = 1600;
 export const CANVAS_H = 900;
 
-export const APP_VERSION = '154';
-export const ROOM_PROTOCOL = 'kunlun-103';
+export const APP_VERSION = '155';
+export const ROOM_PROTOCOL = 'kunlun-104';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const MOBA_BUFF_CONFIG = Object.freeze({
   wingCdRateMult: 1.25,
