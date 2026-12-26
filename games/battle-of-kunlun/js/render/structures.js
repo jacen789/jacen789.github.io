@@ -6,7 +6,7 @@ import { GROUND_SCALE } from '../core/valley.js';
 import { CAMP_LABELS, fangControl } from '../core/battle-guide.js';
 import { drawFigure, drawSmallFigure, drawSmallShadow, drawSanctuary, drawSunShadow, smallFrame } from './sprites.js';
 import { fitLabelX, roomForLabel, roundRectPath } from './nameplate.js';
-import { ALLY, ENEMY, INK, SELF, TAU, caption, disk, drawFang, gem, halo, polygon, stand, telegraph } from './space.js';
+import { ALLY, ENEMY, INK, SELF, TAU, caption, disk, drawFang, gem, halo, polygon, stand } from './space.js';
 
 const beaconHeight = s => s.kind === 'base' ? 5 : s.role === 'inner' ? 169 : 111;
 
@@ -205,9 +205,6 @@ export function drawWildRange(ctx, camp, view) {
     ctx.setLineDash([10, 8]);
     disk(ctx, camp.x, camp.y, FANG_TAKE_RADIUS, null, '#ffe08c', 3);
     ctx.restore();
-  }
-  if (camp.alive && camp.aoeWindup > 0) {
-    telegraph(ctx, camp.x, camp.y, camp.aoeRadius, true, 1 - camp.aoeWindup / (camp.aoeWindupDur || .85));
   }
   if (camp.aoeFlashTimer > 0) disk(ctx, camp.x, camp.y, camp.aoeRadius, '#ffde8b44', SELF, 3);
   if (camp.dropTime > 0) {

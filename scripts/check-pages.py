@@ -231,16 +231,28 @@ def check_guide(page, touch):
     page.wait_for_function(APP + '.practice?.world?.getLocalMech().heroIdx === 12')
     press(page, '#practice-close', touch)
     page.locator('#practice').wait_for(state='hidden')
-    for tab, scene in [('lane', 'siege'), ('lane', 'defense'), ('wild', 'jungle'), ('wild', 'fang'), ('terrain', 'portal')]:
+    camps = ['blue_buff', 'red_buff', 'tyrant', 'overlord']
+    trials = [('lane', 'siege'), ('lane', 'defense'), *[('wild', kind) for kind in camps],
+              ('wild', 'fang'), ('terrain', 'portal')]
+    for tab, key in trials:
         press(page, '#guide-btn', touch)
         press(page, '#manual-' + tab, touch)
-        trial = f'[data-trial="{scene}"]'
+        scene = 'jungle' if key in camps else key
+        trial = f'[data-camp="{key}"]' if key in camps else f'[data-trial="{key}"]'
         if scene in ('fang', 'defense'):
             page.locator(trial).scroll_into_view_if_needed()
         check_hit(page, trial)
         press(page, trial, touch)
         page.wait_for_function(APP + f'.practice?.world?.practice.scene === "{scene}"')
-        assert page.evaluate(APP + '.world.getLocalMech().heroIdx') == 12
+        pilot = APP + '.world.getLocalMech()'
+        assert page.evaluate(pilot + '.heroIdx') == 12
+        if scene == 'jungle':
+            camp = APP + '.practice.camp'
+            assert page.evaluate(camp + '.kind') == key
+            page.wait_for_function(pilot + '.hp < ' + pilot + '.maxHp')
+            assert page.evaluate(camp + '.hp === ' + camp + '.maxHp')
+            press(page, '#practice-reset', touch)
+            assert page.evaluate(camp + '.kind') == key
         if scene == 'portal':
             check_hit(page, '#btn-portal')
             assert page.evaluate(APP + '.world.portals.every(p => p.cd === 0)')

@@ -2,7 +2,7 @@ import { createMulberry32 } from '../../../../shared/rng.js';
 import { BEAST_SPACING, HEAD_R, HERO_ROSTER, TEAM_BLUE, WORLD_H, WORLD_W } from '../core/constants.js';
 import { laneProjection } from '../core/lanes.js';
 import { clamp } from '../core/math.js';
-import { holdsGround, resolveObstacleCollision, resolveStructureCollision } from '../core/valley.js';
+import { holdsGround, resolveObstacleCollision, resolveStructureCollision, teamPoint } from '../core/valley.js';
 import { spawnPortals } from './world-events.js';
 import { performBasicAttack } from './basic-attack.js';
 import { deployFormation } from './minions.js';
@@ -13,9 +13,18 @@ import { activateHeroSkill } from './skills.js';
 import { createMech } from './unit.js';
 import { SimulationWorld } from './world.js';
 
+// Open flanks with space for a sidestep on the actual map. Start the
+// pilot inside the alert ring, facing the chosen camp.
+const campApproaches = {
+  blue_buff: [116, 67],
+  red_buff: [-60, -119],
+  tyrant: [-78, 166],
+  overlord: [78, -166],
+};
+
 // Rehearse a real river fight without a second set of skill/target rules.
 // Rotate the whole crossing for red. Avoid mirroring the selected beast on a dummy.
-export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', guidedView = false }) {
+export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', guidedView = false, campKind = 'blue_buff' }) {
   const world = new SimulationWorld({ random: createMulberry32(28) });
   world.practice = { scene, guidedView };
   world.state = 'playing';
@@ -50,16 +59,23 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', g
     return world;
   }
   if (scene === 'jungle') {
-    // Face the bird from the open flank. Both sides need room for
-    // a full sidestep without sliding against the wall or into a bush.
-    const bird = world.neutrals.find(c => c.kind === 'blue_buff');
-    addUnit(heroIdx, false, bird.x + 116, bird.y + 67, Math.atan2(-67, -116));
+    const sites = world.neutrals.filter(c => c.kind === campKind);
+    const camp = sites[flip ? sites.length - 1 : 0];
+    world.practice.camp = camp;
+    // Each boss has one real pit. Rotate its approach with the camera
+    // instead of placing the other species in a mirrored pit.
+    if (camp.isBoss) Object.assign(camp, { alive: true, hp: camp.maxHp, respawnTimer: 0 });
+    const { x, y } = teamPoint(camp.x, camp.y, team);
+    const sign = flip && camp.isBoss ? -1 : 1;
+    const [dx, dy] = campApproaches[camp.kind];
+    addUnit(heroIdx, false, x + sign * dx, y + sign * dy, Math.atan2(-sign * dy, -sign * dx));
     return world;
   }
   if (scene === 'fang') {
     // Start at the last few hits. Both seats use the one real lair.
     // The arriving wave and the adjacent tower keep their match stats.
     const beast = world.neutrals.find(c => c.kind === 'overlord');
+    world.practice.camp = beast;
     Object.assign(beast, { alive: true, hp: 42, respawnTimer: 0, combatDelay: 10 });
     const x = flip ? WORLD_W - beast.x : beast.x;
     const y = flip ? WORLD_H - beast.y : beast.y;

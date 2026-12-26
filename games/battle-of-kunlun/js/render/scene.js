@@ -44,7 +44,7 @@ export function drawBattlefield(ctx, w, view) {
   }
   const strikes = [];
   for (const c of w.neutrals) {
-    if (c.alive && c.strike && inView(c.x, c.y, 900)) strikes.push(c);
+    if (c.alive && (c.strike || c.aoeWindup > 0) && inView(c.x, c.y, 900)) strikes.push(c);
     if (!inView(c.x, c.y, 325)) continue;
     drawWildRange(ctx, c, view);
     if (c.alive) {
@@ -103,7 +103,7 @@ export function drawBattlefield(ctx, w, view) {
   for (const unit of w.minions || []) {
     if (unit.alive && !unit.ranged && unit.flash > 0 && inView(unit.x, unit.y, 155)) drawBlade(ctx, unit, view);
   }
-  for (const camp of strikes) drawWildRelease(ctx, camp, view);
+  for (const camp of strikes) if (camp.strike) drawWildRelease(ctx, camp, view);
   for (const s of w.structures) {
     if (s.destroyed || !inView(s.x, s.y, 480)) continue;
     if (s.team !== team && s.lockedTargetId != null) drawTowerLock(ctx, s, view);

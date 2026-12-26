@@ -84,10 +84,10 @@ export function bindToolbarAndOverlayButtons(app) {
     });
   };
 
-  const startPractice = (scene) => {
+  const startPractice = (scene, campKind) => {
     if (app._screenBlocked || app.practice || app.world.state !== 'menu' || app.multiplayer.active) return;
     app.practice = new TrainingGround(app);
-    app.practice.open(app.soloHeroIdx, TEAM_BLUE, app.soloCoreMod, app.lobby.activeSkillSlot, scene);
+    app.practice.open(app.soloHeroIdx, TEAM_BLUE, app.soloCoreMod, app.lobby.activeSkillSlot, scene, campKind);
   };
   bindBtn('try-skill', startPractice);
   const guide = document.getElementById('controls-guide');
@@ -95,7 +95,7 @@ export function bindToolbarAndOverlayButtons(app) {
     const button = e.target.closest('[data-trial]');
     if (!button) return;
     closeDialog(guide);
-    startPractice(button.dataset.trial);
+    startPractice(button.dataset.trial, button.dataset.camp);
   });
   bindBtn('btn-portal', () => app.requestPortal());
   bindBtn('practice-reset', () => app.practice?.reset());

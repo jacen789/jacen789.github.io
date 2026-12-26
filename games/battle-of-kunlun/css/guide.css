@@ -103,9 +103,42 @@
   white-space: nowrap;
 }
 .manual-body [data-trial]:hover { border-color: currentColor }
+.wild-trials { margin-top: 6px; border-bottom: 1px solid var(--guide-line) }
+.wild-trials [data-camp] {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  text-align: start;
+  gap: clamp(6px, 1.4vw, 14px);
+  min-height: clamp(44px, 14dvh, 64px);
+  border: 0;
+  border-top: 1px solid var(--guide-line);
+  border-radius: 0;
+  padding: 0 5px 0 0;
+  color: var(--paper);
+  background: none;
+}
+.wild-trials [data-camp]:is(:hover, :focus-visible) { background-color: #58e3cf13; border-color: var(--guide-line) }
+.wild-trials b { font: 700 clamp(16px, 2.2vw, 19px) var(--story-font) }
+.wild-trials span { font-size: clamp(13px, 1.9vw, 15px) }
+.wild-trials small { font-size: 13px; color: var(--guide-title) }
+.wild-trials [data-camp]::after { content: '↗'; color: #9adad4 }
+/* Reuse the southeast frames of the field figures and guardians. */
+.wild-trials [data-camp]::before {
+  content: '';
+  width: clamp(41px, 13dvh, 62px);
+  aspect-ratio: 1;
+  background: url(../art/spirits.webp?v=156) 33.333% 100% / 1000% 1100% no-repeat;
+}
+.wild-trials [data-camp="overlord"]::before { background-position-x: 88.889% }
+.wild-trials :is([data-camp="blue_buff"], [data-camp="red_buff"])::before {
+  background: url(../art/shrines.webp?v=156) 100% 27.778% / 1200% 1900% no-repeat;
+}
+.wild-trials [data-camp="red_buff"]::before { background-position: 36.364% 44.444% }
 #manual-map {
   margin: 0;
-  flex: 0 0 42%;
+  flex: 0 0 min(42%, 104dvh - 112px);
   position: relative;
   align-self: center;
   margin-left: var(--guide-edge);
@@ -164,9 +197,9 @@
   #reading-play > div + div { margin-top: 12px }
   .manual-trial small { margin-left: 8px; font-size: 13px }
   #manual-kit { font-size: 13px }
-  #manual-map { flex-basis: 40% }
+  #manual-map { flex-basis: min(40%, 104dvh - 112px) }
   #beast-index button { min-width: 48px; padding-inline: 5px }
 }
 @media (max-height: 340px) and (min-width: 690px) {
-  #manual-map { flex-basis: 34% }
+  #manual-map { flex-basis: min(34%, 104dvh - 112px) }
 }

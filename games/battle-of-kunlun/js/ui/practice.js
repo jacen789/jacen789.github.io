@@ -1,7 +1,8 @@
+import { inWildStrike } from '../core/wild-strike.js';
 import { siegeHint } from '../core/siege.js';
 import { clamp } from '../core/math.js';
 import { laneName, SKILL_CONFIG } from '../core/constants.js';
-import { portalAt, fangControl, inFangRing, ledByFang, pilotFeat } from '../core/battle-guide.js';
+import { CAMP_LABELS, portalAt, fangControl, inFangRing, ledByFang, pilotFeat } from '../core/battle-guide.js';
 import { getSkillAimSpec, songRelay } from '../core/skill-targeting.js';
 import { GROUND_SCALE, isOnWater, viewSign } from '../core/valley.js';
 import { castPracticeSkill, createPracticeWorld, placePracticeTarget, stoppedByRival, stopPracticePush } from '../engine/practice.js';
@@ -10,11 +11,14 @@ import { OPENING_HINTS } from './battle-tips.js';
 import { artRevision } from '../render/sprites.js';
 
 const blockedHint = '被挡住了 · 斜走绕开';
+const dodgeHints = {
+  blue_buff: '横移躲羽', red_buff: '走出落点', tyrant: '横移躲火线', overlord: '走出爪印',
+};
 const scenes = {
   river: { title: '弱水试招', hint: '拖动对手调整站位', next: 'siege', action: '练推塔' },
   siege: { title: '推塔试招', hint: '等盾兵先入塔圈', next: 'defense', action: '练守塔' },
   defense: { title: '守塔试招', hint: '移动开练 · 横移躲线', next: 'jungle', action: '练打野' },
-  jungle: { title: '野区试招', hint: '击败灌灌 · 立即回气', next: 'fang', action: '练夺牙' },
+  jungle: { next: 'fang', action: '练夺牙' },
   fang: { title: '夺牙试招', hint: '打穷奇 · 可拖敌入圈', next: 'portal', action: '练传送' },
   portal: { title: '云门试招', hint: '点传送 · 路过不触发', next: 'river', action: '回河道' },
 };
@@ -51,8 +55,8 @@ export class TrainingGround {
     }
   }
 
-  open(heroIdx, team, coreMod, slot, scene = 'river') {
-    this.settings = { heroIdx, team, coreMod, guidedView: this.app.soloAssist, scene };
+  open(heroIdx, team, coreMod, slot, scene = 'river', campKind) {
+    this.settings = { heroIdx, team, coreMod, guidedView: this.app.soloAssist, scene, campKind };
     this.app.hud.shell.toggleAttribute('data-practice', true);
     this.app.hud.hideOverlays();
     this.reset();
@@ -63,6 +67,7 @@ export class TrainingGround {
 
   switchScene() {
     this.settings.scene = scenes[this.settings.scene].next;
+    this.settings.campKind = undefined;
     this.reset();
   }
 
@@ -78,9 +83,8 @@ export class TrainingGround {
     this.tower = lane && this.world.structures.find(s =>
       s.lane === lane && s.role === 'outer' && s.team === towerTeam);
     const pilot = this.world.getLocalMech();
-    this.camp = settings.scene === 'fang' ? this.world.neutrals.find(c => c.kind === 'overlord')
-      : settings.scene === 'jungle' && this.world.neutrals.find(c =>
-        c.kind === 'blue_buff' && Math.hypot(c.x - pilot.x, c.y - pilot.y) < 200);
+    this.camp = this.world.practice.camp;
+    const jungle = settings.scene === 'jungle';
     this.suspended = false;
     this.running = ['siege', 'jungle', 'fang'].includes(settings.scene) ? 3 :
       settings.scene === 'river' && pilot.ownSkill === 'coil' ? .6 : 0;
@@ -91,9 +95,10 @@ export class TrainingGround {
     this.leap = this.pounce = null;
     this.resultAt = 0;
     this.waitForTide = this.fan = null;
-    this.hint = settings.scene === 'river' ? OPENING_HINTS[pilot.ownSkill] : scene.hint;
+    this.hint = settings.scene === 'river' ? OPENING_HINTS[pilot.ownSkill] :
+      jungle ? '击败' + CAMP_LABELS[this.camp.kind] : scene.hint;
     this.help.textContent = this.hint;
-    document.getElementById('practice-title').textContent = scene.title;
+    document.getElementById('practice-title').textContent = jungle ? this.camp.name + '试招' : scene.title;
     document.getElementById('practice-rule').textContent = settings.scene === 'portal'
       ? SKILL_CONFIG.portalCd + ' 秒冷却' : '技能免冷却';
     document.getElementById('practice-scene').textContent = scene.action;
@@ -269,13 +274,26 @@ export class TrainingGround {
     if (camp?.alive) {
       if (camp.aoeWindup > 0) return '退出震地圈';
       if (camp.strike?.remaining > 0) {
-        return camp.kind === 'blue_buff' ? '横移躲羽' : '走出爪印';
+        if (!tower && !inWildStrike(camp, pilot)) return '已出范围 · 可以反击';
+        return dodgeHints[camp.kind];
       }
+      if (!tower) return this.hint;
       if (inFangRing(camp, pilot)) return '守住圈 · 击败穷奇';
       if (world.mechs.some(m => m.team !== pilot.team && !m.dead && inFangRing(camp, m))) return '先进圈再打穷奇';
       return this.hint;
     }
-    if (!tower) return pilot.blueBuffTimer > 0 ? '回气加快 · 无需拾取' : '归位再练';
+    if (camp?.dropTime > 0) {
+      if (pilot.ghostTimer > 0) return '现形后占圈';
+      if (!inFangRing(camp, pilot)) return '走进金圈 · 夺牙';
+      return fangControl(camp, world.mechs).contested ? '把对手逼出圈' : '守住圈 · 等牙落地';
+    }
+    if (!tower) {
+      if (pilot.blueBuffTimer > 0) return '回气加快 · 无需拾取';
+      if (pilot.redBuffTimer > 0) return '疾行生效 · 无需拾取';
+      if (pilot.tyrantBuffTimer > 0) return '全队加速增伤';
+      if (pilot.overlordBuffTimer > 0) return '已夺牙 · 近兵攻城翻倍';
+      return '归位再练';
+    }
     if (world.practice.scene === 'defense') {
       if (tower.destroyed) return '外塔失守 · 归位再练';
       if (world.sniperBeams.some(b => b.ownerTeam !== pilot.team && !b.fired)) return '横移躲长虹';
@@ -288,11 +306,6 @@ export class TrainingGround {
     if (tower.destroyed) return '已破外塔 · 归位再练';
     if (!world.minions.length && (camp || tower.lockedTargetId !== pilot.id)) return '兵线已断 · 归位再练';
     if (camp) {
-      if (camp.dropTime > 0) {
-        if (pilot.ghostTimer > 0) return '现形后占圈';
-        if (!inFangRing(camp, pilot)) return '走进金圈 · 夺牙';
-        return fangControl(camp, world.mechs).contested ? '把对手逼出圈' : '守住圈 · 等牙落地';
-      }
       if (pilot.overlordBuffTimer > 0) {
         return world.minions.some(u => ledByFang(u, world.mechs)) ? '金圈小兵 · 攻城翻倍'
           : '持牙靠近' + laneName(tower.lane, pilot.team) + '小兵';

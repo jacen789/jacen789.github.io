@@ -23,7 +23,7 @@ export const BEAST_TALES = Object.freeze({
 const maps = {
   lane: ['lane', '圆为外塔，方为内塔。沿同一路打到灵玉。'],
   terrain: ['terrain', '菱形是云门，绿叶是草丛。两岸位置随视角对调。'],
-  wild: ['boss', '两处首领巢穴。实际方位看局内小地图。'],
+  wild: ['boss', '大圈是首领，方位看小地图。'],
 };
 
 function fillIndex(list, selected) {

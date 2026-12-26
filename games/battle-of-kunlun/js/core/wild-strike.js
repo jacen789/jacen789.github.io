@@ -2,11 +2,13 @@ import { pointToSegmentDistSq } from './math.js';
 
 // Both the marker and damage check use the centre of the feet. The aim
 // point is fixed at the start of the tell, even if the quarry turns back.
+// A stationary player needs time to recognise the cue before leaving
+// the radius. A longer tell does not increase the interval between blows.
 export const WILD_STRIKES = Object.freeze({
-  blue_buff: { line: true, radius: 37, windup: .44, speed: 126, reach: 156 },
-  red_buff: { line: false, radius: 55, windup: .54, speed: 175, reach: 95 },
+  blue_buff: { line: true, radius: 37, windup: .56, speed: 126, reach: 156 },
+  red_buff: { line: false, radius: 55, windup: .66, speed: 175, reach: 95 },
   tyrant: { line: true, radius: 52, windup: .62, speed: 102, reach: 166 },
-  overlord: { line: false, radius: 74, windup: .69, speed: 154, reach: 148 },
+  overlord: { line: false, radius: 74, windup: .72, speed: 154, reach: 148 },
 });
 
 export const WILD_IMPACT_SECONDS = .24;

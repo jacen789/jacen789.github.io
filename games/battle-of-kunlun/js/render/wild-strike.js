@@ -1,10 +1,21 @@
 import { WILD_IMPACT_SECONDS, WILD_STRIKES } from '../core/wild-strike.js';
 import { GROUND_SCALE, RISE_SCALE } from '../core/valley.js';
-import { disk, ENEMY, halo, INK, polygon, stand, TAU } from './space.js';
+import { disk, ENEMY, halo, INK, polygon, stand, TAU, telegraph } from './space.js';
 
 // A capsule for a swept path, a circle for a single impact. The rim is
 // stationary. Only the inner line closes, leaving the escape edge clear.
 export function drawWildWarning(ctx, camp, view) {
+  // The drawing buffer can be several times wider than the display.
+  // Scale the ink, never the footprint or the time to impact.
+  const ink = Math.max(1, Math.min(2, .56 / (view.cssScale || 1)));
+  if (camp.aoeWindup > 0) {
+    ctx.save();
+    ctx.translate(camp.x, camp.y);
+    ctx.scale(ink, ink);
+    telegraph(ctx, 0, 0, camp.aoeRadius / ink, true, 1 - camp.aoeWindup / (camp.aoeWindupDur || .85));
+    ctx.restore();
+    return;
+  }
   const { x, y, remaining } = camp.strike;
   if (remaining <= 0) return;
   const { radius, line, windup } = WILD_STRIKES[camp.kind];
@@ -23,18 +34,18 @@ export function drawWildWarning(ctx, camp, view) {
     } else ctx.arc(0, 0, r, 0, TAU);
   };
   path(radius);
-  ctx.fillStyle = '#f44c302f';
+  ctx.fillStyle = '#f44c303b';
   ctx.fill();
   ctx.strokeStyle = '#35191acc';
-  const rim = Math.max(3.5, 1.6 / view.camera.camZoom);
-  ctx.lineWidth = rim + 2.5;
+  const rim = 3.5 * ink;
+  ctx.lineWidth = rim + 2.5 * ink;
   ctx.stroke();
   ctx.strokeStyle = remaining < .15 ? '#ffe5ae' : ENEMY;
   ctx.lineWidth = rim;
   ctx.stroke();
   path(radius * (.25 + .72 * progress));
   ctx.strokeStyle = '#ffe1adb6';
-  ctx.lineWidth = 1.9;
+  ctx.lineWidth = 1.9 * ink;
   ctx.stroke();
   ctx.restore();
 }

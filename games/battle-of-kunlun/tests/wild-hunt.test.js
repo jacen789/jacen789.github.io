@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { HEAD_R, WORLD_H, WORLD_W } from '../js/core/constants.js';
 import { alertRadius, BOSS_ROAM_RADIUS, inWildStrike, WILD_STRIKES } from '../js/core/wild-strike.js';
+import { portalAt } from '../js/core/battle-guide.js';
 import { lineBlockedByWalls } from '../js/core/math.js';
 import { wildMotion } from '../js/core/field-motion.js';
 import { damageNeutral, pushNeutral, stepNeutrals } from '../js/engine/neutrals.js';
@@ -191,6 +192,39 @@ test('the jungle drill starts facing an alert bird with room to evade on either 
     }
     w.simulate(.01);
     assert.ok(c.strike?.remaining > 0);
+  }
+});
+
+test('each full-health drill starts in real reach with a clear exit to either side and no gate', () => {
+  for (const team of [0, 1]) for (const campKind of kinds) for (const side of [-1, 0, 1]) {
+    const w = createPracticeWorld({ scene: 'jungle', team, campKind, heroIdx: 1, coreMod: 0 });
+    const c = w.practice.camp, pilot = w.getLocalMech();
+    const { angle, hp, x, y } = pilot;
+    const name = [campKind, team, side].join('/');
+    assert.equal(w.mechs.length, 1);
+    assert.equal(c.kind, campKind);
+    assert.ok(w.neutrals.includes(c) && c.alive && c.hp === c.maxHp);
+    assert.ok(!w.isMechInBush(pilot) && !lineBlockedByWalls(x, y, x, y, w.obstacles, HEAD_R), name);
+    assert.ok(distance(c, pilot) < alertRadius(c));
+    const facing = (c.x - x) * Math.cos(angle) + (c.y - y) * Math.sin(angle);
+    assert.ok(facing > distance(c, pilot) - .1, name);
+    let warningTime = null;
+    for (let i = 0; i < 100; i++) {
+      w.simulate(1 / 60);
+      assert.equal(portalAt(w, pilot), null, name);
+      if (!c.strike) continue;
+      warningTime ??= w.simTime;
+      assert.equal(c.strike.x, x);
+      assert.equal(c.strike.y, y);
+      if (c.strike.remaining <= 0) break;
+      if (side && w.simTime - warningTime >= .3) {
+        pilot.moveThrottle = 1;
+        pilot.targetAngle = pilot.input.angle = angle + side * Math.PI / 2;
+      }
+    }
+    assert.ok(warningTime && c.strike?.remaining <= 0, name);
+    assert.equal(pilot.hp, hp - (side ? 0 : c.atkDmg), name);
+    assert.equal(c.hp, c.maxHp, name);
   }
 });
 
