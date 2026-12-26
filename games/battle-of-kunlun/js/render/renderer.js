@@ -284,7 +284,8 @@ export class GameRenderer {
       // Practice can freeze its simulation while the player aims.
       towerTags: this._towerTags,
       march: this._march, facing: this._facing, preview: teamAngle(plan?.angle, myTeam), cssScale, now: performance.now() / 1000,
-      world: field, local: observer, team: myTeam, time: elapsed, inView, reduced: this._reducedMotion,
+      world: field, local: observer, localInBrush: Boolean(local && world.isMechInBush?.(local)),
+      team: myTeam, time: elapsed, inView, reduced: this._reducedMotion,
       textScale: Math.max(1, Math.min(1.45, .94 / cssScale)),
       hudBounds,
       targets: this.targets, tags: [], width: lw, height: lh, camera,

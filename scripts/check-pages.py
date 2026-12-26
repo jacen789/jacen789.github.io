@@ -724,6 +724,41 @@ def check_drag_cancel(page):
     assert page.evaluate(APP + '.world.getLocalMech().skillCooldowns[1] <= 0')
 
 
+def check_map_drag(page):
+    # Real Chromium contacts dispatch both pointer and touch events.
+    session = page.context.new_cdp_session(page)
+    box = visible_box(page, '#minimap-space')
+
+    def press_map(event, x=0, y=0):
+        point = {'x': box['x'] + box['width'] * x, 'y': box['y'] + box['height'] * y}
+        session.send('Input.dispatchTouchEvent', {
+            'type': event, 'touchPoints': [] if event in ['touchEnd', 'touchCancel'] else [point],
+        })
+
+    try:
+        for end in ('touchEnd', 'touchCancel'):
+            press_map('touchStart', .88, .12)
+            page.wait_for_function(APP + '.world._camPeek?.active')
+            press_map('touchMove', .16, .84)
+            page.wait_for_function('''() => {
+                const w = window.__BATTLE_OF_KUNLUN__.world, peek = w._camPeek;
+                return peek && (w.getLocalMech().team ? peek.x > 2100 : peek.x < 700);
+            }''')
+            assert page.evaluate('''() => {
+                const {world, input} = window.__BATTLE_OF_KUNLUN__;
+                return world.awaitingPilot && !input._moveSources.swipe.active;
+            }''')
+            press_map(end)
+            page.wait_for_function('!' + APP + '.world._camPeek')
+            assert page.evaluate('''() => {
+                const {world, input} = window.__BATTLE_OF_KUNLUN__, me = world.getLocalMech();
+                return !input._moveSources.swipe.active && world.awaitingPilot &&
+                    Math.hypot(world.camX - me.x, world.camY - me.y) < 280;
+            }''')
+    finally:
+        session.detach()
+
+
 def check_hud_insets(page):
     # Moving browser chrome can change only the insets, with no window resize.
     session = page.context.new_cdp_session(page)
@@ -782,6 +817,7 @@ def check_match(page, touch, training=None):
         check_hud_insets(page)
         check_landscape_hud(page, auto=False)
         check_drag_cancel(page)
+        check_map_drag(page)
         assert t == page.evaluate(APP + '.world.simTime')
     page.keyboard.down('w')
     page.wait_for_function(APP + '.world.simTime > ' + str(t + .12))

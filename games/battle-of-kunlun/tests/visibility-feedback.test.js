@@ -377,6 +377,34 @@ test('minimap drag-peek pans camera remotely without canvas steering and resets 
     assert.equal(peekEvents.at(-1), null, 'touchend cancels camera peek');
     assert.equal(activityEvents.at(-1)?.peeking, false, 'touch activity resets peeking=false');
 
+    // The same physical contact arrives through both browser APIs.
+    for (const cancel of [false, true]) {
+      const ptr = { pointerType: 'touch', pointerId: 28, clientX, clientY };
+      const dst = { ...ptr, clientX: moveX, clientY: moveY };
+      canvas.dispatch('pointerdown', ptr);
+      canvas.dispatch('touchstart', { changedTouches: [{ ...ptr, identifier: 3 }] });
+      canvas.dispatch('pointermove', dst);
+      canvas.dispatch('touchmove', { changedTouches: [{ ...dst, identifier: 3 }] });
+      assert.ok(peekEvents.at(-1)?.x < WORLD_W * .35);
+      assert.equal(input._moveSources.swipe.active, false);
+      assert.equal(steerEvents.length, 0);
+      // A different finger can move without releasing the map.
+      const outside = { ...ptr, pointerId: 41, clientX: 520, clientY: 500 };
+      canvas.dispatch('pointerdown', outside);
+      canvas.dispatch('pointermove', { ...outside, clientX: 608 });
+      assert.ok(input._moveSources.swipe.active);
+      const held = input._moveSources.swipe.angle;
+      canvas.dispatch('pointermove', ptr);
+      assert.equal(input._moveSources.swipe.angle, held);
+      canvas.dispatch(cancel ? 'pointercancel' : 'pointerup', ptr);
+      canvas.dispatch(cancel ? 'touchcancel' : 'touchend', { changedTouches: [{ ...dst, identifier: 3 }] });
+      assert.equal(peekEvents.at(-1), null);
+      assert.ok(input._moveSources.swipe.active);
+      canvas.dispatch('pointerup', outside);
+      assert.equal(input._moveSources.swipe.active, false);
+      steerEvents.length = 0;
+    }
+
     // C hotkey cycles camera mode
     winStub.dispatch('keydown', { key: 'c', code: 'KeyC' });
     assert.equal(cycleCalls, 1, 'C hotkey triggers onCycleCameraMode');

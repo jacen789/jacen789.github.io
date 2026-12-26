@@ -134,6 +134,8 @@ function _buildLbRow(doc, e) {
   portrait.style?.setProperty?.('--portrait', portraitPosition(e.heroIdx));
   portrait.setAttribute?.('aria-hidden', 'true');
   const label = formatCombatantLabel(e.name, e.heroName);
+  const player = domNode(doc, 'span', 'lb-name', label);
+  player.title = label;
   return domNode(
     doc,
     'div',
@@ -144,7 +146,7 @@ function _buildLbRow(doc, e) {
       'lb-hero',
       portrait,
       badge ? domNode(doc, 'span', 'lb-team-badge', badge) : null,
-      domNode(doc, 'span', 'lb-name', label),
+      player,
       !e.alive && (e.respawnTimer || 0) > 0 ? domNode(doc, 'span', 'lb-respawn-tag', `${Math.ceil(e.respawnTimer)}s`) : null,
       makeMvpTag(doc, e.mvpBadge),
     ),

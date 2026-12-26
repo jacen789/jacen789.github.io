@@ -51,7 +51,7 @@ export function drawNameplate(ctx, x, y, opts) {
   ctx.save();
   const {
     relation = 'ally',
-    aiAuto = false,
+    brush = null,
     boost = 1,
     name = '',
     level = 1,
@@ -65,12 +65,11 @@ export function drawNameplate(ctx, x, y, opts) {
   const half = relation === 'self' ? 29 : 25;
   const lvR = 7.2 * boost;
   const barW = half * 2 - (lvR - 7.2);
-  const barH = relation === 'self' ? 6.5 : 5.5;
+  const barH = (relation === 'self' ? 7.5 : 6.5) + 2.6 * (boost - 1);
   const barX = x + half - barW;
   const barY = y - 38;
 
   if (name) {
-    const labelTxt = `${aiAuto ? 'AI·' : ''}${name}`;
     const nameFont = relation === 'self' ? '700 13px system-ui, sans-serif' : '600 12px system-ui, sans-serif';
     ctx.save();
     ctx.translate(x, barY - 3);
@@ -78,11 +77,38 @@ export function drawNameplate(ctx, x, y, opts) {
     ctx.font = nameFont;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
+    if (brush) {
+      // Stay within the space previously occupied by the pilot's name.
+      const hidden = brush === 'hidden';
+      roundRectPath(ctx, -22, -16, 44, 16, 5);
+      ctx.fillStyle = hidden ? '#05332be6' : '#471914ec';
+      ctx.fill();
+      ctx.translate(6, 0);
+      ctx.beginPath();
+      ctx.moveTo(-25, -8);
+      ctx.quadraticCurveTo(-20, -15, -15, -8);
+      ctx.quadraticCurveTo(-20, -1, -25, -8);
+      ctx.strokeStyle = hidden ? '#9ffde3' : '#ffcca6';
+      ctx.lineWidth = 1.3;
+      ctx.stroke();
+      if (hidden) {
+        ctx.beginPath();
+        ctx.moveTo(-25, -3);
+        ctx.lineTo(-15, -13);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = '#ffcca6';
+        ctx.beginPath();
+        ctx.arc(-20, -8, 1.8, 0, 2 * Math.PI);
+        ctx.fill();
+      }
+    }
     ctx.lineWidth = 3;
-    ctx.strokeStyle = 'rgba(5, 8, 16, 0.85)';
-    ctx.strokeText(labelTxt, 0, 0, 80 / boost);
-    ctx.fillStyle = relation === 'self' ? '#fef08a' : team.light;
-    ctx.fillText(labelTxt, 0, 0, 80 / boost);
+    ctx.strokeStyle = 'rgba(5, 8, 16, 0.90)';
+    ctx.strokeText(name, 0, 0, 80 / boost);
+    ctx.fillStyle = brush ? (brush === 'hidden' ? '#b5fee8' : '#ffdab9')
+      : relation === 'self' ? '#fef08a' : team.light;
+    ctx.fillText(name, 0, 0, 80 / boost);
     ctx.restore();
   }
 
@@ -111,7 +137,7 @@ export function drawNameplate(ctx, x, y, opts) {
       ctx.fill();
     }
 
-    if (ratio > 0.01) {
+    if (ratio > 0) {
       const fillW = Math.max(2.5, (barW - 2) * ratio);
       // Gold frame and marker locate the pilot. Fill always encodes side.
       ctx.fillStyle = team.color;
@@ -132,7 +158,7 @@ export function drawNameplate(ctx, x, y, opts) {
 
     const lvX = barX - lvR - 2;
     const lvY = barY + barH * 0.5;
-    ctx.fillStyle = relation === 'self' ? '#ca8a04' : team.dark;
+    ctx.fillStyle = relation === 'self' ? '#845114' : team.dark;
     ctx.beginPath();
     ctx.arc(lvX, lvY, lvR, 0, Math.PI * 2);
     ctx.fill();
@@ -142,7 +168,7 @@ export function drawNameplate(ctx, x, y, opts) {
     ctx.save();
     ctx.translate(lvX, lvY);
     ctx.scale(boost, boost);
-    ctx.font = '800 10px system-ui, sans-serif';
+    ctx.font = '800 11px system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillStyle = '#ffffff';

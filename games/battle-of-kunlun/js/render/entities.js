@@ -366,16 +366,26 @@ function sidePlate(view, m, x, y, foot, size, halfWidth, above, below) {
   return null;
 }
 
+// The scoreboard carries player names. Keep labels stable while targeting
+// a beast, including when a long player handle or takeover status changes.
+export function combatLabel(actor, view) {
+  if (actor.self && view.localInBrush) return actor.concealed ? '隐蔽' : '显形';
+  const detail = view.local?.dead || view.world._camPeek?.active || view.world.practice;
+  if (view.crowded && !actor.self && !actor.enemy && !detail) return '';
+  const beast = HERO_ROSTER[actor.target.heroIdx]?.name || '';
+  return !actor.self && actor.concealed ? beast + '·隐' : beast;
+}
+
 export function drawHeroTags(ctx, actors, view) {
   const placed = [];
   view.bars = placed;
   const scale = view.textScale;
   // Only lift the type and level badge on small landscape viewports.
   // Expanding the entire HP bar would hide enemies in a five-on-five.
-  const boost = Math.max(1, Math.min(1.7, .86 / ((view.cssScale || 1) * scale)));
+  const boost = Math.max(1, Math.min(1.95, .9 / ((view.cssScale || 1) * scale)));
   const extra = Math.ceil(7.2 * (boost - 1));
   const compactTop = Math.ceil(7.2 * boost) - 2;
-  const bottom = 11 + extra;
+  const bottom = 12 + extra;
   // Protect every body from tower tags. Give the pilot first pick,
   // and never sacrifice their own health bar to protect another name.
   for (const { target, height, size } of actors) {
@@ -385,8 +395,11 @@ export function drawHeroTags(ctx, actors, view) {
       halfWidth: 32 * extent, above: 25 * extent, below: 24 * extent,
     });
   }
+  // Stable within each side. Wounds and targeting never shuffle labels.
+  actors.sort((a, b) => Number(b.self) - Number(a.self) || Number(b.enemy) - Number(a.enemy));
   for (const actor of actors) {
     const { target: m, self, enemy, tier, height, size, concealed } = actor;
+    const name = combatLabel(actor, view);
     const halfWidth = (self ? 46 : 42) + extra;
     let x = fitLabelX(view, m.x, halfWidth);
     if (x === null) continue;
@@ -396,7 +409,7 @@ export function drawHeroTags(ctx, actors, view) {
       if (Math.abs(center - view.camera.camY * GROUND_SCALE) * view.camera.camZoom > view.height / 2) continue;
     }
     const y = foot - Math.max(56, size * 69);
-    const above = self ? 42 : 4 + Math.ceil(15 * boost);
+    const above = self ? 42 : !name ? compactTop : 4 + Math.ceil(15 * boost);
     const gap = scale * 31;
     const below = foot + (self ? 57 : 32) * scale;
     let labelY = y;
@@ -423,8 +436,6 @@ export function drawHeroTags(ctx, actors, view) {
       }
     }
     placed.push({ x, y: labelY, halfWidth, above: compact ? compactTop : above, below: bottom });
-    const name = self && m.name === '我' ? HERO_ROSTER[m.heroIdx]?.name : m.name || HERO_ROSTER[m.heroIdx]?.name;
-    const hidden = concealed ? ' · 隐' : '';
     ctx.save();
     stand(ctx, x, labelY / GROUND_SCALE);
     if (shifted) {
@@ -454,8 +465,8 @@ export function drawHeroTags(ctx, actors, view) {
     drawNameplate(ctx, 0, 38, {
       boost,
       relation: self ? 'self' : enemy ? 'enemy' : 'ally',
-      aiAuto: self ? view.world.aiEnabled : m.aiAuto,
-      name: compact ? '' : (name || '') + hidden,
+      name: compact ? '' : name,
+      brush: self && view.localInBrush ? (concealed ? 'hidden' : 'revealed') : null,
       level: tier.level, hp: m.hp, maxHp: m.maxHp,
       attackCombo: self ? m.attackCombo : 0, unit: m.worldActor ?? m,
     });

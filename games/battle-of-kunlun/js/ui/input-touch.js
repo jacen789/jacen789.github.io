@@ -220,6 +220,29 @@ export function bindCanvasControls(ctrl) {
     return teamPoint(fx * WORLD_W, fy * WORLD_H, ctrl.getLocalMech?.()?.team);
   };
 
+  // A phone can dispatch pointerdown and then touchstart for one finger.
+  // Consume both at the map, even when the first already owns the peek.
+  // A second finger outside the map can still move the pilot independently.
+  const beginPeek = (event, point, rect, pointer) => {
+    const hit = mapMinimapPoint(point.clientX, point.clientY, rect);
+    if (!hit) return false;
+    event.preventDefault();
+    if (peekTouchId !== null || peekPointerId !== null) return true;
+    ctrl.onUnlockAudio();
+    if (pointer) {
+      peekPointerId = event.pointerId ?? 0;
+      if (typeof ctrl.canvas.setPointerCapture === 'function' && event.pointerId !== undefined) {
+        try { ctrl.canvas.setPointerCapture(event.pointerId); } catch (_) {}
+      }
+    } else {
+      peekTouchId = point.identifier;
+    }
+    peekRect = rect;
+    ctrl._emitTouchActivity({ peeking: true });
+    ctrl.onCameraPeek({ active: true, x: hit.x, y: hit.y });
+    return true;
+  };
+
   const endPeek = () => {
     if (peekTouchId === null && peekPointerId === null) return;
     peekTouchId = null;
@@ -280,18 +303,7 @@ export function bindCanvasControls(ctrl) {
     const t = e.changedTouches?.[0];
     if (!t) return;
     const r = ctrl.canvas.getBoundingClientRect();
-    if (peekTouchId === null && peekPointerId === null) {
-      const mmHit = mapMinimapPoint(t.clientX, t.clientY, r, true);
-      if (mmHit) {
-        e.preventDefault();
-        ctrl.onUnlockAudio();
-        peekTouchId = t.identifier;
-        peekRect = r;
-        ctrl._emitTouchActivity({ peeking: true });
-        ctrl.onCameraPeek({ active: true, x: mmHit.x, y: mmHit.y });
-        return;
-      }
-    }
+    if (beginPeek(e, t, r, false)) return;
     if (canvasTouchId !== null || canvasPointerId !== null) return;
     e.preventDefault();
     ctrl.onUnlockAudio();
@@ -357,22 +369,8 @@ export function bindCanvasControls(ctrl) {
   ctrl._listen(ctrl.canvas, 'pointerdown', (e) => {
     if (ctrl.getState() !== 'playing') return;
     if (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2) return;
-    if ((e.pointerType !== 'mouse' || e.button === 0) && peekPointerId === null && peekTouchId === null) {
-      const r = ctrl.canvas.getBoundingClientRect();
-      const mmHit = mapMinimapPoint(e.clientX, e.clientY, r, true);
-      if (mmHit) {
-        e.preventDefault();
-        ctrl.onUnlockAudio();
-        peekPointerId = e.pointerId ?? 0;
-        peekRect = r;
-        if (typeof ctrl.canvas.setPointerCapture === 'function' && e.pointerId !== undefined) {
-          try { ctrl.canvas.setPointerCapture(e.pointerId); } catch (_) {}
-        }
-        ctrl._emitTouchActivity({ peeking: true });
-        ctrl.onCameraPeek({ active: true, x: mmHit.x, y: mmHit.y });
-        return;
-      }
-    }
+    if ((e.pointerType !== 'mouse' || e.button === 0) &&
+        beginPeek(e, e, ctrl.canvas.getBoundingClientRect(), true)) return;
     if (e.pointerType === 'mouse') {
       mouse.onMouseDown(e);
       return;

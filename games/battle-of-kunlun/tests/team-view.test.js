@@ -225,6 +225,41 @@ test('equivalent camera pans, peeks and recentring give identical screen positio
   }
 });
 
+test('quick scouting returns in the same frame to uninterrupted follow, even while aiming or jumping', () => {
+  for (const mode of CAMERA_VIEW_MODES) for (const team of [0, 1]) {
+    const plain = match(1 - team), scouting = match(1 - team);
+    for (const world of [plain, scouting]) {
+      world.setCameraMode(mode.id);
+      world._viewLogicalW = 1480;
+      world._viewLogicalH = 900;
+      Object.assign(world.getLocalMech(), teamPoint(430, 2440, team));
+      world.snapCameraToLocal();
+    }
+    const point = teamPoint(2040, 762, team);
+    scouting.setCameraPeek({ active: true, ...point });
+    near(scouting.camX, point.x);
+    near(scouting.camY, point.y);
+    for (let f = 0; f < 42; f++) {
+      if (f === 15) scouting.setCameraPeek({ active: true, x: 1250, y: 1110 });
+      for (const world of [plain, scouting]) {
+        const hero = world.getLocalMech();
+        Object.assign(hero, teamPoint(430 + 8 * f, 2440 - 9 * f, team));
+        if (f === 12) world.setCameraSkillAim({ slot: 0, angle: teamAngle(-.8, team), manual: true });
+        if (f === 26) world.snapCameraToLocal();
+        world.updateCamera(1 / 30);
+      }
+      if (f >= 15) near(scouting.camX, 1250);
+      near(scouting.camZoom, plain.camZoom);
+    }
+    scouting.setCameraPeek(null);
+    near(scouting.camX, plain.camX);
+    near(scouting.camY, plain.camY);
+    for (const world of [plain, scouting]) world.updateCamera(1 / 60);
+    near(scouting.camX, plain.camX);
+    near(scouting.camY, plain.camY);
+  }
+});
+
 test('reversing the scene turns impacts and asymmetric camps without moving the authoritative actors', () => {
   const w = match(0);
   const p = w.getLocalMech();

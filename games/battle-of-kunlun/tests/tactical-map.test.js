@@ -5,6 +5,8 @@ import { SimulationWorld } from '../js/engine/world.js';
 import { drawMapHeroes, mapViewport } from '../js/render/map-markers.js';
 import { observedField } from '../js/render/scouting.js';
 import { sceneForTeam } from '../js/render/team-view.js';
+import { combatLabel } from '../js/render/entities.js';
+import { HERO_ROSTER } from '../js/core/constants.js';
 import { HudView } from '../js/ui/hud.js';
 
 test('camera footprint excludes the unplayable scenery on each side', () => {
@@ -116,4 +118,22 @@ test('a guest sees the same K/D/A order without covering network status or carry
   assert.equal(hud.elScore.textContent, '7 / 2 / 5');
   hud.syncHUD(world);
   assert.equal(hud.elDecay.textContent, caption);
+});
+
+test('combat names use the beast, remain readable in a brawl and distinguish concealment from sight', () => {
+  const actor = { self: true, target: { name: '昵称很长也不会被塞进短短的血条', heroIdx: 4, aiAuto: true } };
+  const view = { localInBrush: false, crowded: true, world: {} };
+  assert.equal(combatLabel(actor, view), HERO_ROSTER[4].name);
+  view.localInBrush = true;
+  actor.concealed = true;
+  assert.equal(combatLabel(actor, view), '隐蔽');
+  actor.concealed = false;
+  assert.equal(combatLabel(actor, view), '显形');
+  actor.self = false;
+  assert.equal(combatLabel(actor, view), '');
+  actor.enemy = true;
+  assert.equal(combatLabel(actor, view), HERO_ROSTER[4].name);
+  actor.enemy = false;
+  view.world._camPeek = { active: true };
+  assert.equal(combatLabel(actor, view), HERO_ROSTER[4].name);
 });

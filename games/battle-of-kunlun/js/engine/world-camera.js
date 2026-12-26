@@ -44,15 +44,35 @@ export function setCameraSkillAim(world, aim) {
   }
 }
 
-export function setCameraPeek(world, peek) {
-  if (peek && peek.active && Number.isFinite(peek.x) && Number.isFinite(peek.y)) {
+// A minimap press changes the displayed point, not the pilot's camera.
+// Keep running the follow camera behind it, including aim and teleports.
+function frameCamera(world, x, y, width, height) {
+  const peek = world._camPeek;
+  if (peek?.active) {
+    peek.followX = frameAxis(x, width, WORLD_W);
+    peek.followY = frameAxis(y, height, WORLD_H);
+    x = peek.x;
+    y = peek.y;
+  }
+  world.camX = frameAxis(x, width, WORLD_W);
+  world.camY = frameAxis(y, height, WORLD_H);
+}
+
+export function setCameraPeek(world, point) {
+  const previous = world._camPeek;
+  if (point?.active && Number.isFinite(point.x) && Number.isFinite(point.y)) {
     world._camPeek = {
       active: true,
-      x: clamp(peek.x, 0, WORLD_W),
-      y: clamp(peek.y, 0, WORLD_H),
+      x: clamp(point.x, 0, WORLD_W),
+      y: clamp(point.y, 0, WORLD_H),
     };
-  } else {
+    const zoom = world.camZoom || 1;
+    frameCamera(world, previous?.followX ?? world.camX, previous?.followY ?? world.camY,
+      (world._viewLogicalW || CANVAS_W) / zoom, (world._viewLogicalH || CANVAS_H) / (zoom * GROUND_SCALE));
+  } else if (previous) {
     world._camPeek = null;
+    world.camX = previous.followX ?? world.camX;
+    world.camY = previous.followY ?? world.camY;
   }
 }
 
@@ -94,8 +114,7 @@ export function snapCameraToLocal(world) {
   const ch = world._viewLogicalH || CANVAS_H;
   const viewW = cw / zoom;
   const viewH = ch / (zoom * GROUND_SCALE);
-  world.camX = frameAxis(local.x, viewW, WORLD_W);
-  world.camY = frameAxis(local.y + viewSign(local.team) * eyeOffset(modeCfg), viewH, WORLD_H);
+  frameCamera(world, local.x, local.y + viewSign(local.team) * eyeOffset(modeCfg), viewW, viewH);
 }
 
 export function updateWorldCamera(world, dt) {
@@ -140,42 +159,27 @@ export function updateWorldCamera(world, dt) {
   const ch = world._viewLogicalH || CANVAS_H;
   const viewW = cw / world.camZoom;
   const viewH = ch / (world.camZoom * GROUND_SCALE);
-  let targetCamX = world.camX;
-  let targetCamY = world.camY;
-  let camLerpRate = 5.2;
+  if (!Number.isFinite(world._camBaseX)) world._camBaseX = local.x;
+  if (!Number.isFinite(world._camBaseY)) world._camBaseY = local.y;
+  const offsetY = sign * eyeOffset(modeCfg);
+  const baseFocusX = local.x + world._camLookX;
+  const baseFocusY = local.y + world._camLookY;
+  const dzX = viewW * (aimActive ? .015 : .075);
+  const dzY = viewH * (aimActive ? .015 : clear ? .04 : .072);
+  let baseTargetX = world._camBaseX;
+  let baseTargetY = world._camBaseY;
+  if (baseFocusX > world._camBaseX + dzX) baseTargetX = baseFocusX - dzX;
+  else if (baseFocusX < world._camBaseX - dzX) baseTargetX = baseFocusX + dzX;
+  if (baseFocusY > world._camBaseY + dzY) baseTargetY = baseFocusY - dzY;
+  else if (baseFocusY < world._camBaseY - dzY) baseTargetY = baseFocusY + dzY;
+  const baseLerp = 1 - Math.exp(-dt * (aimActive ? 7.5 : 5.2));
+  world._camBaseX += (baseTargetX - world._camBaseX) * baseLerp;
+  world._camBaseY += (baseTargetY - world._camBaseY) * baseLerp;
 
-  if (world._camPeek?.active && Number.isFinite(world._camPeek.x) && Number.isFinite(world._camPeek.y)) {
-    world._camBaseX = local.x;
-    world._camBaseY = local.y;
-    targetCamX = frameAxis(world._camPeek.x, viewW, WORLD_W);
-    targetCamY = frameAxis(world._camPeek.y, viewH, WORLD_H);
-    camLerpRate = 12.0;
-  } else {
-    if (!Number.isFinite(world._camBaseX)) world._camBaseX = local.x;
-    if (!Number.isFinite(world._camBaseY)) world._camBaseY = local.y;
-    const offsetY = sign * eyeOffset(modeCfg);
-    const baseFocusX = local.x + world._camLookX;
-    const baseFocusY = local.y + world._camLookY;
-    const dzX = viewW * (aimActive ? .015 : .075);
-    const dzY = viewH * (aimActive ? .015 : clear ? .04 : .072);
-    let baseTargetX = world._camBaseX;
-    let baseTargetY = world._camBaseY;
-    if (baseFocusX > world._camBaseX + dzX) baseTargetX = baseFocusX - dzX;
-    else if (baseFocusX < world._camBaseX - dzX) baseTargetX = baseFocusX + dzX;
-    if (baseFocusY > world._camBaseY + dzY) baseTargetY = baseFocusY - dzY;
-    else if (baseFocusY < world._camBaseY - dzY) baseTargetY = baseFocusY + dzY;
-    const baseLerp = 1 - Math.exp(-dt * (aimActive ? 7.5 : 5.2));
-    world._camBaseX += (baseTargetX - world._camBaseX) * baseLerp;
-    world._camBaseY += (baseTargetY - world._camBaseY) * baseLerp;
-
-    targetCamX = frameAxis(world._camBaseX + world._camAimPanX, viewW, WORLD_W);
-    targetCamY = frameAxis(world._camBaseY + world._camAimPanY + offsetY, viewH, WORLD_H);
-    camLerpRate = aimActive ? 9.0 : 8.0;
-  }
-
-  const camLerp = 1 - Math.exp(-dt * camLerpRate);
-  world.camX += (targetCamX - world.camX) * camLerp;
-  world.camY += (targetCamY - world.camY) * camLerp;
-  world.camX = frameAxis(world.camX, viewW, WORLD_W);
-  world.camY = frameAxis(world.camY, viewH, WORLD_H);
+  const targetCamX = frameAxis(world._camBaseX + world._camAimPanX, viewW, WORLD_W);
+  const targetCamY = frameAxis(world._camBaseY + world._camAimPanY + offsetY, viewH, WORLD_H);
+  const camLerp = 1 - Math.exp(-dt * (aimActive ? 9 : 8));
+  const x = world._camPeek?.followX ?? world.camX;
+  const y = world._camPeek?.followY ?? world.camY;
+  frameCamera(world, x + (targetCamX - x) * camLerp, y + (targetCamY - y) * camLerp, viewW, viewH);
 }
