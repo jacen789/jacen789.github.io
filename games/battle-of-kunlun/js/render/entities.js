@@ -1,5 +1,5 @@
 import { ARENA_OBSTACLES, RIVER_BANKS, isInRiver, ENEMY_ABILITY_TIMING, FANG_REACH, HERO_ROSTER, SKILL_CONFIG, WORLD_W, WORLD_H } from '../core/constants.js';
-import { beastMotion } from '../core/beast-motion.js';
+import { beastMotion, foxMotion } from '../core/beast-motion.js';
 import { getSkillAimSpec } from '../core/skill-targeting.js';
 import { getMechTier, teamPalette } from '../core/roster.js';
 import { GROUND_SCALE, RISE_SCALE, VALLEY_MARGIN, getFrostRadius, isOnWater } from '../core/valley.js';
@@ -194,6 +194,18 @@ export function drawFootprint(ctx, actor, view) {
   ctx.restore();
 }
 
+function facingFor(target, view, scale) {
+  if (!view.facing || view.reduced) return;
+  const actor = target.worldActor ?? target;
+  let state = view.facing.get(actor);
+  if (!state) {
+    state = {};
+    view.facing.set(actor, state);
+  }
+  state.scale = scale;
+  return state;
+}
+
 export function heroActor(target, view) {
   const self = target === view.local;
   const enemy = target.team !== view.team;
@@ -204,15 +216,7 @@ export function heroActor(target, view) {
   // flight from a short-lived cue without altering position prediction.
   const flight = !target.motionSynced && view.world.duelMode && view.world.castFlares.find(f =>
     f.kind === 'landing' && f.team === target.team && f.heroIdx === target.heroIdx);
-  let facing;
-  if (view.facing && !view.reduced) {
-    const actor = target.worldActor ?? target;
-    facing = view.facing.get(actor);
-    if (!facing) {
-      facing = {};
-      view.facing.set(actor, facing);
-    }
-  }
+  const facing = facingFor(target, view, size);
   const charging = target.ownSkill === 'sniper' && view.world.sniperBeams?.some(beam =>
     beam.ownerTeam === target.team && !beam.fired && beam.windup > 0);
   const motion = beastMotion(target, view.time, flight, facing, self ? view.preview : null, view.now, charging);
@@ -327,7 +331,9 @@ export function drawFoxSpirit(ctx, dc, view) {
   halo(ctx, dc.x, dc.y, 37, 28, dc.team === view.team ? '#42ffcf' : '#f3757c', .75);
   stand(ctx, dc.x, dc.y, 7);
   ctx.globalAlpha = .64 * Math.min(1, dc.life * 4);
-  drawFigure(ctx, 7, dc.angle || 0, 1 + Math.floor(view.time * 13) % 6, .78);
+  const size = .78;
+  const { angle, pose } = foxMotion(dc, view.time, facingFor(dc, view, size));
+  drawFigure(ctx, 7, angle, pose, size);
   gem(ctx, 0, -56, 5, 10, teamPalette(dc.team, view.team).color);
   ctx.restore();
 }

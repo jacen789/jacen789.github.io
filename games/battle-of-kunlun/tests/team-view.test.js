@@ -40,6 +40,32 @@ test('the shared terrain matches both camera directions, including the ends of e
   }
 });
 
+test('both views keep the leash and dropped fang on the right altar while a guardian is pushed', () => {
+  const world = match(0);
+  for (const [index, original] of world.neutrals.entries()) {
+    const { homeX, homeY } = original;
+    for (const [dx, dy] of [[0, 0], [18, -24]]) {
+      Object.assign(original, { x: homeX + dx, y: homeY + dy });
+      for (const team of [TEAM_RED, TEAM_BLUE]) {
+        const altar = teamPoint(homeX, homeY, team);
+        const camp = sceneForTeam(world, team).neutrals[index];
+        near(camp.homeX, altar.x);
+        near(camp.homeY, altar.y);
+        near(camp.x - camp.homeX, team === TEAM_RED ? -dx : dx);
+        near(camp.y - camp.homeY, team === TEAM_RED ? -dy : dy);
+        assert.equal(camp.worldActor ?? camp, original);
+      }
+    }
+    near(original.homeX, homeX);
+    near(original.homeY, homeY);
+  }
+  const beast = world.neutrals.find(n => n.kind === 'overlord');
+  Object.assign(beast, { alive: false, dropTime: 6, x: beast.homeX, y: beast.homeY });
+  const drop = sceneForTeam(world, TEAM_RED).neutrals.find(n => n.dropTime > 0);
+  near(drop.homeX, drop.x);
+  near(drop.homeY, drop.y);
+});
+
 test('each player reads blue on the left and red on the right for the same score and unequal crystal health', () => {
   const hud = new HudView(null);
   const scoreClasses = new Set();

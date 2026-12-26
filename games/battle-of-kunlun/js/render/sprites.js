@@ -3,8 +3,8 @@ import { SpriteSheet, sheetReady as ready } from './sprite-sheet.js';
 
 export { artRevision } from './sprite-sheet.js';
 
-const spirits = new SpriteSheet(new URL('../../art/spirits.webp?v=150', import.meta.url));
-const portraits = new SpriteSheet(new URL('../../art/portraits.webp?v=150', import.meta.url), { shared: true });
+const spirits = new SpriteSheet(new URL('../../art/spirits.webp?v=151', import.meta.url));
+const portraits = new SpriteSheet(new URL('../../art/portraits.webp?v=151', import.meta.url), { shared: true });
 
 // A camera can show a dozen large atlases. Keep only recently drawn
 // cells, at source resolution. The pixel budget includes colour and alpha,
@@ -74,26 +74,26 @@ function drawCell(ctx, sheet, index, radius) {
 // The current match uses ten of the twenty large atlases. Do not fetch
 // or retain all of them when browsing the roster or trying a different kit.
 const figureUrls = [
-  new URL('../../art/scarlet-bird.webp?v=150', import.meta.url),
-  new URL('../../art/horned-eagle.webp?v=150', import.meta.url),
-  new URL('../../art/shield-turtle.webp?v=150', import.meta.url),
-  new URL('../../art/five-tails.webp?v=150', import.meta.url),
-  new URL('../../art/rain-dragon.webp?v=150', import.meta.url),
-  new URL('../../art/fire-crane.webp?v=150', import.meta.url),
-  new URL('../../art/thunder-bull.webp?v=150', import.meta.url),
-  new URL('../../art/nine-tails.webp?v=150', import.meta.url),
-  new URL('../../art/flying-fish.webp?v=150', import.meta.url),
-  new URL('../../art/striped-horse.webp?v=150', import.meta.url),
-  new URL('../../art/stone-crow.webp?v=150', import.meta.url),
-  new URL('../../art/quill-boar.webp?v=150', import.meta.url),
-  new URL('../../art/nine-heads.webp?v=150', import.meta.url),
-  new URL('../../art/twin-serpent.webp?v=150', import.meta.url),
-  new URL('../../art/gate-tiger.webp?v=150', import.meta.url),
-  new URL('../../art/flood-stag.webp?v=150', import.meta.url),
-  new URL('../../art/coil-leopard.webp?v=150', import.meta.url),
-  new URL('../../art/tiger-horse.webp?v=150', import.meta.url),
-  new URL('../../art/dancing-sun.webp?v=150', import.meta.url),
-  new URL('../../art/horned-fox.webp?v=150', import.meta.url),
+  new URL('../../art/scarlet-bird.webp?v=151', import.meta.url),
+  new URL('../../art/horned-eagle.webp?v=151', import.meta.url),
+  new URL('../../art/shield-turtle.webp?v=151', import.meta.url),
+  new URL('../../art/five-tails.webp?v=151', import.meta.url),
+  new URL('../../art/rain-dragon.webp?v=151', import.meta.url),
+  new URL('../../art/fire-crane.webp?v=151', import.meta.url),
+  new URL('../../art/thunder-bull.webp?v=151', import.meta.url),
+  new URL('../../art/nine-tails.webp?v=151', import.meta.url),
+  new URL('../../art/flying-fish.webp?v=151', import.meta.url),
+  new URL('../../art/striped-horse.webp?v=151', import.meta.url),
+  new URL('../../art/stone-crow.webp?v=151', import.meta.url),
+  new URL('../../art/quill-boar.webp?v=151', import.meta.url),
+  new URL('../../art/nine-heads.webp?v=151', import.meta.url),
+  new URL('../../art/twin-serpent.webp?v=151', import.meta.url),
+  new URL('../../art/gate-tiger.webp?v=151', import.meta.url),
+  new URL('../../art/flood-stag.webp?v=151', import.meta.url),
+  new URL('../../art/coil-leopard.webp?v=151', import.meta.url),
+  new URL('../../art/tiger-horse.webp?v=151', import.meta.url),
+  new URL('../../art/dancing-sun.webp?v=151', import.meta.url),
+  new URL('../../art/horned-fox.webp?v=151', import.meta.url),
 ];
 const figures = new Map();
 const wilds = {
@@ -139,8 +139,8 @@ export function prepareFigures(mechs, local) {
   own?.turns.prepare();
 }
 
-const scenery = new SpriteSheet(new URL('../../art/valley.webp?v=150', import.meta.url));
-const shadows = new SpriteSheet(new URL('../../art/sun-cast.webp?v=150', import.meta.url));
+const scenery = new SpriteSheet(new URL('../../art/valley.webp?v=151', import.meta.url));
+const shadows = new SpriteSheet(new URL('../../art/sun-cast.webp?v=151', import.meta.url));
 const temples = new SpriteSheet(new URL('../../art/sanctuaries.webp?v=143', import.meta.url));
 
 export function terrainSheet() {

@@ -26,6 +26,15 @@ function hero(p) {
   };
 }
 
+function camp(p) {
+  const unit = target(p);
+  if (Number.isFinite(p.homeX) && Number.isFinite(p.homeY)) {
+    unit.homeX = WORLD_W - p.homeX;
+    unit.homeY = WORLD_H - p.homeY;
+  }
+  return unit;
+}
+
 function guard(p) {
   const unit = target(p);
   if (Number.isFinite(p.hitX)) {
@@ -65,9 +74,9 @@ export function sceneForTeam(world, team) {
     ...world,
     mechs: world.mechs.map(hero),
     structures: world.structures.map(building),
-    neutrals: world.neutrals.map(target),
+    neutrals: world.neutrals.map(camp),
     minions: world.minions?.map(guard),
-    decoys: world.decoys.map(facing),
+    decoys: world.decoys.map(echo => ({ ...facing(echo), worldActor: echo })),
     castFlares: world.castFlares?.map(facing),
     afterimages: world.afterimages?.map(facing),
     slashArcs: world.slashArcs?.map(facing),

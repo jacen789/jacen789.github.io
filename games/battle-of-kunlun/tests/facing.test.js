@@ -112,14 +112,16 @@ test('the turtle turns to the ally it will protect while keeping its own plate o
 test('the head leads a lateral cast, the running gait continues, and the neck unwinds on both cameras', () => {
   for (const team of [0, 1]) {
     const move = teamAngle(0, team), aim = teamAngle(Math.PI / 2, team);
-    const m = { angle: move, lastSpeed: 145, ownSkill: 'warden', heroIdx: 14 };
+    const m = { x: 0, y: 0, angle: move, lastSpeed: 145, ownSkill: 'warden', heroIdx: 14 };
     const state = {};
     beastMotion(m, 1, null, state);
+    m.x = Math.cos(move) * m.lastSpeed * .016;
     const lead = beastMotion(m, 1.016, null, state, aim);
     assert.equal(lead.turn, 1);
     assert.ok(Math.abs(normalizeAngle(lead.angle - move)) < .3);
     const poses = new Set();
     for (let i = 2; i < 32; i++) {
+      m.x = Math.cos(move) * m.lastSpeed * i / 60;
       const pose = beastMotion(m, 1 + i / 60, null, state, aim);
       if (i > 6) sameAngle(pose.angle + pose.turn * Math.PI / 4, aim);
       poses.add(pose.pose);
@@ -140,11 +142,12 @@ test('the head leads a lateral cast, the running gait continues, and the neck un
 test('the stride stays forward between rear shots and the release still faces the shot', () => {
   for (const team of [0, 1]) for (const hz of [20, 30, 60, 120]) for (const hero of HERO_ROSTER) {
     const move = teamAngle(Math.PI, team), aim = teamAngle(0, team);
-    const m = { angle: move, lastSpeed: 155, heroIdx: hero.idx, ownSkill: hero.skill, attackAimAngle: aim };
+    const m = { x: 0, y: 0, angle: move, lastSpeed: 155, heroIdx: hero.idx, ownSkill: hero.skill, attackAimAngle: aim };
     const state = {};
     let shoulder = 0, shots = 0, running = 0;
     for (let k = 0; k < 2 * hz; k++) {
       const t = k / hz;
+      m.x = Math.cos(move) * m.lastSpeed * t;
       const before = state.stride;
       m.attackAnimTimer = Math.max(0, .16 - t % .5);
       const frame = beastMotion(m, 5 + t, null, state, aim + Math.sin(k) * .03);
@@ -365,7 +368,7 @@ test('the fish turns to a reachable pursuer when a ridge or tower screens a near
 test('the first frame follows the released shot even when the attack thumb is still turning', () => {
   for (const hz of [20, 30, 60, 120]) for (const team of [0, 1]) {
     const move = teamAngle(Math.PI, team), aim = teamAngle(0, team);
-    const m = { angle: move, lastSpeed: 145, ownSkill: 'warden', heroIdx: 14 };
+    const m = { x: 0, y: 0, angle: move, lastSpeed: 145, ownSkill: 'warden', heroIdx: 14 };
     const state = {};
     beastMotion(m, 1, null, state);
     Object.assign(m, { attackAimAngle: aim, attackAnimTimer: .16 });

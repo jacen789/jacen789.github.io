@@ -7,6 +7,14 @@ const lift = { pulse: 132, barrage: 94, frenzy: 56, shield: 6, ghost: 23, decoy:
   stone: 89, quill: 11, flood: 7, coil: 12, hunt: 15, dance: 68, longevity: 58 };
 const neck = Math.PI / 4;
 
+// Model-space travel between consecutive grounded poses. The two
+// serpents get a longer wave, independent of the wings' flight rhythm.
+const strideLength = {
+  shield: 7.82, ghost: 8.5, pulse: 8, decoy: 8.5, greed: 9.6,
+  quill: 7.7, venom: 13, drought: 13, warden: 8.5, flood: 9.6,
+  coil: 8.5, hunt: 9.6, longevity: 8.5,
+};
+
 function approach(angle, goal, step) {
   return normalizeAngle(angle + clamp(normalizeAngle(goal - angle), -step, step));
 }
@@ -18,14 +26,13 @@ function shoulder(delta, previous) {
   return Math.sign(delta);
 }
 
-function track(state, movement, gaze, walking, wing, time, now, striking) {
+function track(state, movement, gaze, walking, time, now, striking) {
   const fresh = state.body == null || time < state.time || time - state.time > .6;
   const dt = fresh ? 0 : clamp(time - state.time || now - state.now, 0, .1);
   if (fresh) {
     state.body = movement;
     state.focus = state.rest = state.followThrough = null;
     state.hold = state.turn = 0;
-    state.stride = time * 13;
   }
   state.dt = dt;
   state.time = time;
@@ -59,25 +66,36 @@ function track(state, movement, gaze, walking, wing, time, now, striking) {
     if ((next - state.turn) * normalizeAngle(state.body - previous) > 0) state.body = previous;
   }
   state.turn = next;
-  if (walking && !wing) state.stride += dt * 13;
 }
 
 // The simulation may have taken several steps since the last paint.
 // When two beasts brush past each other the last substep alone can be
 // almost opposite the displacement the player actually sees.
-function travelBearing(unit, state, time, walking) {
+function travelBearing(unit, state, time, walking, step) {
   let bearing = walking ? unit.strideAngle : null;
   if (state) {
     const dt = time - state.time;
-    const dx = unit.x - state.x, dy = unit.y - state.y;
-    const distance2 = dx * dx + dy * dy;
-    if (walking && dt > 0 && dt <= .125 && distance2 > .0001 && distance2 < 64 * 64) {
-      bearing = Math.atan2(dy, dx);
+    state.stride ??= 0;
+    // Ignore pauses, long gaps off camera, respawns and portal jumps.
+    if (walking && dt > 0 && dt <= .125) {
+      const dx = unit.x - state.x, dy = unit.y - state.y;
+      const travel = Math.sqrt(dx * dx + dy * dy);
+      if (travel > .01 && travel < 64) {
+        bearing = Math.atan2(dy, dx);
+        // Keep at least three samples per cycle even at low frame rates.
+        if (step) state.stride += Math.min(2, travel / (step * (state.scale || 1)));
+      }
     }
     state.x = unit.x;
     state.y = unit.y;
   }
   return bearing ?? (unit.angle || 0);
+}
+
+export function foxMotion(echo, time, state) {
+  const angle = travelBearing(echo, state, time, true, strideLength.decoy);
+  if (state) state.time = time;
+  return { angle, pose: time ? 1 + Math.floor(state?.stride ?? 0) % 6 : 0 };
 }
 
 export function beastMotion(unit, time = 0, flight = null, state = null, preview = null, now = time, charging = false) {
@@ -86,7 +104,7 @@ export function beastMotion(unit, time = 0, flight = null, state = null, preview
   const phase = flight ? flight.life / flight.maxLife : unit.dashTimer > 0 ? unit.dashTimer / unit.dashMaxTimer : 0;
   const pushed = unit.pulsePushTime > 0 && !(phase > 0);
   const walking = unit.lastSpeed > 8 && !(phase > 0) && !pushed;
-  const movement = travelBearing(unit, state, time, walking);
+  const movement = travelBearing(unit, state, time, walking, strideLength[ownSkill]);
   const spell = cast > 0 && Number.isFinite(unit.castAimAngle);
   const release = spell ? unit.castAimAngle : attack > 0 ? unit.attackAimAngle : null;
   // On the release beat only, tuck the feet and turn all the way to
@@ -104,7 +122,7 @@ export function beastMotion(unit, time = 0, flight = null, state = null, preview
     }
   } else {
     if (state) {
-      track(state, movement, gaze, walking, wing, time, now, striking);
+      track(state, movement, gaze, walking, time, now, striking);
       turn = state.turn;
       angle = state.body;
     } else if (Number.isFinite(gaze)) {
