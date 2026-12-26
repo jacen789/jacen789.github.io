@@ -53,6 +53,9 @@ function flyLaneStone(world, stone, step) {
     const result = damageMech(world, victim, stone.dmg, null, '被举父掷石击倒', {
       ownerTeam, dmgSource: 'env', fieldSource: 'minion', color,
     });
+    if (world.practice?.firstStone === stone) {
+      world.practice.stoneHit = { victim, blocked: result.blocked };
+    }
     if (result.blocked) return { blockedBy: victim };
   } else {
     world.destroyDecoy(world.decoys.indexOf(victim), color);

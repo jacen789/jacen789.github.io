@@ -97,6 +97,7 @@ export function setPracticeFrame(world, tower) {
   if (!lesson.opening) {
     const box = lesson.opening = { x: local.x, y: local.y, left: 0, right: 0, top: 0 };
     const units = [...world.mechs, lesson.camp];
+    if (lesson.scene === 'skip') units.push(...world.minions);
     if (lesson.scene === 'siege' || lesson.scene === 'defense') units.push(tower);
     for (const unit of units) {
       if (!unit) continue;

@@ -21,10 +21,24 @@ const scenes = {
   river: { title: '弱水试招', hint: '拖动对手调整站位', next: 'siege', action: '练推塔' },
   siege: { title: '推塔试招', hint: '等白甲蛫先入塔', next: 'defense', action: '练守塔' },
   defense: { title: '守塔试招', hint: '移动开练 · 躲猎影', next: 'jungle', action: '练打野' },
+  skip: { title: '弱水首投', hint: '横移 · 留意队友', action: '换土坡' },
   jungle: { next: 'fang', action: '练夺牙' },
   fang: { title: '夺牙试招', hint: '打穷奇 · 可拖敌入圈', next: 'portal', action: '练传送' },
   portal: { title: '云门试招', hint: '点传送 · 路过不触发', next: 'river', action: '回河道' },
 };
+
+// Follow only the stone that was in the air at the start. A second
+// throw, healing spell or unrelated hit cannot change the first result.
+export function firstThrowHint(world, pilot) {
+  const { firstStone: shot, stoneHit } = world.practice;
+  if (world.barrageArrows.includes(shot)) return shot.skipped ? '弹起来了' : '';
+  if (stoneHit?.blocked) return '护盾挡住飞石';
+  if (stoneHit?.victim === pilot) return shot.skipped ? '水漂 · 你被击中' : '你被击中';
+  if (stoneHit) return shot.skipped ? '水漂 · 击中队友' : '队友接下飞石';
+  if (shot.dist + .01 < shot.maxRange) return '飞石被截住';
+  if (shot.skipped) return '水漂 · 两人都躲开';
+  return '落地 · 没再弹起';
+}
 
 function openingHunt(camp, pilot) {
   if (camp.kind === 'earth_boar') return pilot.ownSkill === 'stone' ? '躲开拱土再归山' : '引它拱土 · 盖住弱水';
@@ -128,7 +142,8 @@ export class TrainingGround {
   }
 
   switchScene() {
-    this.settings.scene = scenes[this.settings.scene].next;
+    if (this.settings.scene === 'skip') this.settings.bank = !this.settings.bank;
+    else this.settings.scene = scenes[this.settings.scene].next;
     this.settings.campKind = undefined;
     this.reset();
   }
@@ -138,7 +153,9 @@ export class TrainingGround {
     const { app, settings } = this;
     this.world = app.world = createPracticeWorld(settings);
     this.world.setCameraMode(this.menu.cameraMode);
-    const scene = scenes[settings.scene];
+    const scene = settings.scene === 'skip' && settings.bank
+      ? { title: '土坡首投', hint: '横移 · 试狸力土坡', action: '换弱水' }
+      : scenes[settings.scene];
     const defending = settings.scene === 'defense';
     const lane = defending || settings.scene === 'siege' ? 'mid' : settings.scene === 'fang' ? 'bottom' : null;
     const towerTeam = defending ? settings.team : 1 - settings.team;
@@ -309,7 +326,9 @@ export class TrainingGround {
     placePracticeTarget(this.world, unit, origin.x + x * sx, origin.y + y * sy);
     const { camp } = this;
     const pilot = this.world.getLocalMech();
-    if (unit.team === pilot.team) {
+    if (this.world.practice.firstStone) {
+      this.help.textContent = firstThrowHint(this.world, pilot) || '挪开队友再横移';
+    } else if (unit.team === pilot.team) {
       const r = getSkillAimSpec(pilot, 1, this.world).teamRadius;
       const inReach = Math.hypot(pilot.x - unit.x, pilot.y - unit.y) <= r;
       if (pilot.ownSkill !== 'greed') this.help.textContent = !inReach ? '队友离开范围' :
@@ -415,6 +434,11 @@ export class TrainingGround {
   }
 
   feedback(pilot) {
+    if (this.world.practice.firstStone) {
+      const note = firstThrowHint(this.world, pilot);
+      if (note && this.help.textContent !== note) this.help.textContent = note;
+      return;
+    }
     if (this.world.practice.scene === 'portal') {
       const door = portalAt(this.world, pilot);
       const note = !door ? '走进门边的光圈' :
@@ -494,7 +518,7 @@ export class TrainingGround {
       const camp = this.camp;
       if (camp?.alive && (camp.aggroTargetId || camp.strike || camp.aoeWindup > 0 ||
           camp.pushTime > 0 || Math.hypot(camp.x - camp.homeX, camp.y - camp.homeY) > .25)) this.resume(.3);
-      if (world.portals[0]?.cd > 0 || world.zones.some(z => z.team === -1)) this.resume(.2);
+      if (world.portals[0]?.cd > 0 || (!world.practice.firstStone && world.zones.some(z => z.team === -1))) this.resume(.2);
       if (world.practice.scene === 'defense' && (world.mechs[1].sniperTimer > 0 || world.swoops.length)) this.resume(.3);
       if ((this.tower && !this.tower.destroyed && world.minions.length) || this.camp?.dropTime > 0) this.resume(1);
       if (pilot.dead || (!this.tower && world.mechs.some(m => m.dead))) {

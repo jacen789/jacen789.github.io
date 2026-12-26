@@ -5,8 +5,10 @@ import { clamp } from '../core/math.js';
 import { holdsGround, resolveObstacleCollision, resolveStructureCollision, teamPoint } from '../core/valley.js';
 import { spawnPortals } from './world-events.js';
 import { performBasicAttack } from './basic-attack.js';
-import { deployFormation } from './minions.js';
-import { getTeamBase, getTeamTurret, initArenaNeutrals, initArenaStructures } from './objectives.js';
+import { deployFormation, stepLane } from './minions.js';
+import { damageMech } from './damage.js';
+import { wildFootprint } from './wild-hunt.js';
+import { damageStructure, getTeamBase, getTeamTurret, initArenaNeutrals, initArenaStructures } from './objectives.js';
 import { fireBarrageSalvo } from './projectiles.js';
 import { syncMechMaxHp } from './progression.js';
 import { activateHeroSkill } from './skills.js';
@@ -26,7 +28,7 @@ const campApproaches = {
 
 // Rehearse a real river fight without a second set of skill/target rules.
 // Rotate the whole crossing for red. Avoid mirroring the selected beast on a dummy.
-export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', campKind = 'blue_buff' }) {
+export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', campKind = 'blue_buff', bank = false }) {
   const world = new SimulationWorld({ random: createMulberry32(28) });
   world.practice = { scene };
   world.state = 'playing';
@@ -121,6 +123,20 @@ export function createPracticeWorld({ heroIdx, team, coreMod, scene = 'river', c
     return world;
   }
   const atFord = (index, enemy, dx, dy) => addUnit(index, enemy, WORLD_W / 2 + dx, WORLD_H / 2 + dy);
+  if (scene === 'skip') {
+    // One surviving thrower on the normal mid lane. Stop on release so
+    // the first step, even on a slow phone, belongs to the player.
+    const pilot = addUnit(heroIdx, false, WORLD_W / 2, WORLD_H / 2, -Math.PI / 4);
+    const enemy = 1 - team;
+    world.wave = 1;
+    deployFormation(world, enemy, laneProjection(pilot, 'mid', enemy).along - 110);
+    world.minions = world.minions.filter(unit => unit.ranged);
+    atFord(other('shield', 'pulse'), false, -72, 89);
+    if (bank) world.zones.push(wildFootprint('earth_boar', 'practice', pilot));
+    stepLane(world, 0, damageMech, damageStructure);
+    world.practice.firstStone = world.barrageArrows[0];
+    return world;
+  }
   const role = HERO_ROSTER[heroIdx].skill;
   // The dragon can push from this bank with or without laying water.
   if (role === 'frost') atFord(heroIdx, false, -6, 20);

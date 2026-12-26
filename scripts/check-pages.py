@@ -240,20 +240,31 @@ def check_guide(page, touch):
     press(page, '#practice-close', touch)
     page.locator('#practice').wait_for(state='hidden')
     camps = ['blue_buff', 'red_buff', 'flood_ape', 'earth_boar', 'tyrant', 'overlord']
-    trials = [('lane', 'siege'), ('lane', 'defense'), *[('wild', kind) for kind in camps],
+    trials = [('lane', 'siege'), ('lane', 'defense'), ('lane', 'skip'), *[('wild', kind) for kind in camps],
               ('wild', 'fang'), ('terrain', 'portal')]
     for tab, key in trials:
         press(page, '#guide-btn', touch)
         press(page, '#manual-' + tab, touch)
         scene = 'jungle' if key in camps else key
         trial = f'[data-camp="{key}"]' if key in camps else f'[data-trial="{key}"]'
-        if scene in ('fang', 'defense', 'jungle'):
+        if scene in ('fang', 'defense', 'skip', 'jungle'):
             page.locator(trial).scroll_into_view_if_needed()
         check_hit(page, trial)
         press(page, trial, touch)
         page.wait_for_function(APP + f'.practice?.world?.practice.scene === "{scene}"')
         pilot = APP + '.world.getLocalMech()'
         assert page.evaluate(pilot + '.heroIdx') == 12
+        if scene == 'skip':
+            practice = APP + '.world.practice'
+            assert page.evaluate(practice + '.firstStone.dist') == 0
+            assert page.locator('#practice-scene').inner_text() == '换土坡'
+            press(page, '#practice-scene', touch)
+            assert page.locator('#practice-title').inner_text() == '土坡首投'
+            press(page, '#practice-reset', touch)
+            assert page.locator('#practice-scene').inner_text() == '换弱水'
+            assert page.evaluate(practice + '.firstStone.dist') == 0
+            press(page, '#practice-scene', touch)
+            assert page.locator('#practice-title').inner_text() == '弱水首投'
         if scene == 'jungle':
             camp = APP + '.practice.camp'
             assert page.evaluate(camp + '.kind') == key
