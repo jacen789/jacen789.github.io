@@ -265,11 +265,11 @@ export class GameRenderer {
     this.targets.length = 0;
     const scale = lw / this.cssWidth;
     const cssScale = zoom / scale;
-    const { bounds = [], map, notice, pads, cancel } = viewState.hudLayout || {};
+    const { bounds = [], map, notice, status, pads, cancel } = viewState.hudLayout || {};
     const stick = stickBounds(viewState.hudLayout, viewState.joyOrigin);
     const uiScale = Math.max(1, scale);
     const panel = layoutStatusPanel(this._statusPanel,
-      world, local, map || this.minimapRect, stick?.y ?? lh - 126 * uiScale, uiScale);
+      world, local, status || map || this.minimapRect, stick?.y ?? lh - 126 * uiScale, uiScale);
     // Drills have a single live prompt in the score slot.
     const banner = !world.practice && world.banner !== viewState.inlineSiege && world.banner;
     const hasNotice = !local?.dead && (banner || world._camPeek?.active);
@@ -328,7 +328,7 @@ export class GameRenderer {
     if (thumbAlerts.length) drawThumbZoneAlerts(ctx, field, myTeam, camX, camY, zoom, true, lw, lh, thumbAlerts, uiScale);
     drawMinimap(ctx, this._minimapState, field, myTeam, camLeft, camTop, viewW, viewH, viewState.topBarClearance, lw, uiScale, map, viewState.tacticalMap);
     drawStatusPanel(ctx, local, panel);
-    // Keep alerts under the score at a stable type size. The map and
+    // A brief notice sits beside the map at a stable type size. The map and
     // notice use logical units for occlusion, CSS units for drawing text.
     if (hasNotice) {
       const top = (notice?.y ?? viewState.topBarClearance ?? 0) / scale;

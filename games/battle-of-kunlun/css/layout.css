@@ -15,7 +15,7 @@
     min-height: 0;
     overflow: hidden;
     container: arena / size;
-    &[data-state="menu"] .top-bar, &[data-state="menu"] .arena-leaderboard, &[data-state="menu"] .dock-space, &[data-state="gameover"] .top-bar, &[data-state="gameover"] .arena-leaderboard, &[data-state="gameover"] .dock-space {
+    &[data-state="menu"] .top-bar, &[data-state="menu"] .arena-leaderboard, &[data-state="gameover"] .top-bar, &[data-state="gameover"] .arena-leaderboard {
       visibility: hidden;
       pointer-events: none;
     }
@@ -203,7 +203,7 @@
   margin: clamp(36px,8dvh,80px) auto clamp(20px,4dvh,44px);
   border: 3px solid #f4d89e;
   border-radius: 18px;
-  background: #142924 url(../art/valley.webp?v=178) center/cover;
+  background: #142924 url(../art/valley.webp?v=179) center/cover;
   box-shadow: 0 16px 47px #010e17b3, inset 0 0 0 5px #091b25;
 }
 .turn-map svg {
@@ -239,7 +239,7 @@
 
 /* Shared form defaults are unlayered. Restore each game's local control
    typography without changing the user’s browser zoom. */
-:where(.launch-card, .career-card, .top-actions, .battle-dock, #overlay-pause, #overlay-gameover, .arena-leaderboard) button:not(:where(.screen-mode-btn)) {
+:where(.launch-card, .career-card, .top-actions, .pilot-actions, #overlay-pause, #overlay-gameover, .arena-leaderboard) button:not(:where(.screen-mode-btn)) {
   font: revert-layer;
 }
 .top-actions .screen-mode-btn {

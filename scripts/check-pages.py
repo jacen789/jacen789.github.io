@@ -555,7 +555,10 @@ def check_practice(page, touch):
             const r = d.renderer;
             const archer = r.targets.find(t => t.actor === d.world.mechs[1]);
             const bar = document.querySelector('.top-actions').getBoundingClientRect();
-            return archer && archer.y * d.canvas.getBoundingClientRect().height / r.logicalH > bar.bottom + 8;
+            const view = d.canvas.getBoundingClientRect();
+            const action = document.querySelector('#btn-recover').getBoundingClientRect();
+            return archer && archer.y * view.height / r.logicalH > bar.bottom + 8
+                && archer.x * view.width / r.logicalW < action.left - 10;
         }''')
         resize(page, 844, 390)
     assert page.locator('#practice-scene').inner_text() == '练打野'
@@ -665,9 +668,10 @@ def check_fullscreen(page, touch):
 
 def check_landscape_hud(page, *, auto):
     """Keep combat clear during manual play and when the AI controls appear."""
-    for width, height in [(480, 320), (568, 320), (640, 360), (844, 390)]:
+    for width, height in [(480, 270), (480, 320), (568, 320), (640, 360), (844, 390)]:
         resize(page, width, height)
         for selector in ['#hud-strip', '#btn-pause', '#btn-recover', '#btn-skill-1',
+                         '#btn-skill-2', '#btn-phase', '#btn-attack', '#btn-ai',
                          *(['#btn-ai-stance', '#btn-ai-takeover'] if auto else ['#assist-hint'])]:
             check_hit(page, selector)
             box = visible_box(page, selector)
@@ -677,9 +681,15 @@ def check_landscape_hud(page, *, auto):
             const score = box('#hud-strip'), controls = box('.top-actions');
             const dock = box('.battle-dock'), map = box('#minimap-space');
             const r = window.__BATTLE_OF_KUNLUN__.renderer, m = r.minimapRect;
-            return score.bottom <= 48 && controls.bottom <= 48 && dock.top >= innerHeight - 48
-                && score.left >= map.right && score.right <= controls.left
-                && dock.right <= box('#btn-recover').left && dock.left >= box('#joy-idle-guide').right
+            const stick = box('#joy-idle-guide'), actions = box('.pilot-actions');
+            const pads = Array.from(document.querySelectorAll('.skill-pad'), el => el.getBoundingClientRect());
+            const right = Math.min(actions.left, controls.left, ...pads.map(p => p.left));
+            const left = Math.max(map.right, dock.right, score.right, stick.right);
+            const clear = (a, b) => a.left >= b.right || a.right <= b.left || a.top >= b.bottom || a.bottom <= b.top;
+            return map.bottom <= score.top && score.bottom <= dock.top && dock.bottom <= stick.top
+                && controls.bottom <= 96 && controls.right >= innerWidth - 12
+                && right - left >= Math.min(innerHeight * .89, innerWidth * .43)
+                && pads.every(p => clear(p, controls) && clear(p, actions))
                 && Math.abs(m.x * innerWidth / r.logicalW - map.left) < 1
                 && Math.abs(m.w * innerWidth / r.logicalW - map.width) < 1
                 && ['#hud-clock', '#hud-objective', '#hud-team-score', '#hud-hp-text', '.hud-base-val'].every(s => {

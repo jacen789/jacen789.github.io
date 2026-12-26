@@ -266,7 +266,7 @@ export function bindViewportObservers(app) {
     app._resizeObserver = new ResizeObserver(() => app.fitCanvasFrame());
     app._resizeObserver.observe(canvasSlot);
     if (gameLayout) app._resizeObserver.observe(gameLayout);
-    for (const element of document.querySelectorAll('.top-bar, #minimap-space, #hud-strip, #practice, .top-actions, .dock-space, .battle-dock, #hud-kill-feed, #btn-portal')) {
+    for (const element of document.querySelectorAll('.top-bar, #minimap-space, #hud-strip, #practice, .top-actions, .pilot-actions, .battle-dock, .mobile-right, #hud-kill-feed, #btn-portal')) {
       app._resizeObserver.observe(element, { box: 'border-box' });
     }
   }
@@ -315,17 +315,36 @@ export function measureTopBarClearance(app) {
   const map = box(bar.querySelector('#minimap-space'));
   const score = box(bar.querySelector(app.practice ? '#practice' : '#hud-strip'));
   if (app.hud) app.hud.objectiveVisible = Boolean(box(app.hud.elGoal?.parentElement));
-  const notice = score && {
-    x: score.x, y: score.y + score.h, h: 22 * sy,
-    w: Math.max(score.w, Math.min(234, rect.width * 0.32) * sx),
+  const dock = box(bar.querySelector('.battle-dock'));
+  const status = dock && map && { ...dock, top: map.y };
+  const feed = box(app.hud?.elKillFeed);
+  const notice = map && score && {
+    x: Math.max(map.x + map.w, score.x + score.w) + 4 * sx,
+    y: map.y, h: 22 * sy, w: Math.min(198, Math.max(118, rect.width * .21)) * sx,
   };
   const pads = Array.from(shell.querySelectorAll('.skill-pad'), box).filter(Boolean);
-  const bounds = [score, box(bar.querySelector('.top-actions')), box(shell.querySelector('.battle-dock')),
-    box(shell.querySelector('#btn-portal')), box(app.hud?.elKillFeed),
+  const toolbar = box(bar.querySelector('.top-actions'));
+  const buttons = box(bar.querySelector('.pilot-actions'));
+  const bounds = [score, toolbar, dock, buttons,
+    box(shell.querySelector('#btn-portal')), feed,
     ...pads].filter(Boolean);
   const stick = box(shell.querySelector('#joy-idle-guide'));
+  // Reserve both ends of a long horizontal aim. Measure only on a
+  // layout change so the camera never reads DOM rectangles in a frame.
+  if (app.world && map && score) {
+    const width = app.world._viewLogicalW;
+    const left = Math.max(map.x + map.w, score.x + score.w, stick ? stick.x + stick.w : 0);
+    let right = toolbar?.x ?? width;
+    for (const pad of pads) right = Math.min(right, pad.x);
+    if (buttons) right = Math.min(right, buttons.x);
+    const inset = Math.min(22 * sx, width * .036);
+    app.world._aimWindow = {
+      left: Math.min(.35, (left + inset) / width),
+      right: Math.max(.57, (right - inset) / width),
+    };
+  }
   app._hudLayout = {
-    map, notice, bounds, stick, pads, cancel: box(app.input?.cancelZone),
+    map, notice, status, bounds, stick, pads, cancel: box(app.input?.cancelZone),
     stickArea: box(app.input?.joyPad), movingStick: box(app.input?.joyBase),
   };
   app._topBarClearance = Math.round(notice?.y || 124);

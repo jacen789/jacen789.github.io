@@ -24,7 +24,9 @@
     right: var(--edge-right);
     bottom: var(--edge-bottom);
     width: 296px;
-    height: 244px;
+    /* Bottom-aligned controls keep their positions. Expose inset changes
+       to the layout observer even without a viewport resize. */
+    height: calc(244px + var(--edge-bottom));
     display: block;
     pointer-events: none;
   }
@@ -487,7 +489,7 @@
     }
     .mobile-right {
       width: 246px;
-      height: 204px;
+      height: calc(204px + var(--edge-bottom));
     }
     .phase-btn.attack-btn { width: 62px; height: 62px; }
     .aa-combo-pip { width: 7px; height: 3px; }
@@ -495,8 +497,8 @@
     .phase-btn.tactical-btn { width: 58px; height: 58px; }
     .skill-cancel-zone {
       /* Clear the menu above and leave the first part of every drag free. */
-      right: 72px;
-      bottom: min(224px, 100cqh - var(--edge-bottom) - env(safe-area-inset-top) - 100px);
+      right: 114px;
+      bottom: min(224px, 100cqh - var(--edge-bottom) - var(--edge-top) - 146px);
       width: 48px;
       height: 48px;
       & .cancel-x { font-size: 15px; }
@@ -548,7 +550,7 @@
   .app-shell.touch-aiming .phase-btn:not(.aiming):not(.pressed) { opacity: .2 }
   .app-shell.touch-aiming .joy-idle-guide { opacity: .12 }
   .app-shell.touch-peeking .mobile-side { opacity: .16 }
-  .app-shell:is(.touch-peeking, .touch-aiming) .battle-dock button { opacity: .42 }
+  .app-shell:is(.touch-peeking, .touch-aiming) .pilot-actions button { opacity: .42 }
   @media (pointer: coarse) { #btn-portal small { display: none } }
   .app-shell.touch-aiming #btn-portal { visibility: hidden }
   .app-shell:is(.touch-peeking, .touch-aiming) .hud-hero-bar:not(.low-hp) { opacity: .8 }
@@ -565,7 +567,12 @@
     .mobile-right .skill-slot-q { right: 94px; bottom: 5px }
     .mobile-right .skill-slot-recover { bottom: 6px }
   }
-  @media (max-width: 559px) {
+  @media (max-width: 680px) and (min-width: 450px) {
+    .mobile-right .skill-slot-recover { bottom: 137px; right: 88px }
+    #btn-portal { bottom: 67px; right: 145px }
+  }
+  @media (max-width: 559px), (max-height: 314px) {
+    .mobile-right .skill-slot-recover { bottom: 123px; right: 77px }
     #btn-portal { right: 130px; width: 48px }
     .mobile-right .skill-slot-q { right: 76px }
     .mobile-right .skill-slot-e { right: 72px; bottom: 64px }
@@ -574,21 +581,29 @@
     .skill-slot-f .phase-btn { width: 58px; height: 58px }
     .phase-btn.tactical-btn { width: 52px; height: 52px }
   }
-  @media (max-width: 449px) {
-    .skill-cancel-zone { right: 0 }
-    #btn-portal { right: 0; bottom: 158px }
-    .mobile-right .skill-slot-recover { bottom: 66px }
-    .mobile-right .skill-slot-e { right: 75px; bottom: 118px }
-    .mobile-right .skill-slot-f { bottom: 92px }
+  @media (max-height: 359px) {
+    .skill-cancel-zone { right: 162px; bottom: calc(100cqh - var(--edge-bottom) - var(--edge-top) - 99px) }
+  }
+  /* Leave the centre clear under short browser chrome. */
+  @media (max-height: 314px) {
+    .mobile-right .skill-slot-q { bottom: 3px }
+    .mobile-right .skill-slot-e { bottom: 55px; right: 76px }
+    .mobile-right .skill-slot-recover { right: 77px; bottom: 107px }
+    .phase-btn.tactical-btn { width: 48px; height: 48px }
+    .mobile-right .skill-slot-f { bottom: 82px }
+    #btn-portal { right: 131px; bottom: 60px }
+  }
+  @media (max-width: 449px), (max-height: 265px) {
+    .mobile-right .skill-slot-q, .mobile-right .skill-slot-e { right: 61px }
+    .mobile-right .skill-slot-f, .mobile-right .skill-slot-e { bottom: 65px }
+    .mobile-right .skill-slot-f, .mobile-right .skill-slot-aa { right: 0 }
+    .phase-btn.attack-btn, .skill-slot-f .phase-btn { width: 54px; height: 54px }
+    #btn-portal, .mobile-right .skill-slot-recover { right: 118px }
+    #btn-portal { bottom: 66px }
+    .mobile-right .skill-slot-recover { bottom: 7px }
+    .skill-cancel-zone { right: 151px; bottom: calc(100cqh - var(--edge-top) - var(--edge-bottom) - 57px) }
   }
   @media (max-width: 379px) {
-    .mobile-right .skill-slot-q, .mobile-right .skill-slot-e { right: 58px }
-    #btn-portal { bottom: 125px }
-    .mobile-right .skill-slot-f { right: 0; bottom: 66px }
-    .mobile-right .skill-slot-aa { right: 0 }
-    .phase-btn.attack-btn, .skill-slot-f .phase-btn { width: 54px; height: 54px }
-    .mobile-right .skill-slot-recover { bottom: 60px }
-    .mobile-right .skill-slot-e { bottom: 109px }
     .joy-guide-center { display: none }
   }
   .mobile-right .phase-btn {

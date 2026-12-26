@@ -18,6 +18,8 @@ import {
 } from '../js/core/constants.js';
 import { GROUND_SCALE, viewSign } from '../js/core/valley.js';
 import { raycastWallHit } from '../js/core/math.js';
+import { createPracticeWorld } from '../js/engine/practice.js';
+import { setPracticeFrame } from '../js/engine/world-camera.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { getSkillAimSpec } from '../js/engine/skills.js';
 import { performBasicAttack } from '../js/engine/basic-attack.js';
@@ -335,6 +337,50 @@ test('aiming in either view fits the pilot and the shot without pulling back for
         for (let frame = 0; frame < 72; frame++) world.updateCamera(1 / 60);
         assert.ok(Math.abs(world.camZoom - start) < .003);
         assert.ok(Math.abs(world.camX - m.x) < 2);
+      }
+    }
+  }
+});
+
+test('a long cast in either direction fits between the measured side controls in both team views', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    const sign = viewSign(team);
+    const world = new SimulationWorld();
+    const m = world.startSolo({ heroIdx: 1, team, assist: false });
+    m.x = m.y = 1800;
+    world._viewLogicalW = 1600;
+    world._aimWindow = { left: .275, right: .64 };
+    for (const angle of [0, Math.PI]) {
+      world.snapCameraToLocal();
+      world.setCameraSkillAim({ slot: 2, range: 760, angle, manual: true });
+      for (let frame = 0; frame < 23; frame++) world.updateCamera(1 / 60);
+      for (const point of [m.x, m.x + Math.cos(angle) * 760]) {
+        const x = .5 + sign * (point - world.camX) * world.camZoom / world._viewLogicalW;
+        assert.ok(x > .26 && x < .655, 'both ends stay inside the gutters');
+      }
+      world.setCameraSkillAim(null);
+      for (let frame = 0; frame < 64; frame++) world.updateCamera(1 / 60);
+      assert.ok(Math.abs(world.camZoom - 1.28) < .005);
+    }
+  }
+});
+
+test('short landscape lessons never open with a target behind the toolbar or ability keys', () => {
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    for (const scene of ['river', 'siege', 'defense', 'jungle', 'fang', 'portal']) {
+      const world = createPracticeWorld({ team, heroIdx: 9, coreMod: 0, scene });
+      const tower = world.structures.find(t => t.team === (scene === 'defense' ? team : 1 - team)
+        && t.lane === 'mid' && t.role === 'outer');
+      world._viewLogicalW = 1600;
+      world._aimWindow = { left: .275, right: .64 };
+      setPracticeFrame(world, tower);
+      world.snapCameraToLocal();
+      for (const unit of [...world.mechs, world.practice.camp]) {
+        if (!unit) continue;
+        const x = .5 + viewSign(team) * (unit.x - world.camX) * world.camZoom / world._viewLogicalW;
+        const y = .5 + viewSign(team) * (unit.y - world.camY) * world.camZoom * GROUND_SCALE / CANVAS_H;
+        assert.ok(x >= .274 && x <= .641, scene);
+        assert.ok(y > .19 && y < .88, scene);
       }
     }
   }
@@ -738,6 +784,17 @@ test('several effect clocks fit between the map and joystick without spilling in
   drawStatusPanel(ctx, local, panel);
   assert.equal(fillTextCalls.length, 14);
   assert.equal(layoutStatusPanel(scratch, world, {}, map, 214, 1), null);
+});
+
+test('crowded side effects keep the imminent wound and a count in the last free row', () => {
+  const map = { x: 8, y: 135, w: 110, h: 37, top: 6 };
+  const local = { woundTimer: 1, recoverTimer: 2, shieldTimer: 2, tyrantBuffTimer: 2, blueBuffTimer: 16 };
+  const panel = layoutStatusPanel({ effects: [] }, { state: 'playing' }, local, map, 202, 1);
+  const { ctx, fillTextCalls } = createFakeCtx();
+  drawStatusPanel(ctx, local, panel);
+  assert.equal(panel.rows, 1);
+  assert.deepEqual(fillTextCalls.map(c => c.txt), ['重伤', '1.0s', '+4']);
+  assert.ok(panel.y + panel.h <= 202 && panel.x + panel.w <= 118);
 });
 
 test('visitors see the threat and one way out in the existing single-line respawn panel', () => {

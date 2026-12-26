@@ -32,22 +32,32 @@ export function layoutStatusPanel(panel, world, local, map, lowerEdge, scale) {
   panel.x = map.x;
   panel.y = map.y + map.h + 4 * scale;
   panel.scale = scale;
+  panel.more = 0;
   if (local.dead) {
     panel.w = 204 * scale;
     panel.h = (local.deathBreakdown?.total > 0 ? 76 : 30) * scale;
+    if (map.top != null && panel.y + panel.h > lowerEdge) {
+      panel.x = map.x + map.w + 4 * scale;
+      panel.y = map.top;
+    }
     return panel;
   }
   for (const effect of EFFECTS) {
     if (local[effect[0]] > 0) effects.push(effect);
   }
   if (!effects.length) return null;
-  // Tighten row spacing before starting another column towards the lane.
-  const room = (lowerEdge - panel.y) / scale - 4;
+  // Stepping into the river can start several clocks at once. Never
+  // grow a row across the combat area. Show urgent effects first.
+  const room = (lowerEdge - panel.y) / scale - 2;
+  if (map.top != null && room < 16) {
+    panel.x = map.x + map.w + 4 * scale;
+    panel.y = map.top + 25 * scale;
+  }
   panel.rows = Math.min(effects.length, Math.max(1, Math.floor(room / 16)));
+  panel.more = effects.length - panel.rows;
   panel.step = clamp(room / panel.rows, 16, 21);
   panel.columnWidth = clamp(map.w / scale, 84, 116);
-  const columns = Math.ceil(effects.length / panel.rows);
-  panel.w = (columns * (panel.columnWidth + 3) - 3) * scale;
+  panel.w = panel.columnWidth * scale;
   panel.h = panel.rows * panel.step * scale;
   return panel;
 }
@@ -65,11 +75,12 @@ export function drawStatusPanel(ctx, local, panel) {
     return;
   }
   ctx.font = '650 11px system-ui, sans-serif';
-  for (let i = 0; i < effects.length; i++) {
+  for (let i = 0; i < rows; i++) {
     const [key, name, duration, color] = effects[i];
     const rem = local[key];
-    const x = Math.floor(i / rows) * (width + 3);
-    const y = i % rows * step;
+    const x = 0;
+    const y = i * step;
+    const more = i === rows - 1 ? panel.more : 0;
     ctx.fillStyle = '#071822dc';
     roundRectPath(ctx, x, y, width, step - 2, 4);
     ctx.fill();
@@ -78,9 +89,13 @@ export function drawStatusPanel(ctx, local, panel) {
     ctx.fillStyle = '#f0fcff';
     ctx.textAlign = 'left';
     const label = key === 'ghostTimer' ? '虚化' : key === 'shieldTimer' ? '护盾' : name;
-    ctx.fillText(label, x + 5, y + step / 2 - 2, width - 38);
+    ctx.fillText(label, x + 5, y + step / 2 - 2, width - (more ? 57 : 38));
     ctx.textAlign = 'right';
-    ctx.fillText((rem >= 10 ? Math.ceil(rem) : rem.toFixed(1)) + 's', x + width - 5, y + step / 2 - 2);
+    ctx.fillText((rem >= 10 ? Math.ceil(rem) : rem.toFixed(1)) + 's', width - (more ? 25 : 5), y + step / 2 - 2);
+    if (more) {
+      ctx.fillStyle = '#f9d99b';
+      ctx.fillText('+' + more, width - 4, y + step / 2 - 2);
+    }
   }
   ctx.restore();
 }

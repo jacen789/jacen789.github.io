@@ -227,6 +227,7 @@ export class BattleOfKunlunApp {
   fitCanvasFrame() {
     this.renderer.syncDpr();
     this.updateTopBarClearance();
+    this.practice?.fitOpening();
   }
 
   updateTopBarClearance() { return measureTopBarClearance(this); }
@@ -595,7 +596,7 @@ export class BattleOfKunlunApp {
     const nextId = this.world.cycleCameraMode?.() || DEFAULT_CAMERA_MODE;
     if (this.practice) {
       this.practice.menu.setCameraMode(nextId);
-      this.practice.cameraTime = 1.5;
+      this.practice.fitOpening();
     } else {
       this._savePreferences();
     }

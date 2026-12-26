@@ -1,5 +1,5 @@
-/* Map, score and notices share the upper left. Thin visible panels sit
-   inside larger transparent hit areas, away from the lane and aiming line. */
+/* Keep the vertical centre open. Read the map and vitals on the left,
+   change battle controls on the right, and keep both thumbs down low. */
 @layer components {
   .app-shell {
     --stick-size: 112px;
@@ -8,7 +8,11 @@
     --edge-left: max(8px, env(safe-area-inset-left));
     --edge-right: max(8px, env(safe-area-inset-right));
     --edge-bottom: max(3px, env(safe-area-inset-bottom));
-    --hud-surface: #071b24df;
+    --hud-surface: #061e29e6;
+    --map-size: clamp(66px, min(16vw, 28vh), 158px);
+    --map-size: clamp(64px, min(17vw, 29dvh, 100dvh - var(--edge-top) - var(--edge-bottom) - var(--stick-size) - 126px), 158px);
+    --ledger-width: max(110px, var(--map-size));
+    --action-width: 96px;
     --hud-line: #f5df9e59;
     overflow: clip;
   }
@@ -18,35 +22,35 @@
     padding-top: var(--edge-top);
     left: var(--edge-left);
     right: var(--edge-right);
-    height: calc(44px + var(--edge-top));
     display: flex;
+    flex-direction: column;
     align-items: flex-start;
-    gap: clamp(5px, .85cqw, 12px);
+    gap: 3px;
     z-index: var(--z-topbar);
     pointer-events: none;
   }
   #minimap-space {
     flex: none;
-    width: clamp(78px, min(15.8cqw, 28cqh), 158px);
+    width: var(--map-size);
     aspect-ratio: 1;
-    margin-top: 5px;
+    margin-top: 3px;
   }
   .score-cluster {
     position: relative;
     container: score / inline-size;
-    width: clamp(166px, 21cqw, 204px);
+    width: var(--ledger-width);
     min-width: 0;
   }
   .hud-strip {
     position: relative;
     display: grid;
-    grid-template-columns: minmax(0, 1fr) 68px;
-    grid-template-rows: 16px 13px;
-    column-gap: 6px;
+    grid-template-columns: minmax(0, 1fr) 37px;
+    grid-template-rows: 16px 13px auto;
+    gap: 1px 4px;
     align-content: center;
     align-items: center;
-    min-height: 44px;
-    padding: 0 7px;
+    min-height: 54px;
+    padding: 4px 5px;
     border-radius: 9px;
     cursor: pointer;
     pointer-events: auto;
@@ -58,15 +62,20 @@
   }
   .app-shell:not([data-practice]) .practice-only,
   .app-shell[data-practice] :is(#hud-strip, #hud-kill-feed, #btn-ai, #btn-pause, #arena-settings) { display: none }
-  #practice { pointer-events: none; cursor: default }
-  #practice > * { grid-column: 1 / -1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
-  #practice strong { color: #ffe3a3; font-size: 13px; line-height: 16px }
-  #practice small { margin-left: 8px; color: #9ceadf; font-size: 11px }
-  #practice-help { font-size: 11px; line-height: 13px; color: #e2f1f6 }
-  .hud-strip::before, .top-actions::before, .battle-dock button::before {
+  #practice {
+    cursor: default;
+    pointer-events: none;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 16px auto;
+    min-height: 54px;
+  }
+  #practice strong { color: #ffe3a3; font-size: 12px; line-height: 16px; white-space: nowrap }
+  #practice small { margin-left: 5px; color: #9ceadf; font-size: 10.5px }
+  #practice-help { font-size: 11px; line-height: 14px; color: #e2f1f6; text-wrap: balance }
+  .hud-strip::before, .pilot-actions button::before {
     content: "";
     position: absolute;
-    inset: 4px 0;
+    inset: 0;
     z-index: -1;
     background: var(--hud-surface);
     border: 1px solid var(--hud-line);
@@ -74,35 +83,37 @@
     box-shadow: 0 2px 6px #04171f42;
     pointer-events: none;
   }
+  .pilot-actions button::before { inset: 3px 0 }
   .hud-strip:active::before, .hud-strip:focus-visible::before { border-color: #efcf83 }
   #hud-team-score {
     font: 800 14px/16px var(--fx-font-sans);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
+    grid-area: 1 / 1;
+    color: transparent;
+    background-clip: text;
+    background-image: linear-gradient(90deg, #89e6ff 39%, #eee5c8 45% 55%, #ffa49a 61%);
   }
-  #hud-team-score::before, #hud-team-score::after {
-    content: "我方";
-    color: #82e1ff;
-    font-size: 11px;
-    margin-right: 5px;
+  #hud-team-score.long-score { font-size: 11.5px; letter-spacing: -.25px }
+  @media (forced-colors: active) { #hud-team-score { color: CanvasText } }
+  #hud-clock {
+    grid-area: 1 / 2;
+    color: #d1dfe4;
+    font: 600 11.5px/15px var(--fx-font-sans);
+    font-variant-numeric: tabular-nums;
+    border-left: 1px solid #e8d89742;
+    text-align: right;
   }
-  #hud-team-score::after { content: "敌方"; color: #ff998d; margin: 0 0 0 5px }
-  #hud-team-score.long-score::before, #hud-team-score.long-score::after { content: none }
-  .sub-val {
-    grid-area: 1 / 2 / 3;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    border-left: 1px solid #e8d89740;
-    padding-left: 4px;
-    color: #ffda8b;
-    font: 600 11px/14px var(--fx-font-sans);
+  #hud-objective {
+    grid-area: 3 / 1 / 4 / -1;
+    font: 650 11.5px/15px var(--fx-font-sans);
+    color: #ffe2a5;
     white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
-  #hud-clock { color: #ecf5f7; font-size: 12px; font-variant-numeric: tabular-nums }
-  #hud-clock:has(+ #hud-objective:empty) { font-size: 14px; line-height: 28px }
-  #hud-objective { color: inherit; overflow: hidden; text-overflow: ellipsis }
   #hud-objective.urgent { color: #ffaba3; font-weight: 800 }
-  .hud-base-row { display: flex; gap: 4px; min-width: 0 }
+  .hud-base-row { grid-area: 2 / 1 / 3 / -1; display: flex; gap: 4px; min-width: 0 }
   .hud-base-bar {
     position: relative;
     flex: 1 1 0;
@@ -175,35 +186,50 @@
     }
   }
   .top-actions {
-    position: relative;
-    display: flex;
+    position: absolute;
+    top: calc(var(--edge-top) + 2px);
+    right: 0;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: 44px;
     align-items: center;
-    flex: none;
-    margin-left: auto;
+    width: var(--action-width);
     isolation: isolate;
-    border-radius: 20px;
+    border-radius: 13px;
     pointer-events: auto;
     color: #f7edce;
   }
   .top-actions .icon-btn, .top-actions .screen-mode-btn {
     min-width: 44px;
     min-height: 44px;
-    padding: 0 8px;
-    font: 650 14px/1 var(--fx-font-sans);
+    padding: 0 3px;
+    font: 650 13px/1 var(--fx-font-sans);
   }
   .top-actions > .icon-btn, .top-actions summary.icon-btn, .top-actions .screen-mode-btn {
     border: solid transparent;
-    border-width: 6px 2px;
-    border-radius: 25px;
+    border-width: 5px;
+    border-radius: 15px;
     color: inherit;
-    background: transparent padding-box;
+    background: #071c24cb padding-box;
+    text-shadow: 0 1px 3px #031c22;
   }
   .top-actions summary.icon-btn, .top-actions .screen-mode-btn { font-size: 17px }
-  .top-actions .screen-mode-btn--exit { font-size: 12px; color: #99e4ff; padding-inline: 5px }
-  .top-actions :is(.icon-btn, .screen-mode-btn):is(:hover, :focus-visible) { background-color: #6db8ff29 }
+  .top-actions .screen-mode-btn--exit {
+    font-size: 12px;
+    color: #99e4ff;
+    padding-inline: 1px;
+    white-space: normal;
+    line-height: 1.1;
+  }
+  .top-actions > .icon-btn .btn-label { display: none }
+  .top-actions .arena-settings summary { display: grid; place-items: center }
+  .top-actions .screen-mode-btn { justify-self: stretch; width: 100% }
+  #btn-pause { font-size: 15px }
+  .top-actions :is(.icon-btn, .screen-mode-btn):is(:hover, :focus-visible) { background-color: #18475bea }
   .top-actions #btn-ai.active {
     color: #1d170d;
     background: #f5d490 padding-box;
+    text-shadow: none;
     box-shadow: none;
     border-color: transparent;
   }
@@ -220,7 +246,7 @@
     position: static;
     & summary { list-style: none }
     & summary::-webkit-details-marker { display: none }
-    &[open] summary { color: var(--gold-hok); background-color: #f0c05a24 }
+    &[open] summary { color: var(--gold-hok); background-color: #102631ed }
   }
   .toolbar-popover {
     position: absolute;
@@ -231,7 +257,7 @@
     gap: 5px;
     padding: 8px;
     width: min(316px, 100cqw - var(--edge-left) - var(--edge-right));
-    max-height: calc(100cqh - 53px - env(safe-area-inset-top) - var(--edge-bottom));
+    max-height: calc(100cqh - 96px - var(--edge-top) - var(--edge-bottom));
     overflow: auto;
     border: 1px solid var(--gold-line);
     border-radius: 13px;
@@ -266,29 +292,18 @@
 }
 
 @layer components {
-  /* Reserve the real thumb positions on either side. A narrow screen
-     compresses the secondary labels, never a button's hit area. */
-  .dock-space {
-    --pad: calc(var(--edge-right) + var(--recover-inset) + 54px);
+  .battle-dock { width: var(--ledger-width) }
+  .pilot-actions {
     position: absolute;
-    bottom: 0;
-    padding-bottom: var(--edge-bottom);
-    left: max(var(--edge-left) + var(--stick-size) + 12px, min(50% - 180px, var(--pad)));
-    right: max(50% - 180px, var(--pad));
-    container: dock / inline-size;
-    display: flex;
-    justify-content: center;
-    pointer-events: none;
-    z-index: var(--z-hud);
-  }
-  .battle-dock, #hud-ai-status {
+    right: 0;
+    top: calc(var(--edge-top) + 91px);
     display: flex;
     align-items: center;
-    gap: 5px;
-    min-width: 0;
+    justify-content: center;
+    width: var(--action-width);
   }
-  #hud-ai-status { flex: none; gap: 3px }
-  .battle-dock button {
+  #hud-ai-status { display: flex; flex: none; gap: 3px }
+  .pilot-actions button {
     position: relative;
     isolation: isolate;
     pointer-events: auto;
@@ -296,7 +311,7 @@
     flex: none;
     min-width: 44px;
     height: 44px;
-    padding-inline: 9px;
+    padding-inline: 2px;
     background: transparent;
     color: #ffebbd;
     font: 650 12px/1.2 var(--fx-font-sans);
@@ -305,9 +320,9 @@
     border: 0;
     touch-action: manipulation;
   }
-  .battle-dock button:active::before { border-color: #ffe3a0 }
-  .battle-dock .dock-action {
-    width: 78px;
+  .pilot-actions button:active::before { border-color: #ffe3a0 }
+  .pilot-actions .dock-action {
+    width: 100%;
     display: grid;
     align-content: center;
     padding: 0;
@@ -340,9 +355,9 @@
     display: grid;
     align-content: center;
     gap: 2px;
-    width: clamp(148px, 22vw, 226px);
+    width: 100%;
     min-width: 0;
-    padding: 3px 6px;
+    padding: 3px 4px;
     border-radius: 9px;
     background: var(--hud-surface);
     border: 1px solid var(--hud-line);
@@ -409,37 +424,9 @@
 }
 
 @layer responsive {
-  @container score (width < 189px) {
-    .hud-strip { grid-template-columns: minmax(0, 1fr) 59px; column-gap: 4px; padding-inline: 5px }
-    #hud-team-score { font-size: 13px }
-    #hud-team-score::before, #hud-team-score::after { font-size: 10px }
-    #hud-team-score::before { margin-right: 3px }
-    #hud-team-score::after { margin-left: 3px }
-    .sub-val { padding-left: 3px; font-size: 10.5px }
+  @container score (width < 138px) {
+    #practice small { display: none }
     .hud-base-row { gap: 3px }
-  }
-  @container score (width < 166px) {
-    .hud-strip { grid-template-columns: minmax(0, 1fr) 54px; column-gap: 2px; padding-inline: 3px }
-    #hud-team-score::before, #hud-team-score::after { content: none }
-    .sub-val { padding: 0; font-size: 10px }
-  }
-  @container score (width < 136px) {
-    .hud-strip { grid-template-columns: minmax(0, 1fr) }
-    .sub-val, #practice small { display: none }
-  }
-  @container score (width < 86px) {
-    .shielded .hud-base-val::before { content: none }
-  }
-  @container dock (width < 245px) {
-    .battle-dock .dock-action { width: 68px }
-    .battle-dock button { padding: 0 }
-    .battle-dock { gap: 3px }
-  }
-  @container dock (width < 178px) {
-    .battle-dock .dock-action { width: 50px; font-size: 11px }
-    #assist-detail { display: none }
-    .hud-hero-bar:has(#hud-ai-reason:not([hidden])) { padding-block: 2px }
-    .hud-hero-bar { padding-inline: 1px }
   }
   @container life (width < 203px) {
     .hero-recover-tag { display: none }
@@ -461,17 +448,20 @@
   @container life (width < 78px) {
     #hud-ai-reason { white-space: normal; word-break: keep-all; font-size: 10px; line-height: 11px }
   }
-  @media (max-width: 1080px), (max-height: 620px), (pointer: coarse) {
-    .top-actions > .icon-btn .btn-label { display: none }
-    .top-actions > .icon-btn { font-size: 13px; padding-inline: 0 }
-    #btn-pause { font-size: 15px }
-  }
   @media (max-height: 620px), (max-width: 960px) {
     .app-shell { --stick-size: 90px; --recover-inset: 160px }
-    .top-actions .screen-mode-btn--exit { padding-inline: 3px; line-height: 1.15 }
+  }
+  @media (max-height: 359px) {
+    .pilot-actions {
+      top: calc(var(--edge-top) + 2px);
+      right: calc(var(--action-width) + 4px);
+      width: 52px;
+    }
+    #hud-ai-status { flex-direction: column; gap: 0 }
+    .pilot-actions .dock-action { font-size: 11px }
+    #assist-detail { display: none }
   }
   @container (width < 560px) {
-    .top-actions .screen-mode-btn--exit { max-width: 44px; white-space: normal }
     .personal-stats { font-size: 12px }
     .personal-stats small { font-size: 10px }
   }
@@ -485,12 +475,13 @@
   }
   @media (max-width: 449px) {
     .app-shell { --stick-size: 68px; --recover-inset: 75px }
-    .top-bar { gap: 3px }
-    #minimap-space { width: 64px }
+    .app-shell { --ledger-width: 104px; --action-width: 90px }
+  }
+  @media (max-height: 300px) {
+    .app-shell { --stick-size: clamp(44px, 100dvh - var(--edge-top) - var(--edge-bottom) - 174px, 74px) }
   }
   @media (max-width: 379px) {
     .app-shell { --stick-size: 50px; --recover-inset: 58px }
-    .dock-space { left: calc(var(--edge-left) + var(--stick-size) + 3px) }
-    #minimap-space { width: 59px }
+    .app-shell { --map-size: 59px }
   }
 }

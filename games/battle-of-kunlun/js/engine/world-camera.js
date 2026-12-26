@@ -86,6 +86,43 @@ function frameAxis(value, extent, size) {
 // opponent approaching from the upper bank, in either team view.
 const HEADROOM = 30 / GROUND_SCALE;
 
+// Frame the whole opening exercise once. Never track practice targets
+// as they move, and never let them change the spacing or the aim range.
+export function setPracticeFrame(world, tower) {
+  const bounds = world._aimWindow;
+  const local = world.getLocalMech();
+  const lesson = world.practice;
+  if (!lesson || !bounds || !local) return;
+  const sign = viewSign(local.team);
+  if (!lesson.opening) {
+    const box = lesson.opening = { x: local.x, y: local.y, left: 0, right: 0, top: 0 };
+    const units = [...world.mechs, lesson.camp];
+    if (lesson.scene === 'siege' || lesson.scene === 'defense') units.push(tower);
+    for (const unit of units) {
+      if (!unit) continue;
+      const x = sign * (unit.x - local.x);
+      box.left = Math.min(box.left, x);
+      box.right = Math.max(box.right, x);
+      box.top = Math.min(box.top, sign * (unit.y - local.y));
+    }
+  }
+  const box = lesson.opening;
+  const width = world._viewLogicalW || CANVAS_W;
+  const height = world._viewLogicalH || CANVAS_H;
+  const zoom = Math.min(getCameraModeConfig(world).zoomScale,
+    width * (bounds.right - bounds.left) / Math.max(1, box.right - box.left));
+  // Allow room for the names above an archer or a tall tower. The local
+  // player remains in the inner part of the screen when space permits.
+  const reach = width / zoom;
+  const across = clamp(0, box.right - (bounds.right - .5) * reach, box.left + (.5 - bounds.left) * reach);
+  const top = lesson.scene === 'defense' ? .405 : lesson.scene === 'siege' ? .325 : .245;
+  lesson.frame = {
+    zoom,
+    x: across * sign,
+    y: sign * Math.min(0, box.top + HEADROOM + (.5 - top) * height / (zoom * GROUND_SCALE)),
+  };
+}
+
 export function snapCameraToLocal(world) {
   const local = world.getLocalMech();
   if (!local) return;
@@ -94,15 +131,17 @@ export function snapCameraToLocal(world) {
   world._camLookY = 0;
   world._camBaseX = local.x;
   world._camBaseY = local.y;
-  world._camAimPanX = 0;
-  world._camAimPanY = 0;
-  const zoom = modeCfg.zoomScale;
+  const frame = world.practice?.frame;
+  world._camAimPanX = frame?.x ?? 0;
+  world._camAimPanY = frame?.y ?? 0;
+  const zoom = frame?.zoom ?? modeCfg.zoomScale;
   world.camZoom = zoom;
   const cw = world._viewLogicalW || CANVAS_W;
   const ch = world._viewLogicalH || CANVAS_H;
   const viewW = cw / zoom;
   const viewH = ch / (zoom * GROUND_SCALE);
-  frameCamera(world, local.x, local.y - viewSign(local.team) * HEADROOM, viewW, viewH);
+  frameCamera(world, local.x + world._camAimPanX,
+    local.y + world._camAimPanY - viewSign(local.team) * HEADROOM, viewW, viewH);
 }
 
 export function updateWorldCamera(world, dt) {
@@ -118,9 +157,14 @@ export function updateWorldCamera(world, dt) {
   // fits even at close range. A long vertical cast needs both endpoints.
   const dx = aimActive ? Math.cos(aim.angle) * aim.range : 0;
   const dy = aimActive ? Math.sin(aim.angle) * aim.range : 0;
-  const targetZoom = Math.min(modeCfg.zoomScale,
-    .69 * cw / Math.max(1, Math.abs(dx)), .55 * ch / Math.max(1, Math.abs(dy) * GROUND_SCALE));
-  world.camZoom += (targetZoom - world.camZoom) * (1 - Math.exp(-dt * (aimActive ? 10 : 5)));
+  const left = world._aimWindow?.left ?? .155;
+  const right = world._aimWindow?.right ?? .845;
+  const frame = !aimActive && world.practice?.frame;
+  const start = world.practice?.opening;
+  const weight = frame ? clamp(1 - Math.hypot(start.x - local.x, start.y - local.y) / 320, 0, 1) : 0;
+  const targetZoom = Math.min(weight ? modeCfg.zoomScale + weight * (frame.zoom - modeCfg.zoomScale) : modeCfg.zoomScale,
+    Math.min(.69, right - left) * cw / Math.max(1, Math.abs(dx)), .55 * ch / Math.max(1, Math.abs(dy) * GROUND_SCALE));
+  world.camZoom += (targetZoom - world.camZoom) * (1 - Math.exp(-dt * (aimActive ? 15 : 5)));
 
   const speedRatio = clamp((local.lastSpeed || 0) / Math.max(1, world.getBaseSpeedPx()), 0, 1);
   const lookDirX = speedRatio > 0.05 && Number.isFinite(local.dirX) ? local.dirX : Math.cos(local.angle);
@@ -135,9 +179,12 @@ export function updateWorldCamera(world, dt) {
   // out of the lower controls and leave extra space below a downslope shot.
   const fitW = cw / targetZoom;
   const fitH = ch / (targetZoom * GROUND_SCALE);
-  const desiredPanX = Math.sign(dx) * Math.max(0, Math.abs(dx) - .31 * fitW);
-  const desiredPanY = Math.sign(dy) * Math.max(0, Math.abs(dy) - (sign * dy > 0 ? .28 : .315) * fitH);
-  const panLerp = 1 - Math.exp(-dt * (aimActive ? 13 : 9));
+  const forward = sign * dx > 0 ? right - .5 : .5 - left;
+  const back = right - left - forward;
+  const across = clamp(Math.min(.31, forward), Math.abs(dx) / fitW - back, forward);
+  const desiredPanX = weight ? frame.x * weight : Math.sign(dx) * Math.max(0, Math.abs(dx) - across * fitW);
+  const desiredPanY = weight ? frame.y * weight : Math.sign(dy) * Math.max(0, Math.abs(dy) - (sign * dy > 0 ? .28 : .315) * fitH);
+  const panLerp = 1 - Math.exp(-dt * (aimActive ? 18 : 9));
   world._camAimPanX = (world._camAimPanX || 0) + (desiredPanX - (world._camAimPanX || 0)) * panLerp;
   world._camAimPanY = (world._camAimPanY || 0) + (desiredPanY - (world._camAimPanY || 0)) * panLerp;
 
@@ -162,7 +209,7 @@ export function updateWorldCamera(world, dt) {
 
   const targetCamX = frameAxis(world._camBaseX + world._camAimPanX, viewW, WORLD_W);
   const targetCamY = frameAxis(world._camBaseY + world._camAimPanY + offsetY, viewH, WORLD_H);
-  const camLerp = 1 - Math.exp(-dt * (aimActive ? 16 : 9));
+  const camLerp = 1 - Math.exp(-dt * (aimActive ? 21 : 9));
   const x = world._camPeek?.followX ?? world.camX;
   const y = world._camPeek?.followY ?? world.camY;
   frameCamera(world, x + (targetCamX - x) * camLerp, y + (targetCamY - y) * camLerp, viewW, viewH);

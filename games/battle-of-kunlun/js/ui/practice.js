@@ -6,6 +6,7 @@ import { CAMP_LABELS, portalAt, fangControl, inFangRing, ledByFang, pilotFeat } 
 import { getSkillAimSpec, songRelay } from '../core/skill-targeting.js';
 import { GROUND_SCALE, isOnWater, viewSign } from '../core/valley.js';
 import { castPracticeSkill, createPracticeWorld, placePracticeTarget, stoppedByRival, stopPracticePush } from '../engine/practice.js';
+import { setPracticeFrame } from '../engine/world-camera.js';
 import { clearQueuedActions } from '../engine/unit.js';
 import { OPENING_HINTS } from './battle-tips.js';
 import { artRevision } from '../render/sprites.js';
@@ -106,8 +107,15 @@ export class TrainingGround {
     this.renderer.reset(0);
     app.syncPauseUI();
     app.fitCanvasFrame();
-    this.world.snapCameraToLocal();
     this.paint();
+  }
+
+  fitOpening() {
+    setPracticeFrame(this.world, this.tower);
+    if (!this.world.simTime && !this.world._camPeek && !this.world._camSkillAim && !this.world._camAttackAim) {
+      this.world.snapCameraToLocal();
+    }
+    this.cameraTime = 1.4;
   }
 
   clearInput() {

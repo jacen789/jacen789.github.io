@@ -387,13 +387,13 @@
   }
   .hud-kill-feed {
     position: absolute;
-    top: 100%;
-    left: 0;
+    bottom: calc(100% + 3px);
+    left: calc(100% + 4px);
     display: grid;
     justify-items: start;
     gap: 3px;
     pointer-events: none;
-    width: 100%;
+    width: clamp(118px, 21vw, 198px);
   }
   .kf-name { overflow: hidden; text-overflow: ellipsis }
   .kf-vs { flex: none }
