@@ -1,5 +1,5 @@
 import { ARENA_NEUTRAL_CAMPS, HERO_ROSTER, TEAM_BLUE, TEAM_RED } from './constants.js';
-import { hiddenFrom } from './team-sight.js';
+import { hiddenFrom, rivalWitnessed, seesOffering } from './team-sight.js';
 
 // Capture the decision at the time of the hit. A later reveal, death,
 // respawn or team reassignment must never change an old entry.
@@ -44,11 +44,36 @@ export function recordHunt(world, camp, team, attacker, fang = false) {
   }
 }
 
+// A note records a witnessed action, never an inferred kill or a hidden
+// unit's route. Extra evidence can supersede the first cast in the report.
+const witnessed = new Map([
+  ['feather', 'sniper'], ['waterCatch', 'sniper'], ['slowCatch', 'sniper'],
+  ['echo', 'pulse'], ['twig', 'stone'], ['shore', 'stone'],
+]);
+
+function validNote(actor, event) {
+  return isHero(actor) && (event === 'ultimate' || witnessed.get(event) === HERO_ROSTER[actor].skill);
+}
+
+export function recordNote(world, caster, event, point = caster) {
+  const actor = caster?.heroIdx, team = caster?.team;
+  if (world.practice || !world.battleLogs || !isTeam(team) || !validNote(actor, event)) return;
+  for (const viewer of [TEAM_BLUE, TEAM_RED]) {
+    if (viewer !== team && !rivalWitnessed(world, caster, point)) continue;
+    if (event === 'twig' && !seesOffering(point, viewer)) continue;
+    const log = world.battleLogs[viewer];
+    if (log.some(row => row.kind === 'note' && row.actor === actor &&
+        row.target === event && row.team === team)) continue;
+    append(world, log, { kind: 'note', team, actor, target: event });
+  }
+}
+
 // The reliable channel only carries typed events and roster indices.
 // Never accept display text, world positions or arbitrary record fields.
 export function validBattleEntry(row, since) {
   if (!row || !isTeam(row.team) || !Number.isSafeInteger(row.at) || row.at < since) return false;
   const { kind, actor, target, badge } = row;
+  if (kind === 'note') return validNote(actor, target);
   if (kind === 'hero') {
     return isHero(target) && (isHero(actor) || (fieldNames.has(actor) && actor !== 'team') || camps.has(actor)) &&
       ['', 'first', 'shutdown', 'double', 'triple', 'quad', 'penta'].includes(badge);

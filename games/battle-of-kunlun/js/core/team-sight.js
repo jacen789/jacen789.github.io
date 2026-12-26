@@ -42,3 +42,14 @@ export function hiddenFrom(world, unit, team) {
   return unit.team !== team && (world.isMechStealthedFrom?.(unit, team) ||
     world.hasSight?.(team, unit) === false);
 }
+
+// Only information visible on both visits can be inferred from a trace.
+// A warning that has to be shown through brush is not a witness.
+export function rivalWitnessed(world, caster, point) {
+  const other = 1 - caster.team;
+  return !caster.dead && !hiddenFrom(world, caster, other) && Boolean(world.hasSight?.(other, point));
+}
+
+export function seesOffering(zone, team) {
+  return zone.twig && (zone.team === team || zone.sharedTwig !== false);
+}

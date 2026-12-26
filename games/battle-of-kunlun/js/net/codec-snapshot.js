@@ -527,7 +527,7 @@ export function encodeStateBin(m, opts = {}) {
   if (areas.length) {
     u8(areas.length);
     for (const z of areas) {
-      u8(AREA_TYPES.indexOf(z.artId) | (z.team << 4));
+      u8(AREA_TYPES.indexOf(z.artId) | (z.team << 4) | (z.twig ? 32 : 0));
       u16(z.x); u16(z.y); u16(z.radius);
       u8(Math.round(z.delay * 100));
       u16(Math.round(z.life * 100)); u16(Math.round(z.maxLife * 100));

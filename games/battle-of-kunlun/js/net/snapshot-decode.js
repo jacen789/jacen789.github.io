@@ -120,7 +120,8 @@ function validArrowMeta(n) {
 const validArea = (a) => a && AREA_TYPES.includes(a.artId) && FIELD_ARTS[a.artId].field === a.kind && (a.team === 0 || a.team === 1) &&
   inArena(a.x, a.y) && num(a.radius) && a.radius > 0 && a.radius <= 400 &&
   num(a.delay) && a.delay >= 0 && a.delay <= 2 && num(a.life) && a.life > 0 &&
-  num(a.maxLife) && a.maxLife >= a.life && a.maxLife <= 10;
+  num(a.maxLife) && a.maxLife >= a.life && a.maxLife <= 10 &&
+  (a.twig === undefined || (a.twig === true && a.artId === 'stone_q' && a.delay === 0 && a.life <= 2));
 function validGroundMark(mark) {
   if (!validZone(mark) || mark.life > 2 || !inArena(mark.x, mark.y)) return false;
   if (mark.source === undefined) return true;
@@ -530,11 +531,13 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       if (!count || count > MAX_AREAS) return null;
       for (let i = 0; i < count; i++) {
         const tag = u8();
+        if (tag > 63) return null;
         const artId = AREA_TYPES[tag & 15];
         const area = {
-          artId, kind: FIELD_ARTS[artId]?.field, team: tag >> 4, x: u16(), y: u16(), radius: u16(),
+          artId, kind: FIELD_ARTS[artId]?.field, team: (tag >> 4) & 1, x: u16(), y: u16(), radius: u16(),
           delay: u8() / 100, life: u16() / 100, maxLife: u16() / 100,
         };
+        if (tag & 32) area.twig = true;
         if (!validArea(area)) return null;
         areas.push(area);
       }

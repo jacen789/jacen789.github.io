@@ -1,3 +1,4 @@
+import { recordNote } from '../core/battle-log.js';
 import { hiddenFrom } from '../core/team-sight.js';
 import { HEAD_R, SEG_R, SKILL_CONFIG, SKILL_TYPES, WORLD_H, WORLD_W } from '../core/constants.js';
 import { clampRayEnd, lineBlockedByWalls, rayCircleEntry } from '../core/math.js';
@@ -81,7 +82,8 @@ function catchPrey(world, attack, target, body) {
   const { owner, ownerTeam, x1, y1, evoStage = 0 } = attack;
   const color = SKILL_TYPES.sniper.color;
   // Read the terrain and debuff BEFORE this hit applies its own slow.
-  const hooked = isOnWater(world, target) || target.voltStunTimer > 0;
+  const wet = isOnWater(world, target);
+  const hooked = wet || target.voltStunTimer > 0;
   const hit = damageMech(world, target, (body ? 24 : 38) + evoStage * 4, owner, '被蛊雕扑杀', {
     color, ownerTeam, mode: 'sniper', shieldLabel: '护盾挡住猎影',
     feat: owner === world.localMechId && lineBlockedByWalls(x1, y1, target.x, target.y, world.obstacles)
@@ -94,6 +96,9 @@ function catchPrey(world, attack, target, body) {
     if (stripped && target.id === world.localMechId) world.pushSound('cut');
     if (hooked && queuePulseKnockback(target, { x: x1, y: y1 }, -SKILL_CONFIG.swoopPull,
         (attack.range || SKILL_CONFIG.sniperRange) + 70, owner, world)) {
+      if (Math.hypot(target.pulsePushX, target.pulsePushY) > 1) {
+        recordNote(world, world.getMechById(owner), wet ? 'waterCatch' : 'slowCatch', target);
+      }
       world.addPopup?.(target.x, target.y, '擒回', '#a4f1ff', .76, 1);
     }
     target.voltStunTimer = Math.max(target.voltStunTimer || 0, .35);

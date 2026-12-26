@@ -1,3 +1,4 @@
+import { recordNote } from '../core/battle-log.js';
 import { flyArcherArrow } from './archery.js';
 import {
   ARCHER_SOURCE,
@@ -318,12 +319,13 @@ export function stepBarrageArrows(world, dt) {
         }
       }
 
+      const overRidge = ar.style === 'javelin' && ar.wallPierce &&
+        lineBlockedByWalls(ar.x - ar.dirX * ar.dist, ar.y - ar.dirY * ar.dist, target.x, target.y, world.obstacles);
       const res = damageMech(world, target, dmg, ar.owner, ar.isBasicAttack ? '被普攻击杀' : '被远程弹幕击杀', {
         color: ar.color || col,
         mode: ar.style === 'arrow' ? 'barrage' : 'cut',
         volley: ar.volley,
-        feat: ar.style === 'javelin' && ar.owner === world.localMechId &&
-          lineBlockedByWalls(ar.x - ar.dirX * ar.dist, ar.y - ar.dirY * ar.dist, target.x, target.y, world.obstacles) ? 'sniper' : null,
+        feat: overRidge && ar.owner === world.localMechId ? 'sniper' : null,
         ownerTeam: arTeam,
         empowered: Boolean(ar.empowered),
         spellblade: Boolean(ar.spellblade),
@@ -339,6 +341,7 @@ export function stepBarrageArrows(world, dt) {
         deflect(ar, target, arDmgBase);
       } else {
         const caster = world.getMechById(ar.owner);
+        if (overRidge && res.dmg > 0) recordNote(world, caster, 'feather', target);
         if (ar.hitCdRefund > 0 && caster && res.dmg > 0) {
           if (Number.isInteger(ar.refundSlot)) {
             // A piercing skill can hit a whole line, but only its first

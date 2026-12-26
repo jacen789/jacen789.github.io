@@ -766,6 +766,54 @@
     & span:nth-child(3) { font-weight: 500; color: #ffd890; text-align: right }
     & span:last-child { color: #d4e1e3; font-weight: 500; margin-left: 8px }
   }
+  #log-list .field-note {
+    display: block;
+    padding: 0 8px;
+    & summary {
+      cursor: pointer;
+      list-style: none;
+      display: grid;
+      grid-template-columns: 36px 4em 7em 1fr 1em;
+      align-items: center;
+      min-height: 48px;
+      gap: 6px;
+      line-height: 1.35;
+    }
+    & summary::-webkit-details-marker { display: none }
+    & summary::after { content: '+'; color: var(--gold); font-size: 18px }
+    & summary:focus-visible { outline: 2px solid var(--ally); outline-offset: -2px }
+    & details[open] summary::after { content: '−' }
+    & .lb-portrait { width: 32px; max-width: none }
+    & time { color: var(--muted); font-weight: 500 }
+    & p {
+      margin: 0 8px 0 42px;
+      padding: 3px 0;
+      line-height: 1.6;
+      font-size: 14px;
+      font-weight: 500;
+      color: #ffe0a0;
+    }
+    & p:last-child { color: #d4e1e3; padding-bottom: 12px }
+    & q { font: 600 1.08em/1.5 var(--story-font); quotes: '「' '」' }
+    & cite, & small { font: inherit }
+    & small { display: inline-block; margin-inline-start: 5px }
+    & p b { margin-right: 9px; color: #98e1db }
+  }
+  @container journal (width < 490px) {
+    #log-list .field-note {
+      padding: 0 5px;
+      & summary {
+        grid-template-columns: 30px 1fr auto 1em;
+        gap: 1px 5px;
+        padding-block: 4px;
+      }
+      & summary::after { grid-area: 1 / 4 / 3 }
+      & .lb-portrait { grid-row: span 2; width: 27px }
+      & summary span:last-child { grid-column: 2 / 4 }
+      & p { margin: 0 3px; font-size: 13px }
+    }
+  }
+  .log-filters [data-kind=note] { color: #ffe0a0 }
   .log-filters [data-kind=status] { margin-left: 4px; color: #9befe4 }
   @container journal (width < 425px) {
     #log-list .status-line {

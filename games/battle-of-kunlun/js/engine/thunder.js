@@ -1,3 +1,4 @@
+import { recordNote } from '../core/battle-log.js';
 import { SKILL_CONFIG } from '../core/constants.js';
 import { hiddenFrom } from '../core/team-sight.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
@@ -85,6 +86,7 @@ export function landThunder(world, mark) {
   const hit = damageMech(world, target, echo.dmg, owner, '被水中余雷击倒', {
     color, ownerTeam: team, mode: 'cut', shieldLabel: '护盾挡住余雷',
   });
+  if (hit.dmg) recordNote(world, world.getMechById(owner), 'echo', target);
   if (hit.dmg && world.practice && owner === world.localMechId) {
     world.practice.echoHits = (world.practice.echoHits || 0) + 1;
   }

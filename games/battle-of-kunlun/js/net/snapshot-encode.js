@@ -7,6 +7,7 @@ import {
   WORLD_H,
   WORLD_W,
 } from '../core/constants.js';
+import { seesOffering } from '../core/team-sight.js';
 import { hasSiegeWave, isTankingTower, lockHeat, towerShotDue } from '../core/siege.js';
 import { clamp } from '../core/math.js';
 import { projectileHeight } from '../core/valley.js';
@@ -386,6 +387,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     // Only footprints and time remaining cross the wire. The moving
     // crest's hit ledger and the identity of the prey stay on the host.
     areas: (world.zones || []).map(z => ({
+      ...(seesOffering(z, rival?.team) ? { twig: true } : {}),
       artId: z.artId, kind: z.kind, x: rnd(z.x), y: rnd(z.y), team: z.team, radius: z.radius,
       delay: z.delay > 0 ? Math.max(.01, r2(z.delay)) : 0,
       life: Math.max(.01, r2(z.life)), maxLife: r2(z.maxLife),

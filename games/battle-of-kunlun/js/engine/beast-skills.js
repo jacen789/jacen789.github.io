@@ -1,3 +1,6 @@
+import { recordNote } from '../core/battle-log.js';
+import { rivalWitnessed } from '../core/team-sight.js';
+import { isInRiver } from '../core/constants.js';
 import { planArt, artLine } from '../core/art-targets.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 import { isOnWater, zoneContains } from '../core/valley.js';
@@ -93,6 +96,15 @@ function impact(world, zone) {
   const { caster, sk, seen } = zone;
   // Water must already be present when a wave pushes. Evaporation reads
   // the previous surface and dries it only after that damage is computed.
+  if (sk.id === 'stone_q' && isInRiver(zone.x, zone.y)) {
+    const prior = caster.lastRiverStone;
+    const visible = rivalWitnessed(world, caster, zone);
+    if (prior && Math.hypot(zone.x - prior.x, zone.y - prior.y) < zone.radius) {
+      zone.sharedTwig = visible && prior.visible;
+    }
+    caster.lastRiverStone = { x: zone.x, y: zone.y, visible };
+    recordNote(world, caster, 'shore', zone);
+  }
   if (sk.id !== 'drought_e') zone.delay = 0;
   const fromCaster = sk.id === 'stone' || sk.id === 'flood';
   strikeArea(world, caster, sk, zone, { seen, origin: zone.origin, forceFrom: fromCaster ? zone.origin : zone });
@@ -145,6 +157,10 @@ export function stepBeastSkills(world, dt) {
       z.beats++;
       strikeArea(world, caster, sk, z, { origin: z.origin });
       wave(world, z, sk);
+    }
+    if (z.sharedTwig !== undefined && z.life > 2 && z.life - active <= 2) {
+      z.twig = true;
+      recordNote(world, caster, 'twig', z);
     }
     z.life -= active;
     if (z.life <= 1e-8) {

@@ -1,0 +1,94 @@
+import { HERO_ROSTER, getHeroKit } from '../core/constants.js';
+import { portraitPosition } from '../core/heroes.js';
+import { formatElapsed } from '../core/battle-guide.js';
+import { BEAST_TALES } from './guide.js';
+
+// Public-domain text of the Shanhai Jing, Guo Pu's annotated edition.
+// Short extracts use simplified characters and modern punctuation. The
+// second line always belongs to the game, never to the ancient quotation.
+const passages = {
+  frenzy: ['名曰鸾鸟，见则天下安宁。', '靠近正要撤退的队友再起舞。第一阵风能为他提速，你还可以回头截箭。'],
+  sniper: ['水有兽焉，名曰蛊雕，其状如雕而有角。', '爪痕变亮再横移。想保住站位，就上岸解除减速，或让前排迎上去。'],
+  shield: ['其状如龟而鸟首虺尾，其名曰旋龟。', '迎着飞弹张甲，给身后的同伴挡第一击。反弹时站稳脚，不必追着弓手跑。'],
+  ghost: ['其状如赤豹，五尾一角，其音如击石。', '穿过对手后先拉开一个身位。等尾尖离开，再折返穿过一次。'],
+  frost: ['应龙畜水。', '雨落到哪里，哪里就成了水面。找好震退的方向，也要小心对面的蛊雕借雨越墙。'],
+  blaze: ['其状如鹤，一足，赤文青质而白喙。', '斜着跑，让火雷横在追兵的路上。用双翎擦过自己的火雷，能让它提前炸开。'],
+  pulse: ['出入水则必风雨，其光如日月，其声如雷。', '先看前排脚下。即使只震到小兵，连续的水面也可能把碎电传到后排。'],
+  decoy: ['其状如狐而九尾，其音如婴儿。', '让一只狐影绕到对手身后。看准它和本体之间的空隙，再用共鸣把对手拉回来。'],
+  barrage: ['鱼身而鸟翼，苍文而白首，赤喙。', '从水中起跳能掠得更远。看好岸上的落点，给自己留一条退路。'],
+  greed: ['其状如马而白首，其文如虎而赤尾，其音如谣。', '跟住受伤的同伴移动，让他在下一句歌声响起时还留在身边。'],
+  stone: ['常衔西山之木石，以堙于东海。', '把石滩铺在对手和同伴之间，余雷就传不过去。也可以填在蛊雕脚下，封住借水越墙的起手。'],
+  quill: ['其状如豚而白毛，大如笄而黑端。', '毫刺回到你此刻的位置。出手后往侧面走，让回程再穿过对手。', '郭璞注另说「能以脊上毫射物」。'],
+  venom: ['共工之臣曰相柳氏，九首，以食于九山。', '先把毒泽铺在退路上。对手还在水里时，九首咬下去更痛。'],
+  drought: ['有蛇一首两身，名曰肥遗，见则其国大旱。', '瞄准两股蛇身相交的位置。对手若靠水势压过来，就把那片水晒干。'],
+  warden: ['其神状虎身而九尾，人面而虎爪。', '在同伴撤退的窄口守住九门。敌人退开再闯，仍会被推走。'],
+  flood: ['其状如白鹿而四角，名曰夫诸，见则其邑大水。', '顺着洪流把敌人冲向同伴，留意谁在借你铺的水路反击。'],
+  coil: ['行则衔其尾，居则蟠其尾。', '追上去不一定打得更远。停住半秒再甩尾，能扫到走动时够不着的人。'],
+  hunt: ['其状如马而白身黑尾，一角，虎牙爪，音如鼓音。', '虎齿只咬最前面的目标。绕开挡路的小兵，找准角度再扑向伤敌。'],
+  dance: ['六足四翼，浑敦无面目，是识歌舞。', '把位移留在两拍之间。落下一拍，踏歌就能再用一次。'],
+  longevity: ['有乘黄，其状如狐，其背上有角，乘之寿二千岁。', '让同伴先带着延年进场。等他受伤再施救，失去的生命越多，补回的也越多。'],
+};
+
+// An observed outcome is stronger evidence than a cast. The visual
+// surprise has priority even if the same beast later casts its ultimate.
+const moments = {
+  feather: ['掠水翎越过石墙命中', '出手那一刻蛊雕站在水里。趁它抬翅前填干脚下的水，长翎就会撞上山墙。'],
+  waterCatch: ['在水中擒住对手', '这次猎物脚下有水。猎影飞来的时候还来得及上岸，已减速时记得先恢复。'],
+  slowCatch: ['在岸上擒住对手', '岸上也能被抓，因为猎物先中了减速。留一次恢复，等猎影起飞再解除减速。'],
+  echo: ['余雷越过鼓声落下', '这次有一段水路连到了圈外。看见碎电时横移，或把石滩铺在它前面。'],
+  shore: ['在弱水中衔石成滩', '站在石滩上，击退和回拉会回到岸上的距离。敌人站上去也一样。'],
+  twig: ['石滩上露出木枝与赤足印', '精卫两次回到同一片水面。枝是她衔来的西山木，爪印的颜色藏在书里的「白喙、赤足」。'],
+};
+
+export function selectFieldNotes(log, local) {
+  const chosen = new Map();
+  for (const row of log) {
+    if (row.kind !== 'note') continue;
+    const { team, actor, target } = row;
+    const hero = HERO_ROSTER[actor];
+    const mine = team === local.team && actor === local.heroIdx;
+    const rank = (mine ? 4 : 0) + (target === 'twig' ? 3 : target === 'ultimate' ? 0 : 2);
+    if (chosen.get(actor)?.rank >= rank) continue;
+    const [quote, tactic, gloss] = passages[hero.skill];
+    const [event, idea] = moments[target] || ['使出「' + getHeroKit(actor)[2].name + '」', tactic];
+    chosen.set(actor, {
+      rank, actor, team, name: hero.name, time: formatElapsed(row.at),
+      side: mine ? '我' : team === local.team ? '我方' : '敌方',
+      event, idea, quote, gloss, chapter: BEAST_TALES[hero.skill][0],
+    });
+  }
+  return [...chosen.values()].sort((a, b) => b.rank - a.rank);
+}
+
+export function renderFieldNotes(list, count, log, local) {
+  const doc = list.ownerDocument;
+  const notes = selectFieldNotes(log, local);
+  const make = (tag, text) => {
+    const node = doc.createElement(tag);
+    if (text) node.textContent = text;
+    return node;
+  };
+  count.textContent = notes.length + ' 则';
+  list.replaceChildren(...notes.map((entry, index) => {
+    const item = make('li');
+    item.className = 'field-note';
+    const fold = make('details');
+    fold.name = 'field-notes';
+    const head = make('summary');
+    const portrait = make('span');
+    portrait.className = 'lb-portrait';
+    portrait.style.setProperty('--portrait', portraitPosition(entry.actor));
+    const actor = make('b', entry.name);
+    actor.className = entry.team === local.team ? 'ally' : 'enemy';
+    head.append(portrait, actor, make('time', entry.time + ' · ' + entry.side), make('span', entry.event));
+    const source = make('p');
+    source.append(make('cite', '《' + entry.chapter + '》'), make('q', entry.quote));
+    if (entry.gloss) source.append(make('small', entry.gloss));
+    const idea = make('p');
+    idea.append(make('b', '对战'), entry.idea);
+    fold.open = index === 0;
+    fold.append(head, source, idea);
+    item.append(fold);
+    return item;
+  }));
+}

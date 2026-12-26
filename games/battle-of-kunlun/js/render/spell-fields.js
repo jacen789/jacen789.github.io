@@ -34,6 +34,57 @@ export function pebble(ctx, x, y, size) {
   ctx.restore();
 }
 
+// A small branch and two vermilion tracks surface on a receding shoal.
+// They share the ground plane, never the collision or pickup layers.
+function riverOffering(ctx, zone) {
+  if (!zone.twig || zone.life > 2) return;
+  ctx.save();
+  ctx.globalAlpha *= Math.max(0, Math.min(1, (2 - zone.life) * 3, zone.life * 3));
+  ctx.translate(0, 4);
+  ctx.rotate(-.25);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(-59, 36);
+  ctx.quadraticCurveTo(-22, 8, 17, 8);
+  ctx.quadraticCurveTo(50, -2, 69, -24);
+  ctx.moveTo(20, 7);
+  ctx.quadraticCurveTo(33, -5, 38, -25);
+  ctx.strokeStyle = '#58301e';
+  ctx.lineWidth = 7;
+  ctx.stroke();
+  ctx.strokeStyle = '#fac270';
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  for (const [x, y, a] of [[39, -24, -1.28], [51, -8, .12], [63, -19, -.57]]) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.rotate(a);
+    polygon(ctx, [0, 0, 11, -6, 27, -1, 12, 6], '#78a744', '#ffedaf', 1.8);
+    polygon(ctx, [0, 0, 22, -1, 11, 2], '#faeca6');
+    ctx.restore();
+  }
+  for (let i = 0; i < 2; i++) {
+    ctx.save();
+    ctx.translate(-26 + 28 * i, -10 - 19 * i);
+    ctx.rotate(.63);
+    ctx.beginPath();
+    ctx.moveTo(-10, -9);
+    ctx.lineTo(0, 0);
+    ctx.lineTo(10, -9);
+    ctx.moveTo(0, -15);
+    ctx.lineTo(0, 7);
+    ctx.lineWidth = 7;
+    ctx.strokeStyle = '#ffe4a9';
+    ctx.stroke();
+    ctx.lineWidth = 4.4;
+    ctx.strokeStyle = '#a42015';
+    ctx.stroke();
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 function clay(ctx, r, cracked, quiet) {
   if (!cracked) {
     pebble(ctx, r * .27, -r * .34, .77);
@@ -155,6 +206,7 @@ function paintTile(ctx, group, index, view) {
   ctx.clip();
   if (kind === 'dry' || kind === 'bank') clay(ctx, r, kind === 'dry', view.crowded);
   else ripples(ctx, r, view.reduced ? 0 : view.time, kind === 'marsh', view.crowded);
+  if (kind === 'bank') riverOffering(ctx, z);
   ctx.restore();
   for (const [a, b] of exposedArcs(group, index)) shore(ctx, z, a, b, hostile, light, view);
   ctx.restore();

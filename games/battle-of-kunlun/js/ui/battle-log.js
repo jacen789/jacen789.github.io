@@ -1,3 +1,4 @@
+import { renderFieldNotes } from './field-notes.js';
 import { visibleStatuses } from '../core/combat-status.js';
 import { bindDialogFallback, closeDialog, openDialog } from '../../../../shared/app-kit.js';
 import { combatantName, localBattleLog } from '../core/battle-log.js';
@@ -9,6 +10,7 @@ const badges = {
 const names = { hero: '神兽', wild: '野怪', boss: '首领', fang: '首领' };
 
 export function matchFilter(row, filter) {
+  if (row.kind === 'note') return filter === 'note';
   return filter === 'all' || row.kind === filter || (filter === 'boss' && row.kind === 'fang');
 }
 
@@ -107,13 +109,14 @@ export function bindBattleLog(app) {
   const count = document.getElementById('log-count');
   const filters = panel.querySelectorAll('button[data-kind]');
   const status = panel.querySelector('[data-kind=status]');
+  const notes = panel.querySelector('[data-kind=note]');
   let current = null, rendered = 0, selected = 'all';
 
   function select(kind) {
     selected = kind;
     for (const filter of filters) filter.setAttribute('aria-pressed', String(filter.dataset.kind === kind));
     list.replaceChildren();
-    list.setAttribute('aria-label', kind === 'status' ? '当前可见状态' : '战况，最近的在前');
+    list.setAttribute('aria-label', kind === 'status' ? '当前可见状态' : kind === 'note' ? '见闻，展开查看原典与打法' : '战况，最近的在前');
     list.scrollTop = 0;
     rendered = 0;
   }
@@ -125,6 +128,12 @@ export function bindBattleLog(app) {
     if (log !== current) {
       current = log;
       select('all');
+    }
+    if (panel.parentElement === dialog) notes.hidden = !log.some(row => row.kind === 'note');
+    if (selected === 'note') {
+      if (rendered !== log.length) renderFieldNotes(list, count, log, world.getLocalMech());
+      rendered = log.length;
+      return;
     }
     if (selected === 'status') {
       updateEffects(list, count, world);
@@ -156,6 +165,8 @@ export function bindBattleLog(app) {
     if (panel.parentElement !== home) return;
     panel.hidden = true;
     status.hidden = false;
+    notes.hidden = true;
+    if (selected === 'note') select('all');
     app.hud.elLeaderboard.classList.remove('show-log');
     toggle.textContent = '战况';
     toggle.setAttribute('aria-expanded', 'false');

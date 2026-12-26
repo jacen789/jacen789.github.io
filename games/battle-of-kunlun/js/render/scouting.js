@@ -1,4 +1,4 @@
-import { hiddenFrom } from '../core/team-sight.js';
+import { hiddenFrom, seesOffering } from '../core/team-sight.js';
 import { pointToSegmentDistSq } from '../core/math.js';
 
 // These are render copies. Unknown camps keep a landmark, never a live
@@ -52,6 +52,9 @@ export function observedField(world, team) {
   }
   for (const key of ['barrageArrows', 'castFlares', 'blazeZones', 'zones', 'groundMarks']) {
     if (world[key]?.length) out[key] = world[key].filter(warning);
+  }
+  if (out.zones?.some(z => z.twig && !seesOffering(z, team))) {
+    out.zones = out.zones.map(z => z.twig && !seesOffering(z, team) ? { ...z, twig: false } : z);
   }
   for (const key of ['streams', 'swoops', 'vfxArcs']) {
     if (world[key]?.length) out[key] = world[key].filter(line);
