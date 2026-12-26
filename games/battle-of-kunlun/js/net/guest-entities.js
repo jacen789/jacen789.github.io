@@ -9,6 +9,7 @@ import {
   HERO_ROSTER,
   MECH_BASE_SPEED,
   MINION_STRIKE_SECONDS,
+  STONE_SOURCE,
   SKILL_CONFIG,
   TEAM_BLUE,
   TEAM_RED,
@@ -432,7 +433,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
       const meta = w.ar[i + 3];
       const oi = meta & 0x0f;
       const arTeam = (meta >> 4) & 1;
-      const style = codeToStyle((meta >> 5) & 7);
+      const style = oi === STONE_SOURCE ? 'stone' : codeToStyle((meta >> 5) & 7);
       const caster = oi < 15 ? mechByPid.get(oi) : null;
       const beast = HERO_ROSTER[((meta >> 8) & 31) - 1];
       const empowered = Boolean(meta & 8192);

@@ -2,7 +2,7 @@ import { WILD_IMPACT_SECONDS, WILD_STRIKES } from '../core/wild-strike.js';
 import { FIELD_ARTS } from '../core/beast-arts.js';
 import { MAX_MINIONS, minionHealth } from '../engine/minions.js';
 import {
-  ARCHER_SOURCE,
+  STONE_SOURCE,
   ARENA_BASES,
   ARENA_NEUTRAL_CAMPS,
   ARENA_TURRETS,
@@ -117,9 +117,9 @@ const validZone = (z) => z && (z.team === 0 || z.team === 1) && num(z.radius) &&
   num(z.life) && z.life > 0;
 function validArrowMeta(n) {
   if (!Number.isInteger(n) || n < 0 || n >= 32768) return false;
-  // A lane bow carries a team and the fang bonus, never a hero's
+  // A thrown stone carries a team and the fang bonus, never a hero's
   // identity, spellblade or skill style.
-  if ((n & 15) === ARCHER_SOURCE) return (n & ~(16 | 8192)) === ARCHER_SOURCE;
+  if ((n & 15) === STONE_SOURCE) return (n & ~(16 | 8192)) === STONE_SOURCE;
   return ((n >> 8) & 31) <= HERO_ROSTER.length;
 }
 function validArea(a) {

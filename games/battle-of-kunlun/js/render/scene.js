@@ -13,7 +13,7 @@ import {
 import { drawArrowShadows } from './projectiles.js';
 import { drawBuildingShadow } from './sprites.js';
 import { drawWildWarning, drawWildRelease } from './wild-strike.js';
-import { drawBlade, drawMinion } from './minions.js';
+import { drawShellImpact, drawMinion } from './minions.js';
 
 function addTarget(view, actor, height, radius) {
   const { x, y } = actor;
@@ -77,7 +77,7 @@ export function drawBattlefield(ctx, w, view) {
   if (w.barrageArrows?.length) drawArrowShadows(ctx, w.barrageArrows, view);
   // Spent attacks first. Keep impending damage and its real ground
   // boundary legible even when two large abilities cover the same area.
-  if (w.shockwaves?.length) drawShockwaves(ctx, w.shockwaves, view);
+  if (w.shockwaves?.length) drawShockwaves(ctx, w.shockwaves, view, false);
   if (w.vfxArcs?.length) drawVfxArcs(ctx, w.vfxArcs, view);
   drawAfterimages(ctx, w, view);
   if (w.blazeZones?.length) drawBlazeZones(ctx, w.blazeZones, view);
@@ -102,7 +102,7 @@ export function drawBattlefield(ctx, w, view) {
   }
   for (const b of bodies) b.draw(ctx, b.body, view);
   for (const unit of w.minions || []) {
-    if (unit.alive && !unit.ranged && unit.flash > 0 && inView(unit.x, unit.y, 155)) drawBlade(ctx, unit, view);
+    if (unit.alive && !unit.ranged && unit.flash > 0 && inView(unit.x, unit.y, 155)) drawShellImpact(ctx, unit, view);
   }
   for (const camp of strikes) if (camp.strike) drawWildRelease(ctx, camp, view);
   for (const s of w.structures) {
@@ -110,6 +110,8 @@ export function drawBattlefield(ctx, w, view) {
     if (s.team !== team && s.lockedTargetId != null) drawTowerLock(ctx, s, view);
     if (s.laserBeamTimer > 0) drawStructureBeam(ctx, s, team);
   }
+  // A shell shedding heat and the spray at a skip rise above ground.
+  if (w.shockwaves?.length) drawShockwaves(ctx, w.shockwaves, view, true);
   // A serial can return in a later match. Discard off-camera samples too.
   for (const [key, actor] of view.march) {
     if (actor.stamp !== view.now) view.march.delete(key);

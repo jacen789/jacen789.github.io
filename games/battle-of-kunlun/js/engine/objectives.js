@@ -1,3 +1,4 @@
+import { emitShockwave } from './world-vfx.js';
 import { attackCountdown, lineBlockedByWalls } from '../core/math.js';
 import { towerCover, isTankingTower } from '../core/siege.js';
 import { canSiegeFrom } from '../core/lanes.js';
@@ -415,6 +416,12 @@ export function stepStructuresAndNeutrals(world, dt) {
           if (s.kind === 'turret') s.tankId = target.kind === 'minion' ? null : target.id;
           s.heatResetTimer = heatReset;
 
+          // The fire turtle's white shell sheds the extra heat of a
+          // sustained tower lock. A new target always starts cold.
+          if (s.kind === 'turret' && target.kind === 'minion' && !target.ranged && s.targetHeatStacks > 1) {
+            s.targetHeatStacks = 1;
+            emitShockwave(world, target.x, target.y, 34, '#fff4b3', 'shellHeat');
+          }
           const baseDmg = s.attackDmg || (s.kind === 'base' ? 26 : 20);
           const dmg = Math.round(baseDmg * (1 + (s.targetHeatStacks || 0) * heatStep));
           showStructureBeam(s, target.x, target.y);

@@ -1,7 +1,7 @@
 import { recordNote } from '../core/battle-log.js';
-import { flyArcherArrow } from './archery.js';
+import { advanceLaneStone } from './lane-stones.js';
 import {
-  ARCHER_SOURCE,
+  STONE_SOURCE,
   HEAD_R,
   HERO_ROSTER,
   SEG_R,
@@ -189,6 +189,7 @@ export function stepBarrageArrows(world, dt) {
     }
     const ar = world.barrageArrows[i];
     if (!ar) continue;
+    const arTeam = ar.ownerTeam ?? world.getOwnerTeam(ar.owner);
     const removeArrow = () => {
       const idx = world.barrageArrows.indexOf(ar);
       if (idx < 0) return;
@@ -204,11 +205,17 @@ export function stepBarrageArrows(world, dt) {
         if (world.duelMode) world.pushNetFx('contact', -1, ar.x, ar.y, contact);
       }
     };
+    if (ar.ownerIdx === STONE_SOURCE) {
+      const contact = advanceLaneStone(world, ar, dt);
+      if (contact?.blockedBy) deflect(ar, contact.blockedBy, ar.dmg);
+      if (contact) removeArrow();
+      if (world.state !== 'playing') return;
+      continue;
+    }
     const arSpeed = ar.speed || defaultSpeed;
     const rad = ar.radius || defaultRad;
     const slowDur = ar.slowDur ?? (ar.isBasicAttack ? 0 : defaultSlow);
     const stripCount = ar.stripSegs ?? (ar.isBasicAttack ? 0 : defaultStrip);
-    const arTeam = ar.ownerTeam ?? world.getOwnerTeam(ar.owner);
     const arDmgBase = ar.dmg || defaultDmg;
     const prevX = ar.x;
     const prevY = ar.y;
@@ -223,13 +230,6 @@ export function stepBarrageArrows(world, dt) {
     }
     const remaining = ar.stopDist - ar.dist;
     const step = Math.min(remaining, arSpeed * dt);
-    if (ar.ownerIdx === ARCHER_SOURCE) {
-      const contact = flyArcherArrow(world, ar, step);
-      if (contact?.blockedBy) deflect(ar, contact.blockedBy, ar.dmg);
-      if (contact || step >= remaining) removeArrow();
-      if (world.state !== 'playing') return;
-      continue;
-    }
     ar.x += ar.dirX * step;
     ar.y += ar.dirY * step;
     ar.dist += step;

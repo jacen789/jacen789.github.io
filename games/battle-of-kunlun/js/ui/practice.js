@@ -18,7 +18,7 @@ const dodgeHints = {
 };
 const scenes = {
   river: { title: '弱水试招', hint: '拖动对手调整站位', next: 'siege', action: '练推塔' },
-  siege: { title: '推塔试招', hint: '等盾兵先入塔圈', next: 'defense', action: '练守塔' },
+  siege: { title: '推塔试招', hint: '等白甲蛫先入塔', next: 'defense', action: '练守塔' },
   defense: { title: '守塔试招', hint: '移动开练 · 横移躲线', next: 'jungle', action: '练打野' },
   jungle: { next: 'fang', action: '练夺牙' },
   fang: { title: '夺牙试招', hint: '打穷奇 · 可拖敌入圈', next: 'portal', action: '练传送' },
@@ -319,7 +319,7 @@ export class TrainingGround {
         if (tower.lockedTargetId != null) return '断兵了 · 击退敌人';
         return '守住了 · 塔余 ' + Math.ceil(tower.hp);
       }
-      return world.minions.some(u => u.ranged && u.alive) ? '先打弓兵 · 再清盾兵' : '清掉盾兵 · 断兵线';
+      return world.minions.some(u => u.ranged && u.alive) ? '先打后排举父' : '清掉蛫 · 断兵线';
     }
     if (tower.destroyed) return '已破外塔 · 归位再练';
     if (!world.minions.length && (camp || tower.lockedTargetId !== pilot.id)) return '兵线已断 · 归位再练';

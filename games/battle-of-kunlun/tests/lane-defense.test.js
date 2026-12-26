@@ -26,7 +26,7 @@ function setup(team, lane = 'mid') {
   return { w, enemy, front, other, bow, place, step };
 }
 
-test('each lane engages a stationary intruder before being hit, with the shield advancing and the bow covering', () => {
+test('each lane engages a stationary intruder before being hit, with the turtle advancing and the thrower covering', () => {
   for (const lane of LANES) for (const team of [0, 1]) {
     const { enemy, front, bow, place, step } = setup(team, lane);
     place(110);
@@ -34,16 +34,16 @@ test('each lane engages a stationary intruder before being hit, with the shield 
     step();
     assert.ok(bow.flash > 0 && bow.hitX === enemy.x && bow.hitY === enemy.y);
     assert.ok(front.lastSpeed > 0 && front.intercept);
-    assert.equal(enemy.hp, hp, 'the bow has fired but its arrow is still in flight');
+    assert.equal(enemy.hp, hp, 'the stone is still in flight');
     step(19);
     assert.equal(front.hitX, enemy.x);
     assert.equal(front.hitY, enemy.y);
     assert.ok(Math.hypot(start.x - front.x, start.y - front.y) > 20);
-    assert.ok(enemy.hp < hp - 5, 'both the bow and the blade connected');
+    assert.ok(enemy.hp < hp - 5, 'both the stone and the shell connected');
   }
 });
 
-test('a life bond stops a blade once and only the next lethal hit scores', () => {
+test('a life bond stops a ram once and only the next lethal hit scores', () => {
   const { w, front, enemy, place, step } = setup(1);
   w.minions = [front];
   place(48);
@@ -57,7 +57,7 @@ test('a life bond stops a blade once and only the next lethal hit scores', () =>
   enemy.hp = 1;
   step(90);
   assert.ok(enemy.dead);
-  assert.match(enemy.deathReason, /刀盾兵/);
+  assert.match(enemy.deathReason, /蛫/);
   assert.deepEqual(w.teamKills, [0, 1]);
   assert.equal(w.fieldScore[1].minionKills, 1);
   assert.equal(w.fieldScore[1].defenseKills, 0);
@@ -134,7 +134,7 @@ test('pursuit ends when the attacker retreats. A new attack does not pull the wa
     step(64);
     assert.ok(!front.intercept && front.along > start + 145);
     const hp = enemy.hp;
-    // Move outward on the SAME side of the road, beyond the blade's
+    // Move outward on the SAME side of the road, beyond the turtle's
     // reach even at the curb. An opponent across the road is reachable.
     const side = team ? 131 : -131;
     Object.assign(enemy, { x: front.x + side, y: front.y + side });
@@ -146,7 +146,7 @@ test('pursuit ends when the attacker retreats. A new attack does not pull the wa
   }
 });
 
-test('archers stay on siege duty under fire, and neither kind shoots through a wall or into concealment', () => {
+test('throwers stay on siege duty under fire, and neither kind shoots through a wall or into concealment', () => {
   for (const team of [0, 1]) {
     const { w, enemy, front, bow, place, step } = setup(team);
     w.minions = [bow];

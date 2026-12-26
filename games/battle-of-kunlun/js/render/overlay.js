@@ -142,8 +142,8 @@ export function drawMultiplayerCanvasOverlay(ctx, world, mpView, canvasW = CANVA
 // A visitor receives the cause, without the host's damage breakdown.
 // Keep the advice on that same line when there is no second row.
 const FIELD_TIPS = [
-  ['弓兵', '离弦再横移'],
-  ['刀盾兵', '拉开距离'],
+  ['举父', '石出手再横移'],
+  ['蛫', '拉开距离'],
   ['灌灌', '横移躲羽线'],
   ['烛龙', '横移躲火线'],
   ['狌狌', '走出红圈'],

@@ -1,0 +1,395 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { STONE_SOURCE, WORLD_W, WORLD_H } from '../js/core/constants.js';
+import { isOnWater, projectileHeight } from '../js/core/valley.js';
+import { damageMech } from '../js/engine/damage.js';
+import { damageMinion, deployFormation, stepLane } from '../js/engine/minions.js';
+import { createPracticeWorld } from '../js/engine/practice.js';
+import { damageStructure, getTeamTurret, stepStructuresAndNeutrals } from '../js/engine/objectives.js';
+import { stepBarrageArrows } from '../js/engine/projectiles.js';
+import { SimulationWorld } from '../js/engine/world.js';
+import { encodeStateBin, decodeStateBin, validWorld } from '../js/net/codec-snapshot.js';
+import { encodeWorldSnapshot, GuestSyncState } from '../js/net/sync.js';
+import { sceneForTeam } from '../js/render/team-view.js';
+
+const roadY = WORLD_H - 1400;
+
+function firingLine({ heroIdx = 1, team = 1, siege = false } = {}) {
+  const w = new SimulationWorld();
+  const pilot = w.startSolo({ team, heroIdx, coreMod: 1 });
+  const tower = getTeamTurret(w, team, 'mid');
+  const mate = w.mechs.find(m => m.team !== team);
+  Object.assign(w, { state: 'playing', mechs: [pilot], obstacles: [], bushes: [], structures: [], minions: [],
+    neutrals: [], nextWave: Infinity, aiEnabled: false, soloAssist: false });
+  deployFormation(w, 1 - team, 1280);
+  const [shield, , thrower] = w.minions;
+  w.minions = [thrower];
+  Object.assign(thrower, { x: 1300, y: roadY });
+  Object.assign(pilot, { x: 1520, y: siege ? roadY + 190 : roadY, spawnProtectTimer: 0, ghostTimer: 0 });
+  if (siege) {
+    Object.assign(tower, { x: 1520, y: roadY });
+    w.structures = [tower];
+  }
+  const shoot = () => {
+    stepLane(w, 1 / 60, damageMech, damageStructure);
+    assert.equal(w.barrageArrows.length, 1);
+    const shot = w.barrageArrows[0];
+    assert.equal(shot.ownerIdx, STONE_SOURCE);
+    assert.equal(shot.style, 'stone');
+    assert.equal(shot.ownerTeam, 1 - team);
+    assert.equal(thrower.hitX, 1520);
+    assert.equal(thrower.hitY, roadY);
+    return shot;
+  };
+  const fly = dt => stepBarrageArrows(w, dt);
+  return { w, pilot, mate, tower, shield, thrower, shoot, fly };
+}
+
+test('a shot is independent of its thrower and damages a stationary pilot only when the stone arrives', () => {
+  for (const team of [0, 1]) {
+    const { w, thrower, pilot, shoot, fly } = firingLine({ team });
+    const health = pilot.hp;
+    const shot = shoot();
+    assert.equal(pilot.hp, health);
+    fly(.2);
+    assert.equal(pilot.hp, health);
+    assert.ok(shot.x > thrower.x + 125 && shot.x < pilot.x - 30);
+    damageMinion(w, thrower, 999, team);
+    w.minions = [];
+    fly(.1);
+    assert.equal(pilot.hp, health - 5);
+    assert.equal(w.barrageArrows.length, 0);
+    fly(.4);
+    assert.equal(pilot.hp, health - 5);
+  }
+});
+
+test('a lethal stone credits the firing team only at contact, even if the thrower has fallen', () => {
+  for (const team of [0, 1]) {
+    const { w, thrower, pilot, shoot, fly } = firingLine({ team });
+    pilot.hp = 1;
+    shoot();
+    thrower.alive = false;
+    assert.equal(w.fieldScore[1 - team].minionKills, 0);
+    fly(.32);
+    assert.ok(pilot.dead);
+    assert.match(pilot.deathReason, /举父/);
+    assert.equal(w.teamKills[1 - team], 1);
+    assert.equal(w.fieldScore[1 - team].minionKills, 1);
+    assert.equal(w.fieldScore[team].wildDeaths, 0);
+    fly(.32);
+    assert.equal(w.fieldScore[1 - team].minionKills, 1);
+  }
+});
+
+test('a life bond cast after the stone leaves the hand prevents both death and team credit', () => {
+  const { w, pilot, shoot, fly } = firingLine();
+  pilot.hp = 1;
+  shoot();
+  fly(.2);
+  Object.assign(pilot, { graceTimer: 2.4, graceHp: 24 });
+  fly(.12);
+  assert.equal(pilot.graceTimer, 0);
+  assert.equal(pilot.hp, 24);
+  assert.ok(!pilot.dead && !pilot.deaths);
+  assert.deepEqual(w.teamKills, [0, 0]);
+  assert.equal(w.fieldScore[1 - pilot.team].minionKills, 0);
+});
+
+test('a sidestep, phasing and terrain can defeat the flight, and stones do not retarget', () => {
+  for (const escape of ['sidestep', 'ghost', 'wall']) {
+    const { w, pilot, shoot, fly } = firingLine();
+    const shot = shoot();
+    if (escape === 'wall') w.obstacles.push({ x: 1415, y: roadY, r: 22 });
+    fly(.08);
+    if (escape === 'ghost') pilot.ghostTimer = 1;
+    if (escape === 'sidestep') pilot.y += 35;
+    fly(.35);
+    assert.equal(w.barrageArrows.length, 0);
+    assert.equal(pilot.hp, pilot.maxHp);
+    assert.equal(shot.y, roadY);
+    if (escape === 'wall') assert.ok(shot.x < 1415);
+    else assert.equal(shot.x, 1520);
+  }
+});
+
+test('a thrower leads a runner but cannot correct after release or reach outside the map', () => {
+  for (const turn of [false, true]) {
+    const { w, pilot, thrower, fly } = firingLine();
+    Object.assign(pilot, { dirX: 0, dirY: 1, lastSpeed: 175 });
+    stepLane(w, 1 / 60, damageMech, damageStructure);
+    const rock = w.barrageArrows[0];
+    assert.ok(thrower.hitY > pilot.y + 30);
+    const bearing = rock.angle;
+    for (let i = 0; i < 25; i++) {
+      pilot.y += (turn && i >= 5 ? -175 : 175) / 60;
+      fly(1 / 60);
+      assert.equal(rock.angle, bearing);
+    }
+    assert.equal(pilot.hp, pilot.maxHp - (turn ? 0 : 5));
+  }
+  const { w, pilot, thrower } = firingLine();
+  Object.assign(pilot, { x: 1070, y: 23, dirX: 0, dirY: -1, lastSpeed: 220 });
+  Object.assign(thrower, { y: 25 });
+  stepLane(w, 1 / 60, damageMech, damageStructure);
+  assert.equal(thrower.hitY, 0);
+});
+
+test('a shield at contact absorbs a stone, only the turtle sends a single scute back', () => {
+  for (const heroIdx of [1, 2]) {
+    const { w, thrower, pilot, shoot, fly } = firingLine({ heroIdx });
+    shoot();
+    fly(.18);
+    Object.assign(pilot, { shieldTimer: 1, shieldCharges: 1 });
+    fly(.14);
+    assert.equal(pilot.hp, pilot.maxHp);
+    assert.equal(pilot.shieldCharges, 0);
+    assert.equal(w.barrageArrows.length, heroIdx === 2 ? 1 : 0);
+    if (heroIdx !== 2) continue;
+    const back = w.barrageArrows[0];
+    assert.equal(back.style, 'scute');
+    assert.equal(back.owner, pilot.id);
+    assert.equal(back.dirX, -1);
+    assert.equal(back.dmg, 5);
+    const hp = thrower.hp;
+    fly(.34);
+    assert.equal(thrower.hp, hp - 5);
+    assert.equal(w.barrageArrows.length, 0);
+  }
+});
+
+test('a defender or soldier crossing a siege stone takes the correct damage even in one long frame', () => {
+  for (const team of [0, 1]) for (const block of ['defender', 'soldier', 'ally', 'none']) {
+    const { w, pilot, tower, shield, mate, shoot, fly } = firingLine({ team, siege: true });
+    Object.assign(mate, { x: 1310, y: roadY + 70, spawnProtectTimer: 0, overlordBuffTimer: 5 });
+    w.mechs.push(mate);
+    const shot = shoot();
+    mate.overlordBuffTimer = 0;
+    const hp = tower.hp;
+    if (block === 'defender' || block === 'soldier') Object.assign(pilot, { x: 1440, y: roadY });
+    if (block === 'soldier' || block === 'ally') {
+      Object.assign(shield, { x: 1360, y: roadY, team: block === 'ally' ? 1 - team : team });
+      w.minions.push(shield);
+    }
+    fly(.5);
+    assert.equal(tower.hp, hp - (block === 'ally' || block === 'none' ? 112 : 0));
+    assert.equal(pilot.hp, pilot.maxHp - (block === 'defender' ? 5 : 0));
+    assert.equal(shield.hp, shield.maxHp - (block === 'soldier' ? 25 : 0));
+    if (block === 'soldier') assert.ok(shot.x < shield.x);
+    assert.equal(w.barrageArrows.length, 0);
+  }
+});
+
+test('a redirected siege shot still needs an origin in both the tower ring and its stone road', () => {
+  for (const team of [0, 1]) for (const side of ['ring', 'road', 'inside']) {
+    const { w, tower, thrower, shield, pilot, fly } = firingLine({ team, siege: true });
+    // Approach across the lane edge or along the road just outside
+    // the tower. A nearby ally is already holding its armour open.
+    const gap = side === 'ring' ? tower.attackRange + 1 : 199;
+    const ux = Math.SQRT1_2, uy = (side === 'road' ? 1 : -1) * ux;
+    const place = (unit, d) => Object.assign(unit, { x: tower.x + ux * d, y: tower.y + uy * d });
+    Object.assign(tower, { x: WORLD_W / 2, y: WORLD_H / 2 });
+    place(thrower, gap);
+    place(shield, -80);
+    shield.cooldown = 3;
+    w.minions.push(shield);
+    place(pilot, 75);
+    // A runner retreating behind the tower makes the thrower lead past
+    // its rim even though the pilot's present feet still clear it.
+    Object.assign(pilot, { lastSpeed: 175, dirX: -ux, dirY: -uy });
+    const hp = tower.hp;
+    stepLane(w, 1 / 60, damageMech, damageStructure);
+    const stone = w.barrageArrows[0];
+    assert.ok(stone);
+    if (side === 'inside') assert.equal(thrower.hitX, tower.x);
+    else assert.notEqual(thrower.hitX, tower.x);
+    assert.ok(stone.maxRange >= gap - tower.r - stone.radius);
+    // The pilot phases out, and the thrower is moved to the opposite
+    // side of the eligibility boundary before the stone lands.
+    pilot.ghostTimer = 2;
+    Object.assign(thrower, { x: tower.x + (side === 'inside' ? 250 : 100), y: tower.y - (side === 'inside' ? 250 : 100) });
+    fly(.5);
+    assert.equal(w.barrageArrows.length, 0);
+    assert.equal(tower.hp, hp - (side === 'inside' ? 56 : 0));
+  }
+});
+
+test('when a wave is cleared after release, cover is checked again at impact', () => {
+  const { w, tower, thrower, shoot, fly } = firingLine({ siege: true });
+  shoot();
+  fly(.08);
+  const hp = tower.hp;
+  thrower.alive = false;
+  w.minions = [];
+  fly(.35);
+  assert.equal(tower.hp, hp);
+  assert.equal(w.barrageArrows.length, 0);
+});
+
+test('both seats see the same airborne stone on fast and full snapshots after the thrower dies', () => {
+  for (const team of [0, 1]) for (const includeSlow of [true, false]) {
+    const players = [{ id: 0, team: 1 - team, heroIdx: 2 }, { id: 1, team, heroIdx: 1 }];
+    const [host, guest] = players.map(({ id }) => {
+      const w = new SimulationWorld();
+      w.startMultiplayer({ players, localPlayerId: id });
+      w.state = 'playing';
+      return w;
+    });
+    const sync = new GuestSyncState();
+    const send = () => {
+      const opts = { includeSlow };
+      const world = encodeWorldSnapshot(host, opts, 1);
+      const sample = decodeStateBin(encodeStateBin({ meta: { round: 1, tick: 2 }, world }, opts));
+      assert.ok(validWorld(sample.world));
+      sync.applyWorldToSimulation(guest, sample.world, { localId: 1, dt: .04 });
+      return sample.world;
+    };
+    host.nextWave = Infinity;
+    const pilot = host.getHumanMech(1);
+    Object.assign(pilot, { x: 1520, y: 1400, spawnProtectTimer: 0 });
+    deployFormation(host, 1 - team, 1400);
+    const thrower = host.minions.find(m => m.ranged);
+    Object.assign(thrower, { x: 1300, y: 1400 });
+    host.minions = [thrower];
+    stepLane(host, 1 / 60, damageMech, damageStructure);
+    stepBarrageArrows(host, .12);
+    host.minions = [];
+    const state = send();
+    assert.equal(guest.barrageArrows.length, 1);
+    const missile = sceneForTeam(guest, team).barrageArrows[0];
+    assert.equal(missile.ownerIdx, STONE_SOURCE);
+    assert.equal(missile.style, 'stone');
+    assert.ok(Math.abs(missile.height - projectileHeight(host.barrageArrows[0])) < 1);
+    assert.equal(missile.ownerTeam, 1 - team);
+    assert.ok(Math.abs(missile.x - (team ? WORLD_W - 1388.8 : 1388.8)) < 1);
+    assert.equal(missile.y, team ? WORLD_H - 1400 : 1400);
+    assert.ok(Math.cos(missile.angle) * (team ? -1 : 1) > .99);
+    if (team) {
+      assert.ok(missile.dirX < -.99 && Math.abs(missile.dirY) < .01);
+      const origin = sceneForTeam(host, team).barrageArrows[0].origin;
+      assert.deepEqual({ x: origin.x, y: origin.y }, { x: WORLD_W - 1300, y: WORLD_H - 1400 });
+    }
+    assert.equal(guest.getLocalMech().hp, pilot.hp);
+    stepBarrageArrows(host, .3);
+    send();
+    assert.equal(guest.getLocalMech().hp, pilot.hp);
+    assert.equal(guest.barrageArrows.length, 0);
+    assert.ok(pilot.hp < pilot.maxHp);
+    assert.equal(state.ar.length, 4);
+    for (const bit of [32, 256, 16384]) {
+      const ar = [...state.ar];
+      ar[3] |= bit;
+      assert.equal(validWorld({ ...state, ar }), false);
+    }
+  }
+});
+
+test('a flat stone touches live water once, shedding height and speed before a second interception', () => {
+  for (const team of [0, 1]) for (const singleStep of [true, false]) {
+    const { w, pilot, shoot, fly, thrower } = firingLine({ team });
+    const stone = shoot();
+    const time = stone.maxRange / stone.speed;
+    const origin = { ...stone.origin };
+    assert.equal(projectileHeight(stone), 39);
+    assert.ok(projectileHeight({ ...stone, dist: stone.maxRange / 2 }) > 66);
+    assert.equal(projectileHeight({ ...stone, dist: stone.maxRange }), 7);
+    w.zones.push({ kind: 'flood', team: -1, artId: 'flood_ape',
+      x: pilot.x, y: pilot.y, delay: 0, radius: 103, life: 3.8, maxLife: 3.8 });
+    pilot.y += 105;
+    const victim = { ...pilot, x: 1606, y: roadY, id: 'trailer', body: [] };
+    w.mechs.push(victim);
+    thrower.alive = false;
+    if (singleStep) fly(.65);
+    else {
+      fly(time + .06);
+      assert.equal(stone.skipped, true);
+      assert.equal(stone.speed, 510);
+      assert.ok(Math.abs(stone.x - 1550.6) < 1e-6);
+      assert.ok(projectileHeight(stone) > 16 && projectileHeight(stone) < 30);
+      fly(.22);
+    }
+    assert.deepEqual(stone.origin, origin);
+    assert.equal(w.barrageArrows.length, 0);
+    assert.equal(w.shockwaves.filter(wave => wave.style === 'skip').length, 1);
+    assert.equal(pilot.hp, pilot.maxHp);
+    assert.equal(victim.hp, victim.maxHp - 5);
+  }
+});
+
+test('marsh, bank, wall, an early catch and a dry landing give different outcomes with no extra hit', () => {
+  for (const mode of ['marsh', 'bank', 'wall', 'farWall', 'contact', 'dry']) {
+    const { w, pilot, shoot, fly } = firingLine();
+    const landing = { x: pilot.x, y: pilot.y, radius: 250, delay: 0, life: 2 };
+    assert.equal(isOnWater(w, landing), false);
+    if (mode === 'farWall') w.obstacles.push({ x: 1580, y: roadY, r: 14 });
+    const stone = shoot();
+    if (mode === 'wall') w.obstacles.push({ x: 1400, y: roadY, r: 14 });
+    if (mode !== 'contact') pilot.y -= 80;
+    fly(.1);
+    w.zones.push({ ...landing, kind: 'marsh', team: 0 });
+    if (mode === 'dry') w.zones[0].life = 0;
+    if (mode === 'bank') w.zones.push({ ...landing, kind: 'bank', team: -1, artId: 'earth_boar', radius: 96 });
+    fly(.56);
+    const skipped = mode === 'marsh' || mode === 'farWall';
+    assert.equal(Boolean(stone.skipped), skipped, mode);
+    assert.equal(w.shockwaves.filter(z => z.style === 'skip').length, Number(skipped), mode);
+    if (mode === 'marsh') assert.equal(stone.x, landing.x + 102);
+    if (mode === 'farWall') assert.ok(stone.x > landing.x && stone.x < 1580);
+    if (mode === 'bank' || mode === 'dry') assert.equal(stone.x, landing.x);
+    assert.equal(w.barrageArrows.length, 0);
+    assert.equal(pilot.hp, pilot.maxHp - (mode === 'contact' ? 5 : 0));
+  }
+});
+
+test('no tower damage from a skip launched outside the ring or across the road edge', () => {
+  for (const team of [0, 1]) for (const origin of ['road', 'rim', 'legal']) {
+    const { w, tower, thrower, shield, pilot, fly } = firingLine({ team, siege: true });
+    const c = Math.SQRT1_2;
+    const place = (u, d) => Object.assign(u, { x: tower.x + c * d, y: tower.y + (origin === 'road' ? 1 : -1) * c * d });
+    Object.assign(tower, { x: WORLD_W / 2, y: WORLD_H / 2 });
+    place(thrower, origin === 'rim' ? tower.attackRange + 15 : 222);
+    place(pilot, 116);
+    place(shield, -120);
+    shield.cooldown = 3;
+    w.minions.push(shield);
+    // Release towards the runner, then let the tower become targetable.
+    const saved = w.structures;
+    w.structures = [];
+    stepLane(w, 1 / 60, damageMech, damageStructure);
+    w.structures = saved;
+    const [stone] = w.barrageArrows;
+    assert.ok(stone);
+    pilot.ghostTimer = 2;
+    w.zones.push({ x: pilot.x, y: pilot.y, team: -1, kind: 'flood', radius: 103, life: 1, delay: 0 });
+    const hp = tower.hp;
+    fly(.6);
+    assert.equal(stone.skipped, true);
+    assert.equal(w.barrageArrows.length, 0);
+    assert.equal(hp - tower.hp, origin === 'legal' ? 56 : 0, origin);
+  }
+});
+
+test('both teams can read one additional shot from a healthy fire turtle at every tier of tower', () => {
+  for (const team of [0, 1]) for (const role of ['outer', 'inner', 'high', 'base']) for (const ranged of [false, true]) {
+    const w = createPracticeWorld({ team, heroIdx: 10, coreMod: 0, scene: 'siege' });
+    const tower = w.structures.find(t => t.team !== team &&
+      (role === 'base' ? t.kind === 'base' : t.lane === 'mid' && t.role === role));
+    const unit = w.minions.find(u => u.ranged === ranged);
+    const sign = team ? -1 : 1;
+    Object.assign(w, { mechs: [], neutrals: [], obstacles: [], structures: [tower], minions: [unit], nextWave: Infinity });
+    Object.assign(unit, { x: tower.x - sign * 106, y: tower.y + sign * 106, cooldown: 25 });
+    const counts = { outer: [7, 4], inner: [6, 3], high: [6, 3], base: [4, 3] };
+    const shots = counts[role][Number(ranged)];
+    const cool = !ranged && role !== 'base';
+    let oldHp = unit.hp;
+    for (let i = 0; i < shots; i++) {
+      tower.atkCd = 0;
+      stepStructuresAndNeutrals(w, .02);
+      assert.equal(tower.targetHeatStacks, Math.min(cool ? 1 : 3, i));
+      assert.equal(unit.alive, i < shots - 1);
+      assert.equal(oldHp - unit.hp, Math.min(oldHp, Math.round(tower.attackDmg * (1 + .28 * tower.targetHeatStacks))));
+      oldHp = unit.hp;
+    }
+    assert.equal(w.shockwaves.filter(z => z.style === 'shellHeat').length, cool ? shots - 2 : 0);
+  }
+});

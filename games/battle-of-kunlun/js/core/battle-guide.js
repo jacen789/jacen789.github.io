@@ -88,7 +88,7 @@ export function frontTower(structures, team, lane = 'mid') {
 }
 
 // Escort the wave that can still reach a live objective. Prefer an
-// archer when the formation is together. A carrier and the AI read
+// thrower when the formation is together. A carrier and the AI read
 // the same allied soldiers, regardless of the camera or viewing team.
 export function escortSoldier(world, carrier) {
   if (!(carrier.overlordBuffTimer > 0)) return null;
@@ -112,7 +112,7 @@ export function escortSoldier(world, carrier) {
   return choice;
 }
 
-// Meet the archer on the road, not at the outer edge of the aura.
+// Meet the thrower on the road, not at the outer edge of the aura.
 // A formation still needs room to advance after the carrier stops.
 // Never guide a solo carrier to a position inside the next tower ring.
 function escortGoal(world, local) {

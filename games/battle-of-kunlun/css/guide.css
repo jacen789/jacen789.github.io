@@ -69,6 +69,36 @@
 .manual-body .manual-exercise button { padding-inline: clamp(8px, 1.4vw, 14px); font-size: 14px }
 .manual-body b { color: #a4eadc }
 .manual-body .manual-note { font-size: 14px; color: #b2c7d0 }
+.lane-beasts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 222px), 1fr));
+  border-block: 1px solid var(--guide-line);
+  margin-top: 10px;
+  padding-block: 4px;
+}
+.lane-beasts > div {
+  display: grid;
+  position: relative;
+  align-content: center;
+  gap: 2px;
+  padding: 4px 0 4px 58px;
+  overflow: hidden;
+  min-height: 58px;
+}
+.lane-beasts b { font: 700 18px/1.2 var(--story-font) }
+.lane-beasts small { font: 500 14px system-ui, sans-serif; color: #b2c7d0 }
+.lane-beasts span { color: var(--paper); font-size: 14px; line-height: 1.4 }
+/* A cropped, full-resolution frame of each marching beast. */
+.lane-beasts > div::before {
+  content: '';
+  position: absolute;
+  width: 112px;
+  height: 112px;
+  top: calc(50% - 56px);
+  left: -30px;
+  background: url(../art/shrines.webp?v=189) 90.909% 43.478% / 1200% 2400% no-repeat;
+}
+.lane-beasts > div + div::before { background-position: 36.364% 56.522% }
 #reading-play:not([hidden]) {
   display: grid;
   align-content: start;
@@ -133,7 +163,7 @@
 }
 .wild-trials [data-camp="overlord"]::before { background-position-x: 88.889% }
 .wild-trials :is([data-camp="blue_buff"], [data-camp="red_buff"], [data-camp="flood_ape"], [data-camp="earth_boar"])::before {
-  background: url(../art/shrines.webp?v=188) 100% 21.739% / 1200% 2400% no-repeat;
+  background: url(../art/shrines.webp?v=189) 100% 21.739% / 1200% 2400% no-repeat;
 }
 .wild-trials [data-camp="red_buff"]::before { background-position: 36.364% 34.783% }
 .wild-trials [data-camp="flood_ape"]::before { background-position: 90.909% 86.957% }

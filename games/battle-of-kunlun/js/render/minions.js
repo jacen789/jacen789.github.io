@@ -6,28 +6,40 @@ import { teamPalette } from '../core/roster.js';
 import { drawSmallFigure, drawSmallShadow, smallFrame } from './sprites.js';
 import { INK, disk, halo, polygon, stand } from './space.js';
 
-// Paint the leading edge after the bodies. A hero in front of the
-// soldier should not hide the blade that just made contact.
-export function drawBlade(ctx, unit, view) {
+// The leading scutes meet the target at shoulder height. This brief
+// contact stays legible if the defender is painted in front of the ram.
+export function drawShellImpact(ctx, unit, view) {
   const { x, y, hitX, hitY } = unit;
   if (!Number.isFinite(hitX) || !Number.isFinite(hitY)) return;
-  const elapsed = 1 - unit.flash / MINION_STRIKE_SECONDS;
+  const t = 1 - unit.flash / MINION_STRIKE_SECONDS;
   const color = ledByFang(unit, view.visible) ? '#ffe484' : teamPalette(unit.team, view.team).color;
   const dx = hitX - x, dy = hitY - y;
-  const r = 18 + elapsed * 7;
+  const d = Math.min(39, Math.hypot(dx, dy) * .62);
   ctx.save();
-  ctx.translate(x + dx * .59, y + dy * .59 - 18 / GROUND_SCALE);
-  ctx.rotate(Math.atan2(dy, dx) + (view.reduced ? 0 : elapsed - .36));
-  ctx.globalAlpha *= (view.crowded ? .74 : 1) * Math.max(0, 1 - elapsed);
-  ctx.beginPath();
-  ctx.arc(0, 0, r, -1.06, 1.06);
-  ctx.quadraticCurveTo(r * .35, 0, r * Math.cos(-1.06), r * Math.sin(-1.06));
-  ctx.closePath();
-  ctx.fillStyle = color;
-  ctx.fill();
-  ctx.strokeStyle = '#fff5cf';
-  ctx.lineWidth = 2.2;
-  ctx.stroke();
+  ctx.translate(x, y - 14 / GROUND_SCALE);
+  ctx.rotate(Math.atan2(dy, dx));
+  ctx.translate(d + (view.reduced ? 0 : 5 * t), 0);
+  ctx.globalAlpha *= (view.crowded ? .74 : 1) * Math.max(0, 1 - t * t);
+  for (const s of [-1, 1]) {
+    ctx.save();
+    ctx.scale(1, s);
+    ctx.beginPath();
+    ctx.moveTo(-9, 15);
+    ctx.quadraticCurveTo(0, 10, 3, 0);
+    ctx.lineTo(8, 0);
+    ctx.lineTo(3, 10);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = '#fff2cb';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    if (!view.crowded && !view.reduced) {
+      ctx.translate(7 + 7 * t, 6 + 10 * t);
+      polygon(ctx, [-3, 1, 0,-3, 8, 6], '#ffe3a0');
+    }
+    ctx.restore();
+  }
   ctx.restore();
 }
 
@@ -35,7 +47,7 @@ export function drawMinion(ctx, unit, view) {
   const { x, y, ranged } = unit;
   const { color, dark, id } = teamPalette(unit.team, view.team);
   const led = ledByFang(unit, view.visible);
-  const { angle, pose } = minionMotion(unit, view);
+  const { angle, pose, recoil } = minionMotion(unit, view);
   const frame = smallFrame(2 + id * 2 + Number(ranged), angle, pose);
   ctx.save();
   drawSmallShadow(ctx, x, y, frame);
@@ -45,11 +57,24 @@ export function drawMinion(ctx, unit, view) {
     polygon(ctx, [x - 9, y + 28, x, y + 21, x + 9, y + 28, x, y + 38], '#fff5ae', '#92591a');
   }
   stand(ctx, x, y);
-  if (!drawSmallFigure(ctx, frame)) {
-    polygon(ctx, [-15, -5, 0, -40, 15, -5], dark, color);
+  ctx.save();
+  if (recoil > 0) {
+    ctx.translate(-4 * recoil * Math.cos(angle), -4 * recoil * Math.sin(angle) * GROUND_SCALE);
+    ctx.scale(1 + .066 * recoil, 1 - .15 * recoil);
   }
+  if (!drawSmallFigure(ctx, frame)) {
+    if (ranged) {
+      disk(ctx, -6, -38, 9, '#a9bcbc', '#374860', 2);
+      disk(ctx, 1, -19, 14, color, dark, 3);
+      disk(ctx, 10, -25, 8, '#eab45e');
+    } else {
+      disk(ctx, 19 * Math.cos(angle), 15 * Math.sin(angle) - 8, 9, '#ea4023');
+      disk(ctx, 0, -8, 19, color, '#f8f6e6', 4);
+    }
+  }
+  ctx.restore();
   if (unit.hp < unit.maxHp) {
-    const top = ranged ? -61 : -70;
+    const top = ranged ? -59 : -45;
     ctx.fillStyle = INK;
     ctx.fillRect(-17, top, 34, 6);
     ctx.fillStyle = color;

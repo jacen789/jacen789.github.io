@@ -872,8 +872,8 @@ test('crowded side effects keep the imminent wound and a count in the last free 
 test('visitors see the threat and one way out in the existing single-line respawn panel', () => {
   const map = { x: 8, y: 7, w: 76, h: 76 };
   for (const [reason, expected] of [
-    ['被弓兵射倒', '弓兵 · 离弦再横移'],
-    ['被刀盾兵击倒', '刀盾兵 · 拉开距离'],
+    ['被举父掷石击倒', '举父 · 石出手再横移'],
+    ['被蛫撞倒', '蛫 · 拉开距离'],
     ['遭 灌灌 击倒', '灌灌 · 横移躲羽线'],
     ['遭 狌狌 击倒', '狌狌 · 走出红圈'],
     ['遭 长右 击倒', '长右 · 侧身躲水浪'],

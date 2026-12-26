@@ -18,64 +18,79 @@ const facing = (angle, x, y) => {
   assert.ok(Math.cos(angle) * x + Math.sin(angle) * y > .999 * Math.hypot(x, y));
 };
 
-test('a marching archer follows the bend in either camera, plants to aim and resumes along the road', () => {
+test('a marching thrower follows the bend in either camera, plants to aim and resumes along the road', () => {
   for (const team of [TEAM_BLUE, TEAM_RED]) {
     const view = viewFrom(team);
     const sign = team === TEAM_BLUE ? 1 : -1;
-    const archer = { serial: 12, x: 640, y: 1770, dirX: 0, dirY: -1, team: TEAM_BLUE, ranged: true, moving: true };
+    const thrower = { serial: 12, x: 640, y: 1770, dirX: 0, dirY: -1, team: TEAM_BLUE, ranged: true, moving: true };
     const draw = () => {
       // Guest snapshots replace the object while retaining its serial.
-      view.world.minions = [{ ...archer }];
+      view.world.minions = [{ ...thrower }];
       const actor = sceneForTeam(view.world, team).minions[0];
       return minionMotion(actor, view);
     };
     facing(draw().angle, 0, -sign);
     for (const [i, [dx, dy]] of [[0, -6], [6, 0], [0, 6], [-6, 0]].entries()) {
-      archer.x += dx;
-      archer.y += dy;
+      thrower.x += dx;
+      thrower.y += dy;
       advance(view);
       const state = draw();
       facing(state.angle, sign * dx, sign * dy);
       assert.equal(state.pose, (i + 1) % 4);
       assert.deepEqual(draw(), state, 'repainting an unchanged frame must not move the feet');
     }
-    Object.assign(archer, { moving: false, flash: .22, hitX: archer.x + 45, hitY: archer.y + 70 });
+    Object.assign(thrower, { moving: false, flash: .22, hitX: thrower.x + 45, hitY: thrower.y + 70 });
     advance(view);
     const shot = draw();
     facing(shot.angle, sign * 45, sign * 70);
     assert.equal(shot.pose, 5);
-    archer.moving = true;
-    archer.y -= 4;
+    thrower.moving = true;
+    thrower.y -= 4;
     advance(view);
     const resume = draw();
     facing(resume.angle, 0, -sign);
-    assert.ok(resume.pose < 4, 'the trailing arrow must not pull the archer backwards');
+    assert.ok(resume.pose < 4, 'the trailing arrow must not pull the thrower backwards');
     view.reduced = true;
     advance(view);
-    archer.x -= 4;
+    thrower.x -= 4;
     const quiet = draw();
     facing(quiet.angle, -sign, 0);
     assert.equal(quiet.pose, 4);
   }
 });
 
+test('lane beasts recoil only on a witnessed loss, never on re-entry or in reduced motion', () => {
+  const view = viewFrom(TEAM_BLUE);
+  const draw = hp => minionMotion({ x: 1300, y: 2200, serial: 24, team: TEAM_BLUE, hp }, view);
+  assert.equal(draw(99).recoil, 0);
+  advance(view);
+  assert.equal(draw(82).recoil, 1);
+  advance(view);
+  assert.ok(draw(82).recoil < 1 && draw(82).recoil > 0);
+  view.world.elapsed += .35;
+  assert.equal(draw(75).recoil, 0);
+  advance(view);
+  view.reduced = true;
+  assert.equal(draw(60).recoil, 0);
+});
+
 test('a guest holds the current step across a missing update without walking in place or losing a catch-up step', () => {
   const view = viewFrom(TEAM_RED);
-  const archer = { serial: 7, x: 500, y: 300, team: TEAM_BLUE, moving: true };
+  const thrower = { serial: 7, x: 500, y: 300, team: TEAM_BLUE, moving: true };
   const camp = { kind: 'red_buff', homeX: 510, x: 560, homeY: 600, y: 600 };
-  minionMotion(archer, view);
+  minionMotion(thrower, view);
   wildMotion(camp, view);
   advance(view);
-  archer.y += 6;
+  thrower.y += 6;
   camp.x -= 9;
-  const a = minionMotion(archer, view), b = wildMotion(camp, view);
+  const a = minionMotion(thrower, view), b = wildMotion(camp, view);
   advance(view);
-  assert.deepEqual(minionMotion({ ...archer }, view), a);
+  assert.deepEqual(minionMotion({ ...thrower }, view), a);
   assert.deepEqual(wildMotion(camp, view), b);
   advance(view);
   camp.x -= 18;
   assert.ok(wildMotion(camp, view).pose < 4);
-  assert.equal(minionMotion(archer, view).pose, 4, 'a long gap cannot leave a foot in the air');
+  assert.equal(minionMotion(thrower, view).pose, 4, 'a long gap cannot leave a foot in the air');
   advance(view);
   camp.x += 10;
   assert.equal(wildMotion(camp, view).pose, 4, 'an outward shove is not a homeward step');

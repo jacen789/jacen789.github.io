@@ -1,6 +1,6 @@
 // Delayed attacks mark a footprint on the ground. Fired shots carry their
 // own shadow, so their flight reads independently of the terrain texture.
-import { ARCHER_SOURCE, SKILL_CONFIG } from '../core/constants.js';
+import { STONE_SOURCE, SKILL_CONFIG } from '../core/constants.js';
 import { GROUND_SCALE, projectileHeight } from '../core/valley.js';
 import { swoopProgress } from '../core/skill-targeting.js';
 import { INK, disk, halo, polygon, stand } from './space.js';
@@ -33,18 +33,20 @@ export function drawArrowShadows(ctx, arrows, view) {
   }
 }
 
-// The projectile's origin is the iron tip. Its shaft and wake trail
-// the collision point, even when the defender moves into its path.
-function drawShaft(ctx, outline, compact) {
-  if (!compact) {
-    polygon(ctx, [-63, 0, -12, -4, -12, 4], outline + '8c');
-    halo(ctx, -5, 0, 14, 10, outline, .78);
+// A short team-coloured wake and the two pale facets read at phone
+// scale. One independent stone, with the real height from the host.
+function drawStone(ctx, outline, height, quiet) {
+  if (!quiet) {
+    polygon(ctx, [-38,0, -8,-5, -4,5], outline + 'd0');
+    halo(ctx, -4, 0, 14, 12, outline, .56);
   }
-  polygon(ctx, [-34, -1.8, -5, -1.8, -5, 1.8, -34, 1.8], '#693621', '#ffe4ab', 1);
-  for (const side of [-1, 1]) {
-    polygon(ctx, [-27, 0, -40, 6 * side, -34, 0], outline, '#fff3be', 1);
-  }
-  polygon(ctx, [-12, -5, 0, 0, -12, 5, -10, 0], '#fff8df', INK, 1.6);
+  ctx.rotate(height * .042);
+  ctx.scale(1.21, 1.21);
+  polygon(ctx, [-10,-3, -5,-9, 5,-8, 11,0, 5,8, -5,8], INK, INK, 5.7);
+  polygon(ctx, [-10,-3, -5,-9, 5,-8, 11,0, 5,8, -5,8], '#283142', outline, 2.8);
+  polygon(ctx, [-8,-3, -5,-8, 5,-7, 8,-1, 0,3], '#879f9d');
+  polygon(ctx, [-6,-4, -4,-8, 4,-7, -1,-3], '#fffad6');
+  polygon(ctx, [0,3, 8,-1, 4,6, -4,7], '#5e7580');
 }
 
 // Give a scale a bright leading edge and a single team-coloured notch.
@@ -146,8 +148,8 @@ export function drawBarrageArrows(ctx, arrows, view) {
     ctx.rotate(Math.atan2(Math.sin(tilt) * GROUND_SCALE, Math.cos(tilt)));
     ctx.lineJoin = 'round';
     ctx.lineCap = 'round';
-    if (style === 'arrow') {
-      if (a.ownerIdx === ARCHER_SOURCE) drawShaft(ctx, a.empowered ? '#ffe484' : outline, view.crowded || view.reduced);
+    if (a.ownerIdx === STONE_SOURCE || style === 'arrow') {
+      if (a.ownerIdx === STONE_SOURCE) drawStone(ctx, a.empowered ? '#ffe484' : outline, height, view.crowded || view.reduced);
       else flyingScale(ctx, hostile, outline, view.crowded || view.reduced);
       ctx.restore();
       continue;

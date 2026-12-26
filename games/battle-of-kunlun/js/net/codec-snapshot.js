@@ -63,6 +63,8 @@ export {
 };
 
 export function styleToCode(style) {
+  // The lane source already identifies the stone. Keep its three style bits clear.
+  if (style === 'stone') return 0;
   const idx = ARROW_STYLES.indexOf(style);
   return idx >= 0 ? idx : 0;
 }

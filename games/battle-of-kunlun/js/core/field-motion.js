@@ -62,7 +62,12 @@ export function minionMotion(unit, view) {
   }
   s.angle ??= laneHeading(unit, view.team);
   const pose = s.walking && !view.reduced ? Math.floor(s.step) : !marching && striking && elapsed < .72 ? 5 : 4;
-  return { angle: s.angle, pose, striking, elapsed };
+  // Learn a hit from the last visible health sample, also on a guest
+  // where there is no local damage pass. A fresh sighting never flinches.
+  if (unit.hp < s.hp) s.hurtAt = s.time;
+  s.hp = unit.hp;
+  const recoil = view.reduced || s.hurtAt == null ? 0 : Math.max(0, 1 - (s.time - s.hurtAt) / .15);
+  return { angle: s.angle, pose, striking, elapsed, recoil };
 }
 
 export const GUARDIAN_SCALE = 1.48;

@@ -1,7 +1,9 @@
 import { HEAD_R } from '../core/constants.js';
 import { canSiegeFrom } from '../core/lanes.js';
 import { rayCircleEntry } from '../core/math.js';
-import { isMechIntangible } from '../core/skill-targeting.js';
+import { isOnWater } from '../core/valley.js';
+import { isMechIntangible, shotEnd } from '../core/skill-targeting.js';
+import { emitShockwave } from './world-vfx.js';
 import { damageMech } from './damage.js';
 import { damageMinion } from './minions.js';
 import { damageStructure } from './objectives.js';
@@ -9,8 +11,8 @@ import { damageStructure } from './objectives.js';
 // Test feet, not the tail of an animation. Find the first contact across
 // all categories, even if one low-rate step passes through several bodies.
 // The caller already clipped the travel distance against the terrain.
-export function flyArcherArrow(world, arrow, step) {
-  const { x, y, dirX, dirY, radius, ownerTeam, color } = arrow;
+function flyLaneStone(world, stone, step) {
+  const { x, y, dirX, dirY, radius, ownerTeam, color } = stone;
   let victim = null;
   let distance = Infinity;
   const consider = (unit, r) => {
@@ -34,9 +36,9 @@ export function flyArcherArrow(world, arrow, step) {
   }
 
   const travel = victim ? distance : step;
-  arrow.x += dirX * travel;
-  arrow.y += dirY * travel;
-  arrow.dist += travel;
+  stone.x += dirX * travel;
+  stone.y += dirY * travel;
+  stone.dist += travel;
   if (!victim) return null;
 
   if (victim.kind === 'minion') {
@@ -44,17 +46,46 @@ export function flyArcherArrow(world, arrow, step) {
   } else if (victim.kind === 'turret' || victim.kind === 'base') {
     // A missed shot at a defender may still clip the roof from the
     // jungle. Apply the same launch-footing rule as a deliberate siege.
-    if (canSiegeFrom(victim, arrow.origin)) {
-      damageStructure(world, victim, 56, null, { ownerTeam, empoweredSiege: arrow.empowered });
+    if (canSiegeFrom(victim, stone.origin)) {
+      damageStructure(world, victim, 56, null, { ownerTeam, empoweredSiege: stone.empowered });
     }
   } else if (world.mechs.includes(victim)) {
-    const result = damageMech(world, victim, arrow.dmg, null, '被弓兵射倒', {
+    const result = damageMech(world, victim, stone.dmg, null, '被举父掷石击倒', {
       ownerTeam, dmgSource: 'env', fieldSource: 'minion', color,
     });
     if (result.blocked) return { blockedBy: victim };
   } else {
     world.destroyDecoy(world.decoys.indexOf(victim), color);
   }
-  world.spawnBurst(arrow.x, arrow.y, color, 3, 1, { shape: 'spark' });
+  world.spawnBurst(stone.x, stone.y, color, 3, 1, { shape: 'shard' });
   return { blockedBy: null };
+}
+
+// Resolve whole segments. A slow frame may include both the water
+// contact and a later interception. Each throw can damage one target.
+export function advanceLaneStone(world, stone, dt) {
+  for (;;) {
+    if (stone.stopDist == null) {
+      const end = shotEnd(world, stone, stone.angle, stone.maxRange, stone.radius, false);
+      stone.stopDist = end.dist;
+      stone.hitsWall = end.hit;
+    }
+    const left = Math.max(0, stone.stopDist - stone.dist);
+    const step = Math.min(left, stone.speed * dt);
+    const contact = flyLaneStone(world, stone, step);
+    if (contact) return contact;
+    if (step < left) return null;
+    if (stone.skipped || stone.hitsWall || stone.dist + .01 < stone.maxRange ||
+        !isOnWater(world, stone)) return { blockedBy: null };
+    // Take the surface at the instant of landing. A rainstorm that
+    // has ended and a newly dry bank must not cause a skip.
+    emitShockwave(world, stone.x, stone.y, 37, '#b7fff6', 'skip');
+    dt = Math.max(0, dt - step / stone.speed);
+    stone.skipped = true;
+    stone.dist = 0;
+    stone.maxRange = 102;
+    stone.speed = 510;
+    stone.stopDist = null;
+    if (dt <= 1e-8) return null;
+  }
 }

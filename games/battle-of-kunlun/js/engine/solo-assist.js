@@ -18,7 +18,7 @@ import { damageMech } from './damage.js';
 const distance = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
 
 export function deployAtTowers(world) {
-  // Leave the wave a path, with the escort one step behind the archer.
+  // Leave the wave a path, with the escort one step behind the thrower.
   for (const unit of world.mechs) {
     const hunt = openingHunt(unit);
     const anchor = hunt || getTeamTurret(world, unit.team, unit.lane);

@@ -595,7 +595,7 @@ test('a sustained siege keeps both soldier rhythms through uneven frames without
   let elapsed = 0;
   const count = (world, structure, damage) => {
     assert.equal(structure, tower);
-    assert.equal(damage, 15, 'only the shield strikes instantly');
+    assert.equal(damage, 15, 'only the turtle strikes instantly');
     times[0].push(elapsed);
   };
   const rates = [24, 50, 20, 75, 120];

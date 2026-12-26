@@ -3,7 +3,7 @@ import { WILD_STRIKES } from '../core/wild-strike.js';
 import { hasSiegeWave, lockHeat } from '../core/siege.js';
 import { holdsGround } from '../core/valley.js';
 import {
-  ARCHER_SOURCE,
+  STONE_SOURCE,
   ARENA_FOUNTAINS,
   HEAD_R,
   SKILL_CONFIG,
@@ -281,9 +281,9 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
     if (isAllyTeam(selfTeam, ar.ownerTeam)) continue;
     if (Math.abs(ar.x - hx) > maxRange + 260 || Math.abs(ar.y - hy) > maxRange + 260) continue;
     const speed = ar.speed || SKILL_CONFIG.barrageSpeed || 740;
-    const shaft = ar.ownerIdx === ARCHER_SOURCE;
-    if (shaft && ar.dist < speed * REACTION_SECONDS) continue;
-    const seconds = shaft ? Math.max(0, ((ar.stopDist ?? ar.maxRange) - ar.dist) / speed) : .34;
+    const stone = ar.ownerIdx === STONE_SOURCE;
+    if (stone && ar.dist < speed * REACTION_SECONDS) continue;
+    const seconds = stone ? Math.max(0, ((ar.stopDist ?? ar.maxRange) - ar.dist) / speed) : .34;
     const short = Math.min(.16, seconds), long = Math.min(.34, seconds);
     const vx = Number.isFinite(ar.vx) ? ar.vx : (ar.dirX ?? Math.cos(ar.angle || 0)) * speed;
     const vy = Number.isFinite(ar.vy) ? ar.vy : (ar.dirY ?? Math.sin(ar.angle || 0)) * speed;

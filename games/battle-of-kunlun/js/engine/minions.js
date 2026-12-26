@@ -2,7 +2,7 @@ import { BOSS_ROAM_RADIUS } from '../core/wild-strike.js';
 import { ledByFang } from '../core/battle-guide.js';
 import { shareExperience } from './progression.js';
 import { isSameTeam, teamPalette } from '../core/roster.js';
-import { ARCHER_SOURCE, ARENA_OBSTACLES, ARENA_TURRETS, HEAD_R, laneHalfWidth, LANES, MINION_STRIKE_SECONDS, TEAM_BLUE, TEAM_RED, WORLD_H, WORLD_W } from '../core/constants.js';
+import { STONE_SOURCE, ARENA_OBSTACLES, ARENA_TURRETS, HEAD_R, laneHalfWidth, LANES, MINION_STRIKE_SECONDS, TEAM_BLUE, TEAM_RED, WORLD_H, WORLD_W } from '../core/constants.js';
 import { canSiegeFrom, lanePoint, laneProjection } from '../core/lanes.js';
 import { attackCountdown, clamp, closestPointOnSegment, lineBlockedByWalls, raycastWallHit, solveBallisticIntercept } from '../core/math.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
@@ -378,7 +378,7 @@ function findIntruder(world, unit, occupied) {
 
 function acquire(world, unit) {
   const range = unit.ranged ? 184 : 69;
-  // Archers keep shooting the building while the shield bearers engage its
+  // Throwers keep bombarding the building while the tortoises engage its
   // defenders. Their firing distance keeps them inside the actual tower ring.
   const structure = world.structures.find(s => s.team !== unit.team && !s.destroyed &&
     (unit.x - s.x) ** 2 + (unit.y - s.y) ** 2 <= (range + s.r) ** 2 && canSiegeFrom(s, unit) &&
@@ -411,13 +411,13 @@ function intercept(world, unit, target, dt, speed) {
   return true;
 }
 
-// Do not hold a target reference. A dead archer's arrow keeps flying,
-// and a defender may step across the line between the bow and a tower.
-function fireLaneArrow(world, unit, target) {
+// Do not hold a target reference. A stone keeps flying after its thrower falls,
+// and a defender may step across the line between the thrower and a tower.
+function throwLaneStone(world, unit, target) {
   const speed = 740;
   if (target.kind !== 'minion' && target.lastSpeed > 0 && Number.isFinite(target.dirX) && Number.isFinite(target.dirY)) {
     // Lead a runner from the last completed step. A turn, brake or dash
-    // after the string is released never steers an arrow.
+    // after release cannot steer a stone.
     const pace = Math.min(250, target.lastSpeed);
     const aim = solveBallisticIntercept(unit.x, unit.y, target.x, target.y,
       target.dirX * pace, target.dirY * pace, speed, .22);
@@ -429,9 +429,9 @@ function fireLaneArrow(world, unit, target) {
   const dx = unit.hitX - unit.x, dy = unit.hitY - unit.y;
   const angle = Math.atan2(dy, dx);
   world.barrageArrows.push({
-    owner: unit.id, ownerIdx: ARCHER_SOURCE, ownerTeam: unit.team, origin: { x: unit.x, y: unit.y },
+    owner: unit.id, ownerIdx: STONE_SOURCE, ownerTeam: unit.team, origin: { x: unit.x, y: unit.y },
     x: unit.x, y: unit.y, angle, dirX: Math.cos(angle), dirY: Math.sin(angle),
-    style: 'arrow', color: teamPalette(unit.team, world.getLocalMech?.()?.team).color,
+    style: 'stone', color: teamPalette(unit.team, world.getLocalMech?.()?.team).color,
     speed, dist: 0, maxRange: Math.min(heroReach(unit), Math.hypot(dx, dy)), radius: 7,
     dmg: 5, empowered: ledByFang(unit, world.mechs),
   });
@@ -501,7 +501,7 @@ export function stepLane(world, dt, damageMech, damageStructure) {
   }
   for (const { unit, target } of shots) {
     if (unit.ranged) {
-      fireLaneArrow(world, unit, target);
+      throwLaneStone(world, unit, target);
       continue;
     }
     if (target.kind === 'minion') damageMinion(world, target, 16, unit.team);
@@ -510,7 +510,7 @@ export function stepLane(world, dt, damageMech, damageStructure) {
         ownerTeam: unit.team, empoweredSiege: ledByFang(unit, world.mechs),
       });
     } else if (!target.dead) {
-      damageMech(world, target, 3, null, '被刀盾兵击倒', { ownerTeam: unit.team, dmgSource: 'env', fieldSource: 'minion' });
+      damageMech(world, target, 3, null, '被蛫撞倒', { ownerTeam: unit.team, dmgSource: 'env', fieldSource: 'minion' });
     }
     if (world.state !== 'playing') return;
   }

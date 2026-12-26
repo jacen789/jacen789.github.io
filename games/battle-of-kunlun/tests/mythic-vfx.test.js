@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ARCHER_SOURCE, TEAM_BLUE, TEAM_RED } from '../js/core/constants.js';
+import { STONE_SOURCE, TEAM_BLUE, TEAM_RED } from '../js/core/constants.js';
 import { drawSwoops, drawBarrageArrows } from '../js/render/projectiles.js';
 import { drawStructureBeam } from '../js/render/structures.js';
-import { drawBlade, drawMinion } from '../js/render/minions.js';
+import { drawShellImpact, drawMinion } from '../js/render/minions.js';
 import { paintStrike } from '../js/render/strikes.js';
 import { drawVfxArcs } from '../js/render/effects.js';
 
@@ -114,25 +114,25 @@ test('Gudiao hunting shadow, pagoda talisman lance, minion strikes, boar quills,
   assert.ok(towerCtx.ops.some(([op]) => op === 'quadraticCurveTo'), 'tower attack follows a curved celestial talisman arc');
   assert.ok(towerCtx.ops.some(([op]) => op === 'closePath'), 'tower attack renders faceted talisman spearhead');
 
-  // 3. Melee crescent slash & ranged fletched arrow for lane minions
+  // 3. Fire turtle scutes and a separate stone in flight
   const meleeMinionCtx = createMockCanvasCtx();
-  drawBlade(meleeMinionCtx, {
+  drawShellImpact(meleeMinionCtx, {
     x: 800, y: 800, hitX: 836, hitY: 812, flash: 0.16, ranged: false,
     team: TEAM_BLUE, hp: 140, maxHp: 146, serial: 1, lastSpeed: 0,
   }, view);
-  assert.ok(meleeMinionCtx.ops.some(([op]) => op === 'arc' || op === 'quadraticCurveTo'), 'melee minion renders curved blade slash');
+  assert.ok(meleeMinionCtx.ops.some(([op]) => op === 'arc' || op === 'quadraticCurveTo'), 'paired scutes lead a ram');
 
-  const archerMinionCtx = createMockCanvasCtx();
-  drawMinion(archerMinionCtx, {
+  const throwerCtx = createMockCanvasCtx();
+  drawMinion(throwerCtx, {
     x: 800, y: 800, hitX: 980, hitY: 840, flash: 0.16, ranged: true,
     team: TEAM_RED, hp: 80, maxHp: 80, serial: 2, lastSpeed: 0,
   }, view);
-  const beforeFlight = archerMinionCtx.ops.length;
-  drawBarrageArrows(archerMinionCtx, [
-    { x: 873, y: 816, angle: .22, dist: 74, maxRange: 184, style: 'arrow', ownerIdx: ARCHER_SOURCE, ownerTeam: TEAM_RED },
+  const beforeFlight = throwerCtx.ops.length;
+  drawBarrageArrows(throwerCtx, [
+    { x: 873, y: 816, angle: .22, dist: 74, maxRange: 184, style: 'stone', ownerIdx: STONE_SOURCE, ownerTeam: TEAM_RED },
   ], view);
-  const flight = archerMinionCtx.ops.slice(beforeFlight);
-  assert.ok(flight.filter(([op]) => op === 'closePath').length >= 4, 'arrowhead, shaft and two feathers follow the live projectile');
+  const flight = throwerCtx.ops.slice(beforeFlight);
+  assert.ok(flight.filter(([op]) => op === 'closePath').length >= 4, 'outline and lit stone facets follow the live projectile');
 
   // 4. Haozhi boar quill strike
   const quillCtx = createMockCanvasCtx();

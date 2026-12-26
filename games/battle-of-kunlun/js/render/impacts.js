@@ -321,8 +321,51 @@ function waterSpark(ctx, { radius, style }, t, quiet) {
   }
 }
 
+// Two narrow fans of spray show the single touch on water. Nothing
+// remains on the ground for a player to mistake for a damage zone.
+function skip(ctx, sw, t, quiet) {
+  const d = Math.max(22, sw.radius);
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side, 1);
+    ctx.beginPath();
+    ctx.moveTo(3, 3);
+    ctx.quadraticCurveTo(d * .56, 1, d * .93, -d * .29);
+    ctx.quadraticCurveTo(d * .63, 6, 3, 6);
+    ctx.fillStyle = sw.color;
+    ctx.fill();
+    if (!quiet) {
+      const y = -Math.sin(Math.PI * t) * 27 - 4;
+      polygon(ctx, [2, 0, d * .36, y * .66, d * .58, y - 4, d * .44, y * .35], '#6be3ed');
+      disk(ctx, d * .71, y - 8, 2.6, '#edfffc');
+    }
+    ctx.restore();
+  }
+}
+
+// On the third and later tower shots the carapace parts the flame.
+function shellHeat(ctx, sw, t, quiet) {
+  const f = Math.sin(t * Math.PI);
+  ctx.save();
+  ctx.translate(0, -18 / GROUND_SCALE);
+  for (const side of [-1, 1]) {
+    ctx.save();
+    ctx.scale(side, 1);
+    ctx.translate(6 + 10 * t, -4 * f);
+    polygon(ctx, [1,-14, 13,-7, 17,5, 6,15, 10,3, 6,-4], sw.color, '#b85921', 2);
+    if (!quiet) {
+      const d = 11 + t * 16;
+      polygon(ctx, [d,0, d+5,-14*f, d+7,-4, d+3,5], '#ff9447');
+      disk(ctx, d + 4, -7 - 17 * f, 1.9, '#fff8bb');
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
 const marks = new Map([
   ...spellBursts,
+  ['skip', skip], ['shellHeat', shellHeat],
   ['fizzle', waterSpark], ['spark', waterSpark],
   ['flood', surge], ['flood_q', surge], ['flood_e', surge],
   ['warden', carapace], ['warden_e', carapace],
@@ -332,9 +375,10 @@ const marks = new Map([
   ['gold', song], ['heal', song], ['scale', scales],
 ]);
 
-export function drawShockwaves(ctx, waves, view) {
+export function drawShockwaves(ctx, waves, view, raised) {
   const drawn = [];
   for (const sw of waves) {
+    if (raised !== undefined && (sw.style === 'shellHeat' || sw.style === 'skip') !== raised) continue;
     if (!view.inView(sw.x, sw.y, Math.max(275, sw.maxRadius))) continue;
     const mark = marks.get(sw.style);
     if (!mark && view.crowded) continue;
