@@ -189,7 +189,7 @@ export function drawStructure(ctx, s, view) {
     const armour = exposed ? '破甲' : !base && isTankingTower(view.world, s) ? '有甲' : '';
     const title = locked ? '锁定你' : base ? shielded ? '灵玉 · 有盾' : '灵玉'
       : armour ? s.name + ' · ' + armour : s.name;
-    if (locked || exposed || s.laserBeamTimer > 0 || showHealth(view, s)) {
+    if (!s.obscured && (locked || exposed || s.laserBeamTimer > 0 || showHealth(view, s))) {
       tags.push({
         target: s, title, color, y: base ? -151 : y - 34, large: base || exposed, exposed,
         compactTitle: !locked && armour ? armour : title, value: Math.ceil(s.hp),

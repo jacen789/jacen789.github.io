@@ -1,3 +1,4 @@
+import { hiddenFrom } from '../core/team-sight.js';
 import { planArt } from '../core/art-targets.js';
 import { drawArtGuide } from './art-guides.js';
 import { arrow, landingDanger, landingMarker, markPushes, outline, outlineEchoes } from './aim-marks.js';
@@ -144,7 +145,7 @@ export function impactPreview(world, pilot, sk, spec, end) {
   const pushes = [];
   if (strength) {
     for (const target of world.mechs) {
-      if (target.team === pilot.team || isMechIntangible(target) || world.isMechStealthedFrom?.(target, pilot.team)) continue;
+      if (target.team === pilot.team || isMechIntangible(target) || hiddenFrom(world, target, pilot.team)) continue;
       for (const point of points) {
         if (Math.hypot(target.x - point.x, target.y - point.y) > radius) continue;
         const pull = sk.kind === 'shadow_blast' && point !== pilot;

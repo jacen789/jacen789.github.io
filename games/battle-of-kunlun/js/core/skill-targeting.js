@@ -1,3 +1,4 @@
+import { hiddenFrom } from './team-sight.js';
 import { evolvedArt } from './beast-arts.js';
 import {
   ARENA_OBSTACLES,
@@ -34,7 +35,7 @@ export function findAutoAimAngle(world, caster, maxRange = 580, projSpeed = 0) {
   let bestAngle = fallback;
   for (const target of world.mechs || []) {
     if (!target || target === caster || isSameTeam(caster, target) || isMechIntangible(target)) continue;
-    if (world.isMechStealthedFrom?.(target, casterTeam)) continue;
+    if (hiddenFrom(world, target, casterTeam)) continue;
     const d = Math.hypot(target.x - sx, target.y - sy);
     if (d > 10 && d < bestDist) {
       bestDist = d;
@@ -65,7 +66,7 @@ export function applyMagneticAimAssist(world, caster, angle, maxRange = 560, pro
   let assisted = angle;
   for (const target of world.mechs || []) {
     if (!target || target === caster || isSameTeam(caster, target) || isMechIntangible(target)) continue;
-    if (world.isMechStealthedFrom?.(target, casterTeam)) continue;
+    if (hiddenFrom(world, target, casterTeam)) continue;
     const d = Math.hypot(target.x - sx, target.y - sy);
     if (d <= 10 || d > reach) continue;
     let tx = target.x;
@@ -160,7 +161,7 @@ export function huntingTarget(world, caster, range, angle = null) {
   let best = Infinity;
   let distance = Infinity;
   for (const unit of world.mechs) {
-    if (isSameTeam(unit, caster) || isMechIntangible(unit) || world.isMechStealthedFrom?.(unit, caster.team)) continue;
+    if (isSameTeam(unit, caster) || isMechIntangible(unit) || hiddenFrom(world, unit, caster.team)) continue;
     const d = Math.hypot(unit.x - caster.x, unit.y - caster.y);
     const ratio = unit.hp / unit.maxHp + directionPenalty(caster, unit, angle);
     if (d > range || ratio > best || (ratio === best && d >= distance)) continue;
@@ -361,7 +362,7 @@ export function salvoTarget(world, caster, range, sniper) {
   const team = caster.team ?? 1;
   for (const unit of world.mechs) {
     if (!unit || unit === caster || (unit.team ?? 1) === team || isMechIntangible(unit) ||
-        world.isMechStealthedFrom?.(unit, team)) continue;
+        hiddenFrom(world, unit, team)) continue;
     const dx = unit.x - caster.x, dy = unit.y - caster.y;
     const d = Math.hypot(dx, dy);
     if (d <= 10 || d >= gap) continue;
@@ -405,7 +406,7 @@ export function steerEcho(world, echo, dt, team = echo.team) {
     if (!unit || unit.id === echo.owner || (unit.team ?? 1) === team || isMechIntangible(unit)) continue;
     const dx = unit.x - echo.x, dy = unit.y - echo.y;
     const d = dx * dx + dy * dy;
-    if (d < best && !world.isMechStealthedFrom?.(unit, team)) {
+    if (d < best && !hiddenFrom(world, unit, team)) {
       best = d;
       chase = unit;
     }

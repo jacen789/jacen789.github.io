@@ -1,3 +1,4 @@
+import { WORLD_W, WORLD_H } from '../core/constants.js';
 import { drawChangedGround, drawFieldWarnings } from './spell-fields.js';
 import { drawBlazeZones, drawDives, drawStreams } from './ground-effects.js';
 import { drawCastFlares, drawShockwaves, drawVfxArcs } from './effects.js';
@@ -34,16 +35,24 @@ export function drawBattlefield(ctx, w, view) {
   if (w.streams?.length) drawStreams(ctx, w.streams, view);
   if (w.zones?.length) drawChangedGround(ctx, w.zones, view);
   drawFieldObjects(ctx, w, view);
+  if (w.sightMask) {
+    ctx.save();
+    ctx.globalAlpha = .48;
+    ctx.imageSmoothingEnabled = true;
+    ctx.drawImage(w.sightMask, 0, 0, WORLD_W, WORLD_H);
+    ctx.restore();
+  }
   view.towers = [protectsJade(w.structures, 0), protectsJade(w.structures, 1)];
   for (const s of w.structures) {
     if (!inView(s.x, s.y, 480)) continue;
     drawBuildingShadow(ctx, s.team === team ? 0 : 1, s);
     drawTowerReach(ctx, s, view);
     bodies.push({ depth: s.y, draw: drawStructure, body: s });
-    if (!s.destroyed && s.team !== team) addTarget(view, s, 74, s.r);
+    if (!s.destroyed && !s.obscured && s.team !== team) addTarget(view, s, 74, s.r);
   }
   const strikes = [];
   for (const c of w.neutrals) {
+    if (c.obscured) continue;
     if (c.alive && (c.strike || c.aoeWindup > 0) && inView(c.x, c.y, 900)) strikes.push(c);
     if (!inView(c.x, c.y, 325)) continue;
     drawWildRange(ctx, c, view);

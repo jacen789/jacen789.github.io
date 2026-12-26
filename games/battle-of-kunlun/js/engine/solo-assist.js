@@ -1,3 +1,4 @@
+import { hiddenFrom } from '../core/team-sight.js';
 import { canTargetStructure, clearStructureShot, hasSiegeWave, towerApproach, waitForCover } from '../core/siege.js';
 import { closestLane, laneWaypoint } from '../core/lanes.js';
 import { damageMinion, nearestMinion, pushMinion, pushNeutral } from './minions.js';
@@ -103,7 +104,7 @@ function targets(world, unit, cfg, phasing) {
   let threat = null;
   let closest = cfg.range + 95;
   for (const s of world.mechs) {
-    if (unit.team === s.team || isMechIntangible(s) || world.isMechStealthedFrom(s, unit.team)) continue;
+    if (unit.team === s.team || isMechIntangible(s) || hiddenFrom(world, s, unit.team)) continue;
     const gap = distance(unit, s);
     if (phasing && gap < reach) {
       prey = s;
@@ -123,7 +124,7 @@ function targets(world, unit, cfg, phasing) {
     if (soldier) return { threat: soldier, closest: distance(unit, soldier), building, prey };
     if (unit.following) {
       for (const camp of world.neutrals || []) {
-        if (!camp || !camp.alive || camp.aggroTargetId !== unit.id) continue;
+        if (!camp || !camp.alive || camp.aggroTargetId !== unit.id || world.hasSight?.(unit.team, camp) === false) continue;
         const gap = distance(unit, camp);
         if (gap <= cfg.range + (camp.r || 26) && clear(camp)) {
           return { threat: camp, closest: gap, building, prey };
@@ -231,7 +232,7 @@ export function assistPilot(world, unit, dt) {
     let nearest = attacker ? distance(unit, attacker) : 700;
     for (const enemy of world.mechs) {
       if (enemy.team === unit.team || isMechIntangible(enemy) ||
-          world.isMechStealthedFrom(enemy, unit.team) || distance(enemy, goal) > 520) continue;
+          hiddenFrom(world, enemy, unit.team) || distance(enemy, goal) > 520) continue;
       const gap = distance(unit, enemy);
       if (gap < nearest) {
         nearest = gap;

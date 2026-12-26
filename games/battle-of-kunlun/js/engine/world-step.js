@@ -1,4 +1,4 @@
-import { attackCountdown } from '../core/math.js';
+import { attackCountdown, lineBlockedByWalls } from '../core/math.js';
 import { stepBeastSkills } from './beast-skills.js';
 import {
   ARENA_BUSHES,
@@ -70,16 +70,21 @@ export function isWorldMechStealthedFrom(world, mech, viewerTeam) {
   if (!mech || mech.dead || (mech.team ?? TEAM_RED) === viewerTeam) return false;
   const bush = world.isMechInBush(mech);
   if (!bush) return false;
-  if ((mech.combatDelay || 0) >= 1.5) return false;
+  if (mech.brushExposed ?? ((mech.combatDelay || 0) >= 1.5)) return false;
   const revealR2 = (bush.r + 75) * (bush.r + 75);
   for (const s of world.mechs) {
     if (!s || s.dead || (s.team ?? TEAM_RED) !== viewerTeam) continue;
     const bdx = s.x - bush.x;
     const bdy = s.y - bush.y;
-    if (bdx * bdx + bdy * bdy <= revealR2) return false;
     const sdx = s.x - mech.x;
     const sdy = s.y - mech.y;
-    if (sdx * sdx + sdy * sdy <= 32400) return false;
+    if ((bdx * bdx + bdy * bdy <= revealR2 || sdx * sdx + sdy * sdy <= 32400) &&
+        !lineBlockedByWalls(s.x, s.y, mech.x, mech.y, world.obstacles)) return false;
+  }
+  for (const s of world.structures || []) {
+    if (s.team !== viewerTeam || s.destroyed) continue;
+    if ((s.x - mech.x) ** 2 + (s.y - mech.y) ** 2 <= s.attackRange ** 2 &&
+        !lineBlockedByWalls(s.x, s.y, mech.x, mech.y, world.obstacles)) return false;
   }
   return true;
 }

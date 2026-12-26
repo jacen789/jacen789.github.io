@@ -40,7 +40,7 @@ export function evaluateSkills(world, self, steerInfo, threats, strat, curAngle,
   const selfTeam = self.team === 1 ? TEAM_RED : TEAM_BLUE;
   const stanceRange = stance === 'aggressive' ? 70 : stance === 'defensive' ? -60 : 0;
 
-  const objectiveSelected = strat.target?.kind === 'siege_turret' || strat.target?.kind === 'siege_base' || strat.target?.kind === 'neutral_boss' || strat.target?.kind === 'neutral_buff';
+  const objectiveSelected = strat.target?.kind === 'siege_turret' || strat.target?.kind === 'siege_base' || Boolean(strat.target?.campObj);
   // A siege waypoint is where we intend to stand, often behind us.
   // Sight lines and aim must still point at the actual tower or camp.
   const goal = objectiveSelected ? strat.target.structObj || strat.target.campObj || strat.target : null;

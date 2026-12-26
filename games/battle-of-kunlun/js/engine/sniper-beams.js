@@ -1,3 +1,4 @@
+import { hiddenFrom } from '../core/team-sight.js';
 import {
   HEAD_R,
   SEG_R,
@@ -101,7 +102,7 @@ export function stepSniperBeams(world, dt) {
       if (bm.targetId != null && bm.windup > lockTail) {
         const tgt = world.getMechById(bm.targetId);
         const bmTeamTrack = bm.ownerTeam ?? world.getOwnerTeam(bm.owner);
-        if (tgt && !isMechIntangible(tgt) && !world.isMechStealthedFrom?.(tgt, bmTeamTrack) && Math.hypot(tgt.x - caster.x, tgt.y - caster.y) <= range + 120) {
+        if (tgt && !isMechIntangible(tgt) && !hiddenFrom(world, tgt, bmTeamTrack) && Math.hypot(tgt.x - caster.x, tgt.y - caster.y) <= range + 120) {
           bm.angle = Math.atan2(tgt.y - caster.y, tgt.x - caster.x);
         } else {
           // Keep the advertised ray at the last visible bearing. Do

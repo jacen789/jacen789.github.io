@@ -1,3 +1,4 @@
+import { hiddenFrom } from '../core/team-sight.js';
 import { artContacts, artLine, artPushes } from '../core/art-targets.js';
 import { isMechIntangible } from '../core/skill-targeting.js';
 import { arrow, landingDanger, landingMarker, markPushes, outline, outlineEchoes } from './aim-marks.js';
@@ -43,7 +44,7 @@ function markLineHits(ctx, world, pilot, plan) {
   }
   if (!single) {
     for (const unit of world.mechs) {
-      if (unit.team === pilot.team || isMechIntangible(unit) || world.isMechStealthedFrom?.(unit, pilot.team)) continue;
+      if (unit.team === pilot.team || isMechIntangible(unit) || hiddenFrom(world, unit, pilot.team)) continue;
       const count = artContacts(unit, sk.radius, pilot, lines);
       if (count) disk(ctx, unit.x, unit.y, 32, null, fork && count > 1 ? SELF : ALLY, 3.4);
     }

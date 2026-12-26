@@ -158,6 +158,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
   const prevStride = me.redBuffTimer || 0;
   applyTimers(me, r.t);
   applyMotion(me, r.motion);
+  me.brushExposed = Boolean(r.ex);
 
   me.aiAuto = Boolean(r.ai);
   me.skillCooldowns[0] = r.cd1 || 0;
@@ -287,6 +288,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
   if ((hostMech.hitFlashTimer || 0) > 0) hostMech.hitFlashTimer = Math.max(0, hostMech.hitFlashTimer - decayDt);
   applyTimers(hostMech, h.t);
   applyMotion(hostMech, h.motion);
+  hostMech.brushExposed = Boolean(h.ex);
   const hostHst = world.getHeroStat?.(hostMech.team, hostHeroIdx) || world.heroStats?.[hostHeroIdx];
   if (hostHst) {
     hostHst.kills = hostMech.kills;
@@ -354,6 +356,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
     en.voltStunTimer = e.st || 0;
     applyTimers(en, e.t);
     applyMotion(en, e.motion);
+    en.brushExposed = Boolean(e.ex);
     const enHst = world.getHeroStat?.(en.team, hIdx) || world.heroStats?.[hIdx];
     if (enHst) {
       enHst.kills = Math.max(enHst.kills || 0, en.kills);

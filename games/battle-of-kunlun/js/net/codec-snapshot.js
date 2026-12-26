@@ -290,7 +290,7 @@ export function encodeStateBin(m, opts = {}) {
     const hasAc = (e.ac || 0) > 0;
     const hasSt = (e.st || 0) > 0;
     const eFlags =
-      (e.bo ? 1 : 0) |
+      (e.bo ? 1 : 0) | (e.ex ? 2 : 0) |
       (hasW ? 4 : 0) |
       (hasAc ? 8 : 0) |
       (hasSt ? 32 : 0) |

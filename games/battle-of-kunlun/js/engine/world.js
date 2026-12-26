@@ -1,3 +1,4 @@
+import { teamSees } from '../core/team-sight.js';
 import { createFieldScore } from '../core/match-score.js';
 import { getFountainSpawnPoint } from '../core/valley.js';
 import { deployWave, resetLane } from './minions.js';
@@ -549,6 +550,10 @@ export class SimulationWorld {
 
   queueBotRespawn(heroIdx, team, delaySec = 4.5, retainLen = 5) {
     queueBotRespawnImpl(this, heroIdx, team, delaySec, retainLen);
+  }
+
+  hasSight(team, point) {
+    return teamSees(this, team, point);
   }
 
   isMechInBush(mech) {

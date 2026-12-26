@@ -1,3 +1,4 @@
+import { hiddenFrom } from '../core/team-sight.js';
 import { WILD_STRIKES } from '../core/wild-strike.js';
 import { hasSiegeWave, lockHeat } from '../core/siege.js';
 import { holdsGround } from '../core/valley.js';
@@ -69,7 +70,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
     const hpPct = Number.isFinite(sn.hp) ? clamp(sn.hp / Math.max(1, maxHp), 0, 1) : 1;
 
     const teammate = isAllyTeam(selfTeam, snTeam);
-    if (!teammate && snapshot.isMechStealthedFrom?.(sn, selfTeam)) return;
+    if (!teammate && hiddenFrom(snapshot, sn, selfTeam)) return;
     if (dHead < 205 && holdsGround(self) && holdsGround(sn)) blockers.push(isPlayerHead ? sn.head : sn);
 
     if (teammate) {
@@ -214,7 +215,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
   const neutrals = snapshot.neutrals || [];
   for (let i = 0; i < neutrals.length; i++) {
     const camp = neutrals[i];
-    if (!camp?.alive) continue;
+    if (!camp?.alive || snapshot.hasSight?.(selfTeam, camp) === false) continue;
     if (camp.strike?.remaining > 0 &&
         camp.strike.remaining <= WILD_STRIKES[camp.kind].windup - REACTION_SECONDS) {
       const { x, y } = camp.strike;
@@ -238,7 +239,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
   for (let i = 0; i < decoys.length; i++) {
     const dc = decoys[i];
     if (selfId !== undefined && dc.owner === selfId) continue;
-    if (isAllyTeam(selfTeam, dc.team)) continue;
+    if (isAllyTeam(selfTeam, dc.team) || snapshot.hasSight?.(selfTeam, dc) === false) continue;
     if (Math.abs(dc.x - hx) <= maxRange && Math.abs(dc.y - hy) <= maxRange) {
       decoySegs.push({ x: dc.x, y: dc.y });
     }

@@ -278,6 +278,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
         obj.rt = rt;
       }
       if (eFlags & 1) obj.bo = 1;
+      obj.ex = (eFlags & 2) !== 0;
       if (w > 0) obj.w = w;
       if (ac > 0) obj.ac = ac;
       if (st > 0) obj.st = st;

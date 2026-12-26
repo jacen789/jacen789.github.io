@@ -1,3 +1,4 @@
+import { observedField, sightMask } from './scouting.js';
 import { watchReducedMotion } from '../../../../shared/app-kit.js';
 import { GROUND_SCALE, frameValley, teamAngle, teamPoint, viewSign } from '../core/valley.js';
 import { sceneForTeam } from './team-view.js';
@@ -52,6 +53,7 @@ export class GameRenderer {
     });
 
     this.sprites = new SpriteAtlas();
+    this._sight = {};
     this._minimapState = {
       minimapCanvas: null,
       minimapCtx: null,
@@ -151,6 +153,7 @@ export class GameRenderer {
     this.targets = [];
     this._statusPanel = { effects: [] };
     this.camera = null;
+    this._sight = {};
   }
 
   reset(angleOrDir) {
@@ -212,8 +215,10 @@ export class GameRenderer {
     const guided = isAssisted(world, local);
     const shake = this._reducedMotion ? 0 : guided ? 0.3 : 1;
     const myTeam = local?.team ?? world.preferredTeam ?? TEAM_BLUE;
-    const field = sceneForTeam(world, myTeam);
-    const observer = field === world ? local : field.mechs.find(m => m.worldActor === local);
+    const surveyed = observedField(world, myTeam);
+    if (surveyed !== world) surveyed.sightMask = sightMask(this._sight, world, myTeam);
+    const field = sceneForTeam(surveyed, myTeam);
+    const observer = myTeam === TEAM_RED ? field.mechs.find(m => m.worldActor === local) : local;
     const framed = frameValley(
       (world.camX ?? local?.x ?? lw * .5) + (world._camPunchX || 0) * shake,
       (world.camY ?? local?.y ?? lh * .5) + (world._camPunchY || 0) * shake,

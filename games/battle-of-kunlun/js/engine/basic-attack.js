@@ -1,3 +1,4 @@
+import { hiddenFrom } from '../core/team-sight.js';
 import { canTargetStructure, clearStructureShot } from '../core/siege.js';
 import {
   attackColor,
@@ -52,7 +53,7 @@ export function selectBasicAim(world, caster, range = 360, projSpeed = 0, wallPi
 
   for (const target of world.mechs || []) {
     if (!target || target === caster || target.dead || (target.team ?? TEAM_RED) === team || isMechIntangible(target)) continue;
-    if (world.isMechStealthedFrom?.(target, team)) continue;
+    if (hiddenFrom(world, target, team)) continue;
     const dx = target.x - sx;
     const dy = target.y - sy;
     const dist = Math.hypot(dx, dy);
@@ -86,7 +87,7 @@ export function selectBasicAim(world, caster, range = 360, projSpeed = 0, wallPi
     // far edge of a camp. Require entry before an undirected press hunts.
     if (world.soloAssist && gap > camp.leashDist && camp.aggroTargetId !== caster.id) continue;
     const dist = gap - (camp.r || 28);
-    if (dist > range + 16) continue;
+    if (dist > range + 16 || world.hasSight?.(team, camp) === false) continue;
     const blocked = !wallPierce && lineBlockedByWalls(sx, sy, camp.x, camp.y, obsList);
     const aggroBonus = camp.aggroTargetId === caster.id ? -35 : 0;
     const score = Math.max(0, dist) + 135 + aggroBonus + (blocked ? 280 : 0);

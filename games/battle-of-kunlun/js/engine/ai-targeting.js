@@ -255,9 +255,25 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
   const neutrals = snapshot.neutrals || [];
   for (let i = 0; i < neutrals.length; i++) {
     const camp = neutrals[i];
-    if (!camp || !camp.alive) continue;
-    const dc = Math.hypot(camp.x - hx, camp.y - hy);
+    if (!camp) continue;
     const isBoss = camp.kind === 'tyrant' || camp.kind === 'overlord';
+    if (snapshot.hasSight?.(selfTeam, camp) === false) {
+      // Route to a known landmark. No tracking a displaced monster or
+      // reacting to its health, attack or aggro across the mountains.
+      const x = camp.homeX ?? camp.x, y = camp.homeY ?? camp.y;
+      const dist = Math.hypot(x - hx, y - hy);
+      if (isBoss && camp.alive && selfHpPct >= .45) {
+        const support = threats.allies.filter(a => Math.hypot(a.x - x, a.y - y) < 520).length;
+        consider({ x, y, dist, kind: 'neutral_boss', label: '探查' + camp.name },
+          1040 + support * 130 + (selfHpPct > .65 ? 85 : -90) - dist * .26);
+      } else if (camp.kind === self.openingCamp && snapshot.simTime < 18 && dist < 1100 &&
+                 snapshot.hasSight(selfTeam, { x, y }) === false) {
+        consider({ x, y, dist, kind: 'neutral_buff', label: '探查' + camp.name }, 1140 - dist * .34);
+      }
+      continue;
+    }
+    if (!camp.alive) continue;
+    const dc = Math.hypot(camp.x - hx, camp.y - hy);
     if (isBoss) {
       if (selfHpPct < 0.45 && camp.aggroTargetId !== self.id) continue;
       if (camp.aoeWindup > 0 && dc < (camp.aoeRadius || 185) + 32) continue;

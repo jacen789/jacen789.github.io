@@ -1,3 +1,4 @@
+import { hiddenFrom } from './team-sight.js';
 // Orthographic camera. The terrain and the rigged actors use
 // the same angle. Only the x/y footprint participates in collisions.
 import { ARENA_BASES, ARENA_FOUNTAINS, ARENA_OBSTACLES, BEAST_SPACING, HEAD_R, SKILL_CONFIG, TEAM_RED, WORLD_W, WORLD_H, VALLEY_MARGIN, isInRiver } from './constants.js';
@@ -249,7 +250,8 @@ export function stopAtBody(world, unit, x, y, end, viewer = null, departing = nu
     // Already touching two bodies is a tie. A tiny negative fraction
     // must not replace the first contact on just one side of the map.
     const f = Math.max(0, (along - Math.sqrt(disc)) / len2);
-    if (f >= fraction - 1e-8 || (canStealth && viewer != null && other.team !== viewer && world.isMechStealthedFrom?.(other, viewer))) return;
+    if (f >= fraction - 1e-8) return;
+    if (viewer != null && (canStealth ? hiddenFrom(world, other, viewer) : world.hasSight?.(viewer, other) === false)) return;
     fraction = f;
     blocker = other;
   };

@@ -1,3 +1,4 @@
+import { hiddenFrom } from '../core/team-sight.js';
 import { sendArc } from './world-vfx.js';
 import { fitToArena } from '../core/footing.js';
 import {
@@ -260,7 +261,7 @@ export function stepMechSkillTimers(world, mech, dt) {
     let bestD2 = SKILL_CONFIG.frenzyZapRadius ** 2;
     for (const other of world.mechs) {
       if (!other || other === mech || isSameTeam(mech, other) || isMechIntangible(other)) continue;
-      if (world.isMechStealthedFrom?.(other, casterTeam)) continue;
+      if (hiddenFrom(world, other, casterTeam)) continue;
       const dx = other.x - mech.x;
       const dy = other.y - mech.y;
       const d2 = dx * dx + dy * dy;

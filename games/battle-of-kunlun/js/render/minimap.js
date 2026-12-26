@@ -80,6 +80,12 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
   }
   ctx.restore();
 
+  if (world.sightMask) {
+    ctx.save();
+    ctx.globalAlpha = .68;
+    ctx.drawImage(world.sightMask, 0, 0, mmW, mmH);
+    ctx.restore();
+  }
   const structs = world.structures?.length ? world.structures : [...(ARENA_BASES || []), ...(ARENA_TURRETS || [])];
   for (const st of structs) {
     if (!st) continue;
@@ -173,6 +179,9 @@ function paintMinimap(ctx, world, myTeam, camLeft, camTop, viewW, viewH, mmW, mm
         ctx.fillStyle = camp.accent;
         ctx.fillText(String(Math.ceil(camp.respawnTimer ?? camp.firstSpawn)), cx, cy, r * 1.7);
       }
+    } else if (camp.obscured) {
+      ctx.fillStyle = '#bcd8d9a0';
+      ctx.fillRect(hx - 1.25, hy - 1.25, 2.5, 2.5);
     } else {
       ctx.beginPath();
       ctx.arc(cx, cy, 2.5, 0, Math.PI * 2);

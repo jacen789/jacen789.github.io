@@ -1,3 +1,4 @@
+import { hiddenFrom } from './team-sight.js';
 import { canTargetStructure } from './siege.js';
 import { normalizeAngle, pointToSegmentDistSq } from './math.js';
 import { directionPenalty, getSkillAimSpec, isMechIntangible, shotEnd } from './skill-targeting.js';
@@ -34,7 +35,7 @@ function prey(world, me, range, angle, wounded) {
     if (cost < score) { best = enemy; score = cost; }
   };
   for (const enemy of world.mechs) {
-    if (enemy.team === me.team || isMechIntangible(enemy) || world.isMechStealthedFrom?.(enemy, me.team)) continue;
+    if (enemy.team === me.team || isMechIntangible(enemy) || hiddenFrom(world, enemy, me.team)) continue;
     choose(enemy);
   }
   if (!best && !wounded) {
@@ -189,7 +190,7 @@ export function artPushes(world, pilot, plan) {
   }
   const pushes = [];
   for (const target of world.mechs) {
-    if (target.team === pilot.team || isMechIntangible(target) || world.isMechStealthedFrom?.(target, pilot.team)) continue;
+    if (target.team === pilot.team || isMechIntangible(target) || hiddenFrom(world, target, pilot.team)) continue;
     const point = centers.find(p => artContacts(target, sk.radius, p, lines));
     if (!point) continue;
     // These pushes require a damaging hit. A shield still held on contact

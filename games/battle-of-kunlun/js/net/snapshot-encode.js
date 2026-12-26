@@ -312,6 +312,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     }
     const item = {
       i: numId,
+      ex: (s.combatDelay || 0) >= 1.5,
       motion: motionOf(s),
       s: hIdx,
       p: isHuman ? Math.max(1, s.playerId || 1) : 0,

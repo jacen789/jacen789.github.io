@@ -1,0 +1,40 @@
+import { lineBlockedByWalls } from './math.js';
+
+// Coordinates and distances are in the world plane. Moving the camera,
+// zooming out or switching sides never creates an extra observer.
+const PILOT_SIGHT = 560;
+const WAVE_SIGHT = 306;
+const SPRING_SIGHT = 425;
+
+export function visitObservers(world, team, visit) {
+  for (const m of world.mechs || []) {
+    if (!m.dead && m.team === team && visit(m, PILOT_SIGHT)) return true;
+  }
+  for (const s of world.structures || []) {
+    if (!s.destroyed && s.team === team && visit(s, (s.attackRange ?? 265) + 112)) return true;
+  }
+  for (const f of world.fountains || []) {
+    if (f.team === team && visit(f, SPRING_SIGHT)) return true;
+  }
+  for (const u of world.minions || []) {
+    if (u.alive && u.team === team && visit(u, WAVE_SIGHT)) return true;
+  }
+  return false;
+}
+
+export function teamSees(world, team, point) {
+  if (world.practice?.scene === 'river') return true;
+  const { x, y } = point;
+  return visitObservers(world, team, (observer, radius) => {
+    const dx = x - observer.x, dy = y - observer.y;
+    return dx * dx + dy * dy <= radius * radius &&
+      !lineBlockedByWalls(observer.x, observer.y, x, y, world.obstacles);
+  });
+}
+
+// Brush concealment is distinct from distance. Only actual brush can
+// grant an ambush. A scout on the far side of a wall lends sight, not aim.
+export function hiddenFrom(world, unit, team) {
+  return unit.team !== team && (world.isMechStealthedFrom?.(unit, team) ||
+    world.hasSight?.(team, unit) === false);
+}
