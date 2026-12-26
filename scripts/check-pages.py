@@ -208,7 +208,7 @@ def check_guide(page, touch):
     assert page.locator('#manual-hero').inner_text() == '乘黄'
     assert 'E 延年' in page.locator('#manual-kit').inner_text()
     for tab, marker, count in [('lane', '[data-tower]', 18), ('terrain', '[data-gate]', 2),
-                               ('wild', '[data-nest]', 6), ('annals', '#beast-index li', 20)]:
+                               ('wild', '[data-nest]', 10), ('annals', '#beast-index li', 20)]:
         press(page, '#manual-' + tab, touch)
         assert page.locator('#reading-' + tab).is_visible()
         prefix = '#manual-map svg ' if tab != 'annals' else ''
@@ -236,7 +236,7 @@ def check_guide(page, touch):
     page.wait_for_function(APP + '.practice?.world?.getLocalMech().heroIdx === 12')
     press(page, '#practice-close', touch)
     page.locator('#practice').wait_for(state='hidden')
-    camps = ['blue_buff', 'red_buff', 'tyrant', 'overlord']
+    camps = ['blue_buff', 'red_buff', 'flood_ape', 'earth_boar', 'tyrant', 'overlord']
     trials = [('lane', 'siege'), ('lane', 'defense'), *[('wild', kind) for kind in camps],
               ('wild', 'fang'), ('terrain', 'portal')]
     for tab, key in trials:
@@ -244,7 +244,7 @@ def check_guide(page, touch):
         press(page, '#manual-' + tab, touch)
         scene = 'jungle' if key in camps else key
         trial = f'[data-camp="{key}"]' if key in camps else f'[data-trial="{key}"]'
-        if scene in ('fang', 'defense'):
+        if scene in ('fang', 'defense', 'jungle'):
             page.locator(trial).scroll_into_view_if_needed()
         check_hit(page, trial)
         press(page, trial, touch)
@@ -1312,7 +1312,7 @@ def check_portal(browser, base):
                 assert '烛龙岸' in labels and '穷奇岸' in labels
                 assert '直接走过不会传送' in page.locator('#map-note').inner_text()
             if mode == 'boss':
-                assert all(labels.count(name) == 2 for name in ('灌灌', '狌狌'))
+                assert all(labels.count(name) == 2 for name in ('灌灌', '狌狌', '长右', '狸力'))
                 assert '烛龙' in labels and '12 秒' in page.locator('#map-note').inner_text()
             assert page.locator(control).get_attribute('aria-pressed') == 'true'
         page.keyboard.press('Escape')

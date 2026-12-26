@@ -25,6 +25,11 @@ export function drawWildWarning(ctx, camp, view) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate(Math.atan2(dy, dx));
+  if (WILD_STRIKES[camp.kind].field) {
+    drawUplift(ctx, radius, camp.kind === 'flood_ape', progress, ink);
+    ctx.restore();
+    return;
+  }
   const path = r => {
     ctx.beginPath();
     if (line) {
@@ -60,6 +65,82 @@ export function drawWildWarning(ctx, camp, view) {
       polygon(ctx, [-offset - span, y + 1, -offset + span, y - 4, -offset + span * .25, y + 4],
         '#ffefbe', '#5a2122ba', 1.6);
     }
+  }
+  ctx.restore();
+}
+
+// A locked wake or a pair of furrows advances only during the wind-up.
+// The four short edges bound damage. The gentler ground left after the
+// strike extends farther, with no second hit.
+function drawUplift(ctx, radius, water, t, ink) {
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+  disk(ctx, 0, 0, radius, '#f5523640');
+  ctx.beginPath();
+  for (let i = 0; i < 4; i++) {
+    const a = i * TAU / 4 + .22;
+    ctx.moveTo(Math.cos(a) * radius, Math.sin(a) * radius);
+    ctx.arc(0, 0, radius, a, a + 1.06);
+  }
+  ctx.strokeStyle = '#572922';
+  ctx.lineWidth = 6.4 * ink;
+  ctx.stroke();
+  ctx.strokeStyle = t > .8 ? '#fff1ac' : ENEMY;
+  ctx.lineWidth = 3.5 * ink;
+  ctx.stroke();
+  ctx.translate(-radius * (1 - t) * .83, 0);
+  if (water) {
+    for (let i = 0; i < 2; i++) {
+      ctx.beginPath();
+      ctx.moveTo(-16, -34);
+      ctx.bezierCurveTo(12, -29, -10, -8, 14, 0);
+      ctx.bezierCurveTo(-10, 8, 12, 29, -16, 34);
+      ctx.strokeStyle = '#104459';
+      ctx.lineWidth = 8;
+      ctx.stroke();
+      ctx.strokeStyle = i ? '#a8ffff' : '#53d9df';
+      ctx.lineWidth = 4.5;
+      ctx.stroke();
+      ctx.translate(17, 0);
+    }
+  } else {
+    for (const s of [-1, 1]) {
+      ctx.save();
+      ctx.scale(1, s);
+      polygon(ctx, [-18,26, 4,24, 26,5, -2,13], '#ffe088', '#643222', 2.6);
+      polygon(ctx, [-20,10, 0,5, -6,14], '#c26f38', '#552a1c', 2);
+      ctx.restore();
+    }
+  }
+  ctx.restore();
+}
+
+function flingBank(ctx, camp, x, y, t, view) {
+  const water = camp.kind === 'flood_ape';
+  const a = Math.atan2(y - camp.y, x - camp.x);
+  const v = view.reduced ? .48 : t;
+  ctx.save();
+  ctx.globalAlpha *= 1 - t * t;
+  // Each fragment leaves the ground plane and falls back onto its own
+  // shadow. The mouth of the spray always faces away from the caster.
+  for (let k = 0; k < (view.crowded ? 4 : 8); k++) {
+    const angle = a + (k - 3.5) * .71;
+    const r = 11 + (46 + k % 3 * 13) * v;
+    const u = x + Math.cos(angle) * r, w = y + Math.sin(angle) * r;
+    const height = 4 * v * (1 - v) * (water ? 58 : 40) * (.54 + .18 * (k % 4));
+    const d = k % 2 ? 6 : 9;
+    disk(ctx, u, w, d * .74, '#14312e59');
+    ctx.save();
+    stand(ctx, u, w, height);
+    ctx.rotate(angle + (water ? -.4 : v * 2.6));
+    if (water) {
+      polygon(ctx, [-15,0, 1,-6, 10,-2, 7,4, -2,5], '#4dcfdc', '#ceffff', 1.9);
+    } else {
+      polygon(ctx, [-d,1, -2,-d, d,-3, d,6, -2,8], '#a86337', '#673c2a', 2);
+      polygon(ctx, [-d,1, -2,-d, d,-3, 0,2], '#ffe2a0');
+    }
+    ctx.restore();
   }
   ctx.restore();
 }
@@ -138,6 +219,7 @@ export function drawWildRelease(ctx, camp, view) {
     ctx.globalAlpha *= view.crowded ? .74 : 1;
     halo(ctx, x, y, radius * 1.22, radius, camp.accent, opacity);
     if (line) drawRay(ctx, camp, x, y, opacity);
+    else if (WILD_STRIKES[camp.kind].field) flingBank(ctx, camp, x, y, 1 - opacity, view);
     else if (camp.kind === 'overlord') drawClaws(ctx, x, y, Math.atan2(y - camp.y, x - camp.x), opacity);
     else {
       ctx.globalAlpha *= opacity;

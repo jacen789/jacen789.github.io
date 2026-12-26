@@ -244,4 +244,18 @@ export const ARENA_NEUTRAL_CAMPS = Object.freeze([
     atkDmg: 28, atkRange: 240, atkInterval: 1.40, aoeCd: 5.8, aoeRadius: 205, aoeDmg: 34,
     leashDist: 290, color: '#22d3ee', accent: '#a5f3fc',
   }),
+  ...[0, 1].flatMap(side => [
+    Object.freeze({
+      id: 'flood_ape_' + side, kind: 'flood_ape', isBoss: false, name: '长右',
+      x: side ? WORLD_W - 1160 : 1160, y: side ? WORLD_H - 1420 : 1420,
+      r: 26, maxHp: 226, firstSpawn: 0, respawnCd: 40,
+      atkDmg: 10, atkRange: 194, atkInterval: 1.67, leashDist: 226, color: '#4ac8b0', accent: '#bcffe3',
+    }),
+    Object.freeze({
+      id: 'earth_boar_' + side, kind: 'earth_boar', isBoss: false, name: '狸力',
+      x: side ? WORLD_W - 1490 : 1490, y: side ? WORLD_H - 1140 : 1140,
+      r: 27, maxHp: 256, firstSpawn: 0, respawnCd: 40,
+      atkDmg: 12, atkRange: 183, atkInterval: 1.72, leashDist: 226, color: '#e5b86b', accent: '#ffe2ab',
+    }),
+  ]),
 ]);

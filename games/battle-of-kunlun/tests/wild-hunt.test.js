@@ -35,7 +35,7 @@ function ring(kind, gap = 130, team = 0) {
   return { w, camp, pilot, step, wait };
 }
 
-test('all four species initiate at full health, commit a visible warning and hit once at its end', () => {
+test('all species initiate at full health, commit a visible warning and hit once at its end', () => {
   for (const kind of kinds) for (const team of [0, 1]) {
     const { camp, pilot, step, wait } = ring(kind, 165, team);
     const hp = pilot.hp;

@@ -4,6 +4,7 @@ import { HERO_ROSTER, ROLE_ORDER, MAX_ARENA_MECHS, WORLD_W, WORLD_H, BEAST_SPACI
 import { buildBalanced5v5Roster } from '../js/core/roster.js';
 import { getSkillAimSpec } from '../js/core/skill-targeting.js';
 import { isOnWater, predictKnockback, holdsGround } from '../js/core/valley.js';
+import { AREA_TYPES } from '../js/net/snapshot-decode.js';
 import { FIELD_ARTS } from '../js/core/beast-arts.js';
 import { evaluateSkills } from '../js/engine/ai-steering.js';
 import { artContacts, artLine, artPushes, planArt } from '../js/core/art-targets.js';
@@ -409,7 +410,7 @@ test('one life bond saves a single ally once, never leaks across death or stacks
 
 test('a late guest sees each spell footprint and the right dash in a rotated battlefield', () => {
   const effects = HERO_ROSTER.flatMap(h => h.skills).filter(s => s.field);
-  assert.ok(effects.length <= 16, 'a field tag has four bits for art identity');
+  assert.ok(AREA_TYPES.length <= 32, 'a field tag has five bits for hero and wild art identity');
   assert.equal(effects.length, Object.keys(FIELD_ARTS).length);
   for (const sk of effects) assert.equal(FIELD_ARTS[sk.id], sk);
   for (let index = 10; index < 20; index++) {

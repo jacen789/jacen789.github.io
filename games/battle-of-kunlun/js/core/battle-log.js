@@ -48,7 +48,7 @@ export function recordHunt(world, camp, team, attacker, fang = false) {
 // unit's route. Extra evidence can supersede the first cast in the report.
 const witnessed = new Map([
   ['feather', 'sniper'], ['waterCatch', 'sniper'], ['slowCatch', 'sniper'],
-  ['echo', 'pulse'], ['twig', 'stone'], ['shore', 'stone'],
+  ['echo', 'pulse'], ['mound', 'stone'], ['twig', 'stone'], ['shore', 'stone'],
 ]);
 
 function validNote(actor, event) {

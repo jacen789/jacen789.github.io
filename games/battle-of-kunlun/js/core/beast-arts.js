@@ -17,8 +17,8 @@ const beasts = [
       {
         name: '归山', tag: '借石折返', cd: 8.5, aim: 'dash', dashDist: 220, stoneReach: 540,
         dashDur: .32, wallPass: true, overfly: true, impact: true, radius: 134, dmg: 16, push: 85, shieldDur: 1.8,
-        tip: '点按飞向最近的石滩叠盾。拖向别处也能脱身。',
-        summary: '飞过山壁，落地震退近敌并造成 16 点伤害。朝木石飞可越过更远的距离，落在己方石滩上获得一层护盾。',
+        tip: '点按优先飞向己方石滩。朝狸力拱出的土坡拖动，也能借地势折返。',
+        summary: '飞过山壁，落地震退近敌并造成 16 点伤害。借地势可以飞得更远，落在己方石滩或狸力的土坡上会获得一层护盾。',
       },
       {
         name: '填海', field: 'bank', tag: '横渡弱水', cd: 19, aim: 'path', range: 462, radius: 116, windup: .25, duration: 5.5,

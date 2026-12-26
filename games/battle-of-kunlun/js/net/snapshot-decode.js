@@ -39,9 +39,14 @@ export const BUILDINGS = ARENA_BASES.length + ARENA_TURRETS.length;
 
 // Use the sparse status mask for all teams and kinds. Remaining blocks
 // are discrete charges, so keep them out of the simulation timer loop.
-export const AREA_TYPES = Object.keys(FIELD_ARTS);
+// Five bits identify the cast or wild strike. The next two hold
+// blue, red, or neutral. Only the exposed offering can set the top bit.
+const wildFields = Object.keys(WILD_STRIKES).filter(id => WILD_STRIKES[id].field);
+export const AREA_TYPES = [...Object.keys(FIELD_ARTS), ...wildFields];
+const fieldKind = id => (FIELD_ARTS[id] ?? WILD_STRIKES[id])?.field;
 // Nine jaws plus one poison pool is the largest possible simultaneous kit.
-export const MAX_AREAS = MAX_ARENA_MECHS * 10;
+export const MAX_AREAS = MAX_ARENA_MECHS * 10 +
+  ARENA_NEUTRAL_CAMPS.filter(c => wildFields.includes(c.kind)).length;
 export const STATUS_FIELDS = [...SKILL_TIMER_KEYS, 'shieldCharges', 'pulseCd'];
 
 export function expandBodyFlat(sampledFlat, origLen, stride = 1, outArr = null) {
@@ -117,11 +122,17 @@ function validArrowMeta(n) {
   if ((n & 15) === ARCHER_SOURCE) return (n & ~(16 | 8192)) === ARCHER_SOURCE;
   return ((n >> 8) & 31) <= HERO_ROSTER.length;
 }
-const validArea = (a) => a && AREA_TYPES.includes(a.artId) && FIELD_ARTS[a.artId].field === a.kind && (a.team === 0 || a.team === 1) &&
-  inArena(a.x, a.y) && num(a.radius) && a.radius > 0 && a.radius <= 400 &&
-  num(a.delay) && a.delay >= 0 && a.delay <= 2 && num(a.life) && a.life > 0 &&
-  num(a.maxLife) && a.maxLife >= a.life && a.maxLife <= 10 &&
-  (a.twig === undefined || (a.twig === true && a.artId === 'stone_q' && a.delay === 0 && a.life <= 2));
+function validArea(a) {
+  if (!a || !AREA_TYPES.includes(a.artId) || fieldKind(a.artId) !== a.kind ||
+      !inArena(a.x, a.y) || !num(a.radius) || a.radius <= 0 || a.radius > 400 ||
+      !num(a.delay) || a.delay < 0 || a.delay > 2 || !num(a.life) || a.life <= 0 ||
+      !num(a.maxLife) || a.maxLife < a.life || a.maxLife > 10) return false;
+  const wild = WILD_STRIKES[a.artId];
+  if (wild) return a.team === -1 && a.delay === 0 && a.radius === wild.groundRadius &&
+    a.maxLife === wild.duration && a.twig === undefined;
+  return (a.team === 0 || a.team === 1) &&
+    (a.twig === undefined || (a.twig === true && a.artId === 'stone_q' && a.delay === 0 && a.life <= 2));
+}
 function validGroundMark(mark) {
   if (!validZone(mark) || mark.life > 2 || !inArena(mark.x, mark.y)) return false;
   if (mark.source === undefined) return true;
@@ -531,13 +542,14 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       if (!count || count > MAX_AREAS) return null;
       for (let i = 0; i < count; i++) {
         const tag = u8();
-        if (tag > 63) return null;
-        const artId = AREA_TYPES[tag & 15];
+        const side = (tag >> 5) & 3;
+        if (side === 3) return null;
+        const artId = AREA_TYPES[tag & 31];
         const area = {
-          artId, kind: FIELD_ARTS[artId]?.field, team: (tag >> 4) & 1, x: u16(), y: u16(), radius: u16(),
+          artId, kind: fieldKind(artId), team: side === 2 ? -1 : side, x: u16(), y: u16(), radius: u16(),
           delay: u8() / 100, life: u16() / 100, maxLife: u16() / 100,
         };
-        if (tag & 32) area.twig = true;
+        if (tag & 128) area.twig = true;
         if (!validArea(area)) return null;
         areas.push(area);
       }

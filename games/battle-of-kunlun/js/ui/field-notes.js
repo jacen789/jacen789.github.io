@@ -37,6 +37,7 @@ const moments = {
   slowCatch: ['在岸上擒住对手', '岸上也能被抓，因为猎物先中了减速。留一次恢复，等猎影起飞再解除减速。'],
   echo: ['余雷越过鼓声落下', '这次有一段水路连到了圈外。看见碎电时横移，或把石滩铺在它前面。'],
   shore: ['在弱水中衔石成滩', '站在石滩上，击退和回拉会回到岸上的距离。敌人站上去也一样。'],
+  mound: ['借狸力的土坡归山', '这次落脚处的土是狸力拱起来的。《南山经》说狸力出现时「其县多土功」。留意下一次落点，先躲开冲击，再借这片高地折返。'],
   twig: ['石滩上露出木枝与赤足印', '精卫两次回到同一片水面。枝是她衔来的西山木，爪印的颜色藏在书里的「白喙、赤足」。'],
 };
 
@@ -47,7 +48,7 @@ export function selectFieldNotes(log, local) {
     const { team, actor, target } = row;
     const hero = HERO_ROSTER[actor];
     const mine = team === local.team && actor === local.heroIdx;
-    const rank = (mine ? 4 : 0) + (target === 'twig' ? 3 : target === 'ultimate' ? 0 : 2);
+    const rank = (mine ? 4 : 0) + (target === 'twig' ? 3 : target === 'ultimate' ? 0 : target === 'shore' ? 1 : 2);
     if (chosen.get(actor)?.rank >= rank) continue;
     const [quote, tactic, gloss] = passages[hero.skill];
     const [event, idea] = moments[target] || ['使出「' + getHeroKit(actor)[2].name + '」', tactic];

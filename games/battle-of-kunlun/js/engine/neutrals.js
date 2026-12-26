@@ -88,7 +88,7 @@ function grantWildReward(world, unit, camp, team) {
       (ally.x - camp.x) ** 2 + (ally.y - camp.y) ** 2 <= 520 ** 2)));
   shareExperience(world, allies, unit, 5);
   camp.hunters?.clear();
-  if (!unit || unit.dead) return;
+  if (!unit || unit.dead || (camp.kind !== 'blue_buff' && camp.kind !== 'red_buff')) return;
   const wing = camp.kind === 'blue_buff';
   if (wing) {
     unit.voltStunTimer = unit.woundTimer = 0;

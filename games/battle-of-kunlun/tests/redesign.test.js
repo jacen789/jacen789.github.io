@@ -365,7 +365,7 @@ test('lane and jungle stay clear of free bonuses from time, walking or player de
   const rival = world.mechs.find(m => m.team !== pilot.team);
   const portals = world.portals.map(({ x, y }) => [x, y]);
   const minors = world.neutrals.filter(c => !c.isBoss);
-  assert.deepEqual(minors.map(c => c.name).sort(), ['狌狌', '狌狌', '灌灌', '灌灌'].sort());
+  assert.deepEqual(minors.map(c => c.name).sort(), ['狌狌', '狌狌', '灌灌', '灌灌', '长右', '长右', '狸力', '狸力'].sort());
   for (const c of minors) {
     assert.ok(c.alive && c.hp === c.maxHp);
     Object.assign(pilot, { x: c.x, y: c.y });
@@ -792,7 +792,7 @@ test('MOBA neutral buffs and Tyrant/Overlord bosses grant distinct team/hero com
   const local = world.getLocalMech();
   const ally = world.mechs.find((s) => s.team === TEAM_BLUE && s !== local);
   const enemy = world.mechs.find((s) => s.team === TEAM_RED);
-  assert.equal(ARENA_NEUTRAL_CAMPS.length, 6);
+  assert.equal(ARENA_NEUTRAL_CAMPS.length, 10);
 
   const blueCamp = world.neutrals.find(c => c.kind === 'blue_buff');
   Object.assign(local, { x: blueCamp.x - 270, y: blueCamp.y, hp: 70, combatDelay: 3,
@@ -906,7 +906,7 @@ test('multiplayer binary codec round-trips Base/Turret HPs, neutral camps, and d
   );
   const decoded = decodeStateBin(bin);
   assert.equal(decoded.world.stH.length, ARENA_BASES.length + ARENA_TURRETS.length);
-  assert.ok(decoded?.world?.nu?.length === 24);
+  assert.equal(decoded.world.nu.length, ARENA_NEUTRAL_CAMPS.length * 4);
   assert.equal(decoded.world.r.dead, true);
   assert.ok(Math.abs(decoded.world.r.rt - 6.4) < 0.25);
 

@@ -127,6 +127,12 @@ export function stepBeastSkills(world, dt) {
       impact(world, z);
       if (world.state !== 'playing') return;
     }
+    // A neutral print has no caster, delayed proc or hit ledger.
+    if (z.team === -1) {
+      z.life -= active;
+      if (z.life <= 1e-8) zones.splice(i, 1);
+      continue;
+    }
     z.elapsed += active;
     if (kind === 'dance' || kind === 'intercept') {
       if (caster.dead || !world.mechs.includes(caster)) { zones.splice(i, 1); continue; }
@@ -177,10 +183,14 @@ export function stepBeastSkills(world, dt) {
 }
 
 export function landBeastSkill(world, caster, sk) {
-  if (sk.id === 'stone_e' &&
-      world.zones.some(z => z.kind === 'bank' && z.team === caster.team && zoneContains(z, caster))) {
-    applyTacticalBuff(world, caster, { shieldDur: sk.shieldDur });
-    caster.featHits = (caster.featHits || 0) + 1;
+  if (sk.id === 'stone_e') {
+    const bank = world.zones.find(z => z.kind === 'bank' && (z.team === caster.team || z.team === -1) &&
+      zoneContains(z, caster));
+    if (bank) {
+      applyTacticalBuff(world, caster, { shieldDur: sk.shieldDur });
+      caster.featHits = (caster.featHits || 0) + 1;
+      if (bank.team === -1) recordNote(world, caster, 'mound');
+    }
   }
   if (sk.id === 'coil_e') {
     caster.tailReadyTimer = sk.speedDur;

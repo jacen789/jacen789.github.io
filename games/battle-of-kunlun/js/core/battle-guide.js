@@ -22,9 +22,11 @@ export function canTravel(unit, entry) {
     !(unit.dashTimer > 0 || unit.ghostTimer > 0 || unit.pulsePushTime > 0 || unit.landing));
 }
 
-const rewards = { blue_buff: '回气', red_buff: '疾行', tyrant: '强攻', overlord: '夺牙' };
+const campTraits = {
+  blue_buff: '回气', red_buff: '疾行', flood_ape: '拍水', earth_boar: '拱土', tyrant: '强攻', overlord: '夺牙',
+};
 export const CAMP_LABELS = Object.freeze(Object.fromEntries(
-  ARENA_NEUTRAL_CAMPS.map(c => [c.kind, c.name + ' · ' + rewards[c.kind]])
+  ARENA_NEUTRAL_CAMPS.map(c => [c.kind, c.name + ' · ' + campTraits[c.kind]])
 ));
 
 export function isAssisted(world, pilot) {

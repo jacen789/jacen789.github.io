@@ -386,12 +386,14 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     z: zones,
     // Only footprints and time remaining cross the wire. The moving
     // crest's hit ledger and the identity of the prey stay on the host.
-    areas: (world.zones || []).map(z => ({
-      ...(seesOffering(z, rival?.team) ? { twig: true } : {}),
-      artId: z.artId, kind: z.kind, x: rnd(z.x), y: rnd(z.y), team: z.team, radius: z.radius,
-      delay: z.delay > 0 ? Math.max(.01, r2(z.delay)) : 0,
-      life: Math.max(.01, r2(z.life)), maxLife: r2(z.maxLife),
-    })),
+    areas: (world.zones || [])
+      .filter(z => z.team !== -1 || !rival || world.hasSight?.(rival.team, z) !== false)
+      .map(z => ({
+        ...(seesOffering(z, rival?.team) ? { twig: true } : {}),
+        artId: z.artId, kind: z.kind, x: rnd(z.x), y: rnd(z.y), team: z.team, radius: z.radius,
+        delay: z.delay > 0 ? Math.max(.01, r2(z.delay)) : 0,
+        life: Math.max(.01, r2(z.life)), maxLife: r2(z.maxLife),
+      })),
     streams: (world.streams || []).map(s => ({
       x1: rnd(s.x1), y1: rnd(s.y1), x2: rnd(s.x2), y2: rnd(s.y2),
       life: Math.max(.01, r2(s.life)), radius: s.radius, team: s.team, moving: s.remaining > 0,

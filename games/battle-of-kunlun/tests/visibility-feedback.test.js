@@ -91,6 +91,7 @@ function createFakeCtx() {
     arc: (x, y, r) => { arcCalls.push({ x, y, r }); },
     arcTo: () => {},
     quadraticCurveTo: () => {},
+    bezierCurveTo: () => {},
     setLineDash: () => {},
     fillRect: (x, y, w, h) => { fillRectCalls.push({ x, y, w, h, fill: ctx.fillStyle }); },
     strokeRect: () => {},
@@ -143,7 +144,8 @@ test('a locked wild attack keeps one accurate stationary footprint until impact'
       const camp = { x: 460, y: 400, kind, strike: { x: 600, y: 400, remaining } };
       drawWildWarning(ctx, camp, { cssScale: .35 });
       assert.deepEqual(arcCalls.map(a => a.r), remaining <= 0 ? [] :
-        strike.line ? [strike.radius, strike.radius] : [strike.radius]);
+        // The splash and furrows use a fill and four broken edge strokes at the same radius.
+        Array(strike.field ? 5 : strike.line ? 2 : 1).fill(strike.radius));
     }
   }
 });
@@ -874,6 +876,8 @@ test('visitors see the threat and one way out in the existing single-line respaw
     ['被刀盾兵击倒', '刀盾兵 · 拉开距离'],
     ['遭 灌灌 击倒', '灌灌 · 横移躲羽线'],
     ['遭 狌狌 击倒', '狌狌 · 走出红圈'],
+    ['遭 长右 击倒', '长右 · 侧身躲水浪'],
+    ['遭 狸力 击倒', '狸力 · 横移躲拱击'],
     ['遭 烛龙 击倒', '烛龙 · 横移躲火线'],
     ['遭 穷奇 击倒', '穷奇 · 走出爪印'],
     ['遭 烛龙 震荡波击杀', '烛龙 · 走出震地圈'],

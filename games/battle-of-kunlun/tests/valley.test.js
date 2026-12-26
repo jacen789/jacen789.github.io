@@ -73,6 +73,8 @@ test('the river has two readable banks, and remains symmetric on the two approac
 
 test('only the footprint at impact counts, rain helps either team and offers no lingering buff', () => {
   const { w, p, enemy } = spar('frost');
+  // This probe crosses the new boar den. Measure water without a body blocking the shove.
+  w.neutrals = [];
   const push = (y, target = enemy) => {
     Object.assign(target, { x: 1400, y, trail: [] });
     queuePulseKnockback(target, { x: 1330, y }, 100, 150, p.id, w);
@@ -159,6 +161,8 @@ test('a lethal deflection of the third strike awards no healing and does not res
 test('an explicit follow toggle survives a respawn but a released attack never does', () => {
   for (const toggle of [false, true]) {
     const { w, p } = spar();
+    // A held press in the ape's territory intentionally hunts instead of following.
+    w.neutrals = [];
     if (toggle) w.toggleFollow();
     else w.setBasicAttackHold(true);
     assistPilot(w, p, .4);

@@ -18,6 +18,8 @@ import { SimulationWorld } from './world.js';
 const campApproaches = {
   blue_buff: [116, 67],
   red_buff: [-60, -119],
+  flood_ape: [-117, -47],
+  earth_boar: [-126, 54],
   tyrant: [-78, 166],
   overlord: [78, -166],
 };

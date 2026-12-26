@@ -50,9 +50,11 @@ export function observedField(world, team) {
                      'shockwaves', 'slashArcs']) {
     if (world[key]?.length) out[key] = world[key].filter(known);
   }
-  for (const key of ['barrageArrows', 'castFlares', 'blazeZones', 'zones', 'groundMarks']) {
+  for (const key of ['barrageArrows', 'castFlares', 'blazeZones', 'groundMarks']) {
     if (world[key]?.length) out[key] = world[key].filter(warning);
   }
+  // A spent wild strike leaves harmless ground. It has no warning to reveal through cover.
+  if (world.zones?.length) out.zones = world.zones.filter(z => z.team === -1 ? seen(z) : warning(z));
   if (out.zones?.some(z => z.twig && !seesOffering(z, team))) {
     out.zones = out.zones.map(z => z.twig && !seesOffering(z, team) ? { ...z, twig: false } : z);
   }

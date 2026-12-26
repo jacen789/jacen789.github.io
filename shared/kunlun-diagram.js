@@ -1,6 +1,6 @@
 import {
   ARENA_BASES, ARENA_BUSHES, ARENA_NEUTRAL_CAMPS, ARENA_OBSTACLES, ARENA_PORTALS, ARENA_TURRETS, LANES, LANE_PATHS, laneName, RIVER_BANKS, VALLEY_MARGIN, WORLD_W, WORLD_H,
-} from './kunlun-map.js?v=10';
+} from './kunlun-map.js?v=11';
 import { svgEl } from './app-kit.js';
 
 const points = nodes => nodes.map(({ x, y }) => x + ',' + y).join(' ');
@@ -39,10 +39,10 @@ export function lairInscription(kind) {
   });
 }
 
-function label({ x, y }, text, color, dy = 0) {
+function label({ x, y }, text, color, dy = 0, large = false) {
   // Labels stay upright when the ground plane is foreshortened.
   const width = text.length * 152 + 108;
-  return svgEl('g', { transform: 'translate(' + x + ' ' + (y + dy) + ') scale(1.12 1.30)' },
+  return svgEl('g', { transform: 'translate(' + x + ' ' + (y + dy) + (large ? ') scale(1.32 1.54)' : ') scale(1.12 1.30)') },
     svgEl('rect', { x: -width / 2, y: -103, width, height: 206, rx: 48, fill: ink, stroke: color, 'stroke-width': 10 }),
     svgEl('text', { 'text-anchor': 'middle', y: 53, 'font-size': 147, 'font-weight': 700, fill: color, stroke: 'none', text }));
 }
@@ -118,12 +118,21 @@ export function drawKunlunDiagram(view, overlay) {
     for (const base of ARENA_BASES) parts.push(label(base, base.team ? '敌方' : '我方', teams[base.team]));
   } else {
     for (const camp of ARENA_NEUTRAL_CAMPS) {
-      const dy = camp.y < WORLD_H / 2 ? -315 : 315;
+      // Keep names on the outer bank. The short leaders must never
+      // point at the neighbouring animal, even on the narrow chart.
+      const sign = camp.y < WORLD_H / 2 ? 1 : -1;
+      const dx = camp.kind === 'earth_boar' ? 513 : camp.kind === 'flood_ape' ? 145 : 0;
+      const dy = camp.kind === 'earth_boar' ? -26 :
+        camp.kind === 'blue_buff' || camp.kind === 'flood_ape' ? 357 : -350;
+      const x = camp.x + sign * dx, y = camp.y + sign * dy;
       const mark = camp.isBoss
         ? svgEl('g', { transform: 'translate(' + camp.x + ' ' + camp.y + ') scale(9 10)' }, lairInscription(camp.kind))
         : svgEl('circle', { cx: camp.x, cy: camp.y, r: 74, fill: ink, stroke: camp.color, 'stroke-width': 24 });
       mark.setAttribute('data-nest', camp.kind);
-      parts.push(mark, label(camp, camp.name, camp.accent, dy));
+      parts.push(
+        svgEl('line', { x1: camp.x, y1: camp.y, x2: x, y2: y, stroke: ink, 'stroke-width': 36 }),
+        svgEl('line', { x1: camp.x, y1: camp.y, x2: x, y2: y, stroke: camp.color, 'stroke-width': 15 }),
+        mark, label({ x, y }, camp.name, camp.accent, 0, true));
     }
   }
   overlay.replaceChildren(...parts);

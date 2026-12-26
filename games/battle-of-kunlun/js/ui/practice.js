@@ -13,6 +13,7 @@ import { artRevision } from '../render/sprites.js';
 
 const blockedHint = '被挡住了 · 斜走绕开';
 const dodgeHints = {
+  flood_ape: '躲开拍水 · 留意水洼', earth_boar: '躲开拱土 · 留意干地',
   blue_buff: '横移躲羽', red_buff: '走出落点', tyrant: '横移躲火线', overlord: '走出爪印',
 };
 const scenes = {
@@ -98,7 +99,9 @@ export class TrainingGround {
     this.resultAt = 0;
     this.waitForTide = this.fan = null;
     this.hint = settings.scene === 'river' ? OPENING_HINTS[pilot.ownSkill] :
-      jungle ? '击败' + CAMP_LABELS[this.camp.kind] : scene.hint;
+      jungle ? this.camp.kind === 'flood_ape' ? '引它拍水 · 借水出招' :
+        this.camp.kind === 'earth_boar' ? '引它拱土 · 盖住弱水' :
+        '击败' + CAMP_LABELS[this.camp.kind] : scene.hint;
     this.help.textContent = this.hint;
     document.getElementById('practice-title').textContent = jungle ? this.camp.name + '试招' : scene.title;
     document.getElementById('practice-rule').textContent = settings.scene === 'portal'
@@ -286,7 +289,12 @@ export class TrainingGround {
         if (!tower && !inWildStrike(camp, pilot)) return '已出范围 · 可以反击';
         return dodgeHints[camp.kind];
       }
-      if (!tower) return this.hint;
+      if (!tower) {
+        if (world.zones.some(z => z.originCamp === camp.id)) {
+          return camp.kind === 'flood_ape' ? '水洼能传雷 · 双方可借' : '土坡断水 · 余雷不通';
+        }
+        return this.hint;
+      }
       if (inFangRing(camp, pilot)) return '守住圈 · 击败穷奇';
       if (world.mechs.some(m => m.team !== pilot.team && !m.dead && inFangRing(camp, m))) return '先进圈再打穷奇';
       return this.hint;
@@ -297,6 +305,7 @@ export class TrainingGround {
       return fangControl(camp, world.mechs).contested ? '把对手逼出圈' : '守住圈 · 等牙落地';
     }
     if (!tower) {
+      if (camp?.kind === 'flood_ape' || camp?.kind === 'earth_boar') return '经验已结算 · 无需拾取';
       if (pilot.blueBuffTimer > 0) return '回气加快 · 无需拾取';
       if (pilot.redBuffTimer > 0) return '疾行生效 · 无需拾取';
       if (pilot.tyrantBuffTimer > 0) return '全队加速增伤';
@@ -411,7 +420,7 @@ export class TrainingGround {
       const camp = this.camp;
       if (camp?.alive && (camp.aggroTargetId || camp.strike || camp.aoeWindup > 0 ||
           camp.pushTime > 0 || Math.hypot(camp.x - camp.homeX, camp.y - camp.homeY) > .25)) this.resume(.3);
-      if (world.portals[0]?.cd > 0) this.resume(.2);
+      if (world.portals[0]?.cd > 0 || world.zones.some(z => z.team === -1)) this.resume(.2);
       if (world.practice.scene === 'defense' && (world.mechs[1].sniperTimer > 0 || world.swoops.length)) this.resume(.3);
       if ((this.tower && !this.tower.destroyed && world.minions.length) || this.camp?.dropTime > 0) this.resume(1);
       if (pilot.dead || (!this.tower && world.mechs.some(m => m.dead))) {

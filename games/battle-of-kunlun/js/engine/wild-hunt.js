@@ -66,7 +66,24 @@ function approach(world, camp, target, dt, skill) {
   return true;
 }
 
+// One footprint per animal. Lure the attack, then leave the impact
+// point. Even a miss changes the ground for both teams. The larger
+// shallow edge is harmless and persists when the animal is defeated.
+function changeBank(world, camp, skill) {
+  const { x, y } = camp.strike;
+  if (lineBlockedByWalls(camp.x, camp.y, x, y, world.obstacles)) return;
+  const ground = {
+    team: -1, originCamp: camp.id, artId: camp.kind, kind: skill.field, x, y,
+    radius: skill.groundRadius, delay: 0, life: skill.duration, maxLife: skill.duration,
+  };
+  const index = world.zones.findIndex(z => z.originCamp === camp.id);
+  if (index < 0) world.zones.push(ground);
+  else world.zones[index] = ground;
+}
+
 function release(world, camp) {
+  const skill = WILD_STRIKES[camp.kind];
+  if (skill.field) changeBank(world, camp, skill);
   const hits = unit => inWildStrike(camp, unit) &&
     !lineBlockedByWalls(camp.x, camp.y, unit.x, unit.y, world.obstacles);
   // Capture all contacts first. A shield can kill or displace the

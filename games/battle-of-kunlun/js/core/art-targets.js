@@ -49,15 +49,20 @@ function prey(world, me, range, angle, wounded) {
 }
 
 function nearestStone(world, me, range, manual) {
-  let best = null;
-  for (const zone of world.zones || []) {
-    if (zone.kind !== 'bank' || zone.team !== me.team || zone.delay > 0 || zone.life <= 0) continue;
-    const d = distance(me, zone);
-    if (d < 64 || d > range || (best && distance(me, best) <= d)) continue;
-    if (manual != null && Math.abs(normalizeAngle(bearing(me, zone) - manual)) > .42) continue;
-    best = zone;
+  let chosen = null, best = Infinity;
+  for (const z of world.zones || []) {
+    if (z.kind !== 'bank' || z.delay > 0 || z.life <= 0) continue;
+    const neutral = z.team === -1;
+    if (neutral ? world.hasSight?.(me.team, z) === false : z.team !== me.team) continue;
+    const d = distance(me, z);
+    if (d < 64 || d > range) continue;
+    if (manual != null && Math.abs(normalizeAngle(bearing(me, z) - manual)) > .42) continue;
+    // Do not silently replace an intended retreat to a friendly shore
+    // with a closer mound that surfaced as the player was aiming.
+    const score = d + (manual == null && neutral ? range : 0);
+    if (score < best) { chosen = z; best = score; }
   }
-  return best;
+  return chosen;
 }
 
 // A solid wall can truncate the path or one of its prongs. Do not pack

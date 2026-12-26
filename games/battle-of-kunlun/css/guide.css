@@ -132,10 +132,12 @@
   background: url(../art/spirits.webp?v=167) 33.333% 100% / 1000% 1100% no-repeat;
 }
 .wild-trials [data-camp="overlord"]::before { background-position-x: 88.889% }
-.wild-trials :is([data-camp="blue_buff"], [data-camp="red_buff"])::before {
-  background: url(../art/shrines.webp?v=167) 100% 27.778% / 1200% 1900% no-repeat;
+.wild-trials :is([data-camp="blue_buff"], [data-camp="red_buff"], [data-camp="flood_ape"], [data-camp="earth_boar"])::before {
+  background: url(../art/shrines.webp?v=188) 100% 21.739% / 1200% 2400% no-repeat;
 }
-.wild-trials [data-camp="red_buff"]::before { background-position: 36.364% 44.444% }
+.wild-trials [data-camp="red_buff"]::before { background-position: 36.364% 34.783% }
+.wild-trials [data-camp="flood_ape"]::before { background-position: 90.909% 86.957% }
+.wild-trials [data-camp="earth_boar"]::before { background-position: 36.364% 100% }
 #manual-map {
   margin: 0;
   flex: 0 0 min(42%, 104dvh - 112px);
