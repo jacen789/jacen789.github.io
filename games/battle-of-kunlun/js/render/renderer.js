@@ -272,7 +272,8 @@ export class GameRenderer {
     const panel = layoutStatusPanel(this._statusPanel,
       world, local, map || this.minimapRect, stick?.y ?? lh - 126 * uiScale, uiScale);
     // Drills have a single live prompt in the score slot.
-    const hasNotice = !local?.dead && ((!world.practice && world.banner) || world._camPeek?.active);
+    const banner = !world.practice && world.banner !== viewState.inlineSiege && world.banner;
+    const hasNotice = !local?.dead && (banner || world._camPeek?.active);
     const hudBounds = [...bounds, map || this.minimapRect];
     if (hasNotice && notice) hudBounds.push(notice);
     if (panel) hudBounds.push(panel);
@@ -333,7 +334,7 @@ export class GameRenderer {
       ctx.translate(notice?.x || 0, 0);
       ctx.scale(scale, scale);
       if (world._camPeek?.active) drawCameraPeekBadge(ctx, world, top, width);
-      else drawBanner(ctx, world.banner, top, width);
+      else drawBanner(ctx, banner, top, width);
       ctx.restore();
     }
     if (viewState.multiplayer) drawMultiplayerCanvasOverlay(ctx, world, viewState.multiplayer, lw, lh);

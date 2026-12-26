@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { battleGoal } from '../js/core/battle-guide.js';
+import { showStructureEvent } from '../js/engine/objectives.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { drawMinimap } from '../js/render/minimap.js';
 import { drawMapHeroes, mapViewport } from '../js/render/map-markers.js';
@@ -204,6 +205,60 @@ test('an exposed jade calls visible defenders before the first hit, without reve
     const enemyTower = w.structures.find(s => s.kind === 'turret' && s.team !== team);
     enemyTower.lockedTargetId = pilot.id;
     assert.equal(goal().target, enemyTower);
+  }
+});
+
+test('the score folds only its own siege notice and the canvas keeps distinct threats', () => {
+  for (const team of [0, 1]) {
+    const world = new SimulationWorld();
+    const pilot = world.startSolo({ heroIdx: 4, team });
+    const hud = new HudView(null);
+    hud.elGoal = {};
+    hud.elKillFeed = {};
+    hud.objectiveVisible = true;
+    const home = world.structures.filter(s => s.team === team);
+    const base = home.find(s => s.kind === 'base');
+    const outer = home.find(s => s.lane === 'top' && s.role === 'outer');
+    const inner = home.find(s => s.lane === 'bottom' && s.role === 'inner');
+    const enemy = world.structures.find(s => s.team !== team && s.kind === 'turret');
+    function check(folded) {
+      hud.syncHUD(world);
+      assert.ok(world.banner);
+      assert.equal(hud.inlineSiege === world.banner, folded);
+      assert.equal(hud.elKillFeed.hidden, !folded);
+    }
+    outer.underAttackCd = 1;
+    showStructureEvent(world, outer, 'siege');
+    check(false); // A healthy outer tower is not the current objective.
+    outer.hp = outer.maxHp * .25;
+    check(true);
+    assert.equal(hud.elGoal.textContent, team ? '下路告急' : '上路告急');
+    inner.underAttackCd = 1;
+    check(false); // Another tower needs help.
+    showStructureEvent(world, inner, 'siege');
+    check(true);
+    hud.objectiveVisible = false;
+    check(false);
+    hud.objectiveVisible = true;
+    check(true);
+    base.underAttackCd = 1;
+    check(false);
+    showStructureEvent(world, base, 'siege');
+    check(true);
+    assert.equal(hud.elGoal.textContent, '守住灵玉');
+    pilot.x = pilot.y = 1400;
+    check(true);
+    assert.equal(hud.elGoal.textContent, '回防灵玉');
+    enemy.lockedTargetId = pilot.id;
+    check(false);
+    enemy.lockedTargetId = null;
+    check(true);
+    for (const s of home) s.underAttackCd = 0;
+    check(true); // No last-frame flicker as the alert fades.
+    showStructureEvent(world, inner, 'unseal');
+    check(false);
+    world.showBanner('已接管');
+    check(false);
   }
 });
 

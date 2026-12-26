@@ -813,6 +813,7 @@ export class BattleOfKunlunApp {
       basicAim: pilot && !pilot.dead ? basicAttackPlan(this.world, pilot, this._basicAim) : null,
       topBarClearance: this.getTopBarClearance(),
       hudLayout: this._hudLayout,
+      inlineSiege: this.hud.inlineSiege,
       joyOrigin: this.input?.joyOrigin,
       tacticalMap: this.hud.leaderboardExpanded ? this.hud.elTacticalMap : null,
       touchAiming: this._touchAiming,

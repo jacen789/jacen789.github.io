@@ -43,6 +43,13 @@ function parseBotNumericId(mechId, fallbackIdx) {
   return n > 0 ? (n & 0xffff) : ((fallbackIdx + 1) & 0xffff);
 }
 
+// Match the labels on the host. A zero also tells the guest that a
+// building is gone, so rounding a surviving fraction down opens a lane.
+function displayedHp(unit) {
+  if (unit.dead || unit.destroyed || unit.alive === false) return 0;
+  return Math.max(0, Math.ceil(unit.hp ?? unit.maxHp ?? 0));
+}
+
 function encodeMinions(world) {
   return (world.minions || []).filter(u => u.alive).map(u => ({
     serial: u.serial, team: u.team, ranged: u.ranged, hp: u.hp, x: rnd(u.x), y: rnd(u.y),
@@ -56,7 +63,7 @@ function encodeMinions(world) {
 // latter's remaining tenths in the same byte on fast and full snapshots.
 function encodeCamps(world) {
   return (world.neutrals || []).flatMap(n => [
-    rnd(n.hp), Math.ceil(n.respawnTimer || 0), r2(n.aoeWindup || 0),
+    displayedHp(n), Math.ceil(n.respawnTimer || 0), r2(n.aoeWindup || 0),
     n.alive ? 1 : n.dropTime > 0 ? 1 + Math.ceil(n.dropTime * 10) : 0,
   ]);
 }
@@ -165,7 +172,7 @@ export function prepareBroadcastContext(world, opts = {}) {
     l: r2(dc.life),
     ml: dc.maxLife || 5,
   }));
-  const stH = (world.structures || []).map((s) => rnd(s.hp));
+  const stH = (world.structures || []).map(displayedHp);
   const stM = encodeStructMeta(world);
   const nu = encodeCamps(world);
   const nuP = encodeCampPositions(world);
@@ -235,10 +242,6 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
 
   const [hb, hOrig, hStride] = hostMech && hVisible ? getBodySample(hostMech) : [[], 0, 1];
   const [rb, rOrig, rStride] = rival ? getBodySample(rival) : [[], 0, 1];
-
-  // Carry the number shown on the host HUD, including the last
-  // fraction of health. Whole percentages lose several HP at high levels.
-  const displayedHp = s => s.dead ? 0 : Math.max(0, Math.ceil(s.hp ?? s.maxHp));
 
   const statsOf = (s) => {
     if (!s) return [0, 0, 0];
@@ -436,7 +439,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
     po: portals,
     st: stTable,
     minions: shared ? shared.minions : encodeMinions(world),
-    stH: shared ? shared.stH : (world.structures || []).map((s) => rnd(s.hp)),
+    stH: shared ? shared.stH : (world.structures || []).map(displayedHp),
     stM: shared ? shared.stM : encodeStructMeta(world),
     od: world.overdrivePhaseActive ? 1 : 0,
     nu: shared ? shared.nu : encodeCamps(world),

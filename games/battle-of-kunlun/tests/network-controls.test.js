@@ -24,7 +24,7 @@ import {
   validWorld,
 } from '../js/net/codec.js';
 import { buildMatchSummary } from '../js/net/match-summary.js';
-import { GuestSyncState, encodeWorldSnapshot } from '../js/net/sync.js';
+import { GuestSyncState, encodeWorldSnapshot, prepareBroadcastContext } from '../js/net/sync.js';
 import { MultiplayerController } from '../js/net/multiplayer.js';
 import { RoomViewController } from '../js/net/room-view.js';
 import { handleNetMessage } from '../js/net/messages.js';
@@ -700,6 +700,41 @@ test('the closing notice and boss pings reach a guest once, including after a mi
   apply();
   assert.equal(guest.banner, null);
   assert.equal(guest.minimapPings.length, count);
+});
+
+test('a guest sees the last point of a tower, jade and camp until the host finishes them', () => {
+  const players = [{ id: 0, team: 0, heroIdx: 13 }, { id: 1, team: 1, heroIdx: 14 }];
+  const [host, guest] = players.map(({ id }) => {
+    const world = new SimulationWorld();
+    world.startMultiplayer({ players, localPlayerId: id });
+    return world;
+  });
+  const sync = new GuestSyncState();
+  for (const includeSlow of [false, true]) for (const shared of [false, true]) {
+    for (const hp of [1095.22, .22, 0]) {
+      for (const s of host.structures) {
+        s.hp = Math.min(hp, s.maxHp);
+        s.destroyed = hp <= 0;
+      }
+      for (const n of host.neutrals) {
+        n.hp = Math.min(hp, n.maxHp);
+        n.alive = hp > 0;
+      }
+      const sharedCtx = shared ? prepareBroadcastContext(host, { includeSlow }) : null;
+      const world = encodeWorldSnapshot(host, { includeSlow, sharedCtx }, 1);
+      const packet = decodeStateBin(encodeStateBin({ meta: { round: 1, tick: 1 }, world }, { includeSlow }));
+      assert.ok(validWorld(packet.world));
+      sync.applyWorldToSimulation(guest, packet.world, { localId: 1, dt: .05 });
+      for (const [i, s] of host.structures.entries()) {
+        assert.equal(guest.structures[i].hp, Math.ceil(s.hp), s.id);
+        assert.equal(guest.structures[i].destroyed, s.destroyed, s.id);
+      }
+      for (const [i, n] of host.neutrals.entries()) {
+        assert.equal(guest.neutrals[i].hp, Math.ceil(n.hp), n.id);
+        assert.equal(guest.neutrals[i].alive, n.alive, n.id);
+      }
+    }
+  }
 });
 
 test('all ten health bars match the host after a bird hit, at high level and on the last fraction of life', () => {

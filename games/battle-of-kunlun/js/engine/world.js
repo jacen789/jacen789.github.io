@@ -229,8 +229,8 @@ export class SimulationWorld {
     return out;
   }
 
-  showBanner(text, color = '#7dd3fc', duration = 2.6) {
-    this.banner = { text, color, life: duration, maxLife: duration };
+  showBanner(text, color = '#7dd3fc', duration = 2.6, siegeId = null) {
+    this.banner = { text, color, life: duration, maxLife: duration, siegeId };
   }
 
   addPopup(x, y, text, color = '#fde047', scale = 1.0, life = 0.82, opts = null) {

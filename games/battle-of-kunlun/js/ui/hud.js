@@ -33,6 +33,8 @@ export class HudView {
     this.doc = doc;
     this.unwatchMotion = watchReducedMotion(reduced => { this.reducedMotion = reduced; });
     this.leaderboardExpanded = false;
+    this.objectiveVisible = false;
+    this.inlineSiege = null;
     this._killFeedTimers = new Set();
     this._cache = {
       teamScore: null,
@@ -475,6 +477,11 @@ export class HudView {
     if (this.elGoal) {
       const goal = battleGoal(world.structures, local, world);
       const label = goal?.label || '查看战绩';
+      // Keep an acknowledged warning folded through its fade-out. If
+      // another danger takes the slot, the original notice can still show.
+      const alarm = world.banner;
+      const matches = goal?.alert ? goal.target.id === alarm?.siegeId : this.inlineSiege === alarm;
+      this.inlineSiege = this.objectiveVisible && alarm?.siegeId && matches ? alarm : null;
       if (c.alert !== Boolean(goal?.alert)) {
         c.alert = Boolean(goal?.alert);
         this.elGoal.classList?.toggle('urgent', c.alert);
@@ -498,7 +505,7 @@ export class HudView {
     const isDead = Boolean(local?.dead);
     // Announcements and minimap peeks take the place of the latest kill.
     if (this.elKillFeed) {
-      const hide = world.state !== 'playing' || (!isDead && Boolean(world.banner || world._camPeek?.active));
+      const hide = world.state !== 'playing' || (!isDead && Boolean((world.banner && world.banner !== this.inlineSiege) || world._camPeek?.active));
       if (this.elKillFeed.hidden !== hide) this.elKillFeed.hidden = hide;
     }
     const maxHp = local?.maxHp || getHeroMaxHp(hIdx, len, local?.coreMod ?? world.preferredCoreMod ?? null);

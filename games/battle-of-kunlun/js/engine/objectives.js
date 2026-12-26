@@ -129,7 +129,7 @@ export function showStructureEvent(world, struct, kind) {
   if (kind === 'siege') {
     if (viewer === struct.team) {
       const msg = struct.kind === 'base' ? '灵玉告急 · 回防' : lane + struct.name + '正遭攻击';
-      world.showBanner?.(msg, '#fb7185', 2);
+      world.showBanner?.(msg, '#fb7185', 2, struct.id);
     }
     return;
   }
