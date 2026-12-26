@@ -188,7 +188,7 @@ export function assistPilot(world, unit, dt) {
   }
   if ((engaged || building) && unit.attackCd <= 0 && world.state === 'playing') {
     const focus = building && (!engaged || building.hp < 170 ||
-      (building.kind === 'turret' && hasSiegeWave(building, world.minions) && threat.hp > 45));
+      (building.kind === 'turret' && hasSiegeWave(world, building) && threat.hp > 45));
     const aim = focus ? Math.atan2(building.y - unit.y, building.x - unit.x)
       : aimAtUnit(unit, threat, cfg.melee ? 0 : cfg.speed);
     performBasicAttack(world, unit, aim);

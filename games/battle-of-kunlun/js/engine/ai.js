@@ -216,7 +216,7 @@ export class ArenaAI {
 
     const soldier = !oppVisible && !structInRange && nearestMinion(world, mech, aaCfg.range);
     const wantsAttack = !hidingLowHp && Boolean(oppVisible || structInRange || campInRange || soldier);
-    const siegeWindow = structInRange && hasSiegeWave(strat.primarySiegeStruct, world.minions) &&
+    const siegeWindow = structInRange && hasSiegeWave(world, strat.primarySiegeStruct) &&
       (!oppVisible || strat.nearestOpp.hpPct > .28);
     const primaryTarget = oppVisible && !siegeWindow
       ? strat.nearestOpp

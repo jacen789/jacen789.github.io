@@ -1,4 +1,4 @@
-import { attackCountdown } from '../core/math.js';
+import { attackCountdown, lineBlockedByWalls } from '../core/math.js';
 import { towerCover, isTankingTower } from '../core/siege.js';
 import { canSiegeFrom } from '../core/lanes.js';
 import { teamPalette } from '../core/roster.js';
@@ -375,6 +375,8 @@ export function stepStructuresAndNeutrals(world, dt) {
         const dy = e.y - s.y;
         const d2 = dx * dx + dy * dy;
         if (d2 > r2 + 1e-8) continue;
+        // Shared sight can reveal a flanker, but the gun still needs a clear shot.
+        if (lineBlockedByWalls(s.x, s.y, e.x, e.y, world.obstacles)) continue;
 
         // MOBA Champion-Aggro: enemy hero who recently hit an ally protected under turret gets top priority
         const recentHeroHit = (nowSim - (e.lastHeroDmgTime ?? -999)) <= aggroWin && e.lastHeroDmgVictimTeam === s.team;

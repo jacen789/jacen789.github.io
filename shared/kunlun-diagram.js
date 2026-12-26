@@ -1,6 +1,6 @@
 import {
   ARENA_BASES, ARENA_BUSHES, ARENA_NEUTRAL_CAMPS, ARENA_OBSTACLES, ARENA_PORTALS, ARENA_TURRETS, LANES, LANE_PATHS, laneName, RIVER_BANKS, VALLEY_MARGIN, WORLD_W, WORLD_H,
-} from './kunlun-map.js?v=8';
+} from './kunlun-map.js?v=9';
 import { svgEl } from './app-kit.js';
 
 const points = nodes => nodes.map(({ x, y }) => x + ',' + y).join(' ');

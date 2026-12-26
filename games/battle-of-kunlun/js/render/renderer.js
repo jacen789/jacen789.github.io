@@ -122,8 +122,10 @@ export class GameRenderer {
     const clampedDpr = Math.min(rawDpr, dprCap);
     const scale = this.qualityScale || 1;
     const nativeDpr = clampedDpr <= 0.85 ? clampedDpr : Math.max(0.85, clampedDpr * scale);
-    const cw = this.canvas && this.canvas.clientWidth > 0 ? this.canvas.clientWidth : CANVAS_W;
-    const ch = this.canvas && this.canvas.clientHeight > 0 ? this.canvas.clientHeight : CANVAS_H;
+    const cw = this.canvas.clientWidth || CANVAS_W;
+    const ch = this.canvas.clientHeight || CANVAS_H;
+    // Avoid a synchronous layout read immediately after updating the HUD.
+    this.cssWidth = cw;
     const physW = Math.min(4096, Math.max(1, Math.round(cw * nativeDpr)));
     const physH = Math.min(4096, Math.max(1, Math.round(ch * nativeDpr)));
     if (!force && physW === this.physW && physH === this.physH) return;
@@ -264,10 +266,10 @@ export class GameRenderer {
       camZoom: zoom,
     };
     this.targets.length = 0;
-    const cssScale = (this.canvas.clientWidth || lw) * zoom / lw;
+    const scale = lw / this.cssWidth;
+    const cssScale = zoom / scale;
     const { bounds = [], map, notice, pads, cancel } = viewState.hudLayout || {};
     const stick = stickBounds(viewState.hudLayout, viewState.joyOrigin);
-    const scale = lw / (this.canvas.clientWidth || lw);
     const uiScale = Math.max(1, scale);
     const panel = layoutStatusPanel(this._statusPanel,
       world, local, map || this.minimapRect, stick?.y ?? lh - 126 * uiScale, uiScale);
@@ -290,6 +292,7 @@ export class GameRenderer {
     const view = {
       // Practice can freeze its simulation while the player aims.
       towerTags: this._towerTags,
+      terrainPixelScale: zoom * Math.max(this.scaleX, this.scaleY),
       march: this._march, facing: this._facing, preview: teamAngle(plan?.angle, myTeam), cssScale, now: performance.now() / 1000,
       world: field, local: observer, localInBrush: Boolean(local && world.isMechInBush?.(local)),
       team: myTeam, time: elapsed, inView, reduced: this._reducedMotion,

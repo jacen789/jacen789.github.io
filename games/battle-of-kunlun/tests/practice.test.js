@@ -325,9 +325,9 @@ test('drills use the real arena on both sides and never quietly add bots after t
       if (scene === 'siege') {
         const tower = w.structures.find(s => s.team !== team && s.lane === 'mid' && s.role === 'outer');
         assert.equal(w.minions.length, 3);
-        assert.equal(hasSiegeWave(tower, w.minions), false);
+        assert.equal(hasSiegeWave(w, tower), false);
         advance(w, 150);
-        assert.ok(hasSiegeWave(tower, w.minions));
+        assert.ok(hasSiegeWave(w, tower));
         assert.equal(tower.hp, tower.maxHp, 'shield bearers enter before the first strike');
         advance(w, 45);
         assert.ok(tower.hp < tower.maxHp);
@@ -601,7 +601,7 @@ test('every beast defends its own tower against the same three enemies and an ou
     assert.equal(w.minions.length, 3);
     assert.ok(w.minions.every(m => m.team === archer.team));
     assert.equal(w.minions.filter(m => m.ranged).length, 1);
-    assert.ok(!hasSiegeWave(home, w.minions));
+    assert.ok(!hasSiegeWave(w, home));
     assert.equal(w.simTime, 0);
   }
 });
@@ -623,7 +623,7 @@ test('sidestepping saves the defender, clearing the wave also saves the tower', 
         assert.equal(pilot.hp === hp, style === 'dodge');
       }
       if (i === 3 * hz) {
-        assert.ok(hasSiegeWave(home, w.minions));
+        assert.ok(hasSiegeWave(w, home));
         assert.equal(archer.siegeDamage > 0, style !== 'dodge');
       }
     }

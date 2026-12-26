@@ -224,7 +224,7 @@ export function selectStrategicTarget(snapshot, self, threats, botState, findWal
         !s.destroyed && s !== siegeObj && s.team !== selfTeam &&
         pointToSegmentDistSq(s.x, s.y, hx, hy, tx, ty) < (s.attackRange + HEAD_R) ** 2);
     }
-    const supported = hasSiegeWave(siegeObj, snapshot.minions);
+    const supported = hasSiegeWave(snapshot, siegeObj);
     const siegeScore = pushBonus - Math.min(ds, 1050) * .22 + (supported ? 260 : 0);
     const approach = towerApproach(snapshot, siegeObj, self);
     let waypoint = approach ?? (siegeObj.lane && ds > TOWER_APPROACH_RANGE ? laneWaypoint(self, siegeObj) : null);

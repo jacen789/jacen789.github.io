@@ -163,7 +163,7 @@ function drawCampTerritoryRings(ctx, w, inView) {
 export function drawArenaDeck(ctx, w, view) {
   const { inView, time } = view;
   const margin = VALLEY_MARGIN;
-  const sheet = terrainSheet();
+  const sheet = terrainSheet(w.state === 'menu' ? 1 : view.terrainPixelScale);
   ctx.save();
   if (sheet) {
     ctx.drawImage(sheet, -margin, -margin, WORLD_W + margin * 2, WORLD_H + margin * 2);

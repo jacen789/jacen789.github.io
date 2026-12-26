@@ -67,12 +67,14 @@ test('GameRenderer.syncDpr keeps uniform 1:1 pixel scaling across 16:9, 16:10, a
   renderer.syncDpr(true);
   assert.equal(renderer.logicalH, CANVAS_H);
   assert.equal(renderer.logicalW, 1440);
+  assert.equal(renderer.cssWidth, 1280);
   assert.ok(Math.abs(renderer.scaleX - renderer.scaleY) < 0.002);
 
   canvas.clientWidth = 375;
   canvas.clientHeight = 667;
   renderer.syncDpr(true);
   assert.equal(renderer.logicalW, 720);
+  assert.equal(renderer.cssWidth, 375);
   assert.ok(renderer.logicalH > CANVAS_H);
   assert.ok(Math.abs(renderer.scaleX / renderer.scaleY - 1) < 0.01, `expected uniform ratio, got ${renderer.scaleX} vs ${renderer.scaleY}`);
   renderer.destroy();

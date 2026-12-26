@@ -103,7 +103,7 @@ function encodeStructMeta(world) {
     const heat = lockHeat(s);
     const locked = s.lockedTargetId;
     const tank = isTankingTower(world, s) ? TOWER_TANKING : 0;
-    const wave = s.kind === 'turret' && hasSiegeWave(s, world.minions) ? TOWER_WAVE : 0;
+    const wave = s.kind === 'turret' && hasSiegeWave(world, s) ? TOWER_WAVE : 0;
     if (heat <= 0 && !locked && !tank && !wave) continue;
     let lockTag = 255, shot = 0;
     if (locked) {

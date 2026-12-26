@@ -4,8 +4,8 @@ import { SpriteSheet, sheetReady as ready } from './sprite-sheet.js';
 
 export { artRevision } from './sprite-sheet.js';
 
-const spirits = new SpriteSheet(new URL('../../art/spirits.webp?v=169', import.meta.url));
-const portraits = new SpriteSheet(new URL('../../art/portraits.webp?v=169', import.meta.url), { shared: true });
+const spirits = new SpriteSheet(new URL('../../art/spirits.webp?v=170', import.meta.url));
+const portraits = new SpriteSheet(new URL('../../art/portraits.webp?v=170', import.meta.url), { shared: true });
 
 // A camera can show a dozen large atlases. Keep only recently drawn
 // cells, at source resolution. The pixel budget includes colour and alpha,
@@ -75,31 +75,31 @@ function drawCell(ctx, sheet, index, radius) {
 // The current match uses ten of the twenty large atlases. Do not fetch
 // or retain all of them when browsing the roster or trying a different kit.
 const figureUrls = [
-  new URL('../../art/scarlet-bird.webp?v=169', import.meta.url),
-  new URL('../../art/horned-eagle.webp?v=169', import.meta.url),
-  new URL('../../art/shield-turtle.webp?v=169', import.meta.url),
-  new URL('../../art/five-tails.webp?v=169', import.meta.url),
-  new URL('../../art/rain-dragon.webp?v=169', import.meta.url),
-  new URL('../../art/fire-crane.webp?v=169', import.meta.url),
-  new URL('../../art/thunder-bull.webp?v=169', import.meta.url),
-  new URL('../../art/nine-tails.webp?v=169', import.meta.url),
-  new URL('../../art/flying-fish.webp?v=169', import.meta.url),
-  new URL('../../art/striped-horse.webp?v=169', import.meta.url),
-  new URL('../../art/stone-crow.webp?v=169', import.meta.url),
-  new URL('../../art/quill-boar.webp?v=169', import.meta.url),
-  new URL('../../art/nine-heads.webp?v=169', import.meta.url),
-  new URL('../../art/twin-serpent.webp?v=169', import.meta.url),
-  new URL('../../art/gate-tiger.webp?v=169', import.meta.url),
-  new URL('../../art/flood-stag.webp?v=169', import.meta.url),
-  new URL('../../art/coil-leopard.webp?v=169', import.meta.url),
-  new URL('../../art/tiger-horse.webp?v=169', import.meta.url),
-  new URL('../../art/dancing-sun.webp?v=169', import.meta.url),
-  new URL('../../art/horned-fox.webp?v=169', import.meta.url),
+  new URL('../../art/scarlet-bird.webp?v=170', import.meta.url),
+  new URL('../../art/horned-eagle.webp?v=170', import.meta.url),
+  new URL('../../art/shield-turtle.webp?v=170', import.meta.url),
+  new URL('../../art/five-tails.webp?v=170', import.meta.url),
+  new URL('../../art/rain-dragon.webp?v=170', import.meta.url),
+  new URL('../../art/fire-crane.webp?v=170', import.meta.url),
+  new URL('../../art/thunder-bull.webp?v=170', import.meta.url),
+  new URL('../../art/nine-tails.webp?v=170', import.meta.url),
+  new URL('../../art/flying-fish.webp?v=170', import.meta.url),
+  new URL('../../art/striped-horse.webp?v=170', import.meta.url),
+  new URL('../../art/stone-crow.webp?v=170', import.meta.url),
+  new URL('../../art/quill-boar.webp?v=170', import.meta.url),
+  new URL('../../art/nine-heads.webp?v=170', import.meta.url),
+  new URL('../../art/twin-serpent.webp?v=170', import.meta.url),
+  new URL('../../art/gate-tiger.webp?v=170', import.meta.url),
+  new URL('../../art/flood-stag.webp?v=170', import.meta.url),
+  new URL('../../art/coil-leopard.webp?v=170', import.meta.url),
+  new URL('../../art/tiger-horse.webp?v=170', import.meta.url),
+  new URL('../../art/dancing-sun.webp?v=170', import.meta.url),
+  new URL('../../art/horned-fox.webp?v=170', import.meta.url),
 ];
 const figures = new Map();
 const wilds = {
-  tyrant: new SpriteSheet(new URL('../../art/torch-dragon.webp?v=169', import.meta.url)),
-  overlord: new SpriteSheet(new URL('../../art/winged-tiger.webp?v=169', import.meta.url)),
+  tyrant: new SpriteSheet(new URL('../../art/torch-dragon.webp?v=170', import.meta.url)),
+  overlord: new SpriteSheet(new URL('../../art/winged-tiger.webp?v=170', import.meta.url)),
 };
 
 function dropFigure(id) {
@@ -112,6 +112,8 @@ function dropFigure(id) {
 export function releaseFigures() {
   for (const id of figures.keys()) dropFigure(id);
   releaseTiles();
+  terrainLevel?.image?.close?.();
+  terrainLevel = null;
 }
 
 function loadFigure(id) {
@@ -140,12 +142,35 @@ export function prepareFigures(mechs, local) {
   own?.turns.prepare();
 }
 
-const scenery = new SpriteSheet(new URL('../../art/valley.webp?v=169', import.meta.url));
-const shadows = new SpriteSheet(new URL('../../art/sun-cast.webp?v=169', import.meta.url));
-const temples = new SpriteSheet(new URL('../../art/sanctuaries.webp?v=169', import.meta.url));
+const scenery = new SpriteSheet(new URL('../../art/valley.webp?v=170', import.meta.url));
+const shadows = new SpriteSheet(new URL('../../art/sun-cast.webp?v=170', import.meta.url));
+const temples = new SpriteSheet(new URL('../../art/sanctuaries.webp?v=170', import.meta.url));
 
-export function terrainSheet() {
-  return ready(scenery) ? scenery.source : null;
+// Scale only the painted ground. Unlike a cropped camera view, this
+// single level stays useful through pans, turns and changes in team.
+let terrainLevel = null;
+
+async function prepareTerrainLevel(source, level) {
+  const resizeWidth = source.width / 2, resizeHeight = source.height / 2;
+  try {
+    const image = await createImageBitmap(source, { resizeWidth, resizeHeight, resizeQuality: 'high' });
+    // Some engines silently ignore the resize options.
+    if (terrainLevel !== level || image.width !== resizeWidth || image.height !== resizeHeight) image.close?.();
+    else level.image = image;
+  } catch {
+    // Retain the original without retrying on every frame.
+  }
+}
+
+export function terrainSheet(pixelScale = 1) {
+  if (!ready(scenery)) return null;
+  const source = scenery.source;
+  if (!(pixelScale <= .5) || typeof createImageBitmap !== 'function') return source;
+  if (!terrainLevel) {
+    terrainLevel = { image: null };
+    prepareTerrainLevel(source, terrainLevel);
+  }
+  return terrainLevel.image || source;
 }
 
 const floor = building => building.kind === 'base' ? 0 : building.role === 'inner' ? 2 : 1;
@@ -311,7 +336,7 @@ export class SpriteAtlas {
 
 // Terrain embellishments and units have the same camera and foot pivot as
 // the arena. One row of large props sits above the six small figures.
-const props = new SpriteSheet(new URL('../../art/shrines.webp?v=169', import.meta.url));
+const props = new SpriteSheet(new URL('../../art/shrines.webp?v=170', import.meta.url));
 
 export function drawProp(ctx, id, size = 1) {
   if (!ready(props)) return false;

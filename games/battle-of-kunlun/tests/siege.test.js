@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  ARENA_NEUTRAL_CAMPS, ARENA_OBSTACLES, ARENA_TURRETS, BEAST_SPACING, HEAD_R,
+  ARENA_BASES, ARENA_NEUTRAL_CAMPS, ARENA_OBSTACLES, ARENA_TURRETS, BEAST_SPACING, HEAD_R,
   HERO_ROSTER, MECH_BASE_SPEED, WORLD_W, WORLD_H, laneHalfWidth,
 } from '../js/core/constants.js';
 import { canSiegeFrom, lanePoint, laneProjection, onTowerRoad } from '../js/core/lanes.js';
 import { shotEnd, shotOrigin } from '../js/core/skill-targeting.js';
-import { lineBlockedByWalls } from '../js/core/math.js';
+import { lineBlockedByWalls, pointToSegmentDistSq } from '../js/core/math.js';
 import { SimulationWorld } from '../js/engine/world.js';
 import { damageMinion, deployFormation } from '../js/engine/minions.js';
 import { battleGoal } from '../js/core/battle-guide.js';
@@ -76,6 +76,25 @@ test('each flank has a clear opening outside both tower circles, two turns and a
   }
 });
 
+test('no legal foot position behind a ridge sits inside a firing circle', () => {
+  const w = new SimulationWorld();
+  w.startSolo();
+  w.minions = [];
+  deployFormation(w, 0, 150);
+  const feet = Math.min(HEAD_R, ...w.minions.map(m => m.r));
+  for (const s of [...ARENA_TURRETS, ...ARENA_BASES]) {
+    for (const wall of ARENA_OBSTACLES) {
+      const { x1, y1, x2, y2, r } = wall;
+      // A ray crossing any disk of the capsule misses that disk's centre
+      // by at most r. A tangent minimises both the distance to the
+      // projection and the extra travel needed to clear the far side.
+      const d2 = pointToSegmentDistSq(s.x, s.y, x1, y1, x2, y2);
+      const rim = Math.sqrt(d2 - r * r) + Math.sqrt((r + feet) ** 2 - r * r);
+      assert.ok(rim > s.attackRange, `${s.id} behind wall ${wall.id} at ${rim}`);
+    }
+  }
+});
+
 function setup(heroIdx, team = 1, wave = true) {
   const w = new SimulationWorld();
   const me = w.startSolo({ heroIdx, team, assist: true, aiEnabled: false });
@@ -93,6 +112,33 @@ function setup(heroIdx, team = 1, wave = true) {
   Object.assign(me, wild, { spawnProtectTimer: 0, targetAngle: .71 });
   return { w, me, tower, sign, wild, stone, ally };
 }
+
+test('a scout can see behind rock without lending a tower a shot or its attackers cover', () => {
+  for (const team of [0, 1]) {
+    const { w, tower, me, ally, stone, sign } = setup(1, team, false);
+    const y = tower.y + sign * 90;
+    Object.assign(me, stone);
+    w.obstacles = [{ x1: tower.x - 115, y1: y, x2: tower.x + 115, y2: y, r: 24 }];
+    tower.tankId = me.id;
+    assert.equal(isTankingTower(w, tower), false);
+    w.minions = [{ ...stone, alive: true, team }];
+    assert.equal(towerCover(w, tower), null);
+    w.minions = [];
+    assert.equal(w.hasSight(tower.team, me), false);
+    w.mechs.push(Object.assign(ally, { x: me.x + 170, y: me.y, team: tower.team }));
+    assert.equal(w.hasSight(tower.team, me), true);
+    const hp = me.hp;
+    for (let i = 0; i < 60; i++) stepStructuresAndNeutrals(w, 1 / 60);
+    assert.equal(tower.lockedTargetId, null);
+    assert.equal(me.hp, hp);
+    w.obstacles = [];
+    stepStructuresAndNeutrals(w, 1 / 60);
+    assert.equal(tower.lockedTargetId, me.id);
+    assert.equal(me.hp, hp);
+    for (let i = 0; i < 60; i++) stepStructuresAndNeutrals(w, 1 / 60);
+    assert.ok(me.hp < hp);
+  }
+});
 
 function advance(w, seconds = 1) {
   for (let i = 0; i < seconds * 60; i++) {
@@ -416,6 +462,10 @@ test('the live score gives a four-character cue and stops pointing into an empty
     w.minions = [];
     assert.equal(check().label, '等兵进圈');
     assert.equal(check().wait, true);
+    me.y = tower.y + sign * (tower.attackRange - 12);
+    assert.equal(check().label, '退圈等兵');
+    assert.equal(check().wait, true);
+    me.y = tower.y + sign * (tower.attackRange + 120);
     w.minions = wave;
     assert.equal(check().wait, false);
     assert.equal(check().label, '跟兵进圈');

@@ -88,7 +88,7 @@ export function evaluateSkills(world, self, steerInfo, threats, strat, curAngle,
       case 'dash_nova':
         if (sk.id === 'shield_q' && goal?.kind === 'turret' && nearestOppDist > 500 && !threatProjNear) {
           if (!targetIsObj || objBlocked || goal.lockedTargetId === self.id ||
-              objDist > sk.radius + 20 || !hasSiegeWave(goal, world.minions)) return false;
+              objDist > sk.radius + 20 || !hasSiegeWave(world, goal)) return false;
           siegeAim = goal;
           return true;
         }

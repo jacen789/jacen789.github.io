@@ -393,7 +393,7 @@ test('only a living attacker inside the tower ring breaks armour, and the first 
   world.minions.push(u);
   assert.equal(hit(), 35);
   Object.assign(u, place(tower.attackRange - 1));
-  assert.ok(hasSiegeWave(tower, world.minions));
+  assert.ok(hasSiegeWave(world, tower));
   assert.equal(hit(), 100);
   u.team = tower.team;
   assert.equal(hit(), 35);
@@ -500,8 +500,8 @@ test('a guest sees the exact armour change when a guard takes half a step across
     sync.applyWorldToSimulation(guest, copy, { localId: 1 });
     assert.equal(guest.minions[0].x, tower.x + tower.attackRange);
     assert.equal(other.targetHeatStacks, tower.targetHeatStacks);
-    assert.equal(hasSiegeWave(tower, host.minions), gap < 0);
-    assert.equal(hasSiegeWave(other, guest.minions), gap < 0);
+    assert.equal(hasSiegeWave(host, tower), gap < 0);
+    assert.equal(hasSiegeWave(guest, other), gap < 0);
     assert.equal(isTankingTower(guest, other), false);
   }
 });

@@ -171,9 +171,9 @@ export const ARENA_OBSTACLES = walls([
   [457, 900, 492, 1190, 34],   // outer tower along the river approach
   [484, 1518, 466, 1770, 34],  // inner tower along the home approach
   [789, 1212, 755, 1428, 32],  // recessed screen, room to turn either way
-  [852, 1653, 1008, 1497, 32],  // shoulder of the central road
+  [826, 1627, 982, 1471, 32],   // far side of the ridge clears the outer tower
   [530, 530, 700, 554, 32],    // back of the river lair
-  [755, 1428, 897, 1354, 30],  // fold towards mid with a second exit
+  [755, 1428, 863, 1320, 30],   // second exit between the two ridges
 ]);
 
 export const ARENA_BUSHES = Object.freeze([

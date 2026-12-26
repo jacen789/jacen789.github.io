@@ -18,7 +18,7 @@ export function drawTowerReach(ctx, s, view) {
   const targeted = danger && s.lockedTargetId != null && s.lockedTargetId === local?.id;
   const nearby = local && Math.hypot(local.x - s.x, local.y - s.y) < r + 175;
   const tower = s.kind === 'turret';
-  const open = tower && hasSiegeWave(s, view.world.minions);
+  const open = tower && hasSiegeWave(view.world, s);
   if (danger ? !nearby && s.lockedTargetId == null : !open || !nearby) return;
   const guide = danger && tower && nearby && !targeted && !local.dead &&
     (open || isTankingTower(view.world, s));
@@ -163,7 +163,7 @@ export function drawStructure(ctx, s, view) {
     m.y < s.y && s.y - m.y < (s.role === 'inner' ? 276 : 222));
   ctx.save();
   halo(ctx, s.x, s.y, radius * 1.22, radius * 1.14, '#041324', ruined ? .32 : .65);
-  const exposed = !base && !ruined && hasSiegeWave(s, view.world.minions);
+  const exposed = !base && !ruined && hasSiegeWave(view.world, s);
   if (!base && !ruined) {
     ctx.save();
     ctx.translate(s.x, s.y);

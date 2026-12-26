@@ -177,7 +177,7 @@ export function collectLocalThreats(out, snapshot, self, hx, hy, maxRange) {
     const bodyR = (st.r || 36) + HEAD_R + 10;
     let laserDanger = false;
     if (st.team !== selfTeam) {
-      const allyTanking = hasSiegeWave(st, snapshot.minions) ||
+      const allyTanking = hasSiegeWave(snapshot, st) ||
         allies.some((a) => Math.hypot(a.x - st.x, a.y - st.y) <= (st.attackRange || 280));
       const lockedSelf = st.lockedTargetId === self.id;
       const heatDanger = lockedSelf && (lockHeat(st) >= 1 || hpRatio < 0.58);

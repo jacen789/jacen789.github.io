@@ -3,12 +3,16 @@ import { ARENA_OBSTACLES, HEAD_R, WORLD_H, WORLD_W } from './constants.js';
 import { lineBlockedByWalls, pointToSegmentDistSq } from './math.js';
 import { basicShotRadius, isMechIntangible, shotEnd, shotOrigin } from './skill-targeting.js';
 
+function inTowerFire(tower, point, walls = ARENA_OBSTACLES) {
+  return inTowerRing(tower, point) && !lineBlockedByWalls(tower.x, tower.y, point.x, point.y, walls);
+}
+
 // A soldier breaks armour even if the tower has turned on a diver.
-export function hasSiegeWave(tower, soldiers) {
+export function hasSiegeWave(world, tower) {
   // Guests draw interpolated, rounded soldiers. A fraction at the rim
   // can change the armour state, so use the host's decision if present.
   if (tower.waveActive != null) return tower.waveActive;
-  return soldiers?.some(u => u.alive && u.team !== tower.team && inTowerRing(tower, u)) ?? false;
+  return world.minions?.some(u => u.alive && u.team !== tower.team && inTowerFire(tower, u, world.obstacles)) ?? false;
 }
 
 // A warning line is not a hit. The host tracks the beast which actually
@@ -18,11 +22,11 @@ export function isTankingTower(world, tower) {
   if (tower.tankActive != null) return tower.tankActive;
   if (tower.tankId == null) return false;
   const tank = world.mechs?.find(m => m.id === tower.tankId);
-  return !isMechIntangible(tank, true) && tank.hp > 0 && tank.team !== tower.team && inTowerRing(tower, tank);
+  return !isMechIntangible(tank, true) && tank.hp > 0 && tank.team !== tower.team && inTowerFire(tower, tank, world.obstacles);
 }
 
 export function towerCover(world, tower) {
-  if (hasSiegeWave(tower, world.minions)) return 'wave';
+  if (hasSiegeWave(world, tower)) return 'wave';
   return isTankingTower(world, tower) ? 'hero' : null;
 }
 
@@ -171,7 +175,7 @@ export function waitForCover(world, tower, pilot, { lead = false, rejoining = fa
   const edge = Math.hypot(dx, dy) - tower.attackRange;
   if (edge > WAIT_MARGIN) return null;
   const locked = tower.lockedTargetId === pilot.id;
-  const wave = hasSiegeWave(tower, world.minions);
+  const wave = hasSiegeWave(world, tower);
   if (!locked && (wave || isTankingTower(world, tower))) return null;
   // Only volunteer an AI frontliner when allies can take advantage of
   // the opening. Don't rush ahead of a soldier already on its way.
@@ -198,7 +202,10 @@ export function siegeHint(world, tower, pilot, cover = towerCover(world, tower))
     if (cover === 'wave') return drill ? '已破甲 · 注意塔火' : '塔锁定你';
     return drill ? '你在扛塔 · 可强拆' : '你在扛塔';
   }
-  if (!cover) return drill ? '等小兵进塔圈' : '等兵进圈';
+  if (!cover) {
+    if (!outside) return drill ? '先退圈等小兵' : '退圈等兵';
+    return drill ? '等小兵进塔圈' : '等兵进圈';
+  }
   if (wild && pilot.ownSkill === 'sniper' && pilot.skillCooldowns?.[2] <= 0) {
     if (!drill) return '长虹攻塔';
     return cover === 'wave' ? '已破甲 · 长虹攻塔' : '队友扛塔 · 可放长虹';
