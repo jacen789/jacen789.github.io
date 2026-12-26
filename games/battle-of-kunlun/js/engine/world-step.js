@@ -191,15 +191,15 @@ export function simulateWorldStep(world, dt, orders = null) {
   world._steerTick += 1;
   const baseSpeed = world.getBaseSpeedPx();
   const snapshot = [...world.mechs];
-  // Reverse the *step*, never the roster or a network index. No seat
-  // should always act first when a shot and a push coincide.
-  if (world.duelMode) {
-    if (world._reverseDuelStep) snapshot.reverse();
-    world._reverseDuelStep = !world._reverseDuelStep;
-  }
+  // Alternate initiative, keeping the original slot for steering. In an
+  // even roster a reversed index changes parity on every step, cancelling
+  // the tick parity and starving half the bots of regular course updates.
+  const reverse = world.duelMode && world._reverseDuelStep;
+  if (world.duelMode) world._reverseDuelStep = !reverse;
 
-  for (let sIdx = 0; sIdx < snapshot.length; sIdx++) {
-    const mech = snapshot[sIdx];
+  for (let turn = 0; turn < snapshot.length; turn++) {
+    const slot = reverse ? snapshot.length - 1 - turn : turn;
+    const mech = snapshot[slot];
     if (!world.mechs.includes(mech) || world.state !== 'playing') continue;
 
     if (mech.dead) {
@@ -226,7 +226,7 @@ export function simulateWorldStep(world, dt, orders = null) {
       mech.skillCooldowns[1] = Math.max(0, (mech.skillCooldowns[1] || 0) - dt * cdRate);
       mech.recoverCd = Math.max(0, (mech.recoverCd || 0) - dt);
       botPlan = world.ai.decideForMech(world, mech, {
-        recomputeSteer: ((world._steerTick + sIdx) & 1) === 0,
+        recomputeSteer: ((world._steerTick + slot) & 1) === 0,
       });
       if (orders) orders.direct(mech, botPlan);
       if (stepBotUltWindup(mech, dt, ultRate, Boolean(botPlan.phase))) {

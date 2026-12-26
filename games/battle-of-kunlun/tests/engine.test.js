@@ -27,6 +27,34 @@ test('buildBalanced5v5Roster composes 5 blue vs 5 red covering all 5 roles per f
   }
 });
 
+test('alternating multiplayer initiative gives every bot a fresh course every other step', () => {
+  for (const rosterSeed of [10, 11]) {
+    const world = new SimulationWorld();
+    const players = [{ id: 0, team: 0, heroIdx: 13 }, { id: 1, team: 1, heroIdx: 14 }];
+    world.startMultiplayer({ rosterSeed, players });
+    const bots = world.mechs.filter(m => m.kind === 'bot');
+    assert.equal(bots.length, 8);
+    const decisions = new Map(bots.map(m => [m, []]));
+    const calls = [];
+    const decide = world.ai.decideForMech.bind(world.ai);
+    world.ai.decideForMech = (w, m, options) => {
+      calls.push(m.id);
+      decisions.get(m).push(options.recomputeSteer);
+      return decide(w, m, options);
+    };
+    world.advanceFrame(1 / 30);
+    world.advanceFrame(1 / 30);
+    const order = bots.map(m => m.id);
+    assert.deepEqual(world.mechs.filter(m => m.kind === 'bot').map(m => m.id), order);
+    assert.deepEqual(calls.slice(0, 8), rosterSeed % 2 ? [...order].reverse() : order);
+    assert.deepEqual(calls.slice(8, 16), calls.slice(0, 8).reverse());
+    for (const [m, schedule] of decisions) {
+      const [first] = schedule;
+      assert.deepEqual(schedule, [first, !first, first, !first], m.id);
+    }
+  }
+});
+
 test('all 20 heroes expose valid 3-slot kits and scaling max HP', () => {
   assert.equal(HERO_ROSTER.length, 20);
   for (let idx = 0; idx < HERO_ROSTER.length; idx++) {

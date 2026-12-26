@@ -10,6 +10,31 @@ import { loadPlayerProfile, savePlayerProfile } from '../js/platform/profile-sto
 import { InputController } from '../js/ui/input.js';
 import { CORE_MODULES, HERO_ROSTER, ROLE_BASIC_ATTACK, getHeroKit, getHeroMaxHp } from '../js/core/constants.js';
 import { LobbyView } from '../js/ui/lobby.js';
+import { BattleOfKunlunApp } from '../js/game-controller.js';
+
+test('slow frames report the actual rate while long gaps cannot advance a whole fight', () => {
+  const previous = globalThis.requestAnimationFrame;
+  let next;
+  const ticks = [];
+  globalThis.requestAnimationFrame = callback => { next = callback; };
+  try {
+    const app = { fps: 60, _tick: dt => ticks.push(dt) };
+    BattleOfKunlunApp.prototype._startLoop.call(app);
+    for (let ms = 0; ms <= 1000; ms += 100) next(ms);
+    assert.equal(app.fps, 10);
+    next(8000);
+    assert.equal(app.fps, 10);
+    for (let ms = 8020; ms <= 9000; ms += 20) next(ms);
+    assert.equal(app.fps, 50);
+    assert.ok(ticks.every(t => t >= 0 && t <= .05));
+    assert.equal(ticks[0], 0);
+    assert.equal(ticks[1], .05);
+    assert.equal(ticks.at(-1), .02);
+  } finally {
+    if (previous) globalThis.requestAnimationFrame = previous;
+    else delete globalThis.requestAnimationFrame;
+  }
+});
 
 test('every pilot and skill has a field tip paired with the selected skill’s actual statistics', () => {
   const names = HERO_ROSTER.flatMap(hero => [hero.attack, ...hero.skills].map(skill => skill.name));

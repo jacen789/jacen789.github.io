@@ -68,8 +68,6 @@ export class BattleOfKunlunApp {
     this._loadPreferencesAndProfile();
 
     this.fps = 60;
-    this._fpsEma = 60;
-    this._lastFrameTs = 0;
     this._rafId = 0;
     this._lbAcc = 0;
     this._blurAutoAi = false;
@@ -707,17 +705,24 @@ export class BattleOfKunlunApp {
 
   _startLoop() {
     if (typeof requestAnimationFrame !== 'function') return;
+    let last, start, frames = 0;
     const step = (ts) => {
-      if (!this._lastFrameTs) this._lastFrameTs = ts;
-      const dt = Math.min(0.05, Math.max(0, (ts - this._lastFrameTs) / 1000));
-      this._lastFrameTs = ts;
-      if (dt > 0.0005) {
-        const instFps = 1 / dt;
-        this._fpsEma = this._fpsEma * 0.9 + instFps * 0.1;
-        this.fps = Math.max(1, Math.round(this._fpsEma));
+      const elapsed = Math.max(0, ts - (last ?? ts));
+      last = ts;
+      // Count real frames between paints. The simulation cap below would
+      // otherwise report at least 20 fps even when a device draws fewer.
+      if (start == null || elapsed > 1000) {
+        start = ts;
+        frames = 0;
+      } else if (elapsed > 0) {
+        frames++;
+        if (ts - start >= 500) {
+          this.fps = Math.round(1000 * frames / (ts - start));
+          start = ts;
+          frames = 0;
+        }
       }
-
-      this._tick(dt);
+      this._tick(Math.min(.05, elapsed / 1000));
       this._rafId = requestAnimationFrame(step);
     };
     this._rafId = requestAnimationFrame(step);
