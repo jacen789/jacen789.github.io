@@ -16,6 +16,7 @@ import {
   WILD_BLESSING_SECONDS,
 } from '../core/constants.js';
 import { isMechIntangible, queuePulseKnockback } from './unit.js';
+import { shareExperience } from './progression.js';
 import { damageMech, growMech, healMech, refundCasterCd } from './combat.js';
 
 export { pushFieldTarget, pushNeutral };
@@ -79,9 +80,14 @@ export function showWildReward(world, unit, wing) {
   world.addPopup(unit.x, unit.y, CAMP_LABELS[wing ? 'blue_buff' : 'red_buff'], color, 1, 1.2);
 }
 
-function grantWildReward(world, unit, camp) {
+function grantWildReward(world, unit, camp, team) {
+  const since = (world.simTime || 0) - 6;
+  const allies = (world.mechs || []).filter(ally => ally.team === team && !ally.dead &&
+    (ally === unit || (camp.hunters?.get(ally.id) >= since &&
+      (ally.x - camp.x) ** 2 + (ally.y - camp.y) ** 2 <= 520 ** 2)));
+  shareExperience(world, allies, unit, 5);
+  camp.hunters?.clear();
   if (!unit || unit.dead) return;
-  growMech(world, unit, 5, 2);
   const wing = camp.kind === 'blue_buff';
   if (wing) {
     unit.voltStunTimer = unit.woundTimer = 0;
@@ -161,7 +167,10 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
     // releases the pursuit, without bending an already announced hit.
     camp.replyRadius = range > camp.leashDist ? Math.min(range + 32, camp.leashDist * 2) : 0;
     camp.lastHitByTeam = attacker.team;
-    if (!camp.isBoss) camp.hunterTeam = attacker.kind !== 'bot' ? attacker.team : null;
+    if (!camp.isBoss) {
+      camp.hunterTeam = attacker.kind !== 'bot' ? attacker.team : null;
+      (camp.hunters ??= new Map()).set(attacker.id, world.simTime || 0);
+    }
     attacker.combatDelay = Math.max(attacker.combatDelay || 0, 2.0);
     attacker.damageDealt = (attacker.damageDealt || 0) + dmg;
     if (Number.isInteger(attacker.heroIdx)) {
@@ -212,7 +221,7 @@ export function damageNeutral(world, camp, amount, attackerId = null, opts = {})
     }
 
     if (!isBoss) {
-      grantWildReward(world, attacker, camp);
+      grantWildReward(world, attacker, camp, killerTeam);
     } else if (camp.kind === 'tyrant' && (killerTeam === TEAM_BLUE || killerTeam === TEAM_RED)) {
       const dur = (camp.buffDur || 40) + (camp.overdrive ? 10 : 0);
       const energy = (MOBA_BUFF_CONFIG?.tyrantStarBonus ?? 5) + (camp.overdrive ? 2 : 0);
@@ -284,6 +293,7 @@ export function stepNeutrals(world, dt) {
           camp.maxHp = baseMaxHp;
         }
         camp.hp = camp.maxHp;
+        camp.hunters?.clear();
         resetHunt(camp);
         camp.aoeCd = camp.aoeCdBase;
         camp.warnSent = false;
@@ -340,6 +350,7 @@ export function stepNeutrals(world, dt) {
       }
       if (camp.combatDelay <= 0 && camp.hp < camp.maxHp) {
         camp.hp = Math.min(camp.maxHp, camp.hp + camp.maxHp * 0.18 * dt);
+        if (camp.hp === camp.maxHp) camp.hunters?.clear();
       }
       continue;
     }

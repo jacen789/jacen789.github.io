@@ -9,10 +9,10 @@ import { SimulationWorld } from '../js/engine/world.js';
 import { getBasicAttackConfig } from '../js/engine/basic-attack.js';
 import { damageMech, growMech, markMechDeadForRespawn, respawnHumanMech, stripTail } from '../js/engine/combat.js';
 import { damageMinion, deployWave } from '../js/engine/minions.js';
-import { damageFieldTarget, damageStructure, getTeamTurret } from '../js/engine/objectives.js';
+import { damageFieldTarget, damageStructure, damageNeutral, getTeamTurret } from '../js/engine/objectives.js';
 import { activateHeroSkill, stepMechSkillTimers } from '../js/engine/skills.js';
 import { buildLeaderboardEntries } from '../js/engine/world-scoreboard.js';
-import { decodeStateBin, encodeStateBin } from '../js/net/codec.js';
+import { decodeStateBin, encodeStateBin, validWorld } from '../js/net/codec.js';
 import { encodeWorldSnapshot, GuestSyncState } from '../js/net/sync.js';
 
 test('one level scale for health, basic attack, skill milestones, progress and the scoreboard', () => {
@@ -52,9 +52,12 @@ test('one level scale for health, basic attack, skill milestones, progress and t
   }
 });
 
+const experience = hero => (hero.powerLen - 5) * 100 + hero.xpRemainder;
+
 test('nearby active allies earn lane experience on hero, soldier and tower last hits exactly once', () => {
   const w = new SimulationWorld();
   const hero = w.startSolo({ team: TEAM_BLUE });
+  w.obstacles = [];
   deployWave(w);
   const victims = w.minions.filter(m => m.team === TEAM_RED).slice(0, 3);
   const [ally, out, dead] = w.mechs.filter(m => m.team === TEAM_BLUE && m !== hero);
@@ -65,16 +68,126 @@ test('nearby active allies earn lane experience on hero, soldier and tower last 
   dead.dead = true;
   damageFieldTarget(w, victims[0], 1000, hero.id);
   assert.equal(damageMinion(w, victims[0], 1000, 0), 0);
-  assert.deepEqual([hero, ally, out, dead, enemy].map(m => m.powerLen), [7, 6, 5, 5, 5]);
+  assert.deepEqual([hero, ally, out, dead, enemy].map(experience), [160, 80, 0, 0, 0]);
   damageMinion(w, victims[1], 1000, 0);
   damageMinion(w, victims[2], 1000, 0);
-  assert.deepEqual([hero, ally, out, dead, enemy].map(m => m.powerLen), [9, 8, 5, 5, 5]);
-  assert.equal(getMechTier(hero).level, 2);
+  assert.deepEqual([hero, ally, out, dead, enemy].map(experience), [280, 200, 0, 0, 0]);
+  assert.equal(getMechTier(hero).level, 1);
   const tower = getTeamTurret(w, TEAM_RED, 'bottom');
   Object.assign(hero, { x: tower.x, y: tower.y + 200 });
   w.minions.push({ alive: true, x: tower.x, y: tower.y + 110, team: hero.team });
   assert.ok(damageStructure(w, tower, 9999, hero.id).destroyed);
-  assert.deepEqual([hero, ally, out, dead, enemy].map(m => m.powerLen), [12, 10, 7, 5, 5]);
+  assert.deepEqual([hero, ally, out, dead, enemy].map(experience), [580, 400, 200, 0, 0]);
+});
+
+test('solo farming beats clumping and small fractions add up for every seat, including the support', () => {
+  for (const team of [0, 1]) for (const count of [1, 2, 3, 4, 5]) {
+    const w = new SimulationWorld();
+    const pilot = w.startSolo({ team, heroIdx: 1 });
+    const allies = [pilot, ...w.mechs.filter(m => m.team === team && m !== pilot)];
+    const group = allies.slice(0, count);
+    for (const ally of group) Object.assign(ally, { x: 1800, y: 1800 });
+    const lastHit = () => damageMinion(w, { team: 1 - team, x: 1800, y: 1800, alive: true, hp: 1 }, 1, team, pilot);
+    for (let i = 0; i < 3; i++) lastHit();
+    assert.equal(getMechTier(pilot).level, count <= 2 ? 2 : 1);
+    for (let i = 3; i < 25; i++) lastHit();
+    assert.equal(experience(pilot), [0, 5000, 4000, 3000, 2400, 2000][count]);
+    for (const ally of group.slice(1)) assert.equal(experience(ally), experience(pilot) / 2);
+    for (const away of allies.slice(count)) assert.equal(experience(away), 0);
+    assert.equal(group.reduce((sum, m) => sum + experience(m), 0), count === 1 ? 5000 : 6000);
+  }
+});
+
+test('cross-wall bystanders take no lane share and ranged last hits survive the distance limit', () => {
+  const w = new SimulationWorld();
+  const pilot = w.startSolo({ team: 0 });
+  const ally = w.mechs.find(m => m.team === 0 && m !== pilot);
+  Object.assign(pilot, { x: 1100, y: 1800 });
+  Object.assign(ally, { x: 1980, y: 1800 });
+  w.obstacles = [{ x1: 1910, y1: 1600, x2: 1910, y2: 2000, r: 24 }];
+  const soldier = () => ({ team: 1, x: 1800, y: 1800, alive: true, hp: 1 });
+  damageMinion(w, soldier(), 1, 0, pilot);
+  assert.deepEqual([pilot, ally].map(experience), [200, 0]);
+  damageMinion(w, soldier(), 1, -1);
+  assert.deepEqual([pilot, ally].map(experience), [200, 0]);
+  pilot.x = 1800;
+  damageMinion(w, soldier(), 1, 0);
+  assert.deepEqual([pilot, ally].map(experience), [300, 0]);
+});
+
+test('a passing ally cannot dilute a hunt, and sharing the reward never duplicates a blessing', () => {
+  for (const team of [0, 1]) for (const count of [1, 2, 3, 4, 5]) {
+    const w = new SimulationWorld();
+    const pilot = w.startSolo({ team, heroIdx: 3 });
+    const camp = w.neutrals.find(c => c.kind === 'red_buff');
+    const allies = [pilot, ...w.mechs.filter(m => m.team === team && m !== pilot)];
+    const enemy = w.mechs.find(m => m.team !== team);
+    for (const a of [...allies, enemy]) Object.assign(a, { x: camp.x - 100, y: camp.y });
+    for (const a of [...allies.slice(1, count), enemy]) damageNeutral(w, camp, 1, a.id);
+    w.simTime = 6;
+    assert.ok(damageNeutral(w, camp, 10000, pilot.id).killed);
+    damageNeutral(w, camp, 10000, pilot.id);
+    assert.equal(experience(pilot), [0, 500, 400, 300, 240, 200][count]);
+    assert.ok(pilot.redBuffTimer > 0);
+    for (const a of allies.slice(1, count)) assert.equal(experience(a), experience(pilot) / 2);
+    for (const a of [...allies.slice(count), enemy]) assert.equal(experience(a), 0);
+    for (const a of [...allies.slice(1), enemy]) assert.ok(!a.redBuffTimer);
+  }
+});
+
+test('stale, distant or defeated hunters no longer share, and a boss rewards everyone still alive', () => {
+  const w = new SimulationWorld();
+  const pilot = w.startSolo({ team: 0 });
+  const camp = w.neutrals.find(c => c.kind === 'blue_buff');
+  const [late, far, fallen, nearby] = w.mechs.filter(m => m.team === pilot.team && m !== pilot);
+  for (const a of [pilot, late, far, fallen, nearby]) Object.assign(a, { x: camp.x, y: camp.y + 70 });
+  damageNeutral(w, camp, 1, late.id);
+  w.simTime = 6.1;
+  for (const a of [far, fallen]) damageNeutral(w, camp, 1, a.id);
+  far.x += 600;
+  fallen.dead = true;
+  damageNeutral(w, camp, 10000, pilot.id);
+  assert.deepEqual([pilot, late, far, fallen, nearby].map(experience), [500, 0, 0, 0, 0]);
+  const boss = w.neutrals.find(c => c.kind === 'tyrant');
+  boss.alive = true;
+  damageNeutral(w, boss, 10000, pilot.id);
+  assert.ok(experience(far) > 0);
+  assert.equal(experience(nearby), experience(far));
+  assert.equal(experience(pilot), experience(far) + 500);
+  assert.equal(experience(fallen), 0);
+});
+
+test('a fraction carries through death and fast network frames, never across a cap or a new match', () => {
+  const players = [{ id: 0, heroIdx: 3, team: 0 }, { id: 1, heroIdx: 1, team: 1 },
+    { id: 2, heroIdx: 4, team: 0 }];
+  const make = id => {
+    const w = new SimulationWorld();
+    w.startMultiplayer({ players, localPlayerId: id });
+    return w;
+  };
+  const host = make(0);
+  const local = host.getLocalMech();
+  const ally = host.getHumanMech(2);
+  for (const a of [local, ally]) Object.assign(a, { x: 1800, y: 1800 });
+  damageMinion(host, { team: 1, x: 1800, y: 1800, alive: true, hp: 1 }, 1, 0, local);
+  markMechDeadForRespawn(host, ally);
+  respawnHumanMech(host, ally);
+  assert.deepEqual([local, ally].map(experience), [160, 80]);
+  host.getHumanMech(1).xpRemainder = 24;
+  for (const id of [1, 2]) for (const includeSlow of [true, false]) {
+    const guest = make(id);
+    const world = encodeWorldSnapshot(host, { includeSlow }, id);
+    const packet = decodeStateBin(encodeStateBin({ meta: { round: 1, tick: 1 }, world }, { includeSlow }));
+    assert.ok(validWorld(packet.world));
+    const sync = new GuestSyncState();
+    for (let i = 0; i < 2; i++) sync.applyWorldToSimulation(guest, packet.world, { localId: id });
+    for (const seat of [0, 1, 2]) assert.equal(experience(guest.getHumanMech(seat)), experience(host.getHumanMech(seat)));
+    packet.world.r.xpRemainder = 100;
+    assert.equal(validWorld(packet.world), false);
+  }
+  growMech(host, local, MAX_MECH_LENGTH);
+  assert.equal(local.xpRemainder, 0);
+  assert.equal(host.startSolo({ team: 1 }).xpRemainder, 0);
 });
 
 test('Lushu earns one share for effective healing per song, even when treating several allies', () => {

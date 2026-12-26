@@ -150,6 +150,7 @@ export function createMech({
     dirX: Math.cos(angle),
     dirY: Math.sin(angle),
     powerLen,
+    xpRemainder: 0,
     body,
     trail,
 

@@ -461,7 +461,8 @@ export class HudView {
     const hIdx = local?.heroIdx ?? world.preferredHeroIdx ?? DEFAULT_HERO_IDX;
     const hero = HERO_ROSTER[hIdx] || DEFAULT_HERO_SKIN;
     const len = local ? Math.max(getMechLength(local), local.netLen || 0) : 5;
-    const progress = levelProgress(len);
+    const power = len + (local?.xpRemainder || 0) / 100;
+    const progress = levelProgress(power);
     const { tier } = progress;
     const kills = local?.kills || 0;
     const deaths = local?.deaths || 0;
@@ -529,9 +530,9 @@ export class HudView {
     const hpState = isDead ? 'dead' : ratio <= 0.3 ? 'low' : ratio <= 0.6 ? 'mid' : 'high';
     const recovering = !isDead && Boolean(local && (local.recoverTimer || 0) > 0);
     const tierBadgeStr = tier.level + '级';
-    if (this.elLength && c.length !== len) {
-      c.length = len;
-      this.elLength.textContent = progress.needed ? `${progress.earned}/${progress.needed}` : '满级';
+    if (this.elLength && c.length !== power) {
+      c.length = power;
+      this.elLength.textContent = progress.needed ? `${Number(progress.earned.toFixed(2))}/${progress.needed}` : '满级';
       this.elHeroBar?.style?.setProperty?.('--xp', String(progress.ratio));
     }
 

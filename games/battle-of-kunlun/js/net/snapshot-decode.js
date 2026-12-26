@@ -203,7 +203,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       const rt = dead ? u8() / 10 : 0;
       const mask = u32();
       const t = readTimers(mask);
-      const origLen = u16();
+      const origLen = u8(), xpRemainder = u8();
       const stride = ((sFlags >> 3) & 3) + 1;
       const tm = (sFlags >> 5) & 1;
       const ai = (sFlags & 64) !== 0;
@@ -213,7 +213,7 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
         ex: (sFlags & 1) !== 0,
         bo: (sFlags & 2) !== 0,
         tm, ai, dead, rt, d,
-        len: origLen,
+        len: origLen, xpRemainder,
         cd, cd1, cd2, rc, k, st, cb,
         cm: 0,
       };
@@ -267,11 +267,11 @@ export function decodeStateBin(buf, prevSlowWorld = null) {
       const origLen = u16();
       const k = u8();
       const d = u8();
-      const lenVal = u16();
+      const lenVal = u8(), xpRemainder = u8();
       const hp = u16();
       const rt = isDead ? u8() / 10 : 0;
       const b = readBodyPts(origLen, stride, (eFlags & 64) !== 0);
-      const obj = { i: id, s, p, x, y, a, b, t, tm: (eFlags & 128) ? 1 : 0, k, d, len: lenVal, hp, cm: 0 };
+      const obj = { i: id, s, p, x, y, a, b, t, tm: (eFlags & 128) ? 1 : 0, k, d, len: lenVal, xpRemainder, hp, cm: 0 };
       if (ai) obj.ai = 1;
       if (isDead) {
         obj.dead = true;
@@ -741,7 +741,11 @@ export function validWorld(w) {
     return Number.isInteger(blocks) && blocks >= 0 && blocks <= 3;
   };
   const validHp = hp => Number.isInteger(hp) && hp >= 0 && hp <= 65535;
-  const mech = (o) => o && validHp(o.hp) && (o.rm === undefined || validHero(o.rm)) && num(o.x) && num(o.y) && num(o.a) && nums(o.b, 1024) && validTimers(o.t) && num(o.k) && validMotion(o.motion);
+  const validProgress = o => (o.len === undefined ||
+    (Number.isInteger(o.len) && o.len >= 0 && o.len <= MAX_MECH_LENGTH)) &&
+    (o.xpRemainder === undefined ||
+      (Number.isInteger(o.xpRemainder) && o.xpRemainder >= 0 && o.xpRemainder < 100));
+  const mech = (o) => o && validProgress(o) && validHp(o.hp) && (o.rm === undefined || validHero(o.rm)) && num(o.x) && num(o.y) && num(o.a) && nums(o.b, 1024) && validTimers(o.t) && num(o.k) && validMotion(o.motion);
   return (
     w &&
     mech(w.h) &&
@@ -752,7 +756,7 @@ export function validWorld(w) {
       (e) =>
         e &&
         num(e.i) &&
-        validHero(e.s) && validHp(e.hp) &&
+        validHero(e.s) && validHp(e.hp) && validProgress(e) &&
         num(e.x) &&
         num(e.y) &&
         num(e.a) &&

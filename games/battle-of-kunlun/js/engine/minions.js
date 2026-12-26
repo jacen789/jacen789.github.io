@@ -1,6 +1,6 @@
 import { BOSS_ROAM_RADIUS } from '../core/wild-strike.js';
 import { ledByFang } from '../core/battle-guide.js';
-import { growMech } from './progression.js';
+import { shareExperience } from './progression.js';
 import { isSameTeam, teamPalette } from '../core/roster.js';
 import { ARCHER_SOURCE, ARENA_OBSTACLES, ARENA_TURRETS, HEAD_R, laneHalfWidth, LANES, MINION_STRIKE_SECONDS, TEAM_BLUE, TEAM_RED, WORLD_H, WORLD_W } from '../core/constants.js';
 import { canSiegeFrom, lanePoint, laneProjection } from '../core/lanes.js';
@@ -313,13 +313,12 @@ export function damageMinion(world, unit, amount, team, attacker = null) {
   unit.alive = unit.hp > 0;
   if (!unit.alive) {
     world.spawnBurst?.(unit.x, unit.y, teamPalette(unit.team, world.getLocalMech?.()?.team).color, 7, 1);
-    // Allies in lane share experience, even on a last hit from a troop or tower.
-    for (const ally of world.mechs || []) {
-      if (ally.team !== team || ally.dead) continue;
-      if (ally === attacker || Math.hypot(ally.x - unit.x, ally.y - unit.y) <= 440) {
-        growMech(world, ally, ally === attacker ? 2 : 1);
-      }
-    }
+    // Count the last hit even at long range. Passing behind the jungle
+    // wall should not siphon the neighbouring lane's experience.
+    const allies = (world.mechs || []).filter(ally => ally.team === team && !ally.dead &&
+      (ally === attacker || ((ally.x - unit.x) ** 2 + (ally.y - unit.y) ** 2 <= 440 ** 2 &&
+        !lineBlockedByWalls(ally.x, ally.y, unit.x, unit.y, world.obstacles))));
+    shareExperience(world, allies, attacker, allies.includes(attacker) ? 2 : 1);
   }
   return dmg;
 }

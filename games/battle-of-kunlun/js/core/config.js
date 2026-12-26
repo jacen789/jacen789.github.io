@@ -7,8 +7,8 @@ export const ARCHER_SOURCE = 14;
 export const CANVAS_W = 1600;
 export const CANVAS_H = 900;
 
-export const APP_VERSION = '176';
-export const ROOM_PROTOCOL = 'kunlun-108';
+export const APP_VERSION = '177';
+export const ROOM_PROTOCOL = 'kunlun-109';
 export const DUEL_PROTOCOL = ROOM_PROTOCOL;
 export const MOBA_BUFF_CONFIG = Object.freeze({
   wingCdRateMult: 1.25,
@@ -251,7 +251,7 @@ export const SKILL_CONFIG = Object.freeze({
 });
 
 // Keep the stored power scale (5..200) and the four existing skill milestones.
-// A duo can reach level 2 on the first formation, even when sharing last hits.
+// Three last hits still grant the duo's finisher level 2 on the first wave.
 const LENGTH_THRESHOLDS = [
   5, 9, 15, 22, 30,
   40, 48, 56, 64, 72,

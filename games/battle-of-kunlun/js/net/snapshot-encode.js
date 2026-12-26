@@ -267,6 +267,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
       y: rnd(s.y),
       a: r4(s.angle),
       b: flatBody,
+      xpRemainder: s.xpRemainder || 0,
       _origLen: visible && flatBody.length > 0 ? Math.max(origLen, effLen) : effLen,
       _stride: bStride,
       t: shared ? shared.getTimers(s) : timersOf(s),
@@ -328,6 +329,7 @@ export function encodeWorldSnapshot(world, opts = {}, targetPlayerId = 1) {
       k: isHuman ? (s.kills || 0) : Math.max(s.kills || 0, heroSt?.kills || 0),
       d: isHuman ? (s.deaths || 0) : Math.max(s.deaths || 0, heroSt?.deaths || 0),
       len: Math.max(0, getMechLength(s) - 1),
+      xpRemainder: s.xpRemainder || 0,
       hp: displayedHp(s),
       cm: cleanMod(s.coreMod),
     };

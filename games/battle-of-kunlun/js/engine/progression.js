@@ -106,6 +106,21 @@ export function checkLocalTierPopup(world, mech) {
   if (current.evoStage >= 3) world.spawnBurst(mech.x, mech.y, RAINBOW, 22);
 }
 
+// One local pool, with a single 20% cooperation bonus. The last hitter
+// gets two shares. All possible splits in 5v5 are exact in hundredths.
+export function shareExperience(world, recipients, finisher, soloPoints) {
+  if (!recipients.length) return;
+  const pool = soloPoints * (recipients.length === 1 ? 100 : 120);
+  const shares = recipients.length + Number(recipients.includes(finisher));
+  const share = Math.round(pool / shares);
+  for (const ally of recipients) {
+    if (getMechLength(ally) >= MAX_MECH_LENGTH) continue;
+    const earned = (ally.xpRemainder || 0) + share * (ally === finisher ? 2 : 1);
+    ally.xpRemainder = earned % 100;
+    if (earned >= 100) growMech(world, ally, Math.floor(earned / 100));
+  }
+}
+
 export function growMech(world, mech, count = 1, color = 2) {
   if (!mech || !(count > 0)) return 0;
   const curLen = getMechLength(mech);
@@ -118,6 +133,7 @@ export function growMech(world, mech, count = 1, color = 2) {
   } else {
     mech.powerLen = Math.min(MAX_MECH_LENGTH, curLen + added);
   }
+  if (added === room) mech.xpRemainder = 0;
   if (mech.body && mech.body.length > 0) {
     const maxB = MAX_MECH_LENGTH - 1;
     for (let k = 0; k < added && mech.body.length < maxB; k++) {

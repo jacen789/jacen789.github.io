@@ -227,6 +227,13 @@ export function encodeStateBin(m, opts = {}) {
     }
   };
 
+  // Integer power tops out at 200. Use the other byte of that field for
+  // the fraction, keeping both fast and full packets the same size.
+  const writeProgress = (length, remainder) => {
+    u8(clamp(length, 0, MAX_MECH_LENGTH));
+    u8(clamp(remainder || 0, 0, 99));
+  };
+
   const writeHuman = (snk) => {
     const b = snk?.b || [];
     const origLen = snk?._origLen ?? Math.floor(b.length / 2);
@@ -251,7 +258,7 @@ export function encodeStateBin(m, opts = {}) {
     const [mask, vals] = timerMaskAndVals(snk?.t);
     u32(mask);
     for (const v of vals) u8(v);
-    u16(origLen);
+    writeProgress(origLen, snk?.xpRemainder);
     writeBodyPts(b, deltaI8);
   };
 
@@ -313,7 +320,7 @@ export function encodeStateBin(m, opts = {}) {
     u16(origLen);
     u8(Math.min(255, e.k || 0));
     u8(Math.min(255, e.d || 0));
-    u16(Math.min(MAX_MECH_LENGTH, e.len ?? origLen));
+    writeProgress(e.len ?? origLen, e.xpRemainder);
     u16(clamp(e.hp ?? 0, 0, 65535));
     if (isDead) u8(clamp(Math.round((e.rt || 0) * 10), 0, 255));
     writeBodyPts(b, deltaI8);

@@ -154,6 +154,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
   syncPointArray(me.body, r.b);
   me.netLen = Math.max(me.body.length + 1, (r.len || 0) + 1);
   me.powerLen = me.netLen;
+  me.xpRemainder = r.xpRemainder || 0;
   const prevWing = me.blueBuffTimer || 0;
   const prevStride = me.redBuffTimer || 0;
   applyTimers(me, r.t);
@@ -265,6 +266,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
   syncPointArray(hostMech.body, h.b);
   hostMech.netLen = Math.max(hostMech.body.length + 1, (h.len || hostMech.body.length) + 1);
   hostMech.powerLen = hostMech.netLen;
+  hostMech.xpRemainder = h.xpRemainder || 0;
   hostMech.kills = h.k || 0;
   hostMech.deaths = h.d || 0;
   hostMech.dead = Boolean(h.dead);
@@ -341,6 +343,7 @@ export function applySnapshotWorldToSimulation(syncState, world, w, {
     en.lastSpeed = num(e._spd) ? e._spd : (isRemoteHuman ? 0 : MECH_BASE_SPEED);
     en.netLen = Math.max(en.body.length + 1, (e.len ?? en.body.length) + 1);
     en.powerLen = en.netLen;
+    en.xpRemainder = e.xpRemainder || 0;
     en.maxHp = getHeroMaxHp(hIdx, en.netLen, eCoreMod);
     const prevEnHp = en.hp;
     en.hp = en.dead ? 0 : clamp(e.hp, 0, en.maxHp);
