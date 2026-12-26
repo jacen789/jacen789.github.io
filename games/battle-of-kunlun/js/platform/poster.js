@@ -1,5 +1,6 @@
 import { downloadBlob, shareContent } from '../../../../shared/app-kit.js';
 import { APP_VERSION, CORE_MODULES, DEFAULT_HERO_SKIN, HERO_ROSTER, SKILL_TYPES, TEAM_META } from '../core/constants.js';
+import { jadeResult } from '../core/match-score.js';
 import { formatCombatantLabel, getLengthTier, teamRows } from '../core/roster.js';
 import { drawBeast } from '../render/sprites.js';
 
@@ -77,7 +78,9 @@ export function renderBattlePoster(matchData = {}, opts = {}) {
   const result = matchData.multiplayer
     ? (draw ? '双方灵玉同时被击破' : victory ? '我方击破敌方灵玉' : '我方灵玉失守')
     : matchData.reason || '5v5 昆仑双阙';
-  ctx.fillText(result + (matchData.usedAI ? '  ·  含 AI 托管' : ''), W * 0.5, 138, W - 112);
+  const jade = draw ? '' : jadeResult(matchData.remainingJadeHp, victory);
+  const subtitle = [result, jade, matchData.usedAI && '含 AI 托管'].filter(Boolean).join('  ·  ');
+  ctx.fillText(subtitle, W * 0.5, 138, W - 112);
 
   // Team score pill
   ctx.fillStyle = 'rgba(13, 21, 36, 0.9)';

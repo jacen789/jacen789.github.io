@@ -1,6 +1,6 @@
 import { TEAM_BLUE, TEAM_RED } from '../core/constants.js';
 import { computeMatchScore } from '../core/match-score.js';
-import { getTeamBase } from '../engine/objectives.js';
+import { getTeamBase, remainingJadeHp } from '../engine/objectives.js';
 import { getMechLength } from '../engine/unit.js';
 
 export function buildMatchSummary(ctrl) {
@@ -44,6 +44,7 @@ export function buildMatchSummary(ctrl) {
   return {
     duration: Math.round(ctrl.match?.simTime || 0),
     teamKills: [...(w.teamKills ?? [0, 0])],
+    remainingJadeHp: remainingJadeHp(w, winTeam),
     fieldScore: w.fieldScore?.map(side => ({ ...side })),
     mvpId: sortedWin[0]?.id ?? null,
     svpId: sortedLose[0]?.id ?? null,

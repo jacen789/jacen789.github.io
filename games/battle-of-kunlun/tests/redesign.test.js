@@ -595,6 +595,7 @@ test('renderBattlePoster renders Kunlun battle record with core module and clean
       maxCombo: 4,
       durationSec: 185,
       multiplayer: true,
+      remainingJadeHp: 428,
       players: [
         { team: 1, heroIdx: 6, name: '另一方', kills: 3, deaths: 3, assists: 1, damageDealt: 1140, maxLen: 68 },
         { team: 0, heroIdx: 4, name: '测试指挥官', kills: 7, deaths: 1, assists: 5, damageDealt: 1850, healingDone: 1234, maxLen: 97, length: 88, isSelf: true, mvpBadge: 'MVP' },
@@ -609,6 +610,7 @@ test('renderBattlePoster renders Kunlun battle record with core module and clean
   assert.ok(texts.includes('治疗') && texts.includes('1234'));
   assert.ok(texts.indexOf('我') >= 0 && texts.indexOf('我') < texts.indexOf('敌方'));
   assert.ok(texts.includes('我方  20') && texts.includes('12  敌方'));
+  assert.ok(texts.includes('我方击破敌方灵玉  ·  我方灵玉剩 428 点'));
   const joined = texts.join('\n');
   assert.equal(joined.includes('昆仑对战'), true);
   assert.equal(joined.includes('磐石灵印'), true);

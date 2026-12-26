@@ -1,8 +1,10 @@
 import { fieldScoreNodes } from '../ui/scoreboard-view.js';
+import { jadeResult } from '../core/match-score.js';
 import { drawEmblem } from '../ui/emblems.js';
 import { createHeroGrid } from '../ui/hero-grid.js';
 import { portraitPosition } from '../core/heroes.js';
 import {
+  ARENA_BASES,
   DEFAULT_HERO_IDX,
   DEFAULT_HERO_SKIN,
   HERO_ROSTER,
@@ -372,9 +374,10 @@ export class RoomViewController {
     const syncEl = this.$('duel-sync-state');
     if (syncEl && match?.phase === 'over') {
       const synced = !host || overAcked;
-      syncEl.textContent = !synced ? '正在同步战绩…'
-        : lineupChanged(match.summary?.players, players) ? '下局重新分队计分' : '✓ 战绩已同步';
+      const regroup = synced && lineupChanged(match.summary?.players, players);
+      syncEl.textContent = !synced ? '正在同步战绩…' : regroup ? '下局重新分队计分' : '✓ 战绩已同步';
       syncEl.classList?.toggle?.('synced', synced);
+      syncEl.classList?.toggle?.('confirmed', synced && !regroup);
     }
   }
 
@@ -399,7 +402,6 @@ export class RoomViewController {
         dot.style.background = color;
         dot.style.color = color;
         const label = this._span('duel-score-name', name);
-        label.style.color = color;
         if (cls === 'right') {
           wrap.append(label, dot);
         } else {
@@ -410,11 +412,20 @@ export class RoomViewController {
       const vs = this.createElement('div');
       vs.className = 'duel-score-vs';
       vs.textContent = kills ? `${kills[myTeam]} : ${kills[1 - myTeam]}` : `${leftWins} : ${rightWins}`;
-      setElementChildren(board, [
+      const rows = [
         makeSide(kills ? leftLabel + '击败' : leftLabel, leftColor, 'left'),
         vs,
         makeSide(kills ? rightLabel + '击败' : rightLabel, rightColor, 'right'),
-      ]);
+      ];
+      const hp = match?.summary?.remainingJadeHp;
+      const winner = match?.winnerTeam;
+      if (hp > 0 && (winner === TEAM_BLUE || winner === TEAM_RED)) {
+        const ours = winner === myTeam;
+        const jade = this._span('duel-jade ' + (ours ? 'blue' : 'red'), jadeResult(hp, ours));
+        jade.style.setProperty('--jade-hp', 100 * hp / ARENA_BASES[winner].maxHp + '%');
+        rows.push(jade);
+      }
+      setElementChildren(board, rows);
     }
 
     if (match?.phase === 'over') {

@@ -277,7 +277,7 @@ def check_rematch_layout(page, touch):
             color, team: Number(i < 4), kills: i === 4 ? 1 : 2, deaths: i === 4 ? 5 : 4, assists: 3, length: 60,
         }));
         const match = { phase: 'over', isTeamWin: true, winnerTeam: 1, winner: 0, round: 7,
-            summary: { players, bots, teamKills: [20, 22], duration: 303000, mvpId: 0, svpId: 1,
+            summary: { players, bots, teamKills: [20, 22], duration: 303000, remainingJadeHp: 428, mvpId: 0, svpId: 1,
                 fieldScore: [{ minionKills: 0, defenseKills: 1, wildDeaths: 0 },
                              { minionKills: 2, defenseKills: 0, wildDeaths: 1 }] } };
         const options = { players, match, code: 'TEST', round: 7, host: true, overAcked: true,
@@ -293,6 +293,7 @@ def check_rematch_layout(page, touch):
     assert '乘黄' in table.locator('.duel-stat-player.lead').inner_text()
     assert table.locator('.duel-stat-row.blue .duel-stat-heal').first.inner_text() == '11245'
     assert page.locator('.duel-score-vs').inner_text() == '22 : 20'
+    assert page.locator('.duel-jade').inner_text() == '我方灵玉剩 428 点'
     if touch:
         for width, height in [(844, 390), (855, 641), (699, 512), (568, 320), (480, 320)]:
             resize(page, width, height)

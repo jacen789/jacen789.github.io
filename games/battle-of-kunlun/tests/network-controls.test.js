@@ -4,6 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  ARENA_BASES,
   ARENA_OBSTACLES,
   APP_VERSION,
   HERO_ROSTER,
@@ -372,6 +373,41 @@ test('settlement separates round kills from series wins, kept for the same teams
   host.players[0].color = 8;
   assert.ok(host.begin(host.newMeta(6)));
   assert.deepEqual(host.wins, [1, 4]);
+});
+
+test('jade health stays with the winning side on rematch and is optional for older peers', () => {
+  const { host } = linkedPlayers();
+  const dom = createDomStub(['duel-scoreboard']);
+  const lobby = new RoomViewController({ ...dom, getById: dom.getElementById });
+  const players = host.players.map(p => ({ ...p, team: 1 - p.team }));
+  const board = dom.byId.get('duel-scoreboard');
+  for (const team of [TEAM_BLUE, TEAM_RED]) {
+    host.match.winnerTeam = team;
+    const jade = host.world.structures.find(s => s.kind === 'base' && s.team === team);
+    jade.hp = 427.1;
+    const summary = buildMatchSummary(host);
+    jade.hp = jade.maxHp;
+    const match = { isTeamWin: true, phase: 'over', round: 1, winner: team, winnerTeam: team, summary };
+    assert.equal(summary.remainingJadeHp, 428);
+    assert.ok(validSummary(summary));
+    for (const p of summary.players) {
+      lobby.renderSettlement({ match, players, localId: p.id, wins: [1, 0], skipSound: true });
+      const label = board.children[3];
+      assert.equal(label.textContent, (p.team === team ? '我方' : '敌方') + '灵玉剩 428 点');
+      assert.equal(label.className, p.team === team ? 'duel-jade blue' : 'duel-jade red');
+    }
+    for (const value of [0, -2, 1.1, ARENA_BASES[team].maxHp + 1, '3', NaN, null]) {
+      assert.equal(validSummary({ ...summary, remainingJadeHp: value }), false);
+    }
+    delete summary.remainingJadeHp;
+    assert.ok(validSummary(summary));
+    lobby.renderSettlement({ match, players, localId: 0, wins: [1, 0], skipSound: true });
+    assert.equal(board.children.length, 3);
+  }
+  host.match.winnerTeam = -1;
+  const draw = buildMatchSummary(host);
+  assert.equal(draw.remainingJadeHp, undefined);
+  assert.ok(validSummary(draw));
 });
 
 test('the rematch table counts all ten beasts but only room members keep the series and awards', () => {

@@ -1,6 +1,7 @@
 import { HERO_ROSTER, portraitPosition } from '../core/heroes.js';
 import { getLengthTier, matchRows } from '../core/roster.js';
 import { computeMatchScore, fieldScoreRows } from '../core/match-score.js';
+import { remainingJadeHp } from '../engine/objectives.js';
 import { getMechLength } from '../engine/unit.js';
 import { downloadBattlePoster } from '../platform/poster.js';
 
@@ -51,6 +52,7 @@ export function exportSoloBattlePoster(world, soloHeroIdx, soloTeam) {
   const myRow = players.find((p) => p.isSelf);
   downloadBattlePoster({
     victory: win,
+    remainingJadeHp: remainingJadeHp(world, win ? myTeam : 1 - myTeam),
     usedAI: Boolean(world.usedAIThisRun || world.aiEnabled),
     heroIdx: local?.heroIdx ?? soloHeroIdx,
     coreMod: local?.coreMod ?? world.preferredCoreMod ?? 0,
@@ -95,6 +97,7 @@ export function exportMultiplayerBattlePoster(world, multiplayer, soloHeroIdx, s
   downloadBattlePoster({
     victory: win,
     multiplayer: true,
+    remainingJadeHp: m.summary?.remainingJadeHp,
     draw: m.winner === -1,
     usedAI: Boolean(world.usedAIThisRun || world.aiEnabled),
     heroIdx: me?.heroIdx ?? me?.color ?? local?.heroIdx ?? soloHeroIdx,

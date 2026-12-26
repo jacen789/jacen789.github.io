@@ -9,6 +9,10 @@ export function computeMatchScore(entry) {
   return Number(score.toFixed(2));
 }
 
+export function jadeResult(hp, victory) {
+  return hp > 0 ? (victory ? '我方' : '敌方') + '灵玉剩 ' + hp + ' 点' : '';
+}
+
 export function createFieldScore() {
   return Array.from({ length: 2 }, () => ({ minionKills: 0, defenseKills: 0, wildDeaths: 0 }));
 }

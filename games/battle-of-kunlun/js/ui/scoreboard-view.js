@@ -1,10 +1,10 @@
 import { portraitPosition } from '../core/heroes.js';
-import { fieldScoreRows } from '../core/match-score.js';
+import { fieldScoreRows, jadeResult } from '../core/match-score.js';
 import { formatCombatantLabel, getLengthTier, teamPalette, teamRows } from '../core/roster.js';
-import { HERO_ROSTER, ARENA_BASES, TEAM_BLUE, TEAM_RED } from '../core/constants.js';
+import { HERO_ROSTER, TEAM_BLUE } from '../core/constants.js';
 import { escapeHtml } from '../core/math.js';
 import { pilotSummary, formatElapsed } from '../core/battle-guide.js';
-import { getTeamBase } from '../engine/objectives.js';
+import { getTeamBase, remainingJadeHp } from '../engine/objectives.js';
 import { getMechLength } from '../engine/unit.js';
 
 function domNode(doc, tag, className, ...children) {
@@ -63,11 +63,6 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
   const local = world.getLocalMech?.();
   const myTeam = Number.isInteger(local?.team) ? local.team : (world.preferredTeam ?? TEAM_BLUE);
   const tk = Array.isArray(world.teamKills) ? world.teamKills : [0, 0];
-  const defaultMax = ARENA_BASES?.[0]?.maxHp || 2400;
-  const blueBase = getTeamBase(world, TEAM_BLUE);
-  const redBase = getTeamBase(world, TEAM_RED);
-  const bHp = blueBase ? Math.max(0, Math.ceil(blueBase.hp ?? 0)) : defaultMax;
-  const rHp = redBase ? Math.max(0, Math.ceil(redBase.hp ?? 0)) : defaultMax;
   const len = local ? Math.max(getMechLength(local), local.maxLen || 5) : 5;
 
   if (view.elOverReason) {
@@ -113,12 +108,11 @@ export function renderGameOverModal(view, world, bestKills = 0, isNewBest = fals
   }
 
   if (view.elGoTeamSummary) {
-    view.elGoTeamSummary.textContent = victory
-      ? '我方灵玉剩余 ' + (myTeam === TEAM_BLUE ? bHp : rHp) + ' 点生命'
-      : '敌方灵玉剩余 ' + (myTeam === TEAM_BLUE ? rHp : bHp) + ' 点生命';
+    const hp = remainingJadeHp(world, victory ? myTeam : 1 - myTeam);
+    view.elGoTeamSummary.textContent = jadeResult(hp, victory);
   }
   const summary = view.doc?.getElementById?.('go-pilot-summary');
-  if (summary) summary.textContent = pilotSummary(local, victory, world.usedSoloAssist, myTeam === TEAM_BLUE ? redBase : blueBase);
+  if (summary) summary.textContent = pilotSummary(local, victory, world.usedSoloAssist, getTeamBase(world, 1 - myTeam));
   if (view.elGoNewBest) {
     view.elGoNewBest.classList.remove('ai-note');
     if (isNewBest) view.elGoNewBest.textContent = `🏆 刷新个人最高击杀记录 (${bestKills})！`;

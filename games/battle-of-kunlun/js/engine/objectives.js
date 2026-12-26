@@ -73,6 +73,14 @@ export function getTeamBase(world, team) {
   return world.structures.find((s) => s.kind === 'base' && s.team === targetTeam) || null;
 }
 
+// Freeze the surviving jade at the same precision as the live HUD.
+// A draw has no winning side. Never default a missing result to blue.
+export function remainingJadeHp(world, winnerTeam) {
+  if (winnerTeam !== TEAM_BLUE && winnerTeam !== TEAM_RED) return undefined;
+  const jade = getTeamBase(world, winnerTeam);
+  return jade?.hp > 0 && !jade.destroyed ? Math.ceil(jade.hp) : undefined;
+}
+
 export function getTeamTurret(world, team, lane = 'mid') {
   return frontTower(world?.structures, team, lane);
 }

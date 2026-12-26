@@ -694,7 +694,9 @@ test('scoreboard, gameover MVP rows, battle poster and lobby basic orb show clea
   hud.syncLeaderboard(soloWorld, true);
   assert.match(byId.get('lb-body').innerHTML, /<span class="lb-team-badge">我<\/span>[\s\S]*?<span class="lb-name">🔮应龙<\/span>/u);
   soloWorld.state = 'gameover';
+  soloWorld.structures.find(s => s.kind === 'base' && s.team === 1).hp = 427.1;
   hud.showGameOver(soloWorld, 0, false);
+  assert.equal(byId.get('go-team-summary').textContent, '敌方灵玉剩 428 点');
   assert.match(byId.get('go-mvp-table').innerHTML, /应龙 · 我/u);
 
   // 2. Multiplayer leaderboard shows "昵称 · 神兽名"

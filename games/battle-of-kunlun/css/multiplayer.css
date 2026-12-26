@@ -104,7 +104,7 @@
   .duel-hero-chip.role-taken { filter: grayscale(.9); opacity: .67; cursor: default }
   .duel-hero-ico {
     display: inline-block; flex: none; width: 34px; height: 34px;
-    background: url('../art/portraits.webp?v=165') center / 500% 400%; border-radius: 50%;
+    background: url('../art/portraits.webp?v=166') center / 500% 400%; border-radius: 50%;
   }
   #duel-colors > .taken-role {
     display: flex;
@@ -163,6 +163,25 @@
   }
   .duel-score-vs { font-weight: bold; font-size: 22px; font-variant-numeric: tabular-nums }
   .duel-score-side.right { justify-content: flex-end }
+  .duel-score-side.left, .duel-jade.blue { color: var(--ally) }
+  .duel-score-side.right, .duel-jade.red { color: var(--enemy) }
+  .duel-jade {
+    grid-column: 1 / -1;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    font-size: clamp(11px, 3.6cqh, 13px);
+    font-variant-numeric: tabular-nums;
+    line-height: 1.35;
+    padding-bottom: 2px;
+  }
+  .duel-jade::after {
+    content: "";
+    flex: 1;
+    height: 5px;
+    border-radius: 4px;
+    background: linear-gradient(to right, currentColor max(1px, var(--jade-hp)), #071a28 0);
+  }
   .duel-score-dot { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 7px currentColor }
   .duel-score-name { font-weight: 700 }
   .duel-stats-table { border-radius: 10px; background: #071120aa }
@@ -428,10 +447,21 @@
     }
     & .duel-sync-state { grid-area: 2 / 1 / 3 / -1 }
     & #duel-awards, & .duel-emote-toast {
-      grid-area: awards; min-height: 0; overflow-y: auto;
+      grid-area: awards; min-height: 0; max-height: 100%; overflow-y: auto;
       align-self: center; text-align: center;
     }
     &:has(.duel-emote-toast:not([hidden])) #duel-awards { visibility: hidden }
+    @container room (height < 350px) {
+      /* Keep pending sync and team changes visible. A confirmed sync
+         can give its line to the award or reaction that just arrived. */
+      &:has(#duel-awards:not([hidden]), .duel-emote-toast:not([hidden])) .duel-sync-state.confirmed {
+        display: none;
+      }
+    }
+    @container room (width < 445px) {
+      & #duel-title { font-size: 15px; text-wrap: balance }
+      & .duel-heading .icon-btn { padding-inline: 5px; min-width: 44px }
+    }
     & .duel-emotes { grid-area: emotes; gap: 3px; flex-wrap: nowrap }
     & .duel-emote-btn { flex: 1; padding-inline: 1px; min-width: 44px }
     & .duel-footer { grid-area: footer; margin: 0 }
@@ -483,6 +513,11 @@
       & .duel-score-dot { display: none }
       & .duel-stat-row { gap: 3px; padding-inline: 4px }
       & .duel-stat-player { gap: 4px }
+    }
+    @container room (height < 315px) {
+      --gap: 1px;
+      & .duel-score-vs { line-height: 1.25 }
+      & #duel-awards { font-size: 11px; line-height: 1.3 }
     }
     /* Reserve one header and ten seats inside the table. Field scores
        follow the roster and scroll underneath the sticky header. */

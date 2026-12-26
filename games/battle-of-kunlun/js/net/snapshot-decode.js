@@ -582,6 +582,8 @@ export function validSummary(s) {
     (s.teamKills === undefined || (Array.isArray(s.teamKills) && s.teamKills.length === 2 &&
       s.teamKills.every((n) => Number.isSafeInteger(n) && n >= 0))) &&
     (s.fieldScore === undefined || validFieldScore(s.fieldScore, s.teamKills)) &&
+    (s.remainingJadeHp === undefined || (Number.isSafeInteger(s.remainingJadeHp) &&
+      s.remainingJadeHp > 0 && s.remainingJadeHp <= ARENA_BASES[0].maxHp)) &&
     Array.isArray(s.players) &&
     s.players.length >= 2 &&
     s.players.length <= MAX_ARENA_MECHS &&
