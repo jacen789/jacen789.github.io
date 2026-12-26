@@ -20,6 +20,50 @@ import { drawMapHeroes, drawViewport } from './map-markers.js';
 const RADAR = 176;
 const TACTICAL = 384;
 
+// Terrain is public. Dim the stone on the radar, but keep both lips
+// of a mountain pass readable on the larger map, even beyond sight.
+function drawCover(ctx, world, sx, sy, detail) {
+  ctx.save();
+  ctx.lineCap = 'round';
+  for (const wall of world.obstacles || ARENA_OBSTACLES) {
+    const x1 = (wall.x1 ?? wall.x) * sx, y1 = (wall.y1 ?? wall.y) * sy;
+    const x2 = (wall.x2 ?? wall.x) * sx, y2 = (wall.y2 ?? wall.y) * sy;
+    const r = Math.max(1.3, (wall.r || 32) * sx);
+    ctx.strokeStyle = detail ? '#344d5a' : '#709295';
+    ctx.lineWidth = r * 2;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    if (detail) {
+      ctx.strokeStyle = '#829fa9';
+      ctx.lineWidth = r * 1.3;
+      ctx.beginPath();
+      ctx.moveTo(x1, y1 - r * .2);
+      ctx.lineTo(x2, y2 - r * .2);
+      ctx.stroke();
+    }
+  }
+  if (detail) for (const bush of world.bushes || ARENA_BUSHES) {
+    const x = bush.x * sx, y = bush.y * sy, r = (bush.r || 85) * sx;
+    ctx.fillStyle = '#0c463c';
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#76bc8c';
+    ctx.beginPath();
+    ctx.moveTo(x - r * .38, y + r * .45);
+    ctx.lineTo(x - r * .58, y - r * .22);
+    ctx.lineTo(x - r * .12, y + r * .03);
+    ctx.lineTo(x, y - r * .6);
+    ctx.lineTo(x + r * .17, y);
+    ctx.lineTo(x + r * .59, y - r * .35);
+    ctx.lineTo(x + r * .36, y + r * .45);
+    ctx.fill();
+  }
+  ctx.restore();
+}
+
 function paintMinimap(ctx, world, myTeam, mmW, detail = false) {
   const mmH = mmW;
   const sx = mmW / WORLD_W;
@@ -60,28 +104,14 @@ function paintMinimap(ctx, world, myTeam, mmW, detail = false) {
     ctx.fill();
   }
 
-  ctx.save();
-  ctx.lineCap = 'round';
-  ctx.strokeStyle = '#709295';
-  for (const obs of world.obstacles || ARENA_OBSTACLES) {
-    const x1 = Number.isFinite(obs.x1) ? obs.x1 : obs.x;
-    const y1 = Number.isFinite(obs.y1) ? obs.y1 : obs.y;
-    const x2 = Number.isFinite(obs.x2) ? obs.x2 : x1;
-    const y2 = Number.isFinite(obs.y2) ? obs.y2 : y1;
-    ctx.lineWidth = Math.max(2.6, (obs.r || 32) * 2 * sx);
-    ctx.beginPath();
-    ctx.moveTo(x1 * sx, y1 * sy);
-    ctx.lineTo(x2 * sx, y2 * sy);
-    ctx.stroke();
-  }
-  ctx.restore();
-
+  if (!detail) drawCover(ctx, world, sx, sy, false);
   if (world.sightMask) {
     ctx.save();
     ctx.globalAlpha = .71;
     ctx.drawImage(world.sightMask, 0, 0, mmW, mmH);
     ctx.restore();
   }
+  if (detail) drawCover(ctx, world, sx, sy, true);
   const structs = world.structures?.length ? world.structures : [...(ARENA_BASES || []), ...(ARENA_TURRETS || [])];
   for (const st of structs) {
     if (!st) continue;
@@ -240,25 +270,33 @@ function paintMinimap(ctx, world, myTeam, mmW, detail = false) {
     }
   }
 
-  if (detail) for (const b of world.bushes || ARENA_BUSHES) {
-    const br = Math.max(3.8, (b.r || 85) * sx);
-    ctx.fillStyle = 'rgba(16, 185, 129, 0.22)';
-    ctx.beginPath();
-    ctx.arc(b.x * sx, b.y * sy, br, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
   for (const unit of world.minions || []) {
     if (!unit.alive) continue;
     ctx.fillStyle = teamPalette(unit.team, myTeam).color;
     const r = detail ? 2 : 1.55;
     ctx.fillRect(unit.x * sx - r, unit.y * sy - r, 2 * r, 2 * r);
   }
-  if (detail) drawMapHeroes(ctx, world, myTeam, mmW, true);
+  const tk = 9;
+  ctx.strokeStyle = 'rgba(226, 168, 75, 0.88)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(1, tk); ctx.lineTo(1, 1); ctx.lineTo(tk, 1);
+  ctx.moveTo(mmW - tk, 1); ctx.lineTo(mmW - 1, 1); ctx.lineTo(mmW - 1, tk);
+  ctx.moveTo(1, mmH - tk); ctx.lineTo(1, mmH - 1); ctx.lineTo(tk, mmH - 1);
+  ctx.moveTo(mmW - tk, mmH - 1); ctx.lineTo(mmW - 1, mmH - 1); ctx.lineTo(mmW - 1, mmH - tk);
+  ctx.stroke();
 
+  ctx.restore();
+}
+
+function drawContacts(ctx, world, myTeam, size, frame, peek, detail) {
+  ctx.save();
+  const sx = size / WORLD_W, sy = size / WORLD_H;
+  drawViewport(ctx, frame, size, peek);
+  drawMapHeroes(ctx, world, myTeam, size, detail);
   // Draw after the portraits so the wave hitting the building cannot
   // cover its warning. No animation is required to read this cue.
-  for (const s of structs) {
+  for (const s of world.structures || []) {
     if (!s || s.destroyed || s.team !== myTeam || !(s.underAttackCd > 0)) continue;
     const radius = (s.kind === 'base' ? 15 : 12) * (detail ? 1.75 : 1);
     ctx.beginPath();
@@ -274,16 +312,6 @@ function paintMinimap(ctx, world, myTeam, mmW, detail = false) {
     ctx.lineWidth = 3;
     ctx.stroke();
   }
-  const tk = 9;
-  ctx.strokeStyle = 'rgba(226, 168, 75, 0.88)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(1, tk); ctx.lineTo(1, 1); ctx.lineTo(tk, 1);
-  ctx.moveTo(mmW - tk, 1); ctx.lineTo(mmW - 1, 1); ctx.lineTo(mmW - 1, tk);
-  ctx.moveTo(1, mmH - tk); ctx.lineTo(1, mmH - 1); ctx.lineTo(tk, mmH - 1);
-  ctx.moveTo(mmW - tk, mmH - 1); ctx.lineTo(mmW - 1, mmH - 1); ctx.lineTo(mmW - 1, mmH - tk);
-  ctx.stroke();
-
   ctx.restore();
 }
 
@@ -304,19 +332,25 @@ export function drawMinimap(ctx, rendererState, world, myTeam, camLeft, camTop, 
   const frame = [camLeft, camTop, viewW, viewH];
   const peek = Boolean(world._camPeek?.active);
   const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  // Bypass the board throttle when a scout loses or gains contact.
+  // Compare actor ids, not counts. Two opponents can trade cover at once.
+  const contacts = tactical && (world.mechs || []).filter(m => !m.dead).map(m => m.id).join(',');
   if (tactical && (tactical !== rendererState.board || myTeam !== rendererState.boardTeam ||
-      now - rendererState.boardMs >= 100)) {
-    rendererState.boardTeam = myTeam;
-    rendererState.board = tactical;
-    rendererState.boardMs = now;
+      contacts !== rendererState.contacts || now - rendererState.boardMs >= 100)) {
+    // A narrow screen can keep the scores open while the map is
+    // hidden. Only a draw may mark these contacts as up to date.
     if (tactical.clientWidth) {
+      rendererState.contacts = contacts;
+      rendererState.boardTeam = myTeam;
+      rendererState.board = tactical;
+      rendererState.boardMs = now;
       const board = tactical.getContext('2d');
       const k = tactical.width / TACTICAL;
       board.setTransform(k, 0, 0, k, 0, 0);
       board.clearRect(0, 0, TACTICAL, TACTICAL);
       paintMinimap(board, world, myTeam, TACTICAL, true);
-      drawViewport(board, frame, TACTICAL, peek);
-    }
+      drawContacts(board, world, myTeam, TACTICAL, frame, peek, true);
+    } else rendererState.board = null;
   } else if (!tactical) rendererState.board = null;
 
   // Use a fixed map coordinate system. A 3x phone should draw the
@@ -346,7 +380,6 @@ export function drawMinimap(ctx, rendererState, world, myTeam, camLeft, camTop, 
     paintMinimap(ctx, world, myTeam, RADAR);
   }
   // The camera moves every frame even while the cached map is still.
-  drawViewport(ctx, frame, RADAR, peek);
-  drawMapHeroes(ctx, world, myTeam, RADAR, false);
+  drawContacts(ctx, world, myTeam, RADAR, frame, peek, false);
   ctx.restore();
 }

@@ -129,6 +129,7 @@
     gap: 10px;
   }
   .lb-col {
+    container: roster / inline-size;
     display: flex;
     flex-direction: column;
     gap: 3px;
@@ -137,7 +138,8 @@
   .lb-head-row,
   .lb-row {
     display: grid;
-    grid-template-columns: 1fr 28px 54px 40px 28px;
+    grid-template-columns: minmax(0,1fr) clamp(23px,8.7cqi,29px) clamp(48px,20cqi,66px)
+      clamp(36px,14cqi,47px) clamp(24px,9cqi,32px);
     align-items: center;
     gap: 4px;
     padding: 4px 6px;
@@ -149,7 +151,7 @@
     font-weight: 700;
     padding-block: 2px;
   }
-  .lb-head-row span:nth-child(n + 2), .lb-row span:nth-child(n + 2) { text-align: right; }
+  .lb-head-row > span:nth-child(n + 2), .lb-row > span:nth-child(n + 2) { text-align: right; }
   .lb-team-divider {
     font-size: 10.5px;
     font-weight: 800;
@@ -180,8 +182,13 @@
       color: #fefce8;
       font-weight: 800;
     }
-    &.is-dead { opacity: 0.54; }
+    &.is-dead { opacity: .8; }
   }
+  .lb-avatar { position: relative; display: flex; flex: none }
+  .lb-identity { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px }
+  .lb-primary, .lb-player { display: flex; align-items: center; gap: 3px; white-space: nowrap }
+  .lb-player { color: #c3d8e6; font-weight: 500; font-size: max(10px, .86em) }
+  .lb-primary .lb-name { font-weight: 700 }
   .lb-portrait {
     flex: none;
     width: 20px;
@@ -231,14 +238,15 @@
     color: #e0f2fe;
   }
   .lb-respawn-tag {
-    font-size: 9px;
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    background: #03121cc7;
+    color: #fff;
+    font-size: 10px;
     font-weight: 800;
-    padding: 0 4px;
-    border-radius: 4px;
-    background: rgba(15, 23, 42, 0.9);
-    border: 1px solid rgba(56, 189, 248, 0.45);
-    color: #7dd3fc;
-    flex: 0 0 auto;
     font-variant-numeric: tabular-nums;
   }
   .lb-dot {
@@ -248,7 +256,7 @@
     flex: 0 0 auto;
     border: 1px solid rgba(255, 255, 255, 0.65);
   }
-  .lb-name {
+  .lb-alias {
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -519,13 +527,6 @@
   }
   @container (width < 560px) {
     .lb-columns { gap: 4px }
-    .lb-columns :is(.lb-head-row, .lb-row) {
-      grid-template-columns: minmax(0,1fr) 22px 46px 34px;
-      padding-inline: 4px;
-      gap: 2px;
-    }
-    .lb-columns :is(.lb-head-row, .lb-row) > :last-child { display: none }
-    .lb-columns .lb-hero { gap: 2px }
     .lb-goal-hint { display: none }
     .lb-topbar { gap: 4px; padding-inline: 0 }
     .lb-team-score { font-size: 12px }
@@ -551,7 +552,6 @@
     }
     .lb-head-row,
     .lb-row {
-      grid-template-columns: 1fr 26px 46px 36px 26px;
       gap: 3px;
       padding: 3px 5px;
     }
@@ -574,17 +574,18 @@
     .lb-col { gap: 5px }
     .lb-team-divider { font-size: 13px; padding-block: clamp(5px, 1.4cqh, 10px) }
     .lb-head-row { font-size: 11px; padding-block: 3px }
-    .lb-row { flex: auto; font-size: clamp(11px, 1.9cqh, 14px) }
+    .lb-row { flex: auto; font-size: clamp(11px, min(1.9cqh, 4.05cqi), 14px) }
     .lb-tier { font-size: inherit }
     .lb-portrait { width: clamp(22px, 7.4cqh, 35px) }
     .lb-hero { gap: 6px }
-    .lb-respawn-tag { padding-inline: 3px; border-color: #cee7fe57; color: white; font-size: 10px }
-    .lb-row.is-dead { opacity: .77 }
+    .lb-respawn-tag { font-size: inherit }
+    .lb-row.is-dead { opacity: .85 }
     .lb-row.is-dead .lb-portrait { filter: grayscale(1) }
   }
   @container arena (width < 810px) or (height < 368px) {
     .lb-content { display: flex; flex-direction: column; justify-content: center; flex: auto }
-    .lb-row { padding-block: 4px }
+    .lb-row { padding-block: 3px }
+    .lb-identity { line-height: 1.1 }
     .lb-portrait { width: 19px }
     .lb-hero { gap: 3px }
     .lb-panel { width: min(654px, 100%); height: min(422px, 100%) }
@@ -609,5 +610,27 @@
     .lb-team-score { font-size: 12px }
     .lb-topbar .personal-stats { padding: 0; font-size: 11px }
     .lb-topbar #hud-decay { display: none }
+  }
+  @container arena (height < 310px) {
+    .lb-col { gap: 2px }
+    .lb-row { padding-block: 2px }
+    .lb-head-row { padding-block: 1px }
+  }
+  @container roster (width < 298px) {
+    .lb-hero { gap: 3px }
+    .lb-portrait { max-width: 28px }
+    .lb-identity :is(.mvp-tag, .svp-tag, .lb-team-badge) { padding-inline: 2px }
+  }
+  @container roster (width < 256px) {
+    .lb-col :is(.lb-head-row, .lb-row) {
+      grid-template-columns: minmax(0, 1fr) 23px 48px 36px;
+      padding-inline: 4px;
+      column-gap: 2px;
+    }
+    .lb-col :is(.lb-head-row, .lb-row) > :last-child { display: none }
+  }
+  @container roster (width < 217px) {
+    .lb-col :is(.lb-head-row, .lb-row) { grid-template-columns: minmax(0, 1fr) 23px 48px }
+    .lb-col :is(.lb-head-row, .lb-row) > :nth-child(4) { display: none }
   }
 }

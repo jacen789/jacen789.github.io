@@ -218,6 +218,7 @@ def check_guide(page, touch):
             page.wait_for_function("document.querySelector('#manual-map img')?.naturalWidth > 0")
         if tab == 'terrain':
             assert page.locator('#manual-map [data-bush]').count() == 12
+            assert page.locator('#manual-map [data-wall]').count() == 28
             assert '不会传送' in page.locator('#reading-terrain').inner_text()
     assert page.locator('#beast-index li:first-child button').get_attribute('data-choose') == '19'
     press(page, '#beast-index [data-choose="12"]', touch)
@@ -668,7 +669,35 @@ def check_tactical_map(page):
             for stat in ['towers', 'jade']:
                 assert page.locator(f'#lb-{side}-{stat}').inner_text().isdigit()
 
+    def check_names():
+        # Exercise a crowded online roster without joining a public room,
+        # changing any combat stats or keeping a fixture between frames.
+        assert page.evaluate('''() => {
+            const { hud, world } = window.__BATTLE_OF_KUNLUN__;
+            const entries = world.getLeaderboardEntries().map((m, i) => ({
+                ...m, isHuman: true, name: '金羽', heroName: '文鳐鱼', level: 12,
+                kills: 10, deaths: 11, assists: 12, damageDealt: 13063,
+                alive: false, respawnTimer: 13, mvpBadge: m.isSelf ? 'MVP' : 'SVP'
+            }));
+            const sample = Object.create(world);
+            sample.getLeaderboardEntries = () => entries;
+            const list = document.querySelector('#lb-body');
+            try {
+                hud.syncLeaderboard(sample, true);
+                const rows = [...list.querySelectorAll('.lb-row')];
+                return rows.length === 10 && list.scrollHeight <= list.clientHeight + 1 &&
+                    rows.every(row => row.querySelector('.lb-name').textContent === '文鳐鱼' &&
+                        row.querySelector('.lb-alias').textContent === '金羽' &&
+                        row.querySelector('.lb-respawn-tag').textContent === '13s' &&
+                        [...row.querySelectorAll('.lb-primary, .lb-alias, .lb-kda, .lb-hero, .lb-dmg')].every(el =>
+                            el.scrollWidth <= el.clientWidth + 1));
+            } finally {
+                hud.syncLeaderboard(world, true);
+            }
+        }'''), page.viewport_size
+
     loaded()
+    check_names()
     assert page.locator('#lb-body .lb-portrait').count() == 10
     assert page.locator('#btn-lb-map').is_hidden()
     for width in (568, 480):
@@ -679,6 +708,7 @@ def check_tactical_map(page):
         assert min(before['width'], before['height']) >= 44
         assert page.locator('#tactical-map').is_hidden()
         assert page.locator('#lb-body').is_visible()
+        check_names()
         toggle.tap()
         assert toggle.get_attribute('aria-expanded') == 'true'
         assert page.locator('#lb-body').is_hidden()
@@ -1175,6 +1205,7 @@ def check_portal(browser, base):
             assert page.locator('#map-note [data-layer=' + mode + ']').is_visible()
             labels = page.locator('#map-overlay').text_content()
             assert label in labels
+            assert page.locator('#map-overlay [data-wall]').count() == (28 if mode == 'brush' else 0)
             if mode == 'lane':
                 assert labels.count('灵玉') == 2
                 assert page.locator('#map-overlay polyline').count() == 3

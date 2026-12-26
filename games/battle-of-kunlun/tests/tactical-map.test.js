@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { battleGoal } from '../js/core/battle-guide.js';
 import { SimulationWorld } from '../js/engine/world.js';
+import { drawMinimap } from '../js/render/minimap.js';
 import { drawMapHeroes, mapViewport } from '../js/render/map-markers.js';
 import { observedField } from '../js/render/scouting.js';
 import { sceneForTeam } from '../js/render/team-view.js';
@@ -38,6 +39,46 @@ test('the radar and enlarged map show the same scouted players in both orientati
       if (!dead) assert.deepEqual(marks[1], team ? [2174, 1690] : [626, 1110]);
     }
   }
+});
+
+test('a tactical portrait vanishes immediately even when another foe takes its place', () => {
+  const w = new SimulationWorld();
+  const me = w.startSolo({ heroIdx: 3, team: 0 });
+  const [first, next] = w.mechs.filter(m => m.team !== me.team);
+  Object.assign(w, { mechs: [me, first, next], minions: [], structures: [], bushes: [], neutrals: [] });
+  Object.assign(me, { x: 336, y: 1110 });
+  Object.assign(first, { x: 382, y: 1110 });
+  Object.assign(next, { x: 665, y: 1215 });
+  const events = [];
+  const stub = obj => new Proxy(obj, { get: (target, key) => target[key] ?? (() => {}) });
+  const board = stub({
+    clearRect() { events.push('clear'); },
+    strokeRect() { events.push('frame'); },
+    translate(x, y) { if (y) events.push(Math.round(y * 2800 / 384)); },
+  });
+  const canvas = { clientWidth: 214, width: 768, getContext: () => board };
+  const state = { minimapRect: {} };
+  function draw() {
+    events.length = 0;
+    drawMinimap(stub({}), state, observedField(w, 0), 0, 0, 0, 1280, 720, 16, 1280, 1, null, canvas);
+    // Hold the 100 ms throttle shut, including on slow test machines.
+    state.boardMs = Infinity;
+  }
+  draw();
+  assert.deepEqual(events, ['clear', 'frame', 1110, 1110]);
+  draw();
+  assert.deepEqual(events, []);
+  first.x = 625;
+  next.x = 387;
+  draw();
+  assert.deepEqual(events, ['clear', 'frame', 1215, 1110]);
+  canvas.clientWidth = 0;
+  next.dead = true;
+  draw();
+  assert.deepEqual(events, []);
+  canvas.clientWidth = 214;
+  draw();
+  assert.deepEqual(events, ['clear', 'frame', 1110]);
 });
 
 test('weak flank warnings rotate, yield to the jade and tower lock and never redirect follow', () => {

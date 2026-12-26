@@ -134,8 +134,15 @@ function _buildLbRow(doc, e) {
   portrait.style?.setProperty?.('--portrait', portraitPosition(e.heroIdx));
   portrait.setAttribute?.('aria-hidden', 'true');
   const label = formatCombatantLabel(e.name, e.heroName);
-  const player = domNode(doc, 'span', 'lb-name', label);
-  player.title = label;
+  const name = e.isHuman && e.name?.trim();
+  const alias = name && name !== '我' && name !== e.heroName ? name : '';
+  const tag = badge ? domNode(doc, 'span', 'lb-team-badge', badge) : null;
+  const identity = domNode(doc, 'span', 'lb-identity',
+    domNode(doc, 'span', 'lb-primary', alias ? null : tag,
+      domNode(doc, 'span', 'lb-name', e.heroName || label), makeMvpTag(doc, e.mvpBadge)),
+    alias ? domNode(doc, 'span', 'lb-player', tag, domNode(doc, 'span', 'lb-alias', alias)) : null,
+  );
+  identity.title = label;
   return domNode(
     doc,
     'div',
@@ -144,11 +151,9 @@ function _buildLbRow(doc, e) {
       doc,
       'span',
       'lb-hero',
-      portrait,
-      badge ? domNode(doc, 'span', 'lb-team-badge', badge) : null,
-      player,
-      !e.alive && (e.respawnTimer || 0) > 0 ? domNode(doc, 'span', 'lb-respawn-tag', `${Math.ceil(e.respawnTimer)}s`) : null,
-      makeMvpTag(doc, e.mvpBadge),
+      domNode(doc, 'span', 'lb-avatar', portrait,
+        !e.alive && e.respawnTimer > 0 ? domNode(doc, 'span', 'lb-respawn-tag', `${Math.ceil(e.respawnTimer)}s`) : null),
+      identity,
     ),
     domNode(doc, 'span', 'lb-tier', e.level || 1),
     domNode(doc, 'span', 'lb-kda', `${e.kills}/${e.deaths}/${e.assists || 0}`),
@@ -182,7 +187,7 @@ export function renderLeaderboard(view, world, force = false, fallbackColHeadHtm
 
   const allies = entries.filter((e) => e.isAlly);
   const enemies = entries.filter((e) => !e.isAlly);
-  const sig = `${myTeam}|${entries.map((e) => `${formatCombatantLabel(e.name, e.heroName)}:${e.level}:${e.kills}/${e.deaths}/${e.assists || 0}:${Math.round(e.damageDealt || 0)}:${e.length}:${e.alive ? 1 : Math.ceil(e.respawnTimer || 0)}:${e.mvpBadge || ''}:${e.isAlly ? 1 : 0}`).join(';')}`;
+  const sig = `${myTeam}|${entries.map((e) => `${formatCombatantLabel(e.name, e.heroName)}:${e.level}:${e.kills}/${e.deaths}/${e.assists || 0}:${Math.round(e.damageDealt || 0)}:${e.length}:${e.alive ? 'up' : Math.ceil(e.respawnTimer || 0)}:${e.mvpBadge || ''}:${e.isAlly ? 1 : 0}`).join(';')}`;
   if (!force && sig === c.lbHtml) return;
   c.lbHtml = sig;
 

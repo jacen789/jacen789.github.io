@@ -1,5 +1,5 @@
 import {
-  ARENA_BASES, ARENA_BUSHES, ARENA_NEUTRAL_CAMPS, ARENA_PORTALS, ARENA_TURRETS, LANES, LANE_PATHS, laneName, RIVER_BANKS, VALLEY_MARGIN, WORLD_W, WORLD_H,
+  ARENA_BASES, ARENA_BUSHES, ARENA_NEUTRAL_CAMPS, ARENA_OBSTACLES, ARENA_PORTALS, ARENA_TURRETS, LANES, LANE_PATHS, laneName, RIVER_BANKS, VALLEY_MARGIN, WORLD_W, WORLD_H,
 } from './kunlun-map.js?v=8';
 import { svgEl } from './app-kit.js';
 
@@ -15,7 +15,15 @@ function label({ x, y }, text, color, dy = 0) {
     svgEl('text', { 'text-anchor': 'middle', y: 53, 'font-size': 147, 'font-weight': 700, fill: color, stroke: 'none', text }));
 }
 
-function markBrush(parts) {
+function markCover(parts) {
+  // Stroke the collision capsules in ground coordinates. The bevel is
+  // entirely inside the wall so neither lip steals space from the pass.
+  const walls = ARENA_OBSTACLES.map(({ id, x1, y1, x2, y2, r }) =>
+    svgEl('line', { x1, y1, x2, y2, 'stroke-width': r * 2, 'data-wall': id }));
+  parts.push(svgEl('g', { stroke: '#344d5a', 'stroke-linecap': 'round' }, ...walls),
+    svgEl('g', { stroke: '#bad7d9', 'stroke-linecap': 'round' }, ...ARENA_OBSTACLES.map(
+      ({ x1, y1, x2, y2, r }) => svgEl('line', { x1, x2, y1: y1 - r * .2, y2: y2 - r * .2, 'stroke-width': r * 1.3 }))));
+
   for (const bush of ARENA_BUSHES) {
     parts.push(svgEl('g', { transform: 'translate(' + bush.x + ' ' + bush.y + ')', 'data-bush': bush.id },
       svgEl('title', { text: '草丛' }),
@@ -35,14 +43,14 @@ export function drawKunlunDiagram(view, overlay) {
     parts.push(svgEl('polygon', { points: points(RIVER_BANKS), fill: '#6ef5f448', stroke: '#a2fffe', 'stroke-width': 14 }),
       label(ARENA_BASES[0], '我方', teams[0]), label(ARENA_BASES[1], '敌方', teams[1]),
       svgEl('polyline', { points: points(ARENA_PORTALS), stroke: gold, 'stroke-width': 22, 'stroke-dasharray': '36 32' }));
-    if (view === 'terrain') markBrush(parts);
+    if (view === 'terrain') markCover(parts);
     else parts.push(label({ x: WORLD_W / 2, y: WORLD_H / 2 }, '弱水', '#b7fffa'));
     for (const gate of ARENA_PORTALS) {
       const offset = gate.x < WORLD_W / 2 ? -465 : 465;
       parts.push(svgEl('g', { transform: 'translate(' + gate.x + ' ' + gate.y + ') scale(1 1.163)', 'data-gate': gate.id },
         svgEl('path', { d: 'M0 -110L110 0 0 110 -110 0Z', fill: ink, stroke: gate.color, 'stroke-width': 26 }),
-        svgEl('circle', { r: 39, fill: gate.color })),
-        label({ x: gate.x + offset, y: gate.y }, gate.lair + '岸', gate.color));
+        svgEl('circle', { r: 39, fill: gate.color })));
+      if (view === 'river') parts.push(label({ x: gate.x + offset, y: gate.y }, gate.lair + '岸', gate.color));
     }
   } else if (view === 'lane') {
     // These are footprints. Apply the ground projection once, through
@@ -73,7 +81,7 @@ export function drawKunlunDiagram(view, overlay) {
       parts.push(label(center, laneName(lane), gold));
     }
   } else if (view === 'brush') {
-    markBrush(parts);
+    markCover(parts);
     for (const base of ARENA_BASES) parts.push(label(base, base.team ? '敌方' : '我方', teams[base.team]));
   } else {
     for (const camp of ARENA_NEUTRAL_CAMPS) {

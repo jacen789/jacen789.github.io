@@ -129,11 +129,11 @@
   content: '';
   width: clamp(41px, 13dvh, 62px);
   aspect-ratio: 1;
-  background: url(../art/spirits.webp?v=163) 33.333% 100% / 1000% 1100% no-repeat;
+  background: url(../art/spirits.webp?v=164) 33.333% 100% / 1000% 1100% no-repeat;
 }
 .wild-trials [data-camp="overlord"]::before { background-position-x: 88.889% }
 .wild-trials :is([data-camp="blue_buff"], [data-camp="red_buff"])::before {
-  background: url(../art/shrines.webp?v=163) 100% 27.778% / 1200% 1900% no-repeat;
+  background: url(../art/shrines.webp?v=164) 100% 27.778% / 1200% 1900% no-repeat;
 }
 .wild-trials [data-camp="red_buff"]::before { background-position: 36.364% 44.444% }
 #manual-map {
