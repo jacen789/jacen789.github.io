@@ -1,10 +1,11 @@
 import { inWildStrike } from '../core/wild-strike.js';
 import { siegeHint } from '../core/siege.js';
-import { clamp } from '../core/math.js';
+import { clamp, lineBlockedByWalls } from '../core/math.js';
+import { planArt } from '../core/art-targets.js';
 import { laneName, SKILL_CONFIG } from '../core/constants.js';
 import { CAMP_LABELS, portalAt, fangControl, inFangRing, ledByFang, pilotFeat } from '../core/battle-guide.js';
 import { getSkillAimSpec, songRelay } from '../core/skill-targeting.js';
-import { GROUND_SCALE, isOnWater, viewSign } from '../core/valley.js';
+import { GROUND_SCALE, isOnWater, viewSign, zoneContains } from '../core/valley.js';
 import { castPracticeSkill, createPracticeWorld, placePracticeTarget, stoppedByRival, stopPracticePush } from '../engine/practice.js';
 import { setPracticeFrame } from '../engine/world-camera.js';
 import { clearQueuedActions } from '../engine/unit.js';
@@ -13,17 +14,76 @@ import { artRevision } from '../render/sprites.js';
 
 const blockedHint = '被挡住了 · 斜走绕开';
 const dodgeHints = {
-  flood_ape: '躲开拍水 · 留意水洼', earth_boar: '躲开拱土 · 留意干地',
+  flood_ape: '躲开拍水', earth_boar: '躲开拱土',
   blue_buff: '横移躲羽', red_buff: '走出落点', tyrant: '横移躲火线', overlord: '走出爪印',
 };
 const scenes = {
   river: { title: '弱水试招', hint: '拖动对手调整站位', next: 'siege', action: '练推塔' },
   siege: { title: '推塔试招', hint: '等白甲蛫先入塔', next: 'defense', action: '练守塔' },
-  defense: { title: '守塔试招', hint: '移动开练 · 横移躲线', next: 'jungle', action: '练打野' },
+  defense: { title: '守塔试招', hint: '移动开练 · 躲猎影', next: 'jungle', action: '练打野' },
   jungle: { next: 'fang', action: '练夺牙' },
   fang: { title: '夺牙试招', hint: '打穷奇 · 可拖敌入圈', next: 'portal', action: '练传送' },
   portal: { title: '云门试招', hint: '点传送 · 路过不触发', next: 'river', action: '回河道' },
 };
+
+function openingHunt(camp, pilot) {
+  if (camp.kind === 'earth_boar') return pilot.ownSkill === 'stone' ? '躲开拱土再归山' : '引它拱土 · 盖住弱水';
+  if (camp.kind === 'flood_ape') return '引它拍水 · 借水出招';
+  return '击败' + CAMP_LABELS[camp.kind];
+}
+
+// A second camp can reach the pilot during a retreat. Give the first
+// visible hit priority over advice about the ground left by the last one.
+function nearbyStrike(world, camp, pilot) {
+  let threat = null;
+  for (const other of world.neutrals) {
+    if (!other.alive || !(other.strike?.remaining > 0) ||
+        (threat && other.strike.remaining >= threat.strike.remaining) ||
+        !inWildStrike(other, pilot) || !world.hasSight(pilot.team, other) ||
+        lineBlockedByWalls(other.x, other.y, pilot.x, pilot.y, world.obstacles)) continue;
+    threat = other;
+  }
+  if (!threat || threat === camp) return null;
+  return threat.name + ' · ' + dodgeHints[threat.kind];
+}
+
+function moundHint(world, pilot, mound) {
+  if (pilot.landing?.skill.id === 'stone_e') return '归山中 · 看落点';
+  const tap = planArt(world, pilot, 1, null, true);
+  if (mound.life <= tap.sk.dashDur) return '土坡将散 · 先衔石';
+  if (tap.target === mound) return '点归山 · 落坡得盾';
+  const aim = Math.atan2(mound.y - pilot.y, mound.x - pilot.x);
+  if (planArt(world, pilot, 1, aim, true).target === mound) return '朝土坡拖动归山';
+  if (zoneContains(mound, pilot)) return '离开土坡再归山';
+  return '靠近土坡再归山';
+}
+
+function groundHint(world, pilot, camp, field) {
+  const skill = pilot.ownSkill;
+  const wet = isOnWater(world, pilot);
+  if (field.kind === 'bank') {
+    if (skill === 'stone') return moundHint(world, pilot, field);
+    if (skill === 'pulse') return '土坡断水 · 余雷不通';
+    if (zoneContains(field, pilot)) {
+      if (skill === 'sniper') return '离坡入水再穿墙';
+      if (skill === 'barrage') return '离坡入水再远跃';
+      if (skill === 'flood') return '离坡入水再加速';
+    }
+    return '土坡上击退变短';
+  }
+  // A newer shore can cover the pool even while its timer is running.
+  if (!wet && !isOnWater(world, field)) return '水洼中心已干';
+  switch (skill) {
+    case 'sniper': return wet ? '掠水翎可穿墙' : '入水再放掠水翎';
+    case 'barrage': return wet ? '出水凌空可远跃' : '入水再用出水凌空';
+    case 'flood': return wet ? '已入水 · 移速提高' : '走进水洼能加速';
+    case 'frost': return isOnWater(world, camp) ? '回澜能推得更远' : '引它入水再回澜';
+    case 'pulse': return '命中水中目标可传雷';
+    case 'drought': return '蒸泽能晒干水洼';
+    case 'stone': return '衔石能盖住水洼';
+    default: return '水中击退更远';
+  }
+}
 
 // Keep the battle controller, canvas, camera, controls and HUD. Only the
 // simulation is temporary. In particular the room still owns its old world.
@@ -94,14 +154,14 @@ export class TrainingGround {
     this.pushes = this.healing = 0;
     this.echoHits = 0;
     this.feat = '';
+    this.returnHits = null;
+    this.glideUntil = 0;
     this.blockedAt = null;
     this.leap = this.pounce = null;
     this.resultAt = 0;
     this.waitForTide = this.fan = null;
     this.hint = settings.scene === 'river' ? OPENING_HINTS[pilot.ownSkill] :
-      jungle ? this.camp.kind === 'flood_ape' ? '引它拍水 · 借水出招' :
-        this.camp.kind === 'earth_boar' ? '引它拱土 · 盖住弱水' :
-        '击败' + CAMP_LABELS[this.camp.kind] : scene.hint;
+      jungle ? openingHunt(this.camp, pilot) : scene.hint;
     this.help.textContent = this.hint;
     document.getElementById('practice-title').textContent = jungle ? this.camp.name + '试招' : scene.title;
     document.getElementById('practice-rule').textContent = settings.scene === 'portal'
@@ -155,6 +215,7 @@ export class TrainingGround {
     const before = pilot.featHits || 0;
     const fired = castPracticeSkill(this.world, slot, angle);
     if (!fired) return false;
+    if (pilot.ownSkill === 'stone' && slot === 1) this.returnHits = before;
     // Keep the instruction while arrows converge or the body is still
     // travelling. A secondary splash must not replace a combo mid-cast.
     if (slot >= 0) {
@@ -182,6 +243,7 @@ export class TrainingGround {
       this.fan = arrows[arrows.length - 1]?.volley;
       this.fanAt = this.world.simTime;
     } else if (pilot.ownSkill === 'barrage' && slot === 1) {
+      if (this.camp?.kind === 'flood_ape') this.glideUntil = this.world.simTime + .9;
       const hits = this.fan && this.world.simTime - this.fanAt < .8 ? Math.max(0, ...this.fan.values()) : 0;
       this.help.textContent = pilot.shortGlide ? '岸上短跃 · 入水再试' :
         hits > 1 ? hits + ' 箭齐中 · 借水长跃' : '借水长跃';
@@ -283,16 +345,28 @@ export class TrainingGround {
 
   drillHint(pilot) {
     const { tower, camp, world } = this;
+    if (camp && !tower) {
+      const danger = nearbyStrike(world, camp, pilot);
+      if (danger) return danger;
+    }
     if (camp?.alive) {
       if (camp.aoeWindup > 0) return '退出震地圈';
       if (camp.strike?.remaining > 0) {
+        // The ground appears on impact, not when the pilot sidesteps.
+        // Keep one readable instruction until that instant.
+        if (camp.kind === 'earth_boar' && pilot.ownSkill === 'stone') return this.hint;
+        if (camp.kind === 'flood_ape') return '躲开拍水 · 留意水洼';
+        if (camp.kind === 'earth_boar') return '躲开拱土 · 留意干地';
         if (!tower && !inWildStrike(camp, pilot)) return '已出范围 · 可以反击';
         return dodgeHints[camp.kind];
       }
       if (!tower) {
-        if (world.zones.some(z => z.originCamp === camp.id)) {
-          return camp.kind === 'flood_ape' ? '水洼能传雷 · 双方可借' : '土坡断水 · 余雷不通';
+        if (this.glideUntil > world.simTime) return pilot.shortGlide ? '岸上短跃 · 入水再试' : '借水长跃';
+        if (this.returnHits != null && pilot.featHits > this.returnHits && pilot.shieldCharges > 0) {
+          return '归山落地 · 已得盾';
         }
+        const field = world.zones.find(z => z.originCamp === camp.id && z.life > 0 && z.delay <= 0);
+        if (field && world.hasSight(pilot.team, field)) return groundHint(world, pilot, camp, field);
         return this.hint;
       }
       if (inFangRing(camp, pilot)) return '守住圈 · 击败穷奇';

@@ -230,6 +230,9 @@ export function siegeHint(world, tower, pilot, cover = towerCover(world, tower))
   }
   if (!cover) {
     if (!outside) return drill ? '先退圈等小兵' : '退圈等兵';
+    if (drill && world.minions?.some(u => u.alive && !u.ranged && u.team === pilot.team && u.lane === tower.lane)) {
+      return '等蛫先扛塔火';
+    }
     return drill ? '等小兵进塔圈' : '等兵进圈';
   }
   if (wild && pilot.ownSkill === 'sniper' && pilot.skillCooldowns?.[2] <= 0) {

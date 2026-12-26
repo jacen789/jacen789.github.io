@@ -421,7 +421,7 @@ export const HERO_KITS = Object.freeze({
       slot: 1, key: 'E', id: 'barrage_e', name: '出水凌空', icon: '🌊', cd: 8.5, color: '#8ff3d0',
       kind: 'dash_nova', dashDist: 195, overfly: true, waterDashDist: 320, dashDur: .34, wallPass: true, speedDur: 1.4, radius: 165, push: 105, slowDur: .5, dmg: 20, stripSegs: 1, clearArrows: true, clearStun: true,
       tag: '借水远跃',
-      summary: '从弱水、雨区、水道、洪水或毒泽起飞，飞越人群与山壁的距离从 195 增至 320。落地扫去飞箭，推开身边的对手并造成 20 点伤害。',
+      summary: '从弱水、长右的水洼、雨区、水道、洪水或毒泽起飞，飞越人群与山壁的距离从 195 增至 320。落地扫去飞箭，推开身边的对手并造成 20 点伤害。',
     }),
     _ultSlot('barrage'),
   ]),
